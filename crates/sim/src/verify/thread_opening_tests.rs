@@ -7,14 +7,8 @@ use crate::geo2d::Point2;
 
 fn bore() -> ThreadBore {
     ThreadBore {
-        xy: Point2::new(0.0, 0.0),
-        minor: 5.0,
-        major: 5.5,
-        top: 20.0,
-        exit: None,
-        opening_floor: Some(10.0),
-        wall: None,
-        insert: None,
+        xy: Point2::new(0.0, 0.0), minor: 5.0, major: 5.5, top: 20.0,
+        exit: None, opening_floor: Some(10.0), wall: None, insert: None,
     }
 }
 
@@ -22,12 +16,7 @@ fn bore() -> ThreadBore {
 // in plan. Its two triangles are sewn to the rim and the floor.
 fn interrupted_bore() -> [Triangle; 6] {
     let p = Point3::new;
-    let (a, b, c, d) = (
-        p(0.0, 5.0, 14.0),
-        p(0.0, 9.0, 14.0),
-        p(0.0, 5.0, 20.0),
-        p(0.0, 9.0, 20.0),
-    );
+    let (a, b, c, d) = (p(0.0, 5.0, 14.0), p(0.0, 9.0, 14.0), p(0.0, 5.0, 20.0), p(0.0, 9.0, 20.0));
     let wall = p(-0.3, (25.0_f64 - 0.09).sqrt(), 14.0);
     let (f, g) = (p(2.0, 9.0, 14.0), p(2.0, 5.0, 14.0));
     [
@@ -70,27 +59,8 @@ fn a_disconnected_wrong_winding_or_through_wall_gets_no_grant() {
     let rim = &faces[0];
     flipped[0] = Triangle::new(rim.a, rim.c, rim.b);
     assert!(opening_facets(&flipped, &[bore()]).is_empty());
-    assert!(
-        opening_facets(
-            &faces,
-            &[ThreadBore {
-                opening_floor: None,
-                exit: Some(0.0),
-                ..bore()
-            }]
-        )
-        .is_empty()
-    );
-    assert!(
-        opening_facets(
-            &faces,
-            &[ThreadBore {
-                opening_floor: Some(15.0),
-                ..bore()
-            }]
-        )
-        .is_empty()
-    );
+    assert!(opening_facets(&faces, &[ThreadBore { opening_floor: None, exit: Some(0.0), ..bore() }]).is_empty());
+    assert!(opening_facets(&faces, &[ThreadBore { opening_floor: Some(15.0), ..bore() }]).is_empty());
 }
 
 const SIDES: usize = 96;
@@ -100,16 +70,7 @@ pub(super) const RIM: f64 = 5.0;
 const RING: f64 = 5.25;
 
 pub(in crate::verify) fn mouth_bore() -> ThreadBore {
-    ThreadBore {
-        xy: Point2::new(0.0, 0.0),
-        minor: RIM,
-        major: RIM + 0.5413,
-        top: 20.0,
-        exit: None,
-        opening_floor: Some(10.0),
-        wall: None,
-        insert: None,
-    }
+    ThreadBore { xy: Point2::new(0.0, 0.0), minor: RIM, major: RIM + 0.5413, top: 20.0, exit: None, opening_floor: Some(10.0), wall: None, insert: None }
 }
 
 /// A 30 x 30 plate, Z 0..20, with a blind bore of radius [`RIM`] down to
@@ -121,11 +82,7 @@ pub(in crate::verify) fn mouth_plate() -> (Vec<Triangle>, usize) {
     let mut rimless = None;
     let mut tri = |a: Point3, b: Point3, c: Point3, want: Point3| {
         let n = (b - a).cross(c - a);
-        tris.push(if n.dot(want) >= 0.0 {
-            Triangle::new(a, b, c)
-        } else {
-            Triangle::new(a, c, b)
-        });
+        tris.push(if n.dot(want) >= 0.0 { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
         tris.len() - 1
     };
     let ang = |i: usize| std::f64::consts::TAU * (i % SIDES) as f64 / SIDES as f64;
@@ -168,30 +125,14 @@ fn only_the_upward_mouth_face_joined_to_the_rim_is_proved() {
     let (mut faces, rimless) = mouth_plate();
     let b = mouth_bore();
     let tagged = mouth_facets(&faces, &[b]);
-    assert_eq!(
-        tagged.get(&rimless),
-        Some(&vec![0]),
-        "the ring triangle is the bore's mouth"
-    );
-    assert!(
-        tagged
-            .keys()
-            .all(|&i| b.plan_nearest(&faces[i]) <= b.major + CHORD_CREDIT)
-    );
+    assert_eq!(tagged.get(&rimless), Some(&vec![0]), "the ring triangle is the bore's mouth");
+    assert!(tagged.keys().all(|&i| b.plan_nearest(&faces[i]) <= b.major + CHORD_CREDIT));
     // An unrelated face at the entry height, in the same annulus, joined
     // to nothing; and the same face turned down.
     let p = Point3::new;
     let island = faces.len();
-    faces.push(Triangle::new(
-        p(5.3, -0.05, 20.0),
-        p(5.9, 0.0, 20.0),
-        p(5.3, 0.05, 20.0),
-    ));
-    faces.push(Triangle::new(
-        p(5.3, -0.05, 20.0),
-        p(5.3, 0.05, 20.0),
-        p(5.9, 0.0, 20.0),
-    ));
+    faces.push(Triangle::new(p(5.3, -0.05, 20.0), p(5.9, 0.0, 20.0), p(5.3, 0.05, 20.0)));
+    faces.push(Triangle::new(p(5.3, -0.05, 20.0), p(5.3, 0.05, 20.0), p(5.9, 0.0, 20.0)));
     let tagged = mouth_facets(&faces, &[b]);
     assert!(!tagged.contains_key(&island), "a face joined to no rim");
     assert!(!tagged.contains_key(&(island + 1)), "a downward face");
@@ -202,16 +143,7 @@ fn only_the_upward_mouth_face_joined_to_the_rim_is_proved() {
     // Another bore's plane or axis proves nothing here.
     let (faces, _) = mouth_plate();
     assert!(mouth_facets(&faces, &[ThreadBore { top: 19.5, ..b }]).is_empty());
-    assert!(
-        mouth_facets(
-            &faces,
-            &[ThreadBore {
-                xy: Point2::new(40.0, 0.0),
-                ..b
-            }]
-        )
-        .is_empty()
-    );
+    assert!(mouth_facets(&faces, &[ThreadBore { xy: Point2::new(40.0, 0.0), ..b }]).is_empty());
 }
 
 /// #5267 review finding 2: the mouth grant is the cutting edge's on a
@@ -225,70 +157,26 @@ fn the_mouth_grant_is_the_cutting_edges_on_the_arc_only() {
     use super::super::types::{ToolGeom, Warning};
     use crate::cl::{Move, MoveKind, Toolpath};
     let (faces, _) = mouth_plate();
-    let law = SolidLaw {
-        step: 0.25,
-        allow: 0.01,
-        hole_walls: false,
-    };
+    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
     let run = |flute: f64, shank: (f64, f64), holder: (f64, f64), m: Move| {
         let geom = ToolGeom {
-            radius: 2.25,
-            nose_radius: 0.0,
-            flute_len: flute,
-            shank_radius: shank.0,
-            shank_len: shank.1,
-            holder_radius: holder.0,
-            holder_len: holder.1,
+            radius: 2.25, nose_radius: 0.0, flute_len: flute,
+            shank_radius: shank.0, shank_len: shank.1, holder_radius: holder.0, holder_len: holder.1,
         };
-        let path = Toolpath {
-            moves: vec![m],
-            ..Toolpath::default()
-        };
-        solid_hits_threaded(
-            &path,
-            &faces,
-            &Cutter::flat(&geom),
-            &law,
-            &[],
-            &[mouth_bore()],
-        )
+        let path = Toolpath { moves: vec![m], ..Toolpath::default() };
+        solid_hits_threaded(&path, &faces, &Cutter::flat(&geom), &law, &[], &[mouth_bore()])
     };
     let (from, to) = (Point3::new(3.24, 0.0, 17.0), Point3::new(0.0, 3.24, 17.25));
-    let arc =
-        Move::new(MoveKind::Feed, from, to, Some(400.0)).with_arc(Point2::new(0.0, 0.0), true);
+    let arc = Move::new(MoveKind::Feed, from, to, Some(400.0)).with_arc(Point2::new(0.0, 0.0), true);
     // The edge (Z 17..22) crosses the mouth on the helix: the thread.
     assert_eq!(run(5.0, (2.0, 10.0), (2.0, 20.0), arc), Vec::new());
     // A 1 mm edge stays below the mouth; the shank (Z 18..28) crosses it.
     let shank = run(1.0, (2.25, 10.0), (2.0, 20.0), arc);
-    assert!(
-        shank.contains(&Warning::ShankHit {
-            at: 0,
-            part: true,
-            point: None,
-            short_mm: 0.0
-        }),
-        "shank: {shank:?}"
-    );
+    assert!(shank.contains(&Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }), "shank: {shank:?}");
     // A thin 1 mm shank stays clear; the holder (Z 19..39) crosses it.
     let holder = run(1.0, (1.0, 1.0), (2.25, 20.0), arc);
-    assert!(
-        holder.contains(&Warning::ShankHit {
-            at: 0,
-            part: true,
-            point: None,
-            short_mm: 0.0
-        }),
-        "holder: {holder:?}"
-    );
+    assert!(holder.contains(&Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }), "holder: {holder:?}");
     // The edge itself, on a rapid through the same mouth.
-    let rapid = run(
-        5.0,
-        (2.0, 10.0),
-        (2.0, 20.0),
-        Move::new(MoveKind::Rapid, from, Point3::new(3.24, 0.0, 17.2), None),
-    );
-    assert!(
-        rapid.contains(&Warning::RapidInPart { at: 0 }),
-        "rapid: {rapid:?}"
-    );
+    let rapid = run(5.0, (2.0, 10.0), (2.0, 20.0), Move::new(MoveKind::Rapid, from, Point3::new(3.24, 0.0, 17.2), None));
+    assert!(rapid.contains(&Warning::RapidInPart { at: 0 }), "rapid: {rapid:?}");
 }

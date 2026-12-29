@@ -35,11 +35,7 @@ impl RowFacts {
         let names = setup::names(w);
         let active = setup::active(w);
         Self {
-            families: families(
-                part_in_spindle::active_work_kind(w),
-                setup_mount::has_rotary(w, active.as_deref()),
-                &camcraft_app::ribbon::pinned_of(w),
-            ),
+            families: families(part_in_spindle::active_work_kind(w), setup_mount::has_rotary(w, active.as_deref()), &camcraft_app::ribbon::pinned_of(w)),
             setup: active.filter(|_| names.len() > 1).map(|name| {
                 let kind = setup_mount::kind_of_setup(w, Some(&name));
                 (name, kind_word(kind))
@@ -64,10 +60,7 @@ fn setup_group(facts: &RowFacts) -> Group {
     }
     Group {
         title: table::SETUP,
-        caption: facts
-            .setup
-            .as_ref()
-            .map(|(name, kind)| (name.clone(), format!(" \u{b7} {kind}"))),
+        caption: facts.setup.as_ref().map(|(name, kind)| (name.clone(), format!(" \u{b7} {kind}"))),
         cells: vec![Cmd::Setups, Cmd::Tools],
         menu,
         section: None,
@@ -77,13 +70,7 @@ fn setup_group(facts: &RowFacts) -> Group {
 /// One family with its first `shown` kinds in the row and "More" when some
 /// are left out. The menu lists every kind.
 fn family_group(f: &Family, shown: usize) -> Group {
-    let mut cells: Vec<Cmd> = f
-        .kinds
-        .iter()
-        .copied()
-        .take(shown)
-        .map(Cmd::Create)
-        .collect();
+    let mut cells: Vec<Cmd> = f.kinds.iter().copied().take(shown).map(Cmd::Create).collect();
     if shown < f.kinds.len() {
         cells.push(Cmd::More(f.section));
     }
@@ -104,13 +91,7 @@ fn family_group(f: &Family, shown: usize) -> Group {
 /// from this function and from [`run_group`] ("Close simulation").
 pub(in crate::egui_app) fn left_groups(facts: &RowFacts, shown: &[usize]) -> Vec<Group> {
     let mut out = vec![setup_group(facts)];
-    out.extend(
-        facts
-            .families
-            .iter()
-            .enumerate()
-            .map(|(i, f)| family_group(f, shown.get(i).copied().unwrap_or(1))),
-    );
+    out.extend(facts.families.iter().enumerate().map(|(i, f)| family_group(f, shown.get(i).copied().unwrap_or(1))));
     out
 }
 
@@ -121,14 +102,7 @@ pub(in crate::egui_app) fn run_group() -> Group {
         title: RUN,
         caption: None,
         cells: vec![Cmd::Run, Cmd::Simulate, Cmd::Post],
-        menu: vec![
-            Cmd::Run,
-            Cmd::RegenerateStale,
-            Cmd::RegenerateAll,
-            Cmd::Simulate,
-            Cmd::Deviate,
-            Cmd::Post,
-        ],
+        menu: vec![Cmd::Run, Cmd::RegenerateStale, Cmd::RegenerateAll, Cmd::Simulate, Cmd::Deviate, Cmd::Post],
         section: None,
     }
 }

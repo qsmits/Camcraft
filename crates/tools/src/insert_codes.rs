@@ -310,9 +310,7 @@ impl Fixing {
         match self {
             Self::N | Self::R | Self::F => FixingHole::None,
             Self::A | Self::M | Self::G => FixingHole::Cylindrical,
-            Self::W | Self::T | Self::Q | Self::U | Self::B | Self::H | Self::C | Self::J => {
-                FixingHole::Countersunk
-            }
+            Self::W | Self::T | Self::Q | Self::U | Self::B | Self::H | Self::C | Self::J => FixingHole::Countersunk,
             Self::X => FixingHole::Special,
         }
     }

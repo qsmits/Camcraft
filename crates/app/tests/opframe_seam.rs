@@ -75,11 +75,9 @@ fn block() -> (World, History) {
 }
 
 fn face(cut: Height, clearance: f64) -> OpParams {
-    OpParams::Face {
-        floor_stock: 0.0,
+    OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(clearance),
@@ -416,33 +414,16 @@ fn picks_in_an_aligned_setup_read_through_opframe_phase_two() {
         entity: "block".into(),
         feature: FeatureSel::Face(id),
     }]);
-    add_face(
-        &world,
-        &mut h,
-        "FacePick",
-        sel,
-        face(Height::fixed(9.0), 25.0),
-    );
+    add_face(&world, &mut h, "FacePick", sel, face(Height::fixed(9.0), 25.0));
     let op = op_of(&world, "FacePick");
     generate(&world, &op, "FacePick").expect("picks generate in an aligned setup");
     let opframe = OpFrame::of(&op);
-    let aligned = opframe
-        .facets_in_setup(&world, &e)
-        .expect("the aligned door reads");
-    let pose = opframe
-        .pose_in_setup(&world, &e)
-        .expect("the aligned pose reads");
-    assert_eq!(
-        aligned.len(),
-        model::world_facets(&world, &e).expect("world facets").len()
-    );
+    let aligned = opframe.facets_in_setup(&world, &e).expect("the aligned door reads");
+    let pose = opframe.pose_in_setup(&world, &e).expect("the aligned pose reads");
+    assert_eq!(aligned.len(), model::world_facets(&world, &e).expect("world facets").len());
     let a = setup_align::alignment(&world, Some("Setup1")).expect("stored alignment");
     let loc = setup_align::compose(a, model::transform_of(&world, &e).unwrap_or_default());
-    assert!(
-        (pose.pos.x - loc.pos.x).abs() < TIGHT
-            && (pose.pos.y - loc.pos.y).abs() < TIGHT
-            && (pose.pos.z - loc.pos.z).abs() < TIGHT
-    );
+    assert!((pose.pos.x - loc.pos.x).abs() < TIGHT && (pose.pos.y - loc.pos.y).abs() < TIGHT && (pose.pos.z - loc.pos.z).abs() < TIGHT);
     let doc = model::world_facets(&world, &e).expect("world facets");
     let want = transform_point(doc[0].a, loc.pos, loc.rot);
     assert!(

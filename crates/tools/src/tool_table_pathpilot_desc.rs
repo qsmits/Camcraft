@@ -19,9 +19,7 @@ pub(crate) fn tool_from_description(
 ) -> Result<Tool, String> {
     let lower = desc.to_ascii_lowercase();
     if lower.contains("slitting saw") {
-        return Err(format!(
-            "PathPilot row {line_no} tool '{desc}': unsupported slitting saw geometry"
-        ));
+        return Err(format!("PathPilot row {line_no} tool '{desc}': unsupported slitting saw geometry"));
     }
     let (mut kind, center_cutting) = infer_kind(&lower);
     let mut tool = base_tool(kind, diameter_mm);
@@ -45,9 +43,7 @@ pub(crate) fn tool_from_description(
     if let Some(loc_val) = parse_tagged_number(&lower, "loc:") {
         let loc_mm = to_mm(loc_val, unit);
         if loc_mm < 0.0 {
-            return Err(format!(
-                "PathPilot row {line_no} tool '{desc}': negative loc:{loc_val}"
-            ));
+            return Err(format!("PathPilot row {line_no} tool '{desc}': negative loc:{loc_val}"));
         }
         if loc_mm > 0.0 {
             tool.flute_len = loc_mm;
@@ -57,9 +53,7 @@ pub(crate) fn tool_from_description(
     if let Some(r_val) = parse_tagged_number(&lower, "r:") {
         let r_mm = to_mm(r_val, unit);
         if r_mm < 0.0 {
-            return Err(format!(
-                "PathPilot row {line_no} tool '{desc}': negative R:{r_val}"
-            ));
+            return Err(format!("PathPilot row {line_no} tool '{desc}': negative R:{r_val}"));
         }
         if r_mm > 0.0 {
             if kind == ToolKind::EndMill {

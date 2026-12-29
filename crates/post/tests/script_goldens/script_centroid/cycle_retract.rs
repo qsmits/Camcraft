@@ -15,7 +15,7 @@ use crate::recorded;
 use camcraft_post::cl::{ArcPlane, CycleKind, MoveKind};
 use camcraft_post::post::cnc::{self, CycleRec, MoveRec, Record};
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 fn mill_cps() -> String {
     std::fs::read_to_string(recorded::repo().join("assets/posts/centroid-mill.cps"))
@@ -31,24 +31,11 @@ fn vmc_mch() -> Value {
 }
 
 fn p(name: &str, value: Value) -> Record {
-    Record::Param {
-        name: name.into(),
-        value,
-    }
+    Record::Param { name: name.into(), value }
 }
 
 fn mv(kind: MoveKind, x: f64, y: f64, z: f64, feed: Option<f64>) -> Record {
-    Record::Move(MoveRec {
-        kind,
-        x,
-        y,
-        z,
-        feed,
-        center: None,
-        ccw: false,
-        plane: ArcPlane::Xy,
-        abc: None,
-    })
+    Record::Move(MoveRec { kind, x, y, z, feed, center: None, ccw: false, plane: ArcPlane::Xy, abc: None })
 }
 
 fn cyc_at(
@@ -77,11 +64,7 @@ fn cyc_at(
 fn run_mill(recs: &[Record], opts: &Value) -> String {
     let out = engine::run_with(&mill_cps(), &vmc_mch(), &cnc::serialize(recs), opts)
         .expect("centroid-mill runs");
-    assert!(
-        out.warnings.is_empty(),
-        "unexpected warnings: {:?}",
-        out.warnings
-    );
+    assert!(out.warnings.is_empty(), "unexpected warnings: {:?}", out.warnings);
     out.program
 }
 
@@ -93,10 +76,7 @@ fn two_drill_ops(op1_clearance_z: Option<f64>) -> Vec<Record> {
         p("OperationName", json!("Drill1")),
         p("WorkOffset", json!(1)),
         p("SpindleSpeed", json!(4000.0)),
-        Record::Tool {
-            number: 1,
-            name: "DRILL 6MM".into(),
-        },
+        Record::Tool { number: 1, name: "DRILL 6MM".into() },
         Record::Section { begin: true },
     ];
     if let Some(cz) = op1_clearance_z {
@@ -104,25 +84,14 @@ fn two_drill_ops(op1_clearance_z: Option<f64>) -> Vec<Record> {
     }
     let first_move = usize::from(op1_clearance_z.is_some());
     recs.extend([
-        cyc_at(
-            CycleKind::Drill,
-            (-18.0, 0.0),
-            21.0,
-            16.0,
-            0.0,
-            620.0,
-            first_move,
-        ),
+        cyc_at(CycleKind::Drill, (-18.0, 0.0), 21.0, 16.0, 0.0, 620.0, first_move),
         mv(MoveKind::Feed, -18.0, 0.0, 16.0, Some(620.0)),
         mv(MoveKind::Rapid, -18.0, 0.0, 21.0, None),
         Record::Section { begin: false },
         p("OperationName", json!("Drill2")),
         p("WorkOffset", json!(1)),
         p("SpindleSpeed", json!(4000.0)),
-        Record::Tool {
-            number: 1,
-            name: "DRILL 6MM".into(),
-        },
+        Record::Tool { number: 1, name: "DRILL 6MM".into() },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, 0.0, 0.0, 21.0, None),
         mv(MoveKind::Feed, 0.0, 0.0, 18.0, Some(620.0)),
@@ -152,10 +121,7 @@ fn g98_two_drill_ops_without_prior_z_emits_z_on_next_rapid() {
         .iter()
         .position(|l| *l == "G01 X0. Y0. Z18. F620.")
         .expect("G01 feed after rapid");
-    assert!(
-        i_xy < i_z && i_z < i_feed,
-        "expected XY then Z21. then G01:\n{after_g80:?}"
-    );
+    assert!(i_xy < i_z && i_z < i_feed, "expected XY then Z21. then G01:\n{after_g80:?}");
 }
 
 #[test]
@@ -185,10 +151,7 @@ fn g99_control_two_drill_ops_omits_redundant_z_at_r() {
 
 #[test]
 fn g98_control_with_clearance_over_r_before_cycle_keeps_rapid_order() {
-    let pr = run_mill(
-        &two_drill_ops(Some(26.0)),
-        &json!({ "cycleRetract": "G98" }),
-    );
+    let pr = run_mill(&two_drill_ops(Some(26.0)), &json!({ "cycleRetract": "G98" }));
     let after_g80: Vec<&str> = pr.lines().skip_while(|l| *l != "G80").collect();
     let i_xy = after_g80
         .iter()
@@ -202,10 +165,7 @@ fn g98_control_with_clearance_over_r_before_cycle_keeps_rapid_order() {
         .iter()
         .position(|l| *l == "G01 X0. Y0. Z18. F620.")
         .expect("G01 feed after rapid");
-    assert!(
-        i_xy < i_z && i_z < i_feed,
-        "expected XY then Z21. then G01:\n{after_g80:?}"
-    );
+    assert!(i_xy < i_z && i_z < i_feed, "expected XY then Z21. then G01:\n{after_g80:?}");
 }
 
 #[test]
@@ -213,10 +173,7 @@ fn g98_same_xy_rapid_after_unknown_initial_z_emits_z() {
     let recs = vec![
         p("OperationName", json!("Drill1")),
         p("SpindleSpeed", json!(4000.0)),
-        Record::Tool {
-            number: 1,
-            name: "DRILL".into(),
-        },
+        Record::Tool { number: 1, name: "DRILL".into() },
         Record::Section { begin: true },
         cyc_at(CycleKind::Drill, (10.0, 10.0), 21.0, 16.0, 0.0, 620.0, 0),
         mv(MoveKind::Feed, 10.0, 10.0, 16.0, Some(620.0)),
@@ -224,10 +181,7 @@ fn g98_same_xy_rapid_after_unknown_initial_z_emits_z() {
         Record::Section { begin: false },
         p("OperationName", json!("Drill2")),
         p("SpindleSpeed", json!(4000.0)),
-        Record::Tool {
-            number: 1,
-            name: "DRILL".into(),
-        },
+        Record::Tool { number: 1, name: "DRILL".into() },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, 10.0, 10.0, 21.0, None),
         mv(MoveKind::Feed, 10.0, 10.0, 10.0, Some(620.0)),
@@ -251,10 +205,7 @@ fn g98_cycle_signature_change_without_rapid_preserves_unknown_z() {
     let recs = vec![
         p("OperationName", json!("MultiCycle")),
         p("SpindleSpeed", json!(3000.0)),
-        Record::Tool {
-            number: 1,
-            name: "DRILL".into(),
-        },
+        Record::Tool { number: 1, name: "DRILL".into() },
         Record::Section { begin: true },
         cyc_at(CycleKind::Drill, (-18.0, 0.0), 21.0, 16.0, 0.0, 500.0, 0),
         mv(MoveKind::Feed, -18.0, 0.0, 16.0, Some(500.0)),
@@ -267,39 +218,15 @@ fn g98_cycle_signature_change_without_rapid_preserves_unknown_z() {
         Record::Section { begin: false },
     ];
     let pr = run_mill(&recs, &json!({ "cycleRetract": "G98" }));
-    assert!(
-        pr.contains("G98 G81 X-18. Y0. Z16. R21. F500."),
-        "G81:\n{pr}"
-    );
-    assert!(
-        pr.contains("G98 G83 X0. Y0. Z5. R21. Q3. F400."),
-        "G83:\n{pr}"
-    );
-    let g83_tail: Vec<&str> = pr
-        .lines()
-        .skip_while(|l| !l.starts_with("G98 G83"))
-        .collect();
-    let i_g80 = g83_tail
-        .iter()
-        .position(|l| *l == "G80")
-        .expect("G80 after G83");
+    assert!(pr.contains("G98 G81 X-18. Y0. Z16. R21. F500."), "G81:\n{pr}");
+    assert!(pr.contains("G98 G83 X0. Y0. Z5. R21. Q3. F400."), "G83:\n{pr}");
+    let g83_tail: Vec<&str> = pr.lines().skip_while(|l| !l.starts_with("G98 G83")).collect();
+    let i_g80 = g83_tail.iter().position(|l| *l == "G80").expect("G80 after G83");
     let after_g80 = &g83_tail[i_g80..];
-    let i_xy = after_g80
-        .iter()
-        .position(|l| *l == "G00 X10. Y0.")
-        .expect("G00 X10. Y0.");
-    let i_z = after_g80
-        .iter()
-        .position(|l| *l == "G00 Z21.")
-        .expect("G00 Z21. after second cycle");
-    let i_feed = after_g80
-        .iter()
-        .position(|l| *l == "G01 X10. Y0. Z15. F400.")
-        .expect("G01 feed");
-    assert!(
-        i_xy < i_z && i_z < i_feed,
-        "expected XY then Z21. then G01:\n{after_g80:?}"
-    );
+    let i_xy = after_g80.iter().position(|l| *l == "G00 X10. Y0.").expect("G00 X10. Y0.");
+    let i_z = after_g80.iter().position(|l| *l == "G00 Z21.").expect("G00 Z21. after second cycle");
+    let i_feed = after_g80.iter().position(|l| *l == "G01 X10. Y0. Z15. F400.").expect("G01 feed");
+    assert!(i_xy < i_z && i_z < i_feed, "expected XY then Z21. then G01:\n{after_g80:?}");
 }
 
 #[test]
@@ -308,20 +235,14 @@ fn g98_after_safe_retract_home_preserves_unknown_z() {
         p("OperationName", json!("Op1")),
         p("SpindleSpeed", json!(4000.0)),
         p("AfterOperation", json!("home")),
-        Record::Tool {
-            number: 1,
-            name: "DRILL".into(),
-        },
+        Record::Tool { number: 1, name: "DRILL".into() },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, -30.0, 0.0, 26.0, None),
         mv(MoveKind::Feed, -30.0, 0.0, 20.0, Some(500.0)),
         Record::Section { begin: false },
         p("OperationName", json!("Op2")),
         p("SpindleSpeed", json!(4000.0)),
-        Record::Tool {
-            number: 1,
-            name: "DRILL".into(),
-        },
+        Record::Tool { number: 1, name: "DRILL".into() },
         Record::Section { begin: true },
         cyc_at(CycleKind::Drill, (0.0, 0.0), 21.0, 16.0, 0.0, 620.0, 2),
         mv(MoveKind::Feed, 0.0, 0.0, 16.0, Some(620.0)),
@@ -329,10 +250,7 @@ fn g98_after_safe_retract_home_preserves_unknown_z() {
         Record::Section { begin: false },
         p("OperationName", json!("Op3")),
         p("SpindleSpeed", json!(4000.0)),
-        Record::Tool {
-            number: 1,
-            name: "DRILL".into(),
-        },
+        Record::Tool { number: 1, name: "DRILL".into() },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, 20.0, 0.0, 21.0, None),
         mv(MoveKind::Feed, 20.0, 0.0, 16.0, Some(620.0)),
@@ -340,20 +258,8 @@ fn g98_after_safe_retract_home_preserves_unknown_z() {
     ];
     let pr = run_mill(&recs, &json!({ "cycleRetract": "G98" }));
     let after_g80: Vec<&str> = pr.lines().skip_while(|l| *l != "G80").collect();
-    let i_xy = after_g80
-        .iter()
-        .position(|l| *l == "G00 X20. Y0.")
-        .expect("G00 X20. Y0.");
-    let i_z = after_g80
-        .iter()
-        .position(|l| *l == "G00 Z21.")
-        .expect("G00 Z21. after home + G98");
-    let i_feed = after_g80
-        .iter()
-        .position(|l| *l == "G01 X20. Y0. Z16. F620.")
-        .expect("G01 feed");
-    assert!(
-        i_xy < i_z && i_z < i_feed,
-        "expected XY then Z21. then G01:\n{after_g80:?}"
-    );
+    let i_xy = after_g80.iter().position(|l| *l == "G00 X20. Y0.").expect("G00 X20. Y0.");
+    let i_z = after_g80.iter().position(|l| *l == "G00 Z21.").expect("G00 Z21. after home + G98");
+    let i_feed = after_g80.iter().position(|l| *l == "G01 X20. Y0. Z16. F620.").expect("G01 feed");
+    assert!(i_xy < i_z && i_z < i_feed, "expected XY then Z21. then G01:\n{after_g80:?}");
 }

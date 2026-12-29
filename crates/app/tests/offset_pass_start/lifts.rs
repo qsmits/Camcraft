@@ -9,9 +9,7 @@ use camcraft_app::geometry::Point3;
 
 /// Is move `i` a planar feed at `z`?
 fn floor_at(t: &Toolpath, i: usize, z: f64) -> bool {
-    t.moves.get(i).is_some_and(|m| {
-        m.kind != MoveKind::Rapid && (m.from.z - z).abs() < 1e-9 && (m.to.z - z).abs() < 1e-9
-    })
+    t.moves.get(i).is_some_and(|m| m.kind != MoveKind::Rapid && (m.from.z - z).abs() < 1e-9 && (m.to.z - z).abs() < 1e-9)
 }
 
 /// The lifts inside a level: each move that rises off a planar feed at
@@ -22,10 +20,7 @@ pub fn level_lifts(t: &Toolpath) -> usize {
         .filter(|&i| {
             let m = &t.moves[i];
             let z = m.from.z;
-            m.to.z > z + 1e-6
-                && i > 0
-                && floor_at(t, i - 1, z)
-                && (i + 1..n).any(|k| floor_at(t, k, z))
+            m.to.z > z + 1e-6 && i > 0 && floor_at(t, i - 1, z) && (i + 1..n).any(|k| floor_at(t, k, z))
         })
         .count()
 }
@@ -35,14 +30,7 @@ pub fn named_lifts(t: &Toolpath) -> usize {
     t.notes
         .iter()
         .filter(|n| n.starts_with("link: "))
-        .filter_map(|n| {
-            n.split(" time(s)")
-                .next()?
-                .rsplit(' ')
-                .next()?
-                .parse::<usize>()
-                .ok()
-        })
+        .filter_map(|n| n.split(" time(s)").next()?.rsplit(' ').next()?.parse::<usize>().ok())
         .sum()
 }
 
@@ -55,25 +43,14 @@ pub fn lifts_across(t: &Toolpath, part: &Region) -> Vec<(Point3, Point3)> {
         .filter(|&i| {
             let m = &t.moves[i];
             let z = m.from.z;
-            m.to.z > z + 1e-6
-                && i > 0
-                && floor_at(t, i - 1, z)
-                && (i + 1..n).any(|k| floor_at(t, k, z))
+            m.to.z > z + 1e-6 && i > 0 && floor_at(t, i - 1, z) && (i + 1..n).any(|k| floor_at(t, k, z))
         })
-        .filter_map(|i| {
-            t.moves[i..].iter().find(|m| {
-                m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
-            })
-        })
+        .filter_map(|i| t.moves[i..].iter().find(|m| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6))
         .filter(|m| {
-            let k =
-                ((m.to.x - m.from.x).hypot(m.to.y - m.from.y).ceil() as usize).clamp(1, 100_000);
+            let k = ((m.to.x - m.from.x).hypot(m.to.y - m.from.y).ceil() as usize).clamp(1, 100_000);
             (0..=k).any(|j| {
                 let s = j as f64 / k as f64;
-                part.contains(Point2::new(
-                    m.from.x + s * (m.to.x - m.from.x),
-                    m.from.y + s * (m.to.y - m.from.y),
-                ))
+                part.contains(Point2::new(m.from.x + s * (m.to.x - m.from.x), m.from.y + s * (m.to.y - m.from.y)))
             })
         })
         .map(|m| (m.from, m.to))
@@ -89,27 +66,13 @@ pub fn lifts_across(t: &Toolpath, part: &Region) -> Vec<(Point3, Point3)> {
 #[test]
 #[ignore = "heavy lane (#3747 fig8 Inside and Outside): two generations run past the 60 s debug budget - run with --release -- --ignored"]
 fn fig8_start_sides_lift_only_with_a_named_reason() {
-    for (start, max) in [
-        (super::PassStart::Inside, 0),
-        (super::PassStart::Outside, 3),
-    ] {
+    for (start, max) in [(super::PassStart::Inside, 0), (super::PassStart::Outside, 3)] {
         let (world, mut h, name, stock) = super::fig8_world();
         let (path, _) = super::offset_op(&world, &mut h, &name, stock.0.z, start);
         let (up, named) = (level_lifts(&path), named_lifts(&path));
-        eprintln!(
-            "fig8 {start:?}: {up} lift(s) inside a level, {named} named: {:?}",
-            path.notes
-        );
-        assert_eq!(
-            up, named,
-            "{start:?}: a lift with no named reason: {:?}",
-            path.notes
-        );
-        assert!(
-            up <= max,
-            "{start:?}: {up} lifts inside a level (#3824: at most {max}): {:?}",
-            path.notes
-        );
+        eprintln!("fig8 {start:?}: {up} lift(s) inside a level, {named} named: {:?}", path.notes);
+        assert_eq!(up, named, "{start:?}: a lift with no named reason: {:?}", path.notes);
+        assert!(up <= max, "{start:?}: {up} lifts inside a level (#3824: at most {max}): {:?}", path.notes);
     }
 }
 
@@ -126,19 +89,7 @@ fn fig8_outside_pass_links_keep_off_the_part_and_enter_on_cut_floor() {
     let facets = super::model::world_facets(&world, &e).expect("facets");
     let part = camcraft_app::geometry::slice::project(&facets, 64).expect("part outline");
     let across = lifts_across(&path, &part);
-    assert_eq!(
-        across,
-        vec![],
-        "#3825: a pass link lifts over the part: {:?}",
-        path.notes
-    );
-    let plunged: Vec<&String> = path
-        .notes
-        .iter()
-        .filter(|n| n.contains("plunged into material"))
-        .collect();
-    assert!(
-        plunged.is_empty(),
-        "#3825: a re-entry plunges into material: {plunged:?}"
-    );
+    assert_eq!(across, vec![], "#3825: a pass link lifts over the part: {:?}", path.notes);
+    let plunged: Vec<&String> = path.notes.iter().filter(|n| n.contains("plunged into material")).collect();
+    assert!(plunged.is_empty(), "#3825: a re-entry plunges into material: {plunged:?}");
 }

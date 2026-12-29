@@ -11,43 +11,22 @@ fn left(j: &mut Job, vise: &str, plate: &str, up: f64) -> String {
     let why = cmd.left().unwrap_or_default().to_owned();
     assert!(!cmd.moved().iter().any(|n| n == plate), "{:?}", cmd.moved());
     j.1.execute(&j.0, cmd);
-    assert!(
-        near(pose(&j.0, vise).z, 0.0) && near(pose(&j.0, plate).z, was.z),
-        "{:?}",
-        pose(&j.0, plate)
-    );
+    assert!(near(pose(&j.0, vise).z, 0.0) && near(pose(&j.0, plate).z, was.z), "{:?}", pose(&j.0, plate));
     let held = gaps(&j.0);
-    assert!(
-        held.iter()
-            .any(|h| h.contains(&format!("{up:.3} mm over fixture '{plate}'"))),
-        "the gap is held: {held:?}"
-    );
-    assert!(
-        why.contains(&format!("'{plate}'")) && why.contains(&format!("{up:.3} mm")),
-        "{why}"
-    );
+    assert!(held.iter().any(|h| h.contains(&format!("{up:.3} mm over fixture '{plate}'"))), "the gap is held: {held:?}");
+    assert!(why.contains(&format!("'{plate}'")) && why.contains(&format!("{up:.3} mm")), "{why}");
     why
 }
 
 fn refusal(j: &Job, vise: &str) -> String {
-    SeatFixture::new(&j.0, vise)
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default()
+    SeatFixture::new(&j.0, vise).err().map(|e| e.to_string()).unwrap_or_default()
 }
 
 #[test]
 fn a_clamp_on_the_part_keeps_the_plate_down() {
     let (mut j, vise, plate) = on_a_plate(false, -2.0);
     let (p, top) = (Point3::new, -2.0 - base());
-    mesh(
-        &mut j,
-        "Clamp",
-        &[
-            (p(90.0, -8.0, top), p(110.0, 8.0, 27.0)),
-            (p(27.0, -8.0, 27.0), p(110.0, 8.0, 40.0)),
-        ],
-    );
+    mesh(&mut j, "Clamp", &[(p(90.0, -8.0, top), p(110.0, 8.0, 27.0)), (p(27.0, -8.0, 27.0), p(110.0, 8.0, 40.0))]);
     let why = left(&mut j, &vise, &plate, 2.0);
     assert!(why.contains("'Clamp'"), "{why}");
 }
@@ -56,11 +35,7 @@ fn a_clamp_on_the_part_keeps_the_plate_down() {
 fn a_plate_that_would_come_into_another_fixture_stays() {
     let (mut j, vise, plate) = on_a_plate(false, -2.0);
     let (p, top) = (Point3::new, -2.0 - base());
-    mesh(
-        &mut j,
-        "Rail",
-        &[(p(100.0, -100.0, top + 1.0), p(140.0, 100.0, top + 11.0))],
-    );
+    mesh(&mut j, "Rail", &[(p(100.0, -100.0, top + 1.0), p(140.0, 100.0, top + 11.0))]);
     let why = left(&mut j, &vise, &plate, 2.0);
     assert!(why.contains("'Rail'"), "{why}");
 }
@@ -79,29 +54,15 @@ fn a_lift_of_more_than_was_cut_off_under_the_part_leaves_the_plate() {
 #[test]
 fn a_plate_that_carries_a_fixture_of_another_setup_stays() {
     let (mut j, vise, plate) = on_a_plate(false, -2.0);
-    let a = Accessory::Block {
-        length: 20.0,
-        width: 20.0,
-        height: 25.0,
-    };
-    let cmd = InsertAccessory::new(
-        &j.0,
-        &a,
-        Some("Setup1"),
-        AccessoryPlacement::At(at(300.0, 0.0, 0.0)),
-    )
-    .expect("block");
+    let a = Accessory::Block { length: 20.0, width: 20.0, height: 25.0 };
+    let cmd = InsertAccessory::new(&j.0, &a, Some("Setup1"), AccessoryPlacement::At(at(300.0, 0.0, 0.0))).expect("block");
     let block = cmd.name().to_owned();
     j.1.execute(&j.0, cmd);
-    let on =
-        PlaceOnPlate::new(&j.0, &block, &plate, MountAt::Hole("B2".into()), 0.0).expect("mounted");
+    let on = PlaceOnPlate::new(&j.0, &block, &plate, MountAt::Hole("B2".into()), 0.0).expect("mounted");
     j.1.execute(&j.0, on);
     let was = pose(&j.0, &block);
     let why = left(&mut j, &vise, &plate, 2.0);
-    assert!(
-        why.contains(&format!("'{block}'")) && why.contains("another setup"),
-        "{why}"
-    );
+    assert!(why.contains(&format!("'{block}'")) && why.contains("another setup"), "{why}");
     assert!(near(pose(&j.0, &block).z, was.z));
 }
 
@@ -109,12 +70,7 @@ fn a_plate_that_carries_a_fixture_of_another_setup_stays() {
 fn a_stack_does_not_go_down_where_nothing_states_the_table() {
     let (j, vise, plate) = on_a_plate(false, 3.0);
     let why = refusal(&j, &vise);
-    assert!(
-        why.contains("in the space of")
-            && why.contains(&format!("'{plate}'"))
-            && why.contains("no table"),
-        "{why}"
-    );
+    assert!(why.contains("in the space of") && why.contains(&format!("'{plate}'")) && why.contains("no table"), "{why}");
     assert!(near(pose(&j.0, &vise).z, 3.0), "nothing moved");
 }
 
@@ -124,12 +80,7 @@ fn a_stack_does_not_go_down_into_the_table() {
     let thick = plate::preset(SMALL).expect("preset").params().thickness;
     table_at(&j.0, 3.0 - base() - thick - 1.0);
     let why = refusal(&j, &vise);
-    assert!(
-        why.contains("in the space of")
-            && why.contains(&format!("'{plate}'"))
-            && why.contains("below the table"),
-        "{why}"
-    );
+    assert!(why.contains("in the space of") && why.contains(&format!("'{plate}'")) && why.contains("below the table"), "{why}");
 }
 
 #[test]
@@ -140,13 +91,7 @@ fn two_narrow_vises_with_the_part_leave_no_gap_when_both_are_seated() {
     (p.jaw_width, p.width) = (24.0, 28.0);
     let mut both = Vec::new();
     for x in [-17.0, 17.0] {
-        let cmd = InsertVise::new(
-            &j.0,
-            &p,
-            Some("Setup2"),
-            VisePlacement::At(at(x, 26.86, -2.0)),
-        )
-        .expect("vise");
+        let cmd = InsertVise::new(&j.0, &p, Some("Setup2"), VisePlacement::At(at(x, 26.86, -2.0))).expect("vise");
         both.push(cmd.name().to_owned());
         j.1.execute(&j.0, cmd);
     }
@@ -157,10 +102,6 @@ fn two_narrow_vises_with_the_part_leave_no_gap_when_both_are_seated() {
             j.1.execute(&j.0, cmd);
         }
     }
-    assert!(
-        both.iter().all(|v| near(pose(&j.0, v).z, 0.0)) && near(pose(&j.0, &plate).z, -base()),
-        "{:?}",
-        pose(&j.0, &plate)
-    );
+    assert!(both.iter().all(|v| near(pose(&j.0, v).z, 0.0)) && near(pose(&j.0, &plate).z, -base()), "{:?}", pose(&j.0, &plate));
     assert!(gaps(&j.0).is_empty(), "{:?}", gaps(&j.0));
 }

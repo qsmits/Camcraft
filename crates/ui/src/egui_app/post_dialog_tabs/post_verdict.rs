@@ -65,18 +65,11 @@ impl Verdict {
 
     /// The count after the word, in full words.
     pub(crate) fn count(&self) -> Option<String> {
-        let n =
-            |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
+        let n = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
         match self {
             Verdict::Passed | Verdict::Checking => None,
-            Verdict::Partial { checks } => {
-                Some(n(*checks, "check did not run", "checks did not run"))
-            }
-            Verdict::NotRun { ops } => Some(n(
-                *ops,
-                "operation not generated",
-                "operations not generated",
-            )),
+            Verdict::Partial { checks } => Some(n(*checks, "check did not run", "checks did not run")),
+            Verdict::NotRun { ops } => Some(n(*ops, "operation not generated", "operations not generated")),
             Verdict::Unapplied => Some("apply the changes to check them".to_owned()),
             Verdict::Failed { problems } => Some(n(*problems, "problem", "problems")),
         }
@@ -89,13 +82,9 @@ impl Verdict {
 pub(crate) fn of_hold(state: &State, hold: &Result<Option<String>, String>) -> Verdict {
     match hold {
         Ok(None) => Verdict::Passed,
-        Ok(Some(note)) => Verdict::Partial {
-            checks: parts(note),
-        },
+        Ok(Some(note)) => Verdict::Partial { checks: parts(note) },
         Err(why) => match unjudged(state) {
-            0 => Verdict::Failed {
-                problems: parts(why),
-            },
+            0 => Verdict::Failed { problems: parts(why) },
             ops => Verdict::NotRun { ops },
         },
     }
@@ -105,10 +94,7 @@ pub(crate) fn of_hold(state: &State, hold: &Result<Option<String>, String>) -> V
 /// after its "post blocked - " head.
 fn parts(line: &str) -> usize {
     let body = line.strip_prefix("post blocked - ").unwrap_or(line);
-    body.split("; ")
-        .filter(|p| !p.trim().is_empty())
-        .count()
-        .max(1)
+    body.split("; ").filter(|p| !p.trim().is_empty()).count().max(1)
 }
 
 /// The program operations that have no current toolpath.
@@ -174,31 +160,14 @@ pub(crate) struct Reading {
 
 impl Reading {
     /// The hold of the document as it is now, for `dlg`, as a verdict.
-    pub(crate) fn new(
-        state: &State,
-        key: Key,
-        dlg: &PostDialogState,
-        hold: Result<Option<String>, String>,
-    ) -> Self {
-        Self {
-            key,
-            stamp: state.post_stamp(),
-            inputs: Inputs::of(dlg),
-            verdict: of_hold(state, &hold),
-            hold,
-        }
+    pub(crate) fn new(state: &State, key: Key, dlg: &PostDialogState, hold: Result<Option<String>, String>) -> Self {
+        Self { key, stamp: state.post_stamp(), inputs: Inputs::of(dlg), verdict: of_hold(state, &hold), hold }
     }
 
     /// The dialog's changes that Post applies first are not judged here:
     /// the line says so, and Apply makes them the document's.
     pub(crate) fn unapplied(state: &State, key: Key, dlg: &PostDialogState) -> Self {
-        Self {
-            key,
-            stamp: state.post_stamp(),
-            inputs: Inputs::of(dlg),
-            verdict: Verdict::Unapplied,
-            hold: Ok(None),
-        }
+        Self { key, stamp: state.post_stamp(), inputs: Inputs::of(dlg), verdict: Verdict::Unapplied, hold: Ok(None) }
     }
 }
 
@@ -211,39 +180,21 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
     let r = state.post_jobs.hold.reading()?;
     // A reading of an older document or of other inputs is not shown (#7054).
     if !matches!(r.verdict, Verdict::Failed { .. } | Verdict::Partial { .. })
-        || r.stamp != state.post_stamp()
-        || r.key != Key::of(state)
-        || !r.inputs.same(dlg)
+        || r.stamp != state.post_stamp() || r.key != Key::of(state) || !r.inputs.same(dlg)
     {
         return None;
     }
     let setup = dlg.setup_target.clone().unwrap_or_default();
     let (level, cause) = match (&r.verdict, &r.hold) {
-        (Verdict::Failed { .. }, Err(why)) if state.post_refusal.is_none() => (
-            Level::Failed,
-            format!(
-                "The post refuses this program: {}.",
-                crate::egui_app::post_refusal::words::shop_text(why).trim_end_matches('.')
-            ),
-        ),
-        (Verdict::Partial { .. }, Ok(Some(note)))
-            if !rows.iter().any(|r| r.cause.contains(note.as_str())) =>
-        {
-            (
-                Level::Note,
-                format!(
-                    "The post lets this program through, but not every check ran: {}.",
-                    note.trim_end_matches('.')
-                ),
-            )
+        (Verdict::Failed { .. }, Err(why)) if state.post_refusal.is_none() => {
+            (Level::Failed, format!("The post refuses this program: {}.", crate::egui_app::post_refusal::words::shop_text(why).trim_end_matches('.')))
+        }
+        (Verdict::Partial { .. }, Ok(Some(note))) if !rows.iter().any(|r| r.cause.contains(note.as_str())) => {
+            (Level::Note, format!("The post lets this program through, but not every check ran: {}.", note.trim_end_matches('.')))
         }
         _ => return None,
     };
-    let say = if level == Level::Failed {
-        Say::stops()
-    } else {
-        Say::default()
-    };
+    let say = if level == Level::Failed { Say::stops() } else { Say::default() };
     // The walk of 22 Dec: a refusal whose cause is an operation ("Drill1:
     // its last generation failed") opens that operation, not the post.
     let why = match &r.hold {
@@ -251,22 +202,12 @@ pub(crate) fn issue_row(state: &State, rows: &[IssueRow]) -> Option<IssueRow> {
         Ok(Some(note)) => note.as_str(),
         Ok(None) => "",
     };
-    let is_op = |n: &str| {
-        model::find_by_name(&state.world, n)
-            .and_then(|e| model::operation_of(&state.world, &e))
-            .is_some()
-    };
+    let is_op = |n: &str| model::find_by_name(&state.world, n).and_then(|e| model::operation_of(&state.world, &e)).is_some();
     let fix = match cause_op(why, is_op) {
         Some(op) => Fix::Open(op.to_owned()),
         None => Fix::ChoosePost(setup),
     };
-    Some(IssueRow {
-        level,
-        cause,
-        fix,
-        op: None,
-        say,
-    })
+    Some(IssueRow { level, cause, fix, op: None, say })
 }
 
 /// The operation that a hold's reason starts with ("Drill1: ..."), if the
@@ -276,6 +217,7 @@ fn cause_op(why: &str, is_op: impl Fn(&str) -> bool) -> Option<&str> {
     let name = name.trim();
     (!name.is_empty() && is_op(name)).then_some(name)
 }
+
 
 /// The line, on both tabs: the word and a count. The reasons are in the
 /// Issues card; "See Issues" opens it.
@@ -313,13 +255,7 @@ mod cause_op_tests {
     #[test]
     fn a_reason_that_starts_with_an_operation_names_it() {
         let ops = |n: &str| n == "Drill1";
-        assert_eq!(
-            cause_op(
-                "Drill1: its last generation failed (nothing to machine)",
-                ops
-            ),
-            Some("Drill1")
-        );
+        assert_eq!(cause_op("Drill1: its last generation failed (nothing to machine)", ops), Some("Drill1"));
         assert_eq!(cause_op("no post: choose one for Setup1", ops), None);
         assert_eq!(cause_op("Setup1: no machine", ops), None);
         assert_eq!(cause_op("", ops), None);

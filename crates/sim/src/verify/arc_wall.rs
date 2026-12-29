@@ -24,7 +24,7 @@
 //! keeps the distance from ever reading farther than the truth.
 
 use super::arc_bulge::ARC_PAD;
-use super::laws::{CROSSING_TOUCH, dist2_seg, dist2_segs, orient, proper_cross};
+use super::laws::{dist2_seg, dist2_segs, orient, proper_cross, CROSSING_TOUCH};
 use crate::cl::Move;
 use crate::geo2d::Point2;
 use std::f64::consts::PI;
@@ -66,17 +66,12 @@ impl Trace {
     pub(super) fn of(m: &Move) -> Trace {
         let from = Point2::new(m.from.x, m.from.y);
         let to = Point2::new(m.to.x, m.to.y);
-        let Some(arc) = m.arc else {
-            return Trace::Seg(from, to);
-        };
+        let Some(arc) = m.arc else { return Trace::Seg(from, to) };
         if !arc.plane.is_xy() {
             return super::arc_wall_plane::trace(m, arc);
         }
         let c = arc.center;
-        let (ra, rb) = (
-            (from.x - c.x).hypot(from.y - c.y),
-            (to.x - c.x).hypot(to.y - c.y),
-        );
+        let (ra, rb) = ((from.x - c.x).hypot(from.y - c.y), (to.x - c.x).hypot(to.y - c.y));
         if !(c.x.is_finite() && c.y.is_finite() && ra.is_finite() && rb.is_finite()) {
             return Trace::Unread;
         }
@@ -110,8 +105,7 @@ impl Trace {
             Trace::Arc(arc) => arc.dist_seg(p, q).ge(&floor).not(),
             Trace::Poly(pts, pad) => {
                 let f = floor + pad;
-                pts.windows(2)
-                    .any(|w| dist2_segs(w[0], w[1], p, q).ge(&(f * f)).not())
+                pts.windows(2).any(|w| dist2_segs(w[0], w[1], p, q).ge(&(f * f)).not())
             }
             Trace::Unread => true,
         }
@@ -170,9 +164,7 @@ impl XyArc {
 
     /// Least distance from the segment `p`-`q` to the arc (module doc).
     pub(super) fn dist_seg(&self, p: Point2, q: Point2) -> f64 {
-        let mut best = dist2_segs(self.a, self.a, p, q)
-            .min(dist2_segs(self.b, self.b, p, q))
-            .sqrt();
+        let mut best = dist2_segs(self.a, self.a, p, q).min(dist2_segs(self.b, self.b, p, q)).sqrt();
         let at = |t: f64| Point2::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t);
         // Where the segment crosses the lines through the centre and each
         // arc end: between two such breaks it is wholly in or out of the
@@ -223,7 +215,10 @@ impl XyArc {
         let (du, dw) = (self.rho(u) - r, self.rho(w) - r);
         let opposite = (du > CROSSING_TOUCH && dw < -CROSSING_TOUCH)
             || (dw > CROSSING_TOUCH && du < -CROSSING_TOUCH);
-        (self.rho(v) - r).abs() <= CROSSING_TOUCH && off > 0.0 && off < self.sweep && opposite
+        (self.rho(v) - r).abs() <= CROSSING_TOUCH
+            && off > 0.0
+            && off < self.sweep
+            && opposite
     }
 
     /// A transversal crossing of the segment's interior with the arc's
@@ -243,16 +238,14 @@ impl XyArc {
             return false; // a miss or a tangent touch is no crossing
         }
         let s = disc.sqrt();
-        [(-qb - s) / (2.0 * qa), (-qb + s) / (2.0 * qa)]
-            .into_iter()
-            .any(|t| {
-                let x = Point2::new(p.x + dx * t, p.y + dy * t);
-                t > 0.0 && t < 1.0 && self.in_wedge(x) && {
-                    let th = (x.y - self.c.y).atan2(x.x - self.c.x);
-                    let off = (th - self.a0).rem_euclid(2.0 * PI);
-                    off > 0.0 && off < self.sweep
-                }
-            })
+        [(-qb - s) / (2.0 * qa), (-qb + s) / (2.0 * qa)].into_iter().any(|t| {
+            let x = Point2::new(p.x + dx * t, p.y + dy * t);
+            t > 0.0 && t < 1.0 && self.in_wedge(x) && {
+                let th = (x.y - self.c.y).atan2(x.x - self.c.x);
+                let off = (th - self.a0).rem_euclid(2.0 * PI);
+                off > 0.0 && off < self.sweep
+            }
+        })
     }
 }
 
@@ -323,38 +316,18 @@ mod tests {
             seed ^= seed << 17;
             (seed % 1_000_000) as f64 / 1_000_000.0
         };
-        for (s0, s1, ccw) in [
-            (0.3, 1.4, true),
-            (2.0, 0.1, false),
-            (-1.0, 3.5, true),
-            (4.0, 0.5, true),
-        ] {
+        for (s0, s1, ccw) in [(0.3, 1.4, true), (2.0, 0.1, false), (-1.0, 3.5, true), (4.0, 0.5, true)] {
             let at = |a: f64| Point3::new(c.x + r * f64::cos(a), c.y + r * f64::sin(a), 0.0);
             let m = Move::new(MoveKind::Feed, at(s0), at(s1), Some(100.0)).with_arc(c, ccw);
-            let Trace::Arc(arc) = Trace::of(&m) else {
-                panic!("an xy arc")
-            };
-            let pts: Vec<Point2> = m
-                .chords(1e-5)
-                .into_iter()
-                .flat_map(|(a, b)| [a, b])
-                .collect();
+            let Trace::Arc(arc) = Trace::of(&m) else { panic!("an xy arc") };
+            let pts: Vec<Point2> = m.chords(1e-5).into_iter().flat_map(|(a, b)| [a, b]).collect();
             for _ in 0..200 {
                 let p = Point2::new(c.x - 25.0 + 50.0 * rnd(), c.y - 25.0 + 50.0 * rnd());
                 let q = Point2::new(c.x - 25.0 + 50.0 * rnd(), c.y - 25.0 + 50.0 * rnd());
                 let exact = arc.dist_seg(p, q);
-                let sampled = pts
-                    .iter()
-                    .map(|&x| dist2_segs(x, x, p, q).sqrt())
-                    .fold(f64::INFINITY, f64::min);
-                assert!(
-                    exact <= sampled + 1e-9,
-                    "exact {exact} reads farther than sampled {sampled}"
-                );
-                assert!(
-                    sampled - exact < 0.03,
-                    "exact {exact} vs sampled {sampled} for {p:?}-{q:?}"
-                );
+                let sampled = pts.iter().map(|&x| dist2_segs(x, x, p, q).sqrt()).fold(f64::INFINITY, f64::min);
+                assert!(exact <= sampled + 1e-9, "exact {exact} reads farther than sampled {sampled}");
+                assert!(sampled - exact < 0.03, "exact {exact} vs sampled {sampled} for {p:?}-{q:?}");
             }
         }
     }

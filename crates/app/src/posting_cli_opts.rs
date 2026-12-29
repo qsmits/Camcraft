@@ -81,13 +81,7 @@ mod tests {
         let empty = split_cli_post_option(" =5").unwrap_err();
         assert_eq!(empty, "--post-option key must not be empty in ' =5'");
         // The parser refuses with the same words as the shared check.
-        assert_eq!(
-            parse_cli_post_options(&["feed".to_owned()], None).unwrap_err(),
-            no_eq
-        );
-        assert_eq!(
-            parse_cli_post_options(&[" =5".to_owned()], None).unwrap_err(),
-            empty
-        );
+        assert_eq!(parse_cli_post_options(&["feed".to_owned()], None).unwrap_err(), no_eq);
+        assert_eq!(parse_cli_post_options(&[" =5".to_owned()], None).unwrap_err(), empty);
     }
 }

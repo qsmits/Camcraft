@@ -3,11 +3,11 @@
 //! two operations 11 `G01 Z-1. F100.`, 20 `G81 X30. Y5. Z-6. R1. F80.`.
 
 use camcraft_cl::cl::CycleKind;
-use camcraft_gcode::Dialect;
 use camcraft_gcode::readback::{Envelope, OpPlan, PlanCycle, PlanKind, RuleId, Status, Unit};
+use camcraft_gcode::Dialect;
 
 use super::two_ops::{hole, mv, slot, two_ops};
-use super::{Case, assert_clean, drop_line, fanuc_drill, fanuc_pocket, has, mutate, status};
+use super::{assert_clean, drop_line, fanuc_drill, fanuc_pocket, has, mutate, status, Case};
 
 /// A slot at Z-2, a low link at Z-1 inside the cut slot (two planned rapids), and a second slot.
 const LOW_LINK: &str = "%
@@ -40,10 +40,7 @@ pub fn low_link() -> Case {
         retract_z: 5.0,
         pass_depths: vec![-2.0],
         cycles: Vec::new(),
-        envelope: Envelope {
-            min: [0.0, 0.0, -2.0],
-            max: [10.0, 5.0, 5.0],
-        },
+        envelope: Envelope { min: [0.0, 0.0, -2.0], max: [10.0, 5.0, 5.0] },
         start: [0.0, 0.0, 5.0],
         moves: vec![
             mv([0.0, 0.0, 1.0], PlanKind::Rapid),
@@ -91,16 +88,8 @@ fn pecks() -> Case {
         clearance_z: 5.0,
         retract_z: 5.0,
         pass_depths: vec![-6.0],
-        cycles: vec![PlanCycle {
-            kind: CycleKind::Deep,
-            xy: [10.0, 10.0],
-            r_z: 1.0,
-            bottom_z: -6.0,
-        }],
-        envelope: Envelope {
-            min: [10.0, 10.0, -6.0],
-            max: [10.0, 10.0, 5.0],
-        },
+        cycles: vec![PlanCycle { kind: CycleKind::Deep, xy: [10.0, 10.0], r_z: 1.0, bottom_z: -6.0 }],
+        envelope: Envelope { min: [10.0, 10.0, -6.0], max: [10.0, 10.0, 5.0] },
         start: [10.0, 10.0, 5.0],
         moves: vec![
             mv([10.0, 10.0, 1.0], PlanKind::Rapid),
@@ -129,9 +118,7 @@ fn a_diagonal_that_joins_two_planned_legs_fails() {
 fn a_planned_leg_run_backwards_is_off_the_plan() {
     // Line 13 rapids up the planned leg; a rapid back down that leg is not the planned motion.
     let case = low_link();
-    let r = case
-        .with_text(super::insert_line(&case.text, 14, "G00 Z-2."))
-        .run();
+    let r = case.with_text(super::insert_line(&case.text, 14, "G00 Z-2.")).run();
     assert!(has(&r, RuleId::RapidInStock, 14), "{:#?}", r.findings);
 }
 
@@ -152,20 +139,10 @@ fn rapids_in_a_hole_column_above_the_cut_depth_pass() {
 #[test]
 fn a_rapid_below_the_drilled_depth_fails() {
     let case = pecks();
-    let r = case
-        .with_text(mutate(&case.text, 16, "Z-3.5", "Z-5."))
-        .run();
+    let r = case.with_text(mutate(&case.text, 16, "Z-3.5", "Z-5.")).run();
     assert!(has(&r, RuleId::RapidInStock, 16), "{:#?}", r.findings);
-    let f = r
-        .findings
-        .iter()
-        .find(|f| f.rule == RuleId::RapidInStock)
-        .expect("finding");
-    assert!(
-        f.message.contains("Z-5.000") && f.message.contains("Z-4.000"),
-        "{}",
-        f.message
-    );
+    let f = r.findings.iter().find(|f| f.rule == RuleId::RapidInStock).expect("finding");
+    assert!(f.message.contains("Z-5.000") && f.message.contains("Z-4.000"), "{}", f.message);
 }
 
 #[test]
@@ -182,10 +159,7 @@ fn no_stock_is_not_checked() {
     let mut case = fanuc_pocket();
     case.ops[0].stock = None;
     let r = case.run();
-    assert_eq!(
-        status(&r, RuleId::RapidInStock),
-        Status::NotChecked("the setup states no stock".to_string())
-    );
+    assert_eq!(status(&r, RuleId::RapidInStock), Status::NotChecked("the setup states no stock".to_string()));
     assert!(r.findings.is_empty());
 }
 
@@ -196,15 +170,8 @@ fn each_operation_is_judged_with_its_own_stock() {
     // A plunge of the first operation written as a rapid: that operation states no stock.
     let first = case.with_text(mutate(&case.text, 11, "G01 Z-1. F100.", "G00 Z-1."));
     let r = first.run();
-    assert!(
-        !r.findings.iter().any(|f| f.rule == RuleId::RapidInStock),
-        "{:#?}",
-        r.findings
-    );
-    assert!(matches!(
-        status(&r, RuleId::RapidInStock),
-        Status::NotChecked(_)
-    ));
+    assert!(!r.findings.iter().any(|f| f.rule == RuleId::RapidInStock), "{:#?}", r.findings);
+    assert!(matches!(status(&r, RuleId::RapidInStock), Status::NotChecked(_)));
     // The second operation has stock: its R plane lowered into the stock fails.
     let mut second = case.with_text(mutate(&case.text, 20, "R1.", "R-2."));
     second.ops[0].stock = Some(super::STOCK);
@@ -212,9 +179,5 @@ fn each_operation_is_judged_with_its_own_stock() {
     assert!(has(&r, RuleId::RapidInStock, 20), "{:#?}", r.findings);
     second.ops[1].stock = None;
     let r = second.run();
-    assert!(
-        !r.findings.iter().any(|f| f.rule == RuleId::RapidInStock),
-        "{:#?}",
-        r.findings
-    );
+    assert!(!r.findings.iter().any(|f| f.rule == RuleId::RapidInStock), "{:#?}", r.findings);
 }

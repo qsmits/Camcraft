@@ -12,26 +12,18 @@ use egui_kittest::kittest::NodeT;
 mod post_verdict;
 
 use super::tool_library_components::{lib_dir, open_library, pick, shell};
-use super::tool_library_editor::click_window_button;
 use super::tool_library_editor::{H, library_window};
 use super::tool_library_holders_ui::{filter_to_holder, open_holders};
 use super::tool_library_mockup::HOLDER;
 use super::*;
+use super::tool_library_editor::click_window_button;
 use crate::egui_app::post_dialog::PostDialogTab;
 use crate::egui_app::post_dialog_tabs::OPS_HEADS;
-use crate::egui_app::tool_library_dialog::{
-    HOLDERS_PAGE, component_edit, components, holders, list,
-};
+use crate::egui_app::tool_library_dialog::{HOLDERS_PAGE, component_edit, components, holders, list};
 use crate::state::ComponentGroup;
 
 fn enter(h: &mut H) {
-    h.event(egui::Event::Key {
-        key: egui::Key::Enter,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    });
+    h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     h.run_steps(3);
 }
 
@@ -46,10 +38,7 @@ fn calm(h: &H) -> (usize, bool) {
 fn the_post_operations_tab_lists_each_operation_as_a_kit_row() {
     let mut h = shell_harness();
     h.run_steps(2);
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::PostProgramDialog);
+    h.state_mut().state.pending.push_back(CommandKind::PostProgramDialog);
     h.run_steps(2);
     match h.state_mut().state.post_dialog.as_mut() {
         Some(d) => d.tab = PostDialogTab::Operations,
@@ -57,23 +46,13 @@ fn the_post_operations_tab_lists_each_operation_as_a_kit_row() {
     }
     h.run_steps(3);
     for head in OPS_HEADS {
-        assert!(
-            h.query_all_by_label(head).next().is_some(),
-            "the head {head:?} shows"
-        );
+        assert!(h.query_all_by_label(head).next().is_some(), "the head {head:?} shows");
     }
-    assert!(
-        h.query_by_role_and_label(Role::Button, "Contour1")
-            .is_some(),
-        "the seeded operation is a kit row"
-    );
+    assert!(h.query_by_role_and_label(Role::Button, "Contour1").is_some(), "the seeded operation is a kit row");
     // The seeded operation's cells: no setup of its own, its kind, its path
     // (#6123: the seed's shank hits hold the post, so it is not "Ready").
     for cell in ["Default", "2D Contour", "Refused"] {
-        assert!(
-            h.query_all_by_label(cell).next().is_some(),
-            "the row reads {cell:?}"
-        );
+        assert!(h.query_all_by_label(cell).next().is_some(), "the row reads {cell:?}");
     }
     // A row picks nothing: Enter on it lands no command and keeps the tab.
     let before = calm(&h);
@@ -82,21 +61,14 @@ fn the_post_operations_tab_lists_each_operation_as_a_kit_row() {
     enter(&mut h);
     assert_eq!(calm(&h), before, "Enter on a Post row lands no command");
     let tab = h.state().state.post_dialog.as_ref().map(|d| d.tab);
-    assert_eq!(
-        tab,
-        Some(PostDialogTab::Operations),
-        "the dialog stays open on its tab"
-    );
+    assert_eq!(tab, Some(PostDialogTab::Operations), "the dialog stays open on its tab");
 }
 
 /// The taper heading of the mounted machine's taper says so; another
 /// taper and the straight shanks do not.
 #[test]
 fn the_machine_taper_heading_is_marked() {
-    assert_eq!(
-        holders::taper_label("BT40", Some("bt40")),
-        "BT40 (the machine's taper)"
-    );
+    assert_eq!(holders::taper_label("BT40", Some("bt40")), "BT40 (the machine's taper)");
     assert_eq!(holders::taper_label("CAT40", Some("bt40")), "CAT40");
     assert_eq!(holders::taper_label("", Some("bt40")), holders::STRAIGHT);
     assert_eq!(holders::taper_label("BT40", None), "BT40");
@@ -112,10 +84,7 @@ fn with_user_holder(test: &str) -> (std::path::PathBuf, H) {
     click_window_button(&mut h, HOLDERS_PAGE);
     h.state_mut().state.open_holder_in_library(Some(HOLDER));
     h.run_steps(2);
-    click_window_button(
-        &mut h,
-        crate::egui_app::tool_library_dialog::item_actions::DUPLICATE,
-    );
+    click_window_button(&mut h, crate::egui_app::tool_library_dialog::item_actions::DUPLICATE);
     click_window_button(&mut h, component_edit::BACK);
     h.state_mut().state.open_holder_in_library(None);
     h.run_steps(2);
@@ -125,14 +94,9 @@ fn with_user_holder(test: &str) -> (std::path::PathBuf, H) {
 /// The kit rows named exactly `name`, top first (a name cell is a
 /// narrower button of the same name).
 fn rows_top_first<'a>(h: &'a H, name: &'a str) -> Vec<egui_kittest::Node<'a>> {
-    let all: Vec<_> = library_window(h)
-        .query_all_by(move |n| n.role() == Role::Button && n.label().as_deref() == Some(name))
-        .collect();
+    let all: Vec<_> = library_window(h).query_all_by(move |n| n.role() == Role::Button && n.label().as_deref() == Some(name)).collect();
     let widest = all.iter().map(|n| n.rect().width()).fold(0.0_f32, f32::max);
-    let mut rows: Vec<_> = all
-        .into_iter()
-        .filter(|n| n.rect().width() >= widest - 1.0)
-        .collect();
+    let mut rows: Vec<_> = all.into_iter().filter(|n| n.rect().width() >= widest - 1.0).collect();
     rows.sort_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
     rows
 }
@@ -142,46 +106,21 @@ fn rows_top_first<'a>(h: &'a H, name: &'a str) -> Vec<egui_kittest::Node<'a>> {
 #[test]
 fn enter_on_a_user_holder_row_opens_the_component_editor() {
     let (dir, mut h) = with_user_holder("kit-rows-user");
-    assert!(
-        h.state()
-            .state
-            .tool_library
-            .as_ref()
-            .is_some_and(|v| v.component_edit.is_none()),
-        "no editor is open"
-    );
+    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_none()), "no editor is open");
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
         v.holders.filter = HOLDER.to_owned();
     }
     h.run_steps(3);
     let before = calm(&h);
     let rows = rows_top_first(&h, HOLDER);
-    assert_eq!(
-        rows.len(),
-        2,
-        "the user holder and the library holder each have a row"
-    );
+    assert_eq!(rows.len(), 2, "the user holder and the library holder each have a row");
     rows[0].focus();
     h.run_steps(2);
     // The first Enter selects the row, the second opens it.
     enter(&mut h);
-    assert!(
-        h.state()
-            .state
-            .tool_library
-            .as_ref()
-            .is_some_and(|v| v.component_edit.is_none() && v.holders.mine.is_some()),
-        "selected"
-    );
+    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_none() && v.holders.mine.is_some()), "selected");
     enter(&mut h);
-    assert!(
-        h.state()
-            .state
-            .tool_library
-            .as_ref()
-            .is_some_and(|v| v.component_edit.is_some()),
-        "the user holder opens in the component editor"
-    );
+    assert!(h.state().state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_some()), "the user holder opens in the component editor");
     assert_eq!(calm(&h), before, "opening the editor lands no command");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -200,10 +139,7 @@ fn the_component_cells_read_and_enter_on_a_document_row_picks_it() {
     click_window_button(&mut h, components::ADD);
     let has = |h: &H, label: &str| library_window(h).query_all_by_label(label).next().is_some();
     assert!(has(&h, "Built-in"), "a built-in part says so");
-    assert!(
-        has(&h, list::IN_DOCUMENT),
-        "the library row the document holds has the mark"
-    );
+    assert!(has(&h, list::IN_DOCUMENT), "the library row the document holds has the mark");
     assert!(has(&h, "-"), "a document row that no tool uses says -");
     // Only the document rows keep the holder: the library shows inserts.
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
@@ -216,17 +152,8 @@ fn the_component_cells_read_and_enter_on_a_document_row_picks_it() {
     rows[0].focus();
     h.run_steps(2);
     enter(&mut h);
-    let picked = h
-        .state()
-        .state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.components.doc_selected.clone());
-    assert_eq!(
-        picked.as_deref(),
-        Some("builtin:holder:BT40 ER32"),
-        "the document row is picked"
-    );
+    let picked = h.state().state.tool_library.as_ref().and_then(|v| v.components.doc_selected.clone());
+    assert_eq!(picked.as_deref(), Some("builtin:holder:BT40 ER32"), "the document row is picked");
     assert_eq!(calm(&h), before, "a pick lands no command");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -261,17 +188,10 @@ fn enter_on_a_focused_holder_row_opens_it() {
     open_holders(&mut h);
     filter_to_holder(&mut h);
     let before = calm(&h);
-    library_window(&h)
-        .get_by_role_and_label(Role::Button, HOLDER)
-        .focus();
+    library_window(&h).get_by_role_and_label(Role::Button, HOLDER).focus();
     h.run_steps(2);
     enter(&mut h);
-    let open = h
-        .state()
-        .state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.holders.open.clone());
+    let open = h.state().state.tool_library.as_ref().and_then(|v| v.holders.open.clone());
     assert_eq!(open.as_deref(), Some(HOLDER), "the holder view is open");
     assert_eq!(calm(&h), before, "opening a holder lands no command");
 }
@@ -279,9 +199,7 @@ fn enter_on_a_focused_holder_row_opens_it() {
 /// Focus a taper heading (it may be below the fold of the list) and
 /// press Enter on it.
 fn fold(h: &mut H, taper: &str) {
-    library_window(h)
-        .get_by_role_and_label(Role::DisclosureTriangle, taper)
-        .focus();
+    library_window(h).get_by_role_and_label(Role::DisclosureTriangle, taper).focus();
     h.run_steps(2);
     enter(h);
 }
@@ -291,9 +209,7 @@ fn fold(h: &mut H, taper: &str) {
 /// parts share the name.
 fn row_named<'a>(h: &'a H, name: &'a str) -> egui_kittest::Node<'a> {
     library_window(h)
-        .query_all_by(move |n| {
-            n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with(name))
-        })
+        .query_all_by(move |n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with(name)))
         .max_by(|a, b| a.rect().width().total_cmp(&b.rect().width()))
         .unwrap_or_else(|| panic!("a kit row is named {name:?}"))
 }
@@ -309,22 +225,9 @@ fn enter_on_a_focused_component_row_picks_it() {
     row_named(&h, "BT40 ER32").focus();
     h.run_steps(2);
     enter(&mut h);
-    let picked = h
-        .state()
-        .state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.components.selected.clone());
-    assert_eq!(
-        picked.as_deref(),
-        Some("builtin:holder:BT40 ER32"),
-        "the row is picked"
-    );
-    assert_eq!(
-        row_named(&h, "BT40 ER32").accesskit_node().is_selected(),
-        Some(true),
-        "the picked row is the kit's selected row"
-    );
+    let picked = h.state().state.tool_library.as_ref().and_then(|v| v.components.selected.clone());
+    assert_eq!(picked.as_deref(), Some("builtin:holder:BT40 ER32"), "the row is picked");
+    assert_eq!(row_named(&h, "BT40 ER32").accesskit_node().is_selected(), Some(true), "the picked row is the kit's selected row");
     assert_eq!(calm(&h), before, "a pick lands no command");
     let _ = std::fs::remove_dir_all(&dir);
 }

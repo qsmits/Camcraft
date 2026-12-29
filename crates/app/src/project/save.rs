@@ -94,16 +94,8 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("job.camproj");
         write_project(&path, "12345678", 8).expect("a text at the limit is written");
-        let err = write_project(&path, "123456789", 8)
-            .expect_err("one byte over")
-            .to_string();
-        assert!(
-            err.contains("job.camproj") && err.contains("8 byte limit"),
-            "{err}"
-        );
-        assert_eq!(
-            std::fs::read_to_string(&path).expect("old file"),
-            "12345678"
-        );
+        let err = write_project(&path, "123456789", 8).expect_err("one byte over").to_string();
+        assert!(err.contains("job.camproj") && err.contains("8 byte limit"), "{err}");
+        assert_eq!(std::fs::read_to_string(&path).expect("old file"), "12345678");
     }
 }

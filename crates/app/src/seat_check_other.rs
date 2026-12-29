@@ -55,27 +55,17 @@ fn worst_jaw(s: &Scene, a: &Accessory, at: Point3, rot: [f64; 4], low: f64) -> O
         let (sin, cos) = (std::f64::consts::TAU * f64::from(k) / f64::from(jaws)).sin_cos();
         // The frame that has this jaw on its far side.
         let plan = Plan::through(own.world(0.0, 0.0), own.world(sin, -cos))?;
-        let far = s
-            .held
-            .faces(&plan, (low, low + deep), around(0.0, wide))
-            .ok()??
-            .1;
+        let far = s.held.faces(&plan, (low, low + deep), around(0.0, wide)).ok()??.1;
         Some(0.5 * grip_of(a) - far)
     });
-    gaps.collect::<Option<Vec<f64>>>()?
-        .into_iter()
-        .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+    gaps.collect::<Option<Vec<f64>>>()?.into_iter().max_by(|a, b| a.abs().total_cmp(&b.abs()))
 }
 
 /// How high the end of the work stands over the seat of chuck `a`. A bar runs on through
 /// the bore, so only what is wider than the bore can come to the seat: the lowest such
 /// height up to the top of the jaws. With none there, the end says nothing: 0.
 fn over_its_seat(s: &Scene, c: &Steel, a: &Accessory) -> f64 {
-    let (at, seat, low) = (
-        c.at.pos,
-        c.at.pos.z + chuck::seat_over_frame(a),
-        s.all.min.z,
-    );
+    let (at, seat, low) = (c.at.pos, c.at.pos.z + chuck::seat_over_frame(a), s.all.min.z);
     let bore = match a {
         Accessory::ThreeJawChuck(k) | Accessory::FourJawChuck(k) => k.bore_diameter,
         Accessory::ColletChuck(k) => k.collet_bore,
@@ -100,11 +90,7 @@ fn over_its_seat(s: &Scene, c: &Steel, a: &Accessory) -> f64 {
     let (mut fits, mut wide) = (low, top);
     for _ in 0..24 {
         let mid = 0.5 * (fits + wide);
-        if in_the_bore(mid) {
-            fits = mid
-        } else {
-            wide = mid
-        }
+        if in_the_bore(mid) { fits = mid } else { wide = mid }
     }
     // A section leaves out a film at its ends (`held_stock`).
     (fits - TOL).max(low) - seat
@@ -113,13 +99,8 @@ fn over_its_seat(s: &Scene, c: &Steel, a: &Accessory) -> f64 {
 /// Has the stock left the jaws of chuck `c`, as they stand now? Not where that cannot
 /// be read, or where the chuck is tilted.
 pub(super) fn left_the_jaws(s: &Scene, c: &Steel, a: &Accessory) -> bool {
-    let (Some(plan), Some(deep)) = (Plan::of(&c.at), chuck::hold_length(a)) else {
-        return false;
-    };
-    let (low, on) = (
-        c.at.pos.z + chuck::seat_over_frame(a),
-        around(0.0, grip_of(a)),
-    );
+    let (Some(plan), Some(deep)) = (Plan::of(&c.at), chuck::hold_length(a)) else { return false };
+    let (low, on) = (c.at.pos.z + chuck::seat_over_frame(a), around(0.0, grip_of(a)));
     match s.held.faces(&plan, (low, low + deep), on) {
         Ok(Some(face)) => face.1.min(on.1) - face.0.max(on.0) <= TOL,
         Ok(None) => true,
@@ -129,36 +110,21 @@ pub(super) fn left_the_jaws(s: &Scene, c: &Steel, a: &Accessory) -> bool {
 
 /// Do all mod vise blocks on plate `t` stand beside the stock, as they stand now?
 pub(super) fn left_the_blocks(s: &Scene, t: &Steel) -> bool {
-    Plan::of(&t.at).is_some()
-        && blocks_on(s, t)
-            .iter()
-            .all(|(o, j)| block_gap(s, j, &o.at).is_none())
+    Plan::of(&t.at).is_some() && blocks_on(s, t).iter().all(|(o, j)| block_gap(s, j, &o.at).is_none())
 }
 
 /// The mod vise blocks on plate `t`.
 fn blocks_on<'a>(s: &'a Scene, t: &Steel) -> Vec<(&'a Steel, &'a JawParams)> {
-    let on = s.tagged.iter().filter(|o| {
-        o.def
-            .plate
-            .mount
-            .as_ref()
-            .is_some_and(|m| m.plate == t.name)
-    });
-    on.filter_map(|o| o.def.mod_jaw.as_ref().map(|j| (o, j)))
-        .collect()
+    let on = s.tagged.iter().filter(|o| o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name));
+    on.filter_map(|o| o.def.mod_jaw.as_ref().map(|j| (o, j))).collect()
 }
 
 /// Is there stock in the jaws of chuck `a` with its seat at `at` and the height `low`?
 /// Work on an inside grip stands round the axis, so its box must have the axis in it.
 fn in_the_jaws(s: &Scene, a: &Accessory, at: Point3, low: f64) -> bool {
-    let Some(deep) = chuck::hold_length(a) else {
-        return false;
-    };
+    let Some(deep) = chuck::hold_length(a) else { return false };
     match s.held.section((low, low + deep)) {
-        Ok(Some((x, y))) => {
-            a.grip() != Some(chuck::Grip::Inside)
-                || (x.0 < at.x && at.x < x.1 && y.0 < at.y && at.y < y.1)
-        }
+        Ok(Some((x, y))) => a.grip() != Some(chuck::Grip::Inside) || (x.0 < at.x && at.x < x.1 && y.0 < at.y && at.y < y.1),
         Ok(None) => false,
         // Not read is not missing: its own words say so.
         Err(_) => true,
@@ -167,12 +133,7 @@ fn in_the_jaws(s: &Scene, a: &Accessory, at: Point3, low: f64) -> bool {
 
 /// What the jaws of chuck `a` at `at` have, with the end of the work at `low`: the
 /// words of a warning, or those of a hold.
-fn grip_as_it_is(
-    s: &Scene,
-    a: &Accessory,
-    at: &Location,
-    low: f64,
-) -> Result<Option<String>, String> {
+fn grip_as_it_is(s: &Scene, a: &Accessory, at: &Location, low: f64) -> Result<Option<String>, String> {
     if !in_the_jaws(s, a, at.pos, low) {
         return Err("no stock stands in its jaws".into());
     }
@@ -182,11 +143,7 @@ fn grip_as_it_is(
         Some(gap) if gap > 0.0 && gap <= flats_of(a) => Ok(Some(format!(
             "a jaw stands {gap:.3} mm off the stock: that is right only where the flats of its model are in the place of a round side"
         ))),
-        Some(gap) => Err(format!(
-            "a jaw stands {:.3} mm {} the stock",
-            gap.abs(),
-            if gap > 0.0 { "off" } else { "in" }
-        )),
+        Some(gap) => Err(format!("a jaw stands {:.3} mm {} the stock", gap.abs(), if gap > 0.0 { "off" } else { "in" })),
         None => Err("a jaw does not reach the stock".into()),
     }
 }
@@ -217,9 +174,7 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
             let off = (at.x - c.at.pos.x).hypot(at.y - c.at.pos.y);
             closed = (then - now).abs() <= s.held.tol && off <= s.held.tol;
             if (then - now).abs() > s.held.tol {
-                what.push(format!(
-                    "it grips {now:.3} mm and the stock in it is {then:.3} mm"
-                ));
+                what.push(format!("it grips {now:.3} mm and the stock in it is {then:.3} mm"));
                 f.opening = Some((now, then));
             } else if off > s.held.tol {
                 what.push(format!("the stock stands {off:.3} mm off its axis"));
@@ -239,16 +194,9 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
         // box does not give the bore that an inside grip opens into.
         Err(why) => {
             let inside = a.grip() == Some(chuck::Grip::Inside);
-            let now = if inside && in_the_jaws(s, a, to.pos, low) {
-                Ok(None)
-            } else {
-                grip_as_it_is(s, a, &to, low)
-            };
+            let now = if inside && in_the_jaws(s, a, to.pos, low) { Ok(None) } else { grip_as_it_is(s, a, &to, low) };
             match now {
-                Ok(said) => out.push(s.unchecked(
-                    &c.name,
-                    said.unwrap_or_else(|| format!("its grip is not checked: {why}")),
-                )),
+                Ok(said) => out.push(s.unchecked(&c.name, said.unwrap_or_else(|| format!("its grip is not checked: {why}")))),
                 Err(now) => {
                     what.push(now);
                     f.refusal = Some(why);
@@ -264,29 +212,13 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     // The word covers a gap under the part, never a jaw that does not touch it:
     // the grip is read where the jaws are now.
     let holds_it = || {
-        worst_jaw(
-            s,
-            a,
-            c.at.pos,
-            c.at.rot,
-            c.at.pos.z + chuck::seat_over_frame(a),
-        )
-        .is_some_and(|gap| gap.abs() <= s.held.tol)
+        worst_jaw(s, a, c.at.pos, c.at.rot, c.at.pos.z + chuck::seat_over_frame(a)).is_some_and(|gap| gap.abs() <= s.held.tol)
     };
     if closed && up > s.held.tol && holds_it() {
         // The word carries every measured number it stands for: the shoulder over the
         // seat, and the jaw gap where the jaws are now (#8459 review).
-        let gap = worst_jaw(
-            s,
-            a,
-            c.at.pos,
-            c.at.rot,
-            c.at.pos.z + chuck::seat_over_frame(a),
-        );
-        let measured: Vec<f64> = std::iter::once(up)
-            .chain(gap)
-            .chain([grip_of(a), chuck::seat_over_frame(a)])
-            .collect();
+        let gap = worst_jaw(s, a, c.at.pos, c.at.rot, c.at.pos.z + chuck::seat_over_frame(a));
+        let measured: Vec<f64> = std::iter::once(up).chain(gap).chain([grip_of(a), chuck::seat_over_frame(a)]).collect();
         f.hang = Some(s.hang(measured, &[c]));
     }
     out.extend(s.unless_said(f, c));
@@ -297,11 +229,7 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
 /// width of its jaw; negative when it stands in the block.
 fn block_gap(s: &Scene, j: &JawParams, at: &Location) -> Option<f64> {
     let wide = around(j.centre_x(), j.jaw_width);
-    let near = s
-        .held
-        .faces(&Plan::of(at)?, (at.pos.z, at.pos.z + j.jaw_height), wide)
-        .ok()??
-        .0;
+    let near = s.held.faces(&Plan::of(at)?, (at.pos.z, at.pos.z + j.jaw_height), wide).ok()??.0;
     Some(near - j.face_y())
 }
 
@@ -311,11 +239,7 @@ const OPPOSITE: f64 = -0.98;
 
 /// Do two of these unit directions point against each other?
 fn opposed(dirs: &[(f64, f64)]) -> bool {
-    dirs.iter().enumerate().any(|(i, &(ax, ay))| {
-        dirs[i + 1..]
-            .iter()
-            .any(|&(bx, by)| ax * bx + ay * by < OPPOSITE)
-    })
+    dirs.iter().enumerate().any(|(i, &(ax, ay))| dirs[i + 1..].iter().any(|&(bx, by)| ax * bx + ay * by < OPPOSITE))
 }
 
 /// True when at least two blocks in `jaws` face opposite clamping directions
@@ -323,11 +247,7 @@ fn opposed(dirs: &[(f64, f64)]) -> bool {
 /// as two stops on one side (#8580).
 pub(super) fn jaws_oppose(jaws: &[&Steel]) -> bool {
     let facing = |o: &Steel| {
-        let d = transform_point(
-            Point3::new(0.0, 1.0, 0.0),
-            Point3::new(0.0, 0.0, 0.0),
-            o.at.rot,
-        );
+        let d = transform_point(Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 0.0, 0.0), o.at.rot);
         let len = d.x.hypot(d.y);
         (len.is_finite() && len > 1e-6).then_some((d.x / len, d.y / len))
     };
@@ -357,10 +277,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef, held: bool) -> Opti
     let mut touch = true;
     let mut beside: Vec<&str> = Vec::new();
     let mut in_front: Vec<&Steel> = Vec::new();
-    let tall = jaws
-        .iter()
-        .map(|(_, j)| j.jaw_height)
-        .fold(f64::INFINITY, f64::min);
+    let tall = jaws.iter().map(|(_, j)| j.jaw_height).fold(f64::INFINITY, f64::min);
     // The blocks go up with the plate, and are judged where they then stand.
     let grip = match s.held.section((top + up, top + up + tall)) {
         Ok(Some((x, y))) => boxed(x, y, (s.all.min.z, s.all.max.z)),
@@ -373,8 +290,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef, held: bool) -> Opti
     for (o, j) in &jaws {
         let mut lifted = o.at;
         lifted.pos.z += up;
-        let Some(gap) = reach::face_gap(j, lifted, &grip).and_then(|_| block_gap(s, j, &lifted))
-        else {
+        let Some(gap) = reach::face_gap(j, lifted, &grip).and_then(|_| block_gap(s, j, &lifted)) else {
             touch = false;
             beside.push(o.name.as_str());
             continue;
@@ -384,19 +300,11 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef, held: bool) -> Opti
             continue;
         }
         touch = false;
-        what.push(format!(
-            "the block '{}' stands {:.3} mm {} the stock",
-            o.name,
-            gap.abs(),
-            if gap > 0.0 { "off" } else { "in" }
-        ));
+        what.push(format!("the block '{}' stands {:.3} mm {} the stock", o.name, gap.abs(), if gap > 0.0 { "off" } else { "in" }));
         if j.side == JawSide::Adjustable {
             f.steps.push(Step::Refit(o.name.clone()));
         } else {
-            f.refusal = Some(format!(
-                "the fixed block '{}' keeps its hole: place the pair again",
-                o.name
-            ));
+            f.refusal = Some(format!("the fixed block '{}' keeps its hole: place the pair again", o.name));
         }
     }
     // Blocks with no opposite one are stops, not a grip (#8580). That is right on a
@@ -414,9 +322,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef, held: bool) -> Opti
             return Some(s.unchecked(&t.name, super::beside::can_hold(&what.join(", "), o)));
         }
     } else if let ([name], 2) = (beside.as_slice(), jaws.len()) {
-        what.push(format!(
-            "the block '{name}' does not stand in front of the stock"
-        ));
+        what.push(format!("the block '{name}' does not stand in front of the stock"));
         f.refusal = Some("place the pair again".into());
     }
     if what.is_empty() {
@@ -425,14 +331,11 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef, held: bool) -> Opti
     f.what = what.join(", ");
     // The blocks must touch it where they stand now, not where they would go.
     let holds_it = || {
-        jaws.iter()
-            .all(|(o, j)| block_gap(s, j, &o.at).is_some_and(|gap| gap.abs() <= s.held.tol))
+        jaws.iter().all(|(o, j)| block_gap(s, j, &o.at).is_some_and(|gap| gap.abs() <= s.held.tol))
             && jaws_oppose(&jaws.iter().map(|(o, _)| *o).collect::<Vec<_>>())
     };
     if touch && up > s.held.tol && holds_it() {
-        let steel: Vec<&Steel> = std::iter::once(t)
-            .chain(jaws.iter().map(|(o, _)| *o))
-            .collect();
+        let steel: Vec<&Steel> = std::iter::once(t).chain(jaws.iter().map(|(o, _)| *o)).collect();
         // The word carries every measured number it stands for: the stock low over the
         // plate top, and the gap of each block to the stock (#8459 review).
         let key: Vec<f64> = std::iter::once(up)
@@ -464,10 +367,7 @@ mod tests {
             (&[90.0, 90.0, 270.0], true),
         ];
         for (degrees, grips) in rows {
-            let dirs: Vec<(f64, f64)> = degrees
-                .iter()
-                .map(|a| (a.to_radians().cos(), a.to_radians().sin()))
-                .collect();
+            let dirs: Vec<(f64, f64)> = degrees.iter().map(|a| (a.to_radians().cos(), a.to_radians().sin())).collect();
             assert_eq!(opposed(&dirs), grips, "{degrees:?}");
         }
     }

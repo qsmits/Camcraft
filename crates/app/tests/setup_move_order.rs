@@ -9,8 +9,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, CommandError, CreateOperation, CreateSetup, History, ReorderOperation,
-    SetOperationSetup, SetStock,
+    ActivateSetup, AddTool, CommandError, CreateOperation, CreateSetup, History,
+    ReorderOperation, SetOperationSetup, SetStock,
 };
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
@@ -47,47 +47,21 @@ fn face(world: &World, history: &mut History, name: &str) {
         climb: true,
         picks: Default::default(),
     };
-    run(
-        world,
-        history,
-        CreateOperation::new(world, name, TOOL, SrcRef::Stock, params),
-        name,
-    );
+    run(world, history, CreateOperation::new(world, name, TOOL, SrcRef::Stock, params), name);
 }
 
 fn base() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let shape = StockShape::Box {
-        dx: 60.0,
-        dy: 60.0,
-        dz: 20.0,
-    };
-    run(
-        &world,
-        &mut history,
-        SetStock::new(&world, shape, Location::default()),
-        "box stock",
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
-    run(
-        &world,
-        &mut history,
-        AddTool::new(&world, TOOL, tool),
-        "tool",
-    );
+    let shape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
+    run(&world, &mut history, SetStock::new(&world, shape, Location::default()), "box stock");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    run(&world, &mut history, AddTool::new(&world, TOOL, tool), "tool");
     (world, history)
 }
 
 fn ops(world: &World) -> Vec<String> {
-    setup::operation_order(world)
-        .into_iter()
-        .map(|(n, _)| n)
-        .collect()
+    setup::operation_order(world).into_iter().map(|(n, _)| n).collect()
 }
 
 fn names(list: &[&str]) -> Vec<String> {
@@ -104,19 +78,9 @@ fn moving_implicit_operations_into_a_named_setup_keeps_their_order() {
         face(&world, &mut history, name);
     }
     assert_eq!(ops(&world), names(&program));
-    run(
-        &world,
-        &mut history,
-        CreateSetup::new(&world, Some("PlateSetup"), None),
-        "add setup",
-    );
+    run(&world, &mut history, CreateSetup::new(&world, Some("PlateSetup"), None), "add setup");
     for name in program {
-        run(
-            &world,
-            &mut history,
-            SetOperationSetup::new(&world, name, Some("PlateSetup")),
-            name,
-        );
+        run(&world, &mut history, SetOperationSetup::new(&world, name, Some("PlateSetup")), name);
         assert_eq!(ops(&world), names(&program), "after the move of {name}");
     }
     for _ in program {
@@ -130,72 +94,28 @@ fn moving_implicit_operations_into_a_named_setup_keeps_their_order() {
 #[test]
 fn moved_operations_append_to_the_target_setup_in_move_order() {
     let (world, mut history) = base();
-    run(
-        &world,
-        &mut history,
-        CreateSetup::new(&world, Some("Back"), None),
-        "Back",
-    );
+    run(&world, &mut history, CreateSetup::new(&world, Some("Back"), None), "Back");
     face(&world, &mut history, "Resident");
-    run(
-        &world,
-        &mut history,
-        CreateSetup::new(&world, Some("Front"), None),
-        "Front",
-    );
-    run(
-        &world,
-        &mut history,
-        ActivateSetup::new(&world, Some("Front")),
-        "activate Front",
-    );
-    let shape = StockShape::Box {
-        dx: 60.0,
-        dy: 60.0,
-        dz: 20.0,
-    };
-    run(
-        &world,
-        &mut history,
-        SetStock::new(&world, shape, Location::default()),
-        "Front stock",
-    );
+    run(&world, &mut history, CreateSetup::new(&world, Some("Front"), None), "Front");
+    run(&world, &mut history, ActivateSetup::new(&world, Some("Front")), "activate Front");
+    let shape = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
+    run(&world, &mut history, SetStock::new(&world, shape, Location::default()), "Front stock");
     for name in ["Zeta", "Alpha", "Mid"] {
         face(&world, &mut history, name);
     }
     // Put Front in a user order that is neither creation nor name order.
-    run(
-        &world,
-        &mut history,
-        ReorderOperation::new(&world, "Mid", "Zeta", false),
-        "Mid first",
-    );
+    run(&world, &mut history, ReorderOperation::new(&world, "Mid", "Zeta", false), "Mid first");
     assert_eq!(ops(&world), names(&["Resident", "Mid", "Zeta", "Alpha"]));
     let before = ops(&world);
 
     for name in ["Mid", "Zeta", "Alpha"] {
-        run(
-            &world,
-            &mut history,
-            SetOperationSetup::new(&world, name, Some("Back")),
-            name,
-        );
+        run(&world, &mut history, SetOperationSetup::new(&world, name, Some("Back")), name);
     }
     assert_eq!(ops(&world), names(&["Resident", "Mid", "Zeta", "Alpha"]));
 
     // Move Zeta back to Front and then into Back again: it lands last.
-    run(
-        &world,
-        &mut history,
-        SetOperationSetup::new(&world, "Zeta", Some("Front")),
-        "out",
-    );
-    run(
-        &world,
-        &mut history,
-        SetOperationSetup::new(&world, "Zeta", Some("Back")),
-        "in",
-    );
+    run(&world, &mut history, SetOperationSetup::new(&world, "Zeta", Some("Front")), "out");
+    run(&world, &mut history, SetOperationSetup::new(&world, "Zeta", Some("Back")), "in");
     assert_eq!(ops(&world), names(&["Resident", "Mid", "Alpha", "Zeta"]));
 
     for _ in 0..5 {

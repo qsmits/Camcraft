@@ -51,43 +51,13 @@ fn cross_bore_block() -> Mesh {
         (BORE_R * a.cos(), BORE_Z + BORE_R * a.sin())
     };
     let mut f = Vec::new();
-    quad(
-        &mut f,
-        p(-X, -Y, TOP),
-        p(X, -Y, TOP),
-        p(X, Y, TOP),
-        p(-X, Y, TOP),
-    );
-    quad(
-        &mut f,
-        p(-X, -Y, 0.0),
-        p(-X, Y, 0.0),
-        p(X, Y, 0.0),
-        p(X, -Y, 0.0),
-    );
-    quad(
-        &mut f,
-        p(-X, -Y, 0.0),
-        p(X, -Y, 0.0),
-        p(X, -Y, TOP),
-        p(-X, -Y, TOP),
-    );
-    quad(
-        &mut f,
-        p(X, Y, 0.0),
-        p(-X, Y, 0.0),
-        p(-X, Y, TOP),
-        p(X, Y, TOP),
-    );
+    quad(&mut f, p(-X, -Y, TOP), p(X, -Y, TOP), p(X, Y, TOP), p(-X, Y, TOP));
+    quad(&mut f, p(-X, -Y, 0.0), p(-X, Y, 0.0), p(X, Y, 0.0), p(X, -Y, 0.0));
+    quad(&mut f, p(-X, -Y, 0.0), p(X, -Y, 0.0), p(X, -Y, TOP), p(-X, -Y, TOP));
+    quad(&mut f, p(X, Y, 0.0), p(-X, Y, 0.0), p(-X, Y, TOP), p(X, Y, TOP));
     for k in 0..N {
         let ((ya, za), (yb, zb)) = (ring(k), ring(k + 1));
-        quad(
-            &mut f,
-            p(-X, ya, za),
-            p(-X, yb, zb),
-            p(X, yb, zb),
-            p(X, ya, za),
-        );
+        quad(&mut f, p(-X, ya, za), p(-X, yb, zb), p(X, yb, zb), p(X, ya, za));
     }
     let (lo, hi) = (BORE_Z - BORE_R, BORE_Z + BORE_R);
     for x in [-X, X] {
@@ -99,11 +69,7 @@ fn cross_bore_block() -> Mesh {
         for k in 0..N {
             let (sy, sz) = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)][k / (N / 4)];
             let ((ya, za), (yb, zb)) = (ring(k), ring(k + 1));
-            f.push(Triangle::new(
-                w(sy * BORE_R, BORE_Z + sz * BORE_R),
-                w(ya, za),
-                w(yb, zb),
-            ));
+            f.push(Triangle::new(w(sy * BORE_R, BORE_Z + sz * BORE_R), w(ya, za), w(yb, zb)));
         }
     }
     Mesh::from_facets(f)
@@ -115,26 +81,12 @@ fn run_finish() -> Vec<Warning> {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("PART", cross_bore_block()));
+    h.execute(&world, ImportModel::from_mesh("STK", cube(p(-X, -Y, 0.0), p(X, Y, TOP + 0.5))));
     h.execute(
         &world,
-        ImportModel::from_mesh("STK", cube(p(-X, -Y, 0.0), p(X, Y, TOP + 0.5))),
+        SetStock::new(&world, StockShape::FromModel { source: "STK".into() }, Location::default()).expect("stock from model"),
     );
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::FromModel {
-                source: "STK".into(),
-            },
-            Location::default(),
-        )
-        .expect("stock from model"),
-    );
-    let base = catalog()
-        .into_iter()
-        .next()
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    let base = catalog().into_iter().next().map(|(_, t)| t).expect("catalog tool");
     let ball = Tool {
         kind: ToolKind::BallNose,
         diameter: 6.0,
@@ -155,8 +107,7 @@ fn run_finish() -> Vec<Warning> {
         direction_angle: 0.0,
         stepover: Some(0.6),
         tolerance: 0.01,
-        chord_tolerance: None,
-        stock_to_leave: 0.0,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: Some(Height::fixed(25.0)),
         top_z: Height::fixed(TOP + 0.5),
@@ -192,8 +143,7 @@ fn run_finish() -> Vec<Warning> {
         after: Default::default(),
         suppressed: false,
     };
-    let (_path, warns) =
-        operation::generate(&world, &op, "Top finish").expect("generate 3D Finish");
+    let (_path, warns) = operation::generate(&world, &op, "Top finish").expect("generate 3D Finish");
     warns
 }
 
@@ -201,10 +151,7 @@ fn run_finish() -> Vec<Warning> {
 fn finish3d_ball_over_a_closed_cross_bore_posts_and_names_the_stock_in_the_bore() {
     let warns = run_finish();
     let blocking: Vec<&Warning> = warns.iter().filter(|w| w.blocks_post()).collect();
-    assert!(
-        blocking.is_empty(),
-        "the bore's stock is no rest of a top-down ball: {blocking:?}"
-    );
+    assert!(blocking.is_empty(), "the bore's stock is no rest of a top-down ball: {blocking:?}");
     let beyond = warns.iter().find_map(|w| match w {
         Warning::BeyondReach { mm, y, .. } => Some((*mm, *y)),
         _ => None,
@@ -212,9 +159,6 @@ fn finish3d_ball_over_a_closed_cross_bore_posts_and_names_the_stock_in_the_bore(
     let Some((mm, y)) = beyond else {
         panic!("the stock in the bore is named beyond reach: {warns:?}");
     };
-    assert!(
-        mm > 5.0 && mm <= 2.0 * BORE_R + 0.01,
-        "the bore's height of stock, got {mm}"
-    );
+    assert!(mm > 5.0 && mm <= 2.0 * BORE_R + 0.01, "the bore's height of stock, got {mm}");
     assert!(y.abs() < BORE_R, "named in the bore, got Y{y}");
 }

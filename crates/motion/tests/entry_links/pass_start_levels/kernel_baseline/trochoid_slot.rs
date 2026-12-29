@@ -36,44 +36,12 @@ fn kernel_baseline_trochoid_slot() {
     let straight = [Point2::new(0.0, 0.0), Point2::new(20.0, 0.0)];
     let cases: [(&str, &[Point2], TrochoidParams); 5] = [
         ("straight", &straight, params()),
-        (
-            "straight_retract",
-            &straight,
-            TrochoidParams {
-                ret: TrochoidReturn::Retract,
-                ..params()
-            },
-        ),
-        (
-            "straight_conventional",
-            &straight,
-            TrochoidParams {
-                climb: false,
-                ..params()
-            },
-        ),
-        (
-            "straight_stock_top",
-            &straight,
-            TrochoidParams {
-                stock_top: Some(-1.0),
-                ..params()
-            },
-        ),
-        (
-            "wide",
-            &straight,
-            TrochoidParams {
-                width: 16.0,
-                ..params()
-            },
-        ),
+        ("straight_retract", &straight, TrochoidParams { ret: TrochoidReturn::Retract, ..params() }),
+        ("straight_conventional", &straight, TrochoidParams { climb: false, ..params() }),
+        ("straight_stock_top", &straight, TrochoidParams { stock_top: Some(-1.0), ..params() }),
+        ("wide", &straight, TrochoidParams { width: 16.0, ..params() }),
     ];
     for (case, chain, p) in cases {
-        pin(
-            "trochoid_slot",
-            case,
-            &trochoidal_slot(chain, &p).unwrap_or_else(|e| panic!("{case}: {e}")),
-        );
+        pin("trochoid_slot", case, &trochoidal_slot(chain, &p).unwrap_or_else(|e| panic!("{case}: {e}")));
     }
 }

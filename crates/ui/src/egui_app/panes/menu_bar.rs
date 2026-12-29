@@ -41,12 +41,7 @@ pub(in crate::egui_app) fn menu_cmds(machine: Kind) -> Vec<Cmd> {
         out.push(Cmd::More(s));
         out.extend(kinds.into_iter().map(Cmd::Create));
     }
-    out.extend(
-        table::TABLE
-            .iter()
-            .filter(|r| r.menu.is_some())
-            .map(|r| r.cmd),
-    );
+    out.extend(table::TABLE.iter().filter(|r| r.menu.is_some()).map(|r| r.cmd));
     out
 }
 

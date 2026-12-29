@@ -25,11 +25,7 @@ fn list_operation_types_states_the_swarf_tolerance_range() {
             .and_then(|f| f.iter().find(|f| f["name"] == "tolerance"))
             .cloned()
             .unwrap_or_else(|| panic!("{key}: tolerance listed: {}", kind["fields"]));
-        assert_eq!(
-            field["range"],
-            json!({ "min": 0.0, "max": SWARF_TOLERANCE_MAX, "unit": "mm" }),
-            "{key}: {field}"
-        );
+        assert_eq!(field["range"], json!({ "min": 0.0, "max": SWARF_TOLERANCE_MAX, "unit": "mm" }), "{key}: {field}");
         assert_eq!(SWARF_TOLERANCE_MAX, 1.0);
     }
 }

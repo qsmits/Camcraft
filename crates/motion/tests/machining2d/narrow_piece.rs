@@ -191,11 +191,7 @@ fn a_pocket_keepout_names_a_piece_narrower_than_the_tool() {
         cutter: small_cutter(),
         clearance: 0.2,
     };
-    let p = PocketParams {
-        bottom_z: -0.5,
-        stepdown: 0.5,
-        ..pocket_params()
-    };
+    let p = PocketParams { bottom_z: -0.5, stepdown: 0.5, ..pocket_params() };
     // A non-empty AvoidSpec takes `pocket_avoid_seated_on`, not plain
     // `pocket`; that path adds a keep-out note only when a level is blocked.
     let path = pocket_avoid(&both, &p, &spec).expect("the wide piece still cuts around the pin");

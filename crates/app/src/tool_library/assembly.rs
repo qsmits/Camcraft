@@ -31,15 +31,8 @@ pub struct LibraryAssembly {
 
 /// Export: the stack of tool entity `e` as its definition's `assembly`
 /// value, with the ids it names added to `used`. `None`: no stack.
-pub(super) fn stack_value(
-    world: &World,
-    e: &Entity,
-    name: &str,
-    used: &mut Vec<String>,
-) -> Result<Option<Value>, String> {
-    let Some(a) = ta::assembly_of(world, e) else {
-        return Ok(None);
-    };
+pub(super) fn stack_value(world: &World, e: &Entity, name: &str, used: &mut Vec<String>) -> Result<Option<Value>, String> {
+    let Some(a) = ta::assembly_of(world, e) else { return Ok(None) };
     for l in &a.0 {
         if !used.contains(&l.component) {
             used.push(l.component.clone());
@@ -55,13 +48,8 @@ pub(super) fn stack_value(
 /// refused by the row's id (the document laws never leave one).
 pub(super) fn table_value(world: &World, used: &[String]) -> Result<Value, String> {
     let table = ta::components(world);
-    if let Some(id) = used
-        .iter()
-        .find(|id| !table.iter().any(|r| r.component.id() == id.as_str()))
-    {
-        return Err(format!(
-            "a tool assembly names the tool component '{id}', which the document does not hold"
-        ));
+    if let Some(id) = used.iter().find(|id| !table.iter().any(|r| r.component.id() == id.as_str())) {
+        return Err(format!("a tool assembly names the tool component '{id}', which the document does not hold"));
     }
     let rows: Vec<ComponentDto> = table
         .iter()
@@ -74,10 +62,7 @@ pub(super) fn table_value(world: &World, used: &[String]) -> Result<Value, Strin
 /// Import: the file's table. `version` is `None` for a bare array (no
 /// table). A file older than version 8 that states a table is refused:
 /// it says it is a file that cannot hold one.
-pub(super) fn read_table(
-    root: &Value,
-    version: Option<u64>,
-) -> Result<Vec<DocumentComponent>, String> {
+pub(super) fn read_table(root: &Value, version: Option<u64>) -> Result<Vec<DocumentComponent>, String> {
     let Some(raw) = root.get("components").filter(|v| !v.is_null()) else {
         return Ok(Vec::new());
     };
@@ -88,8 +73,8 @@ pub(super) fn read_table(
             "tool library version {v} cannot hold tool components (version {ASSEMBLY_VERSION} does)"
         ));
     }
-    let dtos: Vec<ComponentDto> = serde_json::from_value(raw.clone())
-        .map_err(|e| format!("the tool components are malformed: {e}"))?;
+    let dtos: Vec<ComponentDto> =
+        serde_json::from_value(raw.clone()).map_err(|e| format!("the tool components are malformed: {e}"))?;
     project::components_from_dtos(&dtos)
 }
 
@@ -113,8 +98,8 @@ pub(super) fn read_assembly(
             "tool '{name}' states an assembly, which a version {v} tool library cannot hold (version {ASSEMBLY_VERSION} does)"
         ));
     }
-    let links: Vec<LinkDto> = serde_json::from_value(raw.clone())
-        .map_err(|e| format!("tool '{name}': assembly is malformed: {e}"))?;
+    let links: Vec<LinkDto> =
+        serde_json::from_value(raw.clone()).map_err(|e| format!("tool '{name}': assembly is malformed: {e}"))?;
     let (stack, body) = project::stack_from_dto(name, kind, &links, table, body)?;
     let rows = table
         .iter()
@@ -127,15 +112,8 @@ pub(super) fn read_assembly(
 
 /// Import: a row of the table that no tool's stack names refuses the
 /// file by its id - an export never writes one.
-pub(super) fn refuse_unused(
-    table: &[DocumentComponent],
-    used: &[&LibraryAssembly],
-) -> Result<(), String> {
-    match table.iter().find(|r| {
-        !used
-            .iter()
-            .any(|a| a.stack.0.iter().any(|l| l.component == r.component.id()))
-    }) {
+pub(super) fn refuse_unused(table: &[DocumentComponent], used: &[&LibraryAssembly]) -> Result<(), String> {
+    match table.iter().find(|r| !used.iter().any(|a| a.stack.0.iter().any(|l| l.component == r.component.id()))) {
         Some(r) => Err(format!(
             "tool component '{}' is in the tool library, but no tool's assembly names it",
             r.component.id()

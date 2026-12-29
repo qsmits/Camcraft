@@ -16,8 +16,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetSetupPost,
-    SetSetupWorkOffset, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetSetupPost, SetSetupWorkOffset, SetStock,
 };
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::PostRef;
@@ -33,8 +32,7 @@ fn face_params() -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -52,26 +50,11 @@ fn face_params() -> OpParams {
 fn faced_block(post: Option<&str>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("box stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
     if let Some(p) = post {
         set_post(&world, &mut h, Some(p));
     }
@@ -82,18 +65,12 @@ fn faced_block(post: Option<&str>) -> (World, History) {
 }
 
 fn generate(world: &World, h: &mut History) {
-    h.execute(
-        world,
-        GenerateOperation::new(world, "Face1").expect("generate"),
-    );
+    h.execute(world, GenerateOperation::new(world, "Face1").expect("generate"));
 }
 
 fn set_post(world: &World, h: &mut History, post: Option<&str>) {
     let next = post.map(|p| PostRef::Named(p.to_owned()));
-    h.execute(
-        world,
-        SetSetupPost::new(world, "Setup1", next).expect("setup post"),
-    );
+    h.execute(world, SetSetupPost::new(world, "Setup1", next).expect("setup post"));
 }
 
 fn tmp(tag: &str) -> std::path::PathBuf {
@@ -121,10 +98,7 @@ fn has_word(nc: &str, w: &str) -> bool {
 #[test]
 fn offset_nine_on_a_six_offset_post_refuses_by_setup_name_and_never_posts_at_offset_one() {
     let (world, mut h) = faced_block(Some(TORMACH));
-    h.execute(
-        &world,
-        SetSetupWorkOffset::new(&world, "Setup1", Some(8)).expect("Tormach has offset 9"),
-    );
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(8)).expect("Tormach has offset 9"));
     generate(&world, &mut h);
     let (nc, _) = post(&world, "tormach9");
     let nc = nc.expect("Tormach posts offset 9");
@@ -133,68 +107,41 @@ fn offset_nine_on_a_six_offset_post_refuses_by_setup_name_and_never_posts_at_off
 
     // Switch the setup to a post with six offsets: the stored 9 stays 9.
     set_post(&world, &mut h, Some("Fanuc"));
-    assert_eq!(
-        setup::work_offset(&world, "Setup1"),
-        Some(8),
-        "the pick is never filtered"
-    );
+    assert_eq!(setup::work_offset(&world, "Setup1"), Some(8), "the pick is never filtered");
     assert_eq!(setup_offsets::index(&world, Some("Setup1")), 9);
     let problems = posting::verification_report(&world).problems;
     assert!(
-        problems
-            .iter()
-            .any(|p| p.contains("setup Setup1 uses work offset 9") && p.contains("1-6")),
+        problems.iter().any(|p| p.contains("setup Setup1 uses work offset 9") && p.contains("1-6")),
         "{problems:?}"
     );
     let (out, written) = post(&world, "fanuc9");
     let err = out.expect_err("offset 9 on a 6-offset post is refused");
-    assert!(
-        err.contains("setup Setup1") && err.contains("work offset 9"),
-        "{err}"
-    );
+    assert!(err.contains("setup Setup1") && err.contains("work offset 9"), "{err}");
     assert!(!written, "nothing is written");
     let dir = tmp("perop9");
     let _ = std::fs::create_dir_all(&dir);
     let per_op = posting::post_per_op(&world, &dir, "P");
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(
-        per_op
-            .expect_err("per-op refuses too")
-            .contains("setup Setup1 uses work offset 9")
-    );
+    assert!(per_op.expect_err("per-op refuses too").contains("setup Setup1 uses work offset 9"));
 
     // Display never falls back to another offset's name.
     let label = setup::wcs_label(&world, Some("Setup1"));
     assert_eq!(label, "WCS (work offset 9)", "{label}");
     let sheet = setup_sheet::render(&world, Some("Setup1")).expect("sheet");
-    assert!(
-        sheet.contains("program offset: work offset 9\n") && !sheet.contains("program offset: G54"),
-        "{sheet}"
-    );
+    assert!(sheet.contains("program offset: work offset 9\n") && !sheet.contains("program offset: G54"), "{sheet}");
 }
 
 #[test]
 fn the_command_refuses_an_offset_the_setups_post_cannot_express() {
     let (world, mut h) = faced_block(None);
-    let err = SetSetupWorkOffset::new(&world, "Setup1", Some(6))
-        .err()
-        .expect("Fanuc has six offsets");
+    let err = SetSetupWorkOffset::new(&world, "Setup1", Some(6)).err().expect("Fanuc has six offsets");
     let msg = err.to_string();
-    assert!(
-        msg.contains("setup Setup1 uses work offset 7") && msg.contains("1-6"),
-        "{msg}"
-    );
+    assert!(msg.contains("setup Setup1 uses work offset 7") && msg.contains("1-6"), "{msg}");
     set_post(&world, &mut h, Some(TORMACH));
     // Tormach states 500 offsets (G54.1 P10-P500, #4299); the setup command
     // still stops at its own sanity bound (MAX_SLOT + 1 = 255).
-    assert!(
-        SetSetupWorkOffset::new(&world, "Setup1", Some(setup_offsets::MAX_SLOT - 1)).is_ok(),
-        "Tormach goes past nine"
-    );
-    assert!(
-        SetSetupWorkOffset::new(&world, "Setup1", Some(setup_offsets::MAX_SLOT + 1)).is_err(),
-        "the sanity bound"
-    );
+    assert!(SetSetupWorkOffset::new(&world, "Setup1", Some(setup_offsets::MAX_SLOT - 1)).is_ok(), "Tormach goes past nine");
+    assert!(SetSetupWorkOffset::new(&world, "Setup1", Some(setup_offsets::MAX_SLOT + 1)).is_err(), "the sanity bound");
 }
 
 #[test]
@@ -205,26 +152,15 @@ fn the_setups_post_names_its_offsets() {
     assert_eq!(setup::offset_name(&world, Some("Setup1"), 1), "G54");
     assert_eq!(setup::offset_name(&world, Some("Setup1"), 7), "G59.1");
     assert_eq!(setup::offset_name(&world, Some("Setup1"), 10), "G54.1 P10");
-    assert_eq!(
-        setup::offset_name(&world, Some("Setup1"), 501),
-        "work offset 501",
-        "never another offset's name"
-    );
+    assert_eq!(setup::offset_name(&world, Some("Setup1"), 501), "work offset 501", "never another offset's name");
     set_post(&world, &mut h, None);
-    assert_eq!(
-        setup::work_offset_names(&world, Some("Setup1")).max,
-        6,
-        "the document's Fanuc"
-    );
+    assert_eq!(setup::work_offset_names(&world, Some("Setup1")).max, 6, "the document's Fanuc");
 }
 
 #[test]
 fn offset_seven_and_up_saves_as_its_number_and_reloads() {
     let (world, mut h) = faced_block(Some(TORMACH));
-    h.execute(
-        &world,
-        SetSetupWorkOffset::new(&world, "Setup1", Some(6)).expect("offset 7"),
-    );
+    h.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(6)).expect("offset 7"));
     let path = tmp("proj").with_extension("ccam");
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
@@ -254,34 +190,14 @@ fn a_haas_setup_picks_g154_p1_to_p99_and_refuses_past_p99_by_name() {
     let g54 = g54.expect("Haas posts G54");
     assert!(has_word(&g54, "G54") && !g54.contains("G154"), "{g54}");
     let t = setup::work_offset_names(&world, Some("Setup1"));
-    assert_eq!(
-        (
-            t.max,
-            t.names.first().map(String::as_str),
-            t.names.last().map(String::as_str)
-        ),
-        (105, Some("G54"), Some("G154 P99"))
-    );
+    assert_eq!((t.max, t.names.first().map(String::as_str), t.names.last().map(String::as_str)), (105, Some("G54"), Some("G154 P99")));
     for (slot, word) in [(6, "G154 P1"), (25, "G154 P20"), (104, "G154 P99")] {
-        h.execute(
-            &world,
-            SetSetupWorkOffset::new(&world, "Setup1", Some(slot)).expect("Haas has it"),
-        );
+        h.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(slot)).expect("Haas has it"));
         generate(&world, &mut h);
-        assert_eq!(
-            setup::offset_name(
-                &world,
-                Some("Setup1"),
-                u32::try_from(slot + 1).expect("small")
-            ),
-            word
-        );
+        assert_eq!(setup::offset_name(&world, Some("Setup1"), u32::try_from(slot + 1).expect("small")), word);
         let (nc, _) = post(&world, &format!("haas{slot}"));
         let nc = nc.expect("Haas posts a G154 offset");
-        assert!(
-            nc.lines().any(|l| l == word),
-            "{word} on its own line:\n{nc}"
-        );
+        assert!(nc.lines().any(|l| l == word), "{word} on its own line:\n{nc}");
         assert!(!has_word(&nc, "G54"), "never G54:\n{nc}");
     }
     // Save / reopen: offset 105 is stored as its number and reloads as G154 P99.
@@ -295,24 +211,13 @@ fn a_haas_setup_picks_g154_p1_to_p99_and_refuses_past_p99_by_name() {
     assert_eq!(setup::work_offset(&world2, "Setup1"), Some(104));
     assert_eq!(setup::offset_name(&world2, Some("Setup1"), 105), "G154 P99");
     // One past P99: the command refuses it by setup name.
-    let err = SetSetupWorkOffset::new(&world, "Setup1", Some(105))
-        .err()
-        .expect("Haas stops at 105");
-    assert!(
-        err.to_string()
-            .contains("setup Setup1 uses work offset 106")
-            && err.to_string().contains("1-105"),
-        "{err}"
-    );
+    let err = SetSetupWorkOffset::new(&world, "Setup1", Some(105)).err().expect("Haas stops at 105");
+    assert!(err.to_string().contains("setup Setup1 uses work offset 106") && err.to_string().contains("1-105"), "{err}");
     // Undo every pick: the G54 program is back unchanged.
     while setup::work_offset(&world, "Setup1").is_some_and(|s| s != 0) {
         assert!(h.undo(&world), "undo a pick");
     }
     generate(&world, &mut h);
     let (back, _) = post(&world, "haas54b");
-    assert_eq!(
-        back.expect("posts again"),
-        g54,
-        "undo restores the G54 program"
-    );
+    assert_eq!(back.expect("posts again"), g54, "undo restores the G54 program");
 }

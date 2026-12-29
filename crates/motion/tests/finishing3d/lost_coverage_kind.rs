@@ -10,14 +10,12 @@
 
 use camcraft_motion::cl::NoteKind;
 use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, GapLink, WATERLINES_OFF_NOTE, parallel, waterline,
+    parallel, waterline, Finish3DParams, FinishPattern, GapLink, WATERLINES_OFF_NOTE,
 };
-use camcraft_motion::geometry::{Point3, Triangle, cube};
+use camcraft_motion::geometry::{cube, Point3, Triangle};
 
 fn boxed(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Vec<Triangle> {
-    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1))
-        .facets
-        .to_vec()
+    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec()
 }
 
 fn params(pattern: FinishPattern, top_z: f64, bottom_z: f64, waterlines: bool) -> Finish3DParams {
@@ -56,24 +54,11 @@ fn canopy() -> Vec<Triangle> {
 
 #[test]
 fn refused_ring_entries_are_a_lost_coverage_note() {
-    let path = waterline(&canopy(), &params(FinishPattern::Waterline, 7.0, 3.0, true))
-        .expect("path generates");
-    assert_eq!(
-        path.lost.len(),
-        1,
-        "one lost-coverage note: {:?}",
-        path.notes
-    );
+    let path = waterline(&canopy(), &params(FinishPattern::Waterline, 7.0, 3.0, true)).expect("path generates");
+    assert_eq!(path.lost.len(), 1, "one lost-coverage note: {:?}", path.notes);
     let lost = &path.lost[0];
-    assert!(
-        lost.starts_with("rings: ") && lost.contains("ring entries refused"),
-        "{lost}"
-    );
-    assert!(
-        path.notes.contains(lost),
-        "the lost note is also a path note: {:?}",
-        path.notes
-    );
+    assert!(lost.starts_with("rings: ") && lost.contains("ring entries refused"), "{lost}");
+    assert!(path.notes.contains(lost), "the lost note is also a path note: {:?}", path.notes);
     assert_eq!(path.note_kind(lost), NoteKind::LostCoverage);
     assert!(path.lost_coverage());
     for n in path.notes.iter().filter(|n| *n != lost) {
@@ -84,22 +69,15 @@ fn refused_ring_entries_are_a_lost_coverage_note() {
 #[test]
 fn steep_flanks_left_uncut_are_a_lost_coverage_note_and_a_whole_cut_has_none() {
     let block = boxed(-20.0, -20.0, 0.0, 20.0, 20.0, 10.0);
-    let off = parallel(&block, &params(FinishPattern::Parallel, 10.0, 0.0, false))
-        .expect("waterlines off");
+    let off = parallel(&block, &params(FinishPattern::Parallel, 10.0, 0.0, false)).expect("waterlines off");
     assert_eq!(off.lost.len(), 1, "{:?}", off.notes);
-    assert!(
-        off.lost[0].starts_with(WATERLINES_OFF_NOTE) && off.lost[0].contains("left uncut"),
-        "{:?}",
-        off.lost
-    );
+    assert!(off.lost[0].starts_with(WATERLINES_OFF_NOTE) && off.lost[0].contains("left uncut"), "{:?}", off.lost);
     assert_eq!(off.note_kind(&off.lost[0]), NoteKind::LostCoverage);
 
     // The same block with waterlines on cuts the flanks: nothing is lost.
-    let on =
-        parallel(&block, &params(FinishPattern::Parallel, 10.0, 0.0, true)).expect("waterlines on");
+    let on = parallel(&block, &params(FinishPattern::Parallel, 10.0, 0.0, true)).expect("waterlines on");
     assert!(on.lost.is_empty() && !on.lost_coverage(), "{:?}", on.notes);
     // The moves do not depend on the kind: a note never changes the path.
-    let again =
-        parallel(&block, &params(FinishPattern::Parallel, 10.0, 0.0, false)).expect("again");
+    let again = parallel(&block, &params(FinishPattern::Parallel, 10.0, 0.0, false)).expect("again");
     assert_eq!(again.moves, off.moves);
 }

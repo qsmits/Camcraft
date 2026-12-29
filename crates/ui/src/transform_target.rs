@@ -16,14 +16,8 @@ use crate::state::{State, UiTarget};
 
 #[derive(Clone, Debug)]
 pub(crate) enum TransformTarget {
-    Model {
-        name: String,
-        center: [f64; 3],
-    },
-    Group {
-        plan: ModelGroupTransformPlan,
-        center: [f64; 3],
-    },
+    Model { name: String, center: [f64; 3] },
+    Group { plan: ModelGroupTransformPlan, center: [f64; 3] },
 }
 
 impl TransformTarget {
@@ -69,13 +63,11 @@ pub(crate) fn one_part(state: &State) -> Option<(String, Entity)> {
     if state.play_elsewhere || matches!(state.pane_target(), UiTarget::ModelGroup(_)) {
         return None;
     }
-    let mut picked = model::model_entities(&state.world)
-        .into_iter()
-        .filter(|(name, entity)| {
-            camcraft_app::setup_align::is_part(&state.world, entity)
-                && state.selection().is_selected(&state.world, entity)
-                && !state.hidden_in_view(name)
-        });
+    let mut picked = model::model_entities(&state.world).into_iter().filter(|(name, entity)| {
+        camcraft_app::setup_align::is_part(&state.world, entity)
+            && state.selection().is_selected(&state.world, entity)
+            && !state.hidden_in_view(name)
+    });
     let one = picked.next()?;
     picked.next().is_none().then_some(one)
 }
@@ -249,20 +241,11 @@ pub(crate) fn shown_center(state: &State, entity: &Entity) -> Option<[f64; 3]> {
 pub(crate) fn document_target(state: &State, entity: &Entity, delta: [f64; 3]) -> Location {
     let prev = model::transform_of(&state.world, entity).unwrap_or_default();
     let shown = Point3::new(delta[0], delta[1], delta[2]);
-    let d = match camcraft_app::setup_align::alignment(
-        &state.world,
-        camcraft_app::setup::active(&state.world).as_deref(),
-    ) {
-        Some(a) => camcraft_app::geometry::quat_rotate_point(
-            camcraft_app::geometry::quat_conjugate(a.rot),
-            shown,
-        ),
+    let d = match camcraft_app::setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
+        Some(a) => camcraft_app::geometry::quat_rotate_point(camcraft_app::geometry::quat_conjugate(a.rot), shown),
         None => shown,
     };
-    Location {
-        pos: Point3::new(prev.pos.x + d.x, prev.pos.y + d.y, prev.pos.z + d.z),
-        rot: prev.rot,
-    }
+    Location { pos: Point3::new(prev.pos.x + d.x, prev.pos.y + d.y, prev.pos.z + d.z), rot: prev.rot }
 }
 
 fn group_key(state: &State, key: &str) -> Option<GroupKey> {
@@ -272,7 +255,11 @@ fn group_key(state: &State, key: &str) -> Option<GroupKey> {
     for name in members {
         let entity = model::find_by_name(&state.world, &name)?;
         let facets = model::facets_of(&state.world, &entity)?;
-        let pose = camcraft_app::setup_align::pose_in(&state.world, &entity, setup.as_deref())?;
+        let pose = camcraft_app::setup_align::pose_in(
+            &state.world,
+            &entity,
+            setup.as_deref(),
+        )?;
         inputs.push(MemberKey {
             name,
             entity,

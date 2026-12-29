@@ -5,9 +5,9 @@
 //!
 //! Provenance: our own reply shape; no vendor material.
 
-use crate::posting::{OfferWhy, post_name, post_offer_for};
+use crate::posting::{post_name, post_offer_for, OfferWhy};
 use flecs_ecs::prelude::*;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// `null` when the setup needs no other post, else the post, why, and
 /// the one call that takes it.

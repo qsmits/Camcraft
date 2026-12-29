@@ -34,45 +34,31 @@ fn cps() -> String {
 }
 
 fn doc_units(m: &Value) -> Value {
-    let inch = m
-        .get("units")
-        .and_then(Value::as_str)
-        .is_some_and(|u| u.starts_with("inch"));
+    let inch = m.get("units").and_then(Value::as_str).is_some_and(|u| u.starts_with("inch"));
     json!({ "Units": if inch { "inch" } else { "mm" } })
 }
 
 fn post(text: &str, stream: &str) -> String {
     let m = machine::mirror(&parse_mch(text).unwrap_or_else(|e| panic!("parses: {e}")));
-    let out = engine::run_with(&cps(), &m, stream, &doc_units(&m))
-        .unwrap_or_else(|e| panic!("posts: {e}"));
-    assert!(
-        out.warnings.is_empty(),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
+    let out = engine::run_with(&cps(), &m, stream, &doc_units(&m)).unwrap_or_else(|e| panic!("posts: {e}"));
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
     out.program
 }
 
 /// The lines after the last `G53` (the final retract) up to the end.
 fn after_final_retract(nc: &str) -> Vec<&str> {
     let lines: Vec<&str> = nc.lines().collect();
-    let last = lines
-        .iter()
-        .rposition(|l| l.starts_with("G53 "))
-        .unwrap_or_else(|| panic!("no G53\n{nc}"));
+    let last = lines.iter().rposition(|l| l.starts_with("G53 ")).unwrap_or_else(|| panic!("no G53\n{nc}"));
     lines[last + 1..].to_vec()
 }
 
 fn tormach_mills() -> Vec<(&'static str, &'static str)> {
-    let mills: Vec<_> = camcraft_app::posting::shipped_machines()
-        .expect("the shipped machines read")
+    let mills: Vec<_> = camcraft_app::posting::shipped_machines().expect("the shipped machines read")
         .iter()
         .copied()
         .filter(|(name, text)| {
             name.starts_with("Tormach")
-                && parse_mch(text)
-                    .is_ok_and(|m| matches!(kind(Some(&m)), Kind::Mill | Kind::MillTurn))
+                && parse_mch(text).is_ok_and(|m| matches!(kind(Some(&m)), Kind::Mill | Kind::MillTurn))
         })
         .collect();
     assert!(mills.len() >= 2, "the shipped Tormach mills: {mills:?}");
@@ -87,26 +73,13 @@ fn every_tormach_mill_program_ends_z_up_then_m30_with_no_g30() {
         let nc = post(text, STREAM);
         let lines: Vec<&str> = nc.lines().collect();
         let n = lines.len();
-        assert_eq!(
-            lines.get(n.saturating_sub(3)..),
-            Some(&["M5", "G53 G0 Z0", "M30"][..]),
-            "{name}\n{nc}"
-        );
-        assert_eq!(
-            after_final_retract(&nc),
-            ["M30"],
-            "{name}: no G30 after the final retract\n{nc}"
-        );
+        assert_eq!(lines.get(n.saturating_sub(3)..), Some(&["M5", "G53 G0 Z0", "M30"][..]), "{name}\n{nc}");
+        assert_eq!(after_final_retract(&nc), ["M30"], "{name}: no G30 after the final retract\n{nc}");
         // The tool change is out of #1594's scope: still Z up, G30, then M6.
         let changes: Vec<usize> = (0..n).filter(|&i| lines[i].ends_with(" M6")).collect();
         assert_eq!(changes.len(), 2, "{name}\n{nc}");
         for i in changes {
-            assert_eq!(
-                lines.get(i.saturating_sub(2)..i),
-                Some(&["G53 G0 Z0", "G30"][..]),
-                "{name}: before {}\n{nc}",
-                lines[i]
-            );
+            assert_eq!(lines.get(i.saturating_sub(2)..i), Some(&["G53 G0 Z0", "G30"][..]), "{name}: before {}\n{nc}", lines[i]);
         }
     }
 }
@@ -121,11 +94,7 @@ fn a_stated_safe_z_ends_at_that_z_with_no_g30() {
     let nc = post(&stated, STREAM);
     let lines: Vec<&str> = nc.lines().collect();
     let n = lines.len();
-    assert_eq!(
-        lines.get(n.saturating_sub(2)..),
-        Some(&["G53 G0 Z2", "M30"][..]),
-        "{name}\n{nc}"
-    );
+    assert_eq!(lines.get(n.saturating_sub(2)..), Some(&["G53 G0 Z2", "M30"][..]), "{name}\n{nc}");
     assert!(!lines.contains(&"G30"), "{name}\n{nc}");
 }
 
@@ -134,20 +103,12 @@ fn a_stated_safe_z_ends_at_that_z_with_no_g30() {
 /// run: not wanted) and no G30 that would swing it.
 #[test]
 fn a_fourth_axis_program_ends_without_returning_a() {
-    let (name, text) = camcraft_app::posting::shipped_machines()
-        .expect("the shipped machines read")
+    let (name, text) = camcraft_app::posting::shipped_machines().expect("the shipped machines read")
         .iter()
         .copied()
         .find(|(n, _)| *n == "Tormach 770MX + microARC 4")
         .unwrap_or_else(|| panic!("the microARC 4 machine ships"));
     let nc = post(text, INDEXED);
-    assert!(
-        nc.lines().any(|l| l == "G0 A90"),
-        "{name}: the job indexes\n{nc}"
-    );
-    assert_eq!(
-        after_final_retract(&nc),
-        ["M30"],
-        "{name}: no G0 A / G30 at the end\n{nc}"
-    );
+    assert!(nc.lines().any(|l| l == "G0 A90"), "{name}: the job indexes\n{nc}");
+    assert_eq!(after_final_retract(&nc), ["M30"], "{name}: no G0 A / G30 at the end\n{nc}");
 }

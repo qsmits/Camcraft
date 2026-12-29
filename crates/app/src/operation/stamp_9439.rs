@@ -41,44 +41,23 @@ mod tests {
         }
         assert!(!salted(&p), "no finish keeps its stamp");
         if let OpParams::Contour { finish, .. } = &mut p {
-            *finish = Some(ContourFinish {
-                allowance: 0.3,
-                passes: 2,
-                spring_passes: 0,
-            });
+            *finish = Some(ContourFinish { allowance: 0.3, passes: 2, spring_passes: 0 });
         }
         assert!(!salted(&p), "passes >= 0.15 mm apart keep their stamp");
         if let OpParams::Contour { finish, .. } = &mut p {
-            *finish = Some(ContourFinish {
-                allowance: 0.2,
-                passes: 2,
-                spring_passes: 0,
-            });
+            *finish = Some(ContourFinish { allowance: 0.2, passes: 2, spring_passes: 0 });
         }
         assert!(salted(&p), "passes < 0.15 mm apart read stale");
         if let OpParams::Contour { finish, .. } = &mut p {
-            *finish = Some(ContourFinish {
-                allowance: 0.008,
-                passes: 1,
-                spring_passes: 0,
-            });
+            *finish = Some(ContourFinish { allowance: 0.008, passes: 1, spring_passes: 0 });
         }
         assert!(salted(&p), "single close pass < 0.15 mm reads stale");
-        assert!(
-            !salted(&seed_params(OpType::Pocket.ordinal())),
-            "another kind keeps its stamp"
-        );
+        assert!(!salted(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 
     #[test]
     fn the_stamp_writes_the_9439_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_9439::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_9439::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

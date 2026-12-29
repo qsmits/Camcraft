@@ -112,18 +112,10 @@ pub(crate) fn parse(k: usize, what: &str, text: &str, u: Unit) -> Result<f64, St
     if t.is_empty() {
         return Err(format!("Point {k} {what} needs a value in {unit}"));
     }
-    let d: f64 = t.parse().map_err(|_| {
-        format!(
-            "Point {k} {what}: \"{}\" is not a length in {unit}",
-            text.trim()
-        )
-    })?;
+    let d: f64 = t.parse().map_err(|_| format!("Point {k} {what}: \"{}\" is not a length in {unit}", text.trim()))?;
     let v = units::from_display(d, u);
     if !d.is_finite() || !v.is_finite() {
-        return Err(format!(
-            "Point {k} {what} must be a finite length in {unit}, not {}",
-            text.trim()
-        ));
+        return Err(format!("Point {k} {what} must be a finite length in {unit}, not {}", text.trim()));
     }
     Ok(v)
 }
@@ -143,16 +135,7 @@ impl GridSource for Points<'_> {
     fn columns(&self) -> Vec<GridColumn> {
         let value = |key: &str, head: &str| {
             if self.editable {
-                GridColumn::new(
-                    key,
-                    head,
-                    2.0,
-                    CellKind::Number {
-                        unit: self.u.suffix().to_owned(),
-                    },
-                )
-                .flex()
-                .edit_on_click()
+                GridColumn::new(key, head, 2.0, CellKind::Number { unit: self.u.suffix().to_owned() }).flex().edit_on_click()
             } else {
                 GridColumn::new(key, head, 2.0, CellKind::ReadOnly).flex()
             }
@@ -162,9 +145,7 @@ impl GridSource for Points<'_> {
             value("height", HEIGHT_HEAD),
             value("radius", RADIUS_HEAD),
             value("arc", ARC_HEAD),
-            GridColumn::new("actions", "Remove or insert", 0.0, CellKind::Custom)
-                .icon_only()
-                .min_content_width(self.ctl * 2.0),
+            GridColumn::new("actions", "Remove or insert", 0.0, CellKind::Custom).icon_only().min_content_width(self.ctl * 2.0),
         ]
     }
 
@@ -217,9 +198,7 @@ impl GridSource for Points<'_> {
                 let plus = (!last).then(|| {
                     let label = insert_label(row + 1);
                     let r = ui.add(egui::Button::new("+").small()).on_hover_text(&label);
-                    r.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label)
-                    });
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
                     r
                 });
                 (bin, plus)
@@ -247,10 +226,7 @@ fn apply(pts: &mut [SpunPoint], edits: &[Edit], u: Unit) -> Result<(), String> {
         let RowRef::Existing(key) = e.row() else {
             return Err("the outline takes new points from the \"+\" of a row only".to_owned());
         };
-        let Some(i) = (1..=next.len())
-            .find(|k| row_key(*k) == *key)
-            .map(|k| k - 1)
-        else {
+        let Some(i) = (1..=next.len()).find(|k| row_key(*k) == *key).map(|k| k - 1) else {
             return Err(format!("{key} is gone"));
         };
         let p = &mut next[i];
@@ -284,14 +260,7 @@ pub(crate) fn forget(ctx: &Context, id: &str) {
 /// Draw `pts` as grid `id` and apply what the user did to them (the
 /// draft; no command). Read-only unless `editable` (Custom). Returns the
 /// row to insert after and the row to remove, when pressed.
-pub(crate) fn show(
-    ui: &mut Ui,
-    id: &str,
-    pts: &mut [SpunPoint],
-    u: Unit,
-    editable: bool,
-    ink: Color32,
-) -> (Option<usize>, Option<usize>) {
+pub(crate) fn show(ui: &mut Ui, id: &str, pts: &mut [SpunPoint], u: Unit, editable: bool, ink: Color32) -> (Option<usize>, Option<usize>) {
     let ctx = ui.ctx().clone();
     follow(&ctx, id, pts);
     // Parametric draws the outline from the numbers: an edit left open in
@@ -300,23 +269,13 @@ pub(crate) fn show(
         forget(&ctx, id);
     }
     let ctl = ui.spacing().interact_size.y + ui.spacing().item_spacing.x * 2.0;
-    let mut src = Points {
-        pts: &*pts,
-        u,
-        editable,
-        ctl,
-        insert: None,
-        remove: None,
-    };
+    let mut src = Points { pts: &*pts, u, editable, ctl, insert: None, remove: None };
     // The kit table fills the width it is given: #7413, the whole width of
     // its column, never less than the side view's. #2007: every row stays
     // in view; the page scrolls, not the table (the kit rows are taller).
     let out = ui
         .allocate_ui(egui::vec2(ui.available_width().max(WIDTH), 0.0), |ui| {
-            let note = format!(
-                "in {}: height from the tip, radius from the axis; arc 0 is a line",
-                u.suffix()
-            );
+            let note = format!("in {}: height from the tip, radius from the axis; arc 0 is a line", u.suffix());
             ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
             if let Some(why) = refused(&ctx, id) {
                 super::super::error_text::error_text(ui, ink, &why);
@@ -352,25 +311,12 @@ pub(crate) fn show(
 /// Before Apply: land a value still being typed in grid `id`, as Enter
 /// would, or say why it is refused; a refusal not put right yet refuses
 /// too, by the cell's name.
-pub(crate) fn settle(
-    ctx: &Context,
-    id: &str,
-    pts: &mut [SpunPoint],
-    u: Unit,
-) -> Result<(), String> {
+pub(crate) fn settle(ctx: &Context, id: &str, pts: &mut [SpunPoint], u: Unit) -> Result<(), String> {
     // A draft replaced since the grid last drew it drops the old edit
     // and its refusal (`follow`): neither is this draft's.
     follow(ctx, id, pts);
     if let Some((row, col, text)) = Grid::editing(ctx, state(id)) {
-        apply(
-            pts,
-            &[Edit::Set {
-                row: RowRef::Existing(row),
-                col,
-                text,
-            }],
-            u,
-        )?;
+        apply(pts, &[Edit::Set { row: RowRef::Existing(row), col, text }], u)?;
         seen(ctx, id, pts);
         forget(ctx, id);
     }

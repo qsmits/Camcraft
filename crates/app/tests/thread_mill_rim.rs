@@ -17,17 +17,15 @@
 //! Provenance: our own fixtures over our own laws; the 0.5413 x pitch
 //! radial depth is ISO 724's, as the generator cites it.
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
+use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
@@ -137,14 +135,7 @@ fn polygon_block_height(rim: &[Point2], through: bool, top: f64) -> Mesh {
 }
 
 fn hole(x: f64, radius: f64) -> Hole {
-    Hole {
-        xy: Point2::new(x, 0.0),
-        radius,
-        entry_z: TOP,
-        floor_z: 10.2,
-        through: false,
-        stepped: false,
-    }
+    Hole { xy: Point2::new(x, 0.0), radius, entry_z: TOP, floor_z: 10.2, through: false, stepped: false }
 }
 
 fn thread(x: f64, radius: f64) -> OpParams {
@@ -153,20 +144,10 @@ fn thread(x: f64, radius: f64) -> OpParams {
 
 fn thread_at(holes: Vec<Hole>, top: f64) -> OpParams {
     OpParams::Thread {
-        break_through: None,
-        clearance_z: Height::fixed(top + 10.0),
-        retract_z: None,
-        top_z: Height::fixed(top),
-        bottom_z: None,
-        infeed: 0.1,
-        feed: 400.0,
-        plunge_feed: 150.0,
-        climb: true,
-        holes,
-        pitch: None,
-        hand: camcraft_app::cl::ThreadHand::Right,
-        external: false,
-        passes: camcraft_app::machining2d::ThreadPasses::default(),
+        break_through: None, clearance_z: Height::fixed(top + 10.0), retract_z: None,
+        top_z: Height::fixed(top), bottom_z: None, infeed: 0.1, feed: 400.0, plunge_feed: 150.0,
+        climb: true, holes, pitch: None, hand: camcraft_app::cl::ThreadHand::Right,
+        external: false, passes: camcraft_app::machining2d::ThreadPasses::default(),
         insert: None,
         picks: Default::default(),
     }
@@ -175,10 +156,7 @@ fn thread_at(holes: Vec<Hole>, top: f64) -> OpParams {
 /// A 6 mm multi-form thread mill, pitch 1 (`mill2d_c`'s, #894's kind),
 /// long enough for the hole.
 fn thread_mill() -> Tool {
-    Tool {
-        material_group: "steel".into(),
-        ..camcraft_app::thread_mill::thread_mill(6.0, 1.0, 0.0, 25.0)
-    }
+    Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(6.0, 1.0, 0.0, 25.0) }
 }
 
 /// #992: a thread mill is not centre-cutting, so each declared hole is
@@ -186,22 +164,11 @@ fn thread_mill() -> Tool {
 /// radius, floor) with a flat end mill of 1.2 x the radius, whose ring
 /// (0.4 r out) leaves no core standing. The Bore's own verdict is not read.
 fn open_ahead(world: &World, h: &mut History, thread: &OpParams) {
-    let OpParams::Thread { holes, .. } = thread else {
-        unreachable!("a thread op")
-    };
+    let OpParams::Thread { holes, .. } = thread else { unreachable!("a thread op") };
     for (k, hole) in holes.iter().enumerate() {
         let d = 1.2 * hole.radius;
-        let em = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-0800-4FL")
-            .map(|(_, t)| t)
-            .expect("catalog end mill");
-        let tool = Tool {
-            diameter: d,
-            shank_d: d,
-            flute_len: 30.0,
-            ..em
-        };
+        let em = catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("catalog end mill");
+        let tool = Tool { diameter: d, shank_d: d, flute_len: 30.0, ..em };
         let (t, op) = (format!("OPEN-T{k}"), format!("OPEN{k}"));
         h.execute(world, AddTool::new(world, &t, tool).expect("open tool"));
         let bore = OpParams::Bore {
@@ -223,15 +190,8 @@ fn open_ahead(world: &World, h: &mut History, thread: &OpParams) {
             holes: vec![*hole],
             picks: Default::default(),
         };
-        h.execute(
-            world,
-            CreateOperation::new(world, &op, &t, SrcRef::Entity("part".into()), bore)
-                .expect("create bore"),
-        );
-        h.execute(
-            world,
-            GenerateOperation::new(world, &op).expect("generate bore"),
-        );
+        h.execute(world, CreateOperation::new(world, &op, &t, SrcRef::Entity("part".into()), bore).expect("create bore"));
+        h.execute(world, GenerateOperation::new(world, &op).expect("generate bore"));
     }
 }
 
@@ -241,44 +201,14 @@ fn verdict(part: Mesh, params: OpParams) -> Vec<Warning> {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part));
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -2.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 22.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
+    let loc = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc).expect("stock"));
     open_ahead(&world, &mut h, &params);
-    h.execute(
-        &world,
-        AddTool::new(&world, "T", thread_mill()).expect("tool"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "T", SrcRef::Entity("part".into()), params)
-            .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
+    h.execute(&world, AddTool::new(&world, "T", thread_mill()).expect("tool"));
+    h.execute(&world, CreateOperation::new(&world, "OP", "T", SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
     let e = model::find_by_name(&world, "OP").expect("op");
-    model::toolpath_of(&world, &e)
-        .expect("cached")
-        .warnings
-        .into_iter()
-        .filter(Warning::blocks_post)
-        .collect()
+    model::toolpath_of(&world, &e).expect("cached").warnings.into_iter().filter(Warning::blocks_post).collect()
 }
 
 fn gouged(w: &[Warning]) -> bool {
@@ -323,40 +253,10 @@ fn a_thread_taken_below_the_models_hole_floor_convicts() {
     // the grant covers the wall and the mouth, never a floor.
     let mut h = hole(0.0, 5.0);
     h.floor_z = 9.0;
-    let OpParams::Thread {
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        infeed,
-        feed,
-        plunge_feed,
-        climb,
-        pitch,
-        hand,
-        ..
-    } = thread(0.0, 5.0)
-    else {
+    let OpParams::Thread { clearance_z, retract_z, top_z, bottom_z, infeed, feed, plunge_feed, climb, pitch, hand, .. } = thread(0.0, 5.0) else {
         unreachable!("a thread op")
     };
-    let p = OpParams::Thread {
-        break_through: None,
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        infeed,
-        feed,
-        plunge_feed,
-        climb,
-        holes: vec![h],
-        pitch,
-        hand,
-        external: false,
-        passes: camcraft_app::machining2d::ThreadPasses::default(),
-        insert: None,
-        picks: Default::default(),
-    };
+    let p = OpParams::Thread { break_through: None, clearance_z, retract_z, top_z, bottom_z, infeed, feed, plunge_feed, climb, holes: vec![h], pitch, hand, external: false, passes: camcraft_app::machining2d::ThreadPasses::default(), insert: None, picks: Default::default() };
     let w = verdict(drilled_block(5.0), p);
     assert!(gouged(&w), "{w:?}");
 }
@@ -369,43 +269,15 @@ fn a_stock_sourced_thread_mill_verifies_clean_too() {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", cavity_block()));
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -2.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 22.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
+    let loc = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc).expect("stock"));
     open_ahead(&world, &mut h, &thread(0.0, 5.0));
-    h.execute(
-        &world,
-        AddTool::new(&world, "T", thread_mill()).expect("tool"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "T", SrcRef::Stock, thread(0.0, 5.0)).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
+    h.execute(&world, AddTool::new(&world, "T", thread_mill()).expect("tool"));
+    h.execute(&world, CreateOperation::new(&world, "OP", "T", SrcRef::Stock, thread(0.0, 5.0)).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
     let e = model::find_by_name(&world, "OP").expect("op");
-    let w: Vec<Warning> = model::toolpath_of(&world, &e)
-        .expect("cached")
-        .warnings
-        .into_iter()
-        .filter(Warning::blocks_post)
-        .collect();
+    let w: Vec<Warning> =
+        model::toolpath_of(&world, &e).expect("cached").warnings.into_iter().filter(Warning::blocks_post).collect();
     assert_eq!(w, Vec::new());
 }
 
@@ -417,10 +289,7 @@ fn a_stock_sourced_thread_mill_verifies_clean_too() {
 fn a_declared_hole_wider_than_the_models_by_a_hair_convicts() {
     for (model, declared) in [(5.0, 5.05), (5.0, 5.1), (15.0, 15.25)] {
         let w = verdict(drilled_block(model), thread(0.0, declared));
-        assert!(
-            gouged(&w),
-            "r {declared} declared on an r {model} hole: {w:?}"
-        );
+        assert!(gouged(&w), "r {declared} declared on an r {model} hole: {w:?}");
     }
     // The same on a through hole, where the model's own rim loop stands
     // in the region (the region law's reading of it).
@@ -444,10 +313,7 @@ fn a_matched_thread_stays_clean_at_other_sizes_and_through() {
     // a bigger bore, a through hole, and an off-centre declaration inside
     // the gouge tolerance (5 um).
     assert_eq!(verdict(drilled_block(15.0), thread(0.0, 15.0)), Vec::new());
-    assert_eq!(
-        verdict(holed_block(5.0, true), thread(0.0, 5.0)),
-        Vec::new()
-    );
+    assert_eq!(verdict(holed_block(5.0, true), thread(0.0, 5.0)), Vec::new());
     assert_eq!(verdict(drilled_block(5.0), thread(0.005, 5.0)), Vec::new());
 }
 
@@ -462,22 +328,13 @@ fn a_flat_whose_corners_stand_on_the_circle_convicts() {
     // A D-bore: an r 5 96-gon with a flat from (3, 4) to (-3, 4), 1 mm
     // inside the circle at its middle.
     let (lo, hi) = (4.0f64.atan2(3.0), 4.0f64.atan2(-3.0));
-    let mut d: Vec<Point2> = ngon(5.0, SIDES)
-        .into_iter()
-        .filter(|p| !(p.y.atan2(p.x) > lo && p.y.atan2(p.x) < hi))
-        .collect();
+    let mut d: Vec<Point2> = ngon(5.0, SIDES).into_iter().filter(|p| !(p.y.atan2(p.x) > lo && p.y.atan2(p.x) < hi)).collect();
     d.extend([Point2::new(3.0, 4.0), Point2::new(-3.0, 4.0)]);
     d.sort_by(|a, b| {
-        let ang = |p: &Point2| {
-            (p.y.atan2(p.x) - std::f64::consts::FRAC_PI_4).rem_euclid(std::f64::consts::TAU)
-        };
+        let ang = |p: &Point2| (p.y.atan2(p.x) - std::f64::consts::FRAC_PI_4).rem_euclid(std::f64::consts::TAU);
         ang(a).total_cmp(&ang(b))
     });
-    for (name, rim) in [
-        ("D-bore", d),
-        ("octagon on r 5", ngon(5.0, 8)),
-        ("16-gon on r 5", ngon(5.0, 16)),
-    ] {
+    for (name, rim) in [("D-bore", d), ("octagon on r 5", ngon(5.0, 8)), ("16-gon on r 5", ngon(5.0, 16))] {
         let w = verdict(polygon_block(&rim, false), thread(0.0, 5.0));
         assert!(gouged(&w), "{name}: {w:?}");
     }
@@ -490,14 +347,8 @@ fn a_flat_whose_corners_stand_on_the_circle_convicts() {
 /// thread on it stays clean (96 sides: 2.7 um; 48 sides: 11 um).
 #[test]
 fn a_fine_polygon_bore_still_verifies_clean() {
-    assert_eq!(
-        verdict(polygon_block(&ngon(5.0, 48), false), thread(0.0, 5.0)),
-        Vec::new()
-    );
-    assert_eq!(
-        verdict(polygon_block(&ngon(5.0, 96), true), thread(0.0, 5.0)),
-        Vec::new()
-    );
+    assert_eq!(verdict(polygon_block(&ngon(5.0, 48), false), thread(0.0, 5.0)), Vec::new());
+    assert_eq!(verdict(polygon_block(&ngon(5.0, 96), true), thread(0.0, 5.0)), Vec::new());
 }
 
 /// Build and generate a detected `TM-0600-P125` thread on a 40 x 40 x 10
@@ -512,65 +363,23 @@ fn through_plate_world(under: Option<Mesh>) -> World {
     }
     // The stock's top is the plate's: the mill's 12.5 mm of flute reach Z11.25 from the
     // break-through tip, and stock left over that meets its plain shank (#5448).
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -5.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 15.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
+    let loc = Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 15.0 }, loc).expect("stock"));
     let src = SrcRef::Entity("part".into());
-    let tm = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "TM-0600-P125")
-        .map(|(_, t)| t)
-        .expect("TM-0600-P125");
+    let tm = catalog().into_iter().find(|(n, _)| *n == "TM-0600-P125").map(|(_, t)| t).expect("TM-0600-P125");
     h.execute(&world, AddTool::new(&world, "TM", tm).expect("thread mill"));
-    let det = camcraft_app::operation::detect_holes(
-        &world,
-        "OP",
-        &thread_at(Vec::new(), 10.0),
-        None,
-        &src,
-    )
-    .expect("detect");
-    let OpParams::Thread { holes, .. } = &det.params else {
-        unreachable!("thread")
-    };
-    assert!(
-        holes.len() == 1 && holes[0].through,
-        "expected detected through hole: {holes:?}"
-    );
+    let det = camcraft_app::operation::detect_holes(&world, "OP", &thread_at(Vec::new(), 10.0), None, &src).expect("detect");
+    let OpParams::Thread { holes, .. } = &det.params else { unreachable!("thread") };
+    assert!(holes.len() == 1 && holes[0].through, "expected detected through hole: {holes:?}");
     open_ahead(&world, &mut h, &det.params);
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "TM", src, det.params).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "OP", "TM", src, det.params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
     world
 }
 
 fn op_warnings(world: &World) -> Vec<Warning> {
     let e = model::find_by_name(world, "OP").expect("op");
-    model::toolpath_of(world, &e)
-        .expect("cached")
-        .warnings
-        .into_iter()
-        .filter(Warning::blocks_post)
-        .collect()
+    model::toolpath_of(world, &e).expect("cached").warnings.into_iter().filter(Warning::blocks_post).collect()
 }
 
 /// #2655: a detected through hole (with its 1-pitch break-through run
@@ -580,16 +389,9 @@ fn a_detected_through_hole_with_tm0600_verifies_clean_and_posts() {
     let world = through_plate_world(None);
     let w = op_warnings(&world);
     assert_eq!(w, Vec::new(), "blocking warnings: {w:?}");
-    assert_eq!(
-        camcraft_app::posting::verification_gate(&world),
-        Vec::<String>::new()
-    );
+    assert_eq!(camcraft_app::posting::verification_gate(&world), Vec::<String>::new());
     let sim = camcraft_app::stock_sim::simulate_document(&world).expect("simulates");
-    assert_eq!(
-        sim.dev.gouge_cells, 0,
-        "gouge {} at {:?}",
-        sim.dev.max_gouge, sim.dev.max_gouge_at
-    );
+    assert_eq!(sim.dev.gouge_cells, 0, "gouge {} at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
     camcraft_app::posting::post_setup_unwritten(&world).expect("through-hole thread posts");
 }
 
@@ -597,15 +399,9 @@ fn a_detected_through_hole_with_tm0600_verifies_clean_and_posts() {
 /// below its exit still convicts: only the hole's own exit face is excused.
 #[test]
 fn a_through_hole_into_a_lower_part_still_convicts() {
-    let under = cube(
-        Point3::new(-20.0, -20.0, -5.0),
-        Point3::new(20.0, 20.0, -0.5),
-    );
+    let under = cube(Point3::new(-20.0, -20.0, -5.0), Point3::new(20.0, 20.0, -0.5));
     let world = through_plate_world(Some(under));
     let w = op_warnings(&world);
-    assert!(
-        gouged(&w),
-        "break-through into lower part must convict: {w:?}"
-    );
+    assert!(gouged(&w), "break-through into lower part must convict: {w:?}");
     assert!(!camcraft_app::posting::verification_gate(&world).is_empty());
 }

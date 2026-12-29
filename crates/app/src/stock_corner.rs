@@ -100,9 +100,7 @@ fn point_in_piece(held: &Held, qx: f64, qy: f64, qz: f64) -> bool {
     let d = &held.body().dex;
     let z_tol = held.tol.max(ON_MM);
     let on_z = |spans: &[(f64, f64)]| {
-        spans
-            .iter()
-            .any(|&(lo, hi)| hi - lo > TOL && qz >= lo - z_tol && qz <= hi + z_tol)
+        spans.iter().any(|&(lo, hi)| hi - lo > TOL && qz >= lo - z_tol && qz <= hi + z_tol)
     };
     let ix = ((qx - d.x0) / d.cell).floor() as isize;
     let iy = ((qy - d.y0) / d.cell).floor() as isize;
@@ -113,38 +111,24 @@ fn point_in_piece(held: &Held, qx: f64, qy: f64, qz: f64) -> bool {
             && (-2..=2).any(|dx| {
                 let nx = ix + dx;
                 (0..d.nx as isize).contains(&nx)
-                    && cols
-                        .get(ny as usize * d.nx + nx as usize)
-                        .is_some_and(|s| on_z(s))
+                    && cols.get(ny as usize * d.nx + nx as usize).is_some_and(|s| on_z(s))
             })
     });
     if !near {
         return false;
     }
-    held.body()
-        .continuous_spans_at(qx, qy)
-        .map_or(true, |s| on_z(&s))
+    held.body().continuous_spans_at(qx, qy).map_or(true, |s| on_z(&s))
 }
 
 fn material_at(held: &Held, b: &Aabb, pos: Point3) -> bool {
-    point_in_piece(
-        held,
-        nudge(pos.x, b.min.x, b.max.x),
-        nudge(pos.y, b.min.y, b.max.y),
-        pos.z,
-    )
+    point_in_piece(held, nudge(pos.x, b.min.x, b.max.x), nudge(pos.y, b.min.y, b.max.y), pos.z)
 }
 
 fn distance_from(held: &Held, pos: Point3) -> Option<f64> {
     let body = held.body();
     let d = &body.dex;
     let mut best: Option<(f64, Point3)> = None;
-    for (k, spans) in held
-        .columns()
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| !s.is_empty())
-    {
+    for (k, spans) in held.columns().iter().enumerate().filter(|(_, s)| !s.is_empty()) {
         let c = d.center(k % d.nx, k / d.nx);
         let (dx, dy) = (c.x - pos.x, c.y - pos.y);
         for &(lo, hi) in spans {

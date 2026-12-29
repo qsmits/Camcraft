@@ -43,11 +43,7 @@ pub(super) fn clip_poly(poly: &[Point3], plane: &Plane) -> Option<Vec<Point3>> {
             }
             let delta = cur - prev;
             let t = dp / denom;
-            let q = Point3::new(
-                prev.x + t * delta.x,
-                prev.y + t * delta.y,
-                prev.z + t * delta.z,
-            );
+            let q = Point3::new(prev.x + t * delta.x, prev.y + t * delta.y, prev.z + t * delta.z);
             if !q.is_finite() {
                 return None;
             }
@@ -159,10 +155,7 @@ pub(super) fn covered_by_union(poly: &[Point3], pieces: &[Vec<Plane>]) -> bool {
                 if in_half {
                     continue;
                 }
-                let opp = Plane {
-                    n: Point3::new(-plane.n.x, -plane.n.y, -plane.n.z),
-                    d: -plane.d,
-                };
+                let opp = Plane { n: Point3::new(-plane.n.x, -plane.n.y, -plane.n.z), d: -plane.d };
                 let Some(out_part) = clip_poly(&inside, &opp) else {
                     return false;
                 };

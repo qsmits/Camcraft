@@ -20,10 +20,7 @@ const EPS: f64 = 1e-9;
 impl super::ToolProfileUi {
     /// #8275: the draft last mirrored the body `landed` (by identity).
     #[must_use]
-    pub fn mirrors(
-        &self,
-        landed: Option<&std::sync::Arc<[camcraft_app::geometry::Triangle]>>,
-    ) -> bool {
+    pub fn mirrors(&self, landed: Option<&std::sync::Arc<[camcraft_app::geometry::Triangle]>>) -> bool {
         match (landed, self.seen.as_ref()) {
             (None, None) => true,
             (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
@@ -33,6 +30,7 @@ impl super::ToolProfileUi {
 }
 
 impl State {
+
     /// The editor of the library window and the name of the tool in it, when
     /// the document has that tool. The editor's own holder and body drafts
     /// are read here, not `tool_profile_ui` and `tool_body_ui` (the shape
@@ -62,37 +60,20 @@ impl State {
         if d.tool != name {
             return None;
         }
-        let landed = model::find_by_name(&self.world, &name)
-            .and_then(|x| tool_body::body_of(&self.world, &x));
+        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
         let spun = landed.as_ref().and_then(|b| b.spun.as_ref());
-        if d.custom != spun.is_some()
-            || (d.custom && spun.is_some_and(|s| s.points() != d.points.as_slice()))
-        {
-            return Some(CommandKind::SetToolProfile {
-                name,
-                points: d.custom.then(|| d.points.clone()),
-            });
+        if d.custom != spun.is_some() || (d.custom && spun.is_some_and(|s| s.points() != d.points.as_slice())) {
+            return Some(CommandKind::SetToolProfile { name, points: d.custom.then(|| d.points.clone()) });
         }
         // A pick read before a body or stack landed is read again first
         // (`holder_pick_landed`), so it is not one.
-        let pick = d
-            .library
-            .as_deref()
-            .filter(|_| d.mirrors(landed.as_ref().map(|b| &b.facets)))?;
-        let step = CommandKind::SetToolHolder {
-            name: name.clone(),
-            entry: pick.to_owned(),
-            gauge: Some(d.gauge),
-            projection: Some(d.projection),
-        };
+        let pick = d.library.as_deref().filter(|_| d.mirrors(landed.as_ref().map(|b| &b.facets)))?;
+        let step = CommandKind::SetToolHolder { name: name.clone(), entry: pick.to_owned(), gauge: Some(d.gauge), projection: Some(d.projection) };
         let Some(r) = landed.as_ref().and_then(|b| b.library.as_ref()) else {
             return Some(step);
         };
         let same_entry = self.holder_pick_landed(&name, pick, landed.as_ref());
-        (!same_entry
-            || (d.gauge - r.gauge_len).abs() > EPS
-            || (d.projection - r.projection).abs() > EPS)
-            .then_some(step)
+        (!same_entry || (d.gauge - r.gauge_len).abs() > EPS || (d.projection - r.projection).abs() > EPS).then_some(step)
     }
 
     /// The stick-out that the editor's draft shows is longer than the tool, and
@@ -110,17 +91,11 @@ impl State {
     /// Apply. An imported body, a stack or an undo that lands another body
     /// takes it, so the footer cannot land it over that body later.
     #[must_use]
-    pub(crate) fn holder_pick_landed(
-        &self,
-        name: &str,
-        pick: &str,
-        landed: Option<&camcraft_app::schema::ToolBody>,
-    ) -> bool {
+    pub(crate) fn holder_pick_landed(&self, name: &str, pick: &str, landed: Option<&camcraft_app::schema::ToolBody>) -> bool {
         let Some(r) = landed.and_then(|b| b.library.as_ref()) else {
             return false;
         };
-        let tool =
-            model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e));
+        let tool = model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e));
         let shank = tool.map_or(0.0, |t| t.shank_d);
         pick == r.entry || holder_library::resolve(pick, shank).is_ok_and(|e| e.name() == r.entry)
     }
@@ -136,8 +111,7 @@ impl State {
             return false;
         };
         let d = &e.body;
-        let landed = model::find_by_name(&self.world, &name)
-            .and_then(|x| tool_body::body_of(&self.world, &x));
+        let landed = model::find_by_name(&self.world, &name).and_then(|x| tool_body::body_of(&self.world, &x));
         if d.tool != name || !d.mirrors(landed.as_ref().map(|b| &b.facets)) {
             return false;
         }
@@ -205,8 +179,7 @@ impl State {
     pub(super) fn follow_document(&mut self, e: &mut ToolEditorView) {
         let name = e.draft.name.clone();
         // A new tool follows no tool of the document, also when its name is taken.
-        if e.fresh.is_some() || (e.stored.is_some() && e.synced == (name.clone(), self.doc_version))
-        {
+        if e.fresh.is_some() || (e.stored.is_some() && e.synced == (name.clone(), self.doc_version)) {
             return;
         }
         let now = model::find_by_name(&self.world, &name).and_then(|x| {
@@ -223,27 +196,11 @@ impl State {
             // Deleted, or its add was undone: the editor closes.
             let mut gone = Vec::new();
             gone.extend(typed_over(&e.draft, was, was).then_some("the tool form"));
-            gone.extend(
-                (e.holder.tool == name && !holder_as_read(&e.holder, was)).then_some("the holder"),
-            );
+            gone.extend((e.holder.tool == name && !holder_as_read(&e.holder, was)).then_some("the holder"));
             gone.extend((e.body.tool == name && body_edited(&e.body, was)).then_some("the body"));
-            let stack = self
-                .tool_library
-                .as_ref()
-                .and_then(|v| v.stack.as_ref())
-                .filter(|d| d.tool == name);
-            gone.extend(
-                stack
-                    .is_some_and(|d| d.links != links_of(was))
-                    .then_some("the component stack"),
-            );
-            self.say_beside_status(
-                &format!(
-                    "{name} is gone, and its unapplied edits in {} went with it",
-                    gone.join(", ")
-                ),
-                !gone.is_empty(),
-            );
+            let stack = self.tool_library.as_ref().and_then(|v| v.stack.as_ref()).filter(|d| d.tool == name);
+            gone.extend(stack.is_some_and(|d| d.links != links_of(was)).then_some("the component stack"));
+            self.say_beside_status(&format!("{name} is gone, and its unapplied edits in {} went with it", gone.join(", ")), !gone.is_empty());
         }
         if let (Some(was), Some(now)) = (e.stored.as_ref(), now.as_ref())
             && e.synced.0 == name
@@ -255,19 +212,9 @@ impl State {
             }
             let mut lost = Vec::new();
             lost.extend(form.then_some("the tool form"));
-            lost.extend(
-                (e.holder.tool == name && self.pick_goes(&name, &e.holder, was, now))
-                    .then_some("the holder"),
-            );
-            lost.extend(
-                (e.body.tool == name && body_goes(&e.body, was, now)).then_some("the body"),
-            );
-            if let Some(d) = self
-                .tool_library
-                .as_mut()
-                .and_then(|v| v.stack.as_mut())
-                .filter(|d| d.tool == name && d.synced != self.doc_version)
-            {
+            lost.extend((e.holder.tool == name && self.pick_goes(&name, &e.holder, was, now)).then_some("the holder"));
+            lost.extend((e.body.tool == name && body_goes(&e.body, was, now)).then_some("the body"));
+            if let Some(d) = self.tool_library.as_mut().and_then(|v| v.stack.as_mut()).filter(|d| d.tool == name && d.synced != self.doc_version) {
                 if was.stack == now.stack {
                     d.synced = self.doc_version;
                 } else if d.links == links_of(was) {
@@ -279,45 +226,27 @@ impl State {
                     lost.push("the component stack");
                 }
             }
-            self.say_beside_status(
-                &format!(
-                    "{name} changed, which replaced its unapplied edits in {}",
-                    lost.join(", ")
-                ),
-                !lost.is_empty(),
-            );
+            self.say_beside_status(&format!("{name} changed, which replaced its unapplied edits in {}", lost.join(", ")), !lost.is_empty());
         }
         e.stored = now;
     }
 
     fn say_beside_status(&mut self, word: &str, say: bool) {
         if say {
-            *self.status = if self.status.is_empty() {
-                word.to_owned()
-            } else {
-                format!("{} - {word}", *self.status)
-            };
+            *self.status = if self.status.is_empty() { word.to_owned() } else { format!("{} - {word}", *self.status) };
         }
     }
 
     /// The holder pick or the drawn outline of `d` was not applied, and the
     /// body that is there now takes its place (`sync_tool_profile_ui`).
-    fn pick_goes(
-        &self,
-        name: &str,
-        d: &super::ToolProfileUi,
-        was: &StoredTool,
-        now: &StoredTool,
-    ) -> bool {
+    fn pick_goes(&self, name: &str, d: &super::ToolProfileUi, was: &StoredTool, now: &StoredTool) -> bool {
         if d.mirrors(now.body.as_ref().map(|b| &b.facets)) {
             return false;
         }
         if d.custom && d.library.is_none() {
             return !holder_as_read(d, was) && !holder_as_read(d, now);
         }
-        let Some(pick) = d.library.as_deref() else {
-            return false;
-        };
+        let Some(pick) = d.library.as_deref() else { return false };
         !holder_as_read(d, was) && !self.holder_pick_landed(name, pick, now.body.as_ref())
     }
 }
@@ -363,35 +292,17 @@ fn body_goes(d: &super::ToolBodyUi, was: &StoredTool, now: &StoredTool) -> bool 
 /// drawn outline.
 fn holder_as_read(d: &super::ToolProfileUi, was: &StoredTool) -> bool {
     match d.library.as_deref() {
-        Some(pick) => was
-            .body
-            .as_ref()
-            .and_then(|b| b.library.as_ref())
-            .is_some_and(|r| {
-                r.entry == pick
-                    && (r.gauge_len - d.gauge).abs() <= EPS
-                    && (r.projection - d.projection).abs() <= EPS
-            }),
-        None => {
-            !d.custom
-                || was
-                    .body
-                    .as_ref()
-                    .and_then(|b| b.spun.as_ref())
-                    .is_some_and(|p| p.points() == d.points.as_slice())
-        }
+        Some(pick) => was.body.as_ref().and_then(|b| b.library.as_ref()).is_some_and(|r| {
+            r.entry == pick && (r.gauge_len - d.gauge).abs() <= EPS && (r.projection - d.projection).abs() <= EPS
+        }),
+        None => !d.custom || was.body.as_ref().and_then(|b| b.spun.as_ref()).is_some_and(|p| p.points() == d.points.as_slice()),
     }
 }
 
 /// The form holds numbers that are neither the ones it read nor the ones the
 /// tool has now, each as the form writes them.
 fn typed_over(d: &ToolUi, was: &StoredTool, now: &StoredTool) -> bool {
-    let as_form = |s: &StoredTool| {
-        (
-            ToolUi::from_tool(&d.name, &s.tool, true).to_tool(),
-            s.number.unwrap_or(0),
-        )
-    };
+    let as_form = |s: &StoredTool| (ToolUi::from_tool(&d.name, &s.tool, true).to_tool(), s.number.unwrap_or(0));
     let typed = (d.to_tool(), d.number);
     typed != as_form(was) && typed != as_form(now)
 }

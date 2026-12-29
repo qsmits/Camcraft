@@ -8,16 +8,13 @@
 
 use std::collections::BTreeSet;
 
-use super::*;
 use egui::accesskit::Role;
+use super::*;
 
 type H = Harness<'static, ShellUi>;
 
 fn kinds() -> Vec<camcraft_app::machine::Kind> {
-    crate::machine_modes::MACHINE_MODES
-        .iter()
-        .map(|(k, _, _)| *k)
-        .collect()
+    crate::machine_modes::MACHINE_MODES.iter().map(|(k, _, _)| *k).collect()
 }
 
 fn ids(cmds: &[Cmd]) -> BTreeSet<String> {
@@ -40,19 +37,11 @@ fn ribbon_and_menu_bar_list_the_same_command_ids() {
         let extra: BTreeSet<String> = menu.difference(&ribbon).cloned().collect();
         assert_eq!(extra, menu_only, "{}: menu-only commands", machine.word());
         let missing: Vec<&String> = ribbon.difference(&menu).collect();
-        assert!(
-            missing.is_empty(),
-            "{}: ribbon commands not in the menu: {missing:?}",
-            machine.word()
-        );
+        assert!(missing.is_empty(), "{}: ribbon commands not in the menu: {missing:?}", machine.word());
         // Pins move a kind onto the bar; the menu still lists it.
         let pinned = ids(&panes::ribbon_cmds(machine, &[0, 2, 5]));
         let lost: Vec<&String> = pinned.difference(&menu).collect();
-        assert!(
-            lost.is_empty(),
-            "{}: pinned commands not in the menu: {lost:?}",
-            machine.word()
-        );
+        assert!(lost.is_empty(), "{}: pinned commands not in the menu: {lost:?}", machine.word());
     }
 }
 
@@ -68,11 +57,7 @@ fn every_command_has_a_label_a_tip_and_an_enabled_rule() {
         assert_eq!(panes::id_of(r.cmd), r.id);
         assert!(!r.label.is_empty(), "{}: no label", r.id);
         assert_eq!(panes::label_of(r.cmd), r.label, "{}: one label", r.id);
-        assert!(
-            !panes::tip_of(r.cmd, state).trim().is_empty(),
-            "{}: no tip",
-            r.id
-        );
+        assert!(!panes::tip_of(r.cmd, state).trim().is_empty(), "{}: no tip", r.id);
         let _ = panes::enabled(r.cmd, state);
         if r.ribbon.is_some() {
             assert!(r.menu.is_some(), "{}: on the ribbon but on no menu", r.id);
@@ -94,20 +79,11 @@ fn every_command_has_a_label_a_tip_and_an_enabled_rule() {
 fn no_two_commands_share_a_shortcut() {
     let h = shell_harness();
     let state = &h.state().state;
-    let keyed: Vec<_> = panes::TABLE
-        .iter()
-        .filter_map(|r| r.key.map(|k| (r, k)))
-        .collect();
+    let keyed: Vec<_> = panes::TABLE.iter().filter_map(|r| r.key.map(|k| (r, k))).collect();
     assert!(keyed.len() >= 10, "the keyboard layer reads the table");
     for (i, (a, ka)) in keyed.iter().enumerate() {
         for (b, kb) in &keyed[i + 1..] {
-            assert!(
-                !ka.overlaps(kb),
-                "{} and {} share the shortcut {}",
-                a.id,
-                b.id,
-                ka.hint()
-            );
+            assert!(!ka.overlaps(kb), "{} and {} share the shortcut {}", a.id, b.id, ka.hint());
         }
         assert!(
             panes::tip_of(a.cmd, state).ends_with(&format!("\t{}", ka.hint())),
@@ -124,25 +100,14 @@ fn disabled_menu_rows_give_the_reason() {
     let h = shell_harness();
     let state = &h.state().state;
     assert!(!panes::enabled(Cmd::Redo, state));
-    assert_eq!(
-        panes::disabled_reason(Cmd::Redo, state),
-        Some("Nothing to redo")
-    );
+    assert_eq!(panes::disabled_reason(Cmd::Redo, state), Some("Nothing to redo"));
     assert!(!panes::enabled(Cmd::Paste, state));
-    assert_eq!(
-        panes::disabled_reason(Cmd::Paste, state),
-        Some("Copy an operation first")
-    );
-    assert_eq!(
-        panes::disabled_reason(Cmd::Post, state),
-        None,
-        "a live command has no reason"
-    );
+    assert_eq!(panes::disabled_reason(Cmd::Paste, state), Some("Copy an operation first"));
+    assert_eq!(panes::disabled_reason(Cmd::Post, state), None, "a live command has no reason");
 }
 
 fn open_menu(h: &mut H, title: &str) {
-    h.get_by_role_and_label(Role::Button, &format!("{title} menu"))
-        .click();
+    h.get_by_role_and_label(Role::Button, &format!("{title} menu")).click();
     h.run_steps(2);
 }
 
@@ -159,9 +124,7 @@ fn file_menu_quit_runs_the_actions_layer() {
     // The Quit command either waits in the queue, has run, or has asked
     // the unsaved-changes prompt first (#107).
     assert!(
-        st.pending.iter().any(|c| matches!(c, CommandKind::Quit))
-            || st.request_quit
-            || st.unsaved_prompt.is_some(),
+        st.pending.iter().any(|c| matches!(c, CommandKind::Quit)) || st.request_quit || st.unsaved_prompt.is_some(),
         "File > Quit did not reach the Quit command: {:?}",
         st.pending
     );
@@ -175,11 +138,7 @@ fn view_and_edit_commands_stay_on_the_shared_action_path() {
     let before = h.state().state.cam.projection;
     panes::run_cmd(Cmd::Projection, &mut h.state_mut().state);
     h.run_steps(2);
-    assert_ne!(
-        h.state().state.cam.projection,
-        before,
-        "Toggle projection flips the camera"
-    );
+    assert_ne!(h.state().state.cam.projection, before, "Toggle projection flips the camera");
     assert!(
         !panes::enabled(Cmd::Paste, &h.state().state),
         "Paste stays disabled with nothing copied"
@@ -209,28 +168,13 @@ fn an_indexed_operation_kind_creates_through_the_actions_layer() {
 /// "…"; a row that acts at once does not.
 #[test]
 fn menu_rows_end_with_an_ellipsis_only_where_they_open_a_dialog() {
-    const DIALOG: [&str; 6] = [
-        "file.model",
-        "file.project",
-        "file.save_as",
-        "file.post",
-        "file.settings",
-        "operation.apply_cut_recipe",
-    ];
+    const DIALOG: [&str; 6] =
+        ["file.model", "file.project", "file.save_as", "file.post", "file.settings", "operation.apply_cut_recipe"];
     for m in panes::Menu::ALL {
         for r in panes::menu_rows(m) {
             let text = r.menu_label.unwrap_or(r.label);
-            assert_eq!(
-                text.ends_with('\u{2026}'),
-                DIALOG.contains(&r.id),
-                "{}: menu text {text:?}",
-                r.id
-            );
-            assert!(
-                !r.label.ends_with('\u{2026}') || r.ribbon.is_none(),
-                "{}: the ribbon keeps its short caption",
-                r.id
-            );
+            assert_eq!(text.ends_with('\u{2026}'), DIALOG.contains(&r.id), "{}: menu text {text:?}", r.id);
+            assert!(!r.label.ends_with('\u{2026}') || r.ribbon.is_none(), "{}: the ribbon keeps its short caption", r.id);
         }
     }
 }
@@ -267,25 +211,14 @@ fn file_and_edit_menus_list_their_groups_in_order() {
     );
     assert_eq!(
         groups(panes::Menu::Edit),
-        vec![
-            vec!["edit.undo", "edit.redo"],
-            vec!["edit.copy", "edit.paste", "edit.delete"]
-        ]
+        vec![vec!["edit.undo", "edit.redo"], vec!["edit.copy", "edit.paste", "edit.delete"]]
     );
     assert_eq!(
         groups(panes::Menu::View),
         vec![
             vec!["view.panels", "view.theme"],
             vec!["inspect.frame", "view.projection", "view.measure"],
-            vec![
-                "view.front",
-                "view.back",
-                "view.left",
-                "view.right",
-                "view.top",
-                "view.bottom",
-                "view.iso"
-            ],
+            vec!["view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"],
             vec!["view.orbit", "view.pan", "view.zoom", "view.wireframe"],
         ]
     );
@@ -294,12 +227,7 @@ fn file_and_edit_menus_list_their_groups_in_order() {
         groups(panes::Menu::Operation),
         vec![
             vec!["setup.setups", "setup.stock", "setup.origin"],
-            vec![
-                "operation.run",
-                "operation.regenerate_stale",
-                "operation.regenerate_all",
-                "operation.apply_cut_recipe"
-            ],
+            vec!["operation.run", "operation.regenerate_stale", "operation.regenerate_all", "operation.apply_cut_recipe"],
             vec!["inspect.simulate", "inspect.paths", "inspect.deviate"],
         ]
     );
@@ -313,29 +241,11 @@ fn file_menu_text_and_generate_in_ribbon_and_menu() {
     let mut h = shell_harness();
     h.run();
     assert_eq!(panes::text_of(Cmd::Run), "Generate", "the ribbon's word");
-    assert_eq!(
-        h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME)
-            .count(),
-        1,
-        "the ribbon cell"
-    );
-    assert!(
-        h.query_by_role_and_label(Role::Button, "Run").is_none(),
-        "no cell says Run"
-    );
+    assert_eq!(h.query_all_by_role_and_label(Role::Button, panes::GENERATE_NAME).count(), 1, "the ribbon cell");
+    assert!(h.query_by_role_and_label(Role::Button, "Run").is_none(), "no cell says Run");
     open_menu(&mut h, "File");
-    for row in [
-        "Open\u{2026}",
-        "Save As\u{2026}",
-        "Import model\u{2026}",
-        "Post\u{2026}",
-        "Settings\u{2026}",
-        "Quit",
-    ] {
-        assert!(
-            h.query_by_role_and_label(Role::Button, row).is_some(),
-            "File menu row {row:?}"
-        );
+    for row in ["Open\u{2026}", "Save As\u{2026}", "Import model\u{2026}", "Post\u{2026}", "Settings\u{2026}", "Quit"] {
+        assert!(h.query_by_role_and_label(Role::Button, row).is_some(), "File menu row {row:?}");
     }
     assert!(
         panes::menu_rows(panes::Menu::Operation)
@@ -352,34 +262,25 @@ fn layout_window_menu_bar() {
     let mut h = shell_harness();
     h.run_steps(3);
     let bar_h = panes::menu_bar_h(&theme::current());
-    let r = h
-        .get_by_role_and_label(Role::Button, panes::FILE_MENU)
-        .rect();
+    let r = h.get_by_role_and_label(Role::Button, panes::FILE_MENU).rect();
     let bar = egui::Rect::from_min_max(
         egui::pos2(r.left(), 8.0),
         egui::pos2(r.right(), 8.0 + bar_h),
     );
-    assert!(
-        r.center().y >= bar.top() && r.center().y <= bar.bottom(),
-        "File leaves the bar"
-    );
+    assert!(r.center().y >= bar.top() && r.center().y <= bar.bottom(), "File leaves the bar");
     assert!(
         r.intersect(bar).height() >= bar_h.min(18.0) - 0.5,
         "File is too short"
     );
     for title in ["Edit", "View", "Operations", "Window"] {
         assert!(
-            h.query_by_role_and_label(Role::Button, &format!("{title} menu"))
-                .is_none(),
+            h.query_by_role_and_label(Role::Button, &format!("{title} menu")).is_none(),
             "{title} is not a title-bar menu"
         );
     }
     let bottom = bar.bottom();
     for cell in ["Setup", "Tools", "Face", "Post"] {
         let r = h.get_by_role_and_label(Role::Button, cell).rect();
-        assert!(
-            r.top() >= bottom,
-            "ribbon cell {cell} {r:?} must sit under the menu bar"
-        );
+        assert!(r.top() >= bottom, "ribbon cell {cell} {r:?} must sit under the menu bar");
     }
 }

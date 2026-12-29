@@ -14,8 +14,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use camcraft_app::machine::Kind;
 use camcraft_app::setup_stock::{self, StockSource};
+use camcraft_app::machine::Kind;
 use camcraft_app::{part_in_spindle, setup, setup_mount, stock_fit, stock_proposal};
 
 use super::rows::{Fix, IssueRow, Level, Say};
@@ -39,11 +39,7 @@ impl Refusal {
 }
 
 /// What a setup's carry reads of its record: pick, alignment, relative-to.
-type Inputs = Option<(
-    Option<StockSource>,
-    Option<camcraft_app::schema::Location>,
-    Option<String>,
-)>;
+type Inputs = Option<(Option<StockSource>, Option<camcraft_app::schema::Location>, Option<String>)>;
 
 /// What the refusals were built from.
 #[derive(PartialEq)]
@@ -63,10 +59,7 @@ impl Key {
                 (n, inputs, kind)
             })
             .collect();
-        Self {
-            docs: state.doc_version,
-            setups,
-        }
+        Self { docs: state.doc_version, setups }
     }
 }
 
@@ -100,19 +93,9 @@ fn build(state: &State) -> Vec<Refusal> {
     let w = &state.world;
     let mut out = Vec::new();
     for name in setup::names(w) {
-        let (Some(prev), Some(why)) = (
-            setup_stock::previous(w, &name),
-            setup_stock::carry_refusal(w, &name),
-        ) else {
-            continue;
-        };
+        let (Some(prev), Some(why)) = (setup_stock::previous(w, &name), setup_stock::carry_refusal(w, &name)) else { continue };
         let taking = setup_stock::effective(w, &name) == Some(StockSource::FromPrevious);
-        out.push(Refusal {
-            setup: name,
-            prev,
-            why,
-            taking,
-        });
+        out.push(Refusal { setup: name, prev, why, taking });
     }
     out
 }
@@ -146,9 +129,7 @@ pub(crate) fn outside(state: &State) -> Arc<Vec<String>> {
             .into_iter()
             .filter(|n| {
                 let ctx = Some(n.as_str()).filter(|n| !n.is_empty());
-                part_in_spindle::work_kind(w, ctx) == Kind::Mill
-                    && !stock_proposal::of_setup(w, ctx)
-                    && stock_fit::holds_parts(w, ctx) == Some(false)
+                part_in_spindle::work_kind(w, ctx) == Kind::Mill && !stock_proposal::of_setup(w, ctx) && stock_fit::holds_parts(w, ctx) == Some(false)
             })
             .collect::<Vec<_>>()
     };
@@ -168,11 +149,7 @@ pub(crate) fn outside(state: &State) -> Arc<Vec<String>> {
 /// The setups of the document; `""` is the one of a project that names none.
 fn contexts(w: &camcraft_app::world::World) -> Vec<String> {
     let names = setup::names(w);
-    if names.is_empty() {
-        vec![String::new()]
-    } else {
-        names
-    }
+    if names.is_empty() { vec![String::new()] } else { names }
 }
 
 /// A stock that somebody stated does not follow the parts (flow slice 6): one
@@ -192,11 +169,7 @@ fn misfits(state: &State) -> Vec<IssueRow> {
 /// The reasons of the setups that take the carried stock: the stock
 /// simulation says the same reason, and does not say it again.
 pub(crate) fn taken_reasons(state: &State) -> Vec<String> {
-    refusals(state)
-        .iter()
-        .filter(|r| r.taking)
-        .map(|r| r.why.clone())
-        .collect()
+    refusals(state).iter().filter(|r| r.taking).map(|r| r.why.clone()).collect()
 }
 
 /// Does the program have an operation of `setup`? No path is made there while
@@ -217,9 +190,7 @@ fn posts_through(state: &State, name: &str) -> bool {
         .iter()
         .skip_while(|n| *n != name)
         .enumerate()
-        .take_while(|(i, n)| {
-            *i == 0 || setup_stock::effective(w, n) == Some(StockSource::FromPrevious)
-        })
+        .take_while(|(i, n)| *i == 0 || setup_stock::effective(w, n) == Some(StockSource::FromPrevious))
         .any(|(_, n)| posts_from(state, n))
 }
 
@@ -230,10 +201,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     let list = refusals(state);
     // The settings of the setup have the reason, as before. The other groups of the page add
     // no second row for one that the stock simulation says.
-    let chosen = matches!(
-        state.pane_target(),
-        UiTarget::SetupNode(_, SetupPage::Settings)
-    );
+    let chosen = matches!(state.pane_target(), UiTarget::SetupNode(_, SetupPage::Settings));
     let mut out = proposals(state);
     out.extend(super::one_piece_rows::rows(state)); // #9632
     out.extend(misfits(state));
@@ -242,35 +210,17 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         let fix = Fix::ShowStockSource(name.clone());
         if r.taking {
             let stops = posts_through(state, name);
-            let tail = if stops {
-                ""
-            } else {
-                " No active operation is in this setup or takes its stock through it, so this does not stop the post."
-            };
+            let tail = if stops { "" } else { " No active operation is in this setup or takes its stock through it, so this does not stop the post." };
             let cause = format!(
                 "{name} takes what {prev} leaves behind, and the stock simulation cannot use it. {why}. \
                  To go on, choose \"Its own stock\" for this setup. \
                  You can also hold the part here the way {prev} holds it. A hold flipped over X or Y, or turned about Z, also works.{tail}"
             );
             let say = if stops { Say::stops() } else { Say::default() };
-            out.push(IssueRow {
-                level: Level::Failed,
-                cause,
-                fix,
-                op: None,
-                say,
-            });
-        } else if crate::setup_groups::page_setup(state).flatten().as_deref() == Some(name.as_str())
-            && (chosen || !super::sim_rows::says(state, why))
-        {
+            out.push(IssueRow { level: Level::Failed, cause, fix, op: None, say });
+        } else if crate::setup_groups::page_setup(state).flatten().as_deref() == Some(name.as_str()) && (chosen || !super::sim_rows::says(state, why)) {
             let cause = format!("{name} cannot take what {prev} leaves behind. {why}.");
-            out.push(IssueRow {
-                level: Level::Note,
-                cause,
-                fix,
-                op: None,
-                say: Default::default(),
-            });
+            out.push(IssueRow { level: Level::Note, cause, fix, op: None, say: Default::default() });
         }
     }
     out

@@ -6,9 +6,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -33,14 +31,7 @@ const FANUC: &str = include_str!("../../../assets/posts/fanuc.cps");
 
 /// Revolve an outward-wound meridian into a closed solid with a blind bore.
 fn bored_blank() -> Mesh {
-    let meridian = [
-        (0.0, 0.0),
-        (10.0, 0.0),
-        (10.0, TOP),
-        (BORE, TOP),
-        (BORE, FLOOR),
-        (0.0, FLOOR),
-    ];
+    let meridian = [(0.0, 0.0), (10.0, 0.0), (10.0, TOP), (BORE, TOP), (BORE, FLOOR), (0.0, FLOOR)];
     let point = |j: usize, radius: f64, z: f64| {
         let angle = std::f64::consts::TAU * j as f64 / SEGS as f64;
         Point3::new(radius * angle.cos(), radius * angle.sin(), z)
@@ -49,12 +40,7 @@ fn bored_blank() -> Mesh {
     for segment in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (segment[0], segment[1]);
         for j in 0..SEGS {
-            let (a1, a2, b1, b2) = (
-                point(j, ra, za),
-                point(j + 1, ra, za),
-                point(j, rb, zb),
-                point(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (point(j, ra, za), point(j + 1, ra, za), point(j, rb, zb), point(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -78,28 +64,12 @@ fn configured_spot(depth: f64, stock_top: f64, diameter: f64, tip_angle: f64) ->
     history.execute(&world, ImportModel::from_mesh("blank", bored_blank()));
     history.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 20.0,
-                dy: 20.0,
-                dz: stock_top,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: stock_top }, Location::default()).expect("stock"),
     );
-    let mut tool = catalog()
-        .into_iter()
-        .find(|(name, _)| *name == "DR-0600")
-        .map(|(_, tool)| tool)
-        .expect("catalog drill");
+    let mut tool = catalog().into_iter().find(|(name, _)| *name == "DR-0600").map(|(_, tool)| tool).expect("catalog drill");
     tool.diameter = diameter;
     tool.tip_angle = tip_angle;
-    history.execute(
-        &world,
-        AddTool::new(&world, "Spot6", tool).expect("spot tool"),
-    );
+    history.execute(&world, AddTool::new(&world, "Spot6", tool).expect("spot tool"));
     let params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -113,41 +83,20 @@ fn configured_spot(depth: f64, stock_top: f64, diameter: f64, tip_angle: f64) ->
         dwell: 0.0,
         feed: 120.0,
         plunge_feed: 80.0,
-        holes: vec![Hole {
-            xy: Point2::new(0.0, 0.0),
-            radius: BORE,
-            entry_z: TOP,
-            floor_z: FLOOR,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: BORE, entry_z: TOP, floor_z: FLOOR, through: false, stepped: false }],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     };
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Spot",
-            "Spot6",
-            SrcRef::Entity("blank".into()),
-            params,
-        )
-        .expect("create spot"),
+        CreateOperation::new(&world, "Spot", "Spot6", SrcRef::Entity("blank".into()), params).expect("create spot"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Spot").expect("generate spot"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Spot").expect("generate spot"));
     (world, history)
 }
 
 fn nc_path(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft-spot-3020-{tag}-{}.nc",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft-spot-3020-{tag}-{}.nc", std::process::id()))
 }
 
 #[test]
@@ -157,30 +106,14 @@ fn shallow_spot_cone_inside_pilot_verifies_and_posts() {
     let (world, _history) = generated_spot(1.0);
     let entity = model::find_by_name(&world, "Spot").expect("spot entity");
     let cached = model::toolpath_of(&world, &entity).expect("spot toolpath");
-    assert_eq!(
-        operation::status_of(&world, &entity),
-        OpStatus::Ok,
-        "the shallow cone clears the bore: {:?}",
-        cached.warnings
-    );
-    assert!(
-        cached.warnings.is_empty(),
-        "the shallow cone clears the bore: {:?}",
-        cached.warnings
-    );
-    assert!(
-        (cached.path.cycles[0].bottom_z - 11.0).abs() < 1e-9,
-        "the test cuts only 1 mm deep"
-    );
+    assert_eq!(operation::status_of(&world, &entity), OpStatus::Ok, "the shallow cone clears the bore: {:?}", cached.warnings);
+    assert!(cached.warnings.is_empty(), "the shallow cone clears the bore: {:?}", cached.warnings);
+    assert!((cached.path.cycles[0].bottom_z - 11.0).abs() < 1e-9, "the test cuts only 1 mm deep");
     let nc = nc_path("safe");
     let posted = posting::post_script(&world, &nc, FANUC);
     let _ = std::fs::remove_file(&nc);
     let posted = posted.expect("the shallow spot posts");
-    assert!(
-        posted.program.contains("G81") || posted.program.contains("G82"),
-        "the spot cycle posts: {}",
-        posted.program
-    );
+    assert!(posted.program.contains("G81") || posted.program.contains("G82"), "the spot cycle posts: {}", posted.program);
 }
 
 #[test]
@@ -189,22 +122,12 @@ fn spot_cone_that_enlarges_pilot_still_blocks_post() {
     let (world, _history) = generated_spot(2.0);
     let entity = model::find_by_name(&world, "Spot").expect("spot entity");
     let cached = model::toolpath_of(&world, &entity).expect("spot toolpath");
-    assert!(
-        cached
-            .warnings
-            .iter()
-            .any(|warning| matches!(warning, Warning::Gouge { .. })),
-        "a real wall cut must have a gouge warning: {:?}",
-        cached.warnings
-    );
+    assert!(cached.warnings.iter().any(|warning| matches!(warning, Warning::Gouge { .. })), "a real wall cut must have a gouge warning: {:?}", cached.warnings);
     let nc = nc_path("gouge");
     let posted = posting::post_script(&world, &nc, FANUC);
     let _ = std::fs::remove_file(&nc);
     let error = posted.expect_err("the enlarging spot must not post");
-    assert!(
-        error.contains("gouge") && error.contains("cuts below the model"),
-        "the refusal names the model gouge: {error}"
-    );
+    assert!(error.contains("gouge") && error.contains("cuts below the model"), "the refusal names the model gouge: {error}");
 }
 
 #[test]
@@ -213,33 +136,14 @@ fn spot_cone_below_extra_stock_clears_the_part_and_posts() {
     let (world, _history) = configured_spot(2.0, TOP + 1.0, 8.0, 90.0);
     let entity = model::find_by_name(&world, "Spot").expect("spot entity");
     let cached = model::toolpath_of(&world, &entity).expect("spot toolpath");
-    assert_eq!(
-        operation::status_of(&world, &entity),
-        OpStatus::Ok,
-        "the cone clears the finished bore: {:?}",
-        cached.warnings
-    );
-    assert!(
-        !cached
-            .warnings
-            .iter()
-            .any(|warning| matches!(warning, Warning::Gouge { .. })),
-        "the stock above the part is not a finished wall: {:?}",
-        cached.warnings
-    );
-    assert!(
-        (cached.path.cycles[0].bottom_z - 10.0).abs() < 1e-9,
-        "the spot is 2 mm deep"
-    );
+    assert_eq!(operation::status_of(&world, &entity), OpStatus::Ok, "the cone clears the finished bore: {:?}", cached.warnings);
+    assert!(!cached.warnings.iter().any(|warning| matches!(warning, Warning::Gouge { .. })), "the stock above the part is not a finished wall: {:?}", cached.warnings);
+    assert!((cached.path.cycles[0].bottom_z - 10.0).abs() < 1e-9, "the spot is 2 mm deep");
     let nc = nc_path("extra-stock-safe");
     let posted = posting::post_script(&world, &nc, FANUC);
     let _ = std::fs::remove_file(&nc);
     let posted = posted.expect("the spot below extra stock posts");
-    assert!(
-        posted.program.contains("G81") || posted.program.contains("G82"),
-        "the spot cycle posts: {}",
-        posted.program
-    );
+    assert!(posted.program.contains("G81") || posted.program.contains("G82"), "the spot cycle posts: {}", posted.program);
 }
 
 #[test]
@@ -248,22 +152,12 @@ fn spot_cone_below_extra_stock_that_cuts_the_part_blocks_post() {
     let (world, _history) = configured_spot(3.0, TOP + 1.0, 8.0, 90.0);
     let entity = model::find_by_name(&world, "Spot").expect("spot entity");
     let cached = model::toolpath_of(&world, &entity).expect("spot toolpath");
-    assert!(
-        cached
-            .warnings
-            .iter()
-            .any(|warning| matches!(warning, Warning::Gouge { .. })),
-        "the cone cuts the finished wall: {:?}",
-        cached.warnings
-    );
+    assert!(cached.warnings.iter().any(|warning| matches!(warning, Warning::Gouge { .. })), "the cone cuts the finished wall: {:?}", cached.warnings);
     let nc = nc_path("extra-stock-gouge");
     let posted = posting::post_script(&world, &nc, FANUC);
     let _ = std::fs::remove_file(&nc);
     let error = posted.expect_err("the cone that cuts the finished wall must not post");
-    assert!(
-        error.contains("gouge"),
-        "the refusal names the gouge: {error}"
-    );
+    assert!(error.contains("gouge"), "the refusal names the gouge: {error}");
 }
 
 /// A made-up block as one closed, outward shell: 100 x 60, Z -4 to 16,
@@ -280,14 +174,8 @@ fn recessed_block() -> Mesh {
     }
     let rect = |hx: f64, hy: f64| [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)];
     let flip = |t: &Triangle| Triangle::new(t.a, t.c, t.b);
-    let outer = cube(
-        Point3::new(-50.0, -30.0, -4.0),
-        Point3::new(50.0, 30.0, 16.0),
-    );
-    let recess = cube(
-        Point3::new(-30.0, -15.0, 8.0),
-        Point3::new(30.0, 15.0, 16.0),
-    );
+    let outer = cube(Point3::new(-50.0, -30.0, -4.0), Point3::new(50.0, 30.0, 16.0));
+    let recess = cube(Point3::new(-30.0, -15.0, 8.0), Point3::new(30.0, 15.0, 16.0));
     let pilot = cube(Point3::new(-1.25, -1.25, 3.0), Point3::new(1.25, 1.25, 8.0));
     let mut f: Vec<Triangle> = outer.facets[0..2].to_vec(); // bottom
     f.extend(outer.facets[4..12].iter().cloned()); // sides
@@ -308,22 +196,9 @@ fn recess_spot_warnings() -> Vec<Warning> {
     history.execute(&world, ImportModel::from_mesh("block", recessed_block()));
     history.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 30.0,
-                dz: 8.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 30.0, dz: 8.0 }, Location::default()).expect("stock"),
     );
-    let mut tool = catalog()
-        .into_iter()
-        .find(|(name, _)| *name == "DR-0600")
-        .map(|(_, tool)| tool)
-        .expect("catalog drill");
+    let mut tool = catalog().into_iter().find(|(name, _)| *name == "DR-0600").map(|(_, tool)| tool).expect("catalog drill");
     tool.diameter = 10.0;
     tool.tip_angle = 90.0;
     tool.flute_len = 4.5;
@@ -331,10 +206,7 @@ fn recess_spot_warnings() -> Vec<Warning> {
     tool.shank_len = 40.5;
     tool.holder_d = 50.0;
     tool.holder_len = 40.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "Spot10", tool).expect("spot tool"),
-    );
+    history.execute(&world, AddTool::new(&world, "Spot10", tool).expect("spot tool"));
     let params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -347,46 +219,19 @@ fn recess_spot_warnings() -> Vec<Warning> {
         dwell: 0.0,
         feed: 533.0,
         plunge_feed: 533.0,
-        holes: vec![Hole {
-            xy: Point2::new(0.0, 0.0),
-            radius: 5.0,
-            entry_z: 8.0,
-            floor_z: 7.0,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 5.0, entry_z: 8.0, floor_z: 7.0, through: false, stepped: false }],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     };
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Spot",
-            "Spot10",
-            SrcRef::Entity("block".into()),
-            params,
-        )
-        .expect("create spot"),
+        CreateOperation::new(&world, "Spot", "Spot10", SrcRef::Entity("block".into()), params).expect("create spot"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Spot").expect("generate spot"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Spot").expect("generate spot"));
     let entity = model::find_by_name(&world, "Spot").expect("spot entity");
     let cached = model::toolpath_of(&world, &entity).expect("spot toolpath");
-    let plunge = cached
-        .path
-        .cycles
-        .first()
-        .map(|c| c.first_move)
-        .and_then(|i| cached.path.moves.get(i))
-        .expect("the cycle's plunge");
-    assert!(
-        (plunge.from.z - 10.0).abs() < 1e-9 && (plunge.to.z - 7.0).abs() < 1e-9,
-        "the plunge runs Z 10 to Z 7: {plunge:?}"
-    );
+    let plunge = cached.path.cycles.first().map(|c| c.first_move).and_then(|i| cached.path.moves.get(i)).expect("the cycle's plunge");
+    assert!((plunge.from.z - 10.0).abs() < 1e-9 && (plunge.to.z - 7.0).abs() < 1e-9, "the plunge runs Z 10 to Z 7: {plunge:?}");
     cached.warnings.clone()
 }
 
@@ -395,10 +240,5 @@ fn spot_on_a_recess_floor_under_higher_walls_gets_no_shank_finding() {
     // The stock stands to the recess floor (Z 8); the part's walls stand 8 mm over it. The shank
     // starts 4.5 mm over the tip, never under Z 11.5, and 10 mm from the nearest wall.
     let warnings = recess_spot_warnings();
-    assert!(
-        !warnings
-            .iter()
-            .any(|w| matches!(w, Warning::ShankHit { .. })),
-        "nothing stands near the shank: {warnings:?}"
-    );
+    assert!(!warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. })), "nothing stands near the shank: {warnings:?}");
 }

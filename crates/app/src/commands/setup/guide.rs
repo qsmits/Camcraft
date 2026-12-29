@@ -102,10 +102,7 @@ impl SetupGuideDraft {
 
         let needs_confirmation = first
             && !self.confirm_unassigned_operations
-            && (self.machine.is_some()
-                || self.post.is_some()
-                || stock.is_some()
-                || origin.is_some());
+            && (self.machine.is_some() || self.post.is_some() || stock.is_some() || origin.is_some());
         for (key, entity) in setup::operation_order(world) {
             let Some(operation) = model::operation_of(world, &entity) else {
                 continue;

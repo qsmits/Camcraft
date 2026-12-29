@@ -20,15 +20,10 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
     let digits = rows.max(1).to_string().len();
     let mark_x = (digits + 2) as f32 * char_w;
     let code_x = mark_x + (MARK + 2) as f32 * char_w;
-    let played = model
-        .playback()
-        .and_then(Result::ok)
-        .and_then(Playback::line);
+    let played = model.playback().and_then(Result::ok).and_then(Playback::line);
     let width = code_x + (model.width().min(SHOWN) + 8) as f32 * char_w;
     ui.spacing_mut().item_spacing.y = 0.0;
-    let mut area = ScrollArea::both()
-        .id_salt("sim-program")
-        .auto_shrink([false, false]);
+    let mut area = ScrollArea::both().id_salt("sim-program").auto_shrink([false, false]);
     if let Some(line) = view.to_line.take() {
         area = scrolled(area, ui, line.saturating_sub(1), rows, row_h);
     }
@@ -37,9 +32,7 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
         view.lines = range.clone();
         let width = width.max(ui.available_width());
         for i in range {
-            let Some(text) = model.lines().get(i) else {
-                break;
-            };
+            let Some(text) = model.lines().get(i) else { break };
             let line = i + 1;
             let mark = model.mark(line);
             let selected = model.selected_line() == Some(line);
@@ -54,18 +47,11 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
                 WidgetInfo::selected(Role::Button, true, selected, label)
             });
             if selected {
-                ui.painter()
-                    .rect_filled(rect, 0.0, visuals.selection.bg_fill);
+                ui.painter().rect_filled(rect, 0.0, visuals.selection.bg_fill);
             }
             let paint = |x: f32, text: &str, colour| {
                 let colour = on_row(&visuals, selected, colour);
-                ui.painter().text(
-                    pos2(rect.left() + x, rect.top()),
-                    Align2::LEFT_TOP,
-                    text,
-                    font.clone(),
-                    colour,
-                );
+                ui.painter().text(pos2(rect.left() + x, rect.top()), Align2::LEFT_TOP, text, font.clone(), colour);
             };
             paint(0.0, &format!("{line:>digits$}"), weak(&visuals));
             if let (Some(m), Some(kind)) = (mark, kind) {
@@ -77,12 +63,7 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, view: &mut View) {
             if here {
                 paint(mark_x - 1.5 * char_w, ">", visuals.text_color());
                 let ink = on_row(&visuals, selected, visuals.text_color());
-                ui.painter().rect_stroke(
-                    rect,
-                    0.0,
-                    egui::Stroke::new(1.0, ink),
-                    egui::StrokeKind::Inside,
-                );
+                ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, ink), egui::StrokeKind::Inside);
             }
             if response.clicked()
                 && let Some(finding) = model.select_line(line)

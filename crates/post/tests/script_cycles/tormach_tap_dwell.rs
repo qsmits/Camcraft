@@ -26,9 +26,7 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -41,22 +39,10 @@ fn read(rel: &str) -> String {
 /// the feed is 1000 mm/min. An unchanged signature keeps the group open.
 pub(crate) fn stream(holes: &[(CycleKind, f64)]) -> String {
     let mut records = vec![
-        Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(1000.0),
-        },
-        Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(10.0),
-        },
-        Record::Param {
-            name: "RetractPlane".into(),
-            value: json!(10.0),
-        },
-        Record::Tool {
-            number: 5,
-            name: "M6X1 TAP".into(),
-        },
+        Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(10.0) },
+        Record::Param { name: "RetractPlane".into(), value: json!(10.0) },
+        Record::Tool { number: 5, name: "M6X1 TAP".into() },
         Record::Section { begin: true },
         Record::Move(MoveRec {
             kind: MoveKind::Rapid,
@@ -111,9 +97,7 @@ fn taps(program: &str) -> Vec<Option<String>> {
             open = false;
         } else if open
             && !words.is_empty()
-            && words
-                .iter()
-                .all(|w| w.starts_with('X') || w.starts_with('Y'))
+            && words.iter().all(|w| w.starts_with('X') || w.starts_with('Y'))
         {
             out.push(None);
         }
@@ -123,34 +107,17 @@ fn taps(program: &str) -> Vec<Option<String>> {
 
 fn pins(input: &[(CycleKind, f64)], want: &[Option<&str>]) {
     let out = run(input);
-    assert!(
-        out.warnings.is_empty(),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
     let want: Vec<Option<String>> = want.iter().map(|p| p.map(str::to_string)).collect();
-    assert_eq!(
-        taps(&out.program),
-        want,
-        "each tap must post its own dwell:\n{}",
-        out.program
-    );
+    assert_eq!(taps(&out.program), want, "each tap must post its own dwell:\n{}", out.program);
 }
 
 #[test]
 fn tap_dwell_posts_p_seconds_on_g84() {
     let out = run(&[(CycleKind::Tap, 2.0)]);
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
     assert!(
-        out.warnings.is_empty(),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
-    assert!(
-        out.program
-            .lines()
-            .any(|l| l == "G84 X10 Y10 Z-10 R2 P2 F1000"),
+        out.program.lines().any(|l| l == "G84 X10 Y10 Z-10 R2 P2 F1000"),
         "the 2 s dwell must post as P2 on the G84 block:\n{}",
         out.program
     );
@@ -160,16 +127,9 @@ fn tap_dwell_posts_p_seconds_on_g84() {
 #[test]
 fn tap_with_no_dwell_posts_no_p() {
     let out = run(&[(CycleKind::Tap, 0.0)]);
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
     assert!(
-        out.warnings.is_empty(),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
-    assert!(
-        out.program
-            .lines()
-            .any(|l| l == "G84 X10 Y10 Z-10 R2 F1000"),
+        out.program.lines().any(|l| l == "G84 X10 Y10 Z-10 R2 F1000"),
         "a tap with no dwell posts as before:\n{}",
         out.program
     );
@@ -182,18 +142,11 @@ fn tap_with_no_dwell_posts_no_p() {
 fn floating_tap_stays_refused_by_name_and_keeps_its_dwell() {
     let out = run(&[(CycleKind::FloatingTap, 2.0)]);
     assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("floating-holder tapping is not supported by this post")),
+        out.warnings.iter().any(|w| w.contains("floating-holder tapping is not supported by this post")),
         "{:?}",
         out.warnings
     );
-    assert_eq!(
-        taps(&out.program),
-        vec![Some("P2".to_string())],
-        "{}",
-        out.program
-    );
+    assert_eq!(taps(&out.program), vec![Some("P2".to_string())], "{}", out.program);
 }
 
 #[test]
@@ -219,21 +172,13 @@ fn same_tap_dwell_keeps_the_open_group() {
         &[(CycleKind::Tap, 0.5), (CycleKind::Tap, 0.5)],
         &[Some("P0.5"), None],
     );
-    pins(
-        &[(CycleKind::Tap, 0.0), (CycleKind::Tap, 0.0)],
-        &[Some(""), None],
-    );
+    pins(&[(CycleKind::Tap, 0.0), (CycleKind::Tap, 0.0)], &[Some(""), None]);
 }
 
 #[test]
 fn tormach_tap_dwell_matches_its_golden() {
     let out = run(&[(CycleKind::Tap, 2.0), (CycleKind::Tap, 0.0)]);
-    assert!(
-        out.warnings.is_empty(),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
     let out = recorded::with_synthetic_marker("tormach", &out.program);
     let rel = "crates/post/tests/golden/tap_dwell/tormach.nc";
     if std::env::var_os("WRITE_GOLDEN").is_some() {
@@ -244,9 +189,5 @@ fn tormach_tap_dwell_matches_its_golden() {
         std::fs::write(p, &out).unwrap_or_else(|e| panic!("{rel}: {e}"));
         return;
     }
-    assert_eq!(
-        out,
-        read(rel),
-        "{rel} is stale; regenerate with WRITE_GOLDEN=1"
-    );
+    assert_eq!(out, read(rel), "{rel} is stale; regenerate with WRITE_GOLDEN=1");
 }

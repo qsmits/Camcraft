@@ -24,7 +24,7 @@
 use camcraft_tools::undercut::{Head, Undercut};
 
 use super::backend::Stock;
-use super::cut::{POSED_REFUSAL, first_posed};
+use super::cut::{first_posed, POSED_REFUSAL};
 use super::cut_twin_work::twin_refusal;
 use super::field_cut::SdfTool;
 use super::kernel::StockError;
@@ -35,28 +35,11 @@ use crate::cl::{Move, MoveKind};
 /// tip its moves ride at.
 fn pieces(cutter: &Undercut, neck_len: f64) -> [(f64, SdfTool); 2] {
     let head = match cutter.head {
-        Head::Disc { .. } => SdfTool::Flat {
-            r: cutter.r,
-            flank: cutter.height,
-        },
-        Head::Dove { cot, corner_r } => SdfTool::Dovetail {
-            r: cutter.r,
-            cot,
-            corner: corner_r,
-            flank: cutter.height,
-        },
+        Head::Disc { .. } => SdfTool::Flat { r: cutter.r, flank: cutter.height },
+        Head::Dove { cot, corner_r } => SdfTool::Dovetail { r: cutter.r, cot, corner: corner_r, flank: cutter.height },
         Head::Ball => SdfTool::Ball { r: cutter.r },
     };
-    [
-        (0.0, head),
-        (
-            cutter.height,
-            SdfTool::Flat {
-                r: cutter.neck_r,
-                flank: neck_len,
-            },
-        ),
-    ]
+    [(0.0, head), (cutter.height, SdfTool::Flat { r: cutter.neck_r, flank: neck_len })]
 }
 
 /// The cutter, the moves and the neck checked by name (the module law),
@@ -70,9 +53,7 @@ fn check_undercut(moves: &[Move], cutter: &Undercut, neck_len: f64) -> Result<()
         )));
     }
     if !moves.iter().all(|m| m.is_finite()) {
-        return Err(StockError::Invalid(
-            "an undercut move has a non-finite endpoint".into(),
-        ));
+        return Err(StockError::Invalid("an undercut move has a non-finite endpoint".into()));
     }
     if let Some(k) = first_posed(moves) {
         return Err(StockError::Invalid(format!("move {k}: {POSED_REFUSAL}")));
@@ -91,9 +72,7 @@ pub fn undercut_layer_pieces(
     stock: &Stock,
 ) -> Result<[(f64, SdfTool); 2], StockError> {
     if stock.field().is_none() {
-        return Err(StockError::Invalid(
-            "layer playback: the stock has no field".into(),
-        ));
+        return Err(StockError::Invalid("layer playback: the stock has no field".into()));
     }
     check_undercut(moves, cutter, neck_len)?;
     let out = pieces(cutter, neck_len);
@@ -109,22 +88,13 @@ impl Stock {
     /// and the neck; the column arm removes nothing. Rapids touch
     /// nothing on either arm. Bad input is refused by name before any
     /// write.
-    pub fn simulate_undercut(
-        &mut self,
-        moves: &[Move],
-        cutter: &Undercut,
-        neck_len: f64,
-    ) -> Result<(), StockError> {
+    pub fn simulate_undercut(&mut self, moves: &[Move], cutter: &Undercut, neck_len: f64) -> Result<(), StockError> {
         check_undercut(moves, cutter, neck_len)?;
         let Stock::Field(f) = self else {
             return Ok(());
         };
         let chord_tol = (f.cell() * 0.25).max(1e-9);
-        let cutting: Vec<Move> = moves
-            .iter()
-            .filter(|m| m.kind != MoveKind::Rapid)
-            .copied()
-            .collect();
+        let cutting: Vec<Move> = moves.iter().filter(|m| m.kind != MoveKind::Rapid).copied().collect();
         for (lift, tool) in pieces(cutter, neck_len) {
             let lifted: Vec<Move> = cutting
                 .iter()

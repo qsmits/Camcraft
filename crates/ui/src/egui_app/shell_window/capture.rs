@@ -18,9 +18,9 @@
 //! pointer) was read for behaviour only; their brand licence forbids
 //! taking look or code and we took neither. No vendor material consulted.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::{Color32, ColorImage, ScreenshotCallback};
@@ -58,11 +58,7 @@ fn complete(
     image: Option<Arc<ColorImage>>,
 ) {
     // Send failures too. A receiver dropped during shutdown owns no picture.
-    let _ = tx.send(ShotDone {
-        image,
-        requests,
-        in_flight: Arc::clone(in_flight),
-    });
+    let _ = tx.send(ShotDone { image, requests, in_flight: Arc::clone(in_flight) });
     in_flight.store(false, Ordering::Release);
 }
 
@@ -163,9 +159,7 @@ impl Shot {
                 };
                 let row_bytes = width.checked_mul(BYTES_PER_PIXEL)? as usize;
                 let padded = padded as usize;
-                let need = padded
-                    .checked_mul(height.saturating_sub(1) as usize)?
-                    .checked_add(row_bytes)?;
+                let need = padded.checked_mul(height.saturating_sub(1) as usize)?.checked_add(row_bytes)?;
                 if mapped.len() < need {
                     diag_warn!(
                         "report capture (#1696): buffer held {} bytes, needed {need}",
@@ -173,8 +167,7 @@ impl Shot {
                     );
                     return None;
                 }
-                let mut pixels =
-                    Vec::with_capacity((width as usize).saturating_mul(height as usize));
+                let mut pixels = Vec::with_capacity((width as usize).saturating_mul(height as usize));
                 for row in 0..height as usize {
                     let start = row.checked_mul(padded)?.checked_add(row_bytes)?;
                     for px in mapped[start - row_bytes..start]
@@ -189,15 +182,10 @@ impl Shot {
                         ));
                     }
                 }
-                Some(Arc::new(ColorImage::new(
-                    [width as usize, height as usize],
-                    pixels,
-                )))
+                Some(Arc::new(ColorImage::new([width as usize, height as usize], pixels)))
             })();
             if image.is_none() {
-                diag_warn!(
-                    "report capture (#2745): picture was not read; the text report is complete"
-                );
+                diag_warn!("report capture (#2745): picture was not read; the text report is complete");
             }
             complete(&tx, &in_flight, requests, image);
         });
@@ -260,9 +248,7 @@ impl Capture {
             && now.saturating_duration_since(since) > CAPTURE_TIMEOUT
         {
             diag_warn!("report capture (#1696): a read-back never completed; releasing it");
-            *state.status =
-                "Screenshot: CamCraft could not read the window - copy a picture in yourself"
-                    .to_owned();
+            *state.status = "Screenshot: CamCraft could not read the window - copy a picture in yourself".to_owned();
             self.in_flight.store(false, Ordering::Release);
             self.shot_since = None;
             self.waiting.clear();
@@ -274,13 +260,8 @@ impl Capture {
         if let Some((_, oldest)) = self.waiting.first()
             && now.saturating_duration_since(*oldest) > CAPTURE_TIMEOUT
         {
-            diag_warn!(
-                "report capture (#1696): {} request(s) timed out unread",
-                self.waiting.len()
-            );
-            *state.status =
-                "Screenshot: CamCraft could not read the window - copy a picture in yourself"
-                    .to_owned();
+            diag_warn!("report capture (#1696): {} request(s) timed out unread", self.waiting.len());
+            *state.status = "Screenshot: CamCraft could not read the window - copy a picture in yourself".to_owned();
             self.waiting.clear();
             return false;
         }

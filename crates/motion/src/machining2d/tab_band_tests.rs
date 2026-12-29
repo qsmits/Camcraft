@@ -42,15 +42,9 @@ fn params() -> ContourParams {
 /// keep, and a tab core below it at Y -4 (one 2 mm wider band below).
 fn setup(p: &ContourParams) -> (PreparedBand, Vec<Vec<Point2>>) {
     let pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0)];
-    let block = Region::new(vec![
-        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop"),
-    ])
-    .expect("region");
+    let block = Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop")]).expect("region");
     let band = prepare_band(&block, p).expect("band");
-    (
-        band,
-        vec![vec![Point2::new(18.0, -4.0), Point2::new(23.0, -4.0)]],
-    )
+    (band, vec![vec![Point2::new(18.0, -4.0), Point2::new(23.0, -4.0)]])
 }
 
 #[test]
@@ -59,10 +53,7 @@ fn a_ring_that_never_keeps_off_stands_whole_by_name() {
     let (band, cores) = setup(&p);
     let legal = legal_of(&band, &p);
     let ring = &seated(&band.loops, None, &p, &legal)[0];
-    let mut fit = TabFit {
-        keeps: vec![(0.0, ring.len)],
-        notes: Vec::new(),
-    };
+    let mut fit = TabFit { keeps: vec![(0.0, ring.len)], notes: Vec::new() };
     keep_off_in(ring, &mut fit, &cores, false, &p, &legal, 1);
     assert!(fit.keeps.is_empty(), "{:?}", fit.keeps);
     assert!(
@@ -78,24 +69,15 @@ fn the_windows_grow_until_the_leads_keep_off() {
     let (band, cores) = setup(&p);
     let legal = legal_of(&band, &p);
     let ring = &seated(&band.loops, None, &p, &legal)[0];
-    let mut fit = TabFit {
-        keeps: vec![(0.0, ring.len)],
-        notes: Vec::new(),
-    };
+    let mut fit = TabFit { keeps: vec![(0.0, ring.len)], notes: Vec::new() };
     keep_off(ring, &mut fit, &cores, false, &p, &legal);
     assert!(fit.notes.is_empty(), "{:?}", fit.notes);
     let gap = nearest(ring, &fit.keeps, &cores, &p, &legal).expect("cuts");
     assert!(gap.0 >= p.tool_diameter - SLACK, "{gap:?} {:?}", fit.keeps);
     // One round is not enough here: the first window's leads reach in.
-    let mut first = TabFit {
-        keeps: vec![(0.0, ring.len)],
-        notes: Vec::new(),
-    };
+    let mut first = TabFit { keeps: vec![(0.0, ring.len)], notes: Vec::new() };
     let forced = near_cores(ring, &cores, p.tool_diameter);
     first.keeps = ring.keeps_from_windows(&forced);
     let g0 = nearest(ring, &first.keeps, &cores, &p, &legal).expect("cuts");
-    assert!(
-        g0.0 < p.tool_diameter - SLACK,
-        "the first window already keeps off: {g0:?}"
-    );
+    assert!(g0.0 < p.tool_diameter - SLACK, "the first window already keeps off: {g0:?}");
 }

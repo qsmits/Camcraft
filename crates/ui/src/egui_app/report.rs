@@ -17,9 +17,7 @@
 use std::sync::Arc;
 
 use egui::mutex::Mutex;
-use egui::{
-    Button, ColorImage, Context, Id, Image, Response, ScreenshotCallback, TextEdit, Ui, Vec2,
-};
+use egui::{Button, ColorImage, Context, Id, Image, Response, ScreenshotCallback, TextEdit, Ui, Vec2};
 
 use super::icons::{Icon, IconSet};
 use crate::state::State;
@@ -100,9 +98,7 @@ pub(crate) fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                out.push(b as char)
-            }
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(b as char),
             b' ' => out.push('+'),
             _ => out.push_str(&format!("%{b:02X}")),
         }
@@ -222,11 +218,8 @@ pub(super) fn button(ui: &mut Ui, icons: Option<&IconSet>) -> Response {
     let resp = match icons.and_then(|s| s.texture(Icon::Report)) {
         Some(tex) => {
             let ink = ui.visuals().text_color();
-            let glyph = Image::new(tex)
-                .fit_to_exact_size(Vec2::splat(16.0))
-                .tint(ink);
-            ui.add(Button::image(glyph).frame(false))
-                .on_hover_text("Report an issue")
+            let glyph = Image::new(tex).fit_to_exact_size(Vec2::splat(16.0)).tint(ink);
+            ui.add(Button::image(glyph).frame(false)).on_hover_text("Report an issue")
         }
         None => ui.small_button("Report an issue"),
     };
@@ -247,8 +240,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
     // was coming.
     if let Some(image) = taken_shot(ctx) {
         ctx.output_mut(|o| {
-            o.commands
-                .push(egui::OutputCommand::CopyImage((*image).clone()));
+            o.commands.push(egui::OutputCommand::CopyImage((*image).clone()));
         });
         *state.status = "Screenshot: CamCraft copied the whole window to the clipboard".to_owned();
     }
@@ -256,9 +248,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         return;
     }
     let id = Id::unique("report-issue");
-    let folded = ctx
-        .data(|d| d.get_temp::<bool>(id.with("collapsed")))
-        .unwrap_or(false);
+    let folded = ctx.data(|d| d.get_temp::<bool>(id.with("collapsed"))).unwrap_or(false);
     let mut open = true;
     let mut filed: Option<ReportKind> = None;
     super::window_chrome::window(ctx, "Report an issue")
@@ -327,17 +317,14 @@ mod tests {
     #[test]
     fn machine_support_prefill_names_release_post_file_only_machine_and_identity() {
         let mut state = State::default();
-        let mut m =
-            camcraft_app::machine::parse_mch(r#"{"general":{"kind":"mill"}}"#).expect("mill");
+        let mut m = camcraft_app::machine::parse_mch(r#"{"general":{"kind":"mill"}}"#).expect("mill");
         m.model = "Haas VF-2".to_owned();
         m.controller_identity = Some(camcraft_app::machine::ControllerIdentity {
             model: "NGC".to_owned(),
             nc_software: "100.22.000.1000".to_owned(),
             installed_options: None,
         });
-        let load =
-            camcraft_app::commands::LoadMachine::new(&state.world, "vf2.mch".into(), Some(m))
-                .expect("load");
+        let load = camcraft_app::commands::LoadMachine::new(&state.world, "vf2.mch".into(), Some(m)).expect("load");
         state.history.execute(&state.world, load);
         let dir = std::env::temp_dir().join(format!("camcraft-5160-secret-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
@@ -362,9 +349,6 @@ mod tests {
         assert!(url.contains("template=machine-support.yml"), "{url}");
         assert!(url.contains("post-name=my_custom.cps"), "{url}");
         assert!(!url.contains("secret"), "{url}");
-        assert_eq!(
-            ReportKind::MachineSupport.button(),
-            "Report machine support"
-        );
+        assert_eq!(ReportKind::MachineSupport.button(), "Report machine support");
     }
 }

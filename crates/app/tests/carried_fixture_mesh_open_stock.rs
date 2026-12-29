@@ -20,9 +20,7 @@ use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
     ImportModel, SetStock, SetStockSourceOnly, TagFixture,
 };
-use camcraft_app::fixture_carried::{
-    FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, carried_fixture_problems,
-};
+use camcraft_app::fixture_carried::{FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, carried_fixture_problems};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{Height, OpParams, SrcRef};

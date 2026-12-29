@@ -38,9 +38,7 @@ impl egui::DroppedFile for Fake {
 
 fn drop_files(h: &mut Harness<'static, ShellUi>, paths: &[&Path]) {
     for p in paths {
-        h.input_mut()
-            .dropped_files
-            .push(std::sync::Arc::new(Fake(p.to_path_buf())));
+        h.input_mut().dropped_files.push(std::sync::Arc::new(Fake(p.to_path_buf())));
     }
     h.run_steps(2);
     h.state_mut().state.settle();
@@ -48,10 +46,7 @@ fn drop_files(h: &mut Harness<'static, ShellUi>, paths: &[&Path]) {
 }
 
 fn names(h: &Harness<'static, ShellUi>) -> Vec<String> {
-    let mut v: Vec<String> = model::named_entities(&h.state().state.world)
-        .into_iter()
-        .map(|(n, _)| n)
-        .collect();
+    let mut v: Vec<String> = model::named_entities(&h.state().state.world).into_iter().map(|(n, _)| n).collect();
     v.sort();
     v
 }
@@ -62,11 +57,7 @@ fn a_dropped_mesh_imports_through_the_model_command_and_undoes() {
     let before = names(&h);
     assert!(!before.iter().any(|n| n == "cube"));
     drop_files(&mut h, &[&cube_path()]);
-    assert!(
-        names(&h).iter().any(|n| n == "cube"),
-        "the dropped model is in the document: {}",
-        h.state().state.status
-    );
+    assert!(names(&h).iter().any(|n| n == "cube"), "the dropped model is in the document: {}", h.state().state.status);
     let st = &mut h.state_mut().state;
     st.history.undo(&st.world);
     assert_eq!(names(&h), before, "one undo removes the dropped model");
@@ -89,13 +80,7 @@ fn an_unsupported_extension_is_refused_by_name_and_changes_nothing() {
     let before = names(&h);
     let txt = temp_file("ext", "notes.txt", b"hello");
     drop_files(&mut h, &[&txt]);
-    assert!(
-        h.state()
-            .state
-            .reason_only_in_card("notes.txt is not a model file"),
-        "{}",
-        h.state().state.status
-    );
+    assert!(h.state().state.reason_only_in_card("notes.txt is not a model file"), "{}", h.state().state.status);
     assert_eq!(names(&h), before);
 }
 
@@ -105,18 +90,15 @@ fn several_files_at_once_are_refused_and_change_nothing() {
     let before = names(&h);
     let other = temp_file("multi", "other.stl", b"x");
     drop_files(&mut h, &[&cube_path(), &other]);
-    assert!(
-        h.state().state.reason_only_in_card("2 files were dropped"),
-        "{}",
-        h.state().state.status
-    );
+    assert!(h.state().state.reason_only_in_card("2 files were dropped"), "{}", h.state().state.status);
     assert_eq!(names(&h), before);
 }
 
+
 mod issue_2064_pins {
+    use std::path::PathBuf;
     use camcraft_app::commands::theme_set;
     use camcraft_app::schema::ThemeRef;
-    use std::path::PathBuf;
 
     struct TempTheme(PathBuf);
 
@@ -159,9 +141,7 @@ mod issue_2064_pins {
         fonts: &mut Vec<f32>,
     ) {
         match shape {
-            egui::Shape::Rect(r)
-                if r.stroke.color == egui::Color32::WHITE && r.stroke.width > 0.0 =>
-            {
+            egui::Shape::Rect(r) if r.stroke.color == egui::Color32::WHITE && r.stroke.width > 0.0 => {
                 borders.push((r.rect, r.corner_radius, r.stroke.width));
             }
             egui::Shape::Text(t) if t.galley.text() == crate::egui_app::file_drop::HINT => {
@@ -189,9 +169,7 @@ mod issue_2064_pins {
             &mut h.state_mut().state.session_prefs,
             &ThemeRef::File(f1.0.to_string_lossy().into_owned()),
         );
-        h.input_mut()
-            .hovered_files
-            .push(egui::HoveredFile::default());
+        h.input_mut().hovered_files.push(egui::HoveredFile::default());
         h.run_steps(2);
 
         let mut borders = Vec::new();
@@ -262,12 +240,10 @@ impl egui::DroppedFile for BareDrop {
 }
 
 fn drop_bare(h: &mut Harness<'static, ShellUi>, name: &str, data: Result<Vec<u8>, String>) {
-    h.input_mut()
-        .dropped_files
-        .push(std::sync::Arc::new(BareDrop {
-            name: PathBuf::from(name),
-            data,
-        }));
+    h.input_mut().dropped_files.push(std::sync::Arc::new(BareDrop {
+        name: PathBuf::from(name),
+        data,
+    }));
     h.run_steps(2);
     h.state_mut().state.settle();
     h.run();
@@ -296,9 +272,7 @@ fn a_bare_name_drop_with_bad_extension_or_read_error_is_refused_by_name() {
     let before = names(&h);
     drop_bare(&mut h, "notes.txt", Ok(b"hello".to_vec()));
     assert!(
-        h.state()
-            .state
-            .reason_only_in_card("notes.txt is not a model file"),
+        h.state().state.reason_only_in_card("notes.txt is not a model file"),
         "{}",
         h.state().state.status
     );
@@ -312,11 +286,7 @@ fn a_bare_name_drop_with_bad_extension_or_read_error_is_refused_by_name() {
     );
     assert_eq!(names(&h), before);
 
-    drop_bare(
-        &mut h,
-        "broken.step",
-        Ok(b"this is not a STEP file".to_vec()),
-    );
+    drop_bare(&mut h, "broken.step", Ok(b"this is not a STEP file".to_vec()));
     let said = h.state().state.status.clone();
     assert!(said.contains("import refused"), "{said}");
     assert_eq!(names(&h), before);

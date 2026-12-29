@@ -8,10 +8,10 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, DeleteEntity, GenerateOperation, History, ImportModel, LoadMachine,
-    SetStock, SetWcsOrigin,
+    AddTool, CreateOperation, DeleteEntity, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
+    SetWcsOrigin,
 };
-use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, cube};
+use camcraft_app::geometry::{cube, Mesh, Point3, Triangle, IDENTITY_Q};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
@@ -19,7 +19,7 @@ use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -36,10 +36,7 @@ fn add_tool(world: &World, history: &mut History, name: &str) {
 }
 
 fn stock_at(world: &World, history: &mut History, shape: StockShape, pos: Point3) {
-    let loc = Location {
-        pos,
-        rot: IDENTITY_Q,
-    };
+    let loc = Location { pos, rot: IDENTITY_Q };
     history.execute(world, SetStock::new(world, shape, loc).expect("stock"));
 }
 
@@ -55,10 +52,7 @@ fn silent(world: &World, name: &str) -> bool {
 }
 
 fn tmp_nc(tag: &str) -> std::path::PathBuf {
-    let p = std::env::temp_dir().join(format!(
-        "camcraft-notjudged-{tag}-{}.nc",
-        std::process::id()
-    ));
+    let p = std::env::temp_dir().join(format!("camcraft-notjudged-{tag}-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&p);
     p
 }
@@ -92,14 +86,7 @@ fn revolve(n: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
 fn lathe_mesh() -> Mesh {
     Mesh::from_facets(revolve(
         16,
-        &[
-            (0.0, -16.0),
-            (6.0, -16.0),
-            (6.0, -2.0),
-            (5.0, 2.0),
-            (5.0, 16.0),
-            (0.0, 16.0),
-        ],
+        &[(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)],
     ))
 }
 
@@ -137,19 +124,9 @@ fn rotary_world() -> World {
     };
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "RC1",
-            "BN-0600",
-            SrcRef::Entity("lathe".into()),
-            params,
-        )
-        .expect("create"),
+        CreateOperation::new(&world, "RC1", "BN-0600", SrcRef::Entity("lathe".into()), params).expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "RC1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "RC1").expect("generate"));
     // The letters need a machine that leans (the default VMC refuses
     // a tilted move by name - a different gate, not this one). #4417: on
     // the shipped tilt head (A carries B) this wrap needs a 180 deg A
@@ -161,18 +138,13 @@ fn rotary_world() -> World {
     // ...with G54 above the bar, so the program's Z reads below the
     // table plane (the tilt suite's parked-anchor reasoning, done with
     // the work offset; the -500..500 band of #457 holds either way).
-    let g54 = Location {
-        pos: Point3::new(0.0, 0.0, 40.0),
-        rot: IDENTITY_Q,
-    };
+    let g54 = Location { pos: Point3::new(0.0, 0.0, 40.0), rot: IDENTITY_Q };
     history.execute(&world, SetWcsOrigin::new(&world, g54).expect("place G54"));
     assert_eq!(status(&world, "RC1"), OpStatus::Ok, "fixture: fresh");
     assert!(
         silent(&world, "RC1"),
         "fixture: the generator verdict is clean: {:?}",
-        model::find_by_name(&world, "RC1")
-            .and_then(|e| model::toolpath_of(&world, &e))
-            .map(|c| c.warnings)
+        model::find_by_name(&world, "RC1").and_then(|e| model::toolpath_of(&world, &e)).map(|c| c.warnings)
     );
     world
 }
@@ -181,40 +153,18 @@ fn rotary_world() -> World {
 fn a_rotary_program_posts_with_the_visible_not_judged_line() {
     let world = rotary_world();
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "covered by the generator verdict: {:?}",
-        report.problems
-    );
-    let line = report
-        .not_judged
-        .clone()
-        .expect("the refusal is visible, never dropped");
+    assert!(report.problems.is_empty(), "covered by the generator verdict: {:?}", report.problems);
+    let line = report.not_judged.clone().expect("the refusal is visible, never dropped");
     assert!(line.starts_with(posting::NOT_JUDGED), "{line}");
-    assert!(
-        line.contains("RC1") && line.contains("rotary program"),
-        "named reason: {line}"
-    );
-    assert_eq!(
-        posting::verification_gate(&world),
-        report.problems,
-        "one gate, two readings"
-    );
+    assert!(line.contains("RC1") && line.contains("rotary program"), "named reason: {line}");
+    assert_eq!(posting::verification_gate(&world), report.problems, "one gate, two readings");
 
     let path = tmp_nc("rotary");
-    let posted = posting::post_setup(&world, &path)
-        .expect("the rotary program posts on its generator verdict");
-    assert_eq!(
-        posted.not_judged.as_deref(),
-        Some(line.as_str()),
-        "the post result carries it"
-    );
+    let posted = posting::post_setup(&world, &path).expect("the rotary program posts on its generator verdict");
+    assert_eq!(posted.not_judged.as_deref(), Some(line.as_str()), "the post result carries it");
     assert!(path.exists());
     let text = std::fs::read_to_string(&path).expect("written");
-    assert_eq!(
-        text, posted.program,
-        "the line rides the report, never the NC text"
-    );
+    assert_eq!(text, posted.program, "the line rides the report, never the NC text");
     let _ = std::fs::remove_file(&path);
 }
 
@@ -230,33 +180,13 @@ fn tilted_world() -> World {
         // 10 mm along the tool (local Z 25..35), so the cut to local Z 35
         // stops on it. A part filling the stock would be cut, and a
         // stock-source pocket now answers for the part it cuts.
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(0.0, 0.0, -20.0), Point3::new(10.0, 30.0, -10.0)),
-        ),
+        ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, -20.0), Point3::new(10.0, 30.0, -10.0))),
     );
-    stock_at(
-        &world,
-        &mut history,
-        StockShape::Box {
-            dx: 40.0,
-            dy: 30.0,
-            dz: 10.0,
-        },
-        Point3::new(20.0, 15.0, -20.0),
-    );
-    let params = OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
-        rest: None,
+    stock_at(&world, &mut history, StockShape::Box { dx: 40.0, dy: 30.0, dz: 10.0 }, Point3::new(20.0, 15.0, -20.0));
+    let params = OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
-        tilt: Some(Tilt {
-            basis_version: 1,
-            a_deg: 0.0,
-            b_deg: 90.0,
-            origin: [-25.0, 0.0, -15.0],
-        }),
+        tilt: Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 90.0, origin: [-25.0, 0.0, -15.0] }),
         stepover: 3.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(80.0),
@@ -281,10 +211,7 @@ fn tilted_world() -> World {
         // clear around the part instead (issue #12).
         CreateOperation::new(&world, "P", "EM-0600-4FL", SrcRef::Stock, params).expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "P").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "P").expect("generate"));
     mount(&world, &mut history, "tilthead.mch");
     world
 }
@@ -292,13 +219,10 @@ fn tilted_world() -> World {
 /// The shipped tilt head with its two rotaries' names and axes swapped:
 /// B carries A (#4417).
 fn mount_b_carries_a(world: &World, history: &mut History) {
-    let asset =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tilthead.mch");
+    let asset = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tilthead.mch");
     let text = std::fs::read_to_string(asset).expect("read tilthead");
     let mut v: serde_json::Value = serde_json::from_str(&text).expect("tilthead is JSON");
-    let a = v
-        .pointer_mut("/kinematics/default/parts/0/parts/1/parts/0")
-        .expect("the A part");
+    let a = v.pointer_mut("/kinematics/default/parts/0/parts/1/parts/0").expect("the A part");
     let (an, aa) = (a["name"].clone(), a["axis"].clone());
     let b = &mut a["parts"][0];
     let (bn, ba) = (b["name"].clone(), b["axis"].clone());
@@ -306,19 +230,14 @@ fn mount_b_carries_a(world: &World, history: &mut History) {
     b["axis"] = aa;
     a["name"] = bn;
     a["axis"] = ba;
-    let path = std::env::temp_dir().join(format!(
-        "camcraft-notjudged-b-carries-a-{}.mch",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("camcraft-notjudged-b-carries-a-{}.mch", std::process::id()));
     std::fs::write(&path, v.to_string()).expect("write machine");
     history.execute(world, LoadMachine::from_file(world, &path).expect("mount"));
     let _ = std::fs::remove_file(&path);
 }
 
 fn mount(world: &World, history: &mut History, file: &str) {
-    let asset = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/machines")
-        .join(file);
+    let asset = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines").join(file);
     history.execute(world, LoadMachine::from_file(world, &asset).expect("mount"));
 }
 
@@ -328,21 +247,11 @@ fn a_posed_program_is_refused_by_name_never_cut_upright() {
     assert_eq!(status(&world, "P"), OpStatus::Ok, "fixture: fresh");
     let err = camcraft_app::stock_sim::simulate_document(&world)
         .expect_err("the column verdict must not judge a leaning tool as upright");
-    assert!(
-        err.contains("P: move")
-            && err.contains("posed moves are not modelled by the column engine"),
-        "{err}"
-    );
+    assert!(err.contains("P: move") && err.contains("posed moves are not modelled by the column engine"), "{err}");
     let report = posting::verification_report(&world);
     let line = report.not_judged.expect("visible");
-    assert!(
-        line.starts_with(posting::NOT_JUDGED) && line.contains("posed moves"),
-        "{line}"
-    );
-    assert!(
-        silent(&world, "P"),
-        "fixture: the generator verdict is clean"
-    );
+    assert!(line.starts_with(posting::NOT_JUDGED) && line.contains("posed moves"), "{line}");
+    assert!(silent(&world, "P"), "fixture: the generator verdict is clean");
     let path = tmp_nc("posed");
     let posted = posting::post_setup(&world, &path).expect("posts on its generator verdict");
     assert!(posted.not_judged.is_some_and(|l| l.contains("posed moves")));
@@ -350,11 +259,8 @@ fn a_posed_program_is_refused_by_name_never_cut_upright() {
 }
 
 fn face_params_at(cut_z: f64) -> OpParams {
-    OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    OpParams::Face { floor_stock: 0.0, holes: Default::default(),
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -377,27 +283,14 @@ fn face_params() -> OpParams {
 fn face_world(generate: bool) -> World {
     let world = new_world();
     let mut history = History::default();
-    stock_at(
-        &world,
-        &mut history,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Point3::ZERO,
-    );
+    stock_at(&world, &mut history, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Point3::ZERO);
     add_tool(&world, &mut history, "EM-0400-2FL");
     history.execute(
         &world,
-        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params())
-            .expect("create"),
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params()).expect("create"),
     );
     if generate {
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, "Face1").expect("generate"),
-        );
+        history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     }
     world
 }
@@ -410,23 +303,12 @@ fn a_face_of_plain_stock_posts_and_names_the_missing_part_check() {
     let world = face_world(true);
     camcraft_app::stock_sim::simulate_document(&world).expect("fixture: the sim judges it");
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "facing plain stock is not a refusal: {:?}",
-        report.problems
-    );
+    assert!(report.problems.is_empty(), "facing plain stock is not a refusal: {:?}", report.problems);
     let line = report.not_judged.expect("the missing part is named");
     assert!(line.contains(posting::NO_PART), "{line}");
     let path = tmp_nc("judged");
     let posted = posting::post_setup(&world, &path).expect("posts");
-    assert!(
-        posted
-            .not_judged
-            .as_deref()
-            .is_some_and(|l| l.contains(posting::NO_PART)),
-        "{:?}",
-        posted.not_judged
-    );
+    assert!(posted.not_judged.as_deref().is_some_and(|l| l.contains(posting::NO_PART)), "{:?}", posted.not_judged);
     let text = std::fs::read_to_string(&path).expect("written");
     assert_eq!(text, posted.program, "the file is the program, untouched");
     assert!(!text.contains(posting::NOT_JUDGED));
@@ -439,61 +321,24 @@ fn a_face_of_plain_stock_posts_and_names_the_missing_part_check() {
 fn a_tilted_face_of_plain_stock_names_the_missing_part() {
     let world = new_world();
     let mut history = History::default();
-    stock_at(
-        &world,
-        &mut history,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Point3::ZERO,
-    );
+    stock_at(&world, &mut history, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Point3::ZERO);
     add_tool(&world, &mut history, "EM-0400-2FL");
     let mut params = face_params();
-    if let OpParams::Face {
-        tilt,
-        clearance_z,
-        cut_z,
-        ..
-    } = &mut params
-    {
-        *tilt = Some(Tilt {
-            basis_version: 1,
-            a_deg: 0.0,
-            b_deg: 90.0,
-            origin: [0.0, 0.0, 0.0],
-        });
+    if let OpParams::Face { tilt, clearance_z, cut_z, .. } = &mut params {
+        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 90.0, origin: [0.0, 0.0, 0.0] });
         *clearance_z = Height::fixed(45.0);
         *cut_z = Height::fixed(29.5);
     }
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params)
-            .expect("create"),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    history.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("create"));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     mount(&world, &mut history, "tilthead.mch");
     let report = posting::verification_report(&world);
     assert!(report.problems.is_empty(), "{:?}", report.problems);
     let line = report.not_judged.expect("named");
-    assert!(
-        line.contains(posting::NOT_JUDGED) && line.contains(posting::NO_PART),
-        "{line}"
-    );
+    assert!(line.contains(posting::NOT_JUDGED) && line.contains(posting::NO_PART), "{line}");
     let path = tmp_nc("tilted-plain");
     let posted = posting::post_setup(&world, &path).expect("the tilted face posts");
-    assert!(
-        posted
-            .not_judged
-            .as_deref()
-            .is_some_and(|l| l.contains(posting::NO_PART)),
-        "{:?}",
-        posted.not_judged
-    );
+    assert!(posted.not_judged.as_deref().is_some_and(|l| l.contains(posting::NO_PART)), "{:?}", posted.not_judged);
     let _ = std::fs::remove_file(&path);
 }
 
@@ -508,63 +353,29 @@ fn deleting_the_last_part_then_generating_again_names_the_missing_check() {
         &world,
         ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(60.0, 60.0, 19.0))),
     );
-    stock_at(
-        &world,
-        &mut history,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Point3::ZERO,
-    );
+    stock_at(&world, &mut history, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Point3::ZERO);
     add_tool(&world, &mut history, "EM-0400-2FL");
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Face1",
-            "EM-0400-2FL",
-            SrcRef::Stock,
-            face_params_at(18.0),
-        )
-        .expect("create"),
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params_at(18.0)).expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     assert_eq!(status(&world, "Face1"), OpStatus::Ok, "fixture: fresh");
     let path = tmp_nc("deleted-part");
     let refused = posting::post_setup(&world, &path).expect_err("the face cuts the part");
-    assert!(
-        refused.contains("gouge") && refused.contains("Face1"),
-        "{refused}"
-    );
+    assert!(refused.contains("gouge") && refused.contains("Face1"), "{refused}");
     assert_eq!(
         camcraft_app::commands::delete_entity::last_part_loss(&world, "part"),
         Some("it was the last part, so the gouge check will not run")
     );
-    history.execute(
-        &world,
-        DeleteEntity::unreferenced(&world, "part").expect("the face does not name the part"),
-    );
+    history.execute(&world, DeleteEntity::unreferenced(&world, "part").expect("the face does not name the part"));
     assert!(model::find_by_name(&world, "part").is_none(), "deleted");
     let still = posting::post_setup(&world, &path);
-    assert!(
-        still.is_err(),
-        "the generated path still cuts where the part was: {still:?}"
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate again"),
-    );
+    assert!(still.is_err(), "the generated path still cuts where the part was: {still:?}");
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate again"));
     let posted = posting::post_setup(&world, &path).expect("a face of the stock posts");
     assert!(
-        posted
-            .not_judged
-            .as_deref()
-            .is_some_and(|l| l.contains("No part to check against: the gouge check did not run")),
+        posted.not_judged.as_deref().is_some_and(|l| l.contains("No part to check against: the gouge check did not run")),
         "beside the post after the part is gone: {:?}",
         posted.not_judged
     );

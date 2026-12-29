@@ -9,10 +9,10 @@
 
 use super::fields::*;
 
-#[path = "pocket_auto_note.rs"]
-mod pocket_auto_note;
 #[path = "sheet_tab_pick_row.rs"]
 mod sheet_tab_pick_row;
+#[path = "pocket_auto_note.rs"]
+mod pocket_auto_note;
 use pocket_auto_note::pocket_auto_note;
 
 /// What every family's arms read besides the draft: the unit lens, the
@@ -86,55 +86,29 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     // pass through the frame's temp data, so no row signature moves.
     ui.data_mut(|d| {
         d.insert_temp(egui::Id::unique(HEIGHT_SRC_ID), state.op_ui.src());
-        d.insert_temp(
-            egui::Id::unique(super::heights_page::HEIGHT_TILT_ID),
-            state.op_ui.params.tilt(),
-        );
+        d.insert_temp(egui::Id::unique(super::heights_page::HEIGHT_TILT_ID), state.op_ui.params.tilt());
         d.insert_temp(egui::Id::unique(super::off_tip::OP_KEY), nm.clone()); // #8249: its memory is per operation
     });
     super::tilt_pick_row::hand_in(ui, state); // #6918
     if tab == SEC_PASSES
-        && matches!(
-            state.op_ui.params,
-            OpParams::Drill {
-                cycle: camcraft_app::drilling::CycleChoice::Auto,
-                ..
-            }
-        )
+        && matches!(state.op_ui.params, OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. })
     {
         // What Generate picks, by its own rule: the header asks the same.
         use super::holes_page::says::{AutoCycle, auto_cycle};
         cycle_note = Some(match auto_cycle(state) {
-            AutoCycle::One {
-                name,
-                depth: Some(depth),
-            } => format!(
-                "Auto -> {name} for this tool and a depth of {}",
-                units::len(depth, u, 3)
-            ),
+            AutoCycle::One { name, depth: Some(depth) } => format!("Auto -> {name} for this tool and a depth of {}", units::len(depth, u, 3)),
             AutoCycle::One { name, depth: None } => format!("Auto -> {name} for this tool"),
-            AutoCycle::EachHole => {
-                "Auto picks the cycle from the tool and each hole's depth.".into()
-            }
+            AutoCycle::EachHole => "Auto picks the cycle from the tool and each hole's depth.".into(),
         });
     }
-    let tap = if tab == SEC_FEEDS {
-        super::holes_page::says::tap_feed(state)
-    } else {
-        None
-    };
+    let tap = if tab == SEC_FEEDS { super::holes_page::says::tap_feed(state) } else { None };
     let op = model::find_by_name(&state.world, &nm)
         .as_ref()
         .and_then(|e| model::operation_of(&state.world, e));
     // #5502: every reader of `side_note` sits under SEC_GEO, and a plan-B
     // page runs this once for each open group - read it for Geometry only.
     if tab == SEC_GEO
-        && let OpParams::Contour {
-            side: Side::Auto, ..
-        }
-        | OpParams::Chamfer2D {
-            side: Side::Auto, ..
-        } = &state.op_ui.params
+        && let OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params
     {
         // The note describes the Source that the page shows, not the stored one.
         let shown_src = state.op_ui.src();
@@ -148,9 +122,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
             )
         });
         side_note = Some(match resolved {
-            _ if matches!(&state.op_ui.params, OpParams::Chamfer2D { .. }) => {
-                chamfer_side_word(resolved).into()
-            }
+            _ if matches!(&state.op_ui.params, OpParams::Chamfer2D { .. }) => chamfer_side_word(resolved).into(),
             Some(true) => {
                 "Auto -> Inside: the picked rings bound air, so the metal is outside them.".into()
             }
@@ -166,13 +138,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     } = &state.op_ui.params
     {
         let _s = crate::frame_cost::span("ui/properties.op.fields.pocket_auto_note");
-        auto_note = Some(pocket_auto_note(
-            &state.world,
-            &nm,
-            op.as_ref(),
-            *stepover,
-            rest.is_some(),
-        ));
+        auto_note = Some(pocket_auto_note(&state.world, &nm, op.as_ref(), *stepover, rest.is_some()));
     }
 
     // Which Trace-shape name the arm below renders: the engrave twin
@@ -230,12 +196,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
                 && r.source == camcraft_app::machining2d::RestSource::PreviousOperations
                 && model::find_by_name(&state.world, &nm).is_some() =>
         {
-            Some(state.frame_cache.rest_sources.read(
-                &state.world,
-                state.doc_version,
-                &nm,
-                op_ctx.as_deref(),
-            ))
+            Some(state.frame_cache.rest_sources.read(&state.world, state.doc_version, &nm, op_ctx.as_deref()))
         }
         _ => None,
     };
@@ -250,25 +211,12 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
                 | OpParams::RotaryGuided { .. }
         )
     {
-        let axis = state.frame_cache.rotary_axis.read(
-            &state.world,
-            op_ctx.as_deref(),
-            draft_src.clone(),
-            &state.op_ui.params,
-        );
+        let axis = state.frame_cache.rotary_axis.read(&state.world, op_ctx.as_deref(), draft_src.clone(), &state.op_ui.params);
         super::rotary_page::axis_readback(ui, u, axis);
     }
-    let picks = if matches!(
-        state.op_ui.params,
-        OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }
-    ) {
-        state.op_ui.geo.clone()
-    } else {
-        Vec::new()
-    };
+    let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
     let spacing_note = super::finish3d_spacing_row::cached(state, u, tool.as_ref());
-    let drill_tip =
-        super::holes_page::summary::cached(state, tab, op_ctx.as_deref(), tool.as_ref(), u);
+    let drill_tip = super::holes_page::summary::cached(state, tab, op_ctx.as_deref(), tool.as_ref(), u);
     let mut cx = Cx {
         u,
         tab,
@@ -298,8 +246,8 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     super::mill2d_page::fields(ui, world, params, &mut cx);
     if tab == SEC_HEIGHTS
         && let OpParams::Face { floor_stock, .. }
-        | OpParams::Contour { floor_stock, .. }
-        | OpParams::Pocket { floor_stock, .. } = params
+            | OpParams::Contour { floor_stock, .. }
+            | OpParams::Pocket { floor_stock, .. } = params
     {
         prop_row(ui, "Floor stock", |ui| num(ui, u, floor_stock));
         if matches!(params, OpParams::Face { .. }) {
@@ -382,10 +330,7 @@ mod chamfer_side_word_tests {
         assert_eq!(super::chamfer_side_word(Some(false)), "Auto -> Outside");
         assert_eq!(super::chamfer_side_word(None), "Auto -> undecided");
         for w in [Some(true), Some(false), None].map(super::chamfer_side_word) {
-            assert!(
-                !w.contains(':') && !w.contains("generate") && !w.contains('.'),
-                "{w}"
-            );
+            assert!(!w.contains(':') && !w.contains("generate") && !w.contains('.'), "{w}");
         }
     }
 }

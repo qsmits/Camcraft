@@ -37,15 +37,7 @@ pub fn pocket_started_picked_on(
     side: &StartSide,
     start_pick: Option<Point2>,
 ) -> Result<Toolpath, GenError> {
-    pocket_seated_picked(
-        region,
-        p,
-        holes,
-        relief,
-        side,
-        &LevelSeam::default(),
-        start_pick,
-    )
+    pocket_seated_picked(region, p, holes, relief, side, &LevelSeam::default(), start_pick)
 }
 
 /// [`pocket_started_on`] with each level's rings seated under the 2D
@@ -83,16 +75,5 @@ fn pocket_seated_picked(
     }
     let notes = super::pocket_plan::narrow_piece_notes(region, off)?;
     let plan = plan_corner_reliefs(region, &center, off, relief)?;
-    pocket_over_with_relief(
-        region,
-        &center,
-        p,
-        notes,
-        false,
-        holes,
-        &plan.reliefs,
-        side,
-        seam,
-        start_pick,
-    )
+    pocket_over_with_relief(region, &center, p, notes, false, holes, &plan.reliefs, side, seam, start_pick)
 }

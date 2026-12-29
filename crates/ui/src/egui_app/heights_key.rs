@@ -73,15 +73,8 @@ struct Shown {
 
 impl Shown {
     fn of(state: &State) -> Self {
-        let tilted = crate::height_display::frame(state)
-            .ok()
-            .flatten()
-            .is_some_and(|f| !f.is_upright());
-        Self {
-            setup: interact::shown_setup(state),
-            tilted,
-            planes: interact::height_planes(state),
-        }
+        let tilted = crate::height_display::frame(state).ok().flatten().is_some_and(|f| !f.is_upright());
+        Self { setup: interact::shown_setup(state), tilted, planes: interact::height_planes(state) }
     }
 }
 
@@ -92,27 +85,13 @@ fn value_text(state: &State, tilted: bool, z: f64) -> String {
         return crate::height_display::value_with_unit(state, z);
     }
     let u = state.units();
-    format!(
-        "Z {} {}",
-        camcraft_app::units::len_signed(z, u, 3),
-        u.suffix()
-    )
+    format!("Z {} {}", camcraft_app::units::len_signed(z, u, 3), u.suffix())
 }
 
 fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
     let u = state.units();
-    let Shown {
-        setup,
-        tilted,
-        planes,
-    } = shown;
-    let program = |z: f64| {
-        if *tilted {
-            z
-        } else {
-            super::heights_row::program_z(&state.world, setup.as_deref(), z).unwrap_or(z)
-        }
-    };
+    let Shown { setup, tilted, planes } = shown;
+    let program = |z: f64| if *tilted { z } else { super::heights_row::program_z(&state.world, setup.as_deref(), z).unwrap_or(z) };
     let mut rows: Vec<Row> = planes
         .iter()
         .map(|p| {
@@ -120,45 +99,27 @@ fn rows_of(state: &State, shown: &Shown) -> Vec<Row> {
             // sign; a tilted value keeps its distance along the tool axis.
             let mut value = value_text(state, *tilted, program(p.z));
             if matches!(p.name, "Bottom" | "Cut")
-                && let Some(stock) = state
-                    .op_ui
-                    .params
-                    .floor_stock()
-                    .filter(|stock| *stock != 0.0)
+                && let Some(stock) = state.op_ui.params.floor_stock().filter(|stock| *stock != 0.0)
             {
                 value.push_str(" (Floor stock ");
                 value.push_str(&camcraft_app::units::len_signed(stock, u, 2));
                 value.push(')');
             }
-            Row {
-                rgb: p.rgb,
-                name: p.name.to_string(),
-                value,
-            }
+            Row { rgb: p.rgb, name: p.name.to_string(), value }
         })
         .collect();
     let radii = crate::radial_view::heights(state);
     if !radii.is_empty() {
         rows.extend(radii.iter().map(|h| {
             let center = if h.ball_center { " (ball center)" } else { "" };
-            let value = format!(
-                "R {} {}{center}",
-                camcraft_app::units::len(h.radius, u, 2),
-                u.suffix()
-            );
-            Row {
-                rgb: h.rgb(),
-                name: h.name().to_string(),
-                value,
-            }
+            let value = format!("R {} {}{center}", camcraft_app::units::len(h.radius, u, 2), u.suffix());
+            Row { rgb: h.rgb(), name: h.name().to_string(), value }
         }));
         rows.sort_by_key(|r| crate::radial_view::slot_of(&r.name));
     }
     // #6367: the picked face beside the cut reference, under the Cut row.
     if let Some(at) = rows.iter().position(|r| r.name == "Cut")
-        && let Some(pick) = heights_key_pick::row(state, setup.as_deref(), |z| {
-            value_text(state, *tilted, program(z))
-        })
+        && let Some(pick) = heights_key_pick::row(state, setup.as_deref(), |z| value_text(state, *tilted, program(z)))
     {
         rows.insert(at + 1, pick);
     }
@@ -181,12 +142,10 @@ fn frame_name_of(state: &State, shown: &Shown) -> Option<String> {
         return None;
     }
     let setup = &shown.setup;
-    Some(
-        match super::heights_row::program_z(&state.world, setup.as_deref(), 0.0) {
-            Some(_) => super::heights_row::zero_name(&state.world, setup.as_deref()),
-            None => "world Z".to_owned(),
-        },
-    )
+    Some(match super::heights_row::program_z(&state.world, setup.as_deref(), 0.0) {
+        Some(_) => super::heights_row::zero_name(&state.world, setup.as_deref()),
+        None => "world Z".to_owned(),
+    })
 }
 
 /// The title as painted: capitals, the operation's name after a dot, then
@@ -212,12 +171,7 @@ pub(crate) struct CardInk {
 
 #[must_use]
 pub(crate) fn card_ink(pal: &super::theme::Tokens) -> CardInk {
-    CardInk {
-        fill: pal.ink_alt,
-        edge: pal.border,
-        title: pal.text_dim,
-        text: pal.text,
-    }
+    CardInk { fill: pal.ink_alt, edge: pal.border, title: pal.text_dim, text: pal.text }
 }
 
 /// The x of a value galley of width `w` in a card: its right edge on the
@@ -241,16 +195,12 @@ pub(crate) fn card_rect(
     pill: egui::Rect,
 ) -> Option<egui::Rect> {
     // A line with no value (a detail, the note) runs across both columns.
-    let widest =
-        |w: &dyn Fn(&(egui::Vec2, egui::Vec2)) -> f32| rows.iter().map(w).fold(0.0_f32, f32::max);
+    let widest = |w: &dyn Fn(&(egui::Vec2, egui::Vec2)) -> f32| rows.iter().map(w).fold(0.0_f32, f32::max);
     let name_w = widest(&|r| if r.1.x > 0.0 { r.0.x } else { 0.0 });
     let value_w = widest(&|r| r.1.x);
     let line_w = widest(&|r| if r.1.x > 0.0 { 0.0 } else { r.0.x });
     let rows_h: f32 = rows.iter().map(|r| r.0.y.max(r.1.y) + ROW_GAP).sum();
-    let w = 2.0 * PAD
-        + title
-            .x
-            .max(SWATCH + SWATCH_GAP + line_w.max(name_w + COL_GAP + value_w));
+    let w = 2.0 * PAD + title.x.max(SWATCH + SWATCH_GAP + line_w.max(name_w + COL_GAP + value_w));
     let h = 2.0 * PAD + title.y + ROW_GAP + rows_h;
     let r = egui::Rect::from_min_size(egui::pos2(pane.min.x + INSET, top), egui::vec2(w, h));
     let clear = |o: egui::Rect| !r.expand(GAP).intersects(o);
@@ -280,12 +230,8 @@ pub(crate) fn paint(
     }
     let pal = super::theme::current();
     let ink = card_ink(&pal);
-    let lay =
-        |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
-    let title = lay(
-        title_text(&state.op_ui.name, frame_name_of(state, &shown).as_deref()),
-        ink.title,
-    );
+    let lay = |t: String, c: egui::Color32| ui.ctx().fonts_mut(|f| f.layout_no_wrap(t, font.clone(), c));
+    let title = lay(title_text(&state.op_ui.name, frame_name_of(state, &shown).as_deref()), ink.title);
     // #6441: one more line under the rows, in the name column.
     let note = crate::path_stale::shown_stale_path(state).then(|| {
         let warn = super::colorvision::text_inks(ui, &state.session_prefs).warn;
@@ -294,17 +240,8 @@ pub(crate) fn paint(
     let top = pane.top() + TOP_INSET;
     // #6367: the widest form of the rows that the view has room for.
     let (rows, cells, card) = heights_key_forms::forms(&rows).find_map(|lines| {
-        let name_ink =
-            |l: &heights_key_forms::Line| if l.rgb.is_some() { ink.text } else { ink.title };
-        let cells: Vec<_> = lines
-            .iter()
-            .map(|l| {
-                (
-                    lay(l.name.clone(), name_ink(l)),
-                    lay(l.value.clone(), ink.text),
-                )
-            })
-            .collect();
+        let name_ink = |l: &heights_key_forms::Line| if l.rgb.is_some() { ink.text } else { ink.title };
+        let cells: Vec<_> = lines.iter().map(|l| (lay(l.name.clone(), name_ink(l)), lay(l.value.clone(), ink.text))).collect();
         let mut sizes: Vec<_> = cells.iter().map(|(n, v)| (n.size(), v.size())).collect();
         if let Some((n, _)) = &note {
             sizes.push((n.size(), egui::Vec2::ZERO));
@@ -315,12 +252,7 @@ pub(crate) fn paint(
     let painter = ui.painter_at(pane);
     let radius = f32::from(pal.radius_window);
     painter.rect_filled(card, radius, ink.fill);
-    painter.rect_stroke(
-        card,
-        radius,
-        egui::Stroke::new(1.0, ink.edge),
-        egui::StrokeKind::Inside,
-    );
+    painter.rect_stroke(card, radius, egui::Stroke::new(1.0, ink.edge), egui::StrokeKind::Inside);
     let mut y = card.min.y + PAD;
     let x = card.min.x + PAD;
     let title_h = title.size().y;
@@ -344,11 +276,7 @@ pub(crate) fn paint(
         painter.galley(egui::pos2(x + SWATCH + SWATCH_GAP, y), n, warn);
     }
     // Hover only: the viewport under the card keeps its pointer.
-    let resp = ui.interact(
-        card,
-        ui.scope_id().with("viewport_heights_key"),
-        egui::Sense::hover(),
-    );
+    let resp = ui.interact(card, ui.scope_id().with("viewport_heights_key"), egui::Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Group, true, KEY_LABEL));
     Some(card)
 }

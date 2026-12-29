@@ -3,19 +3,11 @@
 
 use winit::event_loop::{ControlFlow, EventLoop};
 
-use super::{Shell, gpu};
+use super::{gpu, Shell};
 
 /// The windowed shell (the `--ui egui` entry without `--headless`); returns
 /// the process exit code.
-pub(crate) fn run_windowed(
-    pick: gpu::GpuPick,
-    want: Option<String>,
-    mcp_port: Option<u16>,
-    mcp_idle: std::time::Duration,
-    files: &[String],
-    start: crate::cli_options::StartMode,
-    read_only: bool,
-) -> i32 {
+pub(crate) fn run_windowed(pick: gpu::GpuPick, want: Option<String>, mcp_port: Option<u16>, mcp_idle: std::time::Duration, files: &[String], start: crate::cli_options::StartMode, read_only: bool) -> i32 {
     #[cfg(target_os = "windows")]
     winit::platform::windows::set_touchpad_wheels(true);
     let event_loop = match EventLoop::new() {
@@ -60,19 +52,13 @@ pub(crate) fn run_windowed(
         match camcraft_app::mcp::Inbox::listen_with_idle(port, wake, mcp_idle) {
             Ok(inbox) => {
                 if let Some(addr) = inbox.addr() {
-                    diag_warn!(
-                        "mcp: listening on {addr} (connect with: camcraft-cli mcp --connect {addr})"
-                    );
+                    diag_warn!("mcp: listening on {addr} (connect with: camcraft-cli mcp --connect {addr})");
                 }
                 shell.state.mcp = Some(inbox);
             }
             Err(err) => {
                 diag_warn!("mcp: cannot listen on 127.0.0.1:{port}: {err}");
-                shell.state.fail(
-                    "MCP server",
-                    "MCP server not started",
-                    format!("127.0.0.1:{port}: {err}"),
-                );
+                shell.state.fail("MCP server", "MCP server not started", format!("127.0.0.1:{port}: {err}"));
             }
         }
     }
@@ -86,24 +72,15 @@ pub(crate) fn run_windowed(
                 let wake: camcraft_app::mcp::Wake = Box::new(move || {
                     let _ = proxy.send_event(());
                 });
-                match camcraft_app::mcp::Inbox::link_with_timeouts(
-                    &dir,
-                    wake,
-                    mcp_idle,
-                    camcraft_app::mcp::HELLO_TIMEOUT,
-                ) {
+                match camcraft_app::mcp::Inbox::link_with_timeouts(&dir, wake, mcp_idle, camcraft_app::mcp::HELLO_TIMEOUT) {
                     Ok(inbox) => shell.state.ui_link = Some(inbox),
                     Err(err) => {
                         diag_warn!("ui link: cannot open in {}: {err}", dir.display());
-                        shell
-                            .state
-                            .fail("CLI link", "CLI link not started", err.to_string());
+                        shell.state.fail("CLI link", "CLI link not started", err.to_string());
                     }
                 }
             }
-            None => diag_warn!(
-                "ui link: no user folder for the link file; camcraft-cli --ui cannot reach this window"
-            ),
+            None => diag_warn!("ui link: no user folder for the link file; camcraft-cli --ui cannot reach this window"),
         }
     }
     let code = match event_loop.run_app(&mut shell) {

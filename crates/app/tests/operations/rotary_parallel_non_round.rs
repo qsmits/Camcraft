@@ -31,9 +31,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::multiaxis::axis_stated::judged_any;
@@ -46,15 +44,11 @@ use camcraft_app::tools::catalog;
 use super::rotary_contact::nearest_point;
 
 // The stock to leave (#7409) and "Do not touch" (#7407) on the wrap passes.
-#[path = "rotary_parallel_non_round_avoid.rs"]
-mod avoid;
-#[path = "rotary_parallel_non_round_lead.rs"]
-mod lead;
-#[path = "rotary_parallel_non_round_leave.rs"]
-mod leave;
+#[path = "rotary_parallel_non_round_avoid.rs"] mod avoid;
+#[path = "rotary_parallel_non_round_lead.rs"] mod lead;
+#[path = "rotary_parallel_non_round_leave.rs"] mod leave;
 // #7912: the wrap passes' picked-faces refusal and the radial heights' judge.
-#[path = "rotary_parallel_non_round_picks.rs"]
-mod picks;
+#[path = "rotary_parallel_non_round_picks.rs"] mod picks;
 
 pub(super) const TAU: f64 = std::f64::consts::TAU;
 pub(super) const MICROARC: &str = "Tormach 770MX + microARC 4";
@@ -176,37 +170,15 @@ pub(super) fn parallel(stepover: Option<f64>) -> OpParams {
 pub(super) fn world_of(mesh: Vec<Triangle>, stepover: Option<f64>) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, MICROARC).expect("machine"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(mesh)),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, MICROARC).expect("machine"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
     // A finish pass: the stock is the part itself (a box stock would be
     // the uncut bar the finish's shank rides through).
-    let stock = StockShape::FromModel {
-        source: "bar".into(),
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, stock, Location::default()).expect("stock"),
-    );
-    let op = CreateOperation::new(
-        &world,
-        "RP",
-        "BN-0600",
-        SrcRef::Entity("bar".into()),
-        parallel(stepover),
-    )
-    .expect("create");
+    let stock = StockShape::FromModel { source: "bar".into() };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let op = CreateOperation::new(&world, "RP", "BN-0600", SrcRef::Entity("bar".into()), parallel(stepover)).expect("create");
     h.execute(&world, op);
     world
 }
@@ -218,10 +190,7 @@ pub(super) fn generate(world: &World) -> Result<Toolpath, String> {
     let e = model::find_by_name(world, "RP").expect("op");
     let cached = model::toolpath_of(world, &e).expect("a cached path");
     let blocking: Vec<_> = cached.warnings.iter().filter(|w| w.blocks_post()).collect();
-    assert!(
-        blocking.is_empty(),
-        "the program verifies with no blocking warning: {blocking:?}"
-    );
+    assert!(blocking.is_empty(), "the program verifies with no blocking warning: {blocking:?}");
     Ok(cached.path)
 }
 
@@ -244,10 +213,7 @@ pub(super) fn seg_dist(p: Point3, a: Point3, b: Point3) -> f64 {
     } else {
         0.0
     };
-    dist(
-        p,
-        Point3::new(a.x + ab.x * t, a.y + ab.y * t, a.z + ab.z * t),
-    )
+    dist(p, Point3::new(a.x + ab.x * t, a.y + ab.y * t, a.z + ab.z * t))
 }
 
 /// The note a stated line off the part's centre earns.
@@ -266,16 +232,9 @@ pub(super) fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(
             let p = prev.unwrap_or(c);
             for k in 0..=8 {
                 let t = f64::from(k) / 8.0;
-                let q = Point3::new(
-                    p.x + (c.x - p.x) * t,
-                    p.y + (c.y - p.y) * t,
-                    p.z + (c.z - p.z) * t,
-                );
+                let q = Point3::new(p.x + (c.x - p.x) * t, p.y + (c.y - p.y) * t, p.z + (c.z - p.z) * t);
                 let d = dist(q, nearest_point(&solid, q));
-                assert!(
-                    d >= R - 1e-6,
-                    "{name}: a swept ball centre {d:.6} mm off the part, inside its radius, at {q:?}"
-                );
+                assert!(d >= R - 1e-6, "{name}: a swept ball centre {d:.6} mm off the part, inside its radius, at {q:?}");
             }
             cuts.push((p, c));
         }
@@ -289,44 +248,27 @@ pub(super) fn feed_cuts(name: &str, mesh: &[Triangle], path: &Toolpath) -> Vec<(
 /// returns the most stock left on the sampled side wall.
 fn finishes_all_round(name: &str, mesh: Vec<Triangle>) -> f64 {
     let world = world_of(mesh.clone(), None);
-    let path = generate(&world)
-        .unwrap_or_else(|e| panic!("{name}: the stated A line must carry the part: {e}"));
+    let path = generate(&world).unwrap_or_else(|e| panic!("{name}: the stated A line must carry the part: {e}"));
     assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("not a shape of revolution")),
+        path.notes.iter().any(|n| n.contains("not a shape of revolution")),
         "{name}: the program says how it was planned: {:?}",
         path.notes
     );
-    assert!(
-        !path.notes.iter().any(|n| n.contains(OFF_CENTRE)),
-        "{name}: a centred part gets no off-centre note: {:?}",
-        path.notes
-    );
+    assert!(!path.notes.iter().any(|n| n.contains(OFF_CENTRE)), "{name}: a centred part gets no off-centre note: {:?}", path.notes);
     let cuts = feed_cuts(name, &mesh, &path);
     // The side wall's sample points: the facet centroids of the prism's
     // slabs whose X stands a ball radius clear of both end faces.
     let mut worst = 0.0f64;
     for t in &mesh {
-        let p = Point3::new(
-            (t.a.x + t.b.x + t.c.x) / 3.0,
-            (t.a.y + t.b.y + t.c.y) / 3.0,
-            (t.a.z + t.b.z + t.c.z) / 3.0,
-        );
+        let p = Point3::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0);
         let on_wall = (t.a.x - t.b.x).abs() > 1e-9 || (t.a.x - t.c.x).abs() > 1e-9;
         if !on_wall || p.x.abs() > HALF - R - 0.5 {
             continue;
         }
-        let near = cuts
-            .iter()
-            .map(|&(a, b)| seg_dist(p, a, b))
-            .fold(f64::INFINITY, f64::min);
+        let near = cuts.iter().map(|&(a, b)| seg_dist(p, a, b)).fold(f64::INFINITY, f64::min);
         worst = worst.max(near - R);
     }
-    assert!(
-        worst <= LEFT,
-        "{name}: the finish leaves {worst:.4} mm of stock on the side wall (over {LEFT})"
-    );
+    assert!(worst <= LEFT, "{name}: the finish leaves {worst:.4} mm of stock on the side wall (over {LEFT})");
     worst
 }
 
@@ -353,22 +295,13 @@ fn a_round_bar_on_the_stated_a_keeps_its_program() {
     // The audit of #7328: both judges of this run, compared whole, so
     // no host's constant is read.
     let world = world_of(round(), Some(1.0));
-    let lines = axis_lines_of(&world, None, None)
-        .expect("the microARC 4 states its A")
-        .expect("the stated lines");
+    let lines = axis_lines_of(&world, None, None).expect("the microARC 4 states its A").expect("the stated lines");
     let whole = judged_any(&round(), &lines).expect("the round bar turns about the stated A");
-    let (ax, wrap) =
-        judged_parallel(&round(), &lines).expect("Rotary Parallel's judge takes the round bar");
-    assert!(
-        !wrap && ax == whole,
-        "the round bar keeps the whole-model judge's line {whole:?} and the laid raster: {ax:?}, wrap {wrap}"
-    );
+    let (ax, wrap) = judged_parallel(&round(), &lines).expect("Rotary Parallel's judge takes the round bar");
+    assert!(!wrap && ax == whole, "the round bar keeps the whole-model judge's line {whole:?} and the laid raster: {ax:?}, wrap {wrap}");
     let path = generate(&world).expect("the round bar turns about the stated A");
     assert!(
-        !path
-            .notes
-            .iter()
-            .any(|n| n.contains("not a shape of revolution")),
+        !path.notes.iter().any(|n| n.contains("not a shape of revolution")),
         "the round bar keeps the whole-model judge"
     );
 }
@@ -379,11 +312,7 @@ pub(super) fn sphere(r: f64, dy: f64) -> Vec<Triangle> {
     let p = |i: usize, j: usize| {
         let th = TAU * i as f64 / nu as f64;
         let ph = std::f64::consts::PI * j as f64 / nv as f64;
-        Point3::new(
-            r * ph.cos(),
-            r * ph.sin() * th.cos() + dy,
-            r * ph.sin() * th.sin(),
-        )
+        Point3::new(r * ph.cos(), r * ph.sin() * th.cos() + dy, r * ph.sin() * th.sin())
     };
     let mut f = Vec::new();
     for i in 0..nu {
@@ -406,12 +335,8 @@ fn a_sphere_off_the_stated_a_is_refused_not_wrapped() {
     // A sphere's fit answers every axis alike, but its normals meet at
     // its centre. Half a millimetre off, the whole-model judge refuses,
     // and the wrap fallback must not take the statement alone.
-    let err =
-        generate(&world_of(sphere(6.0, 0.5), None)).expect_err("a sphere off the line is refused");
-    assert!(
-        err.contains("disagree with the stated rotary line"),
-        "{err}"
-    );
+    let err = generate(&world_of(sphere(6.0, 0.5), None)).expect_err("a sphere off the line is refused");
+    assert!(err.contains("disagree with the stated rotary line"), "{err}");
 }
 
 /// A closed UV ellipsoid about the origin, semi-axes 6 (X, the rotary
@@ -422,11 +347,7 @@ pub(super) fn ellipsoid() -> Vec<Triangle> {
     let p = |i: usize, j: usize| {
         let th = TAU * i as f64 / nu as f64;
         let ph = std::f64::consts::PI * j as f64 / nv as f64;
-        Point3::new(
-            6.0 * ph.cos(),
-            8.0 * ph.sin() * th.cos(),
-            4.0 * ph.sin() * th.sin(),
-        )
+        Point3::new(6.0 * ph.cos(), 8.0 * ph.sin() * th.cos(), 4.0 * ph.sin() * th.sin())
     };
     let mut f = Vec::new();
     for i in 0..nu {
@@ -451,18 +372,8 @@ fn rotary_parallel_never_cuts_into_an_ellipsoid_between_stations() {
     // nine-point read of every feed segment pins the chord itself.
     let mesh = ellipsoid();
     let path = generate(&world_of(mesh.clone(), None)).unwrap_or_else(|e| panic!("ellipsoid: {e}"));
-    assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("not a shape of revolution")),
-        "{:?}",
-        path.notes
-    );
-    assert!(
-        !path.notes.iter().any(|n| n.contains(OFF_CENTRE)),
-        "{:?}",
-        path.notes
-    );
+    assert!(path.notes.iter().any(|n| n.contains("not a shape of revolution")), "{:?}", path.notes);
+    assert!(!path.notes.iter().any(|n| n.contains(OFF_CENTRE)), "{:?}", path.notes);
     feed_cuts("ellipsoid", &mesh, &path);
 }
 
@@ -472,17 +383,9 @@ fn an_elliptical_bar_off_the_stated_a_is_cut_and_named() {
     // off the stated line (a work-offset slip) is cut about the line as
     // stated, every move proved, and the program says how far off it is.
     let up = |q: Point3| Point3::new(q.x, q.y + 3.0, q.z);
-    let mesh: Vec<Triangle> = ellipse()
-        .into_iter()
-        .map(|t| Triangle::new(up(t.a), up(t.b), up(t.c)))
-        .collect();
-    let path = generate(&world_of(mesh.clone(), None))
-        .unwrap_or_else(|e| panic!("off-centre ellipse: {e}"));
+    let mesh: Vec<Triangle> = ellipse().into_iter().map(|t| Triangle::new(up(t.a), up(t.b), up(t.c))).collect();
+    let path = generate(&world_of(mesh.clone(), None)).unwrap_or_else(|e| panic!("off-centre ellipse: {e}"));
     let note = path.notes.iter().find(|n| n.contains(OFF_CENTRE));
-    assert!(
-        note.is_some_and(|n| n.contains("3.000 mm from the part's centre")),
-        "{:?}",
-        path.notes
-    );
+    assert!(note.is_some_and(|n| n.contains("3.000 mm from the part's centre")), "{:?}", path.notes);
     feed_cuts("off-centre ellipse", &mesh, &path);
 }

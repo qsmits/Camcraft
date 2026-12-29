@@ -39,18 +39,13 @@ pub(super) fn crossings(path: &Toolpath) -> Reading {
 /// Each planar feed whose centre goes outside `reach` (grown by a small
 /// tolerance); the place is the first point outside.
 pub(super) fn leaves(path: &Toolpath, reach: &Region, step: f64) -> Result<Reading, String> {
-    let grown = reach
-        .offset(REACH_TOL)
-        .map_err(|e| format!("reach: {e:?}"))?;
+    let grown = reach.offset(REACH_TOL).map_err(|e| format!("reach: {e:?}"))?;
     let mut out = Reading::default();
     for (i, m) in path.moves.iter().enumerate() {
         if !planar(path, i) {
             continue;
         }
-        if let Some(p) = points(m, step)
-            .into_iter()
-            .find(|p| !grown.contains(Point2::new(p.x, p.y)))
-        {
+        if let Some(p) = points(m, step).into_iter().find(|p| !grown.contains(Point2::new(p.x, p.y))) {
             out.add(Point2::new(p.x, p.y));
         }
     }

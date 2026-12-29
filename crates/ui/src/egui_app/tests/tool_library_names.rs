@@ -19,21 +19,12 @@ fn the_tool_library_names_every_input_with_a_stack_and_on_the_holders_page() {
     let mut h = shell(&dir);
     shop(&mut h, false);
     open_in_window(&mut h, A);
-    for text in [
-        "BT40 CYL 20",
-        "fly-25 in BT40 CYL 20 CSW",
-        "CCMT09T304 in fly-25 CSW1",
-    ] {
-        library_window(&h)
-            .get_by_role_and_label(Role::ComboBox, stack::ADD)
-            .scroll_to_me();
+    for text in ["BT40 CYL 20", "fly-25 in BT40 CYL 20 CSW", "CCMT09T304 in fly-25 CSW1"] {
+        library_window(&h).get_by_role_and_label(Role::ComboBox, stack::ADD).scroll_to_me();
         h.run_steps(4);
-        library_window(&h)
-            .get_by_role_and_label(Role::ComboBox, stack::ADD)
-            .click();
+        library_window(&h).get_by_role_and_label(Role::ComboBox, stack::ADD).click();
         h.run_steps(2);
-        h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text))
-            .click();
+        h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(text)).click();
         h.run_steps(3);
     }
     census(&h, "tool library: tool with a stack");

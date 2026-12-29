@@ -9,7 +9,7 @@ use crate::machining2d::GenError;
 use crate::sinker_orbit::OrbitKind;
 use camcraft_tools::electrode_outline::{bounds, shape_refusal};
 
-use super::{SIZE_SLACK, SinkerPass, Undersize, judge};
+use super::{judge, SinkerPass, Undersize, SIZE_SLACK};
 
 fn invalid(why: impl std::fmt::Display) -> GenError {
     GenError::Invalid(format!("sinker cavity outline: {why}"))

@@ -19,19 +19,13 @@ fn record(case: &str, strategy: PocketStrategy, start: PassStart) {
     let (world, mut h, name, stock) = fig8_world();
     let path = pocket_op(&world, &mut h, &name, stock.0.z, strategy, start, None);
     let e = model::find_by_name(&world, "P1").expect("op");
-    let warnings = model::toolpath_of(&world, &e)
-        .expect("cached")
-        .warnings
-        .clone();
+    let warnings = model::toolpath_of(&world, &e).expect("cached").warnings.clone();
     let mut text = gen_to_cltext(&path);
     for n in &path.notes {
         text.push_str(&format!("; note: {}\n", n.replace('\n', " ")));
     }
     for w in &warnings {
-        text.push_str(&format!(
-            "; warning: {}\n",
-            format!("{w:?}").replace('\n', " ")
-        ));
+        text.push_str(&format!("; warning: {}\n", format!("{w:?}").replace('\n', " ")));
     }
     write_golden(&golden_name(case), &text);
 }
@@ -77,21 +71,9 @@ fn golden_name(case: &str) -> String {
 fn fig8_pocket_kernel_baseline() {
     let cases = [
         ("waterline_auto", PocketStrategy::Waterline, PassStart::Auto),
-        (
-            "waterline_inside",
-            PocketStrategy::Waterline,
-            PassStart::Inside,
-        ),
-        (
-            "waterline_outside",
-            PocketStrategy::Waterline,
-            PassStart::Outside,
-        ),
-        (
-            "rings_outside",
-            PocketStrategy::OffsetRings,
-            PassStart::Outside,
-        ),
+        ("waterline_inside", PocketStrategy::Waterline, PassStart::Inside),
+        ("waterline_outside", PocketStrategy::Waterline, PassStart::Outside),
+        ("rings_outside", PocketStrategy::OffsetRings, PassStart::Outside),
         ("zigzag", PocketStrategy::Zigzag, PassStart::Auto),
     ];
     for (case, strategy, start) in cases {

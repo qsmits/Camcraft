@@ -58,12 +58,7 @@ pub fn break_dto(b: &DeburrBreak) -> (BreakModeDto, f64, BreakProfileDto, u32) {
 
 /// The break the file words state.
 #[must_use]
-pub fn break_of(
-    mode: BreakModeDto,
-    depth: f64,
-    profile: BreakProfileDto,
-    passes: u32,
-) -> DeburrBreak {
+pub fn break_of(mode: BreakModeDto, depth: f64, profile: BreakProfileDto, passes: u32) -> DeburrBreak {
     DeburrBreak {
         mode: match mode {
             BreakModeDto::ConstantWidth => BreakMode::ConstantWidth,

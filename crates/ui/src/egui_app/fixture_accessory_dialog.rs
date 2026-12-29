@@ -41,7 +41,8 @@ pub(crate) const FIT_STOCK_HINT: &str = "The chuck closes on the setup's round s
      its face at the stock's underside - stepped jaws take the stock on their step, a collet takes it its nose length deep.";
 
 /// Why an inside grip has no stock fit.
-pub(crate) const FIT_STOCK_INSIDE_HINT: &str = "An inside grip opens into the work's bore, which the stock does not give: set the grip diameter and place the chuck by position.";
+pub(crate) const FIT_STOCK_INSIDE_HINT: &str =
+    "An inside grip opens into the work's bore, which the stock does not give: set the grip diameter and place the chuck by position.";
 
 /// The label of the figure a fit sets: `label` with the fit named
 /// (parallels' "Height (set by the fit)", #812).
@@ -59,9 +60,7 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
         if let Some(grip) = a.grip_mut() {
             prop_row(ui, "Grip", |ui| {
                 for key in accessory::chuck::Grip::KEYS {
-                    let Some(g) = accessory::chuck::Grip::of(key) else {
-                        continue;
-                    };
+                    let Some(g) = accessory::chuck::Grip::of(key) else { continue };
                     if ui.selectable_label(*grip == g, g.label()).clicked() {
                         *grip = g;
                     }
@@ -78,9 +77,7 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
         }
         for d in a.dims_mut() {
             if fitted == Some(d.key) {
-                prop_row(ui, &fit_label(d.label), |ui| {
-                    ui.add_enabled_ui(false, |ui| num_row(ui, u, d.value)).inner
-                });
+                prop_row(ui, &fit_label(d.label), |ui| ui.add_enabled_ui(false, |ui| num_row(ui, u, d.value)).inner);
             } else {
                 prop_row(ui, d.label, |ui| num_row(ui, u, d.value));
             }
@@ -95,18 +92,12 @@ pub(crate) fn dims_grid(ui: &mut Ui, u: Unit, id: &str, a: &mut Accessory, fitte
 /// (the shape `open_accessory_dialog_on` uses for the opener's).
 pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str]) -> Option<String> {
     let mut refused = None;
-    ui.label(
-        RichText::new("Generic workholding built from these figures; edit them to match yours.")
-            .small(),
-    );
+    ui.label(RichText::new("Generic workholding built from these figures; edit them to match yours.").small());
     ui.add_space(4.0);
     let mut picked = None;
     ui.horizontal_wrapped(|ui| {
         for &kind in kinds {
-            if ui
-                .selectable_label(d.params.kind() == kind, accessory::label_of(kind))
-                .clicked()
-            {
+            if ui.selectable_label(d.params.kind() == kind, accessory::label_of(kind)).clicked() {
                 picked = Some(kind);
             }
         }
@@ -118,10 +109,7 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
     let fitting = parallels && d.in_vise.is_some();
     if parallels && !d.vises.is_empty() {
         let mut on = d.in_vise.is_some();
-        if ui
-            .checkbox(&mut on, "Under the stock in a vise (height set to fit)")
-            .changed()
-        {
+        if ui.checkbox(&mut on, "Under the stock in a vise (height set to fit)").changed() {
             d.in_vise = if on { d.vises.first().cloned() } else { None };
         }
         if let Some(cur) = d.in_vise.clone() {
@@ -132,9 +120,7 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
                     }
                 }
             });
-            prop_row(ui, "Stock top over the jaws", |ui| {
-                num_row(ui, u, &mut d.above)
-            });
+            prop_row(ui, "Stock top over the jaws", |ui| num_row(ui, u, &mut d.above));
         }
     }
     let chuck = accessory::chuck::is_chuck(&d.params);
@@ -143,22 +129,13 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
         if inside {
             d.on_stock = false;
         }
-        ui.add_enabled(
-            !inside,
-            egui::Checkbox::new(&mut d.on_stock, FIT_STOCK_LABEL),
-        );
+        ui.add_enabled(!inside, egui::Checkbox::new(&mut d.on_stock, FIT_STOCK_LABEL));
         if inside {
             ui.label(RichText::new(FIT_STOCK_INSIDE_HINT).small());
         }
     }
     let on_stock = d.fits_stock();
-    let fitted = if fitting {
-        Some("height")
-    } else {
-        on_stock
-            .then(|| accessory::chuck::fitted_dim(&d.params))
-            .flatten()
-    };
+    let fitted = if fitting { Some("height") } else { on_stock.then(|| accessory::chuck::fitted_dim(&d.params)).flatten() };
     dims_grid(ui, u, "accessory-dims", &mut d.params, fitted);
     if fitting {
         ui.label(RichText::new(FIT_SINKS_HINT).small());
@@ -168,9 +145,7 @@ pub(crate) fn body(ui: &mut Ui, u: Unit, d: &mut AccessoryDraft, kinds: &[&str])
         for (k, axis) in ["Origin X", "Origin Y", "Origin Z"].iter().enumerate() {
             prop_row(ui, axis, |ui| num_row(ui, u, &mut d.pos[k]));
         }
-        prop_row(ui, "Turn about Z (yaw)", |ui| {
-            num_plain_row(ui, &mut d.yaw_deg)
-        });
+        prop_row(ui, "Turn about Z (yaw)", |ui| num_plain_row(ui, &mut d.yaw_deg));
     }
     if let Some(err) = &d.error {
         super::error_text::error_text(ui, ui.visuals().error_fg_color, err);

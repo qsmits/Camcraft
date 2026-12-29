@@ -40,21 +40,11 @@ fn fold(dev: &mut Deviation, left: &Deviation) -> bool {
     wins
 }
 
-pub(super) fn keep(
-    left: &mut Option<LeftGouges>,
-    (dev, reach): (Deviation, Overcut),
-    frame: &Option<String>,
-    ops: Range<usize>,
-) {
+pub(super) fn keep(left: &mut Option<LeftGouges>, (dev, reach): (Deviation, Overcut), frame: &Option<String>, ops: Range<usize>) {
     if dev.gouge_cells == 0 {
         return;
     }
-    let cell = GougeCell {
-        at: reach.at.or(dev.max_gouge_at),
-        frame: frame.clone(),
-        ops,
-        size: dev.cell,
-    };
+    let cell = GougeCell { at: reach.at.or(dev.max_gouge_at), frame: frame.clone(), ops, size: dev.cell };
     match left {
         Some(left) => {
             let raw_wins = fold(&mut left.dev, &dev);
@@ -77,24 +67,15 @@ pub(super) struct Underside(Vec<(usize, f64, f64)>);
 impl Underside {
     pub(super) fn record(&mut self, dev: &Deviation, mirror: &Dexel) {
         if dev.gouge_cells > 0 {
-            self.0.extend(
-                dev.dev
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .filter(|&(_, v)| v < -dev.tol)
-                    .map(|(k, v)| (k, v, -mirror.top_at(k))),
-            );
+            self.0.extend(dev.dev.iter().copied().enumerate()
+                .filter(|&(_, v)| v < -dev.tol)
+                .map(|(k, v)| (k, v, -mirror.top_at(k))));
         }
     }
 
     pub(super) fn point(&self, at: Point3, dev: &Deviation, display: &Dexel) -> Point3 {
-        let Some(k) = display.col(Point2::new(at.x, at.y)) else {
-            return at;
-        };
-        let Ok(found) = self.0.binary_search_by_key(&k, |&(k, _, _)| k) else {
-            return at;
-        };
+        let Some(k) = display.col(Point2::new(at.x, at.y)) else { return at };
+        let Ok(found) = self.0.binary_search_by_key(&k, |&(k, _, _)| k) else { return at };
         let (_, deviation, z) = self.0[found];
         if dev.dev.get(k) == Some(&deviation) && z.is_finite() {
             Point3::new(at.x, at.y, z)

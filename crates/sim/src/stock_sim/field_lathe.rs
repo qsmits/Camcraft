@@ -42,12 +42,12 @@
 //! - **Total input.** A non-finite or zero axis refuses by name before
 //!   a cell is written (`LatheAxis::new`).
 
-use super::backend::{LATHE_COLUMN_REFUSAL, Stock};
 use super::field::cell_of;
-use super::field_blade::LatheProfile;
-use super::field_blade::{Footprint, sd_convex};
-use super::field_cut::SdfTool;
+use super::field_blade::{sd_convex, Footprint};
 use super::field_solid::dist_pt_seg2;
+use super::backend::{Stock, LATHE_COLUMN_REFUSAL};
+use super::field_blade::LatheProfile;
+use super::field_cut::SdfTool;
 use super::kernel::StockError;
 
 use crate::geometry::Point3;
@@ -67,10 +67,7 @@ pub struct LatheAxis {
 impl LatheAxis {
     /// World +Z through the origin - the convention `simulate_lathe`
     /// and the sim's parity suite stand on.
-    pub const Z: LatheAxis = LatheAxis {
-        origin: Point3::ZERO,
-        dir: [0.0, 0.0, 1.0],
-    };
+    pub const Z: LatheAxis = LatheAxis { origin: Point3::ZERO, dir: [0.0, 0.0, 1.0] };
 
     /// The axis through `origin` along `dir` (normalized), refused by
     /// name when either is not a finite line.
@@ -81,10 +78,7 @@ impl LatheAxis {
                 "lathe axis through {origin:?} along {dir:?} is not a finite line - the sim refuses instead of guessing a spindle"
             )));
         }
-        Ok(LatheAxis {
-            origin,
-            dir: [dir[0] / n, dir[1] / n, dir[2] / n],
-        })
+        Ok(LatheAxis { origin, dir: [dir[0] / n, dir[1] / n, dir[2] / n] })
     }
 
     /// The point on the axis at `station`.
@@ -101,11 +95,7 @@ impl LatheAxis {
 
     /// `q` split about the axis: (radial vector, station).
     pub(super) fn split(&self, q: Point3) -> ([f64; 3], f64) {
-        let w = [
-            q.x - self.origin.x,
-            q.y - self.origin.y,
-            q.z - self.origin.z,
-        ];
+        let w = [q.x - self.origin.x, q.y - self.origin.y, q.z - self.origin.z];
         let d = self.dir;
         let s = w[0] * d[0] + w[1] * d[1] + w[2] * d[2];
         ([w[0] - s * d[0], w[1] - s * d[1], w[2] - s * d[2]], s)
@@ -118,11 +108,7 @@ impl LatheAxis {
         let (ra, _) = self.split(a);
         let (rb, _) = self.split(b);
         let len = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-        let x = [
-            ra[1] * rb[2] - ra[2] * rb[1],
-            ra[2] * rb[0] - ra[0] * rb[2],
-            ra[0] * rb[1] - ra[1] * rb[0],
-        ];
+        let x = [ra[1] * rb[2] - ra[2] * rb[1], ra[2] * rb[0] - ra[0] * rb[2], ra[0] * rb[1] - ra[1] * rb[0]];
         let reach = len(ra).max(len(rb));
         let off = if reach > 0.0 { len(x) / reach } else { 0.0 };
         if off.is_finite() && off <= MERIDIAN_TOL {
@@ -162,12 +148,7 @@ impl LatheSweep {
     /// radius signed against `a`'s radial direction (the side law
     /// above); a chord skewed off one meridian refuses by name (the
     /// meridian law above).
-    pub(crate) fn of(
-        axis: LatheAxis,
-        a: Point3,
-        b: Point3,
-        foot: &Footprint,
-    ) -> Result<Self, StockError> {
+    pub(crate) fn of(axis: LatheAxis, a: Point3, b: Point3, foot: &Footprint) -> Result<Self, StockError> {
         axis.chord_in_meridian(a, b)?;
         let (ra, z0) = axis.split(a);
         let (rb, z1) = axis.split(b);
@@ -180,16 +161,7 @@ impl LatheSweep {
         // nose golden was cut with); a blade sweeps its polygon.
         let bare = foot.poly.len() == 1 && foot.poly[0] == [0.0, 0.0];
         let hull = (!bare).then(|| foot.swept(r0, z0, r1, z1));
-        Ok(LatheSweep {
-            r0,
-            z0,
-            r1,
-            z1,
-            round: foot.round,
-            hull,
-            reach: foot.reach(),
-            axis,
-        })
+        Ok(LatheSweep { r0, z0, r1, z1, round: foot.round, hull, reach: foot.reach(), axis })
     }
 
     /// The radius of a ball about the move's point holding the
@@ -254,11 +226,7 @@ impl Stock {
     /// revolved reading - a Z height field reads a parting kerf as a
     /// plunge - and refuses by name (`LATHE_COLUMN_REFUSAL`), the
     /// honest answer the document verdict gives today.
-    pub fn simulate_lathe(
-        &mut self,
-        moves: &[crate::cl::Move],
-        nose: f64,
-    ) -> Result<(), StockError> {
+    pub fn simulate_lathe(&mut self, moves: &[crate::cl::Move], nose: f64) -> Result<(), StockError> {
         self.simulate_lathe_about(moves, nose, &LatheAxis::Z)
     }
 
@@ -296,10 +264,7 @@ impl Stock {
                     axis.chord_in_meridian(m.from, m.to)?;
                 }
                 let chord_tol = (f.cell() * 0.25).max(1e-9);
-                let tool = SdfTool::Lathe {
-                    profile: *profile,
-                    axis: *axis,
-                };
+                let tool = SdfTool::Lathe { profile: *profile, axis: *axis };
                 for chunk in moves.chunks(super::field_batch::BATCH_MOVES) {
                     f.subtract_batch_fitted(chunk, &tool, chord_tol)?;
                 }

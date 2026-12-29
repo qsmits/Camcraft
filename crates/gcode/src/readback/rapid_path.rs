@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::flatten::seg_dist;
 use super::plan::{ExpectedPlan, PlanKind};
-use super::space::{Ctx, window_end};
+use super::space::{window_end, Ctx};
 
 /// One planned rapid, in the work frame.
 #[derive(Clone, Copy, Debug)]
@@ -37,13 +37,7 @@ impl RapidPath {
             let mut from = p.start;
             for (mi, m) in p.moves.iter().enumerate() {
                 match m.kind {
-                    PlanKind::Rapid => segs.push(Seg {
-                        op,
-                        mi,
-                        run,
-                        from,
-                        to: m.to,
-                    }),
+                    PlanKind::Rapid => segs.push(Seg { op, mi, run, from, to: m.to }),
                     PlanKind::Cut => run = run.saturating_add(1),
                     PlanKind::HoleCut(ci) => {
                         run = run.saturating_add(1);
@@ -58,9 +52,7 @@ impl RapidPath {
 
     /// The place of the first planned rapid after the last planned cut of hole `ci` of op `op`.
     pub fn after_hole(&self, op: usize, ci: usize, at: RapidAt) -> RapidAt {
-        self.hole_end
-            .get(&(op, ci))
-            .map_or(at, |&mi| self.after_cut(op, mi, at))
+        self.hole_end.get(&(op, ci)).map_or(at, |&mi| self.after_cut(op, mi, at))
     }
 
     /// The place of the first planned rapid after cut `mi` of op `op`, when it is ahead of `at`.
@@ -75,14 +67,7 @@ impl RapidPath {
     /// move `a`..`b`, every planned corner that the second point skips must lie on the read move:
     /// one straight rapid does not stand for a climb over and a drop back. On success `at` moves to
     /// the place of the last point.
-    pub fn on_plan(
-        &self,
-        ctx: &mut Ctx<'_>,
-        at: &mut RapidAt,
-        pts: &[[f64; 3]],
-        a: [f64; 3],
-        b: [f64; 3],
-    ) -> bool {
+    pub fn on_plan(&self, ctx: &mut Ctx<'_>, at: &mut RapidAt, pts: &[[f64; 3]], a: [f64; 3], b: [f64; 3]) -> bool {
         let mut local = *at;
         for (i, p) in pts.iter().enumerate() {
             let read = (i > 0).then_some((a, b));
@@ -95,51 +80,31 @@ impl RapidPath {
         true
     }
 
-    fn find(
-        &self,
-        ctx: &mut Ctx<'_>,
-        at: RapidAt,
-        p: [f64; 3],
-        read: Option<([f64; 3], [f64; 3])>,
-    ) -> Option<RapidAt> {
+    fn find(&self, ctx: &mut Ctx<'_>, at: RapidAt, p: [f64; 3], read: Option<([f64; 3], [f64; 3])>) -> Option<RapidAt> {
         let n = self.segs.len();
         let run = self.segs.get(at.0)?.run;
-        (at.0..=window_end(at.0, n))
-            .take_while(|&j| self.segs.get(j).is_some_and(|s| s.run == run))
-            .find_map(|j| {
-                let s = self.segs.get(j)?;
-                ctx.work = ctx.work.saturating_add(1);
-                if seg_dist(p, s.from, s.to) > ctx.tol {
-                    return None;
-                }
-                let (t, len) = along(p, s.from, s.to);
-                let back = if len > 0.0 {
-                    ctx.tol / len
-                } else {
-                    f64::INFINITY
-                };
-                let ahead = j > at.0 || t >= at.1 - back;
-                (ahead && self.corners_on(ctx, at.0, j, read)).then_some((j, t))
-            })
+        (at.0..=window_end(at.0, n)).take_while(|&j| self.segs.get(j).is_some_and(|s| s.run == run)).find_map(|j| {
+            let s = self.segs.get(j)?;
+            ctx.work = ctx.work.saturating_add(1);
+            if seg_dist(p, s.from, s.to) > ctx.tol {
+                return None;
+            }
+            let (t, len) = along(p, s.from, s.to);
+            let back = if len > 0.0 { ctx.tol / len } else { f64::INFINITY };
+            let ahead = j > at.0 || t >= at.1 - back;
+            (ahead && self.corners_on(ctx, at.0, j, read)).then_some((j, t))
+        })
     }
 
     /// The planned corners between rapid `from` and rapid `to` lie on the read move (no read move:
     /// the point is the first of its move, and skips no corner of that move).
-    fn corners_on(
-        &self,
-        ctx: &mut Ctx<'_>,
-        from: usize,
-        to: usize,
-        read: Option<([f64; 3], [f64; 3])>,
-    ) -> bool {
+    fn corners_on(&self, ctx: &mut Ctx<'_>, from: usize, to: usize, read: Option<([f64; 3], [f64; 3])>) -> bool {
         let Some((a, b)) = read else { return true };
         (from..to).all(|k| {
             ctx.work = ctx.work.saturating_add(2);
             let end = self.segs.get(k).map(|s| s.to);
             let next = self.segs.get(k.saturating_add(1)).map(|s| s.from);
-            [end, next]
-                .into_iter()
-                .all(|c| c.is_some_and(|c| seg_dist(c, a, b) <= ctx.tol))
+            [end, next].into_iter().all(|c| c.is_some_and(|c| seg_dist(c, a, b) <= ctx.tol))
         })
     }
 }
@@ -161,12 +126,7 @@ pub(crate) fn seg_rect_dist_xy(a: [f64; 3], b: [f64; 3], min: [f64; 3], max: [f6
     if inside(a) || inside(b) {
         return 0.0;
     }
-    let c = [
-        [min[0], min[1]],
-        [max[0], min[1]],
-        [max[0], max[1]],
-        [min[0], max[1]],
-    ];
+    let c = [[min[0], min[1]], [max[0], min[1]], [max[0], max[1]], [min[0], max[1]]];
     (0..4)
         .map(|i| {
             let (p, q) = (c[i], c[(i + 1) % 4]);
@@ -176,19 +136,12 @@ pub(crate) fn seg_rect_dist_xy(a: [f64; 3], b: [f64; 3], min: [f64; 3], max: [f6
 }
 
 fn seg_seg_dist_xy(a: [f64; 2], b: [f64; 2], p: [f64; 2], q: [f64; 2]) -> f64 {
-    let cross = |o: [f64; 2], u: [f64; 2], v: [f64; 2]| {
-        (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0])
-    };
+    let cross = |o: [f64; 2], u: [f64; 2], v: [f64; 2]| (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0]);
     let (d1, d2) = (cross(p, q, a), cross(p, q, b));
     let (d3, d4) = (cross(a, b, p), cross(a, b, q));
-    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
-        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
-    {
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
         return 0.0;
     }
     let z = |v: [f64; 2]| [v[0], v[1], 0.0];
-    seg_dist(z(a), z(p), z(q))
-        .min(seg_dist(z(b), z(p), z(q)))
-        .min(seg_dist(z(p), z(a), z(b)))
-        .min(seg_dist(z(q), z(a), z(b)))
+    seg_dist(z(a), z(p), z(q)).min(seg_dist(z(b), z(p), z(q))).min(seg_dist(z(p), z(a), z(b))).min(seg_dist(z(q), z(a), z(b)))
 }

@@ -28,9 +28,7 @@ impl Cover {
 
     /// The piece `m` stands whole on `edge`, which is number `i` of the list.
     pub fn add(&mut self, i: usize, edge: &LevelEdge, m: &Piece) {
-        let Some(spans) = self.0.get_mut(i) else {
-            return;
-        };
+        let Some(spans) = self.0.get_mut(i) else { return };
         let (p, q) = (m.at(0.0), m.at(1.0));
         match edge.curve {
             FlatCurve::Line { a, b } => {
@@ -88,11 +86,7 @@ fn is_ring(span: f64) -> bool {
 fn along(p: P2, a: P2, b: P2) -> f64 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let len = dx.hypot(dy);
-    if len > 0.0 {
-        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len).clamp(0.0, len)
-    } else {
-        0.0
-    }
+    if len > 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len).clamp(0.0, len) } else { 0.0 }
 }
 
 #[cfg(test)]

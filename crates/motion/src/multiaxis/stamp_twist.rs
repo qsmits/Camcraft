@@ -47,16 +47,14 @@
 //! lift ladder and the halving rule are our own design notes, on this
 //! codebase's own flank proofs. No vendor material consulted.
 
-use crate::cl::{MoveKind, is_vertical};
+use crate::cl::{is_vertical, MoveKind};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
-use super::retip::{UP, along};
+use super::retip::{along, UP};
 use super::stamp::Station;
-use super::stamp_between::{Motion, Sweep, sweep_proved};
-use super::stamp_link::{
-    LINK_TURN_DEG, SIN_MIN, contact_normal, flank_clear, ruled_sign, turn_deg,
-};
+use super::stamp_between::{sweep_proved, Motion, Sweep};
+use super::stamp_link::{contact_normal, flank_clear, ruled_sign, turn_deg, LINK_TURN_DEG, SIN_MIN};
 use super::stamp_pose::{Mesh, Ruled};
 
 /// The lifts tried, degrees off the ruling toward the contact normal,
@@ -93,12 +91,7 @@ pub(super) const PIECE_MIN: f64 = 0.25;
 /// stamp re-centres the tip in air on a twisted region).
 fn way(s: &Station, r: f64, air: bool, held: [f64; 3], a: [f64; 3]) -> Motion {
     let a0 = if air { a } else { held };
-    Motion {
-        tip0: along(s.from, a0, -r),
-        a0,
-        tip1: along(s.to, a, -r),
-        a1: a,
-    }
+    Motion { tip0: along(s.from, a0, -r), a0, tip1: along(s.to, a, -r), a1: a }
 }
 
 /// The pose of the station `s` of a twisted region with the WAY to it
@@ -130,23 +123,11 @@ pub(super) fn between(
     pose: Option<[f64; 3]>,
 ) -> (Option<[f64; 3]>, Option<[Station; 2]>) {
     let a1 = pose.unwrap_or(UP);
-    if rl.twist.is_empty()
-        || kind == MoveKind::Rapid
-        || (is_vertical(&a1) && (air || is_vertical(&held)))
-    {
+    if rl.twist.is_empty() || kind == MoveKind::Rapid || (is_vertical(&a1) && (air || is_vertical(&held))) {
         return (pose, None);
     }
     let turns = |a: [f64; 3]| !air && turn_deg(held, a) > LINK_TURN_DEG;
-    let proved = |a: [f64; 3]| {
-        sweep_proved(
-            way(s, r, air, held, a),
-            r,
-            rl.tol,
-            mesh.facets,
-            mesh.boxes,
-            &mesh.bounds,
-        ) == Sweep::Clear
-    };
+    let proved = |a: [f64; 3]| sweep_proved(way(s, r, air, held, a), r, rl.tol, mesh.facets, mesh.boxes, &mesh.bounds) == Sweep::Clear;
     if turns(a1) || proved(a1) {
         return (pose, None);
     }
@@ -164,11 +145,7 @@ pub(super) fn between(
             if sn <= sn0 + 1e-9 {
                 continue;
             }
-            let a = [
-                cs * e[0] / l + sn * n[0],
-                cs * e[1] / l + sn * n[1],
-                cs * e[2] / l + sn * n[2],
-            ];
+            let a = [cs * e[0] / l + sn * n[0], cs * e[1] / l + sn * n[1], cs * e[2] / l + sn * n[2]];
             if a[2] >= -1e-9 && !turns(a) && column_clear(s.to, a, r, rl.tol, mesh) && proved(a) {
                 return (Some(a), None);
             }
@@ -179,18 +156,8 @@ pub(super) fn between(
     if air || !(len.is_finite() && len >= 2.0 * PIECE_MIN) {
         return (pose, None);
     }
-    let mid = Point3::new(
-        (s.from.x + s.to.x) * 0.5,
-        (s.from.y + s.to.y) * 0.5,
-        (s.from.z + s.to.z) * 0.5,
-    );
-    let piece = |from, to| Station {
-        kind: s.kind,
-        feed: s.feed,
-        from,
-        to,
-        mv: s.mv,
-    };
+    let mid = Point3::new((s.from.x + s.to.x) * 0.5, (s.from.y + s.to.y) * 0.5, (s.from.z + s.to.z) * 0.5);
+    let piece = |from, to| Station { kind: s.kind, feed: s.feed, from, to, mv: s.mv };
     (pose, Some([piece(s.from, mid), piece(mid, s.to)]))
 }
 
@@ -232,11 +199,7 @@ pub(super) fn pose(
     };
     for deg in LIFTS_DEG {
         let (sn, cs) = deg.to_radians().sin_cos();
-        let a = [
-            cs * a0[0] + sn * n.x,
-            cs * a0[1] + sn * n.y,
-            cs * a0[2] + sn * n.z,
-        ];
+        let a = [cs * a0[0] + sn * n.x, cs * a0[1] + sn * n.y, cs * a0[2] + sn * n.z];
         if a[2] >= -1e-9 && column_clear(s.to, a, r, rl.tol, mesh) {
             return Ok(Some(a));
         }

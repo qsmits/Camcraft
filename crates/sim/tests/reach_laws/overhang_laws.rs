@@ -41,45 +41,23 @@ fn mv(kind: MoveKind, from: Point3, to: Point3) -> Move {
         kind,
         from,
         to,
-        feed: if kind == MoveKind::Rapid {
-            None
-        } else {
-            Some(500.0)
-        },
+        feed: if kind == MoveKind::Rapid { None } else { Some(500.0) },
         arc: None,
         axis: None,
     }
 }
 
 fn path(moves: Vec<Move>) -> Toolpath {
-    Toolpath {
-        moves,
-        cycles: Vec::new(),
-        notes: Vec::new(),
-        comps: Vec::new(),
-        threads: Vec::new(),
-        probes: Vec::new(),
-        breaks: Vec::new(),
-        plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
-    }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// A post X/Y [-5, 5], Z [0, 10] carrying a ledge X [-5, 15], Y [-5, 5],
 /// Z [10, 12]: the ledge overhangs X (5, 15] - stock under it is hidden
 /// from above. `ledge = false` is the bare post.
 fn part(ledge: bool) -> Vec<Triangle> {
-    let mut f: Vec<Triangle> = cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))
-        .facets
-        .to_vec();
+    let mut f: Vec<Triangle> = cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)).facets.to_vec();
     if ledge {
-        f.extend(
-            cube(Point3::new(-5.0, -5.0, 10.0), Point3::new(15.0, 5.0, 12.0))
-                .facets
-                .iter()
-                .cloned(),
-        );
+        f.extend(cube(Point3::new(-5.0, -5.0, 10.0), Point3::new(15.0, 5.0, 12.0)).facets.iter().cloned());
     }
     f
 }
@@ -95,25 +73,12 @@ fn judge(p: &Toolpath, facets: &[Triangle], tool: &ToolGeom) -> Vec<Warning> {
 /// post, or the ledge with the stock it hides, still stands.
 fn judge_cleared(p: &Toolpath, ledge: bool, tool: &ToolGeom) -> Vec<Warning> {
     let region = rect(-40.0, -40.0, 60.0, 60.0);
-    let stands = if ledge {
-        ([-5.0, -5.0, 15.0, 5.0], 12.0)
-    } else {
-        ([-5.0, -5.0, 5.0, 5.0], 10.0)
-    };
+    let stands = if ledge { ([-5.0, -5.0, 15.0, 5.0], 12.0) } else { ([-5.0, -5.0, 5.0, 5.0], 10.0) };
     let facets = part(ledge);
-    verify_after_clearing(
-        p,
-        &context(&region, &facets, tool),
-        [-40.0, -40.0, 60.0, 60.0],
-        stands,
-    )
+    verify_after_clearing(p, &context(&region, &facets, tool), [-40.0, -40.0, 60.0, 60.0], stands)
 }
 
-fn context<'a>(
-    region: &'a Region,
-    facets: &'a [Triangle],
-    tool: &'a ToolGeom,
-) -> VerifyContext<'a> {
+fn context<'a>(region: &'a Region, facets: &'a [Triangle], tool: &'a ToolGeom) -> VerifyContext<'a> {
     VerifyContext {
         region,
         stock: Some(region),
@@ -172,9 +137,7 @@ fn wide_shank() -> ToolGeom {
 /// all no wider than its cutter, law (c) names no band, so every
 /// `ShankHit` here is (c4)'s.
 fn but_c4(w: Vec<Warning>) -> Vec<Warning> {
-    w.into_iter()
-        .filter(|w| !matches!(w, Warning::ShankHit { .. }))
-        .collect()
+    w.into_iter().filter(|w| !matches!(w, Warning::ShankHit { .. })).collect()
 }
 
 /// Floor cuts at X 17 on both sides of the ledge (the far side first,
@@ -214,88 +177,28 @@ fn rapid_under_moves(z: f64) -> Vec<Move> {
 /// [`rapid_under`]'s moves with the floor bridge along X `bridge`.
 fn rapid_moves(z: f64, bridge: f64) -> Vec<Move> {
     vec![
-        mv(
-            MoveKind::Feed,
-            Point3::new(17.0, 45.0, 0.0),
-            Point3::new(17.0, 8.5, 0.0),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(17.0, 8.5, 0.0),
-            Point3::new(17.0, 8.5, 30.0),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(17.0, 8.5, 30.0),
-            Point3::new(17.0, -25.0, 30.0),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(17.0, -25.0, 30.0),
-            Point3::new(17.0, -25.0, 0.0),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(17.0, -25.0, 0.0),
-            Point3::new(17.0, -8.5, 0.0),
-        ),
+        mv(MoveKind::Feed, Point3::new(17.0, 45.0, 0.0), Point3::new(17.0, 8.5, 0.0)),
+        mv(MoveKind::Rapid, Point3::new(17.0, 8.5, 0.0), Point3::new(17.0, 8.5, 30.0)),
+        mv(MoveKind::Rapid, Point3::new(17.0, 8.5, 30.0), Point3::new(17.0, -25.0, 30.0)),
+        mv(MoveKind::Feed, Point3::new(17.0, -25.0, 30.0), Point3::new(17.0, -25.0, 0.0)),
+        mv(MoveKind::Feed, Point3::new(17.0, -25.0, 0.0), Point3::new(17.0, -8.5, 0.0)),
         // The floor bridge, then the bridge above the ledge.
-        mv(
-            MoveKind::Feed,
-            Point3::new(17.0, -8.5, 0.0),
-            Point3::new(bridge, -8.5, 0.0),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(bridge, -8.5, 0.0),
-            Point3::new(bridge, 8.5, 0.0),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(bridge, 8.5, 0.0),
-            Point3::new(bridge, 8.5, 12.5),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(bridge, 8.5, 12.5),
-            Point3::new(17.0, 8.5, 12.5),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(17.0, 8.5, 12.5),
-            Point3::new(17.0, -8.5, 12.5),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(17.0, -8.5, 12.5),
-            Point3::new(17.0, -8.5, 0.0),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(17.0, -8.5, 0.0),
-            Point3::new(17.0, -8.5, z),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(17.0, -8.5, z),
-            Point3::new(17.0, 45.0, z),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(17.0, 45.0, z),
-            Point3::new(17.0, 45.0, 0.0),
-        ),
+        mv(MoveKind::Feed, Point3::new(17.0, -8.5, 0.0), Point3::new(bridge, -8.5, 0.0)),
+        mv(MoveKind::Feed, Point3::new(bridge, -8.5, 0.0), Point3::new(bridge, 8.5, 0.0)),
+        mv(MoveKind::Feed, Point3::new(bridge, 8.5, 0.0), Point3::new(bridge, 8.5, 12.5)),
+        mv(MoveKind::Feed, Point3::new(bridge, 8.5, 12.5), Point3::new(17.0, 8.5, 12.5)),
+        mv(MoveKind::Feed, Point3::new(17.0, 8.5, 12.5), Point3::new(17.0, -8.5, 12.5)),
+        mv(MoveKind::Feed, Point3::new(17.0, -8.5, 12.5), Point3::new(17.0, -8.5, 0.0)),
+        mv(MoveKind::Rapid, Point3::new(17.0, -8.5, 0.0), Point3::new(17.0, -8.5, z)),
+        mv(MoveKind::Rapid, Point3::new(17.0, -8.5, z), Point3::new(17.0, 45.0, z)),
+        mv(MoveKind::Rapid, Point3::new(17.0, 45.0, z), Point3::new(17.0, 45.0, 0.0)),
     ]
 }
 
 /// A floor cut at height `z` along X 19 up to Y 0: the shank annulus
 /// (3, 6] about its end reaches X 13 - under the ledge at a floor cut.
 fn shank_under(z: f64, x: f64) -> Toolpath {
-    path(vec![mv(
-        MoveKind::Feed,
-        Point3::new(x, -25.0, z),
-        Point3::new(x, 0.0, z),
-    )])
+    path(vec![mv(MoveKind::Feed, Point3::new(x, -25.0, z), Point3::new(x, 0.0, z))])
 }
 
 #[test]
@@ -323,21 +226,9 @@ fn the_same_rapid_beside_a_post_without_a_ledge_is_clean() {
 #[test]
 fn a_shank_under_the_ledge_in_hidden_stock_is_a_shank_hit() {
     let w = judge(&shank_under(0.0, 19.0), &part(true), &wide_shank());
-    assert_eq!(
-        w,
-        vec![Warning::ShankHit {
-            at: 0,
-            part: false,
-            point: None,
-            short_mm: 0.0
-        }],
-        "{w:?}"
-    );
+    assert_eq!(w, vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }], "{w:?}");
     // With the open ground cut away, the hidden stock alone holds the word.
-    assert_eq!(
-        judge_cleared(&shank_under(0.0, 19.0), true, &wide_shank()),
-        w
-    );
+    assert_eq!(judge_cleared(&shank_under(0.0, 19.0), true, &wide_shank()), w);
 }
 
 #[test]
@@ -414,16 +305,8 @@ fn a_rapid_through_stock_a_later_feed_removes_is_a_rapid_in_stock() {
     // its columns down to Z 5 comes after it. An order-blind rest model
     // read those columns as cleared and stayed silent.
     let p = path(vec![
-        mv(
-            MoveKind::Rapid,
-            Point3::new(0.0, 0.0, 5.0),
-            Point3::new(20.0, 0.0, 5.0),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(20.0, 0.0, 5.0),
-            Point3::new(0.0, 0.0, 5.0),
-        ),
+        mv(MoveKind::Rapid, Point3::new(0.0, 0.0, 5.0), Point3::new(20.0, 0.0, 5.0)),
+        mv(MoveKind::Feed, Point3::new(20.0, 0.0, 5.0), Point3::new(0.0, 0.0, 5.0)),
     ]);
     let w = but_c4(judge_2d(&p, &necked()));
     assert_eq!(w, vec![Warning::RapidInStock { at: 0 }], "{w:?}");
@@ -432,16 +315,8 @@ fn a_rapid_through_stock_a_later_feed_removes_is_a_rapid_in_stock() {
 #[test]
 fn the_same_rapid_after_the_feed_is_clean() {
     let p = path(vec![
-        mv(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, 5.0),
-            Point3::new(20.0, 0.0, 5.0),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(20.0, 0.0, 5.0),
-            Point3::new(0.0, 0.0, 5.0),
-        ),
+        mv(MoveKind::Feed, Point3::new(0.0, 0.0, 5.0), Point3::new(20.0, 0.0, 5.0)),
+        mv(MoveKind::Rapid, Point3::new(20.0, 0.0, 5.0), Point3::new(0.0, 0.0, 5.0)),
     ]);
     let w = but_c4(judge_2d(&p, &necked()));
     assert!(w.is_empty(), "{w:?}");
@@ -450,11 +325,7 @@ fn the_same_rapid_after_the_feed_is_clean() {
 /// The floor pass along X 17 the whole way under the ledge: its disc
 /// X [14, 20] clears the hidden band X [14, 15] the judged rapid crosses.
 fn clearing_pass(from_y: f64, to_y: f64) -> Move {
-    mv(
-        MoveKind::Feed,
-        Point3::new(17.0, from_y, 0.0),
-        Point3::new(17.0, to_y, 0.0),
-    )
+    mv(MoveKind::Feed, Point3::new(17.0, from_y, 0.0), Point3::new(17.0, to_y, 0.0))
 }
 
 #[test]
@@ -505,9 +376,7 @@ fn judge_ball(p: &Toolpath, facets: &[Triangle]) -> Vec<Warning> {
         holder_len: tool.holder_len,
         body: None,
         neck: None,
-        undercut: None,
-        pilot: None,
-        outline: None,
+        undercut: None, pilot: None, outline: None,
     };
     let cx = VerifyContext {
         region: &region,
@@ -544,41 +413,13 @@ const BALL_RAPID: usize = 6;
 /// the uncut hidden band X [14.51, 15): only `hidden_along` sees it.
 fn ball_rim_over_the_ledge() -> Toolpath {
     path(vec![
-        mv(
-            MoveKind::Feed,
-            Point3::new(21.0, -40.0, 0.0),
-            Point3::new(21.0, 60.0, 0.0),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(21.0, 60.0, 0.0),
-            Point3::new(21.0, 60.0, 30.0),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(21.0, 60.0, 30.0),
-            Point3::new(15.0, 60.0, 30.0),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(15.0, 60.0, 30.0),
-            Point3::new(15.0, 60.0, 12.0),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(15.0, 60.0, 12.0),
-            Point3::new(15.0, -40.0, 12.0),
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(15.0, -40.0, 12.0),
-            Point3::new(20.5, -40.0, 9.5),
-        ),
-        mv(
-            MoveKind::Rapid,
-            Point3::new(20.5, -40.0, 9.5),
-            Point3::new(20.5, 60.0, 9.5),
-        ),
+        mv(MoveKind::Feed, Point3::new(21.0, -40.0, 0.0), Point3::new(21.0, 60.0, 0.0)),
+        mv(MoveKind::Rapid, Point3::new(21.0, 60.0, 0.0), Point3::new(21.0, 60.0, 30.0)),
+        mv(MoveKind::Rapid, Point3::new(21.0, 60.0, 30.0), Point3::new(15.0, 60.0, 30.0)),
+        mv(MoveKind::Feed, Point3::new(15.0, 60.0, 30.0), Point3::new(15.0, 60.0, 12.0)),
+        mv(MoveKind::Feed, Point3::new(15.0, 60.0, 12.0), Point3::new(15.0, -40.0, 12.0)),
+        mv(MoveKind::Feed, Point3::new(15.0, -40.0, 12.0), Point3::new(20.5, -40.0, 9.5)),
+        mv(MoveKind::Rapid, Point3::new(20.5, -40.0, 9.5), Point3::new(20.5, 60.0, 9.5)),
     ])
 }
 
@@ -591,10 +432,7 @@ fn a_ball_rim_the_march_lifts_clear_is_still_convicted_through_hidden_stock() {
     // the tip plane - conservative for a ball, whose rim stands higher;
     // it can only over-report, which is the backstop's stated posture.)
     let w = judge_ball(&ball_rim_over_the_ledge(), &part(true));
-    assert!(
-        w.contains(&Warning::RapidInStock { at: BALL_RAPID }),
-        "{w:?}"
-    );
+    assert!(w.contains(&Warning::RapidInStock { at: BALL_RAPID }), "{w:?}");
 }
 
 #[test]
@@ -603,8 +441,5 @@ fn the_same_ball_rapid_beside_a_bare_post_is_clean() {
     // only reader, and it acquits the lifted rim - so the conviction above
     // is the hidden-stock arm's alone.
     let w = judge_ball(&ball_rim_over_the_ledge(), &part(false));
-    assert!(
-        !w.iter().any(|w| matches!(w, Warning::RapidInStock { .. })),
-        "{w:?}"
-    );
+    assert!(!w.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{w:?}");
 }

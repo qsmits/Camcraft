@@ -26,15 +26,11 @@ pub(crate) fn family_at_post(world: &World, ops: &[(String, Entity)]) -> Result<
         if let Some(op) = model::operation_of(world, e) {
             let machine = crate::machine::kind_of_setup(world, op.setup.as_deref());
             // #3406: a part-in-spindle setup's own door, by its own words.
-            if let Some(Err(why)) =
-                crate::part_in_spindle::door(world, op.setup.as_deref(), &op.params)
-            {
+            if let Some(Err(why)) = crate::part_in_spindle::door(world, op.setup.as_deref(), &op.params) {
                 return Err(format!("{name}: {why}"));
             }
             if let Some(why) = misfit_of(world, &op, machine) {
-                return Err(format!(
-                    "{name}: {why} - mount a machine that runs it, or suppress the operation"
-                ));
+                return Err(format!("{name}: {why} - mount a machine that runs it, or suppress the operation"));
             }
             // #1453 / #5137: a left-hand tap is not refused here. Its
             // records state `PARAM TapHand left` (`posting::op_streams_by`),
@@ -45,9 +41,7 @@ pub(crate) fn family_at_post(world: &World, ops: &[(String, Entity)]) -> Result<
             // condition word only a wire EDM post voices; any other
             // tool-less kind is refused by name, never posted (and before
             // any tool is read: it has none).
-            if !op.params.kind().info().mounts_tool()
-                && !matches!(op.params, OpParams::WireContour(_))
-            {
+            if !op.params.kind().info().mounts_tool() && !matches!(op.params, OpParams::WireContour(_)) {
                 return Err(format!(
                     "{name}: a {} operation has no post section yet - nothing is posted",
                     op.params.kind()
@@ -70,19 +64,9 @@ pub fn misfit(world: &World, entity: &Entity) -> Option<String> {
     misfit_of(world, &op, machine)
 }
 
-fn misfit_of(
-    world: &World,
-    op: &crate::schema::Operation,
-    machine: crate::machine::Kind,
-) -> Option<String> {
-    if crate::part_in_spindle::active(world, op.setup.as_deref())
-        || op.params.kind().info().admits(machine)
-    {
+fn misfit_of(world: &World, op: &crate::schema::Operation, machine: crate::machine::Kind) -> Option<String> {
+    if crate::part_in_spindle::active(world, op.setup.as_deref()) || op.params.kind().info().admits(machine) {
         return None;
     }
-    Some(format!(
-        "a {} operation cannot run on its setup's {} machine",
-        op.params.kind(),
-        machine.label()
-    ))
+    Some(format!("a {} operation cannot run on its setup's {} machine", op.params.kind(), machine.label()))
 }

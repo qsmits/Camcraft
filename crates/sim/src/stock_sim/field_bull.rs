@@ -44,9 +44,7 @@ pub(crate) fn bull_dist(rho: f64, zl: f64, r: f64, c: f64, h: f64) -> f64 {
     let arc = (rho - k).hypot(zl - c); // distance from the arc's center
     let axis_floor = (k < 0.0).then(|| super::dexel_bull::corner_floor(0.0, 0.0, r, c));
     let arc_gap = || {
-        if let Some(axis_z) = axis_floor
-            && (rho - k) / arc < -k / c
-        {
+        if let Some(axis_z) = axis_floor && (rho - k) / arc < -k / c {
             // The radial projection lies past the axis. The clipped arc ends at the axis.
             rho.hypot(zl - axis_z)
         } else {
@@ -60,30 +58,13 @@ pub(crate) fn bull_dist(rho: f64, zl: f64, r: f64, c: f64, h: f64) -> f64 {
         }
         // Everywhere else the nearest point sits on the square part of
         // the box: the top, the flank above the arc, or the floor.
-        return (rho - r)
-            .max(0.0)
-            .hypot((-zl).max(0.0))
-            .hypot((zl - h).max(0.0));
+        return (rho - r).max(0.0).hypot((-zl).max(0.0)).hypot((zl - h).max(0.0));
     }
     // Inside: the nearest of the four boundary pieces.
     let top = h - zl;
-    let flank = if zl >= c {
-        r - rho
-    } else {
-        (r - rho).hypot(c - zl)
-    };
-    let floor = if k < 0.0 {
-        f64::INFINITY
-    } else if rho <= k {
-        zl
-    } else {
-        (rho - k).hypot(zl)
-    };
-    let curve = if rho >= k && zl <= c {
-        arc_gap()
-    } else {
-        f64::INFINITY
-    };
+    let flank = if zl >= c { r - rho } else { (r - rho).hypot(c - zl) };
+    let floor = if k < 0.0 { f64::INFINITY } else if rho <= k { zl } else { (rho - k).hypot(zl) };
+    let curve = if rho >= k && zl <= c { arc_gap() } else { f64::INFINITY };
     -top.min(flank).min(floor).min(curve)
 }
 
@@ -92,13 +73,7 @@ pub(crate) fn bull_dist(rho: f64, zl: f64, r: f64, c: f64, h: f64) -> f64 {
 /// with flank `h`; None sends the move to the golden section. Upright
 /// tools only (the 2.5-D vocabulary): a level move's foot, or a
 /// plunge's lower tip with the flank lengthened by the plunge.
-pub(crate) fn bull_closed(
-    ax: [f64; 3],
-    a: [f64; 3],
-    d: [f64; 3],
-    q: [f64; 3],
-    h: f64,
-) -> Option<(f64, f64)> {
+pub(crate) fn bull_closed(ax: [f64; 3], a: [f64; 3], d: [f64; 3], q: [f64; 3], h: f64) -> Option<(f64, f64)> {
     if ax != [0.0, 0.0, 1.0] {
         return None;
     }
@@ -166,12 +141,7 @@ mod tests {
         // A lattice of half-plane points around each tool,
         // inside and out, corner zone included.
         let mut n = 0;
-        for (r, c, h) in [
-            (5.0, 1.0, 12.0),
-            (3.0, 2.5, 8.0),
-            (4.0, 4.0, 10.0),
-            (4.0, 6.0, 10.0),
-        ] {
+        for (r, c, h) in [(5.0, 1.0, 12.0), (3.0, 2.5, 8.0), (4.0, 4.0, 10.0), (4.0, 6.0, 10.0)] {
             for i in 0..=60 {
                 for j in 0..=70 {
                     let rho = i as f64 * 0.13;
@@ -179,10 +149,7 @@ mod tests {
                     let got = bull_dist(rho, zl, r, c, h);
                     let want = reference(rho, zl, r, c, h);
                     // sample spacing: the longest piece / 4000, halved
-                    assert!(
-                        (got - want).abs() < 2e-3,
-                        "r {r} c {c} h {h} at ({rho}, {zl}): {got} vs {want}"
-                    );
+                    assert!((got - want).abs() < 2e-3, "r {r} c {c} h {h} at ({rho}, {zl}): {got} vs {want}");
                     n += 1;
                 }
             }
@@ -193,14 +160,8 @@ mod tests {
     #[test]
     fn the_profile_reads_its_landmarks_exactly() {
         let (r, c, h) = (5.0, 1.0, 12.0);
-        assert!(
-            (bull_dist(0.0, -2.0, r, c, h) - 2.0).abs() < 1e-12,
-            "under the floor"
-        );
-        assert!(
-            (bull_dist(7.0, 6.0, r, c, h) - 2.0).abs() < 1e-12,
-            "beside the flank"
-        );
+        assert!((bull_dist(0.0, -2.0, r, c, h) - 2.0).abs() < 1e-12, "under the floor");
+        assert!((bull_dist(7.0, 6.0, r, c, h) - 2.0).abs() < 1e-12, "beside the flank");
         // Diagonally off the corner: the arc's center (4, 1) is
         // sqrt(2) * 2 away along 45 degrees, so the gap is 2v2 - 1.
         let d = bull_dist(6.0, -1.0, r, c, h);
@@ -208,18 +169,9 @@ mod tests {
         // A square end mill would claim that point's neighbour on the
         // corner's bisector; the bull leaves it standing.
         let gap = bull_dist(4.9, 0.1, r, c, h);
-        assert!(
-            gap > 0.0,
-            "the corner leaves material a flat removes: {gap}"
-        );
-        assert!(
-            (bull_dist(1.0, 0.5, r, c, h) + 0.5).abs() < 1e-12,
-            "half a mm over the floor"
-        );
-        assert!(
-            (bull_dist(4.0, 1.0, r, c, h) + 1.0).abs() < 1e-12,
-            "the arc's center is one corner deep"
-        );
+        assert!(gap > 0.0, "the corner leaves material a flat removes: {gap}");
+        assert!((bull_dist(1.0, 0.5, r, c, h) + 0.5).abs() < 1e-12, "half a mm over the floor");
+        assert!((bull_dist(4.0, 1.0, r, c, h) + 1.0).abs() < 1e-12, "the arc's center is one corner deep");
     }
 
     #[test]

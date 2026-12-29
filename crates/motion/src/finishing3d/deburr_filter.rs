@@ -77,12 +77,7 @@ impl EdgeFilter {
     /// Validate the filter numbers and read the holes. `weld` is the
     /// mesh's own weld scale: a chain point stands on a mesh vertex to
     /// a thousand of them.
-    pub(crate) fn new(
-        facets: &[Triangle],
-        p: &DeburrParams,
-        edges: &DeburrEdges<'_>,
-        weld: f64,
-    ) -> Result<Self, GenError> {
+    pub(crate) fn new(facets: &[Triangle], p: &DeburrParams, edges: &DeburrEdges<'_>, weld: f64) -> Result<Self, GenError> {
         if !(p.min_edge_angle_deg.is_finite() && (0.0..180.0).contains(&p.min_edge_angle_deg)) {
             return Err(GenError::Invalid(format!(
                 "deburr minimum edge angle must be 0 or more and less than 180 deg, not {}",
@@ -110,10 +105,7 @@ impl EdgeFilter {
             // A directed hole's wall point at travel `d` stands at
             // `origin - dir * d` (`CrossHole`): along `dir` the wall
             // spans the negated travel scalars.
-            for c in recognize_cross(facets)
-                .into_iter()
-                .filter(|c| wanted(c.radius))
-            {
+            for c in recognize_cross(facets).into_iter().filter(|c| wanted(c.radius)) {
                 bores.push(Bore {
                     origin: c.origin,
                     dir: c.dir,
@@ -234,11 +226,7 @@ fn on_chain(segs: &[(usize, Point3, Point3)], e0: Point3, e1: Point3, tol: f64) 
 fn off_segment(q: Point3, a: Point3, b: Point3) -> f64 {
     let d = sub3(b, a);
     let len2 = d.dot(d);
-    let t = if len2 > 0.0 {
-        (sub3(q, a).dot(d) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (sub3(q, a).dot(d) / len2).clamp(0.0, 1.0) } else { 0.0 };
     let off = sub3(q, add3(a, scale3(d, t)));
     off.dot(off).sqrt()
 }

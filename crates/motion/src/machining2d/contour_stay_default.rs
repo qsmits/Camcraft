@@ -18,14 +18,7 @@ use crate::links::{DEFAULT_RAMP_ANGLE, Link};
 /// along the same moves to the seam. Thus each level cuts the stock beside
 /// the ring one step down, and the last lead-out is no deeper than the
 /// stepdown (#8250).
-pub(super) fn push_lead_out(
-    b: &mut PathBuilder,
-    end: Option<Point2>,
-    lead_off: &[Seg],
-    z: f64,
-    feed: f64,
-    stays: bool,
-) {
+pub(super) fn push_lead_out(b: &mut PathBuilder, end: Option<Point2>, lead_off: &[Seg], z: f64, feed: f64, stays: bool) {
     push_segs(b, lead_off, z, feed);
     if let (true, Some(end)) = (stays, end) {
         push_segs(b, &reversed(end, lead_off), z, feed);
@@ -46,11 +39,7 @@ fn reversed(start: Point2, segs: &[Seg]) -> Vec<Seg> {
                 at = last;
             }
             Seg::Arc { center, ccw, to } => {
-                back.push(Seg::Arc {
-                    center: *center,
-                    ccw: !ccw,
-                    to: at,
-                });
+                back.push(Seg::Arc { center: *center, ccw: !ccw, to: at });
                 at = *to;
             }
         }

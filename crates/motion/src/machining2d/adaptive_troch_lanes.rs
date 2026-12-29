@@ -8,16 +8,12 @@ use crate::load::load_step;
 
 use super::adaptive::{Spine, medial_spine, widest_point};
 use super::adaptive_troch::AdaptiveTrochParams;
-use super::adaptive_troch_slice::{
-    candidate_angles, dedup_open, layout_confined, rotate_to_longest_edge, slice_angle,
-};
+use super::adaptive_troch_slice::{candidate_angles, dedup_open, layout_confined, rotate_to_longest_edge, slice_angle};
 pub(super) use super::adaptive_troch_slice::{clearance, rest_share, straightened};
 use super::face::GenError;
 use super::pocket::PocketParams;
 use super::pocket_hsm::{SMOOTH_PER_R, components};
-use super::trochoid_slot::{
-    DEFAULT_MICROLIFT, LaneLayout, MIN_BAND_PER_D, TrochoidParams, TrochoidReturn, plan_lane_layout,
-};
+use super::trochoid_slot::{DEFAULT_MICROLIFT, LaneLayout, MIN_BAND_PER_D, TrochoidParams, TrochoidReturn, plan_lane_layout};
 
 const SPINE_TOL: f64 = 0.05;
 const WALL_MARGIN: f64 = 0.01;
@@ -33,15 +29,11 @@ pub(super) struct PlannedLanes {
 
 pub(super) fn trochoid_params(b: f64, p: &PocketParams, t: &AdaptiveTrochParams) -> TrochoidParams {
     let r = 0.5 * p.tool_diameter;
-    let ret = t
-        .ret
-        .unwrap_or(if p.clearance_z - p.top_z >= DEFAULT_MICROLIFT {
-            TrochoidReturn::Microlift {
-                height: DEFAULT_MICROLIFT,
-            }
-        } else {
-            TrochoidReturn::Retract
-        });
+    let ret = t.ret.unwrap_or(if p.clearance_z - p.top_z >= DEFAULT_MICROLIFT {
+        TrochoidReturn::Microlift { height: DEFAULT_MICROLIFT }
+    } else {
+        TrochoidReturn::Retract
+    });
     TrochoidParams {
         tool_diameter: p.tool_diameter,
         width: 2.0 * (b + r + p.stock_to_leave),
@@ -56,12 +48,7 @@ pub(super) fn trochoid_params(b: f64, p: &PocketParams, t: &AdaptiveTrochParams)
         top_z: p.top_z,
         bottom_z: p.bottom_z,
         // #2012: the lane's own ladder walks the pocket's ladder mode.
-        stepdown: super::equal_steps::ladder_stepdown(
-            &p.links.approach,
-            p.top_z,
-            p.bottom_z,
-            p.stepdown,
-        ),
+        stepdown: super::equal_steps::ladder_stepdown(&p.links.approach, p.top_z, p.bottom_z, p.stepdown),
         feed: p.feed,
         return_feed: t.return_feed.unwrap_or(p.feed),
         plunge_feed: p.plunge_feed,
@@ -92,11 +79,7 @@ pub(super) fn plan_all_lanes(
     if widest - WALL_MARGIN <= MIN_BAND_PER_D * d {
         return Err(narrow_err(widest, p));
     }
-    let reach = if p.stock_to_leave > 0.0 {
-        region.offset(-p.stock_to_leave)?
-    } else {
-        region.clone()
-    };
+    let reach = if p.stock_to_leave > 0.0 { region.offset(-p.stock_to_leave)? } else { region.clone() };
     let comps = components(center)?;
     let mut layouts = Vec::new();
     let mut used_center = Region::empty();
@@ -106,38 +89,15 @@ pub(super) fn plan_all_lanes(
         if widest_point(comp).is_none_or(|(_, w)| w - WALL_MARGIN <= MIN_BAND_PER_D * d) {
             continue;
         }
-        if comps.len() == 1
-            && try_single_fast_path(
-                comp,
-                &reach,
-                p,
-                t,
-                &mut layouts,
-                &mut used_center,
-                &mut cleared,
-            )?
-        {
+        if comps.len() == 1 && try_single_fast_path(comp, &reach, p, t, &mut layouts, &mut used_center, &mut cleared)? {
             continue;
         }
-        fill_component(
-            comp,
-            center,
-            &reach,
-            p,
-            t,
-            &mut layouts,
-            &mut used_center,
-            &mut cleared,
-        )?;
+        fill_component(comp, center, &reach, p, t, &mut layouts, &mut used_center, &mut cleared)?;
     }
     if layouts.is_empty() {
         return Err(narrow_err(widest, p));
     }
-    Ok(PlannedLanes {
-        layouts,
-        used_center,
-        cleared,
-    })
+    Ok(PlannedLanes { layouts, used_center, cleared })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -198,11 +158,9 @@ fn try_single_fast_path(
                 return Ok(false);
             }
             let tp = trochoid_params(b, p, t);
-            let lay = plan_lane_layout(&chain, &tp, b > r, false)
-                .map_err(super::adaptive_troch::renamed)?;
+            let lay = plan_lane_layout(&chain, &tp, b > r, false).map_err(super::adaptive_troch::renamed)?;
             if layout_confined(&lay, comp, false, p)? {
-                *used_center =
-                    used_center.union(&Region::sweep(std::slice::from_ref(&chain), lay.b)?)?;
+                *used_center = used_center.union(&Region::sweep(std::slice::from_ref(&chain), lay.b)?)?;
                 *cleared = cleared.union(&swept)?;
                 layouts.push(lay);
                 return Ok(true);
@@ -213,9 +171,7 @@ fn try_single_fast_path(
             let rotated = rotate_to_longest_edge(&simplified);
             let mut chain = dedup_open(&rotated);
             if let Some(&first) = chain.first()
-                && chain
-                    .last()
-                    .is_none_or(|&l| (l.x - first.x).hypot(l.y - first.y) > 1e-6)
+                && chain.last().is_none_or(|&l| (l.x - first.x).hypot(l.y - first.y) > 1e-6)
             {
                 chain.push(first);
             }
@@ -225,9 +181,7 @@ fn try_single_fast_path(
             let room_b = clearance(comp, &chain) - WALL_MARGIN;
             let b_max = (room_b - (0.015 * half).max(WALL_MARGIN)).min(1.40 * r);
             for scale in [0.95, 0.84, 0.70, 0.55] {
-                let b_loop = t
-                    .loop_width
-                    .map_or(b_max * scale, |w| (0.5 * w).min(b_max * scale));
+                let b_loop = t.loop_width.map_or(b_max * scale, |w| (0.5 * w).min(b_max * scale));
                 if b_loop <= MIN_BAND_PER_D * d {
                     continue;
                 }
@@ -235,19 +189,10 @@ fn try_single_fast_path(
                 if rest_share(reach, &swept) > REST_MAX {
                     break;
                 }
-                if let Ok(lay) = plan_lane_safe(
-                    &chain,
-                    room_b,
-                    Some(2.0 * b_loop),
-                    None,
-                    b_loop > r,
-                    true,
-                    p,
-                    t,
-                ) && layout_confined(&lay, comp, true, p)?
+                if let Ok(lay) = plan_lane_safe(&chain, room_b, Some(2.0 * b_loop), None, b_loop > r, true, p, t)
+                    && layout_confined(&lay, comp, true, p)?
                 {
-                    *used_center =
-                        used_center.union(&Region::sweep(std::slice::from_ref(&chain), lay.b)?)?;
+                    *used_center = used_center.union(&Region::sweep(std::slice::from_ref(&chain), lay.b)?)?;
                     *cleared = cleared.union(&swept)?;
                     layouts.push(lay);
                     return Ok(true);
@@ -276,20 +221,12 @@ fn fill_component(
         if uncut.offset(-0.025)?.is_empty() {
             break;
         }
-        let avail = if used_center.is_empty() {
-            comp.clone()
-        } else {
-            comp.difference(&used_center.offset(LANE_GAP)?)?
-        };
+        let avail = if used_center.is_empty() { comp.clone() } else { comp.difference(&used_center.offset(LANE_GAP)?)? };
         if avail.is_empty() {
             break;
         }
         let subs = components(&avail)?;
-        let min_w = if pass == 0 {
-            MIN_BAND_PER_D * d + WALL_MARGIN
-        } else {
-            (0.35 * r).max(MIN_BAND_PER_D * d + WALL_MARGIN)
-        };
+        let min_w = if pass == 0 { MIN_BAND_PER_D * d + WALL_MARGIN } else { (0.35 * r).max(MIN_BAND_PER_D * d + WALL_MARGIN) };
         let min_uncut = if pass == 0 { 0.25 } else { 2.0 };
         let mut added = false;
         for sub in &subs {
@@ -302,10 +239,7 @@ fn fill_component(
             if sub.offset(r - 0.02)?.intersect(&uncut)?.area() < min_uncut {
                 continue;
             }
-            if pass > 0
-                && sub.loops().len() == 1
-                && try_residual_medial(sub, center, p, t, layouts, used_center, cleared)?
-            {
+            if pass > 0 && sub.loops().len() == 1 && try_residual_medial(sub, center, p, t, layouts, used_center, cleared)? {
                 added = true;
                 continue;
             }
@@ -393,9 +327,7 @@ fn try_parallel_sub(
         }
         let chains: Vec<Vec<Point2>> = segs.iter().map(|s| s.to_vec()).collect();
         let cov = Region::sweep(&chains, r + b_use)?.area();
-        if best.as_ref().is_none_or(|(bc, bn, _, _)| {
-            cov > bc + 1e-3 || ((cov - bc).abs() <= 1e-3 && segs.len() < *bn)
-        }) {
+        if best.as_ref().is_none_or(|(bc, bn, _, _)| cov > bc + 1e-3 || ((cov - bc).abs() <= 1e-3 && segs.len() < *bn)) {
             best = Some((cov, segs.len(), b_use, segs));
         }
     }
@@ -410,8 +342,7 @@ fn try_parallel_sub(
             && layout_confined(&lay, center, false, p)?
         {
             step_hint = Some(step_hint.map_or(lay.step, |s| s.min(lay.step)));
-            *used_center =
-                used_center.union(&Region::sweep(std::slice::from_ref(&chain), lay.b)?)?;
+            *used_center = used_center.union(&Region::sweep(std::slice::from_ref(&chain), lay.b)?)?;
             *cleared = cleared.union(&Region::sweep(std::slice::from_ref(&chain), r + lay.b)?)?;
             layouts.push(lay);
             placed = true;

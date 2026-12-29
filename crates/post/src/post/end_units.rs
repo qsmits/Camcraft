@@ -11,8 +11,8 @@
 //! Fundamentals (`G700` / `G710`), and this repo's manifest-flag pattern
 //! (`units.rs`, `explain.rs`); no vendor template consulted.
 
+use super::js::{is_true, Script};
 use super::PostError;
-use super::js::{Script, is_true};
 use serde_json::Value;
 
 /// What a script's `endUnits` manifest declares.
@@ -101,14 +101,8 @@ mod tests {
     fn parses_end_units_option_and_manifest() {
         assert_eq!(asks_end_units(&Value::Null).unwrap_or(Some("err")), None);
         assert_eq!(asks_end_units(&json!({})).unwrap_or(Some("err")), None);
-        assert_eq!(
-            asks_end_units(&json!({ "EndUnits": "inch" })).unwrap_or(None),
-            Some("inch")
-        );
-        assert_eq!(
-            asks_end_units(&json!({ "EndUnits": "mm" })).unwrap_or(None),
-            Some("mm")
-        );
+        assert_eq!(asks_end_units(&json!({ "EndUnits": "inch" })).unwrap_or(None), Some("inch"));
+        assert_eq!(asks_end_units(&json!({ "EndUnits": "mm" })).unwrap_or(None), Some("mm"));
         assert!(asks_end_units(&json!({ "EndUnits": "furlong" })).is_err());
 
         assert_eq!(words("function onOpen() {}").expect("none"), None);
@@ -132,9 +126,6 @@ mod tests {
         let why = refusal(&mut s, &json!({ "EndUnits": "inch" }))
             .expect("reads")
             .expect("refused");
-        assert!(
-            why.contains("the Plain Mill post") && why.contains("endUnits"),
-            "{why}"
-        );
+        assert!(why.contains("the Plain Mill post") && why.contains("endUnits"), "{why}");
     }
 }

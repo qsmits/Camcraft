@@ -33,21 +33,13 @@ impl Shapes {
     /// not here. Where the places go from the one part to another one, the
     /// other one is read. A copy that had no body asks when there is one now:
     /// its places were made on none.
-    pub(super) fn check(
-        &self,
-        world: &World,
-        op: &Operation,
-        (copied, now): (&Part, &Part),
-        notes: &mut Vec<String>,
-    ) {
+    pub(super) fn check(&self, world: &World, op: &Operation, (copied, now): (&Part, &Part), notes: &mut Vec<String>) {
         let here = |body: &str| match (copied, now) {
             (Part::One(old), Part::One(new)) if body == old => shape_of(world, new),
             _ => shape_of(world, body),
         };
         let first_body = self.0.is_empty() && !can_cut(world, op).is_empty();
-        if (first_body || self.0.iter().any(|(body, shape)| here(body) != *shape))
-            && !notes.iter().any(|n| n == SHAPE)
-        {
+        if (first_body || self.0.iter().any(|(body, shape)| here(body) != *shape)) && !notes.iter().any(|n| n == SHAPE) {
             notes.push(SHAPE.to_owned());
         }
     }

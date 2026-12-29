@@ -15,12 +15,7 @@ use camcraft_sim::geometry::Point3;
 use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn sq(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let l = Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ]);
+    let l = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]);
     match l.and_then(|l| Region::new(vec![l])) {
         Ok(r) => r,
         Err(e) => panic!("square: {e:?}"),
@@ -33,11 +28,7 @@ fn mv(kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
         kind,
         from: Point3::new(a.0, a.1, a.2),
         to: Point3::new(b.0, b.1, b.2),
-        feed: if kind == MoveKind::Rapid {
-            None
-        } else {
-            Some(80.0)
-        },
+        feed: if kind == MoveKind::Rapid { None } else { Some(80.0) },
         arc: None,
         axis: None,
     }
@@ -68,16 +59,12 @@ fn judge(moves: Vec<Move>) -> Vec<Warning> {
         z_tol: 0.05,
         ..Default::default()
     };
-    let path = Toolpath {
-        moves,
-        ..Toolpath::default()
-    };
+    let path = Toolpath { moves, ..Toolpath::default() };
     verify(&path, &cx)
 }
 
 fn rapid_in_stock(w: &[Warning], at: usize) -> bool {
-    w.iter()
-        .any(|w| matches!(w, Warning::RapidInStock { at: a } if *a == at))
+    w.iter().any(|w| matches!(w, Warning::RapidInStock { at: a } if *a == at))
 }
 
 #[test]
@@ -88,19 +75,12 @@ fn a_rapid_into_solid_stock_under_the_start_of_a_ramp_is_a_rapid_in_stock() {
         mv(MoveKind::Rapid, (50.0, 0.0, 30.0), (10.0, 0.0, 30.0)),
         mv(MoveKind::Rapid, (10.0, 0.0, 30.0), (10.0, 0.0, 10.0)),
     ]);
-    assert!(
-        rapid_in_stock(&w, 3),
-        "the ramp was at Z 20 at X 10, not at Z 0: {w:?}"
-    );
+    assert!(rapid_in_stock(&w, 3), "the ramp was at Z 20 at X 10, not at Z 0: {w:?}");
 }
 
 #[test]
 fn the_same_rapid_with_no_ramp_before_it_is_a_rapid_in_stock() {
-    let w = judge(vec![mv(
-        MoveKind::Rapid,
-        (10.0, 0.0, 30.0),
-        (10.0, 0.0, 10.0),
-    )]);
+    let w = judge(vec![mv(MoveKind::Rapid, (10.0, 0.0, 30.0), (10.0, 0.0, 10.0))]);
     assert!(rapid_in_stock(&w, 0), "the control of #4695: {w:?}");
 }
 
@@ -111,10 +91,7 @@ fn a_rapid_down_over_the_deep_end_of_a_ramp_stays_clean() {
         mv(MoveKind::Rapid, (50.0, 0.0, 0.0), (50.0, 0.0, 30.0)),
         mv(MoveKind::Rapid, (50.0, 0.0, 30.0), (50.0, 0.0, 5.0)),
     ]);
-    assert!(
-        !rapid_in_stock(&w, 2),
-        "the tool stood at Z 0 at the deep end: {w:?}"
-    );
+    assert!(!rapid_in_stock(&w, 2), "the tool stood at Z 0 at the deep end: {w:?}");
 }
 
 #[test]
@@ -135,10 +112,7 @@ fn a_rapid_into_solid_stock_beside_a_helix_is_a_rapid_in_stock() {
         mv(MoveKind::Rapid, (10.0, 0.0, 30.0), (0.0, 10.0, 30.0)),
         mv(MoveKind::Rapid, (0.0, 10.0, 30.0), (0.0, 10.0, 11.5)),
     ]);
-    assert!(
-        rapid_in_stock(&w, 4),
-        "the helix was at Z 15 at (0, 10), not at Z 10: {w:?}"
-    );
+    assert!(rapid_in_stock(&w, 4), "the helix was at Z 15 at (0, 10), not at Z 10: {w:?}");
 }
 
 #[test]
@@ -151,10 +125,7 @@ fn a_flat_pass_after_the_ramp_still_clears_its_columns() {
         mv(MoveKind::Rapid, (10.0, 0.0, 0.0), (10.0, 0.0, 30.0)),
         mv(MoveKind::Rapid, (10.0, 0.0, 30.0), (10.0, 0.0, 5.0)),
     ]);
-    assert!(
-        !rapid_in_stock(&w, 3),
-        "the flat pass cleared X 10 to Z 0: {w:?}"
-    );
+    assert!(!rapid_in_stock(&w, 3), "the flat pass cleared X 10 to Z 0: {w:?}");
 }
 
 /// #5074's fixture: a 6 mm cutter, a 10 mm-radius shank 5 mm over the
@@ -184,10 +155,7 @@ fn judge_ramp_run(moves: Vec<Move>) -> Vec<Warning> {
         z_tol: 0.05,
         ..Default::default()
     };
-    let path = Toolpath {
-        moves,
-        ..Toolpath::default()
-    };
+    let path = Toolpath { moves, ..Toolpath::default() };
     verify(&path, &cx)
 }
 
@@ -201,22 +169,10 @@ fn judge_ramp_run(moves: Vec<Move>) -> Vec<Warning> {
 /// Read at the run's shallower Z, the crest stands and the shank,
 /// 5 mm over the tip, meets it from X 17.5 on.
 #[test]
-fn a_ramp_s_run_chord_read_at_its_own_deeper_z_passes_the_shoulder_the_shallower_reading_convicts()
-{
-    let w = judge_ramp_run(vec![mv(
-        MoveKind::Feed,
-        (0.0, 0.0, 100.0),
-        (23.0, 0.0, 54.0),
-    )]);
+fn a_ramp_s_run_chord_read_at_its_own_deeper_z_passes_the_shoulder_the_shallower_reading_convicts() {
+    let w = judge_ramp_run(vec![mv(MoveKind::Feed, (0.0, 0.0, 100.0), (23.0, 0.0, 54.0))]);
     assert!(
-        w.iter().any(|w| matches!(
-            w,
-            Warning::ShankHit {
-                at: 0,
-                part: false,
-                ..
-            }
-        )),
+        w.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: false, .. })),
         "the ramp's crest stands above the shank behind the tip: {w:?}"
     );
 }

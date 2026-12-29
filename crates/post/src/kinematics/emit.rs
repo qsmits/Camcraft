@@ -6,15 +6,12 @@
 use camcraft_cl::cl::MoveKind;
 
 use super::math::{
-    cross, ensure_finite_scalar, forward_machine_validated, forward_part_validated, lerp3, norm,
-    slerp_unit, sub,
+    cross, ensure_finite_scalar, forward_machine_validated, forward_part_validated, lerp3, norm, slerp_unit, sub,
 };
 use super::path::same_part_pose;
 use super::solve::AcSolver;
 use super::travel::{check_in_travel, travel_err_c};
-use super::types::{
-    KinematicsError, MachinePose, PartPose, PathOptions, SectionBoundary, SolvedMove,
-};
+use super::types::{KinematicsError, MachinePose, PartPose, PathOptions, SectionBoundary, SolvedMove};
 use crate::cl::unwrap_near;
 
 const MAX_SUBDIV_DEPTH: u8 = 14;
@@ -36,8 +33,7 @@ pub(super) fn emit_continuous_segment(
     let m1 = trial.solve_pose(p1, SectionBoundary::Continuous)?;
 
     // When leaving the pole while A travel blocks the smooth -A meridian, re-index C first at fixed pose.
-    let at_start_pole =
-        norm(cross(solver.trunnion().c_unit, p0.axis)) <= solver.trunnion().pole_sin_tol;
+    let at_start_pole = norm(cross(solver.trunnion().c_unit, p0.axis)) <= solver.trunnion().pole_sin_tol;
     if at_start_pole && (m1.c_deg - m0.c_deg).abs() > 1.0 && !same_part_pose(p0, p1) {
         let mut cur_m = emit_pole_c_reorient(
             solver,
@@ -142,11 +138,7 @@ pub(super) fn emit_pole_c_reorient(
     // `p_end` (both ends at the pole), and so checked at every step.
     let fixed = p_pole.tip == p_end.tip;
     let at = |i: usize, n: usize| PartPose {
-        tip: if fixed {
-            p_pole.tip
-        } else {
-            lerp3(p_pole.tip, p_end.tip, i as f64 / n as f64)
-        },
+        tip: if fixed { p_pole.tip } else { lerp3(p_pole.tip, p_end.tip, i as f64 / n as f64) },
         axis: p_pole.axis,
     };
 
@@ -158,19 +150,10 @@ pub(super) fn emit_pole_c_reorient(
         for i in 0..checked {
             let mid_c0 = m0.c_deg + dc * i as f64;
             let mid_c1 = m0.c_deg + dc * (i + 1) as f64;
-            let (seg0, _) =
-                forward_machine_validated(solver.trunnion(), at(i, steps), m0.a_deg, mid_c0)?;
-            let (seg1, _) =
-                forward_machine_validated(solver.trunnion(), at(i + 1, steps), m0.a_deg, mid_c1)?;
+            let (seg0, _) = forward_machine_validated(solver.trunnion(), at(i, steps), m0.a_deg, mid_c0)?;
+            let (seg1, _) = forward_machine_validated(solver.trunnion(), at(i + 1, steps), m0.a_deg, mid_c1)?;
             if exceeds_angular_step(seg0, seg1, opts.max_angular_step_deg)
-                || exceeds_chord_tol(
-                    solver,
-                    at(i, steps),
-                    seg0,
-                    at(i + 1, steps),
-                    seg1,
-                    opts.chord_tol_mm,
-                )?
+                || exceeds_chord_tol(solver, at(i, steps), seg0, at(i + 1, steps), seg1, opts.chord_tol_mm)?
             {
                 needs_split = true;
                 break;
@@ -221,11 +204,7 @@ pub(super) fn at_pole(solver: &AcSolver, p: PartPose) -> bool {
 pub(super) fn platter_turn(solver: &AcSolver, c: f64, near: f64) -> Result<f64, KinematicsError> {
     let c = unwrap_near(ensure_finite_scalar(c, "stated C angle")?, near);
     check_in_travel(c, solver.trunnion().c.travel).ok_or_else(|| {
-        travel_err_c(
-            &solver.trunnion().c,
-            c,
-            "the stated C angle has no turn near the winding inside C travel",
-        )
+        travel_err_c(&solver.trunnion().c, c, "the stated C angle has no turn near the winding inside C travel")
     })
 }
 

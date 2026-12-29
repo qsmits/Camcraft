@@ -37,9 +37,9 @@ use super::axis::Axis;
 use super::rotary_flow_frame::cyl_of;
 use super::rotary_flow_guard::seg_clearance;
 use super::rotary_flow_guard_sweep::axis_drift;
+use super::rotary_lead_column::Column;
 use super::rotary_flow_pass::TOUCH;
 use super::rotary_flow_unwrap::Basis;
-use super::rotary_lead_column::Column;
 
 #[cfg(test)]
 #[path = "rotary_lead_tests.rs"]
@@ -123,11 +123,7 @@ pub(super) fn half_circle(
     let m = unit(n - scale(t, n.dot(t))).ok_or("the pass runs along the tool axis at its end")?;
     let tol = tol.clamp(1e-6 * radius, radius);
     let step = 2.0 * (1.0 - tol / radius).clamp(-1.0, 1.0).acos();
-    let chords = if step > 1e-9 {
-        (std::f64::consts::PI / step).ceil() as usize
-    } else {
-        MAX_CHORDS
-    };
+    let chords = if step > 1e-9 { (std::f64::consts::PI / step).ceil() as usize } else { MAX_CHORDS };
     let chords = chords.clamp(4, MAX_CHORDS);
     let centre = add(join, scale(m, radius));
     // Lead-in phi: 0 (top, moving -t) to PI (the join, moving +t);
@@ -157,13 +153,7 @@ pub(super) fn half_circle(
 
 /// The lead's fit: every point of the circle stands at or under the hop
 /// cylinder (`hop`, a ball-centre radius), or the reason it does not.
-pub(super) fn fits(
-    ax: &Axis,
-    basis: &Basis,
-    pts: &[Point3],
-    radius: f64,
-    hop: f64,
-) -> Result<(), String> {
+pub(super) fn fits(ax: &Axis, basis: &Basis, pts: &[Point3], radius: f64, hop: f64) -> Result<(), String> {
     for q in pts {
         let (_, _, rho) = cyl_of(ax, basis, *q);
         let Some(rho) = rho else {
@@ -195,10 +185,7 @@ pub(in crate::multiaxis) struct Body {
 impl Body {
     /// The body of `tool`.
     pub(in crate::multiaxis) fn of(tool: &Tool) -> Body {
-        Body {
-            cutter: Cutter::of(tool),
-            leave: 0.0,
-        }
+        Body { cutter: Cutter::of(tool), leave: 0.0 }
     }
 
     /// The same body when its tool is the real one grown by the stock to
@@ -221,13 +208,7 @@ impl Body {
             holder_radius: r,
             holder_len: 0.0,
         };
-        Body {
-            cutter: Cutter {
-                corner_r: r,
-                ..Cutter::flat(&g)
-            },
-            leave: 0.0,
-        }
+        Body { cutter: Cutter { corner_r: r, ..Cutter::flat(&g) }, leave: 0.0 }
     }
 
     /// The column read of one lead (`rotary_lead_column`): `chain` the
@@ -244,26 +225,15 @@ impl Body {
         hop: f64,
     ) -> Result<(), String> {
         let rho = |q| cyl_of(ax, basis, q).2;
-        let hop = chain
-            .iter()
-            .filter_map(|&(q, _)| rho(q))
-            .fold(hop, f64::max);
-        let col = Column {
-            r,
-            s: 0.0,
-            grown: self.leave,
-            cutter: &self.cutter,
-            tol,
-            model,
-        };
+        let hop = chain.iter().filter_map(|&(q, _)| rho(q)).fold(hop, f64::max);
+        let col = Column { r, s: 0.0, grown: self.leave, cutter: &self.cutter, tol, model };
         // The notes keep the words the Guided leads wrote before #7985:
         // the ball and the flute are "the tool".
-        col.read(&rho, chain, hop, None)
-            .map_err(|(what, text)| match what {
-                "ball" | "flute" => text.replacen(&format!("the tool's {what}"), "the tool", 1),
-                "" => text,
-                _ => text.replacen(&format!("the tool's {what}"), &format!("the {what}"), 1),
-            })
+        col.read(&rho, chain, hop, None).map_err(|(what, text)| match what {
+            "ball" | "flute" => text.replacen(&format!("the tool's {what}"), "the tool", 1),
+            "" => text,
+            _ => text.replacen(&format!("the tool's {what}"), &format!("the {what}"), 1),
+        })
     }
 }
 
@@ -272,11 +242,7 @@ impl Body {
 /// tool holds there) keeps the ball radius, less the oracle's float
 /// allowance, plus the drift of the pose between its ends off every
 /// facet.
-pub(super) fn prove(
-    model: (&[Triangle], &[[f64; 6]]),
-    r: f64,
-    chain: &[(Point3, [f64; 3])],
-) -> Result<(), String> {
+pub(super) fn prove(model: (&[Triangle], &[[f64; 6]]), r: f64, chain: &[(Point3, [f64; 3])]) -> Result<(), String> {
     for w in chain.windows(2) {
         let ((a, pa), (b, pb)) = (w[0], w[1]);
         let need = r - TOUCH + axis_drift(pa, pb, r);

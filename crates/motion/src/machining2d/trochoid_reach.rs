@@ -60,16 +60,8 @@ pub(super) fn wall_cusp(lay: &Layout, r: f64) -> f64 {
     let bore = Piece {
         start: lay.entry,
         cut: vec![
-            El::Arc {
-                center: lay.c0,
-                to: lay.opposite,
-                ccw: lay.ccw,
-            },
-            El::Arc {
-                center: lay.c0,
-                to: lay.entry,
-                ccw: lay.ccw,
-            },
+            El::Arc { center: lay.c0, to: lay.opposite, ccw: lay.ccw },
+            El::Arc { center: lay.c0, to: lay.entry, ccw: lay.ccw },
         ],
     };
     let n_opposite = radial(lay.c0, lay.opposite);
@@ -80,60 +72,18 @@ pub(super) fn wall_cusp(lay: &Layout, r: f64) -> f64 {
         && let Some(nf) = normal(first, lay.ccw)
     {
         let near: Vec<&Piece> = std::iter::once(&bore).chain(loops.iter().take(4)).collect();
-        worst = worst.max(read_gap(
-            lay.opposite,
-            first.end(),
-            n_opposite,
-            nf,
-            1.0,
-            &near,
-            None,
-            r,
-            full,
-        ));
-        worst = worst.max(read_gap(
-            lay.entry,
-            first.start,
-            n_opposite,
-            nf,
-            -1.0,
-            &near,
-            Some((lay.entry, first.start)),
-            r,
-            full,
-        ));
+        worst = worst.max(read_gap(lay.opposite, first.end(), n_opposite, nf, 1.0, &near, None, r, full));
+        worst = worst.max(read_gap(lay.entry, first.start, n_opposite, nf, -1.0, &near, Some((lay.entry, first.start)), r, full));
     }
     // Each loop to the next, on both walls.
     for k in 1..n {
         let (a, b) = (&loops[k - 1], &loops[k]);
-        let (Some(na), Some(nb)) = (normal(a, lay.ccw), normal(b, lay.ccw)) else {
-            continue;
-        };
+        let (Some(na), Some(nb)) = (normal(a, lay.ccw), normal(b, lay.ccw)) else { continue };
         let near: Vec<&Piece> = loops[k.saturating_sub(3)..(k + 3).min(n)].iter().collect();
         // The far wall, where the arcs end.
-        worst = worst.max(read_gap(
-            a.end(),
-            b.end(),
-            na,
-            nb,
-            1.0,
-            &near,
-            None,
-            r,
-            full,
-        ));
+        worst = worst.max(read_gap(a.end(), b.end(), na, nb, 1.0, &near, None, r, full));
         // The lead's wall, cut by the lead along it.
-        worst = worst.max(read_gap(
-            a.start,
-            b.start,
-            na,
-            nb,
-            -1.0,
-            &near,
-            Some((a.start, b.start)),
-            r,
-            full,
-        ));
+        worst = worst.max(read_gap(a.start, b.start, na, nb, -1.0, &near, Some((a.start, b.start)), r, full));
     }
     // The last loop's gap to the cap, or the bore's to the cap when the
     // spine has no loops. The lead's wall is cut by the lead along it.
@@ -141,10 +91,7 @@ pub(super) fn wall_cusp(lay: &Layout, r: f64) -> f64 {
         && let Some(nc) = normal(c, lay.ccw)
     {
         let near: Vec<&Piece> = if n > 0 {
-            loops[n.saturating_sub(3)..n]
-                .iter()
-                .chain(cap.iter())
-                .collect()
+            loops[n.saturating_sub(3)..n].iter().chain(cap.iter()).collect()
         } else {
             std::iter::once(&bore).chain(cap.iter()).collect()
         };
@@ -154,17 +101,7 @@ pub(super) fn wall_cusp(lay: &Layout, r: f64) -> f64 {
         };
         if let Some(hn) = hn {
             worst = worst.max(read_gap(hp, c.end(), hn, nc, 1.0, &near, None, r, full));
-            worst = worst.max(read_gap(
-                hs,
-                c.start,
-                hn,
-                nc,
-                -1.0,
-                &near,
-                Some((hs, c.start)),
-                r,
-                full,
-            ));
+            worst = worst.max(read_gap(hs, c.start, hn, nc, -1.0, &near, Some((hs, c.start)), r, full));
         }
     }
     worst
@@ -173,12 +110,7 @@ pub(super) fn wall_cusp(lay: &Layout, r: f64) -> f64 {
 /// Refuses by name the forward step `asked` whose layout `lay` leaves more
 /// than the permitted cusp on a wall. `cusp_at` reads the cusp of the same
 /// channel at a shorter step (`None`: no layout), to name the largest one.
-pub(super) fn clears(
-    lay: &Layout,
-    asked: f64,
-    tool_diameter: f64,
-    cusp_at: impl Fn(f64) -> Option<f64>,
-) -> Result<f64, GenError> {
+pub(super) fn clears(lay: &Layout, asked: f64, tool_diameter: f64, cusp_at: impl Fn(f64) -> Option<f64>) -> Result<f64, GenError> {
     let r = 0.5 * tool_diameter;
     let cusp = wall_cusp(lay, r);
     let most = permitted_cusp(tool_diameter);
@@ -235,17 +167,7 @@ pub(super) fn cusp_note(cusp: f64, tool_diameter: f64) -> Option<String> {
 /// lead segment along the wall, cut at depth (`None`: the far wall, which
 /// no lead cuts).
 #[allow(clippy::too_many_arguments)] // one wall reading: two path points, two wall normals with the side, the pieces near the gap, the lead, and the tool's two heights
-fn read_gap(
-    p: Point2,
-    q: Point2,
-    na: Point2,
-    nb: Point2,
-    side: f64,
-    near: &[&Piece],
-    lead: Option<(Point2, Point2)>,
-    r: f64,
-    full: f64,
-) -> f64 {
+fn read_gap(p: Point2, q: Point2, na: Point2, nb: Point2, side: f64, near: &[&Piece], lead: Option<(Point2, Point2)>, r: f64, full: f64) -> f64 {
     let (na, nb) = (scaled(na, side), scaled(nb, side));
     let (wa, wb) = (along(p, na, r), along(q, nb, r));
     // The wall's inward normal at a sample: the bisector of the two
@@ -272,14 +194,7 @@ fn read_gap(
 /// path (under 0.04 mm in the probes of the #8158 review), and a cusp of
 /// the permitted height stays the normal allowance for one finishing
 /// contour.
-fn square_cusp(
-    w: Point2,
-    m: Point2,
-    near: &[&Piece],
-    lead: Option<(Point2, Point2)>,
-    r: f64,
-    full: f64,
-) -> f64 {
+fn square_cusp(w: Point2, m: Point2, near: &[&Piece], lead: Option<(Point2, Point2)>, r: f64, full: f64) -> f64 {
     let mut best = full;
     let mut any = false;
     for pc in near {
@@ -351,11 +266,7 @@ fn nearest_point(w: Point2, pc: &Piece) -> Point2 {
 fn in_sweep(from: Point2, p: Point2, to: Point2, center: Point2, ccw: bool) -> bool {
     let ang = |q: Point2| (q.y - center.y).atan2(q.x - center.x);
     let tau = std::f64::consts::TAU;
-    let (a, b) = if ccw {
-        (ang(from), ang(to))
-    } else {
-        (ang(to), ang(from))
-    };
+    let (a, b) = if ccw { (ang(from), ang(to)) } else { (ang(to), ang(from)) };
     (ang(p) - a).rem_euclid(tau) <= (b - a).rem_euclid(tau)
 }
 
@@ -363,11 +274,7 @@ fn in_sweep(from: Point2, p: Point2, to: Point2, center: Point2, ccw: bool) -> b
 fn nearest_on_seg(w: Point2, a: Point2, b: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((w.x - a.x) * dx + (w.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((w.x - a.x) * dx + (w.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     along(a, Point2::new(dx, dy), t)
 }
 
@@ -403,24 +310,15 @@ fn normal(pc: &Piece, ccw: bool) -> Option<Point2> {
     }
     let (x, y) = ((to.x - center.x) / rho, (to.y - center.y) / rho);
     let turn = if ccw { END_DEG } else { -END_DEG }.to_radians();
-    Some(Point2::new(
-        x * turn.cos() - y * turn.sin(),
-        x * turn.sin() + y * turn.cos(),
-    ))
+    Some(Point2::new(x * turn.cos() - y * turn.sin(), x * turn.sin() + y * turn.cos()))
 }
 
 /// The wall between two points with their outward normals, at `t`: the
 /// chord, bulged as the circle through both is.
 fn wall_point(a: Point2, b: Point2, na: Point2, nb: Point2, t: f64) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let turn = (na.x * nb.y - na.y * nb.x)
-        .atan2(na.x * nb.x + na.y * nb.y)
-        .abs();
-    let convex = if dx * (nb.x - na.x) + dy * (nb.y - na.y) >= 0.0 {
-        1.0
-    } else {
-        -1.0
-    };
+    let turn = (na.x * nb.y - na.y * nb.x).atan2(na.x * nb.x + na.y * nb.y).abs();
+    let convex = if dx * (nb.x - na.x) + dy * (nb.y - na.y) >= 0.0 { 1.0 } else { -1.0 };
     let sag = convex * 0.5 * dx.hypot(dy) * (0.25 * turn).tan() * 4.0 * t * (1.0 - t);
     let (mx, my) = (na.x + nb.x, na.y + nb.y);
     let m = mx.hypot(my).max(1e-12);

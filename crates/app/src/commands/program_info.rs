@@ -32,9 +32,7 @@ impl SetProgramInfo {
         posting::check_program_info(&next).map_err(CommandError::Invalid)?;
         let prev = posting::program_info(world);
         if prev == next {
-            return Err(CommandError::Invalid(
-                "that program number and comment are already set".to_owned(),
-            ));
+            return Err(CommandError::Invalid("that program number and comment are already set".to_owned()));
         }
         Ok(Self { prev, next })
     }

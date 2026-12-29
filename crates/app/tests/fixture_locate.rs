@@ -15,15 +15,13 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CommandError, CreateOperation, CreateSetup, GenerateOperation,
-    History, ImportModel, Locate, LocateFixture, LocatePart, MoveFixture, MoveModel, SetStock,
-    TagFixture,
+    AddTool, AlignPartToSetup, CommandError, CreateOperation, CreateSetup, GenerateOperation, History,
+    ImportModel, Locate, LocateFixture, LocatePart, MoveFixture, MoveModel, SetStock, TagFixture,
 };
 use camcraft_app::fixture::{self, MACHINE_TABLE};
 use camcraft_app::fixture_locate::{LocateOffset, LocateSpec, Mate, Mover};
 use camcraft_app::geometry::{
-    Mesh, Point3, Triangle, cube, feature, quat_from_euler, transform_inverse_point,
-    transform_point,
+    Mesh, Point3, Triangle, cube, feature, quat_from_euler, transform_inverse_point, transform_point,
 };
 use camcraft_app::model;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
@@ -45,9 +43,7 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 /// the fixed jaw (face at Y -1, facing +Y) and the stop (face at X -1,
 /// facing +X).
 fn vise() -> Vec<Triangle> {
-    let mut t: Vec<Triangle> = cube(p(0.0, 0.0, -10.0), p(100.0, 60.0, 0.0))
-        .facets
-        .to_vec();
+    let mut t: Vec<Triangle> = cube(p(0.0, 0.0, -10.0), p(100.0, 60.0, 0.0)).facets.to_vec();
     t.extend(cube(p(0.0, -20.0, 0.5), p(100.0, -1.0, 40.0)).facets.iter());
     t.extend(cube(p(-20.0, 0.0, 0.5), p(-1.0, 60.0, 30.0)).facets.iter());
     t
@@ -63,26 +59,11 @@ fn document() -> (World, History) {
 fn placed(rot: [f64; 4]) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", cube(p(0.0, 0.0, 0.0), p(20.0, 10.0, 8.0))),
-    );
-    let tilt = Location {
-        pos: p(150.0, 80.0, 30.0),
-        rot,
-    };
-    h.execute(
-        &world,
-        MoveModel::new(&world, "part", tilt).expect("place the part"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("vise", Mesh::from_facets(vise())),
-    );
-    h.execute(
-        &world,
-        TagFixture::new(&world, "vise", None).expect("mark the vise"),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", cube(p(0.0, 0.0, 0.0), p(20.0, 10.0, 8.0))));
+    let tilt = Location { pos: p(150.0, 80.0, 30.0), rot };
+    h.execute(&world, MoveModel::new(&world, "part", tilt).expect("place the part"));
+    h.execute(&world, ImportModel::from_mesh("vise", Mesh::from_facets(vise())));
+    h.execute(&world, TagFixture::new(&world, "vise", None).expect("mark the vise"));
     (world, h)
 }
 
@@ -100,54 +81,30 @@ fn face(world: &World, name: &str, c: [f64; 3]) -> GeoSel {
         })
         .map(|f| f.id)
         .unwrap_or_else(|| panic!("{name} has a face centred on {c:?}"));
-    GeoSel {
-        entity: name.into(),
-        feature: FeatureSel::Face(id),
-    }
+    GeoSel { entity: name.into(), feature: FeatureSel::Face(id) }
 }
 
 /// The vertex of `name` at the LOCAL point `v`.
 fn vertex(world: &World, name: &str, v: [f64; 3]) -> GeoSel {
     let e = model::find_by_name(world, name).expect("entity");
     let f = model::features_of(world, &e).expect("features");
-    let vi = feature::corner_verts(&f)
-        .into_iter()
-        .find(|&i| f.verts[i as usize] == v)
-        .expect("a corner there");
+    let vi = feature::corner_verts(&f).into_iter().find(|&i| f.verts[i as usize] == v).expect("a corner there");
     let id = feature::vertex_id(&f, vi).expect("vertex id");
-    GeoSel {
-        entity: name.into(),
-        feature: FeatureSel::Vertex(id),
-    }
+    GeoSel { entity: name.into(), feature: FeatureSel::Vertex(id) }
 }
 
 fn floor(w: &World) -> Mate {
-    Mate {
-        part: face(w, "part", [10.0, 5.0, 0.0]),
-        fixture: face(w, "vise", [50.0, 30.0, 0.0]),
-    }
+    Mate { part: face(w, "part", [10.0, 5.0, 0.0]), fixture: face(w, "vise", [50.0, 30.0, 0.0]) }
 }
 fn jaw(w: &World) -> Mate {
-    Mate {
-        part: face(w, "part", [10.0, 0.0, 4.0]),
-        fixture: face(w, "vise", [50.0, -1.0, 20.25]),
-    }
+    Mate { part: face(w, "part", [10.0, 0.0, 4.0]), fixture: face(w, "vise", [50.0, -1.0, 20.25]) }
 }
 fn stop(w: &World) -> Mate {
-    Mate {
-        part: face(w, "part", [0.0, 5.0, 4.0]),
-        fixture: face(w, "vise", [-1.0, 30.0, 15.25]),
-    }
+    Mate { part: face(w, "part", [0.0, 5.0, 4.0]), fixture: face(w, "vise", [-1.0, 30.0, 15.25]) }
 }
 
 fn spec(mates: Vec<Mate>, offset: LocateOffset) -> LocateSpec {
-    LocateSpec {
-        part: "part".into(),
-        fixture: "vise".into(),
-        body: Default::default(),
-        mates,
-        offset,
-    }
+    LocateSpec { part: "part".into(), fixture: "vise".into(), body: Default::default(), mates, offset }
 }
 
 /// The world box of an entity: (min, max).
@@ -176,8 +133,7 @@ fn refusal(r: Result<impl Sized, CommandError>) -> String {
 #[test]
 fn a_face_mate_lays_the_part_face_on_the_fixture_face_normals_opposed() {
     let (world, mut h) = document();
-    let c = LocatePart::new(&world, &spec(vec![floor(&world)], LocateOffset::default()))
-        .expect("one face mate");
+    let c = LocatePart::new(&world, &spec(vec![floor(&world)], LocateOffset::default())).expect("one face mate");
     h.execute(&world, c);
     // The part's bottom face, read back in place: on Z 0, facing -Z.
     let e = model::find_by_name(&world, "part").expect("part");
@@ -186,16 +142,10 @@ fn a_face_mate_lays_the_part_face_on_the_fixture_face_normals_opposed() {
         .iter()
         .filter(|t| {
             let n = (t.b - t.a).cross(t.c - t.a);
-            n.z < 0.0
-                && n.x.abs() < 1e-9 * n.z.abs().max(1.0)
-                && n.y.abs() < 1e-9 * n.z.abs().max(1.0)
+            n.z < 0.0 && n.x.abs() < 1e-9 * n.z.abs().max(1.0) && n.y.abs() < 1e-9 * n.z.abs().max(1.0)
         })
         .collect();
-    assert_eq!(
-        bottom.len(),
-        2,
-        "the bottom faces straight down (normals opposed)"
-    );
+    assert_eq!(bottom.len(), 2, "the bottom faces straight down (normals opposed)");
     for t in bottom {
         for v in [t.a, t.b, t.c] {
             assert!(v.z.abs() < TIGHT, "coplanar with the floor at Z 0: {v:?}");
@@ -209,57 +159,27 @@ fn a_face_mate_lays_the_part_face_on_the_fixture_face_normals_opposed() {
 fn floor_jaw_and_stop_fully_locate_the_part() {
     let (world, mut h) = document();
     let mates = vec![floor(&world), jaw(&world), stop(&world)];
-    h.execute(
-        &world,
-        LocatePart::new(&world, &spec(mates, LocateOffset::default())).expect("3-2-1"),
-    );
+    h.execute(&world, LocatePart::new(&world, &spec(mates, LocateOffset::default())).expect("3-2-1"));
     let (lo, hi) = bounds(&world, "part");
-    assert!(
-        close(lo, [-1.0, -1.0, 0.0], TIGHT),
-        "against the stop, the jaw and the floor: {lo:?}"
-    );
-    assert!(
-        close(hi, [19.0, 9.0, 8.0], TIGHT),
-        "square in the vise: {hi:?}"
-    );
+    assert!(close(lo, [-1.0, -1.0, 0.0], TIGHT), "against the stop, the jaw and the floor: {lo:?}");
+    assert!(close(hi, [19.0, 9.0, 8.0], TIGHT), "square in the vise: {hi:?}");
     let l = loc(&world, "part");
-    assert!(
-        setup_align::is_identity_rot(l.rot),
-        "turned back square: {:?}",
-        l.rot
-    );
+    assert!(setup_align::is_identity_rot(l.rot), "turned back square: {:?}", l.rot);
 }
 
 #[test]
 fn the_typed_offset_moves_the_part_exactly() {
     let (world, mut h) = document();
-    let offset = LocateOffset {
-        dx: 10.0,
-        dy: 2.5,
-        dz: 5.0,
-        turn_deg: 0.0,
-    };
+    let offset = LocateOffset { dx: 10.0, dy: 2.5, dz: 5.0, turn_deg: 0.0 };
     let mates = vec![floor(&world), jaw(&world), stop(&world)];
-    h.execute(
-        &world,
-        LocatePart::new(&world, &spec(mates.clone(), offset)).expect("nudged"),
-    );
+    h.execute(&world, LocatePart::new(&world, &spec(mates.clone(), offset)).expect("nudged"));
     let (lo, hi) = bounds(&world, "part");
-    assert!(
-        close(lo, [9.0, 1.5, 5.0], TIGHT),
-        "10 in from the stop, 2.5 off the jaw, 5 above the floor: {lo:?}"
-    );
+    assert!(close(lo, [9.0, 1.5, 5.0], TIGHT), "10 in from the stop, 2.5 off the jaw, 5 above the floor: {lo:?}");
     assert!(close(hi, [29.0, 11.5, 13.0], TIGHT), "{hi:?}");
     // A quarter turn about the floor's normal, through its centre.
     h.undo(&world);
-    let turned = LocateOffset {
-        turn_deg: 90.0,
-        ..LocateOffset::default()
-    };
-    h.execute(
-        &world,
-        LocatePart::new(&world, &spec(mates, turned)).expect("turned"),
-    );
+    let turned = LocateOffset { turn_deg: 90.0, ..LocateOffset::default() };
+    h.execute(&world, LocatePart::new(&world, &spec(mates, turned)).expect("turned"));
     let (lo, hi) = bounds(&world, "part");
     // (x, y) -> (50 + 30 - y, -50 + 30 + x) about (50, 30): X span 10, Y span 20.
     assert!(close(lo, [71.0, -21.0, 0.0], 1e-9), "{lo:?}");
@@ -271,8 +191,7 @@ fn locate_fixture_moves_the_fixture_not_the_part() {
     let (world, mut h) = document();
     let part_before = loc(&world, "part");
     let mates = vec![floor(&world), jaw(&world), stop(&world)];
-    let c =
-        LocateFixture::new(&world, &spec(mates, LocateOffset::default())).expect("the vise comes");
+    let c = LocateFixture::new(&world, &spec(mates, LocateOffset::default())).expect("the vise comes");
     h.execute(&world, c);
     assert_eq!(loc(&world, "part"), part_before, "the part keeps its place");
     // The same relative placement as a part locate: the part's corner at
@@ -280,10 +199,7 @@ fn locate_fixture_moves_the_fixture_not_the_part() {
     let v = loc(&world, "vise");
     let corner = transform_point(p(0.0, 0.0, 0.0), part_before.pos, part_before.rot);
     let seen = transform_inverse_point(corner, v.pos, v.rot);
-    assert!(
-        close([seen.x, seen.y, seen.z], [-1.0, -1.0, 0.0], 1e-9),
-        "{seen:?}"
-    );
+    assert!(close([seen.x, seen.y, seen.z], [-1.0, -1.0, 0.0], 1e-9), "{seen:?}");
     // Undo puts the vise back, redo brings it again.
     let moved = loc(&world, "vise");
     h.undo(&world);
@@ -291,10 +207,7 @@ fn locate_fixture_moves_the_fixture_not_the_part() {
     h.redo(&world);
     assert_eq!(loc(&world, "vise"), moved);
     // And it really sits around the part: locating the part now is a no-op.
-    let again = spec(
-        vec![floor(&world), jaw(&world), stop(&world)],
-        LocateOffset::default(),
-    );
+    let again = spec(vec![floor(&world), jaw(&world), stop(&world)], LocateOffset::default());
     assert!(refusal(LocatePart::new(&world, &again)).contains("nothing would move"));
 }
 
@@ -303,10 +216,7 @@ fn undo_and_redo_walk_a_part_locate() {
     let (world, mut h) = document();
     let before = loc(&world, "part");
     let mates = vec![floor(&world), jaw(&world)];
-    h.execute(
-        &world,
-        Locate::new(&world, &spec(mates, LocateOffset::default()), Mover::Part).expect("two mates"),
-    );
+    h.execute(&world, Locate::new(&world, &spec(mates, LocateOffset::default()), Mover::Part).expect("two mates"));
     let after = loc(&world, "part");
     assert_ne!(after, before);
     h.undo(&world);
@@ -319,25 +229,11 @@ fn undo_and_redo_walk_a_part_locate() {
 fn point_mates_land_the_corner_on_the_corner() {
     let (world, mut h) = document();
     // Floor first, then the part's corner onto the floor's corner.
-    let corner = Mate {
-        part: vertex(&world, "part", [0.0, 0.0, 0.0]),
-        fixture: vertex(&world, "vise", [0.0, 0.0, 0.0]),
-    };
-    h.execute(
-        &world,
-        LocatePart::new(
-            &world,
-            &spec(vec![floor(&world), corner], LocateOffset::default()),
-        )
-        .expect("face + point"),
-    );
+    let corner = Mate { part: vertex(&world, "part", [0.0, 0.0, 0.0]), fixture: vertex(&world, "vise", [0.0, 0.0, 0.0]) };
+    h.execute(&world, LocatePart::new(&world, &spec(vec![floor(&world), corner], LocateOffset::default())).expect("face + point"));
     let e = model::find_by_name(&world, "part").expect("part");
     let l = model::transform_of(&world, &e).unwrap_or_default();
-    assert!(
-        close([l.pos.x, l.pos.y, l.pos.z], [0.0, 0.0, 0.0], TIGHT),
-        "the corner sits on the corner: {:?}",
-        l.pos
-    );
+    assert!(close([l.pos.x, l.pos.y, l.pos.z], [0.0, 0.0, 0.0], TIGHT), "the corner sits on the corner: {:?}", l.pos);
 }
 
 #[test]
@@ -348,53 +244,20 @@ fn degenerate_and_conflicting_picks_are_refused_by_name() {
     let e = model::find_by_name(&world, "part").expect("part");
     let f = model::features_of(&world, &e).expect("features");
     let chain = feature::chains(&f).first().map(|c| c.id).expect("an edge");
-    let edge = Mate {
-        part: GeoSel {
-            entity: "part".into(),
-            feature: FeatureSel::Chain(chain),
-        },
-        fixture: floor(&world).fixture,
-    };
+    let edge = Mate { part: GeoSel { entity: "part".into(), feature: FeatureSel::Chain(chain) }, fixture: floor(&world).fixture };
     assert!(refusal(LocatePart::new(&world, &spec(vec![edge], none))).contains("is an edge"));
     // The same part face twice: coincident.
-    let twice = Mate {
-        part: floor(&world).part,
-        fixture: jaw(&world).fixture,
-    };
-    assert!(
-        refusal(LocatePart::new(
-            &world,
-            &spec(vec![floor(&world), twice], none)
-        ))
-        .contains("coincident")
-    );
+    let twice = Mate { part: floor(&world).part, fixture: jaw(&world).fixture };
+    assert!(refusal(LocatePart::new(&world, &spec(vec![floor(&world), twice], none))).contains("coincident"));
     // The same corner twice: coincident points.
-    let pt = Mate {
-        part: vertex(&world, "part", [0.0, 0.0, 0.0]),
-        fixture: vertex(&world, "vise", [0.0, 0.0, 0.0]),
-    };
-    let pt2 = Mate {
-        part: vertex(&world, "part", [0.0, 0.0, 0.0]),
-        fixture: vertex(&world, "vise", [100.0, 0.0, 0.0]),
-    };
+    let pt = Mate { part: vertex(&world, "part", [0.0, 0.0, 0.0]), fixture: vertex(&world, "vise", [0.0, 0.0, 0.0]) };
+    let pt2 = Mate { part: vertex(&world, "part", [0.0, 0.0, 0.0]), fixture: vertex(&world, "vise", [100.0, 0.0, 0.0]) };
     assert!(refusal(LocatePart::new(&world, &spec(vec![pt, pt2], none))).contains("coincident"));
     // The part's top cannot sit on the jaw while its bottom is on the floor.
-    let top = Mate {
-        part: face(&world, "part", [10.0, 5.0, 8.0]),
-        fixture: jaw(&world).fixture,
-    };
-    assert!(
-        refusal(LocatePart::new(
-            &world,
-            &spec(vec![floor(&world), top], none)
-        ))
-        .contains("cannot meet face to face")
-    );
+    let top = Mate { part: face(&world, "part", [10.0, 5.0, 8.0]), fixture: jaw(&world).fixture };
+    assert!(refusal(LocatePart::new(&world, &spec(vec![floor(&world), top], none))).contains("cannot meet face to face"));
     // A non-finite nudge.
-    let nan = LocateOffset {
-        dz: f64::NAN,
-        ..none
-    };
+    let nan = LocateOffset { dz: f64::NAN, ..none };
     assert!(refusal(LocatePart::new(&world, &spec(vec![floor(&world)], nan))).contains("finite"));
     // No mates, too many mates.
     assert!(refusal(LocatePart::new(&world, &spec(vec![], none))).contains("at least one mate"));
@@ -409,81 +272,38 @@ fn degenerate_and_conflicting_picks_are_refused_by_name() {
     s.fixture = "vise".into();
     s.part = "ghost".into();
     assert!(refusal(LocatePart::new(&world, &s)).contains("no model named 'ghost'"));
-    let swapped = Mate {
-        part: floor(&world).fixture,
-        fixture: floor(&world).part,
-    };
-    assert!(
-        refusal(LocatePart::new(&world, &spec(vec![swapped], none))).contains("is not on the part")
-    );
+    let swapped = Mate { part: floor(&world).fixture, fixture: floor(&world).part };
+    assert!(refusal(LocatePart::new(&world, &spec(vec![swapped], none))).contains("is not on the part"));
 }
 
 #[test]
 fn an_offset_into_the_floor_warns_by_name() {
     let (world, _h) = document();
-    let sunk = LocateOffset {
-        dz: -3.0,
-        ..LocateOffset::default()
-    };
-    let c = LocatePart::new(
-        &world,
-        &spec(vec![floor(&world), jaw(&world), stop(&world)], sunk),
-    )
-    .expect("built");
+    let sunk = LocateOffset { dz: -3.0, ..LocateOffset::default() };
+    let c = LocatePart::new(&world, &spec(vec![floor(&world), jaw(&world), stop(&world)], sunk)).expect("built");
     let w = c.warning().expect("the part sinks into the floor");
-    assert!(
-        w.contains("'part' would sit inside the fixture 'vise'"),
-        "{w}"
-    );
-    let clear = LocatePart::new(
-        &world,
-        &spec(
-            vec![floor(&world), jaw(&world), stop(&world)],
-            LocateOffset::default(),
-        ),
-    )
-    .expect("built");
-    assert_eq!(
-        clear.warning(),
-        None,
-        "touching faces are not interpenetration"
-    );
+    assert!(w.contains("'part' would sit inside the fixture 'vise'"), "{w}");
+    let clear = LocatePart::new(&world, &spec(vec![floor(&world), jaw(&world), stop(&world)], LocateOffset::default()))
+        .expect("built");
+    assert_eq!(clear.warning(), None, "touching faces are not interpenetration");
 }
 
 /// The part with its stock and a generated face op in Setup1.
 fn machining_document() -> (World, History) {
     let (world, mut h) = placed([0.0, 0.0, 0.0, 1.0]);
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let b = bounds(&world, "part");
-    let shape = StockShape::Box {
-        dx: b.1[0] - b.0[0],
-        dy: b.1[1] - b.0[1],
-        dz: b.1[2] - b.0[2],
-    };
-    let at = Location {
-        pos: p(0.5 * (b.0[0] + b.1[0]), 0.5 * (b.0[1] + b.1[1]), b.0[2]),
-        ..Location::default()
-    };
+    let shape = StockShape::Box { dx: b.1[0] - b.0[0], dy: b.1[1] - b.0[1], dz: b.1[2] - b.0[2] };
+    let at = Location { pos: p(0.5 * (b.0[0] + b.1[0]), 0.5 * (b.0[1] + b.1[1]), b.0[2]), ..Location::default() };
     h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("tool");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     let top = b.1[2];
     let params = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(top + 25.0),
         cut_z: Height::fixed(top - 0.5),
@@ -494,14 +314,8 @@ fn machining_document() -> (World, History) {
         climb: true,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("op"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generated"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("op"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generated"));
     (world, h)
 }
 
@@ -516,38 +330,13 @@ fn a_located_part_stales_its_setup_ops_and_undo_unstales_them() {
     assert_eq!(status(&world, "Face1"), OpStatus::Ok);
     let stock = camcraft_app::setup::stock_entity_name(&world, Some("Setup1"));
     let stock_before = loc(&world, &stock);
-    h.execute(
-        &world,
-        LocatePart::new(
-            &world,
-            &spec(
-                vec![floor(&world), jaw(&world), stop(&world)],
-                LocateOffset::default(),
-            ),
-        )
-        .expect("located"),
-    );
-    assert_eq!(
-        status(&world, "Face1"),
-        OpStatus::Stale,
-        "the part moved: regenerate"
-    );
-    assert_ne!(
-        loc(&world, &stock),
-        stock_before,
-        "the stock follows the part"
-    );
+    h.execute(&world, LocatePart::new(&world, &spec(vec![floor(&world), jaw(&world), stop(&world)], LocateOffset::default())).expect("located"));
+    assert_eq!(status(&world, "Face1"), OpStatus::Stale, "the part moved: regenerate");
+    assert_ne!(loc(&world, &stock), stock_before, "the stock follows the part");
     let (lo, _) = bounds(&world, &stock);
-    assert!(
-        close(lo, [-1.0, -1.0, 0.0], 1e-9),
-        "the stock sits in the vise with the part: {lo:?}"
-    );
+    assert!(close(lo, [-1.0, -1.0, 0.0], 1e-9), "the stock sits in the vise with the part: {lo:?}");
     h.undo(&world);
-    assert_eq!(
-        status(&world, "Face1"),
-        OpStatus::Ok,
-        "undo restores what the op read"
-    );
+    assert_eq!(status(&world, "Face1"), OpStatus::Ok, "undo restores what the op read");
     assert_eq!(loc(&world, &stock), stock_before);
 }
 
@@ -555,83 +344,36 @@ fn a_located_part_stales_its_setup_ops_and_undo_unstales_them() {
 fn a_located_fixture_is_rejudged_live_and_never_stales_the_path() {
     let (world, mut h) = machining_document();
     // Clear of the part first: the gate finds nothing.
-    let far = Location {
-        pos: p(500.0, 500.0, 0.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        MoveFixture::new(&world, "vise", far).expect("far away"),
-    );
+    let far = Location { pos: p(500.0, 500.0, 0.0), ..Location::default() };
+    h.execute(&world, MoveFixture::new(&world, "vise", far).expect("far away"));
     let found = posting::fixture_findings(&world).expect("judged");
     assert!(found.hits.is_empty(), "nothing near: {:?}", found.hits);
     let boxes_before = fixture::boxes_for(&world, None);
     // The vise comes to the part with its jaw standing above the stock
     // top - the facing pass now runs into it.
     let mates = vec![floor(&world), jaw(&world), stop(&world)];
-    h.execute(
-        &world,
-        LocateFixture::new(&world, &spec(mates, LocateOffset::default())).expect("the vise comes"),
-    );
-    assert_eq!(
-        status(&world, "Face1"),
-        OpStatus::Ok,
-        "steel never stales a toolpath (the live-gate law)"
-    );
-    assert_ne!(
-        fixture::boxes_for(&world, None),
-        boxes_before,
-        "the gate reads the new placement"
-    );
+    h.execute(&world, LocateFixture::new(&world, &spec(mates, LocateOffset::default())).expect("the vise comes"));
+    assert_eq!(status(&world, "Face1"), OpStatus::Ok, "steel never stales a toolpath (the live-gate law)");
+    assert_ne!(fixture::boxes_for(&world, None), boxes_before, "the gate reads the new placement");
     let found = posting::fixture_findings(&world).expect("judged");
-    assert!(
-        !found.hits.is_empty(),
-        "the jaw beside the part is struck by the facing pass"
-    );
+    assert!(!found.hits.is_empty(), "the jaw beside the part is struck by the facing pass");
     h.undo(&world);
-    assert!(
-        posting::fixture_findings(&world)
-            .expect("judged")
-            .hits
-            .is_empty(),
-        "undo: clear again"
-    );
+    assert!(posting::fixture_findings(&world).expect("judged").hits.is_empty(), "undo: clear again");
 }
 
 #[test]
 fn in_a_turned_setup_the_locate_composes_into_its_alignment() {
     let (world, mut h) = document();
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    h.execute(
-        &world,
-        AlignPartToSetup::preset(&world, "Setup1", AlignPreset::TurnZ90).expect("turned"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup1", AlignPreset::TurnZ90).expect("turned"));
     let doc_before = loc(&world, "part");
     let mates = vec![floor(&world), jaw(&world), stop(&world)];
-    h.execute(
-        &world,
-        LocatePart::new(&world, &spec(mates, LocateOffset::default())).expect("located"),
-    );
-    assert_eq!(
-        loc(&world, "part"),
-        doc_before,
-        "the document placement is the other setups' - untouched"
-    );
+    h.execute(&world, LocatePart::new(&world, &spec(mates, LocateOffset::default())).expect("located"));
+    assert_eq!(loc(&world, "part"), doc_before, "the document placement is the other setups' - untouched");
     let e = model::find_by_name(&world, "part").expect("part");
     let b = setup_align::entity_aabb_in(&world, &e, Some("Setup1")).expect("bounds in Setup1");
-    assert!(
-        close([b.min.x, b.min.y, b.min.z], [-1.0, -1.0, 0.0], 1e-9),
-        "{:?}",
-        b.min
-    );
-    assert!(
-        close([b.max.x, b.max.y, b.max.z], [19.0, 9.0, 8.0], 1e-9),
-        "{:?}",
-        b.max
-    );
+    assert!(close([b.min.x, b.min.y, b.min.z], [-1.0, -1.0, 0.0], 1e-9), "{:?}", b.min);
+    assert!(close([b.max.x, b.max.y, b.max.z], [19.0, 9.0, 8.0], 1e-9), "{:?}", b.max);
     h.undo(&world);
     let back = setup_align::stored(&world, "Setup1").expect("still turned");
     assert!(setup_align::preset_of(back.rot) == Some(AlignPreset::TurnZ90));

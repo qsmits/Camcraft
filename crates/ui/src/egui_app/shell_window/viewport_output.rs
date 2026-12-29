@@ -24,9 +24,7 @@ pub(super) fn process(
         return false;
     };
     let (mut commands, screenshots, minimized) = split(root.commands, cfg!(target_os = "windows"));
-    dispatch_minimize(&mut commands, minimized, |value| {
-        direct_minimize(window, value)
-    });
+    dispatch_minimize(&mut commands, minimized, |value| direct_minimize(window, value));
     for callback in screenshots {
         capture.want(
             Request {
@@ -178,30 +176,19 @@ mod tests {
             let (mut native, screenshots, minimized) = split(vec![command.clone()], false);
             assert!(screenshots.is_empty());
             assert!(minimized.is_empty());
-            dispatch_minimize(&mut native, minimized, |_| {
-                panic!("non-Windows must not call Win32")
-            });
-            assert!(
-                matches!((&native[0], &command), (ViewportCommand::Minimized(a), ViewportCommand::Minimized(b)) if a == b)
-                    || matches!((&native[0], &command), (ViewportCommand::Maximized(a), ViewportCommand::Maximized(b)) if a == b)
-                    || matches!((&native[0], &command), (ViewportCommand::Fullscreen(a), ViewportCommand::Fullscreen(b)) if a == b)
-                    || matches!((&native[0], &command), (ViewportCommand::Title(a), ViewportCommand::Title(b)) if a == b)
-                    || matches!(
-                        (&native[0], &command),
-                        (ViewportCommand::Close, ViewportCommand::Close)
-                    )
-            );
+            dispatch_minimize(&mut native, minimized, |_| panic!("non-Windows must not call Win32"));
+            assert!(matches!((&native[0], &command), (ViewportCommand::Minimized(a), ViewportCommand::Minimized(b)) if a == b)
+                || matches!((&native[0], &command), (ViewportCommand::Maximized(a), ViewportCommand::Maximized(b)) if a == b)
+                || matches!((&native[0], &command), (ViewportCommand::Fullscreen(a), ViewportCommand::Fullscreen(b)) if a == b)
+                || matches!((&native[0], &command), (ViewportCommand::Title(a), ViewportCommand::Title(b)) if a == b)
+                || matches!((&native[0], &command), (ViewportCommand::Close, ViewportCommand::Close)));
         }
     }
 
     #[test]
     fn windows_minimize_requeues_failed_direct_calls_for_egui_winit() {
         let (mut native, _, minimized) = split(
-            vec![
-                ViewportCommand::Minimized(true),
-                ViewportCommand::Maximized(true),
-                ViewportCommand::Minimized(false),
-            ],
+            vec![ViewportCommand::Minimized(true), ViewportCommand::Maximized(true), ViewportCommand::Minimized(false)],
             true,
         );
         let mut tried = Vec::new();
@@ -210,30 +197,18 @@ mod tests {
             !value
         });
         assert_eq!(tried, [true, false]);
-        assert!(matches!(
-            native.as_slice(),
-            [
-                ViewportCommand::Maximized(true),
-                ViewportCommand::Minimized(true)
-            ]
-        ));
+        assert!(matches!(native.as_slice(), [ViewportCommand::Maximized(true), ViewportCommand::Minimized(true)]));
     }
 
     #[test]
     fn screenshot_commands_remain_separate_from_native_viewport_commands() {
         let callback = egui::ScreenshotCallback::new(|_| {});
         let (native, screenshots, minimized) = split(
-            vec![
-                ViewportCommand::Screenshot(callback.clone()),
-                ViewportCommand::Minimized(true),
-            ],
+            vec![ViewportCommand::Screenshot(callback.clone()), ViewportCommand::Minimized(true)],
             false,
         );
         assert_eq!(screenshots, [callback]);
         assert!(minimized.is_empty());
-        assert!(matches!(
-            native.as_slice(),
-            [ViewportCommand::Minimized(true)]
-        ));
+        assert!(matches!(native.as_slice(), [ViewportCommand::Minimized(true)]));
     }
 }

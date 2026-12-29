@@ -68,9 +68,7 @@ pub(in crate::egui_app) struct RowDrawn {
 impl RowDrawn {
     /// The group of `key`, if its label is drawn.
     pub(in crate::egui_app) fn group_of(&self, key: MenuKey) -> Option<&GroupDrawn> {
-        self.groups
-            .iter()
-            .find(|g| g.key == key && g.label.is_some())
+        self.groups.iter().find(|g| g.key == key && g.label.is_some())
     }
 }
 
@@ -78,8 +76,7 @@ impl RowDrawn {
 const FIXED_OPEN: egui::Id = egui::Id::NULL;
 
 pub(in crate::egui_app) fn any_fixed_open(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<(u64, bool)>(FIXED_OPEN.with("camcraft-ribbon-fixed-open")))
-        .is_some_and(|(_, open)| open)
+    ctx.data(|d| d.get_temp::<(u64, bool)>(FIXED_OPEN.with("camcraft-ribbon-fixed-open"))).is_some_and(|(_, open)| open)
 }
 
 pub(super) fn key_of(g: &Group) -> MenuKey {
@@ -116,11 +113,7 @@ pub(in crate::egui_app) fn group_name(title: &str) -> String {
 /// arrow where the button opens a menu.
 pub(super) fn width_of(painter: &egui::Painter, c: Cmd) -> f32 {
     let w = kit::button_width(painter, &text_of(c));
-    if matches!(c, Cmd::More(_) | Cmd::Run) {
-        w + ARROW_W
-    } else {
-        w
-    }
+    if matches!(c, Cmd::More(_) | Cmd::Run) { w + ARROW_W } else { w }
 }
 
 /// The caption of `g` and the least width of a group that shows it whole. A
@@ -128,26 +121,14 @@ pub(super) fn width_of(painter: &egui::Painter, c: Cmd) -> f32 {
 fn caption(painter: &egui::Painter, g: &Group) -> (Cow<'static, str>, f32) {
     /// The most of a setup's name that the caption shows.
     const NAME_CHARS: usize = 18;
-    let Some((name, tail)) = &g.caption else {
-        return (Cow::Borrowed(g.title), 0.0);
-    };
+    let Some((name, tail)) = &g.caption else { return (Cow::Borrowed(g.title), 0.0) };
     let text = if name.chars().count() > NAME_CHARS {
-        format!(
-            "{}\u{2026}{tail}",
-            name.chars().take(NAME_CHARS).collect::<String>().trim_end()
-        )
+        format!("{}\u{2026}{tail}", name.chars().take(NAME_CHARS).collect::<String>().trim_end())
     } else {
         format!("{name}{tail}")
     };
     let kt = solidcraft_theme::Tokens::get();
-    let w = painter
-        .layout_no_wrap(
-            text.clone(),
-            egui::FontId::proportional(kt.font_caption),
-            kt.text_dim,
-        )
-        .size()
-        .x;
+    let w = painter.layout_no_wrap(text.clone(), egui::FontId::proportional(kt.font_caption), kt.text_dim).size().x;
     // The label's inset (4) at each side, and its arrow.
     (Cow::Owned(text), w + 8.0 + 2.0 * ARROW_W)
 }
@@ -165,24 +146,14 @@ pub(super) fn widths_of(painter: &egui::Painter, g: &Group) -> Vec<f32> {
 
 /// Draw `plan` in `rect` with the kit row, run what was chosen, and report
 /// where everything went.
-pub(in crate::egui_app) fn row(
-    ui: &mut Ui,
-    state: &mut State,
-    pal: &Tokens,
-    icons: Option<&IconSet>,
-    base: egui::Id,
-    rect: Rect,
-    plan: &[Group],
-) -> RowDrawn {
+pub(in crate::egui_app) fn row(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>, base: egui::Id, rect: Rect, plan: &[Group]) -> RowDrawn {
     let accent = super::mode_button::accent();
     let open_fixed_title = open_fixed(ui, base);
     // Several rows can draw in one pass: an open menu of any of them counts.
     let pass = ui.ctx().cumulative_pass_nr();
     ui.data_mut(|d| {
         let key = FIXED_OPEN.with("camcraft-ribbon-fixed-open");
-        let earlier = d
-            .get_temp::<(u64, bool)>(key)
-            .is_some_and(|(p, open)| p == pass && open);
+        let earlier = d.get_temp::<(u64, bool)>(key).is_some_and(|(p, open)| p == pass && open);
         d.insert_temp(key, (pass, earlier || open_fixed_title.is_some()));
     });
     // Fixed commands borrow the table's strings. Only registry commands
@@ -229,19 +200,12 @@ pub(in crate::egui_app) fn row(
                     name,
                     // The PNG glyph is painted after the row.
                     icon: "",
-                    size: kit::ButtonSize {
-                        width,
-                        min_width: kit::BUTTON_MIN_WIDTH.min(width),
-                    },
+                    size: kit::ButtonSize { width, min_width: kit::BUTTON_MIN_WIDTH.min(width) },
                     enabled: enabled(*c, state),
                     planned: false,
                     pressed: !checkable(*c) && toggled(*c, state),
                     exit: false,
-                    split: (*c == Cmd::Run).then_some(kit::Split {
-                        key: GENERATE_KEY,
-                        title: text,
-                        name: GENERATE_MENU_NAME,
-                    }),
+                    split: (*c == Cmd::Run).then_some(kit::Split { key: GENERATE_KEY, title: text, name: GENERATE_MENU_NAME }),
                     app_paints: checkable(*c),
                     covers: &[],
                 })
@@ -277,24 +241,12 @@ pub(in crate::egui_app) fn row(
         handles: KIT_HANDLES,
     };
     // The kit asks for a group's rows only when the overflow menu is open.
-    let out = kit::show(ui, &row, rect, &mut |gi| {
-        Some(
-            plan.get(gi)?
-                .menu
-                .iter()
-                .map(|c| overflow_item(*c, state))
-                .collect(),
-        )
-    });
+    let out = kit::show(ui, &row, rect, &mut |gi| Some(plan.get(gi)?.menu.iter().map(|c| overflow_item(*c, state)).collect()));
     drop(row);
     let mut drawn = RowDrawn::default();
     let mut deferred = Vec::new();
     for b in out.buttons {
-        let Some(c) = plan
-            .get(b.group)
-            .and_then(|g| g.cells.get(b.index))
-            .copied()
-        else {
+        let Some(c) = plan.get(b.group).and_then(|g| g.cells.get(b.index)).copied() else {
             diag_warn!("ribbon: the kit drew a button the plan does not hold");
             continue;
         };
@@ -310,8 +262,7 @@ pub(in crate::egui_app) fn row(
             follow_gate(c, state);
         }
         let tip = tip_of(c, state);
-        ui.ctx()
-            .accesskit_node_builder(b.response.id, |n| n.set_description(tip.as_str()));
+        ui.ctx().accesskit_node_builder(b.response.id, |n| n.set_description(tip.as_str()));
         if let Some(d) = b.deferred {
             let look = kit::DeferredLook {
                 id: id_of(c),
@@ -328,42 +279,27 @@ pub(in crate::egui_app) fn row(
             deferred.push((d, look));
         }
         // The kit gates the action but keeps the response hoverable.
-        b.response.on_hover_ui(|ui| {
-            ui.label(tip.as_str());
-        });
+        b.response.on_hover_ui(|ui| { ui.label(tip.as_str()); });
         if let Some(half) = b.split {
             generate_menu(ui, state, &half);
         }
-        drawn.cells.push(Cell {
-            cmd: c,
-            rect: b.whole,
-        });
+        drawn.cells.push(Cell { cmd: c, rect: b.whole });
     }
     kit::paint_deferred(ui, deferred, "camcraft:ribbon");
     for (gi, g) in plan.iter().enumerate() {
         let placed = out.groups.iter().find(|o| o.group == gi);
         if let Some(o) = placed {
             let name = group_name(g.title);
-            o.label_response
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            o.label_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
         } else {
             drawn.more = true;
         }
-        let more = drawn
-            .cells
-            .iter()
-            .find(|c| g.section.is_some_and(|s| c.cmd == Cmd::More(s)))
-            .map(|c| c.rect);
+        let more = drawn.cells.iter().find(|c| g.section.is_some_and(|s| c.cmd == Cmd::More(s))).map(|c| c.rect);
         drawn.groups.push(GroupDrawn {
             title: g.title,
             key: key_of(g),
             cmds: g.menu.clone(),
-            rest: g
-                .menu
-                .iter()
-                .copied()
-                .filter(|c| !drawn.cells.iter().any(|x| x.cmd == *c))
-                .collect(),
+            rest: g.menu.iter().copied().filter(|c| !drawn.cells.iter().any(|x| x.cmd == *c)).collect(),
             rect: placed.map(|o| o.rect),
             label: placed.map(|o| o.label),
             more,
@@ -380,15 +316,8 @@ fn paint_glyph(ui: &Ui, pal: &Tokens, icons: Option<&IconSet>, c: Cmd, whole: Re
     let Some(tex) = icon_of(c).and_then(|i| icons.and_then(|s| s.texture(i))) else {
         return;
     };
-    let r = Rect::from_center_size(
-        egui::Pos2::new(whole.center().x, whole.top() + ICON_TOP),
-        Vec2::splat(ICON_PX),
-    );
-    let ink = if en {
-        pal.ribbon_ink
-    } else {
-        pal.ribbon_ink.gamma_multiply(0.35)
-    };
+    let r = Rect::from_center_size(egui::Pos2::new(whole.center().x, whole.top() + ICON_TOP), Vec2::splat(ICON_PX));
+    let ink = if en { pal.ribbon_ink } else { pal.ribbon_ink.gamma_multiply(0.35) };
     ui.painter().image(tex.id(), r, UV_FULL, ink);
 }
 
@@ -402,9 +331,5 @@ fn paint_more(ui: &Ui, pal: &Tokens, whole: Rect) {
     let kt = solidcraft_theme::Tokens::get();
     let word = kit::button_galley(p, MORE_DOOR, whole.width(), kt.text).size();
     let y = kit::label_top(whole, word.y) + word.y / 2.0;
-    kit::dropdown_arrow(
-        p,
-        egui::Pos2::new(whole.center().x + word.x / 2.0 + 7.0, y),
-        kt.text_dim,
-    );
+    kit::dropdown_arrow(p, egui::Pos2::new(whole.center().x + word.x / 2.0 + 7.0, y), kt.text_dim);
 }

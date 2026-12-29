@@ -6,7 +6,7 @@
 
 use super::*;
 use camcraft_app::mcp::{Inbox, Request};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::sync::mpsc::{Receiver, Sender};
 
 struct Rig {
@@ -22,11 +22,7 @@ impl Rig {
             .build_ui_state(frame, ShellUi::blank());
         let (tx, inbox) = Inbox::channel();
         harness.state_mut().state.ui_link = Some(inbox);
-        Self {
-            harness,
-            tx,
-            next_id: 1,
-        }
+        Self { harness, tx, next_id: 1 }
     }
 
     fn send(&mut self, tool: &str, args: &Value) -> Receiver<Option<String>> {
@@ -48,44 +44,24 @@ impl Rig {
     }
 
     fn pending_target(&self) -> Option<String> {
-        self.harness
-            .state()
-            .state
-            .live_approval
-            .pending()
-            .and_then(|r| r.target())
-            .map(str::to_owned)
+        self.harness.state().state.live_approval.pending().and_then(|r| r.target()).map(str::to_owned)
     }
 }
 
 fn reply_text(rx: &Receiver<Option<String>>) -> String {
-    let reply = rx
-        .try_recv()
-        .expect("the window answered")
-        .expect("a reply line");
+    let reply = rx.try_recv().expect("the window answered").expect("a reply line");
     let reply: Value = serde_json::from_str(&reply).expect("json");
-    reply["result"]["content"][0]["text"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned()
+    reply["result"]["content"][0]["text"].as_str().unwrap_or_default().to_owned()
 }
 
 fn target(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft-7033-{}-{name}.camproj",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft-7033-{}-{name}.camproj", std::process::id()))
 }
 
 /// The path as the request shows it: its existing folder resolved by the system.
 fn shown(path: &std::path::Path) -> String {
-    let dir = path
-        .parent()
-        .and_then(|d| std::fs::canonicalize(d).ok())
-        .unwrap_or_default();
-    dir.join(path.file_name().unwrap_or_default())
-        .display()
-        .to_string()
+    let dir = path.parent().and_then(|d| std::fs::canonicalize(d).ok()).unwrap_or_default();
+    dir.join(path.file_name().unwrap_or_default()).display().to_string()
 }
 
 #[test]
@@ -94,21 +70,12 @@ fn a_refused_live_save_tells_the_caller_that_approval_is_pending_in_the_window()
     let _ = std::fs::remove_file(&path);
     let mut rig = Rig::new();
     let text = rig.call("save_project", &json!({ "path": path }));
-    assert!(
-        text.contains("approval pending"),
-        "the caller learns what is open: {text}"
-    );
+    assert!(text.contains("approval pending"), "the caller learns what is open: {text}");
     assert!(text.contains("in the CamCraft window"), "{text}");
     assert!(text.contains("\"Approve save_project?\""), "{text}");
-    assert!(
-        text.contains(&shown(&path)),
-        "the answer names the exact path: {text}"
-    );
+    assert!(text.contains(&shown(&path)), "the answer names the exact path: {text}");
     assert!(text.contains("Nothing was written"), "{text}");
-    assert!(
-        text.contains("Approve it there, then send the same call again with the same arguments"),
-        "{text}"
-    );
+    assert!(text.contains("Approve it there, then send the same call again with the same arguments"), "{text}");
     assert!(
         text.contains(&format!(
             "covers that one call and expires after {} s",
@@ -116,20 +83,14 @@ fn a_refused_live_save_tells_the_caller_that_approval_is_pending_in_the_window()
         )),
         "{text}"
     );
-    assert!(
-        !path.exists(),
-        "nothing is written before the operator answers"
-    );
+    assert!(!path.exists(), "nothing is written before the operator answers");
 }
 
 #[test]
 fn the_window_shows_the_exact_path_with_approve_and_refuse() {
     let path = target("shown");
     let mut rig = Rig::new();
-    assert!(
-        rig.harness.query_by_label("Approve").is_none(),
-        "no request, no prompt"
-    );
+    assert!(rig.harness.query_by_label("Approve").is_none(), "no request, no prompt");
     rig.call("save_project", &json!({ "path": path }));
     let h = &rig.harness;
     h.get_by_label("Approve");
@@ -138,10 +99,7 @@ fn the_window_shows_the_exact_path_with_approve_and_refuse() {
     h.get_by_label(&format!("Path: {}", shown(&path)));
     h.get_by_label("Document: not saved yet");
     assert_eq!(rig.pending_target(), Some(shown(&path)));
-    assert_eq!(
-        h.state().state.status,
-        "agent: a call waits for your approval"
-    );
+    assert_eq!(h.state().state.status, "agent: a call waits for your approval");
     assert!(!path.exists());
 }
 
@@ -158,18 +116,11 @@ fn the_click_approves_one_repeat_of_that_call_and_the_caller_cannot_click() {
     }
     rig.harness.get_by_label("Approve").click();
     rig.harness.run();
-    assert!(
-        rig.harness.query_by_label("Approve").is_none(),
-        "the prompt is answered"
-    );
-    assert!(
-        !path.exists(),
-        "the click alone writes nothing: the caller repeats the call"
-    );
+    assert!(rig.harness.query_by_label("Approve").is_none(), "the prompt is answered");
+    assert!(!path.exists(), "the click alone writes nothing: the caller repeats the call");
     let rx = rig.send("save_project", &args);
     rig.harness.run();
-    let reply: Value =
-        serde_json::from_str(&rx.try_recv().expect("answer").expect("line")).expect("json");
+    let reply: Value = serde_json::from_str(&rx.try_recv().expect("answer").expect("line")).expect("json");
     assert_eq!(reply["result"]["isError"], json!(false), "{reply}");
     assert!(path.exists(), "the approved call wrote the exact path");
     // A replay of the same call asks again and writes nothing new.
@@ -187,24 +138,15 @@ fn two_queued_requests_show_one_at_a_time_and_the_click_goes_to_the_shown_one() 
     let mut rig = Rig::new();
     rig.call("save_project", &json!({ "path": one }));
     let text = rig.call("post", &json!({ "output": two }));
-    assert!(
-        text.contains("another approval request (save_project) waits"),
-        "{text}"
-    );
+    assert!(text.contains("another approval request (save_project) waits"), "{text}");
     rig.harness.get_by_label(&format!("Path: {}", shown(&one)));
-    assert!(
-        rig.harness.query_by_label("Operation: post").is_none(),
-        "the second call is not shown"
-    );
+    assert!(rig.harness.query_by_label("Operation: post").is_none(), "the second call is not shown");
     rig.harness.get_by_label("Approve").click();
     rig.harness.run();
     rig.call("save_project", &json!({ "path": one }));
     assert!(one.exists(), "the shown call ran");
     let text = rig.call("post", &json!({ "output": two }));
-    assert!(
-        text.contains("post: approval pending"),
-        "the second call asks only now: {text}"
-    );
+    assert!(text.contains("post: approval pending"), "the second call asks only now: {text}");
     rig.harness.get_by_label("Operation: post");
     assert!(!two.exists());
     let _ = std::fs::remove_file(&one);
@@ -218,10 +160,7 @@ fn a_click_in_the_frame_a_new_request_appears_answers_nothing() {
     let approve = rig.harness.get_by_label("Approve").rect().center();
     rig.harness.get_by_label("Refuse").click();
     rig.harness.step();
-    assert!(
-        rig.harness.state().state.live_approval.pending().is_none(),
-        "A was refused"
-    );
+    assert!(rig.harness.state().state.live_approval.pending().is_none(), "A was refused");
     // B arrives in the very next frame, under the operator's next click.
     rig.send("save_project", &json!({ "path": two }));
     let events = &mut rig.harness.input_mut().events;
@@ -236,16 +175,9 @@ fn a_click_in_the_frame_a_new_request_appears_answers_nothing() {
     }
     rig.harness.step();
     rig.harness.run();
-    assert_eq!(
-        rig.pending_target(),
-        Some(shown(&two)),
-        "B still waits: the click was aimed at A"
-    );
+    assert_eq!(rig.pending_target(), Some(shown(&two)), "B still waits: the click was aimed at A");
     let text = rig.call("save_project", &json!({ "path": two }));
-    assert!(
-        text.contains("approval pending"),
-        "nothing was granted: {text}"
-    );
+    assert!(text.contains("approval pending"), "nothing was granted: {text}");
     assert!(!two.exists());
 }
 
@@ -259,10 +191,7 @@ fn escape_answers_only_the_prompt_on_top_and_a_held_save_stays() {
     rig.harness.key_press(egui::Key::Escape);
     rig.harness.run();
     let st = &rig.harness.state().state;
-    assert!(
-        st.live_approval.pending().is_none(),
-        "Escape refused the visible approval"
-    );
+    assert!(st.live_approval.pending().is_none(), "Escape refused the visible approval");
     assert!(st.save_guard.held.is_some(), "the held Save under it stays");
     let text = rig.call("save_project", &json!({ "path": path }));
     assert!(text.contains("the operator refused this request"), "{text}");
@@ -278,10 +207,7 @@ fn approve_works_while_a_prompt_under_it_is_open() {
     rig.call("save_project", &json!({ "path": path }));
     rig.harness.get_by_label("Approve").click();
     rig.harness.run();
-    assert!(
-        rig.harness.state().state.live_approval.pending().is_none(),
-        "the visible prompt took the click"
-    );
+    assert!(rig.harness.state().state.live_approval.pending().is_none(), "the visible prompt took the click");
     rig.call("save_project", &json!({ "path": path }));
     assert!(path.exists(), "the approved call ran");
     let _ = std::fs::remove_file(&path);
@@ -294,37 +220,16 @@ fn with_the_unsaved_prompt_open_the_caller_learns_that_no_request_is_pending() {
     rig.harness.state_mut().state.unsaved_prompt = Some(crate::state::CommandKind::NewDocument);
     rig.harness.run();
     let text = rig.call("save_project", &json!({ "path": path }));
-    assert!(
-        text.contains("approval unavailable") && text.contains("File > Save As"),
-        "{text}"
-    );
-    assert!(
-        text.contains("Close the open CamCraft dialog first, then retry"),
-        "{text}"
-    );
-    assert!(
-        !text.contains("waiting for approval in the CamCraft window"),
-        "{text}"
-    );
+    assert!(text.contains("approval unavailable") && text.contains("File > Save As"), "{text}");
+    assert!(text.contains("Close the open CamCraft dialog first, then retry"), "{text}");
+    assert!(!text.contains("waiting for approval in the CamCraft window"), "{text}");
     assert!(!text.contains("\"Approve save_project?\""), "{text}");
     assert!(rig.harness.state().state.live_approval.pending().is_none());
 
-    let import_text = rig.call(
-        "import_model",
-        &json!({ "path": target("model").with_extension("step") }),
-    );
-    assert!(
-        import_text.contains("approval unavailable"),
-        "{import_text}"
-    );
-    assert!(
-        import_text.contains("Close the open CamCraft dialog first, then retry"),
-        "{import_text}"
-    );
-    assert!(
-        !import_text.contains("waiting for approval in the CamCraft window"),
-        "{import_text}"
-    );
+    let import_text = rig.call("import_model", &json!({ "path": target("model").with_extension("step") }));
+    assert!(import_text.contains("approval unavailable"), "{import_text}");
+    assert!(import_text.contains("Close the open CamCraft dialog first, then retry"), "{import_text}");
+    assert!(!import_text.contains("waiting for approval in the CamCraft window"), "{import_text}");
     assert!(rig.harness.state().state.live_approval.pending().is_none());
 }
 
@@ -337,17 +242,10 @@ fn file_new_ends_the_approval_of_an_unsaved_document() {
     rig.call("save_project", &args);
     rig.harness.get_by_label("Approve").click();
     rig.harness.run();
-    rig.harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(crate::state::CommandKind::NewDocument);
+    rig.harness.state_mut().state.pending.push_back(crate::state::CommandKind::NewDocument);
     rig.harness.run();
     let text = rig.call("save_project", &args);
-    assert!(
-        text.contains("approval pending"),
-        "the new document needs its own approval: {text}"
-    );
+    assert!(text.contains("approval pending"), "the new document needs its own approval: {text}");
     assert!(!path.exists());
 }
 
@@ -358,10 +256,7 @@ fn the_window_drops_a_request_of_another_document_without_a_new_call() {
     rig.harness.get_by_label("Approve");
     rig.harness.state_mut().state.project_path = Some(target("other-doc"));
     rig.harness.run();
-    assert!(
-        rig.harness.query_by_label("Approve").is_none(),
-        "the stale request left the window"
-    );
+    assert!(rig.harness.query_by_label("Approve").is_none(), "the stale request left the window");
     assert!(rig.harness.state().state.live_approval.pending().is_none());
 }
 
@@ -378,38 +273,24 @@ fn refuse_and_escape_write_nothing_and_the_caller_is_told() {
             rig.harness.get_by_label("Refuse").click();
         }
         rig.harness.run();
-        assert!(
-            rig.harness.query_by_label("Approve").is_none(),
-            "the prompt is answered"
-        );
+        assert!(rig.harness.query_by_label("Approve").is_none(), "the prompt is answered");
         let text = rig.call("save_project", &args);
-        assert!(
-            text.contains("the operator refused this request"),
-            "escape={escape}: {text}"
-        );
+        assert!(text.contains("the operator refused this request"), "escape={escape}: {text}");
         assert!(!path.exists(), "escape={escape}: a refusal writes nothing");
     }
 }
 
 #[test]
 fn an_approved_call_still_meets_the_tools_own_refusals() {
-    let path = std::env::temp_dir()
-        .join(format!("camcraft-7033-{}-missing-dir", std::process::id()))
-        .join("x.camproj");
+    let path = std::env::temp_dir().join(format!("camcraft-7033-{}-missing-dir", std::process::id())).join("x.camproj");
     let args = json!({ "path": path });
     let mut rig = Rig::new();
     rig.call("save_project", &args);
     rig.harness.get_by_label("Approve").click();
     rig.harness.run();
     let text = rig.call("save_project", &args);
-    assert!(
-        !text.contains("approval pending"),
-        "the approval was used: {text}"
-    );
-    assert!(
-        !text.is_empty() && !path.exists(),
-        "the save refused by name and wrote nothing: {text}"
-    );
+    assert!(!text.contains("approval pending"), "the approval was used: {text}");
+    assert!(!text.is_empty() && !path.exists(), "the save refused by name and wrote nothing: {text}");
 }
 
 #[test]
@@ -437,11 +318,8 @@ fn live_mcp_post_does_not_publish_while_a_window_post_checks() {
     st.ui_link = Some(inbox);
     let (release, hold) = std::sync::mpsc::channel::<()>();
     st.post_jobs.background = true;
-    st.post_jobs.before = Some(Box::new(move || {
-        let _ = hold.recv();
-    }));
-    st.pending
-        .push_back(CommandKind::PostProgramFile(output.clone()));
+    st.post_jobs.before = Some(Box::new(move || { let _ = hold.recv(); }));
+    st.pending.push_back(CommandKind::PostProgramFile(output.clone()));
     st.drain_actions();
     assert!(st.post_jobs.busy());
     let request = dir.join("mcp.nc");
@@ -451,14 +329,8 @@ fn live_mcp_post_does_not_publish_while_a_window_post_checks() {
             rig.harness.state_mut().state.cancel_post();
         }
         let text = rig.call("post", &args);
-        assert!(
-            text.contains("refused") && text.contains("still running or stopping"),
-            "{text}"
-        );
-        assert!(
-            text.contains("part.nc") && text.contains("mcp.nc"),
-            "{text}"
-        );
+        assert!(text.contains("refused") && text.contains("still running or stopping"), "{text}");
+        assert!(text.contains("part.nc") && text.contains("mcp.nc"), "{text}");
         assert!(!output.exists() && !request.exists());
     }
     drop(release);

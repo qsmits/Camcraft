@@ -18,9 +18,7 @@ use std::borrow::Cow;
 
 use camcraft_app::recent::RecentKind;
 use egui::Ui;
-use solidcraft_ui_kit::start_page::{
-    self, Back, Body, Page, RailEntry, RailItem, Recent, Start, Tile, Tiles,
-};
+use solidcraft_ui_kit::start_page::{self, Back, Body, Page, RailEntry, RailItem, Recent, Start, Tile, Tiles};
 
 use crate::actions;
 use crate::state::{CommandKind, State};
@@ -98,22 +96,8 @@ enum Pick {
 const RAIL_HOME: &str = "start:home";
 
 /// The kit's tile for one action.
-fn tile(
-    id: &'static str,
-    icon: &'static str,
-    title: &'static str,
-    hint: &'static str,
-    primary: bool,
-    chosen: Pick,
-) -> Tile<'static, Pick> {
-    Tile {
-        id: id.into(),
-        icon: icon.into(),
-        title: title.into(),
-        hint: hint.into(),
-        primary,
-        chosen,
-    }
+fn tile(id: &'static str, icon: &'static str, title: &'static str, hint: &'static str, primary: bool, chosen: Pick) -> Tile<'static, Pick> {
+    Tile { id: id.into(), icon: icon.into(), title: title.into(), hint: hint.into(), primary, chosen }
 }
 
 /// Whether Escape is the Back row's key now. Not while Open's
@@ -147,39 +131,16 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
             menu: Vec::new(),
         })
         .collect();
-    let document = state
-        .project_path
-        .as_deref()
-        .and_then(|p| p.file_name())
-        .map_or_else(
-            || "Untitled".to_owned(),
-            |n| n.to_string_lossy().into_owned(),
-        );
+    let document = state.project_path.as_deref().and_then(|p| p.file_name()).map_or_else(|| "Untitled".to_owned(), |n| n.to_string_lossy().into_owned());
     let tip = super::tips::start_tip_text(state, ui.ctx());
     let page = Page {
         id: "start",
         name: TITLE.into(),
         interactive: true,
-        back: Some(Back {
-            template: format!("{BACK} {{name}}").into(),
-            document: document.into(),
-            shortcut: "Esc".into(),
-            chosen: Pick::Back,
-            escape: escape_is_back(state),
-        }),
-        rail: vec![RailItem::Entry(RailEntry {
-            id: RAIL_HOME.into(),
-            label: TITLE.into(),
-            shortcut: "".into(),
-            selected: true,
-            enabled: true,
-            chosen: Pick::Stay,
-        })],
+        back: Some(Back { template: format!("{BACK} {{name}}").into(), document: document.into(), shortcut: "Esc".into(), chosen: Pick::Back, escape: escape_is_back(state) }),
+        rail: vec![RailItem::Entry(RailEntry { id: RAIL_HOME.into(), label: TITLE.into(), shortcut: "".into(), selected: true, enabled: true, chosen: Pick::Stay })],
         title: TITLE.into(),
-        hint: tip.as_deref().map_or(
-            Cow::Borrowed("Open a project or start a new one"),
-            Cow::Borrowed,
-        ),
+        hint: tip.as_deref().map_or(Cow::Borrowed("Open a project or start a new one"), Cow::Borrowed),
         error: None,
         body: Body::Start(Box::new(Start {
             banner: None,
@@ -187,22 +148,8 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
             actions: Tiles {
                 grid: "start_new",
                 tiles: vec![
-                    tile(
-                        "start:open",
-                        "folder",
-                        OPEN,
-                        "Choose a project file",
-                        true,
-                        Pick::Open,
-                    ),
-                    tile(
-                        "start:new",
-                        "new",
-                        NEW,
-                        "Start an empty project",
-                        false,
-                        Pick::New,
-                    ),
+                    tile("start:open", "folder", OPEN, "Choose a project file", true, Pick::Open),
+                    tile("start:new", "new", NEW, "Start an empty project", false, Pick::New),
                 ],
             },
             recent_title: "Recent projects".into(),
@@ -215,9 +162,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State) {
     match start_page::show(ui, page) {
         // The page stays up until the document changes: a refused open
         // or a cancelled unsaved-changes prompt leaves it on screen.
-        Some(Pick::Recent(path)) => state
-            .pending
-            .push_back(CommandKind::OpenRecent(RecentKind::Project, path)),
+        Some(Pick::Recent(path)) => state.pending.push_back(CommandKind::OpenRecent(RecentKind::Project, path)),
         Some(Pick::New) => actions::new_document(state),
         Some(Pick::Open) => actions::open_project(state),
         Some(Pick::Back) => close(state),

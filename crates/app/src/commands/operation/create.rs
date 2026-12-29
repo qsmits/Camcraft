@@ -11,10 +11,7 @@ use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
 
-use super::gates::{
-    area_gate, family_gate, heights_gate, infeed_plan_gate, name_gate, rotary_radial_gate,
-    sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate,
-};
+use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, name_gate, rotary_radial_gate, sinker_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
 
 /// Create an operation entity. Deliberately does not generate: a new
 /// operation reads "never generated" until `GenerateOperation` runs, the
@@ -36,10 +33,7 @@ pub(in crate::commands) type Reordered = Vec<(String, OperationMeta, OperationMe
 /// program position (0..n) and return those changes with the next free
 /// index `n` - so a new op lands last even when an older project's
 /// siblings carry no stored order (their name order is kept, made explicit).
-pub(in crate::commands) fn append_position(
-    world: &World,
-    context: Option<&str>,
-) -> Result<(Reordered, u32), CommandError> {
+pub(in crate::commands) fn append_position(world: &World, context: Option<&str>) -> Result<(Reordered, u32), CommandError> {
     let effective = setup::effective(world, context);
     // #155: the list's Pause / Home entries hold positions too.
     let siblings: Vec<_> = crate::program_entry::sequence(world)
@@ -63,9 +57,7 @@ pub(in crate::commands) fn append_position(
 fn set_metas(world: &World, rows: &Reordered, after: bool) {
     for (name, before, next) in rows {
         if let Some(entity) = model::find_by_name(world, name) {
-            entity
-                .entity_view(world)
-                .set(if after { next.clone() } else { before.clone() });
+            entity.entity_view(world).set(if after { next.clone() } else { before.clone() });
         }
     }
 }
@@ -91,17 +83,7 @@ impl CreateOperation {
         named_entry: bool,
     ) -> Result<Self, CommandError> {
         let setup = crate::setup::active(world);
-        Self::build(
-            world,
-            setup,
-            name,
-            tool,
-            src,
-            params,
-            false,
-            named_entry,
-            None,
-        )
+        Self::build(world, setup, name, tool, src, params, false, named_entry, None)
     }
 
     /// Create an operation bound to an explicit setup (`None` = implicit first
@@ -114,17 +96,7 @@ impl CreateOperation {
         src: SrcRef,
         params: OpParams,
     ) -> Result<Self, CommandError> {
-        Self::build(
-            world,
-            setup.map(str::to_owned),
-            name,
-            tool,
-            src,
-            params,
-            false,
-            false,
-            None,
-        )
+        Self::build(world, setup.map(str::to_owned), name, tool, src, params, false, false, None)
     }
 
     /// Create an operation with an optional per-operation spindle speed override (#5172).
@@ -138,17 +110,7 @@ impl CreateOperation {
         named_entry: bool,
     ) -> Result<Self, CommandError> {
         let setup = crate::setup::active(world);
-        Self::build(
-            world,
-            setup,
-            name,
-            tool,
-            src,
-            params,
-            false,
-            named_entry,
-            spindle_rpm,
-        )
+        Self::build(world, setup, name, tool, src, params, false, named_entry, spindle_rpm)
     }
 
     /// Create a nominal inspection reference. Its empty condition refuses every machining generation.
@@ -160,9 +122,7 @@ impl CreateOperation {
         chain: crate::geometry::sketch_chains::ChainId,
         start: [f64; 2],
     ) -> Result<Self, CommandError> {
-        use crate::operation::{
-            FeatureSel, GeoSel, Height, HeightReference, WireContourOp, WireSide,
-        };
+        use crate::operation::{FeatureSel, GeoSel, Height, HeightReference, WireContourOp, WireSide};
         let src = SrcRef::Selection(vec![GeoSel {
             entity: drawing.into(),
             feature: FeatureSel::SketchChain(chain),
@@ -173,11 +133,8 @@ impl CreateOperation {
             bottom_z: Height::of(HeightReference::BottomOfStock, 0.0),
             side: WireSide::Die,
             picks: crate::path_picks::PathPicks {
-                start: vec![crate::path_picks::PathPick::xy(crate::geo2d::Point2::new(
-                    start[0], start[1],
-                ))],
-                exit: Vec::new(),
-                tabs: Vec::new(),
+                start: vec![crate::path_picks::PathPick::xy(crate::geo2d::Point2::new(start[0], start[1]))],
+                exit: Vec::new(), tabs: Vec::new(),
             },
             tabs: None,
             capture: false,
@@ -220,10 +177,7 @@ impl CreateOperation {
         valid_src(world, setup.as_deref(), &src, &params)?;
         // #1504: a Slot created on picks takes the slot that fills them.
         let params = match &src {
-            SrcRef::Selection(items) => {
-                crate::operation::slot_from_picks(world, setup.as_deref(), &params, items)
-                    .unwrap_or(params)
-            }
+            SrcRef::Selection(items) => crate::operation::slot_from_picks(world, setup.as_deref(), &params, items).unwrap_or(params),
             _ => params,
         };
         // #3863: a 2D Offset created with Inside or Outside takes Arc unless named.
@@ -234,30 +188,15 @@ impl CreateOperation {
             return Err(CommandError::Invalid(why));
         }
         // #6144: a probed rectangle with no size or no room, by name.
-        crate::operation::probe_op::rect_gate(world, &params, tool)
-            .map_err(CommandError::Invalid)?;
+        crate::operation::probe_op::rect_gate(world, &params, tool).map_err(CommandError::Invalid)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
-        if let Some(why) = params
-            .dwell_refusal()
-            .or_else(|| params.fine_bore_refusal())
-            .or_else(|| params.spot_to_refusal())
-            .or_else(|| params.edge_follow_refusal())
-            .or_else(|| params.deep_peck_refusal(crate::units::of(world)))
-            .or_else(|| {
-                params.deep_peck_machine_refusal(crate::part_in_spindle::work_kind(
-                    world,
-                    setup.as_deref(),
-                ))
-            })
-        {
+        if let Some(why) = params.dwell_refusal().or_else(|| params.fine_bore_refusal()).or_else(|| params.spot_to_refusal()).or_else(|| params.edge_follow_refusal()).or_else(|| params.deep_peck_refusal(crate::units::of(world))).or_else(|| params.deep_peck_machine_refusal(crate::part_in_spindle::work_kind(world, setup.as_deref()))) {
             return Err(CommandError::Invalid(why));
         }
         sinker_gate(world, setup.as_deref(), &params)?;
         if !params.is_sane() {
-            return Err(CommandError::Invalid(super::field_refusal::unusable(
-                &params,
-            )));
+            return Err(CommandError::Invalid(super::field_refusal::unusable(&params)));
         }
         // Ordering needs resolved heights, and the world is in hand right
         // here: an operation that would cut upward is refused at creation
@@ -282,15 +221,10 @@ impl CreateOperation {
         // so its first post never asks for a fluid the machine lacks; a stated default wins (#3124).
         let coolant = crate::setup_mount::machine_of(world, setup.as_deref())
             .1
-            .map_or_else(Default::default, |m| {
-                crate::operation::CoolantMode::new_operation_default(&m)
-            });
+            .map_or_else(Default::default, |m| crate::operation::CoolantMode::new_operation_default(&m));
         let cmd = CreateOperation {
             name: name.to_string(),
-            meta: OperationMeta {
-                order: Some(order),
-                ..Default::default()
-            },
+            meta: OperationMeta { order: Some(order), ..Default::default() },
             reordered,
             operation: Operation {
                 tool: tool.to_string(),
@@ -306,8 +240,7 @@ impl CreateOperation {
             },
         };
         if inspection {
-            crate::operation::prepare_inspection(world, &cmd.operation)
-                .map_err(CommandError::Invalid)?;
+            crate::operation::prepare_inspection(world, &cmd.operation).map_err(CommandError::Invalid)?;
         }
         Ok(cmd)
     }
@@ -349,11 +282,7 @@ impl PasteOperation {
         mut operation: Operation,
         needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
-        if let Some(why) =
-            camcraft_tools::tool_name::refusal_of(camcraft_tools::tool_name::Named::Operation, name)
-        {
-            return Err(CommandError::Invalid(why));
-        }
+        if let Some(why) = camcraft_tools::tool_name::refusal_of(camcraft_tools::tool_name::Named::Operation, name) { return Err(CommandError::Invalid(why)); }
         if name.trim().is_empty() || !crate::row_names::is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
@@ -374,9 +303,7 @@ impl PasteOperation {
             return Err(CommandError::Invalid(why));
         }
         if !operation.params.is_sane() {
-            return Err(CommandError::Invalid(
-                "copied operation parameters are not usable".into(),
-            ));
+            return Err(CommandError::Invalid("copied operation parameters are not usable".into()));
         }
         heights_gate(world, context, &operation.src, &operation.params)?;
         // #2774: a rotary height read as a radius must clear the bar.
@@ -386,13 +313,7 @@ impl PasteOperation {
         }
         family_gate(world, context, &operation.params)?;
         tool_gate(world, &operation.params, &operation.tool)?;
-        slot_gate(
-            world,
-            context,
-            &operation.src,
-            &operation.params,
-            &operation.tool,
-        )?;
+        slot_gate(world, context, &operation.src, &operation.params, &operation.tool)?;
         wire_gate(world, context, &operation.tool, &operation.params)?;
         area_gate(world, context, &operation.src, &operation.params)?;
         operation.stamp = None;
@@ -401,11 +322,7 @@ impl PasteOperation {
         Ok(Self {
             name: name.to_owned(),
             operation,
-            meta: OperationMeta {
-                order: Some(order),
-                needs_review,
-                ..Default::default()
-            },
+            meta: OperationMeta { order: Some(order), needs_review, ..Default::default() },
             reordered,
         })
     }
@@ -461,8 +378,7 @@ impl DeleteOperation {
             meta: model::operation_meta_of(world, &entity),
             member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
             failure: crate::operation::failure_of(world, &entity),
-            probe_results: crate::operation::probe_results_of(world, &entity),
-            open: crate::open_feeds::of(world, &entity),
+            probe_results: crate::operation::probe_results_of(world, &entity), open: crate::open_feeds::of(world, &entity),
         })
     }
 }
@@ -491,8 +407,7 @@ impl Command for DeleteOperation {
         let entity = model::spawn(world, &self.name);
         model::set_transform(world, &entity, self.location);
         entity.entity_view(world).set(self.operation.clone());
-        entity.entity_view(world).set(self.meta.clone());
-        crate::open_feeds::set(world, &entity, self.open);
+        entity.entity_view(world).set(self.meta.clone()); crate::open_feeds::set(world, &entity, self.open);
         if let Some(cache) = &self.cache {
             entity.entity_view(world).set(cache.clone());
         }

@@ -4,10 +4,10 @@
 //! Provenance: original schema model over public CNC controller option
 //! handling and RS-274 setup tooling metadata; no vendor template consulted.
 
-use super::PostError;
 use super::cnc::Record;
+use super::PostError;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Number, Value, json};
+use serde_json::{json, Map, Number, Value};
 use std::collections::BTreeMap;
 
 pub use super::options_parse::{
@@ -144,8 +144,7 @@ pub(super) fn program_tools_js(records: &[Record]) -> Result<String, PostError> 
                 {
                     obj.insert(
                         "kind".into(),
-                        kind.as_deref()
-                            .map_or(Value::Null, |k| Value::String(k.to_owned())),
+                        kind.as_deref().map_or(Value::Null, |k| Value::String(k.to_owned())),
                     );
                 }
             }

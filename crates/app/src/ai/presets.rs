@@ -24,34 +24,16 @@ pub struct CloudDefault {
 }
 
 pub const CLOUD_DEFAULTS: &[CloudDefault] = &[
-    CloudDefault {
-        provider: Provider::Anthropic,
-        model: "claude-sonnet-5-5",
-        retired: false,
-    },
-    CloudDefault {
-        provider: Provider::OpenAiChat,
-        model: "gpt-6.2-sol",
-        retired: false,
-    },
-    CloudDefault {
-        provider: Provider::OpenAiResponses,
-        model: "gpt-6.2-sol",
-        retired: false,
-    },
-    CloudDefault {
-        provider: Provider::Gemini,
-        model: "gemini-4-hydrogen",
-        retired: false,
-    },
+    CloudDefault { provider: Provider::Anthropic, model: "claude-sonnet-5-5", retired: false },
+    CloudDefault { provider: Provider::OpenAiChat, model: "gpt-6.2-sol", retired: false },
+    CloudDefault { provider: Provider::OpenAiResponses, model: "gpt-6.2-sol", retired: false },
+    CloudDefault { provider: Provider::Gemini, model: "gemini-4-hydrogen", retired: false },
 ];
 
 /// The one maintained default for this cloud wire format.
 #[must_use]
 pub fn default_model(provider: Provider) -> &'static str {
-    CLOUD_DEFAULTS
-        .iter()
-        .find(|entry| entry.provider == provider)
+    CLOUD_DEFAULTS.iter().find(|entry| entry.provider == provider)
         .map_or("", |entry| entry.model)
 }
 

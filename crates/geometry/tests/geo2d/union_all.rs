@@ -27,11 +27,7 @@ fn union_all_keeps_holes_and_terminates_over_many_disjoint_and_overlapping_loops
 
     let frame = Region::union_all(frame_bars).expect("frame union_all");
     assert_eq!(frame.loops().len(), 2, "frame keeps one outer and one hole");
-    assert!(
-        (frame.area() - 3200.0).abs() < 1e-6,
-        "frame area {}",
-        frame.area()
-    );
+    assert!((frame.area() - 3200.0).abs() < 1e-6, "frame area {}", frame.area());
 
     // 600 disjoint 1x1 squares (> 512): must terminate and sum to 600.0 mm^2.
     let disjoint: Vec<_> = (0..600)
@@ -43,9 +39,5 @@ fn union_all_keeps_holes_and_terminates_over_many_disjoint_and_overlapping_loops
         .collect();
     let grid = Region::union_all(disjoint).expect("disjoint union_all");
     assert_eq!(grid.loops().len(), 600);
-    assert!(
-        (grid.area() - 600.0).abs() < 1e-6,
-        "grid area {}",
-        grid.area()
-    );
+    assert!((grid.area() - 600.0).abs() < 1e-6, "grid area {}", grid.area());
 }

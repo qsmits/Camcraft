@@ -34,18 +34,13 @@ mod setup_operation_names;
 fn saved() -> Value {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(_, t)| t.kind == ToolKind::EndMill)
-        .map(|(_, t)| t)
-        .expect("an end mill");
+    let tool = catalog().into_iter().find(|(_, t)| t.kind == ToolKind::EndMill).map(|(_, t)| t).expect("an end mill");
     h.execute(&world, AddTool::new(&world, "T1", tool).expect("add"));
     // One file for each call: the tests run in parallel, and a shared
     // path lets one test remove the file while another reads it.
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let path =
-        std::env::temp_dir().join(format!("camcraft-1186-{}-{n}.camcraft", std::process::id()));
+    let path = std::env::temp_dir().join(format!("camcraft-1186-{}-{n}.camcraft", std::process::id()));
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
     let _ = std::fs::remove_file(&path);
@@ -73,38 +68,21 @@ fn refusal(edit: impl Fn(&mut Value)) -> String {
 #[test]
 fn a_bad_turning_field_is_refused_by_tool_and_field() {
     let msg = refusal(|t| t["turning"] = json!({ "vc": 0.0, "feed_per_rev": 0.2 }));
-    assert!(
-        msg.contains("tool 'T1': turning surface speed 0 m/min is outside 0..2000 m/min"),
-        "{msg}"
-    );
+    assert!(msg.contains("tool 'T1': turning surface speed 0 m/min is outside 0..2000 m/min"), "{msg}");
     assert!(!msg.contains("ToolDto"), "no debug dump: {msg}");
     let msg = refusal(|t| t["turning"] = json!({ "vc": 150.0, "feed_per_rev": -0.1 }));
-    assert!(
-        msg.contains("tool 'T1': turning feed -0.1 mm/rev is outside"),
-        "{msg}"
-    );
-    let msg =
-        refusal(|t| t["turning"] = json!({ "vc": 150.0, "feed_per_rev": 0.2, "max_rpm": 1.0 }));
-    assert!(
-        msg.contains("tool 'T1': spindle speed")
-            && msg.contains("is over the tool's turning max rpm 1"),
-        "{msg}"
-    );
+    assert!(msg.contains("tool 'T1': turning feed -0.1 mm/rev is outside"), "{msg}");
+    let msg = refusal(|t| t["turning"] = json!({ "vc": 150.0, "feed_per_rev": 0.2, "max_rpm": 1.0 }));
+    assert!(msg.contains("tool 'T1': spindle speed") && msg.contains("is over the tool's turning max rpm 1"), "{msg}");
 }
 
 #[test]
 fn a_bad_milling_field_is_refused_by_tool_and_field() {
     let msg = refusal(|t| t["corner_r"] = json!(100.0));
-    assert!(
-        msg.contains("tool 'T1': corner radius 100 mm is more than half the"),
-        "{msg}"
-    );
+    assert!(msg.contains("tool 'T1': corner radius 100 mm is more than half the"), "{msg}");
     assert!(!msg.contains("ToolDto"), "no debug dump: {msg}");
     let msg = refusal(|t| t["feed"] = json!(0.0));
-    assert!(
-        msg.contains("tool 'T1': feed 0 mm/min must be over 0"),
-        "{msg}"
-    );
+    assert!(msg.contains("tool 'T1': feed 0 mm/min must be over 0"), "{msg}");
 }
 
 #[test]
@@ -118,16 +96,12 @@ fn an_oversize_dovetail_corner_does_not_hide_an_independent_tool_error() {
     tool["shank_len"] = json!(30.0);
     tool["tip_angle"] = json!(60.0);
     tool["corner_r"] = json!(10.0);
-    project::open(&new_world(), &file.to_string())
-        .expect("a dovetail over its corner limit can be repaired");
+    project::open(&new_world(), &file.to_string()).expect("a dovetail over its corner limit can be repaired");
 
     saved_tool(&mut file)["flute_len"] = json!(0.0);
     match project::open(&new_world(), &file.to_string()) {
         Err(ProjectError::Corrupt(msg)) => {
-            assert!(
-                msg.contains("tool 'T1': flute length 0 mm must be over 0"),
-                "{msg}"
-            );
+            assert!(msg.contains("tool 'T1': flute length 0 mm must be over 0"), "{msg}");
         }
         other => panic!("expected a Corrupt refusal, got {other:?}"),
     }
@@ -146,23 +120,16 @@ fn a_dovetail_with_a_wide_neck_opens_held_for_its_rounded_head() {
     tool["corner_r"] = json!(3.0);
 
     let world = new_world();
-    let notes =
-        project::open_noted(&world, &file.to_string()).expect("a repairable dovetail opens");
+    let notes = project::open_noted(&world, &file.to_string()).expect("a repairable dovetail opens");
     assert!(notes.iter().any(|note| {
         note.contains("Tool 'T1' is held")
             && note.contains("3 mm corner radius reaches 4.500 mm up its 60 degree flank, over its 4 mm head height")
     }), "{notes:?}");
 
-    let reopened: Value =
-        serde_json::from_str(&project::save_text(&world).expect("save opened project"))
-            .expect("saved project JSON");
-    let stored = reopened["entities"]
-        .as_array()
-        .expect("entities")
-        .iter()
-        .find(|entity| entity["name"] == "T1")
-        .expect("T1")["tool"]
-        .clone();
+    let reopened: Value = serde_json::from_str(&project::save_text(&world).expect("save opened project"))
+        .expect("saved project JSON");
+    let stored = reopened["entities"].as_array().expect("entities").iter()
+        .find(|entity| entity["name"] == "T1").expect("T1")["tool"].clone();
     for (field, expected) in [
         ("diameter", json!(20.0)),
         ("flute_len", json!(4.0)),
@@ -189,10 +156,7 @@ fn a_dovetail_with_a_neck_over_its_rounded_profile_is_refused() {
 
     match project::open(&new_world(), &file.to_string()) {
         Err(ProjectError::Corrupt(msg)) => {
-            assert!(
-                msg.contains("19.657 mm at 4 mm height") && msg.contains("under its 19.8 mm neck"),
-                "{msg}"
-            );
+            assert!(msg.contains("19.657 mm at 4 mm height") && msg.contains("under its 19.8 mm neck"), "{msg}");
         }
         other => panic!("expected a Corrupt refusal for the stored neck, got {other:?}"),
     }
@@ -226,14 +190,10 @@ fn a_finite_oversize_dovetail_corner_uses_the_strict_diameter_limit() {
     tool["tip_angle"] = json!(60.0);
     tool["corner_r"] = json!(1e160);
 
-    let notes = project::open_noted(&new_world(), &file.to_string())
-        .expect("a repairable finite corner opens held");
-    assert!(
-        notes.iter().any(|note| {
-            note.contains("Tool 'T1' is held")
-                && note.contains("corner radius")
-                && note.contains("is more than half the 20 mm diameter")
-        }),
-        "{notes:?}"
-    );
+    let notes = project::open_noted(&new_world(), &file.to_string()).expect("a repairable finite corner opens held");
+    assert!(notes.iter().any(|note| {
+        note.contains("Tool 'T1' is held")
+            && note.contains("corner radius")
+            && note.contains("is more than half the 20 mm diameter")
+    }), "{notes:?}");
 }

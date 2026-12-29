@@ -53,16 +53,9 @@ pub(crate) fn lines(state: &State) -> Vec<[f32; 6]> {
 /// The ruler through `planes`, highest first: an up arrow at the highest
 /// level, then to each lower level a segment in that level's colour that
 /// ends in a down arrow on it.
-fn ruler(
-    planes: &[HeightPlane],
-    frame: Option<&TiltedFrame>,
-    [x, y]: [f64; 2],
-    head: f64,
-) -> Vec<[f32; 6]> {
+fn ruler(planes: &[HeightPlane], frame: Option<&TiltedFrame>, [x, y]: [f64; 2], head: f64) -> Vec<[f32; 6]> {
     let mut out = Vec::new();
-    let point = |dx: f64, dy: f64, z: f64| -> Point3 {
-        crate::height_display::point(frame, x + dx, y + dy, z)
-    };
+    let point = |dx: f64, dy: f64, z: f64| -> Point3 { crate::height_display::point(frame, x + dx, y + dy, z) };
     // Four strokes from the tip, so that a head reads from each side.
     // `back` is the signed Z from the tip to the head's base.
     let arrow = |out: &mut Vec<[f32; 6]>, z: f64, back: f64, rgb: [f32; 3]| {
@@ -74,29 +67,14 @@ fn ruler(
     let Some(top) = planes.first() else {
         return out;
     };
-    let gaps = || {
-        planes
-            .windows(2)
-            .map(|p| p[0].z - p[1].z)
-            .filter(|gap| *gap > SAME_LEVEL)
-    };
+    let gaps = || planes.windows(2).map(|p| p[0].z - p[1].z).filter(|gap| *gap > SAME_LEVEL);
     // Two heads can share the first segment: each keeps to its own half.
-    arrow(
-        &mut out,
-        top.z,
-        -gaps().next().map_or(head, |gap| head.min(gap * 0.5)),
-        top.rgb,
-    );
+    arrow(&mut out, top.z, -gaps().next().map_or(head, |gap| head.min(gap * 0.5)), top.rgb);
     for pair in planes.windows(2) {
         let (from, to) = (&pair[0], &pair[1]);
         let gap = from.z - to.z;
         if gap > SAME_LEVEL {
-            push_line(
-                &mut out,
-                point(0.0, 0.0, from.z),
-                point(0.0, 0.0, to.z),
-                to.rgb,
-            );
+            push_line(&mut out, point(0.0, 0.0, from.z), point(0.0, 0.0, to.z), to.rgb);
             arrow(&mut out, to.z, head.min(gap * 0.5), to.rgb);
         }
     }

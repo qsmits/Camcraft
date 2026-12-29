@@ -19,10 +19,7 @@ use super::declared_over_9073::{Doc, block, disc, posts, refused};
 
 fn own(d: &mut Doc, setup: &str) {
     let w = &d.world;
-    d.history.execute(
-        w,
-        SetSetupStockSource::new(w, setup, StockSource::Own).expect("own"),
-    );
+    d.history.execute(w, SetSetupStockSource::new(w, setup, StockSource::Own).expect("own"));
 }
 
 /// Setup1 with a block that was `was` mm high when Setup2 was made, and is
@@ -56,20 +53,9 @@ fn rest_of_it(d: &mut Doc, third: Option<f64>, y: f64) {
 fn held(what: &str, d: &Doc, origin: &str, mid: &str) {
     let lines = carried_problems(&d.world);
     assert_eq!(lines.len(), 1, "{what}: {lines:?}");
-    assert!(
-        lines[0].contains(&format!(
-            "the stock of setup '{origin}' through setup '{mid}'"
-        )),
-        "{what}: {lines:?}"
-    );
-    let refusal = posting::post_setup_unwritten(&d.world)
-        .map(|_| ())
-        .map_err(|e| format!("{e:?}"))
-        .expect_err(what);
-    assert!(
-        refusal.contains("that material is not carried into"),
-        "{what}: {refusal}"
-    );
+    assert!(lines[0].contains(&format!("the stock of setup '{origin}' through setup '{mid}'")), "{what}: {lines:?}");
+    let refusal = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err(what);
+    assert!(refusal.contains("that material is not carried into"), "{what}: {refusal}");
 }
 
 fn not_held(what: &str, d: &Doc) {
@@ -83,10 +69,7 @@ fn a_middle_block_as_tall_as_an_old_copy_holds_the_post() {
     cut_in(&mut d, "Setup1");
     rest_of_it(&mut d, Some(30.0), 28.0);
     let (hit, warns, _) = d.verdict();
-    assert!(
-        !hit && warns.is_empty(),
-        "no path check sees the block: {warns:?}"
-    );
+    assert!(!hit && warns.is_empty(), "no path check sees the block: {warns:?}");
     held("K1", &d, "Setup1", "Setup3");
 
     let mut d = old_copy(10.0, 10.0);
@@ -134,16 +117,10 @@ fn the_block_of_the_old_copy_stated_again_holds_the_post() {
     takes(&mut d, "Setup4", "Setup3");
     d.add("Disc", "Short", SrcRef::Stock, disc(28.0));
     let (hit, warns, _) = d.verdict();
-    assert!(
-        !hit && warns.is_empty(),
-        "no path check sees the block: {warns:?}"
-    );
+    assert!(!hit && warns.is_empty(), "no path check sees the block: {warns:?}");
     held("the same block stated again", &d, "Setup1", "Setup3");
     let line = carried_problems(&d.world).remove(0);
-    assert!(
-        line.contains("let 'Setup3' take what the setup before it leaves behind"),
-        "{line}"
-    );
+    assert!(line.contains("let 'Setup3' take what the setup before it leaves behind"), "{line}");
 }
 
 /// #9101: a member of a folder with copy 1 off does not cut at its own place, so
@@ -151,28 +128,17 @@ fn the_block_of_the_old_copy_stated_again_holds_the_post() {
 /// in Setup1, or it is in the setup of the copy.
 #[test]
 fn a_member_with_copy_1_off_does_not_hide_the_block() {
-    for (cuts, off) in [
-        (&["Setup1"][..], "InSetup1"),
-        (&["Setup1", "Setup2"], "InSetup2"),
-    ] {
+    for (cuts, off) in [(&["Setup1"][..], "InSetup1"), (&["Setup1", "Setup2"], "InSetup2")] {
         let mut d = old_copy(30.0, 10.0);
         for setup in cuts {
             cut_in(&mut d, setup);
         }
         let w = &d.world;
-        let row = PatternKind::Linear {
-            dir: [1.0, 0.0, 0.0],
-            count: 2,
-            spacing: 200.0,
-        };
-        let folder = CreatePatternFolder::new(w, &row, PatternOrder::ByTool, &[off.to_owned()])
-            .expect("folder");
+        let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 200.0 };
+        let folder = CreatePatternFolder::new(w, &row, PatternOrder::ByTool, &[off.to_owned()]).expect("folder");
         let key = folder.name().to_owned();
         d.history.execute(w, folder);
-        d.history.execute(
-            w,
-            SetPatternInstanceEnabled::new(w, &key, 1, false).expect("copy 1"),
-        );
+        d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, 1, false).expect("copy 1"));
         // #9281: a member is judged at each copy, so its path from before the
         // folder is out of date and holds the post.
         assert!(!d.fresh(off), "copy 1 of {off} off");

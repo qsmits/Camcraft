@@ -19,60 +19,23 @@ use crate::schema::Location;
 use crate::script::{Env, fnum};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool {
-        name: "add_fixture_plate",
-        description: "Place a built-in generic grid (tooling) plate as a fixture of a setup - the active one by default. Its frame's origin is the plate's corner on its TOP face (x along the length, y along the width, the slab below). Grid locations: rows lettered along +Y from A, columns numbered along +X from 1 (A1 nearest the origin corner). Either lay it centred on the machine's table (on_table) or give a position/rotation. Optional overrides in mm, thread, dowel pattern and counterbore. The collision mesh is a solid slab. One undoable step; nonsense figures are refused by name.",
-        schema: s_add,
-        run: add_fixture_plate,
-    },
-    Tool {
-        name: "set_fixture_plate",
-        description: "Change a placed built-in plate's figures (dimensions, thread, dowels, counterbore). The mesh is regenerated and every fixture on it is re-placed at its named location (refused if a location is gone, a fixture would hang off, or a mod vise jaw would reach into the stock); `warning` names a re-placed fixture or the new slab sitting in a part or the stock, or a mod vise jaw lifted off the stock. One undoable step.",
-        schema: s_set,
-        run: set_fixture_plate,
-    },
-    Tool {
-        name: "place_on_plate",
-        description: "Place a fixture (a built-in vise, an imported fixture, another plate) on a plate: at a grid hole (\"C3\": its frame's origin on the hole at the plate top) or on a dowel pair ([\"A1\",\"A3\"]: origin on the first, +X toward the second), turned yaw degrees about the plate's Z. The place is remembered: moving the plate moves it. A rotary subplate goes only on a dowel pair as far apart as its pin bores (#821). Refused by name: an unknown location, a fixture hanging off the plate, a subplate's pins that do not fit. One undoable step.",
-        schema: s_place,
-        run: place_on_plate,
-    },
-    Tool {
-        name: "detect_plate_grid",
-        description: "Make an imported fixture a plate by detecting its hole grid (the Detect holes rule, read in the model's own frame: holes on its Z, an axis-aligned lattice, each hole snapped to its node within 0.05 mm; a plate turned in its model is refused). Refused by name when its holes form no regular grid. clear: true stops it being a plate. One undoable step.",
-        schema: s_detect,
-        run: detect_plate_grid,
-    },
-    Tool {
-        name: "get_plate_grid",
-        description: "Read a plate's grid: pitch, rows and columns, the location names, gaps, the dowel lattice, and the fixtures standing on it.",
-        schema: s_name,
-        run: get_plate_grid,
-    },
+    Tool { name: "add_fixture_plate", description: "Place a built-in generic grid (tooling) plate as a fixture of a setup - the active one by default. Its frame's origin is the plate's corner on its TOP face (x along the length, y along the width, the slab below). Grid locations: rows lettered along +Y from A, columns numbered along +X from 1 (A1 nearest the origin corner). Either lay it centred on the machine's table (on_table) or give a position/rotation. Optional overrides in mm, thread, dowel pattern and counterbore. The collision mesh is a solid slab. One undoable step; nonsense figures are refused by name.", schema: s_add, run: add_fixture_plate },
+    Tool { name: "set_fixture_plate", description: "Change a placed built-in plate's figures (dimensions, thread, dowels, counterbore). The mesh is regenerated and every fixture on it is re-placed at its named location (refused if a location is gone, a fixture would hang off, or a mod vise jaw would reach into the stock); `warning` names a re-placed fixture or the new slab sitting in a part or the stock, or a mod vise jaw lifted off the stock. One undoable step.", schema: s_set, run: set_fixture_plate },
+    Tool { name: "place_on_plate", description: "Place a fixture (a built-in vise, an imported fixture, another plate) on a plate: at a grid hole (\"C3\": its frame's origin on the hole at the plate top) or on a dowel pair ([\"A1\",\"A3\"]: origin on the first, +X toward the second), turned yaw degrees about the plate's Z. The place is remembered: moving the plate moves it. A rotary subplate goes only on a dowel pair as far apart as its pin bores (#821). Refused by name: an unknown location, a fixture hanging off the plate, a subplate's pins that do not fit. One undoable step.", schema: s_place, run: place_on_plate },
+    Tool { name: "detect_plate_grid", description: "Make an imported fixture a plate by detecting its hole grid (the Detect holes rule, read in the model's own frame: holes on its Z, an axis-aligned lattice, each hole snapped to its node within 0.05 mm; a plate turned in its model is refused). Refused by name when its holes form no regular grid. clear: true stops it being a plate. One undoable step.", schema: s_detect, run: detect_plate_grid },
+    Tool { name: "get_plate_grid", description: "Read a plate's grid: pitch, rows and columns, the location names, gaps, the dowel lattice, and the fixtures standing on it.", schema: s_name, run: get_plate_grid },
 ];
 
-const DIMS: [&str; 8] = [
-    "length",
-    "width",
-    "thickness",
-    "pitch_x",
-    "pitch_y",
-    "offset_x",
-    "offset_y",
-    "thread_diameter",
-];
+const DIMS: [&str; 8] = ["length", "width", "thickness", "pitch_x", "pitch_y", "offset_x", "offset_y", "thread_diameter"];
 
 fn num(v: &Value, k: &str) -> Result<f64, String> {
-    v.as_f64()
-        .ok_or_else(|| format!("\"{k}\" must be a number of mm"))
+    v.as_f64().ok_or_else(|| format!("\"{k}\" must be a number of mm"))
 }
 
 /// `p` with every override in `a` applied.
 fn with_overrides(mut p: PlateParams, a: &Map<String, Value>) -> Result<PlateParams, String> {
     if let Some(d) = a.get("dimensions") {
-        let d = d
-            .as_object()
-            .ok_or("\"dimensions\" must be an object of mm lengths")?;
+        let d = d.as_object().ok_or("\"dimensions\" must be an object of mm lengths")?;
         for (k, v) in d {
             let slot = match k.as_str() {
                 "length" => &mut p.length,
@@ -83,38 +46,20 @@ fn with_overrides(mut p: PlateParams, a: &Map<String, Value>) -> Result<PlatePar
                 "offset_x" => &mut p.offset_x,
                 "offset_y" => &mut p.offset_y,
                 "thread_diameter" => &mut p.thread_diameter,
-                other => {
-                    return Err(format!(
-                        "unknown plate dimension \"{other}\" (one of {})",
-                        DIMS.join(", ")
-                    ));
-                }
+                other => return Err(format!("unknown plate dimension \"{other}\" (one of {})", DIMS.join(", "))),
             };
             *slot = num(v, k)?;
         }
     }
     if let Some(t) = a.get("thread") {
-        p.thread = t
-            .as_str()
-            .ok_or("\"thread\" must be a string such as 3/8-16 or M10")?
-            .to_owned();
+        p.thread = t.as_str().ok_or("\"thread\" must be a string such as 3/8-16 or M10")?.to_owned();
     }
     match a.get("dowels") {
         None => {}
         Some(Value::Null | Value::Bool(false)) => p.dowels = None,
         Some(Value::Object(o)) => {
-            let f = |k: &str| {
-                o.get(k)
-                    .ok_or_else(|| format!("dowels needs \"{k}\""))
-                    .and_then(|v| num(v, k))
-            };
-            p.dowels = Some(Dowels {
-                pitch_x: f("pitch_x")?,
-                pitch_y: f("pitch_y")?,
-                offset_x: f("offset_x")?,
-                offset_y: f("offset_y")?,
-                diameter: f("diameter")?,
-            });
+            let f = |k: &str| o.get(k).ok_or_else(|| format!("dowels needs \"{k}\"")).and_then(|v| num(v, k));
+            p.dowels = Some(Dowels { pitch_x: f("pitch_x")?, pitch_y: f("pitch_y")?, offset_x: f("offset_x")?, offset_y: f("offset_y")?, diameter: f("diameter")? });
         }
         Some(_) => return Err("\"dowels\" must be an object or null".into()),
     }
@@ -122,15 +67,8 @@ fn with_overrides(mut p: PlateParams, a: &Map<String, Value>) -> Result<PlatePar
         None => {}
         Some(Value::Null | Value::Bool(false)) => p.counterbore = None,
         Some(Value::Object(o)) => {
-            let f = |k: &str| {
-                o.get(k)
-                    .ok_or_else(|| format!("counterbore needs \"{k}\""))
-                    .and_then(|v| num(v, k))
-            };
-            p.counterbore = Some(Counterbore {
-                diameter: f("diameter")?,
-                depth: f("depth")?,
-            });
+            let f = |k: &str| o.get(k).ok_or_else(|| format!("counterbore needs \"{k}\"")).and_then(|v| num(v, k));
+            p.counterbore = Some(Counterbore { diameter: f("diameter")?, depth: f("depth")? });
         }
         Some(_) => return Err("\"counterbore\" must be an object or null".into()),
     }
@@ -171,13 +109,9 @@ fn add_fixture_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     } else {
         let pos = opt_nums::<3>(a, "position")?.unwrap_or([0.0; 3]);
         let rot = opt_nums::<4>(a, "rotation")?.unwrap_or(IDENTITY_Q);
-        PlatePlacement::At(Location {
-            pos: point(pos),
-            rot,
-        })
+        PlatePlacement::At(Location { pos: point(pos), rot })
     };
-    let cmd = InsertPlate::new(env.session.world(), &params, target.as_deref(), placement)
-        .map_err(cmd_err)?;
+    let cmd = InsertPlate::new(env.session.world(), &params, target.as_deref(), placement).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     let view = cmd.plate().map(plate_view);
     let loc = cmd.location();
@@ -191,18 +125,12 @@ fn add_fixture_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
 
 fn set_fixture_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
-    let current = plate_of(env.session.world(), name)
-        .map_err(cmd_err)?
-        .params
-        .ok_or_else(|| format!("'{name}' is not a built-in plate"))?;
-    let cmd =
-        SetPlate::new(env.session.world(), name, with_overrides(current, a)?).map_err(cmd_err)?;
+    let current = plate_of(env.session.world(), name).map_err(cmd_err)?.params.ok_or_else(|| format!("'{name}' is not a built-in plate"))?;
+    let cmd = SetPlate::new(env.session.world(), name, with_overrides(current, a)?).map_err(cmd_err)?;
     let moved: Vec<String> = cmd.moved().map(str::to_owned).collect();
     let warning = cmd.warning().map(str::to_owned);
     env.session.execute(cmd);
-    let view = plate_of(env.session.world(), name)
-        .ok()
-        .map(|d| plate_view(&d));
+    let view = plate_of(env.session.world(), name).ok().map(|d| plate_view(&d));
     Ok(json!({ "fixture": name, "plate": view, "moved": moved, "warning": warning }))
 }
 
@@ -210,22 +138,12 @@ fn place_on_plate(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
     let name = req_str(a, "fixture")?;
     let plate = req_str(a, "plate")?;
     let at = match (a.get("hole"), a.get("dowels")) {
-        (Some(h), None) => MountAt::Hole(
-            h.as_str()
-                .ok_or("\"hole\" must be a location such as C3")?
-                .to_owned(),
-        ),
+        (Some(h), None) => MountAt::Hole(h.as_str().ok_or("\"hole\" must be a location such as C3")?.to_owned()),
         (None, Some(Value::Array(d))) if d.len() == 2 => {
-            let s = |v: &Value| {
-                v.as_str()
-                    .map(str::to_owned)
-                    .ok_or("\"dowels\" must be two locations such as [\"A1\", \"A3\"]")
-            };
+            let s = |v: &Value| v.as_str().map(str::to_owned).ok_or("\"dowels\" must be two locations such as [\"A1\", \"A3\"]");
             MountAt::Dowels([s(&d[0])?, s(&d[1])?])
         }
-        (None, Some(_)) => {
-            return Err("\"dowels\" must be two locations such as [\"A1\", \"A3\"]".into());
-        }
+        (None, Some(_)) => return Err("\"dowels\" must be two locations such as [\"A1\", \"A3\"]".into()),
         _ => return Err("give \"hole\" or \"dowels\", one of them".into()),
     };
     let yaw = match a.get("yaw") {
@@ -268,15 +186,8 @@ fn get_plate_grid(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
 }
 
 fn overrides_schema() -> Value {
-    let props: Map<String, Value> = DIMS
-        .iter()
-        .map(|d| {
-            (
-                (*d).to_owned(),
-                json!({ "type": "number", "description": "mm" }),
-            )
-        })
-        .collect();
+    let props: Map<String, Value> =
+        DIMS.iter().map(|d| ((*d).to_owned(), json!({ "type": "number", "description": "mm" }))).collect();
     json!({
         "dimensions": { "type": "object", "properties": props, "additionalProperties": false,
             "description": "Override the preset's figures (mm). offset_x/offset_y place A1 from the origin corner." },
@@ -289,8 +200,7 @@ fn overrides_schema() -> Value {
 fn s_add() -> Value {
     let presets: Vec<&str> = plate::PRESETS.iter().map(|s| s.label).collect();
     let mut props = overrides_schema();
-    props["preset"] =
-        json!({ "type": "string", "enum": presets, "description": "The preset plate." });
+    props["preset"] = json!({ "type": "string", "enum": presets, "description": "The preset plate." });
     props["setup"] = json!({ "type": "string", "description": "The declared setup; defaults to the active one." });
     props["on_table"] = json!({ "type": "boolean", "description": "Centre it on the setup machine's table, lying on its top (ignores position/rotation)." });
     props["position"] = json!({ "type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "Where the plate frame's origin goes [x, y, z] mm." });
@@ -328,8 +238,5 @@ fn s_detect() -> Value {
 }
 
 fn s_name() -> Value {
-    obj(
-        json!({ "name": { "type": "string", "description": "A plate fixture's name." } }),
-        &["name"],
-    )
+    obj(json!({ "name": { "type": "string", "description": "A plate fixture's name." } }), &["name"])
 }

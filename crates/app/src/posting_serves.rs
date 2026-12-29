@@ -42,7 +42,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::machine::{Kind, Machine};
-use crate::post::dialect::{WorkVoice, declared_serves, work_voice};
+use crate::post::dialect::{declared_serves, work_voice, WorkVoice};
 
 /// The registry name of a script text, when it is a shipped post's.
 pub(crate) fn registry_name(cps: &str) -> Option<&'static str> {
@@ -61,14 +61,10 @@ fn serves(cps: &str, kind: Kind) -> Result<bool, String> {
     if let Some(kinds) = declared_serves(cps).map_err(|e| format!("post engine: {}", e.shown()))? {
         return Ok(kinds.contains(&kind));
     }
-    if crate::post::js::Script::load(cps)
-        .map_err(|e| format!("post engine: {}", e.shown()))?
-        .voices_wire_edm()
-    {
+    if crate::post::js::Script::load(cps).map_err(|e| format!("post engine: {}", e.shown()))?.voices_wire_edm() {
         return Ok(kind == Kind::WireEdm);
     }
-    let turning = work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?
-        == WorkVoice::WorkSpindle;
+    let turning = work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))? == WorkVoice::WorkSpindle;
     Ok(match kind {
         Kind::Lathe => turning,
         Kind::MillTurn => true,
@@ -82,25 +78,16 @@ fn serves(cps: &str, kind: Kind) -> Result<bool, String> {
 /// The operations of `ops` that turn the work, when `kind` has a work
 /// spindle and `cps` is not a turning dialect: each would be written
 /// for the tool spindle.
-fn unturned<'a>(
-    world: &World,
-    ops: &[&'a str],
-    kind: Kind,
-    cps: &str,
-) -> Result<Vec<&'a str>, String> {
+fn unturned<'a>(world: &World, ops: &[&'a str], kind: Kind, cps: &str) -> Result<Vec<&'a str>, String> {
     if !matches!(kind, Kind::Lathe | Kind::MillTurn)
-        || work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?
-            == WorkVoice::WorkSpindle
+        || work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))? == WorkVoice::WorkSpindle
     {
         return Ok(Vec::new());
     }
     Ok(ops
         .iter()
         .copied()
-        .filter(|name| {
-            crate::model::find_by_name(world, name)
-                .is_some_and(|e| crate::lathe_voice::on_work_spindle(world, &e))
-        })
+        .filter(|name| crate::model::find_by_name(world, name).is_some_and(|e| crate::lathe_voice::on_work_spindle(world, &e)))
         .collect())
 }
 
@@ -120,11 +107,7 @@ pub(super) fn refusal(
     label: Option<&str>,
 ) -> Result<Option<String>, String> {
     let kind = crate::machine::kind(machine.1.as_ref());
-    let who = if setups.iter().all(String::is_empty) {
-        "the setup".to_owned()
-    } else {
-        setups.join(", ")
-    };
+    let who = if setups.iter().all(String::is_empty) { "the setup".to_owned() } else { setups.join(", ") };
     let post = match (registry_name(cps), label) {
         (Some(name), _) => format!("post {name}"),
         (None, Some(path)) => format!("post script {path}"),
@@ -154,10 +137,7 @@ pub(super) fn refusal(
         if registry_name(cps).is_some() {
             String::new()
         } else {
-            format!(
-                " (a script of your own states the kinds it serves: serves = [\"{}\"];)",
-                kind.word()
-            )
+            format!(" (a script of your own states the kinds it serves: serves = [\"{}\"];)", kind.word())
         }
     )))
 }

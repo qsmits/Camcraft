@@ -42,13 +42,9 @@ pub fn read_step_assembly(bytes: &[u8], stop: &CancelToken) -> Result<StepAssemb
         return Err(refused("empty file".into()));
     }
     if bytes.len() > MAX_STEP_BYTES {
-        return Err(refused(format!(
-            "{} bytes is past the {MAX_STEP_BYTES}-byte limit",
-            bytes.len()
-        )));
+        return Err(refused(format!("{} bytes is past the {MAX_STEP_BYTES}-byte limit", bytes.len())));
     }
-    let text =
-        std::str::from_utf8(bytes).map_err(|e| refused(format!("not valid UTF-8 text ({e})")))?;
+    let text = std::str::from_utf8(bytes).map_err(|e| refused(format!("not valid UTF-8 text ({e})")))?;
     let timed_out = |stage| KernelError::TimedOut { op: OP, stage };
     if stop.is_cancelled() {
         return Err(timed_out("before parsing"));
@@ -60,16 +56,9 @@ pub fn read_step_assembly(bytes: &[u8], stop: &CancelToken) -> Result<StepAssemb
         })?;
         // The same unit records that `read_step` reads the structure with.
         crate::step_units_guard::expand_short_names(&mut ex);
-        Ok(StepAssembly::from_structure(
-            &ex,
-            &solidcore_record::step::product::read(&ex),
-        ))
+        Ok(StepAssembly::from_structure(&ex, &solidcore_record::step::product::read(&ex)))
     }));
     guarded.unwrap_or_else(|_| {
-        Err(KernelError::Failed {
-            kernel: NAME,
-            op: OP,
-            detail: "the reader panicked on this file".into(),
-        })
+        Err(KernelError::Failed { kernel: NAME, op: OP, detail: "the reader panicked on this file".into() })
     })
 }

@@ -39,11 +39,7 @@ fn twin(
     unit: usize,
 ) -> Result<Option<(usize, usize)>, CommonLineError> {
     let bad = || invalid("the layout does not agree with itself");
-    let own = layout
-        .parts
-        .get(part)
-        .and_then(|p| p.units.get(unit))
-        .ok_or_else(bad)?;
+    let own = layout.parts.get(part).and_then(|p| p.units.get(unit)).ok_or_else(bad)?;
     let Some(index) = own.line else {
         return Ok(None);
     };
@@ -56,11 +52,7 @@ fn twin(
     } else {
         return Err(bad());
     };
-    let back = layout
-        .parts
-        .get(other.0)
-        .and_then(|p| p.units.get(other.1))
-        .ok_or_else(bad)?;
+    let back = layout.parts.get(other.0).and_then(|p| p.units.get(other.1)).ok_or_else(bad)?;
     if back.line != Some(index) || other.0 == part {
         return Err(bad());
     }
@@ -73,12 +65,7 @@ fn held(layout: &CommonLineLayout, cut: &[Vec<bool>]) -> Result<Vec<bool>, Commo
     let mut links = vec![Vec::new(); layout.parts.len()];
     let mut stack = Vec::new();
     for (p, (part, done)) in layout.parts.iter().zip(cut).enumerate() {
-        for (u, _) in part
-            .units
-            .iter()
-            .enumerate()
-            .filter(|(u, _)| done.get(*u) == Some(&false))
-        {
+        for (u, _) in part.units.iter().enumerate().filter(|(u, _)| done.get(*u) == Some(&false)) {
             match twin(layout, p, u)? {
                 Some((other, _)) => links[p].push(other),
                 None if !held[p] => {
@@ -108,11 +95,7 @@ pub fn validate_common_cut(
     passes: &[CutPass],
 ) -> Result<CutReport, CommonLineError> {
     let count = layout.parts.len();
-    let mut cut: Vec<Vec<bool>> = layout
-        .parts
-        .iter()
-        .map(|p| vec![false; p.units.len()])
-        .collect();
+    let mut cut: Vec<Vec<bool>> = layout.parts.iter().map(|p| vec![false; p.units.len()]).collect();
     let mut free = vec![false; count];
     let mut report = CutReport {
         release_step: vec![0; count],
@@ -131,16 +114,10 @@ pub fn validate_common_cut(
             return Err(invalid(format!("a pass of part {} has no unit", part.id)));
         };
         if pass.units.iter().any(|&u| u >= n) {
-            return Err(invalid(format!(
-                "a pass of part {} names a unit out of range",
-                part.id
-            )));
+            return Err(invalid(format!("a pass of part {} names a unit out of range", part.id)));
         }
         if pass.units.windows(2).any(|w| w[1] != (w[0] + 1) % n) {
-            return Err(invalid(format!(
-                "a pass of part {} is not one continuous run",
-                part.id
-            )));
+            return Err(invalid(format!("a pass of part {} is not one continuous run", part.id)));
         }
         let before = (first + n - 1) % n;
         if cut[pass.part][before] {
@@ -150,10 +127,7 @@ pub fn validate_common_cut(
         }
         for &unit in &pass.units {
             if cut[pass.part][unit] {
-                return Err(CommonLineError::CutTwice {
-                    part: part.id,
-                    unit,
-                });
+                return Err(CommonLineError::CutTwice { part: part.id, unit });
             }
             cut[pass.part][unit] = true;
             report.last_step[pass.part] = report.steps;
@@ -166,11 +140,7 @@ pub fn validate_common_cut(
             // A cut can free only a group that has one of its own parts. While
             // each of them has a unit to the sheet, the full search is not necessary.
             let on_sheet = |p: &usize| {
-                layout.parts[*p]
-                    .units
-                    .iter()
-                    .zip(&cut[*p])
-                    .any(|(u, done)| !done && u.line.is_none())
+                layout.parts[*p].units.iter().zip(&cut[*p]).any(|(u, done)| !done && u.line.is_none())
             };
             if bounded.iter().all(on_sheet) {
                 report.steps += 1;
@@ -186,10 +156,7 @@ pub fn validate_common_cut(
                 // The hold law: a free part has no unit left to cut.
                 if cut[p].contains(&false) {
                     let id = layout.parts[p].id;
-                    return Err(CommonLineError::FreedEarly {
-                        part: id,
-                        step: report.steps,
-                    });
+                    return Err(CommonLineError::FreedEarly { part: id, step: report.steps });
                 }
             }
             report.steps += 1;
@@ -197,10 +164,7 @@ pub fn validate_common_cut(
     }
     for (part, done) in layout.parts.iter().zip(&cut) {
         if let Some(unit) = done.iter().position(|d| !d) {
-            return Err(CommonLineError::Incomplete {
-                part: part.id,
-                unit,
-            });
+            return Err(CommonLineError::Incomplete { part: part.id, unit });
         }
     }
     Ok(report)
@@ -221,11 +185,7 @@ pub fn plan_common_cut(
             .then(a.low_left.x.total_cmp(&b.low_left.x))
             .then(a.id.cmp(&b.id))
     });
-    let mut cut: Vec<Vec<bool>> = layout
-        .parts
-        .iter()
-        .map(|p| vec![false; p.units.len()])
-        .collect();
+    let mut cut: Vec<Vec<bool>> = layout.parts.iter().map(|p| vec![false; p.units.len()]).collect();
     let mut passes = Vec::new();
     for p in order {
         let n = cut[p].len();
@@ -233,9 +193,7 @@ pub fn plan_common_cut(
         let starts: Vec<usize> = match cut[p].iter().position(|done| *done) {
             None if n > 0 => vec![0],
             None => Vec::new(),
-            Some(_) => (0..n)
-                .filter(|&u| !cut[p][u] && cut[p][(u + n - 1) % n])
-                .collect(),
+            Some(_) => (0..n).filter(|&u| !cut[p][u] && cut[p][(u + n - 1) % n]).collect(),
         };
         for start in starts {
             let mut units = Vec::new();

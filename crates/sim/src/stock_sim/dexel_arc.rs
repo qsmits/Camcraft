@@ -99,8 +99,7 @@ impl Atom {
                 // B cos^2 u + 2 C cos u + B >= 0, which only fails
                 // (for cos u below one root in (-1, 0)) when C > B.
                 let (b, c) = (2.0 * rad * rho, r * r - rad * rad - rho * rho);
-                let root = (b > 0.0 && c > b)
-                    .then(|| ((-c + (c * c - b * b).sqrt()) / b).clamp(-1.0, 1.0).acos());
+                let root = (b > 0.0 && c > b).then(|| ((-c + (c * c - b * b).sqrt()) / b).clamp(-1.0, 1.0).acos());
                 [root, None, None]
             }
             Atom::Bull(c) => {
@@ -152,9 +151,7 @@ impl ArcSweep {
         if !(o.x.is_finite() && o.y.is_finite()) {
             return None;
         }
-        let rad = (m.from.x - o.x)
-            .hypot(m.from.y - o.y)
-            .max((m.to.x - o.x).hypot(m.to.y - o.y));
+        let rad = (m.from.x - o.x).hypot(m.from.y - o.y).max((m.to.x - o.x).hypot(m.to.y - o.y));
         if !(rad > f64::EPSILON && rad.is_finite()) {
             return None;
         }
@@ -169,16 +166,7 @@ impl ArcSweep {
             return None;
         }
         let dir = if arc.ccw { 1.0 } else { -1.0 };
-        Some(ArcSweep {
-            ox: o.x,
-            oy: o.y,
-            rad,
-            a0,
-            dir,
-            span,
-            from: m.from,
-            to: m.to,
-        })
+        Some(ArcSweep { ox: o.x, oy: o.y, rad, a0, dir, span, from: m.from, to: m.to })
     }
 
     /// Tip Z after `tau` radians of travel (the helix law).
@@ -197,11 +185,7 @@ impl ArcSweep {
             0.0
         };
         let b = self.a0 + self.dir * tau;
-        Point3::new(
-            self.ox + self.rad * b.cos(),
-            self.oy + self.rad * b.sin(),
-            self.z(tau),
-        )
+        Point3::new(self.ox + self.rad * b.cos(), self.oy + self.rad * b.sin(), self.z(tau))
     }
 
     /// The XY box the arc's path covers: its ends and every axis
@@ -209,10 +193,7 @@ impl ArcSweep {
     pub(super) fn bbox(&self) -> (f64, f64, f64, f64) {
         let (mut x0, mut x1) = (self.from.x.min(self.to.x), self.from.x.max(self.to.x));
         let (mut y0, mut y1) = (self.from.y.min(self.to.y), self.from.y.max(self.to.y));
-        for (k, ang) in [0.0, FRAC_PI_2, PI, 3.0 * FRAC_PI_2]
-            .into_iter()
-            .enumerate()
-        {
+        for (k, ang) in [0.0, FRAC_PI_2, PI, 3.0 * FRAC_PI_2].into_iter().enumerate() {
             if (self.dir * (ang - self.a0)).rem_euclid(TAU) <= self.span {
                 match k {
                     0 => x1 = x1.max(self.ox + self.rad),
@@ -288,23 +269,11 @@ fn column_cut(sw: &ArcSweep, qx: f64, qy: f64, r: f64, atom: Atom) -> f64 {
         return cut; // the whole circle is out of reach
     }
     let rr = 4.0 * sw.rad * rho;
-    let s2 = if rr > 0.0 {
-        (r * r - gap * gap) / rr
-    } else {
-        f64::INFINITY
-    };
+    let s2 = if rr > 0.0 { (r * r - gap * gap) / rr } else { f64::INFINITY };
     // Half-width of the reach window about the column's bearing.
-    let h = if s2 >= 1.0 {
-        PI
-    } else {
-        2.0 * s2.max(0.0).sqrt().asin()
-    };
+    let h = if s2 >= 1.0 { PI } else { 2.0 * s2.max(0.0).sqrt().asin() };
     // The column's bearing, as travel angle from the arc's start.
-    let u0 = if rho > 0.0 {
-        (sw.dir * (wy.atan2(wx) - sw.a0)).rem_euclid(TAU)
-    } else {
-        0.0
-    };
+    let u0 = if rho > 0.0 { (sw.dir * (wy.atan2(wx) - sw.a0)).rem_euclid(TAU) } else { 0.0 };
     let dist = |tau: f64, cc: f64| {
         let s = ((tau - cc) * 0.5).sin();
         (gap * gap + rr * s * s).max(0.0).sqrt()

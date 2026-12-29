@@ -53,25 +53,12 @@ pub(crate) const RIM_SAMPLES: usize = 360;
 /// `top_z` over `region` only (the cells outside it start below `floor`,
 /// because the walls are the part, which a pass grazes but never loads), on
 /// the spec's grid over the bounds grown by `margin`.
-pub fn stock_for(
-    region: &Region,
-    top_z: f64,
-    floor: f64,
-    margin: f64,
-    spec: &QualitySpec,
-) -> Result<Stock, StockError> {
+pub fn stock_for(region: &Region, top_z: f64, floor: f64, margin: f64, spec: &QualitySpec) -> Result<Stock, StockError> {
     let Some((lo, hi)) = region.bounds() else {
         return Err(StockError::Invalid("empty region has no stock".into()));
     };
-    let mut dex = Stock::block(
-        Backend::Column,
-        lo.x - margin,
-        lo.y - margin,
-        hi.x + margin,
-        hi.y + margin,
-        top_z,
-        spec.cell,
-    )?;
+    let mut dex =
+        Stock::block(Backend::Column, lo.x - margin, lo.y - margin, hi.x + margin, hi.y + margin, top_z, spec.cell)?;
     let below = floor - 1.0;
     dex.set_tops(|_, c, top| if region.contains(c) { top } else { below })?;
     Ok(dex)
@@ -108,21 +95,13 @@ pub fn rim_for(tool_diameter: f64, cell: f64) -> f64 {
 /// The stock is the caller's: pass a fresh block, read the rest after.
 /// Refuses only what the stock's own cut refuses (never on the column
 /// arm `stock_for` builds).
-pub fn measure(
-    path: &Toolpath,
-    dex: &mut Stock,
-    spec: &QualitySpec,
-) -> Result<PathQuality, StockError> {
+pub fn measure(path: &Toolpath, dex: &mut Stock, spec: &QualitySpec) -> Result<PathQuality, StockError> {
     let r = spec.tool_diameter * 0.5;
     let cell = dex.cell();
     let rim = rim_for(spec.tool_diameter, cell);
     let step = (r / 10.0).max(cell);
     let cut_deg = crate::load::deg_at_rim(spec.in_cut_load, spec.tool_diameter, rim);
-    let mut q = PathQuality {
-        rim,
-        diameter: spec.tool_diameter,
-        ..PathQuality::default()
-    };
+    let mut q = PathQuality { rim, diameter: spec.tool_diameter, ..PathQuality::default() };
     // The path's named entry bores: every helical descent's circle. A
     // planar cut whose center stays on or inside one is the bore's own
     // cleanup (the descent's last pitch, the orbit it closes on) and is
@@ -133,10 +112,7 @@ pub fn measure(
         .filter(|m| (m.to.z - m.from.z).abs() > 1e-9)
         .filter_map(|m| {
             let a = m.arc.filter(|a| a.plane.is_xy())?;
-            Some((
-                a.center,
-                (m.from.x - a.center.x).hypot(m.from.y - a.center.y),
-            ))
+            Some((a.center, (m.from.x - a.center.x).hypot(m.from.y - a.center.y)))
         })
         .collect();
     // Per move: engagement at its first and last sample (for breaks).
@@ -188,21 +164,14 @@ pub fn measure(
             let mut prev = a;
             for k in 1..=n {
                 let t = k as f64 / n as f64;
-                let p = Point3::new(
-                    a.x + (b.x - a.x) * t,
-                    a.y + (b.y - a.y) * t,
-                    a.z + (b.z - a.z) * t,
-                );
+                let p = Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
                 let mut dir = heading(m, p, prev);
                 if k == n && m.arc.is_none() {
-                    dir =
-                        vertex_heading((b.x - a.x, b.y - a.y), out, spec.break_deg).unwrap_or(dir);
+                    dir = vertex_heading((b.x - a.x, b.y - a.y), out, spec.break_deg).unwrap_or(dir);
                 }
                 let deg = contact_deg(&dex.columns()?, p, dir, rim, spec.wall_below);
                 let piece = len / n as f64;
-                let bore = bores
-                    .iter()
-                    .any(|&(c, rr)| (p.x - c.x).hypot(p.y - c.y) <= rr + 1e-6);
+                let bore = bores.iter().any(|&(c, rr)| (p.x - c.x).hypot(p.y - c.y) <= rr + 1e-6);
                 if planar && m.kind == MoveKind::Feed && !bore {
                     q.hist[((deg / 10.0).floor() as usize).min(18)] += 1;
                     if deg > q.max_deg {
@@ -279,8 +248,7 @@ fn heading(m: &Move, p: Point3, prev: Point3) -> (f64, f64) {
 /// move `nx` at its end: `nx`'s start tangent when `nx` continues it (a
 /// planar feed at the same height starting where `m` ends), else `None`.
 fn leaving(m: &Move, nx: &Move) -> Option<(f64, f64)> {
-    let joined = (nx.from.x - m.to.x).hypot(nx.from.y - m.to.y) <= 1e-6
-        && (nx.from.z - m.to.z).abs() <= 1e-9;
+    let joined = (nx.from.x - m.to.x).hypot(nx.from.y - m.to.y) <= 1e-6 && (nx.from.z - m.to.z).abs() <= 1e-9;
     if !(planar_feed(m) && planar_feed(nx) && joined) {
         return None;
     }
@@ -320,10 +288,7 @@ fn vertex_heading(inc: (f64, f64), out: Option<(f64, f64)>, limit: f64) -> Optio
 fn contact_deg(dex: &Columns<'_>, p: Point3, dir: (f64, f64), rim: f64, wall: Option<f64>) -> f64 {
     let l = dir.0.hypot(dir.1);
     let (base, span) = if l > 1e-12 {
-        (
-            dir.1.atan2(dir.0) - std::f64::consts::FRAC_PI_2,
-            std::f64::consts::PI,
-        )
+        (dir.1.atan2(dir.0) - std::f64::consts::FRAC_PI_2, std::f64::consts::PI)
     } else {
         (0.0, std::f64::consts::TAU)
     };

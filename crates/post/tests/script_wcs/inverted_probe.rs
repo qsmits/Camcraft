@@ -64,9 +64,9 @@ impl Shape {
     fn holds(&self, c: Pt) -> bool {
         let rho = |o: Pt| ((c[0] - o[0]).powi(2) + (c[1] - o[1]).powi(2)).sqrt();
         match self {
-            Shape::Solid(faces) => faces.iter().all(|(q, n)| {
-                (c[0] - q[0]) * n[0] + (c[1] - q[1]) * n[1] + (c[2] - q[2]) * n[2] < R
-            }),
+            Shape::Solid(faces) => faces
+                .iter()
+                .all(|(q, n)| (c[0] - q[0]) * n[0] + (c[1] - q[1]) * n[1] + (c[2] - q[2]) * n[2] < R),
             Shape::Bore(o, rad) => rho(*o) > rad - R && c[2] - o[2] < R,
             Shape::Boss(o, rad) => rho(*o) < rad + R && c[2] - o[2] < R,
         }
@@ -91,13 +91,7 @@ fn wall(t: Pt, d: Pt) -> (Pt, Pt) {
 }
 
 fn cases() -> Vec<Case> {
-    let (xn, xp, yn, yp, zn) = (
-        [-1.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, -1.0, 0.0],
-        [0.0, 1.0, 0.0],
-        [0.0, 0.0, -1.0],
-    );
+    let (xn, xp, yn, yp, zn) = ([-1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]);
     let up = |t: Pt| (t, [0.0, 0.0, 1.0]);
     let (tz, tx, te) = ([10.0, 5.0, 20.0], [40.0, 5.0, 15.0], [20.0, 40.0, 20.0]);
     let (tc, tn, tb) = ([0.0, 0.0, 20.0], [80.0, 60.0, 20.0], [30.0, 30.0, 20.0]);
@@ -137,20 +131,8 @@ fn cases() -> Vec<Case> {
             shape: Shape::Solid(vec![wall(tn, xn), wall(tn, yn), up(tn)]),
             found: &[0, 1],
         },
-        Case {
-            name: "bore",
-            dir: zn,
-            input: "inverted_probe_bore.cnc",
-            shape: Shape::Bore(tb, 10.0),
-            found: &[0, 1],
-        },
-        Case {
-            name: "boss",
-            dir: zn,
-            input: "inverted_probe_boss.cnc",
-            shape: Shape::Boss(tb, 8.0),
-            found: &[0, 1],
-        },
+        Case { name: "bore", dir: zn, input: "inverted_probe_bore.cnc", shape: Shape::Bore(tb, 10.0), found: &[0, 1] },
+        Case { name: "boss", dir: zn, input: "inverted_probe_boss.cnc", shape: Shape::Boss(tb, 8.0), found: &[0, 1] },
     ]
 }
 
@@ -166,21 +148,14 @@ fn post_for(post: &str, records: &[Record], letters: &[&str]) -> String {
 fn post_with(script: &str, records: &[Record], letters: &[&str]) -> String {
     let out = engine::run(script, &machine(letters), &cnc::serialize(records))
         .unwrap_or_else(|e| panic!("inverted {letters:?}: {e}"));
-    assert!(
-        out.warnings.is_empty(),
-        "inverted {letters:?}: {:?}",
-        out.warnings
-    );
+    assert!(out.warnings.is_empty(), "inverted {letters:?}: {:?}", out.warnings);
     out.program
 }
 
 /// `post`'s script with its `probeAxisInversion` line taken out.
 fn without_probe_flag(post: &str) -> String {
     let s = cps(post);
-    let line = s
-        .lines()
-        .find(|l| l.starts_with("probeAxisInversion = true;"))
-        .expect("declares the flag");
+    let line = s.lines().find(|l| l.starts_with("probeAxisInversion = true;")).expect("declares the flag");
     s.replacen(line, "", 1)
 }
 
@@ -201,8 +176,7 @@ fn simulate(program: &str, flip: [bool; 3], shape: &Shape, shift: Pt) -> Run {
     // Physical tip -> model coordinates of the ball centre, with the
     // part moved by `shift` (so the part's model point m sits at m+shift).
     let material = |p: Pt| {
-        let c = [0, 1, 2]
-            .map(|a| p[a] - DATUM[a] + ORIGIN[a] - shift[a] + if a == 2 { R } else { 0.0 });
+        let c = [0, 1, 2].map(|a| p[a] - DATUM[a] + ORIGIN[a] - shift[a] + if a == 2 { R } else { 0.0 });
         shape.holds(c)
     };
     macro_b::run(program, flip, offsets, &material).unwrap_or_else(|e| panic!("{e}\n{program}"))
@@ -220,35 +194,23 @@ fn want(flip: [bool; 3], shift: Pt) -> Pt {
 fn correct(run: &Run, c: &Case, flip: [bool; 3], shift: Pt) -> bool {
     let (w, g54) = (want(flip, shift), want(flip, [0.0; 3]));
     run.stop == Stop::End
-        && c.found
-            .iter()
-            .all(|&a| (run.offsets[1][a] - w[a]).abs() <= TOL)
+        && c.found.iter().all(|&a| (run.offsets[1][a] - w[a]).abs() <= TOL)
         && (0..3).all(|a| c.found.contains(&a) || run.offsets[1][a] == UNSET)
         && (0..3).all(|a| (run.offsets[0][a] - g54[a]).abs() < 1e-12)
 }
 
 #[test]
 fn every_mode_sets_the_physical_offset_on_every_machine() {
-    for (post, c) in POSTS
-        .iter()
-        .flat_map(|p| cases().into_iter().map(move |c| (*p, c)))
-    {
+    for (post, c) in POSTS.iter().flat_map(|p| cases().into_iter().map(move |c| (*p, c))) {
         let recs = records(&c);
-        let touches = recs
-            .iter()
-            .filter(|r| matches!(r, Record::Touch(_)))
-            .count();
+        let touches = recs.iter().filter(|r| matches!(r, Record::Touch(_))).count();
         for letters in MACHINES {
             let flip = flip_of(letters);
             let program = post_for(post, &recs, letters);
             let run = simulate(&program, flip, &c.shape, SHIFT);
             let what = format!("{post}: {} on inverted {letters:?}", c.name);
             assert_eq!(run.stop, Stop::End, "{what}\n{program}");
-            assert_eq!(
-                run.trips.len(),
-                touches,
-                "{what}: every touch trips once\n{program}"
-            );
+            assert_eq!(run.trips.len(), touches, "{what}: every touch trips once\n{program}");
             assert!(
                 correct(&run, &c, flip, SHIFT),
                 "{what}: G55 {:?}, want {:?} on axes {:?}\n{program}",
@@ -262,88 +224,39 @@ fn every_mode_sets_the_physical_offset_on_every_machine() {
 
 #[test]
 fn a_part_where_the_model_says_sets_the_unchanged_datum() {
-    for (post, c) in POSTS
-        .iter()
-        .flat_map(|p| cases().into_iter().map(move |c| (*p, c)))
-    {
+    for (post, c) in POSTS.iter().flat_map(|p| cases().into_iter().map(move |c| (*p, c))) {
         for letters in MACHINES {
             let flip = flip_of(letters);
-            let run = simulate(
-                &post_for(post, &records(&c), letters),
-                flip,
-                &c.shape,
-                [0.0; 3],
-            );
-            assert!(
-                correct(&run, &c, flip, [0.0; 3]),
-                "{post}: {} on {letters:?}: {:?}",
-                c.name,
-                run
-            );
+            let run = simulate(&post_for(post, &records(&c), letters), flip, &c.shape, [0.0; 3]);
+            assert!(correct(&run, &c, flip, [0.0; 3]), "{post}: {} on {letters:?}: {:?}", c.name, run);
         }
     }
 }
 
 #[test]
 fn a_part_out_of_reach_alarms_no_contact_and_writes_nothing() {
-    let c = cases()
-        .into_iter()
-        .find(|c| c.name == "face -X")
-        .expect("face -X");
+    let c = cases().into_iter().find(|c| c.name == "face -X").expect("face -X");
     // Travelling -X onto a part 7 mm further -X: past the 5 mm overtravel.
-    for (post, letters) in POSTS
-        .iter()
-        .flat_map(|p| MACHINES.iter().map(move |l| (*p, *l)))
-    {
-        let run = simulate(
-            &post_for(post, &records(&c), letters),
-            flip_of(letters),
-            &c.shape,
-            [-7.0, 0.0, 0.0],
-        );
-        assert_eq!(
-            run.stop,
-            Stop::Alarm(2, "PROBE NO CONTACT".into()),
-            "{post} {letters:?}"
-        );
-        assert_eq!(
-            run.offsets[1], [UNSET; 3],
-            "{post} {letters:?}: no offset is written"
-        );
+    for (post, letters) in POSTS.iter().flat_map(|p| MACHINES.iter().map(move |l| (*p, *l))) {
+        let run = simulate(&post_for(post, &records(&c), letters), flip_of(letters), &c.shape, [-7.0, 0.0, 0.0]);
+        assert_eq!(run.stop, Stop::Alarm(2, "PROBE NO CONTACT".into()), "{post} {letters:?}");
+        assert_eq!(run.offsets[1], [UNSET; 3], "{post} {letters:?}: no offset is written");
     }
 }
 
 #[test]
 fn a_part_off_by_more_than_the_tolerance_alarms() {
-    let c = cases()
-        .into_iter()
-        .find(|c| c.name == "bore")
-        .expect("bore");
-    for (post, letters) in POSTS
-        .iter()
-        .flat_map(|p| MACHINES.iter().map(move |l| (*p, *l)))
-    {
-        let run = simulate(
-            &post_for(post, &records(&c), letters),
-            flip_of(letters),
-            &c.shape,
-            [0.8, 0.0, 0.0],
-        );
-        assert_eq!(
-            run.stop,
-            Stop::Alarm(1, "PROBE X OUT OF TOLERANCE".into()),
-            "{post} {letters:?}"
-        );
+    let c = cases().into_iter().find(|c| c.name == "bore").expect("bore");
+    for (post, letters) in POSTS.iter().flat_map(|p| MACHINES.iter().map(move |l| (*p, *l))) {
+        let run = simulate(&post_for(post, &records(&c), letters), flip_of(letters), &c.shape, [0.8, 0.0, 0.0]);
+        assert_eq!(run.stop, Stop::Alarm(1, "PROBE X OUT OF TOLERANCE".into()), "{post} {letters:?}");
         assert_eq!(run.offsets[1], [UNSET; 3], "{post} {letters:?}");
     }
 }
 
 #[test]
 fn the_standard_program_on_an_inverted_machine_does_not_find_the_part() {
-    for (post, c) in POSTS
-        .iter()
-        .flat_map(|p| cases().into_iter().map(move |c| (*p, c)))
-    {
+    for (post, c) in POSTS.iter().flat_map(|p| cases().into_iter().map(move |c| (*p, c))) {
         if !c.found.iter().any(|&a| a < 2) {
             continue;
         }
@@ -354,11 +267,7 @@ fn the_standard_program_on_an_inverted_machine_does_not_find_the_part() {
                 continue; // nothing measured on the inverted axis
             }
             let run = simulate(&program, flip, &c.shape, SHIFT);
-            assert!(
-                !correct(&run, &c, flip, SHIFT),
-                "{post}: {} untranslated on {letters:?} passed: {run:?}",
-                c.name
-            );
+            assert!(!correct(&run, &c, flip, SHIFT), "{post}: {} untranslated on {letters:?} passed: {run:?}", c.name);
         }
     }
 }
@@ -386,36 +295,15 @@ type Undo = fn(&mut Record);
 /// into rather than reported).
 #[test]
 fn every_translated_probing_word_is_needed() {
-    let (x, flip) = (
-        invert::Flip {
-            x: true,
-            y: false,
-            z: false,
-        },
-        [true, false, false],
-    );
+    let (x, flip) = (invert::Flip { x: true, y: false, z: false }, [true, false, false]);
     let corners = || cases().into_iter().filter(|c| c.name.starts_with("corner"));
     for (post, c) in POSTS.iter().flat_map(|p| corners().map(move |c| (*p, c))) {
         let mirrored = invert::translate_with(records(&c), x, true).expect("translates");
         // The pre-translated stream on a standard post is the engine's
         // own (less the header line naming the machine's inverted axis).
-        let body = |p: String| {
-            p.lines()
-                .filter(|l| !l.starts_with("(MACHINE "))
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-        assert_eq!(
-            body(post_for(post, &mirrored, &[])),
-            body(post_for(post, &records(&c), &["X"])),
-            "{post}: {}",
-            c.name
-        );
-        assert!(
-            behaves(&post_for(post, &mirrored, &[]), &c, flip),
-            "{post}: {}: the full translation",
-            c.name
-        );
+        let body = |p: String| p.lines().filter(|l| !l.starts_with("(MACHINE ")).collect::<Vec<_>>().join("\n");
+        assert_eq!(body(post_for(post, &mirrored, &[])), body(post_for(post, &records(&c), &["X"])), "{post}: {}", c.name);
+        assert!(behaves(&post_for(post, &mirrored, &[]), &c, flip), "{post}: {}: the full translation", c.name);
         let undo: [(&str, Undo); 3] = [
             ("touch target", |r| {
                 if let Record::Touch(t) = r {
@@ -429,21 +317,14 @@ fn every_translated_probing_word_is_needed() {
             }),
             ("found expected", |r| {
                 if let Record::Found(f) = r {
-                    f.axes
-                        .iter_mut()
-                        .filter(|a| a.axis == 0)
-                        .for_each(|a| a.expected = -a.expected);
+                    f.axes.iter_mut().filter(|a| a.axis == 0).for_each(|a| a.expected = -a.expected);
                 }
             }),
         ];
         for (what, f) in undo {
             let mut broken = mirrored.clone();
             broken.iter_mut().for_each(f);
-            assert!(
-                !behaves(&post_for(post, &broken, &[]), &c, flip),
-                "{post}: {}: passes without the {what}",
-                c.name
-            );
+            assert!(!behaves(&post_for(post, &broken, &[]), &c, flip), "{post}: {}: passes without the {what}", c.name);
         }
     }
 }
@@ -453,10 +334,7 @@ fn every_translated_probing_word_is_needed() {
 /// script with the flag taken out: still refused by name.
 #[test]
 fn probing_through_an_unverified_script_still_refuses_by_name() {
-    let c = cases()
-        .into_iter()
-        .find(|c| c.name == "bore")
-        .expect("bore");
+    let c = cases().into_iter().find(|c| c.name == "bore").expect("bore");
     let stream = cnc::serialize(&records(&c));
     for post in POSTS {
         let e = engine::run(&without_probe_flag(post), &machine(&["X"]), &stream)
@@ -470,18 +348,8 @@ fn probing_through_an_unverified_script_still_refuses_by_name() {
             "{post}"
         );
     }
-    let probing = invert::translate(
-        records(&c),
-        invert::Flip {
-            x: false,
-            y: true,
-            z: false,
-        },
-    );
-    assert!(
-        probing.is_err_and(|e| e.iter().any(|l| l.contains("probeAxisInversion"))),
-        "plain translate refuses"
-    );
+    let probing = invert::translate(records(&c), invert::Flip { x: false, y: true, z: false });
+    assert!(probing.is_err_and(|e| e.iter().any(|l| l.contains("probeAxisInversion"))), "plain translate refuses");
 }
 
 /// Declaring the flag changes nothing on a standard machine: every
@@ -489,17 +357,9 @@ fn probing_through_an_unverified_script_still_refuses_by_name() {
 /// golden from #173 stays as it was, too).
 #[test]
 fn an_uninverted_program_is_unchanged_by_the_flag() {
-    for (post, c) in POSTS
-        .iter()
-        .flat_map(|p| cases().into_iter().map(move |c| (*p, c)))
-    {
+    for (post, c) in POSTS.iter().flat_map(|p| cases().into_iter().map(move |c| (*p, c))) {
         let recs = records(&c);
-        assert_eq!(
-            post_for(post, &recs, &[]),
-            post_with(&without_probe_flag(post), &recs, &[]),
-            "{post}: {}",
-            c.name
-        );
+        assert_eq!(post_for(post, &recs, &[]), post_with(&without_probe_flag(post), &recs, &[]), "{post}: {}", c.name);
     }
 }
 
@@ -514,8 +374,5 @@ fn the_macro_reader_reads_both_sign_forms() {
     assert_eq!(run.stop, Stop::End);
     assert_eq!(run.offsets[2], [7.5, 7.5, 6.5]);
     let bad = macro_b::run("G90 G02 X1 Y1 I1", [false; 3], [[0.0; 3]; 6], &|_| false);
-    assert!(
-        bad.is_err_and(|e| e.contains("G2 is not modelled")),
-        "an arc is not a probing block"
-    );
+    assert!(bad.is_err_and(|e| e.contains("G2 is not modelled")), "an arc is not a probing block");
 }

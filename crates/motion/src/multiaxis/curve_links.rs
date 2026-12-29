@@ -29,11 +29,7 @@ fn sub(a: Point3, b: Point3) -> Point3 {
 }
 
 fn cross(a: Point3, b: Point3) -> Point3 {
-    Point3::new(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
+    Point3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 }
 
 fn at(a: Point3, d: Point3, t: f64) -> Point3 {
@@ -67,11 +63,7 @@ fn seg_seg(p0: Point3, p1: Point3, q0: Point3, q1: Point3) -> f64 {
         } else {
             let b = dot(d1, d2);
             let den = a * e - b * b;
-            let mut s = if den > tiny {
-                ((b * f - c * e) / den).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let mut s = if den > tiny { ((b * f - c * e) / den).clamp(0.0, 1.0) } else { 0.0 };
             let mut t = (b * s + f) / e;
             if t < 0.0 {
                 t = 0.0;
@@ -144,16 +136,8 @@ pub(super) fn audit_links(
         let pose = m.axis.or(held);
         if matches!(m.kind, MoveKind::Rapid | MoveKind::Plunge) || fed.contains(&i) {
             let (c0, c1) = (centre(m.from, held, r), centre(m.to, pose, r));
-            let lo = [
-                c0.x.min(c1.x) - reach,
-                c0.y.min(c1.y) - reach,
-                c0.z.min(c1.z) - reach,
-            ];
-            let hi = [
-                c0.x.max(c1.x) + reach,
-                c0.y.max(c1.y) + reach,
-                c0.z.max(c1.z) + reach,
-            ];
+            let lo = [c0.x.min(c1.x) - reach, c0.y.min(c1.y) - reach, c0.z.min(c1.z) - reach];
+            let hi = [c0.x.max(c1.x) + reach, c0.y.max(c1.y) + reach, c0.z.max(c1.z) + reach];
             for (fi, f) in facets.iter().enumerate() {
                 let b = boxes.get(fi).copied().unwrap_or([
                     f64::NEG_INFINITY,
@@ -163,13 +147,7 @@ pub(super) fn audit_links(
                     f64::INFINITY,
                     f64::INFINITY,
                 ]);
-                if b[3] < lo[0]
-                    || b[0] > hi[0]
-                    || b[4] < lo[1]
-                    || b[1] > hi[1]
-                    || b[5] < lo[2]
-                    || b[2] > hi[2]
-                {
+                if b[3] < lo[0] || b[0] > hi[0] || b[4] < lo[1] || b[1] > hi[1] || b[5] < lo[2] || b[2] > hi[2] {
                     continue;
                 }
                 let d = seg_tri(c0, c1, f);

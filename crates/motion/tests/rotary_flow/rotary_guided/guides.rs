@@ -34,26 +34,14 @@ fn a_constant_lead_guide_is_copied_around_the_turn_over_the_whole_part() {
     let twist = |v: f64| TAU * (v - 5.0) / 60.0;
     let base = theta_at(&rs[0], 20.0).expect("pass 1 reads station 20") - twist(20.0);
     for (k, run) in rs.iter().enumerate() {
-        let (lo, hi) = run
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| {
-                (a.min(q.z), b.max(q.z))
-            });
-        assert!(
-            lo.abs() < 1e-6 && (hi - 40.0).abs() < 1e-6,
-            "pass {} spans {lo}..{hi}",
-            k + 1
-        );
+        let (lo, hi) = run.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.z), b.max(q.z)));
+        assert!(lo.abs() < 1e-6 && (hi - 40.0).abs() < 1e-6, "pass {} spans {lo}..{hi}", k + 1);
         for v in [0.5, 10.0, 20.0, 30.0, 39.5] {
             let th = theta_at(run, v).expect("the pass reads every station") - twist(v);
             let want = base + TAU * k as f64 / n as f64;
             let off = (th - want + TAU * 0.5).rem_euclid(TAU) - TAU * 0.5;
             // Within the chord tolerance at the ball-centre radius.
-            assert!(
-                off.abs() * 12.0 < 0.02,
-                "pass {} at station {v} is {off} rad off its copy",
-                k + 1
-            );
+            assert!(off.abs() * 12.0 < 0.02, "pass {} at station {v} is {off} rad off its copy", k + 1);
         }
     }
 }
@@ -71,26 +59,11 @@ fn a_guide_that_changes_hand_runs_every_pass_end_to_end_through_the_reversal() {
     // One run per pass: no pass added or dropped through the reversal,
     // each from one end of the part to the other.
     for run in &rs {
-        let (lo, hi) = run
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| {
-                (a.min(q.z), b.max(q.z))
-            });
-        assert!(
-            lo.abs() < 1e-6 && (hi - 40.0).abs() < 1e-6,
-            "a pass spans {lo}..{hi}"
-        );
+        let (lo, hi) = run.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.z), b.max(q.z)));
+        assert!(lo.abs() < 1e-6 && (hi - 40.0).abs() < 1e-6, "a pass spans {lo}..{hi}");
     }
-    assert!(
-        says(&path, &format!("steer {n} passes")),
-        "{:?}",
-        path.notes
-    );
-    assert!(
-        says(&path, "changes hand at axial station 20.0"),
-        "{:?}",
-        path.notes
-    );
+    assert!(says(&path, &format!("steer {n} passes")), "{:?}", path.notes);
+    assert!(says(&path, "changes hand at axial station 20.0"), "{:?}", path.notes);
     // The spacing holds everywhere. At the 0-degree station the passes
     // run along the axis, so the spacing there is the whole chord of
     // the uniform division at the ball-centre radius 12: 2 R sin(pi /
@@ -98,21 +71,11 @@ fn a_guide_that_changes_hand_runs_every_pass_end_to_end_through_the_reversal() {
     // passes would stand wider than the stepover). Within the chord
     // tolerance (0.01).
     let widest_all = widest(&rs, 1.5, 38.5);
-    assert!(
-        widest_all <= step + 0.01,
-        "the passes stand {widest_all} apart"
-    );
+    assert!(widest_all <= step + 0.01, "the passes stand {widest_all} apart");
     let chord = |k: usize| 2.0 * 12.0 * (std::f64::consts::PI / k as f64).sin();
-    assert!(
-        chord(n) <= step && chord(n - 1) > step,
-        "{n} passes is not the least count for {step}"
-    );
+    assert!(chord(n) <= step && chord(n - 1) > step, "{n} passes is not the least count for {step}");
     let at_zero = widest(&rs, 19.0, 21.0);
-    assert!(
-        (at_zero - chord(n)).abs() <= 0.01,
-        "{at_zero} at the 0-degree station, not {}",
-        chord(n)
-    );
+    assert!((at_zero - chord(n)).abs() <= 0.01, "{at_zero} at the 0-degree station, not {}", chord(n));
 }
 
 #[test]
@@ -135,11 +98,7 @@ fn the_cut_sense_holds_on_both_sides_of_the_reversal() {
                 let c = p3(-th.sin(), th.cos(), 0.0);
                 let t = w[1] - w[0];
                 let det = a.dot(c.cross(t));
-                assert!(
-                    det.abs() > 1e-9 && (det > 0.0) == climb,
-                    "climb {climb}: det {det} at {:?}",
-                    w[0]
-                );
+                assert!(det.abs() > 1e-9 && (det > 0.0) == climb, "climb {climb}: det {det} at {:?}", w[0]);
                 if w[0].z < 19.0 {
                     below += 1;
                 } else if w[0].z > 21.0 {
@@ -147,10 +106,7 @@ fn the_cut_sense_holds_on_both_sides_of_the_reversal() {
                 }
             }
         }
-        assert!(
-            below > 0 && above > 0,
-            "cuts on both sides: {below} below, {above} above"
-        );
+        assert!(below > 0 && above > 0, "cuts on both sides: {below} below, {above} above");
     }
 }
 
@@ -166,41 +122,24 @@ fn two_guides_with_a_gap_blend_the_rate_and_hold_it_past_their_ends() {
     let rs = runs(&path, 2.0);
     let run = &rs[0];
     let rate = |v: f64| {
-        let (t0, t1) = (
-            theta_at(run, v - 0.5).expect("in"),
-            theta_at(run, v + 0.5).expect("in"),
-        );
+        let (t0, t1) = (theta_at(run, v - 0.5).expect("in"), theta_at(run, v + 0.5).expect("in"));
         t1 - t0
     };
     // Past the ends: the end rates, unchanged.
     for v in [1.0, 5.0, 9.0] {
-        assert!(
-            (rate(v) - ka).abs() < 0.02 * ka.abs(),
-            "station {v}: {} vs {ka}",
-            rate(v)
-        );
+        assert!((rate(v) - ka).abs() < 0.02 * ka.abs(), "station {v}: {} vs {ka}", rate(v));
     }
     for v in [47.0, 52.0, 59.0] {
-        assert!(
-            (rate(v) - kb).abs() < 0.02 * kb.abs(),
-            "station {v}: {} vs {kb}",
-            rate(v)
-        );
+        assert!((rate(v) - kb).abs() < 0.02 * kb.abs(), "station {v}: {} vs {kb}", rate(v));
     }
     // Across the gap the rate blends linearly, with no jump anywhere.
     let mid = rate(28.0);
-    assert!(
-        (mid - 0.5 * (ka + kb)).abs() < 0.03 * ka.abs(),
-        "mid-gap rate {mid}"
-    );
+    assert!((mid - 0.5 * (ka + kb)).abs() < 0.03 * ka.abs(), "mid-gap rate {mid}");
     let jump = (ka - kb).abs() * 0.25 / 16.0;
     let mut v = 1.0;
     while v < 58.5 {
         let d = (rate(v + 0.25) - rate(v)).abs();
-        assert!(
-            d <= jump + 0.01 * ka.abs(),
-            "the rate jumps {d} at station {v}"
-        );
+        assert!(d <= jump + 0.01 * ka.abs(), "the rate jumps {d} at station {v}");
         v += 0.25;
     }
 }

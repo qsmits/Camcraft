@@ -2,7 +2,7 @@
 //! dump and prints its move statistics. Provenance: our own tool over
 //! our own dump grammar (`cl::text`); the move classes are RS-274's.
 
-use camcraft_cl::cl::{MoveKind, text};
+use camcraft_cl::cl::{text, MoveKind};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -76,10 +76,7 @@ fn main() -> ExitCode {
         }
     }
     println!("file: {path}");
-    println!(
-        "moves: {} (rapid {rapid}, feed {feed}, plunge {plunge}, arcs {arcs})",
-        t.len()
-    );
+    println!("moves: {} (rapid {rapid}, feed {feed}, plunge {plunge}, arcs {arcs})", t.len());
     println!("cycles: {}", t.cycles.len());
     println!("rapid length: {rapid_len:.3} mm");
     println!("cut length: {cut_len:.3} mm");
@@ -112,8 +109,5 @@ fn log_init() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("CAMCRAFT_LOG")
         .or_else(|_| tracing_subscriber::EnvFilter::try_from_default_env())
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .try_init();
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
 }

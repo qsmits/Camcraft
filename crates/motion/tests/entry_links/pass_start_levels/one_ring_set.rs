@@ -8,9 +8,7 @@
 use super::{params, rect, region};
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Point2, Region};
-use camcraft_motion::machining2d::{
-    CornerRelief, PASS_START_NOTE, PassStart, StartSide, pocket_started_on, rings_fallbacks,
-};
+use camcraft_motion::machining2d::{CornerRelief, PASS_START_NOTE, PassStart, StartSide, pocket_started_on, rings_fallbacks};
 
 const R: f64 = super::R;
 const Z: f64 = super::Z;
@@ -32,10 +30,7 @@ fn dog_bone() -> (Region, Region, Region) {
         .and_then(|p| p.union(&region(vec![rect(-15.0, -4.0, 15.0, 4.0)])))
         .expect("part");
     let stock = region(vec![rect(-40.0, -25.0, 40.0, 25.0)]);
-    let band = stock
-        .offset(R)
-        .and_then(|s| s.difference(&part))
-        .expect("band");
+    let band = stock.offset(R).and_then(|s| s.difference(&part)).expect("band");
     (part, stock, band)
 }
 
@@ -43,18 +38,9 @@ fn path(start: PassStart, stock: Option<Region>) -> Toolpath {
     let (_, _, band) = dog_bone();
     let mut p = params();
     p.stepover = 2.0;
-    let side = StartSide {
-        start,
-        stock,
-        around_part: true,
-    };
+    let side = StartSide { start, stock, around_part: true };
     let path = pocket_started_on(&band, &p, &[], &CornerRelief::default(), &side).expect("plan");
-    assert_eq!(
-        rings_fallbacks(&path.notes),
-        0,
-        "{start:?}: the one ring set is kept: {:?}",
-        path.notes
-    );
+    assert_eq!(rings_fallbacks(&path.notes), 0, "{start:?}: the one ring set is kept: {:?}", path.notes);
     path
 }
 
@@ -62,9 +48,7 @@ fn path(start: PassStart, stock: Option<Region>) -> Toolpath {
 /// ends.
 fn floor_runs(path: &Toolpath) -> Vec<(Point2, Point2)> {
     let floor = |i: usize| {
-        path.moves.get(i).is_some_and(|m| {
-            m.kind != MoveKind::Rapid && (m.from.z - Z).abs() < 1e-9 && (m.to.z - Z).abs() < 1e-9
-        })
+        path.moves.get(i).is_some_and(|m| m.kind != MoveKind::Rapid && (m.from.z - Z).abs() < 1e-9 && (m.to.z - Z).abs() < 1e-9)
     };
     let mut runs = Vec::new();
     let mut open: Option<Point2> = None;
@@ -73,10 +57,7 @@ fn floor_runs(path: &Toolpath) -> Vec<(Point2, Point2)> {
             continue;
         }
         let start = open.get_or_insert(Point2::new(m.from.x, m.from.y));
-        let next = path
-            .moves
-            .get(i + 1)
-            .filter(|n| floor(i + 1) && n.from == m.to);
+        let next = path.moves.get(i + 1).filter(|n| floor(i + 1) && n.from == m.to);
         if next.is_none() {
             runs.push((*start, Point2::new(m.to.x, m.to.y)));
             open = None;
@@ -89,11 +70,7 @@ fn edge_dist(q: Point2, r: &Region) -> f64 {
     let seg = |a: Point2, b: Point2| {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 {
-            (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
         (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
     };
     r.loops()
@@ -118,20 +95,13 @@ fn outside_rings_follow_the_part() {
     assert!(!runs.is_empty(), "the pass cuts the floor");
     let on_part = |q: Point2| (edge_dist(q, &part) - R).abs() < 0.05;
     // The level ends with the part wall, the last ring of Outside.
-    let Some((last, early)) = runs.split_last() else {
-        panic!("no run")
-    };
+    let Some((last, early)) = runs.split_last() else { panic!("no run") };
     assert!(on_part(last.1), "the level ends on the part wall: {last:?}");
     let dead: Vec<&(Point2, Point2)> = early
         .iter()
         .filter(|(a, b)| (a.x - b.x).hypot(a.y - b.y) > 0.01 && (on_part(*a) || on_part(*b)))
         .collect();
-    assert!(
-        dead.is_empty(),
-        "{} of {} Outside floor runs end on the part wall: {dead:?}",
-        dead.len(),
-        runs.len()
-    );
+    assert!(dead.is_empty(), "{} of {} Outside floor runs end on the part wall: {dead:?}", dead.len(), runs.len());
 }
 
 /// #3744 pin: Auto gives exactly the path of one of the two sides: of
@@ -142,16 +112,10 @@ fn auto_is_inside_or_outside() {
     let (_, stock, _) = dog_bone();
     let auto = path(PassStart::Auto, Some(stock.clone()));
     let outside = path(PassStart::Outside, Some(stock));
-    assert!(
-        auto.moves == outside.moves,
-        "Auto in open air is the Outside path"
-    );
+    assert!(auto.moves == outside.moves, "Auto in open air is the Outside path");
     let blind = path(PassStart::Auto, None);
     let inside = path(PassStart::Inside, None);
-    assert!(
-        blind.moves == inside.moves,
-        "Auto with no stock footprint is the Inside path"
-    );
+    assert!(blind.moves == inside.moves, "Auto with no stock footprint is the Inside path");
 }
 
 /// #3744: the one ring set posts no crossing feeds from either side (the
@@ -161,11 +125,7 @@ fn the_one_ring_set_posts_no_crossing_feeds() {
     let (_, stock, _) = dog_bone();
     for start in [PassStart::Inside, PassStart::Outside] {
         let path = path(start, Some(stock.clone()));
-        let planar = |i: usize| {
-            path.moves
-                .get(i)
-                .is_some_and(|m| (m.from.z - m.to.z).abs() < 1e-9)
-        };
+        let planar = |i: usize| path.moves.get(i).is_some_and(|m| (m.from.z - m.to.z).abs() < 1e-9);
         let crossed: Vec<[usize; 2]> = camcraft_motion::verify::crossed_pairs(&path, 0.01)
             .into_iter()
             .filter(|pr| planar(pr[0]) && planar(pr[1]))
@@ -193,10 +153,7 @@ fn two_lobe_waist() -> (Region, Region, Region, Region) {
         .and_then(|p| p.union(&region(vec![rect(-1.5, -36.0, 1.5, 36.0)])))
         .expect("part");
     let stock = region(vec![rect(-46.0, -74.0, 46.0, 74.0)]);
-    let band = stock
-        .offset(R)
-        .and_then(|s| s.difference(&part))
-        .expect("band");
+    let band = stock.offset(R).and_then(|s| s.difference(&part)).expect("band");
     let material = stock.difference(&part).expect("material");
     (part, stock, band, material)
 }
@@ -213,8 +170,7 @@ fn full_width_points(path: &Toolpath, material: &Region, r: f64) -> Vec<Point2> 
     let mut cut = vec![(f64::INFINITY, 0.0); w * h];
     let cell_of = |p: Point2| {
         let (fx, fy) = ((p.x - x0) / cell, (p.y - y0) / cell);
-        (fx >= 0.0 && fy >= 0.0 && (fx as usize) < w && (fy as usize) < h)
-            .then(|| fy as usize * w + fx as usize)
+        (fx >= 0.0 && fy >= 0.0 && (fx as usize) < w && (fy as usize) < h).then(|| fy as usize * w + fx as usize)
     };
     let n_sweep = (r / cell).ceil() as i64 + 1;
     let mut out = Vec::new();
@@ -235,8 +191,7 @@ fn full_width_points(path: &Toolpath, material: &Region, r: f64) -> Vec<Point2> 
                     let right = Point2::new(p.x + ty * 0.9 * r, p.y - tx * 0.9 * r);
                     let before = s - 2.5 * r;
                     let uncut = |q: Point2| {
-                        material.contains(q)
-                            && cell_of(q).is_some_and(|i| cut[i].0 > z + 1e-3 || cut[i].1 >= before)
+                        material.contains(q) && cell_of(q).is_some_and(|i| cut[i].0 > z + 1e-3 || cut[i].1 >= before)
                     };
                     if uncut(left) && uncut(right) {
                         out.push(p);
@@ -270,19 +225,9 @@ fn two_lobe_ring_merge_cuts_no_full_width_at_waist() {
     let mut p = params();
     p.stepover = 4.0;
     for start in [PassStart::Outside, PassStart::Inside] {
-        let side = StartSide {
-            start,
-            stock: Some(stock.clone()),
-            around_part: true,
-        };
-        let path =
-            pocket_started_on(&band, &p, &[], &CornerRelief::default(), &side).expect("plan");
-        assert_eq!(
-            rings_fallbacks(&path.notes),
-            0,
-            "{start:?}: {:?}",
-            path.notes
-        );
+        let side = StartSide { start, stock: Some(stock.clone()), around_part: true };
+        let path = pocket_started_on(&band, &p, &[], &CornerRelief::default(), &side).expect("plan");
+        assert_eq!(rings_fallbacks(&path.notes), 0, "{start:?}: {:?}", path.notes);
         let full = full_width_points(&path, &material, R);
         let on_wall = |q: Point2| (edge_dist(q, &part) - R).abs() < 0.5;
         let off_wall: Vec<Point2> = match start {
@@ -301,9 +246,6 @@ fn two_lobe_ring_merge_cuts_no_full_width_at_waist() {
             .iter()
             .filter(|n| n.starts_with(PASS_START_NOTE) && n.contains("take the full tool width"))
             .collect();
-        assert!(
-            narrow.is_empty(),
-            "{start:?}: unexpected narrow note: {narrow:?}"
-        );
+        assert!(narrow.is_empty(), "{start:?}: unexpected narrow note: {narrow:?}");
     }
 }

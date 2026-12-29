@@ -21,9 +21,7 @@ impl<'de> Deserialize<'de> for CutterHand {
         match serde_json::Value::deserialize(deserializer)?.as_str() {
             Some("right") => Ok(Self::Right),
             Some("left") => Ok(Self::Left),
-            _ => Err(serde::de::Error::custom(
-                "cutter hand must be right or left",
-            )),
+            _ => Err(serde::de::Error::custom("cutter hand must be right or left")),
         }
     }
 }

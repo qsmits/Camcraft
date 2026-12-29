@@ -18,11 +18,9 @@ use crate::{KERNEL_TOL, PlanePoint, Point2, Region, region};
 
 /// Refusal reason: a point or a stretch of the entry is outside the region
 /// that the earlier passes swept, or the lead in does not start there.
-pub const RECIPE_CONTOUR_ENTRY_UNCLEARED: &str =
-    "the entry of the contour leaves the material that the earlier passes cleared";
+pub const RECIPE_CONTOUR_ENTRY_UNCLEARED: &str = "the entry of the contour leaves the material that the earlier passes cleared";
 /// Refusal reason: the entry does not end at the start of the lead in.
-pub const RECIPE_CONTOUR_ENTRY_OFF_LEAD: &str =
-    "the entry of the contour does not end at the start of the lead in of its lap";
+pub const RECIPE_CONTOUR_ENTRY_OFF_LEAD: &str = "the entry of the contour does not end at the start of the lead in of its lap";
 
 /// The entry that the operation asks for the first lap of the level: the
 /// entry stage (the heights of the level, the arc, the chord tolerance) and
@@ -47,11 +45,7 @@ fn grown(swept: &Region, at: Point2) -> Result<Region, Refusal> {
 
 /// The lead in of `lap`, or the lap itself when it has no lead.
 fn lead_of(lap: &FinishLap) -> &[Point2] {
-    if lap.lead_in().len() >= 2 {
-        lap.lead_in()
-    } else {
-        lap.lap()
-    }
+    if lap.lead_in().len() >= 2 { lap.lead_in() } else { lap.lap() }
 }
 
 /// The first cut as the entry stage reads it: the lead in of `lap` from its
@@ -62,26 +56,15 @@ fn lead_of(lap: &FinishLap) -> &[Point2] {
 /// material.
 fn first_cut(lap: &FinishLap, room: &Region) -> Result<Cut, Refusal> {
     let path = lead_of(lap);
-    let start = *path
-        .first()
-        .ok_or_else(|| uncleared(Point2::new(0.0, 0.0)))?;
+    let start = *path.first().ok_or_else(|| uncleared(Point2::new(0.0, 0.0)))?;
     if lap.plunge().is_none() || !room.contains(start) {
         return Err(uncleared(start));
     }
-    let pieces = room
-        .clip_polyline(path, true)
-        .map_err(|_| uncleared(start))?;
-    let piece = pieces
-        .into_iter()
-        .next()
-        .filter(|s| s.first().is_some_and(|q| crate::near(*q, start)))
-        .ok_or_else(|| uncleared(start))?;
+    let pieces = room.clip_polyline(path, true).map_err(|_| uncleared(start))?;
+    let piece = pieces.into_iter().next().filter(|s| s.first().is_some_and(|q| crate::near(*q, start))).ok_or_else(|| uncleared(start))?;
     let mut pts: Vec<PlanePoint> = Vec::with_capacity(piece.len());
     for q in piece {
-        if pts
-            .last()
-            .is_none_or(|p: &PlanePoint| !crate::near(p.at(), q))
-        {
+        if pts.last().is_none_or(|p: &PlanePoint| !crate::near(p.at(), q)) {
             pts.push(PlanePoint::flat(q)?);
         }
     }
@@ -92,14 +75,7 @@ fn first_cut(lap: &FinishLap, room: &Region) -> Result<Cut, Refusal> {
 /// point, its descent and its lead) is in `room`, and `e` ends at `start`.
 fn prove(e: &Entry, room: &Region, start: Point2) -> Result<(), Refusal> {
     let lead = e.lead().map(|l| l.pts()).unwrap_or_default();
-    let path: Vec<Point2> = e
-        .approach()
-        .last()
-        .into_iter()
-        .chain(e.descent())
-        .chain(lead)
-        .map(PlanePoint::at)
-        .collect();
+    let path: Vec<Point2> = e.approach().last().into_iter().chain(e.descent()).chain(lead).map(PlanePoint::at).collect();
     if let Some(q) = path.iter().find(|q| !room.contains(**q)) {
         return Err(uncleared(*q));
     }
@@ -115,37 +91,16 @@ fn prove(e: &Entry, room: &Region, start: Point2) -> Result<(), Refusal> {
 
 /// The entry of the first lap of `laps`, its verdict carried in `c`; none
 /// when the level has no lap.
-pub(super) fn plan(
-    c: &mut Carry,
-    rc: &ContourRecipe<'_>,
-    laps: &[FinishLap],
-    e: ContourEntry<'_>,
-) -> Result<Option<Entry>, ContourRefusal> {
-    let Some(lap) = laps.first() else {
-        return Ok(None);
-    };
+pub(super) fn plan(c: &mut Carry, rc: &ContourRecipe<'_>, laps: &[FinishLap], e: ContourEntry<'_>) -> Result<Option<Entry>, ContourRefusal> {
+    let Some(lap) = laps.first() else { return Ok(None) };
     let what = format!("the {} entry of contour lap 1", e.choice.asked().name());
     let named = |r: Refusal| ContourRefusal::from(r).of(&what);
-    let at = lead_of(lap)
-        .first()
-        .copied()
-        .unwrap_or(Point2::new(0.0, 0.0));
+    let at = lead_of(lap).first().copied().unwrap_or(Point2::new(0.0, 0.0));
     let room = grown(rc.cleared.swept, at).map_err(named)?;
     let cut = first_cut(lap, rc.cleared.swept).map_err(named)?;
     let start = cut.curve().pts().first().map_or(at, PlanePoint::at);
-    let centre = region(
-        rc.selection,
-        rc.side,
-        rc.bounds,
-        rc.plane,
-        rc.tool,
-        rc.leave,
-    )
-    .map_err(named)?;
-    let v = e
-        .stage
-        .entry(&cut, &centre, &Region::empty(), e.choice)
-        .map_err(named)?;
+    let centre = region(rc.selection, rc.side, rc.bounds, rc.plane, rc.tool, rc.leave).map_err(named)?;
+    let v = e.stage.entry(&cut, &centre, &Region::empty(), e.choice).map_err(named)?;
     let entry = c.take(Stage::Entry, v).map_err(|r| r.of(&what))?;
     prove(&entry, &room, start).map_err(named)?;
     Ok(Some(entry))

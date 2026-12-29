@@ -39,10 +39,7 @@ mod tests {
         assert!(check(false, 1.0).is_ok());
         assert!(check(true, 0.0).is_ok());
         let closed = check(false, 0.0).unwrap_err();
-        assert!(
-            closed.contains("1.0 mm for this closed contour"),
-            "{closed}"
-        );
+        assert!(closed.contains("1.0 mm for this closed contour"), "{closed}");
         assert!(check(false, 0.5).is_err());
         assert!(check(false, f64::NAN).is_err());
         let open = check(true, 1.0).unwrap_err();

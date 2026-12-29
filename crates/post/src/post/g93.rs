@@ -178,13 +178,9 @@ pub enum G93Error {
     InvalidAxisLimit { axis: &'static str, limit: f64 },
     #[error("G93 options invalid: {0}")]
     InvalidOptions(&'static str),
-    #[error(
-        "G93 rotary-only reorientation has no positive FeedRate or stated axis speed limit ({context})"
-    )]
+    #[error("G93 rotary-only reorientation has no positive FeedRate or stated axis speed limit ({context})")]
     MissingFeedAndLimits { context: &'static str },
-    #[error(
-        "G93 block of {dt_min} min needs an F under {f_min}, the least the word takes: a higher F moves it faster than its feed or axis limits"
-    )]
+    #[error("G93 block of {dt_min} min needs an F under {f_min}, the least the word takes: a higher F moves it faster than its feed or axis limits")]
     BlockTooSlow { dt_min: f64, f_min: f64 },
 }
 
@@ -193,10 +189,7 @@ pub enum G93Error {
 fn inverse_time(dt: f64, opts: &G93Options) -> Result<f64, G93Error> {
     let f = if dt > 0.0 { 1.0 / dt } else { f64::INFINITY };
     if f < opts.f_min {
-        return Err(G93Error::BlockTooSlow {
-            dt_min: dt,
-            f_min: opts.f_min,
-        });
+        return Err(G93Error::BlockTooSlow { dt_min: dt, f_min: opts.f_min });
     }
     Ok(f.min(opts.f_max))
 }
@@ -230,19 +223,13 @@ fn validate_options(opts: &G93Options) -> Result<(), G93Error> {
         return Err(G93Error::InvalidOptions("f_min must be finite and > 0"));
     }
     if !opts.f_max.is_finite() || opts.f_max < opts.f_min {
-        return Err(G93Error::InvalidOptions(
-            "f_max must be finite and >= f_min",
-        ));
+        return Err(G93Error::InvalidOptions("f_max must be finite and >= f_min"));
     }
     if !opts.pos_eps_mm.is_finite() || opts.pos_eps_mm < 0.0 {
-        return Err(G93Error::InvalidOptions(
-            "pos_eps_mm must be finite and >= 0",
-        ));
+        return Err(G93Error::InvalidOptions("pos_eps_mm must be finite and >= 0"));
     }
     if !opts.ang_eps_deg.is_finite() || opts.ang_eps_deg < 0.0 {
-        return Err(G93Error::InvalidOptions(
-            "ang_eps_deg must be finite and >= 0",
-        ));
+        return Err(G93Error::InvalidOptions("ang_eps_deg must be finite and >= 0"));
     }
     if let Some(r) = opts.rotary_only_deg_per_min
         && (!r.is_finite() || r <= 0.0)
@@ -294,8 +281,7 @@ pub fn solve_g93_segment(
     // is one turning a rotary that states no limit to time it by.
     if seg.kind == MoveKind::Rapid
         && (max_d_rot <= opts.ang_eps_deg
-            || (0..3)
-                .any(|i| d_rot[i] > opts.ang_eps_deg && limits.rotary_deg_per_min[i].is_none()))
+            || (0..3).any(|i| d_rot[i] > opts.ang_eps_deg && limits.rotary_deg_per_min[i].is_none()))
     {
         return Ok(G93Decision::Rapid);
     }

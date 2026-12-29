@@ -13,14 +13,12 @@
 //! Lane shape: all tests here run in milliseconds.
 
 use camcraft_post::machine::parse_mch;
-use camcraft_post::post::{ProgramId, engine, machine, options};
-use serde_json::{Value, json};
+use camcraft_post::post::{engine, machine, options, ProgramId};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
 }
 
 fn haas() -> String {
@@ -69,10 +67,7 @@ fn post_as(mch: &Value, stream: &str, control: Option<&str>, id: &ProgramId) -> 
     let options = control.map_or(Value::Null, |c| json!({ "control": c }));
     let out = engine::run_program_with(&haas(), mch, stream, &options, id)
         .unwrap_or_else(|e| panic!("control {control:?}: {e}"));
-    Posted {
-        program: out.program,
-        warnings: out.warnings.iter().map(|w| w.to_string()).collect(),
-    }
+    Posted { program: out.program, warnings: out.warnings.iter().map(|w| w.to_string()).collect() }
 }
 
 fn post(mch: &Value, stream: &str, control: Option<&str>) -> Posted {
@@ -85,12 +80,7 @@ fn count_blocks(program: &str, word: &str) -> usize {
 }
 
 fn clean(p: &Posted, what: &str) {
-    assert!(
-        p.warnings.is_empty(),
-        "{what}: {:?}\n{}",
-        p.warnings,
-        p.program
-    );
+    assert!(p.warnings.is_empty(), "{what}: {:?}\n{}", p.warnings, p.program);
 }
 
 #[test]
@@ -103,15 +93,8 @@ fn ngc_is_the_default_and_its_output_does_not_change() {
     clean(&ngc, "ngc");
     assert_eq!(unstated.program, ngc.program, "ngc is the default");
     let second = ngc.program.lines().nth(1).unwrap_or("");
-    assert!(
-        second.starts_with('('),
-        "NGC writes no O word for an unnumbered document: {second}"
-    );
-    assert!(
-        ngc.program.contains("G187 P1 E0.01"),
-        "NGC writes G187 P E:\n{}",
-        ngc.program
-    );
+    assert!(second.starts_with('('), "NGC writes no O word for an unnumbered document: {second}");
+    assert!(ngc.program.contains("G187 P1 E0.01"), "NGC writes G187 P E:\n{}", ngc.program);
     assert!(!ngc.program.contains("CLASSIC"), "{}", ngc.program);
 }
 
@@ -124,23 +107,13 @@ fn classic_always_writes_the_program_number() {
     let mut lines = unnumbered.program.lines();
     assert_eq!(lines.next(), Some("%"));
     let second = lines.next().unwrap_or("");
-    assert!(
-        second.starts_with("O00001 ("),
-        "classic names the program O00001 when the document states no number: {second}"
-    );
+    assert!(second.starts_with("O00001 ("), "classic names the program O00001 when the document states no number: {second}");
 
-    let id = ProgramId {
-        number: 1234,
-        numbered: true,
-        ..ProgramId::default()
-    };
+    let id = ProgramId { number: 1234, numbered: true, ..ProgramId::default() };
     let numbered = post_as(&mch, &stream, Some("classic"), &id);
     clean(&numbered, "classic, numbered");
     let second = numbered.program.lines().nth(1).unwrap_or("");
-    assert!(
-        second.starts_with("O01234 ("),
-        "classic writes the document's number: {second}"
-    );
+    assert!(second.starts_with("O01234 ("), "classic writes the document's number: {second}");
 }
 
 #[test]
@@ -206,43 +179,15 @@ fn classic_refuses_the_coolant_codes_of_the_ngc_manual_by_name() {
         let stream = section("Edge", 1, &format!("PARAM Coolant {ask}\n"));
         let ngc = post(&mch, &stream, None);
         clean(&ngc, code);
-        assert_eq!(
-            count_blocks(&ngc.program, code),
-            1,
-            "NGC starts {code}:\n{}",
-            ngc.program
-        );
-        assert_eq!(
-            count_blocks(&ngc.program, off),
-            1,
-            "NGC stops {code} with {off}:\n{}",
-            ngc.program
-        );
+        assert_eq!(count_blocks(&ngc.program, code), 1, "NGC starts {code}:\n{}", ngc.program);
+        assert_eq!(count_blocks(&ngc.program, off), 1, "NGC stops {code} with {off}:\n{}", ngc.program);
 
         let classic = post(&mch, &stream, Some("classic"));
-        assert_eq!(
-            classic.warnings.len(),
-            1,
-            "{code}: one refusal: {:?}",
-            classic.warnings
-        );
+        assert_eq!(classic.warnings.len(), 1, "{code}: one refusal: {:?}", classic.warnings);
         let w = &classic.warnings[0];
-        assert!(
-            w.contains("operation Edge") && w.contains(code) && w.contains("classic"),
-            "the refusal names the operation, the code and the control: {w}"
-        );
-        assert_eq!(
-            count_blocks(&classic.program, code),
-            0,
-            "classic never writes {code}:\n{}",
-            classic.program
-        );
-        assert_eq!(
-            count_blocks(&classic.program, "M74"),
-            0,
-            "classic never writes M74:\n{}",
-            classic.program
-        );
+        assert!(w.contains("operation Edge") && w.contains(code) && w.contains("classic"), "the refusal names the operation, the code and the control: {w}");
+        assert_eq!(count_blocks(&classic.program, code), 0, "classic never writes {code}:\n{}", classic.program);
+        assert_eq!(count_blocks(&classic.program, "M74"), 0, "classic never writes M74:\n{}", classic.program);
     }
 }
 
@@ -257,29 +202,14 @@ fn classic_keeps_the_coolant_codes_that_the_classic_manual_lists() {
         let stream = section("Edge", 1, &format!("PARAM Coolant {ask}\n"));
         let classic = post(&mch, &stream, Some("classic"));
         clean(&classic, code);
-        assert_eq!(
-            count_blocks(&classic.program, code),
-            1,
-            "classic starts {code}:\n{}",
-            classic.program
-        );
-        assert_eq!(
-            count_blocks(&classic.program, off),
-            1,
-            "classic stops {code} with {off}:\n{}",
-            classic.program
-        );
+        assert_eq!(count_blocks(&classic.program, code), 1, "classic starts {code}:\n{}", classic.program);
+        assert_eq!(count_blocks(&classic.program, off), 1, "classic stops {code} with {off}:\n{}", classic.program);
     }
 }
 
 #[test]
 fn an_unknown_control_is_refused_by_name() {
-    let err = match engine::run_with(
-        &haas(),
-        &Value::Null,
-        &section("Edge", 1, ""),
-        &json!({ "control": "fanuc" }),
-    ) {
+    let err = match engine::run_with(&haas(), &Value::Null, &section("Edge", 1, ""), &json!({ "control": "fanuc" })) {
         Ok(out) => panic!("an unknown control must not post:\n{}", out.program),
         Err(e) => e.to_string(),
     };
@@ -316,10 +246,7 @@ fn the_shipped_classic_machine_posts_a_classic_program() {
     for mch in [&mounted, &raw] {
         let plain = post(mch, &section("Edge", 1, ""), None);
         clean(&plain, "shipped classic machine");
-        assert_eq!(
-            plain.program.lines().nth(1),
-            Some("O00001 (HAAS VF-7 CLASSIC)")
-        );
+        assert_eq!(plain.program.lines().nth(1), Some("O00001 (HAAS VF-7 CLASSIC)"));
         assert_eq!(count_blocks(&plain.program, "M8"), 1, "{}", plain.program);
 
         let finish = section(
@@ -328,14 +255,11 @@ fn the_shipped_classic_machine_posts_a_classic_program() {
             "PARAM Smoothing 0.010000\nPARAM SmoothingMode finish\n",
         );
         for opts in [&Value::Null, &defaults] {
-            let smoothed =
-                engine::run_program_with(&script, mch, &finish, opts, &ProgramId::default())
-                    .expect("post with no user override");
+            let smoothed = engine::run_program_with(&script, mch, &finish, opts, &ProgramId::default())
+                .expect("post with no user override");
             assert_eq!(smoothed.warnings.len(), 1, "{:?}", smoothed.warnings);
             assert!(
-                smoothed.warnings[0]
-                    .to_string()
-                    .contains("operation Finish: smoothing tolerance 0.01"),
+                smoothed.warnings[0].to_string().contains("operation Finish: smoothing tolerance 0.01"),
                 "{:?}",
                 smoothed.warnings
             );
@@ -352,17 +276,11 @@ fn the_shipped_classic_machine_posts_a_classic_program() {
 fn an_unknown_machine_haas_control_is_refused_by_name() {
     let bad_control = json!({ "controller": { "haas_control": "unknown" } });
     let err = parse_mch(&bad_control.to_string()).expect_err("machine reader must refuse a typo");
-    assert!(
-        err.contains("controller.haas_control") && err.contains("unknown"),
-        "{err}"
-    );
+    assert!(err.contains("controller.haas_control") && err.contains("unknown"), "{err}");
     let err = engine::run_with(&haas(), &bad_control, &section("Edge", 1, ""), &Value::Null)
         .expect_err("static machine input must also refuse a typo");
     let err = err.to_string();
-    assert!(
-        err.contains("controller.haas_control") && err.contains("unknown"),
-        "{err}"
-    );
+    assert!(err.contains("controller.haas_control") && err.contains("unknown"), "{err}");
 }
 
 /// A right-hand rigid tap on the shipped classic machine (#5410): the post
@@ -370,8 +288,7 @@ fn an_unknown_machine_haas_control_is_refused_by_name() {
 /// control. The pitch is F over S (1 mm: F600 at S600).
 #[test]
 fn classic_posts_a_right_hand_tap_as_g84_on_the_shipped_machine() {
-    let text = std::fs::read_to_string(repo("assets/machines/haas-vf7-classic.mch"))
-        .expect("shipped machine");
+    let text = std::fs::read_to_string(repo("assets/machines/haas-vf7-classic.mch")).expect("shipped machine");
     let mch = machine::mirror(&parse_mch(&text).expect("shipped machine parses"));
     let stream = "; HSMW-CNC v1\nPARAM WorkOffset G54\nPARAM ClearancePlane 45.000000\n\
         PARAM OperationName Tap1\nPARAM SpindleSpeed 600.000000\nPARAM RetractPlane 20.000000\nTOOL 3 TAP-RH\nSECTION\n\
@@ -380,24 +297,10 @@ fn classic_posts_a_right_hand_tap_as_g84_on_the_shipped_machine() {
         Plunge X 30000 Y 0 Z 8000 F 600000\nPlunge X 30000 Y 0 Z 20000 F 600000\nRapid X 30000 Y 0 Z 45000\nENDSECTION\n";
     let tap = post(&mch, stream, None);
     clean(&tap, "classic tap");
-    assert_eq!(
-        tap.program.lines().nth(1),
-        Some("O00001 (HAAS VF-7 CLASSIC)"),
-        "{}",
-        tap.program
-    );
+    assert_eq!(tap.program.lines().nth(1), Some("O00001 (HAAS VF-7 CLASSIC)"), "{}", tap.program);
     let starts: Vec<&str> = tap.program.lines().filter(|l| l.starts_with('S')).collect();
     assert_eq!(starts, ["S600 M3"], "{}", tap.program);
-    let taps: Vec<&str> = tap
-        .program
-        .lines()
-        .filter(|l| l.starts_with("G84"))
-        .collect();
+    let taps: Vec<&str> = tap.program.lines().filter(|l| l.starts_with("G84")).collect();
     assert_eq!(taps, ["G84 X30. Y0. Z8. R20. F600."], "{}", tap.program);
-    assert_eq!(
-        count_blocks(&tap.program, "G80"),
-        1,
-        "the cycle is cancelled once:\n{}",
-        tap.program
-    );
+    assert_eq!(count_blocks(&tap.program, "G80"), 1, "the cycle is cancelled once:\n{}", tap.program);
 }

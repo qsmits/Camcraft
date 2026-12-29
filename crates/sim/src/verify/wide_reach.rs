@@ -59,23 +59,14 @@ pub(super) struct Ahead<'p, 'd> {
 
 impl<'p, 'd> Ahead<'p, 'd> {
     pub(super) fn of(columns: &'p Columns<'d>, z_tol: f64) -> Self {
-        Self {
-            columns,
-            blocks: BlockMax::new(columns),
-            z_tol,
-        }
+        Self { columns, blocks: BlockMax::new(columns), z_tol }
     }
 
     /// Whether the band's whole disc stands over the program ahead: the
     /// reading law (c)'s acquittal makes.
     fn clears(&self, pc: Point2, rad: f64, h0: f64) -> bool {
         let over = |top: f64| h0 >= top + self.z_tol;
-        if self
-            .blocks
-            .as_ref()
-            .and_then(|b| b.bound(self.columns, pc, rad))
-            .is_some_and(over)
-        {
+        if self.blocks.as_ref().and_then(|b| b.bound(self.columns, pc, rad)).is_some_and(over) {
             return true;
         }
         match prior_surface(self.columns, pc, rad) {
@@ -122,9 +113,7 @@ pub(super) fn wide_reach<'p, 'd: 'p>(
     if stands_down(cx) {
         return;
     }
-    let Some(law) = Law::of(cx, rest, path, chord_tol, false) else {
-        return;
-    };
+    let Some(law) = Law::of(cx, rest, path, chord_tol, false) else { return };
     let named: std::collections::HashSet<usize> = others
         .iter()
         .flat_map(|w| w.iter())
@@ -133,12 +122,7 @@ pub(super) fn wide_reach<'p, 'd: 'p>(
             _ => None,
         })
         .collect();
-    let cycles = path
-        .cycles
-        .iter()
-        .map(|c| c.first_move)
-        .min()
-        .unwrap_or(usize::MAX);
+    let cycles = path.cycles.iter().map(|c| c.first_move).min().unwrap_or(usize::MAX);
     let mut hits: Vec<usize> = Vec::new();
     for (i, m) in path.moves.iter().enumerate().take(cycles) {
         if !named.contains(&i) && law.meets(m, i, None) {
@@ -152,66 +136,26 @@ pub(super) fn wide_reach<'p, 'd: 'p>(
         && let Some(columns) = prior()
     {
         let ahead = Ahead::of(columns, z_tol);
-        hits.retain(|&i| {
-            path.moves
-                .get(i)
-                .is_none_or(|m| law.meets(m, i, Some(&ahead)))
-        });
+        hits.retain(|&i| path.moves.get(i).is_none_or(|m| law.meets(m, i, Some(&ahead))));
     }
-    warns.extend(hits.into_iter().map(|at| Warning::ShankHit {
-        at,
-        part: false,
-        point: None,
-        short_mm: 0.0,
-    }));
+    warns.extend(hits.into_iter().map(|at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }));
 }
 
 impl<'r, 'c, 'a> Law<'r, 'c, 'a> {
     /// `None` for a tool with no band wider than the cutter.
-    pub(super) fn of(
-        cx: &'r VerifyContext<'a>,
-        rest: &'r Rest<'c, 'a>,
-        path: &'r Toolpath,
-        chord_tol: f64,
-        there: bool,
-    ) -> Option<Self> {
+    pub(super) fn of(cx: &'r VerifyContext<'a>, rest: &'r Rest<'c, 'a>, path: &'r Toolpath, chord_tol: f64, there: bool) -> Option<Self> {
         let cutter = super::Cutter::judged(cx.tool, cx.cutter);
         let r = cx.tool.radius;
-        let bands: Vec<(f64, f64, f64)> = cutter
-            .shank_bands()
-            .into_iter()
-            .chain(cutter.holder_bands())
-            .filter(|b| b.2 > 0.0 && b.1 > r)
-            .collect();
+        let bands: Vec<(f64, f64, f64)> =
+            cutter.shank_bands().into_iter().chain(cutter.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > r).collect();
         let (tol, grow) = (cx.tightened(cx.gouge_tol), cx.band_growth());
         if bands.is_empty() {
             return None;
         }
-        let skin = bands
-            .iter()
-            .copied()
-            .filter(|b| b.1 + grow - tol <= r + tol)
-            .collect();
+        let skin = bands.iter().copied().filter(|b| b.1 + grow - tol <= r + tol).collect();
         let narrow = bands.iter().map(|b| b.1).fold(f64::INFINITY, f64::min);
-        let cap = if there {
-            None
-        } else {
-            SolidCap::of(cx.cap_solids, cx.model_excess)
-        };
-        Some(Self {
-            cx,
-            rest,
-            path,
-            cutter,
-            skin,
-            chord_tol,
-            tol,
-            grow,
-            step: reach_step(narrow, &[], RIM_SAG),
-            cap,
-            bands,
-            there,
-        })
+        let cap = if there { None } else { SolidCap::of(cx.cap_solids, cx.model_excess) };
+        Some(Self { cx, rest, path, cutter, skin, chord_tol, tol, grow, step: reach_step(narrow, &[], RIM_SAG), cap, bands, there })
     }
 
     /// Whether a band of feed `m` (move `i`) meets standing material.
@@ -222,54 +166,22 @@ impl<'r, 'c, 'a> Law<'r, 'c, 'a> {
         let r = self.cx.tool.radius;
         let lean = m.axis.filter(|a| !is_upright(a));
         // The grid ahead comes first: over air what this path cut is not asked (#9342).
-        let left = Left {
-            rest: self.rest,
-            path: self.path,
-            cutter: &self.cutter,
-            at: i,
-            tol: self.tol,
-        };
-        let stands =
-            |q: Point2, h: f64| left.stands(q, self.lower(q, self.cx.stock_top_z, ahead), h);
+        let left = Left { rest: self.rest, path: self.path, cutter: &self.cutter, at: i, tol: self.tol };
+        let stands = |q: Point2, h: f64| left.stands(q, self.lower(q, self.cx.stock_top_z, ahead), h);
         let in_stock = |q: Point2| self.in_stock(q);
-        if lean.is_none()
-            && buried(
-                m,
-                self.cx,
-                &self.skin,
-                (self.chord_tol, self.step),
-                &stands,
-                &in_stock,
-            )
-        {
+        if lean.is_none() && buried(m, self.cx, &self.skin, (self.chord_tol, self.step), &stands, &in_stock) {
             return true;
         }
         let joints = reach_points(m, self.chord_tol, self.step);
         // A straight move's points are within the step already.
-        let split = if m.arc.is_some() {
-            self.step
-        } else {
-            f64::INFINITY
-        };
+        let split = if m.arc.is_some() { self.step } else { f64::INFINITY };
         let (runs, tips): (Vec<usize>, Vec<(Point2, f64)>) = stops(&joints, split).unzip();
         self.bands.iter().any(|&band| {
             band_column(lean, band.0, band.1, band.2, r).is_some_and(|col| {
                 runs.iter().zip(&tips).enumerate().any(|(k, (&run, &tip))| {
                     let run = joints.get(..run).unwrap_or(&joints);
-                    self.meets_at(
-                        m,
-                        i,
-                        (run, tip),
-                        k + 1 == tips.len(),
-                        band,
-                        &col,
-                        lean,
-                        ahead,
-                    )
-                }) && !self
-                    .cap
-                    .as_ref()
-                    .is_some_and(|c| c.clears(&tips, &col, self.grow))
+                    self.meets_at(m, i, (run, tip), k + 1 == tips.len(), band, &col, lean, ahead)
+                }) && !self.cap.as_ref().is_some_and(|c| c.clears(&tips, &col, self.grow))
             })
         })
     }
@@ -289,9 +201,7 @@ impl<'r, 'c, 'a> Law<'r, 'c, 'a> {
     /// The lower of `own` and the column the program ahead left at `q`.
     /// A column that cannot be read leaves `own`.
     fn lower(&self, q: Point2, own: f64, ahead: Option<&Ahead>) -> f64 {
-        ahead
-            .and_then(|a| column_ahead(a.columns, q))
-            .map_or(own, |t| own.min(t))
+        ahead.and_then(|a| column_ahead(a.columns, q)).map_or(own, |t| own.min(t))
     }
 
     /// What stands at `q` of `before` once move `i` has run to the tip of
@@ -303,16 +213,10 @@ impl<'r, 'c, 'a> Law<'r, 'c, 'a> {
     fn less_run(&self, m: &Move, i: usize, at: Stop, q: Point2, before: f64) -> f64 {
         let (run, (p, z)) = at;
         if m.arc.is_none() {
-            return self.rest.less_partial(
-                q,
-                before,
-                reach_cut(m, i, p, z).1.as_ref().map(|c| &c[..]),
-            );
+            return self.rest.less_partial(q, before, reach_cut(m, i, p, z).1.as_ref().map(|c| &c[..]));
         }
         let span = m.from.z.max(z);
-        let cut = |acc: f64, a: Point2, b: Point2, z: f64| {
-            self.rest.less_partial(q, acc, Some(&[(a, b, z, i)]))
-        };
+        let cut = |acc: f64, a: Point2, b: Point2, z: f64| self.rest.less_partial(q, acc, Some(&[(a, b, z, i)]));
         let mut left = cut(before, p, p, z);
         if let Some(last) = run.last() {
             left = cut(left, last.0, p, span);
@@ -371,29 +275,12 @@ impl<'r, 'c, 'a> Law<'r, 'c, 'a> {
             if left <= h0 {
                 return false;
             }
-            let surface = if end {
-                left
-            } else {
-                self.less_run(m, i, at, q, left)
-            };
+            let surface = if end { left } else { self.less_run(m, i, at, q, left) };
             if surface <= h0 {
                 return false;
             }
             // An axis with no direction is law (c)'s to name (#5645).
-            matches!(
-                on_sample(
-                    Slot::Open,
-                    lean,
-                    Some(band),
-                    self.grow,
-                    dx,
-                    dy,
-                    h0,
-                    surface,
-                    false
-                ),
-                Slot::Stock | Slot::Part
-            )
+            matches!(on_sample(Slot::Open, lean, Some(band), self.grow, dx, dy, h0, surface, false), Slot::Stock | Slot::Part)
         })
     }
 }
@@ -409,30 +296,16 @@ type Stop<'p> = (&'p [(Point2, f64)], (Point2, f64));
 /// step that is not finite, or no step, gives the joints alone.
 fn stops(joints: &[(Point2, f64)], step: f64) -> impl Iterator<Item = (usize, (Point2, f64))> + '_ {
     joints.iter().enumerate().flat_map(move |(k, &(b, zb))| {
-        let (a, za) = k
-            .checked_sub(1)
-            .and_then(|j| joints.get(j))
-            .copied()
-            .unwrap_or((b, zb));
+        let (a, za) = k.checked_sub(1).and_then(|j| joints.get(j)).copied().unwrap_or((b, zb));
         let spans = (b.x - a.x).hypot(b.y - a.y) / step;
         // The cast saturates; the clamp bounds it.
-        let n = if spans.is_finite() {
-            (spans.ceil() as usize).clamp(1, MAX_SPLIT)
-        } else {
-            1
-        };
+        let n = if spans.is_finite() { (spans.ceil() as usize).clamp(1, MAX_SPLIT) } else { 1 };
         (1..=n).map(move |j| {
             if j == n {
                 return (k, (b, zb));
             }
             let t = j as f64 / n as f64;
-            (
-                k,
-                (
-                    Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t),
-                    za + (zb - za) * t,
-                ),
-            )
+            (k, (Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), za + (zb - za) * t))
         })
     })
 }
@@ -470,31 +343,16 @@ mod tests {
         let joints = [at(0.0, 10.0), at(6.0, 4.0), at(6.5, 4.0)];
         let got: Vec<_> = stops(&joints, 1.0).collect();
         assert_eq!(got.len(), 8, "{got:?}");
-        assert_eq!(
-            (got[0], got[6], got[7]),
-            ((0, joints[0]), (1, joints[1]), (2, joints[2]))
-        );
+        assert_eq!((got[0], got[6], got[7]), ((0, joints[0]), (1, joints[1]), (2, joints[2])));
         for w in got.windows(2) {
             assert!(w[1].1.0.x - w[0].1.0.x <= 1.0 + 1e-12, "{w:?}");
         }
         // Z rides the chord, and the part of a chord counts its own start only.
-        assert!(
-            got[1..6]
-                .iter()
-                .all(|&(k, (p, z))| k == 1 && (z - (10.0 - p.x)).abs() < 1e-12),
-            "{got:?}"
-        );
+        assert!(got[1..6].iter().all(|&(k, (p, z))| k == 1 && (z - (10.0 - p.x)).abs() < 1e-12), "{got:?}");
         for step in [f64::INFINITY, f64::NAN, 0.0] {
-            assert_eq!(
-                stops(&joints, step).map(|s| s.1).collect::<Vec<_>>(),
-                joints,
-                "step {step}"
-            );
+            assert_eq!(stops(&joints, step).map(|s| s.1).collect::<Vec<_>>(), joints, "step {step}");
         }
-        assert_eq!(
-            stops(&[at(0.0, 0.0), at(1.0e300, 0.0)], 1.0).count(),
-            1 + MAX_SPLIT
-        );
+        assert_eq!(stops(&[at(0.0, 0.0), at(1.0e300, 0.0)], 1.0).count(), 1 + MAX_SPLIT);
         assert_eq!(stops(&[], 1.0).count(), 0);
     }
 
@@ -503,18 +361,11 @@ mod tests {
         let c = Point2::new(3.0, -2.0);
         let pts: Vec<Point2> = rings(c, 3.0, 10.0, 3.0).collect();
         let rho = |q: &Point2| (q.x - c.x).hypot(q.y - c.y);
-        assert!(
-            pts.iter()
-                .all(|q| rho(q) > 3.0 - 1e-9 && rho(q) < 10.0 + 1e-9),
-            "{pts:?}"
-        );
+        assert!(pts.iter().all(|q| rho(q) > 3.0 - 1e-9 && rho(q) < 10.0 + 1e-9), "{pts:?}");
         assert!((rho(&pts[0]) - 10.0).abs() < 1e-9, "the rim first");
         // On the rim a straight edge enters by at most the sag between two points.
         let rim = pts.iter().filter(|q| rho(q) > 10.0 - 1e-6).count();
-        assert!(
-            10.0 * (1.0 - (std::f64::consts::PI / rim as f64).cos()) <= RIM_SAG + 1e-9,
-            "{rim}"
-        );
+        assert!(10.0 * (1.0 - (std::f64::consts::PI / rim as f64).cos()) <= RIM_SAG + 1e-9, "{rim}");
         assert_eq!(rings(c, 3.0, 3.0, 3.0).count(), 0);
         assert_eq!(rings(c, 3.0, f64::NAN, 3.0).count(), 0);
         assert_eq!(rings(c, 3.0, f64::INFINITY, 3.0).count(), 0);

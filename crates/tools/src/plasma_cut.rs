@@ -58,9 +58,7 @@ impl PlasmaCutData {
         let zero_or_more = |v: f64| v.is_finite() && v >= 0.0;
         for (name, v) in [("thickness", self.thickness), ("kerf", self.kerf)] {
             if !above_zero(v) {
-                return Some(format!(
-                    "plasma {name} must be finite and above zero (it states {v})"
-                ));
+                return Some(format!("plasma {name} must be finite and above zero (it states {v})"));
             }
         }
         let jump = self.puddle_jump;
@@ -71,9 +69,7 @@ impl PlasmaCutData {
             ("puddle jump percent", jump.map(|j| j.percent)),
         ] {
             if let Some(v) = v.filter(|v| !above_zero(*v)) {
-                return Some(format!(
-                    "a stated plasma {name} must be finite and above zero (it states {v})"
-                ));
+                return Some(format!("a stated plasma {name} must be finite and above zero (it states {v})"));
             }
         }
         for (name, v) in [
@@ -84,9 +80,7 @@ impl PlasmaCutData {
             ("puddle jump dwell", jump.map(|j| j.dwell)),
         ] {
             if let Some(v) = v.filter(|v| !zero_or_more(*v)) {
-                return Some(format!(
-                    "a stated plasma {name} must be zero or more (it states {v}) - leave it blank for the controller's"
-                ));
+                return Some(format!("a stated plasma {name} must be zero or more (it states {v}) - leave it blank for the controller's"));
             }
         }
         if jump.is_some() && self.pierce_height.is_none() {
@@ -98,8 +92,7 @@ impl PlasmaCutData {
     /// Is the plate thicker than the stated pierce capacity?
     #[must_use]
     pub fn above_pierce_capacity(&self) -> bool {
-        self.max_pierce_thickness
-            .is_some_and(|max| self.thickness > max)
+        self.max_pierce_thickness.is_some_and(|max| self.thickness > max)
     }
 }
 
@@ -114,22 +107,13 @@ pub fn rows_refusal(rows: &[CuttingRow]) -> Option<String> {
         };
         let what = format!("{} at thickness {}", material.label(), p.thickness);
         if let Some(why) = p.refusal() {
-            return Some(format!(
-                "plasma cutting data for {}: {why}",
-                material_label(r.material)
-            ));
+            return Some(format!("plasma cutting data for {}: {why}", material_label(r.material)));
         }
         if r.rpm != 0.0 {
-            return Some(format!(
-                "plasma cutting data for {what}: rpm must be 0 on a torch (it states {})",
-                r.rpm
-            ));
+            return Some(format!("plasma cutting data for {what}: rpm must be 0 on a torch (it states {})", r.rpm));
         }
         if !(r.feed.is_finite() && r.feed > 0.0) {
-            return Some(format!(
-                "plasma cutting data for {what}: feed must be a finite number above zero (it states {})",
-                r.feed
-            ));
+            return Some(format!("plasma cutting data for {what}: feed must be a finite number above zero (it states {})", r.feed));
         }
         if p.above_pierce_capacity() && !p.edge_start {
             return Some(format!(
@@ -137,9 +121,7 @@ pub fn rows_refusal(rows: &[CuttingRow]) -> Option<String> {
                 p.max_pierce_thickness.unwrap_or_default()
             ));
         }
-        if rows[..i].iter().any(|q| {
-            q.material == r.material && q.plasma.is_some_and(|q| q.thickness == p.thickness)
-        }) {
+        if rows[..i].iter().any(|q| q.material == r.material && q.plasma.is_some_and(|q| q.thickness == p.thickness)) {
             return Some(format!("plasma cutting data names {what} twice"));
         }
     }

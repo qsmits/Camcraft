@@ -26,7 +26,7 @@ use crate::machining2d::GenError;
 use crate::path_picks::{PathPicks, PickRole};
 
 use super::ladder::levels;
-use super::params::{Finish3DParams, dirs, validate};
+use super::params::{dirs, validate, Finish3DParams};
 
 /// The start and exit points a waterline ladder reads, in the
 /// generator's XY. Both `None` is the automatic seam of every earlier
@@ -83,16 +83,8 @@ pub(super) fn nearest(pts: &[Point2], q: Point2) -> Option<(usize, Point2, f64)>
         let (a, b) = (pts[i], pts[(i + 1) % n]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 {
-            (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let (k, f) = if t > 1.0 - 1e-9 {
-            ((i + 1) % n, b)
-        } else {
-            (i, Point2::new(a.x + dx * t, a.y + dy * t))
-        };
+        let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let (k, f) = if t > 1.0 - 1e-9 { ((i + 1) % n, b) } else { (i, Point2::new(a.x + dx * t, a.y + dy * t)) };
         let d = ((q.x - f.x).powi(2) + (q.y - f.y).powi(2)).sqrt();
         if d.is_finite() && best.is_none_or(|b| d < b.2) {
             best = Some((k, f, d));
@@ -116,10 +108,7 @@ pub(super) struct SeamRun<'a> {
 
 impl<'a> SeamRun<'a> {
     pub(super) fn new(seam: &'a RingSeam) -> Self {
-        Self {
-            seam,
-            best: [f64::INFINITY; 2],
-        }
+        Self { seam, best: [f64::INFINITY; 2] }
     }
 
     /// Does the run state a start point? The ring loop then refuses a
@@ -132,16 +121,12 @@ impl<'a> SeamRun<'a> {
     /// begin at its point nearest the start pick. `false` when there is
     /// no start pick or the ring is too short to re-sequence.
     pub(super) fn seat(&mut self, poly: &mut Vec<Point2>) -> bool {
-        let Some(q) = self.seam.start else {
-            return false;
-        };
+        let Some(q) = self.seam.start else { return false };
         let n = poly.len().saturating_sub(1);
         if n < 2 {
             return false;
         }
-        let Some((i, f, d)) = nearest(&poly[..n], q) else {
-            return false;
-        };
+        let Some((i, f, d)) = nearest(&poly[..n], q) else { return false };
         self.best[0] = self.best[0].min(d);
         let mut ring = Vec::with_capacity(n + 2);
         ring.push(f);
@@ -195,13 +180,7 @@ impl<'a> SeamRun<'a> {
     /// sit within [`reach`] of at least one closed ring. Refused by name.
     pub(super) fn verdict(&self, tool_diameter: f64) -> Result<(), GenError> {
         let lim = reach(tool_diameter);
-        for (k, (role, q)) in [
-            (PickRole::Start, self.seam.start),
-            (PickRole::Exit, self.seam.exit),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (k, (role, q)) in [(PickRole::Start, self.seam.start), (PickRole::Exit, self.seam.exit)].into_iter().enumerate() {
             let Some(q) = q else { continue };
             let d = self.best[k];
             if d.is_infinite() {
@@ -237,11 +216,7 @@ pub fn waterline(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, Ge
 /// ring ladder of [`super::waterline`], each closed ring seated at the
 /// start pick and carried on to the exit pick. An empty `seam` is the
 /// waterline itself, byte for byte.
-pub fn waterline_seamed(
-    facets: &[Triangle],
-    p: &Finish3DParams,
-    seam: &RingSeam,
-) -> Result<Toolpath, GenError> {
+pub fn waterline_seamed(facets: &[Triangle], p: &Finish3DParams, seam: &RingSeam) -> Result<Toolpath, GenError> {
     ladder(facets, p, seam, None)
 }
 
@@ -259,12 +234,7 @@ pub fn waterline_outside_seamed(
     ladder(facets, p, seam, Some(kind))
 }
 
-fn ladder(
-    facets: &[Triangle],
-    p: &Finish3DParams,
-    seam: &RingSeam,
-    inside: Option<&str>,
-) -> Result<Toolpath, GenError> {
+fn ladder(facets: &[Triangle], p: &Finish3DParams, seam: &RingSeam, inside: Option<&str>) -> Result<Toolpath, GenError> {
     validate(p, facets)?;
     if !p.waterlines {
         return Err(GenError::Invalid(
@@ -278,18 +248,8 @@ fn ladder(
     let mut last: Option<f64> = None;
     let mut run = (!seam.is_empty()).then(|| SeamRun::new(seam));
     // #1015: a level refused part-way hands back the rings above it.
-    let any = super::rings::emit_rings_seamed(
-        &mut b,
-        p,
-        facets,
-        &zs,
-        &ds,
-        &mut last,
-        true,
-        run.as_mut(),
-        inside,
-    )
-    .map_err(|e| e.with_ghost_moves(b.moves()))?;
+    let any = super::rings::emit_rings_seamed(&mut b, p, facets, &zs, &ds, &mut last, true, run.as_mut(), inside)
+        .map_err(|e| e.with_ghost_moves(b.moves()))?;
     if !any {
         return Err(GenError::Empty(
             "no surface reaches within one ball radius of the requested depths".into(),
@@ -299,16 +259,10 @@ fn ladder(
         run.verdict(p.tool_diameter)?;
     }
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
     let path = b.finish();
     if !path.all_finite() {
-        return Err(GenError::Invalid(
-            "waterline path left the finite horizon".into(),
-        ));
+        return Err(GenError::Invalid("waterline path left the finite horizon".into()));
     }
     Ok(path)
 }

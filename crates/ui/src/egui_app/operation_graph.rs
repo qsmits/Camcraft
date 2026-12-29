@@ -31,8 +31,7 @@ use camcraft_app::operation::stage_trace::{NoStages, StageProvider, StageTrace, 
 use crate::state::{CommandKind, State};
 
 /// The pane's first line: what an edit does and what stays read-only.
-pub(crate) const NOTE: &str =
-    "Edit a value to change the operation, as in Properties. Results and wires are read-only.";
+pub(crate) const NOTE: &str = "Edit a value to change the operation, as in Properties. Results and wires are read-only.";
 
 #[cfg(test)]
 pub(crate) use view::{StageView, port as port_of, snarl_of};
@@ -106,41 +105,26 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
         return;
     };
     let Some(trace) = stage_trace(&state.world, &name, provider) else {
-        ui.label(format!(
-            "{name}: no stage graph for this kind of operation yet."
-        ));
+        ui.label(format!("{name}: no stage graph for this kind of operation yet."));
         return;
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(format!("Operation: {}", trace.operation)).strong());
         ui.label(RichText::new("Drag a node to move it; drag the background to pan, scroll to zoom, double-click to fit.").weak());
     });
-    let op = camcraft_app::model::find_by_name(&state.world, &name)
-        .and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
+    let op = camcraft_app::model::find_by_name(&state.world, &name).and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
     let Some(op) = op else { return };
     let unit = camcraft_app::units::of(&state.world);
     let world = &state.world;
     let check = |p: &camcraft_app::operation::OpParams| {
-        camcraft_app::commands::EditOperationParams::new(world, &name, p.clone())
-            .map(|_| ())
-            .map_err(|e| edit::refusal_text(&e))
+        camcraft_app::commands::EditOperationParams::new(world, &name, p.clone()).map(|_| ()).map_err(|e| edit::refusal_text(&e))
     };
-    let cx = edit::EditCx {
-        check: &check,
-        operation: &name,
-        params: &op.params,
-        unit,
-        commit: None,
-    };
+    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None };
     // #8935: a number belongs to the operation that it was typed for.
     let id = super::pages::page_id::named(state, &name);
     let layout = &mut state.op_graph_layout;
-    if let Some(params) = super::fields::owner::owned(ui, &id, &name, |ui| {
-        view::show(ui, &trace, layout, Some(cx))
-    }) {
-        state
-            .pending
-            .push_back(CommandKind::EditOperationParams { name, params });
+    if let Some(params) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
+        state.pending.push_back(CommandKind::EditOperationParams { name, params });
     }
 }
 
@@ -172,8 +156,5 @@ pub(crate) fn grid(trace: &StageTrace) -> Vec<(usize, usize)> {
 
 /// The first position of each node: its grid cell times [`STEP`].
 pub(crate) fn first_layout(trace: &StageTrace) -> Vec<Pos2> {
-    grid(trace)
-        .into_iter()
-        .map(|(c, r)| Pos2::new(c as f32 * STEP.x, r as f32 * STEP.y))
-        .collect()
+    grid(trace).into_iter().map(|(c, r)| Pos2::new(c as f32 * STEP.x, r as f32 * STEP.y)).collect()
 }

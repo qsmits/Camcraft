@@ -29,13 +29,7 @@ fn rough3d(predrilled: bool) -> OpParams {
         strategy: PocketStrategy::Waterline,
         entry: Entry3D::Helix,
         helix_radius: 1.0,
-        links: Links {
-            approach: Approach {
-                predrilled,
-                ..Links::ROUGH3D.approach
-            },
-            ..Links::ROUGH3D
-        },
+        links: Links { approach: Approach { predrilled, ..Links::ROUGH3D.approach }, ..Links::ROUGH3D },
         rest_rough: false,
         optimal_load: camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
         feed_opt: false,
@@ -74,47 +68,22 @@ fn entered_down_the_hole(t: &Toolpath, z: f64) -> bool {
     t.moves
         .iter()
         .find(|m| m.kind != MoveKind::Rapid && (m.to.z - z).abs() < 1e-9)
-        .is_some_and(|m| {
-            m.arc.is_none()
-                && [m.from.x, m.from.y, m.to.x, m.to.y]
-                    .iter()
-                    .all(|v| v.abs() < 1e-9)
-                && m.to.z < m.from.z
-        })
+        .is_some_and(|m| m.arc.is_none() && [m.from.x, m.from.y, m.to.x, m.to.y].iter().all(|v| v.abs() < 1e-9) && m.to.z < m.from.z)
 }
 
 #[test]
 fn a_drilled_hole_ahead_is_plunged_by_the_3d_pocket_and_posted() {
     // DR-0600 to Z 5: its point is full width far under the floor.
     let (world, _h, t) = job3(Some((5.0, 3.0, "DR-0600")), rough3d(true));
-    assert!(
-        entered_down_the_hole(&t, 16.0) && entered_down_the_hole(&t, FLOOR),
-        "{:?}",
-        t.notes
-    );
-    assert_eq!(
-        bored(&t),
-        0,
-        "no helix or ramp where the hole serves: {:?}",
-        t.notes
-    );
-    assert!(
-        noted(&t, "down the pre-drilled hole at (0.000, 0.000)"),
-        "{:?}",
-        t.notes
-    );
+    assert!(entered_down_the_hole(&t, 16.0) && entered_down_the_hole(&t, FLOOR), "{:?}", t.notes);
+    assert_eq!(bored(&t), 0, "no helix or ramp where the hole serves: {:?}", t.notes);
+    assert!(noted(&t, "down the pre-drilled hole at (0.000, 0.000)"), "{:?}", t.notes);
     assert!(!noted(&t, "not used"), "{:?}", t.notes);
     // The program posts: the rapid-in-stock and gouge checks stay silent.
     let nc = std::env::temp_dir().join(format!("camcraft-predrilled-3d-{}.nc", std::process::id()));
-    let text = posting::post_script(&world, &nc, FANUC)
-        .map(|p| p.program)
-        .unwrap_or_else(|e| panic!("posts: {e}"));
+    let text = posting::post_script(&world, &nc, FANUC).map(|p| p.program).unwrap_or_else(|e| panic!("posts: {e}"));
     let _ = std::fs::remove_file(&nc);
-    assert!(
-        text.lines()
-            .any(|l| l.trim().starts_with("G01") && l.contains("Z12.")),
-        "the plunge to the floor is posted\n{text}"
-    );
+    assert!(text.lines().any(|l| l.trim().starts_with("G01") && l.contains("Z12.")), "the plunge to the floor is posted\n{text}");
 }
 
 #[test]
@@ -130,14 +99,7 @@ fn a_drill_no_wider_than_the_tool_plus_clearance_is_left_out_by_name() {
     // DR-0400 into a 4 mm end mill: 4.0 is under the 4.2 needed.
     let (_w, _h, t) = job3(Some((9.0, 2.0, "DR-0400")), rough3d(true));
     assert!(bored(&t) > 0);
-    assert!(
-        noted(
-            &t,
-            "is 4.000 mm across - under the 4.200 mm the 4.000 mm tool needs"
-        ),
-        "{:?}",
-        t.notes
-    );
+    assert!(noted(&t, "is 4.000 mm across - under the 4.200 mm the 4.000 mm tool needs"), "{:?}", t.notes);
     assert!(!noted(&t, "down the pre-drilled hole"), "{:?}", t.notes);
 }
 
@@ -147,10 +109,7 @@ fn a_shallow_hole_serves_only_the_level_it_reaches() {
     // plunges; the floor level keeps the asked entry, with the numbers.
     let (_w, _h, t) = job3(Some((14.0, 3.0, "DR-0600")), rough3d(true));
     assert!(entered_down_the_hole(&t, 16.0), "{:?}", t.notes);
-    assert!(
-        !entered_down_the_hole(&t, FLOOR),
-        "the floor level is not plunged down a hole that stops above it"
-    );
+    assert!(!entered_down_the_hole(&t, FLOOR), "the floor level is not plunged down a hole that stops above it");
     assert!(noted(&t, "above this level at Z 12.000"), "{:?}", t.notes);
 }
 
@@ -168,14 +127,7 @@ fn a_ladder_that_does_not_read_holes_keeps_its_entry_by_name() {
         *shell = true;
     }
     let (_w, _h, t) = job3(Some((5.0, 3.0, "DR-0600")), p);
-    assert!(
-        noted(
-            &t,
-            "pre-drilled entry is not read with the offset shells on the 3D Pocket yet"
-        ),
-        "{:?}",
-        t.notes
-    );
+    assert!(noted(&t, "pre-drilled entry is not read with the offset shells on the 3D Pocket yet"), "{:?}", t.notes);
     assert!(!noted(&t, "down the pre-drilled hole"), "{:?}", t.notes);
 }
 
@@ -187,10 +139,7 @@ fn the_flag_is_an_undoable_edit_on_the_3d_pocket() {
         let e = model::find_by_name(w, "R1").expect("op");
         model::operation_of(w, &e).and_then(|o| o.params.links().map(|l| l.approach.predrilled))
     };
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "R1", rough3d(true)).expect("edit"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "R1", rough3d(true)).expect("edit"));
     assert_eq!(read(&world), Some(true));
     h.undo(&world);
     assert_eq!(read(&world), Some(false));

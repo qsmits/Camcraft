@@ -48,19 +48,19 @@ use crate::units::{self, Unit};
 use crate::verify::BodyBands;
 use camcraft_tools::holder_profile::HolderBand;
 
-#[path = "drill_hull.rs"]
-mod hull;
 #[path = "drill_station.rs"]
 mod station;
 #[path = "drill_top.rs"]
 mod top;
+#[path = "drill_hull.rs"]
+mod hull;
 #[cfg(test)]
 use hull::hull_dist;
 use hull::{holder_approach, seg_dist};
-use top::r_plane_clear;
-pub(super) use top::top_over;
 #[cfg(test)]
 use top::{facet_top, meets_disk};
+use top::r_plane_clear;
+pub(super) use top::top_over;
 
 const TOL: f64 = 1e-6;
 
@@ -80,12 +80,7 @@ fn holder(tool: &Tool, name: &str) -> Result<Option<(f64, f64)>, GenError> {
              proven; set both to real sizes, or both to 0 for a tool with no holder modelled"
         )));
     }
-    Ok((hd > 0.0 && hl > 0.0).then(|| {
-        (
-            finite_or_zero(tool.flute_len) + finite_or_zero(tool.shank_len),
-            0.5 * hd,
-        )
-    }))
+    Ok((hd > 0.0 && hl > 0.0).then(|| (finite_or_zero(tool.flute_len) + finite_or_zero(tool.shank_len), 0.5 * hd)))
 }
 
 /// One band of the tool's stack above the shank: its face `above` the
@@ -104,38 +99,17 @@ struct Band {
 /// No holder modelled sweeps nothing. A carried stack that is empty,
 /// non-finite or reaches past the record's enclosing holder is not
 /// trusted: the cylinder stands in, which can only over-report.
-fn stack_bands(
-    tool: &Tool,
-    body: Option<&BodyBands>,
-    name: &str,
-) -> Result<(Vec<Band>, &'static str), GenError> {
-    let Some((reach, hr)) = holder(tool, name)? else {
-        return Ok((Vec::new(), "holder"));
-    };
-    let cyl = Band {
-        above: reach,
-        r: hr,
-        len: finite_or_zero(tool.holder_len),
-    };
+fn stack_bands(tool: &Tool, body: Option<&BodyBands>, name: &str) -> Result<(Vec<Band>, &'static str), GenError> {
+    let Some((reach, hr)) = holder(tool, name)? else { return Ok((Vec::new(), "holder")) };
+    let cyl = Band { above: reach, r: hr, len: finite_or_zero(tool.holder_len) };
     let wide = hr.max(0.5 * finite_or_zero(tool.shank_d)) + TOL;
     let ok = |b: &HolderBand| {
-        [b.above, b.r, b.len]
-            .iter()
-            .all(|v| v.is_finite() && *v >= 0.0)
-            && b.above >= reach - TOL
-            && b.r <= wide
+        [b.above, b.r, b.len].iter().all(|v| v.is_finite() && *v >= 0.0) && b.above >= reach - TOL && b.r <= wide
     };
     match body.map(BodyBands::bands) {
-        Some(bs) if !bs.is_empty() && bs.iter().all(ok) => Ok((
-            bs.iter()
-                .map(|b| Band {
-                    above: b.above,
-                    r: b.r,
-                    len: b.len,
-                })
-                .collect(),
-            "body band",
-        )),
+        Some(bs) if !bs.is_empty() && bs.iter().all(ok) => {
+            Ok((bs.iter().map(|b| Band { above: b.above, r: b.r, len: b.len }).collect(), "body band"))
+        }
         _ => Ok((vec![cyl], "holder")),
     }
 }
@@ -143,15 +117,7 @@ fn stack_bands(
 /// `at` is the hole's mouth, the spot the refusal marks (#677).
 /// `unit` spells the depths in the document's unit (#740); the refusal
 /// runs on a worker thread with no World to read.
-fn too_deep(
-    what: &str,
-    at: Point3,
-    depth: f64,
-    name: &str,
-    flute: f64,
-    fix: &str,
-    unit: Unit,
-) -> GenError {
+fn too_deep(what: &str, at: Point3, depth: f64, name: &str, flute: f64, fix: &str, unit: Unit) -> GenError {
     GenError::invalid_at(
         format!(
             "{what} is {} {} deep from the stock surface; tool {name}'s flute reaches {} {} - \
@@ -192,13 +158,7 @@ pub(super) fn cross_reach(
     for (i, (h, w)) in local.iter().zip(world).enumerate() {
         let floor = h.floor_d - if h.through { through_run } else { 0.0 };
         let body = extra.get(i).copied().unwrap_or(0.0);
-        let depth = body
-            + part_grow
-            + if matches!(cycle, CycleChoice::Spot) {
-                SPOT_DEPTH.min(-h.floor_d)
-            } else {
-                -floor
-            };
+        let depth = body + part_grow + if matches!(cycle, CycleChoice::Spot) { SPOT_DEPTH.min(-h.floor_d) } else { -floor };
         if depth.is_nan() || depth > flute + TOL {
             let o = w.origin;
             return Err(too_deep(
@@ -255,35 +215,19 @@ pub(super) fn axial_reach(
     let body = 0.5 * finite_or_zero(tool.diameter).max(finite_or_zero(tool.shank_d));
     let mut r_tops = Vec::with_capacity(t.cycles.len());
     for c in &t.cycles {
-        let Cycle {
-            xy, r_z, bottom_z, ..
-        } = *c;
+        let Cycle { xy, r_z, bottom_z, .. } = *c;
         let q = Point2::new(xy.x, xy.y);
         let prior_at = |r: f64| prior.and_then(|p| p.surface(q, r));
         let pb = prior_at(body);
         r_tops.push(r_plane_clear(part, stock, c, body, pb)?);
         let entry = top::cut_by(Some(c.entry_z), pb).unwrap_or(c.entry_z);
-        let top = top_over(part, stock, xy.x, xy.y, body, pb)
-            .unwrap_or(entry)
-            .max(entry.min(r_z));
+        let top = top_over(part, stock, xy.x, xy.y, body, pb).unwrap_or(entry).max(entry.min(r_z));
         let depth = top - bottom_z;
-        if matches!(
-            c.kind,
-            CycleKind::Tap
-                | CycleKind::FloatingTap
-                | CycleKind::Bore
-                | CycleKind::BackBore
-                | CycleKind::Ream
-                | CycleKind::FineBore
-        ) {
+        if matches!(c.kind, CycleKind::Tap | CycleKind::FloatingTap | CycleKind::Bore | CycleKind::BackBore | CycleKind::Ream | CycleKind::FineBore) {
             shank_fits(c, holes, top, depth, flute, tool, name, unit)?;
         } else if depth.is_nan() || depth > flute + TOL {
             return Err(too_deep(
-                &format!(
-                    "hole at ({}, {})",
-                    units::len(xy.x, unit, 3),
-                    units::len(xy.y, unit, 3)
-                ),
+                &format!("hole at ({}, {})", units::len(xy.x, unit, 3), units::len(xy.y, unit, 3)),
                 Point3::new(xy.x, xy.y, top),
                 depth,
                 name,
@@ -295,16 +239,9 @@ pub(super) fn axial_reach(
         // #842: each band's face disc against the material over that
         // band's own radius - a wide flange high on the body is judged
         // where it stands, not at the shank's top.
-        for &Band {
-            above: reach,
-            r: hr,
-            ..
-        } in &bands
-        {
+        for &Band { above: reach, r: hr, .. } in &bands {
             let face = bottom_z + reach;
-            if let Some(ht) =
-                top_over(part, stock, xy.x, xy.y, hr, prior_at(hr)).filter(|&z| face < z - TOL)
-            {
+            if let Some(ht) = top_over(part, stock, xy.x, xy.y, hr, prior_at(hr)).filter(|&z| face < z - TOL) {
                 return Err(GenError::invalid_at(
                     format!(
                         "tool {name}'s {what} (dia. {}, {} {} above the tip) sinks to Z {} at the \
@@ -452,16 +389,7 @@ pub(super) fn cross_holder_excess(
     }
     let grow = super::fidelity_law::band_growth(excess);
     let mat = station::material(part, stock, origin, excess);
-    let cx = Swept {
-        part,
-        stock,
-        origin,
-        mat: &mat,
-        grow,
-        name,
-        what,
-        unit,
-    };
+    let cx = Swept { part, stock, origin, mat: &mat, grow, name, what, unit };
     for (i, m) in t.moves.iter().enumerate() {
         for b in &bands {
             band_clear(&cx, i, m, *b)?;
@@ -484,21 +412,13 @@ struct Swept<'a> {
 
 /// [`cross_holder`]'s law for move `i` and one band `b` of the stack.
 fn band_clear(cx: &Swept<'_>, i: usize, m: &crate::cl::Move, b: Band) -> Result<(), GenError> {
-    let Band {
-        above: reach,
-        r: hr,
-        len: hl,
-    } = b;
+    let Band { above: reach, r: hr, len: hl } = b;
     let (name, what, unit) = (cx.name, cx.what, cx.unit);
     let axis = m.axis.unwrap_or([0.0, 0.0, 1.0]);
     let az = axis[2].clamp(-1.0, 1.0);
     let across = hr * (1.0 - az * az).max(0.0).sqrt();
-    let zs = [m.from.z, m.to.z]
-        .into_iter()
-        .flat_map(|z| [z + reach * az, z + (reach + hl) * az]);
-    let (lo, hi) = zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| {
-        (lo.min(z), hi.max(z))
-    });
+    let zs = [m.from.z, m.to.z].into_iter().flat_map(|z| [z + reach * az, z + (reach + hl) * az]);
+    let (lo, hi) = zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
     let (z0, z1) = (lo - across, hi + across);
     if !(z0.is_finite() && z1.is_finite()) {
         return Err(GenError::Invalid(format!(
@@ -506,9 +426,7 @@ fn band_clear(cx: &Swept<'_>, i: usize, m: &crate::cl::Move, b: Band) -> Result<
         )));
     }
     if let Some((tube, face)) = station::on_station(m.from, m.to, axis, reach, hr) {
-        let Some(need) = station::reach_in(cx.mat, tube) else {
-            return Ok(());
-        };
+        let Some(need) = station::reach_in(cx.mat, tube) else { return Ok(()) };
         if face.is_nan() || need.is_nan() || face < need - TOL {
             let (zl, zh) = (tube.line.z - tube.hz, tube.line.z + tube.hz);
             return Err(GenError::Invalid(format!(
@@ -530,12 +448,7 @@ fn band_clear(cx: &Swept<'_>, i: usize, m: &crate::cl::Move, b: Band) -> Result<
         return Ok(());
     }
     let facets = [Some(cx.part), cx.stock].into_iter().flatten();
-    let Some(wide) = facets
-        .filter_map(|f| band_r(f, cx.origin, z0 - cx.grow, z1 + cx.grow))
-        .reduce(f64::max)
-    else {
-        return Ok(());
-    };
+    let Some(wide) = facets.filter_map(|f| band_r(f, cx.origin, z0 - cx.grow, z1 + cx.grow)).reduce(f64::max) else { return Ok(()) };
     let wide = wide + cx.grow;
     let got = holder_approach(m.from, m.to, axis, reach, hl, hr);
     if got.is_nan() || got < wide - TOL {

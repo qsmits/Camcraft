@@ -47,31 +47,18 @@ enum Nose {
 /// Judge each move of each section whose origin is given against the
 /// URDF stops of `m`.
 pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
-    let Some(u) = m.and_then(|m| m.urdf.as_ref()) else {
-        return;
-    };
+    let Some(u) = m.and_then(|m| m.urdf.as_ref()) else { return };
     let (mut judged, mut found, mut left_out) = (0usize, 0usize, false);
     for s in &program.sections {
-        let Some((first, last)) = span(&s.lines, &s.skip) else {
-            continue;
-        };
+        let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(o) = s.origin else {
-            report.not_judged(
-                CHECK,
-                &format!(
-                    "lines {first}-{last}: no machine position is given for G{} (--wcs)",
-                    53 + s.offset
-                ),
-            );
+            report.not_judged(CHECK, &format!("lines {first}-{last}: no machine position is given for G{} (--wcs)", 53 + s.offset));
             continue;
         };
         // The moves at an A index are in the part frame, not at machine places.
         if let Some(a) = s.index_a {
             left_out = true;
-            report.not_judged(
-                CHECK,
-                &format!("lines {first}-{last}: the moves at A{a} are not judged"),
-            );
+            report.not_judged(CHECK, &format!("lines {first}-{last}: the moves at A{a} are not judged"));
             continue;
         }
         // #9060: the Z slide carries the gauge line.
@@ -81,8 +68,7 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
             left_out = true;
             report.not_judged(CHECK, &format!("lines {first}-{last}: {}; a tip that is not past the upper stop is not judged on Z", gauge::unknown(s.tool)));
         }
-        for (((mv, line), skip), stated) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.gauge)
-        {
+        for (((mv, line), skip), stated) in s.moves.iter().zip(&s.lines).zip(&s.skip).zip(&s.gauge) {
             if *skip {
                 continue;
             }
@@ -94,10 +80,7 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
             for (i, p) in move_extremes(mv).into_iter().enumerate() {
                 // The two ends come first, then the quarter points.
                 let nose = match (lift, i, stated) {
-                    (Some(_), ..)
-                    | (None, 0, [true, _])
-                    | (None, 1, [_, true])
-                    | (None, _, [true, true]) => Nose::There,
+                    (Some(_), ..) | (None, 0, [true, _]) | (None, 1, [_, true]) | (None, _, [true, true]) => Nose::There,
                     (None, 0 | 1, _) | (None, _, [false, false]) => Nose::Higher,
                     _ => Nose::Unknown,
                 };
@@ -106,31 +89,19 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
                     let values: Vec<(&str, f64)> = u
                         .letters
                         .iter()
-                        .map(|l| {
-                            (
-                                l.as_str(),
-                                urdf::program_axis(l)
-                                    .and_then(|k| at.get(k).copied())
-                                    .unwrap_or(0.0),
-                            )
-                        })
+                        .map(|l| (l.as_str(), urdf::program_axis(l).and_then(|k| at.get(k).copied()).unwrap_or(0.0)))
                         .collect();
                     u.model.limit_findings(&values)
                 };
                 // The findings with the nose 1 mm higher show which stop is ahead of a longer tool.
                 let (findings, higher) = match (pose(at), pose([at[0], at[1], at[2] + 1.0])) {
                     (Ok(f), Ok(h)) => (f, h),
-                    (Err(e), _) | (_, Err(e)) => {
-                        return report.not_judged(CHECK, &format!("line {line}: {e}"));
-                    }
+                    (Err(e), _) | (_, Err(e)) => return report.not_judged(CHECK, &format!("line {line}: {e}")),
                 };
                 for f in findings {
                     let sure = urdf::program_axis(&f.axis) != Some(2)
                         || nose == Nose::There
-                        || nose == Nose::Higher
-                            && higher
-                                .iter()
-                                .any(|h| h.joint == f.joint && excess(h) > excess(&f));
+                        || nose == Nose::Higher && higher.iter().any(|h| h.joint == f.joint && excess(h) > excess(&f));
                     if sure && worst.as_ref().is_none_or(|(w, ..)| excess(&f) > excess(w)) {
                         worst = Some((f, at, nose));
                     }
@@ -140,35 +111,13 @@ pub fn check(program: &Program, m: Option<&MachineFile>, report: &mut Report) {
                 found += 1;
                 let what = f.to_string();
                 let what = what.strip_prefix("machine model: ").unwrap_or(&what);
-                let tip = if nose == Nose::There {
-                    ""
-                } else {
-                    ", the tip: the spindle nose is higher"
-                };
-                let what = format!(
-                    "line {line}: {what} (at machine X{:.3} Y{:.3} Z{:.3}{tip})",
-                    at[0], at[1], at[2]
-                );
-                report.fail_at(
-                    CHECK,
-                    &what,
-                    Position {
-                        x: at[0],
-                        y: at[1],
-                        z: at[2],
-                        frame: Frame::Machine,
-                    },
-                );
+                let tip = if nose == Nose::There { "" } else { ", the tip: the spindle nose is higher" };
+                let what = format!("line {line}: {what} (at machine X{:.3} Y{:.3} Z{:.3}{tip})", at[0], at[1], at[2]);
+                report.fail_at(CHECK, &what, Position { x: at[0], y: at[1], z: at[2], frame: Frame::Machine });
             }
         }
     }
     if judged > 0 && found == 0 && !left_out {
-        report.pass(
-            CHECK,
-            &format!(
-                "{judged} moves: each driven joint stays inside its URDF <limit> ({})",
-                BodySource::Urdf.judged_on()
-            ),
-        );
+        report.pass(CHECK, &format!("{judged} moves: each driven joint stays inside its URDF <limit> ({})", BodySource::Urdf.judged_on()));
     }
 }

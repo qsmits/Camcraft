@@ -8,26 +8,14 @@ use crate::operation::{OpParams, OpType};
 
 fn with(stepdown: Option<f64>, max: Option<u32>) -> OpParams {
     let mut p = seed_params(OpType::RotaryGuided.ordinal());
-    let OpParams::RotaryGuided {
-        stepdown: s,
-        max_passes: m,
-        ..
-    } = &mut p
-    else {
-        unreachable!("Rotary Guided")
-    };
+    let OpParams::RotaryGuided { stepdown: s, max_passes: m, .. } = &mut p else { unreachable!("Rotary Guided") };
     (*s, *m) = (stepdown, max);
     p
 }
 
 #[test]
 fn rotary_guided_seeds_no_stepdown_and_its_door_takes_only_a_depth() {
-    let OpParams::RotaryGuided {
-        stepdown,
-        max_passes,
-        ..
-    } = seed_params(OpType::RotaryGuided.ordinal())
-    else {
+    let OpParams::RotaryGuided { stepdown, max_passes, .. } = seed_params(OpType::RotaryGuided.ordinal()) else {
         unreachable!("Rotary Guided")
     };
     assert_eq!((stepdown, max_passes), (None, None));
@@ -54,16 +42,11 @@ fn a_stepdown_or_cap_edit_regenerates() {
         p.stamp_with(&world, None, None, &mut h);
         h.finish()
     };
-    let all = [
-        with(None, None),
-        with(Some(1.0), None),
-        with(Some(1.5), None),
-        with(Some(1.0), Some(3)),
-        with(Some(1.0), Some(4)),
-    ];
+    let all = [with(None, None), with(Some(1.0), None), with(Some(1.5), None), with(Some(1.0), Some(3)), with(Some(1.0), Some(4))];
     for (i, a) in all.iter().enumerate() {
         for b in &all[i + 1..] {
             assert_ne!(digest(a), digest(b), "{a:?} / {b:?}");
         }
     }
 }
+

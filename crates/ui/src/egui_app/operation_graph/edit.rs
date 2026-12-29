@@ -71,14 +71,8 @@ fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value) -> Option<Value> {
         Value::Ratio(v) => {
             // The panel's Optimal load field: a percent of the diameter.
             let mut pct = v * 100.0;
-            let f = numeric::Field {
-                suffix: " %",
-                max_decimals: Some(2),
-                ..numeric::Field::new(0.1)
-            };
-            numeric::add(ui, &mut pct, numeric::UNBOUNDED, f)
-                .changed()
-                .then_some(Value::Ratio(pct / 100.0))
+            let f = numeric::Field { suffix: " %", max_decimals: Some(2), ..numeric::Field::new(0.1) };
+            numeric::add(ui, &mut pct, numeric::UNBOUNDED, f).changed().then_some(Value::Ratio(pct / 100.0))
         }
         Value::Angle(v) => {
             let mut x = v;
@@ -97,18 +91,14 @@ fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value) -> Option<Value> {
             }
             let mut x = h.offset;
             num(ui, unit, &mut x);
-            (x.to_bits() != h.offset.to_bits()).then_some(Value::Height(
-                camcraft_app::operation::Height { offset: x, ..h },
-            ))
+            (x.to_bits() != h.offset.to_bits()).then_some(Value::Height(camcraft_app::operation::Height { offset: x, ..h }))
         }
         Value::Start(s) => {
             let names = pass_start_names();
             let before = PassStart::ALL.iter().position(|x| *x == s).unwrap_or(0);
             let mut idx = before;
             combo(ui, &format!("op-graph.{p:?}"), &mut idx, &names);
-            (idx != before)
-                .then(|| PassStart::ALL.get(idx).copied().map(Value::Start))
-                .flatten()
+            (idx != before).then(|| PassStart::ALL.get(idx).copied().map(Value::Start)).flatten()
         }
         Value::Entry(e) => {
             let before = entry_idx(e);
@@ -124,15 +114,11 @@ fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value) -> Option<Value> {
 /// last commit shows under it. Returns false when the stored operation has
 /// no such value now (the caller draws the read-only row instead).
 pub(crate) fn row(ui: &mut Ui, cx: &mut EditCx<'_>, port: &Port, p: Param) -> bool {
-    let Some(value) = stage_edit::read(cx.params, p) else {
-        return false;
-    };
+    let Some(value) = stage_edit::read(cx.params, p) else { return false };
     let (op, unit) = (cx.operation, cx.unit);
     let committed = ui
         .horizontal(|ui| {
-            let label = ui
-                .add(egui::Label::new(port.label()).selectable(false))
-                .on_hover_text(port.tip());
+            let label = ui.add(egui::Label::new(port.label()).selectable(false)).on_hover_text(port.tip());
             // The field takes the label as its accessible name (#1119).
             super::super::layout::named_by(ui, label.id, |ui| field(ui, unit, p, value))
         })

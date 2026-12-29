@@ -18,20 +18,13 @@ use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 const REACH_TOL: f64 = 0.02;
 
 fn lp(pts: Vec<Point2>) -> Loop {
-    let Ok(l) = Loop::new(pts) else {
-        panic!("fixture loop")
-    };
+    let Ok(l) = Loop::new(pts) else { panic!("fixture loop") };
     l
 }
 
 /// A rounded rectangle, CCW, corners of radius `rc` sampled every 5 degrees.
 fn rounded_rect(x0: f64, y0: f64, x1: f64, y1: f64, rc: f64) -> Vec<Point2> {
-    let corners = [
-        (x1 - rc, y0 + rc, -90.0),
-        (x1 - rc, y1 - rc, 0.0),
-        (x0 + rc, y1 - rc, 90.0),
-        (x0 + rc, y0 + rc, 180.0),
-    ];
+    let corners = [(x1 - rc, y0 + rc, -90.0), (x1 - rc, y1 - rc, 0.0), (x0 + rc, y1 - rc, 90.0), (x0 + rc, y0 + rc, 180.0)];
     let mut pts = Vec::new();
     for (cx, cy, a0) in corners {
         for k in 0..=18 {
@@ -53,18 +46,9 @@ fn circle(cx: f64, cy: f64, r: f64, n: usize) -> Vec<Point2> {
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
     let p = |x, y, z| Point3::new(x, y, z);
-    let v = |i: usize| {
-        p(
-            [min[0], max[0]][i & 1],
-            [min[1], max[1]][(i >> 1) & 1],
-            [min[2], max[2]][(i >> 2) & 1],
-        )
-    };
+    let v = |i: usize| p([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
+        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6));
@@ -80,9 +64,7 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
 fn level_chords(path: &Toolpath, z: f64) -> Vec<(Point2, Point2)> {
     path.moves
         .iter()
-        .filter(|m| {
-            m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6
-        })
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6)
         .flat_map(|m| m.chords(0.001))
         .collect()
 }
@@ -90,11 +72,7 @@ fn level_chords(path: &Toolpath, z: f64) -> Vec<(Point2, Point2)> {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
 }
 
@@ -109,11 +87,7 @@ fn worst_scallop(path: &Toolpath, z: f64, wall: &[Point2], radius: f64) -> (f64,
         for s in 0..10 {
             let t = s as f64 / 10.0;
             let p = Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
-            let d = chords
-                .iter()
-                .map(|&(c, e)| seg_dist(p, c, e))
-                .fold(f64::INFINITY, f64::min)
-                - radius;
+            let d = chords.iter().map(|&(c, e)| seg_dist(p, c, e)).fold(f64::INFINITY, f64::min) - radius;
             if d > worst.0 {
                 worst = (d, p);
             }
@@ -124,10 +98,7 @@ fn worst_scallop(path: &Toolpath, z: f64, wall: &[Point2], radius: f64) -> (f64,
 
 fn assert_no_crossings(path: &Toolpath, what: &str) {
     let crossed = camcraft_motion::verify::crossed_pairs(path, ARC_FIT_TOL);
-    assert!(
-        crossed.is_empty(),
-        "{what}: crossing feed pairs {crossed:?}"
-    );
+    assert!(crossed.is_empty(), "{what}: crossing feed pairs {crossed:?}");
 }
 
 // ---- 2D pocket with "Do not touch" ----
@@ -137,28 +108,19 @@ const BOTTOM_2D: f64 = -6.0;
 
 /// #3021's part: 60 x 40 pocket, R4 corners, a 16 mm island.
 fn walls() -> (Vec<Point2>, Vec<Point2>) {
-    (
-        rounded_rect(-30.0, -20.0, 30.0, 20.0, 4.0),
-        circle(0.0, 0.0, 8.0, 72),
-    )
+    (rounded_rect(-30.0, -20.0, 30.0, 20.0, 4.0), circle(0.0, 0.0, 8.0, 72))
 }
 
 fn region_2d() -> Region {
     let (outer, isl) = walls();
-    let Ok(r) = Region::new(vec![lp(outer), lp(isl)]) else {
-        panic!("fixture region")
-    };
+    let Ok(r) = Region::new(vec![lp(outer), lp(isl)]) else { panic!("fixture region") };
     r
 }
 
 /// A short protected pin in the pocket, clear of the measured walls.
 fn pin() -> AvoidSpec {
     AvoidSpec {
-        items: vec![AvoidItem {
-            label: "pin".into(),
-            tris: box_facets([19.0, -1.0, -10.0], [21.0, 1.0, -3.0]),
-            edges: vec![],
-        }],
+        items: vec![AvoidItem { label: "pin".into(), tris: box_facets([19.0, -1.0, -10.0], [21.0, 1.0, -3.0]), edges: vec![] }],
         cutter: Cutter::flat(&ToolGeom {
             radius: 0.5 * TOOL_2D,
             nose_radius: 0.0,
@@ -203,43 +165,28 @@ fn assert_avoid_walls_finished(p: &PocketParams, what: &str) {
     let (outer, isl) = walls();
     let r = 0.5 * TOOL_2D;
     let (d, at) = worst_scallop(&path, BOTTOM_2D, &outer, r);
-    assert!(
-        d <= REACH_TOL,
-        "{what}: outer wall scallop {d:.3} mm at {at:?}"
-    );
+    assert!(d <= REACH_TOL, "{what}: outer wall scallop {d:.3} mm at {at:?}");
     let (d, at) = worst_scallop(&path, BOTTOM_2D, &isl, r);
-    assert!(
-        d <= REACH_TOL,
-        "{what}: island wall scallop {d:.3} mm at {at:?}"
-    );
+    assert!(d <= REACH_TOL, "{what}: island wall scallop {d:.3} mm at {at:?}");
     assert_no_crossings(&path, what);
 }
 
 /// #3129: Zigzag with "Do not touch", climb.
 #[test]
 fn avoid_zigzag_pocket_finishes_walls_and_island() {
-    assert_avoid_walls_finished(
-        &params_2d(PocketStrategy::Zigzag, true, false),
-        "avoid zigzag climb",
-    );
+    assert_avoid_walls_finished(&params_2d(PocketStrategy::Zigzag, true, false), "avoid zigzag climb");
 }
 
 /// #3129: Auto with "Do not touch" resolves to Zigzag on this part.
 #[test]
 fn avoid_auto_pocket_finishes_walls_conventional() {
-    assert_avoid_walls_finished(
-        &params_2d(PocketStrategy::Auto, false, false),
-        "avoid auto conventional",
-    );
+    assert_avoid_walls_finished(&params_2d(PocketStrategy::Auto, false, false), "avoid auto conventional");
 }
 
 /// #3129: blended row turns keep clear of the closing rings.
 #[test]
 fn avoid_blended_zigzag_pocket_finishes_walls_without_crossings() {
-    assert_avoid_walls_finished(
-        &params_2d(PocketStrategy::Zigzag, true, true),
-        "avoid zigzag blended",
-    );
+    assert_avoid_walls_finished(&params_2d(PocketStrategy::Zigzag, true, true), "avoid zigzag blended");
 }
 
 // ---- 3D pocket levels ----
@@ -275,25 +222,15 @@ fn params_3d(strategy: PocketStrategy) -> Pocket3DParams {
 
 fn assert_boss_finished(strategy: PocketStrategy, what: &str) {
     let f = slab_with_boss();
-    let Ok(footprint) = camcraft_motion::geometry::slice::project(&f, 64) else {
-        panic!("fixture footprint")
-    };
+    let Ok(footprint) = camcraft_motion::geometry::slice::project(&f, 64) else { panic!("fixture footprint") };
     let path = match pocket3d(&f, &footprint, &params_3d(strategy)) {
         Ok(t) => t,
         Err(e) => panic!("{what}: pocket3d refused: {e:?}"),
     };
-    let boss = [
-        Point2::new(-5.0, -5.0),
-        Point2::new(5.0, -5.0),
-        Point2::new(5.0, 5.0),
-        Point2::new(-5.0, 5.0),
-    ];
+    let boss = [Point2::new(-5.0, -5.0), Point2::new(5.0, -5.0), Point2::new(5.0, 5.0), Point2::new(-5.0, 5.0)];
     for z in [-5.0, -10.0] {
         let (d, at) = worst_scallop(&path, z, &boss, 4.0);
-        assert!(
-            d <= REACH_TOL,
-            "{what}: boss wall scallop {d:.3} mm at {at:?}, level Z {z}"
-        );
+        assert!(d <= REACH_TOL, "{what}: boss wall scallop {d:.3} mm at {at:?}, level Z {z}");
     }
     assert_no_crossings(&path, what);
 }

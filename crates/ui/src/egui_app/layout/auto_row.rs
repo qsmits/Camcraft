@@ -84,23 +84,14 @@ pub fn auto_opt(
 /// screen reader reads the switch `toggle`, on.
 fn automatic_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str) -> bool {
     prop_row(ui, label, |ui| {
-        let size = egui::vec2(
-            super::field_width(ui, CTRL_W),
-            solidcraft_ui_kit::row_height(),
-        );
+        let size = egui::vec2(super::field_width(ui, CTRL_W), solidcraft_ui_kit::row_height());
         let r = ui
-            .allocate_ui_with_layout(
-                size,
-                egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
-                |ui| {
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                    kit_button(ui, true, true, format!("{toggle} \u{b7} {derived}"))
-                },
-            )
+            .allocate_ui_with_layout(size, egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                kit_button(ui, true, true, format!("{toggle} \u{b7} {derived}"))
+            })
             .inner
-            .on_hover_text(format!(
-                "{toggle}: {derived}. Click to type your own value."
-            ));
+            .on_hover_text(format!("{toggle}: {derived}. Click to type your own value."));
         // #6443: it is the row's only control.
         super::field_ring::claim_focus(ui, r.id);
         switch(ui, r.id, toggle, derived, true);
@@ -111,25 +102,15 @@ fn automatic_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str) -> bool 
 /// The row of a typed value in a card: the way back to the automatic value (the
 /// switch `toggle`, off), then the field, each in its own space. Gives whether
 /// the way back was clicked, and the place of the field.
-fn typed_row(
-    ui: &mut Ui,
-    label: &str,
-    toggle: &str,
-    derived: &str,
-    edit: impl FnOnce(&mut Ui),
-) -> (bool, egui::Rect) {
+fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl FnOnce(&mut Ui)) -> (bool, egui::Rect) {
     prop_row(ui, label, |ui| {
         // Before the field: the field stays the last control of the row.
-        let r = solidcraft_ui_kit::text_button(ui, toggle, true)
-            .on_hover_text(format!("Back to automatic: {derived}"));
+        let r = solidcraft_ui_kit::text_button(ui, toggle, true).on_hover_text(format!("Back to automatic: {derived}"));
         switch(ui, r.id, toggle, derived, false);
         let left = ui.cursor().left();
         edit(ui);
         let row = ui.min_rect();
-        (
-            r.clicked(),
-            egui::Rect::from_min_max(egui::pos2(left, row.top()), row.max),
-        )
+        (r.clicked(), egui::Rect::from_min_max(egui::pos2(left, row.top()), row.max))
     })
 }
 
@@ -139,24 +120,12 @@ fn switch(ui: &Ui, id: egui::Id, toggle: &str, derived: &str, on: bool) {
         b.set_role(egui::accesskit::Role::CheckBox);
         b.set_label(toggle);
         b.set_description(derived);
-        b.set_toggled(if on {
-            egui::accesskit::Toggled::True
-        } else {
-            egui::accesskit::Toggled::False
-        });
+        b.set_toggled(if on { egui::accesskit::Toggled::True } else { egui::accesskit::Toggled::False });
     });
 }
 
 /// [`super::form::auto_value`] in a card: the model's 0 is automatic.
-pub(super) fn card_value(
-    ui: &mut Ui,
-    label: &str,
-    toggle: &str,
-    v: &mut f64,
-    derived: &str,
-    seed: f64,
-    edit: impl FnOnce(&mut Ui, &mut f64),
-) -> bool {
+pub(super) fn card_value(ui: &mut Ui, label: &str, toggle: &str, v: &mut f64, derived: &str, seed: f64, edit: impl FnOnce(&mut Ui, &mut f64)) -> bool {
     let before = *v;
     // #2178: a 0 on the way to a value stays the user's while the field has
     // the focus.
@@ -170,9 +139,7 @@ pub(super) fn card_value(
     } else {
         let (back, field) = typed_row(ui, label, toggle, derived, |ui| edit(ui, v));
         // The focus of this field, and of no other one of the page.
-        let focus = ui
-            .memory(|m| m.focused())
-            .and_then(|id| ui.ctx().read_response(id));
+        let focus = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id));
         editing = !back && focus.is_some_and(|r| field.contains(r.rect.center()));
         if back {
             *v = 0.0;

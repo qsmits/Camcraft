@@ -64,11 +64,7 @@ pub(super) fn roles_match_natural(cs: &[Contour]) -> bool {
             }
             at = cs.get(p).and_then(|q| q.parent);
         }
-        let natural = if depth % 2 == 1 {
-            ContourRole::Inner
-        } else {
-            ContourRole::Outer
-        };
+        let natural = if depth % 2 == 1 { ContourRole::Inner } else { ContourRole::Outer };
         if c.role != natural {
             return false;
         }
@@ -113,8 +109,7 @@ impl ForbiddenMap {
                     if let Some(&k) = order.get(sp.contour as usize)
                         && let Some(Some(region)) = per.get(k)
                     {
-                        kerf_law(path, &[*sp], region, Voice::PLASMA)
-                            .map_err(|e| e.with_ghost(path))?;
+                        kerf_law(path, &[*sp], region, Voice::PLASMA).map_err(|e| e.with_ghost(path))?;
                     }
                 }
                 notes.push("plasma: no part silhouette given - each contour is judged against its assigned side (inside/outside)".into());
@@ -168,11 +163,7 @@ fn build_sheet_box(cs: &[Contour], pad: f64) -> Result<Region, GenError> {
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
-    for p in cs
-        .iter()
-        .filter(|c| c.role != ContourRole::Open)
-        .flat_map(|c| &c.pts)
-    {
+    for p in cs.iter().filter(|c| c.role != ContourRole::Open).flat_map(|c| &c.pts) {
         min_x = min_x.min(p.x);
         min_y = min_y.min(p.y);
         max_x = max_x.max(p.x);
@@ -226,9 +217,7 @@ fn material_for(k: usize, cs: &[Contour], sheet_box: &Region) -> Result<Region, 
         }
     }
 
-    let mut closed: Vec<usize> = (0..cs.len())
-        .filter(|&i| cs[i].role != ContourRole::Open)
-        .collect();
+    let mut closed: Vec<usize> = (0..cs.len()).filter(|&i| cs[i].role != ContourRole::Open).collect();
     closed.sort_by(|&a, &b| cs[b].area.total_cmp(&cs[a].area));
     for j in closed {
         if skip[j] {

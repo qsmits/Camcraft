@@ -11,9 +11,8 @@
 use std::collections::BTreeMap;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, LoadMachine, SelectPost, SetPostScriptOptions, SetSetupWcsFromPivot,
-    SetSetupWorkOffset, SetStock, SetWcsOrigin,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
+    SelectPost, SetPostScriptOptions, SetSetupWcsFromPivot, SetSetupWorkOffset, SetStock, SetWcsOrigin,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_rotate_point};
@@ -61,12 +60,8 @@ fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
 
 /// An axis-aligned block's facets, wound outward.
 fn block(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
-    let p = |i: usize, j: usize, k: usize| {
-        Point3::new([lo[0], hi[0]][i], [lo[1], hi[1]][j], [lo[2], hi[2]][k])
-    };
-    let quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
-        [Triangle::new(a, b, c), Triangle::new(a, c, d)]
-    };
+    let p = |i: usize, j: usize, k: usize| Point3::new([lo[0], hi[0]][i], [lo[1], hi[1]][j], [lo[2], hi[2]][k]);
+    let quad = |a: Point3, b: Point3, c: Point3, d: Point3| [Triangle::new(a, b, c), Triangle::new(a, c, d)];
     [
         quad(p(0, 0, 0), p(0, 1, 0), p(1, 1, 0), p(1, 0, 0)),
         quad(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1)),
@@ -87,69 +82,25 @@ fn block(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
 fn doc(index: bool, image: bool) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ok(
-            LoadMachine::new(&world, "test".into(), Some(ok(parse_mch(MILL), "mill"))),
-            "machine",
-        ),
-    );
-    h.execute(
-        &world,
-        ok(
-            SelectPost::new(&world, PostRef::Named("Haas".into())),
-            "post",
-        ),
-    );
+    h.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(ok(parse_mch(MILL), "mill"))), "machine"));
+    h.execute(&world, ok(SelectPost::new(&world, PostRef::Named("Haas".into())), "post"));
     if index {
-        let ov = BTreeMap::from([(
-            "trunnionSetups".to_owned(),
-            OptionValue::Str("index".into()),
-        )]);
-        let map = PostScriptOptions {
-            by_post: BTreeMap::from([("builtin:Haas".to_owned(), ov)]),
-        };
-        h.execute(
-            &world,
-            ok(SetPostScriptOptions::new(&world, map), "options"),
-        );
+        let ov = BTreeMap::from([("trunnionSetups".to_owned(), OptionValue::Str("index".into()))]);
+        let map = PostScriptOptions { by_post: BTreeMap::from([("builtin:Haas".to_owned(), ov)]) };
+        h.execute(&world, ok(SetPostScriptOptions::new(&world, map), "options"));
     }
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            Mesh::from_facets(block([-20.0, -10.0, 0.0], [20.0, 10.0, 10.0])),
-        ),
-    );
-    let mut t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0600-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    (
-        t.diameter,
-        t.shank_d,
-        t.flute_len,
-        t.shank_len,
-        t.holder_len,
-    ) = (10.0, 10.0, 15.0, 15.0, 30.0);
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(block([-20.0, -10.0, 0.0], [20.0, 10.0, 10.0]))));
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    (t.diameter, t.shank_d, t.flute_len, t.shank_len, t.holder_len) = (10.0, 10.0, 15.0, 15.0, 30.0);
     h.execute(&world, ok(AddTool::new(&world, "EM", t), "tool"));
     let pivot = Point3::new(PIVOT[0], PIVOT[1], PIVOT[2]);
     // (setup, turn, stock box (dx, dy, dz) on its base centre, stock top)
     for (s, turn, (dx, dy, dz, base), top) in [
         ("Setup1", None, (40.0, 20.0, 12.0, 0.0), 12.0),
-        (
-            "Setup2",
-            Some([90.0, 0.0, 0.0]),
-            (40.0, 10.0, 22.0, -5.0),
-            17.0,
-        ),
+        ("Setup2", Some([90.0, 0.0, 0.0]), (40.0, 10.0, 22.0, -5.0), 17.0),
     ] {
         h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-        h.execute(
-            &world,
-            ok(SetSetupWorkOffset::new(&world, s, Some(0)), "G54"),
-        );
+        h.execute(&world, ok(SetSetupWorkOffset::new(&world, s, Some(0)), "G54"));
         let mut at = pivot;
         if let Some(deg) = turn {
             h.execute(&world, ok(AlignPartToSetup::angles(&world, s, deg), "turn"));
@@ -159,41 +110,13 @@ fn doc(index: bool, image: bool) -> World {
                 at = Point3::new(r.x + a.pos.x, r.y + a.pos.y, r.z + a.pos.z);
             }
         }
-        h.execute(
-            &world,
-            ok(
-                SetWcsOrigin::for_setup(
-                    &world,
-                    Some(s),
-                    Location {
-                        pos: at,
-                        ..Location::default()
-                    },
-                ),
-                "wcs",
-            ),
-        );
+        h.execute(&world, ok(SetWcsOrigin::for_setup(&world, Some(s), Location { pos: at, ..Location::default() }), "wcs"));
         // #5455: an origin on the pivot (or its image) states so.
         if turn.is_none() || image {
-            h.execute(
-                &world,
-                ok(
-                    SetSetupWcsFromPivot::new(&world, s, Some([0.0; 3])),
-                    "pivot",
-                ),
-            );
+            h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, s, Some([0.0; 3])), "pivot"));
         }
-        let stock = Location {
-            pos: Point3::new(0.0, 0.0, base),
-            ..Location::default()
-        };
-        h.execute(
-            &world,
-            ok(
-                SetStock::new(&world, StockShape::Box { dx, dy, dz }, stock),
-                "stock",
-            ),
-        );
+        let stock = Location { pos: Point3::new(0.0, 0.0, base), ..Location::default() };
+        h.execute(&world, ok(SetStock::new(&world, StockShape::Box { dx, dy, dz }, stock), "stock"));
         let slot = OpParams::Slot {
             a: Point2::new(-10.0, 0.0),
             b: Point2::new(10.0, 0.0),
@@ -220,13 +143,7 @@ fn doc(index: bool, image: bool) -> World {
             picks: Default::default(),
         };
         let op = format!("Slot {s}");
-        h.execute(
-            &world,
-            ok(
-                CreateOperation::new(&world, &op, "EM", SrcRef::Stock, slot),
-                "op",
-            ),
-        );
+        h.execute(&world, ok(CreateOperation::new(&world, &op, "EM", SrcRef::Stock, slot), "op"));
         h.execute(&world, ok(GenerateOperation::new(&world, &op), "generate"));
     }
     world
@@ -250,15 +167,9 @@ fn setups_sharing_g54_on_an_indexing_trunnion_are_judged_at_the_pivot() {
     assert_eq!(refusal(&doc(true, true)), None);
     // Indexed, Setup2's offset where Setup1's is: not the pivot's image.
     let r = refusal(&doc(true, false)).expect("an offset off the pivot's image is refused");
-    assert!(
-        r.contains("setups Setup1 and Setup2 both post at G54"),
-        "{r}"
-    );
+    assert!(r.contains("setups Setup1 and Setup2 both post at G54"), "{r}");
     assert!(r.contains("carried back through its part turn"), "{r}");
     // Not indexed: the placements compare as they stand, as before.
     let r = refusal(&doc(false, true)).expect("a shared G54 from different placements is refused");
-    assert!(
-        r.contains("setups Setup1 and Setup2 both post at G54") && !r.contains("carried back"),
-        "{r}"
-    );
+    assert!(r.contains("setups Setup1 and Setup2 both post at G54") && !r.contains("carried back"), "{r}");
 }

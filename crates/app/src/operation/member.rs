@@ -11,8 +11,8 @@
 
 use flecs_ecs::prelude::World;
 
-use super::GenJob;
 use super::generate::run_one;
+use super::GenJob;
 use super::job::collect_one;
 use crate::cl::Toolpath;
 use crate::machining2d::GenError;
@@ -27,14 +27,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let alone = if crate::rest::same_as_alone(world, op_name, op.setup.as_deref()) {
         None
     } else {
-        Some(Box::new(crate::rest::as_alone(|| {
-            collect_one(world, op, op_name)
-        })?))
+        Some(Box::new(crate::rest::as_alone(|| collect_one(world, op, op_name))?))
     };
-    Ok(GenJob {
-        alone,
-        ..collect_one(world, op, op_name)?
-    })
+    Ok(GenJob { alone, ..collect_one(world, op, op_name)? })
 }
 
 /// Run a job of [`collect_job`]. It names no `World`, so it can run on a worker thread.
@@ -42,9 +37,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
 /// # Errors
 /// The refusal of the operation in no folder, then the one with the copies.
 pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let Some(alone) = job.alone.take() else {
-        return run_one(job);
-    };
+    let Some(alone) = job.alone.take() else { return run_one(job) };
     let (first, found) = run_one(*alone)?;
     if held(&first, &found) {
         return Ok((first, found));
@@ -53,11 +46,7 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     if path.moves == first.moves {
         let more: Vec<Warning> = found.into_iter().filter(|w| !warns.contains(w)).collect();
         warns.extend(more);
-        let more: Vec<String> = first
-            .notes
-            .into_iter()
-            .filter(|n| !path.notes.contains(n))
-            .collect();
+        let more: Vec<String> = first.notes.into_iter().filter(|n| !path.notes.contains(n)).collect();
         path.notes.extend(more);
     }
     Ok((path, warns))
@@ -66,9 +55,5 @@ pub fn run_job(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
 /// Whether the post refuses `path` for what generation found: a finding, or the note of a cut in carried stock outside the declared one,
 /// which `carried_problems` reads.
 fn held(path: &Toolpath, found: &[Warning]) -> bool {
-    found.iter().any(Warning::blocks_post)
-        || path
-            .notes
-            .iter()
-            .any(|n| n.starts_with(super::CARRIED_OUTSIDE_DECLARED))
+    found.iter().any(Warning::blocks_post) || path.notes.iter().any(|n| n.starts_with(super::CARRIED_OUTSIDE_DECLARED))
 }

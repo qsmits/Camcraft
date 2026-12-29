@@ -29,61 +29,28 @@ function onRapid() {
 "#;
     let recs = vec![
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 0.0,
-            y: 0.0,
-            z: -5.0,
-            feed: Some(100.0),
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Rapid,
-            x: 0.0,
-            y: 0.0,
-            z: 50.0,
-            feed: None,
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Rapid,
-            x: 100.0,
-            y: 0.0,
-            z: 50.0,
-            feed: None,
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Rapid, x: 100.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
     ];
     let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
     assert_eq!(out.swallowed, 1);
-    assert!(
-        out.program.contains("LINEAR FROM 0 0 0 TO 0 0 -5\n"),
-        "{}",
-        out.program
-    );
+    assert!(out.program.contains("LINEAR FROM 0 0 0 TO 0 0 -5\n"), "{}", out.program);
     assert!(
         out.program.contains("RAPID FROM 0 0 -5 TO 100 0 50\n"),
         "a swallowed retract must not move the start of the next rapid:\n{}",
         out.program
     );
-    assert!(
-        !out.program.contains("RAPID FROM 0 0 50"),
-        "the unwritten retract must not be the next start:\n{}",
-        out.program
-    );
-    assert!(
-        out.warnings.iter().any(|w| w.contains("onCommand")),
-        "warnings: {:?}",
-        out.warnings
-    );
+    assert!(!out.program.contains("RAPID FROM 0 0 50"), "the unwritten retract must not be the next start:\n{}", out.program);
+    assert!(out.warnings.iter().any(|w| w.contains("onCommand")), "warnings: {:?}", out.warnings);
 }
 
 #[test]
@@ -93,26 +60,12 @@ fn cli_refuses_a_swallowed_rapid_and_writes_no_file() {
                function onRapid() { writeln(\"RAPID \" + formatUnit(properties.Z)); }\n";
     let recs = vec![
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 0.0,
-            y: 0.0,
-            z: -5.0,
-            feed: Some(100.0),
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Rapid,
-            x: 0.0,
-            y: 0.0,
-            z: 50.0,
-            feed: None,
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
     ];
     let dir = tempfile::tempdir().expect("temp dir");
@@ -128,15 +81,9 @@ fn cli_refuses_a_swallowed_rapid_and_writes_no_file() {
         .output()
         .expect("run post");
     let stderr = String::from_utf8_lossy(&run.stderr);
-    assert!(
-        !run.status.success(),
-        "a swallowed rapid must not exit 0: {stderr}"
-    );
+    assert!(!run.status.success(), "a swallowed rapid must not exit 0: {stderr}");
     assert!(stderr.contains("onCommand swallowed"), "stderr: {stderr}");
-    assert!(
-        !out_path.exists(),
-        "the incomplete program must not be written"
-    );
+    assert!(!out_path.exists(), "the incomplete program must not be written");
 
     let shown = "var n = 0;\n\
         function onCommand(c) { if (c === \"Rapid\") { n += 1; if (n === 1) return false; } return true; }\n\
@@ -144,37 +91,16 @@ fn cli_refuses_a_swallowed_rapid_and_writes_no_file() {
         function onRapid() { writeln(\"RAPID FROM \" + formatUnit(currentPosition.Z) + \" TO \" + formatUnit(properties.Z)); }\n";
     let shown_recs = vec![
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 0.0,
-            y: 0.0,
-            z: -5.0,
-            feed: Some(100.0),
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Rapid,
-            x: 0.0,
-            y: 0.0,
-            z: 50.0,
-            feed: None,
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Rapid,
-            x: 100.0,
-            y: 0.0,
-            z: 50.0,
-            feed: None,
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Rapid, x: 100.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
     ];
     let shown_cps = dir.path().join("shown.cps");
@@ -190,16 +116,10 @@ fn cli_refuses_a_swallowed_rapid_and_writes_no_file() {
         .output()
         .expect("run post");
     let allow_err = String::from_utf8_lossy(&allow.stderr);
-    assert!(
-        allow.status.success(),
-        "allow-swallowed must exit 0: {allow_err}"
-    );
+    assert!(allow.status.success(), "allow-swallowed must exit 0: {allow_err}");
     let program = std::fs::read_to_string(&shown_out).expect("partial program");
     assert!(program.contains("LIN -5\n"), "{program}");
-    assert!(
-        program.contains("RAPID FROM -5 TO 50\n"),
-        "the next rapid must start at the last written Z:\n{program}"
-    );
+    assert!(program.contains("RAPID FROM -5 TO 50\n"), "the next rapid must start at the last written Z:\n{program}");
     assert!(!program.contains("RAPID FROM 50"), "{program}");
 }
 
@@ -214,26 +134,12 @@ fn cli_refusal_of_a_swallowed_record_keeps_the_reason_the_log_and_the_trace() {
                function onRapid() { writeln(\"RAPID \" + formatUnit(properties.Z)); }\n";
     let recs = vec![
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 0.0,
-            y: 0.0,
-            z: -5.0,
-            feed: Some(100.0),
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Rapid,
-            x: 0.0,
-            y: 0.0,
-            z: 50.0,
-            feed: None,
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Rapid, x: 0.0, y: 0.0, z: 50.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
     ];
     let dir = tempfile::tempdir().expect("temp dir");
@@ -250,22 +156,10 @@ fn cli_refusal_of_a_swallowed_record_keeps_the_reason_the_log_and_the_trace() {
         .output()
         .expect("run post");
     let stderr = String::from_utf8_lossy(&run.stderr);
-    assert!(
-        !run.status.success(),
-        "a swallowed rapid must not exit 0: {stderr}"
-    );
-    assert!(
-        stderr.contains("PROBE REASON no Rapid"),
-        "the post's reason reaches stderr: {stderr}"
-    );
-    assert!(
-        stderr.contains("onCommand swallowed 1 record(s)"),
-        "stderr: {stderr}"
-    );
-    assert!(
-        !out_path.exists(),
-        "the incomplete program must not be written"
-    );
+    assert!(!run.status.success(), "a swallowed rapid must not exit 0: {stderr}");
+    assert!(stderr.contains("PROBE REASON no Rapid"), "the post's reason reaches stderr: {stderr}");
+    assert!(stderr.contains("onCommand swallowed 1 record(s)"), "stderr: {stderr}");
+    assert!(!out_path.exists(), "the incomplete program must not be written");
 
     let log_path = dir.path().join("run.log");
     let trace_path = dir.path().join("run.trace");
@@ -280,23 +174,13 @@ fn cli_refusal_of_a_swallowed_record_keeps_the_reason_the_log_and_the_trace() {
         .output()
         .expect("run post");
     let logged_err = String::from_utf8_lossy(&logged.stderr);
-    assert!(
-        !logged.status.success(),
-        "a swallowed rapid must not exit 0: {logged_err}"
-    );
-    assert!(
-        !out_path.exists(),
-        "the incomplete program must not be written"
-    );
+    assert!(!logged.status.success(), "a swallowed rapid must not exit 0: {logged_err}");
+    assert!(!out_path.exists(), "the incomplete program must not be written");
     let log = std::fs::read_to_string(&log_path).expect("the --log file is written on a refusal");
     assert!(log.contains("PROBE REASON no Rapid"), "{log}");
     assert!(log.contains("onCommand returned false for Rapid"), "{log}");
-    let trace =
-        std::fs::read_to_string(&trace_path).expect("the --trace file is written on a refusal");
-    assert!(
-        trace.contains("LIN -5"),
-        "the written move is in the trace: {trace}"
-    );
+    let trace = std::fs::read_to_string(&trace_path).expect("the --trace file is written on a refusal");
+    assert!(trace.contains("LIN -5"), "the written move is in the trace: {trace}");
 }
 
 #[test]
@@ -306,9 +190,7 @@ fn the_engine_names_its_own_swallow_warnings() {
     assert!(camcraft_post::post::swallow::is_swallowed_warning(
         "onCommand returned false for Rapid: the move was not written, so the program is incomplete"
     ));
-    assert!(!camcraft_post::post::swallow::is_swallowed_warning(
-        "PROBE REASON no Rapid"
-    ));
+    assert!(!camcraft_post::post::swallow::is_swallowed_warning("PROBE REASON no Rapid"));
 }
 
 #[test]
@@ -322,40 +204,18 @@ function onRapid() {
 "#;
     let recs = vec![
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 0.0,
-            y: 0.0,
-            z: -5.0,
-            feed: Some(100.0),
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 0.0, y: 0.0, z: -5.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         // AT is the expanded move. The engine seats the cycle just
         // before that move, after the feed that was already written.
         Record::Cycle(CycleRec {
-            kind: CycleKind::Drill,
-            x: 10.0,
-            y: 0.0,
-            r_z: 5.0,
-            bottom_z: -3.0,
-            entry_z: 0.0,
-            peck: 0.0,
-            dwell: 0.0,
-            first_move: 1,
-            feed: None,
+            kind: CycleKind::Drill, x: 10.0, y: 0.0, r_z: 5.0, bottom_z: -3.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Rapid,
-            x: 10.0,
-            y: 0.0,
-            z: 20.0,
-            feed: None,
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Rapid, x: 10.0, y: 0.0, z: 20.0, feed: None,
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
     ];
     let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
@@ -366,16 +226,8 @@ function onRapid() {
         "a swallowed cycle starts the next record at the hole (X, Y, R):\n{}",
         out.program
     );
-    assert!(
-        !out.program.contains("RAPID FROM 0 0 -5"),
-        "{}",
-        out.program
-    );
-    assert!(
-        out.warnings.iter().any(|w| w.contains("Drilling")),
-        "warnings: {:?}",
-        out.warnings
-    );
+    assert!(!out.program.contains("RAPID FROM 0 0 -5"), "{}", out.program);
+    assert!(out.warnings.iter().any(|w| w.contains("Drilling")), "warnings: {:?}", out.warnings);
 }
 
 /// #7820: a section can open on its cycle, with no approach rapid
@@ -393,63 +245,34 @@ function onLinear() {
     let recs = vec![
         Record::Section { begin: true },
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 40.0,
-            y: 10.0,
-            z: 10.0,
-            feed: Some(200.0),
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 40.0, y: 10.0, z: 10.0, feed: Some(200.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Section { begin: false },
         Record::Section { begin: true },
         // The second section opens on this cycle: AT is its first
         // expanded move, so nothing in the section is written before it.
         Record::Cycle(CycleRec {
-            kind: CycleKind::Drill,
-            x: 5.0,
-            y: 5.0,
-            r_z: 2.0,
-            bottom_z: -5.0,
-            entry_z: 0.0,
-            peck: 0.0,
-            dwell: 0.0,
-            first_move: 1,
-            feed: None,
+            kind: CycleKind::Drill, x: 5.0, y: 5.0, r_z: 2.0, bottom_z: -5.0,
+            entry_z: 0.0, peck: 0.0, dwell: 0.0, first_move: 1, feed: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 5.0,
-            y: 5.0,
-            z: -5.0,
-            feed: Some(200.0),
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 5.0, y: 5.0, z: -5.0, feed: Some(200.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Section { begin: false },
     ];
     let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
     assert_eq!(out.swallowed, 1);
-    assert!(
-        out.program.contains("LIN FROM 0 0 0 TO 40 10 10\n"),
-        "{}",
-        out.program
-    );
+    assert!(out.program.contains("LIN FROM 0 0 0 TO 40 10 10\n"), "{}", out.program);
     assert!(
         out.program.contains("LIN FROM 5 5 2 TO 5 5 -5\n"),
         "the expanded move starts at the hole, not at the previous section's end:\n{}",
         out.program
     );
-    assert!(
-        !out.program.contains("LIN FROM 40 10 10"),
-        "{}",
-        out.program
-    );
+    assert!(!out.program.contains("LIN FROM 40 10 10"), "{}", out.program);
 }
+
 
 /// #7931: a swallowed move writes nothing, so it must not make the tool
 /// position known again after a probe trip. An arc that follows is
@@ -469,40 +292,20 @@ function onCircular() { writeln("ARC " + formatUnit(properties.X)); }
             measure: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 20.0,
-            y: 0.0,
-            z: 0.0,
-            feed: Some(100.0),
-            center: None,
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 20.0, y: 0.0, z: 0.0, feed: Some(100.0),
+            center: None, ccw: false, plane: Default::default(), abc: None,
         }),
         Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x: 30.0,
-            y: 10.0,
-            z: 0.0,
-            feed: Some(300.0),
-            center: Some((20.0, 10.0)),
-            ccw: true,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 30.0, y: 10.0, z: 0.0, feed: Some(300.0),
+            center: Some((20.0, 10.0)), ccw: true, plane: Default::default(), abc: None,
         }),
     ];
     let out = engine::run(cps, &json!(null), &cnc::serialize(&recs)).expect("post");
     assert_eq!(out.swallowed, 1, "warnings: {:?}", out.warnings);
     assert!(
-        out.warnings
-            .iter()
-            .any(|w| w == "arc at record 3 refused: start position is unknown"),
+        out.warnings.iter().any(|w| w == "arc at record 3 refused: start position is unknown"),
         "the swallowed move must leave the start unknown: {:?}",
         out.warnings
     );
-    assert!(
-        !out.program.contains("ARC"),
-        "the arc was posted from an unreached start:\n{}",
-        out.program
-    );
+    assert!(!out.program.contains("ARC"), "the arc was posted from an unreached start:\n{}", out.program);
 }

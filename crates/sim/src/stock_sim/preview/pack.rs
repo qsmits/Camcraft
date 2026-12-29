@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 
 use crate::geometry::Point3;
-use crate::stock_sim::field::{SdfField, cell_of, center_of, signed};
+use crate::stock_sim::field::{cell_of, center_of, signed, SdfField};
 
 /// Dense-lattice budget, texels per layer: 8M f32 texels = 32 MB,
 /// the point where a desktop upload costs a frame and a laptop
@@ -125,20 +125,17 @@ fn region(f: &SdfField) -> Option<LatticeMeta> {
 /// the margin land on the shell-adjacent border texels, whose
 /// magnitudes answer `cap` by the field's own out-of-band law.
 fn slot(meta: &LatticeMeta, key: [i32; 3]) -> usize {
-    let i =
-        |axis: usize| (key[axis] - meta.origin[axis]).clamp(0, meta.dims[axis] as i32 - 1) as usize;
+    let i = |axis: usize| {
+        (key[axis] - meta.origin[axis]).clamp(0, meta.dims[axis] as i32 - 1) as usize
+    };
     (i(2) * meta.dims[1] as usize + i(1)) * meta.dims[0] as usize + i(0)
 }
 
 /// Fill one layer with a per-cell scalar, scanning columns once for
 /// the shell parity (the same acceleration `march::Eye` caches).
-fn fill(
-    meta: &LatticeMeta,
-    mut value: impl FnMut(&mut HashMap<[i32; 2], Option<Vec<f64>>>, [i32; 3]) -> f64,
-) -> Vec<f32> {
+fn fill(meta: &LatticeMeta, mut value: impl FnMut(&mut HashMap<[i32; 2], Option<Vec<f64>>>, [i32; 3]) -> f64) -> Vec<f32> {
     let mut cols: HashMap<[i32; 2], Option<Vec<f64>>> = HashMap::new();
-    let mut out =
-        vec![0.0f32; (meta.dims[2] as usize) * (meta.dims[1] as usize) * (meta.dims[0] as usize)];
+    let mut out = vec![0.0f32; (meta.dims[2] as usize) * (meta.dims[1] as usize) * (meta.dims[0] as usize)];
     for (k, iz) in (meta.origin[2]..meta.origin[2] + meta.dims[2] as i32).enumerate() {
         for (j, iy) in (meta.origin[1]..meta.origin[1] + meta.dims[1] as i32).enumerate() {
             for (i, ix) in (meta.origin[0]..meta.origin[0] + meta.dims[0] as i32).enumerate() {
@@ -202,9 +199,7 @@ fn parity(
     cell: f64,
 ) -> bool {
     let ck = [key[0], key[1]];
-    let e = cols
-        .entry(ck)
-        .or_insert_with(|| f.shell_crossings(center_of(ck[0], cell), center_of(ck[1], cell)));
+    let e = cols.entry(ck).or_insert_with(|| f.shell_crossings(center_of(ck[0], cell), center_of(ck[1], cell)));
     SdfField::parity_of(e, center_of(key[2], cell))
 }
 
@@ -268,9 +263,7 @@ mod tests {
         let mut s = seed;
         (0..n)
             .map(|_| {
-                s = s
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407);
+                s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 let r = |k: u32| ((s >> k) & 0xFFFFFF) as f64 / 0xFFFFFF as f64;
                 Point3::new(r(0) * 12.0 - 1.0, r(8) * 12.0 - 1.0, r(16) * 12.0 - 1.0)
             })
@@ -279,16 +272,18 @@ mod tests {
 
     #[test]
     fn the_pack_reproduces_the_march_law() {
-        let f = box_field(
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(10.0, 10.0, 5.0),
-            1.0,
-        );
+        let f = box_field(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0), 1.0);
         let mut eye = crate::stock_sim::preview::march::Eye {
             f: &f,
             cols: HashMap::new(),
-            solid: (Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0)),
-            world: (Point3::new(-6.0, -6.0, -6.0), Point3::new(16.0, 16.0, 11.0)),
+            solid: (
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(10.0, 10.0, 5.0),
+            ),
+            world: (
+                Point3::new(-6.0, -6.0, -6.0),
+                Point3::new(16.0, 16.0, 11.0),
+            ),
             cell: f.cell(),
             eps: f.cell() / 64.0,
         };
@@ -309,8 +304,7 @@ mod tests {
         use crate::geometry::cube;
         use crate::stock_sim::{Backend, SimOp, Stock};
         let c = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0));
-        let mut stock =
-            Stock::from_facets(Backend::Field { band: FIELD_BAND }, &c.facets, 1.0).unwrap();
+        let mut stock = Stock::from_facets(Backend::Field { band: FIELD_BAND }, &c.facets, 1.0).unwrap();
         let mv = vec![Move {
             rotary: None,
             kind: MoveKind::Feed,
@@ -321,13 +315,7 @@ mod tests {
             axis: None,
         }];
         stock
-            .simulate(&[SimOp {
-                moves: &mv,
-                radius: 2.0,
-                ball: false,
-                cone: None,
-                corner: None,
-            }])
+            .simulate(&[SimOp { moves: &mv, radius: 2.0, ball: false, cone: None, corner: None }])
             .unwrap();
         let g = stock.field().unwrap();
         let lat = pack_field(g).expect("a cut field packs");
@@ -335,10 +323,7 @@ mod tests {
             f: g,
             cols: HashMap::new(),
             solid: (Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0)),
-            world: (
-                Point3::new(-10.0, -10.0, -10.0),
-                Point3::new(20.0, 20.0, 15.0),
-            ),
+            world: (Point3::new(-10.0, -10.0, -10.0), Point3::new(20.0, 20.0, 15.0)),
             cell: g.cell(),
             eps: g.cell() / 64.0,
         };
@@ -363,21 +348,10 @@ mod tests {
         // still blows the budget - the pack, not the builder, is the
         // first thing to say no.
         let near = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 1.0));
-        let far = cube(
-            Point3::new(220.0, 220.0, 220.0),
-            Point3::new(221.0, 221.0, 221.0),
-        );
-        let facets: Vec<_> = near
-            .facets
-            .iter()
-            .chain(far.facets.iter())
-            .copied()
-            .collect();
+        let far = cube(Point3::new(220.0, 220.0, 220.0), Point3::new(221.0, 221.0, 221.0));
+        let facets: Vec<_> = near.facets.iter().chain(far.facets.iter()).copied().collect();
         let f = SdfField::from_mesh(&facets, 1.0, FIELD_BAND).unwrap();
-        assert!(
-            pack_field(&f).is_none(),
-            "~234^3 = 12.8M cells is past the 8M budget"
-        );
+        assert!(pack_field(&f).is_none(), "~234^3 = 12.8M cells is past the 8M budget");
         assert!(pack_target(&f).is_none(), "the target pack shares the gate");
     }
 }

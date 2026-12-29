@@ -19,11 +19,7 @@ use crate::geometry::Point3;
 /// judged at Z 12..20, under the mouth, so only the wall can excuse it.
 fn run(flute: f64, shank: (f64, f64), holder: (f64, f64), m: Move) -> Vec<Warning> {
     let (faces, _) = mouth_plate();
-    let law = SolidLaw {
-        step: 0.25,
-        allow: 0.01,
-        hole_walls: false,
-    };
+    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
     let geom = ToolGeom {
         radius: 2.25,
         nose_radius: 0.0,
@@ -33,18 +29,8 @@ fn run(flute: f64, shank: (f64, f64), holder: (f64, f64), m: Move) -> Vec<Warnin
         holder_radius: holder.0,
         holder_len: holder.1,
     };
-    let path = Toolpath {
-        moves: vec![m],
-        ..Toolpath::default()
-    };
-    solid_hits_threaded(
-        &path,
-        &faces,
-        &Cutter::flat(&geom),
-        &law,
-        &[],
-        &[mouth_bore()],
-    )
+    let path = Toolpath { moves: vec![m], ..Toolpath::default() };
+    solid_hits_threaded(&path, &faces, &Cutter::flat(&geom), &law, &[], &[mouth_bore()])
 }
 
 fn ends() -> (Point3, Point3) {
@@ -57,12 +43,7 @@ fn arc() -> Move {
 }
 
 fn shank_hit() -> Warning {
-    Warning::ShankHit {
-        at: 0,
-        part: true,
-        point: None,
-        short_mm: 0.0,
-    }
+    Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 }
 }
 
 #[test]
@@ -95,24 +76,13 @@ fn the_edge_on_a_rapid_at_the_wall_is_a_finding() {
     let (from, _) = ends();
     let m = Move::new(MoveKind::Rapid, from, Point3::new(3.24, 0.0, 12.2), None);
     let got = run(5.0, (1.5, 2.0), (1.0, 1.0), m);
-    assert!(
-        got.contains(&Warning::RapidInPart { at: 0 }),
-        "rapid: {got:?}"
-    );
+    assert!(got.contains(&Warning::RapidInPart { at: 0 }), "rapid: {got:?}");
 }
 
 #[test]
 fn the_edge_on_a_straight_feed_at_the_wall_is_a_finding() {
     // The chord between the same two ends: no cutting arc.
     let (from, to) = ends();
-    let got = run(
-        5.0,
-        (1.5, 2.0),
-        (1.0, 1.0),
-        Move::new(MoveKind::Feed, from, to, Some(400.0)),
-    );
-    assert!(
-        got.contains(&Warning::Gouge { at: 0 }),
-        "straight feed: {got:?}"
-    );
+    let got = run(5.0, (1.5, 2.0), (1.0, 1.0), Move::new(MoveKind::Feed, from, to, Some(400.0)));
+    assert!(got.contains(&Warning::Gouge { at: 0 }), "straight feed: {got:?}");
 }

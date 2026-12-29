@@ -34,10 +34,10 @@ pub fn write_diff_mask(
     for i in 0..w * h {
         let color = match (expected[i], swept[i], expected_d1[i]) {
             (_, true, false) => [220, 48, 48],     // Red: overcut
-            (true, false, _) => [52, 132, 224],    // Blue: uncut leftover
-            (true, true, _) => [68, 172, 108],     // Green: covered as expected
+            (true, false, _) => [52, 132, 224],   // Blue: uncut leftover
+            (true, true, _) => [68, 172, 108],    // Green: covered as expected
             (false, true, true) => [216, 176, 56], // Amber: 1-cell border halo
-            (false, false, _) => [24, 26, 32],     // Dark charcoal: outside
+            (false, false, _) => [24, 26, 32],    // Dark charcoal: outside
         };
         let base = i * 3;
         rgb[base..base + 3].copy_from_slice(&color);
@@ -52,13 +52,7 @@ pub fn write_diff_mask(
     }
     let clean: String = name
         .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
         .collect();
     let path = dir.join(format!("{clean}.png"));
     write_rgb(&path, w, h, &rgb)?;
@@ -70,8 +64,7 @@ pub fn write_rgb(path: &Path, width: usize, height: usize, rgb: &[u8]) -> Result
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("create png dir {}: {e}", parent.display()))?;
+        fs::create_dir_all(parent).map_err(|e| format!("create png dir {}: {e}", parent.display()))?;
     }
     fs::write(path, &bytes).map_err(|e| format!("write png {}: {e}", path.display()))
 }
@@ -85,10 +78,7 @@ pub fn encode_rgb(width: usize, height: usize, rgb: &[u8]) -> Result<Vec<u8>, St
         .and_then(|n| n.checked_mul(3))
         .ok_or_else(|| "png byte count overflow".to_string())?;
     if rgb.len() != expected_len {
-        return Err(format!(
-            "expected {expected_len} RGB bytes, got {}",
-            rgb.len()
-        ));
+        return Err(format!("expected {expected_len} RGB bytes, got {}", rgb.len()));
     }
     let w32 = u32::try_from(width).map_err(|_| "png width exceeds u32".to_string())?;
     let h32 = u32::try_from(height).map_err(|_| "png height exceeds u32".to_string())?;

@@ -4,9 +4,9 @@
 //! Provenance: our own recorded-input guard; no vendor material consulted.
 
 use super::guard;
-use camcraft_app::drilling::{CycleChoice, CycleParams, Hole, drill};
+use camcraft_app::drilling::{drill, CycleChoice, CycleParams, Hole};
 use camcraft_app::geo2d::Point2;
-use camcraft_app::post::{self, Dump, cnc};
+use camcraft_app::post::{self, cnc, Dump};
 use camcraft_app::tools::{Tool, ToolKind};
 
 /// The 6 mm 118 deg drill both drill streams cut with.
@@ -76,8 +76,7 @@ fn drill_retract() -> String {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
-        deep: None,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).expect("drill cycle");
     assert_eq!(t.cycles.len(), 2, "one cycle record per hole");
@@ -108,14 +107,7 @@ fn drill_retract_stream_is_current() {
 /// of a full-diameter hole.
 fn drill_full_diameter() -> String {
     let tool = drill6();
-    let holes = [Hole {
-        xy: Point2::new(20.0, 10.0),
-        radius: 3.0,
-        entry_z: 0.0,
-        floor_z: -10.0,
-        through: true,
-        stepped: false,
-    }];
+    let holes = [Hole { xy: Point2::new(20.0, 10.0), radius: 3.0, entry_z: 0.0, floor_z: -10.0, through: true, stepped: false }];
     let p = CycleParams {
         material_top: &[],
         through_clear: camcraft_app::drilling::THROUGH_CLEAR,
@@ -130,17 +122,12 @@ fn drill_full_diameter() -> String {
         feed: 200.0,
         plunge_feed: 60.0,
         tool: &tool,
-        holes: &holes,
-        deep: None,
+        holes: &holes, deep: None,
     };
     let t = drill(&p).expect("drill cycle");
     let point = 3.0 / 59.0_f64.to_radians().tan();
     assert_eq!(t.cycles.len(), 1, "one cycle record");
-    assert!(
-        (t.cycles[0].bottom_z + 11.0 + point).abs() < 1e-9,
-        "the tip at Z-12.803: {}",
-        t.cycles[0].bottom_z
-    );
+    assert!((t.cycles[0].bottom_z + 11.0 + point).abs() < 1e-9, "the tip at Z-12.803: {}", t.cycles[0].bottom_z);
     let d = Dump {
         op_name: "Through",
         tool_number: 3,

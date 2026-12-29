@@ -27,10 +27,7 @@ M30
 ";
 
 fn with_a(reversed: bool) -> ParseOptions {
-    ParseOptions {
-        indexed_a: Some(IndexedA { reversed }),
-        ..Default::default()
-    }
+    ParseOptions { indexed_a: Some(IndexedA { reversed }), ..Default::default() }
 }
 
 fn ok(nc: &str, o: &ParseOptions) -> ParsedProgram {
@@ -43,12 +40,7 @@ fn moves_of(p: &ParsedProgram, line: usize) -> Vec<(Move, Option<f64>)> {
         .entries
         .iter()
         .filter(|e| e.line == line)
-        .map(|e| {
-            (
-                p.sections[e.section].toolpath.moves[e.move_index],
-                p.sections[e.section].index_a,
-            )
-        })
+        .map(|e| (p.sections[e.section].toolpath.moves[e.move_index], p.sections[e.section].index_a))
         .collect()
 }
 
@@ -68,39 +60,18 @@ fn the_two_slots_are_the_same_cut_in_the_part_frame_90_degrees_apart() {
     assert_eq!(at90.len(), 1);
     let (m, a) = at90[0];
     assert_eq!(a, Some(90.0));
-    assert!(
-        near(m.from, Point3::new(10.0, 1.0, 5.0)) && near(m.to, Point3::new(30.0, 1.0, 5.0)),
-        "{m:?}"
-    );
-    assert!(
-        near3(m.axis, [0.0, -1.0, 0.0]),
-        "the tool direction at A90: {:?}",
-        m.axis
-    );
+    assert!(near(m.from, Point3::new(10.0, 1.0, 5.0)) && near(m.to, Point3::new(30.0, 1.0, 5.0)), "{m:?}");
+    assert!(near3(m.axis, [0.0, -1.0, 0.0]), "the tool direction at A90: {:?}", m.axis);
     // Line 11 (G1 X30. at A0): the 3-axis case, unchanged and with no axis.
     let at0 = moves_of(&p, 11);
     let (m, a) = at0[0];
     assert_eq!(a, None);
-    assert!(
-        near(m.from, Point3::new(10.0, 5.0, -1.0)) && near(m.to, Point3::new(30.0, 5.0, -1.0)),
-        "{m:?}"
-    );
+    assert!(near(m.from, Point3::new(10.0, 5.0, -1.0)) && near(m.to, Point3::new(30.0, 5.0, -1.0)), "{m:?}");
     assert_eq!(m.axis, None);
     // The A word moves no tool point: lines 3 and 8 have no move.
     assert!(moves_of(&p, 3).is_empty() && moves_of(&p, 8).is_empty());
     // Each index is its own section: the turn of the part is between sections.
-    assert_ne!(
-        p.line_map
-            .entries
-            .iter()
-            .find(|e| e.line == 6)
-            .map(|e| e.section),
-        p.line_map
-            .entries
-            .iter()
-            .find(|e| e.line == 11)
-            .map(|e| e.section)
-    );
+    assert_ne!(p.line_map.entries.iter().find(|e| e.line == 6).map(|e| e.section), p.line_map.entries.iter().find(|e| e.line == 11).map(|e| e.section));
 }
 
 #[test]
@@ -124,10 +95,7 @@ fn a_reversed_a_turns_the_other_way() {
 #[test]
 fn without_the_option_the_a_word_is_refused_by_line() {
     let e = parse_in_time(SLOTS, &ParseOptions::default());
-    assert!(
-        matches!(e, Err(GcodeError::UnsupportedCode { line: 3, .. })),
-        "{e:?}"
-    );
+    assert!(matches!(e, Err(GcodeError::UnsupportedCode { line: 3, .. })), "{e:?}");
 }
 
 #[test]
@@ -135,10 +103,7 @@ fn a_with_x_y_or_z_on_one_block_is_refused_by_line() {
     for block in ["G1 X20. A45. F200.", "G0 Z5. A10.", "G1 A45. Y1. F200."] {
         let nc = format!("G21 G90 G0 X0 Y0 Z50.\n{block}\n");
         let e = parse_in_time(&nc, &with_a(false));
-        assert!(
-            matches!(e, Err(GcodeError::UnsupportedCode { line: 2, .. })),
-            "{block}: {e:?}"
-        );
+        assert!(matches!(e, Err(GcodeError::UnsupportedCode { line: 2, .. })), "{block}: {e:?}");
     }
 }
 
@@ -147,10 +112,7 @@ fn b_and_c_words_stay_refused_with_the_option() {
     for word in ["B30.", "C90."] {
         let nc = format!("G21 G90 G0 X0 Y0 Z50.\nG0 {word}\n");
         let e = parse_in_time(&nc, &with_a(false));
-        assert!(
-            matches!(e, Err(GcodeError::UnsupportedCode { line: 2, .. })),
-            "{word}: {e:?}"
-        );
+        assert!(matches!(e, Err(GcodeError::UnsupportedCode { line: 2, .. })), "{word}: {e:?}");
     }
 }
 
@@ -158,21 +120,12 @@ fn b_and_c_words_stay_refused_with_the_option() {
 fn an_arc_or_a_cycle_at_an_index_other_than_zero_is_refused_by_line() {
     let arc = "G21 G90 G0 X0 Y0 Z50.\nG0 A90.\nG0 X10. Y0 Z2.\nG2 X20. Y0 I5. J0 F200.\n";
     let e = parse_in_time(arc, &with_a(false));
-    assert!(
-        matches!(e, Err(GcodeError::UnsupportedCode { line: 4, .. })),
-        "{e:?}"
-    );
+    assert!(matches!(e, Err(GcodeError::UnsupportedCode { line: 4, .. })), "{e:?}");
     let cycle = "G21 G90 G0 X0 Y0 Z50.\nG0 A90.\nG81 X10. Y0 Z-3. R2. F100.\n";
     let e = parse_in_time(cycle, &with_a(false));
-    assert!(
-        matches!(e, Err(GcodeError::UnsupportedCode { line: 3, .. })),
-        "{e:?}"
-    );
+    assert!(matches!(e, Err(GcodeError::UnsupportedCode { line: 3, .. })), "{e:?}");
     // At A0 both read as before.
-    ok(
-        "G21 G90 G0 X0 Y0 Z50.\nG0 A0.\nG0 X10. Y0 Z2.\nG2 X20. Y0 I5. J0 F200.\nG81 X10. Y0 Z-3. R2. F100.\nG80\n",
-        &with_a(false),
-    );
+    ok("G21 G90 G0 X0 Y0 Z50.\nG0 A0.\nG0 X10. Y0 Z2.\nG2 X20. Y0 I5. J0 F200.\nG81 X10. Y0 Z-3. R2. F100.\nG80\n", &with_a(false));
 }
 
 #[test]
@@ -188,10 +141,7 @@ fn an_incremental_a_adds_to_the_index() {
 /// the A word and leave the index where it was.
 #[test]
 fn an_a_word_beside_any_other_code_is_refused_by_line_before_its_handler() {
-    let fanuc = ParseOptions {
-        dialect: camcraft_gcode::Dialect::fanuc(),
-        ..with_a(false)
-    };
+    let fanuc = ParseOptions { dialect: camcraft_gcode::Dialect::fanuc(), ..with_a(false) };
     for block in [
         "G4 P1. A90.",
         "G4 X1. A90.",
@@ -220,22 +170,8 @@ fn an_a_word_beside_any_other_code_is_refused_by_line_before_its_handler() {
         }
     }
     // The words the index reads beside an A stay allowed.
-    for block in [
-        "G0 A90.",
-        "G1 A90. F100.",
-        "G91 G0 A90.",
-        "A90.",
-        "N20 G0 A90. M8",
-        "S2000 M3 G0 A90.",
-    ] {
-        let p = ok(
-            &format!("G21 G90 G0 X0 Y0 Z50.\n{block}\nG90 G0 X10. Y5. Z2.\n"),
-            &with_a(false),
-        );
-        assert_eq!(
-            moves_of(&p, 3).first().map(|m| m.1),
-            Some(Some(90.0)),
-            "{block}"
-        );
+    for block in ["G0 A90.", "G1 A90. F100.", "G91 G0 A90.", "A90.", "N20 G0 A90. M8", "S2000 M3 G0 A90."] {
+        let p = ok(&format!("G21 G90 G0 X0 Y0 Z50.\n{block}\nG90 G0 X10. Y5. Z2.\n"), &with_a(false));
+        assert_eq!(moves_of(&p, 3).first().map(|m| m.1), Some(Some(90.0)), "{block}");
     }
 }

@@ -45,14 +45,7 @@ fn refusal(bytes: &[u8]) -> String {
 #[test]
 fn an_edge_spline_that_breaks_at_a_repeated_knot_is_refused_by_name() {
     let msg = refusal(&fixture(SPLINE, false, 0.3, 0.7));
-    for word in [
-        "edge #",
-        "curve #110",
-        "knot 0.5",
-        "repeats 2 times",
-        "degree 1",
-        "subdivision",
-    ] {
+    for word in ["edge #", "curve #110", "knot 0.5", "repeats 2 times", "degree 1", "subdivision"] {
         assert!(msg.contains(word), "{word:?} missing in: {msg}");
     }
 }
@@ -68,13 +61,7 @@ fn a_swept_surface_on_a_breaking_spline_is_refused_by_name() {
 #[test]
 fn a_spline_with_a_zero_weight_is_refused_by_name() {
     let msg = refusal(&fixture(RATIONAL, false, 0.3, 0.7));
-    for word in [
-        "edge #",
-        "curve #110",
-        "weight 0",
-        "not positive",
-        "subdivision",
-    ] {
+    for word in ["edge #", "curve #110", "weight 0", "not positive", "subdivision"] {
         assert!(msg.contains(word), "{word:?} missing in: {msg}");
     }
 }
@@ -86,9 +73,5 @@ fn a_repeated_knot_with_no_break_still_imports() {
         &fixture(SPLINE, false, 0.5, 0.5),
         &CancelToken::new(),
     );
-    assert!(
-        read.is_ok(),
-        "a continuous spline must import: {:?}",
-        read.err()
-    );
+    assert!(read.is_ok(), "a continuous spline must import: {:?}", read.err());
 }

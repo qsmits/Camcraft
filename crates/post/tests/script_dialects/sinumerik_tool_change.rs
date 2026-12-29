@@ -11,7 +11,7 @@
 
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{engine, machine};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::Path;
 
 const STREAM: &str = "PARAM SpindleSpeed 2000\nPARAM ClearancePlane 5\nTOOL 1 T1\nSECTION\nRapid X 0 Y 0 Z 5000\nFeed X 1000 Y 0 Z -1000 F 500000\nENDSECTION\n";
@@ -134,10 +134,7 @@ fn a_later_tool_change_posts_the_call_too() {
         "{STREAM}PARAM SpindleSpeed 2000\nPARAM ClearancePlane 5\nTOOL 2 T2\nSECTION\nRapid X 0 Y 0 Z 5000\nFeed X 1000 Y 0 Z -1000 F 500000\nENDSECTION\n"
     );
     let text = file_form(json!({ "change_call": { "call": "L6", "d_after": true } }));
-    let doors = [
-        mounted(&text),
-        serde_json::from_str(&text).expect("raw door"),
-    ];
+    let doors = [mounted(&text), serde_json::from_str(&text).expect("raw door")];
     for m in &doors {
         let out = engine::run(&cps(), m, &two_tools).unwrap_or_else(|e| panic!("posts: {e}"));
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
@@ -149,11 +146,7 @@ fn a_later_tool_change_posts_the_call_too() {
             .unwrap_or_else(|| panic!("T2 on its own block\n{p}"));
         assert_eq!(b.get(t2 + 1), Some(&"L6"), "the call after T2\n{p}");
         assert_eq!(b.get(t2 + 2), Some(&"D1"), "D after the call\n{p}");
-        assert_eq!(
-            b.iter().filter(|w| **w == "L6").count(),
-            2,
-            "one call per tool\n{p}"
-        );
+        assert_eq!(b.iter().filter(|w| **w == "L6").count(), 2, "one call per tool\n{p}");
         assert!(!b.iter().any(|w| w.contains("M6")), "no M6\n{p}");
     }
 }

@@ -4,8 +4,7 @@
 
 use camcraft_motion::geo2d::{Loop, Point2};
 use camcraft_motion::wire_edm::{
-    WirePairing, WireParams, WireProfile, WireRuled, WireSide, WireSync, WireWidening,
-    wire_contour_ruled,
+    wire_contour_ruled, WirePairing, WireParams, WireProfile, WireRuled, WireSide, WireSync, WireWidening,
 };
 
 fn fan_fixture() -> (Loop, Loop, Vec<WireSync>, WireParams) {

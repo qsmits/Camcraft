@@ -6,8 +6,7 @@
 
 use super::pocket_support;
 use camcraft_app::commands::{
-    AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-    UpdateModel,
+    AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, UpdateModel,
 };
 use camcraft_app::geometry::{Point3, cube, feature};
 use camcraft_app::machining2d::{Lead, Side};
@@ -60,11 +59,7 @@ fn params() -> OpParams {
 }
 
 fn tool(d: f64) -> camcraft_app::tools::Tool {
-    let mut t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     t.diameter = d;
     t
 }
@@ -75,10 +70,7 @@ fn pick_id(world: &World, kind: Pick) -> u64 {
     let f = model::features_of(world, &e).expect("features");
     let chain_ids: Vec<u64> = feature::chains(&f).iter().map(|c| c.id).collect();
     match kind {
-        Pick::Run => feature::edge_runs(&f)
-            .iter()
-            .map(|c| c.id)
-            .find(|id| !chain_ids.contains(id)),
+        Pick::Run => feature::edge_runs(&f).iter().map(|c| c.id).find(|id| !chain_ids.contains(id)),
         Pick::Segment => (0..f.edges.len() as u32)
             .filter_map(|i| feature::singleton_chain_id(&f, i))
             .find(|id| !chain_ids.contains(id)),
@@ -87,13 +79,7 @@ fn pick_id(world: &World, kind: Pick) -> u64 {
 }
 
 fn pocket() -> camcraft_app::geometry::Mesh {
-    pocket_support::block_with_pocket(
-        30.0,
-        20.0,
-        &pocket_support::rounded_rect(15.0, 10.0, 5.0, 8),
-        2.0,
-        5.0,
-    )
+    pocket_support::block_with_pocket(30.0, 20.0, &pocket_support::rounded_rect(15.0, 10.0, 5.0, 8), 2.0, 5.0)
 }
 
 /// A generated (Ok) Contour on the pick, a tool change, and its reading.
@@ -101,43 +87,16 @@ fn stale_after_tool_change(kind: Pick) -> (World, History, Option<String>) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", pocket()));
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 80.0,
-                dy: 60.0,
-                dz: 5.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
+    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 5.0 }, loc).expect("stock"));
     h.execute(&world, AddTool::new(&world, "T1", tool(1.0)).expect("tool"));
     let id = pick_id(&world, kind);
-    let src = SrcRef::Selection(vec![GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Chain(id),
-    }]);
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "C1", "T1", src, params()).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "C1").expect("generate"),
-    );
+    let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Chain(id) }]);
+    h.execute(&world, CreateOperation::new(&world, "C1", "T1", src, params()).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
     let e = model::find_by_name(&world, "C1").expect("op");
     assert_eq!(operation::status_of(&world, &e), OpStatus::Ok);
-    h.execute(
-        &world,
-        ChangeTool::new(&world, "T1", tool(1.5)).expect("edit"),
-    );
+    h.execute(&world, ChangeTool::new(&world, "T1", tool(1.5)).expect("edit"));
     assert_eq!(operation::status_of(&world, &e), OpStatus::Stale);
     let why = operation::stale_reason(&world, &e);
     (world, h, why)
@@ -157,19 +116,11 @@ fn an_alt_segment_pick_reads_the_general_reason_after_a_tool_change() {
 
 fn gone_after_model_update(kind: Pick) {
     let (world, mut h, _) = stale_after_tool_change(kind);
-    let cmd = UpdateModel::new(
-        &world,
-        "part",
-        cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0)),
-    )
-    .expect("model");
+    let cmd = UpdateModel::new(&world, "part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))).expect("model");
     h.execute(&world, cmd);
     let e = model::find_by_name(&world, "C1").expect("op");
     let why = operation::stale_reason(&world, &e).expect("stale");
-    assert!(
-        why.contains("no longer exists"),
-        "a vanished pick is named: {why}"
-    );
+    assert!(why.contains("no longer exists"), "a vanished pick is named: {why}");
 }
 
 #[test]

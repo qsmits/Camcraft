@@ -6,7 +6,7 @@
 
 use super::counterbore::Counterbore;
 use super::hole::{CrossHole, Hole};
-use super::recognize::{FIT_TOL, set};
+use super::recognize::{set, FIT_TOL};
 
 use crate::geometry::Point3;
 
@@ -33,26 +33,12 @@ pub struct Unfitted {
 
 impl Unfitted {
     #[allow(clippy::too_many_arguments)] // the wall's frame and fit, read once in `classify`
-    pub(super) fn of(
-        along: usize,
-        u: usize,
-        v: usize,
-        cu: f64,
-        cv: f64,
-        smax: f64,
-        radius: f64,
-        residual: f64,
-    ) -> Self {
+    pub(super) fn of(along: usize, u: usize, v: usize, cu: f64, cv: f64, smax: f64, radius: f64, residual: f64) -> Self {
         let mut at = Point3::new(0.0, 0.0, 0.0);
         set(&mut at, u, cu);
         set(&mut at, v, cv);
         set(&mut at, along, smax);
-        Self {
-            at,
-            axis: along,
-            radius,
-            residual,
-        }
+        Self { at, axis: along, radius, residual }
     }
 
     /// The user-facing sentence: position, size and reason.

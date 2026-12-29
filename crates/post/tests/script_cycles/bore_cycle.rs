@@ -28,7 +28,7 @@ use crate::recorded;
 use camcraft_post::cl::{Cycle, CycleKind, MoveKind, PathBuilder, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{Dump, ask_reverse_spindle, cnc, dump, engine};
+use camcraft_post::post::{ask_reverse_spindle, cnc, dump, engine, Dump};
 use std::path::{Path, PathBuf};
 
 /// Posts that write G86 and have no dwell word on it.
@@ -50,15 +50,11 @@ const BOTTOM: f64 = -12.0;
 const FEED: f64 = 120.0;
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
-    std::fs::read_to_string(repo(rel))
-        .unwrap_or_else(|e| panic!("{rel}: {e}"))
-        .replace("\r\n", "\n")
+    std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
 }
 
 /// Two bored holes, the chain the drilling generator writes for
@@ -83,8 +79,7 @@ fn program_dwells(dwells: &[f64]) -> Toolpath {
             entry_z: 0.0,
             peck: 0.0,
             dwell,
-            first_move: fm,
-            deep: None,
+            first_move: fm, deep: None,
         });
         b.push(MoveKind::Rapid, Point3::new(x, y, HOP), None);
     }
@@ -125,11 +120,7 @@ fn run(stem: &str, dwell: f64) -> Result<engine::PostOutput, String> {
 
 fn post_dwells(stem: &str, dwells: &[f64]) -> String {
     let out = run_dwells(stem, dwells).unwrap_or_else(|e| panic!("{stem}: must post: {e}"));
-    assert!(
-        out.warnings.is_empty(),
-        "{stem}: the gate counts warnings: {:?}",
-        out.warnings
-    );
+    assert!(out.warnings.is_empty(), "{stem}: the gate counts warnings: {:?}", out.warnings);
     out.program
 }
 
@@ -161,16 +152,9 @@ fn g86_line(program: &str) -> String {
 #[test]
 fn the_stream_names_the_bore_and_reads_back() {
     let s = stream(0.0);
-    assert!(
-        s.contains("CYCLE BORE X 10000 Y 10000 Z -12000 R 2000"),
-        "the cycle word rides the stream:\n{s}"
-    );
+    assert!(s.contains("CYCLE BORE X 10000 Y 10000 Z -12000 R 2000"), "the cycle word rides the stream:\n{s}");
     let recs = cnc::parse(&s).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(
-        cnc::serialize(&recs),
-        s,
-        "parse . serialize is the identity"
-    );
+    assert_eq!(cnc::serialize(&recs), s, "parse . serialize is the identity");
     let kinds: Vec<CycleKind> = recs
         .iter()
         .filter_map(|r| match r {
@@ -189,10 +173,7 @@ fn canned_posts_write_g86_and_no_other_cycle() {
         let has = |g: &str| ws.iter().any(|w| w == g);
         assert!(has("G86"), "{stem}: a bore posts as G86: {ws:?}");
         for other in ["G81", "G82", "G83", "G73", "G84", "G85", "G89"] {
-            assert!(
-                !has(other),
-                "{stem}: a bore must never post as {other}: {ws:?}"
-            );
+            assert!(!has(other), "{stem}: a bore must never post as {other}: {ws:?}");
         }
         assert!(has("G80"), "{stem}: the cycle is cancelled: {ws:?}");
         for line in g86_lines(&prog) {
@@ -222,8 +203,7 @@ fn mazak_refuses_g86_with_a_reverse_spindle() {
     };
     let diagnostic = error.to_string();
     assert!(
-        diagnostic
-            .contains("operation Bore: Mazak G86 (bore) does not support a reverse spindle (M4)")
+        diagnostic.contains("operation Bore: Mazak G86 (bore) does not support a reverse spindle (M4)")
             && diagnostic.contains("M03 restart"),
         "{diagnostic}"
     );
@@ -233,14 +213,8 @@ fn mazak_refuses_g86_with_a_reverse_spindle() {
 fn mazak_posts_g86_with_a_forward_spindle() {
     let program = post("mazak", 0.0);
     let words = words(&program);
-    let start = words
-        .iter()
-        .position(|word| word == "M3")
-        .expect("forward spindle start");
-    let first_bore = words
-        .iter()
-        .position(|word| word == "G86")
-        .expect("first bore");
+    let start = words.iter().position(|word| word == "M3").expect("forward spindle start");
+    let first_bore = words.iter().position(|word| word == "G86").expect("first bore");
     assert!(start < first_bore, "{program}");
     assert_eq!(g86_lines(&program).len(), 2, "{program}");
 }
@@ -248,28 +222,14 @@ fn mazak_posts_g86_with_a_forward_spindle() {
 fn assert_zero_dwell_g86_has_p0(stem: &str) {
     let prog = post(stem, 0.0);
     let lines = g86_lines(&prog);
-    assert!(
-        !lines.is_empty(),
-        "{stem}: expected at least one G86 block:\n{prog}"
-    );
+    assert!(!lines.is_empty(), "{stem}: expected at least one G86 block:\n{prog}");
     for line in &lines {
-        let p_words: Vec<&str> = line
-            .split_whitespace()
-            .filter(|w| w.starts_with('P'))
-            .collect();
-        assert_eq!(
-            p_words,
-            ["P0"],
-            "{stem}: zero-dwell G86 must emit P0 on every G86 block: {line}"
-        );
+        let p_words: Vec<&str> = line.split_whitespace().filter(|w| w.starts_with('P')).collect();
+        assert_eq!(p_words, ["P0"], "{stem}: zero-dwell G86 must emit P0 on every G86 block: {line}");
     }
     let mixed = post_dwells(stem, &[0.5, 0.0]);
     let mixed_lines = g86_lines(&mixed);
-    assert_eq!(
-        mixed_lines.len(),
-        2,
-        "{stem}: expected two G86 blocks:\n{mixed}"
-    );
+    assert_eq!(mixed_lines.len(), 2, "{stem}: expected two G86 blocks:\n{mixed}");
     assert!(
         mixed_lines[0].split_whitespace().any(|w| w == "P0.5"),
         "{stem}: first G86 must emit P0.5: {}",
@@ -297,16 +257,11 @@ fn a_bore_dwell_is_refused_by_name_where_g86_has_no_dwell_word() {
     for stem in NO_DWELL {
         let out = run(stem, 0.5).unwrap_or_else(|e| panic!("{stem}: runs: {e}"));
         assert!(
-            out.warnings
-                .iter()
-                .any(|w| w.contains("G86 (bore) has no dwell word") && w.contains("0.5 s")),
+            out.warnings.iter().any(|w| w.contains("G86 (bore) has no dwell word") && w.contains("0.5 s")),
             "{stem}: the dwell is refused by name: {:?}",
             out.warnings
         );
-        assert!(
-            !words(&out.program).iter().any(|w| w == "G86"),
-            "{stem}: no G86 is written without its dwell"
-        );
+        assert!(!words(&out.program).iter().any(|w| w == "G86"), "{stem}: no G86 is written without its dwell");
     }
 }
 
@@ -314,10 +269,7 @@ fn a_bore_dwell_is_refused_by_name_where_g86_has_no_dwell_word() {
 fn a_bore_dwell_posts_as_p_in_seconds_on_the_linuxcnc_family() {
     for stem in SECONDS {
         let g86 = g86_line(&post(stem, 0.5));
-        assert!(
-            g86.split_whitespace().any(|w| w == "P0.5"),
-            "{stem}: P is seconds: {g86}"
-        );
+        assert!(g86.split_whitespace().any(|w| w == "P0.5"), "{stem}: P is seconds: {g86}");
     }
 }
 
@@ -330,8 +282,7 @@ fn expanding_posts_refuse_a_bore_they_cannot_stop_the_spindle_for() {
         for dwell in [0.0, 0.5] {
             let out = run(stem, dwell).unwrap_or_else(|e| panic!("{stem}: runs: {e}"));
             assert!(
-                out.warnings.iter().any(|w| w
-                    .contains("bore (G86) requires a spindle stop before rapid retract")
+                out.warnings.iter().any(|w| w.contains("bore (G86) requires a spindle stop before rapid retract")
                     && w.contains("refused, not posted")),
                 "{stem}: the bore is refused by name (dwell {dwell}): {:?}",
                 out.warnings
@@ -340,18 +291,12 @@ fn expanding_posts_refuse_a_bore_they_cannot_stop_the_spindle_for() {
             // on it). The cycle is not expanded: no dwell block is written.
             assert!(
                 !out.program.contains("FUNCTION DWELL TIME")
-                    && !out
-                        .program
-                        .lines()
-                        .any(|l| l.split_whitespace().any(|w| w == "G4")),
+                    && !out.program.lines().any(|l| l.split_whitespace().any(|w| w == "G4")),
                 "{stem}: the refused bore writes no dwell block:
 {}",
                 out.program
             );
-            assert!(
-                !words(&out.program).iter().any(|w| w == "G86"),
-                "{stem}: no G86 is written"
-            );
+            assert!(!words(&out.program).iter().any(|w| w == "G86"), "{stem}: no G86 is written");
         }
     }
 }
@@ -362,10 +307,7 @@ fn posts_without_drilling_refuse_a_bore() {
         match run(stem, 0.0) {
             Err(_) => {}
             Ok(out) => {
-                assert!(
-                    !out.warnings.is_empty(),
-                    "{stem}: a bore must be refused by name, not dropped"
-                );
+                assert!(!out.warnings.is_empty(), "{stem}: a bore must be refused by name, not dropped");
                 assert!(!words(&out.program).iter().any(|w| w == "G86"), "{stem}");
             }
         }
@@ -386,10 +328,6 @@ fn the_named_posts_post_the_bore_byte_exact() {
             std::fs::write(p, &out).unwrap_or_else(|e| panic!("{rel}: {e}"));
             continue;
         }
-        assert_eq!(
-            out,
-            read(&rel),
-            "{stem}: {rel} is stale; regenerate with WRITE_GOLDEN=1"
-        );
+        assert_eq!(out, read(&rel), "{stem}: {rel} is stale; regenerate with WRITE_GOLDEN=1");
     }
 }

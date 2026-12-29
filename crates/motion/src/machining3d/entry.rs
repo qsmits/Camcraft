@@ -2,14 +2,14 @@
 
 use camcraft_sim::verify::AvoidSpec;
 
+use super::params::Pocket3DParams;
+use super::rest::EPS;
+use super::thin_rest::THIN_REST;
 use super::feed::{guard_input, home, sim_of, subtract_upright};
 use super::floor_levels::{coarse_step, cut_levels};
 use super::hsm::Seam;
 use super::ladder::ladder;
 use super::open_side::OpenStock;
-use super::params::Pocket3DParams;
-use super::rest::EPS;
-use super::thin_rest::THIN_REST;
 
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
@@ -94,16 +94,7 @@ pub fn pocket3d_open_prev(
     p: &Pocket3DParams,
     mask: Option<&Columns<'_>>,
 ) -> Result<Toolpath, GenError> {
-    run_plain_with(
-        facets,
-        footprint,
-        p,
-        false,
-        mask,
-        stock,
-        None,
-        AdaptiveMethod::Spiral,
-    )
+    run_plain_with(facets, footprint, p, false, mask, stock, None, AdaptiveMethod::Spiral)
 }
 
 fn run_plain(
@@ -113,16 +104,7 @@ fn run_plain(
     shell: bool,
     mask: Option<&Columns<'_>>,
 ) -> Result<Toolpath, GenError> {
-    run_plain_with(
-        facets,
-        footprint,
-        p,
-        shell,
-        mask,
-        None,
-        None,
-        AdaptiveMethod::Spiral,
-    )
+    run_plain_with(facets, footprint, p, shell, mask, None, None, AdaptiveMethod::Spiral)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -141,23 +123,7 @@ pub(super) fn run_plain_with(
     // #2088's flat floors join it as before.
     let step = coarse_step(p);
     let zs = cut_levels(facets, p, step)?;
-    ladder(
-        facets,
-        footprint,
-        p,
-        (&zs, Some(step)),
-        None,
-        mask,
-        home(p),
-        shell,
-        None,
-        stock,
-        avoid,
-        method,
-        p.stock_to_leave,
-        None,
-        &[],
-    )
+    ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), shell, None, stock, avoid, method, p.stock_to_leave, None, &[])
 }
 
 /// 3D Pocket with "Do not touch" protected items (#2055), covering plain,
@@ -173,26 +139,8 @@ pub fn pocket3d_avoid(
 ) -> Result<Toolpath, GenError> {
     let av = (!avoid.is_empty()).then_some(avoid);
     let mut path = match rest {
-        false => run_plain_with(
-            facets,
-            footprint,
-            p,
-            shell,
-            mask,
-            None,
-            av,
-            AdaptiveMethod::Spiral,
-        ),
-        true => run_rest_with(
-            facets,
-            footprint,
-            p,
-            shell,
-            mask,
-            av,
-            AdaptiveMethod::Spiral,
-        )
-        .map(|(t, _)| t),
+        false => run_plain_with(facets, footprint, p, shell, mask, None, av, AdaptiveMethod::Spiral),
+        true => run_rest_with(facets, footprint, p, shell, mask, av, AdaptiveMethod::Spiral).map(|(t, _)| t),
     }?;
     if !avoid.is_empty() {
         let _ = camcraft_sim::verify::elevate_rapid_links(
@@ -216,16 +164,7 @@ pub fn pocket3d_open_avoid(
     avoid: &AvoidSpec,
 ) -> Result<Toolpath, GenError> {
     let av = (!avoid.is_empty()).then_some(avoid);
-    let mut path = run_plain_with(
-        facets,
-        footprint,
-        p,
-        false,
-        mask,
-        stock,
-        av,
-        AdaptiveMethod::Spiral,
-    )?;
+    let mut path = run_plain_with(facets, footprint, p, false, mask, stock, av, AdaptiveMethod::Spiral)?;
     if !avoid.is_empty() {
         let _ = camcraft_sim::verify::elevate_rapid_links(
             &mut path,
@@ -271,75 +210,22 @@ pub fn pocket3d_air_split(
     let seam_of = |fp: &Region| -> Option<Seam> {
         let (period, reach) = seam?;
         let (lo, hi) = fp.bounds()?;
-        Some(Seam {
-            lo: lo.x,
-            hi: hi.x,
-            period,
-            reach,
-        })
+        Some(Seam { lo: lo.x, hi: hi.x, period, reach })
     };
     let (sm_air, sm_cut) = (seam_of(air_footprint), seam_of(footprint));
     let zs = cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
     let k = air_levels(&zs, air_above);
     if k == 0 || air_footprint.is_empty() {
-        return ladder(
-            facets,
-            footprint,
-            p,
-            (&zs, None),
-            None,
-            None,
-            home(p),
-            false,
-            sm_cut.as_ref(),
-            None,
-            None,
-            AdaptiveMethod::Spiral,
-            p.stock_to_leave,
-            None,
-            &[],
-        );
+        return ladder(facets, footprint, p, (&zs, None), None, None, home(p), false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[]);
     }
-    let air = ladder(
-        facets,
-        air_footprint,
-        p,
-        (&zs[..k], None),
-        None,
-        None,
-        home(p),
-        false,
-        sm_air.as_ref(),
-        None,
-        None,
-        AdaptiveMethod::Spiral,
-        p.stock_to_leave,
-        None,
-        &[],
-    )?;
+    let air = ladder(facets, air_footprint, p, (&zs[..k], None), None, None, home(p), false, sm_air.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[])?;
     if k == zs.len() {
         return Ok(air);
     }
     let start = air.moves.last().map_or_else(|| home(p), |m| m.to);
     let mut moves = air.moves;
     let mut notes = air.notes;
-    match ladder(
-        facets,
-        footprint,
-        p,
-        (&zs[k..], None),
-        None,
-        None,
-        start,
-        false,
-        sm_cut.as_ref(),
-        None,
-        None,
-        AdaptiveMethod::Spiral,
-        p.stock_to_leave,
-        None,
-        &[],
-    ) {
+    match ladder(facets, footprint, p, (&zs[k..], None), None, None, start, false, sm_cut.as_ref(), None, None, AdaptiveMethod::Spiral, p.stock_to_leave, None, &[]) {
         Ok(rest) => {
             moves.extend(rest.moves);
             notes.extend(rest.notes);
@@ -359,8 +245,7 @@ pub fn pocket3d_air_split(
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
+        skipped: 0, lost: Vec::new(),
     };
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));
@@ -440,15 +325,7 @@ fn run_rest(
     shell: bool,
     mask: Option<&Columns<'_>>,
 ) -> Result<(Toolpath, StockReport), GenError> {
-    run_rest_with(
-        facets,
-        footprint,
-        p,
-        shell,
-        mask,
-        None,
-        AdaptiveMethod::Spiral,
-    )
+    run_rest_with(facets, footprint, p, shell, mask, None, AdaptiveMethod::Spiral)
 }
 
 pub(super) fn run_rest_with(
@@ -466,23 +343,7 @@ pub(super) fn run_rest_with(
     // #2088's flat floors join it as before.
     let step = coarse_step(p);
     let zs = cut_levels(facets, p, step)?;
-    let coarse = ladder(
-        facets,
-        footprint,
-        p,
-        (&zs, Some(step)),
-        None,
-        mask,
-        home(p),
-        shell,
-        None,
-        None,
-        avoid,
-        method,
-        p.stock_to_leave,
-        None,
-        &[],
-    )?;
+    let coarse = ladder(facets, footprint, p, (&zs, Some(step)), None, mask, home(p), shell, None, None, avoid, method, p.stock_to_leave, None, &[])?;
 
     // What the coarse ladder leaves standing, column by column: the
     // op-frame grid simulated from raw stock, or - when the program
@@ -512,23 +373,7 @@ pub(super) fn run_rest_with(
     // order (M8.1): the status line reads the substitutions as the
     // machine lived them.
     let mut notes = coarse.notes;
-    match ladder(
-        facets,
-        footprint,
-        p,
-        (&zs_r, Some(step * 0.5)),
-        Some((&rest, &zs, &moves)),
-        None,
-        start,
-        shell,
-        None,
-        None,
-        avoid,
-        method,
-        p.stock_to_leave,
-        None,
-        &[],
-    ) {
+    match ladder(facets, footprint, p, (&zs_r, Some(step * 0.5)), Some((&rest, &zs, &moves)), None, start, shell, None, None, avoid, method, p.stock_to_leave, None, &[]) {
         Ok(rp) => {
             moves.extend(rp.moves);
             notes.extend(rp.notes);
@@ -536,17 +381,9 @@ pub(super) fn run_rest_with(
         // Nothing stood above any rest plane: the coarse path was
         // already clean at lattice scale. A success, not a refusal.
         // #5624: thin rest stock that got no pass is still named.
-        Err(GenError::Empty(why)) => notes.extend(
-            why.find(THIN_REST)
-                .and_then(|i| why.get(i..))
-                .map(String::from),
-        ),
-        Err(GenError::Invalid(ref why))
-            if avoid.is_some() && why.contains("no safe cutting room") =>
-        {
-            notes.push(
-                "Do not touch: rest pass skipped (no safe room outside protected items)".into(),
-            );
+        Err(GenError::Empty(why)) => notes.extend(why.find(THIN_REST).and_then(|i| why.get(i..)).map(String::from)),
+        Err(GenError::Invalid(ref why)) if avoid.is_some() && why.contains("no safe cutting room") => {
+            notes.push("Do not touch: rest pass skipped (no safe room outside protected items)".into());
         }
         // #1015: the coarse ladder stands in front of the rest leg's ghost.
         Err(e) => return Err(e.after_moves(&moves)),
@@ -560,8 +397,7 @@ pub(super) fn run_rest_with(
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
+        skipped: 0, lost: Vec::new(),
     };
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

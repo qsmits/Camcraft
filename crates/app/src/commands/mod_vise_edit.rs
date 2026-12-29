@@ -31,24 +31,16 @@ use crate::schema::{FixtureDef, Location};
 /// Jaw block `name`'s marker, its parameters and its pose, or why it is
 /// not one.
 fn jaw_named(world: &World, name: &str) -> Result<(FixtureDef, JawParams, Location), CommandError> {
-    let e =
-        model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-    let def = fixture::def_of(world, &e)
-        .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
-    let jaw = def
-        .mod_jaw
-        .clone()
-        .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a mod vise jaw block")))?;
+    let e = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let def = fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
+    let jaw = def.mod_jaw.clone().ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a mod vise jaw block")))?;
     Ok((def, jaw, model::transform_of(world, &e).unwrap_or_default()))
 }
 
 /// Plate `plate`'s pose and mesh.
 fn plate_at(world: &World, plate: &str) -> Result<(Location, Vec<Triangle>), CommandError> {
-    let e = model::find_by_name(world, plate)
-        .ok_or_else(|| CommandError::NotFound(plate.to_owned()))?;
-    let mesh = model::facets_of(world, &e)
-        .map(|f| f.to_vec())
-        .unwrap_or_default();
+    let e = model::find_by_name(world, plate).ok_or_else(|| CommandError::NotFound(plate.to_owned()))?;
+    let mesh = model::facets_of(world, &e).map(|f| f.to_vec()).unwrap_or_default();
     Ok((model::transform_of(world, &e).unwrap_or_default(), mesh))
 }
 
@@ -63,29 +55,11 @@ struct Edit {
 }
 
 impl Edit {
-    fn new(
-        world: &World,
-        name: &str,
-        facets: Vec<Triangle>,
-        prev: FixtureDef,
-        next: FixtureDef,
-        before: Location,
-        after: Location,
-    ) -> Result<Self, CommandError> {
+    fn new(world: &World, name: &str, facets: Vec<Triangle>, prev: FixtureDef, next: FixtureDef, before: Location, after: Location) -> Result<Self, CommandError> {
         let mut moves = mount::carry(world, name, mount::delta(before, after), &[]);
-        moves.push(RiderMove {
-            name: name.to_owned(),
-            before,
-            after,
-        });
+        moves.push(RiderMove { name: name.to_owned(), before, after });
         let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
-        Ok(Self {
-            name: name.to_owned(),
-            update,
-            prev,
-            next,
-            moves: super::turn_places::BodyMoves::new(world, moves)?,
-        })
+        Ok(Self { name: name.to_owned(), update, prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? })
     }
 
     fn write(&self, world: &World, forward: bool) {
@@ -95,11 +69,7 @@ impl Edit {
             self.update.invert(world);
         }
         if let Some(e) = model::find_by_name(world, &self.name) {
-            e.entity_view(world).set(if forward {
-                self.next.clone()
-            } else {
-                self.prev.clone()
-            });
+            e.entity_view(world).set(if forward { self.next.clone() } else { self.prev.clone() });
         }
         self.moves.write(world, forward);
     }
@@ -124,15 +94,12 @@ impl SetModJaw {
                 old.what()
             )));
         }
-        let facets = params
-            .mesh()
-            .map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
+        let facets = params.mesh().map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
         let after = match &prev.plate.mount {
             Some(m) => {
                 let def = plate_of(world, &m.plate)?;
                 if let MountAt::Hole(h) = &m.at {
-                    modvise::fit::footprint_at(&def, &params, h, m.yaw_deg)
-                        .map_err(|e| CommandError::Invalid(format!("'{name}' at {h}: {e}")))?;
+                    modvise::fit::footprint_at(&def, &params, h, m.yaw_deg).map_err(|e| CommandError::Invalid(format!("'{name}' at {h}: {e}")))?;
                 }
                 let (at, plate_mesh) = plate_at(world, &m.plate)?;
                 seat(&def, &plate_mesh, at, name, &facets, m)?
@@ -143,27 +110,12 @@ impl SetModJaw {
         if let Some(stock) = crate::held_stock::box_or_block(world, prev.setup.as_deref()) {
             let gap_before = modvise::reach::face_gap(&old, before, &stock);
             let gap_after = modvise::reach::face_gap(&params, after, &stock);
-            warnings.extend(judge_face(
-                name,
-                &params,
-                gap_before,
-                gap_after,
-                "the edit",
-                "re-fit the pair, or edit it back",
-            )?);
+            warnings.extend(judge_face(name, &params, gap_before, gap_after, "the edit", "re-fit the pair, or edit it back")?);
         }
-        warnings.extend(crate::fixture_clash::after_fixture_shape(
-            world, name, &facets, after,
-        ));
-        let next = FixtureDef {
-            mod_jaw: Some(params),
-            ..prev.clone()
-        };
+        warnings.extend(crate::fixture_clash::after_fixture_shape(world, name, &facets, after));
+        let next = FixtureDef { mod_jaw: Some(params), ..prev.clone() };
         let edit = Edit::new(world, name, facets, prev, next, before, after)?;
-        Ok(Self {
-            edit,
-            warning: crate::fixture_clash::join(warnings),
-        })
+        Ok(Self { edit, warning: crate::fixture_clash::join(warnings) })
     }
 
     /// The parameters the edit lands.
@@ -207,79 +159,36 @@ impl RefitModVise {
         let (fdef, fj, _) = jaw_named(world, fixed)?;
         let (prev, aj, before) = jaw_named(world, adjustable)?;
         if fj.side != JawSide::Fixed {
-            return Err(CommandError::Invalid(format!(
-                "'{fixed}' is the {}, not the fixed jaw block of a pair",
-                fj.what()
-            )));
+            return Err(CommandError::Invalid(format!("'{fixed}' is the {}, not the fixed jaw block of a pair", fj.what())));
         }
         if aj.side != JawSide::Adjustable {
-            return Err(CommandError::Invalid(format!(
-                "'{adjustable}' is the {} - only the adjustable jaw block is re-fitted",
-                aj.what()
-            )));
+            return Err(CommandError::Invalid(format!("'{adjustable}' is the {} - only the adjustable jaw block is re-fitted", aj.what())));
         }
-        let not_on = |n: &str| {
-            CommandError::Invalid(format!(
-                "'{n}' is not bolted to a plate's hole - re-place the pair"
-            ))
-        };
+        let not_on = |n: &str| CommandError::Invalid(format!("'{n}' is not bolted to a plate's hole - re-place the pair"));
         let fm = fdef.plate.mount.clone().ok_or_else(|| not_on(fixed))?;
         let am = prev.plate.mount.clone().ok_or_else(|| not_on(adjustable))?;
-        let MountAt::Hole(at) = &fm.at else {
-            return Err(not_on(fixed));
-        };
+        let MountAt::Hole(at) = &fm.at else { return Err(not_on(fixed)) };
         if fm.plate != am.plate {
-            return Err(CommandError::Invalid(format!(
-                "'{fixed}' stands on '{}', '{adjustable}' on '{}' - not one pair",
-                fm.plate, am.plate
-            )));
+            return Err(CommandError::Invalid(format!("'{fixed}' stands on '{}', '{adjustable}' on '{}' - not one pair", fm.plate, am.plate)));
         }
         if fdef.setup != prev.setup {
-            return Err(CommandError::Invalid(format!(
-                "'{fixed}' and '{adjustable}' are in different setups - not one pair"
-            )));
+            return Err(CommandError::Invalid(format!("'{fixed}' and '{adjustable}' are in different setups - not one pair")));
         }
         let def = plate_of(world, &fm.plate)?;
         let (pat, plate_mesh) = plate_at(world, &fm.plate)?;
-        let top = crate::geometry::transform_point(
-            crate::geometry::Point3::new(0.0, 0.0, def.top_z),
-            pat.pos,
-            pat.rot,
-        )
-        .z;
-        let stock = crate::held_stock::box_on_plate(
-            world,
-            prev.setup.as_deref(),
-            top,
-            fj.jaw_height.min(aj.jaw_height),
-        )
-        .map_err(|e| match e {
-            crate::vise_fit::FitRefusal::NoStock(_) => CommandError::Invalid(format!(
-                "'{adjustable}': its setup has no stock to re-fit the mod vise to"
-            )),
-            crate::vise_fit::FitRefusal::Refused(why) => {
-                CommandError::Invalid(format!("mod vise '{adjustable}' not re-fitted: {why}"))
-            }
+        let top = crate::geometry::transform_point(crate::geometry::Point3::new(0.0, 0.0, def.top_z), pat.pos, pat.rot).z;
+        let stock = crate::held_stock::box_on_plate(world, prev.setup.as_deref(), top, fj.jaw_height.min(aj.jaw_height)).map_err(|e| match e {
+            crate::vise_fit::FitRefusal::NoStock(_) => CommandError::Invalid(format!("'{adjustable}': its setup has no stock to re-fit the mod vise to")),
+            crate::vise_fit::FitRefusal::Refused(why) => CommandError::Invalid(format!("mod vise '{adjustable}' not re-fitted: {why}")),
         })?;
         let fit = modvise::fit_pair(&def, pat, &fj, &aj.with_slide(0.0), at, fm.yaw_deg, &stock)
-            .map_err(|e| {
-                CommandError::Invalid(format!("mod vise '{adjustable}' not re-fitted: {e}"))
-            })?;
+            .map_err(|e| CommandError::Invalid(format!("mod vise '{adjustable}' not re-fitted: {e}")))?;
         let params = aj.with_slide(fit.slide);
-        let facets = params
-            .mesh()
-            .map_err(|e| CommandError::Invalid(format!("'{adjustable}': {e}")))?;
-        let m = PlateMount {
-            plate: fm.plate.clone(),
-            at: MountAt::Hole(fit.adjustable_at.clone()),
-            yaw_deg: fit.yaw_deg + 180.0,
-        };
+        let facets = params.mesh().map_err(|e| CommandError::Invalid(format!("'{adjustable}': {e}")))?;
+        let m = PlateMount { plate: fm.plate.clone(), at: MountAt::Hole(fit.adjustable_at.clone()), yaw_deg: fit.yaw_deg + 180.0 };
         let after = seat(&def, &plate_mesh, pat, adjustable, &facets, &m)?;
         let warning = crate::fixture_clash::after_fixture_shape(world, adjustable, &facets, after);
-        let mut next = FixtureDef {
-            mod_jaw: Some(params),
-            ..prev.clone()
-        };
+        let mut next = FixtureDef { mod_jaw: Some(params), ..prev.clone() };
         next.plate.mount = Some(m);
         let edit = Edit::new(world, adjustable, facets, prev, next, before, after)?;
         Ok(Self { edit, fit, warning })
@@ -302,11 +211,7 @@ impl RefitModVise {
     /// Where the adjustable block lands (world).
     #[must_use]
     pub fn location(&self) -> Location {
-        self.edit
-            .moves
-            .list()
-            .last()
-            .map_or_else(Location::default, |m| m.after)
+        self.edit.moves.list().last().map_or_else(Location::default, |m| m.after)
     }
 
     /// A warning when the re-fitted steel sits in a part or the stock.
@@ -319,26 +224,22 @@ impl RefitModVise {
 /// The one fixed jaw block on adjustable block `adjustable`'s plate.
 pub fn partner_of(world: &World, adjustable: &str) -> Result<String, CommandError> {
     let (def, _, _) = jaw_named(world, adjustable)?;
-    let plate = def.plate.mount.map(|m| m.plate).ok_or_else(|| {
-        CommandError::Invalid(format!(
-            "'{adjustable}' is not bolted to a plate - re-place the pair"
-        ))
-    })?;
+    let plate = def
+        .plate
+        .mount
+        .map(|m| m.plate)
+        .ok_or_else(|| CommandError::Invalid(format!("'{adjustable}' is not bolted to a plate - re-place the pair")))?;
     let fixed: Vec<String> = mount::riders(world, &plate)
         .into_iter()
         .filter(|n| {
             model::find_by_name(world, n)
                 .and_then(|e| fixture::def_of(world, &e))
-                .is_some_and(|d| {
-                    d.setup == def.setup && d.mod_jaw.is_some_and(|j| j.side == JawSide::Fixed)
-                })
+                .is_some_and(|d| d.setup == def.setup && d.mod_jaw.is_some_and(|j| j.side == JawSide::Fixed))
         })
         .collect();
     match fixed.as_slice() {
         [one] => Ok(one.clone()),
-        [] => Err(CommandError::Invalid(format!(
-            "'{plate}' carries no fixed jaw block for '{adjustable}' to clamp against"
-        ))),
+        [] => Err(CommandError::Invalid(format!("'{plate}' carries no fixed jaw block for '{adjustable}' to clamp against"))),
         many => Err(CommandError::Invalid(format!(
             "'{plate}' carries {} fixed jaw blocks ({}) - name the one '{adjustable}' clamps against",
             many.len(),

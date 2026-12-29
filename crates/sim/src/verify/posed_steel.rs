@@ -57,7 +57,7 @@
 
 use super::upright::is_upright;
 use crate::cl::{MoveKind, Toolpath};
-use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
+use crate::fixture::{FixtureBox, FIXTURE_HIT_TOL};
 use crate::fixture_mesh::band_clear_of_box;
 use crate::geometry::Point3;
 use crate::tools::ToolGeom;
@@ -86,22 +86,16 @@ pub(super) fn posed_hits(
     chord_tol: f64,
     rapids: bool,
 ) -> Vec<Option<FixturePart>> {
-    sweep(
-        path, tool, holder, fixtures, spindle, chord_tol, rapids, None,
-    )
-    .into_iter()
-    .map(|v| match v {
-        Verdict::Hit(p) => Some(p),
-        // Unreachable without a frame; were it reached it fails
-        // closed - never silent.
-        Verdict::Unjudged => Some(if rapids {
-            FixturePart::Rapid
-        } else {
-            FixturePart::Flute
-        }),
-        Verdict::NotPosed | Verdict::Clear => None,
-    })
-    .collect()
+    sweep(path, tool, holder, fixtures, spindle, chord_tol, rapids, None)
+        .into_iter()
+        .map(|v| match v {
+            Verdict::Hit(p) => Some(p),
+            // Unreachable without a frame; were it reached it fails
+            // closed - never silent.
+            Verdict::Unjudged => Some(if rapids { FixturePart::Rapid } else { FixturePart::Flute }),
+            Verdict::NotPosed | Verdict::Clear => None,
+        })
+        .collect()
 }
 
 /// One posed sweep's verdict on one move.
@@ -136,9 +130,7 @@ pub(super) fn sweep(
     rapids: bool,
     frame: Option<&RotaryAxis>,
 ) -> Vec<Verdict> {
-    sweep_on(
-        path, tool, holder, fixtures, spindle, chord_tol, rapids, frame, false,
-    )
+    sweep_on(path, tool, holder, fixtures, spindle, chord_tol, rapids, frame, false)
 }
 
 /// [`sweep`]; `a_turn_short` ([`super::Workholding::a_turn_short`]) lets
@@ -161,37 +153,20 @@ pub(super) fn sweep_on(
     }
     let fl = tool.flute_len;
     // #852: the shank as swept - a drawn neck's bands, or the cylinder.
-    let mut stack: Vec<(FixturePart, f64, f64, f64)> = holder
-        .shank_bands(tool)
-        .iter()
-        .map(|b| (FixturePart::Shank, b.above, b.above + b.len, b.r))
-        .collect();
+    let mut stack: Vec<(FixturePart, f64, f64, f64)> =
+        holder.shank_bands(tool).iter().map(|b| (FixturePart::Shank, b.above, b.above + b.len, b.r)).collect();
     // What stands above the shank (#368): the holder cylinder - the
     // same sums as ever - or a modelled body's bands.
-    stack.extend(
-        holder
-            .bands
-            .iter()
-            .map(|b| (FixturePart::Holder, b.above, b.above + b.len, b.r)),
-    );
+    stack.extend(holder.bands.iter().map(|b| (FixturePart::Holder, b.above, b.above + b.len, b.r)));
     if let Some((sr, slen)) = spindle {
         stack.push((FixturePart::Spindle, holder.top, holder.top + slen, sr));
     }
     stack.push((FixturePart::Flute, 0.0, fl, tool.radius));
     // A band of no length is no steel; a non-finite one fails closed
     // (kept, and the distance law reads NaN as a hit).
-    stack.retain(|&(_, lo, hi, r)| {
-        hi - lo > 0.0 || !(lo.is_finite() && hi.is_finite() && r.is_finite())
-    });
-    let reach = stack
-        .iter()
-        .map(|e| e.2)
-        .fold(0.0f64, |a, b| if b.is_finite() { a.max(b) } else { a });
-    let tol = if chord_tol.is_finite() && chord_tol > 0.0 {
-        chord_tol
-    } else {
-        0.01
-    };
+    stack.retain(|&(_, lo, hi, r)| hi - lo > 0.0 || !(lo.is_finite() && hi.is_finite() && r.is_finite()));
+    let reach = stack.iter().map(|e| e.2).fold(0.0f64, |a, b| if b.is_finite() { a.max(b) } else { a });
+    let tol = if chord_tol.is_finite() && chord_tol > 0.0 { chord_tol } else { 0.01 };
     let upright = |a: Option<[f64; 3]>| a.is_none_or(|a| is_upright(&a));
     let mut held: Option<[f64; 3]> = path.moves.first().and_then(|m| m.axis);
     for (i, m) in path.moves.iter().enumerate() {
@@ -213,11 +188,7 @@ pub(super) fn sweep_on(
         // An arc's true tip strays off its chords by up to the bulge
         // (#491): every capsule of the move grows by it (zero on a
         // straight move, which keeps its reading).
-        let bulge = if m.arc.is_some() {
-            Bulge::of(m, m.segments3(tol).len()).deviation()
-        } else {
-            0.0
-        };
+        let bulge = if m.arc.is_some() { Bulge::of(m, m.segments3(tol).len()).deviation() } else { 0.0 };
         let mut struck = Verdict::Clear;
         let ivs = if a_turn_short && frame.is_some_and(|ax| a_rotary_turns(ax, a, b)) {
             midpose::intervals_short_way(m, a, b, reach, tol)
@@ -232,16 +203,10 @@ pub(super) fn sweep_on(
             // (an in-plane pose turns the rotary as fast as itself).
             let turn = match frame {
                 None => None,
-                Some(ax) => match (
-                    upright_turn(ax, iv.am),
-                    upright_turn(ax, iv.a0),
-                    upright_turn(ax, iv.a1),
-                ) {
-                    (Some(m), Some(t0), Some(t1)) => Some((
-                        ax,
-                        m,
-                        wrap(m - t0).abs().max(wrap(m - t1).abs()).max(iv.swing),
-                    )),
+                Some(ax) => match (upright_turn(ax, iv.am), upright_turn(ax, iv.a0), upright_turn(ax, iv.a1)) {
+                    (Some(m), Some(t0), Some(t1)) => {
+                        Some((ax, m, wrap(m - t0).abs().max(wrap(m - t1).abs()).max(iv.swing)))
+                    }
                     _ => {
                         struck = Verdict::Unjudged;
                         break 'walk;
@@ -263,10 +228,7 @@ pub(super) fn sweep_on(
                     c0 = turn_about(ax, c0, th);
                     c1 = turn_about(ax, c1, th);
                 }
-                if fixtures.iter().any(|b| {
-                    capsule_hits(c0, c1, rad, b)
-                        && !flat_band_clear(&iv, bulge, (lo, hi, r), turn, b)
-                }) {
+                if fixtures.iter().any(|b| capsule_hits(c0, c1, rad, b) && !flat_band_clear(&iv, bulge, (lo, hi, r), turn, b)) {
                     struck = hit(part);
                     break 'walk;
                 }
@@ -281,24 +243,11 @@ pub(super) fn sweep_on(
 /// within `r` (plus the hit tolerance) counts; anything non-finite
 /// fails closed.
 fn capsule_hits(c0: Point3, c1: Point3, r: f64, b: &FixtureBox) -> bool {
-    if !(c0.is_finite()
-        && c1.is_finite()
-        && r.is_finite()
-        && b.min.is_finite()
-        && b.max.is_finite())
-    {
+    if !(c0.is_finite() && c1.is_finite() && r.is_finite() && b.min.is_finite() && b.max.is_finite()) {
         return true;
     }
-    let lo = [
-        b.min.x.min(b.max.x),
-        b.min.y.min(b.max.y),
-        b.min.z.min(b.max.z),
-    ];
-    let hi = [
-        b.max.x.max(b.min.x),
-        b.max.y.max(b.min.y),
-        b.max.z.max(b.min.z),
-    ];
+    let lo = [b.min.x.min(b.max.x), b.min.y.min(b.max.y), b.min.z.min(b.max.z)];
+    let hi = [b.max.x.max(b.min.x), b.max.y.max(b.min.y), b.max.z.max(b.min.z)];
     let (p, q) = ([c0.x, c0.y, c0.z], [c1.x, c1.y, c1.z]);
     let lim = r.max(0.0) + FIXTURE_HIT_TOL;
     // Quick reject: the segment's box grown by the radius misses.
@@ -311,13 +260,7 @@ fn capsule_hits(c0: Point3, c1: Point3, r: f64, b: &FixtureBox) -> bool {
         (0..3)
             .map(|k| {
                 let x = p[k] + (q[k] - p[k]) * t;
-                let e = if x < lo[k] {
-                    lo[k] - x
-                } else if x > hi[k] {
-                    x - hi[k]
-                } else {
-                    0.0
-                };
+                let e = if x < lo[k] { lo[k] - x } else if x > hi[k] { x - hi[k] } else { 0.0 };
                 e * e
             })
             .sum::<f64>()
@@ -359,12 +302,7 @@ fn flat_band_clear(
     let Some((ax, th, dth)) = turn else {
         return band_clear_of_box(iv.p0, iv.p1, iv.am, lo, hi, r, b, FIXTURE_HIT_TOL + pad);
     };
-    let corners = [
-        add(iv.p0, iv.am, lo),
-        add(iv.p0, iv.am, hi),
-        add(iv.p1, iv.am, lo),
-        add(iv.p1, iv.am, hi),
-    ];
+    let corners = [add(iv.p0, iv.am, lo), add(iv.p0, iv.am, hi), add(iv.p1, iv.am, lo), add(iv.p1, iv.am, hi)];
     let rhos = corners.map(|c| off_axis(ax, c));
     if !rhos.iter().all(|d| d.is_finite()) {
         return false;
@@ -402,9 +340,7 @@ pub(super) fn upright_turn(ax: &RotaryAxis, a: [f64; 3]) -> Option<f64> {
 /// Only such a move may walk the [`midpose::short_letters`] (and only
 /// on a machine that posts the turn the short way, [`sweep_on`]).
 pub(super) fn a_rotary_turns(ax: &RotaryAxis, a: [f64; 3], b: [f64; 3]) -> bool {
-    unit3(ax.dir).is_some_and(|d| d[0].abs() >= 1.0 - PLANE_TOL)
-        && upright_turn(ax, a).is_some()
-        && upright_turn(ax, b).is_some()
+    unit3(ax.dir).is_some_and(|d| d[0].abs() >= 1.0 - PLANE_TOL) && upright_turn(ax, a).is_some() && upright_turn(ax, b).is_some()
 }
 
 /// `t` folded into (-pi, pi].
@@ -417,9 +353,7 @@ pub(super) fn wrap(t: f64) -> f64 {
 /// Distance of `p` from the axis line; a degenerate axis reads as
 /// unbounded, which the capsule test fails closed on.
 pub(super) fn off_axis(ax: &RotaryAxis, p: Point3) -> f64 {
-    let Some(d) = unit3(ax.dir) else {
-        return f64::INFINITY;
-    };
+    let Some(d) = unit3(ax.dir) else { return f64::INFINITY };
     let w = [p.x - ax.origin.x, p.y - ax.origin.y, p.z - ax.origin.z];
     let c = cross3(w, d);
     dot3(c, c).sqrt()
@@ -427,9 +361,7 @@ pub(super) fn off_axis(ax: &RotaryAxis, p: Point3) -> f64 {
 
 /// `p` turned by `t` about the axis line (Rodrigues' formula).
 pub(super) fn turn_about(ax: &RotaryAxis, p: Point3, t: f64) -> Point3 {
-    let Some(d) = unit3(ax.dir) else {
-        return Point3::new(f64::NAN, f64::NAN, f64::NAN);
-    };
+    let Some(d) = unit3(ax.dir) else { return Point3::new(f64::NAN, f64::NAN, f64::NAN) };
     let w = [p.x - ax.origin.x, p.y - ax.origin.y, p.z - ax.origin.z];
     let (s, c) = t.sin_cos();
     let k = cross3(d, w);
@@ -446,11 +378,7 @@ fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn unit3(a: [f64; 3]) -> Option<[f64; 3]> {

@@ -49,37 +49,18 @@ impl<'a> Table<'a> {
     /// inside it, ascending, deduplicated. The knots are where the
     /// bodies' skins bend and their hole walls can, so between two
     /// neighbours a skin runs straight.
-    pub(super) fn new(
-        part: &'a Revolved<'a>,
-        stock: Option<&'a Revolved<'a>>,
-        lo: f64,
-        hi: f64,
-        knots: &[f64],
-    ) -> Option<Self> {
+    pub(super) fn new(part: &'a Revolved<'a>, stock: Option<&'a Revolved<'a>>, lo: f64, hi: f64, knots: &[f64]) -> Option<Self> {
         if !(lo.is_finite() && hi.is_finite() && lo <= hi) {
             return None;
         }
         let pitch = PITCH.max((hi - lo) / MAX_GRID);
         let n = ((hi - lo) / pitch).ceil().clamp(1.0, MAX_GRID + 1.0) as usize;
-        let mut stations: Vec<f64> = (0..=n)
-            .map(|k| lo + (hi - lo) * k as f64 / n as f64)
-            .collect();
-        stations.extend(
-            knots
-                .iter()
-                .copied()
-                .filter(|s| s.is_finite() && *s > lo && *s < hi),
-        );
+        let mut stations: Vec<f64> = (0..=n).map(|k| lo + (hi - lo) * k as f64 / n as f64).collect();
+        stations.extend(knots.iter().copied().filter(|s| s.is_finite() && *s > lo && *s < hi));
         stations.sort_by(f64::total_cmp);
         stations.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
         let len = stations.len();
-        Some(Self {
-            part,
-            stock,
-            stations,
-            cache: RefCell::new(vec![None; len]),
-            inside: RefCell::new(vec![None; len]),
-        })
+        Some(Self { part, stock, stations, cache: RefCell::new(vec![None; len]), inside: RefCell::new(vec![None; len]) })
     }
 
     pub(super) fn station(&self, k: usize) -> f64 {
@@ -97,10 +78,7 @@ impl<'a> Table<'a> {
             return *a;
         }
         let s = self.station(k);
-        let a = Annuli {
-            part: self.part.annulus(s),
-            stock: self.stock.map(|o| o.annulus(s)),
-        };
+        let a = Annuli { part: self.part.annulus(s), stock: self.stock.map(|o| o.annulus(s)) };
         if let Some(slot) = self.cache.borrow_mut().get_mut(k) {
             *slot = Some(a);
         }
@@ -117,22 +95,13 @@ impl<'a> Table<'a> {
         if (self.station(k) - s).abs() <= 1e-12 {
             return self.annuli(k);
         }
-        let (Some(&t0), Some(&t1)) = (
-            k.checked_sub(1).and_then(|j| self.stations.get(j)),
-            self.stations.get(k),
-        ) else {
-            return Annuli {
-                part: (f64::INFINITY, 0.0),
-                stock: self.stock.map(|_| (f64::INFINITY, 0.0)),
-            };
+        let (Some(&t0), Some(&t1)) = (k.checked_sub(1).and_then(|j| self.stations.get(j)), self.stations.get(k)) else {
+            return Annuli { part: (f64::INFINITY, 0.0), stock: self.stock.map(|_| (f64::INFINITY, 0.0)) };
         };
         let iv = self.interval(k - 1, t0, t1);
         let lam = ((s - t0) / (t1 - t0)).clamp(0.0, 1.0);
         let read = |b: Inside| (b.hole, b.skin.0 + (b.skin.1 - b.skin.0) * lam);
-        Annuli {
-            part: read(iv.part),
-            stock: iv.stock.map(read),
-        }
+        Annuli { part: read(iv.part), stock: iv.stock.map(read) }
     }
 
     fn interval(&self, k: usize, t0: f64, t1: f64) -> Interval {
@@ -143,15 +112,9 @@ impl<'a> Table<'a> {
         let inside = |o: &Revolved| {
             let (h0, r0) = o.annulus(t0 + d);
             let (h1, r1) = o.annulus(t1 - d);
-            Inside {
-                skin: (r0, r1),
-                hole: h0.min(h1),
-            }
+            Inside { skin: (r0, r1), hole: h0.min(h1) }
         };
-        let iv = Interval {
-            part: inside(self.part),
-            stock: self.stock.map(inside),
-        };
+        let iv = Interval { part: inside(self.part), stock: self.stock.map(inside) };
         if let Some(slot) = self.inside.borrow_mut().get_mut(k) {
             *slot = Some(iv);
         }
@@ -164,11 +127,7 @@ impl<'a> Table<'a> {
 pub(super) fn material((inner, outer): (f64, f64), margin: f64) -> Option<(f64, f64)> {
     let hi = outer - margin;
     // A hole that cannot be read (NaN) is no hole: material to the axis.
-    let lo = if inner > 0.0 {
-        inner + margin
-    } else {
-        f64::NEG_INFINITY
-    };
+    let lo = if inner > 0.0 { inner + margin } else { f64::NEG_INFINITY };
     (hi > lo && hi > 0.0).then_some((lo, hi))
 }
 
@@ -185,24 +144,10 @@ pub(super) struct Kerf {
 
 impl Kerf {
     pub(super) fn new(hull: Vec<[f64; 2]>, round: f64, at: Option<usize>) -> Option<Self> {
-        let r = if round.is_finite() {
-            round.max(0.0)
-        } else {
-            return None;
-        };
-        let (lo, hi) = hull
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
-                (l.min(p[1]), h.max(p[1]))
-            });
+        let r = if round.is_finite() { round.max(0.0) } else { return None };
+        let (lo, hi) = hull.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[1]), h.max(p[1])));
         if lo <= hi && hull.iter().flatten().all(|v| v.is_finite()) {
-            Some(Self {
-                hull,
-                round: r,
-                s_lo: lo - r,
-                s_hi: hi + r,
-                at,
-            })
+            Some(Self { hull, round: r, s_lo: lo - r, s_hi: hi + r, at })
         } else {
             None
         }
@@ -214,9 +159,7 @@ impl Kerf {
         if s < self.s_lo || s > self.s_hi {
             return;
         }
-        let Some((lo, hi)) = chord(&self.hull, self.round, s) else {
-            return;
-        };
+        let Some((lo, hi)) = chord(&self.hull, self.round, s) else { return };
         if hi >= 0.0 {
             out.push((lo.max(0.0), hi));
         }
@@ -348,25 +291,18 @@ mod tests {
         let seg = |a: [f64; 2], b: [f64; 2]| {
             let (vx, vy) = (b[0] - a[0], b[1] - a[1]);
             let l2 = vx * vx + vy * vy;
-            let t = if l2 > 0.0 {
-                (((r - a[0]) * vx + (s - a[1]) * vy) / l2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let t = if l2 > 0.0 { (((r - a[0]) * vx + (s - a[1]) * vy) / l2).clamp(0.0, 1.0) } else { 0.0 };
             (r - a[0] - vx * t).hypot(s - a[1] - vy * t)
         };
         let n = h.len();
-        let inside = n >= 3
-            && (0..n).all(|i| {
-                let (a, b) = (h[i], h[(i + 1) % n]);
-                (b[0] - a[0]) * (s - a[1]) - (b[1] - a[1]) * (r - a[0]) >= 0.0
-            });
+        let inside = n >= 3 && (0..n).all(|i| {
+            let (a, b) = (h[i], h[(i + 1) % n]);
+            (b[0] - a[0]) * (s - a[1]) - (b[1] - a[1]) * (r - a[0]) >= 0.0
+        });
         if inside {
             return 0.0;
         }
-        (0..n.max(1))
-            .map(|i| seg(h[i], h[(i + 1) % n]))
-            .fold(f64::INFINITY, f64::min)
+        (0..n.max(1)).map(|i| seg(h[i], h[(i + 1) % n])).fold(f64::INFINITY, f64::min)
     }
 
     #[test]
@@ -377,33 +313,16 @@ mod tests {
         let shapes: Vec<(Vec<[f64; 2]>, f64)> = vec![
             (vec![[6.8, 2.0], [6.8, 20.0]], 0.81),
             (vec![[3.0, -1.0]], 0.5),
-            (
-                vec![
-                    [5.0, -1.0],
-                    [9.0, -1.0],
-                    [11.0, 3.0],
-                    [11.0, 5.0],
-                    [7.0, 5.0],
-                    [5.0, 1.0],
-                ],
-                0.2,
-            ),
+            (vec![[5.0, -1.0], [9.0, -1.0], [11.0, 3.0], [11.0, 5.0], [7.0, 5.0], [5.0, 1.0]], 0.2),
             (vec![[2.0, 0.0], [-4.0, 0.0]], 0.4),
         ];
         for (h, round) in &shapes {
             for k in -40..=260 {
                 let s = f64::from(k) * 0.1;
                 match chord(h, *round, s) {
-                    None => assert!(
-                        (0..=200).all(|j| dist(h, -10.0 + 0.1 * f64::from(j), s) > round - 1e-9),
-                        "{h:?} s {s}: missed"
-                    ),
+                    None => assert!((0..=200).all(|j| dist(h, -10.0 + 0.1 * f64::from(j), s) > round - 1e-9), "{h:?} s {s}: missed"),
                     Some((lo, hi)) => {
-                        assert!(
-                            (dist(h, lo, s) - round).abs() < 1e-6
-                                && (dist(h, hi, s) - round).abs() < 1e-6,
-                            "{h:?} s {s}: [{lo}, {hi}]"
-                        );
+                        assert!((dist(h, lo, s) - round).abs() < 1e-6 && (dist(h, hi, s) - round).abs() < 1e-6, "{h:?} s {s}: [{lo}, {hi}]");
                         assert!(dist(h, 0.5 * (lo + hi), s) <= round + 1e-9);
                         assert!(dist(h, lo - 1e-3, s) > *round && dist(h, hi + 1e-3, s) > *round);
                     }
@@ -418,10 +337,7 @@ mod tests {
         let k = Kerf::new(vec![[7.0, 0.0], [-1.0, 0.0]], 1.0, None).expect("a kerf");
         let mut cuts = Vec::new();
         k.removed(0.0, &mut cuts);
-        assert!(
-            cuts.iter().any(|c| c.0 <= 0.0 && c.1 >= 8.0 - 1e-12),
-            "{cuts:?}"
-        );
+        assert!(cuts.iter().any(|c| c.0 <= 0.0 && c.1 >= 8.0 - 1e-12), "{cuts:?}");
         cuts.clear();
         k.removed(5.0, &mut cuts);
         assert!(cuts.is_empty(), "{cuts:?}");

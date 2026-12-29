@@ -47,11 +47,7 @@ const OVER: wgpu::BlendState = wgpu::BlendState {
 /// A translucent sheet in the plane of a model face (the stock's top after a
 /// Face, the fill of a height plane) wins the tie by a small bias, else the
 /// two flicker in patches: their triangles are not the same.
-const ON_MODEL: wgpu::DepthBiasState = wgpu::DepthBiasState {
-    constant: -4,
-    slope_scale: -1.0,
-    clamp: 0.0,
-};
+const ON_MODEL: wgpu::DepthBiasState = wgpu::DepthBiasState { constant: -4, slope_scale: -1.0, clamp: 0.0 };
 
 /// What differs between the viewport's pipelines.
 struct Spec {
@@ -98,19 +94,12 @@ pub(super) fn build(
                 stencil: wgpu::StencilState::default(),
                 bias: s.bias,
             }),
-            multisample: wgpu::MultisampleState {
-                count: samples,
-                ..Default::default()
-            },
+            multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
                 entry_point: Some(s.fs),
                 compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: s.blend,
-                    write_mask: s.writes,
-                })],
+                targets: &[Some(wgpu::ColorTargetState { format, blend: s.blend, write_mask: s.writes })],
             }),
             multiview_mask: None,
             cache: None,
@@ -118,10 +107,7 @@ pub(super) fn build(
     };
     let tri = wgpu::PrimitiveTopology::TriangleList;
     let back = Some(wgpu::Face::Back);
-    let (less, less_eq) = (
-        wgpu::CompareFunction::Less,
-        wgpu::CompareFunction::LessEqual,
-    );
+    let (less, less_eq) = (wgpu::CompareFunction::Less, wgpu::CompareFunction::LessEqual);
     let all = wgpu::ColorWrites::ALL;
     let solid = |label, fs, depth_write, blend, writes| Spec {
         label,
@@ -142,13 +128,7 @@ pub(super) fn build(
         // rasterized with color writes off. Faces occlude the far wire
         // exactly as they occlude it when lit - the hidden-line law is
         // then one branch in `render`, not a second geometry.
-        depth_pipeline: make(solid(
-            "viewport3d-depth",
-            "fs_edge",
-            true,
-            None,
-            wgpu::ColorWrites::empty(),
-        )),
+        depth_pipeline: make(solid("viewport3d-depth", "fs_edge", true, None, wgpu::ColorWrites::empty())),
         // Facet edges over the shaded pass. No culling (back-face wire is
         // hidden by depth anyway). Lines may not carry a depth bias in
         // wgpu, so edges win ties against the faces they lie on via
@@ -169,13 +149,7 @@ pub(super) fn build(
             cull: None,
             depth_write: false,
             compare: wgpu::CompareFunction::Greater,
-            ..solid(
-                "",
-                "fs_edge_hidden",
-                false,
-                Some(wgpu::BlendState::ALPHA_BLENDING),
-                all,
-            )
+            ..solid("", "fs_edge_hidden", false, Some(wgpu::BlendState::ALPHA_BLENDING), all)
         }),
         // Translucent stock: blended over whatever the opaque pass left,
         // never writing depth (models stay pickable-and-visible through it).
@@ -235,11 +209,7 @@ pub(super) struct Targets {
 }
 
 fn extent(width: u32, height: u32) -> wgpu::Extent3d {
-    wgpu::Extent3d {
-        width: width.max(1),
-        height: height.max(1),
-        depth_or_array_layers: 1,
-    }
+    wgpu::Extent3d { width: width.max(1), height: height.max(1), depth_or_array_layers: 1 }
 }
 
 pub(super) fn make_targets(
@@ -265,18 +235,9 @@ pub(super) fn make_targets(
     });
     let color_view = color.create_view(&wgpu::TextureViewDescriptor::default());
     let (msaa, depth) = make_sample_targets(device, format, width, height, samples);
-    let msaa_view = msaa
-        .as_ref()
-        .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+    let msaa_view = msaa.as_ref().map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
     let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
-    Targets {
-        msaa,
-        msaa_view,
-        color,
-        color_view,
-        depth,
-        depth_view,
-    }
+    Targets { msaa, msaa_view, color, color_view, depth, depth_view }
 }
 
 /// The targets whose sample count follows the anti-aliasing: the
@@ -300,17 +261,7 @@ pub(super) fn make_sample_targets(
             view_formats: &[],
         })
     };
-    let msaa = (samples > 1).then(|| {
-        target(
-            "viewport3d-msaa",
-            format,
-            wgpu::TextureUsages::RENDER_ATTACHMENT,
-        )
-    });
-    let depth = target(
-        "viewport3d-depth",
-        DEPTH_FORMAT,
-        wgpu::TextureUsages::RENDER_ATTACHMENT,
-    );
+    let msaa = (samples > 1).then(|| target("viewport3d-msaa", format, wgpu::TextureUsages::RENDER_ATTACHMENT));
+    let depth = target("viewport3d-depth", DEPTH_FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
     (msaa, depth)
 }

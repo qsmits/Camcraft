@@ -15,10 +15,10 @@
 //! worker's pattern in `state.rs`; no HSMWorks material.
 
 use std::collections::VecDeque;
-#[cfg(test)]
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+#[cfg(test)]
+use std::sync::Arc;
 
 use camcraft_app::clock::Instant;
 use camcraft_app::commands::{GenerateOperation, StagedGeneration};
@@ -33,9 +33,9 @@ use crate::state::State;
 pub mod ended;
 mod land;
 mod rows;
-use ended::{Ended, JobEnd};
 #[cfg(test)]
 pub(crate) use rows::row_builds;
+use ended::{Ended, JobEnd};
 
 /// How the message of a refused generation starts: the refusal that the
 /// operation's page carries (#5887: the page does not repeat a stored one).
@@ -90,13 +90,7 @@ struct Running {
 
 impl Running {
     fn new(job: GenRun) -> Self {
-        Self {
-            name: job.name().to_owned(),
-            started: Instant::now(),
-            entity: None,
-            searched: false,
-            job,
-        }
+        Self { name: job.name().to_owned(), started: Instant::now(), entity: None, searched: false, job }
     }
 
     /// A deleted operation can be restored under the same name with a new
@@ -177,15 +171,8 @@ impl GenJobs {
 
     /// For tests: the running job's cancel flag and progress counter.
     #[cfg(test)]
-    pub(crate) fn running_handles(
-        &self,
-    ) -> Option<(
-        Arc<std::sync::atomic::AtomicBool>,
-        Arc<camcraft_app::commands::GenerationProgress>,
-    )> {
-        self.running
-            .as_ref()
-            .map(|r| (r.job.cancel_flag(), Arc::clone(r.job.progress())))
+    pub(crate) fn running_handles(&self) -> Option<(Arc<std::sync::atomic::AtomicBool>, Arc<camcraft_app::commands::GenerationProgress>)> {
+        self.running.as_ref().map(|r| (r.job.cancel_flag(), Arc::clone(r.job.progress())))
     }
 
     /// For tests: an operation that waits in the queue.
@@ -205,12 +192,7 @@ impl GenJobs {
     /// For tests: as [`run_with`](Self::run_with), for a run that staged
     /// with the inputs stamp `read`.
     #[cfg(test)]
-    pub(crate) fn run_with_read(
-        &mut self,
-        name: &str,
-        rx: Receiver<Outcome>,
-        read: Option<GenStamp>,
-    ) {
+    pub(crate) fn run_with_read(&mut self, name: &str, rx: Receiver<Outcome>, read: Option<GenStamp>) {
         self.run_with(name, rx);
         if let Some(r) = self.running.as_mut() {
             r.job = GenRun::new(name, Read::At(read));
@@ -221,22 +203,10 @@ impl GenJobs {
 /// The one line the overlay paints.
 #[must_use]
 pub fn overlay_text(p: &GenProgress) -> String {
-    let count = if p.total > 1 {
-        format!(" ({} of {})", p.index, p.total)
-    } else {
-        String::new()
-    };
+    let count = if p.total > 1 { format!(" ({} of {})", p.index, p.total) } else { String::new() };
     let amount = p.amount_text();
-    let amount = if amount.is_empty() {
-        amount
-    } else {
-        format!(" - {amount}")
-    };
-    format!(
-        "Generating {}{count}{amount} - {:.0} s",
-        p.label,
-        p.secs.max(0.0)
-    )
+    let amount = if amount.is_empty() { amount } else { format!(" - {amount}") };
+    format!("Generating {}{count}{amount} - {:.0} s", p.label, p.secs.max(0.0))
 }
 
 impl State {
@@ -272,12 +242,7 @@ impl State {
     #[must_use]
     pub fn generation_progress_of(&self, name: &str) -> Option<GenProgress> {
         // #6955: an operation of a Regenerate round has its own sink.
-        if let Some(p) = self
-            .gen_jobs
-            .batch
-            .as_ref()
-            .and_then(|b| b.op_progress(name))
-        {
+        if let Some(p) = self.gen_jobs.batch.as_ref().and_then(|b| b.op_progress(name)) {
             return Some(p);
         }
         let running = self.gen_jobs.running.as_ref()?;
@@ -300,21 +265,14 @@ impl State {
     pub fn generation_word(&self, name: &str) -> Option<String> {
         if let Some(p) = self.generation_progress_of(name) {
             let amount = p.amount_text();
-            return Some(if amount.is_empty() {
-                "Generating".to_owned()
-            } else {
-                format!("Generating {amount}")
-            });
+            return Some(if amount.is_empty() { "Generating".to_owned() } else { format!("Generating {amount}") });
         }
-        self.generation_queued(name)
-            .then(|| "Waiting to generate".to_owned())
+        self.generation_queued(name).then(|| "Waiting to generate".to_owned())
     }
 
     /// Find the running job's entity, once for each job.
     fn find_gen_entity(&mut self) {
-        let Some(running) = self.gen_jobs.running.as_mut() else {
-            return;
-        };
+        let Some(running) = self.gen_jobs.running.as_mut() else { return };
         if running.searched {
             return;
         }
@@ -344,8 +302,7 @@ impl State {
         if let Some(name) = self.gen_jobs.abandon() {
             *self.status = format!("generation of {name} cancelled - its old toolpath stays");
         } else if batch {
-            *self.status =
-                "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
+            *self.status = "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
         }
     }
 
@@ -362,11 +319,7 @@ impl State {
         };
         if let Some(outcome) = outcome {
             self.gen_jobs.rx = None;
-            let run = self
-                .gen_jobs
-                .running
-                .take()
-                .map_or_else(|| GenRun::new("", Read::Now), |r| r.job);
+            let run = self.gen_jobs.running.take().map_or_else(|| GenRun::new("", Read::Now), |r| r.job);
             self.gen_jobs.done += 1;
             match outcome {
                 Some(result) => self.land_generation(&run, result, true),
@@ -375,20 +328,9 @@ impl State {
                 // inputs, so nothing is recorded; it is shown and logged.
                 None => {
                     let name = run.name();
-                    self.gen_jobs
-                        .ended
-                        .fail(name, "the worker stopped without a result");
-                    self.gen_jobs.live.note(
-                        name,
-                        crate::mcp_generate::Landed::Failed(
-                            "the worker stopped without a result".into(),
-                        ),
-                    );
-                    self.report_generation_problem(
-                        name,
-                        format!("generation of {name} failed: the worker stopped without a result"),
-                        true,
-                    );
+                    self.gen_jobs.ended.fail(name, "the worker stopped without a result");
+                    self.gen_jobs.live.note(name, crate::mcp_generate::Landed::Failed("the worker stopped without a result".into()));
+                    self.report_generation_problem(name, format!("generation of {name} failed: the worker stopped without a result"), true);
                 }
             }
         }
@@ -403,9 +345,7 @@ impl State {
             self.gen_jobs.ended_seen = seen;
             if !self.gen_jobs.ended.is_empty() {
                 let w = &self.world;
-                self.gen_jobs
-                    .ended
-                    .retain(|n| model::find_by_name(w, n).is_some());
+                self.gen_jobs.ended.retain(|n| model::find_by_name(w, n).is_some());
             }
         }
         if !self.gen_jobs.busy() {
@@ -418,9 +358,7 @@ impl State {
         // A single generation waits while a batch runs: its write would
         // make the batch's next round stale.
         while self.gen_jobs.running.is_none() && self.gen_jobs.batch.is_none() {
-            let Some(name) = self.gen_jobs.queue.pop_front() else {
-                return;
-            };
+            let Some(name) = self.gen_jobs.queue.pop_front() else { return };
             self.gen_jobs.ended.forget(&name);
             // The world reads happen here, on this thread; a refusal at
             // this door lands at once.

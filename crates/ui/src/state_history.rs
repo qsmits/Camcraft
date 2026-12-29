@@ -8,9 +8,7 @@ impl State {
             return;
         }
         let id = self.history.top_id();
-        if !self.can_restore_deleted_draft(id) {
-            return;
-        }
+        if !self.can_restore_deleted_draft(id) { return; }
         let had_op = self.click_op_exists(); // #6929
         *self.status = match self.history.try_undo(&self.world) {
             Ok(true) => {

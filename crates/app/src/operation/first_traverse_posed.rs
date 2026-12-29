@@ -44,8 +44,7 @@ pub(super) struct Posed<'a> {
 /// A rotary whose line can lean the work: a stated axis with an X or Y
 /// part, or no stated axis (the rule of `first_traverse::tilting_all`).
 fn tilts(a: &AxisLimits) -> bool {
-    a.axis
-        .is_none_or(|d| d[0].abs() > 1e-9 || d[1].abs() > 1e-9)
+    a.axis.is_none_or(|d| d[0].abs() > 1e-9 || d[1].abs() > 1e-9)
 }
 
 pub(super) fn multi_axis(params: &OpParams) -> bool {
@@ -58,9 +57,7 @@ pub(super) fn multi_axis(params: &OpParams) -> bool {
 /// multi-axis and rotary kinds (#3084), each 3+2 plane (a kind that
 /// carries a `Tilt`), and the cross drill.
 fn posed_kind(params: &OpParams) -> bool {
-    multi_axis(params)
-        || params.tilt().is_some()
-        || matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
+    multi_axis(params) || params.tilt().is_some() || matches!(params, OpParams::Drill { cross, .. } if !cross.is_empty())
 }
 
 /// #1973: whether an operation turns the work (the [`posed_kind`]s): on
@@ -71,10 +68,7 @@ pub(crate) fn turns_work(params: &OpParams) -> bool {
 
 /// The machine's work-turning rotaries (`turns_part == Some(true)`).
 fn work_turning(rotaries: &[AxisLimits]) -> Vec<&AxisLimits> {
-    rotaries
-        .iter()
-        .filter(|a| a.rotary && a.turns_part == Some(true))
-        .collect()
+    rotaries.iter().filter(|a| a.rotary && a.turns_part == Some(true)).collect()
 }
 
 /// The pose set the posed law reads for this operation on a machine that
@@ -85,12 +79,7 @@ fn work_turning(rotaries: &[AxisLimits]) -> Vec<&AxisLimits> {
 /// work-turning rotaries give the sphere about the WCS origin; one gives
 /// its line through it. A lone tilting rotary whose line is not known
 /// refuses by name: the work it turns cannot be bounded.
-pub(super) fn turn_of(
-    params: &OpParams,
-    mill: bool,
-    rotaries: Option<&[AxisLimits]>,
-    wcs_origin: [f64; 3],
-) -> Result<Option<PosedTurn>, String> {
+pub(super) fn turn_of(params: &OpParams, mill: bool, rotaries: Option<&[AxisLimits]>, wcs_origin: [f64; 3]) -> Result<Option<PosedTurn>, String> {
     if !mill || !posed_kind(params) {
         return Ok(None);
     }
@@ -129,20 +118,14 @@ pub(super) fn turn_of(
     if params.kind().info().mode == verify::Mode::Rotary {
         return Ok(None);
     }
-    let Some(a) = turning.first() else {
-        return Ok(None);
-    };
+    let Some(a) = turning.first() else { return Ok(None) };
     if off_origin(a) && rotary_line(a) != RotaryLine::Vertical {
         return Err(off(a));
     }
-    let stated = a
-        .axis
-        .filter(|d| d.iter().all(|c| c.is_finite()) && d.iter().any(|c| c.abs() > 1e-12));
+    let stated = a.axis.filter(|d| d.iter().all(|c| c.is_finite()) && d.iter().any(|c| c.abs() > 1e-12));
     match (rotary_line(a), stated) {
         (RotaryLine::Vertical, _) => Ok(None),
-        (RotaryLine::Horizontal(dir), _) | (RotaryLine::Leaning, Some(dir)) => {
-            Ok(Some(PosedTurn::Line { origin, dir }))
-        }
+        (RotaryLine::Horizontal(dir), _) | (RotaryLine::Leaning, Some(dir)) => Ok(Some(PosedTurn::Line { origin, dir })),
         (RotaryLine::Leaning | RotaryLine::Unknown, _) => Err(format!(
             "{}: the work-turning rotary {} states no usable axis line, so the first traverse over the work it turns cannot be judged",
             params.kind().info().label,
@@ -168,10 +151,7 @@ pub(super) fn chain_read_refusal(
         return None;
     }
     let m = crate::machine::of_setup(world, setup).1?;
-    if !matches!(
-        crate::fixture_chain::chain_of(&m),
-        crate::fixture_chain::ChainRead::Chain(_)
-    ) {
+    if !matches!(crate::fixture_chain::chain_of(&m), crate::fixture_chain::ChainRead::Chain(_)) {
         return None;
     }
     let why = crate::fixture_turning::chain_refusal(world, setup)?;
@@ -193,10 +173,7 @@ pub(super) fn turn_of_chain(
     rotaries: Option<&[AxisLimits]>,
     wcs_origin: [f64; 3],
 ) -> Result<Option<PosedTurn>, String> {
-    if let Some(e) = mill
-        .then(|| chain_read_refusal(world, setup, params))
-        .flatten()
-    {
+    if let Some(e) = mill.then(|| chain_read_refusal(world, setup, params)).flatten() {
         return Err(e);
     }
     turn_of(params, mill, rotaries, wcs_origin)
@@ -214,25 +191,15 @@ pub(super) fn turn_of_chain(
 /// #3100: a post that declares `rotariesBeforeTraverse` takes the word
 /// away ([`post_order`]): the law then does not read the operation, so
 /// a change of the setup's post, or of its declaration, moves the stamp.
-pub(super) fn newly_judged(
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    params: &OpParams,
-) -> bool {
+pub(super) fn newly_judged(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams) -> bool {
     reads(world, setup, params) && !post_order(world, setup, params).first
 }
 
 /// [`turn_of`] on the setup's machine, as the stamp reads it (above).
 fn reads(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams) -> bool {
     use crate::machine::Kind;
-    let mill = matches!(
-        crate::machine::kind_of_setup(world, setup),
-        Kind::Mill | Kind::MillTurn
-    );
-    let rotaries: Vec<AxisLimits> = crate::machine::of_setup(world, setup)
-        .1
-        .map(|m| m.axes)
-        .unwrap_or_default();
+    let mill = matches!(crate::machine::kind_of_setup(world, setup), Kind::Mill | Kind::MillTurn);
+    let rotaries: Vec<AxisLimits> = crate::machine::of_setup(world, setup).1.map(|m| m.axes).unwrap_or_default();
     !matches!(turn_of(params, mill, Some(&rotaries), [0.0; 3]), Ok(None))
 }
 
@@ -258,41 +225,24 @@ pub(super) const DECLARED_NOTE: &str = "First traverse: judged at the operation'
 /// that the posed law would read ([`reads`]). An unknown post, a script
 /// that does not load, or one that declares nothing reads the strict
 /// way: `first == false`, never looser.
-pub(super) fn post_order(
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    params: &OpParams,
-) -> PostOrder {
+pub(super) fn post_order(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams) -> PostOrder {
     if !reads(world, setup, params) {
         return PostOrder::default();
     }
     let post = crate::setup_mount::post_of(world, setup);
-    let first = crate::posting::script_of(&post)
-        .ok()
-        .is_some_and(|(_, text)| declares_first(&text));
-    PostOrder {
-        first,
-        custom: first && matches!(post, crate::schema::PostRef::File(_)),
-    }
+    let first = crate::posting::script_of(&post).ok().is_some_and(|(_, text)| declares_first(&text));
+    PostOrder { first, custom: first && matches!(post, crate::schema::PostRef::File(_)) }
 }
 
 /// [`post_order`] for a program that the script `text` writes, not the
 /// setup's mounted post (#5769: a script given at post time). The live
 /// recheck reads that script's own declaration, so a mount that turns the
 /// rotaries first never clears a verdict for a script that does not.
-pub(super) fn post_order_through(
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    params: &OpParams,
-    text: &str,
-) -> PostOrder {
+pub(super) fn post_order_through(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams, text: &str) -> PostOrder {
     if !reads(world, setup, params) {
         return PostOrder::default();
     }
-    PostOrder {
-        first: declares_first(text),
-        custom: false,
-    }
+    PostOrder { first: declares_first(text), custom: false }
 }
 
 /// The most script texts [`declares_first`] keeps.
@@ -346,11 +296,7 @@ fn traverse_height(path: &Toolpath, params: &OpParams, clearance: f64) -> Option
 /// stays fixed under the work, and the #2987 table law does not read it
 /// (`first_traverse::work_tilts`). A head that tilts keeps that law.
 fn table_stays(rotaries: Option<&[AxisLimits]>) -> bool {
-    let mut tilting = rotaries
-        .unwrap_or_default()
-        .iter()
-        .filter(|a| a.rotary && tilts(a))
-        .peekable();
+    let mut tilting = rotaries.unwrap_or_default().iter().filter(|a| a.rotary && tilts(a)).peekable();
     tilting.peek().is_some() && tilting.all(|a| a.turns_part == Some(true))
 }
 
@@ -361,22 +307,12 @@ fn table_stays(rotaries: Option<&[AxisLimits]>) -> bool {
 /// height `h` of the path is the machine height `h + (base - o) . up`
 /// over `o`, and the table top is the machine height `top - o.z` over
 /// it. `None` when the setup has no table box.
-fn table_top(
-    turn: &PosedTurn,
-    fixtures: &[FixtureBox],
-    names: &[String],
-    up: [f64; 3],
-    base: Point3,
-) -> Option<f64> {
+fn table_top(turn: &PosedTurn, fixtures: &[FixtureBox], names: &[String], up: [f64; 3], base: Point3) -> Option<f64> {
     let o = match *turn {
         PosedTurn::Line { origin, .. } | PosedTurn::About { origin } => origin,
     };
     let n = (up[0] * up[0] + up[1] * up[1] + up[2] * up[2]).sqrt();
-    let up = if n.is_finite() && n > 1e-12 {
-        [up[0] / n, up[1] / n, up[2] / n]
-    } else {
-        [0.0, 0.0, 1.0]
-    };
+    let up = if n.is_finite() && n > 1e-12 { [up[0] / n, up[1] / n, up[2] / n] } else { [0.0, 0.0, 1.0] };
     let lift = (o.x - base.x) * up[0] + (o.y - base.y) * up[1] + (o.z - base.z) * up[2];
     fixtures
         .iter()
@@ -393,59 +329,27 @@ fn table_top(
 /// #2987 law reads it. A verdict replaces each first-traverse verdict at
 /// a lower top: one verdict names the highest top that the clearance
 /// must clear.
-pub(super) fn judge(
-    path: &Toolpath,
-    params: &OpParams,
-    frame: Option<&TiltedFrame>,
-    posed: &Posed<'_>,
-    warns: &mut Vec<Warning>,
-) {
+pub(super) fn judge(path: &Toolpath, params: &OpParams, frame: Option<&TiltedFrame>, posed: &Posed<'_>, warns: &mut Vec<Warning>) {
     let Some(turn) = posed.turn else { return };
-    let Some(height) = traverse_height(path, params, posed.clearance) else {
-        return;
-    };
-    let steel: Vec<FixtureBox> = posed
-        .fixtures
-        .iter()
-        .zip(posed.names)
-        .filter(|(_, n)| n.as_str() != MACHINE_TABLE)
-        .map(|(b, _)| *b)
-        .collect();
-    let work = verify::PosedWork {
-        turn,
-        rides: posed.rides,
-        steel: &steel,
-    };
-    let (up, base) = frame.map_or(([0.0, 0.0, 1.0], Point3::new(0.0, 0.0, 0.0)), |f| {
-        (f.axis, f.origin)
-    });
+    let Some(height) = traverse_height(path, params, posed.clearance) else { return };
+    let steel: Vec<FixtureBox> = posed.fixtures.iter().zip(posed.names).filter(|(_, n)| n.as_str() != MACHINE_TABLE).map(|(b, _)| *b).collect();
+    let work = verify::PosedWork { turn, rides: posed.rides, steel: &steel };
+    let (up, base) = frame.map_or(([0.0, 0.0, 1.0], Point3::new(0.0, 0.0, 0.0)), |f| (f.axis, f.origin));
     let worked = verify::first_traverse_low_posed(height, &work, up, base, Z_TOL);
     let table = table_top(&turn, posed.fixtures, posed.names, up, base)
         .filter(|t| table_stays(posed.rotaries) && height.is_finite() && height < t - Z_TOL)
-        .map(|top_mm| Warning::FirstTraverseLow {
-            at: 0,
-            height_mm: height,
-            top_mm,
-            fixture: true,
-            tilted: false,
-        });
+        .map(|top_mm| Warning::FirstTraverseLow { at: 0, height_mm: height, top_mm, fixture: true, tilted: false });
     let top_of = |w: &Option<Warning>| match w {
         Some(Warning::FirstTraverseLow { top_mm, .. }) => *top_mm,
         _ => f64::NEG_INFINITY,
     };
-    let w = if top_of(&table) > top_of(&worked) {
-        table
-    } else {
-        worked
-    };
+    let w = if top_of(&table) > top_of(&worked) { table } else { worked };
     let Some(w) = w else { return };
     // #2991: both posed reads are along the frame's axis from its origin.
     // In the user's frame and `tilted`, as the first-traverse verdicts
     // that this one replaces are, so the tops compare in one frame.
     let w = frame.map_or(w, |f| super::first_traverse::in_user_frame(w, f));
-    let Warning::FirstTraverseLow { top_mm, .. } = w else {
-        return;
-    };
+    let Warning::FirstTraverseLow { top_mm, .. } = w else { return };
     warns.retain(|o| !matches!(o, Warning::FirstTraverseLow { top_mm: t, .. } if *t <= top_mm));
     warns.push(w);
 }
@@ -457,100 +361,39 @@ mod tests {
     #[test]
     fn a_cross_drill_enters_the_posed_law_but_an_axial_drill_does_not() {
         use crate::drilling::{CrossHole, CycleChoice};
-        let rotaries = [AxisLimits {
-            name: "A".into(),
-            rotary: true,
-            axis: Some([1.0, 0.0, 0.0]),
-            turns_part: Some(true),
-            ..Default::default()
-        }];
+        let rotaries = [AxisLimits { name: "A".into(), rotary: true, axis: Some([1.0, 0.0, 0.0]), turns_part: Some(true), ..Default::default() }];
         let mut params = OpParams::Drill {
-            clearance_z: super::super::Height::fixed(40.0),
-            retract_z: None,
-            top_z: super::super::Height::fixed(20.0),
-            bottom_z: None,
-            cycle: CycleChoice::Auto,
-            peck: 0.0,
-            dwell: 0.0,
-            feed: 120.0,
-            plunge_feed: 80.0,
+            clearance_z: super::super::Height::fixed(40.0), retract_z: None,
+            top_z: super::super::Height::fixed(20.0), bottom_z: None,
+            cycle: CycleChoice::Auto, peck: 0.0, dwell: 0.0, feed: 120.0, plunge_feed: 80.0,
             holes: vec![],
-            cross: vec![CrossHole {
-                origin: Point3::new(10.0, 0.0, 0.0),
-                dir: Point3::new(-1.0, 0.0, 0.0),
-                radius: 2.0,
-                entry_d: 0.0,
-                floor_d: -6.0,
-                through: false,
-            }],
-            break_through: None,
-            break_through_from: Default::default(),
-            picks: Default::default(),
-            deep_peck: None,
+            cross: vec![CrossHole { origin: Point3::new(10.0, 0.0, 0.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 2.0, entry_d: 0.0, floor_d: -6.0, through: false }],
+            break_through: None, break_through_from: Default::default(), picks: Default::default(), deep_peck: None,
         };
-        assert!(
-            !multi_axis(&params) && params.tilt().is_none(),
-            "only the cross-drill branch can admit this kind"
-        );
+        assert!(!multi_axis(&params) && params.tilt().is_none(), "only the cross-drill branch can admit this kind");
         let origin = Point3::new(2.0, 3.0, 5.0);
-        assert!(
-            matches!(turn_of(&params, true, Some(&rotaries), [2.0, 3.0, 5.0]),
-            Ok(Some(PosedTurn::Line { origin: o, dir: [1.0, 0.0, 0.0] })) if o == origin)
-        );
-        assert!(
-            matches!(turn_of(&params, false, Some(&rotaries), [0.0; 3]), Ok(None)),
-            "not the mill posting order"
-        );
-        assert!(
-            matches!(turn_of(&params, true, None, [0.0; 3]), Ok(None)),
-            "no mounted rotary"
-        );
+        assert!(matches!(turn_of(&params, true, Some(&rotaries), [2.0, 3.0, 5.0]),
+            Ok(Some(PosedTurn::Line { origin: o, dir: [1.0, 0.0, 0.0] })) if o == origin));
+        assert!(matches!(turn_of(&params, false, Some(&rotaries), [0.0; 3]), Ok(None)), "not the mill posting order");
+        assert!(matches!(turn_of(&params, true, None, [0.0; 3]), Ok(None)), "no mounted rotary");
         if let OpParams::Drill { cross, .. } = &mut params {
             cross.clear();
         }
-        assert!(
-            matches!(turn_of(&params, true, Some(&rotaries), [0.0; 3]), Ok(None)),
-            "an axial drill is not a posed kind"
-        );
+        assert!(matches!(turn_of(&params, true, Some(&rotaries), [0.0; 3]), Ok(None)), "an axial drill is not a posed kind");
     }
 
     #[test]
     fn the_fixed_table_reads_a_single_rotary_line_in_the_paths_height_scale() {
         // One table rotary, not the two-rotary sphere. The origin and
         // plane base differ in X and Z; the non-unit up must normalize.
-        let turn = PosedTurn::Line {
-            origin: Point3::new(2.0, 3.0, 5.0),
-            dir: [1.0, 0.0, 0.0],
-        };
-        let table = [FixtureBox {
-            min: Point3::new(-200.0, -200.0, -1e6),
-            max: Point3::new(200.0, 200.0, 7.0),
-        }];
+        let turn = PosedTurn::Line { origin: Point3::new(2.0, 3.0, 5.0), dir: [1.0, 0.0, 0.0] };
+        let table = [FixtureBox { min: Point3::new(-200.0, -200.0, -1e6), max: Point3::new(200.0, 200.0, 7.0) }];
         let names = [MACHINE_TABLE.to_string()];
-        assert_eq!(
-            table_top(&turn, &table, &names, [0.0, 0.0, 1.0], Point3::ZERO),
-            Some(7.0)
-        );
+        assert_eq!(table_top(&turn, &table, &names, [0.0, 0.0, 1.0], Point3::ZERO), Some(7.0));
         // lift = (2-8)*0.6 + (5-20)*0.8 = -15.6; top-o.z = 2.
-        let top = table_top(
-            &turn,
-            &table,
-            &names,
-            [3.0, 0.0, 4.0],
-            Point3::new(8.0, 3.0, 20.0),
-        )
-        .expect("table top");
+        let top = table_top(&turn, &table, &names, [3.0, 0.0, 4.0], Point3::new(8.0, 3.0, 20.0)).expect("table top");
         assert!((top - (-13.6)).abs() < 1e-12, "{top}");
-        assert_eq!(
-            table_top(
-                &turn,
-                &table,
-                &["vise".into()],
-                [0.0, 0.0, 1.0],
-                Point3::ZERO
-            ),
-            None
-        );
+        assert_eq!(table_top(&turn, &table, &["vise".into()], [0.0, 0.0, 1.0], Point3::ZERO), None);
     }
 
     #[test]
@@ -558,42 +401,15 @@ mod tests {
         // The table top at Z0, the lines through (0, 0, 5): upright the
         // top is Z0; along a B 30 axis from the plane origin (0, 0, 20)
         // the lines stand 15 cos 30 under it, the table 5 under them.
-        let table = [FixtureBox {
-            min: Point3::new(-200.0, -200.0, -1e6),
-            max: Point3::new(200.0, 200.0, 0.0),
-        }];
+        let table = [FixtureBox { min: Point3::new(-200.0, -200.0, -1e6), max: Point3::new(200.0, 200.0, 0.0) }];
         let names = [MACHINE_TABLE.to_string()];
-        let turn = PosedTurn::About {
-            origin: Point3::new(0.0, 0.0, 5.0),
-        };
-        let upright = table_top(
-            &turn,
-            &table,
-            &names,
-            [0.0, 0.0, 1.0],
-            Point3::new(0.0, 0.0, 0.0),
-        );
+        let turn = PosedTurn::About { origin: Point3::new(0.0, 0.0, 5.0) };
+        let upright = table_top(&turn, &table, &names, [0.0, 0.0, 1.0], Point3::new(0.0, 0.0, 0.0));
         assert_eq!(upright, Some(0.0));
         let b = 30f64.to_radians();
-        let tilted = table_top(
-            &turn,
-            &table,
-            &names,
-            [b.sin(), 0.0, b.cos()],
-            Point3::new(0.0, 0.0, 20.0),
-        )
-        .unwrap_or(f64::NAN);
+        let tilted = table_top(&turn, &table, &names, [b.sin(), 0.0, b.cos()], Point3::new(0.0, 0.0, 20.0)).unwrap_or(f64::NAN);
         assert!((tilted - (-15.0 * b.cos() - 5.0)).abs() < 1e-12, "{tilted}");
         // A tagged box is no table.
-        assert_eq!(
-            table_top(
-                &turn,
-                &table,
-                &["vise".to_string()],
-                [0.0, 0.0, 1.0],
-                Point3::new(0.0, 0.0, 0.0)
-            ),
-            None
-        );
+        assert_eq!(table_top(&turn, &table, &["vise".to_string()], [0.0, 0.0, 1.0], Point3::new(0.0, 0.0, 0.0)), None);
     }
 }

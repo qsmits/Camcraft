@@ -271,9 +271,7 @@ mod tests {
         let err = on_our_interval(straight_pcurve(0.4), &ours, [1e-3, 1e-3])
             .expect_err("a 0.1 mm short pcurve is past a 1e-3 mm reach");
         assert!(
-            err.starts_with(
-                "the kernel's pcurve spans [0.0, 0.4] of the edge's interval [0.0, 0.5]"
-            ),
+            err.starts_with("the kernel's pcurve spans [0.0, 0.4] of the edge's interval [0.0, 0.5]"),
             "{err}"
         );
     }
@@ -340,19 +338,11 @@ mod tests {
             knots: vec![0.0, 0.0, 1.0, 1.0],
             points: vec![[0.0, v], [1.0, v]],
         };
-        assert_eq!(
-            lifts_onto(&face, &ours, &at_v(0.2), 1e-3),
-            Ok(()),
-            "its own sheet"
-        );
+        assert_eq!(lifts_onto(&face, &ours, &at_v(0.2), 1e-3), Ok(()), "its own sheet");
         for (v, gap) in [(1.8, 0.032), (2.2, 0.048)] {
-            let err =
-                lifts_onto(&face, &ours, &at_v(v), 1e-3).expect_err("another sheet must refuse");
+            let err = lifts_onto(&face, &ours, &at_v(v), 1e-3).expect_err("another sheet must refuse");
             assert!(err.starts_with("a made pcurve lies "), "{err}");
-            assert!(
-                err.ends_with(" mm off its edge on the surface (tolerance 0.001 mm)"),
-                "{err}"
-            );
+            assert!(err.ends_with(" mm off its edge on the surface (tolerance 0.001 mm)"), "{err}");
             let said: f64 = err["a made pcurve lies ".len()..]
                 .split(' ')
                 .next()

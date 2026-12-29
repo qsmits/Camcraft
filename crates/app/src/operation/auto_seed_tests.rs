@@ -11,11 +11,7 @@ use crate::operation::OpType;
 fn mill_stepover_seeds_the_scallop_law_on_the_reference_r3_ball() {
     // #6888: sqrt(24 x tol) - the scallop law 2*sqrt(r x tol) on a 3 mm
     // radius reference ball - as the pages held it before the move.
-    let seed = auto_seed(
-        OpType::Finish3D,
-        AutoField::Stepover,
-        SeedInputs::new().tolerance(0.02),
-    );
+    let seed = auto_seed(OpType::Finish3D, AutoField::Stepover, SeedInputs::new().tolerance(0.02));
     let want = 0.692_820_323_027_550_9;
     assert!(
         (seed.number().unwrap_or(f64::NAN) - want).abs() < 1e-12,
@@ -46,11 +42,7 @@ fn mill_stepover_seeds_the_scallop_law_on_the_reference_r3_ball() {
 fn mill_minimum_step_seeds_a_tenth_of_the_reference_ball_s_stepdown() {
     // #6888: 0.1 x 2*sqrt(r x tol) on the reference R3 ball - 0.0489 mm at
     // a 0.02 mm cusp, which is what the page seeded.
-    let seed = auto_seed(
-        OpType::Finish3D,
-        AutoField::MinStep,
-        SeedInputs::new().tolerance(0.02),
-    );
+    let seed = auto_seed(OpType::Finish3D, AutoField::MinStep, SeedInputs::new().tolerance(0.02));
     let want = 0.048_989_794_855_663_56;
     assert!(
         (seed.number().unwrap_or(f64::NAN) - want).abs() < 1e-12,
@@ -63,11 +55,7 @@ fn mill_minimum_step_seeds_a_tenth_of_the_reference_ball_s_stepdown() {
 fn steep_stepover_seeds_the_ladder_stepdown_not_the_raster_spacing() {
     // #6888: 2*sqrt(r x tol) at a 0.02 mm cusp - 0.4899 mm, the flank's own
     // level spacing - where the raster's stepover seeds 0.6928 mm.
-    let steep = auto_seed(
-        OpType::Finish3D,
-        AutoField::SteepStepover,
-        SeedInputs::new().tolerance(0.02),
-    );
+    let steep = auto_seed(OpType::Finish3D, AutoField::SteepStepover, SeedInputs::new().tolerance(0.02));
     let want = 0.489_897_948_556_635_6;
     assert!(
         (steep.number().unwrap_or(f64::NAN) - want).abs() < 1e-12,
@@ -79,11 +67,7 @@ fn steep_stepover_seeds_the_ladder_stepdown_not_the_raster_spacing() {
 #[test]
 fn chord_tolerance_seeds_a_quarter_of_the_cusp_height() {
     // #6888: the law every program posted before the field existed.
-    let seed = auto_seed(
-        OpType::Finish3D,
-        AutoField::ChordTolerance,
-        SeedInputs::new().tolerance(0.02),
-    );
+    let seed = auto_seed(OpType::Finish3D, AutoField::ChordTolerance, SeedInputs::new().tolerance(0.02));
     assert_eq!(seed.number().ok(), Some(0.005), "chord tolerance");
     for kind in [
         OpType::Parallel5D,
@@ -95,13 +79,9 @@ fn chord_tolerance_seeds_a_quarter_of_the_cusp_height() {
         OpType::RotaryParallel,
     ] {
         assert_eq!(
-            auto_seed(
-                kind,
-                AutoField::ChordTolerance,
-                SeedInputs::new().tolerance(0.04)
-            )
-            .number()
-            .ok(),
+            auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(0.04))
+                .number()
+                .ok(),
             Some(0.01),
             "{kind:?} chord tolerance"
         );
@@ -114,28 +94,20 @@ fn the_3d_finish_stated_seeds_hold_their_numbers() {
     // opening fill - the three stated seeds of the finish page.
     let inputs = SeedInputs::new();
     assert_eq!(
-        auto_seed(OpType::Finish3D, AutoField::Stepdown, inputs)
-            .number()
-            .ok(),
+        auto_seed(OpType::Finish3D, AutoField::Stepdown, inputs).number().ok(),
         Some(0.5)
     );
     assert_eq!(
-        auto_seed(OpType::Finish3D, AutoField::ReferenceBall, inputs)
-            .number()
-            .ok(),
+        auto_seed(OpType::Finish3D, AutoField::ReferenceBall, inputs).number().ok(),
         Some(24.0)
     );
     assert_eq!(
-        auto_seed(OpType::Finish3D, AutoField::FillOpenings, inputs)
-            .number()
-            .ok(),
+        auto_seed(OpType::Finish3D, AutoField::FillOpenings, inputs).number().ok(),
         Some(5.0)
     );
     // main's holder tilt row seeded 30 degrees; on the law it keeps them.
     assert_eq!(
-        auto_seed(OpType::Finish3D, AutoField::HolderTilt, inputs)
-            .number()
-            .ok(),
+        auto_seed(OpType::Finish3D, AutoField::HolderTilt, inputs).number().ok(),
         Some(30.0)
     );
 }
@@ -149,37 +121,20 @@ fn the_rotary_radial_stepdown_keeps_the_row_value_main_held() {
     // drop on a different kind.
     let inputs = SeedInputs::new();
     assert_eq!(
-        auto_seed(OpType::RotaryFlow, AutoField::RotaryRadialStepdown, inputs)
-            .number()
-            .ok(),
+        auto_seed(OpType::RotaryFlow, AutoField::RotaryRadialStepdown, inputs).number().ok(),
         Some(1.0)
     );
     assert_eq!(
-        auto_seed(
-            OpType::RotaryGuided,
-            AutoField::RotaryRadialStepdown,
-            inputs
-        )
-        .number()
-        .ok(),
+        auto_seed(OpType::RotaryGuided, AutoField::RotaryRadialStepdown, inputs).number().ok(),
         Some(1.0)
     );
     assert_eq!(
-        auto_seed(
-            OpType::RotaryParallel,
-            AutoField::RotaryRadialStepdown,
-            inputs
-        )
-        .number()
-        .ok(),
+        auto_seed(OpType::RotaryParallel, AutoField::RotaryRadialStepdown, inputs).number().ok(),
         Some(1.0)
     );
     assert_eq!(
         auto_seed(OpType::Finish3D, AutoField::RotaryRadialStepdown, inputs).refusal(),
-        Some(&AutoSeedError::NotAField {
-            kind: OpType::Finish3D,
-            field: AutoField::RotaryRadialStepdown
-        })
+        Some(&AutoSeedError::NotAField { kind: OpType::Finish3D, field: AutoField::RotaryRadialStepdown })
     );
 }
 
@@ -201,11 +156,7 @@ fn the_plasma_table_seeds_the_stated_controller_numbers() {
     // #6888: 2500 mm/min, 3.8 mm pierce, 1.5 mm cut, 0.5 s delay - the
     // numbers a user starts from when the controller's table is not used.
     let inputs = SeedInputs::new();
-    let pin = |field| {
-        auto_seed(OpType::PlasmaProfile, field, inputs)
-            .number()
-            .ok()
-    };
+    let pin = |field| auto_seed(OpType::PlasmaProfile, field, inputs).number().ok();
     assert_eq!(pin(AutoField::CutFeed), Some(2500.0));
     assert_eq!(pin(AutoField::PierceHeight), Some(3.8));
     assert_eq!(pin(AutoField::CutHeight), Some(1.5));
@@ -224,18 +175,10 @@ fn the_pre_positioning_feed_keeps_the_row_value_main_held() {
     // #6888 + #4095: the Drill page's deep-hole row drew 200 mm/min on
     // `main` before it read this law; a kind with no such row refuses.
     let inputs = SeedInputs::new();
-    assert_eq!(
-        auto_seed(OpType::Drill, AutoField::PrepositionFeed, inputs)
-            .number()
-            .ok(),
-        Some(200.0)
-    );
+    assert_eq!(auto_seed(OpType::Drill, AutoField::PrepositionFeed, inputs).number().ok(), Some(200.0));
     assert_eq!(
         auto_seed(OpType::Bore, AutoField::PrepositionFeed, inputs).refusal(),
-        Some(&AutoSeedError::NotAField {
-            kind: OpType::Bore,
-            field: AutoField::PrepositionFeed
-        })
+        Some(&AutoSeedError::NotAField { kind: OpType::Bore, field: AutoField::PrepositionFeed })
     );
 }
 
@@ -251,16 +194,12 @@ fn sinker_wear_seeds_0_05_mm_lost_over_5_mm_and_a_layer_at_1_mm() {
             "{kind:?} wear"
         );
         assert_eq!(
-            auto_seed(kind, AutoField::SinkerWearOver, inputs)
-                .number()
-                .ok(),
+            auto_seed(kind, AutoField::SinkerWearOver, inputs).number().ok(),
             Some(5.0),
             "{kind:?} wear over"
         );
         assert_eq!(
-            auto_seed(kind, AutoField::SinkerLayer, inputs)
-                .number()
-                .ok(),
+            auto_seed(kind, AutoField::SinkerLayer, inputs).number().ok(),
             Some(1.0),
             "{kind:?} layer"
         );
@@ -270,17 +209,9 @@ fn sinker_wear_seeds_0_05_mm_lost_over_5_mm_and_a_layer_at_1_mm() {
 #[test]
 fn trochoid_slot_loop_width_seeds_half_the_slot_width() {
     // #6888: half the slot, floored at 0.1 mm, as the page seeded it.
-    let seed = auto_seed(
-        OpType::TrochoidalSlot,
-        AutoField::SlotLoopWidth,
-        SeedInputs::new().width(6.0),
-    );
+    let seed = auto_seed(OpType::TrochoidalSlot, AutoField::SlotLoopWidth, SeedInputs::new().width(6.0));
     assert_eq!(seed.number().ok(), Some(3.0));
-    let narrow = auto_seed(
-        OpType::TrochoidalSlot,
-        AutoField::SlotLoopWidth,
-        SeedInputs::new().width(0.1),
-    );
+    let narrow = auto_seed(OpType::TrochoidalSlot, AutoField::SlotLoopWidth, SeedInputs::new().width(0.1));
     assert_eq!(narrow.number().ok(), Some(0.1), "the 0.1 mm floor");
 }
 
@@ -290,22 +221,14 @@ fn break_through_seeds_the_one_millimetre_clearance() {
     // kind.
     for kind in [OpType::Drill, OpType::Bore, OpType::Thread] {
         let seed = auto_seed(kind, AutoField::BreakThrough, SeedInputs::new());
-        assert_eq!(
-            seed.number().ok(),
-            Some(crate::drilling::THROUGH_CLEAR),
-            "{kind:?}"
-        );
+        assert_eq!(seed.number().ok(), Some(crate::drilling::THROUGH_CLEAR), "{kind:?}");
     }
 }
 
 #[test]
 fn lead_lengths_seed_the_operation_s_own_lead() {
     // #6888: an override's stated length starts at the operation's own.
-    for kind in [
-        OpType::PlasmaProfile,
-        OpType::LaserProfile,
-        OpType::WaterjetProfile,
-    ] {
+    for kind in [OpType::PlasmaProfile, OpType::LaserProfile, OpType::WaterjetProfile] {
         let seed = auto_seed(kind, AutoField::LeadIn, SeedInputs::new().lead(5.0));
         assert_eq!(seed.number().ok(), Some(5.0), "{kind:?} lead in");
         let out = auto_seed(kind, AutoField::LeadOut, SeedInputs::new().lead(3.0));
@@ -318,22 +241,14 @@ fn a_lead_of_zero_seeds_a_zero_override() {
     // #6888 review: a lead of 0 is legal on the operation and on an
     // override (`sheet/lead_plan.rs`), so the override's stated length
     // starts at 0 and the toggle stays live.
-    for kind in [
-        OpType::PlasmaProfile,
-        OpType::LaserProfile,
-        OpType::WaterjetProfile,
-    ] {
+    for kind in [OpType::PlasmaProfile, OpType::LaserProfile, OpType::WaterjetProfile] {
         for field in [AutoField::LeadIn, AutoField::LeadOut] {
             let seed = auto_seed(kind, field, SeedInputs::new().lead(0.0));
             assert_eq!(seed.number().ok(), Some(0.0), "{kind:?} {field:?}");
         }
         for bad in [-1.0, f64::NAN, f64::INFINITY] {
             let seed = auto_seed(kind, AutoField::LeadIn, SeedInputs::new().lead(bad));
-            assert!(
-                seed.number().is_err(),
-                "{kind:?} lead {bad} authored {:?}",
-                seed.number()
-            );
+            assert!(seed.number().is_err(), "{kind:?} lead {bad} authored {:?}", seed.number());
         }
     }
 }
@@ -343,15 +258,11 @@ fn loop_width_seeds_two_millimetres_and_return_feed_the_cutting_feed() {
     // #6888: the 2D Adaptive's two trochoidal seeds.
     let inputs = SeedInputs::new().feed(900.0);
     assert_eq!(
-        auto_seed(OpType::Adaptive2D, AutoField::LoopWidth, inputs)
-            .number()
-            .ok(),
+        auto_seed(OpType::Adaptive2D, AutoField::LoopWidth, inputs).number().ok(),
         Some(2.0)
     );
     assert_eq!(
-        auto_seed(OpType::Adaptive2D, AutoField::ReturnFeed, inputs)
-            .number()
-            .ok(),
+        auto_seed(OpType::Adaptive2D, AutoField::ReturnFeed, inputs).number().ok(),
         Some(900.0)
     );
 }
@@ -360,11 +271,7 @@ fn loop_width_seeds_two_millimetres_and_return_feed_the_cutting_feed() {
 fn a_field_the_kind_does_not_carry_answers_a_typed_refusal() {
     // #6888: a plasma torch has no cusp height, so no scallop seed. The
     // answer is the refusal, never a stand-in number.
-    let seed = auto_seed(
-        OpType::PlasmaProfile,
-        AutoField::Stepover,
-        SeedInputs::new().tolerance(0.02),
-    );
+    let seed = auto_seed(OpType::PlasmaProfile, AutoField::Stepover, SeedInputs::new().tolerance(0.02));
     assert_eq!(
         seed.refusal(),
         Some(&AutoSeedError::NotAField {
@@ -374,10 +281,7 @@ fn a_field_the_kind_does_not_carry_answers_a_typed_refusal() {
     );
     assert!(seed.number().is_err());
     let text = seed.refusal().map(ToString::to_string).unwrap_or_default();
-    assert!(
-        text.contains("PlasmaProfile") && text.contains("Stepover"),
-        "{text}"
-    );
+    assert!(text.contains("PlasmaProfile") && text.contains("Stepover"), "{text}");
 }
 
 #[test]
@@ -394,16 +298,8 @@ fn a_seed_whose_input_the_operation_lacks_answers_a_typed_refusal() {
     );
     // A zero or non-finite cusp height authors nothing either.
     for bad in [0.0, -0.02, f64::NAN, f64::INFINITY] {
-        let seed = auto_seed(
-            OpType::Finish3D,
-            AutoField::ChordTolerance,
-            SeedInputs::new().tolerance(bad),
-        );
-        assert!(
-            seed.number().is_err(),
-            "tolerance {bad} authored {:?}",
-            seed.number()
-        );
+        let seed = auto_seed(OpType::Finish3D, AutoField::ChordTolerance, SeedInputs::new().tolerance(bad));
+        assert!(seed.number().is_err(), "tolerance {bad} authored {:?}", seed.number());
     }
 }
 
@@ -412,11 +308,7 @@ fn the_boundary_feed_seeds_the_operations_own_feed() {
     // #5591 x #6888: the 3D Finish boundary pass's feed row states the
     // operation's own feed, the same quantity `ReturnFeed` seeds from. The
     // page passed a bare `f64` here, so this field had no law to ask.
-    let seed = auto_seed(
-        OpType::Finish3D,
-        AutoField::BoundaryFeed,
-        SeedInputs::new().feed(1250.0),
-    );
+    let seed = auto_seed(OpType::Finish3D, AutoField::BoundaryFeed, SeedInputs::new().feed(1250.0));
     assert_eq!(seed.number().ok(), Some(1250.0));
     assert_eq!(seed.kind(), OpType::Finish3D);
     assert_eq!(seed.field(), AutoField::BoundaryFeed);
@@ -425,47 +317,23 @@ fn the_boundary_feed_seeds_the_operations_own_feed() {
     let bare = auto_seed(OpType::Finish3D, AutoField::BoundaryFeed, SeedInputs::new());
     assert_eq!(
         bare.refusal(),
-        Some(&AutoSeedError::NoInput {
-            field: AutoField::BoundaryFeed,
-            input: "cutting feed"
-        })
+        Some(&AutoSeedError::NoInput { field: AutoField::BoundaryFeed, input: "cutting feed" })
     );
 
     // A feed that cannot author a cut refuses too.
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        let seed = auto_seed(
-            OpType::Finish3D,
-            AutoField::BoundaryFeed,
-            SeedInputs::new().feed(bad),
-        );
-        assert!(
-            seed.number().is_err(),
-            "a feed of {bad} authored {:?}",
-            seed.number()
-        );
+        let seed = auto_seed(OpType::Finish3D, AutoField::BoundaryFeed, SeedInputs::new().feed(bad));
+        assert!(seed.number().is_err(), "a feed of {bad} authored {:?}", seed.number());
     }
 
     // A kind whose page draws no such row refuses by name.
-    let elsewhere = auto_seed(
-        OpType::Adaptive2D,
-        AutoField::BoundaryFeed,
-        SeedInputs::new().feed(900.0),
-    );
+    let elsewhere = auto_seed(OpType::Adaptive2D, AutoField::BoundaryFeed, SeedInputs::new().feed(900.0));
     assert_eq!(
         elsewhere.refusal(),
-        Some(&AutoSeedError::NotAField {
-            kind: OpType::Adaptive2D,
-            field: AutoField::BoundaryFeed
-        })
+        Some(&AutoSeedError::NotAField { kind: OpType::Adaptive2D, field: AutoField::BoundaryFeed })
     );
-    let text = elsewhere
-        .refusal()
-        .map(ToString::to_string)
-        .unwrap_or_default();
-    assert!(
-        text.contains("Adaptive2D") && text.contains("Boundary feed"),
-        "{text}"
-    );
+    let text = elsewhere.refusal().map(ToString::to_string).unwrap_or_default();
+    assert!(text.contains("Adaptive2D") && text.contains("Boundary feed"), "{text}");
 }
 
 #[test]
@@ -501,11 +369,7 @@ fn every_auto_field_reaches_a_number_on_every_kind_that_draws_it() {
         AutoField::LeadIn,
         AutoField::LeadOut,
     ];
-    let ripe = SeedInputs::new()
-        .tolerance(0.02)
-        .feed(900.0)
-        .width(6.0)
-        .lead(5.0);
+    let ripe = SeedInputs::new().tolerance(0.02).feed(900.0).width(6.0).lead(5.0);
     for field in all {
         assert!(!field.kinds().is_empty(), "{field:?} names no kind");
         for &kind in field.kinds() {

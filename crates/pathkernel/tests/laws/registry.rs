@@ -22,8 +22,8 @@ use super::l4_fallback::check_l4;
 use super::l5_entry::check_l5;
 use super::l6_load::check_l6;
 use super::l7_move::check_l7;
-use super::l7_move::recorded;
 use super::link_rule::check_link;
+use super::l7_move::recorded;
 use super::standins::{good, island_case, square_case};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,11 +56,7 @@ pub struct Kind {
 }
 
 const fn not_yet(name: &'static str) -> Kind {
-    Kind {
-        name,
-        state: State::NotYet,
-        recipe: None,
-    }
+    Kind { name, state: State::NotYet, recipe: None }
 }
 
 /// The 16 phase-1 kinds. A row that moves: `Kind { name, state: State::Moved, recipe: Some(<fn>) }`.
@@ -120,10 +116,7 @@ pub fn check_all(p: &Planners, c: &Case) -> Vec<LawVerdict> {
     }
     v.push(check_l5(&auto, c));
     v.push(check_l6(&auto, c));
-    v.push(check_l7(
-        c.recorded.as_deref(),
-        &auto.as_ref().map(|r| r.plan.clone()).map_err(Clone::clone),
-    ));
+    v.push(check_l7(c.recorded.as_deref(), &auto.as_ref().map(|r| r.plan.clone()).map_err(Clone::clone)));
     v.push(check_link(&auto, c));
     v
 }
@@ -136,24 +129,14 @@ pub fn law_failures(kind: &str, kr: &KindRecipe) -> Vec<String> {
     for c in &kr.cases {
         let v = check_all(&kr.planners, c);
         if v.len() != 8 {
-            out.push(format!(
-                "{kind} / {}: {} verdicts, not one for each law and the link rule",
-                c.name,
-                v.len()
-            ));
+            out.push(format!("{kind} / {}: {} verdicts, not one for each law and the link rule", c.name, v.len()));
         }
         for x in &v {
-            let expected = |r: &str| {
-                kr.refusals
-                    .iter()
-                    .any(|e| e.case == c.name && e.reason == r)
-            };
+            let expected = |r: &str| kr.refusals.iter().any(|e| e.case == c.name && e.reason == r);
             match &x.outcome {
                 Outcome::Held => {}
                 Outcome::Refused(r) if expected(r) => {}
-                Outcome::Refused(_) => {
-                    out.push(format!("{kind} / {}: an unexpected refusal: {x}", c.name))
-                }
+                Outcome::Refused(_) => out.push(format!("{kind} / {}: an unexpected refusal: {x}", c.name)),
                 Outcome::Broken => out.push(format!("{kind} / {}: {x}", c.name)),
             }
         }
@@ -172,35 +155,19 @@ fn the_table_lists_the_16_phase_1_kinds_once() {
 #[test]
 fn a_kind_marked_as_moved_registers_a_recipe() {
     let g = gaps(&KINDS);
-    assert!(
-        g.is_empty(),
-        "the registry of the law suite:\n{}",
-        g.join("\n")
-    );
+    assert!(g.is_empty(), "the registry of the law suite:\n{}", g.join("\n"));
 }
 
 #[test]
 fn the_registry_guard_names_a_moved_kind_without_a_recipe() {
     let rows = [
-        Kind {
-            name: "2D Offset",
-            state: State::Moved,
-            recipe: None,
-        },
-        Kind {
-            name: "Face",
-            state: State::NotYet,
-            recipe: Some(stand_in_kind),
-        },
+        Kind { name: "2D Offset", state: State::Moved, recipe: None },
+        Kind { name: "Face", state: State::NotYet, recipe: Some(stand_in_kind) },
         not_yet("Bore"),
     ];
     let g = gaps(&rows);
     assert_eq!(g.len(), 2, "{g:?}");
-    assert!(
-        g[0].starts_with("2D Offset is marked as moved") && g[0].contains("registers no recipe"),
-        "{}",
-        g[0]
-    );
+    assert!(g[0].starts_with("2D Offset is marked as moved") && g[0].contains("registers no recipe"), "{}", g[0]);
     assert!(g[1].starts_with("Face registers a recipe"), "{}", g[1]);
 }
 
@@ -211,32 +178,18 @@ fn each_moved_kind_obeys_every_law() {
         let Some(make) = k.recipe else { continue };
         failures.extend(law_failures(k.name, &make()));
     }
-    assert!(
-        failures.is_empty(),
-        "the law suite:\n{}",
-        failures.join("\n")
-    );
+    assert!(failures.is_empty(), "the law suite:\n{}", failures.join("\n"));
 }
 
 /// The obeying stand-ins as one registered kind, with the old output read
 /// from the record files (#4406: not from their own run): the path that a
 /// moved kind takes.
 pub fn stand_in_kind() -> KindRecipe {
-    let mut cases = vec![
-        square_case().expect("fixture"),
-        island_case().expect("fixture"),
-    ];
-    for (c, file) in cases
-        .iter_mut()
-        .zip(["square_pocket.txt", "pocket_with_an_island.txt"])
-    {
+    let mut cases = vec![square_case().expect("fixture"), island_case().expect("fixture")];
+    for (c, file) in cases.iter_mut().zip(["square_pocket.txt", "pocket_with_an_island.txt"]) {
         c.recorded = Some(recorded(file).expect("the record file of the stand-in case"));
     }
-    KindRecipe {
-        planners: good(),
-        cases,
-        refusals: vec![],
-    }
+    KindRecipe { planners: good(), cases, refusals: vec![] }
 }
 
 #[test]
@@ -245,10 +198,6 @@ fn the_law_runner_passes_a_registered_kind_that_obeys_every_law() {
     let f = law_failures("stand-in", &kr);
     assert!(f.is_empty(), "{}", f.join("\n"));
     for c in &kr.cases {
-        assert!(
-            check_all(&kr.planners, c).iter().all(LawVerdict::held),
-            "{}",
-            c.name
-        );
+        assert!(check_all(&kr.planners, c).iter().all(LawVerdict::held), "{}", c.name);
     }
 }

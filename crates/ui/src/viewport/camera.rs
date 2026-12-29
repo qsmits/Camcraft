@@ -88,6 +88,7 @@ impl Camera {
         }
     }
 
+
     /// Center the camera on a bounding sphere.
     #[must_use]
     pub fn frame(center: [f64; 3], radius: f64) -> Camera {
@@ -107,10 +108,7 @@ impl Camera {
     #[must_use]
     pub fn with_frame(&self, frame: crate::view_frame::ViewFrame) -> Camera {
         let (yaw, pitch) = frame.home();
-        Camera {
-            frame,
-            ..self.oriented(yaw, pitch)
-        }
+        Camera { frame, ..self.oriented(yaw, pitch) }
     }
 
     /// Look at the same target, from the same distance, along the world
@@ -198,11 +196,7 @@ impl Camera {
             d * cp * self.yaw.sin(),
             d * self.pitch.sin(),
         ));
-        [
-            self.target[0] + ox,
-            self.target[1] + oy,
-            self.target[2] + oz,
-        ]
+        [self.target[0] + ox, self.target[1] + oy, self.target[2] + oz]
     }
 
     /// Camera position as f32, for the shader's specular term.
@@ -216,11 +210,7 @@ impl Camera {
     #[must_use]
     fn fwd(&self) -> (f64, f64, f64) {
         let e = self.eye();
-        normalize([
-            self.target[0] - e[0],
-            self.target[1] - e[1],
-            self.target[2] - e[2],
-        ])
+        normalize([self.target[0] - e[0], self.target[1] - e[1], self.target[2] - e[2]])
     }
 
     /// Right = normalize(cross(forward, up)), with up the orbit frame's
@@ -247,11 +237,7 @@ impl Camera {
             [x, y, z]
         };
         let (rx, ry, rz) = self.basis_right();
-        normalize([
-            ry * f[2] - rz * f[1],
-            rz * f[0] - rx * f[2],
-            rx * f[1] - ry * f[0],
-        ])
+        normalize([ry * f[2] - rz * f[1], rz * f[0] - rx * f[2], rx * f[1] - ry * f[0]])
     }
 }
 

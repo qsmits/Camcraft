@@ -19,10 +19,7 @@ pub fn refused(reason: impl Display, target: &Path) -> String {
         return reason;
     }
     let note = if target.is_file() {
-        format!(
-            "nothing was written; a file already at {} is unchanged",
-            target.display()
-        )
+        format!("nothing was written; a file already at {} is unchanged", target.display())
     } else {
         format!("nothing was written to {}", target.display())
     };
@@ -61,14 +58,8 @@ mod tests {
         std::fs::write(&old, "OLD").expect("old file");
         let text = refused("no operations to post", &old);
         assert!(text.starts_with("no operations to post ("), "{text}");
-        assert!(
-            text.contains(&format!("a file already at {} is unchanged", old.display())),
-            "{text}"
-        );
-        assert!(
-            !text.contains("earlier post"),
-            "it does not guess where the file came from: {text}"
-        );
+        assert!(text.contains(&format!("a file already at {} is unchanged", old.display())), "{text}");
+        assert!(!text.contains("earlier post"), "it does not guess where the file came from: {text}");
         assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
     }
 
@@ -77,10 +68,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("temp dir");
         for target in [dir.path().join("none.nc"), dir.path().to_path_buf()] {
             let text = refused("no operations to post", &target);
-            assert!(
-                text.contains(&format!("nothing was written to {}", target.display())),
-                "{text}"
-            );
+            assert!(text.contains(&format!("nothing was written to {}", target.display())), "{text}");
             assert!(!text.contains("unchanged"), "{text}");
         }
     }
@@ -93,16 +81,9 @@ mod tests {
 
     #[test]
     fn the_status_line_is_short_and_has_no_path() {
-        assert_eq!(
-            status_line("no operations to post"),
-            "Post refused (nothing was written)"
-        );
+        assert_eq!(status_line("no operations to post"), "Post refused (nothing was written)");
         let why = "cannot write a: x; the previous files were not all restored: b";
-        assert_eq!(
-            status_line(why),
-            "Post refused (not all restored)",
-            "the reason stays out of the line"
-        );
+        assert_eq!(status_line(why), "Post refused (not all restored)", "the reason stays out of the line");
     }
 
     #[test]

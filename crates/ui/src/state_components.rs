@@ -16,13 +16,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use camcraft_app::commands::{
-    DeleteDocumentComponent, EditDocumentComponent, SetToolAssembly, SyncDocumentComponent,
-    UpsertDocumentComponent,
+    DeleteDocumentComponent, EditDocumentComponent, SetToolAssembly, SyncDocumentComponent, UpsertDocumentComponent,
 };
 use camcraft_app::component::{ADAPTIVE_PORT, ComponentKind, CuttingItem, ToolComponent};
+use camcraft_app::connection_code::ConnectionCode;
 use camcraft_app::component_geometry::ComponentGeometry;
 use camcraft_app::component_library::{self, BUILTIN_PREFIX, LibraryComponent, store};
-use camcraft_app::connection_code::ConnectionCode;
 use camcraft_app::holder_library::{self, HolderEntry, HolderShape};
 use camcraft_app::schema::{AssemblyLink, DocumentComponent};
 use camcraft_app::tool_assembly as ta;
@@ -120,45 +119,26 @@ pub fn library_loads() -> u64 {
 pub enum ComponentAction {
     /// Put library component `id` into the document, linked to its
     /// library copy (one undo step).
-    AddFromLibrary {
-        id: String,
-    },
+    AddFromLibrary { id: String },
     /// A new user component in the document, made from the library or
     /// document component `id` under a new `user:` id, not linked.
-    CopyAsUser {
-        id: String,
-    },
+    CopyAsUser { id: String },
     /// Replace a document component (the live update of its tools).
     Edit(Box<(ToolComponent, ComponentGeometry)>),
     /// Pull the library copy of document component `id`.
-    Sync {
-        id: String,
-    },
-    DeleteFromDocument {
-        id: String,
-    },
+    Sync { id: String },
+    DeleteFromDocument { id: String },
     /// Write document component `id` to the user library file, then link
     /// the document row to that copy.
-    SaveToLibrary {
-        id: String,
-    },
-    DeleteFromLibrary {
-        id: String,
-    },
+    SaveToLibrary { id: String },
+    DeleteFromLibrary { id: String },
     /// Land (`Some`) or clear (`None`, the tool keeps its records) the
     /// component stack of `tool`.
-    SetStack {
-        tool: String,
-        links: Option<Vec<AssemblyLink>>,
-    },
+    SetStack { tool: String, links: Option<Vec<AssemblyLink>> },
     /// #4339: convert these standalone tools to stacks (one undo step).
-    Convert {
-        tools: Vec<String>,
-    },
+    Convert { tools: Vec<String> },
     /// #5396: move My library to `dir` (`None`: back to the default folder).
-    SetLocation {
-        dir: Option<PathBuf>,
-    },
+    SetLocation { dir: Option<PathBuf> },
 }
 
 impl State {
@@ -172,37 +152,17 @@ impl State {
             c.set(c.get().saturating_add(1));
             c.get()
         });
-        let path = self
-            .component_lib
-            .dir
-            .clone()
-            .or_else(|| self.component_lib.custom.clone())
-            .or_else(store::user_dir)
-            .map(|d| store::library_path(&d));
+        let path = self.component_lib.dir.clone().or_else(|| self.component_lib.custom.clone()).or_else(store::user_dir).map(|d| store::library_path(&d));
         let (user, error) = match &path {
             Some(p) => match store::load(p) {
                 Ok(user) => (user, None),
-                Err(e) => (
-                    Vec::new(),
-                    Some(format!("the user component library is not read: {e}")),
-                ),
+                Err(e) => (Vec::new(), Some(format!("the user component library is not read: {e}"))),
             },
-            None => (
-                Vec::new(),
-                Some("no folder for the user component library on this system".to_owned()),
-            ),
+            None => (Vec::new(), Some("no folder for the user component library on this system".to_owned())),
         };
         let (all, builtin_error) = component_library::with_builtins_checked(user);
-        let error = match (error, builtin_error) {
-            (Some(u), Some(b)) => Some(format!("{u}; {b}")),
-            (u, b) => u.or(b),
-        };
-        let l = Rc::new(LoadedLibrary {
-            generation,
-            all,
-            path,
-            error,
-        });
+        let error = match (error, builtin_error) { (Some(u), Some(b)) => Some(format!("{u}; {b}")), (u, b) => u.or(b) };
+        let l = Rc::new(LoadedLibrary { generation, all, path, error });
         self.component_lib.loaded = Some(Rc::clone(&l));
         l
     }
@@ -213,8 +173,7 @@ impl State {
     }
 
     pub(crate) fn queue_component(&mut self, action: ComponentAction) {
-        self.pending
-            .push_back(super::CommandKind::Component(action));
+        self.pending.push_back(super::CommandKind::Component(action));
     }
 
     /// The handler: a refusal lands on the Tool pane by name.
@@ -228,14 +187,12 @@ impl State {
                 self.edit_component(component, geometry)
             }
             ComponentAction::Sync { id } => self.sync_component(&id),
-            ComponentAction::DeleteFromDocument { id } => {
-                DeleteDocumentComponent::new(&self.world, &id)
-                    .map(|c| {
-                        self.history.execute(&self.world, c);
-                        format!("tool component {id} deleted from the document")
-                    })
-                    .map_err(|e| e.to_string())
-            }
+            ComponentAction::DeleteFromDocument { id } => DeleteDocumentComponent::new(&self.world, &id)
+                .map(|c| {
+                    self.history.execute(&self.world, c);
+                    format!("tool component {id} deleted from the document")
+                })
+                .map_err(|e| e.to_string()),
             ComponentAction::SaveToLibrary { id } => self.save_to_library(&id),
             ComponentAction::DeleteFromLibrary { id } => self.delete_from_library(&id),
             ComponentAction::SetStack { tool, links } => self.set_stack(&tool, links),
@@ -264,12 +221,9 @@ impl State {
     fn add_from_library(&mut self, id: &str) -> Result<String, String> {
         let entry = self.library_copy(id)?;
         if ta::component(&self.world, id).is_some() {
-            return Err(format!(
-                "the document holds the tool component '{id}' already - use Sync from library"
-            ));
+            return Err(format!("the document holds the tool component '{id}' already - use Sync from library"));
         }
-        let add = UpsertDocumentComponent::with_row(&self.world, entry.into_row())
-            .map_err(|e| e.to_string())?;
+        let add = UpsertDocumentComponent::with_row(&self.world, entry.into_row()).map_err(|e| e.to_string())?;
         self.history.begin_group(format!("Add tool component {id}"));
         self.history.execute(&self.world, add);
         let lib = self.component_library();
@@ -279,9 +233,7 @@ impl State {
                 self.history.execute(&self.world, sync);
                 Ok(format!("tool component {id} added to the document"))
             }
-            Err(e) => Ok(format!(
-                "tool component {id} added to the document, without its library link: {e}"
-            )),
+            Err(e) => Ok(format!("tool component {id} added to the document, without its library link: {e}")),
         };
         let _ = self.history.commit_group();
         out
@@ -290,10 +242,7 @@ impl State {
     /// The first free id `user:<kind>:<name>` (then ` (2)`, ` (3)` ...).
     fn free_user_id(&mut self, name: &str, kind: &str) -> String {
         let lib = self.component_library();
-        let taken = |id: &str| {
-            ta::component(&self.world, id).is_some()
-                || lib.all.iter().any(|c| c.component.id() == id)
-        };
+        let taken = |id: &str| ta::component(&self.world, id).is_some() || lib.all.iter().any(|c| c.component.id() == id);
         let base = format!("{USER_PREFIX}{kind}:{name}");
         let mut id = base.clone();
         let mut n: u32 = 1;
@@ -313,17 +262,9 @@ impl State {
         };
         let kind = kind_word(&row.component);
         let new_id = self.free_user_id(row.component.name(), kind);
-        let copy = ToolComponent::new(&new_id, row.component.name(), row.component.kind().clone())
+        let copy = ToolComponent::new(&new_id, row.component.name(), row.component.kind().clone()).map_err(|e| e.to_string())?;
+        let add = UpsertDocumentComponent::with_row(&self.world, DocumentComponent { component: copy, library_ref: None, ..row })
             .map_err(|e| e.to_string())?;
-        let add = UpsertDocumentComponent::with_row(
-            &self.world,
-            DocumentComponent {
-                component: copy,
-                library_ref: None,
-                ..row
-            },
-        )
-        .map_err(|e| e.to_string())?;
         self.history.execute(&self.world, add);
         // The new copy opens in the window's component editor.
         if let Some(row) = ta::component(&self.world, &new_id)
@@ -331,19 +272,12 @@ impl State {
         {
             v.component_edit = Some(draft_of(&row));
         }
-        Ok(format!(
-            "user tool component {new_id} added to the document"
-        ))
+        Ok(format!("user tool component {new_id} added to the document"))
     }
 
-    fn edit_component(
-        &mut self,
-        component: ToolComponent,
-        geometry: ComponentGeometry,
-    ) -> Result<String, String> {
+    fn edit_component(&mut self, component: ToolComponent, geometry: ComponentGeometry) -> Result<String, String> {
         let id = component.id().to_owned();
-        let edit = EditDocumentComponent::new(&self.world, component, geometry)
-            .map_err(|e| e.to_string())?;
+        let edit = EditDocumentComponent::new(&self.world, component, geometry).map_err(|e| e.to_string())?;
         let tools = edit.updated_tools();
         self.history.execute(&self.world, edit);
         Ok(updated(&format!("tool component {id} changed"), &tools))
@@ -351,14 +285,10 @@ impl State {
 
     fn sync_component(&mut self, id: &str) -> Result<String, String> {
         let lib = self.component_library();
-        let sync =
-            SyncDocumentComponent::new(&self.world, id, &lib.all).map_err(|e| e.to_string())?;
+        let sync = SyncDocumentComponent::new(&self.world, id, &lib.all).map_err(|e| e.to_string())?;
         let tools = sync.updated_tools();
         self.history.execute(&self.world, sync);
-        Ok(updated(
-            &format!("tool component {id} synced from the library"),
-            &tools,
-        ))
+        Ok(updated(&format!("tool component {id} synced from the library"), &tools))
     }
 
     fn save_to_library(&mut self, id: &str) -> Result<String, String> {
@@ -374,8 +304,7 @@ impl State {
             return Err("no folder for the user component library on this system".to_owned());
         };
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| format!("the user component library folder is not made: {e}"))?;
+            std::fs::create_dir_all(dir).map_err(|e| format!("the user component library folder is not made: {e}"))?;
         }
         let entry = LibraryComponent::from_row(row)?;
         store::put(&path, entry).map_err(|e| format!("not saved to My library: {e}"))?;
@@ -397,11 +326,7 @@ impl State {
         Ok(format!("tool component {id} deleted from My library"))
     }
 
-    fn set_stack(
-        &mut self,
-        tool: &str,
-        links: Option<Vec<AssemblyLink>>,
-    ) -> Result<String, String> {
+    fn set_stack(&mut self, tool: &str, links: Option<Vec<AssemblyLink>>) -> Result<String, String> {
         let clear = links.is_none();
         let cmd = match links {
             Some(links) => SetToolAssembly::new(&self.world, tool, links),
@@ -409,20 +334,13 @@ impl State {
         }
         .map_err(|e| e.to_string())?;
         self.history.execute(&self.world, cmd);
-        Ok(format!(
-            "tool {tool}: component stack {}",
-            if clear { "cleared" } else { "set" }
-        ))
+        Ok(format!("tool {tool}: component stack {}", if clear { "cleared" } else { "set" }))
     }
 }
 
 /// "<what>; tools updated: A, B" (or "<what>" when no tool changed).
 fn updated(what: &str, tools: &[String]) -> String {
-    if tools.is_empty() {
-        what.to_owned()
-    } else {
-        format!("{what}; tools updated: {}", tools.join(", "))
-    }
+    if tools.is_empty() { what.to_owned() } else { format!("{what}; tools updated: {}", tools.join(", ")) }
 }
 
 /// The group of a component in the "My library" list.
@@ -435,10 +353,7 @@ pub fn group_of(c: &ToolComponent) -> ComponentGroup {
         ComponentKind::AdaptiveItem { mcs, .. } => {
             if matches!(
                 mcs,
-                ConnectionCode::SteepTaper { .. }
-                    | ConnectionCode::Hsk { .. }
-                    | ConnectionCode::Psc { .. }
-                    | ConnectionCode::Km { .. }
+                ConnectionCode::SteepTaper { .. } | ConnectionCode::Hsk { .. } | ConnectionCode::Psc { .. } | ConnectionCode::Km { .. }
             ) {
                 ComponentGroup::Holders
             } else {
@@ -469,30 +384,17 @@ pub fn holder_entry(row: &DocumentComponent) -> Option<HolderEntry> {
         return None;
     }
     let strip = |id: &str| {
-        let rest = id
-            .strip_prefix(BUILTIN_PREFIX)
-            .or_else(|| id.strip_prefix(USER_PREFIX))?
-            .strip_prefix("holder:")?;
+        let rest = id.strip_prefix(BUILTIN_PREFIX).or_else(|| id.strip_prefix(USER_PREFIX))?.strip_prefix("holder:")?;
         // A copy's " (2)" is not part of the holder's name.
         Some(rest.rsplit_once(" (").map_or(rest, |(n, _)| n).to_owned())
     };
-    let names = [
-        row.library_ref.as_ref().and_then(|r| strip(&r.id)),
-        strip(row.component.id()),
-        Some(row.component.name().to_owned()),
-    ];
-    names
-        .into_iter()
-        .flatten()
-        .find_map(|n| holder_library::find(&n).ok())
+    let names = [row.library_ref.as_ref().and_then(|r| strip(&r.id)), strip(row.component.id()), Some(row.component.name().to_owned())];
+    names.into_iter().flatten().find_map(|n| holder_library::find(&n).ok())
 }
 
 /// The gauge length a holder row states: its workpiece port below its MCS.
 pub fn gauge_of(row: &DocumentComponent) -> Option<f64> {
-    row.geometry
-        .port(ADAPTIVE_PORT)
-        .map(|f| -f.origin()[2])
-        .filter(|g| g.is_finite() && *g > 0.0)
+    row.geometry.port(ADAPTIVE_PORT).map(|f| -f.origin()[2]).filter(|g| g.is_finite() && *g > 0.0)
 }
 
 /// The draft of `row` as it stands in the document.
@@ -504,16 +406,7 @@ pub fn draft_of(row: &DocumentComponent) -> ComponentDraft {
     };
     // #4338: a holder the holder form edits keeps its gauge in its shape.
     let shape = super::shape_of(row);
-    let gauge = if shape.is_some() {
-        None
-    } else {
-        holder_entry(row).and_then(|_| gauge_of(row))
-    };
-    ComponentDraft {
-        id: row.component.id().to_owned(),
-        name: row.component.name().to_owned(),
-        code,
-        gauge,
-        shape,
-    }
+    let gauge = if shape.is_some() { None } else { holder_entry(row).and_then(|_| gauge_of(row)) };
+    ComponentDraft { id: row.component.id().to_owned(), name: row.component.name().to_owned(), code, gauge, shape }
 }
+

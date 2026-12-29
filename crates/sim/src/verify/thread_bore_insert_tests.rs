@@ -5,25 +5,12 @@
 use super::*;
 
 fn bore(minor: f64) -> ThreadBore {
-    ThreadBore {
-        xy: Point2::new(0.0, 0.0),
-        minor,
-        major: minor + 0.5413,
-        top: 20.0,
-        exit: None,
-        opening_floor: None,
-        wall: None,
-        insert: None,
-    }
+    ThreadBore { xy: Point2::new(0.0, 0.0), minor, major: minor + 0.5413, top: 20.0, exit: None, opening_floor: None, wall: None, insert: None }
 }
 
 /// A vertical wall facet on the chord between plan points `a` and `b`.
 fn wall(a: (f64, f64), b: (f64, f64)) -> Triangle {
-    Triangle::new(
-        Point3::new(a.0, a.1, 10.0),
-        Point3::new(b.0, b.1, 10.0),
-        Point3::new(b.0, b.1, 20.0),
-    )
+    Triangle::new(Point3::new(a.0, a.1, 10.0), Point3::new(b.0, b.1, 10.0), Point3::new(b.0, b.1, 20.0))
 }
 
 fn on(r: f64, deg: f64) -> (f64, f64) {
@@ -37,11 +24,7 @@ const STI_MINOR: f64 = 1.5648;
 const STI_DEPTH: f64 = 0.2706;
 
 fn sti(insert: Option<f64>) -> ThreadBore {
-    ThreadBore {
-        major: STI_MINOR + STI_DEPTH,
-        insert,
-        ..bore(STI_MINOR)
-    }
+    ThreadBore { major: STI_MINOR + STI_DEPTH, insert, ..bore(STI_MINOR) }
 }
 
 /// The sweep whose tooth reaches `reach` from the axis: a 0.6 mm
@@ -105,17 +88,9 @@ fn an_insert_bore_keeps_the_mouth_and_floor_laws() {
     let b = sti(Some(1.5));
     let at = tooth(STI_MINOR + STI_DEPTH);
     // The top face around the nominal rim is the mouth: granted.
-    let mouth = Triangle::new(
-        Point3::new(1.5, 0.0, 20.0),
-        Point3::new(4.0, 1.0, 20.0),
-        Point3::new(4.0, -1.0, 20.0),
-    );
+    let mouth = Triangle::new(Point3::new(1.5, 0.0, 20.0), Point3::new(4.0, 1.0, 20.0), Point3::new(4.0, -1.0, 20.0));
     assert!(excused(&[b], &mouth, at, at, 0.6, 0.005));
     // A blind floor is never the wall.
-    let floor = Triangle::new(
-        Point3::new(0.0, 0.0, 10.0),
-        Point3::new(1.5, 0.0, 10.0),
-        Point3::new(1.4, 0.5, 10.0),
-    );
+    let floor = Triangle::new(Point3::new(0.0, 0.0, 10.0), Point3::new(1.5, 0.0, 10.0), Point3::new(1.4, 0.5, 10.0));
     assert!(!excused(&[b], &floor, at, at, 0.6, 0.005));
 }

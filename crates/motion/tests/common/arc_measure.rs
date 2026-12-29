@@ -47,11 +47,7 @@ pub fn samples(m: &Move) -> Vec<Point2> {
             let s = (a.y - c.y).atan2(a.x - c.x);
             let e = (b.y - c.y).atan2(b.x - c.x);
             let tau = std::f64::consts::TAU;
-            let sweep = if arc.ccw {
-                (e - s).rem_euclid(tau)
-            } else {
-                (s - e).rem_euclid(tau)
-            };
+            let sweep = if arc.ccw { (e - s).rem_euclid(tau) } else { (s - e).rem_euclid(tau) };
             (0..=256)
                 .map(|k| {
                     let t = s + if arc.ccw { 1.0 } else { -1.0 } * sweep * k as f64 / 256.0;
@@ -91,26 +87,16 @@ pub fn added_tangent_radii(blended: &Toolpath, sharp: &Toolpath, what: &str) -> 
     let mut radii = Vec::new();
     for (i, m) in blended.moves.iter().enumerate() {
         let Some(arc) = m.arc else { continue };
-        if sharp
-            .moves
-            .iter()
-            .any(|s| s.arc.is_some_and(|b| b.center == arc.center))
-        {
+        if sharp.moves.iter().any(|s| s.arc.is_some_and(|b| b.center == arc.center)) {
             continue;
         }
         let rho = (m.from.x - arc.center.x).hypot(m.from.y - arc.center.y);
         let budget = 2e-6 / rho + 1e-9;
         let (before, after) = (&blended.moves[i - 1], &blended.moves[i + 1]);
-        for (u, w) in [
-            (tangent(before, false), tangent(m, true)),
-            (tangent(m, false), tangent(after, true)),
-        ] {
+        for (u, w) in [(tangent(before, false), tangent(m, true)), (tangent(m, false), tangent(after, true))] {
             let cross = u.0 * w.1 - u.1 * w.0;
             let dot = u.0 * w.0 + u.1 * w.1;
-            assert!(
-                dot > 0.0 && cross.abs() <= budget,
-                "{what}: kink {cross} at an arc turn end (move {i}: {before:?} / {m:?} / {after:?})"
-            );
+            assert!(dot > 0.0 && cross.abs() <= budget, "{what}: kink {cross} at an arc turn end (move {i}: {before:?} / {m:?} / {after:?})");
         }
         radii.push(rho);
     }

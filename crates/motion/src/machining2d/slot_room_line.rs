@@ -19,16 +19,12 @@ impl SlotBound {
     /// straight - a bent centerline is never cut along its chord.
     pub fn from_centerline(pts: &[Point2]) -> Result<SlotBound, GenError> {
         if pts.len() < 2 || !finite(pts) {
-            return Err(GenError::Invalid(
-                "a slot's picked centerline needs two points".into(),
-            ));
+            return Err(GenError::Invalid("a slot's picked centerline needs two points".into()));
         }
         let (p, q) = (pts[0], pts[pts.len() - 1]);
         let len = (q.x - p.x).hypot(q.y - p.y);
         if len.is_nan() || len <= STRAIGHT_TOL {
-            return Err(GenError::Invalid(
-                "the picked centerline has no length in XY from its first end to its last".into(),
-            ));
+            return Err(GenError::Invalid("the picked centerline has no length in XY from its first end to its last".into()));
         }
         let u = Point2::new((q.x - p.x) / len, (q.y - p.y) / len);
         let n = Point2::new(-u.y, u.x);
@@ -47,15 +43,7 @@ impl SlotBound {
             ));
         }
         let t = 0.5 * (t0 + t1);
-        Ok(SlotBound {
-            room: Room::Line,
-            u,
-            n,
-            s0,
-            s1,
-            t0: t,
-            t1: t,
-        })
+        Ok(SlotBound { room: Room::Line, u, n, s0, s1, t0: t, t1: t })
     }
 
     /// The room of one picked curved centerline (#2912): the frame runs
@@ -66,28 +54,14 @@ impl SlotBound {
     pub fn from_path(path: CenterPath) -> Result<SlotBound, GenError> {
         let pts = path.sample(PATH_SAG);
         if pts.len() < 2 || !finite(&pts) {
-            return Err(GenError::Invalid(
-                "a slot's picked centerline needs two points".into(),
-            ));
+            return Err(GenError::Invalid("a slot's picked centerline needs two points".into()));
         }
         let (p, q) = path.ends();
         let len = (q.x - p.x).hypot(q.y - p.y);
-        let u = if len > STRAIGHT_TOL {
-            Point2::new((q.x - p.x) / len, (q.y - p.y) / len)
-        } else {
-            path.tangent(false)
-        };
+        let u = if len > STRAIGHT_TOL { Point2::new((q.x - p.x) / len, (q.y - p.y) / len) } else { path.tangent(false) };
         let n = Point2::new(-u.y, u.x);
         let ((s0, s1), (t0, t1)) = (span(&pts, u), span(&pts, n));
-        Ok(SlotBound {
-            room: Room::Path(path),
-            u,
-            n,
-            s0,
-            s1,
-            t0,
-            t1,
-        })
+        Ok(SlotBound { room: Room::Path(path), u, n, s0, s1, t0, t1 })
     }
 
     /// The curved centerline of the picks; `None` for every other room.
@@ -104,10 +78,7 @@ impl SlotBound {
     #[must_use]
     pub fn centerline(&self) -> Option<(Point2, Point2)> {
         match &self.room {
-            Room::Line => Some((
-                at(self.u, self.n, self.s0, self.t0),
-                at(self.u, self.n, self.s1, self.t0),
-            )),
+            Room::Line => Some((at(self.u, self.n, self.s0, self.t0), at(self.u, self.n, self.s1, self.t0))),
             Room::Path(path) => Some(path.ends()),
             _ => None,
         }

@@ -111,9 +111,7 @@ mod tests {
     use crate::geometry::{Point3, cube};
 
     fn block() -> Vec<Triangle> {
-        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0))
-            .facets
-            .to_vec()
+        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets.to_vec()
     }
 
     /// The block with a four-sided roof from Z 10 up to an apex at Z 15.
@@ -123,11 +121,7 @@ mod tests {
         let c = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
         for k in 0..4 {
             let (a, b) = (c[k], c[(k + 1) % 4]);
-            f.push(Triangle::new(
-                Point3::new(a.0, a.1, 10.0),
-                Point3::new(b.0, b.1, 10.0),
-                apex,
-            ));
+            f.push(Triangle::new(Point3::new(a.0, a.1, 10.0), Point3::new(b.0, b.1, 10.0), apex));
         }
         f
     }
@@ -135,11 +129,7 @@ mod tests {
     #[test]
     fn a_prism_is_one_slab_from_bottom_to_top() {
         let s = Slabs::new(&block());
-        assert_eq!(
-            s.of(0.0),
-            Some(0),
-            "the bottom plane itself: the slicer probes above it"
-        );
+        assert_eq!(s.of(0.0), Some(0), "the bottom plane itself: the slicer probes above it");
         assert_eq!(s.of(2.5), Some(0));
         assert_eq!(s.of(9.99), Some(0));
     }
@@ -149,11 +139,7 @@ mod tests {
         let s = Slabs::new(&block());
         assert_eq!(s.of(-0.001), None, "below the lowest vertex");
         assert_eq!(s.of(10.0), None, "at the top: nothing above");
-        assert_eq!(
-            s.of(10.0 - 1.0e-6),
-            None,
-            "a probe could pass the top level"
-        );
+        assert_eq!(s.of(10.0 - 1.0e-6), None, "a probe could pass the top level");
         assert_eq!(s.of(f64::NAN), None);
         assert_eq!(s.of(f64::INFINITY), None);
     }
@@ -170,19 +156,11 @@ mod tests {
         // A tall sloped facet beside the block: it crosses Z 0..10 and
         // adds no vertex level between them.
         let mut f = block();
-        f.push(Triangle::new(
-            Point3::new(20.0, 0.0, 0.0),
-            Point3::new(21.0, 0.0, 0.0),
-            Point3::new(22.0, 1.0, 10.0),
-        ));
+        f.push(Triangle::new(Point3::new(20.0, 0.0, 0.0), Point3::new(21.0, 0.0, 0.0), Point3::new(22.0, 1.0, 10.0)));
         assert_eq!(Slabs::new(&f).of(5.0), None);
         // A vertical one changes nothing.
         let mut f = block();
-        f.push(Triangle::new(
-            Point3::new(20.0, 0.0, 0.0),
-            Point3::new(21.0, 0.0, 0.0),
-            Point3::new(21.0, 0.0, 10.0),
-        ));
+        f.push(Triangle::new(Point3::new(20.0, 0.0, 0.0), Point3::new(21.0, 0.0, 0.0), Point3::new(21.0, 0.0, 10.0)));
         assert_eq!(Slabs::new(&f).of(5.0), Some(0));
     }
 

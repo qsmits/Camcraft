@@ -25,29 +25,28 @@ pub(crate) use engine::{bind_weights, weights_bound};
 mod fold;
 mod fold_header;
 pub(crate) mod fold_state;
-mod issues_fold;
-mod issues_height;
+mod issues_fold; mod issues_height;
 pub(crate) mod issues_tip;
 mod measure;
 mod places;
 mod setups;
 pub(crate) use setups::keep_at_close;
+mod view_min;
 #[cfg(test)]
 mod convert_tests;
 #[cfg(test)]
 mod test_hooks;
-mod view_min;
 #[cfg(test)]
-pub(crate) use test_hooks::{Chrome, PaneSnapshot, Side, old_setup};
+pub(crate) use test_hooks::{old_setup, Chrome, PaneSnapshot, Side};
 
 #[cfg(test)]
 pub(crate) use cards::CARD_GAP;
-pub(crate) use cards::shadow as card_shadow;
-pub(crate) use fold::PaneFold;
-#[cfg(test)]
-pub(crate) use places::closeable;
 #[cfg(test)]
 pub(crate) use view_min::{VIEW_MIN_HEIGHT, VIEW_MIN_WIDTH};
+pub(crate) use fold::PaneFold;
+pub(crate) use cards::shadow as card_shadow;
+#[cfg(test)]
+pub(crate) use places::closeable;
 
 use egui::Rect;
 use solidcraft_panel_layout::Layout;
@@ -226,9 +225,7 @@ impl Workspace {
     }
 
     fn show_tab(&mut self, tab: &Tab) {
-        let Some(engine) = self.engine.as_mut() else {
-            return;
-        };
+        let Some(engine) = self.engine.as_mut() else { return };
         let mut result = Ok(());
         if self.folds.iter().any(|f| f.tabs.contains(tab)) {
             result = fold::unfold(engine, &mut self.folds, tab);
@@ -242,9 +239,7 @@ impl Workspace {
         if fold::forget(&mut self.folds, tab) {
             return;
         }
-        let Some(engine) = self.engine.as_mut() else {
-            return;
-        };
+        let Some(engine) = self.engine.as_mut() else { return };
         let result = places::close(engine, tab);
         self.note(result);
     }
@@ -288,13 +283,7 @@ impl Workspace {
     /// back during the simulation, and the counts stay on the pill.
     fn fold_issues_on_simulate(&mut self, state: &State) {
         let on = state.sim.is_some();
-        if on
-            && !self.on_simulate
-            && self
-                .engine
-                .as_ref()
-                .is_some_and(|e| !issues_fold::is_pilled(e))
-        {
+        if on && !self.on_simulate && self.engine.as_ref().is_some_and(|e| !issues_fold::is_pilled(e)) {
             // Fold, not close: the card keeps its place and size for the pill.
             self.fold(&Tab::Issues);
         }
@@ -304,9 +293,7 @@ impl Workspace {
     /// Fold the docked card that holds `tab`, the way its collapse button
     /// does. The viewport refuses. Returns whether the card is folded now.
     pub(crate) fn fold(&mut self, tab: &Tab) -> bool {
-        let Some(engine) = self.engine.as_mut() else {
-            return false;
-        };
+        let Some(engine) = self.engine.as_mut() else { return false };
         match fold::fold(engine, &self.folds, tab) {
             Ok(folded) => folded,
             Err(why) => {
@@ -319,15 +306,9 @@ impl Workspace {
     /// Unfold the card that holds `tab` and give it its open width back.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn unfold(&mut self, tab: &Tab) {
-        let Some(engine) = self.engine.as_mut() else {
-            return;
-        };
+        let Some(engine) = self.engine.as_mut() else { return };
         // #5503: the folded Issues card is out of the engine: show it.
-        let result = if *tab == Tab::Issues {
-            places::show(engine, tab)
-        } else {
-            fold::unfold(engine, &mut self.folds, tab)
-        };
+        let result = if *tab == Tab::Issues { places::show(engine, tab) } else { fold::unfold(engine, &mut self.folds, tab) };
         self.note(result);
     }
 
@@ -337,8 +318,7 @@ impl Workspace {
         if *tab == Tab::Issues {
             return self.engine.as_ref().is_some_and(issues_fold::is_pilled);
         }
-        self.layout()
-            .is_some_and(|l| fold::is_folded(l, &self.folds, tab))
+        self.layout().is_some_and(|l| fold::is_folded(l, &self.folds, tab))
     }
 
     /// The folded side cards, for the tests.
@@ -350,12 +330,8 @@ impl Workspace {
     /// The fold law (#4483), once a frame before the cards lay out.
     /// Returns whether the shell must ask for one more frame.
     pub(crate) fn hold_folds(&mut self) -> bool {
-        let Some(engine) = self.engine.as_mut() else {
-            return false;
-        };
-        match fold::settle(engine, &mut self.folds)
-            .and_then(|m| Ok(issues_fold::settle(engine)? || m))
-        {
+        let Some(engine) = self.engine.as_mut() else { return false };
+        match fold::settle(engine, &mut self.folds).and_then(|m| Ok(issues_fold::settle(engine)? || m)) {
             Ok(moved) => moved,
             Err(why) => {
                 self.note(Err(why));
@@ -386,12 +362,7 @@ impl Workspace {
     /// Draw the view in its room and the cards over it, each body through
     /// `body`. A refusal of the engine goes to the status line; the view
     /// still draws.
-    pub(crate) fn show<B: PaneBody + ?Sized>(
-        &mut self,
-        ui: &mut egui::Ui,
-        pal: &Tokens,
-        body: &mut B,
-    ) {
+    pub(crate) fn show<B: PaneBody + ?Sized>(&mut self, ui: &mut egui::Ui, pal: &Tokens, body: &mut B) {
         let Some(engine) = self.engine.as_mut() else {
             self.view = ui.max_rect();
             body.draw(ui, &Tab::Viewport);
@@ -412,9 +383,7 @@ impl Workspace {
         } else if self.refusal.is_none() {
             state.clear_reason("Panel layout");
         }
-        let Some(engine) = self.engine.as_mut() else {
-            return;
-        };
+        let Some(engine) = self.engine.as_mut() else { return };
         fold_header::paint(ui, engine, state, pal);
         // #5503: the Issues pill at the lower left, while its card is folded.
         let _pill_span = crate::frame_cost::span("ui/issues.pill");

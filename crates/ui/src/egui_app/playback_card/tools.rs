@@ -68,10 +68,7 @@ pub(crate) struct CardTools {
 
 /// No tools known: no marks, and the tips name no tool (the timeline tests).
 #[cfg(test)]
-pub(crate) static NO_TOOLS: CardTools = CardTools {
-    tools: Vec::new(),
-    marks: Vec::new(),
-};
+pub(crate) static NO_TOOLS: CardTools = CardTools { tools: Vec::new(), marks: Vec::new() };
 
 #[cfg(test)]
 thread_local! {
@@ -94,11 +91,7 @@ impl CardTools {
             .into_iter()
             .map(|c| {
                 let label = change_label(c.tool);
-                Mark {
-                    at: c.at,
-                    tip: format!("{label} at {}", timeline::clock(c.at)),
-                    label,
-                }
+                Mark { at: c.at, tip: format!("{label} at {}", timeline::clock(c.at)), label }
             })
             .collect();
         Self { tools, marks }
@@ -118,12 +111,7 @@ pub(crate) struct ToolsCache {
 impl ToolsCache {
     /// The tools of `sc` and their marks: read from `world` and built only
     /// when `sc` is a new script. `starts` are the operation starts of `sc`.
-    pub(crate) fn of(
-        &mut self,
-        world: &World,
-        sc: &Arc<Script>,
-        starts: &OpStarts,
-    ) -> Arc<CardTools> {
+    pub(crate) fn of(&mut self, world: &World, sc: &Arc<Script>, starts: &OpStarts) -> Arc<CardTools> {
         if !std::ptr::eq(self.script.as_ptr(), Arc::as_ptr(sc)) {
             self.card = Arc::new(CardTools::new(sc, starts, tools_of(world, &sc.ops)));
             self.script = Arc::downgrade(sc);
@@ -167,23 +155,14 @@ pub(crate) struct Change<'a> {
 /// then the start of each operation run whose tool is not the tool before
 /// it. An operation with no known tool changes nothing.
 #[must_use]
-pub(crate) fn changes<'a>(
-    sc: &'a Script,
-    starts: &'a OpStarts,
-    tools: &'a [Option<OpTool>],
-) -> Vec<Change<'a>> {
+pub(crate) fn changes<'a>(sc: &'a Script, starts: &'a OpStarts, tools: &'a [Option<OpTool>]) -> Vec<Change<'a>> {
     let mut out: Vec<Change<'a>> = Vec::new();
     for span in timeline::spans(sc, starts) {
-        let Some(Some(tool)) = tools.get(span.op) else {
-            continue;
-        };
+        let Some(Some(tool)) = tools.get(span.op) else { continue };
         if out.last().is_some_and(|c| c.tool.name == tool.name) {
             continue;
         }
-        out.push(Change {
-            at: span.start,
-            tool,
-        });
+        out.push(Change { at: span.start, tool });
     }
     out
 }
@@ -211,9 +190,7 @@ pub(crate) fn segment_tip(name: &str, tool: Option<&OpTool>) -> String {
 #[must_use]
 pub(crate) fn place(sc: &Script, t: f64, place: String, tools: &[Option<OpTool>]) -> String {
     let Some(op) = sc.at(t).op else { return place };
-    let (Some(name), Some(tool)) = (sc.op_name(op), tools.get(op).and_then(Option::as_ref)) else {
-        return place;
-    };
+    let (Some(name), Some(tool)) = (sc.op_name(op), tools.get(op).and_then(Option::as_ref)) else { return place };
     let head = format!("{name} \u{b7} ");
     match place.strip_prefix(head.as_str()) {
         Some(rest) => format!("{head}{} \u{b7} {rest}", tool.label()),
@@ -234,15 +211,8 @@ pub(crate) fn draw_marks(ui: &mut Ui, rows: Rows<'_>, total: f64, pal: &Tokens) 
     for (i, m) in rows.tools.marks.iter().enumerate() {
         let x = timeline::x_of(m.at, total, left, width);
         let (top, bottom) = (rows.bar.top() - reach, rows.bar.bottom() + reach);
-        ui.painter().line_segment(
-            [pos2(x, top), pos2(x, bottom)],
-            Stroke::new((reach / 3.0).max(1.0), pal.text_dim),
-        );
-        let mark = ui.interact(
-            Rect::from_min_max(pos2(x - reach, top), pos2(x + reach, bottom)),
-            id.with(i),
-            Sense::hover(),
-        );
+        ui.painter().line_segment([pos2(x, top), pos2(x, bottom)], Stroke::new((reach / 3.0).max(1.0), pal.text_dim));
+        let mark = ui.interact(Rect::from_min_max(pos2(x - reach, top), pos2(x + reach, bottom)), id.with(i), Sense::hover());
         mark.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, m.label.as_str()));
         let _ = mark.on_hover_ui(|ui| {
             ui.label(m.tip.as_str());

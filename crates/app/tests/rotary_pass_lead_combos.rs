@@ -23,69 +23,45 @@
 mod common;
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{
-    AddTool, EditOperationParams, GenerateOperation, History, SetOperationDoNotTouch,
-};
+use camcraft_app::commands::{AddTool, EditOperationParams, GenerateOperation, History, SetOperationDoNotTouch};
 use camcraft_app::geometry::Triangle;
 use camcraft_app::model;
 use camcraft_app::multiaxis::RotaryLead;
 use camcraft_app::operation::{self, DoNotTouch, FeatureSel, GeoSel, OpParams};
 use camcraft_app::project;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
-use common::rotary_bar::{Kind, world_for};
+use common::rotary_bar::{world_for, Kind};
 
 fn set(world: &World, lead: RotaryLead, leave: f64) {
     let e = model::find_by_name(world, "OP").expect("op");
-    let mut params = model::operation_of(world, &e)
-        .expect("operation")
-        .params
-        .clone();
-    let OpParams::RotaryParallel {
-        pass_lead,
-        stock_to_leave,
-        ..
-    } = &mut params
-    else {
-        panic!("a Rotary Parallel op")
-    };
+    let mut params = model::operation_of(world, &e).expect("operation").params.clone();
+    let OpParams::RotaryParallel { pass_lead, stock_to_leave, .. } = &mut params else { panic!("a Rotary Parallel op") };
     (*pass_lead, *stock_to_leave) = (lead, leave);
     let mut h = History::default();
-    h.execute(
-        world,
-        EditOperationParams::new(world, "OP", params).expect("edit"),
-    );
+    h.execute(world, EditOperationParams::new(world, "OP", params).expect("edit"));
 }
 
 fn run_with(world: &World, tool: &str) -> Result<Toolpath, String> {
     let e = model::find_by_name(world, "OP").expect("op");
     let mut op = model::operation_of(world, &e).expect("operation");
     op.tool = tool.into();
-    operation::generate(world, &op, "OP")
-        .map(|(p, _)| p)
-        .map_err(|e| e.to_string())
+    operation::generate(world, &op, "OP").map(|(p, _)| p).map_err(|e| e.to_string())
 }
 
 /// The shoulder cone's faces (x -2..2) on the +y side.
 fn shoulder(world: &World) -> Vec<GeoSel> {
     let e = model::find_by_name(world, "bar").expect("bar");
     let tris = model::facets_of(world, &e).expect("facets");
-    let near = |t: &Triangle| {
-        [t.a, t.b, t.c]
-            .iter()
-            .all(|p| p.x >= -2.0 - 1e-6 && p.x <= 2.0 + 1e-6 && p.y > 1.0)
-    };
+    let near = |t: &Triangle| [t.a, t.b, t.c].iter().all(|p| p.x >= -2.0 - 1e-6 && p.x <= 2.0 + 1e-6 && p.y > 1.0);
     let picks: Vec<GeoSel> = model::features_of(world, &e)
         .expect("features")
         .faces
         .iter()
         .filter(|f| !f.facets.is_empty() && f.facets.iter().all(|&i| near(&tris[i as usize])))
-        .map(|f| GeoSel {
-            entity: "bar".into(),
-            feature: FeatureSel::Face(f.id),
-        })
+        .map(|f| GeoSel { entity: "bar".into(), feature: FeatureSel::Face(f.id) })
         .collect();
     assert!(!picks.is_empty(), "the shoulder has faces on +y");
     picks
@@ -96,90 +72,36 @@ fn a_lead_by_a_protected_shoulder_keeps_its_plunge_and_the_program_keeps_the_cle
     for (leave, clear) in [(0.0, "0.500"), (0.4, "0.900")] {
         let world = world_for(Kind::Parallel);
         let mut h = History::default();
-        let dnt = DoNotTouch {
-            clearance: 0.5,
-            picks: shoulder(&world),
-        };
-        h.execute(
-            &world,
-            SetOperationDoNotTouch::new(&world, "OP", dnt).expect("the kind takes 'Do not touch'"),
-        );
+        let dnt = DoNotTouch { clearance: 0.5, picks: shoulder(&world) };
+        h.execute(&world, SetOperationDoNotTouch::new(&world, "OP", dnt).expect("the kind takes 'Do not touch'"));
         // A 2 mm lead swings into the clearance by the shoulder; 1 mm does not.
         set(&world, RotaryLead::Tangential { radius: 2.0 }, leave);
-        let path =
-            run_with(&world, "BN-0600").unwrap_or_else(|e| panic!("s = {leave}: generates: {e}"));
-        let kept: Vec<_> = path
-            .notes
-            .iter()
-            .filter(|n| n.contains("keeps its"))
-            .collect();
-        assert!(
-            !kept.is_empty(),
-            "s = {leave}: a lead by the shoulder is refused: {:?}",
-            path.notes
-        );
+        let path = run_with(&world, "BN-0600").unwrap_or_else(|e| panic!("s = {leave}: generates: {e}"));
+        let kept: Vec<_> = path.notes.iter().filter(|n| n.contains("keeps its")).collect();
+        assert!(!kept.is_empty(), "s = {leave}: a lead by the shoulder is refused: {:?}", path.notes);
         let words = format!("inside the {clear} mm clearance of 'Do not touch' bar face");
-        assert!(
-            kept.iter()
-                .all(|n| n.contains("tangential lead-in is not written") && n.contains(&words)),
-            "{kept:?}"
-        );
-        let summary = path
-            .notes
-            .iter()
-            .find(|n| n.contains("tangential leads of 2.000 mm"))
-            .expect("the lead summary");
-        assert!(
-            !summary.contains(" 0 lead-ins"),
-            "the other leads are written: {summary}"
-        );
+        assert!(kept.iter().all(|n| n.contains("tangential lead-in is not written") && n.contains(&words)), "{kept:?}");
+        let summary = path.notes.iter().find(|n| n.contains("tangential leads of 2.000 mm")).expect("the lead summary");
+        assert!(!summary.contains(" 0 lead-ins"), "the other leads are written: {summary}");
         // The post gate reads the cached program against the same items.
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "OP").expect("generate"),
-        );
+        h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
         let problems = operation::avoid::live_avoid_problems(&world);
-        assert!(
-            problems.is_empty(),
-            "s = {leave}: the post gate finds nothing: {problems:?}"
-        );
+        assert!(problems.is_empty(), "s = {leave}: the post gate finds nothing: {problems:?}");
         set(&world, RotaryLead::Tangential { radius: 1.0 }, leave);
         let small = run_with(&world, "BN-0600").expect("the 1 mm lead generates");
-        assert!(
-            !small.notes.iter().any(|n| n.contains("keeps its")),
-            "s = {leave}: {:?}",
-            small.notes
-        );
+        assert!(!small.notes.iter().any(|n| n.contains("keeps its")), "s = {leave}: {:?}", small.notes);
     }
 }
 
 #[test]
 fn a_tool_that_is_not_centre_cutting_is_refused_with_the_lead_as_without_it() {
     let world = world_for(Kind::Parallel);
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let t = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     let mut h = History::default();
-    h.execute(
-        &world,
-        AddTool::new(
-            &world,
-            "NC",
-            Tool {
-                center_cutting: false,
-                ..t
-            },
-        )
-        .expect("tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "NC", Tool { center_cutting: false, ..t }).expect("tool"));
     let off = run_with(&world, "NC").expect_err("the guard refuses the bare program");
     set(&world, RotaryLead::Tangential { radius: 1.0 }, 0.0);
-    assert!(
-        run_with(&world, "BN-0600").is_ok(),
-        "the centre-cutting ball takes the lead"
-    );
+    assert!(run_with(&world, "BN-0600").is_ok(), "the centre-cutting ball takes the lead");
     let on = run_with(&world, "NC").expect_err("the guard refuses the led program");
     assert!(on.contains("the tool is not centre-cutting"), "{on}");
     assert_eq!(on, off, "the lead changes nothing the guard reads");
@@ -191,49 +113,24 @@ fn a_tool_that_is_not_centre_cutting_is_refused_with_the_lead_as_without_it() {
 /// resave is byte-identical.
 #[test]
 fn one_lead_key_is_written_alike_by_guided_parallel_and_contour() {
-    for (kind, key) in [
-        (Kind::Guided, "rotary_guided"),
-        (Kind::Parallel, "rotary_parallel"),
-        (Kind::Contour, "rotary_contour"),
-    ] {
+    for (kind, key) in [(Kind::Guided, "rotary_guided"), (Kind::Parallel, "rotary_parallel"), (Kind::Contour, "rotary_contour")] {
         let world = world_for(kind);
         let e = model::find_by_name(&world, "OP").expect("op");
-        let mut params = model::operation_of(&world, &e)
-            .expect("operation")
-            .params
-            .clone();
+        let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
         match &mut params {
-            OpParams::RotaryGuided { pass_lead, .. }
-            | OpParams::RotaryParallel { pass_lead, .. }
-            | OpParams::RotaryContour { pass_lead, .. } => {
+            OpParams::RotaryGuided { pass_lead, .. } | OpParams::RotaryParallel { pass_lead, .. } | OpParams::RotaryContour { pass_lead, .. } => {
                 *pass_lead = RotaryLead::Tangential { radius: 2.25 };
             }
             other => panic!("{key}: {other:?}"),
         }
-        History::default().execute(
-            &world,
-            EditOperationParams::new(&world, "OP", params).expect("edit"),
-        );
+        History::default().execute(&world, EditOperationParams::new(&world, "OP", params).expect("edit"));
         let saved = project::save_text(&world).expect("save");
         let doc: serde_json::Value = serde_json::from_str(&saved).expect("json");
-        let op = doc["entities"]
-            .as_array()
-            .expect("entities")
-            .iter()
-            .find(|x| x["name"] == "OP")
-            .expect("the op");
-        assert_eq!(
-            op["operation"]["params"][key]["pass_lead"].to_string(),
-            r#"{"tangential":{"radius":2.25}}"#,
-            "{key}"
-        );
+        let op = doc["entities"].as_array().expect("entities").iter().find(|x| x["name"] == "OP").expect("the op");
+        assert_eq!(op["operation"]["params"][key]["pass_lead"].to_string(), r#"{"tangential":{"radius":2.25}}"#, "{key}");
         let again = new_world();
         project::open(&again, &saved).expect("reopen");
-        assert_eq!(
-            project::save_text(&again).expect("resave"),
-            saved,
-            "{key}: the resave is byte-identical"
-        );
+        assert_eq!(project::save_text(&again).expect("resave"), saved, "{key}: the resave is byte-identical");
     }
 }
 
@@ -266,36 +163,17 @@ fn a_lead_and_a_stepdown_in_the_file_are_never_both_cut() {
         let world = new_world();
         project::open(&world, &doc.to_string()).expect("the file reads");
 
-        let again: serde_json::Value =
-            serde_json::from_str(&project::save_text(&world).expect("resave")).expect("json");
-        let op = again["entities"]
-            .as_array()
-            .expect("entities")
-            .iter()
-            .find(|x| x["name"] == "OP")
-            .expect("the op");
+        let again: serde_json::Value = serde_json::from_str(&project::save_text(&world).expect("resave")).expect("json");
+        let op = again["entities"].as_array().expect("entities").iter().find(|x| x["name"] == "OP").expect("the op");
         let params = &op["operation"]["params"][key];
-        let kept = (
-            params["pass_lead"].is_object(),
-            params["stepdown"].is_number(),
-        );
+        let kept = (params["pass_lead"].is_object(), params["stepdown"].is_number());
         let ran = run_with(&world, "BN-0600");
         if kept == (true, true) {
             let why = ran.expect_err("a lead with a stepdown is refused");
-            assert!(
-                why.contains("stepdown") && why.contains("tangential lead"),
-                "{key}: refused by name: {why}"
-            );
+            assert!(why.contains("stepdown") && why.contains("tangential lead"), "{key}: refused by name: {why}");
         } else {
             let path = ran.unwrap_or_else(|e| panic!("{key}: the one option generates: {e}"));
-            assert_eq!(
-                path.notes
-                    .iter()
-                    .any(|n| n.contains("tangential leads of 1.000 mm")),
-                kept.0,
-                "{key}: {:?}",
-                path.notes
-            );
+            assert_eq!(path.notes.iter().any(|n| n.contains("tangential leads of 1.000 mm")), kept.0, "{key}: {:?}", path.notes);
         }
         assert_eq!(kept, keeps, "{key}: (lead, stepdown) kept by the file");
     }

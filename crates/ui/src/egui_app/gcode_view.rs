@@ -81,13 +81,8 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
                 // untouched. The word only (#6300): the reason is the
                 // "Post warning" row of the Issues card.
                 if let Some(reason) = not_judged {
-                    let label = if warning_current {
-                        "WARNING - see Issues"
-                    } else {
-                        "WARNING - posted file"
-                    };
-                    ui.add(Label::new(egui::RichText::new(label).color(warn_ink)).truncate())
-                        .on_hover_text(reason.as_str());
+                    let label = if warning_current { "WARNING - see Issues" } else { "WARNING - posted file" };
+                    ui.add(Label::new(egui::RichText::new(label).color(warn_ink)).truncate()).on_hover_text(reason.as_str());
                 }
             });
             let trace_on = *trace;
@@ -133,9 +128,7 @@ pub(crate) fn gcode_window(ctx: &egui::Context, state: &mut State) {
                                 let r = egui::Frame::new()
                                     .fill(fill)
                                     .show(ui, |ui| {
-                                        ui.add(
-                                            Label::new(rt).selectable(false).sense(Sense::click()),
-                                        )
+                                        ui.add(Label::new(rt).selectable(false).sense(Sense::click()))
                                     })
                                     .inner;
                                 if r.clicked() {
@@ -242,8 +235,7 @@ fn gcode_listing(
         ui.spacing_mut().item_spacing.y = 0.0;
         let top = ui.min_rect().min.y;
         let vis = ui.clip_rect();
-        let mid =
-            (((vis.center().y - top - lead) / row_h).max(0.0) as usize).min(n.saturating_sub(1));
+        let mid = (((vis.center().y - top - lead) / row_h).max(0.0) as usize).min(n.saturating_sub(1));
         // The cursor is the middle row, except while a click's pin
         // holds: the pin is (clicked row, the middle row the scroll
         // settled on), so the first and last half page - where the
@@ -298,22 +290,14 @@ fn gcode_listing(
             return;
         }
         let spans = super::gcode_highlight::spans_for(ui.ctx(), program);
-        let gutter_w = super::kit_table::cell_width(
-            ui,
-            [super::gcode_highlight::gutter_text(n).as_str()],
-            super::kit_table::Face::Mono,
-        );
-        let columns = [
-            Column::new(GUTTER, 0.0).min_content_width(gutter_w),
-            Column::new(CODE, 1.0).flex().min_content_width(60.0),
-        ];
+        let gutter_w = super::kit_table::cell_width(ui, [super::gcode_highlight::gutter_text(n).as_str()], super::kit_table::Face::Mono);
+        let columns = [Column::new(GUTTER, 0.0).min_content_width(gutter_w), Column::new(CODE, 1.0).flex().min_content_width(60.0)];
         let mut first_top = None;
         table_custom(ui, TABLE, &columns, "", |ui, table| {
             for (i, ln) in program.lines().enumerate() {
                 let dim = want.is_some_and(|(a, b)| !(i >= a && i < b.max(a + 1)));
                 let empty = Vec::new();
-                let rt =
-                    super::gcode_highlight::row_job(ui, ln, spans.get(i).unwrap_or(&empty), dim);
+                let rt = super::gcode_highlight::row_job(ui, ln, spans.get(i).unwrap_or(&empty), dim);
                 // #1089: the gutter is the kit's monospaced cell (not
                 // selectable) and the code a selectable label (drag,
                 // Ctrl+C), so a copy is the program without its numbers.
@@ -323,30 +307,18 @@ fn gcode_listing(
                 // row, or Enter on it, moves the cursor there.
                 let (mut clicked, mut reveal) = (false, false);
                 let row = table.row(ui, &(i + 1).to_string(), i == *line, |row| {
-                    let gutter = row.cell(|ui| {
-                        solidcraft_ui_kit::text(
-                            ui,
-                            &super::gcode_highlight::gutter_text(i + 1),
-                            Text::MonoCell,
-                        )
-                    });
+                    let gutter = row.cell(|ui| solidcraft_ui_kit::text(ui, &super::gcode_highlight::gutter_text(i + 1), Text::MonoCell));
                     clicked = gutter.clicked();
                     row.cell(|ui| {
                         let code = super::kit_table::revealed(ui, &mut reveal, |ui| {
-                            ui.add(
-                                Label::new(rt)
-                                    .selectable(true)
-                                    .sense(Sense::click())
-                                    .truncate(),
-                            )
+                            ui.add(Label::new(rt).selectable(true).sense(Sense::click()).truncate())
                         });
                         clicked |= code.clicked();
                     });
                 });
                 // The kit row says "selected" as a button state; the
                 // cursor line is also the AccessKit selected item.
-                ui.ctx()
-                    .accesskit_node_builder(row.id, |b| b.set_selected(i == *line));
+                ui.ctx().accesskit_node_builder(row.id, |b| b.set_selected(i == *line));
                 first_top.get_or_insert(row.rect.top());
                 if clicked || row.clicked() {
                     jump.set(Some(i));

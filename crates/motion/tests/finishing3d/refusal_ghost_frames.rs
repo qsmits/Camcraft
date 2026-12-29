@@ -18,11 +18,9 @@ use std::f64::consts::TAU;
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{self, Finish3DParams, FinishPattern};
-use camcraft_motion::geometry::{Point3, Triangle, cube};
+use camcraft_motion::geometry::{cube, Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
-use camcraft_motion::multiaxis::{
-    AxisControl, CurveParams, contour_curve, parallel5d, rotary_parallel,
-};
+use camcraft_motion::multiaxis::{contour_curve, parallel5d, rotary_parallel, AxisControl, CurveParams};
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -59,10 +57,7 @@ fn finish(top_z: f64, bottom_z: f64, d: f64, steep: Option<f64>) -> Finish3DPara
 
 fn refused(r: Result<Toolpath, GenError>) -> GenError {
     match r {
-        Ok(t) => panic!(
-            "expected the ring ladder's level cap to refuse, got {} moves",
-            t.moves.len()
-        ),
+        Ok(t) => panic!("expected the ring ladder's level cap to refuse, got {} moves", t.moves.len()),
         Err(e) => e,
     }
 }
@@ -72,48 +67,20 @@ fn the_raster_refused_at_its_rings_hands_back_the_world_raster() {
     // An off-origin plate: the raster runs over its top, then the ring
     // ladder refuses its level cap. The ghost is the raster built - the
     // very moves the same finish emits first when it succeeds.
-    let plate = cube(p3(100.0, 50.0, 0.0), p3(130.0, 70.0, 10.0))
-        .facets
-        .to_vec();
-    let e = refused(finishing3d::parallel(
-        &plate,
-        &finish(10.0, 0.0, 6.0, Some(1e-5)),
-    ));
+    let plate = cube(p3(100.0, 50.0, 0.0), p3(130.0, 70.0, 10.0)).facets.to_vec();
+    let e = refused(finishing3d::parallel(&plate, &finish(10.0, 0.0, 6.0, Some(1e-5))));
     assert!(e.to_string().contains("levels (cap"), "{e}");
-    let g = e
-        .ghost()
-        .expect("the raster was built before the rings refused");
-    let ok = finishing3d::parallel(&plate, &finish(10.0, 0.0, 6.0, None))
-        .expect("the same raster, rings allowed");
+    let g = e.ghost().expect("the raster was built before the rings refused");
+    let ok = finishing3d::parallel(&plate, &finish(10.0, 0.0, 6.0, None)).expect("the same raster, rings allowed");
     assert!(g.len() < ok.moves.len());
-    assert_eq!(
-        g.moves(),
-        &ok.moves[..g.len()],
-        "the ghost is the world path's own opening"
-    );
-    let on_top: Vec<_> = g
-        .moves()
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && (m.to.z - 10.0).abs() < 1e-6)
-        .collect();
+    assert_eq!(g.moves(), &ok.moves[..g.len()], "the ghost is the world path's own opening");
+    let on_top: Vec<_> = g.moves().iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z - 10.0).abs() < 1e-6).collect();
     assert!(!on_top.is_empty(), "the raster rode the plate's top");
-    assert!(
-        on_top
-            .iter()
-            .all(|m| (97.0..=133.0).contains(&m.to.x) && (47.0..=73.0).contains(&m.to.y))
-    );
+    assert!(on_top.iter().all(|m| (97.0..=133.0).contains(&m.to.x) && (47.0..=73.0).contains(&m.to.y)));
     // The 5-axis raster plans in the world and poses after: its
     // refusal hands back the same world plan, not a frame of its own.
-    let e5 = refused(parallel5d(
-        &plate,
-        &finish(10.0, 0.0, 6.0, Some(1e-5)),
-        &AxisControl::default(),
-        None,
-    ));
-    assert_eq!(
-        e5.ghost().map(|h| h.moves().to_vec()),
-        Some(g.moves().to_vec())
-    );
+    let e5 = refused(parallel5d(&plate, &finish(10.0, 0.0, 6.0, Some(1e-5)), &AxisControl::default(), None));
+    assert_eq!(e5.ghost().map(|h| h.moves().to_vec()), Some(g.moves().to_vec()));
 }
 
 /// A closed cylinder of radius `rad`, `len` long, laid along world X
@@ -127,12 +94,7 @@ fn laid_cylinder(rad: f64, len: f64, y0: f64, z0: f64) -> Vec<Triangle> {
     };
     let mut t = Vec::new();
     for j in 0..n {
-        let (a1, a2, b1, b2) = (
-            at(j, rad, 0.0),
-            at(j + 1, rad, 0.0),
-            at(j, rad, len),
-            at(j + 1, rad, len),
-        );
+        let (a1, a2, b1, b2) = (at(j, rad, 0.0), at(j + 1, rad, 0.0), at(j, rad, len), at(j + 1, rad, len));
         t.push(Triangle::new(a1, b2, a2));
         t.push(Triangle::new(a1, b1, b2));
         t.push(Triangle::new(p3(0.0, y0, z0), a2, a1));
@@ -148,68 +110,28 @@ fn the_rotary_parallel_ghost_rides_the_pose_law_to_the_world_bar() {
     // finished path, so every cut point lands on the world bar's skin
     // and on the very tips the successful path posts.
     let bar = laid_cylinder(10.0, 40.0, 50.0, 20.0);
-    let c = AxisControl {
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: None,
-    };
-    let e = refused(rotary_parallel(
-        &bar,
-        &finish(30.0, 10.0, 2.0, Some(1e-5)),
-        &c,
-    ));
+    let c = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None };
+    let e = refused(rotary_parallel(&bar, &finish(30.0, 10.0, 2.0, Some(1e-5)), &c));
     assert!(e.to_string().contains("levels (cap"), "{e}");
-    let g = e
-        .ghost()
-        .expect("the laid raster was built before the rings refused");
-    let ok = rotary_parallel(&bar, &finish(30.0, 10.0, 2.0, None), &c)
-        .expect("the same bar, rings allowed");
+    let g = e.ghost().expect("the laid raster was built before the rings refused");
+    let ok = rotary_parallel(&bar, &finish(30.0, 10.0, 2.0, None), &c).expect("the same bar, rings allowed");
     // A tip on a facet of the 32-gon stands between its flat's apothem
     // and the true radius.
     let rho = |q: Point3| (q.y - 50.0).hypot(q.z - 20.0);
     let apothem = 10.0 * (std::f64::consts::PI / 32.0).cos();
-    let skin =
-        |q: Point3| (apothem - 1e-6..=10.0 + 1e-6).contains(&rho(q)) && (0.0..=40.0).contains(&q.x);
-    let cuts: Vec<Point3> = g
-        .moves()
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && skin(m.to))
-        .map(|m| m.to)
-        .collect();
-    assert!(
-        cuts.len() > 10,
-        "the raster's cut points touch the world bar: {} of {}",
-        cuts.len(),
-        g.len()
-    );
+    let skin = |q: Point3| (apothem - 1e-6..=10.0 + 1e-6).contains(&rho(q)) && (0.0..=40.0).contains(&q.x);
+    let cuts: Vec<Point3> = g.moves().iter().filter(|m| m.kind == MoveKind::Feed && skin(m.to)).map(|m| m.to).collect();
+    assert!(cuts.len() > 10, "the raster's cut points touch the world bar: {} of {}", cuts.len(), g.len());
     for q in &cuts {
-        let d = ok
-            .moves
-            .iter()
-            .map(|m| (m.to - *q).dot(m.to - *q))
-            .fold(f64::INFINITY, f64::min)
-            .sqrt();
-        assert!(
-            d < 1e-6,
-            "ghost tip {q:?} is not a tip of the posted path ({d} off)"
-        );
+        let d = ok.moves.iter().map(|m| (m.to - *q).dot(m.to - *q)).fold(f64::INFINITY, f64::min).sqrt();
+        assert!(d < 1e-6, "ghost tip {q:?} is not a tip of the posted path ({d} off)");
     }
     // Nothing of the ghost stands inside the bar.
-    assert!(
-        g.moves().iter().all(|m| rho(m.to) > apothem - 1e-6),
-        "a ghost point inside the work"
-    );
+    assert!(g.moves().iter().all(|m| rho(m.to) > apothem - 1e-6), "a ghost point inside the work");
 }
 
 fn curve_params() -> CurveParams {
-    CurveParams {
-        tool_diameter: 6.0,
-        clearance_z: 25.0,
-        retract_z: None,
-        feed: 500.0,
-        plunge_feed: 100.0,
-        climb: true,
-    }
+    CurveParams { tool_diameter: 6.0, clearance_z: 25.0, retract_z: None, feed: 500.0, plunge_feed: 100.0, climb: true }
 }
 
 #[test]
@@ -229,9 +151,7 @@ fn a_too_short_drive_curve_refuses_the_pick_by_chain_number() {
             .expect_err("a too-short chain must refuse the pick");
         assert!(matches!(e, GenError::Invalid(_)), "{e}");
         assert!(
-            e.to_string().contains(&format!(
-                "picked drive curve {number} needs at least two distinct points"
-            )),
+            e.to_string().contains(&format!("picked drive curve {number} needs at least two distinct points")),
             "{e}"
         );
     }
@@ -246,27 +166,13 @@ fn a_refused_drive_curve_hands_back_the_chains_walked_before_it() {
     let first = vec![p3(5.0, 20.0, 15.0), p3(35.0, 20.0, 15.0)];
     let floating = vec![p3(5.0, 20.0, 40.0), p3(35.0, 20.0, 40.0)];
     let c = AxisControl::default();
-    let e = contour_curve(
-        &[first.clone(), floating],
-        &block,
-        &curve_params(),
-        &c,
-        None,
-    )
-    .expect_err("chain 2 floats");
+    let e = contour_curve(&[first.clone(), floating], &block, &curve_params(), &c, None).expect_err("chain 2 floats");
     assert!(e.to_string().contains("off the model"), "{e}");
-    let alone = contour_curve(&[first], &block, &curve_params(), &c, None)
-        .expect("chain 1 alone rides the top");
+    let alone = contour_curve(&[first], &block, &curve_params(), &c, None).expect("chain 1 alone rides the top");
     let g = e.ghost().expect("chain 1 was walked");
     // The lone path adds only its closing retract after the chain.
     assert_eq!(g.moves(), &alone.moves[..alone.moves.len() - 1]);
     // A refusal on the first chain has nothing walked: no ghost.
-    let lone = contour_curve(
-        &[vec![p3(5.0, 20.0, 40.0), p3(35.0, 20.0, 40.0)]],
-        &block,
-        &curve_params(),
-        &c,
-        None,
-    );
+    let lone = contour_curve(&[vec![p3(5.0, 20.0, 40.0), p3(35.0, 20.0, 40.0)]], &block, &curve_params(), &c, None);
     assert!(lone.is_err_and(|e| e.ghost().is_none()));
 }

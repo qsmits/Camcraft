@@ -26,8 +26,8 @@ use camcraft_post::cl::{ArcPlane, MoveKind, PathBuilder, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
 use camcraft_post::post::cnc::{self, MoveRec, Record};
-use camcraft_post::post::{Dump, dump, engine};
-use serde_json::{Value, json};
+use camcraft_post::post::{dump, engine, Dump};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 use crate::reader;
@@ -53,9 +53,7 @@ const MILLS: &[&str] = &[
 ];
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -66,8 +64,7 @@ fn read(rel: &str) -> String {
 fn machine(stem: &str) -> Value {
     if stem == "heidenhain-klartext" {
         let rel = "assets/machines/fehlmann-picomax55.mch";
-        let parsed =
-            camcraft_post::machine::parse_mch(&read(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let parsed = camcraft_post::machine::parse_mch(&read(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
         return camcraft_post::post::machine::mirror(&parsed);
     }
     json!({"name": "ARC MILL", "spindleMax": 12000, "safeRetractZ": 0})
@@ -83,15 +80,8 @@ fn post(stem: &str, stream: &str, unit: &str) -> String {
 
 fn units(stem: &str) -> Vec<&'static str> {
     let cps = read(&format!("assets/posts/{stem}.cps"));
-    let line = cps
-        .lines()
-        .find(|l| l.starts_with("programUnits"))
-        .unwrap_or("");
-    if line.split('"').nth(1).unwrap_or("").contains("inch") {
-        vec!["mm", "inch"]
-    } else {
-        vec!["mm"]
-    }
+    let line = cps.lines().find(|l| l.starts_with("programUnits")).unwrap_or("");
+    if line.split('"').nth(1).unwrap_or("").contains("inch") { vec!["mm", "inch"] } else { vec!["mm"] }
 }
 
 /// The arc of #3474 as the generator states it (mm, not rounded): centre
@@ -110,13 +100,7 @@ fn path(arc: bool, ccw: bool) -> Toolpath {
     let mut b = PathBuilder::new(p(START, 18.0));
     b.push(MoveKind::Plunge, p(START, 5.5), Some(45.0));
     if arc {
-        b.push_arc(
-            MoveKind::Feed,
-            p(END, 5.5),
-            Some(180.0),
-            Point2::new(CENTRE.0, CENTRE.1),
-            ccw,
-        );
+        b.push_arc(MoveKind::Feed, p(END, 5.5), Some(180.0), Point2::new(CENTRE.0, CENTRE.1), ccw);
     } else {
         b.push(MoveKind::Feed, p(END, 5.5), Some(180.0));
     }
@@ -150,31 +134,14 @@ fn stream(t: &Toolpath) -> String {
 #[test]
 fn the_arc_of_3474_through_the_stream_writer_posts_as_a_straight_move_on_fanuc() {
     let (arc, line) = (stream(&path(true, true)), stream(&path(false, true)));
-    assert!(
-        arc.lines()
-            .any(|l| l == "Feed X 10010 Y 5000 Z 5500 F 180000"),
-        "the writer gives the feed: {arc}"
-    );
-    assert!(
-        !arc.lines().any(|l| l.starts_with("Arc ")),
-        "an arc record: {arc}"
-    );
+    assert!(arc.lines().any(|l| l == "Feed X 10010 Y 5000 Z 5500 F 180000"), "the writer gives the feed: {arc}");
+    assert!(!arc.lines().any(|l| l.starts_with("Arc ")), "an arc record: {arc}");
     for (unit, end) in [("mm", "X10.01 Y5."), ("inch", "X0.3941 Y0.1969")] {
         let got = post("fanuc", &arc, unit);
-        assert!(
-            arc_blocks(&got, false).is_empty(),
-            "fanuc {unit}: an arc block: {got}"
-        );
+        assert!(arc_blocks(&got, false).is_empty(), "fanuc {unit}: an arc block: {got}");
         assert!(got.ends_with("warnings: []"), "fanuc {unit}: {got}");
-        assert!(
-            got.lines().any(|l| l.contains("G01") && l.contains(end)),
-            "fanuc {unit}: no G01 to {end}: {got}"
-        );
-        assert_eq!(
-            got,
-            post("fanuc", &line, unit),
-            "fanuc {unit}: not the straight move"
-        );
+        assert!(got.lines().any(|l| l.contains("G01") && l.contains(end)), "fanuc {unit}: no G01 to {end}: {got}");
+        assert_eq!(got, post("fanuc", &line, unit), "fanuc {unit}: not the straight move");
     }
 }
 
@@ -192,9 +159,7 @@ fn every_mill_post_writes_the_arc_of_3474_through_the_stream_writer_as_its_strai
             if !arc_blocks(&got, false).is_empty() {
                 failures.push(format!("{stem} {unit}: an arc block: {got}"));
             } else if got != want || got.starts_with("--- error") {
-                failures.push(format!(
-                    "{stem} {unit}: not the straight move; got: {got} want: {want}"
-                ));
+                failures.push(format!("{stem} {unit}: not the straight move; got: {got} want: {want}"));
             }
         }
     }
@@ -207,11 +172,7 @@ fn every_mill_post_writes_the_arc_of_3474_through_the_stream_writer_as_its_strai
 #[test]
 fn the_long_way_round_keeps_its_arc_through_the_stream_writer() {
     let long = stream(&path(true, false));
-    assert!(
-        long.lines()
-            .any(|l| l == "Arc CW X 10010 Y 5000 Z 5500 F 180000 I 10000 J 5000"),
-        "{long}"
-    );
+    assert!(long.lines().any(|l| l == "Arc CW X 10010 Y 5000 Z 5500 F 180000 I 10000 J 5000"), "{long}");
     let got = post("fanuc", &long, "mm");
     assert_eq!(arc_blocks(&got, false).len(), 1, "one arc block: {got}");
 }
@@ -223,30 +184,11 @@ fn the_long_way_round_keeps_its_arc_through_the_stream_writer() {
 #[test]
 fn the_lathes_post_a_same_angle_meridian_arc_through_the_stream_writer_as_a_straight_move() {
     let rec = |center, x: f64, z: f64| {
-        Record::Move(MoveRec {
-            kind: MoveKind::Feed,
-            x,
-            y: 0.0,
-            z,
-            feed: Some(300.0),
-            center,
-            ccw: false,
-            plane: ArcPlane::Xz,
-            abc: None,
-        })
+        Record::Move(MoveRec { kind: MoveKind::Feed, x, y: 0.0, z, feed: Some(300.0), center, ccw: false, plane: ArcPlane::Xz, abc: None })
     };
-    let written = cnc::serialize(&[
-        rec(None, 12.01051, -1.0),
-        rec(Some((12.0, -1.0)), 12.010498, -0.999506),
-    ]);
+    let written = cnc::serialize(&[rec(None, 12.01051, -1.0), rec(Some((12.0, -1.0)), 12.010498, -0.999506)]);
     let cut: Vec<&str> = written.lines().skip(1).collect();
-    assert_eq!(
-        cut,
-        [
-            "Feed X 12011 Y 0 Z -1000 F 300000",
-            "Feed X 12010 Y 0 Z -1000 F 300000"
-        ]
-    );
+    assert_eq!(cut, ["Feed X 12011 Y 0 Z -1000 F 300000", "Feed X 12010 Y 0 Z -1000 F 300000"]);
     let mut lines: Vec<&str> = vec![
         "; HSMW-CNC v1",
         "PARAM StockXYLeft -20",
@@ -268,17 +210,10 @@ fn the_lathes_post_a_same_angle_meridian_arc_through_the_stream_writer_as_a_stra
     for stem in ["fanuc-lathe", "tormach-lathe"] {
         let lathe = json!({"name": "ARC LATHE", "spindleMax": 4000});
         let cps = read(&format!("assets/posts/{stem}.cps"));
-        let out = engine::run_with(&cps, &lathe, &stream, &json!({ "Units": "mm" }))
-            .unwrap_or_else(|e| panic!("{stem}: {e}"));
+        let out = engine::run_with(&cps, &lathe, &stream, &json!({ "Units": "mm" })).unwrap_or_else(|e| panic!("{stem}: {e}"));
+        assert!(arc_blocks(&out.program, true).is_empty(), "{stem}: an arc block: {}", out.program);
         assert!(
-            arc_blocks(&out.program, true).is_empty(),
-            "{stem}: an arc block: {}",
-            out.program
-        );
-        assert!(
-            out.program
-                .lines()
-                .any(|l| l.starts_with("G01 X24.02 ") || l.starts_with("G1 X24.02 ")),
+            out.program.lines().any(|l| l.starts_with("G01 X24.02 ") || l.starts_with("G1 X24.02 ")),
             "{stem}: no feed move to X24.02: {}",
             out.program
         );

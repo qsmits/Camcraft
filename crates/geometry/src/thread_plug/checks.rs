@@ -8,10 +8,7 @@ use std::f64::consts::TAU;
 
 use super::loops::Thr;
 use super::topo::{bounds, is_closed, signed_volume};
-use super::{
-    PLUG_BOUNDS_TOL_MM, PLUG_MIN_FACET_AREA_MM2, PLUG_VOLUME_REL_TOL, PlugCause, PlugError,
-    PlugOptions, Plugged,
-};
+use super::{PlugCause, PlugError, PlugOptions, Plugged, PLUG_BOUNDS_TOL_MM, PLUG_MIN_FACET_AREA_MM2, PLUG_VOLUME_REL_TOL};
 use crate::geometry::{Point3, Triangle};
 
 /// The integral of r * f(r) from `a` to `b`, with f linear: f(c) = f0 and
@@ -43,24 +40,13 @@ pub fn expected_volume_change(t: &super::PlugThread) -> f64 {
 /// over each thread zone (each faceted surface lies within one chord of its
 /// true surface).
 pub fn volume_window(expected: f64, set: &[&super::PlugThread], chord_mm: f64) -> f64 {
-    let shell: f64 = set
-        .iter()
-        .map(|t| TAU * t.root_radius * (t.top - t.bottom) * chord_mm)
-        .sum();
+    let shell: f64 = set.iter().map(|t| TAU * t.root_radius * (t.top - t.bottom) * chord_mm).sum();
     PLUG_VOLUME_REL_TOL * expected.abs() + shell
 }
 
-pub(crate) fn post(
-    original: &[Triangle],
-    set: &[Thr<'_>],
-    built: &Plugged,
-    opts: PlugOptions,
-) -> Result<(), PlugError> {
+pub(crate) fn post(original: &[Triangle], set: &[Thr<'_>], built: &Plugged, opts: PlugOptions) -> Result<(), PlugError> {
     let first = set.first().map(|t| t.t.id);
-    let fail = |cause: PlugCause| PlugError {
-        thread: first,
-        cause,
-    };
+    let fail = |cause: PlugCause| PlugError { thread: first, cause };
     if !is_closed(&built.facets) {
         return Err(fail(PlugCause::PostNotClosed));
     }
@@ -88,8 +74,7 @@ pub(crate) fn post(
         for p in [t.a, t.b, t.c] {
             for th in set {
                 let (s, r) = th.sr(p);
-                let inside_extent =
-                    s >= th.t.bottom - opts.chord_mm && s <= th.t.top + opts.chord_mm;
+                let inside_extent = s >= th.t.bottom - opts.chord_mm && s <= th.t.top + opts.chord_mm;
                 if inside_extent && r < th.t.bore_radius - opts.chord_mm {
                     return Err(PlugError::of(th.t.id, PlugCause::PostRadius));
                 }
@@ -99,30 +84,17 @@ pub(crate) fn post(
     let (Some((lo0, hi0)), Some((lo1, hi1))) = (bounds(original), bounds(&built.facets)) else {
         return Err(fail(PlugCause::PostBounds));
     };
-    let moved = [
-        lo0.x - lo1.x,
-        lo0.y - lo1.y,
-        lo0.z - lo1.z,
-        hi0.x - hi1.x,
-        hi0.y - hi1.y,
-        hi0.z - hi1.z,
-    ];
+    let moved = [lo0.x - lo1.x, lo0.y - lo1.y, lo0.z - lo1.z, hi0.x - hi1.x, hi0.y - hi1.y, hi0.z - hi1.z];
     if moved.iter().any(|d| d.abs() > PLUG_BOUNDS_TOL_MM) {
         return Err(fail(PlugCause::PostBounds));
     }
-    let o = Point3::new(
-        (lo0.x + hi0.x) / 2.0,
-        (lo0.y + hi0.y) / 2.0,
-        (lo0.z + hi0.z) / 2.0,
-    );
+    let o = Point3::new((lo0.x + hi0.x) / 2.0, (lo0.y + hi0.y) / 2.0, (lo0.z + hi0.z) / 2.0);
     let got = signed_volume(&built.facets, o) - signed_volume(original, o);
     let threads: Vec<&super::PlugThread> = set.iter().map(|t| t.t).collect();
     let expected: f64 = threads.iter().map(|t| expected_volume_change(t)).sum();
     let window = volume_window(expected, &threads, opts.chord_mm);
     // A non-finite number would make the comparison false: refuse it.
-    if !(got.is_finite() && expected.is_finite() && window.is_finite())
-        || (got - expected).abs() > window
-    {
+    if !(got.is_finite() && expected.is_finite() && window.is_finite()) || (got - expected).abs() > window {
         return Err(fail(PlugCause::PostVolume { expected, got }));
     }
     let plugs: Vec<super::PlugThread> = set.iter().map(|t| t.t.clone()).collect();

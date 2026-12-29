@@ -16,13 +16,7 @@ use camcraft_app::tools::Tool;
 
 /// The note under the Stepover row; `None` for a pattern whose spacing
 /// this note does not describe.
-pub(crate) fn spacing_note(
-    u: Unit,
-    pattern: FinishPattern,
-    (stepover, steep): (Option<f64>, Option<f64>),
-    tool: Option<&Tool>,
-    cusp_height: f64,
-) -> Option<String> {
+pub(crate) fn spacing_note(u: Unit, pattern: FinishPattern, (stepover, steep): (Option<f64>, Option<f64>), tool: Option<&Tool>, cusp_height: f64) -> Option<String> {
     if pattern != FinishPattern::Parallel {
         return None;
     }
@@ -35,13 +29,8 @@ pub(crate) fn spacing_note(
     // Flat ground (m_z 1): the model's slopes only make the lines closer.
     let (source, value) = line_spacing(stepover, shown.map_or(0.0, |d| d * 0.5), cusp_height, 1.0);
     Some(match (source, shown) {
-        (SpacingSource::Override, Some(_)) => format!(
-            "Spacing: your stepover, {}. The cusp height does not set it.",
-            fmt(value)
-        ),
-        (SpacingSource::Override, None) => {
-            "Spacing: your stepover. The cusp height does not set it.".to_string()
-        }
+        (SpacingSource::Override, Some(_)) => format!("Spacing: your stepover, {}. The cusp height does not set it.", fmt(value)),
+        (SpacingSource::Override, None) => "Spacing: your stepover. The cusp height does not set it.".to_string(),
         (SpacingSource::CuspHeight, Some(_)) => format!(
             "Spacing: from the cusp height {} by the scallop law, {} on flat ground and closer on slopes.",
             fmt(cusp_height),
@@ -73,14 +62,7 @@ pub(crate) struct SpacingNoteCache {
 }
 
 impl SpacingNoteCache {
-    pub(crate) fn read(
-        &mut self,
-        u: Unit,
-        pattern: FinishPattern,
-        steps: (Option<f64>, Option<f64>),
-        tool: Option<&Tool>,
-        cusp: f64,
-    ) -> Option<std::sync::Arc<str>> {
+    pub(crate) fn read(&mut self, u: Unit, pattern: FinishPattern, steps: (Option<f64>, Option<f64>), tool: Option<&Tool>, cusp: f64) -> Option<std::sync::Arc<str>> {
         let key = Key {
             unit: u,
             pattern,
@@ -99,8 +81,7 @@ impl SpacingNoteCache {
         {
             self.builds += 1;
         }
-        let note: Option<std::sync::Arc<str>> =
-            spacing_note(u, pattern, steps, tool, cusp).map(Into::into);
+        let note: Option<std::sync::Arc<str>> = spacing_note(u, pattern, steps, tool, cusp).map(Into::into);
         self.entry = Some((key, note.clone()));
         note
     }
@@ -114,24 +95,10 @@ impl SpacingNoteCache {
 
 /// The page's note for the draft in `state`, read through the cache;
 /// `None` for any kind but 3D Finish.
-pub(super) fn cached(
-    state: &mut State,
-    u: Unit,
-    tool: Option<&Tool>,
-) -> Option<std::sync::Arc<str>> {
-    let OpParams::Finish3D {
-        pattern,
-        stepover,
-        steep_stepover,
-        tolerance,
-        ..
-    } = &state.op_ui.params
-    else {
+pub(super) fn cached(state: &mut State, u: Unit, tool: Option<&Tool>) -> Option<std::sync::Arc<str>> {
+    let OpParams::Finish3D { pattern, stepover, steep_stepover, tolerance, .. } = &state.op_ui.params else {
         return None;
     };
     let (pattern, steps, cusp) = (*pattern, (*stepover, *steep_stepover), *tolerance);
-    state
-        .frame_cache
-        .spacing_note
-        .read(u, pattern, steps, tool, cusp)
+    state.frame_cache.spacing_note.read(u, pattern, steps, tool, cusp)
 }

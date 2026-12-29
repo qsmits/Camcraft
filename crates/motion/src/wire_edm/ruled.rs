@@ -37,9 +37,9 @@
 //! control manual or CAM product behaviour was consulted.
 
 use super::laws::UncutRest;
-use super::pairing::{Anchor, Ring, pair};
-use super::ruled_laws::{MAX_RULINGS, Ruling, clearance, crossing, folds, lean_law};
-use super::{MIN_LEAD, WireParams, laws, notes, preimage, ring, ruled_widen, start_side};
+use super::pairing::{pair, Anchor, Ring};
+use super::ruled_laws::{clearance, crossing, folds, lean_law, Ruling, MAX_RULINGS};
+use super::{laws, notes, preimage, ring, ruled_widen, start_side, WireParams, MIN_LEAD};
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
@@ -89,22 +89,15 @@ impl WirePairing {
     #[must_use]
     pub fn word(&self) -> String {
         match self {
-            WirePairing::ArcLength => {
-                "by normalised arc length from each profile's point nearest the start hole".into()
-            }
-            WirePairing::SyncPoints(s) => format!(
-                "by {} sync pair(s), normalised arc length between them",
-                s.len()
-            ),
+            WirePairing::ArcLength => "by normalised arc length from each profile's point nearest the start hole".into(),
+            WirePairing::SyncPoints(s) => format!("by {} sync pair(s), normalised arc length between them", s.len()),
         }
     }
 
     pub(super) fn hint(&self) -> &'static str {
         match self {
             WirePairing::ArcLength => "state sync points that pair the profiles' matching corners",
-            WirePairing::SyncPoints(_) => {
-                "restate the sync points so each pairs matching points of the two profiles"
-            }
+            WirePairing::SyncPoints(_) => "restate the sync points so each pairs matching points of the two profiles",
         }
     }
 }
@@ -154,20 +147,9 @@ fn one(which: &str, p: WireProfile<'_>) -> Result<(Vec<Point2>, Region, Ring), G
 }
 
 /// The anchors as points of the two profiles `(upper, lower, number)`.
-fn anchors(
-    r: &WireRuled,
-    gu: &Ring,
-    gl: &Ring,
-    start: Point2,
-) -> Result<Vec<(Point2, Point2, usize)>, GenError> {
+fn anchors(r: &WireRuled, gu: &Ring, gl: &Ring, start: Point2) -> Result<Vec<(Point2, Point2, usize)>, GenError> {
     let pairs = match &r.pairing {
-        WirePairing::ArcLength => {
-            return Ok(vec![(
-                gu.at(gu.nearest(start, false).0),
-                gl.at(gl.nearest(start, false).0),
-                0,
-            )]);
-        }
+        WirePairing::ArcLength => return Ok(vec![(gu.at(gu.nearest(start, false).0), gl.at(gl.nearest(start, false).0), 0)]),
         WirePairing::SyncPoints(p) => p,
     };
     if pairs.is_empty() {
@@ -181,27 +163,17 @@ fn anchors(
         let (u, l) = match (s.upper, s.lower) {
             (Some(u), Some(l)) => (u, l),
             (Some(q), None) | (None, Some(q)) => {
-                let (has, lacks) = if s.upper.is_some() {
-                    ("upper", "lower")
-                } else {
-                    ("lower", "upper")
-                };
+                let (has, lacks) = if s.upper.is_some() { ("upper", "lower") } else { ("lower", "upper") };
                 return Err(invalid(format!(
                     "sync pair #{no} is unpaired: it states its {has} point (X{:.3} Y{:.3}) and no {lacks} point - a sync point pairs one point of each profile",
                     q.x, q.y
                 )));
             }
-            (None, None) => {
-                return Err(invalid(format!(
-                    "sync pair #{no} is unpaired: it states neither point"
-                )));
-            }
+            (None, None) => return Err(invalid(format!("sync pair #{no} is unpaired: it states neither point"))),
         };
         let snap = |q: Point2, g: &Ring, which: &str| {
             if !(q.x.is_finite() && q.y.is_finite()) {
-                return Err(invalid(format!(
-                    "sync pair #{no}'s {which} point is not a finite point"
-                )));
+                return Err(invalid(format!("sync pair #{no}'s {which} point is not a finite point")));
             }
             let (arc, d) = g.nearest(q, false);
             if d.is_nan() || d > SYNC_TOL {
@@ -217,50 +189,25 @@ fn anchors(
     Ok(out)
 }
 
-pub(super) fn arcs(
-    pts: &[(Point2, Point2, usize)],
-    up: &Ring,
-    lo: &Ring,
-    corner: bool,
-) -> Vec<Anchor> {
-    pts.iter()
-        .map(|(u, l, no)| Anchor {
-            upper: up.nearest(*u, corner).0,
-            lower: lo.nearest(*l, corner).0,
-            no: *no,
-        })
-        .collect()
+pub(super) fn arcs(pts: &[(Point2, Point2, usize)], up: &Ring, lo: &Ring, corner: bool) -> Vec<Anchor> {
+    pts.iter().map(|(u, l, no)| Anchor { upper: up.nearest(*u, corner).0, lower: lo.nearest(*l, corner).0, no: *no }).collect()
 }
 
 /// Cut the ruled surface between the `upper` and `lower` profiles.
 ///
 /// # Errors
 /// Every refusal the module head lists, by name; none is a panic.
-pub fn wire_contour_ruled(
-    upper: WireProfile<'_>,
-    lower: WireProfile<'_>,
-    p: &WireParams,
-    r: &WireRuled,
-) -> Result<Toolpath, GenError> {
+pub fn wire_contour_ruled(upper: WireProfile<'_>, lower: WireProfile<'_>, p: &WireParams, r: &WireRuled) -> Result<Toolpath, GenError> {
     p.door()?;
     let (z0, h) = (p.plane_z, r.top_z - p.plane_z);
     if !(h.is_finite() && h > 0.0) {
-        return Err(invalid(format!(
-            "the top plane ({:.3}) does not stand above the programmed plane ({z0:.3})",
-            r.top_z
-        )));
+        return Err(invalid(format!("the top plane ({:.3}) does not stand above the programmed plane ({z0:.3})", r.top_z)));
     }
     if !(r.tolerance.is_finite() && r.tolerance >= 0.0) {
-        return Err(invalid(format!(
-            "the 4-axis tolerance {} is not zero or more",
-            r.tolerance
-        )));
+        return Err(invalid(format!("the 4-axis tolerance {} is not zero or more", r.tolerance)));
     }
     if !(r.heal_tolerance.is_finite() && r.heal_tolerance >= 0.0) {
-        return Err(invalid(format!(
-            "the 4-axis heal tolerance {} is not zero or more",
-            r.heal_tolerance
-        )));
+        return Err(invalid(format!("the 4-axis heal tolerance {} is not zero or more", r.heal_tolerance)));
     }
     let Some(max) = r.max_deg else {
         return Err(invalid(format!(
@@ -272,11 +219,7 @@ pub fn wire_contour_ruled(
     let open = |q: WireProfile<'_>| q.loops.is_empty() && !q.chains.is_empty();
     match (open(upper), open(lower)) {
         (true, false) | (false, true) => {
-            let (o, c) = if open(upper) {
-                ("upper", "lower")
-            } else {
-                ("lower", "upper")
-            };
+            let (o, c) = if open(upper) { ("upper", "lower") } else { ("lower", "upper") };
             return Err(invalid(format!(
                 "the {o} profile is open and the {c} profile is closed - a 4-axis cut pairs two profiles of one kind; pick a closed {o} profile"
             )));
@@ -298,24 +241,12 @@ pub fn wire_contour_ruled(
     folds(&product, z0, h, &rule, hint)?;
     let k = p.kerf_offset();
     if r.widening == WireWidening::PerRuling {
-        let stated = ruled_widen::Stated {
-            p,
-            r,
-            start,
-            max,
-            product: &product,
-            anchors: &pts,
-        };
+        let stated = ruled_widen::Stated { p, r, start, max, product: &product, anchors: &pts };
         return ruled_widen::per_ruling(&stated, [(&given_l, &region_l), (&given_u, &region_u)]);
     }
     let mut s = 1.0f64;
     for _ in 0..MAX_PASSES {
-        let scaled = |z: f64| WireParams {
-            wire_diameter: p.wire_diameter * s,
-            gap: p.gap * s,
-            plane_z: z,
-            ..p.clone()
-        };
+        let scaled = |z: f64| WireParams { wire_diameter: p.wire_diameter * s, gap: p.gap * s, plane_z: z, ..p.clone() };
         let (pu, pl) = (scaled(r.top_z), scaled(z0));
         let ring_u = ring::wire_ring(&region_u, p.side, k * s)?;
         let ring_l = ring::wire_ring(&region_l, p.side, k * s)?;
@@ -323,17 +254,12 @@ pub fn wire_contour_ruled(
         let rest_l = laws::cover_healed(&given_l, &ring_l, &pl, r.heal_tolerance)?;
         let uncut = UncutRest::worse(rest_l, rest_u);
         let (Some(wu), Some(wl)) = (Ring::new(&ring_u), Ring::new(&ring_l)) else {
-            return Err(invalid(
-                "the wire path has collapsed - the profile is too small for the wire".into(),
-            ));
+            return Err(invalid("the wire path has collapsed - the profile is too small for the wire".into()));
         };
         let lead = wl.nearest(start, false).1;
         let wire = preimage::sew(&wu, &wl, [&given_l, &given_u], &pts, start)?.wire;
         if wire.len() > MAX_RULINGS {
-            return Err(invalid(format!(
-                "the pairing lays {} rulings, more than {MAX_RULINGS} - simplify the profiles",
-                wire.len()
-            )));
+            return Err(invalid(format!("the pairing lays {} rulings, more than {MAX_RULINGS} - simplify the profiles", wire.len())));
         }
         folds(&wire, z0, h, &rule, hint)?;
         let steepest = lean_law(&wire, z0, h, max, &rule, &r.machine)?;
@@ -369,24 +295,9 @@ pub fn wire_contour_ruled(
             k * (s - 1.0),
             r.tolerance
         );
-        return emit(
-            &wire,
-            p,
-            r,
-            CutReport {
-                start,
-                lead,
-                steepest,
-                held,
-                given_l: &given_l,
-                given_u: &given_u,
-                uncut,
-            },
-        );
+        return emit(&wire, p, r, CutReport { start, lead, steepest, held, given_l: &given_l, given_u: &given_u, uncut });
     }
-    Err(invalid(format!(
-        "the wire's offset from the paired surface ({rule}) did not settle - refused"
-    )))
+    Err(invalid(format!("the wire's offset from the paired surface ({rule}) did not settle - refused")))
 }
 
 /// The refusal of a twist past the tolerance: `standing` mm past the
@@ -399,11 +310,7 @@ pub(super) fn too_far(r: &WireRuled, at: Point3, standing: f64) -> GenError {
             at.x,
             at.y,
             at.z,
-            if standing.is_finite() {
-                format!("{standing:.4} mm")
-            } else {
-                "an unbounded distance".into()
-            },
+            if standing.is_finite() { format!("{standing:.4} mm") } else { "an unbounded distance".into() },
             r.tolerance,
             r.pairing.hint()
         ),
@@ -449,11 +356,7 @@ pub(super) fn emit(
         b.push(MoveKind::Feed, Point3::new(l.x, l.y, z), None);
     }
     b.set_axis(Some([0.0, 0.0, 1.0]));
-    b.push(
-        MoveKind::Feed,
-        Point3::new(rep.start.x, rep.start.y, z),
-        None,
-    );
+    b.push(MoveKind::Feed, Point3::new(rep.start.x, rep.start.y, z), None);
     let mut path = b.finish();
     if path.moves.len() < 4 {
         return Err(invalid("the wire path lays down no cut".into()));

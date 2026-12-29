@@ -47,19 +47,10 @@ pub enum Precalc {
     /// Cutting: `done` of `total` moves have keyframes behind them.
     Running { done: usize, total: usize },
     /// Every move is calculated: a seek cuts at most `stride` moves.
-    Ready {
-        keys: usize,
-        bytes: usize,
-        stride: usize,
-        secs: f64,
-    },
+    Ready { keys: usize, bytes: usize, stride: usize, secs: f64 },
     /// Stopped at `done` of `total` moves, and why: past `done` the
     /// playback cuts live.
-    Incomplete {
-        done: usize,
-        total: usize,
-        why: String,
-    },
+    Incomplete { done: usize, total: usize, why: String },
 }
 
 /// What one kept keyframe costs, in bytes.
@@ -107,13 +98,7 @@ pub struct Keyframes<T> {
 impl<T: KeyCost + Clone> Keyframes<T> {
     /// The uncut value alone, a stride, a count cap and no byte budget.
     pub fn new(uncut: T, stride: usize, cap: usize) -> Self {
-        Keyframes {
-            keys: vec![(0, uncut)],
-            stride: stride.max(1),
-            cap,
-            budget: None,
-            bytes: 0,
-        }
+        Keyframes { keys: vec![(0, uncut)], stride: stride.max(1), cap, budget: None, bytes: 0 }
     }
 
     /// Back to the uncut value with a new stride, count cap and byte
@@ -155,10 +140,7 @@ impl<T: KeyCost + Clone> Keyframes<T> {
     #[must_use]
     pub fn held_bytes(&self) -> usize {
         let first = self.keys.first().map_or(0, |c| c.1.key_bytes());
-        self.keys
-            .windows(2)
-            .map(|w| w[1].1.key_bytes_after(&w[0].1))
-            .fold(first, usize::saturating_add)
+        self.keys.windows(2).map(|w| w[1].1.key_bytes_after(&w[0].1)).fold(first, usize::saturating_add)
     }
 
     /// The byte budget, once a calculation set one.
@@ -190,10 +172,7 @@ impl<T: KeyCost + Clone> Keyframes<T> {
     /// The first stride boundary past `at`, clamped to `total`.
     #[must_use]
     pub fn next_boundary(&self, at: usize, total: usize) -> usize {
-        (at / self.stride)
-            .saturating_add(1)
-            .saturating_mul(self.stride)
-            .min(total)
+        (at / self.stride).saturating_add(1).saturating_mul(self.stride).min(total)
     }
 
     /// Keep `value` as the keyframe at move `at`, when it is past the
@@ -204,10 +183,7 @@ impl<T: KeyCost + Clone> Keyframes<T> {
         if at <= last || self.keys.len() > self.cap {
             return false;
         }
-        let cost = self
-            .keys
-            .last()
-            .map_or_else(|| value.key_bytes(), |c| value.key_bytes_after(&c.1));
+        let cost = self.keys.last().map_or_else(|| value.key_bytes(), |c| value.key_bytes_after(&c.1));
         self.bytes = self.bytes.saturating_add(cost);
         self.keys.push((at, value.clone()));
         if let Some(budget) = self.budget {

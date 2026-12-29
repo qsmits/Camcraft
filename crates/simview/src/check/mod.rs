@@ -28,7 +28,7 @@ pub mod urdf;
 
 use std::sync::Arc;
 
-use crate::{EXIT_OK, die};
+use crate::{die, EXIT_OK};
 use args::{Args, Parsed};
 use inputs::{MachineFile, PostManifest};
 use program::Program;
@@ -85,51 +85,24 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
     if let (Some(p), Some(m)) = (&post, &machine)
         && !inputs::serves(p, m.kind)
     {
-        return Err(format!(
-            "post {} does not serve the {:?} machine {} (its serves: {:?})",
-            p.name, m.kind, m.name, p.serves
-        ));
+        return Err(format!("post {} does not serve the {:?} machine {} (its serves: {:?})", p.name, m.kind, m.name, p.serves));
     }
     let dialect = inputs::choose_dialect(a.dialect.as_deref(), post.as_ref())?;
     let dialect_name = dialect.name.clone();
-    let job = a
-        .job
-        .as_deref()
-        .map(|j| job::load(j, a.setup.as_deref()))
-        .transpose()?
-        .map(Arc::new);
+    let job = a.job.as_deref().map(|j| job::load(j, a.setup.as_deref())).transpose()?.map(Arc::new);
     let tools = job.as_ref().map_or(&a.tools, |j| &j.tools);
-    let text = std::fs::read_to_string(&a.program)
-        .map_err(|e| format!("cannot read {}: {e}", a.program))?;
+    let text = std::fs::read_to_string(&a.program).map_err(|e| format!("cannot read {}: {e}", a.program))?;
     if let Some(j) = &job {
         j.refuse_offset_writes(&a.program, &text)?;
     }
     // #4784: the cutter radii of G41/G42 are the `--tools` radii under the stated `--comp` reading.
     let radii: Vec<(u32, f64)> = tools.iter().map(|(n, t)| (*n, 0.5 * t.diameter)).collect();
     let comp = a.comp.map(|reading| (reading, radii.as_slice()));
-    let mut program = program::read_with(
-        &text,
-        dialect,
-        &a.wcs,
-        a.start,
-        &a.passive_m,
-        a.indexed_a,
-        comp,
-    )
-    .map_err(|e| {
+    let mut program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a, comp).map_err(|e| {
         // #5091: an A word refused for want of the flag names the flag; `--job` refuses that flag.
-        let hint = if a.job.is_none() && a.indexed_a.is_none() && e.contains("rotary axis word 'A'")
-        {
-            " (state an indexed A axis with --indexed-a +X or -X)"
-        } else {
-            ""
-        };
+        let hint = if a.job.is_none() && a.indexed_a.is_none() && e.contains("rotary axis word 'A'") { " (state an indexed A axis with --indexed-a +X or -X)" } else { "" };
         // #4784: a compensated program with no stated reading names the flag.
-        let hint = if a.comp.is_none() && e.contains("cutter radius compensation") {
-            COMP_HINT
-        } else {
-            hint
-        };
+        let hint = if a.comp.is_none() && e.contains("cutter radius compensation") { COMP_HINT } else { hint };
         format!("{}: {e}{hint}", a.program)
     })?;
     if let Some(j) = &job {
@@ -142,20 +115,11 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
         {
             let line = s.lines.first().copied().unwrap_or_default();
             let source = if job.is_some() { "the job" } else { "--tools" };
-            return Err(format!(
-                "{}: line {line}: the program uses T{n}, and {source} does not state it",
-                a.program
-            ));
+            return Err(format!("{}: line {line}: the program uses T{n}, and {source} does not state it", a.program));
         }
     }
     gauge::settle(&mut program, tools);
-    Ok(Inputs {
-        post,
-        machine,
-        dialect: dialect_name,
-        program,
-        job,
-    })
+    Ok(Inputs { post, machine, dialect: dialect_name, program, job })
 }
 
 /// Read the inputs and run each check. An `Err` is bad input; the
@@ -165,21 +129,11 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
 /// # Errors
 /// The bad input of [`read_inputs`].
 pub fn judge(a: &Args) -> Result<Report, String> {
-    let Inputs {
-        post,
-        machine,
-        dialect: dialect_name,
-        program,
-        job,
-    } = read_inputs(a)?;
+    let Inputs { post, machine, dialect: dialect_name, program, job } = read_inputs(a)?;
     let tools = job.as_ref().map_or(&a.tools, |j| &j.tools);
 
     let mut r = Report::default();
-    r.note(&format!(
-        "program: {} ({} sections, dialect {dialect_name})",
-        a.program,
-        program.sections.len()
-    ));
+    r.note(&format!("program: {} ({} sections, dialect {dialect_name})", a.program, program.sections.len()));
     header(&mut r, post.as_ref(), machine.as_ref());
     match &job {
         Some(j) => j.notes(&mut r),
@@ -219,14 +173,7 @@ pub fn judge(a: &Args) -> Result<Report, String> {
     match &job {
         Some(j) => j.check(&program, a.cell, &mut r),
         None => {
-            stock::check(
-                &program,
-                a.stock,
-                &a.tools,
-                a.cell,
-                &job::Shapes::default(),
-                &mut r,
-            );
+            stock::check(&program, a.stock, &a.tools, a.cell, &job::Shapes::default(), &mut r);
             fixtures::check(&program, &a.fixtures, a.no_fixture, &a.tools, &mut r);
         }
     }
@@ -243,17 +190,9 @@ fn smoothing_note(blocks: &[(usize, String)], r: &mut Report) {
     if blocks.is_empty() {
         return;
     }
-    let list: Vec<String> = blocks
-        .iter()
-        .take(SHOWN)
-        .map(|(line, block)| format!("line {line} {block}"))
-        .collect();
+    let list: Vec<String> = blocks.iter().take(SHOWN).map(|(line, block)| format!("line {line} {block}")).collect();
     let more = blocks.len().saturating_sub(SHOWN);
-    let more = if more > 0 {
-        format!(" and {more} more")
-    } else {
-        String::new()
-    };
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
     r.note(&format!(
         "corner smoothing: {}{more}: the control rounds corners by these; they move no axis, and the checks judge the programmed path",
         list.join(", ")
@@ -262,10 +201,7 @@ fn smoothing_note(blocks: &[(usize, String)], r: &mut Report) {
 
 fn header(r: &mut Report, post: Option<&PostManifest>, machine: Option<&MachineFile>) {
     if let Some(p) = post {
-        let units = p
-            .units
-            .as_ref()
-            .map_or_else(|| "not stated".to_owned(), |u| u.join(" "));
+        let units = p.units.as_ref().map_or_else(|| "not stated".to_owned(), |u| u.join(" "));
         r.note(&format!(
             "post: {} (extension {}, programUnits {units}, work offsets 1..{})",
             p.name, p.extension, p.work_offset_max
@@ -276,11 +212,7 @@ fn header(r: &mut Report, post: Option<&PostManifest>, machine: Option<&MachineF
         // A URDF model's notes include each <limit> that disagrees with
         // the .mch travel (#3641): the travel stays the program limit.
         if let Some(u) = &m.urdf {
-            r.note(&format!(
-                "machine model: URDF file {} ({} links)",
-                u.file,
-                u.model.part_ids().count()
-            ));
+            r.note(&format!("machine model: URDF file {} ({} links)", u.file, u.model.part_ids().count()));
             for n in &u.model.notes {
                 r.note(n);
             }
@@ -290,29 +222,14 @@ fn header(r: &mut Report, post: Option<&PostManifest>, machine: Option<&MachineF
 
 /// What the post manifest states against what the program asks: the
 /// machine kind, the program units and the work offsets.
-fn post_checks(
-    program: &Program,
-    post: Option<&PostManifest>,
-    machine: Option<&MachineFile>,
-    r: &mut Report,
-) {
+fn post_checks(program: &Program, post: Option<&PostManifest>, machine: Option<&MachineFile>, r: &mut Report) {
     let Some(p) = post else {
-        return r.not_judged(
-            POST,
-            "no post is given (--post): the units, work offsets and machine kind are not judged",
-        );
+        return r.not_judged(POST, "no post is given (--post): the units, work offsets and machine kind are not judged");
     };
     let units = p.units.clone().unwrap_or_else(|| vec!["mm".to_owned()]);
     for (asks, word, g) in [(program.inch, "inch", "G20"), (program.mm, "mm", "G21")] {
         if asks && !units.iter().any(|u| u == word) {
-            r.fail(
-                POST,
-                &format!(
-                    "the program states {g} ({word}), and {} writes {} programs only",
-                    p.name,
-                    units.join(" ")
-                ),
-            );
+            r.fail(POST, &format!("the program states {g} ({word}), and {} writes {} programs only", p.name, units.join(" ")));
         }
     }
     for s in &program.sections {
@@ -320,12 +237,7 @@ fn post_checks(
             let line = s.lines.first().copied().unwrap_or_default();
             r.fail(
                 POST,
-                &format!(
-                    "line {line}: the program uses G{}, and {} posts work offsets 1..{} only",
-                    53 + s.offset,
-                    p.name,
-                    p.work_offset_max
-                ),
+                &format!("line {line}: the program uses G{}, and {} posts work offsets 1..{} only", 53 + s.offset, p.name, p.work_offset_max),
             );
         }
     }
@@ -334,10 +246,7 @@ fn post_checks(
         None => r.not_judged(POST, "no machine file is given (--machine): the machine kind that the post serves is not judged"),
     }
     if !r.failed() {
-        r.pass(
-            POST,
-            &format!("the units and the work offsets agree with {}", p.name),
-        );
+        r.pass(POST, &format!("the units and the work offsets agree with {}", p.name));
     }
 }
 

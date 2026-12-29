@@ -16,17 +16,14 @@ use super::contour_comp;
 use super::contour_depth::{PlaneScope, ladder};
 use super::contour_entry::say;
 use super::contour_params::{ContourParams, Side};
-use super::contour_part_gap::say_part_gaps;
 use super::contour_start;
-use super::contour_whole::{
-    SAME_LEVEL, check_unread, first_split, match_pick, stopped, trim_ladder,
-};
+use super::contour_whole::{SAME_LEVEL, check_unread, first_split, match_pick, stopped, trim_ladder};
 use super::contour_whole_fence::{Planned, room};
+use super::contour_part_gap::say_part_gaps;
 use super::contour_whole_gap::say_gap;
 use super::contour_whole_reach::{plan_band, reach_up};
 use super::contour_whole_say::{
-    band_limit, continued_bores, forward_band_notes, no_floor_between, no_region_at,
-    note_rings_without_floor,
+    band_limit, continued_bores, forward_band_notes, no_floor_between, no_region_at, note_rings_without_floor,
 };
 use super::contour_whole_slice::next_region;
 use super::face::GenError;
@@ -38,9 +35,7 @@ fn flush_avoid(
     avoid: &AvoidSpec,
     sink: &mut AvoidSink,
 ) -> Result<(), GenError> {
-    let rooms = (0..planned.len())
-        .map(|i| room(planned, i, false))
-        .collect::<Result<Vec<_>, _>>()?;
+    let rooms = (0..planned.len()).map(|i| room(planned, i, false)).collect::<Result<Vec<_>, _>>()?;
     for (pl, rm) in planned.iter_mut().zip(rooms) {
         pl.band.room = rm;
     }
@@ -61,9 +56,7 @@ pub fn contour_whole_bodies_with_avoid(
     area_at: &mut dyn FnMut(Region) -> Result<Region, GenError>,
 ) -> Result<(Toolpath, Vec<Region>), GenError> {
     if avoid.is_empty() {
-        return super::contour_whole::contour_whole_bodies_with(
-            top_region, part, bodies, p, area_at,
-        );
+        return super::contour_whole::contour_whole_bodies_with(top_region, part, bodies, p, area_at);
     }
     super::contour_tab_at::not_here(p, "beside 'Do not touch' items")?; // #7882: slice 2
     if p.side == Side::Inside {
@@ -86,85 +79,42 @@ pub fn contour_whole_bodies_with_avoid(
     let mut current_region = top_region.clone();
     let mut ceiling = p.top_z;
     let mut used_fallback = false;
-    let mut pick_matched = p
-        .picks
-        .first(crate::path_picks::PickRole::Start)
-        .map(|k| k.xy)
-        .is_none();
-    let mut exit_matched = p
-        .picks
-        .first(crate::path_picks::PickRole::Exit)
-        .map(|k| k.xy)
-        .is_none();
+    let mut pick_matched = p.picks.first(crate::path_picks::PickRole::Start).map(|k| k.xy).is_none();
+    let mut exit_matched = p.picks.first(crate::path_picks::PickRole::Exit).map(|k| k.xy).is_none();
     let mut deferred_pick = None;
     let mut deferred_exit = None;
     let mut planned: Vec<Planned> = Vec::new();
 
     let mut mid = false;
-    let max_bands = flat
-        .len()
-        .saturating_mul(2)
-        .saturating_add(part.len().saturating_mul(3))
-        .saturating_add(2);
+    let max_bands = flat.len().saturating_mul(2).saturating_add(part.len().saturating_mul(3)).saturating_add(2);
     let mut band_idx = 0usize;
     while !remaining.is_empty() && band_idx <= max_bands {
         let last_z = remaining[remaining.len() - 1];
         let band = prepare_band(&current_region, p)?;
         let refs: Vec<&crate::geo2d::Loop> = band.loops.iter().collect();
-        let pick = match_pick(
-            contour_start::pick_ring(&refs, p),
-            &mut pick_matched,
-            &mut deferred_pick,
-        )?;
-        let exit = match_pick(
-            contour_start::pick_exit(&refs, p),
-            &mut exit_matched,
-            &mut deferred_exit,
-        )?;
+        let pick = match_pick(contour_start::pick_ring(&refs, p), &mut pick_matched, &mut deferred_pick)?;
+        let exit = match_pick(contour_start::pick_exit(&refs, p), &mut exit_matched, &mut deferred_exit)?;
 
         let mut ring_notes = Vec::new();
-        let lad = ladder(
-            &band.plan,
-            part,
-            bodies,
-            remaining,
-            ceiling,
-            r,
-            p.stock_to_leave,
-            &mut ring_notes,
-        )?;
+        let lad = ladder(&band.plan, part, bodies, remaining, ceiling, r, p.stock_to_leave, &mut ring_notes)?;
         if check_unread(&lad, remaining, p, &b).is_err() {
             flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
             check_unread(&lad, remaining, p, &b)?;
         }
         let lad = reach_up(&band, lad, &cover, &flat, part, bodies, p)?;
-        let split = if mid {
-            Some(0)
-        } else {
-            first_split(&band, &lad, remaining, part, bodies, p, p.stock_to_leave)?
-        };
+        let split = if mid { Some(0) } else { first_split(&band, &lad, remaining, part, bodies, p, p.stock_to_leave)? };
         match split {
             Some(0) if mid || (band_idx == 0 && !used_fallback) => {
                 let trimmed = trim_ladder(&lad, remaining[0]);
                 let emitted = trimmed.zs.last().is_some_and(|&z| z < ceiling - SAME_LEVEL);
                 let mut kept = None;
                 if emitted {
-                    note_rings_without_floor(
-                        &band,
-                        &lad,
-                        &trimmed,
-                        remaining[0],
-                        ceiling,
-                        &mut sink.lead_notes,
-                    );
+                    note_rings_without_floor(&band, &lad, &trimmed, remaining[0], ceiling, &mut sink.lead_notes);
                     walked.push(current_region.clone());
                     ceiling = trimmed.zs.last().copied().unwrap_or(ceiling);
                     kept = Some((band, lad, trimmed, pick, exit));
                 } else if mid {
-                    say(
-                        &mut sink.lead_notes,
-                        no_floor_between(remaining[0], ceiling),
-                    );
+                    say(&mut sink.lead_notes, no_floor_between(remaining[0], ceiling));
                 }
                 used_fallback = true;
                 let (raw, next_mid) = next_region(part, bodies, p, ceiling, remaining[0], emitted)?;
@@ -172,25 +122,8 @@ pub fn contour_whole_bodies_with_avoid(
                 current_region = area_at(raw)?;
                 if let Some((band, lad, trimmed, pick, exit)) = kept {
                     let bores = continued_bores(&band, &current_region, r + p.stock_to_leave)?;
-                    forward_band_notes(
-                        &band,
-                        &lad,
-                        last_z,
-                        Some(bores.as_slice()),
-                        ring_notes,
-                        &mut sink.lead_notes,
-                    );
-                    plan_band(
-                        &mut planned,
-                        &mut cover,
-                        Planned {
-                            band,
-                            lad: trimmed,
-                            pick,
-                            exit,
-                        },
-                        r,
-                    )?;
+                    forward_band_notes(&band, &lad, last_z, Some(bores.as_slice()), ring_notes, &mut sink.lead_notes);
+                    plan_band(&mut planned, &mut cover, Planned { band, lad: trimmed, pick, exit }, r)?;
                 }
             }
             Some(0) => {
@@ -220,56 +153,19 @@ pub fn contour_whole_bodies_with_avoid(
                 current_region = match area_at(raw) {
                     Ok(r) => r,
                     Err(e) => {
-                        forward_band_notes(
-                            &band,
-                            &lad,
-                            last_z,
-                            Some(&[][..]),
-                            ring_notes,
-                            &mut sink.lead_notes,
-                        );
-                        planned.push(Planned {
-                            band,
-                            lad: trimmed,
-                            pick,
-                            exit,
-                        });
+                        forward_band_notes(&band, &lad, last_z, Some(&[][..]), ring_notes, &mut sink.lead_notes);
+                        planned.push(Planned { band, lad: trimmed, pick, exit });
                         flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
-                        return Err(stopped(
-                            no_region_at(ceiling, p.bottom_z, remaining[0], &e),
-                            b,
-                        ));
+                        return Err(stopped(no_region_at(ceiling, p.bottom_z, remaining[0], &e), b));
                     }
                 };
                 let bores = continued_bores(&band, &current_region, r + p.stock_to_leave)?;
-                forward_band_notes(
-                    &band,
-                    &lad,
-                    last_z,
-                    Some(bores.as_slice()),
-                    ring_notes,
-                    &mut sink.lead_notes,
-                );
-                plan_band(
-                    &mut planned,
-                    &mut cover,
-                    Planned {
-                        band,
-                        lad: trimmed,
-                        pick,
-                        exit,
-                    },
-                    r,
-                )?;
+                forward_band_notes(&band, &lad, last_z, Some(bores.as_slice()), ring_notes, &mut sink.lead_notes);
+                plan_band(&mut planned, &mut cover, Planned { band, lad: trimmed, pick, exit }, r)?;
             }
             None => {
                 forward_band_notes(&band, &lad, last_z, None, ring_notes, &mut sink.lead_notes);
-                planned.push(Planned {
-                    band,
-                    lad,
-                    pick,
-                    exit,
-                });
+                planned.push(Planned { band, lad, pick, exit });
                 walked.push(current_region);
                 remaining = &[];
                 break;
@@ -285,16 +181,16 @@ pub fn contour_whole_bodies_with_avoid(
     say_part_gaps(&mut sink.lead_notes, &walked, p);
     flush_avoid(&mut b, &mut planned, p, avoid, &mut sink)?;
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
 
-    if !pick_matched && let Some(e) = deferred_pick {
+    if !pick_matched
+        && let Some(e) = deferred_pick
+    {
         return Err(e);
     }
-    if !exit_matched && let Some(e) = deferred_exit {
+    if !exit_matched
+        && let Some(e) = deferred_exit
+    {
         return Err(e);
     }
     let path = finish_avoid_contour(b, sink, p, avoid)?;

@@ -64,12 +64,7 @@ type Side = Option<(Point3, Point3)>;
 
 /// [`Body::side_reach`] of a carried body, read one time for each body.
 pub(super) fn side_reach(body: &Arc<Body>) -> Side {
-    let known = SIDES.with(|s| {
-        s.borrow()
-            .iter()
-            .find(|(b, _)| std::ptr::eq(b.as_ptr(), Arc::as_ptr(body)))
-            .map(|(_, side)| *side)
-    });
+    let known = SIDES.with(|s| s.borrow().iter().find(|(b, _)| std::ptr::eq(b.as_ptr(), Arc::as_ptr(body))).map(|(_, side)| *side));
     if let Some(side) = known {
         return side;
     }
@@ -134,12 +129,7 @@ fn write_move(h: &mut impl Hasher, m: &Move) {
 
 /// The key of the body `chain` leaves: `None` when an input cannot be
 /// digested (then the body is never cached).
-pub(super) fn key(
-    world: &World,
-    chain: &Chain,
-    min_r: f64,
-    (through_consumer, read): (bool, TiltRead),
-) -> Option<u64> {
+pub(super) fn key(world: &World, chain: &Chain, min_r: f64, (through_consumer, read): (bool, TiltRead)) -> Option<u64> {
     let mut h = std::hash::DefaultHasher::new();
     h.write(b"camcraft-carried-body-v1");
     let origin = crate::setup::effective(world, chain.origin());
@@ -152,12 +142,7 @@ pub(super) fn key(
         h.write_u32(band);
     }
     // #9351: the two reads differ after a tilted turn only.
-    if read == TiltRead::Covering
-        && chain
-            .segments
-            .iter()
-            .any(|s| matches!(s.turn, Some(CarryTurn::Tilted(_))))
-    {
+    if read == TiltRead::Covering && chain.segments.iter().any(|s| matches!(s.turn, Some(CarryTurn::Tilted(_)))) {
         h.write(b"covering");
     }
     let last = chain.segments.len().saturating_sub(1);

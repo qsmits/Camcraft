@@ -57,14 +57,7 @@ fn every_read_stands_within_a_few_units_in_the_last_place() {
     // Measured here: sin and cos 1.04, atan 3.4, atan2 3.8, acos 4.6,
     // asin 4.0. The platform's own reads differ from host to host by a
     // unit at most, so these bounds hold on every host.
-    let caps = [
-        ("sin", 3.0),
-        ("cos", 3.0),
-        ("atan", 8.0),
-        ("atan2", 8.0),
-        ("acos", 8.0),
-        ("asin", 8.0),
-    ];
+    let caps = [("sin", 3.0), ("cos", 3.0), ("atan", 8.0), ("atan2", 8.0), ("acos", 8.0), ("asin", 8.0)];
     for ((name, cap), w) in caps.into_iter().zip(worst) {
         assert!(w <= cap, "{name} stands {w} units off");
     }
@@ -79,14 +72,7 @@ fn every_read_stands_within_a_few_units_in_the_last_place() {
 fn the_turn_of_6919_reads_the_same_bits_on_every_host() {
     let a = f64::from_bits(0xc000_d41c_f646_ece5); // -2.1035708656687455
     let (s, c) = sin_cos(a);
-    assert_eq!(
-        (s.to_bits(), c.to_bits()),
-        (0xbfeb_9099_19f5_566c, 0xbfe0_40ec_867d_a549),
-        "({s:e}, {c:e})"
-    );
+    assert_eq!((s.to_bits(), c.to_bits()), (0xbfeb_9099_19f5_566c, 0xbfe0_40ec_867d_a549), "({s:e}, {c:e})");
     let back = atan2(s, c);
-    assert!(
-        (back - a).abs() <= 4.0 * f64::EPSILON * a.abs(),
-        "the azimuth reads back: {back:e}"
-    );
+    assert!((back - a).abs() <= 4.0 * f64::EPSILON * a.abs(), "the azimuth reads back: {back:e}");
 }

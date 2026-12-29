@@ -50,11 +50,7 @@ fn disc_into_solid(moves: &[Move], xy: Point2, z: f64, top: f64) -> bool {
         // Explicit endpoint equality also covers a stationary plunge.
         (xy.x == m.from.x && xy.y == m.from.y)
             || (xy.x == m.to.x && xy.y == m.to.y)
-            || (len2.is_finite()
-                && len2 > 0.0
-                && along >= 0.0
-                && along <= len2
-                && ax * dy == ay * dx)
+            || (len2.is_finite() && len2 > 0.0 && along >= 0.0 && along <= len2 && ax * dy == ay * dx)
     })
 }
 
@@ -74,12 +70,7 @@ fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Poin
         .collect();
     ends.sort_by(|a, b| a.0.total_cmp(&b.0));
     ends.into_iter().map(|(_, e)| e).find(|&e| {
-        let leg = Move::new(
-            MoveKind::Feed,
-            Point3::new(e.x, e.y, tip),
-            Point3::new(s.x, s.y, tip),
-            Some(lvl.p.feed),
-        );
+        let leg = Move::new(MoveKind::Feed, Point3::new(e.x, e.y, tip), Point3::new(s.x, s.y, tip), Some(lvl.p.feed));
         crate::machining2d::chord_clears(lvl.cen, e, s)
             && !crate::entry::chord_hits_plan(e, s, lvl.passes)
             && !crate::machining2d::moves_cross_prior(&[leg], moves)
@@ -98,13 +89,7 @@ fn open_side(moves: &[Move], lvl: &LevelCtx, s: Point2, tip: f64) -> Option<Poin
 /// not centre-cutting first takes its [`open_side`]: a plunge over the
 /// cleared disc, then a feed in. `None`: plunge as before; `Some(dive
 /// start)`: posted.
-pub(super) fn reenter(
-    b: &mut PathBuilder,
-    lvl: &LevelCtx,
-    a: &Ask,
-    entry: Entry3D,
-    coarse: &[Move],
-) -> Option<Option<Point2>> {
+pub(super) fn reenter(b: &mut PathBuilder, lvl: &LevelCtx, a: &Ask, entry: Entry3D, coarse: &[Move]) -> Option<Option<Point2>> {
     const WHY: &str = "a pass start inside the level";
     let (top, tip) = (mat_top(lvl, a), lvl.tip(a.entry, 0.0));
     if !disc_into_solid(b.moves(), a.entry, tip, rest_top(lvl, a.entry, tip, top)) {
@@ -119,68 +104,42 @@ pub(super) fn reenter(
     let n0 = b.moves().len();
     let clean = |t: &PathBuilder| {
         let mv = t.moves();
-        !t.notes()
-            .iter()
-            .any(|n| n.starts_with(crate::approach::DEEP_PLUNGE_REFUSAL))
+        !t.notes().iter().any(|n| n.starts_with(crate::approach::DEEP_PLUNGE_REFUSAL))
             && !crate::machining2d::moves_cross_prior(&mv[n0..], &mv[..n0])
             && !coarse_cross::crosses(&mv[n0..], coarse)
             && !(n0..mv.len()).any(|i| {
                 let m = &mv[i];
                 let q = Point2::new(m.to.x, m.to.y);
-                m.kind == MoveKind::Plunge
-                    && disc_into_solid(&mv[..i], q, m.to.z, rest_top(lvl, q, m.to.z, top))
+                m.kind == MoveKind::Plunge && disc_into_solid(&mv[..i], q, m.to.z, rest_top(lvl, q, m.to.z, top))
             })
     };
     if !lvl.p.links.approach.center_cutting {
         // #5440: a ring level rides arcs too; only the HSM plan (Adaptive
         // with its arcs) keeps its own hops.
-        let ring_level =
-            lvl.arcs.is_none() || lvl.p.strategy != crate::machining2d::PocketStrategy::Adaptive;
-        if let Some(e) = (ring_level && lvl.field.is_none())
-            .then(|| open_side(b.moves(), lvl, a.entry, tip))
-            .flatten()
-        {
+        let ring_level = lvl.arcs.is_none() || lvl.p.strategy != crate::machining2d::PocketStrategy::Adaptive;
+        if let Some(e) = (ring_level && lvl.field.is_none()).then(|| open_side(b.moves(), lvl, a.entry, tip)).flatten() {
             let mut trial = b.clone();
             let at = trial.at();
             if (at.x, at.y) != (e.x, e.y) {
                 trial.push(MoveKind::Rapid, Point3::new(e.x, e.y, at.z), None);
             }
-            feed_down(
-                &mut trial,
-                lvl,
-                &Ask { entry: e, ..*a },
-                e,
-                tip,
-                lvl.p.plunge_feed,
-            );
+            feed_down(&mut trial, lvl, &Ask { entry: e, ..*a }, e, tip, lvl.p.plunge_feed);
             feed_leg(&mut trial, lvl, a.entry, 0.0);
-            let refused = trial
-                .notes()
-                .iter()
-                .any(|n| n.starts_with(crate::approach::CENTER_CUT_REFUSAL));
+            let refused = trial.notes().iter().any(|n| n.starts_with(crate::approach::CENTER_CUT_REFUSAL));
             if !refused && clean(&trial) {
                 *b = trial;
                 b.note_once(OPEN_SIDE_ENTRY);
                 return Some(Some(e));
             }
         }
-        if crate::plunge_law::into_solid(
-            b,
-            a.entry,
-            tip,
-            rest_top(lvl, a.entry, tip, top),
-            lvl.p.tool_diameter * 0.5,
-        ) {
+        if crate::plunge_law::into_solid(b, a.entry, tip, rest_top(lvl, a.entry, tip, top), lvl.p.tool_diameter * 0.5) {
             return Some(fallback(b, lvl, a, WHY, false));
         }
         let mut trial = b.clone();
         let dove = fallback(&mut trial, lvl, a, WHY, false);
         // #3885: the core law permits the plunge here, so the fallback's
         // refusal does not stand; only a posted, clean helix or ramp wins.
-        let refused = trial
-            .notes()
-            .iter()
-            .any(|n| n.starts_with(crate::approach::CENTER_CUT_REFUSAL));
+        let refused = trial.notes().iter().any(|n| n.starts_with(crate::approach::CENTER_CUT_REFUSAL));
         if !refused && clean(&trial) {
             *b = trial;
             return Some(dove);
@@ -205,9 +164,7 @@ pub(super) fn reenter(
             return Some(None);
         }
     }
-    b.note_once(
-        "entry: a pass start inside the level has no room for the entry or a ramp - plunged there",
-    );
+    b.note_once("entry: a pass start inside the level has no room for the entry or a ramp - plunged there");
     None
 }
 
@@ -218,17 +175,9 @@ mod tests {
 
     #[test]
     fn cleared_core_does_not_prove_the_outer_disc_clear() {
-        let cut = Move::new(
-            MoveKind::Feed,
-            Point3::new(-5.0, 0.0, 0.0),
-            Point3::new(5.0, 0.0, 0.0),
-            Some(100.0),
-        );
+        let cut = Move::new(MoveKind::Feed, Point3::new(-5.0, 0.0, 0.0), Point3::new(5.0, 0.0, 0.0), Some(100.0));
         let restart = Point2::new(0.0, 1.0);
-        assert!(
-            !crate::plunge_law::into_solid_at(&[cut], restart, 0.0, 2.0, 3.0),
-            "the core law still permits this offset"
-        );
+        assert!(!crate::plunge_law::into_solid_at(&[cut], restart, 0.0, 2.0, 3.0), "the core law still permits this offset");
         // (0, 3.5) lies 2.5 mm from the restart axis, but 3.5 mm
         // from the earlier cut: the outer disc contains uncut stock.
         assert!(disc_into_solid(&[cut], restart, 0.0, 2.0));
@@ -237,13 +186,8 @@ mod tests {
 
     #[test]
     fn an_arc_chord_does_not_prove_a_cleared_disc() {
-        let arc = Move::new(
-            MoveKind::Feed,
-            Point3::new(-5.0, 0.0, 0.0),
-            Point3::new(5.0, 0.0, 0.0),
-            Some(100.0),
-        )
-        .with_arc(Point2::new(0.0, 0.0), true);
+        let arc = Move::new(MoveKind::Feed, Point3::new(-5.0, 0.0, 0.0), Point3::new(5.0, 0.0, 0.0), Some(100.0))
+            .with_arc(Point2::new(0.0, 0.0), true);
         assert!(disc_into_solid(&[arc], Point2::new(0.0, 0.0), 0.0, 2.0));
     }
 
@@ -251,11 +195,7 @@ mod tests {
     /// Z 0) for a radius-3 tool that is not centre-cutting. One earlier
     /// cut at the level ran at `y = prior_y`. `room` gives the helix and
     /// the ramp space; without it, neither fits.
-    fn non_cc_restart(
-        prior_y: f64,
-        cut_end: f64,
-        room: bool,
-    ) -> (Option<Option<Point2>>, crate::cl::Toolpath, usize) {
+    fn non_cc_restart(prior_y: f64, cut_end: f64, room: bool) -> (Option<Option<Point2>>, crate::cl::Toolpath, usize) {
         let mut p = crate::machining3d::Pocket3DParams {
             pass_start: Default::default(),
             tool_diameter: 6.0,
@@ -286,11 +226,7 @@ mod tests {
         ])
         .expect("loop");
         let cen = crate::geo2d::Region::new(vec![sq]).expect("region");
-        let pass = if room {
-            vec![Point2::new(0.0, 0.0), Point2::new(15.0, 0.0)]
-        } else {
-            vec![Point2::new(0.0, 0.0), Point2::new(0.1, 0.0)]
-        };
+        let pass = if room { vec![Point2::new(0.0, 0.0), Point2::new(15.0, 0.0)] } else { vec![Point2::new(0.0, 0.0), Point2::new(0.1, 0.0)] };
         let lvl = LevelCtx {
             cen: &cen,
             passes: &[],
@@ -320,11 +256,7 @@ mod tests {
             restart: true,
         };
         let mut b = PathBuilder::new(Point3::new(-10.0, prior_y, -1.0));
-        b.push(
-            MoveKind::Feed,
-            Point3::new(cut_end, prior_y, -1.0),
-            Some(p.feed),
-        );
+        b.push(MoveKind::Feed, Point3::new(cut_end, prior_y, -1.0), Some(p.feed));
         b.push(MoveKind::Rapid, Point3::new(cut_end, prior_y, 2.0), None);
         let n0 = b.moves().len();
         let re = reenter(&mut b, &lvl, &a, p.entry, &[]);
@@ -339,26 +271,10 @@ mod tests {
     #[test]
     fn a_non_centre_cutting_restart_over_a_cleared_core_plunges_without_room() {
         let (re, path, n0) = non_cc_restart(1.0, 10.0, false);
-        assert_eq!(
-            crate::approach::refusal(&path),
-            None,
-            "a legal plunge is not refused: {:?}",
-            path.notes
-        );
+        assert_eq!(crate::approach::refusal(&path), None, "a legal plunge is not refused: {:?}", path.notes);
         assert_eq!(re, None, "the caller posts the plunge");
-        assert_eq!(
-            path.moves.len(),
-            n0,
-            "no helix or ramp is posted: {:?}",
-            &path.moves[n0..]
-        );
-        assert!(
-            path.notes
-                .iter()
-                .any(|n| n.contains("plunged over its cleared core")),
-            "the plunge is named: {:?}",
-            path.notes
-        );
+        assert_eq!(path.moves.len(), n0, "no helix or ramp is posted: {:?}", &path.moves[n0..]);
+        assert!(path.notes.iter().any(|n| n.contains("plunged over its cleared core")), "the plunge is named: {:?}", path.notes);
     }
 
     /// With room, the same restart takes the helix or the ramp of the
@@ -369,13 +285,7 @@ mod tests {
         assert_eq!(crate::approach::refusal(&path), None, "{:?}", path.notes);
         assert!(re.is_some(), "an entry is posted, not a plunge");
         assert!(path.moves.len() > n0, "the entry moves are posted");
-        assert!(
-            !path.moves[n0..]
-                .iter()
-                .any(|m| m.kind == MoveKind::Plunge && m.to.z < 0.0),
-            "no plunge into the material: {:?}",
-            &path.moves[n0..]
-        );
+        assert!(!path.moves[n0..].iter().any(|m| m.kind == MoveKind::Plunge && m.to.z < 0.0), "no plunge into the material: {:?}", &path.moves[n0..]);
     }
 
     /// A face mill never enters onto the stock: an earlier cut of the
@@ -387,27 +297,12 @@ mod tests {
         let (re, path, n0) = non_cc_restart(4.0, 2.0, true);
         let new = &path.moves[n0..];
         assert_eq!(re, Some(Some(Point2::new(2.0, 4.0))), "{new:?}");
-        assert!(
-            path.notes.iter().any(|n| n == OPEN_SIDE_ENTRY),
-            "{:?}",
-            path.notes
-        );
+        assert!(path.notes.iter().any(|n| n == OPEN_SIDE_ENTRY), "{:?}", path.notes);
         assert!(new.iter().all(|m| m.arc.is_none()), "no helix: {new:?}");
-        let dives: Vec<_> = new
-            .iter()
-            .filter(|m| m.kind == MoveKind::Plunge)
-            .map(|m| (m.to.x, m.to.y, m.to.z))
-            .collect();
-        assert_eq!(
-            dives,
-            vec![(2.0, 4.0, -1.0)],
-            "one plunge, at the cut's end: {new:?}"
-        );
+        let dives: Vec<_> = new.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| (m.to.x, m.to.y, m.to.z)).collect();
+        assert_eq!(dives, vec![(2.0, 4.0, -1.0)], "one plunge, at the cut's end: {new:?}");
         let last = new.last().expect("moves");
-        assert!(
-            last.kind == MoveKind::Feed && (last.to.x, last.to.y, last.to.z) == (0.0, 0.0, -1.0),
-            "fed in to the pass start: {new:?}"
-        );
+        assert!(last.kind == MoveKind::Feed && (last.to.x, last.to.y, last.to.z) == (0.0, 0.0, -1.0), "fed in to the pass start: {new:?}");
     }
 
     /// The core law is unchanged: over an uncleared core (the earlier cut

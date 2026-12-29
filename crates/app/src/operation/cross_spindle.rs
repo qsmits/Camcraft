@@ -18,7 +18,7 @@
 //! convention, any turning handbook); the frame shift is plain
 //! translation. Our own design notes; no vendor material consulted.
 
-use crate::cl::{Toolpath, lattice};
+use crate::cl::{lattice, Toolpath};
 use crate::drilling::{self, CrossHole, CrossParams};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
@@ -87,17 +87,10 @@ pub(super) fn cross_drill(
     unit: Unit,
     excess: f64,
 ) -> Result<Toolpath, GenError> {
-    let Solids {
-        source: facets,
-        stock,
-        kept,
-        neighbours,
-    } = solids;
+    let Solids { source: facets, stock, kept, neighbours } = solids;
     let (ox, oy) = (origin[0], origin[1]);
     if !(ox.is_finite() && oy.is_finite()) {
-        return Err(GenError::Invalid(
-            "the work offset's origin is not usable".into(),
-        ));
+        return Err(GenError::Invalid("the work offset's origin is not usable".into()));
     }
     plunges_inward(p.holes, ox, oy)?;
     // Z is the spindle's own coordinate - no shift. A Z top known lets
@@ -110,17 +103,13 @@ pub(super) fn cross_drill(
     } else {
         p.holes
             .iter()
-            .map(|h| CrossHole {
-                origin: Point3::new(h.origin.x - ox, h.origin.y - oy, h.origin.z),
-                ..*h
-            })
+            .map(|h| CrossHole { origin: Point3::new(h.origin.x - ox, h.origin.y - oy, h.origin.z), ..*h })
             .collect()
     };
     let (local, extra) = match st.raw {
         // #677: its refusal names the local mouth; carry it (and the
         // sentence) to world like the kernel's own refusals.
-        Some(raw) => super::cross_stock::to_raw_mouths(&local, &st, raw, p.tool, unit)
-            .map_err(|e| in_world(e, &local, p.holes))?,
+        Some(raw) => super::cross_stock::to_raw_mouths(&local, &st, raw, p.tool, unit).map_err(|e| in_world(e, &local, p.holes))?,
         None => (local, Vec::new()),
     };
     // Issue #84: no hole deeper from the stock surface than the flute
@@ -132,17 +121,7 @@ pub(super) fn cross_drill(
     } else {
         0.0
     };
-    super::drill_reach::cross_reach(
-        &local,
-        &extra,
-        part_grow,
-        p.holes,
-        p.cycle,
-        through_run,
-        p.tool,
-        tool_name,
-        unit,
-    )?;
+    super::drill_reach::cross_reach(&local, &extra, part_grow, p.holes, p.cycle, through_run, p.tool, tool_name, unit)?;
     // A shank wider than the drill raises the planes to clear it.
     let (clearance_d, hop_d) = super::cross_stock::body_clear(p.clearance_d, p.hop_d, p.tool);
     let mut t = drilling::cross_drill_with_mesh_entry(&CrossParams {
@@ -156,27 +135,14 @@ pub(super) fn cross_drill(
     .map_err(|e| in_world(e, &local, p.holes))?;
     // #1015: these laws judge the chain in the spindle frame; their
     // refusals carry it back to the world by the same shift (`back`).
-    super::cross_stock::rapids_clear(&t, &st, p.tool, unit)
+    super::cross_stock::rapids_clear(&t, &st, p.tool, unit).map_err(|e| shifted_ghost(e, &t, ox, oy))?;
+    super::drill_reach::cross_holder_excess(&t, facets, stock, (ox, oy), p.tool, cutter.body.as_ref(), tool_name, unit, excess)
         .map_err(|e| shifted_ghost(e, &t, ox, oy))?;
-    super::drill_reach::cross_holder_excess(
-        &t,
-        facets,
-        stock,
-        (ox, oy),
-        p.tool,
-        cutter.body.as_ref(),
-        tool_name,
-        unit,
-        excess,
-    )
-    .map_err(|e| shifted_ghost(e, &t, ox, oy))?;
     if on_origin {
         // Issue #117: what the chain leaves is judged against the part.
-        super::cross_part::part_clear(&t, kept, p.tool, cutter, p.holes, excess)
-            .map_err(|e| e.with_ghost(&t))?;
+        super::cross_part::part_clear(&t, kept, p.tool, cutter, p.holes, excess).map_err(|e| e.with_ghost(&t))?;
         // #1641: and against the setup's other parts, nothing excused.
-        super::cross_part::neighbours_clear(&t, neighbours, p.tool, cutter, p.holes, excess)
-            .map_err(|e| e.with_ghost(&t))?;
+        super::cross_part::neighbours_clear(&t, neighbours, p.tool, cutter, p.holes, excess).map_err(|e| e.with_ghost(&t))?;
         return Ok(t);
     }
     // The kernel's chain is straight, cycle-free and computer-
@@ -196,14 +162,10 @@ pub(super) fn cross_drill(
         m.to = back(m.to);
     }
     if !t.is_chained() || !t.all_finite() {
-        return Err(GenError::Invalid(
-            "cross-drill chain self-check failed after the spindle shift".into(),
-        ));
+        return Err(GenError::Invalid("cross-drill chain self-check failed after the spindle shift".into()));
     }
-    super::cross_part::part_clear(&t, kept, p.tool, cutter, p.holes, excess)
-        .map_err(|e| e.with_ghost(&t))?;
-    super::cross_part::neighbours_clear(&t, neighbours, p.tool, cutter, p.holes, excess)
-        .map_err(|e| e.with_ghost(&t))?;
+    super::cross_part::part_clear(&t, kept, p.tool, cutter, p.holes, excess).map_err(|e| e.with_ghost(&t))?;
+    super::cross_part::neighbours_clear(&t, neighbours, p.tool, cutter, p.holes, excess).map_err(|e| e.with_ghost(&t))?;
     Ok(t)
 }
 
@@ -258,15 +220,8 @@ fn in_world(e: GenError, local: &[CrossHole], world: &[CrossHole]) -> GenError {
     let fix = |s: String| -> String {
         for (l, w) in local.iter().zip(world) {
             let wo = w.origin;
-            let (w3, w2) = (
-                format!("({}, {}, {})", wo.x, wo.y, wo.z),
-                format!("({}, {})", wo.x, wo.y),
-            );
-            let snap = Point3::new(
-                lattice(l.origin.x),
-                lattice(l.origin.y),
-                lattice(l.origin.z),
-            );
+            let (w3, w2) = (format!("({}, {}, {})", wo.x, wo.y, wo.z), format!("({}, {})", wo.x, wo.y));
+            let snap = Point3::new(lattice(l.origin.x), lattice(l.origin.y), lattice(l.origin.z));
             let mut out = s.clone();
             for lo in [l.origin, snap] {
                 out = out.replace(&format!("({}, {}, {})", lo.x, lo.y, lo.z), &w3);
@@ -282,21 +237,15 @@ fn in_world(e: GenError, local: &[CrossHole], world: &[CrossHole]) -> GenError {
     // above), so a spot rides the same world - local shift every mouth
     // does. No hole to read it from: the spot is dropped, never shown in
     // the wrong frame.
-    let shift = local.first().zip(world.first()).map(|(l, w)| {
-        Point3::new(
-            w.origin.x - l.origin.x,
-            w.origin.y - l.origin.y,
-            w.origin.z - l.origin.z,
-        )
-    });
+    let shift = local
+        .first()
+        .zip(world.first())
+        .map(|(l, w)| Point3::new(w.origin.x - l.origin.x, w.origin.y - l.origin.y, w.origin.z - l.origin.z));
     let to_world = |at: Point3, d: Point3| Point3::new(at.x + d.x, at.y + d.y, at.z + d.z);
     match e {
         GenError::Invalid(s) => GenError::Invalid(fix(s)),
         GenError::Empty(s) => GenError::Empty(fix(s)),
-        GenError::Field { msg, field } => GenError::Field {
-            msg: fix(msg),
-            field,
-        },
+        GenError::Field { msg, field } => GenError::Field { msg: fix(msg), field },
         GenError::At { msg, at } => match shift {
             Some(d) => GenError::invalid_at(fix(msg), to_world(at, d)),
             None => GenError::Invalid(fix(msg)),
@@ -310,20 +259,16 @@ fn in_world(e: GenError, local: &[CrossHole], world: &[CrossHole]) -> GenError {
             let msg = fix(msg);
             match shift {
                 Some(d) if ghost.moves().iter().all(|m| m.arc.is_none()) => {
-                    GenError::Ghosted { msg, at, ghost }
-                        .map_location(|p| to_world(p, d))
-                        .map_ghost(|t| {
-                            let mut t = t.clone();
-                            for m in &mut t.moves {
-                                m.from = to_world(m.from, d);
-                                m.to = to_world(m.to, d);
-                            }
-                            t
-                        })
+                    GenError::Ghosted { msg, at, ghost }.map_location(|p| to_world(p, d)).map_ghost(|t| {
+                        let mut t = t.clone();
+                        for m in &mut t.moves {
+                            m.from = to_world(m.from, d);
+                            m.to = to_world(m.to, d);
+                        }
+                        t
+                    })
                 }
-                Some(d) => GenError::Ghosted { msg, at, ghost }
-                    .map_location(|p| to_world(p, d))
-                    .without_ghost(),
+                Some(d) => GenError::Ghosted { msg, at, ghost }.map_location(|p| to_world(p, d)).without_ghost(),
                 None => GenError::Invalid(msg),
             }
         }
@@ -351,19 +296,12 @@ mod tests {
         // #261 part 2: the kernel ran 10 mm left of the world (ox = 10),
         // so its spot and its words both move back by that shift.
         let (local, world) = ([hole(20.0, 0.0)], [hole(30.0, 0.0)]);
-        let e = GenError::invalid_at(
-            "a Drill cycle at (20, 0) plunges into solid",
-            Point3::new(20.0, 0.0, 5.0),
-        );
+        let e = GenError::invalid_at("a Drill cycle at (20, 0) plunges into solid", Point3::new(20.0, 0.0, 5.0));
         let w = in_world(e, &local, &world);
         assert_eq!(w.location(), Some(Point3::new(30.0, 0.0, 5.0)));
         assert!(w.to_string().contains("at (30, 0)"), "{w}");
         // No hole to read the shift from: the spot is dropped, never shown in the wrong frame.
-        let lone = in_world(
-            GenError::invalid_at("x", Point3::new(1.0, 2.0, 3.0)),
-            &[],
-            &[],
-        );
+        let lone = in_world(GenError::invalid_at("x", Point3::new(1.0, 2.0, 3.0)), &[], &[]);
         assert_eq!(lone, GenError::Invalid("x".into()));
     }
 
@@ -372,11 +310,7 @@ mod tests {
     #[test]
     fn a_field_refusal_keeps_its_field_in_the_world() {
         let (local, world) = ([hole(20.0, 0.0)], [hole(30.0, 0.0)]);
-        let w = in_world(
-            GenError::invalid_field("the side at (20, 0) is undecided", "Side"),
-            &local,
-            &world,
-        );
+        let w = in_world(GenError::invalid_field("the side at (20, 0) is undecided", "Side"), &local, &world);
         assert_eq!(w.field(), Some("Side"));
         assert!(w.to_string().contains("at (30, 0)"), "{w}");
         assert_eq!(w.location(), None);
@@ -389,39 +323,17 @@ mod tests {
         // that chain moved back - the very shift the posted chain takes.
         use crate::cl::{Move, MoveKind};
         let local = Toolpath::new(vec![
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(40.0, 0.0, 5.0),
-                Point3::new(22.0, 0.0, 5.0),
-                None,
-            ),
-            Move::new(
-                MoveKind::Feed,
-                Point3::new(22.0, 0.0, 5.0),
-                Point3::new(14.0, 0.0, 5.0),
-                Some(100.0),
-            ),
+            Move::new(MoveKind::Rapid, Point3::new(40.0, 0.0, 5.0), Point3::new(22.0, 0.0, 5.0), None),
+            Move::new(MoveKind::Feed, Point3::new(22.0, 0.0, 5.0), Point3::new(14.0, 0.0, 5.0), Some(100.0)),
         ]);
-        let e = shifted_ghost(
-            GenError::Invalid("cross-drill rapid 0 stops".into()),
-            &local,
-            10.0,
-            -3.0,
-        );
+        let e = shifted_ghost(GenError::Invalid("cross-drill rapid 0 stops".into()), &local, 10.0, -3.0);
         let g = e.ghost().expect("the chain rides");
         assert_eq!(g.moves()[0].from, Point3::new(50.0, -3.0, 5.0));
         assert_eq!(g.moves()[1].to, Point3::new(24.0, -3.0, 5.0));
-        assert_eq!(
-            e.to_string(),
-            "invalid machining parameters: cross-drill rapid 0 stops"
-        );
+        assert_eq!(e.to_string(), "invalid machining parameters: cross-drill rapid 0 stops");
         // An arc the XY carry would re-centre: no ghost, words kept.
         let mut arced = local.clone();
-        arced.moves[1].arc = Some(crate::cl::ArcMove {
-            center: crate::geo2d::Point2::new(18.0, 0.0),
-            ccw: true,
-            plane: Default::default(),
-        });
+        arced.moves[1].arc = Some(crate::cl::ArcMove { center: crate::geo2d::Point2::new(18.0, 0.0), ccw: true, plane: Default::default() });
         let e = shifted_ghost(GenError::Invalid("w".into()), &arced, 10.0, 0.0);
         assert_eq!(e, GenError::Invalid("w".into()));
     }
@@ -433,28 +345,17 @@ mod tests {
         use crate::cl::{Move, MoveKind};
         let (local, world) = ([hole(20.0, 0.0)], [hole(30.0, 0.0)]);
         let built = Toolpath {
-            moves: vec![Move::new(
-                MoveKind::Rapid,
-                Point3::new(40.0, 0.0, 5.0),
-                Point3::new(22.0, 0.0, 5.0),
-                None,
-            )],
+            moves: vec![Move::new(MoveKind::Rapid, Point3::new(40.0, 0.0, 5.0), Point3::new(22.0, 0.0, 5.0), None)],
             ..Toolpath::default()
         };
-        let e = GenError::invalid_at(
-            "a Drill cycle at (20, 0) plunges into solid",
-            Point3::new(20.0, 0.0, 5.0),
-        )
-        .with_ghost(&built);
+        let e = GenError::invalid_at("a Drill cycle at (20, 0) plunges into solid", Point3::new(20.0, 0.0, 5.0))
+            .with_ghost(&built);
         assert!(e.ghost().is_some());
         let w = in_world(e, &local, &world);
         assert!(w.to_string().contains("at (30, 0)"), "{w}");
         assert_eq!(w.location(), Some(Point3::new(30.0, 0.0, 5.0)));
         let g = w.ghost().expect("the ghost rides the shift");
-        assert_eq!(
-            (g.moves()[0].from, g.moves()[0].to),
-            (Point3::new(50.0, 0.0, 5.0), Point3::new(32.0, 0.0, 5.0))
-        );
+        assert_eq!((g.moves()[0].from, g.moves()[0].to), (Point3::new(50.0, 0.0, 5.0), Point3::new(32.0, 0.0, 5.0)));
         // No hole to read the shift from: ghost and spot both dropped.
         let lone = in_world(GenError::Invalid("y".into()).with_ghost(&built), &[], &[]);
         assert_eq!(lone, GenError::Invalid("y".into()));

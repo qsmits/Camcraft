@@ -10,17 +10,14 @@
 use std::fs;
 use std::process::Command;
 
-use super::support::{CatalogCase, discover_cases, repo};
+use super::support::{discover_cases, repo, CatalogCase};
 
 /// The CLI's `process` posts the case as opened; that program must be
 /// the committed one (the regenerated program of `regenerates`).
 fn posts_as_opened(case: &CatalogCase, tag: &str) -> Result<(), String> {
     let label = format!("{}/{}", case.family, case.name);
     let work = std::env::temp_dir()
-        .join(format!(
-            "camcraft-catalog-opened-{tag}-{}",
-            std::process::id()
-        ))
+        .join(format!("camcraft-catalog-opened-{tag}-{}", std::process::id()))
         .join(&case.family)
         .join(&case.name);
     let _ = fs::remove_dir_all(&work);
@@ -34,10 +31,7 @@ fn posts_as_opened(case: &CatalogCase, tag: &str) -> Result<(), String> {
         .output()
         .map_err(|e| format!("{label}: run camcraft-cli: {e}"))?;
     let got = fs::read(&out).map_err(|e| {
-        format!(
-            "{label}: no program ({e}); stderr: {}",
-            String::from_utf8_lossy(&run.stderr)
-        )
+        format!("{label}: no program ({e}); stderr: {}", String::from_utf8_lossy(&run.stderr))
     })?;
     let want = fs::read(case.dir.join(format!("{}.nc", case.name)))
         .map_err(|e| format!("{label}: read committed .nc: {e}"))?;
@@ -45,20 +39,10 @@ fn posts_as_opened(case: &CatalogCase, tag: &str) -> Result<(), String> {
     if got == want {
         return Ok(());
     }
-    let (g, w) = (
-        String::from_utf8_lossy(&got),
-        String::from_utf8_lossy(&want),
-    );
-    let first = g
-        .lines()
-        .zip(w.lines())
-        .enumerate()
-        .find(|(_, (a, b))| a != b);
+    let (g, w) = (String::from_utf8_lossy(&got), String::from_utf8_lossy(&want));
+    let first = g.lines().zip(w.lines()).enumerate().find(|(_, (a, b))| a != b);
     Err(match first {
-        Some((i, (a, b))) => format!(
-            "{label}: line {} posts `{a}` as opened, committed `{b}`",
-            i + 1
-        ),
+        Some((i, (a, b))) => format!("{label}: line {} posts `{a}` as opened, committed `{b}`", i + 1),
         None => format!("{label}: programs differ in length"),
     })
 }
@@ -90,8 +74,5 @@ fn every_catalog_case_posts_its_program_as_opened() {
             bad.push(e);
         }
     }
-    assert!(
-        bad.is_empty(),
-        "cases that post another program as opened: {bad:#?}"
-    );
+    assert!(bad.is_empty(), "cases that post another program as opened: {bad:#?}");
 }

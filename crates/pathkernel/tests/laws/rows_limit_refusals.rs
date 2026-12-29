@@ -11,14 +11,10 @@ use super::rings_limit::opening;
 use super::rows_limit::slot;
 use camcraft_pathkernel::guide::rings_limit::{OPENING_OUTSIDE, Opening};
 use camcraft_pathkernel::guide::rows::TOO_MANY_ROWS;
-use camcraft_pathkernel::guide::rows_limit::{
-    BAD_ROWS_INPUT, ROWS_NO_ENTRY, ROWS_TOO_LONG, RowsInput, rows_limit,
-};
+use camcraft_pathkernel::guide::rows_limit::{BAD_ROWS_INPUT, ROWS_NO_ENTRY, ROWS_TOO_LONG, RowsInput, rows_limit};
 use camcraft_pathkernel::guide::{NOT_AN_AREA, STEP_ABOVE_DIAMETER};
 use camcraft_pathkernel::load::{LOAD_OVER, PLAN_TOL};
-use camcraft_pathkernel::{
-    Chain, KernelRegion, Refusal, Region, Selection, Stage, ToolShape, WorkPlane, chain_region,
-};
+use camcraft_pathkernel::{Chain, KernelRegion, Refusal, Region, Selection, Stage, ToolShape, WorkPlane, chain_region};
 
 fn refused(r: &KernelRegion, o: &Opening, step: f64, angle: f64) -> Refusal {
     rows_limit(r, o, &RowsInput::new(step, TOL, angle).unwrap()).unwrap_err()
@@ -31,11 +27,7 @@ fn rows_limit_a_row_that_the_opening_does_not_reach_is_no_entry() {
     // slot is not an entry: refused at the far end of the first row.
     let e = refused(&slot(), &opening(p(0.0, 0.0), 3.0), STEP, 90.0);
     assert_eq!((e.stage(), e.reason()), (Stage::Guide, ROWS_NO_ENTRY));
-    assert!(
-        e.place().is_some_and(|q| q.y.abs() > 20.0),
-        "at the far end of the first row: {:?}",
-        e.place()
-    );
+    assert!(e.place().is_some_and(|q| q.y.abs() > 20.0), "at the far end of the first row: {:?}", e.place());
     assert!(e.fix_text().is_some());
     // A round pocket: its widest row is 41.6 long.
     let e = refused(&control1(), &opening(p(0.0, 0.0), 3.0), STEP, 0.0);
@@ -50,43 +42,19 @@ fn rows_limit_a_row_longer_than_the_row_before_it_is_over_the_limit() {
     // A stepped slot: 17 wide up to y = 10, then 40 wide. From the row through
     // S upward, the first row above the step is longer than its neighbour; its
     // ends are far from anything cut before: refused at that place, not passed.
-    let r = pocket(
-        poly(&[
-            (-8.5, -30.0),
-            (8.5, -30.0),
-            (8.5, 10.0),
-            (20.0, 10.0),
-            (20.0, 30.0),
-            (-20.0, 30.0),
-            (-20.0, 10.0),
-            (-8.5, 10.0),
-        ]),
-        vec![],
-    );
+    let r = pocket(poly(&[(-8.5, -30.0), (8.5, -30.0), (8.5, 10.0), (20.0, 10.0), (20.0, 30.0), (-20.0, 30.0), (-20.0, 10.0), (-8.5, 10.0)]), vec![]);
     let e = refused(&r, &opening(p(0.0, 0.3), 3.0), STEP, 0.0);
     assert_eq!((e.stage(), e.reason()), (Stage::Guide, LOAD_OVER));
-    assert!(
-        e.place().is_some_and(|q| q.y > 5.0 && q.x.abs() > 4.3),
-        "at the end of the longer row: {:?}",
-        e.place()
-    );
+    assert!(e.place().is_some_and(|q| q.y > 5.0 && q.x.abs() > 4.3), "at the end of the longer row: {:?}", e.place());
     assert!(e.fix_text().is_some());
 }
 
 #[test]
 fn rows_limit_an_opening_outside_the_area_is_refused() {
     let r = slot();
-    for o in [
-        opening(p(30.0, 0.0), 1.0),
-        opening(p(0.0, 0.0), 22.0),
-        opening(p(3.0, 0.0), 3.0),
-    ] {
+    for o in [opening(p(30.0, 0.0), 1.0), opening(p(0.0, 0.0), 22.0), opening(p(3.0, 0.0), 3.0)] {
         let e = refused(&r, &o, STEP, 0.0);
-        assert_eq!(
-            (e.stage(), e.reason()),
-            (Stage::Guide, OPENING_OUTSIDE),
-            "{o:?}"
-        );
+        assert_eq!((e.stage(), e.reason()), (Stage::Guide, OPENING_OUTSIDE), "{o:?}");
         assert!(e.place().is_some());
     }
 }
@@ -105,11 +73,7 @@ fn rows_limit_refuses_a_bad_input_when_it_is_made() {
         (STEP, TOL, f64::INFINITY),
     ] {
         let e = RowsInput::new(step, tol, angle).unwrap_err();
-        assert_eq!(
-            (e.stage(), e.reason()),
-            (Stage::Guide, BAD_ROWS_INPUT),
-            "{step} {tol} {angle}"
-        );
+        assert_eq!((e.stage(), e.reason()), (Stage::Guide, BAD_ROWS_INPUT), "{step} {tol} {angle}");
     }
     assert!(RowsInput::new(1e-9, 1e-9, -720.0).is_ok());
 }
@@ -145,23 +109,12 @@ fn rows_limit_refuses_a_region_that_is_not_an_area() {
 fn rows_limit_a_tolerance_never_counts_as_cleared_stock() {
     for tol in [PLAN_TOL * 1.001, 1.0, 100.0] {
         let big = RowsInput::new(STEP, tol, 0.0).unwrap_err();
-        assert_eq!(
-            (big.stage(), big.reason()),
-            (Stage::Guide, BAD_ROWS_INPUT),
-            "{tol}"
-        );
-        assert!(
-            big.to_string().contains("at most the plan tolerance"),
-            "{big}"
-        );
+        assert_eq!((big.stage(), big.reason()), (Stage::Guide, BAD_ROWS_INPUT), "{tol}");
+        assert!(big.to_string().contains("at most the plan tolerance"), "{big}");
     }
     let (r, o) = (slot(), opening(p(0.0, 0.3), 3.0));
     let v = rows_limit(&r, &o, &RowsInput::new(STEP, PLAN_TOL, 0.0).unwrap()).unwrap();
     assert!(v.postable());
     let fine = rows_limit(&r, &o, &RowsInput::new(STEP, TOL, 0.0).unwrap()).unwrap();
-    assert_eq!(
-        v.out().unwrap().rows().len(),
-        fine.out().unwrap().rows().len(),
-        "no row is dropped for the tolerance"
-    );
+    assert_eq!(v.out().unwrap().rows().len(), fine.out().unwrap().rows().len(), "no row is dropped for the tolerance");
 }

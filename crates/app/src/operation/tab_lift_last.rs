@@ -71,27 +71,10 @@ struct Items {
 impl Judge<'_> {
     fn items(&self) -> Option<Items> {
         let spec = self.avoid.filter(|spec| !spec.is_empty())?;
-        let tool = AvoidSpec {
-            clearance: spec.clearance + AVOID_PAD + self.swell,
-            ..spec.clone()
-        };
+        let tool = AvoidSpec { clearance: spec.clearance + AVOID_PAD + self.swell, ..spec.clone() };
         let housing = self.spindle.map(|(radius, flute_len)| {
-            let one = ToolGeom {
-                radius,
-                nose_radius: 0.0,
-                flute_len,
-                shank_radius: 0.0,
-                shank_len: 0.0,
-                holder_radius: 0.0,
-                holder_len: 0.0,
-            };
-            (
-                AvoidSpec {
-                    cutter: Cutter::flat(&one),
-                    ..tool.clone()
-                },
-                self.tool.1.top,
-            )
+            let one = ToolGeom { radius, nose_radius: 0.0, flute_len, shank_radius: 0.0, shank_len: 0.0, holder_radius: 0.0, holder_len: 0.0 };
+            (AvoidSpec { cutter: Cutter::flat(&one), ..tool.clone() }, self.tool.1.top)
         });
         Some(Items { tool, housing })
     }
@@ -103,42 +86,20 @@ impl Judge<'_> {
             return true;
         }
         let own = Toolpath::new(moves.to_vec());
-        let world = self
-            .frame
-            .map_or_else(|| own.clone(), |f| f.world_path(&own, ARC_FIT_TOL));
-        let near = |spec: &AvoidSpec, by: Point3, up: f64| {
-            spec.hits_named(&moved(&own, by, up), AVOID_VERIFY_TOL)
-                .map_or(true, |hits| !hits.is_empty())
-        };
+        let world = self.frame.map_or_else(|| own.clone(), |f| f.world_path(&own, ARC_FIT_TOL));
+        let near = |spec: &AvoidSpec, by: Point3, up: f64| spec.hits_named(&moved(&own, by, up), AVOID_VERIFY_TOL).map_or(true, |hits| !hits.is_empty());
         // The own place is read first, also where it is off: a later step reads that place, and would
         // lay a link there. A copy at the own place is the same place, and is judged once.
-        let (here, copies) = (
-            [0.0; 3],
-            self.places
-                .iter()
-                .filter(|c| c.iter().any(|v| v.abs() > SAME)),
-        );
+        let (here, copies) = ([0.0; 3], self.places.iter().filter(|c| c.iter().any(|v| v.abs() > SAME)));
         self.unread
             || std::iter::once(&here).chain(copies).any(|&[x, y, z]| {
                 camcraft_motion::cancel::check_inner().is_err() || {
                     let by = Point3::new(x, y, z);
-                    !crate::fixture_struck::swollen_hits(
-                        &moved(&world, by, 0.0),
-                        self.tool,
-                        &self.wh,
-                        self.spindle,
-                        self.meshes,
-                        self.swell,
-                    )
-                    .is_empty()
+                    !crate::fixture_struck::swollen_hits(&moved(&world, by, 0.0), self.tool, &self.wh, self.spindle, self.meshes, self.swell).is_empty()
                         || items.is_some_and(|items| {
                             // The items stand in the frame of the path, and there the tool is upright.
                             let by = self.frame.map_or(by, |f| f.dir_to_local(by));
-                            near(&items.tool, by, 0.0)
-                                || items
-                                    .housing
-                                    .as_ref()
-                                    .is_some_and(|(spec, up)| near(spec, by, *up))
+                            near(&items.tool, by, 0.0) || items.housing.as_ref().is_some_and(|(spec, up)| near(spec, by, *up))
                         })
                 }
             })
@@ -148,25 +109,11 @@ impl Judge<'_> {
 /// The path shifted by `by` and then up by `up`.
 fn moved(path: &Toolpath, by: Point3, up: f64) -> Toolpath {
     let to = |p: Point3| Point3::new(p.x + by.x, p.y + by.y, p.z + by.z + up);
-    Toolpath::new(
-        path.moves
-            .iter()
-            .map(|m| Move {
-                from: to(m.from),
-                to: to(m.to),
-                ..*m
-            })
-            .collect(),
-    )
+    Toolpath::new(path.moves.iter().map(|m| Move { from: to(m.from), to: to(m.to), ..*m }).collect())
 }
 
 /// `path` with its rapids beside the tabbed levels raised.
-pub(super) fn last(
-    mut path: Toolpath,
-    lift: TabLift,
-    judge: &Judge<'_>,
-    z_ceiling: Option<f64>,
-) -> Toolpath {
+pub(super) fn last(mut path: Toolpath, lift: TabLift, judge: &Judge<'_>, z_ceiling: Option<f64>) -> Toolpath {
     let items = judge.items();
     if let Some(spec) = judge.avoid.filter(|_| judge.frame.is_none()) {
         // The links over the items come first. The verification lays them once
@@ -178,23 +125,12 @@ pub(super) fn last(
     let had_left = path.notes.iter().any(|n| n == TAB_LIFT_LEFT);
     let raised = lift.raise(&mut path, |moves| judge.hits(moves, items.as_ref()));
     // Only where the limit kept a rapid low: with more copies than the limit each rapid that could rise stays, and `raise` says so.
-    if judge.places.len() > MOST_PLACES
-        && !had_left
-        && path.notes.iter().any(|n| n == TAB_LIFT_LEFT)
-    {
+    if judge.places.len() > MOST_PLACES && !had_left && path.notes.iter().any(|n| n == TAB_LIFT_LEFT) {
         path.notes.push(TOO_MANY_PLACES.into());
     }
     // The note of a link over a fixture names the height of that link.
-    if raised > 0
-        && path
-            .notes
-            .iter()
-            .any(|n| n.starts_with("fixture: ") && n.contains("raised over the workholding"))
-    {
-        path.notes.push(format!(
-            "tabs: {raised} rapid(s) beside the tabbed levels cross at Z {:.3}, over the stock",
-            lift.plane()
-        ));
+    if raised > 0 && path.notes.iter().any(|n| n.starts_with("fixture: ") && n.contains("raised over the workholding")) {
+        path.notes.push(format!("tabs: {raised} rapid(s) beside the tabbed levels cross at Z {:.3}, over the stock", lift.plane()));
     }
     path
 }
@@ -210,24 +146,10 @@ mod tests {
         let flat = seed_params(OpType::Contour.ordinal());
         let mut posed = flat.clone();
         if let OpParams::Contour { tilt, .. } = &mut posed {
-            *tilt = Some(Tilt {
-                basis_version: 1,
-                a_deg: 90.0,
-                b_deg: 0.0,
-                origin: [0.0; 3],
-            });
+            *tilt = Some(Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] });
         }
-        let axis = |rotary, turns| AxisLimits {
-            rotary,
-            turns_part: turns,
-            ..Default::default()
-        };
-        for (axes, turns) in [
-            (vec![axis(true, Some(true))], true),
-            (vec![axis(true, None)], true),
-            (vec![axis(false, None), axis(true, Some(false))], false),
-            (vec![], false),
-        ] {
+        let axis = |rotary, turns| AxisLimits { rotary, turns_part: turns, ..Default::default() };
+        for (axes, turns) in [(vec![axis(true, Some(true))], true), (vec![axis(true, None)], true), (vec![axis(false, None), axis(true, Some(false))], false), (vec![], false)] {
             assert_eq!(turned(&posed, &axes), turns, "{axes:?}");
             assert!(!turned(&flat, &axes));
         }
@@ -240,88 +162,26 @@ mod tests {
         use crate::cl::MoveKind;
         use camcraft_motion::cancel;
         use std::sync::{Arc, atomic::AtomicBool};
-        let geom = ToolGeom {
-            radius: 2.0,
-            nose_radius: 0.0,
-            flute_len: 10.0,
-            shank_radius: 2.0,
-            shank_len: 5.0,
-            holder_radius: 10.0,
-            holder_len: 20.0,
-        };
+        let geom = ToolGeom { radius: 2.0, nose_radius: 0.0, flute_len: 10.0, shank_radius: 2.0, shank_len: 5.0, holder_radius: 10.0, holder_len: 20.0 };
         let holder = HolderStack::cylinder(&geom);
-        let wh = Workholding {
-            turning: &[],
-            fixed: &[],
-            axis: None,
-            a_turn_short: false,
-            chain: None,
-        };
-        let judge = |places: Vec<[f64; 3]>| Judge {
-            tool: (&geom, &holder),
-            wh,
-            spindle: None,
-            meshes: &[],
-            unread: false,
-            avoid: None,
-            frame: None,
-            places,
-            swell: 0.005,
-        };
-        let rapid = [Move::new(
-            MoveKind::Rapid,
-            Point3::new(-30.0, 0.0, 22.0),
-            Point3::new(30.0, 0.0, 22.0),
-            None,
-        )];
+        let wh = Workholding { turning: &[], fixed: &[], axis: None, a_turn_short: false, chain: None };
+        let judge = |places: Vec<[f64; 3]>| Judge { tool: (&geom, &holder), wh, spindle: None, meshes: &[], unread: false, avoid: None, frame: None, places, swell: 0.005 };
+        let rapid = [Move::new(MoveKind::Rapid, Point3::new(-30.0, 0.0, 22.0), Point3::new(30.0, 0.0, 22.0), None)];
         let points = |places: Vec<[f64; 3]>| {
             let before = cancel::inner_points_reached();
-            assert!(
-                !judge(places).hits(&rapid, None),
-                "nothing stands in the way"
-            );
+            assert!(!judge(places).hits(&rapid, None), "nothing stands in the way");
             cancel::inner_points_reached().wrapping_sub(before)
         };
         assert_eq!(points(vec![]), 1, "the own place alone");
-        assert_eq!(
-            points(vec![[0.0; 3]]),
-            1,
-            "copy 1 at the own place is the own place"
-        );
-        assert_eq!(
-            points(vec![[0.0; 3], [400.0, 0.0, 0.0]]),
-            2,
-            "the own place once, and copy 2"
-        );
-        assert_eq!(
-            points(vec![[400.0, 0.0, 0.0]]),
-            2,
-            "copy 1 off: the own place is read too"
-        );
-        let many = |n: usize| {
-            (1..=n)
-                .map(|i| [i as f64 * 400.0, 0.0, 0.0])
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            points(many(MOST_PLACES)),
-            MOST_PLACES as u64 + 1,
-            "256 copies are judged one by one"
-        );
+        assert_eq!(points(vec![[0.0; 3]]), 1, "copy 1 at the own place is the own place");
+        assert_eq!(points(vec![[0.0; 3], [400.0, 0.0, 0.0]]), 2, "the own place once, and copy 2");
+        assert_eq!(points(vec![[400.0, 0.0, 0.0]]), 2, "copy 1 off: the own place is read too");
+        let many = |n: usize| (1..=n).map(|i| [i as f64 * 400.0, 0.0, 0.0]).collect::<Vec<_>>();
+        assert_eq!(points(many(MOST_PLACES)), MOST_PLACES as u64 + 1, "256 copies are judged one by one");
         let before = cancel::inner_points_reached();
-        assert!(
-            judge(many(MOST_PLACES + 1)).hits(&rapid, None),
-            "more than 256: the rapid stays low"
-        );
-        assert_eq!(
-            cancel::inner_points_reached(),
-            before,
-            "and nothing is judged"
-        );
+        assert!(judge(many(MOST_PLACES + 1)).hits(&rapid, None), "more than 256: the rapid stays low");
+        assert_eq!(cancel::inner_points_reached(), before, "and nothing is judged");
         let _stop = cancel::Scope::install(Arc::new(AtomicBool::new(true)));
-        assert!(
-            judge(vec![[400.0, 0.0, 0.0]]).hits(&rapid, None),
-            "a stopped job raises nothing"
-        );
+        assert!(judge(vec![[400.0, 0.0, 0.0]]).hits(&rapid, None), "a stopped job raises nothing");
     }
 }

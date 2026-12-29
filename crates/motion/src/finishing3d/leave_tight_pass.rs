@@ -33,22 +33,12 @@ impl Pass {
                 if !n.is_finite() {
                     return None;
                 }
-                let at = |k: f64| {
-                    Point3::new(
-                        a.x + (b.x - a.x) * k / n,
-                        a.y + (b.y - a.y) * k / n,
-                        a.z + (b.z - a.z) * k / n,
-                    )
-                };
+                let at = |k: f64| Point3::new(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, a.z + (b.z - a.z) * k / n);
                 pieces.extend((0..n as usize).map(|k| (at(k as f64), at(k as f64 + 1.0))));
             }
         }
         let cells = Bins::of(&pieces, reach)?;
-        Some(Self {
-            cells,
-            pieces,
-            longest: r,
-        })
+        Some(Self { cells, pieces, longest: r })
     }
 
     /// What the pass keeps on `q`: the distance from `q` to the nearest ball
@@ -67,10 +57,7 @@ impl Pass {
         let (nx, ny) = (b.nx as i64, b.ny as i64);
         // The first ring that meets the grid, and the last.
         let outside = |c: i64, n: i64| (-c).max(c - (n - 1)).max(0);
-        let (first, last) = (
-            outside(ci, nx).max(outside(cj, ny)),
-            ci.max(nx - 1 - ci).max(cj.max(ny - 1 - cj)),
-        );
+        let (first, last) = (outside(ci, nx).max(outside(cj, ny)), ci.max(nx - 1 - ci).max(cj.max(ny - 1 - cj)));
         let mut best = f64::INFINITY;
         for k in first..=last {
             for j in (cj - k).max(0)..=(cj + k).min(ny - 1) {
@@ -79,9 +66,7 @@ impl Pass {
                 while i <= (ci + k).min(nx - 1) {
                     if whole || (i - ci).abs() == k {
                         for &p in b.lists.get((j * nx + i) as usize).into_iter().flatten() {
-                            let Some(&(a, c)) = self.pieces.get(p as usize) else {
-                                continue;
-                            };
+                            let Some(&(a, c)) = self.pieces.get(p as usize) else { continue };
                             best = best.min(dist(nearest_on(q, a, c), q) - r);
                         }
                         i += 1;
@@ -117,21 +102,9 @@ impl Bins {
         let cell = cell.max((x1 - x0).max(y1 - y0) / 1024.0);
         let count = |w: f64| (w / cell).floor() as usize + 1;
         let (nx, ny) = (count(x1 - x0), count(y1 - y0));
-        let mut bins = Self {
-            x0,
-            y0,
-            x1,
-            y1,
-            cell,
-            nx,
-            ny,
-            lists: vec![Vec::new(); nx * ny],
-        };
+        let mut bins = Self { x0, y0, x1, y1, cell, nx, ny, lists: vec![Vec::new(); nx * ny] };
         for (i, (a, b)) in pieces.iter().enumerate() {
-            let (ci, cj) = (
-                bins.signed((a.x + b.x) * 0.5 - x0),
-                bins.signed((a.y + b.y) * 0.5 - y0),
-            );
+            let (ci, cj) = (bins.signed((a.x + b.x) * 0.5 - x0), bins.signed((a.y + b.y) * 0.5 - y0));
             let k = cj.clamp(0, ny as i64 - 1) as usize * nx + ci.clamp(0, nx as i64 - 1) as usize;
             if let (Some(list), Ok(i)) = (bins.lists.get_mut(k), u32::try_from(i)) {
                 list.push(i);
@@ -150,66 +123,30 @@ impl Bins {
 /// column's highest point with the sky normal of its facet.
 pub(super) fn columns(facets: &[Triangle], pass: &Pass, r: f64) -> Vec<(Point3, Point3)> {
     let b = &pass.cells;
-    let Some((mx0, my0, mx1, my1)) = extent(facets.iter().flat_map(|t| [&t.a, &t.b, &t.c])) else {
-        return Vec::new();
-    };
-    let (x0, y0, x1, y1) = (
-        mx0.max(b.x0 - r),
-        my0.max(b.y0 - r),
-        mx1.min(b.x1 + r),
-        my1.min(b.y1 + r),
-    );
+    let Some((mx0, my0, mx1, my1)) = extent(facets.iter().flat_map(|t| [&t.a, &t.b, &t.c])) else { return Vec::new() };
+    let (x0, y0, x1, y1) = (mx0.max(b.x0 - r), my0.max(b.y0 - r), mx1.min(b.x1 + r), my1.min(b.y1 + r));
     if !(x0 < x1 && y0 < y1) {
         return Vec::new();
     }
     let h = (r * 0.25).max(((x1 - x0) * (y1 - y0) / MAX_COLUMNS).sqrt());
-    let (nx, ny) = (
-        ((x1 - x0) / h).ceil() as usize,
-        ((y1 - y0) / h).ceil() as usize,
-    );
+    let (nx, ny) = (((x1 - x0) / h).ceil() as usize, ((y1 - y0) / h).ceil() as usize);
     let mut out: Vec<Option<(Point3, Point3)>> = vec![None; nx * ny];
     // The columns stand in the middle of their cells.
-    let span = |lo: f64, hi: f64, o: f64, n: usize| {
-        (
-            ((lo - o) / h - 0.5).ceil().max(0.0) as usize,
-            (((hi - o) / h - 0.5).floor() + 1.0).clamp(0.0, n as f64) as usize,
-        )
-    };
+    let span = |lo: f64, hi: f64, o: f64, n: usize| (((lo - o) / h - 0.5).ceil().max(0.0) as usize, (((hi - o) / h - 0.5).floor() + 1.0).clamp(0.0, n as f64) as usize);
     for t in facets {
         let n = t.normal();
-        let n = if n.z < 0.0 {
-            Point3::new(-n.x, -n.y, -n.z)
-        } else {
-            n
-        };
+        let n = if n.z < 0.0 { Point3::new(-n.x, -n.y, -n.z) } else { n };
         if !(n.is_finite() && n.z > 1.0e-6) {
             continue; // a wall has no column of its own
         }
         let edges = [(t.a, t.b), (t.b, t.c), (t.c, t.a)];
-        let turn = if (t.b.x - t.a.x) * (t.c.y - t.a.y) >= (t.b.y - t.a.y) * (t.c.x - t.a.x) {
-            1.0
-        } else {
-            -1.0
-        };
-        let (i0, i1) = span(
-            t.a.x.min(t.b.x).min(t.c.x),
-            t.a.x.max(t.b.x).max(t.c.x),
-            x0,
-            nx,
-        );
-        let (j0, j1) = span(
-            t.a.y.min(t.b.y).min(t.c.y),
-            t.a.y.max(t.b.y).max(t.c.y),
-            y0,
-            ny,
-        );
+        let turn = if (t.b.x - t.a.x) * (t.c.y - t.a.y) >= (t.b.y - t.a.y) * (t.c.x - t.a.x) { 1.0 } else { -1.0 };
+        let (i0, i1) = span(t.a.x.min(t.b.x).min(t.c.x), t.a.x.max(t.b.x).max(t.c.x), x0, nx);
+        let (j0, j1) = span(t.a.y.min(t.b.y).min(t.c.y), t.a.y.max(t.b.y).max(t.c.y), y0, ny);
         for j in j0..j1 {
             for i in i0..i1 {
                 let (x, y) = (x0 + (i as f64 + 0.5) * h, y0 + (j as f64 + 0.5) * h);
-                if edges
-                    .iter()
-                    .any(|(p, q)| turn * ((q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x)) < 0.0)
-                {
+                if edges.iter().any(|(p, q)| turn * ((q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x)) < 0.0) {
                     continue;
                 }
                 let z = t.a.z - (n.x * (x - t.a.x) + n.y * (y - t.a.y)) / n.z;
@@ -226,12 +163,7 @@ pub(super) fn columns(facets: &[Triangle], pass: &Pass, r: f64) -> Vec<(Point3, 
 
 /// The XY box of the points; `None` for no point, or one that is no number.
 pub(super) fn extent<'a>(points: impl Iterator<Item = &'a Point3>) -> Option<(f64, f64, f64, f64)> {
-    let mut b = (
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    );
+    let mut b = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for p in points {
         if !p.is_finite() {
             return None;
@@ -250,10 +182,6 @@ pub(super) fn dist(a: Point3, b: Point3) -> f64 {
 pub(super) fn nearest_on(q: Point3, a: Point3, b: Point3) -> Point3 {
     let (dx, dy, dz) = (b.x - a.x, b.y - a.y, b.z - a.z);
     let l2 = dx * dx + dy * dy + dz * dz;
-    let t = if l2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy + (q.z - a.z) * dz) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy + (q.z - a.z) * dz) / l2).clamp(0.0, 1.0) } else { 0.0 };
     Point3::new(a.x + dx * t, a.y + dy * t, a.z + dz * t)
 }

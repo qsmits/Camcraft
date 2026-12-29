@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use super::{STOCK, TOOLS, at, check, program, text, tmp, tree_mch};
+use super::{at, check, program, text, tmp, tree_mch, STOCK, TOOLS};
 
 const PASS: &str = "PASS        machine model: 5 moves: the spindle side clears the work side (judged on a generated model)";
 const NO_SPINDLE: &str = "NOT JUDGED  machine model: <mch>: part head has no spindle body: the spindle is not judged against the work side";
@@ -21,11 +21,7 @@ const SPINDLE_SIZE: &str = r#", "body_diameter": 100.0, "body_length": 150.0"#;
 /// `vmc-tree.mch` without `fact`, as a machine file named `name`.
 fn without(name: &str, fact: &str) -> String {
     let mch = std::fs::read_to_string(tree_mch()).expect("the fixture reads");
-    assert_eq!(
-        mch.matches(fact).count(),
-        1,
-        "the fact of the fixture: {fact}"
-    );
+    assert_eq!(mch.matches(fact).count(), 1, "the fact of the fixture: {fact}");
     tmp(name, &mch.replace(fact, ""))
 }
 
@@ -33,42 +29,13 @@ fn without(name: &str, fact: &str) -> String {
 /// the exit code, the report, and the lines of the machine model check with
 /// the name of the file as `<mch>`.
 fn run(mch: &str, wcs: &str) -> (Option<i32>, String, Vec<String>) {
-    let name = Path::new(mch)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .expect("a file name")
-        .to_owned();
-    let (nc, post) = (
-        tmp(&format!("{name}.nc"), &program("")),
-        at("assets/posts/fanuc.cps"),
-    );
-    let o = check(&[
-        &nc,
-        "--post",
-        &post,
-        "--machine",
-        mch,
-        "--stock",
-        STOCK,
-        "--tools",
-        TOOLS,
-        "--wcs",
-        wcs,
-        "--start",
-        "-30,0,100",
-    ]);
+    let name = Path::new(mch).file_name().and_then(|n| n.to_str()).expect("a file name").to_owned();
+    let (nc, post) = (tmp(&format!("{name}.nc"), &program("")), at("assets/posts/fanuc.cps"));
+    let o = check(&[&nc, "--post", &post, "--machine", mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", wcs, "--start", "-30,0,100"]);
     let out = text(&o);
     // The label of a line is 12 characters. A note of the model judges nothing.
-    let of_check = |l: &&str| {
-        !l.starts_with("note")
-            && l.get(12..)
-                .is_some_and(|rest| rest.starts_with("machine model: "))
-    };
-    let lines = out
-        .lines()
-        .filter(of_check)
-        .map(|l| l.replace(&format!("{name}: "), "<mch>: "))
-        .collect();
+    let of_check = |l: &&str| !l.starts_with("note") && l.get(12..).is_some_and(|rest| rest.starts_with("machine model: "));
+    let lines = out.lines().filter(of_check).map(|l| l.replace(&format!("{name}: "), "<mch>: ")).collect();
     (o.status.code(), out, lines)
 }
 
@@ -84,10 +51,7 @@ fn a_head_with_no_spindle_size_is_named_and_the_check_does_not_pass() {
 
 #[test]
 fn a_slide_with_no_travel_and_the_table_that_it_sizes_are_named() {
-    let mch = without(
-        "bodies-no-x.mch",
-        r#" "travel": { "min": -300.0, "max": 300.0 },"#,
-    );
+    let mch = without("bodies-no-x.mch", r#" "travel": { "min": -300.0, "max": 300.0 },"#);
     let (code, out, lines) = run(&mch, "G54=0,0,50");
     let want = [
         "NOT JUDGED  machine model: <mch>: part base has no body: the spindle side is not judged against it",
@@ -107,10 +71,7 @@ fn a_model_with_a_body_on_each_part_passes() {
             "tool_station": { "max_tool_length": 100.0, "max_tool_diameter": 20.0 }"#;
     let (_, out, lines) = run(&without("bodies-no-station.mch", station), "G54=0,0,50");
     assert_eq!(lines, [PASS], "{out}");
-    assert!(
-        out.contains("no body is generated for the tool envelope"),
-        "{out}"
-    );
+    assert!(out.contains("no body is generated for the tool envelope"), "{out}");
 }
 
 #[test]
@@ -121,11 +82,7 @@ fn a_hit_between_two_bodies_that_the_model_has_fails_as_before() {
     let (code, out, lines) = run(&mch, "G54=0,0,-220");
     assert_eq!(code, Some(2), "{out}");
     // The five FAIL lines are those of the check before #9517, to the letter.
-    let hit = |line: u8, at: &str| {
-        format!(
-            "FAIL        machine model: line {line}: the slide body of part z meets part x at machine {at} (judged on a generated model)"
-        )
-    };
+    let hit = |line: u8, at: &str| format!("FAIL        machine model: line {line}: the slide body of part z meets part x at machine {at} (judged on a generated model)");
     let want = [
         NO_SPINDLE.to_owned(),
         hit(8, "X-30.000 Y0.000 Z-100.010"),
@@ -142,10 +99,7 @@ fn a_rotary_part_has_no_body_and_is_named() {
     // A rotary part states an angle and no length, so the generated model
     // never has its body. This shipped file states no spindle size either.
     let (code, out, lines) = run(&at("assets/machines/haas-vf2-hrt210.mch"), "G54=0,0,200");
-    let want = [
-        "NOT JUDGED  machine model: <mch>: part hrt210 has no body: the spindle side is not judged against it",
-        NO_SPINDLE,
-    ];
+    let want = ["NOT JUDGED  machine model: <mch>: part hrt210 has no body: the spindle side is not judged against it", NO_SPINDLE];
     assert_eq!(lines, want, "{out}");
     assert_eq!(code, Some(3), "{out}");
 }

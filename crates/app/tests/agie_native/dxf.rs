@@ -37,20 +37,13 @@ pub(super) fn setup(stem: &str, hole: [&str; 2]) -> String {
 fn a_translated_and_rotated_racetrack_posts_two_exact_g03_caps() {
     let dir = tempfile::tempdir().unwrap();
     let output = run(dir.path(), SCRIPT, DXF);
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let job = dir.path().join("RACE20");
     assert_eq!(
         fs::read(job.join("RACE20.ISO")).unwrap(),
         include_bytes!("../golden/nc/agie-native/RACE20.ISO").as_slice()
     );
-    assert_eq!(
-        fs::read_to_string(job.join("RACE20.SBL")).unwrap(),
-        setup("RACE20", ["2.000", "-16.000"])
-    );
+    assert_eq!(fs::read_to_string(job.join("RACE20.SBL")).unwrap(), setup("RACE20", ["2.000", "-16.000"]));
     assert_eq!(
         fs::read_to_string(job.join("RACE20.SBR")).unwrap(),
         "AGIE.USING_RACE20.ISO IMPORT RACE20.ISO;\r\n"
@@ -62,20 +55,13 @@ fn a_circle_starts_at_its_radial_seam_and_keeps_the_setup_of_the_checked_punch()
     let dir = tempfile::tempdir().unwrap();
     let script = CIRCLE_SCRIPT.replace("circle-punch", "racetrack");
     let output = run(dir.path(), &script, CIRCLE_DXF);
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let job = dir.path().join("CIRCLE20");
     assert_eq!(
         fs::read(job.join("CIRCLE20.ISO")).unwrap(),
         include_bytes!("../golden/nc/agie-native/CIRCLE20.ISO").as_slice()
     );
-    assert_eq!(
-        fs::read_to_string(job.join("CIRCLE20.SBL")).unwrap(),
-        setup("CIRCLE20", ["-17.000", "0.000"])
-    );
+    assert_eq!(fs::read_to_string(job.join("CIRCLE20.SBL")).unwrap(), setup("CIRCLE20", ["-17.000", "0.000"]));
 }
 
 /// The drawing with an unselected R0.05 circle on a later layer. Placed, its
@@ -101,11 +87,7 @@ fn other_drawing_geometry_must_clear_the_native_rough_pass_and_wire() {
     // At X20.45..20.55 it clears the native envelope too.
     let dir = tempfile::tempdir().unwrap();
     let output = run(dir.path(), SCRIPT, &with_mark(-18.5));
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 }
 
 #[test]
@@ -123,25 +105,14 @@ fn a_moved_open_tall_or_misplaced_racetrack_publishes_nothing() {
     for (script, drawing, why) in [
         (first_chain, open, "is open"),
         (moved, DXF.to_owned(), "inputs moved since generation"),
-        (
-            SCRIPT.replace("position: [2, 1]", "position: [38, 1]"),
-            DXF.into(),
-            "inside the box stock",
-        ),
-        (
-            SCRIPT.replace("[2, -16]", "[2, 1]"),
-            DXF.into(),
-            "lies inside the profile",
-        ),
+        (SCRIPT.replace("position: [2, 1]", "position: [38, 1]"), DXF.into(), "inside the box stock"),
+        (SCRIPT.replace("[2, -16]", "[2, 1]"), DXF.into(), "lies inside the profile"),
         (tall, DXF.into(), "qualified 20 mm stock height"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let output = run(dir.path(), &script, &drawing);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            !output.status.success() && stderr.contains(why),
-            "{why}: {stderr}"
-        );
+        assert!(!output.status.success() && stderr.contains(why), "{why}: {stderr}");
         assert!(!dir.path().join("RACE20").exists());
     }
 }
@@ -155,32 +126,17 @@ fn a_nonradial_hole_or_unqualified_circle_radius_publishes_nothing() {
     );
     let radius = |r: &str| CIRCLE_DXF.replace("40\n10\n", &format!("40\n{r}\n"));
     for (s, d, why) in [
-        (
-            script.replace("[-17, 0]", "[-17, 0.001]"),
-            CIRCLE_DXF.to_owned(),
-            "exact horizontal or vertical radius",
-        ),
-        (
-            script.replace("[-17, 0]", "[-12, 0]"),
-            CIRCLE_DXF.to_owned(),
-            "at least 3 mm beyond the circle",
-        ),
+        (script.replace("[-17, 0]", "[-17, 0.001]"), CIRCLE_DXF.to_owned(), "exact horizontal or vertical radius"),
+        (script.replace("[-17, 0]", "[-12, 0]"), CIRCLE_DXF.to_owned(), "at least 3 mm beyond the circle"),
         (script.clone(), radius("0.4"), "from 0.5 to 20 mm"),
-        (
-            moved,
-            CIRCLE_DXF.to_owned(),
-            "inputs moved since generation",
-        ),
+        (moved, CIRCLE_DXF.to_owned(), "inputs moved since generation"),
         (script.clone(), radius("5.99"), "radius from 6 to 15 mm"),
         (script, radius("15.01"), "radius from 6 to 15 mm"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let output = run(dir.path(), &s, &d);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            !output.status.success() && stderr.contains(why),
-            "{why}: {stderr}"
-        );
+        assert!(!output.status.success() && stderr.contains(why), "{why}: {stderr}");
         assert!(!dir.path().join("CIRCLE20").exists());
     }
 }

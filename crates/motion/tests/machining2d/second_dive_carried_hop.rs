@@ -14,9 +14,7 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Link, Links};
-use camcraft_motion::machining2d::{
-    CircularParams, PassStart, PocketParams, PocketStrategy, circular, pocket,
-};
+use camcraft_motion::machining2d::{CircularParams, PassStart, PocketParams, PocketStrategy, circular, pocket};
 
 const TOP: f64 = 6.0;
 const RETRACT: f64 = 8.0;
@@ -25,19 +23,12 @@ const CARRIED: f64 = 10.0;
 const CLEARANCE: f64 = 20.0;
 
 fn area(loops: &[&[(f64, f64)]]) -> Region {
-    let ring = |p: &&[(f64, f64)]| {
-        Loop::new(p.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("ring")
-    };
+    let ring = |p: &&[(f64, f64)]| Loop::new(p.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("ring");
     Region::new(loops.iter().map(ring).collect()).expect("area")
 }
 
 fn links(transition: Option<Entry3D>, material_top: Option<f64>) -> Links {
-    let mut k = Links {
-        level: Link::Clearance,
-        pass: Link::Clearance,
-        transition,
-        ..Links::PLANAR
-    };
+    let mut k = Links { level: Link::Clearance, pass: Link::Clearance, transition, ..Links::PLANAR };
     k.approach.center_cutting = true;
     k.approach.material_top = material_top;
     k
@@ -69,13 +60,7 @@ fn pocket_of(strategy: PocketStrategy, helix_radius: f64, links: Links) -> Pocke
 /// The lowest traverse (a rapid with a run in XY) of a path that takes the
 /// second dive.
 fn lowest_traverse(path: &Toolpath) -> f64 {
-    assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("a second dive at the pass start")),
-        "the case takes the second dive: {:?}",
-        path.notes
-    );
+    assert!(path.notes.iter().any(|n| n.contains("a second dive at the pass start")), "the case takes the second dive: {:?}", path.notes);
     path.moves
         .iter()
         .filter(|m| m.kind == MoveKind::Rapid && (m.from.x != m.to.x || m.from.y != m.to.y))
@@ -87,40 +72,17 @@ fn lowest_traverse(path: &Toolpath) -> f64 {
 /// dive keeps the retract plane.
 fn assert_clears_carried(kind: &str, path: impl Fn(Option<f64>) -> Toolpath) {
     let z = lowest_traverse(&path(Some(CARRIED)));
-    assert!(
-        z >= CARRIED,
-        "{kind}: a traverse at Z {z:.3} is in the stock that stands to Z {CARRIED}"
-    );
+    assert!(z >= CARRIED, "{kind}: a traverse at Z {z:.3} is in the stock that stands to Z {CARRIED}");
     let z = lowest_traverse(&path(None));
-    assert!(
-        (z - RETRACT).abs() < 1e-9,
-        "{kind}: with no carried stock the plane is the retract plane, not Z {z:.3}"
-    );
+    assert!((z - RETRACT).abs() < 1e-9, "{kind}: with no carried stock the plane is the retract plane, not Z {z:.3}");
 }
 
 #[test]
 fn a_zigzag_pocket_crosses_over_carried_stock_to_its_second_dive() {
     // The first row starts in a narrow leg; the helix fits the wide room only.
-    let u = area(&[&[
-        (0.0, 0.0),
-        (6.4, 0.0),
-        (6.4, 24.0),
-        (12.4, 24.0),
-        (12.4, 0.0),
-        (26.4, 0.0),
-        (26.4, 31.0),
-        (0.0, 31.0),
-    ]]);
+    let u = area(&[&[(0.0, 0.0), (6.4, 0.0), (6.4, 24.0), (12.4, 24.0), (12.4, 0.0), (26.4, 0.0), (26.4, 31.0), (0.0, 31.0)]]);
     assert_clears_carried("2D Pocket", |mat| {
-        pocket(
-            &u,
-            &pocket_of(
-                PocketStrategy::Zigzag,
-                1.5,
-                links(Some(Entry3D::Helix), mat),
-            ),
-        )
-        .expect("pocket")
+        pocket(&u, &pocket_of(PocketStrategy::Zigzag, 1.5, links(Some(Entry3D::Helix), mat))).expect("pocket")
     });
 }
 
@@ -131,15 +93,7 @@ fn offset_rings_cross_over_carried_stock_to_their_second_dive() {
         &[(12.4, 11.8), (15.4, 11.8), (15.4, 8.8), (12.4, 8.8)],
     ]);
     assert_clears_carried("2D Offset", |mat| {
-        pocket(
-            &holed,
-            &pocket_of(
-                PocketStrategy::OffsetRings,
-                2.9,
-                links(Some(Entry3D::Helix), mat),
-            ),
-        )
-        .expect("offset")
+        pocket(&holed, &pocket_of(PocketStrategy::OffsetRings, 2.9, links(Some(Entry3D::Helix), mat))).expect("offset")
     });
 }
 

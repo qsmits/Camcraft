@@ -9,10 +9,10 @@ use crate::geometry::Aabb;
 use crate::model;
 use crate::operation::{self, SrcRef};
 use crate::project;
-use crate::script::{Env, api, fnum, inventory};
+use crate::script::{api, fnum, inventory, Env};
 use crate::setup;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 fn aabb(b: &Aabb) -> Value {
     json!({
@@ -90,12 +90,7 @@ fn setups_view(env: &Env) -> Vec<Value> {
 
 /// One operation with its whole definition: what `edit_operation`
 /// patches is `params[<kind key>]`.
-fn op_full(
-    env: &Env,
-    key: &str,
-    e: &flecs_ecs::prelude::Entity,
-    status: operation::OpStatus,
-) -> Value {
+fn op_full(env: &Env, key: &str, e: &flecs_ecs::prelude::Entity, status: operation::OpStatus) -> Value {
     let w = env.session.world();
     let op = model::operation_of(w, e);
     let hold = operation::post_hold(w, e);
@@ -125,9 +120,7 @@ fn op_full(
     }
     // #7051: the cached path's notes (refused entries, uncut flanks), as
     // `generate` answers them; the key is absent when there is none.
-    let notes = model::with_toolpath(w, e, |t| {
-        (!t.path.notes.is_empty()).then(|| t.path.notes.clone())
-    });
+    let notes = model::with_toolpath(w, e, |t| (!t.path.notes.is_empty()).then(|| t.path.notes.clone()));
     if let Some(notes) = notes.flatten() {
         v["notes"] = json!(notes);
     }
@@ -186,23 +179,18 @@ pub(super) fn get_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
         .collect();
     let tools: Vec<Value> = model::named_entities(w)
         .iter()
-        .filter_map(|(n, e)| {
-            model::tool_of(w, e).map(|t| {
-                let mut row = super::tool_number_tools::number_view(env, n);
-                row["definition"] = project::tool_to_json(&t);
-                row["name"] = json!(n);
-                if let Some(o) = row.as_object_mut() {
-                    o.remove("tool");
-                }
-                row["holder"] = super::holders::holder_view(w, n);
-                row
-            })
-        })
+        .filter_map(|(n, e)| model::tool_of(w, e).map(|t| {
+            let mut row = super::tool_number_tools::number_view(env, n);
+            row["definition"] = project::tool_to_json(&t);
+            row["name"] = json!(n);
+            if let Some(o) = row.as_object_mut() {
+                o.remove("tool");
+            }
+            row["holder"] = super::holders::holder_view(w, n);
+            row
+        }))
         .collect();
-    let ops: Vec<Value> = inventory(env)
-        .iter()
-        .map(|(k, e, s)| crate::op_time::with_json(op_full(env, k, e, *s), w, e))
-        .collect();
+    let ops: Vec<Value> = inventory(env).iter().map(|(k, e, s)| crate::op_time::with_json(op_full(env, k, e, *s), w, e)).collect();
     let program_entries: Vec<Value> = crate::program_entry::sequence(w)
         .into_iter()
         .filter_map(|(k, e)| {
@@ -264,17 +252,11 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     super::op_thread_notes::annotate(env, &mut report["operations"]);
     let scope: Vec<String> = report["operations"]
         .as_array()
-        .map(|ops| {
-            ops.iter()
-                .filter_map(|o| o["key"].as_str().map(str::to_owned))
-                .collect()
-        })
+        .map(|ops| ops.iter().filter_map(|o| o["key"].as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
     let mut findings = Vec::new();
     for key in &scope {
-        let Some(e) = model::find_by_name(env.session.world(), key) else {
-            continue;
-        };
+        let Some(e) = model::find_by_name(env.session.world(), key) else { continue };
         let label = model::operation_label(env.session.world(), key, &e);
         // #5855: a suppressed operation is not in the program, so its
         // warnings are shown and block no post.
@@ -289,16 +271,10 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
                     }
                     // #7469: a non-centre-cutting plunge names its tool
                     // and the place of the move, as the post's refusal does; #9342: a holder its copy.
-                    if let crate::verify::Warning::CenterCutPlunge { .. }
-                    | crate::verify::Warning::ShankHit { .. } = w
-                    {
-                        let named = model::operation_of(env.session.world(), &e).and_then(|op| {
-                            model::toolpath_of(env.session.world(), &e)
-                                .map(|cache| operation::plunge_named(w, &op, &cache.path))
-                        });
-                        if let (Some(extra), Some(msg)) =
-                            (named, f.get("message").and_then(Value::as_str))
-                        {
+                    if let crate::verify::Warning::CenterCutPlunge { .. } | crate::verify::Warning::ShankHit { .. } = w {
+                        let named = model::operation_of(env.session.world(), &e)
+                            .and_then(|op| model::toolpath_of(env.session.world(), &e).map(|cache| operation::plunge_named(w, &op, &cache.path)));
+                        if let (Some(extra), Some(msg)) = (named, f.get("message").and_then(Value::as_str)) {
                             f["message"] = json!(format!("{msg}{extra}"));
                         }
                     }
@@ -319,23 +295,12 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     // when it is the one op named - never a guess among several. #5859:
     // `gate_kind` names the clause; none when the two lists disagree.
     if let Some(problems) = report["gate"]["problems"].as_array() {
-        let kinds = report["gate"]["problem_kinds"]
-            .as_array()
-            .filter(|k| k.len() == problems.len());
+        let kinds = report["gate"]["problem_kinds"].as_array().filter(|k| k.len() == problems.len());
         for (i, p) in problems.iter().enumerate() {
             let kind = kinds.and_then(|k| k.get(i)).and_then(Value::as_str);
-            let named = report["gate"]["problem_ops"][i]
-                .as_array()
-                .into_iter()
-                .flatten();
-            let ops: Vec<String> = named
-                .filter_map(|op| op.as_str().map(str::to_owned))
-                .collect();
-            findings.push(crate::posting::gate_finding_of(
-                kind,
-                p.as_str().unwrap_or_default(),
-                &ops,
-            ));
+            let named = report["gate"]["problem_ops"][i].as_array().into_iter().flatten();
+            let ops: Vec<String> = named.filter_map(|op| op.as_str().map(str::to_owned)).collect();
+            findings.push(crate::posting::gate_finding_of(kind, p.as_str().unwrap_or_default(), &ops));
         }
     }
     report["findings"] = Value::Array(findings);
@@ -350,22 +315,10 @@ mod tests {
     #[test]
     fn part_and_stock_rapids_keep_their_kind_message_and_blocking_state() {
         for (warning, kind, message) in [
-            (
-                Warning::RapidInPart { at: 7 },
-                "rapid_in_part",
-                "tool meets the part on rapid move 7",
-            ),
-            (
-                Warning::RapidInStock { at: 7 },
-                "rapid_in_stock",
-                "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)",
-            ),
+            (Warning::RapidInPart { at: 7 }, "rapid_in_part", "tool meets the part on rapid move 7"),
+            (Warning::RapidInStock { at: 7 }, "rapid_in_stock", "rapid move 7 travels through stock (below the clearance plane, or at it below the stock top)"),
             // #5681: law (d4), a face mill's plunge into stock.
-            (
-                Warning::CenterCutPlunge { at: 7 },
-                "center_cut_plunge",
-                "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, a centre-cutting tool, or a pre-drilled hole",
-            ),
+            (Warning::CenterCutPlunge { at: 7 }, "center_cut_plunge", "move 7: a tool that is not centre-cutting plunges into stock that the cuts before it left standing - use a ramp or helix entry, a centre-cutting tool, or a pre-drilled hole"),
         ] {
             let f = finding("op", &warning);
             assert_eq!(f["kind"], kind, "{f}");
@@ -380,14 +333,7 @@ mod tests {
     #[test]
     fn a_pass_start_fallback_keeps_the_strategy_fallback_kind() {
         for cause in [FallbackCause::Adaptive, FallbackCause::PassStart] {
-            let f = finding(
-                "op",
-                &Warning::StrategyFallback {
-                    at: 3,
-                    areas: 1,
-                    cause,
-                },
-            );
+            let f = finding("op", &Warning::StrategyFallback { at: 3, areas: 1, cause });
             assert_eq!(f["kind"], "strategy_fallback", "{f}");
             assert_eq!(f["move"], 3, "{f}");
             assert_eq!(f["blocks_post"], false, "{f}");

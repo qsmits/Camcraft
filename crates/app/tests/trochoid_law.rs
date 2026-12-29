@@ -24,11 +24,9 @@ mod status_word;
 mod pocket_support;
 
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3};
@@ -67,46 +65,20 @@ fn pocket_block() -> Mesh {
 fn job(rotated: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("part", pocket_block()));
     // A box stock stands centred on its place, so pos at the origin
     // puts [-20, 20]^2 over the part and a turn about Z keeps the
     // footprint.
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        rot: pocket_support::stock_turn(rotated),
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 8.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: pocket_support::stock_turn(rotated) };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
     let b = model::stock_world_aabb_for(&world, None).expect("stock box");
     // The oblique turn moves the corners by 20 * sqrt(2) * 1e-6 mm.
-    let (on, on_z) = (
-        |v: f64, want: f64| (v - want).abs() < 1e-4,
-        |v: f64, want: f64| (v - want).abs() < 1e-9,
-    );
+    let (on, on_z) = (|v: f64, want: f64| (v - want).abs() < 1e-4, |v: f64, want: f64| (v - want).abs() < 1e-9);
     assert!(
-        on(b.min.x, -20.0)
-            && on(b.min.y, -20.0)
-            && on_z(b.min.z, 0.0)
-            && on(b.max.x, 20.0)
-            && on(b.max.y, 20.0)
-            && on_z(b.max.z, 8.0),
+        on(b.min.x, -20.0) && on(b.min.y, -20.0) && on_z(b.min.z, 0.0)
+            && on(b.max.x, 20.0) && on(b.max.y, 20.0) && on_z(b.max.z, 8.0),
         "stock at {:?}..{:?}",
         b.min,
         b.max
@@ -125,10 +97,7 @@ fn floor_pick_on(world: &World, on: &str) -> SrcRef {
         .find(|fa| (fa.offset - FLOOR).abs() < 1e-6)
         .map(|fa| fa.id)
         .expect("the floor face");
-    SrcRef::Selection(vec![GeoSel {
-        entity: on.into(),
-        feature: FeatureSel::Face(id),
-    }])
+    SrcRef::Selection(vec![GeoSel { entity: on.into(), feature: FeatureSel::Face(id) }])
 }
 
 /// A 10 mm channel along X from `a` to `b`, cut from the top to `bottom`.
@@ -173,14 +142,8 @@ fn legal() -> OpParams {
 }
 
 fn warnings_of(world: &World, h: &mut History, src: SrcRef, params: OpParams) -> Vec<Warning> {
-    h.execute(
-        world,
-        CreateOperation::new(world, "T1", TOOL, src, params).expect("create"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, "T1").expect("generate"),
-    );
+    h.execute(world, CreateOperation::new(world, "T1", TOOL, src, params).expect("create"));
+    h.execute(world, GenerateOperation::new(world, "T1").expect("generate"));
     let e = model::find_by_name(world, "T1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     assert!(!tp.path.moves.is_empty(), "the loops were generated");
@@ -188,16 +151,11 @@ fn warnings_of(world: &World, h: &mut History, src: SrcRef, params: OpParams) ->
 }
 
 fn gouges(w: &[Warning]) -> usize {
-    w.iter()
-        .filter(|w| matches!(w, Warning::Gouge { .. }))
-        .count()
+    w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count()
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft-trochoid-law-{tag}-{}.nc",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft-trochoid-law-{tag}-{}.nc", std::process::id()))
 }
 
 /// The post is refused, and nothing is written. `by_op`: the refusal
@@ -210,14 +168,8 @@ fn assert_post_refused(world: &World, tag: &str, by_op: bool) {
     assert!(err.contains("post blocked"), "{tag}: {err}");
     if by_op {
         // Held by the operation's own gouge, not only by the program sim.
-        assert!(
-            err.contains("T1: move") && err.contains("cuts past the finish surface"),
-            "{tag}: {err}"
-        );
-        assert!(
-            pocket_support::oblique_refused(world),
-            "{tag}: the device holds: the program sim does not judge this stock"
-        );
+        assert!(err.contains("T1: move") && err.contains("cuts past the finish surface"), "{tag}: {err}");
+        assert!(pocket_support::oblique_refused(world), "{tag}: the device holds: the program sim does not judge this stock");
     }
     assert!(!out.exists(), "{tag}: blocked output is never written");
 }
@@ -231,16 +183,8 @@ fn a_whole_model_trochoid_through_the_pocket_wall_gouges_and_never_posts() {
     // and posted).
     for rotated in [false, true] {
         let (world, mut h) = job(rotated);
-        let warns = warnings_of(
-            &world,
-            &mut h,
-            SrcRef::Entity("part".into()),
-            through_wall(),
-        );
-        assert!(
-            gouges(&warns) > 0,
-            "the wall is convicted on the op (rotated {rotated}): {warns:?}"
-        );
+        let warns = warnings_of(&world, &mut h, SrcRef::Entity("part".into()), through_wall());
+        assert!(gouges(&warns) > 0, "the wall is convicted on the op (rotated {rotated}): {warns:?}");
         assert_post_refused(&world, &format!("wall-{rotated}"), rotated);
     }
 }
@@ -252,10 +196,7 @@ fn a_whole_model_trochoid_under_the_floor_gouges_and_never_posts_where_the_sim_c
     for rotated in [true, false] {
         let (world, mut h) = job(rotated);
         let warns = warnings_of(&world, &mut h, SrcRef::Entity("part".into()), under_floor());
-        assert!(
-            gouges(&warns) > 0,
-            "the floor is convicted on the op (rotated {rotated}): {warns:?}"
-        );
+        assert!(gouges(&warns) > 0, "the floor is convicted on the op (rotated {rotated}): {warns:?}");
         // Aligned, the program sim also sees the 3 mm and its clause
         // leads the refusal; turned, only the op's gouge holds it.
         assert_post_refused(&world, &format!("floor-{rotated}"), rotated);
@@ -269,10 +210,7 @@ fn a_picked_trochoid_that_fits_its_floor_but_sinks_under_it_never_posts() {
     let (world, mut h) = job(true);
     let src = floor_pick_on(&world, "part");
     let warns = warnings_of(&world, &mut h, src, under_floor());
-    assert!(
-        gouges(&warns) > 0,
-        "the picked floor is convicted on the op: {warns:?}"
-    );
+    assert!(gouges(&warns) > 0, "the picked floor is convicted on the op: {warns:?}");
     assert_post_refused(&world, "picked-floor", true);
 }
 
@@ -281,11 +219,7 @@ fn a_trochoid_inside_the_pocket_at_its_floor_stays_clean_and_posts() {
     for rotated in [false, true] {
         let (world, mut h) = job(rotated);
         let warns = warnings_of(&world, &mut h, SrcRef::Entity("part".into()), legal());
-        assert_eq!(
-            gouges(&warns),
-            0,
-            "a legal slot is not convicted (rotated {rotated}): {warns:?}"
-        );
+        assert_eq!(gouges(&warns), 0, "a legal slot is not convicted (rotated {rotated}): {warns:?}");
         let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
         assert!(blocking.is_empty(), "rotated {rotated}: {blocking:?}");
         if !rotated {
@@ -306,27 +240,10 @@ fn a_trochoid_on_the_stock_answers_for_the_part() {
     // against the stock's own solid.
     for whole in [true, false] {
         let (world, mut h) = job(false);
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::FromModel {
-                    source: "part".into(),
-                },
-                Location::default(),
-            )
-            .expect("stock"),
-        );
-        let src = if whole {
-            SrcRef::Stock
-        } else {
-            floor_pick_on(&world, STOCK_NAME)
-        };
+        h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "part".into() }, Location::default()).expect("stock"));
+        let src = if whole { SrcRef::Stock } else { floor_pick_on(&world, STOCK_NAME) };
         let warns = warnings_of(&world, &mut h, src, under_floor());
-        assert!(
-            gouges(&warns) > 0,
-            "the part in the stock is kept (whole {whole}): {warns:?}"
-        );
+        assert!(gouges(&warns) > 0, "the part in the stock is kept (whole {whole}): {warns:?}");
     }
 }
 
@@ -338,49 +255,26 @@ fn call(s: &mut Server, id: &mut i64, name: &str, args: Value) -> Value {
         "params": { "name": name, "arguments": args } });
     let reply = s.handle(&msg).expect("a request gets a response");
     let result = &reply["result"];
-    assert_ne!(
-        result["isError"],
-        json!(true),
-        "{name} refused: {}",
-        result["content"][0]["text"]
-    );
+    assert_ne!(result["isError"], json!(true), "{name} refused: {}", result["content"][0]["text"]);
     result["structuredContent"].clone()
 }
 
 /// The pocket job over MCP: a whole-model Trochoidal slot from `a` to `b`
 /// cut to `bottom`; verify's reply.
 fn mcp_verify(tag: &str, a: f64, b: f64, bottom: f64) -> Value {
-    let dir = std::env::temp_dir().join(format!(
-        "camcraft-trochoid-law-{tag}-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("camcraft-trochoid-law-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stl = dir.join("part.stl");
     pocket_support::write_stl(&pocket_block(), &stl);
     let (mut s, mut id) = (Server::new(), 0);
     let _ = s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {} }));
-    call(
-        &mut s,
-        &mut id,
-        "import_model",
-        json!({ "name": "part", "path": stl.display().to_string() }),
-    );
-    call(
-        &mut s,
-        &mut id,
-        "set_stock",
-        json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 8.0 } }),
-    );
+    call(&mut s, &mut id, "import_model", json!({ "name": "part", "path": stl.display().to_string() }));
+    call(&mut s, &mut id, "set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 8.0 } }));
     call(&mut s, &mut id, "add_tool", json!({ "catalog": TOOL }));
     let params = json!({ "a": [a, 0.0], "b": [b, 0.0], "width": 10.0, "stock_to_leave": 0.0,
         "top_z": 8.0, "bottom_z": bottom, "stepdown": 4.0 });
-    call(
-        &mut s,
-        &mut id,
-        "add_operation",
-        json!({ "kind": "Trochoidal slot", "tool": TOOL, "source": "part", "name": "T1", "params": params }),
-    );
+    call(&mut s, &mut id, "add_operation", json!({ "kind": "Trochoidal slot", "tool": TOOL, "source": "part", "name": "T1", "params": params }));
     let g = call(&mut s, &mut id, "generate", json!({}));
     let ver = call(&mut s, &mut id, "verify", json!({}));
     status_word::assert_word(&g["generated"][0], &ver);
@@ -390,24 +284,15 @@ fn mcp_verify(tag: &str, a: f64, b: f64, bottom: f64) -> Value {
 
 /// The operation's own blocking gouge findings (not the program gate's).
 fn op_gouges(ver: &Value) -> usize {
-    ver["findings"].as_array().map_or(0, |f| {
-        f.iter()
-            .filter(|x| {
-                x["kind"] == json!("gouge")
-                    && x["op"] == json!("T1")
-                    && x["blocks_post"] == json!(true)
-            })
-            .count()
-    })
+    ver["findings"]
+        .as_array()
+        .map_or(0, |f| f.iter().filter(|x| x["kind"] == json!("gouge") && x["op"] == json!("T1") && x["blocks_post"] == json!(true)).count())
 }
 
 #[test]
 fn over_mcp_the_whole_model_trochoid_is_judged_the_same() {
     let wall = mcp_verify("wall", 4.0, 20.0, FLOOR);
-    assert!(
-        op_gouges(&wall) > 0,
-        "the operation's own gouge blocks the post: {wall}"
-    );
+    assert!(op_gouges(&wall) > 0, "the operation's own gouge blocks the post: {wall}");
     assert_eq!(wall["ok"], json!(false), "{wall}");
     let good = mcp_verify("legal", -6.0, 6.0, FLOOR);
     assert_eq!(op_gouges(&good), 0, "{good}");
@@ -420,10 +305,7 @@ fn fixture_stock_covers_the_part_in_both_cases() {
         let (world, _) = job(rotated);
         let b = model::stock_world_aabb_for(&world, None).expect("stock box");
         // The oblique turn moves the corners by 20 * sqrt(2) * 1e-6 mm.
-        let (on, on_z) = (
-            |v: f64, want: f64| (v - want).abs() < 1e-4,
-            |v: f64, want: f64| (v - want).abs() < 1e-9,
-        );
+        let (on, on_z) = (|v: f64, want: f64| (v - want).abs() < 1e-4, |v: f64, want: f64| (v - want).abs() < 1e-9);
         assert!(
             on(b.min.x, -20.0)
                 && on(b.min.y, -20.0)

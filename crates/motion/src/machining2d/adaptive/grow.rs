@@ -56,6 +56,7 @@ const FINAL: f64 = 0.005;
 /// Each fillet level is this share of the last.
 const LEVEL: f64 = 0.75;
 
+
 /// Revolutions are capped (the Prime Directive's "never hang").
 const MAX_REVS: usize = 800;
 
@@ -99,31 +100,21 @@ pub(super) enum Grown {
     Refused,
 }
 
+
 impl Planner<'_> {
     /// The growth-ring spiral over the whole center area (islands cut
     /// open), from the orbit `ring0` the walk stands on. `false` when the
     /// area cannot be grown as one ring family (the caller plans it
     /// otherwise).
-    pub(super) fn grow(
-        &mut self,
-        ring0: &[Point2],
-        (scale, last): (f64, bool),
-    ) -> Result<Grown, GenError> {
+    pub(super) fn grow(&mut self, ring0: &[Point2], (scale, last): (f64, bool)) -> Result<Grown, GenError> {
         let s = self.s;
         // One call is one margin attempt: the budget counts it on its own.
         self.work.attempt();
         let a0 = orbit_radius(&s);
-        let Some(dom) = slit::open_islands(self.center, s.seed, a0 + 0.5)? else {
-            return Ok(Grown::Unfit);
-        };
+        let Some(dom) = slit::open_islands(self.center, s.seed, a0 + 0.5)? else { return Ok(Grown::Unfit) };
         // The last lap's corners: half the tool radius, or under the
         // narrowest half-width of the area.
-        let Some(rho_c) = pick(CORNER_PER_R * s.r, |p| {
-            Ok(one_loop(&dom.offset(-p / NARROW)?))
-        })?
-        else {
-            return Ok(Grown::Unfit);
-        };
+        let Some(rho_c) = pick(CORNER_PER_R * s.r, |p| Ok(one_loop(&dom.offset(-p / NARROW)?)))? else { return Ok(Grown::Unfit) };
         let d0 = open(&dom, rho_c)?;
         if !one_loop(&d0) || !d0.contains(s.seed) {
             return Ok(Grown::Unfit);
@@ -150,9 +141,7 @@ impl Planner<'_> {
         // the wall runs tangentially); the rings first grow as circles up
         // to it, so every ring is open at that radius.
         let d_hi = d0.offset_fine(-eps0, ARC_TOL)?;
-        let Some(rho_hi) = widest_opening(&d_hi, (clear - eps0 - 0.01).min(s.r))? else {
-            return Ok(Grown::Unfit);
-        };
+        let Some(rho_hi) = widest_opening(&d_hi, (clear - eps0 - 0.01).min(s.r))? else { return Ok(Grown::Unfit) };
         // The fillet ladder: the widest the entry's room holds first (wide
         // areas grow with round fronts that meet the walls gently and
         // never squeeze into a channel), stepped down to `rho_hi` - the
@@ -167,14 +156,7 @@ impl Planner<'_> {
         levels.retain(|&l| l > rho_hi + 1e-9);
         levels.push(rho_hi);
         let mut lvl = 0usize;
-        let Some((mut reg, _)) = piece(
-            &Region::new(vec![Loop::new(
-                ring0[..ring0.len().saturating_sub(1)].to_vec(),
-            )?])?,
-            s.seed,
-            s.climb,
-        )?
-        else {
+        let Some((mut reg, _)) = piece(&Region::new(vec![Loop::new(ring0[..ring0.len().saturating_sub(1)].to_vec())?])?, s.seed, s.climb)? else {
             return Ok(Grown::Unfit);
         };
         let (mut ring, mut a, mut eps) = (ring0.to_vec(), a0, eps0);
@@ -207,50 +189,31 @@ impl Planner<'_> {
             let rho_k = levels[lvl];
             // This level is whole when the cleared area is all of the
             // margin's area the level's fillet reaches from the seed.
-            let whole = if disc {
-                f64::INFINITY
-            } else {
-                piece(&open(&d_eps, rho_k)?, s.seed, s.climb)?.map_or(f64::INFINITY, |p| p.0.area())
-            };
-            let trial =
-                |p: &Planner<'_>, g: f64, limit: f64| -> Result<Option<GrowTrial>, GenError> {
-                    let y = if disc {
-                        let c = super::rings::circle(
-                            s.seed,
-                            (a + g).min(levels[0]),
-                            ring[0],
-                            s.climb,
-                            p.seg,
-                        );
-                        Region::new(vec![Loop::new(c[..c.len() - 1].to_vec())?])?
-                    } else {
-                        open(&reg.offset_fine(g, ARC_TOL)?.intersect(&d_eps)?, rho_k)?
-                    };
-                    p.work.add_geometry(&[&reg, &y]);
-                    let Some((yr, b)) = piece(&y, s.seed, s.climb)? else {
-                        return Ok(None);
-                    };
-                    let done = !disc && whole - yr.area() < 1e-4 * whole.max(1.0);
-                    // Landed on the ring tangentially (`LAND`): the seam
-                    // turns by the ring's chord angle, whatever the next
-                    // revolution's step.
-                    let (rev, b) = morph_rev(&ring, &b, LAND);
-                    p.work.add_len(super::front::len(&rev));
-                    let mut ras = p.ras.clone();
-                    // Out of the bore the wall conforms to the rim (`conform`).
-                    let w = if disc {
-                        p.conform_walk(&mut ras, &rev, limit)
-                    } else {
-                        ras.walk_until(&rev, (s.r, p.rim, p.step), limit)
-                    };
-                    Ok(Some((g, yr, b, rev, ras, w, done)))
+            let whole = if disc { f64::INFINITY } else { piece(&open(&d_eps, rho_k)?, s.seed, s.climb)?.map_or(f64::INFINITY, |p| p.0.area()) };
+            let trial = |p: &Planner<'_>, g: f64, limit: f64| -> Result<Option<GrowTrial>, GenError> {
+                let y = if disc {
+                    let c = super::rings::circle(s.seed, (a + g).min(levels[0]), ring[0], s.climb, p.seg);
+                    Region::new(vec![Loop::new(c[..c.len() - 1].to_vec())?])?
+                } else {
+                    open(&reg.offset_fine(g, ARC_TOL)?.intersect(&d_eps)?, rho_k)?
                 };
+                p.work.add_geometry(&[&reg, &y]);
+                let Some((yr, b)) = piece(&y, s.seed, s.climb)? else { return Ok(None) };
+                let done = !disc && whole - yr.area() < 1e-4 * whole.max(1.0);
+                // Landed on the ring tangentially (`LAND`): the seam
+                // turns by the ring's chord angle, whatever the next
+                // revolution's step.
+                let (rev, b) = morph_rev(&ring, &b, LAND);
+                p.work.add_len(super::front::len(&rev));
+                let mut ras = p.ras.clone();
+                // Out of the bore the wall conforms to the rim (`conform`).
+                let w = if disc { p.conform_walk(&mut ras, &rev, limit) } else { ras.walk_until(&rev, (s.r, p.rim, p.step), limit) };
+                Ok(Some((g, yr, b, rev, ras, w, done)))
+            };
             let (kept, over) = self.step_search(trial, step)?;
             overloaded |= over;
             // Nothing grows any more: the last laps take what is left.
-            let Some((g, yr, b, rev, ras, w, done)) = kept else {
-                break;
-            };
+            let Some((g, yr, b, rev, ras, w, done)) = kept else { break };
             self.note_worst(w);
             self.ras = ras;
             self.push_walk(&rev);
@@ -279,20 +242,13 @@ impl Planner<'_> {
             rho = (rho - EASE).max(rho_c);
             eps -= de;
             let y = open(&d0.offset_fine(-eps, ARC_TOL)?, rho)?;
-            let Some((_, b)) = piece(&y, s.seed, s.climb)? else {
-                break;
-            };
+            let Some((_, b)) = piece(&y, s.seed, s.climb)? else { break };
             let (rev, b) = morph_rev(&ring, &b, 0.0);
             self.cut_run(&rev);
             ring = b;
         }
         // The last lap a hair off the walls: it never lies on another.
-        let Some((_, fin)) = piece(
-            &open(&d0.offset_fine(-FINAL.min(0.5 * eps), ARC_TOL)?, rho_c)?,
-            s.seed,
-            s.climb,
-        )?
-        else {
+        let Some((_, fin)) = piece(&open(&d0.offset_fine(-FINAL.min(0.5 * eps), ARC_TOL)?, rho_c)?, s.seed, s.climb)? else {
             return Ok(Grown::Unfit);
         };
         let (rev, fin) = morph_rev(&ring, &fin, 0.0);
@@ -320,11 +276,7 @@ impl Planner<'_> {
     /// Append a run to the walk, dropping a repeat of the joint.
     pub(super) fn push_walk(&mut self, run: &[Point2]) {
         for &p in run {
-            if self
-                .walk
-                .last()
-                .is_none_or(|&l| super::front::dist(l, p) > 1e-6)
-            {
+            if self.walk.last().is_none_or(|&l| super::front::dist(l, p) > 1e-6) {
                 self.walk.push(p);
             }
         }
@@ -366,11 +318,7 @@ impl Planner<'_> {
                 }
                 None => hi = cand,
             }
-            cand = if good.is_some() {
-                0.5 * (lo + hi)
-            } else {
-                hi * 0.6
-            };
+            cand = if good.is_some() { 0.5 * (lo + hi) } else { hi * 0.6 };
             if cand < 1e-3 || (good.is_some() && hi - lo < 0.08 * hi) {
                 break;
             }
@@ -386,8 +334,7 @@ impl Planner<'_> {
         // truncated walk), and no geometry is rebuilt, so the re-walks
         // add no growth work of their own (decision 845).
         let walk = (self.s.r, self.rim, self.step);
-        let Some((i, ras, w)) = least_whole(&self.ras, tries.iter().map(|t| t.3.as_slice()), walk)
-        else {
+        let Some((i, ras, w)) = least_whole(&self.ras, tries.iter().map(|t| t.3.as_slice()), walk) else {
             return Ok((None, false));
         };
         match tries.into_iter().nth(i) {
@@ -406,9 +353,7 @@ impl Planner<'_> {
             .flat_map(|l| l.points().iter())
             .filter(|&&v| !d0.contains(v))
             .map(|&v| (super::loops::boundary_dist(d0, v), v))
-            .fold((0.0f64, Point2::new(0.0, 0.0)), |a, b| {
-                if b.0 > a.0 { b } else { a }
-            });
+            .fold((0.0f64, Point2::new(0.0, 0.0)), |a, b| if b.0 > a.0 { b } else { a });
         if pulled.0 > 1e-3 {
             self.plan.notes.push(format!(
                 "adaptive: wall corners rounded at R{rho:.2} to keep the load - up to {:.2} mm corner scallop (worst at ({:.2}, {:.2})) left for the finishing pass",
@@ -424,11 +369,7 @@ impl Planner<'_> {
 /// more than [`SLACK`] less, and each walk is abandoned at the first
 /// reading that can no longer win - so every revolution is walked at most
 /// once more, and usually only part way.
-fn least_whole<'a>(
-    ras: &Raster,
-    revs: impl Iterator<Item = &'a [Point2]>,
-    walk: (f64, f64, f64),
-) -> Option<(usize, Raster, Worst)> {
+fn least_whole<'a>(ras: &Raster, revs: impl Iterator<Item = &'a [Point2]>, walk: (f64, f64, f64)) -> Option<(usize, Raster, Worst)> {
     let mut best: Option<(usize, Raster, Worst)> = None;
     for (i, rev) in revs.enumerate() {
         let limit = best.as_ref().map_or(f64::INFINITY, |b| b.2.0 / SLACK);

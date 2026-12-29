@@ -96,11 +96,7 @@ pub(super) fn forbidden(
     solid: Option<&Region>,
     r: f64,
 ) -> Result<Bridged, GeoError> {
-    let none = |note| Bridged {
-        holes: Region::empty(),
-        grown: Region::empty(),
-        note,
-    };
+    let none = |note| Bridged { holes: Region::empty(), grown: Region::empty(), note };
     if law == FaceHoles::Through {
         return Ok(none(None));
     }
@@ -112,10 +108,7 @@ pub(super) fn forbidden(
         (FaceHoles::CutAir, Some(s)) => (v.intersect(s)?, None),
         (FaceHoles::CutAir, None) => (
             v,
-            Some(
-                "no material outline to tell air from an island: every hole is lifted over"
-                    .to_string(),
-            ),
+            Some("no material outline to tell air from an island: every hole is lifted over".to_string()),
         ),
         (FaceHoles::Lift, Some(s)) => (beside(&v, s)?, None),
         _ => (v, None),
@@ -268,11 +261,7 @@ pub(super) fn uncut(
         .flat_map(|(&(y, _, _), ps)| ps.iter().map(move |&(a, b)| seg(y, a, b)))
         .collect();
     let reached = region.intersect(&Region::sweep(&full, r)?)?;
-    let left = if kept.is_empty() {
-        reached
-    } else {
-        reached.difference(&Region::sweep(&kept, r)?)?
-    };
+    let left = if kept.is_empty() { reached } else { reached.difference(&Region::sweep(&kept, r)?)? };
     let area = left.area().abs();
     Ok((area > AREA_EPS).then_some(area))
 }
@@ -294,18 +283,10 @@ mod law {
 
     #[test]
     fn voids_are_the_holes_less_their_islands() {
-        let r = Region::new(vec![
-            sq((0.0, 0.0), 20.0),
-            sq((0.0, 0.0), 8.0),
-            sq((0.0, 0.0), 2.0),
-        ])
-        .expect("region");
+        let r = Region::new(vec![sq((0.0, 0.0), 20.0), sq((0.0, 0.0), 8.0), sq((0.0, 0.0), 2.0)]).expect("region");
         let v = voids(&r).expect("voids");
         assert!(v.contains(Point2::new(5.0, 0.0)), "the hole");
-        assert!(
-            !v.contains(Point2::new(0.0, 0.0)),
-            "the island in it is material"
-        );
+        assert!(!v.contains(Point2::new(0.0, 0.0)), "the island in it is material");
         assert!(!v.contains(Point2::new(15.0, 0.0)), "the outer's material");
         assert!((v.area().abs() - (256.0 - 16.0)).abs() < 1e-6);
     }
@@ -315,18 +296,10 @@ mod law {
         // #2437: two holes; the material at the cut plane rings the left
         // one only - the right one opens wholly below the plane.
         let (a, b) = (Point2::new(-10.0, 0.0), Point2::new(10.0, 0.0));
-        let r = Region::new(vec![
-            sq((0.0, 0.0), 20.0),
-            sq((a.x, a.y), 2.0),
-            sq((b.x, b.y), 2.0),
-        ])
-        .expect("region");
+        let r = Region::new(vec![sq((0.0, 0.0), 20.0), sq((a.x, a.y), 2.0), sq((b.x, b.y), 2.0)]).expect("region");
         let ring = Region::new(vec![sq((a.x, a.y), 6.0), sq((a.x, a.y), 2.0)]).expect("ring");
         let got = forbidden(&r, FaceHoles::Lift, Some(&ring), 1.0).expect("bridged");
-        assert!(
-            got.holes.contains(a) && !got.holes.contains(b),
-            "only the hole the material bounds"
-        );
+        assert!(got.holes.contains(a) && !got.holes.contains(b), "only the hole the material bounds");
         assert!(got.grown.contains(Point2::new(a.x + 2.5, 0.0)) && !got.grown.contains(b));
         // With no outline in hand every hole is bridged, as before.
         let all = forbidden(&r, FaceHoles::Lift, None, 1.0).expect("bridged");
@@ -343,23 +316,9 @@ mod law {
     #[test]
     fn a_row_keeps_its_own_endpoints_when_nothing_is_forbidden_and_splits_at_a_grown_hole() {
         let forb = Region::new(vec![sq((0.0, 0.0), 5.0)]).expect("region");
-        assert_eq!(
-            pieces(&Region::empty(), 0.0, -30.0, 30.0),
-            vec![(-30.0, 30.0)]
-        );
-        assert_eq!(
-            pieces(&forb, 10.0, -30.0, 30.0),
-            vec![(-30.0, 30.0)],
-            "a row past the hole is whole"
-        );
-        assert_eq!(
-            pieces(&forb, 0.0, -30.0, 30.0),
-            vec![(-30.0, -5.0), (5.0, 30.0)]
-        );
-        assert_eq!(
-            pieces(&forb, 0.0, 30.0, -30.0),
-            vec![(30.0, 5.0), (-5.0, -30.0)],
-            "the return row runs the other way"
-        );
+        assert_eq!(pieces(&Region::empty(), 0.0, -30.0, 30.0), vec![(-30.0, 30.0)]);
+        assert_eq!(pieces(&forb, 10.0, -30.0, 30.0), vec![(-30.0, 30.0)], "a row past the hole is whole");
+        assert_eq!(pieces(&forb, 0.0, -30.0, 30.0), vec![(-30.0, -5.0), (5.0, 30.0)]);
+        assert_eq!(pieces(&forb, 0.0, 30.0, -30.0), vec![(30.0, 5.0), (-5.0, -30.0)], "the return row runs the other way");
     }
 }

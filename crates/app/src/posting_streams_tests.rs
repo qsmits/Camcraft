@@ -11,7 +11,7 @@ use crate::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SelectPost,
     SetSetupPost, SetStock,
 };
-use crate::geometry::{Point3, cube};
+use crate::geometry::{cube, Point3};
 use crate::operation::{Height, OpParams, SrcRef};
 use crate::posting;
 use crate::schema::PostRef;
@@ -43,54 +43,31 @@ fn two_face_world(gouge: bool) -> World {
     let mut h = History::default();
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default())
+            .expect("stock"),
     );
     let tool = catalog()
         .into_iter()
         .find(|(n, _)| *n == "EM-0400-2FL")
         .map(|(_, t)| t)
         .expect("tool");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"));
     if gouge {
         h.execute(
             &world,
             ImportModel::from_mesh(
                 "part",
-                cube(
-                    Point3::new(-30.0, -30.0, 0.0),
-                    Point3::new(30.0, 30.0, 20.0),
-                ),
+                cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0)),
             ),
         );
     }
     for name in ["Face1", "Face2"] {
         h.execute(
             &world,
-            CreateOperation::new(
-                &world,
-                name,
-                "EM-0400-2FL",
-                SrcRef::Stock,
-                face_params(19.5),
-            )
-            .expect("create op"),
+            CreateOperation::new(&world, name, "EM-0400-2FL", SrcRef::Stock, face_params(19.5))
+                .expect("create op"),
         );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate op"),
-        );
+        h.execute(&world, GenerateOperation::new(&world, name).expect("generate op"));
     }
     world
 }
@@ -100,99 +77,52 @@ fn two_mount_world(gouge: bool) -> World {
     let mut h = History::default();
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default())
+            .expect("stock"),
     );
     let tool = catalog()
         .into_iter()
         .find(|(n, _)| *n == "EM-0400-2FL")
         .map(|(_, t)| t)
         .expect("tool");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"));
     if gouge {
         h.execute(
             &world,
             ImportModel::from_mesh(
                 "part",
-                cube(
-                    Point3::new(-30.0, -30.0, 0.0),
-                    Point3::new(30.0, 30.0, 20.0),
-                ),
+                cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0)),
             ),
         );
     }
-    h.execute(
-        &world,
-        CreateSetup::new(&world, Some("Setup1"), None).expect("setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("setup1"));
     h.execute(
         &world,
         SelectPost::new(&world, PostRef::Named("Fanuc".into())).expect("select Fanuc"),
     );
     h.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Face1",
-            "EM-0400-2FL",
-            SrcRef::Stock,
-            face_params(19.5),
-        )
-        .expect("create Face1"),
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params(19.5))
+            .expect("create Face1"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate Face1"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate Face1"));
 
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), None).expect("setup2"));
     h.execute(
         &world,
-        CreateSetup::new(&world, Some("Setup2"), None).expect("setup2"),
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default())
+            .expect("stock2"),
     );
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock2"),
+        SetSetupPost::new(&world, "Setup2", Some(PostRef::Named("Grbl 1.1".into()))).expect("set Grbl"),
     );
     h.execute(
         &world,
-        SetSetupPost::new(&world, "Setup2", Some(PostRef::Named("Grbl 1.1".into())))
-            .expect("set Grbl"),
+        CreateOperation::new(&world, "Face2", "EM-0400-2FL", SrcRef::Stock, face_params(19.5))
+            .expect("create Face2"),
     );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Face2",
-            "EM-0400-2FL",
-            SrcRef::Stock,
-            face_params(19.5),
-        )
-        .expect("create Face2"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face2").expect("generate Face2"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
     world
 }
 
@@ -251,10 +181,7 @@ fn blocked_single_and_per_op_posts_build_zero_record_streams() {
 
     let (single, single_events) = trace::capture(|| posting::post_setup(&world, &path));
     let err = single.expect_err("gouge must block single-program post");
-    assert!(
-        err.contains("post blocked") && err.contains("gouge:"),
-        "{err}"
-    );
+    assert!(err.contains("post blocked") && err.contains("gouge:"), "{err}");
     assert_eq!(
         single_events,
         vec![Event::GateFinished],
@@ -264,19 +191,13 @@ fn blocked_single_and_per_op_posts_build_zero_record_streams() {
 
     let (per_op, per_op_events) = trace::capture(|| posting::post_per_op(&world, &dir, "job"));
     let err = per_op.expect_err("gouge must block per-op post");
-    assert!(
-        err.contains("post blocked") && err.contains("gouge:"),
-        "{err}"
-    );
+    assert!(err.contains("post blocked") && err.contains("gouge:"), "{err}");
     assert_eq!(
         per_op_events,
         vec![Event::GateFinished],
         "a blocked per-op post must build zero record streams"
     );
-    assert!(
-        std::fs::read_dir(&dir).expect("read_dir").next().is_none(),
-        "no per-op files written"
-    );
+    assert!(std::fs::read_dir(&dir).expect("read_dir").next().is_none(), "no per-op files written");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -306,18 +227,12 @@ fn multi_mount_post_builds_record_streams_only_after_gate_passes() {
 
     let (res, events) = trace::capture(|| posting::post_mounts(&bad_world, &path));
     let err = res.expect_err("gouge must block multi-mount post");
-    assert!(
-        err.contains("post blocked") && err.contains("gouge:"),
-        "{err}"
-    );
+    assert!(err.contains("post blocked") && err.contains("gouge:"), "{err}");
     assert_eq!(
         events,
         vec![Event::GateFinished],
         "a blocked multi-mount post must build zero record streams"
     );
-    assert!(
-        std::fs::read_dir(&dir).expect("read_dir").next().is_none(),
-        "no mount files written"
-    );
+    assert!(std::fs::read_dir(&dir).expect("read_dir").next().is_none(), "no mount files written");
     let _ = std::fs::remove_dir_all(&dir);
 }

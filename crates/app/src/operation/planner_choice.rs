@@ -47,16 +47,7 @@ pub fn set_planner_choice(world: &World, v2: bool) {
 /// The kinds of `PHASE1_KINDS` that the V2 planner plans (#8181). Each
 /// other one is refused by name under V2 and keeps its v1 path current. A
 /// unit test in `generate::v2` holds it equal to the kinds with a V2 arm.
-pub const V2_PLANNED: [OpType; 8] = [
-    OpType::Contour,
-    OpType::Pocket,
-    OpType::Adaptive2D,
-    OpType::Offset2D,
-    OpType::TrochoidalSlot,
-    OpType::Face,
-    OpType::Circular,
-    OpType::Bore,
-];
+pub const V2_PLANNED: [OpType; 8] = [OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::TrochoidalSlot, OpType::Face, OpType::Circular, OpType::Bore];
 /// The note of a V2 path (#7774). The post refuses an operation whose path
 /// holds it, until the switch PR of the kind (**Path kernel on main**).
 pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
@@ -68,10 +59,8 @@ pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
 /// for each kind that V2 plans, so the UI never parses the note again.
 #[must_use]
 pub fn is_v2_path(world: &World, entity: &Entity) -> bool {
-    crate::model::with_toolpath(world, entity, |tp| {
-        tp.path.notes.iter().any(|n| n.starts_with(V2_EXPERIMENTAL))
-    })
-    .unwrap_or(false)
+    crate::model::with_toolpath(world, entity, |tp| tp.path.notes.iter().any(|n| n.starts_with(V2_EXPERIMENTAL)))
+        .unwrap_or(false)
 }
 
 /// What one generation job carries to choose its planner: the override of
@@ -90,10 +79,7 @@ impl Planner {
     pub fn of(world: &World) -> Self {
         // Reads the switch one time, so a bad value is in the log.
         let _ = super::planner_engine();
-        Self {
-            env: planner_env_override(),
-            v2: planner_choice(world),
-        }
+        Self { env: planner_env_override(), v2: planner_choice(world) }
     }
 
     /// The effective engine: the variable wins when set.
@@ -112,10 +98,8 @@ impl Planner {
         let kind = params.kind();
         self.engine() == PlannerEngine::New
             && V2_PLANNED.contains(&kind)
-            && (!matches!(kind, OpType::Pocket | OpType::Adaptive2D | OpType::Offset2D)
-                || super::generate::v2::pocket::settings_planned(params))
-            && (kind != OpType::TrochoidalSlot
-                || super::generate::v2::trochoid::settings_planned(params))
+            && (!matches!(kind, OpType::Pocket | OpType::Adaptive2D | OpType::Offset2D) || super::generate::v2::pocket::settings_planned(params))
+            && (kind != OpType::TrochoidalSlot || super::generate::v2::trochoid::settings_planned(params))
             && (kind != OpType::Circular || super::generate::v2::circular::settings_planned(params))
             && (kind != OpType::Bore || super::generate::v2::bore::settings_planned(params))
     }
@@ -155,11 +139,7 @@ pub fn override_of(raw: Option<&str>) -> Option<PlannerEngine> {
 /// Settings choice is `v2`: the variable wins when set.
 #[must_use]
 pub fn effective_engine(env: Option<PlannerEngine>, v2: bool) -> PlannerEngine {
-    env.unwrap_or(if v2 {
-        PlannerEngine::New
-    } else {
-        PlannerEngine::Old
-    })
+    env.unwrap_or(if v2 { PlannerEngine::New } else { PlannerEngine::Old })
 }
 
 /// Refuse `kind` by name when the Settings choice selects v2 and the path
@@ -183,17 +163,10 @@ pub fn check_choice(kind: OpType, env: Option<PlannerEngine>, v2: bool) -> Resul
 #[must_use]
 pub fn override_shown(env: Option<PlannerEngine>) -> Option<(bool, String)> {
     let engine = env?;
-    let v = if engine == PlannerEngine::New {
-        "v2"
-    } else {
-        "v1"
-    };
+    let v = if engine == PlannerEngine::New { "v2" } else { "v1" };
     Some((
         engine == PlannerEngine::New,
-        format!(
-            "{PLANNER_ENV}={} overrides this setting: {v} plans the toolpaths.",
-            engine.name()
-        ),
+        format!("{PLANNER_ENV}={} overrides this setting: {v} plans the toolpaths.", engine.name()),
     ))
 }
 
@@ -227,38 +200,18 @@ pub struct JobPlanner {
 impl JobPlanner {
     /// The planner of a generation of `op` on `world` now.
     #[must_use]
-    pub fn of(
-        world: &World,
-        op: &crate::schema::Operation,
-        op_name: &str,
-        setup: Option<&str>,
-        tool_r: f64,
-    ) -> Self {
+    pub fn of(world: &World, op: &crate::schema::Operation, op_name: &str, setup: Option<&str>, tool_r: f64) -> Self {
         let planner = Planner::of(world);
-        let wall_passes = if matches!(op.params, super::OpParams::Contour { .. })
-            && planner.engine() == PlannerEngine::New
-        {
+        let wall_passes = if matches!(op.params, super::OpParams::Contour { .. }) && planner.engine() == PlannerEngine::New {
             crate::rest::ahead::wall_passes(world, op_name, setup, tool_r)
         } else {
             Vec::new()
         };
         let sketch = !crate::sketch_model::source_profiles(world, &op.src).is_empty();
         let prior_cuts = crate::rest::ahead::prior_cuts(world, op_name, setup, &op.params);
-        let holes = planner.engine() == PlannerEngine::New
-            && matches!(op.params.kind(), OpType::Bore | OpType::Circular);
-        let opened = if holes {
-            crate::rest::opened::Opened::of(world, op_name, setup)
-        } else {
-            Default::default()
-        };
-        Self {
-            opened,
-            planner,
-            wall_passes,
-            prior_cuts,
-            sketch,
-            boundary: op.area.has_boundary_edits(),
-        }
+        let holes = planner.engine() == PlannerEngine::New && matches!(op.params.kind(), OpType::Bore | OpType::Circular);
+        let opened = if holes { crate::rest::opened::Opened::of(world, op_name, setup) } else { Default::default() };
+        Self { opened, planner, wall_passes, prior_cuts, sketch, boundary: op.area.has_boundary_edits() }
     }
 
     /// The effective engine of the job.

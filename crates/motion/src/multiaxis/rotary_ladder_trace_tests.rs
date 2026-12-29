@@ -22,12 +22,7 @@ fn path(second_pose: [f64; 3]) -> Toolpath {
     let (a, b, c) = (p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(2.0, 0.0, 0.0));
     Toolpath {
         moves: vec![
-            mv(
-                MoveKind::Rapid,
-                p(0.0, 0.0, 9.0),
-                p(0.0, 0.0, 5.0),
-                Some(UP),
-            ),
+            mv(MoveKind::Rapid, p(0.0, 0.0, 9.0), p(0.0, 0.0, 5.0), Some(UP)),
             mv(MoveKind::Plunge, p(0.0, 0.0, 5.0), a, Some(UP)),
             mv(MoveKind::Feed, a, b, Some(UP)),
             mv(MoveKind::Feed, b, c, Some(second_pose)),
@@ -71,10 +66,7 @@ fn a_chord_is_skipped_only_when_every_occurrence_matched() {
     record(&t, &centres, 2, 4);
     record(&t, &centres[..2], 3, 4); // window 0 -> 1, now on move 3
     let m = matched(&t, &other, &above);
-    assert!(
-        !retraced(&m, centres[0], centres[1]),
-        "one occurrence matched, the other not"
-    );
+    assert!(!retraced(&m, centres[0], centres[1]), "one occurrence matched, the other not");
 }
 
 #[test]

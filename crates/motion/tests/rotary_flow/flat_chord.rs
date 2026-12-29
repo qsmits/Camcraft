@@ -15,7 +15,7 @@
 //! Gate map: covers camcraft_motion::multiaxis (rotary_flow_flat,
 //! rotary_flow_frame, rotary_flow_emit) on this crate's own fixtures.
 
-use camcraft_motion::cl::{MoveKind, Toolpath, lattice};
+use camcraft_motion::cl::{lattice, MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::multiaxis::{AxisControl, RotaryFlowParams, rotary_flow};
 
@@ -69,9 +69,7 @@ pub(crate) fn stadium(z0: f64, z1: f64, n_arc: usize) -> Vec<Triangle> {
 /// The stadium's section loop at `z`, closed: a picked edge loop.
 pub(crate) fn stadium_loop(z: f64, n_arc: usize) -> Vec<Point3> {
     let s = section(n_arc);
-    (0..=s.len())
-        .map(|k| p3(s[k % s.len()].0, s[k % s.len()].1, z))
-        .collect()
+    (0..=s.len()).map(|k| p3(s[k % s.len()].0, s[k % s.len()].1, z)).collect()
 }
 
 pub(crate) fn flat_params(t: &camcraft_motion::tools::Tool) -> RotaryFlowParams<'_> {
@@ -84,14 +82,8 @@ fn stadium_path_of(n_arc: usize) -> (Toolpath, Vec<Triangle>) {
     let facets = stadium(0.0, 30.0, n_arc);
     let t = ball(D);
     let chains = vec![stadium_loop(8.0, n_arc), stadium_loop(22.0, n_arc)];
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &flat_params(&t),
-        &AxisControl::default(),
-    )
-    .expect("the stadium band plans and the guard proves it");
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &flat_params(&t), &AxisControl::default())
+        .expect("the stadium band plans and the guard proves it");
     (path, facets)
 }
 
@@ -108,14 +100,7 @@ fn over_flat(c: Point3) -> Option<i32> {
 /// The ball centre at fraction `u` of a straight move from pose `a0`
 /// to `a1`: the tip straight, the pose the normalized linear blend
 /// (the controller's TCP emulation the shipped posts write).
-pub(crate) fn blended(
-    from: Point3,
-    to: Point3,
-    a0: [f64; 3],
-    a1: [f64; 3],
-    u: f64,
-    r: f64,
-) -> Point3 {
+pub(crate) fn blended(from: Point3, to: Point3, a0: [f64; 3], a1: [f64; 3], u: f64, r: f64) -> Point3 {
     let l = [0, 1, 2].map(|k| a0[k] + (a1[k] - a0[k]) * u);
     let n = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
     p3(
@@ -137,13 +122,8 @@ pub(crate) fn flat_moves(path: &Toolpath, r: f64) -> Vec<(i32, usize, [f64; 3], 
         if m.kind != MoveKind::Feed {
             continue;
         }
-        let (c0, c1) = (
-            blended(m.from, m.to, a0, a1, 0.0, r),
-            blended(m.from, m.to, a0, a1, 1.0, r),
-        );
-        let (Some(f0), Some(f1)) = (over_flat(c0), over_flat(c1)) else {
-            continue;
-        };
+        let (c0, c1) = (blended(m.from, m.to, a0, a1, 0.0, r), blended(m.from, m.to, a0, a1, 1.0, r));
+        let (Some(f0), Some(f1)) = (over_flat(c0), over_flat(c1)) else { continue };
         // A centre over the flat's span AND on its offset line: the
         // ball touches the flat there (not a link above it).
         let line = |c: Point3, f: i32| (f as f64 * (c.y - Y0) - (R_END + r)).abs() < 0.05;
@@ -160,38 +140,22 @@ fn a_flow_pass_crosses_each_flat_in_one_chord_under_one_held_pose() {
     let r = 0.5 * D;
     let moves = flat_moves(&path, r);
     // Each ring pass crosses each flat: the passes are the plunges.
-    let passes = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .count();
+    let passes = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
     assert!(passes >= 5, "the band holds {passes} passes");
     for flat in [1, -1] {
         let on: Vec<_> = moves.iter().filter(|m| m.0 == flat).collect();
-        assert_eq!(
-            on.len(),
-            passes,
-            "flat {flat}: {} chords over {passes} passes",
-            on.len()
-        );
+        assert_eq!(on.len(), passes, "flat {flat}: {} chords over {passes} passes", on.len());
         for (_, i, a0, a1) in on {
             assert_eq!(a0, a1, "move {i} turns the pose over flat {flat}");
             // The pose is the flat's own normal: +-Y, no A turn.
-            assert!(
-                a1[0].abs() < 1e-9 && a1[2].abs() < 1e-9,
-                "move {i} pose {a1:?}"
-            );
+            assert!(a1[0].abs() < 1e-9 && a1[2].abs() < 1e-9, "move {i} pose {a1:?}");
             assert!((a1[1] - flat as f64).abs() < 1e-9, "move {i} pose {a1:?}");
             // It spans the flat to within the walk's last halving at
             // each end: the rest of the flat's ends rides the blend's
             // first short chords (the stock pin reads them).
             let m = &path.moves[*i];
             let len = (m.to - m.from).dot(m.to - m.from).sqrt();
-            assert!(
-                len > 0.95 * 2.0 * C,
-                "move {i} crosses {len:.3} mm of the {} mm flat",
-                2.0 * C
-            );
+            assert!(len > 0.95 * 2.0 * C, "move {i} crosses {len:.3} mm of the {} mm flat", 2.0 * C);
         }
     }
 }
@@ -222,10 +186,7 @@ fn the_ball_leaves_no_more_than_the_tolerance_on_a_flat() {
         }
     }
     assert!(worst.is_finite(), "no move rode over a flat");
-    assert!(
-        worst <= tol,
-        "the ball rides {worst:.4} mm over a flat, past the {tol} mm tolerance"
-    );
+    assert!(worst <= tol, "the ball rides {worst:.4} mm over a flat, past the {tol} mm tolerance");
     assert!(worst >= -1e-6, "the ball dips {worst:.6} mm into a flat");
 }
 
@@ -249,12 +210,7 @@ fn digest(path: &Toolpath) -> u64 {
     for m in &path.moves {
         eat(format!("{:?}", m.kind));
         for q in [m.from, m.to] {
-            eat(format!(
-                "{:.6}|{:.6}|{:.6}",
-                lattice(q.x),
-                lattice(q.y),
-                lattice(q.z)
-            ));
+            eat(format!("{:.6}|{:.6}|{:.6}", lattice(q.x), lattice(q.y), lattice(q.z)));
         }
         eat(format!("{:?}", m.feed.map(lattice)));
         eat(format!("{:?}", m.axis.map(|a| a.map(lattice))));
@@ -275,20 +231,12 @@ fn a_round_bar_keeps_its_program_bit_for_bit() {
     let mut p = params(&t, Some(1.0));
     p.clearance = 20.0;
     let chains = vec![ring(72, 10.0, 8.0), ring(72, 10.0, 22.0)];
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &p,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &p, &AxisControl::default()).unwrap();
     let d = digest(&path);
-    assert_eq!(
-        d, 0x5ca3ef9330f83887,
-        "the round bar's program moved: {d:#x}"
-    );
+    assert_eq!(d, 0x5ca3ef9330f83887, "the round bar's program moved: {d:#x}");
 }
+
+
 
 /// A round bar of radius 15 along Z (z 0 to 30) with a D-flat y = 11
 /// cut only over z 10 to 20, its two step faces fanned: a flat shorter
@@ -301,24 +249,13 @@ fn partial_d() -> (Vec<Triangle>, Vec<(f64, f64)>) {
         })
         .collect();
     let xc = (15.0f64 * 15.0 - 121.0).sqrt();
-    let mut dd: Vec<(f64, f64)> = rnd
-        .iter()
-        .map(|&(x, y)| (x.clamp(-xc, xc), y.min(11.0)))
-        .collect();
+    let mut dd: Vec<(f64, f64)> = rnd.iter().map(|&(x, y)| (x.clamp(-xc, xc), y.min(11.0))).collect();
     dd.dedup_by(|a, b| (a.0 - b.0).hypot(a.1 - b.1) < 1e-9);
     let wall = |s: &[(f64, f64)], z0: f64, z1: f64, f: &mut Vec<Triangle>| {
         for k in 0..s.len() {
             let (a, b) = (s[k], s[(k + 1) % s.len()]);
-            f.push(Triangle::new(
-                p3(a.0, a.1, z0),
-                p3(b.0, b.1, z0),
-                p3(b.0, b.1, z1),
-            ));
-            f.push(Triangle::new(
-                p3(a.0, a.1, z0),
-                p3(b.0, b.1, z1),
-                p3(a.0, a.1, z1),
-            ));
+            f.push(Triangle::new(p3(a.0, a.1, z0), p3(b.0, b.1, z0), p3(b.0, b.1, z1)));
+            f.push(Triangle::new(p3(a.0, a.1, z0), p3(b.0, b.1, z1), p3(a.0, a.1, z1)));
         }
     };
     let mut f = Vec::new();
@@ -330,11 +267,7 @@ fn partial_d() -> (Vec<Triangle>, Vec<(f64, f64)>) {
     cap.push((-xc, 11.0));
     for z in [10.0, 20.0] {
         for w in cap.windows(2) {
-            f.push(Triangle::new(
-                p3(0.0, 11.0, z),
-                p3(w[0].0, w[0].1, z),
-                p3(w[1].0, w[1].1, z),
-            ));
+            f.push(Triangle::new(p3(0.0, 11.0, z), p3(w[0].0, w[0].1, z), p3(w[1].0, w[1].1, z)));
         }
     }
     (f, rnd)
@@ -346,23 +279,12 @@ fn a_flat_shorter_than_the_bar_holds_its_pose_only_over_its_own_length() {
     // clear there by construction: every feed whose ball ends outside
     // z 10 to 20 poses on the radial. Over the flat, the pose holds.
     let (facets, rnd) = partial_d();
-    let ring = |z: f64| {
-        (0..=rnd.len())
-            .map(|k| p3(rnd[k % rnd.len()].0, rnd[k % rnd.len()].1, z))
-            .collect::<Vec<_>>()
-    };
+    let ring = |z: f64| (0..=rnd.len()).map(|k| p3(rnd[k % rnd.len()].0, rnd[k % rnd.len()].1, z)).collect::<Vec<_>>();
     let t = ball(D);
     let mut p = params(&t, Some(2.0));
     p.tolerance = 0.05;
     p.clearance = 30.0;
-    let path = rotary_flow(
-        &[ring(2.0), ring(28.0)],
-        &facets,
-        &stated_axis(),
-        &p,
-        &AxisControl::default(),
-    )
-    .expect("the partial D plans and the guard proves it");
+    let path = rotary_flow(&[ring(2.0), ring(28.0)], &facets, &stated_axis(), &p, &AxisControl::default()).expect("the partial D plans and the guard proves it");
     let r = 0.5 * D;
     let (mut held, mut off) = (0, 0);
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed) {

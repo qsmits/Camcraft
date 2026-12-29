@@ -14,10 +14,7 @@ use crate::state::{CommandKind, StepUnitsAsk};
 
 fn asking() -> Harness<'static, ShellUi> {
     let mut h = shell_harness();
-    h.state_mut().state.step_units_ask = Some(StepUnitsAsk {
-        path: PathBuf::from("no-such-dir/plate.step"),
-        as_fixture: None,
-    });
+    h.state_mut().state.step_units_ask = Some(StepUnitsAsk { path: PathBuf::from("no-such-dir/plate.step"), as_fixture: None });
     h.run();
     h
 }
@@ -25,19 +22,10 @@ fn asking() -> Harness<'static, ShellUi> {
 #[test]
 fn the_prompt_names_the_file_and_offers_the_two_units_and_cancel() {
     let h = asking();
-    for label in [
-        prompt::TITLE,
-        prompt::MILLIMETERS,
-        prompt::INCHES,
-        prompt::CANCEL,
-    ] {
+    for label in [prompt::TITLE, prompt::MILLIMETERS, prompt::INCHES, prompt::CANCEL] {
         assert!(h.query_by_label(label).is_some(), "entry {label:?}");
     }
-    assert!(
-        h.query_by_label_contains("plate.step states no length unit")
-            .is_some(),
-        "the file is named"
-    );
+    assert!(h.query_by_label_contains("plate.step states no length unit").is_some(), "the file is named");
 }
 
 #[test]
@@ -52,19 +40,9 @@ fn a_unit_button_answers_through_the_queue_and_closes_the_prompt() {
     let mut h = asking();
     h.get_by_label(prompt::INCHES).click();
     h.run_steps(3);
-    assert!(
-        h.state().state.step_units_ask.is_none(),
-        "the answer clears the question"
-    );
-    assert!(
-        !h.state().state.status.contains("cancelled"),
-        "a unit is no cancel: {}",
-        h.state().state.status
-    );
-    assert!(
-        h.query_by_label(prompt::TITLE).is_none(),
-        "the prompt is gone"
-    );
+    assert!(h.state().state.step_units_ask.is_none(), "the answer clears the question");
+    assert!(!h.state().state.status.contains("cancelled"), "a unit is no cancel: {}", h.state().state.status);
+    assert!(h.query_by_label(prompt::TITLE).is_none(), "the prompt is gone");
 }
 
 #[test]
@@ -73,23 +51,12 @@ fn cancel_and_escape_import_nothing() {
     h.get_by_label(prompt::CANCEL).click();
     h.run_steps(3);
     assert!(h.state().state.step_units_ask.is_none());
-    assert!(
-        h.state().state.status.contains("cancelled"),
-        "{}",
-        h.state().state.status
-    );
+    assert!(h.state().state.status.contains("cancelled"), "{}", h.state().state.status);
     let mut h = asking();
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
-    assert!(
-        h.state().state.step_units_ask.is_none(),
-        "Escape answers Cancel"
-    );
-    assert!(
-        h.state().state.status.contains("cancelled"),
-        "{}",
-        h.state().state.status
-    );
+    assert!(h.state().state.step_units_ask.is_none(), "Escape answers Cancel");
+    assert!(h.state().state.status.contains("cancelled"), "{}", h.state().state.status);
 }
 
 /// The unit that reaches the queue is the unit of the button that was
@@ -126,8 +93,5 @@ fn enter_answers_no_unit() {
     });
     h.step();
     assert_eq!(queued_answer(&h), None, "Enter picks no unit");
-    assert!(
-        h.state().state.step_units_ask.is_some(),
-        "the question stays"
-    );
+    assert!(h.state().state.step_units_ask.is_some(), "the question stays");
 }

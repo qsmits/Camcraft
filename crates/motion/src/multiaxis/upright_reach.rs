@@ -16,7 +16,7 @@
 use crate::cl::{MoveKind, Toolpath};
 use crate::geometry::Triangle;
 
-use super::{CLEAR, Shank, TOUCH, UP, boxes_of, judged, shank_hits_at, stations_by};
+use super::{boxes_of, judged, shank_hits_at, stations_by, Shank, CLEAR, TOUCH, UP};
 
 /// The least depth tolerance between stations, mm, when the plan's own
 /// tolerance is smaller: the judge then works at this resolution.
@@ -45,31 +45,19 @@ pub fn upright_touch(
     shank: &Shank,
     inset: f64,
 ) -> Result<Option<(usize, &'static str)>, String> {
-    let inset = if inset.is_finite() {
-        inset.max(0.0)
-    } else {
-        0.0
-    };
+    let inset = if inset.is_finite() { inset.max(0.0) } else { 0.0 };
     let tol = inset.clamp(LENS_MIN, CLEAR);
-    let mut low = Shank {
-        flute_len: shank.flute_len - TOUCH,
-        ..judged(shank, r, inset)
-    };
+    let mut low = Shank { flute_len: shank.flute_len - TOUCH, ..judged(shank, r, inset) };
     if shank.shank_r > r + inset + 1e-9 {
         low.shank_r += tol;
     }
-    let bare = Shank {
-        holder_len: 0.0,
-        ..low
-    };
+    let bare = Shank { holder_len: 0.0, ..low };
     // The narrowest band that is judged sets the spacing.
     let bands = [(low.shank_r, low.shank_len), (low.holder_r, low.holder_len)];
     let mut rho = f64::INFINITY;
     for (br, bl) in bands {
         if bl.is_nan() || br.is_nan() || br.is_infinite() || bl.is_infinite() {
-            return Err(format!(
-                "the shank and holder cannot be judged: a band of radius {br} and length {bl}"
-            ));
+            return Err(format!("the shank and holder cannot be judged: a band of radius {br} and length {bl}"));
         }
         if br > 0.0 && bl > 0.0 {
             rho = rho.min(br);
@@ -78,11 +66,7 @@ pub fn upright_touch(
     if rho == f64::INFINITY {
         return Ok(None); // No band above the flute: nothing for this judge.
     }
-    let lens = if tol < rho {
-        2.0 * (rho * rho - (rho - tol) * (rho - tol)).sqrt()
-    } else {
-        2.0 * rho
-    };
+    let lens = if tol < rho { 2.0 * (rho * rho - (rho - tol) * (rho - tol)).sqrt() } else { 2.0 * rho };
     let step = |d: [f64; 3]| {
         let (h, v) = (d[0].hypot(d[1]), d[2].abs());
         let len = h.hypot(v);
@@ -92,11 +76,7 @@ pub fn upright_touch(
         // The sideways spacing under the lens; where the band end also
         // climbs, its sideways or its climb under the tolerance.
         let side = lens * len / h;
-        let end = if v > 0.0 {
-            (tol * len / h).max(2.0 * tol * len / v)
-        } else {
-            f64::INFINITY
-        };
+        let end = if v > 0.0 { (tol * len / h).max(2.0 * tol * len / v) } else { f64::INFINITY };
         side.min(end)
     };
     let cap = (WORK_CAP / (2.0 * facets.len().max(1) as f64)).min(usize::MAX as f64) as usize;
@@ -111,14 +91,8 @@ pub fn upright_touch(
     let hit = |s: &Shank| {
         st.iter()
             .filter(|q| q.kind != MoveKind::Rapid)
-            .find(|q| {
-                [q.from, q.to]
-                    .into_iter()
-                    .any(|c| shank_hits_at(c, UP, r, s, facets, &boxes))
-            })
+            .find(|q| [q.from, q.to].into_iter().any(|c| shank_hits_at(c, UP, r, s, facets, &boxes)))
             .map(|q| q.mv)
     };
-    Ok(hit(&bare)
-        .map(|mv| (mv, "shank"))
-        .or_else(|| hit(&low).map(|mv| (mv, "holder"))))
+    Ok(hit(&bare).map(|mv| (mv, "shank")).or_else(|| hit(&low).map(|mv| (mv, "holder"))))
 }

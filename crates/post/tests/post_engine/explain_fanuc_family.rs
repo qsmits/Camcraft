@@ -4,7 +4,7 @@
 //! assets/posts/fanuc-lathe.cps, camcraft_post::post::engine.
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::Path;
 
 const LINE_MAX: usize = 80;
@@ -56,11 +56,9 @@ fn comments_only(on: &str, off: &str) {
             comment.starts_with(" (") && comment.ends_with(')'),
             "one trailing comment: {comment}"
         );
-        assert!(
-            comment[2..comment.len() - 1]
-                .chars()
-                .all(|c| c.is_ascii_graphic() || c == ' ')
-        );
+        assert!(comment[2..comment.len() - 1]
+            .chars()
+            .all(|c| c.is_ascii_graphic() || c == ' '));
         assert!(
             !comment[2..comment.len() - 1].contains(['(', ')', ';', '%']),
             "inert comment: {comment}"
@@ -179,11 +177,7 @@ fn block_budget(name: &str) {
         format!("G1 X{}", "1".repeat(75)),
         format!("G1 X{}", "1".repeat(90)),
     ];
-    let cps = format!(
-        "{}\nfunction onOpen() {{ var ls = {}; for (var i=0;i<ls.length;i++) block([ls[i]]); }}\nfunction onClose() {{}}\n",
-        script(name),
-        json!(words)
-    );
+    let cps = format!("{}\nfunction onOpen() {{ var ls = {}; for (var i=0;i<ls.length;i++) block([ls[i]]); }}\nfunction onClose() {{}}\n", script(name), json!(words));
     let on = engine::run_with(&cps, &Value::Null, "", &json!({"Explain": true}))
         .expect("block probe posts")
         .program;

@@ -36,7 +36,7 @@ use egui_wgpu::wgpu;
 use wgpu::util::DeviceExt;
 
 use camcraft_app::stock_sim::preview::{
-    CutPatch, DistanceLattice, FieldLattice, LatticeMeta, PreviewCamera, gate_tol, step_eps,
+    gate_tol, step_eps, CutPatch, DistanceLattice, FieldLattice, LatticeMeta, PreviewCamera,
 };
 
 const SHADER: &str = include_str!("trace.wgsl");
@@ -142,16 +142,9 @@ impl TracePass {
             mapped_at_creation: false,
         });
         if let Some(err) = scope.pop().await {
-            return Err(format!(
-                "trace pass: the device refused the compute kernel ({err})"
-            ));
+            return Err(format!("trace pass: the device refused the compute kernel ({err})"));
         }
-        Ok(TracePass {
-            pipeline,
-            bgl,
-            uniform,
-            scene: None,
-        })
+        Ok(TracePass { pipeline, bgl, uniform, scene: None })
     }
 
     /// Put a stock lattice (and optionally the deviation target's) on
@@ -179,9 +172,7 @@ impl TracePass {
     ) -> Result<(), String> {
         let limit = device.limits().max_storage_buffer_binding_size;
         let texels = |m: &LatticeMeta| {
-            m.dims
-                .iter()
-                .try_fold(1usize, |n, &d| n.checked_mul(d as usize))
+            m.dims.iter().try_fold(1usize, |n, &d| n.checked_mul(d as usize))
         };
         let n = texels(meta).ok_or("trace pass: the stock lattice extent overflows")?;
         if mesh.len() != n || cut.len() != n {
@@ -199,9 +190,7 @@ impl TracePass {
                 return Err("trace pass: the target lattice disagrees with its extent".into());
             }
             if (tn as u64).saturating_mul(4) > limit {
-                return Err(
-                    "trace pass: the target lattice exceeds the device's storage limit".into(),
-                );
+                return Err("trace pass: the target lattice exceeds the device's storage limit".into());
             }
         }
         let init = |label: &str, bytes: &[u8], extra: wgpu::BufferUsages| {
@@ -235,15 +224,8 @@ impl TracePass {
     /// target layers stand). Refuses a layer of the wrong extent, or no
     /// scene, by name - the caller then uploads whole.
     pub fn write_cut(&self, queue: &wgpu::Queue, cut: &[f32]) -> Result<(), String> {
-        let scene = self
-            .scene
-            .as_ref()
-            .ok_or("trace pass: no lattice to rewrite")?;
-        let n = scene
-            .meta
-            .dims
-            .iter()
-            .try_fold(1usize, |n, &d| n.checked_mul(d as usize));
+        let scene = self.scene.as_ref().ok_or("trace pass: no lattice to rewrite")?;
+        let n = scene.meta.dims.iter().try_fold(1usize, |n, &d| n.checked_mul(d as usize));
         if n != Some(cut.len()) {
             return Err("trace pass: the cut layer disagrees with the resident extent".into());
         }
@@ -255,15 +237,8 @@ impl TracePass {
     /// each at its texel offset. A patch that does not fit the
     /// resident extent is refused before anything is written.
     pub fn write_cut_patch(&self, queue: &wgpu::Queue, patch: &CutPatch) -> Result<(), String> {
-        let scene = self
-            .scene
-            .as_ref()
-            .ok_or("trace pass: no lattice to patch")?;
-        let n = scene
-            .meta
-            .dims
-            .iter()
-            .try_fold(1usize, |n, &d| n.checked_mul(d as usize));
+        let scene = self.scene.as_ref().ok_or("trace pass: no lattice to patch")?;
+        let n = scene.meta.dims.iter().try_fold(1usize, |n, &d| n.checked_mul(d as usize));
         if !n.is_some_and(|n| patch.fits(n)) {
             return Err("trace pass: the cut patch disagrees with the resident extent".into());
         }
@@ -287,10 +262,7 @@ impl TracePass {
         h: u32,
         tol: f64,
     ) -> Result<wgpu::Buffer, String> {
-        let scene = self
-            .scene
-            .as_ref()
-            .ok_or("trace pass: no lattice uploaded")?;
+        let scene = self.scene.as_ref().ok_or("trace pass: no lattice uploaded")?;
         if w == 0 || h == 0 {
             return Err("trace pass: frame size must be at least 1x1".into());
         }
@@ -313,26 +285,11 @@ impl TracePass {
             label: Some("trace-bg"),
             layout: &self.bgl,
             entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self.uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: scene.mesh.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: scene.cut.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: scene.target.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: out.as_entire_binding(),
-                },
+                wgpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: scene.mesh.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: scene.cut.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 3, resource: scene.target.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 4, resource: out.as_entire_binding() },
             ],
         });
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -348,13 +305,7 @@ impl TracePass {
 }
 
 /// `struct U` in trace.wgsl, field by field.
-fn uniform_bytes(
-    s: &Scene,
-    cam: &PreviewCamera,
-    w: u32,
-    h: u32,
-    tol: f64,
-) -> Result<Vec<u8>, String> {
+fn uniform_bytes(s: &Scene, cam: &PreviewCamera, w: u32, h: u32, tol: f64) -> Result<Vec<u8>, String> {
     let m = &s.meta;
     let (world_lo, world_hi) = m.world();
     let mut b = Vec::with_capacity(UNIFORM_SIZE as usize);
@@ -368,28 +319,11 @@ fn uniform_bytes(
     v4(f.x, f.y, f.z, step_eps(m.cell));
     v4(r.x, r.y, r.z, m.cell);
     v4(u.x, u.y, u.z, m.cap);
-    v4(
-        m.solid.0[0],
-        m.solid.0[1],
-        m.solid.0[2],
-        gate_tol(tol, m.cell),
-    );
-    v4(
-        m.solid.1[0],
-        m.solid.1[1],
-        m.solid.1[2],
-        if s.t_meta.is_some() { 1.0 } else { 0.0 },
-    );
-    v4(
-        world_lo[0],
-        world_lo[1],
-        world_lo[2],
-        cam.ortho_half_height.unwrap_or(0.0),
-    );
+    v4(m.solid.0[0], m.solid.0[1], m.solid.0[2], gate_tol(tol, m.cell));
+    v4(m.solid.1[0], m.solid.1[1], m.solid.1[2], if s.t_meta.is_some() { 1.0 } else { 0.0 });
+    v4(world_lo[0], world_lo[1], world_lo[2], cam.ortho_half_height.unwrap_or(0.0));
     v4(world_hi[0], world_hi[1], world_hi[2], 0.0);
-    let i = |x: u32| {
-        i32::try_from(x).map_err(|_| String::from("trace pass: a lattice extent overflows i32"))
-    };
+    let i = |x: u32| i32::try_from(x).map_err(|_| String::from("trace pass: a lattice extent overflows i32"));
     let fw = i(w)?;
     let fh = i(h)?;
     let t = s.t_meta.as_ref().unwrap_or(m);

@@ -25,8 +25,7 @@ pub(super) use super::carry_cut::{Cut, RAY_EPS, Shape};
 /// A stock mesh is read along an axis only (`steel_on_axis_line`): a
 /// slanted line is refused by name, and the tilted carry takes the
 /// column hull (#5435).
-pub(super) const SLANTED_MESH: &str =
-    "exact carry reads a stock mesh along an axis only - not along a slanted line";
+pub(super) const SLANTED_MESH: &str = "exact carry reads a stock mesh along an axis only - not along a slanted line";
 
 pub(super) type Span = (f64, f64);
 const RAY_BUDGET: usize = 100_000;
@@ -42,17 +41,12 @@ pub(super) struct Purse {
 
 impl Purse {
     pub(super) const fn full() -> Self {
-        Self {
-            ray: RAY_BUDGET,
-            mesh: MESH_RAY_BUDGET,
-            work: 0,
-        }
+        Self { ray: RAY_BUDGET, mesh: MESH_RAY_BUDGET, work: 0 }
     }
 
     /// The work of the ray on the cuts and on the mesh (#9408).
     fn done(&self) -> usize {
-        self.work
-            .saturating_add(usize::try_from(MESH_RAY_BUDGET - self.mesh).unwrap_or(usize::MAX))
+        self.work.saturating_add(usize::try_from(MESH_RAY_BUDGET - self.mesh).unwrap_or(usize::MAX))
     }
 }
 
@@ -143,49 +137,26 @@ impl History {
     }
 
     pub(super) fn add_ops(&mut self, ops: &[SimOp]) -> Result<(), String> {
-        let top = if self.lo.z.is_finite() {
-            self.bounds().1.z
-        } else {
-            self.hi.z
-        };
+        let top = if self.lo.z.is_finite() { self.bounds().1.z } else { self.hi.z };
         let chord_tol = (self.cell * 0.25).max(1e-9);
         self.reach_cache.clear();
         for op in ops {
-            let bottom = op
-                .moves
-                .iter()
-                .map(|m| m.from.z.min(m.to.z))
-                .fold(top, f64::min);
+            let bottom = op.moves.iter().map(|m| m.from.z.min(m.to.z)).fold(top, f64::min);
             let flank = (top - bottom).max(0.0) + 2.0 * op.radius + 1.0;
             if !flank.is_finite() {
                 return Err("exact side-on carry tool span is not finite".into());
             }
             let tool = match (op.cone, op.corner) {
                 (Some(cot), _) => SdfTool::Taper { r: op.radius, cot },
-                (None, Some(corner)) => SdfTool::BullNose {
-                    r: op.radius,
-                    corner,
-                    flank: flank.max(corner),
-                },
-                (None, None) if op.ball => SdfTool::Shanked {
-                    r: op.radius,
-                    shank: flank,
-                },
-                _ => SdfTool::Flat {
-                    r: op.radius,
-                    flank,
-                },
+                (None, Some(corner)) => SdfTool::BullNose { r: op.radius, corner, flank: flank.max(corner) },
+                (None, None) if op.ball => SdfTool::Shanked { r: op.radius, shank: flank },
+                _ => SdfTool::Flat { r: op.radius, flank },
             };
             let kind = tool_kind(&tool).map_err(|e| e.to_string())?;
             for m in op.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-                let length = (m.to.x - m.from.x)
-                    .hypot(m.to.y - m.from.y)
-                    .hypot(m.to.z - m.from.z);
+                let length = (m.to.x - m.from.x).hypot(m.to.y - m.from.y).hypot(m.to.z - m.from.z);
                 if !(op.radius * op.radius).is_finite() || !(length * length).is_finite() {
-                    return Err(
-                        "exact side-on carry tool coordinates exceed finite geometric arithmetic"
-                            .into(),
-                    );
+                    return Err("exact side-on carry tool coordinates exceed finite geometric arithmetic".into());
                 }
                 // A record-free prior (#8212) validates each move and stores
                 // nothing: its tiles already carry the cut result.
@@ -194,11 +165,7 @@ impl History {
                 }
                 let profile = Arc::new(Profile::new(op, *m, chord_tol));
                 if let Some(cot) = op.cone {
-                    self.cuts.push(Cut {
-                        frame: Frame::IDENTITY,
-                        shape: Shape::Cone(cot),
-                        profile,
-                    });
+                    self.cuts.push(Cut { frame: Frame::IDENTITY, shape: Shape::Cone(cot), profile });
                     continue;
                 }
                 let pieces = match m.arc {
@@ -232,10 +199,7 @@ impl History {
     pub(super) fn clip(&mut self, grid: &Dexel) {
         let mut grid = grid.clone();
         grid.history = None;
-        self.clips.push(Clip {
-            frame: Frame::IDENTITY,
-            grid,
-        });
+        self.clips.push(Clip { frame: Frame::IDENTITY, grid });
     }
 
     pub(super) fn spans(&self, x: f64, y: f64) -> Result<Vec<Span>, String> {
@@ -245,16 +209,9 @@ impl History {
     /// [`History::spans`] with intervals of `eps` at the least (#9392): what a
     /// shorter one leaves open stays material, so no end is short. `work` counts what
     /// the ray spends, also where it is refused.
-    pub(super) fn coarse_spans(
-        &self,
-        x: f64,
-        y: f64,
-        eps: f64,
-        work: &std::cell::Cell<usize>,
-    ) -> Result<Vec<Span>, String> {
+    pub(super) fn coarse_spans(&self, x: f64, y: f64, eps: f64, work: &std::cell::Cell<usize>) -> Result<Vec<Span>, String> {
         let mut purse = Purse::full();
-        let spans =
-            super::cut_reach_index::spans_reaching(self, x, y, eps.max(RAY_EPS), &mut purse);
+        let spans = super::cut_reach_index::spans_reaching(self, x, y, eps.max(RAY_EPS), &mut purse);
         work.set(work.get().saturating_add(1).saturating_add(purse.done()));
         spans
     }
@@ -262,24 +219,12 @@ impl History {
     /// `spans` over `among` only: cut indices in their order, with every
     /// cut's reach ([`Cut::reach`]). A cut whose reach misses the column
     /// is skipped: it removes nothing from it.
-    pub(super) fn spans_among(
-        &self,
-        x: f64,
-        y: f64,
-        among: Option<(&[usize], &[[f64; 4]])>,
-    ) -> Result<Vec<Span>, String> {
+    pub(super) fn spans_among(&self, x: f64, y: f64, among: Option<(&[usize], &[[f64; 4]])>) -> Result<Vec<Span>, String> {
         self.spans_to(x, y, among, RAY_EPS, &mut Purse::full())
     }
 
     /// `spans_among` down to intervals of `eps` ([`Cut::keep`]).
-    pub(super) fn spans_to(
-        &self,
-        x: f64,
-        y: f64,
-        among: Option<(&[usize], &[[f64; 4]])>,
-        eps: f64,
-        purse: &mut Purse,
-    ) -> Result<Vec<Span>, String> {
+    pub(super) fn spans_to(&self, x: f64, y: f64, among: Option<(&[usize], &[[f64; 4]])>, eps: f64, purse: &mut Purse) -> Result<Vec<Span>, String> {
         let Some((mut lo, mut hi)) = box_span(self.frame, self.lo, self.hi, x, y) else {
             return Ok(Vec::new());
         };
@@ -313,9 +258,7 @@ impl History {
             }
             let raw = mesh
                 .steel_on_axis_line(a, d, &mut purse.mesh)
-                .ok_or_else(|| {
-                    "exact side-on carry exhausted its stock mesh ray budget".to_owned()
-                })?;
+                .ok_or_else(|| "exact side-on carry exhausted its stock mesh ray budget".to_owned())?;
             intersect_with_span(&raw, (lo, hi))
         } else {
             vec![(lo, hi)]
@@ -328,9 +271,7 @@ impl History {
             let before = *budget;
             *budget -= 1;
             let mut kept = Vec::new();
-            let read = spans
-                .into_iter()
-                .try_for_each(|span| cut.keep(x, y, span, eps, budget, &mut kept));
+            let read = spans.into_iter().try_for_each(|span| cut.keep(x, y, span, eps, budget, &mut kept));
             *work = work.saturating_add((before - *budget).saturating_mul(cut.price()));
             read?;
             Ok(joined(kept))
@@ -364,11 +305,7 @@ impl History {
                     return 0..n;
                 }
                 let i = ((v - o) / clip.grid.cell).floor();
-                if i >= 0.0 && i < n as f64 {
-                    i as usize..i as usize + 1
-                } else {
-                    0..0
-                }
+                if i >= 0.0 && i < n as f64 { i as usize..i as usize + 1 } else { 0..0 }
             };
             let xs = cells(p.x, clip.grid.x0, clip.grid.nx, direction[0]);
             let ys = cells(p.y, clip.grid.y0, clip.grid.ny, direction[1]);
@@ -385,10 +322,7 @@ impl History {
                     if !top.is_finite() {
                         continue;
                     }
-                    let (a, b) = (
-                        clip.grid.x0 + ix as f64 * clip.grid.cell,
-                        clip.grid.y0 + iy as f64 * clip.grid.cell,
-                    );
+                    let (a, b) = (clip.grid.x0 + ix as f64 * clip.grid.cell, clip.grid.y0 + iy as f64 * clip.grid.cell);
                     let low = Point3::new(a, b, top);
                     let high = Point3::new(a + clip.grid.cell, b + clip.grid.cell, f64::INFINITY);
                     if let Some(remove) = box_span(clip.frame, low, high, x, y) {
@@ -414,11 +348,7 @@ impl History {
                 Point3::new(
                     h.lo.x.max(mlo.x),
                     h.lo.y.max(mlo.y),
-                    if h.lo.z.is_finite() {
-                        h.lo.z.max(mlo.z)
-                    } else {
-                        mlo.z
-                    },
+                    if h.lo.z.is_finite() { h.lo.z.max(mlo.z) } else { mlo.z },
                 ),
                 Point3::new(h.hi.x.min(mhi.x), h.hi.y.min(mhi.y), h.hi.z.min(mhi.z)),
             )
@@ -443,10 +373,7 @@ impl History {
                 h.mesh = Some(mesh);
                 h
             }
-            Some(_) => Self {
-                record: false,
-                ..Self::with_mesh(mlo, mhi, cell, mesh)
-            },
+            Some(_) => Self { record: false, ..Self::with_mesh(mlo, mhi, cell, mesh) },
             None => Self::with_mesh(mlo, mhi, cell, mesh),
         }
     }

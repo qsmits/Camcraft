@@ -4,20 +4,17 @@
 //!
 //! Provenance: our own verb over this repo's `InsertText` command.
 
+use super::{arg_str, only_keys, Env};
 use super::dxf::profile_view;
-use super::{Env, arg_str, only_keys};
 
 use crate::commands::{InsertText, TextOptions};
 
 use std::collections::BTreeMap;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// `n` finite numbers under `key`, or `None` when absent.
-fn opt_nums<const N: usize>(
-    a: &BTreeMap<String, Value>,
-    key: &str,
-) -> Result<Option<[f64; N]>, String> {
+fn opt_nums<const N: usize>(a: &BTreeMap<String, Value>, key: &str) -> Result<Option<[f64; N]>, String> {
     let v = match a.get(key) {
         None | Some(Value::Null) => return Ok(None),
         Some(v) => v,
@@ -44,69 +41,34 @@ pub(crate) fn v_insert_text(env: &mut Env, args: Vec<Value>) -> Result<Value, St
     }
     let text = arg_str(&args, 0, "a text string")?.to_owned();
     if args.len() > 3 {
-        return Err(format!(
-            "insertText takes a text string and options, got {} arguments",
-            args.len()
-        ));
+        return Err(format!("insertText takes a text string and options, got {} arguments", args.len()));
     }
 
     let (height_from_arg, given) = match args.get(1) {
         None | Some(Value::Null) => (None, Default::default()),
         Some(Value::Number(n)) => {
-            let h = n
-                .as_f64()
-                .ok_or_else(|| format!("\"height\" must be a number, got {n}"))?;
+            let h = n.as_f64().ok_or_else(|| format!("\"height\" must be a number, got {n}"))?;
             let opts = match args.get(2) {
                 None | Some(Value::Null) => Default::default(),
-                Some(v) => only_keys(
-                    v,
-                    &[
-                        "height",
-                        "position",
-                        "angle",
-                        "letter_spacing",
-                        "setup",
-                        "name",
-                        "text",
-                    ],
-                )?,
+                Some(v) => only_keys(v, &["height", "position", "angle", "letter_spacing", "setup", "name", "text"])?,
             };
             (Some(h), opts)
         }
         Some(Value::Object(_)) => {
             if args.len() > 2 {
-                return Err(format!(
-                    "insertText takes a text string and one options object, got {} arguments",
-                    args.len()
-                ));
+                return Err(format!("insertText takes a text string and one options object, got {} arguments", args.len()));
             }
-            let opts = only_keys(
-                &args[1],
-                &[
-                    "height",
-                    "position",
-                    "angle",
-                    "letter_spacing",
-                    "setup",
-                    "name",
-                    "text",
-                ],
-            )?;
+            let opts = only_keys(&args[1], &["height", "position", "angle", "letter_spacing", "setup", "name", "text"])?;
             (None, opts)
         }
         Some(other) => {
-            return Err(format!(
-                "the second argument must be an options object or a height number, got {other}"
-            ));
+            return Err(format!("the second argument must be an options object or a height number, got {other}"));
         }
     };
 
     let num = |key: &str| match given.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v
-            .as_f64()
-            .map(Some)
-            .ok_or_else(|| format!("\"{key}\" must be a number, got {v}")),
+        Some(v) => v.as_f64().map(Some).ok_or_else(|| format!("\"{key}\" must be a number, got {v}")),
     };
     let text_opt = |key: &str| match given.get(key) {
         None | Some(Value::Null) => Ok(None),
@@ -134,13 +96,11 @@ pub(crate) fn v_insert_text(env: &mut Env, args: Vec<Value>) -> Result<Value, St
         name,
     };
 
-    let cmd = InsertText::new(env.session.world(), setup.as_deref(), &options)
-        .map_err(|e| e.to_string())?;
+    let cmd = InsertText::new(env.session.world(), setup.as_deref(), &options).map_err(|e| e.to_string())?;
     let name = cmd.name().to_owned();
     env.session.execute(cmd);
 
-    let mut out = profile_view(env.session.world(), &name)
-        .ok_or_else(|| format!("the text profile '{name}' did not land"))?;
+    let mut out = profile_view(env.session.world(), &name).ok_or_else(|| format!("the text profile '{name}' did not land"))?;
     out["text"] = json!(options.text);
     out["height"] = json!(options.height);
     let summary = format!(

@@ -57,23 +57,13 @@ fn cobra_cut_d_sets_the_wire_and_quality_of_a_40_mm_punch() {
         assert_eq!(sbl.matches("JE_CreateQuality").count(), 1);
         assert!(sbl.contains("ID_SEPCUT,\"1.0\""));
         let text = &review.controller_review;
-        assert!(
-            text.contains("Verify steel 0001, Cobra Cut D 0.25 and 40 mm"),
-            "{text}"
-        );
-        assert!(
-            text.contains(&format!("Check offsets of {offsets} µm in order")),
-            "{text}"
-        );
+        assert!(text.contains("Verify steel 0001, Cobra Cut D 0.25 and 40 mm"), "{text}");
+        assert!(text.contains(&format!("Check offsets of {offsets} µm in order")), "{text}");
         assert!(!text.contains("Berco"), "{text}");
     }
     // The Berco job at 40 mm keeps its wire and its QN2 offsets.
     assert!(read(&base, "PUNCH40.SBL").contains("\"Berco Cut 0.25\""));
-    assert!(
-        berco
-            .controller_review
-            .contains("Check offsets of 260, 170, 140 and 130 µm")
-    );
+    assert!(berco.controller_review.contains("Check offsets of 260, 170, 140 and 130 µm"));
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -83,7 +73,8 @@ fn cobra_cut_d_refuses_other_heights_and_sides_without_files() {
     let out = temp.path().join("COBRA40");
     for (quality, ..) in COBRA {
         let refuse = |job: &AgieJob| {
-            let error = export_punch_with_review(job, quality, &out, "COBRA40", 1.0).unwrap_err();
+            let error =
+                export_punch_with_review(job, quality, &out, "COBRA40", 1.0).unwrap_err();
             assert!(!out.exists(), "{error}");
             error
         };
@@ -92,10 +83,8 @@ fn cobra_cut_d_refuses_other_heights_and_sides_without_files() {
             job.stock_min[2] = -height;
             let error = refuse(&job);
             assert!(
-                error.contains(&format!(
-                    "{} quality has no measured offset",
-                    quality.name()
-                )) && error.ends_with("Supported thicknesses in mm are 40"),
+                error.contains(&format!("{} quality has no measured offset", quality.name()))
+                    && error.ends_with("Supported thicknesses in mm are 40"),
                 "{error}"
             );
         }
@@ -135,10 +124,7 @@ fn cobra_cut_d_bounds_the_cut_with_its_own_rough_offset() {
         Quality::Ccd030.offsets_um(40_000),
         Some(&[250, 170, 145, 135][..])
     );
-    assert_eq!(
-        Quality::Ccd070.offsets_um(40_000),
-        Some(&[245, 165, 140][..])
-    );
+    assert_eq!(Quality::Ccd070.offsets_um(40_000), Some(&[245, 165, 140][..]));
     assert_eq!(Quality::Ccd030.wire(), "Cobra Cut D 0.25");
     assert_eq!(Quality::Ccb030.wire(), "Berco Cut 0.25");
     // The miter reach of a square corner is the rough offset times √2.
@@ -148,9 +134,6 @@ fn cobra_cut_d_bounds_the_cut_with_its_own_rough_offset() {
         (Quality::Ccb030, 0.260),
     ] {
         let (_, _, reach) = contour::prepare_with_reach(&punch40(), "COBRA40", quality).unwrap();
-        assert!(
-            (reach - rough_mm * 2f64.sqrt()).abs() < 1e-9,
-            "{quality:?}: {reach}"
-        );
+        assert!((reach - rough_mm * 2f64.sqrt()).abs() < 1e-9, "{quality:?}: {reach}");
     }
 }

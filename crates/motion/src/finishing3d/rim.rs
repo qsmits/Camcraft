@@ -44,10 +44,7 @@ pub(super) fn rim_rows(
     tol: f64,
     probe: &mut impl FnMut(f64) -> bool,
 ) -> (Option<f64>, Option<f64>) {
-    let (Some(jf), Some(jl)) = (
-        filled.iter().position(|f| *f),
-        filled.iter().rposition(|f| *f),
-    ) else {
+    let (Some(jf), Some(jl)) = (filled.iter().position(|f| *f), filled.iter().rposition(|f| *f)) else {
         return (None, None);
     };
     let res = (tol * BISECT_OF_TOL).max(1e-6);

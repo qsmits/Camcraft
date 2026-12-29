@@ -17,10 +17,7 @@ use camcraft_app::drilling::Hole;
 use camcraft_app::machining2d::{PassSchedule, ThreadPasses};
 use camcraft_app::units::{self, Unit};
 
-use super::fields::{
-    Look, Seg, button, check_row, field, hint, int_range_row, kit_segments, list_row, num,
-    prop_row, small_button,
-};
+use super::fields::{button, check_row, field, hint, int_range_row, list_row, num, prop_row, small_button, Look, Seg, kit_segments};
 
 /// The Geometry tab's rows: whether the thread is external, the feature
 /// list and its detect button. Returns whether the button was clicked
@@ -111,88 +108,45 @@ pub(super) fn thread_rows(ui: &mut Ui, u: Unit, pitch: &mut Option<f64>, hand: &
         (true, None) => *pitch = Some(1.0),
         (false, _) => *pitch = None,
     }
-    hint(
-        ui,
-        "unstated reads a multi-form thread mill's own pitch; a single-form mill needs the pitch stated, inside its range",
-    );
+    hint(ui, "unstated reads a multi-form thread mill's own pitch; a single-form mill needs the pitch stated, inside its range");
     prop_row(ui, "Hand", |ui| {
-        kit_segments(
-            ui,
-            "Hand",
-            hand,
-            &[
-                Seg::new(ThreadHand::Right, "Right hand"),
-                Seg::new(ThreadHand::Left, "Left hand"),
-            ],
-            Look::Fill,
-        );
+        kit_segments(ui, "Hand", hand, &[Seg::new(ThreadHand::Right, "Right hand"), Seg::new(ThreadHand::Left, "Left hand")], Look::Fill);
     });
-    hint(
-        ui,
-        "climb milling winds a right-hand thread up from the bottom of a hole, a left-hand one down from the top; on a boss the other way round",
-    );
+    hint(ui, "climb milling winds a right-hand thread up from the bottom of a hole, a left-hand one down from the top; on a boss the other way round");
 }
 
 /// The default break-through of a through hole in words (#9142): the
 /// kernel's `ThreadParams::run_past`, one pitch or a quarter of the lead,
 /// whichever is more.
 pub(super) fn exit_default(starts: u8) -> &'static str {
-    if starts > 4 {
-        "a quarter of the lead"
-    } else {
-        "one pitch"
-    }
+    if starts > 4 { "a quarter of the lead" } else { "one pitch" }
 }
 
 /// The start count row (#4740) of the thread milling and threading pages.
 pub(super) fn starts_row(ui: &mut Ui, starts: &mut u8) {
     let mut n = u32::from(*starts);
     prop_row(ui, "Starts", |ui| {
-        int_range_row(
-            ui,
-            &mut n,
-            1..=u32::from(camcraft_app::machining2d::MAX_THREAD_STARTS),
-        );
+        int_range_row(ui, &mut n, 1..=u32::from(camcraft_app::machining2d::MAX_THREAD_STARTS));
     });
     *starts = u8::try_from(n).unwrap_or(*starts);
-    hint(
-        ui,
-        "1 is a single-start thread; more starts multiply the lead (lead = starts x pitch) and each start takes the whole pass ladder",
-    );
+    hint(ui, "1 is a single-start thread; more starts multiply the lead (lead = starts x pitch) and each start takes the whole pass ladder");
 }
 
 /// The Passes tab's pass-control rows (#988): the schedule, a finishing
 /// pass of its own depth, spring passes and the fit allowance.
 pub(super) fn pass_rows(ui: &mut Ui, u: Unit, passes: &mut ThreadPasses) {
     prop_row(ui, "Pass depths", |ui| {
-        let opts = [
-            Seg::new(PassSchedule::Equal, "Equal"),
-            Seg::new(PassSchedule::ConstantArea, "Decreasing"),
-        ];
+        let opts = [Seg::new(PassSchedule::Equal, "Equal"), Seg::new(PassSchedule::ConstantArea, "Decreasing")];
         kit_segments(ui, "Pass depths", &mut passes.schedule, &opts, Look::Fill);
     });
-    hint(
-        ui,
-        "decreasing: every pass takes the same chip area - the infeed is the first, deepest pass",
-    );
-    prop_row(ui, "Finishing pass depth", |ui| {
-        num(ui, u, &mut passes.finish)
-    });
+    hint(ui, "decreasing: every pass takes the same chip area - the infeed is the first, deepest pass");
+    prop_row(ui, "Finishing pass depth", |ui| num(ui, u, &mut passes.finish));
     prop_row(ui, "Spring passes", |ui| {
-        int_range_row(
-            ui,
-            &mut passes.spring,
-            0..=camcraft_app::machining2d::MAX_SPRING_PASSES,
-        );
+        int_range_row(ui, &mut passes.spring, 0..=camcraft_app::machining2d::MAX_SPRING_PASSES);
     });
     starts_row(ui, &mut passes.starts);
-    prop_row(ui, "Depth allowance", |ui| {
-        num(ui, u, &mut passes.allowance)
-    });
-    hint(
-        ui,
-        "0 finishes on the standard depth; a positive allowance leaves that much radially for a tighter fit (at most a quarter of the depth)",
-    );
+    prop_row(ui, "Depth allowance", |ui| num(ui, u, &mut passes.allowance));
+    hint(ui, "0 finishes on the standard depth; a positive allowance leaves that much radially for a tighter fit (at most a quarter of the depth)");
 }
 
 /// The Feeds tab's spindle rows (#988): the spindle direction and the
@@ -201,21 +155,9 @@ pub(super) fn pass_rows(ui: &mut Ui, u: Unit, passes: &mut ThreadPasses) {
 pub(super) fn spindle_rows(ui: &mut Ui, passes: &mut ThreadPasses) {
     prop_row(ui, "Spindle", |ui| {
         // Long words: a dropdown, M3 first as it read on screen.
-        let opts = [
-            Seg::new(false, "M3 (clockwise)"),
-            Seg::new(true, "M4 (counter-clockwise)"),
-        ];
-        kit_segments(
-            ui,
-            "Spindle",
-            &mut passes.spindle_reverse,
-            &opts,
-            Look::Menu,
-        );
+        let opts = [Seg::new(false, "M3 (clockwise)"), Seg::new(true, "M4 (counter-clockwise)")];
+        kit_segments(ui, "Spindle", &mut passes.spindle_reverse, &opts, Look::Menu);
     });
     check_row(ui, "Left-hand-cut thread mill", &mut passes.cutter_left);
-    hint(
-        ui,
-        "a right-hand-cut mill runs M3, a left-hand-cut one M4; climb milling follows the spindle",
-    );
+    hint(ui, "a right-hand-cut mill runs M3, a left-hand-cut one M4; climb milling follows the spindle");
 }

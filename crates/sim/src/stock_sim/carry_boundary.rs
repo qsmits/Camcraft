@@ -36,36 +36,15 @@ fn stencil(xy_tol: f64) -> Vec<(f64, f64)> {
         return vec![(0.0, 0.0)];
     }
     if xy_tol <= 1e-8 {
-        return vec![
-            (0.0, 0.0),
-            (xy_tol, 0.0),
-            (-xy_tol, 0.0),
-            (0.0, xy_tol),
-            (0.0, -xy_tol),
-        ];
+        return vec![(0.0, 0.0), (xy_tol, 0.0), (-xy_tol, 0.0), (0.0, xy_tol), (0.0, -xy_tol)];
     }
     let d = xy_tol * FRAC_1_SQRT_2;
-    vec![
-        (0.0, 0.0),
-        (xy_tol, 0.0),
-        (-xy_tol, 0.0),
-        (0.0, xy_tol),
-        (0.0, -xy_tol),
-        (d, d),
-        (d, -d),
-        (-d, d),
-        (-d, -d),
-    ]
+    vec![(0.0, 0.0), (xy_tol, 0.0), (-xy_tol, 0.0), (0.0, xy_tol), (0.0, -xy_tol), (d, d), (d, -d), (-d, d), (-d, -d)]
 }
 
 fn shared_spans(a: &[Span], b: &[Span]) -> Vec<Span> {
     a.iter()
-        .flat_map(|&(lo, hi)| {
-            b.iter().filter_map(move |&(l, h)| {
-                let s = (lo.max(l), hi.min(h));
-                (s.0 < s.1).then_some(s)
-            })
-        })
+        .flat_map(|&(lo, hi)| b.iter().filter_map(move |&(l, h)| { let s = (lo.max(l), hi.min(h)); (s.0 < s.1).then_some(s) }))
         .collect()
 }
 
@@ -115,35 +94,15 @@ fn mesh_region_status(
     budget: &mut u64,
 ) -> MeshCover {
     let [x, y, z_keep] = bounds;
-    let tol_ax = [h.frame.q[2][0], h.frame.q[2][1], h.frame.q[2][2]]
-        .iter()
-        .position(|v| *v != 0.0)
-        .unwrap_or(2);
+    let tol_ax = [h.frame.q[2][0], h.frame.q[2][1], h.frame.q[2][2]].iter().position(|v| *v != 0.0).unwrap_or(2);
     let (mlo, mhi) = box_through_frame_back(h.frame, x, y, z_keep);
-    match mesh.steel_in_axis_box(
-        None,
-        [(mlo.x, mhi.x), (mlo.y, mhi.y), (mlo.z, mhi.z)],
-        tol_ax,
-        z_tol,
-        budget,
-    ) {
+    match mesh.steel_in_axis_box(None, [(mlo.x, mhi.x), (mlo.y, mhi.y), (mlo.z, mhi.z)], tol_ax, z_tol, budget) {
         BoxSteel::Clear => MeshCover::Clear,
         BoxSteel::Unread => MeshCover::Unread,
         BoxSteel::Boundary(_) => MeshCover::Straddles,
         BoxSteel::WhollyInside(_) => {
-            let (glo, ghi) = box_through_frame_back(
-                h.frame,
-                (x.0 - xy_tol, x.1 + xy_tol),
-                (y.0 - xy_tol, y.1 + xy_tol),
-                z_keep,
-            );
-            match mesh.steel_in_axis_box(
-                None,
-                [(glo.x, ghi.x), (glo.y, ghi.y), (glo.z, ghi.z)],
-                tol_ax,
-                z_tol,
-                budget,
-            ) {
+            let (glo, ghi) = box_through_frame_back(h.frame, (x.0 - xy_tol, x.1 + xy_tol), (y.0 - xy_tol, y.1 + xy_tol), z_keep);
+            match mesh.steel_in_axis_box(None, [(glo.x, ghi.x), (glo.y, ghi.y), (glo.z, ghi.z)], tol_ax, z_tol, budget) {
                 BoxSteel::WhollyInside(_) => MeshCover::Whole,
                 BoxSteel::Unread => MeshCover::Unread,
                 BoxSteel::Boundary(_) | BoxSteel::Clear => MeshCover::Straddles,
@@ -163,10 +122,7 @@ impl Body {
     /// that was not read exactly (a stock mesh, or past the budget of the read).
     #[must_use]
     pub fn is_hull(&self) -> bool {
-        self.dex
-            .history
-            .as_ref()
-            .is_none_or(|h| h.side_hull && !h.active)
+        self.dex.history.as_ref().is_none_or(|h| h.side_hull && !h.active)
     }
 
     /// Whether grid column `k` needs continuous history rather than the
@@ -174,9 +130,7 @@ impl Body {
     /// columns, or side turns including the budget fallback).
     #[must_use]
     pub fn needs_continuous_column(&self, k: usize) -> bool {
-        let Some(h) = &self.dex.history else {
-            return false;
-        };
+        let Some(h) = &self.dex.history else { return false };
         if h.mesh.is_some() || h.active || h.side_hull || h.cylinder.is_some() || h.laid.is_some() {
             return true;
         }
@@ -255,18 +209,12 @@ impl Body {
         splits: u32,
     ) -> RegionStock {
         let whole = self.classify_once(x, y, z, xy_tol, z_tol, budget);
-        let RegionStock::Mixed(reach, _) = whole else {
-            return whole;
-        };
-        let Some(h) = &self.dex.history else {
-            return whole;
-        };
+        let RegionStock::Mixed(reach, _) = whole else { return whole };
+        let Some(h) = &self.dex.history else { return whole };
         if splits == 0 {
             return whole;
         }
-        let Some((along_x, c)) = side_junction(h, x, y) else {
-            return whole;
-        };
+        let Some((along_x, c)) = side_junction(h, x, y) else { return whole };
         let (a, b) = if along_x {
             (
                 self.classify_split((x.0, c), y, z, xy_tol, z_tol, budget, splits - 1),
@@ -293,9 +241,7 @@ impl Body {
             (RegionStock::Empty, RegionStock::Empty) => RegionStock::Empty,
             (RegionStock::Full(s), RegionStock::Full(t)) if s == t => a.clone(),
             _ => {
-                let (Some((da, wa)), Some((db, wb))) = (reach_of(&a), reach_of(&b)) else {
-                    return whole;
-                };
+                let (Some((da, wa)), Some((db, wb))) = (reach_of(&a), reach_of(&b)) else { return whole };
                 let w = match (wa, wb) {
                     (Some(p), Some(q)) => (p.0.min(q.0), p.1.max(q.1)),
                     (Some(p), None) | (None, Some(p)) => p,
@@ -323,9 +269,7 @@ impl Body {
             return RegionStock::Unread(z.1 - z.0);
         };
         let (lo, hi) = h.bounds();
-        let all = [
-            lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, x.0, x.1, y.0, y.1, z.0, z.1, xy_tol, z_tol,
-        ];
+        let all = [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, x.0, x.1, y.0, y.1, z.0, z.1, xy_tol, z_tol];
         if !all.iter().all(|v| v.is_finite()) || x.0 > x.1 || y.0 > y.1 || z.0 > z.1 {
             return RegionStock::Unread(z.1 - z.0);
         }
@@ -334,14 +278,10 @@ impl Body {
         if max_reach <= z_tol {
             return RegionStock::Empty;
         }
-        if x.1 < lo.x + xy_tol || x.0 > hi.x - xy_tol || y.1 < lo.y + xy_tol || y.0 > hi.y - xy_tol
-        {
+        if x.1 < lo.x + xy_tol || x.0 > hi.x - xy_tol || y.1 < lo.y + xy_tol || y.0 > hi.y - xy_tol {
             return RegionStock::Empty;
         }
-        let mut straddles = x.0 < lo.x + xy_tol
-            || x.1 > hi.x - xy_tol
-            || y.0 < lo.y + xy_tol
-            || y.1 > hi.y - xy_tol;
+        let mut straddles = x.0 < lo.x + xy_tol || x.1 > hi.x - xy_tol || y.0 < lo.y + xy_tol || y.1 > hi.y - xy_tol;
 
         if let Some((cx, cy, r)) = h.cylinder {
             let (possible, full) = cylinder_check(h, (cx, cy, r), [x, y, z_keep], xy_tol);
@@ -394,13 +334,7 @@ impl Body {
         for &i in &ids {
             let cut = &h.cuts[i];
             let (clo, chi) = cut_current_bounds(cut);
-            if chi.x < x.0 - xy_tol
-                || clo.x > x.1 + xy_tol
-                || chi.y < y.0 - xy_tol
-                || clo.y > y.1 + xy_tol
-                || chi.z <= active_z.0
-                || clo.z >= active_z.1
-            {
+            if chi.x < x.0 - xy_tol || clo.x > x.1 + xy_tol || chi.y < y.0 - xy_tol || clo.y > y.1 + xy_tol || chi.z <= active_z.0 || clo.z >= active_z.1 {
                 continue;
             }
             let effect = cut_effect(cut, x, y, active_z, xy_tol, z_tol, &offsets);
@@ -424,10 +358,6 @@ impl Body {
             }
             straddles |= touches;
         }
-        if straddles {
-            RegionStock::Mixed(max_reach, active_z)
-        } else {
-            RegionStock::Full(spans)
-        }
+        if straddles { RegionStock::Mixed(max_reach, active_z) } else { RegionStock::Full(spans) }
     }
 }

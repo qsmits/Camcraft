@@ -24,54 +24,26 @@ use crate::state::State;
 fn block_with_face(cut_z: Option<Height>) -> State {
     let mut state = State::new();
     let w = &state.world;
-    let stock = StockShape::Box {
-        dx: 40.0,
-        dy: 40.0,
-        dz: 22.0,
-    };
-    state.history.execute(
-        w,
-        SetStock::new(w, stock, Default::default()).expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0600-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    state
-        .history
-        .execute(w, AddTool::new(w, "mill", tool.clone()).expect("tool"));
-    let part = cube(
-        Point3::new(-15.0, -15.0, 0.0),
-        Point3::new(15.0, 15.0, 20.0),
-    );
-    state
-        .history
-        .execute(w, ImportModel::from_mesh("part", part));
+    let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: 22.0 };
+    state.history.execute(w, SetStock::new(w, stock, Default::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    state.history.execute(w, AddTool::new(w, "mill", tool.clone()).expect("tool"));
+    let part = cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 20.0));
+    state.history.execute(w, ImportModel::from_mesh("part", part));
     let mut params = crate::operations::quick_params(OpType::Face.ordinal());
     seed_for_tool(w, &mut params, &tool);
     if let (Some(z), OpParams::Face { cut_z, .. }) = (cut_z, &mut params) {
         *cut_z = z;
     }
-    state.history.execute(
-        w,
-        CreateOperation::new(w, "Face1", "mill", SrcRef::Stock, params).expect("face"),
-    );
-    state.history.execute(
-        w,
-        GenerateOperation::new(w, "Face1").expect("face generation"),
-    );
+    state.history.execute(w, CreateOperation::new(w, "Face1", "mill", SrcRef::Stock, params).expect("face"));
+    state.history.execute(w, GenerateOperation::new(w, "Face1").expect("face generation"));
     state
 }
 
 fn face_word_and_rows(state: &State) -> (Word, Vec<String>) {
     let e = model::find_by_name(&state.world, "Face1").expect("op");
     let word = OperationState::of(&state.world, &e).word;
-    let rows = rows::collect(state)
-        .into_iter()
-        .filter(|r| r.subject() == Some("Face1") && !r.say.quiet)
-        .map(|r| r.cause)
-        .collect();
+    let rows = rows::collect(state).into_iter().filter(|r| r.subject() == Some("Face1") && !r.say.quiet).map(|r| r.cause).collect();
     (word, rows)
 }
 

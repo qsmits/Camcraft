@@ -61,11 +61,7 @@ pub(super) fn refine_dir(lines: &[Line], u0: Point3, o0: Point3) -> Option<Point
     let mut u = unit(u0)?;
     let mut o = o0;
     for _ in 0..3 {
-        let any = if u.z.abs() < 0.9 {
-            Point3::new(0.0, 0.0, 1.0)
-        } else {
-            Point3::new(1.0, 0.0, 0.0)
-        };
+        let any = if u.z.abs() < 0.9 { Point3::new(0.0, 0.0, 1.0) } else { Point3::new(1.0, 0.0, 0.0) };
         let e1 = unit(u.cross(any))?;
         let e2 = u.cross(e1);
         let mut m = [[0.0f64; N]; N];

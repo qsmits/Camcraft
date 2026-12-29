@@ -25,17 +25,10 @@ pub(crate) const RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.p
 /// The picked-face row of the open Face, or None: not a Face, a Face
 /// over its whole source, or a pick list that is empty. `value` writes a setup Z as the
 /// key's other rows do.
-pub(crate) fn row(
-    state: &State,
-    setup: Option<&str>,
-    value: impl Fn(f64) -> String,
-) -> Option<Row> {
+pub(crate) fn row(state: &State, setup: Option<&str>, value: impl Fn(f64) -> String) -> Option<Row> {
     let params = &state.op_ui.params;
     // An empty pick list names nothing yet: no row, as for a whole source.
-    if !matches!(params, OpParams::Face { .. })
-        || state.op_ui.src_kind != 2
-        || state.op_ui.geo.is_empty()
-    {
+    if !matches!(params, OpParams::Face { .. }) || state.op_ui.src_kind != 2 || state.op_ui.geo.is_empty() {
         return None;
     }
     let src = SrcRef::Selection(state.op_ui.geo.clone());
@@ -44,21 +37,13 @@ pub(crate) fn row(
             let mut v = value(plane.face_z);
             if let Some(removal) = plane.removal {
                 let u = state.units();
-                v.push_str(&format!(
-                    " ({} {} under the stock top)",
-                    camcraft_app::units::len(removal, u, 2),
-                    u.suffix()
-                ));
+                v.push_str(&format!(" ({} {} under the stock top)", camcraft_app::units::len(removal, u, 2), u.suffix()));
             }
             v
         }
         Err(why) => short(&why).to_owned(),
     };
-    Some(Row {
-        rgb: RGB,
-        name: PICKED_FACE.to_owned(),
-        value: text,
-    })
+    Some(Row { rgb: RGB, name: PICKED_FACE.to_owned(), value: text })
 }
 
 /// A refusal in the words of a key row: the cause, then in parentheses what
@@ -85,9 +70,7 @@ pub(crate) fn short(why: &str) -> &'static str {
         fp::BELOW_STOCK => "below the stock (no plane - pick a face in the stock)",
         fp::OUTSIDE_STOCK => "outside the stock (no plane - pick a face in the stock)",
         fp::TILTED => "tilted operation (no plane while it is tilted)",
-        w if w.starts_with(fp::SEVERAL_LEVELS) => {
-            "several heights (no plane - pick faces at one height)"
-        }
+        w if w.starts_with(fp::SEVERAL_LEVELS) => "several heights (no plane - pick faces at one height)",
         _ => "no plane (pick a level face that faces up)",
     }
 }

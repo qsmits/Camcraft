@@ -64,23 +64,9 @@ pub struct SketchDto {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum PrimitiveDto {
-    Line {
-        layer: usize,
-        a: [f64; 2],
-        b: [f64; 2],
-    },
-    Arc {
-        layer: usize,
-        c: [f64; 2],
-        r: f64,
-        start: f64,
-        sweep: f64,
-    },
-    Circle {
-        layer: usize,
-        c: [f64; 2],
-        r: f64,
-    },
+    Line { layer: usize, a: [f64; 2], b: [f64; 2] },
+    Arc { layer: usize, c: [f64; 2], r: f64, start: f64, sweep: f64 },
+    Circle { layer: usize, c: [f64; 2], r: f64 },
 }
 
 /// The payload for a profile row, `None` on every other entity.
@@ -96,28 +82,11 @@ pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Opt
         .map(|item| {
             let layer = index(&item.layer);
             match item.primitive {
-                Primitive::Line { start, end } => PrimitiveDto::Line {
-                    layer,
-                    a: xy(start),
-                    b: xy(end),
-                },
-                Primitive::Arc {
-                    center,
-                    radius,
-                    start_angle,
-                    sweep_angle,
-                } => PrimitiveDto::Arc {
-                    layer,
-                    c: xy(center),
-                    r: radius,
-                    start: start_angle,
-                    sweep: sweep_angle,
-                },
-                Primitive::Circle { center, radius } => PrimitiveDto::Circle {
-                    layer,
-                    c: xy(center),
-                    r: radius,
-                },
+                Primitive::Line { start, end } => PrimitiveDto::Line { layer, a: xy(start), b: xy(end) },
+                Primitive::Arc { center, radius, start_angle, sweep_angle } => {
+                    PrimitiveDto::Arc { layer, c: xy(center), r: radius, start: start_angle, sweep: sweep_angle }
+                }
+                Primitive::Circle { center, radius } => PrimitiveDto::Circle { layer, c: xy(center), r: radius },
             }
         })
         .collect();
@@ -144,11 +113,7 @@ pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectE
         return Err(corrupt(format!(
             "'{}' {}",
             dto.name,
-            if is_sketch {
-                "is a DXF profile without its drawing"
-            } else {
-                "carries a DXF profile's drawing but is not one"
-            }
+            if is_sketch { "is a DXF profile without its drawing" } else { "carries a DXF profile's drawing but is not one" }
         )));
     }
     if !is_sketch {
@@ -159,36 +124,15 @@ pub(super) fn validate(dto: &EntityDto, kind: EntityKind) -> Result<(), ProjectE
         || LEGACY_WCS_NAMES.contains(&dto.name.as_str())
         || crate::setup::is_furniture_shape(&dto.name)
     {
-        return Err(corrupt(format!(
-            "'{}' is not a usable name for a DXF profile",
-            dto.name
-        )));
+        return Err(corrupt(format!("'{}' is not a usable name for a DXF profile", dto.name)));
     }
-    if dto.facets.is_some()
-        || dto.stock.is_some()
-        || dto.tool.is_some()
-        || dto.operation.is_some()
-        || dto.setup.is_some()
-    {
-        return Err(corrupt(format!(
-            "'{}' is a DXF profile, not a solid, tool, operation or setup",
-            dto.name
-        )));
+    if dto.facets.is_some() || dto.stock.is_some() || dto.tool.is_some() || dto.operation.is_some() || dto.setup.is_some() {
+        return Err(corrupt(format!("'{}' is a DXF profile, not a solid, tool, operation or setup", dto.name)));
     }
-    if dto
-        .sketch
-        .as_ref()
-        .is_some_and(|s| s.setup.as_deref().is_some_and(str::is_empty))
-    {
-        return Err(corrupt(format!(
-            "DXF profile '{}' names an empty setup",
-            dto.name
-        )));
+    if dto.sketch.as_ref().is_some_and(|s| s.setup.as_deref().is_some_and(str::is_empty)) {
+        return Err(corrupt(format!("DXF profile '{}' names an empty setup", dto.name)));
     }
-    let at = Location {
-        pos: Point3::new(dto.translation[0], dto.translation[1], dto.translation[2]),
-        rot: dto.rotation,
-    };
+    let at = Location { pos: Point3::new(dto.translation[0], dto.translation[1], dto.translation[2]), rot: dto.rotation };
     if crate::sketch::face_placement(at).is_none() {
         return Err(corrupt(format!(
             "DXF profile '{}' is placed off its stock face - a profile has no Z offset and no tilt",
@@ -208,82 +152,29 @@ fn read(name: &str, dto: &SketchDto) -> Result<Sketch, ProjectError> {
     let mut primitives = Vec::with_capacity(dto.primitives.len().min(1 << 16));
     for item in &dto.primitives {
         let (layer, primitive) = match *item {
-            PrimitiveDto::Line { layer, a, b } => (
-                layer,
-                Primitive::Line {
-                    start: at(a),
-                    end: at(b),
-                },
-            ),
-            PrimitiveDto::Arc {
-                layer,
-                c,
-                r,
-                start,
-                sweep,
-            } => (
-                layer,
-                Primitive::Arc {
-                    center: at(c),
-                    radius: r,
-                    start_angle: start,
-                    sweep_angle: sweep,
-                },
-            ),
-            PrimitiveDto::Circle { layer, c, r } => (
-                layer,
-                Primitive::Circle {
-                    center: at(c),
-                    radius: r,
-                },
-            ),
+            PrimitiveDto::Line { layer, a, b } => (layer, Primitive::Line { start: at(a), end: at(b) }),
+            PrimitiveDto::Arc { layer, c, r, start, sweep } => {
+                (layer, Primitive::Arc { center: at(c), radius: r, start_angle: start, sweep_angle: sweep })
+            }
+            PrimitiveDto::Circle { layer, c, r } => (layer, Primitive::Circle { center: at(c), radius: r }),
         };
-        let layer = dto.layers.get(layer).ok_or_else(|| {
-            bad(format!(
-                "a primitive names layer {layer}, which the profile does not list"
-            ))
-        })?;
-        primitives.push(LayeredPrimitive {
-            layer: layer.clone(),
-            primitive,
-        });
+        let layer = dto.layers.get(layer).ok_or_else(|| bad(format!("a primitive names layer {layer}, which the profile does not list")))?;
+        primitives.push(LayeredPrimitive { layer: layer.clone(), primitive });
     }
-    let units = SourceUnits {
-        stated: Units::from_code(dto.insunits),
-        applied,
-    };
-    let summary = ImportSummary {
-        entities: dto.entities,
-        vertices: dto.vertices,
-        skipped: dto.skipped.clone(),
-    };
-    let data = SketchData::from_parts(
-        primitives,
-        dto.layers.clone(),
-        units,
-        Some(dto.join_tolerance),
-        summary,
-    )
-    .map_err(|e| bad(e.to_string()))?;
+    let units = SourceUnits { stated: Units::from_code(dto.insunits), applied };
+    let summary = ImportSummary { entities: dto.entities, vertices: dto.vertices, skipped: dto.skipped.clone() };
+    let data = SketchData::from_parts(primitives, dto.layers.clone(), units, Some(dto.join_tolerance), summary)
+        .map_err(|e| bad(e.to_string()))?;
     let recipe = dto.recipe.map(crate::sketch_recipe::SketchRecipe::from);
     if let Some(recipe) = recipe {
         // Within a tolerance, not bit for bit: polygon corners use `sin` / `cos`, and a file
         // saved on one platform must open on the others.
-        let same = recipe
-            .matches_outline(data.primitives())
-            .map_err(|e| bad(format!("its recipe is not usable: {e}")))?;
+        let same = recipe.matches_outline(data.primitives()).map_err(|e| bad(format!("its recipe is not usable: {e}")))?;
         if !same {
-            return Err(bad(format!(
-                "its outline is not the outline of its {} recipe",
-                recipe.shape()
-            )));
+            return Err(bad(format!("its outline is not the outline of its {} recipe", recipe.shape())));
         }
     }
-    Ok(Sketch {
-        setup: dto.setup.clone(),
-        data: std::sync::Arc::new(data),
-        recipe,
-    })
+    Ok(Sketch { setup: dto.setup.clone(), data: std::sync::Arc::new(data), recipe })
 }
 
 /// Every profile of the file, by name, read before any world write.
@@ -291,14 +182,9 @@ pub(super) fn read_all(entities: &[EntityDto]) -> Result<HashMap<String, Sketch>
     let mut out = HashMap::new();
     for dto in entities {
         if let Some(sketch) = &dto.sketch
-            && out
-                .insert(dto.name.clone(), read(&dto.name, sketch)?)
-                .is_some()
+            && out.insert(dto.name.clone(), read(&dto.name, sketch)?).is_some()
         {
-            return Err(corrupt(format!(
-                "two DXF profiles are named '{}'",
-                dto.name
-            )));
+            return Err(corrupt(format!("two DXF profiles are named '{}'", dto.name)));
         }
     }
     Ok(out)

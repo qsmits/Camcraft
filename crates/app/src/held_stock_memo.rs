@@ -18,8 +18,8 @@ use std::sync::Arc;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
 
-use super::piece::Read;
 use crate::active_program::OpList;
+use super::piece::Read;
 use crate::geometry::Triangle;
 use crate::{model, setup};
 
@@ -47,19 +47,11 @@ impl Meshes {
     }
 
     pub(crate) fn has(&self, w: &std::sync::Weak<[Triangle]>) -> bool {
-        self.0
-            .iter()
-            .any(|m| std::ptr::addr_eq(Arc::as_ptr(m), w.as_ptr()))
+        self.0.iter().any(|m| std::ptr::addr_eq(Arc::as_ptr(m), w.as_ptr()))
     }
 
     fn those(world: &World, of: impl Fn(&Entity) -> bool) -> Self {
-        Self(
-            model::model_entities(world)
-                .into_iter()
-                .filter(|(_, e)| of(e))
-                .filter_map(|(_, e)| model::facets_of(world, &e))
-                .collect(),
-        )
+        Self(model::model_entities(world).into_iter().filter(|(_, e)| of(e)).filter_map(|(_, e)| model::facets_of(world, &e)).collect())
     }
 }
 
@@ -79,10 +71,7 @@ impl Key {
         h.write_u64(sum(world, origin, name, ops)?);
         // The parts only: a vise that moves leaves the stock as it is.
         let part = |e: &Entity| crate::setup_align::is_part(world, e);
-        for (n, e) in model::model_entities(world)
-            .into_iter()
-            .filter(|(_, e)| part(e))
-        {
+        for (n, e) in model::model_entities(world).into_iter().filter(|(_, e)| part(e)) {
             h.write(format!("{n:?} {:?}", model::transform_of(world, &e)).as_bytes());
         }
         Some(Self(h.finish(), Meshes::those(world, part)))
@@ -103,9 +92,7 @@ pub(super) fn sum(world: &World, origin: &str, name: &str, ops: &OpList) -> Opti
         let op = model::operation_of(world, e)?;
         let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t));
         h.write(format!("{n:?} {op:?} {tool:?}").as_bytes());
-        let sigs = e
-            .entity_view(world)
-            .try_get::<&crate::schema::Toolpath>(|t| (t.path_sig(), t.pose_sig()))?;
+        let sigs = e.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| (t.path_sig(), t.pose_sig()))?;
         h.write_u64(sigs.0);
         h.write_u64(sigs.1);
     }
@@ -114,18 +101,8 @@ pub(super) fn sum(world: &World, origin: &str, name: &str, ops: &OpList) -> Opti
 
 /// The stock kept under `key`, or `read`'s, kept for the next call. A stock that
 /// is not known is read again: what it waits for is not all in the key.
-pub(super) fn or_read(
-    key: Option<Key>,
-    read: impl FnOnce() -> Result<Read, String>,
-) -> Result<Read, String> {
-    let kept = key.as_ref().and_then(|key| {
-        LAST.with(|l| {
-            l.borrow()
-                .iter()
-                .find(|(k, _)| k == key)
-                .map(|(_, h)| h.clone())
-        })
-    });
+pub(super) fn or_read(key: Option<Key>, read: impl FnOnce() -> Result<Read, String>) -> Result<Read, String> {
+    let kept = key.as_ref().and_then(|key| LAST.with(|l| l.borrow().iter().find(|(k, _)| k == key).map(|(_, h)| h.clone())));
     if let Some(h) = kept {
         return Ok(h);
     }

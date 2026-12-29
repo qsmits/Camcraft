@@ -39,15 +39,10 @@ fn wall_picks(world: &World) -> Vec<GeoSel> {
             !f.facets.is_empty()
                 && f.facets.iter().all(|&i| {
                     let t = tris[i as usize];
-                    [t.a, t.b, t.c]
-                        .iter()
-                        .any(|p| (p.x.abs() - HALF).abs() > 1e-6)
+                    [t.a, t.b, t.c].iter().any(|p| (p.x.abs() - HALF).abs() > 1e-6)
                 })
         })
-        .map(|f| GeoSel {
-            entity: "bar".into(),
-            feature: FeatureSel::Face(f.id),
-        })
+        .map(|f| GeoSel { entity: "bar".into(), feature: FeatureSel::Face(f.id) })
         .collect();
     assert!(!wall.is_empty(), "the bar has a wall");
     wall
@@ -55,21 +50,13 @@ fn wall_picks(world: &World) -> Vec<GeoSel> {
 
 /// The op "RPP" on `world`'s bar, kept to the picked wall faces.
 fn picked_op(world: &World, stepover: Option<f64>) {
-    let op = CreateOperation::new(
-        world,
-        "RPP",
-        "BN-0600",
-        SrcRef::Selection(wall_picks(world)),
-        parallel(stepover),
-    )
-    .expect("create");
+    let op = CreateOperation::new(world, "RPP", "BN-0600", SrcRef::Selection(wall_picks(world)), parallel(stepover)).expect("create");
     History::default().execute(world, op);
 }
 
 /// The generation of op `name`; Err is the refusal.
 fn run(world: &World, name: &str) -> Result<(), String> {
-    let cmd =
-        camcraft_app::commands::GenerateOperation::new(world, name).map_err(|e| e.to_string())?;
+    let cmd = camcraft_app::commands::GenerateOperation::new(world, name).map_err(|e| e.to_string())?;
     History::default().execute(world, cmd);
     Ok(())
 }
@@ -79,32 +66,18 @@ fn picked_faces_on_the_wrap_passes_are_refused_by_name() {
     let world = world_of(ellipse(), None);
     picked_op(&world, None);
     let err = run(&world, "RPP").expect_err("the wrap passes cannot keep to picked faces yet");
-    assert!(
-        err.contains(NOT_READ) && err.contains("Rotary Parallel"),
-        "the refusal names the kind and the picks: {err}"
-    );
+    assert!(err.contains(NOT_READ) && err.contains("Rotary Parallel"), "the refusal names the kind and the picks: {err}");
 }
 
 #[test]
 fn a_round_bars_picked_faces_still_pass_through() {
     let world = world_of(round(), Some(1.0));
     picked_op(&world, Some(1.0));
-    run(&world, "RPP")
-        .unwrap_or_else(|e| panic!("a round bar keeps its picked faces on the laid raster: {e}"));
+    run(&world, "RPP").unwrap_or_else(|e| panic!("a round bar keeps its picked faces on the laid raster: {e}"));
     let e = model::find_by_name(&world, "RPP").expect("op");
     let path = model::toolpath_of(&world, &e).expect("a cached path").path;
-    assert!(
-        !path
-            .notes
-            .iter()
-            .any(|n| n.contains("not a shape of revolution")),
-        "the round bar keeps the whole-model judge: {:?}",
-        path.notes
-    );
-    assert!(
-        path.moves.iter().any(|m| m.kind == MoveKind::Feed),
-        "the picked faces are cut"
-    );
+    assert!(!path.notes.iter().any(|n| n.contains("not a shape of revolution")), "the round bar keeps the whole-model judge: {:?}", path.notes);
+    assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed), "the picked faces are cut");
 }
 
 /// The stated clearance and retract radii, mm from the A line: well
@@ -116,48 +89,22 @@ const RETRACT_R: f64 = 15.0;
 fn stated_radii_on_an_elliptical_bar_resolve_through_rotary_parallels_judge() {
     let world = world_of(ellipse(), None);
     let mut p = parallel(None);
-    if let OpParams::RotaryParallel {
-        clearance_r,
-        retract_r,
-        ..
-    } = &mut p
-    {
+    if let OpParams::RotaryParallel { clearance_r, retract_r, .. } = &mut p {
         *clearance_r = Some(RadialHeight::absolute(CLEAR_R));
         *retract_r = Some(RadialHeight::absolute(RETRACT_R));
     }
-    History::default().execute(
-        &world,
-        EditOperationParams::new(&world, "RP", p.clone()).expect("the radial gate takes the radii"),
-    );
+    History::default().execute(&world, EditOperationParams::new(&world, "RP", p.clone()).expect("the radial gate takes the radii"));
 
     // The resolver the job reads (`job.rs`), on the part the whole-model
     // judge refuses.
     let r = resolve_radial(&world, None, Some(&SrcRef::Entity("bar".into())), &p)
         .unwrap_or_else(|e| panic!("the radii resolve about the stated A line: {e}"));
-    assert_eq!(
-        (r.clearance, r.retract),
-        (Some(CLEAR_R), Some(RETRACT_R)),
-        "the radii as stated"
-    );
+    assert_eq!((r.clearance, r.retract), (Some(CLEAR_R), Some(RETRACT_R)), "the radii as stated");
 
     // The posted program rides them: the wrap passes, and no tip stands
     // past the clearance radius while one reaches it.
-    let path =
-        generate(&world).unwrap_or_else(|e| panic!("the elliptical bar with stated radii: {e}"));
-    assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("not a shape of revolution")),
-        "the wrap passes: {:?}",
-        path.notes
-    );
-    let far = path
-        .moves
-        .iter()
-        .map(|m| m.to.y.hypot(m.to.z))
-        .fold(0.0f64, f64::max);
-    assert!(
-        (far - CLEAR_R).abs() < 1e-6,
-        "the farthest tip stands on the clearance radius {CLEAR_R}: {far:.6}"
-    );
+    let path = generate(&world).unwrap_or_else(|e| panic!("the elliptical bar with stated radii: {e}"));
+    assert!(path.notes.iter().any(|n| n.contains("not a shape of revolution")), "the wrap passes: {:?}", path.notes);
+    let far = path.moves.iter().map(|m| m.to.y.hypot(m.to.z)).fold(0.0f64, f64::max);
+    assert!((far - CLEAR_R).abs() < 1e-6, "the farthest tip stands on the clearance radius {CLEAR_R}: {far:.6}");
 }

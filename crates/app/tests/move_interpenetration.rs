@@ -13,9 +13,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    CreateSetup, History, ImportModel, MoveFixture, MoveModel, SetStock, TagFixture,
-};
+use camcraft_app::commands::{CreateSetup, History, ImportModel, MoveFixture, MoveModel, SetStock, TagFixture};
 use camcraft_app::geometry::{Aabb, Mesh, Point3, Triangle, cube, quat_from_euler};
 use camcraft_app::model;
 use camcraft_app::schema::Location;
@@ -29,9 +27,7 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// Floor top at Z 0, fixed jaw Y -20..-1 (Z 0.5..40), stop X -20..-1.
 fn vise() -> Vec<Triangle> {
-    let mut t: Vec<Triangle> = cube(p(0.0, 0.0, -10.0), p(100.0, 60.0, 0.0))
-        .facets
-        .to_vec();
+    let mut t: Vec<Triangle> = cube(p(0.0, 0.0, -10.0), p(100.0, 60.0, 0.0)).facets.to_vec();
     t.extend(cube(p(0.0, -20.0, 0.5), p(100.0, -1.0, 40.0)).facets.iter());
     t.extend(cube(p(-20.0, 0.0, 0.5), p(-1.0, 60.0, 30.0)).facets.iter());
     t
@@ -43,28 +39,13 @@ fn vise() -> Vec<Triangle> {
 fn document(fixture: bool, bottom: Option<f64>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", cube(p(0.0, 0.0, 0.0), p(20.0, 10.0, 8.0))),
-    );
-    h.execute(
-        &world,
-        MoveModel::new(&world, "part", at(40.0, 20.0, 50.0)).expect("placed"),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", cube(p(0.0, 0.0, 0.0), p(20.0, 10.0, 8.0))));
+    h.execute(&world, MoveModel::new(&world, "part", at(40.0, 20.0, 50.0)).expect("placed"));
     if fixture {
-        h.execute(
-            &world,
-            ImportModel::from_mesh("vise", Mesh::from_facets(vise())),
-        );
-        h.execute(
-            &world,
-            TagFixture::new(&world, "vise", None).expect("mark the vise"),
-        );
+        h.execute(&world, ImportModel::from_mesh("vise", Mesh::from_facets(vise())));
+        h.execute(&world, TagFixture::new(&world, "vise", None).expect("mark the vise"));
     }
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     if let Some(b) = bottom {
         box_stock(&world, &mut h, [1.0, 1.0, 1.0, 1.0, b, 1.0]);
     }
@@ -75,33 +56,12 @@ fn document(fixture: bool, bottom: Option<f64>) -> (World, History) {
 fn box_stock(world: &World, h: &mut History, sides: [f64; 6]) {
     let e = model::find_by_name(world, "part").expect("part");
     let bb = model::entity_world_aabb(world, &e).expect("bounds");
-    let (shape, pos) = fit_box_sides(
-        &Aabb {
-            min: bb.min,
-            max: bb.max,
-        },
-        sides,
-    )
-    .expect("fits");
-    h.execute(
-        world,
-        SetStock::new(
-            world,
-            shape,
-            Location {
-                pos,
-                ..Location::default()
-            },
-        )
-        .expect("stock"),
-    );
+    let (shape, pos) = fit_box_sides(&Aabb { min: bb.min, max: bb.max }, sides).expect("fits");
+    h.execute(world, SetStock::new(world, shape, Location { pos, ..Location::default() }).expect("stock"));
 }
 
 fn at(x: f64, y: f64, z: f64) -> Location {
-    Location {
-        pos: p(x, y, z),
-        ..Location::default()
-    }
+    Location { pos: p(x, y, z), ..Location::default() }
 }
 
 fn loc(world: &World, name: &str) -> Location {
@@ -110,46 +70,27 @@ fn loc(world: &World, name: &str) -> Location {
 }
 
 fn stock_loc(world: &World) -> Location {
-    loc(
-        world,
-        &camcraft_app::setup::stock_entity_name(world, Some("Setup1")),
-    )
+    loc(world, &camcraft_app::setup::stock_entity_name(world, Some("Setup1")))
 }
 
 #[test]
 fn a_move_that_sinks_the_part_into_the_floor_warns_by_name() {
     let (world, mut h) = document(true, None);
-    let c =
-        MoveModel::new(&world, "part", at(10.0, 10.0, -3.0)).expect("a warning is not a refusal");
-    let w = c
-        .warning()
-        .expect("3 mm of the part goes through the floor")
-        .to_owned();
-    assert!(
-        w.starts_with("'part' would sit inside the fixture 'vise' (near "),
-        "{w}"
-    );
+    let c = MoveModel::new(&world, "part", at(10.0, 10.0, -3.0)).expect("a warning is not a refusal");
+    let w = c.warning().expect("3 mm of the part goes through the floor").to_owned();
+    assert!(w.starts_with("'part' would sit inside the fixture 'vise' (near "), "{w}");
     h.execute(&world, c);
-    assert!(
-        (loc(&world, "part").pos.z + 3.0).abs() < 1e-9,
-        "the move lands"
-    );
+    assert!((loc(&world, "part").pos.z + 3.0).abs() < 1e-9, "the move lands");
 }
 
 #[test]
 fn a_turn_that_swings_the_part_into_the_jaw_warns_by_name() {
     let (world, _h) = document(true, None);
     // Yaw 90: the part spans X 40..50, Y -5..15 - 4 mm into the fixed jaw.
-    let turned = Location {
-        pos: p(50.0, -5.0, 5.0),
-        rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()),
-    };
+    let turned = Location { pos: p(50.0, -5.0, 5.0), rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()) };
     let c = MoveModel::new(&world, "part", turned).expect("turned");
     let w = c.warning().expect("the turned part enters the jaw");
-    assert!(
-        w.contains("'part' would sit inside the fixture 'vise'"),
-        "{w}"
-    );
+    assert!(w.contains("'part' would sit inside the fixture 'vise'"), "{w}");
 }
 
 #[test]
@@ -159,16 +100,8 @@ fn a_move_whose_stock_allowance_sinks_into_the_floor_warns_for_the_stock_only() 
     // The part rests on the floor; its 3 mm of stock underneath does not.
     let c = MoveModel::new(&world, "part", at(10.0, 10.0, 0.0)).expect("moved");
     let w = c.warning().expect("the stock goes through the floor");
-    assert!(
-        w.starts_with(&format!(
-            "the stock '{stock}' would sink into the fixture 'vise' (near "
-        )),
-        "{w}"
-    );
-    assert!(
-        !w.contains("'part' would sit"),
-        "the part itself only touches: {w}"
-    );
+    assert!(w.starts_with(&format!("the stock '{stock}' would sink into the fixture 'vise' (near ")), "{w}");
+    assert!(!w.contains("'part' would sit"), "the part itself only touches: {w}");
 }
 
 #[test]
@@ -182,33 +115,16 @@ fn a_turn_whose_regrown_square_stock_sinks_into_the_jaw_warns_for_the_stock() {
     // Y -3..23, 2 mm into the jaw. The pre-turn 26 x 16 block on the same
     // centre (Y 2..18), or left where it was (Z 47..61), touches nothing -
     // so this warns only when the check reads the re-fitted block.
-    let turned = Location {
-        pos: p(50.0, 0.0, 10.0),
-        rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()),
-    };
+    let turned = Location { pos: p(50.0, 0.0, 10.0), rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()) };
     let c = MoveModel::new(&world, "part", turned).expect("a warning is not a refusal");
-    let w = c
-        .warning()
-        .expect("the regrown stock enters the jaw")
-        .to_owned();
-    assert!(
-        w.starts_with(&format!(
-            "the stock '{stock}' would sink into the fixture 'vise' (near "
-        )),
-        "{w}"
-    );
-    assert!(
-        !w.contains("'part' would sit"),
-        "the part itself is clear: {w}"
-    );
+    let w = c.warning().expect("the regrown stock enters the jaw").to_owned();
+    assert!(w.starts_with(&format!("the stock '{stock}' would sink into the fixture 'vise' (near ")), "{w}");
+    assert!(!w.contains("'part' would sit"), "the part itself is clear: {w}");
     h.execute(&world, c);
     let se = model::find_by_name(&world, &stock).expect("stock");
     match model::stock_def_of(&world, &se) {
         Some(StockShape::Box { dx, dy, .. }) => {
-            assert!(
-                (dx - 16.0).abs() < 1e-6 && (dy - 26.0).abs() < 1e-6,
-                "regrown, not carried: {dx} x {dy}"
-            );
+            assert!((dx - 16.0).abs() < 1e-6 && (dy - 26.0).abs() < 1e-6, "regrown, not carried: {dx} x {dy}");
         }
         other => panic!("still a box stock: {other:?}"),
     }
@@ -218,22 +134,14 @@ fn a_turn_whose_regrown_square_stock_sinks_into_the_jaw_warns_for_the_stock() {
 fn a_clear_move_warns_nothing() {
     let (world, _h) = document(true, Some(3.0));
     let c = MoveModel::new(&world, "part", at(10.0, 10.0, 3.0)).expect("moved");
-    assert_eq!(
-        c.warning(),
-        None,
-        "the stock rests on the floor, the part above it"
-    );
+    assert_eq!(c.warning(), None, "the stock rests on the floor, the part above it");
 }
 
 #[test]
 fn no_fixtures_means_no_check() {
     let (world, _h) = document(false, Some(3.0));
     let c = MoveModel::new(&world, "part", at(10.0, 10.0, -3.0)).expect("moved");
-    assert_eq!(
-        c.warning(),
-        None,
-        "nothing marked as workholding: nothing to sink into"
-    );
+    assert_eq!(c.warning(), None, "nothing marked as workholding: nothing to sink into");
 }
 
 #[test]
@@ -243,18 +151,12 @@ fn undo_of_a_warned_move_puts_part_and_stock_back() {
     let c = MoveModel::new(&world, "part", at(10.0, 10.0, -3.0)).expect("moved");
     assert!(c.warning().is_some());
     h.execute(&world, c);
-    assert!(
-        (stock_loc(&world).pos.z - stock0.pos.z).abs() > 1.0,
-        "the stock followed"
-    );
+    assert!((stock_loc(&world).pos.z - stock0.pos.z).abs() > 1.0, "the stock followed");
     h.undo(&world);
     assert_eq!(loc(&world, "part"), part0);
     assert_eq!(stock_loc(&world), stock0);
     h.redo(&world);
-    assert!(
-        (loc(&world, "part").pos.z + 3.0).abs() < 1e-9,
-        "redo replays the warned move"
-    );
+    assert!((loc(&world, "part").pos.z + 3.0).abs() < 1e-9, "redo replays the warned move");
 }
 
 #[test]
@@ -263,10 +165,7 @@ fn moving_the_fixture_into_the_part_warns_by_name() {
     // Lifted 55 mm the floor spans Z 45..55: 5 mm into the part (Z 50..58).
     let c = MoveFixture::new(&world, "vise", at(0.0, 0.0, 55.0)).expect("moved");
     let w = c.warning().expect("the floor rises into the part");
-    assert!(
-        w.starts_with("'part' would sit inside the fixture 'vise' (near "),
-        "{w}"
-    );
+    assert!(w.starts_with("'part' would sit inside the fixture 'vise' (near "), "{w}");
     let clear = MoveFixture::new(&world, "vise", at(0.0, 0.0, 5.0)).expect("moved");
     assert_eq!(clear.warning(), None);
 }

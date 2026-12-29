@@ -19,71 +19,32 @@ const WHY: &str = "a grooving blade's corner radius 2 mm is more than half its 3
 
 /// The issue's blade: a 20 mm body, 3 mm wide, with corner `corner_r`.
 fn blade(corner_r: f64) -> Tool {
-    let (_, base) = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "GT-0300")
-        .expect("the shipped 3 mm blade");
-    Tool {
-        diameter: 20.0,
-        width: 3.0,
-        corner_r,
-        ..base
-    }
+    let (_, base) = catalog().into_iter().find(|(n, _)| *n == "GT-0300").expect("the shipped 3 mm blade");
+    Tool { diameter: 20.0, width: 3.0, corner_r, ..base }
 }
 
 #[test]
 fn the_rack_and_a_tool_edit_refuse_the_blade_by_name() {
     let world = new_world();
-    let added = AddTool::new(&world, "GT", blade(2.0))
-        .err()
-        .expect("the add was refused")
-        .to_string();
+    let added = AddTool::new(&world, "GT", blade(2.0)).err().expect("the add was refused").to_string();
     assert!(added.contains(&format!("tool 'GT': {WHY}")), "{added}");
     let mut h = History::default();
-    h.execute(
-        &world,
-        AddTool::new(&world, "GT", blade(1.5)).expect("a full-radius blade enters"),
-    );
-    let changed = ChangeTool::new(&world, "GT", blade(2.0))
-        .err()
-        .expect("the edit was refused")
-        .to_string();
+    h.execute(&world, AddTool::new(&world, "GT", blade(1.5)).expect("a full-radius blade enters"));
+    let changed = ChangeTool::new(&world, "GT", blade(2.0)).err().expect("the edit was refused").to_string();
     assert!(changed.contains(&format!("tool 'GT': {WHY}")), "{changed}");
 }
 
 #[test]
 fn mcp_add_and_edit_refuse_the_blade_by_name() {
     let mut s = server();
-    let (err, text) = call(
-        &mut s,
-        "add_tool",
-        json!({ "name": "GT", "definition": project::tool_to_json(&blade(2.0)) }),
-    );
-    assert!(
-        err && text.as_str().is_some_and(|t| t.contains(WHY)),
-        "{text}"
-    );
-    let (err, text) = call(
-        &mut s,
-        "add_tool",
-        json!({ "name": "GT", "definition": project::tool_to_json(&blade(1.5)) }),
-    );
+    let (err, text) = call(&mut s, "add_tool", json!({ "name": "GT", "definition": project::tool_to_json(&blade(2.0)) }));
+    assert!(err && text.as_str().is_some_and(|t| t.contains(WHY)), "{text}");
+    let (err, text) = call(&mut s, "add_tool", json!({ "name": "GT", "definition": project::tool_to_json(&blade(1.5)) }));
     assert!(!err, "a full-radius blade enters: {text}");
-    let (err, text) = call(
-        &mut s,
-        "edit_tool",
-        json!({ "name": "GT", "patch": { "corner_r": 2.0 } }),
-    );
-    assert!(
-        err && text.as_str().is_some_and(|t| t.contains(WHY)),
-        "{text}"
-    );
+    let (err, text) = call(&mut s, "edit_tool", json!({ "name": "GT", "patch": { "corner_r": 2.0 } }));
+    assert!(err && text.as_str().is_some_and(|t| t.contains(WHY)), "{text}");
     let (_, job) = call(&mut s, "get_job", json!({}));
-    assert_eq!(
-        job["tools"][0]["definition"]["corner_r"],
-        json!(1.5),
-        "the refused edit left the tool as it was: {job}"
-    );
+    assert_eq!(job["tools"][0]["definition"]["corner_r"], json!(1.5), "the refused edit left the tool as it was: {job}");
 }
 
 #[test]
@@ -96,10 +57,7 @@ fn a_library_parse_and_a_file_import_refuse_the_blade_by_name() {
     std::fs::write(&path, rows.to_string()).expect("write");
     let mut s = server();
     let (err, text) = call(&mut s, "import_tool_library", json!({ "path": path }));
-    assert!(
-        err && text.as_str().is_some_and(|t| t.contains(WHY)),
-        "{text}"
-    );
+    assert!(err && text.as_str().is_some_and(|t| t.contains(WHY)), "{text}");
     let (_, job) = call(&mut s, "get_job", json!({}));
     assert_eq!(job["tools"], json!([]), "the refusal left a tool");
 }
@@ -110,9 +68,7 @@ fn a_saved_project_holding_the_blade_is_refused_by_name_not_a_crash() {
     let tool = super::saved_tool(&mut file);
     *tool = project::tool_to_json(&blade(2.0));
     match project::open(&new_world(), &file.to_string()) {
-        Err(ProjectError::Corrupt(msg)) => {
-            assert!(msg.contains(&format!("tool 'T1': {WHY}")), "{msg}")
-        }
+        Err(ProjectError::Corrupt(msg)) => assert!(msg.contains(&format!("tool 'T1': {WHY}")), "{msg}"),
         other => panic!("expected a Corrupt refusal, got {other:?}"),
     }
     let tool = super::saved_tool(&mut file);
@@ -122,9 +78,7 @@ fn a_saved_project_holding_the_blade_is_refused_by_name_not_a_crash() {
 
 #[test]
 fn the_catalog_part_off_job_with_a_two_mm_corner_is_refused_at_load() {
-    let text = include_str!(
-        "../../../../examples/catalog/turning/groove-part-off/groove-part-off.camproj"
-    );
+    let text = include_str!("../../../../examples/catalog/turning/groove-part-off/groove-part-off.camproj");
     project::open(&new_world(), text).expect("the shipped job loads");
     let mut file: Value = serde_json::from_str(text).expect("json");
     let mut blades = 0;

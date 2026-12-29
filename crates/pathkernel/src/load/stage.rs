@@ -10,10 +10,7 @@
 //! "Stage 3: Load control" and `docs/decisions/4026-kernel-load-control.md`.
 
 use super::law::{Read, Stock, read_into};
-use super::{
-    Controlled, Engagement, LoadControl, LoadPlanner, OverLimit, PLAN_TOL, Reach, Reading,
-    StockRead, rings, trochoid,
-};
+use super::{Controlled, Engagement, LoadControl, LoadPlanner, OverLimit, PLAN_TOL, Reach, Reading, StockRead, rings, trochoid};
 use crate::frame::Positive;
 use crate::guide::{Curve, GuideSet, Mark, Span};
 use crate::order::OrderedSet;
@@ -31,7 +28,8 @@ pub const LOAD_NOT_PLANAR: &str = "the load stage reads planar regions only";
 /// Refusal reason: the stock reach of constant engagement (Adaptive). The
 /// morphing spiral does not take this load choice: its load is checked by
 /// [`super::load_limit`] (check only, #4895 step a5).
-pub const STOCK_REACH_ELSEWHERE: &str = "constant engagement on the in-process stock (Adaptive) is planned by the HSM planner behind the load trait, not by this stage";
+pub const STOCK_REACH_ELSEWHERE: &str =
+    "constant engagement on the in-process stock (Adaptive) is planned by the HSM planner behind the load trait, not by this stage";
 /// Refusal reason: the controlled curves and their marks do not make an
 /// ordered set again (a mark off its curve, a start off the first curve).
 pub const SET_NOT_KEPT: &str = "the load stage cannot keep the controlled curves, their marks and their start as an ordered set";
@@ -48,18 +46,14 @@ pub struct LoadStage {
 
 impl Default for LoadStage {
     fn default() -> Self {
-        Self {
-            limit: Engagement(DEFAULT_LIMIT),
-        }
+        Self { limit: Engagement(DEFAULT_LIMIT) }
     }
 }
 
 impl LoadStage {
     /// The stage with the stated limit `limit` (ae/D above 0, at most 1).
     pub fn new(limit: f64) -> Result<Self, Refusal> {
-        Ok(Self {
-            limit: Engagement::limit(Stage::Load, limit)?,
-        })
+        Ok(Self { limit: Engagement::limit(Stage::Load, limit)? })
     }
     #[must_use]
     pub fn limit(&self) -> f64 {
@@ -68,36 +62,19 @@ impl LoadStage {
 }
 
 impl LoadPlanner for LoadStage {
-    fn control(
-        &self,
-        s: OrderedSet,
-        r: &KernelRegion,
-        stock: &dyn StockRead,
-        lc: &LoadControl,
-        tool_r: f64,
-    ) -> Result<Verdict<Controlled>, Refusal> {
-        let p = r
-            .planar()
-            .ok_or(Refusal::new(Stage::Load, LOAD_NOT_PLANAR))?;
+    fn control(&self, s: OrderedSet, r: &KernelRegion, stock: &dyn StockRead, lc: &LoadControl, tool_r: f64) -> Result<Verdict<Controlled>, Refusal> {
+        let p = r.planar().ok_or(Refusal::new(Stage::Load, LOAD_NOT_PLANAR))?;
         let tool_r = Positive::new(Stage::Load, tool_r)?.get();
         let base = Stock::new(p.center(), stock, tool_r)?;
         match lc {
             LoadControl::None => {
                 let reads = read_into(base, s.curves(), tool_r);
-                let out = Outcome {
-                    curves: None,
-                    marks: s.marks().to_vec(),
-                    reads,
-                };
+                let out = Outcome { curves: None, marks: s.marks().to_vec(), reads };
                 finish(&s, out, self.limit.get(), "no load control", |_| NO_CONTROL)
             }
-            LoadControl::ConstantEngagement(c) if c.reach() == Reach::Stock => {
-                Err(Refusal::new(Stage::Load, STOCK_REACH_ELSEWHERE))
-            }
+            LoadControl::ConstantEngagement(c) if c.reach() == Reach::Stock => Err(Refusal::new(Stage::Load, STOCK_REACH_ELSEWHERE)),
             LoadControl::ConstantEngagement(c) => rings::control(&s, p, &base, c.load(), tool_r),
-            LoadControl::Trochoidal(t) => {
-                trochoid::control(&s, p, &base, t, self.limit.get(), tool_r)
-            }
+            LoadControl::Trochoidal(t) => trochoid::control(&s, p, &base, t, self.limit.get(), tool_r),
         }
     }
 }
@@ -115,9 +92,7 @@ pub(crate) struct Outcome {
 pub(crate) fn on_span(m: &Mark, p: Point2) -> bool {
     match m.span() {
         Span::Whole => true,
-        Span::Part(pts) => pts
-            .windows(2)
-            .any(|w| seg_dist(p, w[0].at(), w[1].at()) <= 1e-3),
+        Span::Part(pts) => pts.windows(2).any(|w| seg_dist(p, w[0].at(), w[1].at()) <= 1e-3),
     }
 }
 
@@ -125,19 +100,9 @@ pub(crate) fn on_span(m: &Mark, p: Point2) -> bool {
 pub(crate) fn poly_dist(p: Point2, c: &Curve) -> f64 {
     let pts = c.pts();
     let close = c.closed().then(|| pts.last().zip(pts.first())).flatten();
-    let segs = pts
-        .windows(2)
-        .map(|w| (w[0].at(), w[1].at()))
-        .chain(close.map(|(a, b)| (a.at(), b.at())));
-    let d = segs
-        .map(|(a, b)| seg_dist(p, a, b))
-        .fold(f64::INFINITY, f64::min);
-    if pts.len() == 1 {
-        pts.first()
-            .map_or(d, |q| (q.at().x - p.x).hypot(q.at().y - p.y))
-    } else {
-        d
-    }
+    let segs = pts.windows(2).map(|w| (w[0].at(), w[1].at())).chain(close.map(|(a, b)| (a.at(), b.at())));
+    let d = segs.map(|(a, b)| seg_dist(p, a, b)).fold(f64::INFINITY, f64::min);
+    if pts.len() == 1 { pts.first().map_or(d, |q| (q.at().x - p.x).hypot(q.at().y - p.y)) } else { d }
 }
 
 /// The ordered set with `curves` in this order and `marks` on their
@@ -147,10 +112,7 @@ fn rebuild(s: &OrderedSet, curves: Vec<Curve>, marks: Vec<Mark>) -> Result<Order
     // failure: it names the load stage, not the constructor (#4176).
     let kept = |_| Refusal::new(Stage::Load, SET_NOT_KEPT);
     let gs = GuideSet::with_marks(curves.clone(), marks).map_err(kept)?;
-    let start = curves
-        .first()
-        .and_then(|c| c.pts().first())
-        .map_or(s.start(), |q| q.at());
+    let start = curves.first().and_then(|c| c.pts().first()).map_or(s.start(), |q| q.at());
     OrderedSet::new(&gs, curves, start, s.resolved()).map_err(kept)
 }
 
@@ -159,24 +121,14 @@ fn rebuild(s: &OrderedSet, curves: Vec<Curve>, marks: Vec<Mark>) -> Result<Order
 /// for each reason. A second read at the same place and load gets no
 /// second record: it is the same cut place (a curve that ends where the
 /// next starts), and the one record names both.
-pub(crate) fn finish(
-    s: &OrderedSet,
-    out: Outcome,
-    limit: f64,
-    mode: &str,
-    why: impl Fn(&Read) -> &'static str,
-) -> Result<Verdict<Controlled>, Refusal> {
+pub(crate) fn finish(s: &OrderedSet, out: Outcome, limit: f64, mode: &str, why: impl Fn(&Read) -> &'static str) -> Result<Verdict<Controlled>, Refusal> {
     let set = match out.curves {
         None => s.clone(),
         Some(c) => rebuild(s, c, out.marks)?,
     };
     let (readings, over, notes) = name_over(&out.reads, limit, mode, "cut", why)?;
     let ctl = Controlled::new(set, readings, over, limit)?;
-    Ok(Verdict::Done {
-        out: ctl,
-        fallbacks: Vec::new(),
-        notes,
-    })
+    Ok(Verdict::Done { out: ctl, fallbacks: Vec::new(), notes })
 }
 
 /// What [`name_over`] gives: the readings, the records of the reads above
@@ -194,15 +146,10 @@ pub(crate) fn name_over(
     why: impl Fn(&Read) -> &'static str,
 ) -> Result<Named, Refusal> {
     let cap = limit * (1.0 + PLAN_TOL);
-    let (mut readings, mut over, mut hot): (Vec<Reading>, Vec<OverLimit>, Vec<Read>) =
-        (Vec::new(), Vec::new(), Vec::new());
+    let (mut readings, mut over, mut hot): (Vec<Reading>, Vec<OverLimit>, Vec<Read>) = (Vec::new(), Vec::new(), Vec::new());
     for rd in reads {
         readings.push(Reading::new(rd.at, rd.load)?);
-        if rd.load > cap
-            && !hot
-                .iter()
-                .any(|h| near(h.at, rd.at) && (h.load - rd.load).abs() <= KERNEL_TOL)
-        {
+        if rd.load > cap && !hot.iter().any(|h| near(h.at, rd.at) && (h.load - rd.load).abs() <= KERNEL_TOL) {
             hot.push(*rd);
             over.push(OverLimit::new(rd.at, rd.load, why(rd))?);
         }

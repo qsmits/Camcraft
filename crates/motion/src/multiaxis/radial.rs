@@ -13,7 +13,7 @@
 
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::Point3;
-use crate::machining2d::{ARC_FIT_TOL, GenError};
+use crate::machining2d::{GenError, ARC_FIT_TOL};
 
 /// The radial heights of one rotary op, resolved to millimetres about the
 /// fitted axis. `None` keeps the op's Z-plane law on that field.
@@ -27,20 +27,12 @@ pub struct RadialHeights {
 
 impl RadialHeights {
     /// No radial field: the pre-#2774 Z-plane behavior, byte for byte.
-    pub const NONE: Self = RadialHeights {
-        clearance: None,
-        retract: None,
-        top: None,
-        bottom: None,
-    };
+    pub const NONE: Self = RadialHeights { clearance: None, retract: None, top: None, bottom: None };
 
     /// Whether any field switched the op to cylinders.
     #[must_use]
     pub fn any(&self) -> bool {
-        self.clearance.is_some()
-            || self.retract.is_some()
-            || self.top.is_some()
-            || self.bottom.is_some()
+        self.clearance.is_some() || self.retract.is_some() || self.top.is_some() || self.bottom.is_some()
     }
 }
 
@@ -105,14 +97,10 @@ pub(super) fn radial_relink_z(
         runs.push(&ms[s..i]);
     }
     let (Some(first), Some(last)) = (runs.first(), runs.last()) else {
-        return Err(GenError::Empty(format!(
-            "the {kind} ladder left no pass to link"
-        )));
+        return Err(GenError::Empty(format!("the {kind} ladder left no pass to link")));
     };
     let (Some(b0), Some(end)) = (first.first().map(|m| m.from), last.last().map(|m| m.to)) else {
-        return Err(GenError::Empty(format!(
-            "the {kind} ladder left no pass to link"
-        )));
+        return Err(GenError::Empty(format!("the {kind} ladder left no pass to link")));
     };
     let mut out: Vec<Move> = Vec::with_capacity(ms.len());
     let start = lift(b0, r, clear)?;
@@ -138,28 +126,15 @@ pub(super) fn radial_relink_z(
 /// radius: the index ring rides the ball CENTER one ball radius outside it,
 /// so the posed tips stand on the stated cylinder (`posed` backs each point
 /// off one ball radius along the pose).
-fn link_into(
-    out: &mut Vec<Move>,
-    a: Point3,
-    b: Point3,
-    r: f64,
-    hop: f64,
-    feed: f64,
-    plunge_feed: f64,
-) -> Result<(), GenError> {
+fn link_into(out: &mut Vec<Move>, a: Point3, b: Point3, r: f64, hop: f64, feed: f64, plunge_feed: f64) -> Result<(), GenError> {
     let ua = lift(a, r, hop)?;
     let ub = lift(b, r, hop)?;
     out.push(Move::new(MoveKind::Feed, a, ua, Some(feed)));
     let rc = hop + r;
     let (pa, pb) = (polar(ua), polar(ub));
-    let dphi = (pb.1 - pa.1 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
-        - std::f64::consts::PI;
+    let dphi = (pb.1 - pa.1 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
     let cap = 2.0 * (1.0 - (ARC_FIT_TOL / rc).min(2.0)).clamp(-1.0, 1.0).acos();
-    let n = if cap > 1e-12 {
-        (dphi.abs() / cap).ceil() as usize
-    } else {
-        1
-    };
+    let n = if cap > 1e-12 { (dphi.abs() / cap).ceil() as usize } else { 1 };
     let n = n.clamp(1, 8192);
     let mut at = ua;
     for j in 1..=n {

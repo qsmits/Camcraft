@@ -19,20 +19,12 @@ pub(super) type Edge = (i128, i128, i128, i128);
 
 pub(super) fn floor_div(a: i128, b: i128) -> i128 {
     let q = a / b;
-    if a % b != 0 && ((a < 0) != (b < 0)) {
-        q - 1
-    } else {
-        q
-    }
+    if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q }
 }
 
 pub(super) fn ceil_div(a: i128, b: i128) -> i128 {
     let q = a / b;
-    if a % b != 0 && ((a < 0) == (b < 0)) {
-        q + 1
-    } else {
-        q
-    }
+    if a % b != 0 && ((a < 0) == (b < 0)) { q + 1 } else { q }
 }
 
 fn mul(a: i128, b: i128) -> Result<i128, RasterError> {
@@ -85,14 +77,8 @@ pub(super) fn unit_bounds(region: &Region) -> Result<Option<UnitBox>, RasterErro
 pub(super) fn fits(grid: &RasterGrid, lo: (i64, i64), hi: (i64, i64)) -> bool {
     let c = i128::from(grid.cell);
     let (ox, oy) = (i128::from(grid.origin_x), i128::from(grid.origin_y));
-    let (ex, ey) = (
-        ox + c * i128::from(grid.width),
-        oy + c * i128::from(grid.height),
-    );
-    i128::from(lo.0) >= ox
-        && i128::from(lo.1) >= oy
-        && i128::from(hi.0) <= ex
-        && i128::from(hi.1) <= ey
+    let (ex, ey) = (ox + c * i128::from(grid.width), oy + c * i128::from(grid.height));
+    i128::from(lo.0) >= ox && i128::from(lo.1) >= oy && i128::from(hi.0) <= ex && i128::from(hi.1) <= ey
 }
 
 /// Set bits `lo..=hi` of one row.
@@ -199,11 +185,7 @@ pub(super) fn centre_fill(edges: &[Edge], grid: &RasterGrid) -> Result<BitRaster
             // that is 2*i*c*den < num with the num below.
             let lean = mul(sign * (y2 - 2 * ay), bx - ax)?;
             let num = add(add(mul(2 * ax - ox2, den)?, lean)?, -mul(c, den)?)?;
-            let k = if num <= 0 {
-                0
-            } else {
-                ceil_div(num, mul(2 * c, den)?)
-            };
+            let k = if num <= 0 { 0 } else { ceil_div(num, mul(2 * c, den)?) };
             if k == 0 {
                 continue;
             }
@@ -224,11 +206,7 @@ pub(super) fn centre_fill(edges: &[Edge], grid: &RasterGrid) -> Result<BitRaster
 /// bits 0..=i. Padding bits are cleared.
 fn prefix_xor_rows(r: &mut BitRaster, wpr: usize, width: u32) {
     let tail = width % 32;
-    let pad_mask = if tail == 0 {
-        u32::MAX
-    } else {
-        (1u32 << tail) - 1
-    };
+    let pad_mask = if tail == 0 { u32::MAX } else { (1u32 << tail) - 1 };
     for row in r.words_mut().chunks_mut(wpr.max(1)) {
         let mut carry = false;
         for word in row.iter_mut() {

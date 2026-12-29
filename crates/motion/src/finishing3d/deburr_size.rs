@@ -8,8 +8,8 @@
 //! vendor material consulted.
 
 use crate::cl::{MoveKind, PathBuilder};
-use crate::geometry::Point3;
 use crate::machining2d::GenError;
+use crate::geometry::Point3;
 
 use super::crease::{add3, scale3, sub3};
 use super::deburr::DeburrParams;
@@ -63,12 +63,7 @@ impl Default for DeburrBreak {
     /// One chamfer pass of constant width - each earlier file's ride.
     /// The depth matches the default 0.5 mm chord on a 90-degree edge.
     fn default() -> Self {
-        Self {
-            mode: BreakMode::ConstantWidth,
-            depth: 0.25,
-            profile: BreakProfile::Chamfer,
-            passes: 1,
-        }
+        Self { mode: BreakMode::ConstantWidth, depth: 0.25, profile: BreakProfile::Chamfer, passes: 1 }
     }
 }
 
@@ -94,9 +89,7 @@ impl DeburrBreak {
         }
         let half = 0.5 * wedge_deg.to_radians();
         let s = match self.mode {
-            BreakMode::ConstantWidth if wedge_deg >= MIN_WIDTH_WEDGE_DEG => {
-                width / (2.0 * half.sin())
-            }
+            BreakMode::ConstantWidth if wedge_deg >= MIN_WIDTH_WEDGE_DEG => width / (2.0 * half.sin()),
             BreakMode::ConstantDepth if wedge_deg <= MAX_DEPTH_WEDGE_DEG => self.depth / half.cos(),
             _ => return None,
         };
@@ -118,13 +111,7 @@ impl DeburrBreak {
     /// final: `s * k / n` for `k = 1..=n`. The last one is `s` exactly.
     pub fn pass_setbacks(&self, s: f64) -> impl Iterator<Item = f64> {
         let n = self.passes.max(1);
-        (1..=n).map(move |k| {
-            if k == n {
-                s
-            } else {
-                s * f64::from(k) / f64::from(n)
-            }
-        })
+        (1..=n).map(move |k| if k == n { s } else { s * f64::from(k) / f64::from(n) })
     }
 }
 
@@ -132,19 +119,12 @@ impl DeburrBreak {
 /// pass, outer to final: pass `k` of `n` stands the tip `drop * k / n`
 /// under the edge, so each pass lies above the final break and inside
 /// the `EdgeBreak` that the run declares.
-pub(super) fn emit_runs(
-    b: &mut PathBuilder,
-    runs: &[(Vec<Point3>, f64)],
-    p: &DeburrParams,
-) -> Result<(), GenError> {
+pub(super) fn emit_runs(b: &mut PathBuilder, runs: &[(Vec<Point3>, f64)], p: &DeburrParams) -> Result<(), GenError> {
     // Validate every pass before emitting any travel. Final-drop clipping
     // alone does not keep the earlier, shallower passes below the ceiling.
     for (run, drop) in runs {
         for dk in p.sizing.pass_setbacks(*drop) {
-            if run
-                .iter()
-                .any(|q| q.z - dk < p.bottom_z - 1e-9 || q.z - dk > p.top_z + 1e-9)
-            {
+            if run.iter().any(|q| q.z - dk < p.bottom_z - 1e-9 || q.z - dk > p.top_z + 1e-9) {
                 return Err(GenError::Invalid(
                     "deburr: a pass leaves the tip window - widen Window Top Z and Window Bottom Z or use fewer passes".into(),
                 ));
@@ -159,11 +139,7 @@ pub(super) fn emit_runs(
             // a diagonal rapid from there would drag it up and across
             // the part.
             retract(b, p.clearance_z);
-            b.push(
-                MoveKind::Rapid,
-                Point3::new(first.x, first.y, p.clearance_z),
-                None,
-            );
+            b.push(MoveKind::Rapid, Point3::new(first.x, first.y, p.clearance_z), None);
             let tip = |q: Point3| Point3::new(q.x, q.y, q.z - dk);
             b.push(MoveKind::Plunge, tip(first), Some(p.plunge_feed));
             for &pt in &run[1..] {
@@ -182,11 +158,7 @@ pub(super) fn emit_runs(
 fn retract(b: &mut PathBuilder, clearance_z: f64) {
     let cur = b.at();
     if cur.z != clearance_z {
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(cur.x, cur.y, clearance_z),
-            None,
-        );
+        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, clearance_z), None);
     }
 }
 
@@ -201,12 +173,7 @@ pub(super) fn steep(q0: Point3, q1: Point3, slope: f64) -> bool {
 /// programmed window; None when the whole segment misses it. The
 /// clip rides the segment's own line, so a rim leaving the floor is
 /// cut where the floor is, not dropped whole.
-pub(crate) fn clip(
-    p0: Point3,
-    p1: Point3,
-    p: &DeburrParams,
-    drop: f64,
-) -> Option<(Point3, Point3)> {
+pub(crate) fn clip(p0: Point3, p1: Point3, p: &DeburrParams, drop: f64) -> Option<(Point3, Point3)> {
     let (lo, hi) = (p.bottom_z + drop, p.top_z + drop);
     let dz = p1.z - p0.z;
     if dz.abs() < 1e-15 * (p0.z.abs() + p1.z.abs() + 1.0) {

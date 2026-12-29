@@ -112,21 +112,11 @@ fn the_chain_walk_turns_and_holds_in_joint_words() {
     let mut t = posed_feed(10.0, 20.0);
     // A feed that states no axis: the letters read vertical (the
     // modal law with verify's reading), the head turns home.
-    t.moves.push(Move::new(
-        MoveKind::Feed,
-        p(10.0, 0.0, 0.0),
-        p(20.0, 0.0, 0.0),
-        Some(600.0),
-    ));
+    t.moves.push(Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(20.0, 0.0, 0.0), Some(600.0)));
     // A second lean, solved from the held joints.
     t.moves.push(
-        Move::new(
-            MoveKind::Feed,
-            p(20.0, 0.0, 0.0),
-            p(30.0, 0.0, 0.0),
-            Some(6000.0),
-        )
-        .with_axis(angles_to_axis([30.0, 25.0, 0.0]).unwrap()),
+        Move::new(MoveKind::Feed, p(20.0, 0.0, 0.0), p(30.0, 0.0, 0.0), Some(6000.0))
+            .with_axis(angles_to_axis([30.0, 25.0, 0.0]).unwrap()),
     );
     let sc = script([("H", &t)], &tr);
     // The same `Chain::solve` the check runs, stepped as the sim
@@ -135,12 +125,8 @@ fn the_chain_walk_turns_and_holds_in_joint_words() {
         {"name": "A", "direction": [1.0, 0.0, 0.0], "travel": [-120.0, 120.0], "turnsPart": false},
         {"name": "B", "direction": [0.0, 1.0, 0.0], "travel": [-120.0, 120.0], "parent": "A", "turnsPart": false},
     ]));
-    let s1 = chain
-        .solve([10.0, 20.0, 0.0], None, true)
-        .expect("the first pose");
-    let s_home = chain
-        .solve([0.0, 0.0, 0.0], s1.held, true)
-        .expect("the home letters solve");
+    let s1 = chain.solve([10.0, 20.0, 0.0], None, true).expect("the first pose");
+    let s_home = chain.solve([0.0, 0.0, 0.0], s1.held, true).expect("the home letters solve");
     let hold = &sc.segs[1];
     assert_eq!(
         hold.rot,
@@ -148,36 +134,15 @@ fn the_chain_walk_turns_and_holds_in_joint_words() {
         "the unposed cut turns home in the joint words: {:?}",
         hold.rot
     );
-    assert_eq!(
-        s_home.joints,
-        [0.0, 0.0, 0.0],
-        "vertical letters are the home joints here"
-    );
-    let want = 60.0
-        * (s_home.joints[0] - s1.joints[0])
-            .abs()
-            .max((s_home.joints[1] - s1.joints[1]).abs())
-        / 2000.0;
-    assert!(
-        (hold.rl - want).abs() < 1e-9,
-        "the leg divides the held joint change: {}",
-        hold.rl
-    );
+    assert_eq!(s_home.joints, [0.0, 0.0, 0.0], "vertical letters are the home joints here");
+    let want = 60.0 * (s_home.joints[0] - s1.joints[0]).abs().max((s_home.joints[1] - s1.joints[1]).abs()) / 2000.0;
+    assert!((hold.rl - want).abs() < 1e-9, "the leg divides the held joint change: {}", hold.rl);
     // The second lean's solve, from the held angles after the return.
-    let s2 = chain
-        .solve([30.0, 25.0, 0.0], s_home.held, true)
-        .expect("the second pose");
+    let s2 = chain.solve([30.0, 25.0, 0.0], s_home.held, true).expect("the second pose");
     let seg2 = &sc.segs[2];
     assert_eq!(seg2.rot, Some((s_home.joints, s2.joints)), "{:?}", seg2.rot);
     assert!(
-        (seg2.rl
-            - 60.0
-                * (s2.joints[0] - s_home.joints[0])
-                    .abs()
-                    .max((s2.joints[1] - s_home.joints[1]).abs())
-                / 2000.0)
-            .abs()
-            < 1e-9,
+        (seg2.rl - 60.0 * (s2.joints[0] - s_home.joints[0]).abs().max((s2.joints[1] - s_home.joints[1]).abs()) / 2000.0).abs() < 1e-9,
         "the leg divides the held joint change: {}",
         seg2.rl
     );
@@ -185,21 +150,11 @@ fn the_chain_walk_turns_and_holds_in_joint_words() {
     // program ended holding, and the second program's walk carries
     // them.
     let mut t2 = Toolpath::default();
-    t2.moves.push(Move::new(
-        MoveKind::Feed,
-        p(50.0, 0.0, 0.0),
-        p(60.0, 0.0, 0.0),
-        Some(600.0),
-    ));
+    t2.moves.push(Move::new(MoveKind::Feed, p(50.0, 0.0, 0.0), p(60.0, 0.0, 0.0), Some(600.0)));
     let sc = script([("H", &t), ("H2", &t2)], &tr);
     let conn = &sc.segs[3];
     assert_eq!(conn.op, 1, "the connector arrives for the second op");
-    assert_eq!(
-        conn.rot,
-        Some((s2.joints, s2.joints)),
-        "the held words: {:?}",
-        conn.rot
-    );
+    assert_eq!(conn.rot, Some((s2.joints, s2.joints)), "the held words: {:?}", conn.rot);
     assert!(conn.rl == 0.0);
 }
 
@@ -215,32 +170,17 @@ fn two_programs_at_one_lean_hold_the_joint_words_through_the_connector() {
     let tr = Traverse::from_machine(&aouter_mirror());
     let mut t2 = Toolpath::default();
     t2.moves.push(
-        Move::new(
-            MoveKind::Feed,
-            p(20.0, 0.0, 0.0),
-            p(30.0, 0.0, 0.0),
-            Some(6000.0),
-        )
-        .with_axis(angles_to_axis([10.0, 20.0, 0.0]).unwrap()),
+        Move::new(MoveKind::Feed, p(20.0, 0.0, 0.0), p(30.0, 0.0, 0.0), Some(6000.0))
+            .with_axis(angles_to_axis([10.0, 20.0, 0.0]).unwrap()),
     );
     let joints = [10.628, 19.683, 0.0];
     let sc = script([("H", &posed_feed(10.0, 20.0)), ("H2", &t2)], &tr);
     // The connector: the letters hold, the joint words hold, no leg.
     let conn = &sc.segs[1];
     assert_eq!(conn.op, 1, "the connector arrives for the second op");
-    assert_eq!(
-        conn.abc.0,
-        [10.0, 20.0, 0.0],
-        "the letters hold: {:?}",
-        conn.abc
-    );
+    assert_eq!(conn.abc.0, [10.0, 20.0, 0.0], "the letters hold: {:?}", conn.abc);
     assert_eq!(conn.abc.1, conn.abc.0);
-    assert_eq!(
-        conn.rot,
-        Some((joints, joints)),
-        "the words hold: {:?}",
-        conn.rot
-    );
+    assert_eq!(conn.rot, Some((joints, joints)), "the words hold: {:?}", conn.rot);
     assert_eq!(conn.rl, 0.0);
     // Op 2's first move: the same lean holds, no phantom rotary leg,
     // and the block paces on its linear leg alone.
@@ -276,11 +216,7 @@ fn a_machine_without_the_chain_keeps_the_letter_words() {
     let sc = script([("H", &posed_feed(10.0, 20.0))], &tr);
     let seg = &sc.segs[0];
     assert_eq!(seg.rot, None, "no joint words: the solve refuses the nest");
-    assert!(
-        (seg.rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9,
-        "the letter leg: {}",
-        seg.rl
-    );
+    assert!((seg.rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9, "the letter leg: {}", seg.rl);
     assert_eq!(sc.at(sc.total).rot, None);
     // A machine whose only rotary is B states no A/B pair at all.
     let b_only = serde_json::json!({
@@ -293,11 +229,7 @@ fn a_machine_without_the_chain_keeps_the_letter_words() {
     assert!(!tr.chain.has_pair());
     let sc = script([("H", &posed_feed(0.0, 20.0))], &tr);
     assert_eq!(sc.segs[0].rot, None);
-    assert!(
-        (sc.segs[0].rl - 0.6).abs() < 1e-9,
-        "the letter leg: {}",
-        sc.segs[0].rl
-    );
+    assert!((sc.segs[0].rl - 0.6).abs() < 1e-9, "the letter leg: {}", sc.segs[0].rl);
 }
 
 #[test]
@@ -320,32 +252,14 @@ fn a_letters_nest_and_a_one_turn_pose_keep_their_letters() {
     let tr = Traverse::from_machine(&letters_nest);
     assert!(tr.chain.has_pair());
     let sc = script([("H", &posed_feed(10.0, 20.0))], &tr);
-    assert_eq!(
-        sc.segs[0].rot,
-        Some(([0.0; 3], [10.0, 20.0, 0.0])),
-        "{:?}",
-        sc.segs[0].rot
-    );
-    assert!(
-        (sc.segs[0].rl - 0.6).abs() < 1e-9,
-        "the letter leg: {}",
-        sc.segs[0].rl
-    );
+    assert_eq!(sc.segs[0].rot, Some(([0.0; 3], [10.0, 20.0, 0.0])), "{:?}", sc.segs[0].rot);
+    assert!((sc.segs[0].rl - 0.6).abs() < 1e-9, "the letter leg: {}", sc.segs[0].rl);
     // One turn only on the A-outer head: the letters are the
     // joints there too.
     let tr = Traverse::from_machine(&aouter_mirror());
     let sc = script([("H", &posed_feed(20.0, 0.0))], &tr);
-    assert_eq!(
-        sc.segs[0].rot,
-        Some(([0.0; 3], [20.0, 0.0, 0.0])),
-        "{:?}",
-        sc.segs[0].rot
-    );
-    assert!(
-        (sc.segs[0].rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9,
-        "{}",
-        sc.segs[0].rl
-    );
+    assert_eq!(sc.segs[0].rot, Some(([0.0; 3], [20.0, 0.0, 0.0])), "{:?}", sc.segs[0].rot);
+    assert!((sc.segs[0].rl - 60.0 * 20.0 / 2000.0).abs() < 1e-9, "{}", sc.segs[0].rl);
 }
 
 #[test]
@@ -375,98 +289,46 @@ fn a_repeated_refused_pose_stays_refused_in_the_joint_words() {
     let mut t = posed_feed(10.0, 20.0);
     // The same refused letters again: the letters hold.
     t.moves.push(
-        Move::new(
-            MoveKind::Feed,
-            p(10.0, 0.0, 0.0),
-            p(20.0, 0.0, 0.0),
-            Some(6000.0),
-        )
-        .with_axis(angles_to_axis([10.0, 20.0, 0.0]).unwrap()),
+        Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(20.0, 0.0, 0.0), Some(6000.0))
+            .with_axis(angles_to_axis([10.0, 20.0, 0.0]).unwrap()),
     );
     // A pose the solve accepts (a one-turn pose keeps the letters),
     // then the same one again.
     t.moves.push(
-        Move::new(
-            MoveKind::Feed,
-            p(20.0, 0.0, 0.0),
-            p(30.0, 0.0, 0.0),
-            Some(6000.0),
-        )
-        .with_axis(angles_to_axis([0.0, 20.0, 0.0]).unwrap()),
+        Move::new(MoveKind::Feed, p(20.0, 0.0, 0.0), p(30.0, 0.0, 0.0), Some(6000.0))
+            .with_axis(angles_to_axis([0.0, 20.0, 0.0]).unwrap()),
     );
     t.moves.push(
-        Move::new(
-            MoveKind::Feed,
-            p(30.0, 0.0, 0.0),
-            p(40.0, 0.0, 0.0),
-            Some(6000.0),
-        )
-        .with_axis(angles_to_axis([0.0, 20.0, 0.0]).unwrap()),
+        Move::new(MoveKind::Feed, p(30.0, 0.0, 0.0), p(40.0, 0.0, 0.0), Some(6000.0))
+            .with_axis(angles_to_axis([0.0, 20.0, 0.0]).unwrap()),
     );
     let sc = script([("H", &t)], &tr);
+    assert_eq!(sc.segs[0].rot, None, "the refused pose: {:?}", sc.segs[0].rot);
     assert_eq!(
-        sc.segs[0].rot, None,
-        "the refused pose: {:?}",
-        sc.segs[0].rot
-    );
-    assert_eq!(
-        sc.segs[1].abc.0, sc.segs[1].abc.1,
+        sc.segs[1].abc.0,
+        sc.segs[1].abc.1,
         "the letters hold at the repeat: {:?}",
         sc.segs[1].abc
     );
-    assert_eq!(
-        sc.segs[1].rot, None,
-        "the repeat stays refused: {:?}",
-        sc.segs[1].rot
-    );
+    assert_eq!(sc.segs[1].rot, None, "the repeat stays refused: {:?}", sc.segs[1].rot);
     // The readout invents no word over the refused blocks.
     assert_eq!(sc.at((sc.cum[0] + sc.cum[1]) / 2.0).rot, None);
     // The accepted pose turns the words again, and its repeat holds
     // them (the valid-repeat law, no regression).
-    assert_eq!(
-        sc.segs[2].rot, None,
-        "the turn out of a refused pose starts unsolved"
-    );
-    assert_eq!(
-        sc.segs[3].rot,
-        Some(([0.0, 20.0, 0.0], [0.0, 20.0, 0.0])),
-        "{:?}",
-        sc.segs[3].rot
-    );
-    assert_eq!(
-        sc.segs[3].rl, 0.0,
-        "no leg for a held word: {}",
-        sc.segs[3].rl
-    );
+    assert_eq!(sc.segs[2].rot, None, "the turn out of a refused pose starts unsolved");
+    assert_eq!(sc.segs[3].rot, Some(([0.0, 20.0, 0.0], [0.0, 20.0, 0.0])), "{:?}", sc.segs[3].rot);
+    assert_eq!(sc.segs[3].rl, 0.0, "no leg for a held word: {}", sc.segs[3].rl);
     assert_eq!(sc.at(sc.total).rot, Some([0.0, 20.0, 0.0]));
 
     // The no-nest mirror refuses every two-turn pose: the refusal
     // rides the words across the ops - the connector and the second
     // program's first move at the same refused letters stay refused.
     let tr = Traverse::from_machine(&unnested_mirror());
-    let sc = script(
-        [
-            ("H", &posed_feed(10.0, 20.0)),
-            ("H2", &posed_feed(10.0, 20.0)),
-        ],
-        &tr,
-    );
-    assert_eq!(
-        sc.segs[0].rot, None,
-        "the refused pose: {:?}",
-        sc.segs[0].rot
-    );
+    let sc = script([("H", &posed_feed(10.0, 20.0)), ("H2", &posed_feed(10.0, 20.0))], &tr);
+    assert_eq!(sc.segs[0].rot, None, "the refused pose: {:?}", sc.segs[0].rot);
     let conn = &sc.segs[1];
     assert_eq!(conn.op, 1, "the connector arrives for the second op");
-    assert_eq!(
-        conn.rot, None,
-        "the connector keeps the refusal: {:?}",
-        conn.rot
-    );
-    assert_eq!(
-        sc.segs[2].rot, None,
-        "the repeat stays refused: {:?}",
-        sc.segs[2].rot
-    );
+    assert_eq!(conn.rot, None, "the connector keeps the refusal: {:?}", conn.rot);
+    assert_eq!(sc.segs[2].rot, None, "the repeat stays refused: {:?}", sc.segs[2].rot);
     assert_eq!(sc.at(sc.total).rot, None);
 }

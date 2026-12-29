@@ -10,18 +10,16 @@ use std::time::{Duration, Instant};
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
-use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::geometry::{cube, Point3, IDENTITY_Q};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::sim;
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_play::{FieldPlay, FieldPlayWorld, PlaySeed, Progress, progress};
+use camcraft_app::stock_play::{progress, FieldPlay, FieldPlayWorld, PlaySeed, Progress};
 use camcraft_app::stock_play_worker::{PlayFrame, PlayWorker};
-use camcraft_app::stock_sim::{DEV_TOL, Preview, PreviewCamera, Stock};
+use camcraft_app::stock_sim::{Preview, PreviewCamera, Stock, DEV_TOL};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
@@ -35,35 +33,15 @@ const COARSE: f64 = (2.0 * HALF) * (2.0 * HALF) * 20.0 / 3.6;
 fn faced_doc() -> World {
     let world = new_world();
     let mut history = History::default();
-    let loc = Location {
-        pos: Point3::ZERO,
-        rot: IDENTITY_Q,
-    };
-    let cmd = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 2.0 * HALF,
-            dy: 2.0 * HALF,
-            dz: 20.0,
-        },
-        loc,
-    );
+    let loc = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
+    let cmd = SetStock::new(&world, StockShape::Box { dx: 2.0 * HALF, dy: 2.0 * HALF, dz: 20.0 }, loc);
     history.execute(&world, cmd.expect("box stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"));
     let lo = Point3::new(-HALF, -HALF, 0.0);
     let hi = Point3::new(HALF, HALF, 18.0);
     history.execute(&world, ImportModel::from_mesh("part", cube(lo, hi)));
-    let params = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
+    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(),
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -73,16 +51,12 @@ fn faced_doc() -> World {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         picks: Default::default(),
     };
     let cmd = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params);
     history.execute(&world, cmd.expect("create face"));
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate face"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate face"));
     world
 }
 
@@ -99,10 +73,9 @@ fn frame(s: &Stock) -> Preview {
 
 /// Same hits, same depths (within f64 noise of the order-free max).
 fn same(a: &Preview, b: &Preview) -> bool {
-    a.depth
-        .iter()
-        .zip(&b.depth)
-        .all(|(x, y)| (x.is_nan() && y.is_nan()) || (x - y).abs() <= 1e-6)
+    a.depth.iter().zip(&b.depth).all(|(x, y)| {
+        (x.is_nan() && y.is_nan()) || (x - y).abs() <= 1e-6
+    })
 }
 
 /// Drain the worker until a frame at fraction `frac` of move `k`
@@ -130,11 +103,7 @@ fn air(s: &Stock) -> Vec<bool> {
     for i in 0..40 {
         for j in 0..40 {
             for k in 0..30 {
-                let p = Point3::new(
-                    i as f64 * 0.3 - HALF,
-                    j as f64 * 0.3 - HALF,
-                    k as f64 * 0.3 + 15.0,
-                );
+                let p = Point3::new(i as f64 * 0.3 - HALF, j as f64 * 0.3 - HALF, k as f64 * 0.3 + 15.0);
                 out.push(s.distance(p) > 0.0);
             }
         }
@@ -152,9 +121,7 @@ fn removed(s: &Stock) -> usize {
 #[test]
 fn the_move_in_flight_cuts_as_far_as_the_tool_travelled() {
     let world = faced_doc();
-    let mut play =
-        FieldPlay::from_seed(PlaySeed::gather(&world, false, COARSE * 8.0).expect("seed"))
-            .expect("play");
+    let mut play = FieldPlay::from_seed(PlaySeed::gather(&world, false, COARSE * 8.0).expect("seed")).expect("play");
     let total = play.total();
     // The first move that removes a good run of material.
     let (mut k, mut before) = (0, removed(&play.view().stock));
@@ -167,64 +134,25 @@ fn the_move_in_flight_cuts_as_far_as_the_tool_travelled() {
         }
         (k, before) = (k + 1, n);
     };
-    let (at_k, at_k1) = (
-        {
-            play.seek(k).expect("back");
-            air(&play.view().stock)
-        },
-        {
-            play.seek(k + 1).expect("on");
-            air(&play.view().stock)
-        },
-    );
+    let (at_k, at_k1) = ({ play.seek(k).expect("back"); air(&play.view().stock) }, { play.seek(k + 1).expect("on"); air(&play.view().stock) });
     play.seek(k).expect("back to the move's start");
     let _ = play.take_dirty();
-    assert!(
-        play.seek_to(k, 0.5).expect("half the move"),
-        "a fraction changes the picture"
-    );
+    assert!(play.seek_to(k, 0.5).expect("half the move"), "a fraction changes the picture");
     assert_eq!((play.at(), play.frac()), (k, 0.5));
     let mid = removed(&play.view().stock);
-    assert!(
-        before < mid && mid < after,
-        "half the move removes part of its material: {before} < {mid} < {after}"
-    );
-    assert!(
-        play.take_dirty().is_some_and(|d| !d.is_empty()),
-        "the partial cut's bricks travel"
-    );
-    assert!(
-        !play.seek_to(k, 0.5).expect("stand still"),
-        "an unchanged fraction changes nothing"
-    );
+    assert!(before < mid && mid < after, "half the move removes part of its material: {before} < {mid} < {after}");
+    assert!(play.take_dirty().is_some_and(|d| !d.is_empty()), "the partial cut's bricks travel");
+    assert!(!play.seek_to(k, 0.5).expect("stand still"), "an unchanged fraction changes nothing");
     assert!(play.seek_to(k + 1, 0.0).expect("the move ends"));
-    assert_eq!(
-        air(&play.view().stock),
-        at_k1,
-        "the end of the move IS the plain seek, bit for bit"
-    );
+    assert_eq!(air(&play.view().stock), at_k1, "the end of the move IS the plain seek, bit for bit");
     assert!(play.seek_to(k, 0.0).expect("scrub back"));
-    assert_eq!(
-        air(&play.view().stock),
-        at_k,
-        "scrubbing back restores the move's start"
-    );
+    assert_eq!(air(&play.view().stock), at_k, "scrubbing back restores the move's start");
     let _ = play.take_dirty(); // the restore's whole upload
     play.seek_to(k, 0.5).expect("half again");
-    assert!(
-        play.take_dirty().is_some_and(|d| !d.is_empty()),
-        "a partial picture taken"
-    );
+    assert!(play.take_dirty().is_some_and(|d| !d.is_empty()), "a partial picture taken");
     assert!(play.seek_to(k, 0.0).expect("to the start"));
-    assert!(
-        play.take_dirty().is_some_and(|d| !d.is_empty()),
-        "dropping a partial re-sends its bricks"
-    );
-    assert_eq!(
-        air(&play.view().stock),
-        at_k,
-        "a dropped partial leaves the completed-move stock"
-    );
+    assert!(play.take_dirty().is_some_and(|d| !d.is_empty()), "dropping a partial re-sends its bricks");
+    assert_eq!(air(&play.view().stock), at_k, "a dropped partial leaves the completed-move stock");
     play.seek_to(total, 0.7).expect("the end");
     assert_eq!(play.frac(), 0.0, "nothing is in flight at the end");
     play.seek_to(k, f64::NAN).expect("a NaN fraction");
@@ -236,76 +164,19 @@ fn the_playhead_fraction_applies_only_to_a_move_in_flight() {
     let world = faced_doc();
     let play = FieldPlay::with_budget(&world, false, COARSE).expect("playback builds");
     let (ix, len) = (play.index(), play.total());
-    let at = |segs_done, span, f| {
-        ix.position_at(
-            &Progress {
-                op: "Face1".into(),
-                segs_done,
-                span,
-                connector: false,
-            },
-            f,
-        )
-    };
-    let behind = |segs_done, span, f| {
-        ix.position_at(
-            &Progress {
-                op: "Face1".into(),
-                segs_done,
-                span,
-                connector: true,
-            },
-            f,
-        )
-    };
-    assert_eq!(
-        behind(0, len + 1, 0.6),
-        Some((0, 0.0)),
-        "the connector rapid cuts nothing"
-    );
-    assert_eq!(
-        behind(1, len + 1, 0.6),
-        Some((0, 0.6)),
-        "behind the connector the first move is in flight"
-    );
+    let at = |segs_done, span, f| ix.position_at(&Progress { op: "Face1".into(), segs_done, span, connector: false }, f);
+    let behind = |segs_done, span, f| ix.position_at(&Progress { op: "Face1".into(), segs_done, span, connector: true }, f);
+    assert_eq!(behind(0, len + 1, 0.6), Some((0, 0.0)), "the connector rapid cuts nothing");
+    assert_eq!(behind(1, len + 1, 0.6), Some((0, 0.6)), "behind the connector the first move is in flight");
     assert_eq!(at(2, len, 0.6), Some((2, 0.6)));
-    assert_eq!(
-        at(len, len, 0.6),
-        Some((len, 0.0)),
-        "a finished op has nothing in flight"
-    );
-    assert_eq!(
-        at(2, len, f64::NAN),
-        Some((2, 0.0)),
-        "a NaN fraction is no travel"
-    );
-    assert_eq!(
-        at(2, len, 9.0),
-        Some((2, 1.0)),
-        "past the end clamps to the whole move"
-    );
+    assert_eq!(at(len, len, 0.6), Some((len, 0.0)), "a finished op has nothing in flight");
+    assert_eq!(at(2, len, f64::NAN), Some((2, 0.0)), "a NaN fraction is no travel");
+    assert_eq!(at(2, len, 9.0), Some((2, 1.0)), "past the end clamps to the whole move");
     // #5741: a truncated span behind its connector (2 of len moves kept).
-    assert_eq!(
-        behind(3, 3, 0.6),
-        Some((2, 0.0)),
-        "the retained end cuts no dropped move"
-    );
-    assert_eq!(
-        behind(2, 3, 0.5),
-        Some((1, 0.5)),
-        "the last kept move is in flight"
-    );
-    let ghost = Progress {
-        op: "NoSuchOp".into(),
-        segs_done: 1,
-        span: 3,
-        connector: false,
-    };
-    assert_eq!(
-        ix.position_at(&ghost, 0.5),
-        None,
-        "an op the plan lacks is a refusal"
-    );
+    assert_eq!(behind(3, 3, 0.6), Some((2, 0.0)), "the retained end cuts no dropped move");
+    assert_eq!(behind(2, 3, 0.5), Some((1, 0.5)), "the last kept move is in flight");
+    let ghost = Progress { op: "NoSuchOp".into(), segs_done: 1, span: 3, connector: false };
+    assert_eq!(ix.position_at(&ghost, 0.5), None, "an op the plan lacks is a refusal");
     // The live timeline: mid-segment the fraction is the drawn tool's.
     let e = model::find_by_name(&world, "Face1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("path").path;
@@ -315,49 +186,27 @@ fn the_playhead_fraction_applies_only_to_a_move_in_flight() {
     let f = sc.travelled(t);
     assert!((0.0..=1.0).contains(&f), "a fraction: {f}");
     let p = progress(&sc, t).expect("a timeline");
-    assert_eq!(
-        ix.position_at(&p, f).map(|q| q.0),
-        ix.index_at(&p),
-        "the fraction never moves the move index"
-    );
+    assert_eq!(ix.position_at(&p, f).map(|q| q.0), ix.index_at(&p), "the fraction never moves the move index");
 }
 
 #[test]
 fn the_worker_publishes_the_move_in_flight() {
     let world = faced_doc();
-    let w =
-        PlayWorker::spawn(PlaySeed::gather(&world, false, COARSE).expect("seed")).expect("worker");
+    let w = PlayWorker::spawn(PlaySeed::gather(&world, false, COARSE).expect("seed")).expect("worker");
     let total = w.index().total();
     let k = total / 2;
     w.request_at(k, 0.5);
     let fr = frames_until_at(&w, k, 0.5);
     let f = fr.last().expect("a frame");
-    assert_eq!(
-        (f.at, f.frac),
-        (k, 0.5),
-        "the worker shows the move in flight"
-    );
-    assert!(
-        !w.needs_poll(),
-        "the landed partial frame needs no further polling"
-    );
-    let mut play =
-        FieldPlay::from_seed(PlaySeed::gather(&world, false, COARSE).expect("seed")).expect("play");
+    assert_eq!((f.at, f.frac), (k, 0.5), "the worker shows the move in flight");
+    assert!(!w.needs_poll(), "the landed partial frame needs no further polling");
+    let mut play = FieldPlay::from_seed(PlaySeed::gather(&world, false, COARSE).expect("seed")).expect("play");
     play.seek_to(k, 0.5).expect("direct");
-    assert!(
-        same(&frame(&f.view.stock), &frame(&play.view().stock)),
-        "the worker's picture IS the direct partial seek"
-    );
+    assert!(same(&frame(&f.view.stock), &frame(&play.view().stock)), "the worker's picture IS the direct partial seek");
     w.request_at(k + 1, 0.0);
     let end = frames_until_at(&w, k + 1, 0.0);
     play.seek(k + 1).expect("direct end");
-    assert!(
-        same(
-            &frame(&end.last().expect("a frame").view.stock),
-            &frame(&play.view().stock)
-        ),
-        "then the move completes"
-    );
+    assert!(same(&frame(&end.last().expect("a frame").view.stock), &frame(&play.view().stock)), "then the move completes");
 }
 
 #[test]
@@ -368,25 +217,11 @@ fn partial_move_cuts_undercut_head_and_neck_on_a_copy() {
 
     let world = new_world();
     let mut history = History::default();
-    let loc = Location {
-        pos: Point3::ZERO,
-        rot: IDENTITY_Q,
-    };
-    let cmd = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 20.0,
-            dy: 20.0,
-            dz: 20.0,
-        },
-        loc,
-    );
+    let loc = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
+    let cmd = SetStock::new(&world, StockShape::Box { dx: 20.0, dy: 20.0, dz: 20.0 }, loc);
     history.execute(&world, cmd.expect("box stock"));
     let tslot = camcraft_app::undercut::cutter(ToolKind::TSlot, 12.0, 4.0, 4.0, 20.0, 0.0);
-    history.execute(
-        &world,
-        AddTool::new(&world, "TS-12", tslot).expect("t-slot cutter"),
-    );
+    history.execute(&world, AddTool::new(&world, "TS-12", tslot).expect("t-slot cutter"));
     let params = OpParams::SlotUndercut(SlotUndercutOp {
         a: Point2::new(-10.0, 0.0),
         b: Point2::new(10.0, 0.0),
@@ -404,14 +239,8 @@ fn partial_move_cuts_undercut_head_and_neck_on_a_copy() {
         climb: true,
         picks: Default::default(),
     });
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "Undercut1", "TS-12", SrcRef::Stock, params).expect("op"),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Undercut1").expect("generate"),
-    );
+    history.execute(&world, CreateOperation::new(&world, "Undercut1", "TS-12", SrcRef::Stock, params).expect("op"));
+    history.execute(&world, GenerateOperation::new(&world, "Undercut1").expect("generate"));
 
     let budget = 20.0 * 20.0 * 20.0 / 0.8;
     let mut play = FieldPlay::with_budget(&world, false, budget).expect("play");
@@ -422,40 +251,18 @@ fn partial_move_cuts_undercut_head_and_neck_on_a_copy() {
     let k = tp
         .moves
         .iter()
-        .position(|m| {
-            m.kind == camcraft_app::cl::MoveKind::Feed
-                && m.from.x >= -10.0 - 1e-6
-                && m.to.x > m.from.x
-        })
+        .position(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.from.x >= -10.0 - 1e-6 && m.to.x > m.from.x)
         .expect("slot cutting pass");
     play.seek(k).expect("to pass start");
     let before = play.view().stock.distance(Point3::new(0.0, 4.0, 8.0));
     assert!(before < 0.0, "mid-slot starts as stock before cutting pass");
     assert!(play.seek_to(k, 0.6).expect("partial undercut move"));
-    assert!(
-        play.view().stock.distance(Point3::new(0.0, 4.0, 8.0)) > 0.0,
-        "partial undercut head reaches midpoint"
-    );
-    assert!(
-        play.view().stock.distance(Point3::new(0.0, 0.0, 15.0)) > 0.0,
-        "partial undercut neck reaches midpoint"
-    );
-    assert!(
-        play.view().stock.distance(Point3::new(8.0, 4.0, 8.0)) < 0.0,
-        "partial undercut stops before end"
-    );
-    assert!(
-        play.view().stock.distance(Point3::new(0.0, 4.5, 15.0)) < 0.0,
-        "roof stays stock during partial move"
-    );
+    assert!(play.view().stock.distance(Point3::new(0.0, 4.0, 8.0)) > 0.0, "partial undercut head reaches midpoint");
+    assert!(play.view().stock.distance(Point3::new(0.0, 0.0, 15.0)) > 0.0, "partial undercut neck reaches midpoint");
+    assert!(play.view().stock.distance(Point3::new(8.0, 4.0, 8.0)) < 0.0, "partial undercut stops before end");
+    assert!(play.view().stock.distance(Point3::new(0.0, 4.5, 15.0)) < 0.0, "roof stays stock during partial move");
     assert!(play.seek_to(k + 1, 0.0).expect("complete pass"));
-    assert!(
-        play.view().stock.distance(Point3::new(8.0, 4.0, 8.0)) > 0.0,
-        "completed pass finishes slot"
-    );
+    assert!(play.view().stock.distance(Point3::new(8.0, 4.0, 8.0)) > 0.0, "completed pass finishes slot");
     assert!(play.seek_to(k, 0.0).expect("scrub back"));
-    assert!(
-        play.view().stock.distance(Point3::new(0.0, 4.0, 8.0)) < 0.0,
-        "scrubbing back restores pre-pass stock"
-    );
+    assert!(play.view().stock.distance(Point3::new(0.0, 4.0, 8.0)) < 0.0, "scrubbing back restores pre-pass stock");
 }

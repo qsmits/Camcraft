@@ -28,10 +28,7 @@ impl Steel {
     /// box in the setup when it is tilted.
     pub(super) fn footprint(&self) -> Option<(Plan, Foot)> {
         let own = Plan::of(&self.at).zip(self.outline);
-        own.or_else(|| {
-            self.solid
-                .map(|b| (Plan::WORLD, ((b.min.x, b.max.x), (b.min.y, b.max.y))))
-        })
+        own.or_else(|| self.solid.map(|b| (Plan::WORLD, ((b.min.x, b.max.x), (b.min.y, b.max.y)))))
     }
 }
 
@@ -40,9 +37,7 @@ fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {
     let none = (f64::INFINITY, f64::NEG_INFINITY);
     let facets = model::facets_of(world, e)?;
     let points = facets.iter().flat_map(|t| [t.a, t.b, t.c]);
-    let (x, y) = points.fold((none, none), |(x, y), p| {
-        ((x.0.min(p.x), x.1.max(p.x)), (y.0.min(p.y), y.1.max(p.y)))
-    });
+    let (x, y) = points.fold((none, none), |(x, y), p| ((x.0.min(p.x), x.1.max(p.x)), (y.0.min(p.y), y.1.max(p.y))));
     (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
 }
 
@@ -56,14 +51,7 @@ pub(super) fn steel_of(world: &World, declared: Option<&str>) -> Vec<Steel> {
                 .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
                 .flatten();
             let at = model::transform_of(world, &e).unwrap_or_default();
-            Some(Steel {
-                name: n,
-                def,
-                at,
-                solid: model::entity_world_aabb(world, &e),
-                outline: outline_of(world, &e),
-                mesh,
-            })
+            Some(Steel { name: n, def, at, solid: model::entity_world_aabb(world, &e), outline: outline_of(world, &e), mesh })
         })
         .collect()
 }

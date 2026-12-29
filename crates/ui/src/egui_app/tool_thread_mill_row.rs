@@ -34,11 +34,7 @@ pub(super) fn seed(draft: &mut ToolUi) {
     let form = draft.thread_form;
     let core = |p: f64| draft.diameter * 0.5 > form.tooth_height(p);
     if draft.pitch.is_nan() || draft.pitch <= 0.0 || !core(draft.pitch) {
-        draft.pitch = if core(1.0) {
-            1.0
-        } else {
-            (draft.diameter * 0.5).max(0.0)
-        };
+        draft.pitch = if core(1.0) { 1.0 } else { (draft.diameter * 0.5).max(0.0) };
     }
     if kind == ToolKind::ThreadMillSingle {
         if draft.pitch_min.is_nan() || draft.pitch_min <= 0.0 || draft.pitch_min > draft.pitch {
@@ -61,32 +57,20 @@ pub(super) fn thread_mill_rows(ui: &mut Ui, state: &mut State) {
     }
     let u = state.units();
     if kind == ToolKind::ThreadMillSingle {
-        prop_row_hint(
-            ui,
-            "Finest pitch",
-            "one row of teeth: it cuts any pitch in this range, one turn per thread",
-            |ui| num_row(ui, u, &mut state.tool_ui.pitch_min),
-        );
-        prop_row_hint(
-            ui,
-            "Coarsest pitch",
-            "the operation states the pitch between these two",
-            |ui| num_row(ui, u, &mut state.tool_ui.pitch),
-        );
+        prop_row_hint(ui, "Finest pitch", "one row of teeth: it cuts any pitch in this range, one turn per thread", |ui| {
+            num_row(ui, u, &mut state.tool_ui.pitch_min)
+        });
+        prop_row_hint(ui, "Coarsest pitch", "the operation states the pitch between these two", |ui| {
+            num_row(ui, u, &mut state.tool_ui.pitch)
+        });
     } else {
-        prop_row_hint(
-            ui,
-            "Thread pitch",
-            "rows of teeth ground to this one pitch - the flute length over the pitch is the threads per turn",
-            |ui| num_row(ui, u, &mut state.tool_ui.pitch),
-        );
+        prop_row_hint(ui, "Thread pitch", "rows of teeth ground to this one pitch - the flute length over the pitch is the threads per turn", |ui| {
+            num_row(ui, u, &mut state.tool_ui.pitch)
+        });
     }
-    prop_row_hint(
-        ui,
-        "Form angle (deg)",
-        "the included angle of the teeth - 60 for metric and unified threads",
-        |ui| num_plain_row(ui, &mut state.tool_ui.tip_angle),
-    );
+    prop_row_hint(ui, "Form angle (deg)", "the included angle of the teeth - 60 for metric and unified threads", |ui| {
+        num_plain_row(ui, &mut state.tool_ui.tip_angle)
+    });
 }
 
 #[cfg(test)]
@@ -96,11 +80,7 @@ mod tests {
 
     #[test]
     fn picking_a_thread_mill_kind_seeds_a_sane_tool_and_round_trips() {
-        let end_mill = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-0600-4FL")
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let end_mill = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
         for (index, kind) in [(14, ToolKind::ThreadMill), (15, ToolKind::ThreadMillSingle)] {
             let mut draft = ToolUi::from_tool("TM", &end_mill, false);
             draft.kind = index;
@@ -114,11 +94,7 @@ mod tests {
             assert_eq!(ToolUi::from_tool("TM", &tool, true).to_tool(), tool);
         }
         // A stated thread mill is left as it is.
-        let single = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "TMS-0600-P050-150")
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let single = catalog().into_iter().find(|(n, _)| *n == "TMS-0600-P050-150").map(|(_, t)| t).expect("catalog");
         let mut draft = ToolUi::from_tool("S", &single, true);
         seed(&mut draft);
         assert_eq!(draft.to_tool(), single);
@@ -129,16 +105,8 @@ mod tests {
     #[test]
     fn a_whitworth_mill_keeps_its_form_through_the_draft() {
         use camcraft_app::thread_mill::ThreadForm;
-        let multi = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "TM-0600-P125")
-            .map(|(_, t)| t)
-            .expect("catalog");
-        let whitworth = camcraft_app::tools::Tool {
-            tip_angle: 55.0,
-            thread_form: ThreadForm::Whitworth55,
-            ..multi
-        };
+        let multi = catalog().into_iter().find(|(n, _)| *n == "TM-0600-P125").map(|(_, t)| t).expect("catalog");
+        let whitworth = camcraft_app::tools::Tool { tip_angle: 55.0, thread_form: ThreadForm::Whitworth55, ..multi };
         let mut draft = ToolUi::from_tool("W", &whitworth, true);
         seed(&mut draft);
         assert_eq!(draft.to_tool(), whitworth);

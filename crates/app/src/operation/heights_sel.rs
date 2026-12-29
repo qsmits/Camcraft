@@ -57,8 +57,8 @@ pub fn selection_z_range(
             .map(|b| (b.min.z, b.max.z))
             .ok_or("no stock yet - set it up in Setup > Stock")?,
         SrcRef::Entity(name) => {
-            let e =
-                model::find_by_name(world, name).ok_or("the operation's source entity is gone")?;
+            let e = model::find_by_name(world, name)
+                .ok_or("the operation's source entity is gone")?;
             // #326: the source as its setup holds it.
             crate::setup_align::entity_aabb_in(world, &e, setup)
                 .map(|b| (b.min.z, b.max.z))
@@ -83,11 +83,7 @@ mod memo;
 pub(crate) use memo::{holds as picks_z_memo_holds, prune as prune_picks_z_memo};
 
 /// The picks' half of [`selection_z_range`], memoized by exact geometry pointer and pose.
-fn picks_z_range(
-    world: &World,
-    setup: Option<&str>,
-    items: &[GeoSel],
-) -> Result<(f64, f64), &'static str> {
+fn picks_z_range(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<(f64, f64), &'static str> {
     if items.is_empty() {
         return Err(SELECTION_EMPTY);
     }
@@ -102,17 +98,11 @@ fn picks_z_range(
     Ok(span)
 }
 
-fn picks_z_range_fresh(
-    world: &World,
-    setup: Option<&str>,
-    items: &[GeoSel],
-) -> Result<(f64, f64), &'static str> {
+fn picks_z_range_fresh(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<(f64, f64), &'static str> {
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
-    let mut per_entity: std::collections::HashMap<
-        &str,
-        (Arc<crate::geometry::feature::Features>, Location),
-    > = std::collections::HashMap::new();
+    let mut per_entity: std::collections::HashMap<&str, (Arc<crate::geometry::feature::Features>, Location)> =
+        std::collections::HashMap::new();
     for g in items {
         let (features_arc, loc) = match per_entity.entry(g.entity.as_str()) {
             std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
@@ -137,10 +127,7 @@ fn picks_z_range_fresh(
         match g.feature {
             FeatureSel::Face(fid) => {
                 let f = features.faces.iter().find(|f| f.id == fid).ok_or(gone)?;
-                f.loops
-                    .iter()
-                    .flat_map(|l| l.verts.iter())
-                    .for_each(|&v| take(v));
+                f.loops.iter().flat_map(|l| l.verts.iter()).for_each(|&v| take(v));
             }
             FeatureSel::Patch(pid) => {
                 let p = feature::patches(features)
@@ -148,19 +135,14 @@ fn picks_z_range_fresh(
                     .find(|p| p.id == pid)
                     .ok_or(gone)?;
                 for f in features.faces.iter().filter(|f| p.faces.contains(&f.id)) {
-                    f.loops
-                        .iter()
-                        .flat_map(|l| l.verts.iter())
-                        .for_each(|&v| take(v));
+                    f.loops.iter().flat_map(|l| l.verts.iter()).for_each(|&v| take(v));
                 }
             }
             FeatureSel::Vertex(vid) => {
                 take(feature::resolve_vertex(features, vid).ok_or(gone)?);
             }
             FeatureSel::Chain(cid) => {
-                let c = model::find_by_name(world, &g.entity)
-                    .and_then(|e| crate::pick::resolve_chain_of(world, &e, features_arc, cid))
-                    .ok_or(gone)?;
+                let c = model::find_by_name(world, &g.entity).and_then(|e| crate::pick::resolve_chain_of(world, &e, features_arc, cid)).ok_or(gone)?;
                 for p in feature::chain_points(features, &c) {
                     let w = transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot);
                     lo = lo.min(w.z);
@@ -277,17 +259,10 @@ pub fn contour_tab_refusal(
     src: &SrcRef,
     params: &OpParams,
 ) -> Option<String> {
-    let OpParams::Contour {
-        tab_count,
-        tab_height,
-        ..
-    } = params
-    else {
+    let OpParams::Contour { tab_count, tab_height, .. } = params else {
         return None;
     };
-    let frame = OpFrame::new(setup.map(str::to_owned), params.tilt())
-        .checked_frame()
-        .ok()?;
+    let frame = OpFrame::new(setup.map(str::to_owned), params.tilt()).checked_frame().ok()?;
     let heights = resolve_params_folded(world, setup, Some(src), params, frame.as_ref()).ok()?;
     crate::machining2d::tab_depth_refusal(*tab_count, *tab_height, heights.top?, heights.bottom?)
 }
@@ -301,13 +276,7 @@ pub fn contour_finish_work_refusal(
     src: &SrcRef,
     params: &OpParams,
 ) -> Option<String> {
-    let OpParams::Contour {
-        finish: Some(finish),
-        stepdown,
-        links,
-        ..
-    } = params
-    else {
+    let OpParams::Contour { finish: Some(finish), stepdown, links, .. } = params else {
         return None;
     };
     let opframe = OpFrame::new(setup.map(str::to_owned), params.tilt());
@@ -315,13 +284,13 @@ pub fn contour_finish_work_refusal(
     let heights = resolve_params_folded(world, setup, Some(src), params, frame.as_ref()).ok()?;
     let material = opframe.material_of(world, src).ok()?;
     let mut approach = links.approach;
-    approach.stock_top =
-        super::area::stock_top(world, setup, &material.facets, material.top, frame.as_ref());
+    approach.stock_top = super::area::stock_top(world, setup, &material.facets, material.top, frame.as_ref());
     match crate::machining2d::cut_levels_for(heights.top?, &approach, heights.bottom?, *stepdown) {
         Ok(levels) => finish.work_refusal(levels.len()),
         Err(why) => Some(why.to_string()),
     }
 }
+
 
 #[cfg(test)]
 mod tests {
@@ -330,12 +299,9 @@ mod tests {
     use crate::geometry::cube;
 
     fn face(clearance_z: Height) -> OpParams {
-        OpParams::Face {
-            floor_stock: 0.0,
-            holes: Default::default(),
+        OpParams::Face { floor_stock: 0.0, holes: Default::default(),
             tilt: None,
-            blend_turns: false,
-            blend_radius: None,
+            blend_turns: false, blend_radius: None,
             stepover: 8.0,
             clearance_z,
             cut_z: Height::fixed(-0.5),
@@ -372,38 +338,19 @@ mod tests {
         assert_eq!(digest(&world, &fixed, &lo), digest(&world, &fixed, &hi));
         let sel = face(Height::of(HeightReference::TopOfSelection, 25.0));
         assert_ne!(digest(&world, &sel, &lo), digest(&world, &sel, &hi));
-        assert_ne!(
-            digest(&world, &sel, &lo),
-            digest(&world, &fixed, &lo),
-            "the tag is its own"
-        );
+        assert_ne!(digest(&world, &sel, &lo), digest(&world, &fixed, &lo), "the tag is its own");
         let bot = face(Height::of(HeightReference::BottomOfSelection, 25.0));
-        assert_ne!(
-            digest(&world, &sel, &lo),
-            digest(&world, &bot, &lo),
-            "the two ends differ"
-        );
+        assert_ne!(digest(&world, &sel, &lo), digest(&world, &bot, &lo), "the two ends differ");
     }
 
     /// A document whose mesh a kept span names, on this thread or another.
     fn kept_span(name: &str) -> std::sync::Weak<[Triangle]> {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(name, cube(Point3::ZERO, Point3::new(2.0, 2.0, 5.0))),
-        );
+        h.execute(&world, ImportModel::from_mesh(name, cube(Point3::ZERO, Point3::new(2.0, 2.0, 5.0))));
         let e = model::find_by_name(&world, name).expect("the model");
-        let fid = model::features_of(&world, &e)
-            .expect("features")
-            .faces
-            .first()
-            .expect("a face")
-            .id;
-        let picks = SrcRef::Selection(vec![GeoSel {
-            entity: name.into(),
-            feature: FeatureSel::Face(fid),
-        }]);
+        let fid = model::features_of(&world, &e).expect("features").faces.first().expect("a face").id;
+        let picks = SrcRef::Selection(vec![GeoSel { entity: name.into(), feature: FeatureSel::Face(fid) }]);
         assert!(selection_z_range(&world, None, &picks).is_ok());
         let w = Arc::downgrade(&model::facets_of(&world, &e).expect("facets"));
         assert!(memo::holds(&w), "the span is kept");
@@ -416,17 +363,12 @@ mod tests {
     #[test]
     fn a_closed_document_frees_its_kept_selection_spans() {
         let here = kept_span("closed_here");
-        let there = std::thread::spawn(|| kept_span("closed_there"))
-            .join()
-            .expect("the worker");
+        let there = std::thread::spawn(|| kept_span("closed_there")).join().expect("the worker");
         for w in [&here, &there] {
             assert_eq!(w.strong_count(), 0, "the document let go of the mesh");
         }
         crate::world::forget_closed_document();
-        assert!(
-            !memo::holds(&here),
-            "no kept span holds this thread's allocation"
-        );
+        assert!(!memo::holds(&here), "no kept span holds this thread's allocation");
         assert!(!memo::holds(&there), "nor the worker's");
     }
 

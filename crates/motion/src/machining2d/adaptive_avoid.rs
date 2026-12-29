@@ -18,9 +18,7 @@ use camcraft_sim::verify::{AVOID_PAD, AvoidSpec, elevate_rapid_links};
 use crate::cl::Toolpath;
 use crate::geo2d::{Point2, Region};
 
-use super::adaptive_troch::{
-    AdaptiveTrochParams, REST_NOTE, adaptive_trochoidal_with, trochoidal_inside,
-};
+use super::adaptive_troch::{AdaptiveTrochParams, REST_NOTE, adaptive_trochoidal_with, trochoidal_inside};
 use super::adaptive_troch_lanes::rest_share;
 use super::corner_relief::{CornerRelief, capsule_region, plan_corner_reliefs};
 use super::gen_error::GenError;
@@ -30,24 +28,14 @@ use super::pocket::{PocketParams, non_sliver_center, pocket_over_with_relief};
 /// The keep-out of `avoid` over the full height of the path, or `None`
 /// when it does not reach the cutter-centre area of `region`: then the
 /// plain planner runs and its path stays the one it always was.
-fn keepout_for(
-    region: &Region,
-    p: &PocketParams,
-    avoid: &AvoidSpec,
-) -> Result<Option<Region>, GenError> {
+fn keepout_for(region: &Region, p: &PocketParams, avoid: &AvoidSpec) -> Result<Option<Region>, GenError> {
     if avoid.is_empty() {
         return Ok(None);
     }
     let lo = p.bottom_z.min(p.top_z);
     let hi = p.clearance_z.max(p.top_z);
-    let ko = avoid
-        .keepout_region(lo, hi, AVOID_PAD)
-        .map_err(GenError::Invalid)?;
-    if ko.is_empty()
-        || region
-            .intersect(&ko.offset(0.5 * p.tool_diameter + p.stock_to_leave)?)?
-            .is_empty()
-    {
+    let ko = avoid.keepout_region(lo, hi, AVOID_PAD).map_err(GenError::Invalid)?;
+    if ko.is_empty() || region.intersect(&ko.offset(0.5 * p.tool_diameter + p.stock_to_leave)?)?.is_empty() {
         return Ok(None);
     }
     Ok(Some(ko))
@@ -59,15 +47,10 @@ fn finish(mut path: Toolpath, avoid: &AvoidSpec, what: &str) -> Result<Toolpath,
     let names = avoid.names_list();
     let mut notes = elevate_rapid_links(&mut path, avoid, None, AVOID_PAD);
     if !notes.is_empty() {
-        notes.insert(
-            0,
-            format!("Do not touch ({names}): a rapid link cannot clear the protected items"),
-        );
+        notes.insert(0, format!("Do not touch ({names}): a rapid link cannot clear the protected items"));
         return Err(GenError::Invalid(notes.join("; ")).with_ghost(&path));
     }
-    path.notes.push(format!(
-        "Do not touch ({names}): {what} keep the full tool clear at every level"
-    ));
+    path.notes.push(format!("Do not touch ({names}): {what} keep the full tool clear at every level"));
     Ok(path)
 }
 
@@ -110,14 +93,7 @@ pub fn adaptive_spiral_avoid_picked_on(
     start_pick: Option<Point2>,
 ) -> Result<Toolpath, GenError> {
     let Some(ko) = keepout_for(region, p, avoid)? else {
-        return super::pocket_seat::pocket_started_picked_on(
-            region,
-            p,
-            &[],
-            relief,
-            side,
-            start_pick,
-        );
+        return super::pocket_seat::pocket_started_picked_on(region, p, &[], relief, side, start_pick);
     };
     p.validate()?;
     relief.validate()?;
@@ -132,10 +108,7 @@ pub fn adaptive_spiral_avoid_picked_on(
     }
     let plan = plan_corner_reliefs(region, &center, off, relief)?;
     for r in &plan.reliefs {
-        if !capsule_region(r.start, r.end, r.radius)?
-            .intersect(&ko)?
-            .is_empty()
-        {
+        if !capsule_region(r.start, r.end, r.radius)?.intersect(&ko)?.is_empty() {
             return Err(GenError::Invalid(format!(
                 "corner relief at ({:.3}, {:.3}) enters protected 'Do not touch' zone ({names})",
                 r.corner.x, r.corner.y
@@ -149,23 +122,8 @@ pub fn adaptive_spiral_avoid_picked_on(
             "cannot cut clear of protected 'Do not touch' {names}: no safe cutting room remains"
         )));
     }
-    let path = pocket_over_with_relief(
-        region,
-        &center,
-        p,
-        super::pocket_plan::narrow_piece_notes(region, off)?,
-        false,
-        &[],
-        &plan.reliefs,
-        side,
-        &crate::machining3d::LevelSeam::default(),
-        start_pick,
-    )
-    .map_err(|e| {
-        e.map_msg(|m| {
-            format!("{m} - the 'Do not touch' keep-out of {names} takes part of the region")
-        })
-    })?;
+    let path = pocket_over_with_relief(region, &center, p, super::pocket_plan::narrow_piece_notes(region, off)?, false, &[], &plan.reliefs, side, &crate::machining3d::LevelSeam::default(), start_pick)
+        .map_err(|e| e.map_msg(|m| format!("{m} - the 'Do not touch' keep-out of {names} takes part of the region")))?;
     let mut path = finish(path, avoid, "the passes")?;
     // #3705: say what the keep-out leaves uncut, as the Trochoidal method
     // says what its lanes cannot reach.
@@ -195,10 +153,7 @@ pub fn adaptive_trochoidal_avoid(
         return adaptive_trochoidal_with(region, p, t);
     };
     let names = avoid.names_list();
-    let path = trochoidal_inside(region, p, t, Some(&ko)).map_err(|e| {
-        e.map_msg(|m| {
-            format!("{m} - the 'Do not touch' keep-out of {names} takes part of the region")
-        })
-    })?;
+    let path = trochoidal_inside(region, p, t, Some(&ko))
+        .map_err(|e| e.map_msg(|m| format!("{m} - the 'Do not touch' keep-out of {names} takes part of the region")))?;
     finish(path, avoid, "the trochoidal lanes")
 }

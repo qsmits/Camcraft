@@ -43,9 +43,7 @@ use super::axis::Axis;
 use super::radial_drop::RadialDrop;
 use super::retip::radial_at;
 use super::rotary_flow::{RotaryFlowParams, RotaryLinkStyle};
-use super::rotary_flow_checks::{
-    shift_note_as, validate_axis, validate_facets_as, validate_numbers_as, validate_reach_as,
-};
+use super::rotary_flow_checks::{shift_note_as, validate_axis, validate_facets_as, validate_numbers_as, validate_reach_as};
 use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_guard::prove_path;
 use super::rotary_flow_pass::{CHORD_CAP, boxes_of};
@@ -168,9 +166,7 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
     if let Some(l) = p.min_lead
         && !(l.is_finite() && l >= 0.0)
     {
-        return Err(GenError::Invalid(format!(
-            "{KIND} needs a finite lead limit of 0 or more, not {l} mm"
-        )));
+        return Err(GenError::Invalid(format!("{KIND} needs a finite lead limit of 0 or more, not {l} mm")));
     }
     if let Some(g) = p.agree_deg
         && !(g.is_finite() && g > 0.0 && g < 90.0)
@@ -180,9 +176,7 @@ fn validate_own(p: &RotaryGuidedParams<'_>, c: &AxisControl) -> Result<(), GenEr
         )));
     }
     if p.max_passes == Some(0) {
-        return Err(GenError::Invalid(format!(
-            "{KIND} needs a pass cap of at least 1"
-        )));
+        return Err(GenError::Invalid(format!("{KIND} needs a pass cap of at least 1")));
     }
     p.pass_lead.validate(KIND)
 }
@@ -199,11 +193,7 @@ pub(super) fn guided(
     (c, keep): (&AxisControl, Option<&super::rotary_keepout::Keepout>),
     leave: f64,
 ) -> Result<Toolpath, GenError> {
-    let all_air = || {
-        GenError::Empty(format!(
-            "{KIND} found no solid station under its passes - the area holds only air"
-        ))
-    };
+    let all_air = || GenError::Empty(format!("{KIND} found no solid station under its passes - the area holds only air"));
     planned(guides, (facets, ax), p, (c, keep), (None, leave))?.ok_or_else(all_air)
 }
 
@@ -258,11 +248,7 @@ pub(super) fn planned(
     let mut read = Vec::with_capacity(guides.len());
     for (ci, ch) in guides.iter().enumerate() {
         let pts = rotary_flow_unwrap::clean_chain_as(KIND, ch, ci, eps2)?;
-        if let Some((j, q)) = pts
-            .iter()
-            .enumerate()
-            .find(|(_, q)| radial_at(ax, **q).is_none())
-        {
+        if let Some((j, q)) = pts.iter().enumerate().find(|(_, q)| radial_at(ax, **q).is_none()) {
             return Err(GenError::invalid_at(
                 format!(
                     "{KIND}: guide chain {} point {} stands on the rotation axis line - it has no \
@@ -277,18 +263,11 @@ pub(super) fn planned(
         read.push(read_guide(ci + 1, &track, &pts, 4.0 * cell, 2.0 * r)?);
     }
     let w = 2.0 * r;
-    let twist = Twist::build(
-        read,
-        w,
-        rho_max,
-        p.agree_deg.unwrap_or(AGREE_DEG).to_radians(),
-    )?;
+    let twist = Twist::build(read, w, rho_max, p.agree_deg.unwrap_or(AGREE_DEG).to_radians())?;
     let (steep_sin, steep_cos) = crate::det_trig::sin_cos(STEEP_DEG.to_radians());
     let min_lead = p.min_lead.unwrap_or(TAU * rho_max * steep_cos / steep_sin);
     twist.refuse_steep(w, min_lead, rho_max)?;
-    let step = p
-        .stepover
-        .unwrap_or_else(|| scallop_stepover(r, p.tolerance));
+    let step = p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance));
     // The station grid, half a ball radius apart: refused above the
     // chord cap by name (every grid station is a chord station of
     // each pass), never an unbounded allocation.
@@ -301,17 +280,12 @@ pub(super) fn planned(
         )));
     }
     let n = n as usize;
-    let grid: Vec<f64> = (0..=n)
-        .map(|j| lo + (hi - lo) * j as f64 / n as f64)
-        .collect();
+    let grid: Vec<f64> = (0..=n).map(|j| lo + (hi - lo) * j as f64 / n as f64).collect();
     let (kmin, kmax, flips) = twist.survey(&grid, w, lo, hi);
     let cap = p.max_passes.unwrap_or(ROTARY_GUIDED_MAX_PASSES);
     // The developed count at the largest radius (#6460): a floor the
     // surface count never undercuts by much - refused before any pass.
-    let developed = ((band.span.to - band.span.from) * rho_max
-        / (1.0 + (rho_max * kmin).powi(2)).sqrt()
-        / step)
-        .ceil();
+    let developed = ((band.span.to - band.span.from) * rho_max / (1.0 + (rho_max * kmin).powi(2)).sqrt() / step).ceil();
     if developed > cap as f64 {
         return Err(GenError::Invalid(format!(
             "{KIND}: the {step:.3} mm stepover asks for more than {cap} passes around the part \
@@ -326,9 +300,7 @@ pub(super) fn planned(
     // The passes advance +theta: that is the uncut side of each pass.
     let sense = SenseCtx::new(ax, &basis, facets, &boxes, r, (1.0, 0.0), 1.0);
     let hop = p.retract.unwrap_or(p.clearance);
-    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed)
-        .named(KIND)
-        .keeping(keep);
+    let mut emit = Emitter::new(ax, &basis, c, r, p.clearance, p.feed, p.plunge_feed).named(KIND).keeping(keep);
     let mut tally = Tally::new();
     let air = air.map(|a| Air::new(ax, &basis, a, c));
     let lp = Loop {
@@ -338,58 +310,31 @@ pub(super) fn planned(
         links: p.links,
         climb: p.climb,
         hop,
-        lead: (
-            p.pass_lead,
-            super::rotary_lead::Body::of(p.tool).leaving(leave),
-        ),
+        lead: (p.pass_lead, super::rotary_lead::Body::of(p.tool).leaving(leave)),
         tol,
         band: &band,
         keep,
         air: air.as_ref(),
     };
-    let Linked {
-        last,
-        capped,
-        lone,
-        splits,
-        top,
-        notes: mut link_notes,
-        stops,
-        leads,
-    } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
+    let Linked { last, capped, lone, splits, top, notes: mut link_notes, stops, leads } = link_passes(&lp, &fam, &mut emit, &mut tally)?;
     let Some(l) = last else {
         // A keep-out or a band that left no pass is named; else no solid
         // station, or (a stepdown level) no span that meets stock.
         if air.is_none() {
-            keep.filter(|k| k.stopped())
-                .map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
+            keep.filter(|k| k.stopped()).map_or(Ok(()), |k| Err(k.refuse_all(KIND)))?;
         }
         return band.refuse_none(&tally).map_or(Ok(None), Err);
     };
     // The exit feeds out along the last radial to clearance (#6323's
     // law): the last centre stands under stock never cut there.
-    link_notes.extend(super::rotary_guided_link::exit(
-        leads,
-        &mut emit,
-        l,
-        p.clearance,
-    )?);
+    link_notes.extend(super::rotary_guided_link::exit(leads, &mut emit, l, p.clearance)?);
     let mut notes: Vec<String> = shift_note_as(KIND, p.lateral_shift).into_iter().collect();
     let gaps = band.span.gaps(&fam.offs);
     let spread = if fam.uniform {
-        format!(
-            "evenly, {:.3} degrees apart",
-            band.span.even(fam.offs.len()).to_degrees()
-        )
+        format!("evenly, {:.3} degrees apart", band.span.even(fam.offs.len()).to_degrees())
     } else {
-        let (a, b) = gaps
-            .iter()
-            .fold((f64::INFINITY, 0.0f64), |(a, b), &g| (a.min(g), b.max(g)));
-        format!(
-            "unevenly, {:.3} to {:.3} degrees apart, to hold it on the flanks",
-            a.to_degrees(),
-            b.to_degrees()
-        )
+        let (a, b) = gaps.iter().fold((f64::INFINITY, 0.0f64), |(a, b), &g| (a.min(g), b.max(g)));
+        format!("unevenly, {:.3} to {:.3} degrees apart, to hold it on the flanks", a.to_degrees(), b.to_degrees())
     };
     notes.push(format!(
         "{KIND}: {} guide chain(s) steer {} passes end to end over axial stations {lo:.3} to \
@@ -405,21 +350,14 @@ pub(super) fn planned(
         p.links.sense_words(p.climb)
     ));
     for v in flips {
-        notes.push(format!(
-            "{KIND}: the twist changes hand at axial station {v:.3} mm - the A axis reverses there"
-        ));
+        notes.push(format!("{KIND}: the twist changes hand at axial station {v:.3} mm - the A axis reverses there"));
     }
     if (lo, hi) != (m_lo, m_hi) {
-        notes.push(format!(
-            "{KIND}: the stated axial window clips the area to stations {lo:.3} to {hi:.3} mm"
-        ));
+        notes.push(format!("{KIND}: the stated axial window clips the area to stations {lo:.3} to {hi:.3} mm"));
     }
     if let Some((s_lo, s_hi)) = p.stock.and_then(|s| span(ax, s)) {
         let reach = 2.0 * r + p.tolerance;
-        for (end, beyond, kept) in [
-            (m_lo, m_lo - s_lo, lo == m_lo),
-            (m_hi, s_hi - m_hi, hi == m_hi),
-        ] {
+        for (end, beyond, kept) in [(m_lo, m_lo - s_lo, lo == m_lo), (m_hi, s_hi - m_hi, hi == m_hi)] {
             if kept && beyond > reach {
                 notes.push(format!(
                     "{KIND}: the stock goes on {beyond:.3} mm past the model's end at axial station \
@@ -431,21 +369,15 @@ pub(super) fn planned(
     }
     notes.extend(band.notes(&tally, tol, fam.offs.len()));
     if splits > 0 {
-        notes.push(format!(
-            "{KIND}: {splits} air gap(s) split passes - each gap takes a Lift link"
-        ));
+        notes.push(format!("{KIND}: {splits} air gap(s) split passes - each gap takes a Lift link"));
     }
     notes.extend(stop_notes(&field, &stops));
     if lone > 0 {
-        notes.push(format!(
-            "{KIND}: {lone} solid station(s) stood alone between air and were left uncut"
-        ));
+        notes.push(format!("{KIND}: {lone} solid station(s) stood alone between air and were left uncut"));
     }
     notes.extend(fold_note(&field, &fam, step, p.tolerance, band.span.closed));
     if capped {
-        notes.push(format!(
-            "{KIND}: a pass reached the chord depth cap at tolerance {tol} mm - check the guides"
-        ));
+        notes.push(format!("{KIND}: a pass reached the chord depth cap at tolerance {tol} mm - check the guides"));
     }
     notes.extend(link_notes);
     let path = emit.finish(notes)?;

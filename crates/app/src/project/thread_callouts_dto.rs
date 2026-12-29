@@ -14,13 +14,13 @@ use camcraft_tools::thread_table::{StdName, ThreadHand, ThreadSpec, find_std, mi
 use serde::{Deserialize, Serialize};
 
 use super::brep_faces_dto::BrepFacesDto;
-use super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
-use super::deep_peck_version::DEEP_PECK_PROJECT_VERSION;
+use super::{ProjectError, wire::corrupt};
 use super::entity::EntityDto;
 use super::file::PROJECT_VERSION;
+use super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION;
+use super::deep_peck_version::DEEP_PECK_PROJECT_VERSION;
 use super::modeled_threads_dto::ModeledThreadsDto;
 use super::wire::{dto_to_facets, facets_to_dto};
-use super::{ProjectError, wire::corrupt};
 use crate::geometry::Triangle;
 use crate::thread_callouts::{Original, Replaced, ThreadCallout};
 
@@ -48,34 +48,18 @@ const _: () = assert!(
 
 /// The newer of `prev` and the v109 step, for `NEWEST_PROJECT_VERSION`.
 pub(super) const fn newest_with(prev: u32) -> u32 {
-    if THREAD_CALLOUT_PROJECT_VERSION > prev {
-        THREAD_CALLOUT_PROJECT_VERSION
-    } else {
-        prev
-    }
+    if THREAD_CALLOUT_PROJECT_VERSION > prev { THREAD_CALLOUT_PROJECT_VERSION } else { prev }
 }
 
 /// The version a save writes: `below`, or v109 with a replaced thread.
 pub(super) fn written(below: u32, entities: &[EntityDto]) -> u32 {
-    let holds = entities.iter().any(|e| {
-        e.modeled_threads
-            .as_ref()
-            .is_some_and(|t| t.replaced.is_some())
-    });
-    if holds {
-        below.max(THREAD_CALLOUT_PROJECT_VERSION)
-    } else {
-        below
-    }
+    let holds = entities.iter().any(|e| e.modeled_threads.as_ref().is_some_and(|t| t.replaced.is_some()));
+    if holds { below.max(THREAD_CALLOUT_PROJECT_VERSION) } else { below }
 }
 
 /// The version a loaded file reads as: v109 reads natively.
 pub(super) fn read_natively(version: u32) -> u32 {
-    if version == THREAD_CALLOUT_PROJECT_VERSION {
-        PROJECT_VERSION
-    } else {
-        version
-    }
+    if version == THREAD_CALLOUT_PROJECT_VERSION { PROJECT_VERSION } else { version }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -93,15 +77,9 @@ pub struct CalloutDto {
 /// fixture with replaced threads: `add_fixture` refuses such a model, and a file
 /// that has one is refused.
 pub(super) fn validate(dto: &EntityDto) -> Result<(), ProjectError> {
-    let replaced = dto
-        .modeled_threads
-        .as_ref()
-        .is_some_and(|t| t.replaced.is_some());
+    let replaced = dto.modeled_threads.as_ref().is_some_and(|t| t.replaced.is_some());
     if replaced && dto.fixture.is_some() {
-        return Err(corrupt(format!(
-            "'{}' is a fixture with replaced threads: a fixture keeps its modeled threads",
-            dto.name
-        )));
+        return Err(corrupt(format!("'{}' is a fixture with replaced threads: a fixture keeps its modeled threads", dto.name)));
     }
     Ok(())
 }
@@ -132,12 +110,7 @@ impl ReplacedDto {
                     id: c.id,
                     major_mm: c.spec.major_mm,
                     pitch_mm: c.spec.pitch_mm,
-                    hand: (if c.spec.hand.is_right() {
-                        "right"
-                    } else {
-                        "left"
-                    })
-                    .to_owned(),
+                    hand: (if c.spec.hand.is_right() { "right" } else { "left" }).to_owned(),
                     tap_drill_mm: c.tap_drill_mm,
                 })
                 .collect(),
@@ -153,54 +126,28 @@ impl ReplacedDto {
     pub fn to_replaced(&self) -> Result<Replaced, String> {
         let facets: Arc<[Triangle]> = dto_to_facets(self.facets.clone()).into();
         if facets.is_empty() || self.threads.len != facets.len() {
-            return Err(
-                "the model before the replacement does not fit its thread record".to_owned(),
-            );
+            return Err("the model before the replacement does not fit its thread record".to_owned());
         }
         if !(self.chord_mm.is_finite() && self.chord_mm > 0.0) {
             return Err("the chord of the replaced threads is not valid".to_owned());
         }
         if self.threads.replaced.is_some() {
-            return Err(
-                "the model before the replacement holds replaced threads itself".to_owned(),
-            );
+            return Err("the model before the replacement holds replaced threads itself".to_owned());
         }
-        let record = self
-            .threads
-            .to_record("before the replacement")
-            .ok_or("the thread record before the replacement is not valid")?;
-        let solids = crate::mesh_solids::from_wire(
-            self.solids.as_deref(),
-            facets.len(),
-            "before the replacement",
-        );
+        let record = self.threads.to_record("before the replacement").ok_or("the thread record before the replacement is not valid")?;
+        let solids = crate::mesh_solids::from_wire(self.solids.as_deref(), facets.len(), "before the replacement");
         if self.solids.is_some() && solids.is_empty() {
             return Err("the solids before the replacement do not fit its facets".to_owned());
         }
         let brep_faces = match &self.brep_faces {
-            Some(t) => Some(Arc::new(t.to_table(&facets, self.chord_mm).map_err(
-                |why| format!("the face table before the replacement {why}"),
-            )?)),
+            Some(t) => Some(Arc::new(t.to_table(&facets, self.chord_mm).map_err(|why| format!("the face table before the replacement {why}"))?)),
             None => None,
         };
-        let callouts = self
-            .callouts
-            .iter()
-            .map(CalloutDto::to_callout)
-            .collect::<Result<Vec<_>, _>>()?;
+        let callouts = self.callouts.iter().map(CalloutDto::to_callout).collect::<Result<Vec<_>, _>>()?;
         if callouts.is_empty() || !callouts.windows(2).all(|w| w[0].id < w[1].id) {
             return Err("the replaced threads are empty, repeated or out of order".to_owned());
         }
-        Ok(Replaced {
-            original: Arc::new(Original {
-                facets,
-                solids,
-                brep_faces,
-                record: Arc::new(record),
-                chord_mm: self.chord_mm,
-            }),
-            callouts,
-        })
+        Ok(Replaced { original: Arc::new(Original { facets, solids, brep_faces, record: Arc::new(record), chord_mm: self.chord_mm }), callouts })
     }
 }
 
@@ -209,34 +156,16 @@ impl CalloutDto {
         let hand = match self.hand.as_str() {
             "right" => ThreadHand::Right,
             "left" => ThreadHand::Left,
-            _ => {
-                return Err(format!(
-                    "replaced thread {} has a hand that is not right or left",
-                    self.id
-                ));
-            }
+            _ => return Err(format!("replaced thread {} has a hand that is not right or left", self.id)),
         };
         let name: Option<StdName> = find_std(self.major_mm, self.pitch_mm);
-        let spec = ThreadSpec {
-            major_mm: self.major_mm,
-            pitch_mm: self.pitch_mm,
-            hand,
-            name,
-        };
-        let (lo, hi) =
-            minor_band(&spec).map_err(|why| format!("replaced thread {}: {why}", self.id))?;
+        let spec = ThreadSpec { major_mm: self.major_mm, pitch_mm: self.pitch_mm, hand, name };
+        let (lo, hi) = minor_band(&spec).map_err(|why| format!("replaced thread {}: {why}", self.id))?;
         // The bore must be one that this thread can have: a callout never names
         // a thread that its own bore does not fit.
         if !(self.tap_drill_mm >= lo - 1e-6 && self.tap_drill_mm <= hi + 1e-6) {
-            return Err(format!(
-                "replaced thread {} has a bore of {} mm, outside the minor diameters of its thread",
-                self.id, self.tap_drill_mm
-            ));
+            return Err(format!("replaced thread {} has a bore of {} mm, outside the minor diameters of its thread", self.id, self.tap_drill_mm));
         }
-        Ok(ThreadCallout {
-            id: self.id,
-            spec,
-            tap_drill_mm: self.tap_drill_mm,
-        })
+        Ok(ThreadCallout { id: self.id, spec, tap_drill_mm: self.tap_drill_mm })
     }
 }

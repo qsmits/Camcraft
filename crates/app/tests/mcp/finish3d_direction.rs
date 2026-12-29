@@ -160,30 +160,15 @@ fn an_include_that_limits_nothing_is_named_by_the_area_door_and_by_the_operation
     let mut client = Client::new();
     client.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     client.ok("import_model", json!({ "path": stl }));
-    client.ok(
-        "set_stock",
-        json!({ "box": { "dx": 46.0, "dy": 46.0, "dz": 16.0 } }),
-    );
+    client.ok("set_stock", json!({ "box": { "dx": 46.0, "dy": 46.0, "dz": 16.0 } }));
     client.ok("add_tool", json!({ "catalog": "BN-0600" }));
-    client.ok(
-        "add_operation",
-        json!({ "kind": "3D Finish", "tool": "BN-0600", "source": "block", "name": "Finish" }),
-    );
-    let says = |v: &Value| {
-        v["notes"]
-            .as_array()
-            .is_some_and(|n| n.iter().any(|n| n == FINISH_INCLUDE_NOTE))
-    };
+    client.ok("add_operation", json!({ "kind": "3D Finish", "tool": "BN-0600", "source": "block", "name": "Finish" }));
+    let says = |v: &Value| v["notes"].as_array().is_some_and(|n| n.iter().any(|n| n == FINISH_INCLUDE_NOTE));
     let area = |extra: Value| json!({ "operation": "Finish", "area": { "extra": extra } });
 
-    let set = client.ok(
-        "set_operation_area",
-        area(json!([{ "mode": "include", "from": "stock" }])),
-    );
+    let set = client.ok("set_operation_area", area(json!([{ "mode": "include", "from": "stock" }])));
     assert!(says(&set), "{set}");
-    assert!(says(
-        &client.ok("get_operation_geometry", json!({ "operation": "Finish" }))
-    ));
+    assert!(says(&client.ok("get_operation_geometry", json!({ "operation": "Finish" }))));
     client.ok("generate", json!({ "name": "Finish" }));
     assert!(says(&finish3d(&mut client)), "{}", finish3d(&mut client));
 
@@ -193,21 +178,15 @@ fn an_include_that_limits_nothing_is_named_by_the_area_door_and_by_the_operation
     assert!(!says(&finish3d(&mut client)));
     let both = json!([{ "mode": "include", "from": "stock" }, { "mode": "exclude", "from": "silhouette" }]);
     let set = client.ok("set_operation_area", area(both));
-    assert!(
-        !says(&set),
-        "an exclude beside it can limit the path: {set}"
-    );
+    assert!(!says(&set), "an exclude beside it can limit the path: {set}");
 
     // A flat end mill cannot run inside area controls: generate refuses it for
     // the include, so the door does not say that the include has no effect.
     client.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    client.ok(
-        "add_operation",
-        json!({
-            "kind": "3D Finish", "tool": "EM-0600-4FL", "source": "block", "name": "Flat",
-            "params": { "pattern": "waterline", "stepdown": 1.0 },
-        }),
-    );
+    client.ok("add_operation", json!({
+        "kind": "3D Finish", "tool": "EM-0600-4FL", "source": "block", "name": "Flat",
+        "params": { "pattern": "waterline", "stepdown": 1.0 },
+    }));
     let include = json!({ "operation": "Flat", "area": { "extra": [{ "mode": "include", "from": "stock" }] } });
     let set = client.ok("set_operation_area", include);
     assert!(!says(&set), "{set}");

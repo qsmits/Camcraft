@@ -76,19 +76,11 @@ pub enum TwinTool {
     /// radius `r` at `corner` above the tip, narrowing by `cot` per mm
     /// up to `flank`; TIP path. Every move takes the golden section, as
     /// the f64 sweep does for it (no closed form there to mirror).
-    Dove {
-        r: f64,
-        cot: f64,
-        corner: f64,
-        flank: f64,
-    },
+    Dove { r: f64, cot: f64, corner: f64, flank: f64 },
     /// A turning insert or blade (`field_lathe`): `profile`'s meridian
     /// footprint revolved about `axis`; the chord is the move's point
     /// (the nose centre, a blade's tip). See `cut_twin_lathe`.
-    Lathe {
-        profile: LatheProfile,
-        axis: LatheAxis,
-    },
+    Lathe { profile: LatheProfile, axis: LatheAxis },
 }
 
 /// The most vertices of a turning chord's swept hull the kernel item
@@ -175,22 +167,14 @@ impl TileChord {
             TwinTool::Drill { r, cot, flank } => (KIND_DRILL, r, flank, cot, 0.0, 0.0, true),
             TwinTool::Bull { r, corner, flank } => (KIND_BULL, r, flank, 0.0, corner, 0.0, true),
             TwinTool::Shanked { r, shank } => (KIND_SHANKED, r, 0.0, 0.0, 0.0, shank, false),
-            TwinTool::Dove {
-                r,
-                cot,
-                corner,
-                flank,
-            } => (KIND_DOVE, r, flank, cot, corner, 0.0, true),
+            TwinTool::Dove { r, cot, corner, flank } => (KIND_DOVE, r, flank, cot, corner, 0.0, true),
             // (the turning chord returned above)
             TwinTool::Lathe { .. } => (KIND_LATHE, 0.0, 0.0, 0.0, 0.0, 0.0, false),
         };
         // the tool's own reach: the drill's cone may stand above its
         // flank, the taper's top is r * cot up
         let height = flank.max(r * cot).max(shank);
-        let reach = ra
-            .iter()
-            .chain(rb.iter())
-            .fold(0.0f64, |m, v| m.max(v.abs()));
+        let reach = ra.iter().chain(rb.iter()).fold(0.0f64, |m, v| m.max(v.abs()));
         let scale = reach + r + height + f64::from(BRICK) * cell;
         let mut margin = f64::from(TWIN_ULPS) * f64::from(f32::EPSILON) * scale + ch.extra.max(0.0);
         let axis = ch.axis.map(|v| v as f32);

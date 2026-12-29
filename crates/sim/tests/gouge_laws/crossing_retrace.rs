@@ -49,10 +49,7 @@ fn ride_and_retrace(r0: f64, dr: f64, turns: usize) -> Toolpath {
             n
         })
         .collect();
-    Toolpath {
-        moves: fwd.into_iter().chain(back).collect(),
-        ..Toolpath::default()
-    }
+    Toolpath { moves: fwd.into_iter().chain(back).collect(), ..Toolpath::default() }
 }
 
 #[test]
@@ -61,16 +58,8 @@ fn a_helix_run_back_over_its_own_trace_is_no_crossing() {
     // 2.5413 major ride.
     for (r0, dr) in [(2.0, 0.1), (2.5413, 0.0), (7.3, 0.037)] {
         let t = ride_and_retrace(r0, dr, 6);
-        assert_eq!(
-            crossed_pairs_all(&t, 0.01),
-            Vec::<[usize; 2]>::new(),
-            "r0 {r0}, dr {dr}"
-        );
-        assert_eq!(
-            crossed_pairs(&t, 0.01),
-            Vec::<[usize; 2]>::new(),
-            "r0 {r0}, dr {dr}"
-        );
+        assert_eq!(crossed_pairs_all(&t, 0.01), Vec::<[usize; 2]>::new(), "r0 {r0}, dr {dr}");
+        assert_eq!(crossed_pairs(&t, 0.01), Vec::<[usize; 2]>::new(), "r0 {r0}, dr {dr}");
     }
 }
 
@@ -83,10 +72,7 @@ fn a_real_crossing_still_reads_as_one_at_any_angle() {
         let t = Toolpath {
             moves: vec![
                 feed(Point3::new(-10.0, 0.0, -1.0), Point3::new(10.0, 0.0, -1.0)),
-                feed(
-                    Point3::new(-10.0 * c, -10.0 * s, -1.0),
-                    Point3::new(10.0 * c, 10.0 * s, -1.0),
-                ),
+                feed(Point3::new(-10.0 * c, -10.0 * s, -1.0), Point3::new(10.0 * c, 10.0 * s, -1.0)),
             ],
             ..Toolpath::default()
         };

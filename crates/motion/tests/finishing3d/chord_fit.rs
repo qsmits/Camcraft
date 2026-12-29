@@ -7,7 +7,7 @@
 
 use camcraft_motion::cl::Toolpath;
 use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, GapLink, chord_budget, contour, flat, parallel, project, radial,
+    chord_budget, contour, flat, parallel, project, radial, Finish3DParams, FinishPattern, GapLink,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 
@@ -65,11 +65,7 @@ fn a_stated_coarse_chord_is_capped_at_the_quarter_cusp_envelope() {
     // fits and the shadow march have always taken. A stated FINER
     // chord still takes effect (`a_stated_chord_is_read_exactly_as_stated`).
     for coarse in [0.04, 0.4, 10.0] {
-        assert_eq!(
-            chord_budget(&params(Some(coarse))),
-            0.05 * 0.25,
-            "chord {coarse}"
-        );
+        assert_eq!(chord_budget(&params(Some(coarse))), 0.05 * 0.25, "chord {coarse}");
     }
 }
 
@@ -86,7 +82,8 @@ fn ridge_facets() -> Vec<Triangle> {
     }
     let mut tris = Vec::new();
     // Base slab and the ridge prism, extruded across y -1.6..1.6.
-    let base: Vec<(f64, f64)> = vec![(-32.36, -4.0), (32.36, -4.0), (32.36, 0.0), (-32.36, 0.0)];
+    let base: Vec<(f64, f64)> =
+        vec![(-32.36, -4.0), (32.36, -4.0), (32.36, 0.0), (-32.36, 0.0)];
     for poly in [base, ridge] {
         let (y0, y1) = (-1.6, 1.6);
         let m = poly.len();
@@ -94,30 +91,14 @@ fn ridge_facets() -> Vec<Triangle> {
             let (x0, z0) = poly[0];
             let (xa, za) = poly[i];
             let (xb, zb) = poly[i + 1];
-            tris.push(Triangle::new(
-                p3(x0, y0, z0),
-                p3(xa, y0, za),
-                p3(xb, y0, zb),
-            ));
-            tris.push(Triangle::new(
-                p3(x0, y1, z0),
-                p3(xb, y1, zb),
-                p3(xa, y1, za),
-            ));
+            tris.push(Triangle::new(p3(x0, y0, z0), p3(xa, y0, za), p3(xb, y0, zb)));
+            tris.push(Triangle::new(p3(x0, y1, z0), p3(xb, y1, zb), p3(xa, y1, za)));
         }
         for i in 0..m {
             let (ax, az) = poly[i];
             let (bx, bz) = poly[(i + 1) % m];
-            tris.push(Triangle::new(
-                p3(ax, y0, az),
-                p3(ax, y1, az),
-                p3(bx, y1, bz),
-            ));
-            tris.push(Triangle::new(
-                p3(ax, y0, az),
-                p3(bx, y1, bz),
-                p3(bx, y0, bz),
-            ));
+            tris.push(Triangle::new(p3(ax, y0, az), p3(ax, y1, az), p3(bx, y1, bz)));
+            tris.push(Triangle::new(p3(ax, y0, az), p3(bx, y1, bz), p3(bx, y0, bz)));
         }
     }
     tris
@@ -130,12 +111,9 @@ fn auto_and_a_stated_quarter_emit_the_same_moves() {
     // stated form carries no new moves.
     let facets = ridge_facets();
     let auto = parallel(&facets, &params(None)).expect("auto generates");
-    let stated =
-        parallel(&facets, &params(Some(0.05 * 0.25))).expect("the stated quarter generates");
-    assert_eq!(
-        auto, stated,
-        "the stated quarter must not move a single emitted move"
-    );
+    let stated = parallel(&facets, &params(Some(0.05 * 0.25)))
+        .expect("the stated quarter generates");
+    assert_eq!(auto, stated, "the stated quarter must not move a single emitted move");
 }
 
 #[test]
@@ -176,23 +154,13 @@ fn shadow_march_reads_the_resolved_chord_budget() {
     // old quarter move for move; a stated finer chord reaches the march;
     // a coarse chord is capped at the quarter-cusp envelope.
     let facets = ridge_facets();
-    for pattern in [
-        FinishPattern::Contour,
-        FinishPattern::Project,
-        FinishPattern::Flat,
-    ] {
+    for pattern in [FinishPattern::Contour, FinishPattern::Project, FinishPattern::Flat] {
         let auto = shadow_run(&facets, &shadow_params(None, pattern));
         assert!(!auto.moves.is_empty(), "{pattern:?}: fixture must cut");
         let quarter = shadow_run(&facets, &shadow_params(Some(0.0125), pattern));
-        assert_eq!(
-            auto.moves, quarter.moves,
-            "{pattern:?}: stated quarter must not move a single emitted move"
-        );
+        assert_eq!(auto.moves, quarter.moves, "{pattern:?}: stated quarter must not move a single emitted move");
         let coarse = shadow_run(&facets, &shadow_params(Some(10.0), pattern));
-        assert_eq!(
-            auto.moves, coarse.moves,
-            "{pattern:?}: a coarse chord cannot bypass the envelope"
-        );
+        assert_eq!(auto.moves, coarse.moves, "{pattern:?}: a coarse chord cannot bypass the envelope");
         let fine = shadow_run(&facets, &shadow_params(Some(0.002), pattern));
         assert!(
             fine.moves.len() >= auto.moves.len(),
@@ -235,10 +203,7 @@ fn a_stated_coarse_chord_cannot_bypass_the_envelope_on_the_march_callers() {
     fn case(
         name: &str,
         facets: &[Triangle],
-        run: impl Fn(
-            &[Triangle],
-            &Finish3DParams,
-        ) -> Result<Toolpath, camcraft_motion::machining2d::GenError>,
+        run: impl Fn(&[Triangle], &Finish3DParams) -> Result<Toolpath, camcraft_motion::machining2d::GenError>,
     ) {
         let auto = run(facets, &params(None)).expect("auto generates");
         assert!(!auto.moves.is_empty(), "{name}: fixture must cut");

@@ -10,8 +10,8 @@ use super::fixture::{R, TOP, Z, parts, pin, planned_deg, rect, region, stock};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::links::Links;
 use camcraft_motion::machining2d::{
-    ChamferParams, ContourParams, FaceParams, Lead, Side, TraceParams, VCarveParams, chamfer,
-    contour, face, trace, v_carve,
+    ChamferParams, ContourParams, FaceParams, Lead, Side, TraceParams, VCarveParams, chamfer, contour,
+    face, trace, v_carve,
 };
 
 /// The finish stock that a contour cuts on the wall.
@@ -19,11 +19,11 @@ const WALL: f64 = 1.0;
 
 #[test]
 fn face_readings_of_the_old_planner() {
-    const TABLE: &[super::fixture::Row] = &[(
-        "box (both parts)",
-        "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 1 worst 162 full 0 | fallback 0",
-        "L6",
-    )];
+    const TABLE: &[super::fixture::Row] = &[
+        ("box (both parts)",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 1 hole 0 col 0 solid 0 (plunge 0 ramp 0 helix 0 rapid 0) | over 1 worst 162 full 0 | fallback 0",
+         "L6"),
+    ];
     let box_ = region(vec![rect(-40.0, -25.0, 40.0, 25.0)]);
     let p = FaceParams {
         holes: Default::default(),
@@ -43,27 +43,18 @@ fn face_readings_of_the_old_planner() {
     };
     let path = face(&box_, &p).expect("face");
     let spec = Spec::new(R, stock(), TOP, planned_deg(R, R));
-    pin(
-        "Face",
-        false,
-        TABLE,
-        vec![("box (both parts)".into(), path, spec)],
-    );
+    pin("Face", false, TABLE, vec![("box (both parts)".into(), path, spec)]);
 }
 
 #[test]
 fn contour_2d_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
-        (
-            "disc Outside wall",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 30 full 0 | fallback 1",
-            "-",
-        ),
-        (
-            "dog bone Outside wall",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 4 worst 80 full 0 | fallback 1",
-            "L6",
-        ),
+        ("disc Outside wall",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 0 worst 30 full 0 | fallback 1",
+         "-"),
+        ("dog bone Outside wall",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 0 ramp 0 helix 1 rapid 0) | over 4 worst 80 full 0 | fallback 1",
+         "L6"),
     ];
     let mut cases = Vec::new();
     for (pname, part) in parts() {
@@ -95,12 +86,7 @@ fn contour_2d_readings_of_the_old_planner() {
         };
         let path = contour(&part, &p).unwrap_or_else(|e| panic!("contour {pname}: {e}"));
         // The wall stock: the part grown by the finish stock.
-        let mut spec = Spec::new(
-            R,
-            part.offset(WALL).expect("wall"),
-            TOP,
-            planned_deg(WALL, R),
-        );
+        let mut spec = Spec::new(R, part.offset(WALL).expect("wall"), TOP, planned_deg(WALL, R));
         spec.part = Some(part.clone());
         spec.asked_entry = Some(EntryKind::Helix);
         cases.push((format!("{pname} Outside wall"), path, spec));
@@ -128,13 +114,8 @@ fn trace_cases(tool_r: f64, bottom: f64) -> Vec<(String, camcraft_motion::cl::To
     parts()
         .into_iter()
         .map(|(pname, part)| {
-            let path = trace(&part, &trace_params(bottom))
-                .unwrap_or_else(|e| panic!("trace {pname}: {e}"));
-            (
-                format!("{pname} outline"),
-                path,
-                Spec::new(tool_r, stock(), TOP, 180.0),
-            )
+            let path = trace(&part, &trace_params(bottom)).unwrap_or_else(|e| panic!("trace {pname}: {e}"));
+            (format!("{pname} outline"), path, Spec::new(tool_r, stock(), TOP, 180.0))
         })
         .collect()
 }
@@ -142,16 +123,12 @@ fn trace_cases(tool_r: f64, bottom: f64) -> Vec<(String, camcraft_motion::cl::To
 #[test]
 fn engrave_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
-        (
-            "disc outline",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 126 | fallback 0",
-            "L5",
-        ),
-        (
-            "dog bone outline",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 230 | fallback 0",
-            "L5",
-        ),
+        ("disc outline",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 126 | fallback 0",
+         "L5"),
+        ("dog bone outline",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 230 | fallback 0",
+         "L5"),
     ];
     pin("Engrave", true, TABLE, trace_cases(0.5, -0.5));
 }
@@ -159,16 +136,12 @@ fn engrave_readings_of_the_old_planner() {
 #[test]
 fn trace_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
-        (
-            "disc outline",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 114 | fallback 0",
-            "L5",
-        ),
-        (
-            "dog bone outline",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 210 | fallback 0",
-            "L5",
-        ),
+        ("disc outline",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 114 | fallback 0",
+         "L5"),
+        ("dog bone outline",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 210 | fallback 0",
+         "L5"),
     ];
     pin("Trace", true, TABLE, trace_cases(R, Z));
 }
@@ -176,16 +149,12 @@ fn trace_readings_of_the_old_planner() {
 #[test]
 fn v_carve_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
-        (
-            "disc carved",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 50 | fallback 0",
-            "L5",
-        ),
-        (
-            "dog bone carved",
-            "lifts 2 named 0 re 3 | cross 0 leave 0 | entry air 0 hole 0 col 1 solid 2 (plunge 1 ramp 1 helix 0 rapid 0) | over 0 worst 180 full 121 | fallback 0",
-            "link L5",
-        ),
+        ("disc carved",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 180 full 50 | fallback 0",
+         "L5"),
+        ("dog bone carved",
+         "lifts 2 named 0 re 3 | cross 0 leave 0 | entry air 0 hole 0 col 1 solid 2 (plunge 1 ramp 1 helix 0 rapid 0) | over 0 worst 180 full 121 | fallback 0",
+         "link L5"),
     ];
     let mut cases = Vec::new();
     for (pname, part) in parts() {
@@ -203,11 +172,7 @@ fn v_carve_readings_of_the_old_planner() {
             flat_stepover: 0.25,
         };
         let path = v_carve(&part, &p).unwrap_or_else(|e| panic!("v-carve {pname}: {e}"));
-        cases.push((
-            format!("{pname} carved"),
-            path,
-            Spec::new(6.0, stock(), TOP, 180.0),
-        ));
+        cases.push((format!("{pname} carved"), path, Spec::new(6.0, stock(), TOP, 180.0)));
     }
     pin("V-Carve", true, TABLE, cases);
 }
@@ -215,16 +180,12 @@ fn v_carve_readings_of_the_old_planner() {
 #[test]
 fn chamfer_2d_readings_of_the_old_planner() {
     const TABLE: &[super::fixture::Row] = &[
-        (
-            "disc edge",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 92 full 0 | fallback 0",
-            "L5",
-        ),
-        (
-            "dog bone edge",
-            "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 162 full 0 | fallback 0",
-            "L5",
-        ),
+        ("disc edge",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 92 full 0 | fallback 0",
+         "L5"),
+        ("dog bone edge",
+         "lifts 0 named 0 re 0 | cross 0 leave 0 | entry air 0 hole 0 col 0 solid 1 (plunge 1 ramp 0 helix 0 rapid 0) | over 0 worst 162 full 0 | fallback 0",
+         "L5"),
     ];
     let mut cases = Vec::new();
     for (pname, part) in parts() {
@@ -242,11 +203,7 @@ fn chamfer_2d_readings_of_the_old_planner() {
         };
         let path = chamfer(&part, &p).unwrap_or_else(|e| panic!("chamfer {pname}: {e}"));
         // The stock is the finished part: the chamfer cuts its top edge.
-        cases.push((
-            format!("{pname} edge"),
-            path,
-            Spec::new(1.0, part.clone(), TOP, 180.0),
-        ));
+        cases.push((format!("{pname} edge"), path, Spec::new(1.0, part.clone(), TOP, 180.0)));
     }
     pin("2D Chamfer", true, TABLE, cases);
 }

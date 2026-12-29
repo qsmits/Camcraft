@@ -21,39 +21,25 @@ fn page(body: &str) -> String {
 fn refuses(text: &str, name: &str) {
     let error = match svg::parse(text.as_bytes(), None) {
         Err(error) => error.to_string(),
-        Ok(doc) => panic!(
-            "{text} must be refused; it imported {} primitives",
-            doc.primitives.len()
-        ),
+        Ok(doc) => panic!("{text} must be refused; it imported {} primitives", doc.primitives.len()),
     };
-    assert!(
-        error.to_lowercase().contains(&name.to_lowercase()),
-        "{text}: {error:?} does not name {name:?}"
-    );
+    assert!(error.to_lowercase().contains(&name.to_lowercase()), "{text}: {error:?} does not name {name:?}");
 }
 
 /// The x extent of the imported lines: lowest and highest x.
 fn x_range(text: &str) -> (f64, f64) {
     let doc = svg::parse(text.as_bytes(), None).unwrap_or_else(|e| panic!("{text}: {e}"));
-    doc.primitives
-        .iter()
-        .fold((f64::MAX, f64::MIN), |(lo, hi), p| match &p.primitive {
-            Primitive::Line { start, end } => {
-                (lo.min(start.x).min(end.x), hi.max(start.x).max(end.x))
-            }
-            _ => (lo, hi),
-        })
+    doc.primitives.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| match &p.primitive {
+        Primitive::Line { start, end } => (lo.min(start.x).min(end.x), hi.max(start.x).max(end.x)),
+        _ => (lo, hi),
+    })
 }
 
 /// The style on a shape, on a group and on the root.
 fn inline(style: &str) -> [String; 3] {
     [
-        page(&format!(
-            r#"<rect width="20" height="20" style="{style}"/>{FAR}"#
-        )),
-        page(&format!(
-            r#"<g style="{style}"><rect width="20" height="20"/></g>"#
-        )),
+        page(&format!(r#"<rect width="20" height="20" style="{style}"/>{FAR}"#)),
+        page(&format!(r#"<g style="{style}"><rect width="20" height="20"/></g>"#)),
         format!(r#"{ROOT} style="{style}"><rect width="20" height="20"/></svg>"#),
     ]
 }
@@ -93,10 +79,7 @@ fn svg_font_face_block_with_a_bad_url_token_is_refused_by_name() {
         "@font-face{src:url(a(b)} .s{display:none}",
         "@font-face{src:url(a'b)} .s{fill:red} .t{fill:'x'}",
     ] {
-        refuses(
-            &page(&format!("<style>{sheet}</style>{RECT}")),
-            "style sheet has a bad url( token",
-        );
+        refuses(&page(&format!("<style>{sheet}</style>{RECT}")), "style sheet has a bad url( token");
     }
 }
 
@@ -135,17 +118,8 @@ fn svg_inline_display_none_after_a_bad_url_token_hides_the_shape() {
         assert_eq!(x_range(&shape), (70.0, 80.0), "{style}");
         for text in [group, root] {
             let doc = svg::parse(text.as_bytes(), None).unwrap_or_else(|e| panic!("{text}: {e}"));
-            assert!(
-                doc.primitives.is_empty(),
-                "{style}: {} primitives",
-                doc.primitives.len()
-            );
-            assert_eq!(
-                doc.summary.skipped.get("hidden"),
-                Some(&1),
-                "{style}: {:?}",
-                doc.summary.skipped
-            );
+            assert!(doc.primitives.is_empty(), "{style}: {} primitives", doc.primitives.len());
+            assert_eq!(doc.summary.skipped.get("hidden"), Some(&1), "{style}: {:?}", doc.summary.skipped);
         }
     }
 }
@@ -156,21 +130,13 @@ fn svg_a_comment_start_in_a_url_token_hides_no_declaration() {
     // addresses; the old scans read it as a comment.
     let hides = "fill:url(/*);display:none;stroke:url(*/)";
     let resizes = "fill:url(/*);transform:scale(2);stroke:url(*/)";
-    refuses(
-        &page(&format!("<style>.s{{{hides}}}</style>{RECT}")),
-        "style sheet display",
-    );
-    refuses(
-        &page(&format!("<style>.s{{{resizes}}}</style>{RECT}")),
-        "style sheet transform",
-    );
+    refuses(&page(&format!("<style>.s{{{hides}}}</style>{RECT}")), "style sheet display");
+    refuses(&page(&format!("<style>.s{{{resizes}}}</style>{RECT}")), "style sheet transform");
     for text in inline(resizes) {
         refuses(&text, "inline CSS transform");
     }
     // The hidden shape is skipped: only the far rectangle is imported.
-    let text = page(&format!(
-        r#"<rect width="20" height="20" style="{hides}"/>{FAR}"#
-    ));
+    let text = page(&format!(r#"<rect width="20" height="20" style="{hides}"/>{FAR}"#));
     assert_eq!(x_range(&text), (70.0, 80.0));
 }
 
@@ -206,10 +172,6 @@ fn svg_good_url_tokens_import_at_the_attribute_size() {
         "@font-face{font-family:F;src:url(data:font/woff2;base64,AAAA)} .s{font-family:F}",
         "@font-face{src:url(a}b)} .s{fill:url(c{d)}",
     ] {
-        assert_eq!(
-            x_range(&page(&format!("<style>{sheet}</style>{RECT}"))),
-            (0.0, 20.0),
-            "{sheet}"
-        );
+        assert_eq!(x_range(&page(&format!("<style>{sheet}</style>{RECT}"))), (0.0, 20.0), "{sheet}");
     }
 }

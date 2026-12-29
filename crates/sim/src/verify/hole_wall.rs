@@ -59,22 +59,13 @@ impl HoleAxis {
     /// the arc-sample widening is not excused.
     #[must_use]
     pub fn vertical(x: f64, y: f64) -> Self {
-        Self {
-            at: Point3::new(x, y, 0.0),
-            dir: [0.0, 0.0, 1.0],
-            radius: 0.0,
-            floor_z: f64::NEG_INFINITY,
-        }
+        Self { at: Point3::new(x, y, 0.0), dir: [0.0, 0.0, 1.0], radius: 0.0, floor_z: f64::NEG_INFINITY }
     }
 
     /// The hole a containment op finishes: axis, radius and floor.
     #[must_use]
     pub fn declared(x: f64, y: f64, radius: f64, floor_z: f64) -> Self {
-        Self {
-            radius,
-            floor_z,
-            ..Self::vertical(x, y)
-        }
+        Self { radius, floor_z, ..Self::vertical(x, y) }
     }
 }
 
@@ -95,14 +86,7 @@ pub(super) struct WallGrant {
 /// atom's disc - never more than the pre-#1205 excuse. On top of that,
 /// the arc-sample widening is excused on the declared wall
 /// ([`arc_pad`], #7027).
-pub(super) fn wall_excuse(
-    t: &[[f64; 3]; 3],
-    d: [f64; 3],
-    atom: &Atom,
-    allow: f64,
-    grow: f64,
-    axes: &[WallGrant],
-) -> f64 {
+pub(super) fn wall_excuse(t: &[[f64; 3]; 3], d: [f64; 3], atom: &Atom, allow: f64, grow: f64, axes: &[WallGrant]) -> f64 {
     if axes.is_empty() {
         return 0.0;
     }
@@ -112,17 +96,11 @@ pub(super) fn wall_excuse(
         return 0.0;
     }
     let pad = arc_pad(t, d, rho, grow, axes);
-    let out = t
-        .iter()
-        .all(|p| seg_dist([p[0], p[1]], [0.0, 0.0], [d[0], d[1]]) >= rho - allow);
+    let out = t.iter().all(|p| seg_dist([p[0], p[1]], [0.0, 0.0], [d[0], d[1]]) >= rho - allow);
     if !out {
         return pad;
     }
-    let sag = axes
-        .iter()
-        .filter_map(|ax| facet_sag(t, ax.xy))
-        .filter(|&s| s <= WALL_SAG)
-        .fold(f64::NEG_INFINITY, f64::max);
+    let sag = axes.iter().filter_map(|ax| facet_sag(t, ax.xy)).filter(|&s| s <= WALL_SAG).fold(f64::NEG_INFINITY, f64::max);
     if !sag.is_finite() {
         return pad; // no axis reads the facet as its round wall
     }
@@ -204,38 +182,20 @@ pub(super) fn facet_sag(t: &[[f64; 3]; 3], c: [f64; 2]) -> Option<f64> {
 /// `false`; a thread mill's crests may pass only a round wall.
 #[must_use]
 pub fn hole_is_round(facets: &[Triangle], c: [f64; 2], reach: f64, z_lo: f64, z_hi: f64) -> bool {
-    if !([c[0], c[1], reach, z_lo, z_hi]
-        .iter()
-        .all(|v| v.is_finite()))
-    {
+    if !([c[0], c[1], reach, z_lo, z_hi].iter().all(|v| v.is_finite())) {
         return false;
     }
     facets.iter().all(|f| {
-        let t = [
-            [f.a.x, f.a.y, f.a.z],
-            [f.b.x, f.b.y, f.b.z],
-            [f.c.x, f.c.y, f.c.z],
-        ];
+        let t = [[f.a.x, f.a.y, f.a.z], [f.b.x, f.b.y, f.b.z], [f.c.x, f.c.y, f.c.z]];
         if !t.iter().flatten().all(|v| v.is_finite()) {
             return false;
         }
-        let (lo, hi) = t
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
-                (l.min(p[2]), h.max(p[2]))
-            });
+        let (lo, hi) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[2]), h.max(p[2])));
         if hi < z_lo || lo > z_hi || nearest(&t, c) >= reach {
             return true; // out of the teeth's reach
         }
-        let (u, v) = (
-            [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]],
-            [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]],
-        );
-        let n = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
+        let (u, v) = ([t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]], [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]]);
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         if len <= 1e-12 || n[2].abs() > 0.1 * len {
             return true; // a floor, a lid or a sliver: no wall to excuse
@@ -248,16 +208,13 @@ pub fn hole_is_round(facets: &[Triangle], c: [f64; 2], reach: f64, z_lo: f64, z_
 /// plane: 0 when `c` lies inside it, else the nearest edge's.
 fn nearest(t: &[[f64; 3]; 3], c: [f64; 2]) -> f64 {
     let p = |k: usize| [t[k][0], t[k][1]];
-    let o =
-        |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    let o = |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     let (e1, e2, e3) = (o(p(0), p(1)), o(p(1), p(2)), o(p(2), p(0)));
     let inside = (e1 > 0.0 && e2 > 0.0 && e3 > 0.0) || (e1 < 0.0 && e2 < 0.0 && e3 < 0.0);
     if inside {
         return 0.0;
     }
-    (0..3)
-        .map(|k| seg_dist(c, p(k), p((k + 1) % 3)))
-        .fold(f64::INFINITY, f64::min)
+    (0..3).map(|k| seg_dist(c, p(k), p((k + 1) % 3))).fold(f64::INFINITY, f64::min)
 }
 
 #[cfg(test)]
@@ -303,37 +260,15 @@ mod tests {
                 })
                 .collect()
         };
-        assert!(
-            hole_is_round(&ring(5.0, 32), [0.0, 0.0], 5.0, 0.0, 5.0),
-            "a 32-gon on r 5"
-        );
-        assert!(
-            !hole_is_round(&ring(5.0, 8), [0.0, 0.0], 5.0, 0.0, 5.0),
-            "an octagon's flats"
-        );
-        assert!(
-            hole_is_round(&ring(5.0, 8), [0.0, 0.0], 4.5, 0.0, 5.0),
-            "flats out of reach"
-        );
-        assert!(
-            hole_is_round(&ring(5.0, 8), [0.0, 0.0], 5.0, 6.0, 9.0),
-            "flats out of the span"
-        );
-        assert!(!hole_is_round(
-            &ring(5.0, 32),
-            [f64::NAN, 0.0],
-            5.0,
-            0.0,
-            5.0
-        ));
+        assert!(hole_is_round(&ring(5.0, 32), [0.0, 0.0], 5.0, 0.0, 5.0), "a 32-gon on r 5");
+        assert!(!hole_is_round(&ring(5.0, 8), [0.0, 0.0], 5.0, 0.0, 5.0), "an octagon's flats");
+        assert!(hole_is_round(&ring(5.0, 8), [0.0, 0.0], 4.5, 0.0, 5.0), "flats out of reach");
+        assert!(hole_is_round(&ring(5.0, 8), [0.0, 0.0], 5.0, 6.0, 9.0), "flats out of the span");
+        assert!(!hole_is_round(&ring(5.0, 32), [f64::NAN, 0.0], 5.0, 0.0, 5.0));
     }
 
     fn tri(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> Triangle {
-        Triangle::new(
-            Point3::new(a[0], a[1], a[2]),
-            Point3::new(b[0], b[1], b[2]),
-            Point3::new(c[0], c[1], c[2]),
-        )
+        Triangle::new(Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]), Point3::new(c[0], c[1], c[2]))
     }
 
     /// A wall facet facing the axis, `r` from it, above the floor at z 10.
@@ -360,46 +295,22 @@ mod tests {
             holder_radius: 10.0,
             holder_len: 30.0,
         };
-        let law = SolidLaw {
-            step: 0.25,
-            allow: 0.01,
-            hole_walls: true,
-        };
+        let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: true };
         let hole = HoleAxis::declared(0.0, 0.0, 4.5, 10.0);
         let gouges = |x: f64, z: f64, mesh: &[Triangle]| {
-            let feed = Move::new(
-                MoveKind::Feed,
-                Point3::new(x, -1.0, z),
-                Point3::new(x, 1.0, z),
-                Some(300.0),
-            );
-            solid_hits_walled(
-                &Toolpath::new(vec![feed]),
-                mesh,
-                &Cutter::flat(&geom),
-                &law,
-                &[hole],
-            )
-            .iter()
-            .any(|w| matches!(w, Warning::Gouge { .. }))
+            let feed = Move::new(MoveKind::Feed, Point3::new(x, -1.0, z), Point3::new(x, 1.0, z), Some(300.0));
+            solid_hits_walled(&Toolpath::new(vec![feed]), mesh, &Cutter::flat(&geom), &law, &[hole])
+                .iter()
+                .any(|w| matches!(w, Warning::Gouge { .. }))
         };
         // The finish rides the declared wall and the step: no cut.
         let step = tri([3.2, -0.4, 10.0], [4.2, -0.4, 10.0], [3.6, 0.4, 10.0]);
         let own = [inward(4.5), step];
-        assert!(
-            !gouges(1.5, 10.0, &own),
-            "the finish stays in the counterbore"
-        );
+        assert!(!gouges(1.5, 10.0, &own), "the finish stays in the counterbore");
         assert!(gouges(1.5, 9.0, &own), "a tip through the step");
-        assert!(
-            gouges(2.2, 10.0, &own),
-            "a cutter past the counterbore wall"
-        );
+        assert!(gouges(2.2, 10.0, &own), "a cutter past the counterbore wall");
         for inset in [0.06, 0.1, 0.5, 0.75, 1.0, 1.75] {
-            assert!(
-                gouges(1.5, 10.0, &[inward(4.5 - inset)]),
-                "a wall {inset} mm inside the declared radius"
-            );
+            assert!(gouges(1.5, 10.0, &[inward(4.5 - inset)]), "a wall {inset} mm inside the declared radius");
         }
         let boss = tri([1.0, -0.15, 11.0], [1.0, 0.15, 11.0], [1.0, 0.0, 12.0]);
         assert!(gouges(1.5, 10.0, &[boss]), "a boss inside the hole");
@@ -413,27 +324,13 @@ mod tests {
     fn an_arc_widened_flute_on_the_counterbore_wall_is_not_a_cut() {
         use super::super::probe::Prof;
         let d = [0.1501, -0.0132, 0.0];
-        let atom = Atom {
-            z0: 0.0,
-            z1: 22.0,
-            prof: Prof::Flat(3.0),
-            cap: false,
-            seat: false,
-        };
-        let wall = WallGrant {
-            xy: [0.206, 1.486],
-            radius: 4.5,
-            floor_z: 0.0,
-        };
+        let atom = Atom { z0: 0.0, z1: 22.0, prof: Prof::Flat(3.0), cap: false, seat: false };
+        let wall = WallGrant { xy: [0.206, 1.486], radius: 4.5, floor_z: 0.0 };
         let triangles = [
             (
                 [
                     [0.04976418662655391, -3.007042283653284, 4.146653195532144],
-                    [
-                        -0.019611507426368746,
-                        -3.1327193913689015,
-                        4.220246892909861,
-                    ],
+                    [-0.019611507426368746, -3.1327193913689015, 4.220246892909861],
                     [-0.15307998254405675, -2.9966891237920734, 4.140695072428677],
                 ],
                 0.0069,
@@ -449,30 +346,12 @@ mod tests {
         ];
         for (t, pen) in triangles {
             let ex = wall_excuse(&t, d, &atom, 0.005, 0.002, &[wall]);
-            assert!(
-                pen <= ex + 0.005,
-                "pen {pen} stays inside the allowance, excuse {ex}"
-            );
+            assert!(pen <= ex + 0.005, "pen {pen} stays inside the allowance, excuse {ex}");
         }
-        let opening = WallGrant {
-            xy: [0.206, 1.486],
-            radius: 2.75,
-            floor_z: 0.0,
-        };
-        assert_eq!(
-            wall_excuse(&triangles[0].0, d, &atom, 0.005, 0.002, &[opening]),
-            0.0,
-            "the through hole is not this wall"
-        );
+        let opening = WallGrant { xy: [0.206, 1.486], radius: 2.75, floor_z: 0.0 };
+        assert_eq!(wall_excuse(&triangles[0].0, d, &atom, 0.005, 0.002, &[opening]), 0.0, "the through hole is not this wall");
         let boss = [[1.0, -0.15, 11.0], [1.0, 0.15, 11.0], [1.0, 0.0, 12.0]];
-        assert_eq!(
-            wall_excuse(&boss, d, &atom, 0.005, 0.002, &[wall]),
-            0.0,
-            "a boss is not the wall"
-        );
-        assert!(
-            wall_excuse(&triangles[0].0, d, &atom, 0.005, 0.0, &[wall]) < 0.002,
-            "a straight sweep widens nothing"
-        );
+        assert_eq!(wall_excuse(&boss, d, &atom, 0.005, 0.002, &[wall]), 0.0, "a boss is not the wall");
+        assert!(wall_excuse(&triangles[0].0, d, &atom, 0.005, 0.0, &[wall]) < 0.002, "a straight sweep widens nothing");
     }
 }

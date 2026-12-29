@@ -13,13 +13,8 @@ use camcraft_pathkernel::boundary::corner_places;
 use camcraft_pathkernel::finish::{FINISH_SWEPT_NOT_CUT, FINISH_UNCLEARED};
 use camcraft_pathkernel::fit::{FitArc, FitPart};
 use camcraft_pathkernel::order::Direction;
-use camcraft_pathkernel::recipe_contour::{
-    ContourCleared, ContourEntry, ContourLeads, ContourPlan, ContourRecipe, contour_recipe,
-};
-use camcraft_pathkernel::{
-    Bounds, MaterialSide, Note, PlannerEngine, Selection, Stage, ToolShape, Verdict, WorkPlane,
-    region,
-};
+use camcraft_pathkernel::recipe_contour::{ContourCleared, ContourEntry, ContourLeads, ContourPlan, ContourRecipe, contour_recipe};
+use camcraft_pathkernel::{Bounds, MaterialSide, Note, PlannerEngine, Selection, Stage, ToolShape, Verdict, WorkPlane, region};
 
 use super::contour_params::{ContourParams, Lead, Side};
 use super::face::GenError;
@@ -80,20 +75,14 @@ fn supported(cp: &ContourParams) -> Result<(comp::LapLead, Option<f64>), GenErro
         stock_solid,
     } = cp;
     if stock_solid.is_some() {
-        return Err(refuse(
-            "does not plan the stock start of a whole-model contour yet",
-        ));
+        return Err(refuse("does not plan the stock start of a whole-model contour yet"));
     }
     // #7775: the control's V2 span is proved inside only (Auto means Outside here), climb only.
     if *side != Side::Inside && super::contour_comp::wanted(cp) {
-        return Err(refuse(
-            "does not plan cutter compensation on an outside contour yet: choose In computer",
-        ));
+        return Err(refuse("does not plan cutter compensation on an outside contour yet: choose In computer"));
     }
     if !*climb && super::contour_comp::wanted(cp) {
-        return Err(refuse(
-            "does not plan cutter compensation with conventional milling yet: choose In computer",
-        ));
+        return Err(refuse("does not plan cutter compensation with conventional milling yet: choose In computer"));
     }
     if *stock_to_leave != 0.0 {
         return Err(refuse("does not plan stock to leave yet: set it to 0"));
@@ -104,16 +93,10 @@ fn supported(cp: &ContourParams) -> Result<(comp::LapLead, Option<f64>), GenErro
     // #8183: the kernel entry stage plans a ramp or a helix in cleared
     // material (`entry::asked`); no stage proves an arc ramp yet.
     if *entry == Entry3D::Arc {
-        return Err(refuse(&format!(
-            "does not plan an arc entry yet: {}",
-            entry::NO_ARC
-        )));
+        return Err(refuse(&format!("does not plan an arc entry yet: {}", entry::NO_ARC)));
     }
     // #8184: each turn is blended at the old planner's door radius (none: the tool radius).
-    let blend = blend_turns
-        .then(|| super::fillet_tally::corner_arc_radius(*blend_radius, *tool_diameter))
-        .transpose()
-        .map_err(GenError::Invalid)?;
+    let blend = blend_turns.then(|| super::fillet_tally::corner_arc_radius(*blend_radius, *tool_diameter)).transpose().map_err(GenError::Invalid)?;
     if !picks.start.is_empty() {
         return Err(refuse("does not plan a picked start point yet"));
     }
@@ -128,39 +111,23 @@ fn supported(cp: &ContourParams) -> Result<(comp::LapLead, Option<f64>), GenErro
     }
     // #8182: the finish stage proves each lead shape (a straight lead of
     // length 0 is no lead, as the old planner reads it).
-    Ok((
-        match *lead {
-            Lead::Arc { radius } => comp::LapLead::Arc(radius),
-            Lead::Tangential { radius } => comp::LapLead::Half(radius),
-            Lead::Perpendicular { length } if length > 0.0 => comp::LapLead::Line(length),
-            Lead::Linear { length } if length > 0.0 => comp::LapLead::Along(length),
-            Lead::None | Lead::Perpendicular { .. } | Lead::Linear { .. } => comp::LapLead::Plunge,
-        },
-        blend,
-    ))
+    Ok((match *lead {
+        Lead::Arc { radius } => comp::LapLead::Arc(radius),
+        Lead::Tangential { radius } => comp::LapLead::Half(radius),
+        Lead::Perpendicular { length } if length > 0.0 => comp::LapLead::Line(length),
+        Lead::Linear { length } if length > 0.0 => comp::LapLead::Along(length),
+        Lead::None | Lead::Perpendicular { .. } | Lead::Linear { .. } => comp::LapLead::Plunge,
+    }, blend))
 }
 
 fn supported_links(links: &Links) -> Result<(), GenError> {
-    let Links {
-        transition,
-        ramp_angle: _,
-        helix_pitch: _,
-        level: _,
-        pass: _,
-        max_stay_down: _,
-        approach,
-    } = links;
+    let Links { transition, ramp_angle: _, helix_pitch: _, level: _, pass: _, max_stay_down: _, approach } = links;
     // #7781, #8183: each level is entered as its entry (`entry::asked`).
     if *transition == Some(Entry3D::Arc) {
-        return Err(refuse(&format!(
-            "does not plan an arc level transition yet: {}",
-            entry::NO_ARC
-        )));
+        return Err(refuse(&format!("does not plan an arc level transition yet: {}", entry::NO_ARC)));
     }
     match approach::setting(approach) {
-        Some(what) => Err(refuse(&format!(
-            "does not plan the Lead in / Lead out approach setting {what} yet"
-        ))),
+        Some(what) => Err(refuse(&format!("does not plan the Lead in / Lead out approach setting {what} yet"))),
         None => Ok(()),
     }
 }
@@ -168,9 +135,7 @@ fn supported_links(links: &Links) -> Result<(), GenError> {
 /// The points of an XY arc move, chords within [`FLAT_TOL`] of it.
 fn flattened(m: &Move) -> Option<Vec<Point2>> {
     let (from, to) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
-    let Some(arc) = m.arc.as_ref() else {
-        return Some(vec![from, to]);
-    };
+    let Some(arc) = m.arc.as_ref() else { return Some(vec![from, to]) };
     if !arc.plane.is_xy() {
         return None;
     }
@@ -179,11 +144,7 @@ fn flattened(m: &Move) -> Option<Vec<Point2>> {
     let a0 = (from.y - c.y).atan2(from.x - c.x);
     let a1 = (to.y - c.y).atan2(to.x - c.x);
     let tau = std::f64::consts::TAU;
-    let mut sweep = if arc.ccw {
-        (a1 - a0).rem_euclid(tau)
-    } else {
-        -(a0 - a1).rem_euclid(tau)
-    };
+    let mut sweep = if arc.ccw { (a1 - a0).rem_euclid(tau) } else { -(a0 - a1).rem_euclid(tau) };
     if sweep == 0.0 {
         sweep = if arc.ccw { tau } else { -tau };
     }
@@ -207,23 +168,14 @@ fn flattened(m: &Move) -> Option<Vec<Point2>> {
 /// stock, #7775), as polylines in cut order, and the least leave of the
 /// passes that cut. A rapid, a move above `z` or off that side, a tilted
 /// move and a vertical-plane arc prove nothing and are left out.
-fn cuts_at(
-    passes: &[WallPass],
-    on_side: &dyn Fn(Point2) -> bool,
-    z: f64,
-) -> (Vec<Vec<Point2>>, f64) {
+fn cuts_at(passes: &[WallPass], on_side: &dyn Fn(Point2) -> bool, z: f64) -> (Vec<Vec<Point2>>, f64) {
     let mut cuts: Vec<Vec<Point2>> = Vec::new();
     let mut leave = f64::INFINITY;
     for pass in passes {
         let mut run: Vec<Point2> = Vec::new();
         for m in &pass.moves {
-            let upright = m
-                .axis
-                .is_none_or(|[x, y, k]| x.abs() <= SAME && y.abs() <= SAME && k > 0.0);
-            let pts = (m.kind != MoveKind::Rapid
-                && upright
-                && m.from.z <= z + SAME
-                && m.to.z <= z + SAME)
+            let upright = m.axis.is_none_or(|[x, y, k]| x.abs() <= SAME && y.abs() <= SAME && k > 0.0);
+            let pts = (m.kind != MoveKind::Rapid && upright && m.from.z <= z + SAME && m.to.z <= z + SAME)
                 .then(|| flattened(m))
                 .flatten()
                 .filter(|p| p.iter().all(|q| on_side(*q)));
@@ -235,11 +187,7 @@ fn cuts_at(
             if pts.len() < 2 {
                 continue;
             }
-            if run
-                .last()
-                .zip(pts.first())
-                .is_none_or(|(a, b)| (a.x - b.x).hypot(a.y - b.y) > SAME)
-            {
+            if run.last().zip(pts.first()).is_none_or(|(a, b)| (a.x - b.x).hypot(a.y - b.y) > SAME) {
                 flush(&mut cuts, &mut run);
                 run = pts;
             } else {
@@ -263,14 +211,8 @@ fn flush(cuts: &mut Vec<Vec<Point2>>, run: &mut Vec<Point2>) {
 /// incomplete plan is refused: no lap is cut in part.
 fn done(v: Verdict<ContourPlan>) -> Result<(ContourPlan, Vec<Note>), GenError> {
     match v {
-        Verdict::Done {
-            out,
-            fallbacks,
-            notes,
-        } if fallbacks.is_empty() => Ok((out, notes)),
-        Verdict::Done { .. } | Verdict::Incomplete { .. } => Err(refuse(
-            "could plan only part of the contour, or only by a fallback",
-        )),
+        Verdict::Done { out, fallbacks, notes } if fallbacks.is_empty() => Ok((out, notes)),
+        Verdict::Done { .. } | Verdict::Incomplete { .. } => Err(refuse("could plan only part of the contour, or only by a fallback")),
         Verdict::Refused(r) => Err(refuse(&format!("is refused: {r}"))),
     }
 }
@@ -281,34 +223,13 @@ fn geometry<T, E: std::fmt::Display>(r: Result<T, E>) -> Result<T, GenError> {
 
 /// The plan of one level at `z`: `cleared` comes from the earlier passes,
 /// whose cutter-centre paths at the level it returns with the plan and its notes.
-fn level(
-    cp: &ContourParams,
-    selection: &Selection,
-    job: ContourJob<'_>,
-    (lead, blend): (comp::LapLead, Option<f64>),
-    (z, asked): (f64, Option<&entry::Asked>),
-) -> Result<(ContourPlan, Vec<Note>, links::Cuts), GenError> {
-    let ContourJob {
-        walls,
-        stock,
-        passes,
-        corner,
-    } = job;
+fn level(cp: &ContourParams, selection: &Selection, job: ContourJob<'_>, (lead, blend): (comp::LapLead, Option<f64>), (z, asked): (f64, Option<&entry::Asked>)) -> Result<(ContourPlan, Vec<Note>, links::Cuts), GenError> {
+    let ContourJob { walls, stock, passes, corner } = job;
     let inside = cp.side == Side::Inside;
-    let on_side = |q: Point2| {
-        if inside {
-            walls.contains(q)
-        } else {
-            !walls.contains(q) && stock.is_some_and(|s| s.contains(q))
-        }
-    };
+    let on_side = |q: Point2| if inside { walls.contains(q) } else { !walls.contains(q) && stock.is_some_and(|s| s.contains(q)) };
     let (cuts, leave) = cuts_at(passes, &on_side, z);
     if cuts.is_empty() {
-        let side = if inside {
-            "inside the walls"
-        } else {
-            "round the walls inside the stock"
-        };
+        let side = if inside { "inside the walls" } else { "round the walls inside the stock" };
         return Err(GenError::Invalid(format!(
             "{V2_NOT_ROUGHED}: no earlier operation of this setup with a flat end mill of {:.3} mm cuts {side} at Z{z:.3} or below {V2_OFF}",
             cp.tool_diameter
@@ -318,41 +239,18 @@ fn level(
     // Each point of `swept` has its whole tool disc inside the discs of the
     // cuts: the discs together, then shrunk by the radius.
     let swept = geometry(Region::sweep(&cuts, r).and_then(|u| u.offset(-r)))?;
-    let tool = geometry(ToolShape::disc(
-        r,
-        corner,
-        false,
-        cp.top_z - cp.bottom_z + r,
-    ))?;
-    let bounds = geometry(Bounds::new(
-        stock.cloned(),
-        Region::empty(),
-        cp.top_z,
-        cp.bottom_z,
-    ))?;
+    let tool = geometry(ToolShape::disc(r, corner, false, cp.top_z - cp.bottom_z + r))?;
+    let bounds = geometry(Bounds::new(stock.cloned(), Region::empty(), cp.top_z, cp.bottom_z))?;
     let plane = geometry(WorkPlane::setup_xy(0.0))?;
-    let side = if inside {
-        MaterialSide::Inside
-    } else {
-        MaterialSide::Outside
-    };
+    let side = if inside { MaterialSide::Inside } else { MaterialSide::Outside };
     // The corner places of the clearing region at this leave (#7776): each
     // sharp convex vertex the finish lap must reach, with its exact round of
     // `leave`, the rounding an earlier pass may have left on the corner.
     let clearing = geometry(region(selection, side, &bounds, plane, tool, leave))?;
     // #7775: an outside lap never runs on the stock outline: its corners are no places.
     let stock_edge = clearing.planar().map_or(&[][..], |p| p.stock_edge());
-    let on_stock = |v: Point2| {
-        stock_edge.iter().any(|l| {
-            l.points()
-                .iter()
-                .any(|q| (q.x - v.x).hypot(q.y - v.y) <= cp.tolerance)
-        })
-    };
-    let places: Vec<_> = geometry(corner_places(&clearing, leave, cp.tolerance))?
-        .into_iter()
-        .filter(|c| !on_stock(c.vertex()))
-        .collect();
+    let on_stock = |v: Point2| stock_edge.iter().any(|l| l.points().iter().any(|q| (q.x - v.x).hypot(q.y - v.y) <= cp.tolerance));
+    let places: Vec<_> = geometry(corner_places(&clearing, leave, cp.tolerance))?.into_iter().filter(|c| !on_stock(c.vertex())).collect();
     let recipe = ContourRecipe {
         engine: PlannerEngine::New,
         selection,
@@ -360,44 +258,24 @@ fn level(
         plane,
         tool,
         side,
-        direction: if cp.climb {
-            Direction::Climb
-        } else {
-            Direction::Conventional
-        },
+        direction: if cp.climb { Direction::Climb } else { Direction::Conventional },
         leave,
         tol: cp.tolerance,
-        cleared: ContourCleared {
-            cuts: &cuts,
-            swept: &swept,
-            places: &places,
-        },
+        cleared: ContourCleared { cuts: &cuts, swept: &swept, places: &places },
         leads: ContourLeads {
             lead_in: geometry(lead.lead_in())?,
             out_radius: lead.size(),
             lift: 0.0,
             overlap: cp.links.approach.overlap,
         },
-        entry: asked.map(|a| ContourEntry {
-            stage: a.stage,
-            choice: &a.choice,
-        }),
+        entry: asked.map(|a| ContourEntry { stage: a.stage, choice: &a.choice }),
         blend,
     };
     match contour_recipe(&recipe) {
-        Ok(v) => entry::verdict(v, z)
-            .and_then(done)
-            .map(|(p, notes)| (p, notes, cuts)),
+        Ok(v) => entry::verdict(v, z).and_then(done).map(|(p, notes)| (p, notes, cuts)),
         Err(e) => {
-            let head = if [FINISH_UNCLEARED, FINISH_SWEPT_NOT_CUT].contains(&e.reason()) {
-                V2_NOT_ROUGHED
-            } else {
-                V2_CONTOUR
-            };
-            Err(GenError::Invalid(format!(
-                "{head}: at Z{z:.3}, {} {V2_OFF}",
-                e.text()
-            )))
+            let head = if [FINISH_UNCLEARED, FINISH_SWEPT_NOT_CUT].contains(&e.reason()) { V2_NOT_ROUGHED } else { V2_CONTOUR };
+            Err(GenError::Invalid(format!("{head}: at Z{z:.3}, {} {V2_OFF}", e.text())))
         }
     }
 }
@@ -405,13 +283,7 @@ fn level(
 pub(super) fn arcs(b: &mut PathBuilder, run: &[FitArc], z: f64, feed: f64) {
     for a in run {
         let (to, c) = (a.to(), a.centre());
-        b.push_arc(
-            MoveKind::Feed,
-            Point3::new(to.x, to.y, z + a.end_depth()),
-            Some(feed),
-            c,
-            a.ccw(),
-        );
+        b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z + a.end_depth()), Some(feed), c, a.ccw());
     }
 }
 
@@ -423,13 +295,7 @@ pub(super) fn parts(b: &mut PathBuilder, run: &[FitPart], z: f64, feed: f64) {
         match *p {
             FitPart::Arc(a) => {
                 let (to, c) = (a.to(), a.centre());
-                b.push_arc(
-                    MoveKind::Feed,
-                    Point3::new(to.x, to.y, z + a.end_depth()),
-                    Some(feed),
-                    c,
-                    a.ccw(),
-                );
+                b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z + a.end_depth()), Some(feed), c, a.ccw());
             }
             FitPart::Line(_, to) => b.push(MoveKind::Feed, Point3::new(to.x, to.y, z), Some(feed)),
         }
@@ -463,105 +329,49 @@ pub fn contour_v2(cp: &ContourParams, job: ContourJob<'_>) -> Result<Toolpath, G
     for (n, z) in cp.levels()?.into_iter().enumerate() {
         crate::cancel::check_inner()?;
         let asked = entry::asked(cp, n == 0, std::mem::replace(&mut above, z), z)?;
-        let (plan, notes, mut cleared) =
-            level(cp, &selection, job, (lead, blend), (z, asked.as_ref()))?;
+        let (plan, notes, mut cleared) = level(cp, &selection, job, (lead, blend), (z, asked.as_ref()))?;
         for (k, (lap, run)) in plan.finish.laps.iter().zip(&plan.arcs).enumerate() {
             // The plunge is proved only at a point in the cleared area.
             let Some(start) = lap.plunge() else {
                 if matches!(lead, comp::LapLead::Along(_) | comp::LapLead::Plunge) {
                     // #8182: these start on the wall, in the leave.
                     let name = lead.name();
-                    return Err(refuse(&format!(
-                        "cannot enter by {name} at Z{z:.3}: it starts on the wall, where the clearing left the leave, not in cleared material; choose the Perpendicular, Arc or Tangential lead"
-                    )));
+                    return Err(refuse(&format!("cannot enter by {name} at Z{z:.3}: it starts on the wall, where the clearing left the leave, not in cleared material; choose the Perpendicular, Arc or Tangential lead")));
                 }
-                return Err(GenError::Invalid(format!(
-                    "{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material {V2_OFF}"
-                )));
+                return Err(GenError::Invalid(format!("{V2_NOT_ROUGHED}: the lead in at Z{z:.3} does not start in cleared material {V2_OFF}")));
             };
-            let b = match (
-                path.as_mut(),
-                last.take(),
-                plan.entry.as_ref().filter(|_| k == 0),
-            ) {
+            let b = match (path.as_mut(), last.take(), plan.entry.as_ref().filter(|_| k == 0)) {
                 (Some(b), end, Some(e)) => entry::enter(b, end, cp, e, z)?,
-                (None, _, Some(e)) => entry::enter(
-                    path.get_or_insert_with(|| {
-                        PathBuilder::new(Point3::new(start.x, start.y, cp.clearance_z))
-                    }),
-                    None,
-                    cp,
-                    e,
-                    z,
-                )?,
+                (None, _, Some(e)) => entry::enter(path.get_or_insert_with(|| PathBuilder::new(Point3::new(start.x, start.y, cp.clearance_z))), None, cp, e, z)?,
                 (Some(b), Some(end), None) => {
-                    let kind = if k == 0 {
-                        cp.links.level
-                    } else {
-                        cp.links.pass
-                    };
+                    let kind = if k == 0 { cp.links.level } else { cp.links.pass };
                     links::link(b, cp, kind, &end, start, z);
                     b
                 }
                 _ => {
-                    let b = path.get_or_insert_with(|| {
-                        PathBuilder::new(Point3::new(start.x, start.y, cp.clearance_z))
-                    });
-                    b.push(
-                        MoveKind::Rapid,
-                        Point3::new(start.x, start.y, cp.retract_z),
-                        None,
-                    );
-                    b.push(
-                        MoveKind::Plunge,
-                        Point3::new(start.x, start.y, z),
-                        Some(cp.plunge_feed),
-                    );
+                    let b = path.get_or_insert_with(|| PathBuilder::new(Point3::new(start.x, start.y, cp.clearance_z)));
+                    b.push(MoveKind::Rapid, Point3::new(start.x, start.y, cp.retract_z), None);
+                    b.push(MoveKind::Plunge, Point3::new(start.x, start.y, z), Some(cp.plunge_feed));
                     b
                 }
             };
             match &prog {
                 Some(prog) => comp::span(b, lap, run, z, cp, prog)?,
-                None if matches!(
-                    lead,
-                    comp::LapLead::Line(_) | comp::LapLead::Along(_) | comp::LapLead::Plunge
-                ) =>
-                {
-                    comp::lines(b, lap, run, z, (cp.feed, lf))?
-                }
+                None if matches!(lead, comp::LapLead::Line(_) | comp::LapLead::Along(_) | comp::LapLead::Plunge) => comp::lines(b, lap, run, z, (cp.feed, lf))?,
                 None => {
                     arcs(b, &run.lead_in, z, lf);
                     parts(b, &run.lap, z, cp.feed);
                     arcs(b, &run.lead_out, z, lf);
                 }
             }
-            cleared.push(
-                lap.lead_in()
-                    .iter()
-                    .chain(lap.lap())
-                    .copied()
-                    .chain(lap.lead_out().iter().map(|q| q.0))
-                    .collect(),
-            );
-            last = Some(links::End {
-                at: b.at(),
-                cleared: cleared.clone(),
-            });
+            cleared.push(lap.lead_in().iter().chain(lap.lap()).copied().chain(lap.lead_out().iter().map(|q| q.0)).collect());
+            last = Some(links::End { at: b.at(), cleared: cleared.clone() });
         }
-        path.iter_mut().for_each(|b| {
-            notes
-                .iter()
-                .filter(|n| n.stage() == Stage::Recipe)
-                .for_each(|n| b.note_once(n.text()))
-        });
+        path.iter_mut().for_each(|b| notes.iter().filter(|n| n.stage() == Stage::Recipe).for_each(|n| b.note_once(n.text())));
     }
     let mut path = path.ok_or_else(|| GenError::Empty("the contour has no lap".into()))?;
     let end = path.at();
-    path.push(
-        MoveKind::Rapid,
-        Point3::new(end.x, end.y, cp.clearance_z),
-        None,
-    );
+    path.push(MoveKind::Rapid, Point3::new(end.x, end.y, cp.clearance_z), None);
     Ok(path.finish())
 }
 

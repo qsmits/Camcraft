@@ -65,48 +65,23 @@ fn the_split_and_the_floors_generate_through_the_operation_layer() {
         *pattern = q;
         ask
     };
-    let run = |history: &mut History,
-               name: &str,
-               src: &str,
-               q: camcraft_app::finishing3d::FinishPattern| {
+    let run = |history: &mut History, name: &str, src: &str, q: camcraft_app::finishing3d::FinishPattern| {
         history.execute(
             &world,
             CreateOperation::new(&world, name, "BN-0600", SrcRef::Entity(src.into()), pat(q))
                 .expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Ok,
-            "{name} must seat and cut"
-        );
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        assert_eq!(status(&world, name), OpStatus::Ok, "{name} must seat and cut");
     };
     let moves = |n: &str| cache(&world, n).expect("cached").path.moves;
-    run(
-        &mut history,
-        "FP",
-        "plateau",
-        camcraft_app::finishing3d::FinishPattern::Parallel,
-    );
+    run(&mut history, "FP", "plateau", camcraft_app::finishing3d::FinishPattern::Parallel);
     let fp = moves("FP");
     // Delete FP before generating FS so both strategies see identical raw stock
     // instead of FS reading FP's cleared prior stock for its entry plunge.
     history.execute(&world, DeleteOperation::new(&world, "FP").expect("delete"));
-    run(
-        &mut history,
-        "FS",
-        "plateau",
-        camcraft_app::finishing3d::FinishPattern::SteepShallow,
-    );
-    run(
-        &mut history,
-        "FF",
-        "plateau",
-        camcraft_app::finishing3d::FinishPattern::Flat,
-    );
+    run(&mut history, "FS", "plateau", camcraft_app::finishing3d::FinishPattern::SteepShallow);
+    run(&mut history, "FF", "plateau", camcraft_app::finishing3d::FinishPattern::Flat);
     let fs = moves("FS");
     // The border law speaks only where a ring would ride shallow
     // tangency; on prismatic ground the march already owns every
@@ -122,7 +97,8 @@ fn the_split_and_the_floors_generate_through_the_operation_layer() {
     assert!(
         moves("FF")
             .iter()
-            .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge) && m.to.z < 25.0 - 1e-6)
+            .filter(|m| matches!(m.kind, MoveKind::Feed | MoveKind::Plunge)
+                && m.to.z < 25.0 - 1e-6)
             .all(|m| (m.to.z - 5.0).abs() <= 1e-6),
         "a floor row sank off the floor"
     );
@@ -147,9 +123,5 @@ fn the_split_and_the_floors_generate_through_the_operation_layer() {
         panic!("expected a machining refusal");
     };
     assert!(msg.contains("no floor"), "{msg}");
-    assert_eq!(
-        status(&world, "FT"),
-        OpStatus::Never,
-        "a refusal cuts nothing"
-    );
+    assert_eq!(status(&world, "FT"), OpStatus::Never, "a refusal cuts nothing");
 }

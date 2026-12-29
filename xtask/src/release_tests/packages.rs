@@ -23,28 +23,15 @@ fn every_package_that_ships_the_cli_ships_camcraft_sim() {
         let text = std::fs::read_to_string(root.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
         let cli = text.matches("camcraft-cli").count();
         let sim = text.matches("camcraft-sim").count();
-        assert!(
-            cli > 0,
-            "{f} no longer ships camcraft-cli: update this list"
-        );
-        assert!(
-            sim >= cli,
-            "{f}: camcraft-cli {cli} times, camcraft-sim {sim} times"
-        );
+        assert!(cli > 0, "{f} no longer ships camcraft-cli: update this list");
+        assert!(sim >= cli, "{f}: camcraft-cli {cli} times, camcraft-sim {sim} times");
     }
-    for f in [
-        ".github/workflows/build-linux.yml",
-        ".github/workflows/build-macos.yml",
-        ".github/workflows/build-windows.yml",
-    ] {
+    for f in [".github/workflows/build-linux.yml", ".github/workflows/build-macos.yml", ".github/workflows/build-windows.yml"] {
         let text = std::fs::read_to_string(root.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
         let builds: Vec<&str> = text.lines().filter(|l| l.contains("cargo build")).collect();
         assert!(!builds.is_empty(), "{f}: no cargo build line");
         for l in builds {
-            assert!(
-                l.contains("-p camcraft-simview"),
-                "{f}: build line without camcraft-simview: {l}"
-            );
+            assert!(l.contains("-p camcraft-simview"), "{f}: build line without camcraft-simview: {l}");
         }
     }
 }

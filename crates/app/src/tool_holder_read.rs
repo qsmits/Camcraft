@@ -49,10 +49,7 @@ pub fn read(tool: &Tool, body: Option<&ToolBody>) -> ToolHolder {
     let Some(b) = body else {
         let real = |v: f64| v.is_finite() && v > 0.0;
         return if real(tool.holder_d) && real(tool.holder_len) {
-            ToolHolder::Cylinder {
-                d: tool.holder_d,
-                len: tool.holder_len,
-            }
+            ToolHolder::Cylinder { d: tool.holder_d, len: tool.holder_len }
         } else {
             ToolHolder::None
         };
@@ -64,9 +61,7 @@ pub fn read(tool: &Tool, body: Option<&ToolBody>) -> ToolHolder {
         },
         None if b.source == ASSEMBLY_SOURCE => ToolHolder::Assembly,
         None if b.spun.is_some() => ToolHolder::Drawn,
-        None => ToolHolder::Body {
-            source: b.source.clone(),
-        },
+        None => ToolHolder::Body { source: b.source.clone() },
     }
 }
 
@@ -82,10 +77,7 @@ impl ToolHolder {
     #[must_use]
     pub fn cell(&self) -> String {
         match self {
-            Self::Library {
-                entry,
-                gauge: Some(g),
-            } => format!("{entry} x {}", mm(*g)),
+            Self::Library { entry, gauge: Some(g) } => format!("{entry} x {}", mm(*g)),
             Self::Library { entry, gauge: None } => entry.clone(),
             Self::Drawn => DRAWN.to_owned(),
             Self::Assembly => ASSEMBLY.to_owned(),

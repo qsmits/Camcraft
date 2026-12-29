@@ -81,8 +81,7 @@ fn drill_params(radius: f64) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole(radius)],
         cross: Vec::new(),
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -101,8 +100,7 @@ fn counterbore_params() -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole(4.0)],
         cross: Vec::new(),
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -233,8 +231,7 @@ fn tap_params() -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole(2.5)],
         cross: Vec::new(),
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 

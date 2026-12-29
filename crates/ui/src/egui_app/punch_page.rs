@@ -17,74 +17,32 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let OpParams::CenterPunch(p) = params else {
         return;
     };
-    let CenterPunchOp {
-        clearance_z,
-        top_z,
-        min_diameter,
-        max_diameter,
-        dwell,
-        head,
-    } = p;
+    let CenterPunchOp { clearance_z, top_z, min_diameter, max_diameter, dwell, head } = p;
     if tab == SEC_GEO {
         prop_row(ui, "Minimum diameter", |ui| num(ui, u, min_diameter));
         prop_row(ui, "Maximum diameter", |ui| num(ui, u, max_diameter));
         if *min_diameter > *max_diameter {
-            consequence(
-                ui,
-                "the minimum diameter is above the maximum: no circle is marked",
-            );
+            consequence(ui, "the minimum diameter is above the maximum: no circle is marked");
         } else {
-            hint(
-                ui,
-                "each closed circle with a diameter in this band takes one mark at its centre; other contours are not marked",
-            );
+            hint(ui, "each closed circle with a diameter in this band takes one mark at its centre; other contours are not marked");
         }
     }
     if tab == SEC_HEIGHTS {
-        height_editor(
-            ui,
-            "Clearance (travel)",
-            world,
-            op_ctx.as_deref(),
-            clearance_z,
-            "punch.clearance",
-        );
-        height_editor(
-            ui,
-            "Top of plate",
-            world,
-            op_ctx.as_deref(),
-            top_z,
-            "punch.top",
-        );
+        height_editor(ui, "Clearance (travel)", world, op_ctx.as_deref(), clearance_z, "punch.clearance");
+        height_editor(ui, "Top of plate", world, op_ctx.as_deref(), top_z, "punch.top");
         hint(ui, "a mark stands on the plate top; nothing is cut");
     }
     if tab == SEC_FEEDS {
         prop_row(ui, "Dwell", |ui| num_unit(ui, dwell, "s"));
         let mut hi = usize::from(*head == MarkHead::Marker);
-        prop_row(ui, "Mark with", |ui| {
-            combo(ui, "punch.head", &mut hi, &HEADS)
-        });
-        *head = if hi == 1 {
-            MarkHead::Marker
-        } else {
-            MarkHead::Torch
-        };
+        prop_row(ui, "Mark with", |ui| combo(ui, "punch.head", &mut hi, &HEADS));
+        *head = if hi == 1 { MarkHead::Marker } else { MarkHead::Torch };
         if !camcraft_app::cl::mark_dwell_ok(*dwell) {
-            consequence(
-                ui,
-                "the dwell must be from 0.001 s to 60 s: a mark is a short fire",
-            );
+            consequence(ui, "the dwell must be from 0.001 s to 60 s: a mark is a short fire");
         } else if *head == MarkHead::Marker {
-            hint(
-                ui,
-                "the machine file states the marking head: its X and Y offset from the torch and its on and off codes",
-            );
+            hint(ui, "the machine file states the marking head: its X and Y offset from the torch and its on and off codes");
         } else {
-            hint(
-                ui,
-                "the torch fires at each centre for the dwell; put this operation before the cuts",
-            );
+            hint(ui, "the torch fires at each centre for the dwell; put this operation before the cuts");
         }
     }
 }

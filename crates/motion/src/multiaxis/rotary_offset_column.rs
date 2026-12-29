@@ -66,13 +66,7 @@ impl ToolColumn {
     /// way up: what a caller that names no tool is read with.
     #[must_use]
     pub fn ball(r: f64) -> Self {
-        ToolColumn {
-            bands: vec![Band {
-                from: 0.0,
-                radius: r,
-                name: "the tool above the ball",
-            }],
-        }
+        ToolColumn { bands: vec![Band { from: 0.0, radius: r, name: "the tool above the ball" }] }
     }
 
     /// The column of `tool` with its stated shank and holder cylinders.
@@ -87,23 +81,11 @@ impl ToolColumn {
     pub fn of_cutter(c: &Cutter) -> Self {
         let given = |v: f64| v.is_finite() && v > 0.0;
         let no_flutes = !given(c.flute_len);
-        let mut bands = vec![Band {
-            from: 0.0,
-            radius: c.radius,
-            name: "the flutes above the ball",
-        }];
+        let mut bands = vec![Band { from: 0.0, radius: c.radius, name: "the flutes above the ball" }];
         let mut push = |from: f64, radius: f64, len: f64, name: &'static str| {
             if given(radius) && len.is_finite() && len >= 0.0 && from.is_finite() {
-                let radius = if no_flutes {
-                    radius.max(c.radius)
-                } else {
-                    radius
-                };
-                bands.push(Band {
-                    from: from.max(0.0),
-                    radius,
-                    name,
-                });
+                let radius = if no_flutes { radius.max(c.radius) } else { radius };
+                bands.push(Band { from: from.max(0.0), radius, name });
             }
         };
         for (from, radius, len) in c.shank_bands() {
@@ -131,16 +113,8 @@ pub(super) struct Reach<'a> {
 impl ToolColumn {
     /// The worst margin of the column over the fraction `ta..tb` of the
     /// move, and the band it is on; negative inside that band's radius.
-    pub(super) fn worst(
-        &self,
-        m: &Reach,
-        (ta, tb): (f64, f64),
-        facets: &[Triangle],
-        boxes: &[[f64; 6]],
-    ) -> (f64, &'static str) {
-        let (Some(ca), Some(cb)) = ((m.at)(ta), (m.at)(tb)) else {
-            return (f64::NAN, "the tool");
-        };
+    pub(super) fn worst(&self, m: &Reach, (ta, tb): (f64, f64), facets: &[Triangle], boxes: &[[f64; 6]]) -> (f64, &'static str) {
+        let (Some(ca), Some(cb)) = ((m.at)(ta), (m.at)(tb)) else { return (f64::NAN, "the tool") };
         // Past this along the axis from either end no facet is in reach.
         let far = |c: Point3| len(c - m.part.0) + m.part.1;
         let reach = far(ca).max(far(cb));
@@ -166,28 +140,11 @@ impl ToolColumn {
 
 /// One slice of a band (`s0..s1` along the pose from the ball centre,
 /// `radius` wide) over the fraction `ta..tb` of the move.
-fn slice(
-    m: &Reach,
-    radius: f64,
-    (s0, s1): (f64, f64),
-    (ta, tb): (f64, f64),
-    reads: &mut u32,
-    facets: &[Triangle],
-    boxes: &[[f64; 6]],
-) -> f64 {
+fn slice(m: &Reach, radius: f64, (s0, s1): (f64, f64), (ta, tb): (f64, f64), reads: &mut u32, facets: &[Triangle], boxes: &[[f64; 6]]) -> f64 {
     let (p0, p1) = m.poses;
-    let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else {
-        return f64::NAN;
-    };
-    let (Some(ca), Some(cb)) = ((m.at)(ta), (m.at)(tb)) else {
-        return f64::NAN;
-    };
-    let q = [
-        along(ca, pa, s0),
-        along(cb, pb, s0),
-        along(cb, pb, s1),
-        along(ca, pa, s1),
-    ];
+    let (Some(pa), Some(pb)) = (pose_at(p0, p1, ta), pose_at(p0, p1, tb)) else { return f64::NAN };
+    let (Some(ca), Some(cb)) = ((m.at)(ta), (m.at)(tb)) else { return f64::NAN };
+    let q = [along(ca, pa, s0), along(cb, pb, s0), along(cb, pb, s1), along(ca, pa, s1)];
     let allow = axis_drift(pa, pb, m.r + s1) + ruled_gap(q);
     let base = radius - TOUCH - m.slack;
     let got = quad_clearance(q, facets, boxes, base + allow + 1e-6);
@@ -198,33 +155,19 @@ fn slice(
     }
     let (lo, hi) = if s1 - s0 > THIN {
         let mid = 0.5 * (s0 + s1);
-        (
-            slice(m, radius, (s0, mid), (ta, tb), reads, facets, boxes),
-            slice(m, radius, (mid, s1), (ta, tb), reads, facets, boxes),
-        )
+        (slice(m, radius, (s0, mid), (ta, tb), reads, facets, boxes), slice(m, radius, (mid, s1), (ta, tb), reads, facets, boxes))
     } else {
         let mid = 0.5 * (ta + tb);
-        (
-            slice(m, radius, (s0, s1), (ta, mid), reads, facets, boxes),
-            slice(m, radius, (s0, s1), (mid, tb), reads, facets, boxes),
-        )
+        (slice(m, radius, (s0, s1), (ta, mid), reads, facets, boxes), slice(m, radius, (s0, s1), (mid, tb), reads, facets, boxes))
     };
-    if lo.is_nan() || hi.is_nan() {
-        f64::NAN
-    } else {
-        lo.min(hi)
-    }
+    if lo.is_nan() || hi.is_nan() { f64::NAN } else { lo.min(hi) }
 }
 
 /// How far the ruled quad `q` (its rows the linear blend of the edges
 /// q0 q3 and q1 q2) can stand off its triangles q0 q1 q2 and q0 q2 q3:
 /// `|T| / 4`, `T = q0 - q1 + q2 - q3` (see the module).
 pub(super) fn ruled_gap(q: [Point3; 4]) -> f64 {
-    0.25 * len(Point3::new(
-        q[0].x - q[1].x + q[2].x - q[3].x,
-        q[0].y - q[1].y + q[2].y - q[3].y,
-        q[0].z - q[1].z + q[2].z - q[3].z,
-    ))
+    0.25 * len(Point3::new(q[0].x - q[1].x + q[2].x - q[3].x, q[0].y - q[1].y + q[2].y - q[3].y, q[0].z - q[1].z + q[2].z - q[3].z))
 }
 
 fn along(a: Point3, d: [f64; 3], t: f64) -> Point3 {
@@ -252,18 +195,8 @@ fn quad_clearance(q: [Point3; 4], facets: &[Triangle], boxes: &[[f64; 6]], reach
     }
     let lo = |f: fn(&Point3) -> f64| q.iter().map(f).fold(f64::INFINITY, f64::min) - reach;
     let hi = |f: fn(&Point3) -> f64| q.iter().map(f).fold(f64::NEG_INFINITY, f64::max) + reach;
-    let (x0, x1, y0, y1, z0, z1) = (
-        lo(|p| p.x),
-        hi(|p| p.x),
-        lo(|p| p.y),
-        hi(|p| p.y),
-        lo(|p| p.z),
-        hi(|p| p.z),
-    );
-    let halves = [
-        Triangle::new(q[0], q[1], q[2]),
-        Triangle::new(q[0], q[2], q[3]),
-    ];
+    let (x0, x1, y0, y1, z0, z1) = (lo(|p| p.x), hi(|p| p.x), lo(|p| p.y), hi(|p| p.y), lo(|p| p.z), hi(|p| p.z));
+    let halves = [Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])];
     let mut best = f64::INFINITY;
     for (f, bx) in facets.iter().zip(boxes) {
         if x1 < bx[0] || x0 > bx[3] || y1 < bx[1] || y0 > bx[4] || z1 < bx[2] || z0 > bx[5] {

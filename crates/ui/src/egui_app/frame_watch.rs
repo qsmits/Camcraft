@@ -22,13 +22,7 @@ pub struct FrameWatch {
 
 impl FrameWatch {
     pub fn new(now: Instant) -> Self {
-        FrameWatch {
-            start: now,
-            last: now,
-            phases: Vec::with_capacity(8),
-            last_report: None,
-            slow_frames: 0,
-        }
+        FrameWatch { start: now, last: now, phases: Vec::with_capacity(8), last_report: None, slow_frames: 0 }
     }
 
     /// Open a frame.
@@ -45,9 +39,7 @@ impl FrameWatch {
     /// the "ui" phase). Clamped so neither stamp moves past `now`.
     pub fn excuse(&mut self, waited: Duration, now: Instant) {
         let shift = waited.min(now.saturating_duration_since(self.last));
-        if let (Some(start), Some(last)) =
-            (self.start.checked_add(shift), self.last.checked_add(shift))
-        {
+        if let (Some(start), Some(last)) = (self.start.checked_add(shift), self.last.checked_add(shift)) {
             self.start = start;
             self.last = last;
         }
@@ -55,8 +47,7 @@ impl FrameWatch {
 
     /// Close the phase that ran since the previous mark.
     pub fn mark(&mut self, phase: &'static str, now: Instant) {
-        self.phases
-            .push((phase, now.saturating_duration_since(self.last)));
+        self.phases.push((phase, now.saturating_duration_since(self.last)));
         self.last = now;
     }
 
@@ -68,10 +59,7 @@ impl FrameWatch {
             return None;
         }
         self.slow_frames = self.slow_frames.saturating_add(1);
-        if self
-            .last_report
-            .is_some_and(|t| now.saturating_duration_since(t) < QUIET)
-        {
+        if self.last_report.is_some_and(|t| now.saturating_duration_since(t) < QUIET) {
             return None;
         }
         self.last_report = Some(now);
@@ -81,11 +69,7 @@ impl FrameWatch {
             .copied()
             .max_by_key(|(_, d)| *d)
             .unwrap_or(("unmarked", total));
-        let all: Vec<String> = self
-            .phases
-            .iter()
-            .map(|(p, d)| format!("{p} {} ms", d.as_millis()))
-            .collect();
+        let all: Vec<String> = self.phases.iter().map(|(p, d)| format!("{p} {} ms", d.as_millis())).collect();
         Some(format!(
             "gpu: slow frame {} ms (budget {} ms, {} slow so far) - slowest phase \"{worst}\" {} ms [{}]",
             total.as_millis(),
@@ -138,20 +122,13 @@ mod tests {
         w.excuse(ms(35_000), t0 + ms(35_010));
         w.mark("commands", t0 + ms(35_010));
         w.mark("ui", t0 + ms(35_016));
-        assert_eq!(
-            w.end(t0 + ms(35_016)),
-            None,
-            "16 ms of work is a fast frame"
-        );
+        assert_eq!(w.end(t0 + ms(35_016)), None, "16 ms of work is a fast frame");
         // Work beyond the wait is still caught, and only the work is named.
         w.begin(t0);
         w.excuse(ms(35_000), t0 + ms(35_400));
         w.mark("commands", t0 + ms(35_400));
         let line = w.end(t0 + ms(35_400)).expect("400 ms of work is slow");
-        assert!(
-            line.contains("slow frame 400 ms") && line.contains("\"commands\" 400 ms"),
-            "{line}"
-        );
+        assert!(line.contains("slow frame 400 ms") && line.contains("\"commands\" 400 ms"), "{line}");
     }
 
     #[test]
@@ -163,19 +140,13 @@ mod tests {
         w.mark("commands", t0 + ms(2));
         w.excuse(ms(30_000), t0 + ms(30_010)); // collected at the ui boundary
         w.mark("ui", t0 + ms(30_010));
-        assert_eq!(
-            w.end(t0 + ms(30_010)),
-            None,
-            "10 ms of work, 30 s of dialog"
-        );
+        assert_eq!(w.end(t0 + ms(30_010)), None, "10 ms of work, 30 s of dialog");
         // The next frame is untouched: nothing carried over to excuse.
         let t1 = t0 + ms(30_100);
         w.begin(t1);
         w.excuse(Duration::ZERO, t1);
         w.mark("commands", t1 + ms(250));
-        let line = w
-            .end(t1 + ms(250))
-            .expect("real slow work is still reported");
+        let line = w.end(t1 + ms(250)).expect("real slow work is still reported");
         assert!(line.contains("\"commands\" 250 ms"), "{line}");
         // Real slow work in the ui phase beside a wait is still named.
         let t2 = t1 + ms(60_000);
@@ -203,9 +174,7 @@ mod tests {
         w.begin(t0);
         w.mark("commands", t0 + ms(200));
         w.excuse(ms(5_000), t0 + ms(210));
-        let line = w
-            .end(t0 + ms(210))
-            .expect("200 ms of commands work is slow");
+        let line = w.end(t0 + ms(210)).expect("200 ms of commands work is slow");
         assert!(line.contains("slow frame 200 ms"), "{line}");
         assert!(line.contains("\"commands\" 200 ms"), "{line}");
     }
@@ -220,10 +189,7 @@ mod tests {
             w.end(at + ms(200))
         };
         assert!(frame(&mut w, t0).is_some());
-        assert!(
-            frame(&mut w, t0 + ms(300)).is_none(),
-            "inside the quiet window"
-        );
+        assert!(frame(&mut w, t0 + ms(300)).is_none(), "inside the quiet window");
         let again = frame(&mut w, t0 + QUIET + ms(400)).expect("quiet window over");
         assert!(again.contains("3 slow so far"), "{again}");
     }

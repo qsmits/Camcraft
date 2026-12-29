@@ -11,19 +11,11 @@
 use std::time::Instant;
 
 use camcraft_sim::cl::{Move, MoveKind};
-use camcraft_sim::geometry::{Point3, cube};
-use camcraft_sim::stock_sim::{Backend, FIELD_BAND, SdfField, SimOp, Stock, auto_cell};
+use camcraft_sim::geometry::{cube, Point3};
+use camcraft_sim::stock_sim::{auto_cell, Backend, SdfField, SimOp, Stock, FIELD_BAND};
 
 fn field_block(x0: f64, y0: f64, x1: f64, y1: f64, top: f64, cell: f64) -> Stock {
-    match Stock::block(
-        Backend::Field { band: FIELD_BAND },
-        x0,
-        y0,
-        x1,
-        y1,
-        top,
-        cell,
-    ) {
+    match Stock::block(Backend::Field { band: FIELD_BAND }, x0, y0, x1, y1, top, cell) {
         Ok(s) => s,
         Err(e) => panic!("block: {e:?}"),
     }
@@ -34,21 +26,13 @@ fn a_block_stores_no_band_at_build() {
     // The case that took ~58 s: 120 mm square at a 0.375 mm cell.
     let s = field_block(-60.0, -60.0, 60.0, 60.0, 0.0, 0.375);
     let f = s.field().expect("a field stock");
-    assert_eq!(
-        f.brick_count(),
-        0,
-        "no band is filled at build - the box answers in closed form"
-    );
+    assert_eq!(f.brick_count(), 0, "no band is filled at build - the box answers in closed form");
 }
 
 #[test]
 fn the_closed_form_reads_the_stock_the_band_fill_read() {
     // A small block both ways: band-filled from its shell, and closed-form.
-    let (lo, hi, cell) = (
-        Point3::new(0.0, 0.0, -6.0),
-        Point3::new(10.0, 8.0, 0.0),
-        0.5,
-    );
+    let (lo, hi, cell) = (Point3::new(0.0, 0.0, -6.0), Point3::new(10.0, 8.0, 0.0), 0.5);
     let meshed = match SdfField::from_mesh(&cube(lo, hi).facets, cell, FIELD_BAND) {
         Ok(f) => f,
         Err(e) => panic!("mesh field: {e:?}"),
@@ -61,17 +45,10 @@ fn the_closed_form_reads_the_stock_the_band_fill_read() {
     for i in -6..=26 {
         for j in -6..=22 {
             for k in -18..=6 {
-                let p = Point3::new(
-                    f64::from(i) * 0.5 + 0.25,
-                    f64::from(j) * 0.5 + 0.25,
-                    f64::from(k) * 0.5 + 0.25,
-                );
+                let p = Point3::new(f64::from(i) * 0.5 + 0.25, f64::from(j) * 0.5 + 0.25, f64::from(k) * 0.5 + 0.25);
                 let (a, b) = (meshed.mesh_distance(p), boxed.mesh_distance(p));
                 // Same side of the surface everywhere (the verdicts' sign).
-                assert!(
-                    a.signum() == b.signum() || a == 0.0 || b == 0.0,
-                    "{p:?}: mesh {a} vs box {b}"
-                );
+                assert!(a.signum() == b.signum() || a == 0.0 || b == 0.0, "{p:?}: mesh {a} vs box {b}");
                 worst = worst.max((a - b).abs());
             }
         }
@@ -88,29 +65,13 @@ fn a_large_field_block_runs_a_drill_program_quickly() {
     let mut moves = Vec::new();
     for (x, y) in [(-30.0, -30.0), (30.0, -30.0), (30.0, 30.0), (-30.0, 30.0)] {
         moves.push(Move::new(MoveKind::Rapid, p(x, y, 5.0), p(x, y, 1.0), None));
-        moves.push(Move::new(
-            MoveKind::Feed,
-            p(x, y, 1.0),
-            p(x, y, -5.0),
-            Some(200.0),
-        ));
-        moves.push(Move::new(
-            MoveKind::Rapid,
-            p(x, y, -5.0),
-            p(x, y, 5.0),
-            None,
-        ));
+        moves.push(Move::new(MoveKind::Feed, p(x, y, 1.0), p(x, y, -5.0), Some(200.0)));
+        moves.push(Move::new(MoveKind::Rapid, p(x, y, -5.0), p(x, y, 5.0), None));
     }
     let cell = auto_cell(3.0, 120.0, 120.0);
     let t0 = Instant::now();
     let mut s = field_block(-60.0, -60.0, 60.0, 60.0, 0.0, cell);
-    if let Err(e) = s.simulate(&[SimOp {
-        moves: &moves,
-        radius: 3.0,
-        ball: false,
-        cone: None,
-        corner: None,
-    }]) {
+    if let Err(e) = s.simulate(&[SimOp { moves: &moves, radius: 3.0, ball: false, cone: None, corner: None }]) {
         panic!("simulate: {e:?}");
     }
     let dt = t0.elapsed();

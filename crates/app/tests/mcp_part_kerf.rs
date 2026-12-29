@@ -5,7 +5,7 @@
 //! Provenance: our own MCP contract over the project file keys.
 
 use camcraft_app::mcp::Server;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 struct Client(Server);
 
@@ -37,43 +37,17 @@ impl Client {
 fn edit_operation_sets_the_kept_piece_and_back_stock_and_undo_restores_them() {
     let mut c = Client(Server::new());
     c.ok("load_machine", json!({ "builtin": "Lathe" }));
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 34.0, "dy": 34.0, "dz": 84.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 34.0, "dy": 34.0, "dz": 84.0 } }));
     c.ok("add_tool", json!({ "catalog": "GT-0300" }));
-    c.ok(
-        "add_operation",
-        json!({ "kind": "Parting", "tool": "GT-0300", "name": "P1", "params": {} }),
-    );
+    c.ok("add_operation", json!({ "kind": "Parting", "tool": "GT-0300", "name": "P1", "params": {} }));
     let p = c.part();
-    assert!(
-        p.get("kept").is_none() && p.get("back_stock").is_none(),
-        "the default writes no key: {p}"
-    );
-    c.ok(
-        "edit_operation",
-        json!({ "name": "P1", "params": { "kept": "chuck", "back_stock": 0.5 } }),
-    );
+    assert!(p.get("kept").is_none() && p.get("back_stock").is_none(), "the default writes no key: {p}");
+    c.ok("edit_operation", json!({ "name": "P1", "params": { "kept": "chuck", "back_stock": 0.5 } }));
     let p = c.part();
-    assert_eq!(
-        (p["kept"].clone(), p["back_stock"].clone()),
-        (json!("chuck"), json!(0.5)),
-        "{p}"
-    );
-    let refused = c.call(
-        "edit_operation",
-        json!({ "name": "P1", "params": { "back_stock": -1.0 } }),
-    );
-    assert_eq!(
-        refused["isError"],
-        json!(true),
-        "a negative back stock is refused: {refused}"
-    );
+    assert_eq!((p["kept"].clone(), p["back_stock"].clone()), (json!("chuck"), json!(0.5)), "{p}");
+    let refused = c.call("edit_operation", json!({ "name": "P1", "params": { "back_stock": -1.0 } }));
+    assert_eq!(refused["isError"], json!(true), "a negative back stock is refused: {refused}");
     c.ok("undo", json!({}));
     let p = c.part();
-    assert!(
-        p.get("kept").is_none() && p.get("back_stock").is_none(),
-        "one undo restores the default: {p}"
-    );
+    assert!(p.get("kept").is_none() && p.get("back_stock").is_none(), "one undo restores the default: {p}");
 }

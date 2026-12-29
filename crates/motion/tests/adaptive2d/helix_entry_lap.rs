@@ -23,12 +23,7 @@ const SHALLOW: f64 = -0.05;
 fn pocket_region() -> Region {
     let (w, h, r) = (50.0, 34.0, 8.0);
     let mut pts = Vec::new();
-    for (cx, cy, a0) in [
-        (w - r, r, -90.0),
-        (w - r, h - r, 0.0),
-        (r, h - r, 90.0),
-        (r, r, 180.0),
-    ] {
+    for (cx, cy, a0) in [(w - r, r, -90.0), (w - r, h - r, 0.0), (r, h - r, 90.0), (r, r, 180.0)] {
         for k in 0..=8 {
             let a = (a0 + f64::from(k) * 10.0_f64).to_radians();
             pts.push(Point2::new(cx + r * a.cos(), cy + r * a.sin()));
@@ -70,11 +65,7 @@ const OVERLOAD_CAP: f64 = 2.0;
 /// The entry of the path: the helix down, and the flat moves that stay on
 /// the circle of the helix after it (the closing lap).
 fn entry_of(path: &Toolpath) -> (Toolpath, Point2, usize) {
-    let helix = path
-        .moves
-        .iter()
-        .position(|m| m.arc.is_some() && m.to.z < m.from.z)
-        .expect("a helix entry");
+    let helix = path.moves.iter().position(|m| m.arc.is_some() && m.to.z < m.from.z).expect("a helix entry");
     let c = path.moves[helix].arc.expect("arc").center;
     let r0 = (path.moves[helix].to.x - c.x).hypot(path.moves[helix].to.y - c.y);
     let on_circle = |m: &Move| ((m.to.x - c.x).hypot(m.to.y - c.y) - r0).abs() < 1e-3;
@@ -90,10 +81,7 @@ fn entry_of(path: &Toolpath) -> (Toolpath, Point2, usize) {
     }
     let mut cut = path.clone();
     cut.moves.truncate(end + 1);
-    let last_helix = (helix..=end)
-        .rev()
-        .find(|&i| path.moves[i].arc.is_some() && path.moves[i].to.z < path.moves[i].from.z)
-        .unwrap_or(helix);
+    let last_helix = (helix..=end).rev().find(|&i| path.moves[i].arc.is_some() && path.moves[i].to.z < path.moves[i].from.z).unwrap_or(helix);
     let _ = last_helix;
     (cut, c, end + 1 - helix)
 }
@@ -119,13 +107,7 @@ fn sample(m: &Move, step: f64) -> Vec<(f64, f64, f64)> {
             let rad = (a.x - c.x).hypot(a.y - c.y);
             (s.abs() * rad, a0, s, c, rad)
         }
-        None => (
-            (b.x - a.x).hypot(b.y - a.y),
-            0.0,
-            0.0,
-            Point2::new(0.0, 0.0),
-            0.0,
-        ),
+        None => ((b.x - a.x).hypot(b.y - a.y), 0.0, 0.0, Point2::new(0.0, 0.0), 0.0),
     };
     let n = ((len / step).ceil() as usize).max(1);
     (1..=n)
@@ -133,11 +115,7 @@ fn sample(m: &Move, step: f64) -> Vec<(f64, f64, f64)> {
             let t = k as f64 / n as f64;
             let z = a.z + (b.z - a.z) * t;
             if m.arc.is_some() {
-                (
-                    c.x + rad * (a0 + sweep * t).cos(),
-                    c.y + rad * (a0 + sweep * t).sin(),
-                    z,
-                )
+                (c.x + rad * (a0 + sweep * t).cos(), c.y + rad * (a0 + sweep * t).sin(), z)
             } else {
                 (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, z)
             }
@@ -158,17 +136,11 @@ fn lap_volumes(entry: &Toolpath, centre: Point2) -> Vec<f64> {
         let flat = (m.to.z - m.from.z).abs() < 1e-9;
         let mut vol = 0.0;
         for (x, y, z) in sample(m, CELL * 0.5) {
-            let (cx, cy) = (
-                ((x - centre.x + reach) / CELL) as i64,
-                ((y - centre.y + reach) / CELL) as i64,
-            );
+            let (cx, cy) = (((x - centre.x + reach) / CELL) as i64, ((y - centre.y + reach) / CELL) as i64);
             let span = (rr / CELL) as i64 + 1;
             for u in (cx - span).max(0)..=(cx + span).min(n as i64 - 1) {
                 for v in (cy - span).max(0)..=(cy + span).min(n as i64 - 1) {
-                    let (px, py) = (
-                        centre.x - reach + (u as f64 + 0.5) * CELL,
-                        centre.y - reach + (v as f64 + 0.5) * CELL,
-                    );
+                    let (px, py) = (centre.x - reach + (u as f64 + 0.5) * CELL, centre.y - reach + (v as f64 + 0.5) * CELL);
                     let i = u as usize * n + v as usize;
                     if (px - x).hypot(py - y) <= rr && h[i] > z + 1e-6 {
                         vol += (h[i] - z) * CELL * CELL;
@@ -214,10 +186,7 @@ fn assert_lap_held_with(load: f64, floor: f64, pitch: f64, stepdown: f64, angle:
     // The plan's own budget for one mm of its path: the load times the
     // diameter times the depth of the level; its cap is twice that.
     let ladder = camcraft_motion::machining2d::cut_levels(TOP, floor, stepdown).expect("ladder");
-    let least = ladder
-        .iter()
-        .fold((TOP, f64::INFINITY), |(above, m), z| (*z, m.min(above - z)))
-        .1;
+    let least = ladder.iter().fold((TOP, f64::INFINITY), |(above, m), z| (*z, m.min(above - z))).1;
     let cap = OVERLOAD_CAP * load * D * least;
     let worst = lap_volumes(&entry, c).into_iter().fold(0.0_f64, f64::max);
     assert!(

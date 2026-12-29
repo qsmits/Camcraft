@@ -26,10 +26,5 @@ pub(super) fn of(world: &World, setup: Option<&str>, src: &SrcRef) -> Option<Vec
     let cover = crate::geometry::stock_cover::round_cover(&model::stock_def_of(world, &stock)?)?;
     let at = model::transform_of(world, &stock).unwrap_or_default();
     let place = |p| transform_point(transform_point(p, at.pos, at.rot), turn.pos, turn.rot);
-    Some(
-        cover
-            .iter()
-            .map(|t| Triangle::new(place(t.a), place(t.b), place(t.c)))
-            .collect(),
-    )
+    Some(cover.iter().map(|t| Triangle::new(place(t.a), place(t.b), place(t.c))).collect())
 }

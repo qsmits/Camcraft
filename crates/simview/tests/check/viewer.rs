@@ -6,37 +6,22 @@
 //!
 //! Provenance: our own fixtures.
 
-use camcraft_simview::check::args::{Args, Parsed, parse};
+use camcraft_simview::check::args::{parse, Args, Parsed};
 use camcraft_simview::check::judge;
 use camcraft_simview::check::report::{Kind, Report};
-use camcraft_simview::viewer::{Job, Mark, Model, State, load, load_with};
+use camcraft_simview::viewer::{load, load_with, Job, Mark, Model, State};
 
-use super::{STOCK, TOOLS, at, program, tmp, tree_mch};
+use super::{at, program, tmp, tree_mch, STOCK, TOOLS};
 
 /// The arguments of a run on `nc` that states each input but `--start`:
 /// the first move sweep is the one check that is not judged.
 pub fn args(nc: &str, tools: &str) -> Args {
     let (post, mch) = (at("assets/posts/fanuc.cps"), tree_mch());
-    let raw: Vec<String> = [
-        nc,
-        "--post",
-        &post,
-        "--machine",
-        &mch,
-        "--stock",
-        STOCK,
-        "--tools",
-        tools,
-        "--wcs",
-        "G54=0,0,50",
-        "--no-fixture",
-    ]
-    .iter()
-    .map(|s| (*s).to_owned())
-    .collect();
-    let Ok(Parsed::Run(a)) = parse(&raw) else {
-        panic!("the arguments parse: {raw:?}")
-    };
+    let raw: Vec<String> = [nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", tools, "--wcs", "G54=0,0,50", "--no-fixture"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    let Ok(Parsed::Run(a)) = parse(&raw) else { panic!("the arguments parse: {raw:?}") };
     *a
 }
 
@@ -57,41 +42,16 @@ fn a_finding_of_a_failing_program_jumps_to_its_line() {
     // Line 12 lifts, line 13 rapids past the X stroke (exits.rs).
     for (name, text) in [
         ("view-lf.nc", program("G0 Z10.\nG0 X350.\n")),
-        (
-            "view-crlf.nc",
-            program("G0 Z10.\nG0 X350.\n")
-                .replace('\n', "\r\n")
-                .trim_end()
-                .to_owned(),
-        ),
+        ("view-crlf.nc", program("G0 Z10.\nG0 X350.\n").replace('\n', "\r\n").trim_end().to_owned()),
     ] {
         let mut model = load(&args(&tmp(name, &text), TOOLS)).expect("the inputs are good");
-        assert_eq!(
-            (model.exit_code(), model.verdict()),
-            (2, "result: FAILED"),
-            "{name}"
-        );
-        let fail = model
-            .findings()
-            .iter()
-            .position(|f| f.kind == Kind::Fail)
-            .expect("a failure");
+        assert_eq!((model.exit_code(), model.verdict()), (2, "result: FAILED"), "{name}");
+        let fail = model.findings().iter().position(|f| f.kind == Kind::Fail).expect("a failure");
         assert_eq!(model.select_finding(fail), Some(13), "{name}");
-        assert_eq!(
-            (model.selected(), model.selected_line()),
-            (Some(fail), Some(13)),
-            "{name}"
-        );
+        assert_eq!((model.selected(), model.selected_line()), (Some(fail), Some(13)), "{name}");
         assert_eq!(model.lines()[12], "G0 X350.", "{name}");
         assert_eq!(model.lines().len(), text.lines().count(), "{name}");
-        assert_eq!(
-            model.mark(13),
-            Some(Mark {
-                kind: Kind::Fail,
-                finding: fail
-            }),
-            "{name}"
-        );
+        assert_eq!(model.mark(13), Some(Mark { kind: Kind::Fail, finding: fail }), "{name}");
         assert_eq!(model.mark(12), None, "{name}");
     }
 }
@@ -109,20 +69,13 @@ fn a_finding_with_no_line_or_past_the_end_selects_no_line() {
     for finding in 1..5 {
         assert_eq!(model.select_finding(0), Some(4));
         assert_eq!(model.select_finding(finding), None, "{finding}");
-        assert_eq!(
-            (model.selected(), model.selected_line()),
-            (Some(finding), None),
-            "{finding}"
-        );
+        assert_eq!((model.selected(), model.selected_line()), (Some(finding), None), "{finding}");
     }
     assert_eq!(model.select_finding(99), None);
     assert_eq!(model.selected(), Some(4), "no such finding changes nothing");
     assert_eq!(model.mark(11), None);
     assert_eq!(model.mark(10), None);
-    assert!(
-        model.mark(2).is_some(),
-        "the line of the list that the program has"
-    );
+    assert!(model.mark(2).is_some(), "the line of the list that the program has");
 }
 
 #[test]
@@ -136,27 +89,12 @@ fn a_line_is_marked_with_its_worst_kind_and_selects_that_finding() {
     let kinds: Vec<Option<Kind>> = (1..=10).map(|l| model.mark(l).map(|m| m.kind)).collect();
     let (f, n) = (Some(Kind::Fail), Some(Kind::NotJudged));
     assert_eq!(kinds, [None, n, n, n, f, n, f, n, n, n]);
-    assert_eq!(
-        model.select_line(5),
-        Some(1),
-        "the first of the two failures"
-    );
-    assert_eq!(
-        (model.selected(), model.selected_line()),
-        (Some(1), Some(5))
-    );
+    assert_eq!(model.select_line(5), Some(1), "the first of the two failures");
+    assert_eq!((model.selected(), model.selected_line()), (Some(1), Some(5)));
     assert_eq!(model.select_line(7), Some(2));
-    assert_eq!(
-        model.selected_line(),
-        Some(7),
-        "the clicked line, not the first of the list"
-    );
+    assert_eq!(model.selected_line(), Some(7), "the clicked line, not the first of the list");
     assert_eq!(model.select_line(1), None);
-    assert_eq!(
-        model.selected(),
-        Some(2),
-        "an unmarked line changes nothing"
-    );
+    assert_eq!(model.selected(), Some(2), "an unmarked line changes nothing");
     assert_eq!((model.fail_count(), model.not_judged_count()), (2, 2));
 }
 
@@ -174,13 +112,9 @@ fn the_withheld_failures_are_counted() {
 #[test]
 fn a_check_that_did_not_run_is_not_a_pass() {
     // With no --start the first move sweep is not judged.
-    let model =
-        load(&args(&tmp("view-unjudged.nc", &program("")), TOOLS)).expect("the inputs are good");
+    let model = load(&args(&tmp("view-unjudged.nc", &program("")), TOOLS)).expect("the inputs are good");
     assert_eq!(model.exit_code(), 3);
-    assert_eq!(
-        model.verdict(),
-        "result: NOT JUDGED (each check that did not run is named in the list)"
-    );
+    assert_eq!(model.verdict(), "result: NOT JUDGED (each check that did not run is named in the list)");
     assert_eq!(model.fail_count(), 0);
 }
 
@@ -199,11 +133,7 @@ fn each_result_line_of_the_report_is_the_verdict_with_no_word_of_above() {
     };
     for (fail, unjudged, want) in [
         (false, false, "result: ok (each check ran and passed)"),
-        (
-            false,
-            true,
-            "result: NOT JUDGED (each check that did not run is named in the list)",
-        ),
+        (false, true, "result: NOT JUDGED (each check that did not run is named in the list)"),
         (true, false, "result: FAILED"),
         (true, true, "result: FAILED"),
     ] {
@@ -220,24 +150,16 @@ fn each_result_line_of_the_report_is_the_verdict_with_no_word_of_above() {
 fn bad_input_is_a_failed_job_with_the_message_of_judge() {
     let a = args(&tmp("view-no-tool.nc", &program("")), "T2=10");
     let want = judge(&a).expect_err("T1 is not stated");
-    let State::Failed(why) = finished(Job::spawn(move || load(&a))) else {
-        panic!("failed")
-    };
+    let State::Failed(why) = finished(Job::spawn(move || load(&a))) else { panic!("failed") };
     assert_eq!(why, want);
     let mut missing = args("no-such.nc", TOOLS);
     missing.program = "no-such-dir/no-such.nc".to_owned();
-    assert!(
-        load(&missing)
-            .expect_err("no file")
-            .starts_with("cannot read no-such-dir/no-such.nc")
-    );
+    assert!(load(&missing).expect_err("no file").starts_with("cannot read no-such-dir/no-such.nc"));
 }
 
 #[test]
 fn a_panic_of_the_worker_is_a_failed_job() {
-    let State::Failed(why) = finished(Job::spawn(|| panic!("boom {}", 7))) else {
-        panic!("failed")
-    };
+    let State::Failed(why) = finished(Job::spawn(|| panic!("boom {}", 7))) else { panic!("failed") };
     assert_eq!(why, "the check stopped with an internal error: boom 7");
 }
 

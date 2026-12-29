@@ -95,8 +95,7 @@ fn contour_path(region: &Region, material_top: Option<f64>) -> Toolpath {
             tab_height: 0.0,
             entry: Entry3D::Plunge,
             helix_radius: 1.0,
-            blend_turns: false,
-            blend_radius: None,
+            blend_turns: false, blend_radius: None,
             links,
             picks: Default::default(),
             stock_footprint: None,
@@ -173,9 +172,7 @@ fn check_later_region(generate: fn(&Region, Option<f64>) -> Toolpath) {
 /// first column centre is half a cell past the disc.
 #[test]
 fn a_rapid_down_beside_a_wall_above_top_dives_into_it() {
-    let stock = cube(Point3::ZERO, Point3::new(40.0, 40.0, 20.0))
-        .facets
-        .to_vec();
+    let stock = cube(Point3::ZERO, Point3::new(40.0, 40.0, 20.0)).facets.to_vec();
     let mut prior = Dexel::block(0.0, 0.0, 40.0, 40.0, 20.0, 0.5).expect("prior grid");
     for iy in 0..prior.ny {
         for ix in 0..prior.nx {

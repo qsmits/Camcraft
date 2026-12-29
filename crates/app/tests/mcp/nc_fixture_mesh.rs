@@ -14,18 +14,9 @@ use std::fs;
 fn job() -> Client {
     let mut c = Client::new();
     c.ok("add_setup", json!({}));
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 101.6, "dy": 63.5, "dz": 19.05 } }),
-    );
-    c.ok(
-        "add_builtin_vise",
-        json!({ "size": "4 in", "fit_to_stock": true }),
-    );
-    c.ok(
-        "add_accessory",
-        json!({ "kind": "parallels", "under_stock_in_vise": "Vise 4 in", "above": 12.7 }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 101.6, "dy": 63.5, "dz": 19.05 } }));
+    c.ok("add_builtin_vise", json!({ "size": "4 in", "fit_to_stock": true }));
+    c.ok("add_accessory", json!({ "kind": "parallels", "under_stock_in_vise": "Vise 4 in", "above": 12.7 }));
     c.ok("add_tool", json!({ "catalog": "DR-0600" }));
     c
 }
@@ -57,19 +48,11 @@ fn drill_at(c: &mut Client, y: f64) -> Vec<(u64, String)> {
         "simulate_gcode",
         json!({ "path": path, "dialect": "fanuc", "initial_position_mm": [38, y, 60], "tool_map": { "1": "DR-0600" } }),
     );
-    assert!(
-        report["move_count"].as_u64().is_some_and(|n| n > 12),
-        "the cycle is expanded: {report}"
-    );
+    assert!(report["move_count"].as_u64().is_some_and(|n| n > 12), "the cycle is expanded: {report}");
     let rows = report["findings"].as_array().expect("findings");
     rows.iter()
         .filter(|f| f["kind"] == "fixture")
-        .map(|f| {
-            (
-                f["line"].as_u64().unwrap_or(0),
-                f["message"].as_str().unwrap_or_default().to_owned(),
-            )
-        })
+        .map(|f| (f["line"].as_u64().unwrap_or(0), f["message"].as_str().unwrap_or_default().to_owned()))
         .collect()
 }
 
@@ -89,23 +72,10 @@ fn a_drill_over_a_parallel_bar_is_still_a_fixture_strike() {
     for y in [28.0, -28.0] {
         // The drill spans |Y| 25..31: over the bar, 0.75 mm off the jaw.
         let found = drill_at(&mut c, y);
-        let at =
-            |line: u64, what: &str| found.iter().any(|(l, m)| *l == line && m.starts_with(what));
-        assert!(
-            at(7, "flute at move"),
-            "Y {y}: the feed into the bar, line 7: {found:?}"
-        );
-        assert!(
-            at(9, "rapid at move"),
-            "Y {y}: the rapid into the bar, line 9: {found:?}"
-        );
-        assert!(
-            at(11, "flute at move"),
-            "Y {y}: the peck cycle into the bar, line 11: {found:?}"
-        );
-        assert!(
-            !found.iter().any(|(l, _)| (3..=6).contains(l)),
-            "Y {y}: above the bar is clear: {found:?}"
-        );
+        let at = |line: u64, what: &str| found.iter().any(|(l, m)| *l == line && m.starts_with(what));
+        assert!(at(7, "flute at move"), "Y {y}: the feed into the bar, line 7: {found:?}");
+        assert!(at(9, "rapid at move"), "Y {y}: the rapid into the bar, line 9: {found:?}");
+        assert!(at(11, "flute at move"), "Y {y}: the peck cycle into the bar, line 11: {found:?}");
+        assert!(!found.iter().any(|(l, _)| (3..=6).contains(l)), "Y {y}: above the bar is clear: {found:?}");
     }
 }

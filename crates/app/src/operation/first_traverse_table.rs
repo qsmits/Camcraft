@@ -10,18 +10,13 @@ use crate::verify;
 
 /// Leads the note of a 3+2 plane whose first traverse the machine table
 /// could not judge (#2987).
-pub(super) const TABLE_UNJUDGED_NOTE: &str =
-    "First traverse: the machine table is not judged on this tilted plane";
+pub(super) const TABLE_UNJUDGED_NOTE: &str = "First traverse: the machine table is not judged on this tilted plane";
 
 /// Whether the machine has a tilting rotary and each one states that it
 /// turns the part (`turns == true`) or rides the head (`false`). A
 /// rotary that an old file never stated matches neither.
 pub(super) fn tilting_all(rotaries: &[AxisLimits], turns: bool) -> bool {
-    let tilts = |a: &&AxisLimits| {
-        a.rotary
-            && a.axis
-                .is_none_or(|d| d[0].abs() > 1e-9 || d[1].abs() > 1e-9)
-    };
+    let tilts = |a: &&AxisLimits| a.rotary && a.axis.is_none_or(|d| d[0].abs() > 1e-9 || d[1].abs() > 1e-9);
     let mut tilting = rotaries.iter().filter(tilts).peekable();
     tilting.peek().is_some() && tilting.all(|a| a.turns_part == Some(turns))
 }
@@ -41,10 +36,7 @@ pub(super) fn work_tilts(rotaries: &[AxisLimits]) -> bool {
 /// the stated X/Y travel. The slab under it (`MAX_FIXTURE_DIM` deep) is
 /// out of the tool's reach, and along a tilted axis it reads a far edge.
 fn table_top_face(b: &FixtureBox) -> FixtureBox {
-    FixtureBox {
-        min: Point3::new(b.min.x, b.min.y, b.max.z),
-        max: b.max,
-    }
+    FixtureBox { min: Point3::new(b.min.x, b.min.y, b.max.z), max: b.max }
 }
 
 /// How the machine table meets a 3+2 plane at local height `start_h`.
@@ -77,10 +69,7 @@ pub(super) enum TableRead {
 pub(super) fn table_read(b: &FixtureBox, f: &TiltedFrame, start_h: f64, stroke: f64) -> TableRead {
     let face = table_top_face(b);
     let z_top = face.max.z + stroke;
-    let starts = FixtureBox {
-        min: Point3::new(face.min.x, face.min.y, z_top),
-        max: Point3::new(face.max.x, face.max.y, z_top),
-    };
+    let starts = FixtureBox { min: Point3::new(face.min.x, face.min.y, z_top), max: Point3::new(face.max.x, face.max.y, z_top) };
     let up = f.axis[2];
     if up > 0.0 {
         let high = verify::box_top(&starts, |p| f.z_local(p));
@@ -103,9 +92,7 @@ pub(super) fn table_read(b: &FixtureBox, f: &TiltedFrame, start_h: f64, stroke: 
         if (start_h - low) * -up - stroke <= Z_TOL {
             return TableRead::Clear;
         }
-        TableRead::Under {
-            limit: low + stroke / -up,
-        }
+        TableRead::Under { limit: low + stroke / -up }
     }
 }
 
@@ -124,41 +111,21 @@ mod tests {
     #[test]
     fn the_catalog_tilted_pocket_clears_the_table_from_the_tool_change_height() {
         let axis = [3f64.sqrt() / 4.0, -0.5, 0.75];
-        let f = TiltedFrame {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            u: [1.0, 0.0, 0.0],
-            v: [0.0, 1.0, 0.0],
-            axis,
-        };
-        let table = FixtureBox {
-            min: Point3::new(-600.0, -500.0, -1.0e6),
-            max: Point3::new(600.0, 500.0, -500.0),
-        };
-        assert!(matches!(
-            table_read(&table, &f, 52.12, 1000.0),
-            TableRead::Clear
-        ));
+        let f = TiltedFrame { origin: Point3::new(0.0, 0.0, 0.0), u: [1.0, 0.0, 0.0], v: [0.0, 1.0, 0.0], axis };
+        let table = FixtureBox { min: Point3::new(-600.0, -500.0, -1.0e6), max: Point3::new(600.0, 500.0, -500.0) };
+        assert!(matches!(table_read(&table, &f, 52.12, 1000.0), TableRead::Clear));
         let clear = 600.0 * axis[0] + 250.0 + 375.0 - 1000.0 / 0.75;
         assert!((clear + 448.526).abs() < 1e-3, "{clear}");
-        assert!(matches!(
-            table_read(&table, &f, clear + 0.01, 1000.0),
-            TableRead::Clear
-        ));
+        assert!(matches!(table_read(&table, &f, clear + 0.01, 1000.0), TableRead::Clear));
         match table_read(&table, &f, clear - 0.01, 1000.0) {
             TableRead::Counts(b) => {
                 let top = verify::box_top(&b, |p| f.z_local(p));
-                assert!(
-                    (top - clear).abs() < 1e-6,
-                    "the height to clear along the axis: {top}, want {clear}"
-                );
+                assert!((top - clear).abs() < 1e-6, "the height to clear along the axis: {top}, want {clear}");
             }
             _ => panic!("a plane under the clear height must count the table"),
         }
         // With no stroke (a start on the table top, the stricter reading)
         // the same plane at 52.120 counts: the move ends 62.0 mm under it.
-        assert!(matches!(
-            table_read(&table, &f, 52.12, 0.0),
-            TableRead::Counts(_)
-        ));
+        assert!(matches!(table_read(&table, &f, 52.12, 0.0), TableRead::Counts(_)));
     }
 }

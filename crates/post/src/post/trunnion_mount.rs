@@ -32,14 +32,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::PostError;
 use super::cnc::Record;
-use super::js::{Script, is_true};
+use super::js::{is_true, Script};
 use super::section_mode::read_section_mode;
-use super::trunnion_config::{
-    A_PIVOT_PARAM, TrunnionOverrides, WCS_OFFSET_PARAM, WORK_DATUM_PARAM, machine_of,
-};
+use super::trunnion_config::{machine_of, TrunnionOverrides, A_PIVOT_PARAM, WCS_OFFSET_PARAM, WORK_DATUM_PARAM};
 use super::wcs_rotate::chunk_bounds;
+use super::PostError;
 use crate::machine::Machine;
 
 /// No stated pivot or datum coordinate past this, mm (100 m): a typo.
@@ -142,14 +140,9 @@ pub fn mount_of(
         return Err(why);
     }
     let Some(c_offset) = c.offset else {
-        return Err(format!(
-            "machine '{name}' states no C.offset, so the trunnion work datum cannot be placed"
-        ));
+        return Err(format!("machine '{name}' states no C.offset, so the trunnion work datum cannot be placed"));
     };
-    for (what, v) in [
-        ("machine C.offset", c_offset),
-        ("part WCS offset", wcs_offset),
-    ] {
+    for (what, v) in [("machine C.offset", c_offset), ("part WCS offset", wcs_offset)] {
         if let Some(why) = invalid(what, v) {
             return Err(why);
         }
@@ -166,36 +159,24 @@ pub fn mount_of(
             v
         }
     };
-    Ok(Mount {
-        a_pivot,
-        wcs_offset,
-        work_datum,
-    })
+    Ok(Mount { a_pivot, wcs_offset, work_datum })
 }
 
 /// Write the three PARAMs ahead of the stream's first section (at the end
 /// of a stream that opens none).
 pub fn insert(records: &mut Vec<Record>, m: &Mount) {
-    let at = records
-        .iter()
-        .position(|r| matches!(r, Record::Section { begin: true }))
-        .unwrap_or(records.len());
+    let at = records.iter().position(|r| matches!(r, Record::Section { begin: true })).unwrap_or(records.len());
     let params: Vec<Record> = PARAMS
         .iter()
         .zip([m.a_pivot, m.wcs_offset, m.work_datum])
-        .map(|(name, v)| Record::Param {
-            name: (*name).to_owned(),
-            value: json!(v),
-        })
+        .map(|(name, v)| Record::Param { name: (*name).to_owned(), value: json!(v) })
         .collect();
     records.splice(at..at, params);
 }
 
 /// Whether the script declares the manifest flag `flag = true`.
 fn declared(s: &mut Script, flag: &str) -> Result<bool, PostError> {
-    Ok(is_true(&s.eval_src(&format!(
-        "typeof {flag} !== 'undefined' && {flag} === true"
-    ))?))
+    Ok(is_true(&s.eval_src(&format!("typeof {flag} !== 'undefined' && {flag} === true"))?))
 }
 
 /// The refusal text for a stream that states a trunnion mount that is
@@ -205,19 +186,11 @@ fn declared(s: &mut Script, flag: &str) -> Result<bool, PostError> {
 ///
 /// # Errors
 /// A script that cannot evaluate its manifest is a clean refusal.
-pub(super) fn refusal(
-    s: &mut Script,
-    mch: &serde_json::Value,
-    records: &[Record],
-) -> Result<Option<String>, PostError> {
+pub(super) fn refusal(s: &mut Script, mch: &serde_json::Value, records: &[Record]) -> Result<Option<String>, PostError> {
     if let Some(why) = malformed(records).or_else(|| unstated_pivot(mch, records)) {
         return Ok(Some(why));
     }
-    let states = |chunk: &[Record]| {
-        chunk
-            .iter()
-            .any(|r| matches!(r, Record::Param { name, .. } if PARAMS.contains(&name.as_str())))
-    };
+    let states =|chunk: &[Record]| chunk.iter().any(|r| matches!(r, Record::Param { name, .. } if PARAMS.contains(&name.as_str())));
     if !states(records) || declared(s, MANIFEST)? {
         return Ok(None);
     }
@@ -259,10 +232,7 @@ fn unstated_pivot(mch: &serde_json::Value, records: &[Record]) -> Option<String>
     let machine = machine_of(mch).ok()?;
     let rotary = |letter: &str| machine.axes.iter().find(|a| a.rotary && a.name == letter);
     let (a, c) = (rotary("A")?, rotary("C")?);
-    if c.parent.as_deref() != Some("A")
-        || a.pivot
-            .is_some_and(|p| invalid("trunnion A pivot", p).is_none())
-    {
+    if c.parent.as_deref() != Some("A") || a.pivot.is_some_and(|p| invalid("trunnion A pivot", p).is_none()) {
         return None;
     }
     chunk_bounds(records).into_iter().find_map(|(from, to)| {
@@ -289,105 +259,42 @@ mod tests {
     use super::*;
 
     fn param(name: &str, value: serde_json::Value) -> Record {
-        Record::Param {
-            name: name.into(),
-            value,
-        }
+        Record::Param { name: name.into(), value }
     }
 
     #[test]
     fn a_mount_value_that_is_not_three_finite_numbers_is_refused_by_name() {
         let mut records = vec![Record::Section { begin: true }];
-        insert(
-            &mut records,
-            &Mount {
-                a_pivot: [1.0, 2.0, 3.0],
-                wcs_offset: [0.0; 3],
-                work_datum: [4.0, 5.0, 6.0],
-            },
-        );
+        insert(&mut records, &Mount { a_pivot: [1.0, 2.0, 3.0], wcs_offset: [0.0; 3], work_datum: [4.0, 5.0, 6.0] });
         assert_eq!(malformed(&records), None);
         assert_eq!(records.len(), 4, "three PARAMs");
-        assert!(
-            matches!(records.last(), Some(Record::Section { begin: true })),
-            "the PARAMs precede the section"
-        );
+        assert!(matches!(records.last(), Some(Record::Section { begin: true })), "the PARAMs precede the section");
         // One PARAM alone is legal (#3590): the others keep their defaults.
-        assert_eq!(
-            malformed(&[param("TrunnionWorkDatum", json!("0 0 0"))]),
-            None
-        );
+        assert_eq!(malformed(&[param("TrunnionWorkDatum", json!("0 0 0"))]), None);
         for bad in [json!("far"), json!([1.0, 2.0]), json!(7.0)] {
             let why = malformed(&[param("TrunnionAPivot", bad)]).expect("refused");
-            assert!(
-                why.contains("TrunnionAPivot") && why.contains("three finite numbers"),
-                "{why}"
-            );
+            assert!(why.contains("TrunnionAPivot") && why.contains("three finite numbers"), "{why}");
         }
     }
 
     #[test]
     fn only_a_reader_posts_a_stated_mount() {
         let rtcp_off = json!({ "controller": { "rtcp": false } });
-        let mut records = vec![
-            param("SectionMode", json!("3+2 indexed")),
-            Record::Section { begin: true },
-        ];
-        insert(
-            &mut records,
-            &Mount {
-                a_pivot: [0.0; 3],
-                wcs_offset: [0.0; 3],
-                work_datum: [0.0; 3],
-            },
-        );
+        let mut records = vec![param("SectionMode", json!("3+2 indexed")), Record::Section { begin: true }];
+        insert(&mut records, &Mount { a_pivot: [0.0; 3], wcs_offset: [0.0; 3], work_datum: [0.0; 3] });
         let mut plain = Script::load("description = \"plain\";").expect("loads");
-        let why = refusal(&mut plain, &rtcp_off, &records)
-            .expect("reads")
-            .expect("refused");
-        assert!(
-            why.contains("trunnionDatum = true") && why.contains("work datum"),
-            "{why}"
-        );
-        assert_eq!(
-            refusal(&mut plain, &rtcp_off, &[]).expect("reads"),
-            None,
-            "a stream that states none is untouched"
-        );
+        let why = refusal(&mut plain, &rtcp_off, &records).expect("reads").expect("refused");
+        assert!(why.contains("trunnionDatum = true") && why.contains("work datum"), "{why}");
+        assert_eq!(refusal(&mut plain, &rtcp_off, &[]).expect("reads"), None, "a stream that states none is untouched");
         let mut reads = Script::load("trunnionDatum = true;").expect("loads");
-        assert_eq!(
-            refusal(&mut reads, &rtcp_off, &records).expect("reads"),
-            None
-        );
+        assert_eq!(refusal(&mut reads, &rtcp_off, &records).expect("reads"), None);
         // The IK pass reads the PARAMs of a simultaneous section only.
         let mut ik = Script::load("trunnionInverseKinematics = true;").expect("loads");
-        assert!(
-            refusal(&mut ik, &rtcp_off, &records)
-                .expect("reads")
-                .is_some(),
-            "a 3+2 section is not the pass's"
-        );
-        let mut sim = vec![
-            param("SectionMode", json!("simultaneous 5-axis")),
-            Record::Section { begin: true },
-        ];
-        insert(
-            &mut sim,
-            &Mount {
-                a_pivot: [0.0; 3],
-                wcs_offset: [0.0; 3],
-                work_datum: [0.0; 3],
-            },
-        );
+        assert!(refusal(&mut ik, &rtcp_off, &records).expect("reads").is_some(), "a 3+2 section is not the pass's");
+        let mut sim = vec![param("SectionMode", json!("simultaneous 5-axis")), Record::Section { begin: true }];
+        insert(&mut sim, &Mount { a_pivot: [0.0; 3], wcs_offset: [0.0; 3], work_datum: [0.0; 3] });
         assert_eq!(refusal(&mut ik, &rtcp_off, &sim).expect("reads"), None);
-        assert!(
-            refusal(&mut ik, &json!({}), &sim).expect("reads").is_some(),
-            "no pass on an RTCP machine"
-        );
-        assert!(
-            refusal(&mut plain, &rtcp_off, &sim)
-                .expect("reads")
-                .is_some()
-        );
+        assert!(refusal(&mut ik, &json!({}), &sim).expect("reads").is_some(), "no pass on an RTCP machine");
+        assert!(refusal(&mut plain, &rtcp_off, &sim).expect("reads").is_some());
     }
 }

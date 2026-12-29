@@ -104,9 +104,7 @@ impl FoundDto {
             ends: f.ends.clone(),
             pitch_mm: f.pitch_mm,
             starts: f.starts,
-            hand: f
-                .hand
-                .map(|h| (if h == ScanHand::Left { "left" } else { "right" }).to_owned()),
+            hand: f.hand.map(|h| (if h == ScanHand::Left { "left" } else { "right" }).to_owned()),
             flank_deg: f.flank_deg,
             turns: f.turns,
             root_width_mm: f.root_width_mm,
@@ -145,16 +143,8 @@ impl FoundDto {
             Some("left") => Some(ScanHand::Left),
             Some(_) => return Err("has a hand that is not right or left"),
         };
-        let mut texts = self
-            .ends
-            .iter()
-            .chain(&self.causes)
-            .chain(&self.unverified)
-            .chain(self.not_replaceable.iter());
-        if texts.any(|s| long(s))
-            || self.causes.len() > LIST_MAX
-            || self.unverified.len() > LIST_MAX
-        {
+        let mut texts = self.ends.iter().chain(&self.causes).chain(&self.unverified).chain(self.not_replaceable.iter());
+        if texts.any(|s| long(s)) || self.causes.len() > LIST_MAX || self.unverified.len() > LIST_MAX {
             return Err("holds a text too long to be one");
         }
         let ranges = |r: &[[usize; 2]]| -> Result<Vec<std::ops::Range<usize>>, &'static str> {
@@ -162,11 +152,7 @@ impl FoundDto {
                 return Err("holds too many facet ranges");
             }
             let out: Vec<_> = r.iter().map(|p| p[0]..p[1]).collect();
-            if ranges_fit(&out, len) {
-                Ok(out)
-            } else {
-                Err("has invalid, overlapping, or out-of-order facet ranges")
-            }
+            if ranges_fit(&out, len) { Ok(out) } else { Err("has invalid, overlapping, or out-of-order facet ranges") }
         };
         Ok(FoundThread {
             solid: self.solid,
@@ -203,11 +189,7 @@ impl ModeledThreadsDto {
             len,
             not_checked: record.not_checked().map(str::to_owned),
             assumed_mm: record.assumed_mm,
-            threads: record
-                .threads
-                .iter()
-                .map(|t| FoundDto::of(&t.found))
-                .collect(),
+            threads: record.threads.iter().map(|t| FoundDto::of(&t.found)).collect(),
             replaced: replaced.map(|r| Box::new(ReplacedDto::of(r))),
         }
     }
@@ -217,9 +199,7 @@ impl ModeledThreadsDto {
     #[must_use]
     pub fn to_record(&self, owner: &str) -> Option<ThreadRecord> {
         let dropped = |why: &str| {
-            tracing::warn!(
-                "project: model '{owner}' has a modeled-thread record that {why}; it is dropped, and the model reads as threads not checked"
-            );
+            tracing::warn!("project: model '{owner}' has a modeled-thread record that {why}; it is dropped, and the model reads as threads not checked");
             None
         };
         if self.threads.len() > FINDS_MAX {
@@ -228,11 +208,7 @@ impl ModeledThreadsDto {
         if self.assumed_mm.is_some_and(|m| !(m.is_finite() && m > 0.0)) {
             return dropped("states a length unit that is not valid");
         }
-        if self
-            .not_checked
-            .as_deref()
-            .is_some_and(|s| s.len() > 16 * TEXT_MAX)
-        {
+        if self.not_checked.as_deref().is_some_and(|s| s.len() > 16 * TEXT_MAX) {
             return dropped("holds a text too long to be one");
         }
         let mut threads = Vec::with_capacity(self.threads.len());
@@ -242,40 +218,25 @@ impl ModeledThreadsDto {
                 Err(why) => return dropped(&format!("holds a thread that {why}")),
             }
         }
-        let state = self
-            .not_checked
-            .clone()
-            .map_or(ScanState::Complete, ScanState::NotChecked);
-        Some(ThreadRecord {
-            state,
-            assumed_mm: self.assumed_mm,
-            threads,
-        })
+        let state = self.not_checked.clone().map_or(ScanState::Complete, ScanState::NotChecked);
+        Some(ThreadRecord { state, assumed_mm: self.assumed_mm, threads })
     }
 }
 
 /// Read the key without refusing the file: a value that is not a record is
 /// dropped with a logged note. The one exception is a record with replaced
 /// threads, which refuses the file (`thread_callouts_dto`).
-pub(super) fn lenient<'de, D: Deserializer<'de>>(
-    d: D,
-) -> Result<Option<ModeledThreadsDto>, D::Error> {
+pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<ModeledThreadsDto>, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
     let holds_replaced = value.get("replaced").is_some_and(|r| !r.is_null());
     // A list would read as a struct in field order: only an object is a record.
-    let parsed = if value.is_object() {
-        serde_json::from_value::<ModeledThreadsDto>(value)
-    } else {
-        Err(serde::de::Error::custom("not an object"))
-    };
+    let parsed = if value.is_object() { serde_json::from_value::<ModeledThreadsDto>(value) } else { Err(serde::de::Error::custom("not an object")) };
     match parsed {
         Ok(dto) => match dto.replaced.as_ref().map(|r| r.to_replaced()) {
             Some(Err(why)) => Err(serde::de::Error::custom(why)),
             _ => Ok(Some(dto)),
         },
-        Err(e) if holds_replaced => Err(serde::de::Error::custom(format!(
-            "the replaced threads of a model do not read: {e}"
-        ))),
+        Err(e) if holds_replaced => Err(serde::de::Error::custom(format!("the replaced threads of a model do not read: {e}"))),
         Err(e) => {
             tracing::warn!("project: a modeled-thread record does not read ({e}); it is dropped");
             Ok(None)
@@ -286,20 +247,14 @@ pub(super) fn lenient<'de, D: Deserializer<'de>>(
 /// The saved form of `entity`'s record, stale or not.
 #[must_use]
 pub(super) fn collect(world: &World, entity: &Entity) -> Option<ModeledThreadsDto> {
-    crate::modeled_threads::raw(world, entity)
-        .map(|s| ModeledThreadsDto::of(s.rev, s.len, &s.record, s.replaced.as_deref()))
+    crate::modeled_threads::raw(world, entity).map(|s| ModeledThreadsDto::of(s.rev, s.len, &s.record, s.replaced.as_deref()))
 }
 
 /// Land a loaded record on model `entity`, after its facets and revision.
 /// A record that is not valid is not landed. Replaced threads are built again
 /// from the model before them: when the file says another thread, or its facets
 /// are not those, the callouts land stale, which holds the post, and the note says so.
-pub(super) fn land(
-    world: &World,
-    entity: &Entity,
-    dto: Option<&ModeledThreadsDto>,
-    owner: &str,
-) -> Option<String> {
+pub(super) fn land(world: &World, entity: &Entity, dto: Option<&ModeledThreadsDto>, owner: &str) -> Option<String> {
     let dto = dto?;
     let replaced = dto.replaced.as_ref().and_then(|r| r.to_replaced().ok());
     if let Some(replaced) = replaced {

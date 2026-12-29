@@ -27,10 +27,7 @@ pub struct LadderPicks {
 
 impl From<PathPicks> for LadderPicks {
     fn from(path: PathPicks) -> Self {
-        Self {
-            path,
-            equal_steps: false,
-        }
+        Self { path, equal_steps: false }
     }
 }
 

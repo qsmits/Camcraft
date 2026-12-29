@@ -2,8 +2,8 @@
 //! Provenance: our own synthetic machine fixture and issue requirements.
 //! Gate map (#1881): covers post::machine (kind, parse, waterjet).
 
-use camcraft_post::machine::{Coolant, LiveToolCodes, Machine, kind, parse_mch, waterjet_refusals};
-use serde_json::{Value, json};
+use camcraft_post::machine::{kind, parse_mch, waterjet_refusals, Coolant, LiveToolCodes, Machine};
+use serde_json::{json, Value};
 
 fn fixture() -> Value {
     json!({
@@ -45,9 +45,7 @@ fn waterjet_optional_z_and_nested_xy_are_accepted() {
         let mut v = fixture();
         v["general"]["kind"] = "WATERJET".into();
         for index in 0..2 {
-            let part = v["kinematics"]["default"]["parts"][index]
-                .as_object_mut()
-                .unwrap();
+            let part = v["kinematics"]["default"]["parts"][index].as_object_mut().unwrap();
             if id_only {
                 part.remove("name");
             } else {
@@ -64,18 +62,13 @@ fn waterjet_optional_z_and_nested_xy_are_accepted() {
 #[test]
 fn waterjet_file_refusals_name_each_forbidden_key() {
     for (key, head) in [
-        (
-            "spindle.max_speed",
-            json!({"spindle": {"max_speed": 1000.0}}),
-        ),
+        ("spindle.max_speed", json!({"spindle": {"max_speed": 1000.0}})),
         ("spindle", json!({"spindle": {}})),
         ("live_tool", json!({"tool_station": {"live_tool": {}}})),
         ("coolants", json!({"tool_station": {"coolants": ["Flood"]}})),
     ] {
         let mut v = fixture();
-        let target = v["kinematics"]["default"]["parts"][2]
-            .as_object_mut()
-            .unwrap();
+        let target = v["kinematics"]["default"]["parts"][2].as_object_mut().unwrap();
         target.extend(head.as_object().unwrap().clone());
         assert!(waterjet_refusals(&v).iter().any(|(k, _)| k == key), "{key}");
         let error = parse_mch(&v.to_string()).expect_err(key);
@@ -83,40 +76,23 @@ fn waterjet_file_refusals_name_each_forbidden_key() {
     }
     let mut v = fixture();
     v["tooling"] = json!({"coolants": ["Mist"]});
-    assert!(
-        parse_mch(&v.to_string())
-            .unwrap_err()
-            .contains("tooling.coolants")
-    );
+    assert!(parse_mch(&v.to_string()).unwrap_err().contains("tooling.coolants"));
     let mut v = fixture();
-    v["kinematics"]["default"]["parts"]
-        .as_array_mut()
-        .unwrap()
+    v["kinematics"]["default"]["parts"].as_array_mut().unwrap()
         .push(json!({"name": "A", "type": "rotary"}));
-    assert!(
-        parse_mch(&v.to_string())
-            .unwrap_err()
-            .contains("A: a waterjet states no rotary axis")
-    );
+    assert!(parse_mch(&v.to_string()).unwrap_err().contains("A: a waterjet states no rotary axis"));
 }
 
 #[test]
 fn waterjet_requires_both_linear_xy_axes_by_name() {
     for (index, name) in [(0, "X"), (1, "Y")] {
         let mut v = fixture();
-        v["kinematics"]["default"]["parts"]
-            .as_array_mut()
-            .unwrap()
-            .remove(index);
+        v["kinematics"]["default"]["parts"].as_array_mut().unwrap().remove(index);
         let error = parse_mch(&v.to_string()).expect_err("missing axis");
         assert!(error.contains(&format!("{name} axis")), "{error}");
         let mut v = fixture();
         v["kinematics"]["default"]["parts"][index]["type"] = "table".into();
-        assert!(
-            waterjet_refusals(&v)
-                .iter()
-                .any(|(k, _)| k == &format!("{name} axis"))
-        );
+        assert!(waterjet_refusals(&v).iter().any(|(k, _)| k == &format!("{name} axis")));
     }
 }
 
@@ -133,21 +109,9 @@ fn waterjet_saved_machine_refuses_spindle_coolant_rotary_and_missing_axes() {
         ("spindles", |m| m.spindles = Some(1)),
         ("spindle_d", |m| m.spindle_d = Some(10.0)),
         ("spindle_len", |m| m.spindle_len = Some(10.0)),
-        ("live_tool", |m| {
-            m.live_tool = Some(LiveToolCodes::default())
-        }),
-        ("coolants", |m| {
-            m.coolants.push(Coolant {
-                name: "Flood".into(),
-                m_code: "M8".into(),
-            })
-        }),
-        ("rotary", |m| {
-            let mut a = m.axes[0].clone();
-            a.name = "A".into();
-            a.rotary = true;
-            m.axes.push(a);
-        }),
+        ("live_tool", |m| m.live_tool = Some(LiveToolCodes::default())),
+        ("coolants", |m| m.coolants.push(Coolant { name: "Flood".into(), m_code: "M8".into() })),
+        ("rotary", |m| { let mut a = m.axes[0].clone(); a.name = "A".into(); a.rotary = true; m.axes.push(a); }),
         ("missing X", |m| m.axes.retain(|a| a.name != "X")),
         ("missing Y", |m| m.axes.retain(|a| a.name != "Y")),
     ];
@@ -157,10 +121,6 @@ fn waterjet_saved_machine_refuses_spindle_coolant_rotary_and_missing_axes() {
         assert!(!machine.waterjet_sane(), "{name}");
         assert!(!machine.is_sane(), "{name} reaches project door");
     }
-    let ordinary = Machine {
-        kind: Some("mill".into()),
-        spindle_max: Some(1000.0),
-        ..base
-    };
+    let ordinary = Machine { kind: Some("mill".into()), spindle_max: Some(1000.0), ..base };
     assert!(ordinary.waterjet_sane(), "waterjet rules leave mills alone");
 }

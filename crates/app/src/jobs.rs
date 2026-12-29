@@ -12,16 +12,13 @@
 //! two runners that it replaces (the GUI's `gen_worker`, MCP's
 //! `background`); no HSMWorks material.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use flecs_ecs::prelude::World;
 
-use crate::commands::{
-    CommandError, GenRead, GenerateOperation, GenerationProgress, History, StagedGeneration,
-    record_refusal,
-};
+use crate::commands::{record_refusal, CommandError, GenRead, GenerateOperation, GenerationProgress, History, StagedGeneration};
 use crate::model;
 use crate::operation::{self, OpStatus};
 
@@ -45,12 +42,7 @@ impl GenRun {
     /// A run for `name` that read `read`, with a clear flag and no progress.
     #[must_use]
     pub fn new(name: impl Into<String>, read: GenRead) -> Self {
-        Self {
-            name: name.into(),
-            read,
-            cancel: Arc::new(AtomicBool::new(false)),
-            progress: Arc::new(GenerationProgress::new()),
-        }
+        Self { name: name.into(), read, cancel: Arc::new(AtomicBool::new(false)), progress: Arc::new(GenerationProgress::new()) }
     }
 
     /// The operation's name.
@@ -102,36 +94,25 @@ pub enum Started {
 /// Run `staged` on a worker thread and hand its outcome to `deliver`. A
 /// panic in the generator is a refusal by name, so `deliver` always gets
 /// an outcome. Without a thread the job runs here (as in a browser).
-pub fn start(
-    staged: StagedGeneration,
-    before: Option<BeforeRun>,
-    deliver: impl FnOnce(Outcome) + Send + 'static,
-) -> Started {
+pub fn start(staged: StagedGeneration, before: Option<BeforeRun>, deliver: impl FnOnce(Outcome) + Send + 'static) -> Started {
     let run = GenRun::new(staged.name(), staged.read());
     let name = run.name.clone();
     // The slot lets a failed spawn take the job back.
     let slot = Arc::new(Mutex::new(Some(staged)));
     let worker_slot = Arc::clone(&slot);
     let (cancel, progress) = (run.cancel_flag(), Arc::clone(&run.progress));
-    let spawned = std::thread::Builder::new()
-        .name("generate".into())
-        .spawn(move || {
-            if let Some(before) = before {
-                before();
-            }
-            let job = worker_slot.lock().ok().and_then(|mut s| s.take());
-            let outcome = match job {
-                Some(job) => {
-                    catch_unwind(AssertUnwindSafe(|| job.finish_watched(cancel, progress)))
-                        .unwrap_or_else(|_| {
-                            Err(internal(&name, "the generator stopped unexpectedly"))
-                        })
-                }
-                None => Err(internal(&name, "the worker found no job")),
-            };
-            // The listener may be gone (a cancel, a closed session): by design.
-            deliver(outcome);
-        });
+    let spawned = std::thread::Builder::new().name("generate".into()).spawn(move || {
+        if let Some(before) = before {
+            before();
+        }
+        let job = worker_slot.lock().ok().and_then(|mut s| s.take());
+        let outcome = match job {
+            Some(job) => catch_unwind(AssertUnwindSafe(|| job.finish_watched(cancel, progress))).unwrap_or_else(|_| Err(internal(&name, "the generator stopped unexpectedly"))),
+            None => Err(internal(&name, "the worker found no job")),
+        };
+        // The listener may be gone (a cancel, a closed session): by design.
+        deliver(outcome);
+    });
     if let Err(e) = spawned {
         tracing::warn!(op = %run.name, "no generate worker ({e}); generating on this thread");
         let outcome = match slot.lock().ok().and_then(|mut s| s.take()) {
@@ -144,9 +125,7 @@ pub fn start(
 }
 
 fn internal(name: &str, what: &str) -> CommandError {
-    CommandError::Machining(format!(
-        "{name}: internal error - {what} (a bug; please report it)"
-    ))
+    CommandError::Machining(format!("{name}: internal error - {what} (a bug; please report it)"))
 }
 
 /// How one outcome landed.
@@ -163,22 +142,12 @@ pub enum Landed {
     /// The generator refused. `wrote`: a failure record went on the
     /// operation (one undo step). `recorded`: the operation reads Failed
     /// now, or is gone; false when its inputs changed while it ran.
-    Refused {
-        err: CommandError,
-        wrote: bool,
-        recorded: bool,
-    },
+    Refused { err: CommandError, wrote: bool, recorded: bool },
 }
 
 /// Land `outcome` of `run` in `world`. `background`: the result comes from
 /// a worker, so it lands only if its operation is still what it staged.
-pub fn land(
-    world: &World,
-    history: &mut History,
-    run: &GenRun,
-    outcome: Outcome,
-    background: bool,
-) -> Landed {
+pub fn land(world: &World, history: &mut History, run: &GenRun, outcome: Outcome, background: bool) -> Landed {
     if run.cancelled() {
         return Landed::Cancelled;
     }
@@ -190,13 +159,8 @@ pub fn land(
         }
         Err(err) => {
             let wrote = record_refusal(world, history, &run.name, &err, run.read);
-            let recorded = model::find_by_name(world, &run.name)
-                .is_none_or(|e| operation::status_of(world, &e) == OpStatus::Failed);
-            Landed::Refused {
-                err,
-                wrote,
-                recorded,
-            }
+            let recorded = model::find_by_name(world, &run.name).is_none_or(|e| operation::status_of(world, &e) == OpStatus::Failed);
+            Landed::Refused { err, wrote, recorded }
         }
     }
 }

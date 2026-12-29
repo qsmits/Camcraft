@@ -39,26 +39,10 @@ fn example_has_exactly_the_loader_keys() {
     let (c, g) = (keys(&root, "colors"), keys(&root, "geometry"));
     let (want_c, want_g) = (names(tf::COLOR_NAMES), names(tf::GEOM_NAMES));
     let none: Vec<&String> = Vec::new();
-    assert_eq!(
-        c.difference(&want_c).collect::<Vec<_>>(),
-        none,
-        "colour keys the loader does not know"
-    );
-    assert_eq!(
-        want_c.difference(&c).collect::<Vec<_>>(),
-        none,
-        "colour settings missing from the example"
-    );
-    assert_eq!(
-        g.difference(&want_g).collect::<Vec<_>>(),
-        none,
-        "geometry keys the loader does not know"
-    );
-    assert_eq!(
-        want_g.difference(&g).collect::<Vec<_>>(),
-        none,
-        "geometry settings missing from the example"
-    );
+    assert_eq!(c.difference(&want_c).collect::<Vec<_>>(), none, "colour keys the loader does not know");
+    assert_eq!(want_c.difference(&c).collect::<Vec<_>>(), none, "colour settings missing from the example");
+    assert_eq!(g.difference(&want_g).collect::<Vec<_>>(), none, "geometry keys the loader does not know");
+    assert_eq!(want_g.difference(&g).collect::<Vec<_>>(), none, "geometry settings missing from the example");
 }
 
 /// The example loads with no notes, and every value is the dark default.
@@ -75,9 +59,5 @@ fn example_is_not_listed_as_a_theme() {
     let dir = example_path().parent().map(Path::to_path_buf).expect("dir");
     let (paths, _) = tf::discover(&dir);
     assert!(!paths.is_empty());
-    assert!(
-        paths
-            .iter()
-            .all(|p| p.extension().is_some_and(|x| x == "json"))
-    );
+    assert!(paths.iter().all(|p| p.extension().is_some_and(|x| x == "json")));
 }

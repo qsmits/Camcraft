@@ -68,43 +68,25 @@ pub fn over_hole(j: &Job) -> f64 {
         let (rho, a) = (j.bore * i as f64 / 40.0, k as f64 / 180.0 * TAU);
         j.height(rho * a.cos(), rho * a.sin())
     };
-    (0..=40)
-        .flat_map(|i| (0..180).filter_map(move |k| at(i, k)))
-        .fold(f64::NEG_INFINITY, f64::max)
+    (0..=40).flat_map(|i| (0..180).filter_map(move |k| at(i, k))).fold(f64::NEG_INFINITY, f64::max)
 }
 
 pub fn turns(all: &[Piece], j: &Job) -> Turns {
     let top = over_hole(j);
     let flute = j.bands.first().map_or(f64::INFINITY, |b| b.1);
-    let mut r = Turns {
-        over: f64::NEG_INFINITY,
-        short: f64::NEG_INFINITY,
-        before: f64::INFINITY,
-        ..Turns::default()
-    };
+    let mut r = Turns { over: f64::NEG_INFINITY, short: f64::NEG_INFINITY, before: f64::INFINITY, ..Turns::default() };
     let low = j.floor.max(j.bottom);
     for k in 0..RAYS {
         let a = (k as f64 + 0.37) / RAYS as f64 * TAU;
         let at = passes(all, a, j.r);
-        r.over = at
-            .iter()
-            .filter(|(z, _)| *z < top - 1e-6)
-            .fold(r.over, |o, (_, x)| o.max(x - j.wall()));
+        r.over = at.iter().filter(|(z, _)| *z < top - 1e-6).fold(r.over, |o, (_, x)| o.max(x - j.wall()));
         for i in 0..=HEIGHTS {
             let h = low + (top - low) * (i as f64 / HEIGHTS as f64).clamp(1e-4, 1.0 - 1e-4);
-            let far = at
-                .iter()
-                .filter(|(z, _)| *z <= h + 1e-9 && h <= z + flute + 1e-9)
-                .map(|(_, x)| *x)
-                .fold(0.0, f64::max);
+            let far = at.iter().filter(|(z, _)| *z <= h + 1e-9 && h <= z + flute + 1e-9).map(|(_, x)| *x).fold(0.0, f64::max);
             r.short = r.short.max(j.wall() - far);
         }
         // The depth from one turn on the wall to the next one, from the top of the stock down.
-        let mut on: Vec<f64> = at
-            .iter()
-            .filter(|(z, x)| *z < top && (x - j.wall()).abs() < 0.01)
-            .map(|(z, _)| *z)
-            .collect();
+        let mut on: Vec<f64> = at.iter().filter(|(z, x)| *z < top && (x - j.wall()).abs() < 0.01).map(|(z, _)| *z).collect();
         on.sort_by(|a, b| b.total_cmp(a));
         let mut above = top;
         for z in on {
@@ -114,17 +96,13 @@ pub fn turns(all: &[Piece], j: &Job) -> Turns {
     }
     let near_wall = |q: [f64; 3]| q[0].hypot(q[1]) >= j.rc() - 0.05f64.min(0.25 * j.rc());
     let down = |p: &Piece| !p.rapid && p.arc.is_some() && p.b[2] < p.a[2] - 1e-9;
-    let circle =
-        |p: &Piece| !p.rapid && p.flat() && p.on_wall(j) && (p.a[2] - j.floor).abs() < 1e-6;
+    let circle = |p: &Piece| !p.rapid && p.flat() && p.on_wall(j) && (p.a[2] - j.floor).abs() < 1e-6;
     let first = all.iter().position(down);
     let last = all.iter().rposition(circle);
     for (i, p) in all.iter().enumerate() {
         if down(p) {
             r.helices += usize::from(i == 0 || !down(&all[i - 1]));
-            r.pitch = r.pitch.max(
-                p.arc
-                    .map_or(0.0, |(_, _, s)| (p.a[2] - p.b[2]) / s.abs() * TAU),
-            );
+            r.pitch = r.pitch.max(p.arc.map_or(0.0, |(_, _, s)| (p.a[2] - p.b[2]) / s.abs() * TAU));
             r.wrong_hand += usize::from(p.arc.is_some_and(|(_, _, s)| (s > 0.0) != j.climb));
         } else if circle(p) {
             r.circles += p.arc.map_or(0.0, |(_, _, s)| s.abs() / TAU);
@@ -135,20 +113,11 @@ pub fn turns(all: &[Piece], j: &Job) -> Turns {
             r.before = r.before.min(p.a[2]).min(p.b[2]);
         }
         let straight = p.xy_len() < 1e-9 && p.b[2] < p.a[2];
-        r.wrong_feed += usize::from(
-            !p.rapid && (p.feed - if straight { j.plunge_feed } else { j.feed }).abs() > 1e-6,
-        );
-        r.vertical +=
-            usize::from(!p.rapid && p.xy_len() < 1e-9 && p.b[2] < p.a[2] && p.b[2] < top - 1e-6);
-        let Some(n) = all
-            .get(i + 1)
-            .filter(|n| !p.rapid && !n.rapid && p.xy_len() > 1e-9 && n.xy_len() > 1e-9)
-        else {
-            continue;
-        };
+        r.wrong_feed += usize::from(!p.rapid && (p.feed - if straight { j.plunge_feed } else { j.feed }).abs() > 1e-6);
+        r.vertical += usize::from(!p.rapid && p.xy_len() < 1e-9 && p.b[2] < p.a[2] && p.b[2] < top - 1e-6);
+        let Some(n) = all.get(i + 1).filter(|n| !p.rapid && !n.rapid && p.xy_len() > 1e-9 && n.xy_len() > 1e-9) else { continue };
         let turn = (n.heading(0.0) - p.heading(1.0) + PI).rem_euclid(TAU) - PI;
-        r.marks +=
-            usize::from(near_wall(p.b) && p.b[2] < top - 1e-6 && turn.abs().to_degrees() > 0.5);
+        r.marks += usize::from(near_wall(p.b) && p.b[2] < top - 1e-6 && turn.abs().to_degrees() > 0.5);
     }
     r.start = first.map(|f| all[f].a[2]);
     r
@@ -156,50 +125,26 @@ pub fn turns(all: &[Piece], j: &Job) -> Turns {
 
 impl Turns {
     pub fn problems(&self, j: &Job, rule: Rule) -> Vec<&'static str> {
-        let mut bad = vec![
-            ("wall at a height", self.over > 0.002 || self.short > 0.002),
-            ("mark on the wall", self.marks > 0),
-        ];
+        let mut bad = vec![("wall at a height", self.over > 0.002 || self.short > 0.002), ("mark on the wall", self.marks > 0)];
         if matches!(rule, Rule::RingsByHelix { .. }) {
             bad.push(("feeds of the entry", self.wrong_feed > 0));
         }
         if let Rule::Helix { pitch, circles } = rule {
             bad.extend([
                 ("not one helix", self.helices != 1 || self.between > 0),
-                (
-                    "pitch",
-                    self.pitch > pitch + 1e-6 || self.bite > pitch + 1e-3,
-                ),
+                ("pitch", self.pitch > pitch + 1e-6 || self.bite > pitch + 1e-3),
                 ("circles", (self.circles - circles as f64).abs() > 1e-6),
-                (
-                    "helix start",
-                    self.start.is_none_or(|z| z < over_hole(j) - 1e-6)
-                        || self.before < over_hole(j) - 1e-6,
-                ),
+                ("helix start", self.start.is_none_or(|z| z < over_hole(j) - 1e-6) || self.before < over_hole(j) - 1e-6),
                 ("straight down", self.vertical > 0),
                 ("hand", self.wrong_hand > 0),
             ]);
         }
-        bad.into_iter()
-            .filter(|(_, b)| *b)
-            .map(|(n, _)| n)
-            .collect()
+        bad.into_iter().filter(|(_, b)| *b).map(|(n, _)| n).collect()
     }
     pub fn line(&self) -> String {
         format!(
             "wall at each height +{:.4}/-{:.4} | helices {} between {} pitch {:.4} bite {:.4} circles {:.3} start {:?} before {:.3} | marks {} vertical {} hand {}",
-            self.over,
-            self.short,
-            self.helices,
-            self.between,
-            self.pitch,
-            self.bite,
-            self.circles,
-            self.start,
-            self.before,
-            self.marks,
-            self.vertical,
-            self.wrong_hand
+            self.over, self.short, self.helices, self.between, self.pitch, self.bite, self.circles, self.start, self.before, self.marks, self.vertical, self.wrong_hand
         )
     }
 }

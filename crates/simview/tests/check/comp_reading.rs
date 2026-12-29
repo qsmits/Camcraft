@@ -27,19 +27,7 @@ const COMPENSATED: &str = "G1 G41 D1 X-25. Y0. F600.\nG1 X25.\nG40 G1 X25. Y-10.
 
 fn run(name: &str, contour: &str, flags: &[&str]) -> (Option<i32>, String) {
     let nc = tmp(name, &program(contour));
-    let mut args = vec![
-        nc.as_str(),
-        "--dialect",
-        "fanuc",
-        "--stock",
-        STOCK,
-        "--tools",
-        TOOLS,
-        "--wcs",
-        "G54=0,0,50",
-        "--start",
-        "-30,-10,100",
-    ];
+    let mut args = vec![nc.as_str(), "--dialect", "fanuc", "--stock", STOCK, "--tools", TOOLS, "--wcs", "G54=0,0,50", "--start", "-30,-10,100"];
     args.extend_from_slice(flags);
     let o = check(&args);
     (o.status.code(), text(&o))
@@ -49,10 +37,7 @@ fn run(name: &str, contour: &str, flags: &[&str]) -> (Option<i32>, String) {
 fn check_refuses_g41_without_comp_and_names_the_flag() {
     let (code, out) = run("comp-none.nc", COMPENSATED, &[]);
     assert_eq!(code, Some(1), "{out}");
-    assert!(
-        out.contains("the D1 register is unset") && out.contains("--comp radius or --comp wear"),
-        "{out}"
-    );
+    assert!(out.contains("the D1 register is unset") && out.contains("--comp radius or --comp wear"), "{out}");
 }
 
 #[test]
@@ -69,33 +54,20 @@ fn check_cuts_g41_under_the_radius_reading_as_its_centre_path() {
 #[test]
 fn check_cuts_g41_under_the_wear_reading_on_the_programmed_path() {
     let (code, out) = run("comp-wear.nc", COMPENSATED, &["--comp", "wear"]);
-    assert_eq!(
-        code,
-        Some(2),
-        "the wrong reading shows on the stock:\n{out}"
-    );
+    assert_eq!(code, Some(2), "the wrong reading shows on the stock:\n{out}");
     assert!(out.contains("the rapid runs T2 through material"), "{out}");
     let programmed = "G1 X-25. Y0. F600.\nG1 X25.\nG1 X25. Y-10.\n";
     let (code, plain) = run("comp-programmed.nc", programmed, &[]);
     assert_eq!(code, Some(2), "{plain}");
-    assert!(
-        plain.contains("the rapid runs T2 through material"),
-        "{plain}"
-    );
+    assert!(plain.contains("the rapid runs T2 through material"), "{plain}");
 }
 
 #[test]
 fn check_refuses_a_bad_or_repeated_comp_value() {
-    for flags in [
-        &["--comp", "control"][..],
-        &["--comp", "radius", "--comp", "wear"],
-    ] {
+    for flags in [&["--comp", "control"][..], &["--comp", "radius", "--comp", "wear"]] {
         let (code, out) = run("comp-bad.nc", COMPENSATED, flags);
         assert_eq!(code, Some(1), "{flags:?}:\n{out}");
-        assert!(
-            out.contains("--comp") && !out.contains("unknown option"),
-            "{flags:?}:\n{out}"
-        );
+        assert!(out.contains("--comp") && !out.contains("unknown option"), "{flags:?}:\n{out}");
     }
 }
 

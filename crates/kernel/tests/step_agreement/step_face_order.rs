@@ -21,9 +21,7 @@ use solidcore::kernel::CancelToken;
 const TOL: f64 = 0.005;
 
 fn fixture(file: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(file);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(file);
     std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{file}: {e}"))
 }
 
@@ -45,16 +43,10 @@ fn boxed(turned: &[u64], order: [u64; 6]) -> String {
     let text = fixture("box.step");
     assert!(text.contains(SHELL), "fixture layout changed");
     let members: Vec<String> = order.iter().map(|id| format!("#{id}")).collect();
-    let mut text = text.replace(
-        SHELL,
-        &format!("#17 = CLOSED_SHELL('', ({}));", members.join(", ")),
-    );
+    let mut text = text.replace(SHELL, &format!("#17 = CLOSED_SHELL('', ({}));", members.join(", ")));
     for &face in turned {
         let bound = face + 1;
-        let (f_old, b_old) = (
-            format!("#{face} = FACE_SURFACE('', (#{bound}), "),
-            format!("#{bound} = FACE_BOUND('', "),
-        );
+        let (f_old, b_old) = (format!("#{face} = FACE_SURFACE('', (#{bound}), "), format!("#{bound} = FACE_BOUND('', "));
         let lines: Vec<String> = text
             .lines()
             .map(|l| {
@@ -73,12 +65,8 @@ fn boxed(turned: &[u64], order: [u64; 6]) -> String {
 
 /// The entity ids that the one winding note of a read names.
 fn wound_faces(text: &str) -> BTreeSet<u64> {
-    let read = import_step(
-        &mut SolidcoreKernel::default(),
-        text.as_bytes(),
-        &CancelToken::new(),
-    )
-    .unwrap_or_else(|e| panic!("the box reads: {e}"));
+    let read = import_step(&mut SolidcoreKernel::default(), text.as_bytes(), &CancelToken::new())
+        .unwrap_or_else(|e| panic!("the box reads: {e}"));
     let wound: Vec<&String> = read.notes.iter().filter(|n| n.contains("wound")).collect();
     assert_eq!(wound.len(), 1, "one winding note: {:?}", read.notes);
     wound[0]
@@ -86,9 +74,7 @@ fn wound_faces(text: &str) -> BTreeSet<u64> {
         .skip(1)
         .map(|s| {
             let digits: String = s.chars().take_while(char::is_ascii_digit).collect();
-            digits
-                .parse::<u64>()
-                .unwrap_or_else(|e| panic!("{e}: {}", wound[0]))
+            digits.parse::<u64>().unwrap_or_else(|e| panic!("{e}: {}", wound[0]))
         })
         .collect()
 }
@@ -111,8 +97,7 @@ fn an_outward_mesh_is_the_same_in_every_face_order() {
         let mut read = import_step(&mut SolidcoreKernel::default(), text.as_bytes(), &stop)
             .unwrap_or_else(|e| panic!("the box reads: {e}"));
         assert_eq!(read.solids.len(), 1);
-        let m = machining_mesh(&read.solids.remove(0), TOL, &stop)
-            .unwrap_or_else(|e| panic!("the box meshes: {e}"));
+        let m = machining_mesh(&read.solids.remove(0), TOL, &stop).unwrap_or_else(|e| panic!("the box meshes: {e}"));
         assert_eq!(m.report.open_sides, 0, "closed");
         m.report.volume
     };
@@ -121,18 +106,11 @@ fn an_outward_mesh_is_the_same_in_every_face_order() {
     for turned in [&[][..], &[32][..], &[25, 32, 39][..]] {
         for order in ORDERS {
             let v = volume_of(&boxed(turned, order));
-            assert!(
-                (v - good).abs() <= good * 1e-9,
-                "turned {turned:?}, order {order:?}: volume {v}, want {good}"
-            );
+            assert!((v - good).abs() <= good * 1e-9, "turned {turned:?}, order {order:?}: volume {v}, want {good}");
         }
     }
     for order in ORDERS {
-        assert_eq!(
-            wound_faces(&boxed(&[32], order)),
-            BTreeSet::from([32]),
-            "order {order:?}"
-        );
+        assert_eq!(wound_faces(&boxed(&[32], order)), BTreeSet::from([32]), "order {order:?}");
     }
 }
 
@@ -146,11 +124,7 @@ fn three_squares(order: [u64; 3]) -> String {
     assert!(text.contains(shell), "fixture layout changed");
     let mut c = Vec::new();
     for l in text.lines() {
-        let Some(id) = l
-            .strip_prefix('#')
-            .and_then(|r| r.split(' ').next())
-            .and_then(|s| s.parse::<u64>().ok())
-        else {
+        let Some(id) = l.strip_prefix('#').and_then(|r| r.split(' ').next()).and_then(|s| s.parse::<u64>().ok()) else {
             continue;
         };
         if !(70..=109).contains(&id) {
@@ -167,20 +141,12 @@ fn three_squares(order: [u64; 3]) -> String {
             rest = &rest[digits.len()..];
         }
         out.push_str(rest);
-        c.push(
-            out.replace("(20.05,", "(30.10,")
-                .replace("(10.05,", "(20.10,"),
-        );
+        c.push(out.replace("(20.05,", "(30.10,").replace("(10.05,", "(20.10,"));
     }
     assert_eq!(c.len(), 40, "square B is #70..#109");
     let members: Vec<String> = order.iter().map(|id| format!("#{id}")).collect();
-    let text = text.replace(
-        shell,
-        &format!("#17 = OPEN_SHELL('', ({}));", members.join(", ")),
-    );
-    let (head, tail) = text
-        .rsplit_once("ENDSEC;")
-        .unwrap_or_else(|| panic!("DATA ends"));
+    let text = text.replace(shell, &format!("#17 = OPEN_SHELL('', ({}));", members.join(", ")));
+    let (head, tail) = text.rsplit_once("ENDSEC;").unwrap_or_else(|| panic!("DATA ends"));
     format!("{head}{}\nENDSEC;{tail}", c.join("\n"))
 }
 
@@ -192,8 +158,7 @@ fn named_pairs(text: &str) -> Vec<[char; 2]> {
     let model = import_step_model(&mut SolidcoreKernel::default(), text.as_bytes(), &stop)
         .unwrap_or_else(|e| panic!("the sheet reads: {e}"));
     assert_eq!(model.sheets.len(), 1, "one sheet");
-    let m = sheet_mesh(&model.sheets[0].record, TOL, &stop)
-        .unwrap_or_else(|e| panic!("the sheet meshes: {e}"));
+    let m = sheet_mesh(&model.sheets[0].record, TOL, &stop).unwrap_or_else(|e| panic!("the sheet meshes: {e}"));
     assert_eq!(m.report.faces, 3);
     let square = |k: u32| -> char {
         let xs: Vec<f64> = m
@@ -211,24 +176,14 @@ fn named_pairs(text: &str) -> Vec<[char; 2]> {
             _ => 'C',
         }
     };
-    let gap: Vec<&String> = m
-        .report
-        .notes
-        .iter()
-        .filter(|n| n.contains("open sides inside the sheet"))
-        .collect();
+    let gap: Vec<&String> = m.report.notes.iter().filter(|n| n.contains("open sides inside the sheet")).collect();
     assert_eq!(gap.len(), 1, "one gap note: {:?}", m.report.notes);
     let mut pairs = Vec::new();
     for part in gap[0].split("face ").skip(1).collect::<Vec<_>>().chunks(2) {
-        let [p, q] = part else {
-            panic!("a pair names two faces: {gap:?}")
-        };
+        let [p, q] = part else { panic!("a pair names two faces: {gap:?}") };
         let k = |s: &str| -> u32 {
             let digits: String = s.chars().take_while(char::is_ascii_digit).collect();
-            digits
-                .parse::<u32>()
-                .unwrap_or_else(|e| panic!("{e}: {gap:?}"))
-                - 1
+            digits.parse::<u32>().unwrap_or_else(|e| panic!("{e}: {gap:?}")) - 1
         };
         let mut pair = [square(k(p)), square(k(q))];
         pair.sort_unstable();
@@ -242,11 +197,7 @@ fn the_first_gap_named_is_the_same_in_every_order() {
     for order in [[69, 109, 209], [209, 109, 69], [109, 209, 69]] {
         let pairs = named_pairs(&three_squares(order));
         assert_eq!(pairs.len(), 2, "two cracks, order {order:?}: {pairs:?}");
-        assert_eq!(
-            pairs[0],
-            ['A', 'B'],
-            "the first crack named, order {order:?}: {pairs:?}"
-        );
+        assert_eq!(pairs[0], ['A', 'B'], "the first crack named, order {order:?}: {pairs:?}");
         assert_eq!(pairs[1], ['B', 'C'], "order {order:?}: {pairs:?}");
     }
 }

@@ -8,12 +8,12 @@
 
 use std::collections::HashMap;
 
-use super::{MAX_FACETS, MAX_VERTICES, MeshReadError};
+use super::{MeshReadError, MAX_FACETS, MAX_VERTICES};
 use crate::geometry::{Mesh, Point3, Triangle};
 
 pub fn parse(data: &[u8]) -> Result<Mesh, MeshReadError> {
-    let text =
-        std::str::from_utf8(data).map_err(|_| MeshReadError::Obj("not valid UTF-8".into()))?;
+    let text = std::str::from_utf8(data)
+        .map_err(|_| MeshReadError::Obj("not valid UTF-8".into()))?;
 
     let mut verts: Vec<Point3> = Vec::new();
     // #3298: one entry per `v` record in file order, holding its index in
@@ -58,9 +58,7 @@ pub fn parse(data: &[u8]) -> Result<Mesh, MeshReadError> {
                     let record = resolve_ref(word, records.len(), line)?;
                     // resolve_ref bounds `record` by records.len()
                     let unique = records.get(record).copied().ok_or_else(|| {
-                        MeshReadError::Obj(format!(
-                            "line {line}: vertex reference '{word}' out of range"
-                        ))
+                        MeshReadError::Obj(format!("line {line}: vertex reference '{word}' out of range"))
                     })?;
                     refs.push(unique);
                 }
@@ -73,11 +71,7 @@ pub fn parse(data: &[u8]) -> Result<Mesh, MeshReadError> {
                 let v0 = refs[0];
                 // fan from v0 across the REST of the loop, in pairs
                 for pair in refs[1..].windows(2) {
-                    let t = Triangle::new(
-                        verts[v0 as usize],
-                        verts[pair[0] as usize],
-                        verts[pair[1] as usize],
-                    );
+                    let t = Triangle::new(verts[v0 as usize], verts[pair[0] as usize], verts[pair[1] as usize]);
                     let n = t.normal();
                     if n.x == 0.0 && n.y == 0.0 && n.z == 0.0 {
                         return Err(MeshReadError::Obj(format!(
@@ -123,10 +117,7 @@ pub fn parse(data: &[u8]) -> Result<Mesh, MeshReadError> {
     Ok(Mesh::from_facets(facets))
 }
 
-fn read_point<'a>(
-    tok: &mut impl Iterator<Item = &'a str>,
-    line: usize,
-) -> Result<Point3, MeshReadError> {
+fn read_point<'a>(tok: &mut impl Iterator<Item = &'a str>, line: usize) -> Result<Point3, MeshReadError> {
     let mut xyz = [0.0f64; 3];
     for slot in xyz.iter_mut() {
         let word = tok

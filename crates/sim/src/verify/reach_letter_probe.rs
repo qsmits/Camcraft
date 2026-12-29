@@ -11,10 +11,7 @@ struct Lcg(u64);
 
 impl Lcg {
     fn next(&mut self) -> f64 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }
     fn range(&mut self, lo: f64, hi: f64) -> f64 {
@@ -33,17 +30,9 @@ fn probe_tool(g: &mut Lcg) -> ToolGeom {
         flute_len: g.range(0.3, 6.0),
         // A neck narrower than the cutter is a band too (#852).
         shank_radius: radius * g.range(0.6, 3.0),
-        shank_len: if g.next() < 0.15 {
-            0.0
-        } else {
-            g.range(0.3, 20.0)
-        },
+        shank_len: if g.next() < 0.15 { 0.0 } else { g.range(0.3, 20.0) },
         holder_radius: radius * g.range(1.5, 12.0),
-        holder_len: if g.next() < 0.15 {
-            0.0
-        } else {
-            g.range(1.0, 30.0)
-        },
+        holder_len: if g.next() < 0.15 { 0.0 } else { g.range(1.0, 30.0) },
     }
 }
 
@@ -52,12 +41,7 @@ fn probe_job(g: &mut Lcg, kind: usize) -> (Job, Box<dyn Fn(f64) -> Point2>) {
     let tool = probe_tool(g);
     match kind {
         0 => {
-            let s = Stroke {
-                base: g.range(2.0, 6.0),
-                lobe: g.range(0.0, 0.8),
-                width: g.range(0.9, 2.5),
-                swell: g.range(0.0, 0.4),
-            };
+            let s = Stroke { base: g.range(2.0, 6.0), lobe: g.range(0.0, 0.8), width: g.range(0.9, 2.5), swell: g.range(0.0, 0.4) };
             let n = 12 + g.below(160);
             let depth = g.range(0.5, 4.0);
             let off = g.range(-0.4, 0.4);
@@ -74,62 +58,26 @@ fn probe_job(g: &mut Lcg, kind: usize) -> (Job, Box<dyn Fn(f64) -> Point2>) {
         }
         1 | 2 => {
             let (w, h) = (g.range(4.0, 20.0), g.range(1.0, 10.0));
-            let mut f = cube(
-                Point3::new(-50.0, -50.0, -2.0),
-                Point3::new(50.0, 50.0, 0.0),
-            )
-            .facets
-            .to_vec();
-            f.extend(
-                cube(
-                    Point3::new(-w / 2.0, -w / 2.0, 0.0),
-                    Point3::new(w / 2.0, w / 2.0, h),
-                )
-                .facets
-                .iter()
-                .cloned(),
-            );
+            let mut f = cube(Point3::new(-50.0, -50.0, -2.0), Point3::new(50.0, 50.0, 0.0)).facets.to_vec();
+            f.extend(cube(Point3::new(-w / 2.0, -w / 2.0, 0.0), Point3::new(w / 2.0, w / 2.0, h)).facets.iter().cloned());
             if kind == 2 {
                 let (w2, h2) = (w * g.range(0.3, 0.9), h + g.range(1.0, 6.0));
-                f.extend(
-                    cube(
-                        Point3::new(-w2 / 2.0, -w2 / 2.0, h),
-                        Point3::new(w2 / 2.0, w2 / 2.0, h2),
-                    )
-                    .facets
-                    .iter()
-                    .cloned(),
-                );
+                f.extend(cube(Point3::new(-w2 / 2.0, -w2 / 2.0, h), Point3::new(w2 / 2.0, w2 / 2.0, h2)).facets.iter().cloned());
             }
             let gap = g.range(-1.0, 4.0) + tool.radius;
             let top = h + g.range(-1.0, 3.0);
-            let job = Job {
-                model: f,
-                region: square(50.0),
-                stock: square(50.0),
-                top,
-                tool,
-                moves: Vec::new(),
-                mode: Mode::Area,
-            };
+            let job = Job { model: f, region: square(50.0), stock: square(50.0), top, tool, moves: Vec::new(), mode: Mode::Area };
             // A rounded square round the boss.
-            (
-                job,
-                Box::new(move |t| {
-                    let (c, s) = (t.cos(), t.sin());
-                    let k = (c.abs().powi(4) + s.abs().powi(4)).powf(0.25).max(1e-9);
-                    Point2::new((w / 2.0 + gap) * c / k, (w / 2.0 + gap) * s / k)
-                }),
-            )
+            (job, Box::new(move |t| {
+                let (c, s) = (t.cos(), t.sin());
+                let k = (c.abs().powi(4) + s.abs().powi(4)).powf(0.25).max(1e-9);
+                Point2::new((w / 2.0 + gap) * c / k, (w / 2.0 + gap) * s / k)
+            }))
         }
         _ => {
             // A plate with a wavy through hole: the pocket is the hole.
             let n = 12 + g.below(200);
-            let (r0, a, lobes) = (
-                g.range(3.0, 8.0),
-                g.range(0.0, 1.5),
-                (2 + g.below(5)) as f64,
-            );
+            let (r0, a, lobes) = (g.range(3.0, 8.0), g.range(0.0, 1.5), (2 + g.below(5)) as f64);
             let wall = move |t: f64| r0 + a * (lobes * t).sin();
             let hole = ring(n, wall);
             let mut f = Vec::with_capacity(8 * n);
@@ -148,15 +96,7 @@ fn probe_job(g: &mut Lcg, kind: usize) -> (Job, Box<dyn Fn(f64) -> Point2>) {
                 f.push(Triangle::new(p(ii, -3.0), p(ij, 0.0), p(ij, -3.0)));
             }
             let off = g.range(0.0, 1.5) + tool.radius;
-            let job = Job {
-                model: f,
-                region: region(vec![hole]),
-                stock: square(r0 + a + 7.0),
-                top: 0.0,
-                tool,
-                moves: Vec::new(),
-                mode: Mode::Area,
-            };
+            let job = Job { model: f, region: region(vec![hole]), stock: square(r0 + a + 7.0), top: 0.0, tool, moves: Vec::new(), mode: Mode::Area };
             (job, Box::new(move |t| at(wall(t) - off, t)))
         }
     }
@@ -179,9 +119,7 @@ fn probe_moves(g: &mut Lcg, guide: &dyn Fn(f64) -> Point2, top: f64) -> Vec<Move
     for l in 0..levels {
         let (za, zb) = (z0 - step * l as f64, z0 - step * (l + 1) as f64);
         match g.below(3) {
-            0 => v.extend(
-                (0..per).map(|k| Move::new(MoveKind::Feed, p(k, zb), p(k + 1, zb), Some(500.0))),
-            ),
+            0 => v.extend((0..per).map(|k| Move::new(MoveKind::Feed, p(k, zb), p(k + 1, zb), Some(500.0)))),
             1 => v.extend((0..per).map(|k| {
                 let z = |k: usize| za + (zb - za) * k as f64 / per as f64;
                 Move::new(MoveKind::Feed, p(k, z(k)), p(k + 1, z(k + 1)), Some(500.0))
@@ -223,10 +161,7 @@ fn probe_moves(g: &mut Lcg, guide: &dyn Fn(f64) -> Point2, top: f64) -> Vec<Move
 #[test]
 #[ignore = "probe: run on the base and the head and compare the printed lines"]
 fn probe_law_c_findings() {
-    let cases: usize = std::env::var("PROBE7121_CASES")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(120);
+    let cases: usize = std::env::var("PROBE7121_CASES").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
     let mut g = Lcg(0x7121);
     let (mut total, mut part, mut stock, mut with) = (0usize, 0usize, 0usize, 0usize);
     let t = std::time::Instant::now();
@@ -238,14 +173,8 @@ fn probe_law_c_findings() {
             job.mode = Mode::Boundary;
         }
         let (w, s) = job.law();
-        let p = w
-            .iter()
-            .filter(|w| matches!(w, Warning::ShankHit { part: true, .. }))
-            .count();
-        let st = w
-            .iter()
-            .filter(|w| matches!(w, Warning::ShankHit { part: false, .. }))
-            .count();
+        let p = w.iter().filter(|w| matches!(w, Warning::ShankHit { part: true, .. })).count();
+        let st = w.iter().filter(|w| matches!(w, Warning::ShankHit { part: false, .. })).count();
         total += w.len();
         part += p;
         stock += st;
@@ -258,8 +187,6 @@ fn probe_law_c_findings() {
             digest(&w)
         );
     }
-    println!(
-        "PROBE7121 total cases {cases} with-findings {with} findings {total} part {part} stock {stock} in {:?}",
-        t.elapsed()
-    );
+    println!("PROBE7121 total cases {cases} with-findings {with} findings {total} part {part} stock {stock} in {:?}", t.elapsed());
 }
+

@@ -105,18 +105,9 @@ pub fn judge(u: &Undersize, condition: &str) -> Result<f64, GenError> {
         o.check()?;
     }
     let radius = u.orbit.map_or(0.0, |o| o.radius);
-    let nums = [
-        u.cavity.0,
-        u.cavity.1,
-        u.electrode.0,
-        u.electrode.1,
-        u.gap,
-        u.undersize,
-    ];
+    let nums = [u.cavity.0, u.cavity.1, u.electrode.0, u.electrode.1, u.gap, u.undersize];
     if !nums.iter().all(|v| v.is_finite()) {
-        return Err(GenError::Invalid(format!(
-            "sinker {pass}: a size, gap or undersize is not a finite number"
-        )));
+        return Err(GenError::Invalid(format!("sinker {pass}: a size, gap or undersize is not a finite number")));
     }
     if !(u.cavity.0 > 0.0 && u.cavity.1 > 0.0) {
         return Err(GenError::Invalid(format!(
@@ -129,10 +120,7 @@ pub fn judge(u: &Undersize, condition: &str) -> Result<f64, GenError> {
             "sinker {pass}: condition {condition:?} states a negative gap or undersize"
         )));
     }
-    for (axis, c, e) in [
-        ("X", u.cavity.0, u.electrode.0),
-        ("Y", u.cavity.1, u.electrode.1),
-    ] {
+    for (axis, c, e) in [("X", u.cavity.0, u.electrode.0), ("Y", u.cavity.1, u.electrode.1)] {
         let burned = e + 2.0 * (u.gap + radius);
         if burned > c + SIZE_SLACK {
             return Err(GenError::Invalid(format!(
@@ -168,8 +156,7 @@ pub fn judge(u: &Undersize, condition: &str) -> Result<f64, GenError> {
     // Circular and planetary paths reach all four axes. A vector pattern
     // does so only in multiples of four; radius alone cannot certify its finish.
     if u.pass == SinkerPass::Finish
-        && u.orbit
-            .is_some_and(|o| o.kind == OrbitKind::Vector && !o.vectors.is_multiple_of(4))
+        && u.orbit.is_some_and(|o| o.kind == OrbitKind::Vector && !o.vectors.is_multiple_of(4))
     {
         return Err(GenError::Invalid(
             "sinker finish: the vector orbit leaves the cavity under size on a wall - use a multiple of four directions to reach all four walls".into(),
@@ -193,35 +180,18 @@ mod tests {
     use super::*;
 
     fn pair(pass: SinkerPass, e: f64, gap: f64, undersize: f64) -> Undersize {
-        Undersize {
-            pass,
-            cavity: (20.0, 12.0),
-            electrode: (e, e - 8.0),
-            gap,
-            undersize,
-            orbit: None,
-            outline: false,
-        }
+        Undersize { pass, cavity: (20.0, 12.0), electrode: (e, e - 8.0), gap, undersize, orbit: None, outline: false }
     }
 
     #[test]
     fn sinker_undersize_judges_rough_and_finish() {
         // Rough: 0.3 under per side, 0.1 gap - burns 19.6, leaves 0.2.
-        assert_eq!(
-            judge(&pair(SinkerPass::Rough, 19.4, 0.1, 0.3), "R").expect("rough"),
-            0.3
-        );
+        assert_eq!(judge(&pair(SinkerPass::Rough, 19.4, 0.1, 0.3), "R").expect("rough"), 0.3);
         // Finish: undersize equals the gap - burns exactly 20.
-        assert_eq!(
-            judge(&pair(SinkerPass::Finish, 19.96, 0.02, 0.02), "F").expect("finish"),
-            0.02
-        );
+        assert_eq!(judge(&pair(SinkerPass::Finish, 19.96, 0.02, 0.02), "F").expect("finish"), 0.02);
         // A finish whose condition undersizes more than it gaps: under size.
         let e = judge(&pair(SinkerPass::Finish, 19.9, 0.02, 0.05), "F").expect_err("under size");
-        assert!(
-            e.to_string().contains("leaves the cavity under size"),
-            "{e}"
-        );
+        assert!(e.to_string().contains("leaves the cavity under size"), "{e}");
         // A rough whose gap outburns its undersize: past the wall.
         let e = judge(&pair(SinkerPass::Rough, 19.8, 0.2, 0.1), "R").expect_err("overburn");
         assert!(e.to_string().contains("past size"), "{e}");
@@ -229,123 +199,56 @@ mod tests {
         let e = judge(&pair(SinkerPass::Rough, 19.0, 0.1, 0.3), "R").expect_err("wrong electrode");
         assert!(e.to_string().contains("undersizes its electrode"), "{e}");
         // No cavity stated.
-        let none = Undersize {
-            cavity: (0.0, 12.0),
-            ..pair(SinkerPass::Rough, 19.4, 0.1, 0.3)
-        };
+        let none = Undersize { cavity: (0.0, 12.0), ..pair(SinkerPass::Rough, 19.4, 0.1, 0.3) };
         assert!(judge(&none, "R").is_err());
         assert!(inverted(0.3, 0.3) && inverted(0.4, 0.3) && !inverted(0.02, 0.3));
     }
 
     #[test]
     fn sinker_undersize_counts_orbit_width_and_keeps_the_floor() {
-        let orbit = |radius| {
-            Some(Orbit {
-                kind: OrbitKind::Circular,
-                radius,
-                vectors: 4,
-                turns: 1,
-            })
-        };
-        let rough = Undersize {
-            orbit: orbit(0.05),
-            ..pair(SinkerPass::Rough, 19.4, 0.1, 0.3)
-        };
+        let orbit = |radius| Some(Orbit { kind: OrbitKind::Circular, radius, vectors: 4, turns: 1 });
+        let rough = Undersize { orbit: orbit(0.05), ..pair(SinkerPass::Rough, 19.4, 0.1, 0.3) };
         assert!((judge(&rough, "R").expect("rough") - 0.25).abs() < 1e-9);
-        let finish = Undersize {
-            orbit: orbit(0.03),
-            ..pair(SinkerPass::Finish, 19.9, 0.02, 0.05)
-        };
+        let finish = Undersize { orbit: orbit(0.03), ..pair(SinkerPass::Finish, 19.9, 0.02, 0.05) };
         assert!((judge(&finish, "F").expect("finish") - 0.02).abs() < 1e-9);
-        let overburn = Undersize {
-            orbit: orbit(0.21),
-            ..rough
-        };
-        let err = judge(&overburn, "R")
-            .expect_err("orbit overburn")
-            .to_string();
+        let overburn = Undersize { orbit: orbit(0.21), ..rough };
+        let err = judge(&overburn, "R").expect_err("orbit overburn").to_string();
         assert!(err.contains("orbit") && err.contains("past size"), "{err}");
     }
 
     #[test]
     fn sinker_undersize_judges_an_outline_on_its_extents() {
-        let body = |pass, e, gap, undersize| Undersize {
-            outline: true,
-            ..pair(pass, e, gap, undersize)
-        };
+        let body = |pass, e, gap, undersize| Undersize { outline: true, ..pair(pass, e, gap, undersize) };
         // The extents the condition calls for: judged as a face is.
-        assert_eq!(
-            judge(&body(SinkerPass::Rough, 19.4, 0.1, 0.3), "R").expect("rough"),
-            0.3
-        );
-        assert_eq!(
-            judge(&body(SinkerPass::Finish, 19.96, 0.02, 0.02), "F").expect("finish"),
-            0.02
-        );
+        assert_eq!(judge(&body(SinkerPass::Rough, 19.4, 0.1, 0.3), "R").expect("rough"), 0.3);
+        assert_eq!(judge(&body(SinkerPass::Finish, 19.96, 0.02, 0.02), "F").expect("finish"), 0.02);
         // An outline under the condition's extents (a sharp corner that
         // offset further than the undersize) is the right electrode: a
         // rectangular face that size is not.
-        assert_eq!(
-            judge(&body(SinkerPass::Rough, 19.2, 0.1, 0.3), "R").expect("a sharp-cornered rough"),
-            0.3
-        );
-        let e = judge(&pair(SinkerPass::Rough, 19.2, 0.1, 0.3), "R")
-            .expect_err("a face is held both ways");
+        assert_eq!(judge(&body(SinkerPass::Rough, 19.2, 0.1, 0.3), "R").expect("a sharp-cornered rough"), 0.3);
+        let e = judge(&pair(SinkerPass::Rough, 19.2, 0.1, 0.3), "R").expect_err("a face is held both ways");
         assert!(e.to_string().contains("undersizes its electrode"), "{e}");
         // An outline over them is the wrong electrode, by name.
-        let e = judge(&body(SinkerPass::Rough, 19.5, 0.04, 0.3), "R")
-            .expect_err("too large")
-            .to_string();
-        assert!(
-            e.contains("its outline spans at most 19.400 in X") && e.contains("spans 19.500"),
-            "{e}"
-        );
+        let e = judge(&body(SinkerPass::Rough, 19.5, 0.04, 0.3), "R").expect_err("too large").to_string();
+        assert!(e.contains("its outline spans at most 19.400 in X") && e.contains("spans 19.500"), "{e}");
         // The burn clauses hold for an outline as they stand.
         let e = judge(&body(SinkerPass::Rough, 19.8, 0.2, 0.1), "R").expect_err("overburn");
         assert!(e.to_string().contains("past size"), "{e}");
         let e = judge(&body(SinkerPass::Finish, 19.9, 0.02, 0.05), "F").expect_err("under size");
-        assert!(
-            e.to_string().contains("leaves the cavity under size"),
-            "{e}"
-        );
+        assert!(e.to_string().contains("leaves the cavity under size"), "{e}");
     }
 
     #[test]
     fn sinker_undersize_checks_orbit_before_judging_it() {
-        let circle = Orbit {
-            kind: OrbitKind::Circular,
-            radius: 0.05,
-            vectors: 4,
-            turns: 1,
-        };
+        let circle = Orbit { kind: OrbitKind::Circular, radius: 0.05, vectors: 4, turns: 1 };
         for orbit in [
-            Orbit {
-                radius: f64::NAN,
-                ..circle
-            },
-            Orbit {
-                radius: f64::INFINITY,
-                ..circle
-            },
-            Orbit {
-                radius: -0.1,
-                ..circle
-            },
-            Orbit {
-                kind: OrbitKind::Vector,
-                vectors: 0,
-                ..circle
-            },
-            Orbit {
-                kind: OrbitKind::Planetary,
-                turns: 99,
-                ..circle
-            },
+            Orbit { radius: f64::NAN, ..circle },
+            Orbit { radius: f64::INFINITY, ..circle },
+            Orbit { radius: -0.1, ..circle },
+            Orbit { kind: OrbitKind::Vector, vectors: 0, ..circle },
+            Orbit { kind: OrbitKind::Planetary, turns: 99, ..circle },
         ] {
-            let rough = Undersize {
-                orbit: Some(orbit),
-                ..pair(SinkerPass::Rough, 19.4, 0.1, 0.3)
-            };
+            let rough = Undersize { orbit: Some(orbit), ..pair(SinkerPass::Rough, 19.4, 0.1, 0.3) };
             let err = judge(&rough, "R").expect_err("bad orbit").to_string();
             assert!(err.contains("orbit"), "{err}");
         }

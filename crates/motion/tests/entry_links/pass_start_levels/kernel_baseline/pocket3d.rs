@@ -23,30 +23,12 @@ fn square(x0: f64, y0: f64, s: f64) -> Region {
 }
 
 fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| {
-        Point3::new(
-            [lo[0], hi[0]][i & 1],
-            [lo[1], hi[1]][(i >> 1) & 1],
-            [lo[2], hi[2]][(i >> 2) & 1],
-        )
-    };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
-    [
-        quad(4, 5, 7, 6),
-        quad(0, 2, 3, 1),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(1, 3, 7, 5),
-        quad(2, 0, 4, 6),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let v = |i: usize| Point3::new([lo[0], hi[0]][i & 1], [lo[1], hi[1]][(i >> 1) & 1], [lo[2], hi[2]][(i >> 2) & 1]);
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// A floor plate under the pocket and an island through every level.
@@ -90,18 +72,9 @@ fn kernel_baseline_pocket3d() {
     }
     cases.push(("zigzag".into(), params(Zigzag, Auto)));
     cases.push(("adaptive".into(), params(Adaptive, Auto)));
-    let two_levels = Pocket3DParams {
-        stepdown: 6.0,
-        entry: Entry3D::Helix,
-        ..params(Waterline, Auto)
-    };
+    let two_levels = Pocket3DParams { stepdown: 6.0, entry: Entry3D::Helix, ..params(Waterline, Auto) };
     cases.push(("waterline_helix_levels".into(), two_levels));
     for (case, p) in cases {
-        pin(
-            "pocket3d",
-            &case,
-            &pocket3d(&model(), &square(0.0, 0.0, 40.0), &p)
-                .unwrap_or_else(|e| panic!("{case}: {e}")),
-        );
+        pin("pocket3d", &case, &pocket3d(&model(), &square(0.0, 0.0, 40.0), &p).unwrap_or_else(|e| panic!("{case}: {e}")));
     }
 }

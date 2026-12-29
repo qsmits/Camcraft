@@ -38,16 +38,7 @@ fn on_circle(s: &Seed, start: f64) -> Result<(Point2, Point2), Refusal> {
 pub(super) fn entry_cut(s: &Seed, start: f64) -> Result<Cut, Refusal> {
     let (at, p0) = on_circle(s, start)?;
     let q = Point2::new(p0.x - (p0.y - at.y), p0.y + (p0.x - at.x));
-    Cut::new(
-        Curve::new(
-            vec![PlanePoint::flat(p0)?, PlanePoint::flat(q)?],
-            None,
-            false,
-            0,
-            Family::Row,
-        )?,
-        None,
-    )
+    Cut::new(Curve::new(vec![PlanePoint::flat(p0)?, PlanePoint::flat(q)?], None, false, 0, Family::Row)?, None)
 }
 
 /// The flat circle about S as a closed cut that ends where the helix meets it.
@@ -68,9 +59,7 @@ pub(super) fn flat_circle(s: &Seed, start: f64) -> Result<Cut, Refusal> {
 pub(super) fn centred(e: &Entry, at: Point2) -> Result<(), Refusal> {
     let off = |c: Point2| (c.x - at.x).hypot(c.y - at.y) > KERNEL_TOL;
     match e.arcs().iter().map(|a| a.centre()).find(|c| off(*c)) {
-        _ if e.kind() != EntryKind::Helix || e.arcs().is_empty() => {
-            Err(Refusal::new(Stage::Recipe, RECIPE_ENTRY_OFF_SEED).at(at))
-        }
+        _ if e.kind() != EntryKind::Helix || e.arcs().is_empty() => Err(Refusal::new(Stage::Recipe, RECIPE_ENTRY_OFF_SEED).at(at)),
         Some(c) => Err(Refusal::new(Stage::Recipe, RECIPE_ENTRY_OFF_SEED).at(c)),
         None => Ok(()),
     }
@@ -97,22 +86,13 @@ pub(super) fn load_cuts(
     let mut cleared = Cleared::new(bored, reach).ok_or_else(bad)?;
     let mut all: Option<LimitReading> = None;
     for (i, cut) in cuts.iter().enumerate() {
-        let r = c
-            .take(
-                Stage::Load,
-                load_limit(clearing, &cleared, input, std::slice::from_ref(cut))?,
-            )
-            .map_err(|e| e.of(&format!("row {}", i + 1)))?;
+        let r = c.take(Stage::Load, load_limit(clearing, &cleared, input, std::slice::from_ref(cut))?).map_err(|e| e.of(&format!("row {}", i + 1)))?;
         all = Some(match all {
             None => r,
             Some(a) => LimitReading {
                 step: a.step,
                 worst: a.worst.max(r.worst),
-                worst_at: if r.worst > a.worst {
-                    r.worst_at
-                } else {
-                    a.worst_at
-                },
+                worst_at: if r.worst > a.worst { r.worst_at } else { a.worst_at },
                 reads: a.reads.saturating_add(r.reads),
                 exempt: [a.exempt, r.exempt].concat(),
                 resolution: a.resolution.max(r.resolution),
@@ -131,24 +111,14 @@ fn link_cuts(circle: &Cut, fill: &Fill) -> Result<Vec<Cut>, Refusal> {
     match fill {
         Fill::Rings(g) => {
             for r in g.rings() {
-                let pts = r
-                    .pts()
-                    .iter()
-                    .map(|p| PlanePoint::flat(*p))
-                    .collect::<Result<Vec<_>, _>>()?;
-                out.push(Cut::new(
-                    Curve::new(pts, None, true, r.level(), Family::Ring)?,
-                    None,
-                )?);
+                let pts = r.pts().iter().map(|p| PlanePoint::flat(*p)).collect::<Result<Vec<_>, _>>()?;
+                out.push(Cut::new(Curve::new(pts, None, true, r.level(), Family::Ring)?, None)?);
             }
         }
         Fill::Rows(g) => {
             for r in g.rows() {
                 let pts = vec![PlanePoint::flat(r.from())?, PlanePoint::flat(r.to())?];
-                out.push(Cut::new(
-                    Curve::new(pts, None, false, r.index(), Family::Row)?,
-                    None,
-                )?);
+                out.push(Cut::new(Curve::new(pts, None, false, r.index(), Family::Row)?, None)?);
             }
         }
     }
@@ -157,16 +127,9 @@ fn link_cuts(circle: &Cut, fill: &Fill) -> Result<Vec<Cut>, Refusal> {
 
 /// The hop from the flat circle to the first cut and from each cut to the
 /// next, by the link stage. The lifts are counted in one note.
-pub(super) fn link_all(
-    clearing: &KernelRegion,
-    circle: &Cut,
-    fill: &Fill,
-    policy: LinkPolicy,
-    c: &mut Carry,
-) -> Result<Vec<Hop>, PocketRefusal> {
+pub(super) fn link_all(clearing: &KernelRegion, circle: &Cut, fill: &Fill, policy: LinkPolicy, c: &mut Carry) -> Result<Vec<Hop>, PocketRefusal> {
     let cuts = link_cuts(circle, fill)?;
-    let (mut tally, mut hops, mut stays) =
-        (LinkTally::default(), Vec::new(), Vec::<Vec<Point2>>::new());
+    let (mut tally, mut hops, mut stays) = (LinkTally::default(), Vec::new(), Vec::<Vec<Point2>>::new());
     for i in 1..cuts.len() {
         let level = Level::new(&cuts[..i], &cuts[i..]).with_links(&stays);
         let hop = LinkStage.link(&cuts[i - 1], &cuts[i], clearing, level, policy, &mut tally);
@@ -176,28 +139,15 @@ pub(super) fn link_all(
         hops.push(hop);
     }
     if tally.lifts() > 0 {
-        let why = tally
-            .by_reason()
-            .iter()
-            .map(|(r, n)| format!("{n} x {r}"))
-            .collect::<Vec<_>>()
-            .join("; ");
-        c.note(Note::new(
-            Stage::Link,
-            format!("{} of {} hop(s) lift: {why}", tally.lifts(), hops.len()),
-        )?);
+        let why = tally.by_reason().iter().map(|(r, n)| format!("{n} x {r}")).collect::<Vec<_>>().join("; ");
+        c.note(Note::new(Stage::Link, format!("{} of {} hop(s) lift: {why}", tally.lifts(), hops.len()))?);
     }
     Ok(hops)
 }
 
 /// The region that the rings swept: the tool-centre area, which the ring at level 0 bounds.
 pub(super) fn swept_of_rings(g: &LimitedRings) -> Result<Region, Refusal> {
-    let loops = g
-        .rings()
-        .iter()
-        .filter(|r| r.level() == 0)
-        .map(|r| Loop::new(r.pts().to_vec()).map_err(|_| bad()))
-        .collect::<Result<Vec<_>, _>>()?;
+    let loops = g.rings().iter().filter(|r| r.level() == 0).map(|r| Loop::new(r.pts().to_vec()).map_err(|_| bad())).collect::<Result<Vec<_>, _>>()?;
     Region::new(loops).map_err(|_| bad())
 }
 
@@ -215,11 +165,7 @@ pub(super) fn fit_laps(fin: &Finish, c: &mut Carry) -> Result<Vec<LapArcs>, Pock
         let lead_in = fit(&flat(lap.lead_in()), "the lead in")?;
         let round = fit(&flat(lap.lap()), "the lap")?;
         let lead_out = fit(lap.lead_out(), "the lead out")?;
-        arcs.push(LapArcs {
-            lead_in,
-            lap: round,
-            lead_out,
-        });
+        arcs.push(LapArcs { lead_in, lap: round, lead_out });
     }
     Ok(arcs)
 }

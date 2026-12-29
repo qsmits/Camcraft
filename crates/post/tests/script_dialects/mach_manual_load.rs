@@ -21,10 +21,7 @@ fn count(program: &str, line: &str) -> usize {
 }
 
 fn at(program: &str, line: &str) -> usize {
-    program
-        .lines()
-        .position(|l| l == line)
-        .unwrap_or_else(|| panic!("{line} missing:\n{program}"))
+    program.lines().position(|l| l == line).unwrap_or_else(|| panic!("{line} missing:\n{program}"))
 }
 
 const LOAD: &str = "(LOAD T4 DRILL BY HAND - NO TOOL CHANGE)";
@@ -55,16 +52,10 @@ fn mach3_and_mach4_manual_tool_gets_load_and_unload_stops_and_no_m6() {
         assert!(unload < at(&prog, "M30"), "{name}:\n{prog}");
 
         // Next changer tool comes after unload stop.
-        let changer = format!(
-            "{}PARAM SpindleSpeed 2000\nTOOL 7 ENDMILL\nPARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\nSECTION\nRapid 10000 10000 2000\nENDSECTION\n",
-            manual_drill()
-        );
+        let changer = format!("{}PARAM SpindleSpeed 2000\nTOOL 7 ENDMILL\nPARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\nSECTION\nRapid 10000 10000 2000\nENDSECTION\n", manual_drill());
         let next_prog = engine::run(cps, &m, &changer).expect("changer").program;
         assert_eq!(count(&next_prog, "T4 M6"), 0, "{name}:\n{next_prog}");
-        assert!(
-            at(&next_prog, UNLOAD) < at(&next_prog, "T7 M6"),
-            "{name}:\n{next_prog}"
-        );
+        assert!(at(&next_prog, UNLOAD) < at(&next_prog, "T7 M6"), "{name}:\n{next_prog}");
 
         // Unmarked tool still changes by M6.
         let unmarked = engine::run(cps, &m, DRILL).expect("unmarked").program;

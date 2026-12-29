@@ -76,11 +76,9 @@ impl HeightReference {
     /// Whether this reference reads the operation's own selection.
     #[must_use]
     pub fn is_selection(&self) -> bool {
-        matches!(
-            self,
-            HeightReference::TopOfSelection | HeightReference::BottomOfSelection
-        )
+        matches!(self, HeightReference::TopOfSelection | HeightReference::BottomOfSelection)
     }
+
 }
 
 impl core::fmt::Display for HeightReference {
@@ -113,10 +111,7 @@ impl Height {
     /// A height that stands on its own: the value is the world Z.
     #[must_use]
     pub fn fixed(z: f64) -> Self {
-        Height {
-            reference: HeightReference::Fixed,
-            offset: z,
-        }
+        Height { reference: HeightReference::Fixed, offset: z }
     }
 
     #[must_use]
@@ -208,10 +203,7 @@ impl RadialHeight {
     /// A radius that stands on its own: the value is the mm from the axis.
     #[must_use]
     pub fn absolute(r: f64) -> Self {
-        RadialHeight {
-            source: RadialSource::Absolute,
-            offset: r,
-        }
+        RadialHeight { source: RadialSource::Absolute, offset: r }
     }
 
     #[must_use]

@@ -76,11 +76,7 @@ fn run(stem: &str, stream: &str) -> engine::PostOutput {
     let machine = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine");
     let cps = read(&format!("assets/posts/{stem}.cps"));
     // #4569: Mazak refuses G84 until the control's tapping mode is stated.
-    let options = if stem == "mazak" {
-        json!({ "tapMode": "asynchronous" })
-    } else {
-        serde_json::Value::Null
-    };
+    let options = if stem == "mazak" { json!({ "tapMode": "asynchronous" }) } else { serde_json::Value::Null };
     engine::run_with(&cps, &machine, stream, &options).expect("post engine")
 }
 

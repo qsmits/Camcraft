@@ -9,11 +9,7 @@ use crate::types::PathControlMode;
 
 /// The walk of `path-tolerance`, against a required tolerance `required` (mm, finite, above 0).
 /// Each stretch of cutting under one path-control statement is judged once, at its first cut.
-pub(crate) fn rules_tolerance(
-    ctx: &Ctx<'_>,
-    required: f64,
-    out: &mut Vec<Finding>,
-) -> Result<(), Cancelled> {
+pub(crate) fn rules_tolerance(ctx: &Ctx<'_>, required: f64, out: &mut Vec<Finding>) -> Result<(), Cancelled> {
     let events = &ctx.prog.path_tolerances;
     let mut ev = 0usize;
     let mut judged: Option<Option<usize>> = None;
@@ -36,23 +32,14 @@ pub(crate) fn rules_tolerance(
         let event = active.and_then(|i| events.get(i));
         match event.map(|e| (e.line, e.mode)) {
             Some((_, PathControlMode::ExactStop)) => {}
-            Some((
-                line,
-                PathControlMode::Continuous {
-                    tolerance_mm: Some(t),
-                },
-            )) => {
+            Some((line, PathControlMode::Continuous { tolerance_mm: Some(t) })) => {
                 if !(t > 0.0 && t <= required + Z_EPS) {
-                    let what = format!(
-                        "blends corners by {t:.4} mm; the machine needs {required:.4} mm or tighter"
-                    );
+                    let what = format!("blends corners by {t:.4} mm; the machine needs {required:.4} mm or tighter");
                     out.push(ctx.finding(RuleId::PathTolerance, line, &what));
                 }
             }
             None | Some((_, PathControlMode::Continuous { tolerance_mm: None })) => {
-                let what = format!(
-                    "cuts with no path tolerance; the machine needs {required:.4} mm or tighter"
-                );
+                let what = format!("cuts with no path tolerance; the machine needs {required:.4} mm or tighter");
                 out.push(ctx.finding(RuleId::PathTolerance, r.line, &what));
             }
         }

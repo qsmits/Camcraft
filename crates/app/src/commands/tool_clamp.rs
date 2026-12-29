@@ -21,13 +21,7 @@ fn clamped(tool: &Tool, name: &str, model: &str, hi: f64) -> Option<(Tool, Strin
 }
 
 /// [`clamped`], with the word for where the speed comes from.
-fn clamped_from(
-    whose: &str,
-    tool: &Tool,
-    name: &str,
-    model: &str,
-    hi: f64,
-) -> Option<(Tool, String)> {
+fn clamped_from(whose: &str, tool: &Tool, name: &str, model: &str, hi: f64) -> Option<(Tool, String)> {
     let rpm = crate::posting::posted_rpm(tool);
     let top = hi.floor();
     if tool.turning.is_some() || !(rpm.is_finite() && top.is_finite() && top > 0.0 && rpm > top) {
@@ -69,11 +63,7 @@ impl AddTool {
         let (next, said) = clamped(&self.tool, &self.name, &m.model, m.spindle_max?)?;
         self.tool = next;
         self.clamp = Some(said.clone());
-        self.warning = crate::machine::spindle_range_warning(
-            &m,
-            &self.name,
-            crate::posting::posted_rpm(&self.tool),
-        );
+        self.warning = crate::machine::spindle_range_warning(&m, &self.name, crate::posting::posted_rpm(&self.tool));
         Some(said)
     }
 
@@ -95,26 +85,16 @@ mod tests {
     use super::*;
 
     fn em() -> Tool {
-        crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-0300-2FL")
-            .map(|(_, t)| t)
-            .expect("catalog entry")
+        crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0300-2FL").map(|(_, t)| t).expect("catalog entry")
     }
 
     #[test]
     fn a_speed_above_the_limit_is_held_and_the_feed_keeps_the_chip_load() {
         let (t, said) = clamped(&em(), "T", "M", 9000.0).expect("above the limit");
         assert_eq!((t.rpm, t.feed), (9000.0, 540.0), "{said}");
-        assert!(
-            said.contains("15000 rpm held to the M's 9000") && said.contains("900 -> 540"),
-            "{said}"
-        );
+        assert!(said.contains("15000 rpm held to the M's 9000") && said.contains("900 -> 540"), "{said}");
         // A fractional limit is floored: never above what the machine states.
-        assert_eq!(
-            clamped(&em(), "T", "M", 9000.7).map(|c| c.0.rpm),
-            Some(9000.0)
-        );
+        assert_eq!(clamped(&em(), "T", "M", 9000.7).map(|c| c.0.rpm), Some(9000.0));
     }
 
     #[test]
@@ -131,17 +111,10 @@ mod tests {
         // 5 rpm would round the 900 mm/min feed to 0.3: no clamp, the tool stays as stated.
         assert!(clamped(&em(), "T", "M", 5.0).is_none());
         let mut turning = em();
-        turning.turning = Some(camcraft_tools::turning_data::TurningData {
-            vc: 200.0,
-            feed_per_rev: 0.1,
-            max_rpm: None,
-        });
+        turning.turning = Some(camcraft_tools::turning_data::TurningData { vc: 200.0, feed_per_rev: 0.1, max_rpm: None });
         assert!(clamped(&turning, "T", "M", 9000.0).is_none());
         let mut torch = em();
         torch.kind = crate::tools::ToolKind::Torch;
-        assert!(
-            clamped(&torch, "T", "M", 9000.0).is_none(),
-            "a torch states no spindle speed"
-        );
+        assert!(clamped(&torch, "T", "M", 9000.0).is_none(), "a torch states no spindle speed");
     }
 }

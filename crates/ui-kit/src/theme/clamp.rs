@@ -41,9 +41,5 @@ pub const MENU_PAD_X: (f32, f32) = (0.0, 32.0);
 
 #[must_use]
 pub fn range(v: f32, lo_hi: (f32, f32)) -> f32 {
-    if v.is_finite() {
-        v.clamp(lo_hi.0, lo_hi.1)
-    } else {
-        lo_hi.0
-    }
+    if v.is_finite() { v.clamp(lo_hi.0, lo_hi.1) } else { lo_hi.0 }
 }

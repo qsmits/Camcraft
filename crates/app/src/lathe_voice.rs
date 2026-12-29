@@ -133,24 +133,14 @@ pub fn voice(params: &OpParams, path: &Toolpath, origin: [f64; 3]) -> LatheVoice
 /// tool. Rapids are free - the tool may come in from the side in air.
 fn off_centre(path: &Toolpath, origin: [f64; 3]) -> Option<String> {
     // A NaN is never on the axis: the comparison refuses it.
-    let off = |x: f64, y: f64| {
-        !((x - origin[0]).abs() <= SPINDLE_TOL && (y - origin[1]).abs() <= SPINDLE_TOL)
-    };
+    let off = |x: f64, y: f64| !((x - origin[0]).abs() <= SPINDLE_TOL && (y - origin[1]).abs() <= SPINDLE_TOL);
     // A pose that is not along +Z (a NaN included) is a tilted tool.
     let upright = |a: [f64; 3]| a[2] >= 1.0 - 1e-9;
-    if path
-        .moves
-        .iter()
-        .any(|m| m.axis.is_some_and(|a| !upright(a)))
-    {
+    if path.moves.iter().any(|m| m.axis.is_some_and(|a| !upright(a))) {
         return Some("a tilted drill (a cross hole, not along the spindle axis)".to_owned());
     }
     let at = |x: f64, y: f64| {
-        format!(
-            "a hole off the spindle axis (X{:.3} Y{:.3} from the work offset)",
-            x - origin[0],
-            y - origin[1]
-        )
+        format!("a hole off the spindle axis (X{:.3} Y{:.3} from the work offset)", x - origin[0], y - origin[1])
     };
     if let Some(c) = path.cycles.iter().find(|c| off(c.xy.x, c.xy.y)) {
         return Some(at(c.xy.x, c.xy.y));
@@ -217,8 +207,7 @@ pub(crate) fn at_post<'a>(
     script: Option<&str>,
 ) -> Result<(), String> {
     use crate::post::dialect::WorkVoice;
-    let voice =
-        crate::post::dialect::work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?;
+    let voice = crate::post::dialect::work_voice(cps).map_err(|e| format!("post engine: {}", e.shown()))?;
     if voice == WorkVoice::ToolSpindle {
         return Ok(());
     }
@@ -243,8 +232,7 @@ pub(crate) fn at_post<'a>(
             None | Some(LatheVoice::LiveTool) => continue,
             Some(LatheVoice::Refused(why)) => why,
             Some(LatheVoice::WorkSpindle) => {
-                let kind = model::operation_of(world, &e)
-                    .map_or_else(|| "turning".to_owned(), |op| op.params.kind().to_string());
+                let kind = model::operation_of(world, &e).map_or_else(|| "turning".to_owned(), |op| op.params.kind().to_string());
                 format!(
                     "a {kind} operation turns the work, and only a turning post may post it - an unstated script is \
                      not known to be one, and through a milling post it would come out as milling (a tool change, \
@@ -252,10 +240,7 @@ pub(crate) fn at_post<'a>(
                 )
             }
         };
-        let named = script.map_or_else(
-            || "the post script".to_owned(),
-            |s| format!("the post script {s}"),
-        );
+        let named = script.map_or_else(|| "the post script".to_owned(), |s| format!("the post script {s}"));
         return Err(format!(
             "{}: {why} ({named} does not state whether it is a milling or a turning post - it has no \
              `capabilities` line naming 1 or 2 - so on this setup's {} machine it posts only C-axis live-tool \
@@ -272,11 +257,7 @@ pub(crate) fn at_post<'a>(
 fn work_spindle_machine(world: &World, e: &Entity) -> Option<crate::machine::Kind> {
     let op = model::operation_of(world, e)?;
     let kind = crate::machine::kind_of_setup(world, op.setup.as_deref());
-    matches!(
-        kind,
-        crate::machine::Kind::Lathe | crate::machine::Kind::MillTurn
-    )
-    .then_some(kind)
+    matches!(kind, crate::machine::Kind::Lathe | crate::machine::Kind::MillTurn).then_some(kind)
 }
 
 #[cfg(test)]

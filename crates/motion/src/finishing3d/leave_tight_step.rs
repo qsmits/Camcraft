@@ -15,31 +15,13 @@ pub(super) type Side = (Point3, f64);
 /// all of them, where each one pushes (no side pulls the ball back). The
 /// largest such set is taken; `side` alone always is one.
 pub(super) fn out_of(c: Point3, side: Side, held: [Option<Side>; 2]) -> Point3 {
-    let sets: [&[Option<Side>]; 4] = [
-        &[Some(side), held[0], held[1]],
-        &[Some(side), held[0]],
-        &[Some(side), held[1]],
-        &[Some(side)],
-    ];
+    let sets: [&[Option<Side>]; 4] = [&[Some(side), held[0], held[1]], &[Some(side), held[0]], &[Some(side), held[1]], &[Some(side)]];
     for set in sets {
-        let Some(set) = set.iter().copied().collect::<Option<Vec<Side>>>() else {
-            continue;
-        };
+        let Some(set) = set.iter().copied().collect::<Option<Vec<Side>>>() else { continue };
         // The Gram matrix of the normals, and how far each side is off.
-        let mut m: Vec<Vec<f64>> = set
-            .iter()
-            .map(|(a, b)| {
-                set.iter()
-                    .map(|(o, _)| dot(*a, *o))
-                    .chain([b - dot(*a, c)])
-                    .collect()
-            })
-            .collect();
+        let mut m: Vec<Vec<f64>> = set.iter().map(|(a, b)| set.iter().map(|(o, _)| dot(*a, *o)).chain([b - dot(*a, c)]).collect()).collect();
         if let Some(push) = solve(&mut m).filter(|push| push.iter().all(|l| *l >= 0.0)) {
-            return set
-                .iter()
-                .zip(push)
-                .fold(c, |c, ((n, _), l)| along(c, *n, l));
+            return set.iter().zip(push).fold(c, |c, ((n, _), l)| along(c, *n, l));
         }
     }
     along(c, side.0, side.1 - dot(side.0, c))

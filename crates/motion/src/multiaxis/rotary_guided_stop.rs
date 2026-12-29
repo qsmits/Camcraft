@@ -79,9 +79,7 @@ pub(super) fn stop_at_steps(
     let n = rho.len().min(grid.len()).min(phi.len()).min(crossed.len());
     let over = |i: usize| crossed[i];
     // A crossing has no centre: it is no step and no height.
-    let rho: Vec<Option<f64>> = (0..n)
-        .map(|i| if over(i) { None } else { rho[i] })
-        .collect();
+    let rho: Vec<Option<f64>> = (0..n).map(|i| if over(i) { None } else { rho[i] }).collect();
     // The highest solid radius at or before, and at or after, each
     // station (a NaN radius reads as no height: it never lowers a side).
     let mut before = vec![f64::NEG_INFINITY; n];
@@ -99,70 +97,38 @@ pub(super) fn stop_at_steps(
     let (mut first, mut last) = (0usize, n);
     let (mut lo, mut hi): (Option<Stop>, Option<Stop>) = (None, None);
     for i in 0..n.saturating_sub(1) {
-        let (Some(a), Some(b)) = (rho[i], rho[i + 1]) else {
-            continue;
-        };
+        let (Some(a), Some(b)) = (rho[i], rho[i + 1]) else { continue };
         let h = (b - a).abs();
         // A NaN height is no step: it is kept, and the guard refuses it.
-        if h.is_nan()
-            || !steep(
-                r,
-                h,
-                travel(grid[i + 1] - grid[i], phi[i + 1] - phi[i], a, b),
-            )
-        {
+        if h.is_nan() || !steep(r, h, travel(grid[i + 1] - grid[i], phi[i + 1] - phi[i], a, b)) {
             continue;
         }
         let top = a.max(b);
         if b < a && after[i + 1] < top - r && i + 1 < last {
             last = i + 1;
-            hi = Some(Stop {
-                k,
-                v: grid[i],
-                h,
-                why: Why::Step,
-            });
+            hi = Some(Stop { k, v: grid[i], h, why: Why::Step });
         } else if a < b && before[i] < top - r && i + 1 > first {
             first = i + 1;
-            lo = Some(Stop {
-                k,
-                v: grid[i + 1],
-                h,
-                why: Why::Step,
-            });
+            lo = Some(Stop { k, v: grid[i + 1], h, why: Why::Step });
         }
     }
     // The ends of the row that hold only air and crossings: the first
     // crossing of each such end ends the pass there, when the pass
     // keeps a station before it (a row of crossings stays refused).
     let bare = |i: usize| over(i) || rho[i].is_none();
-    let tail = (0..n)
-        .rev()
-        .take_while(|&i| bare(i))
-        .filter(|&i| over(i))
-        .last();
+    let tail = (0..n).rev().take_while(|&i| bare(i)).filter(|&i| over(i)).last();
     if let Some(p) = tail.filter(|&p| p < last)
         && let Some(i) = (first..p).rev().find(|&i| rho[i].is_some())
     {
         last = p;
-        hi = Some(Stop {
-            k,
-            v: grid[i],
-            h: 0.0,
-            why: Why::Axis,
-        });
+        hi = Some(Stop { k, v: grid[i], h: 0.0, why: Why::Axis });
     }
     let head = (0..n).take_while(|&i| bare(i)).filter(|&i| over(i)).last();
     if let Some(p) = head.filter(|&p| p + 1 > first)
         && let Some(i) = (p + 1..last).find(|&i| rho[i].is_some())
     {
         first = p + 1;
-        lo = Some(Stop {
-            k,
-            v: grid[i],
-            h: 0.0,
-            why: Why::Axis,
-        });
+        lo = Some(Stop { k, v: grid[i], h: 0.0, why: Why::Axis });
     }
     (first..last.max(first), lo.into_iter().chain(hi).collect())
 }
@@ -197,12 +163,7 @@ pub(super) fn stop_at_flanks(
         && flank(i)
     {
         last = j + 1;
-        hi = Some(Stop {
-            k,
-            v: grid[j],
-            h: 0.0,
-            why: Why::Flank,
-        });
+        hi = Some(Stop { k, v: grid[j], h: 0.0, why: Why::Flank });
     }
     let mut lo = None;
     while let Some(i) = (first..last).find(|&i| solid(i))
@@ -211,12 +172,7 @@ pub(super) fn stop_at_flanks(
         && flank(i)
     {
         first = j;
-        lo = Some(Stop {
-            k,
-            v: grid[j],
-            h: 0.0,
-            why: Why::Flank,
-        });
+        lo = Some(Stop { k, v: grid[j], h: 0.0, why: Why::Flank });
     }
     // A flank stop replaces the stop it moved back from.
     if let Some(s) = lo {
@@ -266,12 +222,7 @@ pub(super) fn stop_at_shoulders(
     };
     // The wall's own top between stations `j` and `j + 1`: the higher
     // of the two - never a distant thicker feature of the row.
-    let wall_top = |j: usize| {
-        rho[j]
-            .into_iter()
-            .chain(rho[j + 1])
-            .fold(f64::NEG_INFINITY, f64::max)
-    };
+    let wall_top = |j: usize| rho[j].into_iter().chain(rho[j + 1]).fold(f64::NEG_INFINITY, f64::max);
     // A fall: the first wall past which the kept row never comes back,
     // with a low-side station on the flank beside it.
     let (_, after) = maxima(rho, first..last);
@@ -279,32 +230,16 @@ pub(super) fn stop_at_shoulders(
     if let Some(j) = (first..last.saturating_sub(1)).find(|&j| down(j) && beside(j + 1..last, j)) {
         last = j + 1;
         stops.retain(|t| t.v <= grid[j]);
-        stops.push(Stop {
-            k,
-            v: grid[j],
-            h: 0.0,
-            why: Why::Flank,
-        });
+        stops.push(Stop { k, v: grid[j], h: 0.0, why: Why::Flank });
     }
     // A rise: the last wall before which the kept row never came up,
     // with a low-side station on the flank beside it.
     let (before, _) = maxima(rho, first..last);
     let up = |j: usize| rho[j + 1].is_some() && before[j] < wall_top(j) - r;
-    if let Some(j) = (first..last.saturating_sub(1))
-        .rev()
-        .find(|&j| up(j) && beside(first..j + 1, j))
-    {
+    if let Some(j) = (first..last.saturating_sub(1)).rev().find(|&j| up(j) && beside(first..j + 1, j)) {
         first = j + 1;
         stops.retain(|t| t.v >= grid[j + 1]);
-        stops.insert(
-            0,
-            Stop {
-                k,
-                v: grid[j + 1],
-                h: 0.0,
-                why: Why::Flank,
-            },
-        );
+        stops.insert(0, Stop { k, v: grid[j + 1], h: 0.0, why: Why::Flank });
     }
     (first..last.max(first), stops)
 }
@@ -312,10 +247,7 @@ pub(super) fn stop_at_shoulders(
 /// The highest solid radius of the stations `keep` at or before, and at
 /// or after, each of them (`-inf` outside `keep`).
 fn maxima(rho: &[Option<f64>], keep: Range<usize>) -> (Vec<f64>, Vec<f64>) {
-    let (mut before, mut after) = (
-        vec![f64::NEG_INFINITY; rho.len()],
-        vec![f64::NEG_INFINITY; rho.len()],
-    );
+    let (mut before, mut after) = (vec![f64::NEG_INFINITY; rho.len()], vec![f64::NEG_INFINITY; rho.len()]);
     let mut m = f64::NEG_INFINITY;
     for i in keep.clone() {
         m = rho[i].map_or(m, |q| m.max(q));
@@ -336,9 +268,7 @@ pub(super) fn stop_notes(f: &Field<'_>, stops: &[Stop]) -> Vec<String> {
     let list = |why: Why| -> Option<(usize, f64, f64, String)> {
         let some: Vec<&Stop> = stops.iter().filter(|s| s.why == why).collect();
         let first = some.first()?;
-        let (lo, hi) = some
-            .iter()
-            .fold((first.v, first.v), |(a, b), s| (a.min(s.v), b.max(s.v)));
+        let (lo, hi) = some.iter().fold((first.v, first.v), |(a, b), s| (a.min(s.v), b.max(s.v)));
         let each: Vec<String> = some
             .iter()
             .take(SHOWN)
@@ -348,11 +278,7 @@ pub(super) fn stop_notes(f: &Field<'_>, stops: &[Stop]) -> Vec<String> {
             })
             .collect();
         let more = some.len().saturating_sub(SHOWN);
-        let more = if more > 0 {
-            format!(", and {more} more")
-        } else {
-            String::new()
-        };
+        let more = if more > 0 { format!(", and {more} more") } else { String::new() };
         Some((some.len(), lo, hi, format!("{}{more}", each.join(", "))))
     };
     let mut out = Vec::new();

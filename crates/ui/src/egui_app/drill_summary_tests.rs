@@ -11,38 +11,30 @@ use camcraft_app::commands::{AddTool, CreateOperation};
 use camcraft_app::model;
 use camcraft_app::operation::{self, KindInfo, OpParams, SrcRef};
 
-use super::kind;
 use crate::egui_app::dialog_tests::{face, page};
+use crate::frame_cache::drill_tip_cache::{TipInput, lines, tip_summary};
 use crate::egui_app::holes_page::summary;
 use crate::egui_app::op_tabs::SEC_GEO;
 use crate::egui_app::test_harness::Harness;
-use crate::frame_cache::drill_tip_cache::{TipInput, lines, tip_summary};
 use crate::state::{CommandKind, State, UiTarget};
+use super::kind;
 
 const PART: &str = "hole_on_pocket_wall";
 
 fn drill_page() -> Harness<'static, State> {
     let mut st = State::new();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/hole_on_pocket_wall.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/hole_on_pocket_wall.step");
     st.pending.push_back(CommandKind::ImportFile(path));
     st.settle();
     for (name, tool) in camcraft_app::tools::catalog() {
-        st.history.execute(
-            &st.world,
-            AddTool::new(&st.world, name, tool).expect("tool"),
-        );
+        st.history.execute(&st.world, AddTool::new(&st.world, name, tool).expect("tool"));
     }
-    let tool = operation::tool_gate::fitting_tools(&st.world, &KindInfo::ALL[kind("Drill")])
-        .into_iter()
-        .find(|t| t == "DR-0600")
-        .expect("DR-0600 fits a drill");
+    let tool = operation::tool_gate::fitting_tools(&st.world, &KindInfo::ALL[kind("Drill")]).into_iter().find(|t| t == "DR-0600").expect("DR-0600 fits a drill");
     let mut params = crate::operations::retype(&face(), kind("Drill"));
     if let OpParams::Drill { holes, .. } = &mut params {
         holes.clear();
     }
-    let op = CreateOperation::new(&st.world, "Op", &tool, SrcRef::Entity(PART.into()), params)
-        .expect("operation");
+    let op = CreateOperation::new(&st.world, "Op", &tool, SrcRef::Entity(PART.into()), params).expect("operation");
     st.history.execute(&st.world, op);
     st.pending.push_back(CommandKind::Select(Some("Op".into())));
     st.drain_actions();
@@ -70,19 +62,9 @@ fn evidence(h: &mut Harness<'static, State>, name: &str) {
 fn an_empty_drill_shows_a_zero_count_and_one_detect_holes_beside_it() {
     let mut h = drill_page();
     evidence(&mut h, "empty");
-    assert!(
-        h.query_by_label(&summary::count_text(0)).is_some(),
-        "count of an empty list"
-    );
-    assert_eq!(
-        h.query_all_by_label("Detect holes").count(),
-        1,
-        "one Detect holes"
-    );
-    assert!(
-        h.query_by_label_contains("Deepest tip Z").is_none(),
-        "no summary without holes"
-    );
+    assert!(h.query_by_label(&summary::count_text(0)).is_some(), "count of an empty list");
+    assert_eq!(h.query_all_by_label("Detect holes").count(), 1, "one Detect holes");
+    assert!(h.query_by_label_contains("Deepest tip Z").is_none(), "no summary without holes");
 }
 
 /// The walk of 22 Dec: a hole kind's Geometry is its holes; the model-pick
@@ -91,51 +73,20 @@ fn an_empty_drill_shows_a_zero_count_and_one_detect_holes_beside_it() {
 #[test]
 fn a_drill_geometry_shows_its_holes_not_the_model_pick_rows() {
     let h = drill_page();
-    assert!(
-        h.query_by_label("Detect holes").is_some(),
-        "the holes are on the page"
-    );
-    assert!(
-        h.query_by_label("Click selects:").is_none(),
-        "no model-pick selector"
-    );
-    assert!(
-        h.query_by_label(crate::egui_app::boundary::NOT_USED)
-            .is_none(),
-        "no boundary line"
-    );
-    assert!(
-        h.query_by_label_contains("Whole stock contour").is_none()
-            && h.query_by_label_contains("the first pick replaces")
-                .is_none()
-    );
+    assert!(h.query_by_label("Detect holes").is_some(), "the holes are on the page");
+    assert!(h.query_by_label("Click selects:").is_none(), "no model-pick selector");
+    assert!(h.query_by_label(crate::egui_app::boundary::NOT_USED).is_none(), "no boundary line");
+    assert!(h.query_by_label_contains("Whole stock contour").is_none() && h.query_by_label_contains("the first pick replaces").is_none());
     let rows = crate::egui_app::issues_card::rows::collect(h.state());
-    assert!(
-        !rows
-            .iter()
-            .any(|r| r.cause.contains("boundary settings do not apply")),
-        "no boundary note"
-    );
+    assert!(!rows.iter().any(|r| r.cause.contains("boundary settings do not apply")), "no boundary note");
 }
 
-fn draft(
-    h: &mut Harness<'static, State>,
-) -> (
-    Vec<camcraft_app::drilling::Hole>,
-    camcraft_app::schema::Operation,
-) {
+fn draft(h: &mut Harness<'static, State>) -> (Vec<camcraft_app::drilling::Hole>, camcraft_app::schema::Operation) {
     let st = h.state();
-    let op = model::find_by_name(&st.world, "Op")
-        .and_then(|e| model::operation_of(&st.world, &e))
-        .expect("Op");
+    let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
     // The page draws the draft, so the draft is what the summary reads.
-    let op = camcraft_app::schema::Operation {
-        params: st.op_ui.params.clone(),
-        ..op
-    };
-    let OpParams::Drill { holes, .. } = &op.params else {
-        panic!("a drill")
-    };
+    let op = camcraft_app::schema::Operation { params: st.op_ui.params.clone(), ..op };
+    let OpParams::Drill { holes, .. } = &op.params else { panic!("a drill") };
     (holes.clone(), op)
 }
 
@@ -148,38 +99,14 @@ fn detect_fills_the_count_and_the_summary_tip_is_the_posted_one() {
     h.run();
     evidence(&mut h, "detected");
     let (holes, op) = draft(&mut h);
-    assert!(
-        !holes.is_empty(),
-        "the part has a hole; status {:?}",
-        h.state().status
-    );
-    assert!(
-        h.query_by_label(&summary::count_text(holes.len()))
-            .is_some(),
-        "the count is the list length"
-    );
+    assert!(!holes.is_empty(), "the part has a hole; status {:?}", h.state().status);
+    assert!(h.query_by_label(&summary::count_text(holes.len())).is_some(), "the count is the list length");
     let st = h.state();
     let (path, _) = operation::generate(&st.world, &op, "Op").expect("the drill generates");
-    let note = path
-        .notes
-        .iter()
-        .find(|n| n.contains("the deepest to Z"))
-        .cloned()
-        .expect("the generator says its deepest tip");
-    let said = note
-        .rsplit("the deepest to Z")
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_owned();
-    assert!(
-        h.query_by_label(&format!("Deepest tip Z {said}")).is_some(),
-        "the page shows the posted tip Z {said}"
-    );
-    assert_eq!(
-        said, "-2.803",
-        "the public fixture, 6 mm 118 deg drill, 1 mm break-through from the full diameter"
-    );
+    let note = path.notes.iter().find(|n| n.contains("the deepest to Z")).cloned().expect("the generator says its deepest tip");
+    let said = note.rsplit("the deepest to Z").next().unwrap_or("").trim().to_owned();
+    assert!(h.query_by_label(&format!("Deepest tip Z {said}")).is_some(), "the page shows the posted tip Z {said}");
+    assert_eq!(said, "-2.803", "the public fixture, 6 mm 118 deg drill, 1 mm break-through from the full diameter");
 }
 
 /// The page after `edit` changed the draft of the fixture hole.
@@ -201,17 +128,7 @@ fn tip_line(h: &Harness<'static, State>, want: &str) -> Option<bool> {
 /// The draft's inputs, for a failure message.
 fn draft_of(h: &Harness<'static, State>) -> String {
     match &h.state().op_ui.params {
-        OpParams::Drill {
-            cycle,
-            bottom_z,
-            cross,
-            holes,
-            ..
-        } => format!(
-            "{cycle:?} {bottom_z:?} cross {} holes {}",
-            cross.len(),
-            holes.len()
-        ),
+        OpParams::Drill { cycle, bottom_z, cross, holes, .. } => format!("{cycle:?} {bottom_z:?} cross {} holes {}", cross.len(), holes.len()),
         _ => String::new(),
     }
 }
@@ -221,34 +138,13 @@ fn draft_of(h: &Harness<'static, State>) -> String {
 fn set_params(st: &mut State, edit: impl FnOnce(&mut OpParams)) {
     let mut params = st.op_ui.params.clone();
     edit(&mut params);
-    st.pending.push_back(CommandKind::DetectedHoles {
-        name: "Op".into(),
-        params,
-        notes: Vec::new(),
-        page: Box::default(),
-    });
+    st.pending.push_back(CommandKind::DetectedHoles { name: "Op".into(), params, notes: Vec::new(), page: Box::default() });
     st.drain_actions();
     st.sync_ops_ui();
 }
 
-fn drill_of(
-    p: &mut OpParams,
-) -> (
-    &mut Vec<camcraft_app::drilling::Hole>,
-    &mut camcraft_app::drilling::CycleChoice,
-    &mut Option<operation::Height>,
-    &mut Vec<camcraft_app::drilling::CrossHole>,
-) {
-    let OpParams::Drill {
-        holes,
-        cycle,
-        bottom_z,
-        cross,
-        ..
-    } = p
-    else {
-        panic!("a drill")
-    };
+fn drill_of(p: &mut OpParams) -> (&mut Vec<camcraft_app::drilling::Hole>, &mut camcraft_app::drilling::CycleChoice, &mut Option<operation::Height>, &mut Vec<camcraft_app::drilling::CrossHole>) {
+    let OpParams::Drill { holes, cycle, bottom_z, cross, .. } = p else { panic!("a drill") };
     (holes, cycle, bottom_z, cross)
 }
 
@@ -257,45 +153,22 @@ fn drill_of(
 #[test]
 fn the_page_shows_only_depths_the_program_cuts() {
     let h = shown(|_| {});
-    assert_eq!(
-        tip_line(&h, "Deepest tip Z -2.803"),
-        Some(true),
-        "the mill, Auto cycle"
-    );
-    let h = shown(|st| {
-        set_params(st, |p| {
-            *drill_of(p).1 = camcraft_app::drilling::CycleChoice::Spot
-        })
-    });
-    assert_eq!(
-        tip_line(&h, ""),
-        None,
-        "Spot stops at the entry dimple; {}",
-        draft_of(&h)
-    );
-    let h = shown(|st| {
-        set_params(st, |p| {
-            *drill_of(p).2 = Some(operation::Height::fixed(-4.0))
-        })
-    });
+    assert_eq!(tip_line(&h, "Deepest tip Z -2.803"), Some(true), "the mill, Auto cycle");
+    let h = shown(|st| set_params(st, |p| *drill_of(p).1 = camcraft_app::drilling::CycleChoice::Spot));
+    assert_eq!(tip_line(&h, ""), None, "Spot stops at the entry dimple; {}", draft_of(&h));
+    let h = shown(|st| set_params(st, |p| *drill_of(p).2 = Some(operation::Height::fixed(-4.0))));
     assert_eq!(tip_line(&h, ""), None, "a stated Bottom sets the depth");
     let h = shown(|st| {
         let load = camcraft_app::commands::LoadMachine::new(
             &st.world,
             "lathe.mch".to_owned(),
-            Some(camcraft_app::machine::Machine {
-                kind: Some("lathe".into()),
-                ..Default::default()
-            }),
+            Some(camcraft_app::machine::Machine { kind: Some("lathe".into()), ..Default::default() }),
         )
         .expect("lathe machine");
         st.history.execute(&st.world, load);
     });
     // #7909: the height rows claim no work offset on a lathe: world Z, said so.
-    assert!(
-        h.query_by_label("Deepest tip world Z -1.000").is_some(),
-        "a lathe measures to the tip"
-    );
+    assert!(h.query_by_label("Deepest tip world Z -1.000").is_some(), "a lathe measures to the tip");
     let radial = camcraft_app::drilling::CrossHole {
         origin: camcraft_app::geometry::Point3::new(0.0, 0.0, 0.0),
         dir: camcraft_app::geometry::Point3::new(1.0, 0.0, 0.0),
@@ -305,11 +178,7 @@ fn the_page_shows_only_depths_the_program_cuts() {
         through: false,
     };
     let h = shown(|st| set_params(st, |p| drill_of(p).3.push(radial)));
-    assert_eq!(
-        tip_line(&h, ""),
-        None,
-        "a mixed list is refused at generate, so no summary"
-    );
+    assert_eq!(tip_line(&h, ""), None, "a mixed list is refused at generate, so no summary");
     let h = shown(|st| {
         set_params(st, |p| {
             let mut deep = drill_of(p).0[0];
@@ -319,11 +188,7 @@ fn the_page_shows_only_depths_the_program_cuts() {
             drill_of(p).0.push(deep);
         })
     });
-    assert_eq!(
-        tip_line(&h, "Deepest tip Z -10.000"),
-        Some(true),
-        "the program drills the blind hole to its floor"
-    );
+    assert_eq!(tip_line(&h, "Deepest tip Z -10.000"), Some(true), "the program drills the blind hole to its floor");
 }
 
 /// The cache holds on a still frame and builds again when an input changes.
@@ -337,20 +202,10 @@ fn the_summary_is_built_once_for_a_still_page_and_again_when_an_input_changes() 
     for _ in 0..5 {
         h.run();
     }
-    assert_eq!(
-        h.state().frame_cache.drill_tip.builds(),
-        once,
-        "a still frame builds nothing"
-    );
-    set_params(h.state_mut(), |p| {
-        *drill_of(p).1 = camcraft_app::drilling::CycleChoice::Drill
-    });
+    assert_eq!(h.state().frame_cache.drill_tip.builds(), once, "a still frame builds nothing");
+    set_params(h.state_mut(), |p| *drill_of(p).1 = camcraft_app::drilling::CycleChoice::Drill);
     h.run();
-    assert_eq!(
-        h.state().frame_cache.drill_tip.builds(),
-        once + 1,
-        "a changed cycle builds once"
-    );
+    assert_eq!(h.state().frame_cache.drill_tip.builds(), once + 1, "a changed cycle builds once");
     h.run();
     assert_eq!(h.state().frame_cache.drill_tip.builds(), once + 1);
 }
@@ -360,173 +215,43 @@ fn the_summary_is_built_once_for_a_still_page_and_again_when_an_input_changes() 
 #[test]
 fn the_summary_is_refused_where_no_through_depth_is_known() {
     use camcraft_app::drilling::{BreakThroughFrom, CycleChoice, Hole};
-    let (_, tool) = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "DR-0600")
-        .expect("DR-0600");
-    let hole = |through: bool, floor: f64| Hole {
-        xy: camcraft_app::geo2d::Point2::new(0.0, 0.0),
-        radius: 3.0,
-        entry_z: 0.0,
-        floor_z: floor,
-        through,
-        stepped: false,
-    };
+    let (_, tool) = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").expect("DR-0600");
+    let hole = |through: bool, floor: f64| Hole { xy: camcraft_app::geo2d::Point2::new(0.0, 0.0), radius: 3.0, entry_z: 0.0, floor_z: floor, through, stepped: false };
     let from = BreakThroughFrom::FullDiameter;
-    let go = |holes: &[Hole],
-              bottom: bool,
-              lathe: bool,
-              t: Option<&camcraft_app::tools::Tool>,
-              run: Option<f64>,
-              f,
-              cycle| {
-        tip_summary(&TipInput {
-            holes,
-            cross_empty: true,
-            bottom_set: bottom,
-            lathe,
-            cycle,
-            tool: t,
-            break_through: run,
-            from: f,
-        })
+    let go = |holes: &[Hole], bottom: bool, lathe: bool, t: Option<&camcraft_app::tools::Tool>, run: Option<f64>, f, cycle| {
+        tip_summary(&TipInput { holes, cross_empty: true, bottom_set: bottom, lathe, cycle, tool: t, break_through: run, from: f })
     };
     let auto = CycleChoice::Auto;
     let through = [hole(true, 0.0)];
     let s = go(&through, false, false, Some(&tool), Some(1.0), from, auto).expect("through hole");
-    assert!(
-        (s.point - 1.803).abs() < 1e-3 && (s.tip_z + 2.803).abs() < 1e-3,
-        "{s:?}"
-    );
-    let tip = go(
-        &through,
-        false,
-        false,
-        Some(&tool),
-        Some(1.0),
-        BreakThroughFrom::Tip,
-        auto,
-    )
-    .expect("tip");
-    assert!(
-        tip.point.abs() < 1e-9 && (tip.tip_z + 1.0).abs() < 1e-9,
-        "{tip:?}"
-    );
-    assert_eq!(
-        go(&through, false, true, Some(&tool), Some(1.0), from, auto),
-        Some(tip),
-        "a lathe measures to the tip"
-    );
+    assert!((s.point - 1.803).abs() < 1e-3 && (s.tip_z + 2.803).abs() < 1e-3, "{s:?}");
+    let tip = go(&through, false, false, Some(&tool), Some(1.0), BreakThroughFrom::Tip, auto).expect("tip");
+    assert!(tip.point.abs() < 1e-9 && (tip.tip_z + 1.0).abs() < 1e-9, "{tip:?}");
+    assert_eq!(go(&through, false, true, Some(&tool), Some(1.0), from, auto), Some(tip), "a lathe measures to the tip");
     let stated = go(&through, false, true, Some(&tool), Some(5.0), from, auto).expect("a lathe");
-    assert!(
-        (stated.tip_z + 1.0).abs() < 1e-9,
-        "a lathe ignores a stated run (the generator refuses it): {stated:?}"
-    );
-    assert!(
-        go(&through, true, false, Some(&tool), None, from, auto).is_none(),
-        "a stated Bottom sets the depth"
-    );
-    assert!(
-        go(
-            &through,
-            false,
-            false,
-            Some(&tool),
-            None,
-            from,
-            CycleChoice::Spot
-        )
-        .is_none(),
-        "Spot stops at the entry dimple"
-    );
+    assert!((stated.tip_z + 1.0).abs() < 1e-9, "a lathe ignores a stated run (the generator refuses it): {stated:?}");
+    assert!(go(&through, true, false, Some(&tool), None, from, auto).is_none(), "a stated Bottom sets the depth");
+    assert!(go(&through, false, false, Some(&tool), None, from, CycleChoice::Spot).is_none(), "Spot stops at the entry dimple");
     // #897, #5776: so do Spot to a diameter and Auto with a chamfer mill.
     let to = CycleChoice::SpotTo { mouth_um: 4000 };
     for t in [Some(&tool), None] {
-        assert!(
-            go(&[hole(false, -5.0)], false, false, t, None, from, to).is_none(),
-            "the point sets the depth"
-        );
+        assert!(go(&[hole(false, -5.0)], false, false, t, None, from, to).is_none(), "the point sets the depth");
     }
-    let head = camcraft_app::tools::Tool {
-        kind: camcraft_app::tools::ToolKind::Taper,
-        tip_angle: 90.0,
-        ..tool.clone()
-    };
-    assert!(
-        go(&through, false, false, Some(&head), None, from, auto).is_none(),
-        "a chamfer mill spots on Auto"
-    );
-    let radial = tip_summary(&TipInput {
-        holes: &through,
-        cross_empty: false,
-        bottom_set: false,
-        lathe: false,
-        cycle: auto,
-        tool: Some(&tool),
-        break_through: None,
-        from,
-    });
+    let head = camcraft_app::tools::Tool { kind: camcraft_app::tools::ToolKind::Taper, tip_angle: 90.0, ..tool.clone() };
+    assert!(go(&through, false, false, Some(&head), None, from, auto).is_none(), "a chamfer mill spots on Auto");
+    let radial = tip_summary(&TipInput { holes: &through, cross_empty: false, bottom_set: false, lathe: false, cycle: auto, tool: Some(&tool), break_through: None, from });
     assert!(radial.is_none(), "a mixed list is refused at generate");
-    assert!(
-        go(&[], false, false, Some(&tool), None, from, auto).is_none(),
-        "an empty list"
-    );
-    assert!(
-        go(&through, false, false, None, None, from, auto).is_none(),
-        "a through hole with an unknown tool"
-    );
-    assert!(
-        go(
-            &[hole(true, f64::NAN)],
-            false,
-            false,
-            Some(&tool),
-            None,
-            from,
-            auto
-        )
-        .is_none(),
-        "a non-finite floor"
-    );
-    let nan = go(
-        &through,
-        false,
-        false,
-        Some(&tool),
-        Some(f64::NAN),
-        from,
-        auto,
-    )
-    .expect("a NaN run reads as none");
+    assert!(go(&[], false, false, Some(&tool), None, from, auto).is_none(), "an empty list");
+    assert!(go(&through, false, false, None, None, from, auto).is_none(), "a through hole with an unknown tool");
+    assert!(go(&[hole(true, f64::NAN)], false, false, Some(&tool), None, from, auto).is_none(), "a non-finite floor");
+    let nan = go(&through, false, false, Some(&tool), Some(f64::NAN), from, auto).expect("a NaN run reads as none");
     assert!(nan.tip_z.is_finite() && nan.run == 0.0, "{nan:?}");
     let two = [hole(true, -2.0), hole(true, -8.0)];
-    assert_eq!(
-        go(&two, false, false, Some(&tool), Some(1.0), from, auto).map(|s| s.floor_z),
-        Some(-8.0),
-        "the deepest hole"
-    );
+    assert_eq!(go(&two, false, false, Some(&tool), Some(1.0), from, auto).map(|s| s.floor_z), Some(-8.0), "the deepest hole");
     // Mixed: a through hole at -2 (tip -3.803) and a blind hole at -10: the program drills to -10.
-    let mixed = go(
-        &[hole(true, -2.0), hole(false, -10.0)],
-        false,
-        false,
-        Some(&tool),
-        Some(1.0),
-        from,
-        auto,
-    )
-    .expect("mixed");
-    assert!(
-        (mixed.tip_z + 10.0).abs() < 1e-9 && !mixed.through,
-        "{mixed:?}"
-    );
-    let blind_only = go(&[hole(false, -5.0)], false, false, None, None, from, auto)
-        .expect("a blind hole needs no tool");
+    let mixed = go(&[hole(true, -2.0), hole(false, -10.0)], false, false, Some(&tool), Some(1.0), from, auto).expect("mixed");
+    assert!((mixed.tip_z + 10.0).abs() < 1e-9 && !mixed.through, "{mixed:?}");
+    let blind_only = go(&[hole(false, -5.0)], false, false, None, None, from, auto).expect("a blind hole needs no tool");
     assert!((blind_only.tip_z + 5.0).abs() < 1e-9, "{blind_only:?}");
-    assert!(
-        lines(&mixed, camcraft_app::units::Unit::Millimeters, &Some)
-            .detail
-            .contains("blind"),
-        "the blind hole is said"
-    );
+    assert!(lines(&mixed, camcraft_app::units::Unit::Millimeters, &Some).detail.contains("blind"), "the blind hole is said");
 }

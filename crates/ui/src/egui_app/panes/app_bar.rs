@@ -15,18 +15,18 @@
 //! Provenance: our own host code over SolidCraft's public kit API (used
 //! with the maintainers' permission, decision 655); no vendor material.
 
-use camcraft_ui_kit::window_chrome::TitleBar;
 use egui::{Color32, Id, Pos2, Rect, Ui, Vec2, pos2};
 use solidcraft_ui_kit::app_bar::{self, AppBar, BarAction, BarButton, Handles, Pill, Report};
 use solidcraft_ui_kit::app_bar_items::{Layout, Placement, Zone};
+use camcraft_ui_kit::window_chrome::TitleBar;
 
 use crate::egui_app::icons::IconSet;
 use crate::egui_app::theme::{self, Tokens};
 use crate::egui_app::{browser_open, donate, home, settings_drop};
 use crate::state::State;
 
-use super::app_bar_controls;
 use super::app_bar_row::start_row;
+use super::app_bar_controls;
 use solidcraft_ui_kit::{Menu as KitMenu, MenuAnchor};
 
 use super::menu_bar::{MENU_GAP, MENU_PAD};
@@ -58,11 +58,7 @@ const FILE_TAIL: f32 = 12.0;
 /// right end as Donate, Feedback, Help, Settings (revD: Help, Settings
 /// at the edge). Built each frame; the bar saves nothing.
 fn kit_layout() -> Layout {
-    let at = |id: &str, zone, shown| Placement {
-        id: id.to_owned(),
-        zone,
-        shown,
-    };
+    let at = |id: &str, zone, shown| Placement { id: id.to_owned(), zone, shown };
     Layout {
         items: vec![
             at("home", Zone::Start, true),
@@ -91,14 +87,7 @@ const HANDLES: Handles<'static> = Handles {
 };
 
 const fn button<'a>(id: &'a str, icon: &'a str, tip: &'a str) -> BarButton<'a> {
-    BarButton {
-        id,
-        icon,
-        tip,
-        enabled: true,
-        narrow: false,
-        wide_only: false,
-    }
+    BarButton { id, icon, tip, enabled: true, narrow: false, wide_only: false }
 }
 
 /// The Donate link pill (#5547): a normal control, not a primary. It wears
@@ -163,11 +152,7 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
         quick: 0,
         help: button("help", "help", HELP),
         settings: button("settings", "settings", settings_drop::TIP),
-        report: Report {
-            label: FEEDBACK,
-            tip: FEEDBACK_TIP,
-            icon_only: true,
-        },
+        report: Report { label: FEEDBACK, tip: FEEDBACK_TIP, icon_only: true },
         pills,
         // The command search stands in the bar (key S).
         search: true,
@@ -222,9 +207,7 @@ pub fn app_bar(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
 /// "Settings". The ids are the kit's own (`ui.scope_id()` salts).
 fn name_kit_widgets(ui: &Ui) {
     let ctx = ui.ctx();
-    ctx.accesskit_node_builder(ui.scope_id().with(("ab", "file")), |b| {
-        b.set_label(FILE_MENU)
-    });
+    ctx.accesskit_node_builder(ui.scope_id().with(("ab", "file")), |b| b.set_label(FILE_MENU));
     ctx.accesskit_node_builder(ui.scope_id().with("sc_prefs_button"), |b| {
         b.set_role(egui::accesskit::Role::Button);
         b.set_label(settings_drop::SETTINGS);
@@ -248,8 +231,7 @@ fn help_popup_id(ui: &Ui) -> Id {
 
 /// Whether the bar's menu `id` is open: view state, kept for one context.
 fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(id.with("open")))
-        .unwrap_or(false)
+    ctx.data(|d| d.get_temp::<bool>(id.with("open"))).unwrap_or(false)
 }
 
 /// The File menu under the kit's File button, on the kit's menu popup
@@ -257,14 +239,7 @@ fn bar_menu_open(ctx: &egui::Context, id: Id) -> bool {
 /// menus. A press on the button toggles it.
 fn file_menu(ui: &Ui, state: &mut State, anchor: Rect, toggle: bool) {
     let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
-    bar_menu(
-        ui,
-        state,
-        file_popup_id(ui),
-        anchor,
-        toggle,
-        |rows, state| menu_items(rows, state, Menu::File, machine),
-    );
+    bar_menu(ui, state, file_popup_id(ui), anchor, toggle, |rows, state| menu_items(rows, state, Menu::File, machine));
 }
 
 /// The Help menu under the kit's Help button: the Tips window of #3030
@@ -278,29 +253,17 @@ fn help_menu(ui: &Ui, state: &mut State, bar: Rect, at: Option<f32>) {
             ui.ctx().data_mut(|d| d.insert_temp(key, x));
             x
         }
-        None => ui
-            .ctx()
-            .data(|d| d.get_temp::<f32>(key))
-            .unwrap_or(bar.right()),
+        None => ui.ctx().data(|d| d.get_temp::<f32>(key)).unwrap_or(bar.right()),
     };
     let anchor = Rect::from_min_max(pos2(x, bar.top()), pos2(x + 1.0, bar.bottom()));
-    bar_menu(ui, state, id, anchor, at.is_some(), |rows, _| {
-        help_items(rows)
-    });
+    bar_menu(ui, state, id, anchor, at.is_some(), |rows, _| help_items(rows));
 }
 
 /// One of the kit bar's menus (File, Help): the kit's popup at `anchor`
 /// while it is open, its pick run by `Rows::run`. `toggle` is the press of
 /// its button this frame; the popup closes on a pick, Escape or a press
 /// outside it.
-fn bar_menu(
-    ui: &Ui,
-    state: &mut State,
-    id: Id,
-    anchor: Rect,
-    toggle: bool,
-    build: impl FnOnce(&mut Rows, &State) -> Vec<solidcraft_ui_kit::Item>,
-) {
+fn bar_menu(ui: &Ui, state: &mut State, id: Id, anchor: Rect, toggle: bool, build: impl FnOnce(&mut Rows, &State) -> Vec<solidcraft_ui_kit::Item>) {
     let ctx = ui.ctx();
     let open = bar_menu_open(ctx, id) != toggle;
     ctx.data_mut(|d| d.insert_temp(id.with("open"), open));
@@ -319,13 +282,7 @@ fn bar_menu(
 
 /// Help > User guide: the guide in a browser tab.
 pub(super) fn open_guide(ui: &Ui, state: &State) {
-    browser_open::open(
-        ui,
-        state.browser_build,
-        "help-browser",
-        help_result_id(),
-        HELP_URL,
-    );
+    browser_open::open(ui, state.browser_build, "help-browser", help_result_id(), HELP_URL);
 }
 
 fn donate_hidden_id() -> Id {
@@ -334,8 +291,7 @@ fn donate_hidden_id() -> Id {
 
 /// The pill's × hides it until the next start: view state, no setting.
 fn donate_hidden(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(donate_hidden_id()))
-        .unwrap_or(false)
+    ctx.data(|d| d.get_temp::<bool>(donate_hidden_id())).unwrap_or(false)
 }
 
 fn hide_donate(ctx: &egui::Context) {
@@ -348,15 +304,9 @@ fn help_result_id() -> Id {
 
 /// The browser worker's answer for Help, as Donate reports its own.
 fn poll_help(ctx: &egui::Context, state: &mut State) {
-    let Some(result) = browser_open::take_result(ctx, help_result_id()) else {
-        return;
-    };
+    let Some(result) = browser_open::take_result(ctx, help_result_id()) else { return };
     if let Err(error) = result {
-        state.fail(
-            "Browser",
-            "Help: could not open the browser",
-            format!("{error}. Open {HELP_URL}"),
-        );
+        state.fail("Browser", "Help: could not open the browser", format!("{error}. Open {HELP_URL}"));
     } else {
         state.clear_reason("Browser");
     }
@@ -387,12 +337,7 @@ fn paint_mark(p: &egui::Painter, at: Pos2, logo: Option<&egui::TextureHandle>, a
     match logo {
         Some(t) => {
             let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-            p.image(
-                t.id(),
-                Rect::from_center_size(at, Vec2::splat(20.0)),
-                uv,
-                Color32::WHITE,
-            );
+            p.image(t.id(), Rect::from_center_size(at, Vec2::splat(20.0)), uv, Color32::WHITE);
         }
         None => {
             p.circle_filled(at, 8.0, accent);
@@ -412,28 +357,14 @@ mod donate_pill_tests {
     fn the_donate_pill_is_a_normal_control_that_reads_at_the_body_floor() {
         for t in [Tokens::DARK, Tokens::LIGHT] {
             let pill = donate_pill(&t, true);
-            assert_ne!(
-                pill.fill, t.accent,
-                "Donate must not wear the primary's accent fill"
-            );
-            assert_eq!(
-                pill.fill,
-                theme::app_bar(&t).open,
-                "Donate wears the bar's raised control shade"
-            );
+            assert_ne!(pill.fill, t.accent, "Donate must not wear the primary's accent fill");
+            assert_eq!(pill.fill, theme::app_bar(&t).open, "Donate wears the bar's raised control shade");
             let r = contrast::ratio(pill.ink, pill.fill);
-            assert!(
-                r >= contrast::BODY,
-                "the Donate label reads {r:.2}:1, under {}:1",
-                contrast::BODY
-            );
+            assert!(r >= contrast::BODY, "the Donate label reads {r:.2}:1, under {}:1", contrast::BODY);
             // The kit paints the pill label in the app bar text, not in `ink`
             // (#5546), so the painted pair is pinned too.
             let painted = contrast::ratio(theme::app_bar(&t).text, pill.fill);
-            assert!(
-                painted >= contrast::BODY,
-                "the painted Donate label reads {painted:.2}:1"
-            );
+            assert!(painted >= contrast::BODY, "the painted Donate label reads {painted:.2}:1");
         }
     }
 }

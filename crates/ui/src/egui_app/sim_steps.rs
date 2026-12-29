@@ -46,30 +46,12 @@ pub(crate) fn step_tip(next: bool, target: Option<&str>, held: bool) -> String {
 
 /// One step button (`next` or previous) and its key, as a glyph button
 /// of the playback card (#5506): the card puts Play between the two.
-pub(crate) fn op_step(
-    ui: &mut Ui,
-    sim: &mut Sim,
-    sc: &Script,
-    starts: &OpStarts,
-    held: bool,
-    next: bool,
-) {
-    let target = if next {
-        starts.next(sim.t)
-    } else {
-        starts.prev(sim.t)
-    };
+pub(crate) fn op_step(ui: &mut Ui, sim: &mut Sim, sc: &Script, starts: &OpStarts, held: bool, next: bool) {
+    let target = if next { starts.next(sim.t) } else { starts.prev(sim.t) };
     let typing = ui.memory(|m| m.focused().is_some());
-    let key =
-        !typing && ui.input(|i| i.key_pressed(if next { Key::PageDown } else { Key::PageUp }));
-    let (label, glyph) = if next {
-        (NEXT_OP, Glyph::Forward)
-    } else {
-        (PREV_OP, Glyph::Back)
-    };
-    let name = target
-        .and_then(|t| starts.op_at(t))
-        .and_then(|op| sc.op_name(op));
+    let key = !typing && ui.input(|i| i.key_pressed(if next { Key::PageDown } else { Key::PageUp }));
+    let (label, glyph) = if next { (NEXT_OP, Glyph::Forward) } else { (PREV_OP, Glyph::Back) };
+    let name = target.and_then(|t| starts.op_at(t)).and_then(|op| sc.op_name(op));
     let live = !held && target.is_some();
     let tip = step_tip(next, name, held);
     let clicked = glyphs::button(ui, glyph, label, &tip, live, false).clicked();
@@ -95,9 +77,7 @@ pub(crate) fn cached_op_starts(state: &mut State) -> Arc<OpStarts> {
     {
         return Arc::clone(starts);
     }
-    let starts = Arc::new(crate::frame_cost::time("ui/viewport.sim_op_starts", || {
-        OpStarts::of(&sc)
-    }));
+    let starts = Arc::new(crate::frame_cost::time("ui/viewport.sim_op_starts", || OpStarts::of(&sc)));
     state.sim_op_starts = Some((Arc::downgrade(&sc), Arc::clone(&starts)));
     starts
 }

@@ -3,16 +3,16 @@
 //! Provenance: our own keyboard tests over the shipping pages.
 
 use camcraft_app::operation::OpType;
-use egui::accesskit::Role;
 use egui::{Key, Vec2};
+use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 
 use super::{LEAVES, Leave, click_in_and_out};
 use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_PASSES};
 use crate::egui_app::test_harness::Harness;
 use crate::egui_app::tests::{ShellUi, shell_harness};
-use crate::state::CommandKind;
 use camcraft_app::operation::OpParams;
+use crate::state::CommandKind;
 use camcraft_app::units::Unit;
 
 type Page = Harness<'static, ShellUi>;
@@ -54,21 +54,12 @@ const STEPOVER: Number = Number {
 fn page(n: Number, stored: f64) -> Page {
     let mut h = shell_harness();
     h.set_size(Vec2::new(1280.0, 1600.0));
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::SetUnits(Unit::Inches));
+    h.state_mut().state.pending.push_back(CommandKind::SetUnits(Unit::Inches));
     h.run_steps(2);
     let s = &mut h.state_mut().state;
-    let (name, tool) = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(name, _)| *name == n.tool)
-        .expect("catalog tool");
+    let (name, tool) = camcraft_app::tools::catalog().into_iter().find(|(name, _)| *name == n.tool).expect("catalog tool");
     if camcraft_app::model::find_by_name(&s.world, name).is_none() {
-        s.history.execute(
-            &s.world,
-            camcraft_app::commands::AddTool::new(&s.world, name, tool).expect("tool"),
-        );
+        s.history.execute(&s.world, camcraft_app::commands::AddTool::new(&s.world, name, tool).expect("tool"));
     }
     crate::actions::add_operation_with(s, n.kind.ordinal(), name);
     s.drain_actions();
@@ -87,9 +78,7 @@ fn stored(h: &Page, n: Number) -> f64 {
 }
 
 fn typed(h: &mut Page, n: Number, text: &str) {
-    let field = |h: &Page, f: &dyn Fn(&egui_kittest::Node<'_>)| {
-        f(&h.get_by_role_and_label(Role::SpinButton, n.label))
-    };
+    let field = |h: &Page, f: &dyn Fn(&egui_kittest::Node<'_>)| f(&h.get_by_role_and_label(Role::SpinButton, n.label));
     field(h, &|n| n.scroll_to_me());
     h.run_steps(3);
     field(h, &|n| n.focus());
@@ -106,29 +95,15 @@ fn finer_is_stored(n: Number, from: f64, text: &str, want: f64, shown: &str) {
     let mut h = page(n, from);
     typed(&mut h, n, text);
     let got = stored(&h, n);
-    assert!(
-        (got - want).abs() < 1e-6,
-        "{}: typed {text}, stored {got}",
-        n.label
-    );
+    assert!((got - want).abs() < 1e-6, "{}: typed {text}, stored {got}", n.label);
     for leave in LEAVES {
         if !matches!(leave, Leave::ClickAway) {
             click_in_and_out(&mut h, n.label, 0, leave, "");
-            assert_eq!(
-                stored(&h, n).to_bits(),
-                got.to_bits(),
-                "{} {leave:?}",
-                n.label
-            );
+            assert_eq!(stored(&h, n).to_bits(), got.to_bits(), "{} {leave:?}", n.label);
         }
     }
     typed(&mut h, n, shown);
-    assert_eq!(
-        stored(&h, n).to_bits(),
-        got.to_bits(),
-        "{}: {shown} typed again",
-        n.label
-    );
+    assert_eq!(stored(&h, n).to_bits(), got.to_bits(), "{}: {shown} typed again", n.label);
 }
 
 #[test]
@@ -143,18 +118,10 @@ fn a_typed_inch_stepover_that_reads_as_the_stored_one_is_stored() {
 
 #[test]
 fn a_typed_inch_number_that_reads_differently_is_stored() {
-    for (n, from, text, want) in [
-        (PLUNGE, 25.4, "1.02", 25.908),
-        (STEPOVER, 1.27, "0.051", 1.2954),
-    ] {
+    for (n, from, text, want) in [(PLUNGE, 25.4, "1.02", 25.908), (STEPOVER, 1.27, "0.051", 1.2954)] {
         let mut h = page(n, from);
         typed(&mut h, n, text);
-        assert!(
-            (stored(&h, n) - want).abs() < 1e-6,
-            "{}: {}",
-            n.label,
-            stored(&h, n)
-        );
+        assert!((stored(&h, n) - want).abs() < 1e-6, "{}: {}", n.label, stored(&h, n));
     }
 }
 
@@ -164,12 +131,7 @@ fn an_untouched_inch_number_with_more_digits_than_shown_keeps_its_bits() {
         let mut h = page(n, from);
         for leave in [Leave::Tab, Leave::Enter, Leave::Escape] {
             click_in_and_out(&mut h, n.label, 0, leave, "");
-            assert_eq!(
-                stored(&h, n).to_bits(),
-                from.to_bits(),
-                "{} {leave:?}",
-                n.label
-            );
+            assert_eq!(stored(&h, n).to_bits(), from.to_bits(), "{} {leave:?}", n.label);
         }
     }
 }

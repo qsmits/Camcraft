@@ -46,10 +46,10 @@ use super::reach_points::{reach_points, reach_step};
 use super::rest::Rest;
 use super::types::{Mode, VerifyContext, Warning};
 use super::upright::is_upright;
+use left::Left;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use left::Left;
 
 /// Rim points of each of the two rings a band's disc is read on.
 const RIM: usize = 8;
@@ -60,12 +60,7 @@ const RIM: usize = 8;
 pub(super) fn kerf_bands(cx: &VerifyContext) -> Vec<(f64, f64, f64)> {
     let judged = super::Cutter::judged(cx.tool, cx.cutter);
     let r = cx.tool.radius;
-    judged
-        .shank_bands()
-        .into_iter()
-        .chain(judged.holder_bands())
-        .filter(|b| b.2 > 0.0 && b.1 > 0.0 && b.1 <= r)
-        .collect()
+    judged.shank_bands().into_iter().chain(judged.holder_bands()).filter(|b| b.2 > 0.0 && b.1 > 0.0 && b.1 <= r).collect()
 }
 
 /// (c4) See the module doc. `warns` - law (c)'s own list (#5381) -
@@ -98,27 +93,9 @@ pub(super) fn kerf_reach(
         if named.contains(&i) {
             continue; // law (c) or (c3) named it: one word per move
         }
-        let left = Left {
-            rest,
-            path,
-            cutter: &cutter,
-            at: i,
-            tol: cx.tightened(cx.gouge_tol),
-        };
-        if buried(
-            m,
-            cx,
-            &bands,
-            (chord_tol, step),
-            &|q, limit| left.stands(q, cx.stock_top_z, limit),
-            &|q| rest.in_stock(q),
-        ) {
-            warns.push(Warning::ShankHit {
-                at: i,
-                part: false,
-                point: None,
-                short_mm: 0.0,
-            });
+        let left = Left { rest, path, cutter: &cutter, at: i, tol: cx.tightened(cx.gouge_tol) };
+        if buried(m, cx, &bands, (chord_tol, step), &|q, limit| left.stands(q, cx.stock_top_z, limit), &|q| rest.in_stock(q)) {
+            warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
         }
         if rest.law_failed() {
             return;
@@ -149,11 +126,7 @@ pub(super) fn buried(
     in_stock: &dyn Fn(Point2) -> bool,
 ) -> bool {
     let (r, flute) = (cx.tool.radius, cx.tool.flute_len);
-    if bands.is_empty()
-        || m.kind == MoveKind::Rapid
-        || stands_down(cx)
-        || !(flute.is_finite() && flute > 0.0)
-    {
+    if bands.is_empty() || m.kind == MoveKind::Rapid || stands_down(cx) || !(flute.is_finite() && flute > 0.0) {
         return false;
     }
     // A leaning band's bottom: its foot on the axis, less its rim's dip
@@ -176,9 +149,7 @@ pub(super) fn buried(
     let tol = cx.tightened(cx.gouge_tol);
     // An arc is read along its own chords (module doc); point k ends chord k - 1.
     let chords = m.arc.map(|_| m.segments3(chord_tol));
-    let pts = chords
-        .as_deref()
-        .map_or_else(|| reach_points(m, chord_tol, step), arc_points);
+    let pts = chords.as_deref().map_or_else(|| reach_points(m, chord_tol, step), arc_points);
     pts.into_iter().enumerate().any(|(k, (p, z))| {
         let entry = |q: Point2| match chords.as_deref() {
             Some(c) => arc_entry_z(&c[..k.min(c.len())], q, r, z),
@@ -189,8 +160,7 @@ pub(super) fn buried(
             // Law (c)'s Z-window skip: no column stands above the stock top. A column that
             // ends under the band is not asked where it was first met.
             h0 < cx.stock_top_z
-                && disc(p, band_r.min(r - tol))
-                    .any(|q| in_stock(q) && stands(q, h0) && stands(q, (entry(q) + flute).max(h0)))
+                && disc(p, band_r.min(r - tol)).any(|q| in_stock(q) && stands(q, h0) && stands(q, (entry(q) + flute).max(h0)))
         })
     })
 }
@@ -199,19 +169,13 @@ pub(super) fn buried(
 /// tip's own Z there (`Move::segments3`: Z rides the sweep).
 fn arc_points(chords: &[(Point3, Point3)]) -> Vec<(Point2, f64)> {
     let at = |p: Point3| (Point2::new(p.x, p.y), p.z);
-    chords
-        .first()
-        .map(|&(a, _)| at(a))
-        .into_iter()
-        .chain(chords.iter().map(|&(_, b)| at(b)))
-        .collect()
+    chords.first().map(|&(a, _)| at(a)).into_iter().chain(chords.iter().map(|&(_, b)| at(b))).collect()
 }
 
 /// The points of an arc at their own heights, for a reading that must
 /// hold on a helix as well; none for a straight move.
 pub(super) fn arc_heights(m: &Move, chord_tol: f64) -> Vec<(Point2, f64)> {
-    m.arc
-        .map_or_else(Vec::new, |_| arc_points(&m.segments3(chord_tol)))
+    m.arc.map_or_else(Vec::new, |_| arc_points(&m.segments3(chord_tol)))
 }
 
 /// The tip's Z where q came within `r` of the tip for the stay it is in
@@ -239,11 +203,7 @@ fn plunge(m: &Move, tol: f64) -> bool {
 fn disc(c: Point2, d: f64) -> impl Iterator<Item = Point2> {
     let d = if d.is_finite() && d > 0.0 { d } else { 0.0 };
     std::iter::once(c).chain((0..2 * RIM).map(move |k| {
-        let (rad, t) = if k < RIM {
-            (d, k as f64)
-        } else {
-            (d / 2.0, (k - RIM) as f64 + 0.5)
-        };
+        let (rad, t) = if k < RIM { (d, k as f64) } else { (d / 2.0, (k - RIM) as f64 + 0.5) };
         let t = std::f64::consts::TAU * t / RIM as f64;
         Point2::new(c.x + rad * t.cos(), c.y + rad * t.sin())
     }))
@@ -266,9 +226,5 @@ fn entry_z(from: Point3, to: Point3, q: Point2, r: f64, z: f64) -> f64 {
         return z;
     }
     let ze = from.z + ((-b - disc.sqrt()) / a).clamp(0.0, 1.0) * (to.z - from.z);
-    if (ze - from.z).abs() <= (z - from.z).abs() {
-        ze
-    } else {
-        z
-    }
+    if (ze - from.z).abs() <= (z - from.z).abs() { ze } else { z }
 }

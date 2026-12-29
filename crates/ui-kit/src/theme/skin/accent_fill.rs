@@ -49,10 +49,7 @@ mod tests {
             let bar = app_bar(&t).text;
             assert!(ratio(on_accent(&t), fill) >= BODY, "on_accent on {fill:?}");
             assert!(ratio(bar, fill) >= BODY, "app bar text on {fill:?}");
-            assert!(
-                ratio(bar, fill.lerp_to_gamma(bar, 0.08)) >= BODY,
-                "app bar text on hovered {fill:?}"
-            );
+            assert!(ratio(bar, fill.lerp_to_gamma(bar, 0.08)) >= BODY, "app bar text on hovered {fill:?}");
         }
     }
 

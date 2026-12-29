@@ -26,38 +26,18 @@ fn at_width(width: f32) -> H {
 fn layout_window_folded_cards() {
     for width in [1366.0_f32, 1024.0] {
         let mut h = at_width(width);
-        let open: Vec<egui::Rect> = [Tab::Browser, Tab::Properties]
-            .iter()
-            .map(|t| leaf_rect(&h.state().dock, t).expect("open"))
-            .collect();
+        let open: Vec<egui::Rect> =
+            [Tab::Browser, Tab::Properties].iter().map(|t| leaf_rect(&h.state().dock, t).expect("open")).collect();
         fold_both(&mut h);
         let view = leaf_rect(&h.state().dock, &Tab::Viewport).expect("the view");
         for (tab, was) in [Tab::Browser, Tab::Properties].iter().zip(&open) {
             let strip = leaf_rect(&h.state().dock, tab).expect("the strip");
-            assert!(
-                near(strip.left_top(), was.left_top()),
-                "{width}: {} stays at its place {was:?}: {strip:?}",
-                tab.title()
-            );
-            assert!(
-                (strip.width() - was.width()).abs() < 2.0,
-                "{width}: {} keeps its width: {strip:?}",
-                tab.title()
-            );
-            assert!(
-                strip.height() < 40.0,
-                "{width}: {} is its header strip: {strip:?}",
-                tab.title()
-            );
-            assert!(
-                view.top() >= strip.bottom(),
-                "{width}: the view {view:?} starts below the strip {strip:?}"
-            );
+            assert!(near(strip.left_top(), was.left_top()), "{width}: {} stays at its place {was:?}: {strip:?}", tab.title());
+            assert!((strip.width() - was.width()).abs() < 2.0, "{width}: {} keeps its width: {strip:?}", tab.title());
+            assert!(strip.height() < 40.0, "{width}: {} is its header strip: {strip:?}", tab.title());
+            assert!(view.top() >= strip.bottom(), "{width}: the view {view:?} starts below the strip {strip:?}");
         }
-        assert!(
-            view.left() < open[0].left() + 1.0 && view.right() > open[1].right() - 1.0,
-            "{width}: the view takes the columns: {view:?}"
-        );
+        assert!(view.left() < open[0].left() + 1.0 && view.right() > open[1].right() - 1.0, "{width}: the view takes the columns: {view:?}");
     }
 }
 
@@ -72,10 +52,7 @@ fn layout_window_folded_card_same_place_every_time() {
         assert!(h.state_mut().dock.fold(&Tab::Properties));
         h.run_steps(4);
         let again = leaf_rect(&h.state().dock, &Tab::Properties).expect("the strip");
-        assert!(
-            near(again.left_top(), first.left_top()) && (again.width() - first.width()).abs() < 2.0,
-            "{first:?} then {again:?}"
-        );
+        assert!(near(again.left_top(), first.left_top()) && (again.width() - first.width()).abs() < 2.0, "{first:?} then {again:?}");
     }
 }
 
@@ -87,8 +64,5 @@ fn layout_window_folded_card_opens_at_its_place() {
     let at = arrow(&h, &Tab::Properties);
     click_at(&mut h, at);
     let back = leaf_rect(&h.state().dock, &Tab::Properties).expect("open again");
-    assert!(
-        near(back.left_top(), open.left_top()) && near(back.right_bottom(), open.right_bottom()),
-        "{open:?} then {back:?}"
-    );
+    assert!(near(back.left_top(), open.left_top()) && near(back.right_bottom(), open.right_bottom()), "{open:?} then {back:?}");
 }

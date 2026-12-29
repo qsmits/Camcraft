@@ -41,14 +41,14 @@ mod probe_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use plan::{THIN_PLAN_NOTE_PREFIX, plan_thin_aware};
+pub(crate) use policy::ThinWallPolicy;
+pub(crate) use stage0::ThinOutcome;
 #[cfg(test)]
 pub(crate) use audit::audit_passes;
 #[cfg(test)]
 pub(crate) use features::{detect_thin_features, support_cap};
-pub(crate) use plan::{THIN_PLAN_NOTE_PREFIX, plan_thin_aware};
-pub(crate) use policy::ThinWallPolicy;
 #[cfg(test)]
 pub(crate) use policy::section_feed_scale;
-pub(crate) use stage0::ThinOutcome;
 #[cfg(test)]
 pub(crate) use wall_map::WallMap;

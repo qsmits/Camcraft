@@ -50,18 +50,12 @@ type Top<'a> = &'a dyn Fn(Point2, f64) -> f64;
 /// than `step`. `None` when the move cannot be marched (fail closed).
 fn stations(m: &Move, step: f64, chord_tol: f64) -> Option<Vec<(Point2, f64)>> {
     let chords = m.chords(chord_tol);
-    let total: f64 = chords
-        .iter()
-        .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
-        .sum();
+    let total: f64 = chords.iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
     if !total.is_finite() {
         return None;
     }
     if total <= 0.0 {
-        return Some(vec![(
-            Point2::new(m.from.x, m.from.y),
-            m.from.z.min(m.to.z),
-        )]);
+        return Some(vec![(Point2::new(m.from.x, m.from.y), m.from.z.min(m.to.z))]);
     }
     if total / step > MAX_STATIONS as f64 {
         return None;
@@ -83,13 +77,7 @@ fn stations(m: &Move, step: f64, chord_tol: f64) -> Option<Vec<(Point2, f64)>> {
 }
 
 /// Every conviction of the module law on `path`, read through `top`.
-fn convictions(
-    path: &Toolpath,
-    cutter: &Cutter,
-    z_tol: f64,
-    chord_tol: f64,
-    top: Top<'_>,
-) -> Vec<Warning> {
+fn convictions(path: &Toolpath, cutter: &Cutter, z_tol: f64, chord_tol: f64, top: Top<'_>) -> Vec<Warning> {
     let ok = |v: f64| v.is_finite() && v > 0.0;
     let bands: Vec<(f64, f64, f64)> = cutter
         .shank_bands()
@@ -116,18 +104,9 @@ fn convictions(
         if z_moves && st.iter().any(|&(c, _)| over(top(c, head_r), low + z_tol)) {
             out.push(Warning::UndercutLift { at: i });
         }
-        let band_hit = st.iter().any(|&(c, z)| {
-            bands
-                .iter()
-                .any(|&(above, r, _)| over(top(c, r), z + above + z_tol))
-        });
+        let band_hit = st.iter().any(|&(c, z)| bands.iter().any(|&(above, r, _)| over(top(c, r), z + above + z_tol)));
         if band_hit {
-            out.push(Warning::ShankHit {
-                at: i,
-                part: false,
-                point: None,
-                short_mm: 0.0,
-            });
+            out.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
         }
     }
     out
@@ -147,28 +126,16 @@ fn disc_meets(region: &Region, c: Point2, r: f64) -> bool {
     let r2 = r.max(0.0) * r.max(0.0);
     region.loops().iter().any(|l| {
         let p = l.points();
-        p.iter()
-            .zip(p.iter().cycle().skip(1))
-            .any(|(&a, &b)| dist2_seg(c, a, b) <= r2)
+        p.iter().zip(p.iter().cycle().skip(1)).any(|(&a, &b)| dist2_seg(c, a, b) <= r2)
     })
 }
 
 /// Law (g) against the stock prism: a disc that reaches the stock's
 /// footprint has the stock top over it.
-pub(super) fn undercut_law(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    rest: &Rest,
-    cutter: &Cutter,
-    warns: &mut Vec<Warning>,
-) {
+pub(super) fn undercut_law(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutter: &Cutter, warns: &mut Vec<Warning>) {
     let stock = rest.cx().stock.unwrap_or(rest.cx().region);
     let top = |c: Point2, r: f64| {
-        if disc_meets(stock, c, r) {
-            cx.stock_top_z
-        } else {
-            f64::NEG_INFINITY
-        }
+        if disc_meets(stock, c, r) { cx.stock_top_z } else { f64::NEG_INFINITY }
     };
     for w in convictions(path, cutter, cx.z_tol, cx.gouge_tol, &top) {
         if !warns.contains(&w) {
@@ -185,20 +152,8 @@ pub(super) fn undercut_law(
 /// number, is unknown - the conviction stands. Convictions of any other
 /// law are untouched; the caller runs this for an undercut path only
 /// (`Mode::Undercut`, where the band law is this law's alone).
-pub fn acquit_undercut_by_prior(
-    path: &Toolpath,
-    cutter: &Cutter,
-    prior: &Columns<'_>,
-    z_tol: f64,
-    chord_tol: f64,
-    warns: &mut Vec<Warning>,
-) {
-    let ours = |w: &Warning| {
-        matches!(
-            w,
-            Warning::UndercutLift { .. } | Warning::ShankHit { part: false, .. }
-        )
-    };
+pub fn acquit_undercut_by_prior(path: &Toolpath, cutter: &Cutter, prior: &Columns<'_>, z_tol: f64, chord_tol: f64, warns: &mut Vec<Warning>) {
+    let ours = |w: &Warning| matches!(w, Warning::UndercutLift { .. } | Warning::ShankHit { part: false, .. });
     if !warns.iter().any(ours) {
         return;
     }
@@ -225,11 +180,7 @@ fn prior_top(dex: &Columns<'_>, q: Point2, r: f64) -> f64 {
     let mut top = f64::NEG_INFINITY;
     let mut read = |ix: usize, iy: usize| {
         let z = dex.top_at(ix, iy);
-        top = if z.is_nan() || top.is_nan() {
-            f64::NAN
-        } else {
-            top.max(z)
-        };
+        top = if z.is_nan() || top.is_nan() { f64::NAN } else { top.max(z) };
     };
     if let Some((ix, iy)) = dex.col(q) {
         read(ix, iy);

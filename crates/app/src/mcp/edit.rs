@@ -9,18 +9,16 @@
 #[path = "rest_patch.rs"]
 pub(super) mod rest_patch;
 
-use super::tools::{opt_str, req_str};
-use crate::commands::operation::params_patch;
 pub(super) use crate::commands::operation::params_patch::merge;
-use crate::commands::{
-    AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, HolderPick,
-};
+use super::tools::{opt_str, req_str};
+use crate::commands::{AddTool, CommandError, CreateOperation, DeleteOperation, EditOperationLinks, HolderPick};
 use crate::model;
 use crate::operation::{self, KindInfo, OpParams, SrcRef};
+use crate::commands::operation::params_patch;
 use crate::project;
-use crate::script::{Env, inventory};
+use crate::script::{inventory, Env};
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 fn cmd_err(e: CommandError) -> String {
     e.to_string()
@@ -38,9 +36,7 @@ pub(super) fn kind_index(name: &str) -> Result<usize, String> {
     let want = name.trim().to_ascii_lowercase();
     (0..KindInfo::ALL.len())
         .find(|&i| {
-            KindInfo::ALL
-                .get(i)
-                .is_some_and(|k| k.label.to_ascii_lowercase() == want)
+            KindInfo::ALL.get(i).is_some_and(|k| k.label.to_ascii_lowercase() == want)
                 || super::job::kind_defaults(i).0 == want
         })
         .ok_or_else(|| format!("unknown operation kind '{name}' - see list_operation_types"))
@@ -80,12 +76,7 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
             if d.get("holder").is_some_and(|h| !h.is_null()) {
                 return Err("bad tool definition: its \"holder\" reference is not read by add_tool - name the library holder in add_tool's own \"holder\" (set_tool_holder sets the gauge length and projection)".into());
             }
-            (
-                None,
-                project::tool_from_json(d)
-                    .map(super::tool_edit::settled)
-                    .map_err(|e| format!("bad tool definition: {e}"))?,
-            )
+            (None, project::tool_from_json(d).map(super::tool_edit::settled).map_err(|e| format!("bad tool definition: {e}"))?)
         }
         _ => return Err("give exactly one of \"catalog\" or \"definition\"".into()),
     };
@@ -101,17 +92,8 @@ pub(super) fn add_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         Some(h) => (HolderPick::Named(h.to_owned()), "stated"),
     };
     let mut cmd = AddTool::with_holder(env.session.world(), &name, tool, pick).map_err(cmd_err)?;
-    let clamp = if catalog.is_some() {
-        cmd.clamp_to_spindle(env.session.world())
-    } else {
-        None
-    };
-    let (number, holder, note, warning) = (
-        cmd.number(),
-        cmd.holder().map(str::to_owned),
-        cmd.note(),
-        cmd.warning(),
-    );
+    let clamp = if catalog.is_some() { cmd.clamp_to_spindle(env.session.world()) } else { None };
+    let (number, holder, note, warning) = (cmd.number(), cmd.holder().map(str::to_owned), cmd.note(), cmd.warning());
     env.session.execute(cmd);
     Ok(json!({
         "tool": name,
@@ -131,18 +113,13 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     // none: an absent or empty "tool" is no tool. A tool named anyway
     // goes to the command, which refuses it in its own words.
     let mounts = KindInfo::ALL.get(kind).is_none_or(|k| k.mounts_tool());
-    let tool = if mounts {
-        req_str(a, "tool")?
-    } else {
-        opt_str(a, "tool")?.unwrap_or("")
-    };
+    let tool = if mounts { req_str(a, "tool")? } else { opt_str(a, "tool")?.unwrap_or("") };
     let label = KindInfo::ALL.get(kind).map_or("Operation", |k| k.label);
     let name = match opt_str(a, "name")? {
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, as the UI quick-add's; a fully
         // taken range refuses instead of reusing a taken name.
-        None => operation::free_name(env.session.world(), label)
-            .ok_or_else(|| format!("no free name for {label}"))?,
+        None => operation::free_name(env.session.world(), label).ok_or_else(|| format!("no free name for {label}"))?,
     };
     let src = match opt_str(a, "source")? {
         // #8332: a turning kind takes the one part, as the ribbon's does.
@@ -155,33 +132,17 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     // explicit params patch below still wins. The two front ends state
     // their tool default here too: an agent names its tool, the ribbon
     // picks the newest that fits the kind.
-    if let Some(t) = model::find_by_name(env.session.world(), tool)
-        .and_then(|e| model::tool_of(env.session.world(), &e))
-    {
+    if let Some(t) = model::find_by_name(env.session.world(), tool).and_then(|e| model::tool_of(env.session.world(), &e)) {
         operation::seed_for_tool(env.session.world(), &mut params, &t);
     }
     operation::seed_condition(env.session.world(), tool, &mut params);
     // #6883: the patch is read and checked by the command's own door.
-    let cmd = CreateOperation::with_params_patch(
-        env.session.world(),
-        &name,
-        tool,
-        src,
-        params,
-        a.get("params"),
-    )
-    .map_err(cmd_err)?;
-    let after = opt_str(a, "after")?
-        .map(super::program_entry_tools::parse_after)
-        .transpose()?;
+    let cmd = CreateOperation::with_params_patch(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
+    let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
     // #5172: the command took the override; report it back.
-    if let Some(rpm) = a
-        .get("params")
-        .and_then(|p| p.get("spindle_rpm"))
-        .and_then(Value::as_f64)
-    {
+    if let Some(rpm) = a.get("params").and_then(|p| p.get("spindle_rpm")).and_then(Value::as_f64) {
         out["spindle_rpm"] = json!(rpm);
     }
     if let Some(act) = after {
@@ -194,17 +155,13 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
 pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     let key = find_op(env, name)?;
-    let after = opt_str(a, "after")?
-        .map(super::program_entry_tools::parse_after)
-        .transpose()?;
+    let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     let patch = a.get("params");
     if patch.is_none() && after.is_none() {
         return Err("\"params\" or \"after\" is required".into());
     }
-    let e = model::find_by_name(env.session.world(), &key)
-        .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(env.session.world(), &e)
-        .ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let pcmd = patch
         .map(|p| super::program_entry_tools::build_edit_patch(env, &op.params, name, &key, p))
         .transpose()?;
@@ -218,12 +175,7 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
         "after": updated.as_ref().map(|o| o.after),
     });
     // #6123: the same word as get_job (a refusal, `incomplete` with its count).
-    super::do_not_touch::put_status(
-        env.session.world(),
-        &e,
-        crate::operation::status_of(env.session.world(), &e),
-        &mut out,
-    );
+    super::do_not_touch::put_status(env.session.world(), &e, crate::operation::status_of(env.session.world(), &e), &mut out);
     clearance_warning(env, &key, &mut out);
     Ok(out)
 }
@@ -233,21 +185,9 @@ pub(super) fn edit_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Va
 /// as the answer's `warning` - the rapid law holds the post at Generate.
 /// #3631: a 2D Pocket whose tool fits nowhere in its region is said too.
 pub(super) fn clearance_warning(env: &Env, key: &str, out: &mut Value) {
-    let op = model::find_by_name(env.session.world(), key)
-        .and_then(|e| model::operation_of(env.session.world(), &e));
-    let clearance = op.and_then(|o| {
-        operation::clearance_in_stock_advice(
-            env.session.world(),
-            o.setup.as_deref(),
-            &o.src,
-            &o.params,
-            Some(key),
-        )
-    });
-    let said: Vec<String> = clearance
-        .into_iter()
-        .chain(operation::pocket_fit_advice(env.session.world(), key))
-        .collect();
+    let op = model::find_by_name(env.session.world(), key).and_then(|e| model::operation_of(env.session.world(), &e));
+    let clearance = op.and_then(|o| operation::clearance_in_stock_advice(env.session.world(), o.setup.as_deref(), &o.src, &o.params, Some(key)));
+    let said: Vec<String> = clearance.into_iter().chain(operation::pocket_fit_advice(env.session.world(), key)).collect();
     if !said.is_empty() {
         out["warning"] = json!(said.join("; "));
     }
@@ -265,8 +205,7 @@ pub(super) fn delete_operation(env: &mut Env, a: &Map<String, Value>) -> Result<
 pub(super) fn set_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "operation")?)?;
     let tool = req_str(a, "tool")?;
-    let cmd =
-        EditOperationLinks::new(env.session.world(), &key, Some(tool), None).map_err(cmd_err)?;
+    let cmd = EditOperationLinks::new(env.session.world(), &key, Some(tool), None).map_err(cmd_err)?;
     env.session.execute(cmd);
     let mut out = json!({ "operation": key, "tool": tool });
     clearance_warning(env, &key, &mut out);

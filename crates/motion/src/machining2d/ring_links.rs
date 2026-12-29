@@ -14,10 +14,10 @@ use crate::geometry::Point3;
 use crate::links::TOO_LONG;
 use crate::plunge_law;
 
-use super::PocketStrategy;
 use super::face::GenError;
 use super::levels::{Cert, Motion};
 use super::pass_start::StartSide;
+use super::PocketStrategy;
 
 /// How far (in tool radii) outside the stock a centre stands in air: its
 /// disc then cuts at most [`SWATH`] radii into the stock, as a centre
@@ -68,11 +68,7 @@ impl RingLinks {
             Some(s) if !s.is_empty() => Some(s.offset(AIR * tool_r)?),
             _ => None,
         };
-        Ok(Self {
-            air,
-            fixtures: fixtures.filter(|f| !f.is_empty()),
-            circular: None,
-        })
+        Ok(Self { air, fixtures: fixtures.filter(|f| !f.is_empty()), circular: None })
     }
 
     /// Does a centre at `q` stand in air (its disc mostly off the stock)?
@@ -102,10 +98,7 @@ pub(super) fn for_side(
 /// posted: an Adaptive plan that falls back to Offset rings posts rings,
 /// and the planner joined them by the same law (`level_order`).
 pub(super) fn rings(strategy: PocketStrategy) -> bool {
-    matches!(
-        strategy,
-        PocketStrategy::Waterline | PocketStrategy::OffsetRings
-    )
+    matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings)
 }
 
 impl Motion {
@@ -146,13 +139,9 @@ pub(super) fn link(
     let walk = match chord_proof(b, rl, cen, cuts, at, e, z, r) {
         Ok(()) => vec![at, e],
         Err(why) => {
-            let walks: Vec<&[Point2]> = cuts
-                .iter()
-                .flat_map(|c| c.iter().map(Vec::as_slice))
-                .collect();
+            let walks: Vec<&[Point2]> = cuts.iter().flat_map(|c| c.iter().map(Vec::as_slice)).collect();
             let ok = |p: Point2, q: Point2| {
-                chord_proof(b, rl, cen, cuts, p, q, z, r).is_ok()
-                    && !chord_full_width(b, rl, p, q, z, r)
+                chord_proof(b, rl, cen, cuts, p, q, z, r).is_ok() && !chord_full_width(b, rl, p, q, z, r)
             };
             let Some(via) = edge_route(at, e, cen.room(), SWATH * r, &walks, ok) else {
                 return Err(why);

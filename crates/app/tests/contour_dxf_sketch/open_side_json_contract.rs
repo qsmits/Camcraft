@@ -15,22 +15,13 @@ fn decode_side(side: &str) {
         "side": side,
         "reverse": false,
     }]);
-    let decoded = project::params_from_json(&stored).unwrap_or_else(|error| {
-        panic!("per-chain side '{side}' must decode through the project DTO: {error}")
-    });
+    let decoded = project::params_from_json(&stored)
+        .unwrap_or_else(|error| panic!("per-chain side '{side}' must decode through the project DTO: {error}"));
     let round_trip = project::params_to_json(&decoded);
-    assert_eq!(
-        round_trip["contour"]["chain_overrides"][0]["entity"],
-        json!("profile")
-    );
-    assert_eq!(
-        round_trip["contour"]["chain_overrides"][0]["chain"],
-        json!("00000000000000000000000000000001")
-    );
-    assert_eq!(
-        round_trip["contour"]["chain_overrides"][0]["side"],
-        json!(side)
-    );
+    assert_eq!(round_trip["contour"]["chain_overrides"][0]["entity"], json!("profile"));
+    assert_eq!(round_trip["contour"]["chain_overrides"][0]["chain"],
+        json!("00000000000000000000000000000001"));
+    assert_eq!(round_trip["contour"]["chain_overrides"][0]["side"], json!(side));
 }
 
 #[test]

@@ -52,9 +52,7 @@ pub(super) fn judge(
     drills: &crate::rest::DrillsAhead,
 ) -> Result<(), GenError> {
     let (diameter, pitch) = (tool.diameter, tool.pitch);
-    let core = super::tool_law::cutting_radius(tool)
-        .ok()
-        .filter(|c| *c > RIM && pitch.is_finite() && pitch > 0.0);
+    let core = super::tool_law::cutting_radius(tool).ok().filter(|c| *c > RIM && pitch.is_finite() && pitch > 0.0);
     for hole in holes {
         let Some(low) = lowest_in(path, hole) else {
             continue;
@@ -73,9 +71,7 @@ pub(super) fn judge(
             Ok(()) => {}
             Err(Shut::NothingAhead(raw)) => {
                 let stands = match raw {
-                    Some(z) => format!(
-                        "the stock stands at z {z:.3} inside it, above the tap's lowest point at z {low:.3}"
-                    ),
+                    Some(z) => format!("the stock stands at z {z:.3} inside it, above the tap's lowest point at z {low:.3}"),
                     None => "the setup has no stock to read it from".to_owned(),
                 };
                 return Err(GenError::Invalid(format!(

@@ -37,11 +37,7 @@ fn entry(ui: &mut Ui, state: &mut State, tip: &Tip) {
             }
             None => {}
         }
-        if ui
-            .ctx()
-            .data(|d| d.get_temp::<String>(id.with("error")))
-            .is_some()
-        {
+        if ui.ctx().data(|d| d.get_temp::<String>(id.with("error"))).is_some() {
             // #6300: the word here; the reason is a row of the Issues card.
             layout::list_row(ui, crate::status_reasons::word_line("Guide not opened"));
         }
@@ -56,39 +52,28 @@ pub(super) fn window(ctx: &egui::Context, state: &mut State) {
     }
     let _span = crate::frame_cost::span("ui/tips");
     // #5958: the kit's window; its body scrolls, its title row closes it.
-    let closed = super::kit_window::closable(
-        ctx,
-        egui::Id::unique("help-tips"),
-        ("help", "Tips"),
-        500.0,
-        |ui| {
-            match tips::all() {
-                Ok(tips) => {
-                    for tip in tips {
-                        ui.push_id(&tip.id, |ui| entry(ui, state, tip));
-                        ui.separator();
-                    }
-                }
-                Err(why) => {
-                    // The word here; the reason is a row of the Issues card.
-                    if state
-                        .issues_view
-                        .reasons
-                        .get("Tips")
-                        .is_none_or(|r| r != why)
-                    {
-                        state.fail("Tips", "Tips unavailable", why.to_string());
-                    }
-                    layout::list_row(ui, crate::status_reasons::word_line("Tips unavailable"));
+    let closed = super::kit_window::closable(ctx, egui::Id::unique("help-tips"), ("help", "Tips"), 500.0, |ui| {
+        match tips::all() {
+            Ok(tips) => {
+                for tip in tips {
+                    ui.push_id(&tip.id, |ui| entry(ui, state, tip));
+                    ui.separator();
                 }
             }
-            layout::list_row(
-                ui,
-                "This preference hides only the start-screen tip. Help > Tips stays available.",
-            );
-            preference(ui, state);
-        },
-    );
+            Err(why) => {
+                // The word here; the reason is a row of the Issues card.
+                if state.issues_view.reasons.get("Tips").is_none_or(|r| r != why) {
+                    state.fail("Tips", "Tips unavailable", why.to_string());
+                }
+                layout::list_row(ui, crate::status_reasons::word_line("Tips unavailable"));
+            }
+        }
+        layout::list_row(
+            ui,
+            "This preference hides only the start-screen tip. Help > Tips stays available.",
+        );
+        preference(ui, state);
+    });
     if closed {
         state.tips_open = false;
     }
@@ -164,8 +149,7 @@ pub(super) fn start_tip_text(state: &State, ctx: &egui::Context) -> Option<std::
     let text: Option<std::sync::Arc<str>> = match tips::all() {
         Ok([]) => None,
         Ok(all) => {
-            let tip =
-                all[(day % all.len() as u64) as usize].for_os(if mac { "macos" } else { "linux" });
+            let tip = all[(day % all.len() as u64) as usize].for_os(if mac { "macos" } else { "linux" });
             Some(format!("Tip of the day: {}. {}", tip.title, tip.text).into())
         }
         Err(why) => {

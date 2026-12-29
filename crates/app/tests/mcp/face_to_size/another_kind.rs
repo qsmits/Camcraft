@@ -7,10 +7,7 @@
 //! Gate map: in the `mcp` suite, under face_to_size (crates/app/tests/mcp.rs);
 //! covers app::open_feeds, app::commands (ChangeOperationKind).
 
-use camcraft_app::commands::{
-    AddTool, ChangeOperationKind, ChangeTool, EditOperationParams, FaceToSize, FaceToSizeSpec,
-    GenerateOperation, History, SetStock,
-};
+use camcraft_app::commands::{AddTool, ChangeOperationKind, ChangeTool, EditOperationParams, FaceToSize, FaceToSizeSpec, GenerateOperation, History, SetStock};
 use camcraft_app::model;
 use camcraft_app::open_feeds::{self, OpenFeeds, pair};
 use camcraft_app::operation::{Height, HeightReference, KindInfo, OpParams, seed_params};
@@ -20,62 +17,20 @@ use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
-const BOTH: OpenFeeds = OpenFeeds {
-    feed: true,
-    plunge_feed: true,
-};
+const BOTH: OpenFeeds = OpenFeeds { feed: true, plunge_feed: true };
 
 fn tool(feed: f64) -> Tool {
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-1000-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    Tool {
-        rpm: 2000.0,
-        feed,
-        cutting: Vec::new(),
-        ..tool
-    }
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
+    Tool { rpm: 2000.0, feed, cutting: Vec::new(), ..tool }
 }
 
 /// A face to size on T of F400, without feeds or with 1200 and 300.
 fn face(given: bool) -> (World, History) {
     let (world, mut h) = (new_world(), History::default());
-    h.execute(
-        &world,
-        AddTool::new(&world, "T", tool(400.0)).expect("tool"),
-    );
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 80.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
-    let (feed, plunge) = if given {
-        (Some(1200.0), Some(300.0))
-    } else {
-        (None, None)
-    };
-    let spec = FaceToSizeSpec::new(
-        Some("F".into()),
-        "T".into(),
-        None,
-        20.0,
-        19.0,
-        0.5,
-        6.0,
-        true,
-        feed,
-        plunge,
-    );
+    h.execute(&world, AddTool::new(&world, "T", tool(400.0)).expect("tool"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let (feed, plunge) = if given { (Some(1200.0), Some(300.0)) } else { (None, None) };
+    let spec = FaceToSizeSpec::new(Some("F".into()), "T".into(), None, 20.0, 19.0, 0.5, 6.0, true, feed, plunge);
     h.execute(&world, FaceToSize::new(&world, &spec).expect("face"));
     (world, h)
 }
@@ -83,28 +38,18 @@ fn face(given: bool) -> (World, History) {
 /// The operation as it is stored and as it runs, and its marks.
 fn op(world: &World) -> (Operation, Operation, OpenFeeds) {
     let e = model::find_by_name(world, "F").expect("F");
-    (
-        model::stored_operation_of(world, &e).expect("F"),
-        model::operation_of(world, &e).expect("F"),
-        open_feeds::of(world, &e),
-    )
+    (model::stored_operation_of(world, &e).expect("F"), model::operation_of(world, &e).expect("F"), open_feeds::of(world, &e))
 }
 
 fn kind(want: fn(&OpParams) -> bool) -> usize {
-    (0..KindInfo::ALL.len())
-        .find(|i| want(&seed_params(*i)))
-        .expect("the kind")
+    (0..KindInfo::ALL.len()).find(|i| want(&seed_params(*i))).expect("the kind")
 }
 
 /// The two documents have one operation, and it runs what it stores.
 fn same(both: &[(World, History); 2], what: &str) {
     let [ours, twin] = [op(&both[0].0), op(&both[1].0)];
     assert_eq!(ours, twin, "{what}");
-    assert_eq!(
-        (ours.2, &ours.0),
-        (OpenFeeds::default(), &ours.1),
-        "{what}: what is stored runs"
-    );
+    assert_eq!((ours.2, &ours.0), (OpenFeeds::default(), &ours.1), "{what}: what is stored runs");
 }
 
 #[test]
@@ -115,20 +60,10 @@ fn each_other_kind_is_the_operation_of_before() {
         let what = info.label;
         let mut both = [face(false), face(true)];
         let before = op(&both[0].0);
-        assert_eq!(
-            (before.2, pair(&before.1.params)),
-            (BOTH, Some((400.0, 100.0)))
-        );
-        let [ours, twin] = [&both[0].0, &both[1].0]
-            .map(|w| ChangeOperationKind::new(w, "F", i).map_err(|e| e.to_string()));
-        assert_eq!(
-            ours.as_ref().err(),
-            twin.as_ref().err(),
-            "{what}: the same refusal"
-        );
-        let (Ok(ours), Ok(twin)) = (ours, twin) else {
-            continue;
-        };
+        assert_eq!((before.2, pair(&before.1.params)), (BOTH, Some((400.0, 100.0))));
+        let [ours, twin] = [&both[0].0, &both[1].0].map(|w| ChangeOperationKind::new(w, "F", i).map_err(|e| e.to_string()));
+        assert_eq!(ours.as_ref().err(), twin.as_ref().err(), "{what}: the same refusal");
+        let (Ok(ours), Ok(twin)) = (ours, twin) else { continue };
         kinds.insert(info.label);
         both[0].1.execute(&both[0].0, ours);
         both[1].1.execute(&both[1].0, twin);
@@ -139,8 +74,7 @@ fn each_other_kind_is_the_operation_of_before() {
             h.execute(w, ChangeTool::new(w, "T", tool(60.0)).expect("edit"));
         }
         same(&both, &format!("{what}: another feed of the tool"));
-        let [ours, twin] = [&both[0].0, &both[1].0]
-            .map(|w| ChangeOperationKind::new(w, "F", back).map_err(|e| e.to_string()));
+        let [ours, twin] = [&both[0].0, &both[1].0].map(|w| ChangeOperationKind::new(w, "F", back).map_err(|e| e.to_string()));
         if let (Ok(ours), Ok(twin)) = (ours, twin) {
             both[0].1.execute(&both[0].0, ours);
             both[1].1.execute(&both[1].0, twin);
@@ -166,35 +100,19 @@ fn a_pocket_posts_the_program_of_before() {
             let (w, mut h) = face(given);
             h.execute(&w, ChangeOperationKind::new(&w, "F", pocket).expect("kind"));
             let mut params = op(&w).0.params;
-            let OpParams::Pocket {
-                feed,
-                top_z,
-                bottom_z,
-                ..
-            } = &mut params
-            else {
-                panic!("a pocket")
-            };
+            let OpParams::Pocket { feed, top_z, bottom_z, .. } = &mut params else { panic!("a pocket") };
             // There is no model: the heights of a pocket are from the stock.
-            (*top_z, *bottom_z) = (
-                Height::of(HeightReference::TopOfStock, 0.0),
-                Height::of(HeightReference::TopOfStock, -1.0),
-            );
+            (*top_z, *bottom_z) = (Height::of(HeightReference::TopOfStock, 0.0), Height::of(HeightReference::TopOfStock, -1.0));
             if edited {
                 *feed = 600.0;
             }
             h.execute(&w, EditOperationParams::new(&w, "F", params).expect("edit"));
             h.execute(&w, ChangeTool::new(&w, "T", tool(80.0)).expect("edit"));
             h.execute(&w, GenerateOperation::new(&w, "F").expect("path"));
-            camcraft_app::posting::post_setup_unwritten(&w)
-                .expect("post")
-                .program
+            camcraft_app::posting::post_setup_unwritten(&w).expect("post").program
         });
         assert_eq!(ours, twin, "edited: {edited}");
-        assert!(
-            ours.contains(if edited { "F600" } else { "F1200" }) && ours.contains("F300"),
-            "{ours}"
-        );
+        assert!(ours.contains(if edited { "F600" } else { "F1200" }) && ours.contains("F300"), "{ours}");
     }
 }
 
@@ -202,11 +120,7 @@ fn a_pocket_posts_the_program_of_before() {
 #[test]
 fn only_a_face_takes_a_mark() {
     let (w, mut h) = face(false);
-    h.execute(
-        &w,
-        ChangeOperationKind::new(&w, "F", kind(|p| matches!(p, OpParams::Pocket { .. })))
-            .expect("kind"),
-    );
+    h.execute(&w, ChangeOperationKind::new(&w, "F", kind(|p| matches!(p, OpParams::Pocket { .. }))).expect("kind"));
     let e = model::find_by_name(&w, "F").expect("F");
     open_feeds::set(&w, &e, BOTH);
     assert_eq!(op(&w).2, OpenFeeds::default());

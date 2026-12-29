@@ -51,9 +51,7 @@ impl HoleCentreSource {
 }
 
 fn mesh(why: &str) -> HoleCentreSource {
-    HoleCentreSource::MeshFit {
-        why: why.to_owned(),
-    }
+    HoleCentreSource::MeshFit { why: why.to_owned() }
 }
 
 /// One upright cylinder face, in the frame of the facets.
@@ -70,10 +68,7 @@ struct Cyl {
 impl Cyl {
     fn centre_at(&self, z: f64) -> Option<(f64, f64)> {
         let t = (z - self.origin.z) / self.axis.z;
-        let (x, y) = (
-            self.origin.x + self.axis.x * t,
-            self.origin.y + self.axis.y * t,
-        );
+        let (x, y) = (self.origin.x + self.axis.x * t, self.origin.y + self.axis.y * t);
         (x.is_finite() && y.is_finite()).then_some((x, y))
     }
 }
@@ -90,49 +85,29 @@ fn cylinders(table: &BrepFaces, facets: &[Triangle], loc: Location) -> Vec<Cyl> 
     let limit = table.chord_mm + VERTEX_SLACK_MM;
     let mut out = Vec::new();
     for (id, face) in table.faces.iter().enumerate() {
-        let FaceSurface::Cylinder {
-            origin,
-            axis,
-            radius,
-        } = face.surface
-        else {
+        let FaceSurface::Cylinder { origin, axis, radius } = face.surface else {
             continue;
         };
         let Ok(id) = u32::try_from(id) else {
             break;
         };
-        let origin = transform_point(
-            Point3::new(origin[0], origin[1], origin[2]),
-            loc.pos,
-            loc.rot,
-        );
+        let origin = transform_point(Point3::new(origin[0], origin[1], origin[2]), loc.pos, loc.rot);
         let a = quat_rotate_point(loc.rot, Point3::new(axis[0], axis[1], axis[2]));
         let len = (a.x * a.x + a.y * a.y + a.z * a.z).sqrt();
-        if !(len.is_finite() && len > 1e-12 && radius.is_finite() && radius > 0.0 && finite(origin))
-        {
+        if !(len.is_finite() && len > 1e-12 && radius.is_finite() && radius > 0.0 && finite(origin)) {
             continue;
         }
         let axis = Point3::new(a.x / len, a.y / len, a.z / len);
         if axis.x.hypot(axis.y) > AXIS_SIN {
             continue;
         }
-        let mut c = Cyl {
-            face: id,
-            origin,
-            axis,
-            radius,
-            zmin: f64::INFINITY,
-            zmax: f64::NEG_INFINITY,
-            on_facets: true,
-        };
+        let mut c = Cyl { face: id, origin, axis, radius, zmin: f64::INFINITY, zmax: f64::NEG_INFINITY, on_facets: true };
         for r in table.ranges.iter().filter(|r| r.face == id) {
             for t in facets.get(r.start..r.end).unwrap_or(&[]) {
                 for p in [t.a, t.b, t.c] {
                     c.zmin = c.zmin.min(p.z);
                     c.zmax = c.zmax.max(p.z);
-                    let off = c
-                        .centre_at(p.z)
-                        .map(|(x, y)| ((p.x - x).hypot(p.y - y) - radius).abs());
+                    let off = c.centre_at(p.z).map(|(x, y)| ((p.x - x).hypot(p.y - y) - radius).abs());
                     if !off.is_some_and(|d| d <= limit) {
                         c.on_facets = false;
                     }
@@ -153,9 +128,7 @@ fn refine_one(h: &mut Hole, cyls: &[Cyl]) -> HoleCentreSource {
     let mid = 0.5 * (h.entry_z + h.floor_z);
     let near: Vec<(&Cyl, (f64, f64))> = cyls
         .iter()
-        .filter(|c| {
-            c.zmin < h.entry_z && c.zmax > h.floor_z && (c.radius - h.radius).abs() <= MATCH_MM
-        })
+        .filter(|c| c.zmin < h.entry_z && c.zmax > h.floor_z && (c.radius - h.radius).abs() <= MATCH_MM)
         .filter_map(|c| c.centre_at(mid).map(|xy| (c, xy)))
         .filter(|(_, (x, y))| (x - h.xy.x).hypot(y - h.xy.y) <= MATCH_MM)
         .collect();
@@ -163,13 +136,9 @@ fn refine_one(h: &mut Hole, cyls: &[Cyl]) -> HoleCentreSource {
         return mesh("no cylinder face of the model has its axis and radius");
     };
     if let Some((c, _)) = near.iter().find(|(c, _)| !c.on_facets) {
-        return HoleCentreSource::MeshFit {
-            why: format!("cylinder face {} does not lie on its facets", c.face),
-        };
+        return HoleCentreSource::MeshFit { why: format!("cylinder face {} does not lie on its facets", c.face) };
     }
-    if near.iter().any(|(c, (x, y))| {
-        (x - cx).hypot(y - cy) > AGREE_MM || (c.radius - first.radius).abs() > AGREE_MM
-    }) {
+    if near.iter().any(|(c, (x, y))| (x - cx).hypot(y - cy) > AGREE_MM || (c.radius - first.radius).abs() > AGREE_MM) {
         return mesh("its cylinder faces do not agree on one axis and radius");
     }
     h.xy.x = cx;
@@ -185,20 +154,12 @@ fn refine_one(h: &mut Hole, cyls: &[Cyl]) -> HoleCentreSource {
 /// faces of `table` where they answer (see the module doc), and returns the
 /// source of each hole. `facets` are the facets the holes were found on, in
 /// the table's facet order, moved by `loc` from the table's frame.
-pub fn refine_hole_centres(
-    holes: &mut [Hole],
-    table: Option<&BrepFaces>,
-    facets: &[Triangle],
-    loc: Location,
-) -> Vec<HoleCentreSource> {
+pub fn refine_hole_centres(holes: &mut [Hole], table: Option<&BrepFaces>, facets: &[Triangle], loc: Location) -> Vec<HoleCentreSource> {
     let Some(table) = table else {
         return holes.iter().map(|_| mesh(NO_TABLE)).collect();
     };
     if !table.tiles(facets.len()) {
-        return holes
-            .iter()
-            .map(|_| mesh("the face table does not tile the facets"))
-            .collect();
+        return holes.iter().map(|_| mesh("the face table does not tile the facets")).collect();
     }
     let cyls = cylinders(table, facets, loc);
     holes.iter_mut().map(|h| refine_one(h, &cyls)).collect()
@@ -210,20 +171,9 @@ pub fn refine_hole_centres(
 /// ring's own centre and radius come from its own cylinder faces by the
 /// rules of [`refine_hole_centres`]; where they do not answer, the ring
 /// keeps its mesh fit.
-pub fn refine_rings(
-    rings: &mut [Counterbore],
-    before: &[Hole],
-    after: &[Hole],
-    table: Option<&BrepFaces>,
-    facets: &[Triangle],
-    loc: Location,
-) {
+pub fn refine_rings(rings: &mut [Counterbore], before: &[Hole], after: &[Hole], table: Option<&BrepFaces>, facets: &[Triangle], loc: Location) {
     for c in rings.iter_mut() {
-        if let Some((_, a)) = before
-            .iter()
-            .zip(after)
-            .find(|(b, _)| b.stepped && super::super::bore_rings::ring_of(b, c))
-        {
+        if let Some((_, a)) = before.iter().zip(after).find(|(b, _)| b.stepped && super::super::bore_rings::ring_of(b, c)) {
             c.hole_radius = a.radius;
         }
     }
@@ -232,14 +182,7 @@ pub fn refine_rings(
     };
     let cyls = cylinders(table, facets, loc);
     for c in rings.iter_mut() {
-        let mut wide = Hole {
-            xy: c.xy,
-            radius: c.radius,
-            entry_z: c.entry_z,
-            floor_z: c.floor_z,
-            through: false,
-            stepped: false,
-        };
+        let mut wide = Hole { xy: c.xy, radius: c.radius, entry_z: c.entry_z, floor_z: c.floor_z, through: false, stepped: false };
         if matches!(refine_one(&mut wide, &cyls), HoleCentreSource::Brep { .. }) {
             c.xy = wide.xy;
             c.radius = wide.radius;
@@ -249,16 +192,10 @@ pub fn refine_rings(
 
 /// The face table of the model `name` and the frame of its facets in
 /// `setup` (`setup_align::facets_in`), or none when the model is gone.
-fn frame(
-    world: &World,
-    setup: Option<&str>,
-    name: &str,
-) -> Option<(Option<std::sync::Arc<BrepFaces>>, Location)> {
+fn frame(world: &World, setup: Option<&str>, name: &str) -> Option<(Option<std::sync::Arc<BrepFaces>>, Location)> {
     let entity = crate::model::find_by_name(world, name)?;
     let own = crate::model::transform_of(world, &entity).unwrap_or_default();
-    let loc = match crate::setup_align::alignment(world, setup)
-        .filter(|_| crate::setup_align::is_part(world, &entity))
-    {
+    let loc = match crate::setup_align::alignment(world, setup).filter(|_| crate::setup_align::is_part(world, &entity)) {
         Some(a) => crate::setup_align::compose(a, own),
         None => own,
     };
@@ -268,13 +205,7 @@ fn frame(
 /// [`refine_hole_centres`] for the holes found on the facets of the model
 /// `name` in the frame of `setup`. A model that is gone, or that holds no
 /// table, keeps the mesh fit of every hole.
-pub fn brep_hole_centres(
-    world: &World,
-    setup: Option<&str>,
-    name: &str,
-    holes: &mut [Hole],
-    facets: &[Triangle],
-) -> Vec<HoleCentreSource> {
+pub fn brep_hole_centres(world: &World, setup: Option<&str>, name: &str, holes: &mut [Hole], facets: &[Triangle]) -> Vec<HoleCentreSource> {
     let Some((table, loc)) = frame(world, setup, name) else {
         return holes.iter().map(|_| mesh(NO_TABLE)).collect();
     };
@@ -282,15 +213,7 @@ pub fn brep_hole_centres(
 }
 
 /// [`refine_rings`] for the rings found on the facets of the model `name`.
-pub fn brep_ring_centres(
-    world: &World,
-    setup: Option<&str>,
-    name: &str,
-    rings: &mut [Counterbore],
-    before: &[Hole],
-    after: &[Hole],
-    facets: &[Triangle],
-) {
+pub fn brep_ring_centres(world: &World, setup: Option<&str>, name: &str, rings: &mut [Counterbore], before: &[Hole], after: &[Hole], facets: &[Triangle]) {
     if let Some((table, loc)) = frame(world, setup, name) {
         refine_rings(rings, before, after, table.as_deref(), facets, loc);
     }

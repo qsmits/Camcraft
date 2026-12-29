@@ -53,15 +53,7 @@ fn live(e: &Entry) -> bool {
 
 fn pose_bits(loc: Location) -> [u64; 7] {
     let [a, b, c, d] = loc.rot.map(f64::to_bits);
-    [
-        loc.pos.x.to_bits(),
-        loc.pos.y.to_bits(),
-        loc.pos.z.to_bits(),
-        a,
-        b,
-        c,
-        d,
-    ]
+    [loc.pos.x.to_bits(), loc.pos.y.to_bits(), loc.pos.z.to_bits(), a, b, c, d]
 }
 
 /// The bodies the picks name, once each, in pick order; `None` when a
@@ -75,12 +67,7 @@ pub(super) fn bodies_of(world: &World, setup: Option<&str>, items: &[GeoSel]) ->
         let entity = model::find_by_name(world, &g.entity)?;
         let tris = model::facets_of(world, &entity)?;
         let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-        keys.push((
-            g.entity.clone(),
-            Arc::downgrade(&tris),
-            tris.len(),
-            pose_bits(loc),
-        ));
+        keys.push((g.entity.clone(), Arc::downgrade(&tris), tris.len(), pose_bits(loc)));
     }
     Some(keys)
 }
@@ -107,9 +94,7 @@ pub(super) fn find_kept(items: &[GeoSel], bodies: &[Body], flats: bool) -> Optio
     let mut m = lock();
     m.retain(live);
     let kind = |k: &Kept| matches!(k, Kept::Flats(_)) == flats;
-    let i = m.iter().position(|e| {
-        e.thread == thread && kind(&e.kept) && e.items == items && same(&e.bodies, bodies)
-    })?;
+    let i = m.iter().position(|e| e.thread == thread && kind(&e.kept) && e.items == items && same(&e.bodies, bodies))?;
     // Most recently used last: the cap evicts the oldest.
     let entry = m.remove(i);
     let kept = entry.kept.clone();
@@ -132,12 +117,7 @@ pub(super) fn keep_kept(items: &[GeoSel], bodies: Vec<Body>, kept: Kept) {
     {
         m.remove(i);
     }
-    m.push(Entry {
-        thread,
-        items: items.to_vec(),
-        bodies,
-        kept,
-    });
+    m.push(Entry { thread, items: items.to_vec(), bodies, kept });
 }
 
 /// Drop every kept answer, of every thread, that names a released mesh,
@@ -148,7 +128,5 @@ pub(crate) fn prune() {
 
 /// Whether a kept answer names the allocation `w` points at.
 pub(crate) fn holds(w: &Weak<[Triangle]>) -> bool {
-    lock()
-        .iter()
-        .any(|e| e.bodies.iter().any(|(_, v, ..)| Weak::ptr_eq(v, w)))
+    lock().iter().any(|e| e.bodies.iter().any(|(_, v, ..)| Weak::ptr_eq(v, w)))
 }

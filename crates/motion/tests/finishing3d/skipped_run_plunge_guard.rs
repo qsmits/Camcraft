@@ -22,20 +22,11 @@ fn drafted_block(deg: f64, w: f64, h: f64) -> Vec<Triangle> {
     let top = bot + draft;
     let p3 = Point3::new;
     let v = [
-        p3(-bot, -bot, 0.0),
-        p3(bot, -bot, 0.0),
-        p3(bot, bot, 0.0),
-        p3(-bot, bot, 0.0),
-        p3(-top, -top, h),
-        p3(top, -top, h),
-        p3(top, top, h),
-        p3(-top, top, h),
+        p3(-bot, -bot, 0.0), p3(bot, -bot, 0.0), p3(bot, bot, 0.0), p3(-bot, bot, 0.0),
+        p3(-top, -top, h), p3(top, -top, h), p3(top, top, h), p3(-top, top, h),
     ];
     let q = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v[a], v[b], v[c]),
-            Triangle::new(v[a], v[c], v[d]),
-        ]
+        [Triangle::new(v[a], v[b], v[c]), Triangle::new(v[a], v[c], v[d])]
     };
     let mut facets = Vec::new();
     facets.extend(q(0, 3, 2, 1));
@@ -78,10 +69,7 @@ fn stepped_prism_plunge_below_skipped_short_run_is_refused() {
     let err = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |cfg| waterline(&facets, cfg),
@@ -89,9 +77,7 @@ fn stepped_prism_plunge_below_skipped_short_run_is_refused() {
     .expect_err("straight plunge below skipped short run must be refused");
     let msg = err.to_string();
     assert!(
-        msg.contains("ramp entry at z")
-            && msg.contains("refused")
-            && msg.contains("skipped short open run"),
+        msg.contains("ramp entry at z") && msg.contains("refused") && msg.contains("skipped short open run"),
         "expected skipped-run plunge refusal, got: {msg}"
     );
 }
@@ -116,10 +102,7 @@ fn blend_keeps_raster_passes_when_every_ring_run_is_skipped() {
     let path = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |cfg| blend(&facets, cfg),
@@ -130,9 +113,7 @@ fn blend_keeps_raster_passes_when_every_ring_run_is_skipped() {
         "Blend must keep its non-rapid raster moves"
     );
     assert!(
-        path.lost
-            .iter()
-            .any(|n| n.contains("short open ring runs skipped")),
+        path.lost.iter().any(|n| n.contains("short open ring runs skipped")),
         "expected skipped-short lost note; got {:?}",
         path.lost
     );
@@ -145,10 +126,7 @@ fn small_nonzero_ramp_angle_is_not_formatted_as_zero() {
     let err = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |cfg| waterline(&facets, cfg),
@@ -181,10 +159,7 @@ fn morph_refuses_loft_pass_after_skipped_short_open_ring_run() {
     let err = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |cfg| morph(&facets, cfg),
@@ -192,9 +167,7 @@ fn morph_refuses_loft_pass_after_skipped_short_open_ring_run() {
     .expect_err("Morph loft pass after a skipped short open ring run must refuse");
     let msg = err.to_string();
     assert!(
-        msg.contains("ramp entry at z")
-            && msg.contains("refused")
-            && msg.contains("skipped short open"),
+        msg.contains("ramp entry at z") && msg.contains("refused") && msg.contains("skipped short open"),
         "expected morph loft/skip refusal, got: {msg}"
     );
 }

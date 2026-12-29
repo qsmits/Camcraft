@@ -12,7 +12,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::finish_seam::parallel_direction;
 use super::ladder::levels;
-use super::params::{Finish3DParams, FinishPattern, GapLink, dirs, validate};
+use super::params::{dirs, validate, Finish3DParams, FinishPattern, GapLink};
 use super::raster::{parallel_with_angle, raster_pass};
 use super::ring_holes::outer_loops;
 use super::rings::emit_rings_with_trim;
@@ -48,9 +48,7 @@ fn field(n: usize, cell: f64) -> Vec<Triangle> {
 
 fn params(facets: &[Triangle]) -> Finish3DParams {
     let zs = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]);
-    let (lo, hi) = zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), z| {
-        (l.min(z), h.max(z))
-    });
+    let (lo, hi) = zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), z| (l.min(z), h.max(z)));
     Finish3DParams {
         gap_link: GapLink::Jump,
         pattern: FinishPattern::Parallel,
@@ -107,19 +105,9 @@ fn staged(facets: &[Triangle], p: &Finish3DParams) -> Stages {
     emit_rings_with_trim(&mut b, p, facets, &zs, &ds, &mut last, true).expect("rings");
     let t_rings = t.elapsed();
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
     let moves = b.finish().moves.len();
-    Stages {
-        sups: t_sups,
-        raster: t_raster,
-        levels: t_levels,
-        rings: t_rings,
-        moves,
-    }
+    Stages { sups: t_sups, raster: t_raster, levels: t_levels, rings: t_rings, moves }
 }
 
 fn row(label: &str, n: usize, cell: f64) -> (Duration, Stages) {
@@ -129,11 +117,7 @@ fn row(label: &str, n: usize, cell: f64) -> (Duration, Stages) {
     let full = parallel_with_angle(&facets, &p, 0.0).expect("parallel");
     let t_full = t.elapsed();
     let s = staged(&facets, &p);
-    assert_eq!(
-        s.moves,
-        full.moves.len(),
-        "the staged run left the generator's path"
-    );
+    assert_eq!(s.moves, full.moves.len(), "the staged run left the generator's path");
     println!(
         "{label} facets {:5}  full {:8.3}s  build_sups {:8.3}s  raster_pass {:8.3}s  levels {:8.3}s  emit_rings {:8.3}s  moves {}",
         facets.len(),
@@ -189,8 +173,7 @@ fn ring_levels(label: &str, n: usize, cell: f64) -> [Duration; 3] {
     let sups = build_sups(&facets, r);
     let zs = levels(&p, r, &facets).expect("levels");
     let ds = dirs(r, p.tolerance);
-    let (mut hulls, mut region, mut outer, mut pts) =
-        (Duration::ZERO, Duration::ZERO, Duration::ZERO, 0usize);
+    let (mut hulls, mut region, mut outer, mut pts) = (Duration::ZERO, Duration::ZERO, Duration::ZERO, 0usize);
     for &z in &zs {
         let t = Instant::now();
         for f in &facets {

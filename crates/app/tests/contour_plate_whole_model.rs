@@ -4,9 +4,7 @@
 //! (`contour_depth_budget_tests`). The wall-clock limit here is a loose backstop only.
 //!
 //! Gate map: covers app::commands (GenerateOperation) over camcraft_motion::machining2d::contour_whole.
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Point3;
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{Lead, Side};
@@ -23,33 +21,13 @@ const TOOL: &str = "EM-1200-2FL";
 fn plate_outside_contour_whole_model_generates() {
     let world = new_world();
     let mut h = History::default();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/plate/interface_plate_y.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
     let imp = ImportModel::new(&path).expect("plate imports");
     let name = imp.name().to_string();
     h.execute(&world, imp);
-    let loc = Location {
-        pos: Point3::new(22.0, 89.5, -1.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 48.0,
-                dy: 183.0,
-                dz: 17.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let loc = Location { pos: Point3::new(22.0, 89.5, -1.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, loc).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let p = OpParams::Contour {
         stock_to_leave: 0.0,
@@ -79,30 +57,15 @@ fn plate_outside_contour_whole_model_generates() {
         finish: None,
         finish_feed: None,
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), p).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), p).expect("create"));
     let t = std::time::Instant::now();
-    let g = GenerateOperation::new(&world, "Op1")
-        .expect("the whole-model outside contour of the plate generates");
+    let g = GenerateOperation::new(&world, "Op1").expect("the whole-model outside contour of the plate generates");
     h.execute(&world, g);
     eprintln!("plate generate: {:?}", t.elapsed());
     let e = camcraft_app::model::find_by_name(&world, "Op1").expect("op");
-    let path = &camcraft_app::model::toolpath_of(&world, &e)
-        .expect("a cached path: a named refusal fails here")
-        .path;
-    assert!(
-        path.moves
-            .iter()
-            .any(|m| m.kind == camcraft_app::cl::MoveKind::Feed),
-        "the contour cuts"
-    );
-    assert!(
-        t.elapsed().as_secs() < 120,
-        "generate took {:?}",
-        t.elapsed()
-    );
+    let path = &camcraft_app::model::toolpath_of(&world, &e).expect("a cached path: a named refusal fails here").path;
+    assert!(path.moves.iter().any(|m| m.kind == camcraft_app::cl::MoveKind::Feed), "the contour cuts");
+    assert!(t.elapsed().as_secs() < 120, "generate took {:?}", t.elapsed());
 }
 
 /// #7026: the issue's outside contour (2 mm steps from the model top to 8 mm below it,
@@ -114,39 +77,16 @@ fn plate_outside_contour_whole_model_generates() {
 #[test]
 fn plate_outside_contour_keeps_the_radius_at_its_seam_corner() {
     let corner = (44.0_f64, 0.0_f64);
-    for (label, lead) in [
-        ("linear 8", Lead::Linear { length: 8.0 }),
-        ("arc 3", Lead::Arc { radius: 3.0 }),
-    ] {
+    for (label, lead) in [("linear 8", Lead::Linear { length: 8.0 }), ("arc 3", Lead::Arc { radius: 3.0 })] {
         let world = new_world();
         let mut h = History::default();
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testdata/models/plate/interface_plate_y.step");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
         let imp = ImportModel::new(&path).expect("plate imports");
         let name = imp.name().to_string();
         h.execute(&world, imp);
-        let loc = Location {
-            pos: Point3::new(22.0, 89.5, -1.0),
-            ..Default::default()
-        };
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 48.0,
-                    dy: 183.0,
-                    dz: 17.0,
-                },
-                loc,
-            )
-            .expect("stock"),
-        );
-        let tool = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == TOOL)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let loc = Location { pos: Point3::new(22.0, 89.5, -1.0), ..Default::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 183.0, dz: 17.0 }, loc).expect("stock"));
+        let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let p = OpParams::Contour {
             stock_to_leave: 0.0,
@@ -176,30 +116,17 @@ fn plate_outside_contour_keeps_the_radius_at_its_seam_corner() {
             finish: None,
             finish_feed: None,
         };
-        h.execute(
-            &world,
-            CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), p).expect("create"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "Op1").expect("generate"),
-        );
+        h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), p).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate"));
         let e = camcraft_app::model::find_by_name(&world, "Op1").expect("op");
         let tp = camcraft_app::model::toolpath_of(&world, &e).expect("path");
-        let gouges: Vec<_> = tp
-            .warnings
-            .iter()
-            .filter(|w| matches!(w, camcraft_app::verify::Warning::Gouge { .. }))
-            .collect();
+        let gouges: Vec<_> = tp.warnings.iter().filter(|w| matches!(w, camcraft_app::verify::Warning::Gouge { .. })).collect();
         assert!(gouges.is_empty(), "{label}: {gouges:?}");
         // Each wall level's seam: the feed that starts the ring on the corner arc.
         let mut seams = 0;
         let mut worst = 0.0_f64;
         for m in &tp.path.moves {
-            if m.kind != camcraft_app::cl::MoveKind::Feed
-                || m.from.z > 13.0 + 1e-9
-                || (m.from.z - m.to.z).abs() > 1e-9
-            {
+            if m.kind != camcraft_app::cl::MoveKind::Feed || m.from.z > 13.0 + 1e-9 || (m.from.z - m.to.z).abs() > 1e-9 {
                 continue;
             }
             let sink = match &m.arc {
@@ -211,14 +138,9 @@ fn plate_outside_contour_keeps_the_radius_at_its_seam_corner() {
                 }
                 Some(_) => continue,
                 None => {
-                    let (ax, ay, dx, dy) =
-                        (m.from.x, m.from.y, m.to.x - m.from.x, m.to.y - m.from.y);
+                    let (ax, ay, dx, dy) = (m.from.x, m.from.y, m.to.x - m.from.x, m.to.y - m.from.y);
                     let dd = dx * dx + dy * dy;
-                    let t = if dd > 0.0 {
-                        (((corner.0 - ax) * dx + (corner.1 - ay) * dy) / dd).clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    };
+                    let t = if dd > 0.0 { (((corner.0 - ax) * dx + (corner.1 - ay) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
                     6.0 - (corner.0 - ax - dx * t).hypot(corner.1 - ay - dy * t)
                 }
             };
@@ -227,13 +149,7 @@ fn plate_outside_contour_keeps_the_radius_at_its_seam_corner() {
             }
             worst = worst.max(sink);
         }
-        assert_eq!(
-            seams, 4,
-            "{label}: the seam piece of each wall level (z 13, 11, 9, 7) is an arc"
-        );
-        assert!(
-            worst < 1e-5,
-            "{label}: a feed comes {worst:.6} mm inside the cutter radius at the corner"
-        );
+        assert_eq!(seams, 4, "{label}: the seam piece of each wall level (z 13, 11, 9, 7) is an arc");
+        assert!(worst < 1e-5, "{label}: a feed comes {worst:.6} mm inside the cutter radius at the corner");
     }
 }

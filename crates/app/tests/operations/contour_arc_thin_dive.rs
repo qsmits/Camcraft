@@ -14,9 +14,7 @@ use flecs_ecs::prelude::World;
 use super::common::solid_part::{cap, rect, walls};
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Mesh;
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{Lead, Side};
@@ -43,32 +41,10 @@ pub(super) fn job(stock: f64, cc: bool) -> (World, History, Operation) {
     cap(&o, None, 0.0, false, &mut f);
     cap(&o, None, TOP, true, &mut f);
     h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(f)));
-    let shape = StockShape::Box {
-        dx: 90.0,
-        dy: 90.0,
-        dz: stock,
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, shape, Location::default()).expect("stock"),
-    );
-    let em = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
-    h.execute(
-        &world,
-        AddTool::new(
-            &world,
-            TOOL,
-            Tool {
-                center_cutting: cc,
-                ..em
-            },
-        )
-        .expect("tool"),
-    );
+    let shape = StockShape::Box { dx: 90.0, dy: 90.0, dz: stock };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    let em = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    h.execute(&world, AddTool::new(&world, TOOL, Tool { center_cutting: cc, ..em }).expect("tool"));
     let mut links = Links::PLANAR;
     links.approach.plunge_height = 5.0;
     links.approach.arc_sweep = 30.0;
@@ -119,32 +95,17 @@ pub(super) fn job(stock: f64, cc: bool) -> (World, History, Operation) {
 fn post(stock: f64, cc: bool) -> Result<Vec<f64>, String> {
     let (world, mut h, op) = job(stock, cc);
     let (t, _) = operation::generate(&world, &op, "OP").map_err(|e| e.to_string())?;
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", TOOL, op.src.clone(), op.params.clone())
-            .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
-    posting::post_setup_unwritten(&world)
-        .unwrap_or_else(|e| panic!("stock Z{stock}, centre-cutting {cc}: held: {e}"));
-    Ok(t.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .map(|m| m.to.z)
-        .collect())
+    h.execute(&world, CreateOperation::new(&world, "OP", TOOL, op.src.clone(), op.params.clone()).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("stock Z{stock}, centre-cutting {cc}: held: {e}"));
+    Ok(t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to.z).collect())
 }
 
 #[test]
 fn the_arc_entry_refuses_a_plunge_into_stock_that_no_rapid_dives_into() {
     for stock in [27.0, 28.0, 30.0] {
         match post(stock, false) {
-            Err(e) => assert!(
-                e.contains(CENTER_CUT_REFUSAL),
-                "stock Z{stock}: expected {CENTER_CUT_REFUSAL}, got: {e}"
-            ),
+            Err(e) => assert!(e.contains(CENTER_CUT_REFUSAL), "stock Z{stock}: expected {CENTER_CUT_REFUSAL}, got: {e}"),
             Ok(ends) => panic!("stock Z{stock}: the job posts, and its dives end at {ends:?}"),
         }
     }
@@ -152,18 +113,9 @@ fn the_arc_entry_refuses_a_plunge_into_stock_that_no_rapid_dives_into() {
 
 #[test]
 fn the_same_job_posts_with_a_centre_cutting_tool_or_with_the_drop_in_air() {
-    for (stock, cc, end) in [
-        (27.0, true, 26.339_746),
-        (28.0, true, 26.339_746),
-        (30.0, true, 26.339_746),
-        (TOP, false, 25.339_746),
-    ] {
-        let ends =
-            post(stock, cc).unwrap_or_else(|e| panic!("stock Z{stock}, centre-cutting {cc}: {e}"));
-        assert!(
-            ends.iter().any(|z| (z - end).abs() < 1e-3),
-            "stock Z{stock}: a dive ends at Z{end}: {ends:?}"
-        );
+    for (stock, cc, end) in [(27.0, true, 26.339_746), (28.0, true, 26.339_746), (30.0, true, 26.339_746), (TOP, false, 25.339_746)] {
+        let ends = post(stock, cc).unwrap_or_else(|e| panic!("stock Z{stock}, centre-cutting {cc}: {e}"));
+        assert!(ends.iter().any(|z| (z - end).abs() < 1e-3), "stock Z{stock}: a dive ends at Z{end}: {ends:?}");
     }
 }
 

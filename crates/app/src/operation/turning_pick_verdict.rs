@@ -22,11 +22,7 @@ fn axial(path: &Toolpath, i: usize, f: &Frame) -> bool {
 /// no credit for removing stock. The selected exit always comes from the
 /// native retract, radial or axial. On entry only the centred axial feed is
 /// a split rapid; the radial plunge cuts, as do the native wall feeds.
-pub(super) fn boring_rapids<'a>(
-    params: &OpParams,
-    path: &'a Toolpath,
-    f: &Frame,
-) -> Cow<'a, Toolpath> {
+pub(super) fn boring_rapids<'a>(params: &OpParams, path: &'a Toolpath, f: &Frame) -> Cow<'a, Toolpath> {
     let mut proof = Cow::Borrowed(path);
     let OpParams::BoringTurning { picks, .. } = params else {
         return proof;
@@ -52,9 +48,7 @@ pub(super) fn boring_rapids<'a>(
 
 pub(super) fn picks(params: &OpParams) -> Option<&crate::path_picks::PathPicks> {
     match params {
-        OpParams::Part { picks, .. }
-        | OpParams::FormTurning { picks, .. }
-        | OpParams::BoringTurning { picks, .. }
+        OpParams::Part { picks, .. } | OpParams::FormTurning { picks, .. } | OpParams::BoringTurning { picks, .. }
             if !picks.is_empty() =>
         {
             Some(picks)
@@ -76,14 +70,9 @@ impl Links {
         let first = path.moves.iter().position(|m| m.kind == MoveKind::Feed)?;
         let last = path.moves.iter().rposition(|m| m.kind == MoveKind::Feed)?;
         let exterior = !matches!(params, OpParams::BoringTurning { .. });
-        let start_end = (!picks.start.is_empty())
-            .then(|| first + usize::from(exterior && axial(path, first, frame)));
-        let exit_begin = (!picks.exit.is_empty())
-            .then(|| last.saturating_sub(usize::from(axial(path, last, frame))));
-        Some(Self {
-            start_end,
-            exit_begin,
-        })
+        let start_end = (!picks.start.is_empty()).then(|| first + usize::from(exterior && axial(path, first, frame)));
+        let exit_begin = (!picks.exit.is_empty()).then(|| last.saturating_sub(usize::from(axial(path, last, frame))));
+        Some(Self { start_end, exit_begin })
     }
 
     pub(crate) fn role(&self, at: usize) -> Option<PickRole> {
@@ -107,12 +96,7 @@ pub(crate) fn fixture_pick_links(
     Links::of(&op.params, path, &Frame::about(&part.facets).ok()?)
 }
 
-pub(super) fn refusal(
-    params: &OpParams,
-    path: &Toolpath,
-    warnings: &[Warning],
-    part: &[Triangle],
-) -> Option<String> {
+pub(super) fn refusal(params: &OpParams, path: &Toolpath, warnings: &[Warning], part: &[Triangle]) -> Option<String> {
     if warnings.is_empty() || picks(params).is_none() {
         return None;
     }
@@ -164,10 +148,7 @@ mod tests {
         for j in 0..32 {
             let (a, b, c, d) = (v(j, -50.0), v(j + 1, -50.0), v(j, 50.0), v(j + 1, 50.0));
             f.extend([Triangle::new(a, b, d), Triangle::new(a, d, c)]);
-            f.extend([
-                Triangle::new(Point3::new(0.0, 0.0, -50.0), b, a),
-                Triangle::new(Point3::new(0.0, 0.0, 50.0), c, d),
-            ]);
+            f.extend([Triangle::new(Point3::new(0.0, 0.0, -50.0), b, a), Triangle::new(Point3::new(0.0, 0.0, 50.0), c, d)]);
         }
         f
     }
@@ -180,20 +161,12 @@ mod tests {
         let part = bar();
         let f = Frame::about(&part).expect("a bar has an axis");
         let mut picks = PathPicks::default();
-        let point = |r, z| PathPick {
-            xy: crate::geo2d::Point2::new(r, 0.0),
-            z: Some(z),
-        };
+        let point = |r, z| PathPick { xy: crate::geo2d::Point2::new(r, 0.0), z: Some(z) };
         picks.start.push(point(5.0, -10.0));
         picks.exit.push(point(5.1, 40.0));
         let params = OpParams::BoringTurning {
-            tolerance: 0.05,
-            clearance_z: Height::fixed(60.0),
-            top_z: Height::fixed(40.0),
-            bottom_z: Height::fixed(-10.0),
-            feed: 120.0,
-            plunge_feed: 40.0,
-            picks,
+            tolerance: 0.05, clearance_z: Height::fixed(60.0), top_z: Height::fixed(40.0),
+            bottom_z: Height::fixed(-10.0), feed: 120.0, plunge_feed: 40.0, picks,
         };
         let p = |r, z| f.point(r, f.station_of(z));
         let mut b = PathBuilder::new(p(4.8, -10.0));
@@ -203,31 +176,11 @@ mod tests {
         b.push(MoveKind::Feed, p(5.1, 40.0), Some(120.0));
         b.push(MoveKind::Rapid, p(4.8, 40.0), None);
         let path = b.finish();
-        let enclosed = |at| {
-            refusal(
-                &params,
-                &path,
-                &[Warning::ShankEnclosure {
-                    at,
-                    part: false,
-                    over_mm: 0.4,
-                }],
-                &part,
-            )
-        };
-        let (start, exit) = (
-            enclosed(1).expect("the start link"),
-            enclosed(3).expect("the exit link"),
-        );
+        let enclosed = |at| refusal(&params, &path, &[Warning::ShankEnclosure { at, part: false, over_mm: 0.4 }], &part);
+        let (start, exit) = (enclosed(1).expect("the start link"), enclosed(3).expect("the exit link"));
         for (why, role) in [(&start, PickRole::Start), (&exit, PickRole::Exit)] {
-            assert!(
-                why.contains(&format!("the {} point has no clear tool path", role.word())),
-                "{why}"
-            );
+            assert!(why.contains(&format!("the {} point has no clear tool path", role.word())), "{why}");
         }
-        assert!(
-            enclosed(2).is_none(),
-            "the native wall cut is no picked link"
-        );
+        assert!(enclosed(2).is_none(), "the native wall cut is no picked link");
     }
 }

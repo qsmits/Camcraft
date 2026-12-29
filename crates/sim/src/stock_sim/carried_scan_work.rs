@@ -35,12 +35,7 @@ impl ScanWork {
     /// A budget of `total` history-cut reads.
     #[must_use]
     pub fn new(total: u64) -> Self {
-        Self {
-            total,
-            left: total,
-            regions: 0,
-            spent: false,
-        }
+        Self { total, left: total, regions: 0, spent: false }
     }
 
     /// True once a read was refused: the scans that saw it did not finish,
@@ -89,26 +84,13 @@ impl ScanWork {
 
     /// Pay for one region of `body` over `x × y`, grown by `pad`.
     /// The count is the cuts that region will read (#7307).
-    pub(crate) fn pay_region(
-        &mut self,
-        body: &Body,
-        x: (f64, f64),
-        y: (f64, f64),
-        pad: f64,
-    ) -> bool {
+    pub(crate) fn pay_region(&mut self, body: &Body, x: (f64, f64), y: (f64, f64), pad: f64) -> bool {
         self.regions = self.regions.saturating_add(1);
         self.pay(read_cost(body, x, y, pad))
     }
 
     /// Pay for `points` point reads inside `x × y`, grown by `pad`.
-    pub(crate) fn pay_points(
-        &mut self,
-        body: &Body,
-        x: (f64, f64),
-        y: (f64, f64),
-        pad: f64,
-        points: u64,
-    ) -> bool {
+    pub(crate) fn pay_points(&mut self, body: &Body, x: (f64, f64), y: (f64, f64), pad: f64, points: u64) -> bool {
         self.pay(read_cost(body, x, y, pad).saturating_mul(points))
     }
 }
@@ -118,8 +100,6 @@ impl ScanWork {
 /// split without end inside the budget (#7147).
 fn read_cost(body: &Body, x: (f64, f64), y: (f64, f64), pad: f64) -> u64 {
     let Some(h) = &body.dex.history else { return 1 };
-    let n = h
-        .region_cut_ids(x.0 - pad, x.1 + pad, y.0 - pad, y.1 + pad)
-        .len();
+    let n = h.region_cut_ids(x.0 - pad, x.1 + pad, y.0 - pad, y.1 + pad).len();
     u64::try_from(n).unwrap_or(u64::MAX).max(1)
 }

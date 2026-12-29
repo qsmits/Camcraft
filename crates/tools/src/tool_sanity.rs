@@ -32,8 +32,7 @@ impl Tool {
     /// and geometrically consistent for its kind.
     #[must_use]
     pub fn why_not_sane(&self) -> Option<String> {
-        self.sanity_refusal(false, false)
-            .or_else(|| self.indexable_diameter_refusal())
+        self.sanity_refusal(false, false).or_else(|| self.indexable_diameter_refusal())
     }
 
     /// Project load may hold a dovetail that passes this check and fails
@@ -45,8 +44,7 @@ impl Tool {
     /// indexable body ([`Self::indexable_diameter_refusal`]).
     #[must_use]
     pub fn why_not_sane_for_project_load(&self) -> Option<String> {
-        let pitch_unset = matches!(self.kind, ToolKind::ThreadMill | ToolKind::ThreadMillSingle)
-            && self.pitch == 0.0;
+        let pitch_unset = matches!(self.kind, ToolKind::ThreadMill | ToolKind::ThreadMillSingle) && self.pitch == 0.0;
         self.sanity_refusal(self.kind == ToolKind::Dovetail, pitch_unset)
     }
 
@@ -83,33 +81,22 @@ impl Tool {
         }
         let d = self.diameter;
         if !(d > 0.0 && d <= 500.0) {
-            return Some(format!(
-                "diameter {d} mm is outside 0..500 mm (it must be over 0)"
-            ));
+            return Some(format!("diameter {d} mm is outside 0..500 mm (it must be over 0)"));
         }
         if self.corner_r < 0.0 {
             return Some(format!("corner radius {} mm is negative", self.corner_r));
         }
         if !allow_held_corner && self.corner_r > d * 0.5 {
-            return Some(format!(
-                "corner radius {} mm is more than half the {d} mm diameter",
-                self.corner_r
-            ));
+            return Some(format!("corner radius {} mm is more than half the {d} mm diameter", self.corner_r));
         }
         // #3902: a flat-bottom drill carries a 180-degree point; every other
         // kind keeps tip_angle strictly under 180.
         if self.kind == ToolKind::Drill {
             if self.tip_angle > 180.0 {
-                return Some(format!(
-                    "tip angle {} degrees must be at most 180",
-                    self.tip_angle
-                ));
+                return Some(format!("tip angle {} degrees must be at most 180", self.tip_angle));
             }
         } else if self.tip_angle >= 180.0 {
-            return Some(format!(
-                "tip angle {} degrees must be under 180",
-                self.tip_angle
-            ));
+            return Some(format!("tip angle {} degrees must be under 180", self.tip_angle));
         }
         let lengths = [
             ("pitch", self.pitch),
@@ -130,19 +117,9 @@ impl Tool {
         // A torch, a sinker electrode (#541), a waterjet nozzle, a laser
         // head (#4081) and an EDM wire (#2011) turn no spindle: their rpm is 0 by law, and
         // every spinning kind states a positive one.
-        if matches!(
-            self.kind,
-            ToolKind::Torch
-                | ToolKind::Electrode
-                | ToolKind::Waterjet
-                | ToolKind::Laser
-                | ToolKind::Wire
-        ) {
+        if matches!(self.kind, ToolKind::Torch | ToolKind::Electrode | ToolKind::Waterjet | ToolKind::Laser | ToolKind::Wire) {
             if self.rpm != 0.0 {
-                return Some(format!(
-                    "a {} turns no spindle: its spindle speed must be 0, not {} rpm",
-                    self.kind, self.rpm
-                ));
+                return Some(format!("a {} turns no spindle: its spindle speed must be 0, not {} rpm", self.kind, self.rpm));
             }
         } else if self.rpm <= 0.0 {
             return Some(format!("spindle speed {} rpm must be over 0", self.rpm));
@@ -155,18 +132,10 @@ impl Tool {
         }
         // #6137: a stated maximum chip load is a finite number over zero;
         // an unusable one is refused at save, never read as "no limit".
-        if let Some(fz) = self
-            .max_chip_load
-            .filter(|fz| !(fz.is_finite() && *fz > 0.0))
-        {
-            return Some(format!(
-                "maximum chip load {fz} mm per tooth must be a finite number over 0"
-            ));
+        if let Some(fz) = self.max_chip_load.filter(|fz| !(fz.is_finite() && *fz > 0.0)) {
+            return Some(format!("maximum chip load {fz} mm per tooth must be a finite number over 0"));
         }
-        if let Some(q) = self
-            .orientation
-            .filter(|q| !crate::orientation::is_valid(*q))
-        {
+        if let Some(q) = self.orientation.filter(|q| !crate::orientation::is_valid(*q)) {
             return Some(format!("lathe orientation code {q} is outside 1..9"));
         }
         // #898 catalog facts and #890 cutting data carry their own named
@@ -189,10 +158,7 @@ impl Tool {
                 return Some(why);
             }
             if let Some(m) = t.max_rpm.filter(|m| self.rpm > *m) {
-                return Some(format!(
-                    "spindle speed {} rpm is over the tool's turning max rpm {m}",
-                    self.rpm
-                ));
+                return Some(format!("spindle speed {} rpm is over the tool's turning max rpm {m}", self.rpm));
             }
         }
         // #3368: a chamfer mill's tip form and tip diameter.
@@ -213,79 +179,65 @@ impl Tool {
         match self.kind {
             // A point that cannot self-center is not a drill, and a tap
             // with no thread pitch has no feed the cycle could derive.
-            ToolKind::Drill if a <= 60.0 => {
-                Some(format!("a drill's tip angle {a} degrees must be over 60"))
-            }
-            ToolKind::Tap if self.pitch <= 0.0 => Some(format!(
-                "a tap's thread pitch {} mm must be over 0",
-                self.pitch
-            )),
+            ToolKind::Drill if a <= 60.0 => Some(format!("a drill's tip angle {a} degrees must be over 60")),
+            ToolKind::Tap if self.pitch <= 0.0 => Some(format!("a tap's thread pitch {} mm must be over 0", self.pitch)),
             // An insert with no nose is a mathematical point, and a
             // nose wider than half the shank is no insert body's.
-            ToolKind::Turning if !(r > 0.0 && r <= d * 0.5) => Some(format!(
-                "a turning insert's nose radius {r} mm must be over 0 and at most half the {d} mm diameter"
-            )),
+            ToolKind::Turning if !(r > 0.0 && r <= d * 0.5) => {
+                Some(format!("a turning insert's nose radius {r} mm must be over 0 and at most half the {d} mm diameter"))
+            }
             // A blade with no width is a plane; one as wide as its body
             // is no edge a holder grounds.
-            ToolKind::Groove if !(w > 0.0 && w < d) => Some(format!(
-                "a grooving blade's width {w} mm must be over 0 and under the {d} mm diameter"
-            )),
+            ToolKind::Groove if !(w > 0.0 && w < d) => {
+                Some(format!("a grooving blade's width {w} mm must be over 0 and under the {d} mm diameter"))
+            }
             // #8424: the blade outline the lathe stock field builds
             // (`LatheProfile::Blade`, `flute_len` tall) holds its corner
             // within half the width and half the height; a full-radius
             // blade (exactly half) is a blade.
-            ToolKind::Groove if self.corner_r > 0.5 * w => Some(format!(
-                "a grooving blade's corner radius {} mm is more than half its {w} mm width",
-                self.corner_r
-            )),
+            ToolKind::Groove if self.corner_r > 0.5 * w => {
+                Some(format!("a grooving blade's corner radius {} mm is more than half its {w} mm width", self.corner_r))
+            }
             ToolKind::Groove if self.corner_r > 0.5 * self.flute_len => Some(format!(
                 "a grooving blade's corner radius {} mm is more than half its {} mm height (flute length)",
                 self.corner_r, self.flute_len
             )),
             // A thread V needs an opening and a width under the body.
-            ToolKind::Thread if !(w > 0.0 && w < d) => Some(format!(
-                "a threading insert's width {w} mm must be over 0 and under the {d} mm diameter"
-            )),
-            ToolKind::Thread if !(a > 0.0 && a < 180.0) => Some(format!(
-                "a threading insert's included angle {a} degrees must be over 0 and under 180"
-            )),
-            // A gauge needs a crown, and a band no wider than its arc.
-            ToolKind::Form if !(w > 0.0 && w < d) => Some(format!(
-                "a form gauge's width {w} mm must be over 0 and under the {d} mm diameter"
-            )),
-            ToolKind::Form if r <= 0.0 => {
-                Some(format!("a form gauge's crown radius {r} mm must be over 0"))
+            ToolKind::Thread if !(w > 0.0 && w < d) => {
+                Some(format!("a threading insert's width {w} mm must be over 0 and under the {d} mm diameter"))
             }
-            ToolKind::Form if w > 2.0 * r => Some(format!(
-                "a form gauge's width {w} mm is more than twice its {r} mm crown radius"
-            )),
+            ToolKind::Thread if !(a > 0.0 && a < 180.0) => {
+                Some(format!("a threading insert's included angle {a} degrees must be over 0 and under 180"))
+            }
+            // A gauge needs a crown, and a band no wider than its arc.
+            ToolKind::Form if !(w > 0.0 && w < d) => {
+                Some(format!("a form gauge's width {w} mm must be over 0 and under the {d} mm diameter"))
+            }
+            ToolKind::Form if r <= 0.0 => Some(format!("a form gauge's crown radius {r} mm must be over 0")),
+            ToolKind::Form if w > 2.0 * r => {
+                Some(format!("a form gauge's width {w} mm is more than twice its {r} mm crown radius"))
+            }
             // A cone that opens no angle is a cylinder.
-            ToolKind::Taper if a <= 0.0 => Some(format!(
-                "a chamfer mill's cone angle {a} degrees must be over 0"
-            )),
+            ToolKind::Taper if a <= 0.0 => Some(format!("a chamfer mill's cone angle {a} degrees must be over 0")),
             // A probe tip is a sphere, on a stylus at least its ball long.
             ToolKind::Probe if (self.corner_r - d * 0.5).abs() >= 1e-9 => Some(format!(
                 "a probe's ball radius (corner radius) {} mm must be half its {d} mm ball diameter",
                 self.corner_r
             )),
-            ToolKind::Probe if self.flute_len < d => Some(format!(
-                "a probe's stylus length {} mm is shorter than its {d} mm ball",
-                self.flute_len
-            )),
+            ToolKind::Probe if self.flute_len < d => {
+                Some(format!("a probe's stylus length {} mm is shorter than its {d} mm ball", self.flute_len))
+            }
             // A torch's kerf is a cut width, never a corner (#670).
-            ToolKind::Torch if self.corner_r != 0.0 => Some(format!(
-                "a plasma torch carries no corner radius, not {} mm",
-                self.corner_r
-            )),
+            ToolKind::Torch if self.corner_r != 0.0 => {
+                Some(format!("a plasma torch carries no corner radius, not {} mm", self.corner_r))
+            }
             ToolKind::Waterjet => crate::waterjet::refusal(self),
             ToolKind::Laser => crate::laser::refusal(self),
             // An EDM wire (#2011): a diameter in the wire range, no
             // corner radius, no cutting data rows.
             ToolKind::Wire => crate::wire::refusal(self),
             ToolKind::Electrode => self.electrode_rule(),
-            ToolKind::ThreadMill | ToolKind::ThreadMillSingle => {
-                self.thread_mill_rule(pitch_unknown)
-            }
+            ToolKind::ThreadMill | ToolKind::ThreadMillSingle => self.thread_mill_rule(pitch_unknown),
             ToolKind::TSlot | ToolKind::Keyseat | ToolKind::Dovetail | ToolKind::Lollipop => {
                 crate::undercut::refusal_with_corner_hold(self, allow_held_corner)
             }
@@ -318,15 +270,10 @@ impl Tool {
     fn electrode_rule(&self) -> Option<String> {
         let w = self.width;
         if !(w > 0.0 && w <= 500.0) {
-            return Some(format!(
-                "a sinker electrode's Y size (width) {w} mm is outside 0..500 mm (it must be over 0)"
-            ));
+            return Some(format!("a sinker electrode's Y size (width) {w} mm is outside 0..500 mm (it must be over 0)"));
         }
         if self.corner_r != 0.0 {
-            return Some(format!(
-                "a sinker electrode's face is sharp-cornered: its corner radius must be 0, not {} mm",
-                self.corner_r
-            ));
+            return Some(format!("a sinker electrode's face is sharp-cornered: its corner radius must be 0, not {} mm", self.corner_r));
         }
         crate::electrode_outline::record_refusal(self)
     }
@@ -340,9 +287,7 @@ impl Tool {
     fn thread_mill_rule(&self, pitch_unknown: bool) -> Option<String> {
         let (d, a, p, pm) = (self.diameter, self.tip_angle, self.pitch, self.pitch_min);
         if !(a > 0.0 && a < 180.0) {
-            return Some(format!(
-                "a thread mill's form angle {a} degrees must be over 0 and under 180"
-            ));
+            return Some(format!("a thread mill's form angle {a} degrees must be over 0 and under 180"));
         }
         if p <= 0.0 && pitch_unknown {
             // #7153: the pitch rules wait for the pitch the tool or the
@@ -353,20 +298,13 @@ impl Tool {
             return Some(format!("a thread mill's pitch {p} mm must be over 0"));
         }
         if d * 0.5 <= self.thread_form.tooth_height(p) {
-            return Some(format!(
-                "a thread mill of {d} mm diameter leaves no core under the teeth of a {p} mm pitch"
-            ));
+            return Some(format!("a thread mill of {d} mm diameter leaves no core under the teeth of a {p} mm pitch"));
         }
         if self.kind == ToolKind::ThreadMill && self.flute_len < p {
-            return Some(format!(
-                "a thread mill's cutting length {} mm is shorter than one {p} mm pitch",
-                self.flute_len
-            ));
+            return Some(format!("a thread mill's cutting length {} mm is shorter than one {p} mm pitch", self.flute_len));
         }
         if self.kind == ToolKind::ThreadMillSingle && !(pm > 0.0 && pm <= p) {
-            return Some(format!(
-                "a single-form thread mill's finest pitch {pm} mm must be over 0 and at most its {p} mm coarsest pitch"
-            ));
+            return Some(format!("a single-form thread mill's finest pitch {pm} mm must be over 0 and at most its {p} mm coarsest pitch"));
         }
         None
     }
@@ -378,27 +316,16 @@ impl TurningData {
     #[must_use]
     pub fn why_not_sane(&self) -> Option<String> {
         if !(self.vc.is_finite() && self.vc > 0.0 && self.vc <= MAX_VC) {
-            return Some(format!(
-                "turning surface speed {} m/min is outside 0..{MAX_VC} m/min (it must be over 0)",
-                self.vc
-            ));
+            return Some(format!("turning surface speed {} m/min is outside 0..{MAX_VC} m/min (it must be over 0)", self.vc));
         }
-        if !(self.feed_per_rev.is_finite()
-            && self.feed_per_rev > 0.0
-            && self.feed_per_rev <= MAX_FEED_PER_REV)
-        {
+        if !(self.feed_per_rev.is_finite() && self.feed_per_rev > 0.0 && self.feed_per_rev <= MAX_FEED_PER_REV) {
             return Some(format!(
                 "turning feed {} mm/rev is outside 0..{MAX_FEED_PER_REV} mm/rev (it must be over 0)",
                 self.feed_per_rev
             ));
         }
-        if let Some(m) = self
-            .max_rpm
-            .filter(|m| !(m.is_finite() && *m > 0.0 && *m <= MAX_RPM_CLAMP))
-        {
-            return Some(format!(
-                "turning max rpm {m} is outside 0..{MAX_RPM_CLAMP} (it must be over 0)"
-            ));
+        if let Some(m) = self.max_rpm.filter(|m| !(m.is_finite() && *m > 0.0 && *m <= MAX_RPM_CLAMP)) {
+            return Some(format!("turning max rpm {m} is outside 0..{MAX_RPM_CLAMP} (it must be over 0)"));
         }
         None
     }

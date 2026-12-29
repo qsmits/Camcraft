@@ -24,9 +24,7 @@ pub(super) const ARC_TOL: f64 = 2.5e-4;
 pub(super) const MERGE: f64 = 0.01;
 
 /// Fillet radii a ring or the last lap may use (mm, descending).
-const LADDER: [f64; 12] = [
-    2.5, 2.0, 1.6, 1.25, 1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12, 0.08,
-];
+const LADDER: [f64; 12] = [2.5, 2.0, 1.6, 1.25, 1.0, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12, 0.08];
 
 /// The last lap's corner radius is at most this share of the narrowest
 /// half-width of the area (a channel's opening must not vanish).
@@ -64,9 +62,7 @@ pub(super) fn open(r: &Region, rho: f64) -> Result<Region, GenError> {
     let inset = 0.0;
     let light = simplify::within(r, SIMPLIFY);
     let source = light.as_ref().unwrap_or(r);
-    let opened = source
-        .offset_fine(-(rho + INSET + inset), ARC_TOL)?
-        .offset_fine(rho, ARC_TOL)?;
+    let opened = source.offset_fine(-(rho + INSET + inset), ARC_TOL)?.offset_fine(rho, ARC_TOL)?;
     Ok(opened.intersect(r)?)
 }
 
@@ -98,22 +94,9 @@ pub(super) fn inside(pts: &[Point2], p: Point2) -> bool {
 /// The piece of `y` holding `seed` as a one-loop region and its ring
 /// (closed, climb-wise, merged), or `None` (no such piece, or it has a
 /// hole: the rings must stay one simple loop).
-pub(super) fn piece(
-    y: &Region,
-    seed: Point2,
-    climb: bool,
-) -> Result<Option<(Region, Vec<Point2>)>, GenError> {
-    let Some(l) = y
-        .loops()
-        .iter()
-        .find(|l| l.area() > 0.0 && inside(l.points(), seed))
-    else {
-        return Ok(None);
-    };
-    if y.loops()
-        .iter()
-        .any(|h| h.area() < 0.0 && h.points().first().is_some_and(|&p| inside(l.points(), p)))
-    {
+pub(super) fn piece(y: &Region, seed: Point2, climb: bool) -> Result<Option<(Region, Vec<Point2>)>, GenError> {
+    let Some(l) = y.loops().iter().find(|l| l.area() > 0.0 && inside(l.points(), seed)) else { return Ok(None) };
+    if y.loops().iter().any(|h| h.area() < 0.0 && h.points().first().is_some_and(|&p| inside(l.points(), p))) {
         return Ok(None);
     }
     let mut pts = l.points().to_vec();
@@ -135,11 +118,7 @@ pub(super) fn piece(
     // The region is the merged ring itself: the next growth starts from
     // what is walked, and the vertex count stays bounded.
     let body: Vec<Point2> = ring[..ring.len() - 1].to_vec();
-    let body = if climb {
-        body
-    } else {
-        body.into_iter().rev().collect()
-    };
+    let body = if climb { body } else { body.into_iter().rev().collect() };
     Ok(Some((Region::new(vec![Loop::new(body)?])?, ring)))
 }
 
@@ -177,9 +156,7 @@ pub(super) fn morph_rev(a: &[Point2], b: &[Point2], ease: f64) -> (Vec<Point2>, 
     // wall run's length.
     let a = densify(a, SEG, false);
     let a = a.as_slice();
-    let Some(&a0) = a.first() else {
-        return (Vec::new(), b.to_vec());
-    };
+    let Some(&a0) = a.first() else { return (Vec::new(), b.to_vec()) };
     let b = rotate_to(b, a0);
     let ix = SegIndex::new(&b, NEAR_CELL);
     let total = len(a);
@@ -211,10 +188,7 @@ pub(super) fn morph_rev(a: &[Point2], b: &[Point2], ease: f64) -> (Vec<Point2>, 
 }
 
 /// The largest ladder radius at most `cap` for which `ok` holds.
-pub(super) fn pick(
-    cap: f64,
-    mut ok: impl FnMut(f64) -> Result<bool, GenError>,
-) -> Result<Option<f64>, GenError> {
+pub(super) fn pick(cap: f64, mut ok: impl FnMut(f64) -> Result<bool, GenError>) -> Result<Option<f64>, GenError> {
     for &rho in LADDER.iter().filter(|&&r| r <= cap + 1e-9) {
         if ok(rho)? {
             return Ok(Some(rho));
@@ -236,10 +210,15 @@ pub(super) fn widest_opening(d: &Region, cap: f64) -> Result<Option<f64>, GenErr
     }
     for _ in 0..12 {
         let m = 0.5 * (lo + hi);
-        if ok(m)? { lo = m } else { hi = m }
+        if ok(m)? {
+            lo = m
+        } else {
+            hi = m
+        }
     }
     Ok(Some(lo))
 }
+
 
 /// A circle takes at least this many chords: 3.75 degrees a joint, under
 /// the 5-degree in-cut break law (round 4; 72 sat on it).
@@ -299,10 +278,7 @@ mod tests {
             let rr = 2.0 - 0.0013 * (i % 7) as f64;
             let start = Point2::new(seed.x - rr, seed.y);
             let ring = circle(seed, rr, start, true, 0.625);
-            assert!(
-                ring.first() == Some(&start) && ring.last() == Some(&start),
-                "{i}: the orbit closes on its start"
-            );
+            assert!(ring.first() == Some(&start) && ring.last() == Some(&start), "{i}: the orbit closes on its start");
             // The walk as the planner builds it: the orbit from the start,
             // then a revolution leaving the closing point outward.
             let mut walk = vec![start];
@@ -315,9 +291,6 @@ mod tests {
                 crossed.push((i, x));
             }
         }
-        assert!(
-            crossed.is_empty(),
-            "the spiral out of the orbit read as crossing it: {crossed:?}"
-        );
+        assert!(crossed.is_empty(), "the spiral out of the orbit read as crossing it: {crossed:?}");
     }
 }

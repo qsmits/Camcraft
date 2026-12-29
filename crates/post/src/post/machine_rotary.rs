@@ -4,8 +4,8 @@
 //! Provenance: our own mirror layout and script contract specced from
 //! `assets/machines/AGENTS.md` and `assets/posts/AGENTS.md`.
 
-use crate::machine::{Machine, RotarySignConvention, can_tilt, parse_mch};
-use serde_json::{Map, Value, json};
+use crate::machine::{can_tilt, parse_mch, Machine, RotarySignConvention};
+use serde_json::{json, Map, Value};
 
 fn get<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     let mut cur = v;

@@ -4,18 +4,15 @@
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::tool::ToolRecords;
 use crate::commands::{Command, CommandError};
 use crate::geometry::Triangle;
 use crate::model;
-use crate::schema::{
-    FixtureDef, Location, ModelGroupDef, Operation, OperationMeta, ProgramEntry, SetupDef,
-    StockDef, Toolpath, Wcs,
-};
+use crate::schema::{FixtureDef, Location, ModelGroupDef, Operation, OperationMeta, ProgramEntry, SetupDef, StockDef, Toolpath, Wcs};
 use crate::stock::StockShape;
+use super::tool::ToolRecords;
 
 mod refs;
-pub use refs::{ModelUser, last_part_loss, stock_from, user_of};
+pub use refs::{last_part_loss, stock_from, user_of, ModelUser};
 
 pub struct DeleteEntity {
     name: String,
@@ -113,11 +110,7 @@ impl DeleteEntity {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        if entity
-            .entity_view(world)
-            .try_get::<&SetupDef>(|_| ())
-            .is_some()
-        {
+        if entity.entity_view(world).try_get::<&SetupDef>(|_| ()).is_some() {
             return Err(CommandError::Invalid(format!(
                 "'{name}' is a setup - use DeleteSetup instead"
             )));
@@ -171,9 +164,7 @@ impl DeleteEntity {
 
 impl Command for DeleteEntity {
     fn undo_refusal(&self) -> Option<&'static str> {
-        self.operation
-            .as_ref()
-            .and_then(|op| op.params.face_floor_stock_refusal())
+        self.operation.as_ref().and_then(|op| op.params.face_floor_stock_refusal())
     }
 
     fn apply(&self, world: &World) {
@@ -209,13 +200,7 @@ impl Command for DeleteEntity {
         }
         model::set_rev(world, &entity, self.revision);
         crate::model_vouch::set(world, &entity, self.fidelity_vouched.clone());
-        crate::model_fidelity::set_with_reason(
-            world,
-            &entity,
-            self.coarse_mm,
-            self.file_tolerance,
-            self.coarse_cause,
-        );
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::mesh_solids::set(world, &entity, &self.solids);
@@ -225,9 +210,9 @@ impl Command for DeleteEntity {
         crate::source_faces::set(world, &entity, self.source_faces.as_ref());
         crate::brep_faces::set(world, &entity, self.brep_faces.as_ref());
         if let Some(shape) = &self.stock {
-            entity.entity_view(world).set(StockDef {
-                shape: shape.clone(),
-            });
+            entity
+                .entity_view(world)
+                .set(StockDef { shape: shape.clone() });
             crate::stock_material::land_entity(world, &entity, self.stock_material);
             crate::stock_proposal::land_entity(world, &entity, self.stock_proposed);
             if self.stock_copied {

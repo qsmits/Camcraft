@@ -23,16 +23,7 @@ pub(in crate::egui_app) fn cached(
     tool: Option<&Tool>,
     u: Unit,
 ) -> Option<Arc<TipLines>> {
-    let OpParams::Drill {
-        cycle,
-        bottom_z,
-        holes,
-        cross,
-        break_through,
-        break_through_from,
-        ..
-    } = &state.op_ui.params
-    else {
+    let OpParams::Drill { cycle, bottom_z, holes, cross, break_through, break_through_from, .. } = &state.op_ui.params else {
         return None;
     };
     if tab != super::super::op_tabs::SEC_GEO {
@@ -76,19 +67,10 @@ pub(super) fn rows(ui: &mut Ui, lines: Option<&TipLines>) {
     list_row(ui, l.tip.as_str());
     hint(ui, &l.detail);
     if l.claim {
-        hint(
-            ui,
-            "the deepest hole the program cuts; the tip Z is the Z the posted drill cycle reaches",
-        );
+        hint(ui, "the deepest hole the program cuts; the tip Z is the Z the posted drill cycle reaches");
     } else {
         // #7909: world Z, said as the height rows say it.
-        hint(
-            ui,
-            &format!(
-                "the deepest hole the program cuts; {}",
-                super::super::heights_row::NO_CLAIM
-            ),
-        );
+        hint(ui, &format!("the deepest hole the program cuts; {}", super::super::heights_row::NO_CLAIM));
     }
 }
 

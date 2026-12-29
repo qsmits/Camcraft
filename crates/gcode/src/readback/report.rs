@@ -130,22 +130,13 @@ impl Report {
     /// The status of one rule, if the report has it.
     #[must_use]
     pub fn status(&self, rule: RuleId) -> Option<&Status> {
-        self.checks
-            .iter()
-            .find(|c| c.rule == rule)
-            .map(|c| &c.status)
+        self.checks.iter().find(|c| c.rule == rule).map(|c| &c.status)
     }
 
     /// A report where every rule is not checked for one reason.
     pub(crate) fn not_checked(reason: &str) -> Report {
         Report {
-            checks: RuleId::ALL
-                .iter()
-                .map(|&rule| Check {
-                    rule,
-                    status: Status::NotChecked(reason.to_string()),
-                })
-                .collect(),
+            checks: RuleId::ALL.iter().map(|&rule| Check { rule, status: Status::NotChecked(reason.to_string()) }).collect(),
             findings: Vec::new(),
             more: 0,
         }
@@ -153,8 +144,7 @@ impl Report {
 
     /// Sort findings by line, then rule; keep [`REPORT_CAP`] and count the rest.
     pub(crate) fn cap(&mut self) {
-        self.findings
-            .sort_by(|a, b| a.line.cmp(&b.line).then(a.rule.cmp(&b.rule)));
+        self.findings.sort_by(|a, b| a.line.cmp(&b.line).then(a.rule.cmp(&b.rule)));
         if self.findings.len() > REPORT_CAP {
             self.more = self.more.saturating_add(self.findings.len() - REPORT_CAP);
             self.findings.truncate(REPORT_CAP);

@@ -39,10 +39,7 @@ fn job(dir: &Path) -> Client {
     c.ok("import_model", json!({ "path": stl, "name": "part" }));
     c.ok("add_setup", json!({ "name": "Top" }));
     c.ok("fit_stock", json!({ "sides": [0, 0, 0, 0, 0, 0] }));
-    c.ok(
-        "set_wcs",
-        json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }),
-    );
+    c.ok("set_wcs", json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }));
     let ball = json!({ "kind": "ball_nose", "diameter": 6.0, "corner_r": 3.0, "flutes": 2, "flute_len": 20.0,
         "shank_d": 6.0, "shank_len": 20.0, "rpm": 12000.0, "feed": 1000.0, "material_group": "wood",
         "tool_material": "carbide", "holder_d": 20.0, "holder_len": 25.0 });
@@ -57,16 +54,13 @@ fn job(dir: &Path) -> Client {
 fn saved(c: &mut Client, dir: &Path) -> Value {
     let path = dir.join("saved.camproj");
     c.ok("save_project", json!({ "path": path, "overwrite": true }));
-    serde_json::from_str(&std::fs::read_to_string(&path).expect("the saved file"))
-        .expect("project JSON")
+    serde_json::from_str(&std::fs::read_to_string(&path).expect("the saved file")).expect("project JSON")
 }
 
 /// The row `name` of a project file.
 fn row<'a>(doc: &'a mut Value, name: &str) -> &'a mut Value {
     let rows = doc["entities"].as_array_mut().expect("entities");
-    rows.iter_mut()
-        .find(|e| e["name"] == name)
-        .unwrap_or_else(|| panic!("no row '{name}'"))
+    rows.iter_mut().find(|e| e["name"] == name).unwrap_or_else(|| panic!("no row '{name}'"))
 }
 
 fn write(dir: &Path, name: &str, doc: &Value) -> PathBuf {
@@ -81,10 +75,7 @@ fn write(dir: &Path, name: &str, doc: &Value) -> PathBuf {
 /// the post, after a generation that succeeds.
 fn open_and_post(dir: &Path, doc: &Value) -> Result<(f64, f64, String), String> {
     let mut c = Client::new();
-    c.ok(
-        "open_project",
-        json!({ "path": write(dir, "edited.camproj", doc) }),
-    );
+    c.ok("open_project", json!({ "path": write(dir, "edited.camproj", doc) }));
     let nc = dir.join("out.nc");
     let (refused, body) = c.call("generate", json!({ "name": "Finish" }));
     if refused {
@@ -101,14 +92,9 @@ fn open_and_post(dir: &Path, doc: &Value) -> Result<(f64, f64, String), String> 
     let z: Vec<f64> = text
         .lines()
         .filter(|l| l.starts_with("G1"))
-        .flat_map(|l| {
-            l.split_whitespace()
-                .filter_map(|w| w.strip_prefix('Z')?.parse().ok())
-        })
+        .flat_map(|l| l.split_whitespace().filter_map(|w| w.strip_prefix('Z')?.parse().ok()))
         .collect();
-    let range = z
-        .iter()
-        .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+    let range = z.iter().fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
     Ok((range.0, range.1, text))
 }
 
@@ -118,10 +104,7 @@ fn an_operation_in_a_setup_of_the_file_opens_and_posts_in_its_frame() {
     let dir = tmp_dir("missing-setup-valid");
     let doc = saved(&mut job(&dir), &dir);
     let (lo, hi, _) = open_and_post(&dir, &doc).expect("the unedited file opens");
-    assert!(
-        lo.abs() < 1e-9 && hi.abs() < 1e-9,
-        "the top of the block is Z0: {lo} to {hi}"
-    );
+    assert!(lo.abs() < 1e-9 && hi.abs() < 1e-9, "the top of the block is Z0: {lo} to {hi}");
 }
 
 /// Row 2: it posted 15 mm (the block's height) too high.
@@ -131,10 +114,7 @@ fn an_operation_that_names_no_setup_of_the_file_does_not_post() {
     let mut doc = saved(&mut job(&dir), &dir);
     row(&mut doc, "Finish")["operation"]["setup"] = json!("Gone");
     match open_and_post(&dir, &doc) {
-        Err(why) => assert!(
-            why.contains("Finish: its setup \"Gone\" is not in this document"),
-            "{why}"
-        ),
+        Err(why) => assert!(why.contains("Finish: its setup \"Gone\" is not in this document"), "{why}"),
         Ok((lo, hi, _)) => panic!("it posted at Z {lo} to {hi}"),
     }
 }
@@ -147,10 +127,7 @@ fn records_after_a_line_break_in_a_setup_reference_do_not_reach_a_program() {
     row(&mut doc, "Finish")["operation"]["setup"] = json!(RECORDS);
     match open_and_post(&dir, &doc) {
         Err(why) => {
-            assert!(
-                why.contains("Finish: its setup name \"Gone\\nPARAM SpindleSpeed 12000\\n"),
-                "{why}"
-            );
+            assert!(why.contains("Finish: its setup name \"Gone\\nPARAM SpindleSpeed 12000\\n"), "{why}");
             assert!(!why.contains('\n'), "the refusal is one line: {why}");
         }
         Ok((lo, hi, text)) => {
@@ -161,10 +138,7 @@ fn records_after_a_line_break_in_a_setup_reference_do_not_reach_a_program() {
 }
 
 fn row_setup(doc: &Value, name: &str, payload: &str) -> String {
-    row(&mut doc.clone(), name)[payload]["setup"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned()
+    row(&mut doc.clone(), name)[payload]["setup"].as_str().unwrap_or_default().to_owned()
 }
 
 /// What the app writes, it opens: an operation holds its setup, so each
@@ -174,38 +148,20 @@ fn each_step_of_a_deleted_setup_and_its_undo_saves_a_file_that_opens() {
     let dir = tmp_dir("missing-setup-undo");
     let mut c = job(&dir);
     c.ok("add_setup", json!({ "name": "Back", "datum_from": "Top" }));
-    c.ok(
-        "set_operation_setup",
-        json!({ "operation": "Finish", "setup": "Back" }),
-    );
+    c.ok("set_operation_setup", json!({ "operation": "Finish", "setup": "Back" }));
     let held = c.refused("delete_setup", json!({ "name": "Back" }));
     assert!(held.contains("'Finish' machines in 'Back'"), "{held}");
     let opens = |c: &mut Client, step: &str| {
         let doc = saved(c, &dir);
-        let (refused, why) = Client::new().call(
-            "open_project",
-            json!({ "path": write(&dir, "step.camproj", &doc) }),
-        );
+        let (refused, why) = Client::new().call("open_project", json!({ "path": write(&dir, "step.camproj", &doc) }));
         assert!(!refused, "{step}: {why}");
         row_setup(&doc, "Finish", "operation")
     };
     assert_eq!(opens(&mut c, "moved"), "Back");
-    c.ok(
-        "set_operation_setup",
-        json!({ "operation": "Finish", "setup": "Top" }),
-    );
+    c.ok("set_operation_setup", json!({ "operation": "Finish", "setup": "Top" }));
     c.ok("delete_setup", json!({ "name": "Back" }));
     assert_eq!(opens(&mut c, "deleted"), "Top");
-    for (tool, setup) in [
-        ("undo", "Top"),
-        ("undo", "Back"),
-        ("undo", "Top"),
-        ("undo", "Top"),
-        ("redo", "Top"),
-        ("redo", "Back"),
-        ("redo", "Top"),
-        ("redo", "Top"),
-    ] {
+    for (tool, setup) in [("undo", "Top"), ("undo", "Back"), ("undo", "Top"), ("undo", "Top"), ("redo", "Top"), ("redo", "Back"), ("redo", "Top"), ("redo", "Top")] {
         c.ok(tool, json!({}));
         assert_eq!(opens(&mut c, tool), setup, "{tool}");
     }
@@ -224,16 +180,9 @@ fn a_fixture_of_a_deleted_setup_still_opens_as_the_app_saved_it() {
     c.ok("add_fixture", json!({ "model": "clamp", "setup": "Back" }));
     c.ok("delete_setup", json!({ "name": "Back" }));
     let doc = saved(&mut c, &dir);
-    assert_eq!(
-        row_setup(&doc, "clamp", "fixture"),
-        "Back",
-        "the reference outlives its setup"
-    );
+    assert_eq!(row_setup(&doc, "clamp", "fixture"), "Back", "the reference outlives its setup");
     let mut again = Client::new();
-    again.ok(
-        "open_project",
-        json!({ "path": write(&dir, "fixture.camproj", &doc) }),
-    );
+    again.ok("open_project", json!({ "path": write(&dir, "fixture.camproj", &doc) }));
     assert_eq!(saved(&mut again, &dir), doc);
 }
 
@@ -243,7 +192,9 @@ fn a_fixture_of_a_deleted_setup_still_opens_as_the_app_saved_it() {
 #[test]
 fn an_older_file_with_a_missing_setup_opens_saves_and_opens_again() {
     let dir = tmp_dir("missing-setup-old");
-    let row = |name: &str, kind: &str, payload: Value| json!({ "name": name, "translation": [0.0, 0.0, 0.0], "kind": kind, kind: payload });
+    let row = |name: &str, kind: &str, payload: Value| {
+        json!({ "name": name, "translation": [0.0, 0.0, 0.0], "kind": kind, kind: payload })
+    };
     let face = json!({ "stepover": 3.0, "clearance_z": 25.0, "cut_z": 19.5, "feed": 1200.0, "plunge_feed": 300.0, "climb": true });
     let old = json!({ "version": 53, "entities": [
         row("Stock", "stock", json!({ "box": { "dx": 50.0, "dy": 50.0, "dz": 20.0 } })),
@@ -251,29 +202,13 @@ fn an_older_file_with_a_missing_setup_opens_saves_and_opens_again() {
         row("F1", "operation", json!({ "tool": "T", "src": "stock", "params": { "face": face }, "setup": "Gone" })),
     ] });
     let mut c = Client::new();
-    c.ok(
-        "open_project",
-        json!({ "path": write(&dir, "old.camproj", &old) }),
-    );
+    c.ok("open_project", json!({ "path": write(&dir, "old.camproj", &old) }));
     let now = saved(&mut c, &dir);
     assert!(now["version"].as_u64() > Some(53), "{}", now["version"]);
-    assert_eq!(
-        row_setup(&now, "F1", "operation"),
-        "Gone",
-        "the app wrote the reference"
-    );
+    assert_eq!(row_setup(&now, "F1", "operation"), "Gone", "the app wrote the reference");
     let mut again = Client::new();
-    again.ok(
-        "open_project",
-        json!({ "path": write(&dir, "now.camproj", &now) }),
-    );
+    again.ok("open_project", json!({ "path": write(&dir, "now.camproj", &now) }));
     let why = again.refused("generate", json!({ "name": "F1" }));
-    assert!(
-        why.contains("F1: its setup \"Gone\" is not in this document"),
-        "{why}"
-    );
-    again.ok(
-        "set_operation_setup",
-        json!({ "operation": "F1", "setup": "Setup1" }),
-    );
+    assert!(why.contains("F1: its setup \"Gone\" is not in this document"), "{why}");
+    again.ok("set_operation_setup", json!({ "operation": "F1", "setup": "Setup1" }));
 }

@@ -35,7 +35,7 @@ use camcraft_app::commands::{
 };
 use camcraft_app::machine::Machine;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
-use camcraft_app::posting::{KeptMachine, parse_default_machine};
+use camcraft_app::posting::{parse_default_machine, KeptMachine};
 use camcraft_app::project;
 use camcraft_app::schema::PostOptions;
 use camcraft_app::stock::StockShape;
@@ -63,8 +63,7 @@ fn face() -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -81,73 +80,30 @@ fn face() -> OpParams {
 fn fixture(doc: Doc) -> World {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"));
     let stock = |h: &mut History| {
-        let cmd = SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        );
+        let cmd = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
         h.execute(&world, cmd.expect("box stock"));
     };
     let op = |h: &mut History, name: &str| {
-        h.execute(
-            &world,
-            CreateOperation::new(&world, name, "EM-0400-2FL", SrcRef::Stock, face())
-                .expect("create"),
-        );
+        h.execute(&world, CreateOperation::new(&world, name, "EM-0400-2FL", SrcRef::Stock, face()).expect("create"));
     };
     if let Doc::Plain = doc {
         stock(&mut h);
         op(&mut h, "Face1");
         return world;
     }
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     stock(&mut h);
-    let mill = Machine {
-        model: "Bench mill".into(),
-        kind: Some("mill".into()),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetSetupMachine::new(
-            &world,
-            "Setup1",
-            Some(("bench-mill.mch".into(), Some(mill))),
-        )
-        .expect("mount"),
-    );
+    let mill = Machine { model: "Bench mill".into(), kind: Some("mill".into()), ..Default::default() };
+    h.execute(&world, SetSetupMachine::new(&world, "Setup1", Some(("bench-mill.mch".into(), Some(mill)))).expect("mount"));
     op(&mut h, "Face1");
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
     stock(&mut h);
     op(&mut h, "Face2");
     if let Doc::PerOp = doc {
-        let cmd = SetPostOptions::new(
-            &world,
-            PostOptions {
-                per_op: true,
-                ..Default::default()
-            },
-        );
+        let cmd = SetPostOptions::new(&world, PostOptions { per_op: true, ..Default::default() });
         h.execute(&world, cmd.expect("one file per operation"));
     }
     world
@@ -182,28 +138,17 @@ fn post_with(root: &Path, doc: Doc) -> (i32, String, Vec<String>) {
     let out = root.join("out");
     std::fs::create_dir_all(&out).expect("out folder");
     let nc = out.join("job.nc");
-    let exe = root.join(
-        Path::new(env!("CARGO_BIN_EXE_camcraft-cli"))
-            .file_name()
-            .expect("exe name"),
-    );
+    let exe = root.join(Path::new(env!("CARGO_BIN_EXE_camcraft-cli")).file_name().expect("exe name"));
     let o = Command::new(exe)
         .env("RUST_LOG", "info")
-        .args([
-            "process",
-            proj.to_str().expect("utf8"),
-            "-o",
-            nc.to_str().expect("utf8"),
-        ])
+        .args(["process", proj.to_str().expect("utf8"), "-o", nc.to_str().expect("utf8")])
         .env("CAMCRAFT_LOG", "info")
         .output()
         .expect("the CLI runs");
     let code = o.status.code().unwrap_or(-1);
     let err = String::from_utf8_lossy(&o.stderr).into_owned();
     let files = std::fs::read_dir(&out).expect("out folder").flatten();
-    let written = files
-        .filter_map(|e| std::fs::read_to_string(e.path()).ok())
-        .collect();
+    let written = files.filter_map(|e| std::fs::read_to_string(e.path()).ok()).collect();
     (code, err, written)
 }
 
@@ -211,20 +156,10 @@ fn assert_refused(tag: &str, doc: Doc, machines: impl FnOnce(&Path)) -> String {
     let root = install(tag, machines);
     let (code, err, written) = post_with(root.path(), doc);
     drop(root);
-    assert!(
-        written.is_empty(),
-        "{tag}: no file is written; got:\n{}",
-        written.join("\n----\n")
-    );
+    assert!(written.is_empty(), "{tag}: no file is written; got:\n{}", written.join("\n----\n"));
     assert_eq!(code, 1, "{tag}: the post refuses: {err}");
-    assert!(
-        err.contains("3axis-vmc.mch"),
-        "{tag}: the refusal names the file: {err}"
-    );
-    assert!(
-        err.contains("default machine"),
-        "{tag}: the refusal says which machine: {err}"
-    );
+    assert!(err.contains("3axis-vmc.mch"), "{tag}: the refusal names the file: {err}");
+    assert!(err.contains("default machine"), "{tag}: the refusal says which machine: {err}");
     err
 }
 
@@ -236,48 +171,28 @@ fn a_missing_default_machine_file_refuses_the_post() {
 #[test]
 fn a_missing_default_machine_file_refuses_the_post_per_mount() {
     let err = assert_refused("per-mount", Doc::PerMount, |_| {});
-    assert!(
-        err.contains("Setup2"),
-        "the refusal names the unmounted setup: {err}"
-    );
+    assert!(err.contains("Setup2"), "the refusal names the unmounted setup: {err}");
 }
 
 #[test]
 fn a_missing_default_machine_file_refuses_the_post_per_operation() {
     let err = assert_refused("per-op", Doc::PerOp, |_| {});
+    assert!(err.contains("Face2"), "the output names the operation of the unmounted setup: {err}");
     assert!(
-        err.contains("Face2"),
-        "the output names the operation of the unmounted setup: {err}"
-    );
-    assert!(
-        err.lines()
-            .any(|line| !line.starts_with("camcraft-cli: post:") && line.contains("Face1")),
+        err.lines().any(|line| !line.starts_with("camcraft-cli: post:") && line.contains("Face1")),
         "generation logs name the mounted operation: {err}"
     );
     // Generation logs name both operations; check only the CLI refusal.
-    let err = err
-        .lines()
-        .find(|line| line.starts_with("camcraft-cli: post:"))
-        .expect("CLI post refusal");
-    assert!(
-        err.contains("Setup2"),
-        "the refusal names the unmounted setup: {err}"
-    );
-    assert!(
-        err.contains("Face2"),
-        "the refusal names the operation of the unmounted setup: {err}"
-    );
-    assert!(
-        !err.contains("Face1"),
-        "the mounted operation has its own machine: {err}"
-    );
+    let err = err.lines().find(|line| line.starts_with("camcraft-cli: post:")).expect("CLI post refusal");
+    assert!(err.contains("Setup2"), "the refusal names the unmounted setup: {err}");
+    assert!(err.contains("Face2"), "the refusal names the operation of the unmounted setup: {err}");
+    assert!(!err.contains("Face1"), "the mounted operation has its own machine: {err}");
 }
 
 #[test]
 fn a_malformed_default_machine_file_refuses_the_post() {
     assert_refused("malformed", Doc::Plain, |dir| {
-        std::fs::write(dir.join("3axis-vmc.mch"), "{ \"kinematics\": ")
-            .expect("write malformed file");
+        std::fs::write(dir.join("3axis-vmc.mch"), "{ \"kinematics\": ").expect("write malformed file");
     });
 }
 
@@ -301,11 +216,7 @@ fn a_good_default_machine_file_still_posts() {
     drop(root);
     assert_eq!(code, 0, "{err}");
     assert_eq!(written.len(), 1, "one program is written");
-    assert!(
-        written[0].contains("G01") && written[0].contains("M8"),
-        "a program with coolant:\n{}",
-        written[0]
-    );
+    assert!(written[0].contains("G01") && written[0].contains("M8"), "a program with coolant:\n{}", written[0]);
 }
 
 #[test]
@@ -315,21 +226,12 @@ fn the_default_machine_file_must_be_a_machine_object() {
         ("\"x\"", "not a machine object"),
         ("null", "not a machine object"),
         ("{}", "no machine name"),
-        (
-            r#"{ "name": " ", "kinematics": { "static": {} } }"#,
-            "no machine name",
-        ),
+        (r#"{ "name": " ", "kinematics": { "static": {} } }"#, "no machine name"),
         (r#"{ "name": "VMC" }"#, "no kinematics.static"),
-        (
-            r#"{ "name": "VMC", "kinematics": { "static": [] } }"#,
-            "no kinematics.static",
-        ),
+        (r#"{ "name": "VMC", "kinematics": { "static": [] } }"#, "no kinematics.static"),
     ] {
         let err = parse_default_machine(Ok(text)).expect_err(text);
-        assert!(
-            err.contains("3axis-vmc.mch") && err.contains(why),
-            "{text}: {err}"
-        );
+        assert!(err.contains("3axis-vmc.mch") && err.contains(why), "{text}: {err}");
     }
     let err = parse_default_machine(Err("gone".into())).expect_err("unreadable");
     assert!(err.contains("3axis-vmc.mch cannot be read (gone)"), "{err}");
@@ -345,21 +247,13 @@ fn a_repaired_default_machine_file_is_read_again_and_a_good_one_is_kept() {
     )
     .expect("shipped default machine");
     let kept = KeptMachine::new();
-    let missing = kept
-        .get_or_read(|| Err("not found".into()))
-        .expect_err("missing");
+    let missing = kept.get_or_read(|| Err("not found".into())).expect_err("missing");
     assert!(missing.contains("cannot be read"), "{missing}");
-    let empty = kept
-        .get_or_read(|| Ok("{}".into()))
-        .expect_err("empty object");
+    let empty = kept.get_or_read(|| Ok("{}".into())).expect_err("empty object");
     assert!(empty.contains("no machine name"), "{empty}");
-    let v = kept
-        .get_or_read(|| Ok(good))
-        .expect("the repaired file posts");
+    let v = kept.get_or_read(|| Ok(good)).expect("the repaired file posts");
     assert_eq!(v["name"], "VMC 3-AXIS");
-    let again = kept
-        .get_or_read(|| Ok("{}".into()))
-        .expect("the good machine is kept");
+    let again = kept.get_or_read(|| Ok("{}".into())).expect("the good machine is kept");
     assert_eq!(again, v);
 }
 
@@ -377,11 +271,7 @@ fn the_shipped_default_machine_file_is_accepted() {
 fn verify_with(root: &Path) -> (i32, String) {
     let proj = root.join("job.camproj");
     project::save(&fixture(Doc::Plain), &proj).expect("save fixture");
-    let exe = root.join(
-        Path::new(env!("CARGO_BIN_EXE_camcraft-cli"))
-            .file_name()
-            .expect("exe name"),
-    );
+    let exe = root.join(Path::new(env!("CARGO_BIN_EXE_camcraft-cli")).file_name().expect("exe name"));
     let o = Command::new(exe)
         .env("RUST_LOG", "info")
         .args(["process", proj.to_str().expect("utf8")])
@@ -415,11 +305,7 @@ fn an_unreadable_default_machine_file_is_one_finding_in_verify() {
     let dump = || {
         problems
             .iter()
-            .map(|p| {
-                p.as_str()
-                    .map(String::from)
-                    .unwrap_or_else(|| p.to_string())
-            })
+            .map(|p| p.as_str().map(String::from).unwrap_or_else(|| p.to_string()))
             .collect::<Vec<_>>()
             .join("\n")
     };
@@ -431,16 +317,9 @@ fn an_unreadable_default_machine_file_is_one_finding_in_verify() {
         .collect();
     assert_eq!(mine.len(), 1, "one cause, one finding; got:\n{}", dump());
     let i = mine[0];
-    assert_eq!(
-        kinds[i],
-        serde_json::json!("machine_limits"),
-        "the gate's machine clause names it: {}",
-        dump()
-    );
+    assert_eq!(kinds[i], serde_json::json!("machine_limits"), "the gate's machine clause names it: {}", dump());
     assert!(
-        !problems
-            .iter()
-            .any(|p| p.as_str().is_some_and(|s| s.contains("post blocked"))),
+        !problems.iter().any(|p| p.as_str().is_some_and(|s| s.contains("post blocked"))),
         "the post door's duplicate is gone: {}",
         dump()
     );

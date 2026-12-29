@@ -10,8 +10,8 @@
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{History, ImportModel, SetFixtureFixed, TagFixture};
-use camcraft_app::fixture_clearance::{ClearanceStatus, for_setup, program};
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::fixture_clearance::{for_setup, program, ClearanceStatus};
+use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::posting::verification_gate;
 use flecs_ecs::prelude::World;
 
@@ -23,16 +23,10 @@ const OFFSET: Option<[f64; 3]> = Some([0.0, 0.0, -40.0]);
 /// A fixed 4 mm cube `frame` about `c`.
 fn frame(world: &World, c: Point3) {
     let mut h = History::default();
-    let (lo, hi) = (
-        Point3::new(c.x - 2.0, c.y - 2.0, c.z - 2.0),
-        Point3::new(c.x + 2.0, c.y + 2.0, c.z + 2.0),
-    );
+    let (lo, hi) = (Point3::new(c.x - 2.0, c.y - 2.0, c.z - 2.0), Point3::new(c.x + 2.0, c.y + 2.0, c.z + 2.0));
     h.execute(world, ImportModel::from_mesh("frame", cube(lo, hi)));
     h.execute(world, TagFixture::new(world, "frame", None).expect("tag"));
-    h.execute(
-        world,
-        SetFixtureFixed::new(world, "frame", true).expect("fixed"),
-    );
+    h.execute(world, SetFixtureFixed::new(world, "frame", true).expect("fixed"));
 }
 
 #[test]
@@ -45,44 +39,21 @@ fn an_op_that_the_gate_blocks_on_the_turning_chain_is_never_reported_as_pass() {
     let s = chain
         .track
         .iter()
-        .find(|s| {
-            path.moves
-                .get(s.at)
-                .is_some_and(|m| m.kind == MoveKind::Feed)
-        })
+        .find(|s| path.moves.get(s.at).is_some_and(|m| m.kind == MoveKind::Feed))
         .expect("a tracked cut");
     let tip = chain.place(&s.joints[0], s.tip[0]).expect("placed");
     frame(&world, Point3::new(tip.x, tip.y - 18.0, tip.z + 90.0));
     let gate = verification_gate(&world);
-    assert!(
-        gate.iter()
-            .any(|p| p.starts_with("SLOT: ") && p.contains("strikes a fixture")),
-        "the gate blocks: {gate:?}"
-    );
+    assert!(gate.iter().any(|p| p.starts_with("SLOT: ") && p.contains("strikes a fixture")), "the gate blocks: {gate:?}");
 
     let rep = for_setup(&world, None);
     assert_eq!(rep.status, ClearanceStatus::NotChecked, "{rep:?}");
     assert_eq!(program(&world).status, ClearanceStatus::NotChecked);
-    let op = rep
-        .operations
-        .iter()
-        .find(|o| o.key == "SLOT")
-        .expect("the op's row");
-    assert!(
-        !op.checked && op.entries.is_empty(),
-        "no distance that is not the machine's: {op:?}"
-    );
+    let op = rep.operations.iter().find(|o| o.key == "SLOT").expect("the op's row");
+    assert!(!op.checked && op.entries.is_empty(), "no distance that is not the machine's: {op:?}");
     let why = op.not_checked_reason.as_deref().unwrap_or_default();
-    assert!(
-        why.starts_with("SLOT: ") && why.contains("nested rotaries"),
-        "{why}"
-    );
-    assert!(
-        rep.not_checked
-            .iter()
-            .any(|n| n.op_key.as_deref() == Some("SLOT") && n.reason == why),
-        "{rep:?}"
-    );
+    assert!(why.starts_with("SLOT: ") && why.contains("nested rotaries"), "{why}");
+    assert!(rep.not_checked.iter().any(|n| n.op_key.as_deref() == Some("SLOT") && n.reason == why), "{rep:?}");
 }
 
 #[test]
@@ -91,16 +62,8 @@ fn an_upright_op_on_the_same_trunnion_is_still_measured() {
     assert!(chain_of(&world).2.is_none(), "an upright op rides no chain");
     frame(&world, Point3::new(60.0, 60.0, 10.0));
     let rep = for_setup(&world, None);
-    let op = rep
-        .operations
-        .iter()
-        .find(|o| o.key == "SLOT")
-        .expect("the op's row");
+    let op = rep.operations.iter().find(|o| o.key == "SLOT").expect("the op's row");
     assert!(op.checked, "{op:?}");
-    let e = op
-        .entries
-        .iter()
-        .find(|e| e.fixture == "frame")
-        .expect("the frame is measured");
+    let e = op.entries.iter().find(|e| e.fixture == "frame").expect("the frame is measured");
     assert!(e.clearance.min_distance_mm > 0.0 && !e.collision, "{e:?}");
 }

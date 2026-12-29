@@ -14,11 +14,7 @@ use super::def::AxisLimits;
 #[must_use]
 pub fn trimmed(x: f64, places: usize) -> String {
     let s = format!("{x:.places$}");
-    if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.').to_owned()
-    } else {
-        s
-    }
+    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s }
 }
 
 /// The length text of a stroke in millimetres: "147 mm".
@@ -34,14 +30,8 @@ impl AxisLimits {
     /// readout may claim a limit that no check enforces.
     #[must_use]
     pub fn shown_stroke(&self) -> Option<f64> {
-        let judged = ["X", "Y", "Z"]
-            .iter()
-            .any(|n| self.name.eq_ignore_ascii_case(n));
-        if self.rotary || !judged {
-            None
-        } else {
-            self.stroke
-        }
+        let judged = ["X", "Y", "Z"].iter().any(|n| self.name.eq_ignore_ascii_case(n));
+        if self.rotary || !judged { None } else { self.stroke }
     }
 
     /// The short readout: "stroke 147 mm" for an axis with a shown stroke.
@@ -61,15 +51,9 @@ impl AxisLimits {
             return format!("stroke {}", show(s));
         }
         match (self.travel, self.rotary) {
-            (Some((lo, hi)), true) => {
-                format!("turning range {} .. {} deg", trimmed(lo, 3), trimmed(hi, 3))
-            }
+            (Some((lo, hi)), true) => format!("turning range {} .. {} deg", trimmed(lo, 3), trimmed(hi, 3)),
             (Some((lo, hi)), false) => {
-                format!(
-                    "program band {} .. {} from the work origin",
-                    trimmed(lo, 3),
-                    show(hi)
-                )
+                format!("program band {} .. {} from the work origin", trimmed(lo, 3), show(hi))
             }
             (None, _) => "not stated".to_owned(),
         }
@@ -85,9 +69,7 @@ impl AxisLimits {
     /// [`Self::readout_detail`] with the length text made by `show`.
     #[must_use]
     pub fn readout_detail_with(&self, show: impl Fn(f64) -> String) -> String {
-        let Some(s) = self.shown_stroke() else {
-            return String::new();
-        };
+        let Some(s) = self.shown_stroke() else { return String::new() };
         let s = show(s);
         format!("from the work origin: up to {s} either way; one program spans at most {s}")
     }
@@ -98,19 +80,8 @@ mod tests {
     use super::*;
     use crate::machine::Machine;
 
-    fn named(
-        name: &str,
-        rotary: bool,
-        travel: Option<(f64, f64)>,
-        stroke: Option<f64>,
-    ) -> AxisLimits {
-        AxisLimits {
-            name: name.into(),
-            rotary,
-            travel,
-            stroke,
-            ..Default::default()
-        }
+    fn named(name: &str, rotary: bool, travel: Option<(f64, f64)>, stroke: Option<f64>) -> AxisLimits {
+        AxisLimits { name: name.into(), rotary, travel, stroke, ..Default::default() }
     }
     fn ax(rotary: bool, travel: Option<(f64, f64)>, stroke: Option<f64>) -> AxisLimits {
         named("Z", rotary, travel, stroke)
@@ -127,14 +98,8 @@ mod tests {
 
     #[test]
     fn axes_without_a_stroke_name_their_range() {
-        assert_eq!(
-            ax(false, Some((-5.0, 9.0)), None).readout(),
-            "program band -5 .. 9 mm from the work origin"
-        );
-        assert_eq!(
-            ax(true, Some((-90.0, 90.0)), None).readout(),
-            "turning range -90 .. 90 deg"
-        );
+        assert_eq!(ax(false, Some((-5.0, 9.0)), None).readout(), "program band -5 .. 9 mm from the work origin");
+        assert_eq!(ax(true, Some((-90.0, 90.0)), None).readout(), "turning range -90 .. 90 deg");
         assert_eq!(ax(false, None, None).readout(), "not stated");
         assert_eq!(ax(false, None, None).readout_detail(), "");
     }
@@ -154,36 +119,22 @@ mod tests {
             assert!(!a.readout().contains("stroke"), "{n}");
         }
         for n in ["X", "y", "Z"] {
-            assert_eq!(
-                named(n, false, None, Some(300.0)).shown_stroke(),
-                Some(300.0),
-                "{n}"
-            );
+            assert_eq!(named(n, false, None, Some(300.0)).shown_stroke(), Some(300.0), "{n}");
         }
     }
 
     #[test]
     fn every_shown_stroke_is_one_that_the_check_finds() {
         let m = Machine {
-            axes: ["x", "Y", "Z", "W", "A"]
-                .iter()
-                .map(|n| named(n, *n == "A", None, Some(100.0)))
-                .collect(),
+            axes: ["x", "Y", "Z", "W", "A"].iter().map(|n| named(n, *n == "A", None, Some(100.0))).collect(),
             ..Default::default()
         };
         for a in &m.axes {
             if a.shown_stroke().is_some() {
-                assert!(
-                    (0..3).any(|k| m.axis(k).is_some_and(|f| std::ptr::eq(f, a))),
-                    "{}",
-                    a.name
-                );
+                assert!((0..3).any(|k| m.axis(k).is_some_and(|f| std::ptr::eq(f, a))), "{}", a.name);
             }
         }
-        assert_eq!(
-            m.axes.iter().filter(|a| a.shown_stroke().is_some()).count(),
-            3
-        );
+        assert_eq!(m.axes.iter().filter(|a| a.shown_stroke().is_some()).count(), 3);
     }
 
     #[test]

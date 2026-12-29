@@ -161,10 +161,7 @@ fn exact_half_turn_keeps_a_dive_clear_of_the_incoming_block() {
     let (path, warnings) = turned([0.0, 0.0, 1.0, 0.0], Point3::new(-150.0, 0.0, 0.0))
         .unwrap_or_else(|e| panic!("the exact half turn must keep the air dive: {e}"));
     let dive = first_dive(&path);
-    assert!(
-        dive.x < -149.5 && dive.y.abs() < 1.0,
-        "the dive turns with the boss: {dive:?}"
-    );
+    assert!(dive.x < -149.5 && dive.y.abs() < 1.0, "the dive turns with the boss: {dive:?}");
     assert!(warnings.is_empty(), "{warnings:?}");
 }
 
@@ -177,9 +174,6 @@ fn rounded_quarter_turn_keeps_a_dive_clear_of_the_incoming_block() {
     let (path, warnings) = turned(rot, Point3::new(0.0, 150.0, 0.0))
         .unwrap_or_else(|e| panic!("the rounded quarter turn must keep the air dive: {e}"));
     let dive = first_dive(&path);
-    assert!(
-        dive.y > 149.5 && dive.x.abs() < 1.0,
-        "the dive turns with the boss: {dive:?}"
-    );
+    assert!(dive.y > 149.5 && dive.x.abs() < 1.0, "the dive turns with the boss: {dive:?}");
     assert!(warnings.is_empty(), "{warnings:?}");
 }

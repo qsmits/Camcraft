@@ -18,30 +18,10 @@ const TOOL: &str = "EM-1000-4FL";
 fn world() -> World {
     let world = crate::world::new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-15.0, -15.0, 0.0),
-                Point3::new(15.0, 15.0, 20.0),
-            ),
-        ),
-    );
-    let stock = StockShape::Box {
-        dx: 32.0,
-        dy: 32.0,
-        dz: 22.0,
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, stock, Default::default()).expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 20.0))));
+    let stock = StockShape::Box { dx: 32.0, dy: 32.0, dz: 22.0 };
+    h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     world
 }

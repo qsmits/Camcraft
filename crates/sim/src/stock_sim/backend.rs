@@ -35,12 +35,12 @@
 //!   safety law. Until then the field is the verifiable second
 //!   opinion, which is exactly what a new engine should be.
 
-use super::cut::{SimOp, check_ops};
-use super::deviate::{Deviation, SimSurface, deviate};
+use super::cut::{check_ops, SimOp};
 use super::dexel::Dexel;
+use super::deviate::{deviate, Deviation, SimSurface};
 use super::field::SdfField;
 use super::field_cut::SdfTool;
-use super::kernel::{StockError, StockReport, measure as column_measure, part_surface};
+use super::kernel::{measure as column_measure, part_surface, StockError, StockReport};
 use super::march;
 use super::march_verdicts;
 
@@ -230,12 +230,9 @@ impl Stock {
         h: u32,
         tol: f64,
     ) -> Result<super::preview::Preview, StockError> {
-        let f = self.field().ok_or_else(|| {
-            StockError::Invalid(
-                "the column arm previews through its sheet mesh; the ray march needs the field arm"
-                    .into(),
-            )
-        })?;
+        let f = self
+            .field()
+            .ok_or_else(|| StockError::Invalid("the column arm previews through its sheet mesh; the ray march needs the field arm".into()))?;
         let mut tf = None;
         if let Some(t) = target {
             tf = Some(
@@ -269,34 +266,20 @@ pub(crate) fn spanning_flank(f: &SdfField) -> f64 {
 pub(crate) fn op_sdf_tool(op: &SimOp, flank: f64, shanked_ball: bool, drill: bool) -> SdfTool {
     if op.ball {
         if shanked_ball {
-            SdfTool::Shanked {
-                r: op.radius,
-                shank: flank,
-            }
+            SdfTool::Shanked { r: op.radius, shank: flank }
         } else {
             SdfTool::Ball { r: op.radius }
         }
     } else if let Some(cot) = op.cone {
         if drill {
-            SdfTool::Drill {
-                r: op.radius,
-                cot,
-                flank: flank.max(op.radius * cot),
-            }
+            SdfTool::Drill { r: op.radius, cot, flank: flank.max(op.radius * cot) }
         } else {
             SdfTool::Taper { r: op.radius, cot }
         }
     } else if let Some(corner) = op.corner {
-        SdfTool::BullNose {
-            r: op.radius,
-            corner,
-            flank: flank.max(corner),
-        }
+        SdfTool::BullNose { r: op.radius, corner, flank: flank.max(corner) }
     } else {
-        SdfTool::Flat {
-            r: op.radius,
-            flank,
-        }
+        SdfTool::Flat { r: op.radius, flank }
     }
 }
 
@@ -304,11 +287,7 @@ pub(crate) fn op_sdf_tool(op: &SimOp, flank: f64, shanked_ball: bool, drill: boo
 /// (`CarriedField::simulate`, #637 E2c) cuts through the very same tool
 /// construction: `check_ops` first, then each op's moves batched per brick
 /// against the solid `spanning_flank` gives the column's reach.
-pub(crate) fn simulate_field_with(
-    f: &mut SdfField,
-    ops: &[SimOp],
-    drill: bool,
-) -> Result<(), StockError> {
+pub(crate) fn simulate_field_with(f: &mut SdfField, ops: &[SimOp], drill: bool) -> Result<(), StockError> {
     check_ops(ops)?;
     super::taper_tip::field_refusal(ops)?;
     let chord_tol = (f.cell() * 0.25).max(1e-9);
@@ -316,8 +295,7 @@ pub(crate) fn simulate_field_with(
     for (i, op) in ops.iter().enumerate() {
         let tool = op_sdf_tool(op, flank, true, drill);
         for chunk in op.moves.chunks(super::field_batch::BATCH_MOVES) {
-            f.subtract_batch_fitted(chunk, &tool, chord_tol)
-                .map_err(|e| named_op(i, e))?;
+            f.subtract_batch_fitted(chunk, &tool, chord_tol).map_err(|e| named_op(i, e))?;
         }
     }
     Ok(())

@@ -53,13 +53,7 @@ fn wire_op() -> WireContourOp {
         top_z: Height::of(HeightReference::TopOfStock, 0.0),
         bottom_z: Height::of(HeightReference::BottomOfStock, 0.0),
         side: WireSide::Punch,
-        picks: camcraft_app::path_picks::PathPicks {
-            start: vec![camcraft_app::path_picks::PathPick::xy(
-                camcraft_app::geo2d::Point2::new(-4.0, 5.0),
-            )],
-            exit: Vec::new(),
-            tabs: Vec::new(),
-        },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-4.0, 5.0))], exit: Vec::new(), tabs: Vec::new() },
         tabs: None,
         capture: true,
         both_pieces_restrained: false,
@@ -227,10 +221,7 @@ fn curved_pick_survives_and_is_judged_on_its_arcs_and_undo_restores_the_pick() {
     // #2022: a punch reads a selected circle as a round profile. This lead
     // from (-4, 5) to the R1 circle crosses the unselected outline.
     let why = refusal(&world);
-    assert!(
-        why.contains("cannot clear unselected DXF primitive"),
-        "{why}"
-    );
+    assert!(why.contains("cannot clear unselected DXF primitive"), "{why}");
     // #3937: a die on the circle is cut on its arcs; this start hole lies
     // outside the circle, so the die is refused by name.
     let die = WireContourOp {
@@ -281,26 +272,14 @@ fn selected_chain_requires_clear_stock_a_stated_start_and_slug_capture() {
         ),
         (
             WireContourOp {
-                picks: camcraft_app::path_picks::PathPicks {
-                    start: vec![camcraft_app::path_picks::PathPick::xy(
-                        camcraft_app::geo2d::Point2::new(6.0, 5.0),
-                    )],
-                    exit: Vec::new(),
-                    tabs: Vec::new(),
-                },
+                picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(6.0, 5.0))], exit: Vec::new(), tabs: Vec::new() },
                 ..wire_op()
             },
             "inside the profile",
         ),
         (
             WireContourOp {
-                picks: camcraft_app::path_picks::PathPicks {
-                    start: vec![camcraft_app::path_picks::PathPick::xy(
-                        camcraft_app::geo2d::Point2::new(-50.0, 5.0),
-                    )],
-                    exit: Vec::new(),
-                    tabs: Vec::new(),
-                },
+                picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-50.0, 5.0))], exit: Vec::new(), tabs: Vec::new() },
                 ..wire_op()
             },
             "inside the box stock",

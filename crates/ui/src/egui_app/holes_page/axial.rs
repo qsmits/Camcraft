@@ -22,13 +22,7 @@ pub(super) fn axial_hole_rows(
             format!("floor {}", units::len(h.floor_z, u, 3))
         };
         // The place and the depths on two lines: one line runs past the card.
-        let place = format!(
-            "{}  X {}  Y {}  Ø{}",
-            i + 1,
-            units::len(h.xy.x, u, 3),
-            units::len(h.xy.y, u, 3),
-            units::len(2.0 * h.radius, u, 3)
-        );
+        let place = format!("{}  X {}  Y {}  Ø{}", i + 1, units::len(h.xy.x, u, 3), units::len(h.xy.y, u, 3), units::len(2.0 * h.radius, u, 3));
         let depths = format!("entry {}  {floor}", units::len(h.entry_z, u, 3));
         ui.horizontal(|ui| {
             let r = list_row(ui, place.clone());

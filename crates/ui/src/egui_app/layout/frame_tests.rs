@@ -28,13 +28,11 @@ fn each_tone_draws_one_kit_line_in_page_order() {
         ("frame_err", Tone::Error, "Failed \u{b7} see Issues"),
         ("frame_quiet", Tone::Quiet, "Status: never generated"),
     ];
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(480.0, 240.0))
-        .build_ui(move |ui| {
-            for (id, tone, text) in rows {
-                status_banner(ui, id, text, tone, &[]);
-            }
-        });
+    let mut h = Harness::builder().with_size(Vec2::new(480.0, 240.0)).build_ui(move |ui| {
+        for (id, tone, text) in rows {
+            status_banner(ui, id, text, tone, &[]);
+        }
+    });
     h.run();
     let mut last_top = f32::MIN;
     for (id, tone, text) in rows {
@@ -50,43 +48,23 @@ fn each_tone_draws_one_kit_line_in_page_order() {
 #[test]
 fn a_banner_with_details_toggles_and_one_without_does_not() {
     let details = ["warning: first".to_owned()];
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(480.0, 200.0))
-        .build_ui(move |ui| {
-            status_banner(ui, "frame_plain", "OK plain", Tone::Ok, &[]);
-            status_banner(ui, "frame_fold", "Review folded", Tone::Warn, &details);
-        });
+    let mut h = Harness::builder().with_size(Vec2::new(480.0, 200.0)).build_ui(move |ui| {
+        status_banner(ui, "frame_plain", "OK plain", Tone::Ok, &[]);
+        status_banner(ui, "frame_fold", "Review folded", Tone::Warn, &details);
+    });
     h.run();
-    assert!(
-        h.query_by_label("OK plain").is_some(),
-        "no arrow in front of a banner without details"
-    );
-    assert!(
-        h.query_by_label_contains("first").is_none(),
-        "closed: no detail line"
-    );
+    assert!(h.query_by_label("OK plain").is_some(), "no arrow in front of a banner without details");
+    assert!(h.query_by_label_contains("first").is_none(), "closed: no detail line");
     h.get_by_label_contains("> Review folded").click();
     h.run();
-    assert!(
-        h.query_by_label_contains("first").is_some(),
-        "a click opens the details"
-    );
+    assert!(h.query_by_label_contains("first").is_some(), "a click opens the details");
     h.get_by_label_contains("v Review folded").click();
     h.run();
-    assert!(
-        h.query_by_label_contains("first").is_none(),
-        "a second click closes them"
-    );
+    assert!(h.query_by_label_contains("first").is_none(), "a second click closes them");
 }
 
 fn bar() -> [Action<'static>; 4] {
-    let act = |label, kind, enabled| Action {
-        label,
-        kind,
-        enabled,
-        hint: None,
-        why_not: None,
-    };
+    let act = |label, kind, enabled| Action { label, kind, enabled, hint: None, why_not: None };
     [
         act("Generate", ActionKind::Primary, true),
         act("Close", ActionKind::Secondary, true),
@@ -96,16 +74,14 @@ fn bar() -> [Action<'static>; 4] {
 }
 
 fn bar_harness() -> Harness<'static, Option<usize>> {
-    Harness::builder()
-        .with_size(Vec2::new(600.0, 200.0))
-        .build_ui_state(
-            |ui, hit: &mut Option<usize>| {
-                if let Some(i) = action_bar(ui, &bar()) {
-                    *hit = Some(i);
-                }
-            },
-            None,
-        )
+    Harness::builder().with_size(Vec2::new(600.0, 200.0)).build_ui_state(
+        |ui, hit: &mut Option<usize>| {
+            if let Some(i) = action_bar(ui, &bar()) {
+                *hit = Some(i);
+            }
+        },
+        None,
+    )
 }
 
 /// Every verb is a kit button (the kit publishes each one), in the order of
@@ -116,27 +92,12 @@ fn every_verb_is_a_kit_button_and_the_order_holds() {
     let mut h = bar_harness();
     h.run();
     let at = |label: &str| {
-        solidcraft_ui_registry::rect_of(&format!("dialog:button::{label}"))
-            .unwrap_or_else(|| panic!("{label}: not a kit button"))
+        solidcraft_ui_registry::rect_of(&format!("dialog:button::{label}")).unwrap_or_else(|| panic!("{label}: not a kit button"))
     };
-    let (generate, close, inspect, delete) = (
-        at("Generate"),
-        at("Close"),
-        at("Inspect"),
-        at("Delete operation"),
-    );
-    assert!(
-        generate.right() <= close.left() && close.right() <= inspect.left(),
-        "working verbs in page order"
-    );
-    assert!(
-        (generate.center().y - close.center().y).abs() < 1.0,
-        "on one row"
-    );
-    assert!(
-        delete.top() >= close.bottom(),
-        "the destructive verb sits on its own row"
-    );
+    let (generate, close, inspect, delete) = (at("Generate"), at("Close"), at("Inspect"), at("Delete operation"));
+    assert!(generate.right() <= close.left() && close.right() <= inspect.left(), "working verbs in page order");
+    assert!((generate.center().y - close.center().y).abs() < 1.0, "on one row");
+    assert!(delete.top() >= close.bottom(), "the destructive verb sits on its own row");
     assert!(delete.right() > close.right(), "and at the right");
 }
 

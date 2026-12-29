@@ -38,8 +38,7 @@ impl Toolpath {
         let at_seed = (first.from.x - seed.x).abs() <= SEED_EPS
             && (first.from.y - seed.y).abs() <= SEED_EPS
             && (first.from.z - seed.z).abs() <= SEED_EPS;
-        let leaves = (first.to.x - first.from.x).abs() > SEED_EPS
-            || (first.to.y - first.from.y).abs() > SEED_EPS;
+        let leaves = (first.to.x - first.from.x).abs() > SEED_EPS || (first.to.y - first.from.y).abs() > SEED_EPS;
         let finite = first.to.x.is_finite() && first.to.y.is_finite();
         if first.kind != MoveKind::Rapid || first.arc.is_some() || !at_seed || !leaves || !finite {
             return false;
@@ -61,18 +60,14 @@ impl PathBuilder {
     /// ahead of it. It lands before any move is recorded, so no cycle,
     /// comp span or note index ever shifts.
     pub fn approached(at: Point3) -> Self {
-        PathBuilder {
-            approach: true,
-            ..Self::new(at)
-        }
+        PathBuilder { approach: true, ..Self::new(at) }
     }
 
     /// State a move that ends where it starts, which [`push`](Self::push) drops (#9060): the
     /// reader of a program knows that such a block moves the machine.
     pub fn push_standing(&mut self, kind: MoveKind, feed: Option<f64>) {
         self.open(kind);
-        self.moves
-            .push(Move::new(kind, self.at, self.at, feed).attach_axis(self.axis));
+        self.moves.push(Move::new(kind, self.at, self.at, feed).attach_axis(self.axis));
         self.at_pose = self.axis;
     }
 
@@ -80,8 +75,7 @@ impl PathBuilder {
     /// the first appended move of `kind`.
     pub(super) fn open(&mut self, kind: MoveKind) {
         if std::mem::take(&mut self.approach) && self.moves.is_empty() && kind != MoveKind::Rapid {
-            self.moves
-                .push(Move::new(MoveKind::Rapid, self.at, self.at, None).attach_axis(self.axis));
+            self.moves.push(Move::new(MoveKind::Rapid, self.at, self.at, None).attach_axis(self.axis));
             self.at_pose = self.axis;
         }
     }

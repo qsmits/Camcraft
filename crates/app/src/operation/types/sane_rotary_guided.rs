@@ -41,9 +41,7 @@ pub(super) fn is_sane(p: &OpParams) -> bool {
     let pos = |v: f64| v.is_finite() && v > 0.0;
     let angle = |v: &f64| v.is_finite() && v.abs() <= 90.0;
     let direction = |v: &Option<[f64; 3]>| {
-        v.is_none_or(|d| {
-            d.iter().all(|x| x.is_finite()) && d.iter().map(|x| x * x).sum::<f64>() > 0.0
-        })
+        v.is_none_or(|d| d.iter().all(|x| x.is_finite()) && d.iter().map(|x| x * x).sum::<f64>() > 0.0)
     };
     pos(*tolerance)
         && stepover.is_none_or(pos)

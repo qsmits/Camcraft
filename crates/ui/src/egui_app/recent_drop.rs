@@ -43,23 +43,14 @@ pub(super) enum RecentRow {
 fn recent(rows: &mut Rows, state: &State, kind: RecentKind, label: &str) -> Item {
     let entries = state.recent_entries(kind);
     if entries.is_empty() {
-        return rows
-            .item(label, Act::Nothing)
-            .off_because(Some(NO_RECENT.to_owned()));
+        return rows.item(label, Act::Nothing).off_because(Some(NO_RECENT.to_owned()));
     }
     let mut items = Vec::with_capacity(entries.len() + 2);
     for e in entries {
         // A gone file stays pickable: the pick refuses it by name.
-        let text = if e.missing {
-            format!("{} (missing)", e.name)
-        } else {
-            e.name.clone()
-        };
+        let text = if e.missing { format!("{} (missing)", e.name) } else { e.name.clone() };
         let tip = Some(e.path.display().to_string());
-        items.push(Item {
-            tip,
-            ..rows.item(&text, Act::Recent(kind, RecentRow::Entry(e)))
-        });
+        items.push(Item { tip, ..rows.item(&text, Act::Recent(kind, RecentRow::Entry(e))) });
     }
     items.push(Item::sep());
     items.push(rows.item(CLEAR, Act::Recent(kind, RecentRow::Clear)));
@@ -73,17 +64,12 @@ pub(super) fn project_items(rows: &mut Rows, state: &State) -> Vec<Item> {
     if let Some(dir) = example_directory(state) {
         let mut files = Vec::new();
         for path in example_projects(&dir) {
-            let name = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             files.push(rows.item(&name, Act::Example(path)));
         }
         // An empty folder greys the row and says why on hover.
         out.push(if files.is_empty() {
-            rows.item(OPEN_EXAMPLE, Act::Nothing)
-                .off_because(Some(NO_EXAMPLES.to_owned()))
+            rows.item(OPEN_EXAMPLE, Act::Nothing).off_because(Some(NO_EXAMPLES.to_owned()))
         } else {
             rows.submenu(OPEN_EXAMPLE, files)
         });
@@ -101,18 +87,14 @@ pub(super) fn pick(state: &mut State, kind: RecentKind, row: RecentRow) {
     match row {
         // Refused by name, never a crash: the file is gone.
         RecentRow::Entry(e) if e.missing => state.fail("Open", "open refused", e.refusal(kind)),
-        RecentRow::Entry(e) => state
-            .pending
-            .push_back(CommandKind::OpenRecent(kind, e.path)),
+        RecentRow::Entry(e) => state.pending.push_back(CommandKind::OpenRecent(kind, e.path)),
         RecentRow::Clear => state.pending.push_back(CommandKind::ClearRecent(kind)),
     }
 }
 
 /// A picked example project: it opens as a recent project does.
 pub(super) fn open_example(state: &mut State, path: PathBuf) {
-    state
-        .pending
-        .push_back(CommandKind::OpenRecent(RecentKind::Project, path));
+    state.pending.push_back(CommandKind::OpenRecent(RecentKind::Project, path));
 }
 
 /// Installed packages keep examples beside the executable, independent of CWD.
@@ -146,16 +128,9 @@ fn example_projects(directory: &Path) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     for entry in entries {
         match entry.and_then(|entry| Ok((entry.path(), entry.file_type()?))) {
-            Ok((path, kind))
-                if kind.is_file() && camcraft_app::project::extension::is_project_path(&path) =>
-            {
-                paths.push(path)
-            }
-            Ok(_) => {}
-            Err(err) => diag_warn!(
-                "Open example: cannot read an entry in {}: {err}",
-                directory.display()
-            ),
+            Ok((path, kind)) if kind.is_file() && camcraft_app::project::extension::is_project_path(&path) => paths.push(path),
+            Ok(_) => {},
+            Err(err) => diag_warn!("Open example: cannot read an entry in {}: {err}", directory.display()),
         }
     }
     paths.sort();

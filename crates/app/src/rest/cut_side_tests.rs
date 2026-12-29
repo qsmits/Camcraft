@@ -6,14 +6,9 @@
 use flecs_ecs::prelude::World;
 
 use super::*;
-use crate::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreatePatternFolder, CreateSetup,
-    GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock,
-};
+use crate::commands::{ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreatePatternFolder, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock};
 use crate::geometry::cube;
-use crate::operation::{
-    Height, OpParams, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of,
-};
+use crate::operation::{Height, OpParams, OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
 use crate::schema::{Location, PatternKind};
 use crate::setup_stock::StockSource;
 use crate::stock::StockShape;
@@ -22,22 +17,8 @@ const EDGE: [f64; 3] = [90.0, 0.0, 0.0];
 
 fn face(top: f64, to: f64) -> OpParams {
     let mut p = seed_params(OpType::Face.ordinal());
-    let OpParams::Face {
-        clearance_z,
-        cut_z,
-        top_z,
-        stepdown,
-        stepover,
-        ..
-    } = &mut p
-    else {
-        panic!("a face")
-    };
-    (*clearance_z, *cut_z, *top_z) = (
-        Height::fixed(50.0),
-        Height::fixed(to),
-        Some(Height::fixed(top)),
-    );
+    let OpParams::Face { clearance_z, cut_z, top_z, stepdown, stepover, .. } = &mut p else { panic!("a face") };
+    (*clearance_z, *cut_z, *top_z) = (Height::fixed(50.0), Height::fixed(to), Some(Height::fixed(top)));
     (*stepdown, *stepover) = (Some(4.0), 2.4);
     p
 }
@@ -49,76 +30,32 @@ fn face(top: f64, to: f64) -> OpParams {
 fn faced(shape: StockShape, dia: f64, to: Option<f64>, turns: &[[f64; 3]]) -> (World, String) {
     let w = crate::world::new_world();
     let mut h = History::default();
-    let name = if dia > 6.0 {
-        "EM-1200-2FL"
-    } else {
-        "EM-0600-4FL"
-    };
-    let mill = crate::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("end mill");
+    let name = if dia > 6.0 { "EM-1200-2FL" } else { "EM-0600-4FL" };
+    let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("end mill");
     h.execute(&w, AddTool::new(&w, "Mill", mill).expect("tool"));
-    h.execute(
-        &w,
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0)),
-        ),
-    );
+    h.execute(&w, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0))));
     if matches!(shape, StockShape::Cylinder { .. }) {
-        h.execute(
-            &w,
-            ImportModel::from_mesh(
-                "blank",
-                cube(
-                    Point3::new(-40.0, -40.0, 0.0),
-                    Point3::new(40.0, 40.0, 30.0),
-                ),
-            ),
-        );
+        h.execute(&w, ImportModel::from_mesh("blank", cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(40.0, 40.0, 30.0))));
     }
-    h.execute(
-        &w,
-        CreateSetup::new(&w, Some("Setup1"), None).expect("Setup1"),
-    );
-    h.execute(
-        &w,
-        SetStock::new(&w, shape, Location::default()).expect("stock"),
-    );
+    h.execute(&w, CreateSetup::new(&w, Some("Setup1"), None).expect("Setup1"));
+    h.execute(&w, SetStock::new(&w, shape, Location::default()).expect("stock"));
     if let Some(to) = to {
-        h.execute(
-            &w,
-            CreateOperation::new(&w, "Face1", "Mill", SrcRef::Stock, face(30.0, to)).expect("face"),
-        );
+        h.execute(&w, CreateOperation::new(&w, "Face1", "Mill", SrcRef::Stock, face(30.0, to)).expect("face"));
         h.execute(&w, GenerateOperation::new(&w, "Face1").expect("face path"));
     }
     let mut last = "Setup1".to_owned();
     for (i, turn) in turns.iter().enumerate() {
         let next = format!("Setup{}", i + 2);
-        h.execute(
-            &w,
-            CreateSetup::new(&w, Some(&next), Some(&last)).expect("setup"),
-        );
+        h.execute(&w, CreateSetup::new(&w, Some(&next), Some(&last)).expect("setup"));
         if *turn == [0.0; 3] {
-            h.execute(
-                &w,
-                SetSetupStockSource::new(&w, &next, StockSource::FromPrevious).expect("carry"),
-            );
+            h.execute(&w, SetSetupStockSource::new(&w, &next, StockSource::FromPrevious).expect("carry"));
         } else {
-            h.execute(
-                &w,
-                AlignPartToSetup::angles(&w, &next, *turn).expect("turn"),
-            );
+            h.execute(&w, AlignPartToSetup::angles(&w, &next, *turn).expect("turn"));
         }
         last = next;
     }
     h.execute(&w, ActivateSetup::new(&w, Some(&last)).expect("activate"));
-    h.execute(
-        &w,
-        CreateOperation::new(&w, "Reader", "Mill", SrcRef::Stock, reader()).expect("reader"),
-    );
+    h.execute(&w, CreateOperation::new(&w, "Reader", "Mill", SrcRef::Stock, reader()).expect("reader"));
     (w, last)
 }
 
@@ -128,65 +65,30 @@ fn reader() -> OpParams {
 }
 
 fn plate() -> StockShape {
-    StockShape::Box {
-        dx: 80.0,
-        dy: 80.0,
-        dz: 30.0,
-    }
+    StockShape::Box { dx: 80.0, dy: 80.0, dz: 30.0 }
 }
 
 /// The bounds that the laws read, and the bounds of the columns alone.
 fn read(w: &World, setup: &str, dia: f64) -> (Bounds, Bounds) {
-    let (_, block) = crate::rest::carried_stock_block(w, "Reader", Some(setup))
-        .expect("carry")
-        .expect("a carried block");
-    let (body, dex) = crate::rest::carried_stock_body(
-        w,
-        "Reader",
-        Some(setup),
-        dia / 2.0,
-        block,
-        crate::stock_sim::TiltRead::Covering,
-    )
-    .expect("carry")
-    .expect("a carried body");
+    let (_, block) = crate::rest::carried_stock_block(w, "Reader", Some(setup)).expect("carry").expect("a carried block");
+    let (body, dex) = crate::rest::carried_stock_body(w, "Reader", Some(setup), dia / 2.0, block, crate::stock_sim::TiltRead::Covering).expect("carry").expect("a carried body");
     (body, crate::rest::bounds_in(&dex, block).expect("columns"))
 }
 
 /// The box of the stock with its top at `to`, `half` mm wide on each side, in the last setup.
 fn real(w: &World, setups: usize, half: f64, to: f64) -> Bounds {
-    let mut points: Vec<Point3> = (0..8)
-        .map(|i| {
-            Point3::new(
-                [-half, half][i & 1],
-                [-half, half][(i >> 1) & 1],
-                [0.0, to][i >> 2],
-            )
-        })
-        .collect();
+    let mut points: Vec<Point3> = (0..8).map(|i| Point3::new([-half, half][i & 1], [-half, half][(i >> 1) & 1], [0.0, to][i >> 2])).collect();
     for i in 1..setups {
-        let turn = crate::stock_sim::carry::carry_turn(
-            w,
-            &format!("Setup{i}"),
-            &format!("Setup{}", i + 1),
-        )
-        .expect("turn");
+        let turn = crate::stock_sim::carry::carry_turn(w, &format!("Setup{i}"), &format!("Setup{}", i + 1)).expect("turn");
         points.iter_mut().for_each(|p| *p = turn.apply(*p));
     }
-    points
-        .iter()
-        .map(|p| (*p, *p))
-        .reduce(both)
-        .expect("points")
+    points.iter().map(|p| (*p, *p)).reduce(both).expect("points")
 }
 
 /// How far the sides of `a` end inside `b`, and how far they stand past it.
 fn short_and_past(a: Bounds, b: Bounds) -> (f64, f64) {
     let inside = [a.0.x - b.0.x, a.0.y - b.0.y, b.1.x - a.1.x, b.1.y - a.1.y];
-    (
-        inside.into_iter().fold(0.0, f64::max),
-        inside.into_iter().fold(0.0, |m, d| m.max(-d)),
-    )
+    (inside.into_iter().fold(0.0, f64::max), inside.into_iter().fold(0.0, |m, d| m.max(-d)))
 }
 
 /// The heights of the issue, at the four turns that stand the plate on an edge. The
@@ -194,31 +96,19 @@ fn short_and_past(a: Bounds, b: Bounds) -> (f64, f64) {
 #[test]
 fn the_box_ends_at_the_faced_side() {
     let mut columns_short: f64 = 0.0;
-    for (dia, to) in [
-        (12.0, 28.0),
-        (12.0, 29.5),
-        (6.0, 29.0),
-        (6.0, 27.9),
-        (12.0, 27.5),
-    ] {
+    for (dia, to) in [(12.0, 28.0), (12.0, 29.5), (6.0, 29.0), (6.0, 27.9), (12.0, 27.5)] {
         for turn in [EDGE, [-90.0, 0.0, 0.0], [0.0, 90.0, 0.0], [0.0, -90.0, 0.0]] {
             let (w, last) = faced(plate(), dia, Some(to), &[turn]);
             let (body, columns) = read(&w, &last, dia);
             let real = real(&w, 2, 40.0, to);
-            let ((short, past), (was_short, was_past)) =
-                (short_and_past(body, real), short_and_past(columns, real));
-            let what = format!(
-                "{dia} mm to Z{to}, {turn:?}: {body:?}, columns {columns:?}, real {real:?}"
-            );
+            let ((short, past), (was_short, was_past)) = (short_and_past(body, real), short_and_past(columns, real));
+            let what = format!("{dia} mm to Z{to}, {turn:?}: {body:?}, columns {columns:?}, real {real:?}");
             assert!(short < 1e-9, "{what}");
             assert!(past <= was_past + 2e-6, "{what}");
             columns_short = columns_short.max(was_short);
         }
     }
-    assert!(
-        columns_short > 0.2,
-        "the columns alone end in the metal, by {columns_short} mm"
-    );
+    assert!(columns_short > 0.2, "the columns alone end in the metal, by {columns_short} mm");
 }
 
 /// The turn that reads the body again is not the last one.
@@ -228,15 +118,9 @@ fn the_faced_side_is_read_after_a_later_turn_about_z() {
         let (w, last) = faced(plate(), 12.0, Some(28.0), &[EDGE, spin]);
         let (body, columns) = read(&w, &last, 12.0);
         let real = real(&w, 3, 40.0, 28.0);
-        assert!(
-            short_and_past(columns, real).0 > 0.2,
-            "{spin:?}: the columns are short: {columns:?}, real {real:?}"
-        );
+        assert!(short_and_past(columns, real).0 > 0.2, "{spin:?}: the columns are short: {columns:?}, real {real:?}");
         let (short, past) = short_and_past(body, real);
-        assert!(
-            short < 1e-9 && past < 2e-6,
-            "{spin:?}: {body:?}, real {real:?}"
-        );
+        assert!(short < 1e-9 && past < 2e-6, "{spin:?}: {body:?}, real {real:?}");
     }
 }
 
@@ -251,10 +135,7 @@ fn the_sides_of_a_body_are_read_one_time() {
     let start = reads();
     for i in 0..4 {
         let name = format!("Reader{i}");
-        h.execute(
-            &w,
-            CreateOperation::new(&w, &name, "Mill", SrcRef::Stock, reader()).expect("reader"),
-        );
+        h.execute(&w, CreateOperation::new(&w, &name, "Mill", SrcRef::Stock, reader()).expect("reader"));
         h.execute(&w, GenerateOperation::new(&w, &name).expect("path"));
         let _ = crate::posting::post_setup_unwritten(&w);
         let _ = read(&w, &last, 12.0);
@@ -262,44 +143,24 @@ fn the_sides_of_a_body_are_read_one_time() {
     assert_eq!(reads() - start, 1, "one body, one read of its sides");
     let before = read(&w, &last, 12.0).0;
     h.execute(&w, ActivateSetup::new(&w, Some("Setup1")).expect("Setup1"));
-    h.execute(
-        &w,
-        CreateOperation::new(&w, "Face2", "Mill", SrcRef::Stock, face(28.0, 25.0)).expect("face"),
-    );
+    h.execute(&w, CreateOperation::new(&w, "Face2", "Mill", SrcRef::Stock, face(28.0, 25.0)).expect("face"));
     h.execute(&w, GenerateOperation::new(&w, "Face2").expect("face path"));
     h.execute(&w, ActivateSetup::new(&w, Some(&last)).expect("Setup2"));
     let after = read(&w, &last, 12.0).0;
     assert_eq!(reads() - start, 2, "a new cut, a new body");
     let real = real(&w, 2, 40.0, 25.0);
     let (short, past) = short_and_past(after, real);
-    assert!(
-        short < 1e-9 && past < 2e-6 && before != after,
-        "{before:?}, {after:?}, real {real:?}"
-    );
+    assert!(short < 1e-9 && past < 2e-6 && before != after, "{before:?}, {after:?}, real {real:?}");
 }
 
 /// A round of 80 mm lies on its side in Setup2.
 #[test]
 fn the_faced_side_of_a_round_is_read() {
-    let (w, last) = faced(
-        StockShape::Cylinder {
-            diameter: 80.0,
-            height: 30.0,
-        },
-        12.0,
-        Some(28.0),
-        &[EDGE],
-    );
+    let (w, last) = faced(StockShape::Cylinder { diameter: 80.0, height: 30.0 }, 12.0, Some(28.0), &[EDGE]);
     let (body, columns) = read(&w, &last, 12.0);
     let real = real(&w, 2, 40.0, 28.0);
-    assert!(
-        short_and_past(columns, real).0 > 0.2,
-        "{columns:?}, real {real:?}"
-    );
-    assert!(
-        short_and_past(body, real).0 < 1e-6,
-        "{body:?}, real {real:?}"
-    );
+    assert!(short_and_past(columns, real).0 > 0.2, "{columns:?}, real {real:?}");
+    assert!(short_and_past(body, real).0 < 1e-6, "{body:?}, real {real:?}");
 }
 
 /// In a pattern folder the grids of the copies have no exact record. The face of
@@ -308,22 +169,11 @@ fn the_faced_side_of_a_round_is_read() {
 fn the_faced_side_is_read_in_a_pattern_folder() {
     let (w, last) = faced(plate(), 12.0, Some(28.0), &[EDGE]);
     let mut h = History::default();
-    let kind = PatternKind::Linear {
-        dir: [1.0, 0.0, 0.0],
-        count: 2,
-        spacing: 5.0,
-    };
-    h.execute(
-        &w,
-        CreatePatternFolder::new(&w, &kind, Default::default(), &["Reader".to_owned()])
-            .expect("folder"),
-    );
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 5.0 };
+    h.execute(&w, CreatePatternFolder::new(&w, &kind, Default::default(), &["Reader".to_owned()]).expect("folder"));
     let (body, columns) = read(&w, &last, 12.0);
     let real = real(&w, 2, 40.0, 28.0);
-    assert!(
-        short_and_past(columns, real).0 > 0.2,
-        "{columns:?}, real {real:?}"
-    );
+    assert!(short_and_past(columns, real).0 > 0.2, "{columns:?}, real {real:?}");
     let (short, past) = short_and_past(body, real);
     assert!(short < 1e-9 && past < 2e-6, "{body:?}, real {real:?}");
 }
@@ -334,10 +184,7 @@ fn a_side_moves_out_to_the_metal() {
     let at = |v: f64| (Point3::new(-v, -v, 0.0), Point3::new(v, v, 9.0));
     let side = |held: f64, block: f64| {
         let (lo, hi) = out(at(10.0), at(held), 0.5, at(block));
-        assert!(
-            lo.x == -hi.x && lo.y == -hi.y && hi.x == hi.y && (lo.z, hi.z) == (0.0, 9.0),
-            "{lo:?}, {hi:?}"
-        );
+        assert!(lo.x == -hi.x && lo.y == -hi.y && hi.x == hi.y && (lo.z, hi.z) == (0.0, 9.0), "{lo:?}, {hi:?}");
         hi.x
     };
     assert_eq!(side(10.0, 20.0), 10.0);
@@ -360,18 +207,14 @@ fn only_a_chain_with_a_cut_side_has_the_salt() {
         let (w, last) = faced(plate(), 12.0, to, turns);
         let stamp = |before: bool| {
             SKIP_SIDE_SALT.with(|c| c.set(before));
-            let s = current_stamp(&w, "Mill", &SrcRef::Stock, &reader(), "Reader", Some(&last))
-                .expect("digest");
+            let s = current_stamp(&w, "Mill", &SrcRef::Stock, &reader(), "Reader", Some(&last)).expect("digest");
             SKIP_SIDE_SALT.with(|c| c.set(false));
             s
         };
         stamp(true) != stamp(false)
     };
     assert!(salted(Some(28.0), &[EDGE]), "on its edge");
-    assert!(
-        salted(Some(28.0), &[EDGE, [90.0, 0.0, 180.0]]),
-        "on its edge, then turned about Z"
-    );
+    assert!(salted(Some(28.0), &[EDGE, [90.0, 0.0, 180.0]]), "on its edge, then turned about Z");
     assert!(!salted(None, &[EDGE]), "nothing cut");
     assert!(!salted(Some(28.0), &[[0.0; 3]]), "not turned");
     assert!(!salted(Some(28.0), &[[180.0, 0.0, 0.0]]), "upside down");
@@ -399,10 +242,7 @@ fn stored_before(salt: &'static std::thread::LocalKey<std::cell::Cell<bool>>) {
     let before = status();
     salt.with(|c| c.set(false));
     assert!(before == OpStatus::Ok && status() == OpStatus::Stale);
-    let why = format!(
-        "{:?}",
-        crate::posting::post_setup_unwritten(&w).expect_err("refused")
-    );
+    let why = format!("{:?}", crate::posting::post_setup_unwritten(&w).expect_err("refused"));
     assert!(why.contains("regenerate before posting"), "{why}");
     h.execute(&w, GenerateOperation::new(&w, "Reader").expect("new path"));
     assert!(status() == OpStatus::Ok);

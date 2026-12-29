@@ -57,9 +57,7 @@ fn angle_row(ui: &mut Ui, label: &str, s: &mut LeadStyle) {
 /// A style combo and, for Angled, its angle. `what` names the rows.
 fn style_rows(ui: &mut Ui, id: &str, what: &str, s: &mut LeadStyle) {
     let mut i = style_index(*s);
-    prop_row(ui, &format!("{what} style"), |ui| {
-        combo(ui, id, &mut i, &STYLES)
-    });
+    prop_row(ui, &format!("{what} style"), |ui| combo(ui, id, &mut i, &STYLES));
     *s = style_of(i, *s);
     angle_row(ui, &format!("{what} angle"), s);
 }
@@ -67,9 +65,7 @@ fn style_rows(ui: &mut Ui, id: &str, what: &str, s: &mut LeadStyle) {
 /// An override's style: the operation's (none) or its own.
 fn own_style_rows(ui: &mut Ui, id: &str, what: &str, s: &mut Option<LeadStyle>) {
     let mut i = s.map_or(0, |s| style_index(s) + 1);
-    prop_row(ui, &format!("{what} style"), |ui| {
-        combo(ui, id, &mut i, &OWN_STYLES)
-    });
+    prop_row(ui, &format!("{what} style"), |ui| combo(ui, id, &mut i, &OWN_STYLES));
     *s = match i {
         0 => None,
         i => Some(style_of(i - 1, s.unwrap_or_default())),
@@ -85,8 +81,7 @@ fn contour_row(ui: &mut Ui, label: &str, n: &mut usize) {
 }
 
 /// What an edge start does at the plate edge for the torch: no pierce.
-pub(super) const EDGE_TORCH: &str =
-    "with no pierce (a hole or an open run on the plate cannot take one)";
+pub(super) const EDGE_TORCH: &str = "with no pierce (a hole or an open run on the plate cannot take one)";
 /// For the jet (#5107): no pierce on the plate, but the cut data has no
 /// edge start record, so the post still dwells and starts the abrasive.
 pub(super) const EDGE_JET: &str = "with no pierce on the plate (a hole or an open run on the plate cannot take one); the post still writes its pierce dwell and its valve and abrasive start at each start off the plate";
@@ -99,100 +94,35 @@ pub(super) const EDGE_BEAM: &str = "with no pierce on the plate (a hole or an op
 /// says what an edge start does at the plate edge for this profile
 /// (`EDGE_TORCH`, `EDGE_JET`, `EDGE_BEAM`).
 #[allow(clippy::too_many_arguments)] // flat page args, same shape as the editors
-pub(super) fn lead_plan_rows(
-    ui: &mut Ui,
-    u: Unit,
-    kind: OpType,
-    id: &str,
-    leads: &mut LeadPlan,
-    lead_in: f64,
-    lead_out: f64,
-    edge: &str,
-) {
-    style_rows(
-        ui,
-        &format!("{id}.lead_in_style"),
-        "Lead-in",
-        &mut leads.style_in,
-    );
-    style_rows(
-        ui,
-        &format!("{id}.lead_out_style"),
-        "Lead-out",
-        &mut leads.style_out,
-    );
+pub(super) fn lead_plan_rows(ui: &mut Ui, u: Unit, kind: OpType, id: &str, leads: &mut LeadPlan, lead_in: f64, lead_out: f64, edge: &str) {
+    style_rows(ui, &format!("{id}.lead_in_style"), "Lead-in", &mut leads.style_in);
+    style_rows(ui, &format!("{id}.lead_out_style"), "Lead-out", &mut leads.style_out);
     check_row(ui, "Corner start", &mut leads.corner_start);
     check_row(ui, "Edge start", &mut leads.edge_start);
-    hint(
-        ui,
-        &format!(
-            "an angled lead turns from the cut's tangent to the scrap side (0 to 180 degrees); a corner start begins each contour at an outside corner with room for the leads; an edge start leads each outer contour in from off the plate, {edge}"
-        ),
-    );
+    hint(ui, &format!("an angled lead turns from the cut's tangent to the scrap side (0 to 180 degrees); a corner start begins each contour at an outside corner with room for the leads; an edge start leads each outer contour in from off the plate, {edge}"));
     override_rows(ui, u, kind, id, &mut leads.contours, lead_in, lead_out);
     sequence_rows(ui, &mut leads.order);
 }
 
 /// One row set for each contour override, then the add button.
-fn override_rows(
-    ui: &mut Ui,
-    u: Unit,
-    kind: OpType,
-    id: &str,
-    rows: &mut Vec<ContourLead>,
-    lead_in: f64,
-    lead_out: f64,
-) {
+fn override_rows(ui: &mut Ui, u: Unit, kind: OpType, id: &str, rows: &mut Vec<ContourLead>, lead_in: f64, lead_out: f64) {
     let mut remove = None;
     for (i, c) in rows.iter_mut().enumerate() {
         let k = i + 1;
         let what = format!("Override {k}");
         contour_row(ui, &format!("{what} contour"), &mut c.contour);
-        own_style_rows(
-            ui,
-            &format!("{id}.override.{k}.in"),
-            &format!("{what} lead-in"),
-            &mut c.style_in,
-        );
-        own_style_rows(
-            ui,
-            &format!("{id}.override.{k}.out"),
-            &format!("{what} lead-out"),
-            &mut c.style_out,
-        );
+        own_style_rows(ui, &format!("{id}.override.{k}.in"), &format!("{what} lead-in"), &mut c.style_in);
+        own_style_rows(ui, &format!("{id}.override.{k}.out"), &format!("{what} lead-out"), &mut c.style_out);
         let seed_in = auto_seed(kind, AutoField::LeadIn, SeedInputs::new().lead(lead_in));
-        auto_opt(
-            ui,
-            &format!("{what} lead-in length"),
-            "Operation's",
-            &mut c.lead_in,
-            &format!("{} {}", units::len(lead_in, u, 1), u.suffix()),
-            seed_in,
-            |ui, v| num(ui, u, v),
-        );
+        auto_opt(ui, &format!("{what} lead-in length"), "Operation's", &mut c.lead_in, &format!("{} {}", units::len(lead_in, u, 1), u.suffix()), seed_in, |ui, v| num(ui, u, v));
         let seed_out = auto_seed(kind, AutoField::LeadOut, SeedInputs::new().lead(lead_out));
-        auto_opt(
-            ui,
-            &format!("{what} lead-out length"),
-            "Operation's",
-            &mut c.lead_out,
-            &format!("{} {}", units::len(lead_out, u, 1), u.suffix()),
-            seed_out,
-            |ui, v| num(ui, u, v),
-        );
+        auto_opt(ui, &format!("{what} lead-out length"), "Operation's", &mut c.lead_out, &format!("{} {}", units::len(lead_out, u, 1), u.suffix()), seed_out, |ui, v| num(ui, u, v));
         let mut ci = match c.corner_start {
             None => 0,
             Some(true) => 1,
             Some(false) => 2,
         };
-        prop_row(ui, &format!("{what} corner start"), |ui| {
-            combo(
-                ui,
-                &format!("{id}.override.{k}.corner"),
-                &mut ci,
-                &OWN_CORNER,
-            )
-        });
+        prop_row(ui, &format!("{what} corner start"), |ui| combo(ui, &format!("{id}.override.{k}.corner"), &mut ci, &OWN_CORNER));
         c.corner_start = match ci {
             0 => None,
             1 => Some(true),
@@ -209,19 +139,11 @@ fn override_rows(
     }
     prop_row(ui, "Lead overrides", |ui| {
         if button_enabled(ui, rows.len() < MAX_ROWS, "Add lead override").clicked() {
-            let contour = (1..)
-                .find(|n| rows.iter().all(|c| c.contour != *n))
-                .unwrap_or(1);
-            rows.push(ContourLead {
-                contour,
-                ..ContourLead::default()
-            });
+            let contour = (1..).find(|n| rows.iter().all(|c| c.contour != *n)).unwrap_or(1);
+            rows.push(ContourLead { contour, ..ContourLead::default() });
         }
     });
-    hint(
-        ui,
-        "an override gives one closed contour its own leads; contours are numbered from 1 as Generate's messages name them: the closed contours first, then the open runs (an open run takes no lead)",
-    );
+    hint(ui, "an override gives one closed contour its own leads; contours are numbered from 1 as Generate's messages name them: the closed contours first, then the open runs (an open run takes no lead)");
 }
 
 /// One row for each place of the manual cut sequence, then the add button.
@@ -245,8 +167,5 @@ fn sequence_rows(ui: &mut Ui, order: &mut Vec<usize>) {
             order.push(next);
         }
     });
-    hint(
-        ui,
-        "empty: the automatic order, each hole before the outline that frees it; a sequence names each contour one time, and one that cuts a part free before its holes is refused at Generate",
-    );
+    hint(ui, "empty: the automatic order, each hole before the outline that frees it; a sequence names each contour one time, and one that cuts a part free before its holes is refused at Generate");
 }

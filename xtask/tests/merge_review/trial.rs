@@ -73,16 +73,8 @@ impl Repo {
         fs::write(p, text).unwrap();
     }
     fn git(&self, args: &[&str]) -> String {
-        let o = Command::new("git")
-            .current_dir(&self.0)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            o.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&o.stderr)
-        );
+        let o = Command::new("git").current_dir(&self.0).args(args).output().unwrap();
+        assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
         String::from_utf8(o.stdout).unwrap().trim().to_string()
     }
     fn commit(&self, message: &str) {
@@ -115,12 +107,7 @@ impl Repo {
     fn assert_preserved(&self, before: &str) {
         assert_eq!(self.git(&["status", "--porcelain"]), before);
         assert_eq!(self.git(&["branch", "--show-current"]), "main");
-        assert_eq!(
-            self.git(&["worktree", "list", "--porcelain"])
-                .matches("worktree ")
-                .count(),
-            1
-        );
+        assert_eq!(self.git(&["worktree", "list", "--porcelain"]).matches("worktree ").count(), 1);
         let trial = self.0.join(".claude/worktrees");
         if trial.exists() {
             assert_eq!(fs::read_dir(trial).unwrap().count(), 0);
@@ -137,11 +124,7 @@ impl Drop for Repo {
 fn text_clean_missing_field_is_excluded_before_real_merge() {
     let r = Repo::new();
     let text = r.run(false);
-    assert!(
-        text.status.success(),
-        "{}",
-        String::from_utf8_lossy(&text.stderr)
-    );
+    assert!(text.status.success(), "{}", String::from_utf8_lossy(&text.stderr));
     assert!(String::from_utf8_lossy(&text.stdout).contains("\"wave1\":[{\"number\":2"));
     // Preserve an unrelated caller edit and untracked file, not merely a clean checkout.
     r.write(
@@ -161,23 +144,13 @@ fn text_clean_missing_field_is_excluded_before_real_merge() {
         stderr.contains("#2") && stderr.contains("crates/tiny/tests/new.rs"),
         "the diagnostic must name the owning PR: {stderr}"
     );
-    assert!(
-        !output.status.success(),
-        "a rejected PR must give a failing exit status"
-    );
+    assert!(!output.status.success(), "a rejected PR must give a failing exit status");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        !stdout
-            .split("\"wave2\"")
-            .next()
-            .unwrap()
-            .contains("\"number\":2"),
+        !stdout.split("\"wave2\"").next().unwrap().contains("\"number\":2"),
         "the broken PR must leave wave 1: {stdout}"
     );
-    assert!(
-        stdout.contains("\"excluded\""),
-        "excluded PRs must be in the JSON result: {stdout}"
-    );
+    assert!(stdout.contains("\"excluded\""), "excluded PRs must be in the JSON result: {stdout}");
     r.assert_preserved(&before);
     let mut dirs = vec![r.0.join("target")];
     while let Some(dir) = dirs.pop() {
@@ -205,10 +178,7 @@ fn individual_heads_compile_and_leave_no_trial_worktree() {
     for pr in ["1", "2"] {
         let out = r.run_prs(true, &[pr]);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        println!(
-            "head #{pr}: {}\n{stderr}",
-            String::from_utf8_lossy(&out.stdout)
-        );
+        println!("head #{pr}: {}\n{stderr}", String::from_utf8_lossy(&out.stdout));
         assert!(out.status.success(), "{stderr}");
         assert!(String::from_utf8_lossy(&out.stdout).contains("\"checked\":true,\"excluded\":[]"));
         assert!(stderr.contains("cargo check --tests -p tiny"));
@@ -230,10 +200,7 @@ fn a_stacked_child_of_an_excluded_owner_is_not_proposed() {
     assert_eq!(out.status.code(), Some(1));
     let text = String::from_utf8_lossy(&out.stdout);
     let proposed = text.split("\"excluded\"").next().unwrap();
-    assert!(
-        !proposed.contains("\"number\":2") && !proposed.contains("\"number\":3"),
-        "{text}"
-    );
+    assert!(!proposed.contains("\"number\":2") && !proposed.contains("\"number\":3"), "{text}");
     assert!(text.contains("parent excluded by trial check"), "{text}");
     r.assert_preserved("");
 }

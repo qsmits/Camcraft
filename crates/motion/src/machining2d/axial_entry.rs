@@ -64,8 +64,7 @@ pub(super) fn plunge_contour_auto(
         b,
         xy,
         z,
-        a.feed_start
-            .rapid_stop(a.plunge_height, p.entry_top(), hop_z),
+        a.feed_start.rapid_stop(a.plunge_height, p.entry_top(), hop_z),
     );
     b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z), Some(feed));
 }

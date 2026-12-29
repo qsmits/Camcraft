@@ -12,16 +12,14 @@ use super::*;
 pub const SETUP_PROBE_PROJECT_VERSION: u32 = 110;
 const _: () = assert!(
     SETUP_PROBE_PROJECT_VERSION > super::contour_tab_version::CONTOUR_TAB_PROJECT_VERSION
-        && SETUP_PROBE_PROJECT_VERSION
-            > super::max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION
+        && SETUP_PROBE_PROJECT_VERSION > super::max_chip_load_version::MAX_CHIP_LOAD_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::manual_load_version::MANUAL_LOAD_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::op_spindle_version::OP_SPINDLE_RPM_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::edge_follow_dto::EDGE_FOLLOW_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::file::WCS_FROM_PIVOT_PROJECT_VERSION
-        && SETUP_PROBE_PROJECT_VERSION
-            > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && SETUP_PROBE_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::deep_peck_version::DEEP_PECK_PROJECT_VERSION
         && SETUP_PROBE_PROJECT_VERSION > super::thread_callouts_dto::THREAD_CALLOUT_PROJECT_VERSION,
     "the setup work-offset probe step of #6645 must stand above every other conditional step"

@@ -36,9 +36,7 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
-use super::edge_trace_geom::{
-    Edge, LiftBudget, SAME, edge_of, keep_run, lift, offset_plan, orient, walk,
-};
+use super::edge_trace_geom::{edge_of, keep_run, lift, offset_plan, orient, walk, Edge, LiftBudget, SAME};
 use super::face::GenError;
 
 pub use super::edge_trace_geom::EdgeSide;
@@ -77,42 +75,21 @@ pub struct EdgeKeep {
 
 impl EdgeTraceParams {
     fn validate(&self) -> Result<(), GenError> {
-        let nums = [
-            self.clearance_z,
-            self.top_z,
-            self.plunge_height,
-            self.floor_z,
-            self.radial,
-            self.depth,
-            self.stepdown,
-            self.feed,
-            self.plunge_feed,
-        ];
+        let nums = [self.clearance_z, self.top_z, self.plunge_height, self.floor_z, self.radial, self.depth, self.stepdown, self.feed, self.plunge_feed];
         if !nums.iter().all(|v| v.is_finite()) || self.retract_z.is_some_and(|r| !r.is_finite()) {
-            return Err(GenError::Invalid(
-                "edge follow: the parameters must be finite".into(),
-            ));
+            return Err(GenError::Invalid("edge follow: the parameters must be finite".into()));
         }
         if self.radial < 0.0 {
-            return Err(GenError::Invalid(format!(
-                "edge follow: the control point radius {} mm must be 0 or more",
-                self.radial
-            )));
+            return Err(GenError::Invalid(format!("edge follow: the control point radius {} mm must be 0 or more", self.radial)));
         }
         if self.stepdown <= 0.0 {
-            return Err(GenError::Invalid(
-                "edge follow: the stepdown must be positive".into(),
-            ));
+            return Err(GenError::Invalid("edge follow: the stepdown must be positive".into()));
         }
         if self.feed <= 0.0 || self.plunge_feed <= 0.0 {
-            return Err(GenError::Invalid(
-                "edge follow: the feeds must be positive".into(),
-            ));
+            return Err(GenError::Invalid("edge follow: the feeds must be positive".into()));
         }
         if self.plunge_height < 0.0 {
-            return Err(GenError::Invalid(
-                "edge follow: the plunge height must be 0 or more".into(),
-            ));
+            return Err(GenError::Invalid("edge follow: the plunge height must be 0 or more".into()));
         }
         Ok(())
     }
@@ -144,16 +121,10 @@ pub const MAX_EDGE_MOVES: usize = 5_000_000;
 /// Plan the edge-follow trace over `chains` (3D points in the generator's
 /// frame), each cut whole or, with `keep`, only its kept run. One `keep`
 /// is for one chain: with `keep`, `chains` must hold exactly one.
-pub fn edge_trace(
-    chains: &[Vec<Point3>],
-    keep: Option<EdgeKeep>,
-    p: &EdgeTraceParams,
-) -> Result<Toolpath, GenError> {
+pub fn edge_trace(chains: &[Vec<Point3>], keep: Option<EdgeKeep>, p: &EdgeTraceParams) -> Result<Toolpath, GenError> {
     p.validate()?;
     if chains.is_empty() {
-        return Err(GenError::Empty(
-            "edge follow: pick one or more model edges".into(),
-        ));
+        return Err(GenError::Empty("edge follow: pick one or more model edges".into()));
     }
     if keep.is_some() && chains.len() != 1 {
         return Err(GenError::Invalid(format!(
@@ -168,10 +139,7 @@ pub fn edge_trace(
     // The sample bounds hold over all picked edges, read before any edge
     // is lifted (#6509 review).
     let mut budget = LiftBudget::new();
-    let counts = plans
-        .iter()
-        .map(|a| budget.take(&a.plan, &a.src))
-        .collect::<Result<Vec<_>, _>>()?;
+    let counts = plans.iter().map(|a| budget.take(&a.plan, &a.src)).collect::<Result<Vec<_>, _>>()?;
     let paths: Vec<Vec<Point3>> = plans
         .iter()
         .zip(&counts)
@@ -183,10 +151,7 @@ pub fn edge_trace(
             l
         })
         .collect();
-    let top = paths
-        .iter()
-        .flatten()
-        .fold(f64::NEG_INFINITY, |m, q| m.max(q.z));
+    let top = paths.iter().flatten().fold(f64::NEG_INFINITY, |m, q| m.max(q.z));
     let hop = p.retract_z.unwrap_or(p.clearance_z).min(p.clearance_z);
     if hop <= top {
         return Err(GenError::Invalid(format!(
@@ -194,10 +159,7 @@ pub fn edge_trace(
         )));
     }
     let depths = p.depths()?;
-    let points: usize = paths
-        .iter()
-        .map(|l| l.len().saturating_add(4))
-        .fold(0usize, |a, n| a.saturating_add(n));
+    let points: usize = paths.iter().map(|l| l.len().saturating_add(4)).fold(0usize, |a, n| a.saturating_add(n));
     let moves = points.saturating_mul(depths.len());
     if moves > MAX_EDGE_MOVES {
         return Err(GenError::Invalid(format!(
@@ -212,11 +174,7 @@ pub fn edge_trace(
         }
     }
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
     b.note(format!(
         "edge follow: the tool axis stands {:.3} mm from the edge and its tip {:.3} mm under it on the last pass",
         p.radial, p.depth
@@ -226,9 +184,7 @@ pub fn edge_trace(
         return Err(GenError::Invalid(why).with_ghost(&path));
     }
     if !path.all_finite() {
-        return Err(GenError::Invalid(
-            "edge follow: the path left the finite horizon".into(),
-        ));
+        return Err(GenError::Invalid("edge follow: the path left the finite horizon".into()));
     }
     Ok(path)
 }
@@ -243,24 +199,14 @@ struct AxisPlan {
 
 /// The plan-view tool-axis paths of one edge, in travel order; each is
 /// lifted to the edge's own height once all are bounded.
-fn axis_plans(
-    mut e: Edge,
-    keep: Option<EdgeKeep>,
-    p: &EdgeTraceParams,
-) -> Result<Vec<AxisPlan>, GenError> {
+fn axis_plans(mut e: Edge, keep: Option<EdgeKeep>, p: &EdgeTraceParams) -> Result<Vec<AxisPlan>, GenError> {
     let on = p.side == EdgeSide::On || p.radial <= SAME;
     match (e.closed, p.side) {
         (true, EdgeSide::Left | EdgeSide::Right) => {
-            return Err(GenError::Invalid(
-                "edge follow: the picked edge is a closed loop - set the side to outside or inside"
-                    .into(),
-            ));
+            return Err(GenError::Invalid("edge follow: the picked edge is a closed loop - set the side to outside or inside".into()));
         }
         (false, EdgeSide::Outside | EdgeSide::Inside) => {
-            return Err(GenError::Invalid(
-                "edge follow: the picked edge is an open chain - set the side to left or right"
-                    .into(),
-            ));
+            return Err(GenError::Invalid("edge follow: the picked edge is an open chain - set the side to left or right".into()));
         }
         _ => {}
     }
@@ -302,24 +248,11 @@ fn axis_plans(
             p.radial
         )));
     }
-    Ok(plans
-        .into_iter()
-        .map(|plan| AxisPlan {
-            plan,
-            src: src.clone(),
-            back,
-        })
-        .collect())
+    Ok(plans.into_iter().map(|plan| AxisPlan { plan, src: src.clone(), back }).collect())
 }
 
 /// One pass over `path` (axis at edge height) with the tip `d` under it.
-fn pass(
-    b: &mut PathBuilder,
-    path: &[Point3],
-    d: f64,
-    hop: f64,
-    p: &EdgeTraceParams,
-) -> Result<(), GenError> {
+fn pass(b: &mut PathBuilder, path: &[Point3], d: f64, hop: f64, p: &EdgeTraceParams) -> Result<(), GenError> {
     let Some(&first) = path.first() else {
         return Ok(());
     };

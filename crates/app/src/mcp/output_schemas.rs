@@ -7,13 +7,12 @@
 //! Schema vocabulary (json-schema.org); the shapes are our own handlers'.
 
 use super::tools::Tool;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// One `tools/list` row: name, description, input schema and, for a tool
 /// with a fixed answer, its output schema.
 pub(super) fn row(t: &Tool) -> Value {
-    let mut row =
-        json!({ "name": t.name, "description": t.description, "inputSchema": (t.schema)() });
+    let mut row = json!({ "name": t.name, "description": t.description, "inputSchema": (t.schema)() });
     if let Some(out) = of(t.name) {
         row["outputSchema"] = out;
     }
@@ -26,10 +25,7 @@ pub(super) fn row(t: &Tool) -> Value {
 pub(super) fn of(name: &str) -> Option<Value> {
     match name {
         "undo" => Some(history("undone", "true: the last change is taken back.")),
-        "redo" => Some(history(
-            "redone",
-            "true: the last undone change is made again.",
-        )),
+        "redo" => Some(history("redone", "true: the last undone change is made again.")),
         "get_selection" => Some(selection()),
         _ => super::document_tools::output_schema(name),
     }

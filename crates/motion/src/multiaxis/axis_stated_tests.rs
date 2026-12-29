@@ -12,14 +12,7 @@ use crate::geometry::{Point3, Triangle};
 const TAU: f64 = std::f64::consts::TAU;
 
 /// The turned bar's meridian (rho, s): wall r6, shoulder, neck r5.
-const MERIDIAN: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, -2.0),
-    (5.0, 2.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
 
 /// The bar revolved about `axis` (0 = world X, laid; 1 = world Y;
 /// 2 = world Z, standing), `n` facets around.
@@ -70,10 +63,7 @@ fn rotor(turns: f64) -> Vec<Triangle> {
     for thi in 0..nth {
         let tk = (thi + 1) % nth;
         for st in 0..nx {
-            let (x0, x1) = (
-                -16.0 + 32.0 * st as f64 / nx as f64,
-                -16.0 + 32.0 * (st + 1) as f64 / nx as f64,
-            );
+            let (x0, x1) = (-16.0 + 32.0 * st as f64 / nx as f64, -16.0 + 32.0 * (st + 1) as f64 / nx as f64);
             let (a1, a2, b1, b2) = (pt(thi, x0), pt(tk, x0), pt(thi, x1), pt(tk, x1));
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
@@ -84,11 +74,7 @@ fn rotor(turns: f64) -> Vec<Triangle> {
         for thi in 0..nth {
             let tk = (thi + 1) % nth;
             let (a, b) = (pt(thi, x), pt(tk, x));
-            f.push(if outward {
-                Triangle::new(c, a, b)
-            } else {
-                Triangle::new(c, b, a)
-            });
+            f.push(if outward { Triangle::new(c, a, b) } else { Triangle::new(c, b, a) });
         }
     };
     cap(&mut f, -16.0, false);
@@ -150,19 +136,16 @@ fn a_revolve_holds_its_stated_line_and_reads_the_fitted_axis() {
     let stated = line([1.0, 0.0, 0.0]);
     let held = holds(&facets, stated).expect("the bar turns about the stated line");
     let fitted = super::super::axis::fit(&facets).expect("the bar is a revolve");
-    assert_eq!(
-        held, fitted,
-        "the stated line reads the very axis the fit reads"
-    );
+    assert_eq!(held, fitted, "the stated line reads the very axis the fit reads");
     // The same judgement over several lines (a trunnion's pair) picks
     // the one that holds, in the caller's order.
     let standing = bar(2, 16);
-    let held = holds_any(&standing, &[line([1.0, 0.0, 0.0]), line([0.0, 0.0, 1.0])])
-        .expect("the standing bar turns about the vertical line");
-    assert_eq!(
-        held,
-        super::super::axis::fit(&standing).expect("the standing bar is a revolve")
-    );
+    let held = holds_any(
+        &standing,
+        &[line([1.0, 0.0, 0.0]), line([0.0, 0.0, 1.0])],
+    )
+    .expect("the standing bar turns about the vertical line");
+    assert_eq!(held, super::super::axis::fit(&standing).expect("the standing bar is a revolve"));
 }
 
 #[test]
@@ -172,27 +155,13 @@ fn the_canonical_line_is_signed_and_pinned_like_the_fit() {
     for dir in [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [2.0, 0.0, 0.0]] {
         let ax = canonical(dir, Point3::new(30.0, 12.0, -8.0)).expect("a direction");
         assert_eq!(ax.dir, Point3::new(1.0, 0.0, 0.0), "{dir:?} signs one way");
-        assert_eq!(
-            ax.origin,
-            Point3::new(0.0, 12.0, -8.0),
-            "the line runs through the anchor, pinned to the fit's own foot"
-        );
+        assert_eq!(ax.origin, Point3::new(0.0, 12.0, -8.0), "the line runs through the anchor, pinned to the fit's own foot");
     }
     let up = canonical([0.0, 0.0, -5.0], Point3::new(4.0, 5.0, 9.0)).expect("a direction");
     assert_eq!(up.dir, Point3::new(0.0, 0.0, 1.0));
-    assert_eq!(
-        up.origin,
-        Point3::new(4.0, 5.0, 0.0),
-        "the origin pins to the fit's foot"
-    );
-    assert!(
-        canonical([0.0, 0.0, 0.0], Point3::new(0.0, 0.0, 0.0)).is_none(),
-        "zero is no direction"
-    );
-    assert!(
-        canonical([f64::NAN, 0.0, 0.0], Point3::new(0.0, 0.0, 0.0)).is_none(),
-        "garbage is no direction"
-    );
+    assert_eq!(up.origin, Point3::new(4.0, 5.0, 0.0), "the origin pins to the fit's foot");
+    assert!(canonical([0.0, 0.0, 0.0], Point3::new(0.0, 0.0, 0.0)).is_none(), "zero is no direction");
+    assert!(canonical([f64::NAN, 0.0, 0.0], Point3::new(0.0, 0.0, 0.0)).is_none(), "garbage is no direction");
 }
 
 #[test]
@@ -201,25 +170,17 @@ fn a_stated_line_the_part_does_not_turn_about_refuses_by_name() {
     // the stated line - the refusal names the part's own axis and the
     // acts that fix it, never a silent fall back to the fit.
     let facets = bar(0, 16);
-    let e = judged_any(&facets, &[("A".into(), line([0.0, 0.0, 1.0]))])
-        .expect_err("the bar does not turn about Z");
+    let e = judged_any(&facets, &[("A".into(), line([0.0, 0.0, 1.0]))]).expect_err("the bar does not turn about Z");
     let e = e.to_string();
-    assert!(
-        e.contains("disagree with the stated rotary line (A)"),
-        "{e}"
-    );
+    assert!(e.contains("disagree with the stated rotary line (A)"), "{e}");
     assert!(e.contains("they turn about their own axis"), "{e}");
     assert!(e.contains("Align the part on the stated line"), "{e}");
     assert!(e.contains("move the work offset"), "{e}");
     // A stated line off the part by a hair of the work offset's own
     // anchor still refuses: the line moved, not the part.
     let moved = canonical([1.0, 0.0, 0.0], Point3::new(0.0, 30.0, 0.0)).expect("a direction");
-    let e = judged_any(&facets, &[("A".into(), moved)])
-        .expect_err("the line stands 30 mm off the part");
-    assert!(
-        e.to_string().contains("they turn about their own axis"),
-        "{e}"
-    );
+    let e = judged_any(&facets, &[("A".into(), moved)]).expect_err("the line stands 30 mm off the part");
+    assert!(e.to_string().contains("they turn about their own axis"), "{e}");
 }
 
 #[test]
@@ -229,22 +190,12 @@ fn a_helical_part_refuses_the_stated_line_with_the_4_axis_wording() {
     // gouge), so the refusal keeps the freeform's wording - the fit
     // refuses the mesh too, which the message says honestly.
     let facets = rotor(2.0);
-    assert!(
-        super::super::axis::fit(&facets).is_err(),
-        "the helical lobes share no rotation axis"
-    );
-    let e = judged_any(&facets, &[("A".into(), line([1.0, 0.0, 0.0]))])
-        .expect_err("the radial kinds stay locked on helical lobes");
+    assert!(super::super::axis::fit(&facets).is_err(), "the helical lobes share no rotation axis");
+    let e = judged_any(&facets, &[("A".into(), line([1.0, 0.0, 0.0]))]).expect_err("the radial kinds stay locked on helical lobes");
     let e = e.to_string();
-    assert!(
-        e.contains("disagree with the stated rotary line (A)"),
-        "{e}"
-    );
+    assert!(e.contains("disagree with the stated rotary line (A)"), "{e}");
     assert!(e.contains("share no rotation axis"), "{e}");
-    assert!(
-        e.contains("Rotary Offset plans contact for a turned surface"),
-        "{e}"
-    );
+    assert!(e.contains("Rotary Offset plans contact for a turned surface"), "{e}");
     assert!(e.contains("5-Axis"), "{e}");
 }
 
@@ -297,10 +248,7 @@ fn a_two_ended_miter_still_refuses_by_name() {
     let e = judged_any(&facets, &[("A".into(), line([1.0, 0.0, 0.0]))])
         .expect_err("two angled ends outgrow the minority");
     let e = e.to_string();
-    assert!(
-        e.contains("disagree with the stated rotary line (A)"),
-        "{e}"
-    );
+    assert!(e.contains("disagree with the stated rotary line (A)"), "{e}");
     assert!(e.contains("share no rotation axis"), "{e}");
 }
 
@@ -311,18 +259,16 @@ fn a_mitered_tube_refuses_a_line_the_wall_misses() {
     // refusal - the wall's own meeting share collapses.
     let facets = mitered(10.0, 0.0, 40.0, 16);
     let moved = canonical([1.0, 0.0, 0.0], Point3::new(0.0, 1.0, 0.0)).expect("a direction");
-    let e =
-        judged_any(&facets, &[("A".into(), moved)]).expect_err("a line 1 mm off the wall refuses");
+    let e = judged_any(&facets, &[("A".into(), moved)])
+        .expect_err("a line 1 mm off the wall refuses");
     assert!(
-        e.to_string()
-            .contains("disagree with the stated rotary line (A)"),
+        e.to_string().contains("disagree with the stated rotary line (A)"),
         "{e}"
     );
 }
 
 #[test]
-fn an_empty_mesh_refuses_like_the_fit_does() {
-    let e = judged_any(&[], &[("A".into(), line([1.0, 0.0, 0.0]))]).expect_err("no surface");
+fn an_empty_mesh_refuses_like_the_fit_does() {    let e = judged_any(&[], &[("A".into(), line([1.0, 0.0, 0.0]))]).expect_err("no surface");
     assert!(e.to_string().contains("no surface"), "{e}");
     assert!(holds_any(&[], &[line([1.0, 0.0, 0.0])]).is_none());
 }
@@ -334,11 +280,7 @@ fn a_common_translation_moves_the_hold_with_the_part() {
     // #3674): a part moved with its line - a common model or WCS
     // translation - holds exactly as it did at home, on every
     // coordinate axis, and reads the same axis the fit reads.
-    for (axis, dir) in [
-        (0usize, [1.0, 0.0, 0.0]),
-        (1, [0.0, 1.0, 0.0]),
-        (2, [0.0, 0.0, 1.0]),
-    ] {
+    for (axis, dir) in [(0usize, [1.0, 0.0, 0.0]), (1, [0.0, 1.0, 0.0]), (2, [0.0, 0.0, 1.0])] {
         for off in [
             [0.0, 0.0, 0.0],
             [10000.0, 0.0, 0.0],
@@ -349,8 +291,7 @@ fn a_common_translation_moves_the_hold_with_the_part() {
             let facets = moved(&bar(axis, 16), off);
             let stated = canonical(dir, Point3::new(off[0], off[1], off[2])).expect("a direction");
             let held = holds(&facets, stated).expect("the moved part turns about its moved line");
-            let fitted =
-                super::super::axis::fit(&facets).expect("the moved bar is still a revolve");
+            let fitted = super::super::axis::fit(&facets).expect("the moved bar is still a revolve");
             let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
             assert!(
                 near(held.dir.x, fitted.dir.x)
@@ -387,11 +328,8 @@ fn a_wrong_line_refuses_on_every_plane_wherever_the_part_sits() {
     ] {
         let moved_facets = moved(&facets, off);
         for (dir, at) in wrong {
-            let stated = canonical(
-                dir,
-                Point3::new(at[0] + off[0], at[1] + off[1], at[2] + off[2]),
-            )
-            .expect("a direction");
+            let stated =
+                canonical(dir, Point3::new(at[0] + off[0], at[1] + off[1], at[2] + off[2])).expect("a direction");
             let e = judged_any(&moved_facets, &[("A".into(), stated)])
                 .expect_err("a wrong line refuses wherever the part sits");
             let e = e.to_string();
@@ -405,12 +343,8 @@ fn a_wrong_line_refuses_on_every_plane_wherever_the_part_sits() {
             );
         }
         // The part's own line, moved with it, still holds.
-        let own =
-            canonical([1.0, 0.0, 0.0], Point3::new(off[0], off[1], off[2])).expect("a direction");
-        assert!(
-            holds(&moved_facets, own).is_some(),
-            "{off:?}: the part keeps its own moved line"
-        );
+        let own = canonical([1.0, 0.0, 0.0], Point3::new(off[0], off[1], off[2])).expect("a direction");
+        assert!(holds(&moved_facets, own).is_some(), "{off:?}: the part keeps its own moved line");
     }
 }
 
@@ -448,13 +382,7 @@ fn miter_bar(n: usize) -> Vec<Triangle> {
 /// bearing gap even the consensus pass refuses - the scoped judge
 /// takes the stated line either way.
 fn dflat_bar(chord: f64, n: usize) -> Vec<Triangle> {
-    let r = |th: f64| {
-        if th.cos() >= chord / 10.0 {
-            chord / th.cos()
-        } else {
-            10.0
-        }
-    };
+    let r = |th: f64| if th.cos() >= chord / 10.0 { chord / th.cos() } else { 10.0 };
     let pt = |th_i: usize, s: f64| {
         let th = TAU * th_i as f64 / n as f64;
         let rr = r(th);
@@ -464,10 +392,7 @@ fn dflat_bar(chord: f64, n: usize) -> Vec<Triangle> {
     for thi in 0..n {
         let tk = (thi + 1) % n;
         for st in 0..8 {
-            let (s0, s1) = (
-                -10.0 + 20.0 * st as f64 / 8.0,
-                -10.0 + 20.0 * (st + 1) as f64 / 8.0,
-            );
+            let (s0, s1) = (-10.0 + 20.0 * st as f64 / 8.0, -10.0 + 20.0 * (st + 1) as f64 / 8.0);
             let (a1, a2, b1, b2) = (pt(thi, s0), pt(tk, s0), pt(thi, s1), pt(tk, s1));
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
@@ -490,10 +415,7 @@ fn lobed_tube(n: usize) -> Vec<Triangle> {
     for thi in 0..n {
         let tk = (thi + 1) % n;
         for st in 0..16 {
-            let (x0, x1) = (
-                -8.0 + 16.0 * st as f64 / 16.0,
-                -8.0 + 16.0 * (st + 1) as f64 / 16.0,
-            );
+            let (x0, x1) = (-8.0 + 16.0 * st as f64 / 16.0, -8.0 + 16.0 * (st + 1) as f64 / 16.0);
             let (a1, a2, b1, b2) = (pt(thi, x0), pt(tk, x0), pt(thi, x1), pt(tk, x1));
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
@@ -504,11 +426,7 @@ fn lobed_tube(n: usize) -> Vec<Triangle> {
         for thi in 0..n {
             let tk = (thi + 1) % n;
             let (a, b) = (pt(thi, x), pt(tk, x));
-            f.push(if outward {
-                Triangle::new(c, a, b)
-            } else {
-                Triangle::new(c, b, a)
-            });
+            f.push(if outward { Triangle::new(c, a, b) } else { Triangle::new(c, b, a) });
         }
     };
     cap(&mut f, -8.0, false);
@@ -524,10 +442,8 @@ fn the_scoped_judge_accepts_the_miter_end_and_the_dflat_the_fit_sets_aside() {
     // The D-flat's chord is the same minority, read the same way.
     let miter = miter_bar(48);
     let stated = line([1.0, 0.0, 0.0]);
-    let held =
-        holds_any_scoped(&miter, &[stated]).expect("the miter cylinder takes the stated line");
-    let fitted =
-        super::super::axis::fit(&miter).expect("the miter cylinder is a revolve to the fit");
+    let held = holds_any_scoped(&miter, &[stated]).expect("the miter cylinder takes the stated line");
+    let fitted = super::super::axis::fit(&miter).expect("the miter cylinder is a revolve to the fit");
     let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
     assert!(
         near(held.dir.x, fitted.dir.x)
@@ -552,14 +468,11 @@ fn the_scoped_judge_accepts_the_miter_end_and_the_dflat_the_fit_sets_aside() {
     // freeform it then is and takes the stated line all the same. The
     // guard, not the gate, keeps that band honest.
     let narrow = dflat_bar(9.75, 64);
-    let fitted =
-        super::super::axis::fit(&narrow).expect("the narrow D-flat is a revolve to the fit");
+    let fitted = super::super::axis::fit(&narrow).expect("the narrow D-flat is a revolve to the fit");
     let held = holds_any_scoped(&narrow, &[line([1.0, 0.0, 0.0])])
         .expect("the narrow D-flat takes the stated line the wall turns about");
     assert!(
-        near(held.dir.x, fitted.dir.x)
-            && near(held.dir.y, fitted.dir.y)
-            && near(held.dir.z, fitted.dir.z),
+        near(held.dir.x, fitted.dir.x) && near(held.dir.y, fitted.dir.y) && near(held.dir.z, fitted.dir.z),
         "the D-flat's scoped line reads the wall axis: {held:?} vs {fitted:?}"
     );
     let wide = dflat_bar(8.0, 64);
@@ -580,14 +493,8 @@ fn the_scoped_judge_takes_the_stated_line_on_the_freeform_the_fit_refuses() {
     // reads them as the freeforms they are and takes the stated line -
     // the radial drop and the swept-ball guard keep the band honest.
     let rotor_facets = rotor(2.0);
-    assert!(
-        super::super::axis::fit(&rotor_facets).is_err(),
-        "the helical lobes share no rotation axis"
-    );
-    assert!(
-        holds(&rotor_facets, line([1.0, 0.0, 0.0])).is_none(),
-        "the whole-model judge still refuses the rotor"
-    );
+    assert!(super::super::axis::fit(&rotor_facets).is_err(), "the helical lobes share no rotation axis");
+    assert!(holds(&rotor_facets, line([1.0, 0.0, 0.0])).is_none(), "the whole-model judge still refuses the rotor");
     let held = holds_any_scoped(&rotor_facets, &[line([1.0, 0.0, 0.0])])
         .expect("the screw rotor takes the stated line through the scoped judge");
     assert_eq!(held, line([1.0, 0.0, 0.0]), "the stated line itself stands");
@@ -624,10 +531,7 @@ fn the_scoped_judge_still_refuses_a_trusted_revolution_on_another_line() {
         let e = judged_any_scoped(&facets, &[("A".into(), stated)])
             .expect_err("a line the bar does not turn about refuses, scoped like unscoped");
         let e = e.to_string();
-        assert!(
-            e.contains("disagree with the stated rotary line (A)"),
-            "{e}"
-        );
+        assert!(e.contains("disagree with the stated rotary line (A)"), "{e}");
         assert!(e.contains("they turn about their own axis"), "{e}");
         assert!(e.contains("Align the part on the stated line"), "{e}");
     }
@@ -637,28 +541,15 @@ fn the_scoped_judge_still_refuses_a_trusted_revolution_on_another_line() {
         let stated = canonical([1.0, 0.0, 0.0], Point3::new(0.0, dy, 0.0)).expect("a direction");
         let e = judged_any_scoped(&facets, &[("A".into(), stated)])
             .expect_err("the stated line stands off the part");
-        assert!(
-            e.to_string().contains("they turn about their own axis"),
-            "{e}"
-        );
+        assert!(e.to_string().contains("they turn about their own axis"), "{e}");
     }
     // Wherever the part sits, its own line holds and a wrong line
     // refuses - the same verdict the whole-model judge makes.
-    for off in [
-        [0.0, 0.0, 0.0],
-        [10000.0, 0.0, 0.0],
-        [0.0, 10000.0, 0.0],
-        [0.0, 0.0, 10000.0],
-    ] {
+    for off in [[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0], [0.0, 10000.0, 0.0], [0.0, 0.0, 10000.0]] {
         let moved_facets = moved(&facets, off);
-        let own =
-            canonical([1.0, 0.0, 0.0], Point3::new(off[0], off[1], off[2])).expect("a direction");
-        assert!(
-            holds_any_scoped(&moved_facets, &[own]).is_some(),
-            "{off:?}: the part keeps its own moved line"
-        );
-        let cross =
-            canonical([0.0, 0.0, 1.0], Point3::new(off[0], off[1], off[2])).expect("a direction");
+        let own = canonical([1.0, 0.0, 0.0], Point3::new(off[0], off[1], off[2])).expect("a direction");
+        assert!(holds_any_scoped(&moved_facets, &[own]).is_some(), "{off:?}: the part keeps its own moved line");
+        let cross = canonical([0.0, 0.0, 1.0], Point3::new(off[0], off[1], off[2])).expect("a direction");
         assert!(
             judged_any_scoped(&moved_facets, &[("A".into(), cross)]).is_err(),
             "{off:?}: a line across the bar refuses wherever the part sits"

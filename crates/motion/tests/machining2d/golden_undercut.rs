@@ -8,11 +8,11 @@
 //!
 //! Gate map: covers camcraft_motion::machining2d::undercut and camcraft_tools::undercut.
 
-use camcraft_motion::cl::{Toolpath, text::to_text};
+use camcraft_motion::cl::{text::to_text, Toolpath};
 use camcraft_motion::geo2d::Point2;
-use camcraft_motion::machining2d::{UndercutParams, undercut, undercut_station};
+use camcraft_motion::machining2d::{undercut, undercut_station, UndercutParams};
 use camcraft_motion::tools::ToolKind;
-use camcraft_tools::undercut::{Undercut, cutter};
+use camcraft_tools::undercut::{cutter, Undercut};
 
 /// Keep the fixtures in the generator crate and use the shared CL serializer.
 fn write_golden(name: &str, path: &Toolpath) {

@@ -50,55 +50,26 @@ pub(super) fn open_band_start(
         p.links.approach.material_top = Some(rapid_top(eng.p));
         p
     });
-    let eng = &Engage {
-        p: raised.as_ref().unwrap_or(eng.p),
-        ..*eng
-    };
+    let eng = &Engage { p: raised.as_ref().unwrap_or(eng.p), ..*eng };
     let p = eng.p;
     let (Some(&start), Some(&end)) = (c.poly.first(), c.poly.last()) else {
         return Ok(None);
     };
-    if !begins
-        || c.lead.is_empty() && c.out.is_empty()
-        || b.moves().iter().all(|m| m.kind == MoveKind::Rapid)
-    {
+    if !begins || c.lead.is_empty() && c.out.is_empty() || b.moves().iter().all(|m| m.kind == MoveKind::Rapid) {
         return Ok(None);
     }
     opened.read(b.moves());
     // The stock proof reads a sloped cut at its higher end. A lead-in that a
     // band above cut on the same slope, one stepdown higher, left a ridge:
     // the dive over it (`Ridges::enter`) goes down that slope again (#8953).
-    let slope = RingCut {
-        arm: Entry3D::Plunge,
-        lead_top: c.z + p.links.approach.lead_height,
-        ..*c
-    };
-    let lead = if slope_repeats(b, &slope, p.stepdown) {
-        Vec::new()
-    } else {
-        flatten(c.e2, c.lead)
-    };
+    let slope = RingCut { arm: Entry3D::Plunge, lead_top: c.z + p.links.approach.lead_height, ..*c };
+    let lead = if slope_repeats(b, &slope, p.stepdown) { Vec::new() } else { flatten(c.e2, c.lead) };
     // `wall_arc_to` steps a shut lane itself (#9058). The passes here can not
     // be compensated, so such a job reads its leads alone.
-    let lane = if contour_comp::wanted(p) {
-        Vec::new()
-    } else {
-        arc_lane(b.moves(), eng, c, first, hop_z)
-    };
+    let lane = if contour_comp::wanted(p) { Vec::new() } else { arc_lane(b.moves(), eng, c, first, hop_z) };
     let paths = [lead, flatten(end, c.out), lane];
-    let paths: Vec<&[Point2]> = paths
-        .iter()
-        .filter(|l| !l.is_empty())
-        .map(Vec::as_slice)
-        .collect();
-    let mut planes = stock_planes(
-        opened,
-        stock_ceiling(p),
-        p.stepdown,
-        p.tool_diameter * 0.5,
-        &paths,
-        c.z,
-    );
+    let paths: Vec<&[Point2]> = paths.iter().filter(|l| !l.is_empty()).map(Vec::as_slice).collect();
+    let mut planes = stock_planes(opened, stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &paths, c.z);
     planes.pop();
     if planes.is_empty() {
         return Ok(None);
@@ -124,29 +95,14 @@ pub(super) fn open_band_start(
             c.z, c.e2.x, c.e2.y
         ),
     );
-    let plane = if p.links.level == Link::Retract && !first {
-        lift_plane(p, hop_z)
-    } else {
-        p.clearance_z
-    };
+    let plane = if p.links.level == Link::Retract && !first { lift_plane(p, hop_z) } else { p.clearance_z };
     said.ridges.over = false; // these passes are flat, over no ridge
     let mut prev = None;
     for &z in &planes {
         let arced = c.arm == Entry3D::Arc
             && p.lead != Lead::None
             && !c.lead.is_empty()
-            && wall_arc_to(
-                b,
-                eng,
-                arc,
-                c.e2,
-                z,
-                wall_arc_top(p, &[z], 0, lift_plane(p, hop_z)),
-                1,
-                hop_z,
-                c.lead.first(),
-            )
-            .is_ok();
+            && wall_arc_to(b, eng, arc, c.e2, z, wall_arc_top(p, &[z], 0, lift_plane(p, hop_z)), 1, hop_z, c.lead.first()).is_ok();
         if !arced {
             let step = Step {
                 arm: c.arm,
@@ -165,8 +121,7 @@ pub(super) fn open_band_start(
             };
             engage_level(b, eng, &step, c.lead, c.walk, said, arc);
         }
-        said.ridges
-            .lead_in(b, c.lead, c.e2, z, p.links.approach.lead_feed(p.feed));
+        said.ridges.lead_in(b, c.lead, c.e2, z, p.links.approach.lead_feed(p.feed));
         if dist(start, end) > 1e-6 {
             push_segs(b, c.walk, z, p.feed);
         }
@@ -182,11 +137,7 @@ pub(super) fn open_band_start(
 /// the same). `after_ring`: another ring was the last cut, at this level.
 pub(super) fn band_arm(p: &ContourParams, first: bool, after_ring: bool) -> Entry3D {
     let arm = p.links.arm(p.entry);
-    if first || after_ring && arm != Entry3D::Arc {
-        p.entry
-    } else {
-        arm
-    }
+    if first || after_ring && arm != Entry3D::Arc { p.entry } else { arm }
 }
 
 /// The line that the wall arc onto `c` comes down over: from `e2` back to the
@@ -203,16 +154,8 @@ fn arc_lane(moves: &[Move], eng: &Engage, c: &RingCut, first: bool, hop_z: f64) 
         return Vec::new();
     }
     let cut = c.lead.first().or(c.walk.first());
-    match wall_arc_fit(
-        eng,
-        c.e2,
-        c.z,
-        wall_arc_top(p, &[c.z], 0, lift_plane(p, hop_z)),
-        cut,
-    ) {
-        Ok(arc) if !lane_open(moves, &arc, c.e2, c.z, stock_ceiling(p), p.stepdown) => {
-            vec![c.e2, arc.start]
-        }
+    match wall_arc_fit(eng, c.e2, c.z, wall_arc_top(p, &[c.z], 0, lift_plane(p, hop_z)), cut) {
+        Ok(arc) if !lane_open(moves, &arc, c.e2, c.z, stock_ceiling(p), p.stepdown) => vec![c.e2, arc.start],
         _ => Vec::new(),
     }
 }

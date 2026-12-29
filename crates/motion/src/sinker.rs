@@ -20,7 +20,7 @@
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
-use crate::sinker_orbit::{Orbit, orbit_offsets};
+use crate::sinker_orbit::{orbit_offsets, Orbit};
 
 /// Where a burn's depth is measured from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -107,24 +107,12 @@ pub fn burn_floor(p: &SinkerParams) -> f64 {
 /// burn floor it reaches. The side burn (#545) and the wear-compensated
 /// burn (#546) read the same door.
 pub(crate) fn check(p: &SinkerParams) -> Result<f64, GenError> {
-    let nums = [
-        p.x,
-        p.y,
-        p.approach_z,
-        p.top_z,
-        p.floor_z,
-        p.depth,
-        p.electrode_len,
-        p.feed,
-        p.gap,
-    ];
+    let nums = [p.x, p.y, p.approach_z, p.top_z, p.floor_z, p.depth, p.electrode_len, p.feed, p.gap];
     if !nums.iter().all(|v| v.is_finite())
         || p.model_floor_z.is_some_and(|z| !z.is_finite())
         || p.stand.is_some_and(|s| !s.is_finite())
     {
-        return Err(GenError::Invalid(
-            "sinker burn: a position, height or depth is not a finite number".into(),
-        ));
+        return Err(GenError::Invalid("sinker burn: a position, height or depth is not a finite number".into()));
     }
     if p.depth < 0.0 || (p.depth == 0.0 && p.datum != SinkerDatum::CavityFloor) {
         return Err(GenError::Invalid(format!(
@@ -134,10 +122,7 @@ pub(crate) fn check(p: &SinkerParams) -> Result<f64, GenError> {
         )));
     }
     if p.gap < 0.0 {
-        return Err(GenError::Invalid(format!(
-            "sinker burn: the condition's spark gap {} is negative",
-            p.gap
-        )));
+        return Err(GenError::Invalid(format!("sinker burn: the condition's spark gap {} is negative", p.gap)));
     }
     if let Some(s) = p.stand
         && s < p.gap - ON_FLOOR
@@ -148,10 +133,7 @@ pub(crate) fn check(p: &SinkerParams) -> Result<f64, GenError> {
         )));
     }
     if p.feed <= 0.0 {
-        return Err(GenError::Invalid(format!(
-            "sinker burn: the servo feed {} must be positive",
-            p.feed
-        )));
+        return Err(GenError::Invalid(format!("sinker burn: the servo feed {} must be positive", p.feed)));
     }
     if p.floor_z > p.top_z {
         return Err(GenError::Invalid(format!(
@@ -194,11 +176,7 @@ pub(crate) fn check(p: &SinkerParams) -> Result<f64, GenError> {
     // refused above). The two refusals below read that stand, so an
     // undersize cannot lift the tip past them where a gap would not.
     let lift = stand(p);
-    let what = if p.stand.is_some() {
-        "undersize stand-off"
-    } else {
-        "spark gap"
-    };
+    let what = if p.stand.is_some() { "undersize stand-off" } else { "spark gap" };
     let tip = z + lift;
     // The plunge must go DOWN: a stand that lifts the tip to the approach
     // plane would post an upward "burn" feed (review of #1131).
@@ -252,18 +230,9 @@ pub fn burn_to_depth(p: &SinkerParams) -> Result<Toolpath, GenError> {
     b.push(MoveKind::Feed, Point3::new(p.x, p.y, tip), Some(p.feed));
     if let (Some(o), Some(pts)) = (p.orbit.as_ref(), orbit.as_ref()) {
         for &(dx, dy) in pts {
-            b.push(
-                MoveKind::Feed,
-                Point3::new(p.x + dx, p.y + dy, tip),
-                Some(p.feed),
-            );
+            b.push(MoveKind::Feed, Point3::new(p.x + dx, p.y + dy, tip), Some(p.feed));
         }
-        b.note(format!(
-            "sinker orbit: {} of radius {:.3} at the burn floor, {} moves",
-            o.kind.word(),
-            o.radius,
-            pts.len()
-        ));
+        b.note(format!("sinker orbit: {} of radius {:.3} at the burn floor, {} moves", o.kind.word(), o.radius, pts.len()));
     }
     b.push(MoveKind::Rapid, Point3::new(p.x, p.y, p.approach_z), None);
     b.note(format!(
@@ -309,20 +278,12 @@ mod tests {
         p.depth = 12.0;
         assert_eq!(burn_floor(&p), 13.0);
         let path = burn_to_depth(&p).expect("burns");
-        let feeds: Vec<_> = path
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .collect();
+        let feeds: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
         assert_eq!(feeds.len(), 1);
         assert_eq!(feeds[0].to.z, 13.0);
         p.gap = 0.25;
         let path = burn_to_depth(&p).expect("burns");
-        assert!(
-            path.moves
-                .iter()
-                .any(|m| m.kind == MoveKind::Feed && m.to.z == 13.25)
-        );
+        assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z == 13.25));
         assert_eq!(path.moves.first().map(|m| m.kind), Some(MoveKind::Rapid));
     }
 

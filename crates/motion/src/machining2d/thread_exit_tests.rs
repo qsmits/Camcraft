@@ -6,20 +6,17 @@
 use crate::cl::{ThreadHand, Toolpath};
 use crate::units::Unit;
 
-use super::ThreadPasses;
 use super::thread_exit_law::{thread_bottom_exit_note, thread_exit_note};
-use super::thread_mill::{ThreadParams, thread_mill};
+use super::thread_mill::{thread_mill, ThreadParams};
 use super::thread_passes::MAX_THREAD_STARTS;
 use super::thread_tests::params;
+use super::ThreadPasses;
 
 /// A through hole of the 1.5 mm pitch fixture, `starts` starts.
 fn through(rows: u32, hand: ThreadHand, starts: u8, run: Option<f64>) -> ThreadParams {
     let base = params(rows, false, hand, true);
     let mut p = ThreadParams {
-        passes: ThreadPasses {
-            starts,
-            ..base.passes
-        },
+        passes: ThreadPasses { starts, ..base.passes },
         // A long lead needs room over the top to run out.
         clearance_z: 200.0,
         through_run: run,
@@ -37,10 +34,7 @@ fn above_exit(p: &ThreadParams) -> f64 {
     let low = path
         .moves
         .iter()
-        .filter(|m| {
-            m.arc
-                .is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9)
-        })
+        .filter(|m| m.arc.is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9))
         .filter(|m| (m.to.z - m.from.z).abs() > 1e-9)
         .map(|m| m.from.z.min(m.to.z))
         .fold(f64::INFINITY, f64::min);
@@ -54,10 +48,7 @@ fn each_start_count_is_threaded_to_the_exit_by_default() {
             for starts in 1..=MAX_THREAD_STARTS {
                 let p = through(rows, hand, starts, None);
                 let at = above_exit(&p);
-                assert!(
-                    at < 1e-5,
-                    "{rows} rows, {hand:?}, {starts} starts: the helix starts {at} above the exit"
-                );
+                assert!(at < 1e-5, "{rows} rows, {hand:?}, {starts} starts: the helix starts {at} above the exit");
                 assert_eq!(thread_exit_note(&p, Unit::Millimeters), None);
             }
         }
@@ -75,18 +66,14 @@ fn above_exit_per_start(p: &ThreadParams) -> std::collections::BTreeMap<i64, f64
     let mut low = std::collections::BTreeMap::new();
     let mut start = None;
     for m in &path.moves {
-        let about = m
-            .arc
-            .is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9);
+        let about = m.arc.is_some_and(|a| (a.center.x - c.x).hypot(a.center.y - c.y) < 1e-9);
         if !about || (m.to.z - m.from.z).abs() <= 1e-9 {
             start = None;
             continue;
         }
         let turn = (m.from.y - c.y).atan2(m.from.x - c.x) / std::f64::consts::TAU;
         // Thousandths of the step between two starts.
-        let k = start
-            .get_or_insert((turn * whole as f64).round() as i64)
-            .rem_euclid(whole);
+        let k = start.get_or_insert((turn * whole as f64).round() as i64).rem_euclid(whole);
         let z = low.entry(k).or_insert(f64::INFINITY);
         *z = f64::min(*z, m.from.z.min(m.to.z) - p.holes[0].floor_z);
     }
@@ -100,16 +87,9 @@ fn every_start_by_itself_reaches_the_exit() {
             for starts in [1, 2, 4, 5, 8] {
                 let low = above_exit_per_start(&through(rows, hand, starts, None));
                 let want: Vec<i64> = (0..i64::from(starts)).map(|k| k * 1000).collect();
-                assert_eq!(
-                    low.keys().copied().collect::<Vec<_>>(),
-                    want,
-                    "{rows} rows, {hand:?}: {starts} starts, evenly turned"
-                );
+                assert_eq!(low.keys().copied().collect::<Vec<_>>(), want, "{rows} rows, {hand:?}: {starts} starts, evenly turned");
                 for (k, at) in &low {
-                    assert!(
-                        *at < 1e-5,
-                        "{rows} rows, {hand:?}, {starts} starts: start {k} begins {at} above the exit"
-                    );
+                    assert!(*at < 1e-5, "{rows} rows, {hand:?}, {starts} starts: start {k} begins {at} above the exit");
                 }
             }
         }
@@ -124,14 +104,8 @@ fn one_to_four_starts_keep_one_pitch_and_five_run_a_quarter_lead() {
         let p = through(1, ThreadHand::Right, starts, None);
         assert_eq!(p.run_past(), run, "{starts} starts");
         let stated = through(1, ThreadHand::Right, starts, Some(run));
-        let (a, b) = (
-            thread_mill(&p).expect("default"),
-            thread_mill(&stated).expect("stated"),
-        );
-        assert_eq!(
-            a.moves, b.moves,
-            "{starts} starts: the default is the stated {run} mm"
-        );
+        let (a, b) = (thread_mill(&p).expect("default"), thread_mill(&stated).expect("stated"));
+        assert_eq!(a.moves, b.moves, "{starts} starts: the default is the stated {run} mm");
     }
 }
 
@@ -139,18 +113,9 @@ fn one_to_four_starts_keep_one_pitch_and_five_run_a_quarter_lead() {
 fn a_stated_break_through_under_the_climb_says_what_is_not_threaded() {
     // 5 starts of 1.5 mm: a 7.5 mm lead, a climb of 1.875 mm.
     let short = through(1, ThreadHand::Right, 5, Some(1.5));
-    assert!(
-        (above_exit(&short) - 0.375).abs() < 1e-5,
-        "the stated run is kept"
-    );
+    assert!((above_exit(&short) - 0.375).abs() < 1e-5, "the stated run is kept");
     let note = thread_exit_note(&short, Unit::Millimeters).expect("named");
-    for words in [
-        "last 0.375 mm",
-        "7.500 mm lead",
-        "Break-through is 1.500 mm",
-        "at least 1.875 mm",
-        "read at the tool tip",
-    ] {
+    for words in ["last 0.375 mm", "7.500 mm lead", "Break-through is 1.500 mm", "at least 1.875 mm", "read at the tool tip"] {
         assert!(note.contains(words), "{words}: {note}");
     }
     let inch = thread_exit_note(&short, Unit::Inches).expect("named");
@@ -158,24 +123,10 @@ fn a_stated_break_through_under_the_climb_says_what_is_not_threaded() {
     // One start with no break-through misses a quarter of its pitch.
     let flush = through(1, ThreadHand::Right, 1, Some(0.0));
     assert!((above_exit(&flush) - 0.375).abs() < 1e-5);
-    assert!(
-        thread_exit_note(&flush, Unit::Millimeters).is_some_and(|n| n.contains("last 0.375 mm"))
-    );
+    assert!(thread_exit_note(&flush, Unit::Millimeters).is_some_and(|n| n.contains("last 0.375 mm")));
     // From the climb on, nothing is missing.
-    assert_eq!(
-        thread_exit_note(
-            &through(1, ThreadHand::Right, 5, Some(1.875)),
-            Unit::Millimeters
-        ),
-        None
-    );
-    assert!(
-        thread_exit_note(
-            &through(1, ThreadHand::Right, 5, Some(1.874)),
-            Unit::Millimeters
-        )
-        .is_some()
-    );
+    assert_eq!(thread_exit_note(&through(1, ThreadHand::Right, 5, Some(1.875)), Unit::Millimeters), None);
+    assert!(thread_exit_note(&through(1, ThreadHand::Right, 5, Some(1.874)), Unit::Millimeters).is_some());
 }
 
 #[test]
@@ -194,14 +145,7 @@ fn a_stated_bottom_above_a_through_exit_names_the_unthreaded_length() {
     let mut one = through(1, ThreadHand::Right, 1, None);
     one.holes[0].through = false;
     let note = thread_bottom_exit_note(&one, [0.0], 0.0, Unit::Millimeters).expect("named");
-    for words in [
-        "last 0.375 mm",
-        "1.500 mm lead",
-        "climbs 0.375 mm",
-        "stops at Z0.000",
-        "to Z-0.375 or below",
-        "read at the tool tip",
-    ] {
+    for words in ["last 0.375 mm", "1.500 mm lead", "climbs 0.375 mm", "stops at Z0.000", "to Z-0.375 or below", "read at the tool tip"] {
         assert!(note.contains(words), "{words}: {note}");
     }
     let inch = thread_bottom_exit_note(&one, [0.0], 0.0, Unit::Inches).expect("named");
@@ -210,52 +154,24 @@ fn a_stated_bottom_above_a_through_exit_names_the_unthreaded_length() {
     let mut three = through(1, ThreadHand::Right, 3, None);
     three.holes[0].through = false;
     let note = thread_bottom_exit_note(&three, [0.0], 0.0, Unit::Millimeters).expect("named");
-    assert!(
-        note.contains("last 1.125 mm") && note.contains("to Z-1.125 or below"),
-        "{note}"
-    );
+    assert!(note.contains("last 1.125 mm") && note.contains("to Z-1.125 or below"), "{note}");
     // Multiple exits at different heights: uses the lowest exit and qualifies the scope.
     let multi = thread_bottom_exit_note(&one, [1.0, -2.0], -2.0, Unit::Millimeters).expect("named");
-    assert!(
-        multi.contains("up to the last 0.375 mm of a through hole")
-            && multi.contains("to Z-2.375 or below"),
-        "{multi}"
-    );
+    assert!(multi.contains("up to the last 0.375 mm of a through hole") && multi.contains("to Z-2.375 or below"), "{multi}");
     // Short Break-through alongside a stated Bottom: clearing Bottom also names Break-through.
     let mut short_bt = through(1, ThreadHand::Right, 1, Some(0.0));
     short_bt.holes[0].through = false;
     let both = thread_bottom_exit_note(&short_bt, [0.0], 0.0, Unit::Millimeters).expect("named");
-    assert!(
-        both.contains("clear Bottom and set Break-through to at least 0.375 mm"),
-        "{both}"
-    );
+    assert!(both.contains("clear Bottom and set Break-through to at least 0.375 mm"), "{both}");
     // At or below exit - climb: no note. Just above: named.
-    assert_eq!(
-        thread_bottom_exit_note(&one, [0.0], -0.375, Unit::Millimeters),
-        None
-    );
-    assert_eq!(
-        thread_bottom_exit_note(&one, [0.0], -1.0, Unit::Millimeters),
-        None
-    );
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], -0.375, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], -1.0, Unit::Millimeters), None);
     assert!(thread_bottom_exit_note(&one, [0.0], -0.374, Unit::Millimeters).is_some());
     // Blind holes (no exits), bosses, and non-finite inputs give no note.
-    assert_eq!(
-        thread_bottom_exit_note(&one, [], 0.0, Unit::Millimeters),
-        None
-    );
+    assert_eq!(thread_bottom_exit_note(&one, [], 0.0, Unit::Millimeters), None);
     let mut boss = one.clone();
     boss.external = true;
-    assert_eq!(
-        thread_bottom_exit_note(&boss, [0.0], 0.0, Unit::Millimeters),
-        None
-    );
-    assert_eq!(
-        thread_bottom_exit_note(&one, [0.0], f64::NAN, Unit::Millimeters),
-        None
-    );
-    assert_eq!(
-        thread_bottom_exit_note(&one, [f64::NAN], 0.0, Unit::Millimeters),
-        None
-    );
+    assert_eq!(thread_bottom_exit_note(&boss, [0.0], 0.0, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [0.0], f64::NAN, Unit::Millimeters), None);
+    assert_eq!(thread_bottom_exit_note(&one, [f64::NAN], 0.0, Unit::Millimeters), None);
 }

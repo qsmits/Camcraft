@@ -3,7 +3,7 @@
 //! Provenance: our own test of the post door in `verify`.
 //! Covers app::posting (program_ops, doors::verify_report), app::cli.
 
-use super::{Command, Path, face, install};
+use super::{face, install, Path, Command};
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
     SetSetupProbeWorkOffset, SetStock,
@@ -22,58 +22,20 @@ fn gate_silent_fixture() -> World {
     let world = new_world();
     let mut h = History::default();
     let tool = |name: &str| {
-        catalog()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, t)| t)
-            .expect("catalog entry")
+        catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")
     };
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool("EM-0400-2FL")).expect("catalog tool"));
+    h.execute(&world, AddTool::new(&world, "PRB-0400", tool("PRB-0400")).expect("probe tool"));
     h.execute(
         &world,
-        AddTool::new(&world, "EM-0400-2FL", tool("EM-0400-2FL")).expect("catalog tool"),
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("box stock"),
     );
-    h.execute(
-        &world,
-        AddTool::new(&world, "PRB-0400", tool("PRB-0400")).expect("probe tool"),
-    );
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("box stock"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    h.execute(
-        &world,
-        SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable probe"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face())
-            .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "ProbeWCS1").expect("gen probe"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("gen face"),
-    );
-    h.execute(
-        &world,
-        EditOperationParams::with_suppressed(&world, "ProbeWCS1", true).expect("suppress probe"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, SetSetupProbeWorkOffset::new(&world, Some("Setup1"), true).expect("enable probe"));
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face()).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "ProbeWCS1").expect("gen probe"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("gen face"));
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "ProbeWCS1", true).expect("suppress probe"));
     world
 }
 
@@ -91,19 +53,12 @@ fn the_gate_silent_default_machine_file_is_one_finding_in_verify() {
     // fresh, so the gate's machine clause has no operations to judge.
     let world = gate_silent_fixture();
     let refusal = posting::program_ops(&world).expect_err("the suppressed probe refuses the post");
-    assert!(
-        refusal.contains("ProbeWCS1") && refusal.contains("suppressed"),
-        "{refusal}"
-    );
+    assert!(refusal.contains("ProbeWCS1") && refusal.contains("suppressed"), "{refusal}");
     // The CLI over an install whose machines folder holds no default file.
     let root = install("8766-gate-silent", |_| {});
     let proj = root.path().join("job.camproj");
     project::save(&world, &proj).expect("save fixture");
-    let exe = root.path().join(
-        Path::new(env!("CARGO_BIN_EXE_camcraft-cli"))
-            .file_name()
-            .expect("exe name"),
-    );
+    let exe = root.path().join(Path::new(env!("CARGO_BIN_EXE_camcraft-cli")).file_name().expect("exe name"));
     let o = Command::new(exe)
         .env("RUST_LOG", "info")
         .args(["process", proj.to_str().expect("utf8")])
@@ -125,11 +80,7 @@ fn the_gate_silent_default_machine_file_is_one_finding_in_verify() {
     let dump = || {
         problems
             .iter()
-            .map(|p| {
-                p.as_str()
-                    .map(String::from)
-                    .unwrap_or_else(|| p.to_string())
-            })
+            .map(|p| p.as_str().map(String::from).unwrap_or_else(|| p.to_string()))
             .collect::<Vec<_>>()
             .join("\n")
     };
@@ -139,12 +90,7 @@ fn the_gate_silent_default_machine_file_is_one_finding_in_verify() {
         .filter(|(_, p)| p.as_str().is_some_and(|s| s.contains("3axis-vmc.mch")))
         .map(|(i, _)| i)
         .collect();
-    assert_eq!(
-        mine.len(),
-        1,
-        "the door words the one cause once; got:\n{}",
-        dump()
-    );
+    assert_eq!(mine.len(), 1, "the door words the one cause once; got:\n{}", dump());
     let i = mine[0];
     assert_eq!(
         kinds[i],
@@ -152,24 +98,14 @@ fn the_gate_silent_default_machine_file_is_one_finding_in_verify() {
         "the door's finding words it where the gate is silent: {}",
         dump()
     );
+    assert!(problems[i].as_str().is_some_and(|s| s.contains("post blocked")), "{}", dump());
     assert!(
-        problems[i]
-            .as_str()
-            .is_some_and(|s| s.contains("post blocked")),
-        "{}",
-        dump()
-    );
-    assert!(
-        problems
-            .iter()
-            .any(|p| p.as_str().is_some_and(|s| s.contains("ProbeWCS1"))),
+        problems.iter().any(|p| p.as_str().is_some_and(|s| s.contains("ProbeWCS1"))),
         "the program's own refusal is named beside it: {}",
         dump()
     );
     assert!(
-        v["not_in_program"]
-            .as_array()
-            .is_some_and(|a| a.iter().any(|n| n == "ProbeWCS1")),
+        v["not_in_program"].as_array().is_some_and(|a| a.iter().any(|n| n == "ProbeWCS1")),
         "the suppressed probe is out of the program: {v}"
     );
 }

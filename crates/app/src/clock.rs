@@ -40,11 +40,11 @@ mod tests {
     /// (`commands/import_dwg.rs` is not here: its module is not cfg'd, so it
     /// reads the seam.)
     const NATIVE_ONLY: [&str; 5] = [
-        "app/src/clock.rs",                       // the seam
-        "app/src/geometry/import/cadmpeg/run.rs", // cfg(not wasm32) at `mod cadmpeg`
-        "app/src/mcp/external_child.rs",          // cfg(not wasm32) at its `mod`
-        "app/src/mcp/external_client.rs",         // cfg(not wasm32) at its `mod`
-        "ui/src/egui_app/shell_window",           // cfg(not wasm32) at `mod shell_window`
+        "app/src/clock.rs",                        // the seam
+        "app/src/geometry/import/cadmpeg/run.rs",  // cfg(not wasm32) at `mod cadmpeg`
+        "app/src/mcp/external_child.rs",           // cfg(not wasm32) at its `mod`
+        "app/src/mcp/external_client.rs",          // cfg(not wasm32) at its `mod`
+        "ui/src/egui_app/shell_window",            // cfg(not wasm32) at `mod shell_window`
     ];
 
     /// True for a test source: a `tests` or `*_tests` folder, `tests.rs`,
@@ -52,30 +52,14 @@ mod tests {
     fn is_test_path(name: &str) -> bool {
         let mut parts: Vec<&str> = name.split('/').collect();
         let stem = parts.pop().unwrap_or_default().trim_end_matches(".rs");
-        parts.iter().any(|d| *d == "tests" || d.ends_with("_tests"))
-            || stem == "tests"
-            || stem == "testkit"
-            || stem.ends_with("_tests")
+        parts.iter().any(|d| *d == "tests" || d.ends_with("_tests")) || stem == "tests" || stem == "testkit" || stem.ends_with("_tests")
     }
 
     /// Source text without `//` comments, with spaces kept only between words.
     fn tidy(source: &str) -> String {
-        let mut code = source
-            .lines()
-            .map(|l| l.split("//").next().unwrap_or_default())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let mut code = source.lines().map(|l| l.split("//").next().unwrap_or_default()).collect::<Vec<_>>().join(" ");
         code = code.split_whitespace().collect::<Vec<_>>().join(" ");
-        for (from, to) in [
-            (" ::", "::"),
-            (":: ", "::"),
-            ("{ ", "{"),
-            (" }", "}"),
-            (" ,", ","),
-            (", ", ","),
-            (" {", "{"),
-            (" ;", ";"),
-        ] {
+        for (from, to) in [(" ::", "::"), (":: ", "::"), ("{ ", "{"), (" }", "}"), (" ,", ","), (", ", ","), (" {", "{"), (" ;", ";")] {
             while code.contains(from) {
                 code = code.replace(from, to);
             }
@@ -119,30 +103,21 @@ mod tests {
             return true;
         }
         let mut modules = Vec::new();
-        for (at, _) in code
-            .match_indices("use ")
-            .filter(|(i, _)| !code[..*i].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
-        {
+        for (at, _) in code.match_indices("use ").filter(|(i, _)| !code[..*i].ends_with(|c: char| c.is_alphanumeric() || c == '_')) {
             let stmt = code[at + 4..].split(';').next().unwrap_or_default();
             let mut paths = Vec::new();
             expand("", stmt, &mut paths);
             for p in paths {
-                let (path, alias) = p
-                    .split_once(" as ")
-                    .map_or((p.as_str(), None), |(a, b)| (a, Some(b)));
+                let (path, alias) = p.split_once(" as ").map_or((p.as_str(), None), |(a, b)| (a, Some(b)));
                 match path {
                     "std::time::Instant" | "std::time::*" => return true,
-                    "std::time" | "std::time::self" => {
-                        modules.push(alias.unwrap_or("time").to_string())
-                    }
+                    "std::time" | "std::time::self" => modules.push(alias.unwrap_or("time").to_string()),
                     _ => {}
                 }
             }
         }
         modules.iter().any(|m| {
-            code.match_indices(&format!("{m}::Instant")).any(|(i, _)| {
-                !code[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':')
-            })
+            code.match_indices(&format!("{m}::Instant")).any(|(i, _)| !code[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':'))
         })
     }
 
@@ -175,30 +150,16 @@ mod tests {
 
     #[test]
     fn only_real_test_paths_are_exempt() {
-        for test in [
-            "app/src/selection_tests.rs",
-            "app/src/testkit.rs",
-            "ui/src/egui_app/tests/fold_pill.rs",
-            "app/src/x/tests.rs",
-            "ui/src/model_link_tests/duplicates.rs",
-        ] {
+        for test in ["app/src/selection_tests.rs", "app/src/testkit.rs", "ui/src/egui_app/tests/fold_pill.rs", "app/src/x/tests.rs", "ui/src/model_link_tests/duplicates.rs"] {
             assert!(is_test_path(test), "{test}");
         }
-        for prod in [
-            "app/src/latest.rs",
-            "app/src/contest.rs",
-            "ui/src/attestation.rs",
-            "app/src/testing_ground/run.rs",
-        ] {
+        for prod in ["app/src/latest.rs", "app/src/contest.rs", "ui/src/attestation.rs", "app/src/testing_ground/run.rs"] {
             assert!(!is_test_path(prod), "{prod}");
         }
     }
 
     fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir)
-            .expect("source folder")
-            .map(|e| e.expect("entry").path())
-        {
+        for entry in std::fs::read_dir(dir).expect("source folder").map(|e| e.expect("entry").path()) {
             if entry.is_dir() {
                 sources(&entry, out);
             } else if entry.extension().is_some_and(|x| x == "rs") {
@@ -211,45 +172,21 @@ mod tests {
     /// the browser app stopped on its first frame.
     #[test]
     fn code_that_the_browser_runs_reads_the_clock_seam() {
-        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("crates folder");
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("crates folder");
         let mut files = Vec::new();
         for src in ["app/src", "ui/src"] {
             sources(&crates.join(src), &mut files);
         }
-        assert!(
-            files.len() > 500,
-            "the scan found only {} files",
-            files.len()
-        );
+        assert!(files.len() > 500, "the scan found only {} files", files.len());
         let bad: Vec<String> = files
             .iter()
-            .map(|f| {
-                (
-                    f,
-                    f.strip_prefix(crates)
-                        .expect("under crates")
-                        .to_string_lossy()
-                        .replace('\\', "/"),
-                )
-            })
-            .filter(|(_, name)| {
-                !is_test_path(name) && !NATIVE_ONLY.iter().any(|n| name.starts_with(n))
-            })
+            .map(|f| (f, f.strip_prefix(crates).expect("under crates").to_string_lossy().replace('\\', "/")))
+            .filter(|(_, name)| !is_test_path(name) && !NATIVE_ONLY.iter().any(|n| name.starts_with(n)))
             .filter(|(f, _)| names_std_instant(&std::fs::read_to_string(f).expect("source")))
             .map(|(_, name)| name)
             .collect();
-        assert!(
-            bad.is_empty(),
-            "std's Instant panics in the browser; use camcraft_app::clock::Instant in: {bad:?}"
-        );
-        assert!(
-            names_std_instant("use std::time::{Duration, Instant};")
-                && names_std_instant("let t = std::time::Instant::now();")
-        );
-        assert!(!names_std_instant(
-            "// std::time::Instant\nuse std::time::Duration;"
-        ));
+        assert!(bad.is_empty(), "std's Instant panics in the browser; use camcraft_app::clock::Instant in: {bad:?}");
+        assert!(names_std_instant("use std::time::{Duration, Instant};") && names_std_instant("let t = std::time::Instant::now();"));
+        assert!(!names_std_instant("// std::time::Instant\nuse std::time::Duration;"));
     }
 }

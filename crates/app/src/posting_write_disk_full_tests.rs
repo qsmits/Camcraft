@@ -13,12 +13,6 @@ fn partial_temp_write_with_enospc_leaves_the_previous_program() {
         Err(std::io::Error::from_raw_os_error(28))
     });
     assert_eq!(result.expect_err("disk full").raw_os_error(), Some(28));
-    assert_eq!(
-        std::fs::read_to_string(&path).expect("previous program"),
-        "OLD"
-    );
-    assert_eq!(
-        std::fs::read_dir(dir.path()).expect("list folder").count(),
-        1
-    );
+    assert_eq!(std::fs::read_to_string(&path).expect("previous program"), "OLD");
+    assert_eq!(std::fs::read_dir(dir.path()).expect("list folder").count(), 1);
 }

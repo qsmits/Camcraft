@@ -27,9 +27,7 @@ fn panel() -> Harness<'static, ShellUi> {
 fn pick(h: &mut Harness<'static, ShellUi>, label: &str) {
     h.get_by_role_and_label(Role::ComboBox, "Provider").click();
     h.run_steps(2);
-    let row = h
-        .query_by_role_and_label(Role::Button, label)
-        .map(|row| row.click());
+    let row = h.query_by_role_and_label(Role::Button, label).map(|row| row.click());
     assert!(row.is_some(), "the Provider list has no row '{label}'");
     h.run_steps(2);
 }
@@ -59,13 +57,11 @@ fn every_provider_offers_a_model_list_and_keeps_the_text_field() {
     for label in PROVIDERS {
         pick(&mut h, label);
         assert!(
-            h.query_by_role_and_label(Role::ComboBox, "Choose model")
-                .is_some(),
+            h.query_by_role_and_label(Role::ComboBox, "Choose model").is_some(),
             "{label} must offer a model list"
         );
         assert!(
-            h.query_by_role_and_label(Role::TextInput, "Model")
-                .is_some(),
+            h.query_by_role_and_label(Role::TextInput, "Model").is_some(),
             "{label} must keep the typed model"
         );
     }
@@ -75,11 +71,7 @@ fn every_provider_offers_a_model_list_and_keeps_the_text_field() {
 fn panel_names_the_mode_in_plain_words() {
     let mut h = panel();
     for (label, model, sentence) in [
-        (
-            "Anthropic (Cloud)",
-            "",
-            "This model can read and change the project.",
-        ),
+        ("Anthropic (Cloud)", "", "This model can read and change the project."),
         (
             "Offline local (Ollama)",
             "some-model:latest",
@@ -99,10 +91,7 @@ fn panel_names_the_mode_in_plain_words() {
         pick(&mut h, label);
         h.state_mut().state.ai_chat.model_input = model.to_owned();
         h.run_steps(2);
-        assert!(
-            h.query_by_label(sentence).is_some(),
-            "{label} must say: {sentence}"
-        );
+        assert!(h.query_by_label(sentence).is_some(), "{label} must say: {sentence}");
         for jargon in ["Mode:", "Endpoint:"] {
             assert!(
                 h.query_by_label_contains(jargon).is_none(),

@@ -7,9 +7,9 @@
 //! No pixels: structural assertions only (no snapshot PNG changes).
 //! Provenance: our own page law; no vendor material consulted.
 
-use crate::egui_app::test_harness::Harness;
 use egui::accesskit::Role;
 use egui::{Rect, Vec2};
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::geometry::{Point3, quat_from_euler, transform_point};
@@ -30,11 +30,7 @@ fn frame(ui: &mut egui::Ui, st: &mut State) {
 fn with_stock() -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: camcraft_app::stock::StockShape::Box {
-            dx: 40.0,
-            dy: 30.0,
-            dz: 10.0,
-        },
+        shape: camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 30.0, dz: 10.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
@@ -44,9 +40,7 @@ fn with_stock() -> State {
 
 /// The page alone at a properties pane's width.
 pub(super) fn page(state: State) -> Harness<'static, State> {
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(320.0, 900.0))
-        .build_ui_state(frame, state);
+    let mut h = Harness::builder().with_size(Vec2::new(320.0, 900.0)).build_ui_state(frame, state);
     h.run();
     h
 }
@@ -59,11 +53,8 @@ fn rect(h: &Harness<'static, State>, label: &str) -> Rect {
 /// a row takes its label's text as its name, so a by-label query can also
 /// find the field.
 fn label_rect(h: &Harness<'static, State>, label: &str) -> Rect {
-    h.get_by(|n| {
-        n.role() == Role::Label
-            && (n.label().as_deref() == Some(label) || n.value().as_deref() == Some(label))
-    })
-    .rect()
+    h.get_by(|n| n.role() == Role::Label && (n.label().as_deref() == Some(label) || n.value().as_deref() == Some(label)))
+        .rect()
 }
 
 fn live(h: &Harness<'static, State>, label: &str) -> bool {
@@ -79,24 +70,11 @@ fn the_page_has_three_sections_and_one_row_fields_in_one_column() {
     let h = page(with_stock());
     assert!(h.query_by_label("Origin and orientation").is_some());
     assert!(h.query_by_label("Quarter turns").is_some());
-    assert!(
-        h.query_by_label("Anchor on").is_some(),
-        "the choice of the point comes first"
-    );
-    let sections = [
-        rect(&h, "Origin and orientation"),
-        rect(&h, "Quarter turns"),
-        rect(&h, "Turn X+"),
-    ];
-    assert!(
-        sections[0].max.y < sections[1].min.y && sections[1].max.y < sections[2].min.y,
-        "{sections:?}"
-    );
+    assert!(h.query_by_label("Anchor on").is_some(), "the choice of the point comes first");
+    let sections = [rect(&h, "Origin and orientation"), rect(&h, "Quarter turns"), rect(&h, "Turn X+")];
+    assert!(sections[0].max.y < sections[1].min.y && sections[1].max.y < sections[2].min.y, "{sections:?}");
 
-    let spins: Vec<Rect> = h
-        .query_all_by(|n| n.role() == Role::SpinButton)
-        .map(|n| n.rect())
-        .collect();
+    let spins: Vec<Rect> = h.query_all_by(|n| n.role() == Role::SpinButton).map(|n| n.rect()).collect();
     let mut column: Vec<f32> = Vec::new();
     for label in [
         "X origin",
@@ -109,45 +87,24 @@ fn the_page_has_three_sections_and_one_row_fields_in_one_column() {
         let l = label_rect(&h, label);
         let field = spins
             .iter()
-            .find(|s| {
-                (s.center().y - l.center().y).abs() <= l.height() * 0.5 + 1.0 && s.min.x > l.max.x
-            })
-            .unwrap_or_else(|| {
-                panic!("the {label} field is not on its label's row ({l:?} vs {spins:?})")
-            });
+            .find(|s| (s.center().y - l.center().y).abs() <= l.height() * 0.5 + 1.0 && s.min.x > l.max.x)
+            .unwrap_or_else(|| panic!("the {label} field is not on its label's row ({l:?} vs {spins:?})"));
         column.push(field.min.x);
     }
-    assert!(
-        column.iter().all(|x| (x - column[0]).abs() < 0.5),
-        "the fields share one column: {column:?}"
-    );
+    assert!(column.iter().all(|x| (x - column[0]).abs() < 0.5), "the fields share one column: {column:?}");
 }
 
 #[test]
 fn quarter_turns_are_equal_buttons_filling_the_pane() {
     let h = page(with_stock());
-    let turns = [
-        "Turn X+", "Turn Y+", "Turn Z+", "Turn X-", "Turn Y-", "Turn Z-",
-    ];
+    let turns = ["Turn X+", "Turn Y+", "Turn Z+", "Turn X-", "Turn Y-", "Turn Z-"];
     let r: Vec<Rect> = turns.iter().map(|l| rect(&h, l)).collect();
     for (i, l) in turns.iter().enumerate() {
-        assert_eq!(
-            live(&h, l),
-            l.starts_with("Turn Z"),
-            "{l} enabled state on milling setup"
-        );
-        assert!(
-            same_size(r[i], r[0]),
-            "{l} is the size of Turn X+: {:?} vs {:?}",
-            r[i],
-            r[0]
-        );
+        assert_eq!(live(&h, l), l.starts_with("Turn Z"), "{l} enabled state on milling setup");
+        assert!(same_size(r[i], r[0]), "{l} is the size of Turn X+: {:?} vs {:?}", r[i], r[0]);
     }
     for k in 0..3 {
-        assert!(
-            (r[k].min.x - r[k + 3].min.x).abs() < 0.5,
-            "the rows line up in columns"
-        );
+        assert!((r[k].min.x - r[k + 3].min.x).abs() < 0.5, "the rows line up in columns");
         assert!(r[k].max.y <= r[k + 3].min.y, "X+ over X-, and so on");
     }
     // #870: Level has its row alone; the typed origin applies from the
@@ -156,15 +113,9 @@ fn quarter_turns_are_equal_buttons_filling_the_pane() {
     assert!(live(&h, "Level"));
     assert!(h.query_by_label("Set Origin").is_none() && h.query_by_label("Set origin").is_none());
     // One width for every row: the action row spans exactly the turns'.
-    assert!(
-        (level.min.x - r[0].min.x).abs() < 1.0 && (level.max.x - r[2].max.x).abs() < 1.0,
-        "{level:?}"
-    );
+    assert!((level.min.x - r[0].min.x).abs() < 1.0 && (level.max.x - r[2].max.x).abs() < 1.0, "{level:?}");
     let span = r[2].max.x - r[0].min.x;
-    assert!(
-        span > 0.85 * 320.0,
-        "the turns fill the pane's width ({span} px)"
-    );
+    assert!(span > 0.85 * 320.0, "the turns fill the pane's width ({span} px)");
 }
 
 #[test]
@@ -176,40 +127,16 @@ fn the_anchor_points_are_a_centred_compass_of_equal_cells() {
         assert!(live(&h, l), "{l} is live");
         assert!(same_size(r[i], r[0]), "{l}: {:?} vs {:?}", r[i], r[0]);
         let (row, col) = (i / 3, i % 3);
-        assert!(
-            (r[i].min.x - r[col].min.x).abs() < 0.5,
-            "{l} in column {col}"
-        );
-        assert!(
-            (r[i].min.y - r[row * 3].min.y).abs() < 0.5,
-            "{l} in row {row}"
-        );
+        assert!((r[i].min.x - r[col].min.x).abs() < 0.5, "{l} in column {col}");
+        assert!((r[i].min.y - r[row * 3].min.y).abs() < 0.5, "{l} in row {row}");
     }
-    assert!(
-        r[0].max.x < r[1].min.x && r[0].max.y < r[3].min.y,
-        "three distinct columns and rows"
-    );
-    assert!(
-        r[0].height() >= 28.0,
-        "cells a bit larger than a plain button: {:?}",
-        r[0]
-    );
+    assert!(r[0].max.x < r[1].min.x && r[0].max.y < r[3].min.y, "three distinct columns and rows");
+    assert!(r[0].height() >= 28.0, "cells a bit larger than a plain button: {:?}", r[0]);
     // Centred on the turns' span.
     let turns = rect(&h, "Turn X+").min.x..=rect(&h, "Turn Z+").max.x;
     let mid = 0.5 * (turns.start() + turns.end());
-    assert!(
-        (r[4].center().x - mid).abs() < 2.0,
-        "the compass is centred: {} vs {mid} ({:?} {:?} / {:?})",
-        r[4].center().x,
-        r[3],
-        r[5],
-        turns
-    );
-    assert!(
-        r[8].max.x <= 320.0,
-        "the compass stays inside the pane: {:?}",
-        r[8]
-    );
+    assert!((r[4].center().x - mid).abs() < 2.0, "the compass is centred: {} vs {mid} ({:?} {:?} / {:?})", r[4].center().x, r[3], r[5], turns);
+    assert!(r[8].max.x <= 320.0, "the compass stays inside the pane: {:?}", r[8]);
     assert!(live(&h, "Pick markers in viewport"));
 }
 
@@ -302,10 +229,7 @@ fn quarter_turns_follow_each_oblique_setup_axis_in_both_directions() {
             state.sync_setup_ui();
             let before = location(&state, "G54");
             turn_wcs(&mut state, axis, sign);
-            assert!(matches!(
-                state.pending.back(),
-                Some(CommandKind::SetWcs { .. })
-            ));
+            assert!(matches!(state.pending.back(), Some(CommandKind::SetWcs { .. })));
             state.drain_actions();
             let after = location(&state, "G54");
             assert_eq!([after.pos.x, after.pos.y, after.pos.z], pos);
@@ -317,20 +241,11 @@ fn quarter_turns_follow_each_oblique_setup_axis_in_both_directions() {
                     1 => [sign * z, y, -sign * x],
                     _ => [-sign * y, sign * x, z],
                 };
-                let expected = transform_point(
-                    Point3::new(local[0], local[1], local[2]),
-                    before.pos,
-                    before.rot,
-                );
+                let expected = transform_point(Point3::new(local[0], local[1], local[2]), before.pos, before.rot);
                 let actual = transform_point(Point3::new(x, y, z), after.pos, after.rot);
                 assert!(
-                    [
-                        (actual.x - expected.x),
-                        (actual.y - expected.y),
-                        (actual.z - expected.z)
-                    ]
-                    .iter()
-                    .all(|v| v.abs() < 1e-9),
+                    [(actual.x - expected.x), (actual.y - expected.y), (actual.z - expected.z)]
+                        .iter().all(|v| v.abs() < 1e-9),
                     "axis {axis}, sign {sign}, basis {basis:?}: {actual:?} != {expected:?}"
                 );
             }
@@ -357,31 +272,20 @@ fn label_texts(h: &Harness<'static, State>) -> Vec<String> {
 fn milling_setup_disables_xy_wcs_tilt_and_points_to_part_alignment() {
     let h = page(with_stock());
     for label in ["X origin", "Y origin", "Z origin", "Turn about Z (yaw)"] {
-        assert!(
-            spin_live(&h, label),
-            "{label} stays live on a milling setup"
-        );
+        assert!(spin_live(&h, label), "{label} stays live on a milling setup");
     }
     for label in ["Tilt about X (roll)", "Tilt about Y (pitch)"] {
-        assert!(
-            !spin_live(&h, label),
-            "{label} must be disabled on a milling setup"
-        );
+        assert!(!spin_live(&h, label), "{label} must be disabled on a milling setup");
     }
     for label in ["Turn Z+", "Turn Z-", "Level"] {
         assert!(live(&h, label), "{label} stays live on a milling setup");
     }
     for label in ["Turn X+", "Turn X-", "Turn Y+", "Turn Y-"] {
-        assert!(
-            !live(&h, label),
-            "{label} must be disabled on a milling setup"
-        );
+        assert!(!live(&h, label), "{label} must be disabled on a milling setup");
     }
     let texts = label_texts(&h);
     assert!(
-        texts
-            .iter()
-            .any(|t| t.contains("Part alignment") && t.contains("Setup page")),
+        texts.iter().any(|t| t.contains("Part alignment") && t.contains("Setup page")),
         "expected Part alignment on Setup page guidance, got: {texts:?}"
     );
     assert!(
@@ -401,19 +305,13 @@ fn milling_setup_disables_xy_wcs_tilt_and_points_to_part_alignment() {
     let mut h_tilted = page(tilted);
     let tilted_texts = label_texts(&h_tilted);
     assert!(
-        tilted_texts
-            .iter()
-            .any(|t| t.contains("tilted") && t.contains("Level")),
+        tilted_texts.iter().any(|t| t.contains("tilted") && t.contains("Level")),
         "expected tilted-WCS warning naming Level, got: {tilted_texts:?}"
     );
     h_tilted.get_by_label("Level").click();
     h_tilted.run();
     let loc = location(h_tilted.state(), "G54");
-    assert!(
-        (loc.rot[0]).abs() < 1e-9 && (loc.rot[1]).abs() < 1e-9,
-        "Level clears tilt: {:?}",
-        loc.rot
-    );
+    assert!((loc.rot[0]).abs() < 1e-9 && (loc.rot[1]).abs() < 1e-9, "Level clears tilt: {:?}", loc.rot);
 }
 
 #[test]
@@ -434,24 +332,15 @@ fn non_mill_setup_keeps_xy_wcs_tilt_and_turns_live() {
         "Tilt about Y (pitch)",
         "Turn about Z (yaw)",
     ] {
-        assert!(
-            spin_live(&h, label),
-            "{label} stays live on non-mill setups"
-        );
+        assert!(spin_live(&h, label), "{label} stays live on non-mill setups");
     }
-    for label in [
-        "Turn X+", "Turn X-", "Turn Y+", "Turn Y-", "Turn Z+", "Turn Z-",
-    ] {
+    for label in ["Turn X+", "Turn X-", "Turn Y+", "Turn Y-", "Turn Z+", "Turn Z-"] {
         assert!(live(&h, label), "{label} stays live on non-mill setups");
     }
     h.get_by_label("Turn X+").click();
     h.run();
     let loc = location(h.state(), "G54");
-    assert!(
-        loc.rot[0].abs() > 0.1 || loc.rot[1].abs() > 0.1,
-        "Turn X+ tilts non-mill WCS: {:?}",
-        loc.rot
-    );
+    assert!(loc.rot[0].abs() > 0.1 || loc.rot[1].abs() > 0.1, "Turn X+ tilts non-mill WCS: {:?}", loc.rot);
 }
 
 #[test]
@@ -463,17 +352,11 @@ fn each_disabled_quarter_turn_states_why() {
         let node = h.get_by_label(label).accesskit_node();
         assert!(node.is_disabled(), "{label} is disabled on a milling setup");
         let why = node.description().unwrap_or_default();
-        assert!(
-            why.contains("Part alignment") && why.contains("Setup page"),
-            "{label}: {why:?}"
-        );
+        assert!(why.contains("Part alignment") && why.contains("Setup page"), "{label}: {why:?}");
     }
     for label in ["Turn Z+", "Turn Z-"] {
         let why = h.get_by_label(label).accesskit_node().description();
-        assert!(
-            why.is_none(),
-            "{label} is live and needs no reason: {why:?}"
-        );
+        assert!(why.is_none(), "{label} is live and needs no reason: {why:?}");
     }
 }
 
@@ -500,10 +383,7 @@ fn the_z_level_moves_an_origin_that_a_cell_placed() {
     h.pick_choice("Z level", "Top");
     h.run();
     let top = location(h.state(), "G54").pos;
-    assert!(
-        top.z > mid.z && top.x == mid.x && top.y == mid.y,
-        "{mid:?} -> {top:?}"
-    );
+    assert!(top.z > mid.z && top.x == mid.x && top.y == mid.y, "{mid:?} -> {top:?}");
 }
 
 // #6884 / NIT 1: the quarter-turn buttons' finite-angle punch, its own file

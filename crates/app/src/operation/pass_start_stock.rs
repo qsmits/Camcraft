@@ -47,10 +47,7 @@ pub(super) fn footprint(
         None => (judged.map(<[Triangle]>::to_vec), stock_region.cloned()),
         Some(f) => {
             let local = judged.map(|t| f.local_facets(t));
-            let sliced = local
-                .as_deref()
-                .and_then(|t| slice::project(t, FOOTPRINT_SAMPLES).ok())
-                .filter(|r| !r.is_empty());
+            let sliced = local.as_deref().and_then(|t| slice::project(t, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty());
             (local, sliced)
         }
     };
@@ -81,10 +78,6 @@ pub(super) fn hull(
             &local[..]
         }
     };
-    let pts: Vec<Point2> = t
-        .iter()
-        .flat_map(|f| [f.a, f.b, f.c])
-        .map(|q| Point2::new(q.x, q.y))
-        .collect();
+    let pts: Vec<Point2> = t.iter().flat_map(|f| [f.a, f.b, f.c]).map(|q| Point2::new(q.x, q.y)).collect();
     Region::new(vec![Loop::convex_hull(&pts).ok()??]).ok()
 }

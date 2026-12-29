@@ -33,25 +33,9 @@ type Seg = ((f64, f64), (f64, f64));
 /// side (review of PR #1167: the thread kernel's antipodal arc ends read
 /// raw convicted every threading op as "both sides").
 pub(super) fn sided(pieces: Vec<(Vec<Seg>, bool)>) -> Result<(f64, Vec<Vec<Seg>>), String> {
-    let side = side_of(
-        pieces
-            .iter()
-            .filter(|(_, round)| !round)
-            .flat_map(|(ps, _)| ps.iter().flat_map(|&(p, q)| [p.1, q.1])),
-    )?;
+    let side = side_of(pieces.iter().filter(|(_, round)| !round).flat_map(|(ps, _)| ps.iter().flat_map(|&(p, q)| [p.1, q.1])))?;
     let on_side = |(s, r): (f64, f64)| (s, side * r.abs());
-    let pieces = pieces
-        .into_iter()
-        .map(|(ps, round)| {
-            if round {
-                ps.into_iter()
-                    .map(|(p, q)| (on_side(p), on_side(q)))
-                    .collect()
-            } else {
-                ps
-            }
-        })
-        .collect();
+    let pieces = pieces.into_iter().map(|(ps, round)| if round { ps.into_iter().map(|(p, q)| (on_side(p), on_side(q))).collect() } else { ps }).collect();
     Ok((side, pieces))
 }
 

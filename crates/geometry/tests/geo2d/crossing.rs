@@ -13,10 +13,7 @@ fn lp(pts: &[(f64, f64)]) -> Loop {
 fn a_bow_tie_crosses_itself() {
     let bow = lp(&[(0.0, 0.0), (2.0, 2.0), (2.0, 0.0), (0.0, 2.0)]);
     assert_eq!(bow.crosses_itself(), Ok(true));
-    assert!(
-        Region::new(vec![bow]).is_err(),
-        "Region::new refuses what crosses_itself names"
-    );
+    assert!(Region::new(vec![bow]).is_err(), "Region::new refuses what crosses_itself names");
 }
 
 #[test]
@@ -45,18 +42,7 @@ fn a_pentagram_crosses_itself_by_even_odd_not_by_winding() {
 #[test]
 fn a_loop_that_touches_itself_at_a_vertex_gives_the_answer_that_region_new_gives() {
     // Two triangles joined at the vertex (1, 1): the edges meet but do not cross.
-    let touch = lp(&[
-        (0.0, 0.0),
-        (2.0, 0.0),
-        (1.0, 1.0),
-        (2.0, 2.0),
-        (0.0, 2.0),
-        (1.0, 1.0),
-    ]);
+    let touch = lp(&[(0.0, 0.0), (2.0, 0.0), (1.0, 1.0), (2.0, 2.0), (0.0, 2.0), (1.0, 1.0)]);
     let answer = touch.crosses_itself().expect("a finite loop");
-    assert_eq!(
-        answer,
-        Region::new(vec![touch]).is_err(),
-        "crosses_itself must agree with Region::new"
-    );
+    assert_eq!(answer, Region::new(vec![touch]).is_err(), "crosses_itself must agree with Region::new");
 }

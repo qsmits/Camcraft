@@ -14,8 +14,7 @@ use serde_json::Value;
 const POSTS: &[&str] = &["fanuc", "haas", "mazak", "sinumerik", "tormach"];
 
 fn post(stem: &str) -> String {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join(format!("../../assets/posts/{stem}.cps"));
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../assets/posts/{stem}.cps"));
     std::fs::read_to_string(path).expect("post script")
 }
 
@@ -93,38 +92,15 @@ fn every_comp_post_states_g17_before_engaging_after_an_xz_or_yz_arc() {
     for stem in POSTS {
         for (arc, leaves) in [(XZ_ARC, "G18"), (YZ_ARC, "G19")] {
             let out = engine::run(&post(stem), &Value::Null, &stream(arc)).unwrap();
-            assert!(
-                out.warnings.is_empty(),
-                "{stem} {leaves}: {:?}",
-                out.warnings
-            );
-            assert!(
-                out.program.contains(leaves),
-                "{stem}: the arc must post in {leaves}: {}",
-                out.program
-            );
+            assert!(out.warnings.is_empty(), "{stem} {leaves}: {:?}", out.warnings);
+            assert!(out.program.contains(leaves), "{stem}: the arc must post in {leaves}: {}", out.program);
             let (comp_words, faults) = comp_plane_faults(&out.program);
             // preamble G40, the engage and the cancel (Tormach states G40 in its header as well)
             let expected_words = if *stem == "tormach" { 4 } else { 3 };
-            assert_eq!(
-                comp_words, expected_words,
-                "{stem} {leaves}: {}",
-                out.program
-            );
-            assert!(
-                faults.is_empty(),
-                "{stem} {leaves}: {faults:?}\n{}",
-                out.program
-            );
-            let engage = out
-                .program
-                .lines()
-                .find(|l| l.contains("G42"))
-                .unwrap_or("");
-            assert!(
-                engage.contains("G17"),
-                "{stem} {leaves}: the engage block states the plane: {engage}"
-            );
+            assert_eq!(comp_words, expected_words, "{stem} {leaves}: {}", out.program);
+            assert!(faults.is_empty(), "{stem} {leaves}: {faults:?}\n{}", out.program);
+            let engage = out.program.lines().find(|l| l.contains("G42")).unwrap_or("");
+            assert!(engage.contains("G17"), "{stem} {leaves}: the engage block states the plane: {engage}");
         }
     }
 }
@@ -135,17 +111,9 @@ fn a_program_that_never_left_g17_gets_no_extra_plane_word() {
     for stem in POSTS {
         let out = engine::run(&post(stem), &Value::Null, &stream(xy)).unwrap();
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
-        let engage = out
-            .program
-            .lines()
-            .find(|l| l.contains("G42"))
-            .unwrap_or("");
+        let engage = out.program.lines().find(|l| l.contains("G42")).unwrap_or("");
         assert!(!engage.contains("G17"), "{stem}: {engage}");
-        assert!(
-            comp_plane_faults(&out.program).1.is_empty(),
-            "{stem}: {}",
-            out.program
-        );
+        assert!(comp_plane_faults(&out.program).1.is_empty(), "{stem}: {}", out.program);
     }
 }
 
@@ -155,24 +123,15 @@ fn every_comp_post_refuses_an_xz_or_yz_arc_while_compensation_is_engaged() {
         for arc in [XZ_ARC, YZ_ARC] {
             let mid = stream("").replace(
                 "Feed X 40000 Y 40000 Z -2000 F 500000\n",
-                &format!(
-                    "Feed X 40000 Y 40000 Z -2000 F 500000\n{}\n",
-                    arc.replace("X -4000", "X 40000").replace("Y 0", "Y 40000")
-                ),
+                &format!("Feed X 40000 Y 40000 Z -2000 F 500000\n{}\n", arc.replace("X -4000", "X 40000").replace("Y 0", "Y 40000")),
             );
             let out = engine::run(&post(stem), &Value::Null, &mid).unwrap();
             assert!(
-                out.warnings
-                    .iter()
-                    .any(|w| w.contains("while cutter compensation is engaged")),
+                out.warnings.iter().any(|w| w.contains("while cutter compensation is engaged")),
                 "{stem} {arc}: {:?}",
                 out.warnings
             );
-            assert!(
-                comp_plane_faults(&out.program).1.is_empty(),
-                "{stem}: no plane switch is written: {}",
-                out.program
-            );
+            assert!(comp_plane_faults(&out.program).1.is_empty(), "{stem}: no plane switch is written: {}", out.program);
         }
     }
 }

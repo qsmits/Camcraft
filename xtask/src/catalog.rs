@@ -71,15 +71,11 @@ pub fn parse(raw: &[String]) -> Result<Args, String> {
             "--screenshots" => out.media.screenshots = true,
             "--with-guide" => out.media.with_guide = true,
             "--screenshots-branch" => {
-                let val = it
-                    .next()
-                    .ok_or("--screenshots-branch requires a branch name")?;
+                let val = it.next().ok_or("--screenshots-branch requires a branch name")?;
                 out.media.screenshots_branch = Some(val.clone());
             }
             "--screenshots-out" => {
-                let val = it
-                    .next()
-                    .ok_or("--screenshots-out requires a directory path")?;
+                let val = it.next().ok_or("--screenshots-out requires a directory path")?;
                 out.media.screenshots_out = Some(PathBuf::from(val));
             }
             "--pdf" => out.media.pdf = true,
@@ -121,12 +117,7 @@ pub fn run(root: &Path, raw: &[String]) -> Result<i32, String> {
     }
 
     let rendered = if args.media.screenshots {
-        Some(catalog_media::run_screenshots(
-            root,
-            &cases,
-            &args.media,
-            args.case.as_deref(),
-        )?)
+        Some(catalog_media::run_screenshots(root, &cases, &args.media, args.case.as_deref())?)
     } else {
         None
     };
@@ -186,11 +177,7 @@ pub fn discover_cases(root: &Path) -> Result<Vec<CatalogCase>, String> {
                 .and_then(|s| s.to_str())
                 .unwrap_or_default()
                 .to_owned();
-            cases.push(CatalogCase {
-                family: family.clone(),
-                name,
-                dir,
-            });
+            cases.push(CatalogCase { family: family.clone(), name, dir });
         }
     }
     if cases.is_empty() {
@@ -207,9 +194,7 @@ pub fn select_cases(root: &Path, filter: Option<&str>) -> Result<Vec<CatalogCase
     let want_norm = want.replace('\\', "/");
     let matched: Vec<_> = all.into_iter().filter(|c| c.id() == want_norm).collect();
     if matched.is_empty() {
-        return Err(format!(
-            "no catalog case named '{want}' under examples/catalog/"
-        ));
+        return Err(format!("no catalog case named '{want}' under examples/catalog/"));
     }
     Ok(matched)
 }
@@ -348,9 +333,7 @@ fn check_cases(root: &Path, cases: &[CatalogCase]) -> Result<(), String> {
             copy_dir_all(&c.dir, &work)?;
             let _ = fs::remove_file(work.join(format!("{}.camproj", c.name)));
             let _ = fs::remove_file(work.join(format!("{}.nc", c.name)));
-            if metadata::expect_of(&c.dir).map_err(|e| format!("{}: {e}", c.id()))?
-                == Expect::Refusal
-            {
+            if metadata::expect_of(&c.dir).map_err(|e| format!("{}: {e}", c.id()))? == Expect::Refusal {
                 refusal::check(c, &refusal::run(&cli, &work, c)?)?;
                 println!("checked {} (refusal)", c.id());
                 continue;

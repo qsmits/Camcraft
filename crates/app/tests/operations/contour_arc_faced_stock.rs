@@ -19,22 +19,10 @@ fn top_face(world: &World) -> SrcRef {
     let entity = model::find_by_name(world, "part").expect("part");
     let features = model::features_of(world, &entity).expect("features");
     let flat = |f: &&camcraft_app::geometry::feature::Face| {
-        f.loops
-            .iter()
-            .flat_map(|l| &l.verts)
-            .filter_map(|&v| features.verts.get(v as usize))
-            .all(|p| (p[2] - TOP).abs() < 1e-8)
+        f.loops.iter().flat_map(|l| &l.verts).filter_map(|&v| features.verts.get(v as usize)).all(|p| (p[2] - TOP).abs() < 1e-8)
     };
-    let face = features
-        .faces
-        .iter()
-        .filter(|f| f.normal[2] > 0.99)
-        .find(flat)
-        .expect("top face");
-    SrcRef::Selection(vec![GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Face(face.id),
-    }])
+    let face = features.faces.iter().filter(|f| f.normal[2] > 0.99).find(flat).expect("top face");
+    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }])
 }
 
 /// The outline of the block as a closed sketch chain.
@@ -45,16 +33,10 @@ fn outline(world: &World, h: &mut History) -> SrcRef {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("outline.dxf");
     std::fs::write(&path, dxf).expect("write dxf");
-    h.execute(
-        world,
-        ImportDxf::new(world, None, &path, &DxfOptions::default()).expect("import"),
-    );
+    h.execute(world, ImportDxf::new(world, None, &path, &DxfOptions::default()).expect("import"));
     let (_, sk) = camcraft_app::sketch::find(world, "outline").expect("sketch");
     let chains = sk.data.chains().by_layer("ring");
-    SrcRef::Selection(vec![GeoSel {
-        entity: "outline".into(),
-        feature: FeatureSel::SketchChain(chains[0].id()),
-    }])
+    SrcRef::Selection(vec![GeoSel { entity: "outline".into(), feature: FeatureSel::SketchChain(chains[0].id()) }])
 }
 
 /// Stock to Z28, a Face to `faced` where one is ahead, then the Contour:
@@ -83,32 +65,14 @@ fn after_face(faced: Option<f64>, source: &str) -> Result<Vec<f64>, String> {
             climb: true,
             picks: Default::default(),
         };
-        h.execute(
-            &world,
-            CreateOperation::new(&world, "Face", TOOL, SrcRef::Stock, face).expect("face"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "Face").expect("generate face"),
-        );
+        h.execute(&world, CreateOperation::new(&world, "Face", TOOL, SrcRef::Stock, face).expect("face"));
+        h.execute(&world, GenerateOperation::new(&world, "Face").expect("generate face"));
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", TOOL, op.src.clone(), op.params.clone())
-            .expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "OP", TOOL, op.src.clone(), op.params.clone()).expect("create"));
     let (t, _) = operation::generate(&world, &op, "OP").map_err(|e| e.to_string())?;
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
-    posting::post_setup_unwritten(&world)
-        .unwrap_or_else(|e| panic!("{source}, faced {faced:?}: held: {e}"));
-    Ok(t.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .map(|m| m.to.z)
-        .collect())
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
+    posting::post_setup_unwritten(&world).unwrap_or_else(|e| panic!("{source}, faced {faced:?}: held: {e}"));
+    Ok(t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).map(|m| m.to.z).collect())
 }
 
 #[test]
@@ -120,10 +84,7 @@ fn a_face_ahead_that_clears_the_stock_lets_the_arc_entry_post() {
             other => wrong.push(format!("{source}: {other:?}")),
         }
     }
-    assert!(
-        wrong.is_empty(),
-        "the drop ends in air at Z25.340 over the faced top: {wrong:#?}"
-    );
+    assert!(wrong.is_empty(), "the drop ends in air at Z25.340 over the faced top: {wrong:#?}");
 }
 
 #[test]
@@ -132,13 +93,8 @@ fn stock_that_stands_over_the_drop_is_still_refused() {
         // No Face ahead, a Face that leaves 2 mm over Top Z, and one that cuts nothing.
         for faced in [None, Some(27.0), Some(28.0)] {
             match after_face(faced, source) {
-                Err(e) => assert!(
-                    e.contains(CENTER_CUT_REFUSAL),
-                    "{source}, faced {faced:?}: {e}"
-                ),
-                Ok(ends) => {
-                    panic!("{source}, faced {faced:?}: posts, and its dives end at {ends:?}")
-                }
+                Err(e) => assert!(e.contains(CENTER_CUT_REFUSAL), "{source}, faced {faced:?}: {e}"),
+                Ok(ends) => panic!("{source}, faced {faced:?}: posts, and its dives end at {ends:?}"),
             }
         }
     }

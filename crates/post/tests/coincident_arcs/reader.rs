@@ -25,24 +25,13 @@ fn word(tok: &str) -> Option<(char, f64)> {
 /// `N60G3X18.123Y5.432I-8.000J0.000`, no spaces between its words) gives
 /// each of its words; any other token is given whole.
 fn split_words(tok: &str) -> Vec<&str> {
-    let starts: Vec<usize> = tok
-        .char_indices()
-        .filter(|(_, c)| c.is_ascii_uppercase())
-        .map(|(i, _)| i)
-        .collect();
+    let starts: Vec<usize> = tok.char_indices().filter(|(_, c)| c.is_ascii_uppercase()).map(|(i, _)| i).collect();
     if starts.len() < 2 || starts[0] != 0 {
         return vec![tok];
     }
-    let parts: Vec<&str> = starts
-        .iter()
-        .enumerate()
-        .map(|(n, &i)| &tok[i..starts.get(n + 1).copied().unwrap_or(tok.len())])
-        .collect();
-    if parts.iter().all(|p| word(p).is_some()) {
-        parts
-    } else {
-        vec![tok]
-    }
+    let parts: Vec<&str> =
+        starts.iter().enumerate().map(|(n, &i)| &tok[i..starts.get(n + 1).copied().unwrap_or(tok.len())]).collect();
+    if parts.iter().all(|p| word(p).is_some()) { parts } else { vec![tok] }
 }
 
 /// Each arc block of `text` (the program, then a `--- ` trailer). A lathe
@@ -67,10 +56,7 @@ pub fn arc_blocks(text: &str, lathe: bool) -> Vec<ArcBlock> {
             }
         }
         let toks: Vec<&str> = code.split_whitespace().flat_map(split_words).collect();
-        if toks
-            .iter()
-            .any(|t| matches!(*t, "BLK" | "FORM" | "CC" | "TOOL"))
-        {
+        if toks.iter().any(|t| matches!(*t, "BLK" | "FORM" | "CC" | "TOOL")) {
             continue;
         }
         for t in &toks {
@@ -81,11 +67,7 @@ pub fn arc_blocks(text: &str, lathe: bool) -> Vec<ArcBlock> {
             }
         }
         let words: Vec<(char, f64)> = toks.iter().filter_map(|t| word(t)).collect();
-        let gs: Vec<u32> = words
-            .iter()
-            .filter(|(l, _)| *l == 'G')
-            .map(|(_, v)| (*v * 10.0).round() as u32)
-            .collect();
+        let gs: Vec<u32> = words.iter().filter(|(l, _)| *l == 'G').map(|(_, v)| (*v * 10.0).round() as u32).collect();
         if gs.iter().any(|g| matches!(g, 280 | 300 | 530)) {
             continue;
         }
@@ -124,9 +106,5 @@ pub fn arc_blocks(text: &str, lathe: bool) -> Vec<ArcBlock> {
 
 /// The arc blocks whose written in-plane end is their written start.
 pub fn collapsed(text: &str, lathe: bool) -> Vec<String> {
-    arc_blocks(text, lathe)
-        .into_iter()
-        .filter(|a| a.coincident)
-        .map(|a| a.line)
-        .collect()
+    arc_blocks(text, lathe).into_iter().filter(|a| a.coincident).map(|a| a.line).collect()
 }

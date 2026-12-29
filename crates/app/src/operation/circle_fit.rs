@@ -59,8 +59,7 @@ pub fn circle_of_region(region: &Region, unit: Unit) -> Result<(Point2, f64), Ge
     {
         return Ok((c, r));
     }
-    let round_holes: Vec<(Point2, f64, f64, Point2)> =
-        holes.iter().filter_map(|h| fits(h)).collect();
+    let round_holes: Vec<(Point2, f64, f64, Point2)> = holes.iter().filter_map(|h| fits(h)).collect();
     if let [(c, r, ..)] = round_holes.as_slice() {
         return Ok((*c, *r));
     }

@@ -43,33 +43,17 @@ const TURNED: &str = " - the holes don't line up with the model's X/Y axes: is t
 /// in its model meets its extremes at corners, not along an edge.
 fn square_edges(tris: &[Triangle]) -> bool {
     let pts: Vec<Point3> = tris.iter().flat_map(|t| [t.a, t.b, t.c]).collect();
-    let range = |v: &mut dyn Iterator<Item = f64>| {
-        v.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| {
-            (a.min(x), b.max(x))
-        })
-    };
+    let range = |v: &mut dyn Iterator<Item = f64>| v.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(x), b.max(x)));
     // Does the edge at the least (or greatest) `key` run at least half the
     // plate's extent along `along`?
     let edge = |key: fn(&Point3) -> f64, along: fn(&Point3) -> f64, greatest: bool| {
         let (lo, hi) = range(&mut pts.iter().map(key));
         let (amin, amax) = range(&mut pts.iter().map(along));
-        let (emin, emax) = range(
-            &mut pts
-                .iter()
-                .filter(|p| {
-                    if greatest {
-                        key(p) >= hi - ON_NODE
-                    } else {
-                        key(p) <= lo + ON_NODE
-                    }
-                })
-                .map(along),
-        );
+        let (emin, emax) = range(&mut pts.iter().filter(|p| if greatest { key(p) >= hi - ON_NODE } else { key(p) <= lo + ON_NODE }).map(along));
         let run = emax - emin;
         run.is_finite() && run >= 0.5 * (amax - amin)
     };
-    (edge(|p| p.x, |p| p.y, false) || edge(|p| p.x, |p| p.y, true))
-        && (edge(|p| p.y, |p| p.x, false) || edge(|p| p.y, |p| p.x, true))
+    (edge(|p| p.x, |p| p.y, false) || edge(|p| p.x, |p| p.y, true)) && (edge(|p| p.y, |p| p.x, false) || edge(|p| p.y, |p| p.x, true))
 }
 
 /// Distinct values of `v` (sorted), clustered within `ON_NODE`.
@@ -94,10 +78,7 @@ fn pitch(l: &[f64], axis: &str) -> Result<(f64, u32), String> {
         return Err(format!("no {axis} positions"));
     };
     if l.len() < 2 {
-        return Err(format!(
-            "they stand in a single {}",
-            if axis == "X" { "column" } else { "row" }
-        ));
+        return Err(format!("they stand in a single {}", if axis == "X" { "column" } else { "row" }));
     }
     let gap = l.windows(2).map(|w| w[1] - w[0]).fold(f64::MAX, f64::min);
     let steps = ((last - first) / gap).round();
@@ -108,9 +89,7 @@ fn pitch(l: &[f64], axis: &str) -> Result<(f64, u32), String> {
     for x in l {
         let k = ((x - first) / p).round();
         if (x - (first + k * p)).abs() > ON_NODE {
-            return Err(format!(
-                "a hole at {axis} {x:.3} mm is off the {p:.3} mm pitch{TURNED}"
-            ));
+            return Err(format!("a hole at {axis} {x:.3} mm is off the {p:.3} mm pitch{TURNED}"));
         }
     }
     Ok((p, steps as u32 + 1))
@@ -124,26 +103,17 @@ fn lattice(group: &[Hole]) -> Result<Grid, String> {
     let (py, rows) = pitch(&ys, "Y")?;
     let nodes = u64::from(cols) * u64::from(rows);
     if nodes > MAX_HOLES {
-        return Err(format!(
-            "the lattice would hold {nodes} holes, more than {MAX_HOLES}{TURNED}"
-        ));
+        return Err(format!("the lattice would hold {nodes} holes, more than {MAX_HOLES}{TURNED}"));
     }
     let (x0, y0) = (xs[0], ys[0]);
     let mut filled = vec![false; nodes as usize];
     for h in group {
         let c = ((h.xy.x - x0) / px).round();
         let r = ((h.xy.y - y0) / py).round();
-        let k = (r as usize)
-            .saturating_mul(cols as usize)
-            .saturating_add(c as usize);
+        let k = (r as usize).saturating_mul(cols as usize).saturating_add(c as usize);
         match filled.get_mut(k) {
             Some(slot) if !*slot => *slot = true,
-            Some(_) => {
-                return Err(format!(
-                    "two holes stand at {}",
-                    location_name(r as u32, c as u32)
-                ));
-            }
+            Some(_) => return Err(format!("two holes stand at {}", location_name(r as u32, c as u32))),
             None => return Err("a hole falls outside the lattice".into()),
         }
     }
@@ -152,38 +122,21 @@ fn lattice(group: &[Hole]) -> Result<Grid, String> {
     let all = || (0..rows).flat_map(move |r| (0..cols).map(move |c| (r, c)));
     // A checkerboard (staggered) plate: every hole on one row + column
     // parity, so half the full lattice's places are not places at all.
-    let parity: Vec<u32> = all()
-        .filter(|&(r, c)| at(r, c))
-        .map(|(r, c)| (r + c) % 2)
-        .collect();
+    let parity: Vec<u32> = all().filter(|&(r, c)| at(r, c)).map(|(r, c)| (r + c) % 2).collect();
     let stagger = match parity.first() {
         Some(&p) if parity.iter().all(|q| *q == p) => Some(p as u8),
         _ => None,
     };
-    let places = all()
-        .filter(|&(r, c)| stagger.is_none_or(|p| (r + c) % 2 == u32::from(p)))
-        .count();
+    let places = all().filter(|&(r, c)| stagger.is_none_or(|p| (r + c) % 2 == u32::from(p))).count();
     if (have as f64) < MIN_FILL * places as f64 {
-        return Err(format!(
-            "only {have} of the lattice's {places} places hold a hole{TURNED}"
-        ));
+        return Err(format!("only {have} of the lattice's {places} places hold a hole{TURNED}"));
     }
     let missing = all()
         .filter(|&(r, c)| stagger.is_none_or(|p| (r + c) % 2 == u32::from(p)) && !at(r, c))
         .map(|(r, c)| location_name(r, c))
         .collect();
     let diameter = 2.0 * group.iter().map(|h| h.radius).sum::<f64>() / group.len() as f64;
-    Ok(Grid {
-        x0,
-        y0,
-        pitch_x: px,
-        pitch_y: py,
-        cols,
-        rows,
-        diameter,
-        missing,
-        stagger,
-    })
+    Ok(Grid { x0, y0, pitch_x: px, pitch_y: py, cols, rows, diameter, missing, stagger })
 }
 
 /// Holes grouped by diameter, the most numerous group first.
@@ -192,12 +145,7 @@ fn by_size(mut holes: Vec<Hole>) -> Vec<Vec<Hole>> {
     let mut groups: Vec<Vec<Hole>> = Vec::new();
     for h in holes {
         match groups.last_mut() {
-            Some(g)
-                if g.last()
-                    .is_some_and(|l| 2.0 * (h.radius - l.radius) <= SAME_SIZE) =>
-            {
-                g.push(h)
-            }
+            Some(g) if g.last().is_some_and(|l| 2.0 * (h.radius - l.radius) <= SAME_SIZE) => g.push(h),
             _ => groups.push(vec![h]),
         }
     }
@@ -208,14 +156,9 @@ fn by_size(mut holes: Vec<Hole>) -> Vec<Vec<Hole>> {
 /// The plate grid of mesh `tris` (the plate's own model frame), or why
 /// its holes are not one.
 pub fn grid_from_facets(tris: &[Triangle]) -> Result<PlateDef, String> {
-    let holes: Vec<Hole> = drilling::recognize(tris)
-        .into_iter()
-        .filter(Hole::is_usable)
-        .collect();
+    let holes: Vec<Hole> = drilling::recognize(tris).into_iter().filter(Hole::is_usable).collect();
     if holes.is_empty() {
-        return Err(
-            "no holes found on its Z axis - is the plate's top face up (+Z) in its model?".into(),
-        );
+        return Err("no holes found on its Z axis - is the plate's top face up (+Z) in its model?".into());
     }
     let groups = by_size(holes);
     let mut first_err = None;
@@ -235,10 +178,7 @@ pub fn grid_from_facets(tris: &[Triangle]) -> Result<PlateDef, String> {
             Err(e) => {
                 if first_err.is_none() {
                     let d = 2.0 * g[0].radius;
-                    first_err = Some(format!(
-                        "its {} holes of {d:.3} mm don't form a regular grid: {e}",
-                        g.len()
-                    ));
+                    first_err = Some(format!("its {} holes of {d:.3} mm don't form a regular grid: {e}", g.len()));
                 }
             }
         }
@@ -252,16 +192,9 @@ pub fn grid_from_facets(tris: &[Triangle]) -> Result<PlateDef, String> {
         );
     }
     let Some((holes, top_z)) = found else {
-        return Err(first_err.unwrap_or_else(|| {
-            "its holes don't form a regular grid: fewer than four holes of any one size".into()
-        }));
+        return Err(first_err.unwrap_or_else(|| "its holes don't form a regular grid: fewer than four holes of any one size".into()));
     };
-    let def = PlateDef {
-        params: None,
-        top_z,
-        holes,
-        dowels,
-    };
+    let def = PlateDef { params: None, top_z, holes, dowels };
     def.check()?;
     Ok(def)
 }

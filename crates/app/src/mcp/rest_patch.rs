@@ -20,15 +20,7 @@ pub(in crate::mcp) fn annotate(key: &str, fields: &mut [Value]) {
         return;
     }
     if let Some(row) = fields.iter_mut().find(|r| r["name"] == "rest") {
-        let defaults: Map<String, Value> = FIELDS
-            .iter()
-            .map(|(n, d)| {
-                (
-                    (*n).to_owned(),
-                    d.parse::<f64>().map_or_else(|_| json!(d), |v| json!(v)),
-                )
-            })
-            .collect();
+        let defaults: Map<String, Value> = FIELDS.iter().map(|(n, d)| ((*n).to_owned(), d.parse::<f64>().map_or_else(|_| json!(d), |v| json!(v)))).collect();
         row["defaults"] = Value::Object(defaults);
         row["edit"] = json!(REST_EDIT_RULE);
     }

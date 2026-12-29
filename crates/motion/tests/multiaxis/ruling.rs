@@ -17,7 +17,7 @@ use camcraft_motion::finishing3d::{self, Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::ruling;
-use camcraft_motion::multiaxis::{AxisControl, Shank, swarf5d, swarf5d_advanced};
+use camcraft_motion::multiaxis::{swarf5d, swarf5d_advanced, AxisControl, Shank};
 
 // #6232: the swept flank guard refused the open tube by name (its link
 // plunges at the rims crossed the wall); #6265 posts it (the axial link,
@@ -60,13 +60,7 @@ pub(crate) fn finish(top_z: f64, bottom_z: f64) -> Finish3DParams {
 /// The swarf tool above its ball (#6264): a rapid pose turn is proved by
 /// the tool's whole reach, 12 + 20 + 25 long and 10 wide at the holder
 /// (reach 67).
-pub(crate) const STACK: Shank = Shank {
-    flute_len: 12.0,
-    shank_r: R,
-    shank_len: 20.0,
-    holder_r: 10.0,
-    holder_len: 25.0,
-};
+pub(crate) const STACK: Shank = Shank { flute_len: 12.0, shank_r: R, shank_len: 20.0, holder_r: 10.0, holder_len: 25.0 };
 
 pub(crate) fn control(lead: f64, lag: f64, clamp: Option<f64>) -> AxisControl {
     AxisControl {
@@ -79,10 +73,7 @@ pub(crate) fn control(lead: f64, lag: f64, clamp: Option<f64>) -> AxisControl {
 /// A grid of quads (two triangles each) over the graph z = f(x,y).
 fn graph_grid(n: usize, span: f64, f: impl Fn(f64, f64) -> f64) -> Vec<Triangle> {
     let g = |i: usize, j: usize| {
-        let (x, y) = (
-            -span + 2.0 * span * i as f64 / n as f64,
-            -span + 2.0 * span * j as f64 / n as f64,
-        );
+        let (x, y) = (-span + 2.0 * span * i as f64 / n as f64, -span + 2.0 * span * j as f64 / n as f64);
         p3(x, y, f(x, y))
     };
     let mut v = Vec::new();
@@ -101,11 +92,7 @@ fn graph_grid(n: usize, span: f64, f: impl Fn(f64, f64) -> f64) -> Vec<Triangle>
 pub(crate) fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> Vec<Triangle> {
     let v = |j: usize, i: usize| {
         let th = TAU * j as f64 / n_circ as f64;
-        p3(
-            -x_len + 2.0 * x_len * i as f64 / n_x as f64,
-            radius * th.cos(),
-            radius * th.sin(),
-        )
+        p3(-x_len + 2.0 * x_len * i as f64 / n_x as f64, radius * th.cos(), radius * th.sin())
     };
     let mut t = Vec::new();
     for j in 0..n_circ {
@@ -122,11 +109,7 @@ pub(crate) fn tube_about(n_circ: usize, n_x: usize, radius: f64, x_len: f64) -> 
 fn wall(n_circ: usize, n_z: usize, radius: f64, height: f64) -> Vec<Triangle> {
     let v = |j: usize, k: usize| {
         let th = TAU * j as f64 / n_circ as f64;
-        p3(
-            radius * th.cos(),
-            radius * th.sin(),
-            height * k as f64 / n_z as f64,
-        )
+        p3(radius * th.cos(), radius * th.sin(), height * k as f64 / n_z as f64)
     };
     let mut t = Vec::new();
     for j in 0..n_circ {
@@ -145,12 +128,10 @@ fn dome(radius: f64, polar_max: f64, n_lat: usize, n_lon: usize) -> Vec<Triangle
     let ring = |k: usize| -> Vec<Point3> {
         let ph = polar_max * k as f64 / n_lat as f64;
         let (z, rr) = (radius * ph.cos(), radius * ph.sin());
-        (0..n_lon)
-            .map(|j| {
-                let th = TAU * j as f64 / n_lon as f64;
-                p3(rr * th.cos(), rr * th.sin(), z)
-            })
-            .collect()
+        (0..n_lon).map(|j| {
+            let th = TAU * j as f64 / n_lon as f64;
+            p3(rr * th.cos(), rr * th.sin(), z)
+        }).collect()
     };
     let apex = p3(0.0, 0.0, radius);
     let first = ring(1);
@@ -162,11 +143,7 @@ fn dome(radius: f64, polar_max: f64, n_lat: usize, n_lon: usize) -> Vec<Triangle
         let cur = ring(k);
         for j in 0..n_lon {
             facets.push(Triangle::new(prev[j], cur[j], cur[(j + 1) % n_lon]));
-            facets.push(Triangle::new(
-                prev[j],
-                cur[(j + 1) % n_lon],
-                prev[(j + 1) % n_lon],
-            ));
+            facets.push(Triangle::new(prev[j], cur[(j + 1) % n_lon], prev[(j + 1) % n_lon]));
         }
         prev = cur;
     }
@@ -176,9 +153,7 @@ fn dome(radius: f64, polar_max: f64, n_lat: usize, n_lon: usize) -> Vec<Triangle
 fn err_text(e: GenError) -> String {
     match e {
         GenError::Invalid(s) | GenError::Empty(s) | GenError::Model(s) => s,
-        GenError::At { msg, .. } | GenError::Ghosted { msg, .. } | GenError::Field { msg, .. } => {
-            msg
-        }
+        GenError::At { msg, .. } | GenError::Ghosted { msg, .. } | GenError::Field { msg, .. } => msg,
         GenError::Geo(g) => g.to_string(),
         GenError::Cancelled => GenError::Cancelled.to_string(),
     }
@@ -188,29 +163,16 @@ fn err_text(e: GenError) -> String {
 fn the_field_reads_the_blades_straight_direction() {
     let blade = tube_about(32, 8, 12.0, 30.0);
     let f = ruling::analyze(&blade).expect("a tube about X is a ruled surface");
-    assert!(
-        (f.ux - 1.0).abs() < 1e-9 && f.uy.abs() < 1e-9,
-        "got ({}, {})",
-        f.ux,
-        f.uy
-    );
+    assert!((f.ux - 1.0).abs() < 1e-9 && f.uy.abs() < 1e-9, "got ({}, {})", f.ux, f.uy);
     let held = f.ruled.iter().filter(|&&b| b).count();
-    assert!(
-        held * 20 > blade.len() * 19,
-        "only {}/{} facets hold the ruling",
-        held,
-        blade.len()
-    );
+    assert!(held * 20 > blade.len() * 19, "only {}/{} facets hold the ruling", held, blade.len());
 }
 
 #[test]
 fn a_wall_ruled_along_z_refuses_and_points_at_contour() {
     let w = wall(32, 8, 15.0, 40.0);
     match ruling::analyze(&w) {
-        Ok(f) => panic!(
-            "a vertical wall was accepted at direction ({}, {})",
-            f.ux, f.uy
-        ),
+        Ok(f) => panic!("a vertical wall was accepted at direction ({}, {})", f.ux, f.uy),
         Err(e) => {
             let s = err_text(e);
             assert!(s.contains("along Z") && s.contains("Contour"), "got {s}");
@@ -238,10 +200,7 @@ fn plain_ground_accepts_any_pass_and_claims_no_ruling() {
     let g = graph_grid(10, 50.0, |x, _| 4.0 + x * 30f64.to_radians().tan());
     let f = ruling::analyze(&g).expect("plain ground is any-pass-any ground");
     assert!((f.ux - 1.0).abs() < 1e-12 && f.uy.abs() < 1e-12);
-    assert!(
-        f.ruled.iter().all(|&b| !b),
-        "a plane facet claimed a ruling"
-    );
+    assert!(f.ruled.iter().all(|&b| !b), "a plane facet claimed a ruling");
 }
 
 #[test]
@@ -272,11 +231,7 @@ fn swarf5d_balls_are_the_plain_swarf_balls() {
         if let Some(a) = g.axis {
             held = a;
         }
-        let c = p3(
-            g.to.x + R * held[0],
-            g.to.y + R * held[1],
-            g.to.z + R * held[2],
-        );
+        let c = p3(g.to.x + R * held[0], g.to.y + R * held[1], g.to.z + R * held[2]);
         // The link law (stamp_link): its rapids - the retract along the
         // contact normal and the swing in the air it found - are air by
         // the law's own sweep check, not balls of the plan, as the
@@ -290,29 +245,16 @@ fn swarf5d_balls_are_the_plain_swarf_balls() {
             .map(|(a, b)| {
                 let d = *b - *a;
                 let l2 = d.dot(d);
-                let t = if l2 > 0.0 {
-                    ((c - *a).dot(d) / l2).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
+                let t = if l2 > 0.0 { ((c - *a).dot(d) / l2).clamp(0.0, 1.0) } else { 0.0 };
                 let e = c - p3(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t);
                 e.dot(e).sqrt()
             })
             .fold(f64::INFINITY, f64::min);
-        assert!(
-            off < 1e-3,
-            "a posted ball left the plan: {c:?} is {off} off"
-        );
+        assert!(off < 1e-3, "a posted ball left the plan: {c:?} is {off} off");
         let posed = !camcraft_motion::cl::is_vertical(&held);
-        assert!(
-            !posed || g.arc.is_none(),
-            "a leaning arc must ride as chords"
-        );
+        assert!(!posed || g.arc.is_none(), "a leaning arc must ride as chords");
     }
-    assert!(
-        !got.is_prismatic(),
-        "swarf over a blade stated no pose anywhere"
-    );
+    assert!(!got.is_prismatic(), "swarf over a blade stated no pose anywhere");
 }
 
 #[test]
@@ -328,12 +270,7 @@ fn the_swarf_axis_lies_with_the_blade() {
     // swarf.rs's unit test on one clean facet.)
     let blade = tube_about(32, 8, 12.0, 30.0);
     let p = finish(11.0, -11.0);
-    let got = posted_or_refused(swarf5d(
-        &blade,
-        &p,
-        &control(15.0, 10.0, Some(45.0)),
-        &STACK,
-    ));
+    let got = posted_or_refused(swarf5d(&blade, &p, &control(15.0, 10.0, Some(45.0)), &STACK));
     let (mut n_posed, mut n_body) = (0, 0);
     for m in got.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         let Some(a) = m.axis else { continue };
@@ -347,10 +284,7 @@ fn the_swarf_axis_lies_with_the_blade() {
         // The contact normal itself is exact on a facet face and
         // tilts at most atan(sqrt((r+band)^2 - r^2) / r) ~ 5 degrees
         // on a band-edge vertex: that is the budget here.
-        assert!(
-            ay.abs() / l < 0.09 && az.abs() / l < 0.09,
-            "axis {a:?} left the ruling"
-        );
+        assert!(ay.abs() / l < 0.09 && az.abs() / l < 0.09, "axis {a:?} left the ruling");
         assert!(ax.abs() / l > 0.995);
         n_body += 1;
     }
@@ -362,27 +296,12 @@ fn the_swarf_axis_lies_with_the_blade() {
 fn advanced_swarf_runs_the_coarse_first_ladder() {
     let blade = tube_about(32, 8, 12.0, 30.0);
     let p = finish(11.0, -11.0);
-    let one = posted_or_refused(swarf5d_advanced(
-        &blade,
-        &p,
-        &control(0.0, 0.0, None),
-        &STACK,
-        1,
-    ));
-    let two = posted_or_refused(swarf5d_advanced(
-        &blade,
-        &p,
-        &control(0.0, 0.0, None),
-        &STACK,
-        2,
-    ));
+    let one = posted_or_refused(swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), &STACK, 1));
+    let two = posted_or_refused(swarf5d_advanced(&blade, &p, &control(0.0, 0.0, None), &STACK, 2));
     // The coarse-first pass adds its own (wider-spaced) lines and
     // rings ahead of the nominal ladder; the count is the honest
     // measure - the bit-level ladder law is finishing3d's own.
-    assert!(
-        two.moves.len() > one.moves.len(),
-        "the rough pass added nothing"
-    );
+    assert!(two.moves.len() > one.moves.len(), "the rough pass added nothing");
     assert!(two.all_finite() && one.all_finite());
 }
 
@@ -392,10 +311,7 @@ fn a_senseless_pass_count_refuses_by_name() {
     let p = finish(11.0, -11.0);
     for n in [0u32, 5] {
         let e = swarf5d_advanced(&blade, &p, &AxisControl::default(), &STACK, n).err();
-        assert!(
-            matches!(e, Some(GenError::Invalid(_))),
-            "passes {n} gave {e:?}"
-        );
+        assert!(matches!(e, Some(GenError::Invalid(_))), "passes {n} gave {e:?}");
     }
 }
 

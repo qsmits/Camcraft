@@ -66,11 +66,7 @@ fn build_field(facets: &[Triangle]) -> Field {
         let (u, v) = (f.b - f.a, f.c - f.a);
         let cr = u.cross(v);
         let a2 = cr.dot(cr);
-        let area = if a2.is_finite() && a2 > 0.0 {
-            0.5 * a2.sqrt()
-        } else {
-            0.0
-        };
+        let area = if a2.is_finite() && a2 > 0.0 { 0.5 * a2.sqrt() } else { 0.0 };
         area_sum += area;
         if area > 0.0 {
             n_live += 1;
@@ -87,7 +83,10 @@ fn build_field(facets: &[Triangle]) -> Field {
             vx += area * (2.0 * th).cos();
             vy += area * (2.0 * th).sin();
         }
-        let c = ((f.a.x + f.b.x + f.c.x) / 3.0, (f.a.y + f.b.y + f.c.y) / 3.0);
+        let c = (
+            (f.a.x + f.b.x + f.c.x) / 3.0,
+            (f.a.y + f.b.y + f.c.y) / 3.0,
+        );
         cent.push((c.0, c.1, claim));
     }
     let fb = if vx.is_finite() && vy.is_finite() && (vx * vx + vy * vy).sqrt() > 1e-12 {
@@ -96,11 +95,7 @@ fn build_field(facets: &[Triangle]) -> Field {
     } else {
         (1.0, 0.0)
     };
-    let mean_edge = if n_live > 0 {
-        (area_sum / n_live as f64).sqrt().max(1e-9)
-    } else {
-        1.0
-    };
+    let mean_edge = if n_live > 0 { (area_sum / n_live as f64).sqrt().max(1e-9) } else { 1.0 };
     let cell = (2.0 * mean_edge).max(1e-9);
     for (cx, cy, claim) in cent {
         if cx.is_finite() && cy.is_finite() {
@@ -166,7 +161,10 @@ pub fn flow5d(
 /// families always have. The field is not re-derived here - two
 /// truths, one code: this is `flow5d`'s `build_field` and the
 /// catalog's `FinishPattern::Flow` door.
-pub fn flow3d(facets: &[Triangle], p: &Finish3DParams) -> Result<Toolpath, GenError> {
+pub fn flow3d(
+    facets: &[Triangle],
+    p: &Finish3DParams,
+) -> Result<Toolpath, GenError> {
     let field = build_field(facets);
     finishing3d::flow(facets, p, &|q| dir_at(&field, q))
 }

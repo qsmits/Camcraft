@@ -1,9 +1,9 @@
 //! Split from `machining2d.rs` by M5.0.1; structure only.
 
-use crate::cl::{MoveKind, PathBuilder, lattice};
+use std::f64::consts::PI;
+use crate::cl::{lattice, MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use std::f64::consts::PI;
 
 use super::arc_side;
 use super::arc_sweep;
@@ -20,11 +20,7 @@ pub(super) use super::arc_leads::{lead_in, lead_out};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Seg {
     Line(Vec<Point2>),
-    Arc {
-        center: Point2,
-        ccw: bool,
-        to: Point2,
-    },
+    Arc { center: Point2, ccw: bool, to: Point2 },
 }
 
 /// Chord tolerance for arc fitting where no parameter carries one
@@ -70,13 +66,7 @@ pub(crate) fn push_segs(b: &mut PathBuilder, segs: &[Seg], z: f64, feed: f64) {
                 }
             }
             Seg::Arc { center, ccw, to } => {
-                b.push_arc(
-                    MoveKind::Feed,
-                    Point3::new(to.x, to.y, z),
-                    Some(feed),
-                    *center,
-                    *ccw,
-                );
+                b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z), Some(feed), *center, *ccw);
             }
         }
     }
@@ -155,11 +145,7 @@ pub fn fit_arcs(pts: &[Point2], tol: f64) -> Vec<Seg> {
 /// vertex of its run on the air side only (`arc_side`), so the fit never
 /// cuts past a point the plan verified; `None` is the two-sided fit.
 pub fn fit_arcs_sided(pts: &[Point2], tol: f64, air_left: Option<bool>) -> Vec<Seg> {
-    let tol = if tol.is_finite() && tol > 0.0 {
-        tol
-    } else {
-        ARC_FIT_TOL
-    };
+    let tol = if tol.is_finite() && tol > 0.0 { tol } else { ARC_FIT_TOL };
     let n = pts.len();
     let mut segs = Vec::new();
     let mut s = 0usize;
@@ -180,11 +166,7 @@ pub fn fit_arcs_sided(pts: &[Point2], tol: f64, air_left: Option<bool>) -> Vec<S
                 // short of the circle (a facet's flat) yet takes the run
                 // one or two vertices on (the next corner): look past a
                 // few refusals before the run ends.
-                Over::Fail
-                    if air_left.is_some()
-                        && best.is_some()
-                        && missed < arc_side::ARC_SIDE_LOOKAHEAD =>
-                {
+                Over::Fail if air_left.is_some() && best.is_some() && missed < arc_side::ARC_SIDE_LOOKAHEAD => {
                     missed += 1;
                     e += 1;
                 }

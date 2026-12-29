@@ -3,12 +3,12 @@
 
 use camcraft_cl::cl::Move;
 
-use super::check::Cancelled;
 use super::compared::{Compared, Quantity};
 use super::flatten::{flatten, seg_dist_xy, to_arr};
 use super::matcher_holes::{HoleWalk, Holes};
 use super::report::{Finding, RuleId};
-use super::space::{At, Ctx, Lazy, Space, find_from, fmt_p, window_end};
+use super::space::{find_from, fmt_p, window_end, At, Ctx, Lazy, Space};
+use super::check::Cancelled;
 
 /// What the `plan-match` walk found.
 #[derive(Default)]
@@ -44,23 +44,11 @@ pub(crate) fn read_points(m: &Move, start_unknown: bool) -> Vec<[f64; 3]> {
         return flatten(m);
     }
     let a = to_arr(m.from);
-    vec![
-        a,
-        [
-            (a[0] + end[0]) / 2.0,
-            (a[1] + end[1]) / 2.0,
-            (a[2] + end[2]) / 2.0,
-        ],
-        end,
-    ]
+    vec![a, [(a[0] + end[0]) / 2.0, (a[1] + end[1]) / 2.0, (a[2] + end[2]) / 2.0], end]
 }
 
 /// The walk of `plan-match` over every read cutting move.
-pub(crate) fn plan_match(
-    ctx: &mut Ctx<'_>,
-    space: &Space<'_>,
-    out: &mut MatchOut,
-) -> Result<(), Cancelled> {
+pub(crate) fn plan_match(ctx: &mut Ctx<'_>, space: &Space<'_>, out: &mut MatchOut) -> Result<(), Cancelled> {
     let mut cursor: At = (0, 0);
     let mut cache = Lazy::default();
     let mut holes = HoleWalk::new(space);
@@ -75,9 +63,7 @@ pub(crate) fn plan_match(
         if !ctx.trace.cuts(ctx.prog, r) {
             continue;
         }
-        let Some(m) = ctx.trace.mv(ctx.prog, r) else {
-            continue;
-        };
+        let Some(m) = ctx.trace.mv(ctx.prog, r) else { continue };
         if ctx.over_work() {
             out.stopped = Some(r.line);
             break;
@@ -86,8 +72,7 @@ pub(crate) fn plan_match(
             // A cut whose start the read-back cannot place (the program's first move, or the move
             // after a G28/G30/G53 rapid) could cross anything on the way: it is a finding.
             let what = "cuts from a position the read-back cannot place (after a machine-frame move or at the program start)";
-            out.findings
-                .push(ctx.finding(RuleId::PlanMatch, r.line, what));
+            out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, what));
             continue;
         }
         let pts = read_points(m, false);
@@ -108,10 +93,7 @@ pub(crate) fn plan_match(
                 cursor = local;
                 let op = space.cuts.get(cursor.0).map_or(0, |c| c.op);
                 if let (Some(slot), Some(c)) = (out.labels.get_mut(ti), space.cuts.get(cursor.0)) {
-                    *slot = Some(Label {
-                        op: c.op,
-                        mi: Some(c.mi),
-                    });
+                    *slot = Some(Label { op: c.op, mi: Some(c.mi) });
                 }
                 holes.enter_op(space, op);
                 holes.compare_unit(ctx, space, section, r, op, out);
@@ -132,10 +114,8 @@ pub(crate) fn plan_match(
                     holes.compare_unit(ctx, space, section, r, op, out);
                 } else {
                     let low = pts.iter().map(|q| q[2]).fold(p[2], f64::min);
-                    let (what, compared) =
-                        miss_message(ctx, space, &mut cache, &make, p, low, cursor.0);
-                    out.findings
-                        .push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
+                    let (what, compared) = miss_message(ctx, space, &mut cache, &make, p, low, cursor.0);
+                    out.findings.push(ctx.finding(RuleId::PlanMatch, r.line, &what).with(compared));
                 }
             }
         }
@@ -161,13 +141,7 @@ fn match_point(
 }
 
 /// Fast path: `p` lies inside the envelope (widened by the tolerance) of an op of the window.
-fn inside_envelopes(
-    ctx: &mut Ctx<'_>,
-    space: &Space<'_>,
-    p: [f64; 3],
-    cursor: usize,
-    end: usize,
-) -> bool {
+fn inside_envelopes(ctx: &mut Ctx<'_>, space: &Space<'_>, p: [f64; 3], cursor: usize, end: usize) -> bool {
     ctx.work = ctx.work.saturating_add(1);
     let lo = space.cuts.get(cursor).map_or(0, |c| c.op);
     let hi = space.cuts.get(end).map_or(lo, |c| c.op);
@@ -190,10 +164,7 @@ fn miss_message(
 ) -> (String, Option<Compared>) {
     let n = space.cuts.len();
     if cursor >= n {
-        return (
-            format!("cuts at {}; the plan has no cut left here", fmt_p(p)),
-            None,
-        );
+        return (format!("cuts at {}; the plan has no cut left here", fmt_p(p)), None);
     }
     cache.trim(cursor);
     let end = window_end(cursor, n);
@@ -202,31 +173,20 @@ fn miss_message(
         let xy = if let [only] = pts {
             seg_dist_xy(p, *only, *only) <= ctx.tol
         } else {
-            pts.windows(2)
-                .any(|w| seg_dist_xy(p, w[0], w[1]) <= ctx.tol)
+            pts.windows(2).any(|w| seg_dist_xy(p, w[0], w[1]) <= ctx.tol)
         };
         ctx.work = ctx.work.saturating_add(pts.len() as u64);
         if xy {
             let op = space.cuts.get(j).and_then(|c| space.op(c.op));
             let name = op.map_or("", |o| o.name.as_str());
-            let pass = op.and_then(|o| {
-                o.pass_depths
-                    .iter()
-                    .copied()
-                    .min_by(|a, b| (a - low).abs().total_cmp(&(b - low).abs()))
-            });
-            let planned = pass.map_or_else(
-                || "no planned pass".to_string(),
-                |z| format!("the plan's pass is at Z{z:.3}"),
-            );
+            let pass = op
+                .and_then(|o| o.pass_depths.iter().copied().min_by(|a, b| (a - low).abs().total_cmp(&(b - low).abs())));
+            let planned = pass
+                .map_or_else(|| "no planned pass".to_string(), |z| format!("the plan's pass is at Z{z:.3}"));
             let compared = pass.and_then(|z| Compared::mm(Quantity::PassDepth, z, low));
             return (format!("cuts at Z{low:.3}; {planned} ({name})"), compared);
         }
     }
-    let name = space
-        .cuts
-        .get(cursor)
-        .and_then(|c| space.op(c.op))
-        .map_or("", |o| o.name.as_str());
+    let name = space.cuts.get(cursor).and_then(|c| space.op(c.op)).map_or("", |o| o.name.as_str());
     (format!("cuts off the plan at {} ({name})", fmt_p(p)), None)
 }

@@ -26,10 +26,7 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
         .state_mut()
         .state
         .pending
-        .push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+        .push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     harness.run_steps(2);
     crate::actions::target(
         &mut harness.state_mut().state,
@@ -37,9 +34,7 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
     );
     harness.run();
     assert!(
-        harness
-            .query_by_label_contains("the current post serves")
-            .is_none(),
+        harness.query_by_label_contains("the current post serves").is_none(),
         "a mill document with its mill post is served - no offer"
     );
     harness
@@ -74,16 +69,10 @@ fn a_lathe_over_a_mill_post_offers_the_lathe_post_and_rides_undo() {
         harness.state().state.status
     );
     assert!(
-        harness
-            .query_by_label_contains("the current post serves")
-            .is_none(),
+        harness.query_by_label_contains("the current post serves").is_none(),
         "a served machine retires the offer"
     );
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Undo);
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();
     harness.run();
     assert_eq!(

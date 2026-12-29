@@ -14,15 +14,10 @@ fn open_edge_dxf() -> &'static str {
 
 fn refusal(tag: &str, dxf: &str) -> String {
     let (_dir, world, _history) = fixture(tag, dxf, chamfer_params());
-    let refusal = GenerateOperation::new(&world, "Break")
-        .err()
-        .expect("an open drawn chain must be refused, never cut without a side")
-        .to_string();
+    let refusal = GenerateOperation::new(&world, "Break").err()
+        .expect("an open drawn chain must be refused, never cut without a side").to_string();
     let entity = model::find_by_name(&world, "Break").expect("operation");
-    assert!(
-        model::toolpath_of(&world, &entity).is_none(),
-        "a refused chain leaves no path"
-    );
+    assert!(model::toolpath_of(&world, &entity).is_none(), "a refused chain leaves no path");
     refusal
 }
 
@@ -39,13 +34,8 @@ fn an_open_drawn_chain_is_refused_with_what_to_change() {
 
 #[test]
 fn an_open_chain_next_to_a_closed_one_still_refuses_the_whole_selection() {
-    let mixed = open_edge_dxf().replace(
-        "0\nENDSEC\n0\nEOF\n",
-        "0\nCIRCLE\n8\nrim\n10\n0\n20\n0\n40\n5\n0\nENDSEC\n0\nEOF\n",
-    );
+    let mixed = open_edge_dxf().replace("0\nENDSEC\n0\nEOF\n",
+        "0\nCIRCLE\n8\nrim\n10\n0\n20\n0\n40\n5\n0\nENDSEC\n0\nEOF\n");
     let text = refusal("open-chain-mixed", &mixed);
-    assert!(
-        text.contains("is an open sketch chain") && text.contains("pick that edge on the model"),
-        "{text}"
-    );
+    assert!(text.contains("is an open sketch chain") && text.contains("pick that edge on the model"), "{text}");
 }

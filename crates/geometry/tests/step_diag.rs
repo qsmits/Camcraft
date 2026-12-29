@@ -9,12 +9,10 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
-use camcraft_geometry::step_diag::{Failure, locate};
+use camcraft_geometry::step_diag::{locate, Failure};
 
 fn file(data: &str) -> String {
-    format!(
-        "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('X'));\nENDSEC;\nDATA;\n{data}ENDSEC;\nEND-ISO-10303-21;\n"
-    )
+    format!("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('X'));\nENDSEC;\nDATA;\n{data}ENDSEC;\nEND-ISO-10303-21;\n")
 }
 
 #[test]
@@ -22,11 +20,7 @@ fn a_record_that_does_not_parse_is_named_with_its_line_and_text() {
     let f = locate(&file("#1 = A(1.0, 'x');\n#22 = B(1,,2);\n#3 = C();\n")).expect("found");
     assert_eq!(
         f,
-        Failure::Entity {
-            id: Some("#22".into()),
-            line: 7,
-            text: "#22 = B(1,,2)".into()
-        }
+        Failure::Entity { id: Some("#22".into()), line: 7, text: "#22 = B(1,,2)".into() }
     );
     assert_eq!(
         f.to_string(),
@@ -46,22 +40,9 @@ fn records_the_parser_reads_pass() {
 #[test]
 fn a_record_that_is_not_one_entity_is_named() {
     let f = locate(&file("#1 = A(1);\nB(2);\n")).expect("found");
-    assert!(
-        matches!(
-            f,
-            Failure::Entity {
-                id: None,
-                line: 7,
-                ..
-            }
-        ),
-        "{f:?}"
-    );
+    assert!(matches!(f, Failure::Entity { id: None, line: 7, .. }), "{f:?}");
     let g = locate(&file("#1 = A(1) #2 = B(2);\n")).expect("found");
-    assert!(
-        matches!(g, Failure::Entity { id: Some(ref i), .. } if i == "#1"),
-        "{g:?}"
-    );
+    assert!(matches!(g, Failure::Entity { id: Some(ref i), .. } if i == "#1"), "{g:?}");
 }
 
 #[test]
@@ -69,11 +50,7 @@ fn no_data_section_and_open_strings_keep_their_wording() {
     let n = locate("ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n").expect("found");
     assert_eq!(n.to_string(), "syntax error: no DATA section found");
     let s = locate(&file("#1 = A('open);\n")).expect("found");
-    assert!(
-        s.to_string()
-            .contains("string starting at line 6 is never closed"),
-        "{s}"
-    );
+    assert!(s.to_string().contains("string starting at line 6 is never closed"), "{s}");
 }
 
 /// #3767: since solidcore fa67b3f5 the parser holds a text's parameter count
@@ -86,8 +63,5 @@ fn a_dense_legal_record_is_not_named() {
     let zeros = format!("#8 = INTS(({}0));\n", "0,".repeat(200));
     assert_eq!(locate(&file(&format!("#1 = A(1.0);\n{deep}{zeros}"))), None);
     let f = locate(&file(&format!("{deep}#22 = B(1,,2);\n"))).expect("found");
-    assert!(
-        matches!(f, Failure::Entity { id: Some(ref i), .. } if i == "#22"),
-        "{f:?}"
-    );
+    assert!(matches!(f, Failure::Entity { id: Some(ref i), .. } if i == "#22"), "{f:?}");
 }

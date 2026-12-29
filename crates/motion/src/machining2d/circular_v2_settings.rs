@@ -38,9 +38,7 @@ pub(super) fn supported(p: &CircularParams) -> Result<Start, GenError> {
         return Err(refuse("does not plan a Vault floor yet"));
     }
     if *pass_start == PassStart::Outside {
-        return Err(refuse(
-            "cuts from the inside out: it does not plan Outside as the pass start (use Auto or Inside)",
-        ));
+        return Err(refuse("cuts from the inside out: it does not plan Outside as the pass start (use Auto or Inside)"));
     }
     let mut shown = angle::shown(links, *entry);
     if *entry == Entry3D::Helix {
@@ -48,39 +46,21 @@ pub(super) fn supported(p: &CircularParams) -> Result<Start, GenError> {
     }
     shown.approach.helix_angle = 0.0;
     supported_approach(&shown).map_err(refuse)?;
-    let crate::links::Links {
-        transition,
-        ramp_angle: _,
-        helix_pitch,
-        level,
-        pass: _,
-        max_stay_down: _,
-        approach: _,
-    } = &shown;
+    let crate::links::Links { transition, ramp_angle: _, helix_pitch, level, pass: _, max_stay_down: _, approach: _ } = &shown;
     if transition.is_some_and(|t| t != *entry) {
-        return Err(refuse(
-            "does not plan a level transition that is not the entry yet: each level has the same entry",
-        ));
+        return Err(refuse("does not plan a level transition that is not the entry yet: each level has the same entry"));
     }
     if *helix_pitch != 0.0 {
-        return Err(refuse(
-            "does not plan a typed helix pitch yet: the helix angle gives the pitch",
-        ));
+        return Err(refuse("does not plan a typed helix pitch yet: the helix angle gives the pitch"));
     }
     if !matches!(level, Link::Clearance | Link::Auto) {
-        return Err(refuse(
-            "does not plan a retract-plane or keep-down link between levels yet",
-        ));
+        return Err(refuse("does not plan a retract-plane or keep-down link between levels yet"));
     }
     match entry {
         Entry3D::Plunge => Ok(Start::Plunge),
         Entry3D::Helix => Ok(Start::Helix(*helix_radius)),
-        Entry3D::Ramp => Err(refuse(
-            "does not plan a Ramp entry yet: use Plunge or Helix",
-        )),
-        _ => Err(refuse(
-            "does not plan an Arc entry yet: use Plunge or Helix",
-        )),
+        Entry3D::Ramp => Err(refuse("does not plan a Ramp entry yet: use Plunge or Helix")),
+        _ => Err(refuse("does not plan an Arc entry yet: use Plunge or Helix")),
     }
 }
 
@@ -93,19 +73,8 @@ pub fn circular_v2_settings(p: &CircularParams) -> bool {
 /// The settings of the page that are not at their defaults and do nothing here, for one note on the path.
 pub(super) fn idle(p: &CircularParams) -> Vec<&'static str> {
     let d = crate::links::Links::PLANAR;
-    [
-        (p.retract_z.is_some(), "Retract Z"),
-        (p.links.pass != d.pass, "the link between passes"),
-        (
-            p.links.max_stay_down != d.max_stay_down,
-            "the longest stay-down link",
-        ),
-        (
-            p.links.ramp_angle != d.ramp_angle,
-            "the ramp angle of the level links",
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(set, name)| set.then_some(name))
-    .collect()
+    [(p.retract_z.is_some(), "Retract Z"), (p.links.pass != d.pass, "the link between passes"), (p.links.max_stay_down != d.max_stay_down, "the longest stay-down link"), (p.links.ramp_angle != d.ramp_angle, "the ramp angle of the level links")]
+        .into_iter()
+        .filter_map(|(set, name)| set.then_some(name))
+        .collect()
 }

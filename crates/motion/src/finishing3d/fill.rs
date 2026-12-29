@@ -113,15 +113,11 @@ pub fn fill_openings(facets: &[Triangle], width: f64, tol: f64) -> Result<Filled
         )));
     }
     if !(tol.is_finite() && tol > 0.0) {
-        return Err(GenError::Invalid(
-            "3D finish fill needs a finite positive tolerance".into(),
-        ));
+        return Err(GenError::Invalid("3D finish fill needs a finite positive tolerance".into()));
     }
     let grid = Grid::sample(facets, width)?;
     let mut closed = grid.closing();
-    let raised: Vec<bool> = (0..grid.h.len())
-        .map(|i| closed[i] > grid.floor_of(i) + tol)
-        .collect();
+    let raised: Vec<bool> = (0..grid.h.len()).map(|i| closed[i] > grid.floor_of(i) + tol).collect();
     let mut lid = vec![false; grid.h.len()];
     let mut seen = vec![false; grid.h.len()];
     // The lid's per-vertex heights, unset as NaN until a lid stamps
@@ -153,11 +149,7 @@ pub fn fill_openings(facets: &[Triangle], width: f64, tol: f64) -> Result<Filled
     }
     let mut out = facets.to_vec();
     lid::emit(&grid, &lid, &field, &mut out)?;
-    Ok(Filled {
-        facets: out,
-        openings,
-        flat_lids,
-    })
+    Ok(Filled { facets: out, openings, flat_lids })
 }
 
 pub(crate) struct Grid {
@@ -231,13 +223,9 @@ impl Grid {
         }
         let span = |v: f64, o: f64| ((v - o) / self.cell - 0.5).floor().max(0.0) as usize;
         let i0 = span(a.x.min(b.x).min(c.x), self.x0);
-        let i1 = span(a.x.max(b.x).max(c.x), self.x0)
-            .saturating_add(1)
-            .min(self.nx - 1);
+        let i1 = span(a.x.max(b.x).max(c.x), self.x0).saturating_add(1).min(self.nx - 1);
         let j0 = span(a.y.min(b.y).min(c.y), self.y0);
-        let j1 = span(a.y.max(b.y).max(c.y), self.y0)
-            .saturating_add(1)
-            .min(self.ny - 1);
+        let j1 = span(a.y.max(b.y).max(c.y), self.y0).saturating_add(1).min(self.ny - 1);
         let eps = 1e-9;
         for j in j0..=j1 {
             let y = self.y0 + (j as f64 + 0.5) * self.cell;
@@ -328,8 +316,7 @@ impl Grid {
                     let mut acc = if up { f64::NEG_INFINITY } else { f64::INFINITY };
                     for &(dx, dy) in &disk {
                         let (x, y) = (i as isize + dx, j as isize + dy);
-                        let v = if x < 0 || y < 0 || x >= self.nx as isize || y >= self.ny as isize
-                        {
+                        let v = if x < 0 || y < 0 || x >= self.nx as isize || y >= self.ny as isize {
                             self.z_floor
                         } else {
                             src[y as usize * self.nx + x as usize]
@@ -350,13 +337,11 @@ impl Grid {
 
     fn n4(&self, i: usize) -> impl Iterator<Item = Option<usize>> + '_ {
         let (x, y) = (i % self.nx, i / self.nx);
-        [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)]
-            .into_iter()
-            .map(move |(dx, dy)| {
-                let (a, b) = (x as isize + dx, y as isize + dy);
-                (a >= 0 && b >= 0 && a < self.nx as isize && b < self.ny as isize)
-                    .then(|| b as usize * self.nx + a as usize)
-            })
+        [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)].into_iter().map(move |(dx, dy)| {
+            let (a, b) = (x as isize + dx, y as isize + dy);
+            (a >= 0 && b >= 0 && a < self.nx as isize && b < self.ny as isize)
+                .then(|| b as usize * self.nx + a as usize)
+        })
     }
 
     fn ring8(&self, i: usize) -> Vec<usize> {
@@ -405,9 +390,7 @@ impl Grid {
     /// the highest level keeps every lid cell at or above its own
     /// closed height.
     fn plateau(&self, closed: &mut [f64], cells: &[usize]) -> f64 {
-        let top = cells
-            .iter()
-            .fold(f64::NEG_INFINITY, |m, &i| m.max(closed[i]));
+        let top = cells.iter().fold(f64::NEG_INFINITY, |m, &i| m.max(closed[i]));
         for &i in cells {
             closed[i] = top;
         }
@@ -422,7 +405,10 @@ impl Grid {
         comp.iter().all(|&i| {
             self.n4(i).all(|n| match n {
                 None => false,
-                Some(j) => raised[j] || self.h[j].is_some_and(|z| z + self.cell + tol >= closed[i]),
+                Some(j) => {
+                    raised[j]
+                        || self.h[j].is_some_and(|z| z + self.cell + tol >= closed[i])
+                }
             })
         })
     }

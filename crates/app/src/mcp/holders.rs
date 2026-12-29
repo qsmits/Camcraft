@@ -10,12 +10,12 @@
 use super::tools::req_str;
 use crate::commands::SetToolBody;
 use crate::model;
-use crate::script::{Env, fnum};
+use crate::script::{fnum, Env};
 use crate::tool_body;
 use camcraft_tools::holder_library::{self, Clamp};
 use camcraft_tools::spun::SpunPoint;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 /// A tool's holder as `get_job` and `set_tool_holder` state it: `null`
 /// for the plain holder cylinder, else the drawn profile's points and
@@ -43,40 +43,25 @@ fn mm(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
         None | Some(Value::Null) => Ok(None),
         Some(v) => match v.as_f64() {
             Some(x) if x.is_finite() && x >= 0.0 => Ok(Some(x)),
-            Some(x) => Err(format!(
-                "\"{key}\" must be a finite length of 0 mm or more, got {x}"
-            )),
+            Some(x) => Err(format!("\"{key}\" must be a finite length of 0 mm or more, got {x}")),
             None => Err(format!("\"{key}\" must be a number (mm), got {v}")),
         },
     }
 }
 
 fn points_of(v: &Value) -> Result<Vec<SpunPoint>, String> {
-    let list = v
-        .as_array()
-        .ok_or_else(|| format!("\"points\" must be an array of {{z, r, arc}}, got {v}"))?;
+    let list = v.as_array().ok_or_else(|| format!("\"points\" must be an array of {{z, r, arc}}, got {v}"))?;
     if list.is_empty() {
-        return Err(
-            "\"points\" is empty - give the profile's points, or use \"clear\": true".into(),
-        );
+        return Err("\"points\" is empty - give the profile's points, or use \"clear\": true".into());
     }
     list.iter()
         .enumerate()
         .map(|(i, p)| {
             let num = |k: &str, dflt: Option<f64>| match p.get(k) {
-                None | Some(Value::Null) => {
-                    dflt.ok_or_else(|| format!("\"points\"[{i}] needs \"{k}\""))
-                }
-                Some(x) => x
-                    .as_f64()
-                    .filter(|x| x.is_finite())
-                    .ok_or_else(|| format!("\"points\"[{i}].{k} must be a finite number, got {x}")),
+                None | Some(Value::Null) => dflt.ok_or_else(|| format!("\"points\"[{i}] needs \"{k}\"")),
+                Some(x) => x.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("\"points\"[{i}].{k} must be a finite number, got {x}")),
             };
-            Ok(SpunPoint {
-                z: num("z", None)?,
-                r: num("r", None)?,
-                arc: num("arc", Some(0.0))?,
-            })
+            Ok(SpunPoint { z: num("z", None)?, r: num("r", None)?, arc: num("arc", Some(0.0))? })
         })
         .collect()
 }
@@ -86,11 +71,7 @@ pub(super) fn set_tool_holder(env: &mut Env, a: &Map<String, Value>) -> Result<V
     let library = match a.get("library") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if !s.is_empty() => Some(s.as_str()),
-        Some(v) => {
-            return Err(format!(
-                "\"library\" must be a holder library name (see list_holder_library), got {v}"
-            ));
-        }
+        Some(v) => return Err(format!("\"library\" must be a holder library name (see list_holder_library), got {v}")),
     };
     let points = a.get("points").filter(|v| !v.is_null());
     let clear = match a.get("clear") {
@@ -100,9 +81,7 @@ pub(super) fn set_tool_holder(env: &mut Env, a: &Map<String, Value>) -> Result<V
     };
     let given = usize::from(library.is_some()) + usize::from(points.is_some()) + usize::from(clear);
     if given != 1 {
-        return Err(format!(
-            "give exactly one of \"library\", \"points\" or \"clear\": true (got {given})"
-        ));
+        return Err(format!("give exactly one of \"library\", \"points\" or \"clear\": true (got {given})"));
     }
     let (gauge, projection) = (mm(a, "gauge_len")?, mm(a, "projection")?);
     if (gauge.is_some() || projection.is_some()) && library.is_none() {
@@ -120,10 +99,7 @@ pub(super) fn set_tool_holder(env: &mut Env, a: &Map<String, Value>) -> Result<V
     Ok(json!({ "tool": tool, "holder": holder_view(env.session.world(), tool) }))
 }
 
-pub(super) fn list_holder_library(
-    _env: &mut Env,
-    _a: &Map<String, Value>,
-) -> Result<Value, String> {
+pub(super) fn list_holder_library(_env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
     let entries: Vec<Value> = holder_library::library()
         .iter()
         .map(|e| {

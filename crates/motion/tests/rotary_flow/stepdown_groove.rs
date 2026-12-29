@@ -14,7 +14,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{AxisControl, Ladder, rotary_flow_ladder, rotary_flow_levels};
+use camcraft_motion::multiaxis::{rotary_flow_ladder, rotary_flow_levels, AxisControl, Ladder};
 
 use crate::fixture::*;
 
@@ -27,18 +27,10 @@ const FLOOR_R: f64 = 6.0;
 pub(crate) fn revolve(profile: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
     let mut f = Vec::new();
     for i in 0..nth {
-        let (th, thn) = (
-            TAU * i as f64 / nth as f64,
-            TAU * (i + 1) as f64 / nth as f64,
-        );
+        let (th, thn) = (TAU * i as f64 / nth as f64, TAU * (i + 1) as f64 / nth as f64);
         for w in profile.windows(2) {
             let ((r0, v0), (r1, v1)) = (w[0], w[1]);
-            let (a, b, c, d) = (
-                gp(r0, th, v0),
-                gp(r0, thn, v0),
-                gp(r1, thn, v1),
-                gp(r1, th, v1),
-            );
+            let (a, b, c, d) = (gp(r0, th, v0), gp(r0, thn, v0), gp(r1, thn, v1), gp(r1, th, v1));
             f.push(Triangle::new(a, b, c));
             f.push(Triangle::new(a, c, d));
         }
@@ -49,25 +41,9 @@ pub(crate) fn revolve(profile: &[(f64, f64)], nth: usize) -> Vec<Triangle> {
 /// R 10, with the groove 3 mm wide (|v| < 1.5) down to R 6.
 pub(crate) fn grooved() -> Vec<Triangle> {
     let prof = [
-        (10.0, -6.0),
-        (10.0, -5.0),
-        (10.0, -4.0),
-        (10.0, -3.0),
-        (10.0, -2.0),
-        (10.0, -1.5),
-        (8.0, -1.5),
-        (FLOOR_R, -1.5),
-        (FLOOR_R, -0.75),
-        (FLOOR_R, 0.0),
-        (FLOOR_R, 0.75),
-        (FLOOR_R, 1.5),
-        (8.0, 1.5),
-        (10.0, 1.5),
-        (10.0, 2.0),
-        (10.0, 3.0),
-        (10.0, 4.0),
-        (10.0, 5.0),
-        (10.0, 6.0),
+        (10.0, -6.0), (10.0, -5.0), (10.0, -4.0), (10.0, -3.0), (10.0, -2.0), (10.0, -1.5),
+        (8.0, -1.5), (FLOOR_R, -1.5), (FLOOR_R, -0.75), (FLOOR_R, 0.0), (FLOOR_R, 0.75), (FLOOR_R, 1.5), (8.0, 1.5),
+        (10.0, 1.5), (10.0, 2.0), (10.0, 3.0), (10.0, 4.0), (10.0, 5.0), (10.0, 6.0),
     ];
     revolve(&prof, 96)
 }
@@ -94,62 +70,21 @@ fn no_level_cuts_deeper_than_the_stepdown_in_a_groove() {
     let chains = vec![ring(96, 10.0, -4.0), ring(96, 10.0, 4.0)];
     let t = ball(2.0 * R);
     let q = params(&t, Some(0.25));
-    let quiet = AxisControl {
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: Some(60.0),
-    };
-    let l = Ladder {
-        stepdown: STEP,
-        max_passes: None,
-    };
-    let lv = rotary_flow_levels(
-        &chains,
-        &part,
-        Some(&blank),
-        &stated_axis(),
-        &q,
-        &quiet,
-        0.0,
-        &l,
-    )
-    .expect("the groove ladder plans");
-    assert_eq!(
-        lv.cut.len(),
-        5,
-        "5 mm of stock over the groove floor: {:?}",
-        lv.notes
-    );
+    let quiet = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+    let l = Ladder { stepdown: STEP, max_passes: None };
+    let lv = rotary_flow_levels(&chains, &part, Some(&blank), &stated_axis(), &q, &quiet, 0.0, &l)
+        .expect("the groove ladder plans");
+    assert_eq!(lv.cut.len(), 5, "5 mm of stock over the groove floor: {:?}", lv.notes);
     // The stock over the groove before the first level: the blank.
     let mut left = BLANK_R;
     for (floor, p) in &lv.cut {
         let bottom = bottom_over_groove(p);
-        assert!(
-            bottom.is_finite(),
-            "level {floor:?} never cuts over the groove: {:?}",
-            lv.notes
-        );
-        assert!(
-            left - bottom <= STEP + 0.05,
-            "level {floor:?} cuts {:.3} mm radially at a {STEP} mm stepdown",
-            left - bottom
-        );
+        assert!(bottom.is_finite(), "level {floor:?} never cuts over the groove: {:?}", lv.notes);
+        assert!(left - bottom <= STEP + 0.05, "level {floor:?} cuts {:.3} mm radially at a {STEP} mm stepdown", left - bottom);
         left = left.min(bottom);
     }
-    assert!(
-        (left - FLOOR_R).abs() < 0.05,
-        "the last level reaches the groove floor: {left:.4}"
-    );
-    let path = rotary_flow_ladder(
-        &chains,
-        &part,
-        Some(&blank),
-        &stated_axis(),
-        &q,
-        &quiet,
-        0.0,
-        &l,
-    )
-    .expect("the groove program proves");
+    assert!((left - FLOOR_R).abs() < 0.05, "the last level reaches the groove floor: {left:.4}");
+    let path = rotary_flow_ladder(&chains, &part, Some(&blank), &stated_axis(), &q, &quiet, 0.0, &l)
+        .expect("the groove program proves");
     assert!(path.is_chained() && path.all_finite());
 }

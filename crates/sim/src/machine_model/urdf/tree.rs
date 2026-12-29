@@ -31,16 +31,11 @@ fn err(why: String) -> String {
 
 /// Each name of `names` once, or the refusal of the first one stated two
 /// times (`what` is `link` or `joint`).
-fn unique<'a>(
-    what: &str,
-    names: impl Iterator<Item = &'a str>,
-) -> Result<HashMap<&'a str, usize>, String> {
+fn unique<'a>(what: &str, names: impl Iterator<Item = &'a str>) -> Result<HashMap<&'a str, usize>, String> {
     let mut out = HashMap::new();
     for (i, n) in names.enumerate() {
         if out.insert(n, i).is_some() {
-            return Err(err(format!(
-                "{what} {n}: the name is stated by two <{what}> elements"
-            )));
+            return Err(err(format!("{what} {n}: the name is stated by two <{what}> elements")));
         }
     }
     Ok(out)
@@ -62,19 +57,14 @@ pub(super) fn order(doc: &UrdfDoc) -> Result<Vec<Node>, String> {
     let mut parent_joint: Vec<Option<usize>> = vec![None; n];
     for (ji, j) in doc.joints.iter().enumerate() {
         let find = |name: &str, which: &str| {
-            by_name.get(name).copied().ok_or_else(|| {
-                err(format!(
-                    "joint {}: the {which} link {name} is not a <link> of the file",
-                    j.name
-                ))
-            })
+            by_name
+                .get(name)
+                .copied()
+                .ok_or_else(|| err(format!("joint {}: the {which} link {name} is not a <link> of the file", j.name)))
         };
         let (p, c) = (find(&j.parent, "parent")?, find(&j.child, "child")?);
         if p == c {
-            return Err(err(format!(
-                "joint {}: link {} is its own parent",
-                j.name, j.child
-            )));
+            return Err(err(format!("joint {}: link {} is its own parent", j.name, j.child)));
         }
         if let Some(first) = parent_joint[c].replace(ji) {
             let first = doc.joints.get(first).map_or("", |f| f.name.as_str());
@@ -88,18 +78,11 @@ pub(super) fn order(doc: &UrdfDoc) -> Result<Vec<Node>, String> {
     let roots: Vec<usize> = (0..n).filter(|&i| parent_joint[i].is_none()).collect();
     let root = match roots.as_slice() {
         [] => {
-            return Err(err(
-                "file: no root link (each link is the child of a joint): a closed kinematic chain"
-                    .to_owned(),
-            ));
+            return Err(err("file: no root link (each link is the child of a joint): a closed kinematic chain".to_owned()))
         }
         [one] => *one,
         many => {
-            let names: Vec<&str> = many
-                .iter()
-                .filter_map(|&i| doc.links.get(i))
-                .map(|l| l.name.as_str())
-                .collect();
+            let names: Vec<&str> = many.iter().filter_map(|&i| doc.links.get(i)).map(|l| l.name.as_str()).collect();
             return Err(err(format!(
                 "file: {} root links ({}); a machine has one root link and each other link is the child of a joint",
                 many.len(),
@@ -107,11 +90,7 @@ pub(super) fn order(doc: &UrdfDoc) -> Result<Vec<Node>, String> {
             )));
         }
     };
-    let mut out = vec![Node {
-        link: root,
-        joint: None,
-        parent: None,
-    }];
+    let mut out = vec![Node { link: root, joint: None, parent: None }];
     let mut seen = vec![false; n];
     seen[root] = true;
     let mut at = 0;
@@ -119,11 +98,7 @@ pub(super) fn order(doc: &UrdfDoc) -> Result<Vec<Node>, String> {
         for (j, &(p, c)) in ends.iter().enumerate() {
             if p == node.link && !seen[c] {
                 seen[c] = true;
-                out.push(Node {
-                    link: c,
-                    joint: Some(j),
-                    parent: Some(at),
-                });
+                out.push(Node { link: c, joint: Some(j), parent: Some(at) });
             }
         }
         at += 1;
@@ -133,9 +108,7 @@ pub(super) fn order(doc: &UrdfDoc) -> Result<Vec<Node>, String> {
     if let Some(lost) = seen.iter().position(|s| !s) {
         let name = doc.links.get(lost).map_or("", |l| l.name.as_str());
         let root = doc.links.get(root).map_or("", |l| l.name.as_str());
-        return Err(err(format!(
-            "link {name}: not reached from the root link {root}: a closed kinematic chain"
-        )));
+        return Err(err(format!("link {name}: not reached from the root link {root}: a closed kinematic chain")));
     }
     Ok(out)
 }

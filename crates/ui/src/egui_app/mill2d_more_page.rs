@@ -19,12 +19,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
-    let (side_note, auto_note, cycle_note, engrave) =
-        (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
     // #6509: a Trace may follow its picked 3D edges with a control point.
-    if tab == SEC_GEO
-        && let OpParams::Trace { edge, .. } = params
-    {
+    if tab == SEC_GEO && let OpParams::Trace { edge, .. } = params {
         trace_edge_row::show(ui, u, edge);
     }
     match params {
@@ -44,14 +41,10 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             plunge_feed,
             climb,
             entry,
-            helix_radius,
-            blend_turns,
-            blend_radius,
+            helix_radius, blend_turns, blend_radius,
             tilt,
             extend_start,
-            extend_end,
-            floor_radius,
-            picks,
+            extend_end, floor_radius, picks,
         } => {
             if tab == SEC_LEADS {
                 lead_page::leads_tab(ui, u, "s", Some((entry, helix_radius)), links);
@@ -92,24 +85,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     "slot.clearance",
                 );
                 height_editor(ui, "Top Z", world, op_ctx.as_deref(), top_z, "slot.top");
-                height_editor(
-                    ui,
-                    "Bottom Z",
-                    world,
-                    op_ctx.as_deref(),
-                    bottom_z,
-                    "slot.bottom",
-                );
+                height_editor(ui, "Bottom Z", world, op_ctx.as_deref(), bottom_z, "slot.bottom");
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        retract_z,
-                        top_z,
-                        clearance_z,
-                        "slot.retract",
-                    );
+                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "slot.retract");
                     prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
                 });
             }
@@ -119,13 +97,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 no_pass_order_row(ui, "slot", SLOT_NO_PASS_ORDER);
                 // #1759: the row-end corners on one arc each, inside
                 // the slot; the status line states the corner rest.
-                super::kind_editors::arc_turn_rows(
-                    ui,
-                    u,
-                    "Arc turns at row ends",
-                    blend_turns,
-                    blend_radius,
-                );
+                super::kind_editors::arc_turn_rows(ui, u, "Arc turns at row ends", blend_turns, blend_radius);
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
@@ -145,8 +117,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             feed,
             plunge_feed,
             climb,
-            tilt,
-            picks,
+            tilt, picks,
             edge: _,
         }
         | OpParams::Engrave {
@@ -158,8 +129,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             feed,
             plunge_feed,
             climb,
-            tilt,
-            picks,
+            tilt, picks,
         } => {
             let tg = if engrave { "engrave" } else { "trace" };
             if tab == SEC_HEIGHTS {
@@ -182,15 +152,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     "trace.bottom",
                 );
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        retract_z,
-                        top_z,
-                        clearance_z,
-                        "trace.retract",
-                    );
+                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "trace.retract");
                     prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
                     lead_page::equal_steps_row(ui, &mut picks.equal_steps);
                 });
@@ -219,29 +181,20 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             climb,
             side,
             tolerance,
-            tilt,
-            picks: _,
+            tilt, picks: _,
         } => {
             if tab == SEC_GEO {
                 prop_row(ui, "Chamfer width", |ui| num(ui, u, width));
                 prop_row(ui, "Chamfer angle", |ui| num_unit(ui, angle_deg, "°"));
-                hint(
-                    ui,
-                    "the face's slope off the top plane; the depth follows as width x tan(angle) - authored here, never second-guessed by a depth field",
-                );
+                hint(ui, "the face's slope off the top plane; the depth follows as width x tan(angle) - authored here, never second-guessed by a depth field");
                 prop_row(ui, "Tip offset", |ui| num(ui, u, minimum_cone_radius));
-                hint(
-                    ui,
-                    "moves the tool away from the selected edge and lowers it to keep the requested chamfer width; the cone uses the band from this radius to this radius plus the chamfer width; 0 makes the virtual tip follow the edge",
-                );
+                hint(ui, "moves the tool away from the selected edge and lowers it to keep the requested chamfer width; the cone uses the band from this radius to this radius plus the chamfer width; 0 makes the virtual tip follow the edge");
                 let mut s_idx = match side {
                     Side::Auto => 0,
                     Side::Inside => 1,
                     Side::Outside => 2,
                 };
-                prop_row(ui, "Side", |ui| {
-                    combo(ui, "ch_side", &mut s_idx, side_names())
-                });
+                prop_row(ui, "Side", |ui| combo(ui, "ch_side", &mut s_idx, side_names()));
                 *side = match s_idx {
                     1 => Side::Inside,
                     2 => Side::Outside,
@@ -271,15 +224,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     (*minimum_cone_radius + *width) * angle_deg.to_radians().tan(),
                 );
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        retract_z,
-                        top_z,
-                        clearance_z,
-                        "chamfer.retract",
-                    );
+                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "chamfer.retract");
                 });
             }
             if tab == SEC_FEEDS {
@@ -307,8 +252,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             hole_min_diameter,
             hole_max_diameter,
             unreachable,
-            sizing,
-            picks: _,
+            sizing, picks: _,
         } => {
             if tab == SEC_GEO {
                 // #1890: the break mode, its width or depth, the profile
@@ -328,23 +272,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 );
                 // #1889: what an edge out of the cone's reach does.
                 let mut i = usize::from(*unreachable == UnreachableEdges::Refuse);
-                prop_row(ui, "Unreachable edges", |ui| {
-                    combo(
-                        ui,
-                        "deburr.unreachable",
-                        &mut i,
-                        &["Skip with note", "Refuse"],
-                    )
-                });
-                *unreachable = if i == 1 {
-                    UnreachableEdges::Refuse
-                } else {
-                    UnreachableEdges::SkipWithNote
-                };
-                hint(
-                    ui,
-                    "an edge steeper than the cone's flank is out of reach: Skip with note leaves it and breaks the others, Refuse stops the operation",
-                );
+                prop_row(ui, "Unreachable edges", |ui| combo(ui, "deburr.unreachable", &mut i, &["Skip with note", "Refuse"]));
+                *unreachable = if i == 1 { UnreachableEdges::Refuse } else { UnreachableEdges::SkipWithNote };
+                hint(ui, "an edge steeper than the cone's flank is out of reach: Skip with note leaves it and breaks the others, Refuse stops the operation");
             }
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -355,14 +285,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     clearance_z,
                     "deburr.clearance",
                 );
-                height_editor(
-                    ui,
-                    "Window Top Z",
-                    world,
-                    op_ctx.as_deref(),
-                    top_z,
-                    "deburr.top",
-                );
+                height_editor(ui, "Window Top Z", world, op_ctx.as_deref(), top_z, "deburr.top");
                 height_editor(
                     ui,
                     "Window Bottom Z",
@@ -371,10 +294,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     bottom_z,
                     "deburr.bottom",
                 );
-                hint(
-                    ui,
-                    "the two planes the TIP rides between: an edge running outside the window is clipped along its own line, never dropped whole",
-                );
+                hint(ui, "the two planes the TIP rides between: an edge running outside the window is clipped along its own line, never dropped whole");
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
@@ -404,8 +324,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             climb,
             entry,
             helix_radius,
-            tilt,
-            picks: _,
+            tilt, picks: _,
         } => {
             if tab == SEC_LEADS {
                 lead_page::leads_tab(ui, u, "circ", Some((entry, helix_radius)), links);
@@ -415,15 +334,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // fields greyed but kept, so clearing the picks restores them.
                 let typed = cx.circle_fit.is_none();
                 match cx.circle_fit {
-                    Some(Ok((c, r))) => hint(
-                        ui,
-                        &format!(
-                            "From selection: Ø{:.3} at ({:.3}, {:.3})",
-                            2.0 * r,
-                            c.x,
-                            c.y
-                        ),
-                    ),
+                    Some(Ok((c, r))) => hint(ui, &format!("From selection: Ø{:.3} at ({:.3}, {:.3})", 2.0 * r, c.x, c.y)),
                     Some(Err(e)) => hint(ui, e),
                     None => {}
                 }
@@ -433,10 +344,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     prop_row(ui, "Radius", |ui| num(ui, u, radius));
                 });
                 check_row(ui, "Vault - dome floor", vault);
-                hint(
-                    ui,
-                    "flat floors stand at Bottom Z; the vault sinks each ring by (r/R)^2 of the Top-to-Bottom span - a parabolic reflector, every ring a circle the spindle simply holds",
-                );
+                hint(ui, "flat floors stand at Bottom Z; the vault sinks each ring by (r/R)^2 of the Top-to-Bottom span - a parabolic reflector, every ring a circle the spindle simply holds");
             }
             if tab == SEC_HEIGHTS {
                 orientation_editor(ui, u, tilt);
@@ -449,33 +357,15 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     "circ.clearance",
                 );
                 height_editor(ui, "Top Z", world, op_ctx.as_deref(), top_z, "circ.top");
-                height_editor(
-                    ui,
-                    "Bottom Z",
-                    world,
-                    op_ctx.as_deref(),
-                    bottom_z,
-                    "circ.bottom",
-                );
+                height_editor(ui, "Bottom Z", world, op_ctx.as_deref(), bottom_z, "circ.bottom");
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        retract_z,
-                        top_z,
-                        clearance_z,
-                        "circ.retract",
-                    );
+                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "circ.retract");
                     prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
                 });
             }
             if tab == SEC_PASSES {
                 super::pass_start_row::pass_start_row(ui, "circ", pass_start);
-                hint(
-                    ui,
-                    "Inside starts at the innermost ring. Auto and Outside start at the outermost ring. The first ring can cut the full tool width in solid stock.",
-                );
+                hint(ui, "Inside starts at the innermost ring. Auto and Outside start at the outermost ring. The first ring can cut the full tool width in solid stock.");
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
                 prop_row(ui, "Stepover", |ui| num(ui, u, stepover));
             }

@@ -49,13 +49,7 @@ enum Read {
     Neither,
 }
 
-fn probe(
-    rings: &Region,
-    band: &Region,
-    facets: &[Triangle],
-    bodies: &[Range<usize>],
-    z: f64,
-) -> Result<Read, GenError> {
+fn probe(rings: &Region, band: &Region, facets: &[Triangle], bodies: &[Range<usize>], z: f64) -> Result<Read, GenError> {
     let Ok(sec) = material_above_of(facets, bodies, z) else {
         return Ok(Read::Neither);
     };
@@ -111,9 +105,9 @@ pub fn auto_side(
     };
     let decisive = |r: Read| matches!(r, Read::Inside | Read::Outside);
     Ok(match (first, second) {
-        (a, b) if decisive(a) && decisive(b) && a != b => undecided(
-            "the part stands inside the ring on one side of that level and outside it on the other",
-        ),
+        (a, b) if decisive(a) && decisive(b) && a != b => {
+            undecided("the part stands inside the ring on one side of that level and outside it on the other")
+        }
         (Read::Inside, _) | (_, Read::Inside) => AutoSide::Inside,
         (Read::Outside, _) | (_, Read::Outside) => AutoSide::Outside,
         (Read::Neither, Read::Neither) => from_plan(rings, plan().as_ref())?,
@@ -129,9 +123,5 @@ fn from_plan(rings: &Region, plan: Option<&Region>) -> Result<AutoSide, GenError
         return Ok(AutoSide::Outside);
     };
     let fill = rings.intersect(plan)?.area().abs() / whole;
-    Ok(if fill < HOLDS {
-        AutoSide::Inside
-    } else {
-        AutoSide::Outside
-    })
+    Ok(if fill < HOLDS { AutoSide::Inside } else { AutoSide::Outside })
 }

@@ -7,10 +7,8 @@
 use std::path::Path;
 
 use camcraft_cl::cl::text::from_text;
+use camcraft_gcode::readback::{plan_op, OpFacts, PlanFrame, PlanKind, Report, RuleId, StockBox, Unit};
 use camcraft_gcode::Dialect;
-use camcraft_gcode::readback::{
-    OpFacts, PlanFrame, PlanKind, Report, RuleId, StockBox, Unit, plan_op,
-};
 
 use super::{Case, WIDE};
 
@@ -21,10 +19,7 @@ fn first_tool(text: &str) -> u32 {
         let b = code.as_bytes();
         for i in 0..b.len() {
             if b[i].eq_ignore_ascii_case(&b'T') && (i == 0 || b[i - 1] == b' ') {
-                let digits: String = code[i + 1..]
-                    .chars()
-                    .take_while(char::is_ascii_digit)
-                    .collect();
+                let digits: String = code[i + 1..].chars().take_while(char::is_ascii_digit).collect();
                 if let Ok(n) = digits.parse() {
                     return n;
                 }
@@ -35,36 +30,13 @@ fn first_tool(text: &str) -> u32 {
 }
 
 /// The case of one golden, or `None` when its `.cl` does not plan (an operation read-back does not cover).
-pub fn golden_case(
-    text: &str,
-    cl: &str,
-    dialect: Dialect,
-    unit: Unit,
-    top: f64,
-) -> Option<(Case, bool)> {
+pub fn golden_case(text: &str, cl: &str, dialect: Dialect, unit: Unit, top: f64) -> Option<(Case, bool)> {
     let path = from_text(cl).ok()?;
     let tool = first_tool(text);
-    let probe = OpFacts {
-        name: "op",
-        tool_number: tool,
-        clearance_z: 1e6,
-        retract_z: 1e6,
-        work_offset: Some(1),
-    };
+    let probe = OpFacts { name: "op", tool_number: tool, clearance_z: 1e6, retract_z: 1e6, work_offset: Some(1) };
     let p0 = plan_op(&path, &probe, &PlanFrame::IDENTITY).ok()?;
-    let zmax = p0
-        .moves
-        .iter()
-        .filter(|m| m.kind == PlanKind::Rapid)
-        .map(|m| m.to[2])
-        .fold(p0.start[2], f64::max);
-    let facts = OpFacts {
-        name: "op",
-        tool_number: tool,
-        clearance_z: zmax,
-        retract_z: zmax,
-        work_offset: Some(1),
-    };
+    let zmax = p0.moves.iter().filter(|m| m.kind == PlanKind::Rapid).map(|m| m.to[2]).fold(p0.start[2], f64::max);
+    let facts = OpFacts { name: "op", tool_number: tool, clearance_z: zmax, retract_z: zmax, work_offset: Some(1) };
     let p = plan_op(&path, &facts, &PlanFrame::IDENTITY).ok()?;
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for m in p.moves.iter().filter(|m| m.kind != PlanKind::Rapid) {
@@ -75,10 +47,7 @@ pub fn golden_case(
     }
     let cycles = !p.cycles.is_empty();
     let mut case = Case::new(text, dialect, unit, vec![p]).with_travel(WIDE);
-    case.ops[0].stock = Some(StockBox {
-        min: [lo[0], lo[1], lo[2] - 1.0],
-        max: [hi[0], hi[1], top],
-    });
+    case.ops[0].stock = Some(StockBox { min: [lo[0], lo[1], lo[2] - 1.0], max: [hi[0], hi[1], top] });
     case.ops[0].tool_radius = 0.0;
     Some((case, cycles))
 }
@@ -86,12 +55,7 @@ pub fn golden_case(
 fn motion_findings(r: &Report) -> Vec<(&'static str, usize, String)> {
     r.findings
         .iter()
-        .filter(|f| {
-            matches!(
-                f.rule,
-                RuleId::RapidInStock | RuleId::Clearance | RuleId::TravelLimits
-            )
-        })
+        .filter(|f| matches!(f.rule, RuleId::RapidInStock | RuleId::Clearance | RuleId::TravelLimits))
         .map(|f| (f.rule.id(), f.line, f.message.clone()))
         .collect()
 }
@@ -122,46 +86,25 @@ fn no_milling_golden_is_refused_by_the_motion_rules() {
     let mut swept = 0usize;
     let mut refused = Vec::new();
     for (post, dialect, unit) in &posts {
-        let Ok(rd) = std::fs::read_dir(root.join("nc").join(post)) else {
-            continue;
-        };
+        let Ok(rd) = std::fs::read_dir(root.join("nc").join(post)) else { continue };
         let mut names: Vec<_> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
         names.sort();
-        for nc in names
-            .iter()
-            .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("nc"))
-        {
-            let stem = nc
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("")
-                .to_string();
-            let (Ok(text), Ok(cl)) = (
-                std::fs::read_to_string(nc),
-                std::fs::read_to_string(root.join(format!("{stem}.cl"))),
-            ) else {
+        for nc in names.iter().filter(|p| p.extension().and_then(|e| e.to_str()) == Some("nc")) {
+            let stem = nc.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+            let (Ok(text), Ok(cl)) = (std::fs::read_to_string(nc), std::fs::read_to_string(root.join(format!("{stem}.cl"))))
+            else {
                 continue;
             };
-            let u = if text.contains("G20") {
-                Unit::Inches
-            } else if text.contains("G21") {
-                Unit::Millimeters
-            } else {
-                *unit
-            };
+            let u = if text.contains("G20") { Unit::Inches } else if text.contains("G21") { Unit::Millimeters } else { *unit };
             for top in [0.0, 1.0] {
-                let Some((case, cycles)) = golden_case(&text, &cl, dialect.clone(), u, top) else {
-                    continue;
-                };
+                let Some((case, cycles)) = golden_case(&text, &cl, dialect.clone(), u, top) else { continue };
                 if cycles && top > 0.0 {
                     continue;
                 }
                 swept += 1;
                 let report = case.run();
                 for rule in [RuleId::RapidInStock, RuleId::Clearance] {
-                    if let Some(camcraft_gcode::readback::Status::NotChecked(w)) =
-                        report.status(rule)
-                    {
+                    if let Some(camcraft_gcode::readback::Status::NotChecked(w)) = report.status(rule) {
                         println!("NOT CHECKED top {top} {post}/{stem} {}: {w}", rule.id());
                     }
                 }
@@ -173,11 +116,6 @@ fn no_milling_golden_is_refused_by_the_motion_rules() {
         }
     }
     assert!(swept > 150, "only {swept} programs swept");
-    assert!(
-        refused.is_empty(),
-        "{} refused:\n{}",
-        refused.len(),
-        refused.join("\n")
-    );
+    assert!(refused.is_empty(), "{} refused:\n{}", refused.len(), refused.join("\n"));
     println!("{swept} golden runs, none refused by the motion rules");
 }

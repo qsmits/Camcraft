@@ -7,17 +7,10 @@
 use camcraft_post::data_scan::scan_folder;
 use std::path::{Path, PathBuf};
 
-const POSTS: &[(&str, &str)] = &[
-    ("Fanuc", "fanuc.cps"),
-    ("Haas", "haas.cps"),
-    ("Mazak", "mazak.cps"),
-    ("Heidenhain", "heidenhain.cps"),
-];
+const POSTS: &[(&str, &str)] = &[("Fanuc", "fanuc.cps"), ("Haas", "haas.cps"), ("Mazak", "mazak.cps"), ("Heidenhain", "heidenhain.cps")];
 
 fn assets(kind: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets")
-        .join(kind)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets").join(kind)
 }
 
 fn scratch(tag: &str) -> PathBuf {
@@ -52,11 +45,7 @@ fn the_post_list_follows_its_folder() {
     let refreshed = scan_folder(&dir, "cps", POSTS, &["hidden.cps"]);
     assert_eq!(refreshed.present, ["Fanuc", "Mazak"]);
     let extra: Vec<&str> = refreshed.extra.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(
-        extra,
-        ["broken", "my-shop"],
-        "the malformed script is listed and hides nothing; the hidden file is no entry"
-    );
+    assert_eq!(extra, ["broken", "my-shop"], "the malformed script is listed and hides nothing; the hidden file is no entry");
     assert!(refreshed.extra.iter().all(|(_, p)| p.starts_with(&dir)));
     assert!(refreshed.problem.is_none() && refreshed.skipped.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
@@ -68,8 +57,5 @@ fn a_missing_folder_lists_nothing_and_says_why() {
     let gone = std::env::temp_dir().join(format!("camcraft-2380-gone-{}", std::process::id()));
     let scan = scan_folder(&gone, "cps", POSTS, &[]);
     assert!(scan.present.is_empty() && scan.extra.is_empty());
-    assert!(
-        scan.problem
-            .is_some_and(|p| p.contains("camcraft-2380-gone"))
-    );
+    assert!(scan.problem.is_some_and(|p| p.contains("camcraft-2380-gone")));
 }

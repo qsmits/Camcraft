@@ -122,11 +122,7 @@ fn save_mcp_world(dir: &Path, server: &mut Server) -> World {
 
 fn cached_path(world: &World, name: &str) -> camcraft_app::cl::Toolpath {
     let entity = model::find_by_name(world, name).expect("operation");
-    assert_eq!(
-        operation::status_of(world, &entity),
-        OpStatus::Ok,
-        "cached operation {name}"
-    );
+    assert_eq!(operation::status_of(world, &entity), OpStatus::Ok, "cached operation {name}");
     let cache = model::toolpath_of(world, &entity).expect("generated toolpath");
     assert!(
         !cache.warnings.iter().any(|warning| warning.blocks_post()),
@@ -175,16 +171,11 @@ fn mcp_left_and_right_offset_open_chain_after_reverse() {
                 );
                 assert!(feeds.iter().all(|motion| (motion.to.z - 8.0).abs() < 1e-6));
                 let forward = (side == "left") ^ reverse ^ !climb;
-                let (from_x, to_x) = if forward {
-                    (20.0, 100.0)
-                } else {
-                    (100.0, 20.0)
-                };
+                let (from_x, to_x) = if forward { (20.0, 100.0) } else { (100.0, 20.0) };
                 for feed in &feeds {
-                    assert!(
-                        (feed.from.x - from_x).abs() < 1e-6 && (feed.to.x - to_x).abs() < 1e-6,
-                        "directed main pass: {side}, reverse={reverse}, climb={climb}: {feed:?}"
-                    );
+                    assert!((feed.from.x - from_x).abs() < 1e-6
+                        && (feed.to.x - to_x).abs() < 1e-6,
+                        "directed main pass: {side}, reverse={reverse}, climb={climb}: {feed:?}");
                 }
                 std::fs::remove_dir_all(dir).expect("remove fixture");
             }

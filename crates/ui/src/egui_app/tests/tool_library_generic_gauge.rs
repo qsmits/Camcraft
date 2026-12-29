@@ -24,13 +24,7 @@ use crate::state::ErrorScope;
 
 /// Lands user holder `id` named `name` with `kind` and `geometry`, opens
 /// it in the component editor and gives its gauge length.
-pub(super) fn open_holder(
-    h: &mut H,
-    id: &str,
-    name: &str,
-    kind: ComponentKind,
-    geometry: ComponentGeometry,
-) -> f64 {
+pub(super) fn open_holder(h: &mut H, id: &str, name: &str, kind: ComponentKind, geometry: ComponentGeometry) -> f64 {
     let c = ToolComponent::new(id, name, kind).expect("holder");
     let st = &mut h.state_mut().state;
     let cmd = UpsertDocumentComponent::new(&st.world, c, geometry).expect("upsert");
@@ -39,19 +33,10 @@ pub(super) fn open_holder(
     h.run_steps(2);
     component_edit::open(&mut h.state_mut().state, id);
     h.run_steps(2);
-    let d = h
-        .state()
-        .state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.component_edit.clone());
+    let d = h.state().state.tool_library.as_ref().and_then(|v| v.component_edit.clone());
     let d = d.unwrap_or_else(|| panic!("{id}: the editor opens"));
-    assert_eq!(
-        d.shape, None,
-        "{id}: the generic editor, not the holder form"
-    );
-    d.gauge
-        .unwrap_or_else(|| panic!("{id}: the editor offers the gauge length"))
+    assert_eq!(d.shape, None, "{id}: the generic editor, not the holder form");
+    d.gauge.unwrap_or_else(|| panic!("{id}: the editor offers the gauge length"))
 }
 
 fn code(text: &str) -> ConnectionCode {
@@ -59,13 +44,7 @@ fn code(text: &str) -> ConnectionCode {
 }
 
 fn set_gauge(h: &mut H, g: f64) {
-    if let Some(d) = h
-        .state_mut()
-        .state
-        .tool_library
-        .as_mut()
-        .and_then(|v| v.component_edit.as_mut())
-    {
+    if let Some(d) = h.state_mut().state.tool_library.as_mut().and_then(|v| v.component_edit.as_mut()) {
         d.gauge = Some(g);
     }
     h.run_steps(2);
@@ -86,18 +65,8 @@ fn a_gauge_edit_never_draws_the_library_body_over_wider_steel() {
     // A Ø50 body under the BT40 flange envelope: the outline is the
     // library chuck's, the steel is wider than its Ø42 body.
     let id = "user:holder:BT40 Shrink 20 mm";
-    let look_alike = HolderShape {
-        taper: BT40,
-        clamp: ShapeClamp::Shrink,
-        bore: 20.0,
-        gauge_len: lib.gauge_len,
-        nose_d: 33.0,
-        largest_d: 50.0,
-    };
-    let (kind, geometry) = (
-        look_alike.kind().expect("codes"),
-        look_alike.geometry(ADAPTIVE_PORT).expect("draws"),
-    );
+    let look_alike = HolderShape { taper: BT40, clamp: ShapeClamp::Shrink, bore: 20.0, gauge_len: lib.gauge_len, nose_d: 33.0, largest_d: 50.0 };
+    let (kind, geometry) = (look_alike.kind().expect("codes"), look_alike.geometry(ADAPTIVE_PORT).expect("draws"));
     let g0 = open_holder(&mut h, id, "BT40 Shrink 20 mm", kind, geometry);
     assert!((g0 - lib.gauge_len).abs() < 1e-9, "the gauge length {g0}");
     let before = row_geometry(&h, id);
@@ -106,27 +75,15 @@ fn a_gauge_edit_never_draws_the_library_body_over_wider_steel() {
     click_window_button(&mut h, component_edit::APPLY);
     assert_eq!(done(&h), n0, "a refused edit is no undo step");
     assert_eq!(row_geometry(&h, id), before, "the outline stays as it was");
-    let msg = h
-        .state()
-        .state
-        .error_for(ErrorScope::Tool)
-        .map(str::to_owned)
-        .unwrap_or_default();
-    assert!(
-        msg.contains("component not changed")
-            && msg.contains("the flange envelope covers the body"),
-        "refused by name: {msg}"
-    );
+    let msg = h.state().state.error_for(ErrorScope::Tool).map(str::to_owned).unwrap_or_default();
+    assert!(msg.contains("component not changed") && msg.contains("the flange envelope covers the body"), "refused by name: {msg}");
 
     // A standalone ER20 chuck copy shows its body: the edit lands as one
     // undo step, at the library outline of the new length.
     let er = holder_library::find("ER20 chuck").expect("ER20 chuck");
     let id = "user:holder:ER20 chuck";
     let geometry = ComponentGeometry::holder(&er, ADAPTIVE_PORT, er.gauge_len).expect("draws");
-    let kind = ComponentKind::AdaptiveItem {
-        mcs: code("CYL 25"),
-        csw: code("ER20"),
-    };
+    let kind = ComponentKind::AdaptiveItem { mcs: code("CYL 25"), csw: code("ER20") };
     let g0 = open_holder(&mut h, id, "ER20 chuck", kind, geometry.clone());
     assert!((g0 - er.gauge_len).abs() < 1e-9, "the gauge length {g0}");
     let n0 = done(&h);
@@ -134,15 +91,7 @@ fn a_gauge_edit_never_draws_the_library_body_over_wider_steel() {
     click_window_button(&mut h, component_edit::APPLY);
     assert_eq!(done(&h), n0 + 1, "the gauge edit is one undo step");
     let want = ComponentGeometry::holder(&er, ADAPTIVE_PORT, er.gauge_len + 10.0).expect("draws");
-    assert_eq!(
-        row_geometry(&h, id),
-        Some(want),
-        "the library outline at the new length"
-    );
+    assert_eq!(row_geometry(&h, id), Some(want), "the library outline at the new length");
     undo(&mut h);
-    assert_eq!(
-        row_geometry(&h, id),
-        Some(geometry),
-        "undo gives the old outline back"
-    );
+    assert_eq!(row_geometry(&h, id), Some(geometry), "undo gives the old outline back");
 }

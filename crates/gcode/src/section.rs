@@ -71,8 +71,7 @@ impl SectionBuilder {
     pub(crate) fn log(&mut self, line: usize, before: usize) {
         for _ in before..self.builder.moves_len() {
             self.move_lines.push(line);
-            self.machine_z
-                .push([self.last_is_machine, self.z_is_machine]);
+            self.machine_z.push([self.last_is_machine, self.z_is_machine]);
             self.last_is_machine = self.z_is_machine;
         }
         self.last_is_machine = self.z_is_machine;
@@ -97,10 +96,7 @@ impl SectionBuilder {
         let before = self.builder.moves_len();
         self.builder.push(kind, to, feed);
         // The same numbers for the tip and for the nose are two places (#9060).
-        if self.keep_nose_moves
-            && self.builder.moves_len() == before
-            && self.last_is_machine != self.z_is_machine
-        {
+        if self.keep_nose_moves && self.builder.moves_len() == before && self.last_is_machine != self.z_is_machine {
             self.hold_axis();
             self.builder.push_standing(kind, feed);
         }
@@ -125,17 +121,8 @@ impl SectionBuilder {
 
     /// Append one cutter-centre move of a compensated span (#2223): a line, or an XY arc
     /// about `arc.0` (`arc.1` = counter-clockwise) of any move kind.
-    pub fn push_centre(
-        &mut self,
-        line: usize,
-        kind: MoveKind,
-        to: Point3,
-        feed: Option<f64>,
-        arc: Option<(Point2, bool)>,
-    ) {
-        let Some((center, ccw)) = arc else {
-            return self.push_move(line, kind, to, feed);
-        };
+    pub fn push_centre(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>, arc: Option<(Point2, bool)>) {
+        let Some((center, ccw)) = arc else { return self.push_move(line, kind, to, feed) };
         let to = self.held(to);
         let before = self.builder.moves_len();
         self.builder.push_arc(kind, to, feed, center, ccw);
@@ -146,11 +133,7 @@ impl SectionBuilder {
         let mut toolpath = self.builder.finish();
         let index_a = (self.index_a != 0.0).then_some(self.index_a);
         if index_a.is_some() {
-            let turn = if self.a_reversed {
-                -self.index_a
-            } else {
-                self.index_a
-            };
+            let turn = if self.a_reversed { -self.index_a } else { self.index_a };
             crate::index_a::to_part_frame(&mut toolpath.moves, turn);
         }
         ParsedSection {

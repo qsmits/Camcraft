@@ -22,13 +22,10 @@
 
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, EditOperationParams, GenerateOperation, History,
-    ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_conjugate, transform_point};
-use camcraft_app::operation::{
-    self, Height, HeightReference, OpParams, OpType, SrcRef, retype_params,
-};
+use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType, SrcRef, retype_params};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -49,21 +46,10 @@ const N: usize = 48;
 
 fn quad(t: &mut Vec<Triangle>, q: [Point3; 4], want: [f64; 3]) {
     for [a, b, c] in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
-        let (u, v) = (
-            Point3::new(b.x - a.x, b.y - a.y, b.z - a.z),
-            Point3::new(c.x - a.x, c.y - a.y, c.z - a.z),
-        );
-        let n = [
-            u.y * v.z - u.z * v.y,
-            u.z * v.x - u.x * v.z,
-            u.x * v.y - u.y * v.x,
-        ];
+        let (u, v) = (Point3::new(b.x - a.x, b.y - a.y, b.z - a.z), Point3::new(c.x - a.x, c.y - a.y, c.z - a.z));
+        let n = [u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x];
         let dot = n[0] * want[0] + n[1] * want[1] + n[2] * want[2];
-        t.push(if dot >= 0.0 {
-            Triangle::new(a, b, c)
-        } else {
-            Triangle::new(a, c, b)
-        });
+        t.push(if dot >= 0.0 { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
     }
 }
 
@@ -84,36 +70,15 @@ fn target() -> Vec<Triangle> {
         };
         for i in 0..N {
             let j = i + 1;
-            quad(
-                &mut t,
-                [bp(i, HALF_T), bp(j, HALF_T), sq(j, HALF_T), sq(i, HALF_T)],
-                [0.0, 0.0, 1.0],
-            );
-            quad(
-                &mut t,
-                [
-                    bp(i, -HALF_T),
-                    bp(j, -HALF_T),
-                    sq(j, -HALF_T),
-                    sq(i, -HALF_T),
-                ],
-                [0.0, 0.0, -1.0],
-            );
+            quad(&mut t, [bp(i, HALF_T), bp(j, HALF_T), sq(j, HALF_T), sq(i, HALF_T)], [0.0, 0.0, 1.0]);
+            quad(&mut t, [bp(i, -HALF_T), bp(j, -HALF_T), sq(j, -HALF_T), sq(i, -HALF_T)], [0.0, 0.0, -1.0]);
             let mid = ang(i) + std::f64::consts::PI / N as f64;
-            quad(
-                &mut t,
-                [bp(i, HALF_T), bp(j, HALF_T), bp(j, -HALF_T), bp(i, -HALF_T)],
-                [-mid.cos(), -mid.sin(), 0.0],
-            );
+            quad(&mut t, [bp(i, HALF_T), bp(j, HALF_T), bp(j, -HALF_T), bp(i, -HALF_T)], [-mid.cos(), -mid.sin(), 0.0]);
             let (a, b) = (sq(i, HALF_T), sq(j, HALF_T));
             let on = |x: f64| (a.x - x).abs() < 1e-9 && (b.x - x).abs() < 1e-9;
             let shared = (k > 0 && on(cx - CELL)) || (k + 1 < cells && on(cx + CELL));
             if !shared {
-                quad(
-                    &mut t,
-                    [a, b, sq(j, -HALF_T), sq(i, -HALF_T)],
-                    [(a.x + b.x) * 0.5 - cx, (a.y + b.y) * 0.5, 0.0],
-                );
+                quad(&mut t, [a, b, sq(j, -HALF_T), sq(i, -HALF_T)], [(a.x + b.x) * 0.5 - cx, (a.y + b.y) * 0.5, 0.0]);
             }
         }
     }
@@ -122,9 +87,7 @@ fn target() -> Vec<Triangle> {
 
 fn moved(tris: Vec<Triangle>, pos: Point3, rot: [f64; 4]) -> Vec<Triangle> {
     let p = |q: Point3| transform_point(q, pos, rot);
-    tris.into_iter()
-        .map(|t| Triangle::new(p(t.a), p(t.b), p(t.c)))
-        .collect()
+    tris.into_iter().map(|t| Triangle::new(p(t.a), p(t.b), p(t.c))).collect()
 }
 
 /// The part as modelled: the target turned back, holes along Y.
@@ -144,18 +107,9 @@ enum Case {
 fn stored_turn() -> Location {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(modelled())),
-    );
-    h.execute(
-        &world,
-        camcraft_app::commands::CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    h.execute(
-        &world,
-        AlignPartToSetup::angles(&world, "Setup1", TURN).expect("turn"),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(modelled())));
+    h.execute(&world, camcraft_app::commands::CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", TURN).expect("turn"));
     setup_align::stored(&world, "Setup1").expect("the turn is stored")
 }
 
@@ -169,37 +123,17 @@ fn document(case: Case, tool: &str) -> (World, History) {
         }
         Case::Turned | Case::Modelled => modelled(),
     };
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(facets)),
-    );
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == tool)
-        .map(|(_, t)| t)
-        .expect("tool");
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(facets)));
+    let t = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, tool, t).expect("add tool"));
-    h.execute(
-        &world,
-        camcraft_app::commands::CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, camcraft_app::commands::CreateSetup::new(&world, None, None).expect("Setup1"));
     if case == Case::Turned {
-        h.execute(
-            &world,
-            AlignPartToSetup::angles(&world, "Setup1", TURN).expect("turn about X and Z"),
-        );
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", TURN).expect("turn about X and Z"));
     }
     // The stock is the turned plate's own box (furniture, set after the
     // turn): the same block in each case.
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -HALF_T),
-        ..Default::default()
-    };
-    let stock = StockShape::Box {
-        dx: 4.0 * CELL,
-        dy: 2.0 * CELL,
-        dz: 2.0 * HALF_T,
-    };
+    let at = Location { pos: Point3::new(0.0, 0.0, -HALF_T), ..Default::default() };
+    let stock = StockShape::Box { dx: 4.0 * CELL, dy: 2.0 * CELL, dz: 2.0 * HALF_T };
     h.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
     (world, h)
 }
@@ -224,8 +158,7 @@ fn contour_params() -> OpParams {
         tab_height: 1.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
@@ -242,49 +175,24 @@ fn params(kind: OpType) -> (OpParams, &'static str) {
     let clear = Height::of(HeightReference::TopOfModel, 20.0);
     let top = Height::of(HeightReference::TopOfModel, 0.0);
     let tool = match &mut p {
-        OpParams::Drill {
-            clearance_z,
-            top_z,
-            bottom_z,
-            retract_z,
-            feed,
-            plunge_feed,
-            ..
-        } => {
+        OpParams::Drill { clearance_z, top_z, bottom_z, retract_z, feed, plunge_feed, .. } => {
             (*clearance_z, *top_z, *bottom_z, *retract_z) = (clear, top, None, None);
             // #2598: DR-0600's own feed.
             (*feed, *plunge_feed) = (115.0, 115.0);
             "DR-0600"
         }
-        OpParams::Bore {
-            clearance_z,
-            top_z,
-            bottom_z,
-            retract_z,
-            stepdown,
-            stock_to_leave,
-            ..
-        } => {
+        OpParams::Bore { clearance_z, top_z, bottom_z, retract_z, stepdown, stock_to_leave, .. } => {
             (*clearance_z, *top_z, *bottom_z, *retract_z) = (clear, top, None, None);
             *stepdown = 2.0;
             *stock_to_leave = 0.1;
             "EM-0400-2FL"
         }
-        OpParams::Thread {
-            clearance_z,
-            top_z,
-            bottom_z,
-            retract_z,
-            pitch,
-            feed,
-            ..
-        } => {
+        OpParams::Thread { clearance_z, top_z, bottom_z, retract_z, pitch, feed, .. } => {
             // #2598: TM-0600-P125's own feed at the edge.
             *feed = 400.0;
             // The thread stops 1.5 mm above the plate floor: the opening
             // bore leaves the floor of the stock box there.
-            (*clearance_z, *top_z, *bottom_z, *retract_z) =
-                (clear, top, Some(Height::fixed(1.5 - HALF_T)), None);
+            (*clearance_z, *top_z, *bottom_z, *retract_z) = (clear, top, Some(Height::fixed(1.5 - HALF_T)), None);
             *pitch = Some(1.25);
             "TM-0600-P125"
         }
@@ -304,96 +212,46 @@ fn generate(case: Case, kind: OpType) -> Result<(Toolpath, String), String> {
     // first, found the same way (the shop's order).
     if kind == OpType::Thread {
         let (bore, bt) = params(OpType::Bore);
-        let t = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == bt)
-            .map(|(_, t)| t)
-            .expect("tool");
+        let t = catalog().into_iter().find(|(n, _)| *n == bt).map(|(_, t)| t).expect("tool");
         h.execute(&world, AddTool::new(&world, bt, t).expect("add tool"));
         detected(&world, &mut h, "Open", bt, &src, bore)?;
     }
     detected(&world, &mut h, "Cut", tool, &src, p)?;
     let entity = model::find_by_name(&world, "Cut").expect("op");
     let cached = model::toolpath_of(&world, &entity).ok_or("no path in the cache")?;
-    assert!(
-        !cached.path.moves.is_empty(),
-        "{case:?}: the cut contains moves"
-    );
-    assert!(
-        !cached.warnings.iter().any(|w| w.blocks_post()),
-        "{case:?}: unsafe path: {:?}",
-        cached.warnings
-    );
+    assert!(!cached.path.moves.is_empty(), "{case:?}: the cut contains moves");
+    assert!(!cached.warnings.iter().any(|w| w.blocks_post()), "{case:?}: unsafe path: {:?}", cached.warnings);
     let sim = camcraft_app::stock_sim::simulate_document(&world).expect("the part is judged");
-    assert_eq!(
-        sim.dev.gouge_cells, 0,
-        "{case:?}: gouge {} at {:?}",
-        sim.dev.max_gouge, sim.dev.max_gouge_at
-    );
-    let nc = posting::post_setup_unwritten(&world)
-        .map_err(|e| e.to_string())?
-        .program;
+    assert_eq!(sim.dev.gouge_cells, 0, "{case:?}: gouge {} at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
+    let nc = posting::post_setup_unwritten(&world).map_err(|e| e.to_string())?.program;
     Ok((cached.path, nc))
 }
 
 /// Create one op, fill its hole list with Detect holes in Setup1, and
 /// generate it.
-fn detected(
-    world: &World,
-    h: &mut History,
-    name: &str,
-    tool: &str,
-    src: &SrcRef,
-    p: OpParams,
-) -> Result<(), String> {
-    h.execute(
-        world,
-        CreateOperation::new(world, name, tool, src.clone(), p.clone()).expect("create"),
-    );
+fn detected(world: &World, h: &mut History, name: &str, tool: &str, src: &SrcRef, p: OpParams) -> Result<(), String> {
+    h.execute(world, CreateOperation::new(world, name, tool, src.clone(), p.clone()).expect("create"));
     let found = operation::detect_holes(world, name, &p, Some("Setup1"), src)?;
-    h.execute(
-        world,
-        EditOperationParams::new(world, name, found.params).map_err(|e| e.to_string())?,
-    );
+    h.execute(world, EditOperationParams::new(world, name, found.params).map_err(|e| e.to_string())?);
     let cmd = GenerateOperation::new(world, name).map_err(|e| e.to_string())?;
     h.execute(world, cmd);
     Ok(())
 }
 
 fn equivalent(kind: OpType) {
-    let (turned, t_nc) =
-        generate(Case::Turned, kind).unwrap_or_else(|e| panic!("{kind:?} generates turned: {e}"));
-    let (baked, b_nc) =
-        generate(Case::Baked, kind).unwrap_or_else(|e| panic!("{kind:?} generates baked: {e}"));
-    assert_eq!(
-        turned.moves.len(),
-        baked.moves.len(),
-        "{kind:?}: same move count"
-    );
+    let (turned, t_nc) = generate(Case::Turned, kind).unwrap_or_else(|e| panic!("{kind:?} generates turned: {e}"));
+    let (baked, b_nc) = generate(Case::Baked, kind).unwrap_or_else(|e| panic!("{kind:?} generates baked: {e}"));
+    assert_eq!(turned.moves.len(), baked.moves.len(), "{kind:?}: same move count");
     for (i, (a, b)) in turned.moves.iter().zip(&baked.moves).enumerate() {
         assert_eq!(a.kind, b.kind, "{kind:?}: move {i} kind");
-        let d = (a.to.x - b.to.x)
-            .abs()
-            .max((a.to.y - b.to.y).abs())
-            .max((a.to.z - b.to.z).abs());
-        assert!(
-            d < 1e-6,
-            "{kind:?}: move {i}: turned {:?} baked {:?}",
-            a.to,
-            b.to
-        );
+        let d = (a.to.x - b.to.x).abs().max((a.to.y - b.to.y).abs()).max((a.to.z - b.to.z).abs());
+        assert!(d < 1e-6, "{kind:?}: move {i}: turned {:?} baked {:?}", a.to, b.to);
     }
-    assert_eq!(
-        t_nc, b_nc,
-        "{kind:?}: the same setup geometry posts the same program"
-    );
+    assert_eq!(t_nc, b_nc, "{kind:?}: the same setup geometry posts the same program");
     // The model frame has no upright hole: a recognition that read it
     // finds nothing to cut.
     let modelled = generate(Case::Modelled, kind);
-    assert!(
-        modelled.is_err(),
-        "{kind:?}: the part as modelled has no upright hole, got {modelled:?}"
-    );
+    assert!(modelled.is_err(), "{kind:?}: the part as modelled has no upright hole, got {modelled:?}");
 }
 
 #[test]
@@ -420,35 +278,16 @@ fn a_hole_list_from_the_turned_setup_never_drills_the_part_as_modelled_silently(
     let (p, tool) = params(OpType::Drill);
     let (world, mut h) = document(Case::Turned, tool);
     let src = SrcRef::Entity("part".into());
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Cut", tool, src.clone(), p.clone()).expect("create"),
-    );
-    let found = operation::detect_holes(&world, "Cut", &p, Some("Setup1"), &src)
-        .expect("holes in the turned setup");
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Cut", found.params).expect("edit"),
-    );
-    h.execute(
-        &world,
-        AlignPartToSetup::angles(&world, "Setup1", [0.0; 3]).expect("back to as modelled"),
-    );
-    let Ok(cmd) = GenerateOperation::new(&world, "Cut") else {
-        return;
-    };
+    h.execute(&world, CreateOperation::new(&world, "Cut", tool, src.clone(), p.clone()).expect("create"));
+    let found = operation::detect_holes(&world, "Cut", &p, Some("Setup1"), &src).expect("holes in the turned setup");
+    h.execute(&world, EditOperationParams::new(&world, "Cut", found.params).expect("edit"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0; 3]).expect("back to as modelled"));
+    let Ok(cmd) = GenerateOperation::new(&world, "Cut") else { return };
     h.execute(&world, cmd);
     let entity = model::find_by_name(&world, "Cut").expect("op");
-    let Some(cached) = model::toolpath_of(&world, &entity) else {
-        return;
-    };
-    let held = cached.warnings.iter().any(|w| w.blocks_post())
-        || posting::post_setup_unwritten(&world).is_err();
-    assert!(
-        held,
-        "a stale hole list drilled the part as modelled and posted: {:?}",
-        cached.warnings
-    );
+    let Some(cached) = model::toolpath_of(&world, &entity) else { return };
+    let held = cached.warnings.iter().any(|w| w.blocks_post()) || posting::post_setup_unwritten(&world).is_err();
+    assert!(held, "a stale hole list drilled the part as modelled and posted: {:?}", cached.warnings);
 }
 
 #[path = "setup_align_hole_kinds/paste_shape.rs"]
@@ -457,28 +296,6 @@ mod paste_shape;
 mod turn;
 #[path = "setup_align_hole_kinds/turn_carried.rs"]
 mod turn_carried;
-#[path = "setup_align_hole_kinds/turn_casting.rs"]
-mod turn_casting;
-#[path = "setup_align_hole_kinds/turn_fixture.rs"]
-mod turn_fixture;
-#[path = "setup_align_hole_kinds/turn_fixture_aligned.rs"]
-mod turn_fixture_aligned;
-#[path = "setup_align_hole_kinds/turn_fixture_block.rs"]
-mod turn_fixture_block;
-#[path = "setup_align_hole_kinds/turn_fixture_casting.rs"]
-mod turn_fixture_casting;
-#[path = "setup_align_hole_kinds/turn_fixture_into_block.rs"]
-mod turn_fixture_into_block;
-#[path = "setup_align_hole_kinds/turn_fixture_link.rs"]
-mod turn_fixture_link;
-#[path = "setup_align_hole_kinds/turn_fixture_origin.rs"]
-mod turn_fixture_origin;
-#[path = "setup_align_hole_kinds/turn_fixture_tag.rs"]
-mod turn_fixture_tag;
-#[path = "setup_align_hole_kinds/turn_fixture_untag.rs"]
-mod turn_fixture_untag;
-#[path = "setup_align_hole_kinds/turn_into_casting.rs"]
-mod turn_into_casting;
 #[path = "setup_align_hole_kinds/turn_pattern.rs"]
 mod turn_pattern;
 #[path = "setup_align_hole_kinds/turn_pattern_older_part.rs"]
@@ -491,3 +308,25 @@ mod turn_version;
 mod version_places;
 #[path = "setup_align_hole_kinds/version_places_stock.rs"]
 mod version_places_stock;
+#[path = "setup_align_hole_kinds/turn_fixture.rs"]
+mod turn_fixture;
+#[path = "setup_align_hole_kinds/turn_fixture_aligned.rs"]
+mod turn_fixture_aligned;
+#[path = "setup_align_hole_kinds/turn_fixture_block.rs"]
+mod turn_fixture_block;
+#[path = "setup_align_hole_kinds/turn_casting.rs"]
+mod turn_casting;
+#[path = "setup_align_hole_kinds/turn_fixture_casting.rs"]
+mod turn_fixture_casting;
+#[path = "setup_align_hole_kinds/turn_fixture_into_block.rs"]
+mod turn_fixture_into_block;
+#[path = "setup_align_hole_kinds/turn_into_casting.rs"]
+mod turn_into_casting;
+#[path = "setup_align_hole_kinds/turn_fixture_link.rs"]
+mod turn_fixture_link;
+#[path = "setup_align_hole_kinds/turn_fixture_origin.rs"]
+mod turn_fixture_origin;
+#[path = "setup_align_hole_kinds/turn_fixture_tag.rs"]
+mod turn_fixture_tag;
+#[path = "setup_align_hole_kinds/turn_fixture_untag.rs"]
+mod turn_fixture_untag;

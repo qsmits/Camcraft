@@ -3,7 +3,7 @@
 //! included angle is the common twist-drill point; the mesh is ours.
 
 use super::tests::{circle, circle_cw, drill_tool, params, ring_walls};
-use super::{CrossHole, bottom_opening_note, drill, recognize, recognize_cross};
+use super::{bottom_opening_note, drill, recognize, recognize_cross, CrossHole};
 use crate::cl::MoveKind;
 use crate::geometry::{Point3, Triangle};
 
@@ -53,13 +53,7 @@ pub(super) fn point_fan(z_rim: f64, z_tip: f64, r: f64) -> Vec<Triangle> {
 /// The same cone surface as `point_fan`, cut by extra rings. Ring
 /// `t` sits at `rim + t * (tip - rim)`. Each band quad is split on
 /// one diagonal, or on the other when `flip` is set.
-pub(super) fn ringed_point(
-    z_rim: f64,
-    z_tip: f64,
-    r: f64,
-    rings: &[f64],
-    flip: bool,
-) -> Vec<Triangle> {
+pub(super) fn ringed_point(z_rim: f64, z_tip: f64, r: f64, rings: &[f64], flip: bool) -> Vec<Triangle> {
     let rim = circle(0.0, 0.0, r, N);
     let tip = Point3::new(0.0, 0.0, z_tip);
     let at = |i: usize, t: f64| {
@@ -224,16 +218,17 @@ fn a_downward_mouth_with_no_bottom_face_is_not_named() {
 
 /// Rotate every vertex about X by `deg`, optionally shift Z first, and
 /// round-trip through `f32` when `quantize` is true (binary STL).
-fn transform_mesh(tris: &[Triangle], z_shift: f64, deg: f64, quantize_f32: bool) -> Vec<Triangle> {
+fn transform_mesh(
+    tris: &[Triangle],
+    z_shift: f64,
+    deg: f64,
+    quantize_f32: bool,
+) -> Vec<Triangle> {
     let (s, c) = deg.to_radians().sin_cos();
     let rot_x = |p: Point3| Point3::new(p.x, p.y * c - p.z * s, p.y * s + p.z * c);
     let q32 = |p: Point3| {
         if quantize_f32 {
-            Point3::new(
-                (p.x as f32) as f64,
-                (p.y as f32) as f64,
-                (p.z as f32) as f64,
-            )
+            Point3::new((p.x as f32) as f64, (p.y as f32) as f64, (p.z as f32) as f64)
         } else {
             p
         }
@@ -295,32 +290,21 @@ fn a_bottom_opening_118_point_with_sub_fit_tol_tilt_is_not_a_through_hole() {
 /// bottom face has only the 4 corner vertices.
 pub(super) fn rect_plate_bottom_bore(hx: f64, hy: f64, cx: f64, cy: f64) -> Vec<Triangle> {
     let mut m = Vec::new();
-    let corners = [(hx, hy), (-hx, hy), (-hx, -hy), (hx, -hy)];
+    let corners = [
+        (hx, hy),
+        (-hx, hy),
+        (-hx, -hy),
+        (hx, -hy),
+    ];
     let p3 = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
     for q in 0..4 {
         let (x0, y0) = corners[q];
         let (x1, y1) = corners[(q + 1) % 4];
-        m.push(Triangle::new(
-            p3(x0, y0, 0.0),
-            p3(x1, y1, PART_Z),
-            p3(x0, y0, PART_Z),
-        ));
-        m.push(Triangle::new(
-            p3(x0, y0, 0.0),
-            p3(x1, y1, 0.0),
-            p3(x1, y1, PART_Z),
-        ));
+        m.push(Triangle::new(p3(x0, y0, 0.0), p3(x1, y1, PART_Z), p3(x0, y0, PART_Z)));
+        m.push(Triangle::new(p3(x0, y0, 0.0), p3(x1, y1, 0.0), p3(x1, y1, PART_Z)));
     }
-    m.push(Triangle::new(
-        p3(corners[0].0, corners[0].1, PART_Z),
-        p3(corners[1].0, corners[1].1, PART_Z),
-        p3(corners[2].0, corners[2].1, PART_Z),
-    ));
-    m.push(Triangle::new(
-        p3(corners[0].0, corners[0].1, PART_Z),
-        p3(corners[2].0, corners[2].1, PART_Z),
-        p3(corners[3].0, corners[3].1, PART_Z),
-    ));
+    m.push(Triangle::new(p3(corners[0].0, corners[0].1, PART_Z), p3(corners[1].0, corners[1].1, PART_Z), p3(corners[2].0, corners[2].1, PART_Z)));
+    m.push(Triangle::new(p3(corners[0].0, corners[0].1, PART_Z), p3(corners[2].0, corners[2].1, PART_Z), p3(corners[3].0, corners[3].1, PART_Z)));
 
     let rim = circle(cx, cy, BORE_R, N);
     let step = N / 4;
@@ -332,11 +316,7 @@ pub(super) fn rect_plate_bottom_bore(hx: f64, hy: f64, cx: f64, cy: f64) -> Vec<
         for k in 0..step {
             let i = q * step + k;
             let j = (i + 1) % N;
-            m.push(Triangle::new(
-                p3(rim[i].0, rim[i].1, 0.0),
-                p3(rim[j].0, rim[j].1, 0.0),
-                c0,
-            ));
+            m.push(Triangle::new(p3(rim[i].0, rim[i].1, 0.0), p3(rim[j].0, rim[j].1, 0.0), c0));
         }
         let end_v = rim[((q + 1) * step) % N];
         m.push(Triangle::new(p3(end_v.0, end_v.1, 0.0), c1, c0));

@@ -24,13 +24,7 @@ use crate::stock_sim::dist_seg_tri;
 /// stands on, so each facet is first clipped to the half-space above
 /// the foot; the distance from the column's axis segment to what is
 /// left is then exactly the clearance of the cylinder. No sampling.
-pub(super) fn columns(
-    points: &[Point2],
-    tip: impl Fn(Point2) -> f64,
-    r: f64,
-    clearance_z: f64,
-    facets: &[Triangle],
-) -> Result<(), GenError> {
+pub(super) fn columns(points: &[Point2], tip: impl Fn(Point2) -> f64, r: f64, clearance_z: f64, facets: &[Triangle]) -> Result<(), GenError> {
     for &q in points {
         let z0 = tip(q);
         if let Some(z) = column_hit(q, z0, r, clearance_z, facets) {
@@ -46,13 +40,7 @@ pub(super) fn columns(
 
 /// The lowest height at which the column at `q` from `z0` up to the
 /// clearance plane meets the part within `r - COLUMN_TOL`, or `None`.
-pub(super) fn column_hit(
-    q: Point2,
-    z0: f64,
-    r: f64,
-    clearance_z: f64,
-    facets: &[Triangle],
-) -> Option<f64> {
+pub(super) fn column_hit(q: Point2, z0: f64, r: f64, clearance_z: f64, facets: &[Triangle]) -> Option<f64> {
     let top = clearance_z.max(z0);
     let (a, b) = (Point3::new(q.x, q.y, z0), Point3::new(q.x, q.y, top));
     let limit = r - COLUMN_TOL;
@@ -60,18 +48,10 @@ pub(super) fn column_hit(
     // the tool (the islands law's own nudge, `rest::EPS`).
     let floor = z0 + super::rest::EPS;
     let far = |t: &Triangle| {
-        let (xs, ys, zs) = (
-            [t.a.x, t.b.x, t.c.x],
-            [t.a.y, t.b.y, t.c.y],
-            [t.a.z, t.b.z, t.c.z],
-        );
+        let (xs, ys, zs) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y], [t.a.z, t.b.z, t.c.z]);
         let lo = |v: [f64; 3]| v.iter().copied().fold(f64::INFINITY, f64::min);
         let hi = |v: [f64; 3]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        hi(zs) <= floor
-            || lo(xs) > q.x + r
-            || hi(xs) < q.x - r
-            || lo(ys) > q.y + r
-            || hi(ys) < q.y - r
+        hi(zs) <= floor || lo(xs) > q.x + r || hi(xs) < q.x - r || lo(ys) > q.y + r || hi(ys) < q.y - r
     };
     let mut hit: Option<f64> = None;
     for t in facets.iter().filter(|t| !far(t)) {
@@ -100,19 +80,13 @@ fn clip_above(t: &Triangle, z0: f64) -> Vec<Triangle> {
         }
         if pin != qin {
             let s = (z0 - p.z) / (q.z - p.z);
-            poly.push(Point3::new(
-                p.x + (q.x - p.x) * s,
-                p.y + (q.y - p.y) * s,
-                z0,
-            ));
+            poly.push(Point3::new(p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s, z0));
         }
     }
     match poly.len() {
         3 => vec![Triangle::new(poly[0], poly[1], poly[2])],
-        4 => vec![
-            Triangle::new(poly[0], poly[1], poly[2]),
-            Triangle::new(poly[0], poly[2], poly[3]),
-        ],
+        4 => vec![Triangle::new(poly[0], poly[1], poly[2]), Triangle::new(poly[0], poly[2], poly[3])],
         _ => Vec::new(),
     }
 }
+

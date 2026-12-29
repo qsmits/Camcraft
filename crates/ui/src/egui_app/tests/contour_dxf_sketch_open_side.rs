@@ -73,54 +73,37 @@ fn open_chain_side_choices_apply_undo_and_generate() {
     );
 }
 
+
 #[test]
 fn open_chain_side_preview_reuses_the_frame_memo_and_tracks_tool_and_side() {
     let mut shell = sketch_shell();
     let state = &mut shell.state;
     let source = SrcRef::Entity("plate".into());
     let chain = camcraft_app::operation::sketch_chain_infos_fresh(&state.world, &source)
-        .into_iter()
-        .find(|chain| !chain.closed)
-        .expect("open chain")
-        .chain;
+        .into_iter().find(|chain| !chain.closed).expect("open chain").chain;
     let mut params = contour_params();
-    if let OpParams::Contour {
-        chain_overrides,
-        stock_to_leave,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Contour { chain_overrides, stock_to_leave, .. } = &mut params {
         *stock_to_leave = 0.125;
         *chain_overrides = vec![camcraft_app::operation::ChainOverride {
-            entity: "plate".into(),
-            chain,
-            side: Some(camcraft_app::operation::ChainSide::Left),
-            reverse: false,
+            entity: "plate".into(), chain,
+            side: Some(camcraft_app::operation::ChainSide::Left), reverse: false,
         }];
     }
-    state.pending.push_back(CommandKind::EditOperationParams {
-        name: "Contour1".into(),
-        params,
-    });
+    state.pending.push_back(CommandKind::EditOperationParams { name: "Contour1".into(), params });
     state.drain_actions();
     let entity = model::find_by_name(&state.world, "Contour1").expect("operation");
     let mut op = model::operation_of(&state.world, &entity).expect("operation");
     let builds = crate::frame_memo::chain_builds();
     let stamps = crate::frame_memo::stamp_reads();
-    let scene_chains = |world: &flecs_ecs::prelude::World, op: &camcraft_app::schema::Operation| {
-        crate::frame_memo::scene_scope(|| {
-            let _ = crate::frame_memo::region_with_id(world, "Contour1", op);
-            let chains = crate::frame_memo::chains_of(world, "Contour1", op);
-            assert_eq!(crate::frame_memo::chains_of(world, "Contour1", op), chains);
-            chains
-        })
-    };
+    let scene_chains = |world: &flecs_ecs::prelude::World, op: &camcraft_app::schema::Operation| crate::frame_memo::scene_scope(|| {
+        let _ = crate::frame_memo::region_with_id(world, "Contour1", op);
+        let chains = crate::frame_memo::chains_of(world, "Contour1", op);
+        assert_eq!(crate::frame_memo::chains_of(world, "Contour1", op), chains);
+        chains
+    });
     let first = scene_chains(&state.world, &op);
-    assert_eq!(
-        crate::frame_memo::stamp_reads() - stamps,
-        1,
-        "outline, fill and chain lookup share one full stamp per scene"
-    );
+    assert_eq!(crate::frame_memo::stamp_reads() - stamps, 1,
+        "outline, fill and chain lookup share one full stamp per scene");
     assert_eq!(crate::frame_memo::chain_builds() - builds, 1);
     assert_eq!(first.len(), 1);
     assert!(first[0].len() >= 2, "preview needs a real ride");
@@ -129,112 +112,45 @@ fn open_chain_side_preview_reuses_the_frame_memo_and_tracks_tool_and_side() {
         let same = scene_chains(&state.world, &op);
         assert_eq!(same, first);
     }
-    assert_eq!(
-        crate::frame_memo::chain_builds() - builds,
-        1,
-        "still frames build no offset"
-    );
-    assert_eq!(
-        crate::frame_memo::stamp_reads() - stamps,
-        5,
-        "one stamp per still scene"
-    );
+    assert_eq!(crate::frame_memo::chain_builds() - builds, 1, "still frames build no offset");
+    assert_eq!(crate::frame_memo::stamp_reads() - stamps, 5, "one stamp per still scene");
 
-    let tool = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(name, _)| *name == "EM-1000-4FL")
-        .expect("large tool")
-        .1;
-    state.pending.push_back(CommandKind::AddTool {
-        name: "Wide".into(),
-        tool,
-    });
+    let tool = camcraft_app::tools::catalog().into_iter()
+        .find(|(name, _)| *name == "EM-1000-4FL").expect("large tool").1;
+    state.pending.push_back(CommandKind::AddTool { name: "Wide".into(), tool });
     state.drain_actions();
     let narrow = std::mem::replace(&mut op.tool, "Wide".into());
-    let wider = crate::frame_memo::scene_scope(|| {
-        crate::frame_memo::chains_of(&state.world, "Contour1", &op)
-    });
-    assert_eq!(
-        crate::frame_memo::chain_builds() - builds,
-        2,
-        "a changed radius rebuilds once"
-    );
-    assert_eq!(
-        crate::frame_memo::stamp_reads() - stamps,
-        6,
-        "one stamp for a changed tool"
-    );
+    let wider = crate::frame_memo::scene_scope(|| crate::frame_memo::chains_of(&state.world, "Contour1", &op));
+    assert_eq!(crate::frame_memo::chain_builds() - builds, 2, "a changed radius rebuilds once");
+    assert_eq!(crate::frame_memo::stamp_reads() - stamps, 6, "one stamp for a changed tool");
     assert_eq!(wider.len(), 1);
     assert!(wider[0].len() >= 2, "wider tool preview needs a real ride");
     assert!(wider[0].iter().all(|point| (point.y - 15.125).abs() < 1e-6));
-    if let OpParams::Contour {
-        chain_overrides, ..
-    } = &mut op.params
-    {
+    if let OpParams::Contour { chain_overrides, .. } = &mut op.params {
         chain_overrides[0].side = Some(camcraft_app::operation::ChainSide::Right);
     }
-    let other = crate::frame_memo::scene_scope(|| {
-        crate::frame_memo::chains_of(&state.world, "Contour1", &op)
-    });
-    assert_eq!(
-        crate::frame_memo::chain_builds() - builds,
-        3,
-        "a changed side rebuilds once"
-    );
-    assert_eq!(
-        crate::frame_memo::stamp_reads() - stamps,
-        7,
-        "one stamp for a changed side"
-    );
+    let other = crate::frame_memo::scene_scope(|| crate::frame_memo::chains_of(&state.world, "Contour1", &op));
+    assert_eq!(crate::frame_memo::chain_builds() - builds, 3, "a changed side rebuilds once");
+    assert_eq!(crate::frame_memo::stamp_reads() - stamps, 7, "one stamp for a changed side");
     // The whole plate is selected. Right would ride 4.875 mm from its Y0
     // edge and needs 5.115 mm, so there is no ride to show.
-    assert!(
-        other.is_empty(),
-        "a ride too close to the plate's edge must not show: {other:?}"
-    );
+    assert!(other.is_empty(), "a ride too close to the plate's edge must not show: {other:?}");
     // Without the plate's edge selected, the same tool and side do ride there.
-    let whole = std::mem::replace(
-        &mut op.src,
-        SrcRef::Selection(vec![GeoSel {
-            entity: "plate".into(),
-            feature: operation::FeatureSel::SketchChain(chain),
-        }]),
-    );
-    let alone = crate::frame_memo::scene_scope(|| {
-        crate::frame_memo::chains_of(&state.world, "Contour1", &op)
-    });
-    assert_eq!(
-        crate::frame_memo::chain_builds() - builds,
-        4,
-        "a changed selection rebuilds once"
-    );
-    assert_eq!(
-        crate::frame_memo::stamp_reads() - stamps,
-        8,
-        "one stamp for a changed selection"
-    );
+    let whole = std::mem::replace(&mut op.src, SrcRef::Selection(vec![GeoSel {
+        entity: "plate".into(), feature: operation::FeatureSel::SketchChain(chain),
+    }]));
+    let alone = crate::frame_memo::scene_scope(|| crate::frame_memo::chains_of(&state.world, "Contour1", &op));
+    assert_eq!(crate::frame_memo::chain_builds() - builds, 4, "a changed selection rebuilds once");
+    assert_eq!(crate::frame_memo::stamp_reads() - stamps, 8, "one stamp for a changed selection");
     assert_eq!(alone.len(), 1);
-    assert!(
-        alone[0].len() >= 2,
-        "the edge-free preview needs a real ride"
-    );
+    assert!(alone[0].len() >= 2, "the edge-free preview needs a real ride");
     assert!(alone[0].iter().all(|point| (point.y - 4.875).abs() < 1e-6));
     // The narrow tool rides on Right with the whole plate selected.
     op.src = whole;
     op.tool = narrow;
-    let other = crate::frame_memo::scene_scope(|| {
-        crate::frame_memo::chains_of(&state.world, "Contour1", &op)
-    });
-    assert_eq!(
-        crate::frame_memo::chain_builds() - builds,
-        5,
-        "a changed tool and selection rebuild once"
-    );
-    assert_eq!(
-        crate::frame_memo::stamp_reads() - stamps,
-        9,
-        "one stamp for a changed tool and selection"
-    );
+    let other = crate::frame_memo::scene_scope(|| crate::frame_memo::chains_of(&state.world, "Contour1", &op));
+    assert_eq!(crate::frame_memo::chain_builds() - builds, 5, "a changed tool and selection rebuild once");
+    assert_eq!(crate::frame_memo::stamp_reads() - stamps, 9, "one stamp for a changed tool and selection");
     assert_eq!(other.len(), 1);
     assert!(other[0].len() >= 2, "other side preview needs a real ride");
     assert!(other[0].iter().all(|point| (point.y - 7.875).abs() < 1e-6));
@@ -247,33 +163,18 @@ fn open_chain_preview_same_scene_changed_params_do_not_reuse_or_poison_first_rid
     let entity = model::find_by_name(world, "Contour1").expect("operation");
     let mut first_op = model::operation_of(world, &entity).expect("operation");
     let chain = operation::sketch_chain_infos_fresh(world, &first_op.src)
-        .into_iter()
-        .find(|chain| !chain.closed)
-        .expect("open chain")
-        .chain;
+        .into_iter().find(|chain| !chain.closed).expect("open chain").chain;
     first_op.src = SrcRef::Selection(vec![GeoSel {
-        entity: "plate".into(),
-        feature: operation::FeatureSel::SketchChain(chain),
+        entity: "plate".into(), feature: operation::FeatureSel::SketchChain(chain),
     }]);
-    if let OpParams::Contour {
-        chain_overrides,
-        stock_to_leave,
-        ..
-    } = &mut first_op.params
-    {
+    if let OpParams::Contour { chain_overrides, stock_to_leave, .. } = &mut first_op.params {
         *stock_to_leave = 0.0;
         *chain_overrides = vec![operation::ChainOverride {
-            entity: "plate".into(),
-            chain,
-            side: Some(operation::ChainSide::Left),
-            reverse: false,
+            entity: "plate".into(), chain, side: Some(operation::ChainSide::Left), reverse: false,
         }];
     }
     let mut changed_op = first_op.clone();
-    if let OpParams::Contour {
-        chain_overrides, ..
-    } = &mut changed_op.params
-    {
+    if let OpParams::Contour { chain_overrides, .. } = &mut changed_op.params {
         chain_overrides[0].side = Some(operation::ChainSide::Right);
     }
     let stamps = crate::frame_memo::stamp_reads();
@@ -287,33 +188,19 @@ fn open_chain_preview_same_scene_changed_params_do_not_reuse_or_poison_first_rid
         let changed = crate::frame_memo::chains_of(world, "Contour1", &changed_op);
         assert_eq!(changed.len(), 1);
         assert!(changed[0].len() >= 2, "changed side needs a real ride");
-        assert!(
-            changed[0].iter().all(|point| (point.y - 8.0).abs() < 1e-6),
-            "same-name changed parameters must not return the first operation's ride: {changed:?}"
-        );
-        assert_eq!(
-            crate::frame_memo::chains_of(world, "Contour1", &first_op),
-            first,
-            "an uncached changed operation must not poison the kept first ride"
-        );
+        assert!(changed[0].iter().all(|point| (point.y - 8.0).abs() < 1e-6),
+            "same-name changed parameters must not return the first operation's ride: {changed:?}");
+        assert_eq!(crate::frame_memo::chains_of(world, "Contour1", &first_op), first,
+            "an uncached changed operation must not poison the kept first ride");
         first
     });
-    assert_eq!(
-        crate::frame_memo::stamp_reads() - stamps,
-        1,
-        "same-scene mismatch uses the ordinary uncached chain path without another stamp read"
-    );
+    assert_eq!(crate::frame_memo::stamp_reads() - stamps, 1,
+        "same-scene mismatch uses the ordinary uncached chain path without another stamp read");
     assert_eq!(crate::frame_memo::chain_builds() - builds, 2);
-    let kept = crate::frame_memo::scene_scope(|| {
-        crate::frame_memo::chains_of(world, "Contour1", &first_op)
-    });
+    let kept = crate::frame_memo::scene_scope(|| crate::frame_memo::chains_of(world, "Contour1", &first_op));
     assert_eq!(kept.len(), 1);
     assert!(kept[0].len() >= 2, "cached side needs a real ride");
     assert_eq!(kept, first);
     assert_eq!(crate::frame_memo::stamp_reads() - stamps, 2);
-    assert_eq!(
-        crate::frame_memo::chain_builds() - builds,
-        2,
-        "the original entry remains cached"
-    );
+    assert_eq!(crate::frame_memo::chain_builds() - builds, 2, "the original entry remains cached");
 }

@@ -28,14 +28,9 @@ fn no_pad(p: &f64) -> bool {
 }
 
 pub(super) fn lathe_body_dto(b: &LatheBody) -> LatheBodyDto {
-    LatheBodyDto {
-        facets: b.facets().to_vec(),
-        pad: b.pad(),
-    }
+    LatheBodyDto { facets: b.facets().to_vec(), pad: b.pad() }
 }
 
 pub(super) fn lathe_body(b: &LatheBodyDto) -> Result<LatheBody, String> {
-    LatheBody::mesh(b.facets.clone())
-        .and_then(|m| m.padded(b.pad))
-        .map_err(|e| format!("its lathe body: {e}"))
+    LatheBody::mesh(b.facets.clone()).and_then(|m| m.padded(b.pad)).map_err(|e| format!("its lathe body: {e}"))
 }

@@ -14,21 +14,12 @@ struct Prepared {
 }
 
 impl Prepared {
-    fn build(
-        tris: &[Triangle],
-        part: Option<&SourcePartition>,
-        graph: Option<Arc<FeatureGraph>>,
-    ) -> Self {
+    fn build(tris: &[Triangle], part: Option<&SourcePartition>, graph: Option<Arc<FeatureGraph>>) -> Self {
         let graph = graph.unwrap_or_else(|| Arc::new(feature_graph_in(tris, part)));
         let _ = graph.runs();
         let sizes = [graph.points.len(), graph.arcs.len(), graph.edges.len()];
-        let features =
-            std::array::from_fn(|i| (sizes[i] > 64).then(|| feature_tree(&graph, sizes[i], i)));
-        Self {
-            mesh: mesh_tree(tris),
-            graph,
-            features,
-        }
+        let features = std::array::from_fn(|i| (sizes[i] > 64).then(|| feature_tree(&graph, sizes[i], i)));
+        Self { mesh: mesh_tree(tris), graph, features }
     }
 
     fn land(self, tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) {
@@ -95,10 +86,7 @@ pub fn prepare_picks(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) -> 
             (None, None) => true,
             _ => false,
         };
-        if let Some(job) = jobs
-            .iter_mut()
-            .find(|job| job.mesh.ptr_eq(&mesh) && same(&job.source))
-        {
+        if let Some(job) = jobs.iter_mut().find(|job| job.mesh.ptr_eq(&mesh) && same(&job.source)) {
             return job.running(tris);
         }
         // At most so many jobs run at one time. A model past that waits for its turn: it does
@@ -118,15 +106,10 @@ pub fn prepare_picks(tris: &Arc<[Triangle]>, part: Option<&SourcePartition>) -> 
         let (tx, rx) = mpsc::channel();
         let source = part.cloned();
         let graph = graph_cache::shared(tris, part);
-        jobs.push(Pending {
-            mesh: mesh.clone(),
-            source: source.clone(),
-            result: Some(rx),
-        });
+        jobs.push(Pending { mesh: mesh.clone(), source: source.clone(), result: Some(rx) });
         rayon::spawn(move || {
             if let Some(tris) = mesh.upgrade()
-                && let Ok(prepared) =
-                    std::panic::catch_unwind(|| Prepared::build(&tris, source.as_ref(), graph))
+                && let Ok(prepared) = std::panic::catch_unwind(|| Prepared::build(&tris, source.as_ref(), graph))
             {
                 let _ = tx.send(prepared);
             }

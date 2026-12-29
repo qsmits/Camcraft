@@ -12,25 +12,11 @@ use crate::tools::{TaperTip, Tool, ToolKind};
 
 /// The #897 head: a 90 degree D10 chamfer mill, its cone 5 mm long.
 fn head() -> Tool {
-    Tool {
-        kind: ToolKind::Taper,
-        diameter: 10.0,
-        tip_angle: 90.0,
-        flute_len: 5.0,
-        shank_d: 10.0,
-        ..drill_tool(10.0)
-    }
+    Tool { kind: ToolKind::Taper, diameter: 10.0, tip_angle: 90.0, flute_len: 5.0, shank_d: 10.0, ..drill_tool(10.0) }
 }
 
 fn hole() -> [Hole; 1] {
-    [Hole {
-        xy: Point2::new(0.0, 0.0),
-        radius: 3.0,
-        entry_z: 30.0,
-        floor_z: 20.0,
-        through: false,
-        stepped: false,
-    }]
+    [Hole { xy: Point2::new(0.0, 0.0), radius: 3.0, entry_z: 30.0, floor_z: 20.0, through: false, stepped: false }]
 }
 
 fn params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> CycleParams<'a> {
@@ -48,8 +34,7 @@ fn params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> CyclePar
         feed: 250.0,
         plunge_feed: 250.0,
         tool,
-        holes,
-        deep: None,
+        holes, deep: None,
     }
 }
 
@@ -65,27 +50,18 @@ fn a_chamfer_mill_spots_on_spot_and_on_auto() {
     for choice in [CycleChoice::Spot, CycleChoice::Auto] {
         let t = drill(&params(&tool, &hs, choice)).unwrap_or_else(|e| panic!("{choice:?}: {e}"));
         // The dimple hangs SPOT_DEPTH below the mouth, never at the floor.
-        assert_eq!(
-            one_cycle(&t),
-            (CycleKind::Spot, 30.0 - SPOT_DEPTH),
-            "{choice:?}"
-        );
+        assert_eq!(one_cycle(&t), (CycleKind::Spot, 30.0 - SPOT_DEPTH), "{choice:?}");
     }
     assert_eq!(auto_kind(ToolKind::Taper, 10.0, 10.0), CycleKind::Spot);
     // A drill never spots on Auto.
     assert_eq!(auto_kind(ToolKind::Drill, 2.0, 10.0), CycleKind::Drill);
-    assert!(
-        spots(CycleChoice::Auto, ToolKind::Taper) && !spots(CycleChoice::Auto, ToolKind::Drill)
-    );
+    assert!(spots(CycleChoice::Auto, ToolKind::Taper) && !spots(CycleChoice::Auto, ToolKind::Drill));
 }
 
 #[test]
 fn every_other_cycle_with_a_chamfer_mill_is_refused_at_the_hole() {
     // A pitch and speed, so the tap cycles reach the hole law.
-    let tool = Tool {
-        pitch: 1.0,
-        ..head()
-    };
+    let tool = Tool { pitch: 1.0, ..head() };
     let hs = hole();
     let others = [
         (CycleChoice::Drill, "Drill"),
@@ -96,77 +72,31 @@ fn every_other_cycle_with_a_chamfer_mill_is_refused_at_the_hole() {
         (CycleChoice::Bore, "Bore"),
         (CycleChoice::BackBore, "BackBore"),
         (CycleChoice::Ream, "Ream"),
-        (
-            CycleChoice::FineBore {
-                shift_x_um: 100,
-                shift_y_um: 0,
-            },
-            "FineBore",
-        ),
+        (CycleChoice::FineBore { shift_x_um: 100, shift_y_um: 0 }, "FineBore"),
     ];
     for (choice, word) in others {
-        let p = CycleParams {
-            bottom_z: Some(28.0),
-            ..params(&tool, &hs, choice)
-        };
-        let Err(e) = drill(&p) else {
-            panic!("{choice:?} ran with a chamfer mill")
-        };
+        let p = CycleParams { bottom_z: Some(28.0), ..params(&tool, &hs, choice) };
+        let Err(e) = drill(&p) else { panic!("{choice:?} ran with a chamfer mill") };
         let msg = e.to_string();
-        assert!(
-            msg.contains(&format!(
-                "a chamfer mill only spots: a {word} cycle at (0, 0)"
-            )),
-            "{choice:?}: {msg}"
-        );
+        assert!(msg.contains(&format!("a chamfer mill only spots: a {word} cycle at (0, 0)")), "{choice:?}: {msg}");
     }
 }
 
 #[test]
 fn a_flat_or_ball_tip_and_a_dimple_past_the_cone_are_refused() {
     let hs = hole();
-    let flat = Tool {
-        tip_form: TaperTip::Flat,
-        tip_diameter: 2.0,
-        ..head()
-    };
-    let ball = Tool {
-        tip_form: TaperTip::Ball,
-        corner_r: 1.0,
-        ..head()
-    };
+    let flat = Tool { tip_form: TaperTip::Flat, tip_diameter: 2.0, ..head() };
+    let ball = Tool { tip_form: TaperTip::Ball, corner_r: 1.0, ..head() };
     for (tool, form) in [(flat, "flat"), (ball, "ball")] {
-        let Err(e) = drill(&params(&tool, &hs, CycleChoice::Spot)) else {
-            panic!("a {form} tip spotted")
-        };
-        assert!(
-            e.to_string().contains(&format!(
-                "a chamfer mill with a {form} tip cannot spot the hole at (0, 0)"
-            )),
-            "{e}"
-        );
+        let Err(e) = drill(&params(&tool, &hs, CycleChoice::Spot)) else { panic!("a {form} tip spotted") };
+        assert!(e.to_string().contains(&format!("a chamfer mill with a {form} tip cannot spot the hole at (0, 0)")), "{e}");
     }
     let tool = head();
-    let at_cone = CycleParams {
-        bottom_z: Some(25.0),
-        ..params(&tool, &hs, CycleChoice::Spot)
-    };
-    assert_eq!(
-        one_cycle(&drill(&at_cone).expect("a dimple the cone's length")).1,
-        25.0
-    );
-    let deep = CycleParams {
-        bottom_z: Some(24.0),
-        ..params(&tool, &hs, CycleChoice::Spot)
-    };
-    let Err(e) = drill(&deep) else {
-        panic!("a dimple past the cone ran")
-    };
-    assert!(
-        e.to_string()
-            .contains("is 6 mm deep and the chamfer mill's cone is 5 mm long"),
-        "{e}"
-    );
+    let at_cone = CycleParams { bottom_z: Some(25.0), ..params(&tool, &hs, CycleChoice::Spot) };
+    assert_eq!(one_cycle(&drill(&at_cone).expect("a dimple the cone's length")).1, 25.0);
+    let deep = CycleParams { bottom_z: Some(24.0), ..params(&tool, &hs, CycleChoice::Spot) };
+    let Err(e) = drill(&deep) else { panic!("a dimple past the cone ran") };
+    assert!(e.to_string().contains("is 6 mm deep and the chamfer mill's cone is 5 mm long"), "{e}");
 }
 
 #[test]
@@ -198,25 +128,8 @@ fn a_cross_hole_spots_with_a_chamfer_mill_on_auto() {
         break_through_from: BreakThroughFrom::default(),
     };
     let t = cross_drill(&p).expect("a cross spot");
-    let deepest = t
-        .moves
-        .iter()
-        .map(|m| m.to.x.min(m.from.x))
-        .fold(f64::INFINITY, f64::min);
-    assert_eq!(
-        deepest,
-        15.0 - SPOT_DEPTH,
-        "the dimple, not the hole's floor"
-    );
-    let Err(e) = cross_drill(&CrossParams {
-        cycle: CycleChoice::Peck,
-        ..p
-    }) else {
-        panic!("a cross peck ran")
-    };
-    assert!(
-        e.to_string()
-            .contains("a chamfer mill only spots: a Peck cycle"),
-        "{e}"
-    );
+    let deepest = t.moves.iter().map(|m| m.to.x.min(m.from.x)).fold(f64::INFINITY, f64::min);
+    assert_eq!(deepest, 15.0 - SPOT_DEPTH, "the dimple, not the hole's floor");
+    let Err(e) = cross_drill(&CrossParams { cycle: CycleChoice::Peck, ..p }) else { panic!("a cross peck ran") };
+    assert!(e.to_string().contains("a chamfer mill only spots: a Peck cycle"), "{e}");
 }

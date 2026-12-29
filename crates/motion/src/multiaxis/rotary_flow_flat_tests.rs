@@ -19,10 +19,7 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn ax() -> Axis {
-    Axis {
-        origin: Point3::ZERO,
-        dir: p3(0.0, 0.0, 1.0),
-    }
+    Axis { origin: Point3::ZERO, dir: p3(0.0, 0.0, 1.0) }
 }
 
 /// A closed section about world Z, walled from z 0 to 30.
@@ -30,16 +27,8 @@ fn wall(s: &[(f64, f64)]) -> Vec<Triangle> {
     let mut t = Vec::new();
     for k in 0..s.len() {
         let (a, b) = (s[k], s[(k + 1) % s.len()]);
-        t.push(Triangle::new(
-            p3(a.0, a.1, 0.0),
-            p3(b.0, b.1, 0.0),
-            p3(b.0, b.1, 30.0),
-        ));
-        t.push(Triangle::new(
-            p3(a.0, a.1, 0.0),
-            p3(b.0, b.1, 30.0),
-            p3(a.0, a.1, 30.0),
-        ));
+        t.push(Triangle::new(p3(a.0, a.1, 0.0), p3(b.0, b.1, 0.0), p3(b.0, b.1, 30.0)));
+        t.push(Triangle::new(p3(a.0, a.1, 0.0), p3(b.0, b.1, 30.0), p3(a.0, a.1, 30.0)));
     }
     t
 }
@@ -87,10 +76,7 @@ fn the_stadium_freezes_its_two_flats_on_their_own_normals() {
         for x in [-C, -3.0, 0.0, 7.5, C] {
             let p = tool_axis(&ax(), &b, p3(x, y, 12.0)).unwrap();
             assert_eq!(p, law.pose(&ax(), &b, p3(-C, y, 15.0)).unwrap(), "x {x}");
-            assert!(
-                p[0].abs() < 1e-12 && p[2].abs() < 1e-12 && (p[1] - n).abs() < 1e-12,
-                "{p:?}"
-            );
+            assert!(p[0].abs() < 1e-12 && p[2].abs() < 1e-12 && (p[1] - n).abs() < 1e-12, "{p:?}");
         }
     }
 }
@@ -117,26 +103,15 @@ fn a_flat_facing_minus_e1_is_one_flat_with_one_normal_over_its_length() {
     // azimuth order; the seam join makes them one group, one flat.
     let f = stadium_on_the_seam();
     let b = framed(&f);
-    assert!(
-        (b.e1.y - 1.0).abs() < 1e-12,
-        "the bottom flat faces -e1: {:?}",
-        b.e1
-    );
+    assert!((b.e1.y - 1.0).abs() < 1e-12, "the bottom flat faces -e1: {:?}", b.e1);
     let law = law_of(&f).expect("the stadium has flats");
     assert_eq!(law.flats.len(), 2, "{law:?}");
     let y = Y0 - R_END - R - TOL;
     let want = tool_axis(&ax(), &b, p3(0.0, y, 15.0)).unwrap();
-    assert!(
-        want[0].abs() < 1e-4 && (want[1] + 1.0).abs() < 1e-9 && want[2] == 0.0,
-        "{want:?}"
-    );
+    assert!(want[0].abs() < 1e-4 && (want[1] + 1.0).abs() < 1e-9 && want[2] == 0.0, "{want:?}");
     for x in [0.5 - C, -6.0, -1e-3, 0.0, 1e-3, 6.0, C - 0.5] {
         for z in [R + 1e-3, 15.0, 30.0 - R - 1e-3] {
-            assert_eq!(
-                tool_axis(&ax(), &b, p3(x, y, z)),
-                Some(want),
-                "x {x}, z {z}"
-            );
+            assert_eq!(tool_axis(&ax(), &b, p3(x, y, z)), Some(want), "x {x}, z {z}");
         }
     }
     // One chord from end to end of it holds that pose.
@@ -161,10 +136,7 @@ fn the_law_is_the_radial_bit_for_bit_off_the_zones_and_continuous_through_them()
     for k in 1..=n {
         let p = at(k);
         let turn = (prev[0] * p[1] - prev[1] * p[0]).atan2(prev[0] * p[0] + prev[1] * p[1]);
-        assert!(
-            (-1e-12..=2.0 * std::f64::consts::TAU / n as f64 + 1e-9).contains(&turn),
-            "step {k}: {turn}"
-        );
+        assert!((-1e-12..=2.0 * std::f64::consts::TAU / n as f64 + 1e-9).contains(&turn), "step {k}: {turn}");
         prev = p;
     }
 }
@@ -183,16 +155,10 @@ fn round_and_cornered_bars_freeze_nothing() {
 #[test]
 fn a_lean_or_a_lateral_shift_keeps_the_radial_law() {
     let mut b = basis(&ax()).unwrap();
-    let lean = AxisControl {
-        lead_deg: 5.0,
-        ..AxisControl::default()
-    };
+    let lean = AxisControl { lead_deg: 5.0, ..AxisControl::default() };
     assert_eq!(FlatLaw::of(&stadium(), &ax(), &b, R, TOL, &lean), None);
     b.shift = 1.0;
-    assert_eq!(
-        FlatLaw::of(&stadium(), &ax(), &b, R, TOL, &AxisControl::default()),
-        None
-    );
+    assert_eq!(FlatLaw::of(&stadium(), &ax(), &b, R, TOL, &AxisControl::default()), None);
 }
 
 #[test]
@@ -205,16 +171,8 @@ fn a_frozen_chord_leaves_no_stock_on_its_flat() {
     let b = framed(&stadium());
     let c = AxisControl::default();
     let h = Y0 + R_END + R + TOL;
-    let round = |t: f64| {
-        p3(
-            C + (R_END + R + TOL) * t.cos(),
-            Y0 + (R_END + R + TOL) * t.sin(),
-            12.0,
-        )
-    };
-    let mut centres: Vec<Point3> = (0..=40)
-        .map(|k| round(0.5 * std::f64::consts::PI * k as f64 / 40.0))
-        .collect();
+    let round = |t: f64| p3(C + (R_END + R + TOL) * t.cos(), Y0 + (R_END + R + TOL) * t.sin(), 12.0);
+    let mut centres: Vec<Point3> = (0..=40).map(|k| round(0.5 * std::f64::consts::PI * k as f64 / 40.0)).collect();
     centres.push(p3(-C, h, 12.0));
     let a = ax();
     let mut e = Emitter::new(&a, &b, &c, R, 40.0, 500.0, 100.0);
@@ -247,10 +205,7 @@ fn a_frozen_chord_leaves_no_stock_on_its_flat() {
             held &= a0 == a1;
         }
     }
-    assert!(
-        worst <= TOL + 1e-9,
-        "the ball rides {worst:.4} mm over the flat, past {TOL} mm"
-    );
+    assert!(worst <= TOL + 1e-9, "the ball rides {worst:.4} mm over the flat, past {TOL} mm");
     assert!(worst >= -1e-9, "the ball dips {worst:.6} mm into the flat");
     assert_eq!(flat_moves, 1, "one chord crosses the flat");
     assert!(held, "the flat chord turns the pose");
@@ -260,7 +215,7 @@ fn a_frozen_chord_leaves_no_stock_on_its_flat() {
 fn a_blend_chord_is_split_until_the_guard_proves_its_pose_turn() {
     use crate::machining2d::GenError;
     use crate::multiaxis::rotary_flow_guard::prove_path;
-    use crate::multiaxis::rotary_flow_pass::{PassOut, Walk, boxes_of};
+    use crate::multiaxis::rotary_flow_pass::{boxes_of, PassOut, Walk};
     // The flat y = 19.3 (|x| <= 12.2) and, past its +X end, a 2.5 mm
     // chamfer turned 20 degrees off it: a straight face in the flat's
     // blend zone, too narrow to freeze itself. A chord across it turns
@@ -282,43 +237,22 @@ fn a_blend_chord_is_split_until_the_guard_proves_its_pose_turn() {
     let b = framed(&facets);
     assert!(b.flats.is_some(), "the flat freezes");
     let off = R + TOL;
-    let (a0, a1) = (
-        p3(v0.0 + off * s, v0.1 + off * c, 12.0),
-        p3(v1.0 + off * s, v1.1 + off * c, 12.0),
-    );
+    let (a0, a1) = (p3(v0.0 + off * s, v0.1 + off * c, 12.0), p3(v1.0 + off * s, v1.1 + off * c, 12.0));
     let at = |x: f64| -> Result<Point3, GenError> {
         Ok(p3(a0.x + (a1.x - a0.x) * x, a0.y + (a1.y - a0.y) * x, 12.0))
     };
     let boxes = boxes_of(&facets);
-    let walk = Walk {
-        at: &at,
-        facets: &facets,
-        boxes: &boxes,
-        r: R,
-        tol: TOL,
-        what: "the pin",
-        kind: "the pin",
-    };
-    let mut out = PassOut {
-        centers: vec![a0],
-        depth_capped: false,
-    };
-    walk.framed(&ax(), &b)
-        .flatten(0.0, a0, 1.0, a1, 0, &mut out)
-        .unwrap();
+    let walk = Walk { at: &at, facets: &facets, boxes: &boxes, r: R, tol: TOL, what: "the pin", kind: "the pin" };
+    let mut out = PassOut { centers: vec![a0], depth_capped: false };
+    walk.framed(&ax(), &b).flatten(0.0, a0, 1.0, a1, 0, &mut out).unwrap();
     let a = ax();
     let ctl = AxisControl::default();
     let mut e = Emitter::new(&a, &b, &ctl, R, 40.0, 500.0, 100.0);
     e.open(out.centers[0]).unwrap();
     e.pass(&out.centers).unwrap();
     let path = e.finish(Vec::new()).unwrap();
-    prove_path("the pin", &path, &facets, &boxes, R, 0.25 * TOL)
-        .expect("the guard proves the blend");
-    assert!(
-        out.centers.len() > 2,
-        "the blend chord was not split: {:?}",
-        out.centers
-    );
+    prove_path("the pin", &path, &facets, &boxes, R, 0.25 * TOL).expect("the guard proves the blend");
+    assert!(out.centers.len() > 2, "the blend chord was not split: {:?}", out.centers);
 }
 
 #[test]
@@ -330,10 +264,7 @@ fn the_spiral_never_rides_an_arc_under_a_held_pose() {
     // an indexed A (the #7169 round project read so). They chord.
     let b = framed(&stadium());
     let h = Y0 + R_END + R + TOL;
-    let centres: Vec<Point3> = [-0.3, -0.1, 0.1, 0.3]
-        .iter()
-        .map(|&x| p3(x, h, 12.0))
-        .collect();
+    let centres: Vec<Point3> = [-0.3, -0.1, 0.1, 0.3].iter().map(|&x| p3(x, h, 12.0)).collect();
     let (a, c) = (ax(), AxisControl::default());
     let mut e = Emitter::new(&a, &b, &c, R, 40.0, 500.0, 100.0);
     e.open(centres[0]).unwrap();
@@ -341,19 +272,13 @@ fn the_spiral_never_rides_an_arc_under_a_held_pose() {
     let path = e.finish(Vec::new()).unwrap();
     let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
     assert_eq!(arcs, 0, "{arcs} arc moves under the held pose");
-    assert_eq!(
-        path.moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .count(),
-        3
-    );
+    assert_eq!(path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count(), 3);
 }
 
 #[test]
 fn a_bowed_flow_line_on_a_flat_keeps_its_chords_within_tol_of_it() {
     use crate::machining2d::GenError;
-    use crate::multiaxis::rotary_flow_pass::{PassOut, Walk, boxes_of};
+    use crate::multiaxis::rotary_flow_pass::{boxes_of, PassOut, Walk};
     // A flow line across the top flat that bows 0.5 mm along the axis:
     // every station on the flat's frozen span, so the walk's deviation
     // reads the distance off the chord and the join may merge its runs,
@@ -362,27 +287,12 @@ fn a_bowed_flow_line_on_a_flat_keeps_its_chords_within_tol_of_it() {
     let b = framed(&facets);
     let h = Y0 + R_END + R + TOL;
     let at = |u: f64| -> Result<Point3, GenError> {
-        Ok(p3(
-            -C + 1.0 + (2.0 * C - 2.0) * u,
-            h,
-            15.0 + 0.5 * (std::f64::consts::PI * u).sin(),
-        ))
+        Ok(p3(-C + 1.0 + (2.0 * C - 2.0) * u, h, 15.0 + 0.5 * (std::f64::consts::PI * u).sin()))
     };
     let boxes = boxes_of(&facets);
-    let walk = Walk {
-        at: &at,
-        facets: &facets,
-        boxes: &boxes,
-        r: R,
-        tol: TOL,
-        what: "the pin",
-        kind: "the pin",
-    };
+    let walk = Walk { at: &at, facets: &facets, boxes: &boxes, r: R, tol: TOL, what: "the pin", kind: "the pin" };
     let (p0, p1) = (at(0.0).unwrap(), at(1.0).unwrap());
-    let mut out = PassOut {
-        centers: vec![p0],
-        depth_capped: false,
-    };
+    let mut out = PassOut { centers: vec![p0], depth_capped: false };
     let a = ax();
     let framed = walk.framed(&a, &b);
     framed.flatten(0.0, p0, 1.0, p1, 0, &mut out).unwrap();
@@ -391,16 +301,10 @@ fn a_bowed_flow_line_on_a_flat_keeps_its_chords_within_tol_of_it() {
     let worst = (0..=400)
         .map(|k| {
             let q = at(k as f64 / 400.0).unwrap();
-            c.windows(2)
-                .map(|w| crate::multiaxis::rotary_flow_frame::seg_off(w[0], w[1], q))
-                .fold(f64::INFINITY, f64::min)
+            c.windows(2).map(|w| crate::multiaxis::rotary_flow_frame::seg_off(w[0], w[1], q)).fold(f64::INFINITY, f64::min)
         })
         .fold(0.0, f64::max);
-    assert!(
-        worst <= 1.5 * TOL,
-        "the chords stand {worst:.4} mm off the bowed flow line over {} stations",
-        c.len()
-    );
+    assert!(worst <= 1.5 * TOL, "the chords stand {worst:.4} mm off the bowed flow line over {} stations", c.len());
 }
 
 /// A closed section walled from `z0` to `z1` (no end caps).
@@ -408,26 +312,15 @@ fn band(s: &[(f64, f64)], z0: f64, z1: f64) -> Vec<Triangle> {
     let mut t = Vec::new();
     for k in 0..s.len() {
         let (a, b) = (s[k], s[(k + 1) % s.len()]);
-        t.push(Triangle::new(
-            p3(a.0, a.1, z0),
-            p3(b.0, b.1, z0),
-            p3(b.0, b.1, z1),
-        ));
-        t.push(Triangle::new(
-            p3(a.0, a.1, z0),
-            p3(b.0, b.1, z1),
-            p3(a.0, a.1, z1),
-        ));
+        t.push(Triangle::new(p3(a.0, a.1, z0), p3(b.0, b.1, z0), p3(b.0, b.1, z1)));
+        t.push(Triangle::new(p3(a.0, a.1, z0), p3(b.0, b.1, z1), p3(a.0, a.1, z1)));
     }
     t
 }
 
 /// Circle points of radius 15, counter-clockwise from azimuth `t0` to `t1`.
 fn arc15(t0: f64, t1: f64) -> Vec<(f64, f64)> {
-    (0..=120)
-        .map(|k| t0 + (t1 - t0) * k as f64 / 120.0)
-        .map(|t| (15.0 * t.cos(), 15.0 * t.sin()))
-        .collect()
+    (0..=120).map(|k| t0 + (t1 - t0) * k as f64 / 120.0).map(|t| (15.0 * t.cos(), 15.0 * t.sin())).collect()
 }
 
 /// A round bar of radius 15 (z 0 to 30) whose middle third (z 10 to 20)
@@ -443,10 +336,7 @@ fn partial(mid: &[Vec<(f64, f64)>]) -> Vec<Triangle> {
 #[test]
 fn a_flat_over_part_of_the_bar_leaves_the_round_sections_on_the_radial() {
     let xc = (225.0f64 - 121.0).sqrt();
-    let d = arc15(
-        11.0f64.atan2(-xc),
-        11.0f64.atan2(xc) + std::f64::consts::TAU,
-    );
+    let d = arc15(11.0f64.atan2(-xc), 11.0f64.atan2(xc) + std::f64::consts::TAU);
     let facets = partial(&[d]);
     let law = law_of(&facets).expect("the D flat freezes");
     assert_eq!(law.flats.len(), 1, "{law:?}");
@@ -455,18 +345,11 @@ fn a_flat_over_part_of_the_bar_leaves_the_round_sections_on_the_radial() {
         for k in 0..3600 {
             let t = std::f64::consts::TAU * k as f64 / 3600.0;
             let w = p3(18.2 * t.cos(), 18.2 * t.sin(), z);
-            assert_eq!(
-                tool_axis(&ax(), &b, w),
-                station_radial(&ax(), &b, w),
-                "z {z}, azimuth {t}"
-            );
+            assert_eq!(tool_axis(&ax(), &b, w), station_radial(&ax(), &b, w), "z {z}, azimuth {t}");
         }
     }
     let held = tool_axis(&ax(), &b, p3(2.0, 11.0 + R + TOL, 15.0)).unwrap();
-    assert!(
-        held[0].abs() < 1e-12 && (held[1] - 1.0).abs() < 1e-12,
-        "over the flat: {held:?}"
-    );
+    assert!(held[0].abs() < 1e-12 && (held[1] - 1.0).abs() < 1e-12, "over the flat: {held:?}");
 }
 
 #[test]

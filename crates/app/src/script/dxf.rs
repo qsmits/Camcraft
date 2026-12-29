@@ -5,7 +5,7 @@
 //!
 //! Provenance: our own verb over this repo's `ImportDxf` command.
 
-use super::{Env, arg_str, fnum, only_keys};
+use super::{arg_str, fnum, only_keys, Env};
 
 use crate::commands::{DxfOptions, ImportDxf, ImportSvg};
 use crate::sketch;
@@ -13,7 +13,7 @@ use crate::units::Unit;
 use camcraft_geometry::drawing;
 
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 /// The unit word of a DXF unit: `mm`, `in`, else its lower-case name.
@@ -32,9 +32,7 @@ pub(crate) fn profile_view(world: &World, name: &str) -> Option<Value> {
     let units = data.units();
     let chains = data.chains();
     let skipped = data.skipped_total();
-    let (x, y, angle) = crate::model::transform_of(world, &entity)
-        .and_then(sketch::face_placement)
-        .unwrap_or_default();
+    let (x, y, angle) = crate::model::transform_of(world, &entity).and_then(sketch::face_placement).unwrap_or_default();
     let pose = sketch::world_pose(world, &entity);
     let warning = sketch::off_stock_warning(world, name);
     let stated = match units.stated {
@@ -78,8 +76,7 @@ pub(crate) fn profile_view(world: &World, name: &str) -> Option<Value> {
 /// skipped entities.
 pub(crate) fn v_import_dxf(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let (path, setup, options) = import_args(&args, "importDxf", "a DXF path")?;
-    let cmd = ImportDxf::new(env.session.world(), setup.as_deref(), &path, &options)
-        .map_err(|e| e.to_string())?;
+    let cmd = ImportDxf::new(env.session.world(), setup.as_deref(), &path, &options).map_err(|e| e.to_string())?;
     let name = cmd.name().to_owned();
     env.session.execute(cmd);
     placed(env, &name, "DXF")
@@ -91,25 +88,17 @@ pub(crate) fn v_import_dxf(env: &mut Env, args: Vec<Value>) -> Result<Value, Str
 /// without it, and a file that states its size refuses it. One undo step.
 pub(crate) fn v_import_svg(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
     let (path, setup, options) = import_args(&args, "importSvg", "an SVG path")?;
-    let cmd = ImportSvg::new(env.session.world(), setup.as_deref(), &path, &options)
-        .map_err(|e| e.to_string())?;
+    let cmd = ImportSvg::new(env.session.world(), setup.as_deref(), &path, &options).map_err(|e| e.to_string())?;
     let name = cmd.name().to_owned();
     env.session.execute(cmd);
     placed(env, &name, "SVG")
 }
 
 /// The path, the setup and the options of an import verb.
-fn import_args(
-    args: &[Value],
-    verb: &str,
-    what: &str,
-) -> Result<(PathBuf, Option<String>, DxfOptions), String> {
+fn import_args(args: &[Value], verb: &str, what: &str) -> Result<(PathBuf, Option<String>, DxfOptions), String> {
     let path = PathBuf::from(arg_str(args, 0, what)?);
     if args.len() > 2 {
-        return Err(format!(
-            "{verb} takes a path and one options object, got {} arguments",
-            args.len()
-        ));
+        return Err(format!("{verb} takes a path and one options object, got {} arguments", args.len()));
     }
     let given = match args.get(1) {
         None | Some(Value::Null) => Default::default(),
@@ -124,28 +113,13 @@ fn import_args(
         None => None,
         Some("mm") => Some(Unit::Millimeters),
         Some("in") => Some(Unit::Inches),
-        Some(other) => {
-            return Err(format!(
-                "\"units\" must be \"mm\" or \"in\", not \"{other}\""
-            ));
-        }
+        Some(other) => return Err(format!("\"units\" must be \"mm\" or \"in\", not \"{other}\"")),
     };
     let join_tolerance = match given.get("join_tol") {
         None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_f64()
-                .ok_or_else(|| format!("\"join_tol\" must be a number in mm, got {v}"))?,
-        ),
+        Some(v) => Some(v.as_f64().ok_or_else(|| format!("\"join_tol\" must be a number in mm, got {v}"))?),
     };
-    Ok((
-        path,
-        text("setup")?,
-        DxfOptions {
-            units,
-            join_tolerance,
-            name: text("name")?,
-        },
-    ))
+    Ok((path, text("setup")?, DxfOptions { units, join_tolerance, name: text("name")? }))
 }
 
 /// Append the profile's off-stock warning to an import summary string, if present.
@@ -158,16 +132,11 @@ pub(crate) fn append_warning_summary(mut summary: String, view: &Value) -> Strin
 
 /// The view of a profile that just landed, with its one-line summary.
 fn placed(env: &Env, name: &str, kind: &str) -> Result<Value, String> {
-    let mut out = profile_view(env.session.world(), name)
-        .ok_or_else(|| format!("the {kind} profile '{name}' did not land"))?;
+    let mut out = profile_view(env.session.world(), name).ok_or_else(|| format!("the {kind} profile '{name}' did not land"))?;
     let used = out["units"]["used"].as_str().unwrap_or_default().to_owned();
     let summary = format!(
         "'{name}' placed on the stock top: {} primitives read in {used}, {} closed and {} open chains, {} rejected, {} entities skipped",
-        out["primitives"],
-        out["chains"]["closed"],
-        out["chains"]["open"],
-        out["chains"]["rejected"],
-        out["skipped_total"],
+        out["primitives"], out["chains"]["closed"], out["chains"]["open"], out["chains"]["rejected"], out["skipped_total"],
     );
     out["summary"] = json!(append_warning_summary(summary, &out));
     Ok(out)

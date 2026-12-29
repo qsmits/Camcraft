@@ -36,13 +36,11 @@ use crate::verdict::{Gap, Note, Refusal, Stage, Verdict};
 use crate::{Bounds, MaterialSide, PlannerEngine, Point2, Selection, ToolShape, WorkPlane, region};
 
 /// Refusal reason: the recipe was asked on the old planner.
-pub const RECIPE_PLANNER_OLD: &str =
-    "the kernel recipe of 2D Pocket runs only on the new planner; the old planner is the default";
+pub const RECIPE_PLANNER_OLD: &str = "the kernel recipe of 2D Pocket runs only on the new planner; the old planner is the default";
 /// Refusal reason: 2D Offset has no kernel stage that fits.
 pub const RECIPE_OFFSET2D_NO_STAGE: &str = "2D Offset has no kernel stage yet: the offset rings guide clears a pocket from a helix opening and has no offset count and no open contour; no stage makes the offset curves of 2D Offset";
 /// Refusal reason: the entry is not a helix centred on S.
-pub const RECIPE_ENTRY_OFF_SEED: &str =
-    "the entry of the pocket recipe is not a helix centred on the entry point of the pocket";
+pub const RECIPE_ENTRY_OFF_SEED: &str = "the entry of the pocket recipe is not a helix centred on the entry point of the pocket";
 /// Refusal reason: a first cut, a swept region or a stock of the pocket recipe could not be built.
 pub const RECIPE_GEOMETRY: &str = "the geometry of the pocket recipe failed (the first cut, the swept region or the cleared stock)";
 /// Refusal reason: more cuts than the recipe reads one by one.
@@ -133,9 +131,7 @@ pub struct PocketPlan {
 /// (5) and, for the rings, the finish (7) and the fit (8) of each lead and lap.
 pub fn pocket_recipe(rc: &PocketRecipe<'_>) -> Result<Verdict<PocketPlan>, PocketRefusal> {
     if rc.engine != PlannerEngine::New {
-        return Err(Refusal::new(Stage::Recipe, RECIPE_PLANNER_OLD)
-            .fix("set CAMCRAFT_PLANNER=new to run the kernel recipe")
-            .into());
+        return Err(Refusal::new(Stage::Recipe, RECIPE_PLANNER_OLD).fix("set CAMCRAFT_PLANNER=new to run the kernel recipe").into());
     }
     let (rings, pick) = match rc.kind {
         PocketKind::Waterline | PocketKind::OffsetRings => (true, None),
@@ -143,119 +139,47 @@ pub fn pocket_recipe(rc: &PocketRecipe<'_>) -> Result<Verdict<PocketPlan>, Pocke
         PocketKind::Auto(Picked::Waterline) => (true, None),
         PocketKind::Auto(Picked::Zigzag { angle_deg }) => (false, Some(angle_deg)),
         PocketKind::Offset2d => {
-            return Err(Refusal::new(Stage::Recipe, RECIPE_OFFSET2D_NO_STAGE)
-                .fix("use the offset rings of 2D Pocket, or wait for the offset stage")
-                .into());
+            return Err(Refusal::new(Stage::Recipe, RECIPE_OFFSET2D_NO_STAGE).fix("use the offset rings of 2D Pocket, or wait for the offset stage").into());
         }
     };
     if rc.step > 2.0 * rc.tool.radius() {
-        return Err(Refusal::new(Stage::Recipe, STEP_ABOVE_DIAMETER)
-            .fix("use a stepover of the tool diameter or less")
-            .into());
+        return Err(Refusal::new(Stage::Recipe, STEP_ABOVE_DIAMETER).fix("use a stepover of the tool diameter or less").into());
     }
     let limit_in = LimitInput::new(rc.step, rc.tol)?;
     let l = rc.leads;
-    let finish_in = FinishInput::new(
-        rc.leave,
-        rc.tol,
-        l.lead_in,
-        LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)?,
-        l.overlap,
-    )?;
-    let clearing = region(
-        rc.selection,
-        MaterialSide::Inside,
-        rc.bounds,
-        rc.plane,
-        rc.tool,
-        rc.leave,
-    )?;
-    let laps = region(
-        rc.selection,
-        MaterialSide::Inside,
-        rc.bounds,
-        rc.plane,
-        rc.tool,
-        0.0,
-    )?;
+    let finish_in = FinishInput::new(rc.leave, rc.tol, l.lead_in, LeadOut::new(l.out_radius, LEAD_OUT_SWEEP, l.lift)?, l.overlap)?;
+    let clearing = region(rc.selection, MaterialSide::Inside, rc.bounds, rc.plane, rc.tool, rc.leave)?;
+    let laps = region(rc.selection, MaterialSide::Inside, rc.bounds, rc.plane, rc.tool, 0.0)?;
     let s = seed(&clearing, rc.entry)?;
     let mut c = Carry::default();
     if let PocketKind::Auto(p) = rc.kind {
-        let named = if matches!(p, Picked::Waterline) {
-            "Waterline (offset rings)"
-        } else {
-            "Zigzag (zigzag rows)"
-        };
-        c.note(Note::new(
-            Stage::Recipe,
-            format!("Auto resolved to {named}"),
-        )?);
+        let named = if matches!(p, Picked::Waterline) { "Waterline (offset rings)" } else { "Zigzag (zigzag rows)" };
+        c.note(Note::new(Stage::Recipe, format!("Auto resolved to {named}"))?);
     }
     let opening = Opening::new(s.at(), s.helix_radius())?;
     let (fill, cuts) = if rings {
-        let g = c.take(
-            Stage::Guide,
-            rings_limit(&clearing, &opening, &RingsInput::new(rc.step, rc.tol)?)?,
-        )?;
+        let g = c.take(Stage::Guide, rings_limit(&clearing, &opening, &RingsInput::new(rc.step, rc.tol)?)?)?;
         let cuts = g.cuts();
         (Fill::Rings(g), cuts)
     } else {
         let angle = pick.unwrap_or(0.0);
-        let g = c.take(
-            Stage::Guide,
-            rows_limit(
-                &clearing,
-                &opening,
-                &RowsInput::new(rc.step, rc.tol, angle)?,
-            )?,
-        )?;
+        let g = c.take(Stage::Guide, rows_limit(&clearing, &opening, &RowsInput::new(rc.step, rc.tol, angle)?)?)?;
         let cuts = g.cuts();
         (Fill::Rows(g), cuts)
     };
     if cuts.len() > MAX_CUTS {
-        return Err(Refusal::new(Stage::Recipe, RECIPE_TOO_MANY_CUTS)
-            .fix("use a larger step")
-            .into());
+        return Err(Refusal::new(Stage::Recipe, RECIPE_TOO_MANY_CUTS).fix("use a larger step").into());
     }
-    let entry = c.take(
-        Stage::Entry,
-        rc.entry_stage.entry(
-            &entry_cut(&s, rc.start)?,
-            &clearing,
-            &crate::Region::empty(),
-            rc.entry,
-        )?,
-    )?;
+    let entry = c.take(Stage::Entry, rc.entry_stage.entry(&entry_cut(&s, rc.start)?, &clearing, &crate::Region::empty(), rc.entry)?)?;
     chain::centred(&entry, s.at())?;
     let ToolShape::Disc(d) = rc.tool;
     let reach = rc.tool.radius() - d.corner_radius();
-    let bored = Bored {
-        stock: rc.stock,
-        at: s.at(),
-        radius: s.helix_radius() + reach,
-    };
-    let load = load_cuts(
-        &clearing,
-        &bored,
-        &limit_in,
-        &cuts,
-        reach,
-        matches!(fill, Fill::Rows(_)),
-        &mut c,
-    )?;
-    let hops = link_all(
-        &clearing,
-        &flat_circle(&s, rc.start)?,
-        &fill,
-        rc.link,
-        &mut c,
-    )?;
+    let bored = Bored { stock: rc.stock, at: s.at(), radius: s.helix_radius() + reach };
+    let load = load_cuts(&clearing, &bored, &limit_in, &cuts, reach, matches!(fill, Fill::Rows(_)), &mut c)?;
+    let hops = link_all(&clearing, &flat_circle(&s, rc.start)?, &fill, rc.link, &mut c)?;
     let (finish_out, arcs) = match &fill {
         Fill::Rings(g) => {
-            let fin = c.take(
-                Stage::Finish,
-                finish(&laps, &swept_of_rings(g)?, &cuts, &[], &finish_in)?,
-            )?;
+            let fin = c.take(Stage::Finish, finish(&laps, &swept_of_rings(g)?, &cuts, &[], &finish_in)?)?;
             let arcs = chain::fit_laps(&fin, &mut c)?;
             (Some(fin), arcs)
         }
@@ -265,31 +189,15 @@ pub fn pocket_recipe(rc: &PocketRecipe<'_>) -> Result<Verdict<PocketPlan>, Pocke
             (None, Vec::new())
         }
     };
-    c.close(PocketPlan {
-        seed: s,
-        fill,
-        entry,
-        load,
-        hops,
-        finish: finish_out,
-        arcs,
-    })
+    c.close(PocketPlan { seed: s, fill, entry, load, hops, finish: finish_out, arcs })
 }
 
 /// The lap band of the zigzag rows as a gap: the area of the tool-centre
 /// area at leave 0 that the area at the leave does not hold. Refused
 /// ([`RECIPE_ROWS_NO_FINISH`]) when the band is empty.
-fn band(
-    clearing: &crate::KernelRegion,
-    laps: &crate::KernelRegion,
-    at: Point2,
-) -> Result<Gap, Refusal> {
+fn band(clearing: &crate::KernelRegion, laps: &crate::KernelRegion, at: Point2) -> Result<Gap, Refusal> {
     let area = |r: &crate::KernelRegion| r.planar().map(|p| p.center().area());
     let bad = || Refusal::new(Stage::Recipe, RECIPE_GEOMETRY);
     let a = area(laps).ok_or_else(bad)? - area(clearing).ok_or_else(bad)?;
-    Gap::new(a, at).map_err(|_| {
-        Refusal::new(Stage::Finish, RECIPE_ROWS_NO_FINISH)
-            .at(at)
-            .fix("set a leave above 0, or wait for the closing ring of the rows")
-    })
+    Gap::new(a, at).map_err(|_| Refusal::new(Stage::Finish, RECIPE_ROWS_NO_FINISH).at(at).fix("set a leave above 0, or wait for the closing ring of the rows"))
 }

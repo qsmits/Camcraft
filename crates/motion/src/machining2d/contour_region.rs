@@ -90,11 +90,7 @@ pub fn contour_on_picked(
 /// rings were picked (the #1927 law applies).
 pub(super) type PartRef<'a> = (&'a [Triangle], &'a [std::ops::Range<usize>], bool);
 
-fn contour_impl(
-    region: &Region,
-    p: &ContourParams,
-    part: Option<PartRef<'_>>,
-) -> Result<Toolpath, GenError> {
+fn contour_impl(region: &Region, p: &ContourParams, part: Option<PartRef<'_>>) -> Result<Toolpath, GenError> {
     p.validate()?;
     // Control-side compensation (M13.11): its parameter door first.
     contour_comp::door(p)?;
@@ -129,26 +125,10 @@ pub(super) fn plan_ring_band(
     // a flat region; against a part, each ring down to its own floor.
     let lad = match part {
         None => Ladder::uniform(&flat, band.loops.len()),
-        Some((f, bodies, true)) => ladder_picked(
-            &band.plan,
-            f,
-            bodies,
-            &flat,
-            p.top_z,
-            r,
-            floor_leave,
-            &mut lead_notes,
-        )?,
-        Some((f, bodies, false)) => ladder(
-            &band.plan,
-            f,
-            bodies,
-            &flat,
-            p.top_z,
-            r,
-            floor_leave,
-            &mut lead_notes,
-        )?,
+        Some((f, bodies, true)) => {
+            ladder_picked(&band.plan, f, bodies, &flat, p.top_z, r, floor_leave, &mut lead_notes)?
+        }
+        Some((f, bodies, false)) => ladder(&band.plan, f, bodies, &flat, p.top_z, r, floor_leave, &mut lead_notes)?,
     };
     // A picked ring on the wrong side is refused by its own name first
     // (#1927), also when it was the only ring (#2004: with no air level
@@ -168,37 +148,15 @@ pub(super) fn plan_ring_band(
             lead_notes.join("; ")
         )));
     }
-    Ok((
-        Planned {
-            band,
-            lad,
-            pick,
-            exit,
-        },
-        lead_notes,
-    ))
+    Ok((Planned { band, lad, pick, exit }, lead_notes))
 }
 
 /// The emit half of [`contour_impl`]: one planned band, alone on its path.
-pub(super) fn emit_planned(
-    pl: &Planned,
-    p: &ContourParams,
-    mut lead_notes: Vec<String>,
-) -> Result<Toolpath, GenError> {
+pub(super) fn emit_planned(pl: &Planned, p: &ContourParams, mut lead_notes: Vec<String>) -> Result<Toolpath, GenError> {
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let mut said = Said::default();
     let mut tally = FilletTally::default();
     super::contour_tab_at::check(std::slice::from_ref(pl), p)?; // #7882: every stated tab holds, or none is cut
-    emit_band(
-        &mut b,
-        &pl.band,
-        p,
-        &pl.lad,
-        pl.pick,
-        pl.exit,
-        &mut said,
-        &mut lead_notes,
-        &mut tally,
-    )?;
+    emit_band(&mut b, &pl.band, p, &pl.lad, pl.pick, pl.exit, &mut said, &mut lead_notes, &mut tally)?;
     finish_contour(b, lead_notes, &tally, p)
 }

@@ -86,11 +86,7 @@ impl Vars for Ctl<'_> {
                 let k = (n - 5221) as usize;
                 Ok(self.offsets[k / 20][k % 20])
             }
-            _ => self
-                .vars
-                .get(&n)
-                .copied()
-                .ok_or_else(|| format!("read of vacant #{n}")),
+            _ => self.vars.get(&n).copied().ok_or_else(|| format!("read of vacant #{n}")),
         }
     }
 }
@@ -99,12 +95,7 @@ impl Vars for Ctl<'_> {
 /// controller machine coordinates), axes `flip` inverted, and the part
 /// `material(p)` true at physical tip points `p` inside it. `Err` is a
 /// block this reader does not model.
-pub fn run(
-    program: &str,
-    flip: [bool; 3],
-    offsets: [Pt; 6],
-    material: &dyn Fn(Pt) -> bool,
-) -> Result<Run, String> {
+pub fn run(program: &str, flip: [bool; 3], offsets: [Pt; 6], material: &dyn Fn(Pt) -> bool) -> Result<Run, String> {
     let s = |on: bool| if on { -1.0 } else { 1.0 };
     let mut c = Ctl {
         sign: [s(flip[0]), s(flip[1]), s(flip[2])],
@@ -128,10 +119,7 @@ pub fn run(
         }
         let n = pc + 1;
         pc += 1;
-        match c
-            .line(line, n)
-            .map_err(|e| format!("line {n} {line:?}: {e}"))?
-        {
+        match c.line(line, n).map_err(|e| format!("line {n} {line:?}: {e}"))? {
             Flow::Next => {}
             Flow::Goto(label) => {
                 pc = lines
@@ -142,22 +130,10 @@ pub fn run(
                     })
                     .ok_or_else(|| format!("line {n}: GOTO {label} names no block"))?;
             }
-            Flow::Stop(stop) => {
-                return Ok(Run {
-                    stop,
-                    offsets: c.offsets,
-                    trips: c.trips,
-                    vars: c.vars,
-                });
-            }
+            Flow::Stop(stop) => return Ok(Run { stop, offsets: c.offsets, trips: c.trips, vars: c.vars }),
         }
     }
-    Ok(Run {
-        stop: Stop::End,
-        offsets: c.offsets,
-        trips: c.trips,
-        vars: c.vars,
-    })
+    Ok(Run { stop: Stop::End, offsets: c.offsets, trips: c.trips, vars: c.vars })
 }
 
 enum Flow {
@@ -198,11 +174,7 @@ impl Ctl<'_> {
             cur.want("]")?;
             if cur.kw("GOTO") {
                 let to = cur.num()?;
-                return Ok(if yes {
-                    Flow::Goto(to as u32)
-                } else {
-                    Flow::Next
-                });
+                return Ok(if yes { Flow::Goto(to as u32) } else { Flow::Next });
             }
             cur.want("THEN")?;
             if !yes {
@@ -242,9 +214,7 @@ impl Ctl<'_> {
     fn block(&mut self, cur: &mut Cursor, n: usize) -> Result<Flow, String> {
         let mut words: Vec<(char, f64)> = Vec::new();
         while !cur.done() {
-            let l = cur
-                .letter()
-                .ok_or_else(|| format!("expected an address at {:?}", cur.rest()))?;
+            let l = cur.letter().ok_or_else(|| format!("expected an address at {:?}", cur.rest()))?;
             words.push((l, cur.unary(self)?));
         }
         let get = |l: char| words.iter().find(|(c, _)| *c == l).map(|(_, v)| *v);
@@ -283,11 +253,7 @@ impl Ctl<'_> {
             let slot = p as usize - 1;
             for (a, l) in ['X', 'Y', 'Z'].into_iter().enumerate() {
                 if let Some(v) = get(l) {
-                    self.offsets[slot][a] = if self.abs {
-                        v
-                    } else {
-                        self.offsets[slot][a] + v
-                    };
+                    self.offsets[slot][a] = if self.abs { v } else { self.offsets[slot][a] + v };
                 }
             }
             return Ok(Flow::Next);
@@ -305,14 +271,8 @@ impl Ctl<'_> {
         // first traverse's stated height): X/Y stay unknown - away from
         // the part, as after a reference return - and Z is known.
         // #5201: G53 states machine coordinates - no work offset.
-        let base: Pt = if mach {
-            [0.0; 3]
-        } else {
-            self.offsets[self.active]
-        };
-        if let (None, None, Some(z), None, true, false) =
-            (given[0], given[1], given[2], self.pos, self.abs, skip)
-        {
+        let base: Pt = if mach { [0.0; 3] } else { self.offsets[self.active] };
+        if let (None, None, Some(z), None, true, false) = (given[0], given[1], given[2], self.pos, self.abs, skip) {
             self.z_only = Some(base[2] + z);
             return Ok(Flow::Next);
         }
@@ -322,9 +282,7 @@ impl Ctl<'_> {
                 (Some(v), _, true) => base[a] + v,
                 (Some(v), Some(p), false) => p[a] + v,
                 (None, Some(p), _) => p[a],
-                (None, None, _) if a == 2 && self.z_only.is_some() => {
-                    self.z_only.unwrap_or_default()
-                }
+                (None, None, _) if a == 2 && self.z_only.is_some() => self.z_only.unwrap_or_default(),
                 _ => return Err("a move from an unknown position".into()),
             };
         }
@@ -362,9 +320,7 @@ impl Ctl<'_> {
             return (self.material)(p).then_some(p);
         };
         let n = Self::samples(a, to);
-        (1..=n)
-            .map(|k| self.phys(Self::lerp(a, to, k as f64 / n as f64)))
-            .find(|p| (self.material)(*p))
+        (1..=n).map(|k| self.phys(Self::lerp(a, to, k as f64 / n as f64))).find(|p| (self.material)(*p))
     }
 
     /// A G31 from `a` toward `b`: the controller position where the

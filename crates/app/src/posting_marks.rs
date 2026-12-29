@@ -14,9 +14,9 @@
 
 use std::collections::BTreeMap;
 
+use camcraft_geometry::nesting::cut_order::CutPhase;
 use crate::model;
 use crate::operation::OpParams;
-use camcraft_geometry::nesting::cut_order::CutPhase;
 use flecs_ecs::prelude::*;
 
 /// The sheet phase of an operation: a Center Punch marks, a Plasma
@@ -46,12 +46,8 @@ pub fn mark_clause(world: &World) -> MarkClause {
     // The latest phase seen in each setup, and the operation that set it.
     let mut seen: BTreeMap<Option<String>, (CutPhase, String)> = BTreeMap::new();
     for (name, e) in crate::setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
-        let Some(phase) = phase_of(&op.params).filter(|_| !op.suppressed) else {
-            continue;
-        };
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        let Some(phase) = phase_of(&op.params).filter(|_| !op.suppressed) else { continue };
         if phase == CutPhase::Marking {
             out.judged.push(name.clone());
             if let Some((_, cut)) = seen.get(&op.setup).filter(|(p, _)| *p > CutPhase::Marking) {
@@ -60,20 +56,11 @@ pub fn mark_clause(world: &World) -> MarkClause {
                 ));
             }
             match model::toolpath_of(world, &e) {
-                None => out.problems.push(format!(
-                    "{name}: the center punch has no toolpath to post - generate it first"
-                )),
+                None => out.problems.push(format!("{name}: the center punch has no toolpath to post - generate it first")),
                 Some(cache) => {
-                    let marks = cache
-                        .path
-                        .plasma
-                        .as_ref()
-                        .filter(|p| p.is_sane(&cache.path.moves))
-                        .and_then(|p| p.marks.as_ref());
+                    let marks = cache.path.plasma.as_ref().filter(|p| p.is_sane(&cache.path.moves)).and_then(|p| p.marks.as_ref());
                     if marks.is_none_or(|m| m.at.is_empty()) {
-                        out.problems.push(format!(
-                            "{name}: the center punch path carries no mark record - regenerate it"
-                        ));
+                        out.problems.push(format!("{name}: the center punch path carries no mark record - regenerate it"));
                     }
                 }
             }

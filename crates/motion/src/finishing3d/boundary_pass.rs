@@ -51,7 +51,7 @@ use super::finish_seam::parallel_direction;
 use super::gaplink::straight_ok;
 use super::grid::SupSet;
 use super::march::{emit_runs, march_curve, push_run_pt};
-use super::params::{Finish3DParams, FinishPattern, validate};
+use super::params::{validate, Finish3DParams, FinishPattern};
 use super::raster::{parallel_angle_refusal, raster_pass_seamed, rings_and_tail};
 use super::raster_bridge::bridge_line;
 use super::raster_seam::RasterSeam;
@@ -102,22 +102,8 @@ pub fn parallel_with_boundary_plan(
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let dir = parallel_direction(direction_angle);
     let seam = RasterSeam::default();
-    let ask = Ask {
-        feed: boundary_feed,
-        plan: RefCell::new(None),
-    };
-    let ends = raster_pass_seamed(
-        &mut b,
-        p,
-        r,
-        &sups,
-        dir,
-        false,
-        p.tolerance,
-        &seam,
-        Some(&ask),
-        None,
-    )?;
+    let ask = Ask { feed: boundary_feed, plan: RefCell::new(None) };
+    let ends = raster_pass_seamed(&mut b, p, r, &sups, dir, false, p.tolerance, &seam, Some(&ask), None)?;
     // No raster line was cut (an all-steep model): the rings alone would
     // run, without the pass that the user asked for.
     let Some(plan) = ask.plan.into_inner().filter(|_| ends.is_some()) else {
@@ -155,21 +141,11 @@ impl Frame {
     /// The frame of the shallow supports, or `None` when no support is
     /// shallow (an all-steep model: the rings alone carry it).
     pub(super) fn of(sups: &SupSet, (ux, uy): (f64, f64)) -> Option<Self> {
-        let (mut umin, mut umax, mut vmin, mut vmax) = (
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-        );
+        let (mut umin, mut umax, mut vmin, mut vmax) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
         let mut mz_min = 1.0f64;
         let (vx, vy) = (-uy, ux);
         for s in sups.iter().filter(|s| s.shallow) {
-            for (px, py) in [
-                (s.xmin, s.ymin),
-                (s.xmax, s.ymin),
-                (s.xmax, s.ymax),
-                (s.xmin, s.ymax),
-            ] {
+            for (px, py) in [(s.xmin, s.ymin), (s.xmax, s.ymin), (s.xmax, s.ymax), (s.xmin, s.ymax)] {
                 umin = umin.min(px * ux + py * uy);
                 umax = umax.max(px * ux + py * uy);
                 vmin = vmin.min(px * vx + py * vy);
@@ -177,12 +153,7 @@ impl Frame {
             }
             mz_min = mz_min.min(s.m.z);
         }
-        (umin <= umax).then_some(Self {
-            u: (umin, umax),
-            v: (vmin, vmax),
-            mz_min,
-            dir: (ux, uy),
-        })
+        (umin <= umax).then_some(Self { u: (umin, umax), v: (vmin, vmax), mz_min, dir: (ux, uy) })
     }
 
     /// The XY point at `u = t`, `v = v`.
@@ -203,24 +174,12 @@ impl Frame {
     /// ground, where a march finds nothing to stand on - the cut lines
     /// say where the ground is.
     fn corners_of(&self, lines: &[Vec<Run>]) -> Option<[Point2; 4]> {
-        let (mut u0, mut u1, mut v0, mut v1) = (
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-        );
+        let (mut u0, mut u1, mut v0, mut v1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
         for &(q, _) in lines.iter().flatten().flatten() {
             let (u, v) = self.uv(q);
             (u0, u1, v0, v1) = (u0.min(u), u1.max(u), v0.min(v), v1.max(v));
         }
-        (u0 <= u1 && v0 <= v1).then(|| {
-            [
-                self.at(u0, v0),
-                self.at(u1, v0),
-                self.at(u1, v1),
-                self.at(u0, v1),
-            ]
-        })
+        (u0 <= u1 && v0 <= v1).then(|| [self.at(u0, v0), self.at(u1, v0), self.at(u1, v1), self.at(u0, v1)])
     }
 }
 
@@ -271,25 +230,15 @@ fn frame_runs<F: Fn(Point2) -> Option<f64>>(
     ctx: &MarchCtx<'_, F>,
     lines: &[Vec<Run>],
 ) -> Vec<Run> {
-    let Some(mut cs) = frame.corners_of(lines) else {
-        return Vec::new();
-    };
-    let first = lines
-        .iter()
-        .flatten()
-        .next()
-        .and_then(|run| run.first())
-        .map(|s| s.0);
+    let Some(mut cs) = frame.corners_of(lines) else { return Vec::new() };
+    let first = lines.iter().flatten().next().and_then(|run| run.first()).map(|s| s.0);
     if p.climb {
         cs.reverse();
     }
     let start = first.map_or(0, |q| {
         (0..4)
             .min_by(|&a, &b| {
-                let (da, db) = (
-                    (cs[a].x - q.x).hypot(cs[a].y - q.y),
-                    (cs[b].x - q.x).hypot(cs[b].y - q.y),
-                );
+                let (da, db) = ((cs[a].x - q.x).hypot(cs[a].y - q.y), (cs[b].x - q.x).hypot(cs[b].y - q.y));
                 da.total_cmp(&db)
             })
             .unwrap_or(0)
@@ -324,9 +273,7 @@ fn frame_runs<F: Fn(Point2) -> Option<f64>>(
 /// Append `piece` to the last run when it starts where that run ends (a
 /// corner both sides reached), else as a run of its own.
 fn join(runs: &mut Vec<Run>, piece: Run) {
-    let Some(&(q0, _)) = piece.first() else {
-        return;
-    };
+    let Some(&(q0, _)) = piece.first() else { return };
     match runs.last_mut() {
         Some(last) if last.last().is_some_and(|(q, _)| q.x == q0.x && q.y == q0.y) => {
             for (q, c) in piece {
@@ -355,21 +302,14 @@ pub(super) fn emit(
 ) {
     let q = Finish3DParams { feed, ..*p };
     emit_runs(b, &q, r, sups, pass, continuing);
-    let Some(&(s0, c0)) = runs.first().and_then(|run| run.first()) else {
-        return;
-    };
+    let Some(&(s0, c0)) = runs.first().and_then(|run| run.first()) else { return };
     let (cur, next) = (b.at(), Point3::new(s0.x, s0.y, c0 - r));
     let d = (next.x - cur.x).hypot(next.y - cur.y);
     let dz = cur.z - next.z;
-    let ramp_ok = dz <= p.tolerance
-        || (d > p.tolerance && dz <= d * p.ramp_angle.to_radians().tan() + p.tolerance);
+    let ramp_ok = dz <= p.tolerance || (d > p.tolerance && dz <= d * p.ramp_angle.to_radians().tan() + p.tolerance);
     let linked = ramp_ok && straight_ok(cur, next, r, sups);
     if linked {
-        let link_feed = if dz > p.tolerance {
-            p.plunge_feed.min(p.feed)
-        } else {
-            p.feed
-        };
+        let link_feed = if dz > p.tolerance { p.plunge_feed.min(p.feed) } else { p.feed };
         b.push(crate::cl::MoveKind::Feed, next, Some(link_feed));
     }
     b.note(format!(
@@ -414,68 +354,24 @@ mod link_tests {
     #[test]
     fn downward_link_honors_ramp_angle_and_plunge_feed() {
         let sups = SupSet::new(Vec::new());
-        let pass = vec![vec![
-            (Point2::new(0.0, 0.0), 17.0),
-            (Point2::new(4.0, 0.0), 17.0),
-        ]];
-        let runs = vec![vec![
-            (Point2::new(8.0, 0.0), 13.0),
-            (Point2::new(12.0, 0.0), 13.0),
-        ]];
+        let pass = vec![vec![(Point2::new(0.0, 0.0), 17.0), (Point2::new(4.0, 0.0), 17.0)]];
+        let runs = vec![vec![(Point2::new(8.0, 0.0), 13.0), (Point2::new(12.0, 0.0), 13.0)]];
 
         let mut steep = PathBuilder::approached(Point3::new(0.0, 0.0, 25.0));
-        emit(
-            &mut steep,
-            &test_params(15.0),
-            3.0,
-            &sups,
-            &pass,
-            &runs,
-            250.0,
-            false,
-        );
+        emit(&mut steep, &test_params(15.0), 3.0, &sups, &pass, &runs, 250.0, false);
         let steep_path = steep.finish();
-        assert!(
-            steep_path.notes.iter().any(|n| n.contains("retracts")),
-            "{:?}",
-            steep_path.notes
-        );
-        assert!(
-            steep_path
-                .moves
-                .iter()
-                .any(|m| m.kind == MoveKind::Rapid && m.from.x == 4.0 && m.to.z == 25.0)
-        );
+        assert!(steep_path.notes.iter().any(|n| n.contains("retracts")), "{:?}", steep_path.notes);
+        assert!(steep_path.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.from.x == 4.0 && m.to.z == 25.0));
 
         let mut gentle = PathBuilder::approached(Point3::new(0.0, 0.0, 25.0));
-        emit(
-            &mut gentle,
-            &test_params(60.0),
-            3.0,
-            &sups,
-            &pass,
-            &runs,
-            250.0,
-            false,
-        );
+        emit(&mut gentle, &test_params(60.0), 3.0, &sups, &pass, &runs, 250.0, false);
         let gentle_path = gentle.finish();
-        assert!(
-            gentle_path
-                .notes
-                .iter()
-                .any(|n| n.contains("without a retract")),
-            "{:?}",
-            gentle_path.notes
-        );
+        assert!(gentle_path.notes.iter().any(|n| n.contains("without a retract")), "{:?}", gentle_path.notes);
         let link = gentle_path
             .moves
             .iter()
             .find(|m| m.kind == MoveKind::Feed && m.from.x == 4.0 && m.to.x == 8.0)
             .expect("straight downward link");
-        assert_eq!(
-            link.feed,
-            Some(120.0),
-            "downward link uses plunge_feed, not op feed"
-        );
+        assert_eq!(link.feed, Some(120.0), "downward link uses plunge_feed, not op feed");
     }
 }

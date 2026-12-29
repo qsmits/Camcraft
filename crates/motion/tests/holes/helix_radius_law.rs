@@ -19,13 +19,7 @@ use camcraft_motion::machining2d::{BoreHole, BoreParams, CircularParams, bore, c
 const REFUSAL: &str = "helix radius must be positive";
 
 fn not_cc() -> Links {
-    Links {
-        approach: Approach {
-            center_cutting: false,
-            ..Links::PLANAR.approach
-        },
-        ..Links::PLANAR
-    }
+    Links { approach: Approach { center_cutting: false, ..Links::PLANAR.approach }, ..Links::PLANAR }
 }
 
 fn round(r: f64) -> Region {
@@ -90,10 +84,7 @@ fn bp(entry: Entry3D, links: Links, helix_radius: f64) -> BoreParams {
 }
 
 fn helix_transition() -> Links {
-    Links {
-        transition: Some(Entry3D::Helix),
-        ..not_cc()
-    }
+    Links { transition: Some(Entry3D::Helix), ..not_cc() }
 }
 
 #[test]
@@ -101,10 +92,7 @@ fn a_circular_helix_entry_of_radius_zero_is_refused_by_name() {
     for links in [not_cc(), helix_transition()] {
         let err = circular(&round(20.0), &cp(Entry3D::Helix, links, 0.0))
             .expect_err("a helix of radius 0 is an axial plunge into solid");
-        assert!(
-            format!("{err:?}").contains(REFUSAL),
-            "refused, but not by the helix law: {err:?}"
-        );
+        assert!(format!("{err:?}").contains(REFUSAL), "refused, but not by the helix law: {err:?}");
     }
     // The law is not vacuous: a positive radius within the tool radius generates.
     circular(&round(20.0), &cp(Entry3D::Helix, not_cc(), 1.0)).expect("a 1 mm helix is legal");
@@ -114,31 +102,20 @@ fn a_circular_helix_entry_of_radius_zero_is_refused_by_name() {
 fn a_bore_helix_entry_of_radius_zero_is_refused_by_name() {
     // The entry alone (the old check read only the transition), and the transition.
     for links in [not_cc(), helix_transition()] {
-        let err = bore(&bp(Entry3D::Helix, links, 0.0))
-            .expect_err("a helix of radius 0 is an axial plunge into solid");
-        assert!(
-            format!("{err:?}").contains(REFUSAL),
-            "refused, but not by the helix law: {err:?}"
-        );
+        let err = bore(&bp(Entry3D::Helix, links, 0.0)).expect_err("a helix of radius 0 is an axial plunge into solid");
+        assert!(format!("{err:?}").contains(REFUSAL), "refused, but not by the helix law: {err:?}");
     }
     bore(&bp(Entry3D::Helix, not_cc(), 1.0)).expect("a 1 mm helix is legal");
     // A plunge entry never reads the radius: 0 stays legal there.
-    bore(&bp(Entry3D::Plunge, Links::PLANAR, 0.0))
-        .expect("a plunge does not read the helix radius");
+    bore(&bp(Entry3D::Plunge, Links::PLANAR, 0.0)).expect("a plunge does not read the helix radius");
 }
 
 #[test]
 fn the_helix_law_reads_the_entry_and_the_transition_and_the_cap() {
     let planar = Links::PLANAR;
     // No helix anywhere: the radius is not read.
-    assert_eq!(
-        helix_radius_refusal(Entry3D::Plunge, &planar, 0.0, Some(3.0)),
-        None
-    );
-    assert_eq!(
-        helix_radius_refusal(Entry3D::Ramp, &planar, f64::NAN, None),
-        None
-    );
+    assert_eq!(helix_radius_refusal(Entry3D::Plunge, &planar, 0.0, Some(3.0)), None);
+    assert_eq!(helix_radius_refusal(Entry3D::Ramp, &planar, f64::NAN, None), None);
     // A helix entry or a helix transition: zero, negative and non-finite are refused.
     for r in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         for cap in [Some(3.0), None] {
@@ -148,14 +125,8 @@ fn the_helix_law_reads_the_entry_and_the_transition_and_the_cap() {
         }
     }
     // The cap is inclusive: exactly the tool radius is legal, past it is refused.
-    assert_eq!(
-        helix_radius_refusal(Entry3D::Helix, &planar, 3.0, Some(3.0)),
-        None
-    );
+    assert_eq!(helix_radius_refusal(Entry3D::Helix, &planar, 3.0, Some(3.0)), None);
     assert!(helix_radius_refusal(Entry3D::Helix, &planar, 3.01, Some(3.0)).is_some());
     // No cap: any positive radius passes the door (the fit is per level).
-    assert_eq!(
-        helix_radius_refusal(Entry3D::Helix, &planar, 50.0, None),
-        None
-    );
+    assert_eq!(helix_radius_refusal(Entry3D::Helix, &planar, 50.0, None), None);
 }

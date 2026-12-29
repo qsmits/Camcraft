@@ -17,32 +17,18 @@ pub const BOSSES: [(f64, f64); 2] = [(30.0, 40.0), (90.0, 40.0)];
 pub const BOSS_R: f64 = 15.0;
 
 pub fn region(pts: Vec<Point2>) -> Region {
-    let Ok(l) = Loop::new(pts) else {
-        panic!("fixture loop")
-    };
-    let Ok(r) = Region::new(vec![l]) else {
-        panic!("fixture region")
-    };
+    let Ok(l) = Loop::new(pts) else { panic!("fixture loop") };
+    let Ok(r) = Region::new(vec![l]) else { panic!("fixture region") };
     r
 }
 
 pub fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    region(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ])
+    region(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)])
 }
 
 pub fn disc(c: (f64, f64), r: f64) -> Region {
     let n = 96;
-    region(
-        (0..n)
-            .map(|k| k as f64 * std::f64::consts::TAU / n as f64)
-            .map(|a| Point2::new(c.0 + r * a.cos(), c.1 + r * a.sin()))
-            .collect(),
-    )
+    region((0..n).map(|k| k as f64 * std::f64::consts::TAU / n as f64).map(|a| Point2::new(c.0 + r * a.cos(), c.1 + r * a.sin())).collect())
 }
 
 /// The stock outline (and the block's own outline).
@@ -56,18 +42,9 @@ pub fn stock() -> Region {
 /// pocket as the model has it).
 pub fn open_slot(past: f64) -> Region {
     let x1 = BLOCK.0 + past;
-    let mut pts = vec![
-        Point2::new(x1, 20.0),
-        Point2::new(x1, 60.0),
-        Point2::new(90.0, 60.0),
-        Point2::new(90.0, 48.0),
-    ];
+    let mut pts = vec![Point2::new(x1, 20.0), Point2::new(x1, 60.0), Point2::new(90.0, 60.0), Point2::new(90.0, 48.0)];
     let n = 48;
-    pts.extend(
-        (0..=n)
-            .map(|k| std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::PI / n as f64)
-            .map(|a| Point2::new(40.0 + 8.0 * a.cos(), 40.0 + 8.0 * a.sin())),
-    );
+    pts.extend((0..=n).map(|k| std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::PI / n as f64).map(|a| Point2::new(40.0 + 8.0 * a.cos(), 40.0 + 8.0 * a.sin())));
     pts.extend([Point2::new(90.0, 32.0), Point2::new(90.0, 20.0)]);
     region(pts)
 }
@@ -76,9 +53,7 @@ pub fn open_slot(past: f64) -> Region {
 pub fn round_bosses(outline: &Region) -> Region {
     let mut r = outline.clone();
     for c in BOSSES {
-        let Ok(d) = r.difference(&disc(c, BOSS_R)) else {
-            panic!("fixture difference")
-        };
+        let Ok(d) = r.difference(&disc(c, BOSS_R)) else { panic!("fixture difference") };
         r = d;
     }
     r
@@ -88,9 +63,7 @@ pub fn round_bosses(outline: &Region) -> Region {
 /// soup (outward walls, caps from the region's own triangles).
 pub fn prism(outline: &Region, z0: f64, z1: f64) -> Vec<Triangle> {
     let p3 = |p: Point2, z: f64| Point3::new(p.x, p.y, z);
-    let Ok(tris) = outline.triangles() else {
-        panic!("fixture triangles")
-    };
+    let Ok(tris) = outline.triangles() else { panic!("fixture triangles") };
     let mut out = Vec::new();
     for [a, b, c] in tris {
         out.push(Triangle::new(p3(a, z1), p3(b, z1), p3(c, z1)));
@@ -110,9 +83,7 @@ pub fn prism(outline: &Region, z0: f64, z1: f64) -> Vec<Triangle> {
 /// Part 1: the 120 x 80 x 30 block with the open-ended slot floored at Z 18.
 pub fn slot_part() -> Vec<Triangle> {
     let mut f = prism(&stock(), 0.0, 18.0);
-    let Ok(walls) = stock().difference(&open_slot(1.0)) else {
-        panic!("fixture difference")
-    };
+    let Ok(walls) = stock().difference(&open_slot(1.0)) else { panic!("fixture difference") };
     f.extend(prism(&walls, 18.0, 30.0));
     f
 }

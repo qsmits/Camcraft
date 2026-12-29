@@ -16,10 +16,10 @@
 //! Gate map: covers cl::tilt_chain (unwound, travel_refusal),
 //! machine::tilt_chain, machine::check, assets/posts/fanuc.cps.
 
-use super::horizontal_ab_kit::{MCH, axis, head, mounted, pose, post, read, section};
+use super::horizontal_ab_kit::{axis, head, mounted, pose, post, read, section, MCH};
 use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geometry::Point3;
-use camcraft_post::machine::{MachineCheck, parse_mch, tilt_chain};
+use camcraft_post::machine::{parse_mch, tilt_chain, MachineCheck};
 use camcraft_post::post::{engine, machine::mirror};
 use serde_json::Value;
 
@@ -27,24 +27,13 @@ fn one_pose(a: f64, b: f64) -> String {
     let n = axis(a, b);
     let tip = n.map(|v| v * 150.0);
     let far = n.map(|v| v * 250.0);
-    head()
-        + &section(
-            "POSE",
-            &format!(
-                "Rapid {}\nFeed {} F 500000\n",
-                pose(far, a, b),
-                pose(tip, a, b)
-            ),
-        )
+    head() + &section("POSE", &format!("Rapid {}\nFeed {} F 500000\n", pose(far, a, b), pose(tip, a, b)))
 }
 
 fn a_words(program: &str) -> Vec<f64> {
     program
         .lines()
-        .flat_map(|l| {
-            l.split_whitespace()
-                .filter_map(|w| w.strip_prefix('A').and_then(|r| r.parse::<f64>().ok()))
-        })
+        .flat_map(|l| l.split_whitespace().filter_map(|w| w.strip_prefix('A').and_then(|r| r.parse::<f64>().ok())))
         .collect()
 }
 
@@ -72,16 +61,10 @@ fn no_tool_axis_posts_an_a_word_outside_the_travel() {
             let word = -j[0];
             match chain.travel_refusal(j) {
                 None => {
-                    assert!(
-                        (-45.0..=225.0).contains(&word),
-                        "A{a} B{b} passes with A word {word}"
-                    );
+                    assert!((-45.0..=225.0).contains(&word), "A{a} B{b} passes with A word {word}");
                     inside += 1;
                 }
-                Some(why) => assert!(
-                    !(-45.0..=225.0).contains(&word) && why.contains("-45..225"),
-                    "{why}"
-                ),
+                Some(why) => assert!(!(-45.0..=225.0).contains(&word) && why.contains("-45..225"), "{why}"),
             }
         }
     }
@@ -92,23 +75,13 @@ fn no_tool_axis_posts_an_a_word_outside_the_travel() {
 fn the_machine_check_refuses_an_a_past_its_limit_by_name() {
     let mch = parse_mch(&read(MCH)).expect("parses");
     let path = |a: f64| {
-        Toolpath::new(vec![
-            Move::new(
-                MoveKind::Feed,
-                Point3 {
-                    x: 0.0,
-                    y: 150.0,
-                    z: 0.0,
-                },
-                Point3 {
-                    x: 10.0,
-                    y: 150.0,
-                    z: 0.0,
-                },
-                Some(500.0),
-            )
-            .with_axis(axis(a, 0.0)),
-        ])
+        Toolpath::new(vec![Move::new(
+            MoveKind::Feed,
+            Point3 { x: 0.0, y: 150.0, z: 0.0 },
+            Point3 { x: 10.0, y: 150.0, z: 0.0 },
+            Some(500.0),
+        )
+        .with_axis(axis(a, 0.0))])
     };
     let mut ok = MachineCheck::default();
     ok.check_path(&mch, None, &path(-80.0), [0.0; 3], [false; 3], false);
@@ -116,9 +89,7 @@ fn the_machine_check_refuses_an_a_past_its_limit_by_name() {
     let mut past = MachineCheck::default();
     past.check_path(&mch, None, &path(60.0), [0.0; 3], [false; 3], false);
     assert!(
-        past.problems
-            .iter()
-            .any(|p| p.contains("commands A -60.000 deg, the travel is -45.000..225.000")),
+        past.problems.iter().any(|p| p.contains("commands A -60.000 deg, the travel is -45.000..225.000")),
         "{:?}",
         past.problems
     );
@@ -135,16 +106,8 @@ fn a_cut_across_b_180_steps_on_and_does_not_turn_back() {
     );
     let out = post(&(head() + &section("ACROSS 180", &body))).expect("posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        out.program.contains("B190."),
-        "B unwinds to 190: {}",
-        out.program
-    );
-    assert!(
-        !out.program.contains("B-170."),
-        "no turn back to -170: {}",
-        out.program
-    );
+    assert!(out.program.contains("B190."), "B unwinds to 190: {}", out.program);
+    assert!(!out.program.contains("B-170."), "no turn back to -170: {}", out.program);
 }
 
 #[test]
@@ -157,18 +120,9 @@ fn at_a90_the_held_b_is_kept_and_a_spin_through_the_pole_is_refused() {
         pose([0.0, 140.0, 0.0], -90.0, 0.0),
     );
     let out = post(&(head() + &section("POLE", &body))).expect("posts");
-    assert!(
-        out.program
-            .lines()
-            .any(|l| l.contains("A90.") && !l.contains(" B")),
-        "B held at 40: {}",
-        out.program
-    );
+    assert!(out.program.lines().any(|l| l.contains("A90.") && !l.contains(" B")), "B held at 40: {}", out.program);
     // Over the pole to the far side: B would turn 180 inside the cut.
-    let over = format!(
-        "{body}Feed {} F 500000\n",
-        pose([0.0, 140.0, 0.0], -80.0, -140.0)
-    );
+    let over = format!("{body}Feed {} F 500000\n", pose([0.0, 140.0, 0.0], -80.0, -140.0));
     let err = post(&(head() + &section("OVER THE POLE", &over))).expect_err("refused");
     assert!(err.contains("no continuous A/B joint branch"), "{err}");
 }
@@ -176,9 +130,7 @@ fn at_a90_the_held_b_is_kept_and_a_spin_through_the_pole_is_refused() {
 #[test]
 fn a_b_without_rollover_false_posts_the_stream_angle_as_before() {
     let mut v: Value = serde_json::from_str(&read(MCH)).expect("JSON");
-    let b = v
-        .pointer_mut("/kinematics/default/parts/0/parts/0/parts/0")
-        .expect("the B part");
+    let b = v.pointer_mut("/kinematics/default/parts/0/parts/0/parts/0").expect("the B part");
     assert_eq!(b["name"], "B");
     b.as_object_mut().expect("object").remove("rollover");
     let mch = mirror(&parse_mch(&v.to_string()).expect("parses"));
@@ -188,12 +140,7 @@ fn a_b_without_rollover_false_posts_the_stream_angle_as_before() {
         pose([0.0, 140.0, 0.0], -60.0, 170.0),
         pose([0.0, 140.0, 0.0], -60.0, -170.0),
     );
-    let out = engine::run_with(
-        &read("assets/posts/fanuc.cps"),
-        &mch,
-        &(head() + &section("OLD", &body)),
-        &mounted(),
-    )
-    .expect("posts");
+    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &mch, &(head() + &section("OLD", &body)), &mounted())
+        .expect("posts");
     assert!(out.program.contains("B-170."), "{}", out.program);
 }

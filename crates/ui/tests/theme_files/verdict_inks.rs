@@ -7,9 +7,9 @@
 //!
 //! A module of the `theme_files` suite (#3187: no new test binary).
 
-use camcraft_app::schema::ColorVision;
 use camcraft_ui::egui_app::colorvision::{Semantic, TextInks, palette_for};
 use camcraft_ui::egui_app::theme_files as tf;
+use camcraft_app::schema::ColorVision;
 use egui::Color32;
 
 const HOUSE: TextInks = TextInks {
@@ -154,30 +154,14 @@ const TRITAN_LIGHT_GROUND: Semantic = Semantic {
 #[test]
 fn each_colour_vision_palette_keeps_its_values_in_the_token_table() {
     assert_eq!(TextInks::HOUSE, HOUSE, "the house text inks");
-    assert_eq!(
-        TextInks::HOUSE_LIGHT,
-        HOUSE_LIGHT,
-        "the house text inks on a light panel"
-    );
+    assert_eq!(TextInks::HOUSE_LIGHT, HOUSE_LIGHT, "the house text inks on a light panel");
     for (name, got, want) in [
         ("OFF", Semantic::OFF, OFF),
         ("RED_GREEN", Semantic::RED_GREEN, RED_GREEN),
         ("TRITAN", Semantic::TRITAN, TRITAN),
-        (
-            "OFF_LIGHT_GROUND",
-            Semantic::OFF_LIGHT_GROUND,
-            OFF_LIGHT_GROUND,
-        ),
-        (
-            "RED_GREEN_LIGHT_GROUND",
-            Semantic::RED_GREEN_LIGHT_GROUND,
-            RED_GREEN_LIGHT_GROUND,
-        ),
-        (
-            "TRITAN_LIGHT_GROUND",
-            Semantic::TRITAN_LIGHT_GROUND,
-            TRITAN_LIGHT_GROUND,
-        ),
+        ("OFF_LIGHT_GROUND", Semantic::OFF_LIGHT_GROUND, OFF_LIGHT_GROUND),
+        ("RED_GREEN_LIGHT_GROUND", Semantic::RED_GREEN_LIGHT_GROUND, RED_GREEN_LIGHT_GROUND),
+        ("TRITAN_LIGHT_GROUND", Semantic::TRITAN_LIGHT_GROUND, TRITAN_LIGHT_GROUND),
     ] {
         assert_eq!(got, want, "{name}");
     }
@@ -188,44 +172,17 @@ fn each_colour_vision_palette_keeps_its_values_in_the_token_table() {
         (ColorVision::Deutan, RED_GREEN, RED_GREEN_LIGHT_GROUND),
         (ColorVision::Tritan, TRITAN, TRITAN_LIGHT_GROUND),
     ] {
-        assert_eq!(
-            *palette_for(mode, false),
-            dark,
-            "{mode:?} on a dark viewport"
-        );
-        assert_eq!(
-            *palette_for(mode, true),
-            light,
-            "{mode:?} on a light viewport"
-        );
+        assert_eq!(*palette_for(mode, false), dark, "{mode:?} on a dark viewport");
+        assert_eq!(*palette_for(mode, true), light, "{mode:?} on a light viewport");
     }
 }
 
 #[test]
 fn no_theme_key_sets_a_verdict_colour() {
-    for key in [
-        "clean",
-        "rest",
-        "gouge",
-        "unjudged",
-        "feed",
-        "rapid",
-        "plunge",
-        "select_hot",
-        "bound_include",
-        "text_dark",
-        "warn",
-        "error",
-        "missing",
-    ] {
-        let text = format!(
-            r##"{{"format":"camcraft-theme/1","descriptor":{{"name":"V"}},"base":"dark","colors":{{"{key}":"#123456"}}}}"##
-        );
+    for key in ["clean", "rest", "gouge", "unjudged", "feed", "rapid", "plunge", "select_hot", "bound_include", "text_dark", "warn", "error", "missing"] {
+        let text = format!(r##"{{"format":"camcraft-theme/1","descriptor":{{"name":"V"}},"base":"dark","colors":{{"{key}":"#123456"}}}}"##);
         let err = tf::parse_text(&text, "verdict").err().unwrap_or_default();
-        assert!(
-            err.contains(&format!("unknown token \"{key}\"")),
-            "{key}: the verdict colours stay ours: {err}"
-        );
+        assert!(err.contains(&format!("unknown token \"{key}\"")), "{key}: the verdict colours stay ours: {err}");
     }
 }
 
@@ -242,41 +199,22 @@ fn the_house_text_inks_read_as_body_text_on_both_themes() {
     let off = palette_for(ColorVision::Off, false);
     for (name, t) in [("dark", Tokens::DARK), ("light", Tokens::LIGHT)] {
         let inks = off.text_on(t.ink);
-        assert_eq!(
-            t.visuals().warn_fg_color,
-            inks.warn,
-            "{name}: egui's warn slot is the house warn"
-        );
+        assert_eq!(t.visuals().warn_fg_color, inks.warn, "{name}: egui's warn slot is the house warn");
         if name == "light" {
             // The dark theme keeps egui's own error slot (pure red).
-            assert_eq!(
-                t.visuals().error_fg_color,
-                inks.error,
-                "{name}: egui's error slot is the house error"
-            );
+            assert_eq!(t.visuals().error_fg_color, inks.error, "{name}: egui's error slot is the house error");
         }
-        for (role, c) in [
-            ("warning", inks.warn),
-            ("error", inks.error),
-            ("missing", inks.missing),
-        ] {
+        for (role, c) in [("warning", inks.warn), ("error", inks.error), ("missing", inks.missing)] {
             // The dark header is left out: the house red reads 4.06:1 there,
             // and SolidCraft's own dark error 3.98:1 (decision 655 note).
             let grounds: &[(&str, egui::Color32)] = if name == "light" {
-                &[
-                    ("ink", t.ink),
-                    ("ink_alt", t.ink_alt),
-                    ("field", t.field_bg),
-                ]
+                &[("ink", t.ink), ("ink_alt", t.ink_alt), ("field", t.field_bg)]
             } else {
                 &[("ink", t.ink), ("field", t.field_bg)]
             };
             for &(ground, bg) in grounds {
                 let r = contrast::ratio(c, bg);
-                assert!(
-                    r >= contrast::BODY,
-                    "{name}: {role} text on {ground} reads {r:.2}:1"
-                );
+                assert!(r >= contrast::BODY, "{name}: {role} text on {ground} reads {r:.2}:1");
             }
         }
     }

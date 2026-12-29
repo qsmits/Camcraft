@@ -29,9 +29,7 @@ impl Signal {
         let mut cs = name.chars();
         cs.next().is_some_and(|c| c.is_ascii_uppercase())
             && name.len() <= SIGNAL_NAME_MAX
-            && name
-                .chars()
-                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+            && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
             && name != "THC"
     }
 
@@ -117,9 +115,7 @@ pub fn spans_sane(spans: &[SignalSpan], lit: &[(usize, usize)]) -> bool {
         s.signal.is_ok()
             && s.first <= s.last
             && lit.iter().any(|&(on, off)| on <= s.first && s.last <= off)
-            && !spans[..i]
-                .iter()
-                .any(|o| o.signal == s.signal && o.first <= s.last && s.first <= o.last)
+            && !spans[..i].iter().any(|o| o.signal == s.signal && o.first <= s.last && s.first <= o.last)
     })
 }
 
@@ -130,14 +126,8 @@ mod tests {
     #[test]
     fn signal_records_round_trip_and_refuse_bad_names() {
         for s in [Signal::ThcLock, Signal::Named("MARK_1".into())] {
-            assert_eq!(
-                Signal::parse(&s.start_line()[2..]).unwrap(),
-                Some((s.clone(), true))
-            );
-            assert_eq!(
-                Signal::parse(&s.end_line()[2..]).unwrap(),
-                Some((s.clone(), false))
-            );
+            assert_eq!(Signal::parse(&s.start_line()[2..]).unwrap(), Some((s.clone(), true)));
+            assert_eq!(Signal::parse(&s.end_line()[2..]).unwrap(), Some((s.clone(), false)));
         }
         assert!(Signal::parse("SIGNAL ON THC").is_err());
         assert!(Signal::parse("SIGNAL ON mark").is_err());
@@ -147,31 +137,11 @@ mod tests {
 
     #[test]
     fn spans_must_sit_inside_a_torch_and_not_overlap_their_own_kind() {
-        let sp = |first, last, s: Signal| SignalSpan {
-            first,
-            last,
-            signal: s,
-        };
+        let sp = |first, last, s: Signal| SignalSpan { first, last, signal: s };
         let lit = [(1, 5), (8, 9)];
-        assert!(spans_sane(
-            &[
-                sp(1, 2, Signal::ThcLock),
-                sp(4, 5, Signal::ThcLock),
-                sp(2, 4, Signal::Named("A".into()))
-            ],
-            &lit
-        ));
-        assert!(
-            !spans_sane(&[sp(4, 8, Signal::ThcLock)], &lit),
-            "crosses a rapid gap"
-        );
-        assert!(
-            !spans_sane(
-                &[sp(1, 3, Signal::ThcLock), sp(3, 4, Signal::ThcLock)],
-                &lit
-            ),
-            "overlap"
-        );
+        assert!(spans_sane(&[sp(1, 2, Signal::ThcLock), sp(4, 5, Signal::ThcLock), sp(2, 4, Signal::Named("A".into()))], &lit));
+        assert!(!spans_sane(&[sp(4, 8, Signal::ThcLock)], &lit), "crosses a rapid gap");
+        assert!(!spans_sane(&[sp(1, 3, Signal::ThcLock), sp(3, 4, Signal::ThcLock)], &lit), "overlap");
         assert!(!spans_sane(&[sp(3, 2, Signal::ThcLock)], &lit), "empty");
     }
 
@@ -190,38 +160,19 @@ mod tests {
         ];
         let mut t = Toolpath::new(moves);
         let mut signals = vec![
-            SignalSpan {
-                first: 2,
-                last: 3,
-                signal: Signal::ThcLock,
-            },
-            SignalSpan {
-                first: 1,
-                last: 3,
-                signal: Signal::Named("MARK".into()),
-            },
+            SignalSpan { first: 2, last: 3, signal: Signal::ThcLock },
+            SignalSpan { first: 1, last: 3, signal: Signal::Named("MARK".into()) },
         ];
         canonical(&mut signals);
         t.plasma = Some(PlasmaCut {
             kerf: 1.5,
-            torches: vec![TorchSpan {
-                contour: 0,
-                role: ContourRole::Open,
-                parent: None,
-                on: 1,
-                off: 3,
-                small: None,
-                tabbed: false,
-            }],
+            torches: vec![TorchSpan { contour: 0, role: ContourRole::Open, parent: None, on: 1, off: 3, small: None, tabbed: false }],
             signals,
             ..PlasmaCut::default()
         });
         let text = to_text(&t).unwrap();
         assert!(text.contains("; SIGNAL ON MARK\nFeed"), "{text}");
-        assert!(
-            text.contains("; THC ON\n; SIGNAL OFF MARK\n; TORCH OFF C0"),
-            "{text}"
-        );
+        assert!(text.contains("; THC ON\n; SIGNAL OFF MARK\n; TORCH OFF C0"), "{text}");
         let back = from_text(&text).unwrap();
         assert_eq!(back.plasma, t.plasma);
         let bad = text.replace("; THC ON\n", "");

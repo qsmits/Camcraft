@@ -37,9 +37,7 @@ fn role_of(word: &str) -> Result<Role, String> {
         "x" => Ok(Role::X),
         "y" => Ok(Role::Y),
         "z" => Ok(Role::Z),
-        _ => Err(format!(
-            "\"role\" must be \"origin\", \"x\", \"y\" or \"z\", got \"{word}\""
-        )),
+        _ => Err(format!("\"role\" must be \"origin\", \"x\", \"y\" or \"z\", got \"{word}\"")),
     }
 }
 
@@ -56,26 +54,16 @@ fn role_word(r: Role) -> &'static str {
 /// held to the one pick rule (#692) like every other MCP pick.
 fn role_pick(env: &Env, v: &Value) -> Result<(GeoSel, Role), String> {
     let Value::Object(m) = v else {
-        return Err(format!(
-            "a pick is an object {{\"model\", \"id\", \"role\"}}, got {v}"
-        ));
+        return Err(format!("a pick is an object {{\"model\", \"id\", \"role\"}}, got {v}"));
     };
-    if let Some(k) = m
-        .keys()
-        .find(|k| !["model", "id", "role"].contains(&k.as_str()))
-    {
-        return Err(format!(
-            "a pick has \"model\", \"id\" and \"role\" only, not \"{k}\""
-        ));
+    if let Some(k) = m.keys().find(|k| !["model", "id", "role"].contains(&k.as_str())) {
+        return Err(format!("a pick has \"model\", \"id\" and \"role\" only, not \"{k}\""));
     }
     let entity = req_str(m, "model")?;
     req_model(env, entity)?;
     let feature = parse_feature_id(req_str(m, "id")?)?;
     let role = role_of(req_str(m, "role")?)?;
-    let pick = GeoSel {
-        entity: entity.to_owned(),
-        feature,
-    };
+    let pick = GeoSel { entity: entity.to_owned(), feature };
     check_pickable(env.session.world(), &pick)?;
     Ok((pick, role))
 }
@@ -89,12 +77,8 @@ fn role_pick(env: &Env, v: &Value) -> Result<(GeoSel, Role), String> {
 fn wcs_location(a: &Alignment) -> Result<Location, String> {
     // #6884: the finite-angle law is `commands::from_euler_degrees`, the one
     // the GUI's WCS arms use - refused by that name, not a copy of it here.
-    let rot = from_euler_degrees([a.roll_deg, a.pitch_deg, a.yaw_deg])
-        .map_err(|e| format!("WCS not set: {e}"))?;
-    Ok(Location {
-        pos: point(a.pos),
-        rot,
-    })
+    let rot = from_euler_degrees([a.roll_deg, a.pitch_deg, a.yaw_deg]).map_err(|e| format!("WCS not set: {e}"))?;
+    Ok(Location { pos: point(a.pos), rot })
 }
 
 fn set_wcs_from_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -113,10 +97,7 @@ fn set_wcs_from_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
         }
     }
     let picks: Vec<(GeoSel, Role)> = match a.get("picks") {
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|p| role_pick(env, p))
-            .collect::<Result<_, _>>()?,
+        Some(Value::Array(items)) => items.iter().map(|p| role_pick(env, p)).collect::<Result<_, _>>()?,
         None | Some(Value::Null) => return Err("\"picks\" is required".into()),
         Some(other) => return Err(format!("\"picks\" must be an array of picks, got {other}")),
     };
@@ -125,9 +106,7 @@ fn set_wcs_from_features(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
     let cmd = SetWcsOrigin::new(env.session.world(), loc).map_err(cmd_err)?;
     env.session.execute(cmd);
     let w = env.session.world();
-    let placed = setup::wcs_entity(w, active.as_deref())
-        .and_then(|e| model::transform_of(w, &e))
-        .unwrap_or_default();
+    let placed = setup::wcs_entity(w, active.as_deref()).and_then(|e| model::transform_of(w, &e)).unwrap_or_default();
     let dir = |v: [f64; 3]| json!([fnum(v[0]), fnum(v[1]), fnum(v[2])]);
     let mut out = loc_view(&placed);
     out["setup"] = json!(active);

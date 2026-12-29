@@ -8,7 +8,7 @@ use camcraft_app::commands::{CreatePatternFolder, DuplicateModel, SetWcsOrigin};
 use camcraft_app::schema::{Location, PatternKind, PatternOrder, Toolpath};
 use camcraft_app::{brep_faces, model, project, world::new_world};
 
-use super::exact_ride::{Doc, chamfered, common_dir};
+use super::exact_ride::{chamfered, common_dir, Doc};
 
 /// Puts the operation's own path back with each move shifted by `d`.
 fn shift(d: &Doc, dx: f64, dz: f64) {
@@ -48,30 +48,16 @@ fn a_saved_project_is_refused_until_the_step_file_is_read_again() {
     let w = new_world();
     project::load(&w, &file).expect("load");
     let part = model::find_by_name(&w, "part").expect("part");
-    assert!(
-        brep_faces::of(&w, &part).is_some(),
-        "the project kept the table"
-    );
-    let d = Doc {
-        w,
-        h: Default::default(),
-    };
+    assert!(brep_faces::of(&w, &part).is_some(), "the project kept the table");
+    let d = Doc { w, h: Default::default() };
     d.keeps("a loaded project");
 }
 
 #[test]
 fn a_pattern_folder_keeps_the_refusal() {
     let mut d = chamfered(|_| ());
-    let kind = PatternKind::Linear {
-        dir: [0.0, 1.0, 0.0],
-        count: 2,
-        spacing: 80.0,
-    };
-    d.h.execute(
-        &d.w,
-        CreatePatternFolder::new(&d.w, &kind, PatternOrder::ByTool, &["CHM".to_owned()])
-            .expect("folder"),
-    );
+    let kind = PatternKind::Linear { dir: [0.0, 1.0, 0.0], count: 2, spacing: 80.0 };
+    d.h.execute(&d.w, CreatePatternFolder::new(&d.w, &kind, PatternOrder::ByTool, &["CHM".to_owned()]).expect("folder"));
     d.keeps("a pattern folder");
 }
 
@@ -80,17 +66,7 @@ fn a_turned_work_offset_keeps_the_refusal() {
     let mut d = chamfered(|_| ());
     let half = 15.0_f64.to_radians();
     let rot = [0.0, 0.0, half.sin(), half.cos()];
-    d.h.execute(
-        &d.w,
-        SetWcsOrigin::new(
-            &d.w,
-            Location {
-                rot,
-                ..Location::default()
-            },
-        )
-        .expect("turned"),
-    );
+    d.h.execute(&d.w, SetWcsOrigin::new(&d.w, Location { rot, ..Location::default() }).expect("turned"));
     d.generate();
     d.keeps("a turned work offset");
     assert_eq!(d.why(), Err("the work offset is turned, flipped or tilted"));
@@ -99,10 +75,7 @@ fn a_turned_work_offset_keeps_the_refusal() {
 #[test]
 fn a_copy_of_the_model_opens_nothing_and_the_original_stays_open() {
     let mut d = chamfered(|_| ());
-    d.h.execute(
-        &d.w,
-        DuplicateModel::new(&d.w, "part", Some("copy")).expect("copy"),
-    );
+    d.h.execute(&d.w, DuplicateModel::new(&d.w, "part", Some("copy")).expect("copy"));
     let copy = model::find_by_name(&d.w, "copy").expect("copy");
     assert!(brep_faces::of(&d.w, &copy).is_some() && brep_faces::read_of(&d.w, &copy).is_none());
     assert_eq!(d.refusal(), None, "{:?}", d.why());

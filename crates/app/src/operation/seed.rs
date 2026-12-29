@@ -11,8 +11,8 @@ use super::finish3d_tool::seed_finish3d_for_tool;
 use super::kinds::seed_helix_for_tool;
 use super::slot_pick::seed_slot_for_tool;
 use super::waterline_reach::seed_stepover_for_tool;
+use super::{retype_params, Height, HeightReference, OpParams};
 use super::wire_op::{condition_of, conditions_of};
-use super::{Height, HeightReference, OpParams, retype_params};
 use crate::cutting_rows::seed_feed_for_tool;
 use crate::tools::Tool;
 use flecs_ecs::prelude::World;
@@ -42,8 +42,7 @@ pub fn seed_params(kind: usize) -> OpParams {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         picks: Default::default(),
     };
     retype_params(&base, kind)
@@ -82,12 +81,7 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_stepover_for_tool(params, tool);
     seed_finish3d_for_tool(params, tool.kind);
     seed_feed_for_tool(world, params, tool);
-    crate::turn_feed::seed_into(
-        params,
-        tool,
-        crate::stock_material::in_force(world, crate::setup::active(world).as_deref()),
-        None,
-    );
+    crate::turn_feed::seed_into(params, tool, crate::stock_material::in_force(world, crate::setup::active(world).as_deref()), None);
 }
 
 /// #535 / #2011 / #6882: the seed condition of a NEW Wire Contour - the

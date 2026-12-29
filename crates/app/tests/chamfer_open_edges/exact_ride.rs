@@ -13,21 +13,14 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 
-use camcraft_app::commands::{
-    AddTool, ChangeTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
-    History, ImportModel, SetOperationSetup, SetPostOptions, SetStock, SetUnits, UpdateModel,
-};
-use camcraft_app::geometry::{Mesh, Point3, Triangle, feature};
-use camcraft_app::operation::{
-    FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef, exact_ride, status_of,
-};
+use camcraft_app::commands::{AddTool, ChangeTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel, SetOperationSetup, SetPostOptions, SetStock, SetUnits, UpdateModel};
+use camcraft_geometry::face_ranges::FacetRange;
+use camcraft_geometry::brep_faces::{BodyKind, BodySpan, BrepEdge, BrepFace, BrepFaces, EdgeCurve, FaceSurface};
+use camcraft_app::geometry::{feature, Mesh, Point3, Triangle};
+use camcraft_app::operation::{exact_ride, status_of, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::{CoarseCause, PostOptions};
 use camcraft_app::tools::catalog;
 use camcraft_app::{brep_faces, model, model_fidelity, posting};
-use camcraft_geometry::brep_faces::{
-    BodyKind, BodySpan, BrepEdge, BrepFace, BrepFaces, EdgeCurve, FaceSurface,
-};
-use camcraft_geometry::face_ranges::FacetRange;
 use flecs_ecs::prelude::World;
 
 use super::{CONE, Side, StockShape, params};
@@ -46,18 +39,9 @@ type Edit = fn(&mut BrepFaces);
 /// The outline of the plate, anticlockwise: a straight side, a half circle,
 /// a straight side, a half circle; each with its corner points.
 fn outline() -> [Vec<[f64; 2]>; 4] {
-    let half = |cx: f64, from: f64| {
-        (0..=N)
-            .map(|i| from + PI * i as f64 / N as f64)
-            .map(|t| [cx + R * t.cos(), R * t.sin()])
-            .collect::<Vec<_>>()
-    };
+    let half = |cx: f64, from: f64| (0..=N).map(|i| from + PI * i as f64 / N as f64).map(|t| [cx + R * t.cos(), R * t.sin()]).collect::<Vec<_>>();
     let (right, left) = (half(L, -FRAC_PI_2), half(-L, FRAC_PI_2));
-    let (Some(&a), Some(&b), Some(&c), Some(&d)) =
-        (right.first(), right.last(), left.first(), left.last())
-    else {
-        panic!("half circles have ends")
-    };
+    let (Some(&a), Some(&b), Some(&c), Some(&d)) = (right.first(), right.last(), left.first(), left.last()) else { panic!("half circles have ends") };
     [vec![d, a], right, vec![b, c], left]
 }
 
@@ -70,40 +54,19 @@ pub(super) fn plate() -> (Mesh, BrepFaces) {
     let mut face = |facets: &mut Vec<Triangle>, new: Vec<Triangle>| {
         let start = facets.len();
         facets.extend(new);
-        ranges.push(FacetRange {
-            start,
-            end: facets.len(),
-            face: u32::try_from(ranges.len()).expect("few faces"),
-        });
+        ranges.push(FacetRange { start, end: facets.len(), face: u32::try_from(ranges.len()).expect("few faces") });
     };
-    let rim: Vec<[f64; 2]> = sides
-        .iter()
-        .flat_map(|s| s[..s.len() - 1].to_vec())
-        .collect();
+    let rim: Vec<[f64; 2]> = sides.iter().flat_map(|s| s[..s.len() - 1].to_vec()).collect();
     let cap = |z: f64, up: bool| {
         (0..rim.len())
             .map(|i| (rim[i], rim[(i + 1) % rim.len()]))
-            .map(|(a, b)| {
-                if up {
-                    Triangle::new(p([0.0, 0.0], z), p(a, z), p(b, z))
-                } else {
-                    Triangle::new(p([0.0, 0.0], z), p(b, z), p(a, z))
-                }
-            })
+            .map(|(a, b)| if up { Triangle::new(p([0.0, 0.0], z), p(a, z), p(b, z)) } else { Triangle::new(p([0.0, 0.0], z), p(b, z), p(a, z)) })
             .collect::<Vec<_>>()
     };
     face(&mut facets, cap(H, true));
     face(&mut facets, cap(0.0, false));
     for s in &sides {
-        let wall = s
-            .windows(2)
-            .flat_map(|w| {
-                [
-                    Triangle::new(p(w[0], 0.0), p(w[1], 0.0), p(w[1], H)),
-                    Triangle::new(p(w[0], 0.0), p(w[1], H), p(w[0], H)),
-                ]
-            })
-            .collect();
+        let wall = s.windows(2).flat_map(|w| [Triangle::new(p(w[0], 0.0), p(w[1], 0.0), p(w[1], H)), Triangle::new(p(w[0], 0.0), p(w[1], H), p(w[0], H))]).collect();
         face(&mut facets, wall);
     }
     let mut edges: Vec<BrepEdge> = Vec::new();
@@ -111,58 +74,20 @@ pub(super) fn plate() -> (Mesh, BrepFaces) {
         for (i, s) in sides.iter().enumerate() {
             let (a, b) = (s[0], s[s.len() - 1]);
             let ends = [[a[0], a[1], z], [b[0], b[1], z]];
-            let arc = |cx: f64, start: f64| EdgeCurve::Circle {
-                center: [cx, 0.0, z],
-                axis: [0.0, 0.0, 1.0],
-                x: [1.0, 0.0, 0.0],
-                radius: R,
-                start,
-                sweep: PI,
-            };
+            let arc = |cx: f64, start: f64| EdgeCurve::Circle { center: [cx, 0.0, z], axis: [0.0, 0.0, 1.0], x: [1.0, 0.0, 0.0], radius: R, start, sweep: PI };
             let curve = match i {
                 1 => arc(L, -FRAC_PI_2),
                 3 => arc(-L, FRAC_PI_2),
-                _ => EdgeCurve::Line {
-                    a: ends[0],
-                    b: ends[1],
-                },
+                _ => EdgeCurve::Line { a: ends[0], b: ends[1] },
             };
-            edges.push(BrepEdge {
-                curve,
-                faces: vec![cap, 2 + i as u32],
-                seam: false,
-                tolerance: 0.01,
-                gap_mm: Some(0.001),
-                ends,
-            });
+            edges.push(BrepEdge { curve, faces: vec![cap, 2 + i as u32], seam: false, tolerance: 0.01, gap_mm: Some(0.001), ends });
         }
     }
     let faces = (0..6_u32)
-        .map(|f| BrepFace {
-            surface: FaceSurface::Other,
-            forward: true,
-            edges: (0..8_u32)
-                .filter(|e| edges[*e as usize].faces.contains(&f))
-                .collect(),
-            body: 0,
-        })
+        .map(|f| BrepFace { surface: FaceSurface::Other, forward: true, edges: (0..8_u32).filter(|e| edges[*e as usize].faces.contains(&f)).collect(), body: 0 })
         .collect();
-    let bodies = vec![BodySpan {
-        kind: BodyKind::Solid,
-        facets: 0..facets.len(),
-        faces: 0..6,
-        edges: 0..8,
-    }];
-    (
-        Mesh::from_facets(facets),
-        BrepFaces {
-            ranges,
-            faces,
-            edges,
-            bodies,
-            chord_mm: CHORD,
-        },
-    )
+    let bodies = vec![BodySpan { kind: BodyKind::Solid, facets: 0..facets.len(), faces: 0..6, edges: 0..8 }];
+    (Mesh::from_facets(facets), BrepFaces { ranges, faces, edges, bodies, chord_mm: CHORD })
 }
 
 /// What a test document starts from.
@@ -177,26 +102,10 @@ fn doc_at(chord: Option<f64>, edit: impl Fn(&mut BrepFaces)) -> Doc {
     let (mesh, mut table) = plate();
     edit(&mut table);
     let (w, mut h) = (camcraft_app::world::new_world(), History::default());
-    let cmd = ImportModel::from_mesh("part", mesh)
-        .with_fidelity(chord)
-        .with_brep_faces(Some(Arc::new(table)));
+    let cmd = ImportModel::from_mesh("part", mesh).with_fidelity(chord).with_brep_faces(Some(Arc::new(table)));
     h.execute(&w, cmd);
-    h.execute(
-        &w,
-        SetStock::new(
-            &w,
-            StockShape::FromModel {
-                source: "part".into(),
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == CONE)
-        .map(|(_, t)| t)
-        .expect("catalog cone");
+    h.execute(&w, SetStock::new(&w, StockShape::FromModel { source: "part".into() }, Default::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
     h.execute(&w, AddTool::new(&w, CONE, tool).expect("tool"));
     Doc { w, h }
 }
@@ -211,15 +120,8 @@ fn rim(w: &World) -> Vec<GeoSel> {
     let f = model::features_of(w, &e).expect("features");
     feature::chains(&f)
         .iter()
-        .filter(|c| {
-            feature::chain_points(&f, c)
-                .iter()
-                .all(|p| (p[2] - H).abs() < 1e-6)
-        })
-        .map(|c| GeoSel {
-            entity: "part".into(),
-            feature: FeatureSel::Chain(c.id),
-        })
+        .filter(|c| feature::chain_points(&f, c).iter().all(|p| (p[2] - H).abs() < 1e-6))
+        .map(|c| GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) })
         .collect()
 }
 
@@ -243,19 +145,12 @@ impl Doc {
     pub(super) fn make(&mut self, p: OpParams) {
         let picks = rim(&self.w);
         assert!(!picks.is_empty(), "the top rim has chains");
-        self.h.execute(
-            &self.w,
-            CreateOperation::new(&self.w, "CHM", CONE, SrcRef::Selection(picks), p)
-                .expect("create"),
-        );
+        self.h.execute(&self.w, CreateOperation::new(&self.w, "CHM", CONE, SrcRef::Selection(picks), p).expect("create"));
         self.generate();
     }
 
     pub(super) fn generate(&mut self) {
-        self.h.execute(
-            &self.w,
-            GenerateOperation::new(&self.w, "CHM").expect("generate"),
-        );
+        self.h.execute(&self.w, GenerateOperation::new(&self.w, "CHM").expect("generate"));
     }
 
     pub(super) fn operation(&self) -> camcraft_app::schema::Operation {
@@ -272,11 +167,7 @@ impl Doc {
     }
 
     pub(super) fn keeps(&self, case: &str) {
-        assert_eq!(
-            self.refusal().as_deref(),
-            Some(REFUSAL),
-            "{case}: the refusal must stay, word for word"
-        );
+        assert_eq!(self.refusal().as_deref(), Some(REFUSAL), "{case}: the refusal must stay, word for word");
     }
 }
 
@@ -291,28 +182,14 @@ pub(super) fn chamfered(edit: impl Fn(&mut BrepFaces)) -> Doc {
 fn a_chamfer_proved_on_the_exact_edges_passes_the_gate_and_says_so() {
     let d = chamfered(|_| ());
     let ridden = d.why().expect("proved");
-    assert_eq!(
-        (ridden.edges, ridden.models.as_slice()),
-        (4, &["part".to_owned()][..])
-    );
-    assert!(
-        ridden.within_mm <= 0.01 && ridden.within_mm >= 0.002_5,
-        "gap and rounding are counted: {ridden:?}"
-    );
+    assert_eq!((ridden.edges, ridden.models.as_slice()), (4, &["part".to_owned()][..]));
+    assert!(ridden.within_mm <= 0.01 && ridden.within_mm >= 0.002_5, "gap and rounding are counted: {ridden:?}");
     assert_eq!(d.refusal(), None);
     let gate = posting::verification_gate(&d.w);
     assert!(gate.is_empty(), "{gate:?}");
     let posted = posting::post_setup_unwritten(&d.w).expect("posts");
-    let line = posted
-        .program
-        .lines()
-        .find(|l| l.to_uppercase().contains("EXACT EDGES"))
-        .unwrap_or_else(|| panic!("no header note:\n{}", posted.program));
-    assert!(
-        line.to_uppercase()
-            .contains("CHM RIDES 4 EDGES OF MODEL PART"),
-        "{line}"
-    );
+    let line = posted.program.lines().find(|l| l.to_uppercase().contains("EXACT EDGES")).unwrap_or_else(|| panic!("no header note:\n{}", posted.program));
+    assert!(line.to_uppercase().contains("CHM RIDES 4 EDGES OF MODEL PART"), "{line}");
 }
 
 #[test]
@@ -321,15 +198,14 @@ fn a_trace_at_every_level_passes_and_conventional_and_inch_too() {
     d.make(trace());
     d.why().expect("proved");
     assert_eq!(d.refusal(), None);
-    let levels: std::collections::BTreeSet<i64> =
-        model::toolpath_of(&d.w, &model::find_by_name(&d.w, "CHM").expect("op"))
-            .expect("path")
-            .path
-            .moves
-            .iter()
-            .filter(|m| m.feed.is_some() && m.from.z == m.to.z)
-            .map(|m| (m.to.z * 1000.0).round() as i64)
-            .collect();
+    let levels: std::collections::BTreeSet<i64> = model::toolpath_of(&d.w, &model::find_by_name(&d.w, "CHM").expect("op"))
+        .expect("path")
+        .path
+        .moves
+        .iter()
+        .filter(|m| m.feed.is_some() && m.from.z == m.to.z)
+        .map(|m| (m.to.z * 1000.0).round() as i64)
+        .collect();
     assert_eq!(levels.len(), 2, "{levels:?}");
     let mut p = params();
     if let OpParams::Chamfer2D { climb, side, .. } = &mut p {
@@ -339,34 +215,20 @@ fn a_trace_at_every_level_passes_and_conventional_and_inch_too() {
     d.make(p);
     d.why().expect("conventional, side Auto");
     let mm = d.why().expect("mm").within_mm;
-    d.h.execute(
-        &d.w,
-        SetUnits::new(&d.w, camcraft_app::units::Unit::Inches).expect("inch"),
-    );
+    d.h.execute(&d.w, SetUnits::new(&d.w, camcraft_app::units::Unit::Inches).expect("inch"));
     d.generate();
-    assert!(
-        d.why().expect("inch").within_mm > mm,
-        "an inch word rounds coarser"
-    );
+    assert!(d.why().expect("inch").within_mm > mm, "an inch word rounds coarser");
 }
 
 #[test]
 fn every_edge_the_table_does_not_vouch_for_keeps_the_refusal() {
     let cases: [(&str, Edit); 12] = [
         ("a gap that was not measured", |t| t.edges[0].gap_mm = None),
-        ("a gap over the budget", |t| {
-            t.edges[1].gap_mm = Some(0.0095)
-        }),
-        ("a gap that leaves less than the rounding", |t| {
-            t.edges[0].gap_mm = Some(0.0089)
-        }),
+        ("a gap over the budget", |t| t.edges[1].gap_mm = Some(0.0095)),
+        ("a gap that leaves less than the rounding", |t| t.edges[0].gap_mm = Some(0.0089)),
         ("a seam", |t| t.edges[2].seam = true),
-        ("a curve of no kind", |t| {
-            t.edges[1].curve = EdgeCurve::Other
-        }),
-        ("a curve that was not read", |t| {
-            t.edges[3].curve = EdgeCurve::Unread
-        }),
+        ("a curve of no kind", |t| t.edges[1].curve = EdgeCurve::Other),
+        ("a curve that was not read", |t| t.edges[3].curve = EdgeCurve::Unread),
         ("the edge of other faces", |t| t.edges[0].faces = vec![1, 2]),
         ("an edge of one face", |t| t.edges[0].faces = vec![0]),
         ("a tilted circle", |t| {
@@ -407,16 +269,9 @@ fn a_table_that_was_not_read_in_this_session_opens_nothing() {
     let table = brep_faces::of(&d.w, &part).expect("table");
     // What the project loader, a copy and an undo do.
     brep_faces::set(&d.w, &part, Some(&table));
-    assert!(
-        brep_faces::of(&d.w, &part).is_some(),
-        "the readouts keep the table"
-    );
+    assert!(brep_faces::of(&d.w, &part).is_some(), "the readouts keep the table");
     let op = model::find_by_name(&d.w, "CHM").expect("op");
-    assert_eq!(
-        status_of(&d.w, &op),
-        OpStatus::Stale,
-        "the path was made from a table that is not trusted now"
-    );
+    assert_eq!(status_of(&d.w, &op), OpStatus::Stale, "the path was made from a table that is not trusted now");
     d.keeps("a landed table");
     d.generate();
     assert_eq!(status_of(&d.w, &op), OpStatus::Ok);
@@ -430,9 +285,7 @@ fn another_model_under_the_operation_keeps_the_refusal_until_it_is_generated_aga
     let mut d = chamfered(|_| ());
     let (mesh, mut table) = plate();
     table.edges[1].gap_mm = Some(0.002);
-    let next = UpdateModel::new(&d.w, "part", mesh)
-        .expect("update")
-        .with_brep_faces(Some(Arc::new(table)));
+    let next = UpdateModel::new(&d.w, "part", mesh).expect("update").with_brep_faces(Some(Arc::new(table)));
     d.h.execute(&d.w, next);
     let part = model::find_by_name(&d.w, "part").expect("part");
     model_fidelity::set_with_reason(&d.w, &part, Some(CHORD), false, CoarseCause::General);
@@ -453,15 +306,11 @@ fn an_operation_edited_after_it_was_generated_keeps_the_refusal() {
     if let OpParams::Chamfer2D { width, .. } = &mut p {
         *width = 0.8;
     }
-    d.h.execute(
-        &d.w,
-        EditOperationParams::new(&d.w, "CHM", p).expect("edit"),
-    );
+    d.h.execute(&d.w, EditOperationParams::new(&d.w, "CHM", p).expect("edit"));
     d.keeps("edited parameters");
     d.generate();
     assert_eq!(d.refusal(), None, "{:?}", d.why());
-    let mut tool =
-        model::tool_of(&d.w, &model::find_by_name(&d.w, CONE).expect("tool")).expect("tool");
+    let mut tool = model::tool_of(&d.w, &model::find_by_name(&d.w, CONE).expect("tool")).expect("tool");
     tool.flute_len -= 0.5;
     d.h.execute(&d.w, ChangeTool::new(&d.w, CONE, tool).expect("edit tool"));
     d.keeps("a tool changed after generation");
@@ -477,11 +326,7 @@ fn the_kinds_and_settings_that_are_not_judged_keep_the_refusal() {
         d
     };
     let flat = edited(&|p| {
-        if let OpParams::Chamfer2D {
-            minimum_cone_radius,
-            ..
-        } = p
-        {
+        if let OpParams::Chamfer2D { minimum_cone_radius, .. } = p {
             *minimum_cone_radius = 0.5;
         }
     });
@@ -492,48 +337,12 @@ fn the_kinds_and_settings_that_are_not_judged_keep_the_refusal() {
         }
     });
     high.keeps("a top height off the edge");
-    let OpParams::Trace {
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        stepdown,
-        feed,
-        plunge_feed,
-        climb,
-        tilt,
-        picks,
-        ..
-    } = trace()
-    else {
-        panic!("a trace")
-    };
+    let OpParams::Trace { clearance_z, retract_z, top_z, bottom_z, stepdown, feed, plunge_feed, climb, tilt, picks, .. } = trace() else { panic!("a trace") };
     let mut d = doc(|_| ());
-    d.make(OpParams::Engrave {
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        stepdown,
-        feed,
-        plunge_feed,
-        climb,
-        tilt,
-        picks,
-    });
+    d.make(OpParams::Engrave { clearance_z, retract_z, top_z, bottom_z, stepdown, feed, plunge_feed, climb, tilt, picks });
     d.keeps("an engrave");
     let mut d = chamfered(|_| ());
-    d.h.execute(
-        &d.w,
-        SetPostOptions::new(
-            &d.w,
-            PostOptions {
-                smoothing: true,
-                ..PostOptions::default()
-            },
-        )
-        .expect("smoothing"),
-    );
+    d.h.execute(&d.w, SetPostOptions::new(&d.w, PostOptions { smoothing: true, ..PostOptions::default() }).expect("smoothing"));
     d.keeps("smoothing");
 }
 
@@ -541,15 +350,9 @@ fn the_kinds_and_settings_that_are_not_judged_keep_the_refusal() {
 fn a_second_setup_keeps_the_refusal() {
     let mut d = chamfered(|_| ());
     for name in ["S1", "S2"] {
-        d.h.execute(
-            &d.w,
-            CreateSetup::new(&d.w, Some(name), None).expect("setup"),
-        );
+        d.h.execute(&d.w, CreateSetup::new(&d.w, Some(name), None).expect("setup"));
     }
-    d.h.execute(
-        &d.w,
-        SetOperationSetup::new(&d.w, "CHM", Some("S2")).expect("move"),
-    );
+    d.h.execute(&d.w, SetOperationSetup::new(&d.w, "CHM", Some("S2")).expect("move"));
     d.keeps("moved to a second setup");
     assert_eq!(d.why(), Err("only the first setup is judged"));
 }
@@ -558,26 +361,13 @@ fn a_second_setup_keeps_the_refusal() {
 fn a_post_that_writes_the_ride_in_another_way_is_refused_by_name() {
     let d = chamfered(|_| ());
     let dir = common_dir();
-    let own = format!(
-        "{}\n// my own\n",
-        posting::builtin_post_text("Fanuc").expect("Fanuc")
-    );
-    let said = posting::post_script(&d.w, &dir.join("own.nc"), &own)
-        .expect_err("a script of the user's own");
-    assert!(
-        said.contains("CHM") && said.contains("a post script of your own"),
-        "{said}"
-    );
-    let radius = std::iter::once((
-        "useRadiusArcs".to_owned(),
-        camcraft_app::post::options::OptionValue::Bool(true),
-    ))
-    .collect();
-    let said = posting::post_setup_with_script_options(&d.w, &dir.join("r.nc"), Some(&radius))
-        .expect_err("R words");
+    let own = format!("{}\n// my own\n", posting::builtin_post_text("Fanuc").expect("Fanuc"));
+    let said = posting::post_script(&d.w, &dir.join("own.nc"), &own).expect_err("a script of the user's own");
+    assert!(said.contains("CHM") && said.contains("a post script of your own"), "{said}");
+    let radius = std::iter::once(("useRadiusArcs".to_owned(), camcraft_app::post::options::OptionValue::Bool(true))).collect();
+    let said = posting::post_setup_with_script_options(&d.w, &dir.join("r.nc"), Some(&radius)).expect_err("R words");
     assert!(said.contains("Use radius (R) arcs"), "{said}");
-    posting::post_setup_with_script_options(&d.w, &dir.join("ok.nc"), None)
-        .expect("the shipped post writes it");
+    posting::post_setup_with_script_options(&d.w, &dir.join("ok.nc"), None).expect("the shipped post writes it");
 }
 
 pub(super) fn common_dir() -> std::path::PathBuf {
@@ -591,22 +381,11 @@ fn a_model_at_full_fidelity_rides_its_mesh_as_before() {
     let path = |with: bool| {
         let mut d = doc_at(None, |_| ());
         if !with {
-            brep_faces::set(
-                &d.w,
-                &model::find_by_name(&d.w, "part").expect("part"),
-                None,
-            );
+            brep_faces::set(&d.w, &model::find_by_name(&d.w, "part").expect("part"), None);
         }
         d.make(params());
         let op = model::find_by_name(&d.w, "CHM").expect("op");
-        (
-            model::toolpath_of(&d.w, &op).expect("path").path,
-            d.operation().stamp,
-        )
+        (model::toolpath_of(&d.w, &op).expect("path").path, d.operation().stamp)
     };
-    assert_eq!(
-        path(true),
-        path(false),
-        "the table changes neither the moves nor the stamp"
-    );
+    assert_eq!(path(true), path(false), "the table changes neither the moves nor the stamp");
 }

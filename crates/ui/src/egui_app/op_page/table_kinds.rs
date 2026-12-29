@@ -25,11 +25,7 @@ pub(super) static FACE: &[Group] = &[
     },
     Group {
         id: GroupId::Geometry,
-        controls: &[
-            on(Field::Source, "Source"),
-            param("picks", "Start"),
-            on(Field::Area, "Boundaries"),
-        ],
+        controls: &[on(Field::Source, "Source"), param("picks", "Start"), on(Field::Area, "Boundaries")],
         summary: summary::face_geometry,
         rows: bodies::geometry,
     },
@@ -172,12 +168,7 @@ pub(super) static DRILL: &[Group] = &[
     },
     Group {
         id: GroupId::Passes,
-        controls: &[
-            param("cycle", "Cycle"),
-            param("peck", "Peck depth"),
-            param("deep_peck", "Deep-hole pecking"),
-            param("dwell", "Dwell at bottom"),
-        ],
+        controls: &[param("cycle", "Cycle"), param("peck", "Peck depth"), param("deep_peck", "Deep-hole pecking"), param("dwell", "Dwell at bottom")],
         summary: summary::drill_passes,
         rows: bodies::passes,
     },

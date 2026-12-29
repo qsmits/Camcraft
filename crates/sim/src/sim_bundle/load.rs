@@ -18,8 +18,8 @@ use crate::geometry::{Point3, Triangle};
 
 use super::convert::convert_analytic_stock;
 use super::schema::{
-    AabbMm, LengthUnit, RawAnalyticStock, RawBundleManifest, RawFileRef, RawWorkholdingEntry,
-    StockSource, box6_to_aabb, finite_vec3,
+    box6_to_aabb, finite_vec3, AabbMm, LengthUnit, RawAnalyticStock, RawBundleManifest, RawFileRef,
+    RawWorkholdingEntry, StockSource,
 };
 use super::{
     FixtureGeometry, LoadedFileRef, LoadedFixture, LoadedMesh, LoadedStock, LoadedToolpath,
@@ -32,22 +32,15 @@ pub(super) fn read_json<T: serde::de::DeserializeOwned>(
 ) -> Result<T, SimBundleError> {
     let path = dir.join(rel);
     if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(SimBundleError::UnsafePath {
-            label: rel.to_owned(),
-            path: rel.to_owned(),
-        });
+        return Err(SimBundleError::UnsafePath { label: rel.to_owned(), path: rel.to_owned() });
     }
     if !path.is_file() {
         return Err(SimBundleError::MissingFile(rel.to_owned()));
     }
-    let text = fs::read_to_string(&path).map_err(|source| SimBundleError::Io {
-        file: rel.to_owned(),
-        source,
-    })?;
-    serde_json::from_str(&text).map_err(|source| SimBundleError::Json {
-        file: rel.to_owned(),
-        source,
-    })
+    let text = fs::read_to_string(&path)
+        .map_err(|source| SimBundleError::Io { file: rel.to_owned(), source })?;
+    serde_json::from_str(&text)
+        .map_err(|source| SimBundleError::Json { file: rel.to_owned(), source })
 }
 
 pub(super) fn require_mm(file: &str, raw: Option<&str>) -> Result<(), SimBundleError> {
@@ -67,28 +60,16 @@ pub(super) fn parse_source_unit(label: &str, raw: &str) -> Result<LengthUnit, Si
     })
 }
 
-pub(super) fn safe_bundle_path(
-    dir: &Path,
-    label: &str,
-    rel: &str,
-) -> Result<PathBuf, SimBundleError> {
-    let bad = || SimBundleError::UnsafePath {
-        label: label.to_owned(),
-        path: rel.to_owned(),
-    };
+pub(super) fn safe_bundle_path(dir: &Path, label: &str, rel: &str) -> Result<PathBuf, SimBundleError> {
+    let bad = || SimBundleError::UnsafePath { label: label.to_owned(), path: rel.to_owned() };
     if rel.is_empty() || rel.contains("://") || rel.starts_with('/') || rel.starts_with('\\') {
         return Err(bad());
     }
     if let Some((prefix, _)) = rel.split_once(':') {
         let drive = prefix.len() == 1 && prefix.chars().all(|c| c.is_ascii_alphabetic());
         let scheme = prefix.len() > 1
-            && prefix
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphabetic())
-            && prefix
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+            && prefix.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && prefix.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
         if drive || scheme {
             return Err(bad());
         }
@@ -106,12 +87,10 @@ pub(super) fn safe_bundle_path(
             return Err(bad());
         }
     }
-    if Path::new(rel).components().any(|c| {
-        matches!(
-            c,
-            Component::ParentDir | Component::RootDir | Component::Prefix(_)
-        )
-    }) {
+    if Path::new(rel)
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+    {
         return Err(bad());
     }
     Ok(joined)
@@ -128,10 +107,7 @@ pub(super) fn check_file_ref(
         return Err(SimBundleError::MissingFile(rel.to_owned()));
     }
     let actual = fs::metadata(&path)
-        .map_err(|source| SimBundleError::Io {
-            file: rel.to_owned(),
-            source,
-        })?
+        .map_err(|source| SimBundleError::Io { file: rel.to_owned(), source })?
         .len();
     if let Some(expected) = expected_bytes
         && actual != expected
@@ -152,9 +128,7 @@ fn binary_stl_count(path: &Path) -> Option<u64> {
     file.read_exact(&mut head).ok()?;
     let count = u64::from(u32::from_le_bytes([head[80], head[81], head[82], head[83]]));
     let size = file.metadata().ok()?.len();
-    let ascii = head
-        .get(..5)
-        .is_some_and(|h| h.eq_ignore_ascii_case(b"solid"));
+    let ascii = head.get(..5).is_some_and(|h| h.eq_ignore_ascii_case(b"solid"));
     (!ascii || size == 84 + 50 * count).then_some(count)
 }
 
@@ -257,10 +231,7 @@ pub(super) fn load_stock(
 ) -> Result<(StockSource, LoadedStock), SimBundleError> {
     match manifest.stock_source {
         Some(StockSource::Mesh) => {
-            let entry = manifest
-                .stock
-                .as_ref()
-                .ok_or(SimBundleError::MissingStock)?;
+            let entry = manifest.stock.as_ref().ok_or(SimBundleError::MissingStock)?;
             let rel = entry.file.as_deref().ok_or(SimBundleError::MissingStock)?;
             let mesh = load_mesh(
                 dir,
@@ -271,10 +242,7 @@ pub(super) fn load_stock(
                 entry.entity_ids.clone(),
             )?;
             if !mesh.closed {
-                warnings.push(format!(
-                    "stock ({}) is not a closed 2-manifold mesh",
-                    mesh.file
-                ));
+                warnings.push(format!("stock ({}) is not a closed 2-manifold mesh", mesh.file));
             }
             Ok((StockSource::Mesh, LoadedStock::Mesh(mesh)))
         }
@@ -284,10 +252,7 @@ pub(super) fn load_stock(
                 .as_ref()
                 .or(setup_analytic)
                 .ok_or(SimBundleError::MissingStock)?;
-            Ok((
-                StockSource::Analytic,
-                LoadedStock::Analytic(convert_analytic_stock(raw)?),
-            ))
+            Ok((StockSource::Analytic, LoadedStock::Analytic(convert_analytic_stock(raw)?)))
         }
         Some(StockSource::Missing) | None => Err(SimBundleError::MissingStock),
     }
@@ -302,13 +267,10 @@ pub(super) fn load_workholding(
     let mut listed = BTreeSet::new();
     for (idx, entry) in entries.iter().enumerate() {
         let label = format!("workholding[{idx}]");
-        let rel = entry
-            .file
-            .as_deref()
-            .ok_or_else(|| SimBundleError::InvalidField {
-                label: label.clone(),
-                reason: "missing file path".to_owned(),
-            })?;
+        let rel = entry.file.as_deref().ok_or_else(|| SimBundleError::InvalidField {
+            label: label.clone(),
+            reason: "missing file path".to_owned(),
+        })?;
         listed.insert(rel.replace('\\', "/"));
         let (bytes, tris, mut aabb) = read_stl_checked(dir, &label, rel, entry.bytes)?;
         if let Some(fb) = entry.aabb_fallback_mm {
@@ -328,16 +290,10 @@ pub(super) fn load_workholding(
             }
             Err(error) => {
                 warnings.push(format!("{label} ({rel}): falling back to AABB ({error})"));
-                FixtureGeometry::AabbFallback {
-                    error,
-                    manifest_reason: entry.fallback_reason.clone(),
-                }
+                FixtureGeometry::AabbFallback { error, manifest_reason: entry.fallback_reason.clone() }
             }
         };
-        let provenance = entry
-            .provenance
-            .clone()
-            .unwrap_or_else(|| "job_setup_fixture".to_owned());
+        let provenance = entry.provenance.clone().unwrap_or_else(|| "job_setup_fixture".to_owned());
         let provenances = if entry.provenances.is_empty() {
             vec![provenance.clone()]
         } else {
@@ -370,21 +326,14 @@ pub(super) fn scan_unlisted_workholding(
         return Ok(Vec::new());
     }
     let mut unlisted = Vec::new();
-    let entries = fs::read_dir(&wh_dir).map_err(|source| SimBundleError::Io {
-        file: "workholding".to_owned(),
-        source,
-    })?;
+    let entries = fs::read_dir(&wh_dir)
+        .map_err(|source| SimBundleError::Io { file: "workholding".to_owned(), source })?;
     for entry in entries {
-        let entry = entry.map_err(|source| SimBundleError::Io {
-            file: "workholding".to_owned(),
-            source,
-        })?;
+        let entry = entry
+            .map_err(|source| SimBundleError::Io { file: "workholding".to_owned(), source })?;
         let path = entry.path();
         let is_stl = path.is_file()
-            && path
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("stl"));
+            && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("stl"));
         if !is_stl {
             continue;
         }
@@ -402,33 +351,14 @@ pub(super) fn load_toolpath(
     dir: &Path,
     manifest: &RawBundleManifest,
 ) -> Result<LoadedToolpath, SimBundleError> {
-    let load_one =
-        |label: &str, rf: &RawFileRef| -> Result<Option<LoadedFileRef>, SimBundleError> {
-            let Some(rel) = rf.file.as_deref() else {
-                return Ok(None);
-            };
-            let (path, bytes) = check_file_ref(dir, label, rel, rf.bytes)?;
-            Ok(Some(LoadedFileRef {
-                file: rel.to_owned(),
-                path,
-                bytes,
-                sha256: rf.sha256.clone(),
-            }))
-        };
-    let nc = manifest
-        .toolpath
-        .nc
-        .as_ref()
-        .map(|r| load_one("toolpath.nc", r))
-        .transpose()?
-        .flatten();
-    let motion = manifest
-        .toolpath
-        .motion
-        .as_ref()
-        .map(|r| load_one("toolpath.motion", r))
-        .transpose()?
-        .flatten();
+    let load_one = |label: &str, rf: &RawFileRef| -> Result<Option<LoadedFileRef>, SimBundleError> {
+        let Some(rel) = rf.file.as_deref() else { return Ok(None) };
+        let (path, bytes) = check_file_ref(dir, label, rel, rf.bytes)?;
+        Ok(Some(LoadedFileRef { file: rel.to_owned(), path, bytes, sha256: rf.sha256.clone() }))
+    };
+    let nc = manifest.toolpath.nc.as_ref().map(|r| load_one("toolpath.nc", r)).transpose()?.flatten();
+    let motion =
+        manifest.toolpath.motion.as_ref().map(|r| load_one("toolpath.motion", r)).transpose()?.flatten();
     // A planned toolpath is a toolpath of its own: no program is needed beside it.
     if nc.is_none() && motion.is_none() && manifest.plan.is_none() {
         return Err(SimBundleError::MissingToolpath);

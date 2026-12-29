@@ -20,8 +20,8 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::geometry::Point3;
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 
-use super::radial_band::band_text;
 use super::radial_band::chord_extremum;
+use super::radial_band::band_text;
 
 /// The error budget of the band-edge solves (ternary search and bisection)
 /// and of the plan: a tip on a closed edge stands inside the band.

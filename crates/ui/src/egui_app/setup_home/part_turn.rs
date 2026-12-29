@@ -18,10 +18,7 @@ use super::super::layout::{Look, Seg, button, kit_segments, note, prop_row};
 pub(in crate::egui_app) const PART_TURNED: &str = "Part turned";
 pub(in crate::egui_app) const TURN_OVER: &str = "Turn over";
 /// The two buttons of the second row: the words, the accessible name, the turn.
-const OVERS: [(&str, &str, [f64; 3]); 2] = [
-    ("Over X", "Turn over X", [180.0, 0.0, 0.0]),
-    ("Over Y", "Turn over Y", [0.0, 180.0, 0.0]),
-];
+const OVERS: [(&str, &str, [f64; 3]); 2] = [("Over X", "Turn over X", [180.0, 0.0, 0.0]), ("Over Y", "Turn over Y", [0.0, 180.0, 0.0])];
 /// What the row says of a part that lies on its top.
 const UPSIDE_DOWN: &str = "The part lies upside down.";
 
@@ -42,16 +39,8 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
     match lies {
         Some((down, now)) => {
             let mut want = now;
-            let opts = [
-                Seg::new(0_u16, "0°"),
-                Seg::new(90, "90°"),
-                Seg::new(180, "180°"),
-                Seg::new(270, "270°"),
-            ];
-            if prop_row(ui, PART_TURNED, |ui| {
-                kit_segments(ui, PART_TURNED, &mut want, &opts, Look::Inline)
-            }) && want != now
-            {
+            let opts = [Seg::new(0_u16, "0°"), Seg::new(90, "90°"), Seg::new(180, "180°"), Seg::new(270, "270°")];
+            if prop_row(ui, PART_TURNED, |ui| kit_segments(ui, PART_TURNED, &mut want, &opts, Look::Inline)) && want != now {
                 let deg = f64::from((want + 360 - now) % 360);
                 by = Some([0.0, 0.0, if deg > 180.0 { deg - 360.0 } else { deg }]);
             }
@@ -60,17 +49,13 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
             }
         }
         None => {
-            prop_row(ui, PART_TURNED, |ui| {
-                ui.add(egui::Label::new(words(state, setup)).wrap())
-            });
+            prop_row(ui, PART_TURNED, |ui| ui.add(egui::Label::new(words(state, setup)).wrap()));
         }
     }
     prop_row(ui, TURN_OVER, |ui| {
         ui.horizontal(|ui| {
             for (label, name, angles) in OVERS {
-                let r = button(ui, label).on_hover_text(format!(
-                    "{name}: the part turns by 180\u{b0} about its middle, from where it lies"
-                ));
+                let r = button(ui, label).on_hover_text(format!("{name}: the part turns by 180\u{b0} about its middle, from where it lies"));
                 if super::super::fields::named(r, name).clicked() {
                     by = Some(angles);
                 }
@@ -78,12 +63,7 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, setup: &str) {
         });
     });
     if let Some(angles) = by {
-        state
-            .pending
-            .push_back(CommandKind::Holding(HoldingCmd::Turn {
-                setup: setup.to_owned(),
-                angles,
-            }));
+        state.pending.push_back(CommandKind::Holding(HoldingCmd::Turn { setup: setup.to_owned(), angles }));
     }
 }
 

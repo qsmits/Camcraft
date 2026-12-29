@@ -87,9 +87,7 @@ pub fn owner(dir: &Path, pid: u32) -> Owner {
             Ok(()) => Owner::Gone,
             Err(e) => Owner::Unproved(format!("cannot release the lock {}: {e}", path.display())),
         },
-        Err(TryLockError::Error(e)) => {
-            Owner::Unproved(format!("cannot test the lock {}: {e}", path.display()))
-        }
+        Err(TryLockError::Error(e)) => Owner::Unproved(format!("cannot test the lock {}: {e}", path.display())),
     }
 }
 
@@ -97,19 +95,12 @@ pub fn owner(dir: &Path, pid: u32) -> Owner {
 /// file and lock file. Only these names in `dir`; never a path read from
 /// the link file. A failed removal is logged.
 pub fn remove_stale(dir: &Path, pid: u32) {
-    for name in [
-        format!("{pid}.json"),
-        format!("{pid}.sock"),
-        format!("{pid}.lock"),
-    ] {
+    for name in [format!("{pid}.json"), format!("{pid}.sock"), format!("{pid}.lock")] {
         let path = dir.join(name);
         if let Err(e) = std::fs::remove_file(&path)
             && e.kind() != ErrorKind::NotFound
         {
-            tracing::warn!(
-                "ui link: cannot remove the stale file {}: {e}",
-                path.display()
-            );
+            tracing::warn!("ui link: cannot remove the stale file {}: {e}", path.display());
         }
     }
 }

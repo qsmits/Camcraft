@@ -8,7 +8,7 @@
 
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::machine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 pub struct TrunnionSpec<'a> {
     pub unit: &'a str,
@@ -69,14 +69,8 @@ pub fn trunnion_mch_json(spec: &TrunnionSpec<'_>) -> String {
 /// offset at the origin) with the given A and C zero offsets.
 pub fn review_trunnion_with_zeros(a_zero: f64, c_zero: f64) -> Value {
     let spec = TrunnionSpec {
-        unit: "mm",
-        rtcp: Some(false),
-        sign_conv: "table_rh",
-        a_zero,
-        c_zero,
-        c_rollover: false,
-        pivot: [0.0; 3],
-        offset: [0.0; 3],
+        unit: "mm", rtcp: Some(false), sign_conv: "table_rh", a_zero, c_zero,
+        c_rollover: false, pivot: [0.0; 3], offset: [0.0; 3],
     };
     machine::mirror(&parse_mch(&trunnion_mch_json(&spec)).expect("review trunnion parses"))
 }

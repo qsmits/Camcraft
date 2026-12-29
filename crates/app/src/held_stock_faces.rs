@@ -23,15 +23,9 @@ pub struct Plan {
 
 impl Plan {
     /// The world's own X and Y.
-    pub const WORLD: Plan = Plan {
-        at: (0.0, 0.0),
-        along: (1.0, 0.0),
-    };
+    pub const WORLD: Plan = Plan { at: (0.0, 0.0), along: (1.0, 0.0) };
     /// The world turned a quarter: across it runs along -X.
-    const TURNED: Plan = Plan {
-        at: (0.0, 0.0),
-        along: (0.0, 1.0),
-    };
+    const TURNED: Plan = Plan { at: (0.0, 0.0), along: (0.0, 1.0) };
 
     /// The frame that stands at `pose`; `None` when it is tilted.
     #[must_use]
@@ -39,40 +33,28 @@ impl Plan {
         let up = quat_rotate_point(pose.rot, Point3::new(0.0, 0.0, 1.0));
         let x = quat_rotate_point(pose.rot, Point3::new(1.0, 0.0, 0.0));
         let long = x.x.hypot(x.y);
-        (up.z > 1.0 - 1e-9 && long > 0.5).then(|| Plan {
-            at: (pose.pos.x, pose.pos.y),
-            along: (x.x / long, x.y / long),
-        })
+        (up.z > 1.0 - 1e-9 && long > 0.5).then(|| Plan { at: (pose.pos.x, pose.pos.y), along: (x.x / long, x.y / long) })
     }
 
     /// The frame at `a` that runs along the line to `b`.
     pub(crate) fn through(a: (f64, f64), b: (f64, f64)) -> Option<Self> {
         let (x, y) = (b.0 - a.0, b.1 - a.1);
         let long = x.hypot(y);
-        (long > 1e-9).then(|| Plan {
-            at: a,
-            along: (x / long, y / long),
-        })
+        (long > 1e-9).then(|| Plan { at: a, along: (x / long, y / long) })
     }
 
     /// (along, across) of a world point.
     #[must_use]
     pub fn local(&self, x: f64, y: f64) -> (f64, f64) {
         let (dx, dy) = (x - self.at.0, y - self.at.1);
-        (
-            dx * self.along.0 + dy * self.along.1,
-            dy * self.along.0 - dx * self.along.1,
-        )
+        (dx * self.along.0 + dy * self.along.1, dy * self.along.0 - dx * self.along.1)
     }
 
     /// The world point of (along, across).
     #[must_use]
     pub fn world(&self, along: f64, across: f64) -> (f64, f64) {
         let (u, v) = self.along;
-        (
-            self.at.0 + along * u - across * v,
-            self.at.1 + along * v + across * u,
-        )
+        (self.at.0 + along * u - across * v, self.at.1 + along * v + across * u)
     }
 
     /// Do two frames run the same way, or opposite ways?
@@ -87,22 +69,11 @@ impl Plan {
 #[must_use]
 pub fn overlap(a: (&Plan, Foot), b: (&Plan, Foot)) -> bool {
     let corners = |(plan, f): (&Plan, Foot)| {
-        [
-            (f.0.0, f.1.0),
-            (f.0.1, f.1.0),
-            (f.0.1, f.1.1),
-            (f.0.0, f.1.1),
-        ]
-        .map(|(x, y)| plan.world(x, y))
+        [(f.0.0, f.1.0), (f.0.1, f.1.0), (f.0.1, f.1.1), (f.0.0, f.1.1)].map(|(x, y)| plan.world(x, y))
     };
     let apart = |of: (&Plan, Foot), other: (&Plan, Foot)| {
         let seen = corners(other).map(|(x, y)| of.0.local(x, y));
-        let span = |v: [f64; 4]| {
-            v.iter()
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |o: Range, v| {
-                    (o.0.min(*v), o.1.max(*v))
-                })
-        };
+        let span = |v: [f64; 4]| v.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |o: Range, v| (o.0.min(*v), o.1.max(*v)));
         let (x, y) = (span(seen.map(|p| p.0)), span(seen.map(|p| p.1)));
         let clear = |r: Range, s: Range| r.1.min(s.1) - r.0.max(s.0) <= TOL;
         clear(of.1.0, x) || clear(of.1.1, y)
@@ -123,9 +94,7 @@ fn stands(spans: &[(f64, f64)], z: Range) -> bool {
 }
 
 fn deeper(spans: &[(f64, f64)], z: Range, least: (f64, f64)) -> bool {
-    spans
-        .iter()
-        .any(|(lo, hi)| hi.min(z.1) - lo.max(z.0) > least.0 && hi - lo.max(z.0) >= least.1)
+    spans.iter().any(|(lo, hi)| hi.min(z.1) - lo.max(z.0) > least.0 && hi - lo.max(z.0) >= least.1)
 }
 
 impl Held {
@@ -136,16 +105,10 @@ impl Held {
     pub fn whole(&self) -> Result<Aabb, String> {
         // With no declared setup there is no name to say, so the text has no empty quotes.
         let gone = || {
-            if self.from.is_empty() {
-                "the setup leaves no material".to_owned()
-            } else {
-                format!("'{}' leaves no material", self.from)
-            }
+            if self.from.is_empty() { "the setup leaves no material".to_owned() } else { format!("'{}' leaves no material", self.from) }
         };
         let z = self.heights(&Plan::WORLD, (ALL, ALL)).ok_or_else(gone)?;
-        self.section(z)?
-            .map(|(x, y)| boxed(x, y, z))
-            .ok_or_else(gone)
+        self.section(z)?.map(|(x, y)| boxed(x, y, z)).ok_or_else(gone)
     }
 
     /// The X and the Y extent of the material at the heights `z`; `None`
@@ -155,9 +118,7 @@ impl Held {
     /// The exact stock cannot be read.
     pub fn section(&self, z: Range) -> Result<Option<(Range, Range)>, String> {
         let y = self.faces(&Plan::WORLD, z, ALL)?;
-        let x = self
-            .faces(&Plan::TURNED, z, ALL)?
-            .map(|(lo, hi)| (-hi, -lo));
+        let x = self.faces(&Plan::TURNED, z, ALL)?.map(|(lo, hi)| (-hi, -lo));
         Ok(x.zip(y))
     }
 
@@ -180,12 +141,7 @@ impl Held {
                 }
             }
         });
-        out.map(|[low, high]| {
-            (
-                self.end(plan, foot, low, -1.0),
-                self.end(plan, foot, high, 1.0),
-            )
-        })
+        out.map(|[low, high]| (self.end(plan, foot, low, -1.0), self.end(plan, foot, high, 1.0)))
     }
 
     /// The lowest Z of each material column over a footprint in X and Y.
@@ -208,20 +164,12 @@ impl Held {
         let (mut all, mut touch) = (Places::new(), Places::new());
         self.over(&Plan::WORLD, (ALL, ALL), |x, y, spans| {
             all.push((x, y));
-            if spans
-                .iter()
-                .any(|s| seats.iter().any(|z| (s.0 - z).abs() <= TOL))
-            {
+            if spans.iter().any(|s| seats.iter().any(|z| (s.0 - z).abs() <= TOL)) {
                 touch.push((x, y));
             }
         });
         let wide = |v: &Places, (s, c): (f64, f64)| {
-            let r = v
-                .iter()
-                .map(|p| p.0 * c + p.1 * s)
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |o, t| {
-                    (o.0.min(t), o.1.max(t))
-                });
+            let r = v.iter().map(|p| p.0 * c + p.1 * s).fold((f64::INFINITY, f64::NEG_INFINITY), |o, t| (o.0.min(t), o.1.max(t)));
             (r.1 - r.0).max(0.0)
         };
         // A round of width w meets a plane over 2 sqrt(w TOL).
@@ -245,13 +193,7 @@ impl Held {
     ///
     /// # Errors
     /// The exact stock cannot be read.
-    pub(crate) fn faces_over(
-        &self,
-        plan: &Plan,
-        z: Range,
-        along: Range,
-        least: (f64, f64),
-    ) -> Result<Option<Range>, String> {
+    pub(crate) fn faces_over(&self, plan: &Plan, z: Range, along: Range, least: (f64, f64)) -> Result<Option<Range>, String> {
         if let Some(w) = &self.kept.whole {
             return Ok(uncut::faces(w, plan, z, along));
         }
@@ -267,23 +209,10 @@ impl Held {
         let reach = REACH * self.kept.body.dex.cell;
         let face = |side: f64| -> Result<f64, String> {
             // No column that ends inside the outermost centre can be the face.
-            let far = centres
-                .iter()
-                .map(|c| c.2 * side)
-                .fold(f64::NEG_INFINITY, f64::max);
-            let mut centres: Vec<_> = centres
-                .iter()
-                .filter(|c| c.2 * side + reach > far)
-                .copied()
-                .collect();
+            let far = centres.iter().map(|c| c.2 * side).fold(f64::NEG_INFINITY, f64::max);
+            let mut centres: Vec<_> = centres.iter().filter(|c| c.2 * side + reach > far).copied().collect();
             centres.sort_by(|a, b| (b.2 * side).total_cmp(&(a.2 * side)));
-            let ray = Ray {
-                body: &self.kept.body,
-                plan,
-                side,
-                z,
-                least,
-            };
+            let ray = Ray { body: &self.kept.body, plan, side, z, least };
             let mut best = f64::NEG_INFINITY;
             for &(x, y, across) in &centres {
                 if across * side + reach <= best {
@@ -307,9 +236,7 @@ impl Held {
         self.over(plan, (along, ALL), |x, y, spans| {
             let (a, c) = plan.local(x, y);
             if stands(spans, z) {
-                let row = rows
-                    .entry((a / self.kept.body.dex.cell).floor() as i64)
-                    .or_insert((x, y, c));
+                let row = rows.entry((a / self.kept.body.dex.cell).floor() as i64).or_insert((x, y, c));
                 if c > row.2 {
                     *row = (x, y, c);
                 }
@@ -317,22 +244,10 @@ impl Held {
         });
         if let Some(w) = self.kept.whole.as_ref().filter(|_| !self.exact()) {
             let at = |c: &(f64, f64, f64)| plan.local(c.0, c.1).0;
-            return Ok(rows
-                .values()
-                .map(at)
-                .filter_map(|a| Some((a, uncut::faces(w, plan, z, (a, a))?.1)))
-                .collect());
+            return Ok(rows.values().map(at).filter_map(|a| Some((a, uncut::faces(w, plan, z, (a, a))?.1))).collect());
         }
-        let ray = Ray {
-            body: &self.kept.body,
-            plan,
-            side: 1.0,
-            z,
-            least: (TOL, 0.0),
-        };
-        rows.values()
-            .map(|&(x, y, c)| Ok((plan.local(x, y).0, ray.face(x, y, c, f64::NEG_INFINITY)?)))
-            .collect()
+        let ray = Ray { body: &self.kept.body, plan, side: 1.0, z, least: (TOL, 0.0) };
+        rows.values().map(|&(x, y, c)| Ok((plan.local(x, y).0, ray.face(x, y, c, f64::NEG_INFINITY)?))).collect()
     }
 
     /// Does the part lie flat at the height `seat` on the footprints
@@ -362,29 +277,14 @@ impl Held {
         // The centre is over the feet when no direction has all feet behind it.
         (0..32).all(|k| {
             let (s, c) = (f64::from(k) * std::f64::consts::PI / 16.0).sin_cos();
-            touch
-                .iter()
-                .map(|&(x, y)| (x - cx) * c + (y - cy) * s)
-                .fold(f64::NEG_INFINITY, f64::max)
-                >= -grow
+            touch.iter().map(|&(x, y)| (x - cx) * c + (y - cy) * s).fold(f64::NEG_INFINITY, f64::max) >= -grow
         })
     }
 
     /// Visit the material columns whose centre is over a footprint.
-    pub(super) fn over(
-        &self,
-        plan: &Plan,
-        foot: Foot,
-        mut visit: impl FnMut(f64, f64, &[(f64, f64)]),
-    ) {
+    pub(super) fn over(&self, plan: &Plan, foot: Foot, mut visit: impl FnMut(f64, f64, &[(f64, f64)])) {
         let (d, foot) = (&self.kept.body.dex, self.reach(foot));
-        for (k, spans) in self
-            .kept
-            .columns
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| !s.is_empty())
-        {
+        for (k, spans) in self.kept.columns.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
             let p = d.center(k % d.nx, k / d.nx);
             let (a, c) = plan.local(p.x, p.y);
             if holds(foot.0, a, 0.0) && holds(foot.1, c, 0.0) {
@@ -396,13 +296,7 @@ impl Held {
     /// `foot`, with the columns next to it when it is narrower than the grid.
     fn reach(&self, foot: Foot) -> Foot {
         let cell = self.kept.body.dex.cell;
-        let grow = |r: Range| {
-            if r.1 - r.0 < 2.0 * cell {
-                (r.0 - cell, r.1 + cell)
-            } else {
-                r
-            }
-        };
+        let grow = |r: Range| if r.1 - r.0 < 2.0 * cell { (r.0 - cell, r.1 + cell) } else { r };
         (grow(foot.0), grow(foot.1))
     }
 
@@ -420,18 +314,9 @@ impl Held {
                 if !(holds(foot.0, a, 0.0) && holds(foot.1, c, 0.0)) {
                     continue;
                 }
-                let Ok(spans) = self.kept.body.continuous_spans_at(px, py) else {
-                    continue;
-                };
-                let same = spans
-                    .iter()
-                    .filter(|s| s.1 - s.0 > TOL && s.1.min(span.1) - s.0.max(span.0) > TOL);
-                let Some(z) = same
-                    .map(|s| of(*s))
-                    .max_by(|a, b| (a * side).total_cmp(&(b * side)))
-                else {
-                    continue;
-                };
+                let Ok(spans) = self.kept.body.continuous_spans_at(px, py) else { continue };
+                let same = spans.iter().filter(|s| s.1 - s.0 > TOL && s.1.min(span.1) - s.0.max(span.0) > TOL);
+                let Some(z) = same.map(|s| of(*s)).max_by(|a, b| (a * side).total_cmp(&(b * side))) else { continue };
                 if z * side > best * side {
                     (x, y, best) = (px, py, z);
                 }
@@ -467,9 +352,7 @@ impl Ray<'_> {
         let (u, v) = self.plan.along;
         let solid = |t: f64| {
             let s = (t - from) * self.side;
-            self.body
-                .continuous_spans_at(x - s * v, y + s * u)
-                .map(|s| deeper(&s, self.z, self.least))
+            self.body.continuous_spans_at(x - s * v, y + s * u).map(|s| deeper(&s, self.z, self.least))
         };
         let mut yes = from;
         if best > from {

@@ -9,20 +9,12 @@ use camcraft_motion::cl::Toolpath;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Approach, Links};
-use camcraft_motion::machining2d::{
-    PocketParams, PocketStrategy, entry_warnings, is_stand_in_dive, pocket,
-};
+use camcraft_motion::machining2d::{PocketParams, PocketStrategy, entry_warnings, is_stand_in_dive, pocket};
 use camcraft_motion::verify::Warning;
 
 fn rect(w: f64, h: f64) -> Region {
     Region::new(vec![
-        Loop::new(vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(w, 0.0),
-            Point2::new(w, h),
-            Point2::new(0.0, h),
-        ])
-        .unwrap(),
+        Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(w, 0.0), Point2::new(w, h), Point2::new(0.0, h)]).unwrap(),
     ])
     .unwrap()
 }
@@ -60,10 +52,7 @@ fn dive_warnings(t: &Toolpath) -> Vec<(usize, String)> {
         .into_iter()
         .filter_map(|w| match w {
             Warning::StandInDive { dives, .. } => {
-                assert!(
-                    !w.blocks_post(),
-                    "advisory: the dive is legal for a centre-cutting tool"
-                );
+                assert!(!w.blocks_post(), "advisory: the dive is legal for a centre-cutting tool");
                 Some((dives, w.to_string()))
             }
             _ => None,
@@ -74,41 +63,17 @@ fn dive_warnings(t: &Toolpath) -> Vec<(usize, String)> {
 /// One warning that counts the named dives and names the stand-in plunge.
 fn assert_warned(case: &str, t: &Toolpath, why: &str) {
     let named = t.notes.iter().filter(|n| is_stand_in_dive(n)).count();
-    assert!(
-        named >= 1
-            && t.notes
-                .iter()
-                .any(|n| n.contains(why) && is_stand_in_dive(n)),
-        "{case}: the dive is named: {:?}",
-        t.notes
-    );
+    assert!(named >= 1 && t.notes.iter().any(|n| n.contains(why) && is_stand_in_dive(n)), "{case}: the dive is named: {:?}", t.notes);
     let w = dive_warnings(t);
-    assert_eq!(
-        w.len(),
-        1,
-        "{case}: one stand-in dive warning, not a note only: {:?}",
-        t.notes
-    );
+    assert_eq!(w.len(), 1, "{case}: one stand-in dive warning, not a note only: {:?}", t.notes);
     let (dives, text) = &w[0];
     assert_eq!(*dives, named, "{case}: the warning counts each named dive");
-    assert!(
-        text.contains("stand-in axial plunge") && text.contains("plunge feed"),
-        "{case}: {text}"
-    );
-    assert!(
-        t.is_chained() && t.all_finite(),
-        "{case}: the motion is kept"
-    );
+    assert!(text.contains("stand-in axial plunge") && text.contains("plunge feed"), "{case}: {text}");
+    assert!(t.is_chained() && t.all_finite(), "{case}: the motion is kept");
 }
 
 fn angled() -> Links {
-    Links {
-        approach: Approach {
-            ramp_angle: 2.0,
-            ..Approach::DEFAULT
-        },
-        ..Links::PLANAR
-    }
+    Links { approach: Approach { ramp_angle: 2.0, ..Approach::DEFAULT }, ..Links::PLANAR }
 }
 
 /// Case 1: Helix where no helix and no 3 deg ramp along the first cut fit.
@@ -122,28 +87,16 @@ fn a_helix_that_fits_nowhere_warns_of_its_stand_in_dive() {
 #[test]
 fn an_angled_ramp_on_a_short_first_cut_warns_of_its_stand_in_dive() {
     let t = run(6.2, 6.2, Entry3D::Ramp, angled());
-    assert_warned(
-        "ramp",
-        &t,
-        "the first cut is too short for the entry ramp's angle and length",
-    );
+    assert_warned("ramp", &t, "the first cut is too short for the entry ramp's angle and length");
 }
 
 /// Case 3: the level-transition Ramp on a first cut too short for it (the
 /// first level's selected Plunge fits and is not a stand-in).
 #[test]
 fn a_transition_ramp_on_a_short_first_cut_warns_of_its_stand_in_dive() {
-    let trans = Links {
-        transition: Some(Entry3D::Ramp),
-        ramp_angle: 1.0,
-        ..Links::PLANAR
-    };
+    let trans = Links { transition: Some(Entry3D::Ramp), ramp_angle: 1.0, ..Links::PLANAR };
     let t = run(6.2, 6.2, Entry3D::Plunge, trans);
-    assert_warned(
-        "transition ramp",
-        &t,
-        "the first cut is too short to ramp at the angle",
-    );
+    assert_warned("transition ramp", &t, "the first cut is too short to ramp at the angle");
 }
 
 /// Case 4: an Arc lead that does not fit.
@@ -162,15 +115,7 @@ fn an_entry_that_fits_posts_no_stand_in_dive_warning() {
         ("angled ramp", run(6.5, 6.5, Entry3D::Ramp, angled())),
         ("plunge", run(40.0, 30.0, Entry3D::Plunge, Links::PLANAR)),
     ] {
-        assert!(
-            !t.notes.iter().any(|n| is_stand_in_dive(n)),
-            "{case}: {:?}",
-            t.notes
-        );
-        assert_eq!(
-            dive_warnings(&t),
-            Vec::new(),
-            "{case}: no stand-in dive warning"
-        );
+        assert!(!t.notes.iter().any(|n| is_stand_in_dive(n)), "{case}: {:?}", t.notes);
+        assert_eq!(dive_warnings(&t), Vec::new(), "{case}: no stand-in dive warning");
     }
 }

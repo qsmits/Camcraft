@@ -82,10 +82,7 @@ mod tests {
         assert!((b[0].radius - 4.0).abs() < 1e-6);
         assert_eq!((b[0].entry_z, b[0].floor_z), (22.0, 10.0));
         assert!(!b[0].through && !b[0].stepped);
-        assert!(
-            super::super::recognize(&m).is_empty(),
-            "a boss is still no hole"
-        );
+        assert!(super::super::recognize(&m).is_empty(), "a boss is still no hole");
     }
 
     #[test]
@@ -93,11 +90,7 @@ mod tests {
         // A plate with a drilled hole: the hole's wall faces its axis.
         let mut m = ring_walls(&rect(20.0), 0.0, 10.0);
         m.extend(ring_walls(&circle_cw(0.0, 0.0, 3.0, 32), 0.0, 10.0));
-        assert!(
-            recognize_bosses(&m).is_empty(),
-            "{:?}",
-            recognize_bosses(&m)
-        );
+        assert!(recognize_bosses(&m).is_empty(), "{:?}", recognize_bosses(&m));
         // A half-round rib: a convex arc that closes no circle.
         let half: Vec<(f64, f64)> = (0..=16)
             .map(|i| {
@@ -114,14 +107,8 @@ mod tests {
         m.extend(ring_walls(&circle(0.0, 0.0, 5.0, 64), 10.0, 25.0));
         let b = recognize_bosses(&m);
         assert_eq!(b.len(), 2, "{b:?}");
-        assert!(
-            (b[0].radius - 5.0).abs() < 1e-6 && (b[0].floor_z - 10.0).abs() < 1e-9,
-            "{b:?}"
-        );
-        assert!(
-            (b[1].radius - 8.0).abs() < 1e-6 && (b[1].entry_z - 10.0).abs() < 1e-9,
-            "{b:?}"
-        );
+        assert!((b[0].radius - 5.0).abs() < 1e-6 && (b[0].floor_z - 10.0).abs() < 1e-9, "{b:?}");
+        assert!((b[1].radius - 8.0).abs() < 1e-6 && (b[1].entry_z - 10.0).abs() < 1e-9, "{b:?}");
     }
 
     #[test]
@@ -130,11 +117,7 @@ mod tests {
         let nan = Point3::new(f64::NAN, 0.0, 0.0);
         let t = Triangle::new(nan, Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
         assert!(recognize_bosses(&[t]).is_empty());
-        let flat = Triangle::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(0.0, 0.0, 0.0),
-        );
+        let flat = Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, 0.0));
         assert!(recognize_bosses(&[flat; 12]).is_empty());
     }
 }

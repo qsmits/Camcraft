@@ -34,16 +34,8 @@ fn rect_plate_bottom_bore() -> Mesh {
     for q in 0..4 {
         let (x0, y0) = corners[q];
         let (x1, y1) = corners[(q + 1) % 4];
-        m.push(Triangle::new(
-            p3(x0, y0, 0.0),
-            p3(x1, y1, PART_Z),
-            p3(x0, y0, PART_Z),
-        ));
-        m.push(Triangle::new(
-            p3(x0, y0, 0.0),
-            p3(x1, y1, 0.0),
-            p3(x1, y1, PART_Z),
-        ));
+        m.push(Triangle::new(p3(x0, y0, 0.0), p3(x1, y1, PART_Z), p3(x0, y0, PART_Z)));
+        m.push(Triangle::new(p3(x0, y0, 0.0), p3(x1, y1, 0.0), p3(x1, y1, PART_Z)));
     }
     m.push(Triangle::new(
         p3(corners[0].0, corners[0].1, PART_Z),
@@ -64,11 +56,7 @@ fn rect_plate_bottom_bore() -> Mesh {
         for k in 0..step {
             let i = q * step + k;
             let j = (i + 1) % N;
-            m.push(Triangle::new(
-                p3(rim[i].0, rim[i].1, 0.0),
-                p3(rim[j].0, rim[j].1, 0.0),
-                c0,
-            ));
+            m.push(Triangle::new(p3(rim[i].0, rim[i].1, 0.0), p3(rim[j].0, rim[j].1, 0.0), c0));
         }
         let end_v = rim[((q + 1) * step) % N];
         m.push(Triangle::new(p3(end_v.0, end_v.1, 0.0), c1, c0));
@@ -78,10 +66,7 @@ fn rect_plate_bottom_bore() -> Mesh {
     for i in 0..N {
         let j = (i + 1) % N;
         let (a0, a1) = (p3(rim[i].0, rim[i].1, 0.0), p3(rim[j].0, rim[j].1, 0.0));
-        let (b0, b1) = (
-            p3(rim[i].0, rim[i].1, SHOULDER_Z),
-            p3(rim[j].0, rim[j].1, SHOULDER_Z),
-        );
+        let (b0, b1) = (p3(rim[i].0, rim[i].1, SHOULDER_Z), p3(rim[j].0, rim[j].1, SHOULDER_Z));
         m.push(Triangle::new(a0, b0, b1));
         m.push(Triangle::new(a0, b1, a1));
     }
@@ -104,28 +89,10 @@ fn mill_turn_machine() -> Machine {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         axes: vec![
-            AxisLimits {
-                name: "X".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Y".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Z".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "C".into(),
-                rotary: true,
-                axis: Some([0.0, 0.0, 1.0]),
-                feed: Some(3600.0),
-                ..Default::default()
-            },
+            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "C".into(), rotary: true, axis: Some([0.0, 0.0, 1.0]), feed: Some(3600.0), ..Default::default() },
         ],
         ..Default::default()
     }
@@ -141,45 +108,17 @@ fn detect_holes_on_four_corner_plate_names_bottom_opening_bore_and_refuses() {
             let world = new_world();
             let mut h = History::default();
             if use_mill_turn {
-                h.execute(
-                    &world,
-                    LoadMachine::new(&world, "bench.mch".into(), Some(mill_turn_machine()))
-                        .expect("mill-turn"),
-                );
+                h.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(mill_turn_machine())).expect("mill-turn"));
             }
-            h.execute(
-                &world,
-                ImportModel::from_mesh("plate", rect_plate_bottom_bore()),
-            );
-            h.execute(
-                &world,
-                CreateSetup::new(&world, None, None).expect("Setup1"),
-            );
+            h.execute(&world, ImportModel::from_mesh("plate", rect_plate_bottom_bore()));
+            h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
             let p = seed_params(kind as usize);
-            let err = operation::detect_holes(
-                &world,
-                "Op",
-                &p,
-                Some("Setup1"),
-                &SrcRef::Entity("plate".into()),
-            )
-            .expect_err("bottom-opening blind bore must be refused, never stored");
-            assert!(
-                err.contains("opens on the bottom"),
-                "mill_turn={use_mill_turn} kind={kind:?}: {err}"
-            );
-            assert!(
-                err.contains("cut solid"),
-                "mill_turn={use_mill_turn} kind={kind:?}: {err}"
-            );
-            assert!(
-                !err.contains("radial hole"),
-                "mill_turn={use_mill_turn} kind={kind:?}: {err}"
-            );
-            assert!(
-                !err.contains("no turret"),
-                "mill_turn={use_mill_turn} kind={kind:?}: {err}"
-            );
+            let err = operation::detect_holes(&world, "Op", &p, Some("Setup1"), &SrcRef::Entity("plate".into()))
+                .expect_err("bottom-opening blind bore must be refused, never stored");
+            assert!(err.contains("opens on the bottom"), "mill_turn={use_mill_turn} kind={kind:?}: {err}");
+            assert!(err.contains("cut solid"), "mill_turn={use_mill_turn} kind={kind:?}: {err}");
+            assert!(!err.contains("radial hole"), "mill_turn={use_mill_turn} kind={kind:?}: {err}");
+            assert!(!err.contains("no turret"), "mill_turn={use_mill_turn} kind={kind:?}: {err}");
         }
     }
 }

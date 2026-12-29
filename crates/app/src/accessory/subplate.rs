@@ -39,16 +39,7 @@ pub fn generic() -> Accessory {
 /// `Accessory::check` holds first): both bores on the plate, and the
 /// bores narrower than their spacing. Refusals name the figure.
 pub fn check(a: &Accessory) -> Result<(), String> {
-    let Accessory::RotarySubplate {
-        length,
-        width,
-        bore_spacing,
-        bore_x,
-        bore_y,
-        bore_diameter,
-        ..
-    } = *a
-    else {
+    let Accessory::RotarySubplate { length, width, bore_spacing, bore_x, bore_y, bore_diameter, .. } = *a else {
         return Ok(());
     };
     let what = "rotary subplate";
@@ -59,9 +50,7 @@ pub fn check(a: &Accessory) -> Result<(), String> {
         ));
     }
     if bore_x < r {
-        return Err(format!(
-            "{what} first bore from the -X end {bore_x:.3} mm puts the bore over the edge"
-        ));
+        return Err(format!("{what} first bore from the -X end {bore_x:.3} mm puts the bore over the edge"));
     }
     if bore_x + bore_spacing + r > length {
         return Err(format!(
@@ -70,9 +59,7 @@ pub fn check(a: &Accessory) -> Result<(), String> {
         ));
     }
     if bore_y < r || bore_y + r > width {
-        return Err(format!(
-            "{what} bores from the -Y edge {bore_y:.3} mm put the bores off the {width:.3} mm width"
-        ));
+        return Err(format!("{what} bores from the -Y edge {bore_y:.3} mm put the bores off the {width:.3} mm width"));
     }
     Ok(())
 }
@@ -81,11 +68,7 @@ pub fn check(a: &Accessory) -> Result<(), String> {
 #[must_use]
 pub fn figures(a: &Accessory) -> Option<(f64, f64)> {
     match *a {
-        Accessory::RotarySubplate {
-            thickness,
-            bore_spacing,
-            ..
-        } => Some((thickness, bore_spacing)),
+        Accessory::RotarySubplate { thickness, bore_spacing, .. } => Some((thickness, bore_spacing)),
         _ => None,
     }
 }

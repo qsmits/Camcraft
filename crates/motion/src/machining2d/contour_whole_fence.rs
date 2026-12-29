@@ -17,9 +17,9 @@ use super::contour_depth::Ladder;
 use super::contour_params::ContourParams;
 use super::contour_step::Said;
 use super::contour_whole_reach::band_sweep;
+use super::tab_band::line_up;
 use super::face::GenError;
 use super::fillet_tally::FilletTally;
-use super::tab_band::line_up;
 
 use super::lead_fit::LEAD_SLACK;
 
@@ -78,8 +78,7 @@ pub(super) struct Sink<'a> {
 }
 
 fn shares(a: &[f64], b: &[f64]) -> bool {
-    a.iter()
-        .any(|&z| b.iter().any(|&w| (z - w).abs() <= SAME_LEVEL))
+    a.iter().any(|&z| b.iter().any(|&w| (z - w).abs() <= SAME_LEVEL))
 }
 
 /// The lead room of band `i`: its center, with a fence around each ring of
@@ -88,14 +87,8 @@ fn shares(a: &[f64], b: &[f64]) -> bool {
 /// Outside side the center is the region a lead stays out of, so the fence
 /// joins it; on the Inside side (#4303's radial bands) it is the region a
 /// lead stays in, so the fence is cut out of it.
-pub(super) fn room(
-    planned: &[Planned],
-    i: usize,
-    inside: bool,
-) -> Result<Option<Region>, GenError> {
-    let Some(me) = planned.get(i) else {
-        return Ok(None);
-    };
+pub(super) fn room(planned: &[Planned], i: usize, inside: bool) -> Result<Option<Region>, GenError> {
+    let Some(me) = planned.get(i) else { return Ok(None) };
     let mut fence = Region::empty();
     let mut close = Region::empty();
     for (j, other) in planned.iter().enumerate() {
@@ -146,26 +139,14 @@ pub(super) fn flush(
     sink: &mut Sink<'_>,
 ) -> Result<(), GenError> {
     // The whole-model bands are cut from the Outside side (#2677).
-    let rooms = (0..planned.len())
-        .map(|i| room(planned, i, false))
-        .collect::<Result<Vec<_>, _>>()?;
+    let rooms = (0..planned.len()).map(|i| room(planned, i, false)).collect::<Result<Vec<_>, _>>()?;
     for (pl, room) in planned.iter_mut().zip(rooms) {
         pl.band.room = room;
     }
     // #2562: each band's tabbed cuts keep off the tabs of the bands below.
     line_up(planned, p);
     for pl in planned.drain(..) {
-        emit_band(
-            b,
-            &pl.band,
-            p,
-            &pl.lad,
-            pl.pick,
-            pl.exit,
-            sink.said,
-            sink.lead_notes,
-            sink.tally,
-        )?;
+        emit_band(b, &pl.band, p, &pl.lad, pl.pick, pl.exit, sink.said, sink.lead_notes, sink.tally)?;
     }
     Ok(())
 }
@@ -187,35 +168,19 @@ pub(super) struct WholePlan {
 impl WholePlan {
     /// Emit every band with the rooms fenced among its own bands.
     pub(super) fn finish(self, p: &ContourParams) -> Result<Toolpath, GenError> {
-        let rooms = (0..self.planned.len())
-            .map(|i| room(&self.planned, i, false))
-            .collect::<Result<Vec<_>, _>>()?;
+        let rooms = (0..self.planned.len()).map(|i| room(&self.planned, i, false)).collect::<Result<Vec<_>, _>>()?;
         self.emit_with(rooms, p)
     }
 
     /// Emit every band in order with the given lead rooms, then finish the path.
-    pub(super) fn emit_with(
-        mut self,
-        rooms: Vec<Option<Region>>,
-        p: &ContourParams,
-    ) -> Result<Toolpath, GenError> {
+    pub(super) fn emit_with(mut self, rooms: Vec<Option<Region>>, p: &ContourParams) -> Result<Toolpath, GenError> {
         for (pl, room) in self.planned.iter_mut().zip(rooms) {
             pl.band.room = room;
         }
         line_up(&mut self.planned, p);
         super::contour_tab_at::check(&self.planned, p)?; // #7882: before any band is emitted
         for pl in self.planned.drain(..) {
-            emit_band(
-                &mut self.b,
-                &pl.band,
-                p,
-                &pl.lad,
-                pl.pick,
-                pl.exit,
-                &mut self.said,
-                &mut self.lead_notes,
-                &mut self.tally,
-            )?;
+            emit_band(&mut self.b, &pl.band, p, &pl.lad, pl.pick, pl.exit, &mut self.said, &mut self.lead_notes, &mut self.tally)?;
         }
         if let Some(e) = self.pending {
             return Err(e);

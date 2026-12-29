@@ -28,11 +28,7 @@ pub struct SetWcsFlip {
 impl SetWcsFlip {
     /// Validates now: the setup exists (`None`: the active one) and its
     /// WCS name is not taken by an entity that is not a WCS.
-    pub fn for_setup(
-        world: &World,
-        setup: Option<&str>,
-        flip: [bool; 3],
-    ) -> Result<Self, CommandError> {
+    pub fn for_setup(world: &World, setup: Option<&str>, flip: [bool; 3]) -> Result<Self, CommandError> {
         if let Some(s) = setup
             && !crate::setup::exists(world, s)
         {
@@ -57,11 +53,7 @@ impl SetWcsFlip {
                 None
             }
         };
-        Ok(SetWcsFlip {
-            entity_name,
-            flip,
-            prev,
-        })
+        Ok(SetWcsFlip { entity_name, flip, prev })
     }
 
     /// The entity this command writes.

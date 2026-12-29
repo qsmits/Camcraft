@@ -57,9 +57,7 @@ fn s_document_id() -> Value {
 }
 
 fn live_only(_env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    Err(String::from(
-        "document tools require a live CamCraft window; use camcraft-cli --ui",
-    ))
+    Err(String::from("document tools require a live CamCraft window; use camcraft-cli --ui"))
 }
 
 pub(super) fn output_schema(name: &str) -> Option<Value> {
@@ -107,8 +105,7 @@ pub(super) fn output_schema(name: &str) -> Option<Value> {
 }
 
 fn new_document(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    env.session
-        .replace(crate::world::blank_document(), None, None);
+    env.session.replace(crate::world::blank_document(), None, None);
     // #6629: the old world and history are gone; no kept answer names their meshes.
     crate::world::forget_closed_document();
     env.posted = None;

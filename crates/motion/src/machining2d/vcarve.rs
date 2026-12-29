@@ -31,7 +31,7 @@ use crate::geometry::Point3;
 use super::face::GenError;
 use super::vcarve_axis::Outline;
 use super::vcarve_reach;
-use super::vcarve_walk::{ALLOW, Keep, Pt, link_ok, same, walk_loop};
+use super::vcarve_walk::{link_ok, same, walk_loop, Keep, Pt, ALLOW};
 
 mod land;
 pub use land::{RECESS_NOTE, goes_round_recess, has_recess};
@@ -98,9 +98,7 @@ impl VCarveParams {
             return bad("V-bit diameter must be positive");
         }
         if self.bottom_z >= self.top_z {
-            return bad(
-                "maximum depth must be positive: the bottom plane must be under the top plane",
-            );
+            return bad("maximum depth must be positive: the bottom plane must be under the top plane");
         }
         if self.stepdown <= 0.0 {
             return bad("stepdown must be positive");
@@ -168,11 +166,9 @@ impl Carver<'_> {
             self.lift();
         }
         let at = self.b.at();
-        self.b
-            .push(MoveKind::Rapid, Point3::new(to.x, to.y, at.z), None);
+        self.b.push(MoveKind::Rapid, Point3::new(to.x, to.y, at.z), None);
         let over = (self.p.top_z + PLUNGE_HEIGHT).min(at.z).max(to.z);
-        self.b
-            .push(MoveKind::Rapid, Point3::new(to.x, to.y, over), None);
+        self.b.push(MoveKind::Rapid, Point3::new(to.x, to.y, over), None);
         self.b.push(MoveKind::Plunge, to, Some(self.p.plunge_feed));
         self.down = Some(*pt);
     }
@@ -180,15 +176,13 @@ impl Carver<'_> {
     fn lift(&mut self) {
         if self.down.take().is_some() {
             let at = self.b.at();
-            self.b
-                .push(MoveKind::Rapid, Point3::new(at.x, at.y, self.hop_z), None);
+            self.b.push(MoveKind::Rapid, Point3::new(at.x, at.y, self.hop_z), None);
         }
     }
 
     /// One closed ring of positions: enter at its shallowest point.
     fn ring(&mut self, ring: &[Pt]) {
-        let Some(start) = (0..ring.len()).min_by(|&i, &j| ring[i].rho.total_cmp(&ring[j].rho))
-        else {
+        let Some(start) = (0..ring.len()).min_by(|&i, &j| ring[i].rho.total_cmp(&ring[j].rho)) else {
             return;
         };
         for k in 0..=ring.len() {
@@ -238,15 +232,7 @@ pub fn v_carve(region: &Region, p: &VCarveParams) -> Result<Toolpath, GenError> 
             p.tool_diameter, p.angle_deg
         ));
     }
-    let mut carver = Carver {
-        b,
-        outline: &outline,
-        region,
-        p,
-        hop_z,
-        tan_half,
-        down: None,
-    };
+    let mut carver = Carver { b, outline: &outline, region, p, hop_z, tan_half, down: None };
     let mut done_r = -1.0;
     let mut rings = 0;
     for z in zs {
@@ -268,24 +254,15 @@ pub fn v_carve(region: &Region, p: &VCarveParams) -> Result<Toolpath, GenError> 
         b.note(note);
     }
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
 
     let path = b.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }
-    if !path
-        .moves
-        .iter()
-        .any(|m| m.kind != MoveKind::Rapid && m.to.z < p.top_z)
-    {
+    if !path.moves.iter().any(|m| m.kind != MoveKind::Rapid && m.to.z < p.top_z) {
         return Err(GenError::Empty(
-            "the V-carve region is too narrow to cut: no place is wider than the wall allowance"
-                .into(),
+            "the V-carve region is too narrow to cut: no place is wider than the wall allowance".into(),
         ));
     }
     Ok(path)
@@ -306,9 +283,7 @@ fn floor(carver: &mut Carver<'_>, cap_r: f64) -> Result<usize, GenError> {
             let pts = l.points();
             let at = carver.b.at();
             let near = |q: &Point2| (q.x - at.x).hypot(q.y - at.y);
-            let Some(start) =
-                (0..pts.len()).min_by(|&i, &k| near(&pts[i]).total_cmp(&near(&pts[k])))
-            else {
+            let Some(start) = (0..pts.len()).min_by(|&i, &k| near(&pts[i]).total_cmp(&near(&pts[k]))) else {
                 continue;
             };
             for k in 0..=pts.len() {
@@ -322,7 +297,5 @@ fn floor(carver: &mut Carver<'_>, cap_r: f64) -> Result<usize, GenError> {
             }
         }
     }
-    Err(GenError::Invalid(
-        "flat clearing needs more than 20000 rings; use a larger stepover".into(),
-    ))
+    Err(GenError::Invalid("flat clearing needs more than 20000 rings; use a larger stepover".into()))
 }

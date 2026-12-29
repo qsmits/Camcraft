@@ -9,16 +9,14 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use camcraft_app::ai::http::{
-    Client, discover_ollama_cancellable, probe_ollama_cancellable, send_chat,
-};
+use camcraft_app::ai::http::{Client, discover_ollama_cancellable, probe_ollama_cancellable, send_chat};
 use camcraft_app::ai::wire::{ChatMessage, ChatRequest, DEFAULT_MAX_TOKENS, Image, split_payload};
 use camcraft_app::ai::{Endpoint, ProviderEndpoint, by_id, keychain, secret};
 use camcraft_app::mcp::provider::FallbackMode;
 
 use super::transport::{
-    ChatTransport, ProviderPreset, TransportOutput, TransportRequest, TurnMessage,
-    check_offline_policy, extract_assistant_text,
+    ChatTransport, ProviderPreset, TransportOutput, TransportRequest, TurnMessage, check_offline_policy,
+    extract_assistant_text,
 };
 
 /// Sends each step over HTTP(S); holds no state between steps.
@@ -66,13 +64,7 @@ impl ChatTransport for HttpTransport {
     ) -> Result<FallbackMode, String> {
         let def = endpoint_for(&preset.id)
             .ok_or_else(|| format!("no endpoint is known for '{}'", preset.label))?;
-        self.mode_at(
-            preset,
-            model,
-            offline_only,
-            cancel,
-            &Endpoint::parse(def.base_url)?,
-        )
+        self.mode_at(preset, model, offline_only, cancel, &Endpoint::parse(def.base_url)?)
     }
 
     fn complete(
@@ -147,7 +139,9 @@ impl HttpTransport {
         } else {
             req.model.clone()
         };
-        if ollama && !automatic && req.fallback_mode == FallbackMode::Native {
+        if ollama && !automatic
+            && req.fallback_mode == FallbackMode::Native
+        {
             let caps = probe_ollama_cancellable(&client, ep, &model, cancel)?;
             if !caps.tools {
                 return Err(format!(

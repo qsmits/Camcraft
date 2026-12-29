@@ -19,27 +19,16 @@ impl LevelStock<'_> {
     /// has no lead-in. It changes no move and blocks nothing. The path is
     /// read first: the stock is read only for such a path, on the grid
     /// that the level read already cut.
-    pub fn air_pass_note(
-        &self,
-        path: &Toolpath,
-        lead: Lead,
-        prior: &mut PriorCell,
-    ) -> Option<String> {
+    pub fn air_pass_note(&self, path: &Toolpath, lead: Lead, prior: &mut PriorCell) -> Option<String> {
         let top = self.top.filter(|z| z.is_finite())?;
-        if lead == Lead::None
-            || !(self.upright && self.boxed && self.analytic)
-            || !prior.has_ahead()
-            || !goes_down_from(path, top)
-        {
+        if lead == Lead::None || !(self.upright && self.boxed && self.analytic) || !prior.has_ahead() || !goes_down_from(path, top) {
             return None;
         }
         for m in path.moves.iter().filter(|m| cuts_at(m, top)) {
             for (a, b) in m.chords(CHORD_TOL) {
                 let swept = capsule_region(a, b, self.tool_r + CHORD_TOL).ok()?;
                 // No reading, or stock over Top: not an air pass.
-                prior
-                    .lowered_top(f64::MAX, &swept)
-                    .filter(|z| *z <= top + Z_TOL)?;
+                prior.lowered_top(f64::MAX, &swept).filter(|z| *z <= top + Z_TOL)?;
             }
         }
         Some(format!(

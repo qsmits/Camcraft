@@ -7,9 +7,9 @@
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 
+use super::contact::{Scan, CONTACT_PAD};
+use super::tests::{at, p, pocketed, BULL_R1, BULL_R3};
 use super::LoopCount;
-use super::contact::{CONTACT_PAD, Scan};
-use super::tests::{BULL_R1, BULL_R3, at, p, pocketed};
 
 /// The ramp's slope.
 pub(super) const RAMP_DEG: f64 = 3.72;
@@ -21,24 +21,14 @@ pub(super) fn ramp(turn: f64) -> (Vec<Triangle>, [[Point3; 2]; 2]) {
     let (sin, cos) = turn.sin_cos();
     let high = 10.0 + 60.0 * RAMP_DEG.to_radians().tan();
     let at = |x: f64, y: f64, z: f64| p(x * cos - y * sin, x * sin + y * cos, z);
-    let corners = [
-        (0.0, 0.0, 10.0),
-        (60.0, 0.0, high),
-        (60.0, 20.0, high),
-        (0.0, 20.0, 10.0),
-    ];
+    let corners = [(0.0, 0.0, 10.0), (60.0, 0.0, high), (60.0, 20.0, high), (0.0, 20.0, 10.0)];
     let low = corners.map(|(x, y, _)| at(x, y, 0.0));
     let top = corners.map(|(x, y, z)| at(x, y, z));
     let mut quads = vec![[low[0], low[3], low[2], low[1]], top];
     quads.extend((0..4).map(|k| [low[k], low[(k + 1) % 4], top[(k + 1) % 4], top[k]]));
     let mesh = quads
         .iter()
-        .flat_map(|q| {
-            [
-                Triangle::new(q[0], q[1], q[2]),
-                Triangle::new(q[0], q[2], q[3]),
-            ]
-        })
+        .flat_map(|q| [Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])])
         .collect();
     (mesh, [[top[0], top[1]], [top[3], top[2]]])
 }
@@ -113,13 +103,7 @@ fn a_long_sloping_edge_stays_outside_the_corner() {
                 bad.push(format!("{what}: {:?}", level.kept()));
                 continue;
             }
-            check(
-                &mut bad,
-                level.tip,
-                z - tool.corner,
-                1e-6,
-                &format!("{what}, tip"),
-            );
+            check(&mut bad, level.tip, z - tool.corner, 1e-6, &format!("{what}, tip"));
             let disc_z = level.tip + tool.corner;
             let ring = &level.contours[0].points;
             let mut nearest = f64::INFINITY;
@@ -165,12 +149,7 @@ fn a_bull_pocket_hole_has_the_pad_on_every_side() {
         let level = at(&part, &tool, tip);
         let what = format!("corner {}, T = {tip}", tool.corner);
         if !level.agrees() {
-            bad.push(format!(
-                "{what}: {:?} {:?} {:?}",
-                level.bare,
-                level.padded,
-                level.kept()
-            ));
+            bad.push(format!("{what}: {:?} {:?} {:?}", level.bare, level.padded, level.kept()));
         }
         let [_, hole] = level.contours.as_slice() else {
             bad.push(format!("{what}: {:?}", level.kept()));
@@ -182,26 +161,11 @@ fn a_bull_pocket_hole_has_the_pad_on_every_side() {
         }
         let span = |pick: fn(&Point2) -> f64| {
             let start = (f64::INFINITY, f64::NEG_INFINITY);
-            hole.points
-                .iter()
-                .map(pick)
-                .fold(start, |(lo, hi), v| (lo.min(v), hi.max(v)))
+            hole.points.iter().map(pick).fold(start, |(lo, hi), v| (lo.min(v), hi.max(v)))
         };
         for (axis, (lo, hi)) in [("x", span(|q| q.x)), ("y", span(|q| q.y))] {
-            check(
-                &mut bad,
-                lo - 10.0,
-                radius + CONTACT_PAD,
-                2e-5,
-                &format!("{what}, low {axis}"),
-            );
-            check(
-                &mut bad,
-                30.0 - hi,
-                radius + CONTACT_PAD,
-                2e-5,
-                &format!("{what}, high {axis}"),
-            );
+            check(&mut bad, lo - 10.0, radius + CONTACT_PAD, 2e-5, &format!("{what}, low {axis}"));
+            check(&mut bad, 30.0 - hi, radius + CONTACT_PAD, 2e-5, &format!("{what}, high {axis}"));
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

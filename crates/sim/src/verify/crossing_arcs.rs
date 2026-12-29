@@ -130,16 +130,8 @@ mod tests {
                 xy_arc((r2, 0.0), (-r2, 0.0), (0.0, 0.0), true),
             ]);
             for tol in [0.01, 0.001] {
-                assert_eq!(
-                    crossed_pairs(&path, tol),
-                    Vec::<[usize; 2]>::new(),
-                    "r1={r1} r2={r2} tol={tol}"
-                );
-                assert_eq!(
-                    crossed_pairs_all(&path, tol),
-                    Vec::<[usize; 2]>::new(),
-                    "all r1={r1} r2={r2} tol={tol}"
-                );
+                assert_eq!(crossed_pairs(&path, tol), Vec::<[usize; 2]>::new(), "r1={r1} r2={r2} tol={tol}");
+                assert_eq!(crossed_pairs_all(&path, tol), Vec::<[usize; 2]>::new(), "all r1={r1} r2={r2} tol={tol}");
             }
         }
         // Real transverse overlap: second circle extends 0.02 mm past first.
@@ -188,26 +180,13 @@ mod tests {
         let path = Toolpath::new(vec![
             xy_arc((r1, 0.0), (cx - r2, 0.0), (cx, 0.0), true),
             xy_arc((cx - r2, 0.0), (r1, 0.0), (cx, 0.0), true),
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(r1, 0.0, 0.0),
-                Point3::new(r1, 0.0, 5.0),
-                None,
-            ),
-            Move::new(
-                MoveKind::Plunge,
-                Point3::new(r1, 0.0, 5.0),
-                Point3::new(r1, 0.0, 0.0),
-                Some(100.0),
-            ),
+            Move::new(MoveKind::Rapid, Point3::new(r1, 0.0, 0.0), Point3::new(r1, 0.0, 5.0), None),
+            Move::new(MoveKind::Plunge, Point3::new(r1, 0.0, 5.0), Point3::new(r1, 0.0, 0.0), Some(100.0)),
             xy_arc((r1, 0.0), (-r1, 0.0), (0.0, 0.0), true),
             xy_arc((-r1, 0.0), (r1, 0.0), (0.0, 0.0), true),
         ]);
         let grid = crossed_pairs(&path, 0.01);
-        assert!(
-            !grid.is_empty(),
-            "separate touching passes must still convict"
-        );
+        assert!(!grid.is_empty(), "separate touching passes must still convict");
         assert_eq!(grid, crossed_pairs_all(&path, 0.01));
     }
 
@@ -235,12 +214,7 @@ mod tests {
         }
 
         // Finite radii whose sum overflows f64::MAX must also fail closed.
-        let huge = xy_arc(
-            (f64::MAX * 0.6, 0.0),
-            (-f64::MAX * 0.6, 0.0),
-            (0.0, 0.0),
-            true,
-        );
+        let huge = xy_arc((f64::MAX * 0.6, 0.0), (-f64::MAX * 0.6, 0.0), (0.0, 0.0), true);
         assert!(!planar_circles_non_crossing(&huge, &huge, 0.01));
     }
 }

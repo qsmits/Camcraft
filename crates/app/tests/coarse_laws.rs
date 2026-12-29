@@ -27,14 +27,10 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
-use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
+use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
-use camcraft_app::operation::{
-    Height, HeightReference, KindInfo, OpParams, OpType, SrcRef, retype_params,
-};
+use camcraft_app::operation::{retype_params, Height, HeightReference, KindInfo, OpParams, OpType, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -57,12 +53,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -78,16 +69,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Vec<Triangle> {
 
 /// The blade suite's grooved bar: wall r 6, a groove 3.2 wide to r 4.
 fn grooved() -> Mesh {
-    Mesh::from_facets(revolve(&[
-        (0.0, -16.0),
-        (6.0, -16.0),
-        (6.0, -6.8),
-        (4.0, -6.8),
-        (4.0, -3.6),
-        (6.0, -3.6),
-        (6.0, 28.0),
-        (0.0, 28.0),
-    ]))
+    Mesh::from_facets(revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, -6.8), (4.0, -6.8), (4.0, -3.6), (6.0, -3.6), (6.0, 28.0), (0.0, 28.0)]))
 }
 
 /// The thread suite's bar: a 60-degree V 1.2 deep every 2.0, z 8 to 14.
@@ -109,84 +91,38 @@ fn threaded() -> Mesh {
 fn lathe(bar: Mesh, height: f64, coarse_mm: Option<f64>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = StockShape::Cylinder {
-        diameter: 12.0,
-        height,
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            stock,
-            Location {
-                pos: Point3::new(0.0, 0.0, -16.0),
-                ..Location::default()
-            },
-        )
-        .expect("bar stock"),
-    );
-    let lathe = Machine {
-        model: "TestBench lathe".into(),
-        kind: Some("lathe".into()),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
-    );
+    let stock = StockShape::Cylinder { diameter: 12.0, height };
+    h.execute(&world, SetStock::new(&world, stock, Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() }).expect("bar stock"));
+    let lathe = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
+    h.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
     for name in ["GT-0200", "GT-0300", "TD-1732-60"] {
-        let tool = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, t)| t)
-            .expect("catalog entry");
+        let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry");
         h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", bar).with_fidelity(coarse_mm),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", bar).with_fidelity(coarse_mm));
     (world, h)
 }
 
 fn create(world: &World, h: &mut History, name: &str, tool: &str, params: OpParams) {
-    h.execute(
-        world,
-        CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params)
-            .expect("create"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    h.execute(world, CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params).expect("create"));
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
 }
 
 fn cache(world: &World, name: &str) -> camcraft_app::schema::Toolpath {
-    model::find_by_name(world, name)
-        .and_then(|e| model::toolpath_of(world, &e))
-        .expect("cached")
+    model::find_by_name(world, name).and_then(|e| model::toolpath_of(world, &e)).expect("cached")
 }
 
 fn blocking(world: &World, name: &str) -> Vec<Warning> {
-    cache(world, name)
-        .warnings
-        .into_iter()
-        .filter(Warning::blocks_post)
-        .collect()
+    cache(world, name).warnings.into_iter().filter(Warning::blocks_post).collect()
 }
 
 /// The program gate's fidelity lines: the refusals this issue is about.
 fn fidelity_lines(world: &World) -> Vec<String> {
-    posting::verification_gate(world)
-        .into_iter()
-        .filter(|l| l.contains("was imported"))
-        .collect()
+    posting::verification_gate(world).into_iter().filter(|l| l.contains("was imported")).collect()
 }
 
 fn refusal(op: &str, mm: &str) -> String {
-    format!(
-        "{op}: model 'bar' was imported too coarsely to verify; re-import with a larger STEP facet budget, or export the file again with a tighter tolerance (surfaces are approximated to within {mm} mm)"
-    )
+    format!("{op}: model 'bar' was imported too coarsely to verify; re-import with a larger STEP facet budget, or export the file again with a tighter tolerance (surfaces are approximated to within {mm} mm)")
 }
 
 fn groove_finish(tolerance: f64) -> OpParams {
@@ -224,11 +160,7 @@ fn a_groove_on_a_reduced_model_is_judged_and_past_the_bound_refused_by_name() {
     // Judged: generated, verified silent, and no fidelity refusal.
     let (world, mut h) = lathe(grooved(), 44.0, Some(TIGHT));
     create(&world, &mut h, "G1", "GT-0200", groove_finish(0.05));
-    assert!(
-        blocking(&world, "G1").is_empty(),
-        "a flush groove is no gouge on a coarse model: {:?}",
-        blocking(&world, "G1")
-    );
+    assert!(blocking(&world, "G1").is_empty(), "a flush groove is no gouge on a coarse model: {:?}", blocking(&world, "G1"));
     assert_eq!(fidelity_lines(&world), Vec::<String>::new());
     // Too coarse for the 0.01 mm laws: refused by name.
     let (world, mut h) = lathe(grooved(), 44.0, Some(TOO_COARSE));
@@ -254,23 +186,13 @@ fn a_thread_cut_between_the_tolerances_is_convicted_only_on_the_reduced_model() 
         create(&world, &mut h, "TH", "TD-1732-60", threading(depth));
         blocking(&world, "TH")
     };
-    assert!(
-        verdict(None, 1.246).is_empty(),
-        "full fidelity keeps today's verdict: {:?}",
-        verdict(None, 1.246)
-    );
+    assert!(verdict(None, 1.246).is_empty(), "full fidelity keeps today's verdict: {:?}", verdict(None, 1.246));
     match verdict(Some(TIGHT), 1.246).as_slice() {
-        [Warning::Envelope { gouge_mm, .. }] => {
-            assert!(*gouge_mm > 0.043 && *gouge_mm <= 0.05, "{gouge_mm}")
-        }
+        [Warning::Envelope { gouge_mm, .. }] => assert!(*gouge_mm > 0.043 && *gouge_mm <= 0.05, "{gouge_mm}"),
         other => panic!("the tightened wave verdict convicts it: {other:?}"),
     }
     // The matched thread is silent on the reduced model.
-    assert!(
-        verdict(Some(TIGHT), 1.2).is_empty(),
-        "{:?}",
-        verdict(Some(TIGHT), 1.2)
-    );
+    assert!(verdict(Some(TIGHT), 1.2).is_empty(), "{:?}", verdict(Some(TIGHT), 1.2));
     // Too coarse for the 0.01 mm laws: refused by name. The wave law's
     // own 0.05 mm still has 0.025 left there, so it keeps convicting -
     // tighter, never looser.
@@ -280,11 +202,7 @@ fn a_thread_cut_between_the_tolerances_is_convicted_only_on_the_reduced_model() 
     assert!(!blocking(&world, "TH").is_empty());
     // Past its own tolerance the wave law reads untightened: no gouge
     // verdict is read off a mesh that cannot carry one.
-    assert!(
-        verdict(Some(0.06), 1.246).is_empty(),
-        "{:?}",
-        verdict(Some(0.06), 1.246)
-    );
+    assert!(verdict(Some(0.06), 1.246).is_empty(), "{:?}", verdict(Some(0.06), 1.246));
 }
 
 /// A grooved bar finished (G2) and parted (P1) with a probe ask of
@@ -304,39 +222,26 @@ fn probed(coarse: Option<f64>, ask: f64, sink: f64) -> World {
         bar_advance: 0.0,
         bar_unload: true,
         bar_transfer: true,
-        inspect_tol: ask,
-        kerf: Default::default(),
+        inspect_tol: ask, kerf: Default::default(),
         picks: Default::default(),
     };
     create(&world, &mut h, "P1", "GT-0300", part);
     let e = model::find_by_name(&world, "G2").expect("op");
     let mut t = model::toolpath_of(&world, &e).expect("cached");
-    for m in t
-        .path
-        .moves
-        .iter_mut()
-        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
-    {
+    for m in t.path.moves.iter_mut().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed) {
         let rho = (m.to.x * m.to.x + m.to.y * m.to.y).sqrt();
         let k = (rho - sink) / rho;
         m.to = Point3::new(m.to.x * k, m.to.y * k, m.to.z);
     }
-    e.entity_view(&world)
-        .set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
     // The parting's stamp reads the program ahead of it: generate it
     // again over the sunk groove, so the program is one the gate judges.
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "P1").expect("regenerate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "P1").expect("regenerate"));
     world
 }
 
 fn ask_lines(world: &World) -> Vec<String> {
-    posting::verification_gate(world)
-        .into_iter()
-        .filter(|l| l.starts_with("probe ask"))
-        .collect()
+    posting::verification_gate(world).into_iter().filter(|l| l.starts_with("probe ask")).collect()
 }
 
 #[test]
@@ -345,15 +250,9 @@ fn a_probe_ask_is_judged_at_the_tightened_budget_on_a_reduced_model() {
     // meets a 0.05 mm ask at full fidelity, and not on the coarse model.
     assert_eq!(ask_lines(&probed(None, 0.05, 0.046)), Vec::<String>::new());
     let lines = ask_lines(&probed(Some(TIGHT), 0.05, 0.046));
-    assert!(
-        matches!(lines.as_slice(), [l] if l.contains("cut below the model by G2")),
-        "{lines:?}"
-    );
+    assert!(matches!(lines.as_slice(), [l] if l.contains("cut below the model by G2")), "{lines:?}");
     // The flush program meets the ask on the coarse model too.
-    assert_eq!(
-        ask_lines(&probed(Some(TIGHT), 0.05, 0.0)),
-        Vec::<String>::new()
-    );
+    assert_eq!(ask_lines(&probed(Some(TIGHT), 0.05, 0.0)), Vec::<String>::new());
     // An ask the excess uses up is the Part's own floor: refused by name
     // (0.006 mm asked, 0.007 mm of excess), though every 0.01 mm law
     // still has a tolerance left.
@@ -368,40 +267,12 @@ fn a_probe_ask_is_judged_at_the_tightened_budget_on_a_reduced_model() {
 fn rotary(coarse: Option<f64>, clearance: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -16.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 12.4,
-                height: 32.0,
-            },
-            loc,
-        )
-        .expect("bar stock"),
-    );
-    let bar = revolve(&[
-        (0.0, -16.0),
-        (6.0, -16.0),
-        (6.0, -2.0),
-        (5.0, 2.0),
-        (5.0, 16.0),
-        (0.0, 16.0),
-    ]);
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(bar)).with_fidelity(coarse),
-    );
+    let loc = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, loc).expect("bar stock"));
+    let bar = revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)]);
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar)).with_fidelity(coarse));
     let params = OpParams::RotaryContour {
         pass_lead: Default::default(),
         tolerance: 0.1,
@@ -412,8 +283,7 @@ fn rotary(coarse: Option<f64>, clearance: f64) -> World {
         bottom_z: Height::fixed(-14.0),
         clearance_r: None,
         retract_r: None,
-        top_r: None,
-        bottom_r: None, // one line: the file holds 400 lines (#7479)
+        top_r: None, bottom_r: None, // one line: the file holds 400 lines (#7479)
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
@@ -430,40 +300,23 @@ fn rotary(coarse: Option<f64>, clearance: f64) -> World {
 #[test]
 fn a_rotary_contour_on_a_reduced_model_is_judged_and_past_the_bound_refused_by_name() {
     let world = rotary(Some(TIGHT), 25.0);
-    assert!(
-        blocking(&world, "OP").is_empty(),
-        "the tightened laws pass an honest program: {:?}",
-        blocking(&world, "OP")
-    );
+    assert!(blocking(&world, "OP").is_empty(), "the tightened laws pass an honest program: {:?}", blocking(&world, "OP"));
     assert_eq!(fidelity_lines(&world), Vec::<String>::new());
     // The radial field law still convicts what is really wrong: a
     // clearance plane inside the bar drives the hops through stock.
     let low = rotary(Some(TIGHT), 10.0);
-    assert!(
-        blocking(&low, "OP")
-            .iter()
-            .any(|w| matches!(w, Warning::RapidInStock { .. })),
-        "{:?}",
-        blocking(&low, "OP")
-    );
-    assert_eq!(
-        fidelity_lines(&rotary(Some(TOO_COARSE), 25.0)),
-        vec![refusal("OP", "0.030")]
-    );
+    assert!(blocking(&low, "OP").iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{:?}", blocking(&low, "OP"));
+    assert_eq!(fidelity_lines(&rotary(Some(TOO_COARSE), 25.0)), vec![refusal("OP", "0.030")]);
     // #2996: the rotary field's allowance also guards the shank, so the
     // kind never takes the widening: a 0.019 mm model, which a mill kind
     // posts against, still refuses it by name.
-    assert_eq!(
-        fidelity_lines(&rotary(Some(0.019), 25.0)),
-        vec![refusal("OP", "0.019")]
-    );
+    assert_eq!(fidelity_lines(&rotary(Some(0.019), 25.0)), vec![refusal("OP", "0.019")]);
 }
 
 // ---- the registry ----------------------------------------------------------
 
 fn face() -> OpParams {
-    OpParams::Face {
-        floor_stock: 0.0,
+    OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
         stepover: 3.0,
@@ -474,74 +327,27 @@ fn face() -> OpParams {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         picks: Default::default(),
     }
 }
 
 /// A brick imported at `coarse_mm`, optionally in a stock copied from a
 /// second model, and the fidelity clause's word on an op of `kind`.
-fn problem(
-    kind: OpType,
-    coarse_mm: Option<f64>,
-    stock_of: Option<(&str, Option<f64>)>,
-) -> Option<String> {
+fn problem(kind: OpType, coarse_mm: Option<f64>, stock_of: Option<(&str, Option<f64>)>) -> Option<String> {
     let world = new_world();
     let mut h = History::default();
-    let brick = || {
-        cube(
-            Point3::new(-20.0, -10.0, 0.0),
-            Point3::new(20.0, 10.0, 10.0),
-        )
-    };
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", brick()).with_fidelity(coarse_mm),
-    );
+    let brick = || cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 10.0));
+    h.execute(&world, ImportModel::from_mesh("bar", brick()).with_fidelity(coarse_mm));
     if let Some((name, coarse)) = stock_of {
-        h.execute(
-            &world,
-            ImportModel::from_mesh(name, brick()).with_fidelity(coarse),
-        );
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::FromModel {
-                    source: name.into(),
-                },
-                Default::default(),
-            )
-            .expect("stock"),
-        );
+        h.execute(&world, ImportModel::from_mesh(name, brick()).with_fidelity(coarse));
+        h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: name.into() }, Default::default()).expect("stock"));
     }
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-1000-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog mill");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-1000-4FL", tool).expect("tool"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "BASE",
-            "EM-1000-4FL",
-            SrcRef::Entity("bar".into()),
-            face(),
-        )
-        .expect("create"),
-    );
-    let base = model::operation_of(&world, &model::find_by_name(&world, "BASE").expect("op"))
-        .expect("an op to copy");
-    let op = camcraft_app::schema::Operation {
-        params: retype_params(&face(), kind.ordinal()),
-        ..base
-    };
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog mill");
+    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", tool).expect("tool"));
+    h.execute(&world, CreateOperation::new(&world, "BASE", "EM-1000-4FL", SrcRef::Entity("bar".into()), face()).expect("create"));
+    let base = model::operation_of(&world, &model::find_by_name(&world, "BASE").expect("op")).expect("an op to copy");
+    let op = camcraft_app::schema::Operation { params: retype_params(&face(), kind.ordinal()), ..base };
     model_fidelity::op_problem(&world, "OP", &op)
 }
 
@@ -558,81 +364,25 @@ fn every_kind_is_either_judged_or_refused_for_a_stated_reason_on_a_reduced_model
     // walls - refused on a reduced model for the same reason.
     // VCarve (#1443): a cone ride like the engrave; refused the same way.
     // SlotUndercut (#1444): its undercut law does not read the excess yet.
-    let refused = [
-        Swarf,
-        AdvancedSwarf,
-        Trace,
-        Engrave,
-        Chamfer2D,
-        Deburr,
-        WireContour,
-        SinkerBurn,
-        SinkerSideBurn,
-        SlotUndercut,
-        VCarve,
-    ];
+    let refused = [Swarf, AdvancedSwarf, Trace, Engrave, Chamfer2D, Deburr, WireContour, SinkerBurn, SinkerSideBurn, SlotUndercut, VCarve];
     for row in KindInfo::ALL {
-        assert_eq!(
-            problem(row.ty, None, None),
-            None,
-            "{:?}: full fidelity is untouched",
-            row.ty
-        );
+        assert_eq!(problem(row.ty, None, None), None, "{:?}: full fidelity is untouched", row.ty);
         let said = problem(row.ty, Some(TIGHT), None);
         if refused.contains(&row.ty) {
             let why = said.unwrap_or_else(|| panic!("{:?} must stay refused", row.ty));
-            assert!(
-                why.contains("this kind of operation cannot be verified against it"),
-                "{:?}: {why}",
-                row.ty
-            );
+            assert!(why.contains("this kind of operation cannot be verified against it"), "{:?}: {why}", row.ty);
         } else {
-            assert_eq!(
-                said, None,
-                "{:?} is judged while a tolerance is left",
-                row.ty
-            );
-            let why = problem(row.ty, Some(TOO_COARSE), None)
-                .unwrap_or_else(|| panic!("{:?} must be refused past the bound", row.ty));
-            assert!(
-                why.starts_with("OP: model 'bar' was imported too coarsely to verify"),
-                "{:?}: {why}",
-                row.ty
-            );
+            assert_eq!(said, None, "{:?} is judged while a tolerance is left", row.ty);
+            let why = problem(row.ty, Some(TOO_COARSE), None).unwrap_or_else(|| panic!("{:?} must be refused past the bound", row.ty));
+            assert!(why.starts_with("OP: model 'bar' was imported too coarsely to verify"), "{:?}: {why}", row.ty);
         }
     }
     // The families this issue took off the refused list.
-    for kind in [
-        Facing,
-        ProfileRough,
-        ProfileFinish,
-        GrooveRough,
-        GrooveFinish,
-        Part,
-        Threading,
-        Chamfering,
-        TaperTurning,
-        MultiPassTurning,
-        FormTurning,
-        BoringTurning,
-    ] {
+    for kind in [Facing, ProfileRough, ProfileFinish, GrooveRough, GrooveFinish, Part, Threading, Chamfering, TaperTurning, MultiPassTurning, FormTurning, BoringTurning] {
         assert_eq!(problem(kind, Some(TIGHT), None), None, "turning: {kind:?}");
     }
-    for kind in [
-        RotaryContour,
-        RotaryParallel,
-        RotaryOffset,
-        Contour5D,
-        Parallel5D,
-        Flow5D,
-        MultiAxisContour,
-        MultiAxisRough,
-    ] {
-        assert_eq!(
-            problem(kind, Some(TIGHT), None),
-            None,
-            "multi-axis: {kind:?}"
-        );
+    for kind in [RotaryContour, RotaryParallel, RotaryOffset, Contour5D, Parallel5D, Flow5D, MultiAxisContour, MultiAxisRough] {
+        assert_eq!(problem(kind, Some(TIGHT), None), None, "multi-axis: {kind:?}");
     }
 }
 
@@ -642,20 +392,10 @@ fn a_stock_copied_from_a_coarser_model_is_what_the_operation_is_judged_against_t
     // fine part in a stock copied from a coarse model is tightened by
     // that model's excess, and refused by its name once it is too coarse.
     assert_eq!(problem(OpType::Face, None, Some(("blank", None))), None);
-    assert_eq!(
-        problem(OpType::Face, None, Some(("blank", Some(TIGHT)))),
-        None,
-        "a tolerance is left"
-    );
+    assert_eq!(problem(OpType::Face, None, Some(("blank", Some(TIGHT)))), None, "a tolerance is left");
     let why = problem(OpType::Face, None, Some(("blank", Some(TOO_COARSE)))).expect("refused");
-    assert!(
-        why.starts_with("OP: model 'blank' was imported too coarsely to verify"),
-        "{why}"
-    );
+    assert!(why.starts_with("OP: model 'blank' was imported too coarsely to verify"), "{why}");
     // The coarser of the two is the one named.
     let why = problem(OpType::Face, Some(TOO_COARSE), Some(("blank", Some(0.5)))).expect("refused");
-    assert!(
-        why.contains("model 'blank'") && why.contains("0.500 mm"),
-        "{why}"
-    );
+    assert!(why.contains("model 'blank'") && why.contains("0.500 mm"), "{why}");
 }

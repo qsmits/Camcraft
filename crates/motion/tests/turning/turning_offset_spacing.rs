@@ -46,12 +46,13 @@ fn min_gap(cl: &[(f64, f64)]) -> (f64, usize) {
     cl.windows(2)
         .enumerate()
         .map(|(i, w)| ((w[1].0 - w[0].0).hypot(w[1].1 - w[0].1), i))
-        .fold(
-            (f64::INFINITY, 0),
-            |best, cur| {
-                if cur.0 < best.0 { cur } else { best }
-            },
-        )
+        .fold((f64::INFINITY, 0), |best, cur| {
+            if cur.0 < best.0 {
+                cur
+            } else {
+                best
+            }
+        })
 }
 
 fn check_ends_and_nose(

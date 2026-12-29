@@ -11,7 +11,7 @@
 
 use camcraft_motion::cl::{MoveKind, ThreadHand, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::turning::{ThreadParams, thread, thread_hand_warnings};
+use camcraft_motion::turning::{thread, thread_hand_warnings, ThreadParams};
 use camcraft_motion::verify::Warning;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -41,12 +41,7 @@ fn threaded() -> Vec<Triangle> {
     for seg in m.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -88,62 +83,29 @@ fn the_thread_path_carries_its_cycle_record() {
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
     // #629: the passes run toward the chuck - start on the TOP centre,
     // end on the bottom one.
-    assert!(
-        (t.start.z - 14.0).abs() < 1e-9 && (t.end.z - 8.0).abs() < 1e-9,
-        "{t:?}"
-    );
-    assert!(
-        t.toward_minus_z() && t.hand == ThreadHand::Right && !t.reverse_spindle(),
-        "{t:?}"
-    );
-    assert!(
-        (rho(t.end) - (MAJOR - DEPTH)).abs() < 1e-9,
-        "the end stands at the root: {t:?}"
-    );
+    assert!((t.start.z - 14.0).abs() < 1e-9 && (t.end.z - 8.0).abs() < 1e-9, "{t:?}");
+    assert!(t.toward_minus_z() && t.hand == ThreadHand::Right && !t.reverse_spindle(), "{t:?}");
+    assert!((rho(t.end) - (MAJOR - DEPTH)).abs() < 1e-9, "the end stands at the root: {t:?}");
     assert!(rho(t.start) > MAJOR, "the start clears the crest: {t:?}");
-    assert!(
-        (t.major_diameter - 2.0 * MAJOR).abs() < 1e-9
-            && (t.minor_diameter - 2.0 * (MAJOR - DEPTH)).abs() < 1e-9
-    );
+    assert!((t.major_diameter - 2.0 * MAJOR).abs() < 1e-9 && (t.minor_diameter - 2.0 * (MAJOR - DEPTH)).abs() < 1e-9);
     assert!((t.lead - 2.0).abs() < 1e-12 && (t.height - DEPTH).abs() < 1e-9);
     assert!((t.first_depth - 0.4).abs() < 1e-9 && (t.min_depth - 0.4).abs() < 1e-9);
     // #417: the finishing pass is the root pass, 0.4 below the 0.8 rung
     // before it - the depth a control's cycle finishes with.
     assert!((t.finish_allowance - 0.4).abs() < 1e-9, "{t:?}");
-    assert_eq!(
-        (t.infeed_angle, t.spring_passes, t.pull_out, t.alternating),
-        (0.0, 0, 0.0, false)
-    );
+    assert_eq!((t.infeed_angle, t.spring_passes, t.pull_out, t.alternating), (0.0, 0, 0.0, false));
     // The span is every pass: the moves before it and after it are the
     // approach and the out-rapid, and every arc lies inside it.
-    assert!(
-        path.moves[..t.first]
-            .iter()
-            .all(|m| m.kind == MoveKind::Rapid)
-    );
-    assert!(
-        path.moves[t.last + 1..]
-            .iter()
-            .all(|m| m.kind == MoveKind::Rapid)
-    );
-    let arcs_in = path.moves[t.first..=t.last]
-        .iter()
-        .filter(|m| m.arc.is_some())
-        .count();
+    assert!(path.moves[..t.first].iter().all(|m| m.kind == MoveKind::Rapid));
+    assert!(path.moves[t.last + 1..].iter().all(|m| m.kind == MoveKind::Rapid));
+    let arcs_in = path.moves[t.first..=t.last].iter().filter(|m| m.arc.is_some()).count();
     assert_eq!(arcs_in, path.arc_count(), "every half-turn inside the span");
-    assert_eq!(
-        path.moves[t.last].kind,
-        MoveKind::Rapid,
-        "the span ends on the retract"
-    );
+    assert_eq!(path.moves[t.last].kind, MoveKind::Rapid, "the span ends on the retract");
 }
 
 /// The (ccw, dz) of every half-turn in the path.
 fn turns(path: &Toolpath) -> Vec<(bool, f64)> {
-    path.moves
-        .iter()
-        .filter_map(|m| m.arc.map(|a| (a.ccw, m.to.z - m.from.z)))
-        .collect()
+    path.moves.iter().filter_map(|m| m.arc.map(|a| (a.ccw, m.to.z - m.from.z))).collect()
 }
 
 #[test]
@@ -158,50 +120,21 @@ fn every_pass_runs_toward_the_chuck_and_the_helix_winds_the_asked_hand() {
         let path = thread(&threaded(), &params(hand)).expect("the thread cuts");
         let t = turns(&path);
         assert!(!t.is_empty());
-        assert!(
-            t.iter().all(|&(c, dz)| c == ccw && dz < 0.0),
-            "{hand:?}: every half-turn falls, ccw={ccw}: {t:?}"
-        );
-        assert!(
-            path.moves
-                .iter()
-                .filter(|m| m.arc.is_some())
-                .all(|m| ThreadHand::of_move(m) == Some(hand))
-        );
+        assert!(t.iter().all(|&(c, dz)| c == ccw && dz < 0.0), "{hand:?}: every half-turn falls, ccw={ccw}: {t:?}");
+        assert!(path.moves.iter().filter(|m| m.arc.is_some()).all(|m| ThreadHand::of_move(m) == Some(hand)));
         let rec = path.threads[0];
         assert_eq!(rec.hand, hand);
         assert!(rec.is_sane(&path.moves));
-        assert_eq!(
-            rec.reverse_spindle(),
-            hand == ThreadHand::Left,
-            "left-hand toward the chuck needs M04"
-        );
-        assert!(
-            thread_hand_warnings(&path, hand).is_empty(),
-            "{hand:?}: the hand verdict is silent on its own path"
-        );
+        assert_eq!(rec.reverse_spindle(), hand == ThreadHand::Left, "left-hand toward the chuck needs M04");
+        assert!(thread_hand_warnings(&path, hand).is_empty(), "{hand:?}: the hand verdict is silent on its own path");
         // The other hand is convicted at the first half-turn, and a
         // record claiming the other hand is not sane.
-        let other = if hand == ThreadHand::Right {
-            ThreadHand::Left
-        } else {
-            ThreadHand::Right
-        };
-        let first_arc = path
-            .moves
-            .iter()
-            .position(|m| m.arc.is_some())
-            .expect("arcs");
-        assert_eq!(
-            thread_hand_warnings(&path, other),
-            vec![Warning::Gouge { at: first_arc }]
-        );
+        let other = if hand == ThreadHand::Right { ThreadHand::Left } else { ThreadHand::Right };
+        let first_arc = path.moves.iter().position(|m| m.arc.is_some()).expect("arcs");
+        assert_eq!(thread_hand_warnings(&path, other), vec![Warning::Gouge { at: first_arc }]);
         let mut lie = rec;
         lie.hand = other;
-        assert!(
-            !lie.is_sane(&path.moves),
-            "a record whose hand its passes do not lay is refused"
-        );
+        assert!(!lie.is_sane(&path.moves), "a record whose hand its passes do not lay is refused");
     }
 }
 
@@ -225,10 +158,7 @@ fn start_in_air_distinguishes_solid_bar_from_free_end_start() {
     // #2878: on the bar continuing to Z=40, the start point at Z=14
     // stands above solid material.
     let solid_path = thread(&threaded(), &params(ThreadHand::Right)).expect("solid bar threads");
-    assert!(
-        !solid_path.threads[0].start_in_air,
-        "start inside solid bar must not be marked in air"
-    );
+    assert!(!solid_path.threads[0].start_in_air, "start inside solid bar must not be marked in air");
 
     // On a free-end bar ending right after the last groove (14 + half),
     // starting at Z=16 puts the entire insert band [15.134, 16.866] in
@@ -253,12 +183,7 @@ fn start_in_air_distinguishes_solid_bar_from_free_end_start() {
     for seg in m.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 free_end.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -272,13 +197,6 @@ fn start_in_air_distinguishes_solid_bar_from_free_end_start() {
     let mut p = params(ThreadHand::Right);
     p.top_z = 16.3;
     let air_path = thread(&free_end, &p).expect("free-end bar threads");
-    assert!(
-        (air_path.threads[0].start.z - 16.0).abs() < 1e-9,
-        "{:?}",
-        air_path.threads[0]
-    );
-    assert!(
-        air_path.threads[0].start_in_air,
-        "free-end start in front of face must be marked in air"
-    );
+    assert!((air_path.threads[0].start.z - 16.0).abs() < 1e-9, "{:?}", air_path.threads[0]);
+    assert!(air_path.threads[0].start_in_air, "free-end start in front of face must be marked in air");
 }

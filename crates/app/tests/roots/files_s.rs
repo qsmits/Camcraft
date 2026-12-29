@@ -168,10 +168,6 @@ mod f0_solid_law;
 mod f0_spot_drill_mouth;
 #[path = "../spot_drill_verify.rs"]
 mod f0_spot_drill_verify;
-#[path = "../stage_edit.rs"]
-mod f0_stage_edit;
-#[path = "../stage_trace.rs"]
-mod f0_stage_trace;
 #[path = "../stale_rapid_law.rs"]
 mod f0_stale_rapid_law;
 #[path = "../start_exit_shared.rs"]
@@ -190,6 +186,10 @@ mod f0_stepped_stock_link;
 mod f0_stepped_stock_rapid;
 #[path = "../stitch_cross.rs"]
 mod f0_stitch_cross;
+#[path = "../stage_edit.rs"]
+mod f0_stage_edit;
+#[path = "../stage_trace.rs"]
+mod f0_stage_trace;
 #[path = "../stock_axis.rs"]
 mod f0_stock_axis;
 #[path = "../stock_copy_hole.rs"]
@@ -206,8 +206,6 @@ mod f0_stock_export;
 mod f0_stock_fit_fixtures;
 #[path = "../stock_in_vise_sim.rs"]
 mod f0_stock_in_vise_sim;
-#[path = "../stock_material_in_force.rs"]
-mod f0_stock_material_in_force;
 #[path = "../stock_one_piece.rs"]
 mod f0_stock_one_piece;
 #[path = "../stock_play_cost_bench.rs"]
@@ -216,6 +214,8 @@ mod f0_stock_play_cost_bench;
 mod f0_stock_play_picture;
 #[path = "../stock_play_stop.rs"]
 mod f0_stock_play_stop;
+#[path = "../stock_material_in_force.rs"]
+mod f0_stock_material_in_force;
 #[path = "../stock_shape_stream.rs"]
 mod f0_stock_shape_stream;
 #[path = "../stock_sim_document.rs"]

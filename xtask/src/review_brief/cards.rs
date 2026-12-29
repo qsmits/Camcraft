@@ -25,31 +25,20 @@ pub struct Card {
 
 /// `crates/post/**` as a pattern: `**` crosses folders, `*` does not.
 fn glob(g: &str) -> Option<(usize, Regex)> {
-    let body = regex::escape(g)
-        .replace(r"\*\*/", "(?:.*/)?")
-        .replace(r"\*\*", ".*")
-        .replace(r"\*", "[^/]*");
-    Some((
-        g.chars().filter(|c| *c != '*').count(),
-        Regex::new(&format!("^{body}$")).ok()?,
-    ))
+    let body = regex::escape(g).replace(r"\*\*/", "(?:.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*");
+    Some((g.chars().filter(|c| *c != '*').count(), Regex::new(&format!("^{body}$")).ok()?))
 }
 
 /// The card of a text. The globs stand in backticks from `**Paths:**` to the next line that starts with `**`.
 pub fn card(name: &str, text: &str) -> Card {
-    let mut c = Card {
-        name: name.to_string(),
-        globs: Vec::new(),
-        lines: Vec::new(),
-    };
+    let mut c = Card { name: name.to_string(), globs: Vec::new(), lines: Vec::new() };
     let mut in_paths = false;
     for line in text.lines() {
         if line.starts_with("**") {
             in_paths = line.starts_with("**Paths:**");
         }
         if in_paths {
-            c.globs
-                .extend(line.split('`').skip(1).step_by(2).filter_map(glob));
+            c.globs.extend(line.split('`').skip(1).step_by(2).filter_map(glob));
         } else if !line.trim().is_empty() && !line.starts_with('#') {
             c.lines.push(line.to_string());
         }
@@ -64,10 +53,7 @@ pub fn cards(root: &Path) -> Result<Vec<Card>, String> {
     let mut out: Vec<Card> = Vec::new();
     for e in std::fs::read_dir(root.join(CARDS)).map_err(bad)? {
         let p = e.map_err(bad)?.path();
-        let name = p
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_default();
+        let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         if p.extension().is_some_and(|x| x == "md") && name != "README" {
             out.push(card(&name, &std::fs::read_to_string(&p).map_err(bad)?));
         }
@@ -78,18 +64,9 @@ pub fn cards(root: &Path) -> Result<Vec<Card>, String> {
 
 /// The cards of one path: the glob with the most characters that are not `*` wins; two cards can have it.
 fn of_path<'a>(cards: &'a [Card], path: &str) -> Vec<&'a Card> {
-    let best = |c: &Card| {
-        c.globs
-            .iter()
-            .filter(|(_, r)| r.is_match(path))
-            .map(|(n, _)| *n)
-            .max()
-    };
+    let best = |c: &Card| c.globs.iter().filter(|(_, r)| r.is_match(path)).map(|(n, _)| *n).max();
     let top = cards.iter().filter_map(best).max();
-    cards
-        .iter()
-        .filter(|c| top.is_some() && best(c) == top)
-        .collect()
+    cards.iter().filter(|c| top.is_some() && best(c) == top).collect()
 }
 
 /// The lines of a card that fit in `room`: the promise first, then the faults that came back, then the others. They
@@ -124,14 +101,8 @@ pub fn card_lines(files: &[FileDiff], cards: &[Card], room: usize) -> Vec<String
     let mut bare: BTreeSet<String> = BTreeSet::new();
     for f in files {
         let of = of_path(cards, &f.path);
-        if of.is_empty()
-            && ["crates/", "assets/", "xtask/"]
-                .iter()
-                .any(|p| f.path.starts_with(p))
-        {
-            bare.insert(code(
-                &f.path.split('/').take(2).collect::<Vec<_>>().join("/"),
-            ));
+        if of.is_empty() && ["crates/", "assets/", "xtask/"].iter().any(|p| f.path.starts_with(p)) {
+            bare.insert(code(&f.path.split('/').take(2).collect::<Vec<_>>().join("/")));
         }
         let lines: usize = f.hunks.iter().map(|h| h.old.1 + h.new.1).sum();
         for c in of {
@@ -139,29 +110,15 @@ pub fn card_lines(files: &[FileDiff], cards: &[Card], room: usize) -> Vec<String
             *a = (a.0 + lines, a.1 + 1);
         }
     }
-    let mut mine: Vec<(&Card, (usize, usize))> = cards
-        .iter()
-        .filter_map(|c| Some((c, *areas.get(c.name.as_str())?)))
-        .collect();
+    let mut mine: Vec<(&Card, (usize, usize))> = cards.iter().filter_map(|c| Some((c, *areas.get(c.name.as_str())?))).collect();
     mine.sort_by_key(|x| std::cmp::Reverse(x.1));
     let mut out = Vec::new();
     if !bare.is_empty() {
-        out.push(format!(
-            "Area card: no card for this area: {}",
-            bare.into_iter().collect::<Vec<_>>().join(", ")
-        ));
+        out.push(format!("Area card: no card for this area: {}", bare.into_iter().collect::<Vec<_>>().join(", ")));
     }
     if mine.len() > SHOWN {
-        let others: Vec<String> = mine
-            .split_off(SHOWN)
-            .iter()
-            .map(|(c, n)| format!("{} ({} lines)", plain(&c.name), n.0))
-            .collect();
-        out.push(format!(
-            "More areas in the diff, read their cards in {}: {}",
-            code(CARDS),
-            others.join(", ")
-        ));
+        let others: Vec<String> = mine.split_off(SHOWN).iter().map(|(c, n)| format!("{} ({} lines)", plain(&c.name), n.0)).collect();
+        out.push(format!("More areas in the diff, read their cards in {}: {}", code(CARDS), others.join(", ")));
     }
     let each = room.saturating_sub(out.len()) / mine.len().max(1);
     for (c, (lines, n)) in mine {
@@ -170,11 +127,7 @@ pub fn card_lines(files: &[FileDiff], cards: &[Card], room: usize) -> Vec<String
             0 => String::new(),
             more => format!(" - {more} more lines of this card are left out: read the file"),
         };
-        out.push(format!(
-            "Area card **{}** ({n} files, {lines} changed lines), {}{rest}",
-            plain(&c.name),
-            code(&format!("{CARDS}/{}.md", c.name))
-        ));
+        out.push(format!("Area card **{}** ({n} files, {lines} changed lines), {}{rest}", plain(&c.name), code(&format!("{CARDS}/{}.md", c.name))));
         out.extend(shown);
     }
     cut(&out, room)

@@ -25,15 +25,15 @@
 use std::collections::HashMap;
 
 use crate::geo2d::Region;
-use crate::geometry::shared_edge::{self, EdgeUse};
 use crate::geometry::{Point3, Triangle};
+use crate::geometry::shared_edge::{self, EdgeUse};
 
 /// One facet on a shared edge: its index, its direction along the edge
 /// (low -> high corner) and its third corner.
 type SharedUse = (usize, bool, u32);
 
-use super::slice::{SliceError, material_above, material_overhead, shadow_above};
 use super::slice_by_edge::section_by_edge;
+use super::slice::{SliceError, material_above, material_overhead, shadow_above};
 
 /// Corners closer than this (mm) are one vertex: the importers' seam drift
 /// (nm) welds, nothing a cutter could resolve is merged.
@@ -59,18 +59,10 @@ impl Welder {
         for dx in -1..=1_i64 {
             for dy in -1..=1_i64 {
                 for dz in -1..=1_i64 {
-                    let k = (
-                        c.0.saturating_add(dx),
-                        c.1.saturating_add(dy),
-                        c.2.saturating_add(dz),
-                    );
-                    let Some(ids) = self.cells.get(&k) else {
-                        continue;
-                    };
+                    let k = (c.0.saturating_add(dx), c.1.saturating_add(dy), c.2.saturating_add(dz));
+                    let Some(ids) = self.cells.get(&k) else { continue };
                     for &id in ids {
-                        let Some(q) = self.pts.get(id as usize) else {
-                            continue;
-                        };
+                        let Some(q) = self.pts.get(id as usize) else { continue };
                         let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
                         if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= tol2 {
                             return Some(id);
@@ -87,9 +79,7 @@ impl Welder {
 
     /// The corner that `id` stands for.
     pub(super) fn at(&self, id: u32) -> Option<Point3> {
-        self.pts
-            .get(id as usize)
-            .map(|v| Point3::new(v[0], v[1], v[2]))
+        self.pts.get(id as usize).map(|v| Point3::new(v[0], v[1], v[2]))
     }
 }
 
@@ -150,9 +140,7 @@ pub(super) fn closed_solids(facets: &[Triangle]) -> Option<Vec<Vec<Triangle>>> {
             let key = if p < q { (p, q) } else { (q, p) };
             match edges.get(&key) {
                 Some(&(1, 1, first)) => union(&mut parent, first, i),
-                Some(&(f, b, _)) if f == b && f >= 2 => {
-                    shared.entry(key).or_default().push((i, p < q, r))
-                }
+                Some(&(f, b, _)) if f == b && f >= 2 => shared.entry(key).or_default().push((i, p < q, r)),
                 _ => return None,
             }
         }
@@ -163,16 +151,9 @@ pub(super) fn closed_solids(facets: &[Triangle]) -> Option<Vec<Vec<Triangle>>> {
     let mut contacts: Vec<_> = shared.iter().collect();
     contacts.sort_by_key(|(key, _)| **key);
     for ((lo, hi), on) in &contacts {
-        let uses: Option<Vec<_>> = on
-            .iter()
-            .map(|&(i, forward, r)| {
-                Some(EdgeUse {
-                    body: root(&mut parent, i),
-                    forward,
-                    apex: at(r)?,
-                })
-            })
-            .collect();
+        let uses: Option<Vec<_>> = on.iter().map(|&(i, forward, r)| {
+            Some(EdgeUse { body: root(&mut parent, i), forward, apex: at(r)? })
+        }).collect();
         let uses = uses?;
         if !shared_edge::solids_touch(at(*lo)?, at(*hi)?, &uses)
             && let Some(pairs) = shared_edge::fragment_pairs(at(*lo)?, at(*hi)?, &uses)
@@ -185,11 +166,7 @@ pub(super) fn closed_solids(facets: &[Triangle]) -> Option<Vec<Vec<Triangle>>> {
     for ((lo, hi), on) in &shared {
         let mut uses = Vec::with_capacity(on.len());
         for &(i, forward, r) in on {
-            uses.push(EdgeUse {
-                body: root(&mut parent, i),
-                forward,
-                apex: at(r)?,
-            });
+            uses.push(EdgeUse { body: root(&mut parent, i), forward, apex: at(r)? });
         }
         if !shared_edge::solids_touch(at(*lo)?, at(*hi)?, &uses) {
             return None;
@@ -215,13 +192,8 @@ pub(super) fn closed_solids(facets: &[Triangle]) -> Option<Vec<Vec<Triangle>>> {
 /// A closed body's signed volume is positive: its winding is its
 /// outside (an inward cavity shell reads negative).
 fn outward(body: &[Triangle]) -> bool {
-    let Some(o) = body.first().map(|t| t.a) else {
-        return false;
-    };
-    let vol: f64 = body
-        .iter()
-        .map(|t| (t.a - o).dot((t.b - o).cross(t.c - o)) / 6.0)
-        .sum();
+    let Some(o) = body.first().map(|t| t.a) else { return false };
+    let vol: f64 = body.iter().map(|t| (t.a - o).dot((t.b - o).cross(t.c - o)) / 6.0).sum();
     vol.is_finite() && vol > 0.0
 }
 

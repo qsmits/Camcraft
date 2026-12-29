@@ -29,42 +29,21 @@ fn lathe_mch() -> serde_json::Value {
         model: "TestBench lathe".into(),
         kind: Some("lathe".into()),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         ..Default::default()
     })
 }
 
+
 fn mv(kind: MoveKind, x: f64, y: f64, z: f64, feed: Option<f64>) -> cnc::Record {
-    cnc::Record::Move(cnc::MoveRec {
-        kind,
-        x,
-        y,
-        z,
-        feed,
-        center: None,
-        ccw: false,
-        plane: Default::default(),
-        abc: None,
-    })
+    cnc::Record::Move(cnc::MoveRec { kind, x, y, z, feed, center: None, ccw: false, plane: Default::default(), abc: None })
 }
 
 fn preface() -> Vec<cnc::Record> {
     vec![
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(1000.0),
-        },
-        cnc::Record::Param {
-            name: "WorkOffset".into(),
-            value: json!("G54"),
-        },
-        cnc::Record::Tool {
-            number: 1,
-            name: "TN-1600-0R8".into(),
-        },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(1000.0) },
+        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
+        cnc::Record::Tool { number: 1, name: "TN-1600-0R8".into() },
         cnc::Record::Section { begin: true },
     ]
 }
@@ -83,50 +62,22 @@ fn a_move_off_every_meridian_is_refused_by_name() {
     r.push(mv(MoveKind::Feed, 40.0, 31.0, -1.0, Some(800.0)));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
-    assert_eq!(
-        out.warnings.len(),
-        1,
-        "one named refusal per reason, not per line: {:?}",
-        out.warnings
-    );
-    assert!(
-        out.warnings[0].contains("milling work"),
-        "{:?}",
-        out.warnings
-    );
-    assert!(
-        out.program.contains("G00 X12. Z10."),
-        "the meridian rapid still posts as a diameter: {}",
-        out.program
-    );
-    assert!(
-        !out.program.contains("X80"),
-        "the refused move wrote no guess: {}",
-        out.program
-    );
+    assert_eq!(out.warnings.len(), 1, "one named refusal per reason, not per line: {:?}", out.warnings);
+    assert!(out.warnings[0].contains("milling work"), "{:?}", out.warnings);
+    assert!(out.program.contains("G00 X12. Z10."), "the meridian rapid still posts as a diameter: {}", out.program);
+    assert!(!out.program.contains("X80"), "the refused move wrote no guess: {}", out.program);
 }
 
 #[test]
 fn a_posed_move_is_refused_by_name() {
     let mut r = preface();
     r.push(cnc::Record::Move(cnc::MoveRec {
-        kind: MoveKind::Rapid,
-        x: 0.0,
-        y: 6.0,
-        z: 10.0,
-        feed: None,
-        center: None,
-        ccw: false,
-        plane: Default::default(),
-        abc: Some([30.0, 0.0, 0.0]),
+        kind: MoveKind::Rapid, x: 0.0, y: 6.0, z: 10.0, feed: None, center: None, ccw: false,
+        plane: Default::default(), abc: Some([30.0, 0.0, 0.0]),
     }));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
-    assert!(
-        out.warnings.iter().any(|w| w.contains("posed move")),
-        "{:?}",
-        out.warnings
-    );
+    assert!(out.warnings.iter().any(|w| w.contains("posed move")), "{:?}", out.warnings);
     assert!(!out.program.contains("A30"), "{}", out.program);
 }
 
@@ -134,16 +85,8 @@ fn a_posed_move_is_refused_by_name() {
 fn a_cycle_off_the_axis_and_a_back_bore_are_refused_by_name() {
     let cycle = |kind: CycleKind, y: f64| {
         cnc::Record::Cycle(cnc::CycleRec {
-            kind,
-            x: 0.0,
-            y,
-            r_z: 22.0,
-            bottom_z: 10.0,
-            entry_z: 20.0,
-            peck: 0.0,
-            dwell: 0.0,
-            first_move: 0,
-            feed: Some(100.0),
+            kind, x: 0.0, y, r_z: 22.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0, dwell: 0.0,
+            first_move: 0, feed: Some(100.0),
         })
     };
     let mut r = preface();
@@ -151,13 +94,7 @@ fn a_cycle_off_the_axis_and_a_back_bore_are_refused_by_name() {
     r.push(mv(MoveKind::Rapid, 0.0, 5.0, 22.0, None));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
-    assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("off the spindle axis")),
-        "{:?}",
-        out.warnings
-    );
+    assert!(out.warnings.iter().any(|w| w.contains("off the spindle axis")), "{:?}", out.warnings);
     assert!(!out.program.contains("G83"), "{}", out.program);
 
     let mut r = preface();
@@ -165,11 +102,7 @@ fn a_cycle_off_the_axis_and_a_back_bore_are_refused_by_name() {
     r.push(mv(MoveKind::Rapid, 0.0, 0.0, 22.0, None));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
-    assert!(
-        out.warnings.iter().any(|w| w.contains("back-boring")),
-        "{:?}",
-        out.warnings
-    );
+    assert!(out.warnings.iter().any(|w| w.contains("back-boring")), "{:?}", out.warnings);
 }
 
 #[test]
@@ -180,15 +113,8 @@ fn a_thread_helix_posts_as_g32_and_a_stray_xy_arc_refuses() {
     // seen from +Z falling toward the chuck: right-hand under M03 (#629).
     let arc_ccw = |x: f64, y: f64, z: f64, ccw: bool| {
         cnc::Record::Move(cnc::MoveRec {
-            kind: MoveKind::Feed,
-            x,
-            y,
-            z,
-            feed: Some(100.0),
-            center: Some((0.0, 0.0)),
-            ccw,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x, y, z, feed: Some(100.0), center: Some((0.0, 0.0)), ccw,
+            plane: Default::default(), abc: None,
         })
     };
     let arc = |x: f64, y: f64, z: f64| arc_ccw(x, y, z, false);
@@ -201,21 +127,9 @@ fn a_thread_helix_posts_as_g32_and_a_stray_xy_arc_refuses() {
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        out.program.contains("G01 X5. Z10. F0.1"),
-        "the plunge in diameter and per-rev: {}",
-        out.program
-    );
-    assert!(
-        out.program.contains("G32 Z9. F2.\nG32 Z8. F2.\n"),
-        "two half-turns, one lead: {}",
-        out.program
-    );
-    assert!(
-        out.program.contains("M03") && !out.program.contains("M04"),
-        "{}",
-        out.program
-    );
+    assert!(out.program.contains("G01 X5. Z10. F0.1"), "the plunge in diameter and per-rev: {}", out.program);
+    assert!(out.program.contains("G32 Z9. F2.\nG32 Z8. F2.\n"), "two half-turns, one lead: {}", out.program);
+    assert!(out.program.contains("M03") && !out.program.contains("M04"), "{}", out.program);
 
     // #629: the same passes turning counter-clockwise under the M03 the
     // stream left standing would cut the other hand - refused by name,
@@ -227,64 +141,32 @@ fn a_thread_helix_posts_as_g32_and_a_stray_xy_arc_refuses() {
     r.push(arc_ccw(0.0, 2.5, 8.0, true));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
-    assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("would cut the other hand")),
-        "{:?}",
-        out.warnings
-    );
+    assert!(out.warnings.iter().any(|w| w.contains("would cut the other hand")), "{:?}", out.warnings);
     assert!(!out.program.contains("G32"), "{}", out.program);
 
     // An XY arc that is not a half-turn about the axis is no thread.
     let mut r = preface();
     r.push(mv(MoveKind::Rapid, 0.0, 4.0, 10.0, None));
     r.push(cnc::Record::Move(cnc::MoveRec {
-        kind: MoveKind::Feed,
-        x: 4.0,
-        y: 0.0,
-        z: 10.0,
-        feed: Some(100.0),
-        center: Some((0.0, 0.0)),
-        ccw: false,
-        plane: Default::default(),
-        abc: None,
+        kind: MoveKind::Feed, x: 4.0, y: 0.0, z: 10.0, feed: Some(100.0), center: Some((0.0, 0.0)),
+        ccw: false, plane: Default::default(), abc: None,
     }));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
-    assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("not a thread half-turn")),
-        "{:?}",
-        out.warnings
-    );
-    assert!(
-        !out.program.contains("G32") && !out.program.contains("G02"),
-        "{}",
-        out.program
-    );
+    assert!(out.warnings.iter().any(|w| w.contains("not a thread half-turn")), "{:?}", out.warnings);
+    assert!(!out.program.contains("G32") && !out.program.contains("G02"), "{}", out.program);
 }
 
 #[test]
 fn a_feed_without_a_spindle_speed_is_refused_by_name() {
     let r = vec![
-        cnc::Record::Tool {
-            number: 1,
-            name: "TN-1600-0R8".into(),
-        },
+        cnc::Record::Tool { number: 1, name: "TN-1600-0R8".into() },
         cnc::Record::Section { begin: true },
         mv(MoveKind::Feed, 0.0, 2.0, 10.0, Some(100.0)),
         cnc::Record::Section { begin: false },
     ];
     let out = run(r);
-    assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("needs a spindle speed")),
-        "{:?}",
-        out.warnings
-    );
+    assert!(out.warnings.iter().any(|w| w.contains("needs a spindle speed")), "{:?}", out.warnings);
 }
 
 #[test]
@@ -292,55 +174,31 @@ fn a_section_without_surface_speed_posts_g97_after_one_with_it() {
     // #772: a CSS turning section, then an axial drill that states no
     // SurfaceSpeed. The drill must run at its own rpm (G97), never at
     // the stale G96 - on centre that is the G50 clamp, the machine max.
-    let mut r = vec![cnc::Record::Param {
-        name: "SurfaceSpeed".into(),
-        value: json!(200.0),
-    }];
+    let mut r = vec![cnc::Record::Param { name: "SurfaceSpeed".into(), value: json!(200.0) }];
     r.extend(preface());
     r.push(mv(MoveKind::Rapid, 0.0, 6.0, 10.0, None));
     r.push(mv(MoveKind::Feed, 0.0, 6.0, 0.0, Some(100.0)));
     r.push(cnc::Record::Section { begin: false });
-    r.push(cnc::Record::Param {
-        name: "SpindleSpeed".into(),
-        value: json!(500.0),
-    });
-    r.push(cnc::Record::Tool {
-        number: 2,
-        name: "DRILL-6".into(),
-    });
+    r.push(cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(500.0) });
+    r.push(cnc::Record::Tool { number: 2, name: "DRILL-6".into() });
     r.push(cnc::Record::Section { begin: true });
     // #1026: the drill approaches its seat (on centre at R) before the
     // cycle is read, as the generator's stream does: moves 0-1 are the
     // turning section's, the approach is move 2, the chain starts at 3.
     r.push(mv(MoveKind::Rapid, 0.0, 0.0, 22.0, None));
     r.push(cnc::Record::Cycle(cnc::CycleRec {
-        kind: CycleKind::Drill,
-        x: 0.0,
-        y: 0.0,
-        r_z: 22.0,
-        bottom_z: 10.0,
-        entry_z: 20.0,
-        peck: 0.0,
-        dwell: 0.0,
-        first_move: 3,
-        feed: Some(100.0),
+        kind: CycleKind::Drill, x: 0.0, y: 0.0, r_z: 22.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0,
+        dwell: 0.0, first_move: 3, feed: Some(100.0),
     }));
     r.push(mv(MoveKind::Rapid, 0.0, 0.0, 22.0, None));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let p = &out.program;
-    assert_eq!(
-        p.matches("G96").count(),
-        1,
-        "only the turning section is CSS: {p}"
-    );
+    assert_eq!(p.matches("G96").count(), 1, "only the turning section is CSS: {p}");
     assert!(p.contains("G96 S200 M03\n"), "{p}");
     let drill = &p[p.find("T0202").expect("the drill's tool change")..];
-    assert!(
-        drill.contains("G97 S500 M03\n"),
-        "the drill states its own rpm: {drill}"
-    );
+    assert!(drill.contains("G97 S500 M03\n"), "the drill states its own rpm: {drill}");
 }
 
 #[test]
@@ -352,16 +210,8 @@ fn a_face_cycle_ends_on_the_rapid_leaving_its_hole_and_refuses_a_cut_that_leaves
     // #1026: the approach to the seat (move 0) comes before the cycle
     // is read; the chain it replaces starts at move 1.
     let cycle = cnc::Record::Cycle(cnc::CycleRec {
-        kind: CycleKind::Drill,
-        x: 0.0,
-        y: 0.0,
-        r_z: 22.0,
-        bottom_z: 10.0,
-        entry_z: 20.0,
-        peck: 0.0,
-        dwell: 0.0,
-        first_move: 1,
-        feed: Some(100.0),
+        kind: CycleKind::Drill, x: 0.0, y: 0.0, r_z: 22.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0,
+        dwell: 0.0, first_move: 1, feed: Some(100.0),
     });
     let chain = |r: &mut Vec<cnc::Record>| {
         r.push(mv(MoveKind::Rapid, 0.0, 0.0, 22.0, None));
@@ -376,17 +226,8 @@ fn a_face_cycle_ends_on_the_rapid_leaving_its_hole_and_refuses_a_cut_that_leaves
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        out.program.contains("G83 Z10. F0.1\nG80\nG00 X0. Z40.\n"),
-        "the exit posts after G80: {}",
-        out.program
-    );
-    assert_eq!(
-        out.program.matches("G80").count(),
-        2,
-        "the header's G80 and the group's, once: {}",
-        out.program
-    );
+    assert!(out.program.contains("G83 Z10. F0.1\nG80\nG00 X0. Z40.\n"), "the exit posts after G80: {}", out.program);
+    assert_eq!(out.program.matches("G80").count(), 2, "the header's G80 and the group's, once: {}", out.program);
 
     let mut r = preface();
     r.push(mv(MoveKind::Rapid, 0.0, 0.0, 22.0, None));
@@ -395,18 +236,8 @@ fn a_face_cycle_ends_on_the_rapid_leaving_its_hole_and_refuses_a_cut_that_leaves
     r.push(mv(MoveKind::Feed, 0.0, 3.0, 10.0, Some(100.0)));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
-    assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("leaves its hole inside a face-cycle group")),
-        "{:?}",
-        out.warnings
-    );
-    assert!(
-        !out.program.contains("X6"),
-        "the refused cut wrote no guess: {}",
-        out.program
-    );
+    assert!(out.warnings.iter().any(|w| w.contains("leaves its hole inside a face-cycle group")), "{:?}", out.warnings);
+    assert!(!out.program.contains("X6"), "the refused cut wrote no guess: {}", out.program);
 }
 
 // ------------------------------------------------- #1173: G96 never leaks
@@ -421,21 +252,10 @@ fn mill_turn_mch() -> serde_json::Value {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         spindle_max: Some(6000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         axes: vec![
-            AxisLimits {
-                name: "X".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Z".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
+            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
             AxisLimits {
                 name: "C".into(),
                 rotary: true,
@@ -457,10 +277,7 @@ fn mill_turn_mch() -> serde_json::Value {
 
 /// A CSS turning section (200 m/min) on tool 1, closed.
 fn css_turning() -> Vec<cnc::Record> {
-    let mut r = vec![cnc::Record::Param {
-        name: "SurfaceSpeed".into(),
-        value: json!(200.0),
-    }];
+    let mut r = vec![cnc::Record::Param { name: "SurfaceSpeed".into(), value: json!(200.0) }];
     r.extend(preface());
     r.push(mv(MoveKind::Rapid, 0.0, 6.0, 10.0, None));
     r.push(mv(MoveKind::Feed, 0.0, 6.0, 0.0, Some(100.0)));
@@ -471,22 +288,13 @@ fn css_turning() -> Vec<cnc::Record> {
 /// A live-tool (C) move: the part-frame tip and the spindle angle C.
 fn cmv(kind: MoveKind, x: f64, z: f64, feed: Option<f64>) -> cnc::Record {
     cnc::Record::Move(cnc::MoveRec {
-        kind,
-        x,
-        y: 0.0,
-        z,
-        feed,
-        center: None,
-        ccw: false,
-        plane: Default::default(),
-        abc: Some([0.0, 0.0, 0.0]),
+        kind, x, y: 0.0, z, feed, center: None, ccw: false, plane: Default::default(), abc: Some([0.0, 0.0, 0.0]),
     })
 }
 
 /// The program text from the first `from` on.
 fn after<'a>(p: &'a str, from: &str) -> &'a str {
-    &p[p.find(from)
-        .unwrap_or_else(|| panic!("{from} in the program: {p}"))..]
+    &p[p.find(from).unwrap_or_else(|| panic!("{from} in the program: {p}"))..]
 }
 
 #[test]
@@ -495,26 +303,16 @@ fn a_live_tool_section_after_a_css_one_posts_g97_before_its_live_spindle() {
     // section at 3000 rpm. Its S word must be read as rpm - G97 in force
     // before the live spindle starts, never the turning section's G96.
     let mut r = css_turning();
-    r.push(cnc::Record::Param {
-        name: "SpindleSpeed".into(),
-        value: json!(3000.0),
-    });
-    r.push(cnc::Record::Param {
-        name: "LiveTool".into(),
-        value: json!("radial"),
-    });
-    r.push(cnc::Record::Tool {
-        number: 2,
-        name: "EM".into(),
-    });
+    r.push(cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(3000.0) });
+    r.push(cnc::Record::Param { name: "LiveTool".into(), value: json!("radial") });
+    r.push(cnc::Record::Tool { number: 2, name: "EM".into() });
     r.push(cnc::Record::Section { begin: true });
     r.push(cmv(MoveKind::Rapid, 10.0, 5.0, None));
     r.push(cmv(MoveKind::Rapid, 10.0, 1.0, None));
     r.push(cmv(MoveKind::Feed, 8.0, 1.0, Some(200.0)));
     r.push(cmv(MoveKind::Rapid, 10.0, 5.0, None));
     r.push(cnc::Record::Section { begin: false });
-    let out =
-        engine::run(LATHE_CPS, &mill_turn_mch(), &cnc::serialize(&r)).expect("the script runs");
+    let out = engine::run(LATHE_CPS, &mill_turn_mch(), &cnc::serialize(&r)).expect("the script runs");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let p = &out.program;
     let css = after(p, "G96 S200 M03\n");
@@ -523,10 +321,7 @@ fn a_live_tool_section_after_a_css_one_posts_g97_before_its_live_spindle() {
         "main spindle stopped, CSS cancelled, then the live branch: {p}"
     );
     assert_eq!(p.matches("G96").count(), 1, "{p}");
-    assert!(
-        p.ends_with("M1004\nM1002\nG99\nG28 U0 W0\nM30\n%\n"),
-        "a live section adds no G97 of its own: {p}"
-    );
+    assert!(p.ends_with("M1004\nM1002\nG99\nG28 U0 W0\nM30\n%\n"), "a live section adds no G97 of its own: {p}");
 }
 
 #[test]
@@ -534,28 +329,15 @@ fn a_thread_after_a_css_section_opens_under_g97() {
     // A G32 thread synchronises Z to spindle revolutions: under a stale
     // G96 its rpm would follow the diameter. G97 stands before its S.
     let mut r = css_turning();
-    r.push(cnc::Record::Param {
-        name: "SpindleSpeed".into(),
-        value: json!(400.0),
-    });
-    r.push(cnc::Record::Tool {
-        number: 3,
-        name: "THREAD-60".into(),
-    });
+    r.push(cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(400.0) });
+    r.push(cnc::Record::Tool { number: 3, name: "THREAD-60".into() });
     r.push(cnc::Record::Section { begin: true });
     r.push(mv(MoveKind::Rapid, 0.0, 4.0, 10.0, None));
     r.push(mv(MoveKind::Plunge, 0.0, 2.5, 10.0, Some(100.0)));
     for (y, z) in [(-2.5, 9.0), (2.5, 8.0)] {
         r.push(cnc::Record::Move(cnc::MoveRec {
-            kind: MoveKind::Feed,
-            x: 0.0,
-            y,
-            z,
-            feed: Some(100.0),
-            center: Some((0.0, 0.0)),
-            ccw: false,
-            plane: Default::default(),
-            abc: None,
+            kind: MoveKind::Feed, x: 0.0, y, z, feed: Some(100.0), center: Some((0.0, 0.0)), ccw: false,
+            plane: Default::default(), abc: None,
         }));
     }
     r.push(mv(MoveKind::Rapid, 0.0, 4.0, 8.0, None));
@@ -565,18 +347,9 @@ fn a_thread_after_a_css_section_opens_under_g97() {
     let p = &out.program;
     let thread = after(p, "T0303");
     let first_s = thread.find(" S").expect("the thread's spindle word");
-    assert!(
-        thread[..first_s].ends_with("\nG97"),
-        "G97 is the mode word before the thread's S: {thread}"
-    );
-    assert!(
-        after(p, "G96 S200 M03\n").contains("M05\nG97\nG54\n(T0303"),
-        "the CSS section cancels at its end: {p}"
-    );
-    assert!(
-        thread.contains("G32 Z9. F2.\n"),
-        "the passes still post: {thread}"
-    );
+    assert!(thread[..first_s].ends_with("\nG97"), "G97 is the mode word before the thread's S: {thread}");
+    assert!(after(p, "G96 S200 M03\n").contains("M05\nG97\nG54\n(T0303"), "the CSS section cancels at its end: {p}");
+    assert!(thread.contains("G32 Z9. F2.\n"), "the passes still post: {thread}");
 }
 
 #[test]
@@ -584,37 +357,20 @@ fn a_drill_after_a_css_section_finds_g97_already_in_force() {
     // The #772 twin, read for #1173: the CSS section's end states G97,
     // and the drill states it again with its own rpm.
     let mut r = css_turning();
-    r.push(cnc::Record::Param {
-        name: "SpindleSpeed".into(),
-        value: json!(500.0),
-    });
-    r.push(cnc::Record::Tool {
-        number: 2,
-        name: "DRILL-6".into(),
-    });
+    r.push(cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(500.0) });
+    r.push(cnc::Record::Tool { number: 2, name: "DRILL-6".into() });
     r.push(cnc::Record::Section { begin: true });
     r.push(mv(MoveKind::Rapid, 0.0, 0.0, 22.0, None));
     r.push(cnc::Record::Cycle(cnc::CycleRec {
-        kind: CycleKind::Drill,
-        x: 0.0,
-        y: 0.0,
-        r_z: 22.0,
-        bottom_z: 10.0,
-        entry_z: 20.0,
-        peck: 0.0,
-        dwell: 0.0,
-        first_move: 3,
-        feed: Some(100.0),
+        kind: CycleKind::Drill, x: 0.0, y: 0.0, r_z: 22.0, bottom_z: 10.0, entry_z: 20.0, peck: 0.0,
+        dwell: 0.0, first_move: 3, feed: Some(100.0),
     }));
     r.push(mv(MoveKind::Rapid, 0.0, 0.0, 22.0, None));
     r.push(cnc::Record::Section { begin: false });
     let out = run(r);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let p = &out.program;
-    assert!(
-        after(p, "G96 S200 M03\n").contains("M05\nG97\nG54\n(T0202"),
-        "{p}"
-    );
+    assert!(after(p, "G96 S200 M03\n").contains("M05\nG97\nG54\n(T0202"), "{p}");
     let drill = after(p, "T0202");
     let first_s = drill.find(" S").expect("the drill's spindle word");
     assert!(drill[..first_s].ends_with("\nG97"), "{drill}");
@@ -627,10 +383,7 @@ fn two_css_sections_in_a_row_each_state_their_own_g96() {
     // line per CSS section, no other flip, and the program ends in G97.
     let mut r = css_turning();
     let mut second = css_turning();
-    if let Some(cnc::Record::Tool { number, name }) = second
-        .iter_mut()
-        .find(|x| matches!(x, cnc::Record::Tool { .. }))
-    {
+    if let Some(cnc::Record::Tool { number, name }) = second.iter_mut().find(|x| matches!(x, cnc::Record::Tool { .. })) {
         *number = 2;
         *name = "TN-1600-0R4".into();
     }
@@ -639,18 +392,8 @@ fn two_css_sections_in_a_row_each_state_their_own_g96() {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let p = &out.program;
     assert_eq!(p.matches("G96 S200 M03\n").count(), 2, "{p}");
-    assert_eq!(
-        p.matches("\nG97\n").count(),
-        2,
-        "one cancel per CSS section: {p}"
-    );
-    assert!(
-        !p.contains("G97 S"),
-        "no constant-rpm section, no G97 S: {p}"
-    );
-    assert!(
-        p.contains("M05\nG97\nG54\n(T0202 TN-1600-0R4)\nT0202\nG96 S200 M03\n"),
-        "{p}"
-    );
+    assert_eq!(p.matches("\nG97\n").count(), 2, "one cancel per CSS section: {p}");
+    assert!(!p.contains("G97 S"), "no constant-rpm section, no G97 S: {p}");
+    assert!(p.contains("M05\nG97\nG54\n(T0202 TN-1600-0R4)\nT0202\nG96 S200 M03\n"), "{p}");
     assert!(p.ends_with("M05\nG97\nG28 U0 W0\nM30\n%\n"), "{p}");
 }

@@ -47,14 +47,8 @@ fn a_peck_that_is_one_plunge_posts_cycle_200() {
     let b = blocks(peck);
     assert!(b.iter().any(|x| x == "CYCL DEF 200 DRILLING ~"), "{nc}");
     assert!(b.iter().any(|x| x == "CYCL CALL"), "{nc}");
-    assert!(
-        b.iter().any(|x| x == "Q202=+10 ~"),
-        "the whole depth in one plunge: {nc}"
-    );
-    assert!(
-        !b.iter().any(|x| x.ends_with("R0 F100")),
-        "no chain of L feeds: {nc}"
-    );
+    assert!(b.iter().any(|x| x == "Q202=+10 ~"), "the whole depth in one plunge: {nc}");
+    assert!(!b.iter().any(|x| x.ends_with("R0 F100")), "no chain of L feeds: {nc}");
 }
 
 #[test]
@@ -63,10 +57,7 @@ fn a_deep_drill_that_is_one_plunge_posts_cycle_200_with_its_dwell() {
     let peck = &nc[nc.find("; OPERATION Peck").unwrap()..nc.find("; OPERATION Deep").unwrap()];
     let b = blocks(peck);
     assert!(b.iter().any(|x| x == "CYCL DEF 200 DRILLING ~"), "{nc}");
-    assert!(
-        b.iter().any(|x| x == "Q211=+0.3"),
-        "the dwell at the depth: {nc}"
-    );
+    assert!(b.iter().any(|x| x == "Q211=+0.3"), "the dwell at the depth: {nc}");
     assert!(!b.iter().any(|x| x.starts_with("CYCL DEF 9")), "{nc}");
 }
 
@@ -107,22 +98,11 @@ fn a_call_of_the_tool_that_is_running_writes_no_stop_and_no_toggle() {
             assert_eq!(b[b.len() - 3..], ["M9", "M5", ""], "{nc}"); // "" is the next block number
             b.truncate(b.len() - 3);
         }
-        assert!(
-            !b.iter().any(|x| x.starts_with("TOOL CALL")
-                || x == "M0"
-                || x == "M3"
-                || x == "M5"
-                || x == "M9"),
-            "{nc}"
-        );
+        assert!(!b.iter().any(|x| x.starts_with("TOOL CALL") || x == "M0" || x == "M3" || x == "M5" || x == "M9"), "{nc}");
         assert!(!b.iter().any(|x| x.contains("TIP HEIGHT")), "{nc}");
         assert_eq!(b[1], "L M140 MB MAX", "the retract stays: {nc}");
     }
-    assert!(
-        blocks(&nc[first..peck])
-            .iter()
-            .any(|x| x == "TOOL CALL 3 Z S1500")
-    );
+    assert!(blocks(&nc[first..peck]).iter().any(|x| x == "TOOL CALL 3 Z S1500"));
 }
 
 #[test]
@@ -136,20 +116,13 @@ fn a_new_speed_of_the_same_tool_calls_it_again_without_the_tip_height_stop() {
     let before = blocks(&nc[..nc.find("; OPERATION Peck").unwrap()]);
     assert_eq!(before[before.len() - 3..], ["M9", "M5", ""], "{nc}"); // "" is the next block number
     assert_eq!(&b[1..3], ["TOOL CALL 3 Z S2000", "L M140 MB MAX"], "{nc}");
-    assert!(
-        !peck.contains("TIP HEIGHT") && !b.iter().any(|x| x == "M0"),
-        "{nc}"
-    );
+    assert!(!peck.contains("TIP HEIGHT") && !b.iter().any(|x| x == "M0"), "{nc}");
 }
 
 #[test]
 fn the_tip_height_stop_of_a_new_tool_is_an_option_that_is_on_by_default() {
     let nc = post(MCH, CYCLES, &Value::Null).unwrap();
-    assert_eq!(
-        count(&nc, "; CHECK ACTUAL TIP HEIGHT AND ENTIRE XY PATH"),
-        3,
-        "{nc}"
-    );
+    assert_eq!(count(&nc, "; CHECK ACTUAL TIP HEIGHT AND ENTIRE XY PATH"), 3, "{nc}");
     let on = post(MCH, CYCLES, &json!({"tipHeightStop": true})).unwrap();
     assert_eq!(on, nc);
     let off = post(MCH, CYCLES, &json!({"tipHeightStop": false})).unwrap();
@@ -164,11 +137,7 @@ fn the_program_ends_with_the_final_retract() {
     let nc = post(MCH, CYCLES, &Value::Null).unwrap();
     let b = blocks(&nc);
     let n = b.len();
-    assert_eq!(
-        b[n - 5..],
-        ["M9", "M5", "L M140 MB MAX", "M2", "END PGM CAMCRAFT MM"],
-        "{nc}"
-    );
+    assert_eq!(b[n - 5..], ["M9", "M5", "L M140 MB MAX", "M2", "END PGM CAMCRAFT MM"], "{nc}");
 }
 
 #[test]
@@ -180,14 +149,7 @@ fn a_repeated_position_is_not_written() {
     }
     // The section start goes to Z+10 once: the stream's own rapid to that point is not written.
     let drill = &nc[nc.find("; OPERATION Drill").unwrap()..nc.find("; OPERATION Peck").unwrap()];
-    assert_eq!(
-        blocks(drill)
-            .iter()
-            .filter(|x| x.contains("Z+10 R0 FMAX"))
-            .count(),
-        2,
-        "{drill}"
-    );
+    assert_eq!(blocks(drill).iter().filter(|x| x.contains("Z+10 R0 FMAX")).count(), 2, "{drill}");
 }
 
 /// The Peck operation with its own cycle record and chain (`chain` ends with the lines before the rapid to R).
@@ -210,10 +172,7 @@ fn the_one_plunge_boundary_is_the_travel_from_r_to_the_depth() {
     // The travel is 11 mm. Q equal to it, and Q within 1e-6 mm under it, are one plunge.
     for q in ["11000", "10999.9995"] {
         let nc = post(MCH, &peck_with(q, one), &Value::Null).unwrap();
-        assert!(
-            peck_part(&nc).contains("CYCL DEF 200 DRILLING ~"),
-            "Q {q}: {nc}"
-        );
+        assert!(peck_part(&nc).contains("CYCL DEF 200 DRILLING ~"), "Q {q}: {nc}");
     }
     // 1 um under the travel is two plunges: the explicit chain, not a cycle.
     let two = "Plunge X 105000 Y 20000 Z 1 F 100000\nRapid X 105000 Y 20000 Z 1001\nPlunge X 105000 Y 20000 Z 0 F 100000\n";
@@ -241,11 +200,7 @@ fn a_hole_with_no_lift_above_r_keeps_q204_at_r() {
     assert_ne!(stream, CYCLES);
     let nc = post(MCH, &stream, &Value::Null).unwrap();
     let drill = &nc[nc.find("; OPERATION Drill").unwrap()..nc.find("; OPERATION Peck").unwrap()];
-    let q204: Vec<_> = drill
-        .lines()
-        .filter(|l| l.trim_start().starts_with("Q204="))
-        .map(str::trim)
-        .collect();
+    let q204: Vec<_> = drill.lines().filter(|l| l.trim_start().starts_with("Q204=")).map(str::trim).collect();
     assert_eq!(q204, ["Q204=+1 ~", "Q204=+5 ~"], "{drill}");
     // The first hole's retract to R is the cycle's own: the next move goes to the next hole.
     let b = blocks(drill);
@@ -256,35 +211,21 @@ fn a_hole_with_no_lift_above_r_keeps_q204_at_r() {
 #[test]
 fn a_new_coolant_on_the_same_tool_stops_and_starts_the_spindle_again() {
     let at = CYCLES.find("PARAM OperationName Peck").unwrap();
-    let stream = format!(
-        "{}{}",
-        &CYCLES[..at],
-        CYCLES[at..].replacen("PARAM Coolant off", "PARAM Coolant flood", 1)
-    );
+    let stream = format!("{}{}", &CYCLES[..at], CYCLES[at..].replacen("PARAM Coolant off", "PARAM Coolant flood", 1));
     let nc = post(MCH, &stream, &Value::Null).unwrap();
     let before = blocks(&nc[..nc.find("; OPERATION Peck").unwrap()]);
     assert_eq!(before[before.len() - 3..], ["M9", "M5", ""], "{nc}");
     let b = blocks(peck_part(&nc));
     assert_eq!(&b[1..3], ["TOOL CALL 3 Z S1500", "L M140 MB MAX"], "{nc}");
-    assert!(
-        b.iter().any(|x| x == "M3") && b.iter().any(|x| x == "M8"),
-        "{nc}"
-    );
-    assert!(
-        !b.iter().any(|x| x == "M0"),
-        "no tip-height stop for the same tool: {nc}"
-    );
+    assert!(b.iter().any(|x| x == "M3") && b.iter().any(|x| x == "M8"), "{nc}");
+    assert!(!b.iter().any(|x| x == "M0"), "no tip-height stop for the same tool: {nc}");
 }
 
 #[test]
 fn a_note_between_sections_refuses_the_program_so_no_note_lands_beside_the_held_stop() {
     // A WARN record is the only note that reaches onComment between sections, and the
     // post's failOnWarning refuses the program: the held M9/M5 need no flush there.
-    let between = CYCLES.replacen(
-        "ENDSECTION\nPARAM SetupName Setup1\nPARAM OperationName Peck",
-        "ENDSECTION\nWARN a note\nPARAM SetupName Setup1\nPARAM OperationName Peck",
-        1,
-    );
+    let between = CYCLES.replacen("ENDSECTION\nPARAM SetupName Setup1\nPARAM OperationName Peck", "ENDSECTION\nWARN a note\nPARAM SetupName Setup1\nPARAM OperationName Peck", 1);
     assert_ne!(between, CYCLES);
     let err = post(MCH, &between, &Value::Null).expect_err("a note record refuses the program");
     assert!(err.contains("a note"), "{err}");
@@ -292,39 +233,21 @@ fn a_note_between_sections_refuses_the_program_so_no_note_lands_beside_the_held_
 
 #[test]
 fn a_cycle_200_level_that_the_post_does_not_write_keeps_the_peck_a_chain() {
-    let script =
-        std::fs::read_to_string(recorded::repo().join("assets/posts/heidenhain-klartext.cps"))
-            .unwrap();
+    let script = std::fs::read_to_string(recorded::repo().join("assets/posts/heidenhain-klartext.cps")).unwrap();
     let mch = machine::mirror(&parse_mch(MCH).unwrap());
     // Only the Peck operation: the whole stream with the other operations cut out.
     let full = peck_with("24000", "Plunge X 105000 Y 20000 Z 0 F 100000\n");
-    let a = full
-        .find("PARAM SetupName Setup1\nPARAM OperationName Peck")
-        .unwrap();
-    let z = full
-        .find("PARAM SetupName Setup1\nPARAM OperationName Deep")
-        .unwrap();
-    let only = format!(
-        "{}{}",
-        &full[..full.find("PARAM SetupName").unwrap()],
-        &full[a..z]
-    );
+    let a = full.find("PARAM SetupName Setup1\nPARAM OperationName Peck").unwrap();
+    let z = full.find("PARAM SetupName Setup1\nPARAM OperationName Deep").unwrap();
+    let only = format!("{}{}", &full[..full.find("PARAM SetupName").unwrap()], &full[a..z]);
     let cycle = engine::run_with(&script, &mch, &only, &Value::Null).unwrap();
     assert!(cycle.program.contains("CYCL DEF 200"), "{}", cycle.program);
     // No profile that the post accepts has another level, so the script is told one.
-    let other = script.replacen(
-        "  dialect = d;",
-        "  d.drillC200 = \"base\";\n  dialect = d;",
-        1,
-    );
+    let other = script.replacen("  dialect = d;", "  d.drillC200 = \"base\";\n  dialect = d;", 1);
     assert_ne!(other, script);
     let chain = engine::run_with(&other, &mch, &only, &Value::Null).unwrap();
     assert!(chain.warnings.is_empty(), "{:?}", chain.warnings);
-    assert!(
-        !chain.program.contains("CYCL DEF 200") && chain.program.contains("Z-5 R0 F100"),
-        "{}",
-        chain.program
-    );
+    assert!(!chain.program.contains("CYCL DEF 200") && chain.program.contains("Z-5 R0 F100"), "{}", chain.program);
 }
 
 #[test]
@@ -345,32 +268,18 @@ fn a_cutting_move_above_r_before_the_lift_keeps_q204_at_r_and_posts_the_moves() 
     assert!(drill.contains("Q204=+1 ~"), "{drill}");
     let b = blocks(drill);
     let call = b.iter().position(|x| x == "CYCL CALL").unwrap();
-    assert_eq!(
-        b[call + 1..call + 3],
-        ["L X+5 Y+5 Z+6.5 R0 F100", "L X+5 Y+5 Z+7 R0 FMAX"],
-        "{drill}"
-    );
+    assert_eq!(b[call + 1..call + 3], ["L X+5 Y+5 Z+6.5 R0 F100", "L X+5 Y+5 Z+7 R0 FMAX"], "{drill}");
 }
 
 #[test]
 fn a_q204_retract_that_the_chain_does_not_make_refuses_by_name() {
-    let script =
-        std::fs::read_to_string(recorded::repo().join("assets/posts/heidenhain-klartext.cps"))
-            .unwrap();
+    let script = std::fs::read_to_string(recorded::repo().join("assets/posts/heidenhain-klartext.cps")).unwrap();
     let mch = machine::mirror(&parse_mch(MCH).unwrap());
     // The script is told a hop that the chain never makes (Z+5 above R).
-    let wrong = script.replacen(
-        "var hop = finite(p.HopZ)",
-        "var hop = r + 5; var unused = finite(p.HopZ)",
-        1,
-    );
+    let wrong = script.replacen("var hop = finite(p.HopZ)", "var hop = r + 5; var unused = finite(p.HopZ)", 1);
     assert_ne!(wrong, script);
-    let err = engine::run_with(&wrong, &mch, CYCLES, &Value::Null)
-        .expect_err("an unmade Q204 retract refuses");
-    assert!(
-        err.to_string().contains("second set-up clearance Q204"),
-        "{err}"
-    );
+    let err = engine::run_with(&wrong, &mch, CYCLES, &Value::Null).expect_err("an unmade Q204 retract refuses");
+    assert!(err.to_string().contains("second set-up clearance Q204"), "{err}");
 }
 
 #[test]
@@ -387,10 +296,8 @@ fn a_floating_tap_after_a_rigid_tap_of_the_same_tool_starts_the_spindle_again() 
 
 #[test]
 fn the_tip_height_option_is_declared_as_a_boolean_that_is_on() {
-    use camcraft_post::post::options::{OptionKind, OptionValue, declared_options};
-    let script =
-        std::fs::read_to_string(recorded::repo().join("assets/posts/heidenhain-klartext.cps"))
-            .unwrap();
+    use camcraft_post::post::options::{declared_options, OptionKind, OptionValue};
+    let script = std::fs::read_to_string(recorded::repo().join("assets/posts/heidenhain-klartext.cps")).unwrap();
     let options = declared_options(&script).unwrap();
     assert_eq!(options.len(), 1, "{options:?}");
     assert_eq!(options[0].key, "tipHeightStop");

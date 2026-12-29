@@ -36,14 +36,7 @@ const TOOL: &str = "EM-0400-2FL";
 const TOP: f64 = 10.0;
 
 /// The L outline as modelled, counter-clockwise: arms of 30 and 20 mm.
-const L: [(f64, f64); 6] = [
-    (0.0, 0.0),
-    (30.0, 0.0),
-    (30.0, 8.0),
-    (10.0, 8.0),
-    (10.0, 20.0),
-    (0.0, 20.0),
-];
+const L: [(f64, f64); 6] = [(0.0, 0.0), (30.0, 0.0), (30.0, 8.0), (10.0, 8.0), (10.0, 20.0), (0.0, 20.0)];
 
 /// The +90 degree turn about the part's bounds centre (15, 10), written
 /// out by hand: (x, y) -> (25 - y, x - 5). Exact integers, independent
@@ -54,8 +47,7 @@ fn turn(p: (f64, f64)) -> (f64, f64) {
 
 /// The turned L as two rectangles (min, max): the long arm along Y and
 /// the short arm along -X.
-const TURNED_L: [((f64, f64), (f64, f64)); 2] =
-    [((17.0, -5.0), (25.0, 25.0)), ((5.0, -5.0), (17.0, 5.0))];
+const TURNED_L: [((f64, f64), (f64, f64)); 2] = [((17.0, -5.0), (25.0, 25.0)), ((5.0, -5.0), (17.0, 5.0))];
 
 /// An L prism, z in [0, TOP], as modelled or with the turn baked in.
 fn l_prism(baked: bool) -> Mesh {
@@ -84,31 +76,14 @@ fn document(aligned: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", l_prism(!aligned)));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     if aligned {
-        h.execute(
-            &world,
-            AlignPartToSetup::preset(&world, "Setup1", AlignPreset::TurnZ90).expect("turn 90 Z"),
-        );
+        h.execute(&world, AlignPartToSetup::preset(&world, "Setup1", AlignPreset::TurnZ90).expect("turn 90 Z"));
     }
-    let at = Location {
-        pos: Point3::new(15.0, 10.0, 0.0),
-        ..Default::default()
-    };
-    let stock = StockShape::Box {
-        dx: 50.0,
-        dy: 50.0,
-        dz: 12.0,
-    };
+    let at = Location { pos: Point3::new(15.0, 10.0, 0.0), ..Default::default() };
+    let stock = StockShape::Box { dx: 50.0, dy: 50.0, dz: 12.0 };
     h.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
     (world, h)
 }
@@ -118,15 +93,8 @@ fn document(aligned: bool) -> (World, History) {
 fn top_face(world: &World) -> GeoSel {
     let part = model::find_by_name(world, "part").expect("part");
     let features = model::features_of(world, &part).expect("features");
-    let face = features
-        .faces
-        .iter()
-        .find(|f| f.normal[2] > 0.9)
-        .expect("top face");
-    GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Face(face.id),
-    }
+    let face = features.faces.iter().find(|f| f.normal[2] > 0.9).expect("top face");
+    GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }
 }
 
 fn contour_params() -> OpParams {
@@ -149,8 +117,7 @@ fn contour_params() -> OpParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
@@ -165,25 +132,12 @@ fn contour_params() -> OpParams {
 fn clearing(kind: OpType) -> OpParams {
     let mut p = (KindInfo::ALL[kind.ordinal()].seed)(&Carried::of(&contour_params()));
     match &mut p {
-        OpParams::Pocket {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Adaptive2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        } => {
+        OpParams::Pocket { top_z, bottom_z, stepdown, .. } | OpParams::Adaptive2D { top_z, bottom_z, stepdown, .. } => {
             *top_z = Height::fixed(12.0);
             *bottom_z = Height::fixed(TOP);
             *stepdown = 2.0;
         }
-        OpParams::Face {
-            cut_z, clearance_z, ..
-        } => {
+        OpParams::Face { cut_z, clearance_z, .. } => {
             *cut_z = Height::fixed(TOP);
             *clearance_z = Height::fixed(25.0);
         }
@@ -194,42 +148,20 @@ fn clearing(kind: OpType) -> OpParams {
 
 /// Generate one op in a fresh document; judge it with the verify
 /// warnings, the program stock simulation and the post.
-fn generate(
-    aligned: bool,
-    params: &OpParams,
-    area_of: impl Fn(GeoSel) -> (SrcRef, AreaControls),
-) -> (Toolpath, String) {
+fn generate(aligned: bool, params: &OpParams, area_of: impl Fn(GeoSel) -> (SrcRef, AreaControls)) -> (Toolpath, String) {
     let (world, mut h) = document(aligned);
     let (src, area) = area_of(top_face(&world));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Cut", TOOL, src, params.clone()).expect("create"),
-    );
-    h.execute(
-        &world,
-        EditOperationParams::with_area(&world, "Cut", params.clone(), area).expect("area controls"),
-    );
-    let cmd = GenerateOperation::new(&world, "Cut")
-        .unwrap_or_else(|e| panic!("generates (aligned {aligned}): {e}"));
+    h.execute(&world, CreateOperation::new(&world, "Cut", TOOL, src, params.clone()).expect("create"));
+    h.execute(&world, EditOperationParams::with_area(&world, "Cut", params.clone(), area).expect("area controls"));
+    let cmd = GenerateOperation::new(&world, "Cut").unwrap_or_else(|e| panic!("generates (aligned {aligned}): {e}"));
     h.execute(&world, cmd);
     let entity = model::find_by_name(&world, "Cut").expect("op");
     let cached = model::toolpath_of(&world, &entity).expect("a path in the cache");
     assert!(!cached.path.moves.is_empty(), "the cut contains moves");
-    assert!(
-        !cached.warnings.iter().any(|w| w.blocks_post()),
-        "unsafe path: {:?}",
-        cached.warnings
-    );
-    let sim =
-        camcraft_app::stock_sim::simulate_document(&world).expect("the turned part is judged");
-    assert_eq!(
-        sim.dev.gouge_cells, 0,
-        "gouge {} at {:?}",
-        sim.dev.max_gouge, sim.dev.max_gouge_at
-    );
-    let nc = posting::post_setup_unwritten(&world)
-        .expect("a clean turned path posts")
-        .program;
+    assert!(!cached.warnings.iter().any(|w| w.blocks_post()), "unsafe path: {:?}", cached.warnings);
+    let sim = camcraft_app::stock_sim::simulate_document(&world).expect("the turned part is judged");
+    assert_eq!(sim.dev.gouge_cells, 0, "gouge {} at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
+    let nc = posting::post_setup_unwritten(&world).expect("a clean turned path posts").program;
     (cached.path, nc)
 }
 
@@ -240,10 +172,7 @@ fn same_cut(aligned: &Toolpath, baked: &Toolpath, a_nc: &str, b_nc: &str) {
     assert_eq!(aligned.moves.len(), baked.moves.len(), "same move count");
     for (i, (a, b)) in aligned.moves.iter().zip(&baked.moves).enumerate() {
         assert_eq!(a.kind, b.kind, "move {i} kind");
-        let d = (a.to.x - b.to.x)
-            .abs()
-            .max((a.to.y - b.to.y).abs())
-            .max((a.to.z - b.to.z).abs());
+        let d = (a.to.x - b.to.x).abs().max((a.to.y - b.to.y).abs()).max((a.to.z - b.to.z).abs());
         assert!(d < 1e-6, "move {i}: aligned {:?} baked {:?}", a.to, b.to);
     }
     assert_eq!(a_nc, b_nc, "the same setup geometry posts the same program");
@@ -256,10 +185,7 @@ fn dist_to_rect(p: (f64, f64), (lo, hi): ((f64, f64), (f64, f64))) -> f64 {
 }
 
 fn dist_to_turned_l(p: (f64, f64)) -> f64 {
-    TURNED_L
-        .iter()
-        .map(|&r| dist_to_rect(p, r))
-        .fold(f64::INFINITY, f64::min)
+    TURNED_L.iter().map(|&r| dist_to_rect(p, r)).fold(f64::INFINITY, f64::min)
 }
 
 /// Every XY the tool feeds through at or under `z_max`: each feed chord
@@ -283,11 +209,7 @@ fn cut_points(path: &Toolpath, z_max: f64) -> Vec<(f64, f64)> {
 }
 
 fn tool_r() -> f64 {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t.diameter * 0.5)
-        .expect("tool")
+    catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t.diameter * 0.5).expect("tool")
 }
 
 /// The picked top face of the L as an EXCLUDE boundary on a stock
@@ -298,10 +220,7 @@ fn exclude_case(kind: OpType) {
     let params = clearing(kind);
     let area_of = |top: GeoSel| {
         let area = AreaControls {
-            extra: vec![ExtraBoundary {
-                mode: BoundaryMode::Exclude,
-                shape: BoundaryShape::Picks(vec![top]),
-            }],
+            extra: vec![ExtraBoundary { mode: BoundaryMode::Exclude, shape: BoundaryShape::Picks(vec![top]) }],
             ..Default::default()
         };
         (SrcRef::Stock, area)
@@ -313,18 +232,10 @@ fn exclude_case(kind: OpType) {
     let pts = cut_points(&aligned, TOP + 0.5);
     assert!(!pts.is_empty(), "{kind:?} cuts the layer");
     for &p in &pts {
-        assert!(
-            dist_to_turned_l(p) >= r - 0.05,
-            "{kind:?}: the tool enters the excluded turned L at {p:?}"
-        );
+        assert!(dist_to_turned_l(p) >= r - 0.05, "{kind:?}: the tool enters the excluded turned L at {p:?}");
     }
-    let near = pts
-        .iter()
-        .any(|&(x, y)| (x - 8.0).abs() < 4.0 && (y - 15.0).abs() < 4.0);
-    assert!(
-        near,
-        "{kind:?} clears the area that the turned L leaves free near (8, 15)"
-    );
+    let near = pts.iter().any(|&(x, y)| (x - 8.0).abs() < 4.0 && (y - 15.0).abs() < 4.0);
+    assert!(near, "{kind:?} clears the area that the turned L leaves free near (8, 15)");
 }
 
 #[test]
@@ -343,30 +254,16 @@ fn turned_pocket2d_excludes_the_picked_face_where_the_part_lies() {
 #[test]
 fn turned_face_clears_the_band_of_the_turned_pick() {
     let params = clearing(OpType::Face);
-    let area_of = |top: GeoSel| {
-        (
-            SrcRef::Selection(vec![top]),
-            AreaControls {
-                offset: 1.0,
-                ..Default::default()
-            },
-        )
-    };
+    let area_of = |top: GeoSel| (SrcRef::Selection(vec![top]), AreaControls { offset: 1.0, ..Default::default() });
     let (aligned, a_nc) = generate(true, &params, area_of);
     let (baked, b_nc) = generate(false, &params, area_of);
     same_cut(&aligned, &baked, &a_nc, &b_nc);
     let pts = cut_points(&aligned, TOP + 0.5);
-    assert!(
-        pts.iter().any(|&(_, y)| y > 23.0),
-        "the face pass covers the turned long arm's end"
-    );
+    assert!(pts.iter().any(|&(_, y)| y > 23.0), "the face pass covers the turned long arm's end");
     // The turned box grown 1 is X [4, 26]; the box as modelled is X [-1, 31].
     let r = tool_r();
     for &(x, _) in &pts {
-        assert!(
-            (4.0 - r - 0.05..=26.0 + r + 0.05).contains(&x),
-            "the face pass leaves the turned band at X {x}"
-        );
+        assert!((4.0 - r - 0.05..=26.0 + r + 0.05).contains(&x), "the face pass leaves the turned band at X {x}");
     }
 }
 
@@ -376,15 +273,7 @@ fn turned_face_clears_the_band_of_the_turned_pick() {
 #[test]
 fn turned_contour2d_offset_rides_the_turned_outline() {
     let params = contour_params();
-    let area_of = |top: GeoSel| {
-        (
-            SrcRef::Selection(vec![top]),
-            AreaControls {
-                offset: 1.0,
-                ..Default::default()
-            },
-        )
-    };
+    let area_of = |top: GeoSel| (SrcRef::Selection(vec![top]), AreaControls { offset: 1.0, ..Default::default() });
     let (aligned, a_nc) = generate(true, &params, area_of);
     let (baked, b_nc) = generate(false, &params, area_of);
     same_cut(&aligned, &baked, &a_nc, &b_nc);
@@ -392,19 +281,11 @@ fn turned_contour2d_offset_rides_the_turned_outline() {
     let pts = cut_points(&aligned, TOP - 0.5);
     assert!(!pts.is_empty(), "the contour cuts");
     for &p in &pts {
-        assert!(
-            dist_to_turned_l(p) >= r + 1.0 - 0.05,
-            "the ride comes closer than r + 1 to the turned L at {p:?}"
-        );
+        assert!(dist_to_turned_l(p) >= r + 1.0 - 0.05, "the ride comes closer than r + 1 to the turned L at {p:?}");
     }
     let side = 25.0 + r + 1.0;
-    let beside = pts
-        .iter()
-        .any(|&(x, y)| (x - side).abs() < 0.05 && y.abs() < 4.0);
-    assert!(
-        beside,
-        "the ride passes beside the turned long arm at X {side}"
-    );
+    let beside = pts.iter().any(|&(x, y)| (x - side).abs() < 0.05 && y.abs() < 4.0);
+    assert!(beside, "the ride passes beside the turned long arm at X {side}");
 }
 
 /// An unaligned setup reads nothing new: the same area on the L as
@@ -413,30 +294,11 @@ fn turned_contour2d_offset_rides_the_turned_outline() {
 fn as_modelled_area_controls_never_meet_the_aligned_door() {
     let (world, mut h) = document(false);
     let top = top_face(&world);
-    let area = AreaControls {
-        offset: 1.0,
-        ..Default::default()
-    };
+    let area = AreaControls { offset: 1.0, ..Default::default() };
     let params = contour_params();
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Cut",
-            TOOL,
-            SrcRef::Selection(vec![top]),
-            params.clone(),
-        )
-        .expect("create"),
-    );
-    h.execute(
-        &world,
-        EditOperationParams::with_area(&world, "Cut", params, area).expect("area"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Cut", TOOL, SrcRef::Selection(vec![top]), params.clone()).expect("create"));
+    h.execute(&world, EditOperationParams::with_area(&world, "Cut", params, area).expect("area"));
     let entity = model::find_by_name(&world, "Cut").expect("op");
     let op = model::operation_of(&world, &entity).expect("operation");
-    assert_eq!(
-        camcraft_app::setup_align::generation_problem(&world, &op),
-        None
-    );
+    assert_eq!(camcraft_app::setup_align::generation_problem(&world, &op), None);
 }

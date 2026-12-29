@@ -20,11 +20,7 @@ pub struct Spot(Point2);
 
 impl Spot {
     pub fn new(stage: Stage, p: Point2) -> Result<Self, Refusal> {
-        if finite(&[p.x, p.y]) {
-            Ok(Self(p))
-        } else {
-            Err(Refusal::new(stage, BAD_SPOT))
-        }
+        if finite(&[p.x, p.y]) { Ok(Self(p)) } else { Err(Refusal::new(stage, BAD_SPOT)) }
     }
     #[must_use]
     pub fn get(self) -> Point2 {
@@ -38,11 +34,7 @@ pub struct Positive(f64);
 
 impl Positive {
     pub fn new(stage: Stage, v: f64) -> Result<Self, Refusal> {
-        if v.is_finite() && v > 0.0 {
-            Ok(Self(v))
-        } else {
-            Err(Refusal::new(stage, NOT_POSITIVE))
-        }
+        if v.is_finite() && v > 0.0 { Ok(Self(v)) } else { Err(Refusal::new(stage, NOT_POSITIVE)) }
     }
     #[must_use]
     pub fn get(self) -> f64 {
@@ -70,23 +62,14 @@ pub struct PlanarFrame {
 
 /// Refusal reason: a work plane whose axes are not finite unit vectors
 /// at right angles.
-pub const BAD_PLANE: &str =
-    "the work plane needs a finite origin and two unit axes at right angles";
+pub const BAD_PLANE: &str = "the work plane needs a finite origin and two unit axes at right angles";
 
 impl PlanarFrame {
     pub fn new(origin: [f64; 3], normal: [f64; 3], x_dir: [f64; 3]) -> Result<Self, Refusal> {
-        if !finite(&origin)
-            || !unit(normal)
-            || !unit(x_dir)
-            || dot(normal, x_dir).abs() > KERNEL_TOL
-        {
+        if !finite(&origin) || !unit(normal) || !unit(x_dir) || dot(normal, x_dir).abs() > KERNEL_TOL {
             return Err(Refusal::new(Stage::Recipe, BAD_PLANE));
         }
-        Ok(Self {
-            origin,
-            normal,
-            x_dir,
-        })
+        Ok(Self { origin, normal, x_dir })
     }
     #[must_use]
     pub fn origin(&self) -> [f64; 3] {
@@ -155,12 +138,7 @@ pub struct Disc {
 pub const BAD_TOOL: &str = "the tool needs a positive radius, a corner radius from 0 to the radius, and a positive flute length";
 
 impl Disc {
-    pub fn new(
-        radius: f64,
-        corner_radius: f64,
-        can_plunge: bool,
-        flute_length: f64,
-    ) -> Result<Self, Refusal> {
+    pub fn new(radius: f64, corner_radius: f64, can_plunge: bool, flute_length: f64) -> Result<Self, Refusal> {
         let ok = finite(&[radius, corner_radius, flute_length])
             && radius > 0.0
             && (0.0..=radius).contains(&corner_radius)
@@ -168,12 +146,7 @@ impl Disc {
         if !ok {
             return Err(Refusal::new(Stage::Recipe, BAD_TOOL));
         }
-        Ok(Self {
-            radius,
-            corner_radius,
-            can_plunge,
-            flute_length,
-        })
+        Ok(Self { radius, corner_radius, can_plunge, flute_length })
     }
     #[must_use]
     pub fn corner_radius(&self) -> f64 {
@@ -194,12 +167,7 @@ pub enum ToolShape {
 }
 
 impl ToolShape {
-    pub fn disc(
-        radius: f64,
-        corner_radius: f64,
-        can_plunge: bool,
-        flute_length: f64,
-    ) -> Result<Self, Refusal> {
+    pub fn disc(radius: f64, corner_radius: f64, can_plunge: bool, flute_length: f64) -> Result<Self, Refusal> {
         Disc::new(radius, corner_radius, can_plunge, flute_length).map(Self::Disc)
     }
 
@@ -234,11 +202,7 @@ pub const BAD_POINT: &str = "a point needs a finite place and a finite depth";
 
 impl PlanePoint {
     pub fn new(at: Point2, depth: f64) -> Result<Self, Refusal> {
-        if finite(&[at.x, at.y, depth]) {
-            Ok(Self { at, depth })
-        } else {
-            Err(Refusal::new(Stage::Guide, BAD_POINT))
-        }
+        if finite(&[at.x, at.y, depth]) { Ok(Self { at, depth }) } else { Err(Refusal::new(Stage::Guide, BAD_POINT)) }
     }
     /// A point at the level of the plan (depth 0).
     pub fn flat(at: Point2) -> Result<Self, Refusal> {

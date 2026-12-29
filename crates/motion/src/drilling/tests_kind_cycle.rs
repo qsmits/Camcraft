@@ -30,10 +30,7 @@ const CYCLES: [CycleChoice; 13] = [
     CycleChoice::Bore,
     CycleChoice::BackBore,
     CycleChoice::Ream,
-    CycleChoice::FineBore {
-        shift_x_um: 100,
-        shift_y_um: 0,
-    },
+    CycleChoice::FineBore { shift_x_um: 100, shift_y_um: 0 },
     CycleChoice::ChipBreakTap,
 ];
 
@@ -74,65 +71,31 @@ const RULES: [(&str, &str); 11] = [
 
 fn rule(e: &GenError) -> String {
     let said = e.to_string();
-    RULES
-        .iter()
-        .find(|(words, _)| said.contains(words))
-        .map_or(said.clone(), |(_, name)| (*name).to_string())
+    RULES.iter().find(|(words, _)| said.contains(words)).map_or(said.clone(), |(_, name)| (*name).to_string())
 }
 
 /// A 6 mm tool of `kind`. The pitch lets the tap cycles reach the hole
 /// rules; the 5 mm shank leaves room for the fine-bore shift.
 fn tool(kind: ToolKind) -> Tool {
     let opens = matches!(kind, ToolKind::Tap | ToolKind::Bore | ToolKind::Reamer);
-    let base = Tool {
-        kind,
-        pitch: 1.0,
-        shank_d: 5.0,
-        center_cutting: !opens,
-        ..drill_tool(6.0)
-    };
+    let base = Tool { kind, pitch: 1.0, shank_d: 5.0, center_cutting: !opens, ..drill_tool(6.0) };
     match kind {
-        ToolKind::SpotDrill | ToolKind::Taper => Tool {
-            tip_angle: 90.0,
-            ..base
-        },
-        ToolKind::CenterDrill => Tool {
-            tip_angle: 60.0,
-            tip_diameter: 2.0,
-            width: 3.0,
-            ..base
-        },
+        ToolKind::SpotDrill | ToolKind::Taper => Tool { tip_angle: 90.0, ..base },
+        ToolKind::CenterDrill => Tool { tip_angle: 60.0, tip_diameter: 2.0, width: 3.0, ..base },
         _ => base,
     }
 }
 
 fn piloted() -> Tool {
-    Tool {
-        tip_angle: 0.0,
-        tip_diameter: 3.0,
-        width: 2.0,
-        ..tool(ToolKind::Counterbore)
-    }
+    Tool { tip_angle: 0.0, tip_diameter: 3.0, width: 2.0, ..tool(ToolKind::Counterbore) }
 }
 
 /// The D6 hole from Z 10 to Z 2.
 fn hole() -> [Hole; 1] {
-    [Hole {
-        xy: Point2::new(0.0, 0.0),
-        radius: 3.0,
-        entry_z: 10.0,
-        floor_z: 2.0,
-        through: false,
-        stepped: false,
-    }]
+    [Hole { xy: Point2::new(0.0, 0.0), radius: 3.0, entry_z: 10.0, floor_z: 2.0, through: false, stepped: false }]
 }
 
-fn z_params<'a>(
-    tool: &'a Tool,
-    holes: &'a [Hole],
-    cycle: CycleChoice,
-    bottom_z: Option<f64>,
-) -> CycleParams<'a> {
+fn z_params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice, bottom_z: Option<f64>) -> CycleParams<'a> {
     CycleParams {
         material_top: &[],
         through_clear: THROUGH_CLEAR,
@@ -147,8 +110,7 @@ fn z_params<'a>(
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes,
-        deep: None,
+        holes, deep: None,
     }
 }
 
@@ -159,12 +121,7 @@ fn on_z(tool: &Tool, cycle: CycleChoice, bottom_z: Option<f64>) -> String {
             let c = &t.cycles[0];
             // One rule: the kernel runs a Spot cycle where `spots` says so,
             // and the tip of the moves is the tip of the record.
-            assert_eq!(
-                c.kind == CycleKind::Spot,
-                spots(cycle, tool.kind),
-                "{:?} {cycle:?}",
-                tool.kind
-            );
+            assert_eq!(c.kind == CycleKind::Spot, spots(cycle, tool.kind), "{:?} {cycle:?}", tool.kind);
             let low = t.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
             assert!((low - c.bottom_z).abs() < 1e-9, "{cycle:?}: {low}");
             format!("{:?} {}", c.kind, (c.bottom_z * 1000.0).round() / 1000.0)
@@ -201,10 +158,7 @@ fn on_cross(tool: &Tool, cycle: CycleChoice) -> String {
         break_through_from: BreakThroughFrom::default(),
     };
     match cross_drill(&p) {
-        Ok(t) => format!(
-            "cut {}",
-            15.0 - t.moves.iter().map(|m| m.to.x).fold(f64::INFINITY, f64::min)
-        ),
+        Ok(t) => format!("cut {}", 15.0 - t.moves.iter().map(|m| m.to.x).fold(f64::INFINITY, f64::min)),
         Err(e) => rule(&e),
     }
 }
@@ -235,14 +189,7 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_z_hole() {
     ];
     for (kind, want) in rows {
         // No counterbore has a pilot or a lead here: a plain flat face.
-        let t = if kind == K::Counterbore {
-            Tool {
-                tip_angle: 0.0,
-                ..tool(kind)
-            }
-        } else {
-            tool(kind)
-        };
+        let t = if kind == K::Counterbore { Tool { tip_angle: 0.0, ..tool(kind) } } else { tool(kind) };
         check(&format!("{kind}"), &want, |c| on_z(&t, c, None));
     }
 }
@@ -252,18 +199,14 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_z_hole() {
 #[test]
 fn a_piloted_counterbore_keeps_its_cycles() {
     let want = "Drill 4 | Spot 4 | two-depths | Drill 4 | Peck 4 | Deep 4 | Tap 4 | FloatingTap 4 | Bore 4 | BackBore 4 | Ream 4 | FineBore 4 | no-peck";
-    check("piloted counterbore", want, |c| {
-        on_z(&piloted(), c, Some(6.0))
-    });
+    check("piloted counterbore", want, |c| on_z(&piloted(), c, Some(6.0)));
 }
 
 #[test]
 fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_cross_hole() {
     use ToolKind as K;
     let closed = "| not-radial ".repeat(7);
-    let cell = |auto: &str, spot: &str, deep: &str| {
-        format!("{auto} | {spot} | not-radial | {deep} | {deep} | {deep} {closed}")
-    };
+    let cell = |auto: &str, spot: &str, deep: &str| format!("{auto} | {spot} | not-radial | {deep} | {deep} | {deep} {closed}");
     for (kind, want) in [
         (K::Drill, cell("cut 8", "cut 2", "cut 8")),
         (K::Tap, cell("not-radial", "tap-only", "tap-only")),
@@ -274,28 +217,16 @@ fn each_hole_tool_and_cycle_runs_or_is_refused_by_its_own_rule_on_a_cross_hole()
         (K::CenterDrill, cell("center", "center", "center")),
         (K::Taper, cell("cut 2", "cut 2", "cone-only")),
     ] {
-        check(&format!("cross {kind}"), &want, |c| {
-            on_cross(&tool(kind), c)
-        });
+        check(&format!("cross {kind}"), &want, |c| on_cross(&tool(kind), c));
     }
-    check(
-        "cross piloted counterbore",
-        &cell("cross-pilot", "cross-pilot", "cross-pilot"),
-        |c| on_cross(&piloted(), c),
-    );
+    check("cross piloted counterbore", &cell("cross-pilot", "cross-pilot", "cross-pilot"), |c| on_cross(&piloted(), c));
 }
 
 /// The one predicate that the kernels, the break-through note and the Drill
 /// page read: both spot choices for every tool, Auto for a chamfer mill only.
 #[test]
 fn one_predicate_says_which_cycles_spot() {
-    for kind in [
-        ToolKind::Drill,
-        ToolKind::Counterbore,
-        ToolKind::SpotDrill,
-        ToolKind::CenterDrill,
-        ToolKind::Taper,
-    ] {
+    for kind in [ToolKind::Drill, ToolKind::Counterbore, ToolKind::SpotDrill, ToolKind::CenterDrill, ToolKind::Taper] {
         for c in CYCLES {
             let want = match c {
                 CycleChoice::Spot | CycleChoice::SpotTo { .. } => true,
@@ -309,12 +240,7 @@ fn one_predicate_says_which_cycles_spot() {
 
 #[test]
 fn a_spot_wider_than_the_tool_is_refused_for_each_tool_that_reads_a_mouth() {
-    for kind in [
-        ToolKind::Drill,
-        ToolKind::SpotDrill,
-        ToolKind::CenterDrill,
-        ToolKind::Taper,
-    ] {
+    for kind in [ToolKind::Drill, ToolKind::SpotDrill, ToolKind::CenterDrill, ToolKind::Taper] {
         let why = on_z(&tool(kind), CycleChoice::SpotTo { mouth_um: 6001 }, None);
         assert!(why.contains("is wider than the 6 mm"), "{kind}: {why}");
     }
@@ -324,22 +250,10 @@ fn a_spot_wider_than_the_tool_is_refused_for_each_tool_that_reads_a_mouth() {
 fn a_point_angle_out_of_range_never_spots() {
     for angle in [0.0, -90.0, 180.0, 200.0, 360.0, f64::NAN, f64::INFINITY] {
         for kind in [ToolKind::SpotDrill, ToolKind::Taper] {
-            let t = Tool {
-                tip_angle: angle,
-                ..tool(kind)
-            };
-            let (z, cross) = (
-                on_z(&t, CycleChoice::Spot, None),
-                on_cross(&t, CycleChoice::Spot),
-            );
-            assert!(
-                z.contains("cannot spot the hole at (0, 0)"),
-                "{kind} {angle}: {z}"
-            );
-            assert!(
-                cross.contains("cannot spot the hole at"),
-                "{kind} {angle}: {cross}"
-            );
+            let t = Tool { tip_angle: angle, ..tool(kind) };
+            let (z, cross) = (on_z(&t, CycleChoice::Spot, None), on_cross(&t, CycleChoice::Spot));
+            assert!(z.contains("cannot spot the hole at (0, 0)"), "{kind} {angle}: {z}");
+            assert!(cross.contains("cannot spot the hole at"), "{kind} {angle}: {cross}");
             let to = on_z(&t, CycleChoice::SpotTo { mouth_um: 4000 }, None);
             assert!(!to.starts_with("Spot"), "{kind} {angle}: {to}");
         }
@@ -354,10 +268,7 @@ fn a_chamfer_mill_spots_no_deeper_than_its_cone() {
     for c in [CycleChoice::Spot, CycleChoice::Auto] {
         assert_eq!(on_z(&head, c, Some(7.0)), "Spot 7", "{c:?}");
         let deep = on_z(&head, c, Some(6.9));
-        assert!(
-            deep.contains("its full diameter would plunge"),
-            "{c:?}: {deep}"
-        );
+        assert!(deep.contains("its full diameter would plunge"), "{c:?}: {deep}");
     }
 }
 
@@ -365,10 +276,7 @@ fn a_chamfer_mill_spots_no_deeper_than_its_cone() {
 /// and past its flutes, where its body would enter the hole.
 #[test]
 fn a_center_drill_is_refused_at_each_depth() {
-    let short = Tool {
-        flute_len: 5.0,
-        ..tool(ToolKind::CenterDrill)
-    };
+    let short = Tool { flute_len: 5.0, ..tool(ToolKind::CenterDrill) };
     for bottom in [9.0, 6.0, 2.0, -40.0] {
         for c in [CycleChoice::Auto, CycleChoice::Spot, CycleChoice::Drill] {
             assert_eq!(on_z(&short, c, Some(bottom)), "center", "{c:?} to {bottom}");

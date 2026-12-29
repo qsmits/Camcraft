@@ -144,9 +144,7 @@ pub(super) fn arcs(walk: &[Seg], start: Point2, p: &ContourParams) -> Result<(),
 pub(super) fn neck(l: &Loop, p: &ContourParams) -> Result<(), GenError> {
     let r = p.tool_diameter * 0.5;
     let Ok(alone) = Region::new(vec![l.clone()]) else {
-        return Err(refused(
-            "could not read its programmed ring as a simple loop",
-        ));
+        return Err(refused("could not read its programmed ring as a simple loop"));
     };
     // Alone the ring reads as material CCW; a hole loop (CW) flips, so
     // the tool's side flips with it.

@@ -11,33 +11,20 @@ use crate::machining2d::slots::chord_clears;
 
 use super::super::air_uncross::Kept;
 use super::super::front::{densify, dist};
-use super::super::lift_link::{
-    GRAZE, LIFTS, Leg, LinkLaw, RAMP_RUN, Return, crosses_any, free_map, legs,
-};
+use super::super::lift_link::{GRAZE, LIFTS, Leg, LinkLaw, RAMP_RUN, Return, crosses_any, free_map, legs};
 use super::super::lift_split::Piece;
 use super::super::lift_swept::Swept;
 use super::super::raster::Raster;
 use super::super::{first_crossing, route};
 use super::policy::{ThinFeature, ThinWallPolicy, section_feed_scale};
 
-pub(super) type JoinedPlan = (
-    Vec<Vec<Point2>>,
-    Vec<Option<Return>>,
-    Vec<f64>,
-    (f64, Point2),
-);
+pub(super) type JoinedPlan = (Vec<Vec<Point2>>, Vec<Option<Return>>, Vec<f64>, (f64, Point2));
 
 /// Minimum floor on modulated cutting feed near thin walls.
 const MIN_FEED_SCALE: f64 = 0.5;
 
 /// Whether any vertex of `pass` lies inside the protection zone around any thin feature.
-pub(super) fn pass_near_thin(
-    pass: &[Point2],
-    feats: &[ThinFeature],
-    height_mm: f64,
-    d: f64,
-    policy: &ThinWallPolicy,
-) -> bool {
+pub(super) fn pass_near_thin(pass: &[Point2], feats: &[ThinFeature], height_mm: f64, d: f64, policy: &ThinWallPolicy) -> bool {
     feats.iter().any(|feat| {
         let thr = policy.threshold(height_mm, d, Some(feat.span_mm));
         let zone = (2.0 * thr).max(d);
@@ -111,51 +98,27 @@ pub(super) fn join_thin_passes(
     let hop_cap = crate::machining2d::pocket_hsm::HOP_BUDGET + 4;
     for (k, pass) in passes.iter().enumerate() {
         let lead = synthetic_lead(pass, center, &ras, (r, rim, step, bite), climb);
-        let mut piece = Piece {
-            pts: pass.clone(),
-            lead,
-            tail: Vec::new(),
-            fine: None,
-        };
-        let from = k
-            .checked_sub(1)
-            .and_then(|j| out.get(j))
-            .and_then(|p: &Vec<Point2>| p.last())
-            .copied();
+        let mut piece = Piece { pts: pass.clone(), lead, tail: Vec::new(), fine: None };
+        let from = k.checked_sub(1).and_then(|j| out.get(j)).and_then(|p: &Vec<Point2>| p.last()).copied();
         let join = match from {
             Some(a) if pass.len() >= 2 && hops <= hop_cap => {
-                let law = LinkLaw {
-                    ras: &ras,
-                    center,
-                    links: &links,
-                    swept: &swept,
-                    r,
-                    rim,
-                    step,
-                    bite,
-                    orbit: (a, 0.0),
-                };
+                let law = LinkLaw { ras: &ras, center, links: &links, swept: &swept, r, rim, step, bite, orbit: (a, 0.0) };
                 troch_return(&ras, center, a, pass[0], &links, r)
                     .or_else(|| law.find(a, &[], &piece, None))
                     .or_else(|| {
                         let map = free_map(&ras);
-                        law.find(a, &[], &piece, Some(&map)).or_else(|| {
-                            routed_troch_return(&ras, &map, center, a, pass[0], &links, r)
-                        })
+                        law.find(a, &[], &piece, Some(&map))
+                            .or_else(|| routed_troch_return(&ras, &map, center, a, pass[0], &links, r))
                     })
                     .or_else(|| law.high(&piece))
                     .or_else(|| {
                         let mut trial = piece.clone();
                         let ret = law.late(a, &[], &mut trial)?;
-                        if kept.crosses_but(&trial.pts, k)
-                            || first_crossing(std::slice::from_ref(&trial.pts)).is_some()
-                        {
+                        if kept.crosses_but(&trial.pts, k) || first_crossing(std::slice::from_ref(&trial.pts)).is_some() {
                             return None;
                         }
                         let mut r_chk = ras.clone();
-                        if r_chk.walk_until(&trial.pts, (r, rim, step), bound + 1e-9).0
-                            > bound + 1e-9
-                        {
+                        if r_chk.walk_until(&trial.pts, (r, rim, step), bound + 1e-9).0 > bound + 1e-9 {
                             return None;
                         }
                         kept.add_as(&trial.pts, k);
@@ -191,30 +154,15 @@ pub(super) fn join_thin_passes(
     (out, joins, out_scales, worst)
 }
 
-fn troch_return(
-    ras: &Raster,
-    center: &Region,
-    a: Point2,
-    b: Point2,
-    links: &[Vec<Leg>],
-    r: f64,
-) -> Option<Return> {
+fn troch_return(ras: &Raster, center: &Region, a: Point2, b: Point2, links: &[Vec<Leg>], r: f64) -> Option<Return> {
     let rad = (r - GRAZE - ras.h).max(0.0);
     if !ras.stock_clear(b, rad) {
         return None;
     }
-    let mut ret = Return {
-        lift: LIFTS[0],
-        high: false,
-        up: Vec::new(),
-        via: Vec::new(),
-        down: vec![b],
-    };
+    let mut ret = Return { lift: LIFTS[0], high: false, up: Vec::new(), via: Vec::new(), down: vec![b] };
     let lg = legs(a, &ret);
     for l in &lg {
-        if dist(l.0, l.1) >= 1e-9
-            && (!chord_clears(center, l.0, l.1) || !ras.capsule_clear(l.0, l.1, rad))
-        {
+        if dist(l.0, l.1) >= 1e-9 && (!chord_clears(center, l.0, l.1) || !ras.capsule_clear(l.0, l.1, rad)) {
             return None;
         }
     }
@@ -244,17 +192,9 @@ fn routed_troch_return(
         dist(u, v) < route::ZERO_LEG || (chord_clears(center, u, v) && ras.capsule_clear(u, v, rad))
     };
     let via = route::route(ras, clear, a, b, (rad, (a, 0.0), 0.0), &leg_ok)?;
-    let mut ret = Return {
-        lift: LIFTS[0],
-        high: false,
-        up: Vec::new(),
-        via,
-        down: vec![b],
-    };
+    let mut ret = Return { lift: LIFTS[0], high: false, up: Vec::new(), via, down: vec![b] };
     for l in legs(a, &ret) {
-        if dist(l.0, l.1) >= 1e-9
-            && (!chord_clears(center, l.0, l.1) || !ras.capsule_clear(l.0, l.1, rad))
-        {
+        if dist(l.0, l.1) >= 1e-9 && (!chord_clears(center, l.0, l.1) || !ras.capsule_clear(l.0, l.1, rad)) {
             return None;
         }
     }
@@ -274,20 +214,14 @@ fn synthetic_lead(
     (r, rim, step, bite): (f64, f64, f64, f64),
     climb: bool,
 ) -> Vec<Point2> {
-    let (Some(&p0), Some(&p1)) = (pass.first(), pass.get(1)) else {
-        return Vec::new();
-    };
+    let (Some(&p0), Some(&p1)) = (pass.first(), pass.get(1)) else { return Vec::new() };
     let l = dist(p0, p1);
     if !l.is_finite() || l <= 1e-9 {
         return Vec::new();
     }
     let t = Point2::new((p1.x - p0.x) / l, (p1.y - p0.y) / l);
     let n = pass_normal(pass, 0, climb);
-    for &raw in &[
-        Point2::new(-t.x, -t.y),
-        n,
-        Point2::new(n.x - t.x, n.y - t.y),
-    ] {
+    for &raw in &[Point2::new(-t.x, -t.y), n, Point2::new(n.x - t.x, n.y - t.y)] {
         let dl = raw.x.hypot(raw.y).max(1e-9);
         let (dx, dy) = (raw.x / dl, raw.y / dl);
         for &mult in &[3.0, 1.5] {
@@ -321,11 +255,7 @@ pub(super) fn pass_normal(pts: &[Point2], i: usize, climb: bool) -> Point2 {
     let b = pts[(idx + 1).min(pts.len() - 1)];
     let (tx, ty) = (b.x - a.x, b.y - a.y);
     let l = tx.hypot(ty).max(1e-12);
-    if climb {
-        Point2::new(-ty / l, tx / l)
-    } else {
-        Point2::new(ty / l, -tx / l)
-    }
+    if climb { Point2::new(-ty / l, tx / l) } else { Point2::new(ty / l, -tx / l) }
 }
 
 pub(super) fn nearest_idx(ring: &[Point2], p: Point2) -> usize {
@@ -333,9 +263,7 @@ pub(super) fn nearest_idx(ring: &[Point2], p: Point2) -> usize {
         return 0;
     }
     let n = ring.len() - 1;
-    (0..n)
-        .min_by(|&i, &j| dist(ring[i], p).total_cmp(&dist(ring[j], p)))
-        .unwrap_or(0)
+    (0..n).min_by(|&i, &j| dist(ring[i], p).total_cmp(&dist(ring[j], p))).unwrap_or(0)
 }
 
 pub(super) fn note_worst(worst: &mut (f64, Point2), w: (f64, Point2)) {

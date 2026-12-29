@@ -59,23 +59,8 @@ fn deburr() -> OpParams {
 fn plate(yaw: f64) -> (World, History) {
     let (world, mut h) = job(Model::hole(3.0, 8.0), HALF, false);
     if yaw != 0.0 {
-        let at = Location {
-            pos: Point3::new(0.0, 0.0, 0.0),
-            rot: quat_from_yaw(yaw),
-        };
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 2.0 * HALF,
-                    dy: 2.0 * HALF,
-                    dz: TOP,
-                },
-                at,
-            )
-            .expect("stock"),
-        );
+        let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: quat_from_yaw(yaw) };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 2.0 * HALF, dy: 2.0 * HALF, dz: TOP }, at).expect("stock"));
     }
     (world, h)
 }
@@ -83,13 +68,7 @@ fn plate(yaw: f64) -> (World, History) {
 /// Add the plate "other" over `x0..x1`, `y -5..5`, `z 0..TOP`.
 fn add_other(world: &World, h: &mut History, x0: f64, x1: f64) {
     let mut f = Vec::new();
-    common::solid_part::plate(
-        &common::solid_part::rect(x0, -5.0, x1, 5.0),
-        None,
-        0.0,
-        TOP,
-        &mut f,
-    );
+    common::solid_part::plate(&common::solid_part::rect(x0, -5.0, x1, 5.0), None, 0.0, TOP, &mut f);
     h.execute(world, ImportModel::from_mesh("other", Mesh::from_facets(f)));
 }
 
@@ -98,10 +77,7 @@ fn clean_deburr(yaw: f64) -> (World, History) {
     let (world, mut h) = plate(yaw);
     let warns = generated(&world, &mut h, CHAMFER, deburr());
     let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
-    assert!(
-        blocking.is_empty(),
-        "yaw {yaw}: a clean generation: {blocking:?}"
-    );
+    assert!(blocking.is_empty(), "yaw {yaw}: a clean generation: {blocking:?}");
     (world, h)
 }
 
@@ -115,19 +91,9 @@ fn a_stock_source_deburr_into_a_part_known_at_generation_never_posts() {
         let warns = generated(&world, &mut h, CHAMFER, deburr());
         // The op's own verdict: a blocking gouge on S1 (before #2313 it
         // had none, and the credited bevel hid the cut from the sim).
-        assert!(
-            gouges(&warns) > 0,
-            "{label}: the solid law finds the cut into 'other': {warns:?}"
-        );
-        let named: Vec<String> = warns
-            .iter()
-            .filter(|w| matches!(w, Warning::StockDeburrGouge { .. }))
-            .map(ToString::to_string)
-            .collect();
-        assert!(
-            named.iter().any(|w| w.contains(WAY_OUT)),
-            "{label}: the op's finding says the cause and the way out: {warns:?}"
-        );
+        assert!(gouges(&warns) > 0, "{label}: the solid law finds the cut into 'other': {warns:?}");
+        let named: Vec<String> = warns.iter().filter(|w| matches!(w, Warning::StockDeburrGouge { .. })).map(ToString::to_string).collect();
+        assert!(named.iter().any(|w| w.contains(WAY_OUT)), "{label}: the op's finding says the cause and the way out: {warns:?}");
         // The post names the op, the part and the way out beside the
         // sim's located gouge.
         let tag = format!("deburr-known-{label}");
@@ -146,11 +112,7 @@ fn a_part_added_under_a_stock_source_deburr_is_refused_by_name() {
             let (world, mut h) = clean_deburr(yaw);
             assert_posts(&world, &format!("deburr-added-{label}-{cut}-before"));
             add_other(&world, &mut h, 30.0, x1);
-            assert_not_posted(
-                &world,
-                &format!("deburr-added-{label}-{cut}"),
-                "S1 now cuts part 'other'",
-            );
+            assert_not_posted(&world, &format!("deburr-added-{label}-{cut}"), "S1 now cuts part 'other'");
         }
     }
 }
@@ -180,33 +142,11 @@ fn from_model(src: SrcRef) -> World {
 fn from_model_at(src: SrcRef, at: Location) -> (World, Vec<Warning>) {
     let (world, mut h) = job_without_part(HALF);
     let mut f = Vec::new();
-    common::solid_part::plate(
-        &common::solid_part::rect(-15.0, -15.0, 15.0, 15.0),
-        None,
-        0.0,
-        TOP,
-        &mut f,
-    );
+    common::solid_part::plate(&common::solid_part::rect(-15.0, -15.0, 15.0, 15.0), None, 0.0, TOP, &mut f);
     h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(f)));
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::FromModel {
-                source: "part".into(),
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "S1", CHAMFER, src, deburr()).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "S1").expect("generate"),
-    );
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "part".into() }, at).expect("stock"));
+    h.execute(&world, CreateOperation::new(&world, "S1", CHAMFER, src, deburr()).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "S1").expect("generate"));
     let e = model::find_by_name(&world, "S1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     assert!(!tp.path.moves.is_empty(), "the cut was generated");
@@ -215,10 +155,7 @@ fn from_model_at(src: SrcRef, at: Location) -> (World, Vec<Warning>) {
 
 #[test]
 fn a_deburr_of_the_parts_own_edge_still_posts() {
-    assert_posts(
-        &from_model(SrcRef::Entity("part".into())),
-        "deburr-part-source",
-    );
+    assert_posts(&from_model(SrcRef::Entity("part".into())), "deburr-part-source");
     // The stock IS the part: the edges it breaks are the part's own.
     assert_posts(&from_model(SrcRef::Stock), "deburr-from-model-stock");
 }
@@ -229,15 +166,9 @@ fn a_from_model_stock_moved_off_its_part_is_not_the_part() {
     // (aligned, and turned a quarter about Z): its edges are not the
     // part's, so the Deburr off it breaks into 'part' and is refused.
     for (label, yaw) in TURNS {
-        let at = Location {
-            pos: Point3::new(0.5, 0.0, 0.0),
-            rot: quat_from_yaw(yaw),
-        };
+        let at = Location { pos: Point3::new(0.5, 0.0, 0.0), rot: quat_from_yaw(yaw) };
         let (world, warns) = from_model_at(SrcRef::Stock, at);
-        assert!(
-            gouges(&warns) > 0,
-            "{label}: the solid law finds the cut into 'part': {warns:?}"
-        );
+        assert!(gouges(&warns) > 0, "{label}: the solid law finds the cut into 'part': {warns:?}");
         let tag = format!("deburr-moved-from-model-{label}");
         assert_not_posted(&world, &tag, "S1 breaks into part 'part'");
         assert_not_posted(&world, &tag, WAY_OUT);

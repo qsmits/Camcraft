@@ -134,5 +134,7 @@ pub fn report_exit_failure(code: i32) {
 /// A panic escaped `camcraft_ui::run` (caught by `main`'s `catch_unwind`): show it in the
 /// box when no console is attached. Handled panics inside the app never reach here (#1325).
 pub fn report_panic(text: &str) {
-    show_error(&format!("CamCraft stopped unexpectedly.\n\n{text}"));
+    show_error(&format!(
+        "CamCraft stopped unexpectedly.\n\n{text}"
+    ));
 }

@@ -23,18 +23,13 @@ const PLUNGED: &str = "entry: the pass start (1.000, 2.000) at Z -3.000 is in ma
      and no ramp fits clear of prior cuts - plunged into material at the plunge feed";
 
 fn column() -> String {
-    format!(
-        "entry: the pass start (1.000, 2.000) at Z -3.000 is in material and the helix would cross prior cuts - down the cut column at (4.000, 2.000) {CUT_COLUMN_TAIL}"
-    )
+    format!("entry: the pass start (1.000, 2.000) at Z -3.000 is in material and the helix would cross prior cuts - down the cut column at (4.000, 2.000) {CUT_COLUMN_TAIL}")
 }
 
 /// The warnings of a path whose only note is `note`, pushed as the
 /// ladder's `Descent::Named` push does it.
 fn marked(note: &str, start_side: bool) -> (Vec<String>, Vec<Warning>) {
-    let m = Motion::new(5.0, None, 500.0, 100.0)
-        .with_entry(Entry3D::Helix, 1.0)
-        .with_top(0.0)
-        .with_cleared_links(start_side);
+    let m = Motion::new(5.0, None, 500.0, 100.0).with_entry(Entry3D::Helix, 1.0).with_top(0.0).with_cleared_links(start_side);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, 5.0));
     b.note_once(note);
     mark_stand_in(&mut b, &m, Some(note));
@@ -47,41 +42,25 @@ fn marked(note: &str, start_side: bool) -> (Vec<String>, Vec<Warning>) {
 fn a_named_plunge_into_material_is_a_stand_in_dive_warning() {
     assert!(is_stand_in_dive(PLUNGED), "the plunge note names a dive");
     let (notes, w) = marked(PLUNGED, false);
-    assert!(
-        notes.iter().any(|n| n == STAND_IN_DIVE_NOTE),
-        "marked: {notes:?}"
-    );
-    assert_eq!(
-        w,
-        vec![Warning::StandInDive { at: 0, dives: 1 }],
-        "{notes:?}"
-    );
+    assert!(notes.iter().any(|n| n == STAND_IN_DIVE_NOTE), "marked: {notes:?}");
+    assert_eq!(w, vec![Warning::StandInDive { at: 0, dives: 1 }], "{notes:?}");
 }
 
 #[test]
 fn a_start_side_plunge_keeps_its_entry_stand_in_mark() {
     let (notes, w) = marked(PLUNGED, true);
     assert!(!notes.iter().any(|n| n == STAND_IN_DIVE_NOTE), "{notes:?}");
-    assert!(
-        matches!(w.as_slice(), [Warning::EntryStandIn { entries: 1, .. }]),
-        "{w:?}"
-    );
+    assert!(matches!(w.as_slice(), [Warning::EntryStandIn { entries: 1, .. }]), "{w:?}");
 }
 
 #[test]
 fn the_cut_column_descent_is_a_stand_in_entry_not_a_dive() {
     let note = column();
-    assert!(
-        is_entry_stand_in(&note) && !is_stand_in_dive(&note),
-        "{note}"
-    );
+    assert!(is_entry_stand_in(&note) && !is_stand_in_dive(&note), "{note}");
     let (notes, w) = marked(&note, false);
     assert_eq!(w, Vec::new(), "no dive into material: {notes:?}");
     let (_, w) = marked(&note, true);
-    assert!(
-        matches!(w.as_slice(), [Warning::EntryStandIn { entries: 1, .. }]),
-        "{w:?}"
-    );
+    assert!(matches!(w.as_slice(), [Warning::EntryStandIn { entries: 1, .. }]), "{w:?}");
 }
 
 // ---- admission-guard pins for the column entry (#7199 review audit) ----
@@ -145,30 +124,16 @@ fn pin_motion() -> Motion {
 /// plunge, feed the cut, rapid back to the plane.
 fn pin_cut(b: &mut PathBuilder, from: (f64, f64), to: (f64, f64)) {
     b.push(MoveKind::Rapid, Point3::new(from.0, from.1, PLANE), None);
-    b.push(
-        MoveKind::Plunge,
-        Point3::new(from.0, from.1, FLOOR),
-        Some(300.0),
-    );
+    b.push(MoveKind::Plunge, Point3::new(from.0, from.1, FLOOR), Some(300.0));
     b.push(MoveKind::Feed, Point3::new(to.0, to.1, FLOOR), Some(1200.0));
     b.push(MoveKind::Rapid, Point3::new(to.0, to.1, PLANE), None);
 }
 
 /// One arc cut at the floor: the same pattern, the feed is a circular
 /// arc about `center`, travelling `ccw`.
-fn pin_arc_cut(
-    b: &mut PathBuilder,
-    from: (f64, f64),
-    to: (f64, f64),
-    center: (f64, f64),
-    ccw: bool,
-) {
+fn pin_arc_cut(b: &mut PathBuilder, from: (f64, f64), to: (f64, f64), center: (f64, f64), ccw: bool) {
     b.push(MoveKind::Rapid, Point3::new(from.0, from.1, PLANE), None);
-    b.push(
-        MoveKind::Plunge,
-        Point3::new(from.0, from.1, FLOOR),
-        Some(300.0),
-    );
+    b.push(MoveKind::Plunge, Point3::new(from.0, from.1, FLOOR), Some(300.0));
     b.push_arc(
         MoveKind::Feed,
         Point3::new(to.0, to.1, FLOOR),
@@ -207,15 +172,12 @@ fn the_island_keeps_the_column_off_the_north_cut() {
     pin_cut(&mut b, (-12.0, 5.0), (-5.0, 5.0));
     pin_cut(&mut b, (-20.0, -15.0), (-8.0, -15.0));
     let m = pin_motion();
-    let Some(Descent::Named(_, note)) = super::entry(&b, &l, e, FLOOR, PLANE, &m, "the island pin")
-    else {
+    let Some(Descent::Named(_, note)) = super::entry(&b, &l, e, FLOOR, PLANE, &m, "the island pin") else {
         panic!("no column");
     };
     assert_eq!(
         note,
-        format!(
-            "entry: the island pin - down the cut column at (-8.000, -15.000) {CUT_COLUMN_TAIL}"
-        )
+        format!("entry: the island pin - down the cut column at (-8.000, -15.000) {CUT_COLUMN_TAIL}")
     );
 }
 
@@ -238,16 +200,12 @@ fn the_disc_proof_keeps_the_column_off_the_diagonal_mids() {
     pin_cut(&mut b, (2.0, 2.0), (8.0, 5.0));
     pin_cut(&mut b, (-8.0, -14.0), (8.0, -14.0));
     let m = pin_motion();
-    let Some(Descent::Named(_, note)) =
-        super::entry(&b, &l, e, FLOOR, PLANE, &m, "the diagonal pin")
-    else {
+    let Some(Descent::Named(_, note)) = super::entry(&b, &l, e, FLOOR, PLANE, &m, "the diagonal pin") else {
         panic!("no column");
     };
     assert_eq!(
         note,
-        format!(
-            "entry: the diagonal pin - down the cut column at (2.000, 2.000) {CUT_COLUMN_TAIL}"
-        )
+        format!("entry: the diagonal pin - down the cut column at (2.000, 2.000) {CUT_COLUMN_TAIL}")
     );
 }
 
@@ -270,8 +228,7 @@ fn the_arc_cut_blocks_the_near_column_and_the_column_moves_on() {
     pin_cut(&mut b, (20.0, -12.0), (20.0, -8.0));
     pin_arc_cut(&mut b, (6.0, -3.0), (8.0, 6.0), (16.0, -0.5), false);
     let m = pin_motion();
-    let Some(Descent::Named(_, note)) = super::entry(&b, &l, e, FLOOR, PLANE, &m, "the arc pin")
-    else {
+    let Some(Descent::Named(_, note)) = super::entry(&b, &l, e, FLOOR, PLANE, &m, "the arc pin") else {
         panic!("no column");
     };
     assert_eq!(

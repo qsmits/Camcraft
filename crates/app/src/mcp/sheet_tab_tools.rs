@@ -9,12 +9,12 @@
 //! material.
 
 use crate::mcp::edit::find_op;
-use crate::mcp::tools::{Tool, req_str};
+use crate::mcp::tools::{req_str, Tool};
 use crate::model;
 use crate::operation::{self, SheetTabView, TabPickAction};
 use crate::script::Env;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
@@ -51,15 +51,8 @@ fn s_list() -> Value {
 }
 
 fn point(a: &Map<String, Value>) -> Result<[f64; 2], String> {
-    let v = a
-        .get("at")
-        .and_then(Value::as_array)
-        .filter(|v| v.len() == 2);
-    let n = |i: usize| {
-        v.and_then(|v| v.get(i))
-            .and_then(Value::as_f64)
-            .filter(|f| f.is_finite())
-    };
+    let v = a.get("at").and_then(Value::as_array).filter(|v| v.len() == 2);
+    let n = |i: usize| v.and_then(|v| v.get(i)).and_then(Value::as_f64).filter(|f| f.is_finite());
     match (n(0), n(1)) {
         (Some(x), Some(y)) => Ok([x, y]),
         _ => Err("\"at\" must be [x, y], two finite numbers in mm".into()),
@@ -76,10 +69,8 @@ fn tabs_json(view: &SheetTabView) -> Value {
 
 fn stored(env: &Env, a: &Map<String, Value>) -> Result<(String, crate::schema::Operation), String> {
     let key = find_op(env, req_str(a, "name")?)?;
-    let e = model::find_by_name(env.session.world(), &key)
-        .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(env.session.world(), &e)
-        .ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     Ok((key, op))
 }
 

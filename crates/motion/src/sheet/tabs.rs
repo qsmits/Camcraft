@@ -16,12 +16,12 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::machining2d::GenError;
 
-use super::Voice;
 use super::arclen::ArcRing;
 use super::laws::pt_seg;
 use super::nest::Contour;
 use super::ring::{dist, nearest, unit};
 use super::tabs_auto;
+use super::Voice;
 
 /// The most tabs one operation lays, manual and automatic together.
 pub const MAX_TABS: u32 = 256;
@@ -85,10 +85,7 @@ impl SheetTabs {
             )));
         }
         if !(self.width.is_finite() && self.width > 0.0) {
-            return Err(v.invalid(format!(
-                "the tab width must be a positive number of mm (it states {})",
-                self.width
-            )));
+            return Err(v.invalid(format!("the tab width must be a positive number of mm (it states {})", self.width)));
         }
         if self.at.len() != self.count as usize {
             return Err(v.invalid(format!(
@@ -97,32 +94,17 @@ impl SheetTabs {
                 self.at.len()
             )));
         }
-        if self
-            .at
-            .iter()
-            .any(|p| !(p.x.is_finite() && p.y.is_finite()))
-        {
+        if self.at.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
             return Err(v.invalid("a tab position is not a finite point".into()));
         }
-        if self
-            .overrides
-            .iter()
-            .any(|o| !(o.near.x.is_finite() && o.near.y.is_finite()))
-        {
+        if self.overrides.iter().any(|o| !(o.near.x.is_finite() && o.near.y.is_finite())) {
             return Err(v.invalid("a tab override's position is not a finite point".into()));
         }
-        if self
-            .suppress
-            .iter()
-            .any(|p| !(p.x.is_finite() && p.y.is_finite()))
-        {
+        if self.suppress.iter().any(|p| !(p.x.is_finite() && p.y.is_finite())) {
             return Err(v.invalid("a suppressed tab's position is not a finite point".into()));
         }
         if self.suppress.len() > MAX_TABS as usize {
-            return Err(v.invalid(format!(
-                "{} tabs are suppressed, more than {MAX_TABS}",
-                self.suppress.len()
-            )));
+            return Err(v.invalid(format!("{} tabs are suppressed, more than {MAX_TABS}", self.suppress.len())));
         }
         if !self.suppress.is_empty() && !self.automatic() {
             return Err(v.invalid(
@@ -140,11 +122,7 @@ impl SheetTabs {
                 "an automatic tab start offset is stated but no contour asks for automatic tabs - set it to 0, or ask for automatic tabs".into(),
             ));
         }
-        for a in self
-            .auto
-            .iter()
-            .chain(self.overrides.iter().filter_map(|o| o.auto.as_ref()))
-        {
+        for a in self.auto.iter().chain(self.overrides.iter().filter_map(|o| o.auto.as_ref())) {
             match *a {
                 AutoTabs::Count(n) if n == 0 || n > MAX_TABS => {
                     return Err(v.invalid(format!(
@@ -152,9 +130,7 @@ impl SheetTabs {
                     )));
                 }
                 AutoTabs::Spacing(s) if !(s.is_finite() && s > 0.0) => {
-                    return Err(v.invalid(format!(
-                        "the automatic tab spacing must be a positive number of mm (it states {s})"
-                    )));
+                    return Err(v.invalid(format!("the automatic tab spacing must be a positive number of mm (it states {s})")));
                 }
                 _ => {}
             }
@@ -183,11 +159,7 @@ impl Gap {
     /// The tab's name in a refusal.
     #[must_use]
     pub fn name(&self) -> String {
-        if self.auto {
-            format!("automatic tab {}", self.no)
-        } else {
-            format!("tab {}", self.no)
-        }
+        if self.auto { format!("automatic tab {}", self.no) } else { format!("tab {}", self.no) }
     }
 }
 
@@ -197,11 +169,7 @@ fn nearest_ring(rings: &[Option<Vec<Point2>>], at: Point2) -> Option<(usize, usi
     rings
         .iter()
         .enumerate()
-        .filter_map(|(k, ring)| {
-            ring.as_ref()
-                .filter(|g| g.len() >= 3)
-                .map(|g| (k, nearest(g, at)))
-        })
+        .filter_map(|(k, ring)| ring.as_ref().filter(|g| g.len() >= 3).map(|g| (k, nearest(g, at))))
         .map(|(k, (seg, foot))| (k, seg, foot, dist(at, foot)))
         .min_by(|a, b| a.3.total_cmp(&b.3))
 }
@@ -226,9 +194,7 @@ pub fn lay(
     for (i, at) in t.at.iter().enumerate() {
         let no = i + 1;
         let Some((k, seg, foot, off)) = nearest_ring(rings, *at) else {
-            return Err(v.invalid(format!(
-                "tab {no} has no closed contour to lie on - tabs hold closed contours only"
-            )));
+            return Err(v.invalid(format!("tab {no} has no closed contour to lie on - tabs hold closed contours only")));
         };
         if !(off.is_finite() && off <= reach) {
             return Err(v.invalid(format!(
@@ -236,39 +202,21 @@ pub fn lay(
                 at.x, at.y
             )));
         }
-        let Some(ring) = rings.get(k).and_then(Option::as_ref) else {
-            continue;
-        };
+        let Some(ring) = rings.get(k).and_then(Option::as_ref) else { continue };
         let a = ArcRing::new(ring);
         let c = a.cum.get(seg).copied().unwrap_or(0.0) + dist(ring[seg], foot);
-        out[k].push(Gap {
-            no,
-            auto: false,
-            lo: c - h,
-            hi: c + h,
-            mid: foot,
-            half: h,
-        });
+        out[k].push(Gap { no, auto: false, lo: c - h, hi: c + h, mid: foot, half: h });
     }
     // Which contour asks for automatic tabs: each outer contour takes
     // the operation's, a contour an override names takes its own.
     let mut asks: Vec<Option<AutoTabs>> = (0..rings.len())
-        .map(|k| {
-            t.auto.filter(|_| {
-                rings[k].is_some()
-                    && cs
-                        .get(k)
-                        .is_some_and(|c| c.role == crate::cl::ContourRole::Outer)
-            })
-        })
+        .map(|k| t.auto.filter(|_| rings[k].is_some() && cs.get(k).is_some_and(|c| c.role == crate::cl::ContourRole::Outer)))
         .collect();
     let mut named: Vec<Option<usize>> = vec![None; rings.len()];
     for (i, o) in t.overrides.iter().enumerate() {
         let no = i + 1;
         let Some((k, _, _, off)) = nearest_ring(rings, o.near) else {
-            return Err(v.invalid(format!(
-                "tab override {no} has no closed contour to name - tabs hold closed contours only"
-            )));
+            return Err(v.invalid(format!("tab override {no} has no closed contour to name - tabs hold closed contours only")));
         };
         if !(off.is_finite() && off <= reach) {
             return Err(v.invalid(format!(
@@ -277,29 +225,14 @@ pub fn lay(
             )));
         }
         if let Some(first) = named[k] {
-            return Err(v.invalid(format!(
-                "tab overrides {first} and {no} name the same contour ({}) - keep one of them",
-                label(k)
-            )));
+            return Err(v.invalid(format!("tab overrides {first} and {no} name the same contour ({}) - keep one of them", label(k))));
         }
         named[k] = Some(no);
         asks[k] = o.auto;
     }
     for (k, ask) in asks.iter().enumerate() {
-        let (Some(ask), Some(ring), Some(c)) =
-            (ask, rings.get(k).and_then(Option::as_ref), cs.get(k))
-        else {
-            continue;
-        };
-        let laid = tabs_auto::place(
-            *ask,
-            ring,
-            &c.pts,
-            &out[k],
-            (h, r, t.start_offset),
-            &label(k),
-            v,
-        )?;
+        let (Some(ask), Some(ring), Some(c)) = (ask, rings.get(k).and_then(Option::as_ref), cs.get(k)) else { continue };
+        let laid = tabs_auto::place(*ask, ring, &c.pts, &out[k], (h, r, t.start_offset), &label(k), v)?;
         out[k].extend(laid);
     }
     // The automatic tabs the user left out (#5169); the others keep the
@@ -315,9 +248,7 @@ pub fn lay(
         if gaps.is_empty() {
             continue;
         }
-        let Some(ring) = rings.get(k).and_then(Option::as_ref) else {
-            continue;
-        };
+        let Some(ring) = rings.get(k).and_then(Option::as_ref) else { continue };
         let len = ArcRing::new(ring).len;
         gaps.sort_by(|a, b| a.lo.total_cmp(&b.lo));
         let n = gaps.len();
@@ -326,24 +257,11 @@ pub fn lay(
             let next_lo = if i + 1 == n { next.lo + len } else { next.lo };
             if next_lo - g.hi < MIN_RUN {
                 return Err(v.invalid(if n == 1 {
-                    format!(
-                        "{} leaves no contour to cut - its gap ({:.3} mm) takes the whole cut",
-                        g.name(),
-                        2.0 * g.half
-                    )
+                    format!("{} leaves no contour to cut - its gap ({:.3} mm) takes the whole cut", g.name(), 2.0 * g.half)
                 } else if g.auto || next.auto {
-                    format!(
-                        "{} and {} of {} overlap or leave no cut between them - spread them apart",
-                        g.name(),
-                        next.name(),
-                        label(k)
-                    )
+                    format!("{} and {} of {} overlap or leave no cut between them - spread them apart", g.name(), next.name(), label(k))
                 } else {
-                    format!(
-                        "tabs {} and {} overlap or leave no cut between them - spread them apart",
-                        g.no.min(next.no),
-                        g.no.max(next.no)
-                    )
+                    format!("tabs {} and {} overlap or leave no cut between them - spread them apart", g.no.min(next.no), g.no.max(next.no))
                 }));
             }
         }
@@ -360,11 +278,7 @@ pub fn stretches(ring: &[Point2], gaps: &[Gap], ccw: bool) -> Vec<Vec<Point2>> {
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
         let from = gaps[i].hi;
-        let to = if i + 1 == n {
-            gaps[0].lo + a.len
-        } else {
-            gaps[i + 1].lo
-        };
+        let to = if i + 1 == n { gaps[0].lo + a.len } else { gaps[i + 1].lo };
         let mut pts = vec![a.at(from)];
         for q in a.walk(from, to) {
             if pts.last().is_none_or(|l| dist(*l, q) > 1e-9) {
@@ -387,9 +301,7 @@ pub fn stretches(ring: &[Point2], gaps: &[Gap], ccw: bool) -> Vec<Vec<Point2>> {
 /// ring). The path rules read a stretch's corners there.
 #[must_use]
 pub fn under(pts: &[Point2], run: &[Point2], ccw: bool) -> Vec<Point2> {
-    let (Some(s), Some(e)) = (run.first(), run.last()) else {
-        return Vec::new();
-    };
+    let (Some(s), Some(e)) = (run.first(), run.last()) else { return Vec::new() };
     let a = ArcRing::new(pts);
     if pts.len() < 2 || !(a.len.is_finite() && a.len > 0.0) {
         return Vec::new();
@@ -426,13 +338,7 @@ pub fn bridge_reach(kerf: f64, lead_in: f64, lead_out: f64) -> f64 {
 /// beyond every lead, so the tab holds. `edge` is the contour's part
 /// edge, `chords` every lit move as chords. Returns the first tab whose
 /// bridge is cut, with the point where the kerf crosses it.
-pub fn bridge_law(
-    gaps: &[Gap],
-    edge: &[Point2],
-    chords: &[(Point2, Point2)],
-    r: f64,
-    reach: f64,
-) -> Result<(), (Gap, Point2)> {
+pub fn bridge_law(gaps: &[Gap], edge: &[Point2], chords: &[(Point2, Point2)], r: f64, reach: f64) -> Result<(), (Gap, Point2)> {
     if edge.len() < 3 || !(reach.is_finite() && reach > 0.0) {
         return Ok(());
     }
@@ -444,10 +350,7 @@ pub fn bridge_law(
         for k in 0..=n_steps {
             let v = f64::from(k) * step;
             let q = Point2::new(foot.x + n.x * v, foot.y + n.y * v);
-            let d = chords
-                .iter()
-                .map(|(a, b)| pt_seg(q, *a, *b))
-                .fold(f64::INFINITY, f64::min);
+            let d = chords.iter().map(|(a, b)| pt_seg(q, *a, *b)).fold(f64::INFINITY, f64::min);
             if d <= r {
                 return Err((*g, q));
             }
@@ -470,16 +373,9 @@ pub fn bridges_hold(
     if gaps.iter().all(Vec::is_empty) {
         return Ok(());
     }
-    let chords: Vec<_> = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .flat_map(|m| m.chords(tol))
-        .collect();
+    let chords: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).flat_map(|m| m.chords(tol)).collect();
     for (pos, &k) in order.iter().enumerate() {
-        let (Some(c), Some(g)) = (cs.get(k), gaps.get(k)) else {
-            continue;
-        };
+        let (Some(c), Some(g)) = (cs.get(k), gaps.get(k)) else { continue };
         if let Err((tab, q)) = bridge_law(g, &c.pts, &chords, r, reach) {
             return Err(v.invalid(format!(
                 "contour C{pos}: {} holds nothing - a lit move cuts through its bridge near X{:.3} Y{:.3}, so the part falls free; move the tab or shorten the leads",

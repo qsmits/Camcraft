@@ -34,10 +34,7 @@ pub fn entries(root: &Path) -> Vec<KnownFail> {
 
 /// The known-fail tests of one heavy target.
 pub fn of<'a>(entries: &'a [KnownFail], dir: &str, target: &str) -> Vec<&'a KnownFail> {
-    entries
-        .iter()
-        .filter(|k| k.dir == dir && k.target == target)
-        .collect()
+    entries.iter().filter(|k| k.dir == dir && k.target == target).collect()
 }
 
 pub fn skip_args(entries: &[KnownFail], dir: &str, target: &str) -> Vec<String> {
@@ -79,11 +76,7 @@ pub fn check_issues(root: &Path, dry: bool) -> Result<Vec<String>, String> {
     check_states(&entries, dry, |n| gh_state(root, n))
 }
 
-pub fn check_states(
-    entries: &[KnownFail],
-    dry: bool,
-    state: impl Fn(u32) -> Option<String>,
-) -> Result<Vec<String>, String> {
+pub fn check_states(entries: &[KnownFail], dry: bool, state: impl Fn(u32) -> Option<String>) -> Result<Vec<String>, String> {
     let mut issues: Vec<u32> = entries.iter().map(|k| k.issue).collect();
     issues.sort_unstable();
     issues.dedup();
@@ -113,17 +106,7 @@ pub fn check_states(
 /// `gh issue view <n> -R REPO` with a timeout; `None` when it fails, times out or cannot start.
 fn gh_state(root: &Path, n: u32) -> Option<String> {
     let mut child = Command::new("gh")
-        .args([
-            "issue",
-            "view",
-            &n.to_string(),
-            "-R",
-            REPO,
-            "--json",
-            "state",
-            "-q",
-            ".state",
-        ])
+        .args(["issue", "view", &n.to_string(), "-R", REPO, "--json", "state", "-q", ".state"])
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -153,12 +136,7 @@ fn gh_state(root: &Path, n: u32) -> Option<String> {
 /// assert: its `panicked at` line names `k.file` and `k.line`, and a message line starts with `k.reason`. A pass, a renamed test, a
 /// compile error, a crash of the test binary (no `test ... FAILED` line) or a failure for another reason (a
 /// planner panic, a gouge warning, another assert) is a FAIL.
-pub fn expect_fail_note(
-    code: i32,
-    note: &mut String,
-    log: &str,
-    k: &crate::known_fail::KnownFail,
-) -> bool {
+pub fn expect_fail_note(code: i32, note: &mut String, log: &str, k: &crate::known_fail::KnownFail) -> bool {
     let test = &k.test;
     if code == 0 {
         *note = "KNOWN FAIL NOW PASSES (or no such test): remove its known-fail marker".into();
@@ -170,20 +148,13 @@ pub fn expect_fail_note(
             .and_then(|(_, rest)| rest.split_once(']'))
             .is_some_and(|(list, _)| list.split(", ").any(|t| t == test));
     if !named {
-        *note = format!(
-            "known fail did not fail as a test (crash, compile error or other test): {note}"
-        );
+        *note = format!("known fail did not fail as a test (crash, compile error or other test): {note}");
         return false;
     }
-    let pinned = |(at, msg): (String, String)| {
-        at.contains(&format!("{}:{}:", k.file, k.line))
-            && msg.lines().any(|l| l.starts_with(&k.reason))
-    };
+    let pinned = |(at, msg): (String, String)| at.contains(&format!("{}:{}:", k.file, k.line))
+        && msg.lines().any(|l| l.starts_with(&k.reason));
     if !panic_block(log, test).is_some_and(pinned) {
-        *note = format!(
-            "KNOWN FAIL, DIFFERENT REASON (want {:?} at {}): {note}",
-            k.reason, k.file
-        );
+        *note = format!("KNOWN FAIL, DIFFERENT REASON (want {:?} at {}): {note}", k.reason, k.file);
         return false;
     }
     *note = format!("known fail, red as expected ({note})");
@@ -194,12 +165,8 @@ pub fn expect_fail_note(
 /// the message ends at the next `thread '` line or the `failures:` list.
 fn panic_block(log: &str, test: &str) -> Option<(String, String)> {
     let head = format!("thread '{test}'");
-    let mut lines = log
-        .lines()
-        .skip_while(|l| !(l.starts_with(&head) && l.contains("panicked at ")));
+    let mut lines = log.lines().skip_while(|l| !(l.starts_with(&head) && l.contains("panicked at ")));
     let at = lines.next()?.replace('\\', "/");
-    let msg: Vec<&str> = lines
-        .take_while(|l| !l.starts_with("thread '") && !l.starts_with("failures:"))
-        .collect();
+    let msg: Vec<&str> = lines.take_while(|l| !l.starts_with("thread '") && !l.starts_with("failures:")).collect();
     Some((at, msg.join("\n")))
 }

@@ -16,11 +16,7 @@ const LAW: &str = "rotation angles must be finite";
 
 /// The page's draft, as the buttons read and write it.
 fn draft(state: &State) -> [f64; 3] {
-    [
-        state.model_ui.roll_deg,
-        state.model_ui.pitch_deg,
-        state.model_ui.yaw_deg,
-    ]
+    [state.model_ui.roll_deg, state.model_ui.pitch_deg, state.model_ui.yaw_deg]
 }
 
 #[test]
@@ -33,16 +29,8 @@ fn a_non_finite_draft_turns_nothing_and_queues_nothing() {
         let before = draft(&state).map(f64::to_bits);
         let queued = state.pending.len();
         turn_model(&mut state, 2, 1.0);
-        assert!(
-            state.status.contains(VERB) && state.status.contains(LAW),
-            "{bad}: {}",
-            state.status
-        );
-        assert_eq!(
-            draft(&state).map(f64::to_bits),
-            before,
-            "{bad}: the draft keeps what the user typed"
-        );
+        assert!(state.status.contains(VERB) && state.status.contains(LAW), "{bad}: {}", state.status);
+        assert_eq!(draft(&state).map(f64::to_bits), before, "{bad}: the draft keeps what the user typed");
         assert_eq!(state.pending.len(), queued, "{bad}: no command was queued");
     }
 }
@@ -55,19 +43,7 @@ fn a_finite_draft_still_turns_and_queues() {
     state.model_ui.yaw_deg = 30.0;
     let queued = state.pending.len();
     turn_model(&mut state, 2, 1.0);
-    assert!(
-        !(state.status.contains(VERB) && state.status.contains(LAW)),
-        "{}",
-        state.status
-    );
-    assert_eq!(
-        state.pending.len(),
-        queued + 1,
-        "the turn queued its MoveModel"
-    );
-    assert!(
-        (state.model_ui.yaw_deg - 120.0).abs() < 1e-9,
-        "90 more than the 30 typed: {}",
-        state.model_ui.yaw_deg
-    );
+    assert!(!(state.status.contains(VERB) && state.status.contains(LAW)), "{}", state.status);
+    assert_eq!(state.pending.len(), queued + 1, "the turn queued its MoveModel");
+    assert!((state.model_ui.yaw_deg - 120.0).abs() < 1e-9, "90 more than the 30 typed: {}", state.model_ui.yaw_deg);
 }

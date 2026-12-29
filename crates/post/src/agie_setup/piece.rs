@@ -116,14 +116,7 @@ pub(super) fn piece(piece: &Piece<'_>, works: &[Work<'_>]) -> String {
         format!("  ok=JE_Create(GROUP,je_piece,{group},NULL)"),
     );
     for (index, setup) in works.iter().enumerate() {
-        work(
-            &mut lines,
-            &group,
-            &height,
-            piece.quality.wire(),
-            index + 1,
-            setup,
-        );
+        work(&mut lines, &group, &height, piece.quality.wire(), index + 1, setup);
     }
     lines.extend([
         "end sub".into(),

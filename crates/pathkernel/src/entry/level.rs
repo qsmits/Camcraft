@@ -21,12 +21,10 @@ use camcraft_geometry::geo2d::{point_segment_distance, segments_cross};
 
 /// Refusal reason: an entry feed at the depth of the level (a descent
 /// stretch at depth or an entry lead) crosses a move of its level (#4629).
-pub const DESCENT_CROSSES: &str =
-    "an entry feed at the depth of its level must not cross a cut, a link or a lead of it";
+pub const DESCENT_CROSSES: &str = "an entry feed at the depth of its level must not cross a cut, a link or a lead of it";
 /// Fallback reason: each lead-out arc that fits crosses a move of the level
 /// (#4629), so the tool goes straight up.
-pub const LEAD_OUT_CROSSES: &str =
-    "each lead-out arc that fits crosses a cut, a link or a lead of its level";
+pub const LEAD_OUT_CROSSES: &str = "each lead-out arc that fits crosses a cut, a link or a lead of its level";
 
 /// A directed walk in the plane, open or closed, with its bounds.
 #[derive(Clone, Debug)]
@@ -41,10 +39,7 @@ impl Walk {
     fn of(raw: &[Point2]) -> Self {
         let mut pts: Vec<Point2> = Vec::with_capacity(raw.len());
         for &p in raw {
-            if pts
-                .last()
-                .is_none_or(|&q| (p.x - q.x).hypot(p.y - q.y) > 1e-9)
-            {
+            if pts.last().is_none_or(|&q| (p.x - q.x).hypot(p.y - q.y) > 1e-9) {
                 pts.push(p);
             }
         }
@@ -52,29 +47,12 @@ impl Walk {
         if closed {
             pts.pop();
         }
-        let lo = pts
-            .iter()
-            .fold(Point2::new(f64::INFINITY, f64::INFINITY), |m, p| {
-                Point2::new(m.x.min(p.x), m.y.min(p.y))
-            });
-        let hi = pts
-            .iter()
-            .fold(Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY), |m, p| {
-                Point2::new(m.x.max(p.x), m.y.max(p.y))
-            });
-        Self {
-            pts,
-            closed,
-            lo,
-            hi,
-        }
+        let lo = pts.iter().fold(Point2::new(f64::INFINITY, f64::INFINITY), |m, p| Point2::new(m.x.min(p.x), m.y.min(p.y)));
+        let hi = pts.iter().fold(Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY), |m, p| Point2::new(m.x.max(p.x), m.y.max(p.y)));
+        Self { pts, closed, lo, hi }
     }
     fn seg_count(&self) -> usize {
-        if self.closed {
-            self.pts.len()
-        } else {
-            self.pts.len().saturating_sub(1)
-        }
+        if self.closed { self.pts.len() } else { self.pts.len().saturating_sub(1) }
     }
     fn seg(&self, i: usize) -> (Point2, Point2) {
         (self.pts[i], self.pts[(i + 1) % self.pts.len()])
@@ -83,18 +61,10 @@ impl Walk {
         self.closed || (i > 0 && i + 1 < self.pts.len())
     }
     fn prev_idx(&self, i: usize) -> Option<usize> {
-        if self.closed {
-            Some((i + self.pts.len() - 1) % self.pts.len())
-        } else {
-            i.checked_sub(1)
-        }
+        if self.closed { Some((i + self.pts.len() - 1) % self.pts.len()) } else { i.checked_sub(1) }
     }
     fn next_idx(&self, i: usize) -> Option<usize> {
-        if self.closed {
-            Some((i + 1) % self.pts.len())
-        } else {
-            (i + 1 < self.pts.len()).then_some(i + 1)
-        }
+        if self.closed { Some((i + 1) % self.pts.len()) } else { (i + 1 < self.pts.len()).then_some(i + 1) }
     }
 }
 
@@ -113,9 +83,7 @@ fn dist(a: Point2, b: Point2) -> f64 {
 }
 
 fn dist_to_walk(pt: Point2, q: &Walk) -> f64 {
-    (0..q.seg_count())
-        .map(|j| point_segment_distance(pt, q.seg(j).0, q.seg(j).1))
-        .fold(f64::INFINITY, f64::min)
+    (0..q.seg_count()).map(|j| point_segment_distance(pt, q.seg(j).0, q.seg(j).1)).fold(f64::INFINITY, f64::min)
 }
 
 /// First neighbour from `j` along `q` (forwards or backwards) farther than
@@ -123,11 +91,7 @@ fn dist_to_walk(pt: Point2, q: &Walk) -> f64 {
 fn ray_far(q: &Walk, j: usize, m: Point2, back: bool) -> Option<Point2> {
     let mut cur = j;
     for _ in 0..q.pts.len() {
-        cur = if back {
-            q.prev_idx(cur)?
-        } else {
-            q.next_idx(cur)?
-        };
+        cur = if back { q.prev_idx(cur)? } else { q.next_idx(cur)? };
         let pt = q.pts[cur];
         if dist(pt, m) > 2.0 * KERNEL_TOL {
             return Some(pt);
@@ -139,11 +103,7 @@ fn ray_far(q: &Walk, j: usize, m: Point2, back: bool) -> Option<Point2> {
 /// Side of `pt` relative to a corner of `q` at `m` with incoming ray `m -> u`
 /// and outgoing ray `m -> w`, or `None` when ambiguous within `KERNEL_TOL`.
 fn side_at_corner(pt: Point2, m: Point2, u: Point2, w: Point2) -> Option<Side> {
-    let (du, dw, dp) = (
-        (u.x - m.x, u.y - m.y),
-        (w.x - m.x, w.y - m.y),
-        (pt.x - m.x, pt.y - m.y),
-    );
+    let (du, dw, dp) = ((u.x - m.x, u.y - m.y), (w.x - m.x, w.y - m.y), (pt.x - m.x, pt.y - m.y));
     let (lu, lw, lp) = (du.0.hypot(du.1), dw.0.hypot(dw.1), dp.0.hypot(dp.1));
     if !(lu > 0.0 && lw > 0.0 && lp > 0.0) {
         return None;
@@ -163,11 +123,7 @@ fn side_at_corner(pt: Point2, m: Point2, u: Point2, w: Point2) -> Option<Side> {
     if span <= 1e-9 || span >= std::f64::consts::TAU - 1e-9 {
         return None;
     }
-    Some(if turn(dp) > span {
-        Side::Left
-    } else {
-        Side::Right
-    })
+    Some(if turn(dp) > span { Side::Left } else { Side::Right })
 }
 
 /// Side of `pt` relative to `q` at point `v` on `q`.
@@ -242,12 +198,7 @@ fn split_walk_at(w: &Walk, other: &Walk) -> Walk {
     {
         pts.push(last);
     }
-    Walk {
-        pts,
-        closed: w.closed,
-        lo: w.lo,
-        hi: w.hi,
-    }
+    Walk { pts, closed: w.closed, lo: w.lo, hi: w.hi }
 }
 
 /// True when the segment `u -> v` lies along one segment of `q` within `KERNEL_TOL`.
@@ -256,8 +207,7 @@ fn seg_on_walk(u: Point2, v: Point2, q: &Walk) -> bool {
     dist_to_walk(mid, q) <= KERNEL_TOL
         && (0..q.seg_count()).any(|j| {
             let (q0, q1) = q.seg(j);
-            point_segment_distance(u, q0, q1) <= KERNEL_TOL
-                && point_segment_distance(v, q0, q1) <= KERNEL_TOL
+            point_segment_distance(u, q0, q1) <= KERNEL_TOL && point_segment_distance(v, q0, q1) <= KERNEL_TOL
         })
 }
 
@@ -287,9 +237,7 @@ fn vertices_cross(p: &Walk, q: &Walk) -> bool {
         if enter != i {
             continue;
         }
-        let Some(before) = p.prev_idx(enter) else {
-            continue;
-        };
+        let Some(before) = p.prev_idx(enter) else { continue };
         let mut exit = i;
         steps = 0;
         while let Some(next) = p.next_idx(exit) {
@@ -302,9 +250,7 @@ fn vertices_cross(p: &Walk, q: &Walk) -> bool {
                 return false;
             }
         }
-        let Some(after) = p.next_idx(exit) else {
-            continue;
-        };
+        let Some(after) = p.next_idx(exit) else { continue };
         let s_in = side_on_walk(p.pts[before], p.pts[enter], q);
         let s_out = side_on_walk(p.pts[after], p.pts[exit], q);
         if let (Some(a), Some(b)) = (s_in, s_out)
@@ -348,9 +294,7 @@ pub struct Move {
 
 impl Move {
     fn of(pts: Vec<Point2>) -> Self {
-        Self {
-            walk: Walk::of(&pts),
-        }
+        Self { walk: Walk::of(&pts) }
     }
 }
 
@@ -358,10 +302,7 @@ impl Move {
 /// the stay-down paths and leads of the level.
 pub(super) fn moves(level: Level<'_>) -> Vec<Move> {
     let cuts = level.made().iter().chain(level.planned()).map(path_of);
-    cuts.chain(level.links().iter().cloned())
-        .filter(|p| p.len() >= 2)
-        .map(Move::of)
-        .collect()
+    cuts.chain(level.links().iter().cloned()).filter(|p| p.len() >= 2).map(Move::of).collect()
 }
 
 /// True when `path` crosses one of `moves`.
@@ -380,9 +321,7 @@ pub(super) fn crosses(moves: &[Move], path: &[Point2]) -> bool {
 /// level as each cut is.
 #[must_use]
 pub fn descent_at_depth(e: &Entry) -> Vec<Vec<Point2>> {
-    let Some(d) = e.descent().last().map(|q| q.depth()) else {
-        return Vec::new();
-    };
+    let Some(d) = e.descent().last().map(|q| q.depth()) else { return Vec::new() };
     let mut out: Vec<Vec<Point2>> = Vec::new();
     let mut run: Vec<Point2> = Vec::new();
     for q in e.approach().last().into_iter().chain(e.descent()) {

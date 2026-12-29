@@ -19,7 +19,7 @@ use flecs_ecs::prelude::*;
 
 use crate::project::{self, ProjectFile};
 use crate::schema::{GeomPrint, StockSourceOnly};
-use crate::stock_sim::{Backend, carry_engine, with_carry_engine};
+use crate::stock_sim::{carry_engine, with_carry_engine, Backend};
 use crate::{model, session_files, world};
 
 /// Why the document cannot be copied: the post runs in the window, and
@@ -31,9 +31,7 @@ pub struct NotCopyable {
 
 impl NotCopyable {
     fn new(cause: impl Into<String>) -> Self {
-        Self {
-            cause: cause.into(),
-        }
+        Self { cause: cause.into() }
     }
 }
 
@@ -84,10 +82,7 @@ impl Staged {
         let machines = session_files::machine_names();
         if !posts.is_empty() || !machines.is_empty() {
             let names: Vec<String> = posts.into_iter().chain(machines).collect();
-            return Err(NotCopyable::new(format!(
-                "session files are open: {}",
-                names.join(", ")
-            )));
+            return Err(NotCopyable::new(format!("session files are open: {}", names.join(", "))));
         }
         census::guard(world)?;
         Ok(Staged {
@@ -115,10 +110,7 @@ impl Staged {
         let notes = project::apply_noted(&copy, self.file)
             .map_err(|e| NotCopyable::new(format!("the copy did not open: {e}")))?;
         if !notes.is_empty() {
-            return Err(NotCopyable::new(format!(
-                "the copy opened with notes: {}",
-                notes.join("; ")
-            )));
+            return Err(NotCopyable::new(format!("the copy opened with notes: {}", notes.join("; "))));
         }
         for (stock, print) in &self.acknowledged {
             acknowledge(&copy, stock, print)?;
@@ -129,14 +121,9 @@ impl Staged {
             return Err(NotCopyable::new("the copy does not save as the document"));
         }
         if acknowledgements(&copy) != self.acknowledged {
-            return Err(NotCopyable::new(
-                "the copy lost an incoming-stock acknowledgement",
-            ));
+            return Err(NotCopyable::new("the copy lost an incoming-stock acknowledgement"));
         }
-        Ok(DocumentCopy {
-            world: copy,
-            engine: self.engine,
-        })
+        Ok(DocumentCopy { world: copy, engine: self.engine })
     }
 }
 
@@ -163,20 +150,14 @@ impl DocumentPrint {
         serde_json::to_writer(&mut text, file)
             .map_err(|e| NotCopyable::new(format!("the document did not serialize: {e}")))?;
         let hash = [text.hash[0].finish(), text.hash[1].finish()];
-        Ok(Self {
-            bytes: text.bytes,
-            hash,
-            acknowledged,
-        })
+        Ok(Self { bytes: text.bytes, hash, acknowledged })
     }
 
     /// `world` is still this document: a post of it now reads the same
     /// input. A document that can no longer be staged is not the same one.
     #[must_use]
     pub fn still(&self, world: &World) -> bool {
-        Staged::of(world)
-            .and_then(|s| s.print())
-            .is_ok_and(|now| now == *self)
+        Staged::of(world).and_then(|s| s.print()).is_ok_and(|now| now == *self)
     }
 }
 
@@ -219,9 +200,7 @@ fn acknowledge(copy: &World, stock: &str, print: &GeomPrint) -> Result<(), NotCo
     let lost = || NotCopyable::new(format!("the copy has no stock-source mark on {stock}"));
     let entity = model::find_by_name(copy, stock).ok_or_else(lost)?;
     let view = entity.entity_view(copy);
-    let mut mark = view
-        .try_get::<&StockSourceOnly>(Clone::clone)
-        .ok_or_else(lost)?;
+    let mut mark = view.try_get::<&StockSourceOnly>(Clone::clone).ok_or_else(lost)?;
     mark.incoming_stock_print = Some(*print);
     view.set(mark);
     Ok(())

@@ -13,19 +13,15 @@
 //! app::stock_play.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
-use camcraft_app::geo2d::Point2;
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cylinder};
-use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
-use camcraft_app::operation::planner_choice::{
-    DEBUG_V2_PATHS, planner_env_override, set_planner_choice,
-};
-use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
+use camcraft_app::operation::planner_choice::{DEBUG_V2_PATHS, planner_env_override, set_planner_choice};
+use camcraft_app::geo2d::Point2;
+use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::path_picks::PathPick;
+use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpType, SrcRef};
 use camcraft_app::posting::{op_streams, verification_gate};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -51,46 +47,20 @@ fn job(kind: OpType) -> (World, History) {
     let mut h = History::default();
     let part: Mesh = cylinder(4.0, 10.0, 16);
     h.execute(&world, ImportModel::from_mesh("part", part));
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 18.0,
-                dy: 18.0,
-                dz: 10.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 18.0, dy: 18.0, dz: 10.0 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let mut params = operation::seed_params(kind.ordinal());
-    if let OpParams::Contour {
-        top_z, bottom_z, ..
-    }
-    | OpParams::Pocket {
-        top_z, bottom_z, ..
-    }
-    | OpParams::Pocket3D {
-        top_z, bottom_z, ..
-    } = &mut params
+    if let OpParams::Contour { top_z, bottom_z, .. }
+    | OpParams::Pocket { top_z, bottom_z, .. }
+    | OpParams::Pocket3D { top_z, bottom_z, .. } = &mut params
     {
         *top_z = Height::fixed(10.0);
         // One shallow level keeps the debug run short.
         *bottom_z = Height::fixed(9.0);
     }
-    let create = CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("part".into()), params)
-        .expect("create");
+    let create = CreateOperation::new(&world, OP, TOOL, SrcRef::Entity("part".into()), params).expect("create");
     h.execute(&world, create);
     (world, h)
 }
@@ -107,15 +77,10 @@ fn under(kind: OpType, v2: bool) -> Planned {
     match GenerateOperation::new(&world, OP) {
         Ok(cmd) => {
             h.execute(&world, cmd);
-            Planned::Path(Box::new(
-                cached(&world).expect("a generated op has its path"),
-            ))
+            Planned::Path(Box::new(cached(&world).expect("a generated op has its path")))
         }
         Err(e) => {
-            assert!(
-                cached(&world).is_none(),
-                "{kind}: a refusal leaves no toolpath"
-            );
+            assert!(cached(&world).is_none(), "{kind}: a refusal leaves no toolpath");
             Planned::Refused(e.to_string())
         }
     }
@@ -128,28 +93,14 @@ fn both(kind: OpType) -> (Planned, Planned) {
 
 #[test]
 fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
-    assert_eq!(
-        planner_env_override(),
-        None,
-        "CAMCRAFT_PLANNER is set: unset it to run this pin"
-    );
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     let kind = OpType::Pocket3D;
     let (old, new) = both(kind);
-    let Planned::Path(old) = old else {
-        panic!("{kind}: v1 generates: {old:?}")
-    };
+    let Planned::Path(old) = old else { panic!("{kind}: v1 generates: {old:?}") };
     assert!(!old.moves.is_empty(), "{kind}: v1 cuts");
-    let Planned::Refused(text) = new else {
-        panic!("{kind}: v2 has no path yet - no v1 fallback")
-    };
-    assert!(
-        text.contains(&format!("the new path planner does not plan {kind} yet")),
-        "{text}"
-    );
-    assert!(
-        text.contains(&format!("turn {DEBUG_V2_PATHS} off")),
-        "{text}"
-    );
+    let Planned::Refused(text) = new else { panic!("{kind}: v2 has no path yet - no v1 fallback") };
+    assert!(text.contains(&format!("the new path planner does not plan {kind} yet")), "{text}");
+    assert!(text.contains(&format!("turn {DEBUG_V2_PATHS} off")), "{text}");
     // No drift: the harness's v1 is a plain generate on an untouched world.
     let (world, _h) = job(kind);
     let e = model::find_by_name(&world, OP).expect("op");
@@ -158,27 +109,17 @@ fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
     assert_eq!(*old, plain, "{kind}: the v1 path is the plain one");
 }
 
-#[path = "planner_compare_frames.rs"]
-mod frames;
+#[path = "planner_compare_frames.rs"] mod frames;
 
-#[path = "planner_compare_comp.rs"]
-mod comp;
-#[path = "planner_compare_entry.rs"]
-mod entry;
-#[path = "planner_compare_leads.rs"]
-mod leads;
-#[path = "planner_compare_outside.rs"]
-mod outside; // #7775: an outside contour under both planners
-#[path = "planner_compare_parity.rs"]
-mod parity;
-#[path = "planner_compare_post_hold.rs"]
-mod post_hold;
-#[path = "planner_compare_square.rs"]
-mod square;
-#[path = "planner_compare_stamp.rs"]
-mod stamp;
-#[path = "planner_compare_tools.rs"]
-mod tools; // #8185: chain overrides and tool kinds // #7779: In control and Wear on both planners
+#[path = "planner_compare_square.rs"] mod square;
+#[path = "planner_compare_post_hold.rs"] mod post_hold;
+#[path = "planner_compare_stamp.rs"] mod stamp;
+#[path = "planner_compare_parity.rs"] mod parity;
+#[path = "planner_compare_outside.rs"] mod outside; // #7775: an outside contour under both planners
+#[path = "planner_compare_leads.rs"] mod leads;
+#[path = "planner_compare_entry.rs"] mod entry;
+#[path = "planner_compare_tools.rs"] mod tools; // #8185: chain overrides and tool kinds
+#[path = "planner_compare_comp.rs"] mod comp; // #7779: In control and Wear on both planners
 
 /// The radius of the round pocket (#7774), the facets of its wall, its floor.
 pub(super) const POCKET_R: f64 = 15.0;
@@ -206,23 +147,10 @@ fn pocket_block() -> Mesh {
             f.push(Triangle::new(a, c, d));
         };
         quad(inner(j, 8.0), inner(i, 8.0), outer(i, 8.0), outer(j, 8.0));
-        quad(
-            inner(i, 8.0),
-            inner(j, 8.0),
-            inner(j, FLOOR),
-            inner(i, FLOOR),
-        );
+        quad(inner(i, 8.0), inner(j, 8.0), inner(j, FLOOR), inner(i, FLOOR));
         quad(outer(j, 8.0), outer(i, 8.0), outer(i, 0.0), outer(j, 0.0));
-        f.push(Triangle::new(
-            Point3::new(0.0, 0.0, FLOOR),
-            inner(i, FLOOR),
-            inner(j, FLOOR),
-        ));
-        f.push(Triangle::new(
-            Point3::new(0.0, 0.0, 0.0),
-            outer(j, 0.0),
-            outer(i, 0.0),
-        ));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, FLOOR), inner(i, FLOOR), inner(j, FLOOR)));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), outer(j, 0.0), outer(i, 0.0)));
     }
     Mesh::from_facets(f)
 }
@@ -233,17 +161,10 @@ pub(super) fn floor_pick(world: &World) -> SrcRef {
     let id = f
         .faces
         .iter()
-        .find(|fa| {
-            matches!(fa.kind, FaceKind::Planar)
-                && fa.normal[2] > 0.5
-                && (fa.offset - FLOOR).abs() < 1e-6
-        })
+        .find(|fa| matches!(fa.kind, FaceKind::Planar) && fa.normal[2] > 0.5 && (fa.offset - FLOOR).abs() < 1e-6)
         .map(|fa| fa.id)
         .expect("the floor face");
-    SrcRef::Selection(vec![GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Face(id),
-    }])
+    SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }])
 }
 
 /// The picked pocket of `block`, and with `rough` a 2D Pocket of that tool
@@ -251,91 +172,34 @@ pub(super) fn floor_pick(world: &World) -> SrcRef {
 fn pocket_job(rough: Option<&str>, block: Mesh) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("part", block));
-    let at = Location {
-        pos: Point3::new(-20.0, -20.0, 0.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 8.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
     let src = floor_pick(&world);
     if let Some(rough) = rough {
         if rough != TOOL {
-            let t = catalog()
-                .into_iter()
-                .find(|(n, _)| *n == rough)
-                .map(|(_, t)| t)
-                .expect("catalog");
+            let t = catalog().into_iter().find(|(n, _)| *n == rough).map(|(_, t)| t).expect("catalog");
             h.execute(&world, AddTool::new(&world, rough, t).expect("rough tool"));
         }
         let mut p = operation::seed_params(OpType::Pocket.ordinal());
-        if let OpParams::Pocket {
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            stock_to_leave,
-            stepover,
-            climb,
-            ..
-        } = &mut p
-        {
-            (*clearance_z, *top_z, *bottom_z) = (
-                Height::fixed(20.0),
-                Height::fixed(8.0),
-                Height::fixed(FLOOR),
-            );
+        if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, stepover, climb, .. } = &mut p {
+            (*clearance_z, *top_z, *bottom_z) = (Height::fixed(20.0), Height::fixed(8.0), Height::fixed(FLOOR));
             *retract_z = Some(Height::fixed(10.0));
             // Conventional: V2 refuses it (#7795), so its v1 path stays current beside a V2 Contour.
             (*stepdown, *stock_to_leave, *stepover, *climb) = (5.0, 0.2, 2.0, false);
         }
-        h.execute(
-            &world,
-            CreateOperation::new(&world, "Op0", rough, src.clone(), p).expect("rough"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "Op0").expect("generate the roughing"),
-        );
+        h.execute(&world, CreateOperation::new(&world, "Op0", rough, src.clone(), p).expect("rough"));
+        h.execute(&world, GenerateOperation::new(&world, "Op0").expect("generate the roughing"));
     }
     let mut p = operation::seed_params(OpType::Contour.ordinal());
-    if let OpParams::Contour {
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        stepdown,
-        side,
-        lead,
-        ..
-    } = &mut p
-    {
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, .. } = &mut p {
         (*clearance_z, *retract_z) = (Height::fixed(20.0), Height::fixed(10.0));
         (*top_z, *bottom_z, *stepdown) = (Height::fixed(8.0), Height::fixed(FLOOR), 5.0);
         (*side, *lead) = (Side::Inside, Lead::Arc { radius: 3.0 });
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, OP, TOOL, src, p).expect("contour"),
-    );
+    h.execute(&world, CreateOperation::new(&world, OP, TOOL, src, p).expect("contour"));
     (world, h)
 }
 
@@ -349,11 +213,7 @@ pub(super) fn to_segment(p: (f64, f64), a: Point3, b: Point3) -> f64 {
 /// The points of the feeds on the floor level, each arc sampled.
 pub(super) fn floor_cuts(path: &Toolpath) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
-    for m in path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && (m.to.z - FLOOR).abs() < 1e-9)
-    {
+    for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.to.z - FLOOR).abs() < 1e-9) {
         let Some(arc) = &m.arc else {
             out.push((m.to.x, m.to.y));
             continue;
@@ -362,11 +222,7 @@ pub(super) fn floor_cuts(path: &Toolpath) -> Vec<(f64, f64)> {
         let a0 = (m.from.y - c.y).atan2(m.from.x - c.x);
         let a1 = (m.to.y - c.y).atan2(m.to.x - c.x);
         let tau = std::f64::consts::TAU;
-        let sweep = if arc.ccw {
-            (a1 - a0).rem_euclid(tau)
-        } else {
-            -(a0 - a1).rem_euclid(tau)
-        };
+        let sweep = if arc.ccw { (a1 - a0).rem_euclid(tau) } else { -(a0 - a1).rem_euclid(tau) };
         let r = (m.from.x - c.x).hypot(m.from.y - c.y);
         for k in 0..=200 {
             let a = a0 + sweep * f64::from(k) / 200.0;
@@ -378,34 +234,18 @@ pub(super) fn floor_cuts(path: &Toolpath) -> Vec<(f64, f64)> {
 
 #[test]
 fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
-    assert_eq!(
-        planner_env_override(),
-        None,
-        "CAMCRAFT_PLANNER is set: unset it to run this pin"
-    );
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     let (world, mut h) = pocket_job(Some(TOOL), pocket_block());
     set_planner_choice(&world, true);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, OP).expect("v2 generates"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, OP).expect("v2 generates"));
     let path = cached(&world).expect("path");
     let cuts = floor_cuts(&path);
-    let wall = |i: usize| {
-        (
-            wall_point(POCKET_R, i, FLOOR),
-            wall_point(POCKET_R, i + 1, FLOOR),
-        )
-    };
+    let wall = |i: usize| (wall_point(POCKET_R, i, FLOOR), wall_point(POCKET_R, i + 1, FLOOR));
     let r_tool = 3.0;
     // No gouge: the tool never comes nearer to the wall than its radius.
     let nearest = cuts
         .iter()
-        .map(|&p| {
-            (0..FACETS)
-                .map(|i| to_segment(p, wall(i).0, wall(i).1))
-                .fold(f64::INFINITY, f64::min)
-        })
+        .map(|&p| (0..FACETS).map(|i| to_segment(p, wall(i).0, wall(i).1)).fold(f64::INFINITY, f64::min))
         .fold(f64::INFINITY, f64::min);
     assert!(nearest >= r_tool - 0.005, "gouge: {nearest}");
     // No rest: each point of the wall is within the tolerance of the tool.
@@ -413,19 +253,13 @@ fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
         let (a, b) = wall(i / 2);
         let t = (i % 2) as f64 * 0.5;
         let w = (a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
-        let near = cuts
-            .iter()
-            .map(|p| (p.0 - w.0).hypot(p.1 - w.1))
-            .fold(f64::INFINITY, f64::min);
+        let near = cuts.iter().map(|p| (p.0 - w.0).hypot(p.1 - w.1)).fold(f64::INFINITY, f64::min);
         assert!(near <= r_tool + 0.01, "rest at {w:?}: {near}");
     }
     // #7785: shown and simulated, never posted. The stock simulation and
     // the playback judge the V2 path: no gouge cell.
     let sim = simulate_document(&world).expect("the simulation judges the V2 path");
-    assert_eq!(
-        sim.dev.gouge_cells, 0,
-        "the simulation finds a gouge of the V2 path"
-    );
+    assert_eq!(sim.dev.gouge_cells, 0, "the simulation finds a gouge of the V2 path");
     PlaySeed::gather(&world, true, 20_000.0).expect("the playback reads the V2 path");
     // The post gate holds it with the one exact line, and no other check
     // refuses it: the sim judged it, so no "did not judge" line.
@@ -435,72 +269,41 @@ fn v2_contour_of_a_roughed_round_pocket_neither_gouges_nor_leaves_rest() {
     let held = verification_gate(&world);
     assert!(held.contains(&hold), "{held:?}");
     let blocking: Vec<_> = held.iter().filter(|p| **p != hold).collect();
-    assert!(
-        blocking.is_empty(),
-        "the existing checks pass the V2 path: {blocking:?}"
-    );
+    assert!(blocking.is_empty(), "the existing checks pass the V2 path: {blocking:?}");
     // The operation row shows the hold as one review finding.
     let row = model::find_by_name(&world, OP).expect("op");
-    assert_eq!(
-        operation::post_hold(&world, &row).review,
-        1,
-        "the row shows the V2 hold"
-    );
+    assert_eq!(operation::post_hold(&world, &row).review, 1, "the row shows the V2 hold");
     // The records of the post are never written.
     let streams = op_streams(&world);
-    assert_eq!(
-        streams.err(),
-        Some(hold),
-        "the post writes no record of a V2 path"
-    );
+    assert_eq!(streams.err(), Some(hold), "the post writes no record of a V2 path");
 
     // The old planner and its output do not change.
     set_planner_choice(&world, false);
     let e = model::find_by_name(&world, OP).expect("op");
     let op = model::operation_of(&world, &e).expect("operation");
     let (old, _) = operation::generate(&world, &op, OP).expect("v1 generates");
-    assert!(
-        old.notes.iter().all(|n| !n.contains("experimental")),
-        "{:?}",
-        old.notes
-    );
+    assert!(old.notes.iter().all(|n| !n.contains("experimental")), "{:?}", old.notes);
     assert_ne!(old, path);
 }
 
 #[test]
 fn v2_contour_of_a_pocket_that_nothing_roughed_is_refused_by_name() {
-    assert_eq!(
-        planner_env_override(),
-        None,
-        "CAMCRAFT_PLANNER is set: unset it to run this pin"
-    );
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     let (world, _h) = pocket_job(None, pocket_block());
     set_planner_choice(&world, true);
-    let Err(e) = GenerateOperation::new(&world, OP) else {
-        panic!("an uncleared wall is refused")
-    };
-    assert!(
-        e.to_string()
-            .contains("V2 contour needs the wall roughed first"),
-        "{e}"
-    );
+    let Err(e) = GenerateOperation::new(&world, OP) else { panic!("an uncleared wall is refused") };
+    assert!(e.to_string().contains("V2 contour needs the wall roughed first"), "{e}");
     assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
 }
 
 #[test]
 fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name() {
-    assert_eq!(
-        planner_env_override(),
-        None,
-        "CAMCRAFT_PLANNER is set: unset it to run this pin"
-    );
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     // A 4 mm roughing pass, read with this 6 mm tool's radius, would show
     // more of the wall cleared than was cut: it is not read as cleared.
     let (world, _h) = pocket_job(Some("EM-0400-2FL"), pocket_block());
     set_planner_choice(&world, true);
-    let Err(e) = GenerateOperation::new(&world, OP) else {
-        panic!("a wall that only a smaller tool roughed is refused")
-    };
+    let Err(e) = GenerateOperation::new(&world, OP) else { panic!("a wall that only a smaller tool roughed is refused") };
     // The pass is not read at all: read with the larger radius, it would
     // seem to cut into the leave (a refusal for a different cause).
     let why = "V2 contour needs the wall roughed first: no earlier operation of this setup with a flat end mill of 6.000 mm";
@@ -514,49 +317,36 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
 /// by name: never a path that drops the option.
 #[test]
 fn each_pick_option_plans_on_v1_and_is_refused_by_name_on_v2() {
-    assert_eq!(
-        planner_env_override(),
-        None,
-        "CAMCRAFT_PLANNER is set: unset it to run this pin"
-    );
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, OP).expect("op");
     let base = model::operation_of(&world, &e).expect("operation");
     type Edit = fn(&mut OpParams);
-    let cases: [(Edit, &str); 1] = [(
-        |p| {
-            if let OpParams::Contour { picks, .. } = p {
-                picks.start = vec![PathPick::xy(Point2::new(POCKET_R, 0.0))];
-            }
-        },
-        "picked start point",
-    )];
+    let cases: [(Edit, &str); 1] = [
+        (
+            |p| {
+                if let OpParams::Contour { picks, .. } = p {
+                    picks.start = vec![PathPick::xy(Point2::new(POCKET_R, 0.0))];
+                }
+            },
+            "picked start point",
+        ),
+    ];
     for (edit, name) in cases {
         let mut op = base.clone();
         edit(&mut op.params);
         set_planner_choice(&world, false);
         let v1 = operation::generate(&world, &op, OP);
-        assert!(
-            v1.is_ok(),
-            "{name}: the old planner plans it: {:?}",
-            v1.err()
-        );
+        assert!(v1.is_ok(), "{name}: the old planner plans it: {:?}", v1.err());
         set_planner_choice(&world, true);
-        let Err(why) = operation::generate(&world, &op, OP) else {
-            panic!("{name}: V2 plans a path that drops it")
-        };
+        let Err(why) = operation::generate(&world, &op, OP) else { panic!("{name}: V2 plans a path that drops it") };
         let why = why.to_string();
-        assert!(
-            why.contains(name) && why.contains("DEBUGGING V2 PATHS"),
-            "{name}: {why}"
-        );
+        assert!(why.contains(name) && why.contains("DEBUGGING V2 PATHS"), "{name}: {why}");
     }
 }
 
 /// #7786: 2D Pocket under both planners.
-#[path = "planner_compare_pocket.rs"]
-mod pocket;
+#[path = "planner_compare_pocket.rs"] mod pocket;
 
 /// #7798: 2D Adaptive under both planners.
-#[path = "planner_compare_adaptive.rs"]
-mod adaptive;
+#[path = "planner_compare_adaptive.rs"] mod adaptive;

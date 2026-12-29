@@ -89,10 +89,7 @@ pub struct Plan {
 
 impl Plan {
     fn new() -> Self {
-        Plan {
-            steps: [const { None }; MAX_STEPS],
-            len: 0,
-        }
+        Plan { steps: [const { None }; MAX_STEPS], len: 0 }
     }
 
     /// Add a step. An empty range draws nothing and is not listed.

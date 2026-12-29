@@ -46,12 +46,7 @@ pub fn refusal(tool: &str, def: &Tool, pattern: FinishPattern) -> Option<String>
 /// value that is not 0 by name. `None` for every other kind.
 #[must_use]
 pub fn params_refusal(tool: &str, def: &Tool, params: &OpParams) -> Option<String> {
-    let OpParams::Finish3D {
-        pattern,
-        stock_to_leave,
-        ..
-    } = params
-    else {
+    let OpParams::Finish3D { pattern, stock_to_leave, .. } = params else {
         return None;
     };
     refusal(tool, def, *pattern).or_else(|| {
@@ -93,11 +88,7 @@ pub fn door(world: &World, params: &OpParams, tool: &str) -> Option<String> {
 /// `add_operation` before its params patch); a pattern the caller
 /// states afterwards still wins, and meets [`door`].
 pub fn seed_finish3d_for_tool(params: &mut OpParams, kind: ToolKind) {
-    if let OpParams::Finish3D {
-        pattern,
-        waterlines,
-        ..
-    } = params
+    if let OpParams::Finish3D { pattern, waterlines, .. } = params
         && is_shaped(kind)
     {
         *pattern = FinishPattern::Waterline;
@@ -117,28 +108,15 @@ pub fn seed_finish3d_for_tool(params: &mut OpParams, kind: ToolKind) {
 /// The amount is how far this pass stays off the model there. It is what
 /// stays only where no earlier operation took more.
 #[must_use]
-pub fn narrow_note(
-    spot: &crate::finishing3d::TightSpot,
-    leave: f64,
-    unit: crate::units::Unit,
-    turned: bool,
-) -> String {
+pub fn narrow_note(spot: &crate::finishing3d::TightSpot, leave: f64, unit: crate::units::Unit, turned: bool) -> String {
     let len = |mm: f64, decimals: usize| {
         let text = crate::units::len(mm, unit, decimals);
         let zero = text.bytes().all(|b| matches!(b, b'-' | b'0' | b'.'));
         if zero { text.replace('-', "") } else { text }
     };
     let u = unit.suffix();
-    let frame = if turned {
-        "the turned frame of this operation"
-    } else {
-        "model coordinates"
-    };
-    let alike = if spot.alike {
-        "; one of the places that keep as much"
-    } else {
-        ""
-    };
+    let frame = if turned { "the turned frame of this operation" } else { "model coordinates" };
+    let alike = if spot.alike { "; one of the places that keep as much" } else { "" };
     format!(
         "3D Finish: narrow ground keeps more than the {} {u} stock to leave - the tool's ball fits at X{} Y{} Z{} ({u}, {frame}{alike}), but not with that stock around it: this pass stays {} {u} off the model there",
         len(leave, 3),
@@ -156,11 +134,7 @@ mod ball_refusal_tests {
     #[test]
     fn only_a_ball_nose_passes_and_the_others_are_named() {
         assert_eq!(ball_refusal("BN", ToolKind::BallNose), None);
-        assert!(
-            is_ball(ToolKind::BallNose)
-                && !is_ball(ToolKind::EndMill)
-                && !is_ball(ToolKind::BullNose)
-        );
+        assert!(is_ball(ToolKind::BallNose) && !is_ball(ToolKind::EndMill) && !is_ball(ToolKind::BullNose));
         for kind in [ToolKind::EndMill, ToolKind::BullNose] {
             let why = ball_refusal("T1", kind).expect("a non-ball tool is refused");
             assert!(why.contains("needs a ball-nose tool, 'T1'"), "{why}");
@@ -171,46 +145,19 @@ mod ball_refusal_tests {
     /// name, and at 0 the pattern law alone answers.
     #[test]
     fn only_a_ball_nose_takes_a_stock_to_leave() {
-        let base = crate::tools::catalog()
-            .into_iter()
-            .next()
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let base = crate::tools::catalog().into_iter().next().map(|(_, t)| t).expect("catalog");
         let with = |s: f64| {
             let mut p = super::super::seed_params(super::super::OpType::Finish3D.ordinal());
-            let OpParams::Finish3D {
-                pattern,
-                stock_to_leave,
-                ..
-            } = &mut p
-            else {
-                panic!("3D Finish seed")
-            };
+            let OpParams::Finish3D { pattern, stock_to_leave, .. } = &mut p else { panic!("3D Finish seed") };
             (*pattern, *stock_to_leave) = (FinishPattern::Waterline, s);
             p
         };
-        for kind in [
-            ToolKind::EndMill,
-            ToolKind::BullNose,
-            ToolKind::BallNose,
-            ToolKind::Taper,
-            ToolKind::Drill,
-        ] {
-            let def = Tool {
-                kind,
-                ..base.clone()
-            };
-            assert_eq!(
-                params_refusal("T1", &def, &with(0.0)),
-                None,
-                "{kind}: 0 changes nothing"
-            );
+        for kind in [ToolKind::EndMill, ToolKind::BullNose, ToolKind::BallNose, ToolKind::Taper, ToolKind::Drill] {
+            let def = Tool { kind, ..base.clone() };
+            assert_eq!(params_refusal("T1", &def, &with(0.0)), None, "{kind}: 0 changes nothing");
             let why = params_refusal("T1", &def, &with(0.3));
             assert_eq!(why.is_none(), kind == ToolKind::BallNose, "{kind}: {why:?}");
-            assert!(
-                why.is_none_or(|w| w.contains("'T1'") && w.contains("stock to leave")),
-                "{kind}"
-            );
+            assert!(why.is_none_or(|w| w.contains("'T1'") && w.contains("stock to leave")), "{kind}");
         }
     }
 }

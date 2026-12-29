@@ -49,13 +49,13 @@
 //! literature; the ray geometry is [`super::rotary_geom`]'s (sources
 //! cited there). Our own design; no vendor source consulted.
 
-use crate::cl::{MoveKind, Toolpath, angles_to_axis, axis_to_angles};
+use crate::cl::{angles_to_axis, axis_to_angles, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
 
 use super::probe::Cutter;
 use super::rotary_field::{Field, Hit};
 use super::types::Warning;
-use super::warning::{EnvelopeUnjudgedWhy, unjudged};
+use super::warning::{unjudged, EnvelopeUnjudgedWhy};
 
 /// The fitted axis of the work, in the path's own (part) frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,11 +114,7 @@ pub fn rotary_hits(
     // no record of the approach that brought the head there (the
     // post's own positioning before the first block), so no turn is
     // invented for it.
-    let mut held = path
-        .moves
-        .first()
-        .and_then(|m| m.axis)
-        .map_or([0.0, 0.0, 0.0f64], axis_to_angles);
+    let mut held = path.moves.first().and_then(|m| m.axis).map_or([0.0, 0.0, 0.0f64], axis_to_angles);
     for (i, m) in path.moves.iter().enumerate() {
         if !(m.from.is_finite() && m.to.is_finite()) {
             continue; // the NonFinite law owns it
@@ -128,12 +124,8 @@ pub fn rotary_hits(
         let from = if i == 0 { m.from } else { at };
         let turns = from_pose != to_pose;
         let len = dist(from, m.to);
-        let dth = (to_pose[0] - from_pose[0])
-            .abs()
-            .max((to_pose[1] - from_pose[1]).abs());
-        let n = ((len / law.step).ceil() as usize)
-            .max((dth / 2.0).ceil() as usize)
-            .clamp(1, MAX_SAMPLES);
+        let dth = (to_pose[0] - from_pose[0]).abs().max((to_pose[1] - from_pose[1]).abs());
+        let n = ((len / law.step).ceil() as usize).max((dth / 2.0).ceil() as usize).clamp(1, MAX_SAMPLES);
         let air = m.kind == MoveKind::Rapid;
         let allow = if air { law.rapid_allow } else { law.allow };
         let mut hit: Option<Hit> = None;
@@ -153,9 +145,7 @@ pub fn rotary_hits(
             for &s in &GRID_PATH {
                 for &t in &TURN_FRACS {
                     let (tip, a) = (lerp(from, m.to, s), pose(from_pose, to_pose, t));
-                    if let Some(h) =
-                        f.check(&atoms, tip, a, if air { 0.0 } else { fl }, pilot, allow)
-                    {
+                    if let Some(h) = f.check(&atoms, tip, a, if air { 0.0 } else { fl }, pilot, allow) {
                         swept = Some(swept.unwrap_or(false) || h.part);
                     }
                 }
@@ -168,12 +158,7 @@ pub fn rotary_hits(
                 // a cell below the part's own surface where the part was
                 // touched, else the worst cell the scan read.
                 let spot = h.named();
-                out.push(Warning::ShankHit {
-                    at: i,
-                    part: h.part,
-                    point: Some(spot.point),
-                    short_mm: spot.short_mm,
-                })
+                out.push(Warning::ShankHit { at: i, part: h.part, point: Some(spot.point), short_mm: spot.short_mm })
             }
             (false, None, Some(part)) => out.push(Warning::SweepHit { at: i, part }),
             _ => {}
@@ -188,20 +173,12 @@ pub fn rotary_hits(
 /// `b` - each letter on its own straight line, as the controller runs
 /// them. Upright when the letters say nothing a vector can hold.
 fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
-    let l = [
-        a[0] + (b[0] - a[0]) * s,
-        a[1] + (b[1] - a[1]) * s,
-        a[2] + (b[2] - a[2]) * s,
-    ];
+    let l = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
     angles_to_axis(l).unwrap_or([0.0, 0.0, 1.0])
 }
 
 fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
-    Point3::new(
-        a.x + (b.x - a.x) * s,
-        a.y + (b.y - a.y) * s,
-        a.z + (b.z - a.z) * s,
-    )
+    Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)
 }
 
 fn dist(a: Point3, b: Point3) -> f64 {

@@ -42,13 +42,7 @@ fn random_walks_on_two_planes_cross_the_same_pairs() {
                 // A ramp across the band of a plane.
                 3 => b.push(MoveKind::Feed, Point3::new(x, y, z - 0.5), Some(100.0)),
                 // An arc about a random center.
-                5 => b.push_arc(
-                    MoveKind::Feed,
-                    Point3::new(x, y, z),
-                    Some(100.0),
-                    Point2::new(20.0, 15.0),
-                    k % 2 == 0,
-                ),
+                5 => b.push_arc(MoveKind::Feed, Point3::new(x, y, z), Some(100.0), Point2::new(20.0, 15.0), k % 2 == 0),
                 // A rapid (never in the law).
                 6 => b.push(MoveKind::Rapid, Point3::new(x, y, z), None),
                 _ => b.push(MoveKind::Feed, Point3::new(x, y, z), Some(100.0)),
@@ -65,11 +59,7 @@ fn star_bursts_long_chords_and_grid_lines_cross_the_same_pairs() {
     // Every chord through the origin and back: shared vertices only.
     for k in 0..90 {
         let a = k as f64 * 0.07;
-        b.push(
-            MoveKind::Feed,
-            Point3::new(10.0 * a.cos(), 10.0 * a.sin(), 0.0),
-            Some(1.0),
-        );
+        b.push(MoveKind::Feed, Point3::new(10.0 * a.cos(), 10.0 * a.sin(), 0.0), Some(1.0));
         b.push(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Some(1.0));
     }
     // A dense comb, then two long diagonals over it (wide chords).
@@ -95,11 +85,7 @@ fn non_finite_and_degenerate_moves_cross_the_same_pairs() {
     moves.push(MoveKind::Feed, Point3::new(5.0, 0.0, 0.0), Some(1.0));
     moves.push(MoveKind::Feed, Point3::new(0.0, 5.0, 0.0), Some(1.0));
     moves.push(MoveKind::Feed, Point3::new(f64::NAN, 5.0, 0.0), Some(1.0));
-    moves.push(
-        MoveKind::Feed,
-        Point3::new(2.0, f64::INFINITY, 0.0),
-        Some(1.0),
-    );
+    moves.push(MoveKind::Feed, Point3::new(2.0, f64::INFINITY, 0.0), Some(1.0));
     moves.push(MoveKind::Feed, Point3::new(2.0, 2.0, 0.0), Some(1.0));
     moves.push(MoveKind::Feed, Point3::new(2.0, 2.0, 0.0), Some(1.0));
     same(&moves.finish());

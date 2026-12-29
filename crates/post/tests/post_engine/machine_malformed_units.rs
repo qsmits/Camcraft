@@ -39,54 +39,21 @@ fn a_known_or_unstated_length_unit_reads_as_before() {
 #[test]
 fn an_unknown_length_unit_refuses_by_name() {
     for (units, error) in [
-        (
-            r#"{"length":"in"}"#,
-            r#"kinematics.default.units.length must be mm or inch, not "in""#,
-        ),
-        (
-            r#"{"length":"Inch"}"#,
-            r#"kinematics.default.units.length must be mm or inch, not "Inch""#,
-        ),
-        (
-            r#"{"length":"INCHES"}"#,
-            r#"kinematics.default.units.length must be mm or inch, not "INCHES""#,
-        ),
-        (
-            r#"{"length":"furlongs"}"#,
-            r#"kinematics.default.units.length must be mm or inch, not "furlongs""#,
-        ),
-        (
-            r#"{"length":25.4}"#,
-            "kinematics.default.units.length must be mm or inch, not 25.4",
-        ),
-        (
-            r#"{"length":["inch"]}"#,
-            r#"kinematics.default.units.length must be mm or inch, not ["inch"]"#,
-        ),
-        (
-            r#""inch""#,
-            r#"kinematics.default.units must be an object, not "inch""#,
-        ),
+        (r#"{"length":"in"}"#, r#"kinematics.default.units.length must be mm or inch, not "in""#),
+        (r#"{"length":"Inch"}"#, r#"kinematics.default.units.length must be mm or inch, not "Inch""#),
+        (r#"{"length":"INCHES"}"#, r#"kinematics.default.units.length must be mm or inch, not "INCHES""#),
+        (r#"{"length":"furlongs"}"#, r#"kinematics.default.units.length must be mm or inch, not "furlongs""#),
+        (r#"{"length":25.4}"#, "kinematics.default.units.length must be mm or inch, not 25.4"),
+        (r#"{"length":["inch"]}"#, r#"kinematics.default.units.length must be mm or inch, not ["inch"]"#),
+        (r#""inch""#, r#"kinematics.default.units must be an object, not "inch""#),
     ] {
         let text = with_units(units);
-        assert_eq!(
-            parse_mch(&text).unwrap_err(),
-            format!("machine file: {error}"),
-            "{units}"
-        );
-        assert_eq!(
-            parse_mch_tree(&text).unwrap_err(),
-            format!("machine file: {error}"),
-            "{units}"
-        );
+        assert_eq!(parse_mch(&text).unwrap_err(), format!("machine file: {error}"), "{units}");
+        assert_eq!(parse_mch_tree(&text).unwrap_err(), format!("machine file: {error}"), "{units}");
     }
     // The tree reader refuses also when the file states no part tree.
     let mirror = r#"{ "kinematics": { "default": { "units": { "length": "in" } } } }"#;
-    assert!(
-        parse_mch_tree(mirror)
-            .unwrap_err()
-            .contains("units.length must be mm or inch")
-    );
+    assert!(parse_mch_tree(mirror).unwrap_err().contains("units.length must be mm or inch"));
 }
 
 /// Each alias of the arc tolerance refuses a value that is not a number by
@@ -94,46 +61,21 @@ fn an_unknown_length_unit_refuses_by_name() {
 #[test]
 fn an_arc_tolerance_that_is_not_a_number_refuses_by_name() {
     for (key, text) in [
-        (
-            "controller.arc_tolerance",
-            r#"{"controller":{"arc_tolerance":BAD}}"#,
-        ),
-        (
-            "controller.arcTolerance",
-            r#"{"controller":{"arcTolerance":BAD}}"#,
-        ),
+        ("controller.arc_tolerance", r#"{"controller":{"arc_tolerance":BAD}}"#),
+        ("controller.arcTolerance", r#"{"controller":{"arcTolerance":BAD}}"#),
         ("arc_tolerance", r#"{"arc_tolerance":BAD}"#),
         ("arcTolerance", r#"{"arcTolerance":BAD}"#),
     ] {
         for bad in [r#""0.01""#, r#""bad""#, "[0.01]", "true", "{}"] {
             let err = parse_mch(&text.replace("BAD", bad)).unwrap_err();
-            assert_eq!(
-                err,
-                format!("machine file: {key} must be a length, not {bad}")
-            );
+            assert_eq!(err, format!("machine file: {key} must be a length, not {bad}"));
         }
-        assert_eq!(
-            parse_mch(&text.replace("BAD", "0.01"))
-                .unwrap()
-                .arc_tolerance,
-            Some(0.01),
-            "{key}"
-        );
-        assert_eq!(
-            parse_mch(&text.replace("BAD", "null"))
-                .unwrap()
-                .arc_tolerance,
-            None,
-            "{key}"
-        );
+        assert_eq!(parse_mch(&text.replace("BAD", "0.01")).unwrap().arc_tolerance, Some(0.01), "{key}");
+        assert_eq!(parse_mch(&text.replace("BAD", "null")).unwrap().arc_tolerance, None, "{key}");
     }
     // A bad first alias is not skipped for a good later one.
     let both = r#"{"controller":{"arc_tolerance":"0.01","arcTolerance":0.01}}"#;
-    assert!(
-        parse_mch(both)
-            .unwrap_err()
-            .contains("controller.arc_tolerance must be a length")
-    );
+    assert!(parse_mch(both).unwrap_err().contains("controller.arc_tolerance must be a length"));
     // A null first alias still falls through to the next one.
     let fall = r#"{"controller":{"arc_tolerance":null},"arcTolerance":0.02}"#;
     assert_eq!(parse_mch(fall).unwrap().arc_tolerance, Some(0.02));

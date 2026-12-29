@@ -8,9 +8,7 @@ use crate::operation::{Height, OpParams};
 /// in table order. The expression is what `resolve_params`/`stamp_with`
 /// feed the same world questions - this only lays them out per kind, so
 /// the sheet reads the machinery, never a copy of its rules.
-pub(super) fn height_fields(
-    params: &OpParams,
-) -> [(&'static str, &'static str, Option<Height>); 4] {
+pub(super) fn height_fields(params: &OpParams) -> [(&'static str, &'static str, Option<Height>); 4] {
     match params {
         OpParams::PlasmaProfile(p) => [
             ("CLR", "Clearance Z", Some(p.clearance_z)),

@@ -74,17 +74,12 @@ fn the_strict_rs274_dialect_refuses_g97_in_the_linuxcnc_golden() {
 
 #[test]
 fn the_strict_rs274_dialect_still_refuses_linuxcnc_tap_dwell_without_g97() {
-    let golden = LINUXCNC_TAP_DWELL
-        .replace("\r\n", "\n")
-        .replacen(" G97", "", 1);
+    let golden = LINUXCNC_TAP_DWELL.replace("\r\n", "\n").replacen(" G97", "", 1);
     let e = parse_in_time(&golden, &opts(Dialect::rs274()))
         .expect_err("rs274 stays the strict RS-274/NGC reader");
     // Before #5195 the name `linuxcnc` read with `rs274`: this refusal at
     // the `G84 ... P2` line is the bug.
-    assert!(
-        matches!(e, GcodeError::InvalidCycle { line: 18, .. }),
-        "{e:?}"
-    );
+    assert!(matches!(e, GcodeError::InvalidCycle { line: 18, .. }), "{e:?}");
     eprintln!("rs274 on the LinuxCNC golden: {e}");
 }
 

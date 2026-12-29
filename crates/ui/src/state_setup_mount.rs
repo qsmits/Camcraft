@@ -18,11 +18,9 @@ mod first_setup;
 use std::path::Path;
 
 use camcraft_app::commands::setup::DefaultMachineOutcome;
-use camcraft_app::commands::{
-    CommandError, CreateSetup, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost,
-};
-use camcraft_app::machine::Machine;
+use camcraft_app::commands::{CommandError, CreateSetup, LoadMachine, SelectPost, SetSetupMachine, SetSetupPost};
 use camcraft_app::machine::library::{self, MachineSource};
+use camcraft_app::machine::Machine;
 use camcraft_app::schema::PostRef;
 use camcraft_app::{machine, posting, setup, setup_mount};
 
@@ -47,33 +45,25 @@ impl State {
             }
         };
         let made = command.name().to_owned();
-        let default = self
-            .session_prefs
-            .library
-            .default_machine
-            .clone()
-            .map(|id| {
-                let dir = crate::egui_app::machines_pane::user_dir(self);
-                command
-                    .try_default_machine(&self.world, || {
-                        crate::egui_app::machines_pane::catalogue(self, dir.as_deref())
-                            .into_iter()
-                            .find(|entry| entry.source.mount_path() == id)
-                            .map(|entry| entry.source)
-                            .ok_or_else(|| CommandError::NotFound(id.clone()))
-                    })
-                    .map_err(|err| {
-                        let subject = format!("the default '{id}'");
-                        let reason = match err {
-                            CommandError::NotFound(_) => {
-                                return format!("{subject} is not in the library");
-                            }
-                            CommandError::Invalid(reason) => reason,
-                            err => err.to_string(),
-                        };
-                        format!("{subject} was refused: {reason}")
-                    })
-            });
+        let default = self.session_prefs.library.default_machine.clone().map(|id| {
+            let dir = crate::egui_app::machines_pane::user_dir(self);
+            command.try_default_machine(&self.world, || {
+                crate::egui_app::machines_pane::catalogue(self, dir.as_deref())
+                    .into_iter()
+                    .find(|entry| entry.source.mount_path() == id)
+                    .map(|entry| entry.source)
+                    .ok_or_else(|| CommandError::NotFound(id.clone()))
+            })
+            .map_err(|err| {
+                let subject = format!("the default '{id}'");
+                let reason = match err {
+                    CommandError::NotFound(_) => return format!("{subject} is not in the library"),
+                    CommandError::Invalid(reason) => reason,
+                    err => err.to_string(),
+                };
+                format!("{subject} was refused: {reason}")
+            })
+        });
         self.history.execute(&self.world, command);
         self.doc_version += 1;
         *self.status = match default {
@@ -134,9 +124,7 @@ impl State {
             Some(s) => match verb {
                 MachineVerb::Builtin(n) => SetSetupMachine::builtin(&self.world, &s, n),
                 MachineVerb::File(p) => SetSetupMachine::from_file(&self.world, &s, p),
-                MachineVerb::Mount(p, m) => {
-                    SetSetupMachine::new(&self.world, &s, Some((p, m.map(|b| *b))))
-                }
+                MachineVerb::Mount(p, m) => SetSetupMachine::new(&self.world, &s, Some((p, m.map(|b| *b)))),
             }
             .map(|c| self.history.execute(&self.world, c)),
             None => match verb {
@@ -150,9 +138,7 @@ impl State {
             Ok(()) => {
                 self.doc_version += 1;
                 self.machine_editor = None;
-                let whose = self
-                    .machine_owner()
-                    .map_or_else(String::new, |s| format!(" ({s})"));
+                let whose = self.machine_owner().map_or_else(String::new, |s| format!(" ({s})"));
                 *self.status = format!("{done}{whose}");
                 true
             }
@@ -166,24 +152,13 @@ impl State {
 
     /// Mount a shipped library machine by name.
     pub(super) fn mount_builtin(&mut self, name: &str) {
-        let _ = self.route_machine(
-            MachineVerb::Builtin(name),
-            &format!("machine: {name} (built-in)"),
-            "machine not loaded",
-        );
+        let _ = self.route_machine(MachineVerb::Builtin(name), &format!("machine: {name} (built-in)"), "machine not loaded");
     }
 
     /// Mount a `.mch` file, and keep it in the user's machine library (#9427).
     pub(super) fn mount_file(&mut self, path: &Path) {
-        if self.route_machine(
-            MachineVerb::File(path),
-            "machine loaded",
-            "machine not loaded",
-        ) {
-            let summary = machine::of(&self.world)
-                .1
-                .map(|m| m.summary())
-                .unwrap_or_default();
+        if self.route_machine(MachineVerb::File(path), "machine loaded", "machine not loaded") {
+            let summary = machine::of(&self.world).1.map(|m| m.summary()).unwrap_or_default();
             *self.status = format!("machine: {summary}");
             crate::egui_app::machines_pane::remember_file(self, path);
         }
@@ -191,20 +166,12 @@ impl State {
 
     /// State the absence of a machine.
     pub(super) fn mount_clear(&mut self) {
-        let _ = self.route_machine(
-            MachineVerb::Mount(String::new(), None),
-            "machine cleared",
-            "machine not cleared",
-        );
+        let _ = self.route_machine(MachineVerb::Mount(String::new(), None), "machine cleared", "machine not cleared");
     }
 
     /// The machine editor's Apply.
     pub(super) fn mount_edited(&mut self, path: String, m: Machine) {
-        let _ = self.route_machine(
-            MachineVerb::Mount(path, Some(Box::new(m))),
-            "machine edited",
-            "machine edit refused",
-        );
+        let _ = self.route_machine(MachineVerb::Mount(path, Some(Box::new(m))), "machine edited", "machine edit refused");
     }
 
     /// The Machines pane's "Use for this setup" (#384): the catalogue
@@ -214,11 +181,7 @@ impl State {
         match library::read_for_assign(source) {
             Ok((path, m)) => {
                 let done = format!("machine: {path}");
-                let _ = self.route_machine(
-                    MachineVerb::Mount(path, Some(Box::new(m))),
-                    &done,
-                    "machine not assigned",
-                );
+                let _ = self.route_machine(MachineVerb::Mount(path, Some(Box::new(m))), &done, "machine not assigned");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("machine not assigned: {err}")),
         }
@@ -230,11 +193,8 @@ impl State {
     /// cannot run is refused at the pick, never at the post.
     pub(super) fn choose_post(&mut self, next: PostRef) {
         let executed = match self.post_target() {
-            Some(s) => SetSetupPost::new(&self.world, &s, Some(next))
-                .map(|c| self.history.execute(&self.world, c)),
-            None => {
-                SelectPost::new(&self.world, next).map(|c| self.history.execute(&self.world, c))
-            }
+            Some(s) => SetSetupPost::new(&self.world, &s, Some(next)).map(|c| self.history.execute(&self.world, c)),
+            None => SelectPost::new(&self.world, next).map(|c| self.history.execute(&self.world, c)),
         };
         match executed {
             Ok(()) => {

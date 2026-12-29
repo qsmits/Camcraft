@@ -29,7 +29,7 @@
 //!   `OverBudget` - a stated refusal, never a hang and never a zero.
 
 use super::dexel::fy0;
-use super::scan_arc::{ScanArc, seg_dist};
+use super::scan_arc::{seg_dist, ScanArc};
 use super::scan_hidden_scope::ScopeGrid;
 use super::scan_hidden_stock::StockGrid;
 use super::scan_near::SegGrid;
@@ -57,11 +57,8 @@ pub struct ScanBudget {
 
 impl ScanBudget {
     /// The budget every shipped verdict scans under.
-    pub const SHIPPED: ScanBudget = ScanBudget {
-        cells: 1_200_000,
-        claims: 40_000_000,
-        work: 1_000_000_000,
-    };
+    pub const SHIPPED: ScanBudget =
+        ScanBudget { cells: 1_200_000, claims: 40_000_000, work: 1_000_000_000 };
 }
 
 /// Whether the hidden-rest half of an envelope verdict was judged.
@@ -155,10 +152,7 @@ impl Frame<'_> {
     }
 
     fn center(&self, ix: usize, iy: usize) -> (f64, f64) {
-        (
-            self.x0 + (ix as f64 + 0.5) * self.cell,
-            self.y0 + (iy as f64 + 0.5) * self.cell,
-        )
+        (self.x0 + (ix as f64 + 0.5) * self.cell, self.y0 + (iy as f64 + 0.5) * self.cell)
     }
 }
 
@@ -212,53 +206,16 @@ pub(super) fn hidden_rest(
     let grid = SegGrid::new(segs, arcs, r.max(cell * 4.0));
     let stock = stock.and_then(|s| StockGrid::new(s, (x0, y0, cell), nx, ny));
     let oriented = crate::solid_union::oriented_closed(facets);
-    let f = Frame {
-        facets,
-        segs,
-        arcs,
-        grid,
-        part,
-        x0,
-        y0,
-        cell,
-        nx,
-        ny,
-        r,
-        floor,
-        skin,
-        band,
-        stock,
-        reach,
-        scope,
-        oriented,
-    };
-    let skip = band
-        .is_none()
-        .then(|| crate::verify::wall_sliver::vertical_wall_sliver_mask(facets));
-    let spans: Vec<Span> = facets
-        .iter()
-        .enumerate()
-        .map(|(k, t)| {
-            if skip.as_ref().is_some_and(|m| m[k]) {
-                None
-            } else {
-                f.span(t)
-            }
-        })
-        .collect();
+    let f = Frame { facets, segs, arcs, grid, part, x0, y0, cell, nx, ny, r, floor, skin, band, stock, reach, scope, oriented };
+    let skip = band.is_none().then(|| crate::verify::wall_sliver::vertical_wall_sliver_mask(facets));
+    let spans: Vec<Span> = facets.iter().enumerate().map(|(k, t)| {
+        if skip.as_ref().is_some_and(|m| m[k]) { None } else { f.span(t) }
+    }).collect();
     let mut work = 0usize;
-    let held_cells = if f.stock.is_some() {
-        cells.saturating_mul(3)
-    } else {
-        cells
-    };
+    let held_cells = if f.stock.is_some() { cells.saturating_mul(3) } else { cells };
     if held_cells <= budget.cells {
         let all: Vec<usize> = (0..facets.len()).filter(|&k| spans[k].is_some()).collect();
-        let s_all = f
-            .stock
-            .as_ref()
-            .map(StockGrid::all_active)
-            .unwrap_or_default();
+        let s_all = f.stock.as_ref().map(StockGrid::all_active).unwrap_or_default();
         match judge_rows(&f, &spans, &all, &s_all, (0, ny), budget, &mut work) {
             Ok(v) => return Ok(v),
             Err(Stop::Work(claims)) => return Err(HiddenRest::OverBudget { cells, claims }),
@@ -285,9 +242,7 @@ fn banded(
     let mut per_row = vec![0usize; f.ny];
     let mut total = 0usize;
     for (t, sp) in f.facets.iter().zip(spans) {
-        let Some((i0, i1, j0, j1)) = *sp else {
-            continue;
-        };
+        let Some((i0, i1, j0, j1)) = *sp else { continue };
         for (iy, row) in per_row.iter_mut().enumerate().take(j1 + 1).skip(j0) {
             for ix in i0..=i1 {
                 *work = work.saturating_add(1);
@@ -303,22 +258,15 @@ fn banded(
         }
     }
     if let Some(sg) = &f.stock {
-        sg.count_rows((f.x0, f.y0, f.cell), &mut per_row, &mut total, budget, work)
-            .map_err(over)?;
+        sg.count_rows((f.x0, f.y0, f.cell), &mut per_row, &mut total, budget, work).map_err(over)?;
     }
     if let Some(&row) = per_row.iter().find(|&&n| n > budget.claims) {
         return Err(over(row)); // a single row cannot be held
     }
     // Facets by first row: a sweep keeps only those a band can touch.
-    let mut order: Vec<usize> = (0..f.facets.len())
-        .filter(|&k| spans[k].is_some())
-        .collect();
+    let mut order: Vec<usize> = (0..f.facets.len()).filter(|&k| spans[k].is_some()).collect();
     order.sort_by_key(|&k| spans[k].map_or(0, |s| s.2));
-    let s_order = f
-        .stock
-        .as_ref()
-        .map(StockGrid::order_by_row)
-        .unwrap_or_default();
+    let s_order = f.stock.as_ref().map(StockGrid::order_by_row).unwrap_or_default();
     let (mut next, mut active) = (0usize, Vec::<usize>::new());
     let (mut s_next, mut s_active) = (0usize, Vec::<usize>::new());
     let mut out = Split::default();

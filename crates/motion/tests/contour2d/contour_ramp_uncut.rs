@@ -29,19 +29,11 @@ struct Grid {
 impl Grid {
     fn new(lo: f64, hi: f64) -> Self {
         let n = ((hi - lo) / PITCH).ceil() as usize + 1;
-        Self {
-            lo,
-            n,
-            h: vec![TOP; n * n],
-        }
+        Self { lo, n, h: vec![TOP; n * n] }
     }
 
     fn disc(&self, c: Point2, r: f64) -> Vec<usize> {
-        let idx = |v: f64| {
-            ((v - self.lo) / PITCH)
-                .round()
-                .clamp(0.0, (self.n - 1) as f64) as usize
-        };
+        let idx = |v: f64| ((v - self.lo) / PITCH).round().clamp(0.0, (self.n - 1) as f64) as usize;
         let (i0, i1, j0, j1) = (idx(c.x - r), idx(c.x + r), idx(c.y - r), idx(c.y + r));
         let mut out = Vec::new();
         for j in j0..=j1 {
@@ -58,11 +50,7 @@ impl Grid {
     /// The stock a tool tip at `z` over `c` meets (read [`INSET`] inside
     /// the radius `r`); a cut lowers the grid under the whole disc.
     fn meet(&mut self, c: Point2, z: f64, r: f64, cut: bool) -> f64 {
-        let deep = self
-            .disc(c, r - INSET)
-            .iter()
-            .map(|&k| self.h[k] - z)
-            .fold(0.0_f64, f64::max);
+        let deep = self.disc(c, r - INSET).iter().map(|&k| self.h[k] - z).fold(0.0_f64, f64::max);
         if cut {
             for k in self.disc(c, r) {
                 self.h[k] = self.h[k].min(z);
@@ -110,23 +98,13 @@ fn square() -> Region {
 
 /// An L-shaped pocket (the issue's generator-level case).
 fn ell() -> Region {
-    poly(&[
-        (-20.0, -20.0),
-        (20.0, -20.0),
-        (20.0, -5.0),
-        (-5.0, -5.0),
-        (-5.0, 20.0),
-        (-20.0, 20.0),
-    ])
+    poly(&[(-20.0, -20.0), (20.0, -20.0), (20.0, -5.0), (-5.0, -5.0), (-5.0, 20.0), (-20.0, 20.0)])
 }
 
 /// The issue's input: D6, Top Z 36.5, Bottom Z 24, stepdown 4 (levels
 /// 32.5, 28.5, 24.5, 24.0), climb, Inside, entry Ramp.
 fn params(lead: Lead, overlap: f64, level: Link) -> ContourParams {
-    let mut links = Links {
-        level,
-        ..Links::PLANAR
-    };
+    let mut links = Links { level, ..Links::PLANAR };
     links.approach.center_cutting = true;
     links.approach.overlap = overlap;
     ContourParams {
@@ -160,22 +138,9 @@ fn params(lead: Lead, overlap: f64, level: Link) -> ContourParams {
 fn check(name: &str, region: &Region, p: &ContourParams) {
     let tp = contour(region, p).unwrap_or_else(|e| panic!("{name}: {e}"));
     let (fi, fd, ri, rd) = deepest(&tp, 3.0);
-    let at = |i: usize| {
-        tp.moves
-            .get(i)
-            .map(|m| format!("{:?} -> {:?}", m.from, m.to))
-            .unwrap_or_default()
-    };
-    assert!(
-        fd <= STEP + 0.05,
-        "{name}: move {fi} ({}) cuts {fd:.3} mm deep, more than the {STEP} mm stepdown",
-        at(fi)
-    );
-    assert!(
-        rd <= 0.05,
-        "{name}: rapid {ri} ({}) meets {rd:.3} mm of stock",
-        at(ri)
-    );
+    let at = |i: usize| tp.moves.get(i).map(|m| format!("{:?} -> {:?}", m.from, m.to)).unwrap_or_default();
+    assert!(fd <= STEP + 0.05, "{name}: move {fi} ({}) cuts {fd:.3} mm deep, more than the {STEP} mm stepdown", at(fi));
+    assert!(rd <= 0.05, "{name}: rapid {ri} ({}) meets {rd:.3} mm of stock", at(ri));
 }
 
 #[test]
@@ -183,36 +148,21 @@ fn a_ramp_with_an_overlap_never_crosses_the_uncut_core_of_a_square_pocket() {
     // On main: one straight ramp from X17 Y-17 Z24.5 across the pocket to
     // the lead-in at Z24, 12.4 mm deep at the cutting feed.
     for level in [Link::Clearance, Link::Auto] {
-        check(
-            &format!("square, Arc lead, {level:?}"),
-            &square(),
-            &params(Lead::Arc { radius: 2.0 }, 2.0, level),
-        );
+        check(&format!("square, Arc lead, {level:?}"), &square(), &params(Lead::Arc { radius: 2.0 }, 2.0, level));
     }
 }
 
 #[test]
 fn a_ramp_with_an_overlap_never_crosses_the_uncut_core_of_an_l_pocket() {
-    for lead in [
-        Lead::Arc { radius: 2.0 },
-        Lead::Perpendicular { length: 3.0 },
-    ] {
-        check(
-            &format!("L, {lead:?}"),
-            &ell(),
-            &params(lead, 2.0, Link::Clearance),
-        );
+    for lead in [Lead::Arc { radius: 2.0 }, Lead::Perpendicular { length: 3.0 }] {
+        check(&format!("L, {lead:?}"), &ell(), &params(lead, 2.0, Link::Clearance));
     }
 }
 
 #[test]
 fn a_ramp_without_an_overlap_stays_one_stepdown_deep() {
     // The control of the issue's table: no overlap read 4.0 mm already.
-    check(
-        "square, no overlap",
-        &square(),
-        &params(Lead::Arc { radius: 2.0 }, 0.0, Link::Clearance),
-    );
+    check("square, no overlap", &square(), &params(Lead::Arc { radius: 2.0 }, 0.0, Link::Clearance));
 }
 
 #[test]
@@ -223,16 +173,7 @@ fn a_fed_stand_in_plunge_is_read_and_stays_one_stepdown_deep() {
     // grid reads that plunge as well as the feeds.
     let p = params(Lead::Arc { radius: 2.0 }, 2.0, Link::Clearance);
     let tp = contour(&square(), &p).expect("square");
-    assert!(
-        tp.notes
-            .iter()
-            .any(|n| n.contains("fed straight down to the level above first")),
-        "no fed stand-in: {:?}",
-        tp.notes
-    );
-    assert!(
-        tp.moves.iter().any(|m| m.kind == MoveKind::Plunge),
-        "no plunge to read"
-    );
+    assert!(tp.notes.iter().any(|n| n.contains("fed straight down to the level above first")), "no fed stand-in: {:?}", tp.notes);
+    assert!(tp.moves.iter().any(|m| m.kind == MoveKind::Plunge), "no plunge to read");
     check("square, the fed stand-in", &square(), &p);
 }

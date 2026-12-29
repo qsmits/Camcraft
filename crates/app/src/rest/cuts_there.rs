@@ -25,23 +25,12 @@ impl CutsThere {
     pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Result<Self, String> {
         let own = chain_of(world, name, setup, true)?.segments.pop();
         let ops = own.map_or_else(Vec::new, |s| s.ops.into_iter().filter(|a| a.cut).collect());
-        Ok(Self {
-            ops,
-            placing: Placing::of_each(world, name),
-        })
+        Ok(Self { ops, placing: Placing::of_each(world, name) })
     }
 
     /// Where the program cuts `a`, as the copy at `at` sees it.
     fn places(&self, a: &Ahead, at: V) -> Vec<V> {
-        if self.placing.with(a) {
-            vec![[0.0; 3]]
-        } else {
-            self.placing
-                .places(a)
-                .into_iter()
-                .map(|s| sub(s, at))
-                .collect()
-        }
+        if self.placing.with(a) { vec![[0.0; 3]] } else { self.placing.places(a).into_iter().map(|s| sub(s, at)).collect() }
     }
 
     /// `dex`, in the frame of the path, less what is surely cut from it before the copy at `at`. A cut that cannot be read, or
@@ -55,11 +44,7 @@ impl CutsThere {
         for a in &self.ops {
             let Some(r) = reach(a, &[]) else { continue };
             for v in self.places(a, at) {
-                if r[0] + v[0] > hi.x + dex.cell
-                    || r[1] + v[0] < lo.x - dex.cell
-                    || r[2] + v[1] > hi.y + dex.cell
-                    || r[3] + v[1] < lo.y - dex.cell
-                {
+                if r[0] + v[0] > hi.x + dex.cell || r[1] + v[0] < lo.x - dex.cell || r[2] + v[1] > hi.y + dex.cell || r[3] + v[1] < lo.y - dex.cell {
                     continue;
                 }
                 moves = moves.saturating_add(a.moves.len());

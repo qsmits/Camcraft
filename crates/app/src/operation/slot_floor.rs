@@ -36,8 +36,7 @@ pub fn refusal(tool: &str, def: &Tool, width: Option<f64>, floor_radius: f64) ->
     }
     // A width no slot can have is the generator's and `is_sane`'s to name.
     let width = width.filter(|w| w.is_finite() && *w > 0.0)?;
-    crate::machining2d::round_floor_refusal(width, def.diameter, floor_radius)
-        .map(|why| format!("'{tool}': {why}"))
+    crate::machining2d::round_floor_refusal(width, def.diameter, floor_radius).map(|why| format!("'{tool}': {why}"))
 }
 
 /// The command door: the floor law for the tool the operation names.
@@ -46,12 +45,7 @@ pub fn refusal(tool: &str, def: &Tool, width: Option<f64>, floor_radius: f64) ->
 /// still seed the width.
 #[must_use]
 pub fn door(world: &World, params: &OpParams, tool: &str, width_stated: bool) -> Option<String> {
-    let OpParams::Slot {
-        width,
-        floor_radius,
-        ..
-    } = params
-    else {
+    let OpParams::Slot { width, floor_radius, .. } = params else {
         return None;
     };
     let def = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?;

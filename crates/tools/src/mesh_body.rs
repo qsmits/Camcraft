@@ -19,10 +19,10 @@ use camcraft_geometry::step_csys::{self, CsysRole};
 
 use crate::component_geometry::{ComponentBody, ComponentGeometry};
 use crate::frame::Frame;
-use crate::holder_profile::{HolderBand, HolderProfile, merge};
+use crate::holder_profile::{merge, HolderBand, HolderProfile};
 use crate::lathe_assembly::LatheBody;
-use crate::mesh_file::{self, MAX_BODY_FACETS, MAX_BODY_FILE_BYTES, MeshFileError, Tri};
-use crate::spun::{MAX_POINTS, MIN_SEGMENT, SpunProfile};
+use crate::mesh_file::{self, MeshFileError, Tri, MAX_BODY_FACETS, MAX_BODY_FILE_BYTES};
+use crate::spun::{SpunProfile, MAX_POINTS, MIN_SEGMENT};
 
 #[path = "mesh_body_error.rs"]
 mod error;
@@ -54,12 +54,7 @@ impl MeshFormat {
     /// The format a file extension names (case ignored), if any.
     #[must_use]
     pub fn from_extension(ext: &str) -> Option<Self> {
-        match ext
-            .trim()
-            .trim_start_matches('.')
-            .to_ascii_lowercase()
-            .as_str()
-        {
+        match ext.trim().trim_start_matches('.').to_ascii_lowercase().as_str() {
             "step" | "stp" => Some(Self::Step),
             "stl" => Some(Self::Stl),
             "obj" => Some(Self::Obj),
@@ -110,12 +105,8 @@ impl MeshBody {
     pub fn read(format: MeshFormat, bytes: &[u8]) -> Result<Self, MeshBodyError> {
         match format {
             MeshFormat::Step => Self::from_step(bytes),
-            MeshFormat::Stl => {
-                Self::from_facets(mesh_file::read_stl(bytes).map_err(MeshBodyError::File)?)
-            }
-            MeshFormat::Obj => {
-                Self::from_facets(mesh_file::read_obj(bytes).map_err(MeshBodyError::File)?)
-            }
+            MeshFormat::Stl => Self::from_facets(mesh_file::read_stl(bytes).map_err(MeshBodyError::File)?),
+            MeshFormat::Obj => Self::from_facets(mesh_file::read_obj(bytes).map_err(MeshBodyError::File)?),
         }
     }
 
@@ -128,44 +119,28 @@ impl MeshBody {
             return Err(MeshBodyError::File(MeshFileError::Empty));
         }
         if bytes.len() > MAX_BODY_FILE_BYTES {
-            return Err(MeshBodyError::File(MeshFileError::TooBig {
-                bytes: bytes.len(),
-            }));
+            return Err(MeshBodyError::File(MeshFileError::TooBig { bytes: bytes.len() }));
         }
-        let text = std::str::from_utf8(bytes)
-            .map_err(|_| MeshBodyError::Step("the file is not valid UTF-8".into()))?;
+        let text = std::str::from_utf8(bytes).map_err(|_| MeshBodyError::Step("the file is not valid UTF-8".into()))?;
         let report = step_csys::read_tool_csys(text).map_err(MeshBodyError::Step)?;
         let mesh = step::parse(bytes, MAX_BODY_FACETS, BODY_CHORD_MM).map_err(|e| match e {
             StepError::TooLarge => MeshBodyError::StepOverBudget,
             other => MeshBodyError::Step(other.to_string()),
         })?;
-        let tris: Vec<Tri> = mesh
-            .mesh
-            .facets
-            .iter()
-            .map(|t| [t.a, t.b, t.c].map(|p| [p.x, p.y, p.z]))
-            .collect();
+        let tris: Vec<Tri> = mesh.mesh.facets.iter().map(|t| [t.a, t.b, t.c].map(|p| [p.x, p.y, p.z])).collect();
         let mut body = Self::from_facets(tris)?;
         let deviation = mesh.deviation_mm.max(0.0);
         if !deviation.is_finite() {
-            return Err(MeshBodyError::Step(
-                "the mesher's deviation is not a finite number".into(),
-            ));
+            return Err(MeshBodyError::Step("the mesher's deviation is not a finite number".into()));
         }
         body.deviation_mm = deviation;
         body.frames = report
             .systems
             .iter()
             .map(|c| {
-                let frame = Frame::new(c.origin, c.z, c.x).map_err(|err| MeshBodyError::Frame {
-                    name: c.name.clone(),
-                    err,
-                })?;
-                Ok(NamedFrame {
-                    name: c.name.trim().to_ascii_uppercase(),
-                    role: c.role,
-                    frame,
-                })
+                let frame = Frame::new(c.origin, c.z, c.x)
+                    .map_err(|err| MeshBodyError::Frame { name: c.name.clone(), err })?;
+                Ok(NamedFrame { name: c.name.trim().to_ascii_uppercase(), role: c.role, frame })
             })
             .collect::<Result<_, MeshBodyError>>()?;
         body.refused = report
@@ -188,19 +163,12 @@ impl MeshBody {
             return Err(MeshBodyError::File(MeshFileError::NoFacets));
         }
         if tris.len() > MAX_BODY_FACETS {
-            return Err(MeshBodyError::File(MeshFileError::OverBudget {
-                facets: tris.len(),
-            }));
+            return Err(MeshBodyError::File(MeshFileError::OverBudget { facets: tris.len() }));
         }
         if !tris.iter().flatten().flatten().all(|v| v.is_finite()) {
             return Err(MeshBodyError::File(MeshFileError::NonFinite { line: 0 }));
         }
-        Ok(Self {
-            tris,
-            frames: Vec::new(),
-            refused: Vec::new(),
-            deviation_mm: 0.0,
-        })
+        Ok(Self { tris, frames: Vec::new(), refused: Vec::new(), deviation_mm: 0.0 })
     }
 
     /// The same facets with `frames` (name, frame in the file's
@@ -214,11 +182,7 @@ impl MeshBody {
                 if name.is_empty() {
                     return Err(MeshBodyError::EmptyFrameName);
                 }
-                Ok(NamedFrame {
-                    role: CsysRole::classify(&name),
-                    name,
-                    frame,
-                })
+                Ok(NamedFrame { role: CsysRole::classify(&name), name, frame })
             })
             .collect::<Result<_, _>>()?;
         self.refused.clear();
@@ -249,49 +213,22 @@ impl MeshBody {
     /// mounting frame, port or cutting point that the file states but the
     /// reader refused (a stated frame is never read as an absent one).
     pub fn parts(&self) -> Result<MeshParts, MeshBodyError> {
-        let used = |r: &CsysRole| {
-            matches!(
-                r,
-                CsysRole::Mounting | CsysRole::InProcess | CsysRole::WorkpieceSide { .. }
-            )
-        };
+        let used = |r: &CsysRole| matches!(r, CsysRole::Mounting | CsysRole::InProcess | CsysRole::WorkpieceSide { .. });
         let has_mount = self.frames.iter().any(|f| f.role == CsysRole::Mounting);
         // With no mount at all, NoMount lists the refused frames instead.
         if has_mount && let Some(r) = self.refused.iter().find(|r| used(&r.role)) {
-            return Err(MeshBodyError::RefusedFrame {
-                name: r.name.clone(),
-                why: r.said.clone(),
-            });
+            return Err(MeshBodyError::RefusedFrame { name: r.name.clone(), why: r.said.clone() });
         }
-        let mounts: Vec<&NamedFrame> = self
-            .frames
-            .iter()
-            .filter(|f| f.role == CsysRole::Mounting)
-            .collect();
+        let mounts: Vec<&NamedFrame> = self.frames.iter().filter(|f| f.role == CsysRole::Mounting).collect();
         let mcs = match mounts.as_slice() {
             [one] => one.frame,
-            [] => {
-                return Err(MeshBodyError::NoMount {
-                    found: self.found(),
-                });
-            }
-            many => {
-                return Err(MeshBodyError::TwoMounts(
-                    many.iter().map(|f| f.name.clone()).collect(),
-                ));
-            }
+            [] => return Err(MeshBodyError::NoMount { found: self.found() }),
+            many => return Err(MeshBodyError::TwoMounts(many.iter().map(|f| f.name.clone()).collect())),
         };
         let below = |f: &NamedFrame| {
             let local = mcs.relative(&f.frame);
             let z = local.origin()[2];
-            if z < 0.0 {
-                Ok(local)
-            } else {
-                Err(MeshBodyError::NotBelowMount {
-                    name: f.name.clone(),
-                    z,
-                })
-            }
+            if z < 0.0 { Ok(local) } else { Err(MeshBodyError::NotBelowMount { name: f.name.clone(), z }) }
         };
         let mut ports = Vec::new();
         let mut cips: Vec<(&str, Frame)> = Vec::new();
@@ -305,17 +242,9 @@ impl MeshBody {
         let cip = match cips.as_slice() {
             [] => None,
             [(_, one)] => Some(*one),
-            many => {
-                return Err(MeshBodyError::TwoCutPoints(
-                    many.iter().map(|(n, _)| (*n).to_owned()).collect(),
-                ));
-            }
+            many => return Err(MeshBodyError::TwoCutPoints(many.iter().map(|(n, _)| (*n).to_owned()).collect())),
         };
-        let facets = self
-            .tris
-            .iter()
-            .map(|t| t.map(|p| mcs.unmap_point(p)))
-            .collect();
+        let facets = self.tris.iter().map(|t| t.map(|p| mcs.unmap_point(p))).collect();
         Ok(MeshParts { ports, cip, facets })
     }
 
@@ -333,8 +262,7 @@ impl MeshBody {
     /// deviation in the clearance bands.
     pub fn lathe_geometry(&self) -> Result<(ComponentGeometry, LatheBody), MeshBodyError> {
         let parts = self.parts()?;
-        let geometry = ComponentGeometry::new(parts.ports, None, parts.cip)
-            .map_err(MeshBodyError::Geometry)?;
+        let geometry = ComponentGeometry::new(parts.ports, None, parts.cip).map_err(MeshBodyError::Geometry)?;
         let body = LatheBody::mesh(parts.facets)
             .and_then(|b| b.padded(self.deviation_mm))
             .map_err(MeshBodyError::Lathe)?;
@@ -345,11 +273,7 @@ impl MeshBody {
     fn found(&self) -> String {
         let mut said: Vec<String> = self.frames.iter().map(|f| f.name.clone()).collect();
         said.extend(self.refused.iter().map(|r| format!("refused {}", r.said)));
-        if said.is_empty() {
-            "it names no coordinate systems".into()
-        } else {
-            format!("it names {}", said.join(", "))
-        }
+        if said.is_empty() { "it names no coordinate systems".into() } else { format!("it names {}", said.join(", ")) }
     }
 }
 
@@ -357,18 +281,11 @@ impl MeshBody {
 /// the envelope bands, drawn as a stepped outline that only grows them,
 /// checked to enclose them, with its height 0 at the body's lowest point.
 fn spun_body(tris: &[Tri], pad: f64) -> Result<ComponentBody, MeshBodyError> {
-    let z0 = tris
-        .iter()
-        .flatten()
-        .map(|p| p[2])
-        .fold(f64::INFINITY, f64::min);
+    let z0 = tris.iter().flatten().map(|p| p[2]).fold(f64::INFINITY, f64::min);
     if !z0.is_finite() {
         return Err(MeshBodyError::File(MeshFileError::NoFacets));
     }
-    let lifted: Vec<Tri> = tris
-        .iter()
-        .map(|t| t.map(|p| [p[0], p[1], p[2] - z0]))
-        .collect();
+    let lifted: Vec<Tri> = tris.iter().map(|t| t.map(|p| [p[0], p[1], p[2] - z0])).collect();
     let env = HolderProfile::envelope(&lifted).map_err(MeshBodyError::Envelope)?;
     let grown = grown_bands(env.bands(), pad);
     let bands = outline_bands(&grown);
@@ -377,10 +294,7 @@ fn spun_body(tris: &[Tri], pad: f64) -> Result<ComponentBody, MeshBodyError> {
     // The safety net: every envelope band, grown by the pad outward and
     // at BOTH axial ends (so an internal shoulder grows along the axis
     // too), lies inside the drawn outline over its whole grown length.
-    if !grown
-        .iter()
-        .all(|b| covers(&drawn, b.above, b.above + b.len, b.r))
-    {
+    if !grown.iter().all(|b| covers(&drawn, b.above, b.above + b.len, b.r)) {
         return Err(MeshBodyError::Outline);
     }
     ComponentBody::new(profile.points().to_vec(), z0 - pad).map_err(MeshBodyError::Geometry)
@@ -391,13 +305,7 @@ fn spun_body(tris: &[Tri], pad: f64) -> Result<ComponentBody, MeshBodyError> {
 /// lowest grown band starts at 0 (the body's lowest point less the pad).
 /// A point within `pad` of the steel is inside one of these bands.
 fn grown_bands(env: &[HolderBand], pad: f64) -> Vec<HolderBand> {
-    env.iter()
-        .map(|x| HolderBand {
-            above: x.above,
-            len: x.len + 2.0 * pad,
-            r: x.r + pad,
-        })
-        .collect()
+    env.iter().map(|x| HolderBand { above: x.above, len: x.len + 2.0 * pad, r: x.r + pad }).collect()
 }
 
 /// The union of the `grown` bands as one stepped outline (each step at
@@ -409,10 +317,7 @@ fn outline_bands(grown: &[HolderBand]) -> Vec<HolderBand> {
     const EPS: f64 = 1e-12;
     let mut src: Vec<HolderBand> = grown.to_vec();
     src.sort_by(|a, b| a.above.total_cmp(&b.above));
-    let mut cuts: Vec<f64> = src
-        .iter()
-        .flat_map(|x| [x.above, x.above + x.len])
-        .collect();
+    let mut cuts: Vec<f64> = src.iter().flat_map(|x| [x.above, x.above + x.len]).collect();
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() <= EPS);
     // The running largest top of src[..=i]: every band before the first
@@ -436,11 +341,7 @@ fn outline_bands(grown: &[HolderBand]) -> Vec<HolderBand> {
             .filter(|x| x.above + x.len > lo + EPS)
             .map(|x| x.r)
             .fold(TIDY, f64::max);
-        b.push(HolderBand {
-            above: lo,
-            len: hi - lo,
-            r,
-        });
+        b.push(HolderBand { above: lo, len: hi - lo, r });
     }
     tidy(&mut b);
     let mut b = merge(b, OUTLINE_BANDS);
@@ -453,11 +354,7 @@ fn tidy(b: &mut Vec<HolderBand>) {
     while i + 1 < b.len() {
         let (x, y) = (b[i], b[i + 1]);
         if x.len < TIDY || y.len < TIDY || (x.r - y.r).abs() < TIDY {
-            b[i] = HolderBand {
-                above: x.above,
-                len: (y.above + y.len) - x.above,
-                r: x.r.max(y.r),
-            };
+            b[i] = HolderBand { above: x.above, len: (y.above + y.len) - x.above, r: x.r.max(y.r) };
             b.remove(i + 1);
             i = i.saturating_sub(1);
         } else {
@@ -470,10 +367,7 @@ fn tidy(b: &mut Vec<HolderBand>) {
 fn covers(drawn: &[HolderBand], lo: f64, hi: f64, r: f64) -> bool {
     const EPS: f64 = 1e-9;
     let mut at = lo;
-    for d in drawn
-        .iter()
-        .filter(|d| d.above < hi - EPS && d.above + d.len > lo + EPS)
-    {
+    for d in drawn.iter().filter(|d| d.above < hi - EPS && d.above + d.len > lo + EPS) {
         if d.above > at + EPS || d.r < r - EPS {
             return false;
         }

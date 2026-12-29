@@ -13,10 +13,7 @@ use crate::machining3d::Entry3D;
 
 /// Whether #9382 can change this operation's path.
 pub(super) fn applies(params: &OpParams) -> bool {
-    super::stamp_7498::applies(params)
-        && params
-            .links()
-            .is_some_and(|l| l.transition == Some(Entry3D::Ramp))
+    super::stamp_7498::applies(params) && params.links().is_some_and(|l| l.transition == Some(Entry3D::Ramp))
 }
 
 /// Write the #9382 salt into `h` where [`applies`] holds.
@@ -45,42 +42,21 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{
-        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-    };
+    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
     use crate::geometry::{Point3, cube};
     use crate::operation::{OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
     use crate::stock::StockShape;
+
 
     const TOOL: &str = "EM-1000-4FL";
 
     fn world() -> (flecs_ecs::prelude::World, History) {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(
-                    Point3::new(-30.0, -30.0, 0.0),
-                    Point3::new(30.0, 30.0, 20.0),
-                ),
-            ),
-        );
-        let stock = StockShape::Box {
-            dx: 90.0,
-            dy: 90.0,
-            dz: 20.0,
-        };
-        h.execute(
-            &world,
-            SetStock::new(&world, stock, Default::default()).expect("stock"),
-        );
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == TOOL)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
+        let stock = StockShape::Box { dx: 90.0, dy: 90.0, dz: 20.0 };
+        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         (world, h)
     }
@@ -104,38 +80,16 @@ mod tests {
         let (world, _) = world();
         let part = SrcRef::Entity("part".into());
         let stale = |p: &OpParams| {
-            let digest = || {
-                current_stamp(&world, TOOL, &part, p, "Op", None)
-                    .expect("digest")
-                    .0
-            };
+            let digest = || current_stamp(&world, TOOL, &part, p, "Op", None).expect("digest").0;
             before(digest) != digest()
         };
-        for kind in [
-            OpType::Pocket3D,
-            OpType::MultiAxisRough,
-            OpType::RotaryOffset,
-        ] {
-            assert!(
-                stale(&with(kind, Some(Entry3D::Ramp))),
-                "{kind:?}: its ramp started on the floor above"
-            );
-            for other in [
-                None,
-                Some(Entry3D::Plunge),
-                Some(Entry3D::Helix),
-                Some(Entry3D::Arc),
-            ] {
-                assert!(
-                    !stale(&with(kind, other)),
-                    "{kind:?}, {other:?}: had the margin, keeps its stamp"
-                );
+        for kind in [OpType::Pocket3D, OpType::MultiAxisRough, OpType::RotaryOffset] {
+            assert!(stale(&with(kind, Some(Entry3D::Ramp))), "{kind:?}: its ramp started on the floor above");
+            for other in [None, Some(Entry3D::Plunge), Some(Entry3D::Helix), Some(Entry3D::Arc)] {
+                assert!(!stale(&with(kind, other)), "{kind:?}, {other:?}: had the margin, keeps its stamp");
             }
         }
-        assert!(
-            !stale(&with(OpType::Pocket, Some(Entry3D::Ramp))),
-            "the 2D ladder keeps its stamp"
-        );
+        assert!(!stale(&with(OpType::Pocket, Some(Entry3D::Ramp))), "the 2D ladder keeps its stamp");
     }
 
     #[test]
@@ -143,30 +97,13 @@ mod tests {
         let (world, mut h) = world();
         let params = with(OpType::Pocket3D, Some(Entry3D::Ramp));
         before(|| {
-            h.execute(
-                &world,
-                CreateOperation::new(&world, "P1", TOOL, SrcRef::Entity("part".into()), params)
-                    .expect("create"),
-            );
-            h.execute(
-                &world,
-                GenerateOperation::new(&world, "P1").expect("generate"),
-            );
+            h.execute(&world, CreateOperation::new(&world, "P1", TOOL, SrcRef::Entity("part".into()), params).expect("create"));
+            h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
         });
         let e = crate::model::find_by_name(&world, "P1").expect("op entity");
-        assert_eq!(
-            status_of(&world, &e),
-            OpStatus::Stale,
-            "the older path is not current"
-        );
-        assert!(
-            crate::posting::post_setup_unwritten(&world).is_err(),
-            "a stale path must refuse to post"
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "P1").expect("regenerate"),
-        );
+        assert_eq!(status_of(&world, &e), OpStatus::Stale, "the older path is not current");
+        assert!(crate::posting::post_setup_unwritten(&world).is_err(), "a stale path must refuse to post");
+        h.execute(&world, GenerateOperation::new(&world, "P1").expect("regenerate"));
         assert_eq!(status_of(&world, &e), OpStatus::Ok);
     }
 }

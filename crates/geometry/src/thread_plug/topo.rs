@@ -77,8 +77,7 @@ pub(crate) fn is_closed(facets: &[Triangle]) -> bool {
 impl Topo {
     /// Weld and check the original facets; refuse an open input.
     pub(crate) fn index(facets: &[Triangle]) -> Result<Topo, PlugError> {
-        let (pos, tris) =
-            weld(facets).ok_or(PlugError::all(PlugCause::BadNumber("facet coordinate")))?;
+        let (pos, tris) = weld(facets).ok_or(PlugError::all(PlugCause::BadNumber("facet coordinate")))?;
         let edge = edges(&tris).ok_or(PlugError::all(PlugCause::InputNotClosed))?;
         if !closed(&edge) {
             return Err(PlugError::all(PlugCause::InputNotClosed));

@@ -6,12 +6,7 @@ use super::axis::Axis;
 
 /// The largest distance of a facet corner from the axis line.
 pub(super) fn part_rho(facets: &[Triangle], ax: &Axis) -> f64 {
-    facets
-        .iter()
-        .flat_map(|t| [t.a, t.b, t.c])
-        .map(|q| off_axis(ax, q))
-        .filter(|v| v.is_finite())
-        .fold(0.0, f64::max)
+    facets.iter().flat_map(|t| [t.a, t.b, t.c]).map(|q| off_axis(ax, q)).filter(|v| v.is_finite()).fold(0.0, f64::max)
 }
 
 fn off_axis(ax: &Axis, q: Point3) -> f64 {
@@ -34,11 +29,7 @@ pub(super) fn slerp(a: Point3, b: Point3, u: f64) -> Point3 {
         return a;
     }
     let (ka, kb) = (((1.0 - u) * t).sin() / t.sin(), (u * t).sin() / t.sin());
-    Point3::new(
-        a.x * ka + b.x * kb,
-        a.y * ka + b.y * kb,
-        a.z * ka + b.z * kb,
-    )
+    Point3::new(a.x * ka + b.x * kb, a.y * ka + b.y * kb, a.z * ka + b.z * kb)
 }
 
 pub(super) fn p3(a: [f64; 3]) -> Point3 {
@@ -46,11 +37,7 @@ pub(super) fn p3(a: [f64; 3]) -> Point3 {
 }
 
 pub(super) fn lerp(a: Point3, b: Point3, u: f64) -> Point3 {
-    Point3::new(
-        a.x + (b.x - a.x) * u,
-        a.y + (b.y - a.y) * u,
-        a.z + (b.z - a.z) * u,
-    )
+    Point3::new(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u)
 }
 
 pub(super) fn dist(a: Point3, b: Point3) -> f64 {

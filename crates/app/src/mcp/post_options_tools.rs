@@ -89,10 +89,7 @@ fn set_post_options(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         return Err("cannot pass post option fields together with \"follow\": true".into());
     }
     if follow.is_none() && !any_field && !has_script_arg {
-        return Err(
-            "give at least one post option field to change, or \"follow\": true with \"setup\""
-                .into(),
-        );
+        return Err("give at least one post option field to change, or \"follow\": true with \"setup\"".into());
     }
     let script_overrides = if let Some(patch) = match a.get("script_options") {
         Some(_) => {
@@ -101,8 +98,7 @@ fn set_post_options(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         }
         None => None,
     } {
-        let mut current =
-            setup_post_options::script_for_post(env.session.world(), target.as_deref(), &post);
+        let mut current = setup_post_options::script_for_post(env.session.world(), target.as_deref(), &post);
         for (k, val) in patch {
             match val {
                 Some(v) => {
@@ -174,10 +170,7 @@ fn opt_word<'a>(a: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>,
     }
 }
 
-fn apply_patch(
-    mut next: PostOptions,
-    a: &Map<String, Value>,
-) -> Result<(PostOptions, bool), String> {
+fn apply_patch(mut next: PostOptions, a: &Map<String, Value>) -> Result<(PostOptions, bool), String> {
     let mut any = false;
     if let Some(v) = opt_bool(a, "skip_stops")? {
         next.skip_stops = v;
@@ -206,20 +199,14 @@ fn apply_patch(
     if let Some(w) = opt_word(a, "between_setups")? {
         next.between_setups = BetweenSetups::from_word(w).ok_or_else(|| {
             let words: Vec<&str> = BetweenSetups::ALL.iter().map(|b| b.word()).collect();
-            format!(
-                "\"between_setups\" must be one of {}, not {w:?}",
-                words.join(", ")
-            )
+            format!("\"between_setups\" must be one of {}, not {w:?}", words.join(", "))
         })?;
         any = true;
     }
     if let Some(w) = opt_word(a, "wcs_rotation")? {
         next.wcs_rotation = WcsRotationOutput::from_word(w).ok_or_else(|| {
             let words: Vec<&str> = WcsRotationOutput::ALL.iter().map(|v| v.word()).collect();
-            format!(
-                "\"wcs_rotation\" must be one of {}, not {w:?}",
-                words.join(", ")
-            )
+            format!("\"wcs_rotation\" must be one of {}, not {w:?}", words.join(", "))
         })?;
         any = true;
     }
@@ -230,9 +217,7 @@ fn parse_threading(word: &str) -> Result<ThreadingOutput, String> {
     match word {
         "g32" => Ok(ThreadingOutput::G32Passes),
         "g76" => Ok(ThreadingOutput::G76Cycle),
-        other => Err(format!(
-            "\"threading\" must be \"g32\" or \"g76\", not {other:?}"
-        )),
+        other => Err(format!("\"threading\" must be \"g32\" or \"g76\", not {other:?}")),
     }
 }
 
@@ -241,9 +226,7 @@ fn parse_end_units(word: &str) -> Result<EndUnits, String> {
         "leave" => Ok(EndUnits::Leave),
         "inch" => Ok(EndUnits::Inch),
         "mm" => Ok(EndUnits::Millimeters),
-        other => Err(format!(
-            "\"end_units\" must be \"leave\", \"inch\" or \"mm\", not {other:?}"
-        )),
+        other => Err(format!("\"end_units\" must be \"leave\", \"inch\" or \"mm\", not {other:?}")),
     }
 }
 

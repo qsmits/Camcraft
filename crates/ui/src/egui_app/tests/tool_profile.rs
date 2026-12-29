@@ -46,23 +46,14 @@ fn drawn(state: &State) -> Option<Vec<SpunPoint>> {
 fn a_milling_tool_offers_the_profile_tab_and_a_turning_tool_does_not() {
     let mut harness = profile_tab();
     for label in ["Parametric", "Custom", "Apply profile", "Holder profile"] {
-        assert!(
-            harness.query_by_label(label).is_some(),
-            "{label} stands in the Profile tab"
-        );
+        assert!(harness.query_by_label(label).is_some(), "{label} stands in the Profile tab");
     }
-    assert!(
-        harness.query_by_label("Import body…").is_none(),
-        "the Body section is behind its tab"
-    );
+    assert!(harness.query_by_label("Import body…").is_none(), "the Body section is behind its tab");
     // A turning insert: no tabs, the Body section as before.
     harness.state_mut().state.tool_ui.kind = 6;
     harness.run();
     harness.run();
-    assert!(
-        harness.query_by_label("Profile").is_none(),
-        "turning tools are not spun profiles"
-    );
+    assert!(harness.query_by_label("Profile").is_none(), "turning tools are not spun profiles");
     assert!(harness.query_by_label("Import body…").is_some());
 }
 
@@ -70,30 +61,18 @@ fn a_milling_tool_offers_the_profile_tab_and_a_turning_tool_does_not() {
 fn parametric_follows_the_numbers_and_custom_keeps_hand_edits() {
     let mut harness = profile_tab();
     let d0 = harness.state().state.tool_ui.holder_d;
-    let r =
-        |h: &Harness<'static, ShellUi>| h.state().state.tool_profile_ui.points.get(1).map(|p| p.r);
-    assert_eq!(
-        r(&harness),
-        Some(d0 * 0.5),
-        "parametric: the holder cylinder"
-    );
+    let r = |h: &Harness<'static, ShellUi>| h.state().state.tool_profile_ui.points.get(1).map(|p| p.r);
+    assert_eq!(r(&harness), Some(d0 * 0.5), "parametric: the holder cylinder");
     harness.state_mut().state.tool_ui.holder_d = d0 + 10.0;
     harness.run();
-    assert_eq!(
-        r(&harness),
-        Some((d0 + 10.0) * 0.5),
-        "parametric redraws as the numbers change"
-    );
+    assert_eq!(r(&harness), Some((d0 + 10.0) * 0.5), "parametric redraws as the numbers change");
     harness.get_by_label("Custom").click();
     harness.run();
     harness.state_mut().state.tool_profile_ui.points[1].r = 30.0;
     harness.state_mut().state.tool_ui.holder_d = d0;
     harness.run();
     assert_eq!(r(&harness), Some(30.0), "custom keeps the hand edit");
-    assert!(
-        harness.state().state.pending.is_empty(),
-        "editing the draft is not a command"
-    );
+    assert!(harness.state().state.pending.is_empty(), "editing the draft is not a command");
     assert!(drawn(&harness.state().state).is_none());
 }
 
@@ -109,36 +88,14 @@ fn apply_profile_lands_one_command_and_undo_restores() {
     harness.run();
     harness.run();
     let landed = drawn(&harness.state().state).expect("the drawn holder landed");
-    assert_eq!(
-        landed[1].r,
-        25.0,
-        "status: {}",
-        harness.state().state.status
-    );
-    assert!(
-        harness.state().state.tool_profile_ui.custom,
-        "a landed profile re-edits as Custom"
-    );
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Undo);
+    assert_eq!(landed[1].r, 25.0, "status: {}", harness.state().state.status);
+    assert!(harness.state().state.tool_profile_ui.custom, "a landed profile re-edits as Custom");
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();
     harness.run();
-    assert!(
-        drawn(&harness.state().state).is_none(),
-        "one undo takes it off"
-    );
-    assert!(
-        !harness.state().state.tool_profile_ui.custom,
-        "and the draft is parametric again"
-    );
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Redo);
+    assert!(drawn(&harness.state().state).is_none(), "one undo takes it off");
+    assert!(!harness.state().state.tool_profile_ui.custom, "and the draft is parametric again");
+    harness.state_mut().state.pending.push_back(CommandKind::Redo);
     harness.run();
     assert!(drawn(&harness.state().state).is_some(), "redo puts it back");
     // Parametric + Apply is the way back: one command, undoable.
@@ -149,16 +106,9 @@ fn apply_profile_lands_one_command_and_undo_restores() {
     harness.run();
     harness.run();
     assert!(drawn(&harness.state().state).is_none(), "parametric again");
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Undo);
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();
-    assert!(
-        drawn(&harness.state().state).is_some(),
-        "undo restores the drawn holder"
-    );
+    assert!(drawn(&harness.state().state).is_some(), "undo restores the drawn holder");
 }
 
 #[test]
@@ -170,24 +120,12 @@ fn a_bad_outline_is_refused_by_name_live_and_at_apply() {
     harness.state_mut().state.tool_profile_ui.points[last].r = 5.0;
     harness.run();
     harness.run();
-    assert!(
-        harness
-            .query_all_by_label_contains("must end on the axis")
-            .next()
-            .is_some(),
-        "the live refusal names it"
-    );
+    assert!(harness.query_all_by_label_contains("must end on the axis").next().is_some(), "the live refusal names it");
     harness.get_by_label("Apply profile").click();
     harness.run();
     harness.run();
     assert!(drawn(&harness.state().state).is_none(), "nothing lands");
-    assert!(
-        harness
-            .query_all_by_label_contains("holder profile not set")
-            .next()
-            .is_some(),
-        "Apply refuses by name"
-    );
+    assert!(harness.query_all_by_label_contains("holder profile not set").next().is_some(), "Apply refuses by name");
 }
 
 #[test]
@@ -209,9 +147,7 @@ fn insert_and_remove_edit_the_table() {
 fn preview_reach(harness: &mut Harness<'static, ShellUi>) -> Option<f64> {
     let st = &mut harness.state_mut().state;
     match st.tool_body_preview()? {
-        Ok(b) => b
-            .profile()
-            .map(|p| p.bands().iter().fold(0.0f64, |m, q| m.max(q.r))),
+        Ok(b) => b.profile().map(|p| p.bands().iter().fold(0.0f64, |m, q| m.max(q.r))),
         Err(_) => None,
     }
 }
@@ -221,11 +157,7 @@ fn preview_reach(harness: &mut Harness<'static, ShellUi>) -> Option<f64> {
 #[test]
 fn the_to_scale_preview_follows_the_profile_without_the_body_tab() {
     let mut harness = profile_tab();
-    assert_eq!(
-        preview_reach(&mut harness),
-        None,
-        "no body yet: the plain cylinder"
-    );
+    assert_eq!(preview_reach(&mut harness), None, "no body yet: the plain cylinder");
     harness.get_by_label("Custom").click();
     harness.run();
     harness.state_mut().state.tool_profile_ui.points[1].r = 40.0;
@@ -234,29 +166,14 @@ fn the_to_scale_preview_follows_the_profile_without_the_body_tab() {
     harness.get_by_label("Apply profile").click();
     harness.run();
     harness.run();
-    assert!(
-        drawn(&harness.state().state).is_some(),
-        "status: {}",
-        harness.state().state.status
-    );
+    assert!(drawn(&harness.state().state).is_some(), "status: {}", harness.state().state.status);
     let reach = preview_reach(&mut harness).expect("the preview shows the drawn holder");
-    assert!(
-        (reach - 40.0).abs() < 1.0,
-        "the preview reaches r {reach}, the drawn holder r 40"
-    );
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Undo);
+    assert!((reach - 40.0).abs() < 1.0, "the preview reaches r {reach}, the drawn holder r 40");
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();
     harness.run();
     assert!(drawn(&harness.state().state).is_none());
-    assert_eq!(
-        preview_reach(&mut harness),
-        None,
-        "undo: the preview is the cylinder again"
-    );
+    assert_eq!(preview_reach(&mut harness), None, "undo: the preview is the cylinder again");
 }
 
 /// An Apply refusal retires once the outline is corrected and validates.
@@ -271,33 +188,19 @@ fn a_profile_refusal_retires_when_the_outline_validates() {
     harness.get_by_label("Apply profile").click();
     harness.run();
     harness.run();
-    assert!(
-        harness.state().state.error_for(ErrorScope::Tool).is_some(),
-        "Apply refused"
-    );
+    assert!(harness.state().state.error_for(ErrorScope::Tool).is_some(), "Apply refused");
     harness.state_mut().state.tool_profile_ui.points[last].r = 0.0;
     harness.run();
     harness.run();
-    assert!(
-        harness.state().state.error_for(ErrorScope::Tool).is_none(),
-        "the corrected outline retires it"
-    );
-    assert!(
-        harness
-            .query_all_by_label_contains("holder profile not set")
-            .next()
-            .is_none()
-    );
+    assert!(harness.state().state.error_for(ErrorScope::Tool).is_none(), "the corrected outline retires it");
+    assert!(harness.query_all_by_label_contains("holder profile not set").next().is_none());
 }
 
 #[test]
 fn profile_tab_states_conservative_envelope_and_half_profile_rules_and_dxf_workflow() {
     let mut harness = profile_tab();
     for label in ["Import DXF…", "Export DXF…", "Import STEP…"] {
-        assert!(
-            harness.query_by_label(label).is_some(),
-            "{label} sits on the Profile tab"
-        );
+        assert!(harness.query_by_label(label).is_some(), "{label} sits on the Profile tab");
     }
     assert!(
         harness
@@ -329,16 +232,11 @@ fn profile_tab_states_conservative_envelope_and_half_profile_rules_and_dxf_workf
     }
 
     // Import an ISO 13399 STEP box as an editable custom half-profile, export to DXF, re-import.
-    let step = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/tool_csys_box_iso13399.step");
-    let unaligned =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
+    let step = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/tool_csys_box_iso13399.step");
+    let unaligned = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
 
     // A STEP without clear CSYS axis refuses by name.
-    harness
-        .state_mut()
-        .state
-        .import_step_profile_from(&unaligned);
+    harness.state_mut().state.import_step_profile_from(&unaligned);
     harness.run();
     assert!(
         harness.state().state.error_for(ErrorScope::Tool).is_some(),
@@ -365,10 +263,7 @@ fn profile_tab_states_conservative_envelope_and_half_profile_rules_and_dxf_workf
     harness.run();
     let _ = std::fs::remove_file(&dxf_path);
     assert!(harness.state().state.tool_profile_ui.custom);
-    assert_eq!(
-        harness.state().state.tool_profile_ui.points.len(),
-        points_after_step.len()
-    );
+    assert_eq!(harness.state().state.tool_profile_ui.points.len(), points_after_step.len());
 }
 
 #[test]
@@ -377,8 +272,7 @@ fn body_tab_convert_to_profile_refuses_unaligned_step_and_converts_iso_aligned_s
     harness.get_by_label("Body").click();
     harness.run();
 
-    let unaligned =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
+    let unaligned = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
     harness.state_mut().state.import_tool_body_from(&unaligned);
     harness.run();
     assert!(harness.query_by_label("Convert to profile").is_some());
@@ -400,8 +294,7 @@ fn body_tab_convert_to_profile_refuses_unaligned_step_and_converts_iso_aligned_s
         harness.state().state.error_for(ErrorScope::Tool)
     );
 
-    let step = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/tool_csys_box_iso13399.step");
+    let step = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/tool_csys_box_iso13399.step");
     harness.state_mut().state.import_tool_body_from(&step);
     harness.run();
     harness.get_by_label("Convert to profile").click();
@@ -432,38 +325,18 @@ fn tool_profile_structure() {
         .find(|n| n.accesskit_node().label().as_deref() == Some("Tool shape: EM-0600-4FL"))
         .expect("the shape window");
     // #5960: the table heads are kit grid heads.
-    let head = |h: &str| {
-        win.query_all_by_label(h)
-            .next()
-            .unwrap_or_else(|| panic!("the {h:?} head"))
-            .rect()
-    };
+    let head = |h: &str| win.query_all_by_label(h).next().unwrap_or_else(|| panic!("the {h:?} head")).rect();
     let view_left = head("Height").min.x;
     let mut last_y = f32::MIN;
-    for label in [
-        "Holder profile",
-        "In use: the holder cylinder from the dimensions",
-        "Parametric",
-        "Apply profile",
-        "Import DXF…",
-    ] {
+    for label in ["Holder profile", "In use: the holder cylinder from the dimensions", "Parametric", "Apply profile", "Import DXF…"] {
         let r = win.get_by_label(label).rect();
-        assert!(
-            r.center().y > last_y,
-            "{label:?} must follow the row above it"
-        );
+        assert!(r.center().y > last_y, "{label:?} must follow the row above it");
         assert!(r.max.x < view_left, "{label:?} sits in the controls column");
         last_y = r.center().y;
     }
     for h in ["Height", "Radius", "Arc"] {
         let r = head(h);
-        assert!(
-            r.min.x >= view_left,
-            "the {h:?} header sits in the view column"
-        );
+        assert!(r.min.x >= view_left, "the {h:?} header sits in the view column");
     }
-    assert!(
-        win.query_all_by_label_contains("landed").next().is_none(),
-        "no \"landed\" jargon on the page"
-    );
+    assert!(win.query_all_by_label_contains("landed").next().is_none(), "no \"landed\" jargon on the page");
 }

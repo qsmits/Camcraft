@@ -39,30 +39,17 @@ fn is_tabbed(p: &ContourParams, z: f64) -> bool {
 /// The lead room of `band`, as `emit_band` reads it.
 pub(super) fn legal_of<'a>(band: &'a PreparedBand, p: &ContourParams) -> Legal<'a> {
     let inside = p.side == Side::Inside;
-    Legal {
-        region: band.room.as_ref().unwrap_or(&band.center),
-        inside,
-        air_left: Some(p.climb),
-    }
+    Legal { region: band.room.as_ref().unwrap_or(&band.center), inside, air_left: Some(p.climb) }
 }
 
 /// Each ring of `loops` seated as its tabbed levels walk it (`tab_clear::fit_loops`).
-pub(super) fn seated(
-    loops: &[Loop],
-    pick: Option<(usize, Point2)>,
-    p: &ContourParams,
-    legal: &Legal,
-) -> Vec<Ring> {
+pub(super) fn seated(loops: &[Loop], pick: Option<(usize, Point2)>, p: &ContourParams, legal: &Legal) -> Vec<Ring> {
     let mut scratch = Vec::new();
     loops
         .iter()
         .enumerate()
         .map(|(li, l)| {
-            let (pts, _) = super::tab_round::ring(
-                walked(l.points(), p.climb == legal.inside, legal.inside),
-                p,
-                legal,
-            );
+            let (pts, _) = super::tab_round::ring(walked(l.points(), p.climb == legal.inside, legal.inside), p, legal);
             let picked = pick.filter(|&(pi, _)| pi == li).map(|(_, q)| q);
             Ring::new(seat(pts, picked, true, false, p, legal, &mut scratch))
         })
@@ -71,15 +58,7 @@ pub(super) fn seated(
 
 /// The tabbed levels (`f64::to_bits`) each ring of `band` is cut at.
 fn tab_levels(band: &PreparedBand, lad: &Ladder, p: &ContourParams) -> Vec<Vec<u64>> {
-    (0..band.loops.len())
-        .map(|li| {
-            lad.ring(li)
-                .iter()
-                .filter(|&&z| is_tabbed(p, z))
-                .map(|z| z.to_bits())
-                .collect()
-        })
-        .collect()
+    (0..band.loops.len()).map(|li| lad.ring(li).iter().filter(|&&z| is_tabbed(p, z)).map(|z| z.to_bits()).collect()).collect()
 }
 
 /// The tab windows of every ring of a band (`tab_clear::fit_loops`), each
@@ -98,23 +77,17 @@ pub(super) fn band_fits(
     if !(band.below.is_empty() && band.above.is_empty() || fits.is_empty()) {
         let rings = seated(&band.loops, pick, p, legal);
         for (&li, fit) in fits.iter_mut() {
-            let (Some(ring), Some(lv)) = (rings.get(li), levels.get(li)) else {
-                continue;
-            };
+            let (Some(ring), Some(lv)) = (rings.get(li), levels.get(li)) else { continue };
             if !lv.is_empty() {
                 let picked = pick.is_some_and(|(pi, _)| pi == li);
                 // #8995: a ring that goes on below takes the windows it has there.
-                let (on, off): (Vec<&TabsBelow>, Vec<&TabsBelow>) =
-                    band.below.iter().partition(|t| t.goes_on(ring, p));
+                let (on, off): (Vec<&TabsBelow>, Vec<&TabsBelow>) = band.below.iter().partition(|t| t.goes_on(ring, p));
                 on.iter().for_each(|t| t.line_up(ring, fit, p));
-                let cores: Vec<Vec<Point2>> =
-                    off.iter().flat_map(|t| t.cores.iter().cloned()).collect();
+                let cores: Vec<Vec<Point2>> = off.iter().flat_map(|t| t.cores.iter().cloned()).collect();
                 if !cores.is_empty() {
                     keep_off(ring, fit, &cores, picked, p, legal);
                 }
-                super::tab_above::fit_under(band, lad.ring(li), ring, fit, picked, p, |z| {
-                    is_tabbed(p, z)
-                });
+                super::tab_above::fit_under(band, lad.ring(li), ring, fit, picked, p, |z| is_tabbed(p, z));
             }
         }
     }
@@ -154,8 +127,7 @@ impl TabsBelow {
         let n = ((ring.len / (p.tool_diameter * 0.25)).ceil() as usize).clamp(8, 20_000);
         let line = Lines::new(std::iter::once(&self.line), ON_CUT);
         let on = |q: Point2| line.any(q, |g| g <= ON_CUT);
-        ring.pts.iter().all(|&q| on(q))
-            && (0..n).all(|k| on(ring.at(k as f64 * ring.len / n as f64)))
+        ring.pts.iter().all(|&q| on(q)) && (0..n).all(|k| on(ring.at(k as f64 * ring.len / n as f64)))
     }
 
     /// Takes the windows of this ring out of the keeps of `ring`, which runs
@@ -165,19 +137,13 @@ impl TabsBelow {
         if fit.keeps.is_empty() {
             return;
         }
-        let (stands, cuts) = (
-            Lines::new(&self.stands, ON_CUT),
-            Lines::new(&self.cuts, ON_CUT),
-        );
+        let (stands, cuts) = (Lines::new(&self.stands, ON_CUT), Lines::new(&self.cuts, ON_CUT));
         let on = |g: f64| g <= ON_CUT;
         let forced = arcs_where(ring, ON_CUT, |q| stands.any(q, on) && !cuts.any(q, on));
         if forced.is_empty() {
             return;
         }
-        let ws: Vec<(f64, f64)> = windows(ring, &fit.keeps)
-            .into_iter()
-            .chain(forced)
-            .collect();
+        let ws: Vec<(f64, f64)> = windows(ring, &fit.keeps).into_iter().chain(forced).collect();
         let keeps = ring.keeps_from_windows(&ws);
         if keeps.is_empty() {
             *fit = held(p, "the tabs of this loop and of the band below on the same wall leave no cut between them".into());
@@ -199,25 +165,12 @@ fn band_tabs(pl: &Planned, p: &ContourParams) -> Vec<TabsBelow> {
     let r = p.tool_diameter * 0.5;
     let mut out = Vec::new();
     for (li, ring) in rings.iter().enumerate() {
-        let Some(fit) = fits
-            .get(&li)
-            .filter(|_| levels.get(li).is_some_and(|v| !v.is_empty()))
-        else {
-            continue;
-        };
+        let Some(fit) = fits.get(&li).filter(|_| levels.get(li).is_some_and(|v| !v.is_empty())) else { continue };
         let ws = windows(ring, &fit.keeps);
         let arcs = |ks: &[(f64, f64)], cut: f64| -> Vec<Vec<Point2>> {
-            ks.iter()
-                .filter(|&&(a, b)| b - a > 2.0 * cut)
-                .map(|&(a, b)| ring.arc_between(a + cut, b - cut))
-                .collect()
+            ks.iter().filter(|&&(a, b)| b - a > 2.0 * cut).map(|&(a, b)| ring.arc_between(a + cut, b - cut)).collect()
         };
-        out.push(TabsBelow {
-            line: ring.arc_between(0.0, ring.len),
-            cuts: arcs(&fit.keeps, 0.0),
-            stands: arcs(&ws, 0.0),
-            cores: arcs(&ws, r),
-        });
+        out.push(TabsBelow { line: ring.arc_between(0.0, ring.len), cuts: arcs(&fit.keeps, 0.0), stands: arcs(&ws, 0.0), cores: arcs(&ws, r) });
     }
     out
 }
@@ -258,27 +211,12 @@ impl<'a> Lines<'a> {
     pub(super) fn new(lines: impl IntoIterator<Item = &'a Vec<Point2>>, reach: f64) -> Self {
         // Two pieces share the vertex between them: no segment is lost.
         let pieces = |l: &'a Vec<Point2>| {
-            (0..l.len().saturating_sub(1).max(1))
-                .step_by(PIECE)
-                .filter_map(move |i| l.get(i..(i + PIECE + 1).min(l.len())))
+            (0..l.len().saturating_sub(1).max(1)).step_by(PIECE).filter_map(move |i| l.get(i..(i + PIECE + 1).min(l.len())))
         };
         let grown = |l: &'a [Point2]| {
-            let b = l.iter().fold(
-                [
-                    f64::INFINITY,
-                    f64::INFINITY,
-                    f64::NEG_INFINITY,
-                    f64::NEG_INFINITY,
-                ],
-                |b, q| {
-                    [
-                        b[0].min(q.x - reach),
-                        b[1].min(q.y - reach),
-                        b[2].max(q.x + reach),
-                        b[3].max(q.y + reach),
-                    ]
-                },
-            );
+            let b = l.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, q| {
+                [b[0].min(q.x - reach), b[1].min(q.y - reach), b[2].max(q.x + reach), b[3].max(q.y + reach)]
+            });
             (l, b)
         };
         Self(lines.into_iter().flat_map(pieces).map(grown).collect())
@@ -286,9 +224,7 @@ impl<'a> Lines<'a> {
 
     /// True when the distance from `q` to a piece whose box holds it is `ok`.
     pub(super) fn any(&self, q: Point2, ok: impl Fn(f64) -> bool) -> bool {
-        self.0.iter().any(|(l, b)| {
-            !(q.x < b[0] || q.x > b[2] || q.y < b[1] || q.y > b[3]) && ok(poly_dist(&[q], l))
-        })
+        self.0.iter().any(|(l, b)| !(q.x < b[0] || q.x > b[2] || q.y < b[1] || q.y > b[3]) && ok(poly_dist(&[q], l)))
     }
 }
 
@@ -322,31 +258,13 @@ pub(super) fn arcs_where(ring: &Ring, more: f64, hit: impl Fn(Point2) -> bool) -
 /// core, grown until none does. A ring that keeps nothing, or that never
 /// keeps off, stands whole under the tab top with a `tabs:` note; a picked
 /// start that falls in a window is named.
-fn keep_off(
-    ring: &Ring,
-    fit: &mut TabFit,
-    cores: &[Vec<Point2>],
-    picked: bool,
-    p: &ContourParams,
-    legal: &Legal,
-) {
+fn keep_off(ring: &Ring, fit: &mut TabFit, cores: &[Vec<Point2>], picked: bool, p: &ContourParams, legal: &Legal) {
     keep_off_in(ring, fit, cores, picked, p, legal, ROUNDS);
 }
 
-fn keep_off_in(
-    ring: &Ring,
-    fit: &mut TabFit,
-    cores: &[Vec<Point2>],
-    picked: bool,
-    p: &ContourParams,
-    legal: &Legal,
-    rounds: usize,
-) {
+fn keep_off_in(ring: &Ring, fit: &mut TabFit, cores: &[Vec<Point2>], picked: bool, p: &ContourParams, legal: &Legal, rounds: usize) {
     let d = p.tool_diameter;
-    if fit.keeps.is_empty()
-        || !(ring.len > 0.0 && ring.len.is_finite())
-        || !(d > 0.0 && d.is_finite())
-    {
+    if fit.keeps.is_empty() || !(ring.len > 0.0 && ring.len.is_finite()) || !(d > 0.0 && d.is_finite()) {
         return;
     }
     let own = windows(ring, &fit.keeps);
@@ -355,28 +273,14 @@ fn keep_off_in(
     for _ in 0..rounds {
         let forced = near_cores(ring, cores, reach);
         let ws: Vec<(f64, f64)> = own.iter().chain(&forced).copied().collect();
-        let keeps = if forced.is_empty() {
-            fit.keeps.clone()
-        } else {
-            ring.keeps_from_windows(&ws)
-        };
+        let keeps = if forced.is_empty() { fit.keeps.clone() } else { ring.keeps_from_windows(&ws) };
         let Some(gap) = nearest(ring, &keeps, cores, p, legal) else {
-            *fit = held(
-                p,
-                "every cut of this loop at the tabbed levels runs into the tab of the band below"
-                    .into(),
-            );
+            *fit = held(p, "every cut of this loop at the tabbed levels runs into the tab of the band below".into());
             return;
         };
         if gap.0 >= d - SLACK {
-            if picked
-                && fit.keeps.first().is_some_and(|&k| at_seat(ring, k))
-                && keeps.first().is_some_and(|&k| !at_seat(ring, k))
-            {
-                let (a, b) = (
-                    ring.at(0.0),
-                    keeps.first().map_or(ring.at(0.0), |k| ring.at(k.0)),
-                );
+            if picked && fit.keeps.first().is_some_and(|&k| at_seat(ring, k)) && keeps.first().is_some_and(|&k| !at_seat(ring, k)) {
+                let (a, b) = (ring.at(0.0), keeps.first().map_or(ring.at(0.0), |k| ring.at(k.0)));
                 fit.notes.push(format!(
                     "tabs: the start point ({:.3}, {:.3}) is beside a tab of the band below; the tabbed levels \
                      start at ({:.3}, {:.3}) instead, so that tab keeps its height",
@@ -389,28 +293,14 @@ fn keep_off_in(
         worst = Some(gap.1);
         reach += (d - gap.0).max(d * 0.01);
     }
-    let at = worst
-        .map(|q| format!(" near ({:.3}, {:.3})", q.x, q.y))
-        .unwrap_or_default();
-    *fit = held(
-        p,
-        format!("this loop's cuts cannot keep a tool diameter off the tab of the band below{at}"),
-    );
+    let at = worst.map(|q| format!(" near ({:.3}, {:.3})", q.x, q.y)).unwrap_or_default();
+    *fit = held(p, format!("this loop's cuts cannot keep a tool diameter off the tab of the band below{at}"));
 }
 
 /// The nearest approach of the cuts of `keeps` (lead-in, walk, lead-out)
 /// to a core, and where; `None` when no keep cuts anything.
-fn nearest(
-    ring: &Ring,
-    keeps: &[(f64, f64)],
-    cores: &[Vec<Point2>],
-    p: &ContourParams,
-    legal: &Legal,
-) -> Option<(f64, Point2)> {
-    let cuts: Vec<Cut> = tab_cuts(ring, keeps, p, legal)
-        .into_iter()
-        .map(|(_, c)| c)
-        .collect();
+fn nearest(ring: &Ring, keeps: &[(f64, f64)], cores: &[Vec<Point2>], p: &ContourParams, legal: &Legal) -> Option<(f64, Point2)> {
+    let cuts: Vec<Cut> = tab_cuts(ring, keeps, p, legal).into_iter().map(|(_, c)| c).collect();
     if cuts.is_empty() {
         return None;
     }

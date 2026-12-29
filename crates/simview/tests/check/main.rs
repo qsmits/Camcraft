@@ -39,9 +39,9 @@ mod window_contrast;
 #[cfg(feature = "window")]
 mod window_look;
 #[cfg(feature = "window")]
-mod window_machine;
-#[cfg(feature = "window")]
 mod window_playback;
+#[cfg(feature = "window")]
+mod window_machine;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -58,10 +58,7 @@ pub fn at(rel: &str) -> String {
 
 /// The test machine with a part tree, strokes and a spindle body.
 pub fn tree_mch() -> String {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/vmc-tree.mch")
-        .to_string_lossy()
-        .into_owned()
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vmc-tree.mch").to_string_lossy().into_owned()
 }
 
 /// Write `body` to a temporary file named for this process and `name`.
@@ -73,20 +70,12 @@ pub fn tmp(name: &str, body: &str) -> String {
 
 /// Run `camcraft-sim check` with `args`.
 pub fn check(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_camcraft-sim"))
-        .arg("check")
-        .args(args)
-        .output()
-        .expect("spawn")
+    Command::new(env!("CARGO_BIN_EXE_camcraft-sim")).arg("check").args(args).output().expect("spawn")
 }
 
 /// The stdout and stderr of `o`, for a failure message.
 pub fn text(o: &Output) -> String {
-    format!(
-        "{}{}",
-        String::from_utf8_lossy(&o.stdout),
-        String::from_utf8_lossy(&o.stderr)
-    )
+    format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
 }
 
 /// A fanuc-style 3-axis program: one 10 mm tool cuts a 2 mm slot

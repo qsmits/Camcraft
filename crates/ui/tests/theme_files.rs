@@ -35,10 +35,10 @@ mod kit_themes;
 mod line_inks;
 #[path = "theme_files/tool_inks.rs"]
 mod tool_inks;
-#[path = "theme_files/verdict_inks.rs"]
-mod verdict_inks;
 #[path = "theme_files/viewport_inks.rs"]
 mod viewport_inks;
+#[path = "theme_files/verdict_inks.rs"]
+mod verdict_inks;
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("camcraft_ui_theme_{tag}_{}", std::process::id()));
@@ -67,14 +67,8 @@ fn the_shipped_example_parses() {
     assert_eq!(theme.notes.len(), 1, "{:?}", theme.notes);
     assert!(theme.notes[0].contains("field_active"), "{:?}", theme.notes);
     assert_eq!(theme.tokens.accent, Color32::from_rgb(0x2A, 0x7F, 0x79));
-    assert_eq!(
-        theme.tokens.accent_hover,
-        Color32::from_rgb(0x3C, 0xA0, 0x99)
-    );
-    assert_eq!(
-        theme.tokens.selection_stroke, theme.tokens.accent_hover,
-        "the ride law, spelled to match"
-    );
+    assert_eq!(theme.tokens.accent_hover, Color32::from_rgb(0x3C, 0xA0, 0x99));
+    assert_eq!(theme.tokens.selection_stroke, theme.tokens.accent_hover, "the ride law, spelled to match");
     // The one derived state: dark's field_active step translated onto
     // teal. In linear light the dark step is (r -2.5%, g -12.9%,
     // b -35.0%) off the accent; teal's blue is already below that
@@ -83,10 +77,7 @@ fn the_shipped_example_parses() {
     // arithmetic is a changed test, never a silent restyle. #655: the
     // dark base is SolidCraft's, whose pressed fill is its soft accent,
     // so the step (and the pin) is #0D2E00.
-    assert_eq!(
-        theme.tokens.field_active,
-        Color32::from_rgb(0x0D, 0x2E, 0x00)
-    );
+    assert_eq!(theme.tokens.field_active, Color32::from_rgb(0x0D, 0x2E, 0x00));
     assert_eq!(theme.tokens.radius_widget, 3);
     assert_eq!(theme.tokens.glyph_px, 22.0);
     // Untouched fields keep the dark column's numbers.
@@ -176,10 +167,7 @@ fn colours_override_by_name() {
     )
     .expect("three overrides must parse");
     assert_eq!(t.tokens.ink, Color32::from_rgb(0x10, 0x11, 0x12));
-    assert_eq!(
-        t.tokens.well,
-        Color32::from_rgba_unmultiplied(0x0A, 0x0B, 0x0C, 0xFF)
-    );
+    assert_eq!(t.tokens.well, Color32::from_rgba_unmultiplied(0x0A, 0x0B, 0x0C, 0xFF));
     assert_eq!(t.tokens.accent_hover, Color32::from_rgb(0xAA, 0xBB, 0xCC));
     assert_eq!(t.tokens.accent, Tokens::DARK.accent, "untouched stays dark");
 }
@@ -193,16 +181,8 @@ fn unknown_keys_report_unknown_tokens_refuse() {
         "odd",
     )
     .expect("unknown keys only report");
-    assert!(
-        t.notes.iter().any(|n| n.contains("\"extra\"")),
-        "{:?}",
-        t.notes
-    );
-    assert!(
-        t.notes.iter().any(|n| n.contains("\"colourist\"")),
-        "{:?}",
-        t.notes
-    );
+    assert!(t.notes.iter().any(|n| n.contains("\"extra\"")), "{:?}", t.notes);
+    assert!(t.notes.iter().any(|n| n.contains("\"colourist\"")), "{:?}", t.notes);
     let err = tf::parse_text(
         r##"{"format":"camcraft-theme/1","descriptor":{"name":"Bad"},"base":"dark","colors":{"hover":"#FFF"}}"##,
         "bad",
@@ -249,18 +229,9 @@ fn the_refusal_battery() {
         ("not json at all", "not valid JSON"),
         ("[]", "one JSON object"),
         (r#"{"format":"camcraft-theme/2"}"#, "refused whole"),
-        (
-            r#"{"descriptor":{"name":"x"},"base":"dark"}"#,
-            "missing \"format\"",
-        ),
-        (
-            r#"{"format":"camcraft-theme/1","base":"dark"}"#,
-            "missing \"descriptor\"",
-        ),
-        (
-            r#"{"format":"camcraft-theme/1","descriptor":{},"base":"dark"}"#,
-            "name is required",
-        ),
+        (r#"{"descriptor":{"name":"x"},"base":"dark"}"#, "missing \"format\""),
+        (r#"{"format":"camcraft-theme/1","base":"dark"}"#, "missing \"descriptor\""),
+        (r#"{"format":"camcraft-theme/1","descriptor":{},"base":"dark"}"#, "name is required"),
         (
             r#"{"format":"camcraft-theme/1","descriptor":{"name":"n"},"base":"solarpunk"}"#,
             "unknown theme base",
@@ -339,11 +310,7 @@ fn a_light_base_is_a_real_starting_point() {
 #[test]
 fn the_byte_budget_refuses_before_reading_everything() {
     let dir = tmp_dir("budget");
-    let path = write(
-        &dir,
-        "fat.json",
-        &format!(r#"{{"pad":"{}"}}"#, " ".repeat(300 * 1024)),
-    );
+    let path = write(&dir, "fat.json", &format!(r#"{{"pad":"{}"}}"#, " ".repeat(300 * 1024)));
     let err = tf::load(&path).expect_err("a fat file is not a theme");
     assert!(err.contains("budget"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -359,22 +326,14 @@ fn discovery_lists_sorted_and_says_what_it_skipped() {
     let (paths, notes) = tf::discover(&dir);
     let names: Vec<String> = paths
         .iter()
-        .map(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or_default()
-                .to_string()
-        })
+        .map(|p| p.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string())
         .collect();
     assert_eq!(names, vec!["alpha.json", "sub.json", "zeta.json"]);
     assert!(notes.is_empty(), "{notes:?}");
     // A listed file may still refuse at load time - naming, never panicking.
     assert!(tf::load(&paths[0]).is_err());
     let (paths, notes) = tf::discover(&dir.join("no-such-dir"));
-    assert!(
-        paths.is_empty() && notes.is_empty(),
-        "a missing dir is a normal state"
-    );
+    assert!(paths.is_empty() && notes.is_empty(), "a missing dir is a normal state");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -389,10 +348,7 @@ fn the_cache_holds_one_parse_per_unchanged_file() {
     let mut cache = tf::Cache::new();
     let first = cache.get(&path);
     let again = cache.get(&path);
-    assert!(
-        Arc::ptr_eq(&first, &again),
-        "an unchanged file must not re-parse"
-    );
+    assert!(Arc::ptr_eq(&first, &again), "an unchanged file must not re-parse");
     let gone = dir.join("vanished.json");
     let miss = cache.get(&gone);
     assert!(miss.is_err(), "a vanished file refuses by name");
@@ -406,34 +362,16 @@ fn a_theme_file_with_the_retired_op_tab_keys_still_loads() {
     let retired = r#""op_tab_h":30,"op_tab_pad_x":8,"op_tab_gap":2,"op_tab_bottom_gap":5,
             "op_tab_icon_px":14,"op_tab_icon_gap":4,"op_tab_radius":6,"font_op_tab":13"#;
     let file = |geometry: &str| {
-        format!(
-            r#"{{"format":"camcraft-theme/1","descriptor":{{"name":"OldTabs"}},"base":"dark","geometry":{{{geometry}}}}}"#
-        )
+        format!(r#"{{"format":"camcraft-theme/1","descriptor":{{"name":"OldTabs"}},"base":"dark","geometry":{{{geometry}}}}}"#)
     };
     let parsed = tf::parse_text(&file(&format!(r#"{retired},"menu_width":240"#)), "old-tabs")
         .expect("the retired op_tab keys are accepted");
-    assert_eq!(
-        parsed.tokens.menu_width, 240.0,
-        "a live key beside the retired keys still lands"
-    );
-    assert_eq!(
-        parsed.notes.len(),
-        8,
-        "one note for each retired key: {:?}",
-        parsed.notes
-    );
-    assert!(
-        parsed.notes.iter().all(|n| n.contains("retired")),
-        "{:?}",
-        parsed.notes
-    );
+    assert_eq!(parsed.tokens.menu_width, 240.0, "a live key beside the retired keys still lands");
+    assert_eq!(parsed.notes.len(), 8, "one note for each retired key: {:?}", parsed.notes);
+    assert!(parsed.notes.iter().all(|n| n.contains("retired")), "{:?}", parsed.notes);
     let mut expect = Tokens::DARK;
     expect.menu_width = 240.0;
     assert!(parsed.tokens == expect, "retired keys change no token");
-    let why = tf::parse_text(&file(r#""op_tab_hh":30"#), "near-miss")
-        .expect_err("a near miss is still refused");
-    assert!(
-        why.contains("op_tab_hh"),
-        "the refusal names the key: {why}"
-    );
+    let why = tf::parse_text(&file(r#""op_tab_hh":30"#), "near-miss").expect_err("a near miss is still refused");
+    assert!(why.contains("op_tab_hh"), "the refusal names the key: {why}");
 }

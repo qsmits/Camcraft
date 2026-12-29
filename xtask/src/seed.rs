@@ -25,9 +25,7 @@ const LOCKS: [&str; 2] = [".cargo-lock", ".cargo-build-lock"];
 /// The names of the packages that have no `source` in `cargo metadata` (workspace members and path
 /// dependencies). Their sources differ between checkouts, so their units are never copied.
 pub fn local_packages(metadata: &Json) -> Vec<String> {
-    let Some(packages) = metadata.get("packages") else {
-        return Vec::new();
-    };
+    let Some(packages) = metadata.get("packages") else { return Vec::new() };
     packages
         .items()
         .iter()
@@ -52,9 +50,7 @@ pub fn is_local(entry: &str, local: &[String]) -> bool {
 /// Counts legacy fingerprints and the units in `build/<package>/<hash>/fingerprint`.
 fn units(checkout: &Path) -> usize {
     let debug = checkout.join("target").join("debug");
-    let legacy = fs::read_dir(debug.join(".fingerprint"))
-        .map(|d| d.count())
-        .unwrap_or(0);
+    let legacy = fs::read_dir(debug.join(".fingerprint")).map(|d| d.count()).unwrap_or(0);
     let nested = fs::read_dir(debug.join("build"))
         .into_iter()
         .flatten()
@@ -74,12 +70,7 @@ pub(crate) fn lock(dir: &Path, create: bool) -> Result<Option<Vec<File>>, String
         if !create && !path.is_file() {
             continue;
         }
-        let file = File::options()
-            .read(true)
-            .write(true)
-            .create(create)
-            .truncate(false)
-            .open(&path);
+        let file = File::options().read(true).write(true).create(create).truncate(false).open(&path);
         let file = file.map_err(|e| format!("open {}: {e}", path.display()))?;
         match file.try_lock() {
             Ok(()) => held.push(file),
@@ -112,15 +103,9 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
         }
     } else if meta.is_file() {
         fs::copy(from, to).map_err(|e| format!("copy {}: {e}", from.display()))?;
-        let modified = meta
-            .modified()
-            .map_err(|e| format!("mtime {}: {e}", from.display()))?;
-        let file = File::options()
-            .write(true)
-            .open(to)
-            .map_err(|e| format!("open {}: {e}", to.display()))?;
-        file.set_modified(modified)
-            .map_err(|e| format!("mtime {}: {e}", to.display()))?;
+        let modified = meta.modified().map_err(|e| format!("mtime {}: {e}", from.display()))?;
+        let file = File::options().write(true).open(to).map_err(|e| format!("open {}: {e}", to.display()))?;
+        file.set_modified(modified).map_err(|e| format!("mtime {}: {e}", to.display()))?;
     }
     Ok(())
 }
@@ -142,9 +127,7 @@ fn has_built_local_crates(dest: &Path, local: &[String]) -> bool {
         return false;
     }
     PARTS.iter().any(|&part| {
-        let Ok(list) = fs::read_dir(dest.join(part)) else {
-            return false;
-        };
+        let Ok(list) = fs::read_dir(dest.join(part)) else { return false };
         list.filter_map(Result::ok).any(|item| {
             let name = item.file_name().to_string_lossy().into_owned();
             !name.starts_with(".seed-") && is_local(&name, &others)
@@ -153,19 +136,13 @@ fn has_built_local_crates(dest: &Path, local: &[String]) -> bool {
 }
 
 /// Copies the units of the checkout in `sources` with the most units into `dest_root/target/debug`. `Ok(None)` when the worktree was seeded before; `Ok(Some(note))` says what was seeded or why not.
-pub fn seed(
-    dest_root: &Path,
-    sources: &[PathBuf],
-    local: &[String],
-) -> Result<Option<String>, String> {
+pub fn seed(dest_root: &Path, sources: &[PathBuf], local: &[String]) -> Result<Option<String>, String> {
     let dest = dest_root.join("target").join("debug");
     if dest.join(MARKER).exists() {
         return Ok(None);
     }
     if has_built_local_crates(&dest, local) {
-        return Ok(Some(
-            "target seed: this worktree has built local crates; not seeded".into(),
-        ));
+        return Ok(Some("target seed: this worktree has built local crates; not seeded".into()));
     }
     let me = fs::canonicalize(dest_root).unwrap_or_else(|_| dest_root.to_path_buf());
     let mut found: Vec<(usize, &PathBuf)> = sources
@@ -175,52 +152,35 @@ pub fn seed(
         .filter(|(n, _)| *n > 0)
         .collect();
     if found.is_empty() {
-        return Ok(Some(
-            "target seed: no other checkout has built units; this worktree builds them".into(),
-        ));
+        return Ok(Some("target seed: no other checkout has built units; this worktree builds them".into()));
     }
     found.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
     fs::create_dir_all(&dest).map_err(|e| format!("create {}: {e}", dest.display()))?;
     let Some(_mine) = lock(&dest, true)? else {
-        return Ok(Some(
-            "target seed: a build runs in this worktree; not seeded".into(),
-        ));
+        return Ok(Some("target seed: a build runs in this worktree; not seeded".into()));
     };
     // The checkout with the most units first; one where a build runs now is passed over.
     for (_, source) in found {
         let src = source.join("target").join("debug");
-        let Some(_theirs) = lock(&src, false)? else {
-            continue;
-        };
+        let Some(_theirs) = lock(&src, false)? else { continue };
         let t0 = std::time::Instant::now();
         let copied = copy_units(&src, &dest, local)?;
         let secs = t0.elapsed().as_secs();
-        let note = format!(
-            "target seed: seeded {copied} unit entries from {} in {secs}s",
-            source.display()
-        );
-        fs::write(dest.join(MARKER), format!("{note}\n"))
-            .map_err(|e| format!("write {MARKER}: {e}"))?;
+        let note = format!("target seed: seeded {copied} unit entries from {} in {secs}s", source.display());
+        fs::write(dest.join(MARKER), format!("{note}\n")).map_err(|e| format!("write {MARKER}: {e}"))?;
         return Ok(Some(note));
     }
-    Ok(Some(
-        "target seed: a build runs in each other checkout; not seeded this time".into(),
-    ))
+    Ok(Some("target seed: a build runs in each other checkout; not seeded this time".into()))
 }
 
 /// Copies each unit entry of `src` that is not of a local package into `dest`; the number copied. The
 /// entries of one part are copied on several threads; a part starts when the part before it is complete.
 fn copy_units(src: &Path, dest: &Path, local: &[String]) -> Result<usize, String> {
-    let workers = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(2)
-        .clamp(1, 16);
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 16);
     let mut copied = 0usize;
     for part in PARTS {
         let (from, to) = (src.join(part), dest.join(part));
-        let Ok(list) = fs::read_dir(&from) else {
-            continue;
-        };
+        let Ok(list) = fs::read_dir(&from) else { continue };
         fs::create_dir_all(&to).map_err(|e| format!("create {}: {e}", to.display()))?;
         let mut names = Vec::new();
         for item in list {
@@ -234,23 +194,14 @@ fn copy_units(src: &Path, dest: &Path, local: &[String]) -> Result<usize, String
         let results: Vec<Result<(), String>> = std::thread::scope(|s| {
             let jobs: Vec<_> = (0..workers)
                 .map(|_| {
-                    s.spawn(|| {
-                        loop {
-                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some(name) = names.get(i) else {
-                                return Ok(());
-                            };
-                            copy_unit(&from.join(name), &to, name)?;
-                        }
+                    s.spawn(|| loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(name) = names.get(i) else { return Ok(()) };
+                        copy_unit(&from.join(name), &to, name)?;
                     })
                 })
                 .collect();
-            jobs.into_iter()
-                .map(|j| {
-                    j.join()
-                        .unwrap_or_else(|_| Err("a copy thread stopped".into()))
-                })
-                .collect()
+            jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| Err("a copy thread stopped".into()))).collect()
         });
         results.into_iter().collect::<Result<Vec<()>, String>>()?;
         copied += names.len();
@@ -281,13 +232,10 @@ fn copy_unit(from: &Path, to: &Path, name: &str) -> Result<(), String> {
 /// True when `path` is a package directory of the nested layout: a directory whose children are all
 /// unit-hash directories (`.seed-` debris ignored; an empty directory counts as one, and copies nothing).
 fn is_package_dir(path: &Path) -> bool {
-    let Ok(list) = fs::read_dir(path) else {
-        return false;
-    };
+    let Ok(list) = fs::read_dir(path) else { return false };
     list.filter_map(Result::ok).all(|item| {
         let name = item.file_name().to_string_lossy().into_owned();
-        name.starts_with(".seed-")
-            || (is_unit_hash(&name) && item.file_type().is_ok_and(|t| t.is_dir()))
+        name.starts_with(".seed-") || (is_unit_hash(&name) && item.file_type().is_ok_and(|t| t.is_dir()))
     })
 }
 
@@ -326,10 +274,7 @@ fn copy_package_units(from: &Path, to: &Path, name: &str) -> Result<(), String> 
 /// The checkouts of this repository (`git worktree list`): the main checkout and its worktrees.
 fn checkouts(root: &Path) -> Vec<PathBuf> {
     let list = crate::exec::git(root, &["worktree", "list", "--porcelain"]).unwrap_or_default();
-    list.lines()
-        .filter_map(|l| l.strip_prefix("worktree "))
-        .map(PathBuf::from)
-        .collect()
+    list.lines().filter_map(|l| l.strip_prefix("worktree ")).map(PathBuf::from).collect()
 }
 
 /// Seeds the gate's worktree before its first cargo step. Never fails the gate: a problem is a note.
@@ -341,10 +286,7 @@ pub fn before_gate(root: &Path, dry: bool) {
     if root.join("target").join("debug").join(MARKER).exists() {
         return;
     }
-    let out = Command::new(crate::exec::cargo())
-        .args(["metadata", "--format-version", "1"])
-        .current_dir(root)
-        .output();
+    let out = Command::new(crate::exec::cargo()).args(["metadata", "--format-version", "1"]).current_dir(root).output();
     let metadata = match out {
         Ok(o) if o.status.success() => crate::json::parse(&String::from_utf8_lossy(&o.stdout)),
         _ => None,

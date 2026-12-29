@@ -13,15 +13,13 @@ use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, pocket3d, pocket3d_o
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![
-        Loop::new(vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ])
-        .unwrap(),
+    Region::new(vec![Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
     ])
+    .unwrap()])
     .unwrap()
 }
 
@@ -35,10 +33,7 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
         )
     };
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
+        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6));
@@ -130,9 +125,7 @@ fn fans(t: &Toolpath) -> Vec<Vec<Point3>> {
         out.push(run);
     }
     let closed = |f: &[Point3]| (f[0].x - f[f.len() - 1].x).hypot(f[0].y - f[f.len() - 1].y) < 1e-9;
-    out.into_iter()
-        .filter(|f| f.len() >= 3 && !closed(f))
-        .collect()
+    out.into_iter().filter(|f| f.len() >= 3 && !closed(f)).collect()
 }
 
 #[test]
@@ -142,22 +135,10 @@ fn the_3d_ladder_arc_is_verify_clean_or_named_on_every_level() {
     for strategy in [PocketStrategy::Zigzag, PocketStrategy::Waterline] {
         let t = pocket3d(&f, &region, &params(strategy)).expect("arc ladder valid");
         assert!(t.is_chained() && t.all_finite(), "{strategy:?}");
-        assert_eq!(
-            verify_against(&f, &region, &t),
-            Vec::new(),
-            "{strategy:?} gouged"
-        );
-        let said = t
-            .notes
-            .iter()
-            .filter(|n| n.starts_with("entry: the arc"))
-            .count();
+        assert_eq!(verify_against(&f, &region, &t), Vec::new(), "{strategy:?} gouged");
+        let said = t.notes.iter().filter(|n| n.starts_with("entry: the arc")).count();
         let fans = fans(&t);
-        assert!(
-            fans.len() + said >= 2,
-            "{strategy:?}: every level rides or says: {:?}",
-            t.notes
-        );
+        assert!(fans.len() + said >= 2, "{strategy:?}: every level rides or says: {:?}", t.notes);
         for fan in &fans {
             // Vertical-plane containment of each certified fan.
             let (a, e) = (fan[0], fan[fan.len() - 1]);
@@ -179,9 +160,7 @@ fn the_shell_substitutes_the_arc_by_name() {
     assert!(t.is_chained() && t.all_finite());
     assert!(fans(&t).is_empty(), "no unproved fan rides a lifted shell");
     assert!(
-        t.notes
-            .iter()
-            .any(|n| n.contains("arc entry is not proved onto a lifted shell")),
+        t.notes.iter().any(|n| n.contains("arc entry is not proved onto a lifted shell")),
         "the shell's substitution is said: {:?}",
         t.notes
     );
@@ -195,11 +174,7 @@ fn the_rest_ladder_never_rides_the_arc() {
     // ladder's Plunge-equal rest suffix).
     let f = slab_with_boss();
     let region = rect(-20.0, -20.0, 20.0, 20.0);
-    let arc = camcraft_motion::machining3d::pocket3d_with_rest(
-        &f,
-        &region,
-        &params(PocketStrategy::Zigzag),
-    );
+    let arc = camcraft_motion::machining3d::pocket3d_with_rest(&f, &region, &params(PocketStrategy::Zigzag));
     let (t, _) = arc.expect("arc rest valid");
     assert!(t.is_chained() && t.all_finite());
     assert_eq!(verify_against(&f, &region, &t), Vec::new());

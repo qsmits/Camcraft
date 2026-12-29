@@ -3,12 +3,12 @@
 // two-setup block of `carried_fixtures_cache.rs`, made small.
 use camcraft_app::accessory::mesh::prism;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetSetupRelative, SetStock, SetStockSourceOnly,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupRelative, SetStock,
+    SetStockSourceOnly,
 };
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
+use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
@@ -34,24 +34,14 @@ fn flip(t: &Triangle) -> Triangle {
 
 /// A 60 x 60 casting, Z -10..20, already cut down to Z 15 for y >= 12.
 fn stepped_casting() -> Mesh {
-    let profile = [
-        (-30.0, -10.0),
-        (30.0, -10.0),
-        (30.0, STEP_TOP),
-        (STEP_Y, STEP_TOP),
-        (STEP_Y, MOUTH),
-        (-30.0, MOUTH),
-    ];
+    let profile = [(-30.0, -10.0), (30.0, -10.0), (30.0, STEP_TOP), (STEP_Y, STEP_TOP), (STEP_Y, MOUTH), (-30.0, MOUTH)];
     Mesh::from_facets(prism(&profile, -30.0, 30.0).expect("casting prism"))
 }
 
 /// A 40 x 40 x [0, 20] block with a 20 x 20 blind hole from its top to Z 10.
 fn part() -> Mesh {
     let mut f = Vec::new();
-    let outer = cube(
-        Point3::new(-20.0, -20.0, 0.0),
-        Point3::new(20.0, 20.0, MOUTH),
-    );
+    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, MOUTH));
     f.extend(outer.facets[4..12].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let i = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
@@ -60,10 +50,7 @@ fn part() -> Mesh {
         let n = (k + 1) % 4;
         quad(p(o[k]), p(o[n]), p(i[n]), p(i[k]), &mut f);
     }
-    let inner = cube(
-        Point3::new(-10.0, -10.0, FLOOR),
-        Point3::new(10.0, 10.0, MOUTH),
-    );
+    let inner = cube(Point3::new(-10.0, -10.0, FLOOR), Point3::new(10.0, 10.0, MOUTH));
     f.extend(inner.facets[4..12].iter().map(flip));
     f.extend(outer.facets[0..2].iter().cloned());
     f.extend(inner.facets[0..2].iter().map(flip));
@@ -89,26 +76,13 @@ pub fn bore(radius: f64, floor: f64) -> OpParams {
         climb: true,
         tolerance: 0.01,
         picks: Default::default(),
-        holes: vec![Hole {
-            xy: Point2::new(0.0, 0.0),
-            radius,
-            entry_z: MOUTH,
-            floor_z: floor,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: MOUTH, floor_z: floor, through: false, stepped: false }],
     }
 }
 
 pub fn op(world: &World, h: &mut History, name: &str, tool: &str, src: SrcRef, params: OpParams) {
-    h.execute(
-        world,
-        CreateOperation::new(world, name, tool, src, params).expect("create op"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate op"),
-    );
+    h.execute(world, CreateOperation::new(world, name, tool, src, params).expect("create op"));
+    h.execute(world, GenerateOperation::new(world, name).expect("generate op"));
 }
 
 /// The casting as the stock's source, marked raw stock only; with
@@ -118,37 +92,18 @@ pub fn casting(acknowledge: bool) -> (World, History) {
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("casting", stepped_casting()));
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    let shape = StockShape::FromModel {
-        source: "casting".into(),
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, shape, Location::default()).expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let shape = StockShape::FromModel { source: "casting".into() };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(
-        &world,
-        SetStockSourceOnly::with_inherited_deficits(&world, true, acknowledge).expect("mark"),
-    );
+    h.execute(&world, SetStockSourceOnly::with_inherited_deficits(&world, true, acknowledge).expect("mark"));
     (world, h)
 }
 
 /// [`casting`] and a legal bore of the blind hole.
 pub fn casting_job(acknowledge: bool) -> World {
     let (world, mut h) = casting(acknowledge);
-    op(
-        &world,
-        &mut h,
-        "Op1",
-        TOOL,
-        SrcRef::Entity("part".into()),
-        bore(8.0, FLOOR),
-    );
+    op(&world, &mut h, "Op1", TOOL, SrcRef::Entity("part".into()), bore(8.0, FLOOR));
     world
 }
 
@@ -210,70 +165,17 @@ pub fn face() -> OpParams {
 pub fn two_setups() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
-    );
-    let at = Location {
-        pos: Point3::new(5.0, 5.0, -5.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 100.0,
-                dy: 100.0,
-                dz: 15.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == SMALL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
+    let at = Location { pos: Point3::new(5.0, 5.0, -5.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 15.0 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == SMALL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, SMALL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     op(&world, &mut h, "Face1", SMALL, SrcRef::Stock, face());
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
-    h.execute(
-        &world,
-        SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"),
-    );
-    let at = Location {
-        pos: Point3::new(5.0, 5.0, -5.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 100.0,
-                dy: 100.0,
-                dz: 10.0,
-            },
-            at,
-        )
-        .expect("Setup2 stock"),
-    );
-    op(
-        &world,
-        &mut h,
-        "Contour2",
-        SMALL,
-        SrcRef::Entity("part".into()),
-        contour(),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
+    let at = Location { pos: Point3::new(5.0, 5.0, -5.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 10.0 }, at).expect("Setup2 stock"));
+    op(&world, &mut h, "Contour2", SMALL, SrcRef::Entity("part".into()), contour());
     (world, h)
 }

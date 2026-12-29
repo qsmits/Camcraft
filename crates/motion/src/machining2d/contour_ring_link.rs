@@ -34,47 +34,27 @@ pub(super) fn ring_dive(
     let cur = b.at();
     let traverse_z = p.carried_hop(hop_z);
     if cur.z < hop_z {
-        b.push(
-            MoveKind::Feed,
-            Point3::new(cur.x, cur.y, hop_z),
-            Some(p.feed),
-        );
+        b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
     }
     let clear = p.links.pass == Link::Clearance;
     if clear {
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(cur.x, cur.y, p.clearance_z),
-            None,
-        );
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(e2.x, e2.y, p.clearance_z),
-            None,
-        );
+        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
+        b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, p.clearance_z), None);
     } else if traverse_z > b.at().z {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, traverse_z), None);
     }
     // #4720 / #6459: a stated feed start or positive Auto plunge height takes
     // the dive directly from clearance to its rapid stop.
     let stated = p.links.approach.feed_start != crate::feed_start::FeedStart::Auto;
-    let auto_stop =
-        p.links.approach.plunge_height.is_finite() && p.links.approach.plunge_height > 0.0;
+    let auto_stop = p.links.approach.plunge_height.is_finite() && p.links.approach.plunge_height > 0.0;
     if !(clear && (stated || auto_stop)) {
         b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, traverse_z), None);
     }
-    let solid = p.over_stock(e2)
-        && crate::plunge_law::into_solid(b, e2, z, p.entry_top(), p.tool_diameter * 0.5);
+    let solid = p.over_stock(e2) && crate::plunge_law::into_solid(b, e2, z, p.entry_top(), p.tool_diameter * 0.5);
     // The guard runs first, always: the plunge law refuses a tool that is
     // not centre-cutting here.
-    if !guard(
-        b,
-        p,
-        e2,
-        z,
-        p.entry_top(),
-        "the ring-to-ring dive at the lead-in",
-    ) && solid
+    if !guard(b, p, e2, z, p.entry_top(), "the ring-to-ring dive at the lead-in")
+        && solid
         && let Some(asked) = asked
     {
         super::entry_warn::contour_stand_in_dive(b, asked, e2, z);
@@ -84,17 +64,8 @@ pub(super) fn ring_dive(
     // the part. `None` is the closed-ring stop.
     if let Some(mat) = mat_top {
         let a = &p.links.approach;
-        super::axial_entry::rapid_to_feed_start(
-            b,
-            e2,
-            z,
-            a.feed_start.rapid_stop(a.plunge_height, mat, hop_z),
-        );
-        b.push(
-            MoveKind::Plunge,
-            Point3::new(e2.x, e2.y, z),
-            Some(p.plunge_feed),
-        );
+        super::axial_entry::rapid_to_feed_start(b, e2, z, a.feed_start.rapid_stop(a.plunge_height, mat, hop_z));
+        b.push(MoveKind::Plunge, Point3::new(e2.x, e2.y, z), Some(p.plunge_feed));
     } else {
         plunge_contour_auto(b, p, e2, z, hop_z, p.plunge_feed);
     }

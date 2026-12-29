@@ -21,9 +21,7 @@ use crate::common::solid_part::{circle, plate, rect};
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::CycleKind;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::drilling::{BreakThroughFrom, CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Mesh;
@@ -36,38 +34,16 @@ use camcraft_app::tools::catalog;
 /// 100 x 60 x 17 stock: 7 mm of uncut stock over the plate top.
 fn world() -> (World, History) {
     let mut f = Vec::new();
-    plate(
-        &rect(-50.0, -30.0, 50.0, 30.0),
-        Some((&circle((0.0, 0.0), 3.0, 48), 0.0)),
-        0.0,
-        10.0,
-        &mut f,
-    );
+    plate(&rect(-50.0, -30.0, 50.0, 30.0), Some((&circle((0.0, 0.0), 3.0, 48), 0.0)), 0.0, 10.0, &mut f);
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(f)));
     h.execute(
         &world,
-        ImportModel::from_mesh("plate", Mesh::from_facets(f)),
-    );
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 100.0,
-                dy: 60.0,
-                dz: 17.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 60.0, dz: 17.0 }, Default::default()).expect("stock"),
     );
     for name in ["DR-0600", "EM-1000-4FL"] {
-        let t = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, name, t).expect("tool"));
     }
     (world, h)
@@ -85,19 +61,11 @@ fn drill() -> OpParams {
         dwell: 0.0,
         feed: 300.0,
         plunge_feed: 100.0,
-        holes: vec![Hole {
-            xy: Point2::new(0.0, 0.0),
-            radius: 3.0,
-            entry_z: 10.0,
-            floor_z: 6.5,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: 3.0, entry_z: 10.0, floor_z: 6.5, through: false, stepped: false }],
         cross: Vec::new(),
         break_through: None,
         break_through_from: BreakThroughFrom::FullDiameter,
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -118,32 +86,13 @@ fn face_to_the_plate_top(world: &World, h: &mut History) {
         climb: true,
         picks: Default::default(),
     };
-    h.execute(
-        world,
-        CreateOperation::new(world, "F1", "EM-1000-4FL", SrcRef::Stock, face).expect("create face"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, "F1").expect("generate face"),
-    );
+    h.execute(world, CreateOperation::new(world, "F1", "EM-1000-4FL", SrcRef::Stock, face).expect("create face"));
+    h.execute(world, GenerateOperation::new(world, "F1").expect("generate face"));
 }
 
 fn drilled_kind(world: &World, h: &mut History) -> CycleKind {
-    h.execute(
-        world,
-        CreateOperation::new(
-            world,
-            "D1",
-            "DR-0600",
-            SrcRef::Entity("plate".into()),
-            drill(),
-        )
-        .expect("create"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, "D1").expect("generate"),
-    );
+    h.execute(world, CreateOperation::new(world, "D1", "DR-0600", SrcRef::Entity("plate".into()), drill()).expect("create"));
+    h.execute(world, GenerateOperation::new(world, "D1").expect("generate"));
     let e = model::find_by_name(world, "D1").expect("op");
     assert_eq!(camcraft_app::operation::status_of(world, &e), OpStatus::Ok);
     let tp = model::toolpath_of(world, &e).expect("cached path");
@@ -170,10 +119,5 @@ fn stock_the_program_ahead_cut_away_is_not_depth() {
     assert_eq!(drilled_kind(&world, &mut h), CycleKind::Drill);
     // The setup sheet names the cycle the generator chose.
     let sheet = camcraft_app::setup_sheet::render(&world, None).expect("setup sheet");
-    assert!(
-        sheet
-            .lines()
-            .any(|l| l.contains("hole  1") && l.contains("drill")),
-        "{sheet}"
-    );
+    assert!(sheet.lines().any(|l| l.contains("hole  1") && l.contains("drill")), "{sheet}");
 }

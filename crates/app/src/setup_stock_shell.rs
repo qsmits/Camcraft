@@ -45,13 +45,7 @@ pub fn floor_and_walls(body: &Body) -> Vec<Triangle> {
                 (n(0, 1), ([x1, y1], [x0, y1])),
             ] {
                 for (lo, hi) in uncovered((f, t), dir) {
-                    quad(
-                        &mut out,
-                        [a[0], a[1], lo],
-                        [b[0], b[1], lo],
-                        [b[0], b[1], hi],
-                        [a[0], a[1], hi],
-                    );
+                    quad(&mut out, [a[0], a[1], lo], [b[0], b[1], lo], [b[0], b[1], hi], [a[0], a[1], hi]);
                 }
             }
         }
@@ -62,9 +56,7 @@ pub fn floor_and_walls(body: &Body) -> Vec<Triangle> {
 /// The parts of `own` = [f, t] outside the neighbour's span.
 fn uncovered(own: (f64, f64), other: Option<(f64, f64)>) -> Vec<(f64, f64)> {
     let (f, t) = own;
-    let Some((nf, nt)) = other else {
-        return vec![(f, t)];
-    };
+    let Some((nf, nt)) = other else { return vec![(f, t)] };
     let mut v = Vec::new();
     if nf > f {
         v.push((f, nf.min(t)));

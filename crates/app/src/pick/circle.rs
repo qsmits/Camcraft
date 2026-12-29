@@ -94,10 +94,7 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// apart samples (its first point and the one farthest from it).
 fn is_straight(pts: &[[f64; 3]]) -> bool {
     let Some(&a) = pts.first() else { return true };
-    let far = pts
-        .iter()
-        .copied()
-        .max_by(|p, q| dot(sub(*p, a), sub(*p, a)).total_cmp(&dot(sub(*q, a), sub(*q, a))));
+    let far = pts.iter().copied().max_by(|p, q| dot(sub(*p, a), sub(*p, a)).total_cmp(&dot(sub(*q, a), sub(*q, a))));
     let Some(b) = far else { return true };
     let d = sub(b, a);
     let len2 = dot(d, d);
@@ -115,9 +112,7 @@ fn is_straight(pts: &[[f64; 3]]) -> bool {
 
 /// Canonical axis sign: the largest-magnitude component positive.
 fn canonical(n: [f64; 3]) -> [f64; 3] {
-    let k = (0..3)
-        .max_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs()))
-        .unwrap_or(2);
+    let k = (0..3).max_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs())).unwrap_or(2);
     if n[k] < 0.0 { [-n[0], -n[1], -n[2]] } else { n }
 }
 
@@ -136,17 +131,10 @@ pub fn circle_of_run(features: &Features, run: &Chain) -> Result<Circle, CircleR
         return Err(CircleRefusal::Straight);
     }
     if run.edges.len() < ARC_MIN_EDGES {
-        return Err(CircleRefusal::TooShort {
-            edges: run.edges.len(),
-        });
+        return Err(CircleRefusal::TooShort { edges: run.edges.len() });
     }
     let arc = fit_arc(&pts, run.closed, run.edges.clone()).ok_or(CircleRefusal::NotCircular)?;
-    Ok(Circle {
-        centre: arc.centre,
-        axis: canonical(arc.normal),
-        radius: arc.radius,
-        closed: arc.closed,
-    })
+    Ok(Circle { centre: arc.centre, axis: canonical(arc.normal), radius: arc.radius, closed: arc.closed })
 }
 
 /// The circle of the run holding feature edge `edge` (an index into
@@ -182,28 +170,15 @@ pub fn circle_centre_in(
     let gone = || CircleRefusal::Gone(label());
     let e = model::find_by_name(world, &pick.entity).ok_or_else(gone)?;
     let graph = graph_of(world, &pick.entity).ok_or_else(gone)?;
-    let run = crate::model::resolve_chain_in(&graph.features, graph.sides.as_ref(), id)
-        .ok_or_else(gone)?;
+    let run = crate::model::resolve_chain_in(&graph.features, graph.sides.as_ref(), id).ok_or_else(gone)?;
     let local = circle_of_run(&graph.features, &run)?;
     let loc = pose(world, &e).unwrap_or_default();
-    let c = transform_point(
-        Point3::new(local.centre[0], local.centre[1], local.centre[2]),
-        loc.pos,
-        loc.rot,
-    );
-    let n = quat_rotate_point(
-        loc.rot,
-        Point3::new(local.axis[0], local.axis[1], local.axis[2]),
-    );
+    let c = transform_point(Point3::new(local.centre[0], local.centre[1], local.centre[2]), loc.pos, loc.rot);
+    let n = quat_rotate_point(loc.rot, Point3::new(local.axis[0], local.axis[1], local.axis[2]));
     let len = n.dot(n).sqrt();
     let centre = [c.x, c.y, c.z];
     if !(centre.iter().all(|v| v.is_finite()) && len.is_finite() && len > 0.0) {
         return Err(CircleRefusal::NotCircular);
     }
-    Ok(Circle {
-        centre,
-        axis: canonical([n.x / len, n.y / len, n.z / len]),
-        radius: local.radius,
-        closed: local.closed,
-    })
+    Ok(Circle { centre, axis: canonical([n.x / len, n.y / len, n.z / len]), radius: local.radius, closed: local.closed })
 }

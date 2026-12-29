@@ -18,13 +18,7 @@ const STEP_TRIES: usize = 12;
 
 /// The largest forward step, from the user's down, whose first level at `z`
 /// holds the engagement limit.
-pub(super) fn search(
-    slot: &Slot,
-    wall: &Region,
-    p: &TrochoidParams,
-    z: f64,
-    top: f64,
-) -> Result<Found, GenError> {
+pub(super) fn search(slot: &Slot, wall: &Region, p: &TrochoidParams, z: f64, top: f64) -> Result<Found, GenError> {
     let mut step = p.step;
     // The least angle over the limit with its text, and the refusal of the
     // first step that has no path.
@@ -39,18 +33,9 @@ pub(super) fn search(
         match level(slot, p, z, top, step) {
             Ok((path, strokes)) => {
                 // Past the least angle so far the rest of the path says nothing.
-                let (deg, at) = check::angle(
-                    slot,
-                    wall,
-                    &path,
-                    least.as_ref().map_or(f64::INFINITY, |l| l.0),
-                )?;
+                let (deg, at) = check::angle(slot, wall, &path, least.as_ref().map_or(f64::INFINITY, |l| l.0))?;
                 if deg <= p.max_engagement {
-                    return Ok(Found {
-                        step,
-                        strokes,
-                        by_limit: least.is_some(),
-                    });
+                    return Ok(Found { step, strokes, by_limit: least.is_some() });
                 }
                 if least.as_ref().is_none_or(|l| deg < l.0) {
                     let text = format!(
@@ -66,28 +51,14 @@ pub(super) fn search(
         step *= STEP_SHRINK;
     }
     // `step` is the next one, that was not tried: say so where it has a path.
-    let hint = if strokes(step) > MAX_STROKES {
-        ""
-    } else {
-        "; a smaller forward step may hold it, try one"
-    };
-    Err(least
-        .map(|l| refuse(&(l.1 + hint)))
-        .or(no_path)
-        .unwrap_or_else(|| refuse("is refused: no forward step was tried")))
+    let hint = if strokes(step) > MAX_STROKES { "" } else { "; a smaller forward step may hold it, try one" };
+    Err(least.map(|l| refuse(&(l.1 + hint))).or(no_path).unwrap_or_else(|| refuse("is refused: no forward step was tried")))
 }
 
 /// The proofs of a finished `path` over the floors `zs`, and its contact
 /// angle: the limit on the whole path (of one level too), the walls and the
 /// floor of each level, the lifted returns, and one chain of finite moves.
-pub(super) fn proved(
-    slot: &Slot,
-    wall: &Region,
-    p: &TrochoidParams,
-    path: &Toolpath,
-    zs: &[f64],
-    top: f64,
-) -> Result<f64, GenError> {
+pub(super) fn proved(slot: &Slot, wall: &Region, p: &TrochoidParams, path: &Toolpath, zs: &[f64], top: f64) -> Result<f64, GenError> {
     if !path.all_finite() || !path.is_chained() {
         return Err(refuse("is refused: the levels do not make one path"));
     }
@@ -97,10 +68,7 @@ pub(super) fn proved(
     }
     let mut stock = check::stock(slot, wall, top, p.bottom_z)?;
     if let Some(at) = geometry(lifted_cut(path, &mut stock, slot.r))? {
-        return Err(refuse(&format!(
-            "is refused: a lifted return at X{:.3} Y{:.3} would cut stock",
-            at.x, at.y
-        )));
+        return Err(refuse(&format!("is refused: a lifted return at X{:.3} Y{:.3} would cut stock", at.x, at.y)));
     }
     check::load(slot, wall, path, p.max_engagement)
 }

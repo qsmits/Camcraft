@@ -27,19 +27,9 @@ pub struct Job {
 impl Job {
     /// Start `work` on a worker thread.
     pub fn spawn(work: impl FnOnce() -> Result<Model, String> + Send + 'static) -> Self {
-        match Builder::new()
-            .name("check".to_owned())
-            .stack_size(STACK)
-            .spawn(work)
-        {
-            Ok(worker) => Self {
-                worker: Some(worker),
-                state: State::Running,
-            },
-            Err(e) => Self {
-                worker: None,
-                state: State::Failed(format!("the check did not start: {e}")),
-            },
+        match Builder::new().name("check".to_owned()).stack_size(STACK).spawn(work) {
+            Ok(worker) => Self { worker: Some(worker), state: State::Running },
+            Err(e) => Self { worker: None, state: State::Failed(format!("the check did not start: {e}")) },
         }
     }
 

@@ -26,12 +26,7 @@ use super::*;
 /// honest to draw), or when the band cannot be built.
 #[must_use]
 pub fn machined_footprint(world: &World, op: &Operation) -> Option<Region> {
-    let RegionTurn {
-        region,
-        turn,
-        ctx,
-        local,
-    } = region_turn_of(world, op)?;
+    let RegionTurn { region, turn, ctx, local } = region_turn_of(world, op)?;
     match &op.params {
         OpParams::Face { .. } => {
             let r = model::find_by_name(world, &op.tool)
@@ -51,29 +46,12 @@ pub fn machined_footprint(world: &World, op: &Operation) -> Option<Region> {
                 None => face_band(&region, turn, r).ok(),
             }
         }
-        OpParams::Contour {
-            stock_to_leave,
-            climb,
-            ..
-        } => {
+        OpParams::Contour { stock_to_leave, climb, .. } => {
             let Some(ctx) = ctx.filter(|c| c.open.is_some()) else {
                 return Some(region);
             };
-            let a = op
-                .params
-                .links()
-                .copied()
-                .unwrap_or_else(|| op.params.default_links())
-                .approach;
-            super::contour_open::open_band(
-                &region,
-                &ctx,
-                *stock_to_leave,
-                *climb,
-                a.ext_in,
-                a.ext_out,
-            )
-            .ok()
+            let a = op.params.links().copied().unwrap_or_else(|| op.params.default_links()).approach;
+            super::contour_open::open_band(&region, &ctx, *stock_to_leave, *climb, a.ext_in, a.ext_out).ok()
         }
         _ => Some(region),
     }
@@ -106,12 +84,7 @@ mod law {
 
     fn tri() -> Region {
         Region::new(vec![
-            Loop::new(vec![
-                Point2::new(0.0, 0.0),
-                Point2::new(10.0, 0.0),
-                Point2::new(0.0, 6.0),
-            ])
-            .expect("loop"),
+            Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), Point2::new(0.0, 6.0)]).expect("loop"),
         ])
         .expect("region")
     }
@@ -120,15 +93,9 @@ mod law {
     fn face_sweeps_the_bounding_band_with_its_radius_overrun() {
         let band = face_band(&tri(), 0.0, 2.0).expect("band");
         let (lo, hi) = band.bounds().expect("bounds");
-        assert!(
-            (lo.x + 4.0).abs() < 1e-9 && (hi.x - 14.0).abs() < 1e-9,
-            "{lo:?} {hi:?}"
-        );
+        assert!((lo.x + 4.0).abs() < 1e-9 && (hi.x - 14.0).abs() < 1e-9, "{lo:?} {hi:?}");
         assert!(lo.y.abs() < 1e-9 && (hi.y - 6.0).abs() < 1e-9);
-        assert!(
-            band.contains(Point2::new(9.0, 5.0)),
-            "the corner the triangle leaves is swept too"
-        );
+        assert!(band.contains(Point2::new(9.0, 5.0)), "the corner the triangle leaves is swept too");
     }
 
     #[test]
@@ -136,29 +103,18 @@ mod law {
         let band = face_band(&tri(), std::f64::consts::FRAC_PI_2, 1.0).expect("band");
         let (lo, hi) = band.bounds().expect("bounds");
         // Rows along Y: the overrun lands on the Y ends.
-        assert!(
-            (lo.y + 2.0).abs() < 1e-6 && (hi.y - 8.0).abs() < 1e-6,
-            "{lo:?} {hi:?}"
-        );
+        assert!((lo.y + 2.0).abs() < 1e-6 && (hi.y - 8.0).abs() < 1e-6, "{lo:?} {hi:?}");
         assert!(lo.x.abs() < 1e-6 && (hi.x - 10.0).abs() < 1e-6);
     }
 
     #[test]
     fn a_thin_area_still_sweeps_one_tool_width() {
         let thin = Region::new(vec![
-            Loop::new(vec![
-                Point2::new(0.0, 0.0),
-                Point2::new(10.0, 0.0),
-                Point2::new(10.0, 1.0),
-                Point2::new(0.0, 1.0),
-            ])
-            .expect("loop"),
+            Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), Point2::new(10.0, 1.0), Point2::new(0.0, 1.0)])
+                .expect("loop"),
         ])
         .expect("region");
-        let (lo, hi) = face_band(&thin, 0.0, 3.0)
-            .expect("band")
-            .bounds()
-            .expect("bounds");
+        let (lo, hi) = face_band(&thin, 0.0, 3.0).expect("band").bounds().expect("bounds");
         assert!((hi.y - lo.y - 6.0).abs() < 1e-9);
     }
 }

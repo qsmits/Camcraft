@@ -12,10 +12,7 @@ fn page() -> Harness<'static, ShellUi> {
         .build_ui_state(frame, ShellUi::seeded());
     let st = &mut h.state_mut().state;
     rack(st, &["DR-0400"]);
-    let index = camcraft_app::operation::ALL_LABELS
-        .iter()
-        .position(|s| *s == "Drill")
-        .unwrap();
+    let index = camcraft_app::operation::ALL_LABELS.iter().position(|s| *s == "Drill").unwrap();
     st.pending.push_back(CommandKind::CreateOperation {
         name: "Drill".into(),
         tool: "DR-0400".into(),
@@ -49,24 +46,13 @@ const TITLE: &str = super::super::holes_page::deep_peck::TITLE;
 fn the_group_shows_for_the_deep_cycle_only_folded_and_off() {
     let _g = snapshot_guard();
     let mut h = page();
-    assert!(
-        h.query_by_label(TITLE).is_none(),
-        "Auto: no group; {:?}",
-        structural::painted(&h)
-    );
+    assert!(h.query_by_label(TITLE).is_none(), "Auto: no group; {:?}", structural::painted(&h));
     set_cycle(&mut h, CycleChoice::Drill);
     assert!(h.query_by_label(TITLE).is_none(), "Drill: no group");
     set_cycle(&mut h, CycleChoice::Deep);
-    assert!(
-        h.query_by_label(TITLE).is_some(),
-        "Deep: the group; {:?}",
-        structural::painted(&h)
-    );
+    assert!(h.query_by_label(TITLE).is_some(), "Deep: the group; {:?}", structural::painted(&h));
     assert_eq!(group(&h), None, "off by default");
-    assert!(
-        h.query_by_label("Decrement per peck").is_none(),
-        "folded by default"
-    );
+    assert!(h.query_by_label("Decrement per peck").is_none(), "folded by default");
 }
 
 #[test]
@@ -87,15 +73,8 @@ fn the_pre_positioning_row_asks_the_seed_law_and_seeds_200_mm_per_min() {
     super::super::layout::auto_probe::start();
     h.run_steps(1);
     let rows = super::super::layout::auto_probe::take();
-    let seed = &rows
-        .iter()
-        .find(|(l, _)| l == "Pre-positioning feed")
-        .expect("the row is drawn")
-        .1;
-    assert_eq!(
-        (seed.kind(), seed.field()),
-        (OpType::Drill, AutoField::PrepositionFeed)
-    );
+    let seed = &rows.iter().find(|(l, _)| l == "Pre-positioning feed").expect("the row is drawn").1;
+    assert_eq!((seed.kind(), seed.field()), (OpType::Drill, AutoField::PrepositionFeed));
     assert_eq!(seed.number().ok(), Some(200.0));
 }
 
@@ -104,22 +83,13 @@ fn the_header_switch_writes_the_seeds_and_off_writes_none() {
     let _g = snapshot_guard();
     let mut h = page();
     set_cycle(&mut h, CycleChoice::Deep);
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, &format!("Use {TITLE}"))
-        .click();
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, &format!("Use {TITLE}")).click();
     h.run_steps(3);
-    assert_eq!(
-        group(&h),
-        Some(super::super::holes_page::deep_peck::SEED),
-        "on: the seeds"
-    );
+    assert_eq!(group(&h), Some(super::super::holes_page::deep_peck::SEED), "on: the seeds");
     // The group stays drawn while it is on, even if the cycle is moved off Deep.
     set_cycle(&mut h, CycleChoice::Drill);
-    assert!(
-        h.query_by_label(TITLE).is_some(),
-        "on: it can still be turned off"
-    );
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, &format!("Use {TITLE}"))
-        .click();
+    assert!(h.query_by_label(TITLE).is_some(), "on: it can still be turned off");
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, &format!("Use {TITLE}")).click();
     h.run_steps(3);
     assert_eq!(group(&h), None, "off: nothing is kept");
 }

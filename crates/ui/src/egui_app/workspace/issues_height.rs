@@ -30,8 +30,7 @@ pub(super) fn wanted(rows: usize) -> f32 {
 /// Whether `height` is one that this module (or the first open) gave the
 /// card; any other height is the user's, and stays.
 fn is_ours(height: f32) -> bool {
-    (1..=MOST_ROWS).any(|n| (height - wanted(n)).abs() < 0.5)
-        || (height - ISSUES_HEIGHT).abs() < 0.5
+    (1..=MOST_ROWS).any(|n| (height - wanted(n)).abs() < 0.5) || (height - ISSUES_HEIGHT).abs() < 0.5
 }
 
 /// Show the Issues card for an automatic open, at the height of its `rows`
@@ -44,24 +43,13 @@ pub(super) fn show_fitted(engine: &mut Engine, rows: usize, room: f32) -> Result
     if !was_pilled {
         return Ok(());
     }
-    let Some(card) = places::section_of(engine.layout(), &Tab::Issues)
-        .filter(|s| s.location.zone() == Zone::Bottom)
-    else {
-        return Ok(());
-    };
-    let most = if room.is_finite() {
-        (room - VIEW_MIN_HEIGHT).max(MIN_HEIGHT)
-    } else {
-        f32::MAX
-    };
+    let Some(card) = places::section_of(engine.layout(), &Tab::Issues).filter(|s| s.location.zone() == Zone::Bottom) else { return Ok(()) };
+    let most = if room.is_finite() { (room - VIEW_MIN_HEIGHT).max(MIN_HEIGHT) } else { f32::MAX };
     let want = wanted(rows).min(most);
     if !is_ours(card.size.height) || (card.size.height - want).abs() < 0.5 {
         return Ok(());
     }
-    let step = Mutation::SetBottomHeight {
-        section: card.id.clone(),
-        height: want,
-    };
+    let step = Mutation::SetBottomHeight { section: card.id.clone(), height: want };
     engine.apply(vec![step])
 }
 
@@ -74,12 +62,9 @@ pub(super) fn view_height(state: &crate::state::State) -> f32 {
 impl super::Workspace {
     /// The card asked for by a failure: show it at the height of its rows.
     pub(super) fn show_issues_fitted(&mut self, state: &crate::state::State) {
-        let Some(engine) = self.engine.as_mut() else {
-            return;
-        };
+        let Some(engine) = self.engine.as_mut() else { return };
         // Flow slice 24: the live jobs stand over the issue rows.
-        let rows = crate::egui_app::issues_card::rows::collect(state).len()
-            + crate::egui_app::issues_card::live_jobs(state);
+        let rows = crate::egui_app::issues_card::rows::collect(state).len() + crate::egui_app::issues_card::live_jobs(state);
         let result = show_fitted(engine, rows, view_height(state));
         self.note(result);
     }
@@ -90,9 +75,7 @@ mod tests {
     use super::*;
 
     fn height(engine: &Engine) -> f32 {
-        places::section_of(engine.layout(), &Tab::Issues)
-            .map(|s| s.size.height)
-            .expect("the card is open")
+        places::section_of(engine.layout(), &Tab::Issues).map(|s| s.size.height).expect("the card is open")
     }
 
     fn fresh() -> Engine {
@@ -101,27 +84,15 @@ mod tests {
 
     #[test]
     fn the_card_opens_at_the_height_of_its_rows() {
-        let heights: Vec<f32> = [1, 2, 3, 9]
-            .iter()
-            .map(|n| {
-                let mut e = fresh();
-                show_fitted(&mut e, *n, f32::INFINITY).expect("show");
-                height(&e)
-            })
-            .collect();
-        assert!(
-            heights[0] < heights[2],
-            "one row is lower than three: {heights:?}"
-        );
-        assert!(
-            heights.windows(2).all(|w| w[0] <= w[1]),
-            "never lower with more rows: {heights:?}"
-        );
+        let heights: Vec<f32> = [1, 2, 3, 9].iter().map(|n| {
+            let mut e = fresh();
+            show_fitted(&mut e, *n, f32::INFINITY).expect("show");
+            height(&e)
+        }).collect();
+        assert!(heights[0] < heights[2], "one row is lower than three: {heights:?}");
+        assert!(heights.windows(2).all(|w| w[0] <= w[1]), "never lower with more rows: {heights:?}");
         assert_eq!(heights[2], heights[3], "no more than three rows");
-        assert!(
-            heights.iter().all(|h| *h >= MIN_HEIGHT && *h <= wanted(3)),
-            "{heights:?}"
-        );
+        assert!(heights.iter().all(|h| *h >= MIN_HEIGHT && *h <= wanted(3)), "{heights:?}");
         assert_eq!(wanted(0), wanted(1), "at least one row");
     }
 
@@ -129,19 +100,9 @@ mod tests {
     fn a_height_the_user_dragged_is_kept() {
         let mut e = fresh();
         show_fitted(&mut e, 1, f32::INFINITY).expect("show");
-        let id = places::section_of(e.layout(), &Tab::Issues)
-            .map(|s| s.id.clone())
-            .expect("card");
-        e.apply(vec![Mutation::SetBottomHeight {
-            section: id.clone(),
-            height: 143.0,
-        }])
-        .expect("drag");
-        e.apply(vec![Mutation::Collapse {
-            section: id,
-            collapsed: true,
-        }])
-        .expect("fold");
+        let id = places::section_of(e.layout(), &Tab::Issues).map(|s| s.id.clone()).expect("card");
+        e.apply(vec![Mutation::SetBottomHeight { section: id.clone(), height: 143.0 }]).expect("drag");
+        e.apply(vec![Mutation::Collapse { section: id, collapsed: true }]).expect("fold");
         show_fitted(&mut e, 3, f32::INFINITY).expect("show again");
         assert_eq!(height(&e), 143.0, "the user's height stands");
     }

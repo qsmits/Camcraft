@@ -70,9 +70,7 @@ impl SeparationInputs {
     /// and over the setups, comparing in place.
     #[must_use]
     pub fn same_as(&self, world: &World) -> bool {
-        let post = world
-            .try_get::<&PostRef>(|p| *p == self.doc_post)
-            .unwrap_or_else(|| self.doc_post == PostRef::default());
+        let post = world.try_get::<&PostRef>(|p| *p == self.doc_post).unwrap_or_else(|| self.doc_post == PostRef::default());
         let options = world
             .try_get::<&PostScriptOptions>(|o| *o == self.doc_options)
             .unwrap_or_else(|| self.doc_options == PostScriptOptions::default());
@@ -81,10 +79,7 @@ impl SeparationInputs {
         }
         let (mut at, mut same) = (0usize, true);
         walk_active(world, |open, setup| {
-            same &= self
-                .ops
-                .get(at)
-                .is_some_and(|o| o.open == open && o.setup.as_deref() == setup);
+            same &= self.ops.get(at).is_some_and(|o| o.open == open && o.setup.as_deref() == setup);
             at += 1;
         });
         if !(same && at == self.ops.len()) {
@@ -92,12 +87,10 @@ impl SeparationInputs {
         }
         let (mut at, mut same) = (0usize, true);
         world.each_entity::<(&crate::schema::Name, &SetupDef)>(|_, (name, def)| {
-            same &= self.setups.get(at).is_some_and(|s| {
-                s.name == name.0
-                    && s.order == def.order
-                    && s.post == def.post
-                    && s.options == def.post_properties
-            });
+            same &= self
+                .setups
+                .get(at)
+                .is_some_and(|s| s.name == name.0 && s.order == def.order && s.post == def.post && s.options == def.post_properties);
             at += 1;
         });
         same && at == self.setups.len()
@@ -117,27 +110,15 @@ fn walk_active(world: &World, mut f: impl FnMut(bool, Option<&str>)) {
 #[must_use]
 pub fn separation_inputs(world: &World) -> SeparationInputs {
     let mut ops = Vec::new();
-    walk_active(world, |open, setup| {
-        ops.push(OpInput {
-            open,
-            setup: setup.map(str::to_owned),
-        })
-    });
+    walk_active(world, |open, setup| ops.push(OpInput { open, setup: setup.map(str::to_owned) }));
     let mut setups = Vec::new();
     world.each_entity::<(&crate::schema::Name, &SetupDef)>(|_, (name, def)| {
-        setups.push(SetupInput {
-            name: name.0.clone(),
-            order: def.order,
-            post: def.post.clone(),
-            options: def.post_properties.clone(),
-        });
+        setups.push(SetupInput { name: name.0.clone(), order: def.order, post: def.post.clone(), options: def.post_properties.clone() });
     });
     SeparationInputs {
         ops,
         doc_post: world.try_get::<&PostRef>(|p| p.clone()).unwrap_or_default(),
-        doc_options: world
-            .try_get::<&PostScriptOptions>(|o| o.clone())
-            .unwrap_or_default(),
+        doc_options: world.try_get::<&PostScriptOptions>(|o| o.clone()).unwrap_or_default(),
         setups,
     }
 }
@@ -159,20 +140,10 @@ pub fn separation_gap_of(world: &World, inputs: &SeparationInputs) -> Option<Sep
     if !is_native(&post) {
         return None;
     }
-    let options = posting::program_options_for_script(
-        world,
-        posting::builtin_post_text(POST).ok()?,
-        Some(&post),
-        setup,
-        None,
-    )
-    .ok()?;
+    let options = posting::program_options_for_script(world, posting::builtin_post_text(POST).ok()?, Some(&post), setup, None).ok()?;
     let have = options.get("separationLengthMm")?.as_f64()?;
     // A lone open cutoff needs zero; everything else (a punch, a die, a group) is closed.
     let open = matches!(inputs.ops.as_slice(), [op] if op.open);
     let cause = camcraft_post::agie::separation::check(open, have).err()?;
-    Some(SeparationGap {
-        setup: setup.unwrap_or_default().to_owned(),
-        cause,
-    })
+    Some(SeparationGap { setup: setup.unwrap_or_default().to_owned(), cause })
 }

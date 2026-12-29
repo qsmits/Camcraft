@@ -13,10 +13,7 @@ use egui_kittest::kittest::NodeT;
 const ROW: &str = "Equal depth steps";
 
 fn kind(ty: OpType) -> usize {
-    KindInfo::ALL
-        .iter()
-        .position(|k| k.ty == ty)
-        .unwrap_or(usize::MAX)
+    KindInfo::ALL.iter().position(|k| k.ty == ty).unwrap_or(usize::MAX)
 }
 
 /// The Heights tab of the draft retyped to `ty`, drawn. `stage` turns a
@@ -26,25 +23,19 @@ fn heights_of(ty: OpType, stage: bool) -> Harness<'static, ShellUi> {
     let cur = harness.state().state.op_ui.params.clone();
     let mut next = crate::operations::retype(&cur, kind(ty));
     // A new Face is staged (#7910): state both cases, never the default.
-    if let OpParams::Face {
-        top_z, stepdown, ..
-    } = &mut next
-    {
+    if let OpParams::Face { top_z, stepdown, .. } = &mut next {
         *top_z = stage.then_some(Height::fixed(5.0));
         *stepdown = stage.then_some(2.0);
     }
     harness.state_mut().state.op_ui.params = next;
-    let heights = super::super::op_tabs::SECTIONS
-        .iter()
-        .position(|s| *s == "Heights");
+    let heights = super::super::op_tabs::SECTIONS.iter().position(|s| *s == "Heights");
     harness.state_mut().state.op_tab = heights.unwrap_or(0);
     harness.run();
     harness
 }
 
 fn rows(h: &Harness<'static, ShellUi>) -> usize {
-    h.query_all_by(|n| n.role() == Role::CheckBox && n.label().as_deref() == Some(ROW))
-        .count()
+    h.query_all_by(|n| n.role() == Role::CheckBox && n.label().as_deref() == Some(ROW)).count()
 }
 
 fn draft(h: &Harness<'static, ShellUi>) -> bool {
@@ -55,39 +46,18 @@ fn draft(h: &Harness<'static, ShellUi>) -> bool {
 /// shows it.
 fn the_row_sets_the_draft(ty: OpType) {
     let mut harness = heights_of(ty, true);
-    assert_eq!(
-        harness.state().state.op_ui.params.kind(),
-        ty,
-        "the draft is the kind under test"
-    );
-    assert_eq!(
-        rows(&harness),
-        1,
-        "{ty:?}: one Equal depth steps row on Heights"
-    );
-    assert!(
-        !draft(&harness),
-        "{ty:?}: a new operation has the remainder ladder"
-    );
+    assert_eq!(harness.state().state.op_ui.params.kind(), ty, "the draft is the kind under test");
+    assert_eq!(rows(&harness), 1, "{ty:?}: one Equal depth steps row on Heights");
+    assert!(!draft(&harness), "{ty:?}: a new operation has the remainder ladder");
     let node = harness.get_by_role_and_label(Role::CheckBox, ROW);
-    assert_eq!(
-        node.accesskit_node().toggled(),
-        Some(Toggled::False),
-        "{ty:?}: the box starts off"
-    );
-    harness
-        .get_by_role_and_label(Role::CheckBox, ROW)
-        .scroll_to_me();
+    assert_eq!(node.accesskit_node().toggled(), Some(Toggled::False), "{ty:?}: the box starts off");
+    harness.get_by_role_and_label(Role::CheckBox, ROW).scroll_to_me();
     harness.run();
     harness.get_by_role_and_label(Role::CheckBox, ROW).click();
     harness.run();
     assert!(draft(&harness), "{ty:?}: the click sets the draft's flag");
     let node = harness.get_by_role_and_label(Role::CheckBox, ROW);
-    assert_eq!(
-        node.accesskit_node().toggled(),
-        Some(Toggled::True),
-        "{ty:?}: the box shows the draft"
-    );
+    assert_eq!(node.accesskit_node().toggled(), Some(Toggled::True), "{ty:?}: the box shows the draft");
 }
 
 #[test]
@@ -123,27 +93,14 @@ fn an_unstaged_face_has_no_row_and_unstaging_clears_the_flag() {
     }
     harness.run();
     assert!(draft(&harness));
-    harness
-        .get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z")
-        .scroll_to_me();
+    harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z").scroll_to_me();
     harness.run();
-    harness
-        .get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z")
-        .click();
+    harness.get_by_role_and_label(Role::CheckBox, "Stage down to Cut Z").click();
     harness.run();
-    let OpParams::Face {
-        top_z,
-        stepdown,
-        picks,
-        ..
-    } = &harness.state().state.op_ui.params
-    else {
+    let OpParams::Face { top_z, stepdown, picks, .. } = &harness.state().state.op_ui.params else {
         panic!("the draft is not a Face");
     };
-    assert!(
-        top_z.is_none() && stepdown.is_none(),
-        "the click unstaged the Face"
-    );
+    assert!(top_z.is_none() && stepdown.is_none(), "the click unstaged the Face");
     assert!(!picks.equal_steps, "unstaging clears the ladder mode");
     assert_eq!(rows(&harness), 0);
 }

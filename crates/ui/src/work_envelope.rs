@@ -10,8 +10,8 @@
 //! Provenance: our own view-state design (issue #1567); no vendor material.
 
 use camcraft_app::geometry::Point3;
-use camcraft_app::machine;
 use camcraft_app::machine::envelope::EnvelopeShape;
+use camcraft_app::machine;
 
 use crate::interact::push_line;
 use crate::state::State;
@@ -75,7 +75,7 @@ fn placed(state: &State) -> Option<EnvelopeShape> {
             max[2] = floor + (max[2] - min[2]);
             min[2] = floor;
             Some(EnvelopeShape::Box { min, max })
-        }
+        },
         cylinder => Some(cylinder),
     }
 }
@@ -84,25 +84,13 @@ fn shape_lines(shape: EnvelopeShape) -> Vec<[f32; 6]> {
     let mut out = Vec::new();
     match shape {
         EnvelopeShape::Box { min, max } => box_lines(&mut out, min, max),
-        EnvelopeShape::Cylinder {
-            cx,
-            cy,
-            radius,
-            z0,
-            z1,
-        } => cylinder_lines(&mut out, cx, cy, radius, z0, z1),
+        EnvelopeShape::Cylinder { cx, cy, radius, z0, z1 } => cylinder_lines(&mut out, cx, cy, radius, z0, z1),
     }
     out
 }
 
 fn box_lines(out: &mut Vec<[f32; 6]>, min: [f64; 3], max: [f64; 3]) {
-    let c = |i: usize| {
-        Point3::new(
-            if i & 1 == 0 { min[0] } else { max[0] },
-            if i & 2 == 0 { min[1] } else { max[1] },
-            if i & 4 == 0 { min[2] } else { max[2] },
-        )
-    };
+    let c = |i: usize| Point3::new(if i & 1 == 0 { min[0] } else { max[0] }, if i & 2 == 0 { min[1] } else { max[1] }, if i & 4 == 0 { min[2] } else { max[2] });
     for i in 0..8usize {
         for bit in [1usize, 2, 4] {
             if i & bit == 0 {

@@ -13,23 +13,15 @@ impl State {
     pub(super) fn set_program_number(&mut self, text: &str) {
         let number = match posting::parse_program_number(text) {
             Ok(n) => n,
-            Err(err) => {
-                return self.refuse(ErrorScope::Setup, format!("program number not set: {err}"));
-            }
+            Err(err) => return self.refuse(ErrorScope::Setup, format!("program number not set: {err}")),
         };
-        let next = ProgramInfo {
-            number,
-            ..posting::program_info(&self.world)
-        };
+        let next = ProgramInfo { number, ..posting::program_info(&self.world) };
         self.commit_program_info(next, "program number");
     }
 
     /// Commit the typed program comment (blank clears it).
     pub(super) fn set_program_comment(&mut self, text: String) {
-        let next = ProgramInfo {
-            comment: Some(text),
-            ..posting::program_info(&self.world)
-        };
+        let next = ProgramInfo { comment: Some(text), ..posting::program_info(&self.world) };
         self.commit_program_info(next, "program comment");
     }
 

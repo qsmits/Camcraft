@@ -29,13 +29,7 @@ fn three_probes() -> String {
         recorded::input(file)
             .lines()
             .skip(1)
-            .map(|l| {
-                if l.starts_with("PARAM OperationName ") {
-                    format!("PARAM OperationName {name}")
-                } else {
-                    l.to_owned()
-                }
-            })
+            .map(|l| if l.starts_with("PARAM OperationName ") { format!("PARAM OperationName {name}") } else { l.to_owned() })
             .collect::<Vec<_>>()
             .join("\n")
     };
@@ -68,37 +62,21 @@ fn resumed(prog: &str) -> String {
 }
 
 fn summary(run: &linuxcnc_probe::Run) -> Vec<&str> {
-    let from = run
-        .debug_lines
-        .iter()
-        .position(|l| l.starts_with("DEBUG, SUMMARY OF "))
-        .unwrap_or(run.debug_lines.len());
+    let from = run.debug_lines.iter().position(|l| l.starts_with("DEBUG, SUMMARY OF ")).unwrap_or(run.debug_lines.len());
     run.debug_lines[from..].iter().map(String::as_str).collect()
 }
 
 /// Reads the golden `crates/post/tests/golden/probe_summary/<name>.nc`, or
 /// writes it with WRITE_GOLDEN set.
 fn golden(name: &str, text: &str) {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/probe_summary")
-        .join(format!("{name}.nc"));
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/probe_summary").join(format!("{name}.nc"));
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::create_dir_all(path.parent().expect("golden dir")).expect("create the golden dir");
         std::fs::write(&path, text).expect("write the golden");
         return;
     }
-    let want = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "cannot read golden {}: {e}; create it with WRITE_GOLDEN=1",
-            path.display()
-        )
-    });
-    assert_eq!(
-        want.replace("\r\n", "\n"),
-        text,
-        "golden {} is stale; regenerate with WRITE_GOLDEN=1",
-        path.display()
-    );
+    let want = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read golden {}: {e}; create it with WRITE_GOLDEN=1", path.display()));
+    assert_eq!(want.replace("\r\n", "\n"), text, "golden {} is stale; regenerate with WRITE_GOLDEN=1", path.display());
 }
 
 #[test]
@@ -119,60 +97,23 @@ fn in_tolerance_the_program_ends_with_a_passing_summary() {
         let run = eval(&prog, &shape(), base_config(true, [0.0; 3]), SHIFT);
         assert_eq!(run.stop, Stop::M30, "{name}:\n{prog}");
         let lines = summary(&run);
-        assert_eq!(
-            lines.len(),
-            5,
-            "{name}: a title and four results: {lines:?}"
-        );
+        assert_eq!(lines.len(), 5, "{name}: a title and four results: {lines:?}");
         assert_eq!(lines[0], "DEBUG, SUMMARY OF 4 PROBE RESULTS - MM", "{name}");
-        let want = [
-            ("Top face", "Z"),
-            ("Bore 1", "X"),
-            ("Bore 1", "Y"),
-            ("Top face again", "Z"),
-        ];
+        let want = [("Top face", "Z"), ("Bore 1", "X"), ("Bore 1", "Y"), ("Top face again", "Z")];
         for (r, (op, axis)) in want.iter().enumerate() {
             let m = 500 + 2 * r;
             let line = format!("DEBUG, R{} {op} {axis} NOM ", r + 1);
-            assert!(
-                lines[r + 1].starts_with(&line),
-                "{name}: {:?} wants {line:?}",
-                lines[r + 1]
-            );
-            assert!(
-                lines[r + 1].ends_with(&format!(" MEAS #{m} DEV #{} TOL 0.5 PASS", m + 1)),
-                "{name}: {:?}",
-                lines[r + 1]
-            );
-            let nom: f64 = lines[r + 1][line.len()..]
-                .split(' ')
-                .next()
-                .and_then(|v| v.parse().ok())
-                .expect("nominal");
+            assert!(lines[r + 1].starts_with(&line), "{name}: {:?} wants {line:?}", lines[r + 1]);
+            assert!(lines[r + 1].ends_with(&format!(" MEAS #{m} DEV #{} TOL 0.5 PASS", m + 1)), "{name}: {:?}", lines[r + 1]);
+            let nom: f64 = lines[r + 1][line.len()..].split(' ').next().and_then(|v| v.parse().ok()).expect("nominal");
             let (meas, dev) = (run.vars[&(m as u32)], run.vars[&(m as u32 + 1)]);
-            assert!(
-                (dev - SHIFT[AXES[r]]).abs() < 0.01,
-                "{name} R{}: deviation {dev} reads the shift",
-                r + 1
-            );
-            assert!(
-                (meas - nom - dev).abs() < 1e-9,
-                "{name} R{}: measured {meas} = nominal {nom} + deviation {dev}",
-                r + 1
-            );
+            assert!((dev - SHIFT[AXES[r]]).abs() < 0.01, "{name} R{}: deviation {dev} reads the shift", r + 1);
+            assert!((meas - nom - dev).abs() < 1e-9, "{name} R{}: measured {meas} = nominal {nom} + deviation {dev}", r + 1);
         }
 
         let preview = eval(&prog, &shape(), base_config(false, [0.0; 3]), SHIFT);
-        assert_eq!(
-            preview.stop,
-            Stop::M30,
-            "{name}: the preview runs to the end"
-        );
-        assert!(
-            preview.debug_lines.is_empty(),
-            "{name}: no value in the preview: {:?}",
-            preview.debug_lines
-        );
+        assert_eq!(preview.stop, Stop::M30, "{name}: the preview runs to the end");
+        assert!(preview.debug_lines.is_empty(), "{name}: no value in the preview: {:?}", preview.debug_lines);
     }
 }
 
@@ -183,33 +124,14 @@ fn in_tolerance_the_program_ends_with_a_passing_summary() {
 fn out_of_tolerance_the_stop_shows_the_summary_with_the_failing_result() {
     for (name, cps) in [("tormach", TORMACH), ("linuxcnc", LINUXCNC)] {
         let prog = resumed(&program(cps, false));
-        let run = eval(
-            &prog,
-            &shape(),
-            base_config(true, [0.0; 3]),
-            [1.0, 0.0, 0.0],
-        );
+        let run = eval(&prog, &shape(), base_config(true, [0.0; 3]), [1.0, 0.0, 0.0]);
         assert_eq!(run.stop, Stop::M2, "{name}:\n{prog}");
         let lines = summary(&run);
         assert_eq!(lines.len(), 3, "{name}: {lines:?}");
-        assert_eq!(
-            lines[0], "DEBUG, SUMMARY OF 2 PROBE RESULTS - MM - PROGRAM STOPPED",
-            "{name}"
-        );
-        assert!(
-            lines[1].starts_with("DEBUG, R1 Top face Z NOM ") && lines[1].ends_with(" PASS"),
-            "{name}: {lines:?}"
-        );
-        assert!(
-            lines[2].starts_with("DEBUG, R2 Bore 1 X NOM ")
-                && lines[2].ends_with(&format!(" TOL {TOL} FAIL")),
-            "{name}: {lines:?}"
-        );
-        assert!(
-            (run.vars[&503] - 1.0).abs() < 0.01,
-            "{name}: the failing deviation is kept: {}",
-            run.vars[&503]
-        );
+        assert_eq!(lines[0], "DEBUG, SUMMARY OF 2 PROBE RESULTS - MM - PROGRAM STOPPED", "{name}");
+        assert!(lines[1].starts_with("DEBUG, R1 Top face Z NOM ") && lines[1].ends_with(" PASS"), "{name}: {lines:?}");
+        assert!(lines[2].starts_with("DEBUG, R2 Bore 1 X NOM ") && lines[2].ends_with(&format!(" TOL {TOL} FAIL")), "{name}: {lines:?}");
+        assert!((run.vars[&503] - 1.0).abs() < 0.01, "{name}: the failing deviation is kept: {}", run.vars[&503]);
     }
 }
 
@@ -220,49 +142,19 @@ fn out_of_tolerance_the_stop_shows_the_summary_with_the_failing_result() {
 fn the_log_option_writes_the_same_lines_to_a_file() {
     for (name, cps) in [("tormach", TORMACH), ("linuxcnc", LINUXCNC)] {
         let prog = program(cps, true);
-        assert!(
-            prog.contains(&format!("(PROBE RESULTS ARE ALSO LOGGED TO FILE {LOG})\n")),
-            "{name}:\n{prog}"
-        );
-        assert!(
-            !program(cps, false).contains("LOG"),
-            "{name}: no log without the option"
-        );
+        assert!(prog.contains(&format!("(PROBE RESULTS ARE ALSO LOGGED TO FILE {LOG})\n")), "{name}:\n{prog}");
+        assert!(!program(cps, false).contains("LOG"), "{name}: no log without the option");
         let lines: Vec<&str> = prog.lines().collect();
-        let opens: Vec<usize> = lines
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| **l == format!("(LOGOPEN,{LOG})"))
-            .map(|(i, _)| i)
-            .collect();
+        let opens: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| **l == format!("(LOGOPEN,{LOG})")).map(|(i, _)| i).collect();
         // One before each of the four tolerance stops and one at the end.
         assert_eq!(opens.len(), 5, "{name}:\n{prog}");
         for &o in &opens {
-            let close = o + lines[o..]
-                .iter()
-                .position(|l| *l == "(LOGCLOSE)")
-                .expect("LOGCLOSE");
-            let logged: Vec<&str> = lines[o + 1..close]
-                .iter()
-                .map(|l| l.strip_prefix("(LOG,").expect("a LOG line"))
-                .collect();
-            let shown: Vec<&str> = lines[o - logged.len()..o]
-                .iter()
-                .map(|l| l.strip_prefix("(DEBUG, ").expect("a DEBUG line"))
-                .collect();
-            assert_eq!(
-                logged, shown,
-                "{name}: the file gets the lines on the screen"
-            );
-            let test = lines[..o]
-                .iter()
-                .rposition(|l| l.contains(" if ["))
-                .expect("a test");
-            assert!(
-                lines[test].contains("#<_task> EQ 1"),
-                "{name}: {:?} guards the log",
-                lines[test]
-            );
+            let close = o + lines[o..].iter().position(|l| *l == "(LOGCLOSE)").expect("LOGCLOSE");
+            let logged: Vec<&str> = lines[o + 1..close].iter().map(|l| l.strip_prefix("(LOG,").expect("a LOG line")).collect();
+            let shown: Vec<&str> = lines[o - logged.len()..o].iter().map(|l| l.strip_prefix("(DEBUG, ").expect("a DEBUG line")).collect();
+            assert_eq!(logged, shown, "{name}: the file gets the lines on the screen");
+            let test = lines[..o].iter().rposition(|l| l.contains(" if [")).expect("a test");
+            assert!(lines[test].contains("#<_task> EQ 1"), "{name}: {:?} guards the log", lines[test]);
         }
     }
 }
@@ -274,13 +166,7 @@ fn a_log_file_name_with_a_path_or_delimiter_is_refused() {
         for bad in ["../x.txt", "a b", "x)", "/tmp/x"] {
             let opts = json!({ "retractMode": "g28", "probeLogFile": bad });
             let out = engine::run_with(cps, &Value::Null, &three_probes(), &opts).expect("post");
-            assert!(
-                out.warnings
-                    .iter()
-                    .any(|w| w.contains("probe log file name")),
-                "{bad}: {:?}",
-                out.warnings
-            );
+            assert!(out.warnings.iter().any(|w| w.contains("probe log file name")), "{bad}: {:?}", out.warnings);
             assert!(!out.program.contains("LOGOPEN"), "{bad}: no file is opened");
         }
     }

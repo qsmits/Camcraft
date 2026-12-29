@@ -89,22 +89,13 @@ fn square_cad_pocket_dogbone_clears_corners_and_verifies_without_gouge() {
     let params = patch_pocket(&base_op, json!({ "corner_relief": { "kind": "dogbone" } }))
         .expect("corner_relief param supported");
 
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Pocket1", TOOL, src, params).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Pocket1").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Pocket1", TOOL, src, params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Pocket1").expect("generate"));
 
     let e = model::find_by_name(&world, "Pocket1").expect("op entity");
     let cache = model::toolpath_of(&world, &e).expect("toolpath");
     assert!(
-        !cache
-            .warnings
-            .iter()
-            .any(|w| matches!(w, Warning::Gouge { .. } | Warning::Crossing { .. })),
+        !cache.warnings.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::Crossing { .. })),
         "unexpected verify warnings: {:?}",
         cache.warnings
     );
@@ -113,10 +104,7 @@ fn square_cad_pocket_dogbone_clears_corners_and_verifies_without_gouge() {
     // within TOOL_R (<= 3.001 mm) so a 20x20 square mating part fits.
     for (cx, cy) in [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)] {
         let d = min_dist_at_floor(&cache.path, Point2::new(cx, cy), 10.0);
-        assert!(
-            d <= TOOL_R + 1e-3,
-            "corner ({cx}, {cy}) left uncut: center dist {d}"
-        );
+        assert!(d <= TOOL_R + 1e-3, "corner ({cx}, {cy}) left uncut: center dist {d}");
     }
 
     // Program stock simulation must pass with no unexcused gouge.
@@ -151,34 +139,19 @@ fn square_slot_tbone_rule_and_per_corner_override() {
         json!({ "corner_relief": { "kind": "t_bone", "tbone_direction": "long_edge" } }),
     )
     .expect("long_edge corner_relief supported");
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "SlotTBone", TOOL, src.clone(), long_edge).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "SlotTBone").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "SlotTBone", TOOL, src.clone(), long_edge).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "SlotTBone").expect("generate"));
     let e = model::find_by_name(&world, "SlotTBone").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("toolpath");
     assert!(cache.warnings.is_empty(), "warnings: {:?}", cache.warnings);
     for (cx, cy) in [(-15.0, -6.0), (15.0, -6.0), (15.0, 6.0), (-15.0, 6.0)] {
         let d = min_dist_at_floor(&cache.path, Point2::new(cx, cy), 10.0);
-        assert!(
-            d <= TOOL_R + 1e-3,
-            "slot corner ({cx}, {cy}) not cleared: {d}"
-        );
+        assert!(d <= TOOL_R + 1e-3, "slot corner ({cx}, {cy}) not cleared: {d}");
     }
     let (min_x, max_x) = any_feed_outside_x(&cache.path);
     let (min_y, max_y) = any_feed_outside_y(&cache.path);
-    assert!(
-        min_x <= -14.99 && max_x >= 14.99,
-        "T-bone must extend into X end walls: {min_x}..{max_x}"
-    );
-    assert!(
-        min_y >= -3.001 && max_y <= 3.001,
-        "long Y walls must stay un-notched: {min_y}..{max_y}"
-    );
+    assert!(min_x <= -14.99 && max_x >= 14.99, "T-bone must extend into X end walls: {min_x}..{max_x}");
+    assert!(min_y >= -3.001 && max_y <= 3.001, "long Y walls must stay un-notched: {min_y}..{max_y}");
 
     // 2. Vertical rule with per-corner overrides: (15, 6) = dogbone, (-15, -6) = none.
     let overrides = patch_pocket(
@@ -195,29 +168,16 @@ fn square_slot_tbone_rule_and_per_corner_override() {
         }),
     )
     .expect("per-corner overrides supported");
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "SlotOverride", TOOL, src, overrides).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "SlotOverride").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "SlotOverride", TOOL, src, overrides).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "SlotOverride").expect("generate"));
     let e2 = model::find_by_name(&world, "SlotOverride").expect("op2");
     let cache2 = model::toolpath_of(&world, &e2).expect("toolpath2");
-    assert!(
-        cache2.warnings.is_empty(),
-        "warnings: {:?}",
-        cache2.warnings
-    );
+    assert!(cache2.warnings.is_empty(), "warnings: {:?}", cache2.warnings);
     assert!(min_dist_at_floor(&cache2.path, Point2::new(15.0, 6.0), 10.0) <= TOOL_R + 1e-3);
     assert!(min_dist_at_floor(&cache2.path, Point2::new(-15.0, 6.0), 10.0) <= TOOL_R + 1e-3);
     // (-15, -6) left unrelieved by override -> center stops sqrt(2)*3 = 4.2426 away.
     let skipped = min_dist_at_floor(&cache2.path, Point2::new(-15.0, -6.0), 10.0);
-    assert!(
-        skipped > 4.0,
-        "override none must leave (-15, -6) unrelieved: {skipped}"
-    );
+    assert!(skipped > 4.0, "override none must leave (-15, -6) unrelieved: {skipped}");
 }
 
 #[test]
@@ -234,25 +194,12 @@ fn pocket_waterline_square_dogbone_matches_golden() {
     let (src, base_op) = recognize::operation_for(&rec[0], &base).expect("op");
     let params = patch_pocket(&base_op, json!({ "corner_relief": { "kind": "dogbone" } }))
         .expect("corner_relief param supported");
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "GoldenDogbone", TOOL, src, params).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "GoldenDogbone").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "GoldenDogbone", TOOL, src, params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "GoldenDogbone").expect("generate"));
     let e = model::find_by_name(&world, "GoldenDogbone").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("toolpath");
-    assert!(
-        cache.warnings.is_empty(),
-        "golden warnings: {:?}",
-        cache.warnings
-    );
-    write_golden(
-        "pocket_waterline_square_dogbone.cl",
-        &gen_to_cltext(&cache.path),
-    );
+    assert!(cache.warnings.is_empty(), "golden warnings: {:?}", cache.warnings);
+    write_golden("pocket_waterline_square_dogbone.cl", &gen_to_cltext(&cache.path));
 }
 
 #[test]
@@ -266,9 +213,6 @@ fn corner_relief_test_modules_stay_under_the_line_law() {
     ] {
         let text = std::fs::read_to_string(root.join(file)).expect("corner relief test module");
         let lines = text.lines().count();
-        assert!(
-            lines <= 400,
-            "{file} has {lines} lines; split the module before it exceeds 400"
-        );
+        assert!(lines <= 400, "{file} has {lines} lines; split the module before it exceeds 400");
     }
 }

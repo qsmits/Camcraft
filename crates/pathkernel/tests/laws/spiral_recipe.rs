@@ -18,25 +18,16 @@
 use super::arc_fit::{check, check_parts, flat};
 use super::boundary_field::{STEP, TOL, circle, p};
 use super::common::{square_region, tool};
-use super::finish_lap::{
-    Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, check_laps, lap_region, t_pocket,
-};
+use super::finish_lap::{Clearing, LEAVE, LIFT, OUT_R, OVERLAPS, SWEEPS, check_laps, lap_region, t_pocket};
 use camcraft_pathkernel::boundary::{BAD_FIELD_INPUT, FIELD_JUMP};
-use camcraft_pathkernel::entry::{
-    ArcChoice, BAD_PICK, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice,
-};
+use camcraft_pathkernel::entry::{ArcChoice, BAD_PICK, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice};
 use camcraft_pathkernel::finish::{BAD_FINISH_INPUT, LEAD_OUT_SWEEP, LeadIn, LeadKind};
 use camcraft_pathkernel::fit::{FIT_TOL, FitArc};
 use camcraft_pathkernel::guide::STEP_ABOVE_DIAMETER;
 use camcraft_pathkernel::guide::spiral::BAD_SPIRAL_INPUT;
 use camcraft_pathkernel::load::{PLAN_TOL, StockRead};
-use camcraft_pathkernel::recipe_spiral::{
-    RECIPE_PLANNER_OLD, RecipeRefusal, SpiralLeads, SpiralPlan, SpiralRecipe, spiral_recipe,
-};
-use camcraft_pathkernel::{
-    Bounds, KernelRegion, Loop, PlannerEngine, Point2, Region, Selection, Stage, Verdict,
-    WorkPlane, engine_from_switch,
-};
+use camcraft_pathkernel::recipe_spiral::{RECIPE_PLANNER_OLD, RecipeRefusal, SpiralLeads, SpiralPlan, SpiralRecipe, spiral_recipe};
+use camcraft_pathkernel::{Bounds, KernelRegion, Loop, PlannerEngine, Point2, Region, Selection, Stage, Verdict, WorkPlane, engine_from_switch};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 /// The stock at the level before the entry: material everywhere.
@@ -61,30 +52,13 @@ struct Setup {
 
 /// The pocket `outer` with the islands `holes` in a 120 mm stock, the helix D6 at 3 deg picked at `at`.
 fn setup(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, at: Point2) -> Setup {
-    let entry = EntryChoice::new(EntryKind::Helix, 1.0, vec![])
-        .unwrap()
-        .with_material(MaterialChoice::new(3.0, Some(3.0)).unwrap());
-    let bounds = Bounds::new(
-        Some(square_region(-60.0, -60.0, 120.0)),
-        Region::empty(),
-        0.0,
-        -10.0,
-    )
-    .unwrap();
-    Setup {
-        sel: Selection::face(outer, holes).unwrap(),
-        bounds,
-        entry: entry.with_pick(at).unwrap(),
-    }
+    let entry = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap().with_material(MaterialChoice::new(3.0, Some(3.0)).unwrap());
+    let bounds = Bounds::new(Some(square_region(-60.0, -60.0, 120.0)), Region::empty(), 0.0, -10.0).unwrap();
+    Setup { sel: Selection::face(outer, holes).unwrap(), bounds, entry: entry.with_pick(at).unwrap() }
 }
 
 fn leads(kind: LeadKind, sweep: f64, overlap: f64) -> SpiralLeads {
-    SpiralLeads {
-        lead_in: LeadIn::new(kind, OUT_R, sweep).unwrap(),
-        out_radius: OUT_R,
-        lift: LIFT,
-        overlap,
-    }
+    SpiralLeads { lead_in: LeadIn::new(kind, OUT_R, sweep).unwrap(), out_radius: OUT_R, lift: LIFT, overlap }
 }
 
 /// The recipe of a control: stock top 4 above the floor, clearance 0.3, the
@@ -102,12 +76,7 @@ fn recipe(s: &Setup, start: f64, round: f64, l: SpiralLeads) -> SpiralRecipe<'_>
         corner_round: round,
         tol: TOL,
         entry: &s.entry,
-        entry_stage: EntryStage::new(
-            Heights::new(4.0, 0.3, 10.0).unwrap(),
-            ArcChoice::new(5.0, 90.0).unwrap(),
-            FIT_TOL,
-        )
-        .unwrap(),
+        entry_stage: EntryStage::new(Heights::new(4.0, 0.3, 10.0).unwrap(), ArcChoice::new(5.0, 90.0).unwrap(), FIT_TOL).unwrap(),
         stock: &Solid,
         leads: l,
     }
@@ -115,27 +84,18 @@ fn recipe(s: &Setup, start: f64, round: f64, l: SpiralLeads) -> SpiralRecipe<'_>
 
 fn clean(e: &RecipeRefusal) {
     let t = e.text();
-    assert!(
-        !t.contains("inf") && !t.contains("NaN") && !e.refusal().to_string().contains("NaN"),
-        "only finite numbers: {t}"
-    );
+    assert!(!t.contains("inf") && !t.contains("NaN") && !e.refusal().to_string().contains("NaN"), "only finite numbers: {t}");
 }
 
 fn refused(rc: &SpiralRecipe<'_>) -> RecipeRefusal {
-    let Err(e) = spiral_recipe(rc) else {
-        panic!("the recipe refuses")
-    };
+    let Err(e) = spiral_recipe(rc) else { panic!("the recipe refuses") };
     clean(&e);
     e
 }
 
 fn done(rc: &SpiralRecipe<'_>) -> SpiralPlan {
     match spiral_recipe(rc) {
-        Ok(Verdict::Done {
-            out,
-            fallbacks,
-            notes,
-        }) => {
+        Ok(Verdict::Done { out, fallbacks, notes }) => {
             assert!(fallbacks.is_empty(), "no fallback: {fallbacks:?}");
             assert!(notes.is_empty(), "no note: {notes:?}");
             out
@@ -150,59 +110,24 @@ fn done(rc: &SpiralRecipe<'_>) -> SpiralPlan {
 fn check_plan(plan: &SpiralPlan, lap: &KernelRegion, at: Point2, overlap: f64) {
     let near = |a: Point2, b: Point2| (a.x - b.x).hypot(a.y - b.y) <= 1e-9;
     // Seed and entry: S is the pick; 9 helical half arcs at 3 deg and the flat circle, all about S.
-    assert!(
-        near(plan.seed.at(), at) && near(plan.field.at(), at) && near(plan.spiral.at(), at),
-        "S is the pick"
-    );
+    assert!(near(plan.seed.at(), at) && near(plan.field.at(), at) && near(plan.spiral.at(), at), "S is the pick");
     let arcs = plan.entry.arcs();
     assert_eq!(arcs.len(), 9 + 2, "the helix and the flat circle");
-    assert!(
-        arcs.iter()
-            .all(|a| near(a.centre(), at) && (a.radius() - 3.0).abs() < 1e-12),
-        "the helix is centred on S"
-    );
-    assert!(
-        arcs[..9]
-            .iter()
-            .all(|a| (a.descent_angle() - 3.0).abs() <= 0.01),
-        "the helix angle 3 deg"
-    );
-    assert!(
-        arcs[8].end_depth() == 0.0
-            && arcs[9..]
-                .iter()
-                .all(|a| a.start_depth() == 0.0 && a.end_depth() == 0.0),
-        "the floor"
-    );
+    assert!(arcs.iter().all(|a| near(a.centre(), at) && (a.radius() - 3.0).abs() < 1e-12), "the helix is centred on S");
+    assert!(arcs[..9].iter().all(|a| (a.descent_angle() - 3.0).abs() <= 0.01), "the helix angle 3 deg");
+    assert!(arcs[8].end_depth() == 0.0 && arcs[9..].iter().all(|a| a.start_depth() == 0.0 && a.end_depth() == 0.0), "the floor");
     // Guide: the step per turn is at most the step.
-    assert!(
-        plan.spiral.largest_step() <= STEP,
-        "step per turn {}",
-        plan.spiral.largest_step()
-    );
+    assert!(plan.spiral.largest_step() <= STEP, "step per turn {}", plan.spiral.largest_step());
     // Load: the material reading is within the limit, with a resolution under the tolerance.
     let l = &plan.load;
-    assert!(
-        l.worst <= STEP * (1.0 + PLAN_TOL) && l.resolution < STEP * PLAN_TOL,
-        "load {} (resolution {})",
-        l.worst,
-        l.resolution
-    );
+    assert!(l.worst <= STEP * (1.0 + PLAN_TOL) && l.resolution < STEP * PLAN_TOL, "load {} (resolution {})", l.worst, l.resolution);
     // Finish: each law of `finish_lap` on the laps, against the clearing of the plan.
     let close = plan.spiral.closing();
     let swept = Region::new(vec![Loop::new(close[..close.len() - 1].to_vec()).unwrap()]).unwrap();
-    let c = Clearing {
-        cuts: vec![plan.spiral.pts().to_vec()],
-        swept,
-        places: plan.field.places().to_vec(),
-    };
+    let c = Clearing { cuts: vec![plan.spiral.pts().to_vec()], swept, places: plan.field.places().to_vec() };
     check_laps(lap, &c, &plan.finish, overlap, LIFT);
     // Fit: each run of each lap is its arcs within 0.005.
-    assert_eq!(
-        plan.arcs.len(),
-        plan.finish.laps.len(),
-        "one fit for each lap"
-    );
+    assert_eq!(plan.arcs.len(), plan.finish.laps.len(), "one fit for each lap");
     for (l, a) in plan.finish.laps.iter().zip(&plan.arcs) {
         check(&flat(l.lead_in()), &a.lead_in);
         // #7800: the lap is fit parts; each arc part within 0.005 of its
@@ -222,56 +147,25 @@ fn spiral_recipe_control_1_runs_each_stage_end_to_end_within_its_bound() {
             let plan = done(&recipe(&s, 0.0, 0.0, leads(LeadKind::Arc, sweep, overlap)));
             check_plan(&plan, &lap, p(0.0, 0.0), overlap);
             // R(phi) is constant 20.8: 12 turns of 17.8 / 12; the load reads that step.
-            assert!(
-                plan.field
-                    .rays()
-                    .iter()
-                    .all(|r| (r.r() - 20.8).abs() <= TOL)
-                    && plan.field.places().is_empty()
-            );
+            assert!(plan.field.rays().iter().all(|r| (r.r() - 20.8).abs() <= TOL) && plan.field.places().is_empty());
             assert!(
                 plan.spiral.turns() == 12 && (plan.spiral.largest_step() - per_turn).abs() <= TOL,
                 "turns {} step {}",
                 plan.spiral.turns(),
                 plan.spiral.largest_step()
             );
-            assert!(
-                (plan.load.worst - per_turn).abs() <= plan.load.resolution,
-                "load {}",
-                plan.load.worst
-            );
+            assert!((plan.load.worst - per_turn).abs() <= plan.load.resolution, "load {}", plan.load.worst);
             // The walls keep the leave.
             let r = plan.finish.reading;
-            assert!(
-                (r.rest - LEAVE).abs() <= 0.001 && (r.kept - LEAVE).abs() <= 0.001,
-                "{r:?}"
-            );
+            assert!((r.rest - LEAVE).abs() <= 0.001 && (r.kept - LEAVE).abs() <= 0.001, "{r:?}");
             // One G3 lead in, a CCW lap of at most three arcs, one G3 lead out of 17.35 deg rising by the lift.
             let a = &plan.arcs[0];
-            assert!(
-                a.lead_in.len() == 1 && a.lead_in[0].ccw(),
-                "{:?}",
-                a.lead_in
-            );
+            assert!(a.lead_in.len() == 1 && a.lead_in[0].ccw(), "{:?}", a.lead_in);
             let lap: Vec<FitArc> = a.lap.iter().filter_map(|x| x.arc()).collect();
-            assert!(
-                lap.len() == a.lap.len(),
-                "a round lap has no line part: {:?}",
-                a.lap
-            );
-            assert!(
-                lap.len() <= 3
-                    && lap.iter().all(FitArc::ccw)
-                    && lap.iter().map(|x| x.sweep()).sum::<f64>() >= TAU - 1e-6
-            );
+            assert!(lap.len() == a.lap.len(), "a round lap has no line part: {:?}", a.lap);
+            assert!(lap.len() <= 3 && lap.iter().all(FitArc::ccw) && lap.iter().map(|x| x.sweep()).sum::<f64>() >= TAU - 1e-6);
             let o = a.lead_out[0];
-            assert!(
-                a.lead_out.len() == 1
-                    && o.ccw()
-                    && (o.sweep() - LEAD_OUT_SWEEP).abs() <= 1e-6
-                    && (o.end_depth() - LIFT).abs() <= 1e-12,
-                "{o:?}"
-            );
+            assert!(a.lead_out.len() == 1 && o.ccw() && (o.sweep() - LEAD_OUT_SWEEP).abs() <= 1e-6 && (o.end_depth() - LIFT).abs() <= 1e-12, "{o:?}");
         }
     }
 }
@@ -285,22 +179,12 @@ fn spiral_recipe_control_2_plans_the_t_lap_with_line_parts_on_its_straight_walls
     let s = setup(t_pocket(), vec![], p(0.0, 28.0));
     let lap = lap_region(t_pocket(), vec![]);
     for sweep in SWEEPS {
-        let plan = done(&recipe(
-            &s,
-            FRAC_PI_2,
-            2.0,
-            leads(LeadKind::S, sweep, OVERLAPS[1]),
-        ));
+        let plan = done(&recipe(&s, FRAC_PI_2, 2.0, leads(LeadKind::S, sweep, OVERLAPS[1])));
         check_plan(&plan, &lap, p(0.0, 28.0), OVERLAPS[1]);
         let parts = &plan.arcs[0].lap;
         // The straight top wall of the bar (Y50 less the tool radius) is a line part.
         let top = |q: Point2| (q.y - 46.0).abs() <= 1e-9;
-        assert!(
-            parts
-                .iter()
-                .any(|x| x.is_line() && top(x.from()) && top(x.to())),
-            "the top wall is a line: {parts:?}"
-        );
+        assert!(parts.iter().any(|x| x.is_line() && top(x.from()) && top(x.to())), "the top wall is a line: {parts:?}");
     }
 }
 
@@ -308,22 +192,10 @@ fn spiral_recipe_control_2_plans_the_t_lap_with_line_parts_on_its_straight_walls
 fn spiral_recipe_control_4_is_refused_at_the_boundary_field_with_its_strategy_result() {
     // The island shadows the rays from S: a spiral cannot cover the piece,
     // and the next strategy (the fronts) is milestone b.
-    let s = setup(
-        circle(p(0.0, 0.0), 50.0),
-        vec![circle(p(0.0, 5.0), 15.0)],
-        p(29.1395, -11.8237),
-    );
+    let s = setup(circle(p(0.0, 0.0), 50.0), vec![circle(p(0.0, 5.0), 15.0)], p(29.1395, -11.8237));
     let e = refused(&recipe(&s, 0.0, 0.0, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
-    assert_eq!(
-        (e.stage(), e.reason()),
-        (Stage::Boundary, FIELD_JUMP),
-        "{}",
-        e.text()
-    );
-    assert!(
-        e.refusal().fix_text().is_some_and(|f| f.contains("fronts")),
-        "the fix names the next strategy"
-    );
+    assert_eq!((e.stage(), e.reason()), (Stage::Boundary, FIELD_JUMP), "{}", e.text());
+    assert!(e.refusal().fix_text().is_some_and(|f| f.contains("fronts")), "the fix names the next strategy");
 }
 
 #[test]
@@ -354,12 +226,7 @@ fn spiral_recipe_a_step_above_the_tool_diameter_or_not_positive_is_refused_by_na
         let mut rc = recipe(&s, 0.0, 0.0, leads(LeadKind::Arc, SWEEPS[1], 0.0));
         rc.step = step;
         let e = refused(&rc);
-        assert_eq!(
-            (e.stage(), e.reason()),
-            (stage, reason),
-            "step {step}: {}",
-            e.text()
-        );
+        assert_eq!((e.stage(), e.reason()), (stage, reason), "step {step}: {}", e.text());
     }
 }
 
@@ -369,93 +236,29 @@ type Edit = fn(&mut SpiralRecipe<'_>);
 fn spiral_recipe_huge_or_not_finite_input_is_refused_by_name() {
     let s = setup(circle(p(0.0, 0.0), 25.0), vec![], p(0.0, 0.0));
     let cases: [(&str, Edit, Stage, &str); 8] = [
-        (
-            "start NaN",
-            |r| r.start = f64::NAN,
-            Stage::Guide,
-            BAD_SPIRAL_INPUT,
-        ),
-        (
-            "start 1e13",
-            |r| r.start = 1e13,
-            Stage::Guide,
-            BAD_SPIRAL_INPUT,
-        ),
-        (
-            "tol inf",
-            |r| r.tol = f64::INFINITY,
-            Stage::Guide,
-            BAD_SPIRAL_INPUT,
-        ),
-        (
-            "round NaN",
-            |r| r.corner_round = f64::NAN,
-            Stage::Boundary,
-            BAD_FIELD_INPUT,
-        ),
-        (
-            "leave NaN",
-            |r| r.leave = f64::NAN,
-            Stage::Recipe,
-            BAD_FINISH_INPUT,
-        ),
-        (
-            "lift inf",
-            |r| r.leads.lift = f64::INFINITY,
-            Stage::Recipe,
-            BAD_FINISH_INPUT,
-        ),
-        (
-            "out radius 1e13",
-            |r| r.leads.out_radius = 1e13,
-            Stage::Recipe,
-            BAD_FINISH_INPUT,
-        ),
-        (
-            "overlap 1e13",
-            |r| r.leads.overlap = 1e13,
-            Stage::Recipe,
-            BAD_FINISH_INPUT,
-        ),
+        ("start NaN", |r| r.start = f64::NAN, Stage::Guide, BAD_SPIRAL_INPUT),
+        ("start 1e13", |r| r.start = 1e13, Stage::Guide, BAD_SPIRAL_INPUT),
+        ("tol inf", |r| r.tol = f64::INFINITY, Stage::Guide, BAD_SPIRAL_INPUT),
+        ("round NaN", |r| r.corner_round = f64::NAN, Stage::Boundary, BAD_FIELD_INPUT),
+        ("leave NaN", |r| r.leave = f64::NAN, Stage::Recipe, BAD_FINISH_INPUT),
+        ("lift inf", |r| r.leads.lift = f64::INFINITY, Stage::Recipe, BAD_FINISH_INPUT),
+        ("out radius 1e13", |r| r.leads.out_radius = 1e13, Stage::Recipe, BAD_FINISH_INPUT),
+        ("overlap 1e13", |r| r.leads.overlap = 1e13, Stage::Recipe, BAD_FINISH_INPUT),
     ];
     for (what, edit, stage, reason) in cases {
         let mut rc = recipe(&s, 0.0, 0.0, leads(LeadKind::Arc, SWEEPS[1], 0.0));
         edit(&mut rc);
         let e = refused(&rc);
-        assert_eq!(
-            (e.stage(), e.reason()),
-            (stage, reason),
-            "{what}: {}",
-            e.text()
-        );
+        assert_eq!((e.stage(), e.reason()), (stage, reason), "{what}: {}", e.text());
     }
     // A pick beyond the coordinate range is refused before the recipe.
-    let far = EntryChoice::new(EntryKind::Helix, 1.0, vec![])
-        .unwrap()
-        .with_pick(p(2e12, 0.0))
-        .unwrap_err();
+    let far = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap().with_pick(p(2e12, 0.0)).unwrap_err();
     assert_eq!((far.stage(), far.reason()), (Stage::Recipe, BAD_PICK));
     // A pocket near the coordinate range: its 720 chords make R(phi) jump by
     // more than the step between neighbour rays, which a spiral cannot follow.
     let big = 4e11;
     let mut huge = setup(circle(p(0.0, 0.0), big), vec![], p(0.0, 0.0));
-    huge.bounds = Bounds::new(
-        Some(square_region(-2.0 * big, -2.0 * big, 4.0 * big)),
-        Region::empty(),
-        0.0,
-        -10.0,
-    )
-    .unwrap();
-    let e = refused(&recipe(
-        &huge,
-        0.0,
-        0.0,
-        leads(LeadKind::Arc, SWEEPS[1], 0.0),
-    ));
-    assert_eq!(
-        (e.stage(), e.reason()),
-        (Stage::Boundary, FIELD_JUMP),
-        "{}",
-        e.text()
-    );
+    huge.bounds = Bounds::new(Some(square_region(-2.0 * big, -2.0 * big, 4.0 * big)), Region::empty(), 0.0, -10.0).unwrap();
+    let e = refused(&recipe(&huge, 0.0, 0.0, leads(LeadKind::Arc, SWEEPS[1], 0.0)));
+    assert_eq!((e.stage(), e.reason()), (Stage::Boundary, FIELD_JUMP), "{}", e.text());
 }

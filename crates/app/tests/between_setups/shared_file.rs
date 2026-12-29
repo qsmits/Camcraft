@@ -10,10 +10,7 @@ use super::{choose, doc, tmp};
 use camcraft_app::posting;
 use camcraft_app::schema::BetweenSetups;
 
-fn assert_file_per_setup_refuses_links(
-    tag: &str,
-    link: impl Fn(&std::path::Path, &std::path::Path),
-) {
+fn assert_file_per_setup_refuses_links(tag: &str, link: impl Fn(&std::path::Path, &std::path::Path)) {
     let (world, mut h) = doc();
     choose(&world, &mut h, BetweenSetups::FilePerSetup);
     let dir = tmp(tag);
@@ -23,18 +20,10 @@ fn assert_file_per_setup_refuses_links(
     for name in names {
         link(&shared, &dir.join(name));
     }
-    let why =
-        posting::post_mounts(&world, &dir.join("prog.nc")).expect_err("two outputs, one file");
-    assert!(
-        why.contains(names[0]) && why.contains(names[1]),
-        "names the two: {why}"
-    );
+    let why = posting::post_mounts(&world, &dir.join("prog.nc")).expect_err("two outputs, one file");
+    assert!(why.contains(names[0]) && why.contains(names[1]), "names the two: {why}");
     assert!(why.contains("both names reach one file"), "says why: {why}");
-    assert_eq!(
-        std::fs::read_to_string(&shared).expect("read"),
-        "OLD",
-        "the old file stays"
-    );
+    assert_eq!(std::fs::read_to_string(&shared).expect("read"), "OLD", "the old file stays");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

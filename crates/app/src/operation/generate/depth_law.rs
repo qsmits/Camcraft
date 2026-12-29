@@ -79,11 +79,7 @@ pub(in crate::operation) enum DepthLaw {
 ///   law there (#1631, `keep_law::parts_in_stock`).
 /// - Drill (Z holes), Bore, Thread: `Contain` - and off the stock the
 ///   same law against the setup's parts (#1631).
-pub(in crate::operation) fn depth_law_of(
-    params: &OpParams,
-    src: &SrcRef,
-    part_solid: bool,
-) -> DepthLaw {
+pub(in crate::operation) fn depth_law_of(params: &OpParams, src: &SrcRef, part_solid: bool) -> DepthLaw {
     if !part_solid {
         return DepthLaw::None;
     }
@@ -92,18 +88,14 @@ pub(in crate::operation) fn depth_law_of(
         // #1504 / #1537 / #1543 / #1550 / #1593: a Slot, Trochoidal
         // slot or Circular on the finished part (picked or whole model)
         // keeps the part around it; only Stock is cut unjudged.
-        OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Circular { .. } => {
-            authored_law(src)
-        }
+        OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Circular { .. } => authored_law(src),
         OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. }
             if matches!(src, SrcRef::Selection(_)) =>
         {
             DepthLaw::Section
         }
         // #1603: a whole model is kept, whatever the area controls say.
-        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } => {
-            DepthLaw::Keep
-        }
+        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } => DepthLaw::Keep,
         OpParams::Drill { cross, .. } if cross.is_empty() => DepthLaw::Contain,
         OpParams::Bore { .. } | OpParams::Thread { .. } => DepthLaw::Contain,
         // #1595: a centreline cut on the finished part is a mark.
@@ -111,9 +103,7 @@ pub(in crate::operation) fn depth_law_of(
         // #6509: an edge follow is no mark - its cut answers to the
         // part's solid, nothing excused (the keep law).
         OpParams::Trace { edge: Some(_), .. } => DepthLaw::Keep,
-        OpParams::Engrave { .. } | OpParams::Trace { .. } | OpParams::VCarve { .. } => {
-            DepthLaw::Mark
-        }
+        OpParams::Engrave { .. } | OpParams::Trace { .. } | OpParams::VCarve { .. } => DepthLaw::Mark,
         _ => DepthLaw::None,
     }
 }

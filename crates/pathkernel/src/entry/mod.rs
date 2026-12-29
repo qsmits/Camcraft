@@ -26,35 +26,31 @@ mod seed;
 mod stage;
 
 pub use exit::{
-    BAD_EXIT, EXIT_OFF_CUT, Exit, LEAD_OUT_NAME, NO_END_DIRECTION, NO_LEAD_OUT_ROOM,
-    RAPID_IN_MATERIAL, STRAIGHT_UP_NAME, UNPROVED_LEAD_OUT,
+    BAD_EXIT, EXIT_OFF_CUT, Exit, LEAD_OUT_NAME, NO_END_DIRECTION, NO_LEAD_OUT_ROOM, RAPID_IN_MATERIAL, STRAIGHT_UP_NAME, UNPROVED_LEAD_OUT,
 };
 pub use helix_exact::{
-    ANGLE_TOL, EntryArc, ExactHelix, HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_SLOPE,
-    HELIX_TOO_LONG, MAX_END_ANGLE, MAX_HELIX_HALF_TURNS, half_turns,
+    ANGLE_TOL, EntryArc, ExactHelix, HELIX_CORE, HELIX_GEOMETRY, HELIX_NO_ROOM, HELIX_SLOPE, HELIX_TOO_LONG, MAX_END_ANGLE, MAX_HELIX_HALF_TURNS, half_turns,
+};
+pub use proof::{
+    ARCS_BROKEN, Area, BAD_AREA, Entry, HOLE_NEEDS_PLUNGE, Hole, LEAD_GAP, LEAD_NOT_FLAT, LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE,
+    OFF_PROOF, PLUNGE_NOT_ALLOWED, Proof, WRONG_PROOF,
 };
 pub use level::{DESCENT_CROSSES, LEAD_OUT_CROSSES, descent_at_depth, feeds_at_depth};
-pub use proof::{
-    ARCS_BROKEN, Area, BAD_AREA, Entry, HOLE_NEEDS_PLUNGE, Hole, LEAD_GAP, LEAD_NOT_FLAT,
-    LEAD_OFF_ROOM, LEAD_SHORT, Lead, NO_DESCENT, NO_HOLE, OFF_PROOF, PLUNGE_NOT_ALLOWED, Proof,
-    WRONG_PROOF,
-};
-pub(crate) use room::legal_room;
 pub use room::{NO_DIRECTION, ROOM_TOL};
 pub use seed::{
-    BAD_PICK, MAX_PICK_COORD, MAX_SEED_EDGES, MAX_SEED_WORK, SEED_KEEP_OUT, SEED_NO_ROOM,
-    SEED_OUTSIDE, SEED_REL_TOL, SEED_TOL, SEED_TOO_LARGE, Seed, SeedRefusal, seed,
+    BAD_PICK, MAX_PICK_COORD, MAX_SEED_EDGES, MAX_SEED_WORK, SEED_KEEP_OUT, SEED_NO_ROOM, SEED_OUTSIDE, SEED_REL_TOL, SEED_TOL, SEED_TOO_LARGE, Seed,
+    SeedRefusal, seed,
 };
+pub(crate) use room::legal_room;
 pub use stage::{
-    ABOVE, ArcChoice, BAD_ARC, BAD_HEIGHTS, ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID, EntryStage,
-    Heights, NO_MATERIAL_ENTRY, NO_SAFE_ENTRY, NOT_PLANAR,
+    ABOVE, ArcChoice, BAD_ARC, BAD_HEIGHTS, ENTRY_GEOMETRY, ENTRY_GEOMETRY_INVALID, EntryStage, Heights, NO_MATERIAL_ENTRY, NO_SAFE_ENTRY, NOT_PLANAR,
 };
 
-use crate::Region;
 use crate::frame::Positive;
 use crate::plan::Cut;
 use crate::region::KernelRegion;
 use crate::verdict::{Fallback, Refusal, Stage, Verdict};
+use crate::Region;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -93,11 +89,7 @@ impl EntryKind {
     /// The entries in air are one family: an arc lead is an air entry with
     /// a lead in the plane.
     fn family(self) -> Self {
-        if self == Self::ArcLead {
-            Self::Air
-        } else {
-            self
-        }
+        if self == Self::ArcLead { Self::Air } else { self }
     }
 }
 
@@ -115,23 +107,10 @@ pub fn needs_fallback(asked: EntryKind, used: EntryKind) -> bool {
 /// `entry` as the verdict of the stage: done, with a named fallback when
 /// [`needs_fallback`] says so (`why` is the reason the asked kind did not
 /// fit), and with `notes` for the status line.
-pub fn named(
-    entry: Entry,
-    choice: &EntryChoice,
-    why: &'static str,
-    notes: Vec<crate::Note>,
-) -> Result<Verdict<Entry>, Refusal> {
+pub fn named(entry: Entry, choice: &EntryChoice, why: &'static str, notes: Vec<crate::Note>) -> Result<Verdict<Entry>, Refusal> {
     let (asked, used) = (choice.asked(), entry.kind());
-    let fallbacks = if needs_fallback(asked, used) {
-        vec![Fallback::new(Stage::Entry, asked.name(), used.name(), why)?]
-    } else {
-        vec![]
-    };
-    Ok(Verdict::Done {
-        out: entry,
-        fallbacks,
-        notes,
-    })
+    let fallbacks = if needs_fallback(asked, used) { vec![Fallback::new(Stage::Entry, asked.name(), used.name(), why)?] } else { vec![] };
+    Ok(Verdict::Done { out: entry, fallbacks, notes })
 }
 
 /// The user's limits for an entry into material: the descent angle of a
@@ -157,13 +136,8 @@ impl MaterialChoice {
         if !(angle_deg.is_finite() && angle_deg > 0.0 && angle_deg < 90.0) {
             return Err(bad());
         }
-        let helix_radius = helix_radius
-            .map(|r| Positive::new(Stage::Recipe, r).map_err(|_| bad()))
-            .transpose()?;
-        Ok(Self {
-            angle: angle_deg,
-            helix_radius,
-        })
+        let helix_radius = helix_radius.map(|r| Positive::new(Stage::Recipe, r).map_err(|_| bad())).transpose()?;
+        Ok(Self { angle: angle_deg, helix_radius })
     }
     /// The descent angle in degrees, above 0 and below 90.
     #[must_use]
@@ -178,10 +152,7 @@ impl MaterialChoice {
 
 impl Default for MaterialChoice {
     fn default() -> Self {
-        Self {
-            angle: DEFAULT_DESCENT_ANGLE,
-            helix_radius: None,
-        }
+        Self { angle: DEFAULT_DESCENT_ANGLE, helix_radius: None }
     }
 }
 
@@ -206,13 +177,7 @@ impl EntryChoice {
         if !approach.is_finite() || approach < 0.0 {
             return Err(Refusal::new(Stage::Recipe, BAD_CHOICE));
         }
-        Ok(Self {
-            asked,
-            approach,
-            holes,
-            material: MaterialChoice::default(),
-            pick: None,
-        })
+        Ok(Self { asked, approach, holes, material: MaterialChoice::default(), pick: None })
     }
     /// The same choice with the user's limits for an entry into material.
     #[must_use]
@@ -274,13 +239,7 @@ impl EntryChoice {
 /// provided form plans with `exit` and drops a crossing lead-out: the tool
 /// goes straight up with fallback [`LEAD_OUT_CROSSES`].
 pub trait EntryPlanner {
-    fn entry(
-        &self,
-        first: &Cut,
-        r: &KernelRegion,
-        cleared: &Region,
-        e: &EntryChoice,
-    ) -> Result<Verdict<Entry>, Refusal>;
+    fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal>;
     fn entry_in_level(
         &self,
         first: &Cut,
@@ -292,13 +251,7 @@ pub trait EntryPlanner {
         level::checked(self.entry(first, r, cleared, e)?, level)
     }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal>;
-    fn exit_in_level(
-        &self,
-        last: &Cut,
-        r: &KernelRegion,
-        cleared: &Region,
-        level: crate::link::Level<'_>,
-    ) -> Result<Exit, Refusal> {
+    fn exit_in_level(&self, last: &Cut, r: &KernelRegion, cleared: &Region, level: crate::link::Level<'_>) -> Result<Exit, Refusal> {
         level::checked_exit(self.exit(last, r, cleared)?, level)
     }
 }

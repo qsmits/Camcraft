@@ -10,9 +10,7 @@
 //! Brother wire posts.
 //! Provenance: our own tests over our own synthetic fixture.
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::parse_mch;
@@ -27,12 +25,7 @@ use camcraft_app::world::new_world;
 const FIXTURE: &str = include_str!("edm/wire-iso-fixture.mch");
 
 /// The four wire posts that write operator words at the manual stop.
-const POSTS: [&str; 4] = [
-    "Generic ISO Wire EDM",
-    "Sodick Wire EDM (Mark 21)",
-    "Sodick Wire EDM (LN2W)",
-    "Brother HS Wire EDM",
-];
+const POSTS: [&str; 4] = ["Generic ISO Wire EDM", "Sodick Wire EDM (Mark 21)", "Sodick Wire EDM (LN2W)", "Brother HS Wire EDM"];
 
 /// The fixture machine without automatic threading, with a cut-off condition.
 fn machine() -> String {
@@ -70,11 +63,7 @@ fn op(start_x: f64, tabs: Option<WireTabs>) -> WireContourOp {
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Punch,
-        picks: PathPicks {
-            start: vec![PathPick::xy(Point2::new(start_x, 0.0))],
-            exit: Vec::new(),
-            tabs: Vec::new(),
-        },
+        picks: PathPicks { start: vec![PathPick::xy(Point2::new(start_x, 0.0))], exit: Vec::new(), tabs: Vec::new() },
         capture: tabs.is_none(),
         tabs,
         both_pieces_restrained: false,
@@ -93,78 +82,28 @@ fn op(start_x: f64, tabs: Option<WireTabs>) -> WireContourOp {
 fn stream(start_x: f64, tabs: Option<WireTabs>) -> Vec<cnc::Record> {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        LoadMachine::new(
-            &world,
-            "wire-iso.mch".into(),
-            Some(parse_mch(&machine()).expect("mch")),
-        )
-        .expect("mount"),
-    );
-    h.execute(
-        &world,
-        AddTool::new(
-            &world,
-            "EDM-W025",
-            camcraft_app::wire_tools::wire_tool(0.25),
-        )
-        .expect("wire"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(parse_mch(&machine()).expect("mch"))).expect("mount"));
+    h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"));
     h.execute(&world, ImportModel::from_mesh("shape", block()));
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 40.0,
-                dz: 12.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Punch1",
-            "EDM-W025",
-            SrcRef::Entity("shape".into()),
-            OpParams::WireContour(op(start_x, tabs)),
-        )
-        .expect("Punch1"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Punch1").expect("generates"),
-    );
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 12.0 }, Location::default()).expect("stock"));
+    h.execute(&world, CreateOperation::new(&world, "Punch1", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(op(start_x, tabs))).expect("Punch1"));
+    h.execute(&world, GenerateOperation::new(&world, "Punch1").expect("generates"));
     posting::stream_records(&world).expect("streams")
 }
 
 fn flagged(records: &[cnc::Record]) -> usize {
-    records
-        .iter()
-        .filter(|r| matches!(r, cnc::Record::Param { name, .. } if name == "WireThreadOutside"))
-        .count()
+    records.iter().filter(|r| matches!(r, cnc::Record::Param { name, .. } if name == "WireThreadOutside")).count()
 }
 
 fn program(post_name: &str, records: &[cnc::Record]) -> String {
     let m = post::machine::mirror(&parse_mch(&machine()).expect("mch"));
     let cps = posting::builtin_post_text(post_name).expect("registered");
-    post::engine::run(cps, &m, &cnc::serialize(records))
-        .unwrap_or_else(|e| panic!("{post_name}: {e:?}"))
-        .program
+    post::engine::run(cps, &m, &cnc::serialize(records)).unwrap_or_else(|e| panic!("{post_name}: {e:?}")).program
 }
 
 /// The same stream without the flag: what main posted before.
 fn without_flag(records: &[cnc::Record]) -> Vec<cnc::Record> {
-    records
-        .iter()
-        .filter(|r| !matches!(r, cnc::Record::Param { name, .. } if name == "WireThreadOutside"))
-        .cloned()
-        .collect()
+    records.iter().filter(|r| !matches!(r, cnc::Record::Param { name, .. } if name == "WireThreadOutside")).cloned().collect()
 }
 
 /// A start 1.5 mm outside the stock: the stop names the point and not a
@@ -178,30 +117,15 @@ fn a_start_outside_the_stock_is_threaded_there() {
     let before = without_flag(&records);
     for name in POSTS {
         let text = program(name, &records);
-        assert!(
-            !text.contains("AT THE START HOLE"),
-            "{name}: no start hole here:\n{text}"
-        );
-        assert!(
-            text.contains("THREAD THE WIRE OUTSIDE THE STOCK AT X-31.5"),
-            "{name}: the place is said:\n{text}"
-        );
+        assert!(!text.contains("AT THE START HOLE"), "{name}: no start hole here:\n{text}");
+        assert!(text.contains("THREAD THE WIRE OUTSIDE THE STOCK AT X-31.5"), "{name}: the place is said:\n{text}");
         let old = program(name, &before);
-        assert!(
-            old.contains("AT THE START HOLE"),
-            "{name}: main's words:\n{old}"
-        );
+        assert!(old.contains("AT THE START HOLE"), "{name}: main's words:\n{old}");
         let (a, b): (Vec<&str>, Vec<&str>) = (text.lines().collect(), old.lines().collect());
         assert_eq!(a.len(), b.len(), "{name}: the same number of lines");
         let changed: Vec<_> = a.iter().zip(&b).filter(|(x, y)| x != y).collect();
         assert_eq!(changed.len(), 1, "{name}: one line differs: {changed:?}");
-        assert!(
-            changed[0]
-                .0
-                .contains("THREAD THE WIRE OUTSIDE THE STOCK AT")
-                && changed[0].1.contains("THREAD THE WIRE AT THE START HOLE"),
-            "{name}: {changed:?}"
-        );
+        assert!(changed[0].0.contains("THREAD THE WIRE OUTSIDE THE STOCK AT") && changed[0].1.contains("THREAD THE WIRE AT THE START HOLE"), "{name}: {changed:?}");
     }
 }
 
@@ -212,10 +136,7 @@ fn a_start_inside_the_stock_keeps_the_start_hole_words() {
     assert_eq!(flagged(&records), 0);
     for name in POSTS {
         let text = program(name, &records);
-        assert!(
-            text.contains("THREAD THE WIRE AT THE START HOLE"),
-            "{name}:\n{text}"
-        );
+        assert!(text.contains("THREAD THE WIRE AT THE START HOLE"), "{name}:\n{text}");
         assert!(!text.contains("OUTSIDE THE STOCK AT"), "{name}:\n{text}");
     }
 }
@@ -226,22 +147,11 @@ fn a_start_inside_the_stock_keeps_the_start_hole_words() {
 /// 0.15 mm is clear.
 #[test]
 fn the_wire_must_stand_clear_of_the_edge_with_its_radius_and_a_clearance() {
-    for (x, outside) in [
-        (-30.0, false),
-        (-30.10, false),
-        (-30.14, false),
-        (-30.15, true),
-        (-31.5, true),
-        (-29.0, false),
-    ] {
+    for (x, outside) in [(-30.0, false), (-30.10, false), (-30.14, false), (-30.15, true), (-31.5, true), (-29.0, false)] {
         let records = stream(x, None);
         assert_eq!(flagged(&records) == 1, outside, "start X{x}");
         let text = program("Generic ISO Wire EDM", &records);
-        assert_eq!(
-            text.contains("OUTSIDE THE STOCK AT"),
-            outside,
-            "start X{x}:\n{text}"
-        );
+        assert_eq!(text.contains("OUTSIDE THE STOCK AT"), outside, "start X{x}:\n{text}");
     }
 }
 
@@ -250,20 +160,10 @@ fn the_wire_must_stand_clear_of_the_edge_with_its_radius_and_a_clearance() {
 /// asks for a start hole.
 #[test]
 fn both_sections_of_a_tabbed_punch_are_threaded_outside() {
-    let tabs = WireTabs {
-        count: Some(1),
-        width: Some(2.0),
-        at: vec![[0.0, -10.0]],
-        cutoff_condition: "C120".into(),
-    };
+    let tabs = WireTabs { count: Some(1), width: Some(2.0), at: vec![[0.0, -10.0]], cutoff_condition: "C120".into() };
     let records = stream(-31.5, Some(tabs));
     assert_eq!(flagged(&records), 2, "one flag for each section");
     let text = program("Generic ISO Wire EDM", &records);
-    assert_eq!(
-        text.matches("THREAD THE WIRE OUTSIDE THE STOCK AT X-31.5 Y0.")
-            .count(),
-        2,
-        "{text}"
-    );
+    assert_eq!(text.matches("THREAD THE WIRE OUTSIDE THE STOCK AT X-31.5 Y0.").count(), 2, "{text}");
     assert!(!text.contains("AT THE START HOLE"), "{text}");
 }

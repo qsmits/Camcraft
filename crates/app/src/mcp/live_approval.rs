@@ -15,11 +15,11 @@
 //! Provenance: our own state machine over the gate of `live.rs` (#1942).
 //! Clean-room, public sources only.
 
-use super::live::{ApprovedCall, is_live_refused, requires_approval};
+use crate::clock::Instant;
+use super::live::{is_live_refused, requires_approval, ApprovedCall};
 use super::live_approval_paths::{describe, resolved_targets};
 use super::tool_err;
-use crate::clock::Instant;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -56,8 +56,7 @@ impl ApprovalRequest {
     }
 
     fn live(&self, document: Option<&Path>, now: Instant) -> bool {
-        now.saturating_duration_since(self.asked) <= LIFETIME
-            && self.document.as_deref() == document
+        now.saturating_duration_since(self.asked) <= LIFETIME && self.document.as_deref() == document
     }
 
     /// The number that binds the window's click to this request.
@@ -122,16 +121,10 @@ impl LiveApproval {
     /// request that is not pending, too old, or of another document is not
     /// granted (false).
     pub fn approve(&mut self, serial: u64, document: Option<&Path>, now: Instant) -> bool {
-        if !self
-            .pending
-            .as_ref()
-            .is_some_and(|r| r.serial == serial && r.live(document, now))
-        {
+        if !self.pending.as_ref().is_some_and(|r| r.serial == serial && r.live(document, now)) {
             return false;
         }
-        let Some(mut request) = self.pending.take() else {
-            return false;
-        };
+        let Some(mut request) = self.pending.take() else { return false };
         request.asked = now;
         self.granted = Some(request);
         true
@@ -174,27 +167,20 @@ impl LiveApproval {
             return Verdict::Run(None);
         };
         self.expire(window.document, now);
-        if self
-            .granted
-            .as_ref()
-            .is_some_and(|r| r.same_call(&tool, &args))
-        {
+        if self.granted.as_ref().is_some_and(|r| r.same_call(&tool, &args)) {
             let Some(granted) = self.granted.take() else {
                 return Verdict::Answer(None);
             };
             // #8343: bind the grant to the resolved file target shown to the
             // operator, not just the raw path text (guards against swapped links).
-            if resolved_targets(&tool, &args, window.base).ok().as_deref()
-                == Some(granted.resolved.as_slice())
-            {
+            if resolved_targets(&tool, &args, window.base).ok().as_deref() == Some(granted.resolved.as_slice()) {
                 return Verdict::Run(Some(ApprovedCall::new(&tool, args)));
             }
             let text = format!(
                 "{tool}: refused, the resolved target path changed since approval. \
                  Nothing was written. Send the call again to approve the new target."
             );
-            let reply =
-                json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&text) }).to_string();
+            let reply = json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&text) }).to_string();
             return Verdict::Answer(Some(reply));
         }
         let text = self.answer(&tool, args, window, now);
@@ -203,11 +189,7 @@ impl LiveApproval {
     }
 
     fn answer(&mut self, tool: &str, args: Value, window: &Window<'_>, now: Instant) -> String {
-        if self
-            .refused
-            .as_ref()
-            .is_some_and(|r| r.same_call(tool, &args))
-        {
+        if self.refused.as_ref().is_some_and(|r| r.same_call(tool, &args)) {
             self.refused = None;
             return format!(
                 "{tool}: the operator refused this request in the window. Nothing was written. \
@@ -238,18 +220,13 @@ impl LiveApproval {
         }
         let shown = match describe(tool, &args, window.base) {
             Ok(shown) => shown,
-            Err(why) => {
-                return format!(
-                    "{tool}: refused, {why} No approval request is pending. Nothing was written."
-                );
-            }
+            Err(why) => return format!("{tool}: refused, {why} No approval request is pending. Nothing was written."),
         };
         let mut lines = shown.lines;
         let document = window.document.map(Path::to_path_buf);
-        let doc_line = document.as_ref().map_or_else(
-            || "Document: not saved yet".to_owned(),
-            |d| format!("Document: {}", d.display()),
-        );
+        let doc_line = document
+            .as_ref()
+            .map_or_else(|| "Document: not saved yet".to_owned(), |d| format!("Document: {}", d.display()));
         let at = lines.len().saturating_sub(1);
         lines.insert(at, doc_line);
         self.next_serial = self.next_serial.wrapping_add(1);
@@ -273,22 +250,13 @@ impl LiveApproval {
 /// the server, which runs nothing for it.
 fn gated_call(line: &str) -> Option<(Value, String, Value)> {
     let msg: Value = serde_json::from_str(line.trim()).ok()?;
-    if msg.get("jsonrpc") != Some(&json!("2.0"))
-        || msg.get("method").and_then(Value::as_str) != Some("tools/call")
-    {
+    if msg.get("jsonrpc") != Some(&json!("2.0")) || msg.get("method").and_then(Value::as_str) != Some("tools/call") {
         return None;
     }
-    let id = msg
-        .get("id")
-        .filter(|id| id.is_string() || id.is_number())?
-        .clone();
+    let id = msg.get("id").filter(|id| id.is_string() || id.is_number())?.clone();
     let params = msg.get("params")?;
     let tool = params.get("name")?.as_str()?.to_owned();
-    let args = params
-        .get("arguments")
-        .cloned()
-        .filter(|a| !a.is_null())
-        .unwrap_or_else(|| json!({}));
+    let args = params.get("arguments").cloned().filter(|a| !a.is_null()).unwrap_or_else(|| json!({}));
     if is_live_refused(&tool) || requires_approval(&tool, &args).is_none() {
         return None;
     }

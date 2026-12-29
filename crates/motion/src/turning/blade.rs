@@ -221,13 +221,22 @@ pub(crate) fn plunge(
 /// hair off the floor, and the feed count flips on the same
 /// coincidence the meridian law refuses to judge by (M5.2 C).
 pub(crate) fn rung(v: f64, floor: f64) -> f64 {
-    if v <= floor + revolve::HAIR { floor } else { v }
+    if v <= floor + revolve::HAIR {
+        floor
+    } else {
+        v
+    }
 }
 
 /// The roughing rungs at one center: from the window shell inward,
 /// stopped by `B + leave` - the floor the blade may reach without
 /// eating what the model keeps, plus the skin it was told to leave.
-pub(crate) fn rungs(b: f64, ref_top: f64, stepdown: f64, leave: f64) -> Result<Vec<f64>, GenError> {
+pub(crate) fn rungs(
+    b: f64,
+    ref_top: f64,
+    stepdown: f64,
+    leave: f64,
+) -> Result<Vec<f64>, GenError> {
     let floor = b + leave;
     if ref_top > floor + stepdown * MAX_RUNGS {
         return Err(GenError::Invalid(format!(
@@ -237,9 +246,7 @@ pub(crate) fn rungs(b: f64, ref_top: f64, stepdown: f64, leave: f64) -> Result<V
         )));
     }
     let n = (((ref_top - floor) / stepdown).ceil().max(0.0)) as usize;
-    let mut v: Vec<f64> = (1..=n)
-        .map(|j| rung(ref_top - (j as f64) * stepdown, floor))
-        .collect();
+    let mut v: Vec<f64> = (1..=n).map(|j| rung(ref_top - (j as f64) * stepdown, floor)).collect();
     if v.last().is_none_or(|&t| t > floor) {
         v.push(floor);
     }
@@ -249,7 +256,10 @@ pub(crate) fn rungs(b: f64, ref_top: f64, stepdown: f64, leave: f64) -> Result<V
 
 /// Groove roughing: tile the window, ladder each center from the
 /// window shell down to the leave line.
-pub fn groove_rough(facets: &[Triangle], p: &GrooveRoughParams) -> Result<Toolpath, GenError> {
+pub fn groove_rough(
+    facets: &[Triangle],
+    p: &GrooveRoughParams,
+) -> Result<Toolpath, GenError> {
     groove_rough_in(facets, p, None)
 }
 
@@ -290,8 +300,7 @@ pub fn groove_rough_in(
     for &s in &cs {
         let base = revolve::span_max(&sg, s - p.blade_width * 0.5, s + p.blade_width * 0.5);
         // #871: a part-way refusal hands back the stations so far.
-        let tips = rungs(base, ref_top, p.stepdown, p.stock_to_leave)
-            .map_err(|e| e.with_ghost_moves(b.moves()))?;
+        let tips = rungs(base, ref_top, p.stepdown, p.stock_to_leave).map_err(|e| e.with_ghost_moves(b.moves()))?;
         plunge(&mut b, &f, s, rho_clear, &tips, p.plunge_feed);
     }
     b.push(
@@ -305,7 +314,10 @@ pub fn groove_rough_in(
 /// Groove finishing: one full-depth plunge per center to the band's
 /// floor, leave-free - the model's own surface, tangentially, at
 /// every center.
-pub fn groove_finish(facets: &[Triangle], p: &GrooveFinishParams) -> Result<Toolpath, GenError> {
+pub fn groove_finish(
+    facets: &[Triangle],
+    p: &GrooveFinishParams,
+) -> Result<Toolpath, GenError> {
     groove_finish_in(facets, p, None)
 }
 

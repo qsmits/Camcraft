@@ -13,7 +13,7 @@ use flecs_ecs::prelude::*;
 
 use crate::commands::CommandError;
 use crate::machine::{self, Machine};
-use crate::posting::{BUILTINS, aliases, post_name, post_serves};
+use crate::posting::{aliases, post_name, post_serves, BUILTINS};
 
 /// Which post script the document runs (M3.3 A/B), a flecs singleton
 /// like `MachineDef`: setup furniture, never a browser row.
@@ -72,11 +72,7 @@ impl PostSource {
     /// (an older file posts byte for byte as before, whatever it mounts).
     #[must_use]
     pub fn inferred(post: &PostRef) -> Self {
-        if *post == PostRef::Builtin {
-            Self::Default
-        } else {
-            Self::User
-        }
+        if *post == PostRef::Builtin { Self::Default } else { Self::User }
     }
 }
 
@@ -112,9 +108,7 @@ pub fn of_setup(world: &World, declared: Option<&str>) -> PostSource {
 /// is refused by name: a mount must not pass a wrong post silently.
 pub fn named_by(machine: Option<&Machine>) -> Result<Option<String>, CommandError> {
     let Some(m) = machine else { return Ok(None) };
-    let Some(raw) = m.post.as_deref() else {
-        return Ok(None);
-    };
+    let Some(raw) = m.post.as_deref() else { return Ok(None) };
     let name = aliases::current_name(raw);
     let kind = machine::kind(Some(m));
     if !BUILTINS.iter().any(|(b, _)| *b == name) {
@@ -138,11 +132,7 @@ pub fn named_by(machine: Option<&Machine>) -> Result<Option<String>, CommandErro
 /// is; a post that a machine chose before is then marked `Default`, as no
 /// machine states it any more.
 #[must_use]
-pub fn after_mount(
-    post: &PostRef,
-    source: PostSource,
-    named: Option<&str>,
-) -> (PostRef, PostSource) {
+pub fn after_mount(post: &PostRef, source: PostSource, named: Option<&str>) -> (PostRef, PostSource) {
     match (source, named) {
         (PostSource::User, _) => (post.clone(), PostSource::User),
         (_, Some(n)) if post_name(post) == Some(n) => (post.clone(), PostSource::Machine),
@@ -166,10 +156,7 @@ mod tests {
     fn a_user_pick_stays_a_named_post_is_taken_and_none_leaves_the_post() {
         let fanuc = PostRef::Builtin;
         let haas = PostRef::Named("Haas".into());
-        assert_eq!(
-            after_mount(&haas, PostSource::User, Some("Mach4")),
-            (haas.clone(), PostSource::User)
-        );
+        assert_eq!(after_mount(&haas, PostSource::User, Some("Mach4")), (haas.clone(), PostSource::User));
         assert_eq!(
             after_mount(&fanuc, PostSource::Default, Some("Mach4")),
             (PostRef::Named("Mach4".into()), PostSource::Machine)
@@ -178,14 +165,8 @@ mod tests {
             after_mount(&haas, PostSource::Machine, Some("Mach4")),
             (PostRef::Named("Mach4".into()), PostSource::Machine)
         );
-        assert_eq!(
-            after_mount(&haas, PostSource::Machine, None),
-            (haas.clone(), PostSource::Default)
-        );
-        assert_eq!(
-            after_mount(&fanuc, PostSource::Default, None),
-            (fanuc, PostSource::Default)
-        );
+        assert_eq!(after_mount(&haas, PostSource::Machine, None), (haas.clone(), PostSource::Default));
+        assert_eq!(after_mount(&fanuc, PostSource::Default, None), (fanuc, PostSource::Default));
     }
 
     #[test]

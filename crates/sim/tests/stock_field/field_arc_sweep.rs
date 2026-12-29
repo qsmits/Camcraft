@@ -19,8 +19,8 @@
 
 use camcraft_sim::cl::{ArcMove, Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
-use camcraft_sim::geometry::{Point3, Triangle, cube};
-use camcraft_sim::stock_sim::{Backend, DEV_TOL, FIELD_BAND, SimOp, Stock};
+use camcraft_sim::geometry::{cube, Point3, Triangle};
+use camcraft_sim::stock_sim::{Backend, SimOp, Stock, DEV_TOL, FIELD_BAND};
 use std::f64::consts::PI;
 
 const FIELD: Backend = Backend::Field { band: FIELD_BAND };
@@ -44,19 +44,10 @@ fn arc(ox: f64, oy: f64, rad: f64, a0: f64, sweep: f64, z0: f64, z1: f64) -> Mov
 /// sweep -> radial gap, else the nearest end).
 fn dist_to_arc(qx: f64, qy: f64, ox: f64, oy: f64, rad: f64, a0: f64, sweep: f64) -> f64 {
     let (wx, wy) = (qx - ox, qy - oy);
-    let off = if sweep > 0.0 {
-        wy.atan2(wx) - a0
-    } else {
-        a0 - wy.atan2(wx)
-    }
-    .rem_euclid(2.0 * PI);
+    let off = if sweep > 0.0 { wy.atan2(wx) - a0 } else { a0 - wy.atan2(wx) }.rem_euclid(2.0 * PI);
     let ends = [a0, a0 + sweep].map(|a| (qx - ox - rad * a.cos()).hypot(qy - oy - rad * a.sin()));
     let e = ends[0].min(ends[1]);
-    if off <= sweep.abs() {
-        (wx.hypot(wy) - rad).abs().min(e)
-    } else {
-        e
-    }
+    if off <= sweep.abs() { (wx.hypot(wy) - rad).abs().min(e) } else { e }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -74,23 +65,12 @@ fn op(moves: &[Move], r: f64, t: Tool) -> SimOp<'_> {
         Tool::Cone(cot) => (false, Some(cot), None),
         Tool::Bull(c) => (false, None, Some(c)),
     };
-    SimOp {
-        moves,
-        radius: r,
-        ball,
-        cone,
-        corner,
-    }
+    SimOp { moves, radius: r, ball, cone, corner }
 }
 
 /// The column centres of a block from `(x0, y0)`, `n` by `n` cells.
 fn centres(x0: f64, y0: f64, cell: f64, n: usize) -> impl Iterator<Item = (f64, f64)> {
-    (0..n * n).map(move |k| {
-        (
-            x0 + ((k % n) as f64 + 0.5) * cell,
-            y0 + ((k / n) as f64 + 0.5) * cell,
-        )
-    })
+    (0..n * n).map(move |k| (x0 + ((k % n) as f64 + 0.5) * cell, y0 + ((k / n) as f64 + 0.5) * cell))
 }
 
 #[test]
@@ -108,12 +88,7 @@ fn the_field_cuts_every_tool_on_the_true_arc_like_the_column() {
     // The cone is steep enough to stand over the stock top from every
     // tip (the field's cone has no shank above its widest radius).
     let tools = [Tool::Flat, Tool::Ball, Tool::Cone(2.5), Tool::Bull(1.0)];
-    let arcs = [
-        (3.5, 0.4, 2.3, 2.0, 2.0),
-        (3.5, 0.4, 2.3, 2.5, 1.0),
-        (3.0, 2.5, -3.6, 0.5, 2.5),
-        (1.5, -1.0, 5.0, 2.0, 0.5),
-    ];
+    let arcs = [(3.5, 0.4, 2.3, 2.0, 2.0), (3.5, 0.4, 2.3, 2.5, 1.0), (3.0, 2.5, -3.6, 0.5, 2.5), (1.5, -1.0, 5.0, 2.0, 0.5)];
     let r = 2.0;
     for t in tools {
         for (rad, a0, sweep, z0, z1) in arcs {
@@ -158,19 +133,14 @@ fn the_bull_helix_rim_is_cut_on_the_field_too() {
     let mut c = Stock::block(Backend::Column, 0.0, 0.0, 12.0, 12.0, top, cell).expect("block");
     let uncut = Stock::block(FIELD, 0.0, 0.0, 12.0, 12.0, top, cell).expect("block");
     let mut f = uncut.clone();
-    c.simulate(&[op(&m, 2.0, Tool::Bull(0.75))])
-        .expect("column program");
-    f.simulate(&[op(&m, 2.0, Tool::Bull(0.75))])
-        .expect("field program");
+    c.simulate(&[op(&m, 2.0, Tool::Bull(0.75))]).expect("column program");
+    f.simulate(&[op(&m, 2.0, Tool::Bull(0.75))]).expect("field program");
     let (mut rim, mut deep) = (0, 0.0f64);
     for (qx, qy) in centres(0.0, 0.0, cell, 24) {
         let d = dist_to_arc(qx, qy, 6.0, 6.0, 3.0, 0.0, PI);
         let (zc, zf) = (c.top(qx, qy), f.top(qx, qy));
         let zc = if zc >= top { uncut.top(qx, qy) } else { zc };
-        assert!(
-            (zc - zf).abs() <= 1e-5,
-            "({qx}, {qy}), {d} from the arc: column {zc} vs field {zf}"
-        );
+        assert!((zc - zf).abs() <= 1e-5, "({qx}, {qy}), {d} from the arc: column {zc} vs field {zf}");
         // The outer band of the reach, where the chords fell short.
         if d < 2.0 && d > 1.75 && zc < top {
             rim += 1;
@@ -191,9 +161,7 @@ const CY: f64 = -29.8125 - 0.040;
 const PROBE: (f64, f64) = (9.9375, -29.8125);
 
 fn riser() -> Vec<Triangle> {
-    cube(Point3::new(-20.0, CY, 0.0), Point3::new(CX, -10.0, 25.0))
-        .facets
-        .to_vec()
+    cube(Point3::new(-20.0, CY, 0.0), Point3::new(CX, -10.0, 25.0)).facets.to_vec()
 }
 
 /// The #402 contour's corner arc about the riser's corner, R `rad`.
@@ -212,43 +180,24 @@ fn a_clean_convex_corner_arc_reads_no_gouge_on_the_field() {
     let uncut = corner_stock();
     let mut f = uncut.clone();
     let moves: Vec<Move> = [25.0, 20.0, 15.0].map(|z| corner_arc(3.0, z)).to_vec();
-    f.simulate(&[op(&moves, 3.0, Tool::Flat)])
-        .expect("field program");
+    f.simulate(&[op(&moves, 3.0, Tool::Flat)]).expect("field program");
     let (px, py) = PROBE;
-    assert!(
-        (px - CX).hypot(py - CY) < 0.087 && px < CX && py > CY,
-        "the probe sits inside the corner"
-    );
-    assert_eq!(
-        f.top(px, py),
-        uncut.top(px, py),
-        "the real arc never reaches this column"
-    );
+    assert!((px - CX).hypot(py - CY) < 0.087 && px < CX && py > CY, "the probe sits inside the corner");
+    assert_eq!(f.top(px, py), uncut.top(px, py), "the real arc never reaches this column");
     let dev = f.deviate(&riser(), DEV_TOL).expect("field deviate");
-    assert_eq!(
-        dev.gouge_cells, 0,
-        "a clean corner arc reads a gouge: {:?}",
-        dev.max_gouge_at
-    );
+    assert_eq!(dev.gouge_cells, 0, "a clean corner arc reads a gouge: {:?}", dev.max_gouge_at);
 }
 
 #[test]
 fn a_convex_corner_arc_cut_too_tight_is_still_a_gouge_on_the_field() {
     let mut f = corner_stock();
     let m = [corner_arc(2.5, 15.0)];
-    f.simulate(&[op(&m, 3.0, Tool::Flat)])
-        .expect("field program");
+    f.simulate(&[op(&m, 3.0, Tool::Flat)]).expect("field program");
     let dev = f.deviate(&riser(), DEV_TOL).expect("field deviate");
-    assert!(
-        dev.gouge_cells > 0,
-        "a corner cut into the part must convict"
-    );
+    assert!(dev.gouge_cells > 0, "a corner cut into the part must convict");
     assert!((dev.max_gouge - 10.0).abs() < 1e-3, "{}", dev.max_gouge);
     let at = dev.max_gouge_at.expect("located");
-    assert!(
-        (at.x - CX).hypot(at.y - CY) < 3.0,
-        "located at the corner: {at:?}"
-    );
+    assert!((at.x - CX).hypot(at.y - CY) < 3.0, "located at the corner: {at:?}");
 }
 
 #[test]
@@ -283,26 +232,15 @@ fn a_concave_fillet_wall_loses_exactly_the_columns_the_true_arc_reaches() {
     };
     let mut clean = base.clone();
     let m = [arc(0.0, 0.0, rw - r, 0.0, PI / 2.0, 5.0, 5.0)];
-    clean
-        .simulate(&[op(&m, r, Tool::Flat)])
-        .expect("clean program");
-    assert_eq!(
-        wall_hits(&clean, rw - r),
-        (0, 0),
-        "the clean fillet path crosses the wall"
-    );
+    clean.simulate(&[op(&m, r, Tool::Flat)]).expect("clean program");
+    assert_eq!(wall_hits(&clean, rw - r), (0, 0), "the clean fillet path crosses the wall");
     let over = 0.06;
     let mut cut = base.clone();
     let m = [arc(0.0, 0.0, rw - r + over, 0.0, PI / 2.0, 5.0, 5.0)];
-    cut.simulate(&[op(&m, r, Tool::Flat)])
-        .expect("over-cut program");
+    cut.simulate(&[op(&m, r, Tool::Flat)]).expect("over-cut program");
     let (got, want) = wall_hits(&cut, rw - r + over);
-    assert!(
-        want > 0,
-        "the lattice must put a column in the over-cut band"
-    );
-    assert_eq!(
-        got, want,
-        "every wall column the true arc reaches, and no other"
-    );
+    assert!(want > 0, "the lattice must put a column in the over-cut band");
+    assert_eq!(got, want, "every wall column the true arc reaches, and no other");
 }
+
+

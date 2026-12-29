@@ -19,9 +19,9 @@
 use crate::cl::{Move, MoveKind, PathBuilder};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{Seg, fit_arcs};
+use crate::machining2d::{fit_arcs, Seg};
 
-use super::super::super::params::{Finish3DParams, chord_budget};
+use super::super::super::params::{chord_budget, Finish3DParams};
 use super::{PlanError, seg_clears_exact, too_short};
 
 /// Maximum helical laps or zig-zag legs permitted for a ring ramp entry.
@@ -132,11 +132,7 @@ fn ring_ramp_xy(poly: &[Point2], closed: bool, need: f64) -> Result<Vec<Point2>,
         let mut idx = 0usize;
         let mut forward = true;
         while rem > 1e-9 {
-            let (seg_idx, next_idx) = if forward {
-                (idx, idx + 1)
-            } else {
-                (idx - 1, idx - 1)
-            };
+            let (seg_idx, next_idx) = if forward { (idx, idx + 1) } else { (idx - 1, idx - 1) };
             let seg_len = lengths[seg_idx];
             if seg_len > 1e-12 {
                 if seg_len <= rem + 1e-9 {
@@ -166,11 +162,7 @@ fn ring_ramp_xy(poly: &[Point2], closed: bool, need: f64) -> Result<Vec<Point2>,
 /// arcs fitted within `fit`. The fit starts again at each pass over an end
 /// of `poly`, so a lap or a zig-zag leg is fitted on its own.
 #[allow(clippy::type_complexity)] // one private tuple list, read once below
-fn pieces(
-    xy: &[Point2],
-    poly: &[Point2],
-    fit: Option<f64>,
-) -> Vec<(Point2, Option<(Point2, bool)>, f64)> {
+fn pieces(xy: &[Point2], poly: &[Point2], fit: Option<f64>) -> Vec<(Point2, Option<(Point2, bool)>, f64)> {
     let mut out = Vec::new();
     let mut at = xy[0];
     let Some(tol) = fit else {
@@ -209,21 +201,12 @@ fn pieces(
 /// facet to within the tolerance, and with `slope` (the tangent of the ramp
 /// angle) none is steeper. An arc is read as chords, and the sagitta of a
 /// chord comes off the allowance.
-fn certify(
-    facets: &[Triangle],
-    start: Point3,
-    legs: &[Leg],
-    r: f64,
-    p: &Finish3DParams,
-    slope: Option<f64>,
-) -> Result<(), String> {
+fn certify(facets: &[Triangle], start: Point3, legs: &[Leg], r: f64, p: &Finish3DParams, slope: Option<f64>) -> Result<(), String> {
     let mut scratch = PathBuilder::new(start);
     push_legs(&mut scratch, legs, p.plunge_feed);
     for m in scratch.moves() {
         let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
-        let len = m
-            .arc
-            .map_or_else(|| dist(a, b), |arc| arc_len(a, b, arc.center, arc.ccw));
+        let len = m.arc.map_or_else(|| dist(a, b), |arc| arc_len(a, b, arc.center, arc.ccw));
         if slope.is_some_and(|s| (m.from.z - m.to.z).abs() > s * len + SLOPE_EPS) {
             return Err("a fitted ring ramp move is steeper than the ramp angle".into());
         }
@@ -231,16 +214,11 @@ fn certify(
         let sag = m.arc.map_or(0.0, |arc| {
             let radius = dist(a, arc.center).max(dist(b, arc.center));
             let half = 0.5 * len / (radius.max(1e-12) * chords.len().max(1) as f64);
-            radius * (1.0 - half.min(std::f64::consts::PI).cos())
-                + (dist(a, arc.center) - dist(b, arc.center)).abs()
+            radius * (1.0 - half.min(std::f64::consts::PI).cos()) + (dist(a, arc.center) - dist(b, arc.center)).abs()
         });
         let allow = p.tolerance - sag;
         let up = |q: Point3| Point3::new(q.x, q.y, q.z + r);
-        if allow < 0.0
-            || !chords
-                .iter()
-                .all(|(u, v)| seg_clears_exact(facets, up(*u), up(*v), r, allow))
-        {
+        if allow < 0.0 || !chords.iter().all(|(u, v)| seg_clears_exact(facets, up(*u), up(*v), r, allow)) {
             return Err("the ring ramp bites the wall".into());
         }
     }
@@ -266,9 +244,7 @@ fn lay(
         return Ok((Point3::new(poly[0].x, poly[0].y, from_z), Vec::new()));
     }
     if !(p.ramp_angle.is_finite() && p.ramp_angle > 0.0) {
-        return Err(PlanError::Refused(
-            "ramp angle must be positive for a ring ramp entry".into(),
-        ));
+        return Err(PlanError::Refused("ramp angle must be positive for a ring ramp entry".into()));
     }
     // Cap at 45° so every ramp move stays well outside `plunge_law`'s 30° axial cone.
     let slope = p.ramp_angle.min(45.0).to_radians().tan();
@@ -277,9 +253,7 @@ fn lay(
     for _ in 0..LENGTH_TRIES {
         let mut xy = ring_ramp_xy(poly, closed, ask)?;
         let Some(q) = seat(xy[0]) else {
-            return Err(PlanError::Refused(
-                "no cut stands above the ring ramp start".into(),
-            ));
+            return Err(PlanError::Refused("no cut stands above the ring ramp start".into()));
         };
         // Onto the cut: a separate leg, or the first point itself when the
         // two are one point to the machine.
@@ -305,23 +279,14 @@ fn lay(
             .enumerate()
             .map(|(i, &(q, arc, len))| {
                 acc += len;
-                let z = if i == last {
-                    z_tip
-                } else {
-                    from_z - dz * (acc / total).clamp(0.0, 1.0)
-                };
-                Leg {
-                    to: Point3::new(q.x, q.y, z),
-                    arc,
-                }
+                let z = if i == last { z_tip } else { from_z - dz * (acc / total).clamp(0.0, 1.0) };
+                Leg { to: Point3::new(q.x, q.y, z), arc }
             })
             .collect();
         certify(facets, start, &legs, r, p, fit.then_some(slope)).map_err(PlanError::Refused)?;
         return Ok((start, legs));
     }
-    Err(PlanError::Refused(
-        "the ring ramp does not reach its length".into(),
-    ))
+    Err(PlanError::Refused("the ring ramp does not reach its length".into()))
 }
 
 /// The lowest level that `moves` cut last above `z_tip`: its height and the
@@ -349,11 +314,7 @@ fn on_cut(cuts: &[&Move], s: Point2, reach: f64, tol: f64) -> Option<Point2> {
         for (a, b) in m.segments3(tol) {
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let dd = dx * dx + dy * dy;
-            let t = if dd > 0.0 {
-                (((s.x - a.x) * dx + (s.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let t = if dd > 0.0 { (((s.x - a.x) * dx + (s.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
             let mut q = Point2::new(a.x + dx * t, a.y + dy * t);
             if let Some(arc) = m.arc {
                 let (c, d) = (arc.center, dist(q, arc.center));
@@ -385,11 +346,7 @@ pub(super) fn plan(
     approach_z_at: &impl Fn(f64, f64) -> f64,
     cut: Option<&[Move]>,
 ) -> Result<RingRamp, PlanError> {
-    let fits: &[bool] = if cut.is_some() {
-        &[true, false]
-    } else {
-        &[false]
-    };
+    let fits: &[bool] = if cut.is_some() { &[true, false] } else { &[false] };
     if let Some((z, cuts)) = cut.and_then(|moves| cut_above(moves, z_tip)) {
         let seat = |s: Point2| on_cut(&cuts, s, r * CUT_REACH, chord_budget(p));
         for &fit in fits {
@@ -400,11 +357,7 @@ pub(super) fn plan(
             let over = Point3::new(start.x, start.y, approach_z + r);
             let down = Point3::new(start.x, start.y, z + r);
             if approach_z > z && seg_clears_exact(facets, over, down, r, p.tolerance) {
-                return Ok(RingRamp {
-                    approach_z,
-                    start,
-                    legs,
-                });
+                return Ok(RingRamp { approach_z, start, legs });
             }
         }
     }
@@ -439,11 +392,7 @@ fn from_approach(
         approach_z = lifted;
         (start, legs) = at(approach_z)?;
     }
-    Ok(RingRamp {
-        approach_z,
-        start,
-        legs,
-    })
+    Ok(RingRamp { approach_z, start, legs })
 }
 
 #[cfg(test)]

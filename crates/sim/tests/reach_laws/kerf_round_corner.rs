@@ -14,29 +14,10 @@ use camcraft_sim::verify::{Cutter, Mode, ToolGeom};
 
 /// Whether a D8 mill on 8 mm of flute, with a corner and a neck of these radii, is named in a slot of two levels `step` apart.
 fn named(corner_r: f64, neck: f64, step: f64, short: bool) -> bool {
-    let tool = ToolGeom {
-        radius: 4.0,
-        nose_radius: 0.0,
-        flute_len: 8.0,
-        shank_radius: neck,
-        shank_len: 40.0,
-        holder_radius: 10.0,
-        holder_len: 25.0,
-    };
-    let cutter = Cutter {
-        corner_r,
-        ..Cutter::flat(&tool)
-    };
+    let tool = ToolGeom { radius: 4.0, nose_radius: 0.0, flute_len: 8.0, shank_radius: neck, shank_len: 40.0, holder_radius: 10.0, holder_len: 25.0 };
+    let cutter = Cutter { corner_r, ..Cutter::flat(&tool) };
     let moves = run(&slot(&[TOP - step, TOP - 2.0 * step]), short);
-    !shank_hits(&judge_cutter(
-        &moves,
-        &tool,
-        Some(cutter),
-        Mode::Area,
-        false,
-        None,
-    ))
-    .is_empty()
+    !shank_hits(&judge_cutter(&moves, &tool, Some(cutter), Mode::Area, false, None)).is_empty()
 }
 
 #[test]
@@ -57,11 +38,7 @@ fn the_ring_under_a_round_corner_stands_over_the_flutes_of_the_next_level() {
     ];
     for (corner, neck, step, want) in rows {
         for short in [false, true] {
-            assert_eq!(
-                named(corner, neck, step, short),
-                want,
-                "corner {corner}, neck radius {neck}, step {step}, short moves: {short}"
-            );
+            assert_eq!(named(corner, neck, step, short), want, "corner {corner}, neck radius {neck}, step {step}, short moves: {short}");
         }
     }
 }

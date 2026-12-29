@@ -25,42 +25,15 @@ impl Semantic {
     /// the top and a flank of the plain part from the start view, and the same two lights
     /// on the selected part (`fs_main`: `base` or `sel_face` times the light).
     #[must_use]
-    pub fn must_distinguish_on_ground(
-        &self,
-        light: bool,
-    ) -> [(&'static str, [f32; 3], [f32; 3]); 7] {
-        let ground = if light {
-            super::theme::Tokens::LIGHT.viewport
-        } else {
-            super::theme::Tokens::DARK.viewport
-        };
-        let other = super::ground_ink::other_rapid(
-            self.rapid_others,
-            crate::path_overlay::OTHERS_DIM,
-            ground,
-        );
+    pub fn must_distinguish_on_ground(&self, light: bool) -> [(&'static str, [f32; 3], [f32; 3]); 7] {
+        let ground = if light { super::theme::Tokens::LIGHT.viewport } else { super::theme::Tokens::DARK.viewport };
+        let other = super::ground_ink::other_rapid(self.rapid_others, crate::path_overlay::OTHERS_DIM, ground);
         let lit = |c: [f32; 3], k: f32| c.map(|v| v * k);
         [
-            (
-                "other rapid/plain part top",
-                other,
-                part_lit(PART_TOP_LIGHT),
-            ),
-            (
-                "other rapid/plain part flank",
-                other,
-                part_lit(PART_FLANK_LIGHT),
-            ),
-            (
-                "other rapid/selected part top",
-                other,
-                lit(self.select_hot, PART_TOP_LIGHT),
-            ),
-            (
-                "other rapid/selected part flank",
-                other,
-                lit(self.select_hot, PART_FLANK_LIGHT),
-            ),
+            ("other rapid/plain part top", other, part_lit(PART_TOP_LIGHT)),
+            ("other rapid/plain part flank", other, part_lit(PART_FLANK_LIGHT)),
+            ("other rapid/selected part top", other, lit(self.select_hot, PART_TOP_LIGHT)),
+            ("other rapid/selected part flank", other, lit(self.select_hot, PART_FLANK_LIGHT)),
             ("other rapid/selected face", other, self.select_hot),
             ("other rapid/selected edge", other, self.select_warm),
             ("other rapid/selected rapid", other, self.rapid),
@@ -74,16 +47,8 @@ impl Semantic {
     /// there.
     #[must_use]
     pub fn must_stand_off_ground(&self, light: bool) -> [(&'static str, [f32; 3], [f32; 3]); 4] {
-        let ground = if light {
-            super::theme::Tokens::LIGHT.viewport
-        } else {
-            super::theme::Tokens::DARK.viewport
-        };
-        let other = super::ground_ink::other_rapid(
-            self.rapid_others,
-            crate::path_overlay::OTHERS_DIM,
-            ground,
-        );
+        let ground = if light { super::theme::Tokens::LIGHT.viewport } else { super::theme::Tokens::DARK.viewport };
+        let other = super::ground_ink::other_rapid(self.rapid_others, crate::path_overlay::OTHERS_DIM, ground);
         let g = ink3(ground);
         [
             ("other rapid/ground", other, g),

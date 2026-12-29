@@ -32,17 +32,11 @@ pub fn thread_insert_too_wide(tool: &Tool, pitch: f64, tolerance: f64) -> bool {
 /// insert (the tool law says that one).
 #[must_use]
 pub fn thread_fit_advice(world: &World, op_name: &str, op: &Operation) -> Option<String> {
-    let OpParams::Threading {
-        pitch, tolerance, ..
-    } = &op.params
-    else {
+    let OpParams::Threading { pitch, tolerance, .. } = &op.params else {
         return None;
     };
     let tool = model::find_by_name(world, &op.tool).and_then(|e| model::tool_of(world, &e))?;
     thread_insert_too_wide(&tool, *pitch, *tolerance).then(|| {
-        format!(
-            "{op_name}: {}; Generate refuses it - choose a narrower threading insert",
-            turning::insert_pitch_refusal(tool.width, *pitch)
-        )
+        format!("{op_name}: {}; Generate refuses it - choose a narrower threading insert", turning::insert_pitch_refusal(tool.width, *pitch))
     })
 }

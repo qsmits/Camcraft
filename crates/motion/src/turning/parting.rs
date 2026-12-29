@@ -4,10 +4,10 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 
-use super::blade::{MAX_RUNGS, PartParams, plunge, rung};
-use super::parting_law::{CHUCK_NOTE, PartKept, bar_span, no_part_past_plane_for, rule_decides};
+use super::blade::{plunge, rung, PartParams, MAX_RUNGS};
 use super::profile;
 use super::revolve;
+use super::parting_law::{bar_span, no_part_past_plane_for, rule_decides, PartKept, CHUCK_NOTE};
 use super::stock::StockEnv;
 
 /// Parting: one center beside the parting plane (#3452: the plane is
@@ -25,11 +25,7 @@ pub fn part(facets: &[Triangle], p: &PartParams) -> Result<Toolpath, GenError> {
 /// [`part`] inside a setup stock (#130): the depth ladder steps down
 /// from the bar's OD - the kerf's column is the bar's, not only the
 /// part's - and every rapid clears it.
-pub fn part_in(
-    facets: &[Triangle],
-    p: &PartParams,
-    stock: Option<StockEnv>,
-) -> Result<Toolpath, GenError> {
+pub fn part_in(facets: &[Triangle], p: &PartParams, stock: Option<StockEnv>) -> Result<Toolpath, GenError> {
     if facets.is_empty() {
         return Err(GenError::Invalid("no facets to part".into()));
     }
@@ -64,9 +60,7 @@ pub fn part_in(
         )));
     }
     if p.stepdown <= 0.0 {
-        return Err(GenError::Invalid(
-            "parting needs a positive stepdown".into(),
-        ));
+        return Err(GenError::Invalid("parting needs a positive stepdown".into()));
     }
     let f = profile::Frame::about(facets)?;
     let pts = profile::silhouette(facets, &f, p.tolerance * 0.25)?;
@@ -85,12 +79,7 @@ pub fn part_in(
     let s_p = f.station_of(p.parting_z);
     let side = p.kerf.waste();
     if side.part_length((d_lo, d_hi), s_p) <= p.tolerance {
-        return Err(GenError::Empty(no_part_past_plane_for(
-            &f,
-            (d_lo, d_hi),
-            p.parting_z,
-            p.kerf.kept,
-        )));
+        return Err(GenError::Empty(no_part_past_plane_for(&f, (d_lo, d_hi), p.parting_z, p.kerf.kept)));
     }
     let s_k = p.kerf.flank(s_p);
     let (k_lo, k_hi) = side.kerf(s_k, p.blade_width);

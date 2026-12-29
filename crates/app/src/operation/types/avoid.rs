@@ -17,10 +17,7 @@ pub struct DoNotTouch {
 
 impl Default for DoNotTouch {
     fn default() -> Self {
-        Self {
-            clearance: 0.0,
-            picks: Vec::new(),
-        }
+        Self { clearance: 0.0, picks: Vec::new() }
     }
 }
 
@@ -44,9 +41,7 @@ impl DoNotTouch {
                 !g.entity.is_empty()
                     && !matches!(
                         g.feature,
-                        FeatureSel::Vertex(_)
-                            | FeatureSel::SketchChain(_)
-                            | FeatureSel::SketchLayer(_)
+                        FeatureSel::Vertex(_) | FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
                     )
             })
     }
@@ -84,10 +79,8 @@ pub fn do_not_touch_applies(kind: OpType) -> bool {
 /// kinds' trim is proved here too.
 #[must_use]
 pub fn judged_after_kernel(kind: OpType, sketch_engrave: bool) -> bool {
-    matches!(
-        kind,
-        OpType::Trace | OpType::Finish3D | OpType::Slot | OpType::Chamfer2D
-    ) || posed_links(kind)
+    matches!(kind, OpType::Trace | OpType::Finish3D | OpType::Slot | OpType::Chamfer2D)
+        || posed_links(kind)
         || (kind == OpType::Engrave && sketch_engrave)
 }
 

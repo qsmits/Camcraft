@@ -59,13 +59,11 @@ pub fn stale_reason(
         _ => {}
     }
     if let OpParams::WireContour(w) = &op.params
-        && let Err(why) =
-            super::super::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, w)
+        && let Err(why) = super::super::wire_op::condition_of(world, op.setup.as_deref(), &op.tool, w)
     {
         return Some(why);
     }
-    if let Some(why) = super::stamp_stale::source_stale_reason(world, op.setup.as_deref(), &op.src)
-    {
+    if let Some(why) = super::stamp_stale::source_stale_reason(world, op.setup.as_deref(), &op.src) {
         return Some(why);
     }
     for h in collect_heights(&op.params) {

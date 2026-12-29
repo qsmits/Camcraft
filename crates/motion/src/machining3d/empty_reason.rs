@@ -7,7 +7,7 @@ use camcraft_sim::verify::AvoidSpec;
 use crate::machining2d::GenError;
 
 use super::params::Pocket3DParams;
-use super::thin_rest::{THIN_REST, Thin};
+use super::thin_rest::{Thin, THIN_REST};
 use super::tool_fit::Skipped;
 
 /// The reason when the program ahead already machined the whole area.
@@ -30,9 +30,7 @@ const TOO_NARROW: &str = "the open area is too narrow for the";
 /// passes unchanged.
 pub fn masked_empty(e: GenError, masked: bool) -> GenError {
     match e {
-        GenError::Empty(why) if masked && !why.contains(TOO_NARROW) && !why.contains(THIN_REST) => {
-            GenError::Empty(MACHINED_AHEAD.into())
-        }
+        GenError::Empty(why) if masked && !why.contains(TOO_NARROW) && !why.contains(THIN_REST) => GenError::Empty(MACHINED_AHEAD.into()),
         e => e,
     }
 }
@@ -50,9 +48,7 @@ pub(super) fn ladder_empty(
     masked_empty: bool,
     p: &Pocket3DParams,
 ) -> GenError {
-    if avoid_blocked > 0
-        && let Some(av) = avoid.filter(|a| !a.is_empty())
-    {
+    if avoid_blocked > 0 && let Some(av) = avoid.filter(|a| !a.is_empty()) {
         return GenError::Invalid(format!(
             "cannot cut clear of protected 'Do not touch' {}: no safe cutting room remains",
             av.names_list()

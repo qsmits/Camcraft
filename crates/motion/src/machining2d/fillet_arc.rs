@@ -71,11 +71,7 @@ fn cross(a: Point2, b: Point2) -> f64 {
 }
 /// `v` turned a quarter in the travel sense (`left`: CCW).
 fn quarter(v: Point2, left: bool) -> Point2 {
-    if left {
-        Point2::new(-v.y, v.x)
-    } else {
-        Point2::new(v.y, -v.x)
-    }
+    if left { Point2::new(-v.y, v.x) } else { Point2::new(v.y, -v.x) }
 }
 
 /// Monotone stand-in for the angle from `from` to `to` measured in the
@@ -83,11 +79,7 @@ fn quarter(v: Point2, left: bool) -> Point2 {
 /// exact and transcendental-free.
 fn turn(from: Point2, to: Point2, ccw: bool) -> f64 {
     let x = dot(from, to);
-    let y = if ccw {
-        cross(from, to)
-    } else {
-        -cross(from, to)
-    };
+    let y = if ccw { cross(from, to) } else { -cross(from, to) };
     let d = x.abs() + y.abs();
     if d <= 0.0 || !d.is_finite() {
         return f64::NAN;
@@ -125,10 +117,7 @@ fn line_circle(p0: Point2, d: Point2, c: Point2, r: f64) -> Vec<Point2> {
         return Vec::new();
     }
     let q = disc.sqrt();
-    [-b - q, -b + q]
-        .iter()
-        .map(|t| Point2::new(p0.x + d.x * t, p0.y + d.y * t))
-        .collect()
+    [-b - q, -b + q].iter().map(|t| Point2::new(p0.x + d.x * t, p0.y + d.y * t)).collect()
 }
 
 fn circle_circle(c1: Point2, r1: f64, c2: Point2, r2: f64) -> Vec<Point2> {
@@ -145,17 +134,12 @@ fn circle_circle(c1: Point2, r1: f64, c2: Point2, r2: f64) -> Vec<Point2> {
     let h = h2.sqrt();
     let (ux, uy) = (e.x / d, e.y / d);
     let base = Point2::new(c1.x + ux * a, c1.y + uy * a);
-    vec![
-        Point2::new(base.x - uy * h, base.y + ux * h),
-        Point2::new(base.x + uy * h, base.y - ux * h),
-    ]
+    vec![Point2::new(base.x - uy * h, base.y + ux * h), Point2::new(base.x + uy * h, base.y - ux * h)]
 }
 
 fn centres(a: Off, b: Off) -> Vec<Point2> {
     match (a, b) {
-        (Off::Line(p, d), Off::Circle(c, r)) | (Off::Circle(c, r), Off::Line(p, d)) => {
-            line_circle(p, d, c, r)
-        }
+        (Off::Line(p, d), Off::Circle(c, r)) | (Off::Circle(c, r), Off::Line(p, d)) => line_circle(p, d, c, r),
         (Off::Circle(c1, r1), Off::Circle(c2, r2)) => circle_circle(c1, r1, c2, r2),
         // Two lines are `fillet.rs`'s case; never routed here.
         (Off::Line(..), Off::Line(..)) => Vec::new(),
@@ -190,19 +174,10 @@ fn foot(el: &El, p: Point2, v: Point2, end: bool) -> Option<Point2> {
             let d = unit(b.x - a.x, b.y - a.y)?;
             let k = dot(sub(p, a), d);
             let t = Point2::new(a.x + d.x * k, a.y + d.y * k);
-            let trim = if end {
-                dot(sub(v, t), d)
-            } else {
-                dot(sub(t, v), d)
-            };
+            let trim = if end { dot(sub(v, t), d) } else { dot(sub(t, v), d) };
             (trim > EPS && trim <= 0.5 * len(a, b)).then_some(t)?
         }
-        El::Arc {
-            from,
-            center,
-            ccw,
-            to,
-        } => {
+        El::Arc { from, center, ccw, to } => {
             let q = sub(p, center);
             let m = len(p, center);
             if m.is_nan() || m <= EPS {
@@ -239,9 +214,7 @@ fn tangent_ok(el: &El, q: Point2, p: Point2, rho: f64, left: bool) -> bool {
     let (Some(f), Some(t)) = (unit(f.x, f.y), tangent_at(el, q)) else {
         return false;
     };
-    (len(q, p) - rho).abs() <= 1e-7 * (1.0 + rho)
-        && dot(f, t) > 0.0
-        && cross(f, t).abs() <= TANGENT_SIN
+    (len(q, p) - rho).abs() <= 1e-7 * (1.0 + rho) && dot(f, t) > 0.0 && cross(f, t).abs() <= TANGENT_SIN
 }
 
 /// The region half of the law, on the fillet arc itself: no loop edge
@@ -260,9 +233,7 @@ fn arc_clear(legal: &Legal, p: Point2, rho: f64, t1: Point2, t2: Point2, left: b
         let pts = l.points();
         for (i, &c) in pts.iter().enumerate() {
             let d = pts[(i + 1) % pts.len()];
-            let Some(dir) = unit(d.x - c.x, d.y - c.y) else {
-                continue;
-            };
+            let Some(dir) = unit(d.x - c.x, d.y - c.y) else { continue };
             let el = len(c, d);
             for q in line_circle(c, dir, p, rho) {
                 let k = dot(sub(q, c), dir);
@@ -279,14 +250,7 @@ fn arc_clear(legal: &Legal, p: Point2, rho: f64, t1: Point2, t2: Point2, left: b
 
 /// One radius tried: the fillet `(t1, t2, centre)`, `Err(true)` when only
 /// the region refused it, `Err(false)` when no tangent circle fits.
-fn try_radius(
-    a: &El,
-    b: &El,
-    v: Point2,
-    left: bool,
-    rho: f64,
-    legal: &Legal,
-) -> Result<(Point2, Point2, Point2), bool> {
+fn try_radius(a: &El, b: &El, v: Point2, left: bool, rho: f64, legal: &Legal) -> Result<(Point2, Point2, Point2), bool> {
     let (Some(oa), Some(ob)) = (offset(a, v, left, rho), offset(b, v, left, rho)) else {
         return Err(false);
     };
@@ -295,9 +259,7 @@ fn try_radius(
         if !(p.x.is_finite() && p.y.is_finite()) {
             continue;
         }
-        let (Some(t1), Some(t2)) = (foot(a, p, v, true), foot(b, p, v, false)) else {
-            continue;
-        };
+        let (Some(t1), Some(t2)) = (foot(a, p, v, true), foot(b, p, v, false)) else { continue };
         let swept = cross(sub(t1, p), sub(t2, p));
         let under_half = if left { swept > 0.0 } else { swept < 0.0 };
         if under_half && tangent_ok(a, t1, p, rho, left) && tangent_ok(b, t2, p, rho, left) {
@@ -308,25 +270,13 @@ fn try_radius(
         }
     }
     let (_, t1, t2, p) = best.ok_or(false)?;
-    if arc_clear(legal, p, rho, t1, t2, left) {
-        Ok((t1, t2, p))
-    } else {
-        Err(true)
-    }
+    if arc_clear(legal, p, rho, t1, t2, left) { Ok((t1, t2, p)) } else { Err(true) }
 }
 
 /// Judge a corner with an arc on at least one side (`left`: the turn's
 /// sense, `c`: the cosine of its deflection). Same radius law as the
 /// line case: `r_max`, halved on a refusal, never under `floor`.
-pub(super) fn judge_curved(
-    a: &El,
-    b: &El,
-    left: bool,
-    c: f64,
-    r_max: f64,
-    floor: f64,
-    legal: &Legal,
-) -> Verdict {
+pub(super) fn judge_curved(a: &El, b: &El, left: bool, c: f64, r_max: f64, floor: f64, legal: &Legal) -> Verdict {
     if legal.air_left.is_some_and(|air_left| air_left != left) {
         return Verdict::TowardPart;
     }
@@ -335,11 +285,7 @@ pub(super) fn judge_curved(
         return Verdict::Curved;
     }
     let v = a.to();
-    let mut rho = if r_max.is_finite() && r_max > 0.0 {
-        r_max
-    } else {
-        0.0
-    };
+    let mut rho = if r_max.is_finite() && r_max > 0.0 { r_max } else { 0.0 };
     if rho < floor {
         return Verdict::Tiny;
     }
@@ -354,9 +300,5 @@ pub(super) fn judge_curved(
         }
         rho *= 0.5;
     }
-    if blocked {
-        Verdict::Blocked
-    } else {
-        Verdict::Curved
-    }
+    if blocked { Verdict::Blocked } else { Verdict::Curved }
 }

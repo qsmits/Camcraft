@@ -13,17 +13,15 @@ use crate::recorded;
 use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geometry::Point3;
 use camcraft_post::post::cnc::{self, MoveRec, Record};
-use camcraft_post::post::{Dump, dump, engine};
-use serde_json::{Value, json};
+use camcraft_post::post::{dump, engine, Dump};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub(super) const LINUXCNC: &str = include_str!("../../../../assets/posts/linuxcnc.cps");
 const MACHINE_JSON: &str = include_str!("../../../../assets/machines/3axis-vmc.mch");
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -84,13 +82,8 @@ fn simple_stream() -> String {
 }
 
 fn post_stream(stream: &str) -> String {
-    let out = engine::run_with(
-        LINUXCNC,
-        &Value::Null,
-        stream,
-        &json!({ "retractMode": "g28" }),
-    )
-    .expect("post");
+    let out = engine::run_with(LINUXCNC, &Value::Null, stream, &json!({ "retractMode": "g28" }))
+        .expect("post");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     out.program
 }
@@ -196,24 +189,9 @@ fn active_comment_guard_catches_spaced_keywords_and_pyreload() {
     let p = |x, y, z| Point3 { x, y, z };
     let path = Toolpath::new(vec![
         Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(5.0, 5.0, 10.0), None),
-        Move::new(
-            MoveKind::Plunge,
-            p(5.0, 5.0, 10.0),
-            p(5.0, 5.0, -1.0),
-            Some(200.0),
-        ),
-        Move::new(
-            MoveKind::Feed,
-            p(5.0, 5.0, -1.0),
-            p(25.0, 5.0, -1.0),
-            Some(800.0),
-        ),
-        Move::new(
-            MoveKind::Rapid,
-            p(25.0, 5.0, -1.0),
-            p(25.0, 5.0, 10.0),
-            None,
-        ),
+        Move::new(MoveKind::Plunge, p(5.0, 5.0, 10.0), p(5.0, 5.0, -1.0), Some(200.0)),
+        Move::new(MoveKind::Feed, p(5.0, 5.0, -1.0), p(25.0, 5.0, -1.0), Some(800.0)),
+        Move::new(MoveKind::Rapid, p(25.0, 5.0, -1.0), p(25.0, 5.0, 10.0), None),
     ]);
 
     for (name, expected_note) in [
@@ -249,8 +227,7 @@ fn active_comment_guard_catches_spaced_keywords_and_pyreload() {
             ..Default::default()
         };
         let stream = cnc::serialize(&dump(&path, &d));
-        let out = engine::run_with(LINUXCNC, &m, &stream, &json!({ "retractMode": "g28" }))
-            .expect("post");
+        let out = engine::run_with(LINUXCNC, &m, &stream, &json!({ "retractMode": "g28" })).expect("post");
         assert!(
             out.program.lines().any(|l| l == expected_note),
             "expected line {expected_note:?} in program for name {name:?}:\n{}",
@@ -265,11 +242,7 @@ pub(super) fn pallet_sections(pallets: &[Option<&str>]) -> String {
     pallets
         .iter()
         .map(|p| match p {
-            Some(token) => base.replacen(
-                "\nSECTION\n",
-                &format!("\nPARAM Pallet {token}\nSECTION\n"),
-                1,
-            ),
+            Some(token) => base.replacen("\nSECTION\n", &format!("\nPARAM Pallet {token}\nSECTION\n"), 1),
             None => base.clone(),
         })
         .collect::<Vec<_>>()
@@ -294,80 +267,39 @@ fn pallet_change_emits_m60_after_retract_and_refuses_without_changer_or_retract(
 
     // 1. general.pallet_changer true and retractMode g28 -> M60 after M5 and the retract.
     let m_yes = with_changer(true);
-    let out = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &two_pallets,
-        &json!({ "retractMode": "g28" }),
-    )
-    .expect("pallet change posts");
+    let out = engine::run_with(LINUXCNC, &m_yes, &two_pallets, &json!({ "retractMode": "g28" }))
+        .expect("pallet change posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let m5 = out.program.find("M5").expect("M5");
     let g28 = out.program[m5..].find("G28").expect("retract after M5");
-    assert!(
-        !out.program[m5..m5 + g28].contains("M60"),
-        "M60 before the retract:\n{}",
-        out.program
-    );
-    let m60 = out.program[m5 + g28..]
-        .find("M60")
-        .expect("M60 after retract");
+    assert!(!out.program[m5..m5 + g28].contains("M60"), "M60 before the retract:\n{}", out.program);
+    let m60 = out.program[m5 + g28..].find("M60").expect("M60 after retract");
     assert!(m60 > 0, "M60 must follow retract:\n{}", out.program);
     assert_eq!(m60_lines(&out.program), 1, "{}", out.program);
 
     // 2. With retractMode: none -> refuses by name.
-    let err_none = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &two_pallets,
-        &json!({ "retractMode": "none" }),
-    )
-    .expect_err("none retract must refuse pallet change");
-    assert!(
-        err_none.to_string().contains("Retract is set to None"),
-        "{err_none}"
-    );
+    let err_none = engine::run_with(LINUXCNC, &m_yes, &two_pallets, &json!({ "retractMode": "none" }))
+        .expect_err("none retract must refuse pallet change");
+    assert!(err_none.to_string().contains("Retract is set to None"), "{err_none}");
 
     // 3. Without pallet_changer -> refuses by name.
     let m_no = with_changer(false);
-    let err_no = engine::run_with(
-        LINUXCNC,
-        &m_no,
-        &two_pallets,
-        &json!({ "retractMode": "g28" }),
-    )
-    .expect_err("missing pallet_changer must refuse");
-    assert!(
-        err_no.to_string().contains("has no pallet changer"),
-        "{err_no}"
-    );
+    let err_no = engine::run_with(LINUXCNC, &m_no, &two_pallets, &json!({ "retractMode": "g28" }))
+        .expect_err("missing pallet_changer must refuse");
+    assert!(err_no.to_string().contains("has no pallet changer"), "{err_no}");
 
     // 4. g53 with a stated safe retract writes M60 after G53, not at cut depth.
-    let g53 = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &two_pallets,
-        &json!({ "retractMode": "g53" }),
-    )
-    .expect("g53 pallet change posts");
+    let g53 = engine::run_with(LINUXCNC, &m_yes, &two_pallets, &json!({ "retractMode": "g53" }))
+        .expect("g53 pallet change posts");
     let m5g = g53.program.find("M5").expect("M5");
     let z = g53.program[m5g..].find("G53").expect("G53 after M5");
-    assert!(
-        !g53.program[m5g..m5g + z].contains("M60"),
-        "{}",
-        g53.program
-    );
+    assert!(!g53.program[m5g..m5g + z].contains("M60"), "{}", g53.program);
     assert!(g53.program[m5g + z..].contains("M60"), "{}", g53.program);
 
     // 5. g53 with no safe retract refuses and writes no M60.
     let bare = json!({ "name": "No retract", "general": { "pallet_changer": true } });
-    let err_z = engine::run_with(
-        LINUXCNC,
-        &bare,
-        &two_pallets,
-        &json!({ "retractMode": "g53" }),
-    )
-    .expect_err("unstated safe Z must refuse");
+    let err_z = engine::run_with(LINUXCNC, &bare, &two_pallets, &json!({ "retractMode": "g53" }))
+        .expect_err("unstated safe Z must refuse");
     let err_z = err_z.to_string();
     assert!(err_z.contains("no safe Z retract is stated"), "{err_z}");
     assert!(!err_z.contains("M60"), "{err_z}");
@@ -384,35 +316,20 @@ fn pallet_change_emits_m60_after_retract_and_refuses_without_changer_or_retract(
     // #8617: the default M30 end shuttles back to P2, so this program is
     // refused there (pallet_program_refuses_an_m30_end_off_its_first_pallet).
     // Under M2 it ends on P1 and posts, with the two M60s of the shuttle trip.
-    let back_out = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &back,
-        &json!({ "retractMode": "g28", "programEnd": "M2" }),
-    )
-    .expect("shuttle return posts under M2");
+    let back_out = engine::run_with(LINUXCNC, &m_yes, &back, &json!({ "retractMode": "g28", "programEnd": "M2" }))
+        .expect("shuttle return posts under M2");
     assert_eq!(m60_lines(&back_out.program), 2, "{}", back_out.program);
 
     // 7. A program that names a pallet on only some sections is refused, either order.
     let dropped = pallet_sections(&[Some("\"P1\""), None]);
     let err_drop = engine::run_with(LINUXCNC, &m_yes, &dropped, &json!({ "retractMode": "g28" }))
         .expect_err("a missing pallet must refuse");
-    assert!(
-        err_drop
-            .to_string()
-            .contains("only some sections name a pallet"),
-        "{err_drop}"
-    );
+    assert!(err_drop.to_string().contains("only some sections name a pallet"), "{err_drop}");
 
     let late = pallet_sections(&[None, Some("\"P2\"")]);
     let err_late = engine::run_with(LINUXCNC, &m_yes, &late, &json!({ "retractMode": "g28" }))
         .expect_err("a late pallet must refuse");
-    assert!(
-        err_late
-            .to_string()
-            .contains("only some sections name a pallet"),
-        "{err_late}"
-    );
+    assert!(err_late.to_string().contains("only some sections name a pallet"), "{err_late}");
 
     // 8. Numeric 0 counts. The same name twice writes no M60. No pallet at all is unchanged.
     let zero = pallet_sections(&[Some("0"), Some("1")]);
@@ -424,13 +341,8 @@ fn pallet_change_emits_m60_after_retract_and_refuses_without_changer_or_retract(
     let same = pallet_sections(&[Some("\"P1\""), Some("\"P1\"")]);
     // #8617: under the default M30 end the shuttle moves the pallet away from
     // P1, so this program is refused there; under M2 it ends on P1 and posts.
-    let same_out = engine::run_with(
-        LINUXCNC,
-        &m_yes,
-        &same,
-        &json!({ "retractMode": "g28", "programEnd": "M2" }),
-    )
-    .expect("same pallet posts under M2");
+    let same_out = engine::run_with(LINUXCNC, &m_yes, &same, &json!({ "retractMode": "g28", "programEnd": "M2" }))
+        .expect("same pallet posts under M2");
     assert_eq!(m60_lines(&same_out.program), 0, "{}", same_out.program);
 
     let none = pallet_sections(&[None, None]);
@@ -446,10 +358,7 @@ fn pallet_changer_is_one_boolean_key_through_parse_and_mirror() {
         .expect("true parses");
     assert!(yes.pallet_changer);
     let mirrored = camcraft_post::post::machine::mirror(&yes);
-    assert_eq!(
-        mirrored.pointer("/general/pallet_changer"),
-        Some(&json!(true))
-    );
+    assert_eq!(mirrored.pointer("/general/pallet_changer"), Some(&json!(true)));
     assert!(mirrored.get("pallet_changer").is_none(), "{mirrored}");
 
     let two = pallet_sections(&[Some("\"P1\""), Some("\"P2\"")]);
@@ -461,18 +370,14 @@ fn pallet_changer_is_one_boolean_key_through_parse_and_mirror() {
         .expect("false parses");
     assert!(!no.pallet_changer);
     let mirrored_no = camcraft_post::post::machine::mirror(&no);
-    assert!(
-        mirrored_no.pointer("/general/pallet_changer").is_none(),
-        "{mirrored_no}"
-    );
+    assert!(mirrored_no.pointer("/general/pallet_changer").is_none(), "{mirrored_no}");
 
     let bad = camcraft_post::machine::parse_mch(r#"{"general":{"pallet_changer":"yes"}}"#)
         .expect_err("a word is not a boolean");
     assert!(bad.contains("general.pallet_changer"), "{bad}");
     assert!(bad.contains("yes"), "{bad}");
 
-    let top =
-        camcraft_post::machine::parse_mch(r#"{"pallet_changer":true}"#).expect_err("top-level key");
+    let top = camcraft_post::machine::parse_mch(r#"{"pallet_changer":true}"#).expect_err("top-level key");
     assert!(top.contains("general.pallet_changer"), "{top}");
 
     let both = camcraft_post::machine::parse_mch(
@@ -481,11 +386,9 @@ fn pallet_changer_is_one_boolean_key_through_parse_and_mirror() {
     .expect_err("two keys");
     assert!(both.contains("general.pallet_changer"), "{both}");
 
-    let props =
-        camcraft_post::post::machine::script_props(&json!({"general":{"pallet_changer":true}}));
+    let props = camcraft_post::post::machine::script_props(&json!({"general":{"pallet_changer":true}}));
     assert_eq!(props["palletChanger"], json!(true), "{props}");
-    let refused =
-        camcraft_post::post::machine::script_props(&json!({"general":{"pallet_changer":1}}));
+    let refused = camcraft_post::post::machine::script_props(&json!({"general":{"pallet_changer":1}}));
     let why = refused["error"].as_str().unwrap_or("");
     assert!(why.contains("true or false"), "{refused}");
 }

@@ -4,7 +4,7 @@ use super::radius::Radius;
 
 use crate::cl::Move;
 use crate::geo2d::{Loop, Point2};
-use crate::verify::excess::{RIM_MATCH, traces};
+use crate::verify::excess::{traces, RIM_MATCH};
 use crate::verify::types::VerifyContext;
 
 /// The loops that `m`'s cone reading leaves to the solid law (#7129).
@@ -34,13 +34,7 @@ use crate::verify::types::VerifyContext;
 ///   declaration the region does not trace exempts nothing;
 /// - every point of a loop stands inside the mouth: a loop that leaves
 ///   it is a wall beside the cone and judges as it always did.
-pub(super) fn exempt<'a>(
-    cx: &VerifyContext<'a>,
-    radius: &Radius,
-    m: &Move,
-    r: f64,
-    rims: &[&'a Loop],
-) -> Vec<&'a Loop> {
+pub(super) fn exempt<'a>(cx: &VerifyContext<'a>, radius: &Radius, m: &Move, r: f64, rims: &[&'a Loop]) -> Vec<&'a Loop> {
     if cx.cone_holes.is_empty() || !radius.cone_read(m) {
         return Vec::new();
     }
@@ -49,9 +43,7 @@ pub(super) fn exempt<'a>(
     cx.cone_holes
         .iter()
         .filter(|&&(c, mouth, floor)| {
-            (axis.x - c.x).hypot(axis.y - c.y) <= RIM_MATCH
-                && tip + cx.z_tol >= floor
-                && r <= mouth + cx.gouge_tol
+            (axis.x - c.x).hypot(axis.y - c.y) <= RIM_MATCH && tip + cx.z_tol >= floor && r <= mouth + cx.gouge_tol
         })
         .flat_map(|&(c, mouth, _)| {
             let loops = cx.region.loops();
@@ -64,9 +56,7 @@ pub(super) fn exempt<'a>(
                 .iter()
                 .filter(move |l| {
                     !rims.iter().any(|x| std::ptr::eq(*x, *l))
-                        && l.points()
-                            .iter()
-                            .all(|p| (p.x - axis.x).hypot(p.y - axis.y) <= mouth + cx.gouge_tol)
+                        && l.points().iter().all(|p| (p.x - axis.x).hypot(p.y - axis.y) <= mouth + cx.gouge_tol)
                 })
                 .collect::<Vec<_>>()
         })
@@ -137,10 +127,7 @@ mod tests {
         let context = VerifyContext {
             region: &region,
             tool: &geometry,
-            cutter: Some(Cutter {
-                tip_angle: 90.0,
-                ..Cutter::flat(&geometry)
-            }),
+            cutter: Some(Cutter { tip_angle: 90.0, ..Cutter::flat(&geometry) }),
             mode: Mode::Boundary,
             rim_top_z: Some(TOP),
             gouge_tol: TOL,
@@ -149,32 +136,14 @@ mod tests {
             cone_holes: &[(Point2::new(0.0, 0.0), MOUTH, FLOOR)],
             ..Default::default()
         };
-        let movement = Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, TOP),
-            Point3::new(0.0, 0.0, tip_z),
-            Some(80.0),
-        );
-        let path = Toolpath {
-            moves: vec![movement],
-            ..Default::default()
-        };
+        let movement = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, TOP), Point3::new(0.0, 0.0, tip_z), Some(80.0));
+        let path = Toolpath { moves: vec![movement], ..Default::default() };
         let radius = Radius::new(&path, &context);
-        let rims: Vec<&Loop> = region
-            .loops()
+        let rims: Vec<&Loop> = region.loops().iter().filter(|l| context.is_rim(l)).collect();
+        exempt(&context, &radius, &path.moves[0], radius.at(&path.moves[0]), &rims)
             .iter()
-            .filter(|l| context.is_rim(l))
-            .collect();
-        exempt(
-            &context,
-            &radius,
-            &path.moves[0],
-            radius.at(&path.moves[0]),
-            &rims,
-        )
-        .iter()
-        .map(|l| l.points()[0].x.hypot(l.points()[0].y))
-        .collect()
+            .map(|l| l.points()[0].x.hypot(l.points()[0].y))
+            .collect()
     }
 
     /// The same countersink scene at a chosen cutter tip angle, with
@@ -195,10 +164,7 @@ mod tests {
         let context = VerifyContext {
             region: &region,
             tool: &geometry,
-            cutter: Some(Cutter {
-                tip_angle,
-                ..Cutter::flat(&geometry)
-            }),
+            cutter: Some(Cutter { tip_angle, ..Cutter::flat(&geometry) }),
             mode: Mode::Boundary,
             rim_top_z: Some(TOP),
             gouge_tol: TOL,
@@ -207,23 +173,11 @@ mod tests {
             cone_holes: &[(Point2::new(0.0, 0.0), MOUTH, FLOOR)],
             ..Default::default()
         };
-        let movement = Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, TOP),
-            Point3::new(0.0, 0.0, tip_z),
-            Some(80.0),
-        );
-        let path = Toolpath {
-            moves: vec![movement],
-            ..Default::default()
-        };
+        let movement = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, TOP), Point3::new(0.0, 0.0, tip_z), Some(80.0));
+        let path = Toolpath { moves: vec![movement], ..Default::default() };
         let radius = Radius::new(&path, &context);
         let reading = (radius.cone_read(&path.moves[0]), radius.at(&path.moves[0]));
-        let rims: Vec<&Loop> = region
-            .loops()
-            .iter()
-            .filter(|l| context.is_rim(l))
-            .collect();
+        let rims: Vec<&Loop> = region.loops().iter().filter(|l| context.is_rim(l)).collect();
         let exempted = exempt(&context, &radius, &path.moves[0], reading.1, &rims)
             .iter()
             .map(|l| l.points()[0].x.hypot(l.points()[0].y))
@@ -236,15 +190,8 @@ mod tests {
         // The declared 2.0 mouth is drawn; the 1.0 bore loop stands
         // wholly behind the finished cone and is the one exempted.
         let radii = exempt_radii(vec![circle(MOUTH, 32), circle(1.0, 32)], FLOOR);
-        assert_eq!(
-            radii.len(),
-            1,
-            "the bore loop behind the cone is exempted, the rim stays"
-        );
-        assert!(
-            (radii[0] - 1.0).abs() <= 2e-6,
-            "the exempted loop is the bore, not the declared rim"
-        );
+        assert_eq!(radii.len(), 1, "the bore loop behind the cone is exempted, the rim stays");
+        assert!((radii[0] - 1.0).abs() <= 2e-6, "the exempted loop is the bore, not the declared rim");
     }
 
     #[test]
@@ -269,15 +216,11 @@ mod tests {
             holder_radius: 10.0,
             holder_len: 60.0,
         };
-        let region = Region::new(vec![circle(MOUTH, 32), circle(1.0, 32)])
-            .expect("the circles are simple loops");
+        let region = Region::new(vec![circle(MOUTH, 32), circle(1.0, 32)]).expect("the circles are simple loops");
         let context = VerifyContext {
             region: &region,
             tool: &geometry,
-            cutter: Some(Cutter {
-                tip_angle: 90.0,
-                ..Cutter::flat(&geometry)
-            }),
+            cutter: Some(Cutter { tip_angle: 90.0, ..Cutter::flat(&geometry) }),
             mode: Mode::Boundary,
             rim_top_z: Some(TOP),
             gouge_tol: TOL,
@@ -286,36 +229,12 @@ mod tests {
             cone_holes: &[(Point2::new(0.0, 0.0), MOUTH, FLOOR)],
             ..Default::default()
         };
-        let movement = Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, TOP),
-            Point3::new(0.0, 0.0, TOP - 2.5),
-            Some(80.0),
-        );
-        let path = Toolpath {
-            moves: vec![movement],
-            ..Default::default()
-        };
+        let movement = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, TOP), Point3::new(0.0, 0.0, TOP - 2.5), Some(80.0));
+        let path = Toolpath { moves: vec![movement], ..Default::default() };
         let radius = Radius::new(&path, &context);
-        assert!(
-            radius.cone_read(&path.moves[0]),
-            "the move still reads at its cone radius"
-        );
-        let rims: Vec<&Loop> = region
-            .loops()
-            .iter()
-            .filter(|l| context.is_rim(l))
-            .collect();
-        assert!(
-            exempt(
-                &context,
-                &radius,
-                &path.moves[0],
-                radius.at(&path.moves[0]),
-                &rims
-            )
-            .is_empty()
-        );
+        assert!(radius.cone_read(&path.moves[0]), "the move still reads at its cone radius");
+        let rims: Vec<&Loop> = region.loops().iter().filter(|l| context.is_rim(l)).collect();
+        assert!(exempt(&context, &radius, &path.moves[0], radius.at(&path.moves[0]), &rims).is_empty());
     }
 
     #[test]
@@ -328,14 +247,8 @@ mod tests {
         // bore loop here; only this gate refuses the move.
         let (read, r, exempted) = scene(vec![circle(MOUTH, 32), circle(1.0, 32)], 100.0, FLOOR);
         assert!(read, "the move reads at its cone radius");
-        assert!(
-            r > MOUTH + TOL,
-            "the cone radius at the wall top passes the mouth: {r}"
-        );
-        assert!(
-            exempted.is_empty(),
-            "the radius gate alone refuses this move"
-        );
+        assert!(r > MOUTH + TOL, "the cone radius at the wall top passes the mouth: {r}");
+        assert!(exempted.is_empty(), "the radius gate alone refuses this move");
     }
 
     #[test]
@@ -350,18 +263,9 @@ mod tests {
         let tip_z = FLOOR - 0.1;
         let (read, r, exempted) = scene(vec![circle(MOUTH, 32), circle(1.0, 32)], 80.0, tip_z);
         assert!(read, "the move reads at its cone radius");
-        assert!(
-            r <= MOUTH + TOL,
-            "the cone radius at the wall top is within the mouth: {r}"
-        );
-        assert!(
-            tip_z + TOL < FLOOR,
-            "the tip stands below the floor, past z_tol"
-        );
-        assert!(
-            exempted.is_empty(),
-            "the depth gate alone refuses this move"
-        );
+        assert!(r <= MOUTH + TOL, "the cone radius at the wall top is within the mouth: {r}");
+        assert!(tip_z + TOL < FLOOR, "the tip stands below the floor, past z_tol");
+        assert!(exempted.is_empty(), "the depth gate alone refuses this move");
     }
 
     #[test]
@@ -376,22 +280,10 @@ mod tests {
         // stands behind the finished cone by design, and a loop that
         // straddles the mouth circle would cross the rim loop, which the
         // region fuses.
-        let loops = vec![
-            circle(MOUTH, 32),
-            circle(1.0, 32),
-            circle_at(0.8, 32, Point2::new(4.0, 0.0)),
-        ];
+        let loops = vec![circle(MOUTH, 32), circle(1.0, 32), circle_at(0.8, 32, Point2::new(4.0, 0.0))];
         let (read, _, exempted) = scene(loops, 90.0, FLOOR);
         assert!(read, "the move reads at its cone radius");
-        assert_eq!(
-            exempted.len(),
-            1,
-            "only the bore behind the cone is exempt; the loop outside the mouth judges"
-        );
-        assert!(
-            (exempted[0] - 1.0).abs() <= 2e-6,
-            "the exempted loop is the bore: {}",
-            exempted[0]
-        );
+        assert_eq!(exempted.len(), 1, "only the bore behind the cone is exempt; the loop outside the mouth judges");
+        assert!((exempted[0] - 1.0).abs() <= 2e-6, "the exempted loop is the bore: {}", exempted[0]);
     }
 }

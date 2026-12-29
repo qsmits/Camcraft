@@ -63,19 +63,12 @@ impl Footprint {
         let nodes = |side: f32| ((side / cell).ceil() as usize + 1 + 2 * MARGIN).clamp(2, GRID);
         let (nx, ny) = (nodes(w), nodes(h));
         let min = [lo[0] - MARGIN as f32 * cell, lo[1] - MARGIN as f32 * cell];
-        Some(Footprint {
-            min,
-            cell,
-            nx,
-            ny,
-            shade: vec![0.0; nx * ny],
-        })
+        Some(Footprint { min, cell, nx, ny, shade: vec![0.0; nx * ny] })
     }
 
     /// Set each node that is inside `t` (its edges count as inside).
     fn cover(&mut self, t: &[[f32; 2]; 3]) {
-        let area =
-            (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]);
+        let area = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[1][1] - t[0][1]) * (t[2][0] - t[0][0]);
         if !area.is_finite() || area == 0.0 {
             return;
         }
@@ -85,29 +78,16 @@ impl Footprint {
             // Clipped to the grid: a huge triangle scans the grid one time
             // at most (Prime Directive: no hang on a corrupt mesh).
             let first = ((lo - self.min[k]) / self.cell).ceil().clamp(0.0, n as f32) as usize;
-            let last = ((hi - self.min[k]) / self.cell)
-                .floor()
-                .clamp(-1.0, n as f32 - 1.0) as isize;
+            let last = ((hi - self.min[k]) / self.cell).floor().clamp(-1.0, n as f32 - 1.0) as isize;
             (first as isize, last)
         };
         let ((i0, i1), (j0, j1)) = (span(0, self.nx), span(1, self.ny));
         for j in j0..=j1 {
             for i in i0..=i1 {
-                let p = [
-                    self.min[0] + i as f32 * self.cell,
-                    self.min[1] + j as f32 * self.cell,
-                ];
-                let side = |a: [f32; 2], b: [f32; 2]| {
-                    (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
-                };
-                let (e0, e1, e2) = (
-                    side(t[0], t[1]) * area,
-                    side(t[1], t[2]) * area,
-                    side(t[2], t[0]) * area,
-                );
-                if e0 >= 0.0
-                    && e1 >= 0.0
-                    && e2 >= 0.0
+                let p = [self.min[0] + i as f32 * self.cell, self.min[1] + j as f32 * self.cell];
+                let side = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+                let (e0, e1, e2) = (side(t[0], t[1]) * area, side(t[1], t[2]) * area, side(t[2], t[0]) * area);
+                if e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0
                     && let Some(slot) = self.shade.get_mut(j as usize * self.nx + i as usize)
                 {
                     *slot = 1.0;
@@ -123,18 +103,10 @@ impl Footprint {
             let mut out = vec![0.0f32; src.len()];
             let (len, lines) = if along_x { (nx, ny) } else { (ny, nx) };
             for line in 0..lines {
-                let at = |k: usize| {
-                    if along_x {
-                        line * nx + k
-                    } else {
-                        k * nx + line
-                    }
-                };
+                let at = |k: usize| if along_x { line * nx + k } else { k * nx + line };
                 for k in 0..len {
                     let (a, b) = (k.saturating_sub(BLUR), (k + BLUR).min(len - 1));
-                    let sum: f32 = (a..=b)
-                        .map(|m| src.get(at(m)).copied().unwrap_or(0.0))
-                        .sum();
+                    let sum: f32 = (a..=b).map(|m| src.get(at(m)).copied().unwrap_or(0.0)).sum();
                     if let Some(slot) = out.get_mut(at(k)) {
                         *slot = sum / (2 * BLUR + 1) as f32;
                     }
@@ -174,22 +146,12 @@ pub fn mesh(bodies: &[&[[f32; 3]]], floor: f32) -> Vec<ShadowVertex> {
     let z = floor - grid.cell * 0.01;
     let node = |i: usize, j: usize| -> ShadowVertex {
         let shade = grid.shade.get(j * grid.nx + i).copied().unwrap_or(0.0);
-        [
-            grid.min[0] + i as f32 * grid.cell,
-            grid.min[1] + j as f32 * grid.cell,
-            z,
-            shade.clamp(0.0, 1.0),
-        ]
+        [grid.min[0] + i as f32 * grid.cell, grid.min[1] + j as f32 * grid.cell, z, shade.clamp(0.0, 1.0)]
     };
     let mut out = Vec::new();
     for j in 0..grid.ny.saturating_sub(1) {
         for i in 0..grid.nx.saturating_sub(1) {
-            let q = [
-                node(i, j),
-                node(i + 1, j),
-                node(i + 1, j + 1),
-                node(i, j + 1),
-            ];
+            let q = [node(i, j), node(i + 1, j), node(i + 1, j + 1), node(i, j + 1)];
             if q.iter().any(|v| v[3] > FAINT) {
                 out.extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
             }
@@ -204,33 +166,14 @@ mod tests {
 
     /// A box as a triangle list (the winding is not read by the shadow).
     fn boxed(lo: [f32; 3], hi: [f32; 3]) -> Vec<[f32; 3]> {
-        let c = |i: usize| {
-            [
-                if i & 1 == 0 { lo[0] } else { hi[0] },
-                if i & 2 == 0 { lo[1] } else { hi[1] },
-                if i & 4 == 0 { lo[2] } else { hi[2] },
-            ]
-        };
-        let quads = [
-            [0, 1, 3, 2],
-            [4, 5, 7, 6],
-            [0, 1, 5, 4],
-            [2, 3, 7, 6],
-            [0, 2, 6, 4],
-            [1, 3, 7, 5],
-        ];
-        quads
-            .iter()
-            .flat_map(|q| [c(q[0]), c(q[1]), c(q[2]), c(q[0]), c(q[2]), c(q[3])])
-            .collect()
+        let c = |i: usize| [if i & 1 == 0 { lo[0] } else { hi[0] }, if i & 2 == 0 { lo[1] } else { hi[1] }, if i & 4 == 0 { lo[2] } else { hi[2] }];
+        let quads = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+        quads.iter().flat_map(|q| [c(q[0]), c(q[1]), c(q[2]), c(q[0]), c(q[2]), c(q[3])]).collect()
     }
 
     fn shade_at(mesh: &[[f32; 4]], x: f32, y: f32) -> f32 {
         // The shade of the nearest shadow vertex; 0 when none is near.
-        let near = mesh
-            .iter()
-            .map(|v| ((v[0] - x).hypot(v[1] - y), v[3]))
-            .fold((f32::INFINITY, 0.0), |a, b| if b.0 < a.0 { b } else { a });
+        let near = mesh.iter().map(|v| ((v[0] - x).hypot(v[1] - y), v[3])).fold((f32::INFINITY, 0.0), |a, b| if b.0 < a.0 { b } else { a });
         if near.0 < 0.3 { near.1 } else { 0.0 }
     }
 
@@ -238,31 +181,15 @@ mod tests {
     fn a_box_on_the_floor_shades_its_footprint_and_a_soft_rim_around_it() {
         let body = boxed([0.0, 0.0, 0.0], [20.0, 20.0, 20.0]);
         let m = mesh(&[&body], 0.0);
-        assert!(
-            !m.is_empty() && m.len().is_multiple_of(3),
-            "a triangle list"
-        );
+        assert!(!m.is_empty() && m.len().is_multiple_of(3), "a triangle list");
         assert!(m.len() <= GRID * GRID * 6, "the mesh has a fixed bound");
-        assert!(
-            m.iter()
-                .all(|v| v.iter().all(|c| c.is_finite()) && (0.0..=1.0).contains(&v[3]))
-        );
-        assert!(
-            m.iter().all(|v| v[2] < 0.0 && v[2] > -0.1),
-            "the mesh lies a hair below the floor"
-        );
+        assert!(m.iter().all(|v| v.iter().all(|c| c.is_finite()) && (0.0..=1.0).contains(&v[3])));
+        assert!(m.iter().all(|v| v[2] < 0.0 && v[2] > -0.1), "the mesh lies a hair below the floor");
         assert!(shade_at(&m, 10.0, 10.0) > 0.95, "full shade below the body");
         // The rim fades with the distance from the footprint, on each side.
-        for (near, far) in [
-            ([-0.5, 10.0], [-1.25, 10.0]),
-            ([20.5, 10.0], [21.25, 10.0]),
-            ([10.0, -0.5], [10.0, -1.25]),
-        ] {
+        for (near, far) in [([-0.5, 10.0], [-1.25, 10.0]), ([20.5, 10.0], [21.25, 10.0]), ([10.0, -0.5], [10.0, -1.25])] {
             let (a, b) = (shade_at(&m, near[0], near[1]), shade_at(&m, far[0], far[1]));
-            assert!(
-                a > b && b > 0.0 && a < 0.6,
-                "the rim fades: {a} then {b} at {near:?}, {far:?}"
-            );
+            assert!(a > b && b > 0.0 && a < 0.6, "the rim fades: {a} then {b} at {near:?}, {far:?}");
         }
         assert_eq!(shade_at(&m, 30.0, 10.0), 0.0, "no shade far from the body");
     }
@@ -271,14 +198,8 @@ mod tests {
     fn a_body_above_the_floor_casts_its_shadow_straight_down() {
         let body = boxed([0.0, 0.0, 30.0], [10.0, 10.0, 40.0]);
         let m = mesh(&[&body], 0.0);
-        assert!(
-            shade_at(&m, 5.0, 5.0) > 0.95,
-            "the shadow is straight below the body"
-        );
-        assert!(
-            m.iter().all(|v| v[2] < 0.0 && v[2] > -0.1),
-            "on the floor, not at the body"
-        );
+        assert!(shade_at(&m, 5.0, 5.0) > 0.95, "the shadow is straight below the body");
+        assert!(m.iter().all(|v| v[2] < 0.0 && v[2] > -0.1), "on the floor, not at the body");
         assert_eq!(shade_at(&m, 20.0, 5.0), 0.0);
     }
 
@@ -291,22 +212,11 @@ mod tests {
         let body = boxed([0.0; 3], [10.0; 3]);
         assert!(mesh(&[&body], f32::NAN).is_empty(), "a bad floor");
         let mut bad = body.clone();
-        bad.extend([
-            [f32::NAN, 0.0, 0.0],
-            [1.0e30, 1.0e30, 0.0],
-            [f32::INFINITY, 0.0, 0.0],
-        ]);
+        bad.extend([[f32::NAN, 0.0, 0.0], [1.0e30, 1.0e30, 0.0], [f32::INFINITY, 0.0, 0.0]]);
         let m = mesh(&[&bad], 0.0);
-        assert!(
-            m.iter().all(|v| v.iter().all(|c| c.is_finite())),
-            "a bad triangle poisons nothing"
-        );
+        assert!(m.iter().all(|v| v.iter().all(|c| c.is_finite())), "a bad triangle poisons nothing");
         // A huge finite triangle cannot make the grid scan without end.
-        let huge = [
-            [-1.0e30f32, -1.0e30, 5.0],
-            [1.0e30, -1.0e30, 5.0],
-            [0.0, 1.0e30, 5.0],
-        ];
+        let huge = [[-1.0e30f32, -1.0e30, 5.0], [1.0e30, -1.0e30, 5.0], [0.0, 1.0e30, 5.0]];
         let m = mesh(&[&body, &huge], 0.0);
         assert!(m.len() <= GRID * GRID * 6);
     }

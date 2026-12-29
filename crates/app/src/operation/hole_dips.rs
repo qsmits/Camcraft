@@ -21,18 +21,10 @@ const DIP_SAG: f64 = 0.002;
 /// stock outside a hole keeps its outside and loses the dent (#7027), only
 /// about a hole that no part facet stands in (`stands_in`).
 pub(super) fn wall_loops(base: &Region, holes: &[Hole], facets: &[Triangle]) -> Vec<Loop> {
-    let airy: Vec<Hole> = holes
-        .iter()
-        .copied()
-        .filter(|h| !hole_openings::stands_in(*h, facets))
-        .collect();
+    let airy: Vec<Hole> = holes.iter().copied().filter(|h| !hole_openings::stands_in(*h, facets)).collect();
     base.loops()
         .iter()
-        .filter(|l| {
-            !holes
-                .iter()
-                .any(|h| rim_is(l, *h) || hole_openings::opens_under(l, *h, facets))
-        })
+        .filter(|l| !holes.iter().any(|h| rim_is(l, *h) || hole_openings::opens_under(l, *h, facets)))
         .map(|l| lift_dips(l, &airy))
         .collect()
 }
@@ -87,8 +79,7 @@ fn seal_hole(pts: &[Point2], h: Hole) -> Vec<Point2> {
         }
         let exit_i = (start + k + len - 1) % n;
         let entry = circle_point(pts[i], pts[(i + 1) % n], c, r, true).unwrap_or(pts[i]);
-        let exit = circle_point(pts[exit_i], pts[(exit_i + 1) % n], c, r, false)
-            .unwrap_or(pts[(exit_i + 1) % n]);
+        let exit = circle_point(pts[exit_i], pts[(exit_i + 1) % n], c, r, false).unwrap_or(pts[(exit_i + 1) % n]);
         let mut via = Vec::new();
         let mut v = (i + 1) % n;
         while v != (exit_i + 1) % n {
@@ -152,10 +143,7 @@ fn arc_between(entry: Point2, exit: Point2, via: &[Point2], c: Point2, r: f64) -
     let use_ccw = if via.is_empty() {
         ccw <= tau - ccw
     } else {
-        let hit = via
-            .iter()
-            .filter(|p| ccw_span(a0, (p.y - c.y).atan2(p.x - c.x)) <= ccw + 1e-6)
-            .count();
+        let hit = via.iter().filter(|p| ccw_span(a0, (p.y - c.y).atan2(p.x - c.x)) <= ccw + 1e-6).count();
         hit * 2 >= via.len()
     };
     let sweep = if use_ccw { ccw } else { ccw - tau };
@@ -189,14 +177,7 @@ mod tests {
     use super::*;
 
     fn hole() -> Hole {
-        Hole {
-            xy: Point2::new(0.0, 0.0),
-            radius: 6.0,
-            entry_z: 0.0,
-            floor_z: -6.0,
-            through: false,
-            stepped: false,
-        }
+        Hole { xy: Point2::new(0.0, 0.0), radius: 6.0, entry_z: 0.0, floor_z: -6.0, through: false, stepped: false }
     }
 
     fn assert_outside(l: &Loop, h: Hole) {
@@ -204,11 +185,7 @@ mod tests {
         let n = pts.len();
         for i in 0..n {
             let d = point_segment_distance(h.xy, pts[i], pts[(i + 1) % n]);
-            assert!(
-                d > h.radius - 0.003,
-                "edge {i} comes inside the hole by {}",
-                h.radius - d
-            );
+            assert!(d > h.radius - 0.003, "edge {i} comes inside the hole by {}", h.radius - d);
         }
     }
 
@@ -239,12 +216,7 @@ mod tests {
         ])
         .expect("a chord");
         assert_outside(&lift_dips(&chord, &[h]), h);
-        assert!(
-            lift_dips(&dent, &[h])
-                .points()
-                .iter()
-                .any(|p| (p.x + 12.0).abs() < 1e-6)
-        );
+        assert!(lift_dips(&dent, &[h]).points().iter().any(|p| (p.x + 12.0).abs() < 1e-6));
     }
 
     /// The review of #7073: a round wall that stands in the declared hole
@@ -268,18 +240,10 @@ mod tests {
         for inset in [0.5, 1.0, 3.0] {
             let r = h.radius - inset;
             let p = |a: f64, z: f64| Point3::new(r * a.cos(), r * a.sin(), z);
-            let wall = Triangle {
-                a: p(-0.04, -0.5),
-                b: p(0.04, -0.5),
-                c: p(0.04, -5.0),
-            };
+            let wall = Triangle { a: p(-0.04, -0.5), b: p(0.04, -0.5), c: p(0.04, -5.0) };
             let kept = wall_loops(&base, &[h], &[wall]);
             assert_eq!(kept.len(), 1);
-            assert_eq!(
-                kept[0].points(),
-                base.loops()[0].points(),
-                "a wall {inset} mm inside keeps the dent"
-            );
+            assert_eq!(kept[0].points(), base.loops()[0].points(), "a wall {inset} mm inside keeps the dent");
         }
     }
 }

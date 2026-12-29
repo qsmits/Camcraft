@@ -15,11 +15,11 @@ use crate::links::{CLEARANCE_PLANE, Link, LinkTally, NOT_PROVED};
 
 use super::arcs::Seg;
 use super::descent::{Cuts, Lvl, entry_restart, feed_down, plan, push, restart, start};
-use super::levels::{Cert, Motion};
-use super::link_proofs::{RING_CROSSING, feed_meets_a_ring, link_proof, through_cut};
-use super::slots::chord_clears;
+use super::link_proofs::{feed_meets_a_ring, link_proof, through_cut, RING_CROSSING};
 use super::start_plane::push_held;
 use crate::plunge_law;
+use super::levels::{Cert, Motion};
+use super::slots::chord_clears;
 
 #[path = "ladder_lift.rs"]
 mod ladder_lift;
@@ -78,14 +78,7 @@ pub(super) fn descend(
     let leg = Point2::new(cur.x, cur.y);
     match cert {
         Some(cen) => {
-            let l = Lvl {
-                cen,
-                passes: lv.passes,
-                pass: lv.pass,
-                walk: lv.walk,
-                mat_top: lv.mat_top,
-                lift_mat_top: lv.lift_mat_top,
-            };
+            let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top, lift_mat_top: lv.lift_mat_top };
             push_lifted(b, arm, zig, &l, leg, lv, tz, m)
         }
         None => {
@@ -109,14 +102,7 @@ pub(super) fn descend(
             // selected helix, ramp or arc: named and warned, not a note only.
             super::entry_warn::no_room_dive(b, m, arm, *e, lv.z, lv.mat_top);
             b.push(MoveKind::Rapid, Point3::new(e.x, e.y, tz), None);
-            feed_down(
-                b,
-                *e,
-                lv.z,
-                lv.mat_top,
-                m,
-                m.links.approach.plunge(m.plunge_feed),
-            );
+            feed_down(b, *e, lv.z, lv.mat_top, m, m.links.approach.plunge(m.plunge_feed));
             Vec::new()
         }
     }
@@ -157,14 +143,7 @@ pub(super) fn level_link(
             // by the ring law - the feed meets no ring circle of the
             // level except at its own endpoints, at each turn of the
             // work frame - before it stays down (#3756).
-            let l = Lvl {
-                cen,
-                passes: lv.passes,
-                pass: lv.pass,
-                walk: lv.walk,
-                mat_top: lv.mat_top,
-                lift_mat_top: lv.lift_mat_top,
-            };
+            let l = Lvl { cen, passes: lv.passes, pass: lv.pass, walk: lv.walk, mat_top: lv.mat_top, lift_mat_top: lv.lift_mat_top };
             let d = plan(arm, zig, &l, at, lv.z, lv.prev_z, m);
             let s = start(&d, &l, at, m);
             match link_proof(cen, &[lv.passes, &st.level], at, s, &m.links)
@@ -175,24 +154,14 @@ pub(super) fn level_link(
                         Err(NOT_PROVED)
                     }
                 })
-                .and_then(
-                    |()| match m.ring_links.as_ref().and_then(|rl| rl.circular.as_ref()) {
-                        Some(disk) if feed_meets_a_ring(at, s, disk) => Err(RING_CROSSING),
-                        // #9269: a vault helix that stays down starts on the floor.
-                        _ if matches!(cen, Cert::RingDisk { .. })
-                            && over_a_high_floor(b.moves(), &d, lv.prev_z, lv.z) =>
-                        {
-                            Err(NOT_PROVED)
-                        }
-                        _ => Ok(()),
-                    },
-                ) {
+                .and_then(|()| match m.ring_links.as_ref().and_then(|rl| rl.circular.as_ref()) {
+                    Some(disk) if feed_meets_a_ring(at, s, disk) => Err(RING_CROSSING),
+                    // #9269: a vault helix that stays down starts on the floor.
+                    _ if matches!(cen, Cert::RingDisk { .. }) && over_a_high_floor(b.moves(), &d, lv.prev_z, lv.z) => Err(NOT_PROVED),
+                    _ => Ok(()),
+                }) {
                 Ok(()) => {
-                    b.push(
-                        MoveKind::Feed,
-                        Point3::new(s.x, s.y, lv.prev_z),
-                        Some(m.feed),
-                    );
+                    b.push(MoveKind::Feed, Point3::new(s.x, s.y, lv.prev_z), Some(m.feed));
                     push_held(b, up, &d, &l, lv.z, lv.prev_z, m)
                 }
                 Err(why) => {
@@ -215,13 +184,7 @@ pub(super) fn level_link(
 }
 
 /// The move between two passes of one level, by the pass link.
-pub(super) fn pass_link(
-    b: &mut PathBuilder,
-    lv: &LevelWalk,
-    m: &Motion,
-    cert: Option<&Cert<'_>>,
-    st: &mut LinkState,
-) {
+pub(super) fn pass_link(b: &mut PathBuilder, lv: &LevelWalk, m: &Motion, cert: Option<&Cert<'_>>, st: &mut LinkState) {
     let (passes, z, mat_top) = (lv.passes, lv.z, lv.mat_top);
     let Some(&e) = lv.pass.first() else {
         return;
@@ -232,33 +195,17 @@ pub(super) fn pass_link(
     // link: a lift needs a named reason (`ring_links`). #3824: the link
     // tries the edge of the area too, before it lifts.
     let proof = match (&m.ring_links, m.links.pass) {
-        (Some(rl), _) if rl.circular.is_some() => Some(super::circular::circular_flat::ring_link(
-            b, rl, m, cert, passes, &st.level, e, z,
-        )),
-        (Some(rl), _) => Some(super::ring_links::link(
-            b,
-            rl,
-            m,
-            cert,
-            &[passes, &st.level],
-            e,
-            z,
-        )),
+        (Some(rl), _) if rl.circular.is_some() => {
+            Some(super::circular::circular_flat::ring_link(b, rl, m, cert, passes, &st.level, e, z))
+        }
+        (Some(rl), _) => Some(super::ring_links::link(b, rl, m, cert, &[passes, &st.level], e, z)),
         (None, Link::KeepDown) => Some(
-            cert.map_or(Err(NOT_PROVED), |c| {
-                link_proof(c, &[passes, &st.level], at, e, &m.links)
-            })
-            .and_then(|()| {
-                if !m.cleared_links || through_cut(b, at, e, z, m.tool_r()) {
-                    Ok(())
-                } else {
-                    Err(NOT_PROVED)
-                }
-            })
-            .map(|()| {
-                b.push(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(m.feed));
-                vec![at, e]
-            }),
+            cert.map_or(Err(NOT_PROVED), |c| link_proof(c, &[passes, &st.level], at, e, &m.links))
+                .and_then(|()| if !m.cleared_links || through_cut(b, at, e, z, m.tool_r()) { Ok(()) } else { Err(NOT_PROVED) })
+                .map(|()| {
+                    b.push(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(m.feed));
+                    vec![at, e]
+                }),
         ),
         (None, _) => None,
     };
@@ -307,20 +254,9 @@ pub(super) fn pass_link(
         && in_stock
         && let Some(cen) = cert
     {
-        let l = Lvl {
-            cen,
-            passes,
-            pass: lv.pass,
-            walk: lv.walk,
-            mat_top,
-            lift_mat_top: lv.lift_mat_top,
-        };
+        let l = Lvl { cen, passes, pass: lv.pass, walk: lv.walk, mat_top, lift_mat_top: lv.lift_mat_top };
         let from = (mat_top + m.links.approach.plunge_height).min(plane);
-        let d = if cc {
-            entry_restart(b, &l, at, z, from, plane, m)
-        } else {
-            restart(b, &l, at, z, from, plane, m)
-        };
+        let d = if cc { entry_restart(b, &l, at, z, from, plane, m) } else { restart(b, &l, at, z, from, plane, m) };
         st.level.extend(push(b, &d, &l, z, plane, m));
         return;
     }

@@ -90,10 +90,7 @@ fn same_tool_reloads_after_setup_change_stop() {
 #[test]
 fn same_probe_reloads_after_probe_result_check() {
     let probe = include_str!("../recorded/inputs/probe_t99_bore_none.cnc");
-    let program = post_with(
-        &format!("{probe}{probe}"),
-        &serde_json::json!({ "probeCheckStop": true }),
-    );
+    let program = post_with(&format!("{probe}{probe}"), &serde_json::json!({ "probeCheckStop": true }));
     assert!(
         program.contains("(MSG, CHECK PROBE RESULT IN THE DEBUG LINES)\nM0\n"),
         "{program}"
@@ -108,9 +105,5 @@ fn same_probe_stays_loaded_after_a_measure_only_probe() {
     let probe = include_str!("../recorded/inputs/probe_t99_bore_none.cnc");
     let program = post(&format!("{probe}{probe}"));
     assert!(!program.lines().any(|line| line == "M0"), "{program}");
-    assert_eq!(
-        program.lines().filter(|line| *line == "T99 M6").count(),
-        1,
-        "{program}"
-    );
+    assert_eq!(program.lines().filter(|line| *line == "T99 M6").count(), 1, "{program}");
 }

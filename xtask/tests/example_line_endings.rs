@@ -104,10 +104,7 @@ fn all_golden_and_fixture_files_have_eol_lf() {
         .split('\0')
         .filter(|path| !path.is_empty())
         .collect();
-    assert!(
-        !files.is_empty(),
-        "no tracked golden or fixture files found"
-    );
+    assert!(!files.is_empty(), "no tracked golden or fixture files found");
 
     let mut missing_lf = Vec::new();
     for file in &files {

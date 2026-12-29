@@ -71,40 +71,27 @@ impl SketchLineCache {
     fn lines(&self, data: &Arc<SketchData>, pose: &Location) -> Arc<Vec<[f32; 6]>> {
         let key = crate::frame_cache::pose_bits(pose);
         let hit = |e: &Entry| std::ptr::eq(e.data.as_ptr(), Arc::as_ptr(data)) && e.pose == key;
-        let mut inner = self
-            .inner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.entries.retain(|e| e.data.strong_count() > 0);
         if let Some(e) = inner.entries.iter().find(|e| hit(e)) {
             return Arc::clone(&e.lines);
         }
         let lines = Arc::new(build(data, pose));
         inner.builds = inner.builds.saturating_add(1);
-        inner.entries.push(Entry {
-            data: Arc::downgrade(data),
-            pose: key,
-            lines: Arc::clone(&lines),
-        });
+        inner.entries.push(Entry { data: Arc::downgrade(data), pose: key, lines: Arc::clone(&lines) });
         lines
     }
 
     /// How many line builds this cache ran (the counter pin).
     #[cfg(test)]
     pub(crate) fn builds(&self) -> u64 {
-        self.inner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .builds
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).builds
     }
 
     /// The cached lines of the first drawn profile (the sharing pin).
     #[cfg(test)]
     pub(crate) fn first_lines(&self) -> Option<Arc<Vec<[f32; 6]>>> {
-        let inner = self
-            .inner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         inner.entries.first().map(|e| Arc::clone(&e.lines))
     }
 }
@@ -125,12 +112,8 @@ pub(crate) fn sketch_parts(state: &State) -> Overlay {
         if state.hidden_models.contains(&name) {
             continue;
         }
-        let Some((entity, profile)) = sketch::find(world, &name) else {
-            continue;
-        };
-        let Some(pose) = sketch::world_pose(world, &entity) else {
-            continue;
-        };
+        let Some((entity, profile)) = sketch::find(world, &name) else { continue };
+        let Some(pose) = sketch::world_pose(world, &entity) else { continue };
         profiles.push((Arc::clone(&profile.data), pose));
     }
     let cache = &state.frame_cache.sketches;
@@ -160,19 +143,10 @@ fn build(data: &SketchData, pose: &Location) -> Vec<[f32; 6]> {
 }
 
 /// One primitive as overlay lines on the face.
-fn primitive_lines(
-    out: &mut Vec<[f32; 6]>,
-    primitive: &Primitive,
-    on_face: &impl Fn(Point2) -> Point3,
-) {
+fn primitive_lines(out: &mut Vec<[f32; 6]>, primitive: &Primitive, on_face: &impl Fn(Point2) -> Point3) {
     match *primitive {
         Primitive::Line { start, end } => push_line(out, on_face(start), on_face(end), SKETCH_RGB),
-        Primitive::Arc {
-            center,
-            radius,
-            start_angle,
-            sweep_angle,
-        } => {
+        Primitive::Arc { center, radius, start_angle, sweep_angle } => {
             arc_lines(out, center, radius, start_angle, sweep_angle, on_face);
         }
         Primitive::Circle { center, radius } => arc_lines(out, center, radius, 0.0, TAU, on_face),
@@ -191,17 +165,10 @@ fn arc_lines(
         return;
     }
     let steps = (sweep.abs() / TAU * SEGMENTS_PER_TURN).ceil();
-    let n = if steps.is_finite() {
-        (steps as usize).clamp(2, MAX_ARC_SEGMENTS)
-    } else {
-        2
-    };
+    let n = if steps.is_finite() { (steps as usize).clamp(2, MAX_ARC_SEGMENTS) } else { 2 };
     let at = |k: usize| {
         let a = start + sweep * k as f64 / n as f64;
-        on_face(Point2::new(
-            center.x + radius * a.cos(),
-            center.y + radius * a.sin(),
-        ))
+        on_face(Point2::new(center.x + radius * a.cos(), center.y + radius * a.sin()))
     };
     let mut prev = at(0);
     for k in 1..=n {
@@ -215,18 +182,12 @@ fn arc_lines(
 /// diagonal, held between 0.5 and 5 mm.
 fn mark_arm(bounds: Option<(Point2, Point2)>) -> f64 {
     let diag = bounds.map_or(0.0, |(lo, hi)| (hi.x - lo.x).hypot(hi.y - lo.y));
-    if diag.is_finite() {
-        (diag * 0.02).clamp(0.5, 5.0)
-    } else {
-        0.5
-    }
+    if diag.is_finite() { (diag * 0.02).clamp(0.5, 5.0) } else { 0.5 }
 }
 
 /// An X on the face at `p`.
 fn end_mark(out: &mut Vec<[f32; 6]>, pose: &Location, p: Point2, arm: f64) {
-    let at = |dx: f64, dy: f64| {
-        transform_point(Point3::new(p.x + dx, p.y + dy, 0.0), pose.pos, pose.rot)
-    };
+    let at = |dx: f64, dy: f64| transform_point(Point3::new(p.x + dx, p.y + dy, 0.0), pose.pos, pose.rot);
     push_line(out, at(-arm, -arm), at(arm, arm), OPEN_END_RGB);
     push_line(out, at(-arm, arm), at(arm, -arm), OPEN_END_RGB);
 }

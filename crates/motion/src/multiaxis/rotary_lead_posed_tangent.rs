@@ -24,10 +24,7 @@ pub(super) fn tangent(a: Point3, b: Point3, c: Option<Point3>) -> Point3 {
         return chord;
     }
     let d = add(
-        add(
-            scale(a, -(1.0 / s1 + 1.0 / s2)),
-            scale(b, s2 / (s1 * (s2 - s1))),
-        ),
+        add(scale(a, -(1.0 / s1 + 1.0 / s2)), scale(b, s2 / (s1 * (s2 - s1)))),
         scale(c, -s1 / (s2 * (s2 - s1))),
     );
     // A slope more than 45 degrees off the chord does not read as the

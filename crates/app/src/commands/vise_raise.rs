@@ -26,10 +26,7 @@ use super::accessory::fit_under_stock;
 use super::rehearsal::{Placed, Rehearsal, placed_in};
 use super::vise_refit::own_steel;
 use crate::accessory::Accessory;
-use crate::commands::{
-    AccessoryPlacement, BatchCommand, Command, CommandError, DeleteEntity, InsertAccessory,
-    MoveFixture, SetAccessory,
-};
+use crate::commands::{AccessoryPlacement, BatchCommand, Command, CommandError, DeleteEntity, InsertAccessory, MoveFixture, SetAccessory};
 use crate::held_stock::{self, Plan, TOL};
 use crate::seat_check::facts::{On, ViseFact, vise_facts};
 
@@ -44,51 +41,27 @@ pub struct RaiseInVise {
 
 impl RaiseInVise {
     /// Stand the top of the stock of `setup` `above` mm over the jaws of `vise`.
-    pub fn new(
-        world: &World,
-        setup: Option<&str>,
-        vise: &str,
-        above: f64,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, setup: Option<&str>, vise: &str, above: f64) -> Result<Self, CommandError> {
         let placed = placed_in(world, setup);
-        let v = placed
-            .iter()
-            .find(|p| p.name == vise)
-            .ok_or_else(|| CommandError::NotFound(vise.to_owned()))?;
+        let v = placed.iter().find(|p| p.name == vise).ok_or_else(|| CommandError::NotFound(vise.to_owned()))?;
         let refused = |why: &str| CommandError::Invalid(format!("'{vise}': {why}"));
-        let p = v
-            .def
-            .vise
-            .as_ref()
-            .ok_or_else(|| refused("is not a built-in vise"))?;
+        let p = v.def.vise.as_ref().ok_or_else(|| refused("is not a built-in vise"))?;
         Plan::of(&v.at).ok_or_else(|| refused("is tilted: stand it upright first"))?;
         let facts = vise_facts(world, setup);
-        let fact = facts
-            .iter()
-            .find(|f| f.vise == vise)
-            .ok_or_else(|| refused("is not in this setup"))?;
+        let fact = facts.iter().find(|f| f.vise == vise).ok_or_else(|| refused("is not in this setup"))?;
         let own = own_steel(world, &facts, fact).map_err(CommandError::Invalid)?;
-        let bars = |o: &&Placed| {
-            own.as_deref() == Some(o.name.as_str())
-                && matches!(o.def.accessory, Some(Accessory::Parallels { .. }))
-        };
+        let bars = |o: &&Placed| own.as_deref() == Some(o.name.as_str()) && matches!(o.def.accessory, Some(Accessory::Parallels { .. }));
         let pair = placed.iter().find(bars);
         if let Some(other) = own.as_deref().filter(|_| pair.is_none()) {
-            return Err(refused(&format!(
-                "'{other}' stands in it: take it out first"
-            )));
+            return Err(refused(&format!("'{other}' stands in it: take it out first")));
         }
         let lies = |f: &ViseFact| f.sound().map(|s| s.on.clone());
         let was = lies(fact);
         let mut r = Rehearsal::of(world, setup);
         let (label, height) = match pair {
             None => {
-                let params = Accessory::default_of("parallels")
-                    .ok_or_else(|| refused("no parallels are known"))?;
-                let to = AccessoryPlacement::UnderStockInVise {
-                    vise: vise.to_owned(),
-                    above,
-                };
+                let params = Accessory::default_of("parallels").ok_or_else(|| refused("no parallels are known"))?;
+                let to = AccessoryPlacement::UnderStockInVise { vise: vise.to_owned(), above };
                 let insert = InsertAccessory::new(world, &params, setup, to)?;
                 let height = height_of(insert.params());
                 r.run(insert);
@@ -96,11 +69,8 @@ impl RaiseInVise {
             }
             Some(pair) => {
                 // On the floor of the vise again: the pair goes.
-                let stock = held_stock::box_to_hold(world, setup, "the vise to")
-                    .map_err(|e| refused(e.message()))?;
-                if p.seat_height() == 0.0
-                    && (above - (stock.max.z - stock.min.z - p.jaw_height)).abs() <= TOL
-                {
+                let stock = held_stock::box_to_hold(world, setup, "the vise to").map_err(|e| refused(e.message()))?;
+                if p.seat_height() == 0.0 && (above - (stock.max.z - stock.min.z - p.jaw_height)).abs() <= TOL {
                     let mut at = v.at;
                     at.pos.z = stock.min.z;
                     // It keeps the count of its mesh, so that an undo gives the very same one back.
@@ -108,11 +78,7 @@ impl RaiseInVise {
                     r.run(MoveFixture::locating(r.world(), vise, at)?);
                     ("put the stock on the vise floor", None)
                 } else {
-                    let params = pair
-                        .def
-                        .accessory
-                        .as_ref()
-                        .ok_or_else(|| refused("no parallels stand in it"))?;
+                    let params = pair.def.accessory.as_ref().ok_or_else(|| refused("no parallels stand in it"))?;
                     let (fitted, at, lift) = fit_under_stock(world, params, setup, vise, above)?;
                     let height = height_of(Some(&fitted));
                     r.run(SetAccessory::new(world, &pair.name, fitted)?);
@@ -130,22 +96,11 @@ impl RaiseInVise {
         let vises = [vise.to_owned()];
         r.settle(&vises);
         if let Some((_, why)) = r.wrong(&vises) {
-            return Err(CommandError::Invalid(format!(
-                "the stock would not stand right in '{vise}': {why}"
-            )));
+            return Err(CommandError::Invalid(format!("the stock would not stand right in '{vise}': {why}")));
         }
-        let now = vise_facts(r.world(), setup)
-            .iter()
-            .find(|f| f.vise == vise)
-            .and_then(lies);
+        let now = vise_facts(r.world(), setup).iter().find(|f| f.vise == vise).and_then(lies);
         let moved = r.moved();
-        Ok(Self {
-            batch: BatchCommand::new(label, r.into_steps()),
-            height,
-            now,
-            was,
-            moved,
-        })
+        Ok(Self { batch: BatchCommand::new(label, r.into_steps()), height, now, was, moved })
     }
 
     /// How high the parallels in the vise then are; `None` without a pair.

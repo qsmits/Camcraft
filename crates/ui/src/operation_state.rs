@@ -4,8 +4,8 @@
 //! after a generation all read it, so that they never disagree.
 //! Provenance: our own code; no HSMWorks material involved.
 
-use camcraft_app::operation::{self, HoldInputs, OpStatus, PostHold};
 use camcraft_app::{model, posting_family};
+use camcraft_app::operation::{self, HoldInputs, OpStatus, PostHold};
 use flecs_ecs::prelude::{Entity, World};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -112,33 +112,19 @@ impl OperationState {
     /// readers (Browser rows, chips, op pages, the Issues card) use this.
     #[must_use]
     pub fn read(state: &crate::state::State, e: &Entity) -> Self {
-        let hold = state
-            .checks_cache
-            .holds
-            .get(&state.world, e, state.doc_version);
+        let hold = state.checks_cache.holds.get(&state.world, e, state.doc_version);
         Self::with_hold(&state.world, e, hold)
     }
 
     fn with_hold(w: &World, e: &Entity, hold: PostHold) -> Self {
-        let (moves, skipped, lost) = model::with_toolpath(w, e, |tp| {
-            (tp.path.len(), tp.path.skipped, tp.path.lost.clone())
-        })
-        .unwrap_or_default();
+        let (moves, skipped, lost) = model::with_toolpath(w, e, |tp| (tp.path.len(), tp.path.skipped, tp.path.lost.clone())).unwrap_or_default();
         let notes = crate::path_notes::of(w, e).0.len();
         // #6123: the live hold, the one predicate of MCP, verify and the post.
         // A cut deeper than the flutes is a normal way to work (owner, 21 Dec):
         // the note asks for no review. Beside a finding that stops the post it
         // stays in the count, which is the post's own.
-        let quiet = if hold.blocking == 0 {
-            hold.flute_notes
-        } else {
-            0
-        };
-        let (warnings, refusing, review) = (
-            hold.warnings.saturating_sub(quiet),
-            hold.blocking,
-            hold.review,
-        );
+        let quiet = if hold.blocking == 0 { hold.flute_notes } else { 0 };
+        let (warnings, refusing, review) = (hold.warnings.saturating_sub(quiet), hold.blocking, hold.review);
         let misfit_why = posting_family::misfit(w, e);
         let misfit = misfit_why.is_some();
         let blocked = misfit_why.or_else(|| operation::tool_gate::tool_problem_of(w, e));
@@ -165,27 +151,8 @@ impl OperationState {
                 OpStatus::Ok => Word::UpToDate,
             }
         };
-        let word = if camcraft_app::active_program::is_suppressed(w, e) {
-            Word::Suppressed
-        } else {
-            path
-        };
-        Self {
-            word,
-            path,
-            blocked,
-            misfit,
-            failure,
-            failure_field,
-            failure_ahead,
-            moves,
-            warnings,
-            refusing,
-            review,
-            notes,
-            skipped,
-            lost,
-        }
+        let word = if camcraft_app::active_program::is_suppressed(w, e) { Word::Suppressed } else { path };
+        Self { word, path, blocked, misfit, failure, failure_field, failure_ahead, moves, warnings, refusing, review, notes, skipped, lost }
     }
 
     /// "93 warnings", "1 warning", or empty without any.
@@ -206,35 +173,24 @@ impl OperationState {
     /// Issues)", "Face1 is refused: 27 of 27 warnings stop the post - see Issues".
     #[must_use]
     pub fn generated_text(&self, name: &str, est: Option<&str>, facts: &str) -> String {
-        let time = est
-            .map(|t| format!("{}, ", t.trim_start_matches("est ")))
-            .unwrap_or_default();
+        let time = est.map(|t| format!("{}, ", t.trim_start_matches("est "))).unwrap_or_default();
         let tail = match (time.trim_end_matches(", "), facts) {
             ("", "") => String::new(),
             (t, "") => format!(" ({t})"),
             ("", f) => format!(" ({f})"),
             (t, f) => format!(" ({t}, {f})"),
         };
-        let facts = if facts.is_empty() {
-            String::new()
-        } else {
-            format!("{facts}, ")
-        };
+        let facts = if facts.is_empty() { String::new() } else { format!("{facts}, ") };
         match self.word {
             Word::UpToDate => format!("{name} is ready: {time}{facts}no warnings"),
             Word::PostRefused => {
                 let why = self.refusal_line().unwrap_or_default();
                 format!("{name} is refused: {why} - see Issues{tail}")
             }
-            Word::Suppressed => {
-                format!("{name} is suppressed: {time}{facts}its path stays out of the program")
-            }
+            Word::Suppressed => format!("{name} is suppressed: {time}{facts}its path stays out of the program"),
             Word::Incomplete => {
                 let line = self.incomplete_detail().unwrap_or_default();
-                let short = line
-                    .strip_prefix("Incomplete: ")
-                    .unwrap_or(&line)
-                    .to_owned();
+                let short = line.strip_prefix("Incomplete: ").unwrap_or(&line).to_owned();
                 format!("{name}: {} - {short} - see Issues{tail}", self.headline())
             }
             Word::Review => {
@@ -243,20 +199,12 @@ impl OperationState {
                     why.push(self.warning_count_text());
                 }
                 if self.notes > 0 {
-                    why.push(if self.notes == 1 {
-                        "1 note to look at".to_owned()
-                    } else {
-                        format!("{} notes to look at", self.notes)
-                    });
+                    why.push(if self.notes == 1 { "1 note to look at".to_owned() } else { format!("{} notes to look at", self.notes) });
                 }
                 if why.is_empty() {
                     why.push("it asks for a look".to_owned());
                 }
-                format!(
-                    "{name}: {} - {} - see Issues{tail}",
-                    self.headline(),
-                    why.join(", ")
-                )
+                format!("{name}: {} - {} - see Issues{tail}", self.headline(), why.join(", "))
             }
             _ => format!("{name}: {} - see Issues{tail}", self.headline()),
         }
@@ -275,10 +223,7 @@ impl OperationState {
             if self.refusing == 0 {
                 "it needs review before posting".to_owned()
             } else {
-                format!(
-                    "{} of {} warnings stop the post",
-                    self.refusing, self.warnings
-                )
+                format!("{} of {} warnings stop the post", self.refusing, self.warnings)
             }
         })
     }
@@ -354,9 +299,7 @@ impl PostHoldCache {
         let mut phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
         if camcraft_app::tool_body::drill_chuck::side_load(w, e) {
             let warning = camcraft_app::tool_body::drill_chuck::SIDE_LOAD;
-            phrase = Some(
-                phrase.map_or_else(|| warning.to_owned(), |chip| format!("{chip}. {warning}")),
-            );
+            phrase = Some(phrase.map_or_else(|| warning.to_owned(), |chip| format!("{chip}. {warning}")));
         }
         self.computed.set(self.computed.get() + 1);
         self.holds.borrow_mut().insert(*e, (inputs, hold, phrase));
@@ -386,14 +329,10 @@ impl PostHoldCache {
 /// fills the cache): no judgement runs per frame (#2201). The Issues rows end with it.
 #[must_use]
 pub(crate) fn chip_tail(state: &crate::state::State, e: &Entity) -> String {
-    state
-        .checks_cache
-        .holds
-        .chip_phrase(e)
-        .map_or_else(String::new, |mut phrase| {
-            phrase.get_mut(..1).map(str::make_ascii_uppercase);
-            format!(" {phrase}.")
-        })
+    state.checks_cache.holds.chip_phrase(e).map_or_else(String::new, |mut phrase| {
+        phrase.get_mut(..1).map(str::make_ascii_uppercase);
+        format!(" {phrase}.")
+    })
 }
 
 /// Short tag appended to UI time estimates when a cutting move turns a

@@ -48,17 +48,8 @@ impl SlotUndercutOp {
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         let nums = [
-            self.a.x,
-            self.a.y,
-            self.b.x,
-            self.b.y,
-            self.bulge,
-            self.width,
-            self.run_in,
-            self.neck_slot,
-            self.stepover,
-            self.feed,
-            self.plunge_feed,
+            self.a.x, self.a.y, self.b.x, self.b.y, self.bulge, self.width, self.run_in, self.neck_slot,
+            self.stepover, self.feed, self.plunge_feed,
         ];
         if nums.iter().any(|v| !v.is_finite()) {
             return Some("Slot Undercut parameters must be finite".into());
@@ -76,10 +67,7 @@ impl SlotUndercutOp {
             return Some("Slot Undercut entry slot width must not be negative".into());
         }
         if self.bulge.abs() > crate::machining2d::UNDERCUT_MAX_BULGE + 1e-12 {
-            return Some(format!(
-                "Slot Undercut bulge {} sweeps more than a half circle",
-                self.bulge
-            ));
+            return Some(format!("Slot Undercut bulge {} sweeps more than a half circle", self.bulge));
         }
         if !(self.stepover > 0.0 && self.feed > 0.0 && self.plunge_feed > 0.0) {
             return Some("Slot Undercut stepover and feeds must be positive".into());

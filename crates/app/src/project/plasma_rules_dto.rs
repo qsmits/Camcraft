@@ -28,14 +28,7 @@ pub struct CornerRuleDto {
 
 impl CornerRuleDto {
     pub(super) fn from_rule(r: &CornerRule) -> Self {
-        CornerRuleDto {
-            angle: r.angle,
-            feed: r.feed,
-            before: r.before,
-            after: r.after,
-            thc_lock: r.thc_lock,
-            dwell: r.dwell,
-        }
+        CornerRuleDto { angle: r.angle, feed: r.feed, before: r.before, after: r.after, thc_lock: r.thc_lock, dwell: r.dwell }
     }
 
     pub(super) fn to_rule(&self) -> CornerRule {
@@ -59,18 +52,12 @@ pub struct TorchDwellDto {
 
 impl TorchDwellDto {
     pub(super) fn from_dwell(d: &TorchDwell) -> Self {
-        TorchDwellDto {
-            at: d.at as u64,
-            seconds: d.secs,
-        }
+        TorchDwellDto { at: d.at as u64, seconds: d.secs }
     }
 
     /// `None` when the index does not fit: the path reads stale.
     pub(super) fn to_dwell(&self) -> Option<TorchDwell> {
-        Some(TorchDwell {
-            at: usize::try_from(self.at).ok()?,
-            secs: self.seconds,
-        })
+        Some(TorchDwell { at: usize::try_from(self.at).ok()?, secs: self.seconds })
     }
 }
 
@@ -85,19 +72,11 @@ pub struct EndRuleDto {
 
 impl EndRuleDto {
     pub(super) fn from_rule(r: &EndRule) -> Self {
-        EndRuleDto {
-            distance: r.distance,
-            feed: r.feed,
-            thc_lock: r.thc_lock,
-        }
+        EndRuleDto { distance: r.distance, feed: r.feed, thc_lock: r.thc_lock }
     }
 
     pub(super) fn to_rule(&self) -> EndRule {
-        EndRule {
-            distance: self.distance,
-            feed: self.feed,
-            thc_lock: self.thc_lock,
-        }
+        EndRule { distance: self.distance, feed: self.feed, thc_lock: self.thc_lock }
     }
 }
 
@@ -111,17 +90,11 @@ pub struct LeadInRuleDto {
 
 impl LeadInRuleDto {
     pub(super) fn from_rule(r: &LeadInRule) -> Self {
-        LeadInRuleDto {
-            feed: r.feed,
-            thc_lock: r.thc_lock,
-        }
+        LeadInRuleDto { feed: r.feed, thc_lock: r.thc_lock }
     }
 
     pub(super) fn to_rule(&self) -> LeadInRule {
-        LeadInRule {
-            feed: self.feed,
-            thc_lock: self.thc_lock,
-        }
+        LeadInRule { feed: self.feed, thc_lock: self.thc_lock }
     }
 }
 
@@ -145,14 +118,7 @@ fn one() -> f64 {
 
 impl ActionPointDto {
     pub(super) fn from_point(a: &ActionPoint) -> Self {
-        ActionPointDto {
-            x: a.at.x,
-            y: a.at.y,
-            length: a.length,
-            feed: a.feed,
-            thc_lock: a.thc_lock,
-            signal: a.signal.clone(),
-        }
+        ActionPointDto { x: a.at.x, y: a.at.y, length: a.length, feed: a.feed, thc_lock: a.thc_lock, signal: a.signal.clone() }
     }
 
     pub(super) fn to_point(&self) -> ActionPoint {
@@ -180,11 +146,7 @@ impl SignalSpanDto {
             Signal::ThcLock => "THC".to_owned(),
             Signal::Named(n) => n.clone(),
         };
-        SignalSpanDto {
-            signal,
-            first: g.first as u64,
-            last: g.last as u64,
-        }
+        SignalSpanDto { signal, first: g.first as u64, last: g.last as u64 }
     }
 
     /// `None` when the stored span cannot be read: the path then reads
@@ -197,10 +159,6 @@ impl SignalSpanDto {
         } else {
             return None;
         };
-        Some(SignalSpan {
-            first: usize::try_from(self.first).ok()?,
-            last: usize::try_from(self.last).ok()?,
-            signal,
-        })
+        Some(SignalSpan { first: usize::try_from(self.first).ok()?, last: usize::try_from(self.last).ok()?, signal })
     }
 }

@@ -75,10 +75,7 @@ impl IndexedSlice {
     /// not cached). Building an index for it cost more than its one read.
     /// A point query reads the region itself: the same answer.
     pub(super) fn unindexed(region: Region) -> Self {
-        Self {
-            region,
-            index: None,
-        }
+        Self { region, index: None }
     }
 
     pub(super) fn region(&self) -> &Region {

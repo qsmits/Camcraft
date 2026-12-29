@@ -2,10 +2,7 @@
 //! block, so the planner permits the plunge there. At a copy it can go into solid, and that holds the post.
 //! Provenance: our own synthetic fixtures.
 
-use camcraft_app::commands::{
-    CreateOperation, CreatePatternFolder, GenerateOperation, ImportModel,
-    SetPatternInstanceEnabled, SetStock,
-};
+use camcraft_app::commands::{CreateOperation, CreatePatternFolder, GenerateOperation, ImportModel, SetPatternInstanceEnabled, SetStock};
 use camcraft_app::geometry::cube;
 use camcraft_app::operation::{OpType, seed_params, status_of};
 use camcraft_app::pattern_folder::folder_of_member;
@@ -30,19 +27,9 @@ fn coupon_to(top: f64, setup: &str, at: [f64; 2], center_cutting: bool) -> Doc {
     let mut d = Doc::new(30.0, None);
     d.activate(setup);
     let w = &d.world;
-    let mill = Tool {
-        center_cutting,
-        flute_len: 20.0,
-        shank_d: 6.0,
-        holder_d: 20.0,
-        ..catalog_tool("EM-0600-4FL")
-    };
-    d.history
-        .execute(w, AddTool::new(w, "Flat", mill).expect("tool"));
-    let part = cube(
-        Point3::new(at[0] - 10.0, at[1] - 5.0, 24.0),
-        Point3::new(at[0] + 10.0, at[1] + 5.0, top),
-    );
+    let mill = Tool { center_cutting, flute_len: 20.0, shank_d: 6.0, holder_d: 20.0, ..catalog_tool("EM-0600-4FL") };
+    d.history.execute(w, AddTool::new(w, "Flat", mill).expect("tool"));
+    let part = cube(Point3::new(at[0] - 10.0, at[1] - 5.0, 24.0), Point3::new(at[0] + 10.0, at[1] + 5.0, top));
     d.history.execute(w, ImportModel::from_mesh("coupon", part));
     d
 }
@@ -50,16 +37,7 @@ fn coupon_to(top: f64, setup: &str, at: [f64; 2], center_cutting: bool) -> Doc {
 /// The seed contour from Z30 to Z27 in one level.
 fn contour() -> OpParams {
     let mut p = seed_params(OpType::Contour.ordinal());
-    if let OpParams::Contour {
-        top_z,
-        bottom_z,
-        retract_z,
-        clearance_z,
-        stepdown,
-        entry,
-        ..
-    } = &mut p
-    {
+    if let OpParams::Contour { top_z, bottom_z, retract_z, clearance_z, stepdown, entry, .. } = &mut p {
         (*top_z, *bottom_z, *stepdown) = (Height::fixed(30.0), Height::fixed(27.0), 3.0);
         (*retract_z, *clearance_z) = (Height::fixed(40.0), Height::fixed(55.0));
         *entry = camcraft_app::machining3d::Entry3D::Plunge;
@@ -82,35 +60,13 @@ fn slot(y: f64) -> OpParams {
 
 type Row = ([f64; 3], u32, f64);
 
-fn put_in_folder(
-    d: &mut Doc,
-    members: &[&str],
-    (dir, count, spacing): Row,
-    order: PatternOrder,
-    off: &[u32],
-) {
+fn put_in_folder(d: &mut Doc, members: &[&str], (dir, count, spacing): Row, order: PatternOrder, off: &[u32]) {
     let w = &d.world;
     let names: Vec<String> = members.iter().map(|m| (*m).to_owned()).collect();
-    d.history.execute(
-        w,
-        CreatePatternFolder::new(
-            w,
-            &PatternKind::Linear {
-                dir,
-                count,
-                spacing,
-            },
-            order,
-            &names,
-        )
-        .expect("folder"),
-    );
+    d.history.execute(w, CreatePatternFolder::new(w, &PatternKind::Linear { dir, count, spacing }, order, &names).expect("folder"));
     let key = folder_of_member(w, members[0]).expect("a folder").0;
     for n in off {
-        d.history.execute(
-            w,
-            SetPatternInstanceEnabled::new(w, &key, *n, false).expect("copy"),
-        );
+        d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, *n, false).expect("copy"));
     }
     members.iter().for_each(|m| d.generate(m));
 }
@@ -123,28 +79,14 @@ fn after_a_later_folder(d: &mut Doc) {
 
 /// `None`: "Op" has no finding and the program posts. Else its plunge is the one finding, and this is the refusal.
 fn held(d: &Doc) -> Option<String> {
-    let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Op").expect("op"))
-        .expect("path");
-    let posted = posting::post_setup_unwritten(&d.world)
-        .map(|_| ())
-        .map_err(|e| format!("{e:?}"));
+    let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Op").expect("op")).expect("path");
+    let posted = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"));
     if tp.warnings.is_empty() {
         assert_eq!(posted, Ok(()));
         return None;
     }
-    assert!(
-        tp.warnings
-            .iter()
-            .all(|w| matches!(w, Warning::CenterCutPlunge { .. })),
-        "{:?}",
-        tp.warnings
-    );
-    let said = tp
-        .path
-        .notes
-        .iter()
-        .find(|n| n.contains("does not cut at its centre"))
-        .expect("a note");
+    assert!(tp.warnings.iter().all(|w| matches!(w, Warning::CenterCutPlunge { .. })), "{:?}", tp.warnings);
+    let said = tp.path.notes.iter().find(|n| n.contains("does not cut at its centre")).expect("a note");
     let refusal = posted.expect_err("a named plunge holds the post");
     assert!(refusal.contains(said.as_str()), "{refusal}");
     Some(refusal)
@@ -162,56 +104,28 @@ fn job(setup: &str, at: [f64; 2], row: Row, off: &[u32]) -> Doc {
 #[test]
 fn a_plunge_into_the_block_at_a_copy_holds_the_post_and_names_the_copy() {
     for setup in ["Setup1", "Setup2"] {
-        let into =
-            held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[])).expect("copy 2 is in the block");
-        assert!(
-            into.contains("copy 2 of the pattern folder"),
-            "{setup}: {into}"
-        );
-        assert_eq!(
-            held(&job(setup, [0.0, 80.0], (BACK, 2, 20.0), &[])),
-            None,
-            "{setup}: copy 2 is off the block"
-        );
-        assert_eq!(
-            held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[2])),
-            None,
-            "{setup}: only copy 1 on"
-        );
-        assert!(
-            held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[1])).is_some(),
-            "{setup}: only copy 2 on"
-        );
-        let third =
-            held(&job(setup, [0.0, 80.0], (BACK, 3, 37.5), &[])).expect("copy 3 is in the block");
-        assert!(
-            third.contains("copy 3 of the pattern folder"),
-            "{setup}: {third}"
-        );
+        let into = held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[])).expect("copy 2 is in the block");
+        assert!(into.contains("copy 2 of the pattern folder"), "{setup}: {into}");
+        assert_eq!(held(&job(setup, [0.0, 80.0], (BACK, 2, 20.0), &[])), None, "{setup}: copy 2 is off the block");
+        assert_eq!(held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[2])), None, "{setup}: only copy 1 on");
+        assert!(held(&job(setup, [0.0, 80.0], (BACK, 2, 75.0), &[1])).is_some(), "{setup}: only copy 2 on");
+        let third = held(&job(setup, [0.0, 80.0], (BACK, 3, 37.5), &[])).expect("copy 3 is in the block");
+        assert!(third.contains("copy 3 of the pattern folder"), "{setup}: {third}");
 
         let mut d = coupon(setup, [0.0, 80.0], false);
         d.add("Op", "Flat", on_coupon(), contour());
         assert_eq!(held(&d), None, "{setup}: in no folder, off the block");
         let mut d = coupon(setup, [0.0, 5.0], false);
         let w = &d.world;
-        d.history.execute(
-            w,
-            CreateOperation::new(w, "Op", "Flat", on_coupon(), contour()).expect("create"),
-        );
+        d.history.execute(w, CreateOperation::new(w, "Op", "Flat", on_coupon(), contour()).expect("create"));
         let said = match GenerateOperation::new(w, "Op") {
             Err(e) => format!("{e:?}"),
             Ok(c) => {
                 d.history.execute(w, c);
-                format!(
-                    "{:?}",
-                    status_of(w, &model::find_by_name(w, "Op").expect("op"))
-                )
+                format!("{:?}", status_of(w, &model::find_by_name(w, "Op").expect("op")))
             }
         };
-        assert!(
-            said.contains("not centre-cutting"),
-            "{setup}: in no folder, in the block: {said}"
-        );
+        assert!(said.contains("not centre-cutting"), "{setup}: in no folder, in the block: {said}");
     }
 }
 
@@ -229,20 +143,11 @@ fn a_face_is_read_too() {
     let at = |spacing: f64| {
         let mut d = coupon_to(27.0, "Setup1", [0.0, 80.0], false);
         let mut p = seed_params(OpType::Face.ordinal());
-        if let OpParams::Face {
-            cut_z, clearance_z, ..
-        } = &mut p
-        {
+        if let OpParams::Face { cut_z, clearance_z, .. } = &mut p {
             (*cut_z, *clearance_z) = (Height::fixed(27.0), Height::fixed(55.0));
         }
         d.add("Op", "Flat", on_coupon(), p);
-        put_in_folder(
-            &mut d,
-            &["Op"],
-            (BACK, 2, spacing),
-            PatternOrder::ByTool,
-            &[],
-        );
+        put_in_folder(&mut d, &["Op"], (BACK, 2, spacing), PatternOrder::ByTool, &[]);
         held(&d)
     };
     assert!(at(75.0).is_some(), "copy 2 is in the block");
@@ -259,38 +164,19 @@ fn a_copy_where_the_stock_is_cut_down_ahead_posts() {
             d.add("Slot", "Mill", SrcRef::Entity("part".into()), slot(y));
             d.add("Op", "Flat", on_coupon(), contour());
             put_in_folder(&mut d, &["Slot", "Op"], (BACK, 2, 75.0), order, &[]);
-            assert_eq!(
-                held(&d).is_some(),
-                stands,
-                "in one folder, {order:?}, the slot at Y{y}"
-            );
+            assert_eq!(held(&d).is_some(), stands, "in one folder, {order:?}, the slot at Y{y}");
         }
     }
-    for (y, folder, stands) in [
-        (-2.0, false, false),
-        (-7.0, false, true),
-        (73.0, false, true),
-        (58.0, true, false),
-    ] {
+    for (y, folder, stands) in [(-2.0, false, false), (-7.0, false, true), (73.0, false, true), (58.0, true, false)] {
         let mut d = coupon("Setup1", [0.0, 80.0], false);
         d.add("Slot", "Mill", SrcRef::Entity("part".into()), slot(y));
         if folder {
-            put_in_folder(
-                &mut d,
-                &["Slot"],
-                (BACK, 2, 60.0),
-                PatternOrder::ByTool,
-                &[],
-            );
+            put_in_folder(&mut d, &["Slot"], (BACK, 2, 60.0), PatternOrder::ByTool, &[]);
         }
         d.add("Op", "Flat", on_coupon(), contour());
         put_in_folder(&mut d, &["Op"], (BACK, 2, 75.0), PatternOrder::ByTool, &[]);
         after_a_later_folder(&mut d);
-        assert_eq!(
-            held(&d).is_some(),
-            stands,
-            "the slot at Y{y}, folder {folder}"
-        );
+        assert_eq!(held(&d).is_some(), stands, "the slot at Y{y}, folder {folder}");
     }
 }
 
@@ -304,10 +190,7 @@ fn a_copy_that_goes_down_in_the_kerf_of_the_copy_before_it_posts() {
     let kerf = ([v[0] / far, v[1] / far, 0.0], 2, far);
     assert_eq!(at(kerf, &[]), None, "in the kerf of copy 1");
     assert!(at(kerf, &[1]).is_some(), "copy 1 is off");
-    assert!(
-        at(([-1.0, 0.0, 0.0], 2, 35.0), &[]).is_some(),
-        "beside the kerf"
-    );
+    assert!(at(([-1.0, 0.0, 0.0], 2, 35.0), &[]).is_some(), "beside the kerf");
 }
 
 /// The mesh of a round bar of 100 mm ends 0.24 mm inside of the bar at the middle of a flat. The cutter is 0.14 mm in the true bar, and
@@ -316,24 +199,10 @@ fn a_copy_that_goes_down_in_the_kerf_of_the_copy_before_it_posts() {
 fn a_plunge_between_the_mesh_and_the_true_side_of_a_round_bar_is_held() {
     let at = |from_the_axis: f64| {
         let turn = 5.625_f64.to_radians();
-        let (x, y) = (
-            from_the_axis * turn.sin() - DOWN[0],
-            from_the_axis * turn.cos() - DOWN[1],
-        );
+        let (x, y) = (from_the_axis * turn.sin() - DOWN[0], from_the_axis * turn.cos() - DOWN[1]);
         let mut d = coupon("Setup1", [x, y + 100.0], false);
         let w = &d.world;
-        d.history.execute(
-            w,
-            SetStock::new(
-                w,
-                StockShape::Cylinder {
-                    diameter: 100.0,
-                    height: 30.0,
-                },
-                Location::default(),
-            )
-            .expect("bar"),
-        );
+        d.history.execute(w, SetStock::new(w, StockShape::Cylinder { diameter: 100.0, height: 30.0 }, Location::default()).expect("bar"));
         d.add("Op", "Flat", on_coupon(), contour());
         put_in_folder(&mut d, &["Op"], (BACK, 2, 100.0), PatternOrder::ByTool, &[]);
         held(&d)
@@ -346,14 +215,7 @@ fn a_plunge_between_the_mesh_and_the_true_side_of_a_round_bar_is_held() {
 /// each block, with room between the coupons for the lead-in of the mill (#9434).
 #[test]
 fn a_plunge_at_more_than_256_copies_is_held() {
-    let row = |count: u32| {
-        held(&job(
-            "Setup1",
-            [0.0, 80.0],
-            ([1.0, 0.0, 0.0], count, 40.0),
-            &[],
-        ))
-    };
+    let row = |count: u32| held(&job("Setup1", [0.0, 80.0], ([1.0, 0.0, 0.0], count, 40.0), &[]));
     assert_eq!(row(256), None);
     assert!(row(257).expect("held").contains("cannot be read"));
 }

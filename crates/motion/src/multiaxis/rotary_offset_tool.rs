@@ -12,11 +12,11 @@ use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::machining3d::Pocket3DParams;
 
-use super::ToolColumn;
 use super::axis;
 use super::radial::RadialHeights;
 use super::rotary_offset::{develop, develop_about, kink_cap};
 use super::tilt::AxisControl;
+use super::ToolColumn;
 
 /// [`super::rotary_offset_stated`] with `tool`'s own column.
 pub fn rotary_offset_stated_tool(

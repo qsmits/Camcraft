@@ -9,7 +9,7 @@
 
 use std::f64::consts::PI;
 
-use super::vec::{V3, add, cross, dot, scale, sub};
+use super::vec::{add, cross, dot, scale, sub, V3};
 use crate::geometry::{Point3, Triangle};
 
 /// Sides of the round face of a cylinder.
@@ -36,12 +36,7 @@ pub(super) fn block(centre: V3, dirs: [V3; 3], half: [f64; 3]) -> Vec<Triangle> 
         let (u, v) = (1 << ((k + 1) % 3), 1 << ((k + 2) % 3));
         for plus in [false, true] {
             let base = if plus { 1 << k } else { 0 };
-            let quad = [
-                corners[base],
-                corners[base | u],
-                corners[base | u | v],
-                corners[base | v],
-            ];
+            let quad = [corners[base], corners[base | u], corners[base | u | v], corners[base | v]];
             let outward = scale(*dir, if plus { 1.0 } else { -1.0 });
             let normal = cross(sub(quad[1], quad[0]), sub(quad[3], quad[0]));
             // The basis can be left-handed: wind each face by its own normal.
@@ -105,11 +100,7 @@ pub fn sphere(r: f64) -> Vec<Triangle> {
     let mut faces: Vec<[V3; 3]> = Vec::with_capacity(2 * SIDES * BANDS);
     for side in 0..SIDES {
         faces.push([corner(0, 0), corner(1, side), corner(1, side + 1)]);
-        faces.push([
-            corner(BANDS, 0),
-            corner(BANDS - 1, side + 1),
-            corner(BANDS - 1, side),
-        ]);
+        faces.push([corner(BANDS, 0), corner(BANDS - 1, side + 1), corner(BANDS - 1, side)]);
         for band in 1..BANDS - 1 {
             let (a, b) = (corner(band, side), corner(band, side + 1));
             let (c, d) = (corner(band + 1, side + 1), corner(band + 1, side));
@@ -130,8 +121,5 @@ pub fn sphere(r: f64) -> Vec<Triangle> {
         }
     }
     let grow = r / nearest;
-    faces
-        .iter()
-        .map(|f| tri(scale(f[0], grow), scale(f[1], grow), scale(f[2], grow)))
-        .collect()
+    faces.iter().map(|f| tri(scale(f[0], grow), scale(f[1], grow), scale(f[2], grow))).collect()
 }

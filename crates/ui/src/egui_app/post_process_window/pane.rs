@@ -44,10 +44,7 @@ impl PostPane {
     /// The post list, read again only when the folder was scanned again, a
     /// session post came or went, or `entries` was dropped (Refresh).
     pub(crate) fn refresh(&mut self) -> Arc<Vec<PostEntry>> {
-        let key = (
-            camcraft_app::posting::scan_reads(),
-            camcraft_app::session_files::post_names(),
-        );
+        let key = (camcraft_app::posting::scan_reads(), camcraft_app::session_files::post_names());
         if self.entries.is_none() || self.read_for != key {
             let scan = super::super::post_pick::folder_scan();
             self.entries = Some(Arc::new(post_store::library(&scan)));

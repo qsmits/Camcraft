@@ -12,16 +12,14 @@
 
 use camcraft_app::machine::parse_mch;
 use camcraft_app::post::{engine, machine};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::Path;
 
 const STREAM: &str = "PARAM SpindleSpeed 2000\nPARAM ClearancePlane 10\nTOOL 1 T1\nSECTION\nRapid X 0 Y 0 Z 5000\nFeed X 1000 Y 0 Z -1000 F 500000\nENDSECTION\n\
                       PARAM SpindleSpeed 2000\nPARAM ClearancePlane 10\nTOOL 2 T2\nSECTION\nRapid X 0 Y 0 Z 5000\nFeed X 1000 Y 0 Z -1000 F 500000\nENDSECTION\n";
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -60,35 +58,23 @@ fn mounted(text: &str) -> Value {
 /// the statement: the mirror minus `safeRetractZ` is the pre-#495 input.
 #[test]
 fn the_shipped_tormach_machines_post_byte_identical() {
-    for (name, text) in
-        camcraft_app::posting::shipped_machines().expect("the shipped machines read")
-    {
+    for (name, text) in camcraft_app::posting::shipped_machines().expect("the shipped machines read") {
         let m = parse_mch(text).unwrap_or_else(|e| panic!("{name}: {e}"));
         // #669: the plasma table retracts with G30 under its own post
         // (#671), never the mill post's G53 - it states no safe_retract.
         if camcraft_app::machine::kind(Some(&m)) == camcraft_app::machine::Kind::Plasma {
-            assert_eq!(
-                m.safe_retract_z, None,
-                "{name}: a plasma table states no G53 retract"
-            );
+            assert_eq!(m.safe_retract_z, None, "{name}: a plasma table states no G53 retract");
             continue;
         }
         // #611: a Tormach LATHE retracts in X/Z on its own lathe post
         // (#612), not the mill post's Z0 law judged here.
         if camcraft_app::machine::kind(Some(&m)) == camcraft_app::machine::Kind::Lathe {
-            assert_eq!(
-                m.safe_retract_z, None,
-                "{name}: a lathe states no mill Z0 retract"
-            );
+            assert_eq!(m.safe_retract_z, None, "{name}: a lathe states no mill Z0 retract");
             continue;
         }
         let tormach = name.starts_with("Tormach");
         if tormach || ["VMC 3-axis", "Tilt-head 5-axis"].contains(name) {
-            assert_eq!(
-                m.safe_retract_z,
-                Some(0.0),
-                "{name} states Z0 as its safe retract"
-            );
+            assert_eq!(m.safe_retract_z, Some(0.0), "{name} states Z0 as its safe retract");
         }
         if !tormach {
             continue;
@@ -96,50 +82,21 @@ fn the_shipped_tormach_machines_post_byte_identical() {
         let with = mounted(text);
         let mut without = with.clone();
         if let Some(o) = without.as_object_mut() {
-            assert!(
-                o.remove("safeRetractZ").is_some(),
-                "{name}: the mirror carries it"
-            );
+            assert!(o.remove("safeRetractZ").is_some(), "{name}: the mirror carries it");
         }
         let a = engine::run_with(&cps(), &with, STREAM, &doc_units(&with)).expect("posts");
         let b = engine::run_with(&cps(), &without, STREAM, &doc_units(&without)).expect("posts");
-        assert!(
-            a.warnings.is_empty() && b.warnings.is_empty(),
-            "{name}: {:?} {:?}",
-            a.warnings,
-            b.warnings
-        );
+        assert!(a.warnings.is_empty() && b.warnings.is_empty(), "{name}: {:?} {:?}", a.warnings, b.warnings);
         assert_eq!(a.program, b.program, "{name}: byte-identical");
-        assert_eq!(
-            a.program.matches("G53 G0 Z0\nG30\n").count(),
-            2,
-            "{name}: the two changes\n{}",
-            a.program
-        );
-        assert!(
-            a.program.ends_with("G53 G0 Z0\nM30\n"),
-            "{name}: #1594 the end is Z up, no G30\n{}",
-            a.program
-        );
+        assert_eq!(a.program.matches("G53 G0 Z0\nG30\n").count(), 2, "{name}: the two changes\n{}", a.program);
+        assert!(a.program.ends_with("G53 G0 Z0\nM30\n"), "{name}: #1594 the end is Z up, no G30\n{}", a.program);
     }
     // No machine at all, and the default VMC: today's retract.
-    for m in [
-        Value::Null,
-        serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("json"),
-    ] {
+    for m in [Value::Null, serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("json")] {
         let out = engine::run_with(&cps(), &m, STREAM, &doc_units(&m)).expect("posts");
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-        assert_eq!(
-            out.program.matches("G53 G0 Z0\nG30\n").count(),
-            2,
-            "{}",
-            out.program
-        );
-        assert!(
-            out.program.ends_with("G53 G0 Z0\nM30\n"),
-            "#1594\n{}",
-            out.program
-        );
+        assert_eq!(out.program.matches("G53 G0 Z0\nG30\n").count(), 2, "{}", out.program);
+        assert!(out.program.ends_with("G53 G0 Z0\nM30\n"), "#1594\n{}", out.program);
     }
 }
 
@@ -149,10 +106,7 @@ fn the_shipped_tormach_machines_post_byte_identical() {
 #[test]
 fn a_stated_safe_z_posts_that_z() {
     let text = file_form("LINUXCNC KNEE MILL", json!({ "safe_retract": 290.0 }));
-    for m in [
-        mounted(&text),
-        serde_json::from_str(&text).expect("raw door"),
-    ] {
+    for m in [mounted(&text), serde_json::from_str(&text).expect("raw door")] {
         let out = engine::run_with(&cps(), &m, STREAM, &doc_units(&m)).expect("posts");
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         let p = &out.program;
@@ -160,33 +114,16 @@ fn a_stated_safe_z_posts_that_z() {
         // G43 (#1596); then the end.
         assert_eq!(p.matches("G53 G0 Z290\n").count(), 5, "{p}");
         assert!(!p.contains("G53 G0 Z0"), "{p}");
-        assert!(
-            !p.lines().any(|l| l == "G30"),
-            "no G30 off the Tormach convention\n{p}"
-        );
-        assert!(
-            p.contains("(SAFE RETRACT G53 Z290 - STATED BY THE MACHINE)"),
-            "{p}"
-        );
+        assert!(!p.lines().any(|l| l == "G30"), "no G30 off the Tormach convention\n{p}");
+        assert!(p.contains("(SAFE RETRACT G53 Z290 - STATED BY THE MACHINE)"), "{p}");
     }
     // An inch file scales like every other length: 11.5 in is Z11.5 on G20.
     let inch = file_form("LINUXCNC KNEE MILL", json!({ "safe_retract": 11.5 }))
         .replace("\"length\":\"mm\"", "\"length\":\"inch\"");
     let m = parse_mch(&inch).expect("parses");
     assert_eq!(m.safe_retract_z, Some(11.5 * 25.4));
-    let out = engine::run_with(
-        &cps(),
-        &machine::mirror(&m),
-        STREAM,
-        &doc_units(&machine::mirror(&m)),
-    )
-    .expect("posts");
-    assert_eq!(
-        out.program.matches("G53 G0 Z11.5\n").count(),
-        5,
-        "{}",
-        out.program
-    );
+    let out = engine::run_with(&cps(), &machine::mirror(&m), STREAM, &doc_units(&machine::mirror(&m))).expect("posts");
+    assert_eq!(out.program.matches("G53 G0 Z11.5\n").count(), 5, "{}", out.program);
 }
 
 /// A non-Tormach machine that states no safe Z is refused by name - the
@@ -195,40 +132,22 @@ fn a_stated_safe_z_posts_that_z() {
 #[test]
 fn a_non_tormach_machine_without_a_safe_z_is_refused_by_name() {
     let text = file_form("LINUXCNC KNEE MILL", json!({}));
-    for m in [
-        mounted(&text),
-        serde_json::from_str(&text).expect("raw door"),
-    ] {
+    for m in [mounted(&text), serde_json::from_str(&text).expect("raw door")] {
         let out = engine::run_with(&cps(), &m, STREAM, &doc_units(&m)).expect("runs");
         assert_eq!(out.warnings.len(), 1, "refused once: {:?}", out.warnings);
         assert!(
-            out.warnings[0]
-                .contains("machine LINUXCNC KNEE MILL does not state its safe Z retract")
+            out.warnings[0].contains("machine LINUXCNC KNEE MILL does not state its safe Z retract")
                 && out.warnings[0].contains("safe_retract"),
             "{:?}",
             out.warnings
         );
-        assert!(
-            !out.program.contains("G53"),
-            "no guessed retract\n{}",
-            out.program
-        );
+        assert!(!out.program.contains("G53"), "no guessed retract\n{}", out.program);
     }
     let own = file_form("Tormach 770MX (shop copy)", json!({}));
-    let out = engine::run_with(&cps(), &mounted(&own), STREAM, &doc_units(&mounted(&own)))
-        .expect("posts");
+    let out = engine::run_with(&cps(), &mounted(&own), STREAM, &doc_units(&mounted(&own))).expect("posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert_eq!(
-        out.program.matches("G53 G0 Z0\nG30\n").count(),
-        2,
-        "{}",
-        out.program
-    );
-    assert!(
-        out.program.ends_with("G53 G0 Z0\nM30\n"),
-        "#1594\n{}",
-        out.program
-    );
+    assert_eq!(out.program.matches("G53 G0 Z0\nG30\n").count(), 2, "{}", out.program);
+    assert!(out.program.ends_with("G53 G0 Z0\nM30\n"), "#1594\n{}", out.program);
 }
 
 /// A garbled or misplaced `safe_retract` refuses the file naming the axis.
@@ -236,15 +155,13 @@ fn a_non_tormach_machine_without_a_safe_z_is_refused_by_name() {
 fn a_garbled_safe_retract_refuses_the_file() {
     let e = parse_mch(&file_form("M", json!({ "safe_retract": "top" }))).expect_err("refused");
     assert!(e.contains("axis Z safe_retract must be a number"), "{e}");
-    let on_x = file_form("M", json!({}))
-        .replace("\"name\":\"X\",", "\"name\":\"X\",\"safe_retract\":0.0,");
-    let e = parse_mch(&on_x).expect_err("refused");
-    assert!(
-        e.contains("axis X states safe_retract - only the linear Z axis states one"),
-        "{e}"
+    let on_x = file_form("M", json!({})).replace(
+        "\"name\":\"X\",",
+        "\"name\":\"X\",\"safe_retract\":0.0,",
     );
-    let null =
-        parse_mch(&file_form("M", json!({ "safe_retract": null }))).expect("null is unstated");
+    let e = parse_mch(&on_x).expect_err("refused");
+    assert!(e.contains("axis X states safe_retract - only the linear Z axis states one"), "{e}");
+    let null = parse_mch(&file_form("M", json!({ "safe_retract": null }))).expect("null is unstated");
     assert_eq!(null.safe_retract_z, None);
 }
 
@@ -255,10 +172,7 @@ fn doc_units(m: &serde_json::Value) -> serde_json::Value {
     let word = m
         .get("units")
         .and_then(serde_json::Value::as_str)
-        .or_else(|| {
-            m.pointer("/kinematics/default/units/length")
-                .and_then(serde_json::Value::as_str)
-        });
+        .or_else(|| m.pointer("/kinematics/default/units/length").and_then(serde_json::Value::as_str));
     let inch = matches!(word, Some("inch" | "inches"));
     serde_json::json!({ "Units": if inch { "inch" } else { "mm" } })
 }

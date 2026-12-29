@@ -10,9 +10,9 @@ use crate::stock_sim::{Columns, SimOp};
 use crate::tools::{Tool, ToolGeom};
 use crate::verify::{self, Cutter, Warning};
 
-use super::ENTRY_CLEARANCE;
 use super::drill_prior::PriorCell;
 use super::material::{GOUGE_TOL, Z_TOL};
+use super::ENTRY_CLEARANCE;
 
 /// The program ahead cut too (#96 review): a dive the column law
 /// convicted against the raw block, a feed plunge the depth law
@@ -37,45 +37,26 @@ use super::material::{GOUGE_TOL, Z_TOL};
 /// themselves ([`verify::acquit_dives_by_proof`]), against the metal of the raw
 /// stock of `cx`. `round` is the solid of a round stock (#9289, #9335), and `tool`
 /// is the tool of `path`: its own cuts count too.
-pub(super) fn acquit_dives(
-    path: &Toolpath,
-    tool: &Tool,
-    prior: &mut PriorCell,
-    cx: &verify::VerifyContext<'_>,
-    round: Option<&[Triangle]>,
-    zone: Option<verify::MissedZone<'_>>,
-    warns: &mut Vec<Warning>,
-) {
-    if !warns.iter().any(|w| {
-        matches!(
-            w,
-            Warning::RapidInStock { .. }
-                | Warning::PlungeTooDeep { .. }
-                | Warning::CenterCutPlunge { .. }
-        )
-    }) {
+pub(super) fn acquit_dives(path: &Toolpath, tool: &Tool, prior: &mut PriorCell, cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>, zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
+    if !warns
+        .iter()
+        .any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. } | Warning::CenterCutPlunge { .. }))
+    {
         return;
     }
     let tool_r = cx.tool.radius;
     if let Some((dex, ahead)) = prior.sure_and_ahead() {
         let prior = Columns::of_grid(dex);
-        if warns
-            .iter()
-            .any(|w| matches!(w, Warning::RapidInStock { .. }))
-        {
+        if warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })) {
             // The path's own cuts before the rapid count too. An undercut head does not take the metal over it.
-            let own =
-                verify::own_cut(tool, &path.moves).filter(|_| cx.mode != verify::Mode::Undercut);
+            let own = verify::own_cut(tool, &path.moves).filter(|_| cx.mode != verify::Mode::Undercut);
             clear_dives(path, own, tool_r, (&prior, ahead), cx, round, warns);
         }
         verify::acquit_plunge_by_prior(path, &prior, tool_r, Z_TOL, warns);
         verify::acquit_center_cut_by_prior(path, &prior, tool_r, Z_TOL, zone, warns);
         return;
     }
-    if !warns
-        .iter()
-        .any(|w| matches!(w, Warning::PlungeTooDeep { .. }))
-    {
+    if !warns.iter().any(|w| matches!(w, Warning::PlungeTooDeep { .. })) {
         return;
     }
     if let Some(dex) = prior.setup_sure() {
@@ -84,40 +65,15 @@ pub(super) fn acquit_dives(
 }
 
 /// The proof of [`acquit_dives`] for a tool of radius `tool_r`: `warns` without each rapid down that is proved clear.
-fn clear_dives(
-    path: &Toolpath,
-    own: Option<SimOp<'_>>,
-    tool_r: f64,
-    (prior, ahead): (&Columns<'_>, Option<&PriorPlan>),
-    cx: &verify::VerifyContext<'_>,
-    round: Option<&[Triangle]>,
-    warns: &mut Vec<Warning>,
-) {
+fn clear_dives(path: &Toolpath, own: Option<SimOp<'_>>, tool_r: f64, (prior, ahead): (&Columns<'_>, Option<&PriorPlan>), cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>, warns: &mut Vec<Warning>) {
     let raw = verify::RawMetal::of(cx, round);
-    let healed = if raw.is_bounded() {
-        None
-    } else {
-        gaps_closed(cx.stock_facets)
-    };
+    let healed = if raw.is_bounded() { None } else { gaps_closed(cx.stock_facets) };
     let raw = match &healed {
         Some(facets) => raw.bounded_by(facets),
         None => raw,
     };
     let radii = (tool_r, tool_r - cx.tightened(cx.gouge_tol));
-    let mut read = |places: &[verify::Place<'_>]| {
-        verify::acquit_dives_by_proof(
-            path,
-            &verify::DiveProof {
-                raw: &raw,
-                prior,
-                places,
-                own,
-                radii,
-                z_tol: Z_TOL,
-            },
-            warns,
-        )
-    };
+    let mut read = |places: &[verify::Place<'_>]| verify::acquit_dives_by_proof(path, &verify::DiveProof { raw: &raw, prior, places, own, radii, z_tol: Z_TOL }, warns);
     match ahead {
         Some(ahead) => ahead.at_each_place(read),
         None => read(&[]),
@@ -127,28 +83,12 @@ fn clear_dives(
 /// #9418: whether the operations ahead are proved to leave no metal over the centre of a ball of radius `r` that rises from
 /// `centre`. The ball goes through the same column as a rapid down to its centre, so the proof is that of [`acquit_dives`].
 /// Metal that is not higher than the centre is in the ball before it rises. No sure grid, as for a carried stock: not proved.
-pub(super) fn rise_is_open(
-    centre: Point3,
-    r: f64,
-    prior: &mut PriorCell,
-    cx: &verify::VerifyContext<'_>,
-    round: Option<&[Triangle]>,
-) -> bool {
-    let Some((dex, ahead)) = prior.sure_and_ahead() else {
-        return false;
-    };
+pub(super) fn rise_is_open(centre: Point3, r: f64, prior: &mut PriorCell, cx: &verify::VerifyContext<'_>, round: Option<&[Triangle]>) -> bool {
+    let Some((dex, ahead)) = prior.sure_and_ahead() else { return false };
     let over = Point3::new(centre.x, centre.y, centre.z + 2.0 * r);
     let down = Toolpath::new(vec![Move::new(MoveKind::Rapid, over, centre, None)]);
     let mut warns = vec![Warning::RapidInStock { at: 0 }];
-    clear_dives(
-        &down,
-        None,
-        r,
-        (&Columns::of_grid(dex), ahead),
-        cx,
-        round,
-        &mut warns,
-    );
+    clear_dives(&down, None, r, (&Columns::of_grid(dex), ahead), cx, round, &mut warns);
     warns.is_empty()
 }
 
@@ -157,9 +97,7 @@ pub(super) fn rise_is_open(
 /// its metal ends. So the two laws call the same mesh closed (#9581 review).
 fn gaps_closed(facets: Option<&[Triangle]>) -> Option<Vec<Triangle>> {
     let facets = facets?;
-    open_at(facets, STOCK_GAP)
-        .is_none()
-        .then(|| healed(facets, STOCK_GAP).facets)
+    open_at(facets, STOCK_GAP).is_none().then(|| healed(facets, STOCK_GAP).facets)
 }
 
 /// #7469: a feed plunge that goes straight down a hole a Drill ahead of
@@ -181,20 +119,13 @@ fn gaps_closed(facets: Option<&[Triangle]>) -> Option<Vec<Triangle>> {
 /// metal above the tip, so a flange in a hole drilled ahead is refused
 /// although `main` posts it when no metal stands above the tip; the
 /// strict answer stays.
-pub(super) fn acquit_plunges_in_proved_holes(
-    path: &Toolpath,
-    holes: &[(Point2, f64)],
-    zone: Option<verify::MissedZone<'_>>,
-    warns: &mut Vec<Warning>,
-) {
+pub(super) fn acquit_plunges_in_proved_holes(path: &Toolpath, holes: &[(Point2, f64)], zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
     if holes.is_empty() {
         return;
     }
     warns.retain(|w| match w {
         Warning::CenterCutPlunge { at } => {
-            let Some(m) = path.moves.get(*at) else {
-                return true;
-            };
+            let Some(m) = path.moves.get(*at) else { return true };
             let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
             let descent = m.kind != MoveKind::Rapid
                 && m.arc.is_none()
@@ -204,8 +135,7 @@ pub(super) fn acquit_plunges_in_proved_holes(
             let proved = descent
                 && !in_zone
                 && holes.iter().any(|(centre, floor)| {
-                    (m.to.x - centre.x).hypot(m.to.y - centre.y) <= ENTRY_CLEARANCE
-                        && m.to.z >= floor - Z_TOL
+                    (m.to.x - centre.x).hypot(m.to.y - centre.y) <= ENTRY_CLEARANCE && m.to.z >= floor - Z_TOL
                 });
             !proved
         }
@@ -217,16 +147,8 @@ pub(super) fn acquit_plunges_in_proved_holes(
 /// maximum ramp angle is re-read against what the program ahead SURELY
 /// left, on the same sure grid as the dives (#6260). No sure grid: the
 /// (advisory) findings stand.
-pub(super) fn acquit_ramps(
-    path: &Toolpath,
-    cx: &verify::VerifyContext,
-    prior: &mut PriorCell,
-    warns: &mut Vec<Warning>,
-) {
-    if !warns
-        .iter()
-        .any(|w| matches!(w, Warning::RampTooSteep { .. }))
-    {
+pub(super) fn acquit_ramps(path: &Toolpath, cx: &verify::VerifyContext, prior: &mut PriorCell, warns: &mut Vec<Warning>) {
+    if !warns.iter().any(|w| matches!(w, Warning::RampTooSteep { .. })) {
         return;
     }
     let Some(dex) = prior.sure() else { return };
@@ -237,54 +159,23 @@ pub(super) fn acquit_ramps(
 /// what the program ahead SURELY left - a slot cut earlier for the neck,
 /// a pocket cut earlier for the entry - on the sure grid (#6260). No
 /// sure grid: the convictions stand.
-pub(super) fn acquit_undercut(
-    path: &Toolpath,
-    geom: &ToolGeom,
-    cutter: Cutter,
-    prior: &mut PriorCell,
-    warns: &mut Vec<Warning>,
-) {
-    let ours = |w: &Warning| {
-        matches!(
-            w,
-            Warning::UndercutLift { .. } | Warning::ShankHit { part: false, .. }
-        )
-    };
+pub(super) fn acquit_undercut(path: &Toolpath, geom: &ToolGeom, cutter: Cutter, prior: &mut PriorCell, warns: &mut Vec<Warning>) {
+    let ours = |w: &Warning| matches!(w, Warning::UndercutLift { .. } | Warning::ShankHit { part: false, .. });
     if !warns.iter().any(ours) {
         return;
     }
     let Some(dex) = prior.sure() else { return };
     let judged = Cutter::judged(geom, Some(cutter));
-    verify::acquit_undercut_by_prior(
-        path,
-        &judged,
-        &Columns::of_grid(dex),
-        Z_TOL,
-        GOUGE_TOL,
-        warns,
-    );
+    verify::acquit_undercut_by_prior(path, &judged, &Columns::of_grid(dex), Z_TOL, GOUGE_TOL, warns);
 }
 
 /// #7112: a sketch mark's depth convictions against the raw stock re-read
 /// on what the program ahead SURELY left (a faced top), so the budget is
 /// measured from the surface the mark is cut into. `tool_r` is the
 /// cutter's widest cutting radius. No sure grid: the convictions stand.
-pub(super) fn acquit_marks(
-    path: &Toolpath,
-    prior: &mut PriorCell,
-    tool_r: f64,
-    budget: f64,
-    deep: &mut Vec<Warning>,
-) {
+pub(super) fn acquit_marks(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, budget: f64, deep: &mut Vec<Warning>) {
     let Some(dex) = prior.sure() else { return };
-    verify::acquit_marks_by_prior(
-        path,
-        &Columns::of_grid(dex),
-        tool_r,
-        budget,
-        GOUGE_TOL,
-        deep,
-    );
+    verify::acquit_marks_by_prior(path, &Columns::of_grid(dex), tool_r, budget, GOUGE_TOL, deep);
 }
 
 #[cfg(test)]

@@ -22,22 +22,14 @@ pub(super) struct Affine {
 }
 
 impl Affine {
-    pub const IDENTITY: Self = Self {
-        m: [1.0, 0.0, 0.0, 1.0],
-        t: [0.0, 0.0],
-        sz: 1.0,
-        tz: 0.0,
-    };
+    pub const IDENTITY: Self = Self { m: [1.0, 0.0, 0.0, 1.0], t: [0.0, 0.0], sz: 1.0, tz: 0.0 };
 
     /// The map `p -> at + M (p - base)`, Z by `at_z + sz (z - base_z)`.
     pub fn insert(m: [f64; 4], at: [f64; 3], sz: f64, base: [f64; 3]) -> Self {
         let [a, b, c, d] = m;
         Self {
             m,
-            t: [
-                at[0] - (a * base[0] + b * base[1]),
-                at[1] - (c * base[0] + d * base[1]),
-            ],
+            t: [at[0] - (a * base[0] + b * base[1]), at[1] - (c * base[0] + d * base[1])],
             sz,
             tz: at[2] - sz * base[2],
         }
@@ -49,10 +41,7 @@ impl Affine {
         let [e, f, g, h] = inner.m;
         Self {
             m: [a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h],
-            t: [
-                a * inner.t[0] + b * inner.t[1] + self.t[0],
-                c * inner.t[0] + d * inner.t[1] + self.t[1],
-            ],
+            t: [a * inner.t[0] + b * inner.t[1] + self.t[0], c * inner.t[0] + d * inner.t[1] + self.t[1]],
             sz: self.sz * inner.sz,
             tz: self.sz * inner.tz + self.tz,
         }
@@ -69,10 +58,7 @@ impl Affine {
 
     pub fn point(&self, p: Point2, context: &str) -> Result<Point2, DxfError> {
         let (x, y) = self.linear(p.x, p.y);
-        Ok(Point2::new(
-            coordinate(x + self.t[0], context)?,
-            coordinate(y + self.t[1], context)?,
-        ))
+        Ok(Point2::new(coordinate(x + self.t[0], context)?, coordinate(y + self.t[1], context)?))
     }
 
     /// `Some(+1)` for an exact similarity that keeps the turn, `Some(-1)` for an exact mirror,
@@ -95,12 +81,7 @@ impl Affine {
 }
 
 /// `primitive` of a block placed by `m`, in world coordinates.
-pub(super) fn place(
-    state: &mut State,
-    m: &Affine,
-    primitive: &Primitive,
-    context: &str,
-) -> Result<Vec<Primitive>, DxfError> {
+pub(super) fn place(state: &mut State, m: &Affine, primitive: &Primitive, context: &str) -> Result<Vec<Primitive>, DxfError> {
     let (center, radius, start, sweep, full) = match *primitive {
         Primitive::Line { start, end } => {
             let (start, end) = (m.point(start, context)?, m.point(end, context)?);
@@ -110,12 +91,7 @@ pub(super) fn place(
             return Ok(vec![Primitive::Line { start, end }]);
         }
         Primitive::Circle { center, radius } => (center, radius, 0.0, TAU, true),
-        Primitive::Arc {
-            center,
-            radius,
-            start_angle,
-            sweep_angle,
-        } => (center, radius, start_angle, sweep_angle, false),
+        Primitive::Arc { center, radius, start_angle, sweep_angle } => (center, radius, start_angle, sweep_angle, false),
     };
     let c = m.point(center, context)?;
     let [a, _, cc, _] = m.m;
@@ -124,20 +100,12 @@ pub(super) fn place(
         let r = radius * a.hypot(cc);
         circle_range(c, r, context)?;
         if full {
-            return Ok(vec![Primitive::Circle {
-                center: c,
-                radius: r,
-            }]);
+            return Ok(vec![Primitive::Circle { center: c, radius: r }]);
         }
         // M = s R(phi) (or s R(phi) diag(1, -1)): the angle t goes to phi + t (or phi - t).
         let phi = cc.atan2(a);
         let start_angle = (phi + turn * start).rem_euclid(TAU);
-        return Ok(vec![Primitive::Arc {
-            center: c,
-            radius: r,
-            start_angle,
-            sweep_angle: turn * sweep,
-        }]);
+        return Ok(vec![Primitive::Arc { center: c, radius: r, start_angle, sweep_angle: turn * sweep }]);
     }
     conic(state, c, (p, q), (start, sweep, full), context)
 }
@@ -158,37 +126,21 @@ pub(super) fn conic(
         (start, sweep) = (-start, -sweep);
     }
     // Shift the parameter by psi so that the axes are perpendicular, the major one first.
-    let psi =
-        0.5 * (2.0 * (p.0 * q.0 + p.1 * q.1)).atan2(p.0 * p.0 + p.1 * p.1 - q.0 * q.0 - q.1 * q.1);
+    let psi = 0.5 * (2.0 * (p.0 * q.0 + p.1 * q.1)).atan2(p.0 * p.0 + p.1 * p.1 - q.0 * q.0 - q.1 * q.1);
     let (s, k) = psi.sin_cos();
-    (p, q) = (
-        (p.0 * k + q.0 * s, p.1 * k + q.1 * s),
-        (q.0 * k - p.0 * s, q.1 * k - p.1 * s),
-    );
+    (p, q) = ((p.0 * k + q.0 * s, p.1 * k + q.1 * s), (q.0 * k - p.0 * s, q.1 * k - p.1 * s));
     start -= psi;
     let (major, minor) = (p.0.hypot(p.1), q.0.hypot(q.1));
     circle_range(c, major, context)?;
-    let turn = if p.0 * q.1 - p.1 * q.0 >= 0.0 {
-        1.0
-    } else {
-        -1.0
-    };
+    let turn = if p.0 * q.1 - p.1 * q.0 >= 0.0 { 1.0 } else { -1.0 };
     // The circle of the major radius is at most major - minor from the ellipse.
     if major - minor <= tolerance(state) {
         fit_settings(state, "INSERT");
         let axis = p.1.atan2(p.0);
         return Ok(vec![if full {
-            Primitive::Circle {
-                center: c,
-                radius: major,
-            }
+            Primitive::Circle { center: c, radius: major }
         } else {
-            Primitive::Arc {
-                center: c,
-                radius: major,
-                start_angle: (axis + turn * start).rem_euclid(TAU),
-                sweep_angle: turn * sweep,
-            }
+            Primitive::Arc { center: c, radius: major, start_angle: (axis + turn * start).rem_euclid(TAU), sweep_angle: turn * sweep }
         }]);
     }
     let out = ellipse_arcs(state, "INSERT", (c, p, q), (start, sweep, full))?;

@@ -98,27 +98,11 @@ impl Body {
 /// Worst radial penetration of the swept facet into `atom` (grown by
 /// `grow`) above local height `cut_lo`; `NEG_INFINITY` when they share
 /// no height.
-pub(super) fn pen(
-    b: &Body,
-    atom: &Atom,
-    cut_lo: f64,
-    allow: f64,
-    grow: f64,
-    pts: &mut Vec<[f64; 2]>,
-) -> f64 {
+pub(super) fn pen(b: &Body, atom: &Atom, cut_lo: f64, allow: f64, grow: f64, pts: &mut Vec<[f64; 2]>) -> f64 {
     // #4990: a cutting bottom face gets the tip's allowance (`Atom::seat`).
-    let lo = if atom.seat {
-        atom.z0 + cut_lo.max(0.0)
-    } else {
-        atom.z0.max(cut_lo)
-    }
-    .max(b.zlo);
+    let lo = if atom.seat { atom.z0 + cut_lo.max(0.0) } else { atom.z0.max(cut_lo) }.max(b.zlo);
     // #1444: a cutting top face gets the tip's allowance (`Atom::cap`).
-    let top = if atom.cap {
-        atom.z1 - cut_lo.max(0.0)
-    } else {
-        atom.z1
-    };
+    let top = if atom.cap { atom.z1 - cut_lo.max(0.0) } else { atom.z1 };
     let hi = top.min(b.zhi);
     if lo.partial_cmp(&hi).is_none_or(|o| o.is_gt()) {
         return f64::NEG_INFINITY;
@@ -186,8 +170,7 @@ pub(super) fn rho_expanded(atom: &super::probe::Atom, w: f64, m: f64) -> f64 {
         Prof::Cone { k, r } => {
             let top = (atom.z0 + r / k).min(atom.z1);
             let z_star = (w + m * k / (1.0 + k * k).sqrt()).clamp(atom.z0, top);
-            let cone =
-                (k * (z_star - atom.z0)).min(r) + (m * m - (w - z_star).powi(2)).max(0.0).sqrt();
+            let cone = (k * (z_star - atom.z0)).min(r) + (m * m - (w - z_star).powi(2)).max(0.0).sqrt();
             if w >= top && w <= atom.z1 {
                 cone.max(r + m)
             } else if w > atom.z1 {
@@ -223,9 +206,7 @@ pub(super) fn pen_3d(b: &Body, atom: &Atom, m: f64, allow: f64, pts: &mut Vec<[f
     if hi - lo <= 1e-12 {
         return rho_expanded(atom, lo, m) - d;
     }
-    golden_pen(lo, hi, |z| {
-        b.slab_dist(z, z, pts) - rho_expanded(atom, z, m)
-    })
+    golden_pen(lo, hi, |z| b.slab_dist(z, z, pts) - rho_expanded(atom, z, m))
 }
 
 fn golden_pen(lo: f64, hi: f64, mut g: impl FnMut(f64) -> f64) -> f64 {
@@ -262,11 +243,7 @@ fn golden_pen(lo: f64, hi: f64, mut g: impl FnMut(f64) -> f64) -> f64 {
 pub(super) fn seg_dist(o: [f64; 2], p: [f64; 2], q: [f64; 2]) -> f64 {
     let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
     let dd = dx * dx + dy * dy;
-    let s = if dd > 0.0 {
-        (((o[0] - p[0]) * dx + (o[1] - p[1]) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let s = if dd > 0.0 { (((o[0] - p[0]) * dx + (o[1] - p[1]) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     (p[0] + dx * s - o[0]).hypot(p[1] + dy * s - o[1])
 }
 

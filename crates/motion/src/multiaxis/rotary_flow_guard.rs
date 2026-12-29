@@ -1,4 +1,4 @@
-//! The swept-ball guard of the Rotary Flow kernel (#2824, review of
+﻿//! The swept-ball guard of the Rotary Flow kernel (#2824, review of
 //! PR #3630): safe stations do not prove a safe cut. Each emitted move
 //! carries the ball center along a segment, and the guard proves that
 //! segment clear of every facet by the EXACT segment-to-triangle
@@ -80,14 +80,7 @@ pub(super) fn seg_clearance(
 /// - never posted. `kind` names the planning kind in the refusal.
 ///
 /// The refusal states the demanded clearance and its parts (#7169).
-pub(super) fn prove_path(
-    kind: &str,
-    path: &Toolpath,
-    facets: &[Triangle],
-    boxes: &[[f64; 6]],
-    r: f64,
-    tol: f64,
-) -> Result<(), GenError> {
+pub(super) fn prove_path(kind: &str, path: &Toolpath, facets: &[Triangle], boxes: &[[f64; 6]], r: f64, tol: f64) -> Result<(), GenError> {
     prove_within(kind, path, facets, boxes, r, tol, 0.0)
 }
 
@@ -126,11 +119,7 @@ pub(super) fn prove_within(
             // tip: a whole radius of swing no chord bound covers.
             let pivot = pa.is_none() || pb.is_none();
             let (pa, pb) = (pa.unwrap_or(p1), pb.unwrap_or(p1));
-            let drift = if turns && !pivot {
-                piece_drift(p0, p1, t0, t1, r)
-            } else {
-                axis_drift(pa, pb, r)
-            };
+            let drift = if turns && !pivot { piece_drift(p0, p1, t0, t1, r) } else { axis_drift(pa, pb, r) };
             let mut need = r - TOUCH - slack + drift + dev;
             if pivot {
                 need += r;
@@ -138,12 +127,7 @@ pub(super) fn prove_within(
             let (c0, c1) = (center(*a, pa, r), center(*b, pb, r));
             let got = seg_clearance(c0, c1, facets, boxes, need + 1e-6);
             if got.is_nan() || need.is_nan() || got < need {
-                let parts = Demand {
-                    r,
-                    drift,
-                    dev,
-                    pivot,
-                };
+                let parts = Demand { r, drift, dev, pivot };
                 let msg = refusal(kind, i + 1, m.kind, got, need, parts);
                 return Err(GenError::invalid_at(msg, c1));
             }
@@ -198,13 +182,8 @@ mod tests {
         // even measured the facet) but only 0.971 off the arc's apex -
         // inside the ball's clearance. The proof must read the arc's
         // own deviation, not its chords' lines, and refuse the move.
-        let arc = Move::new(
-            MoveKind::Feed,
-            p3(2.0, 0.0, 0.0),
-            p3(0.0, 0.0, 0.0),
-            Some(100.0),
-        )
-        .with_arc(Point2::new(1.0, 0.0), true);
+        let arc = Move::new(MoveKind::Feed, p3(2.0, 0.0, 0.0), p3(0.0, 0.0, 0.0), Some(100.0))
+            .with_arc(Point2::new(1.0, 0.0), true);
         let path = Toolpath {
             moves: vec![arc],
             ..Toolpath::default()
@@ -363,14 +342,9 @@ mod tests {
         // move, and shows the stamped read would have refused it.
         let approach = Move::new(MoveKind::Plunge, p3(2.0, 0.0, 2.0), p3(2.0, 0.0, 0.0), None)
             .attach_axis(Some(UP));
-        let arc = Move::new(
-            MoveKind::Feed,
-            p3(2.0, 0.0, 0.0),
-            p3(0.0, 0.0, 0.0),
-            Some(100.0),
-        )
-        .with_arc(Point2::new(1.0, 0.0), true)
-        .attach_axis(Some([1.0, 0.0, 0.0]));
+        let arc = Move::new(MoveKind::Feed, p3(2.0, 0.0, 0.0), p3(0.0, 0.0, 0.0), Some(100.0))
+            .with_arc(Point2::new(1.0, 0.0), true)
+            .attach_axis(Some([1.0, 0.0, 0.0]));
         let path = Toolpath {
             moves: vec![approach, arc],
             ..Toolpath::default()
@@ -386,14 +360,9 @@ mod tests {
         // The stamped read: chord 0's end carries the end pose, and its
         // center stands 0.391 off the wall - inside the stamped proof's
         // own demand (ball radius, whole-move drift, budget sagitta).
-        let need_old = r - TOUCH
-            + axis_drift(UP, [1.0, 0.0, 0.0], r)
+        let need_old = r - TOUCH + axis_drift(UP, [1.0, 0.0, 0.0], r)
             + 2.0 * r * (std::f64::consts::PI / 20.0).sin().powi(2);
-        let chord0_end = p3(
-            (36.0f64.to_radians()).cos() + 1.0,
-            36.0f64.to_radians().sin(),
-            0.0,
-        );
+        let chord0_end = p3((36.0f64.to_radians()).cos() + 1.0, 36.0f64.to_radians().sin(), 0.0);
         let stamped_clear = seg_clearance(
             center(p3(2.0, 0.0, 0.0), UP, r),
             center(chord0_end, [1.0, 0.0, 0.0], r),

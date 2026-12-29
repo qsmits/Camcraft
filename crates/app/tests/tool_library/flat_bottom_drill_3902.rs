@@ -23,23 +23,15 @@ fn def(base: &str, patch: Value) -> Value {
 }
 
 fn library(version: u64, tools: &[(&str, Value)]) -> String {
-    let tools: Vec<Value> = tools
-        .iter()
-        .map(|(n, d)| json!({ "name": n, "definition": d }))
-        .collect();
-    json!({ "format": "camcraft-tools", "version": version, "units": "mm", "tools": tools })
-        .to_string()
+    let tools: Vec<Value> = tools.iter().map(|(n, d)| json!({ "name": n, "definition": d })).collect();
+    json!({ "format": "camcraft-tools", "version": version, "units": "mm", "tools": tools }).to_string()
 }
 
 #[test]
 fn flat_bottom_drill_180_roundtrips_through_camtools_and_project() {
     let (w, mut h) = world_with(&[]);
-    let fb = def(
-        "DR-0600",
-        json!({ "kind": "drill", "diameter": 8.0, "tip_angle": 180.0, "flute_len": 30.0 }),
-    );
-    import(&w, &mut h, &library(1, &[("FB-0800", fb)]))
-        .expect("180-degree flat-bottom drill imports");
+    let fb = def("DR-0600", json!({ "kind": "drill", "diameter": 8.0, "tip_angle": 180.0, "flute_len": 30.0 }));
+    import(&w, &mut h, &library(1, &[("FB-0800", fb)])).expect("180-degree flat-bottom drill imports");
 
     let t = tool_named(&w, "FB-0800").expect("flat-bottom drill landed");
     assert_eq!((t.diameter, t.tip_angle), (8.0, 180.0));
@@ -64,25 +56,10 @@ fn flat_bottom_drill_180_roundtrips_through_camtools_and_project() {
 #[test]
 fn flat_bottom_drill_bounds_and_other_kinds_stay_refused() {
     let cases = [
-        (
-            def("DR-0600", json!({ "kind": "drill", "tip_angle": 180.5 })),
-            "at most 180",
-        ),
-        (
-            def("DR-0600", json!({ "kind": "drill", "tip_angle": 60.0 })),
-            "over 60",
-        ),
-        (
-            def("CM-0600-90", json!({ "kind": "taper", "tip_angle": 180.0 })),
-            "under 180",
-        ),
-        (
-            def(
-                "EM-1000-4FL",
-                json!({ "kind": "end_mill", "tip_angle": 180.0 }),
-            ),
-            "under 180",
-        ),
+        (def("DR-0600", json!({ "kind": "drill", "tip_angle": 180.5 })), "at most 180"),
+        (def("DR-0600", json!({ "kind": "drill", "tip_angle": 60.0 })), "over 60"),
+        (def("CM-0600-90", json!({ "kind": "taper", "tip_angle": 180.0 })), "under 180"),
+        (def("EM-1000-4FL", json!({ "kind": "end_mill", "tip_angle": 180.0 })), "under 180"),
     ];
     for (d, word) in cases {
         let (w, mut h) = world_with(&[]);

@@ -76,7 +76,7 @@ impl CsysRole {
                 return CsysRole::WorkpieceSide {
                     level: None,
                     number: None,
-                };
+                }
             }
             _ => {}
         }
@@ -223,9 +223,7 @@ impl ToolCsysReport {
     /// or degenerate, returns `Err` with the named reason to fall back to
     /// numeric placement.
     pub fn align_tool_body(&self) -> Result<([f64; 3], f64), String> {
-        let cip = self
-            .find(CsysRole::InProcess)
-            .map_err(|e| self.none_found().unwrap_or(e))?;
+        let cip = self.find(CsysRole::InProcess).map_err(|e| self.none_found().unwrap_or(e))?;
         let axis = cip.z;
         let offset = -dot(cip.origin, axis);
         if !offset.is_finite() {

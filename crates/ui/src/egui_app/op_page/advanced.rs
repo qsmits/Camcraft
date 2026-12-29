@@ -31,19 +31,13 @@ const ROWS: &[(OpType, usize, &[&str])] = &[
     (OpType::Contour, SEC_HEIGHTS, &["Retract"]),
     (OpType::Contour, SEC_PASSES, &["Arc turns at corners"]),
     (OpType::Pocket, SEC_FEEDS, &["Plunge feed"]),
-    (
-        OpType::Pocket,
-        SEC_PASSES,
-        &["Arc turns at corners and links", "Pass starts at"],
-    ),
+    (OpType::Pocket, SEC_PASSES, &["Arc turns at corners and links", "Pass starts at"]),
 ];
 
 /// The labels of the Advanced rows of `kind` in section `sec`.
 #[must_use]
 pub(crate) fn rows(kind: OpType, sec: usize) -> &'static [&'static str] {
-    ROWS.iter()
-        .find(|(k, s, _)| *k == kind && *s == sec)
-        .map_or(&[], |(_, _, l)| l)
+    ROWS.iter().find(|(k, s, _)| *k == kind && *s == sec).map_or(&[], |(_, _, l)| l)
 }
 
 fn key(sec: usize) -> Id {
@@ -53,29 +47,16 @@ fn key(sec: usize) -> Id {
 /// The fold of section `sec` at the end of its group: a row that opens and
 /// folds it, then (open) the section's Advanced rows through `draw`.
 /// Nothing for an Advanced pass itself, or a group with no Advanced rows.
-pub(in crate::egui_app) fn fold(
-    ui: &mut Ui,
-    state: &mut State,
-    sec: usize,
-    draw: fn(&mut Ui, &mut State, usize),
-) {
+pub(in crate::egui_app) fn fold(ui: &mut Ui, state: &mut State, sec: usize, draw: fn(&mut Ui, &mut State, usize)) {
     let labels = rows(state.op_ui.params.kind(), sec);
     if labels.is_empty() {
         return;
     }
     let ctx = ui.ctx().clone();
     // A search for one of its rows, or a fix that marks one, opens the fold.
-    let wanted = super::super::layout::field_find::pending(&ctx)
-        .is_some_and(|l| labels.contains(&l))
-        || labels.iter().any(|l| {
-            super::super::layout::field_mark::is(&ctx, l)
-                || super::super::layout::field_mark::is(&ctx, &format!("{l} Z"))
-        });
-    let mut open = wanted
-        || ui
-            .ctx()
-            .data(|d| d.get_temp::<bool>(key(sec)))
-            .unwrap_or(false);
+    let wanted = super::super::layout::field_find::pending(&ctx).is_some_and(|l| labels.contains(&l))
+        || labels.iter().any(|l| super::super::layout::field_mark::is(&ctx, l) || super::super::layout::field_mark::is(&ctx, &format!("{l} Z")));
+    let mut open = wanted || ui.ctx().data(|d| d.get_temp::<bool>(key(sec))).unwrap_or(false);
     if header(ui, open).on_hover_text(labels.join(", ")).clicked() {
         open = !open;
     }
@@ -90,40 +71,20 @@ pub(in crate::egui_app) fn header(ui: &mut Ui, open: bool) -> egui::Response {
     let h = ui.spacing().interact_size.y;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
     let painter = ui.painter_at(rect);
-    let ink = if resp.hovered() {
-        ui.visuals().strong_text_color()
-    } else {
-        ui.visuals().weak_text_color()
-    };
+    let ink = if resp.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().weak_text_color() };
     super::super::icons::ensure_kit_icons();
-    solidcraft_ui_kit::disclosure(
-        &painter,
-        egui::pos2(rect.left() + 8.0, rect.center().y),
-        open,
-        ink,
-    );
+    solidcraft_ui_kit::disclosure(&painter, egui::pos2(rect.left() + 8.0, rect.center().y), open, ink);
     let font = FontId::proportional(solidcraft_theme::Tokens::get().font_caption);
-    painter.text(
-        egui::pos2(rect.left() + 18.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        ADVANCED,
-        font,
-        ink,
-    );
+    painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), Align2::LEFT_CENTER, ADVANCED, font, ink);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ADVANCED));
-    ui.ctx()
-        .accesskit_node_builder(resp.id, |b| b.set_expanded(open));
+    ui.ctx().accesskit_node_builder(resp.id, |b| b.set_expanded(open));
     resp
 }
 
 /// Open the Advanced fold of every group (tests that read every row).
 #[cfg(test)]
 pub(crate) fn open_all(ctx: &egui::Context) {
-    ctx.data_mut(|d| {
-        (0..8).for_each(|sec| {
-            d.insert_temp(key(sec), true);
-        })
-    });
+    ctx.data_mut(|d| (0..8).for_each(|sec| { d.insert_temp(key(sec), true); }));
 }
 
 #[cfg(test)]

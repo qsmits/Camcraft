@@ -68,29 +68,17 @@ pub enum SpunError {
 impl core::fmt::Display for SpunError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match *self {
-            Self::TooFew => write!(
-                f,
-                "the profile needs at least 3 points (on the axis, out, back to the axis)"
-            ),
+            Self::TooFew => write!(f, "the profile needs at least 3 points (on the axis, out, back to the axis)"),
             Self::TooMany => write!(f, "the profile has more than {MAX_POINTS} points"),
             Self::NonFinite(i) => write!(f, "point {i} is not a finite number"),
             Self::Negative(i) => write!(f, "point {i} has a negative radius"),
             Self::BelowTip(i) => write!(f, "point {i} is below the tool tip (z < 0)"),
             Self::OpenStart => write!(f, "the profile must start on the axis (first point r = 0)"),
             Self::OpenEnd => write!(f, "the profile must end on the axis (last point r = 0)"),
-            Self::TouchesAxis(i) => write!(
-                f,
-                "point {i} touches the axis between the ends - one solid only"
-            ),
-            Self::Short(i) => write!(
-                f,
-                "the segment from point {i} is shorter than {MIN_SEGMENT} mm"
-            ),
+            Self::TouchesAxis(i) => write!(f, "point {i} touches the axis between the ends - one solid only"),
+            Self::Short(i) => write!(f, "the segment from point {i} is shorter than {MIN_SEGMENT} mm"),
             Self::ArcTooTight(i) => {
-                write!(
-                    f,
-                    "the arc from point {i} has a radius smaller than half its chord"
-                )
+                write!(f, "the arc from point {i} has a radius smaller than half its chord")
             }
             Self::RunsBack(i) => write!(
                 f,
@@ -166,11 +154,7 @@ impl SpunProfile {
         }
         let p = Self { points };
         let out = p.outline();
-        let (lo, hi) = out
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| {
-                (a.min(q.0), b.max(q.0))
-            });
+        let (lo, hi) = out.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.0), b.max(q.0)));
         if hi - lo <= 1e-6 {
             return Err(SpunError::Flat);
         }
@@ -191,14 +175,8 @@ impl SpunProfile {
         if is_lathe(t.kind) {
             return None;
         }
-        let points: Vec<SpunPoint> = Tool {
-            holder_len: 0.0,
-            ..t.clone()
-        }
-        .profile()
-        .into_iter()
-        .map(|(z, r)| SpunPoint::line(z, r))
-        .collect();
+        let points: Vec<SpunPoint> =
+            Tool { holder_len: 0.0, ..t.clone() }.profile().into_iter().map(|(z, r)| SpunPoint::line(z, r)).collect();
         let ok = points.len() >= 3 && points.iter().all(|p| p.z.is_finite() && p.r.is_finite());
         ok.then_some(Self { points })
     }
@@ -214,13 +192,8 @@ impl SpunProfile {
         }
         let zs = t.flute_len + t.shank_len;
         let (hr, zh) = (t.holder_d * 0.5, zs + t.holder_len);
-        Self::new(vec![
-            SpunPoint::line(zs, 0.0),
-            SpunPoint::line(zs, hr),
-            SpunPoint::line(zh, hr),
-            SpunPoint::line(zh, 0.0),
-        ])
-        .ok()
+        Self::new(vec![SpunPoint::line(zs, 0.0), SpunPoint::line(zs, hr), SpunPoint::line(zh, hr), SpunPoint::line(zh, 0.0)])
+            .ok()
     }
 
     /// A drawn outline of the stepped bands of a body envelope (an
@@ -272,11 +245,7 @@ impl SpunProfile {
         let mut bands: Vec<HolderBand> = out
             .windows(2)
             .filter(|w| w[1].0 > w[0].0)
-            .map(|w| HolderBand {
-                above: w[0].0,
-                len: w[1].0 - w[0].0,
-                r: w[0].1.max(w[1].1),
-            })
+            .map(|w| HolderBand { above: w[0].0, len: w[1].0 - w[0].0, r: w[0].1.max(w[1].1) })
             .collect();
         for w in out.windows(2).filter(|w| w[1].0 <= w[0].0) {
             let (z, r) = (w[0].0.max(w[1].0), w[0].1.max(w[1].1));
@@ -286,9 +255,7 @@ impl SpunProfile {
             }
             // The band ending at z (below the step) first, else the one
             // starting there; `Flat` validation means one always exists.
-            let below = bands
-                .iter()
-                .position(|b| (b.above + b.len - z).abs() <= EPS);
+            let below = bands.iter().position(|b| (b.above + b.len - z).abs() <= EPS);
             let pick = below.or_else(|| bands.iter().position(touches));
             if let Some(b) = pick.and_then(|i| bands.get_mut(i)) {
                 b.r = b.r.max(r);
@@ -314,10 +281,7 @@ impl SpunProfile {
 }
 
 fn is_lathe(k: ToolKind) -> bool {
-    matches!(
-        k,
-        ToolKind::Turning | ToolKind::Groove | ToolKind::Thread | ToolKind::Form
-    )
+    matches!(k, ToolKind::Turning | ToolKind::Groove | ToolKind::Thread | ToolKind::Form)
 }
 
 /// The segment `a` → `b` as (z, r) points, both ends included: a line
@@ -342,12 +306,7 @@ pub(crate) fn flatten(a: SpunPoint, b: SpunPoint) -> Vec<(f64, f64)> {
     // Convex (s > 0): the bulge is along +n, the centre behind the chord.
     let c = (mid.0 - s * back * n.0, mid.1 - s * back * n.1);
     let u = (s * n.0, s * n.1);
-    let at = |th: f64, k: f64| {
-        (
-            c.0 + k * (th.cos() * u.0 + th.sin() * v.0),
-            c.1 + k * (th.cos() * u.1 + th.sin() * v.1),
-        )
-    };
+    let at = |th: f64, k: f64| (c.0 + k * (th.cos() * u.0 + th.sin() * v.0), c.1 + k * (th.cos() * u.1 + th.sin() * v.1));
     let step = 2.0 * half / ARC_STEPS as f64;
     let mut out = vec![(a.z, a.r)];
     if s > 0.0 {

@@ -13,9 +13,7 @@ const INSERT: &str = "TN-1600-0R8";
 const MILL: &str = "EM-0600-4FL";
 
 fn fixture(name: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(name)
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
 }
 
 fn editor_on(tool: &str) -> Harness<'static, ShellUi> {
@@ -58,24 +56,13 @@ fn editor_attaches_and_removes_modular_lathe_pieces_in_one_undo_step() {
     assert!(harness.query_by_label("Attach piece…").is_some());
 
     // Attach clamping unit via unambiguous auto-mate (MCS <-> CSW).
-    harness
-        .state_mut()
-        .state
-        .attach_tool_body_piece_from(&clamp);
+    harness.state_mut().state.attach_tool_body_piece_from(&clamp);
     harness.run();
     harness.run();
     assert_eq!(pieces_len(&harness.state().state, INSERT), 2);
     assert!(harness.query_by_label("Assembly (2 piece(s))").is_some());
-    assert!(
-        harness
-            .query_by_label_contains("0: modular_lathe_head.step")
-            .is_some()
-    );
-    assert!(
-        harness
-            .query_by_label_contains("1: modular_clamp_unit.step")
-            .is_some()
-    );
+    assert!(harness.query_by_label_contains("0: modular_lathe_head.step").is_some());
+    assert!(harness.query_by_label_contains("1: modular_clamp_unit.step").is_some());
 
     // Remove piece 1 via the UI Remove button, then undo to restore it.
     let mut remove_btns: Vec<_> = harness.get_all_by_label("Remove").collect();
@@ -83,20 +70,12 @@ fn editor_attaches_and_removes_modular_lathe_pieces_in_one_undo_step() {
     // #7413: the shape window opens above the Issues pill; its body scrolls.
     remove_btns.swap_remove(1).scroll_to_me();
     harness.run();
-    harness
-        .get_all_by_label("Remove")
-        .nth(1)
-        .expect("the second Remove")
-        .click();
+    harness.get_all_by_label("Remove").nth(1).expect("the second Remove").click();
     harness.run();
     harness.run();
     assert_eq!(pieces_len(&harness.state().state, INSERT), 1);
 
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Undo);
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run();
     harness.run();
     assert_eq!(pieces_len(&harness.state().state, INSERT), 2);
@@ -136,11 +115,7 @@ fn editor_mates_spindle_pieces_with_explicit_csys_and_refuses_bad_names() {
     harness.run();
     let st = &harness.state().state;
     assert_eq!(pieces_len(st, MILL), 2);
-    assert!(
-        st.status.contains("piece not attached") && st.status.contains("NO_SUCH"),
-        "{}",
-        st.status
-    );
+    assert!(st.status.contains("piece not attached") && st.status.contains("NO_SUCH"), "{}", st.status);
 }
 
 #[test]
@@ -264,11 +239,7 @@ fn editor_unchanged_apply_retains_modular_pieces_and_csys() {
         // #7413: the shape window opens above the Issues pill; its body scrolls.
         buttons.swap_remove(1).scroll_to_me();
         harness.run();
-        harness
-            .get_all_by_label("Remove")
-            .nth(1)
-            .expect("the second Remove")
-            .click();
+        harness.get_all_by_label("Remove").nth(1).expect("the second Remove").click();
         harness.run();
         harness.run();
         assert_eq!(pieces_len(&harness.state().state, tool), 1);
@@ -281,15 +252,8 @@ fn editor_unchanged_apply_retains_modular_pieces_and_csys() {
         harness.run();
         assert_eq!(body(&harness.state().state, tool).pieces, original.pieces);
         // A new import deliberately replaces, rather than reusing, the assembly.
-        let replacement = if tool == MILL {
-            "tool_csys_box_iso13399.step"
-        } else {
-            "modular_lathe_head.step"
-        };
-        harness
-            .state_mut()
-            .state
-            .import_tool_body_from(&fixture(replacement));
+        let replacement = if tool == MILL { "tool_csys_box_iso13399.step" } else { "modular_lathe_head.step" };
+        harness.state_mut().state.import_tool_body_from(&fixture(replacement));
         harness.run();
         apply_body(&mut harness);
         assert_eq!(pieces_len(&harness.state().state, tool), 1);

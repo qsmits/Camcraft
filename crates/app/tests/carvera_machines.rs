@@ -37,22 +37,8 @@ struct Spec {
 }
 
 const SPECS: [Spec; 2] = [
-    Spec {
-        name: "Makera Carvera",
-        area: [360.0, 240.0, 140.0],
-        rpm_max: 15000.0,
-        kw: 0.2,
-        travel_speed: 6000.0,
-        tools: Some(6),
-    },
-    Spec {
-        name: "Makera Carvera Air",
-        area: [300.0, 200.0, 130.0],
-        rpm_max: 13000.0,
-        kw: 0.2,
-        travel_speed: 4000.0,
-        tools: None,
-    },
+    Spec { name: "Makera Carvera", area: [360.0, 240.0, 140.0], rpm_max: 15000.0, kw: 0.2, travel_speed: 6000.0, tools: Some(6) },
+    Spec { name: "Makera Carvera Air", area: [300.0, 200.0, 130.0], rpm_max: 13000.0, kw: 0.2, travel_speed: 4000.0, tools: None },
 ];
 
 #[test]
@@ -65,47 +51,21 @@ fn every_carvera_states_makeras_figures() {
         // The parser records only an inch file; mm is the default (None).
         // The Carvera firmware halts on G20, so mm is the only choice.
         assert_eq!(m.units, None, "{n} is programmed in mm");
-        assert_eq!(
-            m.axes.len(),
-            3,
-            "{n}: X, Y, Z (the 4th axis module is optional, not part of the base machine)"
-        );
+        assert_eq!(m.axes.len(), 3, "{n}: X, Y, Z (the 4th axis module is optional, not part of the base machine)");
         for (a, want) in m.axes.iter().zip(s.area) {
             // Travel is program coordinates from the work zero: the full
             // stroke either way, so any zero on the bed is reachable.
             let (lo, hi) = a.travel.unwrap_or_else(|| panic!("{n} {} travel", a.name));
-            assert!(
-                close(hi, want) && close(lo, -want),
-                "{n} {}: {lo}..{hi}",
-                a.name
-            );
-            assert!(
-                a.feed.is_some_and(|f| close(f, s.travel_speed)),
-                "{n} {} feed {:?}",
-                a.name,
-                a.feed
-            );
-            assert!(
-                a.rapid.is_some_and(|f| close(f, s.travel_speed)),
-                "{n} {} rapid {:?}",
-                a.name,
-                a.rapid
-            );
+            assert!(close(hi, want) && close(lo, -want), "{n} {}: {lo}..{hi}", a.name);
+            assert!(a.feed.is_some_and(|f| close(f, s.travel_speed)), "{n} {} feed {:?}", a.name, a.feed);
+            assert!(a.rapid.is_some_and(|f| close(f, s.travel_speed)), "{n} {} rapid {:?}", a.name, a.rapid);
         }
         // "0 - 15000 RPM": no lowest working speed is published, so none
         // is invented.
-        assert_eq!(
-            (m.spindle_min, m.spindle_max),
-            (None, Some(s.rpm_max)),
-            "{n} rpm"
-        );
+        assert_eq!((m.spindle_min, m.spindle_max), (None, Some(s.rpm_max)), "{n} rpm");
         assert_eq!(m.spindle_power, Some(s.kw), "{n} kW");
         assert_eq!(m.tool_count, s.tools, "{n} tool changer");
-        let codes: Vec<(&str, &str)> = m
-            .coolants
-            .iter()
-            .map(|c| (c.name.as_str(), c.m_code.as_str()))
-            .collect();
+        let codes: Vec<(&str, &str)> = m.coolants.iter().map(|c| (c.name.as_str(), c.m_code.as_str())).collect();
         assert_eq!(codes, [("Air", "M7")], "{n}: air blast, no flood");
     }
 }

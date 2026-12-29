@@ -30,7 +30,7 @@ use camcraft_app::machine::Machine;
 use camcraft_app::model;
 use camcraft_app::operation::{Carried, Height, KindInfo, OpParams, OpStatus, OpType, SrcRef};
 use camcraft_app::schema::Location;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -57,14 +57,8 @@ fn add_tool(world: &World, history: &mut History, name: &str) {
 fn bar_stock(world: &World, history: &mut History) {
     let cmd = SetStock::new(
         world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 12.0,
-            height: 32.0,
-        },
-        Location {
-            pos: Point3::new(0.0, 0.0, -16.0),
-            ..Location::default()
-        },
+        camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 32.0 },
+        Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() },
     );
     history.execute(world, cmd.expect("bar stock"));
 }
@@ -89,12 +83,7 @@ fn revolve(meridian: &[(f64, f64)], segments: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segments {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -110,17 +99,7 @@ fn revolve(meridian: &[(f64, f64)], segments: usize) -> Mesh {
 
 /// The stage-A bar: wall r6 to z 2, neck r5 to the top, z -16..16.
 fn bar_mesh() -> Mesh {
-    revolve(
-        &[
-            (0.0, -16.0),
-            (6.0, -16.0),
-            (6.0, 2.0),
-            (5.0, 2.0),
-            (5.0, 16.0),
-            (0.0, 16.0),
-        ],
-        16,
-    )
+    revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)], 16)
 }
 
 /// The bar with a deeper shoulder - neck r3.5 - so the rough ladder
@@ -129,17 +108,7 @@ fn bar_mesh() -> Mesh {
 /// under the axis fit's domed-ground gate (the stage-B fixture law,
 /// recorded in RECOMMENDED.md).
 fn flanged_mesh() -> Mesh {
-    revolve(
-        &[
-            (0.0, -16.0),
-            (6.0, -16.0),
-            (6.0, 2.0),
-            (3.5, 2.0),
-            (3.5, 16.0),
-            (0.0, 16.0),
-        ],
-        16,
-    )
+    revolve(&[(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (3.5, 2.0), (3.5, 16.0), (0.0, 16.0)], 16)
 }
 
 fn machine(word: &str) -> Machine {
@@ -194,10 +163,7 @@ fn rough_params(bottom: f64, top: f64, stepdown: f64, leave: f64) -> OpParams {
 fn clear_radius(path: &camcraft_app::cl::Toolpath) -> f64 {
     use camcraft_app::cl::MoveKind;
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
-    path.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .fold(0.0f64, |acc, m| acc.max(rho(m.to)))
+    path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).fold(0.0f64, |acc, m| acc.max(rho(m.to)))
 }
 
 /// (leads, stations-only-fall, min/max ride radius): the default insert cuts toward the chuck (#8351) - a
@@ -302,39 +268,20 @@ fn a_profile_finish_ride_generates_and_verifies_clean() {
         )
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "PF1").expect("generate"),
-    );
-    assert_eq!(
-        status(&world, "PF1"),
-        OpStatus::Ok,
-        "the ride's envelope verdict came back inside the gate"
-    );
+    history.execute(&world, GenerateOperation::new(&world, "PF1").expect("generate"));
+    assert_eq!(status(&world, "PF1"), OpStatus::Ok, "the ride's envelope verdict came back inside the gate");
     let t = cache(&world, "PF1").expect("cached").path;
     let (leads, falling, r_min, r_max) = ride_signature(&t, 16.0);
     assert_eq!(leads, 1, "one lead in front of the free end");
-    assert!(
-        falling,
-        "feeds never run the station up: the default insert cuts toward the chuck"
-    );
+    assert!(falling, "feeds never run the station up: the default insert cuts toward the chuck");
     // The neck wall is r5: the ride's center stands nose off the
     // axis there, and the step's circle claim at the window's foot
     // is the max it ever reaches - the plunge coming in from a
     // tolerance above that, nowhere further.
-    assert!(
-        r_min >= 5.0 + NOSE - 1e-6,
-        "a ride point inside the nose's budget: {r_min}"
-    );
-    assert!(
-        r_max <= 6.0 + NOSE + 0.05 + 1e-6,
-        "a ride point past the shoulder's reach: {r_max}"
-    );
+    assert!(r_min >= 5.0 + NOSE - 1e-6, "a ride point inside the nose's budget: {r_min}");
+    assert!(r_max <= 6.0 + NOSE + 0.05 + 1e-6, "a ride point past the shoulder's reach: {r_max}");
     let last = t.moves.last().expect("a path has an end");
-    assert!(
-        last.kind == camcraft_app::cl::MoveKind::Rapid && last.to.z >= 25.0 - 1e-6,
-        "the program ends home at the rapids plane: {last:?}"
-    );
+    assert!(last.kind == camcraft_app::cl::MoveKind::Rapid && last.to.z >= 25.0 - 1e-6, "the program ends home at the rapids plane: {last:?}");
 }
 
 #[test]
@@ -357,15 +304,8 @@ fn a_profile_ladder_runs_its_rungs_outermost_first() {
         )
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "PR1").expect("generate"),
-    );
-    assert_eq!(
-        status(&world, "PR1"),
-        OpStatus::Ok,
-        "the ladder's envelope verdict came back inside the gate"
-    );
+    history.execute(&world, GenerateOperation::new(&world, "PR1").expect("generate"));
+    assert_eq!(status(&world, "PR1"), OpStatus::Ok, "the ladder's envelope verdict came back inside the gate");
     let t = cache(&world, "PR1").expect("cached").path;
     use camcraft_app::cl::MoveKind;
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
@@ -381,16 +321,10 @@ fn a_profile_ladder_runs_its_rungs_outermost_first() {
         if rho(m.to) >= clear - 1e-6 {
             continue; // the exit out to the rapids radius
         }
-        let p = rung_peaks
-            .last_mut()
-            .expect("a rung begins before its first cut");
+        let p = rung_peaks.last_mut().expect("a rung begins before its first cut");
         *p = (*p).max(rho(m.to)); // the ride's own reach, not the exit above it
     }
-    assert_eq!(
-        rung_peaks.len(),
-        2,
-        "e_max 2.5 past reach 1.85 at stepdown 0.8 is two rungs"
-    );
+    assert_eq!(rung_peaks.len(), 2, "e_max 2.5 past reach 1.85 at stepdown 0.8 is two rungs");
     // The outer rung's reach is the wall plus its distance - the
     // deepest d the ladder rides at; the ladder then steps in by
     // exactly the stepdown.
@@ -399,10 +333,7 @@ fn a_profile_ladder_runs_its_rungs_outermost_first() {
     // last rung's leave wall off the neck: 3.5 + nose + leave.
     let (_, falling, r_min, _) = ride_signature(&t, 16.0);
     assert!(falling, "the rungs ride toward the chuck");
-    assert!(
-        r_min >= 3.5 + NOSE + 0.25 - 1e-3,
-        "a rung bit past its leave wall: {r_min}"
-    );
+    assert!(r_min >= 3.5 + NOSE + 0.25 - 1e-3, "a rung bit past its leave wall: {r_min}");
     assert!(
         (rung_peaks[0] - (6.0 + NOSE + 0.25 + 0.8)).abs() < 0.05,
         "the outer rung rides at nose + leave + stepdown off the wall: {}",
@@ -425,22 +356,12 @@ fn the_profile_kinds_refuse_a_mill_tool_by_name() {
         mount(&world, &mut history, "lathe");
         add_tool(&world, &mut history, "EM-0400-2FL");
         let name = format!("X{tag}");
-        common::create_past_the_tool_law(
-            &world,
-            &mut history,
-            &name,
-            "EM-0400-2FL",
-            SrcRef::Entity("bar".into()),
-            params,
-        );
+        common::create_past_the_tool_law(&world, &mut history, &name, "EM-0400-2FL", SrcRef::Entity("bar".into()), params);
         let Err(err) = common::generate_past_the_tool_law(&world, &name) else {
             panic!("a flat nose cannot ride a profile");
         };
         let msg = err.to_string();
-        assert!(
-            msg.contains("turning insert") && msg.contains("EM-0400-2FL"),
-            "{msg}"
-        );
+        assert!(msg.contains("turning insert") && msg.contains("EM-0400-2FL"), "{msg}");
         assert!(msg.contains("Profile"), "{msg}");
     }
 }
@@ -511,31 +432,15 @@ fn the_profile_seeds_stand_on_the_bar() {
         retract: Height::fixed(20.0),
         tilt: None,
     };
-    for ordinal in [
-        OpType::ProfileRough as usize,
-        OpType::ProfileFinish as usize,
-    ] {
+    for ordinal in [OpType::ProfileRough as usize, OpType::ProfileFinish as usize] {
         let name = format!("S{ordinal}");
         let params = (KindInfo::ALL[ordinal].seed)(&c);
         history.execute(
             &world,
-            CreateOperation::new(
-                &world,
-                &name,
-                "TN-1600-0R8",
-                SrcRef::Entity("bar".into()),
-                params,
-            )
-            .expect("create from the seed"),
+            CreateOperation::new(&world, &name, "TN-1600-0R8", SrcRef::Entity("bar".into()), params)
+                .expect("create from the seed"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, &name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, &name),
-            OpStatus::Ok,
-            "the seed's own numbers stand (kind {ordinal})"
-        );
+        history.execute(&world, GenerateOperation::new(&world, &name).expect("generate"));
+        assert_eq!(status(&world, &name), OpStatus::Ok, "the seed's own numbers stand (kind {ordinal})");
     }
 }

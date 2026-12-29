@@ -18,20 +18,12 @@ const TOOL: &str = "EM-0600-4FL";
 #[ignore = "evidence generator: opt-in with CAMCRAFT_7413_SHOTS_OUT"]
 fn render_tool_shape_evidence_7413() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_7413_SHOTS_OUT").map(std::path::PathBuf::from)
-    else {
-        return;
-    };
+    let Some(out) = std::env::var_os("CAMCRAFT_7413_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
     let _ = std::fs::create_dir_all(&out);
     for theme in ["dark", "light"] {
         for cutter in [false, true] {
-            let mut h = Harness::builder()
-                .with_size(Vec2::new(1366.0, 768.0))
-                .build_ui_state(frame, ShellUi::seeded());
-            theme_set(
-                &mut h.state_mut().state.session_prefs,
-                &ThemeRef::Named(theme.to_owned()),
-            );
+            let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).build_ui_state(frame, ShellUi::seeded());
+            theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
             h.run_steps(3);
             crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
             h.run_steps(2);
@@ -54,39 +46,19 @@ fn render_tool_shape_evidence_7413() {
                 .map(|n| n.rect())
                 .expect("the shape window");
             let img = h.render().expect("render");
-            let r = win.expand(8.0).intersect(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                Vec2::new(img.width() as f32, img.height() as f32),
-            ));
-            let crop = image::imageops::crop_imm(
-                &img,
-                r.min.x as u32,
-                r.min.y as u32,
-                r.width() as u32,
-                r.height() as u32,
-            )
-            .to_image();
+            let r = win.expand(8.0).intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(img.width() as f32, img.height() as f32)));
+            let crop = image::imageops::crop_imm(&img, r.min.x as u32, r.min.y as u32, r.width() as u32, r.height() as u32).to_image();
             let what = if cutter { "cutter" } else { "holder" };
-            crop.save(out.join(format!("tool-shape-{what}-{theme}.png")))
-                .expect("save image");
+            crop.save(out.join(format!("tool-shape-{what}-{theme}.png"))).expect("save image");
         }
         let mut h = shell_harness();
-        theme_set(
-            &mut h.state_mut().state.session_prefs,
-            &ThemeRef::Named(theme.to_owned()),
-        );
+        theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
         h.run_steps(3);
-        h.state_mut().state.refuse(
-            crate::state::ErrorScope::Tool,
-            "tool not updated: an example refusal".to_owned(),
-        );
+        h.state_mut().state.refuse(crate::state::ErrorScope::Tool, "tool not updated: an example refusal".to_owned());
         crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
         h.run_steps(3);
         h.get_by_label("Profile").click();
         h.run_steps(4);
-        h.render()
-            .expect("render")
-            .save(out.join(format!("tool-shape-refusal-1280x720-{theme}.png")))
-            .expect("save image");
+        h.render().expect("render").save(out.join(format!("tool-shape-refusal-1280x720-{theme}.png"))).expect("save image");
     }
 }

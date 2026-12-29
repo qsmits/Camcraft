@@ -11,19 +11,14 @@ use camcraft_motion::cl::text;
 use std::process::{Command, Output};
 
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_camcraft-motion"))
-        .args(args)
-        .output()
-        .expect("spawn")
+    Command::new(env!("CARGO_BIN_EXE_camcraft-motion")).args(args).output().expect("spawn")
 }
 
 #[test]
 fn motion_bin_faces_a_rectangle() {
     let f = std::env::temp_dir().join(format!("cc-motion-{}-face.cl", std::process::id()));
     let fs = f.to_string_lossy().into_owned();
-    let o = run(&[
-        "face", "-o", &fs, "0", "0", "40", "20", "10", "6", "-1", "5",
-    ]);
+    let o = run(&["face", "-o", &fs, "0", "0", "40", "20", "10", "6", "-1", "5"]);
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
     let src = std::fs::read_to_string(&f).expect("output written");
     assert!(src.starts_with("; HSMW-CL v1"), "{src}");
@@ -38,9 +33,7 @@ fn motion_bin_faces_a_rectangle() {
 
 #[test]
 fn motion_bin_refuses_bad_input() {
-    let unwritable = std::env::temp_dir()
-        .join("cc-motion-no-such-dir")
-        .join("out.cl");
+    let unwritable = std::env::temp_dir().join("cc-motion-no-such-dir").join("out.cl");
     let unwritable = unwritable.to_string_lossy().into_owned();
     for args in [
         &["face", "0", "0", "40", "20", "10", "0", "-1", "5"][..], // zero stepover
@@ -50,27 +43,12 @@ fn motion_bin_refuses_bad_input() {
         &["face", "0", "0", "40", "20", "10", "6", "inf", "5"],
         &["face", "0", "0"],
         &["pocket"],
-        &[
-            "face",
-            "-o",
-            &unwritable,
-            "0",
-            "0",
-            "40",
-            "20",
-            "10",
-            "6",
-            "-1",
-            "5",
-        ],
+        &["face", "-o", &unwritable, "0", "0", "40", "20", "10", "6", "-1", "5"],
         &[],
     ] {
         let o = run(args);
         let err = String::from_utf8_lossy(&o.stderr);
         assert_eq!(o.status.code(), Some(1), "{args:?}: {err}");
-        assert!(
-            err.contains("camcraft-motion: ") && !err.contains("panicked"),
-            "{args:?}: {err}"
-        );
+        assert!(err.contains("camcraft-motion: ") && !err.contains("panicked"), "{args:?}: {err}");
     }
 }

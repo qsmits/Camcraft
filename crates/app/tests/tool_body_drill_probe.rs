@@ -19,27 +19,20 @@ use flecs_ecs::prelude::World;
 use camcraft_app::commands::{AddTool, History, ImportModel, SetToolBody};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
+use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
 use camcraft_app::operation::probe_op::{stylus_cutter, stylus_hits, stylus_reach_hits};
 use camcraft_app::operation::{self, Height, OpParams, SrcRef};
-use camcraft_app::probing::{ProbeDir, ProbeMode, ProbeParams, probe_cycle};
+use camcraft_app::probing::{probe_cycle, ProbeDir, ProbeMode, ProbeParams};
 use camcraft_app::schema::Operation;
 use camcraft_app::spun::SpunPoint;
-use camcraft_app::tools::{Tool, catalog, probe_tool};
+use camcraft_app::tools::{catalog, probe_tool, Tool};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 use camcraft_tools::holder_profile::{HolderBand, HolderStack};
 
 fn boxes(b: &[([f64; 3], [f64; 3])]) -> Vec<Triangle> {
     b.iter()
-        .flat_map(|(lo, hi)| {
-            cube(
-                Point3::new(lo[0], lo[1], lo[2]),
-                Point3::new(hi[0], hi[1], hi[2]),
-            )
-            .facets
-            .to_vec()
-        })
+        .flat_map(|(lo, hi)| cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2])).facets.to_vec())
         .collect()
 }
 
@@ -50,14 +43,7 @@ fn pt(z: f64, r: f64) -> SpunPoint {
 /// A drawn stepped body from `z0` above the tip: an r `nose_r` nose to
 /// `step`, then an r `flange_r` flange to `top`.
 fn stepped(z0: f64, nose_r: f64, step: f64, flange_r: f64, top: f64) -> Vec<SpunPoint> {
-    vec![
-        pt(z0, 0.0),
-        pt(z0, nose_r),
-        pt(step, nose_r),
-        pt(step, flange_r),
-        pt(top, flange_r),
-        pt(top, 0.0),
-    ]
+    vec![pt(z0, 0.0), pt(z0, nose_r), pt(step, nose_r), pt(step, flange_r), pt(top, flange_r), pt(top, 0.0)]
 }
 
 fn op(tool: &str, src: &str, params: OpParams) -> Operation {
@@ -70,31 +56,19 @@ fn op(tool: &str, src: &str, params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     }
 }
 
 /// `tool` filed as `name` beside `part` (no stock), with `body` drawn on
 /// it when given.
-fn setup(
-    name: &str,
-    tool: Tool,
-    part: Vec<Triangle>,
-    body: Option<Vec<SpunPoint>>,
-) -> (World, History) {
+fn setup(name: &str, tool: Tool, part: Vec<Triangle>, body: Option<Vec<SpunPoint>>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(part)),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(part)));
     if let Some(points) = body {
-        h.execute(
-            &world,
-            SetToolBody::spun(&world, name, Some(points)).expect("a sane drawn body"),
-        );
+        h.execute(&world, SetToolBody::spun(&world, name, Some(points)).expect("a sane drawn body"));
     }
     (world, h)
 }
@@ -103,35 +77,18 @@ fn setup(
 
 /// DR-0400 on 2 mm of shank: its Ø44 holder's face 14 above the tip.
 fn drill() -> Tool {
-    let base = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "DR-0400")
-        .map(|(_, t)| t)
-        .expect("catalog DR-0400");
-    Tool {
-        shank_len: 2.0,
-        ..base
-    }
+    let base = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog DR-0400");
+    Tool { shank_len: 2.0, ..base }
 }
 
 /// A 40 block (top z20) with a tower x 8..20 standing to z40 beside the
 /// hole at the origin; the hole 10 deep, inside the 12 mm flute.
 fn drill_part() -> Vec<Triangle> {
-    boxes(&[
-        ([-20.0, -20.0, 0.0], [20.0, 20.0, 20.0]),
-        ([8.0, -20.0, 20.0], [20.0, 20.0, 40.0]),
-    ])
+    boxes(&[([-20.0, -20.0, 0.0], [20.0, 20.0, 20.0]), ([8.0, -20.0, 20.0], [20.0, 20.0, 40.0])])
 }
 
 fn drill_op() -> Operation {
-    let hole = Hole {
-        xy: Point2::new(0.0, 0.0),
-        radius: 2.0,
-        entry_z: 20.0,
-        floor_z: 10.0,
-        through: false,
-        stepped: false,
-    };
+    let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 2.0, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false };
     op(
         "DR-0400",
         "part",
@@ -149,50 +106,32 @@ fn drill_op() -> Operation {
             plunge_feed: 80.0,
             holes: vec![hole],
             cross: vec![],
-            picks: Default::default(),
-            deep_peck: None,
+            picks: Default::default(), deep_peck: None,
         },
     )
 }
 
 fn drill_with(body: Option<Vec<SpunPoint>>) -> Result<(), String> {
     let (world, _h) = setup("DR-0400", drill(), drill_part(), body);
-    operation::generate(&world, &drill_op(), "")
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    operation::generate(&world, &drill_op(), "").map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[test]
 fn a_drawn_stepped_body_on_a_drill_is_judged_by_its_bands_not_the_enclosing_cylinder() {
     // No body: the Ø44 holder's face (z24) under the tower's top (z40).
-    let e = drill_with(None)
-        .err()
-        .unwrap_or_else(|| panic!("the holder sank beside the tower"));
-    assert!(
-        e.contains("DR-0400's holder (dia. 44.000, 14.000 mm above the tip) sinks to Z 24.000"),
-        "{e}"
-    );
+    let e = drill_with(None).err().unwrap_or_else(|| panic!("the holder sank beside the tower"));
+    assert!(e.contains("DR-0400's holder (dia. 44.000, 14.000 mm above the tip) sinks to Z 24.000"), "{e}");
     // An r6 nose 14..44 (face z24 - the tower stands at x8, the block's
     // top at z20) and an r22 flange from 44 (face z54, above the tower):
     // it drills. The enclosing cylinder (r22 from 14) refused it.
     let r = drill_with(Some(stepped(14.0, 6.0, 44.0, 22.0, 49.0)));
-    assert!(
-        r.is_ok(),
-        "the nose clears, the flange stands above the tower: {:?}",
-        r.err()
-    );
+    assert!(r.is_ok(), "the nose clears, the flange stands above the tower: {:?}", r.err());
     // The flange from 28 (face z38, under the tower's top): refused,
     // naming the band, without the enclosure words.
     let e = drill_with(Some(stepped(14.0, 6.0, 28.0, 22.0, 49.0))).err();
     let e = e.unwrap_or_else(|| panic!("the low flange sank beside the tower"));
-    assert!(
-        e.contains("DR-0400's body band (dia. 44.000,") && e.contains("sinks to Z"),
-        "{e}"
-    );
-    assert!(
-        !e.contains("enclosing"),
-        "the bands were read, not the enclosing cylinder: {e}"
-    );
+    assert!(e.contains("DR-0400's body band (dia. 44.000,") && e.contains("sinks to Z"), "{e}");
+    assert!(!e.contains("enclosing"), "the bands were read, not the enclosing cylinder: {e}");
 }
 
 // ---- the touch probe's stylus reach ---------------------------------
@@ -200,10 +139,7 @@ fn a_drawn_stepped_body_on_a_drill_is_judged_by_its_bands_not_the_enclosing_cyli
 /// A 40 block (top z10) touched on its -X face 3 under the top, and a
 /// tower x -40..-25 behind the approach standing to `tower_top`.
 fn probe_part(tower_top: f64) -> Vec<Triangle> {
-    boxes(&[
-        ([0.0, 0.0, 0.0], [40.0, 40.0, 10.0]),
-        ([-40.0, 0.0, 0.0], [-25.0, 40.0, tower_top]),
-    ])
+    boxes(&[([0.0, 0.0, 0.0], [40.0, 40.0, 10.0]), ([-40.0, 0.0, 0.0], [-25.0, 40.0, tower_top])])
 }
 
 fn edge() -> ProbeParams {
@@ -230,24 +166,9 @@ fn edge() -> ProbeParams {
 /// Ø60 x 45 holder enclosing a stepped body over it: an r10 nose 70..100
 /// above the tip and an r30 flange 100..115.
 fn probe() -> (Tool, HolderStack) {
-    let t = Tool {
-        holder_d: 60.0,
-        holder_len: 45.0,
-        ..probe_tool(4.0, 30.0)
-    };
+    let t = Tool { holder_d: 60.0, holder_len: 45.0, ..probe_tool(4.0, 30.0) };
     let stack = HolderStack {
-        bands: vec![
-            HolderBand {
-                above: 70.0,
-                len: 30.0,
-                r: 10.0,
-            },
-            HolderBand {
-                above: 100.0,
-                len: 15.0,
-                r: 30.0,
-            },
-        ],
+        bands: vec![HolderBand { above: 70.0, len: 30.0, r: 10.0 }, HolderBand { above: 100.0, len: 15.0, r: 30.0 }],
         top: 115.0,
         neck: Vec::new(),
     };
@@ -266,26 +187,13 @@ fn a_stepped_body_over_the_stylus_is_judged_by_its_bands() {
     let (tool, stack) = probe();
     let c = stylus_cutter(&tool, Some(&stack));
     let bands: Vec<(f64, f64, f64)> = c.holder_bands();
-    assert_eq!(
-        bands,
-        vec![(30.0, 10.0, 40.0), (70.0, 10.0, 30.0), (100.0, 30.0, 15.0)],
-        "probe body, then the body's bands"
-    );
+    assert_eq!(bands, vec![(30.0, 10.0, 40.0), (70.0, 10.0, 30.0), (100.0, 30.0, 15.0)], "probe body, then the body's bands");
     // The tower (top z60) is met by the one enclosing band (r30 from 30
     // above the tip) on the approach; the r10 bands miss it and the
     // flange stands above it.
     let enclosed = reach(&tool, None, &probe_part(60.0));
-    assert!(
-        enclosed
-            .iter()
-            .any(|w| matches!(w, Warning::ShankHit { part: true, .. })),
-        "{enclosed:?}"
-    );
-    assert_eq!(
-        reach(&tool, Some(&stack), &probe_part(60.0)),
-        Vec::new(),
-        "the flange stands above the tower"
-    );
+    assert!(enclosed.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{enclosed:?}");
+    assert_eq!(reach(&tool, Some(&stack), &probe_part(60.0)), Vec::new(), "the flange stands above the tower");
 }
 
 #[test]
@@ -293,11 +201,7 @@ fn a_flange_over_the_stylus_that_meets_the_part_is_still_refused() {
     let (tool, stack) = probe();
     // A tower to z120: the flange (from 107 at the touch) meets it.
     let w = reach(&tool, Some(&stack), &probe_part(120.0));
-    assert!(
-        w.iter()
-            .any(|w| matches!(w, Warning::ShankHit { part: true, .. })),
-        "{w:?}"
-    );
+    assert!(w.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "{w:?}");
     assert!(w.iter().all(Warning::blocks_post), "{w:?}");
 }
 
@@ -305,36 +209,15 @@ fn a_flange_over_the_stylus_that_meets_the_part_is_still_refused() {
 fn a_probe_with_no_body_reads_its_one_band_unchanged() {
     let (tool, _) = probe();
     let plain = stylus_cutter(&tool, None);
-    assert_eq!(
-        (plain.holder_radius, plain.holder_len, plain.body),
-        (30.0, 85.0, None)
-    );
+    assert_eq!((plain.holder_radius, plain.holder_len, plain.body), (30.0, 85.0, None));
     // The record's own holder cylinder is no body.
-    assert_eq!(
-        stylus_cutter(&tool, Some(&HolderStack::cylinder(&tool.geom()))),
-        plain
-    );
+    assert_eq!(stylus_cutter(&tool, Some(&HolderStack::cylinder(&tool.geom()))), plain);
     // A stack that does not fit the stylus (wider than its enclosing
     // band) leaves the one band.
-    let wide = HolderStack {
-        bands: vec![HolderBand {
-            above: 70.0,
-            len: 45.0,
-            r: 40.0,
-        }],
-        top: 115.0,
-        neck: Vec::new(),
-    };
+    let wide = HolderStack { bands: vec![HolderBand { above: 70.0, len: 45.0, r: 40.0 }], top: 115.0, neck: Vec::new() };
     assert_eq!(stylus_cutter(&tool, Some(&wide)), plain);
     for top in [60.0, 120.0] {
-        assert_eq!(
-            reach(&tool, None, &probe_part(top)),
-            reach(
-                &tool,
-                Some(&HolderStack::cylinder(&tool.geom())),
-                &probe_part(top)
-            )
-        );
+        assert_eq!(reach(&tool, None, &probe_part(top)), reach(&tool, Some(&HolderStack::cylinder(&tool.geom())), &probe_part(top)));
     }
 }
 
@@ -369,17 +252,8 @@ fn a_drawn_body_on_a_probe_is_judged_by_its_bands_end_to_end() {
     let (world, _h) = setup("PRB", probe_tool(4.0, 30.0), probe_part(60.0), body());
     let (path, warns) = operation::generate(&world, &probe_op(), "").expect("a probe path");
     assert!(warns.is_empty(), "the bands clear the tower: {warns:?}");
-    assert!(
-        path.notes.iter().all(|n| !n.contains("enclosing")),
-        "no enclosure note: {:?}",
-        path.notes
-    );
+    assert!(path.notes.iter().all(|n| !n.contains("enclosing")), "no enclosure note: {:?}", path.notes);
     let (world, _h) = setup("PRB", probe_tool(4.0, 30.0), probe_part(120.0), body());
     let (_, warns) = operation::generate(&world, &probe_op(), "").expect("a probe path");
-    assert!(
-        warns
-            .iter()
-            .any(|w| matches!(w, Warning::ShankHit { part: true, .. })),
-        "the flange meets the tall tower: {warns:?}"
-    );
+    assert!(warns.iter().any(|w| matches!(w, Warning::ShankHit { part: true, .. })), "the flange meets the tall tower: {warns:?}");
 }

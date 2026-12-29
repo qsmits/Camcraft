@@ -10,7 +10,7 @@ use camcraft_pathkernel::guide::{
     Circle, Family, GuideChoice, GuidePlanner, Hand, HelixChoice, HelixPlanner, RingPlanner,
     RingRef, RingsChoice, RowPlanner, RowsChoice,
 };
-use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, Region, Selection, region};
+use camcraft_pathkernel::{region, Bounds, KernelRegion, Loop, MaterialSide, Region, Selection};
 
 #[test]
 fn row_ends_keep_the_tool_radius_from_a_straight_fixture_face() {
@@ -51,7 +51,7 @@ fn row_ends_keep_the_tool_radius_from_a_straight_fixture_face() {
 /// (the fixture grown by r) cuts a chord of sagitta `into` off the centre.
 fn hole_beside_a_fixture(into: f64) -> KernelRegion {
     let fixture = Region::new(vec![
-        Loop::new(rect(13.0 - into, -20.0, 40.0, 20.0)).unwrap(),
+        Loop::new(rect(13.0 - into, -20.0, 40.0, 20.0)).unwrap()
     ])
     .unwrap();
     let b = Bounds::new(None, fixture, 0.0, -5.0).unwrap();

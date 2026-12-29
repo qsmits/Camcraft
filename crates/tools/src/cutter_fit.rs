@@ -20,17 +20,7 @@ use crate::undercut::Undercut;
 #[must_use]
 pub fn same_shape(a: &Tool, b: &Tool) -> bool {
     // #3368: a taper's tip form and tip diameter draw its tip too.
-    let n = |t: &Tool| {
-        [
-            t.diameter,
-            t.corner_r,
-            t.tip_angle,
-            t.flute_len,
-            t.shank_d,
-            t.shank_len,
-            t.tip_diameter,
-        ]
-    };
+    let n = |t: &Tool| [t.diameter, t.corner_r, t.tip_angle, t.flute_len, t.shank_d, t.shank_len, t.tip_diameter];
     // #3369: a form mill's drawn outline is its cutter; a number edit
     // that keeps it keeps the drawn points.
     a.kind == b.kind && a.tip_form == b.tip_form && a.form == b.form && n(a) == n(b)
@@ -60,22 +50,10 @@ pub fn refit(old: &Tool, new: &Tool, points: &[SpunPoint]) -> Vec<SpunPoint> {
     let (sr0, sr1) = (old.shank_d.max(0.0) * 0.5, new.shank_d.max(0.0) * 0.5);
     let r1 = new.diameter.max(0.0) * 0.5;
     let wide_neck = new.kind == ToolKind::TSlot && Undercut::of(new).is_some();
-    let old_end = if wide_neck {
-        points.last().map_or(top0, |p| p.z)
-    } else {
-        top0 - AGREE
-    };
+    let old_end = if wide_neck { points.last().map_or(top0, |p| p.z) } else { top0 - AGREE };
     for p in above {
-        let z = if p.z >= old_end {
-            top1
-        } else {
-            p.z + (zc1 - zc0)
-        };
-        let r = if p.r > AGREE && (p.r - sr0).abs() <= AGREE {
-            sr1
-        } else {
-            p.r
-        };
+        let z = if p.z >= old_end { top1 } else { p.z + (zc1 - zc0) };
+        let r = if p.r > AGREE && (p.r - sr0).abs() <= AGREE { sr1 } else { p.r };
         let limit = if wide_neck && z >= top1 {
             sr1
         } else if wide_neck || z <= zc1 + AGREE {
@@ -122,10 +100,7 @@ impl core::fmt::Display for NeckError {
         match *self {
             Self::NoCutter => write!(f, "the tool's numbers draw no milling cutter to neck"),
             Self::Diameter { d, shank } => {
-                write!(
-                    f,
-                    "the neck is Ø {d:.3} mm - it must be above 0 and below the shank's Ø {shank:.3} mm"
-                )
+                write!(f, "the neck is Ø {d:.3} mm - it must be above 0 and below the shank's Ø {shank:.3} mm")
             }
             Self::Length { len, shank } => write!(
                 f,
@@ -147,21 +122,12 @@ pub fn necked(tool: &Tool, neck: Neck) -> Result<Vec<SpunPoint>, NeckError> {
     }
     let room = tool.shank_len.max(0.0);
     if !(neck.len.is_finite() && neck.len >= MIN_SEGMENT && neck.len <= room - MIN_SEGMENT) {
-        return Err(NeckError::Length {
-            len: neck.len,
-            shank: room,
-        });
+        return Err(NeckError::Length { len: neck.len, shank: room });
     }
     let mut out = tip_of(tool).ok_or(NeckError::NoCutter)?;
     let zc = tool.flute_len.max(0.0);
     let (zn, top, nr, sr) = (zc + neck.len, zc + room, neck.d * 0.5, shank * 0.5);
-    out.extend([
-        SpunPoint::line(zc, nr),
-        SpunPoint::line(zn, nr),
-        SpunPoint::line(zn, sr),
-        SpunPoint::line(top, sr),
-        SpunPoint::line(top, 0.0),
-    ]);
+    out.extend([SpunPoint::line(zc, nr), SpunPoint::line(zn, nr), SpunPoint::line(zn, sr), SpunPoint::line(top, sr), SpunPoint::line(top, 0.0)]);
     out.dedup_by(|b, a| (a.z - b.z).hypot(a.r - b.r) < MIN_SEGMENT);
     Ok(out)
 }
@@ -173,14 +139,9 @@ pub fn necked(tool: &Tool, neck: Neck) -> Result<Vec<SpunPoint>, NeckError> {
 pub fn neck_of(tool: &Tool, points: &[SpunPoint]) -> Option<Neck> {
     let zc = tool.flute_len.max(0.0);
     let p = points.iter().find(|p| p.z > zc + AGREE)?;
-    let neck = Neck {
-        d: 2.0 * p.r,
-        len: p.z - zc,
-    };
+    let neck = Neck { d: 2.0 * p.r, len: p.z - zc };
     let want = necked(tool, neck).ok()?;
-    let same = |a: &SpunPoint, b: &SpunPoint| {
-        (a.z - b.z).abs() <= AGREE && (a.r - b.r).abs() <= AGREE && (a.arc - b.arc).abs() <= AGREE
-    };
+    let same = |a: &SpunPoint, b: &SpunPoint| (a.z - b.z).abs() <= AGREE && (a.r - b.r).abs() <= AGREE && (a.arc - b.arc).abs() <= AGREE;
     (want.len() == points.len() && want.iter().zip(points).all(|(a, b)| same(a, b))).then_some(neck)
 }
 
@@ -190,9 +151,7 @@ pub fn neck_of(tool: &Tool, points: &[SpunPoint]) -> Option<Neck> {
 fn tip_of(tool: &Tool) -> Option<Vec<SpunPoint>> {
     let (zc, r) = (tool.flute_len.max(0.0), tool.diameter.max(0.0) * 0.5);
     let mut pts = parametric(tool);
-    let end = pts
-        .iter()
-        .position(|p| p.z >= zc - AGREE && (p.r - r).abs() <= AGREE)?;
+    let end = pts.iter().position(|p| p.z >= zc - AGREE && (p.r - r).abs() <= AGREE)?;
     pts.truncate(end + 1);
     Some(pts)
 }
@@ -204,18 +163,10 @@ fn tip_of(tool: &Tool) -> Option<Vec<SpunPoint>> {
 /// tip keeps).
 fn above_flutes<'a>(old: &Tool, points: &'a [SpunPoint]) -> Option<(&'a [SpunPoint], f64)> {
     let (zc, r) = (old.flute_len.max(0.0), old.diameter.max(0.0) * 0.5);
-    let cutoff = if old.kind == ToolKind::TSlot {
-        zc
-    } else {
-        zc + AGREE
-    };
+    let cutoff = if old.kind == ToolKind::TSlot { zc } else { zc + AGREE };
     let k = points.iter().rposition(|p| p.z <= cutoff)?;
     let p = points.get(k)?;
-    if (p.r - r).abs() > AGREE {
-        Some((points.get(k..)?, 0.0))
-    } else {
-        Some((points.get(k + 1..)?, p.arc))
-    }
+    if (p.r - r).abs() > AGREE { Some((points.get(k..)?, 0.0)) } else { Some((points.get(k + 1..)?, p.arc)) }
 }
 
 #[cfg(test)]

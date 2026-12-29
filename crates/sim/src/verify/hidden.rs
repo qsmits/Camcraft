@@ -84,11 +84,7 @@ fn inside_samples(region: &Region) -> Vec<Point2> {
                 .sum::<f64>()
         })
         .sum();
-    let step = if total.is_finite() && total / STEP > MAX_SAMPLES as f64 {
-        total / MAX_SAMPLES as f64
-    } else {
-        STEP
-    };
+    let step = if total.is_finite() && total / STEP > MAX_SAMPLES as f64 { total / MAX_SAMPLES as f64 } else { STEP };
     let mut out = Vec::new();
     for l in region.loops() {
         let p = l.points();
@@ -145,20 +141,12 @@ impl<'a> Rest<'_, 'a> {
                 (shade.difference(&sec).ok()?, over)
             };
             let samples = inside_samples(&region);
-            Some(Rc::new(Hidden {
-                bounds: region.bounds(),
-                over,
-                region,
-                samples,
-            }))
+            Some(Rc::new(Hidden { bounds: region.bounds(), over, region, samples }))
         });
         if fresh.is_none() && cx.model.is_some() {
             self.note_failed(at, h);
         }
-        self.hidden_cache
-            .borrow_mut()
-            .entry(key)
-            .or_insert_with(|| fresh.clone());
+        self.hidden_cache.borrow_mut().entry(key).or_insert_with(|| fresh.clone());
         fresh
     }
 
@@ -174,22 +162,12 @@ impl<'a> Rest<'_, 'a> {
         let top = h + cx.z_tol;
         // Candidates walk deepest first, so the planes at or below h are
         // a prefix of the walk.
-        !self
-            .near(q, 0)
-            .take_while(|c| c.2 <= top)
-            .any(|c| c.3 < upto && self.clears(c, q))
+        !self.near(q, 0).take_while(|c| c.2 <= top).any(|c| c.3 < upto && self.clears(c, q))
     }
 
     /// The plane's hidden stock when it can stand within `reach` of the
     /// box [lo, hi]: `Err(())` fails closed, `Ok(None)` is nothing there.
-    fn hidden_near(
-        &self,
-        h: f64,
-        lo: Point2,
-        hi: Point2,
-        reach: f64,
-        at: usize,
-    ) -> Result<Option<Rc<Hidden>>, ()> {
+    fn hidden_near(&self, h: f64, lo: Point2, hi: Point2, reach: f64, at: usize) -> Result<Option<Rc<Hidden>>, ()> {
         let cx = self.cx();
         if cx.model.is_none() || !h.is_finite() || h >= cx.stock_top_z {
             return Ok(None);
@@ -197,10 +175,7 @@ impl<'a> Rest<'_, 'a> {
         let hid = self.hidden_at(h, at).ok_or(())?;
         match hid.bounds {
             Some((b0, b1))
-                if b0.x <= hi.x + reach
-                    && b1.x >= lo.x - reach
-                    && b0.y <= hi.y + reach
-                    && b1.y >= lo.y - reach =>
+                if b0.x <= hi.x + reach && b1.x >= lo.x - reach && b0.y <= hi.y + reach && b1.y >= lo.y - reach =>
             {
                 Ok(Some(hid))
             }
@@ -225,12 +200,7 @@ impl<'a> Rest<'_, 'a> {
         cut: (usize, Option<&[Cut]>),
     ) -> bool {
         let (upto, partial) = cut;
-        if !(r_out > 0.0
-            && pc.x.is_finite()
-            && pc.y.is_finite()
-            && tip.x.is_finite()
-            && tip.y.is_finite())
-        {
+        if !(r_out > 0.0 && pc.x.is_finite() && pc.y.is_finite() && tip.x.is_finite() && tip.y.is_finite()) {
             return false;
         }
         let upright = pc == tip;
@@ -265,8 +235,7 @@ impl<'a> Rest<'_, 'a> {
             .any(|q| {
                 self.uncut(&hid, q, h, upto)
                     && !partial.is_some_and(|cuts| {
-                        cuts.iter()
-                            .any(|c| c.2 <= h + self.cx().z_tol && self.clears(c, q))
+                        cuts.iter().any(|c| c.2 <= h + self.cx().z_tol && self.clears(c, q))
                     })
             })
     }
@@ -321,32 +290,17 @@ impl<'a> Rest<'_, 'a> {
         };
         let in_box = |q: &Point2| q.x >= lo.x && q.x <= hi.x && q.y >= lo.y && q.y <= hi.y;
         let covers = |q: &Point2| heights(*q, &mut |_, _| true);
-        let asked: Vec<Point2> = probes()
-            .into_iter()
-            .chain(hid.samples.iter().copied().filter(in_box))
-            .collect();
-        if near(hid.bounds).is_some()
-            && asked
-                .iter()
-                .filter(|q| covers(q))
-                .any(|q| self.uncut(&hid, *q, h, upto))
-        {
+        let asked: Vec<Point2> = probes().into_iter().chain(hid.samples.iter().copied().filter(in_box)).collect();
+        if near(hid.bounds).is_some() && asked.iter().filter(|q| covers(q)).any(|q| self.uncut(&hid, *q, h, upto)) {
             return true;
         }
-        let (c0, c1) = (
-            Point2::new(lo.x.max(o0.x), lo.y.max(o0.y)),
-            Point2::new(hi.x.min(o1.x), hi.y.min(o1.y)),
-        );
+        let (c0, c1) = (Point2::new(lo.x.max(o0.x), lo.y.max(o0.y)), Point2::new(hi.x.min(o1.x), hi.y.min(o1.y)));
         let shaded = |q: &Point2| q.x >= c0.x && q.x <= c1.x && q.y >= c0.y && q.y <= c1.y;
-        asked
-            .into_iter()
-            .filter(shaded)
-            .chain(lattice(c0, c1))
-            .any(|q| match self.hidden_column(columns, q, upto) {
-                Ok(None) => false,
-                Ok(Some(col)) => heights(q, &mut |a, b| col.hidden_in(a, b)),
-                Err(()) => covers(&q),
-            })
+        asked.into_iter().filter(shaded).chain(lattice(c0, c1)).any(|q| match self.hidden_column(columns, q, upto) {
+            Ok(None) => false,
+            Ok(Some(col)) => heights(q, &mut |a, b| col.hidden_in(a, b)),
+            Err(()) => covers(&q),
+        })
     }
 
     /// Law (d) backstop: uncut hidden stock inside the tool disc of
@@ -366,11 +320,7 @@ impl<'a> Rest<'_, 'a> {
         if !len.is_finite() {
             return true; // the NonFinite law names it; never a silent pass
         }
-        let (nx, ny) = if len > 0.0 {
-            (-dy / len, dx / len)
-        } else {
-            (0.0, 0.0)
-        };
+        let (nx, ny) = if len > 0.0 { (-dy / len, dx / len) } else { (0.0, 0.0) };
         let n = ((len / STEP).ceil() as usize).clamp(1, 4096);
         let w2 = (w + 1e-9) * (w + 1e-9);
         let lines = (0..=n).flat_map(|k| {
@@ -379,12 +329,7 @@ impl<'a> Rest<'_, 'a> {
             [0.0, 0.5, 1.0, -0.5, -1.0].map(|s| Point2::new(c.x + s * w * nx, c.y + s * w * ny))
         });
         lines
-            .chain(
-                hid.samples
-                    .iter()
-                    .copied()
-                    .filter(|q| dist2_seg(*q, a, b) <= w2),
-            )
+            .chain(hid.samples.iter().copied().filter(|q| dist2_seg(*q, a, b) <= w2))
             .any(|q| self.uncut(&hid, q, h, upto))
     }
 }
@@ -394,28 +339,13 @@ impl<'a> Rest<'_, 'a> {
 /// it, so a box thinner than the pitch is still read.
 fn lattice(lo: Point2, hi: Point2) -> impl Iterator<Item = Point2> {
     let (w, d) = ((hi.x - lo.x).max(0.0), (hi.y - lo.y).max(0.0));
-    let fits =
-        |step: f64| ((w / step).ceil() + 1.0) * ((d / step).ceil() + 1.0) <= MAX_LATTICE as f64;
+    let fits = |step: f64| ((w / step).ceil() + 1.0) * ((d / step).ceil() + 1.0) <= MAX_LATTICE as f64;
     let mut step = STEP;
     while step.is_finite() && !fits(step) {
         step *= 1.5;
     }
-    let count = |len: f64| {
-        if step.is_finite() {
-            ((len / step).ceil() as usize).min(MAX_LATTICE)
-        } else {
-            0
-        }
-    };
+    let count = |len: f64| if step.is_finite() { ((len / step).ceil() as usize).min(MAX_LATTICE) } else { 0 };
     let (nx, ny) = (count(w), count(d));
-    let at = |a: f64, len: f64, k: usize, n: usize| {
-        if n == 0 {
-            a
-        } else {
-            a + len * k as f64 / n as f64
-        }
-    };
-    (0..=ny).flat_map(move |j| {
-        (0..=nx).map(move |i| Point2::new(at(lo.x, w, i, nx), at(lo.y, d, j, ny)))
-    })
+    let at = |a: f64, len: f64, k: usize, n: usize| if n == 0 { a } else { a + len * k as f64 / n as f64 };
+    (0..=ny).flat_map(move |j| (0..=nx).map(move |i| Point2::new(at(lo.x, w, i, nx), at(lo.y, d, j, ny))))
 }

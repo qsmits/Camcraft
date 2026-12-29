@@ -20,7 +20,9 @@ use crate::schema::RibbonPins;
 #[must_use]
 pub fn pinned_of(world: &World) -> Vec<usize> {
     world
-        .try_get::<&RibbonPins>(|p| p.0.iter().copied().filter(|i| *i < KIND_COUNT).collect())
+        .try_get::<&RibbonPins>(|p| {
+            p.0.iter().copied().filter(|i| *i < KIND_COUNT).collect()
+        })
         .unwrap_or_default()
 }
 

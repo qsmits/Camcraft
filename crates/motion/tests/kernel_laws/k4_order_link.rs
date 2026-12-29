@@ -13,22 +13,16 @@
 use super::common::law_measure::{Readings, measure};
 use super::fixture::{R, STEP, TOP, Z, parts, planned_deg, spec_round, stock};
 use camcraft_motion::cl::{MoveKind, PathBuilder, Toolpath};
-use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::Point3;
+use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::kernel_emit::{EmitFeeds, EmitHeights, Emitted, emit_plan};
-use camcraft_pathkernel::entry::{
-    ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights,
-};
+use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryPlanner, EntryStage, Heights};
 use camcraft_pathkernel::guide::{GuideChoice, GuidePlanner, RingPlanner, RingRef, RingsChoice};
 use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, LinkTally};
-use camcraft_pathkernel::load::{
-    Controlled, LINK_FULL_WIDTH, LinkLoad, LoadControl, LoadPlanner, LoadStage, StockRead,
-};
+use camcraft_pathkernel::load::{Controlled, LINK_FULL_WIDTH, LinkLoad, LoadControl, LoadPlanner, LoadStage, StockRead};
 use camcraft_pathkernel::order::{Direction, OrderChoice, OrderPlanner, OrderStage, StartSide};
 use camcraft_pathkernel::plan::{Cut, Plan, Step};
-use camcraft_pathkernel::{
-    Bounds, KernelRegion, MaterialSide, Selection, ToolShape, Verdict, WorkPlane, region,
-};
+use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, Selection, ToolShape, Verdict, WorkPlane, region};
 
 /// The clearance height of the converted path (setup Z).
 pub const CLEARANCE: f64 = 10.0;
@@ -56,15 +50,7 @@ pub fn kernel_region(part: &Region) -> KernelRegion {
     let sel = Selection::face(part.loops()[0].points().to_vec(), vec![]).unwrap();
     let bounds = Bounds::new(Some(stock()), Region::empty(), TOP, Z).unwrap();
     let tool = ToolShape::disc(R, 0.0, true, 30.0).unwrap();
-    region(
-        &sel,
-        MaterialSide::Outside,
-        &bounds,
-        WorkPlane::setup_xy(Z).unwrap(),
-        tool,
-        0.0,
-    )
-    .unwrap()
+    region(&sel, MaterialSide::Outside, &bounds, WorkPlane::setup_xy(Z).unwrap(), tool, 0.0).unwrap()
 }
 
 /// The kernel plan of the material round `part` from `side` at the one
@@ -77,49 +63,20 @@ pub fn kernel_plan(part: &Region, side: StartSide) -> (Plan, LinkTally) {
 
 /// [`kernel_plan`] with the load stage `load` between order and link; the
 /// load verdict goes with it.
-pub fn kernel_plan_with(
-    part: &Region,
-    side: StartSide,
-    load: Load,
-) -> (Plan, LinkTally, Option<Verdict<Controlled>>) {
+pub fn kernel_plan_with(part: &Region, side: StartSide, load: Load) -> (Plan, LinkTally, Option<Verdict<Controlled>>) {
     let r = kernel_region(part);
     let g = GuideChoice::Rings(RingsChoice::new(RingRef::Part, 0.0, STEP, None, None).unwrap());
-    let set = RingPlanner
-        .guide(&r, &g, 1e-3)
-        .unwrap()
-        .out()
-        .unwrap()
-        .clone();
-    let oc = OrderChoice {
-        start: side,
-        direction: Direction::Climb,
-    };
-    let ordered = OrderStage
-        .order(set, &r, &oc, None)
-        .unwrap()
-        .out()
-        .unwrap()
-        .clone();
-    let controlled =
-        load.map(|(stage, lc, reader)| stage.control(ordered.clone(), &r, reader, &lc, R).unwrap());
-    let curves = controlled
-        .as_ref()
-        .and_then(Verdict::out)
-        .map_or(ordered.curves(), |c| c.set().curves());
-    let cuts: Vec<Cut> = curves
-        .iter()
-        .map(|c| Cut::new(c.clone(), None).unwrap())
-        .collect();
+    let set = RingPlanner.guide(&r, &g, 1e-3).unwrap().out().unwrap().clone();
+    let oc = OrderChoice { start: side, direction: Direction::Climb };
+    let ordered = OrderStage.order(set, &r, &oc, None).unwrap().out().unwrap().clone();
+    let controlled = load.map(|(stage, lc, reader)| stage.control(ordered.clone(), &r, reader, &lc, R).unwrap());
+    let curves = controlled.as_ref().and_then(Verdict::out).map_or(ordered.curves(), |c| c.set().curves());
+    let cuts: Vec<Cut> = curves.iter().map(|c| Cut::new(c.clone(), None).unwrap()).collect();
     // The heights of the entry stage are along the plane normal above the level.
     // Chords within the fit tolerance 0.005 (design 4.6): the converter
     // writes the exact helix arcs only where the proved chords run within
     // it (#7438, `kernel_emit::entry_arcs`).
-    let stage = EntryStage::new(
-        Heights::new(TOP - Z, 1.0, CLEARANCE - Z).unwrap(),
-        ArcChoice::new(R, 90.0).unwrap(),
-        0.005,
-    )
-    .unwrap();
+    let stage = EntryStage::new(Heights::new(TOP - Z, 1.0, CLEARANCE - Z).unwrap(), ArcChoice::new(R, 90.0).unwrap(), 0.005).unwrap();
     let choice = EntryChoice::new(EntryKind::Helix, 1.0, vec![]).unwrap();
     let cleared = Region::empty();
     let mut tally = LinkTally::default();
@@ -130,14 +87,7 @@ pub fn kernel_plan_with(
             None => true,
             Some(j) => {
                 let level = Level::new(&cuts[..i], &cuts[i..]).with_links(&paths);
-                let hop = LinkStage.link(
-                    &cuts[j],
-                    cut,
-                    &r,
-                    level,
-                    LinkPolicy::StayWhereProved,
-                    &mut tally,
-                );
+                let hop = LinkStage.link(&cuts[j], cut, &r, level, LinkPolicy::StayWhereProved, &mut tally);
                 if let Hop::Stay(path) = &hop {
                     paths.push(path.points());
                 }
@@ -170,34 +120,20 @@ pub fn convert(plan: &Plan) -> Emitted {
 /// (#4272): the load stage reads the links of the plan at the limit of the
 /// ring step (STEP over the tool diameter), and each of its notes is a
 /// path note.
-fn kernel_path(
-    part: &Region,
-    side: StartSide,
-) -> (Toolpath, LinkTally, LinkLoad, Vec<(Point2, f64)>) {
+fn kernel_path(part: &Region, side: StartSide) -> (Toolpath, LinkTally, LinkLoad, Vec<(Point2, f64)>) {
     let (plan, tally, _) = kernel_plan_with(part, side, None);
     // #4895 a1: the disc that the tool sweeps on the flat circle of each
     // exact helix entry (its centre, the helix radius plus the tool radius).
     let flats = plan
         .steps()
         .iter()
-        .filter_map(|s| {
-            if let Step::Entry(e) = s {
-                e.arcs().last().map(|a| (a.centre(), a.radius() + R))
-            } else {
-                None
-            }
-        })
+        .filter_map(|s| if let Step::Entry(e) = s { e.arcs().last().map(|a| (a.centre(), a.radius() + R)) } else { None })
         .collect();
     let mut path = path_of(&plan, &tally);
     let stage = LoadStage::new(STEP / (2.0 * R)).unwrap();
-    let read = stage
-        .read_links(&plan, &kernel_region(part), &Left(stock(), part.clone()), R)
-        .unwrap();
-    let Verdict::Done { out, notes, .. } = read else {
-        panic!("the link read is done")
-    };
-    path.notes
-        .extend(notes.iter().map(|n| n.text().to_string()));
+    let read = stage.read_links(&plan, &kernel_region(part), &Left(stock(), part.clone()), R).unwrap();
+    let Verdict::Done { out, notes, .. } = read else { panic!("the link read is done") };
+    path.notes.extend(notes.iter().map(|n| n.text().to_string()));
     (path, tally, out, flats)
 }
 
@@ -206,33 +142,13 @@ fn kernel_path(
 /// of the stage verdicts.
 fn path_of(plan: &Plan, tally: &LinkTally) -> Toolpath {
     let out = convert(plan);
-    let cuts = plan
-        .steps()
-        .iter()
-        .filter(|s| matches!(s, Step::Cut(_)))
-        .count();
+    let cuts = plan.steps().iter().filter(|s| matches!(s, Step::Cut(_))).count();
     assert_eq!(out.cut_moves.len(), cuts, "the converter emits each cut");
-    assert_eq!(
-        out.lifts,
-        tally.lifts() as usize,
-        "the converter emits each lift"
-    );
+    assert_eq!(out.lifts, tally.lifts() as usize, "the converter emits each lift");
     let count = |f: fn(&Step) -> bool| plan.steps().iter().filter(|s| f(s)).count();
-    assert_eq!(
-        out.entries,
-        count(|s| matches!(s, Step::Entry(_))),
-        "the converter emits each entry"
-    );
-    assert_eq!(
-        out.stays,
-        count(|s| matches!(s, Step::Link(Hop::Stay(_)))),
-        "the converter emits each stay-down link"
-    );
-    assert_eq!(
-        out.exits,
-        count(|s| matches!(s, Step::Exit(_))),
-        "the converter emits each exit"
-    );
+    assert_eq!(out.entries, count(|s| matches!(s, Step::Entry(_))), "the converter emits each entry");
+    assert_eq!(out.stays, count(|s| matches!(s, Step::Link(Hop::Stay(_)))), "the converter emits each stay-down link");
+    assert_eq!(out.exits, count(|s| matches!(s, Step::Exit(_))), "the converter emits each exit");
     out.path
 }
 
@@ -245,11 +161,7 @@ const RETRACT: f64 = 2.0;
 /// a rapid up at the end, and one link note for each lift reason. The load
 /// readings of `k3_load` (#4026) measure the cuts that the load stage
 /// gives, so the leads of the entry stage do not go into them.
-pub fn cuts_path_with(
-    part: &Region,
-    side: StartSide,
-    load: Load,
-) -> (Toolpath, LinkTally, Option<Verdict<Controlled>>) {
+pub fn cuts_path_with(part: &Region, side: StartSide, load: Load) -> (Toolpath, LinkTally, Option<Verdict<Controlled>>) {
     let (path, _, tally, controlled) = cuts_path_and_plan_with(part, side, load);
     (path, tally, controlled)
 }
@@ -257,11 +169,7 @@ pub fn cuts_path_with(
 /// [`cuts_path_with`] with the plan it converts (#4260): the caller reads
 /// the links of the same plan with `LoadStage::read_links`, and the plan
 /// is built once for both.
-pub fn cuts_path_and_plan_with(
-    part: &Region,
-    side: StartSide,
-    load: Load,
-) -> (Toolpath, Plan, LinkTally, Option<Verdict<Controlled>>) {
+pub fn cuts_path_and_plan_with(part: &Region, side: StartSide, load: Load) -> (Toolpath, Plan, LinkTally, Option<Verdict<Controlled>>) {
     let (plan, tally, controlled) = kernel_plan_with(part, side, load);
     let path = cuts_path(&plan, &tally, &controlled);
     (path, plan, tally, controlled)
@@ -285,16 +193,8 @@ fn cuts_path(plan: &Plan, tally: &LinkTally, controlled: &Option<Verdict<Control
                 if std::mem::take(&mut entered) {
                     let at = b.at();
                     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, RETRACT), None);
-                    b.push(
-                        MoveKind::Rapid,
-                        Point3::new(pts[0].x, pts[0].y, RETRACT),
-                        None,
-                    );
-                    b.push(
-                        MoveKind::Plunge,
-                        Point3::new(pts[0].x, pts[0].y, Z),
-                        Some(1000.0),
-                    );
+                    b.push(MoveKind::Rapid, Point3::new(pts[0].x, pts[0].y, RETRACT), None);
+                    b.push(MoveKind::Plunge, Point3::new(pts[0].x, pts[0].y, Z), Some(1000.0));
                 }
                 for q in &pts[1..] {
                     feed(&mut b, *q);
@@ -314,8 +214,7 @@ fn cuts_path(plan: &Plan, tally: &LinkTally, controlled: &Option<Verdict<Control
         path.notes.push(format!("link: the tool lifted to the retract plane {n} time(s) instead of the keep-down link - {why}"));
     }
     if let Some(Verdict::Done { notes, .. }) = controlled {
-        path.notes
-            .extend(notes.iter().map(|n| n.text().to_string()));
+        path.notes.extend(notes.iter().map(|n| n.text().to_string()));
     }
     path
 }
@@ -385,78 +284,38 @@ const FULL_WIDTH: [(&str, &str, usize, usize); 4] = [
 fn kernel_order_and_link_round_the_disc_and_the_dog_bone() {
     let (mut got, mut crossed, mut full) = (Vec::new(), Vec::new(), Vec::new());
     for (pname, part) in parts() {
-        for (sname, side) in [
-            ("Inside", StartSide::Inside),
-            ("Outside", StartSide::Outside),
-        ] {
+        for (sname, side) in [("Inside", StartSide::Inside), ("Outside", StartSide::Outside)] {
             let (path, tally, links, flats) = kernel_path(&part, side);
             let r: Readings = measure(&path, &spec_round(&part, planned_deg(STEP, R))).unwrap();
             eprintln!("{pname} {sname}: {}", r.row());
-            eprintln!(
-                "  lift reasons {:?} at {:?}",
-                tally.by_reason(),
-                r.lifts.places
-            );
+            eprintln!("  lift reasons {:?} at {:?}", tally.by_reason(), r.lifts.places);
             eprintln!("  full-width feeds at {:?}", r.full_width.places);
-            eprintln!(
-                "  crossings {} at {:?}",
-                r.crossings.count, r.crossings.places
-            );
-            assert_eq!(
-                r.named_lifts, r.lifts.count,
-                "{pname} {sname}: each lift has a named reason"
-            );
-            assert_eq!(
-                r.lifts.count,
-                tally.lifts() as usize,
-                "{pname} {sname}: the tally counts each lift"
-            );
+            eprintln!("  crossings {} at {:?}", r.crossings.count, r.crossings.places);
+            assert_eq!(r.named_lifts, r.lifts.count, "{pname} {sname}: each lift has a named reason");
+            assert_eq!(r.lifts.count, tally.lifts() as usize, "{pname} {sname}: the tally counts each lift");
             got.push((pname, sname, r.lifts.count));
             crossed.push((pname, sname, r.crossings.count));
             // Each full-width feed is a place that the plan names: a
             // full-width place of a stay-down link within one tool radius,
             // said on the status line with its reason.
             let named: Vec<Point2> = links.full_width().map(|o| o.at()).collect();
-            eprintln!(
-                "  full-width link places named by the plan at {named:?}; notes {:?}",
-                path.notes
-            );
+            eprintln!("  full-width link places named by the plan at {named:?}; notes {:?}", path.notes);
             // #4895 a1: the flat circle of an exact helix entry cuts the
             // floor under the last helix turn (at most a half pitch deep) at
             // full width; it is an entry move, not a link.
-            let in_flat = |q: &Point2| {
-                flats
-                    .iter()
-                    .any(|(c, reach)| (c.x - q.x).hypot(c.y - q.y) <= reach + 1e-6)
-            };
+            let in_flat = |q: &Point2| flats.iter().any(|(c, reach)| (c.x - q.x).hypot(c.y - q.y) <= reach + 1e-6);
             for q in &r.full_width.places {
                 assert!(
                     in_flat(q) || named.iter().any(|o| (o.x - q.x).hypot(o.y - q.y) <= R),
                     "{pname} {sname}: the full-width feed at {q:?} is not named by the plan"
                 );
             }
-            let said = path
-                .notes
-                .iter()
-                .filter(|n| n.contains(LINK_FULL_WIDTH))
-                .count();
-            assert_eq!(
-                said,
-                usize::from(!named.is_empty()),
-                "{pname} {sname}: the full-width link places are said on the status line"
-            );
+            let said = path.notes.iter().filter(|n| n.contains(LINK_FULL_WIDTH)).count();
+            assert_eq!(said, usize::from(!named.is_empty()), "{pname} {sname}: the full-width link places are said on the status line");
             full.push((pname, sname, r.full_width.count, named.len()));
         }
     }
     assert_eq!(got, LIFTS.to_vec(), "the lift counts of the kernel");
-    assert_eq!(
-        crossed,
-        CROSSINGS.to_vec(),
-        "the feed crossings of the converted plan"
-    );
-    assert_eq!(
-        full,
-        FULL_WIDTH.to_vec(),
-        "the full-width feeds and the full-width link places that the plan names"
-    );
+    assert_eq!(crossed, CROSSINGS.to_vec(), "the feed crossings of the converted plan");
+    assert_eq!(full, FULL_WIDTH.to_vec(), "the full-width feeds and the full-width link places that the plan names");
 }

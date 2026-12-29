@@ -27,11 +27,11 @@ use std::path::Path;
 
 use flecs_ecs::prelude::World;
 
-use crate::cl::Toolpath;
-use crate::cl::sheet_report::{SheetOp, SheetReport, SheetStock, pierce_count};
+use crate::cl::sheet_report::{pierce_count, SheetOp, SheetReport, SheetStock};
 use crate::cl::sheet_report_write;
+use crate::cl::Toolpath;
 use crate::model;
-use crate::operation::{OpParams, waterjet_recipe};
+use crate::operation::{waterjet_recipe, OpParams};
 use crate::schema::Operation;
 use crate::setup;
 
@@ -52,20 +52,8 @@ pub fn pierce_delay_of(params: &OpParams) -> f64 {
 /// generated, all numbers zero). `pierce_s` is the operation's stated
 /// delay; a plasma record's own pierce delay takes its place.
 #[must_use]
-pub fn op_row(
-    name: &str,
-    kind: &str,
-    tool: &str,
-    path: Option<&Toolpath>,
-    pierce_s: f64,
-) -> SheetOp {
-    let mut row = SheetOp {
-        name: name.to_owned(),
-        kind: kind.to_owned(),
-        tool: tool.to_owned(),
-        pierce_s,
-        ..SheetOp::default()
-    };
+pub fn op_row(name: &str, kind: &str, tool: &str, path: Option<&Toolpath>, pierce_s: f64) -> SheetOp {
+    let mut row = SheetOp { name: name.to_owned(), kind: kind.to_owned(), tool: tool.to_owned(), pierce_s, ..SheetOp::default() };
     let Some(path) = path else { return row };
     let (cut, rapid, cut_s, rapid_s) = crate::tool_list::tally(&path.moves, &path.cycles);
     row.generated = true;
@@ -73,12 +61,7 @@ pub fn op_row(
     row.cut_mm = cut;
     row.rapid_mm = rapid;
     row.motion_s = cut_s + rapid_s;
-    if let Some(d) = path
-        .plasma
-        .as_ref()
-        .and_then(|p| p.pierce_delay)
-        .filter(|d| d.is_finite() && *d >= 0.0)
-    {
+    if let Some(d) = path.plasma.as_ref().and_then(|p| p.pierce_delay).filter(|d| d.is_finite() && *d >= 0.0) {
         row.pierce_s = d;
     }
     row
@@ -94,34 +77,21 @@ pub fn for_setup(world: &World, setup_name: Option<&str>) -> SheetReport {
     let want = setup::rank(&order, effective.as_deref());
     let mut ops = Vec::new();
     for (name, e) in setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
-        if op.suppressed
-            || setup::rank(&order, op.setup.as_deref()) != want
-            || !op.params.kind().info().mounts_tool()
-        {
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        if op.suppressed || setup::rank(&order, op.setup.as_deref()) != want || !op.params.kind().info().mounts_tool() {
             continue;
         }
         ops.push(row_of(world, &name, &e, &op));
     }
-    SheetReport {
-        setup: effective.clone().unwrap_or_else(|| "Setup".to_owned()),
-        stock: stock_of(world, effective.as_deref()),
-        nest: None,
-        ops,
-    }
+    SheetReport { setup: effective.clone().unwrap_or_else(|| "Setup".to_owned()), stock: stock_of(world, effective.as_deref()), nest: None, ops }
 }
 
 fn row_of(world: &World, name: &str, e: &flecs_ecs::prelude::Entity, op: &Operation) -> SheetOp {
     let kind = op.params.kind().info().label;
     let delay = cut_delay(world, op);
-    let mut row = model::with_toolpath(world, e, |cache| {
-        op_row(name, kind, &op.tool, Some(&cache.path), delay)
-    })
-    .unwrap_or_else(|| op_row(name, kind, &op.tool, None, delay));
-    row.stale =
-        row.generated && crate::operation::status_of(world, e) == crate::operation::OpStatus::Stale;
+    let mut row = model::with_toolpath(world, e, |cache| op_row(name, kind, &op.tool, Some(&cache.path), delay))
+        .unwrap_or_else(|| op_row(name, kind, &op.tool, None, delay));
+    row.stale = row.generated && crate::operation::status_of(world, e) == crate::operation::OpStatus::Stale;
     row
 }
 
@@ -132,21 +102,9 @@ fn row_of(world: &World, name: &str, e: &flecs_ecs::prelude::Entity, op: &Operat
 fn cut_delay(world: &World, op: &Operation) -> f64 {
     model::find_by_name(world, &op.tool)
         .and_then(|t| model::tool_of(world, &t))
-        .and_then(|t| {
-            waterjet_recipe::in_use(
-                world,
-                op.setup.as_deref(),
-                &op.src,
-                &op.params,
-                &op.tool,
-                &t,
-            )
-        })
+        .and_then(|t| waterjet_recipe::in_use(world, op.setup.as_deref(), &op.src, &op.params, &op.tool, &t))
         .and_then(Result::ok)
-        .map_or_else(
-            || pierce_delay_of(&op.params),
-            |w| pierce_delay_of(&OpParams::WaterjetProfile(w)),
-        )
+        .map_or_else(|| pierce_delay_of(&op.params), |w| pierce_delay_of(&OpParams::WaterjetProfile(w)))
 }
 
 /// The sheet: the setup's sheet job record when it has one, else the
@@ -157,13 +115,7 @@ fn stock_of(world: &World, setup_name: Option<&str>) -> Option<SheetStock> {
     // #8143: the one reading of the material in force.
     let material = crate::stock_material::in_force(world, setup_name).map(|m| m.label().to_owned());
     if let Some(job) = setup_name.and_then(|s| crate::sheet_job::of(world, s)) {
-        return Some(SheetStock {
-            length: job.length,
-            width: job.width,
-            thickness: job.thickness,
-            material,
-            source: "sheet job",
-        });
+        return Some(SheetStock { length: job.length, width: job.width, thickness: job.thickness, material, source: "sheet job" });
     }
     let facets = model::world_facets(world, &stock?)?;
     let mut lo = [f64::INFINITY; 3];
@@ -177,13 +129,7 @@ fn stock_of(world: &World, setup_name: Option<&str>) -> Option<SheetStock> {
         }
     }
     let size = |i: usize| (hi[i] - lo[i]).max(0.0);
-    (0..3).all(|i| size(i).is_finite()).then(|| SheetStock {
-        length: size(0),
-        width: size(1),
-        thickness: size(2),
-        material,
-        source: "stock box",
-    })
+    (0..3).all(|i| size(i).is_finite()).then(|| SheetStock { length: size(0), width: size(1), thickness: size(2), material, source: "stock box" })
 }
 
 /// The file formats of the report.
@@ -209,10 +155,7 @@ impl Format {
     /// The format a file name's extension names; CSV when it names none.
     #[must_use]
     pub fn of_path(path: &Path) -> Self {
-        path.extension()
-            .and_then(|e| e.to_str())
-            .and_then(Self::from_word)
-            .unwrap_or(Self::Csv)
+        path.extension().and_then(|e| e.to_str()).and_then(Self::from_word).unwrap_or(Self::Csv)
     }
 }
 

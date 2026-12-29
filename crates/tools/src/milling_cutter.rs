@@ -76,13 +76,7 @@ pub struct MillingBody {
 impl MillingBody {
     /// Construct a body spec with the core catalog facts and default optional limits.
     #[must_use]
-    pub const fn new(
-        dc: f64,
-        kapr_deg: f64,
-        apmx: f64,
-        center_cutting: bool,
-        seat_count: Option<u32>,
-    ) -> Self {
+    pub const fn new(dc: f64, kapr_deg: f64, apmx: f64, center_cutting: bool, seat_count: Option<u32>) -> Self {
         Self {
             dc,
             kapr_deg,
@@ -138,17 +132,9 @@ pub struct MillingCutter {
 
 /// Resolve the cutter `body` with its facts `spec` and the shared
 /// `insert` (the module's law).
-pub fn derive(
-    body: &ToolComponent,
-    spec: &MillingBody,
-    insert: &ToolComponent,
-) -> Result<MillingCutter, MillingError> {
+pub fn derive(body: &ToolComponent, spec: &MillingBody, insert: &ToolComponent) -> Result<MillingCutter, MillingError> {
     let name = body.name().to_owned();
-    for (what, value) in [
-        ("DC", spec.dc),
-        ("cutting edge angle", spec.kapr_deg),
-        ("APMX", spec.apmx),
-    ] {
+    for (what, value) in [("DC", spec.dc), ("cutting edge angle", spec.kapr_deg), ("APMX", spec.apmx)] {
         if !value.is_finite() {
             return Err(MillingError::NonFinite { name, what, value });
         }
@@ -157,18 +143,11 @@ pub fn derive(
         return Err(MillingError::BadDiameter { name, dc: spec.dc });
     }
     if spec.apmx <= 0.0 {
-        return Err(MillingError::BadDepth {
-            name,
-            apmx: spec.apmx,
-        });
+        return Err(MillingError::BadDepth { name, apmx: spec.apmx });
     }
     if let Some(ramp) = spec.max_ramp_angle_deg {
         if !ramp.is_finite() {
-            return Err(MillingError::NonFinite {
-                name,
-                what: "maximum ramp angle",
-                value: ramp,
-            });
+            return Err(MillingError::NonFinite { name, what: "maximum ramp angle", value: ramp });
         }
         if !(0.0..=90.0).contains(&ramp) {
             return Err(MillingError::BadRampAngle { name, deg: ramp });
@@ -176,10 +155,7 @@ pub fn derive(
     }
     let engaged = spec.engaged_edges_per_insert.unwrap_or(1);
     if engaged == 0 {
-        return Err(MillingError::BadEngagedEdges {
-            name,
-            count: engaged,
-        });
+        return Err(MillingError::BadEngagedEdges { name, count: engaged });
     }
     if !matches!(body.kind(), ComponentKind::ToolItem { .. }) {
         return Err(MillingError::NotABody { name });
@@ -198,15 +174,9 @@ pub fn derive(
     }
     let Some(ins) = insert.insert() else {
         // The fit checks refuse a component that is not an insert.
-        return Err(MillingError::NotABody {
-            name: insert.name().to_owned(),
-        });
+        return Err(MillingError::NotABody { name: insert.name().to_owned() });
     };
-    let shape = if ins.shape == InsertShape::R {
-        round(&name, spec, ins)?
-    } else {
-        edged(&name, spec, ins)?
-    };
+    let shape = if ins.shape == InsertShape::R { round(&name, spec, ins)? } else { edged(&name, spec, ins)? };
     let kind = if shape.corner_r <= 0.0 {
         ToolKind::EndMill
     } else if (shape.corner_r - 0.5 * shape.diameter).abs() <= 1e-9 {
@@ -214,21 +184,14 @@ pub fn derive(
     } else {
         ToolKind::BullNose
     };
-    let lead_angle_deg = if ins.shape == InsertShape::R {
-        None
-    } else {
-        Some(spec.kapr_deg)
-    };
+    let lead_angle_deg = if ins.shape == InsertShape::R { None } else { Some(spec.kapr_deg) };
     let seat_inserts = if ports.len() == 1 && occupied_seats > 1 {
         let base = ports[0];
         (1..=occupied_seats)
             .map(|i| (format!("{base}_{i}"), insert.clone()))
             .collect()
     } else {
-        ports
-            .iter()
-            .map(|&p| (p.to_owned(), insert.clone()))
-            .collect()
+        ports.iter().map(|&p| (p.to_owned(), insert.clone())).collect()
     };
     Ok(MillingCutter {
         name,
@@ -256,35 +219,22 @@ pub fn derive(
 fn seat_count(name: &str, stated: Option<u32>, ports: usize) -> Result<u32, MillingError> {
     let n = match stated {
         None => ports,
-        Some(0) => {
-            return Err(MillingError::NoSeats {
-                name: name.to_owned(),
-            });
-        }
+        Some(0) => return Err(MillingError::NoSeats { name: name.to_owned() }),
         Some(n) => {
             let count = usize::try_from(n).unwrap_or(usize::MAX);
             if ports != 1 && ports != count {
-                return Err(MillingError::SeatCount {
-                    name: name.to_owned(),
-                    stated: n,
-                    ports,
-                });
+                return Err(MillingError::SeatCount { name: name.to_owned(), stated: n, ports });
             }
             count
         }
     };
     if n == 0 {
-        return Err(MillingError::NoSeats {
-            name: name.to_owned(),
-        });
+        return Err(MillingError::NoSeats { name: name.to_owned() });
     }
     u32::try_from(n)
         .ok()
         .filter(|_| n <= MAX_SEATS)
-        .ok_or_else(|| MillingError::TooManySeats {
-            name: name.to_owned(),
-            count: n,
-        })
+        .ok_or_else(|| MillingError::TooManySeats { name: name.to_owned(), count: n })
 }
 
 /// The cutter's meridian shape before it becomes a tool record.
@@ -304,40 +254,21 @@ fn round(name: &str, spec: &MillingBody, ins: &InsertSpec) -> Result<Shape, Mill
     let ic = f64::from(ins.size);
     let corner_r = 0.5 * ic;
     if corner_r > 0.5 * spec.dc {
-        let why = format!(
-            "the Ø{ic} mm round insert is larger than the Ø{} mm cutting diameter",
-            spec.dc
-        );
-        return Err(MillingError::Corner {
-            name: name.to_owned(),
-            why,
-        });
+        let why = format!("the Ø{ic} mm round insert is larger than the Ø{} mm cutting diameter", spec.dc);
+        return Err(MillingError::Corner { name: name.to_owned(), why });
     }
     let flute_len = spec.apmx.min(corner_r);
-    Ok(Shape {
-        diameter: spec.dc,
-        corner_r,
-        flute_len,
-        insert_d: spec.dc,
-        insert_top: ic + 1.0,
-    })
+    Ok(Shape { diameter: spec.dc, corner_r, flute_len, insert_d: spec.dc, insert_top: ic + 1.0 })
 }
 
 /// An insert with straight edges at the cutting edge angle `KAPR`.
 fn edged(name: &str, spec: &MillingBody, ins: &InsertSpec) -> Result<Shape, MillingError> {
     let k = spec.kapr_deg;
     if !(k > 0.0 && k <= 90.0) {
-        return Err(MillingError::BadLeadAngle {
-            name: name.to_owned(),
-            deg: k,
-        });
+        return Err(MillingError::BadLeadAngle { name: name.to_owned(), deg: k });
     }
     let square = k >= 90.0 - SQUARE_TOL;
-    let (sin_k, cos_k) = if square {
-        (1.0, 0.0)
-    } else {
-        k.to_radians().sin_cos()
-    };
+    let (sin_k, cos_k) = if square { (1.0, 0.0) } else { k.to_radians().sin_cos() };
     let cot_k = cos_k / sin_k;
     let size = f64::from(ins.size);
     // The size code cuts the edge to whole mm: the true edge is no
@@ -355,17 +286,9 @@ fn edged(name: &str, spec: &MillingBody, ins: &InsertSpec) -> Result<Shape, Mill
         c => c.nose_radius_mm().unwrap_or(0.0),
     };
     let diameter = spec.dc + 2.0 * flute_len * cot_k;
-    let corner = |why: String| {
-        Err(MillingError::Corner {
-            name: name.to_owned(),
-            why,
-        })
-    };
+    let corner = |why: String| Err(MillingError::Corner { name: name.to_owned(), why });
     if corner_r > 0.5 * spec.dc {
-        return corner(format!(
-            "its {corner_r} mm nose radius is more than half the {} mm DC",
-            spec.dc
-        ));
+        return corner(format!("its {corner_r} mm nose radius is more than half the {} mm DC", spec.dc));
     }
     // Below 90 degrees the model corner sits on the wider diameter: it
     // holds the real corner only while it is no larger than the depth
@@ -395,18 +318,10 @@ fn edged(name: &str, spec: &MillingBody, ins: &InsertSpec) -> Result<Shape, Mill
     };
     let insert_d = (2.0 * insert_r).max(diameter);
     if !insert_d.is_finite() || 0.5 * insert_d > MAX_BODY_RADIUS {
-        let why = format!(
-            "the inserts reach Ø{insert_d:.3} mm, past the {MAX_BODY_RADIUS} mm body radius cap"
-        );
+        let why = format!("the inserts reach Ø{insert_d:.3} mm, past the {MAX_BODY_RADIUS} mm body radius cap");
         return corner(why);
     }
-    Ok(Shape {
-        diameter,
-        corner_r,
-        flute_len,
-        insert_d,
-        insert_top: chord.max(edge_hi * sin_k),
-    })
+    Ok(Shape { diameter, corner_r, flute_len, insert_d, insert_top: chord.max(edge_hi * sin_k) })
 }
 
 /// The largest corner angle of an insert shape (degrees).
@@ -424,11 +339,7 @@ impl MillingCutter {
     /// The derived indexable cutter facts for this cutter.
     #[must_use]
     pub fn facts(&self, insert_grade: Option<String>) -> IndexableFacts {
-        let basis = if (self.diameter - self.dc).abs() <= 1e-9 {
-            DiameterBasis::Nominal
-        } else {
-            DiameterBasis::Max
-        };
+        let basis = if (self.diameter - self.dc).abs() <= 1e-9 { DiameterBasis::Nominal } else { DiameterBasis::Max };
         IndexableFacts {
             nominal_diameter: self.dc,
             max_diameter: self.diameter,
@@ -474,10 +385,7 @@ impl MillingCutter {
             ..base.clone()
         };
         match t.why_not_sane() {
-            Some(why) => Err(MillingError::Tool {
-                name: self.name.clone(),
-                why,
-            }),
+            Some(why) => Err(MillingError::Tool { name: self.name.clone(), why }),
             None => Ok(t),
         }
     }

@@ -11,9 +11,7 @@ pub mod expr;
 mod motion;
 
 use expr::{Cursor, Vars};
-use motion::{
-    ProbeHit, dist, machine_to_wcs, parse_o_endif, probe_to, split_comment, sweep, wcs_to_machine,
-};
+use motion::{dist, machine_to_wcs, parse_o_endif, probe_to, split_comment, sweep, wcs_to_machine, ProbeHit};
 use std::collections::HashMap;
 
 pub type Pt = [f64; 3];
@@ -84,20 +82,12 @@ impl Vars for Ctl<'_> {
                 let k = (n - 5221) as usize;
                 Ok(self.offsets[k / 20][k % 20] / scale)
             }
-            5230..=5390 if (n - 5230).is_multiple_of(20) => {
-                Ok(self.rotations[((n - 5230) / 20) as usize])
-            }
+            5230..=5390 if (n - 5230).is_multiple_of(20) => Ok(self.rotations[((n - 5230) / 20) as usize]),
             5420..=5422 => {
-                let p = self
-                    .pos
-                    .ok_or("read of #5420..#5422 before position is known")?;
+                let p = self.pos.ok_or("read of #5420..#5422 before position is known")?;
                 Ok(self.to_wcs(p)[(n - 5420) as usize])
             }
-            _ => self
-                .vars
-                .get(&n)
-                .copied()
-                .ok_or_else(|| format!("read of vacant #{n}")),
+            _ => self.vars.get(&n).copied().ok_or_else(|| format!("read of vacant #{n}")),
         }
     }
 
@@ -137,17 +127,10 @@ pub fn run(program: &str, cfg: Config, material: &dyn Fn(Pt) -> bool) -> Result<
     while let Some(line) = lines.get(pc) {
         let n = pc + 1;
         pc += 1;
-        match c
-            .line(line, n)
-            .map_err(|e| format!("line {n} {line:?}: {e}"))?
-        {
+        match c.line(line, n).map_err(|e| format!("line {n} {line:?}: {e}"))? {
             Flow::Next => {}
             Flow::SkipIf(o_num) => {
-                let found = lines
-                    .iter()
-                    .enumerate()
-                    .skip(pc)
-                    .find_map(|(i, l)| (parse_o_endif(l) == Some(o_num)).then_some(i + 1));
+                let found = lines.iter().enumerate().skip(pc).find_map(|(i, l)| (parse_o_endif(l) == Some(o_num)).then_some(i + 1));
                 pc = found.ok_or_else(|| format!("line {n}: missing o{o_num} endif"))?;
             }
             Flow::Stop(stop) => return Ok(c.finish(stop)),
@@ -172,13 +155,7 @@ impl Ctl<'_> {
     }
 
     fn to_wcs(&self, m: Pt) -> Pt {
-        let w = machine_to_wcs(
-            m,
-            self.offsets[self.active],
-            self.g92,
-            self.tlo,
-            self.rotations[self.active],
-        );
+        let w = machine_to_wcs(m, self.offsets[self.active], self.g92, self.tlo, self.rotations[self.active]);
         let s = self.scale();
         [w[0] / s, w[1] / s, w[2] / s]
     }
@@ -251,20 +228,13 @@ impl Ctl<'_> {
     fn block(&mut self, cur: &mut Cursor, n: usize, note: &str) -> Result<Flow, String> {
         let mut words: Vec<(char, f64)> = Vec::new();
         while !cur.done() {
-            let l = cur
-                .letter()
-                .ok_or_else(|| format!("expected an address at {:?}", cur.rest()))?;
+            let l = cur.letter().ok_or_else(|| format!("expected an address at {:?}", cur.rest()))?;
             words.push((l, cur.unary(self)?));
         }
         let get = |l: char| words.iter().find(|(c, _)| *c == l).map(|(_, v)| *v);
-        let has_g = |target: i64| {
-            words
-                .iter()
-                .any(|(c, v)| *c == 'G' && (*v * 10.0).round() as i64 == target)
-        };
+        let has_g = |target: i64| words.iter().any(|(c, v)| *c == 'G' && (*v * 10.0).round() as i64 == target);
         let (mut probe_contact, mut probe_guard) = (false, false);
-        let (mut g10, mut g53, mut home, mut g43, mut g92_set) =
-            (false, false, false, false, false);
+        let (mut g10, mut g53, mut home, mut g43, mut g92_set) = (false, false, false, false, false);
         let mut stop: Option<Stop> = None;
         for (l, v) in &words {
             let code = (v * 10.0).round() as i64;
@@ -299,50 +269,25 @@ impl Ctl<'_> {
             }
         }
         let finish = |s: Option<Stop>| s.map_or(Flow::Next, Flow::Stop);
-        if g43 {
-            self.tlo = self
-                .tool_tlo
-                .get(&get('H').map_or(self.selected_tool, |v| v.round() as u32))
-                .copied()
-                .unwrap_or(0.0);
-        }
+        if g43 { self.tlo = self.tool_tlo.get(&get('H').map_or(self.selected_tool, |v| v.round() as u32)).copied().unwrap_or(0.0); }
         let scale = self.scale();
         if g10 {
             let l_code = get('L').ok_or("G10 needs L")?;
             let p = get('P').ok_or("G10 needs P")?;
-            if !(1.0..=9.0).contains(&p) || p.fract() != 0.0 {
-                return Err(format!("G10 P{p} is not G54..G59.3"));
-            }
+            if !(1.0..=9.0).contains(&p) || p.fract() != 0.0 { return Err(format!("G10 P{p} is not G54..G59.3")); }
             let slot = p as usize - 1;
             match l_code.round() as i64 {
-                2 => {
-                    for (a, ax) in ['X', 'Y', 'Z'].into_iter().enumerate() {
-                        if let Some(v) = get(ax) {
-                            self.offsets[slot][a] = v * scale;
-                        }
-                    }
-                }
+                2 => for (a, ax) in ['X', 'Y', 'Z'].into_iter().enumerate() { if let Some(v) = get(ax) { self.offsets[slot][a] = v * scale; } },
                 20 => {
                     let cur_m = self.pos.ok_or("G10 L20 before position is known")?;
-                    let cur_w = machine_to_wcs(
-                        cur_m,
-                        self.offsets[slot],
-                        self.g92,
-                        self.tlo,
-                        self.rotations[slot],
-                    );
+                    let cur_w = machine_to_wcs(cur_m, self.offsets[slot], self.g92, self.tlo, self.rotations[slot]);
                     let w = [
                         get('X').map_or(cur_w[0], |v| v * scale),
                         get('Y').map_or(cur_w[1], |v| v * scale),
                         get('Z').map_or(cur_w[2], |v| v * scale),
                     ];
-                    let shifted =
-                        wcs_to_machine(w, [0.0; 3], self.g92, self.tlo, self.rotations[slot]);
-                    for (a, ax) in ['X', 'Y', 'Z'].into_iter().enumerate() {
-                        if get(ax).is_some() {
-                            self.offsets[slot][a] = cur_m[a] - shifted[a];
-                        }
-                    }
+                    let shifted = wcs_to_machine(w, [0.0; 3], self.g92, self.tlo, self.rotations[slot]);
+                    for (a, ax) in ['X', 'Y', 'Z'].into_iter().enumerate() { if get(ax).is_some() { self.offsets[slot][a] = cur_m[a] - shifted[a]; } }
                 }
                 _ => return Err(format!("G10 L{l_code} is not modelled")),
             }
@@ -350,13 +295,7 @@ impl Ctl<'_> {
         }
         if g92_set {
             let cur_m = self.pos.ok_or("G92 before position is known")?;
-            let cur_w = machine_to_wcs(
-                cur_m,
-                self.offsets[self.active],
-                self.g92,
-                self.tlo,
-                self.rotations[self.active],
-            );
+            let cur_w = machine_to_wcs(cur_m, self.offsets[self.active], self.g92, self.tlo, self.rotations[self.active]);
             for (a, ax) in ['X', 'Y', 'Z'].into_iter().enumerate() {
                 if let Some(v) = get(ax) {
                     self.g92[a] += cur_w[a] - v * scale;
@@ -379,11 +318,7 @@ impl Ctl<'_> {
                 && given[1].is_none()
                 && let Some(z) = given[2]
             {
-                self.z_only = Some(if self.abs {
-                    z * scale
-                } else {
-                    self.z_only.unwrap_or(0.0) + z * scale
-                });
+                self.z_only = Some(if self.abs { z * scale } else { self.z_only.unwrap_or(0.0) + z * scale });
                 return Ok(finish(stop));
             }
             let cur = self.pos.unwrap_or([0.0, 0.0, self.z_only.unwrap_or(0.0)]);
@@ -401,62 +336,28 @@ impl Ctl<'_> {
             self.pos = Some(end);
             return Ok(finish(stop));
         }
-        if let (None, None, Some(z), None, true, false, false) = (
-            given[0],
-            given[1],
-            given[2],
-            self.pos,
-            self.abs,
-            probe_contact,
-            probe_guard,
-        ) {
-            self.z_only = Some(
-                wcs_to_machine(
-                    [0.0, 0.0, z * scale],
-                    self.offsets[self.active],
-                    self.g92,
-                    self.tlo,
-                    self.rotations[self.active],
-                )[2],
-            );
+        if let (None, None, Some(z), None, true, false, false) =
+            (given[0], given[1], given[2], self.pos, self.abs, probe_contact, probe_guard)
+        {
+            self.z_only = Some(wcs_to_machine([0.0, 0.0, z * scale], self.offsets[self.active], self.g92, self.tlo, self.rotations[self.active])[2]);
             return Ok(finish(stop));
         }
         let end = if self.abs {
-            let cur_w = self.pos.map(|p| {
-                machine_to_wcs(
-                    p,
-                    self.offsets[self.active],
-                    self.g92,
-                    self.tlo,
-                    self.rotations[self.active],
-                )
-            });
+            let cur_w = self.pos.map(|p| machine_to_wcs(p, self.offsets[self.active], self.g92, self.tlo, self.rotations[self.active]));
             let mut w = [0.0; 3];
             for a in 0..3 {
                 w[a] = match (given[a], cur_w) {
                     (Some(v), _) => v * scale,
                     (None, Some(cw)) => cw[a],
-                    (None, None) if a == 2 && self.z_only.is_some() => machine_to_wcs(
-                        [0.0, 0.0, self.z_only.unwrap_or_default()],
-                        self.offsets[self.active],
-                        self.g92,
-                        self.tlo,
-                        self.rotations[self.active],
-                    )[2],
+                    (None, None) if a == 2 && self.z_only.is_some() => {
+                        machine_to_wcs([0.0, 0.0, self.z_only.unwrap_or_default()], self.offsets[self.active], self.g92, self.tlo, self.rotations[self.active])[2]
+                    }
                     _ => return Err("move from an unknown position".into()),
                 };
             }
-            wcs_to_machine(
-                w,
-                self.offsets[self.active],
-                self.g92,
-                self.tlo,
-                self.rotations[self.active],
-            )
+            wcs_to_machine(w, self.offsets[self.active], self.g92, self.tlo, self.rotations[self.active])
         } else {
-            let p = self
-                .pos
-                .ok_or("incremental move from an unknown position")?;
+            let p = self.pos.ok_or("incremental move from an unknown position")?;
             [0, 1, 2].map(|a| p[a] + given[a].unwrap_or(0.0) * scale)
         };
         if probe_contact || probe_guard {
@@ -474,9 +375,7 @@ impl Ctl<'_> {
                 return Ok(finish(stop));
             }
             match probe_to(self.material, self.tlo, from, end) {
-                ProbeHit::AlreadyTripped => {
-                    return Ok(Flow::Stop(Stop::Alarm(0, "PROBE ALREADY TRIPPED".into())));
-                }
+                ProbeHit::AlreadyTripped => return Ok(Flow::Stop(Stop::Alarm(0, "PROBE ALREADY TRIPPED".into()))),
                 ProbeHit::Tripped(at) => {
                     self.pos = Some(at);
                     self.tripped = true;

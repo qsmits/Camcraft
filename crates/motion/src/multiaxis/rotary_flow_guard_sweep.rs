@@ -60,11 +60,7 @@ pub(super) fn piece_drift(p0: [f64; 3], p1: [f64; 3], t0: f64, t1: f64, r: f64) 
     let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
     // |L|^2 is a convex quadratic in t: its least on the piece is at
     // the foot of the origin on the blend line, clamped to the piece.
-    let foot = if dd > 0.0 {
-        -(p0[0] * d[0] + p0[1] * d[1] + p0[2] * d[2]) / dd
-    } else {
-        t0
-    };
+    let foot = if dd > 0.0 { -(p0[0] * d[0] + p0[1] * d[1] + p0[2] * d[2]) / dd } else { t0 };
     let low = len(blend(foot.clamp(t0, t1)));
     let h = t1 - t0;
     let curvature = r * h * h / 8.0 * (2.0 / 3f64.sqrt()) * dd / (low * low);
@@ -98,11 +94,7 @@ pub(super) fn arc_dev(m: &Move, chords: usize, synced: bool) -> f64 {
         return 0.0;
     };
     let (radius, sweep) = arc.radius_sweep(m.from, m.to);
-    if !(radius.is_finite()
-        && sweep.is_finite()
-        && arc.center.x.is_finite()
-        && arc.center.y.is_finite())
-    {
+    if !(radius.is_finite() && sweep.is_finite() && arc.center.x.is_finite() && arc.center.y.is_finite()) {
         return f64::NAN;
     }
     if sweep <= 0.0 {

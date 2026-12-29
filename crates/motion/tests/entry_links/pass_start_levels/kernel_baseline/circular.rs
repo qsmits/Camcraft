@@ -35,73 +35,16 @@ fn kernel_baseline_circular() {
     let reg = region(vec![rect(-20.0, -20.0, 20.0, 20.0)]);
     let cases: [(&str, CircularParams); 9] = [
         ("auto", params()),
-        (
-            "inside",
-            CircularParams {
-                pass_start: PassStart::Inside,
-                ..params()
-            },
-        ),
-        (
-            "outside",
-            CircularParams {
-                pass_start: PassStart::Outside,
-                ..params()
-            },
-        ),
-        (
-            "conventional",
-            CircularParams {
-                climb: false,
-                ..params()
-            },
-        ),
-        (
-            "ramp",
-            CircularParams {
-                entry: Entry3D::Ramp,
-                ..params()
-            },
-        ),
-        (
-            "helix",
-            CircularParams {
-                entry: Entry3D::Helix,
-                ..params()
-            },
-        ),
-        (
-            "arc",
-            CircularParams {
-                entry: Entry3D::Arc,
-                ..params()
-            },
-        ),
-        (
-            "vault",
-            CircularParams {
-                vault: true,
-                top_z: 0.0,
-                bottom_z: -6.0,
-                ..params()
-            },
-        ),
-        (
-            "vault_outside",
-            CircularParams {
-                vault: true,
-                top_z: 0.0,
-                bottom_z: -6.0,
-                pass_start: PassStart::Outside,
-                ..params()
-            },
-        ),
+        ("inside", CircularParams { pass_start: PassStart::Inside, ..params() }),
+        ("outside", CircularParams { pass_start: PassStart::Outside, ..params() }),
+        ("conventional", CircularParams { climb: false, ..params() }),
+        ("ramp", CircularParams { entry: Entry3D::Ramp, ..params() }),
+        ("helix", CircularParams { entry: Entry3D::Helix, ..params() }),
+        ("arc", CircularParams { entry: Entry3D::Arc, ..params() }),
+        ("vault", CircularParams { vault: true, top_z: 0.0, bottom_z: -6.0, ..params() }),
+        ("vault_outside", CircularParams { vault: true, top_z: 0.0, bottom_z: -6.0, pass_start: PassStart::Outside, ..params() }),
     ];
     for (case, p) in cases {
-        pin(
-            "circular",
-            case,
-            &circular(&reg, &p).unwrap_or_else(|e| panic!("{case}: {e}")),
-        );
+        pin("circular", case, &circular(&reg, &p).unwrap_or_else(|e| panic!("{case}: {e}")));
     }
 }

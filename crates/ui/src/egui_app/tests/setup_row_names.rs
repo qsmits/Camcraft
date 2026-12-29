@@ -10,16 +10,10 @@ use camcraft_app::geometry::{Point3, cube};
 
 pub(super) fn two_setups() -> State {
     let mut state = State::new();
-    let part = ImportModel::from_mesh(
-        "part",
-        cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 8.0)),
-    );
+    let part = ImportModel::from_mesh("part", cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 8.0)));
     state.history.execute(&state.world, part);
     for datum_from in [None, Some("Setup1".to_owned())] {
-        state.pending.push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from,
-        });
+        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from });
         state.drain_actions();
     }
     state
@@ -35,9 +29,7 @@ pub(super) fn rows(ui: &mut egui::Ui, st: &mut State) {
 
 #[test]
 fn the_setup_rows_name_each_control() {
-    let mut h = Harness::builder()
-        .with_size(egui::vec2(700.0, 600.0))
-        .build_ui_state(rows, two_setups());
+    let mut h = Harness::builder().with_size(egui::vec2(700.0, 600.0)).build_ui_state(rows, two_setups());
     h.run();
     for name in [
         "Turn X",
@@ -50,12 +42,6 @@ fn the_setup_rows_name_each_control() {
     ] {
         assert!(h.query_by_label(name).is_some(), "a control named {name:?}");
     }
-    let ours: Vec<String> = super::name_census::unnamed(&h)
-        .into_iter()
-        .filter(|l| !l.starts_with("Splitter\t"))
-        .collect();
-    assert!(
-        ours.is_empty(),
-        "widgets without a name (role, row, value): {ours:#?}"
-    );
+    let ours: Vec<String> = super::name_census::unnamed(&h).into_iter().filter(|l| !l.starts_with("Splitter\t")).collect();
+    assert!(ours.is_empty(), "widgets without a name (role, row, value): {ours:#?}");
 }

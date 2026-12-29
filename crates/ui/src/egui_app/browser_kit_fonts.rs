@@ -37,9 +37,7 @@ fn refusal_id() -> egui::Id {
 /// and egui draws no text at all (a label would panic) until one exists.
 fn note_refusal(ctx: &egui::Context, why: &str) -> bool {
     ctx.data_mut(|d| {
-        let same = d
-            .get_temp::<String>(refusal_id())
-            .is_some_and(|kept| kept == why);
+        let same = d.get_temp::<String>(refusal_id()).is_some_and(|kept| kept == why);
         if !same {
             d.insert_temp(refusal_id(), why.to_owned());
         }
@@ -54,17 +52,8 @@ mod refusal_tests {
     #[test]
     fn a_refusal_is_kept_and_logged_one_time() {
         let ctx = egui::Context::default();
-        assert!(
-            note_refusal(&ctx, "no regular face"),
-            "the first time is logged"
-        );
-        assert!(
-            !note_refusal(&ctx, "no regular face"),
-            "the next frames are not"
-        );
-        assert!(
-            note_refusal(&ctx, "another reason"),
-            "a new reason is logged"
-        );
+        assert!(note_refusal(&ctx, "no regular face"), "the first time is logged");
+        assert!(!note_refusal(&ctx, "no regular face"), "the next frames are not");
+        assert!(note_refusal(&ctx, "another reason"), "a new reason is logged");
     }
 }

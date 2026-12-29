@@ -9,7 +9,7 @@
 //! Gate map (M4.4): covers camcraft_motion::finishing3d (crease chord law).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, corner, pencil};
+use camcraft_motion::finishing3d::{corner, pencil, Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 
 const R: f64 = 5.0;
@@ -23,35 +23,15 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 /// 90 degree crease along x from 0 to `len`. The R5 ball rests on the
 /// center line y = 5, z = 5.
 fn crease(len: f64) -> Vec<Triangle> {
-    let quad = |p: [Point3; 4]| {
-        vec![
-            Triangle::new(p[0], p[1], p[2]),
-            Triangle::new(p[0], p[2], p[3]),
-        ]
-    };
-    let mut f = quad([
-        p3(0.0, 0.0, 0.0),
-        p3(len, 0.0, 0.0),
-        p3(len, 20.0, 0.0),
-        p3(0.0, 20.0, 0.0),
-    ]);
-    f.extend(quad([
-        p3(0.0, 0.0, 0.0),
-        p3(0.0, 0.0, 20.0),
-        p3(len, 0.0, 20.0),
-        p3(len, 0.0, 0.0),
-    ]));
+    let quad = |p: [Point3; 4]| vec![Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])];
+    let mut f = quad([p3(0.0, 0.0, 0.0), p3(len, 0.0, 0.0), p3(len, 20.0, 0.0), p3(0.0, 20.0, 0.0)]);
+    f.extend(quad([p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 20.0), p3(len, 0.0, 20.0), p3(len, 0.0, 0.0)]));
     f
 }
 
 /// The four vertices of a tetrahedron of edge `s` with its corner at `o`.
 fn tet_verts(o: Point3, s: f64) -> [Point3; 4] {
-    [
-        o,
-        p3(o.x + s, o.y, o.z),
-        p3(o.x, o.y + s, o.z),
-        p3(o.x, o.y, o.z + s),
-    ]
+    [o, p3(o.x + s, o.y, o.z), p3(o.x, o.y + s, o.z), p3(o.x, o.y, o.z + s)]
 }
 
 /// The same tetrahedron as a closed shell, wound outward.
@@ -97,10 +77,7 @@ fn feed_centers(t: &Toolpath) -> Vec<(Point3, Point3)> {
     let mut at: Option<Point3> = None;
     for m in &t.moves {
         if let (MoveKind::Feed, Some(from)) = (m.kind, at) {
-            out.push((
-                p3(from.x, from.y, from.z + R),
-                p3(m.to.x, m.to.y, m.to.z + R),
-            ));
+            out.push((p3(from.x, from.y, from.z + R), p3(m.to.x, m.to.y, m.to.z + R)));
         }
         at = Some(m.to);
     }
@@ -147,11 +124,7 @@ fn av_f4_corner_sample_cap_gouge() {
     let t = corner(&f, &params(FinishPattern::Corner)).expect("the clean stretch still cuts");
     assert!(!feed_centers(&t).is_empty(), "no feed left");
     let d = nearest(&t, &verts);
-    assert!(
-        d >= R - TOL,
-        "a feed passes {d} mm from the tet, inside the ball (r - tol = {})",
-        R - TOL
-    );
+    assert!(d >= R - TOL, "a feed passes {d} mm from the tet, inside the ball (r - tol = {})", R - TOL);
 }
 
 #[test]
@@ -160,11 +133,7 @@ fn av_f4_pencil_sample_cap_gouge() {
     let t = pencil(&f, &params(FinishPattern::Pencil)).expect("the clean stretch still cuts");
     assert!(!feed_centers(&t).is_empty(), "no feed left");
     let d = nearest(&t, &verts);
-    assert!(
-        d >= R - TOL,
-        "a feed passes {d} mm from the tet, inside the ball (r - tol = {})",
-        R - TOL
-    );
+    assert!(d >= R - TOL, "a feed passes {d} mm from the tet, inside the ball (r - tol = {})", R - TOL);
 }
 
 #[test]
@@ -179,14 +148,9 @@ fn a_small_facet_between_samples_is_never_cut() {
                 let (f, verts) = with_tet(len, o);
                 // A crease the tet blocks end to end may refuse; a
                 // path that it does emit must stay clear.
-                let Ok(t) = corner(&f, &params(FinishPattern::Corner)) else {
-                    continue;
-                };
+                let Ok(t) = corner(&f, &params(FinishPattern::Corner)) else { continue };
                 let d = nearest(&t, &verts);
-                assert!(
-                    d >= R - TOL,
-                    "len {len}, tet at {o:?}: a feed passes {d} mm from it"
-                );
+                assert!(d >= R - TOL, "len {len}, tet at {o:?}: a feed passes {d} mm from it");
             }
         }
     }
@@ -203,16 +167,10 @@ fn a_clean_crease_keeps_its_whole_span() {
         let (a, b) = feeds[0];
         let ends = [(a.x.min(b.x), 0.0), (a.x.max(b.x), len)];
         for (got, want) in ends {
-            assert!(
-                (got - want).abs() < 1e-9,
-                "len {len}: end at x = {got}, want {want}"
-            );
+            assert!((got - want).abs() < 1e-9, "len {len}: end at x = {got}, want {want}");
         }
         for q in [a, b] {
-            assert!(
-                (q.y - R).abs() < 1e-9 && (q.z - R).abs() < 1e-9,
-                "off the locus: {q:?}"
-            );
+            assert!((q.y - R).abs() < 1e-9 && (q.z - R).abs() < 1e-9, "off the locus: {q:?}");
         }
     }
 }
@@ -229,11 +187,7 @@ fn a_tet_clear_of_the_ball_changes_nothing() {
 
 /// #4973: the highest feed tip of a path (moves speak tips).
 fn top_tip(t: &Toolpath) -> Option<f64> {
-    t.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .map(|m| m.to.z)
-        .reduce(f64::max)
+    t.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).reduce(f64::max)
 }
 
 /// #4973: a crease 0.15 mm above the programmed Top. The pass may
@@ -249,11 +203,7 @@ fn assert_under_top(pattern: FinishPattern) {
     };
     let Ok(t) = got else { return };
     if let Some(z) = top_tip(&t) {
-        assert!(
-            z <= p.top_z + TOL,
-            "{pattern:?}: a feed tip at z = {z}, above Top {} + tol",
-            p.top_z
-        );
+        assert!(z <= p.top_z + TOL, "{pattern:?}: a feed tip at z = {z}, above Top {} + tol", p.top_z);
     }
 }
 

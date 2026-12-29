@@ -10,17 +10,11 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{
-    ContourParams, FaceParams, GenError, Lead, MAX_PASSES, PocketParams, PocketStrategy, Side,
-    contour, face, pocket,
+    contour, face, pocket, ContourParams, FaceParams, GenError, Lead, PocketParams, PocketStrategy, Side, MAX_PASSES,
 };
 
 fn square(s: f64) -> Region {
-    let l = Loop::new(vec![
-        Point2::new(0.0, 0.0),
-        Point2::new(s, 0.0),
-        Point2::new(s, s),
-        Point2::new(0.0, s),
-    ]);
+    let l = Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(s, 0.0), Point2::new(s, s), Point2::new(0.0, s)]);
     Region::new(vec![l.expect("loop")]).expect("region")
 }
 
@@ -37,8 +31,7 @@ fn fp(stepover: f64, stepdown: Option<f64>) -> FaceParams {
         feed: 1000.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stock_top: None,
     }
 }
@@ -63,8 +56,7 @@ fn cp(stepdown: f64) -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -75,10 +67,7 @@ fn cp(stepdown: f64) -> ContourParams {
 fn by_name(what: &str, r: Result<impl Sized, GenError>, word: &str) {
     match r {
         Err(GenError::Invalid(m)) => {
-            assert!(
-                m.contains(word) && m.contains("passes"),
-                "{what}: refused, but not by name: {m}"
-            );
+            assert!(m.contains(word) && m.contains("passes"), "{what}: refused, but not by name: {m}");
         }
         Err(e) => panic!("{what}: wrong refusal {e:?}"),
         Ok(_) => panic!("{what}: a {word} that needs past {MAX_PASSES} passes ran"),
@@ -87,31 +76,15 @@ fn by_name(what: &str, r: Result<impl Sized, GenError>, word: &str) {
 
 #[test]
 fn a_face_stepover_too_small_to_ladder_is_refused_by_name() {
-    by_name(
-        "face 1e-9 stepover",
-        face(&square(10.0), &fp(1e-9, None)),
-        "stepover",
-    );
+    by_name("face 1e-9 stepover", face(&square(10.0), &fp(1e-9, None)), "stepover");
     // Below the coordinate's float resolution: the ladder could never advance.
-    by_name(
-        "face 1e-300 stepover",
-        face(&square(10.0), &fp(1e-300, None)),
-        "stepover",
-    );
+    by_name("face 1e-300 stepover", face(&square(10.0), &fp(1e-300, None)), "stepover");
 }
 
 #[test]
 fn a_stepdown_too_small_to_ladder_is_refused_by_name_on_face_and_contour() {
-    by_name(
-        "staged face 1e-9 stepdown",
-        face(&square(10.0), &fp(2.0, Some(1e-9))),
-        "stepdown",
-    );
-    by_name(
-        "contour 1e-9 stepdown",
-        contour(&square(10.0), &cp(1e-9)),
-        "stepdown",
-    );
+    by_name("staged face 1e-9 stepdown", face(&square(10.0), &fp(2.0, Some(1e-9))), "stepdown");
+    by_name("contour 1e-9 stepdown", contour(&square(10.0), &cp(1e-9)), "stepdown");
 }
 
 #[test]
@@ -167,37 +140,25 @@ fn a_pocket_step_below_the_posting_lattice_is_refused_by_name() {
     // steps the rings by 0.4 um, below the 1 um lattice.
     pocket_by_name(
         "pocket OffsetRings tool0.1 load0.004",
-        pocket(
-            &square(2.0),
-            &pk(0.1, 5.0, PocketStrategy::OffsetRings, 0.004),
-        ),
+        pocket(&square(2.0), &pk(0.1, 5.0, PocketStrategy::OffsetRings, 0.004)),
         "optimal-load step",
     );
     // A direct stepover below the lattice.
     pocket_by_name(
         "pocket Waterline stepover4e-4",
-        pocket(
-            &square(2.0),
-            &pk(1.0, 4e-4, PocketStrategy::Waterline, DEFAULT_OPTIMAL_LOAD),
-        ),
+        pocket(&square(2.0), &pk(1.0, 4e-4, PocketStrategy::Waterline, DEFAULT_OPTIMAL_LOAD)),
         "stepover",
     );
     // #6068 review: one rule for the class - every strategy's passes are
     // spaced by the step, so the door guards them all.
     pocket_by_name(
         "pocket Zigzag stepover4e-4",
-        pocket(
-            &square(2.0),
-            &pk(1.0, 4e-4, PocketStrategy::Zigzag, DEFAULT_OPTIMAL_LOAD),
-        ),
+        pocket(&square(2.0), &pk(1.0, 4e-4, PocketStrategy::Zigzag, DEFAULT_OPTIMAL_LOAD)),
         "stepover",
     );
     pocket_by_name(
         "pocket Auto stepover4e-4",
-        pocket(
-            &square(2.0),
-            &pk(1.0, 4e-4, PocketStrategy::Auto, DEFAULT_OPTIMAL_LOAD),
-        ),
+        pocket(&square(2.0), &pk(1.0, 4e-4, PocketStrategy::Auto, DEFAULT_OPTIMAL_LOAD)),
         "stepover",
     );
 }
@@ -205,22 +166,13 @@ fn a_pocket_step_below_the_posting_lattice_is_refused_by_name() {
 #[test]
 fn a_pocket_step_at_or_above_the_lattice_still_generates() {
     // A legal step is never refused by the posting-lattice door.
-    let w = pocket(
-        &square(2.0),
-        &pk(1.0, 0.05, PocketStrategy::Waterline, DEFAULT_OPTIMAL_LOAD),
-    );
+    let w = pocket(&square(2.0), &pk(1.0, 0.05, PocketStrategy::Waterline, DEFAULT_OPTIMAL_LOAD));
     assert!(w.is_ok(), "0.05 mm waterline stepover: {:?}", w.err());
     // Optimal-load step at load 0.05 on a 0.1 mm tool = 0.005 mm, above the lattice.
-    let o = pocket(
-        &square(2.0),
-        &pk(0.1, 5.0, PocketStrategy::OffsetRings, 0.05),
-    );
+    let o = pocket(&square(2.0), &pk(0.1, 5.0, PocketStrategy::OffsetRings, 0.05));
     assert!(o.is_ok(), "0.005 mm optimal-load step: {:?}", o.err());
     // #6068 review: the class rule keeps a legal Zigzag step too.
-    let z = pocket(
-        &square(2.0),
-        &pk(1.0, 0.05, PocketStrategy::Zigzag, DEFAULT_OPTIMAL_LOAD),
-    );
+    let z = pocket(&square(2.0), &pk(1.0, 0.05, PocketStrategy::Zigzag, DEFAULT_OPTIMAL_LOAD));
     assert!(z.is_ok(), "0.05 mm zigzag stepover: {:?}", z.err());
 }
 
@@ -232,21 +184,14 @@ fn a_ring_pocket_over_the_pass_budget_is_refused_by_name() {
     // 300 mm square, 1 mm tool: the cutter-center area is ~299 mm wide, so
     // a 0.001 mm ring step asks for ~149 500 rings, over MAX_PASSES.
     // Waterline steps by the stepover; OffsetRings by load x D (0.001 x 1 mm).
-    for (strategy, load) in [
-        (PocketStrategy::Waterline, DEFAULT_OPTIMAL_LOAD),
-        (PocketStrategy::OffsetRings, 0.001),
-    ] {
+    for (strategy, load) in [(PocketStrategy::Waterline, DEFAULT_OPTIMAL_LOAD), (PocketStrategy::OffsetRings, 0.001)] {
         let t = std::time::Instant::now();
         by_name(
             &format!("pocket {strategy:?} 300 mm at 0.001 mm"),
             pocket(&square(300.0), &pk(1.0, 0.001, strategy, load)),
             "stepover",
         );
-        assert!(
-            t.elapsed().as_secs() < 10,
-            "{strategy:?}: refused only after {:?}",
-            t.elapsed()
-        );
+        assert!(t.elapsed().as_secs() < 10, "{strategy:?}: refused only after {:?}", t.elapsed());
     }
 }
 
@@ -282,12 +227,7 @@ fn letter_pocket() -> PocketParams {
         top_z: 0.0,
         bottom_z: -0.2,
         stepdown: 0.2,
-        ..pk(
-            0.79375,
-            0.4,
-            PocketStrategy::OffsetRings,
-            DEFAULT_OPTIMAL_LOAD,
-        )
+        ..pk(0.79375, 0.4, PocketStrategy::OffsetRings, DEFAULT_OPTIMAL_LOAD)
     }
 }
 
@@ -310,9 +250,9 @@ fn time_letter_pocket(wide: usize) -> Result<(std::time::Duration, usize), Strin
     match rx.recv_timeout(std::time::Duration::from_secs(10)) {
         Err(_) => Err(format!("{wide} wide letter strokes: no answer in 10s")),
         Ok((elapsed, Ok(tp))) => Ok((elapsed, tp.moves.len())),
-        Ok((elapsed, Err(GenError::Invalid(m)))) if m.contains("narrower than the tool") => Err(
-            format!("mixed-width letters refused as narrower than the tool after {elapsed:?}: {m}"),
-        ),
+        Ok((elapsed, Err(GenError::Invalid(m)))) if m.contains("narrower than the tool") => {
+            Err(format!("mixed-width letters refused as narrower than the tool after {elapsed:?}: {m}"))
+        }
         Ok((elapsed, Err(e))) => Err(format!("refused after {elapsed:?}: {e}")),
     }
 }
@@ -326,9 +266,6 @@ fn a_pocket_of_shattered_letter_strokes_answers_within_seconds() {
     assert_eq!(small_n, 920, "the path of 40 wide strokes changed");
     assert!(small_t.as_millis() < 2_000, "40 strokes took {small_t:?}");
     let (wide_t, wide_n) = time_letter_pocket(400).expect("400 strokes");
-    assert_eq!(
-        wide_n, 9_200,
-        "400 strokes did not keep one path per stroke"
-    );
+    assert_eq!(wide_n, 9_200, "400 strokes did not keep one path per stroke");
     assert!(wide_t.as_secs() < 10, "400 strokes took {wide_t:?}");
 }

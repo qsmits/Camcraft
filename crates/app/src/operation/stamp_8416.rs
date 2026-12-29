@@ -19,21 +19,10 @@ use crate::finishing3d::FinishPattern;
 /// Whether this op's generated path can call `finishing3d::march::diagonal_ok`.
 pub(super) fn applies(params: &OpParams) -> bool {
     match params {
-        OpParams::Finish3D {
-            pattern: FinishPattern::Ramp,
-            ..
-        } => true,
-        OpParams::Finish3D {
-            ramp: true,
-            pattern,
-            ..
-        } => !matches!(
-            pattern,
-            FinishPattern::Waterline
-                | FinishPattern::Pencil
-                | FinishPattern::Corner
-                | FinishPattern::Geodesic
-        ),
+        OpParams::Finish3D { pattern: FinishPattern::Ramp, .. } => true,
+        OpParams::Finish3D { ramp: true, pattern, .. } => {
+            !matches!(pattern, FinishPattern::Waterline | FinishPattern::Pencil | FinishPattern::Corner | FinishPattern::Geodesic)
+        }
         _ => false,
     }
 }
@@ -74,18 +63,8 @@ mod tests {
     fn a_cache_saved_before_8416_reads_stale_only_for_finish3d_with_ramp() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == BALL)
-            .map(|(_, t)| t)
-            .expect("ball");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == BALL).map(|(_, t)| t).expect("ball");
         h.execute(&world, AddTool::new(&world, BALL, tool).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let moved = |p: &OpParams| {
@@ -106,61 +85,20 @@ mod tests {
             p
         };
         use FinishPattern::*;
-        assert!(
-            moved(&finish(Ramp, false)),
-            "Ramp pattern forces ramp on: Stale once"
-        );
-        assert!(
-            moved(&finish(Ramp, true)),
-            "Ramp pattern with ramp on: Stale once"
-        );
+        assert!(moved(&finish(Ramp, false)), "Ramp pattern forces ramp on: Stale once");
+        assert!(moved(&finish(Ramp, true)), "Ramp pattern with ramp on: Stale once");
         for pattern in [
-            Parallel,
-            ParallelMulti,
-            Scallop,
-            SteepShallow,
-            Blend,
-            Radial,
-            Spiral,
-            MorphSpiral,
-            Contour,
-            Project,
-            Flat,
-            Morph,
-            Flow,
+            Parallel, ParallelMulti, Scallop, SteepShallow, Blend, Radial, Spiral, MorphSpiral, Contour, Project, Flat, Morph, Flow,
         ] {
-            assert!(
-                moved(&finish(pattern, true)),
-                "{pattern:?} with ramp on calls diagonal_ok: Stale once"
-            );
-            assert!(
-                !moved(&finish(pattern, false)),
-                "{pattern:?} with ramp off keeps its stamp"
-            );
+            assert!(moved(&finish(pattern, true)), "{pattern:?} with ramp on calls diagonal_ok: Stale once");
+            assert!(!moved(&finish(pattern, false)), "{pattern:?} with ramp off keeps its stamp");
         }
         for pattern in [Waterline, Pencil, Corner, Geodesic] {
-            assert!(
-                !moved(&finish(pattern, true)),
-                "{pattern:?} does not walk emit_runs: keeps its stamp"
-            );
-            assert!(
-                !moved(&finish(pattern, false)),
-                "{pattern:?} keeps its stamp"
-            );
+            assert!(!moved(&finish(pattern, true)), "{pattern:?} does not walk emit_runs: keeps its stamp");
+            assert!(!moved(&finish(pattern, false)), "{pattern:?} keeps its stamp");
         }
-        for kind in [
-            OpType::Parallel5D,
-            OpType::Flow5D,
-            OpType::Swarf,
-            OpType::RotaryParallel,
-            OpType::Pocket3D,
-            OpType::Pocket,
-            OpType::Contour,
-        ] {
-            assert!(
-                !moved(&seed_params(kind.ordinal())),
-                "{kind:?} keeps its stamp"
-            );
+        for kind in [OpType::Parallel5D, OpType::Flow5D, OpType::Swarf, OpType::RotaryParallel, OpType::Pocket3D, OpType::Pocket, OpType::Contour] {
+            assert!(!moved(&seed_params(kind.ordinal())), "{kind:?} keeps its stamp");
         }
     }
 }

@@ -14,9 +14,7 @@
 //! vendor material consulted.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::geometry::{Mesh, Point3, cylinder, quat_from_yaw, slice};
 use camcraft_app::model;
@@ -35,44 +33,14 @@ const R: f64 = 3.0;
 /// aligned or turned a quarter about Z (the same footprint). `flutes`
 /// lengthens the end mill's flutes when the part is deeper than the
 /// catalog's 15 mm (the shank law is not this issue's).
-fn job(
-    part: Mesh,
-    side: f64,
-    z0: f64,
-    dz: f64,
-    turned: bool,
-    flutes: Option<f64>,
-) -> (World, History) {
+fn job(part: Mesh, side: f64, z0: f64, dz: f64, turned: bool, flutes: Option<f64>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part));
-    let rot = if turned {
-        quat_from_yaw(std::f64::consts::FRAC_PI_2)
-    } else {
-        Location::default().rot
-    };
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, z0),
-        rot,
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: side,
-                dy: side,
-                dz,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let mut tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let rot = if turned { quat_from_yaw(std::f64::consts::FRAC_PI_2) } else { Location::default().rot };
+    let at = Location { pos: Point3::new(0.0, 0.0, z0), rot };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: side, dy: side, dz }, at).expect("stock"));
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     if let Some(f) = flutes {
         tool.flute_len = f;
     }
@@ -81,15 +49,8 @@ fn job(
 }
 
 fn generated(world: &World, h: &mut History, src: &str, params: OpParams) -> (Toolpath, usize) {
-    h.execute(
-        world,
-        CreateOperation::new(world, "Op1", TOOL, SrcRef::Entity(src.into()), params)
-            .expect("create"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, "Op1").expect("generate"),
-    );
+    h.execute(world, CreateOperation::new(world, "Op1", TOOL, SrcRef::Entity(src.into()), params).expect("create"));
+    h.execute(world, GenerateOperation::new(world, "Op1").expect("generate"));
     let e = model::find_by_name(world, "Op1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("the op generates");
     (tp.path.clone(), tp.warnings.len())
@@ -99,11 +60,7 @@ fn generated(world: &World, h: &mut History, src: &str, params: OpParams) -> (To
 /// below `top`, read along arcs on the arc.
 fn closest_to_axis(t: &Toolpath, top: f64) -> (f64, Point3) {
     let mut worst = (f64::INFINITY, Point3::new(0.0, 0.0, 0.0));
-    for m in t
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.from.z.min(m.to.z) < top - 1e-6)
-    {
+    for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z.min(m.to.z) < top - 1e-6) {
         for (a, b) in m.chords(0.01) {
             for k in 0..=16 {
                 let s = f64::from(k) / 16.0;
@@ -120,21 +77,14 @@ fn closest_to_axis(t: &Toolpath, top: f64) -> (f64, Point3) {
 fn retyped(kind: OpType, top: f64, bottom: f64) -> OpParams {
     let mut p = operation::seed_params(kind.ordinal());
     match &mut p {
-        OpParams::Adaptive2D {
-            top_z,
-            bottom_z,
-            optimal_load,
-            ..
-        } => {
+        OpParams::Adaptive2D { top_z, bottom_z, optimal_load, .. } => {
             *top_z = Height::fixed(top);
             *bottom_z = Height::fixed(bottom);
             // Issue #1716: 40% of D keeps the HSM plan fast in debug. The
             // chord law judges every link between pieces at any ring step.
             *optimal_load = 0.4;
         }
-        OpParams::Offset2D {
-            top_z, bottom_z, ..
-        } => {
+        OpParams::Offset2D { top_z, bottom_z, .. } => {
             *top_z = Height::fixed(top);
             *bottom_z = Height::fixed(bottom);
         }
@@ -157,21 +107,9 @@ fn a_whole_model_clearing_never_joins_two_corners_across_the_part_that_pinches_t
             let (world, mut h) = job(cylinder(20.0, 10.0, 64), 31.0, 0.0, 10.0, turned, None);
             let (t, warns) = generated(&world, &mut h, "part", retyped(kind, 10.0, 5.0));
             let tag = format!("{kind:?} turned {turned}");
-            assert!(
-                t.moves
-                    .iter()
-                    .any(|m| m.kind == MoveKind::Feed && m.to.z < 10.0 - 1e-6),
-                "{tag}: the corners are cut"
-            );
+            assert!(t.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z < 10.0 - 1e-6), "{tag}: the corners are cut");
             let (d, at) = closest_to_axis(&t, 10.0);
-            assert!(
-                d >= rim + R - 0.02,
-                "{tag}: a cut at ({:.3}, {:.3}, {:.3}) stands {d:.3} from the axis - {:.3} into the disc",
-                at.x,
-                at.y,
-                at.z,
-                rim + R - d
-            );
+            assert!(d >= rim + R - 0.02, "{tag}: a cut at ({:.3}, {:.3}, {:.3}) stands {d:.3} from the axis - {:.3} into the disc", at.x, at.y, at.z, rim + R - d);
             // #3035: the corners ride the rings - Adaptive says so with one
             // advisory warning; nothing else is flagged.
             let fell = usize::from(camcraft_app::machining2d::rings_fallbacks(&t.notes) > 0);
@@ -181,8 +119,7 @@ fn a_whole_model_clearing_never_joins_two_corners_across_the_part_that_pinches_t
 }
 
 fn milling_test() -> Mesh {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/Milling-test.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
     let world = new_world();
     let mut h = History::default();
@@ -195,11 +132,7 @@ fn milling_test() -> Mesh {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
 }
 
@@ -233,25 +166,15 @@ fn the_users_part_with_default_adaptive_keeps_the_cutter_off_it() {
     let mut sections: Vec<(i64, Region)> = Vec::new();
     for turned in [false, true] {
         let (world, mut h) = job(part.clone(), 70.0, -7.0, 27.0, turned, Some(30.0));
-        let (t, warns) = generated(
-            &world,
-            &mut h,
-            "part",
-            operation::seed_params(OpType::Adaptive2D.ordinal()),
-        );
+        let (t, warns) = generated(&world, &mut h, "part", operation::seed_params(OpType::Adaptive2D.ordinal()));
         let mut worst = (0.0f64, Point3::new(0.0, 0.0, 0.0));
         for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
             let z = m.from.z.min(m.to.z);
             let key = (z * 1000.0).round() as i64;
             if !sections.iter().any(|(k, _)| *k == key) {
-                sections.push((
-                    key,
-                    slice::material_above(&part.facets, z).expect("the part sections"),
-                ));
+                sections.push((key, slice::material_above(&part.facets, z).expect("the part sections")));
             }
-            let Some((_, sec)) = sections.iter().find(|(k, _)| *k == key) else {
-                continue;
-            };
+            let Some((_, sec)) = sections.iter().find(|(k, _)| *k == key) else { continue };
             for (a, b) in m.chords(0.01) {
                 for k in 0..=8 {
                     let s = f64::from(k) / 8.0;
@@ -264,20 +187,10 @@ fn the_users_part_with_default_adaptive_keeps_the_cutter_off_it() {
             }
         }
         let (r, at) = worst;
-        assert!(
-            r < 0.06,
-            "turned {turned}: a cut at ({:.3}, {:.3}, {:.3}) reaches {r:.3} into the part",
-            at.x,
-            at.y,
-            at.z
-        );
+        assert!(r < 0.06, "turned {turned}: a cut at ({:.3}, {:.3}, {:.3}) reaches {r:.3} into the part", at.x, at.y, at.z);
         // #3035: a fallback is advisory; every other warning still fails.
         let areas = camcraft_app::machining2d::rings_fallbacks(&t.notes);
-        assert_eq!(
-            warns,
-            usize::from(areas > 0),
-            "turned {turned}: only the fallback is reported"
-        );
+        assert_eq!(warns, usize::from(areas > 0), "turned {turned}: only the fallback is reported");
         let e = model::find_by_name(&world, "Op1").expect("op");
         let cached = model::toolpath_of(&world, &e).expect("cached path");
         assert!(cached.warnings.iter().all(|w| {

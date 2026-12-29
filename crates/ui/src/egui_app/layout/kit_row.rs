@@ -56,15 +56,7 @@ struct Entry {
 
 impl Entry {
     fn new(frame: u64) -> Self {
-        Self {
-            seen: frame,
-            hints: Vec::new(),
-            hint_frame: 0,
-            hint_n: 0,
-            tall: 0.0,
-            grown: 0,
-            joined: None,
-        }
+        Self { seen: frame, hints: Vec::new(), hint_frame: 0, hint_n: 0, tall: 0.0, grown: 0, joined: None }
     }
 }
 
@@ -145,9 +137,7 @@ fn row_key(ui: &Ui, label: &str) -> Id {
 pub(super) fn book_growth(ctx: &egui::Context) -> Option<(f32, u8)> {
     ctx.data_mut(|d| {
         let rows = &d.get_temp_mut_or_default::<Book>(book_id()).rows;
-        (rows.len() == 1)
-            .then(|| rows.values().next().map(|e| (e.tall, e.grown)))
-            .flatten()
+        (rows.len() == 1).then(|| rows.values().next().map(|e| (e.tall, e.grown))).flatten()
     })
 }
 
@@ -161,13 +151,7 @@ pub(super) fn book_len(ctx: &egui::Context) -> usize {
 /// change is not copied again).
 #[cfg(test)]
 pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
-    ctx.data_mut(|d| {
-        d.get_temp_mut_or_default::<Book>(book_id())
-            .rows
-            .values()
-            .flat_map(|e| e.hints.iter().cloned())
-            .collect()
-    })
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Book>(book_id()).rows.values().flat_map(|e| e.hints.iter().cloned()).collect())
 }
 
 /// One seam row on the kit's row: `label` in a label column `label_w`
@@ -175,31 +159,15 @@ pub(super) fn book_hints(ctx: &egui::Context) -> Vec<Arc<str>> {
 /// or both as one text) as the label's hover text, and `add`'s controls in the control column, left
 /// to right, with the seam's fields filling it (`kit_fill`, #5962 slice 2).
 /// Gives `add`'s answer and the control column's rect.
-pub(super) fn row<R>(
-    ui: &mut Ui,
-    label: &str,
-    label_w: f32,
-    tip: Option<&str>,
-    add: impl FnOnce(&mut Ui) -> R,
-) -> (R, Rect) {
+pub(super) fn row<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
     // The number field that this row holds names itself by it (`fields_numeric`).
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(egui::Id::unique("row_label"), label.to_owned()));
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("row_label"), label.to_owned()));
     // This row keeps to the visible pane, also when a wider row widened the page.
     let room = super::pane_cut(ui);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
-        row_in(ui, label, label_w, tip, add)
-    })
-    .inner
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| row_in(ui, label, label_w, tip, add)).inner
 }
 
-fn row_in<R>(
-    ui: &mut Ui,
-    label: &str,
-    label_w: f32,
-    tip: Option<&str>,
-    add: impl FnOnce(&mut Ui) -> R,
-) -> (R, Rect) {
+fn row_in<R>(ui: &mut Ui, label: &str, label_w: f32, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
     // The row's key: its ui, its label and how many rows of that label the
     // ui drew before it in this pass. Two rows with one label keep their own
     // hints and height, and a widget added or removed above keeps the key
@@ -214,11 +182,7 @@ fn row_in<R>(
             // joined text is made again only when one of the texts changes.
             // The hints of the last frame that gave any, while that was this
             // frame or the one before.
-            let hints: &[Arc<str>] = if e.hint_frame.saturating_add(1) >= frame {
-                e.hints.get(..e.hint_n).unwrap_or(&[])
-            } else {
-                &[]
-            };
+            let hints: &[Arc<str>] = if e.hint_frame.saturating_add(1) >= frame { e.hints.get(..e.hint_n).unwrap_or(&[]) } else { &[] };
             let shown = match (tip, hints) {
                 (_, []) => None,
                 (None, [one]) => Some(one.clone()),
@@ -227,8 +191,7 @@ fn row_in<R>(
                     match &e.joined {
                         Some((h, text)) if *h == hash => Some(text.clone()),
                         _ => {
-                            let parts: Vec<&str> =
-                                tip.into_iter().chain(hints.iter().map(|k| &**k)).collect();
+                            let parts: Vec<&str> = tip.into_iter().chain(hints.iter().map(|k| &**k)).collect();
                             let text: Arc<str> = Arc::from(parts.join("\n\n"));
                             e.joined = Some((hash, text.clone()));
                             Some(text)
@@ -241,8 +204,7 @@ fn row_in<R>(
         None => (None, 0.0, 0),
     });
     let frame = ui.ctx().cumulative_frame_nr();
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(last_row_id(), (frame, key)));
+    ui.ctx().data_mut(|d| d.insert_temp(last_row_id(), (frame, key)));
     let start = layer_len(ui);
     let line = kit::row_height();
     let height = line.max(tall);
@@ -252,19 +214,14 @@ fn row_in<R>(
     // The row's rect is known before it draws only in a top-down ui (every
     // seam page); in any other layout the row hands the text every frame.
     let top_down = ui.layout().main_dir() == egui::Direction::TopDown;
-    let row_rect = Rect::from_min_size(
-        ui.cursor().min,
-        egui::vec2(kit::dimension(ui.available_width()), height),
-    );
+    let row_rect = Rect::from_min_size(ui.cursor().min, egui::vec2(kit::dimension(ui.available_width()), height));
     let wanted = start.is_some() || !top_down || ui.rect_contains_pointer(row_rect);
     let tip = kept.as_deref().or(tip).filter(|_| wanted);
     let (out, control, used) = kit::settings_form(ui, label_w, |ui| {
         let draw = |ui: &mut Ui| {
             kit::sized_row(ui, label, height, |ui| {
                 let control = ui.max_rect();
-                let r = super::row_name::kit_row_controls(ui, |ui| {
-                    super::kit_fill::controls(ui, key, add)
-                });
+                let r = super::row_name::kit_row_controls(ui, |ui| super::kit_fill::controls(ui, key, add));
                 (r.inner, control, r.response.rect.height())
             })
         };
@@ -312,12 +269,7 @@ fn layer_len(ui: &Ui) -> Option<usize> {
     ui.ctx().viewport(|v| {
         let pass = &v.this_pass;
         pass.accesskit_state.as_ref()?;
-        Some(
-            pass.widgets
-                .layers()
-                .find(|(l, _)| **l == layer)
-                .map_or(0, |(_, rows)| rows.len()),
-        )
+        Some(pass.widgets.layers().find(|(l, _)| **l == layer).map_or(0, |(_, rows)| rows.len()))
     })
 }
 
@@ -341,17 +293,8 @@ fn link_names(ui: &Ui, start: usize, label: &str, control: Rect) {
         n
     });
     let ctx = ui.ctx();
-    let is_label = |id: Id| {
-        ctx.has_accesskit_node(id)
-            && ctx
-                .accesskit_node_builder(id, |b| b.role() == Role::Label)
-                .unwrap_or(false)
-    };
-    let Some(caption) = found[..n]
-        .iter()
-        .find(|(id, r)| r.right() <= control.left() + 0.5 && is_label(*id))
-        .map(|f| f.0)
-    else {
+    let is_label = |id: Id| ctx.has_accesskit_node(id) && ctx.accesskit_node_builder(id, |b| b.role() == Role::Label).unwrap_or(false);
+    let Some(caption) = found[..n].iter().find(|(id, r)| r.right() <= control.left() + 0.5 && is_label(*id)).map(|f| f.0) else {
         return;
     };
     let name = solidcraft_ui_text::tr_label(label);

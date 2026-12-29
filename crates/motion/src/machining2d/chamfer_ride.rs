@@ -117,13 +117,7 @@ pub fn ride_loops_with_note(
             // #2929: a drafted wall carries no modelled chamfer - its
             // loop is broken with the sharp ones, along the wall (its
             // corners may stand on the wall: the vertex gap reads 0).
-            Some((c, _))
-                if reading
-                    .as_ref()
-                    .is_some_and(|r| r.drafted && r.bevel.is_none()) =>
-            {
-                sharp.push(c.clone())
-            }
+            Some((c, _)) if reading.as_ref().is_some_and(|r| r.drafted && r.bevel.is_none()) => sharp.push(c.clone()),
             Some((_, g)) if g <= SAME_EDGE => sharp.push(t.clone()),
             Some((c, _)) => out.push(c.clone()),
             None => {
@@ -144,21 +138,11 @@ pub fn ride_loops_with_note(
     // no bevel at all breaks every top edge, as before (#303).
     if out.is_empty() {
         out = sharp;
-        return Region::new(out)
-            .map(note::no_bevel_note)
-            .map_err(GenError::Geo);
+        return Region::new(out).map(note::no_bevel_note).map_err(GenError::Geo);
     }
-    let sides = |loops: &[Loop]| {
-        loops.iter().fold(
-            (0, 0),
-            |(o, h), l| if l.is_ccw() { (o + 1, h) } else { (o, h + 1) },
-        )
-    };
+    let sides = |loops: &[Loop]| loops.iter().fold((0, 0), |(o, h), l| if l.is_ccw() { (o + 1, h) } else { (o, h + 1) });
     let want = sides(&out);
-    let at = out
-        .first()
-        .and_then(|l| l.points().first().copied())
-        .unwrap_or(Point2::new(0.0, 0.0));
+    let at = out.first().and_then(|l| l.points().first().copied()).unwrap_or(Point2::new(0.0, 0.0));
     let got = Region::new(out).map_err(GenError::Geo)?;
     // A bevelled edge whose enclosing edge is sharp (a modelled chamfer
     // on a pocket in a sharp plate) loses its nesting once the sharp
@@ -196,22 +180,10 @@ pub fn ride_loops_with_note(
 fn read(top: &Loop, wall: &Loop, mid: &Region, depth: f64, lean: Option<Point2>) -> Reading {
     // Match one whole boundary with the same material side. A buried hole
     // cannot supply a draft point for an outer wall. Tied matches refuse.
-    let mut middle: Vec<_> = mid
-        .loops()
-        .iter()
-        .filter(|l| l.is_ccw() == wall.is_ccw())
-        .map(|l| {
-            (
-                l.points(),
-                gap(l.points(), wall.points()).max(gap(wall.points(), l.points())),
-            )
-        })
-        .collect();
+    let mut middle: Vec<_> =
+        mid.loops().iter().filter(|l| l.is_ccw() == wall.is_ccw()).map(|l| (l.points(), gap(l.points(), wall.points()).max(gap(wall.points(), l.points())))).collect();
     middle.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let mid = middle
-        .first()
-        .filter(|(_, d)| middle.get(1).is_none_or(|(_, next)| next - d > LEAN_SLACK))
-        .map(|(p, _)| *p);
+    let mid = middle.first().filter(|(_, d)| middle.get(1).is_none_or(|(_, next)| next - d > LEAN_SLACK)).map(|(p, _)| *p);
     let (top, wall) = (top.points(), wall.points());
     let mut r = Reading::default();
     if wall.is_empty() || lean.is_some_and(|l| leans(top, wall, l)) {
@@ -264,34 +236,19 @@ const DRAFT_TAN: f64 = 0.267_949_192_431_122_7;
 /// #2929: a straight drafted face has parallel section edges. Match
 /// the entire piece to one corner-wall segment, then require its whole
 /// half-depth segment on the corresponding boundary, in the same direction.
-fn drafted(
-    a: Point2,
-    b: Point2,
-    wall: &[Point2],
-    mid: Option<&[Point2]>,
-    depth: f64,
-    lean: Point2,
-) -> bool {
+fn drafted(a: Point2, b: Point2, wall: &[Point2], mid: Option<&[Point2]>, depth: f64, lean: Point2) -> bool {
     if !(depth.is_finite() && depth > 0.0) {
         return false;
     }
     let Some(mid) = mid else { return false };
     let low = |p: Point2| Point2::new(p.x - lean.x, p.y - lean.y);
     let m = low(Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5));
-    let Some((u, v)) = wall
-        .iter()
-        .enumerate()
-        .map(|(i, &u)| (u, wall[(i + 1) % wall.len()]))
-        .min_by(|&(u, v), &(s, t)| seg(m, u, v).total_cmp(&seg(m, s, t)))
-    else {
+    let Some((u, v)) = wall.iter().enumerate().map(|(i, &u)| (u, wall[(i + 1) % wall.len()])).min_by(|&(u, v), &(s, t)| seg(m, u, v).total_cmp(&seg(m, s, t))) else {
         return false;
     };
     let (dx, dy) = (v.x - u.x, v.y - u.y);
     let len = dx.hypot(dy);
-    if len <= SAME_EDGE
-        || (b.x - a.x) * dx + (b.y - a.y) * dy <= 0.0
-        || ((b.x - a.x) * dy - (b.y - a.y) * dx).abs() > LEAN_SLACK * len
-    {
+    if len <= SAME_EDGE || (b.x - a.x) * dx + (b.y - a.y) * dy <= 0.0 || ((b.x - a.x) * dy - (b.y - a.y) * dx).abs() > LEAN_SLACK * len {
         return false;
     }
     let (wa, wb) = (seg_foot(low(a), u, v), seg_foot(low(b), u, v));
@@ -301,16 +258,8 @@ fn drafted(
         return false;
     }
     let d = seg(m, u, v);
-    let max_d = (wa.x - low(a).x)
-        .hypot(wa.y - low(a).y)
-        .max((wb.x - low(b).x).hypot(wb.y - low(b).y));
-    d > SAME_EDGE
-        && max_d <= depth * DRAFT_TAN
-        && covered(
-            Point2::new((a.x + wa.x) * 0.5, (a.y + wa.y) * 0.5),
-            Point2::new((b.x + wb.x) * 0.5, (b.y + wb.y) * 0.5),
-            mid,
-        )
+    let max_d = (wa.x - low(a).x).hypot(wa.y - low(a).y).max((wb.x - low(b).x).hypot(wb.y - low(b).y));
+    d > SAME_EDGE && max_d <= depth * DRAFT_TAN && covered(Point2::new((a.x + wa.x) * 0.5, (a.y + wa.y) * 0.5), Point2::new((b.x + wb.x) * 0.5, (b.y + wb.y) * 0.5), mid)
 }
 
 /// A complete directed segment must have contiguous boundary support.
@@ -353,10 +302,7 @@ fn pieces(a: Point2, b: Point2, wall: &[Point2]) -> Vec<(Point2, Point2)> {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
     let mut ts: Vec<f64> = if l2 > 1e-24 {
-        wall.iter()
-            .map(|w| ((w.x - a.x) * dx + (w.y - a.y) * dy) / l2)
-            .filter(|t| *t > 1e-9 && *t < 1.0 - 1e-9)
-            .collect()
+        wall.iter().map(|w| ((w.x - a.x) * dx + (w.y - a.y) * dy) / l2).filter(|t| *t > 1e-9 && *t < 1.0 - 1e-9).collect()
     } else {
         Vec::new()
     };
@@ -393,9 +339,7 @@ fn leans(top: &[Point2], wall: &[Point2], lean: Point2) -> bool {
         from.iter().enumerate().all(|(i, &a)| {
             let b = from[(i + 1) % from.len()];
             let mid = Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
-            [a, mid, b]
-                .iter()
-                .all(|p| near(Point2::new(p.x + dx, p.y + dy), to) <= LEAN_SLACK)
+            [a, mid, b].iter().all(|p| near(Point2::new(p.x + dx, p.y + dy), to) <= LEAN_SLACK)
         })
     };
     !top.is_empty() && on(top, wall, -lean.x, -lean.y) && on(wall, top, lean.x, lean.y)
@@ -425,7 +369,9 @@ fn gap(from: &[Point2], to: &[Point2]) -> f64 {
     if from.is_empty() || to.is_empty() {
         return f64::INFINITY;
     }
-    from.iter().map(|&p| near(p, to)).fold(0.0, f64::max)
+    from.iter()
+        .map(|&p| near(p, to))
+        .fold(0.0, f64::max)
 }
 
 /// Plan distance from `p` to the closed polyline `ring`.
@@ -445,11 +391,7 @@ fn seg(p: Point2, a: Point2, b: Point2) -> f64 {
 fn seg_foot(p: Point2, a: Point2, b: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 1e-24 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 1e-24 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     Point2::new(a.x + t * dx, a.y + t * dy)
 }
 

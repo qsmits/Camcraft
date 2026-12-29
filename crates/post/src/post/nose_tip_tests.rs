@@ -20,15 +20,7 @@ const TIP: [(u8, (f64, f64)); 9] = [
 ];
 
 fn feed(from: Point3, to: Point3) -> Move {
-    Move {
-        kind: MoveKind::Feed,
-        from,
-        to,
-        feed: Some(100.0),
-        arc: None,
-        axis: None,
-        rotary: None,
-    }
+    Move { kind: MoveKind::Feed, from, to, feed: Some(100.0), arc: None, axis: None, rotary: None }
 }
 
 /// A point on the kernel's meridian (+Y), radius `rho`, height `z`.
@@ -53,11 +45,7 @@ fn an_od_finish_posts_the_finished_diameter_and_a_face_posts_z0() {
     ]);
     let out = control_point_path(&t, (-R, -R), [0.0; 3]).expect("one meridian");
     let m = &out.moves[0];
-    assert!(
-        close(2.0 * m.to.y, d),
-        "posted diameter {} for Ø{d}",
-        2.0 * m.to.y
-    );
+    assert!(close(2.0 * m.to.y, d), "posted diameter {} for Ø{d}", 2.0 * m.to.y);
     assert!(close(m.to.z, 0.0), "the face posts Z0, got {}", m.to.z);
     // Facing to the centre: the control point stands r past the axis.
     assert!(close(out.moves[1].to.y, -R));
@@ -71,10 +59,7 @@ fn every_orientation_moves_the_centre_by_its_own_tip() {
     for (q, (ox, oz)) in TIP {
         let out = control_point_path(&t, (R * ox, R * oz), [0.0; 3]).expect("one meridian");
         let p = out.moves[0].from;
-        assert!(
-            close(p.y, 10.0 + R * ox) && close(p.z, 5.0 + R * oz),
-            "orientation {q}: {p:?}"
-        );
+        assert!(close(p.y, 10.0 + R * ox) && close(p.z, 5.0 + R * oz), "orientation {q}: {p:?}");
         assert!(close(p.x, 0.0), "orientation {q} left the meridian");
     }
 }
@@ -101,23 +86,14 @@ fn a_taper_is_exact_where_a_tip_on_the_profile_would_not_be() {
     for (q, p) in [(q0, p0), (q1, p1)] {
         let (cy, cz) = back(q);
         let dist = (cy - p.0) * nr + (cz - p.1) * nz;
-        assert!(
-            close(dist, R),
-            "the nose stands {dist} off the taper, not r"
-        );
+        assert!(close(dist, R), "the nose stands {dist} off the taper, not r");
     }
     // ... while the control point itself stands OFF the profile by
     // r(1 - sin a - cos a)... read along the normal: the error a plain
     // part-profile-as-tip program would carry, here accounted for.
     let off = (q0.y - p0.0) * nr + (q0.z - p0.1) * nz;
-    assert!(
-        close(off, R * (1.0 - nr - nz)),
-        "control point offset {off}"
-    );
-    assert!(
-        off.abs() > 1e-3,
-        "a taper's control point is not on the profile"
-    );
+    assert!(close(off, R * (1.0 - nr - nz)), "control point offset {off}");
+    assert!(off.abs() > 1e-3, "a taper's control point is not on the profile");
 }
 
 #[test]
@@ -128,11 +104,7 @@ fn an_arc_keeps_its_radius_and_moves_its_centre() {
         from: ym(11.0, 2.0),
         to: ym(8.0, 5.0),
         feed: Some(100.0),
-        arc: Some(ArcMove {
-            center: Point2::new(8.0, 2.0),
-            ccw: true,
-            plane: ArcPlane::Yz,
-        }),
+        arc: Some(ArcMove { center: Point2::new(8.0, 2.0), ccw: true, plane: ArcPlane::Yz }),
         axis: None,
         rotary: None,
     };
@@ -142,10 +114,7 @@ fn an_arc_keeps_its_radius_and_moves_its_centre() {
         let o = &out.moves[0];
         let a = o.arc.expect("still an arc");
         assert!(a.ccw && a.plane == ArcPlane::Yz);
-        assert!(
-            close(a.center.x, 8.0 + R * ox) && close(a.center.y, 2.0 + R * oz),
-            "orientation {q}"
-        );
+        assert!(close(a.center.x, 8.0 + R * ox) && close(a.center.y, 2.0 + R * oz), "orientation {q}");
         for p in [o.from, o.to] {
             let rr = ((p.y - a.center.x).powi(2) + (p.z - a.center.y).powi(2)).sqrt();
             assert!(close(rr, 3.0), "orientation {q}: arc radius {rr}");
@@ -156,10 +125,7 @@ fn an_arc_keeps_its_radius_and_moves_its_centre() {
 #[test]
 fn an_x_meridian_path_shifts_in_x_and_reads_radii_from_the_origin() {
     let o = [100.0, 50.0, 0.0];
-    let t = Toolpath::new(vec![feed(
-        Point3::new(110.0, 50.0, 3.0),
-        Point3::new(100.0, 50.0, 3.0),
-    )]);
+    let t = Toolpath::new(vec![feed(Point3::new(110.0, 50.0, 3.0), Point3::new(100.0, 50.0, 3.0))]);
     let out = control_point_path(&t, (-R, -R), o).expect("one meridian");
     assert!(close(out.moves[0].from.x, 110.0 - R) && close(out.moves[0].from.y, 50.0));
     assert!(close(out.moves[0].to.x, 100.0 - R));
@@ -178,11 +144,7 @@ fn what_is_not_one_meridian_turning_cut_is_refused_by_name() {
     let e = control_point_path(&Toolpath::new(vec![c]), (-R, -R), [0.0; 3]).expect_err("C angle");
     assert!(e.contains("C angle"), "{e}");
     let xy = Move {
-        arc: Some(ArcMove {
-            center: Point2::new(0.0, 0.0),
-            ccw: true,
-            plane: ArcPlane::Xy,
-        }),
+        arc: Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy }),
         ..feed(ym(5.0, 0.0), ym(-5.0, -0.5))
     };
     let e = control_point_path(&Toolpath::new(vec![xy]), (-R, -R), [0.0; 3]).expect_err("XY arc");

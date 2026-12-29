@@ -20,21 +20,14 @@ impl State {
     pub(super) fn apply_cut_recipe(&mut self, recipe: &CutRecipe, src: SrcRef) {
         let label = recipe.params.kind().info().label;
         let Some(name) = self.next_operation_name(label) else {
-            self.refuse(
-                ErrorScope::Operation,
-                format!(
-                    "cannot apply cut recipe '{}': no free name for {label}",
-                    recipe.name
-                ),
-            );
+            self.refuse(ErrorScope::Operation, format!("cannot apply cut recipe '{}': no free name for {label}", recipe.name));
             return;
         };
         match ApplyCutRecipe::new(&self.world, recipe, &name, src) {
             Ok(command) => {
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
-                *self.status =
-                    format!("operation {name} created from cut recipe '{}'", recipe.name);
+                *self.status = format!("operation {name} created from cut recipe '{}'", recipe.name);
             }
             Err(err) => self.refuse(ErrorScope::Operation, err.to_string()),
         }

@@ -26,9 +26,7 @@ use crate::setup_align::{alignment, compose, inverse};
 /// The review note of a member, with the label of its folder (#8528): a setup
 /// can have more than one. Only the user can clear it (`MarkOperationReviewed`).
 fn direction_note(folder: &str) -> String {
-    format!(
-        "the part was turned after the direction of its pattern folder '{folder}' was stated: check the direction of the copies, and correct it"
-    )
+    format!("the part was turned after the direction of its pattern folder '{folder}' was stated: check the direction of the copies, and correct it")
 }
 
 /// A copy that moves less stands still: the longest pattern reads back from
@@ -41,11 +39,7 @@ pub(crate) type Folders = Vec<(String, PatternDef, PatternDef)>;
 pub(crate) fn write(world: &World, rows: &Folders, forward: bool) {
     for (key, before, after) in rows {
         if let Some(e) = model::find_by_name(world, key) {
-            e.entity_view(world).set(if forward {
-                after.clone()
-            } else {
-                before.clone()
-            });
+            e.entity_view(world).set(if forward { after.clone() } else { before.clone() });
         }
     }
 }
@@ -58,12 +52,8 @@ pub(crate) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Fo
     if !turns(delta) {
         return Vec::new();
     }
-    let rows = sequence(world)
-        .into_iter()
-        .filter(|(_, e)| setup.is_none() || effective_setup(world, e).as_deref() == setup);
-    rows.filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def)))
-        .map(turned)
-        .collect()
+    let rows = sequence(world).into_iter().filter(|(_, e)| setup.is_none() || effective_setup(world, e).as_deref() == setup);
+    rows.filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def))).map(turned).collect()
 }
 
 /// #8636: each folder of each setup, as after a turn of a part. A new
@@ -71,17 +61,12 @@ pub(crate) fn folders(world: &World, setup: Option<&str>, delta: Location) -> Fo
 /// safely from a new mesh, so each new shape asks. An operation can be out of
 /// the folder then, so the folder remembers it, whatever its members are.
 pub(crate) fn each(world: &World) -> Folders {
-    let rows = sequence(world)
-        .into_iter()
-        .filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def)));
+    let rows = sequence(world).into_iter().filter_map(|(key, e)| pattern_of(world, &e).map(|def| (key, def)));
     rows.map(turned).collect()
 }
 
 fn turned((key, before): (String, PatternDef)) -> (String, PatternDef, PatternDef) {
-    let after = PatternDef {
-        turn: Some(PatternTurn::default()),
-        ..before.clone()
-    };
+    let after = PatternDef { turn: Some(PatternTurn::default()), ..before.clone() };
     (key, before, after)
 }
 
@@ -117,35 +102,19 @@ fn open(world: &World, op: &Entity) -> Option<(Entity, PatternDef, PatternReview
         return None;
     }
     let name = model::name_of(world, op)?;
-    let (folder, def) = turned
-        .into_iter()
-        .find(|(_, def)| def.members.contains(&name))?;
+    let (folder, def) = turned.into_iter().find(|(_, def)| def.members.contains(&name))?;
     let setup = effective_setup(world, &folder);
     let now = state(world, setup.as_deref(), &def);
-    let reviewed = def
-        .turn
-        .as_ref()
-        .and_then(|t| t.reviewed.as_ref())
-        .is_some_and(|r| same(r, &now));
+    let reviewed = def.turn.as_ref().and_then(|t| t.reviewed.as_ref()).is_some_and(|r| same(r, &now));
     let copies = (2..=copy_count(&def.kind)).any(|n| !def.disabled_instances.contains(&n));
     (!reviewed && copies && effective_setup(world, op) == setup).then_some((folder, def, now))
 }
 
 /// The folder with a review of its state now, when `op` waits for one.
 pub(crate) fn reviewed(world: &World, op: &Entity) -> Folders {
-    let Some((folder, before, now)) = open(world, op) else {
-        return Vec::new();
-    };
-    let after = PatternDef {
-        turn: Some(PatternTurn {
-            reviewed: Some(now),
-        }),
-        ..before.clone()
-    };
-    model::name_of(world, &folder)
-        .map(|key| (key, before, after))
-        .into_iter()
-        .collect()
+    let Some((folder, before, now)) = open(world, op) else { return Vec::new() };
+    let after = PatternDef { turn: Some(PatternTurn { reviewed: Some(now) }), ..before.clone() };
+    model::name_of(world, &folder).map(|key| (key, before, after)).into_iter().collect()
 }
 
 fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview {
@@ -155,10 +124,7 @@ fn state(world: &World, setup: Option<&str>, def: &PatternDef) -> PatternReview 
             key: key.clone(),
             setup: e.and_then(|e| effective_setup(world, &e)),
             suppressed: e.is_some_and(|e| crate::active_program::is_suppressed(world, &e)),
-            sources: e
-                .and_then(|e| model::operation_of(world, &e))
-                .map(|op| sources(world, &op))
-                .unwrap_or_default(),
+            sources: e.and_then(|e| model::operation_of(world, &e)).map(|op| sources(world, &op)).unwrap_or_default(),
         }
     };
     let mut disabled = def.disabled_instances.clone();
@@ -187,10 +153,7 @@ fn sources(world: &World, op: &Operation) -> Vec<([f64; 4], u64)> {
     let source = |name: &String| {
         let e = model::find_by_name(world, name)?;
         let shape = super::shapes::shape(world, &e);
-        Some((
-            model::transform_of(world, &e).unwrap_or_default().rot,
-            shape.unwrap_or_default(),
-        ))
+        Some((model::transform_of(world, &e).unwrap_or_default().rot, shape.unwrap_or_default()))
     };
     names.iter().filter_map(source).collect()
 }
@@ -205,65 +168,25 @@ fn same(a: &PatternReview, b: &PatternReview) -> bool {
         (d[0] * s - dir[0] * spacing).hypot(d[1] * s - dir[1] * spacing) * last
     };
     let kind = match (&a.kind, &b.kind) {
-        (
-            PatternKind::Linear {
-                dir: d,
-                count: n,
-                spacing: s,
-            },
-            PatternKind::Linear {
-                dir,
-                count,
-                spacing,
-            },
-        ) => n == count && off(*n, d, *s, dir, *spacing) <= STILL_MM,
-        (
-            PatternKind::Grid {
-                dir1: d1,
-                count1: n1,
-                spacing1: s1,
-                dir2: d2,
-                count2: n2,
-                spacing2: s2,
-            },
-            PatternKind::Grid {
-                dir1,
-                count1,
-                spacing1,
-                dir2,
-                count2,
-                spacing2,
-            },
-        ) => {
-            n1 == count1
-                && n2 == count2
-                && off(*n1, d1, *s1, dir1, *spacing1) + off(*n2, d2, *s2, dir2, *spacing2)
-                    <= STILL_MM
+        (PatternKind::Linear { dir: d, count: n, spacing: s }, PatternKind::Linear { dir, count, spacing }) => {
+            n == count && off(*n, d, *s, dir, *spacing) <= STILL_MM
         }
+        (
+            PatternKind::Grid { dir1: d1, count1: n1, spacing1: s1, dir2: d2, count2: n2, spacing2: s2 },
+            PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 },
+        ) => n1 == count1 && n2 == count2 && off(*n1, d1, *s1, dir1, *spacing1) + off(*n2, d2, *s2, dir2, *spacing2) <= STILL_MM,
         _ => false,
     };
-    let of = |rot: &[f64; 4]| Location {
-        rot: *rot,
-        ..Default::default()
-    };
+    let of = |rot: &[f64; 4]| Location { rot: *rot, ..Default::default() };
     // A damaged file can hold a review with no rotation in it (all zeros):
     // the product is then zero, which is not "no turn".
     let unit = |rot: &[f64; 4]| (rot.iter().map(|v| v * v).sum::<f64>() - 1.0).abs() < 1e-6;
     let still = |a: &[f64; 4], b: &[f64; 4]| unit(a) && !turns(compose(of(a), inverse(of(b))));
     let member = |(a, b): (&ReviewedMember, &ReviewedMember)| {
-        let sources = a
-            .sources
-            .iter()
-            .zip(&b.sources)
-            .all(|(a, b)| a.1 == b.1 && still(&a.0, &b.0));
-        a.key == b.key
-            && a.setup == b.setup
-            && a.suppressed == b.suppressed
-            && a.sources.len() == b.sources.len()
-            && sources
+        let sources = a.sources.iter().zip(&b.sources).all(|(a, b)| a.1 == b.1 && still(&a.0, &b.0));
+        a.key == b.key && a.setup == b.setup && a.suppressed == b.suppressed && a.sources.len() == b.sources.len() && sources
     };
-    let members =
-        a.members.len() == b.members.len() && a.members.iter().zip(&b.members).all(member);
+    let members = a.members.len() == b.members.len() && a.members.iter().zip(&b.members).all(member);
     kind && still(&a.rot, &b.rot) && a.disabled == b.disabled && members
 }
 
@@ -275,12 +198,10 @@ fn same(a: &PatternReview, b: &PatternReview) -> bool {
 /// part); #8605 asks a turned fixture by name. An older version drops the
 /// statement, so a folder that was turned there is found again.
 pub(crate) fn checked(world: &World, folder: &Entity) -> bool {
-    let setup_turned =
-        alignment(world, effective_setup(world, folder).as_deref()).is_some_and(turns);
-    let part_turned = model::model_entities(world).into_iter().any(|(name, e)| {
-        !turned_exempt(world, &name, &e)
-            && turns(model::transform_of(world, &e).unwrap_or_default())
-    });
+    let setup_turned = alignment(world, effective_setup(world, folder).as_deref()).is_some_and(turns);
+    let part_turned = model::model_entities(world)
+        .into_iter()
+        .any(|(name, e)| !turned_exempt(world, &name, &e) && turns(model::transform_of(world, &e).unwrap_or_default()));
     (setup_turned || part_turned) && pattern_of(world, folder).is_some_and(|def| def.turn.is_none())
 }
 
@@ -307,17 +228,9 @@ pub(crate) fn turned_exempt(world: &World, name: &str, e: &Entity) -> bool {
 /// first. So each folder in a turned setup with no statement asks once, and
 /// each folder with a member that a move of the part `left_behind` (#8605).
 pub(super) fn check_loaded(world: &World, stated: &HashSet<String>, left_behind: &HashSet<String>) {
-    let member = |e: &Entity| {
-        pattern_of(world, e).is_some_and(|def| {
-            def.turn.is_none() && def.members.iter().any(|m| left_behind.contains(m))
-        })
-    };
-    let asked = sequence(world)
-        .into_iter()
-        .filter(|(key, e)| !stated.contains(key) && (checked(world, e) || member(e)));
-    let rows: Folders = asked
-        .filter_map(|(key, e)| pattern_of(world, &e).map(|def| turned((key, def))))
-        .collect();
+    let member = |e: &Entity| pattern_of(world, e).is_some_and(|def| def.turn.is_none() && def.members.iter().any(|m| left_behind.contains(m)));
+    let asked = sequence(world).into_iter().filter(|(key, e)| !stated.contains(key) && (checked(world, e) || member(e)));
+    let rows: Folders = asked.filter_map(|(key, e)| pattern_of(world, &e).map(|def| turned((key, def)))).collect();
     write(world, &rows, true);
 }
 

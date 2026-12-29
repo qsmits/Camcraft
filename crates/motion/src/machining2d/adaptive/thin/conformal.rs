@@ -13,9 +13,7 @@ use super::super::front::{densify, dist, len};
 use super::super::raster::Raster;
 use super::fallback::{lead_from_air, safe_prefix, trim_front_prefix};
 use super::join::{nearest_idx, note_worst, pass_cut_scales};
-use super::ring_ops::{
-    conformal_ring, flush_closed_spiral, grow_inside, is_convex_region, ramp_onto,
-};
+use super::ring_ops::{conformal_ring, flush_closed_spiral, grow_inside, is_convex_region, ramp_onto};
 use super::stage0::{AIR_GAP, State};
 
 impl State<'_> {
@@ -30,15 +28,7 @@ impl State<'_> {
         allow_closed_spiral: bool,
         morph_hull: bool,
     ) -> Result<usize, GenError> {
-        self.run_conformal_offsets_from(
-            target_part,
-            domain,
-            stop_dist,
-            step_scale,
-            allow_closed_spiral,
-            morph_hull,
-            None,
-        )
+        self.run_conformal_offsets_from(target_part, domain, stop_dist, step_scale, allow_closed_spiral, morph_hull, None)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -71,10 +61,7 @@ impl State<'_> {
             let mut touches = false;
             for l in off.loops() {
                 let ring = densify(l.points(), self.seg.max(0.5), true);
-                if ring
-                    .iter()
-                    .any(|&p| domain.contains(p) && !self.ras.disc_clear(p, r))
-                {
+                if ring.iter().any(|&p| domain.contains(p) && !self.ras.disc_clear(p, r)) {
                     touches = true;
                     break;
                 }
@@ -116,11 +103,7 @@ impl State<'_> {
                     Ok(target_part.offset(r + dk)?)
                 } else {
                     let off_smooth = target_part.offset(r + dk + fillet_r)?.offset(-fillet_r)?;
-                    if off_smooth.is_empty() {
-                        Ok(target_part.offset(r + dk)?)
-                    } else {
-                        Ok(off_smooth)
-                    }
+                    if off_smooth.is_empty() { Ok(target_part.offset(r + dk)?) } else { Ok(off_smooth) }
                 }
             }
         };
@@ -164,127 +147,102 @@ impl State<'_> {
                         }
                         continue;
                     }
-                    let sc =
-                        pass_cut_scales(&ring, &self.thin_feats, self.height_mm, d, &self.policy);
+                    let sc = pass_cut_scales(&ring, &self.thin_feats, self.height_mm, d, &self.policy);
                     let step_gap = (cur_d - dk).max(0.1 * step_w);
                     if self.tick_work(self.cell_weight) {
                         break;
                     }
-                    let try_spiral_step =
-                        |st_ras: &Raster,
-                         sp: &[Point2],
-                         pre_close: Option<&[Point2]>|
-                         -> Option<(Vec<Point2>, Raster, (f64, Point2))> {
-                            let mut trial = st_ras.clone();
-                            let mut add = Vec::new();
-                            let mut wk_max = (0.0f64, Point2::new(0.0, 0.0));
-                            if let Some(prev_ring) = pre_close
-                                && prev_ring.len() >= 2
-                            {
-                                let at = nearest_idx(
-                                    prev_ring,
-                                    sp.last().copied().unwrap_or(prev_ring[0]),
-                                );
-                                let close: Vec<Point2> = prev_ring[at..]
-                                    .iter()
-                                    .chain(&prev_ring[1..=at])
-                                    .copied()
-                                    .collect();
-                                let mut w_close = Vec::with_capacity(close.len() + 1);
-                                if let Some(&pe) = sp.last() {
-                                    w_close.push(pe);
-                                }
-                                w_close.extend_from_slice(&close);
-                                if self.kept.crosses_any(&w_close) {
-                                    return None;
-                                }
-                                let wk = trial.walk_until(&w_close, self.read, self.bound + 1e-9);
-                                if wk.0 > self.bound + 1e-9 {
-                                    return None;
-                                }
-                                note_worst(&mut wk_max, wk);
-                                add.extend(close);
+                    let try_spiral_step = |st_ras: &Raster,
+                                           sp: &[Point2],
+                                           pre_close: Option<&[Point2]>|
+                     -> Option<(Vec<Point2>, Raster, (f64, Point2))> {
+                        let mut trial = st_ras.clone();
+                        let mut add = Vec::new();
+                        let mut wk_max = (0.0f64, Point2::new(0.0, 0.0));
+                        if let Some(prev_ring) = pre_close
+                            && prev_ring.len() >= 2
+                        {
+                            let at = nearest_idx(prev_ring, sp.last().copied().unwrap_or(prev_ring[0]));
+                            let close: Vec<Point2> = prev_ring[at..].iter().chain(&prev_ring[1..=at]).copied().collect();
+                            let mut w_close = Vec::with_capacity(close.len() + 1);
+                            if let Some(&pe) = sp.last() {
+                                w_close.push(pe);
                             }
-                            let from_opt = add.last().or_else(|| sp.last()).copied();
-                            let ramp: Vec<Point2> = if let Some(fr) = from_opt {
-                                ramp_onto(&ring, fr, step_gap, self.s.climb)
-                            } else {
-                                let m = match ring.last() {
-                                    Some(&last)
-                                        if ring.len() > 2 && dist(ring[0], last) <= 1e-6 =>
-                                    {
-                                        ring.len() - 1
-                                    }
-                                    _ => ring.len(),
-                                };
-                                let mut chosen: Option<Vec<Point2>> = None;
-                                if let Some(si) = (0..m).find(|&i| trial.disc_clear(ring[i], r)) {
-                                    let cand: Vec<Point2> =
-                                        (0..m).map(|j| ring[(si + j) % m]).collect();
-                                    if !self.kept.crosses_any(&cand) {
-                                        chosen = Some(cand);
-                                    }
-                                }
-                                if let Some(c) = chosen {
-                                    c
-                                } else {
-                                    let mut ramp_found: Option<Vec<Point2>> = None;
-                                    for &g in &[0.4 * step_gap, 0.8 * step_gap, step_gap + AIR_GAP]
-                                    {
-                                        let found_pt = ring
-                                            .iter()
-                                            .copied()
-                                            .step_by((ring.len() / 24).max(1))
-                                            .find(|&p| {
-                                                let r_try = ramp_onto(&ring, p, g, self.s.climb);
-                                                r_try.first().is_some_and(|&p0| {
-                                                    domain.contains(p0)
-                                                        && trial.disc_clear(p0, r)
-                                                        && !self.kept.crosses_any(&r_try)
-                                                })
-                                            });
-                                        if let Some(p) = found_pt {
-                                            ramp_found = Some(ramp_onto(&ring, p, g, self.s.climb));
-                                            break;
-                                        }
-                                    }
-                                    ramp_found.unwrap_or_else(|| {
-                                        ramp_onto(&ring, ring[0], step_gap + AIR_GAP, self.s.climb)
-                                    })
-                                }
-                            };
-                            let &ramp0 = ramp.first()?;
-                            let start_ok = from_opt.is_some()
-                                || (domain.contains(ramp0) && trial.disc_clear(ramp0, r));
-                            let mut w_ramp = Vec::with_capacity(ramp.len() + 1);
-                            if let Some(pe) = from_opt {
-                                w_ramp.push(pe);
-                            }
-                            w_ramp.extend_from_slice(&ramp);
-                            if !(start_ok
-                                && ramp.iter().all(|&p| domain.contains(p))
-                                && !self.kept.crosses_any(&w_ramp))
-                            {
+                            w_close.extend_from_slice(&close);
+                            if self.kept.crosses_any(&w_close) {
                                 return None;
                             }
-                            let wk = trial.walk_until(&w_ramp, self.read, self.bound + 1e-9);
+                            let wk = trial.walk_until(&w_close, self.read, self.bound + 1e-9);
                             if wk.0 > self.bound + 1e-9 {
                                 return None;
                             }
                             note_worst(&mut wk_max, wk);
-                            add.extend(ramp);
-                            let tail_keep = (ring.len() * 2 + 16).min(sp.len());
-                            let mut check_sp = sp[sp.len() - tail_keep..].to_vec();
-                            check_sp.extend_from_slice(&add);
-                            if first_crossing(std::slice::from_ref(&check_sp)).is_some() {
-                                return None;
+                            add.extend(close);
+                        }
+                        let from_opt = add.last().or_else(|| sp.last()).copied();
+                        let ramp: Vec<Point2> = if let Some(fr) = from_opt {
+                            ramp_onto(&ring, fr, step_gap, self.s.climb)
+                        } else {
+                            let m = match ring.last() {
+                                Some(&last) if ring.len() > 2 && dist(ring[0], last) <= 1e-6 => ring.len() - 1,
+                                _ => ring.len(),
+                            };
+                            let mut chosen: Option<Vec<Point2>> = None;
+                            if let Some(si) = (0..m).find(|&i| trial.disc_clear(ring[i], r)) {
+                                let cand: Vec<Point2> = (0..m).map(|j| ring[(si + j) % m]).collect();
+                                if !self.kept.crosses_any(&cand) {
+                                    chosen = Some(cand);
+                                }
                             }
-                            Some((add, trial, wk_max))
+                            if let Some(c) = chosen {
+                                c
+                            } else {
+                                let mut ramp_found: Option<Vec<Point2>> = None;
+                                for &g in &[0.4 * step_gap, 0.8 * step_gap, step_gap + AIR_GAP] {
+                                    let found_pt = ring
+                                        .iter()
+                                        .copied()
+                                        .step_by((ring.len() / 24).max(1))
+                                        .find(|&p| {
+                                            let r_try = ramp_onto(&ring, p, g, self.s.climb);
+                                            r_try.first().is_some_and(|&p0| {
+                                                domain.contains(p0) && trial.disc_clear(p0, r) && !self.kept.crosses_any(&r_try)
+                                            })
+                                        });
+                                    if let Some(p) = found_pt {
+                                        ramp_found = Some(ramp_onto(&ring, p, g, self.s.climb));
+                                        break;
+                                    }
+                                }
+                                ramp_found.unwrap_or_else(|| ramp_onto(&ring, ring[0], step_gap + AIR_GAP, self.s.climb))
+                            }
                         };
+                        let &ramp0 = ramp.first()?;
+                        let start_ok = from_opt.is_some() || (domain.contains(ramp0) && trial.disc_clear(ramp0, r));
+                        let mut w_ramp = Vec::with_capacity(ramp.len() + 1);
+                        if let Some(pe) = from_opt {
+                            w_ramp.push(pe);
+                        }
+                        w_ramp.extend_from_slice(&ramp);
+                        if !(start_ok && ramp.iter().all(|&p| domain.contains(p)) && !self.kept.crosses_any(&w_ramp)) {
+                            return None;
+                        }
+                        let wk = trial.walk_until(&w_ramp, self.read, self.bound + 1e-9);
+                        if wk.0 > self.bound + 1e-9 {
+                            return None;
+                        }
+                        note_worst(&mut wk_max, wk);
+                        add.extend(ramp);
+                        let tail_keep = (ring.len() * 2 + 16).min(sp.len());
+                        let mut check_sp = sp[sp.len() - tail_keep..].to_vec();
+                        check_sp.extend_from_slice(&add);
+                        if first_crossing(std::slice::from_ref(&check_sp)).is_some() {
+                            return None;
+                        }
+                        Some((add, trial, wk_max))
+                    };
                     let stepped = try_spiral_step(&self.ras, &spiral, None).or_else(|| {
-                        last_closed_ring
-                            .as_deref()
-                            .and_then(|pr| try_spiral_step(&self.ras, &spiral, Some(pr)))
+                        last_closed_ring.as_deref().and_then(|pr| try_spiral_step(&self.ras, &spiral, Some(pr)))
                     });
                     if let Some((add, trial, wk)) = stepped {
                         note_worst(&mut self.worst, wk);
@@ -316,10 +274,7 @@ impl State<'_> {
             let mut runs: Vec<Vec<Point2>> = Vec::new();
             for raw_loop in off.loops() {
                 let ring = conformal_ring(raw_loop, self.seg, self.s.climb);
-                let inside_and_bites: Vec<bool> = ring
-                    .iter()
-                    .map(|&p| domain.contains(p) && !self.ras.disc_clear(p, r))
-                    .collect();
+                let inside_and_bites: Vec<bool> = ring.iter().map(|&p| domain.contains(p) && !self.ras.disc_clear(p, r)).collect();
                 if !inside_and_bites.iter().any(|&b| b) {
                     continue;
                 }
@@ -381,12 +336,9 @@ impl State<'_> {
                             break;
                         }
                         let mut pref_trial = self.ras.clone();
-                        let (pref, _) =
-                            safe_prefix(&prepared, &mut pref_trial, self.read, self.bound + 1e-9);
+                        let (pref, _) = safe_prefix(&prepared, &mut pref_trial, self.read, self.bound + 1e-9);
                         let pref_len_mm = len(&pref);
-                        if pref.len() >= 2
-                            && self.ras.standing().saturating_sub(pref_trial.standing()) >= 4
-                        {
+                        if pref.len() >= 2 && self.ras.standing().saturating_sub(pref_trial.standing()) >= 4 {
                             let near = pref.clone();
                             if self.commit_piece(pref, sc, true, allow_retrace)? {
                                 prev_run_mid = Some(r_mid);

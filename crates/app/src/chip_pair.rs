@@ -52,31 +52,17 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
     if op.suppressed {
         return None;
     }
-    let tool = crate::model::find_by_name(world, &op.tool)
-        .and_then(|t| crate::model::tool_of(world, &t))?;
+    let tool = crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t))?;
     let rpm = crate::posting::posted_rpm_in(world, &op, &tool);
     let name = crate::model::name_of(world, entity).unwrap_or_default();
-    let feeds = crate::model::with_toolpath(world, entity, |t| {
-        feeds::posted_on(&op.params, Some(&t.path))
-    })
-    .unwrap_or_else(|| feeds::posted(&op.params));
+    let feeds = crate::model::with_toolpath(world, entity, |t| feeds::posted_on(&op.params, Some(&t.path)))
+        .unwrap_or_else(|| feeds::posted(&op.params));
     let judged = judge(world, &name, &op, &tool, rpm, &feeds).map(|(factor, message)| {
-        let material = crate::stock_material::in_force(world, op.setup.as_deref())
-            .map_or("", crate::tools::WorkMaterial::label);
-        Finding {
-            factor,
-            message,
-            phrase: format!(
-                "chip load x{factor:.2} of the {material} table for {}",
-                op.tool
-            ),
-        }
+        let material = crate::stock_material::in_force(world, op.setup.as_deref()).map_or("", crate::tools::WorkMaterial::label);
+        Finding { factor, message, phrase: format!("chip load x{factor:.2} of the {material} table for {}", op.tool) }
     });
     // #9631: the feed per turn of an insert. A note, and never a refusal.
-    with_note(
-        judged,
-        crate::turn_feed::finding(world, &name, &op, &tool, rpm),
-    )
+    with_note(judged, crate::turn_feed::finding(world, &name, &op, &tool, rpm))
 }
 
 /// What the table says of an operation, with the note on it. The higher factor counts,
@@ -115,11 +101,7 @@ pub fn warning_texts(world: &World, ops: Option<&[String]>) -> Vec<String> {
 /// The program gate's blocking lines: pairs above [`BLOCK_FACTOR`] x the limit.
 #[must_use]
 pub fn problems(world: &World) -> Vec<String> {
-    findings(world)
-        .into_iter()
-        .filter(|(_, f)| f.factor > BLOCK_FACTOR)
-        .map(|(_, f)| f.message)
-        .collect()
+    findings(world).into_iter().filter(|(_, f)| f.factor > BLOCK_FACTOR).map(|(_, f)| f.message).collect()
 }
 
 /// The program gate's warnings: pairs over the limit, up to [`BLOCK_FACTOR`] x it.
@@ -128,11 +110,7 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
     findings(world)
         .into_iter()
         .filter(|(_, f)| f.factor <= BLOCK_FACTOR)
-        .map(|(op, f)| GateWarning {
-            op,
-            kind: KIND,
-            message: f.message,
-        })
+        .map(|(op, f)| GateWarning { op, kind: KIND, message: f.message })
         .collect()
 }
 
@@ -144,14 +122,7 @@ pub fn problem(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64)
 
 /// The factor over the limit and the line of the worst of `feeds`, or `None`
 /// while each pair is inside the table.
-fn judge(
-    world: &World,
-    name: &str,
-    op: &Operation,
-    tool: &Tool,
-    rpm: f64,
-    feeds: &[PostedFeed],
-) -> Option<(f64, String)> {
+fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<(f64, String)> {
     let material = crate::stock_material::in_force(world, op.setup.as_deref())?;
     let tm = tool.tool_material?;
     if !(rpm.is_finite() && rpm > 0.0) {
@@ -163,11 +134,7 @@ fn judge(
         if !matches!(op.params, crate::operation::OpParams::Drill { .. }) {
             return None;
         }
-        let mut start = camcraft_tools::drill_data::feed_per_rev(
-            material,
-            tm,
-            crate::cutting_hole::feed_diameter(tool),
-        )?;
+        let mut start = camcraft_tools::drill_data::feed_per_rev(material, tm, crate::cutting_hole::feed_diameter(tool))?;
         if tool.kind == ToolKind::SpotDrill {
             start *= camcraft_tools::drill_data::SPOT_FEED_SHARE;
         }
@@ -175,17 +142,12 @@ fn judge(
         (top, top, "mm/rev", 1.0)
     } else if crate::cutting::tabulated(tool.kind) {
         let z = tool.flutes.filter(|z| *z > 0)?;
-        let d = if material.router() && tool.kind == ToolKind::Taper {
-            0.5 * tool.diameter
-        } else {
-            tool.diameter
-        };
+        let d = if material.router() && tool.kind == ToolKind::Taper { 0.5 * tool.diameter } else { tool.diameter };
         if !(d.is_finite() && d > 0.0) {
             return None;
         }
-        let thin = crate::cutting::engagement(&op.params, tool.diameter).map_or(1.0, |(_, ae)| {
-            camcraft_tools::cutting::thinning_factor(ae / tool.diameter)
-        });
+        let thin = crate::cutting::engagement(&op.params, tool.diameter)
+            .map_or(1.0, |(_, ae)| camcraft_tools::cutting::thinning_factor(ae / tool.diameter));
         let top = material.window(tm).fz10.1 * material.chip_scale(d);
         (top / thin, top, "mm/tooth", f64::from(z))
     } else {
@@ -195,11 +157,7 @@ fn judge(
     for f in feeds {
         let per = f.feed / (rpm * edges);
         let limit = if f.cut == Cut::Pass { side } else { full };
-        if f.feed.is_finite()
-            && f.feed > 0.0
-            && per > limit + 1e-9
-            && worst.as_ref().is_none_or(|w| per / limit > w.0 + 1e-9)
-        {
+        if f.feed.is_finite() && f.feed > 0.0 && per > limit + 1e-9 && worst.as_ref().is_none_or(|w| per / limit > w.0 + 1e-9) {
             worst = Some((per / limit, f, per, limit));
         }
     }
@@ -222,23 +180,11 @@ mod note_tests {
     /// #9631: a note beside a pair that refuses the post does not free it.
     #[test]
     fn a_note_never_hides_a_pair_that_refuses() {
-        let of = |factor: f64, text: &str| {
-            Some(Finding {
-                factor,
-                message: format!("{text}."),
-                phrase: text.into(),
-            })
-        };
+        let of = |factor: f64, text: &str| Some(Finding { factor, message: format!("{text}."), phrase: text.into() });
         let both = with_note(of(3.0, "pair"), of(BLOCK_FACTOR, "note")).expect("both");
         assert!(both.factor > BLOCK_FACTOR, "still refused");
-        assert_eq!(
-            (both.message.as_str(), both.phrase.as_str()),
-            ("pair.; note.", "pair. note")
-        );
-        assert_eq!(
-            with_note(of(1.1, "pair"), of(1.8, "note")).map(|f| f.factor),
-            Some(1.8)
-        );
+        assert_eq!((both.message.as_str(), both.phrase.as_str()), ("pair.; note.", "pair. note"));
+        assert_eq!(with_note(of(1.1, "pair"), of(1.8, "note")).map(|f| f.factor), Some(1.8));
         assert_eq!(with_note(of(3.0, "pair"), None), of(3.0, "pair"));
         assert_eq!(with_note(None, of(1.8, "note")), of(1.8, "note"));
         assert_eq!(with_note(None, None), None);

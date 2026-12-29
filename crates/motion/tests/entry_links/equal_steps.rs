@@ -37,13 +37,7 @@ const REMAINDER: [f64; 4] = [15.0, 10.0, 5.0, 2.0];
 const EQUAL: [f64; 4] = [15.5, 11.0, 6.5, 2.0];
 
 fn links(base: Links, equal: bool) -> Links {
-    Links {
-        approach: Approach {
-            equal_steps: equal,
-            ..base.approach
-        },
-        ..base
-    }
+    Links { approach: Approach { equal_steps: equal, ..base.approach }, ..base }
 }
 
 fn square(x0: f64, y0: f64, s: f64) -> Region {
@@ -76,76 +70,38 @@ fn two_modes(what: &str, run: impl Fn(bool) -> Toolpath) {
         let got = cut_planes(&run(equal));
         assert_eq!(got.len(), want.len(), "{what}, equal {equal}: {got:?}");
         for (g, w) in got.iter().zip(want) {
-            assert!(
-                (g - w).abs() < 1e-6,
-                "{what}, equal {equal}: {got:?} is not {want:?}"
-            );
+            assert!((g - w).abs() < 1e-6, "{what}, equal {equal}: {got:?} is not {want:?}");
         }
     }
 }
 
 #[test]
 fn the_default_ladder_keeps_the_remainder_and_equal_steps_is_opt_in() {
-    assert!(
-        !Approach::default().equal_steps,
-        "the default is the remainder ladder"
-    );
-    let on = Approach {
-        equal_steps: true,
-        ..Approach::DEFAULT
-    };
+    assert!(!Approach::default().equal_steps, "the default is the remainder ladder");
+    let on = Approach { equal_steps: true, ..Approach::DEFAULT };
     assert_eq!(cut_levels(TOP, BOTTOM, STEP).ok(), Some(REMAINDER.to_vec()));
-    assert_eq!(
-        cut_levels_for(TOP, &Approach::DEFAULT, BOTTOM, STEP).ok(),
-        Some(REMAINDER.to_vec())
-    );
-    assert_eq!(
-        cut_levels_for(TOP, &on, BOTTOM, STEP).ok(),
-        Some(EQUAL.to_vec())
-    );
+    assert_eq!(cut_levels_for(TOP, &Approach::DEFAULT, BOTTOM, STEP).ok(), Some(REMAINDER.to_vec()));
+    assert_eq!(cut_levels_for(TOP, &on, BOTTOM, STEP).ok(), Some(EQUAL.to_vec()));
 }
 
 #[test]
 fn equal_steps_keep_the_level_count_and_never_pass_the_stepdown() {
-    let on = Approach {
-        equal_steps: true,
-        ..Approach::DEFAULT
-    };
-    for (t, b, s) in [
-        (20.0, 2.0, 5.0),
-        (20.0, 0.0, 5.0),
-        (13.0, 0.0, 5.0),
-        (13.0, 0.0, 50.0),
-        (10.0, 0.0, 10.0),
-        (7.3, -4.1, 0.37),
-    ] {
+    let on = Approach { equal_steps: true, ..Approach::DEFAULT };
+    for (t, b, s) in [(20.0, 2.0, 5.0), (20.0, 0.0, 5.0), (13.0, 0.0, 5.0), (13.0, 0.0, 50.0), (10.0, 0.0, 10.0), (7.3, -4.1, 0.37)] {
         let rem = cut_levels(t, b, s).expect("remainder");
         let eq = cut_levels_for(t, &on, b, s).expect("equal");
         assert_eq!(eq.len(), rem.len(), "{t} {b} {s}: {eq:?}");
-        assert_eq!(
-            eq.last().copied(),
-            Some(b),
-            "{t} {b} {s}: the last level is Bottom Z exactly"
-        );
+        assert_eq!(eq.last().copied(), Some(b), "{t} {b} {s}: the last level is Bottom Z exactly");
         let step = (t - b) / eq.len() as f64;
         let mut above = t;
         for z in &eq {
-            assert!(
-                ((above - z) - step).abs() < 1e-9,
-                "{t} {b} {s}: unequal step in {eq:?}"
-            );
-            assert!(
-                above - z <= s + 1e-9,
-                "{t} {b} {s}: a step over the stepdown in {eq:?}"
-            );
+            assert!(((above - z) - step).abs() < 1e-9, "{t} {b} {s}: unequal step in {eq:?}");
+            assert!(above - z <= s + 1e-9, "{t} {b} {s}: a step over the stepdown in {eq:?}");
             above = *z;
         }
     }
     // A depth that the stepdown divides: the two modes agree.
-    assert_eq!(
-        cut_levels_for(20.0, &on, 0.0, 5.0).ok(),
-        Some(vec![15.0, 10.0, 5.0, 0.0])
-    );
+    assert_eq!(cut_levels_for(20.0, &on, 0.0, 5.0).ok(), Some(vec![15.0, 10.0, 5.0, 0.0]));
     assert_eq!(equal_stepdown(20.0, 2.0, 5.0), 4.5);
 }
 
@@ -153,30 +109,15 @@ fn equal_steps_keep_the_level_count_and_never_pass_the_stepdown() {
 fn equal_steps_keep_the_level_at_top_z_under_stock() {
     // #2004: stock over Top Z keeps the plane at Top Z; the steps under it
     // are equal.
-    let a = Approach {
-        stock_top: Some(13.0),
-        ..Approach::DEFAULT
-    };
-    assert_eq!(
-        cut_levels_for(10.0, &a, 1.0, 4.0).ok(),
-        Some(vec![10.0, 6.0, 2.0, 1.0])
-    );
-    let on = Approach {
-        equal_steps: true,
-        ..a
-    };
-    assert_eq!(
-        cut_levels_for(10.0, &on, 1.0, 4.0).ok(),
-        Some(vec![10.0, 7.0, 4.0, 1.0])
-    );
+    let a = Approach { stock_top: Some(13.0), ..Approach::DEFAULT };
+    assert_eq!(cut_levels_for(10.0, &a, 1.0, 4.0).ok(), Some(vec![10.0, 6.0, 2.0, 1.0]));
+    let on = Approach { equal_steps: true, ..a };
+    assert_eq!(cut_levels_for(10.0, &on, 1.0, 4.0).ok(), Some(vec![10.0, 7.0, 4.0, 1.0]));
 }
 
 #[test]
 fn equal_steps_refuse_what_the_remainder_ladder_refuses() {
-    let on = Approach {
-        equal_steps: true,
-        ..Approach::DEFAULT
-    };
+    let on = Approach { equal_steps: true, ..Approach::DEFAULT };
     assert!(cut_levels_for(10.0, &on, 0.0, 0.0).is_err());
     assert!(cut_levels_for(10.0, &on, 0.0, -1.0).is_err());
     assert!(cut_levels_for(f64::NAN, &on, 0.0, 1.0).is_err());
@@ -214,9 +155,7 @@ fn pp(strategy: PocketStrategy, equal: bool) -> PocketParams {
 fn a_pocket_cuts_the_levels_of_its_mode() {
     let reg = square(0.0, 0.0, 24.0);
     for s in [PocketStrategy::OffsetRings, PocketStrategy::Adaptive] {
-        two_modes(&format!("2D pocket {s:?}"), |equal| {
-            pocket(&reg, &pp(s, equal)).unwrap_or_else(|e| panic!("{s:?}: {e}"))
-        });
+        two_modes(&format!("2D pocket {s:?}"), |equal| pocket(&reg, &pp(s, equal)).unwrap_or_else(|e| panic!("{s:?}: {e}")));
     }
 }
 
@@ -273,8 +212,7 @@ fn a_pocket_with_keepouts_and_relief_cuts_the_levels_of_its_mode() {
 fn a_trochoidal_adaptive_cuts_the_levels_of_its_mode() {
     let reg = square(0.0, 0.0, 24.0);
     for (equal, want, other) in [(false, REMAINDER, EQUAL), (true, EQUAL, REMAINDER)] {
-        let t =
-            adaptive_trochoidal(&reg, &pp(PocketStrategy::Adaptive, equal)).expect("trochoidal");
+        let t = adaptive_trochoidal(&reg, &pp(PocketStrategy::Adaptive, equal)).expect("trochoidal");
         // The returns between loops ride a microlift over each level (a
         // feed that keeps its Z, but no cut): read the levels themselves.
         let planes = cut_planes(&t);
@@ -283,10 +221,7 @@ fn a_trochoidal_adaptive_cuts_the_levels_of_its_mode() {
             assert!(has(z), "equal {equal}: level {z} missing in {planes:?}");
         }
         for z in &other[..3] {
-            assert!(
-                !has(*z),
-                "equal {equal}: level {z} of the other mode in {planes:?}"
-            );
+            assert!(!has(*z), "equal {equal}: level {z} of the other mode in {planes:?}");
         }
     }
 }
@@ -354,14 +289,7 @@ fn a_slot_cuts_the_levels_of_its_mode() {
 fn a_bore_cuts_the_levels_of_its_mode() {
     two_modes("bore", |equal| {
         let p = BoreParams {
-            holes: vec![BoreHole {
-                xy: Point2::new(0.0, 0.0),
-                radius: 8.0,
-                top_z: TOP,
-                floor_z: BOTTOM,
-                through: false,
-                stepped: false,
-            }],
+            holes: vec![BoreHole { xy: Point2::new(0.0, 0.0), radius: 8.0, top_z: TOP, floor_z: BOTTOM, through: false, stepped: false }],
             tool_diameter: 6.0,
             corner_radius: 0.0,
             stock_to_leave: 0.0,
@@ -413,30 +341,12 @@ fn a_circular_cuts_the_levels_of_its_mode() {
 /// stands at or above any plane of the ladder.
 fn plate() -> Vec<Triangle> {
     let (lo, hi) = ([-30.0, -30.0, -5.0], [70.0, 70.0, -1.0]);
-    let v = |i: usize| {
-        Point3::new(
-            [lo[0], hi[0]][i & 1],
-            [lo[1], hi[1]][(i >> 1) & 1],
-            [lo[2], hi[2]][(i >> 2) & 1],
-        )
-    };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
-    [
-        quad(4, 5, 7, 6),
-        quad(0, 2, 3, 1),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(1, 3, 7, 5),
-        quad(2, 0, 4, 6),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let v = |i: usize| Point3::new([lo[0], hi[0]][i & 1], [lo[1], hi[1]][(i >> 1) & 1], [lo[2], hi[2]][(i >> 2) & 1]);
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 fn p3d(equal: bool) -> Pocket3DParams {
@@ -474,8 +384,6 @@ fn a_3d_pocket_cuts_the_levels_of_its_mode() {
 #[test]
 fn a_3d_rest_pocket_cuts_the_coarse_levels_of_its_mode() {
     two_modes("3D rest pocket", |equal| {
-        pocket3d_with_rest(&plate(), &square(0.0, 0.0, 40.0), &p3d(equal))
-            .expect("3D rest")
-            .0
+        pocket3d_with_rest(&plate(), &square(0.0, 0.0, 40.0), &p3d(equal)).expect("3D rest").0
     });
 }

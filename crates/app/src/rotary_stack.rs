@@ -61,11 +61,7 @@ impl Stack {
     /// "'Rotary subplate' 19.050 mm on 'Plate 12 x 12 in' 24.130 mm".
     #[must_use]
     pub fn describe(&self) -> String {
-        self.layers
-            .iter()
-            .map(|(n, t)| format!("'{n}' {t:.3} mm"))
-            .collect::<Vec<_>>()
-            .join(" on ")
+        self.layers.iter().map(|(n, t)| format!("'{n}' {t:.3} mm")).collect::<Vec<_>>().join(" on ")
     }
 }
 
@@ -96,9 +92,7 @@ pub fn rise(world: &World, declared: Option<&str>) -> Rise {
         return if v.is_finite() && v > 0.0 {
             Rise::Stated(v)
         } else {
-            Rise::Refused(format!(
-                "the setup's stated nose_to_axis {v} is no length over zero"
-            ))
+            Rise::Refused(format!("the setup's stated nose_to_axis {v} is no length over zero"))
         };
     }
     match tallest(world, declared) {
@@ -113,12 +107,8 @@ pub fn rise(world: &World, declared: Option<&str>) -> Rise {
 fn tallest(world: &World, declared: Option<&str>) -> Result<Option<Stack>, String> {
     let mut tallest: Option<Stack> = None;
     for (name, e) in fixture::tagged(world, declared) {
-        let Some(def) = fixture::def_of(world, &e) else {
-            continue;
-        };
-        let Some((t, _)) = def.accessory.as_ref().and_then(subplate::figures) else {
-            continue;
-        };
+        let Some(def) = fixture::def_of(world, &e) else { continue };
+        let Some((t, _)) = def.accessory.as_ref().and_then(subplate::figures) else { continue };
         let linked = stack_of(world, &name, t, def.plate.mount.as_ref())?;
         let s = standing(world, declared, &name, &e, linked)?;
         if tallest.as_ref().is_none_or(|b| s.thickness > b.thickness) {
@@ -135,26 +125,15 @@ fn tallest(world: &World, declared: Option<&str>) -> Result<Option<Stack>, Strin
 /// layer of its own; one standing lower keeps its links' figure. Either
 /// way the larger, never the smaller. No table, or no posed geometry:
 /// where it stands is unknown - refused by name.
-fn standing(
-    world: &World,
-    declared: Option<&str>,
-    name: &str,
-    e: &Entity,
-    linked: Stack,
-) -> Result<Stack, String> {
+fn standing(world: &World, declared: Option<&str>, name: &str, e: &Entity, linked: Stack) -> Result<Stack, String> {
     let table = fixture::table_box(world, declared).ok_or_else(|| {
         format!("the setup's machine states no table, so where rotary subplate '{name}' stands cannot be judged")
     })?;
-    let b = model::entity_world_aabb(world, e).ok_or_else(|| {
-        format!(
-            "rotary subplate '{name}' has no posed geometry, so where it stands cannot be judged"
-        )
-    })?;
+    let b = model::entity_world_aabb(world, e)
+        .ok_or_else(|| format!("rotary subplate '{name}' has no posed geometry, so where it stands cannot be judged"))?;
     let over = b.max.z - table.max.z;
     if !over.is_finite() {
-        return Err(format!(
-            "rotary subplate '{name}' stands at a height that is not finite"
-        ));
+        return Err(format!("rotary subplate '{name}' stands at a height that is not finite"));
     }
     let gap = over - linked.thickness;
     if gap <= STAND_TOL {
@@ -173,12 +152,7 @@ fn standing(
 /// contradicts the model and is refused by name, never used to loosen
 /// the check. A stack that cannot be read leaves the stated figure as
 /// the remedy it is.
-pub fn check_stated(
-    world: &World,
-    declared: Option<&str>,
-    v: f64,
-    machine: f64,
-) -> Result<(), String> {
+pub fn check_stated(world: &World, declared: Option<&str>, v: f64, machine: f64) -> Result<(), String> {
     if v > machine + STAND_TOL {
         return Err(format!(
             "the setup's stated nose_to_axis {v:.3} mm exceeds the machine's own {machine:.3} mm (the rotary on \
@@ -199,28 +173,17 @@ pub fn check_stated(
 }
 
 /// Subplate `name` (`t` thick) and every plate under it.
-fn stack_of(
-    world: &World,
-    name: &str,
-    t: f64,
-    mount: Option<&PlateMount>,
-) -> Result<Stack, String> {
-    let unknown = |what: String| {
-        format!("rotary subplate '{name}' stands on {what}, so the rotary's rise is unknown")
-    };
+fn stack_of(world: &World, name: &str, t: f64, mount: Option<&PlateMount>) -> Result<Stack, String> {
+    let unknown = |what: String| format!("rotary subplate '{name}' stands on {what}, so the rotary's rise is unknown");
     if !(t.is_finite() && t > 0.0) {
-        return Err(format!(
-            "rotary subplate '{name}' states no usable thickness ({t})"
-        ));
+        return Err(format!("rotary subplate '{name}' states no usable thickness ({t})"));
     }
     let mut layers = vec![(name.to_owned(), t)];
     let mut total = t;
     let mut next = mount.map(|m| m.plate.clone());
     while let Some(p) = next {
         if layers.len() > MAX_LAYERS || layers.iter().any(|(n, _)| *n == p) {
-            return Err(unknown(format!(
-                "a plate stack that loops back through '{p}'"
-            )));
+            return Err(unknown(format!("a plate stack that loops back through '{p}'")));
         }
         let def = model::find_by_name(world, &p)
             .and_then(|e| fixture::def_of(world, &e))
@@ -231,15 +194,9 @@ fn stack_of(
             .as_ref()
             .and_then(|g| g.params.as_ref())
             .map(|g| g.thickness)
-            .ok_or_else(|| {
-                unknown(format!(
-                    "'{p}', a plate whose thickness is not stated (an imported plate)"
-                ))
-            })?;
+            .ok_or_else(|| unknown(format!("'{p}', a plate whose thickness is not stated (an imported plate)")))?;
         if !(th.is_finite() && th > 0.0) {
-            return Err(unknown(format!(
-                "'{p}', whose thickness {th} is no length over zero"
-            )));
+            return Err(unknown(format!("'{p}', whose thickness {th} is no length over zero")));
         }
         total += th;
         layers.push((p, th));
@@ -248,22 +205,14 @@ fn stack_of(
     if !total.is_finite() {
         return Err(unknown("a stack whose height is not finite".into()));
     }
-    Ok(Stack {
-        thickness: total,
-        layers,
-    })
+    Ok(Stack { thickness: total, layers })
 }
 
 /// The pin law of placing `rider` (its accessory `acc`) at `m` on plate
 /// `def`: a rotary subplate is located by its two pin bores, so it goes
 /// on a dowel pair whose spacing is its bore spacing. Any other fixture
 /// passes.
-pub fn pins_fit(
-    def: &PlateDef,
-    m: &PlateMount,
-    rider: &str,
-    acc: Option<&Accessory>,
-) -> Result<(), String> {
+pub fn pins_fit(def: &PlateDef, m: &PlateMount, rider: &str, acc: Option<&Accessory>) -> Result<(), String> {
     let Some((_, spacing)) = acc.and_then(subplate::figures) else {
         return Ok(());
     };
@@ -274,15 +223,9 @@ pub fn pins_fit(
             h.trim().to_ascii_uppercase()
         )),
         MountAt::Dowels([a, b]) => {
-            let g = def
-                .dowel_lattice()
-                .map_err(|e| format!("plate '{}': {e}", m.plate))?;
-            let (ax, ay) = g
-                .locate(a)
-                .map_err(|e| format!("plate '{}': dowel {e}", m.plate))?;
-            let (bx, by) = g
-                .locate(b)
-                .map_err(|e| format!("plate '{}': dowel {e}", m.plate))?;
+            let g = def.dowel_lattice().map_err(|e| format!("plate '{}': {e}", m.plate))?;
+            let (ax, ay) = g.locate(a).map_err(|e| format!("plate '{}': dowel {e}", m.plate))?;
+            let (bx, by) = g.locate(b).map_err(|e| format!("plate '{}': dowel {e}", m.plate))?;
             let d = (bx - ax).hypot(by - ay);
             if (d - spacing).abs() > subplate::SPACING_TOL {
                 return Err(format!(

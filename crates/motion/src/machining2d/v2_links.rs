@@ -13,15 +13,7 @@ pub(super) const APPROACH_SETTINGS: &str = "does not plan the Lead in / Lead out
 /// that V2 does not honour. Each field is named, so a new field does not
 /// compile until its author decides.
 pub(super) fn supported_links(links: &Links) -> Result<(), &'static str> {
-    let Links {
-        transition,
-        ramp_angle: _,
-        helix_pitch: _,
-        level,
-        pass,
-        max_stay_down: _,
-        approach: _,
-    } = links;
+    let Links { transition, ramp_angle: _, helix_pitch: _, level, pass, max_stay_down: _, approach: _ } = links;
     supported_approach(links)?;
     if transition.is_some() {
         return Err("does not plan a level transition yet");

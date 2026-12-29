@@ -24,11 +24,7 @@ pub(crate) struct ZeroSeen {
 /// The setups that heights resolve in; `""` is the unnamed one.
 fn contexts(state: &State) -> Vec<String> {
     let names = setup::names(&state.world);
-    if names.is_empty() {
-        vec![String::new()]
-    } else {
-        names
-    }
+    if names.is_empty() { vec![String::new()] } else { names }
 }
 
 fn ctx(name: &str) -> Option<&str> {
@@ -40,42 +36,23 @@ impl State {
     /// fixed heights. Runs only when the document changed.
     pub(crate) fn note_moved_zero(&mut self) {
         let document = self.history.identity();
-        if self.follow.zeros.version == Some(self.doc_version)
-            && self.follow.zeros.document == document
-        {
+        if self.follow.zeros.version == Some(self.doc_version) && self.follow.zeros.document == document {
             return;
         }
         let zeros: Vec<(String, f64)> = contexts(self)
             .into_iter()
             .filter_map(|n| program_z(&self.world, ctx(&n), 0.0).map(|z| (n, -z)))
             .collect();
-        let before = std::mem::replace(
-            &mut self.follow.zeros,
-            ZeroSeen {
-                document,
-                version: Some(self.doc_version),
-                zeros,
-            },
-        );
+        let before = std::mem::replace(&mut self.follow.zeros, ZeroSeen { document, version: Some(self.doc_version), zeros });
         if before.document != document || before.version.is_none() {
             return;
         }
         let moved = self.follow.zeros.zeros.iter().filter_map(|(name, now)| {
             let was = before.zeros.iter().find(|(n, _)| n == name)?.1;
-            ((was - now).abs() > 1e-9)
-                .then(|| self.fixed_heights_note(name, was, *now))
-                .flatten()
+            ((was - now).abs() > 1e-9).then(|| self.fixed_heights_note(name, was, *now)).flatten()
         });
-        if let Some(note) = moved
-            .collect::<Vec<_>>()
-            .into_iter()
-            .reduce(|a, b| format!("{a}; {b}"))
-        {
-            *self.status = if self.status.is_empty() {
-                note
-            } else {
-                format!("{} - {note}", self.status.as_str())
-            };
+        if let Some(note) = moved.collect::<Vec<_>>().into_iter().reduce(|a, b| format!("{a}; {b}")) {
+            *self.status = if self.status.is_empty() { note } else { format!("{} - {note}", self.status.as_str()) };
         }
     }
 
@@ -84,37 +61,24 @@ impl State {
     fn fixed_heights_note(&self, name: &str, was: f64, now: f64) -> Option<String> {
         let mut found = Vec::new();
         for (_, e) in setup::operation_order(&self.world) {
-            let Some(op) = model::operation_of(&self.world, &e) else {
-                continue;
-            };
-            let Operation {
-                setup: declared,
-                params,
-                ..
-            } = &op;
+            let Some(op) = model::operation_of(&self.world, &e) else { continue };
+            let Operation { setup: declared, params, .. } = &op;
             if ctx(name).is_some_and(|n| !setup::belongs(&self.world, declared.as_deref(), n)) {
                 continue;
             }
             // The clearance and retract of these kinds are radii about the
             // rotation axis: no work zero moves them.
-            if matches!(
-                params,
-                OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }
-            ) {
+            if matches!(params, OpParams::RotaryFlow { .. } | OpParams::RotaryGuided { .. }) {
                 continue;
             }
             // A tilted height is measured from its own plane, not the zero: no
             // move of the zero changes it, whatever the numbers are.
-            let upright = operation::OpFrame::new(declared.clone(), params.tilt())
-                .checked_frame()
-                .is_ok_and(|f| f.is_none_or(|f| f.is_upright()));
+            let upright = operation::OpFrame::new(declared.clone(), params.tilt()).checked_frame().is_ok_and(|f| f.is_none_or(|f| f.is_upright()));
             if !upright {
                 continue;
             }
             params.for_each_height(|h| {
-                if h.reference == HeightReference::Fixed
-                    && field_shift(&self.world, declared.as_deref(), params.tilt(), &h) == now
-                {
+                if h.reference == HeightReference::Fixed && field_shift(&self.world, declared.as_deref(), params.tilt(), &h) == now {
                     found.push(h.offset);
                 }
             });
@@ -122,16 +86,8 @@ impl State {
         let first = *found.first()?;
         let u = self.units();
         let z = |zero: f64| units::len_signed(first - zero, u, 3);
-        let count = if found.len() == 1 {
-            "1 fixed height keeps its place".to_owned()
-        } else {
-            format!("{} fixed heights keep their place", found.len())
-        };
-        Some(format!(
-            "{count} in the part: Z {} is now Z {}",
-            z(was),
-            z(now)
-        ))
+        let count = if found.len() == 1 { "1 fixed height keeps its place".to_owned() } else { format!("{} fixed heights keep their place", found.len()) };
+        Some(format!("{count} in the part: Z {} is now Z {}", z(was), z(now)))
     }
 }
 

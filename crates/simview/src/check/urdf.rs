@@ -10,10 +10,8 @@
 use std::path::{Path, PathBuf};
 
 use camcraft_post::machine::{MachineTree, PartKind, UrdfSpec};
+use camcraft_sim::machine_model::urdf::{self, AxisKind, UrdfAxis, UrdfLoadSpec, UrdfRootFrame, UrdfSource};
 use camcraft_sim::machine_model::MachineModel;
-use camcraft_sim::machine_model::urdf::{
-    self, AxisKind, UrdfAxis, UrdfLoadSpec, UrdfRootFrame, UrdfSource,
-};
 
 /// A machine file's URDF model and the axis letters that pose it.
 #[derive(Clone, Debug)]
@@ -31,23 +29,17 @@ pub struct UrdfModel {
 /// rotary or other letter, which this 3-axis check poses at zero.
 #[must_use]
 pub fn program_axis(letter: &str) -> Option<usize> {
-    ["X", "Y", "Z"]
-        .iter()
-        .position(|l| l.eq_ignore_ascii_case(letter))
+    ["X", "Y", "Z"].iter().position(|l| l.eq_ignore_ascii_case(letter))
 }
 
 /// The loader input of `u`. `mch` is the path of the machine file: the
 /// URDF file is read from its folder, and each mesh from the folder of
 /// the URDF file.
 fn spec(mch: &str, tree: &MachineTree, u: &UrdfSpec) -> UrdfLoadSpec {
-    let dir = Path::new(mch)
-        .parent()
-        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let dir = Path::new(mch).parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf);
     let file = dir.join(&u.file);
     let base_dir = file.parent().map_or_else(|| dir.clone(), Path::to_path_buf);
-    let name = file
-        .file_name()
-        .map_or_else(|| PathBuf::from(&u.file), PathBuf::from);
+    let name = file.file_name().map_or_else(|| PathBuf::from(&u.file), PathBuf::from);
     let mut axes = Vec::new();
     for p in &tree.parts {
         let kind = match p.kind {
@@ -70,10 +62,7 @@ fn spec(mch: &str, tree: &MachineTree, u: &UrdfSpec) -> UrdfLoadSpec {
         base_dir,
         source: UrdfSource::File(name),
         axes,
-        root_frame: u.root_frame.map(|r| UrdfRootFrame {
-            offset: r.offset,
-            rpy: r.rpy,
-        }),
+        root_frame: u.root_frame.map(|r| UrdfRootFrame { offset: r.offset, rpy: r.rpy }),
         tool_link: u.tool_link.clone(),
         table_link: u.table_link.clone(),
     }
@@ -87,12 +76,7 @@ pub fn load(mch: &str, tree: &MachineTree) -> Result<Option<UrdfModel>, String> 
     let Some(u) = &tree.urdf else { return Ok(None) };
     let model = urdf::load(&spec(mch, tree, u))?;
     let letters = u.joints.iter().map(|j| j.axis.clone()).collect();
-    Ok(Some(UrdfModel {
-        file: u.file.clone(),
-        model,
-        letters,
-        tool_link: u.tool_link.is_some(),
-    }))
+    Ok(Some(UrdfModel { file: u.file.clone(), model, letters, tool_link: u.tool_link.is_some() }))
 }
 
 /// For each part of `model`: whether it is on the spindle side. That is
@@ -114,9 +98,7 @@ pub fn head_side(model: &MachineModel) -> Option<Vec<bool>> {
         out
     };
     let tool = chain(model.tool_part()?);
-    let table = model
-        .table_part()
-        .map_or_else(|| tool.iter().take(1).copied().collect(), chain);
+    let table = model.table_part().map_or_else(|| tool.iter().take(1).copied().collect(), chain);
     let common = tool.iter().zip(&table).take_while(|(a, b)| a == b).count();
     if common == 0 {
         return None;
@@ -126,9 +108,7 @@ pub fn head_side(model: &MachineModel) -> Option<Vec<bool>> {
     // A parent is ahead of its child, so one pass in part order marks
     // each link under the branch.
     for i in 0..n {
-        let under = model
-            .part_parent(i)
-            .is_some_and(|p| p < i && head.get(p).copied().unwrap_or(false));
+        let under = model.part_parent(i).is_some_and(|p| p < i && head.get(p).copied().unwrap_or(false));
         if let Some(h) = head.get_mut(i) {
             *h = i == branch || under;
         }

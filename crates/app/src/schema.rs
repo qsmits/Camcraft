@@ -10,9 +10,7 @@
 use flecs_ecs::prelude::*;
 
 use crate::geometry::{IDENTITY_Q, Point3, Triangle};
-use crate::operation::types::{
-    AfterOperation, AreaControls, CoolantMode, GenStamp, GeoSel, OpParams, SrcRef,
-};
+use crate::operation::types::{AfterOperation, AreaControls, CoolantMode, GenStamp, GeoSel, OpParams, SrcRef};
 use crate::stock::StockShape;
 use crate::tools::Tool;
 
@@ -202,12 +200,7 @@ pub struct SourceFaces {
 
 /// The B-rep face table of a STEP model (#6594): valid at (`rev`, `len`) as `SourceFaces` is, saved under the optional project key `brep_faces`; read and written only through `brep_faces::{of, set}`.
 #[derive(Component, Debug, Clone)]
-pub struct BrepFaces {
-    pub rev: u64,
-    pub len: usize,
-    pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces>,
-    /* read from a STEP file in this session, with its digest (S3a) */ pub read: Option<u64>,
-}
+pub struct BrepFaces { pub rev: u64, pub len: usize, pub table: std::sync::Arc<crate::geometry::brep_faces::BrepFaces>, /* read from a STEP file in this session, with its digest (S3a) */ pub read: Option<u64> }
 
 /// The setup's raw material, stored as parameters (`stock` module). Only
 /// `SetStock` writes it, and it always sits on the entity named `STOCK_NAME`,
@@ -336,13 +329,8 @@ pub struct ToolPickerRevisions {
 /// The cached first-traverse warnings of one revision, keyed by the
 /// operation, its path signature and the digest of the mounted post script
 /// (#8490).
-pub(crate) type FirstTraverseSlots = std::sync::Mutex<(
-    u64,
-    std::collections::HashMap<
-        (u64, u64, Option<[u8; 32]>),
-        std::sync::Arc<Vec<crate::verify::Warning>>,
-    >,
-)>;
+pub(crate) type FirstTraverseSlots =
+    std::sync::Mutex<(u64, std::collections::HashMap<(u64, u64, Option<[u8; 32]>), std::sync::Arc<Vec<crate::verify::Warning>>>)>;
 
 /// Revision-keyed cache of live first-traverse clearance warnings (#5886),
 /// shared across UI frames so unchanged frames do not clone meshes.
@@ -453,15 +441,7 @@ impl DocumentComponent {
         component: camcraft_tools::component::ToolComponent,
         geometry: camcraft_tools::component_geometry::ComponentGeometry,
     ) -> Self {
-        Self {
-            component,
-            geometry,
-            library_ref: None,
-            milling: None,
-            running: None,
-            lathe_body: None,
-            mesh: None,
-        }
+        Self { component, geometry, library_ref: None, milling: None, running: None, lathe_body: None, mesh: None }
     }
 }
 
@@ -658,11 +638,7 @@ pub struct FixtureDef {
     /// strap clamp, a soft jaw); `None` - not one.
     pub accessory: Option<crate::accessory::Accessory>,
     /// #744: the editable 2D profile. #8329: the user's word that the gap under this fixture is right. #8305: the user's word that the part hangs in the jaws.
-    pub profile: Option<crate::fixture_profile::FixtureProfile>,
-    pub gap_word: Option<crate::fixture_stack::GapWord>,
-    pub hangs: Option<crate::seat_check::Hang>,
-    /** What CamCraft placed: a vise that still stands so goes with a changed stock (`vise_print`). The last field (`seat_check_seen`). */
-    pub fitted: Option<crate::vise_print::Fit>,
+    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub gap_word: Option<crate::fixture_stack::GapWord>, pub hangs: Option<crate::seat_check::Hang>, /** What CamCraft placed: a vise that still stands so goes with a changed stock (`vise_print`). The last field (`seat_check_seen`). */ pub fitted: Option<crate::vise_print::Fit>,
 }
 
 /// The document's active setup, stored as a flecs singleton like `Units`:
@@ -775,19 +751,8 @@ pub enum PatternOrder {
 /// is the members' own place.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PatternKind {
-    Linear {
-        dir: [f64; 3],
-        count: u32,
-        spacing: f64,
-    },
-    Grid {
-        dir1: [f64; 3],
-        count1: u32,
-        spacing1: f64,
-        dir2: [f64; 3],
-        count2: u32,
-        spacing2: f64,
-    },
+    Linear { dir: [f64; 3], count: u32, spacing: f64 },
+    Grid { dir1: [f64; 3], count1: u32, spacing1: f64, dir2: [f64; 3], count2: u32, spacing2: f64 },
 }
 
 /// A pattern folder (#3012): member operations of one setup, posted again at each enabled copy,
@@ -879,9 +844,7 @@ impl PostScriptOptions {
     /// True when every post entry is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.by_post
-            .values()
-            .all(std::collections::BTreeMap::is_empty)
+        self.by_post.values().all(std::collections::BTreeMap::is_empty)
     }
 
     /// Borrow the overrides map for `key`, or an empty map when none are set.
@@ -919,9 +882,7 @@ impl PostScriptOptions {
             .collect();
         for old in aliased {
             if let Some(v) = self.by_post.remove(&old) {
-                self.by_post
-                    .entry(crate::posting::aliases::current_key(&old))
-                    .or_insert(v);
+                self.by_post.entry(crate::posting::aliases::current_key(&old)).or_insert(v);
             }
         }
     }
@@ -1031,12 +992,7 @@ pub enum BetweenSetups {
 
 impl BetweenSetups {
     /// Every choice, in the order the post page lists them.
-    pub const ALL: [BetweenSetups; 4] = [
-        Self::Pause,
-        Self::OptionalStop,
-        Self::Continue,
-        Self::FilePerSetup,
-    ];
+    pub const ALL: [BetweenSetups; 4] = [Self::Pause, Self::OptionalStop, Self::Continue, Self::FilePerSetup];
 
     /// The project file's and MCP's word.
     #[must_use]

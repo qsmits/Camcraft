@@ -17,8 +17,8 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::links::{Link, Links};
 
-use super::arcs::Seg;
 use super::axial_entry::plunge_contour;
+use super::arcs::Seg;
 use super::contour::ContourParams;
 use super::contour_depth::Ladder;
 use super::contour_entry::say;
@@ -62,13 +62,7 @@ pub(super) fn ramp_laps(len: f64, dz: f64, angle_deg: f64) -> Option<usize> {
         return None;
     }
     let tan = angle_deg.to_radians().tan();
-    if !(len.is_finite()
-        && len > 1e-6
-        && dz.is_finite()
-        && dz >= 0.0
-        && tan.is_finite()
-        && tan > 0.0)
-    {
+    if !(len.is_finite() && len > 1e-6 && dz.is_finite() && dz >= 0.0 && tan.is_finite() && tan > 0.0) {
         return None;
     }
     let run = dz / tan;
@@ -79,24 +73,13 @@ pub(super) fn ramp_laps(len: f64, dz: f64, angle_deg: f64) -> Option<usize> {
 /// Laps a helix along the ring takes for `dz` at `pitch` per lap; a zero
 /// pitch descends in one lap.
 fn helix_laps(dz: f64, pitch: f64) -> Option<usize> {
-    let laps = if pitch > 0.0 {
-        (dz / pitch).ceil().max(1.0)
-    } else {
-        1.0
-    };
+    let laps = if pitch > 0.0 { (dz / pitch).ceil().max(1.0) } else { 1.0 };
     (laps.is_finite() && laps <= MAX_RAMP_LAPS as f64).then_some(laps as usize)
 }
 
 /// The one plunge law (`plunge_law`) at a contour plunge onto `(xy, z)`
 /// under the material top `mat_top`.
-pub(super) fn guard(
-    b: &mut PathBuilder,
-    p: &ContourParams,
-    xy: Point2,
-    z: f64,
-    mat_top: f64,
-    site: &str,
-) -> bool {
+pub(super) fn guard(b: &mut PathBuilder, p: &ContourParams, xy: Point2, z: f64, mat_top: f64, site: &str) -> bool {
     let cc = p.links.approach.center_cutting || !p.over_stock(xy);
     crate::plunge_law::guard(b, cc, p.tool_diameter * 0.5, xy, z, mat_top, site)
 }
@@ -165,11 +148,7 @@ pub(super) fn push_stay(
                 Ok(a) => {
                     // Back along the proved lead chord at the level just
                     // cut, then the arc down onto the seam.
-                    b.push(
-                        MoveKind::Feed,
-                        Point3::new(a.start.x, a.start.y, zp),
-                        Some(p.feed),
-                    );
+                    b.push(MoveKind::Feed, Point3::new(a.start.x, a.start.y, zp), Some(p.feed));
                     guard(b, p, a.start, a.top, zp, "the stay-down arc's capped drop");
                     push_vertical_arc(b, &a, p.links.approach.descent_feed(p.feed), p.plunge_feed);
                 }
@@ -179,12 +158,7 @@ pub(super) fn push_stay(
                         && let Some(n) = ramp_laps(ring.len(), zp - z, p.links.ramp_angle)
                     {
                         // M11.3: no plunge for a tool that may not plunge.
-                        say(
-                            notes,
-                            format!(
-                                "{NOT_CENTER_CUTTING} - no stay-down arc at the seam ({why}); ramped along the ring instead"
-                            ),
-                        );
+                        say(notes, format!("{NOT_CENTER_CUTTING} - no stay-down arc at the seam ({why}); ramped along the ring instead"));
                         ring.push(b, n, zp, z, p.feed);
                         return true;
                     }
@@ -222,17 +196,10 @@ pub(super) fn plan_links(
     let loops = lad.per_ring.len();
     let keep = p.links.level == Link::KeepDown;
     let sched: Vec<(f64, usize)> = if keep {
-        (0..loops)
-            .flat_map(|li| lad.ring(li).iter().map(move |&z| (z, li)))
-            .collect()
+        (0..loops).flat_map(|li| lad.ring(li).iter().map(move |&z| (z, li))).collect()
     } else {
-        lad.zs
-            .iter()
-            .flat_map(|&z| {
-                (0..loops)
-                    .filter(move |&li| lad.walks(li, z))
-                    .map(move |li| (z, li))
-            })
+        lad.zs.iter()
+            .flat_map(|&z| (0..loops).filter(move |&li| lad.walks(li, z)).map(move |li| (z, li)))
             .collect()
     };
     let mut stay: Vec<Option<Stay>> = vec![None; sched.len()];
@@ -285,37 +252,23 @@ pub(super) fn plan_links(
             Entry3D::Helix => match helix_laps(zp - z, p.links.helix_pitch) {
                 Some(n) => Some(Stay::Laps(n)),
                 None => {
-                    refuse(
-                        notes,
-                        format!("a {:.3} mm pitch asks too many laps", p.links.helix_pitch),
-                    );
+                    refuse(notes, format!("a {:.3} mm pitch asks too many laps", p.links.helix_pitch));
                     None
                 }
             },
             // M11.3: a tool that is not centre-cutting never plunges at
             // the seam - it ramps along the ring at the links' angle, or
             // re-enters from above (where the one plunge law reads it).
-            Entry3D::Plunge if !p.links.approach.center_cutting => {
-                match ramp_laps(len, zp - z, p.links.ramp_angle) {
-                    Some(n) => {
-                        say(
-                            notes,
-                            format!(
-                                "{NOT_CENTER_CUTTING} - the stay-down plunge ramps along the ring instead"
-                            ),
-                        );
-                        Some(Stay::Laps(n))
-                    }
-                    None => {
-                        refuse(
-                            notes,
-                            "the tool is not centre-cutting and the ring is too short to ramp"
-                                .into(),
-                        );
-                        None
-                    }
+            Entry3D::Plunge if !p.links.approach.center_cutting => match ramp_laps(len, zp - z, p.links.ramp_angle) {
+                Some(n) => {
+                    say(notes, format!("{NOT_CENTER_CUTTING} - the stay-down plunge ramps along the ring instead"));
+                    Some(Stay::Laps(n))
                 }
-            }
+                None => {
+                    refuse(notes, "the tool is not centre-cutting and the ring is too short to ramp".into());
+                    None
+                }
+            },
             Entry3D::Plunge => Some(Stay::Plunge),
             Entry3D::Arc => Some(Stay::Arc),
         };
@@ -327,16 +280,8 @@ pub(super) fn plan_links(
 /// hop plane, then rapid to clearance.
 pub(super) fn wall_arc_hop(b: &mut PathBuilder, p: &ContourParams, hop_z: f64) {
     let cur = b.at();
-    b.push(
-        MoveKind::Feed,
-        Point3::new(cur.x, cur.y, hop_z),
-        Some(p.feed),
-    );
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
 }
 
 pub(super) use super::contour_tab_hop::tab_window_dive;
@@ -356,25 +301,10 @@ pub(super) struct RingEntry {
 /// ring (the plunge entry, a tabbed level, the wall side's arc - its own
 /// hop and wall arc enter that ring). On the wall side the ramp and the
 /// helix take the wall-side ramp (#3917, `contour_wall_ramp`).
-pub(super) fn ring_entry(
-    p: &ContourParams,
-    applies: bool,
-    inside: bool,
-    first_level: bool,
-    arm: Entry3D,
-    hop_z: f64,
-) -> Option<RingEntry> {
+pub(super) fn ring_entry(p: &ContourParams, applies: bool, inside: bool, first_level: bool, arm: Entry3D, hop_z: f64) -> Option<RingEntry> {
     let arm = if first_level { p.entry } else { arm };
-    let plane = if p.links.pass == Link::Clearance {
-        p.clearance_z
-    } else {
-        hop_z
-    };
-    let armed = if inside {
-        arm != Entry3D::Plunge
-    } else {
-        matches!(arm, Entry3D::Ramp | Entry3D::Helix)
-    };
+    let plane = if p.links.pass == Link::Clearance { p.clearance_z } else { hop_z };
+    let armed = if inside { arm != Entry3D::Plunge } else { matches!(arm, Entry3D::Ramp | Entry3D::Helix) };
     (applies && armed).then_some(RingEntry { arm, plane })
 }
 
@@ -408,11 +338,7 @@ pub(super) fn ring_link(
     if p.links.pass == Link::KeepDown {
         let proof = keep_down_proof(p, legal, cut, at, e2, tabbed, &p.links);
         // #8368: never deeper than one stepdown below what the levels above cut.
-        let proof = proof.and_then(|()| {
-            floor::cut_above(p, b.moves(), at, e2, z)
-                .then_some(())
-                .ok_or(floor::UNCUT_ABOVE)
-        });
+        let proof = proof.and_then(|()| floor::cut_above(p, b.moves(), at, e2, z).then_some(()).ok_or(floor::UNCUT_ABOVE));
         match proof {
             Ok(()) => {
                 b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, z), Some(p.feed));

@@ -43,9 +43,7 @@ use camcraft_motion::machining2d::{
 use camcraft_pathkernel::guide::{
     GuideChoice, GuidePlanner, PartRunner, RingPlanner, RingRef, RingsChoice, WidthPart, WidthWork,
 };
-use camcraft_pathkernel::{
-    Bounds, KernelRegion, MaterialSide, Refusal, ToolShape, WorkPlane, region,
-};
+use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, Refusal, ToolShape, WorkPlane, region};
 use rayon::ThreadPoolBuilder;
 
 /// The heap bytes live now, and the high-water mark of this binary. A phase
@@ -68,9 +66,7 @@ unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
-            let live = LIVE
-                .fetch_add(layout.size(), Ordering::Relaxed)
-                .saturating_add(layout.size());
+            let live = LIVE.fetch_add(layout.size(), Ordering::Relaxed).saturating_add(layout.size());
             PEAK.fetch_max(live, Ordering::Relaxed);
         }
         ptr
@@ -150,49 +146,26 @@ fn box_loop(half: f64) -> Vec<Point2> {
 /// The large-fixture kernel region of one material side, built as the S6
 /// pins build theirs (`machining2d/kernel_parts_tests.rs`).
 fn kernel_region(side: MaterialSide) -> KernelRegion {
-    let area = Region::new(vec![
-        Loop::new(disc_loop(DISC_R, disc_points())).expect("the disc loop"),
-    ])
-    .expect("the disc area");
-    let stock = Region::new(vec![
-        Loop::new(box_loop(STOCK_HALF)).expect("the stock loop"),
-    ])
-    .expect("the stock area");
+    let area = Region::new(vec![Loop::new(disc_loop(DISC_R, disc_points())).expect("the disc loop")]).expect("the disc area");
+    let stock = Region::new(vec![Loop::new(box_loop(STOCK_HALF)).expect("the stock loop")]).expect("the stock area");
     let bounds = Bounds::new(Some(stock), Region::empty(), 0.0, -5.0).expect("the bounds");
     let plane = WorkPlane::setup_xy(0.0).expect("the plane");
     let tool = ToolShape::disc(R, 0.0, true, 20.0).expect("the tool");
-    region(
-        &selection_of_area(&area).expect("the selection"),
-        side,
-        &bounds,
-        plane,
-        tool,
-        0.0,
-    )
-    .expect("the region")
+    region(&selection_of_area(&area).expect("the selection"), side, &bounds, plane, tool, 0.0).expect("the region")
 }
 
 /// The rings choice of the measurement: the boundary reference, the first
 /// offset 0, the step [`STEP`], no count (a clearing choice, as a
 /// production pocket guide).
 fn rings_choice() -> GuideChoice {
-    GuideChoice::Rings(
-        RingsChoice::new(RingRef::Boundary, 0.0, STEP, None, None).expect("the rings choice"),
-    )
+    GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, 0.0, STEP, None, None).expect("the rings choice"))
 }
 
 /// The vertices of the region, as [`kernel_item_bytes`] counts them.
 fn vertices(r: &KernelRegion) -> usize {
     r.planar().map_or(1, |p| {
-        let loops = p
-            .center()
-            .loops()
-            .iter()
-            .chain(p.part_walls())
-            .chain(p.stock_edge());
-        loops
-            .fold(0_usize, |n, l| n.saturating_add(l.points().len()))
-            .max(1)
+        let loops = p.center().loops().iter().chain(p.part_walls()).chain(p.stock_edge());
+        loops.fold(0_usize, |n, l| n.saturating_add(l.points().len())).max(1)
     })
 }
 
@@ -214,9 +187,7 @@ impl PartRunner for ItemPeaks {
     fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         let run_at = self.start.elapsed().as_millis();
         *self.run_at_ms.lock().expect("the run_at lock") = Some(run_at);
-        progress(&format!(
-            "  regular+fill done at {run_at} ms; full_width runs {n} items"
-        ));
+        progress(&format!("  regular+fill done at {run_at} ms; full_width runs {n} items"));
         let mut out = Vec::with_capacity(n);
         for i in 0..n {
             let base = LIVE.load(Ordering::Relaxed);
@@ -227,11 +198,7 @@ impl PartRunner for ItemPeaks {
             let peak = PEAK.load(Ordering::Relaxed).saturating_sub(base);
             self.peaks.lock().expect("the peaks lock").push(peak);
             if i % 5 == 4 || i + 1 == n {
-                progress(&format!(
-                    "  item {}/{}: peak {peak} B, {item_ms} ms",
-                    i + 1,
-                    n
-                ));
+                progress(&format!("  item {}/{}: peak {peak} B, {item_ms} ms", i + 1, n));
             }
             out.push(done?);
         }
@@ -254,16 +221,8 @@ fn item_peaks(name: &str, r: &KernelRegion, g: &GuideChoice) -> Vec<usize> {
     };
     let got = RingPlanner.guide_parts(r, g, TOL, &runner);
     let total = runner.start.elapsed().as_millis();
-    let run_at = runner
-        .run_at_ms
-        .lock()
-        .expect("the run_at lock")
-        .unwrap_or(0);
-    let run_end = runner
-        .run_end_ms
-        .lock()
-        .expect("the run_end lock")
-        .unwrap_or(total);
+    let run_at = runner.run_at_ms.lock().expect("the run_at lock").unwrap_or(0);
+    let run_end = runner.run_end_ms.lock().expect("the run_end lock").unwrap_or(total);
     let tail = total.saturating_sub(run_end);
     progress(&format!(
         "{name}: planning (regular+fill) {run_at} ms, full_width items done at {run_end} ms, finish+judge tail {tail} ms, total {total} ms"
@@ -287,21 +246,14 @@ fn report_items(name: &str, peaks: &[usize], v: usize, estimate: usize) {
     println!("{name}: {} work items", peaks.len());
     println!("{name}: per-item peak bytes: min {min}, median {med}, max {max}");
     println!("{name}: vertices {v}, item estimate {estimate} (vertices x BYTES_PER_VERTEX)");
-    println!(
-        "{name}: measured bytes per vertex: {} (floor), {} (ceil)",
-        max / v,
-        max.saturating_add(v - 1) / v
-    );
+    println!("{name}: measured bytes per vertex: {} (floor), {} (ceil)", max / v, max.saturating_add(v - 1) / v);
 }
 
 /// One threaded run of the production entry [`kernel_ring_guide`]: the
 /// wall time and the whole-call peak bytes (the baseline is the live
 /// bytes before the call).
 fn threaded_run(r: &KernelRegion, g: &GuideChoice, threads: usize) -> (Duration, usize) {
-    let pool = ThreadPoolBuilder::new()
-        .num_threads(threads.max(1))
-        .build()
-        .expect("the pool");
+    let pool = ThreadPoolBuilder::new().num_threads(threads.max(1)).build().expect("the pool");
     let base = LIVE.load(Ordering::Relaxed);
     PEAK.store(base, Ordering::Relaxed);
     let t0 = Instant::now();
@@ -327,18 +279,13 @@ fn main() {
     let g = rings_choice();
     let inside = kernel_region(MaterialSide::Inside);
     let outside = kernel_region(MaterialSide::Outside);
-    println!(
-        "S8 measurement: compiled BYTES_PER_VERTEX = {BYTES_PER_VERTEX}, SCRATCH_BUDGET = {SCRATCH_BUDGET}, disc points = {} (S8_DISC_POINTS)",
-        disc_points()
-    );
+    println!("S8 measurement: compiled BYTES_PER_VERTEX = {BYTES_PER_VERTEX}, SCRATCH_BUDGET = {SCRATCH_BUDGET}, disc points = {} (S8_DISC_POINTS)", disc_points());
 
     // Phase A: the per-item scratch of both fixtures.
     for (name, r) in [("inside", &inside), ("outside", &outside)] {
         let v = vertices(r);
         let estimate = kernel_item_bytes(r);
-        progress(&format!(
-            "{name}: fixture built, {v} vertices, item estimate {estimate} B; measuring per-item scratch"
-        ));
+        progress(&format!("{name}: fixture built, {v} vertices, item estimate {estimate} B; measuring per-item scratch"));
         let peaks = item_peaks(name, r, &g);
         report_items(name, &peaks, v, estimate);
     }
@@ -349,14 +296,8 @@ fn main() {
     println!("timing inside: serial guide {} ms", serial.as_millis());
     for threads in [1_usize, 2, 4, 8] {
         let (dt, peak) = threaded_run(&inside, &g, threads);
-        println!(
-            "timing inside: threads {threads}: {} ms, whole-call peak {peak} bytes",
-            dt.as_millis()
-        );
+        println!("timing inside: threads {threads}: {} ms, whole-call peak {peak} bytes", dt.as_millis());
     }
     let item = kernel_item_bytes(&inside);
-    println!(
-        "budget inside: item estimate {item}, threads that fit: {}",
-        SCRATCH_BUDGET / item.max(1) + 1
-    );
+    println!("budget inside: item estimate {item}, threads that fit: {}", SCRATCH_BUDGET / item.max(1) + 1);
 }

@@ -24,17 +24,8 @@ pub(crate) fn open_tool(state: &mut State, name: &str) {
 /// The library is asked for a tool of an operation. A draft of a holder is
 /// neither lost nor written on the way there.
 pub(crate) fn choose(state: &mut State, to: crate::state::ToolUse) {
-    if state
-        .tool_library
-        .as_ref()
-        .is_some_and(|v| v.component_edit.is_some())
-        && super::component_edit::changed(state)
-    {
-        state.refuse(
-            ErrorScope::Tool,
-            "the holder or component has changes that are not applied: Apply or drop them first"
-                .to_owned(),
-        );
+    if state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_some()) && super::component_edit::changed(state) {
+        state.refuse(ErrorScope::Tool, "the holder or component has changes that are not applied: Apply or drop them first".to_owned());
         return;
     }
     ask(state, ToolLeave::Choose(to));
@@ -42,12 +33,7 @@ pub(crate) fn choose(state: &mut State, to: crate::state::ToolUse) {
 
 /// Leave the open editor for `to`, or stay and say why.
 pub(super) fn ask(state: &mut State, to: ToolLeave) {
-    if state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.open_tool())
-        .is_none()
-    {
+    if state.tool_library.as_ref().and_then(|v| v.open_tool()).is_none() {
         go(state, to);
         return;
     }
@@ -84,14 +70,7 @@ pub(super) fn ask(state: &mut State, to: ToolLeave) {
 /// refused or when nothing landed, so that a later command of the user never
 /// ends the window. Called once a frame, before the window draws.
 pub(super) fn settle(state: &mut State) {
-    let Some(at) = state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.leave.as_ref())
-        .map(|(_, at)| *at)
-    else {
-        return;
-    };
+    let Some(at) = state.tool_library.as_ref().and_then(|v| v.leave.as_ref()).map(|(_, at)| *at) else { return };
     let refused = state.error_for(ErrorScope::Tool).is_some();
     let landed = state.doc_version != at;
     if !refused && !landed && !state.pending.is_empty() {
@@ -130,14 +109,7 @@ fn go(state: &mut State, to: ToolLeave) {
 /// Drop each draft of the open tool; the editor stays on it.
 pub(super) fn revert(state: &mut State) {
     clear_refusal(state);
-    let Some(name) = state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.open_tool())
-        .map(str::to_owned)
-    else {
-        return;
-    };
+    let Some(name) = state.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned) else { return };
     if let Some(v) = state.tool_library.as_mut() {
         v.stack = None;
     }
@@ -187,21 +159,11 @@ fn edits(state: &mut State, extra: Vec<CommandKind>) -> Option<CommandKind> {
     }
     let rename = state.library_rename();
     let holder = state.holder_step();
-    let bodies = extra.iter().any(|c| {
-        matches!(
-            c,
-            CommandKind::SetToolBody { .. } | CommandKind::SetLatheToolBody { .. }
-        )
-    });
-    let stacks = extra
-        .iter()
-        .any(|c| matches!(c, CommandKind::Component(ComponentAction::SetStack { .. })));
+    let bodies = extra.iter().any(|c| matches!(c, CommandKind::SetToolBody { .. } | CommandKind::SetLatheToolBody { .. }));
+    let stacks = extra.iter().any(|c| matches!(c, CommandKind::Component(ComponentAction::SetStack { .. })));
     let body = !bodies && state.body_draft_changed();
-    let stack = (!stacks && state.stack_draft_changed())
-        .then(|| state.tool_library.as_ref().and_then(|v| v.stack.clone()))
-        .flatten();
-    let fields = state.library_fields_changed()
-        || !(holder.is_some() || body || stack.is_some() || rename.is_some() || !extra.is_empty());
+    let stack = (!stacks && state.stack_draft_changed()).then(|| state.tool_library.as_ref().and_then(|v| v.stack.clone())).flatten();
+    let fields = state.library_fields_changed() || !(holder.is_some() || body || stack.is_some() || rename.is_some() || !extra.is_empty());
     let from = state.pending.len();
     let name = state.with_library_draft(|state, _| {
         let name = state.tool_ui.name.clone();
@@ -210,10 +172,7 @@ fn edits(state: &mut State, extra: Vec<CommandKind>) -> Option<CommandKind> {
             // with them, not with the outgoing one: that one goes first. The
             // group rolls this back too when a later step is refused.
             if (holder.is_some() || body) && state.editor_tool_body().is_some() {
-                state.pending.push_back(CommandKind::SetToolBody {
-                    name: name.clone(),
-                    body: None,
-                });
+                state.pending.push_back(CommandKind::SetToolBody { name: name.clone(), body: None });
             }
             let numbers = state.apply_tool_numbers(&name);
             state.pending.push_back(numbers);
@@ -230,15 +189,10 @@ fn edits(state: &mut State, extra: Vec<CommandKind>) -> Option<CommandKind> {
     if let Some(d) = stack {
         // A stack without a part is no stack: the tool keeps its record.
         let links = Some(d.links).filter(|l| !l.is_empty());
-        state.queue_component(ComponentAction::SetStack {
-            tool: name.clone(),
-            links,
-        });
+        state.queue_component(ComponentAction::SetStack { tool: name.clone(), links });
     }
     if let Some((from, to)) = rename {
-        state
-            .pending
-            .push_back(CommandKind::RenameTool { from, to });
+        state.pending.push_back(CommandKind::RenameTool { from, to });
     }
     let steps: Vec<CommandKind> = state.pending.drain(from..).collect();
     Some(CommandKind::ApplyLibraryTool { name, steps })
@@ -250,24 +204,14 @@ fn edits(state: &mut State, extra: Vec<CommandKind>) -> Option<CommandKind> {
 fn kept_holder_refusal(state: &State) -> Option<String> {
     let e = state.tool_library.as_ref()?.editor.as_ref()?;
     let name = &e.draft.name;
-    let was = camcraft_app::model::find_by_name(&state.world, name)
-        .and_then(|x| camcraft_app::model::tool_of(&state.world, &x))?;
+    let was = camcraft_app::model::find_by_name(&state.world, name).and_then(|x| camcraft_app::model::tool_of(&state.world, &x))?;
     let now = e.draft.to_tool();
-    let sizes =
-        |t: &camcraft_app::tools::Tool| (t.kind, t.diameter, t.shank_d, t.flute_len, t.shank_len);
-    if state.holder_step().is_some()
-        || state.body_draft_changed()
-        || state.stack_draft_changed()
-        || sizes(&was) == sizes(&now)
-    {
+    let sizes = |t: &camcraft_app::tools::Tool| (t.kind, t.diameter, t.shank_d, t.flute_len, t.shank_len);
+    if state.holder_step().is_some() || state.body_draft_changed() || state.stack_draft_changed() || sizes(&was) == sizes(&now) {
         return None;
     }
-    let why = super::model::of_draft(state, &e.draft, &e.holder)
-        .holder_err
-        .clone()?;
-    Some(format!(
-        "the holder of {name} does not take these numbers: {why}. Choose another holder, or Revert"
-    ))
+    let why = super::model::of_draft(state, &e.draft, &e.holder).holder_err.clone()?;
+    Some(format!("the holder of {name} does not take these numbers: {why}. Choose another holder, or Revert"))
 }
 
 /// The edits of the open editor go into the document before a command that
@@ -278,20 +222,10 @@ pub(crate) fn land_first(state: &mut State, what: &str, leaves: bool) -> bool {
         state.refuse(ErrorScope::Tool, format!("{what}: {why}"));
         false
     };
-    if state
-        .tool_library
-        .as_ref()
-        .is_some_and(|v| v.component_edit.is_some())
-        && super::component_edit::changed(state)
-    {
+    if state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_some()) && super::component_edit::changed(state) {
         return stay(state, "the holder or the component in the tool library has changes that are not applied. Apply them, or drop them, first".to_owned());
     }
-    if state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.open_tool())
-        .is_none()
-    {
+    if state.tool_library.as_ref().and_then(|v| v.open_tool()).is_none() {
         return true;
     }
     if state.library_draft_is_new() {
@@ -323,11 +257,7 @@ pub(crate) fn land_first(state: &mut State, what: &str, leaves: bool) -> bool {
 /// A new tool that the user typed something in.
 pub(crate) fn new_tool_typed(state: &State) -> bool {
     let editor = state.tool_library.as_ref().and_then(|v| v.editor.as_ref());
-    editor.is_some_and(|e| {
-        e.fresh
-            .as_ref()
-            .is_some_and(|start| *start != format!("{:?}", e.draft))
-    })
+    editor.is_some_and(|e| e.fresh.as_ref().is_some_and(|start| *start != format!("{:?}", e.draft)))
 }
 
 /// Why a typed new tool stops a way out.
@@ -341,43 +271,24 @@ pub(crate) const UNAVAILABLE_TYPE: &str = "This tool type is not available for t
 /// The page says it, because the footer has no room for the sentence.
 pub(super) fn unavailable(state: &State) -> Option<&'static str> {
     let d = &state.tool_library.as_ref()?.editor.as_ref()?.draft;
-    (state.library_draft_is_new()
-        && !crate::machine_modes::tool_kind_offered(&state.world, d.tool_kind()))
-    .then_some(UNAVAILABLE_TYPE)
+    (state.library_draft_is_new() && !crate::machine_modes::tool_kind_offered(&state.world, d.tool_kind())).then_some(UNAVAILABLE_TYPE)
 }
 
 /// Why the draft of a new tool cannot be added.
 pub(crate) fn new_refusal(state: &State) -> Option<String> {
     let d = &state.tool_library.as_ref()?.editor.as_ref()?.draft;
     let kind = unavailable(state).map(str::to_owned);
-    super::super::tool_settings::new_name_refusal(state, &d.name)
-        .map(str::to_owned)
-        .or(kind)
-        .or_else(|| tool_refusal(state))
-        .or_else(|| add_refusal(state, &d.name, d.to_tool()))
+    super::super::tool_settings::new_name_refusal(state, &d.name).map(str::to_owned).or(kind).or_else(|| tool_refusal(state)).or_else(|| add_refusal(state, &d.name, d.to_tool()))
 }
 
 /// Why `AddTool` itself would refuse the draft. Judged again only when the
 /// draft or the document changes: a still frame reads the last answer.
 fn add_refusal(state: &State, name: &str, tool: camcraft_app::tools::Tool) -> Option<String> {
-    type Judged = (
-        (
-            crate::state::DocumentId,
-            u64,
-            String,
-            camcraft_app::tools::Tool,
-        ),
-        Option<String>,
-    );
+    type Judged = ((crate::state::DocumentId, u64, String, camcraft_app::tools::Tool), Option<String>);
     thread_local! {
         static LAST: std::cell::RefCell<Option<Judged>> = const { std::cell::RefCell::new(None) };
     }
-    let key = (
-        state.document_id(),
-        state.doc_version,
-        name.trim().to_owned(),
-        tool,
-    );
+    let key = (state.document_id(), state.doc_version, name.trim().to_owned(), tool);
     LAST.with(|last| {
         let mut last = last.borrow_mut();
         if let Some((k, why)) = last.as_ref()
@@ -385,9 +296,7 @@ fn add_refusal(state: &State, name: &str, tool: camcraft_app::tools::Tool) -> Op
         {
             return why.clone();
         }
-        let why = camcraft_app::commands::AddTool::new(&state.world, &key.2, key.3.clone())
-            .err()
-            .map(|e| e.to_string());
+        let why = camcraft_app::commands::AddTool::new(&state.world, &key.2, key.3.clone()).err().map(|e| e.to_string());
         *last = Some((key, why.clone()));
         why
     })
@@ -403,15 +312,9 @@ pub(super) fn add(state: &mut State) {
     let at = state.doc_version;
     let name = state.with_library_draft(|state, _| {
         let name = state.tool_ui.name.trim().to_owned();
-        let mut steps = vec![CommandKind::AddTool {
-            name: name.clone(),
-            tool: state.tool_ui.to_tool(),
-        }];
+        let mut steps = vec![CommandKind::AddTool { name: name.clone(), tool: state.tool_ui.to_tool() }];
         steps.extend(super::super::tool_settings::number_if_changed(state, &name));
-        state.pending.push_back(CommandKind::ApplyLibraryTool {
-            name: name.clone(),
-            steps,
-        });
+        state.pending.push_back(CommandKind::ApplyLibraryTool { name: name.clone(), steps });
         name
     });
     if let Some(v) = state.tool_library.as_mut()
@@ -426,31 +329,15 @@ pub(super) fn add(state: &mut State) {
 /// tool its holder. (Numbers that make no tool are refused by `ChangeTool`.)
 pub(in crate::egui_app) fn tool_refusal(state: &State) -> Option<String> {
     let d = &state.tool_library.as_ref()?.editor.as_ref()?.draft;
-    if let Some(why) = (d.tool_kind() == ToolKind::Waterjet)
-        .then(|| d.to_tool().torch_refusal())
-        .flatten()
-    {
+    if let Some(why) = (d.tool_kind() == ToolKind::Waterjet).then(|| d.to_tool().torch_refusal()).flatten() {
         return Some(why);
     }
     if let Some(why) = state.stick_out_refusal() {
         return Some(why);
     }
     // Detach writes no holder body (#8275).
-    let detaching = state
-        .tool_library
-        .as_ref()?
-        .stack
-        .as_ref()
-        .is_some_and(|s| s.links.is_empty());
-    let holders: Vec<&str> = state
-        .unapplied_drafts()
-        .into_iter()
-        .filter(|w| *w != "the tool form" && !(detaching && *w == "the component stack"))
-        .collect();
-    (holders.len() > 1).then(|| {
-        format!(
-            "A tool has one holder: {} are changed. Revert, then change one",
-            holders.join(" and ")
-        )
-    })
+    let detaching = state.tool_library.as_ref()?.stack.as_ref().is_some_and(|s| s.links.is_empty());
+    let holders: Vec<&str> = state.unapplied_drafts().into_iter()
+        .filter(|w| *w != "the tool form" && !(detaching && *w == "the component stack")).collect();
+    (holders.len() > 1).then(|| format!("A tool has one holder: {} are changed. Revert, then change one", holders.join(" and ")))
 }

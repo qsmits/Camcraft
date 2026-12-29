@@ -23,7 +23,7 @@ use crate::recorded;
 use camcraft_post::cl::{ArcPlane, MoveKind, PathBuilder, ThreadCycle, ThreadHand, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{self, Css, Dump, cnc};
+use camcraft_post::post::{self, cnc, Css, Dump};
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -48,10 +48,7 @@ fn ctx<'a>(op: &'a str, tool: u32, name: &'a str, rpm: f64) -> Dump<'a> {
 }
 
 fn stream(sections: &[(&Toolpath, Dump)]) -> String {
-    let recs: Vec<cnc::Record> = sections
-        .iter()
-        .flat_map(|(t, d)| post::dump(t, d))
-        .collect();
+    let recs: Vec<cnc::Record> = sections.iter().flat_map(|(t, d)| post::dump(t, d)).collect();
     cnc::serialize(&recs)
 }
 
@@ -61,43 +58,11 @@ fn arcs() -> String {
     let mut b = PathBuilder::new(p(10.0, 0.0, 15.0));
     b.push(MoveKind::Rapid, p(10.0, 0.0, 5.0), None);
     b.push(MoveKind::Plunge, p(10.0, 0.0, 0.0), Some(300.0));
-    b.push_arc(
-        MoveKind::Feed,
-        p(0.0, 10.0, 0.0),
-        Some(800.0),
-        Point2::new(0.0, 0.0),
-        true,
-    );
-    b.push_arc(
-        MoveKind::Feed,
-        p(10.0, 20.0, 0.0),
-        Some(800.0),
-        Point2::new(10.0, 10.0),
-        false,
-    );
-    b.push_arc_in(
-        MoveKind::Feed,
-        p(20.0, 20.0, -10.0),
-        Some(600.0),
-        Point2::new(20.0, 0.0),
-        false,
-        ArcPlane::Xz,
-    );
-    b.push_arc_in(
-        MoveKind::Feed,
-        p(20.0, 30.0, 0.0),
-        Some(600.0),
-        Point2::new(30.0, -10.0),
-        true,
-        ArcPlane::Yz,
-    );
-    b.push_arc(
-        MoveKind::Feed,
-        p(30.0, 40.0, -2.0),
-        Some(500.0),
-        Point2::new(30.0, 30.0),
-        false,
-    );
+    b.push_arc(MoveKind::Feed, p(0.0, 10.0, 0.0), Some(800.0), Point2::new(0.0, 0.0), true);
+    b.push_arc(MoveKind::Feed, p(10.0, 20.0, 0.0), Some(800.0), Point2::new(10.0, 10.0), false);
+    b.push_arc_in(MoveKind::Feed, p(20.0, 20.0, -10.0), Some(600.0), Point2::new(20.0, 0.0), false, ArcPlane::Xz);
+    b.push_arc_in(MoveKind::Feed, p(20.0, 30.0, 0.0), Some(600.0), Point2::new(30.0, -10.0), true, ArcPlane::Yz);
+    b.push_arc(MoveKind::Feed, p(30.0, 40.0, -2.0), Some(500.0), Point2::new(30.0, 30.0), false);
     b.push(MoveKind::Rapid, p(30.0, 40.0, 15.0), None);
     let t = b.finish();
     stream(&[(&t, ctx("Arcs", 1, "FLAT-6", 8000.0))])
@@ -109,20 +74,8 @@ fn full_circle() -> String {
     let mut b = PathBuilder::new(p(10.0, 0.0, 15.0));
     b.push(MoveKind::Rapid, p(10.0, 0.0, 1.0), None);
     b.push(MoveKind::Plunge, p(10.0, 0.0, -1.0), Some(300.0));
-    b.push_arc(
-        MoveKind::Feed,
-        p(-10.0, 0.0, -1.0),
-        Some(800.0),
-        Point2::new(0.0, 0.0),
-        true,
-    );
-    b.push_arc(
-        MoveKind::Feed,
-        p(10.0, 0.0, -1.0),
-        Some(800.0),
-        Point2::new(0.0, 0.0),
-        true,
-    );
+    b.push_arc(MoveKind::Feed, p(-10.0, 0.0, -1.0), Some(800.0), Point2::new(0.0, 0.0), true);
+    b.push_arc(MoveKind::Feed, p(10.0, 0.0, -1.0), Some(800.0), Point2::new(0.0, 0.0), true);
     b.push(MoveKind::Rapid, p(10.0, 0.0, 15.0), None);
     let t = b.finish();
     stream(&[(&t, ctx("Ring", 1, "FLAT-6", 8000.0))])
@@ -146,13 +99,7 @@ fn tool_change() -> String {
     b.push(MoveKind::Feed, p(5.6, 0.0, 14.0), Some(1600.0));
     for k in 1..=6 {
         let x = if k % 2 == 1 { -5.6 } else { 5.6 };
-        b.push_arc(
-            MoveKind::Feed,
-            p(x, 0.0, 14.0 - f64::from(k)),
-            Some(1600.0),
-            Point2::new(0.0, 0.0),
-            ccw,
-        );
+        b.push_arc(MoveKind::Feed, p(x, 0.0, 14.0 - f64::from(k)), Some(1600.0), Point2::new(0.0, 0.0), ccw);
     }
     b.push(MoveKind::Feed, p(6.05, 0.0, 8.0), Some(1600.0));
     b.push(MoveKind::Rapid, start, None);
@@ -180,14 +127,8 @@ fn tool_change() -> String {
         start_in_air: false,
         taper: 0.0,
     });
-    assert!(
-        thread.threads[0].is_sane(&thread.moves),
-        "the thread record sits on its passes"
-    );
-    assert!(
-        thread.threads[0].reverse_spindle(),
-        "a left-hand thread toward -Z needs M04"
-    );
+    assert!(thread.threads[0].is_sane(&thread.moves), "the thread record sits on its passes");
+    assert!(thread.threads[0].reverse_spindle(), "a left-hand thread toward -Z needs M04");
     let mut d2 = ctx("Thread", 2, "THREAD-60", 800.0);
     d2.tool_diameter = 0.0;
     stream(&[(&face, ctx("Face", 1, "FACE-12", 1200.0)), (&thread, d2)])
@@ -216,10 +157,7 @@ fn rotary() -> String {
 
 /// An operation whose section holds no motion at all.
 fn empty_section() -> String {
-    stream(&[(
-        &Toolpath::new(Vec::new()),
-        ctx("Nothing", 1, "FLAT-6", 8000.0),
-    )])
+    stream(&[(&Toolpath::new(Vec::new()), ctx("Nothing", 1, "FLAT-6", 8000.0))])
 }
 
 /// Coordinates at the lattice's floor (1 um moves, a 2 um arc) and far
@@ -229,13 +167,7 @@ fn extreme_coords() -> String {
     b.push(MoveKind::Rapid, p(0.001, -0.001, 1.0), None);
     b.push(MoveKind::Plunge, p(0.001, -0.001, -0.001), Some(1.0));
     b.push(MoveKind::Feed, p(0.002, -0.001, -0.001), Some(1.0));
-    b.push_arc(
-        MoveKind::Feed,
-        p(0.0, 0.001, -0.001),
-        Some(1.0),
-        Point2::new(0.0, -0.001),
-        true,
-    );
+    b.push_arc(MoveKind::Feed, p(0.0, 0.001, -0.001), Some(1.0), Point2::new(0.0, -0.001), true);
     b.push(MoveKind::Rapid, p(0.0, 0.001, 10.0), None);
     b.push(MoveKind::Rapid, p(9999.999, -9999.999, 10.0), None);
     b.push(MoveKind::Feed, p(99999.999, -9999.999, -0.5), Some(99999.0));
@@ -257,10 +189,7 @@ fn css_then_live() -> String {
     let face = b.finish();
     let mut turn = ctx("Face CSS", 1, "FACE-12", 1200.0);
     turn.tool_diameter = 0.0;
-    turn.css = Some(Css {
-        vc: 200.0,
-        max_rpm: Some(3000.0),
-    });
+    turn.css = Some(Css { vc: 200.0, max_rpm: Some(3000.0) });
 
     let mut b = PathBuilder::new(p(12.0, 0.0, 16.0));
     b.push(MoveKind::Rapid, p(12.0, 0.0, 5.0), None);
@@ -371,15 +300,9 @@ fn live_then_stop_stream_is_current() {
 #[test]
 fn full_circle_raw_stream_parses_and_round_trips() {
     let path = recorded::stream_path("full_circle_raw");
-    let text = std::fs::read_to_string(&path)
-        .expect("the hand-written stream")
-        .replace("\r\n", "\n");
+    let text = std::fs::read_to_string(&path).expect("the hand-written stream").replace("\r\n", "\n");
     let recs = cnc::parse(&text).expect("the hand-written stream parses");
-    assert_eq!(
-        cnc::serialize(&recs),
-        text,
-        "the hand-written stream is in the writer's canonical form"
-    );
+    assert_eq!(cnc::serialize(&recs), text, "the hand-written stream is in the writer's canonical form");
     let moves: Vec<&cnc::MoveRec> = recs
         .iter()
         .filter_map(|r| match r {
@@ -387,9 +310,7 @@ fn full_circle_raw_stream_parses_and_round_trips() {
             _ => None,
         })
         .collect();
-    let full = moves
-        .windows(2)
-        .any(|w| w[1].center.is_some() && (w[0].x, w[0].y, w[0].z) == (w[1].x, w[1].y, w[1].z));
+    let full = moves.windows(2).any(|w| w[1].center.is_some() && (w[0].x, w[0].y, w[0].z) == (w[1].x, w[1].y, w[1].z));
     assert!(full, "the stream carries a 360-degree arc record");
 }
 
@@ -411,27 +332,14 @@ fn every_shipped_post_script_has_its_suite() {
     // #3188: each script's suite is a module of the `script_goldens` directory suite.
     let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/script_goldens");
     let main = std::fs::read_to_string(tests.join("main.rs")).expect("script_goldens/main.rs");
-    for e in std::fs::read_dir(recorded::repo().join("assets/posts"))
-        .expect("assets/posts")
-        .filter_map(|e| e.ok())
-    {
+    for e in std::fs::read_dir(recorded::repo().join("assets/posts")).expect("assets/posts").filter_map(|e| e.ok()) {
         let name = e.file_name().to_string_lossy().to_string();
-        let Some(stem) = name.strip_suffix(".cps") else {
-            continue;
-        };
+        let Some(stem) = name.strip_suffix(".cps") else { continue };
         let module = format!("script_{}", stem.replace('-', "_"));
         let suite = tests.join(format!("{module}.rs"));
-        let src = std::fs::read_to_string(&suite)
-            .unwrap_or_else(|_| panic!("{name} has no suite {}", suite.display()));
-        assert!(
-            src.contains(&format!("post_suite!(\"{name}\")")),
-            "{} runs another script",
-            suite.display()
-        );
-        assert!(
-            main.lines().any(|l| l.trim() == format!("mod {module};")),
-            "script_goldens/main.rs does not run {module}"
-        );
+        let src = std::fs::read_to_string(&suite).unwrap_or_else(|_| panic!("{name} has no suite {}", suite.display()));
+        assert!(src.contains(&format!("post_suite!(\"{name}\")")), "{} runs another script", suite.display());
+        assert!(main.lines().any(|l| l.trim() == format!("mod {module};")), "script_goldens/main.rs does not run {module}");
     }
 }
 
@@ -440,77 +348,43 @@ fn every_shipped_post_script_has_its_suite() {
 /// `_on_machine`. Only a post with no such cycle keeps a refusal alone.
 #[test]
 fn each_drilling_post_records_the_full_diameter_depth() {
-    for e in std::fs::read_dir(recorded::here().join("golden"))
-        .expect("the golden dir")
-        .filter_map(|e| e.ok())
-    {
+    for e in std::fs::read_dir(recorded::here().join("golden")).expect("the golden dir").filter_map(|e| e.ok()) {
         let post = e.file_name().to_string_lossy().to_string();
-        let nc = [
-            "drill_full_diameter.nc",
-            "drill_full_diameter_on_machine.nc",
-        ]
-        .iter()
-        .find_map(|f| std::fs::read_to_string(e.path().join(f)).ok());
+        let nc = ["drill_full_diameter.nc", "drill_full_diameter_on_machine.nc"]
+            .iter()
+            .find_map(|f| std::fs::read_to_string(e.path().join(f)).ok());
         if recorded::NO_MILL_DRILL_CYCLE.contains(&post.as_str()) {
-            assert!(
-                nc.is_none(),
-                "{post} is listed with no drilling cycle but posts one"
-            );
+            assert!(nc.is_none(), "{post} is listed with no drilling cycle but posts one");
             continue;
         }
-        let nc = nc.unwrap_or_else(|| {
-            panic!("{post}: no NC golden of drill_full_diameter records the depth")
-        });
-        assert!(
-            nc.contains("12.803"),
-            "{post}: the full-diameter depth 12.803 is missing:\n{nc}"
-        );
-        assert!(
-            every_depth_is_below_zero(&nc),
-            "{post}: the full-diameter depth is not Z-12.803 (wrong sign):\n{nc}"
-        );
+        let nc = nc.unwrap_or_else(|| panic!("{post}: no NC golden of drill_full_diameter records the depth"));
+        assert!(nc.contains("12.803"), "{post}: the full-diameter depth 12.803 is missing:\n{nc}");
+        assert!(every_depth_is_below_zero(&nc), "{post}: the full-diameter depth is not Z-12.803 (wrong sign):\n{nc}");
     }
 }
 
 /// True when each `12.803` of `nc` is a depth below the part zero: the
 /// character before it is `-`. A `Z12.803` or `Z+12.803` drills up.
 fn every_depth_is_below_zero(nc: &str) -> bool {
-    nc.match_indices("12.803")
-        .all(|(i, _)| nc[..i].ends_with('-'))
+    nc.match_indices("12.803").all(|(i, _)| nc[..i].ends_with('-'))
 }
 
 #[test]
 fn a_full_diameter_depth_above_zero_is_refused() {
-    assert!(every_depth_is_below_zero(
-        "G73 X20. Y10. Z-12.803 R1. Q4. F60."
-    ));
-    assert!(every_depth_is_below_zero(
-        "R00=0 R01=4 R02=1 R03=-12.803 R04=0"
-    ));
-    assert!(!every_depth_is_below_zero(
-        "G73 X20. Y10. Z12.803 R1. Q4. F60."
-    ));
-    assert!(!every_depth_is_below_zero(
-        "G73 X20. Y10. Z+12.803 R1. Q4. F60."
-    ));
-    assert!(!every_depth_is_below_zero(
-        "G73 X20. Y10. Z-12.803 R1.\nG73 X30. Y10. Z12.803 R1."
-    ));
+    assert!(every_depth_is_below_zero("G73 X20. Y10. Z-12.803 R1. Q4. F60."));
+    assert!(every_depth_is_below_zero("R00=0 R01=4 R02=1 R03=-12.803 R04=0"));
+    assert!(!every_depth_is_below_zero("G73 X20. Y10. Z12.803 R1. Q4. F60."));
+    assert!(!every_depth_is_below_zero("G73 X20. Y10. Z+12.803 R1. Q4. F60."));
+    assert!(!every_depth_is_below_zero("G73 X20. Y10. Z-12.803 R1.\nG73 X30. Y10. Z12.803 R1."));
 }
 
 #[test]
 fn a_known_post_bug_has_no_golden() {
     for (script, case, issue) in recorded::KNOWN_BUGS {
-        let dir = recorded::here()
-            .join("golden")
-            .join(script.trim_end_matches(".cps"));
+        let dir = recorded::here().join("golden").join(script.trim_end_matches(".cps"));
         for ext in ["nc", "refusal"] {
             let g = dir.join(format!("{case}.{ext}"));
-            assert!(
-                !g.exists(),
-                "{} pins known post bug #{issue}: wrong output is never a golden",
-                g.display()
-            );
+            assert!(!g.exists(), "{} pins known post bug #{issue}: wrong output is never a golden", g.display());
         }
     }
 }

@@ -15,8 +15,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
 use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
-    SetStock,
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
@@ -58,10 +57,7 @@ fn ring(o: f64, i: f64, z: f64, f: &mut Vec<Triangle>) {
 /// A 40 x 40 x [-10, 20] block with a closed pocket and its relief.
 fn block() -> Mesh {
     let mut f = Vec::new();
-    let outer = cube(
-        Point3::new(-20.0, -20.0, -10.0),
-        Point3::new(20.0, 20.0, TOP),
-    );
+    let outer = cube(Point3::new(-20.0, -20.0, -10.0), Point3::new(20.0, 20.0, TOP));
     f.extend(outer.facets[4..12].iter().cloned());
     f.extend(outer.facets[0..2].iter().cloned());
     let walls = |lo: f64, hi: f64, half: f64, f: &mut Vec<Triangle>| {
@@ -73,10 +69,7 @@ fn block() -> Mesh {
     walls(FLOOR, TOP, 10.0, &mut f);
     ring(10.0, relief, FLOOR, &mut f);
     walls(RELIEF_FLOOR, FLOOR, relief, &mut f);
-    let c = cube(
-        Point3::new(-relief, -relief, RELIEF_FLOOR),
-        Point3::new(relief, relief, RELIEF_FLOOR + 1.0),
-    );
+    let c = cube(Point3::new(-relief, -relief, RELIEF_FLOOR), Point3::new(relief, relief, RELIEF_FLOOR + 1.0));
     f.extend(c.facets[0..2].iter().map(flip));
     Mesh::from_facets(f)
 }
@@ -85,29 +78,10 @@ fn world() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("block", block()));
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -10.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 30.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -10.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 30.0 }, at).expect("stock"));
     for name in ["DR-0600", "EM-0400-2FL"] {
-        let t = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, name, t).expect("tool"));
     }
     (world, h)
@@ -115,14 +89,7 @@ fn world() -> (World, History) {
 
 /// One Ø6 hole at the pocket's centre, tip at Z 5 (full Ø6 by Z 6.8).
 fn drill() -> OpParams {
-    let hole = Hole {
-        xy: Point2::new(0.0, 0.0),
-        radius: 3.0,
-        entry_z: TOP,
-        floor_z: 5.0,
-        through: false,
-        stepped: false,
-    };
+    let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 3.0, entry_z: TOP, floor_z: 5.0, through: false, stepped: false };
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -137,8 +104,7 @@ fn drill() -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -152,29 +118,10 @@ fn kind_of(variant: &str) -> usize {
 /// 4 mm steps, entered by a helix; Ø4 tool, so the band is ±3 mm.
 fn slot(predrilled: bool, floor_radius: f64) -> OpParams {
     let mut p = seed_params(kind_of("Slot"));
-    if let OpParams::Slot {
-        a,
-        b,
-        width,
-        stock_to_leave,
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        stepdown,
-        stepover,
-        entry,
-        helix_radius,
-        links,
-        floor_radius: fr,
-        ..
-    } = &mut p
-    {
-        (*a, *b, *width, *stock_to_leave) =
-            (Point2::new(-5.0, 0.0), Point2::new(5.0, 0.0), 10.0, 0.0);
+    if let OpParams::Slot { a, b, width, stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, stepover, entry, helix_radius, links, floor_radius: fr, .. } = &mut p {
+        (*a, *b, *width, *stock_to_leave) = (Point2::new(-5.0, 0.0), Point2::new(5.0, 0.0), 10.0, 0.0);
         (*clearance_z, *retract_z) = (Height::fixed(TOP + 15.0), Some(Height::fixed(TOP + 2.0)));
-        (*top_z, *bottom_z, *stepdown, *stepover) =
-            (Height::fixed(TOP), Height::fixed(FLOOR), 4.0, 1.6);
+        (*top_z, *bottom_z, *stepdown, *stepover) = (Height::fixed(TOP), Height::fixed(FLOOR), 4.0, 1.6);
         (*entry, *helix_radius, *fr) = (Entry3D::Helix, 1.0, floor_radius);
         links.approach.predrilled = predrilled;
     }
@@ -182,10 +129,7 @@ fn slot(predrilled: bool, floor_radius: f64) -> OpParams {
 }
 
 fn create(world: &World, h: &mut History, name: &str, tool: &str, p: OpParams) {
-    h.execute(
-        world,
-        CreateOperation::new(world, name, tool, SrcRef::Entity("block".into()), p).expect("create"),
-    );
+    h.execute(world, CreateOperation::new(world, name, tool, SrcRef::Entity("block".into()), p).expect("create"));
 }
 
 fn generate(world: &World, h: &mut History, name: &str) -> Toolpath {
@@ -196,10 +140,7 @@ fn generate(world: &World, h: &mut History, name: &str) -> Toolpath {
 
 /// The path and Verify's warnings, for a case that must warn.
 fn generate_warned(world: &World, h: &mut History, name: &str) -> (Toolpath, Vec<Warning>) {
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = model::find_by_name(world, name).expect("op");
     let tp = model::toolpath_of(world, &e).unwrap_or_else(|| panic!("{name} generated no path"));
     (tp.path.clone(), tp.warnings.clone())
@@ -220,22 +161,12 @@ fn job(with_drill: bool, p: OpParams) -> Toolpath {
 fn plunged_at_centre(t: &Toolpath, z: f64) -> bool {
     t.moves
         .iter()
-        .find(|m| {
-            m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && (m.to.z - z).abs() < 1e-9
-        })
-        .is_some_and(|m| {
-            m.arc.is_none()
-                && [m.from.x, m.from.y, m.to.x, m.to.y]
-                    .iter()
-                    .all(|v| v.abs() < 1e-9)
-        })
+        .find(|m| m.kind != MoveKind::Rapid && m.to.z < m.from.z - 1e-9 && (m.to.z - z).abs() < 1e-9)
+        .is_some_and(|m| m.arc.is_none() && [m.from.x, m.from.y, m.to.x, m.to.y].iter().all(|v| v.abs() < 1e-9))
 }
 
 fn helix_moves(t: &Toolpath) -> usize {
-    t.moves
-        .iter()
-        .filter(|m| m.arc.is_some() && m.to.z < m.from.z - 1e-9)
-        .count()
+    t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z - 1e-9).count()
 }
 
 fn noted(t: &Toolpath, s: &str) -> bool {
@@ -245,22 +176,9 @@ fn noted(t: &Toolpath, s: &str) -> bool {
 #[test]
 fn a_slot_plunges_down_the_drilled_hole_to_full_depth() {
     let t = job(true, slot(true, 0.0));
-    assert!(
-        [16.0, FLOOR].iter().all(|&z| plunged_at_centre(&t, z)),
-        "{:?}",
-        t.notes
-    );
-    assert_eq!(
-        helix_moves(&t),
-        0,
-        "no helix where the hole serves: {:?}",
-        t.notes
-    );
-    assert!(
-        noted(&t, "down the pre-drilled hole at (0.000, 0.000)"),
-        "{:?}",
-        t.notes
-    );
+    assert!([16.0, FLOOR].iter().all(|&z| plunged_at_centre(&t, z)), "{:?}", t.notes);
+    assert_eq!(helix_moves(&t), 0, "no helix where the hole serves: {:?}", t.notes);
+    assert!(noted(&t, "down the pre-drilled hole at (0.000, 0.000)"), "{:?}", t.notes);
 }
 
 #[test]
@@ -268,11 +186,7 @@ fn without_the_drill_the_slot_keeps_its_helix_and_says_why() {
     let t = job(false, slot(true, 0.0));
     assert!(!plunged_at_centre(&t, 16.0));
     assert!(helix_moves(&t) > 0);
-    assert!(
-        noted(&t, "no drilling operation ahead of this operation"),
-        "{:?}",
-        t.notes
-    );
+    assert!(noted(&t, "no drilling operation ahead of this operation"), "{:?}", t.notes);
 }
 
 #[test]
@@ -285,11 +199,7 @@ fn with_the_flag_off_the_slot_never_reads_the_drill() {
 #[test]
 fn a_round_floor_slot_keeps_its_entry_and_says_so() {
     let (world, mut h) = world();
-    let mut ball = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let mut ball = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     ball.kind = ToolKind::BallNose;
     h.execute(&world, AddTool::new(&world, "BALL-4", ball).expect("tool"));
     create(&world, &mut h, "D1", "DR-0600", drill());
@@ -300,14 +210,7 @@ fn a_round_floor_slot_keeps_its_entry_and_says_so() {
     }
     create(&world, &mut h, "S1", "BALL-4", p);
     let (t, warnings) = generate_warned(&world, &mut h, "S1");
-    assert!(
-        noted(
-            &t,
-            "pre-drilled entry is not read on a round-floor slot yet"
-        ),
-        "{:?}",
-        t.notes
-    );
+    assert!(noted(&t, "pre-drilled entry is not read on a round-floor slot yet"), "{:?}", t.notes);
     assert!(!plunged_at_centre(&t, 16.0), "{:?}", t.notes);
     // #5784: a slot as wide as the ball has no room for the asked helix;
     // its axial dives into the stock are warned of by name, not silent.
@@ -325,10 +228,7 @@ fn the_slot_flag_is_an_undoable_edit_and_other_kinds_still_refuse_it() {
         let e = model::find_by_name(w, "S1").expect("op");
         model::operation_of(w, &e).and_then(|o| o.params.links().map(|l| l.approach.predrilled))
     };
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "S1", slot(true, 0.0)).expect("edit"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "S1", slot(true, 0.0)).expect("edit"));
     assert_eq!(read(&world), Some(true));
     h.undo(&world);
     assert_eq!(read(&world), Some(false));
@@ -339,20 +239,11 @@ fn the_slot_flag_is_an_undoable_edit_and_other_kinds_still_refuse_it() {
     if let Some(l) = off.links_mut() {
         l.approach.predrilled = true;
     }
-    let err = CreateOperation::new(
-        &world,
-        "C1",
-        "EM-0400-2FL",
-        SrcRef::Entity("block".into()),
-        off,
-    )
-    .err()
-    .map(|e| e.to_string())
-    .unwrap_or_default();
-    assert!(
-        err.contains("pre-drilled entry is read by the 2D Pocket") && err.contains("the Slot only"),
-        "{err}"
-    );
+    let err = CreateOperation::new(&world, "C1", "EM-0400-2FL", SrcRef::Entity("block".into()), off)
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(err.contains("pre-drilled entry is read by the 2D Pocket") && err.contains("the Slot only"), "{err}");
 }
 
 #[test]
@@ -365,42 +256,21 @@ fn mcp_sets_and_undoes_the_slot_flag() {
         let reply = s.handle(&msg).expect("a reply");
         let r = &reply["result"];
         let err = r["isError"] == json!(true);
-        (
-            err,
-            if err {
-                r["content"][0]["text"].clone()
-            } else {
-                r["structuredContent"].clone()
-            },
-        )
+        (err, if err { r["content"][0]["text"].clone() } else { r["structuredContent"].clone() })
     };
-    let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/Milling-test.step");
+    let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     for (name, args) in [
-        (
-            "import_model",
-            json!({ "path": model.to_string_lossy(), "name": "part" }),
-        ),
+        ("import_model", json!({ "path": model.to_string_lossy(), "name": "part" })),
         ("set_stock", json!({ "from_model": "part" })),
         ("add_tool", json!({ "catalog": "EM-0400-2FL" })),
-        (
-            "add_operation",
-            json!({ "kind": "slot", "tool": "EM-0400-2FL", "source": "part", "name": "S" }),
-        ),
+        ("add_operation", json!({ "kind": "slot", "tool": "EM-0400-2FL", "source": "part", "name": "S" })),
     ] {
         let (err, body) = call(name, args);
         assert!(!err, "{name}: {body}");
     }
-    let (err, body) = call(
-        "edit_operation",
-        json!({ "name": "S", "params": { "links": { "approach": { "predrilled": true } } } }),
-    );
+    let (err, body) = call("edit_operation", json!({ "name": "S", "params": { "links": { "approach": { "predrilled": true } } } }));
     assert!(!err, "{body}");
-    assert_eq!(
-        body["params"].pointer("/slot/links/approach/predrilled"),
-        Some(&json!(true)),
-        "{body}"
-    );
+    assert_eq!(body["params"].pointer("/slot/links/approach/predrilled"), Some(&json!(true)), "{body}");
     let (err, body) = call("undo", json!({}));
     assert!(!err, "{body}");
     let (_, job) = call("get_job", json!({}));

@@ -5,7 +5,7 @@
 //! Gate map: covers ui::egui_app::heights_key.
 
 use super::*;
-use crate::egui_app::{viewport_bar, viewport_hud};
+use crate::egui_app::{viewport_hud, viewport_bar};
 
 fn pane(w: f32, h: f32) -> egui::Rect {
     egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(w, h))
@@ -13,40 +13,19 @@ fn pane(w: f32, h: f32) -> egui::Rect {
 
 #[test]
 fn the_card_sits_top_left_and_clears_the_cube_and_the_pill() {
-    for (w, h) in [
-        (1366.0_f32, 768.0_f32),
-        (900.0, 600.0),
-        (viewport_hud::min_width(), 260.0),
-    ] {
+    for (w, h) in [(1366.0_f32, 768.0_f32), (900.0, 600.0), (viewport_hud::min_width(), 260.0)] {
         let p = pane(w, h);
         let cube = viewport_hud::Hud::new(p).map(|hud| hud.compass);
         let pill = viewport_bar::bar_rect(p);
         let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 3];
-        let card = card_rect(
-            p,
-            p.top() + TOP_INSET,
-            egui::vec2(110.0, 13.0),
-            &rows,
-            cube,
-            pill,
-        );
+        let card = card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, cube, pill);
         let Some(card) = card else {
             assert!(h < 300.0, "a {w} x {h} pane has room for three rows");
             continue;
         };
-        assert_eq!(
-            card.min,
-            egui::pos2(INSET, TOP_INSET),
-            "top-left, at the revD distance"
-        );
-        assert!(
-            cube.is_none_or(|c| !card.intersects(c)),
-            "the card {card:?} meets the cube"
-        );
-        assert!(
-            !card.intersects(pill),
-            "the card {card:?} meets the Display pill"
-        );
+        assert_eq!(card.min, egui::pos2(INSET, TOP_INSET), "top-left, at the revD distance");
+        assert!(cube.is_none_or(|c| !card.intersects(c)), "the card {card:?} meets the cube");
+        assert!(!card.intersects(pill), "the card {card:?} meets the Display pill");
         assert!(p.contains(card.max), "the card stays in the pane");
     }
 }
@@ -56,17 +35,7 @@ fn the_card_is_dropped_when_it_would_reach_the_pill() {
     let p = pane(260.0, 200.0);
     let pill = viewport_bar::bar_rect(p);
     let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 8];
-    assert_eq!(
-        card_rect(
-            p,
-            p.top() + TOP_INSET,
-            egui::vec2(110.0, 13.0),
-            &rows,
-            None,
-            pill
-        ),
-        None
-    );
+    assert_eq!(card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, None, pill), None);
 }
 
 #[test]
@@ -81,44 +50,20 @@ fn no_open_operation_gives_no_rows() {
 fn the_card_follows_the_theme_tokens() {
     use crate::egui_app::theme::Tokens;
     let (dark, light) = (card_ink(&Tokens::DARK), card_ink(&Tokens::LIGHT));
-    assert_eq!(
-        light.fill,
-        Tokens::LIGHT.ink_alt,
-        "the light card uses the light theme's card token"
-    );
+    assert_eq!(light.fill, Tokens::LIGHT.ink_alt, "the light card uses the light theme's card token");
     assert_eq!(dark.fill, Tokens::DARK.ink_alt);
-    assert_eq!(
-        (light.text, light.edge),
-        (Tokens::LIGHT.text, Tokens::LIGHT.border)
-    );
+    assert_eq!((light.text, light.edge), (Tokens::LIGHT.text, Tokens::LIGHT.border));
     let lum = |c: egui::Color32| u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b());
-    assert!(
-        lum(light.fill) > 3 * 200,
-        "the light theme's card is light: {:?}",
-        light.fill
-    );
-    assert!(
-        lum(dark.fill) < 3 * 100,
-        "the dark theme's card is dark: {:?}",
-        dark.fill
-    );
-    assert!(
-        lum(light.text) < lum(light.fill),
-        "the text is darker than the card on the light theme"
-    );
-    assert!(
-        lum(dark.text) > lum(dark.fill),
-        "the text is lighter than the card on the dark theme"
-    );
+    assert!(lum(light.fill) > 3 * 200, "the light theme's card is light: {:?}", light.fill);
+    assert!(lum(dark.fill) < 3 * 100, "the dark theme's card is dark: {:?}", dark.fill);
+    assert!(lum(light.text) < lum(light.fill), "the text is darker than the card on the light theme");
+    assert!(lum(dark.text) > lum(dark.fill), "the text is lighter than the card on the dark theme");
 }
 
 /// #5231 (c): the card's title is in capitals, as revD.
 #[test]
 fn the_card_title_is_in_capitals() {
-    assert_eq!(
-        title_text("2D Contour1", None),
-        "HEIGHTS \u{b7} 2D CONTOUR1"
-    );
+    assert_eq!(title_text("2D Contour1", None), "HEIGHTS \u{b7} 2D CONTOUR1");
 }
 
 /// #5231 (b): the values stand in one right-aligned column, whatever their
@@ -127,14 +72,8 @@ fn the_card_title_is_in_capitals() {
 fn the_values_are_right_aligned_in_one_column() {
     let card = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(200.0, 80.0));
     let right = |w: f32| value_x(card, w) + w;
-    assert!(
-        (right(30.0) - right(62.5)).abs() < 1e-4,
-        "the right edges agree"
-    );
-    assert!(
-        right(30.0) < card.max.x,
-        "the column keeps the card's padding"
-    );
+    assert!((right(30.0) - right(62.5)).abs() < 1e-4, "the right edges agree");
+    assert!(right(30.0) < card.max.x, "the column keeps the card's padding");
 }
 
 /// #5231 (b): a wide row pushes the value column right of its name; the
@@ -144,15 +83,7 @@ fn the_card_is_wide_enough_for_name_and_value() {
     let p = pane(900.0, 600.0);
     let pill = viewport_bar::bar_rect(p);
     let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0))];
-    let card = card_rect(
-        p,
-        p.top() + TOP_INSET,
-        egui::vec2(20.0, 13.0),
-        &rows,
-        None,
-        pill,
-    )
-    .expect("room");
+    let card = card_rect(p, p.top() + TOP_INSET, egui::vec2(20.0, 13.0), &rows, None, pill).expect("room");
     assert!(card.width() >= 60.0 + 50.0 + 2.0 * PAD + SWATCH, "{card:?}");
 }
 
@@ -162,31 +93,11 @@ fn the_card_is_wide_enough_for_name_and_value() {
 fn a_line_with_no_value_runs_across_the_columns() {
     let p = pane(900.0, 600.0);
     let width = |line: f32| {
-        let rows = [
-            (egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)),
-            (egui::vec2(line, 13.0), egui::Vec2::ZERO),
-        ];
-        card_rect(
-            p,
-            TOP_INSET,
-            egui::vec2(20.0, 13.0),
-            &rows,
-            None,
-            egui::Rect::NOTHING,
-        )
-        .expect("room")
-        .width()
+        let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)), (egui::vec2(line, 13.0), egui::Vec2::ZERO)];
+        card_rect(p, TOP_INSET, egui::vec2(20.0, 13.0), &rows, None, egui::Rect::NOTHING).expect("room").width()
     };
-    assert_eq!(
-        width(100.0),
-        width(0.0),
-        "a line inside the columns adds no width"
-    );
-    assert_eq!(
-        width(200.0),
-        2.0 * PAD + SWATCH + SWATCH_GAP + 200.0,
-        "a longer line sets the width"
-    );
+    assert_eq!(width(100.0), width(0.0), "a line inside the columns adds no width");
+    assert_eq!(width(200.0), 2.0 * PAD + SWATCH + SWATCH_GAP + 200.0, "a longer line sets the width");
 }
 
 /// Slice 4 + 5 on #5888: the card starts at revD's 20 px under the view's
@@ -196,15 +107,7 @@ fn a_line_with_no_value_runs_across_the_columns() {
 fn the_card_starts_at_the_revd_inset() {
     let p = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(900.0, 600.0));
     let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 2];
-    let card = card_rect(
-        p,
-        p.top() + TOP_INSET,
-        egui::vec2(110.0, 13.0),
-        &rows,
-        None,
-        egui::Rect::NOTHING,
-    )
-    .expect("room");
+    let card = card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, None, egui::Rect::NOTHING).expect("room");
     assert_eq!(card.top(), 50.0 + TOP_INSET);
     assert_eq!(card.left(), 100.0 + INSET, "at the view's left edge, inset");
 }
@@ -216,21 +119,9 @@ fn the_card_follows_the_top_of_a_lower_view() {
     let rows = [(egui::vec2(60.0, 13.0), egui::vec2(50.0, 13.0)); 2];
     let at = |top: f32| {
         let p = egui::Rect::from_min_size(egui::pos2(0.0, top), egui::vec2(900.0, 600.0));
-        card_rect(
-            p,
-            p.top() + TOP_INSET,
-            egui::vec2(110.0, 13.0),
-            &rows,
-            None,
-            egui::Rect::NOTHING,
-        )
-        .expect("room")
+        card_rect(p, p.top() + TOP_INSET, egui::vec2(110.0, 13.0), &rows, None, egui::Rect::NOTHING).expect("room")
     };
-    assert_eq!(
-        at(84.0).top() - at(50.0).top(),
-        34.0,
-        "the card moves with the view's top edge"
-    );
+    assert_eq!(at(84.0).top() - at(50.0).top(), 34.0, "the card moves with the view's top edge");
 }
 
 /// #8007: a radius height has no plane, and its value stays on the card: "R"
@@ -240,44 +131,20 @@ fn the_card_follows_the_top_of_a_lower_view() {
 fn a_radius_height_keeps_its_row_with_the_radius() {
     use crate::radial_view_fixture::{Bar, open, params};
     use camcraft_app::operation::OpType;
-    let bar = Bar {
-        axis: 0,
-        at: [0.0; 3],
-    };
+    let bar = Bar { axis: 0, at: [0.0; 3] };
     let shown = |kind| {
         let state = open(bar, true, 1.0, params(kind));
-        let rows: Vec<(String, String)> = rows(&state)
-            .into_iter()
-            .map(|r| (r.name, r.value))
-            .collect();
+        let rows: Vec<(String, String)> = rows(&state).into_iter().map(|r| (r.name, r.value)).collect();
         (rows, frame_name(&state))
     };
     let row = |n: &str, v: &str| (n.to_owned(), v.to_owned());
     let (rows, frame) = shown(OpType::RotaryParallel);
-    let want = [
-        row("Clearance", "R 16.20 mm"),
-        row("Retract", "R 11.20 mm"),
-        row("Top", "Z +6.000 mm"),
-        row("Bottom", "Z +1.000 mm"),
-    ]; // flow slice 2: program Z
+    let want = [row("Clearance", "R 16.20 mm"), row("Retract", "R 11.20 mm"), row("Top", "Z +6.000 mm"), row("Bottom", "Z +1.000 mm")]; // flow slice 2: program Z
     assert_eq!(rows, want);
-    assert!(
-        frame.is_some(),
-        "Top and Bottom are a Z, so the title names their frame"
-    );
+    assert!(frame.is_some(), "Top and Bottom are a Z, so the title names their frame");
     for kind in [OpType::RotaryFlow, OpType::RotaryGuided] {
         let (rows, frame) = shown(kind);
-        assert_eq!(
-            rows,
-            [
-                row("Clearance", "R 25.00 mm (ball center)"),
-                row("Retract", "R 20.00 mm (ball center)")
-            ],
-            "{kind:?}"
-        );
-        assert_eq!(
-            frame, None,
-            "{kind:?}: no row is a Z, so the title names no Z frame"
-        );
+        assert_eq!(rows, [row("Clearance", "R 25.00 mm (ball center)"), row("Retract", "R 20.00 mm (ball center)")], "{kind:?}");
+        assert_eq!(frame, None, "{kind:?}: no row is a Z, so the title names no Z frame");
     }
 }

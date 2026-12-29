@@ -14,15 +14,8 @@ use flecs_ecs::prelude::World;
 use super::{OpParams, SrcRef};
 
 /// Write the salt into `h` where the operation may take exact edges.
-pub(in crate::operation) fn write(
-    world: &World,
-    src: &SrcRef,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
-    let SrcRef::Selection(items) = src else {
-        return;
-    };
+pub(in crate::operation) fn write(world: &World, src: &SrcRef, params: &OpParams, h: &mut std::hash::DefaultHasher) {
+    let SrcRef::Selection(items) = src else { return };
     if let Some(tables) = super::exact_loop::tables(world, items, params) {
         h.write(b"exact-edge-loop-6594");
         for (name, _, digest) in tables {

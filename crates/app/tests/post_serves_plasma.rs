@@ -11,61 +11,35 @@
 //! post::dialect (declared_serves), post::js (words_global).
 //! Lane shape (M4.4): seconds.
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::operation::{Height, OpParams, PlasmaComp, PlasmaOp, SrcRef};
 use camcraft_app::tools::torch_tool;
 use camcraft_app::{posting, world::new_world};
 
 fn plate_world() -> flecs_ecs::prelude::World {
-    let ring = |h: f64, z: f64| {
-        [
-            Point3::new(-h, -h, z),
-            Point3::new(h, -h, z),
-            Point3::new(h, h, z),
-            Point3::new(-h, h, z),
-        ]
-    };
+    let ring = |h: f64, z: f64| [Point3::new(-h, -h, z), Point3::new(h, -h, z), Point3::new(h, h, z), Point3::new(-h, h, z)];
     let quad = |a, b, c, d| [Triangle::new(a, b, c), Triangle::new(a, c, d)];
     let mut f = Vec::new();
     for (z, up) in [(5.0, true), (0.0, false)] {
         let (o, i) = (ring(20.0, z), ring(5.0, z));
         for k in 0..4 {
             let (o0, o1, i0, i1) = (o[k], o[(k + 1) % 4], i[k], i[(k + 1) % 4]);
-            f.extend(if up {
-                quad(o0, o1, i1, i0)
-            } else {
-                quad(o0, i0, i1, o1)
-            });
+            f.extend(if up { quad(o0, o1, i1, i0) } else { quad(o0, i0, i1, o1) });
         }
     }
     for (r, out) in [(20.0, true), (5.0, false)] {
         let (lo, hi) = (ring(r, 0.0), ring(r, 5.0));
         for k in 0..4 {
             let (a, b, c, d) = (lo[k], lo[(k + 1) % 4], hi[(k + 1) % 4], hi[k]);
-            f.extend(if out {
-                quad(a, b, c, d)
-            } else {
-                quad(a, d, c, b)
-            });
+            f.extend(if out { quad(a, b, c, d) } else { quad(a, d, c, b) });
         }
     }
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, "Tormach 1300PL").expect("mounts"),
-    );
-    h.execute(
-        &world,
-        AddTool::new(&world, "PT-KERF-150", torch_tool(1.5)).expect("torch"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("plate", Mesh::from_facets(f)),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, "Tormach 1300PL").expect("mounts"));
+    h.execute(&world, AddTool::new(&world, "PT-KERF-150", torch_tool(1.5)).expect("torch"));
+    h.execute(&world, ImportModel::from_mesh("plate", Mesh::from_facets(f)));
     let op = PlasmaOp {
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(5.0),
@@ -90,21 +64,8 @@ fn plate_world() -> flecs_ecs::prelude::World {
         finish: Default::default(),
     };
     let src = SrcRef::Entity("plate".into());
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Plasma1",
-            "PT-KERF-150",
-            src,
-            OpParams::PlasmaProfile(op),
-        )
-        .expect("op"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Plasma1").expect("generates"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Plasma1", "PT-KERF-150", src, OpParams::PlasmaProfile(op)).expect("op"));
+    h.execute(&world, GenerateOperation::new(&world, "Plasma1").expect("generates"));
     world
 }
 
@@ -119,26 +80,16 @@ fn a_users_plasma_script_posts_only_when_it_states_plasma() {
     let plasma = shipped("Tormach PathPilot Plasma");
 
     // A user's mill script on the torch table: refused by name, stated or not.
-    for own in [
-        format!("{}\n// own copy\n", shipped("Haas")),
-        format!("serves = [\"mill\"];\n{}", shipped("Haas")),
-    ] {
-        let why =
-            posting::post_script(&world, &file, &own).expect_err("a mill script on a plasma table");
-        for w in [
-            "Plasma1",
-            "the given post script",
-            "does not serve",
-            "plasma cutting",
-        ] {
+    for own in [format!("{}\n// own copy\n", shipped("Haas")), format!("serves = [\"mill\"];\n{}", shipped("Haas"))] {
+        let why = posting::post_script(&world, &file, &own).expect_err("a mill script on a plasma table");
+        for w in ["Plasma1", "the given post script", "does not serve", "plasma cutting"] {
             assert!(why.contains(w), "{w:?} missing: {why}");
         }
     }
     // The plasma script copied without stating its kind: not proven, the
     // refusal says how to declare it.
     let undeclared = format!("{plasma}\n// the user's own copy\n");
-    let why =
-        posting::post_script(&world, &file, &undeclared).expect_err("undeclared on a plasma table");
+    let why = posting::post_script(&world, &file, &undeclared).expect_err("undeclared on a plasma table");
     assert!(why.contains("serves = [\"plasma\"]"), "{why}");
     assert!(!file.exists(), "nothing written");
 

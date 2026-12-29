@@ -15,9 +15,7 @@ use camcraft_app::commands::{DxfOptions, ImportDxf, ImportModel};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, feature};
 use camcraft_app::machining2d::Side;
 use camcraft_app::model;
-use camcraft_app::operation::{
-    self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef,
-};
+use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpType, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
@@ -85,38 +83,17 @@ fn dxf() -> &'static str {
 fn state_with(layers: &[&str]) -> State {
     let mut st = State::new();
     st.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box {
-            dx: 300.0,
-            dy: 240.0,
-            dz: 10.0,
-        },
+        shape: StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
-    st.pending.push_back(CommandKind::AddTool {
-        name: TOOL.into(),
-        tool,
-    });
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    st.pending.push_back(CommandKind::AddTool { name: TOOL.into(), tool });
     st.drain_actions();
-    let cmd = ImportDxf::from_bytes(
-        &st.world,
-        None,
-        "plate.dxf",
-        dxf().as_bytes(),
-        &DxfOptions::default(),
-    )
-    .expect("dxf");
+    let cmd = ImportDxf::from_bytes(&st.world, None, "plate.dxf", dxf().as_bytes(), &DxfOptions::default()).expect("dxf");
     st.history.execute(&st.world, cmd);
     let mut params = operation::seed_params(OpType::Chamfer2D.ordinal());
-    if let OpParams::Chamfer2D {
-        top_z, clearance_z, ..
-    } = &mut params
-    {
+    if let OpParams::Chamfer2D { top_z, clearance_z, .. } = &mut params {
         *top_z = Height::of(HeightReference::TopOfStock, 0.0);
         *clearance_z = Height::of(HeightReference::TopOfStock, 10.0);
     }
@@ -126,21 +103,14 @@ fn state_with(layers: &[&str]) -> State {
         src: SrcRef::Selection(picks(layers)),
         params,
     });
-    st.pending
-        .push_back(CommandKind::Select(Some("Chamfer1".into())));
+    st.pending.push_back(CommandKind::Select(Some("Chamfer1".into())));
     st.drain_actions();
     st.sync_ops_ui();
     st
 }
 
 fn picks(layers: &[&str]) -> Vec<GeoSel> {
-    layers
-        .iter()
-        .map(|l| GeoSel {
-            entity: "plate".into(),
-            feature: FeatureSel::SketchLayer((*l).into()),
-        })
-        .collect()
+    layers.iter().map(|l| GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer((*l).into()) }).collect()
 }
 
 pub(super) fn chamfer_state(layer: &str) -> State {
@@ -148,10 +118,7 @@ pub(super) fn chamfer_state(layer: &str) -> State {
 }
 
 fn repick(st: &mut State, layers: &[&str]) {
-    st.pending.push_back(CommandKind::SetOperationGeometry {
-        name: "Chamfer1".into(),
-        items: picks(layers),
-    });
+    st.pending.push_back(CommandKind::SetOperationGeometry { name: "Chamfer1".into(), items: picks(layers) });
     st.drain_actions();
     st.sync_ops_ui();
 }
@@ -184,9 +151,7 @@ fn holed_plate(mirror: bool) -> Mesh {
     }
     if mirror {
         let m = |p: Point3| Point3::new(-p.x, p.y, p.z);
-        for t in &mut f {
-            *t = Triangle::new(m(t.a), m(t.c), m(t.b));
-        }
+        for t in &mut f { *t = Triangle::new(m(t.a), m(t.c), m(t.b)); }
     }
     Mesh::from_facets(f)
 }
@@ -195,33 +160,16 @@ fn holed_plate(mirror: bool) -> Mesh {
 pub(super) fn model_state(mirror: bool) -> State {
     let mut st = State::new();
     st.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box {
-            dx: 300.0,
-            dy: 240.0,
-            dz: 10.0,
-        },
+        shape: StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
-    st.pending.push_back(CommandKind::AddTool {
-        name: TOOL.into(),
-        tool,
-    });
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    st.pending.push_back(CommandKind::AddTool { name: TOOL.into(), tool });
     st.drain_actions();
-    st.history.execute(
-        &st.world,
-        ImportModel::from_mesh("part", holed_plate(mirror)),
-    );
+    st.history.execute(&st.world, ImportModel::from_mesh("part", holed_plate(mirror)));
     let mut params = operation::seed_params(OpType::Chamfer2D.ordinal());
-    if let OpParams::Chamfer2D {
-        top_z, clearance_z, ..
-    } = &mut params
-    {
+    if let OpParams::Chamfer2D { top_z, clearance_z, .. } = &mut params {
         *top_z = Height::of(HeightReference::TopOfStock, 0.0);
         *clearance_z = Height::of(HeightReference::TopOfStock, 10.0);
     }
@@ -231,8 +179,7 @@ pub(super) fn model_state(mirror: bool) -> State {
         src: SrcRef::Selection(rim_picks(&st, if mirror { -CX } else { CX })),
         params,
     });
-    st.pending
-        .push_back(CommandKind::Select(Some("Chamfer1".into())));
+    st.pending.push_back(CommandKind::Select(Some("Chamfer1".into())));
     st.drain_actions();
     st.sync_ops_ui();
     st
@@ -245,16 +192,8 @@ fn rim_picks(st: &State, cx: f64) -> Vec<GeoSel> {
     let mut picks = Vec::new();
     for c in feature::chains(&f) {
         let pts = feature::chain_points(&f, &c);
-        if c.closed
-            && !pts.is_empty()
-            && pts
-                .iter()
-                .all(|p| (p[2] - TOP).abs() < 1e-9 && (p[0] - cx).hypot(p[1] - CY) < R + 1e-3)
-        {
-            picks.push(GeoSel {
-                entity: "part".into(),
-                feature: FeatureSel::Chain(c.id),
-            });
+        if c.closed && !pts.is_empty() && pts.iter().all(|p| (p[2] - TOP).abs() < 1e-9 && (p[0] - cx).hypot(p[1] - CY) < R + 1e-3) {
+            picks.push(GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) });
         }
     }
     assert!(!picks.is_empty(), "the bore rim is one closed chain");
@@ -264,25 +203,17 @@ fn rim_picks(st: &State, cx: f64) -> Vec<GeoSel> {
 /// The summed signed area of the picked ring's stored point order: its own sense.
 fn ring_winding(st: &State) -> f64 {
     let hl = pick_highlight::resolved_selected(st);
-    hl.polylines
-        .iter()
-        .filter(|p| p.closed)
-        .map(|p| {
-            (0..p.pts.len())
-                .map(|k| {
-                    let (a, b) = (p.pts[k], p.pts[(k + 1) % p.pts.len()]);
-                    a[0] * b[1] - b[0] * a[1]
-                })
-                .sum::<f64>()
-        })
-        .sum()
+    hl.polylines.iter().filter(|p| p.closed).map(|p| {
+        (0..p.pts.len()).map(|k| {
+            let (a, b) = (p.pts[k], p.pts[(k + 1) % p.pts.len()]);
+            a[0] * b[1] - b[0] * a[1]
+        }).sum::<f64>()
+    }).sum()
 }
 
 /// The verdict the properties note reads, for the committed picks.
 pub(super) fn side_of(st: &State) -> Option<bool> {
-    let op = model::find_by_name(&st.world, "Chamfer1")
-        .and_then(|e| model::operation_of(&st.world, &e))
-        .expect("op");
+    let op = model::find_by_name(&st.world, "Chamfer1").and_then(|e| model::operation_of(&st.world, &e)).expect("op");
     operation::contour_auto_side(&st.world, op.setup.as_deref(), &op.src, &st.op_ui.params)
 }
 
@@ -297,10 +228,7 @@ fn set_side(st: &mut State, side: Side) {
 pub(super) fn into_and_out(strokes: &[Stroke3], c: [f64; 2]) -> (usize, usize) {
     let (mut into, mut out) = (0, 0);
     for (a, b) in strokes.iter().step_by(3) {
-        let (da, db) = (
-            (a[0] - c[0]).hypot(a[1] - c[1]),
-            (b[0] - c[0]).hypot(b[1] - c[1]),
-        );
+        let (da, db) = ((a[0] - c[0]).hypot(a[1] - c[1]), (b[0] - c[0]).hypot(b[1] - c[1]));
         if db < da {
             into += 1;
         } else {
@@ -311,53 +239,25 @@ pub(super) fn into_and_out(strokes: &[Stroke3], c: [f64; 2]) -> (usize, usize) {
 }
 
 pub(super) fn ring_hl(id: u64, pts: &[[f64; 3]], closed: bool) -> ResolvedHighlights {
-    ResolvedHighlights {
-        id,
-        polylines: vec![WorldPolyline {
-            pts: pts.to_vec(),
-            closed,
-        }],
-        vertices: Vec::new(),
-    }
+    ResolvedHighlights { id, polylines: vec![WorldPolyline { pts: pts.to_vec(), closed }], vertices: Vec::new() }
 }
 
-pub(super) const SQUARE_CCW: [[f64; 3]; 4] = [
-    [0.0, 0.0, 0.0],
-    [20.0, 0.0, 0.0],
-    [20.0, 20.0, 0.0],
-    [0.0, 20.0, 0.0],
-];
+pub(super) const SQUARE_CCW: [[f64; 3]; 4] = [[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [20.0, 20.0, 0.0], [0.0, 20.0, 0.0]];
 
 #[test]
 fn the_arrows_follow_the_side_auto_resolved_on_each_ring() {
     for (layer, centre, want) in [("bore", [60.0, 40.0], true), ("outer", [60.0, 40.0], false)] {
         let st = chamfer_state(layer);
         let side = side_of(&st).unwrap_or_else(|| panic!("{layer}: Auto resolves a side"));
-        assert_eq!(
-            side, want,
-            "{layer}: a bore reads Inside, an outline Outside"
-        );
+        assert_eq!(side, want, "{layer}: a bore reads Inside, an outline Outside");
         let strokes = strokes(&st);
-        assert!(
-            !strokes.is_empty(),
-            "{layer}: the picked ring carries arrows"
-        );
-        assert_eq!(
-            strokes.len() % 3,
-            0,
-            "{layer}: a shaft and two head strokes each"
-        );
+        assert!(!strokes.is_empty(), "{layer}: the picked ring carries arrows");
+        assert_eq!(strokes.len() % 3, 0, "{layer}: a shaft and two head strokes each");
         let (into, out) = into_and_out(&strokes, centre);
         if side {
-            assert!(
-                into > 0 && out == 0,
-                "{layer}: Inside points into the ring ({into} in, {out} out)"
-            );
+            assert!(into > 0 && out == 0, "{layer}: Inside points into the ring ({into} in, {out} out)");
         } else {
-            assert!(
-                out > 0 && into == 0,
-                "{layer}: Outside points out of the ring ({into} in, {out} out)"
-            );
+            assert!(out > 0 && into == 0, "{layer}: Outside points out of the ring ({into} in, {out} out)");
         }
     }
 }
@@ -368,12 +268,7 @@ fn the_arrows_follow_the_side_auto_resolved_on_each_ring() {
 fn a_clockwise_ring_points_the_same_way_in_space() {
     let cw: Vec<[f64; 3]> = SQUARE_CCW.iter().rev().copied().collect();
     let c = [10.0, 10.0];
-    for (inside, ring) in [
-        (true, &cw),
-        (false, &cw),
-        (true, &SQUARE_CCW.to_vec()),
-        (false, &SQUARE_CCW.to_vec()),
-    ] {
+    for (inside, ring) in [(true, &cw), (false, &cw), (true, &SQUARE_CCW.to_vec()), (false, &SQUARE_CCW.to_vec())] {
         let strokes = build_of(&ring_hl(1, ring, true), inside);
         assert!(!strokes.is_empty());
         let (into, out) = into_and_out(&strokes, c);
@@ -392,21 +287,11 @@ fn a_clockwise_ring_points_the_same_way_in_space() {
 fn a_modelled_bored_ring_draws_its_arrows_into_the_ring() {
     for mirror in [false, true] {
         let st = model_state(mirror);
-        assert_eq!(
-            side_of(&st),
-            Some(true),
-            "mirrored {mirror}: the bore rim reads Inside"
-        );
+        assert_eq!(side_of(&st), Some(true), "mirrored {mirror}: the bore rim reads Inside");
         let strokes = strokes(&st);
-        assert!(
-            !strokes.is_empty(),
-            "mirrored {mirror}: the picked ring carries arrows"
-        );
+        assert!(!strokes.is_empty(), "mirrored {mirror}: the picked ring carries arrows");
         let (into, out) = into_and_out(&strokes, [if mirror { -CX } else { CX }, CY]);
-        assert!(
-            into > 0 && out == 0,
-            "mirrored {mirror}: Into points into the ring ({into} in, {out} out)"
-        );
+        assert!(into > 0 && out == 0, "mirrored {mirror}: Into points into the ring ({into} in, {out} out)");
     }
 }
 
@@ -415,22 +300,12 @@ fn a_modelled_bored_ring_draws_its_arrows_into_the_ring() {
 #[test]
 fn a_reversed_model_ring_reads_the_same_side_as_the_forward_ring() {
     let (fwd, rev) = (model_state(false), model_state(true));
-    assert_eq!(
-        side_of(&rev),
-        side_of(&fwd),
-        "the reversed ring reads the same side"
-    );
+    assert_eq!(side_of(&rev), side_of(&fwd), "the reversed ring reads the same side");
     assert_eq!(side_of(&fwd), Some(true), "the bore rim reads Inside");
-    assert!(
-        (ring_winding(&fwd) > 0.0) != (ring_winding(&rev) > 0.0),
-        "the two rings run opposite ways round"
-    );
+    assert!((ring_winding(&fwd) > 0.0) != (ring_winding(&rev) > 0.0), "the two rings run opposite ways round");
     for (st, cx) in [(&fwd, CX), (&rev, -CX)] {
         let (into, out) = into_and_out(&strokes(st), [cx, CY]);
-        assert!(
-            into > 0 && out == 0,
-            "centre {cx}: Into points into the ring ({into} in, {out} out)"
-        );
+        assert!(into > 0 && out == 0, "centre {cx}: Into points into the ring ({into} in, {out} out)");
     }
 }
 
@@ -439,51 +314,18 @@ fn a_reversed_model_ring_reads_the_same_side_as_the_forward_ring() {
 /// on `build` itself above.
 #[test]
 fn an_open_run_a_tilted_ring_and_a_degenerate_ring_draw_nothing() {
-    assert!(
-        build_of(&ring_hl(1, &SQUARE_CCW, false), true).is_empty(),
-        "an open chain"
-    );
-    assert!(
-        build_of(&ring_hl(1, &SQUARE_CCW[..2], true), true).is_empty(),
-        "two points"
-    );
-    let tilted = [
-        [0.0, 0.0, 0.0],
-        [20.0, 0.0, 0.0],
-        [20.0, 20.0, 10.0],
-        [0.0, 20.0, 10.0],
-    ];
-    assert!(
-        build_of(&ring_hl(1, &tilted, true), true).is_empty(),
-        "a tilted ring has no XY side"
-    );
+    assert!(build_of(&ring_hl(1, &SQUARE_CCW, false), true).is_empty(), "an open chain");
+    assert!(build_of(&ring_hl(1, &SQUARE_CCW[..2], true), true).is_empty(), "two points");
+    let tilted = [[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [20.0, 20.0, 10.0], [0.0, 20.0, 10.0]];
+    assert!(build_of(&ring_hl(1, &tilted, true), true).is_empty(), "a tilted ring has no XY side");
     // The flat test is about spread, not level: a ring at Z 7.5 draws, and
     // the edge of the tolerance decides.
-    let at = |z0: f64, dz: f64| {
-        [
-            [0.0, 0.0, z0],
-            [20.0, 0.0, z0],
-            [20.0, 20.0, z0 + dz],
-            [0.0, 20.0, z0],
-        ]
-    };
-    assert!(
-        !build_of(&ring_hl(1, &at(7.5, 0.0), true), true).is_empty(),
-        "a flat ring at Z 7.5 draws"
-    );
-    assert!(
-        !build_of(&ring_hl(1, &at(7.5, 0.9e-4), true), true).is_empty(),
-        "a spread just inside the tolerance (1e-4) still draws"
-    );
-    assert!(
-        build_of(&ring_hl(1, &at(7.5, 1.1e-4), true), true).is_empty(),
-        "a spread just past the tolerance draws nothing"
-    );
+    let at = |z0: f64, dz: f64| [[0.0, 0.0, z0], [20.0, 0.0, z0], [20.0, 20.0, z0 + dz], [0.0, 20.0, z0]];
+    assert!(!build_of(&ring_hl(1, &at(7.5, 0.0), true), true).is_empty(), "a flat ring at Z 7.5 draws");
+    assert!(!build_of(&ring_hl(1, &at(7.5, 0.9e-4), true), true).is_empty(), "a spread just inside the tolerance (1e-4) still draws");
+    assert!(build_of(&ring_hl(1, &at(7.5, 1.1e-4), true), true).is_empty(), "a spread just past the tolerance draws nothing");
     let line = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [20.0, 0.0, 0.0]];
-    assert!(
-        build_of(&ring_hl(1, &line, true), true).is_empty(),
-        "a ring of no area"
-    );
+    assert!(build_of(&ring_hl(1, &line, true), true).is_empty(), "a ring of no area");
     let st = chamfer_state("run");
     assert!(strokes(&st).is_empty(), "a picked open run draws nothing");
 }
@@ -501,10 +343,7 @@ fn the_cache_key_is_the_outline_and_the_verdict() {
     let a = cached_of(&mut slot, &ring_hl(1, &SQUARE_CCW, true), true);
     assert_eq!(slot.builds, 1);
     let again = cached_of(&mut slot, &ring_hl(1, &SQUARE_CCW, true), true);
-    assert!(
-        Arc::ptr_eq(&a, &again) && slot.builds == 1,
-        "the same input reads the cache"
-    );
+    assert!(Arc::ptr_eq(&a, &again) && slot.builds == 1, "the same input reads the cache");
     let flipped = cached_of(&mut slot, &ring_hl(1, &SQUARE_CCW, true), false);
     assert_eq!(slot.builds, 2, "a new verdict rebuilds");
     assert_ne!(*a, *flipped, "and the arrows turn");
@@ -519,17 +358,10 @@ fn a_changed_pick_or_side_moves_the_arrows_on_one_state() {
     let b0 = pick_highlight::lock(&st).side.builds;
     repick(&mut st, &["outer"]);
     let outer = strokes(&st);
-    assert_eq!(
-        pick_highlight::lock(&st).side.builds,
-        b0 + 1,
-        "a new pick builds once"
-    );
+    assert_eq!(pick_highlight::lock(&st).side.builds, b0 + 1, "a new pick builds once");
     assert_ne!(*bore, *outer, "and the arrows follow the new ring");
     set_side(&mut st, Side::Inside);
-    assert!(
-        strokes(&st).is_empty(),
-        "a side the user chose is the page's word, no Auto arrows"
-    );
+    assert!(strokes(&st).is_empty(), "a side the user chose is the page's word, no Auto arrows");
     set_side(&mut st, Side::Auto);
     assert_eq!(*strokes(&st), *outer, "Auto again draws the same arrows");
 }
@@ -545,31 +377,17 @@ fn a_still_frame_of_the_draw_path_builds_nothing_and_clones_no_operation() {
     // The floor: the one memo hit the properties note makes each frame, and
     // the selection outline's own per-frame key read. More than that is a
     // clone of the operation.
-    let op = model::find_by_name(&st.world, "Chamfer1")
-        .and_then(|e| model::operation_of(&st.world, &e))
-        .expect("op");
+    let op = model::find_by_name(&st.world, "Chamfer1").and_then(|e| model::operation_of(&st.world, &e)).expect("op");
     let floor = allocs(|| {
-        let _ =
-            operation::contour_auto_side(&st.world, op.setup.as_deref(), &op.src, &st.op_ui.params);
+        let _ = operation::contour_auto_side(&st.world, op.setup.as_deref(), &op.src, &st.op_ui.params);
         let _ = pick_highlight::resolved_selected(&st);
     });
     let frame = allocs(|| {
         for_each_mark(&st, 1.5, |_, _, _| {});
     });
-    assert_eq!(
-        pick_highlight::lock(&st).side.builds,
-        builds,
-        "a still frame builds no arrows"
-    );
-    assert_eq!(
-        operation::selection_walks(),
-        walks,
-        "a still frame walks no selection"
-    );
-    assert!(
-        frame <= floor,
-        "the draw path allocates {frame}, the memo hit and the outline read {floor}: it clones more"
-    );
+    assert_eq!(pick_highlight::lock(&st).side.builds, builds, "a still frame builds no arrows");
+    assert_eq!(operation::selection_walks(), walks, "a still frame walks no selection");
+    assert!(frame <= floor, "the draw path allocates {frame}, the memo hit and the outline read {floor}: it clones more");
 }
 
 #[test]

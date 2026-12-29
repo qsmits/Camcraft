@@ -23,9 +23,7 @@ pub(super) fn span(ax: &Axis, t: &[Triangle]) -> Option<(f64, f64)> {
         .flat_map(|f| [f.a, f.b, f.c])
         .map(|q| along(ax, q))
         .filter(|s| s.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| {
-            (l.min(s), h.max(s))
-        });
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s), h.max(s)));
     (lo <= hi).then_some((lo, hi))
 }
 
@@ -35,9 +33,7 @@ pub(super) fn radius_within(ax: &Axis, facets: &[Triangle], a: f64, b: f64) -> f
     let mut out = 0.0f64;
     for f in facets {
         let s = [along(ax, f.a), along(ax, f.b), along(ax, f.c)];
-        if s.iter().copied().fold(f64::INFINITY, f64::min) > b
-            || s.iter().copied().fold(f64::NEG_INFINITY, f64::max) < a
-        {
+        if s.iter().copied().fold(f64::INFINITY, f64::min) > b || s.iter().copied().fold(f64::NEG_INFINITY, f64::max) < a {
             continue;
         }
         out = out.max(rotary_flow_unwrap::mesh_radius(ax, std::slice::from_ref(f)));

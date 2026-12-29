@@ -16,10 +16,7 @@ impl HairpinPlan {
 
     /// The plan of the strokes, in the order they were made. Refused ([`super::HAIRPIN_LOAD`]) when a move takes more new material than its depth limit over the strokes of this list: a stroke was accepted against the strokes of its time, and a later retry can drop the biarc that it was near to.
     pub(super) fn checked(mut strokes: Vec<Stroke>, input: &HairpinInput) -> Result<Self, Refusal> {
-        if let Some(q) = strokes
-            .iter()
-            .find_map(|s| load::over(&strokes, s.front(), s.moves(), input))
-        {
+        if let Some(q) = strokes.iter().find_map(|s| load::over(&strokes, s.front(), s.moves(), input)) {
             return Err(load::refusal(q));
         }
         strokes.sort_by_key(|s| (s.rank(), s.front()));
@@ -40,49 +37,18 @@ mod tests {
 
     /// A stroke of the front 0: a cut about `cut` and a biarc about `biarc`, onto the branch `branch` of the front 1.
     fn joined(branch: usize, cut: f64, biarc: f64) -> Stroke {
-        let moves = vec![
-            Move::new(MoveKind::Cut, arc(cut, 0.0, 0.5)),
-            Move::new(MoveKind::Biarc, arc(biarc, 0.0, 0.5)),
-        ];
-        Stroke {
-            front: 0,
-            branch,
-            rank: branch,
-            rho: 12.0,
-            diameter: 5.0,
-            moves,
-            join: Some((1, branch)),
-        }
+        let moves = vec![Move::new(MoveKind::Cut, arc(cut, 0.0, 0.5)), Move::new(MoveKind::Biarc, arc(biarc, 0.0, 0.5))];
+        Stroke { front: 0, branch, rank: branch, rho: 12.0, diameter: 5.0, moves, join: Some((1, branch)) }
     }
 
     /// The branch `branch` of the front 1 retries: one cut about `cut`, fitted only when the reading of the stage finds no new material above the limit.
-    fn retried(
-        strokes: &mut Vec<Stroke>,
-        branch: usize,
-        cut: f64,
-        input: &HairpinInput,
-    ) -> Result<(), Refusal> {
+    fn retried(strokes: &mut Vec<Stroke>, branch: usize, cut: f64, input: &HairpinInput) -> Result<(), Refusal> {
         let moves = vec![Move::new(MoveKind::Cut, arc(cut, 0.1, 0.2))];
-        let done = retry(strokes, branch, |before| {
-            match load::over(before, 1, &moves, input) {
-                Some(q) => Err(load::refusal(q)),
-                None => Ok(Done {
-                    diameter: 5.0,
-                    moves: moves.clone(),
-                    join: None,
-                    at: Point2::new(0.0, 0.0),
-                }),
-            }
+        let done = retry(strokes, branch, |before| match load::over(before, 1, &moves, input) {
+            Some(q) => Err(load::refusal(q)),
+            None => Ok(Done { diameter: 5.0, moves: moves.clone(), join: None, at: Point2::new(0.0, 0.0) }),
         })?;
-        strokes.push(Stroke {
-            front: 1,
-            branch,
-            rank: branch,
-            rho: 13.6,
-            diameter: done.diameter,
-            moves: done.moves,
-            join: None,
-        });
+        strokes.push(Stroke { front: 1, branch, rank: branch, rho: 13.6, diameter: done.diameter, moves: done.moves, join: None });
         Ok(())
     }
 
@@ -92,18 +58,12 @@ mod tests {
         let input = HairpinInput::new(1.6, 0.001).unwrap();
         let mut strokes = vec![joined(0, 40.0, 60.0), joined(1, 80.0, 100.0)];
         retried(&mut strokes, 0, 100.0, &input).unwrap();
-        assert!(
-            HairpinPlan::checked(strokes.clone(), &input).is_ok(),
-            "the biarc of the other stroke is still in the plan"
-        );
+        assert!(HairpinPlan::checked(strokes.clone(), &input).is_ok(), "the biarc of the other stroke is still in the plan");
         retried(&mut strokes, 1, 80.0, &input).unwrap();
         let e = HairpinPlan::checked(strokes, &input).unwrap_err();
         assert_eq!(e.reason(), HAIRPIN_LOAD);
         let q = e.place().unwrap();
-        assert!(
-            ((q.x - 100.0).hypot(q.y) - 1.0).abs() < 1.0e-6,
-            "the point is on the first stroke, over the dropped biarc: {q:?}"
-        );
+        assert!(((q.x - 100.0).hypot(q.y) - 1.0).abs() < 1.0e-6, "the point is on the first stroke, over the dropped biarc: {q:?}");
         assert!(e.fix_text().is_some());
     }
 
@@ -114,17 +74,10 @@ mod tests {
         let stored = vec![joined(0, 40.0, 60.0), joined(1, 80.0, 100.0)];
         let mut strokes = stored.clone();
         let e = retried(&mut strokes, 1, 100.0, &input).unwrap_err();
-        assert_eq!(
-            e.reason(),
-            HAIRPIN_LOAD,
-            "only the biarc that the retry drops is near to this cut"
-        );
+        assert_eq!(e.reason(), HAIRPIN_LOAD, "only the biarc that the retry drops is near to this cut");
         assert_eq!(strokes, stored, "a refused retry drops nothing");
         retried(&mut strokes, 1, 80.0, &input).unwrap();
         assert_eq!(strokes[0], stored[0], "the biarc of the other stroke stays");
-        assert_eq!(
-            (strokes[1].moves(), strokes[1].join()),
-            (&stored[1].moves()[..1], None)
-        );
+        assert_eq!((strokes[1].moves(), strokes[1].join()), (&stored[1].moves()[..1], None));
     }
 }

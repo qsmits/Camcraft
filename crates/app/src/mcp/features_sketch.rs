@@ -4,9 +4,9 @@
 use super::{bounds, feature_id, limit_of, pt, wanted_kinds, world_pt};
 use crate::operation::{FeatureSel, GeoSel};
 use crate::schema::Location;
-use crate::script::{Env, fnum};
+use crate::script::{fnum, Env};
 use flecs_ecs::prelude::{Entity, World};
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 const SKETCH_KINDS: [&str; 2] = ["chains", "layers"];
 
@@ -64,12 +64,7 @@ fn sketch_chains_view(
     (rows, all.len())
 }
 
-fn sketch_layers_view(
-    w: &World,
-    name: &str,
-    sketch: &crate::schema::Sketch,
-    limit: usize,
-) -> (Vec<Value>, usize) {
+fn sketch_layers_view(w: &World, name: &str, sketch: &crate::schema::Sketch, limit: usize) -> (Vec<Value>, usize) {
     let layers = sketch.data.layers();
     let chains = sketch.data.chains();
     let rows = layers
@@ -105,9 +100,8 @@ pub(super) fn list_features(
     a: &Map<String, Value>,
 ) -> Result<Value, String> {
     let w = env.session.world();
-    let pose = crate::sketch::world_pose(w, &e).ok_or_else(|| {
-        format!("DXF profile '{name}' has no stock to lie on - set up stock first")
-    })?;
+    let pose = crate::sketch::world_pose(w, &e)
+        .ok_or_else(|| format!("DXF profile '{name}' has no stock to lie on - set up stock first"))?;
     let kinds = wanted_kinds(a, &SKETCH_KINDS)?;
     let limit = limit_of(a)?;
     let mut out = json!({ "model": name, "kind": "sketch", "frame": "world", "truncated": false });

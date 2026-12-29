@@ -36,19 +36,19 @@ use std::time::Duration;
 use egui_wgpu::wgpu;
 use wgpu::util::DeviceExt;
 
-use camcraft_app::geometry::Point3;
-use camcraft_app::stock_sim::PreviewCamera;
 use camcraft_app::stock_sim::preview::{pack_cut, pack_field, pack_target};
+use camcraft_app::stock_sim::PreviewCamera;
 use camcraft_app::stock_view::{CutLayer, FieldView};
+use camcraft_app::geometry::Point3;
 
-use self::pending::same_session;
-use super::TracePass;
 use super::composite::{Composite, FrameGeom};
+use self::pending::same_session;
 use super::cpu_eye::CpuEye;
-use super::eye_geom::{TAN_HALF_FOV, cam_bits, ortho_word};
+use super::eye_geom::{cam_bits, ortho_word, TAN_HALF_FOV};
 pub use super::eye_geom::{encode, fit, preview_camera};
 pub use super::turn::Turn;
 use super::turn::lattice_camera;
+use super::TracePass;
 use crate::viewport::Camera;
 
 mod layer_state;
@@ -71,10 +71,7 @@ pub struct Key {
 
 impl Key {
     /// A key no frame is ever shown under (a lost worker's answer).
-    pub(crate) const NONE: Key = Key {
-        cam: [u64::MAX; 5],
-        view: (0, 0),
-    };
+    pub(crate) const NONE: Key = Key { cam: [u64::MAX; 5], view: (0, 0) };
 }
 
 struct Frame {
@@ -125,10 +122,7 @@ impl StockEye {
 
     /// `new`, awaiting the device instead of blocking on it (#31): the
     /// browser shell builds the eye this way, after its first frame.
-    pub async fn new_async(
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-    ) -> Result<Self, String> {
+    pub async fn new_async(device: &wgpu::Device, format: wgpu::TextureFormat) -> Result<Self, String> {
         let composite = Composite::new_async(device, format).await?;
         let trace = match TracePass::new_async(device).await {
             Ok(t) => Some(t),
@@ -138,17 +132,7 @@ impl StockEye {
             }
         };
         let verdict = Self::verdict_of(&crate::egui_app::colorvision::Semantic::OFF);
-        Ok(StockEye {
-            trace,
-            composite,
-            source: None,
-            gpu_scene: false,
-            frame: None,
-            refused: None,
-            verdict,
-            cpu: None,
-            turn_said: false,
-        })
+        Ok(StockEye { trace, composite, source: None, gpu_scene: false, frame: None, refused: None, verdict, cpu: None, turn_said: false })
     }
 
     /// Wait up to `timeout` for the CPU worker to finish a picture;
@@ -230,10 +214,7 @@ impl StockEye {
                 // A CPU picture of the same packed session stands until
                 // the next one lands (the module law); anything else
                 // is forgotten with the lattice.
-                let keep = (!self.gpu_scene)
-                    .then(|| self.frame.take())
-                    .flatten()
-                    .filter(|f| same_session(&f.source, fv));
+                let keep = (!self.gpu_scene).then(|| self.frame.take()).flatten().filter(|f| same_session(&f.source, fv));
                 self.clear();
                 self.frame = keep;
                 self.source = Some(Arc::clone(fv));
@@ -258,18 +239,11 @@ impl StockEye {
             other => other,
         };
         let pcam = turn.map_or(pcam, |t| lattice_camera(pcam, t));
-        let key = Key {
-            cam: cam_bits(&pcam),
-            view,
-        };
+        let key = Key { cam: cam_bits(&pcam), view };
         if self.refused == Some(key) {
             return Ok(false);
         }
-        if self
-            .frame
-            .as_ref()
-            .is_none_or(|f| f.key != key || !Arc::ptr_eq(&f.source, fv))
-        {
+        if self.frame.as_ref().is_none_or(|f| f.key != key || !Arc::ptr_eq(&f.source, fv)) {
             if self.gpu_scene {
                 self.frame = None;
             }
@@ -290,9 +264,7 @@ impl StockEye {
                 }
             }
         }
-        let Some(f) = &self.frame else {
-            return Ok(false);
-        };
+        let Some(f) = &self.frame else { return Ok(false) };
         let v = |p: Point3| [p.x as f32, p.y as f32, p.z as f32];
         let geom = FrameGeom {
             eye: v(f.pcam.eye),
@@ -327,17 +299,14 @@ impl StockEye {
     /// that is done.
     fn rewrite_cut(&self, queue: &wgpu::Queue, fv: &FieldView) -> bool {
         let held = self.source.as_ref().and_then(|s| s.packed.as_ref());
-        let (Some(held), Some(next), Some(trace)) = (held, fv.packed.as_ref(), self.trace.as_ref())
-        else {
+        let (Some(held), Some(next), Some(trace)) = (held, fv.packed.as_ref(), self.trace.as_ref()) else {
             return false;
         };
         if !(self.gpu_scene && Arc::ptr_eq(&held.base, &next.base)) {
             return false;
         }
         match &next.cut {
-            CutLayer::Patch { patch, .. } if next.patches(held.seq) => {
-                trace.write_cut_patch(queue, patch).is_ok()
-            }
+            CutLayer::Patch { patch, .. } if next.patches(held.seq) => trace.write_cut_patch(queue, patch).is_ok(),
             _ => full_cut(fv).is_some_and(|c| trace.write_cut(queue, &c).is_ok()),
         }
     }
@@ -346,23 +315,13 @@ impl StockEye {
     /// pass is absent or refuses them - the CPU marches instead. A
     /// playback view is sent as packed; any other is packed here.
     fn upload(&mut self, device: &wgpu::Device, fv: &FieldView) -> bool {
-        let Some(trace) = self.trace.as_mut() else {
-            return false;
-        };
+        let Some(trace) = self.trace.as_mut() else { return false };
         if let Some(p) = &fv.packed {
             let Some(cut) = full_cut(fv) else {
-                diag_warn!(
-                    "stock eye: the playback cut layer would not pack - the CPU march stands in"
-                );
+                diag_warn!("stock eye: the playback cut layer would not pack - the CPU march stands in");
                 return false;
             };
-            return match trace.upload_layers(
-                device,
-                &p.base.meta,
-                &p.base.mesh,
-                &cut,
-                p.base.target.as_ref(),
-            ) {
+            return match trace.upload_layers(device, &p.base.meta, &p.base.mesh, &cut, p.base.target.as_ref()) {
                 Ok(()) => true,
                 Err(e) => {
                     diag_warn!("stock eye: {e} - the CPU march stands in");
@@ -374,11 +333,7 @@ impl StockEye {
             diag_warn!("stock eye: the stock field would not pack - the CPU march stands in");
             return false;
         };
-        let target = fv
-            .target
-            .as_ref()
-            .and_then(|t| t.field())
-            .and_then(pack_target);
+        let target = fv.target.as_ref().and_then(|t| t.field()).and_then(pack_target);
         match trace.upload(device, &stock, target.as_ref()) {
             Ok(()) => true,
             Err(e) => {
@@ -404,21 +359,12 @@ impl StockEye {
         turn: Option<Turn>,
     ) -> Result<Option<Frame>, String> {
         let gpu = self.trace.as_ref().filter(|_| self.gpu_scene);
-        let budget = if gpu.is_some() {
-            GPU_PIXELS
-        } else {
-            CPU_PIXELS
-        };
+        let budget = if gpu.is_some() { GPU_PIXELS } else { CPU_PIXELS };
         let (k, tw, th) = fit(key.view, budget);
         let (buf, source) = match gpu {
-            Some(t) => (
-                t.encode(device, queue, encoder, pcam, tw, th, fv.tol)?,
-                Arc::clone(fv),
-            ),
+            Some(t) => (t.encode(device, queue, encoder, pcam, tw, th, fv.tol)?, Arc::clone(fv)),
             None => {
-                let Some((pv, src)) = self.cpu_picture(fv, pcam, key, (tw, th))? else {
-                    return Ok(None);
-                };
+                let Some((pv, src)) = self.cpu_picture(fv, pcam, key, (tw, th))? else { return Ok(None) };
                 let buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                     label: Some("stock-eye-cpu-frame"),
                     contents: &encode(&pv),
@@ -448,9 +394,7 @@ fn full_cut(fv: &FieldView) -> Option<Arc<Vec<f32>>> {
     let p = fv.packed.as_ref()?;
     match &p.cut {
         CutLayer::Full(c) => Some(Arc::clone(c)),
-        CutLayer::Patch { .. } => fv
-            .stock
-            .field()
-            .map(|f| Arc::new(pack_cut(f, &p.base.meta))),
+        CutLayer::Patch { .. } => fv.stock.field().map(|f| Arc::new(pack_cut(f, &p.base.meta))),
     }
 }
+

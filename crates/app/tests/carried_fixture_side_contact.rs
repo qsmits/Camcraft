@@ -11,13 +11,13 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, SetStock, TagFixture,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock,
+    TagFixture,
 };
 use camcraft_app::fixture::FixtureBox;
 use camcraft_app::fixture_carried::{
-    CARRIED_CONTACT_TOL, FIXTURE_IN_CARRIED, MESH_VISIT_BUDGET, carried_fixture_problems,
-    mesh_penetration, penetration,
+    CARRIED_CONTACT_TOL, FIXTURE_IN_CARRIED, MESH_VISIT_BUDGET, carried_fixture_problems, mesh_penetration,
+    penetration,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -76,16 +76,8 @@ fn assert_sub_pitch_overlap_is_refused(
     for phase in [0.1, 0.3, 0.7, 0.9] {
         let face = 2.0 + phase;
         let body = make_body(face);
-        assert_eq!(
-            judge(&body, &box_fixture(face, 0.0)),
-            None,
-            "contact at phase {phase}"
-        );
-        assert_eq!(
-            judge(&body, &box_fixture(face, -0.05)),
-            None,
-            "clear at phase {phase}"
-        );
+        assert_eq!(judge(&body, &box_fixture(face, 0.0)), None, "contact at phase {phase}");
+        assert_eq!(judge(&body, &box_fixture(face, -0.05)), None, "clear at phase {phase}");
         if check_contact_tol {
             assert_eq!(
                 judge(&body, &box_fixture(face, 0.005)),
@@ -98,10 +90,7 @@ fn assert_sub_pitch_overlap_is_refused(
             missed.push(phase);
         }
     }
-    assert!(
-        missed.is_empty(),
-        "0.05 mm of steel passed at face phases {missed:?}"
-    );
+    assert!(missed.is_empty(), "0.05 mm of steel passed at face phases {missed:?}");
 }
 
 fn block_body(face: f64) -> Body {
@@ -148,8 +137,7 @@ fn contour() -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -163,8 +151,7 @@ fn face_op(cut_z: f64) -> OpParams {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 4.0,
         clearance_z: Height::fixed(30.0),
         cut_z: Height::fixed(cut_z),
@@ -182,86 +169,26 @@ fn flipped_hat_with_jaw(x_face: f64) -> (World, History, f64) {
     let mut h = History::default();
     h.execute(
         &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-25.0, -25.0, 0.0),
-                Point3::new(25.0, 25.0, 10.0),
-            ),
-        ),
+        ImportModel::from_mesh("part", cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 10.0))),
     );
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        ..Default::default()
-    };
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 56.0,
-                dy: 56.0,
-                dz: 10.0,
-            },
-            at,
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 56.0, dy: 56.0, dz: 10.0 }, at).expect("stock"),
     );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Sides",
-            TOOL,
-            SrcRef::Entity("part".into()),
-            contour(),
-        )
-        .expect("op"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Sides").expect("gen"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
-    h.execute(
-        &world,
-        AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Brim", TOOL, SrcRef::Stock, face_op(10.0)).expect("op2"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Brim").expect("gen2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, CreateOperation::new(&world, "Sides", TOOL, SrcRef::Entity("part".into()), contour()).expect("op"));
+    h.execute(&world, GenerateOperation::new(&world, "Sides").expect("gen"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+    h.execute(&world, CreateOperation::new(&world, "Brim", TOOL, SrcRef::Stock, face_op(10.0)).expect("op2"));
+    h.execute(&world, GenerateOperation::new(&world, "Brim").expect("gen2"));
     let pitch = incoming_body(&world, "Setup2").expect("carried").dex.cell;
-    let jaw = Mesh::from_facets(
-        cube(
-            Point3::new(x_face, -20.0, 0.0),
-            Point3::new(35.0, 20.0, 5.0),
-        )
-        .facets
-        .to_vec(),
-    );
+    let jaw = Mesh::from_facets(cube(Point3::new(x_face, -20.0, 0.0), Point3::new(35.0, 20.0, 5.0)).facets.to_vec());
     h.execute(&world, ImportModel::from_mesh("Jaw", jaw));
-    h.execute(
-        &world,
-        TagFixture::new(&world, "Jaw", Some("Setup2")).expect("tag jaw"),
-    );
+    h.execute(&world, TagFixture::new(&world, "Jaw", Some("Setup2")).expect("tag jaw"));
     (world, h, pitch)
 }
 
@@ -294,10 +221,7 @@ fn flipped_hat_refuses_sub_pitch_jaw_overlap_from_tenth_to_seven_tenths_pitch() 
 #[test]
 fn cylinder_stock_refuses_sub_pitch_side_face_overlap_and_allows_tangent_contact() {
     let mut dex = Dexel::from_shape(
-        &StockShape::Cylinder {
-            diameter: 10.6,
-            height: 10.0,
-        },
+        &StockShape::Cylinder { diameter: 10.6, height: 10.0 },
         1.0,
     )
     .expect("cylinder");
@@ -308,30 +232,14 @@ fn cylinder_stock_refuses_sub_pitch_side_face_overlap_and_allows_tangent_contact
         min: Point3::new(5.3, -1.0, 2.0),
         max: Point3::new(8.0, 1.0, 8.0),
     };
-    assert_eq!(
-        mesh_depth(&body, &contact),
-        None,
-        "tangent at x = 5.3 is contact"
-    );
-    assert_eq!(
-        penetration(&body, &contact),
-        None,
-        "box tangent at x = 5.3 is contact"
-    );
+    assert_eq!(mesh_depth(&body, &contact), None, "tangent at x = 5.3 is contact");
+    assert_eq!(penetration(&body, &contact), None, "box tangent at x = 5.3 is contact");
     let overlap = FixtureBox {
         min: Point3::new(5.25, -1.0, 2.0),
         max: Point3::new(8.0, 1.0, 8.0),
     };
-    assert_eq!(
-        mesh_depth(&body, &overlap),
-        Some(6.0),
-        "0.05 mm inside cylinder wall"
-    );
-    assert_eq!(
-        penetration(&body, &overlap),
-        Some(6.0),
-        "box 0.05 mm inside cylinder wall"
-    );
+    assert_eq!(mesh_depth(&body, &overlap), Some(6.0), "0.05 mm inside cylinder wall");
+    assert_eq!(penetration(&body, &overlap), Some(6.0), "box 0.05 mm inside cylinder wall");
 }
 
 #[test]
@@ -347,13 +255,7 @@ fn side_turned_machined_wall_refuses_sub_pitch_overlap_and_allows_contact() {
         Some(300.0),
     )];
     stock
-        .simulate(&[SimOp {
-            moves: &moves,
-            radius: 2.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        }])
+        .simulate(&[SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None }])
         .expect("contour");
     // Machined wall sits at y = 6.2; turn side-on so it lies at z = 6.2,
     // and check the sub-pitch uncut side wall at x = 12.0 or y = -4.0 as well as step.
@@ -362,11 +264,7 @@ fn side_turned_machined_wall_refuses_sub_pitch_overlap_and_allows_contact() {
         [0.0; 3],
     )
     .expect("side turn");
-    let body = stock
-        .carry_through(&turn)
-        .expect("carry")
-        .into_body()
-        .expect("body");
+    let body = stock.carry_through(&turn).expect("carry").into_body().expect("body");
     // In turned frame: z = 6.2 is the top of the 0..6.2 slab (step to 0..10 at z = 6.2? Wait:
     // y in 0..6.2 maps to z in 0..6.2? Let's check: z' = y, y' = -z, so z' = 6.2!
     // And x = 12.0 is a side face; let's also cut a vertical side wall along x = 9.7 in Setup2:
@@ -384,39 +282,15 @@ fn side_turned_machined_wall_refuses_sub_pitch_overlap_and_allows_contact() {
         Some(300.0),
     )];
     stock2
-        .simulate(&[SimOp {
-            moves: &wall_cut,
-            radius: 2.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        }])
+        .simulate(&[SimOp { moves: &wall_cut, radius: 2.0, ball: false, cone: None, corner: None }])
         .expect("side wall");
-    let body2 = stock2
-        .carry_through(&turn)
-        .expect("carry")
-        .into_body()
-        .expect("body");
+    let body2 = stock2.carry_through(&turn).expect("carry").into_body().expect("body");
     // Cut leaves wall at x = 9.7 (above z_old = 2.0, which maps to y' in -6..-2).
     // Column centers in x are 8.5, 9.5, 10.5; 9.65 is 0.05 mm inside the machined wall 9.7.
-    let contact = FixtureBox {
-        min: Point3::new(9.7, -5.0, 1.0),
-        max: Point3::new(13.0, -3.0, 5.0),
-    };
-    assert_eq!(
-        mesh_depth(&body2, &contact),
-        None,
-        "contact on turned machined side wall"
-    );
-    let overlap = FixtureBox {
-        min: Point3::new(9.65, -5.0, 1.0),
-        max: Point3::new(13.0, -3.0, 5.0),
-    };
-    assert_eq!(
-        mesh_depth(&body2, &overlap),
-        Some(4.0),
-        "0.05 mm inside turned machined side wall"
-    );
+    let contact = FixtureBox { min: Point3::new(9.7, -5.0, 1.0), max: Point3::new(13.0, -3.0, 5.0) };
+    assert_eq!(mesh_depth(&body2, &contact), None, "contact on turned machined side wall");
+    let overlap = FixtureBox { min: Point3::new(9.65, -5.0, 1.0), max: Point3::new(13.0, -3.0, 5.0) };
+    assert_eq!(mesh_depth(&body2, &overlap), Some(4.0), "0.05 mm inside turned machined side wall");
     let _ = body;
 }
 
@@ -435,30 +309,13 @@ fn step_face_refuses_sub_pitch_overlap_and_clears_recessed_jaw() {
         Some(300.0),
     )];
     stock
-        .simulate(&[SimOp {
-            moves: &step_cut,
-            radius: 2.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        }])
+        .simulate(&[SimOp { moves: &step_cut, radius: 2.0, ball: false, cone: None, corner: None }])
         .expect("step cut");
     let body = stock.into_body().expect("body");
     // Solid jaw stopping at x = 4.05 (0.15 mm inside the step at 4.2, short of column 3.5), Z = 5..8.
-    let hitting = FixtureBox {
-        min: Point3::new(4.05, 1.0, 5.0),
-        max: Point3::new(8.0, 9.0, 8.0),
-    };
-    assert_eq!(
-        mesh_depth(&body, &hitting),
-        Some(3.0),
-        "0.15 mm into step wall"
-    );
-    assert_eq!(
-        penetration(&body, &hitting),
-        Some(3.0),
-        "box 0.15 mm into step wall"
-    );
+    let hitting = FixtureBox { min: Point3::new(4.05, 1.0, 5.0), max: Point3::new(8.0, 9.0, 8.0) };
+    assert_eq!(mesh_depth(&body, &hitting), Some(3.0), "0.15 mm into step wall");
+    assert_eq!(penetration(&body, &hitting), Some(3.0), "box 0.15 mm into step wall");
     // Recessed L-shaped jaw around the Z=4..10 step at x=4.2:
     // - lower body at x=4.25..8.0, Z=4.0..10.05 rests in contact on the step floor Z=4.0 and 0.05 mm clear of x=4.2;
     // - upper overhang at x=4.05..8.0, Z=10.05..12.0 sits 0.05 mm above the Z=10.0 top while reaching past x=4.2.
@@ -467,11 +324,7 @@ fn step_face_refuses_sub_pitch_overlap_and_clears_recessed_jaw() {
         (Point3::new(4.25, 1.0, 4.0), Point3::new(8.0, 9.0, 10.05)),
         (Point3::new(4.05, 1.0, 10.05), Point3::new(8.0, 9.0, 12.0)),
     ]);
-    assert_eq!(
-        penetration(&body, &bbox),
-        Some(6.0),
-        "world AABB overlaps the 6 mm step wall"
-    );
+    assert_eq!(penetration(&body, &bbox), Some(6.0), "world AABB overlaps the 6 mm step wall");
     let mut budget = MESH_VISIT_BUDGET;
     assert_eq!(
         mesh_penetration(&body, &bbox, &mesh, &mut budget),

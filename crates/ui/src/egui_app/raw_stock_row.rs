@@ -6,7 +6,7 @@
 
 use egui::Ui;
 
-use camcraft_app::stock_source::{RAW_STOCK_ONLY, raw_stock_only_of};
+use camcraft_app::stock_source::{raw_stock_only_of, RAW_STOCK_ONLY};
 
 use crate::state::{CommandKind, State};
 

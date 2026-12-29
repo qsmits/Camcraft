@@ -30,17 +30,13 @@ pub(crate) fn shop_text(why: &str) -> String {
         Some(own) => (own, script_reason(said)),
         None => (own, said.into()),
     };
-    format!("{}{said}", own_words(own, said.matches("; ").count()))
-        .trim()
-        .to_owned()
+    format!("{}{said}", own_words(own, said.matches("; ").count())).trim().to_owned()
 }
 
 /// CamCraft's own part `own` without its head and its count. `more`: how many
 /// more parts of the list stand after it.
 fn own_words(own: &str, more: usize) -> String {
-    let Some(body) = HEADS.iter().find_map(|head| own.strip_prefix(head)) else {
-        return own.to_owned();
-    };
+    let Some(body) = HEADS.iter().find_map(|head| own.strip_prefix(head)) else { return own.to_owned() };
     match count_in(body, more) {
         Some((from, to)) => format!("{}{}", &body[..from], &body[to..]),
         None => body.to_owned(),
@@ -59,12 +55,8 @@ fn count_in(body: &str, more: usize) -> Option<(usize, usize)> {
         let before = &body[..at];
         let from = before.trim_end_matches(|c: char| c.is_ascii_digit()).len();
         let after = &body[at + WORD.len()..];
-        let Some(list) = after.strip_prefix(": ").or_else(|| groups_head(after)) else {
-            continue;
-        };
-        let Ok(count) = before[from..].parse::<usize>() else {
-            continue;
-        };
+        let Some(list) = after.strip_prefix(": ").or_else(|| groups_head(after)) else { continue };
+        let Ok(count) = before[from..].parse::<usize>() else { continue };
         let place = from == 0 || body[..from].ends_with(": ") || body[..from].ends_with(SWALLOWED);
         let grouped = !after.starts_with(": ");
         if !place || (!grouped && list.matches("; ").count() + more + 1 < count) {
@@ -82,9 +74,7 @@ fn count_in(body: &str, more: usize) -> Option<(usize, usize)> {
 fn groups_head(after: &str) -> Option<&str> {
     let rest = after.strip_prefix(" in ")?;
     let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit());
-    rest.strip_prefix(
-        " group(s), the largest first (preview_post lists each warning, verify each finding): ",
-    )
+    rest.strip_prefix(" group(s), the largest first (preview_post lists each warning, verify each finding): ")
 }
 
 /// The text of a script error without the word "Error", the script's place and its
@@ -103,11 +93,7 @@ fn script_reason(why: &str) -> std::borrow::Cow<'_, str> {
         (is_place(&open[..close]) && ends_in_stack(tail)).then_some(i)
     });
     let place = place.or_else(|| cut_place(said));
-    format!(
-        "{SCRIPT_MESSAGE_PREFIX}{}",
-        said[..place.unwrap_or(said.len())].trim_end()
-    )
-    .into()
+    format!("{SCRIPT_MESSAGE_PREFIX}{}", said[..place.unwrap_or(said.len())].trim_end()).into()
 }
 
 /// The end of a text that `sanitize_script_text` cut at its limit.
@@ -121,9 +107,7 @@ fn ends_in_stack(tail: &str) -> bool {
     let rest = tail.trim_start();
     let line = tail.len() - rest.len() >= 4;
     match rest.strip_suffix(CUT) {
-        Some(left) => {
-            left.is_empty() || (line && (left.starts_with("at ") || "at".starts_with(left)))
-        }
+        Some(left) => left.is_empty() || (line && (left.starts_with("at ") || "at".starts_with(left))),
         None => rest.is_empty() || (line && rest.starts_with("at ") && rest.ends_with(')')),
     }
 }
@@ -140,13 +124,8 @@ fn cut_place(said: &str) -> Option<usize> {
 /// `<file>.cps:<line>:<column>`, as the engine writes a place.
 fn is_place(s: &str) -> bool {
     let mut parts = s.rsplitn(3, ':');
-    let digits =
-        |p: Option<&str>| p.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
-    digits(parts.next())
-        && digits(parts.next())
-        && parts
-            .next()
-            .is_some_and(|f| f.ends_with(".cps") && f.len() > 4)
+    let digits = |p: Option<&str>| p.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+    digits(parts.next()) && digits(parts.next()) && parts.next().is_some_and(|f| f.ends_with(".cps") && f.len() > 4)
 }
 
 #[cfg(test)]

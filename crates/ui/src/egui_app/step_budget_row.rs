@@ -15,16 +15,10 @@ use crate::state::State;
 
 pub(super) fn row(ui: &mut Ui, state: &mut State, entity: &Entity) {
     ui.add_space(6.0);
-    let recorded = camcraft_app::model_fidelity::budget_of(&state.world, entity)
-        .unwrap_or(step_budget::DEFAULT);
-    ui.label(format!(
-        "Imported under a {} of {recorded} facets",
-        step_budget::NAME
-    ));
+    let recorded = camcraft_app::model_fidelity::budget_of(&state.world, entity).unwrap_or(step_budget::DEFAULT);
+    ui.label(format!("Imported under a {} of {recorded} facets", step_budget::NAME));
     if !state.step_budget.explicit {
-        ui.label(format!(
-            "A re-import keeps {recorded} unless a budget is set below"
-        ));
+        ui.label(format!("A re-import keeps {recorded} unless a budget is set below"));
     }
     let mut commit = false;
     // #1992: the label takes its own line. On one row with the field and
@@ -32,9 +26,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, entity: &Entity) {
     // Set stood past its right edge.
     let l = ui.label(format!("{} (next import)", step_budget::NAME));
     ui.horizontal(|ui| {
-        let r = ui
-            .add(TextEdit::singleline(&mut state.step_budget.draft).desired_width(110.0))
-            .labelled_by(l.id);
+        let r = ui.add(TextEdit::singleline(&mut state.step_budget.draft).desired_width(110.0)).labelled_by(l.id);
         commit |= r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         commit |= ui.button("Set").clicked();
     });

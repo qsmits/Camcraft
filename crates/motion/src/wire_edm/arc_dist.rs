@@ -11,7 +11,7 @@
 
 use crate::geo2d::Point2;
 
-use super::arc_span::{Span, add, cross, dist, dot, mul, sub, unit};
+use super::arc_span::{add, cross, dist, dot, mul, sub, unit, Span};
 
 /// The point of segment `a`-`b` nearest `q`.
 pub(super) fn foot(q: Point2, a: Point2, b: Point2) -> Point2 {
@@ -51,18 +51,12 @@ pub(super) fn nearest(q: Point2, s: &Span) -> (f64, Point2) {
 /// its centre: +X itself when the sweep holds it, else the nearer end in
 /// angle.
 pub(super) fn tie_point(s: &Span) -> Point2 {
-    let Span::Arc { c, r, a, b, .. } = *s else {
-        return s.start();
-    };
+    let Span::Arc { c, r, a, b, .. } = *s else { return s.start() };
     let east = Point2::new(c.x + r, c.y);
     if s.holds_dir(east) {
         return east;
     }
-    let ang = |p: Point2| {
-        (p.y - c.y)
-            .atan2(p.x - c.x)
-            .rem_euclid(std::f64::consts::TAU)
-    };
+    let ang = |p: Point2| (p.y - c.y).atan2(p.x - c.x).rem_euclid(std::f64::consts::TAU);
     if ang(b) < ang(a) { b } else { a }
 }
 
@@ -84,10 +78,7 @@ fn line_circle(a: Point2, b: Point2, c: Point2, r: f64) -> Vec<(f64, Point2)> {
         return Vec::new();
     }
     let sq = disc.sqrt();
-    [(-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa)]
-        .into_iter()
-        .map(|t| (t, add(a, mul(d, t))))
-        .collect()
+    [(-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa)].into_iter().map(|t| (t, add(a, mul(d, t)))).collect()
 }
 
 /// Where two circles meet.
@@ -117,14 +108,10 @@ pub(super) fn carriers_meet(s1: &Span, s2: &Span) -> Vec<Point2> {
             let t = cross(sub(c, a), s) / den;
             vec![add(a, mul(r, t))]
         }
-        (Span::Line { a, b }, Span::Arc { c, r, .. })
-        | (Span::Arc { c, r, .. }, Span::Line { a, b }) => line_circle(a, b, c, r)
-            .into_iter()
-            .map(|(_, p)| p)
-            .collect(),
-        (Span::Arc { c: c1, r: r1, .. }, Span::Arc { c: c2, r: r2, .. }) => {
-            circle_circle(c1, r1, c2, r2)
+        (Span::Line { a, b }, Span::Arc { c, r, .. }) | (Span::Arc { c, r, .. }, Span::Line { a, b }) => {
+            line_circle(a, b, c, r).into_iter().map(|(_, p)| p).collect()
         }
+        (Span::Arc { c: c1, r: r1, .. }, Span::Arc { c: c2, r: r2, .. }) => circle_circle(c1, r1, c2, r2),
     }
 }
 
@@ -133,8 +120,7 @@ pub(super) fn carriers_meet(s1: &Span, s2: &Span) -> Vec<Point2> {
 /// The point halfway across the miss, and the miss (mm).
 pub(super) fn carriers_touch(s1: &Span, s2: &Span) -> Option<(Point2, f64)> {
     match (*s1, *s2) {
-        (Span::Line { a, b }, Span::Arc { c, r, .. })
-        | (Span::Arc { c, r, .. }, Span::Line { a, b }) => {
+        (Span::Line { a, b }, Span::Arc { c, r, .. }) | (Span::Arc { c, r, .. }, Span::Line { a, b }) => {
             let d = sub(b, a);
             let l2 = dot(d, d);
             if l2.is_nan() || l2 <= 0.0 {
@@ -167,33 +153,18 @@ pub(super) fn carriers_touch(s1: &Span, s2: &Span) -> Option<(Point2, f64)> {
 fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
     let (d1, d2) = (cross(sub(d, c), sub(a, c)), cross(sub(d, c), sub(b, c)));
     let (d3, d4) = (cross(sub(b, a), sub(c, a)), cross(sub(b, a), sub(d, a)));
-    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
-        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
-    {
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
         return 0.0;
     }
-    [
-        dist(a, foot(a, c, d)),
-        dist(b, foot(b, c, d)),
-        dist(c, foot(c, a, b)),
-        dist(d, foot(d, a, b)),
-    ]
-    .into_iter()
-    .fold(f64::INFINITY, f64::min)
+    [dist(a, foot(a, c, d)), dist(b, foot(b, c, d)), dist(c, foot(c, a, b)), dist(d, foot(d, a, b))]
+        .into_iter()
+        .fold(f64::INFINITY, f64::min)
 }
 
 fn seg_arc(a: Point2, b: Point2, arc: &Span) -> f64 {
-    let Span::Arc {
-        c, r, a: p, b: q, ..
-    } = *arc
-    else {
-        return f64::INFINITY;
-    };
+    let Span::Arc { c, r, a: p, b: q, .. } = *arc else { return f64::INFINITY };
     let line = Span::Line { a, b };
-    let mut best = pt_span(a, arc)
-        .min(pt_span(b, arc))
-        .min(pt_span(p, &line))
-        .min(pt_span(q, &line));
+    let mut best = pt_span(a, arc).min(pt_span(b, arc)).min(pt_span(p, &line)).min(pt_span(q, &line));
     for (t, x) in line_circle(a, b, c, r) {
         if (0.0..=1.0).contains(&t) && arc.holds_dir(x) {
             return 0.0;
@@ -212,33 +183,11 @@ fn seg_arc(a: Point2, b: Point2, arc: &Span) -> f64 {
 }
 
 fn arc_arc(s1: &Span, s2: &Span) -> f64 {
-    let (
-        Span::Arc {
-            c: c1,
-            r: r1,
-            a: a1,
-            b: b1,
-            ..
-        },
-        Span::Arc {
-            c: c2,
-            r: r2,
-            a: a2,
-            b: b2,
-            ..
-        },
-    ) = (*s1, *s2)
-    else {
+    let (Span::Arc { c: c1, r: r1, a: a1, b: b1, .. }, Span::Arc { c: c2, r: r2, a: a2, b: b2, .. }) = (*s1, *s2) else {
         return f64::INFINITY;
     };
-    let mut best = pt_span(a1, s2)
-        .min(pt_span(b1, s2))
-        .min(pt_span(a2, s1))
-        .min(pt_span(b2, s1));
-    if circle_circle(c1, r1, c2, r2)
-        .iter()
-        .any(|x| s1.holds_dir(*x) && s2.holds_dir(*x))
-    {
+    let mut best = pt_span(a1, s2).min(pt_span(b1, s2)).min(pt_span(a2, s1)).min(pt_span(b2, s1));
+    if circle_circle(c1, r1, c2, r2).iter().any(|x| s1.holds_dir(*x) && s2.holds_dir(*x)) {
         return 0.0;
     }
     match unit(sub(c2, c1)) {
@@ -258,8 +207,7 @@ fn arc_arc(s1: &Span, s2: &Span) -> f64 {
         }
         // Concentric: |r1 - r2| wherever the two sweeps share a direction.
         None => {
-            let shared = [a1, b1].iter().any(|p| s2.holds_dir(*p))
-                || [a2, b2].iter().any(|p| s1.holds_dir(*p));
+            let shared = [a1, b1].iter().any(|p| s2.holds_dir(*p)) || [a2, b2].iter().any(|p| s1.holds_dir(*p));
             if shared {
                 best = best.min((r1 - r2).abs());
             }
@@ -272,8 +220,7 @@ fn arc_arc(s1: &Span, s2: &Span) -> f64 {
 pub(super) fn span_span(s1: &Span, s2: &Span) -> f64 {
     match (*s1, *s2) {
         (Span::Line { a, b }, Span::Line { a: c, b: d }) => seg_seg(a, b, c, d),
-        (Span::Line { a, b }, arc @ Span::Arc { .. })
-        | (arc @ Span::Arc { .. }, Span::Line { a, b }) => seg_arc(a, b, &arc),
+        (Span::Line { a, b }, arc @ Span::Arc { .. }) | (arc @ Span::Arc { .. }, Span::Line { a, b }) => seg_arc(a, b, &arc),
         (Span::Arc { .. }, Span::Arc { .. }) => arc_arc(s1, s2),
     }
 }

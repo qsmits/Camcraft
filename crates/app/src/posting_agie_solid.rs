@@ -17,39 +17,18 @@ pub(super) fn opening(
     jobs: &[AgieJob],
 ) -> (Option<(AgieJob, AgieSketch)>, Option<String>) {
     let read = |((_, op), job): (&(&str, Operation), &AgieJob)| {
-        (job.side == AgieSide::Die)
-            .then(|| operation::agie_solid_walls(world, op, job))
-            .flatten()
+        (job.side == AgieSide::Die).then(|| operation::agie_solid_walls(world, op, job)).flatten()
     };
     let mut walls: Vec<_> = operations.iter().zip(jobs).filter_map(read).collect();
     if jobs.len() > 1 {
         let why = "The arcs of a solid are written as arcs only in a job of one die opening. Import each opening as a DXF drawing and post one job for each";
         return (None, (!walls.is_empty()).then(|| why.to_owned()));
     }
-    let (Some(walls), [job]) = (walls.pop(), jobs) else {
-        return (None, None);
-    };
-    let AgieJob {
-        side,
-        start,
-        stock_min,
-        stock_max,
-        ..
-    } = *job;
-    let bare = AgieJob {
-        side,
-        contour: Vec::new(),
-        start,
-        stock_min,
-        stock_max,
-    };
+    let (Some(walls), [job]) = (walls.pop(), jobs) else { return (None, None) };
+    let AgieJob { side, start, stock_min, stock_max, .. } = *job;
+    let bare = AgieJob { side, contour: Vec::new(), start, stock_min, stock_max };
     match camcraft_post::agie::AgieWork::Opening(&bare, &walls).check() {
         Ok(()) => (Some((bare, AgieSketch::Die(walls))), None),
-        Err(why) => (
-            None,
-            Some(format!(
-                "The arcs of the solid cannot be written as arcs: {why}"
-            )),
-        ),
+        Err(why) => (None, Some(format!("The arcs of the solid cannot be written as arcs: {why}"))),
     }
 }

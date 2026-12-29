@@ -43,9 +43,7 @@ fn parse_unit(s: Option<&str>) -> Result<Option<Unit>, String> {
         return Ok(None);
     };
     match u.trim().to_ascii_lowercase().as_str() {
-        "mm" | "millimetre" | "millimetres" | "millimeter" | "millimeters" => {
-            Ok(Some(Unit::Millimeters))
-        }
+        "mm" | "millimetre" | "millimetres" | "millimeter" | "millimeters" => Ok(Some(Unit::Millimeters)),
         "in" | "inch" | "inches" => Ok(Some(Unit::Inches)),
         other => Err(format!(
             "\"units\" must be \"mm\" or \"inch\", got \"{other}\""
@@ -78,8 +76,7 @@ fn export_tool_holder_dxf(env: &mut Env, a: &Map<String, Value>) -> Result<Value
     };
     let spun = tool_body_to_spun(&body)?;
     let dxf = tool_body_to_dxf(&body)?;
-    crate::export_files::write_to(Path::new(out_path), &dxf)
-        .map_err(|e| format!("DXF not exported: {e}"))?;
+    crate::export_files::write_to(Path::new(out_path), &dxf).map_err(|e| format!("DXF not exported: {e}"))?;
     Ok(json!({
         "tool": tool,
         "path": out_path,
@@ -92,12 +89,10 @@ fn convert_tool_step_to_profile(env: &mut Env, a: &Map<String, Value>) -> Result
     let tool = req_str(a, "tool")?;
     let step_path = Path::new(req_str(a, "step_path")?);
     let dxf_out = opt_str(a, "dxf_out_path")?;
-    let cmd =
-        SetToolBody::from_step_profile(env.session.world(), tool, step_path).map_err(cmd_err)?;
+    let cmd = SetToolBody::from_step_profile(env.session.world(), tool, step_path).map_err(cmd_err)?;
     if let Some(out) = dxf_out {
         let dxf = cmd.profile_dxf()?;
-        crate::export_files::write_to(Path::new(out), dxf)
-            .map_err(|e| format!("DXF not exported: {e}"))?;
+        crate::export_files::write_to(Path::new(out), dxf).map_err(|e| format!("DXF not exported: {e}"))?;
     }
     env.session.execute(cmd);
     Ok(json!({

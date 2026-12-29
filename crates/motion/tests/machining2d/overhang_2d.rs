@@ -30,10 +30,7 @@ const TOL: f64 = 0.011;
 fn hexa(at: impl Fn(usize, usize, usize) -> Point3) -> Vec<Triangle> {
     let v = |i: usize| at(i & 1, (i >> 1) & 1, (i >> 2) & 1);
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
+        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6));
@@ -46,13 +43,7 @@ fn hexa(at: impl Fn(usize, usize, usize) -> Point3) -> Vec<Triangle> {
 }
 
 fn boxf(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    hexa(|ix, iy, iz| {
-        Point3::new(
-            [min[0], max[0]][ix],
-            [min[1], max[1]][iy],
-            [min[2], max[2]][iz],
-        )
-    })
+    hexa(|ix, iy, iz| Point3::new([min[0], max[0]][ix], [min[1], max[1]][iy], [min[2], max[2]][iz]))
 }
 
 /// The slab: x in [X0, X1], y in [-Y, Y], underside `u(x)` rising from
@@ -83,8 +74,7 @@ fn post_and_slab(z0: f64) -> Vec<Triangle> {
 /// up from its tip, share volume with the post or the slab?
 fn hits_post_or_slab(q: Point3, z0: f64, tol: f64) -> bool {
     let rr = R - tol;
-    let post =
-        (q.x.clamp(0.0, 5.0) - q.x).hypot(q.y.clamp(-5.0, 5.0) - q.y) < rr && q.z < 20.0 - tol;
+    let post = (q.x.clamp(0.0, 5.0) - q.x).hypot(q.y.clamp(-5.0, 5.0) - q.y) < rr && q.z < 20.0 - tol;
     let (xa, xb) = ((q.x - rr).max(X0), (q.x + rr).min(X1));
     let over = xa < xb && q.y.abs() < Y + rr && u(xb, z0) + T > q.z + tol;
     post || over
@@ -108,13 +98,10 @@ fn block_boxes(d: f64) -> [([f64; 2], [f64; 2], f64); 5] {
 }
 
 fn block(d: f64) -> Vec<Triangle> {
-    block_boxes(d)
-        .iter()
-        .flat_map(|&(lo, hi, top)| {
-            let z0 = if top == 0.0 { -d } else { ZB };
-            boxf([lo[0], lo[1], z0], [hi[0], hi[1], top])
-        })
-        .collect()
+    block_boxes(d).iter().flat_map(|&(lo, hi, top)| {
+        let z0 = if top == 0.0 { -d } else { ZB };
+        boxf([lo[0], lo[1], z0], [hi[0], hi[1], top])
+    }).collect()
 }
 
 /// Does a cutter at `q` (shank up from its tip) share volume with any of
@@ -128,22 +115,13 @@ fn hits_block(q: Point3, d: f64, tol: f64) -> bool {
 }
 
 /// The first sampled tool position `hit` convicts, or None.
-fn first_hit(
-    t: &camcraft_motion::cl::Toolpath,
-    hit: impl Fn(Point3) -> bool,
-) -> Option<(usize, Point3)> {
+fn first_hit(t: &camcraft_motion::cl::Toolpath, hit: impl Fn(Point3) -> bool) -> Option<(usize, Point3)> {
     for (i, m) in t.moves.iter().enumerate() {
         for (a, b) in m.segments3(0.005) {
-            let n = ((b.x - a.x).hypot(b.y - a.y).max((b.z - a.z).abs()) / 0.1)
-                .ceil()
-                .clamp(1.0, 10_000.0) as usize;
+            let n = ((b.x - a.x).hypot(b.y - a.y).max((b.z - a.z).abs()) / 0.1).ceil().clamp(1.0, 10_000.0) as usize;
             for k in 0..=n {
                 let s = k as f64 / n as f64;
-                let q = Point3::new(
-                    a.x + (b.x - a.x) * s,
-                    a.y + (b.y - a.y) * s,
-                    a.z + (b.z - a.z) * s,
-                );
+                let q = Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s);
                 if hit(q) {
                     return Some((i, q));
                 }
@@ -173,8 +151,7 @@ fn params(top: f64, bottom: f64, stepdown: f64, leave: f64) -> ContourParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -182,13 +159,7 @@ fn params(top: f64, bottom: f64, stepdown: f64, leave: f64) -> ContourParams {
     }
 }
 
-fn depth_verify(
-    t: &camcraft_motion::cl::Toolpath,
-    region: &Region,
-    f: &[Triangle],
-    top: f64,
-    leave: f64,
-) -> Vec<Warning> {
+fn depth_verify(t: &camcraft_motion::cl::Toolpath, region: &Region, f: &[Triangle], top: f64, leave: f64) -> Vec<Warning> {
     let tool = ToolGeom {
         radius: R,
         nose_radius: 0.0,
@@ -226,29 +197,14 @@ fn the_slab_hangs_over_the_post_ring_yet_no_plane_section_sees_it() {
     // is the post alone, and the slab's own vertex-plane sections are
     // bands at its ends - only the shadow covers the ring at x = -3..8.
     let f = post_and_slab(12.5);
-    let ring = [
-        Point2::new(-3.0, 0.0),
-        Point2::new(8.0, 0.0),
-        Point2::new(2.5, 8.0),
-    ];
+    let ring = [Point2::new(-3.0, 0.0), Point2::new(8.0, 0.0), Point2::new(2.5, 8.0)];
     for z in [12.0, 13.0 + 1e-6, 15.0 + 1e-6] {
         let plain = slice::material_above(&f, z).expect("section");
-        assert!(
-            ring.iter().all(|&p| !plain.contains(p)),
-            "z {z}: the plain section misses the slab over the ring"
-        );
+        assert!(ring.iter().all(|&p| !plain.contains(p)), "z {z}: the plain section misses the slab over the ring");
     }
     let all = slice::material_overhead(&f, 12.0).expect("overhead");
-    assert!(
-        ring.iter().all(|&p| all.contains(p)),
-        "the shadow stands over the whole ring"
-    );
-    assert!(
-        slice::shadow_above(&f, 15.0 + 1e-3)
-            .expect("shadow")
-            .is_empty(),
-        "nothing hangs over 15"
-    );
+    assert!(ring.iter().all(|&p| all.contains(p)), "the shadow stands over the whole ring");
+    assert!(slice::shadow_above(&f, 15.0 + 1e-3).expect("shadow").is_empty(), "nothing hangs over 15");
 }
 
 #[test]
@@ -264,62 +220,30 @@ fn a_ring_under_an_overhang_stops_above_it() {
     // on it; the solid law (b2) reads the slab itself and convicts the
     // moves under it - and only those (the first hit is one of them).
     let old = contour(&region, &params(20.0, 0.0, 4.0, 0.0)).expect("flat contour");
-    let (hit, _) = first_hit(&old, |q| hits_post_or_slab(q, 12.5, TOL))
-        .expect("the flat ladder runs through the slab");
+    let (hit, _) = first_hit(&old, |q| hits_post_or_slab(q, 12.5, TOL)).expect("the flat ladder runs through the slab");
     let w = depth_verify(&old, &region, &f, 20.0, 0.0);
-    assert!(
-        w.contains(&Warning::Gouge { at: hit }),
-        "the solid law sees the slab: {w:?}"
-    );
+    assert!(w.contains(&Warning::Gouge { at: hit }), "the solid law sees the slab: {w:?}");
     for wn in &w {
-        let (Warning::Gouge { at } | Warning::RapidInStock { at } | Warning::RapidInPart { at }) =
-            wn
-        else {
-            panic!("{wn:?}")
-        };
-        assert!(
-            old.moves[*at].from.z.min(old.moves[*at].to.z) < u(X1, 12.5) + T,
-            "only moves under the slab: {:?}",
-            old.moves[*at]
-        );
+        let (Warning::Gouge { at } | Warning::RapidInStock { at } | Warning::RapidInPart { at }) = wn else { panic!("{wn:?}") };
+        assert!(old.moves[*at].from.z.min(old.moves[*at].to.z) < u(X1, 12.5) + T, "only moves under the slab: {:?}", old.moves[*at]);
     }
     let t = contour_on_part(&region, &f, &params(20.0, 0.0, 4.0, 0.0)).expect("contour");
     assert!(t.all_finite() && t.is_chained());
     if let Some((i, q)) = first_hit(&t, |q| hits_post_or_slab(q, 12.5, TOL)) {
-        panic!(
-            "move {i} cuts the post or the slab at {q:?} ({:?}) / {:?}",
-            t.moves[i], t.notes
-        );
+        panic!("move {i} cuts the post or the slab at {q:?} ({:?}) / {:?}", t.moves[i], t.notes);
     }
-    let deepest = t
-        .moves
-        .iter()
-        .map(|m| m.from.z.min(m.to.z))
-        .fold(f64::INFINITY, f64::min);
-    assert!(
-        deepest >= u(8.0 + R, 12.5) + T - 1e-9,
-        "the ring stays over the slab: {deepest} / {:?}",
-        t.notes
-    );
+    let deepest = t.moves.iter().map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min);
+    assert!(deepest >= u(8.0 + R, 12.5) + T - 1e-9, "the ring stays over the slab: {deepest} / {:?}", t.notes);
     let notes = t.notes.join(" | ");
-    assert!(
-        notes.contains("levels below skipped (12.000, 8.000, 4.000, 0.000)"),
-        "{notes}"
-    );
-    assert_eq!(
-        depth_verify(&t, &region, &f, 20.0, 0.0),
-        Vec::new(),
-        "{notes}"
-    );
+    assert!(notes.contains("levels below skipped (12.000, 8.000, 4.000, 0.000)"), "{notes}");
+    assert_eq!(depth_verify(&t, &region, &f, 20.0, 0.0), Vec::new(), "{notes}");
 }
 
 #[test]
 fn random_ladders_never_walk_a_ring_into_hanging_or_floor_solid() {
     let mut s: u64 = 0x0_5ad0_ba5e;
     let mut next = || {
-        s = s
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (s >> 11) as f64 / (1u64 << 53) as f64
     };
     let mut runs = 0;
@@ -335,17 +259,9 @@ fn random_ladders_never_walk_a_ring_into_hanging_or_floor_solid() {
         let t = contour_on_part(&region, &f, &params(20.0, bottom, stepdown, leave))
             .unwrap_or_else(|e| panic!("{tag} slab {z0:.4}: {e}"));
         if let Some((i, q)) = first_hit(&t, |q| hits_post_or_slab(q, z0, TOL)) {
-            panic!(
-                "{tag} slab {z0:.4}: move {i} enters solid at {q:?} ({:?})",
-                t.moves[i]
-            );
+            panic!("{tag} slab {z0:.4}: move {i} enters solid at {q:?} ({:?})", t.moves[i]);
         }
-        assert_eq!(
-            depth_verify(&t, &region, &f, 20.0, leave),
-            Vec::new(),
-            "{tag} slab {z0:.4}: {:?}",
-            t.notes
-        );
+        assert_eq!(depth_verify(&t, &region, &f, 20.0, leave), Vec::new(), "{tag} slab {z0:.4}: {:?}", t.notes);
         // The blind block, Bottom anywhere down to under its underside.
         let d = 1.0 + 12.0 * next();
         let f = block(d);
@@ -354,17 +270,9 @@ fn random_ladders_never_walk_a_ring_into_hanging_or_floor_solid() {
         let t = contour_on_part(&region, &f, &params(0.0, bottom, stepdown, leave))
             .unwrap_or_else(|e| panic!("{tag} hole {d:.4}: {e}"));
         if let Some((i, q)) = first_hit(&t, |q| hits_block(q, d, TOL)) {
-            panic!(
-                "{tag} hole {d:.4} bottom {bottom:.4}: move {i} enters solid at {q:?} ({:?})",
-                t.moves[i]
-            );
+            panic!("{tag} hole {d:.4} bottom {bottom:.4}: move {i} enters solid at {q:?} ({:?})", t.moves[i]);
         }
-        assert_eq!(
-            depth_verify(&t, &region, &f, 0.0, leave),
-            Vec::new(),
-            "{tag} hole {d:.4}: {:?}",
-            t.notes
-        );
+        assert_eq!(depth_verify(&t, &region, &f, 0.0, leave), Vec::new(), "{tag} hole {d:.4}: {:?}", t.notes);
         runs += 2;
     }
     assert_eq!(runs, 48);

@@ -36,9 +36,7 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{
-        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-    };
+    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
     use crate::geometry::{Point3, cube};
     use crate::links::Link;
     use crate::operation::{OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
@@ -60,36 +58,13 @@ mod tests {
     fn world(params: &OpParams) -> (flecs_ecs::prelude::World, History) {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(
-                    Point3::new(-30.0, -30.0, 0.0),
-                    Point3::new(30.0, 30.0, 20.0),
-                ),
-            ),
-        );
-        let stock = StockShape::Box {
-            dx: 90.0,
-            dy: 90.0,
-            dz: 20.0,
-        };
-        h.execute(
-            &world,
-            SetStock::new(&world, stock, Default::default()).expect("stock"),
-        );
-        let tool = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == TOOL)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
+        let stock = StockShape::Box { dx: 90.0, dy: 90.0, dz: 20.0 };
+        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+        let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let src = SrcRef::Entity("part".into());
-        h.execute(
-            &world,
-            CreateOperation::new(&world, "C1", TOOL, src, params.clone()).expect("create"),
-        );
+        h.execute(&world, CreateOperation::new(&world, "C1", TOOL, src, params.clone()).expect("create"));
         (world, h)
     }
 
@@ -97,18 +72,7 @@ mod tests {
     fn stamps(world: &flecs_ecs::prelude::World) -> (u64, u64) {
         let e = crate::model::find_by_name(world, "C1").expect("C1");
         let op = crate::model::operation_of(world, &e).expect("operation");
-        let read = || {
-            current_stamp(
-                world,
-                &op.tool,
-                &op.src,
-                &op.params,
-                "C1",
-                op.setup.as_deref(),
-            )
-            .expect("stamp")
-            .0
-        };
+        let read = || current_stamp(world, &op.tool, &op.src, &op.params, "C1", op.setup.as_deref()).expect("stamp").0;
         let now = read();
         SKIP_SALT.with(|c| c.set(true));
         let before = read();
@@ -133,21 +97,13 @@ mod tests {
     #[test]
     fn a_cache_saved_before_the_fix_reads_stale_and_does_not_post() {
         let (world, mut h) = world(&contour(Link::KeepDown, Entry3D::Arc));
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "C1").expect("generate"),
-        );
+        h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
         let (now, before) = stamps(&world);
-        let path =
-            std::env::temp_dir().join(format!("camcraft-9043-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!("camcraft-9043-{}.camproj", std::process::id()));
         crate::project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read");
         let stamp = format!("\"stamp\": {now}");
-        assert_eq!(
-            text.matches(&stamp).count(),
-            1,
-            "the file holds the stamp one time"
-        );
+        assert_eq!(text.matches(&stamp).count(), 1, "the file holds the stamp one time");
         let status = |text: &str| {
             std::fs::write(&path, text).expect("write");
             let back = crate::world::new_world();
@@ -155,17 +111,11 @@ mod tests {
             let e = crate::model::find_by_name(&back, "C1").expect("C1");
             (status_of(&back, &e), back)
         };
-        assert_ne!(
-            status(&text).0,
-            OpStatus::Stale,
-            "control: a cache of this build is current"
-        );
+        assert_ne!(status(&text).0, OpStatus::Stale, "control: a cache of this build is current");
         let (old, back) = status(&text.replace(&stamp, &format!("\"stamp\": {before}")));
         let _ = std::fs::remove_file(&path);
         assert_eq!(old, OpStatus::Stale);
-        let err = crate::posting::post_setup_unwritten(&back)
-            .map(|_| ())
-            .expect_err("a stale path does not post");
+        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale path does not post");
         assert!(err.contains("C1: inputs moved since generation"), "{err}");
     }
 }

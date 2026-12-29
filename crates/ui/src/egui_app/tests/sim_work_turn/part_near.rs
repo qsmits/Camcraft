@@ -6,10 +6,6 @@
 /// A part that holds a vertex within `tol` of `p`.
 pub(super) fn part_near(parts: &[crate::viewport::GpuPart], p: [f64; 3], tol: f32) -> bool {
     parts.iter().any(|g| {
-        g.verts.iter().any(|v| {
-            v.iter()
-                .zip(p)
-                .all(|(a, b)| (f64::from(*a) - b).abs() < f64::from(tol))
-        })
+        g.verts.iter().any(|v| v.iter().zip(p).all(|(a, b)| (f64::from(*a) - b).abs() < f64::from(tol)))
     })
 }

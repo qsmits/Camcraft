@@ -55,8 +55,7 @@ pub(super) fn seam_tangents(walk: &[Seg], poly: &[Point2], p: &ContourParams) ->
     push_segs(&mut b, walk, 0.0, 1.0);
     let ring = b.finish().moves;
     let out_shape = p.lead_out_shape();
-    let out_crosses =
-        |t: Point2| crosses(e, &lead_out(e, t, air_side(t, p.climb), out_shape), &ring);
+    let out_crosses = |t: Point2| crosses(e, &lead_out(e, t, air_side(t, p.climb), out_shape), &ring);
     let in_crosses = |t: Point2| {
         let (entry, segs) = lead_in(s, t, air_side(t, p.climb), p.lead);
         crosses(entry, &segs, &ring)

@@ -9,10 +9,7 @@
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
 use crate::links::Links;
-use crate::machining2d::{
-    self, AdaptiveMethod, CornerRelief, GenError, PassStart, PocketParams, PocketStrategy,
-    V2_ADAPTIVE, V2_OFFSET, V2_POCKET,
-};
+use crate::machining2d::{self, AdaptiveMethod, CornerRelief, GenError, PassStart, PocketParams, PocketStrategy, V2_ADAPTIVE, V2_OFFSET, V2_POCKET};
 use crate::operation::OpParams;
 use crate::operation::material::req_z;
 use crate::operation::planner_choice::V2_EXPERIMENTAL;
@@ -41,12 +38,7 @@ struct Inputs<'a> {
 /// and its options outside [`PocketParams`], as an operation alone gives
 /// them: the values of the job in [`Extras`] are at "not set". Each field
 /// is named here: it is read or refused, never dropped.
-fn of_params(
-    params: &OpParams,
-    d: f64,
-    links: Links,
-    heights: (f64, Option<f64>, f64, f64),
-) -> Result<Inputs<'_>, GenError> {
+fn of_params(params: &OpParams, d: f64, links: Links, heights: (f64, Option<f64>, f64, f64)) -> Result<Inputs<'_>, GenError> {
     let (clearance_z, retract_z, top_z, bottom_z) = heights;
     let stock_top = links.approach.stock_top;
     Ok(match params {
@@ -108,21 +100,14 @@ fn of_params(
 /// it. A refused setting keeps the v1 path current under V2, as for a kind
 /// that V2 does not plan.
 pub(in crate::operation) fn settings_planned(params: &OpParams) -> bool {
-    let (OpParams::Pocket { mut links, .. }
-    | OpParams::Adaptive2D { mut links, .. }
-    | OpParams::Offset2D { mut links, .. }) = *params
-    else {
-        return false;
-    };
+    let (OpParams::Pocket { mut links, .. } | OpParams::Adaptive2D { mut links, .. } | OpParams::Offset2D { mut links, .. }) = *params else { return false };
     links.approach.stock_top = None; // a value of the job, not a setting
     of_params(params, 1.0, links, (0.0, None, 0.0, 0.0)).is_ok_and(|i| {
         check(&i).is_ok()
             && match i.kind {
                 Kind::Offset => machining2d::offset_v2_settings(&i.params, i.extras.corner_relief),
                 Kind::Pocket => machining2d::pocket_v2_settings(&i.params, i.extras.corner_relief),
-                Kind::Adaptive(m) => {
-                    machining2d::adaptive_v2_settings(&i.params, m, i.extras.corner_relief)
-                }
+                Kind::Adaptive(m) => machining2d::adaptive_v2_settings(&i.params, m, i.extras.corner_relief),
             }
     })
 }
@@ -135,21 +120,10 @@ pub(in crate::operation::generate) fn plan_job(
     job: Job,
     region: impl FnOnce() -> Result<Region, GenError>,
 ) -> Result<(Region, Toolpath), GenError> {
-    if matches!(
-        params,
-        OpParams::Pocket {
-            strategy: PocketStrategy::Adaptive,
-            ..
-        }
-    ) {
-        return Err(GenError::Invalid(
-            crate::operation::POCKET_ADAPTIVE_RETIRED.into(),
-        ));
+    if matches!(params, OpParams::Pocket { strategy: PocketStrategy::Adaptive, .. }) {
+        return Err(GenError::Invalid(crate::operation::POCKET_ADAPTIVE_RETIRED.into()));
     }
-    let (mut top, bottom) = (
-        req_z(job.hl.top, "Top of Part Z")?,
-        req_z(job.hl.bottom, "Bottom of Part Z")?,
-    );
+    let (mut top, bottom) = (req_z(job.hl.top, "Top of Part Z")?, req_z(job.hl.bottom, "Bottom of Part Z")?);
     // #7793, #4884, #7801: the ladder starts at the true stock top where the
     // stock stands over Top of Part; `validate` refuses a clearance or retract
     // plane under that top by name. #7957 audit: the authored window is
@@ -199,30 +173,12 @@ struct Extras<'a> {
 
 /// Each option of the job that V2 does not plan, refused by name.
 fn check(i: &Inputs<'_>) -> Result<(), GenError> {
-    let (e, lead) = (
-        &i.extras,
-        match i.kind {
-            Kind::Pocket => V2_POCKET,
-            Kind::Adaptive(_) => V2_ADAPTIVE,
-            Kind::Offset => V2_OFFSET,
-        },
-    );
-    let refuse = |what: &str| {
-        Err(GenError::Invalid(format!(
-            "{lead} {what} (turn DEBUGGING V2 PATHS off for the old planner)"
-        )))
-    };
+    let (e, lead) = (&i.extras, match i.kind { Kind::Pocket => V2_POCKET, Kind::Adaptive(_) => V2_ADAPTIVE, Kind::Offset => V2_OFFSET });
+    let refuse = |what: &str| Err(GenError::Invalid(format!("{lead} {what} (turn DEBUGGING V2 PATHS off for the old planner)")));
     if e.yawed {
         return refuse("does not plan a rotated WCS yet");
     }
-    if let Some(what) = common_refusal(
-        e.floor_stock,
-        e.tilted,
-        e.sketch,
-        e.boundary,
-        e.avoid,
-        e.flat_end_mill,
-    ) {
+    if let Some(what) = common_refusal(e.floor_stock, e.tilted, e.sketch, e.boundary, e.avoid, e.flat_end_mill) {
         return refuse(what);
     }
     if e.rest {
@@ -239,9 +195,7 @@ fn check(i: &Inputs<'_>) -> Result<(), GenError> {
     // comes here with stock over it today; a change that loses the raise is
     // refused here, not planned through the stock.
     if e.stock_top.is_some_and(|s| s > i.params.top_z + 1e-6) {
-        return refuse(
-            "does not plan stock above Top of Part yet: raise Top of Part to the stock top",
-        );
+        return refuse("does not plan stock above Top of Part yet: raise Top of Part to the stock top");
     }
     Ok(())
 }
@@ -250,18 +204,9 @@ fn check(i: &Inputs<'_>) -> Result<(), GenError> {
 /// holds its post.
 fn plan(i: &Inputs<'_>, walls: &Region) -> Result<Toolpath, GenError> {
     let (mut path, kind) = match i.kind {
-        Kind::Offset => (
-            machining2d::offset_v2(&i.params, walls, i.extras.corner_relief)?,
-            "2D Offset",
-        ),
-        Kind::Pocket => (
-            machining2d::pocket_v2(&i.params, walls, i.extras.corner_relief)?,
-            "2D Pocket",
-        ),
-        Kind::Adaptive(m) => (
-            machining2d::adaptive_v2(&i.params, m, walls, i.extras.corner_relief)?,
-            "2D Adaptive",
-        ),
+        Kind::Offset => (machining2d::offset_v2(&i.params, walls, i.extras.corner_relief)?, "2D Offset"),
+        Kind::Pocket => (machining2d::pocket_v2(&i.params, walls, i.extras.corner_relief)?, "2D Pocket"),
+        Kind::Adaptive(m) => (machining2d::adaptive_v2(&i.params, m, walls, i.extras.corner_relief)?, "2D Adaptive"),
     };
     path.notes.push(format!("{V2_EXPERIMENTAL} the path kernel planned this {kind}; it can be shown and simulated, and it cannot be posted"));
     Ok(path)
@@ -277,22 +222,9 @@ fn ladder_top(top: f64, stock_top: Option<f64>) -> f64 {
 
 /// The top that the path of `params` was planned from, for that note: the
 /// [`ladder_top`] of the kinds of this module under V2 (`v2`), else `top`.
-pub(in crate::operation::generate) fn noted_top(
-    params: &OpParams,
-    v2: bool,
-    top: Option<f64>,
-    stock_top: Option<f64>,
-) -> Option<f64> {
-    let here = v2
-        && matches!(
-            params,
-            OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. }
-        );
-    if here {
-        top.map(|t| ladder_top(t, stock_top))
-    } else {
-        top
-    }
+pub(in crate::operation::generate) fn noted_top(params: &OpParams, v2: bool, top: Option<f64>, stock_top: Option<f64>) -> Option<f64> {
+    let here = v2 && matches!(params, OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. });
+    if here { top.map(|t| ladder_top(t, stock_top)) } else { top }
 }
 
 #[cfg(test)]
@@ -304,26 +236,12 @@ mod tests {
     /// under V2 only: the old planner and the other kinds keep their note.
     #[test]
     fn the_top_of_the_note_is_raised_only_where_this_ladder_is() {
-        let read = |kind: OpType, v2: bool, stock: f64| {
-            noted_top(&seed_params(kind.ordinal()), v2, Some(8.0), Some(stock))
-        };
+        let read = |kind: OpType, v2: bool, stock: f64| noted_top(&seed_params(kind.ordinal()), v2, Some(8.0), Some(stock));
         for kind in [OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D] {
             assert_eq!(read(kind, true, 10.0), Some(10.0), "{kind:?} on V2");
-            assert_eq!(
-                read(kind, true, 7.0),
-                Some(8.0),
-                "{kind:?} over lower stock"
-            );
-            assert_eq!(
-                read(kind, false, 10.0),
-                Some(8.0),
-                "{kind:?} on the old planner"
-            );
+            assert_eq!(read(kind, true, 7.0), Some(8.0), "{kind:?} over lower stock");
+            assert_eq!(read(kind, false, 10.0), Some(8.0), "{kind:?} on the old planner");
         }
-        assert_eq!(
-            read(OpType::Contour, true, 10.0),
-            Some(8.0),
-            "another kind on V2"
-        );
+        assert_eq!(read(OpType::Contour, true, 10.0), Some(8.0), "another kind on V2");
     }
 }

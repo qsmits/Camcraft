@@ -80,11 +80,7 @@ pub(super) fn traverse(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2) -> bool 
     // #8610: over the stock that stands at `to` (the level above may not have cut there).
     let tz = standing(b, lvl, &[to], 0.0, lvl.tz);
     let h = lvl.p.links.approach.plunge_height;
-    let rapid_z = if lvl.kept && h > 0.0 && h.is_finite() {
-        (tz + h).min(lvl.hop_z.max(tz))
-    } else {
-        tz
-    };
+    let rapid_z = if lvl.kept && h > 0.0 && h.is_finite() { (tz + h).min(lvl.hop_z.max(tz)) } else { tz };
     b.push(MoveKind::Rapid, Point3::new(to.x, to.y, rapid_z), None);
     lvl.kept
 }
@@ -105,13 +101,7 @@ impl LevelCtx<'_> {
             None => self.z,
             Some(f) => {
                 let floor_z = (self.z - self.p.stepdown).max(self.p.bottom_z);
-                f.tip(
-                    q,
-                    self.z,
-                    self.p.tool_diameter + extra,
-                    self.p.stock_to_leave,
-                    floor_z,
-                )
+                f.tip(q, self.z, self.p.tool_diameter + extra, self.p.stock_to_leave, floor_z)
             }
         }
     }
@@ -138,19 +128,11 @@ fn hop_over_leg(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64) {
         rest_top(lvl, q, zq, top),
         "a crossing hop",
     );
-    b.push(
-        MoveKind::Plunge,
-        Point3::new(q.x, q.y, zq),
-        Some(lvl.p.plunge_feed),
-    );
+    b.push(MoveKind::Plunge, Point3::new(q.x, q.y, zq), Some(lvl.p.plunge_feed));
     let left = lvl.settle.get();
     if left > 0.0 && !left.is_nan() && zq >= at.z - 1e-9 {
         let d = (q.x - at.x).hypot(q.y - at.y);
-        let rest = if d.is_finite() {
-            (left - d).max(0.0)
-        } else {
-            0.0
-        };
+        let rest = if d.is_finite() { (left - d).max(0.0) } else { 0.0 };
         lvl.settle.set(if rest > 1e-6 { rest } else { 0.0 });
     }
 }
@@ -184,8 +166,7 @@ pub(super) fn feed_leg(b: &mut PathBuilder, lvl: &LevelCtx, to: Point2, extra: f
         let q = Point2::new(at.x + (to.x - at.x) * t, at.y + (to.y - at.y) * t);
         let zq = lvl.tip(q, if i == n { extra } else { 0.0 });
         let cur = b.at();
-        if crate::machining2d::seg_crosses_prior(Point2::new(cur.x, cur.y), q, cur.z, zq, b.moves())
-        {
+        if crate::machining2d::seg_crosses_prior(Point2::new(cur.x, cur.y), q, cur.z, zq, b.moves()) {
             hop_over_leg(b, lvl, q, zq);
         } else {
             cut(b, lvl, q, zq, false);
@@ -213,10 +194,7 @@ fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
     let level = (at.z - zq).abs() <= 1e-9;
     if split && level && d.is_finite() && d - left > 1e-6 && left > 1e-6 {
         let f = left / d;
-        let s = Point2::new(
-            lattice(at.x + (q.x - at.x) * f),
-            lattice(at.y + (q.y - at.y) * f),
-        );
+        let s = Point2::new(lattice(at.x + (q.x - at.x) * f), lattice(at.y + (q.y - at.y) * f));
         b.push(MoveKind::Feed, Point3::new(s.x, s.y, zq), Some(slow));
         b.push(MoveKind::Feed, Point3::new(q.x, q.y, zq), Some(feed));
         lvl.settle.set(0.0);
@@ -229,11 +207,7 @@ fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
         // from the cut that settles at depth - never less slowing.
         return;
     }
-    let rest = if d.is_finite() {
-        (left - d).max(0.0)
-    } else {
-        0.0
-    };
+    let rest = if d.is_finite() { (left - d).max(0.0) } else { 0.0 };
     lvl.settle.set(if rest > 1e-6 { rest } else { 0.0 });
 }
 
@@ -247,8 +221,7 @@ fn cut(b: &mut PathBuilder, lvl: &LevelCtx, q: Point2, zq: f64, split: bool) {
 pub(super) fn dive_link(b: &mut PathBuilder, lvl: &LevelCtx, d: Point2, e: Point2) {
     // A restart's link can cross a join this level already fed; a shell
     // leg hops each crossing chord itself (`feed_leg`).
-    let fed =
-        lvl.field.is_none() && crate::machining2d::seg_crosses_prior(d, e, lvl.z, lvl.z, b.moves());
+    let fed = lvl.field.is_none() && crate::machining2d::seg_crosses_prior(d, e, lvl.z, lvl.z, b.moves());
     if chord_clears(lvl.cen, d, e) && !chord_hits_plan(d, e, lvl.passes) && !fed {
         feed_leg(b, lvl, e, 0.0);
     } else {
@@ -283,15 +256,7 @@ pub(super) fn plunge_from_top(b: &mut PathBuilder, lvl: &LevelCtx, xy: Point2, f
     // The centre-cutting law (`plunge_law`): the top of the cut is the
     // highest the material can stand, so the check errs to solid.
     let cc = lvl.p.links.approach.center_cutting;
-    plunge_law::guard(
-        b,
-        cc,
-        lvl.p.tool_diameter * 0.5,
-        xy,
-        z,
-        rest_top(lvl, xy, z, top),
-        "a plunge",
-    );
+    plunge_law::guard(b, cc, lvl.p.tool_diameter * 0.5, xy, z, rest_top(lvl, xy, z, top), "a plunge");
     feed_axial(b, lvl, xy, z, feed);
 }
 
@@ -305,20 +270,11 @@ pub(super) fn plunge_from_top(b: &mut PathBuilder, lvl: &LevelCtx, xy: Point2, f
 /// path's notes. A floor with no room either (`None`) - an erosion that
 /// vanished, a region past the triangulation cap - falls back to the
 /// wall dive this ladder knew before Phase 8, still loudly.
-pub(super) fn substituted_dive(
-    b: &mut PathBuilder,
-    lvl: &LevelCtx,
-    e: Point2,
-    at: Option<Point2>,
-    why: &str,
-) -> Option<Point2> {
+pub(super) fn substituted_dive(b: &mut PathBuilder, lvl: &LevelCtx, e: Point2, at: Option<Point2>, why: &str) -> Option<Point2> {
     let pf = lvl.p.links.approach.plunge(lvl.p.plunge_feed);
     match at {
         Some(d) => {
-            b.note(format!(
-                "entry: {why} - axial dive on the floor instead at ({:.3}, {:.3})",
-                d.x, d.y
-            ));
+            b.note(format!("entry: {why} - axial dive on the floor instead at ({:.3}, {:.3})", d.x, d.y));
             traverse(b, lvl, d);
             plunge_from_top(b, lvl, d, pf);
             if d.x == e.x && d.y == e.y {
@@ -413,19 +369,8 @@ fn seg_reach(a: Point2, b: Point2, c: Point2) -> f64 {
 /// bug. The law is: walk the data, add nothing. Pass `pi` of an HSM
 /// level rides its proved arcs (M11.4) on the plain ladder once the
 /// engagement limit's settling stretch is spent; the points otherwise.
-pub(super) fn walk_pass(
-    b: &mut PathBuilder,
-    pass: &[Point2],
-    lvl: &LevelCtx,
-    pi: usize,
-    skip_first: bool,
-) {
-    let scale = lvl
-        .feed_scales
-        .get(pi)
-        .copied()
-        .unwrap_or(1.0)
-        .clamp(0.1, 1.0);
+pub(super) fn walk_pass(b: &mut PathBuilder, pass: &[Point2], lvl: &LevelCtx, pi: usize, skip_first: bool) {
+    let scale = lvl.feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0);
     if skip_first
         && lvl.field.is_none()
         && lvl.settle.get() <= 0.0

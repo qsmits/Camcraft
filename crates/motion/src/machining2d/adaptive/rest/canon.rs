@@ -68,12 +68,8 @@ fn cut_edges(pts: &[Point2], seg: f64) -> Vec<Point2> {
 impl Canon {
     /// The walls of `center`, no chord longer than `seg`.
     pub(super) fn new(center: &Region, seg: f64) -> Self {
-        let loops: Vec<Vec<Point2>> = center
-            .loops()
-            .iter()
-            .map(|l| cut_edges(l.points(), seg.max(1e-6)))
-            .filter(|l| l.len() >= 3)
-            .collect();
+        let loops: Vec<Vec<Point2>> =
+            center.loops().iter().map(|l| cut_edges(l.points(), seg.max(1e-6))).filter(|l| l.len() >= 3).collect();
         let mut index = HashMap::new();
         for (l, lp) in loops.iter().enumerate() {
             for (k, p) in lp.iter().enumerate() {
@@ -91,24 +87,12 @@ impl Canon {
                 s
             })
             .collect();
-        let (lo, hi) = center
-            .bounds()
-            .unwrap_or((Point2::new(0.0, 0.0), Point2::new(1.0, 1.0)));
+        let (lo, hi) = center.bounds().unwrap_or((Point2::new(0.0, 0.0), Point2::new(1.0, 1.0)));
         let span = (hi.x - lo.x).max(hi.y - lo.y).max(1e-6);
         let c = (2.0 * seg).max(span / 512.0).max(1e-6);
         let nx = ((hi.x - lo.x) / c).floor() as usize + 3;
         let ny = ((hi.y - lo.y) / c).floor() as usize + 3;
-        let mut canon = Canon {
-            loops,
-            s,
-            x0: lo.x - c,
-            y0: lo.y - c,
-            c,
-            nx,
-            ny,
-            cells: vec![Vec::new(); nx * ny],
-            index,
-        };
+        let mut canon = Canon { loops, s, x0: lo.x - c, y0: lo.y - c, c, nx, ny, cells: vec![Vec::new(); nx * ny], index };
         for l in 0..canon.loops.len() {
             let n = canon.loops[l].len();
             for k in 0..n {
@@ -126,12 +110,8 @@ impl Canon {
     }
 
     fn cell(&self, x: f64, y: f64) -> (usize, usize) {
-        let i = ((x - self.x0) / self.c)
-            .floor()
-            .clamp(0.0, (self.nx - 1) as f64) as usize;
-        let j = ((y - self.y0) / self.c)
-            .floor()
-            .clamp(0.0, (self.ny - 1) as f64) as usize;
+        let i = ((x - self.x0) / self.c).floor().clamp(0.0, (self.nx - 1) as f64) as usize;
+        let j = ((y - self.y0) / self.c).floor().clamp(0.0, (self.ny - 1) as f64) as usize;
         (i, j)
     }
 
@@ -152,11 +132,7 @@ impl Canon {
 
     /// The wall vertex `k` of loop `l`.
     pub(super) fn point(&self, (l, k): (usize, usize)) -> Point2 {
-        self.loops
-            .get(l)
-            .and_then(|lp| lp.get(k))
-            .copied()
-            .unwrap_or_default()
+        self.loops.get(l).and_then(|lp| lp.get(k)).copied().unwrap_or_default()
     }
 
     /// The vertex `step` (+1 / -1) along loop `l` from `k`.
@@ -179,11 +155,7 @@ impl Canon {
             let (a, b) = (self.loops[l][k], self.loops[l][(k + 1) % n]);
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let dd = dx * dx + dy * dy;
-            let t = if dd > 0.0 {
-                (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
             let d = (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy);
             if d <= ON_WALL && best.is_none_or(|b| d < b.0) {
                 best = Some((d, l, k as f64 + t));
@@ -220,15 +192,10 @@ impl Canon {
                 _ => false,
             })
             .collect();
-        let wall = |l: usize, k: usize| Vtx {
-            p: self.loops[l][k],
-            at: Some((l, k)),
-        };
+        let wall = |l: usize, k: usize| Vtx { p: self.loops[l][k], at: Some((l, k)) };
         let Some(gap) = links.iter().position(|&l| !l) else {
             // The room's loop IS a wall loop.
-            return pos.first().copied().flatten().map_or(Vec::new(), |(l, _)| {
-                (0..self.loops[l].len()).map(|k| wall(l, k)).collect()
-            });
+            return pos.first().copied().flatten().map_or(Vec::new(), |(l, _)| (0..self.loops[l].len()).map(|k| wall(l, k)).collect());
         };
         let i0 = (gap + 1) % n;
         let mut out = Vec::with_capacity(n);
@@ -236,10 +203,7 @@ impl Canon {
         while i < n {
             let a = (i0 + i) % n;
             let Some((l, xa)) = pos[a] else {
-                out.push(Vtx {
-                    p: pts[a],
-                    at: None,
-                });
+                out.push(Vtx { p: pts[a], at: None });
                 i += 1;
                 continue;
             };

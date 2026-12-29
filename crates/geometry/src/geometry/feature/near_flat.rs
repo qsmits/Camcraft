@@ -43,11 +43,7 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn corners(t: &Triangle) -> [[f64; 3]; 3] {
-    [
-        [t.a.x, t.a.y, t.a.z],
-        [t.b.x, t.b.y, t.b.z],
-        [t.c.x, t.c.y, t.c.z],
-    ]
+    [[t.a.x, t.a.y, t.a.z], [t.b.x, t.b.y, t.b.z], [t.c.x, t.c.y, t.c.z]]
 }
 
 /// Twice the area vector of a facet, from its corners before the weld.
@@ -55,11 +51,7 @@ fn area_vector(t: &Triangle) -> [f64; 3] {
     let [a, b, c] = corners(t);
     let e = |p: [f64; 3]| [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
     let (u, v) = (e(b), e(c));
-    [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ]
+    [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 }
 
 struct Cells<'a> {
@@ -70,9 +62,7 @@ struct Cells<'a> {
 
 impl Cells<'_> {
     fn points(&self, cell: usize) -> impl Iterator<Item = [f64; 3]> {
-        self.groups[cell]
-            .iter()
-            .flat_map(|&t| corners(&self.facets[t as usize]))
+        self.groups[cell].iter().flat_map(|&t| corners(&self.facets[t as usize]))
     }
 
     /// Area-weighted unit normal of the cells, and the offset midway between
@@ -92,16 +82,13 @@ impl Cells<'_> {
             .iter()
             .flat_map(|&c| self.points(c))
             .map(|p| dot(n, p))
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), d| {
-                (lo.min(d), hi.max(d))
-            });
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), d| (lo.min(d), hi.max(d)));
         let off = 0.5 * (lo + hi);
         off.is_finite().then_some((n, off))
     }
 
     fn on(&self, cell: usize, (n, off): ([f64; 3], f64)) -> bool {
-        self.points(cell)
-            .all(|p| (dot(n, p) - off).abs() <= NEAR_FLAT_MM)
+        self.points(cell).all(|p| (dot(n, p) - off).abs() <= NEAR_FLAT_MM)
     }
 
     /// The free cells that connect to `seed` on one plane, and that plane.
@@ -159,12 +146,7 @@ fn flats(
         of_patch.entry(patch[t]).or_default().insert(g);
     }
     for ((a, b), e) in edges {
-        let on: BTreeSet<usize> = e
-            .facets
-            .iter()
-            .take(e.count.min(3) as usize)
-            .map(|&t| group[t as usize])
-            .collect();
+        let on: BTreeSet<usize> = e.facets.iter().take(e.count.min(3) as usize).map(|&t| group[t as usize]).collect();
         if on.len() == 1 && e.count >= 2 {
             continue; // a seam inside one group
         }
@@ -229,17 +211,10 @@ pub(super) fn join(
             Some((areas.iter().sum(), plane_of(g)?, i))
         })
         .collect();
-    order.sort_by(|x, y| {
-        y.0.total_cmp(&x.0)
-            .then_with(|| (x.1.0, x.1.1).cmp(&(y.1.0, y.1.1)))
-    });
+    order.sort_by(|x, y| y.0.total_cmp(&x.0).then_with(|| (x.1.0, x.1.1).cmp(&(y.1.0, y.1.1))));
 
     // Every group that one plane holds, named by its seed cell.
-    let cells = Cells {
-        groups: &groups,
-        facets,
-        near,
-    };
+    let cells = Cells { groups: &groups, facets, near };
     let mut seed_of: Vec<usize> = (0..groups.len()).collect();
     let mut taken = vec![false; groups.len()];
     let mut found = Vec::new();
@@ -247,9 +222,7 @@ pub(super) fn join(
         if taken[seed] {
             continue;
         }
-        let Some((members, normal, offset)) = cells.grow(seed, &taken) else {
-            continue;
-        };
+        let Some((members, normal, offset)) = cells.grow(seed, &taken) else { continue };
         if members.len() < 2 {
             continue;
         }
@@ -261,57 +234,26 @@ pub(super) fn join(
     }
     // The groups that are flats of their own become faces.
     let group: Vec<usize> = cell_of.iter().map(|&c| seed_of[c]).collect();
-    let keep = if found.is_empty() {
-        Vec::new()
-    } else {
-        flats(&group, groups.len(), geoms, patch, edges, verts)
-    };
+    let keep = if found.is_empty() { Vec::new() } else { flats(&group, groups.len(), geoms, patch, edges, verts) };
     let mut gone = vec![false; groups.len()];
     let mut out: Vec<(Vec<u32>, Option<Fit>)> = Vec::with_capacity(groups.len());
     for (_, members, lead, normal, offset) in found.into_iter().filter(|f| keep[f.0]) {
         // One sign for a flat, whatever the noise in a component near zero.
-        let flip = normal
-            .iter()
-            .find(|x| x.abs() > 1e-6)
-            .is_some_and(|x| *x < 0.0);
+        let flip = normal.iter().find(|x| x.abs() > 1e-6).is_some_and(|x| *x < 0.0);
         let s = if flip { -1.0 } else { 1.0 };
         let normal = normal.map(|x| x * s);
         let against = dot(lead.0.map(|x| x as f64), normal) < 0.0;
-        let lead = if against {
-            Plane(lead.0.map(|x| -x), -lead.1)
-        } else {
-            lead
-        };
-        let mut planes: Vec<Plane> = members
-            .iter()
-            .filter_map(|&c| plane_of(&groups[c]))
-            .collect();
+        let lead = if against { Plane(lead.0.map(|x| -x), -lead.1) } else { lead };
+        let mut planes: Vec<Plane> = members.iter().filter_map(|&c| plane_of(&groups[c])).collect();
         planes.sort_unstable_by_key(|p| (p.0, p.1));
-        let mut list: Vec<u32> = members
-            .iter()
-            .flat_map(|&c| groups[c].iter().copied())
-            .collect();
+        let mut list: Vec<u32> = members.iter().flat_map(|&c| groups[c].iter().copied()).collect();
         list.sort_unstable();
         for &c in &members {
             gone[c] = true;
         }
-        out.push((
-            list,
-            Some(Fit {
-                normal,
-                offset: offset * s,
-                lead,
-                planes,
-            }),
-        ));
+        out.push((list, Some(Fit { normal, offset: offset * s, lead, planes })));
     }
-    out.extend(
-        groups
-            .into_iter()
-            .zip(gone)
-            .filter(|(_, gone)| !gone)
-            .map(|(g, _)| (g, None)),
-    );
+    out.extend(groups.into_iter().zip(gone).filter(|(_, gone)| !gone).map(|(g, _)| (g, None)));
     out.sort_by_key(|(g, _)| g.first().copied());
     out
 }

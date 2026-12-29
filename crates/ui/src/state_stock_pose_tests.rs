@@ -19,19 +19,11 @@ const VERB: &str = "stock not set:";
 const LAW: &str = "rotation angles must be finite";
 
 fn box_shape() -> StockShape {
-    StockShape::Box {
-        dx: 60.0,
-        dy: 60.0,
-        dz: 20.0,
-    }
+    StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }
 }
 
 fn set_stock(state: &mut State, yaw_deg: f64) {
-    state.pending.push_back(CommandKind::SetStock {
-        shape: box_shape(),
-        pos: [0.0, 0.0, 0.0],
-        yaw_deg,
-    });
+    state.pending.push_back(CommandKind::SetStock { shape: box_shape(), pos: [0.0, 0.0, 0.0], yaw_deg });
     state.drain_actions();
 }
 
@@ -48,16 +40,9 @@ fn a_non_finite_yaw_refuses_the_stock_and_sets_nothing() {
     for bad in NOT_FINITE {
         let mut state = State::new();
         set_stock(&mut state, bad);
-        assert!(
-            state.status.contains(VERB) && state.status.contains(LAW),
-            "{bad}: {}",
-            state.status
-        );
+        assert!(state.status.contains(VERB) && state.status.contains(LAW), "{bad}: {}", state.status);
         assert!(stock_rot(&state).is_none(), "{bad}: no stock landed");
-        assert!(
-            !state.history.is_dirty() && !state.history.can_undo(),
-            "{bad}: nothing reached the history"
-        );
+        assert!(!state.history.is_dirty() && !state.history.can_undo(), "{bad}: nothing reached the history");
     }
 }
 
@@ -89,42 +74,17 @@ fn a_lathes_bar_reads_its_margin_and_its_length_to_clamp() {
     use camcraft_app::stock_fit::{FitKind, fit_command};
     let mut state = State::new();
     let part = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 40.0));
-    state.history.execute(
-        &state.world,
-        ImportModel::from_mesh("part", Mesh::from_facets(part.facets.to_vec())),
-    );
-    let lathe = camcraft_app::machine::Machine {
-        model: "L".into(),
-        kind: Some("lathe".into()),
-        ..Default::default()
-    };
-    state.history.execute(
-        &state.world,
-        LoadMachine::new(&state.world, "l.mch".into(), Some(lathe)).expect("lathe"),
-    );
-    state.history.execute(
-        &state.world,
-        camcraft_app::stock_proposal::propose(&state.world, 2.0).expect("a bar"),
-    );
+    state.history.execute(&state.world, ImportModel::from_mesh("part", Mesh::from_facets(part.facets.to_vec())));
+    let lathe = camcraft_app::machine::Machine { model: "L".into(), kind: Some("lathe".into()), ..Default::default() };
+    state.history.execute(&state.world, LoadMachine::new(&state.world, "l.mch".into(), Some(lathe)).expect("lathe"));
+    state.history.execute(&state.world, camcraft_app::stock_proposal::propose(&state.world, 2.0).expect("a bar"));
     let read = |state: &mut State| {
         state.doc_version += 1;
         state.sync_setup_ui();
-        (
-            state.stock_ui.fit_margin,
-            state.stock_ui.fit_clamp,
-            state.stock_ui.fixed,
-        )
+        (state.stock_ui.fit_margin, state.stock_ui.fit_clamp, state.stock_ui.fixed)
     };
-    assert_eq!(
-        read(&mut state),
-        (2.0, 25.0, false),
-        "the room around the model, no fixed size"
-    );
+    assert_eq!(read(&mut state), (2.0, 25.0, false), "the room around the model, no fixed size");
     let (stated, _) = fit_command(&state.world, FitKind::Cylinder(3.0)).expect("fits");
     state.history.execute(&state.world, stated);
-    assert_eq!(
-        read(&mut state),
-        (3.0, 0.0, false),
-        "a stated bar stays as it is"
-    );
+    assert_eq!(read(&mut state), (3.0, 0.0, false), "a stated bar stays as it is");
 }

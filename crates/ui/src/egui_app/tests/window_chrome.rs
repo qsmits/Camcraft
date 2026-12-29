@@ -17,39 +17,23 @@ fn window_frame_takes_its_shadow_from_the_visuals() {
     let ctx = egui::Context::default();
     let v = ctx.global_style().visuals.clone();
     let f = window_chrome::frame(&ctx);
-    assert_eq!(
-        f.shadow, v.window_shadow,
-        "the shared frame uses the window shadow of the visuals"
-    );
-    assert_ne!(
-        f.shadow,
-        egui::Shadow::NONE,
-        "windows keep the shadow that Settings has"
-    );
+    assert_eq!(f.shadow, v.window_shadow, "the shared frame uses the window shadow of the visuals");
+    assert_ne!(f.shadow, egui::Shadow::NONE, "windows keep the shadow that Settings has");
     assert_eq!(f.fill, v.window_fill);
     assert_eq!(f.stroke, v.window_stroke);
     assert_eq!(f.corner_radius, v.window_corner_radius);
 }
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
-        let name = p
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default()
-            .to_owned();
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
         if p.is_dir() {
             if name != "tests" {
                 rust_files(&p, out);
             }
-        } else if name.ends_with(".rs")
-            && !name.ends_with("tests.rs")
-            && !name.ends_with("_tests.rs")
-        {
+        } else if name.ends_with(".rs") && !name.ends_with("tests.rs") && !name.ends_with("_tests.rs") {
             out.push(p);
         }
     }
@@ -62,11 +46,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// SolidCraft window that replaces the shared component.
 fn stray_builders(text: &str) -> Vec<usize> {
     // #7413: a kit window container made outside `window_chrome` too.
-    let needles = [
-        ["Window", "::new("].concat(),
-        ["Modal", "::new("].concat(),
-        ["Surface::Window", ").window("].concat(),
-    ];
+    let needles = [["Window", "::new("].concat(), ["Modal", "::new("].concat(), ["Surface::Window", ").window("].concat()];
     let mut flat = String::new();
     let mut lines = Vec::new();
     for (i, line) in text.lines().enumerate() {
@@ -81,8 +61,7 @@ fn stray_builders(text: &str) -> Vec<usize> {
         for (at, _) in flat.match_indices(needle.as_str()) {
             // The skips are for `Window::new(` only (`ViewportWindow`, the
             // kit's `Window`); a kit container is flagged however spelt.
-            let skip = needle.starts_with("Window")
-                && (flat[..at].ends_with("Viewport") || flat[..at].ends_with("ui_kit::"));
+            let skip = needle.starts_with("Window") && (flat[..at].ends_with("Viewport") || flat[..at].ends_with("ui_kit::"));
             if !skip {
                 hits.push(lines[at]);
             }
@@ -103,19 +82,9 @@ fn the_window_scan_is_whitespace_tolerant() {
     assert_eq!(stray_builders("let m = Modal :: new (id);\n"), vec![1]);
     assert!(stray_builders("// Window::new(\"x\") is banned\n").is_empty());
     assert!(stray_builders("let w = ViewportWindow::new(1);\n").is_empty());
-    assert!(
-        stray_builders("let w = solidcraft_ui_kit::Window::new(id, \"i\", \"t\");\n").is_empty()
-    );
-    assert_eq!(
-        stray_builders("let w = Container::new(ctx, Surface::Window)\n    .window(t);\n"),
-        vec![1]
-    );
-    assert_eq!(
-        stray_builders(
-            "let w = Container::new(ctx, solidcraft_ui_kit::Surface::Window).window(t);\n"
-        ),
-        vec![1]
-    );
+    assert!(stray_builders("let w = solidcraft_ui_kit::Window::new(id, \"i\", \"t\");\n").is_empty());
+    assert_eq!(stray_builders("let w = Container::new(ctx, Surface::Window)\n    .window(t);\n"), vec![1]);
+    assert_eq!(stray_builders("let w = Container::new(ctx, solidcraft_ui_kit::Surface::Window).window(t);\n"), vec![1]);
 }
 
 /// No code outside `window_chrome.rs` starts an `egui::Window` or
@@ -137,8 +106,5 @@ fn every_window_is_built_by_the_shared_component() {
             strays.push(format!("{}:{line}", f.display()));
         }
     }
-    assert!(
-        strays.is_empty(),
-        "windows built outside window_chrome: {strays:?}"
-    );
+    assert!(strays.is_empty(), "windows built outside window_chrome: {strays:?}");
 }

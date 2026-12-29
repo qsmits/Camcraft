@@ -8,11 +8,11 @@ mod facts;
 mod github;
 mod graph;
 mod items;
-#[cfg(test)]
-mod known_tests;
 mod page;
 mod picture;
 mod readers;
+#[cfg(test)]
+mod known_tests;
 #[cfg(test)]
 mod syntax_tests;
 #[cfg(test)]
@@ -41,20 +41,10 @@ pub struct Args {
 }
 
 pub fn parse(args: &[String]) -> Result<Args, String> {
-    let mut a = Args {
-        pr: 0,
-        head: None,
-        graph: None,
-        repo: None,
-        remote: "origin".into(),
-    };
+    let mut a = Args { pr: 0, head: None, graph: None, repo: None, remote: "origin".into() };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
-        let mut value = || {
-            it.next()
-                .cloned()
-                .ok_or_else(|| format!("{arg} needs a value\n{USAGE}"))
-        };
+        let mut value = || it.next().cloned().ok_or_else(|| format!("{arg} needs a value\n{USAGE}"));
         match arg.as_str() {
             "--head" => {
                 let sha = value()?;
@@ -66,21 +56,11 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
             "--graph" => a.graph = Some(value()?.into()),
             "--repo" => a.repo = Some(value()?),
             "--remote" => a.remote = value()?,
-            s if s.starts_with('-') || a.pr != 0 => {
-                return Err(format!("unknown review-brief argument '{s}'\n{USAGE}"));
-            }
-            s => {
-                a.pr = s
-                    .parse()
-                    .map_err(|_| format!("'{s}' is not a PR number\n{USAGE}"))?
-            }
+            s if s.starts_with('-') || a.pr != 0 => return Err(format!("unknown review-brief argument '{s}'\n{USAGE}")),
+            s => a.pr = s.parse().map_err(|_| format!("'{s}' is not a PR number\n{USAGE}"))?,
         }
     }
-    if a.pr == 0 {
-        Err(format!("give a PR number\n{USAGE}"))
-    } else {
-        Ok(a)
-    }
+    if a.pr == 0 { Err(format!("give a PR number\n{USAGE}")) } else { Ok(a) }
 }
 
 pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
@@ -107,15 +87,7 @@ fn base_ref(pr: u32) -> String {
 
 /// The full sha of a commit that this clone has.
 fn commit(root: &Path, rev: &str) -> Result<String, String> {
-    git(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{rev}^{{commit}}"),
-        ],
-    )
+    git(root, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")])
 }
 
 /// A commit of the clone, fetched by its sha when it is not there.
@@ -133,37 +105,14 @@ fn before(root: &Path, sha: &str, head: &str) -> Result<bool, String> {
 
 /// The tip and the merge base of the diff, and a line when they are not the ones that GitHub names. `base.sha` of
 /// GitHub stays old until the next push, so an open PR is compared with its base branch as it is now.
-fn bases(
-    root: &Path,
-    remote: &str,
-    pr: u32,
-    pull: &Pull,
-    head: &str,
-) -> Result<(String, String, Option<String>), String> {
-    let of = |tip: &str| {
-        git(root, &["merge-base", tip, head]).map_err(|e| {
-            format!("no merge base of the base {tip} and the head {head}: no page ({e})")
-        })
-    };
-    let named = commit_or_fetch(root, remote, &pull.base).map_err(|e| {
-        format!(
-            "cannot read the base {} of PR #{pr}: no page ({e})",
-            pull.base
-        )
-    });
+fn bases(root: &Path, remote: &str, pr: u32, pull: &Pull, head: &str) -> Result<(String, String, Option<String>), String> {
+    let of = |tip: &str| git(root, &["merge-base", tip, head]).map_err(|e| format!("no merge base of the base {tip} and the head {head}: no page ({e})"));
+    let named = commit_or_fetch(root, remote, &pull.base).map_err(|e| format!("cannot read the base {} of PR #{pr}: no page ({e})", pull.base));
     if !pull.state.starts_with("open") {
         let tip = named?;
         return Ok((tip.clone(), of(&tip)?, None));
     }
-    let fetched = git(
-        root,
-        &[
-            "fetch",
-            "--quiet",
-            remote,
-            &format!("+refs/heads/{}:{}", pull.base_name, base_ref(pr)),
-        ],
-    );
+    let fetched = git(root, &["fetch", "--quiet", remote, &format!("+refs/heads/{}:{}", pull.base_name, base_ref(pr))]);
     let Ok(now) = fetched.and_then(|_| commit(root, &base_ref(pr))) else {
         let tip = named?;
         let note = "The fetch of the base branch failed: the merge base is from the base that GitHub names, which can be old.";
@@ -186,37 +135,16 @@ fn bases(
 pub fn brief(root: &Path, a: &Args, gh: Gh) -> Result<String, String> {
     let repo = match &a.repo {
         Some(r) => r.clone(),
-        None => gh(&[
-            "repo",
-            "view",
-            "--json",
-            "nameWithOwner",
-            "--jq",
-            ".nameWithOwner",
-        ])?
-        .trim()
-        .to_string(),
+        None => gh(&["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])?.trim().to_string(),
     };
     let pull = github::pull(gh, &repo, a.pr)?;
     let remote = a.remote.as_str();
     // The one write to the clone: the remote branch, and a scratch ref that `run` deletes.
-    let fetched = git(
-        root,
-        &[
-            "fetch",
-            "--quiet",
-            remote,
-            "main",
-            &format!("+refs/pull/{}/head:{}", a.pr, scratch_ref(a.pr)),
-        ],
-    );
+    let fetched = git(root, &["fetch", "--quiet", remote, "main", &format!("+refs/pull/{}/head:{}", a.pr, scratch_ref(a.pr))]);
     let wanted = a.head.as_deref().unwrap_or(&pull.pr.head);
     let head = commit_or_fetch(root, remote, wanted).map_err(|e| {
         let why = fetched.as_ref().err().unwrap_or(&e);
-        format!(
-            "cannot read the head {wanted} of PR #{}: no page ({why})",
-            a.pr
-        )
+        format!("cannot read the head {wanted} of PR #{}: no page ({why})", a.pr)
     })?;
     let (tip, base, note) = bases(root, remote, a.pr, &pull, &head)?;
 
@@ -228,37 +156,17 @@ pub fn brief(root: &Path, a: &Args, gh: Gh) -> Result<String, String> {
 
     let mut first = Section::new("Head and level", 16, 0);
     first.push(format!("Head: `{head}`{}", if head == pull.pr.head { "" } else { " (NOT the head that GitHub names now; the text of the PR, its issues and its commits are those of now)" }));
-    first.push(format!(
-        "Merge base: `{base}` with {}. State: {}. Author: {}",
-        code(&pull.base_name),
-        pull.state,
-        plain(&pull.pr.author)
-    ));
+    first.push(format!("Merge base: `{base}` with {}. State: {}. Author: {}", code(&pull.base_name), pull.state, plain(&pull.pr.author)));
     first.lines.extend(note);
     first.push(quote(&pull.title));
-    let lines = |pick: fn(&items::Hunk) -> usize| {
-        diff.files
-            .iter()
-            .flat_map(|f| &f.hunks)
-            .map(pick)
-            .sum::<usize>()
-    };
-    first.push(format!(
-        "Size: {} files, +{} -{}",
-        diff.files.len(),
-        lines(|h| h.new.1),
-        lines(|h| h.old.1)
-    ));
+    let lines = |pick: fn(&items::Hunk) -> usize| diff.files.iter().flat_map(|f| &f.hunks).map(pick).sum::<usize>();
+    first.push(format!("Size: {} files, +{} -{}", diff.files.len(), lines(|h| h.new.1), lines(|h| h.old.1)));
     let level = github::level(gh, &repo, &pull.pr, &diff.files);
     first.push(format!("Level: {}", level.text));
-    first
-        .lines
-        .extend(delta(root, remote, gh, &repo, &pull, &level, &head, &tip));
+    first.lines.extend(delta(root, remote, gh, &repo, &pull, &level, &head, &tip));
     first.push(tool(root, remote, fetched.is_ok()));
 
-    let texts: Vec<&str> = std::iter::once(pull.pr.body.as_str())
-        .chain(issues.iter().flatten().map(|i| i.body.as_str()))
-        .collect();
+    let texts: Vec<&str> = std::iter::once(pull.pr.body.as_str()).chain(issues.iter().flatten().map(|i| i.body.as_str())).collect();
     let text = |p: &str| diff.at_head(p);
     let picture = picture::section(
         &picture::promises(&issues, &rest, &pull.pr.unread),
@@ -270,73 +178,28 @@ pub fn brief(root: &Path, a: &Args, gh: Gh) -> Result<String, String> {
     );
     let (functions, readers) = diff.functions(&graph);
     let found = findings(root, gh, &repo, a, &head);
-    let title = format!(
-        "# Review brief of PR #{} - facts from a tool, no evidence. Read the full diff.",
-        a.pr
-    );
-    Ok(render(
-        &title,
-        &[
-            first,
-            picture,
-            functions,
-            readers,
-            diff.tests(root),
-            facts::saved(&diff.files),
-            found,
-        ],
-    ))
+    let title = format!("# Review brief of PR #{} - facts from a tool, no evidence. Read the full diff.", a.pr);
+    Ok(render(&title, &[first, picture, functions, readers, diff.tests(root), facts::saved(&diff.files), found]))
 }
 
 /// The graph, when it is not older than the merge base.
 fn usable_graph(root: &Path, a: &Args, base: &str) -> Result<Graph, String> {
-    let path = a
-        .graph
-        .clone()
-        .unwrap_or_else(|| root.join("graphify-out/graph.json"));
+    let path = a.graph.clone().unwrap_or_else(|| root.join("graphify-out/graph.json"));
     let g = Graph::read(&path)?;
-    let at = commit(root, &g.commit)
-        .map_err(|_| "this clone does not have the commit of the graph".to_string())?;
-    if is_ancestor(root, base, &at)? {
-        Ok(g)
-    } else {
-        Err(format!(
-            "the graph of {} is older than the merge base",
-            short(&at)
-        ))
-    }
+    let at = commit(root, &g.commit).map_err(|_| "this clone does not have the commit of the graph".to_string())?;
+    if is_ancestor(root, base, &at)? { Ok(g) } else { Err(format!("the graph of {} is older than the merge base", short(&at))) }
 }
 
 /// The paths that the commit `sha` changes against the base branch, both paths of a rename.
 fn changed_paths(root: &Path, sha: &str, tip: &str) -> Result<Vec<String>, String> {
     let base = git(root, &["merge-base", tip, sha])?;
-    let text = git(
-        root,
-        &[
-            "-c",
-            "core.quotePath=false",
-            "diff",
-            "--no-renames",
-            "--name-only",
-            &base,
-            sha,
-        ],
-    )?;
+    let text = git(root, &["-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", &base, sha])?;
     Ok(text.lines().map(str::to_string).collect())
 }
 
 /// The class of the commits after the last counted review.
 #[allow(clippy::too_many_arguments)]
-fn delta(
-    root: &Path,
-    remote: &str,
-    gh: Gh,
-    repo: &str,
-    pull: &Pull,
-    level: &Level,
-    head: &str,
-    tip: &str,
-) -> Vec<String> {
+fn delta(root: &Path, remote: &str, gh: Gh, repo: &str, pull: &Pull, level: &Level, head: &str, tip: &str) -> Vec<String> {
     let lost = Cell::new(0);
     // The paths of a reviewed head; nothing for one that is not before the printed head.
     let read = |sha: &str| -> Result<Option<Vec<String>>, String> {
@@ -355,56 +218,26 @@ fn delta(
     let last = github::last_counted(gh, repo, &pull.pr, &level.p1, &paths);
     let mut missing = pull.pr.unread.clone();
     if lost.get() > 0 {
-        missing.push(format!(
-            "{} reviewed heads that git could not read",
-            lost.get()
-        ));
+        missing.push(format!("{} reviewed heads that git could not read", lost.get()));
     }
     let (sha, agents) = match last {
         Ok(Some(c)) => c,
-        Ok(None) => {
-            return vec![none(
-                "Counted review",
-                "none that counts for this head or a head before it. Read the full diff.",
-                &missing,
-            )];
-        }
+        Ok(None) => return vec![none("Counted review", "none that counts for this head or a head before it. Read the full diff.", &missing)],
         Err(e) => return vec![format!("Counted review: not known ({})", plain(&e))],
     };
     if level.p1.is_empty() {
-        missing.extend(
-            level
-                .missing
-                .iter()
-                .filter(|m| !pull.pr.unread.contains(m))
-                .cloned(),
-        );
+        missing.extend(level.missing.iter().filter(|m| !pull.pr.unread.contains(m)).cloned());
     }
     if sha != pull.pr.head {
         missing.push("a later edit of the review".into());
     }
-    let doubt = if missing.is_empty() {
-        String::new()
-    } else {
-        format!(". Check it, NOT READ: {}", plain(&page::list(&missing, 6)))
-    };
-    let mut out = vec![format!(
-        "Last counted review: head `{sha}` by {}{doubt}",
-        plain(&agents.join(", "))
-    )];
-    let class = commit(root, &sha)
-        .and_then(|sha| merge_plan_git::delta_between(root, &pull.base_name, tip, head, &sha));
+    let doubt = if missing.is_empty() { String::new() } else { format!(". Check it, NOT READ: {}", plain(&page::list(&missing, 6))) };
+    let mut out = vec![format!("Last counted review: head `{sha}` by {}{doubt}", plain(&agents.join(", ")))];
+    let class = commit(root, &sha).and_then(|sha| merge_plan_git::delta_between(root, &pull.base_name, tip, head, &sha));
     match class {
         Ok(d) => {
-            out.push(format!(
-                "Class since then: {} - {}",
-                d.verdict.label(),
-                d.verdict.meaning()
-            ));
-            out.extend(page::cut(
-                &d.notes.iter().map(|n| quote(n)).collect::<Vec<_>>(),
-                5,
-            ));
+            out.push(format!("Class since then: {} - {}", d.verdict.label(), d.verdict.meaning()));
+            out.extend(page::cut(&d.notes.iter().map(|n| quote(n)).collect::<Vec<_>>(), 5));
         }
         Err(e) => out.push(format!("Class since then: not known ({})", plain(&e))),
     }
@@ -414,25 +247,12 @@ fn delta(
 /// The commit of the checkout that runs the tool, and how far it is from `main`.
 fn tool(root: &Path, remote: &str, fetched: bool) -> String {
     let main = format!("refs/remotes/{remote}/main");
-    let count = |range: String| {
-        git(root, &["rev-list", "--count", &range])
-            .ok()
-            .and_then(|n| n.parse::<usize>().ok())
-    };
-    let Ok(at) = commit(root, "HEAD") else {
-        return "Tool: commit not known".into();
-    };
+    let count = |range: String| git(root, &["rev-list", "--count", &range]).ok().and_then(|n| n.parse::<usize>().ok());
+    let Ok(at) = commit(root, "HEAD") else { return "Tool: commit not known".into() };
     let mut s = format!("Tool: `{at}`");
-    match (
-        count(format!("HEAD..{main}")),
-        count(format!("{main}..HEAD")),
-    ) {
+    match (count(format!("HEAD..{main}")), count(format!("{main}..HEAD"))) {
         (Some(behind), Some(own)) => {
-            s += &if behind > 0 {
-                format!(", {behind} commit(s) BEHIND `{remote}/main`")
-            } else {
-                format!(", not behind `{remote}/main`")
-            };
+            s += &if behind > 0 { format!(", {behind} commit(s) BEHIND `{remote}/main`") } else { format!(", not behind `{remote}/main`") };
             if own > 0 {
                 s += &format!(", with {own} commit(s) that are NOT on `{remote}/main`");
             }
@@ -466,40 +286,23 @@ fn findings(root: &Path, gh: Gh, repo: &str, a: &Args, head: &str) -> Section {
             })
         });
         if lost > 0 {
-            f.not_read.push(format!(
-                "{lost} findings on heads that this clone does not have"
-            ));
+            f.not_read.push(format!("{lost} findings on heads that this clone does not have"));
         }
         s.push("Only the findings on this head or on a head before it. Comments that name no head are left out.");
     }
     // The ones on this head first, then in the order of GitHub.
     f.open.sort_by_key(|x| x.head.as_deref() != Some(head));
     if !f.open.is_empty() {
-        s.push(format!(
-            "{} findings, each with its first line only: open the link for the rest.",
-            f.open.len()
-        ));
+        s.push(format!("{} findings, each with its first line only: open the link for the rest.", f.open.len()));
     }
     for x in &f.open {
         s.lines.extend(finding(x, head));
     }
     if f.open.is_empty() {
-        s.push(none(
-            "Findings",
-            "no BLOCKER and no SHOULD-FIX line found.",
-            &f.not_read,
-        ));
+        s.push(none("Findings", "no BLOCKER and no SHOULD-FIX line found.", &f.not_read));
     }
     if f.resolved > 0 {
-        s.push(format!(
-            "{} inline findings are in resolved threads{}.",
-            f.resolved,
-            if a.head.is_some() {
-                ", on any head"
-            } else {
-                ""
-            }
-        ));
+        s.push(format!("{} inline findings are in resolved threads{}.", f.resolved, if a.head.is_some() { ", on any head" } else { "" }));
     }
     for n in &f.not_read {
         s.lines.insert(0, format!("Not known: {}", plain(n)));
@@ -513,13 +316,6 @@ fn finding(f: &Finding, head: &str) -> [String; 2] {
         Some(h) => format!("on the earlier head {}: fixed or not, not known", short(h)),
         None => "names no head: fixed or not, not known".to_string(),
     };
-    let place = f
-        .place
-        .as_ref()
-        .map(|p| format!("{} ", code(p)))
-        .unwrap_or_default();
-    [
-        quote(&f.text),
-        format!("  {place}{} - {at} - {}", plain(&f.author), plain(&f.url)),
-    ]
+    let place = f.place.as_ref().map(|p| format!("{} ", code(p))).unwrap_or_default();
+    [quote(&f.text), format!("  {place}{} - {at} - {}", plain(&f.author), plain(&f.url))]
 }

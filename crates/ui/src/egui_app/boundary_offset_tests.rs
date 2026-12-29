@@ -17,42 +17,22 @@ use super::dialog_tests::{opened, page, pocket};
 use crate::boundary_summary;
 
 fn live_area(state: &crate::state::State) -> AreaControls {
-    model::find_by_name(&state.world, "Op")
-        .and_then(|e| model::operation_of(&state.world, &e))
-        .map(|o| o.area)
-        .expect("the op")
+    model::find_by_name(&state.world, "Op").and_then(|e| model::operation_of(&state.world, &e)).map(|o| o.area).expect("the op")
 }
 
 #[test]
 fn the_boundary_group_has_an_inside_and_an_outside_offset_row() {
-    assert!(
-        OFFSET_HINT.starts_with("Moves the picked edge or face loop"),
-        "{OFFSET_HINT}"
-    );
-    assert!(
-        OUTER_OFFSET_HINT.contains("only the outer side of an open boundary"),
-        "{OUTER_OFFSET_HINT}"
-    );
-    assert!(
-        OUTER_OFFSET_HINT.contains("The picked edge stays."),
-        "{OUTER_OFFSET_HINT}"
-    );
+    assert!(OFFSET_HINT.starts_with("Moves the picked edge or face loop"), "{OFFSET_HINT}");
+    assert!(OUTER_OFFSET_HINT.contains("only the outer side of an open boundary"), "{OUTER_OFFSET_HINT}");
+    assert!(OUTER_OFFSET_HINT.contains("The picked edge stays."), "{OUTER_OFFSET_HINT}");
     let mut state = opened(pocket(Entry3D::Plunge));
     // A set control opens the group.
     state.op_ui.area.containment = Some(Containment::On);
-    assert_eq!(
-        (state.op_ui.area.offset, state.op_ui.area.outer_offset),
-        (0.0, 0.0),
-        "both start at 0"
-    );
+    assert_eq!((state.op_ui.area.offset, state.op_ui.area.outer_offset), (0.0, 0.0), "both start at 0");
     let mut harness = page(state);
     harness.run();
-    assert!(
-        harness.query_by_label("Boundary offset").is_none(),
-        "the one shared row is gone"
-    );
-    let row = |h: &crate::egui_app::test_harness::Harness<'static, crate::state::State>,
-               label: &str| {
+    assert!(harness.query_by_label("Boundary offset").is_none(), "the one shared row is gone");
+    let row = |h: &crate::egui_app::test_harness::Harness<'static, crate::state::State>, label: &str| {
         let lab = h.get_by_label(label).rect();
         h.query_all_by(|n| n.role() == Role::SpinButton)
             .find(|n| (n.rect().center().y - lab.center().y).abs() < 12.0)
@@ -61,15 +41,8 @@ fn the_boundary_group_has_an_inside_and_an_outside_offset_row() {
     };
     let inner = row(&harness, "Inside boundary offset");
     let outer = row(&harness, "Outside boundary offset");
-    assert!(
-        outer.top() > inner.top(),
-        "the outside row follows the inside row"
-    );
-    harness
-        .query_all_by(|n| n.role() == Role::SpinButton)
-        .find(|n| n.rect() == outer)
-        .expect("spin")
-        .click();
+    assert!(outer.top() > inner.top(), "the outside row follows the inside row");
+    harness.query_all_by(|n| n.role() == Role::SpinButton).find(|n| n.rect() == outer).expect("spin").click();
     harness.run();
     harness
         .query_all_by(|n| n.role() == Role::SpinButton)
@@ -80,31 +53,15 @@ fn the_boundary_group_has_an_inside_and_an_outside_offset_row() {
     harness.key_press(egui::Key::Enter);
     harness.run_steps(2);
     let a = &harness.state().op_ui.area;
-    assert_eq!(
-        (a.offset, a.outer_offset),
-        (0.0, -10.0),
-        "only the outside offset took the value"
-    );
-    assert_eq!(
-        live_area(harness.state()).outer_offset,
-        0.0,
-        "the world waits for Apply"
-    );
+    assert_eq!((a.offset, a.outer_offset), (0.0, -10.0), "only the outside offset took the value");
+    assert_eq!(live_area(harness.state()).outer_offset, 0.0, "the world waits for Apply");
     harness.get_by_label("Apply").click();
     harness.run();
     harness.state_mut().drain_actions();
-    assert_eq!(
-        live_area(harness.state()).outer_offset,
-        -10.0,
-        "Apply committed it"
-    );
+    assert_eq!(live_area(harness.state()).outer_offset, -10.0, "Apply committed it");
     let st = harness.state_mut();
     st.history.undo(&st.world);
-    assert_eq!(
-        live_area(harness.state()).outer_offset,
-        0.0,
-        "and Ctrl+Z puts it back"
-    );
+    assert_eq!(live_area(harness.state()).outer_offset, 0.0, "and Ctrl+Z puts it back");
 }
 
 #[test]

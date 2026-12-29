@@ -221,8 +221,7 @@ fn a_refused_ramp_on_the_forced_retry_of_a_non_centre_cutting_tool_is_refused_by
     let run = |q: &Finish3DParams| {
         let mut path = Toolpath::new(vec![plunge]);
         if q.ramp && q.entry_ramp {
-            path.notes
-                .push("ramp entry at z 12.000 refused: no certified clear approach".to_owned());
+            path.notes.push("ramp entry at z 12.000 refused: no certified clear approach".to_owned());
         }
         Ok(path)
     };
@@ -238,9 +237,7 @@ fn a_refused_ramp_on_the_forced_retry_of_a_non_centre_cutting_tool_is_refused_by
     .expect_err("a refused ramp on the forced retry must refuse the operation");
     let message = error.to_string();
     assert!(
-        message.contains("ramp entry at z")
-            && message.contains("refused")
-            && message.contains("straight-plunge fallback"),
+        message.contains("ramp entry at z") && message.contains("refused") && message.contains("straight-plunge fallback"),
         "named refusal of the retry: {message}"
     );
 }

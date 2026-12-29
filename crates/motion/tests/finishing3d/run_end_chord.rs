@@ -12,9 +12,7 @@
 //! textbook geometry (Ericson); no vendor material consulted.
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, GapLink, parallel, parallel_with_angle,
-};
+use camcraft_motion::finishing3d::{parallel, parallel_with_angle, Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 
 const R: f64 = 1.5875;
@@ -26,9 +24,7 @@ type V = [f64; 3];
 fn height(x: f64, y: f64) -> f64 {
     use std::f64::consts::TAU;
     let (u, v) = (x / 90.0 - 0.5, y / 90.0 - 0.5);
-    let dome = (1.0 - (u / 0.45).powi(2) - (v / 0.45).powi(2))
-        .max(0.0)
-        .sqrt();
+    let dome = (1.0 - (u / 0.45).powi(2) - (v / 0.45).powi(2)).max(0.0).sqrt();
     let ripple = 0.10 * (TAU * x / 11.0).sin() * (TAU * y / 9.0).cos()
         + 0.05 * (TAU * (x + y) / 5.0).sin()
         + 0.03 * (TAU * (x - 2.0 * y) / 3.0).cos();
@@ -99,11 +95,7 @@ fn to_segment(p: V, a: V, b: V) -> f64 {
 /// it, else its nearest edge.
 fn to_triangle(p: V, [a, b, c]: [V; 3]) -> f64 {
     let (u, v, w) = (sub(b, a), sub(c, a), sub(p, a));
-    let n = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     let (nn, d) = (dot(n, n), dot(w, n));
     let f = along(w, n, -d / nn);
     let (uu, uv, vv, fu, fv) = (dot(u, u), dot(u, v), dot(v, v), dot(f, u), dot(f, v));
@@ -112,9 +104,7 @@ fn to_triangle(p: V, [a, b, c]: [V; 3]) -> f64 {
     if s >= 0.0 && t >= 0.0 && s + t <= 1.0 {
         return d.abs() / nn.sqrt();
     }
-    to_segment(p, a, b)
-        .min(to_segment(p, b, c))
-        .min(to_segment(p, c, a))
+    to_segment(p, a, b).min(to_segment(p, b, c)).min(to_segment(p, c, a))
 }
 
 /// The deepest that any cutting move of `path` takes the ball into `facets`:
@@ -123,22 +113,14 @@ fn deepest(path: &Toolpath, facets: &[Triangle]) -> (f64, usize) {
     let v = |p: Point3| [p.x, p.y, p.z];
     let tris: Vec<[V; 3]> = facets.iter().map(|t| [v(t.a), v(t.b), v(t.c)]).collect();
     let mut worst = (f64::NEG_INFINITY, 0);
-    for (i, m) in path
-        .moves
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.kind == MoveKind::Feed)
-    {
+    for (i, m) in path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed) {
         let (a, e) = (v(m.from), sub(v(m.to), v(m.from)));
         for k in 0..=20 {
             let mut c = along(a, e, f64::from(k) / 20.0);
             c[2] += R;
             let near = tris
                 .iter()
-                .filter(|t| {
-                    t.iter()
-                        .all(|q| (q[0] - c[0]).abs() < R + 0.8 && (q[1] - c[1]).abs() < R + 0.8)
-                })
+                .filter(|t| t.iter().all(|q| (q[0] - c[0]).abs() < R + 0.8 && (q[1] - c[1]).abs() < R + 0.8))
                 .map(|t| to_triangle(c, *t))
                 .fold(f64::INFINITY, f64::min);
             if R - near > worst.0 {
@@ -156,20 +138,11 @@ fn deepest(path: &Toolpath, facets: &[Triangle]) -> (f64, usize) {
 fn no_raster_move_of_the_relief_passes_deeper_than_the_check_allows() {
     let facets = relief();
     let path = parallel(&facets, &params(0.506)).expect("the relief finishes");
-    let cuts = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .count();
+    let cuts = path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count();
     assert!(cuts > 300, "the window is cut: {cuts} feeds");
     let (depth, i) = deepest(&path, &facets);
     let m = &path.moves[i];
-    assert!(
-        depth <= DEV_TOL,
-        "{depth:.4} mm into the part on move {i}, {:?} -> {:?}",
-        m.from,
-        m.to
-    );
+    assert!(depth <= DEV_TOL, "{depth:.4} mm into the part on move {i}, {:?} -> {:?}", m.from, m.to);
 }
 
 /// The same bound where the rows fall elsewhere on the mesh, and turned.
@@ -177,15 +150,9 @@ fn no_raster_move_of_the_relief_passes_deeper_than_the_check_allows() {
 fn other_rows_and_directions_hold_the_same_bound() {
     let facets = relief();
     for (stepover, angle) in [(0.3, 0.0), (0.41, 0.0), (0.502, 90.0), (0.45, 30.0)] {
-        let path =
-            parallel_with_angle(&facets, &params(stepover), angle).expect("the relief finishes");
+        let path = parallel_with_angle(&facets, &params(stepover), angle).expect("the relief finishes");
         let (depth, i) = deepest(&path, &facets);
         let m = &path.moves[i];
-        assert!(
-            depth <= DEV_TOL,
-            "stepover {stepover} at {angle}: {depth:.4} mm on move {i}, {:?} -> {:?}",
-            m.from,
-            m.to
-        );
+        assert!(depth <= DEV_TOL, "stepover {stepover} at {angle}: {depth:.4} mm on move {i}, {:?} -> {:?}", m.from, m.to);
     }
 }

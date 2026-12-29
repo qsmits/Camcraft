@@ -8,9 +8,9 @@
 //! and CamCraft's own MCP server; no vendor material consulted.
 
 use super::common::solid_part::{cap, circle, rect, walls};
-use super::{Client, tmp_dir};
+use super::{tmp_dir, Client};
 use camcraft_app::geometry::Triangle;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// A 100 x 60 x 20 block (`[-50..50, -30..30, 0..20]`) with four 5 mm blind
 /// holes, 15 mm deep (`z = 5..20`), in the top face. Under corner G54 at
@@ -51,10 +51,7 @@ fn block_job(dir: &std::path::Path) -> Client {
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 20.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 20.0 } }));
     c.ok("set_wcs", json!({ "origin": [-50.0, -30.0, 20.0] }));
     c.ok("add_tool", json!({ "catalog": "DR-0500" }));
     c.ok("add_tool", json!({ "catalog": "TAP-M6" }));
@@ -73,12 +70,7 @@ fn notes_of(generated: &Value, name: &str) -> Vec<String> {
         .as_array()
         .and_then(|ops| ops.iter().find(|o| o["name"] == name))
         .and_then(|o| o["notes"].as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
+        .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default()
 }
 
@@ -87,13 +79,10 @@ fn a_new_drill_on_top_face_holes_posts_an_r_plane_above_the_face() {
     let dir = tmp_dir("drill-default-r-plane");
     let mut c = block_job(&dir);
 
-    c.ok(
-        "add_operation",
-        json!({
-            "kind": "drill", "tool": "DR-0500", "source": "block", "name": "TapDrill",
-            "params": { "cycle": "drill" }
-        }),
-    );
+    c.ok("add_operation", json!({
+        "kind": "drill", "tool": "DR-0500", "source": "block", "name": "TapDrill",
+        "params": { "cycle": "drill" }
+    }));
     let det_drill = c.ok("detect_holes", json!({ "name": "TapDrill" }));
     assert_eq!(det_drill["holes"], json!(4), "{det_drill}");
 
@@ -106,15 +95,11 @@ fn a_new_drill_on_top_face_holes_posts_an_r_plane_above_the_face() {
 
     let generated = c.ok("generate", json!({}));
     assert!(
-        notes_of(&generated, "TapDrill")
-            .iter()
-            .all(|n| !n.starts_with("R plane on hole top:")),
+        notes_of(&generated, "TapDrill").iter().all(|n| !n.starts_with("R plane on hole top:")),
         "default R plane above face emits no on-top note: {generated}"
     );
     assert!(
-        notes_of(&generated, "Tap")
-            .iter()
-            .all(|n| !n.starts_with("R plane on hole top:")),
+        notes_of(&generated, "Tap").iter().all(|n| !n.starts_with("R plane on hole top:")),
         "default R plane above face emits no on-top note: {generated}"
     );
 
@@ -122,10 +107,7 @@ fn a_new_drill_on_top_face_holes_posts_an_r_plane_above_the_face() {
     assert_eq!(v["ok"], json!(true), "{v}");
 
     let nc = dir.join("out.nc");
-    c.ok(
-        "post",
-        json!({ "output": nc.display().to_string(), "post": "Haas" }),
-    );
+    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Haas" }));
     let program = std::fs::read_to_string(&nc).expect("posted haas nc");
     let _ = std::fs::remove_dir_all(&dir);
 
@@ -140,11 +122,7 @@ fn a_new_drill_on_top_face_holes_posts_an_r_plane_above_the_face() {
         "new Tap must post R2. above the Z0 top face for run-in, not R0.:\n{g84}\n\nfull program:\n{program}"
     );
     let golden = include_str!("../golden/nc/haas/drill_default_r_plane.nc").replace("\r\n", "\n");
-    assert_eq!(
-        program.replace("\r\n", "\n"),
-        golden,
-        "Haas default Drill R-plane golden"
-    );
+    assert_eq!(program.replace("\r\n", "\n"), golden, "Haas default Drill R-plane golden");
 }
 
 #[test]
@@ -153,65 +131,42 @@ fn explicit_r_plane_on_the_hole_top_posts_and_emits_a_note() {
     let mut c = block_job(&dir);
     let on_face = json!({ "reference": "top_of_model", "offset": 0.0 });
 
-    c.ok(
-        "add_operation",
-        json!({
-            "kind": "drill", "tool": "DR-0500", "source": "block", "name": "TapDrill",
-            "params": { "cycle": "drill", "top_z": on_face }
-        }),
-    );
+    c.ok("add_operation", json!({
+        "kind": "drill", "tool": "DR-0500", "source": "block", "name": "TapDrill",
+        "params": { "cycle": "drill", "top_z": on_face }
+    }));
     c.ok("detect_holes", json!({ "name": "TapDrill" }));
 
-    c.ok(
-        "add_operation",
-        json!({
-            "kind": "drill", "tool": "TAP-M6", "source": "block", "name": "Tap",
-            "params": {
-                "cycle": "tap",
-                "top_z": { "reference": "top_of_model", "offset": 0.0 },
-                "bottom_z": { "reference": "top_of_model", "offset": -12.0 }
-            }
-        }),
-    );
+    c.ok("add_operation", json!({
+        "kind": "drill", "tool": "TAP-M6", "source": "block", "name": "Tap",
+        "params": {
+            "cycle": "tap",
+            "top_z": { "reference": "top_of_model", "offset": 0.0 },
+            "bottom_z": { "reference": "top_of_model", "offset": -12.0 }
+        }
+    }));
     c.ok("detect_holes", json!({ "name": "Tap" }));
 
     let generated = c.ok("generate", json!({}));
     let drill_notes = notes_of(&generated, "TapDrill");
     let tap_notes = notes_of(&generated, "Tap");
     assert!(
-        drill_notes
-            .iter()
-            .any(|n| n.starts_with("R plane on hole top:")),
+        drill_notes.iter().any(|n| n.starts_with("R plane on hole top:")),
         "R plane on hole top must emit a note for Drill: {drill_notes:?}"
     );
     assert!(
-        tap_notes
-            .iter()
-            .any(|n| n.starts_with("R plane on hole top:") && n.contains("run-in")),
+        tap_notes.iter().any(|n| n.starts_with("R plane on hole top:") && n.contains("run-in")),
         "R plane on hole top must emit a note mentioning tap run-in: {tap_notes:?}"
     );
 
     let v = c.ok("verify", json!({}));
     assert_eq!(v["ok"], json!(true), "on-face R plane still verifies: {v}");
     let nc = dir.join("out.nc");
-    c.ok(
-        "post",
-        json!({ "output": nc.display().to_string(), "post": "Haas" }),
-    );
+    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Haas" }));
     let program = std::fs::read_to_string(&nc).expect("posted haas nc");
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(
-        cycle_line(&program, "G81")
-            .split_whitespace()
-            .any(|w| w == "R0."),
-        "{program}"
-    );
-    assert!(
-        cycle_line(&program, "G84")
-            .split_whitespace()
-            .any(|w| w == "R0."),
-        "{program}"
-    );
+    assert!(cycle_line(&program, "G81").split_whitespace().any(|w| w == "R0."), "{program}");
+    assert!(cycle_line(&program, "G84").split_whitespace().any(|w| w == "R0."), "{program}");
 }
 
 #[test]
@@ -236,10 +191,7 @@ fn mcp_schema_and_list_operation_types_say_top_z_is_the_drill_r_plane() {
         "drill top_z description must name the R plane: {top_z}"
     );
     let note = drill["note"].as_str().unwrap_or_default();
-    assert!(
-        note.contains("top_z") && note.contains("R plane"),
-        "drill kind note must explain top_z: {drill}"
-    );
+    assert!(note.contains("top_z") && note.contains("R plane"), "drill kind note must explain top_z: {drill}");
 
     let tools = c.request("tools/list", json!({}))["result"]["tools"]
         .as_array()
@@ -265,20 +217,14 @@ fn hole_pattern_drill_defaults_r_plane_2mm_above_stock_top() {
     let dir = tmp_dir("drill-pattern-r-plane");
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 80.0, "dy": 60.0, "dz": 20.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 60.0, "dz": 20.0 } }));
     c.ok("add_tool", json!({ "catalog": "DR-0500" }));
-    c.ok(
-        "add_hole_pattern",
-        json!({
-            "kind": "Drill", "tool": "DR-0500", "name": "PatternDrill",
-            "pattern": { "points": [[0.0, 0.0], [20.0, 0.0]] },
-            "diameter": 5.0, "depth": 10.0,
-            "params": { "cycle": "drill" }
-        }),
-    );
+    c.ok("add_hole_pattern", json!({
+        "kind": "Drill", "tool": "DR-0500", "name": "PatternDrill",
+        "pattern": { "points": [[0.0, 0.0], [20.0, 0.0]] },
+        "diameter": 5.0, "depth": 10.0,
+        "params": { "cycle": "drill" }
+    }));
     let job = c.ok("get_job", json!({}));
     assert_eq!(
         job["operations"][0]["params"]["drill"]["top_z"],
@@ -287,24 +233,14 @@ fn hole_pattern_drill_defaults_r_plane_2mm_above_stock_top() {
     );
     let generated = c.ok("generate", json!({}));
     assert!(
-        notes_of(&generated, "PatternDrill")
-            .iter()
-            .all(|n| !n.starts_with("R plane on hole top:")),
+        notes_of(&generated, "PatternDrill").iter().all(|n| !n.starts_with("R plane on hole top:")),
         "2 mm above stock top emits no on-top note: {generated}"
     );
     let nc = dir.join("pattern.nc");
-    c.ok(
-        "post",
-        json!({ "output": nc.display().to_string(), "post": "Haas" }),
-    );
+    c.ok("post", json!({ "output": nc.display().to_string(), "post": "Haas" }));
     let program = std::fs::read_to_string(&nc).expect("posted haas nc");
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(
-        cycle_line(&program, "G81")
-            .split_whitespace()
-            .any(|w| w == "R22."),
-        "{program}"
-    );
+    assert!(cycle_line(&program, "G81").split_whitespace().any(|w| w == "R22."), "{program}");
 }
 
 #[test]
@@ -318,10 +254,7 @@ fn faced_stock_credits_prior_cut_before_emitting_on_top_note() {
     let mut raw = Client::new();
     raw.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     raw.ok("import_model", json!({ "path": stl.display().to_string() }));
-    raw.ok(
-        "set_stock",
-        json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 22.0 } }),
-    );
+    raw.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 22.0 } }));
     raw.ok("add_tool", json!({ "catalog": "DR-0500" }));
     raw.ok("add_operation", json!({
         "kind": "drill", "tool": "DR-0500", "source": "block", "name": "TapDrill",
@@ -330,9 +263,7 @@ fn faced_stock_credits_prior_cut_before_emitting_on_top_note() {
     raw.ok("detect_holes", json!({ "name": "TapDrill" }));
     let raw_gen = raw.ok("generate", json!({}));
     assert!(
-        notes_of(&raw_gen, "TapDrill")
-            .iter()
-            .any(|n| n.starts_with("R plane on hole top:")),
+        notes_of(&raw_gen, "TapDrill").iter().any(|n| n.starts_with("R plane on hole top:")),
         "uncut 2 mm stock top coincides with R22 and must note: {raw_gen}"
     );
 
@@ -341,19 +272,13 @@ fn faced_stock_credits_prior_cut_before_emitting_on_top_note() {
     let mut faced = Client::new();
     faced.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     faced.ok("import_model", json!({ "path": stl.display().to_string() }));
-    faced.ok(
-        "set_stock",
-        json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 22.0 } }),
-    );
+    faced.ok("set_stock", json!({ "box": { "dx": 100.0, "dy": 60.0, "dz": 22.0 } }));
     faced.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     faced.ok("add_tool", json!({ "catalog": "DR-0500" }));
-    faced.ok(
-        "add_operation",
-        json!({
-            "kind": "face", "tool": "EM-0400-2FL", "name": "FaceTop",
-            "params": { "cut_z": { "reference": "top_of_model", "offset": 0.0 } }
-        }),
-    );
+    faced.ok("add_operation", json!({
+        "kind": "face", "tool": "EM-0400-2FL", "name": "FaceTop",
+        "params": { "cut_z": { "reference": "top_of_model", "offset": 0.0 } }
+    }));
     faced.ok("add_operation", json!({
         "kind": "drill", "tool": "DR-0500", "source": "block", "name": "TapDrill",
         "params": { "cycle": "drill", "bottom_z": { "reference": "top_of_model", "offset": -10.0 } }
@@ -361,9 +286,7 @@ fn faced_stock_credits_prior_cut_before_emitting_on_top_note() {
     faced.ok("detect_holes", json!({ "name": "TapDrill" }));
     let faced_gen = faced.ok("generate", json!({}));
     assert!(
-        notes_of(&faced_gen, "TapDrill")
-            .iter()
-            .all(|n| !n.starts_with("R plane on hole top:")),
+        notes_of(&faced_gen, "TapDrill").iter().all(|n| !n.starts_with("R plane on hole top:")),
         "prior Face op removes the 2 mm stock so R22 is 2 mm clear: {faced_gen}"
     );
     let _ = std::fs::remove_dir_all(&dir);

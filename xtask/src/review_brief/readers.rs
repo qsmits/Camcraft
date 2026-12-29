@@ -46,11 +46,7 @@ pub struct Place {
 }
 
 /// The lines of the head that hold one of `names` as a word, by name. Comments and `use` lines are no use of it.
-pub fn search(
-    git: &dyn Fn(&[&str]) -> Result<String, String>,
-    head: &str,
-    names: &HashSet<String>,
-) -> Result<HashMap<String, Vec<Hit>>, String> {
+pub fn search(git: &dyn Fn(&[&str]) -> Result<String, String>, head: &str, names: &HashSet<String>) -> Result<HashMap<String, Vec<Hit>>, String> {
     let mut out: HashMap<String, Vec<Hit>> = HashMap::new();
     if names.is_empty() {
         return Ok(out);
@@ -65,45 +61,21 @@ pub fn search(
         args.extend([head, "--", "*.rs"]);
         git(&args)
     };
-    let text = git(&[
-        "grep",
-        "-n",
-        "-I",
-        "-P",
-        "--full-name",
-        "-e",
-        &any,
-        head,
-        "--",
-        "*.rs",
-    ])
-    .or_else(|_| fixed())?;
+    let text = git(&["grep", "-n", "-I", "-P", "--full-name", "-e", &any, head, "--", "*.rs"]).or_else(|_| fixed())?;
     for l in text.lines() {
-        let Some(rest) = l.strip_prefix(head).and_then(|r| r.strip_prefix(':')) else {
-            continue;
-        };
+        let Some(rest) = l.strip_prefix(head).and_then(|r| r.strip_prefix(':')) else { continue };
         let mut p = rest.splitn(3, ':');
-        let (Some(path), Some(line), Some(text)) =
-            (p.next(), p.next().and_then(|n| n.parse().ok()), p.next())
-        else {
-            continue;
-        };
+        let (Some(path), Some(line), Some(text)) = (p.next(), p.next().and_then(|n| n.parse().ok()), p.next()) else { continue };
         let t = text.trim_start();
         if t.starts_with("//") {
             continue;
         }
         let import = t.starts_with("use ") || t.starts_with("pub use ");
-        let words: HashSet<&str> = text
-            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-            .collect();
+        let words: HashSet<&str> = text.split(|c: char| !(c.is_alphanumeric() || c == '_')).collect();
         for w in words {
             // An import is no use of the name, but `use a::depth as d` hides the uses that follow.
             if names.contains(w) && (!import || text.contains(&format!("{w} as "))) {
-                let hit = Hit {
-                    path: path.to_string(),
-                    line,
-                    text: text.to_string(),
-                };
+                let hit = Hit { path: path.to_string(), line, text: text.to_string() };
                 out.entry(w.to_string()).or_default().push(hit);
             }
         }
@@ -114,31 +86,22 @@ pub fn search(
 /// `crates/app` of `crates/app/src/x.rs`; `xtask` of `xtask/src/x.rs`.
 fn krate(path: &str) -> &str {
     let n = if path.starts_with("crates/") { 2 } else { 1 };
-    path.match_indices('/')
-        .nth(n - 1)
-        .map_or(path, |(i, _)| &path[..i])
+    path.match_indices('/').nth(n - 1).map_or(path, |(i, _)| &path[..i])
 }
 
 /// The word before `name` in a line that defines it (`fn name`, `const name`).
 fn defines(text: &str, name: &str) -> bool {
-    ["fn", "const", "static", "struct", "enum", "trait", "type"]
-        .iter()
-        .any(|k| {
-            text.match_indices(&format!("{k} {name}")).any(|(i, m)| {
-                let word = |c: char| c.is_alphanumeric() || c == '_';
-                !text[..i].ends_with(word) && !text[i + m.len()..].starts_with(word)
-            })
+    ["fn", "const", "static", "struct", "enum", "trait", "type"].iter().any(|k| {
+        text.match_indices(&format!("{k} {name}")).any(|(i, m)| {
+            let word = |c: char| c.is_alphanumeric() || c == '_';
+            !text[..i].ends_with(word) && !text[i + m.len()..].starts_with(word)
         })
+    })
 }
 
 /// The places of `c` outside the diff, the best known first, the number of other definitions of its name, and the
 /// lines that have the name of a field in a different form (`let Cut { feed } = c`): they can be a use of it.
-pub fn places(
-    c: &Changed,
-    hits: &[Hit],
-    edges: &[Edge],
-    files: &HashMap<&str, &FileDiff>,
-) -> (Vec<Place>, usize, Vec<String>) {
+pub fn places(c: &Changed, hits: &[Hit], edges: &[Edge], files: &HashMap<&str, &FileDiff>) -> (Vec<Place>, usize, Vec<String>) {
     let name = c.item.name.as_str();
     let mut others = 0;
     let mut odd = Vec::new();
@@ -161,28 +124,10 @@ pub fn places(
             continue;
         }
         // The nearest first: named with its type, then the same crate, then the source of others, then tests.
-        let qualified = c
-            .item
-            .owner
-            .as_ref()
-            .is_some_and(|o| h.text.contains(&format!("{o}::{name}")));
+        let qualified = c.item.owner.as_ref().is_some_and(|o| h.text.contains(&format!("{o}::{name}")));
         let far = u8::from(krate(&h.path) != krate(&c.path));
-        let rank = if test_file(&h.path) {
-            3 + far
-        } else if qualified {
-            0
-        } else {
-            1 + far
-        };
-        found.push((
-            Place {
-                how: How::NameOnly,
-                path: h.path.clone(),
-                line: h.line,
-                qualified,
-            },
-            rank,
-        ));
+        let rank = if test_file(&h.path) { 3 + far } else if qualified { 0 } else { 1 + far };
+        found.push((Place { how: How::NameOnly, path: h.path.clone(), line: h.line, qualified }, rank));
     }
     // The graph can be some commits away from the head: an edge takes the nearest line of its file that has the
     // name. An edge with no such line is a call that the head does not have.
@@ -195,9 +140,7 @@ pub fn places(
             p.how = if e.sure { How::Graph } else { How::Check };
         }
     }
-    found.sort_by(|a, b| {
-        (a.1, a.0.how, &a.0.path, a.0.line).cmp(&(b.1, b.0.how, &b.0.path, b.0.line))
-    });
+    found.sort_by(|a, b| (a.1, a.0.how, &a.0.path, a.0.line).cmp(&(b.1, b.0.how, &b.0.path, b.0.line)));
     (found.into_iter().map(|(p, _)| p).collect(), others, odd)
 }
 
@@ -213,30 +156,14 @@ fn by_file(places: &[&Place]) -> String {
 
 /// The words for the lines with the name of a field in a different form.
 pub fn different(odd: &[String]) -> String {
-    if odd.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "{} lines have the name in a different form, read them: {}",
-            odd.len(),
-            list(odd, 3)
-        )
-    }
+    if odd.is_empty() { String::new() } else { format!("{} lines have the name in a different form, read them: {}", odd.len(), list(odd, 3)) }
 }
 
 /// The line of one changed item: its places by the way that the brief knows them, ten at most.
 pub fn line(c: &Changed, places: &[Place], others: usize, odd: &[String]) -> String {
     let mut parts = Vec::new();
-    let shown: Vec<&Place> = places
-        .iter()
-        .filter(|p| others <= SHARED || p.how != How::NameOnly || p.qualified)
-        .take(SHOWN)
-        .collect();
-    for (how, label) in [
-        (How::Graph, "called at"),
-        (How::Check, "check this"),
-        (How::NameOnly, "by name only"),
-    ] {
+    let shown: Vec<&Place> = places.iter().filter(|p| others <= SHARED || p.how != How::NameOnly || p.qualified).take(SHOWN).collect();
+    for (how, label) in [(How::Graph, "called at"), (How::Check, "check this"), (How::NameOnly, "by name only")] {
         let of: Vec<&Place> = shown.iter().copied().filter(|p| p.how == how).collect();
         if !of.is_empty() {
             parts.push(format!("{label}: {}", by_file(&of)));
@@ -249,10 +176,6 @@ pub fn line(c: &Changed, places: &[Place], others: usize, odd: &[String]) -> Str
     if !odd.is_empty() {
         parts.push(different(odd));
     }
-    let same = if others > 0 {
-        format!(" ({others} other definitions have this name)")
-    } else {
-        String::new()
-    };
+    let same = if others > 0 { format!(" ({others} other definitions have this name)") } else { String::new() };
     format!("- {}{same} - {}", code(&c.item.title()), parts.join("; "))
 }

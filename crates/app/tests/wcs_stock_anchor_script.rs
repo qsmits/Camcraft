@@ -35,20 +35,8 @@ fn a_script_stock_change_and_its_undo_name_the_origin_in_the_answer_and_the_log(
     let out = script::run(S1);
     assert!(out.ok, "{:?}", out.errors);
     let r = &out.result;
-    assert_eq!(
-        (&r["o0"], &r["o1"], &r["o2"]),
-        (
-            &json!([-40, -30, 20]),
-            &json!([-45, -35, 30]),
-            &json!([-40, -30, 20])
-        ),
-        "{r}"
-    );
-    assert!(
-        r["s0"].get("origins_moved").is_none(),
-        "no anchor yet, no key: {}",
-        r["s0"]
-    );
+    assert_eq!((&r["o0"], &r["o1"], &r["o2"]), (&json!([-40, -30, 20]), &json!([-45, -35, 30]), &json!([-40, -30, 20])), "{r}");
+    assert!(r["s0"].get("origins_moved").is_none(), "no anchor yet, no key: {}", r["s0"]);
     assert_eq!(r["s"]["origins_moved"], json!(["G54"]), "{}", r["s"]);
     assert_eq!(r["u"]["origins_moved"], json!(["G54"]), "{}", r["u"]);
     assert_eq!(
@@ -86,18 +74,8 @@ var again = cam.import({second}, "P");
     let out = script::run(&source);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(out.ok, "{:?}", out.errors);
-    assert_eq!(
-        out.result["o"],
-        json!([80, 30, 12]),
-        "on the new max corner: {}",
-        out.result
-    );
-    assert_eq!(
-        out.result["again"]["origins_moved"],
-        json!(["G54"]),
-        "{}",
-        out.result["again"]
-    );
+    assert_eq!(out.result["o"], json!([80, 30, 12]), "on the new max corner: {}", out.result);
+    assert_eq!(out.result["again"]["origins_moved"], json!(["G54"]), "{}", out.result["again"]);
     assert_eq!(
         out.logs,
         vec!["cam.import: G54 moved with the stock from X50.000 Y30.000 Z10.000 to X80.000 Y30.000 Z12.000".to_owned()],

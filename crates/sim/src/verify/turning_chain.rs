@@ -65,13 +65,7 @@ impl TurningChain {
     /// The chain of one rotary line and no track: the one-rotary law.
     #[must_use]
     pub fn one(name: &str, line: RotaryAxis) -> Self {
-        Self {
-            links: vec![ChainLink {
-                name: name.to_owned(),
-                line,
-            }],
-            track: Vec::new(),
-        }
+        Self { links: vec![ChainLink { name: name.to_owned(), line }], track: Vec::new() }
     }
 
     /// The one rotary line this chain is, when it is one link with no
@@ -115,17 +109,10 @@ impl TurningChain {
             links: self
                 .links
                 .iter()
-                .map(|l| ChainLink {
-                    name: String::new(),
-                    line: RotaryAxis {
-                        origin: o,
-                        dir: l.line.dir,
-                    },
-                })
+                .map(|l| ChainLink { name: String::new(), line: RotaryAxis { origin: o, dir: l.line.dir } })
                 .collect(),
             track: Vec::new(),
         };
-        free.place(joints, Point3::new(v[0], v[1], v[2]))
-            .map(|q| [q.x, q.y, q.z])
+        free.place(joints, Point3::new(v[0], v[1], v[2])).map(|q| [q.x, q.y, q.z])
     }
 }

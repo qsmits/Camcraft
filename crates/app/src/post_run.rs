@@ -75,38 +75,29 @@ pub fn run_post(
     let explicit = script.map(|(post_ref, text)| (post_ref, text.as_str()));
     match target {
         PostTarget::PerOp { dir, program } => {
-            let files =
-                posting::refusal::post_per_op_through(world, dir, program, explicit, extra)?;
+            let files = posting::refusal::post_per_op_through(world, dir, program, explicit, extra)?;
             let warning = script.and_then(|(post_ref, _)| {
                 let mut setups: Vec<Vec<String>> = Vec::new();
                 for file in &files {
                     let setup = crate::model::find_by_name(world, &file.op)
                         .and_then(|e| crate::model::operation_of(world, &e))
                         .and_then(|op| op.setup);
-                    let group =
-                        vec![crate::setup::effective(world, setup.as_deref()).unwrap_or_default()];
+                    let group = vec![crate::setup::effective(world, setup.as_deref()).unwrap_or_default()];
                     if !setups.contains(&group) {
                         setups.push(group);
                     }
                 }
                 crate::setup_post_options::unapplied_script_warning(world, &setups, post_ref)
             });
-            Ok(PostRun {
-                files: PostedFiles::PerOp(files),
-                warning,
-            })
+            Ok(PostRun { files: PostedFiles::PerOp(files), warning })
         }
         PostTarget::Mounts(to) => {
             let files = posting::refusal::post_mounts_through(world, to, explicit, extra)?;
             let warning = script.and_then(|(post_ref, _)| {
-                let setups: Vec<Vec<String>> =
-                    files.iter().map(|f| f.mount.setups.clone()).collect();
+                let setups: Vec<Vec<String>> = files.iter().map(|f| f.mount.setups.clone()).collect();
                 crate::setup_post_options::unapplied_script_warning(world, &setups, post_ref)
             });
-            Ok(PostRun {
-                files: PostedFiles::Mounts(files),
-                warning,
-            })
+            Ok(PostRun { files: PostedFiles::Mounts(files), warning })
         }
     }
 }

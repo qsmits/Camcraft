@@ -70,9 +70,7 @@ pub(super) fn carried_cover(
         return (None, None);
     };
     let origin = allowance(world, incoming.origin.as_deref());
-    let allowance = declared
-        .zip(origin)
-        .map(|(declared, origin)| declared.max(origin));
+    let allowance = declared.zip(origin).map(|(declared, origin)| declared.max(origin));
     let base = judged.map(<[Triangle]>::to_vec).or_else(|| {
         if crate::setup_stock::has_declared_stock(world, setup) {
             crate::model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
@@ -120,16 +118,11 @@ const ROUNDING: f64 = 1e-12;
 /// `None` (no cover, so the dive is refused) for a missing setup or stock,
 /// a placement `transform_between` refuses, or a value that is not finite
 /// or reaches [`COVER_COORD_LIMIT`].
-fn placed_incoming(
-    world: &World,
-    setup: Option<&str>,
-    origin: Option<&str>,
-) -> Option<(Point3, Point3)> {
+fn placed_incoming(world: &World, setup: Option<&str>, origin: Option<&str>) -> Option<(Point3, Point3)> {
     let origin = crate::setup::effective(world, origin)?;
     let setup = crate::setup::effective(world, setup)?;
-    let placement = |name: &str| {
-        crate::setup::def_of(world, name).map(|d| d.part_alignment.unwrap_or_default())
-    };
+    let placement =
+        |name: &str| crate::setup::def_of(world, name).map(|d| d.part_alignment.unwrap_or_default());
     let (from, to) = (placement(&origin)?, placement(&setup)?);
     let t = crate::setup_relative::transform_between(world, &origin, &setup).ok()?;
     let stock = crate::model::stock_world_aabb_for(world, Some(&origin))?;
@@ -141,8 +134,7 @@ fn placed_incoming(
         )
     });
     let reach = |p: Point3| p.x.abs() + p.y.abs() + p.z.abs();
-    let size =
-        reach(stock.min).max(reach(stock.max)) + reach(from.pos) + reach(to.pos) + reach(t.pos);
+    let size = reach(stock.min).max(reach(stock.max)) + reach(from.pos) + reach(to.pos) + reach(t.pos);
     let defect = |q: [f64; 4]| (q.iter().map(|v| v * v).sum::<f64>() - 1.0).abs();
     let pad = (4.0 * (defect(from.rot) + defect(to.rot) + defect(t.rot)) + ROUNDING) * size;
     if !(size.is_finite() && size < COVER_COORD_LIMIT && pad.is_finite()) {
@@ -156,8 +148,7 @@ fn placed_incoming(
     }
     let lo = Point3::new(lo.x - pad, lo.y - pad, lo.z - pad);
     let hi = Point3::new(hi.x + pad, hi.y + pad, hi.z + pad);
-    let bounded =
-        |p: Point3| p.is_finite() && [p.x, p.y, p.z].iter().all(|v| v.abs() < COVER_COORD_LIMIT);
+    let bounded = |p: Point3| p.is_finite() && [p.x, p.y, p.z].iter().all(|v| v.abs() < COVER_COORD_LIMIT);
     (bounded(lo) && bounded(hi)).then_some((lo, hi))
 }
 
@@ -171,17 +162,8 @@ mod tests {
     fn the_whole_model_solid_needs_a_proven_mesh_error_and_no_carried_stock() {
         let block = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0)).facets;
         assert!(whole_model_solid(Some(&block), Some(0.0), false, None).is_some());
-        assert!(
-            whole_model_solid(Some(&block), None, false, None).is_none(),
-            "unproven mesh error"
-        );
-        assert!(
-            whole_model_solid(Some(&block), Some(0.0), true, None).is_none(),
-            "carried stock"
-        );
-        assert!(
-            whole_model_solid(None, Some(0.0), false, None).is_none(),
-            "no stock"
-        );
+        assert!(whole_model_solid(Some(&block), None, false, None).is_none(), "unproven mesh error");
+        assert!(whole_model_solid(Some(&block), Some(0.0), true, None).is_none(), "carried stock");
+        assert!(whole_model_solid(None, Some(0.0), false, None).is_none(), "no stock");
     }
 }

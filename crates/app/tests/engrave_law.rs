@@ -26,11 +26,9 @@ mod common;
 mod pocket_support;
 
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::feature::FaceKind;
 use camcraft_app::geometry::{Mesh, Point3, quat_from_yaw};
 use camcraft_app::mcp::Server;
@@ -67,11 +65,7 @@ fn pocket_block() -> Mesh {
 /// the same box turned [`OBLIQUE`] about Z (the same footprint within
 /// 1e-4 mm, but a turn the program sim refuses to model).
 fn job(rotated: bool) -> (World, History) {
-    job_turned(if rotated {
-        quat_from_yaw(OBLIQUE)
-    } else {
-        Location::default().rot
-    })
+    job_turned(if rotated { quat_from_yaw(OBLIQUE) } else { Location::default().rot })
 }
 
 /// A turn about Z off the machine axes (rad). The program sim refuses
@@ -84,41 +78,17 @@ const OBLIQUE: f64 = 1e-6;
 fn job_turned(rot: [f64; 4]) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("part", pocket_block()));
     // A box stock stands centred on its place, so a turn about Z
     // ([`OBLIQUE`], or a quarter) leaves the footprint over the part.
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        rot,
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 8.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 8.0 }, at).expect("stock"));
     let b = model::stock_world_aabb_for(&world, None).expect("stock box");
     // The oblique turn moves the corners by 20 * sqrt(2) * 1e-6 mm.
     let on = |v: f64, want: f64| (v - want).abs() < 1e-4;
-    assert!(
-        on(b.min.x, -20.0) && on(b.min.y, -20.0) && on(b.max.x, 20.0) && on(b.max.y, 20.0),
-        "stock at {:?}..{:?}",
-        b.min,
-        b.max
-    );
+    assert!(on(b.min.x, -20.0) && on(b.min.y, -20.0) && on(b.max.x, 20.0) && on(b.max.y, 20.0), "stock at {:?}..{:?}", b.min, b.max);
     (world, h)
 }
 
@@ -132,36 +102,15 @@ const KINDS: [Kind; 2] = [Kind::Engrave, Kind::Trace];
 
 /// The kind's centreline cut from `top` down to `bottom`, one level.
 fn cut(kind: Kind, top: f64, bottom: f64) -> OpParams {
-    let (clearance_z, top_z, bottom_z) = (
-        Height::fixed(25.0),
-        Height::fixed(top),
-        Height::fixed(bottom),
-    );
+    let (clearance_z, top_z, bottom_z) = (Height::fixed(25.0), Height::fixed(top), Height::fixed(bottom));
     match kind {
         Kind::Engrave => OpParams::Engrave {
-            clearance_z,
-            retract_z: None,
-            top_z,
-            bottom_z,
-            stepdown: 10.0,
-            feed: 800.0,
-            plunge_feed: 200.0,
-            climb: true,
-            tilt: None,
+            clearance_z, retract_z: None, top_z, bottom_z, stepdown: 10.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None,
             picks: Default::default(),
         },
         Kind::Trace => OpParams::Trace {
-            clearance_z,
-            retract_z: None,
-            top_z,
-            bottom_z,
-            stepdown: 10.0,
-            feed: 800.0,
-            plunge_feed: 200.0,
-            climb: true,
-            tilt: None,
-            picks: Default::default(),
-            edge: None,
+            clearance_z, retract_z: None, top_z, bottom_z, stepdown: 10.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None,
+            picks: Default::default(), edge: None,
         },
     }
 }
@@ -177,10 +126,7 @@ fn face_pick(world: &World, on: &str, z: f64) -> SrcRef {
         .find(|fa| (fa.offset - z).abs() < 1e-6)
         .map(|fa| fa.id)
         .expect("the face");
-    SrcRef::Selection(vec![GeoSel {
-        entity: on.into(),
-        feature: FeatureSel::Face(id),
-    }])
+    SrcRef::Selection(vec![GeoSel { entity: on.into(), feature: FeatureSel::Face(id) }])
 }
 
 fn whole() -> SrcRef {
@@ -188,20 +134,9 @@ fn whole() -> SrcRef {
 }
 
 /// Create and generate "E1"; its cached warnings and notes.
-fn generated(
-    world: &World,
-    h: &mut History,
-    src: SrcRef,
-    params: OpParams,
-) -> (Vec<Warning>, Vec<String>) {
-    h.execute(
-        world,
-        CreateOperation::new(world, "E1", TOOL, src, params).expect("create"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, "E1").expect("generate"),
-    );
+fn generated(world: &World, h: &mut History, src: SrcRef, params: OpParams) -> (Vec<Warning>, Vec<String>) {
+    h.execute(world, CreateOperation::new(world, "E1", TOOL, src, params).expect("create"));
+    h.execute(world, GenerateOperation::new(world, "E1").expect("generate"));
     let e = model::find_by_name(world, "E1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     assert!(!tp.path.moves.is_empty(), "the line was generated");
@@ -209,16 +144,11 @@ fn generated(
 }
 
 fn gouges(w: &[Warning]) -> usize {
-    w.iter()
-        .filter(|w| matches!(w, Warning::Gouge { .. }))
-        .count()
+    w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count()
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft-engrave-law-{tag}-{}.nc",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft-engrave-law-{tag}-{}.nc", std::process::id()))
 }
 
 /// The post is refused and nothing is written. `by_op`: the refusal
@@ -230,17 +160,10 @@ fn assert_post_refused(world: &World, tag: &str, by_op: bool) {
     let err = posting::post_setup(world, &out).expect_err("a gouge blocks the post");
     assert!(err.contains("post blocked"), "{tag}: {err}");
     if by_op {
-        assert!(
-            err.contains("E1: move") && err.contains("cuts past the finish surface"),
-            "{tag}: {err}"
-        );
+        assert!(err.contains("E1: move") && err.contains("cuts past the finish surface"), "{tag}: {err}");
         // The device holds: the program sim refuses this stock by name.
         let sim = camcraft_app::stock_sim::simulate_document(world).map(|_| ());
-        assert!(
-            sim.as_ref()
-                .is_err_and(|e| e.contains(camcraft_app::stock_follow::OBLIQUE_STOCK)),
-            "{tag}: {sim:?}"
-        );
+        assert!(sim.as_ref().is_err_and(|e| e.contains(camcraft_app::stock_follow::OBLIQUE_STOCK)), "{tag}: {sim:?}");
     }
     assert!(!out.exists(), "{tag}: blocked output is never written");
 }
@@ -274,14 +197,9 @@ fn a_whole_model_cut_deep_under_the_part_gouges_and_never_posts_on_either_stock(
         for rotated in [false, true] {
             let (world, mut h) = job(rotated);
             let (warns, notes) = generated(&world, &mut h, whole(), cut(kind, TOP, 1.0));
+            assert!(gouges(&warns) > 0, "{kind:?} rotated {rotated}: convicted on the op: {warns:?}");
             assert!(
-                gouges(&warns) > 0,
-                "{kind:?} rotated {rotated}: convicted on the op: {warns:?}"
-            );
-            assert!(
-                notes
-                    .iter()
-                    .any(|n| n.contains("cuts deeper than a mark") && n.contains("3.000 mm")),
+                notes.iter().any(|n| n.contains("cuts deeper than a mark") && n.contains("3.000 mm")),
                 "{kind:?} rotated {rotated}: the budget is said by name: {notes:?}"
             );
             // Turned off the axes, the op's own gouge is the only judge;
@@ -300,14 +218,8 @@ fn a_shallow_mark_is_clean_on_the_operation_and_posts_on_both_stocks() {
             let (world, mut h) = job(rotated);
             let (warns, notes) = generated(&world, &mut h, whole(), cut(kind, TOP, 7.7));
             let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
-            assert!(
-                blocking.is_empty(),
-                "{kind:?} rotated {rotated}: {blocking:?}"
-            );
-            assert!(
-                !notes.iter().any(|n| n.contains("deeper than a mark")),
-                "{notes:?}"
-            );
+            assert!(blocking.is_empty(), "{kind:?} rotated {rotated}: {blocking:?}");
+            assert!(!notes.iter().any(|n| n.contains("deeper than a mark")), "{notes:?}");
             assert_posts(&world, &format!("shallow-{kind:?}-{rotated}"));
         }
     }
@@ -319,16 +231,9 @@ fn the_mark_budget_ends_at_the_cutter_radius_on_both_stocks_alike() {
     // model does not show. The two stocks never disagree.
     for kind in KINDS {
         for rotated in [false, true] {
-            assert_eq!(
-                verdict(kind, rotated, TOP, 5.0, "at-radius"),
-                (0, true),
-                "{kind:?} rotated {rotated}: 3.0 deep"
-            );
+            assert_eq!(verdict(kind, rotated, TOP, 5.0, "at-radius"), (0, true), "{kind:?} rotated {rotated}: 3.0 deep");
             let (g, posted) = verdict(kind, rotated, TOP, 4.9, "past-radius");
-            assert!(
-                g > 0 && !posted,
-                "{kind:?} rotated {rotated}: 3.1 deep: {g} gouge(s), posted {posted}"
-            );
+            assert!(g > 0 && !posted, "{kind:?} rotated {rotated}: 3.1 deep: {g} gouge(s), posted {posted}");
         }
     }
 }
@@ -343,10 +248,7 @@ fn a_top_typed_under_the_surface_is_not_a_mark() {
             let (world, mut h) = job(rotated);
             let (warns, notes) = generated(&world, &mut h, whole(), cut(kind, 7.0, 6.7));
             assert!(gouges(&warns) > 0, "{kind:?} rotated {rotated}: {warns:?}");
-            assert!(
-                notes.iter().any(|n| n.contains("0.300 mm")),
-                "the stated depth is the budget: {notes:?}"
-            );
+            assert!(notes.iter().any(|n| n.contains("0.300 mm")), "the stated depth is the budget: {notes:?}");
             assert_post_refused(&world, &format!("low-top-{kind:?}-{rotated}"), rotated);
         }
     }
@@ -362,10 +264,7 @@ fn a_picked_floor_traced_along_its_wall_gouges_the_wall_and_never_posts() {
             let (world, mut h) = job(rotated);
             let src = face_pick(&world, "part", FLOOR);
             let (warns, _) = generated(&world, &mut h, src, cut(kind, FLOOR, 3.7));
-            assert!(
-                gouges(&warns) > 0,
-                "{kind:?} rotated {rotated}: the wall is convicted: {warns:?}"
-            );
+            assert!(gouges(&warns) > 0, "{kind:?} rotated {rotated}: the wall is convicted: {warns:?}");
             assert_post_refused(&world, &format!("wall-{kind:?}-{rotated}"), rotated);
         }
     }
@@ -379,10 +278,7 @@ fn a_picked_top_face_marked_shallow_posts_on_both_stocks() {
             let src = face_pick(&world, "part", TOP);
             let (warns, _) = generated(&world, &mut h, src, cut(kind, TOP, 7.7));
             let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
-            assert!(
-                blocking.is_empty(),
-                "{kind:?} rotated {rotated}: {blocking:?}"
-            );
+            assert!(blocking.is_empty(), "{kind:?} rotated {rotated}: {blocking:?}");
             assert_posts(&world, &format!("picked-top-{kind:?}-{rotated}"));
         }
     }
@@ -397,31 +293,11 @@ fn a_cut_on_the_stock_answers_to_the_mark_law_against_the_part() {
     for kind in KINDS {
         for picked in [false, true] {
             let (world, mut h) = job(false);
-            h.execute(
-                &world,
-                SetStock::new(
-                    &world,
-                    StockShape::FromModel {
-                        source: "part".into(),
-                    },
-                    Location::default(),
-                )
-                .expect("stock"),
-            );
-            let src = if picked {
-                face_pick(&world, STOCK_NAME, TOP)
-            } else {
-                SrcRef::Stock
-            };
+            h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "part".into() }, Location::default()).expect("stock"));
+            let src = if picked { face_pick(&world, STOCK_NAME, TOP) } else { SrcRef::Stock };
             let (warns, notes) = generated(&world, &mut h, src, cut(kind, TOP, 1.0));
-            assert!(
-                gouges(&warns) > 0,
-                "{kind:?} picked {picked}: the part in the stock is kept: {warns:?}"
-            );
-            assert!(
-                notes.iter().any(|n| n.contains("deeper than a mark")),
-                "{notes:?}"
-            );
+            assert!(gouges(&warns) > 0, "{kind:?} picked {picked}: the part in the stock is kept: {warns:?}");
+            assert!(notes.iter().any(|n| n.contains("deeper than a mark")), "{notes:?}");
         }
     }
 }
@@ -434,46 +310,24 @@ fn the_program_sim_credits_the_mark_and_nothing_past_it() {
     let sim = |top: f64, bottom: f64, src: SrcRef| {
         let (world, mut h) = job(false);
         generated(&world, &mut h, src, cut(Kind::Engrave, top, bottom));
-        stock_sim::simulate_document(&world)
-            .expect("an aligned stock is judged")
-            .dev
+        stock_sim::simulate_document(&world).expect("an aligned stock is judged").dev
     };
     let legal = sim(TOP, 7.7, whole());
-    assert_eq!(
-        legal.gouge_cells, 0,
-        "worst {} at {:?}",
-        legal.max_gouge, legal.max_gouge_at
-    );
+    assert_eq!(legal.gouge_cells, 0, "worst {} at {:?}", legal.max_gouge, legal.max_gouge_at);
     let deep = sim(TOP, 1.0, whole());
     assert!(deep.gouge_cells > 0);
-    assert!(
-        (deep.max_gouge - 4.0).abs() < 1e-6,
-        "7 mm deep on a 3 mm budget is charged 4: {}",
-        deep.max_gouge
-    );
+    assert!((deep.max_gouge - 4.0).abs() < 1e-6, "7 mm deep on a 3 mm budget is charged 4: {}", deep.max_gouge);
     // A Top typed 1 mm low: the budget is the stated 0.3, the cut 1.3.
     let low = sim(7.0, 6.7, whole());
-    assert!(
-        (low.max_gouge - 1.0).abs() < 1e-6,
-        "charged {}",
-        low.max_gouge
-    );
+    assert!((low.max_gouge - 1.0).abs() < 1e-6, "charged {}", low.max_gouge);
     // #1607: a cut whose source is the stock carries the same mark law
     // against the part in it, so it declares its mark too: the same
     // 0.3 mm along the block's outline is credited, and 7 mm is charged
     // past its budget exactly as the whole model's is.
     let on_stock = sim(TOP, 7.7, SrcRef::Stock);
-    assert_eq!(
-        on_stock.gouge_cells, 0,
-        "worst {} at {:?}",
-        on_stock.max_gouge, on_stock.max_gouge_at
-    );
+    assert_eq!(on_stock.gouge_cells, 0, "worst {} at {:?}", on_stock.max_gouge, on_stock.max_gouge_at);
     let deep_on_stock = sim(TOP, 1.0, SrcRef::Stock);
-    assert!(
-        (deep_on_stock.max_gouge - 4.0).abs() < 1e-6,
-        "charged {}",
-        deep_on_stock.max_gouge
-    );
+    assert!((deep_on_stock.max_gouge - 4.0).abs() < 1e-6, "charged {}", deep_on_stock.max_gouge);
 }
 
 // ---- MCP parity -----------------------------------------------------
@@ -484,45 +338,24 @@ fn call(s: &mut Server, id: &mut i64, name: &str, args: Value) -> Value {
         "params": { "name": name, "arguments": args } });
     let reply = s.handle(&msg).expect("a request gets a response");
     let result = &reply["result"];
-    assert_ne!(
-        result["isError"],
-        json!(true),
-        "{name} refused: {}",
-        result["content"][0]["text"]
-    );
+    assert_ne!(result["isError"], json!(true), "{name} refused: {}", result["content"][0]["text"]);
     result["structuredContent"].clone()
 }
 
 /// The pocket job over MCP: a whole-model `kind` cut from the top to
 /// `bottom`; verify's reply.
 fn mcp_verify(tag: &str, kind: &str, bottom: f64) -> Value {
-    let dir =
-        std::env::temp_dir().join(format!("camcraft-engrave-law-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("camcraft-engrave-law-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stl = dir.join("part.stl");
     pocket_support::write_stl(&pocket_block(), &stl);
     let (mut s, mut id) = (Server::new(), 0);
     let _ = s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {} }));
-    call(
-        &mut s,
-        &mut id,
-        "import_model",
-        json!({ "name": "part", "path": stl.display().to_string() }),
-    );
-    call(
-        &mut s,
-        &mut id,
-        "set_stock",
-        json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 8.0 } }),
-    );
+    call(&mut s, &mut id, "import_model", json!({ "name": "part", "path": stl.display().to_string() }));
+    call(&mut s, &mut id, "set_stock", json!({ "box": { "dx": 40.0, "dy": 40.0, "dz": 8.0 } }));
     call(&mut s, &mut id, "add_tool", json!({ "catalog": TOOL }));
-    call(
-        &mut s,
-        &mut id,
-        "add_operation",
-        json!({ "kind": kind, "tool": TOOL, "source": "part", "name": "E1", "params": { "top_z": TOP, "bottom_z": bottom, "stepdown": 10.0 } }),
-    );
+    call(&mut s, &mut id, "add_operation", json!({ "kind": kind, "tool": TOOL, "source": "part", "name": "E1", "params": { "top_z": TOP, "bottom_z": bottom, "stepdown": 10.0 } }));
     let g = call(&mut s, &mut id, "generate", json!({}));
     let ver = call(&mut s, &mut id, "verify", json!({}));
     common::status_word::assert_word(&g["generated"][0], &ver);
@@ -532,33 +365,20 @@ fn mcp_verify(tag: &str, kind: &str, bottom: f64) -> Value {
 
 /// The operation's own blocking gouge findings (not the program gate's).
 fn op_gouges(ver: &Value) -> usize {
-    ver["findings"].as_array().map_or(0, |f| {
-        f.iter()
-            .filter(|x| {
-                x["kind"] == json!("gouge")
-                    && x["op"] == json!("E1")
-                    && x["blocks_post"] == json!(true)
-            })
-            .count()
-    })
+    ver["findings"]
+        .as_array()
+        .map_or(0, |f| f.iter().filter(|x| x["kind"] == json!("gouge") && x["op"] == json!("E1") && x["blocks_post"] == json!(true)).count())
 }
 
 #[test]
 fn over_mcp_a_whole_model_engrave_and_trace_are_judged_the_same() {
     for kind in ["Engrave", "Trace"] {
         let deep = mcp_verify(&format!("deep-{kind}"), kind, 1.0);
-        assert!(
-            op_gouges(&deep) > 0,
-            "{kind}: the operation's own gouge blocks the post: {deep}"
-        );
+        assert!(op_gouges(&deep) > 0, "{kind}: the operation's own gouge blocks the post: {deep}");
         assert_eq!(deep["ok"], json!(false), "{kind}: {deep}");
         let good = mcp_verify(&format!("legal-{kind}"), kind, 7.7);
         assert_eq!(op_gouges(&good), 0, "{kind}: {good}");
-        assert_eq!(
-            good["ok"],
-            json!(true),
-            "{kind}: a legal mark verifies ok: {good}"
-        );
+        assert_eq!(good["ok"], json!(true), "{kind}: a legal mark verifies ok: {good}");
     }
 }
 
@@ -571,30 +391,14 @@ fn a_quarter_turned_stock_is_judged_by_the_program_sim() {
     for kind in KINDS {
         let (world, mut h) = job_turned(quarter);
         let (warns, _) = generated(&world, &mut h, whole(), cut(kind, TOP, 1.0));
-        assert!(
-            gouges(&warns) > 0,
-            "{kind:?}: convicted on the op: {warns:?}"
-        );
-        let dev = stock_sim::simulate_document(&world)
-            .expect("a quarter-turned box is judged")
-            .dev;
-        assert!(
-            dev.gouge_cells > 0 && dev.max_gouge > 0.5,
-            "{kind:?}: the sim convicts the cut: {} cell(s), worst {}",
-            dev.gouge_cells,
-            dev.max_gouge
-        );
+        assert!(gouges(&warns) > 0, "{kind:?}: convicted on the op: {warns:?}");
+        let dev = stock_sim::simulate_document(&world).expect("a quarter-turned box is judged").dev;
+        assert!(dev.gouge_cells > 0 && dev.max_gouge > 0.5, "{kind:?}: the sim convicts the cut: {} cell(s), worst {}", dev.gouge_cells, dev.max_gouge);
         assert_post_refused(&world, &format!("quarter-deep-{kind:?}"), false);
         let (world, mut h) = job_turned(quarter);
         generated(&world, &mut h, whole(), cut(kind, TOP, 7.7));
-        let dev = stock_sim::simulate_document(&world)
-            .expect("a quarter-turned box is judged")
-            .dev;
-        assert_eq!(
-            dev.gouge_cells, 0,
-            "{kind:?}: a shallow mark is credited: worst {}",
-            dev.max_gouge
-        );
+        let dev = stock_sim::simulate_document(&world).expect("a quarter-turned box is judged").dev;
+        assert_eq!(dev.gouge_cells, 0, "{kind:?}: a shallow mark is credited: worst {}", dev.max_gouge);
         assert_posts(&world, &format!("quarter-shallow-{kind:?}"));
     }
 }

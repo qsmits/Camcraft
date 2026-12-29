@@ -20,28 +20,14 @@ use crate::stock_sim::{Backend, Columns, Stock};
 fn well() -> Stock {
     let mut st = Stock::block(Backend::Column, 0.0, 0.0, 40.0, 40.0, 20.0, 0.5).expect("block");
     let paths: [&[(f64, f64)]; 3] = [
-        &[
-            (15.0, 15.0),
-            (25.0, 15.0),
-            (25.0, 25.0),
-            (15.0, 25.0),
-            (15.0, 15.0),
-            (25.0, 20.0),
-        ],
+        &[(15.0, 15.0), (25.0, 15.0), (25.0, 25.0), (15.0, 25.0), (15.0, 15.0), (25.0, 20.0)],
         &[(-3.0, 18.0), (10.0, 18.0)],
         &[(-3.0, 22.0), (10.0, 22.0)],
     ];
     for pts in paths {
         let feeds: Vec<Move> = pts
             .windows(2)
-            .map(|w| {
-                Move::new(
-                    MoveKind::Feed,
-                    Point3::new(w[0].0, w[0].1, 2.0),
-                    Point3::new(w[1].0, w[1].1, 2.0),
-                    Some(500.0),
-                )
-            })
+            .map(|w| Move::new(MoveKind::Feed, Point3::new(w[0].0, w[0].1, 2.0), Point3::new(w[1].0, w[1].1, 2.0), Some(500.0)))
             .collect();
         subtract_upright(&mut st, &feeds, 5.0, 0.0).expect("cut");
     }
@@ -107,39 +93,19 @@ fn a_rest_plunge_over_a_cleared_well_is_not_into_solid() {
     let st = well();
     let cols = st.columns().expect("columns");
     // The core over the well's middle stands over columns cut to Z2.
-    assert!(
-        !refused(Some(&cols), false, Point2::new(20.0, 20.0)),
-        "refused over the cleared well"
-    );
+    assert!(!refused(Some(&cols), false, Point2::new(20.0, 20.0)), "refused over the cleared well");
     // Riding the well's wall (y 30): the disc grazes the block standing to Z20.
-    assert!(
-        !refused(Some(&cols), false, Point2::new(20.0, 25.0)),
-        "refused riding the wall"
-    );
+    assert!(!refused(Some(&cols), false, Point2::new(20.0, 25.0)), "refused riding the wall");
     // A millimetre over it the rim is in the block: a face mill's inserts
     // may not plunge into metal, though its uncut core stands clear.
-    assert!(
-        refused(Some(&cols), true, Point2::new(20.0, 26.0)),
-        "plunged its rim into the block"
-    );
+    assert!(refused(Some(&cols), true, Point2::new(20.0, 26.0)), "plunged its rim into the block");
     // With no stock known the law is as it was: the level's top, solid.
-    assert!(
-        refused(None, true, Point2::new(20.0, 20.0)),
-        "no stock, yet not refused"
-    );
+    assert!(refused(None, true, Point2::new(20.0, 20.0)), "no stock, yet not refused");
     // In the slot every column on the lattice is cut and the core hangs
     // off the lattice: air where the lattice holds the whole stock, not
     // proved where it may hold only the footprint.
-    assert!(
-        refused(Some(&cols), false, Point2::new(2.0, 20.0)),
-        "plunged off a footprint lattice"
-    );
-    assert!(
-        !refused(Some(&cols), true, Point2::new(2.0, 20.0)),
-        "refused off the whole stock's lattice"
-    );
-    assert!(
-        !refused(Some(&cols), true, Point2::new(-10.0, 20.0)),
-        "refused wholly off the whole stock's lattice"
-    );
+    assert!(refused(Some(&cols), false, Point2::new(2.0, 20.0)), "plunged off a footprint lattice");
+    assert!(!refused(Some(&cols), true, Point2::new(2.0, 20.0)), "refused off the whole stock's lattice");
+    assert!(!refused(Some(&cols), true, Point2::new(-10.0, 20.0)), "refused wholly off the whole stock's lattice");
 }
+

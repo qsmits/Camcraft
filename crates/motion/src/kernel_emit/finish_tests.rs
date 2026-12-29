@@ -53,11 +53,7 @@ const RISE: f64 = 0.5;
 /// The three runs of a lap R20 about the origin from (20, 0) counter-clockwise, with a lead in R5 from the inside and a lead out R5 that rises by 0.5.
 pub(super) fn runs() -> [Vec<PlanePoint>; 3] {
     let o = p(20.0 - LEAD, 0.0);
-    [
-        circle(o, LEAD, -PI / 3.0, PI / 3.0, 0.0, 120),
-        circle(p(0.0, 0.0), 20.0, 0.0, TAU, 0.0, 720),
-        circle(o, LEAD, 0.0, PI / 6.0, RISE, 60),
-    ]
+    [circle(o, LEAD, -PI / 3.0, PI / 3.0, 0.0, 120), circle(p(0.0, 0.0), 20.0, 0.0, TAU, 0.0, 720), circle(o, LEAD, 0.0, PI / 6.0, RISE, 60)]
 }
 
 fn lap(a: Vec<PlanePoint>, b: Vec<PlanePoint>, c: Vec<PlanePoint>) -> FinishStep {
@@ -71,43 +67,16 @@ pub(super) fn plan_at(at: Point2, finish: FinishStep) -> Plan {
 
 /// An air entry that ends at `at` (a depth over the floor), then `finish`, then the exit.
 fn plan_from(at: PlanePoint, finish: FinishStep) -> Plan {
-    let square = Region::new(vec![
-        Loop::new(vec![
-            p(-50.0, -50.0),
-            p(50.0, -50.0),
-            p(50.0, 50.0),
-            p(-50.0, 50.0),
-        ])
-        .unwrap(),
-    ])
-    .unwrap();
+    let square = Region::new(vec![Loop::new(vec![p(-50.0, -50.0), p(50.0, -50.0), p(50.0, 50.0), p(-50.0, 50.0)]).unwrap()]).unwrap();
     let choice = EntryChoice::new(EntryKind::Air, 2.0, vec![]).unwrap();
     let tool = ToolShape::disc(4.0, 0.0, false, 20.0).unwrap();
-    let e = Entry::new(
-        EntryKind::Air,
-        vec![],
-        vec![at],
-        Proof::InAir(Area::new(square).unwrap()),
-        &choice,
-        tool,
-    )
-    .unwrap();
-    Plan::new(vec![
-        Step::Entry(e),
-        Step::Finish(finish),
-        Step::Exit(Exit::new(None, 10.0 - FLOOR, -FLOOR).unwrap()),
-    ])
-    .unwrap()
+    let e = Entry::new(EntryKind::Air, vec![], vec![at], Proof::InAir(Area::new(square).unwrap()), &choice, tool).unwrap();
+    Plan::new(vec![Step::Entry(e), Step::Finish(finish), Step::Exit(Exit::new(None, 10.0 - FLOOR, -FLOOR).unwrap())]).unwrap()
 }
 
 pub(super) fn emit(plan: &Plan) -> Result<Emitted, EmitRefusal> {
     let f = EmitFeeds::new(FEEDS.0, FEEDS.1, FEEDS.2).unwrap();
-    emit_plan(
-        plan,
-        WorkPlane::setup_xy(FLOOR).unwrap(),
-        EmitHeights::new(10.0, 0.0).unwrap(),
-        f,
-    )
+    emit_plan(plan, WorkPlane::setup_xy(FLOOR).unwrap(), EmitHeights::new(10.0, 0.0).unwrap(), f)
 }
 
 pub(super) fn start() -> Point2 {
@@ -129,35 +98,15 @@ fn standard() -> (Plan, FinishStep) {
 fn a_finish_lap_becomes_one_g2_g3_move_for_each_arc() {
     let (plan, f) = standard();
     let out = emit(&plan).unwrap();
-    assert_eq!(
-        (out.finishes, out.finish_moves.len(), out.entries, out.exits),
-        (1, 1, 1, 1)
-    );
+    assert_eq!((out.finishes, out.finish_moves.len(), out.entries, out.exits), (1, 1, 1, 1));
     let moves = &out.path.moves[out.finish_moves[0].clone()];
-    let arcs: Vec<FitArc> = [f.lead_in(), f.lap(), f.lead_out()]
-        .iter()
-        .flat_map(|r| r.parts().iter().filter_map(|x| x.arc()))
-        .collect();
-    assert!(
-        [f.lead_in(), f.lap(), f.lead_out()]
-            .iter()
-            .all(|r| r.parts().iter().all(|x| !x.is_line())),
-        "a round lap has no line part"
-    );
-    assert!(
-        arcs.len() >= 4,
-        "a lead in, a lap of two or three arcs, a lead out: {}",
-        arcs.len()
-    );
+    let arcs: Vec<FitArc> = [f.lead_in(), f.lap(), f.lead_out()].iter().flat_map(|r| r.parts().iter().filter_map(|x| x.arc())).collect();
+    assert!([f.lead_in(), f.lap(), f.lead_out()].iter().all(|r| r.parts().iter().all(|x| !x.is_line())), "a round lap has no line part");
+    assert!(arcs.len() >= 4, "a lead in, a lap of two or three arcs, a lead out: {}", arcs.len());
     assert_eq!(moves.len(), arcs.len(), "one move for each arc");
     for (m, a) in moves.iter().zip(&arcs) {
-        let arc = m
-            .arc
-            .unwrap_or_else(|| panic!("a line move among the finish arcs: {m:?}"));
-        assert_eq!(
-            (m.kind, m.feed, arc.ccw),
-            (MoveKind::Feed, Some(FEEDS.0), a.sweep() > 0.0)
-        );
+        let arc = m.arc.unwrap_or_else(|| panic!("a line move among the finish arcs: {m:?}"));
+        assert_eq!((m.kind, m.feed, arc.ccw), (MoveKind::Feed, Some(FEEDS.0), a.sweep() > 0.0));
         let mut worst = 0.0f64;
         for k in 0..=1000 {
             let t = f64::from(k) / 1000.0;
@@ -165,33 +114,15 @@ fn a_finish_lap_becomes_one_g2_g3_move_for_each_arc() {
             let (at, d) = a.point(t);
             worst = worst.max((q.x - at.x).hypot(q.y - at.y).hypot(q.z - (d + FLOOR)));
         }
-        assert!(
-            worst <= ENTRY_FIT_TOL,
-            "an arc move {worst} off its kernel arc"
-        );
+        assert!(worst <= ENTRY_FIT_TOL, "an arc move {worst} off its kernel arc");
     }
     let last = moves.last().unwrap().to;
-    assert!(
-        (last.z - (FLOOR + RISE)).abs() < 1e-9,
-        "the lead out rises by its lift: {last:?}"
-    );
-    assert!(
-        moves[0].from.x == start().x && (moves[0].from.y - start().y).abs() < 1e-9,
-        "the lap starts at the lead in start"
-    );
+    assert!((last.z - (FLOOR + RISE)).abs() < 1e-9, "the lead out rises by its lift: {last:?}");
+    assert!(moves[0].from.x == start().x && (moves[0].from.y - start().y).abs() < 1e-9, "the lap starts at the lead in start");
     for w in moves.windows(2) {
-        assert!(
-            (w[0].to.x - w[1].from.x)
-                .hypot(w[0].to.y - w[1].from.y)
-                .hypot(w[0].to.z - w[1].from.z)
-                < 1e-6,
-            "moves are joined"
-        );
+        assert!((w[0].to.x - w[1].from.x).hypot(w[0].to.y - w[1].from.y).hypot(w[0].to.z - w[1].from.z) < 1e-6, "moves are joined");
     }
-    assert!(
-        out.path.moves.last().unwrap().to.z >= 10.0 - 1e-9,
-        "the exit ends clear"
-    );
+    assert!(out.path.moves.last().unwrap().to.z >= 10.0 - 1e-9, "the exit ends clear");
 }
 
 /// Law (refusal `FINISH_ARC_FIT`): a lap whose proved points are coarse
@@ -200,12 +131,7 @@ fn a_finish_lap_becomes_one_g2_g3_move_for_each_arc() {
 #[test]
 fn a_finish_lap_proved_as_coarse_chords_is_refused_by_name() {
     let [a, b, c] = runs();
-    let coarse: Vec<PlanePoint> = b
-        .iter()
-        .step_by(20)
-        .copied()
-        .chain(b.last().copied())
-        .collect();
+    let coarse: Vec<PlanePoint> = b.iter().step_by(20).copied().chain(b.last().copied()).collect();
     let arcs = fit(&b);
     let f = FinishStep::new(run(a), FinishRun::new(coarse, arcs).unwrap(), run(c)).unwrap();
     let r = emit(&plan_at(start(), f)).map(|_| ()).unwrap_err();
@@ -224,18 +150,10 @@ fn a_lead_off_its_arcs_is_refused_by_name() {
         let q = bad[k];
         bad[k] = PlanePoint::new(p(q.at().x + 0.01, q.at().y), q.depth()).unwrap();
         let arcs = if which == 0 { fit(&a) } else { fit(&c) };
-        let (x, z) = if which == 0 {
-            (FinishRun::new(x, arcs).unwrap(), run(c.clone()))
-        } else {
-            (run(a.clone()), FinishRun::new(z, arcs).unwrap())
-        };
+        let (x, z) = if which == 0 { (FinishRun::new(x, arcs).unwrap(), run(c.clone())) } else { (run(a.clone()), FinishRun::new(z, arcs).unwrap()) };
         let f = FinishStep::new(x, run(b.clone()), z).unwrap();
         let r = emit(&plan_at(start(), f)).map(|_| ()).unwrap_err();
-        assert_eq!(
-            (r.reason(), r.step()),
-            (FINISH_ARC_FIT, Some(1)),
-            "lead {which}"
-        );
+        assert_eq!((r.reason(), r.step()), (FINISH_ARC_FIT, Some(1)), "lead {which}");
     }
 }
 
@@ -256,9 +174,7 @@ fn a_finish_arc_the_path_would_write_as_a_line_is_refused_by_name() {
 #[test]
 fn a_finish_lap_off_the_tool_is_refused_by_name() {
     let (_, f) = standard();
-    let r = emit(&plan_at(p(start().x + 0.1, start().y), f))
-        .map(|_| ())
-        .unwrap_err();
+    let r = emit(&plan_at(p(start().x + 0.1, start().y), f)).map(|_| ()).unwrap_err();
     assert_eq!((r.reason(), r.step()), (STEP_OFF_TOOL, Some(1)));
 }
 
@@ -269,19 +185,14 @@ fn a_finish_lap_in_a_tilted_plane_is_refused_by_name() {
     let (plan, _) = standard();
     let f = EmitFeeds::new(FEEDS.0, FEEDS.1, FEEDS.2).unwrap();
     let tilted = WorkPlane::planar([0.0, 0.0, FLOOR], [0.0, 0.6, 0.8], [1.0, 0.0, 0.0]).unwrap();
-    let r = emit_plan(&plan, tilted, EmitHeights::new(10.0, 0.0).unwrap(), f)
-        .map(|_| ())
-        .unwrap_err();
+    let r = emit_plan(&plan, tilted, EmitHeights::new(10.0, 0.0).unwrap(), f).map(|_| ()).unwrap_err();
     assert_eq!(r.reason(), NOT_SETUP_XY);
 }
 
 /// The points of a line from `a` to `b`, one every 0.5 mm, at depth 0.
 fn line(a: Point2, b: Point2) -> Vec<PlanePoint> {
     let n = ((b.x - a.x).hypot(b.y - a.y) / 0.5).ceil().max(1.0) as usize;
-    (0..=n)
-        .map(|k| k as f64 / n as f64)
-        .map(|t| PlanePoint::flat(p(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)).unwrap())
-        .collect()
+    (0..=n).map(|k| k as f64 / n as f64).map(|t| PlanePoint::flat(p(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)).unwrap()).collect()
 }
 
 /// #7800: a stadium lap from (20, 0) counter-clockwise: straight walls at
@@ -313,41 +224,19 @@ fn a_finish_lap_with_straight_walls_becomes_one_g1_move_for_each_line_part() {
     let [a, _, c] = runs();
     let pts = stadium();
     let parts = lap_parts(&pts);
-    assert!(
-        parts.iter().filter(|x| x.is_line()).count() >= 3 && parts.iter().any(|x| !x.is_line()),
-        "{parts:?}"
-    );
-    let f = FinishStep::new(
-        run(a),
-        FinishRun::with_parts(pts, parts.clone()).unwrap(),
-        run(c),
-    )
-    .unwrap();
+    assert!(parts.iter().filter(|x| x.is_line()).count() >= 3 && parts.iter().any(|x| !x.is_line()), "{parts:?}");
+    let f = FinishStep::new(run(a), FinishRun::with_parts(pts, parts.clone()).unwrap(), run(c)).unwrap();
     let out = emit(&plan_at(start(), f.clone())).unwrap();
     let moves = &out.path.moves[out.finish_moves[0].clone()];
     let n_in = f.lead_in().parts().len();
     let lap = &moves[n_in..n_in + parts.len()];
     for (m, part) in lap.iter().zip(&parts) {
         assert_eq!((m.kind, m.feed), (MoveKind::Feed, Some(FEEDS.0)), "{m:?}");
-        assert!(
-            (m.from.z - FLOOR).abs() < 1e-9 && (m.to.z - FLOOR).abs() < 1e-9,
-            "on the floor: {m:?}"
-        );
-        assert!(
-            (m.to.x - part.to().x).hypot(m.to.y - part.to().y) < 1e-9,
-            "ends where its part ends: {m:?}"
-        );
-        assert_eq!(
-            m.arc.is_none(),
-            part.is_line(),
-            "a line part is a G1 move, an arc part a G2/G3 move: {m:?}"
-        );
+        assert!((m.from.z - FLOOR).abs() < 1e-9 && (m.to.z - FLOOR).abs() < 1e-9, "on the floor: {m:?}");
+        assert!((m.to.x - part.to().x).hypot(m.to.y - part.to().y) < 1e-9, "ends where its part ends: {m:?}");
+        assert_eq!(m.arc.is_none(), part.is_line(), "a line part is a G1 move, an arc part a G2/G3 move: {m:?}");
     }
-    assert_eq!(
-        moves.len(),
-        n_in + parts.len() + f.lead_out().parts().len(),
-        "one move for each part"
-    );
+    assert_eq!(moves.len(), n_in + parts.len() + f.lead_out().parts().len(), "one move for each part");
 }
 
 /// Law (refusal `FINISH_LINE_FIT`): a proved point 0.006 off its line part
@@ -373,14 +262,8 @@ fn a_part_that_ends_on_no_proved_point_is_refused_by_name() {
     let mut pts = stadium();
     let parts = lap_parts(&pts);
     let end = parts.iter().find(|x| x.is_line()).map(FitPart::to).unwrap();
-    let k = pts
-        .iter()
-        .position(|q| (q.at().x - end.x).hypot(q.at().y - end.y) < 1e-12)
-        .unwrap();
-    assert!(
-        k > 0 && k + 1 < pts.len(),
-        "a line part that ends inside the lap"
-    );
+    let k = pts.iter().position(|q| (q.at().x - end.x).hypot(q.at().y - end.y) < 1e-12).unwrap();
+    assert!(k > 0 && k + 1 < pts.len(), "a line part that ends inside the lap");
     pts.remove(k);
     let f = FinishStep::new(run(a), FinishRun::with_parts(pts, parts).unwrap(), run(c)).unwrap();
     let r = emit(&plan_at(start(), f)).map(|_| ()).unwrap_err();
@@ -402,14 +285,9 @@ fn an_arc_part_off_its_proved_points_among_lines_is_refused_by_name() {
     let mut pts = stadium();
     let parts = lap_parts(&pts);
     // The top of the first half circle, (0, 30), moved in towards (0, 10).
-    let k = pts
-        .iter()
-        .position(|q| q.at().x.abs() < 1e-9 && (q.at().y - 30.0).abs() < 1e-9)
-        .unwrap();
+    let k = pts.iter().position(|q| q.at().x.abs() < 1e-9 && (q.at().y - 30.0).abs() < 1e-9).unwrap();
     pts[k] = PlanePoint::new(p(0.0, 29.99), pts[k].depth()).unwrap();
-    let r = emit(&plan_at(start(), changed_lap(pts, parts)))
-        .map(|_| ())
-        .unwrap_err();
+    let r = emit(&plan_at(start(), changed_lap(pts, parts))).map(|_| ()).unwrap_err();
     assert_eq!((r.reason(), r.step()), (FINISH_ARC_FIT, Some(1)));
 }
 
@@ -420,23 +298,11 @@ fn an_arc_part_off_its_proved_points_among_lines_is_refused_by_name() {
 fn an_arc_part_that_ends_on_no_proved_point_is_refused_by_name() {
     let mut pts = stadium();
     let parts = lap_parts(&pts);
-    let end = parts
-        .iter()
-        .find(|x| !x.is_line())
-        .map(FitPart::to)
-        .unwrap();
-    let k = pts
-        .iter()
-        .position(|q| (q.at().x - end.x).hypot(q.at().y - end.y) < 1e-12)
-        .unwrap();
-    assert!(
-        k > 0 && k + 1 < pts.len(),
-        "an arc part that ends inside the lap"
-    );
+    let end = parts.iter().find(|x| !x.is_line()).map(FitPart::to).unwrap();
+    let k = pts.iter().position(|q| (q.at().x - end.x).hypot(q.at().y - end.y) < 1e-12).unwrap();
+    assert!(k > 0 && k + 1 < pts.len(), "an arc part that ends inside the lap");
     pts.remove(k);
-    let r = emit(&plan_at(start(), changed_lap(pts, parts)))
-        .map(|_| ())
-        .unwrap_err();
+    let r = emit(&plan_at(start(), changed_lap(pts, parts))).map(|_| ()).unwrap_err();
     assert_eq!((r.reason(), r.step()), (FINISH_ARC_FIT, Some(1)));
 }
 
@@ -447,9 +313,7 @@ fn proved_points_after_the_last_part_are_refused_by_name() {
     let mut pts = stadium();
     let parts = lap_parts(&pts);
     pts.extend([p(23.0, 0.0), p(20.0, 0.0)].map(|q| PlanePoint::flat(q).unwrap()));
-    let r = emit(&plan_at(start(), changed_lap(pts, parts)))
-        .map(|_| ())
-        .unwrap_err();
+    let r = emit(&plan_at(start(), changed_lap(pts, parts))).map(|_| ()).unwrap_err();
     assert_eq!((r.reason(), r.step()), (FINISH_LINE_FIT, Some(1)));
 }
 
@@ -459,43 +323,22 @@ fn proved_points_after_the_last_part_are_refused_by_name() {
 #[test]
 fn the_line_moves_of_a_lap_over_the_floor_are_at_its_depth() {
     const UP: f64 = 0.3;
-    let up = |v: Vec<PlanePoint>| {
-        v.into_iter()
-            .map(|q| PlanePoint::new(q.at(), q.depth() + UP).unwrap())
-            .collect::<Vec<_>>()
-    };
+    let up = |v: Vec<PlanePoint>| v.into_iter().map(|q| PlanePoint::new(q.at(), q.depth() + UP).unwrap()).collect::<Vec<_>>();
     let [a, _, c] = runs();
     let pts = up(stadium());
     let parts = lap_parts(&pts);
-    let f = FinishStep::new(
-        run(up(a)),
-        FinishRun::with_parts(pts, parts).unwrap(),
-        run(up(c)),
-    )
-    .unwrap();
+    let f = FinishStep::new(run(up(a)), FinishRun::with_parts(pts, parts).unwrap(), run(up(c))).unwrap();
     let n_in = f.lead_in().parts().len();
     let n_lap = f.lap().parts().len();
     let out = emit(&plan_from(PlanePoint::new(start(), UP).unwrap(), f)).unwrap();
     let moves = &out.path.moves[out.finish_moves[0].clone()];
     let lap = &moves[n_in..n_in + n_lap];
-    assert!(
-        lap.iter().filter(|m| m.arc.is_none()).count() >= 3 && lap.iter().any(|m| m.arc.is_some()),
-        "the lines of the walls and the arcs of the ends: {lap:?}"
-    );
+    assert!(lap.iter().filter(|m| m.arc.is_none()).count() >= 3 && lap.iter().any(|m| m.arc.is_some()), "the lines of the walls and the arcs of the ends: {lap:?}");
     for m in lap {
-        assert!(
-            (m.from.z - (FLOOR + UP)).abs() < 1e-9 && (m.to.z - (FLOOR + UP)).abs() < 1e-9,
-            "a line or an arc at the depth of its run: {m:?}"
-        );
+        assert!((m.from.z - (FLOOR + UP)).abs() < 1e-9 && (m.to.z - (FLOOR + UP)).abs() < 1e-9, "a line or an arc at the depth of its run: {m:?}");
     }
     for w in moves.windows(2) {
-        assert!(
-            (w[0].to.x - w[1].from.x)
-                .hypot(w[0].to.y - w[1].from.y)
-                .hypot(w[0].to.z - w[1].from.z)
-                < 1e-6,
-            "moves are joined: {w:?}"
-        );
+        assert!((w[0].to.x - w[1].from.x).hypot(w[0].to.y - w[1].from.y).hypot(w[0].to.z - w[1].from.z) < 1e-6, "moves are joined: {w:?}");
     }
 }
 
@@ -512,15 +355,8 @@ fn a_line_part_within_the_fit_tolerance_of_its_points_is_written() {
     let n_in = f.lead_in().parts().len();
     let out = emit(&plan_at(start(), f)).unwrap();
     let moves = &out.path.moves[out.finish_moves[0].clone()];
-    let lines = moves[n_in..n_in + parts.len()]
-        .iter()
-        .filter(|m| m.arc.is_none())
-        .count();
-    assert_eq!(
-        lines,
-        parts.iter().filter(|x| x.is_line()).count(),
-        "one G1 move for each line part"
-    );
+    let lines = moves[n_in..n_in + parts.len()].iter().filter(|m| m.arc.is_none()).count();
+    assert_eq!(lines, parts.iter().filter(|x| x.is_line()).count(), "one G1 move for each line part");
 }
 
 /// #7800: a lap from (20, 0) counter-clockwise that ends on an arc: a
@@ -542,17 +378,9 @@ fn pill() -> Vec<PlanePoint> {
 fn proved_points_after_a_last_arc_part_are_refused_by_its_name() {
     let mut pts = pill();
     let parts = lap_parts(&pts);
-    assert!(
-        parts.iter().any(FitPart::is_line) && parts.last().is_some_and(|x| !x.is_line()),
-        "a lap with lines that ends on an arc: {parts:?}"
-    );
-    assert!(
-        emit(&plan_at(start(), changed_lap(pts.clone(), parts.clone()))).is_ok(),
-        "the lap as fitted is written"
-    );
+    assert!(parts.iter().any(FitPart::is_line) && parts.last().is_some_and(|x| !x.is_line()), "a lap with lines that ends on an arc: {parts:?}");
+    assert!(emit(&plan_at(start(), changed_lap(pts.clone(), parts.clone()))).is_ok(), "the lap as fitted is written");
     pts.extend([p(23.0, 0.0), p(20.0, 0.0)].map(|q| PlanePoint::flat(q).unwrap()));
-    let r = emit(&plan_at(start(), changed_lap(pts, parts)))
-        .map(|_| ())
-        .unwrap_err();
+    let r = emit(&plan_at(start(), changed_lap(pts, parts))).map(|_| ()).unwrap_err();
     assert_eq!((r.reason(), r.step()), (FINISH_ARC_FIT, Some(1)));
 }

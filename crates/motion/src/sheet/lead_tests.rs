@@ -4,40 +4,21 @@
 //!
 //! Provenance: our own tests over our own fixtures.
 
-use super::lead::{LEAD_TRIES, LeadAsk, LeadStyle, clear, lead};
+use super::lead::{clear, lead, LeadAsk, LeadStyle, LEAD_TRIES};
 use crate::geo2d::{Loop, Point2, Region};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ])
-    .unwrap()
+    Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
 }
 
 /// A 10 mm lead-out from the origin; the cut runs along +Y, the waste is on +X.
 fn ask(style: LeadStyle) -> LeadAsk {
-    LeadAsk {
-        s: Point2::new(0.0, 0.0),
-        t: Point2::new(0.0, 1.0),
-        n: Point2::new(1.0, 0.0),
-        len: 10.0,
-        style,
-        entry: false,
-    }
+    LeadAsk { s: Point2::new(0.0, 0.0), t: Point2::new(0.0, 1.0), n: Point2::new(1.0, 0.0), len: 10.0, style, entry: false }
 }
 
 fn run(style: LeadStyle, forbidden: &Region) -> (Option<(Point2, usize)>, Vec<String>) {
     let mut notes = Vec::new();
-    let got = lead(
-        ask(style),
-        Some(forbidden),
-        LEAD_TRIES,
-        &mut notes,
-        ("waterjet", "contour C0"),
-    );
+    let got = lead(ask(style), Some(forbidden), LEAD_TRIES, &mut notes, ("waterjet", "contour C0"));
     (got.map(|(far, pieces)| (far, pieces.len())), notes)
 }
 
@@ -47,10 +28,7 @@ fn a_straight_lead_over_a_thin_neighbour_between_its_samples_is_refused() {
     // tries. Eight samples for each try would miss it.
     let thin = Region::new(vec![rect(0.63, -0.5, 0.77, 0.5)]).unwrap();
     let (got, notes) = run(LeadStyle::Perpendicular, &thin);
-    assert_eq!(
-        got, None,
-        "the lead must not pass over the strip; notes: {notes:?}"
-    );
+    assert_eq!(got, None, "the lead must not pass over the strip; notes: {notes:?}");
 }
 
 #[test]
@@ -75,20 +53,14 @@ fn an_arc_lead_over_a_thin_neighbour_between_its_samples_is_shortened_by_name() 
     let thin = Region::new(vec![rect(mx - 0.02, my - 0.02, mx + 0.02, my + 0.02)]).unwrap();
     let (got, notes) = run(LeadStyle::Arc, &thin);
     assert!(got.is_some(), "a shorter arc has room: {notes:?}");
-    assert!(
-        notes.iter().any(|n| n.contains("shortened")),
-        "the long arc must be refused first: {notes:?}"
-    );
+    assert!(notes.iter().any(|n| n.contains("shortened")), "the long arc must be refused first: {notes:?}");
 }
 
 #[test]
 fn clear_tests_a_polyline_chord_by_chord() {
     let thin = Region::new(vec![rect(0.63, -0.5, 0.77, 0.5)]).unwrap();
     let across = [Point2::new(0.0, 0.0), Point2::new(1.25, 0.0)];
-    assert!(
-        !clear(Some(&thin), &across),
-        "a chord across the strip is not clear"
-    );
+    assert!(!clear(Some(&thin), &across), "a chord across the strip is not clear");
     let beside = [Point2::new(0.0, 1.0), Point2::new(1.25, 1.0)];
     assert!(clear(Some(&thin), &beside));
     assert!(clear(None, &across));
@@ -104,30 +76,15 @@ fn a_long_arc_lead_is_tested_within_the_fit_tolerance() {
     let (x, y) = (r + (r - 0.006) * t.cos(), (r - 0.006) * t.sin());
     let thin = Region::new(vec![rect(x - 0.008, y - 0.008, x + 0.008, y + 0.008)]).unwrap();
     let mut notes = Vec::new();
-    let long = LeadAsk {
-        len: 40.0,
-        ..ask(LeadStyle::Arc)
-    };
-    let got = lead(
-        long,
-        Some(&thin),
-        LEAD_TRIES,
-        &mut notes,
-        ("waterjet", "contour C0"),
-    );
+    let long = LeadAsk { len: 40.0, ..ask(LeadStyle::Arc) };
+    let got = lead(long, Some(&thin), LEAD_TRIES, &mut notes, ("waterjet", "contour C0"));
     assert!(got.is_some(), "a shorter arc has room: {notes:?}");
-    assert!(
-        notes.iter().any(|n| n.contains("shortened")),
-        "the long arc must be refused first: {notes:?}"
-    );
+    assert!(notes.iter().any(|n| n.contains("shortened")), "the long arc must be refused first: {notes:?}");
 }
 
 #[test]
 fn a_non_finite_point_is_never_clear_with_no_neighbour() {
-    assert!(!clear(
-        None,
-        &[Point2::new(0.0, 0.0), Point2::new(f64::INFINITY, 0.0)]
-    ));
+    assert!(!clear(None, &[Point2::new(0.0, 0.0), Point2::new(f64::INFINITY, 0.0)]));
     assert!(!clear(None, &[Point2::new(f64::NAN, 0.0)]));
 }
 
@@ -135,24 +92,10 @@ fn a_non_finite_point_is_never_clear_with_no_neighbour() {
 /// square to the cut; an angle of 90 degrees or more leans away and stands.
 #[test]
 fn beside_a_tab_a_style_under_90_degrees_is_laid_square_and_90_or_more_stands() {
-    for leaning in [
-        LeadStyle::Arc,
-        LeadStyle::Tangent,
-        LeadStyle::Perpendicular,
-        LeadStyle::Angled(60.0),
-        LeadStyle::Angled(89.9),
-    ] {
-        assert_eq!(
-            leaning.beside_tab(),
-            LeadStyle::Perpendicular,
-            "{leaning:?}"
-        );
+    for leaning in [LeadStyle::Arc, LeadStyle::Tangent, LeadStyle::Perpendicular, LeadStyle::Angled(60.0), LeadStyle::Angled(89.9)] {
+        assert_eq!(leaning.beside_tab(), LeadStyle::Perpendicular, "{leaning:?}");
     }
-    for away in [
-        LeadStyle::Angled(90.0),
-        LeadStyle::Angled(120.0),
-        LeadStyle::Angled(179.0),
-    ] {
+    for away in [LeadStyle::Angled(90.0), LeadStyle::Angled(120.0), LeadStyle::Angled(179.0)] {
         assert_eq!(away.beside_tab(), away, "{away:?}");
     }
 }

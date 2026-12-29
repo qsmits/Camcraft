@@ -27,17 +27,11 @@ pub fn refusal(op: &WireContourOp) -> Option<String> {
         return None;
     }
     let with = if op.side.is_open_side() {
-        format!(
-            "an open run ({} of travel) - the offset engages on a closed profile's lead-in from its start hole",
-            op.side.word()
-        )
+        format!("an open run ({} of travel) - the offset engages on a closed profile's lead-in from its start hole", op.side.word())
     } else if op.four_axis.is_some() {
         "a 4-axis cut - the offset is programmed on one vertical profile".to_owned()
     } else if op.taper_deg != 0.0 {
-        format!(
-            "a {:.3} degree taper - the offset is programmed on a vertical cut only",
-            op.taper_deg
-        )
+        format!("a {:.3} degree taper - the offset is programmed on a vertical cut only", op.taper_deg)
     } else if op.burnout.is_some() {
         "a no-core burnout - the burnout's rings have no lead-in from the start hole".to_owned()
     } else if op.tabs.is_some() {
@@ -63,11 +57,7 @@ pub fn refusal(op: &WireContourOp) -> Option<String> {
 /// # Errors
 /// [`refusal`]'s refusals, and the span builder's (a lead shorter than
 /// the offset, a pass that does not return to the start hole, ...).
-pub(super) fn apply(
-    op: &WireContourOp,
-    cond: &WireCondition,
-    path: &mut Toolpath,
-) -> Result<(), GenError> {
+pub(super) fn apply(op: &WireContourOp, cond: &WireCondition, path: &mut Toolpath) -> Result<(), GenError> {
     if !op.compensation.in_control() {
         return Ok(());
     }
@@ -77,12 +67,7 @@ pub(super) fn apply(
     let mut radii = vec![cond.wire_diameter * 0.5 + cond.gap];
     radii.extend(cond.skims.iter().map(|s| s.wire_diameter * 0.5 + s.gap));
     wire_comp_spans(path, op.side, op.compensation, &radii)?;
-    let registers = radii
-        .iter()
-        .enumerate()
-        .map(|(i, k)| format!("pass {} {k:.4} mm", i + 1))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let registers = radii.iter().enumerate().map(|(i, k)| format!("pass {} {k:.4} mm", i + 1)).collect::<Vec<_>>().join(", ");
     path.notes.push(match op.compensation {
         Compensation::Wear => format!(
             "wire EDM: wear compensation - each pass posts the wire-centre path under G41 / G42; the register holds only the wear delta (the stream states each pass's kerf offset: {registers})"

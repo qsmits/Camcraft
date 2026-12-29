@@ -2,9 +2,7 @@
 //! Provenance: circular and linear interpolation G2/G3/G1 of RS-274 / ISO 6983 (an arc in XY with Z linear in the sweep); our own decisions `docs/decisions/7613-plan-finish-step.md` and `docs/decisions/7800-v2-finish-line-parts.md`.
 
 use super::super::entry_arcs::{self, ArcSpec, ENTRY_FIT_TOL};
-use super::super::{
-    ENTRY_ARC_CHORD, EmitRefusal, FINISH_ARC_CHORD, FINISH_ARC_FIT, FINISH_LINE_FIT, STEP_OFF_TOOL,
-};
+use super::super::{ENTRY_ARC_CHORD, EmitRefusal, FINISH_ARC_CHORD, FINISH_ARC_FIT, FINISH_LINE_FIT, STEP_OFF_TOOL};
 use super::{Frame, Pen};
 use crate::cl::{MoveKind, PathBuilder};
 use crate::geo2d::Point2;
@@ -15,22 +13,14 @@ use camcraft_pathkernel::plan::{FinishRun, FinishStep};
 /// The finish refusal of an entry-arc check failure: the fit bound or the
 /// straight move, each by its own name.
 fn finish_reason(r: &'static str) -> EmitRefusal {
-    EmitRefusal::new(if r == ENTRY_ARC_CHORD {
-        FINISH_ARC_CHORD
-    } else {
-        FINISH_ARC_FIT
-    })
+    EmitRefusal::new(if r == ENTRY_ARC_CHORD { FINISH_ARC_CHORD } else { FINISH_ARC_FIT })
 }
 
 /// The distance in the plane from `q` to the segment `a`-`b`.
 fn to_segment(q: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
 }
 
@@ -45,54 +35,28 @@ fn to_segment(q: Point2, a: Point2, b: Point2) -> f64 {
 fn run_fits(run: &FinishRun) -> Result<(), EmitRefusal> {
     let chords: Vec<(Point2, f64)> = run.pts().iter().map(|p| (p.at(), p.depth())).collect();
     if run.parts().iter().all(|p| !p.is_line()) {
-        let specs: Vec<ArcSpec> = run
-            .parts()
-            .iter()
-            .filter_map(FitPart::arc)
-            .map(|a| ArcSpec::of_fit(&a, 0.0))
-            .collect();
+        let specs: Vec<ArcSpec> = run.parts().iter().filter_map(FitPart::arc).map(|a| ArcSpec::of_fit(&a, 0.0)).collect();
         return entry_arcs::polyline_fits(&specs, &chords).map_err(finish_reason);
     }
     let mut i = 0_usize;
     for part in run.parts() {
         let end = part.to();
-        let off_fit = EmitRefusal::new(if part.is_line() {
-            FINISH_LINE_FIT
-        } else {
-            FINISH_ARC_FIT
-        });
-        let j = (i + 1..chords.len())
-            .find(|&j| (chords[j].0.x - end.x).hypot(chords[j].0.y - end.y) <= KERNEL_TOL)
-            .ok_or(off_fit)?;
+        let off_fit = EmitRefusal::new(if part.is_line() { FINISH_LINE_FIT } else { FINISH_ARC_FIT });
+        let j = (i + 1..chords.len()).find(|&j| (chords[j].0.x - end.x).hypot(chords[j].0.y - end.y) <= KERNEL_TOL).ok_or(off_fit)?;
         let span = chords.get(i..=j).ok_or(off_fit)?;
         match *part {
-            FitPart::Arc(a) => entry_arcs::polyline_fits(&[ArcSpec::of_fit(&a, 0.0)], span)
-                .map_err(finish_reason)?,
+            FitPart::Arc(a) => entry_arcs::polyline_fits(&[ArcSpec::of_fit(&a, 0.0)], span).map_err(finish_reason)?,
             FitPart::Line(a, b) => {
                 let off = |q: &(Point2, f64)| to_segment(q.0, a, b);
-                if span
-                    .iter()
-                    .map(off)
-                    .any(|d| !d.is_finite() || d > ENTRY_FIT_TOL)
-                {
+                if span.iter().map(off).any(|d| !d.is_finite() || d > ENTRY_FIT_TOL) {
                     return Err(EmitRefusal::new(FINISH_LINE_FIT));
                 }
             }
         }
         i = j;
     }
-    let last = run.parts().last().map_or(FINISH_LINE_FIT, |p| {
-        if p.is_line() {
-            FINISH_LINE_FIT
-        } else {
-            FINISH_ARC_FIT
-        }
-    });
-    if i + 1 == chords.len() {
-        Ok(())
-    } else {
-        Err(EmitRefusal::new(last))
-    }
+    let last = run.parts().last().map_or(FINISH_LINE_FIT, |p| if p.is_line() { FINISH_LINE_FIT } else { FINISH_ARC_FIT });
+    if i + 1 == chords.len() { Ok(()) } else { Err(EmitRefusal::new(last)) }
 }
 
 /// Each point and each part end of `run` at its true place (#4559).
@@ -140,11 +104,8 @@ impl Pen {
             for part in run.parts() {
                 let b = self.b.as_mut().ok_or(EmitRefusal::new(STEP_OFF_TOOL))?;
                 match *part {
-                    FitPart::Arc(a) => entry_arcs::push(b, &ArcSpec::of_fit(&a, frame.z0), rate)
-                        .map_err(finish_reason)?,
-                    FitPart::Line(_, to) => {
-                        b.push(MoveKind::Feed, frame.place(to, flat)?, Some(rate))
-                    }
+                    FitPart::Arc(a) => entry_arcs::push(b, &ArcSpec::of_fit(&a, frame.z0), rate).map_err(finish_reason)?,
+                    FitPart::Line(_, to) => b.push(MoveKind::Feed, frame.place(to, flat)?, Some(rate)),
                 }
             }
         }

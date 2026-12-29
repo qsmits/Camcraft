@@ -90,14 +90,10 @@ impl ImportDwg {
             opts.name = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned);
         }
         let inner = ImportDxf::new(world, setup, &out_dxf, &opts)?;
-        let parts: Vec<String> = [
-            conv_warn,
-            skipped_text(inner.data().summary()),
-            inner.warning().map(str::to_owned),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let parts: Vec<String> = [conv_warn, skipped_text(inner.data().summary()), inner.warning().map(str::to_owned)]
+            .into_iter()
+            .flatten()
+            .collect();
         let warning = (!parts.is_empty()).then(|| parts.join("; "));
         Ok(Self { inner, warning })
     }
@@ -130,15 +126,8 @@ fn skipped_text(summary: &drawing::ImportSummary) -> Option<String> {
     if total == 0 {
         return None;
     }
-    let kinds: Vec<String> = summary
-        .skipped
-        .iter()
-        .map(|(kind, n)| format!("{kind} x{n}"))
-        .collect();
-    Some(format!(
-        "skipped {total} unsupported entities ({})",
-        kinds.join(", ")
-    ))
+    let kinds: Vec<String> = summary.skipped.iter().map(|(kind, n)| format!("{kind} x{n}")).collect();
+    Some(format!("skipped {total} unsupported entities ({})", kinds.join(", ")))
 }
 
 fn run_converter(
@@ -248,8 +237,7 @@ impl TempDir {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let path =
-            std::env::temp_dir().join(format!("camcraft-dwg-{}-{nanos}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("camcraft-dwg-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&path)
             .map_err(|e| CommandError::Dxf(format!("cannot create temp dir: {e}")))?;
         Ok(Self { path })

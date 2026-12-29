@@ -48,9 +48,7 @@ pub fn run(args: &[String]) -> i32 {
     };
     if args.iter().any(|a| a == "--headless") {
         if pick != gpu::GpuPick::Auto || want.is_some() {
-            diag_info!(
-                "gpu: --headless pins the fallback adapter for determinism; backend and adapter picks ignored"
-            );
+            diag_info!("gpu: --headless pins the fallback adapter for determinism; backend and adapter picks ignored");
         }
         // #2648: a file named on a headless start opens there too, or is
         // refused by name (rc 2) - never ignored.
@@ -64,15 +62,7 @@ pub fn run(args: &[String]) -> i32 {
     } else {
         // #2462: the file named on the command line opens in the window;
         // #3609: read-only with `--read-only`.
-        run_windowed(
-            pick,
-            want,
-            mcp_port,
-            mcp_idle,
-            &crate::cli_options::files(args),
-            crate::cli_options::start_mode(args),
-            crate::cli_options::read_only(args),
-        )
+        run_windowed(pick, want, mcp_port, mcp_idle, &crate::cli_options::files(args), crate::cli_options::start_mode(args), crate::cli_options::read_only(args))
     }
 }
 
@@ -99,15 +89,7 @@ fn run_headless(_open: Option<crate::state::CommandKind>) -> i32 {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn run_windowed(
-    pick: gpu::GpuPick,
-    want: Option<String>,
-    mcp_port: Option<u16>,
-    mcp_idle: std::time::Duration,
-    files: &[String],
-    start: crate::cli_options::StartMode,
-    read_only: bool,
-) -> i32 {
+fn run_windowed(pick: gpu::GpuPick, want: Option<String>, mcp_port: Option<u16>, mcp_idle: std::time::Duration, files: &[String], start: crate::cli_options::StartMode, read_only: bool) -> i32 {
     shell_window::run_windowed(pick, want, mcp_port, mcp_idle, files, start, read_only)
 }
 
@@ -115,19 +97,12 @@ fn run_windowed(
 /// web runner still owed on that issue - so the windowed entry refuses by
 /// name instead of pretending.
 #[cfg(target_arch = "wasm32")]
-fn run_windowed(
-    _pick: gpu::GpuPick,
-    _want: Option<String>,
-    _mcp_port: Option<u16>,
-    _mcp_idle: std::time::Duration,
-    _files: &[String],
-    _start: crate::cli_options::StartMode,
-    _read_only: bool,
-) -> i32 {
+fn run_windowed(_pick: gpu::GpuPick, _want: Option<String>, _mcp_port: Option<u16>, _mcp_idle: std::time::Duration, _files: &[String], _start: crate::cli_options::StartMode, _read_only: bool) -> i32 {
     diag_warn!("{WASM_NO_WINDOW}");
     2
 }
 
 /// What the wasm32 build says when asked for a native window (#31).
 #[cfg(target_arch = "wasm32")]
-pub(crate) const WASM_NO_WINDOW: &str = "camcraft-ui: the windowed shell and the headless proof are native-only; in a browser the page starts the shell (camcraft_start, #31)";
+pub(crate) const WASM_NO_WINDOW: &str =
+    "camcraft-ui: the windowed shell and the headless proof are native-only; in a browser the page starts the shell (camcraft_start, #31)";

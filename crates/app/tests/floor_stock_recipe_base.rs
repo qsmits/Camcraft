@@ -9,10 +9,7 @@ mod fixture;
 use camcraft_app::cut_recipe::{self, CutRecipe, LibraryError};
 use camcraft_app::operation::OpType;
 use camcraft_app::project;
-use fixture::{
-    BASE_LIBRARY, CASES, HEAD_LIBRARY, assert_cut, create, document, generate, params, witness_dir,
-    witness_done,
-};
+use fixture::{BASE_LIBRARY, CASES, HEAD_LIBRARY, assert_cut, create, document, generate, params, witness_dir, witness_done};
 use serde_json::Value;
 
 #[test]
@@ -46,39 +43,19 @@ fn version_two_is_refused_without_an_append_or_replacement() {
     let text = std::fs::read_to_string(&file).expect("head recipe library");
     let doc: Value = serde_json::from_str(&text).expect("head recipe JSON");
     assert_eq!(doc["version"].as_u64(), Some(2));
-    assert_eq!(
-        doc["recipes"][0]["params"]["face"]["floor_stock"].as_f64(),
-        Some(0.5)
-    );
+    assert_eq!(doc["recipes"][0]["params"]["face"]["floor_stock"].as_f64(), Some(0.5));
     let why = "cut recipe library version Some(2) is not 1";
     assert_eq!(cut_recipe::parse(&text), Err(why.into()));
-    assert_eq!(
-        cut_recipe::load(&file),
-        Err(LibraryError::Refused(why.into()))
-    );
-    assert_eq!(
-        cut_recipe::find(&file, "Face"),
-        Err(LibraryError::Refused(why.into()))
-    );
-    assert_eq!(
-        std::fs::read(&file).expect("existing library"),
-        text.as_bytes(),
-        "lookup changed the library bytes"
-    );
+    assert_eq!(cut_recipe::load(&file), Err(LibraryError::Refused(why.into())));
+    assert_eq!(cut_recipe::find(&file, "Face"), Err(LibraryError::Refused(why.into())));
+    assert_eq!(std::fs::read(&file).expect("existing library"), text.as_bytes(), "lookup changed the library bytes");
 
     let (world, mut history) = document();
     create(&world, &mut history, "Face", params(OpType::Face));
     for (name, replace) in [("Another Face", false), ("Face", true)] {
         let recipe = CutRecipe::capture(&world, "Face", name).expect("base recipe");
-        assert_eq!(
-            cut_recipe::add(&file, recipe, replace),
-            Err(LibraryError::Refused(why.into()))
-        );
-        assert_eq!(
-            std::fs::read(&file).expect("existing library"),
-            text.as_bytes(),
-            "library bytes moved"
-        );
+        assert_eq!(cut_recipe::add(&file, recipe, replace), Err(LibraryError::Refused(why.into())));
+        assert_eq!(std::fs::read(&file).expect("existing library"), text.as_bytes(), "library bytes moved");
     }
     witness_done("version_two_is_refused_without_an_append_or_replacement");
 }

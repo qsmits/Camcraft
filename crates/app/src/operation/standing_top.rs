@@ -22,8 +22,7 @@ use crate::stock_sim::{Columns, Dexel, TiltRead};
 
 /// The corners of the stock that stands, by the digest of the program ahead
 /// that made it.
-pub(crate) type StandingCorners =
-    std::sync::Mutex<std::collections::HashMap<u64, Arc<Vec<Point3>>>>;
+pub(crate) type StandingCorners = std::sync::Mutex<std::collections::HashMap<u64, Arc<Vec<Point3>>>>;
 
 /// The stocks that are kept: one for each setup of a usual document.
 const KEPT: usize = 8;
@@ -32,49 +31,20 @@ const KEPT: usize = 8;
 /// `op_name`: no point of that stock is higher than the highest of them, along
 /// any axis. Empty when the setup's own stock is all there is.
 pub(super) fn corners(world: &World, op_name: &str, setup: Option<&str>) -> Vec<Point3> {
-    let Some(into) =
-        crate::setup::effective(world, setup).filter(|s| setup_stock::previous(world, s).is_some())
-    else {
-        return Vec::new();
-    };
+    let Some(into) = crate::setup::effective(world, setup).filter(|s| setup_stock::previous(world, s).is_some()) else { return Vec::new() };
     let blocks = blocks(world, op_name, &into);
-    let points = |keep: &dyn Fn(&Block) -> bool| {
-        blocks
-            .iter()
-            .filter(|b| b.read && keep(b))
-            .flat_map(|b| b.corners)
-            .collect::<Vec<_>>()
-    };
+    let points = |keep: &dyn Fn(&Block) -> bool| blocks.iter().filter(|b| b.read && keep(b)).flat_map(|b| b.corners).collect::<Vec<_>>();
     // The rest chain counts no cut behind a clip: what stands there is uncut.
-    let Some(key) = crate::rest::clipped_digest(world, op_name, setup) else {
-        return points(&|b| b.clipped);
-    };
+    let Some(key) = crate::rest::clipped_digest(world, op_name, setup) else { return points(&|b| b.clipped) };
     let cache = super::first_traverse_live::cache_of(world).standing;
-    let kept = cache
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .get(&key)
-        .cloned();
+    let kept = cache.lock().unwrap_or_else(PoisonError::into_inner).get(&key).cloned();
     let cut = match kept {
         Some(cut) => cut,
         // A refusal is not kept: the digest does not say that a cut ahead was
         // generated since.
         None => {
-            let Ok(Some(grid)) = crate::rest::standing_stock(
-                world,
-                op_name,
-                setup,
-                f64::INFINITY,
-                TiltRead::Covering,
-            ) else {
-                return points(&|_| true);
-            };
-            let floor = blocks
-                .iter()
-                .filter(|b| b.read)
-                .flat_map(|b| b.corners)
-                .map(|p| p.z)
-                .fold(f64::INFINITY, f64::min);
+            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup, f64::INFINITY, TiltRead::Covering) else { return points(&|_| true) };
+            let floor = blocks.iter().filter(|b| b.read).flat_map(|b| b.corners).map(|p| p.z).fold(f64::INFINITY, f64::min);
             let cut = Arc::new(hull(&grid, floor));
             let mut kept = cache.lock().unwrap_or_else(PoisonError::into_inner);
             if kept.len() >= KEPT {
@@ -100,20 +70,12 @@ pub(super) fn corners(world: &World, op_name: &str, setup: Option<&str>) -> Vec<
 /// before it, with no block of its own on the way. Empty when no operation ahead
 /// of `op_name` runs in an earlier setup: the program then starts in this one.
 pub(super) fn carried_uncut(world: &World, op_name: &str, setup: Option<&str>) -> Vec<Point3> {
-    let Some(into) = crate::setup::effective(world, setup) else {
-        return Vec::new();
-    };
+    let Some(into) = crate::setup::effective(world, setup) else { return Vec::new() };
     let order = crate::setup::names(world);
-    if entered(world, op_name, &order)
-        .is_none_or(|first| first >= crate::setup::rank(&order, Some(&into)))
-    {
+    if entered(world, op_name, &order).is_none_or(|first| first >= crate::setup::rank(&order, Some(&into))) {
         return Vec::new();
     }
-    blocks(world, op_name, &into)
-        .iter()
-        .filter(|b| !b.clipped)
-        .flat_map(|b| b.corners)
-        .collect()
+    blocks(world, op_name, &into).iter().filter(|b| !b.clipped).flat_map(|b| b.corners).collect()
 }
 
 /// The points of `grid` that can be the highest along an axis: in each row the
@@ -143,15 +105,10 @@ fn hull(grid: &Dexel, floor: f64) -> Vec<Point3> {
                 row.push(p);
             }
         }
-        if let (Some(a), Some(b), true) =
-            (row.first().copied(), row.last().copied(), floor.is_finite())
-        {
+        if let (Some(a), Some(b), true) = (row.first().copied(), row.last().copied(), floor.is_finite()) {
             row.extend([Point3::new(a.x, a.y, floor), Point3::new(b.x, b.y, floor)]);
         }
-        out.extend(
-            row.iter()
-                .flat_map(|p| [-half, half].map(|dy| Point3::new(p.x, p.y + dy, p.z))),
-        );
+        out.extend(row.iter().flat_map(|p| [-half, half].map(|dy| Point3::new(p.x, p.y + dy, p.z))));
     }
     out
 }
@@ -192,8 +149,7 @@ pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
     // Where the law does not read, only a block that was set counts, as stock and
     // as a clip.
     let mut read = true;
-    let (mut out, mut clips, mut clipped, mut at) =
-        (Vec::new(), Vec::<String>::new(), false, into.to_owned());
+    let (mut out, mut clips, mut clipped, mut at) = (Vec::new(), Vec::<String>::new(), false, into.to_owned());
     while let Some(before) = setup_stock::previous(world, &at) {
         if setup_stock::between(world, &before, &at) == StockSource::Own {
             let stands = setup_stock::same_hold(world, &before, &at)
@@ -214,12 +170,7 @@ pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
             && let Some(b) = super::round_top::block_box(world, &before)
             && let Some(corners) = left_of(world, &before, into, corners_of(&b), &clips)
         {
-            out.push(Block {
-                corners,
-                clipped,
-                rank: rank(&before),
-                read,
-            });
+            out.push(Block { corners, clipped, rank: rank(&before), read });
         }
         at = before;
     }
@@ -238,57 +189,31 @@ pub(crate) fn first_entered(world: &World, op_name: &str) -> Option<usize> {
 fn is_set(world: &World, setup: &str) -> bool {
     setup_stock::effective(world, setup) != Some(StockSource::FromPrevious)
         && crate::setup::stock_entity(world, Some(setup)).is_some()
-        && (setup_stock::previous(world, setup).is_none()
-            || setup_stock::has_declared_stock(world, Some(setup)))
+        && (setup_stock::previous(world, setup).is_none() || setup_stock::has_declared_stock(world, Some(setup)))
 }
 
 pub(crate) fn corners_of(b: &Aabb) -> [Point3; 8] {
-    std::array::from_fn(|i| {
-        Point3::new(
-            [b.min.x, b.max.x][i & 1],
-            [b.min.y, b.max.y][(i >> 1) & 1],
-            [b.min.z, b.max.z][i >> 2],
-        )
-    })
+    std::array::from_fn(|i| Point3::new([b.min.x, b.max.x][i & 1], [b.min.y, b.max.y][(i >> 1) & 1], [b.min.z, b.max.z][i >> 2]))
 }
 
 /// What is left of the block `corners` of `from`, as it stands in `into`. A clip
 /// to a box that is as wide takes it down to the top of that box; `None` when it
 /// is then all inside that box.
-fn left_of(
-    world: &World,
-    from: &str,
-    into: &str,
-    corners: [Point3; 8],
-    clips: &[String],
-) -> Option<[Point3; 8]> {
+fn left_of(world: &World, from: &str, into: &str, corners: [Point3; 8], clips: &[String]) -> Option<[Point3; 8]> {
     const SAME: f64 = 1e-3;
     let mapped = |points: [Point3; 8], a: &str, b: &str| {
-        crate::setup_relative::transform_between(world, a, b)
-            .ok()
-            .map(|t| points.map(|p| transform_point(p, t.pos, t.rot)))
+        crate::setup_relative::transform_between(world, a, b).ok().map(|t| points.map(|p| transform_point(p, t.pos, t.rot)))
     };
     for clip in clips {
-        let (Some(b), Some(here)) = (upright_box(world, clip), mapped(corners, from, clip)) else {
-            continue;
-        };
-        let wide = here.iter().all(|p| {
-            p.x >= b.min.x - SAME
-                && p.x <= b.max.x + SAME
-                && p.y >= b.min.y - SAME
-                && p.y <= b.max.y + SAME
-        });
+        let (Some(b), Some(here)) = (upright_box(world, clip), mapped(corners, from, clip)) else { continue };
+        let wide = here.iter().all(|p| p.x >= b.min.x - SAME && p.x <= b.max.x + SAME && p.y >= b.min.y - SAME && p.y <= b.max.y + SAME);
         if !wide {
             continue;
         }
         if here.iter().all(|p| p.z >= b.min.z - SAME) {
             return None;
         }
-        return mapped(
-            here.map(|p| Point3::new(p.x, p.y, p.z.min(b.max.z))),
-            clip,
-            into,
-        );
+        return mapped(here.map(|p| Point3::new(p.x, p.y, p.z.min(b.max.z))), clip, into);
     }
     mapped(corners, from, into)
 }
@@ -325,22 +250,11 @@ fn filled_box(facets: &[Triangle]) -> Option<f64> {
     }
     let on_a_side = |t: &Triangle| {
         let points = [t.a, t.b, t.c].map(axes);
-        (0..3).any(|i| {
-            [min[i], max[i]]
-                .iter()
-                .any(|side| points.iter().all(|p| (p[i] - side).abs() <= ON))
-        })
+        (0..3).any(|i| [min[i], max[i]].iter().any(|side| points.iter().all(|p| (p[i] - side).abs() <= ON)))
     };
     let volume = (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]);
     let origin = Point3::new(min[0], min[1], min[2]);
-    let once = (facets
-        .iter()
-        .map(|t| signed_volume(t, origin))
-        .sum::<f64>()
-        .abs()
-        - volume)
-        .abs()
-        <= 1e-6 * volume;
+    let once = (facets.iter().map(|t| signed_volume(t, origin)).sum::<f64>().abs() - volume).abs() <= 1e-6 * volume;
     (volume > 0.0 && once && facets.iter().all(on_a_side) && closed(facets)).then_some(volume)
 }
 
@@ -362,6 +276,5 @@ fn closed(facets: &[Triangle]) -> bool {
 /// The volume between a facet and `o`.
 fn signed_volume(t: &Triangle, o: Point3) -> f64 {
     let [a, b, c] = [t.a, t.b, t.c].map(|p| Point3::new(p.x - o.x, p.y - o.y, p.z - o.z));
-    (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x))
-        / 6.0
+    (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x)) / 6.0
 }

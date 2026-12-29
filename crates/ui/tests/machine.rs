@@ -26,10 +26,7 @@ fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
 }
 
 fn tmp_mch(tag: &str, text: &str) -> PathBuf {
-    let p = std::env::temp_dir().join(format!(
-        "camcraft_ui_machine_{tag}_{}.mch",
-        std::process::id()
-    ));
+    let p = std::env::temp_dir().join(format!("camcraft_ui_machine_{tag}_{}.mch", std::process::id()));
     std::fs::write(&p, text).expect("write the fixture file");
     p
 }
@@ -72,23 +69,15 @@ fn mch_text(spindle_max: &str) -> String {
 fn load_machine_names_it_and_undo_mutes_it() {
     let path = tmp_mch("load", &mch_text("12000"));
     let mut state = State::new();
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(path.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(path.clone()));
     state.drain_actions();
     assert!(
-        state
-            .status
-            .starts_with("machine: CamCraft Testbench TestMill 1"),
+        state.status.starts_with("machine: CamCraft Testbench TestMill 1"),
         "the status names the machine: {}",
         state.status
     );
     let (p, m) = machine::of(&state.world);
-    assert_eq!(
-        p,
-        path.display().to_string(),
-        "the file it came from is carried"
-    );
+    assert_eq!(p, path.display().to_string(), "the file it came from is carried");
     let m = m.expect("the machine is mounted");
     assert_eq!(m.axes.len(), 3);
 
@@ -111,38 +100,20 @@ fn a_bad_machine_file_refuses_without_touching_the_world() {
     let mut state = State::new();
     state
         .pending
-        .push_back(CommandKind::LoadMachineFile(PathBuf::from(
-            "no_such_machine_file.mch",
-        )));
+        .push_back(CommandKind::LoadMachineFile(PathBuf::from("no_such_machine_file.mch")));
     state.drain_actions();
-    assert!(
-        state.status.contains("machine not loaded"),
-        "{}",
-        state.status
-    );
-    assert!(
-        state.error_for(ErrorScope::Setup).is_some(),
-        "the setup pane shows the reason"
-    );
+    assert!(state.status.contains("machine not loaded"), "{}", state.status);
+    assert!(state.error_for(ErrorScope::Setup).is_some(), "the setup pane shows the reason");
     assert!(machine::of(&state.world).1.is_none());
-    assert!(
-        !state.history.can_undo(),
-        "a refusal never enters the history"
-    );
+    assert!(!state.history.can_undo(), "a refusal never enters the history");
 
     // Garbage of the well-formed-but-not-an-object kind refuses too -
     // the Prime Directive's file half: nonsense is an error, never a
     // crash and never a half-read machine.
     let junk = tmp_mch("junk", "[]");
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(junk.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(junk.clone()));
     state.drain_actions();
-    assert!(
-        state.status.contains("machine not loaded"),
-        "{}",
-        state.status
-    );
+    assert!(state.status.contains("machine not loaded"), "{}", state.status);
     assert!(!state.history.can_undo());
     let _ = std::fs::remove_file(&junk);
 }
@@ -151,9 +122,7 @@ fn a_bad_machine_file_refuses_without_touching_the_world() {
 fn clearing_states_the_absence_and_undo_puts_the_machine_back() {
     let path = tmp_mch("clear", &mch_text("12000"));
     let mut state = State::new();
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(path.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(path.clone()));
     state.drain_actions();
     state.pending.push_back(CommandKind::ClearMachine);
     state.drain_actions();
@@ -164,17 +133,10 @@ fn clearing_states_the_absence_and_undo_puts_the_machine_back() {
     // Clearing what is already absent is a no-op refusal, like units.
     state.pending.push_back(CommandKind::ClearMachine);
     state.drain_actions();
-    assert!(
-        state.status.contains("machine not cleared"),
-        "{}",
-        state.status
-    );
+    assert!(state.status.contains("machine not cleared"), "{}", state.status);
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
-    assert!(
-        machine::of(&state.world).1.is_some(),
-        "undo of a clear remounts"
-    );
+    assert!(machine::of(&state.world).1.is_some(), "undo of a clear remounts");
     let _ = std::fs::remove_file(&path);
 }
 
@@ -182,16 +144,12 @@ fn clearing_states_the_absence_and_undo_puts_the_machine_back() {
 fn new_document_retires_the_machine_with_the_rest() {
     let path = tmp_mch("newdoc", &mch_text("12000"));
     let mut state = State::new();
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(path.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(path.clone()));
     state.drain_actions();
     assert!(machine::of(&state.world).1.is_some());
     state.pending.push_back(CommandKind::NewDocument);
     // The mount is unsaved work: New waits for the prompt's answer (#107).
-    state
-        .pending
-        .push_back(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
+    state.pending.push_back(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
     state.drain_actions();
     assert!(
         machine::of(&state.world).1.is_none(),
@@ -209,26 +167,16 @@ fn new_document_clears_the_component_table() {
     use camcraft_app::tool_assembly::components;
     let mut state = State::new();
     let code = |t: &str| ConnectionCode::parse(t).expect("connection code");
-    let kind = ComponentKind::AdaptiveItem {
-        mcs: code("BT40"),
-        csw: code("CYL 20"),
-    };
+    let kind = ComponentKind::AdaptiveItem { mcs: code("BT40"), csw: code("CYL 20") };
     let holder = ToolComponent::new("bt40-cyl20", "BT40 CYL 20", kind).expect("holder");
     let geometry = ComponentGeometry::axial("CSW", 50.0, None).expect("geometry");
-    let upsert =
-        camcraft_app::commands::UpsertDocumentComponent::new(&state.world, holder, geometry)
-            .expect("upsert");
+    let upsert = camcraft_app::commands::UpsertDocumentComponent::new(&state.world, holder, geometry).expect("upsert");
     state.history.execute(&state.world, upsert);
     assert_eq!(components(&state.world).len(), 1, "the row landed");
     state.pending.push_back(CommandKind::NewDocument);
-    state
-        .pending
-        .push_back(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
+    state.pending.push_back(CommandKind::ResolveUnsaved(UnsavedChoice::DontSave));
     state.drain_actions();
-    assert!(
-        components(&state.world).is_empty(),
-        "new document must not retain old components"
-    );
+    assert!(components(&state.world).is_empty(), "new document must not retain old components");
 }
 
 #[test]
@@ -237,11 +185,7 @@ fn the_machine_vote_joins_the_deviate_clause() {
     // program_ops gate the sim walks.
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
+        shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
@@ -254,11 +198,7 @@ fn the_machine_vote_joins_the_deviate_clause() {
         name: "Face1".into(),
         tool: "EM-0400-2FL".into(),
         src: SrcRef::Stock,
-        params: OpParams::Face {
-            floor_stock: 0.0,
-            holes: Default::default(),
-            blend_turns: false,
-            blend_radius: None,
+        params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
             tilt: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
@@ -271,9 +211,7 @@ fn the_machine_vote_joins_the_deviate_clause() {
             picks: Default::default(),
         },
     });
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
 
     // No machine: no vote. The line never claims a judgment that was
@@ -281,9 +219,7 @@ fn the_machine_vote_joins_the_deviate_clause() {
     assert!(actions::machine_vote(&state.world).is_none());
 
     let ok = tmp_mch("vote", &mch_text("12000"));
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(ok.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(ok.clone()));
     state.drain_actions();
     assert_eq!(
         actions::machine_vote(&state.world).as_deref(),
@@ -294,9 +230,7 @@ fn the_machine_vote_joins_the_deviate_clause() {
     // A tighter window: the same program speaks up, one problem per
     // op that outruns it.
     let tight = tmp_mch("tight", &mch_text("10000"));
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(tight.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(tight.clone()));
     state.drain_actions();
     assert_eq!(
         actions::machine_vote(&state.world).as_deref(),
@@ -315,11 +249,7 @@ fn the_machine_gate_refuses_the_post_by_name() {
     // back - a refusal never posts.
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
+        shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
@@ -331,11 +261,7 @@ fn the_machine_gate_refuses_the_post_by_name() {
         name: "Face1".into(),
         tool: "EM-0400-2FL".into(),
         src: SrcRef::Stock,
-        params: OpParams::Face {
-            floor_stock: 0.0,
-            holes: Default::default(),
-            blend_turns: false,
-            blend_radius: None,
+        params: OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
             tilt: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
@@ -348,27 +274,19 @@ fn the_machine_gate_refuses_the_post_by_name() {
             picks: Default::default(),
         },
     });
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
 
     let tight = tmp_mch("gate", &mch_text("10000"));
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(tight.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(tight.clone()));
     state.drain_actions();
 
     let nc = std::env::temp_dir().join(format!("camcraft_ui_gate_{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&nc);
-    state
-        .pending
-        .push_back(CommandKind::PostProgramFile(nc.clone()));
+    state.pending.push_back(CommandKind::PostProgramFile(nc.clone()));
     state.drain_actions();
     assert!(
-        state.post_refusal.as_ref().is_some_and(|r| r
-            .reason
-            .contains("post blocked - machine TestMill 1: 1 limit problem(s)")),
+        state.post_refusal.as_ref().is_some_and(|r| r.reason.contains("post blocked - machine TestMill 1: 1 limit problem(s)")),
         "the refusal names the machine and the count: {:?}",
         state.post_refusal
     );
@@ -376,27 +294,15 @@ fn the_machine_gate_refuses_the_post_by_name() {
     assert_eq!(state.status, "Post refused (nothing was written)");
     assert!(!nc.exists(), "the gate wrote nothing");
     // #6239: the status line says only the state, with no path (owner rule #6176).
-    assert!(
-        state.status.ends_with(" (nothing was written)"),
-        "{}",
-        state.status
-    );
-    assert!(
-        !state.status.contains(&nc.display().to_string()),
-        "{}",
-        state.status
-    );
+    assert!(state.status.ends_with(" (nothing was written)"), "{}", state.status);
+    assert!(!state.status.contains(&nc.display().to_string()), "{}", state.status);
 
     // Within limits the same click posts - the gate opens without
     // re-planning anything.
     let ok = tmp_mch("gate-ok", &mch_text("12000"));
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(ok.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(ok.clone()));
     state.drain_actions();
-    state
-        .pending
-        .push_back(CommandKind::PostProgramFile(nc.clone()));
+    state.pending.push_back(CommandKind::PostProgramFile(nc.clone()));
     state.drain_actions();
     assert!(state.status.starts_with("posted "), "{}", state.status);
     assert!(nc.exists());
@@ -411,13 +317,8 @@ fn the_machine_gate_refuses_the_post_by_name() {
 fn adding_a_tool_above_the_machines_speed_says_so_in_the_status() {
     let path = tmp_mch("addwarn", &mch_text("10000"));
     let mut state = State::new();
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(path.clone()));
-    state.pending.push_back(CommandKind::AddTool {
-        name: "EM-0300-2FL".into(),
-        tool: catalog_tool("EM-0300-2FL"),
-    });
+    state.pending.push_back(CommandKind::LoadMachineFile(path.clone()));
+    state.pending.push_back(CommandKind::AddTool { name: "EM-0300-2FL".into(), tool: catalog_tool("EM-0300-2FL") });
     state.drain_actions();
     assert!(
         state.status.starts_with("tool EM-0300-2FL added (T1) - ")
@@ -426,16 +327,9 @@ fn adding_a_tool_above_the_machines_speed_says_so_in_the_status() {
         "{}",
         state.status
     );
-    state.pending.push_back(CommandKind::AddTool {
-        name: "EM-1000-4FL".into(),
-        tool: catalog_tool("EM-1000-4FL"),
-    });
+    state.pending.push_back(CommandKind::AddTool { name: "EM-1000-4FL".into(), tool: catalog_tool("EM-1000-4FL") });
     state.drain_actions();
-    assert!(
-        state.status.starts_with("tool EM-1000-4FL added (T2)") && !state.status.contains("rpm"),
-        "{}",
-        state.status
-    );
+    assert!(state.status.starts_with("tool EM-1000-4FL added (T2)") && !state.status.contains("rpm"), "{}", state.status);
     let _ = std::fs::remove_file(&path);
 }
 
@@ -445,19 +339,10 @@ fn adding_a_tool_above_the_machines_speed_says_so_in_the_status() {
 fn a_catalog_add_holds_the_speed_to_the_machine_and_says_so() {
     let path = tmp_mch("addclamp", &mch_text("10000"));
     let mut state = State::new();
-    state
-        .pending
-        .push_back(CommandKind::LoadMachineFile(path.clone()));
+    state.pending.push_back(CommandKind::LoadMachineFile(path.clone()));
     let catalog = catalog_tool("EM-0300-2FL");
-    assert!(
-        catalog.rpm > 10000.0,
-        "the catalog tool starts above the limit: {}",
-        catalog.rpm
-    );
-    state.pending.push_back(CommandKind::AddCatalogTool {
-        name: "EM-0300-2FL".into(),
-        tool: catalog.clone(),
-    });
+    assert!(catalog.rpm > 10000.0, "the catalog tool starts above the limit: {}", catalog.rpm);
+    state.pending.push_back(CommandKind::AddCatalogTool { name: "EM-0300-2FL".into(), tool: catalog.clone() });
     state.drain_actions();
     assert!(
         state.status.starts_with("tool EM-0300-2FL added (T1) - ")
@@ -486,34 +371,15 @@ fn a_refused_post_ends_the_status_line_with_the_state_only() {
     let old = dir.join("job.nc");
     std::fs::write(&old, "OLD").expect("old file");
     let mut state = State::new();
-    state
-        .pending
-        .push_back(CommandKind::PostProgramFile(old.clone()));
+    state.pending.push_back(CommandKind::PostProgramFile(old.clone()));
     state.drain_actions();
-    assert_eq!(
-        state.status, "Post refused (nothing was written)",
-        "{}",
-        state.status
-    );
+    assert_eq!(state.status, "Post refused (nothing was written)", "{}", state.status);
     assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
-    state
-        .pending
-        .push_back(CommandKind::PostProgramFolder(dir.clone()));
+    state.pending.push_back(CommandKind::PostProgramFolder(dir.clone()));
     state.drain_actions();
-    assert_eq!(
-        state.status, "Post refused (nothing was written)",
-        "{}",
-        state.status
-    );
-    assert!(
-        state.post_refusal.is_some(),
-        "a per-operation refusal has its window and card row"
-    );
-    assert!(
-        !state.status.contains(&dir.display().to_string()),
-        "{}",
-        state.status
-    );
+    assert_eq!(state.status, "Post refused (nothing was written)", "{}", state.status);
+    assert!(state.post_refusal.is_some(), "a per-operation refusal has its window and card row");
+    assert!(!state.status.contains(&dir.display().to_string()), "{}", state.status);
     assert_eq!(std::fs::read_to_string(&old).expect("read"), "OLD");
     let _ = std::fs::remove_dir_all(&dir);
 }

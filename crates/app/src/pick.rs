@@ -28,11 +28,11 @@ pub mod model_plane;
 pub mod names;
 pub mod plane;
 pub mod points;
-mod ray_index;
 pub mod roles;
+mod ray_index;
 pub use ray_index::prepare::prepare_picks;
-pub mod sided_chain;
 pub mod sketch_pick;
+pub mod sided_chain;
 pub mod tilt_face;
 // #6582: each facet's source face, from the STEP or SolidCraft record.
 pub mod source_partition;
@@ -40,42 +40,37 @@ pub mod wall_fit;
 pub mod winding;
 
 pub use align::{Alignment, align_321};
-pub use axis::{
-    AxisPick, InPlaneAxes, InPlaneAxis, align_from_axes, in_plane_turn_deg, pick_coords,
-    turn_in_plane,
-};
-pub use box_pick::{BoxMode, BoxQuery, box_bodies, box_select, box_select_top};
-pub use centre::{centre_of, centre_point, centre_selection};
-pub use circle::{
-    Circle, CircleRefusal, circle_centre, circle_centre_in, circle_of_edge, circle_of_run,
-};
+pub use axis::{AxisPick, InPlaneAxes, InPlaneAxis, align_from_axes, in_plane_turn_deg, pick_coords, turn_in_plane};
 pub use cylinder::{TargetAxis, align_from_cylinder};
+pub use model_plane::{FaceDir, ModelLay, ModelZAlign, align_model_to_z, model_face_pick};
+pub use tilt_face::{FaceTilt, tilt_from_face};
+pub use plane::{PlaneLay, lay_on_plane, lay_on_plane_in, plane_label, plane_side};
+pub use points::{PointsLay, lay_on_points, lay_on_points_in, points_side};
+pub use circle::{Circle, CircleRefusal, circle_centre, circle_centre_in, circle_of_edge, circle_of_run};
+pub use centre::{centre_of, centre_point, centre_selection};
+pub use box_pick::{BoxMode, BoxQuery, box_bodies, box_select, box_select_top};
 pub use face::{FaceOrigin, face_origin, facets_centroid};
+pub use roles::{Role, align_roles};
 pub use feature_arc::ArcCentre;
 pub use feature_graph::{
-    FeatureGraph, FeaturePoint, PointKind, WeldedFace, feature_graph, feature_graph_cached,
-    feature_graph_cached_in, feature_graph_in, feature_graph_shared, feature_graph_shared_in,
+    FeatureGraph, FeaturePoint, PointKind, WeldedFace, feature_graph, feature_graph_cached, feature_graph_cached_in,
+    feature_graph_in, feature_graph_shared, feature_graph_shared_in,
 };
+pub use source_partition::{SourcePartition, source_partition};
+pub use sided_chain::{chain_sides, resolve_chain_of};
 pub use feature_pick::{
-    FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection, pick_bodies,
-    pick_bodies_of, pick_feature,
+    FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection, pick_bodies, pick_bodies_of,
+    pick_feature,
 };
 pub use feature_sel::{
-    EdgeUnit, all_pickable, check_pickable, feature_chains, graph_of, is_feature_chain,
-    pick_selection, selection_of, tangent_selection,
+    EdgeUnit, all_pickable, check_pickable, feature_chains, graph_of, is_feature_chain, pick_selection, selection_of,
+    tangent_selection,
 };
 pub use mate::{MateDatum, mate_datum};
-pub use model_plane::{FaceDir, ModelLay, ModelZAlign, align_model_to_z, model_face_pick};
 pub use names::{
     feature_name, feature_name_on, feature_name_or_kind, feature_name_or_kind_on, feature_names_of,
     geo_label, geo_label_on, label_in_table, name_builds,
 };
-pub use plane::{PlaneLay, lay_on_plane, lay_on_plane_in, plane_label, plane_side};
-pub use points::{PointsLay, lay_on_points, lay_on_points_in, points_side};
-pub use roles::{Role, align_roles};
-pub use sided_chain::{chain_sides, resolve_chain_of};
-pub use source_partition::{SourcePartition, source_partition};
-pub use tilt_face::{FaceTilt, tilt_from_face};
 
 use flecs_ecs::prelude::World;
 
@@ -187,8 +182,7 @@ pub fn point_visible(
     match first_hit_f(world, eye, dir, skip) {
         None => true,
         Some((_, _, h)) => {
-            let hd = ((h[0] - eye[0]).powi(2) + (h[1] - eye[1]).powi(2) + (h[2] - eye[2]).powi(2))
-                .sqrt();
+            let hd = ((h[0] - eye[0]).powi(2) + (h[1] - eye[1]).powi(2) + (h[2] - eye[2]).powi(2)).sqrt();
             hd >= len - tol
         }
     }
@@ -206,8 +200,7 @@ pub fn sight_blocked(tris: &[Triangle], eye: [f64; 3], p: [f64; 3], tol: f64) ->
         return false;
     }
     let cut = 1.0 - tol / len; // t along the unnormalized ray: 1 is at p
-    tris.iter()
-        .any(|t| ray_triangle(*t, o, d).is_some_and(|hit| hit < cut))
+    tris.iter().any(|t| ray_triangle(*t, o, d).is_some_and(|hit| hit < cut))
 }
 
 /// Nearest facet of a world-space triangle soup along `origin + t*dir`,

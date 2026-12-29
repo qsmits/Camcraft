@@ -15,22 +15,13 @@ const BALL: f64 = 3.0; // a 6 mm ball nose
 const SAME: f64 = 0.75;
 
 /// The generator before #2970, for comparison only: one laid frame.
-fn single_frame(
-    facets: &[Triangle],
-    p: &Finish3DParams,
-    c: &AxisControl,
-) -> Result<Toolpath, GenError> {
+fn single_frame(facets: &[Triangle], p: &Finish3DParams, c: &AxisControl) -> Result<Toolpath, GenError> {
     let ax = axis::fit(facets)?;
     let uz = ax.dir.dot(UP);
     let up = Point3::new(-ax.dir.x * uz, -ax.dir.y * uz, 1.0 - uz * uz);
     let up = normalize(&up).ok_or_else(|| GenError::Invalid("degenerate".into()))?;
     let v = up.cross(ax.dir);
-    let f = TiltedFrame {
-        origin: ax.origin,
-        u: [ax.dir.x, ax.dir.y, ax.dir.z],
-        v: [v.x, v.y, v.z],
-        axis: [up.x, up.y, up.z],
-    };
+    let f = TiltedFrame { origin: ax.origin, u: [ax.dir.x, ax.dir.y, ax.dir.z], v: [v.x, v.y, v.z], axis: [up.x, up.y, up.z] };
     let local = f.local_facets(facets);
     let mut q = stations(&local, p, &f, &|h| h - ax.origin.z);
     (q.ramp, q.entry_ramp) = (false, false);
@@ -38,16 +29,7 @@ fn single_frame(
     let base = finishing3d::swarf(&local, &q, 1.0, 0.0)?;
     let hop = q.retract_z.map_or(q.clearance_z, |h| h.min(q.clearance_z));
     let rho = rotary_links::local_rho_max(&local);
-    let base = rotary_links::radial_relink(
-        &base,
-        r,
-        q.clearance_z,
-        hop,
-        rho,
-        p.feed,
-        p.plunge_feed,
-        None,
-    )?;
+    let base = rotary_links::radial_relink(&base, r, q.clearance_z, hop, rho, p.feed, p.plunge_feed, None)?;
     posed(&f, &base, &ax, c, r)
 }
 
@@ -67,10 +49,7 @@ fn prism(ring: &[(f64, f64)], x0: f64, x1: f64) -> Vec<Triangle> {
 }
 
 fn arc(r: f64, n: usize, from: f64, to: f64) -> Vec<(f64, f64)> {
-    (0..=n)
-        .map(|j| from + (to - from) * j as f64 / n as f64)
-        .map(|th| (r * th.cos(), r * th.sin()))
-        .collect()
+    (0..=n).map(|j| from + (to - from) * j as f64 / n as f64).map(|th| (r * th.cos(), r * th.sin())).collect()
 }
 
 /// A round bar R 10, stations 0..60, with a keyway in its +y side over
@@ -112,34 +91,21 @@ fn params(bottom: f64) -> Finish3DParams {
     }
 }
 
-const STILL: AxisControl = AxisControl {
-    lead_deg: 0.0,
-    lag_deg: 0.0,
-    max_tilt_deg: None,
-};
+const STILL: AxisControl = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None };
 
 /// The ball centres of the cutting moves, each move sampled every
 /// 0.25 mm, with the move's index; only over the turned work (inside
 /// its ends by the ball, out to its radius plus the ball).
 fn centres(path: &Toolpath) -> Vec<(usize, Point3)> {
     let mut out = Vec::new();
-    for (i, m) in path
-        .moves
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.kind == MoveKind::Feed)
-    {
+    for (i, m) in path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Feed) {
         let a = m.axis.unwrap_or([0.0, 0.0, 1.0]);
         let c = |t: Point3| Point3::new(t.x + BALL * a[0], t.y + BALL * a[1], t.z + BALL * a[2]);
         let (p, q) = (c(m.from), c(m.to));
         let n = ((q - p).dot(q - p).sqrt() / 0.25).ceil().clamp(1.0, 1e4) as usize;
         for k in 0..=n {
             let t = k as f64 / n as f64;
-            let s = Point3::new(
-                p.x + (q.x - p.x) * t,
-                p.y + (q.y - p.y) * t,
-                p.z + (q.z - p.z) * t,
-            );
+            let s = Point3::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, p.z + (q.z - p.z) * t);
             let rho = (s.y * s.y + s.z * s.z).sqrt();
             if s.x > BALL && s.x < 60.0 - BALL && (BALL..=13.2).contains(&rho) {
                 out.push((i, s));
@@ -155,11 +121,7 @@ struct Grid(std::collections::HashMap<(i64, i64, i64), Vec<(usize, Point3)>>);
 
 impl Grid {
     fn key(c: Point3) -> (i64, i64, i64) {
-        (
-            (c.x / SAME).floor() as i64,
-            (c.y / SAME).floor() as i64,
-            (c.z / SAME).floor() as i64,
-        )
+        ((c.x / SAME).floor() as i64, (c.y / SAME).floor() as i64, (c.z / SAME).floor() as i64)
     }
     fn of(pts: &[(usize, Point3)]) -> Grid {
         let mut g = Grid(Default::default());
@@ -196,16 +158,9 @@ fn where_(pts: &[Point3]) -> String {
     if pts.is_empty() {
         return "none".into();
     }
-    let (s0, s1) = pts
-        .iter()
-        .fold((f64::MAX, f64::MIN), |(l, h), c| (l.min(c.x), h.max(c.x)));
-    let (a0, a1) = pts.iter().fold((f64::MAX, f64::MIN), |(l, h), c| {
-        (l.min(deg(*c)), h.max(deg(*c)))
-    });
-    format!(
-        "{} samples, stations {s0:.1}..{s1:.1} mm, angles {a0:.0}..{a1:.0} deg (0 = +y, 90 = top)",
-        pts.len()
-    )
+    let (s0, s1) = pts.iter().fold((f64::MAX, f64::MIN), |(l, h), c| (l.min(c.x), h.max(c.x)));
+    let (a0, a1) = pts.iter().fold((f64::MAX, f64::MIN), |(l, h), c| (l.min(deg(*c)), h.max(deg(*c))));
+    format!("{} samples, stations {s0:.1}..{s1:.1} mm, angles {a0:.0}..{a1:.0} deg (0 = +y, 90 = top)", pts.len())
 }
 
 #[test]
@@ -215,22 +170,9 @@ fn a_keyway_loses_no_cut_of_the_single_frame_path() {
     let old = centres(&single_frame(&facets, &p, &STILL).expect("the single frame"));
     let got = rotary_parallel(&facets, &p, &STILL).expect("the two halves");
     let grid = Grid::of(&centres(&got));
-    let lost: Vec<Point3> = old
-        .iter()
-        .map(|(_, c)| *c)
-        .filter(|c| grid.within(*c, SAME).is_empty())
-        .collect();
-    eprintln!(
-        "keyway: lost {} of {}; notes {:?}",
-        where_(&lost),
-        old.len(),
-        got.notes
-    );
-    assert!(
-        lost.is_empty(),
-        "cuts of the single frame lost: {}",
-        where_(&lost)
-    );
+    let lost: Vec<Point3> = old.iter().map(|(_, c)| *c).filter(|c| grid.within(*c, SAME).is_empty()).collect();
+    eprintln!("keyway: lost {} of {}; notes {:?}", where_(&lost), old.len(), got.notes);
+    assert!(lost.is_empty(), "cuts of the single frame lost: {}", where_(&lost));
 }
 
 /// No place is cut by two passes that are not neighbours on one pass:
@@ -248,18 +190,13 @@ fn a_keyway_is_cut_once_in_each_place() {
         let interior = |j: usize| {
             let m = &got.moves[j];
             let a = m.axis.unwrap_or([0.0, 0.0, 1.0]);
-            let e =
-                |t: Point3| Point3::new(t.x + BALL * a[0], t.y + BALL * a[1], t.z + BALL * a[2]);
+            let e = |t: Point3| Point3::new(t.x + BALL * a[0], t.y + BALL * a[1], t.z + BALL * a[2]);
             dist(*c, e(m.from)).min(dist(*c, e(m.to))) > SAME
         };
         if !interior(*i) {
             continue;
         }
-        if grid
-            .within(*c, 0.1)
-            .iter()
-            .any(|(j, _)| j.abs_diff(*i) > 2 && interior(*j))
-        {
+        if grid.within(*c, 0.1).iter().any(|(j, _)| j.abs_diff(*i) > 2 && interior(*j)) {
             twice.push(*c);
         }
     }
@@ -287,37 +224,14 @@ fn the_reach_reading_names_the_arc_no_pass_reaches() {
         }
         Toolpath::new(moves)
     };
-    let half = gaps::unreached(
-        &local,
-        &gaps::Cover::of(&ring(-90.0, 90.0), r, 0.6),
-        r,
-        -10.0,
-        0.05,
-    );
+    let half = gaps::unreached(&local, &gaps::Cover::of(&ring(-90.0, 90.0), r, 0.6), r, -10.0, 0.05);
     assert_eq!(half.len(), 1, "{half:?}");
-    assert!(
-        half[0].starts_with(
-            "Rotary Parallel: no pass reaches the surface over 100..260 deg about the axis"
-        ),
-        "{half:?}"
-    );
+    assert!(half[0].starts_with("Rotary Parallel: no pass reaches the surface over 100..260 deg about the axis"), "{half:?}");
     assert!(half[0].contains("at stations 1.000..19.000 mm"), "{half:?}");
-    let whole = gaps::unreached(
-        &local,
-        &gaps::Cover::of(&ring(-180.0, 175.0), r, 0.6),
-        r,
-        -10.0,
-        0.05,
-    );
+    let whole = gaps::unreached(&local, &gaps::Cover::of(&ring(-180.0, 175.0), r, 0.6), r, -10.0, 0.05);
     assert!(whole.is_empty(), "{whole:?}");
     // A Bottom over the axis leaves the lower half as asked: no note.
-    let held = gaps::unreached(
-        &local,
-        &gaps::Cover::of(&ring(-90.0, 90.0), r, 0.6),
-        r,
-        0.0,
-        0.05,
-    );
+    let held = gaps::unreached(&local, &gaps::Cover::of(&ring(-90.0, 90.0), r, 0.6), r, 0.0, 0.05);
     assert!(held.is_empty(), "{held:?}");
 }
 
@@ -326,12 +240,7 @@ fn a_long_bar_at_fine_spacing_does_not_drop_mid_chord_samples() {
     // #3658: a 1000 mm chord at d = 0.1 needs 20_000 samples; with the old
     // 4096 cap, midpoints between samples are 0.122 mm away and miss `near`.
     let r = 1.0;
-    let m = crate::cl::Move::new(
-        MoveKind::Feed,
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(1000.0, 0.0, 0.0),
-        Some(100.0),
-    );
+    let m = crate::cl::Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(1000.0, 0.0, 0.0), Some(100.0));
     let cover = gaps::Cover::of(&Toolpath::new(vec![m]), r, 0.1);
     let step = 1000.0 / 4096.0;
     for k in 0..4096 {

@@ -53,31 +53,17 @@ pub(super) fn meridian_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
         return;
     }
     let clearance = match params {
-        OpParams::Part { .. } => Some(
-            "Set X outside the stock so the whole parting blade clears the bar. A change in Z travels in air at that radius.",
-        ),
-        OpParams::FormTurning { .. } => Some(
-            "Set X outside the stock so the full form gauge clears the bar. A change in Z travels in air to or from its valley.",
-        ),
-        OpParams::BoringTurning { .. } => Some(
-            "At the bottom (Start) or top (Exit) of the ride, set X between the centred bar nose and the bore wall. At another Z along the approach or retract, use the centred nose radius. Generate names the required radius and station in mm.",
-        ),
+        OpParams::Part { .. } => Some("Set X outside the stock so the whole parting blade clears the bar. A change in Z travels in air at that radius."),
+        OpParams::FormTurning { .. } => Some("Set X outside the stock so the full form gauge clears the bar. A change in Z travels in air to or from its valley."),
+        OpParams::BoringTurning { .. } => Some("At the bottom (Start) or top (Exit) of the ride, set X between the centred bar nose and the bore wall. At another Z along the approach or retract, use the centred nose radius. Generate names the required radius and station in mm."),
         _ => None,
     };
-    let Some(picks) = params.path_picks_mut() else {
-        return;
-    };
+    let Some(picks) = params.path_picks_mut() else { return };
     point_group(ui, u, &START, clearance, &mut picks.start);
     point_group(ui, u, &EXIT, clearance, &mut picks.exit);
 }
 
-fn point_group(
-    ui: &mut Ui,
-    u: Unit,
-    rows: &Rows,
-    clearance: Option<&str>,
-    list: &mut Vec<PathPick>,
-) {
+fn point_group(ui: &mut Ui, u: Unit, rows: &Rows, clearance: Option<&str>, list: &mut Vec<PathPick>) {
     group(ui, rows.title, None, |ui| {
         let mut stated = !list.is_empty();
         check_row(ui, rows.stated, &mut stated);
@@ -91,10 +77,7 @@ fn point_group(
                 hint(ui, help);
                 consequence(ui, visible);
             }
-            (true, None) => list.push(PathPick {
-                xy: Point2::new(0.0, 0.0),
-                z: Some(0.0),
-            }),
+            (true, None) => list.push(PathPick { xy: Point2::new(0.0, 0.0), z: Some(0.0) }),
             (false, _) => list.clear(),
         }
     });

@@ -22,7 +22,8 @@ fn a_repaired_default_machine_file_is_read_again_through_the_disk_reader() {
     // the assets beside it. No process-wide environment or shipped file changes.
     let root = Scratch::new("2324-disk-recovery");
     // One join per component: "assets/machines" keeps a '/' on Windows (#4120).
-    std::fs::create_dir_all(root.path().join("assets").join("machines")).expect("machines folder");
+    std::fs::create_dir_all(root.path().join("assets").join("machines"))
+        .expect("machines folder");
     let exe = root.place_exe(&std::env::current_exe().expect("test executable"));
     let output = Command::new(exe)
         .args(["--exact", TEST, "--nocapture", "--test-threads=1"])

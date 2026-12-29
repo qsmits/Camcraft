@@ -5,11 +5,11 @@
 //! rotary_flow unit suite's own shapes, recreated here small and
 //! local: each test layer keeps its fixtures independent.
 
+use super::*;
 use super::super::axis::Axis;
-use super::super::rotary_flow::{RotaryFlowParams, RotaryLinkStyle, rotary_flow};
+use super::super::rotary_flow::{rotary_flow, RotaryFlowParams, RotaryLinkStyle};
 use super::super::rotary_flow_unwrap::{align_pair, basis, cross_width};
 use super::super::tilt::AxisControl;
-use super::*;
 use crate::geometry::Triangle;
 use crate::tools::{Tool, ToolKind};
 
@@ -116,10 +116,7 @@ fn side_turns_reads_windings_about_the_axis() {
     // turn; a one-pitch helix is one; a half arc is half; a ring
     // walked backwards reads MINUS one - the sign is the walk's own
     // read, and whole turns close either way (the review's NIT).
-    let ax = Axis {
-        origin: p3(0.0, 0.0, 0.0),
-        dir: p3(1.0, 0.0, 0.0),
-    };
+    let ax = Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) };
     let ring: Vec<Point3> = (0..=12)
         .map(|i| {
             let th = TAU * i as f64 / 12.0;
@@ -127,23 +124,14 @@ fn side_turns_reads_windings_about_the_axis() {
         })
         .collect();
     let turns = side_turns(&ring, &ax).expect("ring unwinds");
-    assert!(
-        (turns - 1.0).abs() < 1e-9,
-        "a closed ring is one turn: {turns}"
-    );
+    assert!((turns - 1.0).abs() < 1e-9, "a closed ring is one turn: {turns}");
     let mut rev = ring.clone();
     rev.reverse();
     let turns = side_turns(&rev, &ax).expect("reversed ring unwinds");
-    assert!(
-        (turns + 1.0).abs() < 1e-9,
-        "a backwards ring reads minus one: {turns}"
-    );
+    assert!((turns + 1.0).abs() < 1e-9, "a backwards ring reads minus one: {turns}");
     let arc: Vec<Point3> = ring[..=6].to_vec();
     let turns = side_turns(&arc, &ax).expect("arc unwinds");
-    assert!(
-        (turns - 0.5).abs() < 1e-9,
-        "the half arc is half a turn: {turns}"
-    );
+    assert!((turns - 0.5).abs() < 1e-9, "the half arc is half a turn: {turns}");
     let helix = wall_helix(8.0, 2.0, 10.0, 16);
     let turns = side_turns(&helix, &ax).expect("helix unwinds");
     assert!((turns - 1.0).abs() < 1e-9, "one pitch is one turn: {turns}");
@@ -151,10 +139,7 @@ fn side_turns_reads_windings_about_the_axis() {
     // refusals name that pick at its own vertex, this read never
     // guesses past one.
     let on_axis = vec![p3(5.0, 0.0, 0.0), p3(6.0, 8.0, 0.0)];
-    assert!(
-        side_turns(&on_axis, &ax).is_none(),
-        "on-axis picks are None"
-    );
+    assert!(side_turns(&on_axis, &ax).is_none(), "on-axis picks are None");
 }
 
 #[test]
@@ -168,10 +153,7 @@ fn closed_pairs_reanchor_their_walk_and_the_band_reads_its_offset() {
     // fits the band. The pairing law re-anchors the second chain at
     // its own vertex nearest the first's start azimuth; the band
     // then reads the rings' own axial offset - for EITHER winding.
-    let ax = Axis {
-        origin: p3(0.0, 0.0, 0.0),
-        dir: p3(1.0, 0.0, 0.0),
-    };
+    let ax = Axis { origin: p3(0.0, 0.0, 0.0), dir: p3(1.0, 0.0, 0.0) };
     let bs = basis(&ax).expect("basis");
     let ring = |x: f64, off: usize| -> Vec<Point3> {
         (0..=16)
@@ -185,10 +167,7 @@ fn closed_pairs_reanchor_their_walk_and_the_band_reads_its_offset() {
     let a_pts = ring(12.0, 0);
     let b_pts = ring(22.0, 7); // the user's Side B started at vertex 7
     assert!(closed_ring(&a_pts, 1e-9) && closed_ring(&b_pts, 1e-9));
-    assert!(
-        !closed_ring(&wall_helix(8.0, 2.0, 10.0, 16), 1e-9),
-        "a helix end does not close"
-    );
+    assert!(!closed_ring(&wall_helix(8.0, 2.0, 10.0, 16), 1e-9), "a helix end does not close");
     let a = unwrap(&ax, &bs, &a_pts);
     let j = pair_rotation(a.th[0], &ax, &bs, &b_pts);
     // b's WALK started at its vertex 7 (azimuth 157.5 deg); the walk
@@ -218,10 +197,7 @@ fn closed_pairs_reanchor_their_walk_and_the_band_reads_its_offset() {
     // own axial offset again, exact.
     align_pair(&a, &mut b_fixed, 64);
     let w = cross_width(&a, &b_fixed, 8.0, 64);
-    assert!(
-        (w - 10.0).abs() < 1e-9,
-        "the paired width is the offset: {w}"
-    );
+    assert!((w - 10.0).abs() < 1e-9, "the paired width is the offset: {w}");
     // The fixed pairing: the whole kernel agrees - a program whose
     // band spans the rings' own 10.000 mm, on the mitered tube the
     // angled end stands on.
@@ -240,14 +216,8 @@ fn closed_pairs_reanchor_their_walk_and_the_band_reads_its_offset() {
             })
             .collect()
     };
-    let path = rotary_flow(
-        &[wall(12.0, 0), wall(22.0, 7)],
-        &facets,
-        &ax,
-        &p,
-        &AxisControl::default(),
-    )
-    .expect("two closed rings generate on the mitered tube");
+    let path = rotary_flow(&[wall(12.0, 0), wall(22.0, 7)], &facets, &ax, &p, &AxisControl::default())
+        .expect("two closed rings generate on the mitered tube");
     let width_note = path
         .notes
         .iter()
@@ -265,9 +235,7 @@ fn closed_pairs_reanchor_their_walk_and_the_band_reads_its_offset() {
         path.notes
     );
     assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("winds from the vertex nearest")),
+        path.notes.iter().any(|n| n.contains("winds from the vertex nearest")),
         "the re-anchor is said by name: {:?}",
         path.notes
     );

@@ -21,13 +21,13 @@
 use std::fs;
 use std::path::Path;
 
-use camcraft_cl::cl::Toolpath;
 use camcraft_cl::cl::text::{from_text, to_text};
+use camcraft_cl::cl::Toolpath;
 use serde::{Deserialize, Serialize};
 
-use super::SimBundleError;
 use super::load::check_file_ref;
 use super::schema::{BundleTool, WcsFrame};
+use super::SimBundleError;
 use std::collections::BTreeMap;
 
 /// The folder of the CL files inside a bundle.
@@ -79,28 +79,16 @@ pub struct PlannedOp {
 }
 
 fn invalid(label: impl Into<String>, reason: impl Into<String>) -> SimBundleError {
-    SimBundleError::InvalidField {
-        label: label.into(),
-        reason: reason.into(),
-    }
+    SimBundleError::InvalidField { label: label.into(), reason: reason.into() }
 }
 
 /// The rules of one operation, shared by the writer and the loader.
-fn check_facts(
-    label: &str,
-    tool: u32,
-    offset: u8,
-    clearance: f64,
-    retract: f64,
-) -> Result<(), SimBundleError> {
+fn check_facts(label: &str, tool: u32, offset: u8, clearance: f64, retract: f64) -> Result<(), SimBundleError> {
     if tool == 0 {
         return Err(invalid(format!("{label}.tool_number"), "must be 1 or more"));
     }
     if !(1..=6).contains(&offset) {
-        return Err(invalid(
-            format!("{label}.work_offset"),
-            format!("{offset} is not 1 (G54) to 6 (G59)"),
-        ));
+        return Err(invalid(format!("{label}.work_offset"), format!("{offset} is not 1 (G54) to 6 (G59)")));
     }
     for (name, v) in [("clearance_z_mm", clearance), ("retract_z_mm", retract)] {
         if !v.is_finite() {
@@ -108,10 +96,7 @@ fn check_facts(
         }
     }
     if retract > clearance + 1e-9 {
-        return Err(invalid(
-            format!("{label}.retract_z_mm"),
-            "is above clearance_z_mm",
-        ));
+        return Err(invalid(format!("{label}.retract_z_mm"), "is above clearance_z_mm"));
     }
     Ok(())
 }
@@ -130,25 +115,15 @@ pub fn write_plan(dir: &Path, ops: &[PlanOpSource<'_>]) -> Result<PlanManifest, 
     let mut manifest = PlanManifest::default();
     for (i, op) in ops.iter().enumerate() {
         let label = format!("plan.operations[{i}] ({})", op.name);
-        check_facts(
-            &label,
-            op.tool_number,
-            op.work_offset,
-            op.clearance_z_mm,
-            op.retract_z_mm,
-        )?;
+        check_facts(&label, op.tool_number, op.work_offset, op.clearance_z_mm, op.retract_z_mm)?;
         if op.path.is_empty() {
             return Err(invalid(label, "has an empty toolpath"));
         }
         if !op.path.is_chained() {
-            return Err(invalid(
-                label,
-                "has a toolpath with a gap between two moves",
-            ));
+            return Err(invalid(label, "has a toolpath with a gap between two moves"));
         }
         let text = to_text(op.path).map_err(|why| invalid(label.clone(), why))?;
-        from_text(&text)
-            .map_err(|why| invalid(label, format!("its CL text does not read back: {why}")))?;
+        from_text(&text).map_err(|why| invalid(label, format!("its CL text does not read back: {why}")))?;
         let file = format!("{PLAN_DIR}/{:02}.cl", i + 1);
         fs::write(dir.join(&file), &text).map_err(io(&file))?;
         manifest.operations.push(PlanManifestOp {
@@ -177,28 +152,13 @@ pub(super) fn load_plan(
     for (i, op) in manifest.operations.iter().enumerate() {
         let label = format!("plan.operations[{i}]");
         let missing = |field: &str| invalid(format!("{label}.{field}"), "is missing");
-        let name = op
-            .name
-            .clone()
-            .filter(|n| !n.is_empty())
-            .ok_or_else(|| missing("name"))?;
+        let name = op.name.clone().filter(|n| !n.is_empty()).ok_or_else(|| missing("name"))?;
         let tool_number = op.tool_number.ok_or_else(|| missing("tool_number"))?;
         let work_offset = op.work_offset.ok_or_else(|| missing("work_offset"))?;
         let clearance_z_mm = op.clearance_z_mm.ok_or_else(|| missing("clearance_z_mm"))?;
         let retract_z_mm = op.retract_z_mm.ok_or_else(|| missing("retract_z_mm"))?;
-        check_facts(
-            &label,
-            tool_number,
-            work_offset,
-            clearance_z_mm,
-            retract_z_mm,
-        )?;
-        if tools
-            .iter()
-            .filter(|t| t.number == Some(i64::from(tool_number)))
-            .count()
-            != 1
-        {
+        check_facts(&label, tool_number, work_offset, clearance_z_mm, retract_z_mm)?;
+        if tools.iter().filter(|t| t.number == Some(i64::from(tool_number))).count() != 1 {
             return Err(invalid(
                 format!("{label}.tool_number"),
                 format!("tools.json does not list tool {tool_number} exactly once"),
@@ -206,20 +166,14 @@ pub(super) fn load_plan(
         }
         let frame = format!("G{}", 53 + u32::from(work_offset));
         if wcs_frames.get(&frame).and_then(|f| f.origin_mm).is_none() {
-            return Err(invalid(
-                format!("{label}.work_offset"),
-                format!("wcs_frames.{frame} has no origin"),
-            ));
+            return Err(invalid(format!("{label}.work_offset"), format!("wcs_frames.{frame} has no origin")));
         }
         let file = op.file.clone().ok_or_else(|| missing("file"))?;
         let expected = op.bytes.ok_or_else(|| missing("bytes"))?;
         let (path, bytes) = check_file_ref(dir, &label, &file, Some(expected))?;
-        let text = fs::read_to_string(&path).map_err(|source| SimBundleError::Io {
-            file: file.clone(),
-            source,
-        })?;
-        let toolpath =
-            from_text(&text).map_err(|e| invalid(format!("{label} ({file})"), e.to_string()))?;
+        let text = fs::read_to_string(&path)
+            .map_err(|source| SimBundleError::Io { file: file.clone(), source })?;
+        let toolpath = from_text(&text).map_err(|e| invalid(format!("{label} ({file})"), e.to_string()))?;
         if toolpath.is_empty() {
             return Err(invalid(format!("{label} ({file})"), "has no moves"));
         }

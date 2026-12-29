@@ -21,25 +21,14 @@ use crate::schema::SetupDef;
 #[must_use]
 pub fn unused(world: &World) -> Vec<String> {
     let named = model::named_entities(world);
-    let mut used: HashSet<String> = named
-        .iter()
-        .filter_map(|(_, e)| model::operation_of(world, e))
-        .map(|op| op.tool)
-        .collect();
+    let mut used: HashSet<String> = named.iter().filter_map(|(_, e)| model::operation_of(world, e)).map(|op| op.tool).collect();
     for (_, setup) in crate::setup::setups(world) {
         let stations = setup.entity_view(world).try_get::<&SetupDef>(|def| {
-            def.part_in_spindle
-                .iter()
-                .flat_map(|mode| mode.stations.iter().map(|s| s.tool.clone()))
-                .collect::<Vec<_>>()
+            def.part_in_spindle.iter().flat_map(|mode| mode.stations.iter().map(|s| s.tool.clone())).collect::<Vec<_>>()
         });
         used.extend(stations.unwrap_or_default());
     }
-    let mut out: Vec<String> = named
-        .into_iter()
-        .filter(|(name, e)| model::is_tool(world, e) && !used.contains(name))
-        .map(|(name, _)| name)
-        .collect();
+    let mut out: Vec<String> = named.into_iter().filter(|(name, e)| model::is_tool(world, e) && !used.contains(name)).map(|(name, _)| name).collect();
     out.sort();
     out
 }
@@ -51,19 +40,14 @@ pub fn remove(world: &World, names: &[String]) -> Result<BatchCommand, CommandEr
     let mut commands: Vec<Box<dyn Command>> = Vec::with_capacity(names.len());
     for name in names {
         if !free.contains(name) {
-            return Err(CommandError::Invalid(format!(
-                "tool '{name}' is used by the job, or it is gone: nothing was removed"
-            )));
+            return Err(CommandError::Invalid(format!("tool '{name}' is used by the job, or it is gone: nothing was removed")));
         }
         commands.push(Box::new(DeleteTool::new(world, name)?));
     }
     if commands.is_empty() {
         return Err(CommandError::Invalid("no tool to remove".to_owned()));
     }
-    Ok(BatchCommand::new(
-        format!("remove {} unused tools", commands.len()),
-        commands,
-    ))
+    Ok(BatchCommand::new(format!("remove {} unused tools", commands.len()), commands))
 }
 
 #[cfg(test)]

@@ -69,16 +69,8 @@ fn a_refused_fifth_pin_pushes_nothing() {
 #[test]
 fn a_pin_that_works_removes_the_ribbon_reason() {
     let mut state = State::new();
-    state.fail(
-        "Ribbon",
-        "ribbon pin not changed",
-        "the pins did not change",
-    );
+    state.fail("Ribbon", "ribbon pin not changed", "the pins did not change");
     assert!(state.area_reason_off_bar("Ribbon"));
     toggle_pin(&mut state, 2);
-    assert!(
-        state.issues_view.reasons.get("Ribbon").is_none(),
-        "{}",
-        *state.status
-    );
+    assert!(state.issues_view.reasons.get("Ribbon").is_none(), "{}", *state.status);
 }

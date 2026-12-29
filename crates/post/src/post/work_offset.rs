@@ -12,10 +12,10 @@
 //! exactly as before, and is refused by setup name for any offset above
 //! 6 - never handed a word it would misread, never posted at offset 1.
 
-use super::PostError;
 use super::cnc::Record;
-use super::js::{Script, is_true};
-use serde_json::{Value, json};
+use super::js::{is_true, Script};
+use super::PostError;
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 /// The words an unflagged script reads, offsets 1..=6 (index 1 = G54).
@@ -77,27 +77,17 @@ impl Manifest {
             .and_then(|n| index_of(&json!(n)));
         // An unflagged script is held to the six words it understands,
         // whatever maximum it states.
-        let max = if indexed {
-            declared.unwrap_or(DEFAULT_MAX)
-        } else {
-            DEFAULT_MAX
-        };
+        let max = if indexed { declared.unwrap_or(DEFAULT_MAX) } else { DEFAULT_MAX };
         Self { indexed, max }
     }
 
     /// What the script receives for one `PARAM WorkOffset`, or the
     /// refusal (a counted warning, naming the setup) when the offset is
     /// no index or one this script cannot express.
-    pub(super) fn translate(
-        &self,
-        value: &Value,
-        base: &BTreeMap<String, Value>,
-    ) -> Result<Value, String> {
+    pub(super) fn translate(&self, value: &Value, base: &BTreeMap<String, Value>) -> Result<Value, String> {
         let who = who(base);
         let Some(n) = index_of(value) else {
-            let shown = value
-                .as_str()
-                .map_or_else(|| value.to_string(), str::to_owned);
+            let shown = value.as_str().map_or_else(|| value.to_string(), str::to_owned);
             return Err(format!(
                 "{who}work offset {shown} is not a work offset number - PARAM WorkOffset is 1-based (1 is the first offset)"
             ));
@@ -130,9 +120,7 @@ pub(super) fn machine_refusal(records: &[Record], mch: &Value) -> Result<Option<
     };
     let mut base = BTreeMap::new();
     for record in records {
-        let Record::Param { name, value } = record else {
-            continue;
-        };
+        let Record::Param { name, value } = record else { continue };
         if let Some(n) = index_of(value).filter(|n| name == "WorkOffset" && *n > max) {
             return Ok(Some(format!(
                 "{}uses work offset {n}, but this machine's control holds work offsets 1-{max} only (controller.work_offset_max in the machine file) - pick one of those, or state the control's real count in the machine file",
@@ -145,12 +133,7 @@ pub(super) fn machine_refusal(records: &[Record], mch: &Value) -> Result<Option<
 }
 
 fn who(base: &BTreeMap<String, Value>) -> String {
-    let named = |k: &str| {
-        base.get(k)
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    };
+    let named = |k: &str| base.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
     if let Some(s) = named("SetupName") {
         format!("setup {s}: ")
     } else if let Some(op) = named("OperationName") {
@@ -177,27 +160,18 @@ pub struct WorkOffsets {
 pub fn work_offsets(cps: &str) -> Result<WorkOffsets, PostError> {
     let mut s = Script::load(cps)?;
     let m = Manifest::read(&mut s);
-    let has_names = s
-        .eval_src("typeof workOffsetName === \"function\"")
-        .map(|v| is_true(&v))
-        .unwrap_or(false);
+    let has_names = s.eval_src("typeof workOffsetName === \"function\"").map(|v| is_true(&v)).unwrap_or(false);
     let mut names = Vec::new();
     for n in 1..=m.max {
         let name = if !m.indexed {
             legacy_word(n).unwrap_or_default().to_owned()
         } else if has_names {
             let v = s.eval_src(&format!("String(workOffsetName({n}) || \"\")"))?;
-            v.as_string()
-                .map(|t| t.to_std_string_escaped())
-                .unwrap_or_default()
+            v.as_string().map(|t| t.to_std_string_escaped()).unwrap_or_default()
         } else {
             String::new()
         };
         names.push(name);
     }
-    Ok(WorkOffsets {
-        indexed: m.indexed,
-        max: m.max,
-        names,
-    })
+    Ok(WorkOffsets { indexed: m.indexed, max: m.max, names })
 }

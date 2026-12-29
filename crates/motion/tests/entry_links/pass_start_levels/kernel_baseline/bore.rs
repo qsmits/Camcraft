@@ -45,14 +45,7 @@ fn kernel_baseline_bore() {
         ("auto", params(), PassStart::Auto),
         ("inside", params(), PassStart::Inside),
         ("outside", params(), PassStart::Outside),
-        (
-            "conventional",
-            BoreParams {
-                climb: false,
-                ..params()
-            },
-            PassStart::Auto,
-        ),
+        ("conventional", BoreParams { climb: false, ..params() }, PassStart::Auto),
         ("ramp", with(Entry3D::Ramp), PassStart::Auto),
         ("helix", with(Entry3D::Helix), PassStart::Auto),
         ("arc", with(Entry3D::Arc), PassStart::Auto),
@@ -61,10 +54,6 @@ fn kernel_baseline_bore() {
     ];
     for (case, p, start) in cases {
         assert_eq!(p.strategy, BoreStrategy::Rings);
-        pin(
-            "bore",
-            case,
-            &bore_started(&p, start).unwrap_or_else(|e| panic!("{case}: {e}")),
-        );
+        pin("bore", case, &bore_started(&p, start).unwrap_or_else(|e| panic!("{case}: {e}")));
     }
 }

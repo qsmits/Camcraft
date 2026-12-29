@@ -30,10 +30,7 @@ fn part_on_setups_page() -> Harness<'static, ShellUi> {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::ImportFile(part_path()));
         st.settle();
-        st.pending.push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
         crate::actions::frame_all(st);
         st.drain_actions();
@@ -46,8 +43,7 @@ fn part_on_setups_page() -> Harness<'static, ShellUi> {
 /// The part's feature points on the top face (z max), world frame, with
 /// where each draws in the pane (px).
 fn top_points(st: &State) -> Vec<([f64; 3], egui::Pos2)> {
-    let e =
-        model::find_by_name(&st.world, "Milling-test").expect("the part imports as Milling-test");
+    let e = model::find_by_name(&st.world, "Milling-test").expect("the part imports as Milling-test");
     let tris = model::facets_of(&st.world, &e).expect("facets");
     let g = pick::feature_graph_shared(&tris);
     let loc = camcraft_app::setup_align::view_pose(&st.world, &e).unwrap_or_default();
@@ -65,10 +61,7 @@ fn top_points(st: &State) -> Vec<([f64; 3], egui::Pos2)> {
         .filter(|w| (w[2] - top).abs() < 1e-6)
         .filter_map(|w| {
             let uv = interact::project_uv(&mvp, w)?;
-            Some((
-                w,
-                egui::pos2(x0 + uv[0] * (x1 - x0), y0 + uv[1] * (y1 - y0)),
-            ))
+            Some((w, egui::pos2(x0 + uv[0] * (x1 - x0), y0 + uv[1] * (y1 - y0))))
         })
         .collect()
 }
@@ -81,9 +74,7 @@ fn mark_centres(st: &State) -> Vec<egui::Pos2> {
     assert_eq!(segs.len() % 4, 0, "whole diamonds: {segs:?}");
     segs.chunks(4)
         .map(|d| {
-            let (sx, sy) = d
-                .iter()
-                .fold((0.0, 0.0), |(sx, sy), (a, _)| (sx + a[0], sy + a[1]));
+            let (sx, sy) = d.iter().fold((0.0, 0.0), |(sx, sy), (a, _)| (sx + a[0], sy + a[1]));
             egui::pos2(x0 + sx / 4.0 * w, y0 + sy / 4.0 * h)
         })
         .collect()
@@ -96,47 +87,21 @@ fn both_points_of_a_two_point_axis_stay_marked_on_the_users_part() {
     h.run_steps(4);
     h.get_by_label("+Y by Two points").click();
     h.run();
-    assert!(
-        crate::axis_pick::collecting(&h.state().state),
-        "+Y by Two points arms the pick"
-    );
+    assert!(crate::axis_pick::collecting(&h.state().state), "+Y by Two points arms the pick");
     let tops = top_points(&h.state().state);
-    assert_eq!(
-        tops.len(),
-        2,
-        "the D's flat meets its round at two top corners: {tops:?}"
-    );
+    assert_eq!(tops.len(), 2, "the D's flat meets its round at two top corners: {tops:?}");
 
     for (k, (_, px)) in tops.iter().enumerate() {
         click_viewport(&mut h, *px);
         let st = &h.state().state;
-        let picks = st
-            .axis_pick
-            .as_ref()
-            .and_then(|d| d.axes.y.clone())
-            .map(|a| a.picks)
-            .unwrap_or_default();
+        let picks = st.axis_pick.as_ref().and_then(|d| d.axes.y.clone()).map(|a| a.picks).unwrap_or_default();
         assert_eq!(picks.len(), k + 1, "{}", st.status);
-        assert!(
-            picks
-                .iter()
-                .all(|g| matches!(g.feature, FeatureSel::Vertex(_))),
-            "{picks:?}"
-        );
+        assert!(picks.iter().all(|g| matches!(g.feature, FeatureSel::Vertex(_))), "{picks:?}");
         // Both resolve into the 3D overlay: one three-arm cross each.
-        assert_eq!(
-            interact::selection_feature_lines(st).len(),
-            6 * (k + 1),
-            "a cross per point"
-        );
+        assert_eq!(interact::selection_feature_lines(st).len(), 6 * (k + 1), "a cross per point");
         // And each has its screen mark, centred where the point draws.
         let marks = mark_centres(st);
-        assert_eq!(
-            marks.len(),
-            k + 1,
-            "a screen mark per picked point after click {}: {marks:?}",
-            k + 1
-        );
+        assert_eq!(marks.len(), k + 1, "a screen mark per picked point after click {}: {marks:?}", k + 1);
         for (_, want) in &tops[..=k] {
             assert!(
                 marks.iter().any(|m| m.distance(*want) < 1.0),
@@ -145,9 +110,5 @@ fn both_points_of_a_two_point_axis_stay_marked_on_the_users_part() {
         }
     }
     // The page still reads both points.
-    assert!(
-        h.state().state.status.contains("2 points for +Y"),
-        "{}",
-        h.state().state.status
-    );
+    assert!(h.state().state.status.contains("2 points for +Y"), "{}", h.state().state.status);
 }

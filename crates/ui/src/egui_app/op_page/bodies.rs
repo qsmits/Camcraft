@@ -10,10 +10,7 @@ use crate::state::State;
 use super::super::layout::{self, consequence_wide};
 use super::super::op_tabs::has_section;
 use super::super::params_page::params_fields;
-use super::super::{
-    boundary, engrave_text, feeds_page, geo_page, offset_pick_rows, sinker_pick_rows,
-    start_exit_rows, turning_start_exit_rows,
-};
+use super::super::{boundary, engrave_text, feeds_page, geo_page, offset_pick_rows, sinker_pick_rows, start_exit_rows, turning_start_exit_rows};
 use super::header;
 use super::table::{GroupId, Rows};
 
@@ -37,23 +34,16 @@ pub(super) fn geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
         params_fields(ui, state, GroupId::Geometry.section());
     }
     if !holes || state.op_ui.src_kind == 2 {
-        crate::frame_cost::time("ui/properties.op.picks", || {
-            geo_page::pick_rows(ui, state, rows.target, rows.setup, rows.pal)
-        });
+        crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_rows(ui, state, rows.target, rows.setup, rows.pal));
     }
-    if let Some(note) = rows
-        .live
-        .and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, rows.target, op))
-    {
+    if let Some(note) = rows.live.and_then(|op| crate::height_memo::pocket_fit::advice(&state.world, rows.target, op)) {
         consequence_wide(ui, &note);
     }
     if !holes {
         params_fields(ui, state, GroupId::Geometry.section());
     }
     // The Boundary group (M11.5): how far the area reaches.
-    crate::frame_cost::time("ui/properties.op.boundary", || {
-        boundary::boundary_group(ui, state)
-    });
+    crate::frame_cost::time("ui/properties.op.boundary", || boundary::boundary_group(ui, state));
     if !has_section(state.op_ui.params.kind(), GroupId::Leads.section()) {
         pick_groups(ui, state);
     }

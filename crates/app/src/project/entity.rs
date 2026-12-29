@@ -136,8 +136,7 @@ pub struct CycleDto {
     pub dwell: f64,
     pub first_move: u64,
     /// #4095 (v108): the deep-hole pecking numbers that made this chain; absent for every other cycle.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub deep: Option<super::deep_peck_dto::DeepPeckDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub deep: Option<super::deep_peck_dto::DeepPeckDto>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,8 +177,7 @@ impl CycleDto {
             entry_z: c.entry_z,
             peck: c.peck,
             dwell: c.dwell,
-            first_move: c.first_move as u64,
-            deep: c.deep.as_ref().map(Into::into),
+            first_move: c.first_move as u64, deep: c.deep.as_ref().map(Into::into),
         }
     }
 
@@ -203,8 +201,7 @@ impl CycleDto {
             entry_z: self.entry_z,
             peck: self.peck,
             dwell: self.dwell,
-            first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX),
-            deep: self.deep.as_ref().map(Into::into),
+            first_move: usize::try_from(self.first_move).unwrap_or(usize::MAX), deep: self.deep.as_ref().map(Into::into),
         }
     }
 }
@@ -330,10 +327,7 @@ pub struct AlignmentDto {
 impl AlignmentDto {
     #[must_use]
     pub fn from_location(l: &crate::schema::Location) -> Self {
-        AlignmentDto {
-            translation: [l.pos.x, l.pos.y, l.pos.z],
-            rotation: l.rot,
-        }
+        AlignmentDto { translation: [l.pos.x, l.pos.y, l.pos.z], rotation: l.rot }
     }
 
     /// The stored transform, or `None` when it is not rigid (a non-finite
@@ -343,16 +337,10 @@ impl AlignmentDto {
         let [x, y, z] = self.translation;
         let q = self.rotation;
         let n2 = q.iter().map(|v| v * v).sum::<f64>();
-        if !(x.is_finite() && y.is_finite() && z.is_finite())
-            || !n2.is_finite()
-            || (n2 - 1.0).abs() > 1e-9
-        {
+        if !(x.is_finite() && y.is_finite() && z.is_finite()) || !n2.is_finite() || (n2 - 1.0).abs() > 1e-9 {
             return None;
         }
-        Some(crate::schema::Location {
-            pos: crate::geometry::Point3::new(x, y, z),
-            rot: q,
-        })
+        Some(crate::schema::Location { pos: crate::geometry::Point3::new(x, y, z), rot: q })
     }
 }
 
@@ -397,9 +385,7 @@ pub struct FixtureDto {
     pub gap_word: Option<serde_json::Value>,
     /// #8305: the word that the part hangs in the jaws; an older build ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hangs: Option<serde_json::Value>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fitted: Option<serde_json::Value>, // `FixtureDef::fitted`; absent: it stays where it is
+    pub hangs: Option<serde_json::Value>, #[serde(default, skip_serializing_if = "Option::is_none")] pub fitted: Option<serde_json::Value>, // `FixtureDef::fitted`; absent: it stays where it is
 }
 
 /// An operation as files hold it: definition, the stamp the last generate
@@ -416,11 +402,9 @@ pub struct OperationDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
     /// Un-carriable parameters dropped on a migration (#1517): non-empty blocks posting until reviewed.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub needs_review: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub needs_review: Vec<String>,
     /// #8412: the stored places follow the part of a turned setup. Absent in a file of an older version.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub places_follow: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub places_follow: bool,
     /// True when created by the setup's "Probe work offset" toggle (#6645, v110);
     /// absent reads false so existing projects keep user probes distinct.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -450,17 +434,11 @@ pub struct OperationDto {
     /// `through-tool`. Absent reads flood - every earlier file's post -
     /// and flood writes no key, so older files round-trip byte for byte
     /// with no version bump (the `area` precedent).
-    #[serde(
-        default,
-        skip_serializing_if = "crate::operation::CoolantMode::is_default"
-    )]
+    #[serde(default, skip_serializing_if = "crate::operation::CoolantMode::is_default")]
     pub coolant: crate::operation::CoolantMode,
     /// The op's after-action (#110), `optional-stop` / `program-stop` /
     /// `go-home`; absent reads none (carry on), the coolant's law.
-    #[serde(
-        default,
-        skip_serializing_if = "crate::operation::AfterOperation::is_default"
-    )]
+    #[serde(default, skip_serializing_if = "crate::operation::AfterOperation::is_default")]
     pub after: crate::operation::AfterOperation,
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -477,8 +455,7 @@ pub struct OperationDto {
     /// log; absent - no import, so no version bump (as `area`, `failure`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe_results: Option<super::ProbeResultsDto>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub open_feeds: Option<crate::open_feeds::OpenFeeds>, // #9636, as `failure`
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub open_feeds: Option<crate::open_feeds::OpenFeeds>, // #9636, as `failure`
 }
 
 impl MoveDto {
@@ -559,29 +536,10 @@ impl PathDto {
             cycles: t.path.cycles.iter().map(CycleDto::from_cycle).collect(),
             notes: t.path.notes.clone(),
             comps: t.path.comps.iter().map(CompSpanDto::from_span).collect(),
-            threads: t
-                .path
-                .threads
-                .iter()
-                .map(super::thread_dto::ThreadCycleDto::from_cycle)
-                .collect(),
-            probes: t
-                .path
-                .probes
-                .iter()
-                .map(super::touch_dto::ProbeTouchDto::from_touch)
-                .collect(),
-            breaks: t
-                .path
-                .breaks
-                .iter()
-                .map(super::break_dto::EdgeBreakDto::from_break)
-                .collect(),
-            plasma: t
-                .path
-                .plasma
-                .as_ref()
-                .map(super::plasma_dto::PlasmaCutDto::from_cut),
+            threads: t.path.threads.iter().map(super::thread_dto::ThreadCycleDto::from_cycle).collect(),
+            probes: t.path.probes.iter().map(super::touch_dto::ProbeTouchDto::from_touch).collect(),
+            breaks: t.path.breaks.iter().map(super::break_dto::EdgeBreakDto::from_break).collect(),
+            plasma: t.path.plasma.as_ref().map(super::plasma_dto::PlasmaCutDto::from_cut),
             skipped: t.path.skipped,
             lost: t.path.lost.clone(),
         }
@@ -617,10 +575,7 @@ pub struct EntityDto {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub file_tolerance: bool,
     /// #4670 (v95): why a STEP import kept a coarser mesh. Absent means general.
-    #[serde(
-        default,
-        skip_serializing_if = "crate::schema::CoarseCause::is_default"
-    )]
+    #[serde(default, skip_serializing_if = "crate::schema::CoarseCause::is_default")]
     pub coarse_cause: crate::schema::CoarseCause,
     /// #1056 (v59): this mesh's fidelity is not known - a model or stock
     /// copy from a file saved before CamCraft recorded it. Its operations
@@ -667,26 +622,14 @@ pub struct EntityDto {
     /// No version step (the `solids` precedent): an old reader drops it
     /// and only loses the follow by name at the next re-import. A record
     /// that does not read or does not tile the facets is dropped at load.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::source_faces_dto::lenient"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::source_faces_dto::lenient")]
     pub source_faces: Option<super::source_faces_dto::SourceFacesDto>,
     /// #6594: a STEP model's B-rep face table (`schema::BrepFaces`). No version step: an older build ignores
     /// the key (no `deny_unknown_fields`). A table that does not read, tile or fit its facets is dropped at load.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::brep_faces_dto::lenient"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::brep_faces_dto::lenient")]
     pub brep_faces: Option<super::brep_faces_dto::BrepFacesDto>,
     /// #6374: the modeled threads a STEP import found (`modeled_threads`). No version step: an old reader drops it and reads the model as threads not checked. A record that does not read or is not valid is dropped at load.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::modeled_threads_dto::lenient"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::modeled_threads_dto::lenient")]
     pub modeled_threads: Option<super::modeled_threads_dto::ModeledThreadsDto>,
     /// Absent means Model; only non-model entities carry the tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]

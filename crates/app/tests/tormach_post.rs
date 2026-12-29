@@ -8,15 +8,15 @@
 //! Gate map (M4.4): covers post::post (tormach.cps), post::machine (units),
 //! app::posting (registry).
 
-#[path = "tormach_post/belt_range.rs"]
-mod belt_range;
 mod common;
 #[path = "tormach_post/tool_changes.rs"]
 mod tool_changes;
+#[path = "tormach_post/belt_range.rs"]
+mod belt_range;
 
 use camcraft_app::machine::parse_mch;
-use camcraft_app::post::{engine, machine};
 use common::legacy_program::as_program;
+use camcraft_app::post::{engine, machine};
 use std::path::{Path, PathBuf};
 
 const TORMACH_MCH: &str = "assets/machines/tormach-770mx.mch";
@@ -51,11 +51,9 @@ fn post(mch: &str, golden: &str) -> String {
     let cps = read("assets/posts/tormach.cps");
     // #1357: posted as a real program (tool, spindle, cycle feeds) - the
     // bare stream is refused by name.
-    let stream = as_program(
-        golden,
-        &read(&format!("crates/app/tests/golden/{golden}.cl")),
-    );
-    let out = run_doc(&cps, mch, &stream).unwrap_or_else(|e| panic!("{golden}: {e}"));
+    let stream = as_program(golden, &read(&format!("crates/app/tests/golden/{golden}.cl")));
+    let out =
+        run_doc(&cps, mch, &stream).unwrap_or_else(|e| panic!("{golden}: {e}"));
     assert!(
         out.warnings.is_empty(),
         "{golden} on {mch}: {:?}",
@@ -67,16 +65,8 @@ fn post(mch: &str, golden: &str) -> String {
 /// #902: the program's unit is the document's. The Tormach file's runs
 /// stand for an inch document (what an inch machine file posted before
 /// #902); the metric reference file's for an mm one.
-fn run_doc(
-    cps: &str,
-    mch: &str,
-    stream: &str,
-) -> Result<engine::PostOutput, camcraft_app::post::PostError> {
-    let units = if mch == TORMACH_MCH {
-        serde_json::json!({ "Units": "inch" })
-    } else {
-        serde_json::Value::Null
-    };
+fn run_doc(cps: &str, mch: &str, stream: &str) -> Result<engine::PostOutput, camcraft_app::post::PostError> {
+    let units = if mch == TORMACH_MCH { serde_json::json!({ "Units": "inch" }) } else { serde_json::Value::Null };
     engine::run_with(cps, &machine_for(mch), stream, &units)
 }
 
@@ -186,10 +176,8 @@ fn an_inch_machine_posts_every_length_and_feed_in_inches() {
         );
         // The belt-range note is the 770MX's own (its two ranges); the
         // metric reference machine states none.
-        let (a, b): (Vec<&str>, Vec<&str>) = (
-            inch.lines().filter(|l| !l.contains("BELT RANGE")).collect(),
-            mm.lines().collect(),
-        );
+        let (a, b): (Vec<&str>, Vec<&str>) =
+            (inch.lines().filter(|l| !l.contains("BELT RANGE")).collect(), mm.lines().collect());
         assert_eq!(
             a.len(),
             b.len(),

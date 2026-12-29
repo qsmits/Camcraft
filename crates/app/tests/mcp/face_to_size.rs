@@ -9,32 +9,32 @@
 //!
 //! Gate map: in the `mcp` suite (crates/app/tests/mcp.rs).
 
-#[path = "face_to_size/another_kind.rs"]
-mod another_kind;
-#[path = "face_to_size/chain.rs"]
-mod chain;
-#[path = "face_to_size/each_command.rs"]
-mod each_command;
-#[path = "face_to_size/feed_doors.rs"]
-mod feed_doors;
-#[path = "face_to_size/feed_shadow.rs"]
-mod feed_shadow;
-#[path = "face_to_size/feed_slips.rs"]
-mod feed_slips;
-#[path = "face_to_size/feeds.rs"]
-mod feeds;
-#[path = "face_to_size/held_speed.rs"]
-mod held_speed;
-#[path = "face_to_size/indexable_mill.rs"]
-mod indexable_mill;
 #[path = "face_to_size/refusals.rs"]
 mod refusals;
+#[path = "face_to_size/indexable_mill.rs"]
+mod indexable_mill;
+#[path = "face_to_size/feeds.rs"]
+mod feeds;
+#[path = "face_to_size/chain.rs"]
+mod chain;
+#[path = "face_to_size/feed_doors.rs"]
+mod feed_doors;
+#[path = "face_to_size/feed_slips.rs"]
+mod feed_slips;
+#[path = "face_to_size/feed_shadow.rs"]
+mod feed_shadow;
+#[path = "face_to_size/each_command.rs"]
+mod each_command;
+#[path = "face_to_size/held_speed.rs"]
+mod held_speed;
+#[path = "face_to_size/another_kind.rs"]
+mod another_kind;
 #[path = "face_to_size/sequences.rs"]
 mod sequences;
 
 use camcraft_app::mcp::Server;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 const CUTTER: &str = "EM-1000-4FL";
@@ -46,10 +46,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self {
-            server: Server::new(),
-            next: 1,
-        };
+        let mut c = Self { server: Server::new(), next: 1 };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -64,16 +61,9 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -90,10 +80,7 @@ impl Client {
     }
 
     fn ops(&mut self) -> Vec<Value> {
-        self.ok("get_job", json!({}))["operations"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
+        self.ok("get_job", json!({}))["operations"].as_array().cloned().unwrap_or_default()
     }
 
     fn has_stock(&mut self) -> bool {
@@ -106,10 +93,7 @@ fn tmp_dir(tag: &str) -> PathBuf {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut p = std::env::temp_dir();
-    p.push(format!(
-        "camcraft-mcp-face-to-size-{tag}-{}-{n}",
-        std::process::id()
-    ));
+    p.push(format!("camcraft-mcp-face-to-size-{tag}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p
@@ -153,25 +137,14 @@ fn face_to_size_on_an_empty_project_makes_stock_and_a_face_and_posts_the_stated_
     assert!(c.has_stock(), "the stock is made");
 
     let generated = c.ok("generate", json!({}));
-    assert_eq!(
-        generated["generated"][0]["status"],
-        json!("ok"),
-        "{generated}"
-    );
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
     let ver = c.ok("verify", json!({}));
     assert_eq!(ver["ok"], json!(true), "{ver}");
     let out = dir.join("face.nc");
-    let posted = c.ok(
-        "post",
-        json!({ "output": out.display().to_string(), "post": "Fanuc" }),
-    );
+    let posted = c.ok("post", json!({ "output": out.display().to_string(), "post": "Fanuc" }));
     assert!(posted["lines"].as_u64().is_some_and(|n| n > 0), "{posted}");
     let nc = std::fs::read_to_string(&out).expect("posted file");
-    assert_eq!(
-        cut_levels(&nc),
-        vec![-0.5, -1.0, -1.5],
-        "three passes to the final Z:\n{nc}"
-    );
+    assert_eq!(cut_levels(&nc), vec![-0.5, -1.0, -1.5], "three passes to the final Z:\n{nc}");
 
     // One undo takes back the generate; the next takes the op AND the stock.
     c.ok("undo", json!({}));
@@ -195,15 +168,8 @@ fn face_to_size_names_respect_model_group_labels() {
     let mut stated = job();
     stated["name"] = json!("Face to size");
     let why = c.refused("face_to_size", stated);
-    assert!(
-        why.contains("Face to size") && why.contains("already exists"),
-        "{why}"
-    );
-    assert_eq!(
-        c.ok("get_job", json!({})),
-        before,
-        "the refusal changes no document state"
-    );
+    assert!(why.contains("Face to size") && why.contains("already exists"), "{why}");
+    assert_eq!(c.ok("get_job", json!({})), before, "the refusal changes no document state");
 
     let made = c.ok("face_to_size", job());
     assert_eq!(made["operation"], json!("Face to size 2"));
@@ -235,24 +201,14 @@ fn face_to_size_adds_the_placed_wcs_z_to_both_world_heights() {
 fn face_to_size_keeps_the_existing_stock_when_no_size_is_given() {
     let mut c = Client::new();
     c.ok("add_tool", json!({ "catalog": CUTTER }));
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }));
     // The stock stands on Z0, so its top is Z10.
-    let made = c.ok(
-        "face_to_size",
-        json!({
-            "top_z": 10.0, "final_z": 9.0, "stepdown": 0.5, "stepover": 6.0, "tool": CUTTER,
-        }),
-    );
+    let made = c.ok("face_to_size", json!({
+        "top_z": 10.0, "final_z": 9.0, "stepdown": 0.5, "stepover": 6.0, "tool": CUTTER,
+    }));
     assert_eq!(made["stock_set"], json!(false), "{made}");
     let generated = c.ok("generate", json!({}));
-    assert_eq!(
-        generated["generated"][0]["status"],
-        json!("ok"),
-        "{generated}"
-    );
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
     assert!(c.ops().is_empty());
@@ -276,21 +232,12 @@ fn face_to_size_refuses_bad_numbers_by_name_and_changes_nothing() {
         (with("stepover", json!(0.0)), "stepover"),
         (with("stepover", json!(12.0)), "wider than the tool"),
         // #8127: a hair over the 10 mm cutter; the Face's own limit.
-        (
-            with("stepover", json!(10.01)),
-            "clears in one row (10.000 mm)",
-        ),
+        (with("stepover", json!(10.01)), "clears in one row (10.000 mm)"),
         (with("tool", json!("")), "tool"),
         (with("tool", json!("NO-SUCH-TOOL")), "NO-SUCH-TOOL"),
         (with("final_z", json!(-20.0)), "stock bottom"),
-        (
-            with("stock", json!({ "dx": 80.0, "dy": 60.0, "dz": -5.0 })),
-            "stock size",
-        ),
-        (
-            with("stock", json!({ "dx": 0.0, "dy": 60.0, "dz": 20.0 })),
-            "stock size",
-        ),
+        (with("stock", json!({ "dx": 80.0, "dy": 60.0, "dz": -5.0 })), "stock size"),
+        (with("stock", json!({ "dx": 0.0, "dy": 60.0, "dz": 20.0 })), "stock size"),
     ];
     for (args, words) in cases {
         let why = c.refused("face_to_size", args.clone());
@@ -304,16 +251,10 @@ fn face_to_size_refuses_bad_numbers_by_name_and_changes_nothing() {
     let why = c.refused("face_to_size", no_size);
     assert!(why.contains("stock"), "{why}");
     // A top Z below the stock top would cut more than one pass deep.
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }),
-    );
-    let why = c.refused(
-        "face_to_size",
-        json!({
-            "top_z": 8.0, "final_z": 7.0, "stepdown": 0.5, "stepover": 6.0, "tool": CUTTER,
-        }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }));
+    let why = c.refused("face_to_size", json!({
+        "top_z": 8.0, "final_z": 7.0, "stepdown": 0.5, "stepover": 6.0, "tool": CUTTER,
+    }));
     assert!(why.contains("below the stock top"), "{why}");
     assert!(c.ops().is_empty());
 }

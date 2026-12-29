@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::preview::pack::MAX_TEXELS;
-use crate::stock_sim::preview::{CutPatch, DistanceLattice, LatticeMeta, pack_field, pack_target};
-use crate::stock_sim::{Backend, FIELD_BAND, Stock};
+use crate::stock_sim::preview::{pack_field, pack_target, CutPatch, DistanceLattice, LatticeMeta};
+use crate::stock_sim::{Backend, Stock, FIELD_BAND};
 
 /// The texels the stock's display cell is sized for by default: a
 /// thirty-second of the dense pack budget. Finer cells cost the field
@@ -115,14 +115,7 @@ impl PackedBase {
             tracing::warn!("stock view kept the un-normalized band: {e}");
         }
         let target = target.and_then(Stock::field).and_then(pack_target);
-        Some((
-            PackedBase {
-                meta: lat.meta,
-                mesh: lat.mesh,
-                target,
-            },
-            lat.cut,
-        ))
+        Some((PackedBase { meta: lat.meta, mesh: lat.mesh, target }, lat.cut))
     }
 }
 
@@ -139,16 +132,9 @@ pub fn build_target(part: &[Triangle], cell: f64) -> (Option<Stock>, Option<Stri
     if part.is_empty() {
         return (None, Some("no model to judge against".to_string()));
     }
-    match Stock::from_facets(
-        Backend::Field { band: FIELD_BAND },
-        &subdivide(part, cell),
-        cell,
-    ) {
+    match Stock::from_facets(Backend::Field { band: FIELD_BAND }, &subdivide(part, cell), cell) {
         Ok(t) => (Some(t), None),
-        Err(e) => (
-            None,
-            Some(format!("the model cannot be signed as a field: {e}")),
-        ),
+        Err(e) => (None, Some(format!("the model cannot be signed as a field: {e}"))),
     }
 }
 
@@ -186,10 +172,7 @@ pub fn subdivide(facets: &[Triangle], cell: f64) -> Vec<Triangle> {
     let mut work: Vec<Triangle> = facets.iter().rev().cloned().collect();
     while let Some(t) = work.pop() {
         if out.len().saturating_add(work.len()) > budget {
-            tracing::warn!(
-                "stock view left {} facets unsplit: subdivision ran past its budget",
-                facets.len()
-            );
+            tracing::warn!("stock view left {} facets unsplit: subdivision ran past its budget", facets.len());
             return facets.to_vec();
         }
         let (a, b, c) = (t.a, t.b, t.c);

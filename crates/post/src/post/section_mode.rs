@@ -7,7 +7,7 @@
 //! name rather than guessed.
 
 use super::cnc::Record;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::fmt;
 use thiserror::Error;
 
@@ -45,9 +45,7 @@ impl SectionMode {
             Self::THREE_AXIS_STR => Ok(Self::ThreeAxis),
             Self::INDEXED_3_PLUS_2_STR => Ok(Self::Indexed3Plus2),
             Self::SIMULTANEOUS_5_AXIS_STR => Ok(Self::Simultaneous5Axis),
-            other => Err(SectionModeError::InvalidValue {
-                got: other.to_string(),
-            }),
+            other => Err(SectionModeError::InvalidValue { got: other.to_string() }),
         }
     }
 
@@ -109,9 +107,7 @@ pub fn read_section_mode(records: &[Record]) -> Result<Option<SectionMode>, Sect
         {
             return match value {
                 Value::String(s) => SectionMode::parse(s).map(Some),
-                other => Err(SectionModeError::InvalidValue {
-                    got: other.to_string(),
-                }),
+                other => Err(SectionModeError::InvalidValue { got: other.to_string() }),
             };
         }
     }
@@ -130,10 +126,7 @@ mod tests {
             SectionMode::Indexed3Plus2,
             SectionMode::Simultaneous5Axis,
         ] {
-            let mut recs = vec![
-                Record::Section { begin: true },
-                Record::Section { begin: false },
-            ];
+            let mut recs = vec![Record::Section { begin: true }, Record::Section { begin: false }];
             set_section_mode(&mut recs, mode);
             let txt = cnc::serialize(&recs);
             let parsed = cnc::parse(&txt).expect("valid stream");

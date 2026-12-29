@@ -48,10 +48,8 @@ fn walled(facets: &[Triangle], tol: f64, b: &EdgeBreak) -> bool {
     };
     // The model's top on the two sides of each sample must leave air
     // down to the tip on at least one side.
-    samples(b, |x, y, z, nx, ny| {
-        tops.at(x + nx, y + ny).min(tops.at(x - nx, y - ny)) <= z - b.depth + tol
-    })
-    .unwrap_or(false)
+    samples(b, |x, y, z, nx, ny| tops.at(x + nx, y + ny).min(tops.at(x - nx, y - ny)) <= z - b.depth + tol)
+        .unwrap_or(false)
 }
 
 /// #2596: whether the model itself already carries a bevel (a modelled
@@ -64,19 +62,14 @@ fn walled(facets: &[Triangle], tol: f64, b: &EdgeBreak) -> bool {
 #[must_use]
 pub fn models_a_bevel(facets: &[Triangle], tol: f64, breaks: &[EdgeBreak]) -> bool {
     let tol = if tol.is_finite() { tol.max(0.0) } else { 0.0 };
-    breaks
-        .iter()
-        .filter(|b| b.volume.is_none() && b.edge.len() >= 2)
-        .any(|b| {
-            let Some(tops) = Tops::near(facets, b) else {
-                return false;
-            };
-            // `samples` stops at the first false: a sample that shows the
-            // bevel answers false there, so the record is "not all sharp".
-            samples(b, |x, y, z, nx, ny| {
-                tops.at(x + nx, y + ny).max(tops.at(x - nx, y - ny)) >= z - tol
-            }) == Some(false)
-        })
+    breaks.iter().filter(|b| b.volume.is_none() && b.edge.len() >= 2).any(|b| {
+        let Some(tops) = Tops::near(facets, b) else {
+            return false;
+        };
+        // `samples` stops at the first false: a sample that shows the
+        // bevel answers false there, so the record is "not all sharp".
+        samples(b, |x, y, z, nx, ny| tops.at(x + nx, y + ny).max(tops.at(x - nx, y - ny)) >= z - tol) == Some(false)
+    })
 }
 
 /// Run `ok(x, y, edge z, probe nx, probe ny)` at every sample along the
@@ -84,11 +77,7 @@ pub fn models_a_bevel(facets: &[Triangle], tol: f64, breaks: &[EdgeBreak]) -> bo
 /// `Some(true)` when every sample holds, `None` when the edge's length
 /// is not finite.
 fn samples(b: &EdgeBreak, ok: impl Fn(f64, f64, f64, f64, f64) -> bool) -> Option<bool> {
-    let total: f64 = b
-        .edge
-        .windows(2)
-        .map(|s| plan(s[1].x - s[0].x, s[1].y - s[0].y))
-        .sum();
+    let total: f64 = b.edge.windows(2).map(|s| plan(s[1].x - s[0].x, s[1].y - s[0].y)).sum();
     if !total.is_finite() {
         return None;
     }
@@ -126,19 +115,9 @@ struct Tops<'a> {
 impl<'a> Tops<'a> {
     fn near(facets: &'a [Triangle], b: &EdgeBreak) -> Option<Self> {
         let m = WALL_PROBE * 2.0;
-        let (mut x0, mut y0, mut x1, mut y1) = (
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        );
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         for p in &b.edge {
-            (x0, y0, x1, y1) = (
-                x0.min(p.x - m),
-                y0.min(p.y - m),
-                x1.max(p.x + m),
-                y1.max(p.y + m),
-            );
+            (x0, y0, x1, y1) = (x0.min(p.x - m), y0.min(p.y - m), x1.max(p.x + m), y1.max(p.y + m));
         }
         if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite()) {
             return None;
@@ -146,15 +125,7 @@ impl<'a> Tops<'a> {
         let cell = ((x1 - x0).max(y1 - y0) / 256.0).max(0.5);
         let nx = (((x1 - x0) / cell).ceil() as usize).clamp(1, 512);
         let ny = (((y1 - y0) / cell).ceil() as usize).clamp(1, 512);
-        let mut tops = Tops {
-            facets: Vec::new(),
-            x0,
-            y0,
-            cell,
-            nx,
-            ny,
-            buckets: vec![Vec::new(); nx * ny],
-        };
+        let mut tops = Tops { facets: Vec::new(), x0, y0, cell, nx, ny, buckets: vec![Vec::new(); nx * ny] };
         for t in facets {
             if !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
                 continue;
@@ -231,21 +202,11 @@ mod tests {
     }
 
     fn brick() -> Vec<Triangle> {
-        cube(
-            Point3::new(-20.0, -10.0, 0.0),
-            Point3::new(20.0, 10.0, 10.0),
-        )
-        .facets
-        .to_vec()
+        cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 10.0)).facets.to_vec()
     }
 
     fn rec(edge: Vec<Point3>) -> EdgeBreak {
-        EdgeBreak {
-            edge,
-            depth: 1.0,
-            slope: 1.0,
-            volume: None,
-        }
+        EdgeBreak { edge, depth: 1.0, slope: 1.0, volume: None }
     }
 
     #[test]
@@ -270,10 +231,6 @@ mod tests {
     fn an_edge_with_the_model_below_it_on_both_sides_is_a_modelled_bevel() {
         // The sharp brick's top edge plus one record 0.5 mm out from the
         // wall, where the model stands lower on both sides.
-        assert!(models_a_bevel(
-            &brick(),
-            0.01,
-            &[rec(ring(0.0, 10.0)), rec(ring(-0.5, 10.0))]
-        ));
+        assert!(models_a_bevel(&brick(), 0.01, &[rec(ring(0.0, 10.0)), rec(ring(-0.5, 10.0))]));
     }
 }

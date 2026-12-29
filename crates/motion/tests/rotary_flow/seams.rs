@@ -9,7 +9,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::Point3;
-use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
+use camcraft_motion::multiaxis::{rotary_flow, AxisControl};
 
 use crate::fixture::*;
 
@@ -63,26 +63,14 @@ fn the_spiral_pass_starts_where_the_lift_pass_starts() {
     let mut q = params(&tool, Some(2.0));
     q.clearance = 30.0;
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
-    let spiral = rotary_flow(
-        &[a.clone(), b.clone()],
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let spiral =
+        rotary_flow(&[a.clone(), b.clone()], &facets, &stated_axis(), &q, &AxisControl::default())
+            .unwrap();
     no_gouge(&spiral, &facets, 3.0);
     // The control: the same band with Lift.
     let mut l = params(&tool, Some(2.0));
     l.clearance = 30.0;
-    let lift = rotary_flow(
-        &[a, b],
-        &facets,
-        &stated_axis(),
-        &l,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let lift = rotary_flow(&[a, b], &facets, &stated_axis(), &l, &AxisControl::default()).unwrap();
     // Lift's per-pass feed runs, split at the plunges; the retract
     // ride at the clearance cylinder is not a pass station.
     let mut runs: Vec<Vec<Point3>> = Vec::new();
@@ -116,11 +104,7 @@ fn the_spiral_pass_starts_where_the_lift_pass_starts() {
         lands.len(),
         lift.notes
     );
-    assert!(
-        runs.len() >= 2,
-        "the Lift control did not divide the band: {:?}",
-        lift.notes
-    );
+    assert!(runs.len() >= 2, "the Lift control did not divide the band: {:?}", lift.notes);
     // The Spiral program's own plunge: the first pass enters on it;
     // every later pass is chained by its seam.
     let plunges = spiral
@@ -128,11 +112,7 @@ fn the_spiral_pass_starts_where_the_lift_pass_starts() {
         .iter()
         .filter(|m| m.kind == MoveKind::Plunge)
         .count();
-    assert_eq!(
-        plunges, 1,
-        "the spiral program hopped between passes: {:?}",
-        spiral.notes
-    );
+    assert_eq!(plunges, 1, "the spiral program hopped between passes: {:?}", spiral.notes);
     let spiral_c = pass_stations(&spiral, 3.0);
     let mut j = 0usize;
     for (i, run) in runs.iter().enumerate() {

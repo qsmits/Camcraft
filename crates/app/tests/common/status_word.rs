@@ -13,18 +13,14 @@ use serde_json::{Value, json};
 /// lost-coverage notes (#7072) turn "ok" into "incomplete".
 pub fn expected(row: &Value, ver: &Value) -> &'static str {
     let name = row["name"].as_str().unwrap_or_default();
-    let held = ver["held_by"]
-        .as_array()
-        .is_some_and(|h| h.iter().any(|n| n == name));
+    let held = ver["held_by"].as_array().is_some_and(|h| h.iter().any(|n| n == name));
     let blocking = ver["operations"]
         .as_array()
         .and_then(|ops| ops.iter().find(|o| o["name"] == json!(name)))
         .and_then(|o| o["blocking"].as_u64())
         .unwrap_or(0);
     let incomplete = row["skipped"].as_u64().unwrap_or(0) > 0
-        || row["lost_coverage"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty());
+        || row["lost_coverage"].as_array().is_some_and(|a| !a.is_empty());
     match (held, blocking, incomplete) {
         (false, _, true) => "incomplete",
         (false, _, false) => "ok",
@@ -35,9 +31,5 @@ pub fn expected(row: &Value, ver: &Value) -> &'static str {
 
 /// Assert the exact word of a current operation row.
 pub fn assert_word(row: &Value, ver: &Value) {
-    assert_eq!(
-        row["status"],
-        json!(expected(row, ver)),
-        "status of {row}\nverify: {ver}"
-    );
+    assert_eq!(row["status"], json!(expected(row, ver)), "status of {row}\nverify: {ver}");
 }

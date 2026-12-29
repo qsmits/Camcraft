@@ -14,9 +14,9 @@ pub mod catalog_asset;
 #[cfg(test)]
 mod catalog_asset_tests;
 pub mod cutting;
+pub mod drill_data;
 #[cfg(test)]
 mod cutting_fz_tests;
-pub mod drill_data;
 // #6889: Vc and fz from rpm and feed, the inverses of the formulas.
 pub mod cutting_inverse;
 // #3068: the router chip-load curve by cutter diameter.
@@ -47,8 +47,8 @@ pub mod lathe_insert_zone;
 pub mod orientation;
 // #894: the thread mills - form constants, sanity and the pitch door.
 pub mod thread_form;
-pub mod thread_hand;
 pub mod thread_mill;
+pub mod thread_hand;
 // #5564: clean-room ISO metric and ASME B1.1 unified screw-thread library.
 pub mod thread_library;
 // #6374 S1: the metric and inch thread tables, the minor band, the one tap-drill rule and the standard-name match.
@@ -56,23 +56,23 @@ pub mod thread_table;
 pub mod thread_table_fit;
 #[cfg(test)]
 mod thread_table_fit_tests;
+pub mod thread_table_un;
 #[cfg(test)]
 mod thread_table_tests;
-pub mod thread_table_un;
 // #4031: a rotating cutter's hand (right M3, left M4), separate from the tap's thread hand.
 pub mod cutter_hand;
 // #1444: the undercut cutters - T-slot, keyseat, dovetail, lollipop.
-pub mod catalog_fields;
-mod fixture_geom;
 pub mod undercut;
+mod fixture_geom;
+pub mod catalog_fields;
 // #890: a tool's cutting data per workpiece material.
 pub mod cutting_rows;
-pub mod laser;
 pub mod waterjet;
+pub mod laser;
 // #1521: a torch's cut-data recipe per material and plate thickness.
 pub mod plasma_cut;
-pub mod tools;
 pub mod wire;
+pub mod tools;
 // The probe and the torch: tool records that cut no chip, re-exported by `tools`.
 mod noncutting;
 // #3368: a tapered mill's tip form (sharp, flat, ball) and its geometry.
@@ -101,7 +101,7 @@ mod tool_table_xml_tests;
 /// DTD, no entity declarations, nesting limit), shared with the URDF
 /// machine-model reader of `camcraft-sim` (#3640).
 pub mod xml {
-    pub use crate::tool_table_xml::{MAX_XML_DEPTH, XmlNode, parse_xml};
+    pub use crate::tool_table_xml::{parse_xml, XmlNode, MAX_XML_DEPTH};
 }
 // #891: turning surface speed, feed per rev and the max-rpm clamp.
 pub mod turning_data;
@@ -130,15 +130,15 @@ mod tool_assembly_tests;
 // orientation, the turning values and the clearance bands.
 pub mod lathe_assembly;
 #[cfg(test)]
-mod lathe_assembly_chain_tests;
-#[cfg(test)]
-mod lathe_assembly_overhang_tests;
-#[cfg(test)]
-mod lathe_assembly_side_tests;
+mod lathe_assembly_tests;
 #[cfg(test)]
 mod lathe_assembly_sleeve_tests;
 #[cfg(test)]
-mod lathe_assembly_tests;
+mod lathe_assembly_chain_tests;
+#[cfg(test)]
+mod lathe_assembly_side_tests;
+#[cfg(test)]
+mod lathe_assembly_overhang_tests;
 // #3643: a component body from a STEP, STL or OBJ file, placed by its
 // own mounting frame (MCS or MCS_INSERT), never smaller than the steel.
 pub mod mesh_body;

@@ -139,9 +139,6 @@ fn a_boring_start_at_home_positions_the_turret_before_the_axial_air_feed() {
     // #8351: the bar rides toward the chuck, so the axial air feed ends
     // at the window's top, where the automatic approach rapid ended.
     let top = plain.moves[0].to.z - 0.4;
-    let top = format!("{top:.3}")
-        .trim_end_matches('0')
-        .trim_end_matches('.')
-        .to_string();
+    let top = format!("{top:.3}").trim_end_matches('0').trim_end_matches('.').to_string();
     assert!(feed.starts_with(&format!("G01 X10.4 Z{top} ")), "{feed}");
 }

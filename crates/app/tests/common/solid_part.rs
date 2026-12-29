@@ -18,22 +18,15 @@ pub fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<P2> {
 }
 
 pub fn circle(c: P2, r: f64, n: usize) -> Vec<P2> {
-    (0..n)
-        .map(|k| {
-            let t = std::f64::consts::TAU * k as f64 / n as f64;
-            (c.0 + r * t.cos(), c.1 + r * t.sin())
-        })
-        .collect()
+    (0..n).map(|k| {
+        let t = std::f64::consts::TAU * k as f64 / n as f64;
+        (c.0 + r * t.cos(), c.1 + r * t.sin())
+    }).collect()
 }
 
 pub fn region(loops: &[Vec<P2>]) -> Region {
-    Region::new(
-        loops
-            .iter()
-            .map(|l| Loop::new(l.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop"))
-            .collect(),
-    )
-    .expect("region")
+    Region::new(loops.iter().map(|l| Loop::new(l.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop")).collect())
+        .expect("region")
 }
 
 /// Walls over a ccw loop, facing out of it (`out`) or into it (a hole).
@@ -57,15 +50,7 @@ pub fn walls(l: &[P2], z0: f64, z1: f64, out: bool, f: &mut Vec<Triangle>) {
 /// turned ccw and the total checked against the area difference - the
 /// harness proves its own fixture tiles the face.
 pub fn cap(o: &[P2], i: Option<&[P2]>, z: f64, up: bool, f: &mut Vec<Triangle>) {
-    let area = |l: &[P2]| {
-        (0..l.len())
-            .map(|k| {
-                let (a, b) = (l[k], l[(k + 1) % l.len()]);
-                a.0 * b.1 - b.0 * a.1
-            })
-            .sum::<f64>()
-            * 0.5
-    };
+    let area = |l: &[P2]| (0..l.len()).map(|k| { let (a, b) = (l[k], l[(k + 1) % l.len()]); a.0 * b.1 - b.0 * a.1 }).sum::<f64>() * 0.5;
     let p = |q: P2| Point3::new(q.0, q.1, z);
     let mut tris: Vec<[P2; 3]> = Vec::new();
     match i {
@@ -100,17 +85,13 @@ pub fn cap(o: &[P2], i: Option<&[P2]>, z: f64, up: bool, f: &mut Vec<Triangle>) 
                 if t1 <= t0 {
                     t1 += tau;
                 }
-                let mut corners: Vec<(f64, P2)> = o
-                    .iter()
-                    .map(|&q| {
-                        let mut t = ang(q);
-                        if t <= t0 {
-                            t += tau;
-                        }
-                        (t, q)
-                    })
-                    .filter(|&(t, _)| t < t1)
-                    .collect();
+                let mut corners: Vec<(f64, P2)> = o.iter().map(|&q| {
+                    let mut t = ang(q);
+                    if t <= t0 {
+                        t += tau;
+                    }
+                    (t, q)
+                }).filter(|&(t, _)| t < t1).collect();
                 corners.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let mut poly = vec![ia, hit(ia)];
                 poly.extend(corners.into_iter().map(|(_, q)| q));
@@ -131,16 +112,9 @@ pub fn cap(o: &[P2], i: Option<&[P2]>, z: f64, up: bool, f: &mut Vec<Triangle>) 
         }
         let (b, c) = if s > 0.0 { (b, c) } else { (c, b) };
         got += s.abs();
-        f.push(if up {
-            Triangle::new(p(a), p(b), p(c))
-        } else {
-            Triangle::new(p(a), p(c), p(b))
-        });
+        f.push(if up { Triangle::new(p(a), p(b), p(c)) } else { Triangle::new(p(a), p(c), p(b)) });
     }
-    assert!(
-        (got - want).abs() < 1e-6 * want.abs().max(1.0),
-        "cap tiles its face: {got} vs {want}"
-    );
+    assert!((got - want).abs() < 1e-6 * want.abs().max(1.0), "cap tiles its face: {got} vs {want}");
 }
 
 /// A plate `o` from z0 to z1 with at most one hole `h` from `hz` (z0
@@ -173,13 +147,5 @@ pub fn plate_cell(o: &[P2], h: Option<(&[P2], f64)>, z0: f64, z1: f64, f: &mut V
 }
 
 pub fn mill(d: f64) -> ToolGeom {
-    ToolGeom {
-        radius: d * 0.5,
-        nose_radius: 0.0,
-        flute_len: 25.0,
-        shank_radius: d * 0.5,
-        shank_len: 30.0,
-        holder_radius: 16.0,
-        holder_len: 40.0,
-    }
+    ToolGeom { radius: d * 0.5, nose_radius: 0.0, flute_len: 25.0, shank_radius: d * 0.5, shank_len: 30.0, holder_radius: 16.0, holder_len: 40.0 }
 }

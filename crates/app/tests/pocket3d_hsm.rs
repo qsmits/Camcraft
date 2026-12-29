@@ -14,22 +14,17 @@
 //! Pocket3D arm), app::commands, sim::verify.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
-    SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Point3;
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
-use camcraft_app::model;
-use camcraft_app::operation::{
-    self, AreaControls, Containment, Height, HeightReference, OpParams, SrcRef,
-};
+use camcraft_app::operation::{self, AreaControls, Containment, Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
+use camcraft_app::model;
 use flecs_ecs::prelude::World;
 
 const TOOL: &str = "EM-1000-4FL";
@@ -77,62 +72,25 @@ fn pocket_op(strategy: PocketStrategy) -> OpParams {
 fn user_job(params: OpParams) -> (World, Toolpath, Vec<String>) {
     let world = new_world();
     let mut h = History::default();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/Milling-test.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
     // PR #2904 replaces the 952-facet truck mesh with solidcore's mesh.
     // The cutting regions and fitted arcs use this measured mesh.
     // Issue #3886: the solidcore bump of PR #3802 (df899f029) meshes this
     // fixture to 5232 facets (6228 at its parent 940cc5d0e).
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        assert_eq!(
-            imp.mesh().facets.len(),
-            5232,
-            "the mesh behind the Linux path pin"
-        );
+        assert_eq!(imp.mesh().facets.len(), 5232, "the mesh behind the Linux path pin");
     }
     let name = imp.name().to_string();
     h.execute(&world, imp);
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -7.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 70.0,
-                dy: 70.0,
-                dz: 27.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), params.clone())
-            .expect("create"),
-    );
-    let inside = AreaControls {
-        containment: Some(Containment::Inside),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        EditOperationParams::with_area(&world, "Op1", params, inside).expect("area"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Op1").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), params.clone()).expect("create"));
+    let inside = AreaControls { containment: Some(Containment::Inside), ..Default::default() };
+    h.execute(&world, EditOperationParams::with_area(&world, "Op1", params, inside).expect("area"));
+    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate"));
     let e = model::find_by_name(&world, "Op1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     let warns = tp.warnings.iter().map(|w| format!("{w:?}")).collect();
@@ -143,49 +101,24 @@ fn user_job(params: OpParams) -> (World, Toolpath, Vec<String>) {
 #[ignore = "heavy lane: HSM Adaptive over every level of the user's STEP bore, verified against the part solid, ~220 s debug (release tier); the planner laws' debug twin is motion pocket3d_hsm::an_open_level_holds_the_planner_laws"]
 fn the_users_bore_roughs_adaptive_level_by_level_and_verifies_clean() {
     let (_, path, warns) = user_job(pocket_op(PocketStrategy::Adaptive));
-    assert!(
-        warns.is_empty(),
-        "every level verifies clean: {warns:?}\nnotes {:?}",
-        path.notes
-    );
-    let planar = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z)
-        .count();
+    assert!(warns.is_empty(), "every level verifies clean: {warns:?}\nnotes {:?}", path.notes);
+    let planar = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z).count();
     assert!(planar > 0, "the ladder cuts");
-    let mut levels: Vec<f64> = path
-        .moves
-        .iter()
+    let mut levels: Vec<f64> = path.moves.iter()
         .filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z)
         .map(|m| m.to.z)
         .collect();
     levels.sort_by(f64::total_cmp);
     levels.dedup();
-    assert_eq!(
-        levels,
-        [0.0, 5.0, 10.0, 15.0],
-        "every intended level cuts; no stock-face air level"
-    );
+    assert_eq!(levels, [0.0, 5.0, 10.0, 15.0], "every intended level cuts; no stock-face air level");
     // The HSM plan's arcs ride the levels (or the level says why not).
-    let arcs = path
-        .moves
-        .iter()
-        .filter(|m| m.arc.is_some() && m.from.z == m.to.z)
-        .count();
-    let fell: Vec<&String> = path
-        .notes
-        .iter()
-        .filter(|n| n.contains("Offset rings cut the level at Z"))
-        .collect();
+    let arcs = path.moves.iter().filter(|m| m.arc.is_some() && m.from.z == m.to.z).count();
+    let fell: Vec<&String> = path.notes.iter().filter(|n| n.contains("Offset rings cut the level at Z")).collect();
     assert!(arcs > 0 || !fell.is_empty(), "{:?}", path.notes);
     // Never a silent switch: a rings level names its Z in the notes,
     // and the op's status line carries the notes.
     for n in &fell {
-        assert!(
-            n.contains("Z ") && n.starts_with("adaptive: the HSM plan"),
-            "{n}"
-        );
+        assert!(n.contains("Z ") && n.starts_with("adaptive: the HSM plan"), "{n}");
         let line = path.status_summary("Op1", 0, camcraft_app::units::Unit::Millimeters);
         assert!(line.contains("Offset rings"), "{line}");
     }
@@ -194,14 +127,7 @@ fn the_users_bore_roughs_adaptive_level_by_level_and_verifies_clean() {
     // short walk); only the levels whose plan would cross itself go to
     // the rings. A budget that cut a level would change the path silently
     // under the assertions above.
-    assert!(
-        !path
-            .notes
-            .iter()
-            .any(|n| n.contains("planning budget") || n.contains("too detailed")),
-        "{:?}",
-        path.notes
-    );
+    assert!(!path.notes.iter().any(|n| n.contains("planning budget") || n.contains("too detailed")), "{:?}", path.notes);
     // No level falls back (issue #980 part 2). Since #850 the top level
     // (Z 20) fell back as "crosses itself", and since PR #839 (the 0.005
     // mm STEP chord) the Z 10 level too - both for one reason, not the
@@ -229,17 +155,9 @@ fn the_users_bore_roughs_adaptive_level_by_level_and_verifies_clean() {
     // trips it on the release platform - and a band only where nobody has
     // measured yet. A change to the planner or the mesh that moves these
     // re-measures them and says why.
-    println!(
-        "moves {} planar {planar} arcs {arcs} notes {:?}",
-        path.moves.len(),
-        path.notes
-    );
+    println!("moves {} planar {planar} arcs {arcs} notes {:?}", path.moves.len(), path.notes);
     let got = (path.moves.len(), planar, arcs);
-    assert!(
-        bore_path_matches(got),
-        "the bore's path as the fix plans it: {got:?} {:?}",
-        path.notes
-    );
+    assert!(bore_path_matches(got), "the bore's path as the fix plans it: {got:?} {:?}", path.notes);
 }
 
 /// Issue #1950: the user's part as a whole model (no area control): the
@@ -251,80 +169,29 @@ fn the_users_bore_roughs_adaptive_level_by_level_and_verifies_clean() {
 fn the_users_whole_model_bore_roughs_adaptive_on_each_level() {
     let world = new_world();
     let mut h = History::default();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/Milling-test.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
     let name = imp.name().to_string();
     h.execute(&world, imp);
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -7.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 70.0,
-                dy: 70.0,
-                dz: 27.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Op1",
-            TOOL,
-            SrcRef::Entity(name),
-            pocket_op(PocketStrategy::Adaptive),
-        )
-        .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Op1").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), pocket_op(PocketStrategy::Adaptive)).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate"));
     let e = model::find_by_name(&world, "Op1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     let areas = camcraft_app::machining2d::rings_fallbacks(&tp.path.notes);
-    assert_eq!(
-        tp.warnings.len(),
-        usize::from(areas > 0),
-        "only the fallback is reported: {:?}",
-        tp.warnings
-    );
+    assert_eq!(tp.warnings.len(), usize::from(areas > 0), "only the fallback is reported: {:?}", tp.warnings);
     assert!(tp.warnings.iter().all(|w| {
         matches!(w, camcraft_app::verify::Warning::StrategyFallback { areas: n, .. } if *n == areas)
             && !w.blocks_post()
     }), "unexpected warnings: {:?}\nnotes {:?}", tp.warnings, tp.path.notes);
-    let fell: Vec<&String> = tp
-        .path
-        .notes
-        .iter()
-        .filter(|n| n.contains("Offset rings cut"))
-        .collect();
+    let fell: Vec<&String> = tp.path.notes.iter().filter(|n| n.contains("Offset rings cut")).collect();
     // known-fail-assert
     assert!(fell.is_empty(), "every level keeps the HSM plan: {fell:?}");
-    assert!(
-        tp.path.notes.iter().any(|n| n.contains("cut from the air")),
-        "{:?}",
-        tp.path.notes
-    );
-    assert!(
-        !tp.path.notes.iter().any(|n| n.contains("planning budget")),
-        "{:?}",
-        tp.path.notes
-    );
+    assert!(tp.path.notes.iter().any(|n| n.contains("cut from the air")), "{:?}", tp.path.notes);
+    assert!(!tp.path.notes.iter().any(|n| n.contains("planning budget")), "{:?}", tp.path.notes);
 }
 
 /// The bore's (moves, planar feeds, arcs) since issue #4010. Each level is
@@ -415,46 +282,18 @@ fn the_unmeasured_bore_band_accepts_the_current_pin() {
 #[test]
 fn the_unmeasured_bore_band_checks_each_boundary() {
     let (m, p, a) = BORE_PIN;
-    for got in [
-        (m - 15, p, a),
-        (m + 15, p, a),
-        (m, p - 15, a),
-        (m, p + 15, a),
-        (m, p, a - 10),
-        (m, p, a + 10),
-    ] {
-        assert!(
-            unmeasured_bore_path_matches(got),
-            "the band must include {got:?}"
-        );
+    for got in [(m - 15, p, a), (m + 15, p, a), (m, p - 15, a), (m, p + 15, a), (m, p, a - 10), (m, p, a + 10)] {
+        assert!(unmeasured_bore_path_matches(got), "the band must include {got:?}");
     }
-    for got in [
-        (m - 16, p, a),
-        (m + 16, p, a),
-        (m, p - 16, a),
-        (m, p + 16, a),
-        (m, p, a - 11),
-        (m, p, a + 11),
-    ] {
-        assert!(
-            !unmeasured_bore_path_matches(got),
-            "the band must reject {got:?}"
-        );
+    for got in [(m - 16, p, a), (m + 16, p, a), (m, p - 16, a), (m, p + 16, a), (m, p, a - 11), (m, p, a + 11)] {
+        assert!(!unmeasured_bore_path_matches(got), "the band must reject {got:?}");
     }
 }
 
 #[test]
 fn the_unmeasured_bore_band_rejects_the_old_mesh_readings() {
-    for got in [
-        (4716, 4688, 549),
-        (4726, 4698, 549),
-        (3158, 3130, 1141),
-        (4688, 4660, 1980),
-    ] {
-        assert!(
-            !unmeasured_bore_path_matches(got),
-            "the band must reject the old mesh reading {got:?}"
-        );
+    for got in [(4716, 4688, 549), (4726, 4698, 549), (3158, 3130, 1141), (4688, 4660, 1980)] {
+        assert!(!unmeasured_bore_path_matches(got), "the band must reject the old mesh reading {got:?}");
     }
 }
 
@@ -467,14 +306,7 @@ fn the_unmeasured_bore_band_rejects_the_old_mesh_readings() {
 fn assert_bore_pin_is_exact(pin: (usize, usize, usize)) {
     assert!(bore_path_matches(pin));
     let (m, p, a) = pin;
-    for got in [
-        (m - 1, p, a),
-        (m + 1, p, a),
-        (m, p - 1, a),
-        (m, p + 1, a),
-        (m, p, a - 1),
-        (m, p, a + 1),
-    ] {
+    for got in [(m - 1, p, a), (m + 1, p, a), (m, p - 1, a), (m, p + 1, a), (m, p, a - 1), (m, p, a + 1)] {
         assert!(!bore_path_matches(got), "the count pin must reject {got:?}");
     }
 }
@@ -483,84 +315,38 @@ fn assert_bore_pin_is_exact(pin: (usize, usize, usize)) {
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn the_linux_x86_64_bore_count_pin_is_exact() {
     assert_bore_pin_is_exact(BORE_PIN);
-    assert!(
-        !bore_path_matches((4726, 4698, 549)),
-        "the count pin must reject the old truck-mesh reading"
-    );
-    assert!(
-        !bore_path_matches(BORE_PIN_BEFORE_3802),
-        "the count pin must reject the reading before the solidcore bump"
-    );
-    assert!(
-        !bore_path_matches(BORE_PIN_BEFORE_4010),
-        "the count pin must reject the growth-ring reading before #4010"
-    );
+    assert!(!bore_path_matches((4726, 4698, 549)), "the count pin must reject the old truck-mesh reading");
+    assert!(!bore_path_matches(BORE_PIN_BEFORE_3802), "the count pin must reject the reading before the solidcore bump");
+    assert!(!bore_path_matches(BORE_PIN_BEFORE_4010), "the count pin must reject the growth-ring reading before #4010");
 }
 
 #[test]
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 fn the_windows_x86_64_bore_count_pin_is_exact() {
     assert_bore_pin_is_exact(BORE_PIN);
-    assert!(
-        !bore_path_matches((4716, 4688, 549)),
-        "the count pin must reject the old truck-mesh reading"
-    );
-    assert!(
-        !bore_path_matches(BORE_PIN_BEFORE_3802),
-        "the count pin must reject the reading before the solidcore bump"
-    );
-    assert!(
-        !bore_path_matches(BORE_PIN_BEFORE_4010),
-        "the count pin must reject the growth-ring reading before #4010"
-    );
+    assert!(!bore_path_matches((4716, 4688, 549)), "the count pin must reject the old truck-mesh reading");
+    assert!(!bore_path_matches(BORE_PIN_BEFORE_3802), "the count pin must reject the reading before the solidcore bump");
+    assert!(!bore_path_matches(BORE_PIN_BEFORE_4010), "the count pin must reject the growth-ring reading before #4010");
 }
 
 #[test]
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn the_macos_arm64_bore_count_pin_is_exact() {
     assert_bore_pin_is_exact(BORE_PIN);
-    assert!(
-        !bore_path_matches(BORE_PIN_BEFORE_3802),
-        "the count pin must reject the reading before the solidcore bump"
-    );
-    assert!(
-        !bore_path_matches(BORE_PIN_BEFORE_4010),
-        "the count pin must reject the growth-ring reading before #4010"
-    );
+    assert!(!bore_path_matches(BORE_PIN_BEFORE_3802), "the count pin must reject the reading before the solidcore bump");
+    assert!(!bore_path_matches(BORE_PIN_BEFORE_4010), "the count pin must reject the growth-ring reading before #4010");
 }
 
 #[test]
 fn the_stamp_tells_the_hsm_plan_from_the_rings() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let stamp = |s: PocketStrategy| {
-        operation::current_stamp(&world, TOOL, &SrcRef::Stock, &pocket_op(s), "X", None)
-    };
+    let stamp = |s: PocketStrategy| operation::current_stamp(&world, TOOL, &SrcRef::Stock, &pocket_op(s), "X", None);
     let hsm = stamp(PocketStrategy::Adaptive);
     assert!(hsm.is_some());
-    assert_ne!(
-        hsm,
-        stamp(PocketStrategy::OffsetRings),
-        "the HSM plan is a new generation of the word"
-    );
+    assert_ne!(hsm, stamp(PocketStrategy::OffsetRings), "the HSM plan is a new generation of the word");
     assert_ne!(hsm, stamp(PocketStrategy::Waterline));
 }

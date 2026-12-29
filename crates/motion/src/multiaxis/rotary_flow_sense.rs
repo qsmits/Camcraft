@@ -71,14 +71,7 @@ impl<'a> SenseCtx<'a> {
     ) -> Self {
         let l = dir.0.hypot(dir.1);
         let adv = (l.is_finite() && l > SENSE_FLOOR * width).then(|| (dir.0 / l, dir.1 / l));
-        SenseCtx {
-            ax,
-            basis,
-            facets,
-            boxes,
-            r,
-            adv,
-        }
+        SenseCtx { ax, basis, facets, boxes, r, adv }
     }
 
     /// The uncut side at a ball centre: the developed advance turned
@@ -102,12 +95,8 @@ impl<'a> SenseCtx<'a> {
         let reach = 2.0 * self.r;
         let mut best: Option<(f64, Point3)> = None;
         for (f, b) in self.facets.iter().zip(self.boxes) {
-            if w.x + reach < b[0]
-                || w.x - reach > b[3]
-                || w.y + reach < b[1]
-                || w.y - reach > b[4]
-                || w.z + reach < b[2]
-                || w.z - reach > b[5]
+            if w.x + reach < b[0] || w.x - reach > b[3] || w.y + reach < b[1] || w.y - reach > b[4]
+                || w.z + reach < b[2] || w.z - reach > b[5]
             {
                 continue;
             }
@@ -185,9 +174,7 @@ pub(super) fn orient_band(
             continue;
         };
         let what = format!("pass {} of band {band_no}", e + 1);
-        let got = ctx
-            .climb_as_walked(centers)
-            .ok_or_else(|| no_sense(&what, at))?;
+        let got = ctx.climb_as_walked(centers).ok_or_else(|| no_sense(&what, at))?;
         if got != climb {
             centers.reverse();
         }
@@ -250,25 +237,14 @@ mod tests {
     /// A flat strip under the ball: the plane x = 10 about world Z.
     fn strip() -> Vec<Triangle> {
         vec![
-            Triangle::new(
-                p3(10.0, -5.0, -5.0),
-                p3(10.0, 5.0, -5.0),
-                p3(10.0, 5.0, 5.0),
-            ),
-            Triangle::new(
-                p3(10.0, -5.0, -5.0),
-                p3(10.0, 5.0, 5.0),
-                p3(10.0, -5.0, 5.0),
-            ),
+            Triangle::new(p3(10.0, -5.0, -5.0), p3(10.0, 5.0, -5.0), p3(10.0, 5.0, 5.0)),
+            Triangle::new(p3(10.0, -5.0, -5.0), p3(10.0, 5.0, 5.0), p3(10.0, -5.0, 5.0)),
         ]
     }
 
     #[test]
     fn the_sense_follows_the_law_and_flips_with_the_walk() {
-        let ax = Axis {
-            origin: Point3::ZERO,
-            dir: p3(0.0, 0.0, 1.0),
-        };
+        let ax = Axis { origin: Point3::ZERO, dir: p3(0.0, 0.0, 1.0) };
         let b = basis(&ax).unwrap();
         let facets = strip();
         let boxes = boxes_of(&facets);
@@ -286,10 +262,7 @@ mod tests {
 
     #[test]
     fn a_pass_with_no_sense_is_refused_by_name() {
-        let ax = Axis {
-            origin: Point3::ZERO,
-            dir: p3(0.0, 0.0, 1.0),
-        };
+        let ax = Axis { origin: Point3::ZERO, dir: p3(0.0, 0.0, 1.0) };
         let b = basis(&ax).unwrap();
         let facets = strip();
         let boxes = boxes_of(&facets);
@@ -303,18 +276,12 @@ mod tests {
         assert_eq!(ctx.climb_as_walked(&still), None);
         let mut band = vec![along];
         let e = orient_band(&ctx, &mut band, true, 2).unwrap_err();
-        assert!(
-            format!("{e}").contains("pass 1 of band 2 states no cut sense"),
-            "{e}"
-        );
+        assert!(format!("{e}").contains("pass 1 of band 2 states no cut sense"), "{e}");
     }
 
     #[test]
     fn the_spiral_rewinds_the_other_hand_and_refuses_a_hand_that_cannot_turn() {
-        let ax = Axis {
-            origin: Point3::ZERO,
-            dir: p3(0.0, 0.0, 1.0),
-        };
+        let ax = Axis { origin: Point3::ZERO, dir: p3(0.0, 0.0, 1.0) };
         let b = basis(&ax).unwrap();
         let facets = strip();
         let boxes = boxes_of(&facets);
@@ -331,9 +298,6 @@ mod tests {
         // A mirror that cuts the same sense is refused, never posted.
         let same = |_: bool| -> Result<Vec<Point3>, GenError> { Ok(conv.clone()) };
         let e = orient_spiral(&ctx, true, 3, |c: &Vec<Point3>| c.as_slice(), same).unwrap_err();
-        assert!(
-            format!("{e}").contains("the spiral of band 3 cuts conventional wound either hand"),
-            "{e}"
-        );
+        assert!(format!("{e}").contains("the spiral of band 3 cuts conventional wound either hand"), "{e}");
     }
 }

@@ -70,42 +70,12 @@ fn thread_stamp_follows_every_pass_control() {
     let b = digest(&world, &thread(base));
     assert_ne!(b, PRE_988_DIGEST, "a stated pass control moves the stamp");
     let variants = [
-        (
-            "schedule",
-            ThreadPasses {
-                schedule: PassSchedule::Equal,
-                ..base
-            },
-        ),
-        (
-            "finish",
-            ThreadPasses {
-                finish: 0.1,
-                ..base
-            },
-        ),
+        ("schedule", ThreadPasses { schedule: PassSchedule::Equal, ..base }),
+        ("finish", ThreadPasses { finish: 0.1, ..base }),
         ("spring", ThreadPasses { spring: 2, ..base }),
-        (
-            "allowance",
-            ThreadPasses {
-                allowance: 0.03,
-                ..base
-            },
-        ),
-        (
-            "spindle_reverse",
-            ThreadPasses {
-                spindle_reverse: false,
-                ..base
-            },
-        ),
-        (
-            "cutter_left",
-            ThreadPasses {
-                cutter_left: false,
-                ..base
-            },
-        ),
+        ("allowance", ThreadPasses { allowance: 0.03, ..base }),
+        ("spindle_reverse", ThreadPasses { spindle_reverse: false, ..base }),
+        ("cutter_left", ThreadPasses { cutter_left: false, ..base }),
         // #4740: the start count sets the lead.
         ("starts", ThreadPasses { starts: 1, ..base }),
         ("starts", ThreadPasses { starts: 3, ..base }),
@@ -124,43 +94,22 @@ const PRE_987_ISO_MILL_DIGEST: u64 = 7_949_892_191_436_239_192;
 /// mill writes no byte for it (its digest is the #894 one).
 #[test]
 fn thread_mill_tool_stamp_follows_the_thread_form() {
-    use crate::thread_mill::{ThreadForm, thread_mill};
+    use crate::thread_mill::{thread_mill, ThreadForm};
     let tool_digest = |tool: crate::tools::Tool| {
         let world = crate::world::new_world();
         let mut history = crate::commands::History::default();
-        history.execute(
-            &world,
-            crate::commands::AddTool::new(&world, "TM", tool).expect("a sane tool"),
-        );
+        history.execute(&world, crate::commands::AddTool::new(&world, "TM", tool).expect("a sane tool"));
         let mut h = std::hash::DefaultHasher::new();
-        super::stamp_tool::write(&world, "TM", None, &thread(ThreadPasses::default()), &mut h)
-            .expect("the tool is in the world");
+        super::stamp_tool::write(&world, "TM", None, &thread(ThreadPasses::default()), &mut h).expect("the tool is in the world");
         h.finish()
     };
     // The same record, 55 degrees, with and without the Whitworth form.
-    let unstated = crate::tools::Tool {
-        tip_angle: 55.0,
-        ..thread_mill(6.0, 1.25, 0.0, 12.0)
-    };
-    let whitworth = crate::tools::Tool {
-        thread_form: ThreadForm::Whitworth55,
-        ..unstated.clone()
-    };
-    assert_ne!(
-        tool_digest(whitworth),
-        tool_digest(unstated.clone()),
-        "the form must move the stamp"
-    );
+    let unstated = crate::tools::Tool { tip_angle: 55.0, ..thread_mill(6.0, 1.25, 0.0, 12.0) };
+    let whitworth = crate::tools::Tool { thread_form: ThreadForm::Whitworth55, ..unstated.clone() };
+    assert_ne!(tool_digest(whitworth), tool_digest(unstated.clone()), "the form must move the stamp");
     // The ISO form writes no byte: the digest of an ISO mill is the one from before #987.
-    let iso = crate::tools::Tool {
-        thread_form: ThreadForm::Iso60,
-        ..thread_mill(6.0, 1.25, 0.0, 12.0)
-    };
-    assert_eq!(
-        tool_digest(iso),
-        PRE_987_ISO_MILL_DIGEST,
-        "an ISO mill's stamp must not move"
-    );
+    let iso = crate::tools::Tool { thread_form: ThreadForm::Iso60, ..thread_mill(6.0, 1.25, 0.0, 12.0) };
+    assert_eq!(tool_digest(iso), PRE_987_ISO_MILL_DIGEST, "an ISO mill's stamp must not move");
 }
 
 /// The #1849 module split must keep #419's chip-break stamp bytes and
@@ -170,11 +119,7 @@ fn threading_stamp_keeps_dips_and_existing_controls_after_split() {
     use crate::turning::{ThreadDips, ThreadInfeed};
     let world = crate::world::new_world();
     let base = ThreadInfeed {
-        dips: ThreadDips {
-            interval: 4.0,
-            height: 0.3,
-            length: 0.0,
-        },
+        dips: ThreadDips { interval: 4.0, height: 0.3, length: 0.0 },
         ..ThreadInfeed::default()
     };
     let params = |plan, hand| OpParams::Threading {
@@ -195,87 +140,19 @@ fn threading_stamp_keeps_dips_and_existing_controls_after_split() {
     let right = crate::cl::ThreadHand::Right;
     let b = digest(&world, &params(base, right));
     for (field, dips) in [
-        (
-            "interval",
-            ThreadDips {
-                interval: 6.0,
-                ..base.dips
-            },
-        ),
-        (
-            "height",
-            ThreadDips {
-                height: 0.2,
-                ..base.dips
-            },
-        ),
-        (
-            "length",
-            ThreadDips {
-                length: 1.0,
-                ..base.dips
-            },
-        ),
+        ("interval", ThreadDips { interval: 6.0, ..base.dips }),
+        ("height", ThreadDips { height: 0.2, ..base.dips }),
+        ("length", ThreadDips { length: 1.0, ..base.dips }),
     ] {
-        assert_ne!(
-            digest(&world, &params(ThreadInfeed { dips, ..base }, right)),
-            b,
-            "{field} must move the stamp"
-        );
+        assert_ne!(digest(&world, &params(ThreadInfeed { dips, ..base }, right)), b, "{field} must move the stamp");
     }
-    assert_ne!(
-        digest(&world, &params(ThreadInfeed::default(), right)),
-        b,
-        "disabling dips must move the stamp"
-    );
-    assert_ne!(
-        digest(&world, &params(base, crate::cl::ThreadHand::Left)),
-        b,
-        "main's hand bytes must remain"
-    );
-    assert_ne!(
-        digest(
-            &world,
-            &params(
-                ThreadInfeed {
-                    repeat_each_depth: true,
-                    ..base
-                },
-                right
-            )
-        ),
-        b,
-        "main's repeat bytes must remain"
-    );
+    assert_ne!(digest(&world, &params(ThreadInfeed::default(), right)), b, "disabling dips must move the stamp");
+    assert_ne!(digest(&world, &params(base, crate::cl::ThreadHand::Left)), b, "main's hand bytes must remain");
+    assert_ne!(digest(&world, &params(ThreadInfeed { repeat_each_depth: true, ..base }, right)), b, "main's repeat bytes must remain");
     // #4740: the start count sets the lead, alone and beside another control.
-    assert_ne!(
-        digest(&world, &params(ThreadInfeed { starts: 2, ..base }, right)),
-        b,
-        "starts must move the stamp"
-    );
+    assert_ne!(digest(&world, &params(ThreadInfeed { starts: 2, ..base }, right)), b, "starts must move the stamp");
     let one = digest(&world, &params(ThreadInfeed::default(), right));
-    let two = digest(
-        &world,
-        &params(
-            ThreadInfeed {
-                starts: 2,
-                ..ThreadInfeed::default()
-            },
-            right,
-        ),
-    );
-    let three = digest(
-        &world,
-        &params(
-            ThreadInfeed {
-                starts: 3,
-                ..ThreadInfeed::default()
-            },
-            right,
-        ),
-    );
-    assert!(
-        one != two && two != three,
-        "each start count has its own stamp"
-    );
+    let two = digest(&world, &params(ThreadInfeed { starts: 2, ..ThreadInfeed::default() }, right));
+    let three = digest(&world, &params(ThreadInfeed { starts: 3, ..ThreadInfeed::default() }, right));
+    assert!(one != two && two != three, "each start count has its own stamp");
 }

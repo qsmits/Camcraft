@@ -9,32 +9,17 @@ use camcraft_app::tools::WorkMaterial;
 
 #[test]
 fn rows_add_per_material_and_ride_the_draft_both_ways() {
-    let mut d = ToolUi {
-        rpm: 9000.0,
-        feed: 1200.0,
-        ..ToolUi::default()
-    };
+    let mut d = ToolUi { rpm: 9000.0, feed: 1200.0, ..ToolUi::default() };
     assert!(add_row(&mut d));
     assert!(add_row(&mut d));
-    assert_eq!(
-        d.cutting[0].material,
-        Some(WorkMaterial::ALL[0]),
-        "#2015: Unknown is shown, never added"
-    );
-    assert_ne!(
-        d.cutting[1].material, d.cutting[0].material,
-        "a new row takes an unused material"
-    );
+    assert_eq!(d.cutting[0].material, Some(WorkMaterial::ALL[0]), "#2015: Unknown is shown, never added");
+    assert_ne!(d.cutting[1].material, d.cutting[0].material, "a new row takes an unused material");
     assert_eq!((d.cutting[0].rpm, d.cutting[0].feed), (9000.0, 1200.0));
     d.cutting[1].rpm = 3000.0;
     let back = ToolUi::from_tool("T", &d.to_tool(), true);
     assert_eq!(back.cutting, d.cutting);
     while add_row(&mut d) {}
-    assert_eq!(
-        d.cutting.len(),
-        WorkMaterial::ALL.len(),
-        "one row per material, no more"
-    );
+    assert_eq!(d.cutting.len(), WorkMaterial::ALL.len(), "one row per material, no more");
 }
 
 #[test]
@@ -42,11 +27,7 @@ fn waterjet_rows_require_a_thickness_and_preserve_every_recipe_field() {
     use camcraft_app::waterjet_tools::{PierceMethod, waterjet_tool};
     let mut d = ToolUi::from_tool("Nozzle", &waterjet_tool(0.8), true);
     assert!(add_row(&mut d));
-    assert!(
-        d.to_tool()
-            .torch_refusal()
-            .is_some_and(|s| s.contains("thickness"))
-    );
+    assert!(d.to_tool().torch_refusal().is_some_and(|s| s.contains("thickness")));
     d.cutting[0].material = Some(WorkMaterial::MildSteel);
     d.cutting[0].feed = 700.0;
     let w = d.cutting[0].waterjet.as_mut().expect("waterjet row");
@@ -66,17 +47,9 @@ fn waterjet_rows_require_a_thickness_and_preserve_every_recipe_field() {
     assert_eq!(saved.rpm, 0.0);
     assert_eq!(saved.kind, camcraft_app::tools::ToolKind::Waterjet);
     assert_eq!(ToolUi::from_tool("Nozzle", &saved, true).to_tool(), saved);
-    assert_eq!(
-        d.cutting[0], first,
-        "adding another thickness keeps the first recipe"
-    );
-    for _ in 0..WorkMaterial::ALL.len() {
-        assert!(add_row(&mut d));
-    }
-    assert!(
-        d.cutting.len() > WorkMaterial::ALL.len(),
-        "waterjet rows are not capped at one per material"
-    );
+    assert_eq!(d.cutting[0], first, "adding another thickness keeps the first recipe");
+    for _ in 0..WorkMaterial::ALL.len() { assert!(add_row(&mut d)); }
+    assert!(d.cutting.len() > WorkMaterial::ALL.len(), "waterjet rows are not capped at one per material");
 }
 
 /// #1521: a torch's thickness recipe is not a speed-and-feed row. The
@@ -89,17 +62,9 @@ fn a_torch_recipe_rides_the_draft_and_is_not_drawn_as_a_material_row() {
     use egui_kittest::kittest::Queryable;
     let recipe = CuttingRow {
         plasma: Some(PlasmaCutData {
-            thickness: 6.0,
-            kerf: 1.5,
-            cut_height: Some(1.5),
-            pierce_height: Some(3.8),
-            pierce_delay: Some(0.5),
-            transfer_height: None,
-            puddle_jump: None,
-            amperage: None,
-            arc_voltage: None,
-            max_pierce_thickness: Some(12.0),
-            edge_start: false,
+            thickness: 6.0, kerf: 1.5, cut_height: Some(1.5), pierce_height: Some(3.8), pierce_delay: Some(0.5),
+            transfer_height: None, puddle_jump: None, amperage: None, arc_voltage: None,
+            max_pierce_thickness: Some(12.0), edge_start: false,
         }),
         ..CuttingRow::plain(Some(WorkMaterial::ALL[0]), 0.0, 2400.0)
     };
@@ -115,17 +80,9 @@ fn a_torch_recipe_rides_the_draft_and_is_not_drawn_as_a_material_row() {
         h.run();
         h.query_all_by_label("Remove").count()
     };
-    assert_eq!(
-        count(&d),
-        0,
-        "a recipe is not drawn as a removable material row"
-    );
+    assert_eq!(count(&d), 0, "a recipe is not drawn as a removable material row");
     assert!(add_row(&mut d));
-    assert_eq!(
-        d.cutting[1],
-        CuttingRow::plain(Some(WorkMaterial::ALL[0]), d.rpm, d.feed),
-        "the recipe's material is still free for a plain row"
-    );
+    assert_eq!(d.cutting[1], CuttingRow::plain(Some(WorkMaterial::ALL[0]), d.rpm, d.feed), "the recipe's material is still free for a plain row");
     assert_eq!(d.cutting[0], recipe);
     assert_eq!(count(&d), 1, "only the plain material row is drawn");
     assert!(d.to_tool().is_sane(), "{:?}", d.to_tool().why_not_sane());
@@ -140,31 +97,18 @@ fn torch_material_row_button_counts_plain_rows_only() {
 
     for plain_rows in [false, true] {
         let mut torch = camcraft_app::tools::torch_tool(1.5);
-        torch.cutting = WorkMaterial::ALL
-            .into_iter()
-            .map(|material| CuttingRow {
-                plasma: Some(PlasmaCutData {
-                    thickness: 6.0,
-                    kerf: 1.5,
-                    cut_height: Some(1.5),
-                    pierce_height: Some(3.8),
-                    pierce_delay: Some(0.5),
-                    transfer_height: None,
-                    puddle_jump: None,
-                    amperage: None,
-                    arc_voltage: None,
-                    max_pierce_thickness: Some(12.0),
-                    edge_start: false,
-                }),
-                ..CuttingRow::plain(Some(material), 0.0, 2400.0)
-            })
-            .collect();
+        torch.cutting = WorkMaterial::ALL.into_iter().map(|material| CuttingRow {
+            plasma: Some(PlasmaCutData {
+                thickness: 6.0, kerf: 1.5, cut_height: Some(1.5), pierce_height: Some(3.8), pierce_delay: Some(0.5),
+                transfer_height: None, puddle_jump: None, amperage: None, arc_voltage: None,
+                max_pierce_thickness: Some(12.0), edge_start: false,
+            }),
+            ..CuttingRow::plain(Some(material), 0.0, 2400.0)
+        }).collect();
         if plain_rows {
-            torch.cutting.extend(
-                WorkMaterial::ALL
-                    .into_iter()
-                    .map(|material| CuttingRow::plain(Some(material), 0.0, 2400.0)),
-            );
+            torch.cutting.extend(WorkMaterial::ALL.into_iter().map(|material| {
+                CuttingRow::plain(Some(material), 0.0, 2400.0)
+            }));
         }
         assert!(torch.is_sane(), "{:?}", torch.why_not_sane());
         let mut d = ToolUi::from_tool("Torch", &torch, true);
@@ -173,9 +117,7 @@ fn torch_material_row_button_counts_plain_rows_only() {
         });
         h.run();
         assert_eq!(
-            h.get_by_label("Add material row")
-                .accesskit_node()
-                .is_disabled(),
+            h.get_by_label("Add material row").accesskit_node().is_disabled(),
             plain_rows,
             "only plain rows for every material disable Add material row"
         );
@@ -196,9 +138,7 @@ fn search_material(h: &mut crate::egui_app::test_harness::Harness<'static, ToolU
 
 fn rows_harness(d: ToolUi) -> crate::egui_app::test_harness::Harness<'static, ToolUi> {
     crate::egui_app::test_harness::Harness::builder().build_ui_state(
-        |ui, d: &mut ToolUi| {
-            super::cutting_rows(ui, d, camcraft_app::units::Unit::Millimeters, false)
-        },
+        |ui, d: &mut ToolUi| super::cutting_rows(ui, d, camcraft_app::units::Unit::Millimeters, false),
         d,
     )
 }
@@ -207,11 +147,7 @@ fn rows_harness(d: ToolUi) -> crate::egui_app::test_harness::Harness<'static, To
 /// and Enter picks the match.
 #[test]
 fn material_list_of_a_row_type_to_search_and_enter_selects() {
-    let mut d = ToolUi {
-        rpm: 9000.0,
-        feed: 1200.0,
-        ..ToolUi::default()
-    };
+    let mut d = ToolUi { rpm: 9000.0, feed: 1200.0, ..ToolUi::default() };
     assert!(add_row(&mut d));
     assert_eq!(d.cutting[0].material, Some(WorkMaterial::Aluminium6061));
     let mut h = rows_harness(d);

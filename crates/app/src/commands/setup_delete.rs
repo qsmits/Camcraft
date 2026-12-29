@@ -12,7 +12,7 @@ use super::DeleteEntity;
 use super::turn_places::Changes;
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::schema::{LEGACY_WCS_NAMES, STOCK_NAME, SetupDef};
+use crate::schema::{STOCK_NAME, SetupDef, LEGACY_WCS_NAMES};
 use crate::setup;
 
 /// Delete a setup, its private furniture, and its claim on the program.
@@ -75,24 +75,17 @@ impl DeleteSetup {
         };
         // Reuse the full entity snapshots. A second stock snapshot missed
         // the datum-copy marker, raw stock marks and exact geometry revision.
-        let stock = if owned(&def.stock)
-            && model::find_by_name(world, &def.stock).is_some_and(|e| model::is_stock(world, &e))
-        {
+        let stock = if owned(&def.stock) && model::find_by_name(world, &def.stock).is_some_and(|e| model::is_stock(world, &e)) {
             Some(Box::new(DeleteEntity::new(world, &def.stock)?))
         } else {
             None
         };
-        let wcs = if owned(&def.wcs)
-            && model::find_by_name(world, &def.wcs).is_some_and(|e| model::is_wcs(world, &e))
-        {
+        let wcs = if owned(&def.wcs) && model::find_by_name(world, &def.wcs).is_some_and(|e| model::is_wcs(world, &e)) {
             Some(Box::new(DeleteEntity::new(world, &def.wcs)?))
         } else {
             None
         };
-        let rehold = crate::setup_rehold::Rehold {
-            removed: Some(name),
-            ..Default::default()
-        };
+        let rehold = crate::setup_rehold::Rehold { removed: Some(name), ..Default::default() };
         Ok(DeleteSetup {
             follow: super::wcs_follow_stock::WcsFollow::after(world, &rehold)?,
             name: name.to_string(),
@@ -111,9 +104,7 @@ impl DeleteSetup {
 /// it can go and the document posts as before, but for the setup's name.
 #[must_use]
 pub fn only_setup_holds(world: &World, name: &str) -> Vec<&'static str> {
-    let Some(def) = setup::def_of(world, name) else {
-        return Vec::new();
-    };
+    let Some(def) = setup::def_of(world, name) else { return Vec::new() };
     let shared = SetupDef {
         stock: STOCK_NAME.to_owned(),
         wcs: LEGACY_WCS_NAMES[0].to_owned(),
@@ -138,31 +129,12 @@ pub fn only_setup_holds(world: &World, name: &str) -> Vec<&'static str> {
     };
     let parts = [
         ("its machine", def.machine != shared.machine),
-        (
-            "its post",
-            def.post != shared.post
-                || def.post_source != shared.post_source
-                || def.post_options != shared.post_options
-                || def.post_properties != shared.post_properties,
-        ),
+        ("its post", def.post != shared.post || def.post_source != shared.post_source || def.post_options != shared.post_options || def.post_properties != shared.post_properties),
         ("its stock", def.stock != shared.stock),
-        (
-            "its work zero",
-            def.wcs != shared.wcs || def.work_offset != shared.work_offset,
-        ),
+        ("its work zero", def.wcs != shared.wcs || def.work_offset != shared.work_offset),
     ];
-    let mut out: Vec<&'static str> = parts
-        .into_iter()
-        .filter(|(_, own)| *own)
-        .map(|(what, _)| what)
-        .collect();
-    if out.is_empty()
-        && def
-            != (SetupDef {
-                datum_from: def.datum_from.clone(),
-                ..shared
-            })
-    {
+    let mut out: Vec<&'static str> = parts.into_iter().filter(|(_, own)| *own).map(|(what, _)| what).collect();
+    if out.is_empty() && def != (SetupDef { datum_from: def.datum_from.clone(), ..shared }) {
         out.push("its settings");
     }
     out

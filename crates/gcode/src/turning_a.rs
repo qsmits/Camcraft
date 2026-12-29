@@ -5,14 +5,14 @@
 //! together; an inverse-time F is one over the minutes of the block, stated on each `G1` block);
 //! ISO 841 for the sense of A; the error of a chord is the textbook bound on the second derivative.
 
-use camcraft_cl::cl::{MoveKind, angles_to_axis};
+use camcraft_cl::cl::{angles_to_axis, MoveKind};
 use camcraft_geometry::geometry::Point3;
 
 use crate::block::{DecodedBlock, Group1G, NonModalG};
 use crate::block_codes::check_unused_words;
 use crate::domain::check_feed;
-use crate::index_a::{MAX_INDEX_A, turned};
-use crate::interp::{Interpreter, check_move_budget};
+use crate::index_a::{turned, MAX_INDEX_A};
+use crate::interp::{check_move_budget, Interpreter};
 use crate::section::SectionBuilder;
 use crate::types::{AAngles, DistanceMode, FeedMode, GcodeError, MotionMode};
 
@@ -35,19 +35,11 @@ struct TurningLine {
 impl TurningLine {
     fn point(&self, u: f64) -> Point3 {
         let mix = |a: f64, b: f64| if u == 1.0 { b } else { a + (b - a) * u };
-        Point3::new(
-            mix(self.from.x, self.to.x),
-            mix(self.from.y, self.to.y),
-            mix(self.from.z, self.to.z),
-        )
+        Point3::new(mix(self.from.x, self.to.x), mix(self.from.y, self.to.y), mix(self.from.z, self.to.z))
     }
 
     fn angle(&self, u: f64) -> f64 {
-        if u == 1.0 {
-            self.a.to_deg
-        } else {
-            self.a.from_deg + (self.a.to_deg - self.a.from_deg) * u
-        }
+        if u == 1.0 { self.a.to_deg } else { self.a.from_deg + (self.a.to_deg - self.a.from_deg) * u }
     }
 
     /// The number of short lines. With the angle `w` (radians) and the radius `r` (mm) from the A
@@ -55,13 +47,7 @@ impl TurningLine {
     /// the block is at most an eighth of it over `n²` from the path.
     fn pieces(&self) -> f64 {
         let sweep = (self.a.to_deg - self.a.from_deg).abs();
-        let (w, r) = (
-            sweep.to_radians(),
-            self.from
-                .y
-                .hypot(self.from.z)
-                .max(self.to.y.hypot(self.to.z)),
-        );
+        let (w, r) = (sweep.to_radians(), self.from.y.hypot(self.from.z).max(self.to.y.hypot(self.to.z)));
         let d = (self.to.y - self.from.y).hypot(self.to.z - self.from.z);
         let near = ((w * w * r + 2.0 * w * d) / (8.0 * CHORD_MM)).sqrt();
         near.max(sweep / MAX_STEP_DEG - 1e-9).ceil().max(1.0)
@@ -81,8 +67,7 @@ impl Interpreter<'_> {
             FeedMode::InverseTime => {
                 let f = b.f.ok_or_else(|| GcodeError::InvalidModal {
                     line: b.line,
-                    message: "G1 under G93 (inverse time) requires an F word on its own block"
-                        .to_string(),
+                    message: "G1 under G93 (inverse time) requires an F word on its own block".to_string(),
                 })?;
                 if !self.comp_is_off() {
                     return Err(GcodeError::InvalidModal {
@@ -91,11 +76,7 @@ impl Interpreter<'_> {
                     });
                 }
                 // No motion on the part has no speed.
-                if length == 0.0 {
-                    Ok(0.0)
-                } else {
-                    check_feed(b.line, length * f)
-                }
+                if length == 0.0 { Ok(0.0) } else { check_feed(b.line, length * f) }
             }
         }
     }
@@ -106,9 +87,7 @@ impl Interpreter<'_> {
         let refuse = |beside: &str| GcodeError::UnsupportedCode {
             line,
             code: format!("A{a}"),
-            reason: format!(
-                "an A word beside {beside} on one block is not read; A turns on a G0 or G1 line only"
-            ),
+            reason: format!("an A word beside {beside} on one block is not read; A turns on a G0 or G1 line only"),
         };
         if let Some(beside) = beside_turning_a(b) {
             return Err(refuse(beside));
@@ -119,53 +98,24 @@ impl Interpreter<'_> {
         let is_feed = match self.modal.motion {
             MotionMode::Rapid => false,
             MotionMode::Linear => true,
-            MotionMode::ArcCw | MotionMode::ArcCcw => {
-                return Err(refuse("an active arc mode (G2 or G3)"));
-            }
+            MotionMode::ArcCw | MotionMode::ArcCcw => return Err(refuse("an active arc mode (G2 or G3)")),
             MotionMode::Cycle(_) => return Err(refuse("an active canned cycle")),
             MotionMode::None => {
-                return Err(GcodeError::InvalidModal {
-                    line,
-                    message: "an A word with no active motion mode (G0/G1)".to_string(),
-                });
+                return Err(GcodeError::InvalidModal { line, message: "an A word with no active motion mode (G0/G1)".to_string() });
             }
         };
-        let to_deg = if self.modal.distance == DistanceMode::Incremental {
-            self.index_a + a
-        } else {
-            a
-        };
+        let to_deg = if self.modal.distance == DistanceMode::Incremental { self.index_a + a } else { a };
         if !to_deg.is_finite() || to_deg.abs() > MAX_INDEX_A {
-            return Err(GcodeError::InvalidModal {
-                line,
-                message: format!("A angle {to_deg} is not a finite angle up to {MAX_INDEX_A}"),
-            });
+            return Err(GcodeError::InvalidModal { line, message: format!("A angle {to_deg} is not a finite angle up to {MAX_INDEX_A}") });
         }
         if to_deg == self.index_a {
             return self.execute_linear(b, is_feed, false, true);
         }
         check_unused_words(b, false, false, false, false, true, false)?;
         // An A word alone needs no G20 or G21: A is in degrees.
-        let to = if b.x.is_some() || b.y.is_some() || b.z.is_some() {
-            self.target_point(b, self.require_unit(line)?)?
-        } else {
-            self.pos
-        };
-        let kind = if is_feed {
-            MoveKind::Feed
-        } else {
-            MoveKind::Rapid
-        };
-        let turning = TurningLine {
-            line,
-            kind,
-            from: self.pos,
-            to,
-            a: AAngles {
-                from_deg: self.index_a,
-                to_deg,
-            },
-        };
+        let to = if b.x.is_some() || b.y.is_some() || b.z.is_some() { self.target_point(b, self.require_unit(line)?)? } else { self.pos };
+        let kind = if is_feed { MoveKind::Feed } else { MoveKind::Rapid };
+        let turning = TurningLine { line, kind, from: self.pos, to, a: AAngles { from_deg: self.index_a, to_deg } };
         self.note_z_word(b);
         self.lay_turning_line(b, &turning)?;
         self.pos = to;
@@ -178,10 +128,7 @@ impl Interpreter<'_> {
         if n > MAX_PIECES {
             return Err(GcodeError::OutOfRange {
                 line: t.line,
-                message: format!(
-                    "the turn A{} to A{} needs more than {MAX_PIECES} short lines",
-                    t.a.from_deg, t.a.to_deg
-                ),
+                message: format!("the turn A{} to A{} needs more than {MAX_PIECES} short lines", t.a.from_deg, t.a.to_deg),
             });
         }
         // `n` is a whole number from 1 to MAX_PIECES.
@@ -198,14 +145,10 @@ impl Interpreter<'_> {
             let feed = match t.kind {
                 // Under G93 each short line has 1/n of the block's time. A point on the A axis
                 // does not move on the part: its line has no speed to state.
-                MoveKind::Feed => {
-                    Some(self.line_feed(b, apart(self.current.builder.at(), to) * n)?)
-                        .filter(|f| *f > 0.0)
-                }
+                MoveKind::Feed => Some(self.line_feed(b, apart(self.current.builder.at(), to) * n)?).filter(|f| *f > 0.0),
                 _ => None,
             };
-            self.current
-                .push_turning(t.line, t.kind, to, feed, AAngles { from_deg, to_deg });
+            self.current.push_turning(t.line, t.kind, to, feed, AAngles { from_deg, to_deg });
             from_deg = to_deg;
         }
         Ok(())
@@ -255,11 +198,7 @@ impl SectionBuilder {
     pub(crate) fn hold_axis(&mut self) {
         if self.a_angles.is_some() {
             let deg = self.sense(self.a_now);
-            self.builder.set_axis(
-                (deg != 0.0)
-                    .then(|| angles_to_axis([deg, 0.0, 0.0]))
-                    .flatten(),
-            );
+            self.builder.set_axis((deg != 0.0).then(|| angles_to_axis([deg, 0.0, 0.0])).flatten());
         }
     }
 
@@ -272,14 +211,7 @@ impl SectionBuilder {
     }
 
     /// One short line to the part point `to`. Its tool axis is the one at the middle of its turn.
-    fn push_turning(
-        &mut self,
-        line: usize,
-        kind: MoveKind,
-        to: Point3,
-        feed: Option<f64>,
-        a: AAngles,
-    ) {
+    fn push_turning(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>, a: AAngles) {
         let before = self.builder.moves_len();
         let mid = self.sense(0.5 * (a.from_deg + a.to_deg));
         self.builder.set_axis(angles_to_axis([mid, 0.0, 0.0]));
@@ -289,10 +221,7 @@ impl SectionBuilder {
     }
 
     pub(crate) fn held_angles(&self) -> AAngles {
-        AAngles {
-            from_deg: self.a_now,
-            to_deg: self.a_now,
-        }
+        AAngles { from_deg: self.a_now, to_deg: self.a_now }
     }
 
     /// Give each move after the first `before` its NC line, its kind of Z and its A angles.
@@ -309,36 +238,20 @@ impl SectionBuilder {
 /// an indexed A. X, Y, Z, F, S, M and N, and the modes that act before the motion, are read.
 fn beside_turning_a(b: &DecodedBlock) -> Option<&'static str> {
     let words = [
-        (
-            b.i.is_some() || b.j.is_some() || b.k.is_some() || b.r.is_some(),
-            "an arc word (I, J, K or R)",
-        ),
-        (
-            b.p.is_some() || b.q.is_some() || b.l.is_some(),
-            "a P, Q or L word",
-        ),
-        (
-            b.t.is_some() || b.tool_change,
-            "a tool word or a tool change",
-        ),
+        (b.i.is_some() || b.j.is_some() || b.k.is_some() || b.r.is_some(), "an arc word (I, J, K or R)"),
+        (b.p.is_some() || b.q.is_some() || b.l.is_some(), "a P, Q or L word"),
+        (b.t.is_some() || b.tool_change, "a tool word or a tool change"),
         (
             b.non_modal.is_some_and(|code| code != NonModalG::ResetG92) || b.g53,
             "a non-modal code (G4, G10, G28, G30, G53, G92)",
         ),
         (
-            b.cycle_cancel
-                || matches!(b.group1, Some(g) if !matches!(g, Group1G::Rapid | Group1G::Linear)),
+            b.cycle_cancel || matches!(b.group1, Some(g) if !matches!(g, Group1G::Rapid | Group1G::Linear)),
             "a motion code other than G0 or G1 (an arc, a cycle or G80)",
         ),
         (b.arc_center.is_some(), "an arc-centre code"),
-        (
-            b.comp_off || b.comp_on.is_some(),
-            "a cutter compensation code",
-        ),
-        (
-            b.cycle_return.is_some() || b.path_control.is_some(),
-            "a cycle return or path control code",
-        ),
+        (b.comp_off || b.comp_on.is_some(), "a cutter compensation code"),
+        (b.cycle_return.is_some() || b.path_control.is_some(), "a cycle return or path control code"),
     ];
     words.into_iter().find_map(|(on, what)| on.then_some(what))
 }

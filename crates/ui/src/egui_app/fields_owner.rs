@@ -31,17 +31,10 @@ fn typed_key() -> Id {
 /// goes to another thing, and must stay for a rename; `name` is for the
 /// user. An owner inside an owner (a fixture on the page of a setup) counts
 /// with both ids.
-pub(in crate::egui_app) fn owned<R>(
-    ui: &mut Ui,
-    id: &str,
-    name: &str,
-    add: impl FnOnce(&mut Ui) -> R,
-) -> R {
+pub(in crate::egui_app) fn owned<R>(ui: &mut Ui, id: &str, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     let outer = ui.data_mut(|d| {
         let outer = d.get_temp::<Owner>(owner_key());
-        let id = outer
-            .as_ref()
-            .map_or_else(|| id.to_owned(), |(o, _)| format!("{o}|{id}"));
+        let id = outer.as_ref().map_or_else(|| id.to_owned(), |(o, _)| format!("{o}|{id}"));
         d.insert_temp::<Owner>(owner_key(), (id, name.to_owned()));
         outer
     });
@@ -59,24 +52,18 @@ pub(in crate::egui_app) fn owned<R>(
 
 /// The id of the thing that draws now; empty for a field that nothing owns.
 pub(super) fn id_of(ui: &Ui) -> String {
-    ui.data(|d| d.get_temp::<Owner>(owner_key()))
-        .map(|(id, _)| id)
-        .unwrap_or_default()
+    ui.data(|d| d.get_temp::<Owner>(owner_key())).map(|(id, _)| id).unwrap_or_default()
 }
 
 /// Whether the owner `owner` is the page `page` or a thing on it ([`owned`]).
 pub(super) fn within(owner: &str, page: &str) -> bool {
-    owner
-        .strip_prefix(page)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('|'))
+    owner.strip_prefix(page).is_some_and(|rest| rest.is_empty() || rest.starts_with('|'))
 }
 
 /// How far the id of a number field moves for the thing that owns it.
 pub(super) fn shift(ui: &Ui) -> usize {
     let owner = ui.data(|d| d.get_temp::<Owner>(owner_key()));
-    owner.map_or(0, |(id, _)| {
-        Id::unique("numeric-field-of").with(id).value() as usize
-    })
+    owner.map_or(0, |(id, _)| Id::unique("numeric-field-of").with(id).value() as usize)
 }
 
 /// The number field `field` drew: `typed` is whether it holds a typed number
@@ -85,15 +72,9 @@ pub(super) fn drew(ui: &Ui, field: Id, typed: bool) {
     let pass = ui.ctx().cumulative_pass_nr();
     ui.data_mut(|d| {
         if typed {
-            let name = d
-                .get_temp::<Owner>(owner_key())
-                .map(|(_, name)| name)
-                .unwrap_or_default();
+            let name = d.get_temp::<Owner>(owner_key()).map(|(_, name)| name).unwrap_or_default();
             d.insert_temp::<Typed>(typed_key(), (field, name, pass));
-        } else if d
-            .get_temp::<Typed>(typed_key())
-            .is_some_and(|(id, ..)| id == field)
-        {
+        } else if d.get_temp::<Typed>(typed_key()).is_some_and(|(id, ..)| id == field) {
             d.remove::<Typed>(typed_key());
         }
     });
@@ -126,14 +107,8 @@ pub(in crate::egui_app) fn left_behind(ctx: &Context) -> Option<String> {
         return None;
     }
     ctx.data_mut(|d| d.remove::<Typed>(typed_key()));
-    let name = if name.is_empty() {
-        "The page"
-    } else {
-        name.as_str()
-    };
-    Some(format!(
-        "{name}: the number that was typed there was not applied"
-    ))
+    let name = if name.is_empty() { "The page" } else { name.as_str() };
+    Some(format!("{name}: the number that was typed there was not applied"))
 }
 
 /// The number fields that no page owns, for the test that finds them.

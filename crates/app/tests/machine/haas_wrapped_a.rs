@@ -48,11 +48,7 @@ fn a_long_xyz_move_takes_its_time_from_the_feed() {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(inverse_time(50.0, 600.0, 1.0, A_RATE), 11.999);
     let tail = after(&out.program, "G1 X0. Y0. Z0. F200.");
-    assert_eq!(
-        tail[1], "G93 G1 X50. Y0. Z0. A-1. F11.999",
-        "{}",
-        out.program
-    );
+    assert_eq!(tail[1], "G93 G1 X50. Y0. Z0. A-1. F11.999", "{}", out.program);
     // The tip moves 50 mm in 1 / 11.999 min: never faster than F600.
     assert!(50.0 * f_of(tail[1]) <= 600.0);
 }
@@ -104,11 +100,7 @@ fn a_rapid_that_turns_a_is_a_g93_feed_at_the_machines_linear_feed() {
     let tail = after(&out.program, "G1 X0. Y0. Z0. F200.");
     assert_eq!(
         &tail[1..4],
-        [
-            "G93 G1 X10. Y0. Z0. A-30. F59.989",
-            "G1 X20. Y0. Z0. A-60. F150.",
-            "G94"
-        ],
+        ["G93 G1 X10. Y0. Z0. A-30. F59.989", "G1 X20. Y0. Z0. A-60. F150.", "G94"],
         "{}",
         out.program
     );
@@ -137,22 +129,14 @@ fn a_counts_on_through_180_and_360_never_back_through_0() {
         .filter_map(|w| w.strip_prefix('A').and_then(|v| v.parse().ok()))
         .collect();
     // The index to A0, the turning moves, then the next operation's index.
-    assert_eq!(
-        a,
-        [0.0, -1.0, -91.0, -181.0, -271.0, -361.0, 0.0],
-        "{}",
-        out.program
-    );
+    assert_eq!(a, [0.0, -1.0, -91.0, -181.0, -271.0, -361.0, 0.0], "{}", out.program);
 }
 
 #[test]
 fn the_next_operation_turns_a_back_at_the_safe_z() {
     let out = run(&mirrored(), &wrap_stream(361.0));
     let tail = after(&out.program, "(OPERATION: TOP - G54)");
-    let i = tail
-        .iter()
-        .position(|l| *l == "G0 A0.")
-        .unwrap_or_else(|| panic!("{}", out.program));
+    let i = tail.iter().position(|l| *l == "G0 A0.").unwrap_or_else(|| panic!("{}", out.program));
     assert_eq!(tail[i - 1], "G53 G0 Z0.", "{}", out.program);
 }
 
@@ -165,21 +149,13 @@ fn a_section_that_ends_in_g93_restates_g94() {
     let out = run(&mirrored(), &cnc::serialize(&recs));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let tail = after(&out.program, "G1 X0. Y0. Z0. F200.");
-    assert!(
-        tail[1].starts_with("G93 G1 X10. Y0. Z0. A-30. F"),
-        "{}",
-        out.program
-    );
+    assert!(tail[1].starts_with("G93 G1 X10. Y0. Z0. A-30. F"), "{}", out.program);
     assert_eq!(tail[2], "G94", "{}", out.program);
 }
 
 #[test]
 fn the_brake_option_frees_a_before_g93_and_clamps_it_after_g94() {
-    let out = run_opts(
-        &mirrored(),
-        &wrap_stream(361.0),
-        &json!({ "Units": "mm", "rotaryBrake": true }),
-    );
+    let out = run_opts(&mirrored(), &wrap_stream(361.0), &json!({ "Units": "mm", "rotaryBrake": true }));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let l = lines(&out.program);
     let mut stretches = 0;
@@ -194,18 +170,8 @@ fn the_brake_option_frees_a_before_g93_and_clamps_it_after_g94() {
     }
     assert_eq!(stretches, 2, "{}", out.program);
     // Two indexes and two G93 stretches: every M11 answered by an M10.
-    assert_eq!(
-        l.iter().filter(|x| **x == "M11").count(),
-        4,
-        "{}",
-        out.program
-    );
-    assert_eq!(
-        l.iter().filter(|x| **x == "M10").count(),
-        4,
-        "{}",
-        out.program
-    );
+    assert_eq!(l.iter().filter(|x| **x == "M11").count(), 4, "{}", out.program);
+    assert_eq!(l.iter().filter(|x| **x == "M10").count(), 4, "{}", out.program);
 }
 
 /// A feed that turns A 90 degrees from 10 mm above the axis to the point
@@ -227,34 +193,20 @@ fn a_turning_move_off_the_axis_is_split_onto_its_chord() {
     let out = run(&mirrored(), &cnc::serialize(&recs));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let tail = after(&out.program, "G1 X0. Y0. Z10. F200.");
-    let turns: Vec<&str> = tail[1..]
-        .iter()
-        .copied()
-        .take_while(|l| l.contains(" A"))
-        .collect();
+    let turns: Vec<&str> = tail[1..].iter().copied().take_while(|l| l.contains(" A")).collect();
     assert!(turns.len() >= 16, "split: {turns:?}\n{}", out.program);
     assert!(turns[0].starts_with("G93 G1 "), "{}", out.program);
-    assert!(
-        turns.last().is_some_and(|l| l.contains(" A-90. ")),
-        "{}",
-        out.program
-    );
+    assert!(turns.last().is_some_and(|l| l.contains(" A-90. ")), "{}", out.program);
     let (mut a0, mut p0) = (0.0_f64, [0.0_f64, 10.0_f64]);
     for l in &turns {
         let (y, z, a) = (word(l, 'Y'), word(l, 'Z'), tool_angle(l));
         let (s, c) = a.to_radians().sin_cos();
         let p = [y * c - z * s, y * s + z * c];
         // The chord from (Y0 Z10) to (Y-10 Z0): y - z + 10 = 0.
-        assert!(
-            (p[0] - p[1] + 10.0).abs() / 2f64.sqrt() <= 0.003,
-            "off the chord: {l}"
-        );
+        assert!((p[0] - p[1] + 10.0).abs() / 2f64.sqrt() <= 0.003, "off the chord: {l}");
         let minutes = 1.0 / f_of(l);
         let len = ((p[0] - p0[0]).powi(2) + (p[1] - p0[1]).powi(2)).sqrt();
-        assert!(
-            minutes >= (a - a0).abs() / A_RATE - 1e-9,
-            "A rate passed: {l}"
-        );
+        assert!(minutes >= (a - a0).abs() / A_RATE - 1e-9, "A rate passed: {l}");
         assert!(minutes >= len / 600.0 - 1e-9, "feed passed: {l}");
         (a0, p0) = (a, p);
     }
@@ -265,12 +217,7 @@ fn the_hrt210_posts_wrapped_a_past_four_turns() {
     let mut recs = head();
     let mut moves = approach();
     for k in 1..=16 {
-        moves.push(mv(
-            MoveKind::Feed,
-            f64::from(k) * 90.0,
-            [f64::from(k) * 5.0, 0.0, 0.0],
-            Some(600.0),
-        ));
+        moves.push(mv(MoveKind::Feed, f64::from(k) * 90.0, [f64::from(k) * 5.0, 0.0, 0.0], Some(600.0)));
     }
     moves.push(mv(MoveKind::Feed, 1500.0, [85.0, 0.0, 0.0], Some(600.0)));
     moves.push(mv(MoveKind::Rapid, 1500.0, [85.0, 0.0, 40.0], None));
@@ -303,26 +250,14 @@ fn a_move_that_turns_a_ends_an_open_cycle_group() {
     w.push(mv(MoveKind::Plunge, 0.0, [0.0, 0.0, -5.0], Some(100.0)));
     w.push(mv(MoveKind::Rapid, 0.0, [0.0, 0.0, 2.0], None));
     // World X0 Y0 at A30: over the hole.
-    w.push(mv(
-        MoveKind::Rapid,
-        30.0,
-        [0.0, 2.0 * 30f64.to_radians().tan(), 2.0],
-        None,
-    ));
+    w.push(mv(MoveKind::Rapid, 30.0, [0.0, 2.0 * 30f64.to_radians().tan(), 2.0], None));
     section(&mut recs, "DRILL THEN TURN", w);
     let out = run(&mirrored(), &cnc::serialize(&recs));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let l = lines(&out.program);
-    let i = l
-        .iter()
-        .position(|x| x.starts_with("G93 "))
-        .unwrap_or_else(|| panic!("no G93\n{}", out.program));
+    let i = l.iter().position(|x| x.starts_with("G93 ")).unwrap_or_else(|| panic!("no G93\n{}", out.program));
     assert_eq!(l[i - 1], "G80", "{}", out.program);
     // The tip stands off the axis, so the turn is split: its last piece ends at A-30.
-    let g94 = l[i..]
-        .iter()
-        .position(|x| *x == "G94")
-        .map(|j| i + j)
-        .unwrap_or_else(|| panic!("{}", out.program));
+    let g94 = l[i..].iter().position(|x| *x == "G94").map(|j| i + j).unwrap_or_else(|| panic!("{}", out.program));
     assert!(l[g94 - 1].contains(" A-30. "), "{}", out.program);
 }

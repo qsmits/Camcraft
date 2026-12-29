@@ -11,8 +11,8 @@
 
 use super::doc::{UrdfJoint, UrdfJointType};
 use super::{AxisKind, UrdfAxis, UrdfRootFrame};
-use crate::machine_model::MAX_DIM;
 use crate::machine_model::pose::MAX_ANGLE;
+use crate::machine_model::MAX_DIM;
 
 fn err(why: String) -> String {
     format!("machine model: URDF {why}")
@@ -29,14 +29,12 @@ pub(super) fn joint(j: &UrdfJoint) -> Result<(), String> {
         _ => {
             return Err(err(format!(
                 "joint {name}: the joint type {word} is not supported (supported: revolute, continuous, prismatic, fixed)"
-            )));
+            )))
         }
     };
     let [x, y, z] = j.axis;
     if (x * x + y * y + z * z).sqrt() <= 1e-9 {
-        return Err(err(format!(
-            "joint {name}: the <axis> is the zero vector; a moving joint needs a direction"
-        )));
+        return Err(err(format!("joint {name}: the <axis> is the zero vector; a moving joint needs a direction")));
     }
     // Review of #5092: the stop as the checks read it (mm or degrees) must
     // be a finite number in range, or the travel law can never see it.
@@ -55,10 +53,9 @@ pub(super) fn joint(j: &UrdfJoint) -> Result<(), String> {
         }
     }
     match j.limit {
-        Some(l) if l.lower > l.upper => Err(err(format!(
-            "joint {name}: the <limit> lower {} is over its upper {}",
-            l.lower, l.upper
-        ))),
+        Some(l) if l.lower > l.upper => {
+            Err(err(format!("joint {name}: the <limit> lower {} is over its upper {}", l.lower, l.upper)))
+        }
         None if needs_limit => Err(err(format!(
             "joint {name}: a {word} joint states no <limit> (the URDF specification requires one)"
         ))),
@@ -73,27 +70,19 @@ pub(super) fn axis(i: usize, a: &UrdfAxis) -> Result<(), String> {
         return Err(err(format!("axis at index {i}: the letter is empty")));
     }
     if a.sign != 1.0 && a.sign != -1.0 {
-        return Err(err(format!(
-            "axis {letter}: sign must be 1 or -1 (got {})",
-            a.sign
-        )));
+        return Err(err(format!("axis {letter}: sign must be 1 or -1 (got {})", a.sign)));
     }
     let most = match a.kind {
         AxisKind::Linear => MAX_DIM,
         AxisKind::Rotary => MAX_ANGLE,
     };
     if !a.zero.is_finite() || a.zero.abs() > most {
-        return Err(err(format!(
-            "axis {letter}: zero must be a finite value of at most {most} (got {})",
-            a.zero
-        )));
+        return Err(err(format!("axis {letter}: zero must be a finite value of at most {most} (got {})", a.zero)));
     }
     if let Some((lo, hi)) = a.travel
         && (!lo.is_finite() || !hi.is_finite() || hi <= lo)
     {
-        return Err(err(format!(
-            "axis {letter}: travel must be two finite numbers with max more than min (got {lo}..{hi})"
-        )));
+        return Err(err(format!("axis {letter}: travel must be two finite numbers with max more than min (got {lo}..{hi})")));
     }
     Ok(())
 }

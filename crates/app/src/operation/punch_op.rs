@@ -8,16 +8,16 @@
 //! module head cites the public sources (the SheetCam TNG manual for
 //! the behaviour, Kasa's circle fit).
 
-use crate::center_punch::{PunchParams, center_punch};
+use crate::center_punch::{center_punch, PunchParams};
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Region};
 use crate::machining2d::GenError;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
-use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::types::{CenterPunchOp, MarkHead, OpParams};
+use super::ResolvedHeights;
 
 /// The draft: the carried heights, circles from 3 mm to 12 mm (the
 /// holes a plasma pierce is too coarse for), a 0.25 s mark, the torch.
@@ -44,17 +44,9 @@ pub fn head_refusal(op: &CenterPunchOp, has_head: Option<bool>) -> Option<String
 }
 
 /// The generator's numbers from the op's and the world's.
-pub fn punch_params(
-    op: &CenterPunchOp,
-    tool: &Tool,
-    hs: &ResolvedHeights,
-    has_head: Option<bool>,
-) -> Result<PunchParams, GenError> {
+pub fn punch_params(op: &CenterPunchOp, tool: &Tool, hs: &ResolvedHeights, has_head: Option<bool>) -> Result<PunchParams, GenError> {
     if tool.kind != ToolKind::Torch {
-        return Err(GenError::Invalid(format!(
-            "a center punch mounts a plasma torch, not a {}",
-            tool.kind
-        )));
+        return Err(GenError::Invalid(format!("a center punch mounts a plasma torch, not a {}", tool.kind)));
     }
     if let Some(why) = tool.torch_refusal() {
         return Err(GenError::Invalid(why));
@@ -63,9 +55,7 @@ pub fn punch_params(
         return Err(GenError::Invalid(why));
     }
     let Some(top) = hs.top else {
-        return Err(GenError::Invalid(
-            "center punch: the plate's top must resolve".into(),
-        ));
+        return Err(GenError::Invalid("center punch: the plate's top must resolve".into()));
     };
     Ok(PunchParams {
         min_diameter: op.min_diameter,

@@ -52,11 +52,7 @@ pub(crate) struct Seg<'a, V> {
 
 impl<'a, V> Seg<'a, V> {
     pub(crate) fn new(value: V, label: &'a str) -> Self {
-        Self {
-            value,
-            label,
-            off: None,
-        }
+        Self { value, label, off: None }
     }
 
     /// The same option, not available for `why`. No page of this slice
@@ -84,48 +80,27 @@ pub(crate) enum Look {
 /// kit's segments from its first widget on, so the label is centred on the
 /// segments and not on a shorter default row. `wrapped` lets the line
 /// break when the room is short.
-pub(crate) fn choice_line<R>(
-    ui: &mut Ui,
-    wrapped: bool,
-    add: impl FnOnce(&mut Ui) -> R,
-) -> egui::InnerResponse<R> {
+pub(crate) fn choice_line<R>(ui: &mut Ui, wrapped: bool, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
     let add = |ui: &mut Ui| {
         ui.set_min_height(solidcraft_ui_kit::row_height());
         add(ui)
     };
-    if wrapped {
-        ui.horizontal_wrapped(add)
-    } else {
-        ui.horizontal(add)
-    }
+    if wrapped { ui.horizontal_wrapped(add) } else { ui.horizontal(add) }
 }
 
 /// Draw `opts` as one choice named `name` (the row's words; a dropdown takes
 /// it as its accessible name; each segment is named by its own words) and write the value of a pick. True when the value
 /// changed. `name` also keys the controls, so two choices in one `Ui`
 /// need two names.
-pub(crate) fn kit_segments<V: Copy + PartialEq>(
-    ui: &mut Ui,
-    name: &str,
-    value: &mut V,
-    opts: &[Seg<'_, V>],
-    look: Look,
-) -> bool {
+pub(crate) fn kit_segments<V: Copy + PartialEq>(ui: &mut Ui, name: &str, value: &mut V, opts: &[Seg<'_, V>], look: Look) -> bool {
     if opts.is_empty() {
         return false;
     }
     let before = *value;
     let menu = look == Look::Menu || opts.len() > MAX_SEGMENTS || !fits(ui, name, opts, look);
-    let picked = ui.scope_builder(
-        egui::UiBuilder::new().id_salt(("kit_segments", name)),
-        |ui| {
-            if menu {
-                menu_pick(ui, name, before, opts, look)
-            } else {
-                segment_pick(ui, before, opts, look)
-            }
-        },
-    );
+    let picked = ui.scope_builder(egui::UiBuilder::new().id_salt(("kit_segments", name)), |ui| {
+        if menu { menu_pick(ui, name, before, opts, look) } else { segment_pick(ui, before, opts, look) }
+    });
     match picked.inner {
         Some(v) if v != before => {
             *value = v;
@@ -147,12 +122,7 @@ fn fits(ui: &Ui, name: &str, opts: &[Seg<'_, impl Copy>], look: Look) -> bool {
     let stamp = {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        (
-            look as u8,
-            t.font_label.to_bits(),
-            ui.ctx().pixels_per_point().to_bits(),
-        )
-            .hash(&mut hasher);
+        (look as u8, t.font_label.to_bits(), ui.ctx().pixels_per_point().to_bits()).hash(&mut hasher);
         for o in opts {
             o.label.hash(&mut hasher);
         }
@@ -163,12 +133,7 @@ fn fits(ui: &Ui, name: &str, opts: &[Seg<'_, impl Copy>], look: Look) -> bool {
         Some((same, need)) if same == stamp => need,
         _ => {
             let font = type_face::semibold(t.font_label);
-            let widths = opts.iter().map(|o| {
-                ui.painter()
-                    .layout_no_wrap(o.label.to_owned(), font.clone(), t.form_ink)
-                    .size()
-                    .x
-            });
+            let widths = opts.iter().map(|o| ui.painter().layout_no_wrap(o.label.to_owned(), font.clone(), t.form_ink).size().x);
             let need = if look == Look::Fill {
                 (widths.fold(0.0_f32, f32::max) + 2.0 * t.space_8) * opts.len() as f32
             } else {
@@ -178,30 +143,17 @@ fn fits(ui: &Ui, name: &str, opts: &[Seg<'_, impl Copy>], look: Look) -> bool {
             need
         }
     };
-    solidcraft_ui_kit::fits_steadily(
-        ui,
-        ("kit_segments_fit", name),
-        need,
-        solidcraft_ui_kit::dimension(ui.available_width()),
-    )
+    solidcraft_ui_kit::fits_steadily(ui, ("kit_segments_fit", name), need, solidcraft_ui_kit::dimension(ui.available_width()))
 }
 
-fn segment_pick<V: Copy + PartialEq>(
-    ui: &mut Ui,
-    before: V,
-    opts: &[Seg<'_, V>],
-    look: Look,
-) -> Option<V> {
+fn segment_pick<V: Copy + PartialEq>(ui: &mut Ui, before: V, opts: &[Seg<'_, V>], look: Look) -> Option<V> {
     let n = opts.len();
     let labels: [&str; MAX_SEGMENTS] = std::array::from_fn(|i| opts.get(i).map_or("", |o| o.label));
     // Every option stays in `enabled`: a non-empty list switches the kit's
     // own dropdown fallback off (this module decides that itself).
-    let enabled: [bool; MAX_SEGMENTS] =
-        std::array::from_fn(|i| opts.get(i).is_some_and(|o| o.off.is_none()));
-    let states: [bool; MAX_SEGMENTS] =
-        std::array::from_fn(|i| opts.get(i).is_some_and(|o| o.value == before));
-    let why: [Option<&str>; MAX_SEGMENTS] =
-        std::array::from_fn(|i| opts.get(i).and_then(|o| o.off));
+    let enabled: [bool; MAX_SEGMENTS] = std::array::from_fn(|i| opts.get(i).is_some_and(|o| o.off.is_none()));
+    let states: [bool; MAX_SEGMENTS] = std::array::from_fn(|i| opts.get(i).is_some_and(|o| o.value == before));
+    let why: [Option<&str>; MAX_SEGMENTS] = std::array::from_fn(|i| opts.get(i).and_then(|o| o.off));
     let mut at = states[..n].iter().position(|&on| on).unwrap_or(usize::MAX);
     let config = Segments {
         enabled: &enabled[..n],
@@ -216,39 +168,18 @@ fn segment_pick<V: Copy + PartialEq>(
         ..Segments::default()
     };
     let clicked = segmented(ui, &mut at, &labels[..n], config);
-    if clicked {
-        opts.get(at).filter(|o| o.off.is_none()).map(|o| o.value)
-    } else {
-        None
-    }
+    if clicked { opts.get(at).filter(|o| o.off.is_none()).map(|o| o.value) } else { None }
 }
 
-fn menu_pick<V: Copy + PartialEq>(
-    ui: &mut Ui,
-    name: &str,
-    before: V,
-    opts: &[Seg<'_, V>],
-    look: Look,
-) -> Option<V> {
-    let shown = opts
-        .iter()
-        .find(|o| o.value == before)
-        .map_or("", |o| o.label);
-    let min = if look == Look::Fill {
-        ui.available_width().max(80.0)
-    } else {
-        120.0
-    };
+fn menu_pick<V: Copy + PartialEq>(ui: &mut Ui, name: &str, before: V, opts: &[Seg<'_, V>], look: Look) -> Option<V> {
+    let shown = opts.iter().find(|o| o.value == before).map_or("", |o| o.label);
+    let min = if look == Look::Fill { ui.available_width().max(80.0) } else { 120.0 };
     let mut picked = None;
     let mut restore_focus = false;
     let r = kit_menu(ui, ("kit_segments_menu", name), shown, min, |ui| {
         for o in opts {
             let on = o.off.is_none();
-            let row = ui
-                .add_enabled_ui(on, |ui| {
-                    ui.selectable_label(o.value == before, WidgetText::from(o.label))
-                })
-                .inner;
+            let row = ui.add_enabled_ui(on, |ui| ui.selectable_label(o.value == before, WidgetText::from(o.label))).inner;
             let row = match o.off {
                 Some(why) => row.on_disabled_hover_text(why),
                 None => row,

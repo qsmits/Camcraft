@@ -82,46 +82,20 @@ fn arc_low(arc: &ArcMove, from: Point3, to: Point3) -> Option<f64> {
     if arc.plane.is_xy() {
         return None;
     }
-    let at = |f: f64| {
-        arc.point_at(from, to, f)
-            .map(|p| p.z)
-            .filter(|z| z.is_finite())
-    };
-    let samples: Vec<Option<f64>> = (0..=ARC_SAMPLES)
-        .map(|i| at(i as f64 / ARC_SAMPLES as f64))
-        .collect();
+    let at = |f: f64| arc.point_at(from, to, f).map(|p| p.z).filter(|z| z.is_finite());
+    let samples: Vec<Option<f64>> = (0..=ARC_SAMPLES).map(|i| at(i as f64 / ARC_SAMPLES as f64)).collect();
     if samples.iter().all(Option::is_none) {
-        let meet = (from.x - to.x)
-            .abs()
-            .max((from.y - to.y).abs())
-            .max((from.z - to.z).abs())
-            < 1e-9;
+        let meet = (from.x - to.x).abs().max((from.y - to.y).abs()).max((from.z - to.z).abs()) < 1e-9;
         let (cu, cv) = arc.plane.center_uv(arc.center);
         let (u, v, _) = arc.plane.uvw(from);
         let r = (u - cu).hypot(v - cv);
         // Z is `u` in the XZ plane and `v` in the YZ plane (`ArcPlane::uvw`).
-        let centre_z = if matches!(arc.plane, ArcPlane::Xz) {
-            cu
-        } else {
-            cv
-        };
-        return (meet && r.is_finite())
-            .then_some(centre_z - r)
-            .filter(|z| z.is_finite());
+        let centre_z = if matches!(arc.plane, ArcPlane::Xz) { cu } else { cv };
+        return (meet && r.is_finite()).then_some(centre_z - r).filter(|z| z.is_finite());
     }
-    let (k, mut low) = samples
-        .iter()
-        .enumerate()
-        .filter_map(|(i, z)| z.map(|z| (i, z)))
-        .fold(
-            (0, f64::INFINITY),
-            |m, (i, z)| if z < m.1 { (i, z) } else { m },
-        );
+    let (k, mut low) = samples.iter().enumerate().filter_map(|(i, z)| z.map(|z| (i, z))).fold((0, f64::INFINITY), |m, (i, z)| if z < m.1 { (i, z) } else { m });
     let step = 1.0 / ARC_SAMPLES as f64;
-    let (mut lo, mut hi) = (
-        (k as f64 * step - step).max(0.0),
-        (k as f64 * step + step).min(1.0),
-    );
+    let (mut lo, mut hi) = ((k as f64 * step - step).max(0.0), (k as f64 * step + step).min(1.0));
     for _ in 0..60 {
         let (m1, m2) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
         match (at(m1), at(m2)) {
@@ -143,15 +117,9 @@ fn arc_low(arc: &ArcMove, from: Point3, to: Point3) -> Option<f64> {
 pub(crate) fn deepest_by_op(sc: &Script) -> Vec<Option<f64>> {
     let mut low: Vec<Option<f64>> = vec![None; sc.ops.len()];
     for s in sc.segs.iter().filter(|s| s.feed.is_some()) {
-        let Some(slot) = low.get_mut(s.op) else {
-            continue;
-        };
+        let Some(slot) = low.get_mut(s.op) else { continue };
         let inner = s.arc.as_ref().and_then(|a| arc_low(a, s.from, s.to));
-        for z in [Some(s.from.z), Some(s.to.z), inner]
-            .into_iter()
-            .flatten()
-            .filter(|z| z.is_finite())
-        {
+        for z in [Some(s.from.z), Some(s.to.z), inner].into_iter().flatten().filter(|z| z.is_finite()) {
             *slot = Some(slot.map_or(z, |l| l.min(z)));
         }
     }
@@ -173,11 +141,7 @@ fn z_text(z: f64, unit: Unit) -> String {
 #[must_use]
 pub(crate) fn tip_text(z: Option<f64>, rapid: bool, unit: Unit) -> String {
     match z {
-        Some(z) => format!(
-            "Tip Z {}{}",
-            z_text(z, unit),
-            if rapid { " (rapid)" } else { "" }
-        ),
+        Some(z) => format!("Tip Z {}{}", z_text(z, unit), if rapid { " (rapid)" } else { "" }),
         None => "Tip Z not posted (flipped Z or tilted WCS)".to_owned(),
     }
 }
@@ -198,13 +162,7 @@ pub(crate) fn tail_text(t: &Tail) -> String {
     if let Some((v, cover)) = t.fixture {
         parts.push(format!("Fixture {} ({})", v.word(), cover.short()));
     }
-    parts.iter().fold(String::new(), |acc, p| {
-        if acc.is_empty() {
-            p.clone()
-        } else {
-            format!("{acc} \u{b7} {p}")
-        }
-    })
+    parts.iter().fold(String::new(), |acc, p| if acc.is_empty() { p.clone() } else { format!("{acc} \u{b7} {p}") })
 }
 
 /// The setup an operation of the script belongs to, `None` for an
@@ -216,14 +174,7 @@ fn setup_of(world: &World, name: &str) -> Option<Option<String>> {
 
 /// The readout line at time `t`: `Tip Z .. [(rapid)] · WCS .. · Deepest cut
 /// Z .. · Fixture ..`. `fixture` is the Checks row's verdict and the bodies it covered.
-pub(crate) fn line(
-    cache: &mut ReadoutCache,
-    world: &World,
-    sc: &Arc<Script>,
-    t: f64,
-    unit: Unit,
-    fixture: Option<(Verdict, Cover)>,
-) -> String {
+pub(crate) fn line(cache: &mut ReadoutCache, world: &World, sc: &Arc<Script>, t: f64, unit: Unit, fixture: Option<(Verdict, Cover)>) -> String {
     use camcraft_app::posting_program_z::program_z;
     if cache.script.as_ptr() != Arc::as_ptr(sc) {
         let _s = crate::frame_cost::span("ui/sim_readout.depths");
@@ -242,27 +193,15 @@ pub(crate) fn line(
         Some(i) => setup_of(world, &sc.ops[i]),
         None => Some(None),
     };
-    let to_program = |z: f64| {
-        setup
-            .as_ref()
-            .and_then(|s| program_z(world, s.as_deref(), z))
-    };
+    let to_program = |z: f64| setup.as_ref().and_then(|s| program_z(world, s.as_deref(), z));
     let rapid = matches!(f.readout, Readout::Rapid);
     let tip = tip_text(to_program(f.pos.z), rapid, unit);
-    let wcs = setup
-        .as_ref()
-        .filter(|_| idx.is_some())
-        .map(|s| camcraft_app::setup::wcs_name(world, s.as_deref()));
+    let wcs = setup.as_ref().filter(|_| idx.is_some()).map(|s| camcraft_app::setup::wcs_name(world, s.as_deref()));
     let deepest = idx.map(|i| match cache.deepest.get(i).copied().flatten() {
         None => Deepest::NoCut,
         Some(z) => to_program(z).map_or(Deepest::NotPosted, Deepest::Z),
     });
-    let key = Tail {
-        wcs,
-        deepest,
-        fixture,
-        unit,
-    };
+    let key = Tail { wcs, deepest, fixture, unit };
     if cache.tail.as_ref().map(|(k, _)| k) != Some(&key) {
         let _s = crate::frame_cost::span("ui/sim_readout.tail");
         let text = tail_text(&key);
@@ -272,12 +211,7 @@ pub(crate) fn line(
             cache.built.1 += 1;
         }
     }
-    match cache
-        .tail
-        .as_ref()
-        .map(|(_, s)| s.as_str())
-        .filter(|s| !s.is_empty())
-    {
+    match cache.tail.as_ref().map(|(_, s)| s.as_str()).filter(|s| !s.is_empty()) {
         Some(rest) => format!("{tip} \u{b7} {rest}"),
         None => tip,
     }
@@ -293,23 +227,10 @@ pub(crate) fn fit_line(full: &str, fits: impl Fn(&str) -> bool) -> String {
         return full.to_owned();
     }
     let parts: Vec<&str> = full.split(" \u{b7} ").collect();
-    let short: Vec<&str> = parts
-        .iter()
-        .map(|&p| {
-            if p.starts_with("Fixture ") {
-                p.split(" (").next().unwrap_or(p)
-            } else {
-                p
-            }
-        })
-        .collect();
+    let short: Vec<&str> = parts.iter().map(|&p| if p.starts_with("Fixture ") { p.split(" (").next().unwrap_or(p) } else { p }).collect();
     let line = short.join(" \u{b7} ");
     if fits(&line) {
         return line;
     }
-    short
-        .into_iter()
-        .filter(|p| !p.starts_with("WCS "))
-        .collect::<Vec<_>>()
-        .join(" \u{b7} ")
+    short.into_iter().filter(|p| !p.starts_with("WCS ")).collect::<Vec<_>>().join(" \u{b7} ")
 }

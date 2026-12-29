@@ -56,11 +56,7 @@ pub(crate) fn ring_fit(pass: &[Point2], tol: f64, center: &Region) -> Vec<Seg> {
         match &seg {
             Seg::Line(qs) => at += qs.len(),
             Seg::Arc { to, .. } => {
-                let end = pass
-                    .iter()
-                    .skip(at + 1)
-                    .position(|q| q == to)
-                    .map(|k| at + 1 + k);
+                let end = pass.iter().skip(at + 1).position(|q| q == to).map(|k| at + 1 + k);
                 if let Some(run) = end.and_then(|e| pass.get(at..=e)) {
                     at += run.len() - 1;
                     if let Some(side) = run.windows(2).find_map(|w| area_left(center, w)) {
@@ -95,14 +91,7 @@ pub(super) const ARC_SIDE_LOOKAHEAD: usize = 4;
 /// only a vertex past the slack moves the centre ([`one_sided`], an open
 /// run) or refuses the arc (a `closing` ring, whose circle has no chord
 /// to slide along). `None`: no arc.
-pub(super) fn sided(
-    run: &[Point2],
-    c: Point2,
-    r: f64,
-    ccw: bool,
-    closing: bool,
-    air_left: Option<bool>,
-) -> Option<(Point2, f64)> {
+pub(super) fn sided(run: &[Point2], c: Point2, r: f64, ccw: bool, closing: bool, air_left: Option<bool>) -> Option<(Point2, f64)> {
     let Some(air_left) = air_left else {
         return Some((c, r));
     };
@@ -122,13 +111,7 @@ pub(super) fn sided(
 /// lies on the centre's side of the arc (`part_in`, an outside wall), on
 /// or outside it otherwise (a pocket wall). `None` when no such circle
 /// exists or the chord `a`-`b` is degenerate.
-pub(super) fn one_sided(
-    run: &[Point2],
-    a: Point2,
-    b: Point2,
-    c: Point2,
-    part_in: bool,
-) -> Option<(Point2, f64)> {
+pub(super) fn one_sided(run: &[Point2], a: Point2, b: Point2, c: Point2, part_in: bool) -> Option<(Point2, f64)> {
     let m = Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len = dx.hypot(dy);

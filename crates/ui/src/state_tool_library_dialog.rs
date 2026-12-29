@@ -29,9 +29,7 @@
 //! Provenance: our own view state, after the tool shape window's
 //! `Option` pattern; no HSMWorks material involved.
 
-use super::{
-    ComponentDraft, ComponentsView, StackDraft, State, ToolBodyUi, ToolProfileUi, ToolUi, UiTarget,
-};
+use super::{ComponentDraft, ComponentsView, StackDraft, State, ToolBodyUi, ToolProfileUi, ToolUi, UiTarget};
 use camcraft_app::model;
 
 /// Which tools the list shows.
@@ -154,10 +152,7 @@ pub struct ToolLibraryView {
 
 #[path = "state_tool_library_views.rs"]
 mod views;
-pub use views::{
-    DerivedKey, EditorFace, HoldersView, PreviewMode, RecipesView, ShelfView, ToolLeave,
-    ToolReason, ToolSection,
-};
+pub use views::{DerivedKey, EditorFace, HoldersView, PreviewMode, RecipesView, ShelfView, ToolLeave, ToolReason, ToolSection};
 
 impl ToolLibraryView {
     /// The name of the tool open in the editor, if any.
@@ -184,26 +179,16 @@ impl State {
         };
         // Flow v2 2.2: "Fits <setup>" is on when the window opens for a setup.
         let fits = camcraft_app::setup::active(&self.world).is_some();
-        let mut shelf = ShelfView {
-            fits,
-            by_machine: true,
-            ..ShelfView::default()
-        };
+        let mut shelf = ShelfView { fits, by_machine: true, ..ShelfView::default() };
         self.reload_my_tools();
-        shelf.library.browse.source =
-            crate::egui_app::tool_library_dialog::shelf_rows::start_source(self);
+        shelf.library.browse.source = crate::egui_app::tool_library_dialog::shelf_rows::start_source(self);
         shelf.library.browse.focus = source == ToolSource::Catalog;
-        self.tool_library = Some(ToolLibraryView {
-            source,
-            shelf,
-            ..ToolLibraryView::default()
-        });
+        self.tool_library = Some(ToolLibraryView { source, shelf, ..ToolLibraryView::default() });
         // #3898: a new window reads the user library file again.
         self.reload_component_library();
         if let UiTarget::Tool(name) = &self.ui_target
             && !name.is_empty()
-            && model::find_by_name(&self.world, name)
-                .is_some_and(|e| model::is_tool(&self.world, &e))
+            && model::find_by_name(&self.world, name).is_some_and(|e| model::is_tool(&self.world, &e))
         {
             let name = name.clone();
             self.open_tool_in_library(&name);
@@ -233,10 +218,7 @@ impl State {
         // #7697: a question about another tool drops with its subject.
         view.tool_delete_ask = None;
         view.editor = Some(ToolEditorView {
-            draft: ToolUi {
-                name: name.to_owned(),
-                ..ToolUi::default()
-            },
+            draft: ToolUi { name: name.to_owned(), ..ToolUi::default() },
             // An empty name never matches, so the first draw reads the tool.
             synced: (String::new(), self.doc_version),
             applied: None,
@@ -268,10 +250,7 @@ impl State {
     /// Whether the open editor holds a tool that is not in the document yet.
     #[must_use]
     pub(crate) fn library_draft_is_new(&self) -> bool {
-        self.tool_library
-            .as_ref()
-            .and_then(|v| v.editor.as_ref())
-            .is_some_and(|e| e.fresh.is_some())
+        self.tool_library.as_ref().and_then(|v| v.editor.as_ref()).is_some_and(|e| e.fresh.is_some())
     }
 
     /// #3897: show the holder list (or the tool list) of the window. The
@@ -316,10 +295,7 @@ impl State {
                 *self.status = format!("tool {copy} added (T{number}) - a copy of {name}");
                 self.open_tool_in_library(&copy);
             }
-            Err(err) => self.refuse(
-                super::ErrorScope::Tool,
-                format!("tool not duplicated: {err}"),
-            ),
+            Err(err) => self.refuse(super::ErrorScope::Tool, format!("tool not duplicated: {err}")),
         }
     }
 
@@ -341,13 +317,9 @@ impl State {
         let Some(e) = self.tool_library.as_ref().and_then(|v| v.editor.as_ref()) else {
             return false;
         };
-        let Some(start) = &e.applied else {
-            return false;
-        };
-        e.synced.0 == e.draft.name
-            && *start != format!("{:?}", e.draft)
-            && (e.synced.1 == self.doc_version
-                || self.stored_form(&e.draft.name).as_ref() == Some(start))
+        let Some(start) = &e.applied else { return false };
+        e.synced.0 == e.draft.name && *start != format!("{:?}", e.draft)
+            && (e.synced.1 == self.doc_version || self.stored_form(&e.draft.name).as_ref() == Some(start))
     }
 
     /// #3893: run `f` with the window's draft in `tool_ui` (and its sync

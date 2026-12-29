@@ -67,24 +67,14 @@ impl Floors {
         let mut runs: Vec<(f64, f64, Vec<Point2>)> = Vec::new();
         for c in cuts {
             let flat = c.radius - c.corner - SURE - CHORD_TOL;
-            let sane = [c.radius, c.corner, c.flute_len]
-                .iter()
-                .all(|x| x.is_finite() && *x >= 0.0);
-            if !(sane && flat > 0.0)
-                || c.moves
-                    .iter()
-                    .any(|m| m.axis.is_some() || m.rotary.is_some())
-            {
+            let sane = [c.radius, c.corner, c.flute_len].iter().all(|x| x.is_finite() && *x >= 0.0);
+            if !(sane && flat > 0.0) || c.moves.iter().any(|m| m.axis.is_some() || m.rotary.is_some()) {
                 continue;
             }
             for m in &c.moves {
                 let z = m.from.z.max(m.to.z);
                 let vertical_arc = m.arc.is_some_and(|a| !a.plane.is_xy());
-                if m.kind == MoveKind::Rapid
-                    || vertical_arc
-                    || !z.is_finite()
-                    || z + c.flute_len - SURE < raw
-                {
+                if m.kind == MoveKind::Rapid || vertical_arc || !z.is_finite() || z + c.flute_len - SURE < raw {
                     continue;
                 }
                 let run = runs_of(m);

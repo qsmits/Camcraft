@@ -7,7 +7,7 @@
 
 use camcraft_app::operation::OpType;
 
-use crate::egui_app::op_tabs::{SEC_HEIGHTS, SECTIONS};
+use crate::egui_app::op_tabs::{SECTIONS, SEC_HEIGHTS};
 use crate::state::State;
 
 /// One searchable field of an operation kind.
@@ -25,20 +25,8 @@ pub(in crate::egui_app) struct Field {
 /// Only fields that the page draws on the named section for the named kinds
 /// (a test draws each page and looks for the row).
 pub(in crate::egui_app) const FIELDS: &[Field] = &[
-    Field {
-        label: "Stepdown",
-        name: "stepdown",
-        words: "step down depth per pass heights",
-        kinds: &[OpType::Face, OpType::Pocket],
-        section: SEC_HEIGHTS,
-    },
-    Field {
-        label: "Break-through",
-        name: "break-through",
-        words: "breakthrough through hole heights",
-        kinds: &[OpType::Drill, OpType::Bore, OpType::Thread],
-        section: SEC_HEIGHTS,
-    },
+    Field { label: "Stepdown", name: "stepdown", words: "step down depth per pass heights", kinds: &[OpType::Face, OpType::Pocket], section: SEC_HEIGHTS },
+    Field { label: "Break-through", name: "break-through", words: "breakthrough through hole heights", kinds: &[OpType::Drill, OpType::Bore, OpType::Thread], section: SEC_HEIGHTS },
 ];
 
 /// A result: the row to focus and the section that holds it.
@@ -51,10 +39,7 @@ pub(in crate::egui_app) struct FieldRef {
 impl FieldRef {
     /// "Operation › Section": where the field stands.
     pub fn path(self) -> String {
-        format!(
-            "Operation › {}",
-            SECTIONS.get(self.section).copied().unwrap_or("Heights")
-        )
+        format!("Operation › {}", SECTIONS.get(self.section).copied().unwrap_or("Heights"))
     }
 }
 
@@ -69,15 +54,8 @@ pub(super) fn find(state: &State, query: &str) -> (Option<OpType>, Vec<FieldRef>
     let hits = FIELDS
         .iter()
         .filter(|f| f.kinds.contains(&kind))
-        .filter(|f| {
-            query
-                .split_whitespace()
-                .all(|w| f.name.contains(w) || f.words.contains(w))
-        })
-        .map(|f| FieldRef {
-            label: f.label,
-            section: f.section,
-        })
+        .filter(|f| query.split_whitespace().all(|w| f.name.contains(w) || f.words.contains(w)))
+        .map(|f| FieldRef { label: f.label, section: f.section })
         .collect();
     (Some(kind), hits)
 }

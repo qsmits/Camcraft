@@ -28,60 +28,31 @@ fn the_reader_puts_each_posted_cut_on_its_side_of_the_part() {
 fn each_cut_is_on_its_side(nc: &str) {
     // Grbl 1.1 is an RS-274 dialect. Machine Z0 (`G53 G0 Z0`) is stated 150 mm over the work zero.
     let options = ParseOptions {
-        dialect: Dialect {
-            name: "grbl".to_string(),
-            ..Dialect::rs274()
-        },
+        dialect: Dialect { name: "grbl".to_string(), ..Dialect::rs274() },
         indexed_a: Some(IndexedA { reversed: false }),
-        references: ReferencePositions {
-            g53_origin: Some(Point3::new(0.0, 0.0, -150.0)),
-            ..Default::default()
-        },
+        references: ReferencePositions { g53_origin: Some(Point3::new(0.0, 0.0, -150.0)), ..Default::default() },
         ..Default::default()
     };
-    let p = parse_in_time(nc, &options)
-        .unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
+    let p = parse_in_time(nc, &options).unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
     // Each long cut (X changes on a feed move): its index, its ends, and where the tool comes from.
     let cuts: Vec<_> = p
         .sections
         .iter()
-        .flat_map(|s| {
-            s.toolpath
-                .moves
-                .iter()
-                .map(move |m| (s.index_a.unwrap_or(0.0), m))
-        })
+        .flat_map(|s| s.toolpath.moves.iter().map(move |m| (s.index_a.unwrap_or(0.0), m)))
         .filter(|(_, m)| m.feed.is_some() && (m.to.x - m.from.x).abs() > 1.0)
         .collect();
     let up = [0.0, 0.0, 1.0];
     let want = [
         (0.0, [0.0, 0.0, 20.0], [30.0, 0.0, 20.0], up),
-        (
-            90.0,
-            [10.0, -20.0, -4.0],
-            [40.0, -20.0, 4.0],
-            [0.0, -1.0, 0.0],
-        ),
-        (
-            -90.0,
-            [10.0, 20.0, 4.0],
-            [40.0, 20.0, -4.0],
-            [0.0, 1.0, 0.0],
-        ),
+        (90.0, [10.0, -20.0, -4.0], [40.0, -20.0, 4.0], [0.0, -1.0, 0.0]),
+        (-90.0, [10.0, 20.0, 4.0], [40.0, 20.0, -4.0], [0.0, 1.0, 0.0]),
         (0.0, [0.0, 0.0, 20.0], [30.0, 0.0, 20.0], up),
     ];
     assert_eq!(cuts.len(), want.len(), "{cuts:?}");
     for ((a, m), (wa, from, to, axis)) in cuts.iter().zip(want) {
         assert_eq!(*a, wa);
-        assert!(
-            near([m.from.x, m.from.y, m.from.z], from) && near([m.to.x, m.to.y, m.to.z], to),
-            "A{wa}: {m:?}"
-        );
-        assert!(
-            near(m.axis.unwrap_or(up), axis),
-            "the tool direction at A{wa}: {:?}",
-            m.axis
-        );
+        assert!(near([m.from.x, m.from.y, m.from.z], from) && near([m.to.x, m.to.y, m.to.z], to), "A{wa}: {m:?}");
+        assert!(near(m.axis.unwrap_or(up), axis), "the tool direction at A{wa}: {:?}", m.axis);
     }
 }
 
@@ -97,15 +68,9 @@ const TURNING: [&str; 2] = [
 
 fn grbl() -> ParseOptions {
     ParseOptions {
-        dialect: Dialect {
-            name: "grbl".to_string(),
-            ..Dialect::rs274()
-        },
+        dialect: Dialect { name: "grbl".to_string(), ..Dialect::rs274() },
         indexed_a: Some(IndexedA { reversed: false }),
-        references: ReferencePositions {
-            g53_origin: Some(Point3::new(0.0, 0.0, -150.0)),
-            ..Default::default()
-        },
+        references: ReferencePositions { g53_origin: Some(Point3::new(0.0, 0.0, -150.0)), ..Default::default() },
         ..Default::default()
     }
 }
@@ -123,23 +88,14 @@ fn the_reader_puts_each_pass_of_a_guided_operation_on_its_radial() {
 }
 
 fn each_pass_is_on_its_radial(nc: &str) {
-    let p = parse_in_time(nc, &grbl())
-        .unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
+    let p = parse_in_time(nc, &grbl()).unwrap_or_else(|e| panic!("the reader refuses the posted program: {e:?}"));
     let moves = p.sections.iter().flat_map(|s| s.toolpath.moves.iter());
-    let cuts: Vec<_> = moves
-        .filter(|m| m.feed.is_some() && (m.to.x - m.from.x).abs() > 1.0)
-        .collect();
+    let cuts: Vec<_> = moves.filter(|m| m.feed.is_some() && (m.to.x - m.from.x).abs() > 1.0).collect();
     let want = [(170.0, 40.0), (-175.0, 40.0), (0.0, 30.0)];
     assert_eq!(cuts.len(), want.len(), "{cuts:?}");
     for (m, (a, x)) in cuts.iter().zip(want) {
-        assert!(
-            near([m.from.x, m.from.y, m.from.z], radial(0.0, 20.0, a)),
-            "A{a}: {m:?}"
-        );
-        assert!(
-            near([m.to.x, m.to.y, m.to.z], radial(x, 20.0, a)),
-            "A{a}: {m:?}"
-        );
+        assert!(near([m.from.x, m.from.y, m.from.z], radial(0.0, 20.0, a)), "A{a}: {m:?}");
+        assert!(near([m.to.x, m.to.y, m.to.z], radial(x, 20.0, a)), "A{a}: {m:?}");
     }
 }
 
@@ -149,9 +105,7 @@ fn each_pass_is_on_its_radial(nc: &str) {
 /// (X6, A-66 to A-56) moves no X Y Z, so here it is one index: its end is where the next cut starts.
 #[test]
 fn the_reader_puts_the_end_of_each_turning_cut_on_the_part() {
-    TURNING
-        .into_iter()
-        .for_each(each_turning_cut_ends_on_the_part);
+    TURNING.into_iter().for_each(each_turning_cut_ends_on_the_part);
 }
 
 fn each_turning_cut_ends_on_the_part(nc: &str) {
@@ -161,10 +115,7 @@ fn each_turning_cut_ends_on_the_part(nc: &str) {
     for l in nc.lines() {
         inverse = (inverse || l.starts_with("G93")) && l != "G94";
         if inverse {
-            let a = l
-                .split(' ')
-                .find(|w| w.starts_with('A'))
-                .expect("a G93 line turns A");
+            let a = l.split(' ').find(|w| w.starts_with('A')).expect("a G93 line turns A");
             let rest: Vec<&str> = l.split(' ').filter(|w| *w != "G93" && *w != a).collect();
             text += &format!("G0 {a}\n{}\n", rest.join(" "));
         } else {
@@ -172,29 +123,14 @@ fn each_turning_cut_ends_on_the_part(nc: &str) {
         }
     }
     let p = parse_in_time(&text, &grbl()).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
-    let ends: Vec<[f64; 3]> = p
-        .sections
-        .iter()
-        .flat_map(|s| &s.toolpath.moves)
-        .filter(|m| m.feed.is_some())
-        .flat_map(|m| [m.from, m.to])
-        .map(|p| [p.x, p.y, p.z])
-        .collect();
+    let ends: Vec<[f64; 3]> = p.sections.iter().flat_map(|s| &s.toolpath.moves).filter(|m| m.feed.is_some()).flat_map(|m| [m.from, m.to]).map(|p| [p.x, p.y, p.z]).collect();
     let mut want = vec![radial(0.0, 20.0, -90.0)];
     want.extend((1..=6).map(|i| radial(f64::from(i), 20.0, -90.0 + 4.0 * f64::from(i))));
-    want.extend([
-        radial(6.0, 20.0, -56.0),
-        radial(16.0, 20.0, -56.0),
-        radial(30.0, 18.0, -40.0),
-        radial(30.0, 30.0, -40.0),
-    ]);
+    want.extend([radial(6.0, 20.0, -56.0), radial(16.0, 20.0, -56.0), radial(30.0, 18.0, -40.0), radial(30.0, 30.0, -40.0)]);
     want.extend([radial(0.0, 20.0, 40.0), radial(2.0, 20.0, 43.0)]);
     let mut from = 0;
     for w in want {
-        let at = ends[from..]
-            .iter()
-            .position(|e| (0..3).all(|k| (e[k] - w[k]).abs() < 1.5e-3));
-        from +=
-            1 + at.unwrap_or_else(|| panic!("{w:?} is not met in order after {from}: {ends:?}"));
+        let at = ends[from..].iter().position(|e| (0..3).all(|k| (e[k] - w[k]).abs() < 1.5e-3));
+        from += 1 + at.unwrap_or_else(|| panic!("{w:?} is not met in order after {from}: {ends:?}"));
     }
 }

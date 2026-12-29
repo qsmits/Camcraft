@@ -8,7 +8,7 @@ use camcraft_sim::sim_bundle::BundleToolKind;
 use camcraft_tools::neck;
 use camcraft_tools::tools::{Tool, ToolKind};
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::scope::JobOp;
 use crate::{model, tool_body, tool_body_lathe, tool_cutter, tool_numbers};
@@ -22,10 +22,7 @@ pub(super) struct JobTools {
 impl JobTools {
     /// The number of a tool that [`collect`] saw.
     pub fn number_of(&self, name: &str) -> u32 {
-        self.used
-            .iter()
-            .find(|(n, _)| n == name)
-            .map_or(0, |(_, t)| *t)
+        self.used.iter().find(|(n, _)| n == name).map_or(0, |(_, t)| *t)
     }
 
     pub fn numbers(&self) -> Vec<u32> {
@@ -39,10 +36,7 @@ pub(super) fn collect(world: &World, ops: &[JobOp]) -> Result<JobTools, String> 
     if let Some(why) = tool_numbers::clash(world, &names) {
         return Err(why);
     }
-    let mut out = JobTools {
-        used: Vec::new(),
-        entries: Vec::new(),
-    };
+    let mut out = JobTools { used: Vec::new(), entries: Vec::new() };
     for name in names {
         if out.used.iter().any(|(n, _)| *n == name) {
             continue;
@@ -59,8 +53,7 @@ pub(super) fn collect(world: &World, ops: &[JobOp]) -> Result<JobTools, String> 
 }
 
 fn entry(world: &World, name: &str, number: u32) -> Result<Value, String> {
-    let entity =
-        model::find_by_name(world, name).ok_or_else(|| format!("no tool named '{name}'"))?;
+    let entity = model::find_by_name(world, name).ok_or_else(|| format!("no tool named '{name}'"))?;
     let stored = model::tool_of(world, &entity).ok_or_else(|| format!("'{name}' is not a tool"))?;
     let refuse = |why: String| format!("tool '{name}': {why}");
     if let Some(why) = stored.why_not_sane() {
@@ -68,14 +61,10 @@ fn entry(world: &World, name: &str, number: u32) -> Result<Value, String> {
     }
     let (kind, corner) = shape(&stored).map_err(refuse)?;
     if !(stored.diameter > 0.0 && stored.flute_len > 0.0) {
-        return Err(refuse(
-            "it states no diameter or no flute length".to_owned(),
-        ));
+        return Err(refuse("it states no diameter or no flute length".to_owned()));
     }
     if tool_body_lathe::clearance_of(world, &entity).is_some() {
-        return Err(refuse(
-            "it carries a lathe body - a sim job holds mill work only".to_owned(),
-        ));
+        return Err(refuse("it carries a lathe body - a sim job holds mill work only".to_owned()));
     }
     let drawn = tool_cutter::neck_of(world, &entity, &stored);
     let assumed = tool_body::body_of(world, &entity).is_some_and(|b| b.machine_default);
@@ -121,13 +110,8 @@ fn entry(world: &World, name: &str, number: u32) -> Result<Value, String> {
         None if stored.holder_len == 0.0 && stored.holder_d == 0.0 => Vec::new(),
         None => vec![(stored.holder_len, stored.holder_d)],
     };
-    if bands
-        .iter()
-        .any(|(len, dia)| !(len.is_finite() && dia.is_finite() && *len > 0.0 && *dia > 0.0))
-    {
-        return Err(refuse(
-            "its holder states no diameter or no length".to_owned(),
-        ));
+    if bands.iter().any(|(len, dia)| !(len.is_finite() && dia.is_finite() && *len > 0.0 && *dia > 0.0)) {
+        return Err(refuse("its holder states no diameter or no length".to_owned()));
     }
     if !bands.is_empty() {
         let height: f64 = bands.iter().map(|(len, _)| len).sum();
@@ -158,26 +142,16 @@ fn shape(tool: &Tool) -> Result<(BundleToolKind, f64), String> {
     let radius = tool.diameter * 0.5;
     match tool.kind {
         ToolKind::EndMill if tool.corner_r == 0.0 => Ok((BundleToolKind::EndMill, 0.0)),
-        ToolKind::EndMill => {
-            Err("a flat end mill with a corner radius - make it a bull nose".to_owned())
-        }
+        ToolKind::EndMill => Err("a flat end mill with a corner radius - make it a bull nose".to_owned()),
         ToolKind::BallNose => Ok((BundleToolKind::BallNose, radius)),
-        ToolKind::BullNose if tool.corner_r >= 0.0 && tool.corner_r <= radius => {
-            Ok((BundleToolKind::BullNose, tool.corner_r))
-        }
+        ToolKind::BullNose if tool.corner_r >= 0.0 && tool.corner_r <= radius => Ok((BundleToolKind::BullNose, tool.corner_r)),
         ToolKind::BullNose => Err("its corner radius is not within half the diameter".to_owned()),
-        ToolKind::Drill if tool.is_flat_drill() => {
-            Err("a flat-bottom drill - the job cannot state its point".to_owned())
-        }
+        ToolKind::Drill if tool.is_flat_drill() => Err("a flat-bottom drill - the job cannot state its point".to_owned()),
         ToolKind::Drill if !(tool.tip_angle > 0.0 && tool.tip_angle < 180.0) => {
             Err("its point angle is not over 0 and under 180 degrees".to_owned())
         }
-        ToolKind::Drill if tool.corner_r != 0.0 => {
-            Err("a drill with a corner radius - the job cannot state its shape".to_owned())
-        }
+        ToolKind::Drill if tool.corner_r != 0.0 => Err("a drill with a corner radius - the job cannot state its shape".to_owned()),
         ToolKind::Drill => Ok((BundleToolKind::Drill, 0.0)),
-        kind => Err(format!(
-            "a {kind} - the job can state end, ball and bull mills and pointed drills only"
-        )),
+        kind => Err(format!("a {kind} - the job can state end, ball and bull mills and pointed drills only")),
     }
 }

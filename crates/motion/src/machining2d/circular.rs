@@ -62,8 +62,8 @@ mod circular_picks;
 
 #[path = "circular_rings.rs"]
 mod circular_rings;
-pub use circular_picks::{CIRCULAR_PICK_Z_UNREAD, CircularPicks};
 pub(super) use circular_rings::{ring_loop, ring_walk};
+pub use circular_picks::{CIRCULAR_PICK_Z_UNREAD, CircularPicks};
 #[path = "circular_v2.rs"]
 pub(super) mod circular_v2; // #4888: Circular on the V2 path planner
 pub use circular_v2::{CircularV2Job, V2_CIRCULAR, circular_v2_settings};
@@ -150,26 +150,15 @@ impl CircularParams {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
         if self.top_z < self.bottom_z {
-            return Err(GenError::invalid_field(
-                "cut top below cut bottom",
-                GenError::BOTTOM_FIELD,
-            ));
+            return Err(GenError::invalid_field("cut top below cut bottom", GenError::BOTTOM_FIELD));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::invalid_field(
-                "clearance plane below the first cut level",
-                GenError::CLEARANCE_FIELD,
-            ));
+            return Err(GenError::invalid_field("clearance plane below the first cut level", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::invalid_field(
-                "retract plane sits inside the material",
-                GenError::RETRACT_FIELD,
-            ));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
-        self.links
-            .validate()
-            .map_err(|e| GenError::Invalid(e.into()))?;
+        self.links.validate().map_err(|e| GenError::Invalid(e.into()))?;
         if let Some(why) = circular_exit::refusal(self) {
             return Err(GenError::Invalid(why));
         }
@@ -225,11 +214,7 @@ pub fn circular(region: &Region, p: &CircularParams) -> Result<Toolpath, GenErro
 ///
 /// # Errors
 /// The planner's refusals, and a pick it cannot keep, by name.
-pub fn circular_picked(
-    _region: &Region,
-    p: &CircularParams,
-    picks: &CircularPicks,
-) -> Result<Toolpath, GenError> {
+pub fn circular_picked(_region: &Region, p: &CircularParams, picks: &CircularPicks) -> Result<Toolpath, GenError> {
     p.validate()?;
     let seat = circular_picks::plan(p, picks)?;
     let r = p.tool_diameter * 0.5;
@@ -244,15 +229,9 @@ pub fn circular_picked(
     let center_region = disk(p.center, rc);
     let forced = p.pass_start != PassStart::Auto;
     let stepped = forced || p.vault; // each ring steps down through the stock over Top Z
-    let top = if stepped {
-        stock_top(p)
-    } else {
-        p.links.approach.entry_top(p.top_z)
-    };
+    let top = if stepped { stock_top(p) } else { p.links.approach.entry_top(p.top_z) };
     if stepped && p.clearance_z < top {
-        return Err(GenError::Invalid(
-            "the clearance plane must clear the stock above the rings".into(),
-        ));
+        return Err(GenError::Invalid("the clearance plane must clear the stock above the rings".into()));
     }
     // A stepped ring may enter stock over Top Z: a hop plane inside it uses clearance.
     let retract = p.retract_z.filter(|&z| !stepped || z >= top);
@@ -261,8 +240,7 @@ pub fn circular_picked(
     // ring. A centre-cutting tool is fed straight down. A tool that does
     // not cut at its centre is refused: that plunge enters standing stock.
     // A helix whose diameter is at most the stepover keeps its arc.
-    let wide_helix =
-        !forced && p.vault && p.entry == Entry3D::Helix && p.helix_radius * 2.0 > p.stepover;
+    let wide_helix = !forced && p.vault && p.entry == Entry3D::Helix && p.helix_radius * 2.0 > p.stepover;
     if wide_helix && !p.links.approach.center_cutting {
         return Err(GenError::Invalid(format!(
             "{} - a helix wider than the stepover would feed straight down into standing stock",
@@ -289,11 +267,7 @@ pub fn circular_picked(
             links.level = Link::KeepDown;
         }
     }
-    let mut motion = motion
-        .with_arc_radius(p.tool_diameter)
-        .with_links(links, p.helix_radius)
-        .with_top(top)
-        .with_ring_zig();
+    let mut motion = motion.with_arc_radius(p.tool_diameter).with_links(links, p.helix_radius).with_top(top).with_ring_zig();
     // #3109, #9237: the helices of the rings share the levels' bands.
     let helix = p.entry == Entry3D::Helix || p.links.transition == Some(Entry3D::Helix);
     let mut flown = Descents::default();
@@ -324,11 +298,7 @@ pub fn circular_picked(
         return finish(b, p.clearance_z);
     }
     for index in 0..=last {
-        let k = if p.pass_start == PassStart::Inside {
-            last - index
-        } else {
-            index
-        };
+        let k = if p.pass_start == PassStart::Inside { last - index } else { index };
         let rho = rc - p.stepover * k as f64;
         if rho <= 0.0 {
             continue;
@@ -351,39 +321,19 @@ pub fn circular_picked(
             };
             let tess = room.as_ref().ok_or_else(|| {
                 let site = if p.vault { "vault ring" } else { "rim helix" };
-                GenError::Invalid(format!("cannot certify the {site} at radius {rho:.6}"))
-                    .with_ghost_moves(b.moves())
+                GenError::Invalid(format!("cannot certify the {site} at radius {rho:.6}")).with_ghost_moves(b.moves())
             })?;
-            Some(Cert::RingDisk {
-                center: p.center,
-                radius: rho,
-                stepdown: p.stepdown,
-                tess,
-            })
+            Some(Cert::RingDisk { center: p.center, radius: rho, stepdown: p.stepdown, tess })
         } else {
             center_region.as_ref().map(Cert::Region)
         };
         if forced && cert.is_none() {
-            return Err(
-                GenError::Invalid("cannot certify the circular entry region".into())
-                    .with_ghost_moves(b.moves()),
-            );
+            return Err(GenError::Invalid("cannot certify the circular entry region".into()).with_ghost_moves(b.moves()));
         }
         let phase = match (&cert, helix) {
             (Some(room), true) => {
-                let at = |i: usize| {
-                    ring_loop(p.center, rho, p.climb, i, ARC_FIT_TOL)
-                        .first()
-                        .copied()
-                        .unwrap_or(p.center)
-                };
-                ring_phase(
-                    ring_chords(rho, ARC_FIT_TOL),
-                    at,
-                    room,
-                    p.helix_radius,
-                    &flown,
-                )
+                let at = |i: usize| ring_loop(p.center, rho, p.climb, i, ARC_FIT_TOL).first().copied().unwrap_or(p.center);
+                ring_phase(ring_chords(rho, ARC_FIT_TOL), at, room, p.helix_radius, &flown)
             }
             _ => 0,
         };
@@ -391,20 +341,13 @@ pub fn circular_picked(
         let runs = vec![ring_walk(p.center, &ring, p.climb)];
         let pass = vec![ring];
         if forced {
-            b.note_once(&format!(
-                "{PASS_START_NOTE} {}: the first ring can cut the full tool width in solid stock",
-                p.pass_start.label()
-            ));
+            b.note_once(&format!("{PASS_START_NOTE} {}: the first ring can cut the full tool width in solid stock", p.pass_start.label()));
         }
         // #2898: climb straight up off the last ring's floor; this ring's
         // entry traverses at clearance, over the core still to be cut.
         let at = b.at();
         if at.z < p.clearance_z {
-            b.push(
-                MoveKind::Rapid,
-                Point3::new(at.x, at.y, p.clearance_z),
-                None,
-            );
+            b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
         }
         let before = b.moves_len();
         walk_ring(&mut b, p, &pass, &runs, &zs, &mut motion, cert.as_ref());
@@ -422,11 +365,7 @@ pub fn circular_picked(
 /// The last climb to clearance and the path's refusals.
 fn finish(mut b: PathBuilder, clearance_z: f64) -> Result<Toolpath, GenError> {
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, clearance_z), None);
 
     let path = b.finish();
     if let Some(why) = crate::approach::refusal(&path) {
@@ -445,10 +384,7 @@ pub(super) fn disk(center: Point2, radius: f64) -> Option<Region> {
     let mut pts = Vec::with_capacity(RING_MAX_CHORDS + 1);
     for k in 0..RING_MAX_CHORDS {
         let t = 2.0 * PI * k as f64 / RING_MAX_CHORDS as f64;
-        pts.push(Point2::new(
-            center.x + radius * t.cos(),
-            center.y + radius * t.sin(),
-        ));
+        pts.push(Point2::new(center.x + radius * t.cos(), center.y + radius * t.sin()));
     }
     pts.push(*pts.first()?);
     Region::new(vec![Loop::new(pts).ok()?]).ok()

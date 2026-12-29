@@ -5,9 +5,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_tools::milling_cutter::{
-    MillingBody, SeatAssignment, check_lead_angle, effective_seats,
-};
+use camcraft_tools::milling_cutter::{MillingBody, SeatAssignment, check_lead_angle, effective_seats};
 use camcraft_tools::tool_assembly::Mount;
 
 use crate::commands::{AddTool, Command, CommandError};
@@ -47,15 +45,7 @@ impl CreateIndexableMill {
         seat_count: u32,
         overrides: &[(String, Option<&LibraryComponent>)],
     ) -> Result<Self, CommandError> {
-        Self::new_with_lead(
-            world,
-            tool_name,
-            body,
-            group_insert,
-            seat_count,
-            overrides,
-            None,
-        )
+        Self::new_with_lead(world, tool_name, body, group_insert, seat_count, overrides, None)
     }
 
     /// As [`Self::new`], with a lead angle (`KAPR`, degrees) that replaces
@@ -269,11 +259,7 @@ fn body_row_with_seats(
     // Custom seat count gets its own user component id so we never mutate
     // a shared library body row with a different seat count.
     let base_slug = body.component.id().trim_start_matches("builtin:");
-    let lead = if same_lead {
-        String::new()
-    } else {
-        format!("-k{}", spec.kapr_deg)
-    };
+    let lead = if same_lead { String::new() } else { format!("-k{}", spec.kapr_deg) };
     let mut id = format!("user:{base_slug}-{seat_count}z{lead}");
     let mut n = 2u32;
     while existing.iter().any(|r| r.component.id() == id) {
@@ -283,11 +269,7 @@ fn body_row_with_seats(
     let name = if same_lead {
         format!("{} ({seat_count} seats)", body.component.name())
     } else {
-        format!(
-            "{} ({seat_count} seats, {} deg lead)",
-            body.component.name(),
-            spec.kapr_deg
-        )
+        format!("{} ({seat_count} seats, {} deg lead)", body.component.name(), spec.kapr_deg)
     };
     let comp =
         camcraft_tools::component::ToolComponent::new(&id, &name, body.component.kind().clone())

@@ -7,7 +7,7 @@ use super::*;
 
 use super::plasma_leads_dto::{ContourLeadDto, LeadKeys, LeadStyleDto};
 use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto};
-use super::sheet_rules_dto::{RulesKeys, rules_of};
+use super::sheet_rules_dto::{rules_of, RulesKeys};
 
 use crate::operation::{JetLead, JetSide, JetTabsOp, TabOverrideOp, WaterjetOp};
 use crate::waterjet::AutoTabs;
@@ -92,14 +92,7 @@ impl JetTabsDto {
             width: t.width,
             at: t.at.clone(),
             auto: t.auto.map(TabAutoDto::from_auto),
-            overrides: t
-                .overrides
-                .iter()
-                .map(|o| TabOverrideDto {
-                    near: o.near,
-                    auto: o.auto.map(TabAutoDto::from_auto),
-                })
-                .collect(),
+            overrides: t.overrides.iter().map(|o| TabOverrideDto { near: o.near, auto: o.auto.map(TabAutoDto::from_auto) }).collect(),
             suppress: t.suppress.clone(),
             start_offset: t.start_offset,
         }
@@ -111,14 +104,7 @@ impl JetTabsDto {
             width: self.width,
             at: self.at.clone(),
             auto: self.auto.map(TabAutoDto::to_auto),
-            overrides: self
-                .overrides
-                .iter()
-                .map(|o| TabOverrideOp {
-                    near: o.near,
-                    auto: o.auto.map(TabAutoDto::to_auto),
-                })
-                .collect(),
+            overrides: self.overrides.iter().map(|o| TabOverrideOp { near: o.near, auto: o.auto.map(TabAutoDto::to_auto) }).collect(),
             suppress: self.suppress.clone(),
             start_offset: self.start_offset,
         }
@@ -187,13 +173,7 @@ pub struct WaterjetDto {
 impl WaterjetDto {
     pub(super) fn from_op(p: &WaterjetOp) -> Self {
         let leads = LeadKeys::from_plan(&p.leads);
-        let RulesKeys {
-            small_hole_thc_lock,
-            corner_rule,
-            cut_end_rule,
-            lead_in_rule,
-            action_points,
-        } = RulesKeys::of(&p.rules);
+        let RulesKeys { small_hole_thc_lock, corner_rule, cut_end_rule, lead_in_rule, action_points } = RulesKeys::of(&p.rules);
         WaterjetDto {
             clearance_z: p.clearance_z.into(),
             top_z: p.top_z.into(),

@@ -15,7 +15,7 @@
 
 use crate::geometry::Point3;
 
-use super::super::moves::{ArcMove, Move, circle_radius_noise};
+use super::super::moves::{circle_radius_noise, ArcMove, Move};
 use super::super::path::Toolpath;
 use super::{Rigid, TransformError, checked, map_breaks, map_path, refuse_records, sin_cos_deg};
 
@@ -51,10 +51,7 @@ pub fn rotate_about_axis(
         RotaryAxis::B => [[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]],
     };
     let o = [origin.x, origin.y, origin.z];
-    let r = Rigid {
-        m,
-        t: Rigid::pivot_offset(&m, o, [0.0; 3]),
-    };
+    let r = Rigid { m, t: Rigid::pivot_offset(&m, o, [0.0; 3]) };
     if r.keeps_up() {
         return map_path(tp, &r);
     }
@@ -102,14 +99,7 @@ pub fn rotate_about_axis(
         );
     }
     let breaks = map_breaks(tp, &r, &mut notes);
-    checked(Toolpath {
-        moves,
-        notes,
-        breaks,
-        skipped: tp.skipped,
-        lost: tp.lost.clone(),
-        ..Toolpath::default()
-    })
+    checked(Toolpath { moves, notes, breaks, skipped: tp.skipped, lost: tp.lost.clone(), ..Toolpath::default() })
 }
 
 fn distance(a: Point3, b: Point3) -> f64 {
@@ -129,11 +119,7 @@ fn chord_error_bound(m: &Move, arc: ArcMove, count: usize) -> f64 {
     let sweep = if arc.ccw { end - start } else { start - end }.rem_euclid(std::f64::consts::TAU);
     // Treat a shared ray conservatively as a full turn, including when
     // the sampler falls back to a single chord for degenerate input.
-    let sweep = if sweep == 0.0 {
-        std::f64::consts::TAU
-    } else {
-        sweep
-    };
+    let sweep = if sweep == 0.0 { std::f64::consts::TAU } else { sweep };
     let step = sweep / count.max(1) as f64;
     if let Some(noise) = circle_radius_noise(ra, rb) {
         // One circle through float noise (#2520): its sagitta, plus the
@@ -153,8 +139,7 @@ mod tests {
     use crate::geo2d::Point2;
 
     fn bound(to: Point3, count: usize) -> f64 {
-        let m = Move::new(MoveKind::Feed, Point3::new(5.0, 0.0, 0.0), to, Some(100.0))
-            .with_arc(Point2::new(0.0, 0.0), true);
+        let m = Move::new(MoveKind::Feed, Point3::new(5.0, 0.0, 0.0), to, Some(100.0)).with_arc(Point2::new(0.0, 0.0), true);
         let Some(arc) = m.arc else {
             panic!("the move has no arc");
         };
@@ -176,15 +161,9 @@ mod tests {
         let noise = (noisy.x.hypot(noisy.y) - 5.0).abs();
         assert!(noise > 0.0 && noise < 1e-14);
         let b = bound(noisy, 7);
-        assert!(
-            b >= circle && b <= circle + noise + 1e-15,
-            "bound {b}, circle {circle}, noise {noise}"
-        );
+        assert!(b >= circle && b <= circle + noise + 1e-15, "bound {b}, circle {circle}, noise {noise}");
         // A real ramp keeps the spiral bound.
-        let ramp = bound(
-            Point3::new(5.5 * 0.8_f64.cos(), 5.5 * 0.8_f64.sin(), 0.0),
-            7,
-        );
+        let ramp = bound(Point3::new(5.5 * 0.8_f64.cos(), 5.5 * 0.8_f64.sin(), 0.0), 7);
         let step: f64 = 0.8 / 7.0;
         assert!((ramp - 5.5_f64.hypot(2.0 * 0.5 / 0.8) * step * step / 8.0).abs() < 1e-12);
     }

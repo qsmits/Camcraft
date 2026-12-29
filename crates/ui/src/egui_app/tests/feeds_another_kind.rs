@@ -15,17 +15,8 @@ use crate::state::State;
 
 pub(super) fn mcp(st: &mut State, name: &str, arguments: Value) {
     let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments.clone() } });
-    let options = camcraft_app::mcp::LiveOptions {
-        gate: camcraft_app::mcp::LiveGate::allow_once(name, arguments),
-        ..Default::default()
-    };
-    let answer = camcraft_app::mcp::answer_live_with(
-        &st.world,
-        &mut st.history,
-        None,
-        &request.to_string(),
-        &options,
-    );
+    let options = camcraft_app::mcp::LiveOptions { gate: camcraft_app::mcp::LiveGate::allow_once(name, arguments), ..Default::default() };
+    let answer = camcraft_app::mcp::answer_live_with(&st.world, &mut st.history, None, &request.to_string(), &options);
     let reply: Value = serde_json::from_str(&answer.reply.expect("MCP reply")).expect("JSON");
     assert_eq!(reply["result"]["isError"], false, "{name}: {reply}");
     st.doc_version += 1;
@@ -44,15 +35,8 @@ fn agent(h: &mut Page, name: &str, arguments: Value) {
 }
 
 fn to_kind(h: &mut Page, want: fn(&OpParams) -> bool) {
-    let kind = (0..KindInfo::ALL.len())
-        .find(|i| want(&seed_params(*i)))
-        .expect("the kind");
-    h.state_mut()
-        .pending
-        .push_back(CommandKind::ChangeOperationKind {
-            name: "F".into(),
-            kind,
-        });
+    let kind = (0..KindInfo::ALL.len()).find(|i| want(&seed_params(*i))).expect("the kind");
+    h.state_mut().pending.push_back(CommandKind::ChangeOperationKind { name: "F".into(), kind });
     settle(h);
     assert!(want(&stored(h).params), "{}", *h.state().status);
 }
@@ -71,19 +55,8 @@ fn stored(h: &Page) -> Operation {
 /// The cutting and the plunge feed that run.
 fn runs(h: &Page) -> (f64, f64) {
     let w = &h.state().world;
-    match model::operation_of(w, &model::find_by_name(w, "F").expect("F"))
-        .expect("F")
-        .params
-    {
-        OpParams::Pocket {
-            feed, plunge_feed, ..
-        }
-        | OpParams::Drill {
-            feed, plunge_feed, ..
-        }
-        | OpParams::Chamfer2D {
-            feed, plunge_feed, ..
-        } => (feed, plunge_feed),
+    match model::operation_of(w, &model::find_by_name(w, "F").expect("F")).expect("F").params {
+        OpParams::Pocket { feed, plunge_feed, .. } | OpParams::Drill { feed, plunge_feed, .. } | OpParams::Chamfer2D { feed, plunge_feed, .. } => (feed, plunge_feed),
         other => panic!("{other:?}"),
     }
 }
@@ -120,11 +93,7 @@ fn both(pages: &mut [Page; 2], what: &str, want: Option<(f64, f64)>, step: impl 
     assert_eq!(stored(ours), stored(twin), "{what}");
     let w = &ours.state().world;
     let e = model::find_by_name(w, "F").expect("F");
-    assert_eq!(
-        (open_feeds::of(w, &e), model::operation_of(w, &e)),
-        (OpenFeeds::default(), Some(stored(ours))),
-        "{what}"
-    );
+    assert_eq!((open_feeds::of(w, &e), model::operation_of(w, &e)), (OpenFeeds::default(), Some(stored(ours))), "{what}");
     if let Some(want) = want {
         assert_eq!(runs(ours), want, "{what}");
     }
@@ -134,23 +103,14 @@ fn posted(h: &mut Page) -> String {
     let st = h.state_mut();
     // There is no model: the heights of a pocket are from the stock.
     let from_stock = |offset: f64| json!({ "reference": "top_of_stock", "offset": offset });
-    mcp(
-        st,
-        "edit_operation",
-        json!({ "name": "F", "params": { "top_z": from_stock(0.0), "bottom_z": from_stock(-1.0) } }),
-    );
+    mcp(st, "edit_operation", json!({ "name": "F", "params": { "top_z": from_stock(0.0), "bottom_z": from_stock(-1.0) } }));
     // The laser machine brought its own post.
-    if let Ok(fanuc) = camcraft_app::commands::SelectPost::new(
-        &st.world,
-        camcraft_app::schema::PostRef::Named("Fanuc".into()),
-    ) {
+    if let Ok(fanuc) = camcraft_app::commands::SelectPost::new(&st.world, camcraft_app::schema::PostRef::Named("Fanuc".into())) {
         st.history.execute(&st.world, fanuc);
     }
     st.generate_operation("F");
     st.settle();
-    camcraft_app::posting::post_setup_unwritten(&st.world)
-        .unwrap_or_else(|e| panic!("{e}"))
-        .program
+    camcraft_app::posting::post_setup_unwritten(&st.world).unwrap_or_else(|e| panic!("{e}")).program
 }
 
 fn same_program(pages: &mut [Page; 2], feeds: [&str; 2]) {
@@ -163,34 +123,20 @@ fn same_program(pages: &mut [Page; 2], feeds: [&str; 2]) {
 #[test]
 fn a_feed_of_the_graph_stays_under_an_open_page() {
     let mut p = pages(json!({ "plunge_feed": 90.0 }));
-    both(&mut p, "pocket", Some((1200.0, 90.0)), |h| {
-        to_kind(h, |p| matches!(p, OpParams::Pocket { .. }))
-    });
+    both(&mut p, "pocket", Some((1200.0, 90.0)), |h| to_kind(h, |p| matches!(p, OpParams::Pocket { .. })));
     both(&mut p, "graph", Some((600.0, 90.0)), |h| {
-        let OpParams::Pocket { stepdown, .. } = &mut h.state_mut().op_ui.params else {
-            panic!("a pocket")
-        };
+        let OpParams::Pocket { stepdown, .. } = &mut h.state_mut().op_ui.params else { panic!("a pocket") };
         *stepdown = 0.4;
         // The command of the graph (`op_graph_edit`).
         let mut params = stored(h).params;
-        let OpParams::Pocket { feed, .. } = &mut params else {
-            panic!("a pocket")
-        };
+        let OpParams::Pocket { feed, .. } = &mut params else { panic!("a pocket") };
         *feed = 600.0;
-        h.state_mut()
-            .pending
-            .push_back(CommandKind::EditOperationParams {
-                name: "F".into(),
-                params,
-            });
+        h.state_mut().pending.push_back(CommandKind::EditOperationParams { name: "F".into(), params });
         settle(h);
         assert!(h.state().has_page_edits(), "the stepdown waits");
     });
     both(&mut p, "apply", Some((600.0, 90.0)), apply);
-    assert!(matches!(
-        stored(&p[0]).params,
-        OpParams::Pocket { stepdown: 0.4, .. }
-    ));
+    assert!(matches!(stored(&p[0]).params, OpParams::Pocket { stepdown: 0.4, .. }));
     same_program(&mut p, ["F600", "F90"]);
 }
 
@@ -198,38 +144,21 @@ fn a_feed_of_the_graph_stays_under_an_open_page() {
 #[test]
 fn a_feed_of_the_drill_page_stays_in_the_next_kind() {
     let mut p = pages(json!({}));
-    both(&mut p, "engrave", None, |h| {
-        to_kind(h, |p| matches!(p, OpParams::Engrave { .. }))
-    });
-    both(&mut p, "tool", None, |h| {
-        agent(h, "set_tool", json!({ "operation": "F", "tool": "C" }))
-    });
-    both(&mut p, "drill", None, |h| {
-        to_kind(h, |p| matches!(p, OpParams::Drill { .. }))
-    });
+    both(&mut p, "engrave", None, |h| to_kind(h, |p| matches!(p, OpParams::Engrave { .. })));
+    both(&mut p, "tool", None, |h| agent(h, "set_tool", json!({ "operation": "F", "tool": "C" })));
+    both(&mut p, "drill", None, |h| to_kind(h, |p| matches!(p, OpParams::Drill { .. })));
     both(&mut p, "typed", Some((80.0, 80.0)), |h| {
         type_in(h, "Feed", "80");
         apply(h);
     });
-    both(&mut p, "chamfer", Some((80.0, 80.0)), |h| {
-        to_kind(h, |p| matches!(p, OpParams::Chamfer2D { .. }))
-    });
-    both(&mut p, "row", Some((80.0, 80.0)), |h| {
-        agent(
-            h,
-            "edit_tool",
-            json!({ "name": "C", "patch": { "feed": 60.0 } }),
-        )
-    });
+    both(&mut p, "chamfer", Some((80.0, 80.0)), |h| to_kind(h, |p| matches!(p, OpParams::Chamfer2D { .. })));
+    both(&mut p, "row", Some((80.0, 80.0)), |h| agent(h, "edit_tool", json!({ "name": "C", "patch": { "feed": 60.0 } })));
 }
 
 /// A laser cut has one feed; a pocket that is made of it takes that one for the two.
 #[test]
 fn a_feed_of_a_laser_cut_stays_in_the_pocket_after_it() {
-    let laser = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/machines/grbl-laser.mch")
-        .display()
-        .to_string();
+    let laser = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/grbl-laser.mch").display().to_string();
     let delete = |h: &mut Page| {
         let st = h.state_mut();
         let delete = DeleteTool::new(&st.world, "T").expect("delete");
@@ -242,22 +171,12 @@ fn a_feed_of_a_laser_cut_stays_in_the_pocket_after_it() {
         for h in &mut p {
             delete(h);
             agent(h, "load_machine", json!({ "path": laser }));
-            agent(
-                h,
-                "add_tool",
-                json!({ "catalog": "LZ-KERF-020", "name": "T" }),
-            );
+            agent(h, "add_tool", json!({ "catalog": "LZ-KERF-020", "name": "T" }));
         }
-        both(&mut p, "laser", None, |h| {
-            to_kind(h, |p| matches!(p, OpParams::LaserProfile(_)))
-        });
+        both(&mut p, "laser", None, |h| to_kind(h, |p| matches!(p, OpParams::LaserProfile(_))));
         both(&mut p, "given", None, |h| {
             if by_agent {
-                agent(
-                    h,
-                    "edit_operation",
-                    json!({ "name": "F", "params": { "feed": 80.0 } }),
-                );
+                agent(h, "edit_operation", json!({ "name": "F", "params": { "feed": 80.0 } }));
             } else {
                 type_in(h, "Cut feed", "80");
                 apply(h);
@@ -266,22 +185,10 @@ fn a_feed_of_a_laser_cut_stays_in_the_pocket_after_it() {
         both(&mut p, "mill", None, |h| {
             delete(h);
             agent(h, "load_machine", json!({ "clear": true }));
-            agent(
-                h,
-                "add_tool",
-                json!({ "catalog": "EM-1000-4FL", "name": "T" }),
-            );
+            agent(h, "add_tool", json!({ "catalog": "EM-1000-4FL", "name": "T" }));
         });
-        both(&mut p, "pocket", Some((80.0, 80.0)), |h| {
-            to_kind(h, |p| matches!(p, OpParams::Pocket { .. }))
-        });
-        both(&mut p, "row", Some((80.0, 80.0)), |h| {
-            agent(
-                h,
-                "edit_tool",
-                json!({ "name": "T", "patch": { "feed": 60.0 } }),
-            )
-        });
+        both(&mut p, "pocket", Some((80.0, 80.0)), |h| to_kind(h, |p| matches!(p, OpParams::Pocket { .. })));
+        both(&mut p, "row", Some((80.0, 80.0)), |h| agent(h, "edit_tool", json!({ "name": "T", "patch": { "feed": 60.0 } })));
         same_program(&mut p, ["F80", "F80"]);
     }
 }

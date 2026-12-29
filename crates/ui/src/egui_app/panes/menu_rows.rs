@@ -85,16 +85,11 @@ impl Rows {
     pub(in crate::egui_app) fn run(mut self, ui: &Ui, state: &mut State, out: &MenuOutput) {
         for (item, resp) in &out.rows {
             if let Some((_, name)) = self.names.iter().find(|(id, _)| *id == item.id) {
-                ui.ctx()
-                    .accesskit_node_builder(resp.id, |b| b.set_label(*name));
+                ui.ctx().accesskit_node_builder(resp.id, |b| b.set_label(*name));
             }
         }
         let Some(picked) = &out.picked else { return };
-        let k = picked
-            .id
-            .strip_prefix(ROW_ID)
-            .and_then(|k| k.parse::<usize>().ok())
-            .filter(|k| *k < self.acts.len());
+        let k = picked.id.strip_prefix(ROW_ID).and_then(|k| k.parse::<usize>().ok()).filter(|k| *k < self.acts.len());
         match k.map(|k| self.acts.swap_remove(k)) {
             Some(Act::Run(c)) => run_cmd(c, state),
             Some(Act::Layout(r)) => state.layout_request = Some(r),
@@ -103,20 +98,14 @@ impl Rows {
             Some(Act::Recent(kind, row)) => recent_drop::pick(state, kind, row),
             Some(Act::Example(path)) => recent_drop::open_example(state, path),
             Some(Act::About) => {
-                crate::egui_app::settings_window::open_at(
-                    state,
-                    crate::egui_app::settings_window::Section::About,
-                );
+                crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::About);
             }
             Some(Act::Queue(k)) => state.pending.push_back(*k),
             Some(Act::Tips) => state.tips_open = true,
             Some(Act::Shortcuts) => state.shortcuts_open = true,
             Some(Act::Guide) => super::app_bar::open_guide(ui, state),
             Some(Act::MoreThemes) => {
-                crate::egui_app::settings_window::open_at(
-                    state,
-                    crate::egui_app::settings_window::Section::Appearance,
-                );
+                crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Appearance);
             }
             Some(Act::Nothing) | None => {}
         }

@@ -38,9 +38,7 @@ impl EdgeBreak {
     /// plan width at the edge's level (`depth / slope`).
     #[must_use]
     pub fn width(&self) -> f64 {
-        self.volume
-            .as_ref()
-            .map_or_else(|| self.depth / self.slope, |v| v.width)
+        self.volume.as_ref().map_or_else(|| self.depth / self.slope, |v| v.width)
     }
 
     /// Finite positive dimensions and points, and a valid legacy slope
@@ -53,12 +51,7 @@ impl EdgeBreak {
             && self.edge.iter().all(|p| p.is_finite())
             && match &self.volume {
                 Some(v) => self.slope == 0.0 && v.is_sane(&self.edge, self.depth),
-                None => {
-                    self.slope.is_finite()
-                        && self.slope > 0.0
-                        && self.width().is_finite()
-                        && self.width() > 0.0
-                }
+                None => self.slope.is_finite() && self.slope > 0.0 && self.width().is_finite() && self.width() > 0.0,
             }
     }
 
@@ -71,10 +64,7 @@ impl EdgeBreak {
         }
         match &self.volume {
             Some(v) => v.floor_below(&self.edge, self.depth, Point3::new(x, y, model_top)),
-            None => self
-                .floor_at(x, y)
-                .filter(|&(_, z)| model_top <= z)
-                .map(|(floor, _)| floor),
+            None => self.floor_at(x, y).filter(|&(_, z)| model_top <= z).map(|(floor, _)| floor),
         }
     }
 

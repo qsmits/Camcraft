@@ -8,11 +8,11 @@
 //! (`crate::sheet_report`).
 
 use super::setup_tools::obj;
-use super::tools::{Tool, opt_str};
+use super::tools::{opt_str, Tool};
 use crate::script::Env;
 use crate::sheet_report::{self, Format};
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "get_sheet_report",
@@ -24,22 +24,17 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn get_sheet_report(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let setup = opt_str(a, "setup")?;
     if let Some(name) = setup
-        && !crate::setup::names(env.session.world())
-            .iter()
-            .any(|n| n == name)
+        && !crate::setup::names(env.session.world()).iter().any(|n| n == name)
     {
         return Err(format!("no setup named '{name}'"));
     }
     let format = match opt_str(a, "format")? {
         None => Format::Json,
-        Some(w) => Format::from_word(w)
-            .ok_or_else(|| format!("\"format\" is \"json\", \"csv\" or \"html\", not \"{w}\""))?,
+        Some(w) => Format::from_word(w).ok_or_else(|| format!("\"format\" is \"json\", \"csv\" or \"html\", not \"{w}\""))?,
     };
     let text = sheet_report::render(env.session.world(), setup, format);
     match format {
-        Format::Json => {
-            serde_json::from_str(&text).map_err(|e| format!("the report is not valid JSON: {e}"))
-        }
+        Format::Json => serde_json::from_str(&text).map_err(|e| format!("the report is not valid JSON: {e}")),
         Format::Csv => Ok(json!({ "format": "csv", "text": text })),
         Format::Html => Ok(json!({ "format": "html", "text": text })),
     }

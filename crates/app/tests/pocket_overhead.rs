@@ -45,10 +45,7 @@ fn block_with_hole(floor: f64) -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     let mut f = Vec::new();
-    let outer = cube(
-        Point3::new(-20.0, -20.0, 0.0),
-        Point3::new(20.0, 20.0, 20.0),
-    );
+    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
     f.extend(outer.facets[4..12].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let i = [(-H, -H), (H, -H), (H, H), (-H, H)];
@@ -72,27 +69,17 @@ fn in_solid(q: Point3, floor: f64) -> bool {
     if dx.hypot(dy) >= rr {
         return false;
     }
-    let roof = if q.x.abs() + rr > H || q.y.abs() + rr > H {
-        20.0
-    } else {
-        floor
-    };
+    let roof = if q.x.abs() + rr > H || q.y.abs() + rr > H { 20.0 } else { floor };
     q.z < roof - TOL
 }
 
 fn first_in_solid(t: &Toolpath, floor: f64) -> Option<(usize, Point3)> {
     for (i, m) in t.moves.iter().enumerate() {
         for (a, b) in m.segments3(0.005) {
-            let n = ((b.x - a.x).hypot(b.y - a.y).max((b.z - a.z).abs()) / 0.1)
-                .ceil()
-                .clamp(1.0, 10_000.0) as usize;
+            let n = ((b.x - a.x).hypot(b.y - a.y).max((b.z - a.z).abs()) / 0.1).ceil().clamp(1.0, 10_000.0) as usize;
             for k in 0..=n {
                 let s = k as f64 / n as f64;
-                let q = Point3::new(
-                    a.x + (b.x - a.x) * s,
-                    a.y + (b.y - a.y) * s,
-                    a.z + (b.z - a.z) * s,
-                );
+                let q = Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s);
                 if in_solid(q, floor) {
                     return Some((i, q));
                 }
@@ -103,10 +90,7 @@ fn first_in_solid(t: &Toolpath, floor: f64) -> Option<(usize, Point3)> {
 }
 
 fn pocket(strategy: PocketStrategy, bottom: f64, stepdown: f64) -> OpParams {
-    OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
-        rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         stepover: 4.0,
@@ -136,36 +120,11 @@ fn pocket(strategy: PocketStrategy, bottom: f64, stepdown: f64) -> OpParams {
 fn world_with(floor: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", block_with_hole(floor)),
-    );
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -10.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 30.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-1000-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-1000-4FL", tool).expect("tool"),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", block_with_hole(floor)));
+    let loc = Location { pos: Point3::new(0.0, 0.0, -10.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 30.0 }, loc).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", tool).expect("tool"));
     world
 }
 
@@ -178,19 +137,11 @@ fn floor_face(world: &World, floor: f64) -> FeatureSel {
         .iter()
         .filter(|face| face.normal[2] > 0.99)
         .find(|face| {
-            face.loops
-                .iter()
-                .filter(|l| l.kind == feature::LoopKind::Outer)
-                .any(|l| {
-                    l.verts
-                        .iter()
-                        .filter_map(|&v| f.verts.get(v as usize))
-                        .all(|p| {
-                            (p[2] - floor).abs() < 1e-4
-                                && p[0].abs() <= H + 1e-4
-                                && p[1].abs() <= H + 1e-4
-                        })
+            face.loops.iter().filter(|l| l.kind == feature::LoopKind::Outer).any(|l| {
+                l.verts.iter().filter_map(|&v| f.verts.get(v as usize)).all(|p| {
+                    (p[2] - floor).abs() < 1e-4 && p[0].abs() <= H + 1e-4 && p[1].abs() <= H + 1e-4
                 })
+            })
         })
         .expect("the floor face");
     FeatureSel::Face(face.id)
@@ -200,22 +151,16 @@ fn floor_face(world: &World, floor: f64) -> FeatureSel {
 fn generate(world: &World, floor: f64, params: &OpParams) -> Result<(Toolpath, usize), String> {
     let op = Operation {
         tool: "EM-1000-4FL".into(),
-        src: SrcRef::Selection(vec![GeoSel {
-            entity: "part".into(),
-            feature: floor_face(world, floor),
-        }]),
+        src: SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: floor_face(world, floor) }]),
         params: params.clone(),
         stamp: None,
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     };
-    operation::generate(world, &op, "")
-        .map(|(t, w)| (t, w.len()))
-        .map_err(|e| e.to_string())
+    operation::generate(world, &op, "").map(|(t, w)| (t, w.len())).map_err(|e| e.to_string())
 }
 
 #[test]
@@ -229,59 +174,35 @@ fn a_bottom_under_the_underside_sees_the_thin_floor_above_it() {
     let world = world_with(1.0);
     let err = generate(&world, 1.0, &pocket(PocketStrategy::Zigzag, -3.0, 4.6))
         .expect_err("a pocket under the closed floor must refuse");
-    assert!(
-        err.contains("Bottom Z sits below the selected pocket's floor"),
-        "{err}"
-    );
+    assert!(err.contains("Bottom Z sits below the selected pocket's floor"), "{err}");
     // To the floor itself it cuts, silent and out of the solid.
-    let (t, warns) =
-        generate(&world, 1.0, &pocket(PocketStrategy::Zigzag, 1.0, 4.6)).expect("to the floor");
+    let (t, warns) = generate(&world, 1.0, &pocket(PocketStrategy::Zigzag, 1.0, 4.6)).expect("to the floor");
     assert_eq!(warns, 0, "{:?}", t.notes);
     assert!(first_in_solid(&t, 1.0).is_none());
-    assert!(
-        t.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && m.to.z == 1.0),
-        "the floor level is cut"
-    );
+    assert!(t.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z == 1.0), "the floor level is cut");
 }
 
 #[test]
 fn random_bottoms_and_stepdowns_never_pocket_into_the_block() {
     let mut s: u64 = 0xf100_7ed5;
     let mut next = || {
-        s = s
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (s >> 11) as f64 / (1u64 << 53) as f64
     };
-    let strategies = [
-        PocketStrategy::Zigzag,
-        PocketStrategy::Waterline,
-        PocketStrategy::OffsetRings,
-    ];
+    let strategies = [PocketStrategy::Zigzag, PocketStrategy::Waterline, PocketStrategy::OffsetRings];
     let (mut cut, mut refused) = (0, 0);
     for case in 0..18 {
         let floor = 0.3 + 15.0 * next();
         let stepdown = 0.8 + 8.0 * next();
         // Half the cases at or above the floor, half below - down to
         // well under the block's underside.
-        let bottom = if case % 2 == 0 {
-            floor + (18.0 - floor) * 0.5 * next()
-        } else {
-            floor - (floor + 6.0) * next()
-        };
+        let bottom = if case % 2 == 0 { floor + (18.0 - floor) * 0.5 * next() } else { floor - (floor + 6.0) * next() };
         let strategy = strategies[case % strategies.len()];
-        let tag = format!(
-            "case {case}: floor {floor:.4} stepdown {stepdown:.4} bottom {bottom:.4} {strategy:?}"
-        );
+        let tag = format!("case {case}: floor {floor:.4} stepdown {stepdown:.4} bottom {bottom:.4} {strategy:?}");
         let world = world_with(floor);
         match generate(&world, floor, &pocket(strategy, bottom, stepdown)) {
             Ok((t, warns)) => {
-                assert!(
-                    bottom >= floor - 1e-9,
-                    "{tag}: under the floor must refuse, yet it cut"
-                );
+                assert!(bottom >= floor - 1e-9, "{tag}: under the floor must refuse, yet it cut");
                 assert_eq!(warns, 0, "{tag}: {:?}", t.notes);
                 if let Some((i, q)) = first_in_solid(&t, floor) {
                     panic!("{tag}: move {i} enters solid at {q:?} ({:?})", t.moves[i]);
@@ -290,10 +211,7 @@ fn random_bottoms_and_stepdowns_never_pocket_into_the_block() {
             }
             Err(e) => {
                 assert!(bottom < floor, "{tag}: at or above the floor must cut: {e}");
-                assert!(
-                    e.contains("Bottom Z sits below the selected pocket's floor"),
-                    "{tag}: {e}"
-                );
+                assert!(e.contains("Bottom Z sits below the selected pocket's floor"), "{tag}: {e}");
                 refused += 1;
             }
         }

@@ -92,8 +92,7 @@ fn guarded<T, R, F>(f: &F, item: &T) -> Result<R, GenError>
 where
     F: Fn(&T) -> Result<R, GenError>,
 {
-    catch_unwind(AssertUnwindSafe(|| f(item)))
-        .unwrap_or_else(|_| Err(GenError::Invalid(PART_PANICKED.to_owned())))
+    catch_unwind(AssertUnwindSafe(|| f(item))).unwrap_or_else(|_| Err(GenError::Invalid(PART_PANICKED.to_owned())))
 }
 
 /// The parts in `threads` contiguous groups, one task each, so that at
@@ -118,12 +117,8 @@ where
         .par_chunks(size)
         .enumerate()
         .map(|(g, chunk)| {
-            let _cancel = flag
-                .as_ref()
-                .map(|a| crate::cancel::Scope::install(Arc::clone(a)));
-            let _progress = sink
-                .as_ref()
-                .map(|p| crate::progress::Scope::install(Arc::clone(p)));
+            let _cancel = flag.as_ref().map(|a| crate::cancel::Scope::install(Arc::clone(a)));
+            let _progress = sink.as_ref().map(|p| crate::progress::Scope::install(Arc::clone(p)));
             let mut out = Vec::with_capacity(chunk.len());
             for (k, item) in chunk.iter().enumerate() {
                 let i = g * size + k;
@@ -175,9 +170,7 @@ pub struct BatchScope {
 impl BatchScope {
     /// Marks this thread as the thread of a batch task.
     pub fn install() -> Self {
-        Self {
-            was: IN_BATCH.with(|b| b.replace(true)),
-        }
+        Self { was: IN_BATCH.with(|b| b.replace(true)) }
     }
 }
 

@@ -91,8 +91,7 @@ impl Key {
                 let entity = model::find_by_name(&state.world, name);
                 // A sketch's lines ride `sketch::world_pose` (the stock top);
                 // key on that, so a stock move or height change rebuilds.
-                let sketch_pose =
-                    entity.and_then(|e| camcraft_app::sketch::world_pose(&state.world, &e));
+                let sketch_pose = entity.and_then(|e| camcraft_app::sketch::world_pose(&state.world, &e));
                 Body {
                     name: name.to_owned(),
                     hidden: state.hidden_in_view(name),
@@ -102,22 +101,14 @@ impl Key {
                         .map(|f| Feats(Arc::downgrade(&f))),
                     sketch: camcraft_app::sketch::find(&state.world, name)
                         .map(|(_, s)| Drawing(Arc::downgrade(&s.data))),
-                    pose: sketch_pose.or_else(|| {
-                        entity.and_then(|e| camcraft_app::setup_align::view_pose(&state.world, &e))
-                    }),
+                    pose: sketch_pose
+                        .or_else(|| entity.and_then(|e| camcraft_app::setup_align::view_pose(&state.world, &e))),
                     turns: crate::work_turn::pick_turns(state, name),
                 }
             })
             .collect();
-        let vertex = items
-            .iter()
-            .any(|g| matches!(g.feature, FeatureSel::Vertex(_)));
-        Self {
-            items: items.to_vec(),
-            ink,
-            arm: vertex.then(arm),
-            bodies,
-        }
+        let vertex = items.iter().any(|g| matches!(g.feature, FeatureSel::Vertex(_)));
+        Self { items: items.to_vec(), ink, arm: vertex.then(arm), bodies }
     }
 }
 
@@ -138,15 +129,8 @@ fn build_split(
     items: &[GeoSel],
     mut build: impl FnMut(&[GeoSel]) -> Vec<[f32; 6]>,
 ) -> (Vec<[f32; 6]>, usize) {
-    let (moving, fixed): (Vec<GeoSel>, Vec<GeoSel>) = items
-        .iter()
-        .cloned()
-        .partition(|g| crate::work_turn::pick_turns(state, &g.entity));
-    let mut lines = if fixed.is_empty() {
-        Vec::new()
-    } else {
-        build(&fixed)
-    };
+    let (moving, fixed): (Vec<GeoSel>, Vec<GeoSel>) = items.iter().cloned().partition(|g| crate::work_turn::pick_turns(state, &g.entity));
+    let mut lines = if fixed.is_empty() { Vec::new() } else { build(&fixed) };
     let split = lines.len();
     lines.extend(build(&moving));
     (lines, split)
@@ -204,12 +188,7 @@ pub(crate) fn lines(
     let mut entry = hit.unwrap_or_else(|| {
         BUILDS.with(|n| n.set(n.get().saturating_add(1)));
         let (lines, split) = build_split(state, items, build);
-        Entry {
-            key,
-            lines: lines.into(),
-            split,
-            turned: None,
-        }
+        Entry { key, lines: lines.into(), split, turned: None }
     });
     let out = match view {
         // Nothing turns (no playhead turn, or only fixed steel).

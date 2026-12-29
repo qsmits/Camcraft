@@ -16,8 +16,7 @@ use camcraft_app::stock::StockShape;
 use flecs_ecs::prelude::World;
 use std::{collections::BTreeMap, fs};
 
-#[path = "agie_native/cobra.rs"]
-mod cobra;
+#[path = "agie_native/cobra.rs"] mod cobra;
 #[path = "agie_native/cutoff.rs"]
 mod cutoff;
 #[path = "agie_native/die.rs"]
@@ -26,10 +25,8 @@ mod die;
 mod dxf;
 #[path = "agie_native/group.rs"]
 mod group;
-#[path = "agie_native/hold.rs"]
-mod hold;
-#[path = "agie_native/hold_writer.rs"]
-mod hold_writer;
+#[path = "agie_native/hold.rs"] mod hold;
+#[path = "agie_native/hold_writer.rs"] mod hold_writer;
 #[path = "agie_native/legacy_name.rs"]
 mod legacy_name;
 #[path = "agie_native/opening.rs"]
@@ -116,11 +113,8 @@ fn punch_setup(
         condition: "AGIE_QN2".into(),
         side: WireSide::Punch,
         picks: camcraft_app::path_picks::PathPicks {
-            start: vec![camcraft_app::path_picks::PathPick::xy(
-                camcraft_app::geo2d::Point2::new(start[0], start[1]),
-            )],
-            exit: Vec::new(),
-            tabs: Vec::new(),
+            start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(start[0], start[1]))],
+            exit: Vec::new(), tabs: Vec::new(),
         },
         capture: true,
         both_pieces_restrained: false,
@@ -327,19 +321,12 @@ fn the_work_must_fit_between_each_stated_guide() {
 #[test]
 fn smoothing_blocks_the_native_agie_job_before_publication() {
     let world = punch(20.0, [0., 0., 20.], [-30., 0.]);
-    let options = PostOptions {
-        smoothing: true,
-        ..PostOptions::default()
-    };
+    let options = PostOptions { smoothing: true, ..PostOptions::default() };
     History::default().execute(&world, SetPostOptions::new(&world, options).unwrap());
     let temp = tempfile::tempdir().unwrap();
     let dest = temp.path().join("SMOOTH");
-    let error = posting::post_mounts_with_script_options(&world, &dest, Some(&separation(1.0)))
-        .unwrap_err();
-    assert_eq!(
-        error,
-        "Agie Wire EDM jobs require default post options and One program output"
-    );
+    let error = posting::post_mounts_with_script_options(&world, &dest, Some(&separation(1.0))).unwrap_err();
+    assert_eq!(error, "Agie Wire EDM jobs require default post options and One program output");
     assert!(!dest.exists());
 }
 

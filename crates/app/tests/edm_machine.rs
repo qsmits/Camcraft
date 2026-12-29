@@ -16,11 +16,9 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, LoadMachine, SetStock};
 use camcraft_app::machine::validate::validate_text;
-use camcraft_app::machine::{self, Kind, kind, parse_mch};
+use camcraft_app::machine::{self, kind, parse_mch, Kind};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -39,19 +37,11 @@ fn with_edm(base: &str, edm: &str) -> String {
 
 #[test]
 fn the_templates_declare_their_kinds_and_state_nothing() {
-    for (text, want, letters) in [
-        (WIRE, Kind::WireEdm, ["X", "Y", "U", "V"].as_slice()),
-        (SINKER, Kind::SinkerEdm, ["X", "Y", "Z"].as_slice()),
-    ] {
+    for (text, want, letters) in [(WIRE, Kind::WireEdm, ["X", "Y", "U", "V"].as_slice()), (SINKER, Kind::SinkerEdm, ["X", "Y", "Z"].as_slice())] {
         let m = parse_mch(text).expect("template parses");
         assert_eq!(kind(Some(&m)), want, "{}", m.model);
         let edm = m.edm.as_ref().expect("an edm section");
-        assert_eq!(
-            *edm,
-            machine::Edm::default(),
-            "{}: no vendor values shipped",
-            m.model
-        );
+        assert_eq!(*edm, machine::Edm::default(), "{}: no vendor values shipped", m.model);
         assert!(m.is_sane(), "{}", m.model);
         let names: Vec<&str> = m.axes.iter().map(|a| a.name.as_str()).collect();
         for l in letters {
@@ -75,23 +65,16 @@ fn the_machines_pane_lists_an_edm_spindle_and_coolant_by_name() {
         );
         assert_ne!(bad, text, "the template has a head");
         let keys: Vec<String> = validate_text(&bad).into_iter().map(|r| r.key).collect();
-        assert!(
-            keys.contains(&"spindle.max_speed".to_owned()) && keys.contains(&"coolants".to_owned()),
-            "{keys:?}"
-        );
+        assert!(keys.contains(&"spindle.max_speed".to_owned()) && keys.contains(&"coolants".to_owned()), "{keys:?}");
     }
-    assert!(
-        !posting::post_serves("Fanuc", Kind::WireEdm)
-            && !posting::post_serves("Fanuc Lathe", Kind::SinkerEdm)
-    );
+    assert!(!posting::post_serves("Fanuc", Kind::WireEdm) && !posting::post_serves("Fanuc Lathe", Kind::SinkerEdm));
 }
 
 fn face() -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -108,31 +91,16 @@ fn face() -> OpParams {
 fn mill_doc() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     (world, h)
 }
 
 fn mount(world: &World, h: &mut History, text: &str) {
     let m = parse_mch(text).expect("parses");
-    h.execute(
-        world,
-        LoadMachine::new(world, "edm.mch".into(), Some(m)).expect("mount"),
-    );
+    h.execute(world, LoadMachine::new(world, "edm.mch".into(), Some(m)).expect("mount"));
 }
 
 #[test]
@@ -150,23 +118,14 @@ fn no_milling_op_enters_an_edm_setup() {
 #[test]
 fn a_milling_op_remounted_onto_an_edm_is_refused_at_post() {
     let (world, mut h) = mill_doc();
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face()).expect("face on a mill"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face()).expect("face on a mill"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     assert!(posting::op_streams(&world).is_ok(), "the mill posts it");
     mount(&world, &mut h, WIRE);
     let err = posting::op_streams(&world).expect_err("an EDM cannot run a face mill");
     assert!(err.contains("Face1") && err.contains("wire EDM"), "{err}");
     h.undo(&world); // back on the mill
-    assert!(
-        posting::op_streams(&world).is_ok(),
-        "undo puts the mill back"
-    );
+    assert!(posting::op_streams(&world).is_ok(), "undo puts the mill back");
 }
 
 #[test]
@@ -175,10 +134,7 @@ fn a_project_round_trips_the_edm_section() {
     mount(
         &world,
         &mut h,
-        &with_edm(
-            WIRE,
-            r#"{ "lower_guide_z": 0, "upper_guide_z": 120, "max_taper_deg": 10, "wire_diameters": [0.25] }"#,
-        ),
+        &with_edm(WIRE, r#"{ "lower_guide_z": 0, "upper_guide_z": 120, "max_taper_deg": 10, "wire_diameters": [0.25] }"#),
     );
     let path = std::env::temp_dir().join(format!("camcraft-530-{}.ccam", std::process::id()));
     project::save(&world, &path).expect("save");
@@ -188,8 +144,5 @@ fn a_project_round_trips_the_edm_section() {
     assert_eq!(machine::kind_of(&back), Kind::WireEdm);
     let (_, m) = machine::of(&back);
     let e = m.and_then(|m| m.edm).expect("edm survives the file");
-    assert_eq!(
-        (e.upper_guide_z, e.max_taper_deg, e.wire_diameters),
-        (Some(120.0), Some(10.0), vec![0.25])
-    );
+    assert_eq!((e.upper_guide_z, e.max_taper_deg, e.wire_diameters), (Some(120.0), Some(10.0), vec![0.25]));
 }

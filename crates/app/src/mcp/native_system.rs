@@ -8,7 +8,7 @@
 //! Provenance: our own text over this repo's MCP tools and `get_job` shape;
 //! no vendor material consulted.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// The most characters of the Native system prompt.
 pub const NATIVE_SYSTEM_CAP: usize = 4_000;
@@ -30,12 +30,8 @@ Rules of this chat:
 const NAME_CHARS: usize = 40;
 
 /// The document lists, in the order of the line: (key, label, with kind).
-const LISTS: [(&str, &str, bool); 4] = [
-    ("models", "models", false),
-    ("profiles", "profiles", false),
-    ("tools", "tools", false),
-    ("operations", "operations", true),
-];
+const LISTS: [(&str, &str, bool); 4] =
+    [("models", "models", false), ("profiles", "profiles", false), ("tools", "tools", false), ("operations", "operations", true)];
 
 /// `name` shortened to [`NAME_CHARS`] characters.
 fn short(name: &str) -> String {
@@ -74,10 +70,7 @@ fn names(job: &Value, (key, label, kind): (&str, &str, bool), keep: usize) -> Op
 
 /// The document line with at most `keep[i]` names of list `i`.
 fn line_with(job: &Value, keep: [usize; 4]) -> String {
-    let mut parts = vec![format!(
-        "units {}",
-        short(job["units"].as_str().unwrap_or("mm"))
-    )];
+    let mut parts = vec![format!("units {}", short(job["units"].as_str().unwrap_or("mm")))];
     for (list, n) in LISTS.into_iter().zip(keep) {
         parts.extend(names(job, list, n));
     }

@@ -69,9 +69,7 @@ impl OpParams {
     #[must_use]
     pub(super) fn link_param_refusal(&self) -> Option<String> {
         let links = self.links()?;
-        links
-            .approach
-            .approach_distance_refusal()
+        links.approach.approach_distance_refusal()
             .map(str::to_owned)
             .or_else(|| self.feed_start_refusal())
             .or_else(|| match links.level {
@@ -97,9 +95,8 @@ impl OpParams {
     /// Whether the operation's `links` values and feed-start target are sane.
     #[must_use]
     pub(super) fn links_sane(&self) -> bool {
-        self.links().is_none_or(|l| {
-            l.validate().is_ok() && (l.level != Link::Auto || matches!(self, Self::Contour { .. }))
-        }) && self.feed_start_refusal().is_none()
+        self.links().is_none_or(|l| l.validate().is_ok() && (l.level != Link::Auto || matches!(self, Self::Contour { .. })))
+            && self.feed_start_refusal().is_none()
     }
 
     /// Only 2D Contour and Pocket apply a stated feed start; only 2D Pocket
@@ -108,10 +105,7 @@ impl OpParams {
     /// for any file loaded past the command door, keeping the saved
     /// approach value intact.
     pub(in crate::operation) fn generation_links(&self) -> Links {
-        let mut links = self
-            .links()
-            .copied()
-            .unwrap_or_else(|| self.default_links());
+        let mut links = self.links().copied().unwrap_or_else(|| self.default_links());
         if !self.reads_feed_start() {
             links.approach.feed_start = FeedStart::Auto;
         }
@@ -121,8 +115,7 @@ impl OpParams {
         // #6548: the Auto level link steps closed 2D Contour rings down in
         // place where proved, and lifts to clearance elsewhere; the
         // generators read Clearance and the flag.
-        links.approach.stay_down_closed =
-            links.level == Link::Auto && matches!(self, Self::Contour { .. });
+        links.approach.stay_down_closed = links.level == Link::Auto && matches!(self, Self::Contour { .. });
         if links.level == Link::Auto {
             links.level = Link::Clearance;
         }
@@ -150,11 +143,7 @@ impl OpParams {
     /// kind without the mode keeps `stepdown`.
     #[must_use]
     pub fn ladder_stepdown(&self, top: f64, bottom: f64, stepdown: f64) -> f64 {
-        if self.equal_steps() {
-            crate::machining2d::equal_stepdown(top, bottom, stepdown)
-        } else {
-            stepdown
-        }
+        if self.equal_steps() { crate::machining2d::equal_stepdown(top, bottom, stepdown) } else { stepdown }
     }
 
     /// The links a kind posted before M11.2 - what a file without the
@@ -164,9 +153,9 @@ impl OpParams {
     #[must_use]
     pub fn default_links(&self) -> Links {
         match self {
-            OpParams::Pocket3D { .. }
-            | OpParams::RotaryOffset { .. }
-            | OpParams::MultiAxisRough { .. } => Links::ROUGH3D,
+            OpParams::Pocket3D { .. } | OpParams::RotaryOffset { .. } | OpParams::MultiAxisRough { .. } => {
+                Links::ROUGH3D
+            }
             _ => Links::PLANAR,
         }
     }

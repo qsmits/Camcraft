@@ -17,30 +17,10 @@ const TOOL: &str = "BN-0600";
 fn world() -> World {
     let world = crate::world::new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-15.0, -15.0, 0.0),
-                Point3::new(15.0, 15.0, 20.0),
-            ),
-        ),
-    );
-    let stock = StockShape::Box {
-        dx: 32.0,
-        dy: 32.0,
-        dz: 22.0,
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, stock, Default::default()).expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 20.0))));
+    let stock = StockShape::Box { dx: 32.0, dy: 32.0, dz: 22.0 };
+    h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     world
 }
@@ -81,17 +61,9 @@ fn now_and_before(world: &World, params: &OpParams) -> (GenStamp, GenStamp) {
 #[test]
 fn the_7072_salt_moves_the_3d_finish_and_multi_axis_stamps_only() {
     let world = world();
-    for ty in [
-        OpType::Finish3D,
-        OpType::Flow5D,
-        OpType::Contour5D,
-        OpType::RotaryParallel,
-    ] {
+    for ty in [OpType::Finish3D, OpType::Flow5D, OpType::Contour5D, OpType::RotaryParallel] {
         let (now, old) = now_and_before(&world, &seeded(ty));
-        assert_ne!(
-            now, old,
-            "{ty:?}: a cache saved before the lost list reads Stale"
-        );
+        assert_ne!(now, old, "{ty:?}: a cache saved before the lost list reads Stale");
     }
     let (now, old) = now_and_before(&world, &face());
     assert_eq!(now, old, "a Face keeps its stamp");

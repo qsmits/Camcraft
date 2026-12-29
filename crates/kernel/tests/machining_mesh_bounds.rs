@@ -26,29 +26,19 @@ const TOL: f64 = 0.005;
 const GOLDEN_GATED: f64 = 5.5873687815301025e-3;
 
 fn solid(file: &str) -> StepSolid {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(file);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(file);
     let bytes = std::fs::read(&path).unwrap_or_default();
     let mut k = SolidcoreKernel::default();
-    let mut import =
-        import_step(&mut k, &bytes, &CancelToken::new()).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let mut import = import_step(&mut k, &bytes, &CancelToken::new())
+        .unwrap_or_else(|e| panic!("{file}: {e}"));
     assert_eq!(import.solids.len(), 1, "{file}: one solid expected");
     import.solids.remove(0)
 }
 
 fn plane_frame(surface: &Surface) -> ([f64; 3], [f64; 3], [f64; 3]) {
     match surface {
-        Surface::Plane {
-            origin,
-            u_axis,
-            v_axis,
-        } => (*origin, *u_axis, *v_axis),
-        Surface::PlaneThrough {
-            origin,
-            u_point,
-            v_point,
-        } => (
+        Surface::Plane { origin, u_axis, v_axis } => (*origin, *u_axis, *v_axis),
+        Surface::PlaneThrough { origin, u_point, v_point } => (
             *origin,
             [0, 1, 2].map(|i| u_point[i] - origin[i]),
             [0, 1, 2].map(|i| v_point[i] - origin[i]),
@@ -79,33 +69,18 @@ fn spline_and_revolved_step_fixture_meshes_within_tolerance() {
                 if matches!(**profile, Curve::Spline { .. } | Curve::RationalSpline { .. }))
         })
         .count();
-    assert_eq!(
-        spline_revolutions, 2,
-        "the dome and the outer wall are revolutions of spline profiles"
-    );
+    assert_eq!(spline_revolutions, 2, "the dome and the outer wall are revolutions of spline profiles");
 
     let m = machining_mesh(&s, TOL, &CancelToken::new())
         .expect("spline_revolved.step must mesh within 0.005 mm");
     assert_eq!(m.report.open_sides, 0);
-    assert!(
-        m.report.deviation.largest() <= TOL,
-        "{:?}",
-        m.report.deviation
-    );
+    assert!(m.report.deviation.largest() <= TOL, "{:?}", m.report.deviation);
     assert_eq!(m.report.faces, 6);
 
     let m01 = machining_mesh(&s, 0.01, &CancelToken::new())
         .expect("spline_revolved.step at 0.01 mm must pass under projection");
-    assert!(
-        m01.report.deviation.parametric > 0.01,
-        "{:?}",
-        m01.report.deviation
-    );
-    assert!(
-        m01.report.deviation.largest() <= 0.01,
-        "{:?}",
-        m01.report.deviation
-    );
+    assert!(m01.report.deviation.parametric > 0.01, "{:?}", m01.report.deviation);
+    assert!(m01.report.deviation.largest() <= 0.01, "{:?}", m01.report.deviation);
 }
 
 /// Pin (Item 2): non-uniform parameter speed on a flat B-spline face leaves the
@@ -122,25 +97,14 @@ fn non_uniform_spline_parametric_overread_passes_under_projection() {
     face.surface = Surface::Spline {
         u_knots: vec![u0, u0, u0, u1, u1, u1],
         v_knots: vec![v0, v0, v1, v1],
-        points: vec![
-            vec![p(u0, v0), p(u0, v1)],
-            vec![p(u_mid, v0), p(u_mid, v1)],
-            vec![p(u1, v0), p(u1, v1)],
-        ],
+        points: vec![vec![p(u0, v0), p(u0, v1)], vec![p(u_mid, v0), p(u_mid, v1)], vec![p(u1, v0), p(u1, v1)]],
     };
     let (plan, _) = solidcore_tess::plan(&s.record, &MeshTolerance::chord(TOL), 1.8)
         .expect("non-uniform planar spline must plan");
     let d = mesh_deviation::measure(&plan, &s.record, &CancelToken::new())
         .expect("measure must succeed");
-    assert!(
-        d.parametric > 0.1,
-        "must provoke parametric over-read > 0.1 mm, got {}",
-        d.parametric
-    );
-    assert!(
-        d.largest() <= TOL,
-        "projected distance must pass <= {TOL}, got {d:?}"
-    );
+    assert!(d.parametric > 0.1, "must provoke parametric over-read > 0.1 mm, got {}", d.parametric);
+    assert!(d.largest() <= TOL, "projected distance must pass <= {TOL}, got {d:?}");
     let m = machining_mesh(&s, TOL, &CancelToken::new())
         .expect("non-uniform exact spline face must not false-refuse");
     assert!(m.report.deviation.largest() <= TOL);
@@ -160,11 +124,7 @@ fn between_sample_sag_past_tolerance_is_refused() {
     let mut sphere_record = solid("box.step").record;
     sphere_record.faces.truncate(1);
     sphere_record.faces[0].surface = Surface::Sphere {
-        frame: solidcore_record::brep::Frame {
-            origin: [0.0; 3],
-            x_axis: [1.0, 0.0, 0.0],
-            y_axis: [0.0, 1.0, 0.0],
-        },
+        frame: solidcore_record::brep::Frame { origin: [0.0; 3], x_axis: [1.0, 0.0, 0.0], y_axis: [0.0, 1.0, 0.0] },
         radius: r_sph,
     };
     let sph_plan = TessPlan {
@@ -188,10 +148,7 @@ fn between_sample_sag_past_tolerance_is_refused() {
     };
     let dsph = mesh_deviation::measure(&sph_plan, &sphere_record, &CancelToken::new())
         .expect("sphere test case must measure cleanly");
-    assert!(
-        dsph.largest() > TOL,
-        "0.0054 mm sag at centroid must exceed {TOL}, got {dsph:?}"
-    );
+    assert!(dsph.largest() > TOL, "0.0054 mm sag at centroid must exceed {TOL}, got {dsph:?}");
 }
 
 /// Pin (Item 3): a cubic B-spline bump whose 15 barycentric samples (i/4, j/4)
@@ -201,9 +158,7 @@ fn between_sample_spline_sag_past_tolerance_is_refused() {
     let u_knots = vec![0.0, 0.0, 0.0, 0.0, 0.125, 0.25, 0.25, 1.0, 1.0, 1.0, 1.0];
     let v_knots = vec![0.0, 0.0, 1.0, 1.0];
     let n_u = 7;
-    let greville: Vec<f64> = (0..n_u)
-        .map(|i| (u_knots[i + 1] + u_knots[i + 2] + u_knots[i + 3]) / 3.0)
-        .collect();
+    let greville: Vec<f64> = (0..n_u).map(|i| (u_knots[i + 1] + u_knots[i + 2] + u_knots[i + 3]) / 3.0).collect();
     let ctrl_pts: Vec<Vec<[f64; 3]>> = (0..n_u)
         .map(|i| {
             let z = if i == 2 { 0.08 } else { 0.0 };
@@ -212,34 +167,19 @@ fn between_sample_spline_sag_past_tolerance_is_refused() {
         .collect();
     let ctrl_ref = &ctrl_pts;
     let eval_ctrl: Vec<[f64; 4]> = (0..2)
-        .flat_map(|j| {
-            (0..n_u).map(move |i| [ctrl_ref[i][j][0], ctrl_ref[i][j][1], ctrl_ref[i][j][2], 1.0])
-        })
+        .flat_map(|j| (0..n_u).map(move |i| [ctrl_ref[i][j][0], ctrl_ref[i][j][1], ctrl_ref[i][j][2], 1.0]))
         .collect();
     let mut spline_record = solid("box.step").record;
     spline_record.faces.truncate(1);
-    spline_record.faces[0].surface = Surface::Spline {
-        u_knots: u_knots.clone(),
-        v_knots: v_knots.clone(),
-        points: ctrl_pts,
-    };
+    spline_record.faces[0].surface = Surface::Spline { u_knots: u_knots.clone(), v_knots: v_knots.clone(), points: ctrl_pts };
     spline_record.faces[0].domain = [[0.0, 1.0], [0.0, 1.0]];
     let spl_plan = TessPlan {
-        surfaces: vec![EvalSurface::nurbs(
-            [3, 1],
-            [u_knots, v_knots],
-            [n_u, 2],
-            eval_ctrl,
-        )],
+        surfaces: vec![EvalSurface::nurbs([3, 1], [u_knots, v_knots], [n_u, 2], eval_ctrl)],
         faces: vec![FacePlan {
             face: 0,
             surface: Some(0),
             uv: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
-            fixed: vec![
-                Vec3::new(0.0, 0.0, 0.0),
-                Vec3::new(1.0, 0.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-            ],
+            fixed: vec![Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)],
             normals: Vec::new(),
             flip: false,
             triangles: vec![[0, 1, 2]],
@@ -250,10 +190,7 @@ fn between_sample_spline_sag_past_tolerance_is_refused() {
     };
     let dspl = mesh_deviation::measure(&spl_plan, &spline_record, &CancelToken::new())
         .expect("spline test case must measure cleanly");
-    assert!(
-        dspl.largest() > TOL,
-        "spline bump > 0.01 mm at u=0.125 must exceed {TOL}, got {dspl:?}"
-    );
+    assert!(dspl.largest() > TOL, "spline bump > 0.01 mm at u=0.125 must exceed {TOL}, got {dspl:?}");
 }
 
 /// Pin (#2903 item 1, #2904 review): a planned face with triangles but no
@@ -266,34 +203,18 @@ fn a_face_with_no_surface_to_measure_is_refused_by_name() {
     use camcraft_kernel::machining_mesh::MeshRefusal;
     use camcraft_kernel::mesh_deviation::Unmeasured;
     let s = solid("box.step");
-    let (plan, _) =
-        solidcore_tess::plan(&s.record, &MeshTolerance::chord(TOL), 1.8).expect("box.step plans");
-    mesh_deviation::measure(&plan, &s.record, &CancelToken::new())
-        .expect("the plan as made is measured");
-    let face = plan
-        .faces
-        .iter()
-        .position(|f| !f.triangles.is_empty())
-        .expect("a face with triangles");
+    let (plan, _) = solidcore_tess::plan(&s.record, &MeshTolerance::chord(TOL), 1.8).expect("box.step plans");
+    mesh_deviation::measure(&plan, &s.record, &CancelToken::new()).expect("the plan as made is measured");
+    let face = plan.faces.iter().position(|f| !f.triangles.is_empty()).expect("a face with triangles");
     let id = plan.faces[face].face;
-    for surface in [
-        None,
-        Some(u32::try_from(plan.surfaces.len()).expect("surface count")),
-    ] {
+    for surface in [None, Some(u32::try_from(plan.surfaces.len()).expect("surface count"))] {
         let mut bad = plan.clone();
         bad.faces[face].surface = surface;
         let err = mesh_deviation::measure(&bad, &s.record, &CancelToken::new())
             .expect_err("a face with no surface must not measure");
-        assert_eq!(
-            err,
-            Unmeasured::NoSurface { face: id },
-            "surface {surface:?}"
-        );
+        assert_eq!(err, Unmeasured::NoSurface { face: id }, "surface {surface:?}");
         let refusal = MeshRefusal::Unmeasured(err).to_string();
-        assert!(
-            refusal.contains("deviation not measurable") && refusal.contains("NoSurface"),
-            "{refusal}"
-        );
+        assert!(refusal.contains("deviation not measurable") && refusal.contains("NoSurface"), "{refusal}");
     }
 }
 
@@ -313,11 +234,7 @@ fn the_parallel_sweep_of_a_multi_face_fixture_is_the_serial_verdict() {
     let s = solid("spline_revolved.step");
     let (plan, _) = solidcore_tess::plan(&s.record, &MeshTolerance::chord(TOL), 1.8)
         .expect("spline_revolved.step plans");
-    assert!(
-        plan.faces.len() > 1,
-        "multi-face fixture: {} faces",
-        plan.faces.len()
-    );
+    assert!(plan.faces.len() > 1, "multi-face fixture: {} faces", plan.faces.len());
     let stop = CancelToken::new();
     let par = mesh_deviation::measure(&plan, &s.record, &stop).expect("the plan measures in full");
     // Each face alone on the calling thread, in plan order.
@@ -328,15 +245,8 @@ fn the_parallel_sweep_of_a_multi_face_fixture_is_the_serial_verdict() {
             continue;
         }
         let alone = TessPlan {
-            surfaces: f
-                .surface
-                .map(|k| plan.surfaces[k as usize].clone())
-                .into_iter()
-                .collect(),
-            faces: vec![FacePlan {
-                surface: Some(0),
-                ..f.clone()
-            }],
+            surfaces: f.surface.map(|k| plan.surfaces[k as usize].clone()).into_iter().collect(),
+            faces: vec![FacePlan { surface: Some(0), ..f.clone() }],
             ..TessPlan::default()
         };
         let d = mesh_deviation::measure(&alone, &s.record, &stop).expect("one face measures");
@@ -349,20 +259,11 @@ fn the_parallel_sweep_of_a_multi_face_fixture_is_the_serial_verdict() {
     }
     assert_eq!(par.samples, samples, "samples: parallel vs serial fold");
     assert_eq!(par.gated, gated, "gated: parallel vs serial fold");
-    assert_eq!(
-        par.worst_face, worst.1,
-        "worst_face: parallel vs serial fold"
-    );
-    assert!(
-        par.gated > 0.0,
-        "the fixture's gates are measured, not exact zeros"
-    );
+    assert_eq!(par.worst_face, worst.1, "worst_face: parallel vs serial fold");
+    assert!(par.gated > 0.0, "the fixture's gates are measured, not exact zeros");
     // The golden: the parallel sweep's figures, recorded. A change here
     // is a changed verdict or a changed plan - re-triage before editing.
-    println!(
-        "spline_revolved @ {TOL}: samples={} gated={:.17e} worst_face={:?}",
-        par.samples, par.gated, par.worst_face
-    );
+    println!("spline_revolved @ {TOL}: samples={} gated={:.17e} worst_face={:?}", par.samples, par.gated, par.worst_face);
     // #6304: 101841 before solidcore 3e0426aa, which reads the dome as a
     // revolution of its spline profile. The gated figure and the worst
     // face did not move.

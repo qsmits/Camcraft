@@ -99,18 +99,9 @@ pub(super) fn open_run_ride(
 /// Contour along the open run `pts`, the tool on the run's air side read
 /// from `section`. If no level has material beside the run and the tool
 /// clears the part, the tool rides the run's line and the path says so.
-pub fn contour_open_run(
-    pts: &[Point2],
-    p: &ContourParams,
-    section: &SectionAt,
-) -> Result<Toolpath, GenError> {
+pub fn contour_open_run(pts: &[Point2], p: &ContourParams, section: &SectionAt) -> Result<Toolpath, GenError> {
     let r = open_run_ride(pts, p, section)?;
-    let (cp, picked) = source_start(
-        &simple(pts)?,
-        &r.ride,
-        p.tool_diameter * 0.5 + p.stock_to_leave,
-        p,
-    )?;
+    let (cp, picked) = source_start(&simple(pts)?, &r.ride, p.tool_diameter * 0.5 + p.stock_to_leave, p)?;
     let mut path = contour_along_sided_chain(&r.ride, r.wall.as_deref(), &cp)?;
     path.notes.extend(r.notes);
     path.notes.extend(picked);
@@ -134,18 +125,14 @@ pub(super) fn simple(pts: &[Point2]) -> Result<Vec<Point2>, GenError> {
     let mut v: Vec<Point2> = Vec::with_capacity(pts.len());
     for q in pts {
         if !(q.x.is_finite() && q.y.is_finite()) {
-            return Err(GenError::Invalid(
-                "the open run holds a non-finite point - re-pick it".into(),
-            ));
+            return Err(GenError::Invalid("the open run holds a non-finite point - re-pick it".into()));
         }
         if v.last().is_none_or(|l: &Point2| dist(*l, *q) > SAME) {
             v.push(*q);
         }
     }
     if v.len() < 2 {
-        return Err(GenError::Empty(
-            "a centerline run needs at least two points".into(),
-        ));
+        return Err(GenError::Empty("a centerline run needs at least two points".into()));
     }
     Ok(v)
 }
@@ -155,11 +142,7 @@ pub(super) fn simple(pts: &[Point2]) -> Result<Vec<Point2>, GenError> {
 /// `PROBE` mm off the middle of each edge at every level that has
 /// material; any probe pair with material on both sides, or two pairs
 /// that disagree, refuses the run by name.
-pub(super) fn material_side(
-    run: &[Point2],
-    levels: &[(f64, Region)],
-    words: &Words,
-) -> Result<Option<bool>, GenError> {
+pub(super) fn material_side(run: &[Point2], levels: &[(f64, Region)], words: &Words) -> Result<Option<bool>, GenError> {
     let mut side: Option<(bool, f64)> = None;
     for (z, region) in levels {
         for w in run.windows(2) {
@@ -212,11 +195,7 @@ pub(super) fn material_side(
 /// The tool, swept along the ride at every level with material, must not
 /// overlap the part: an edge that ends at a wall, or a part that comes
 /// back within the tool's reach, is refused by name, never posted.
-pub(super) fn clear_of_part(
-    ride: &[Point2],
-    r: f64,
-    levels: &[(f64, Region)],
-) -> Result<(), GenError> {
+pub(super) fn clear_of_part(ride: &[Point2], r: f64, levels: &[(f64, Region)]) -> Result<(), GenError> {
     if r <= GRAZE {
         return Ok(());
     }
@@ -224,9 +203,7 @@ pub(super) fn clear_of_part(
     for (z, region) in levels {
         let cut = tool.intersect(region)?;
         if cut.area() > CUT_AREA {
-            let (x, y) = cut.bounds().map_or((ride[0].x, ride[0].y), |(lo, hi)| {
-                ((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5)
-            });
+            let (x, y) = cut.bounds().map_or((ride[0].x, ride[0].y), |(lo, hi)| ((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5));
             return Err(GenError::invalid_at(
                 format!(
                     "the tool beside the open run cuts the part at Z {z:.3} near ({x:.3}, {y:.3}) - the run ends at a \

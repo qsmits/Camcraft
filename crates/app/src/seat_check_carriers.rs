@@ -68,9 +68,7 @@ pub(super) fn carry(d: &FixtureDef) -> Carry {
         return Carry::Unknown; // a mesh: an imported vise, a riser, a clamp
     };
     match kind {
-        Accessory::Block { .. }
-        | Accessory::Parallels { .. }
-        | Accessory::RotarySubplate { .. } => Carry::Top,
+        Accessory::Block { .. } | Accessory::Parallels { .. } | Accessory::RotarySubplate { .. } => Carry::Top,
         // Several tops; the part lies on one of them.
         Accessory::StepBlock { .. } => Carry::Unknown,
         // It presses on the part from above; its foot stands beside it.
@@ -82,9 +80,7 @@ pub(super) fn carry(d: &FixtureDef) -> Carry {
             _ => Carry::Never,
         },
         // Judged as chucks.
-        Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_) => {
-            Carry::Never
-        }
+        Accessory::ThreeJawChuck(_) | Accessory::FourJawChuck(_) | Accessory::ColletChuck(_) => Carry::Never,
     }
 }
 
@@ -94,63 +90,23 @@ fn top_of(t: &Steel) -> Option<Top> {
     let z = t.at.pos.z;
     let slab = t.outline.map(|f| vec![f]);
     if let Some(plate) = &t.def.plate.plate {
-        return Some(Top {
-            z: z + plate.top_z,
-            plan,
-            feet: slab?,
-        });
+        return Some(Top { z: z + plate.top_z, plan, feet: slab? });
     }
     match t.def.accessory.as_ref()? {
-        Accessory::Block {
-            length,
-            width,
-            height,
-        } => Some(Top {
-            z: z + height,
-            plan,
-            feet: vec![(around(0.0, *length), around(0.0, *width))],
-        }),
-        Accessory::Parallels {
-            height,
-            thickness,
-            length,
-            spacing,
-        } => {
-            let bar = |side: f64| {
-                (
-                    around(0.0, *length),
-                    around(side * 0.5 * (spacing + thickness), *thickness),
-                )
-            };
-            Some(Top {
-                z: z + height,
-                plan,
-                feet: vec![bar(-1.0), bar(1.0)],
-            })
+        Accessory::Block { length, width, height } => {
+            Some(Top { z: z + height, plan, feet: vec![(around(0.0, *length), around(0.0, *width))] })
         }
-        Accessory::SoftJaw {
-            width,
-            height,
-            thickness,
-            spec,
-        } => {
+        Accessory::Parallels { height, thickness, length, spacing } => {
+            let bar = |side: f64| (around(0.0, *length), around(side * 0.5 * (spacing + thickness), *thickness));
+            Some(Top { z: z + height, plan, feet: vec![bar(-1.0), bar(1.0)] })
+        }
+        Accessory::SoftJaw { width, height, thickness, spec } => {
             let nest = spec.nest.as_ref()?;
             let ((x0, x1), (y0, y1)) = nest_box(nest);
-            let foot = (
-                (x0.max(-0.5 * width), x1.min(0.5 * width)),
-                (y0.max(0.0), y1.min(*thickness)),
-            );
-            Some(Top {
-                z: z + height - nest.depth,
-                plan,
-                feet: vec![foot],
-            })
+            let foot = ((x0.max(-0.5 * width), x1.min(0.5 * width)), (y0.max(0.0), y1.min(*thickness)));
+            Some(Top { z: z + height - nest.depth, plan, feet: vec![foot] })
         }
-        _ => Some(Top {
-            z: t.solid?.max.z,
-            plan,
-            feet: slab?,
-        }),
+        _ => Some(Top { z: t.solid?.max.z, plan, feet: slab? }),
     }
 }
 
@@ -158,15 +114,11 @@ fn top_of(t: &Steel) -> Option<Top> {
 fn nest_box(n: &Nest) -> Foot {
     let grow = |r: Range| (r.0 - n.clearance, r.1 + n.clearance);
     let (x, y) = match &n.shape {
-        NestShape::Circle { diameter, centre } => {
-            (around(centre[0], *diameter), around(centre[1], *diameter))
-        }
+        NestShape::Circle { diameter, centre } => (around(centre[0], *diameter), around(centre[1], *diameter)),
         NestShape::Outline { loops } => {
             let span = |k: usize| {
                 let all = loops.iter().flatten().filter_map(|p| p.get(k).copied());
-                all.fold((f64::INFINITY, f64::NEG_INFINITY), |o, v| {
-                    (o.0.min(v), o.1.max(v))
-                })
+                all.fold((f64::INFINITY, f64::NEG_INFINITY), |o, v| (o.0.min(v), o.1.max(v)))
             };
             (span(0), span(1))
         }
@@ -181,25 +133,17 @@ pub(super) fn has_top(d: &FixtureDef) -> bool {
 
 /// Do two fixtures lie over each other, seen from above?
 fn over(a: &Steel, b: &Steel) -> bool {
-    a.footprint()
-        .zip(b.footprint())
-        .is_some_and(|((p, f), (q, g))| held_stock::overlap((&p, f), (&q, g)))
+    a.footprint().zip(b.footprint()).is_some_and(|((p, f), (q, g))| held_stock::overlap((&p, f), (&q, g)))
 }
 
 /// Is the held piece over the outline of `t`, and not under it?
 pub(super) fn under_the_piece(s: &Scene, t: &Steel) -> bool {
-    t.solid.is_some_and(|b| b.min.z < s.all.min.z - TOL)
-        && t.footprint()
-            .is_some_and(|(plan, foot)| s.held.heights(&plan, foot).is_some())
+    t.solid.is_some_and(|b| b.min.z < s.all.min.z - TOL) && t.footprint().is_some_and(|(plan, foot)| s.held.heights(&plan, foot).is_some())
 }
 
 /// The lowest Z of the piece over a top; `None` when it is beside it.
 fn lowest_over(s: &Scene, top: &Top) -> Option<f64> {
-    top.feet
-        .iter()
-        .filter_map(|f| s.held.heights(&top.plan, *f))
-        .map(|r| r.0)
-        .reduce(f64::min)
+    top.feet.iter().filter_map(|f| s.held.heights(&top.plan, *f)).map(|r| r.0).reduce(f64::min)
 }
 
 /// The known top of `t`, and the gap from it to the piece.
@@ -214,17 +158,13 @@ pub(super) fn gap_over_top(s: &Scene, t: &Steel) -> Option<(f64, f64)> {
 /// A mesh that cannot be read (it is open) can reach to the top of its box.
 fn steel_under(s: &Scene, t: &Steel) -> Option<f64> {
     let b = t.solid?;
-    let Some(mesh) = &t.mesh else {
-        return Some(b.max.z);
-    };
+    let Some(mesh) = &t.mesh else { return Some(b.max.z) };
     let mut budget = crate::fixture_carried::MESH_VISIT_BUDGET;
     let lows = s.held.lows(((b.min.x, b.max.x), (b.min.y, b.max.y)));
     let step = lows.len().div_ceil(4096).max(1);
     let mut reach: Option<f64> = None;
     for (x, y, low) in lows.iter().step_by(step) {
-        let Some(steel) = mesh.steel_on_line(*x, *y, &mut budget) else {
-            return Some(b.max.z);
-        };
+        let Some(steel) = mesh.steel_on_line(*x, *y, &mut budget) else { return Some(b.max.z) };
         for z in steel.iter().map(|z| z.1).filter(|z| *z <= low + s.held.tol) {
             reach = Some(reach.map_or(z, |r| r.max(z)));
         }
@@ -248,21 +188,11 @@ struct Carriers<'a> {
 /// The one answer to "who carries the piece". `holders`: the vises, chucks and
 /// mod vises that have it; each keeps its own rule.
 fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel], said: &[String]) -> Carriers<'a> {
-    let mut c = Carriers {
-        proven: holders.to_vec(),
-        perhaps: Vec::new(),
-        tops: Vec::new(),
-        tilted: Vec::new(),
-        past: Vec::new(),
-    };
+    let mut c = Carriers { proven: holders.to_vec(), perhaps: Vec::new(), tops: Vec::new(), tilted: Vec::new(), past: Vec::new() };
     let held = |t: &Steel| holders.iter().any(|h| h.name == t.name || in_vise(t, h));
     // Steel that its own rule already judged keeps that judgment: one holder judgment
     // for each piece of steel (#8459 review).
-    for t in s
-        .tagged
-        .iter()
-        .filter(|t| !held(t) && !said.contains(&t.name) && under_the_piece(s, t))
-    {
+    for t in s.tagged.iter().filter(|t| !held(t) && !said.contains(&t.name) && under_the_piece(s, t)) {
         match carry(&t.def) {
             Carry::Never => continue,
             Carry::Unknown => {
@@ -280,26 +210,16 @@ fn who_carries<'a>(s: &'a Scene, holders: &[&'a Steel], said: &[String]) -> Carr
             None => c.past.push(t),
         }
     }
-    c.proven.extend(
-        c.tops
-            .iter()
-            .filter(|(_, gap)| gap.abs() <= s.held.tol)
-            .map(|(t, _)| *t),
-    );
+    c.proven.extend(c.tops.iter().filter(|(_, gap)| gap.abs() <= s.held.tol).map(|(t, _)| *t));
     // Steel that ends under a known top cannot have the part before that top has.
-    let top = c
-        .tops
-        .iter()
-        .filter(|(_, gap)| *gap > s.held.tol)
-        .filter_map(|(t, _)| top_of(t))
-        .map(|t| t.z)
-        .reduce(f64::max);
-    c.perhaps
-        .retain(|(_, reach)| top.is_none_or(|top| *reach > top + TOL));
+    let top = c.tops.iter().filter(|(_, gap)| *gap > s.held.tol).filter_map(|(t, _)| top_of(t)).map(|t| t.z).reduce(f64::max);
+    c.perhaps.retain(|(_, reach)| top.is_none_or(|top| *reach > top + TOL));
     // Down the stack: what a proven one stands on.
-    while let Some(next) = s.tagged.iter().find(|b| {
-        !c.proven.iter().any(|a| a.name == b.name) && c.proven.iter().any(|a| stands_on(a, b))
-    }) {
+    while let Some(next) = s
+        .tagged
+        .iter()
+        .find(|b| !c.proven.iter().any(|a| a.name == b.name) && c.proven.iter().any(|a| stands_on(a, b)))
+    {
         c.proven.push(next);
     }
     c
@@ -314,26 +234,20 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel], said: &[String]) -> Vec<Findi
     let low: Vec<String> = c
         .tops
         .iter()
-        .filter(|(t, gap)| {
-            *gap > s.held.tol && !far(*gap) && !c.proven.iter().any(|p| p.name == t.name)
-        })
+        .filter(|(t, gap)| *gap > s.held.tol && !far(*gap) && !c.proven.iter().any(|p| p.name == t.name))
         .map(|(t, gap)| format!("'{}' by {gap:.3} mm", t.name))
         .collect();
     if let Some(first) = c.proven.first() {
         // Steel in the stock is wrong, whatever else carries the part.
-        let sunk = c
-            .tops
-            .iter()
-            .filter(|(_, gap)| *gap < -s.held.tol)
-            .map(|(t, gap)| {
-                let mut f = s.hold(&t.name);
-                f.up = *gap;
-                f.what = format!("{} reaches {:.3} mm under its top", s.held.words(), -gap);
-                let mut to = t.at;
-                to.pos.z += gap;
-                f.steps.push(Step::Move(t.name.clone(), to));
-                f
-            });
+        let sunk = c.tops.iter().filter(|(_, gap)| *gap < -s.held.tol).map(|(t, gap)| {
+            let mut f = s.hold(&t.name);
+            f.up = *gap;
+            f.what = format!("{} reaches {:.3} mm under its top", s.held.words(), -gap);
+            let mut to = t.at;
+            to.pos.z += gap;
+            f.steps.push(Step::Move(t.name.clone(), to));
+            f
+        });
         let line = sunk.chain(on_a_line(s, &c, holders)).collect::<Vec<_>>();
         if low.is_empty() {
             return line;
@@ -363,15 +277,10 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel], said: &[String]) -> Vec<Findi
     }
     if let (true, true, Some(t)) = (c.tops.is_empty(), c.tilted.is_empty(), c.past.first()) {
         let mut f = s.hold(&t.name);
-        f.what = format!(
-            "{} does not lie on it, and nothing else carries it",
-            s.held.words()
-        );
+        f.what = format!("{} does not lie on it, and nothing else carries it", s.held.words());
         f.refusal = Some("it stands past the part: set it under the part".into());
         f.hang = Some(s.hang(Vec::new(), &c.past));
-        return super::seen::unless_held(s, f, t, holders)
-            .into_iter()
-            .collect();
+        return super::seen::unless_held(s, f, t, holders).into_iter().collect();
     }
     let Some(&(nearest, up)) = c.tops.iter().min_by(|a, b| a.1.total_cmp(&b.1)) else {
         return c
@@ -388,10 +297,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel], said: &[String]) -> Vec<Findi
     let mut f = s.hold(&nearest.name);
     f.up = up;
     f.what = if up > 0.0 {
-        format!(
-            "{} starts {up:.3} mm over its top, and nothing else carries it",
-            s.held.words()
-        )
+        format!("{} starts {up:.3} mm over its top, and nothing else carries it", s.held.words())
     } else {
         format!("{} reaches {:.3} mm under its top", s.held.words(), -up)
     };
@@ -399,24 +305,15 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel], said: &[String]) -> Vec<Findi
     // there, and no plate is lifted off its base into its place.
     if up > most_lift(&s.all, &s.held) {
         f.refusal = Some(if s.held.is_own() {
-            format!(
-                "it stands {up:.3} mm lower, so a fixture can be missing between them: place it by position"
-            )
+            format!("it stands {up:.3} mm lower, so a fixture can be missing between them: place it by position")
         } else {
-            format!(
-                "it stands {up:.3} mm lower, more than was cut off under the part: place it by position"
-            )
+            format!("it stands {up:.3} mm lower, more than was cut off under the part: place it by position")
         });
     }
     // The stack goes up as one; what is bolted to a plate goes with the plate.
     let names: Vec<&str> = c.tops.iter().map(|(t, _)| t.name.as_str()).collect();
     for (t, _) in &c.tops {
-        if t.def
-            .plate
-            .mount
-            .as_ref()
-            .is_some_and(|m| names.contains(&m.plate.as_str()))
-        {
+        if t.def.plate.mount.as_ref().is_some_and(|m| names.contains(&m.plate.as_str())) {
             continue;
         }
         let mut to = t.at;
@@ -427,9 +324,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel], said: &[String]) -> Vec<Findi
         let steel: Vec<&Steel> = c.tops.iter().map(|(t, _)| *t).collect();
         f.hang = Some(s.hang(c.tops.iter().map(|(_, gap)| *gap).collect(), &steel));
     }
-    super::seen::unless_held(s, f, nearest, holders)
-        .into_iter()
-        .collect()
+    super::seen::unless_held(s, f, nearest, holders).into_iter().collect()
 }
 
 /// The part touches what carries it in a line only (a bar that lies on a
@@ -438,18 +333,9 @@ fn on_a_line(s: &Scene, c: &Carriers, holders: &[&Steel]) -> Option<Finding> {
     if !holders.is_empty() || !c.perhaps.is_empty() {
         return None;
     }
-    let touching: Vec<&Steel> = c
-        .tops
-        .iter()
-        .filter(|(_, gap)| gap.abs() <= s.held.tol)
-        .map(|(t, _)| *t)
-        .collect();
+    let touching: Vec<&Steel> = c.tops.iter().filter(|(_, gap)| gap.abs() <= s.held.tol).map(|(t, _)| *t).collect();
     let first = touching.first()?;
-    let seats: Vec<f64> = touching
-        .iter()
-        .filter_map(|t| top_of(t))
-        .map(|t| t.z)
-        .collect();
+    let seats: Vec<f64> = touching.iter().filter_map(|t| top_of(t)).map(|t| t.z).collect();
     if !s.held.on_a_line(&seats) {
         return None;
     }
@@ -466,22 +352,14 @@ fn lower(s: &Scene, t: &Steel, what: String) -> Finding {
 
 /// Is `a` between the jaws of the vise `b`, inside its box?
 pub(super) fn in_vise(a: &Steel, b: &Steel) -> bool {
-    let (Some(p), Some(q)) = (a.solid, b.solid) else {
-        return false;
-    };
+    let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
     b.def.vise.is_some() && over(a, b) && p.min.z >= q.min.z && p.min.z < q.max.z
 }
 
 /// Does `a` stand on `b`: its underside at the top of `b`, or in a vise?
 fn stands_on(a: &Steel, b: &Steel) -> bool {
-    let (Some(p), Some(q)) = (a.solid, b.solid) else {
-        return false;
-    };
-    let top = if has_top(&b.def) {
-        top_of(b).map_or(q.max.z, |t| t.z)
-    } else {
-        q.max.z
-    };
+    let (Some(p), Some(q)) = (a.solid, b.solid) else { return false };
+    let top = if has_top(&b.def) { top_of(b).map_or(q.max.z, |t| t.z) } else { q.max.z };
     in_vise(a, b) || (over(a, b) && (p.min.z - top).abs() <= TOL)
 }
 
@@ -490,21 +368,14 @@ fn stands_on(a: &Steel, b: &Steel) -> bool {
 /// machine it stands on that one, which is then higher than the checks read.
 /// Said, not judged.
 pub(super) fn stack(s: &Scene) -> Option<Finding> {
-    let upper = s
-        .tagged
-        .iter()
-        .filter(|t| t.def.vise.is_some() || (has_top(&t.def) && under_the_piece(s, t)));
+    let upper = s.tagged.iter().filter(|t| t.def.vise.is_some() || (has_top(&t.def) && under_the_piece(s, t)));
     let floats = |t: &&Steel| !s.tagged.iter().any(|o| o.name != t.name && stands_on(t, o));
     let (t, low, gap) = upper.filter(floats).find_map(|t| {
         let a = t.solid?;
         s.tagged
             .iter()
             .filter(|o| o.name != t.name)
-            .filter_map(|o| {
-                o.solid
-                    .filter(|_| over(t, o))
-                    .map(|b| (o, a.min.z - b.max.z))
-            })
+            .filter_map(|o| o.solid.filter(|_| over(t, o)).map(|b| (o, a.min.z - b.max.z)))
             .filter(|(_, gap)| *gap > TOL)
             .min_by(|x, y| x.1.total_cmp(&y.1))
             .map(|(o, gap)| (t, o, gap))

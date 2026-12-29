@@ -2,10 +2,10 @@
 //! again, as the tab entry of the catalog case `2d/contour-tabs` posts it. Each later feed retraces the column
 //! of the feed before it; the walk must still match each planned step to its own read feed, in order.
 
-use camcraft_gcode::Dialect;
 use camcraft_gcode::readback::{RuleId, Status};
+use camcraft_gcode::Dialect;
 
-use super::{Case, drop_line, golden_plan_at, has, mutate, status};
+use super::{drop_line, golden_plan_at, has, mutate, status, Case};
 use camcraft_gcode::readback::Unit;
 
 /// The plan: three plunges at X10 Y10 to Z4, Z2 and Z0 with rapids between them, then one feed along X.
@@ -51,46 +51,24 @@ M30
 ";
 
 fn stepped() -> Case {
-    Case::new(
-        STEPPED_NC,
-        Dialect::fanuc(),
-        Unit::Millimeters,
-        vec![golden_plan_at(STEPPED_CL, "Contour1", 2, 15.0, 15.0)],
-    )
+    Case::new(STEPPED_NC, Dialect::fanuc(), Unit::Millimeters, vec![golden_plan_at(STEPPED_CL, "Contour1", 2, 15.0, 15.0)])
 }
 
 /// The one `coverage` finding names the planned step to Z2 and is after the feed to Z4 (line 11).
 fn assert_misses_the_z2_step(case: &Case) {
     let r = case.run();
     assert!(has(&r, RuleId::Coverage, 11), "{:#?}", r.findings);
-    let cov: Vec<_> = r
-        .findings
-        .iter()
-        .filter(|f| f.rule == RuleId::Coverage)
-        .collect();
+    let cov: Vec<_> = r.findings.iter().filter(|f| f.rule == RuleId::Coverage).collect();
     assert_eq!(cov.len(), 1, "{cov:#?}");
-    assert!(
-        cov[0].message.contains("after line 11")
-            && cov[0].message.contains("X10.000 Y10.000 Z2.000"),
-        "{}",
-        cov[0].message
-    );
-    assert!(
-        !cov[0].message.contains("planned moves after it"),
-        "only the Z2 step is missing: {}",
-        cov[0].message
-    );
+    assert!(cov[0].message.contains("after line 11") && cov[0].message.contains("X10.000 Y10.000 Z2.000"), "{}", cov[0].message);
+    assert!(!cov[0].message.contains("planned moves after it"), "only the Z2 step is missing: {}", cov[0].message);
     assert!(r.blocks_post());
 }
 
 #[test]
 fn a_stepped_plunge_at_one_xy_passes_coverage() {
     let r = stepped().run();
-    assert!(
-        r.findings.iter().all(|f| f.rule != RuleId::Coverage),
-        "{:#?}",
-        r.findings
-    );
+    assert!(r.findings.iter().all(|f| f.rule != RuleId::Coverage), "{:#?}", r.findings);
     assert_eq!(status(&r, RuleId::Coverage), Status::Pass);
     assert_eq!(status(&r, RuleId::PlanMatch), Status::Pass);
 }

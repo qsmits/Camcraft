@@ -63,12 +63,8 @@ pub(in crate::machining2d) fn check_band_unread(
 /// The highest part vertex near `ring`: the facets whose XY box comes
 /// within `reach` of the ring's XY box. `None` = no part stands near it.
 fn local_top(ring: &[Point2], facets: &[Triangle], reach: f64) -> Option<f64> {
-    let (mut x0, mut y0, mut x1, mut y1) = (
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    );
+    let (mut x0, mut y0, mut x1, mut y1) =
+        (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for p in ring {
         (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
     }

@@ -51,7 +51,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use crate::field_view::{FieldView, PackedBase};
-use crate::play::{Clock, FieldPlay, PlayIndex, PlayInputs, Precalc, settle_frac};
+use crate::play::{settle_frac, Clock, FieldPlay, PlayIndex, PlayInputs, Precalc};
 use crate::play_precalc_mailbox::Mailbox;
 use crate::stock_sim::LayerCutter;
 
@@ -61,7 +61,7 @@ use precalc::{precalc, refuse};
 
 #[path = "play_worker_frame.rs"]
 mod frame;
-use frame::{Chain, snapshot};
+use frame::{snapshot, Chain};
 
 /// The publication floor: at most ~20 views a second while cutting.
 pub const MIN_PUBLISH: Duration = Duration::from_millis(50);
@@ -142,39 +142,23 @@ impl PlayWorker {
     /// the f32 twin can cut are cut by `cutter` into a dense layer, and
     /// every frame is the whole packed layer. Only for an eye that reads
     /// the packed frame alone (`FieldView::stock` lacks those ops' cut).
-    pub fn spawn_layered(
-        seed: impl Into<PlayInputs>,
-        cutter: Arc<LayerCutter>,
-    ) -> Result<Self, String> {
+    pub fn spawn_layered(seed: impl Into<PlayInputs>, cutter: Arc<LayerCutter>) -> Result<Self, String> {
         Self::start(seed, None, Some(cutter))
     }
 
-    fn start(
-        seed: impl Into<PlayInputs>,
-        budget: Option<usize>,
-        cutter: Option<Arc<LayerCutter>>,
-    ) -> Result<Self, String> {
+    fn start(seed: impl Into<PlayInputs>, budget: Option<usize>, cutter: Option<Arc<LayerCutter>>) -> Result<Self, String> {
         let seed = seed.into();
         let index = seed.index();
         let shared = Arc::new(Shared::default());
         if budget.is_some() {
-            shared.precalc.set(Precalc::Running {
-                done: 0,
-                total: index.total(),
-            });
+            shared.precalc.set(Precalc::Running { done: 0, total: index.total() });
         }
         let inner = Arc::clone(&shared);
         let handle = std::thread::Builder::new()
             .name("camcraft-playback".into())
             .spawn(move || run(&inner, seed, budget, cutter))
             .map_err(|e| format!("playback worker would not start: {e}"))?;
-        Ok(PlayWorker {
-            shared,
-            index,
-            handle: Some(handle),
-            shown: AtomicUsize::new(usize::MAX),
-            shown_frac: AtomicU64::new(0),
-        })
+        Ok(PlayWorker { shared, index, handle: Some(handle), shown: AtomicUsize::new(usize::MAX), shown_frac: AtomicU64::new(0) })
     }
 
     /// The move table the playhead maps onto.
@@ -228,14 +212,8 @@ impl PlayWorker {
     /// count `published` last answered); tests and benches only - the
     /// UI never waits.
     pub fn wait_published(&self, seen: u64, timeout: Duration) -> u64 {
-        let Some(g) = lock(&self.shared.out) else {
-            return seen;
-        };
-        match self
-            .shared
-            .published
-            .wait_timeout_while(g, timeout, |s| s.count <= seen)
-        {
+        let Some(g) = lock(&self.shared.out) else { return seen };
+        match self.shared.published.wait_timeout_while(g, timeout, |s| s.count <= seen) {
             Ok((g, _)) => g.count,
             Err(_) => seen,
         }
@@ -259,9 +237,7 @@ impl PlayWorker {
             let k = g.target.min(total);
             (k, settle_frac(k, total, g.frac).to_bits())
         });
-        let shown = self
-            .shown_at()
-            .map(|k| (k, self.shown_frac.load(Ordering::Relaxed)));
+        let shown = self.shown_at().map(|k| (k, self.shown_frac.load(Ordering::Relaxed)));
         if target.is_none() || shown != target {
             return true;
         }
@@ -299,12 +275,7 @@ fn publish(shared: &Shared, r: Result<PlayFrame, String>) {
 
 /// The next target, or `None` to stop; waits while there is nothing
 /// to do (the cut stands at the target and that state was published).
-fn next_target(
-    shared: &Shared,
-    pos: (usize, f64),
-    published: Option<(usize, f64)>,
-    total: usize,
-) -> Option<(usize, f64)> {
+fn next_target(shared: &Shared, pos: (usize, f64), published: Option<(usize, f64)>, total: usize) -> Option<(usize, f64)> {
     let mut g = lock(&shared.req)?;
     loop {
         if g.stop {
@@ -312,9 +283,7 @@ fn next_target(
         }
         let k = g.target.min(total);
         let f = settle_frac(k, total, g.frac);
-        if (k, f.to_bits()) != (pos.0, pos.1.to_bits())
-            || published.map(|p| (p.0, p.1.to_bits())) != Some((pos.0, pos.1.to_bits()))
-        {
+        if (k, f.to_bits()) != (pos.0, pos.1.to_bits()) || published.map(|p| (p.0, p.1.to_bits())) != Some((pos.0, pos.1.to_bits())) {
             return Some((k, f));
         }
         g = shared.wake.wait(g).ok()?;
@@ -342,8 +311,7 @@ fn run(shared: &Shared, seed: PlayInputs, budget: Option<usize>, cutter: Option<
     }
     let (mut published, mut last, mut chunk) = (None, None::<Duration>, 64usize);
     let mut chain = Chain::default();
-    while let Some((k, f)) = next_target(shared, (play.at(), play.frac()), published, play.total())
-    {
+    while let Some((k, f)) = next_target(shared, (play.at(), play.frac()), published, play.total()) {
         // A jump (the module law) cuts checkpoint to checkpoint with
         // the ledger off, and stays one until it lands (the last stride
         // is not a play step); a play step cuts a frame's worth of moves.
@@ -384,13 +352,9 @@ fn run(shared: &Shared, seed: PlayInputs, budget: Option<usize>, cutter: Option<
             }
         }
         let pos = (play.at(), play.frac());
-        let fresh = published
-            .is_none_or(|p: (usize, f64)| (p.0, p.1.to_bits()) != (pos.0, pos.1.to_bits()));
+        let fresh = published.is_none_or(|p: (usize, f64)| (p.0, p.1.to_bits()) != (pos.0, pos.1.to_bits()));
         if fresh && (landed || due) {
-            publish(
-                shared,
-                snapshot(shared, &mut play, base.as_ref(), &mut chain),
-            );
+            publish(shared, snapshot(shared, &mut play, base.as_ref(), &mut chain));
             published = Some(pos);
             last = Some(now());
         }

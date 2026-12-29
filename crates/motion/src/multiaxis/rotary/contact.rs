@@ -43,30 +43,12 @@ impl<'a> Contact<'a> {
     /// index: every reading is then None.
     pub(super) fn of(facets: &'a [Triangle], r: f64, tol: f64) -> Contact<'a> {
         let pad = (4.0 * tol).max(0.05 * r);
-        let reach = if r.is_finite() && pad.is_finite() && r > 0.0 {
-            r + pad.max(0.0)
-        } else {
-            0.0
-        };
-        let mut index = Contact {
-            facets,
-            reach,
-            r: if reach > 0.0 { r } else { 0.0 },
-            origin: [0.0; 2],
-            cell: [1.0; 2],
-            side: 0,
-            cells: Vec::new(),
-        };
+        let reach = if r.is_finite() && pad.is_finite() && r > 0.0 { r + pad.max(0.0) } else { 0.0 };
+        let mut index = Contact { facets, reach, r: if reach > 0.0 { r } else { 0.0 }, origin: [0.0; 2], cell: [1.0; 2], side: 0, cells: Vec::new() };
         let boxes: Vec<Option<[f64; 4]>> = facets.iter().map(span).collect();
-        let (lo, hi) = boxes.iter().flatten().fold(
-            ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
-            |(l, h), b| {
-                (
-                    [l[0].min(b[0]), l[1].min(b[2])],
-                    [h[0].max(b[1]), h[1].max(b[3])],
-                )
-            },
-        );
+        let (lo, hi) = boxes.iter().flatten().fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |(l, h), b| {
+            ([l[0].min(b[0]), l[1].min(b[2])], [h[0].max(b[1]), h[1].max(b[3])])
+        });
         if !(reach > 0.0 && lo[0] <= hi[0] && lo[1] <= hi[1]) || facets.len() > u32::MAX as usize {
             return index;
         }
@@ -77,11 +59,7 @@ impl<'a> Contact<'a> {
             // at most two cells along each side.
             index.cell = [0, 1].map(|k| ((hi[k] - lo[k]) / side as f64).max(2.0 * reach));
             index.side = side;
-            let refs: usize = boxes
-                .iter()
-                .flatten()
-                .map(|b| index.cells_of(b).map_or(0, |(i, j)| i.count() * j.count()))
-                .sum();
+            let refs: usize = boxes.iter().flatten().map(|b| index.cells_of(b).map_or(0, |(i, j)| i.count() * j.count())).sum();
             if refs <= MAX_REFS || side == 1 {
                 break;
             }
@@ -89,9 +67,7 @@ impl<'a> Contact<'a> {
         }
         index.cells = vec![Vec::new(); index.side * index.side];
         for (n, b) in boxes.iter().enumerate() {
-            let Some((is, js)) = b.as_ref().and_then(|b| index.cells_of(b)) else {
-                continue;
-            };
+            let Some((is, js)) = b.as_ref().and_then(|b| index.cells_of(b)) else { continue };
             for i in is {
                 for j in js.clone() {
                     if let Some(cell) = index.cells.get_mut(i * index.side + j) {
@@ -112,29 +88,15 @@ impl<'a> Contact<'a> {
     /// fallback changes at most once along a chord.
     pub(super) fn step(&self) -> f64 {
         let s = (self.reach * self.reach - self.r * self.r).max(0.0).sqrt();
-        if self.side > 0 && s.is_finite() && s > 0.0 {
-            s
-        } else {
-            f64::INFINITY
-        }
+        if self.side > 0 && s.is_finite() && s > 0.0 { s } else { f64::INFINITY }
     }
 
     /// The cell ranges the box `[x0, x1, y0, y1]` reaches.
-    fn cells_of(
-        &self,
-        b: &[f64; 4],
-    ) -> Option<(
-        std::ops::RangeInclusive<usize>,
-        std::ops::RangeInclusive<usize>,
-    )> {
+    fn cells_of(&self, b: &[f64; 4]) -> Option<(std::ops::RangeInclusive<usize>, std::ops::RangeInclusive<usize>)> {
         if self.side == 0 {
             return None;
         }
-        let at = |v: f64, k: usize| {
-            ((v - self.origin[k]) / self.cell[k])
-                .floor()
-                .clamp(0.0, (self.side - 1) as f64) as usize
-        };
+        let at = |v: f64, k: usize| ((v - self.origin[k]) / self.cell[k]).floor().clamp(0.0, (self.side - 1) as f64) as usize;
         Some((at(b[0], 0)..=at(b[1], 0), at(b[2], 1)..=at(b[3], 1)))
     }
 
@@ -153,16 +115,13 @@ impl<'a> Contact<'a> {
         for i in is {
             for j in js.clone() {
                 for n in self.cells.get(i * self.side + j).into_iter().flatten() {
-                    let Some(t) = self.facets.get(*n as usize) else {
-                        continue;
-                    };
+                    let Some(t) = self.facets.get(*n as usize) else { continue };
                     let q = closest_pt_tri(c, &[t.a, t.b, t.c]);
                     let d2 = (q - c).dot(q - c);
                     if !(d2.is_finite() && d2 <= d * d) {
                         continue;
                     }
-                    let nearer =
-                        best.is_none_or(|(b2, z)| d2 < b2 - 1e-9 || (d2 <= b2 + 1e-9 && q.z > z));
+                    let nearer = best.is_none_or(|(b2, z)| d2 < b2 - 1e-9 || (d2 <= b2 + 1e-9 && q.z > z));
                     if nearer {
                         best = Some((best.map_or(d2, |(b2, _)| b2.min(d2)), q.z));
                     }
@@ -180,30 +139,20 @@ impl<'a> Contact<'a> {
     /// short wall. A ball wholly over `lim` and an empty index are
     /// clear; a centre that is not a number is not.
     pub(super) fn clear(&self, p: Point3, q: Point3, lim: f64) -> bool {
-        if ![p.x, p.y, p.z, q.x, q.y, q.z, lim]
-            .iter()
-            .all(|v| v.is_finite())
-        {
+        if ![p.x, p.y, p.z, q.x, q.y, q.z, lim].iter().all(|v| v.is_finite()) {
             return false;
         }
         if p.z.min(q.z) - self.r >= lim {
             return true;
         }
         let d = self.r + SLACK;
-        let Some((is, js)) = self.cells_of(&[
-            p.x.min(q.x) - d,
-            p.x.max(q.x) + d,
-            p.y.min(q.y) - d,
-            p.y.max(q.y) + d,
-        ]) else {
+        let Some((is, js)) = self.cells_of(&[p.x.min(q.x) - d, p.x.max(q.x) + d, p.y.min(q.y) - d, p.y.max(q.y) + d]) else {
             return true;
         };
         for i in is {
             for j in js.clone() {
                 for n in self.cells.get(i * self.side + j).into_iter().flatten() {
-                    let Some(t) = self.facets.get(*n as usize) else {
-                        continue;
-                    };
+                    let Some(t) = self.facets.get(*n as usize) else { continue };
                     if under(t, lim).iter().any(|u| seg_tri(p, q, u) <= d) {
                         return false;
                     }
@@ -231,38 +180,20 @@ fn under(t: &Triangle, lim: f64) -> Vec<Triangle> {
         }
         if iu != iv {
             let s = (lim - u.z) / (v.z - u.z);
-            poly.push(Point3::new(
-                u.x + (v.x - u.x) * s,
-                u.y + (v.y - u.y) * s,
-                lim,
-            ));
+            poly.push(Point3::new(u.x + (v.x - u.x) * s, u.y + (v.y - u.y) * s, lim));
         }
     }
-    (1..poly.len().saturating_sub(1))
-        .filter_map(|k| {
-            Some(Triangle::new(
-                *poly.first()?,
-                *poly.get(k)?,
-                *poly.get(k + 1)?,
-            ))
-        })
-        .collect()
+    (1..poly.len().saturating_sub(1)).filter_map(|k| Some(Triangle::new(*poly.first()?, *poly.get(k)?, *poly.get(k + 1)?))).collect()
 }
 
 /// The x and y extent of a facet, `[x0, x1, y0, y1]`; None for a facet
 /// with a corner that is not finite.
 fn span(t: &Triangle) -> Option<[f64; 4]> {
     let ps = [t.a, t.b, t.c];
-    if !ps
-        .iter()
-        .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
-    {
+    if !ps.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
         return None;
     }
     let (x, y) = (ps.map(|p| p.x), ps.map(|p| p.y));
-    let (lo, hi) = (
-        |v: [f64; 3]| v[0].min(v[1]).min(v[2]),
-        |v: [f64; 3]| v[0].max(v[1]).max(v[2]),
-    );
+    let (lo, hi) = (|v: [f64; 3]| v[0].min(v[1]).min(v[2]), |v: [f64; 3]| v[0].max(v[1]).max(v[2]));
     Some([lo(x), hi(x), lo(y), hi(y)])
 }

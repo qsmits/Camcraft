@@ -27,7 +27,7 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
 use super::ring::{dist, pt_poly, pt_ring};
-use super::{COVER_TOL, PATH_TOL, WireParams};
+use super::{WireParams, COVER_TOL, PATH_TOL};
 
 /// The most samples either law reads along the profile or the path.
 const MAX_SAMPLES: f64 = 40_000.0;
@@ -47,9 +47,7 @@ fn segs(n: usize, closed: bool) -> impl Iterator<Item = (usize, usize)> {
 }
 
 fn perimeter(pts: &[Point2], closed: bool) -> f64 {
-    segs(pts.len(), closed)
-        .map(|(i, j)| dist(pts[i], pts[j]))
-        .sum()
+    segs(pts.len(), closed).map(|(i, j)| dist(pts[i], pts[j])).sum()
 }
 
 /// Distance from `q` to `pts`, a ring or an open run.
@@ -82,11 +80,7 @@ impl UncutRest {
 /// the kerf offset of the wire-centre `path_ring` - or, when `p` states
 /// sharp inside corners (#3207), within twice it. The worst rest past
 /// [`COVER_TOL`] that the option let pass is returned.
-pub(super) fn cover(
-    given: &[Point2],
-    path_ring: &[Point2],
-    p: &WireParams,
-) -> Result<Option<UncutRest>, GenError> {
+pub(super) fn cover(given: &[Point2], path_ring: &[Point2], p: &WireParams) -> Result<Option<UncutRest>, GenError> {
     cover_run(given, true, path_ring, true, p)
 }
 
@@ -110,9 +104,7 @@ pub(super) fn sharp_note(r: UncutRest, k: f64) -> String {
         "{} - an inside corner keeps the wire's own radius {k:.4} mm (wire radius + spark gap), and a notch or slot narrower than {:.4} mm stays uncut; worst uncut rest {:.4} mm near X{:.3} Y{:.3}",
         super::SHARP_NOTE,
         2.0 * k,
-        r.depth,
-        r.at.x,
-        r.at.y
+        r.depth, r.at.x, r.at.y
     )
 }
 
@@ -137,15 +129,7 @@ pub(super) fn cover_run(
     path_closed: bool,
     p: &WireParams,
 ) -> Result<Option<UncutRest>, GenError> {
-    cover_run_with(
-        given,
-        given_closed,
-        path,
-        path_closed,
-        p,
-        sharp_reach(p),
-        p.sharp_corners,
-    )
+    cover_run_with(given, given_closed, path, path_closed, p, sharp_reach(p), p.sharp_corners)
 }
 
 fn cover_run_with(
@@ -189,22 +173,13 @@ fn cover_run_with(
     if let Some((d, q)) = worst_over {
         return Err(uncovered(q, d, p, heal_tolerance, sharp));
     }
-    Ok(worst_healed.map(|(d, q)| UncutRest {
-        depth: d - k,
-        at: Point3::new(q.x, q.y, p.plane_z),
-    }))
+    Ok(worst_healed.map(|(d, q)| UncutRest { depth: d - k, at: Point3::new(q.x, q.y, p.plane_z) }))
 }
 
 /// The cover law's refusal: profile point `q` stands `d` from the wire
 /// path, past the reach `heal_tolerance` (or the stated sharp corners)
 /// allows.
-pub(super) fn uncovered(
-    q: Point2,
-    d: f64,
-    p: &WireParams,
-    heal_tolerance: f64,
-    sharp: bool,
-) -> GenError {
+pub(super) fn uncovered(q: Point2, d: f64, p: &WireParams, heal_tolerance: f64, sharp: bool) -> GenError {
     let k = p.kerf_offset();
     let rest = d - k;
     let msg = if sharp {
@@ -241,18 +216,9 @@ pub(super) fn uncovered(
 /// The certificate: no move of `path` brings the wire's centre nearer
 /// the profile `given` (a ring, or an open run when `!given_closed`,
 /// #1109) than the kerf offset `k`.
-pub(super) fn kerf(
-    path: &Toolpath,
-    given: &[Point2],
-    given_closed: bool,
-    k: f64,
-    z: f64,
-) -> Result<(), GenError> {
-    let moves: Vec<(Point2, Point2)> = path
-        .moves
-        .iter()
-        .map(|m| (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y)))
-        .collect();
+pub(super) fn kerf(path: &Toolpath, given: &[Point2], given_closed: bool, k: f64, z: f64) -> Result<(), GenError> {
+    let moves: Vec<(Point2, Point2)> =
+        path.moves.iter().map(|m| (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y))).collect();
     kerf_segments(&moves, given, given_closed, k, z)
 }
 
@@ -270,24 +236,14 @@ pub(super) fn kerf_ring_with_start(
     };
     let mut moves = Vec::with_capacity(pts.len() + 2);
     let mut prev = start;
-    for q in pts
-        .into_iter()
-        .chain(std::iter::once(first))
-        .chain(std::iter::once(start))
-    {
+    for q in pts.into_iter().chain(std::iter::once(first)).chain(std::iter::once(start)) {
         moves.push((prev, q));
         prev = q;
     }
     kerf_segments(&moves, given, true, k, z)
 }
 
-fn kerf_segments(
-    moves: &[(Point2, Point2)],
-    given: &[Point2],
-    given_closed: bool,
-    k: f64,
-    z: f64,
-) -> Result<(), GenError> {
+fn kerf_segments(moves: &[(Point2, Point2)], given: &[Point2], given_closed: bool, k: f64, z: f64) -> Result<(), GenError> {
     let total: f64 = moves.iter().map(|(a, b)| dist(*a, *b)).sum();
     let step = step_for(k, total);
     let floor = k - PATH_TOL;

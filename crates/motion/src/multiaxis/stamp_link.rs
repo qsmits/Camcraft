@@ -51,7 +51,7 @@ use crate::machining2d::GenError;
 
 use super::stamp_flank::{column_proved, nearest_capped, unit_axis};
 
-use super::retip::{UP, along};
+use super::retip::{along, UP};
 
 /// The widest turn two consecutive cutting moves may state between
 /// them, degrees; past it the hand-off is linked through air.
@@ -99,10 +99,7 @@ pub(super) fn ruled_sign(a: Point3, held: [f64; 3], last_lean: Option<[f64; 3]>)
 
 /// Degrees between two unit poses.
 pub(super) fn turn_deg(p: [f64; 3], q: [f64; 3]) -> f64 {
-    (p[0] * q[0] + p[1] * q[1] + p[2] * q[2])
-        .clamp(-1.0, 1.0)
-        .acos()
-        .to_degrees()
+    (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]).clamp(-1.0, 1.0).acos().to_degrees()
 }
 
 /// The link law over a stamped path: every cutting move whose pose
@@ -197,9 +194,7 @@ pub fn link_swings(
     let mut linked = Toolpath::new(out);
     path.copy_notes_to(&mut linked);
     if !linked.all_finite() {
-        return Err(GenError::Invalid(
-            "the swarf link law left the finite horizon".into(),
-        ));
+        return Err(GenError::Invalid("the swarf link law left the finite horizon".into()));
     }
     Ok((linked, links))
 }
@@ -208,11 +203,7 @@ pub fn link_swings(
 /// nearest surface point (the stamp's own read), and the distance to
 /// it. A centre with no surface to read (no facets, or ON a facet)
 /// takes world up, the only direction left that is away from nothing.
-pub(super) fn contact_normal(
-    c: Point3,
-    facets: &[Triangle],
-    boxes: &[[f64; 6]],
-) -> ([f64; 3], f64) {
+pub(super) fn contact_normal(c: Point3, facets: &[Triangle], boxes: &[[f64; 6]]) -> ([f64; 3], f64) {
     let mut best: Option<(f64, Point3)> = None;
     for (f, bx) in facets.iter().zip(boxes) {
         if best.is_some_and(|(bd, _)| box_gap(c, bx) > bd) {
@@ -264,11 +255,7 @@ fn retract_length(
         let k = ((len / step).ceil() as usize).clamp(1, 4096);
         (0..=k).all(|j| {
             let t = j as f64 / k as f64;
-            let s = Point3::new(
-                a.x + (b.x - a.x) * t,
-                a.y + (b.y - a.y) * t,
-                a.z + (b.z - a.z) * t,
-            );
+            let s = Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
             nearest_within(s, facets, boxes, min) >= min
         })
     };
@@ -340,9 +327,7 @@ pub(super) fn flank_clear(
     }
     // #6021: every point of the column, not only its samples (a facet
     // between two clear half-radius samples can stand deeper than tol).
-    column_proved(c, a, min, exit, |s, cap| {
-        nearest_capped(s, facets, boxes, cap)
-    })
+    column_proved(c, a, min, exit, |s, cap| nearest_capped(s, facets, boxes, cap))
 }
 
 /// The distance from `s` to the nearest facet, or `min` when no

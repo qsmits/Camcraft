@@ -10,27 +10,18 @@ use crate::operation::OpParams;
 use crate::schema::Operation;
 
 fn synced(tool_name: &str) -> CommandError {
-    CommandError::Invalid(format!(
-        "{} '{tool_name}'",
-        crate::posting::SYNCED_FEED_REFUSAL
-    ))
+    CommandError::Invalid(format!("{} '{tool_name}'", crate::posting::SYNCED_FEED_REFUSAL))
 }
 
 /// An edit that keeps the override of `prev` and gives it `params` (a new
 /// cycle, a new kind): refused when the feed of `params` is tied to the
 /// tool's spindle speed, so no command leaves a tapping operation with an
 /// override.
-pub(super) fn kept_override_gate(
-    world: &World,
-    prev: &Operation,
-    params: &OpParams,
-) -> Result<(), CommandError> {
+pub(super) fn kept_override_gate(world: &World, prev: &Operation, params: &OpParams) -> Result<(), CommandError> {
     if prev.spindle_rpm.is_none() {
         return Ok(());
     }
-    let kind = model::find_by_name(world, &prev.tool)
-        .and_then(|e| model::tool_of(world, &e))
-        .map(|t| t.kind);
+    let kind = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e)).map(|t| t.kind);
     if crate::posting::feed_depends_on_spindle(params, kind) {
         return Err(CommandError::Invalid(format!(
             "{} '{}'; clear the operation's spindle speed first",
@@ -62,14 +53,9 @@ pub(super) fn validate_spindle_rpm(
             params.kind()
         )));
     }
-    let Some(tool) = model::find_by_name(world, tool_name).and_then(|e| model::tool_of(world, &e))
-    else {
+    let Some(tool) = model::find_by_name(world, tool_name).and_then(|e| model::tool_of(world, &e)) else {
         // A tool that is not known: a stated tapping cycle is refused still.
-        return if crate::posting::feed_depends_on_spindle(params, None) {
-            Err(synced(tool_name))
-        } else {
-            Ok(())
-        };
+        return if crate::posting::feed_depends_on_spindle(params, None) { Err(synced(tool_name)) } else { Ok(()) };
     };
     if !crate::posting::spins_spindle(tool.kind) {
         return Err(CommandError::Invalid(format!(

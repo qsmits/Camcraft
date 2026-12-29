@@ -1,4 +1,5 @@
 //! Provenance: Autodesk DXF SECTION, HEADER, CLASSES, THUMBNAILIMAGE, ACDSDATA, TABLES and ENTITIES structure.
+use crate::drawing::Units;
 use super::blocks::Blocks;
 use super::curves::{EVALUATION_BUDGET, ellipse, spline};
 use super::dictionaries;
@@ -7,7 +8,6 @@ use super::insert::{self, Definitions};
 use super::pairs::{Pairs, Record, integer};
 use super::polyline::{legacy, lightweight};
 use super::types::{DxfError, State, error};
-use crate::drawing::Units;
 use crate::drawing::{Drawing, ImportLimits, Layer, TextAnnotation};
 use crate::geo2d::Point2;
 use std::collections::BTreeSet;
@@ -75,9 +75,7 @@ pub fn parse_with_limits(bytes: &[u8], limits: ImportLimits) -> Result<Drawing, 
                     match name {
                         "ENTITIES" => entity_list(&mut input, &mut state, Some("ENDSEC"))?,
                         "TABLES" => tables(&mut input, &mut state, &mut blocks)?,
-                        "BLOCKS" => {
-                            blocks.read(&mut input, &mut definitions, limits.max_entities)?
-                        }
+                        "BLOCKS" => blocks.read(&mut input, &mut definitions, limits.max_entities)?,
                         "OBJECTS" => dictionaries::read(&mut input, limits.max_entities)?,
                         _ => return Err(error(name, "unsupported SECTION")),
                     }

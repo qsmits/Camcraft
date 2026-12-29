@@ -18,20 +18,14 @@ use super::*;
 fn points_of(p: &OpParams) -> (Option<Point2>, Option<Point2>) {
     let picks = p.path_picks();
     (
-        picks
-            .first(camcraft_app::path_picks::PickRole::Start)
-            .map(|k| k.xy),
-        picks
-            .first(camcraft_app::path_picks::PickRole::Exit)
-            .map(|k| k.xy),
+        picks.first(camcraft_app::path_picks::PickRole::Start).map(|k| k.xy),
+        picks.first(camcraft_app::path_picks::PickRole::Exit).map(|k| k.xy),
     )
 }
 
 fn live_points(st: &State) -> (Option<Point2>, Option<Point2>) {
     let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
-    model::operation_of(&st.world, &op)
-        .map(|o| points_of(&o.params))
-        .unwrap_or((None, None))
+    model::operation_of(&st.world, &op).map(|o| points_of(&o.params)).unwrap_or((None, None))
 }
 
 fn first_cut_point(st: &State) -> [f64; 2] {
@@ -65,10 +59,7 @@ fn visible_side_wall(sh: &ShellUi) -> (egui::Pos2, [f64; 3]) {
             continue;
         }
         if let Some(uv) = interact::project_uv(&mvp, pt)
-            && uv[0] > 0.05
-            && uv[0] < 0.95
-            && uv[1] > 0.05
-            && uv[1] < 0.95
+            && uv[0] > 0.05 && uv[0] < 0.95 && uv[1] > 0.05 && uv[1] < 0.95
         {
             return (egui::pos2(x0 + uv[0] * w, y0 + uv[1] * hgt), pt);
         }
@@ -78,10 +69,7 @@ fn visible_side_wall(sh: &ShellUi) -> (egui::Pos2, [f64; 3]) {
 
 fn open_contour_leads() -> Harness<'static, ShellUi> {
     let mut harness = shell_harness();
-    crate::actions::target(
-        &mut harness.state_mut().state,
-        UiTarget::Operation("Contour1".into()),
-    );
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Contour1".into()));
     harness.state_mut().state.op_tab = super::super::op_tabs::SEC_LEADS;
     harness.run_steps(2);
     harness
@@ -102,16 +90,12 @@ fn picking_a_start_point_on_a_wall_regenerates_the_contour_and_undoes() {
 
     press(&mut harness, "Pick start");
     assert!(
-        harness
-            .query_by_label_contains("Picking start point -")
-            .is_some(),
+        harness.query_by_label_contains("Picking start point -").is_some(),
         "pick mode banner states what clicks do"
     );
 
     click_viewport(&mut harness, px);
-    let draft = points_of(&harness.state().state.op_ui.params)
-        .0
-        .expect("viewport click populated draft start_point");
+    let draft = points_of(&harness.state().state.op_ui.params).0.expect("viewport click populated draft start_point");
     assert!(
         (draft.x - wall[0]).abs() < 0.5 && (draft.y - wall[1]).abs() < 0.5,
         "picked ({:.3}, {:.3}) should match wall ({:.3}, {:.3})",
@@ -120,83 +104,35 @@ fn picking_a_start_point_on_a_wall_regenerates_the_contour_and_undoes() {
         wall[0],
         wall[1]
     );
-    assert_eq!(
-        live_points(&harness.state().state).0,
-        None,
-        "viewport click edits draft only before Apply/Generate"
-    );
-    assert!(
-        harness.query_by_label("Start X").is_some() && harness.query_by_label("Start Y").is_some()
-    );
+    assert_eq!(live_points(&harness.state().state).0, None, "viewport click edits draft only before Apply/Generate");
+    assert!(harness.query_by_label("Start X").is_some() && harness.query_by_label("Start Y").is_some());
 
     harness.get_by_label("Generate").click();
     harness.run();
     harness.state_mut().state.drain_actions();
     harness.run();
 
+    assert_eq!(live_points(&harness.state().state).0, Some(draft), "Generate committed the picked start point");
     assert_eq!(
-        live_points(&harness.state().state).0,
-        Some(draft),
-        "Generate committed the picked start point"
-    );
-    assert_eq!(
-        harness
-            .get_by_label("Pick start")
-            .accesskit_node()
-            .toggled(),
+        harness.get_by_label("Pick start").accesskit_node().toggled(),
         Some(Toggled::False),
         "Generate disarms the viewport pick"
     );
     let new_cut = first_cut_point(&harness.state().state);
-    assert_ne!(
-        new_cut, initial_cut,
-        "regenerated path enters at the picked wall instead of the automatic start"
-    );
+    assert_ne!(new_cut, initial_cut, "regenerated path enters at the picked wall instead of the automatic start");
 
     // Two undo steps: GenerateOperation, then EditOperationParams.
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Undo);
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Undo);
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run_steps(2);
-    assert_eq!(
-        live_points(&harness.state().state).0,
-        None,
-        "undo clears the picked start point"
-    );
-    assert_eq!(
-        first_cut_point(&harness.state().state),
-        initial_cut,
-        "undo restores the previous path"
-    );
+    assert_eq!(live_points(&harness.state().state).0, None, "undo clears the picked start point");
+    assert_eq!(first_cut_point(&harness.state().state), initial_cut, "undo restores the previous path");
 
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Redo);
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Redo);
+    harness.state_mut().state.pending.push_back(CommandKind::Redo);
+    harness.state_mut().state.pending.push_back(CommandKind::Redo);
     harness.run_steps(2);
-    assert_eq!(
-        live_points(&harness.state().state).0,
-        Some(draft),
-        "redo restores the picked start point"
-    );
-    assert_eq!(
-        first_cut_point(&harness.state().state),
-        new_cut,
-        "redo restores the regenerated path"
-    );
+    assert_eq!(live_points(&harness.state().state).0, Some(draft), "redo restores the picked start point");
+    assert_eq!(first_cut_point(&harness.state().state), new_cut, "redo restores the regenerated path");
 }
 
 #[test]
@@ -207,9 +143,7 @@ fn picking_an_exit_point_on_a_wall_applies_and_clear_restores_automatic_exit() {
     press(&mut harness, "Pick exit");
     click_viewport(&mut harness, px);
 
-    let draft = points_of(&harness.state().state.op_ui.params)
-        .1
-        .expect("viewport click populated draft exit_point");
+    let draft = points_of(&harness.state().state.op_ui.params).1.expect("viewport click populated draft exit_point");
     assert!((draft.x - wall[0]).abs() < 0.5 && (draft.y - wall[1]).abs() < 0.5);
 
     harness.get_by_label("Apply").click();
@@ -232,37 +166,19 @@ fn leaving_the_lead_tab_disarms_the_viewport_pick() {
     let mut harness = open_contour_leads();
     let (px, _) = visible_side_wall(harness.state());
     press(&mut harness, "Pick start");
-    assert!(
-        harness
-            .query_by_label_contains("Picking start point -")
-            .is_some(),
-        "armed before switching tab"
-    );
+    assert!(harness.query_by_label_contains("Picking start point -").is_some(), "armed before switching tab");
     let st = &mut harness.state_mut().state;
-    st.op_groups
-        .show_only(st.op_ui.params.kind(), super::super::op_tabs::SEC_HEIGHTS); // #5502
+    st.op_groups.show_only(st.op_ui.params.kind(), super::super::op_tabs::SEC_HEIGHTS); // #5502
     st.op_tab = super::super::op_tabs::SEC_HEIGHTS;
     harness.run_steps(2);
 
     click_viewport(&mut harness, px);
-    assert_eq!(
-        points_of(&harness.state().state.op_ui.params).0,
-        None,
-        "leaving the Lead tab disarmed the pick"
-    );
-    assert!(
-        harness.state().state.status.contains("picking is off"),
-        "{}",
-        harness.state().state.status
-    );
+    assert_eq!(points_of(&harness.state().state.op_ui.params).0, None, "leaving the Lead tab disarmed the pick");
+    assert!(harness.state().state.status.contains("picking is off"), "{}", harness.state().state.status);
 
     harness.state_mut().state.op_tab = super::super::op_tabs::SEC_LEADS;
     harness.run_steps(2);
-    assert_eq!(
-        harness.state().state.op_ui.start_exit_pick,
-        None,
-        "returning to Lead tab stays disarmed"
-    );
+    assert_eq!(harness.state().state.op_ui.start_exit_pick, None, "returning to Lead tab stays disarmed");
 }
 
 #[test]
@@ -272,15 +188,9 @@ fn clicking_a_fixture_while_picking_start_point_is_refused_by_name() {
         let st = &mut harness.state_mut().state;
         st.history.execute(
             &st.world,
-            ImportModel::from_mesh(
-                "Clamp",
-                cube(Point3::new(80.0, 10.0, 0.0), Point3::new(100.0, 50.0, 30.0)),
-            ),
+            ImportModel::from_mesh("Clamp", cube(Point3::new(80.0, 10.0, 0.0), Point3::new(100.0, 50.0, 30.0))),
         );
-        st.pending.push_back(CommandKind::TagFixture {
-            name: "Clamp".into(),
-            setup: None,
-        });
+        st.pending.push_back(CommandKind::TagFixture { name: "Clamp".into(), setup: None });
         st.drain_actions();
     }
     harness.run_steps(2);
@@ -292,14 +202,6 @@ fn clicking_a_fixture_while_picking_start_point_is_refused_by_name() {
 
     press(&mut harness, "Pick start");
     click_viewport(&mut harness, px);
-    assert_eq!(
-        points_of(&harness.state().state.op_ui.params).0,
-        None,
-        "a fixture click sets no start point"
-    );
-    assert!(
-        harness.state().state.status.contains("fixture"),
-        "{}",
-        harness.state().state.status
-    );
+    assert_eq!(points_of(&harness.state().state.op_ui.params).0, None, "a fixture click sets no start point");
+    assert!(harness.state().state.status.contains("fixture"), "{}", harness.state().state.status);
 }

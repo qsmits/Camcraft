@@ -60,9 +60,7 @@ impl Region {
     /// [`MEDIAL_MAX_SAMPLES`] samples.
     pub fn medial_axis(&self, tol: f64, min_angle: f64) -> Result<MedialAxis, GeoError> {
         if !(tol.is_finite() && tol > 0.0 && min_angle.is_finite() && min_angle > 0.0) {
-            return Err(GeoError::Invalid(
-                "medial axis: the tolerance and the angle must be positive and finite".into(),
-            ));
+            return Err(GeoError::Invalid("medial axis: the tolerance and the angle must be positive and finite".into()));
         }
         if self.is_empty() {
             return Err(GeoError::Invalid("medial axis: the region is empty".into()));
@@ -72,10 +70,7 @@ impl Region {
         let tris = triangulate(&pts)?;
         let graph = voronoi(self, &pts, &tris, min_angle, h)?;
         let (edges, spurs) = prune(graph.edges, &graph.nodes, 4.0 * h);
-        let curves = branches(&graph.nodes, &edges)
-            .into_iter()
-            .map(|(ids, closed)| curve(&graph.nodes, &ids, closed, 0.5 * tol))
-            .collect();
+        let curves = branches(&graph.nodes, &edges).into_iter().map(|(ids, closed)| curve(&graph.nodes, &ids, closed, 0.5 * tol)).collect();
         Ok(MedialAxis { curves, spurs })
     }
 }
@@ -91,9 +86,7 @@ fn samples(r: &Region, h: f64) -> Result<Vec<Point2>, GeoError> {
             let len = (b.x - a.x).hypot(b.y - a.y);
             let n = (len / h).ceil();
             if !n.is_finite() || out.len() as f64 + n > MEDIAL_MAX_SAMPLES as f64 {
-                return Err(GeoError::Invalid(format!(
-                    "medial axis: more than {MEDIAL_MAX_SAMPLES} boundary samples"
-                )));
+                return Err(GeoError::Invalid(format!("medial axis: more than {MEDIAL_MAX_SAMPLES} boundary samples")));
             }
             let n = (n as usize).max(1);
             out.extend((0..n).map(|k| {
@@ -150,23 +143,12 @@ fn find(uf: &mut [usize], mut i: usize) -> usize {
 /// triangles have their centres inside the region, kept when the two
 /// boundary points subtend `min_angle` or more at an end. Centres closer
 /// than a thousandth of `h` are one node (four points on one circle).
-fn voronoi(
-    r: &Region,
-    pts: &[Point2],
-    tris: &[[usize; 3]],
-    min_angle: f64,
-    h: f64,
-) -> Result<Graph, GeoError> {
+fn voronoi(r: &Region, pts: &[Point2], tris: &[[usize; 3]], min_angle: f64, h: f64) -> Result<Graph, GeoError> {
     let centres: Vec<Option<Node>> = tris
         .iter()
         .map(|t| {
             let (a, b, c) = (pts[t[0]], pts[t[1]], pts[t[2]]);
-            circumcenter(a, b, c)
-                .filter(|p| r.contains(*p))
-                .map(|p| Node {
-                    at: p,
-                    radius: (p.x - a.x).hypot(p.y - a.y),
-                })
+            circumcenter(a, b, c).filter(|p| r.contains(*p)).map(|p| Node { at: p, radius: (p.x - a.x).hypot(p.y - a.y) })
         })
         .collect();
     let mut shared: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
@@ -176,23 +158,13 @@ fn voronoi(
             shared.entry((a.min(b), a.max(b))).or_default().push(i);
         }
     }
-    let mut pairs: Vec<((usize, usize), (usize, usize))> = shared
-        .into_iter()
-        .filter_map(|(e, ts)| {
-            if let [x, y] = ts[..] {
-                Some((e, (x.min(y), x.max(y))))
-            } else {
-                None
-            }
-        })
-        .collect();
+    let mut pairs: Vec<((usize, usize), (usize, usize))> =
+        shared.into_iter().filter_map(|(e, ts)| if let [x, y] = ts[..] { Some((e, (x.min(y), x.max(y)))) } else { None }).collect();
     pairs.sort_unstable();
     let mut uf: Vec<usize> = (0..tris.len()).collect();
     let mut kept = Vec::new();
     for ((p, q), (t1, t2)) in pairs {
-        let (Some(Some(n1)), Some(Some(n2))) = (centres.get(t1), centres.get(t2)) else {
-            continue;
-        };
+        let (Some(Some(n1)), Some(Some(n2))) = (centres.get(t1), centres.get(t2)) else { continue };
         let chord = (pts[p].x - pts[q].x).hypot(pts[p].y - pts[q].y);
         let angle = |n: &Node| 2.0 * (0.5 * chord / n.radius).clamp(-1.0, 1.0).asin();
         if (n1.at.x - n2.at.x).hypot(n1.at.y - n2.at.y) <= 1e-3 * h {
@@ -217,11 +189,7 @@ fn voronoi(
             if let Some(&i) = id.get(&t) {
                 return Ok(i);
             }
-            let n = centres
-                .get(t)
-                .copied()
-                .flatten()
-                .ok_or_else(|| GeoError::Invalid("medial axis: a node is outside".into()))?;
+            let n = centres.get(t).copied().flatten().ok_or_else(|| GeoError::Invalid("medial axis: a node is outside".into()))?;
             nodes.push(n);
             id.insert(t, nodes.len() - 1);
             Ok(nodes.len() - 1)
@@ -253,28 +221,16 @@ fn degrees(n: usize, edges: &[(usize, usize)]) -> Vec<usize> {
 /// Leaves out each side branch shorter than `spur` that ends in a leaf
 /// and starts at a fork (two rounds); a branch with two leaf ends is never
 /// left out. Returns the kept edges and the count of left-out branches.
-fn prune(
-    mut edges: Vec<(usize, usize)>,
-    nodes: &[Node],
-    spur: f64,
-) -> (Vec<(usize, usize)>, usize) {
+fn prune(mut edges: Vec<(usize, usize)>, nodes: &[Node], spur: f64) -> (Vec<(usize, usize)>, usize) {
     let mut count = 0;
     for _ in 0..2 {
         let deg = degrees(nodes.len(), &edges);
         let mut drop: Vec<(usize, usize)> = Vec::new();
         for (ids, closed) in branches(nodes, &edges) {
-            let (Some(&s), Some(&e)) = (ids.first(), ids.last()) else {
-                continue;
-            };
-            let (ds, de) = (
-                deg.get(s).copied().unwrap_or(0),
-                deg.get(e).copied().unwrap_or(0),
-            );
+            let (Some(&s), Some(&e)) = (ids.first(), ids.last()) else { continue };
+            let (ds, de) = (deg.get(s).copied().unwrap_or(0), deg.get(e).copied().unwrap_or(0));
             let side = !closed && ((ds == 1 && de >= 3) || (de == 1 && ds >= 3));
-            let len: f64 = ids
-                .windows(2)
-                .map(|w| dist(nodes[w[0]].at, nodes[w[1]].at))
-                .sum();
+            let len: f64 = ids.windows(2).map(|w| dist(nodes[w[0]].at, nodes[w[1]].at)).sum();
             if side && len < spur {
                 count += 1;
                 drop.extend(ids.windows(2).map(|w| (w[0].min(w[1]), w[0].max(w[1]))));
@@ -301,12 +257,7 @@ fn branches(nodes: &[Node], edges: &[(usize, usize)]) -> Vec<(Vec<usize>, bool)>
     }
     let key = |i: usize| (nodes[i].at.y, nodes[i].at.x);
     let mut order: Vec<usize> = (0..nodes.len()).collect();
-    order.sort_by(|&a, &b| {
-        key(a)
-            .0
-            .total_cmp(&key(b).0)
-            .then(key(a).1.total_cmp(&key(b).1))
-    });
+    order.sort_by(|&a, &b| key(a).0.total_cmp(&key(b).0).then(key(a).1.total_cmp(&key(b).1)));
     let mut used = vec![false; edges.len()];
     let mut out = Vec::new();
     let walk = |start: usize, first: (usize, usize), used: &mut Vec<bool>| -> Vec<usize> {
@@ -352,9 +303,7 @@ fn curve(nodes: &[Node], ids: &[usize], closed: bool, eps: f64) -> MedialCurve {
     let all: Vec<Node> = ids.iter().filter_map(|&i| nodes.get(i).copied()).collect();
     let keep = if closed && all.len() > 3 {
         // A loop: split at its first point and the point farthest from it.
-        let far = (1..all.len())
-            .max_by(|&a, &b| dist(all[0].at, all[a].at).total_cmp(&dist(all[0].at, all[b].at)))
-            .unwrap_or(1);
+        let far = (1..all.len()).max_by(|&a, &b| dist(all[0].at, all[a].at).total_cmp(&dist(all[0].at, all[b].at))).unwrap_or(1);
         let mut ring: Vec<Node> = all.clone();
         ring.push(all[0]);
         let mut a = simplify(&ring[..=far], eps);
@@ -366,11 +315,7 @@ fn curve(nodes: &[Node], ids: &[usize], closed: bool, eps: f64) -> MedialCurve {
     } else {
         simplify(&all, eps)
     };
-    MedialCurve {
-        points: keep.iter().map(|n| n.at).collect(),
-        radii: keep.iter().map(|n| n.radius).collect(),
-        closed,
-    }
+    MedialCurve { points: keep.iter().map(|n| n.at).collect(), radii: keep.iter().map(|n| n.radius).collect(), closed }
 }
 
 /// Ramer-Douglas-Peucker: the points of `v` that keep every left-out point
@@ -385,9 +330,7 @@ fn simplify(v: &[Node], eps: f64) -> Vec<Node> {
     let mut stack = vec![(0, v.len() - 1)];
     while let Some((a, b)) = stack.pop() {
         let (pa, pb) = (v[a].at, v[b].at);
-        let far = (a + 1..b)
-            .map(|i| (i, seg(v[i].at, pa, pb)))
-            .max_by(|x, y| x.1.total_cmp(&y.1));
+        let far = (a + 1..b).map(|i| (i, seg(v[i].at, pa, pb))).max_by(|x, y| x.1.total_cmp(&y.1));
         if let Some((i, d)) = far
             && d > eps
         {
@@ -396,21 +339,13 @@ fn simplify(v: &[Node], eps: f64) -> Vec<Node> {
             stack.push((i, b));
         }
     }
-    v.iter()
-        .zip(keep)
-        .filter(|(_, k)| *k)
-        .map(|(n, _)| *n)
-        .collect()
+    v.iter().zip(keep).filter(|(_, k)| *k).map(|(n, _)| *n).collect()
 }
 
 fn seg(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     dist(p, Point2::new(a.x + t * dx, a.y + t * dy))
 }
 

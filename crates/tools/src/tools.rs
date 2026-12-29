@@ -17,13 +17,13 @@
 //! component; the operation layer reads radii and lengths out of it for
 //! generation and the shank-reach law in `verify`.
 
-pub use crate::cutter_hand::CutterHand;
 pub use crate::cutting::{ToolMaterial, WorkMaterial};
+pub use crate::turning_data::TurningData;
+pub use crate::thread_hand::ThreadHand;
+pub use crate::cutter_hand::CutterHand;
+pub use crate::taper::TaperTip;
 pub use crate::form_mill::{FormPreset, FormSpec};
 pub use crate::noncutting::{probe_tool, torch_tool};
-pub use crate::taper::TaperTip;
-pub use crate::thread_hand::ThreadHand;
-pub use crate::turning_data::TurningData;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolKind {
@@ -355,8 +355,7 @@ impl Tool {
     /// kind's default; None for a kind that has none.
     #[must_use]
     pub fn lathe_orientation(&self) -> Option<u8> {
-        self.orientation
-            .or_else(|| crate::orientation::default_for(self.kind))
+        self.orientation.or_else(|| crate::orientation::default_for(self.kind))
     }
 
     /// Finite, positive where it must be, and geometrically consistent:
@@ -584,10 +583,7 @@ pub(crate) fn dome_radius(rad: f64, z: f64) -> f64 {
 /// embedded and read by [`crate::catalog_asset`].
 #[must_use]
 pub fn catalog() -> Vec<(&'static str, Tool)> {
-    crate::catalog_asset::shipped()
-        .iter()
-        .map(|(n, t)| (n.as_str(), t.clone()))
-        .collect()
+    crate::catalog_asset::shipped().iter().map(|(n, t)| (n.as_str(), t.clone())).collect()
 }
 
 #[cfg(test)]
@@ -607,68 +603,18 @@ mod tests {
     #[test]
     fn degenerate_tools_are_refused() {
         let base = catalog().remove(0).1;
-        assert!(
-            !Tool {
-                diameter: 0.0,
-                ..base.clone()
-            }
-            .is_sane()
-        );
-        assert!(
-            !Tool {
-                diameter: f64::NAN,
-                ..base.clone()
-            }
-            .is_sane()
-        );
-        assert!(
-            !Tool {
-                corner_r: base.diameter,
-                ..base.clone()
-            }
-            .is_sane()
-        );
-        assert!(
-            !Tool {
-                flute_len: -1.0,
-                ..base.clone()
-            }
-            .is_sane()
-        );
+        assert!(!Tool { diameter: 0.0, ..base.clone() }.is_sane());
+        assert!(!Tool { diameter: f64::NAN, ..base.clone() }.is_sane());
+        assert!(!Tool { corner_r: base.diameter, ..base.clone() }.is_sane());
+        assert!(!Tool { flute_len: -1.0, ..base.clone() }.is_sane());
         assert!(!Tool { rpm: 0.0, ..base }.is_sane());
         // Kind-conditional: a drill point must self-center, a tap must
         // have a thread to derive its feed from.
-        let drill = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "DR-0400")
-            .unwrap()
-            .1;
-        assert!(
-            !Tool {
-                tip_angle: 200.0,
-                ..drill.clone()
-            }
-            .is_sane()
-        );
-        assert!(
-            !Tool {
-                tip_angle: 45.0,
-                ..drill.clone()
-            }
-            .is_sane()
-        );
-        assert!(
-            !Tool {
-                pitch: -1.0,
-                ..drill
-            }
-            .is_sane()
-        );
-        let tap = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "TAP-M6")
-            .unwrap()
-            .1;
+        let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0400").unwrap().1;
+        assert!(!Tool { tip_angle: 200.0, ..drill.clone() }.is_sane());
+        assert!(!Tool { tip_angle: 45.0, ..drill.clone() }.is_sane());
+        assert!(!Tool { pitch: -1.0, ..drill }.is_sane());
+        let tap = catalog().into_iter().find(|(n, _)| *n == "TAP-M6").unwrap().1;
         assert!(!Tool { pitch: 0.0, ..tap }.is_sane());
     }
 
@@ -680,21 +626,10 @@ mod tests {
         let tool = |name: &str| catalog().into_iter().find(|(n, _)| *n == name).unwrap().1;
         let ball = tool("BN-0600");
         for stale in [0.0, 1.0, ball.diameter * 0.5] {
-            let b = Tool {
-                corner_r: stale,
-                ..ball.clone()
-            };
-            assert_eq!(
-                b.tip_corner_r(),
-                ball.diameter * 0.5,
-                "corner field {stale}"
-            );
+            let b = Tool { corner_r: stale, ..ball.clone() };
+            assert_eq!(b.tip_corner_r(), ball.diameter * 0.5, "corner field {stale}");
         }
-        let bull = Tool {
-            kind: ToolKind::BullNose,
-            corner_r: 1.0,
-            ..ball
-        };
+        let bull = Tool { kind: ToolKind::BullNose, corner_r: 1.0, ..ball };
         assert_eq!(bull.tip_corner_r(), 1.0);
     }
 
@@ -705,8 +640,7 @@ mod tests {
     #[test]
     fn profile_segments_match_the_collision_bands() {
         let near = |p: &[(f64, f64)], z: f64, r: f64| {
-            p.iter()
-                .any(|&(pz, pr)| (pz - z).abs() < 1e-9 && (pr - r).abs() < 1e-9)
+            p.iter().any(|&(pz, pr)| (pz - z).abs() < 1e-9 && (pr - r).abs() < 1e-9)
         };
         for (name, t) in catalog() {
             let g = t.geom();
@@ -716,15 +650,11 @@ mod tests {
             // #1444: a lollipop's neck starts inside its ball; the union
             // draws the neck from where the ball narrows to it.
             let neck_z = match crate::undercut::Undercut::of(&t) {
-                Some(u) if u.head == crate::undercut::Head::Ball => {
-                    u.r + (u.r * u.r - u.neck_r * u.neck_r).sqrt()
-                }
+                Some(u) if u.head == crate::undercut::Head::Ball => u.r + (u.r * u.r - u.neck_r * u.neck_r).sqrt(),
                 _ => g.flute_len,
             };
             assert!(
-                p.iter()
-                    .any(|&(pz, pr)| (pz - neck_z).abs() < 1e-9
-                        && (pr - g.shank_radius).abs() < 1e-6),
+                p.iter().any(|&(pz, pr)| (pz - neck_z).abs() < 1e-9 && (pr - g.shank_radius).abs() < 1e-6),
                 "{name}: the shank band must start where verify says"
             );
             assert!(
@@ -749,10 +679,7 @@ mod tests {
         let base = catalog()[3].1.clone();
         // A zero-length holder contributes nothing: the picture tops out
         // at the shank, exactly as verify skips that band.
-        let no_holder = Tool {
-            holder_len: 0.0,
-            ..base.clone()
-        };
+        let no_holder = Tool { holder_len: 0.0, ..base.clone() };
         let p = no_holder.profile();
         let z_max = p.iter().map(|q| q.0).fold(0.0f64, f64::max);
         assert_eq!(z_max, base.flute_len + base.shank_len);
@@ -771,10 +698,7 @@ mod tests {
         let p = blank.profile();
         assert_eq!(p, vec![(0.0, 0.0)], "an empty tool is one point");
         // A negative typed length clamps to zero rather than pointing down.
-        let neg = Tool {
-            shank_len: -5.0,
-            ..base
-        };
+        let neg = Tool { shank_len: -5.0, ..base };
         assert!(neg.profile().iter().all(|q| q.0 >= 0.0 && q.0.is_finite()));
     }
 
@@ -782,17 +706,10 @@ mod tests {
     fn tip_shapes_read_from_the_kind() {
         // Ball: a dome - center on the axis, widening to full radius at
         // z = d/2, all strictly inside the cutting envelope before that.
-        let ball = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "BN-0600")
-            .unwrap()
-            .1;
+        let ball = catalog().into_iter().find(|(n, _)| *n == "BN-0600").unwrap().1;
         let p = ball.profile();
         let r = ball.diameter * 0.5;
-        assert!(
-            p.iter()
-                .any(|&(z, rad)| (z - r).abs() < 1e-9 && (rad - r).abs() < 1e-9)
-        );
+        assert!(p.iter().any(|&(z, rad)| (z - r).abs() < 1e-9 && (rad - r).abs() < 1e-9));
         assert!(
             p.iter()
                 .all(|&(z, rad)| z >= ball.flute_len - 1e-9 || rad <= r + 1e-9),
@@ -800,80 +717,34 @@ mod tests {
         );
         assert!(p[1].1 < p[2].1, "a dome opens widening, not narrowing");
         // Bull: flat center, a rounded corner, full radius by z = corner_r.
-        let bull = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "BB-1000-R1")
-            .unwrap()
-            .1;
+        let bull = catalog().into_iter().find(|(n, _)| *n == "BB-1000-R1").unwrap().1;
         let p = bull.profile();
         let (r, cr) = (bull.diameter * 0.5, bull.corner_r);
         assert_eq!(p[1], (0.0, r - cr), "flat runs from the axis to the corner");
-        assert!(
-            p.iter()
-                .any(|&(z, rad)| (z - cr).abs() < 1e-9 && (rad - r).abs() < 1e-9)
-        );
+        assert!(p.iter().any(|&(z, rad)| (z - cr).abs() < 1e-9 && (rad - r).abs() < 1e-9));
         // End mill: nothing between the tip and the wall.
-        let em = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-0600-4FL")
-            .unwrap()
-            .1;
+        let em = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").unwrap().1;
         let p = em.profile();
         assert_eq!(&p[..2], &[(0.0, 0.0), (0.0, em.diameter * 0.5)]);
         // Drill: a cone from the axis, meeting full radius at the
         // handbook height r / tan(tip/2), then the straight land.
-        let dr = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "DR-0400")
-            .unwrap()
-            .1;
+        let dr = catalog().into_iter().find(|(n, _)| *n == "DR-0400").unwrap().1;
         let p = dr.profile();
-        let (r, zr) = (
-            dr.diameter * 0.5,
-            dr.diameter * 0.5 / (118.0_f64.to_radians() * 0.5).tan(),
-        );
-        assert!(
-            p[1].0 > 0.0 && p[1].1 > 0.0,
-            "a drill opens from a point, not a flat rim"
-        );
-        assert!(
-            p.iter()
-                .any(|&(z, rad)| (z - zr).abs() < 1e-6 && (rad - r).abs() < 1e-6)
-        );
+        let (r, zr) = (dr.diameter * 0.5, dr.diameter * 0.5 / (118.0_f64.to_radians() * 0.5).tan());
+        assert!(p[1].0 > 0.0 && p[1].1 > 0.0, "a drill opens from a point, not a flat rim");
+        assert!(p.iter().any(|&(z, rad)| (z - zr).abs() < 1e-6 && (rad - r).abs() < 1e-6));
         // Tap: a plain cylinder - pitch is a feed number, never drawn.
-        let tap = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "TAP-M6")
-            .unwrap()
-            .1;
+        let tap = catalog().into_iter().find(|(n, _)| *n == "TAP-M6").unwrap().1;
         let p = tap.profile();
         assert_eq!(&p[..2], &[(0.0, 0.0), (0.0, tap.diameter * 0.5)]);
         // Chamfer mill: the cone the 2D chamfer's congruence door
         // reads - a 90-degree included angle opens at 45 degrees from
         // the axis, meeting the full radius at z = r / tan(45) = r,
         // the handbook picture of the shop's own catalog page.
-        let cm = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "CM-0400-90")
-            .unwrap()
-            .1;
+        let cm = catalog().into_iter().find(|(n, _)| *n == "CM-0400-90").unwrap().1;
         let p = cm.profile();
-        assert!(
-            p[1].0 > 0.0 && p[1].1 > 0.0,
-            "a cone opens from its virtual sharp, not a flat rim"
-        );
-        assert!(
-            p.iter()
-                .any(|&(z, rad)| (z - cm.diameter * 0.5).abs() < 1e-6
-                    && (rad - cm.diameter * 0.5).abs() < 1e-6)
-        );
-        assert!(
-            !Tool {
-                tip_angle: 0.0,
-                ..cm.clone()
-            }
-            .is_sane(),
-            "a zero cone is a cylinder in disguise"
-        );
+        assert!(p[1].0 > 0.0 && p[1].1 > 0.0, "a cone opens from its virtual sharp, not a flat rim");
+        assert!(p.iter().any(|&(z, rad)| (z - cm.diameter * 0.5).abs() < 1e-6 && (rad - cm.diameter * 0.5).abs() < 1e-6));
+        assert!(!Tool { tip_angle: 0.0, ..cm.clone() }.is_sane(), "a zero cone is a cylinder in disguise");
     }
 }

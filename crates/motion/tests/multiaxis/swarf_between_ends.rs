@@ -23,10 +23,10 @@
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::Triangle;
 use camcraft_motion::machining2d::GenError;
-use camcraft_motion::multiaxis::{AxisControl, swarf5d};
+use camcraft_motion::multiaxis::{swarf5d, AxisControl};
 
 use super::ruling::STACK;
-use super::swarf_refused::{BETWEEN, posted_or_refused};
+use super::swarf_refused::{posted_or_refused, BETWEEN};
 use super::swarf_ruled_flank::{mesh_dist, params, twisted_blade};
 
 type V = [f64; 3];
@@ -38,11 +38,7 @@ fn slerp(a: V, b: V, t: f64) -> V {
         return a;
     }
     let (wa, wb) = (((1.0 - t) * th).sin() / th.sin(), (t * th).sin() / th.sin());
-    [
-        wa * a[0] + wb * b[0],
-        wa * a[1] + wb * b[1],
-        wa * a[2] + wb * b[2],
-    ]
+    [wa * a[0] + wb * b[0], wa * a[1] + wb * b[1], wa * a[2] + wb * b[2]]
 }
 
 fn vertical(a: V) -> bool {
@@ -57,17 +53,9 @@ fn column_low(c: V, a: V, floor: f64, facets: &[Triangle]) -> f64 {
     let at = |s: f64| {
         let q = [c[0] + a[0] * s, c[1] + a[1] * s, c[2] + a[2] * s];
         let g = |x: f64, lo: f64, hi: f64| (lo - x).max(0.0).max(x - hi);
-        let (gx, gy, gz) = (
-            g(q[0], -12.5, 12.5),
-            g(q[1], -12.5, 12.5),
-            g(q[2], 10.0, 22.0),
-        );
+        let (gx, gy, gz) = (g(q[0], -12.5, 12.5), g(q[1], -12.5, 12.5), g(q[2], 10.0, 22.0));
         let gap = (gx * gx + gy * gy + gz * gz).sqrt();
-        if gap >= floor + 1.0 {
-            gap
-        } else {
-            mesh_dist(q, facets)
-        }
+        if gap >= floor + 1.0 { gap } else { mesh_dist(q, facets) }
     };
     let mut low = f64::INFINITY;
     for k in 0..=80 {
@@ -117,10 +105,7 @@ fn between_ends(twist: f64, r: f64, tol: f64) -> (Option<String>, usize, f64, St
         if m.kind == MoveKind::Rapid || (vertical(a0) && vertical(a1)) {
             continue;
         }
-        let turn = (a0[0] * a1[0] + a0[1] * a1[1] + a0[2] * a1[2])
-            .clamp(-1.0, 1.0)
-            .acos()
-            .to_degrees();
+        let turn = (a0[0] * a1[0] + a0[1] * a1[1] + a0[2] * a1[2]).clamp(-1.0, 1.0).acos().to_degrees();
         // Interior reads: three at least, one for each 2 deg of turn.
         let n = 4usize.max((turn / 2.0).ceil() as usize + 1);
         for j in 1..n {
@@ -138,14 +123,7 @@ fn between_ends(twist: f64, r: f64, tol: f64) -> (Option<String>, usize, f64, St
                 worst = floor - d;
                 at = format!(
                     "move {i} ({:?}, {:.3} {:.3} {:.3} to {:.3} {:.3} {:.3}, turn {turn:.1} deg, t {t:.2}): {:.4} mm in",
-                    m.kind,
-                    m.from.x,
-                    m.from.y,
-                    m.from.z,
-                    m.to.x,
-                    m.to.y,
-                    m.to.z,
-                    r - d
+                    m.kind, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z, r - d
                 );
             }
         }
@@ -159,32 +137,20 @@ fn check(twist: f64, r: f64, tol: f64) {
         "#6232 reading: twist {twist}, R{r}, tol {tol}: {}; {read} reads between move ends, worst past tol {worst:.4} mm {at}",
         said.as_deref().unwrap_or("posted")
     );
-    assert!(
-        read >= 1000,
-        "only {read} reads between move ends - the path lost its posed cuts"
-    );
+    assert!(read >= 1000, "only {read} reads between move ends - the path lost its posed cuts");
     match said {
         // A posted path: every read between move ends holds the
         // tolerance. The test's own read samples the column every 0.05
         // mm, so it can only miss depth, never invent it; half a micron
         // of slack for float dust.
-        None => assert!(
-            worst <= 5e-4,
-            "twist {twist}, R{r}, tol {tol}: the flank stands past the tolerance between two move ends: {at}"
-        ),
+        None => assert!(worst <= 5e-4, "twist {twist}, R{r}, tol {tol}: the flank stands past the tolerance between two move ends: {at}"),
         // A refused path: the refusal names the swept flank proof, and
         // the path it refused does stand its flank past the tolerance
         // between two move ends (the review probe's 0.3 mm) - the
         // refusal is the truth, not an over-refusal.
         Some(m) => {
-            assert!(
-                m.contains(BETWEEN),
-                "a refusal names the between-ends sweep proof, got: {m}"
-            );
-            assert!(
-                worst > 0.05,
-                "refused, yet the refused path reads only {worst:.4} mm past the tolerance: {m}"
-            );
+            assert!(m.contains(BETWEEN), "a refusal names the between-ends sweep proof, got: {m}");
+            assert!(worst > 0.05, "refused, yet the refused path reads only {worst:.4} mm past the tolerance: {m}");
         }
     }
 }

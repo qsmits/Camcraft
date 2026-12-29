@@ -15,17 +15,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use camcraft_app::commands::{
-    AddQuickOp, CommandError, DxfOptions, EditSketchRecipe, ImportDxf, ImportSvg,
-    MoveChainsToLayer, MoveSketch, RecipePlacement, SplitSketch,
+    AddQuickOp, CommandError, DxfOptions, EditSketchRecipe, ImportDxf, ImportSvg, MoveChainsToLayer,
+    MoveSketch, RecipePlacement, SplitSketch,
 };
 use camcraft_app::geometry::sketch_chains::ChainId;
-use camcraft_app::operation::{
-    Height, HeightReference, OpParams, OpType, free_name, seed_for_tool, seed_params,
-};
+use camcraft_app::operation::{Height, HeightReference, OpParams, OpType, free_name, seed_for_tool, seed_params};
 use camcraft_app::sketch_data::SketchData;
 use camcraft_app::sketch_recipe::SketchRecipe;
-use camcraft_app::units::{MM_PER_INCH, Unit};
 use camcraft_app::{model, sketch};
+use camcraft_app::units::{MM_PER_INCH, Unit};
 use flecs_ecs::prelude::World;
 
 use super::{ErrorScope, State, TextDraft, TypedText};
@@ -44,10 +42,9 @@ impl DxfSource {
     #[must_use]
     pub fn label(&self) -> String {
         match self {
-            DxfSource::Path(p) => p.file_name().map_or_else(
-                || p.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            ),
+            DxfSource::Path(p) => {
+                p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
+            }
             DxfSource::Bytes { name, .. } => name.clone(),
         }
     }
@@ -61,9 +58,7 @@ impl DxfSource {
             DxfSource::Path(p) => p.as_path(),
             DxfSource::Bytes { name, .. } => std::path::Path::new(name),
         };
-        path.extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+        path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("svg"))
     }
 
     /// The drawing format the user sees in a status line: `SVG` or `DXF`.
@@ -131,21 +126,14 @@ impl State {
     }
 
     fn import_dxf_in(&mut self, source: DxfSource, setup: Option<String>, units: Option<Unit>) {
-        let options = DxfOptions {
-            units,
-            ..DxfOptions::default()
-        };
+        let options = DxfOptions { units, ..DxfOptions::default() };
         let (world, at) = (&self.world, setup.as_deref());
         let built = match (&source, source.is_svg()) {
-            (DxfSource::Path(p), false) => {
-                ImportDxf::new(world, at, p, &options).map(PlaceDrawing::Dxf)
-            }
+            (DxfSource::Path(p), false) => ImportDxf::new(world, at, p, &options).map(PlaceDrawing::Dxf),
             (DxfSource::Bytes { name, data }, false) => {
                 ImportDxf::from_bytes(world, at, name, data, &options).map(PlaceDrawing::Dxf)
             }
-            (DxfSource::Path(p), true) => {
-                ImportSvg::new(world, at, p, &options).map(PlaceDrawing::Svg)
-            }
+            (DxfSource::Path(p), true) => ImportSvg::new(world, at, p, &options).map(PlaceDrawing::Svg),
             (DxfSource::Bytes { name, data }, true) => {
                 ImportSvg::from_bytes(world, at, name, data, &options).map(PlaceDrawing::Svg)
             }
@@ -154,14 +142,8 @@ impl State {
         match built {
             Ok(cmd) => {
                 let (name, line) = match &cmd {
-                    PlaceDrawing::Dxf(c) => (
-                        c.name().to_owned(),
-                        summary_line(kind, c.name(), c.setup(), c.data()),
-                    ),
-                    PlaceDrawing::Svg(c) => (
-                        c.name().to_owned(),
-                        summary_line(kind, c.name(), c.setup(), c.data()),
-                    ),
+                    PlaceDrawing::Dxf(c) => (c.name().to_owned(), summary_line(kind, c.name(), c.setup(), c.data())),
+                    PlaceDrawing::Svg(c) => (c.name().to_owned(), summary_line(kind, c.name(), c.setup(), c.data())),
                 };
                 match cmd {
                     PlaceDrawing::Dxf(c) => self.history.execute(&self.world, c),
@@ -171,25 +153,11 @@ impl State {
                 let warning = off_stock_warning(&self.world, self.units(), &name);
                 *self.status = super::locate_ui::with_warning(line, warning);
             }
-            Err(
-                CommandError::DxfUnitsMissing { width, height }
-                | CommandError::SvgUnitsMissing { width, height },
-            ) => {
-                *self.status = format!(
-                    "{}: the drawing states no units - choose Millimeters or Inches",
-                    source.label()
-                );
-                self.dxf_units_prompt = Some(DxfUnitsPrompt {
-                    source,
-                    setup,
-                    width,
-                    height,
-                });
+            Err(CommandError::DxfUnitsMissing { width, height } | CommandError::SvgUnitsMissing { width, height }) => {
+                *self.status = format!("{}: the drawing states no units - choose Millimeters or Inches", source.label());
+                self.dxf_units_prompt = Some(DxfUnitsPrompt { source, setup, width, height });
             }
-            Err(err) => self.refuse(
-                ErrorScope::Setup,
-                format!("{kind} profile not placed: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("{kind} profile not placed: {err}")),
         }
     }
 
@@ -227,10 +195,7 @@ impl State {
     /// `MoveChainsToLayer` (#5049). A refusal shows as its own text.
     pub fn move_chains_to_layer(&mut self, name: &str, chains: &[ChainId], layer: &str) {
         if chains.is_empty() {
-            self.refuse(
-                ErrorScope::Setup,
-                format!("DXF profile chains not moved: no chain of {name} is ticked"),
-            );
+            self.refuse(ErrorScope::Setup, format!("DXF profile chains not moved: no chain of {name} is ticked"));
             return;
         }
         match MoveChainsToLayer::new(&self.world, name, chains, layer) {
@@ -241,10 +206,7 @@ impl State {
                 self.sketch_ui.chain_picks.remove(name);
                 *self.status = format!("moved {count} chain(s) of {name} to layer {layer}");
             }
-            Err(err) => self.refuse(
-                ErrorScope::Setup,
-                format!("DXF profile chains not moved: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("DXF profile chains not moved: {err}")),
         }
     }
 
@@ -265,12 +227,7 @@ impl State {
     }
 
     /// Place a recipe and a Contour on the active stock in one history step.
-    pub(super) fn add_quick_op(
-        &mut self,
-        recipe: Result<SketchRecipe, CommandError>,
-        tool: &str,
-        depth: f64,
-    ) {
+    pub(super) fn add_quick_op(&mut self, recipe: Result<SketchRecipe, CommandError>, tool: &str, depth: f64) {
         let built = recipe.and_then(|recipe| {
             if !depth.is_finite() || depth <= 0.0 {
                 return Err(CommandError::Needs(format!(
@@ -283,27 +240,15 @@ impl State {
             let name = free_name(&self.world, "Contour")
                 .ok_or_else(|| CommandError::Invalid("no free name for Contour".into()))?;
             let mut params = seed_params(OpType::Contour.ordinal());
-            if let Some(tool) =
-                model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e))
-            {
+            if let Some(tool) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) {
                 // #6882: the one seed chain, as the MCP `add_quick_op` applies it.
                 seed_for_tool(&self.world, &mut params, &tool);
             }
-            if let OpParams::Contour {
-                top_z, bottom_z, ..
-            } = &mut params
-            {
+            if let OpParams::Contour { top_z, bottom_z, .. } = &mut params {
                 *top_z = Height::of(HeightReference::TopOfStock, 0.0);
                 *bottom_z = Height::of(HeightReference::TopOfStock, -depth);
             }
-            AddQuickOp::new(
-                &self.world,
-                recipe,
-                &RecipePlacement::default(),
-                &name,
-                tool,
-                params,
-            )
+            AddQuickOp::new(&self.world, recipe, &RecipePlacement::default(), &name, tool, params)
         });
         match built {
             Ok(cmd) => {
@@ -315,11 +260,7 @@ impl State {
         }
     }
 
-    pub(super) fn edit_sketch_recipe(
-        &mut self,
-        name: &str,
-        recipe: Result<SketchRecipe, CommandError>,
-    ) {
+    pub(super) fn edit_sketch_recipe(&mut self, name: &str, recipe: Result<SketchRecipe, CommandError>) {
         match recipe.and_then(|recipe| EditSketchRecipe::new(&self.world, name, recipe)) {
             Ok(cmd) => {
                 self.history.execute(&self.world, cmd);
@@ -337,29 +278,13 @@ impl State {
 #[must_use]
 pub fn summary_line(kind: &str, name: &str, setup: Option<&str>, data: &SketchData) -> String {
     let units = data.units();
-    let unit_note = if units.overridden() {
-        "as chosen"
-    } else {
-        "from the file"
-    };
+    let unit_note = if units.overridden() { "as chosen" } else { "from the file" };
     let chains = data.chains();
     let skipped = data.skipped_total();
-    let kinds: Vec<String> = data
-        .summary()
-        .skipped
-        .iter()
-        .map(|(k, n)| format!("{k} {n}"))
-        .collect();
-    let skipped_text = if kinds.is_empty() {
-        format!("{skipped} skipped")
-    } else {
-        format!("{skipped} skipped ({})", kinds.join(", "))
-    };
-    let rejected = if chains.rejected.is_empty() {
-        String::new()
-    } else {
-        format!(", {} not chained", chains.rejected.len())
-    };
+    let kinds: Vec<String> = data.summary().skipped.iter().map(|(k, n)| format!("{k} {n}")).collect();
+    let skipped_text =
+        if kinds.is_empty() { format!("{skipped} skipped") } else { format!("{skipped} skipped ({})", kinds.join(", ")) };
+    let rejected = if chains.rejected.is_empty() { String::new() } else { format!(", {} not chained", chains.rejected.len()) };
     let layers = data.layers().len();
     format!(
         "placed {kind} profile {name} on the stock of {}: {:?} {unit_note}, {layers} layer{}, {} closed and {} open chains{rejected}, {skipped_text}",

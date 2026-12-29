@@ -17,19 +17,14 @@ use crate::machining2d::GenError;
 use crate::schema::Operation;
 use crate::tools::{Tool, ToolKind, WorkMaterial};
 
-use super::ResolvedHeights;
 use super::types::{OpParams, WaterjetOp};
+use super::ResolvedHeights;
 
 /// The op's parameters as the generation reads them: the stored ones,
 /// except a Waterjet Profile on a nozzle with the recipe option on, whose
 /// cut data comes from the recipe. Any other tool kind passes through to
 /// the waterjet generator's own refusal of it.
-pub(super) fn resolved(
-    world: &World,
-    op: &Operation,
-    tool: &Tool,
-    hs: &ResolvedHeights,
-) -> Result<OpParams, GenError> {
+pub(super) fn resolved(world: &World, op: &Operation, tool: &Tool, hs: &ResolvedHeights) -> Result<OpParams, GenError> {
     match &op.params {
         OpParams::WaterjetProfile(p) if p.use_recipe && tool.kind == ToolKind::Waterjet => {
             let material = crate::stock_material::in_force(world, op.setup.as_deref());
@@ -45,29 +40,13 @@ pub(super) fn resolved(
 /// `None` when the stated numbers are the ones that cut. The sheet's
 /// heights resolve as generation resolves an untilted op.
 #[must_use]
-pub fn in_use(
-    world: &World,
-    setup: Option<&str>,
-    src: &super::SrcRef,
-    params: &OpParams,
-    tool_name: &str,
-    tool: &Tool,
-) -> Option<Result<WaterjetOp, String>> {
-    let OpParams::WaterjetProfile(p) = params else {
-        return None;
-    };
+pub fn in_use(world: &World, setup: Option<&str>, src: &super::SrcRef, params: &OpParams, tool_name: &str, tool: &Tool) -> Option<Result<WaterjetOp, String>> {
+    let OpParams::WaterjetProfile(p) = params else { return None };
     if !(p.use_recipe && tool.kind == ToolKind::Waterjet) {
         return None;
     }
     let read = super::resolve_params(world, setup, Some(src), params).and_then(|hs| {
-        apply(
-            p,
-            tool_name,
-            tool,
-            crate::stock_material::in_force(world, setup),
-            &hs,
-        )
-        .map_err(|e| match e {
+        apply(p, tool_name, tool, crate::stock_material::in_force(world, setup), &hs).map_err(|e| match e {
             GenError::Invalid(why) => why,
             other => other.to_string(),
         })
@@ -76,13 +55,7 @@ pub fn in_use(
 }
 
 /// [`resolved`]'s world-free half: `op` with the recipe's numbers.
-pub(super) fn apply(
-    op: &WaterjetOp,
-    tool_name: &str,
-    tool: &Tool,
-    material: Option<WorkMaterial>,
-    hs: &ResolvedHeights,
-) -> Result<WaterjetOp, GenError> {
+pub(super) fn apply(op: &WaterjetOp, tool_name: &str, tool: &Tool, material: Option<WorkMaterial>, hs: &ResolvedHeights) -> Result<WaterjetOp, GenError> {
     let Some(material) = material else {
         return Err(GenError::Invalid(
             "waterjet profile: 'use the nozzle's recipe' needs a workpiece material - state one on the setup's stock or the document"
@@ -90,9 +63,7 @@ pub(super) fn apply(
         ));
     };
     let (Some(top), Some(bottom)) = (hs.top, hs.bottom) else {
-        return Err(GenError::Invalid(
-            "waterjet profile: the sheet's top and bottom must both resolve".into(),
-        ));
+        return Err(GenError::Invalid("waterjet profile: the sheet's top and bottom must both resolve".into()));
     };
     // Snapped to a millionth of a millimetre only to drop the residue of
     // the subtraction; the recipe lookup itself is exact.
@@ -109,13 +80,7 @@ pub(super) fn apply(
             material.label()
         )));
     };
-    Ok(WaterjetOp {
-        kerf: Some(w.kerf),
-        feed,
-        pierce_time: w.pierce_time,
-        abrasive_delay: w.abrasive_delay,
-        ..op.clone()
-    })
+    Ok(WaterjetOp { kerf: Some(w.kerf), feed, pierce_time: w.pierce_time, abrasive_delay: w.abrasive_delay, ..op.clone() })
 }
 
 /// The recipe rows' share of the stamp: written only for a Waterjet
@@ -137,18 +102,9 @@ pub(super) fn stamp_rows(tool: &Tool, params: &OpParams, h: &mut std::hash::Defa
 
 /// The material's share of the stamp, beside [`stamp_rows`]: the
 /// material in force picks the row.
-pub(super) fn stamp_material(
-    world: &World,
-    setup: Option<&str>,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(super) fn stamp_material(world: &World, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if matches!(params, OpParams::WaterjetProfile(p) if p.use_recipe) {
         h.write(b"waterjet-recipe-material");
-        h.write(
-            crate::stock_material::in_force(world, setup)
-                .map_or("", WorkMaterial::word)
-                .as_bytes(),
-        );
+        h.write(crate::stock_material::in_force(world, setup).map_or("", WorkMaterial::word).as_bytes());
     }
 }

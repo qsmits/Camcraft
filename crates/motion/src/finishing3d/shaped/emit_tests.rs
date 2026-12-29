@@ -6,20 +6,11 @@
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::{Loop, Point2};
 
-use super::tests::{AREA_TOL, FLAT6, near, pocketed};
-use super::{
-    Schedule, ShapedMotion, ShapedWaterline, TRAVEL_MARGIN, emit, plan, shaped_waterline, work_top,
-};
+use super::tests::{near, pocketed, AREA_TOL, FLAT6};
+use super::{emit, plan, shaped_waterline, work_top, Schedule, ShapedMotion, ShapedWaterline, TRAVEL_MARGIN};
 
 fn motion(climb: bool) -> ShapedMotion {
-    ShapedMotion {
-        work_top_z: 10.0,
-        clearance_z: 20.0,
-        rapid_floor_z: 12.0,
-        feed: 800.0,
-        plunge_feed: 300.0,
-        climb,
-    }
+    ShapedMotion { work_top_z: 10.0, clearance_z: 20.0, rapid_floor_z: 12.0, feed: 800.0, plunge_feed: 300.0, climb }
 }
 
 /// The signed area of each closed run of level feeds, in travel order.
@@ -36,9 +27,7 @@ fn cut_areas(path: &Toolpath) -> Vec<f64> {
         }
         open = cut;
     }
-    runs.into_iter()
-        .map(|r| Loop::new(r).unwrap().area())
-        .collect()
+    runs.into_iter().map(|r| Loop::new(r).unwrap().area()).collect()
 }
 
 /// Two levels with two loops each. No rapid goes below z 12, and every
@@ -50,40 +39,15 @@ fn links_are_straight_joined_and_closed() {
     let levels = plan(&pocketed(20.0), &FLAT6, &schedule).unwrap();
     let path = emit(&levels, &motion(true)).unwrap();
     assert!(path.is_chained() && !path.has_arcs() && path.all_finite());
-    assert_eq!(
-        (path.moves[0].kind, path.end().unwrap().z),
-        (MoveKind::Rapid, 20.0)
-    );
-    let plunges: Vec<_> = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .collect();
+    assert_eq!((path.moves[0].kind, path.end().unwrap().z), (MoveKind::Rapid, 20.0));
+    let plunges: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect();
     assert_eq!(plunges.len(), 4);
-    assert!(
-        plunges
-            .iter()
-            .all(|m| m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z)
-    );
-    near(
-        plunges.iter().map(|m| m.from.z - m.to.z).sum(),
-        28.0,
-        1e-9,
-        "plunge depth",
-    );
-    let rapids: Vec<_> = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .collect();
+    assert!(plunges.iter().all(|m| m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z));
+    near(plunges.iter().map(|m| m.from.z - m.to.z).sum(), 28.0, 1e-9, "plunge depth");
+    let rapids: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).collect();
     assert!(rapids.iter().all(|m| m.from.z.min(m.to.z) >= 12.0));
     let across = |m: &&&crate::cl::Move| m.from.x != m.to.x || m.from.y != m.to.y;
-    assert!(
-        rapids
-            .iter()
-            .filter(across)
-            .all(|m| m.from.z == 20.0 && m.to.z == 20.0)
-    );
+    assert!(rapids.iter().filter(across).all(|m| m.from.z == 20.0 && m.to.z == 20.0));
 }
 
 /// Climb under M3 keeps the material on the right of travel. An outer
@@ -91,12 +55,7 @@ fn links_are_straight_joined_and_closed() {
 /// counter-clockwise. Conventional is the other way round.
 #[test]
 fn climb_keeps_the_material_on_the_right() {
-    let levels = plan(
-        &pocketed(20.0),
-        &FLAT6,
-        &Schedule::new(6.0, 4.0, 2.0).unwrap(),
-    )
-    .unwrap();
+    let levels = plan(&pocketed(20.0), &FLAT6, &Schedule::new(6.0, 4.0, 2.0).unwrap()).unwrap();
     for (climb, sign) in [(true, 1.0), (false, -1.0)] {
         let areas = cut_areas(&emit(&levels, &motion(climb)).unwrap());
         assert_eq!(areas.len(), 4);
@@ -109,38 +68,19 @@ fn climb_keeps_the_material_on_the_right() {
 
 #[test]
 fn bad_heights_and_empty_plans_are_refused() {
-    let levels = plan(
-        &pocketed(20.0),
-        &FLAT6,
-        &Schedule::new(6.0, 4.0, 2.0).unwrap(),
-    )
-    .unwrap();
+    let levels = plan(&pocketed(20.0), &FLAT6, &Schedule::new(6.0, 4.0, 2.0).unwrap()).unwrap();
     let good = motion(true);
     assert!(emit(&levels, &good).is_ok());
     for bad in [
-        ShapedMotion {
-            rapid_floor_z: 5.0,
-            ..good
-        },
-        ShapedMotion {
-            clearance_z: 11.0,
-            ..good
-        },
+        ShapedMotion { rapid_floor_z: 5.0, ..good },
+        ShapedMotion { clearance_z: 11.0, ..good },
         ShapedMotion { feed: 0.0, ..good },
-        ShapedMotion {
-            plunge_feed: f64::NAN,
-            ..good
-        },
+        ShapedMotion { plunge_feed: f64::NAN, ..good },
     ] {
         assert!(emit(&levels, &bad).is_err(), "{bad:?}");
     }
     // Above the part there is nothing to cut, so there is no path.
-    let above = plan(
-        &pocketed(20.0),
-        &FLAT6,
-        &Schedule::new(12.0, 10.0, 1.0).unwrap(),
-    )
-    .unwrap();
+    let above = plan(&pocketed(20.0), &FLAT6, &Schedule::new(12.0, 10.0, 1.0).unwrap()).unwrap();
     assert!(above.iter().all(|l| l.contours.is_empty()));
     assert!(emit(&above, &good).is_err());
 }
@@ -154,48 +94,20 @@ fn bad_heights_and_empty_plans_are_refused() {
 fn travel_below_the_margin_is_refused() {
     let part = pocketed(20.0);
     let levels = plan(&part, &FLAT6, &Schedule::new(6.0, 4.0, 2.0).unwrap()).unwrap();
-    let heights = |work_top_z, clearance_z, rapid_floor_z| ShapedMotion {
-        work_top_z,
-        clearance_z,
-        rapid_floor_z,
-        ..motion(true)
-    };
+    let heights =
+        |work_top_z, clearance_z, rapid_floor_z| ShapedMotion { work_top_z, clearance_z, rapid_floor_z, ..motion(true) };
     assert_eq!(TRAVEL_MARGIN, 1.0);
     assert_eq!((work_top(&part, 5.0), work_top(&part, 12.0)), (10.0, 12.0));
     let top = work_top(&part, 5.0);
-    assert!(
-        emit(&levels, &heights(top, 8.0, 7.0)).is_err(),
-        "through the rim"
-    );
-    assert!(
-        emit(&levels, &heights(6.0, 8.0, 7.0)).is_ok(),
-        "only the top refuses it"
-    );
-    assert!(
-        emit(&levels, &heights(top, 20.0, 10.0)).is_err(),
-        "rapid floor at the top"
-    );
-    assert!(
-        emit(&levels, &heights(top, 20.0, 10.999)).is_err(),
-        "rapid floor inside the margin"
-    );
-    assert!(
-        emit(&levels, &heights(top, 20.0, 11.0)).is_ok(),
-        "rapid floor at the margin"
-    );
+    assert!(emit(&levels, &heights(top, 8.0, 7.0)).is_err(), "through the rim");
+    assert!(emit(&levels, &heights(6.0, 8.0, 7.0)).is_ok(), "only the top refuses it");
+    assert!(emit(&levels, &heights(top, 20.0, 10.0)).is_err(), "rapid floor at the top");
+    assert!(emit(&levels, &heights(top, 20.0, 10.999)).is_err(), "rapid floor inside the margin");
+    assert!(emit(&levels, &heights(top, 20.0, 11.0)).is_ok(), "rapid floor at the margin");
     let stock = work_top(&part, 12.0);
-    assert!(
-        emit(&levels, &heights(stock, 20.0, 12.5)).is_err(),
-        "rapid floor inside the stock's margin"
-    );
-    assert!(
-        emit(&levels, &heights(stock, 20.0, 13.0)).is_ok(),
-        "rapid floor at the stock's margin"
-    );
-    assert!(
-        emit(&levels, &heights(work_top(&part, f64::NAN), 20.0, 12.0)).is_err(),
-        "no stock top"
-    );
+    assert!(emit(&levels, &heights(stock, 20.0, 12.5)).is_err(), "rapid floor inside the stock's margin");
+    assert!(emit(&levels, &heights(stock, 20.0, 13.0)).is_ok(), "rapid floor at the stock's margin");
+    assert!(emit(&levels, &heights(work_top(&part, f64::NAN), 20.0, 12.0)).is_err(), "no stock top");
 }
 
 fn job(clearance_z: f64, retract_z: Option<f64>) -> ShapedWaterline {
@@ -216,11 +128,7 @@ fn job(clearance_z: f64, retract_z: Option<f64>) -> ShapedWaterline {
 }
 
 fn lowest_rapid(path: &Toolpath) -> f64 {
-    path.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .map(|m| m.from.z.min(m.to.z))
-        .fold(f64::INFINITY, f64::min)
+    path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min)
 }
 
 /// The public entry plans and cuts in one call. Its rapid floor is the
@@ -230,50 +138,16 @@ fn lowest_rapid(path: &Toolpath) -> f64 {
 #[test]
 fn the_entry_keeps_the_margin_and_says_when_it_raised_the_retract() {
     let part = pocketed(20.0);
-    let err = shaped_waterline(&part, &job(10.5, None))
-        .unwrap_err()
-        .to_string();
+    let err = shaped_waterline(&part, &job(10.5, None)).unwrap_err().to_string();
     assert!(err.contains("Clearance Z") && err.contains("1 mm"), "{err}");
     let plain = shaped_waterline(&part, &job(20.0, None)).unwrap();
-    assert_eq!(
-        (lowest_rapid(&plain), plain.notes.len()),
-        (20.0, 0),
-        "{:?}",
-        plain.notes
-    );
+    assert_eq!((lowest_rapid(&plain), plain.notes.len()), (20.0, 0), "{:?}", plain.notes);
     let high = shaped_waterline(&part, &job(20.0, Some(15.0))).unwrap();
-    assert_eq!(
-        (lowest_rapid(&high), high.notes.len()),
-        (15.0, 0),
-        "{:?}",
-        high.notes
-    );
+    assert_eq!((lowest_rapid(&high), high.notes.len()), (15.0, 0), "{:?}", high.notes);
     let low = shaped_waterline(&part, &job(20.0, Some(5.0))).unwrap();
     assert_eq!(lowest_rapid(&low), 11.0);
-    assert!(
-        low.notes.iter().any(|n| n.contains("raised to z 11.000")),
-        "{:?}",
-        low.notes
-    );
+    assert!(low.notes.iter().any(|n| n.contains("raised to z 11.000")), "{:?}", low.notes);
     assert_eq!(cut_areas(&plain).len(), 4);
-    assert!(
-        shaped_waterline(
-            &part,
-            &ShapedWaterline {
-                stepdown: 0.0,
-                ..job(20.0, None)
-            }
-        )
-        .is_err()
-    );
-    assert!(
-        shaped_waterline(
-            &part,
-            &ShapedWaterline {
-                corner_radius: 3.0,
-                ..job(20.0, None)
-            }
-        )
-        .is_err()
-    );
+    assert!(shaped_waterline(&part, &ShapedWaterline { stepdown: 0.0, ..job(20.0, None) }).is_err());
+    assert!(shaped_waterline(&part, &ShapedWaterline { corner_radius: 3.0, ..job(20.0, None) }).is_err());
 }

@@ -11,7 +11,7 @@
 //! timestamps, no ordering luck.
 
 use crate::cl::{ArcPlane, CompSide, CycleKind, MoveKind};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 /// One named `PARAM`, a `WARN` line, the tool block, a section
@@ -19,27 +19,16 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Record {
     /// A configuration parameter, in file order, before any section.
-    Param {
-        name: String,
-        value: Value,
-    },
+    Param { name: String, value: Value },
     /// A verification warning attached to the path - the post gate's
     /// evidence, carried in the stream so CLI and in-app paths share
     /// one source of truth. `info` (#5859) is its data, in memory only.
-    Warn {
-        text: String,
-        info: Option<super::engine::WarnInfo>,
-    },
+    Warn { text: String, info: Option<super::engine::WarnInfo> },
     /// The tool block (`TOOL n name`).
-    Tool {
-        number: u32,
-        name: String,
-    },
+    Tool { number: u32, name: String },
     /// A `SECTION`/`ENDSECTION` (legacy `START` ends no section; the
     /// parser opens one on the first record after `START` implicitly).
-    Section {
-        begin: bool,
-    },
+    Section { begin: bool },
     Move(MoveRec),
     Cycle(CycleRec),
     /// A bar-feeder event inside a parting op's section (M5.2 G.2):
@@ -49,10 +38,7 @@ pub enum Record {
     /// carries intent, not motion: no geometry rides here, and a
     /// post whose machine has no feeder prints its comment and
     /// changes nothing else.
-    Part {
-        loading: bool,
-        advance: f64,
-    },
+    Part { loading: bool, advance: f64 },
     /// A part transfer (M5.3 C): the choreography step between
     /// handlers - `from` spindle hands the part to `to` spindle
     /// (1-based ordinals, the order the machine file states its
@@ -63,10 +49,7 @@ pub enum Record {
     /// is. Whether the machine HAS the second spindle is the
     /// stated-what's-stated law: the program gate names it, the
     /// engine never guesses.
-    Transfer {
-        from: u32,
-        to: u32,
-    },
+    Transfer { from: u32, to: u32 },
     /// A measurement ask (M5.3 D): probe the part against
     /// `tol_mm` - the deviation budget the op's author wrote, in
     /// millimeters (µm-integer on the lattice like every other
@@ -79,9 +62,7 @@ pub enum Record {
     /// composed blade scan - every cut on the part measured together
     /// under this budget - and it is what decides whether the part
     /// gets a re-run. The stream only says what to measure.
-    Probe {
-        tol_mm: f64,
-    },
+    Probe { tol_mm: f64 },
     /// Cutter radius compensation (M13.11): `Some(side)` engages it on
     /// the NEXT motion record - a straight one, carrying G41 (left) or
     /// G42 (right) with the tool's offset register, the control holding
@@ -93,11 +74,7 @@ pub enum Record {
     /// without its G41 is an undersize part, the silent wrong answer.
     /// `wear` (#38): the records between are the cutter-CENTRE path at
     /// `radius_mm`, and the register holds only the wear delta.
-    Comp {
-        side: Option<CompSide>,
-        radius_mm: f64,
-        wear: bool,
-    },
+    Comp { side: Option<CompSide>, radius_mm: f64, wear: bool },
     /// A threading cycle (issue #34): `Some` opens the span of explicit
     /// passes the cycle stands for, `None` (`THREAD END`) closes it.
     /// The passes between are ordinary motion records - a script with
@@ -250,22 +227,8 @@ impl CycleRec {
     pub fn props(&self) -> BTreeMap<String, Value> {
         let mut m = BTreeMap::new();
         m.insert("command".into(), json!("Drilling"));
-        m.insert(
-            "CycleType".into(),
-            json!(if self.kind == CycleKind::FloatingTap {
-                "TAP"
-            } else {
-                cycle_name(self.kind)
-            }),
-        );
-        m.insert(
-            "TappingMode".into(),
-            json!(if self.kind == CycleKind::FloatingTap {
-                "floating"
-            } else {
-                "rigid"
-            }),
-        );
+        m.insert("CycleType".into(), json!(if self.kind == CycleKind::FloatingTap { "TAP" } else { cycle_name(self.kind) }));
+        m.insert("TappingMode".into(), json!(if self.kind == CycleKind::FloatingTap { "floating" } else { "rigid" }));
         m.insert("X".into(), json!(self.x));
         m.insert("Y".into(), json!(self.y));
         m.insert("Z".into(), json!(self.bottom_z));
@@ -342,27 +305,16 @@ impl Record {
                 cycle_name(c.kind),
                 pos(c.x, c.y, c.bottom_z)
             ),
-            Record::Part {
-                loading: true,
-                advance,
-            } if *advance > 0.0 => {
+            Record::Part { loading: true, advance } if *advance > 0.0 => {
                 format!("part load · advance {advance:.3} mm")
             }
             Record::Part { loading: true, .. } => "part load".into(),
             Record::Part { loading: false, .. } => "part unload".into(),
             Record::Transfer { from, to } => format!("part transfer {from}→{to}"),
             Record::Probe { tol_mm } => format!("probe · tol {tol_mm:.3} mm"),
-            Record::Comp {
-                side: Some(side),
-                radius_mm,
-                wear,
-            } => format!(
+            Record::Comp { side: Some(side), radius_mm, wear } => format!(
                 "comp {} · r {radius_mm:.3} mm{}",
-                if *side == CompSide::Left {
-                    "left"
-                } else {
-                    "right"
-                },
+                if *side == CompSide::Left { "left" } else { "right" },
                 if *wear { " · wear" } else { "" }
             ),
             Record::Comp { side: None, .. } => "comp off".into(),
@@ -371,16 +323,10 @@ impl Record {
             Record::Touch(t) => format!(
                 "probe → {}{}",
                 pos(t.target[0], t.target[1], t.target[2]),
-                t.measure
-                    .map_or_else(String::new, |k| format!(" · measure {k}"))
+                t.measure.map_or_else(String::new, |k| format!(" · measure {k}"))
             ),
-            Record::Retreat(r) => format!(
-                "probe retreat Δ {}",
-                pos(r.delta[0], r.delta[1], r.delta[2])
-            ),
-            Record::Guard(g) => {
-                format!("probe protected move → {}", pos(g.to[0], g.to[1], g.to[2]))
-            }
+            Record::Retreat(r) => format!("probe retreat Δ {}", pos(r.delta[0], r.delta[1], r.delta[2])),
+            Record::Guard(g) => format!("probe protected move → {}", pos(g.to[0], g.to[1], g.to[2])),
             Record::Plasma(p) => p.label(),
             Record::Torch(t) => t.label(),
             Record::Mark => "mark".to_owned(),
@@ -389,11 +335,7 @@ impl Record {
             Record::Waterjet(w) => w.label(),
             Record::Jet(j) => j.label(),
             Record::Found(f) => match f.set_wcs {
-                Some(w) => format!(
-                    "probe result · set G{} · tol {:.3} mm",
-                    54 + u32::from(w),
-                    f.tol_mm
-                ),
+                Some(w) => format!("probe result · set G{} · tol {:.3} mm", 54 + u32::from(w), f.tol_mm),
                 None => format!("probe result · confirm · tol {:.3} mm", f.tol_mm),
             },
         }
@@ -552,11 +494,7 @@ pub fn serialize(records: &[Record]) -> String {
                 // the lattice law - not a parameter real.
                 s.push_str(&format!("PROBE {}\n", q(*tol_mm)));
             }
-            Record::Comp {
-                side,
-                radius_mm,
-                wear,
-            } => {
+            Record::Comp { side, radius_mm, wear } => {
                 // The radius rides as microns like every length here;
                 // a trailing WEAR (#38) marks the centre-path variant.
                 let w = if *wear { " WEAR" } else { "" };
@@ -615,7 +553,10 @@ fn cnc_word(word: &str) -> Option<(&str, &str)> {
     let split = word
         .find(|c: char| c == '-' || c.is_ascii_digit())
         .unwrap_or(word.len());
-    if split > 0 && split < word.len() && word[..split].bytes().all(|b| b.is_ascii_alphabetic()) {
+    if split > 0
+        && split < word.len()
+        && word[..split].bytes().all(|b| b.is_ascii_alphabetic())
+    {
         Some((&word[..split], &word[split..]))
     } else {
         None
@@ -627,7 +568,11 @@ fn num(tok: &str) -> Result<f64, ()> {
     // spellings. Non-finite text fails the gate below rather than
     // poisoning a record.
     let v = tok.parse::<f64>().map_err(|_| ())?;
-    if v.is_finite() { Ok(v) } else { Err(()) }
+    if v.is_finite() {
+        Ok(v)
+    } else {
+        Err(())
+    }
 }
 
 /// One motion word, in any of the three legal spellings: a bare number
@@ -771,10 +716,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
     let mut in_section = false;
     for (lineno, raw) in text.lines().enumerate() {
         let line = raw.trim_end();
-        let fail = |why: String| CncError::Syntax {
-            line: lineno + 1,
-            why,
-        };
+        let fail = |why: String| CncError::Syntax { line: lineno + 1, why };
         if line.is_empty() {
             continue;
         }
@@ -798,15 +740,11 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
             // behind a `; ` (#671): one reader, so a plasma golden is
             // a legal post input like every other.
             if let Some(w) = t.strip_prefix("PLASMA ") {
-                out.push(Record::Plasma(
-                    super::cnc_torch::parse_header(w).map_err(fail)?,
-                ));
+                out.push(Record::Plasma(super::cnc_torch::parse_header(w).map_err(fail)?));
                 continue;
             }
             if let Some(w) = t.strip_prefix("TORCH ") {
-                out.push(Record::Torch(
-                    super::cnc_torch::parse_torch(w).map_err(fail)?,
-                ));
+                out.push(Record::Torch(super::cnc_torch::parse_torch(w).map_err(fail)?));
                 continue;
             }
             if t.split_whitespace().next() == Some("MARK") {
@@ -825,13 +763,8 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 continue;
             }
             // #1882: the waterjet records, read in both spellings.
-            if let Some(w) = t
-                .strip_prefix("WATERJET")
-                .filter(|w| w.is_empty() || w.starts_with(' '))
-            {
-                out.push(Record::Waterjet(
-                    super::cnc_jet::parse_header(w).map_err(fail)?,
-                ));
+            if let Some(w) = t.strip_prefix("WATERJET").filter(|w| w.is_empty() || w.starts_with(' ')) {
+                out.push(Record::Waterjet(super::cnc_jet::parse_header(w).map_err(fail)?));
                 continue;
             }
             if let Some(w) = t.strip_prefix("JET ") {
@@ -856,10 +789,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 }
                 let value = param_value(&parts.join(" "));
                 known.param(name, value.as_f64());
-                out.push(Record::Param {
-                    name: name.into(),
-                    value,
-                });
+                out.push(Record::Param { name: name.into(), value });
             }
             "WARN" => {
                 let Some(text) = line.strip_prefix("WARN") else {
@@ -884,10 +814,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                 if parts.is_empty() {
                     return Err(fail("TOOL needs a number and a name".into()));
                 }
-                out.push(Record::Tool {
-                    number,
-                    name: parts.join(" "),
-                });
+                out.push(Record::Tool { number, name: parts.join(" ") });
             }
             "SECTION" => {
                 out.push(Record::Section { begin: true });
@@ -982,9 +909,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                         known.reach([x, y, stated]);
                         stated
                     }
-                    None if tilted => known
-                        .known_z()
-                        .ok_or_else(|| fail("rotary move without Z or a known modal Z".into()))?,
+                    None if tilted => known.known_z().ok_or_else(|| fail("rotary move without Z or a known modal Z".into()))?,
                     None => {
                         // An unposed legacy move keeps its old endpoint. A synthetic
                         // Z there does not establish a Z for a later indexed move.
@@ -1006,7 +931,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                     _ => {
                         return Err(fail(
                             "arc center needs exactly two of I, J, K (I J, I K or J K)".into(),
-                        ));
+                        ))
                     }
                 };
                 if head == "Arc" && center.is_none() {
@@ -1046,17 +971,15 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                     // meant is the silent-wrong shape.
                     let station = |w: &str| w.parse::<u32>().ok().filter(|n| *n >= 1);
                     let bad = |w: &str| {
-                        fail(format!(
-                            "PART TRANSFER station {w:?} is not a 1-based spindle number"
-                        ))
+                        fail(format!("PART TRANSFER station {w:?} is not a 1-based spindle number"))
                     };
                     let fw = it
                         .next()
                         .ok_or_else(|| fail("PART TRANSFER needs FROM and TO stations".into()))?;
                     let from = station(fw).ok_or_else(|| bad(fw))?;
-                    let tw = it.next().ok_or_else(|| {
-                        fail(format!("PART TRANSFER {from} needs its TO station"))
-                    })?;
+                    let tw = it
+                        .next()
+                        .ok_or_else(|| fail(format!("PART TRANSFER {from} needs its TO station")))?;
                     let to = station(tw).ok_or_else(|| bad(tw))?;
                     out.push(Record::Transfer { from, to });
                 } else {
@@ -1066,7 +989,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                         other => {
                             return Err(fail(format!(
                                 "PART needs LOAD, UNLOAD or TRANSFER, found {other:?}"
-                            )));
+                            )))
                         }
                     };
                     // One optional ADVANCE word - spaced, joined, or
@@ -1092,8 +1015,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                             return Err(fail(format!("PART word {w:?} is not ADVANCE")));
                         };
                         let v = if inline.is_empty() {
-                            it.next()
-                                .ok_or_else(|| fail("ADVANCE needs a value".into()))?
+                            it.next().ok_or_else(|| fail("ADVANCE needs a value".into()))?
                         } else {
                             inline
                         };
@@ -1121,9 +1043,7 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                     "RIGHT" => Some(CompSide::Right),
                     "OFF" => None,
                     other => {
-                        return Err(fail(format!(
-                            "COMP needs LEFT, RIGHT or OFF, found {other:?}"
-                        )));
+                        return Err(fail(format!("COMP needs LEFT, RIGHT or OFF, found {other:?}")))
                     }
                 };
                 let radius_mm = match side {
@@ -1146,16 +1066,10 @@ pub fn parse(text: &str) -> Result<Vec<Record>, CncError> {
                     (_, None) => false,
                     (Some(_), Some("WEAR")) => true,
                     (_, Some(other)) => {
-                        return Err(fail(format!(
-                            "COMP {dir} takes only WEAR after its radius, found {other:?}"
-                        )));
+                        return Err(fail(format!("COMP {dir} takes only WEAR after its radius, found {other:?}")))
                     }
                 };
-                out.push(Record::Comp {
-                    side,
-                    radius_mm,
-                    wear,
-                });
+                out.push(Record::Comp { side, radius_mm, wear });
                 in_section = true;
             }
             "THREAD" => {

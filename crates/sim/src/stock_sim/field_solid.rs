@@ -32,42 +32,17 @@ use crate::geometry::Point3;
 /// Which tool, pre-validated.
 pub(crate) enum ToolKind {
     Ball(f64),
-    Shanked {
-        r: f64,
-        shank: f64,
-    },
-    Flat {
-        r: f64,
-        flank: f64,
-    },
-    Taper {
-        r: f64,
-        cot: f64,
-    },
-    Drill {
-        r: f64,
-        cot: f64,
-        flank: f64,
-    },
-    Bull {
-        r: f64,
-        corner: f64,
-        flank: f64,
-    },
+    Shanked { r: f64, shank: f64 },
+    Flat { r: f64, flank: f64 },
+    Taper { r: f64, cot: f64 },
+    Drill { r: f64, cot: f64, flank: f64 },
+    Bull { r: f64, corner: f64, flank: f64 },
     /// The dovetail head (#1444, #4004), widest at `corner` above tip.
-    Dove {
-        r: f64,
-        cot: f64,
-        corner: f64,
-        flank: f64,
-    },
+    Dove { r: f64, cot: f64, corner: f64, flank: f64 },
     /// The turning tool's footprint (M13.1 owed; the blade's, #21):
     /// the annular-sector sweep about the lathe axis, `field_cut`'s
     /// `Sweep::Lathe`.
-    Lathe {
-        foot: super::field_blade::Footprint,
-        axis: super::field_lathe::LatheAxis,
-    },
+    Lathe { foot: super::field_blade::Footprint, axis: super::field_lathe::LatheAxis },
 }
 
 /// The tool's parameters, refused by name when nonsense.
@@ -96,18 +71,12 @@ pub(crate) fn tool_kind(tool: &SdfTool) -> Result<ToolKind, StockError> {
         SdfTool::Shanked { r, shank } => {
             radius(r)?;
             length("shank length", shank)?;
-            ToolKind::Shanked {
-                r: *r,
-                shank: *shank,
-            }
+            ToolKind::Shanked { r: *r, shank: *shank }
         }
         SdfTool::Flat { r, flank } => {
             radius(r)?;
             length("flank length", flank)?;
-            ToolKind::Flat {
-                r: *r,
-                flank: *flank,
-            }
+            ToolKind::Flat { r: *r, flank: *flank }
         }
         SdfTool::Taper { r, cot } => {
             radius(r)?;
@@ -118,11 +87,7 @@ pub(crate) fn tool_kind(tool: &SdfTool) -> Result<ToolKind, StockError> {
             radius(r)?;
             length("cone slope", cot)?;
             length("flank length", flank)?;
-            ToolKind::Drill {
-                r: *r,
-                cot: *cot,
-                flank: (*flank).max(*r * *cot),
-            }
+            ToolKind::Drill { r: *r, cot: *cot, flank: (*flank).max(*r * *cot) }
         }
         SdfTool::BullNose { r, corner, flank } => {
             radius(r)?;
@@ -133,18 +98,9 @@ pub(crate) fn tool_kind(tool: &SdfTool) -> Result<ToolKind, StockError> {
                     "field subtract: rounded corner {corner} must not exceed the flank {flank}"
                 )));
             }
-            ToolKind::Bull {
-                r: *r,
-                corner: *corner,
-                flank: *flank,
-            }
+            ToolKind::Bull { r: *r, corner: *corner, flank: *flank }
         }
-        SdfTool::Dovetail {
-            r,
-            cot,
-            corner,
-            flank,
-        } => {
+        SdfTool::Dovetail { r, cot, corner, flank } => {
             radius(r)?;
             length("dovetail flank slope", cot)?;
             length("flank length", flank)?;
@@ -175,12 +131,7 @@ pub(crate) fn tool_kind(tool: &SdfTool) -> Result<ToolKind, StockError> {
                     "field subtract: a dovetail of radius {r} narrows to nothing within its flank {flank} (slope {cot})"
                 )));
             }
-            ToolKind::Dove {
-                r: *r,
-                cot: *cot,
-                corner: *corner,
-                flank: *flank,
-            }
+            ToolKind::Dove { r: *r, cot: *cot, corner: *corner, flank: *flank }
         }
         SdfTool::Lathe { profile, axis } => {
             let foot = profile.footprint()?;
@@ -211,11 +162,7 @@ pub(crate) fn dist_pt_para(q: Point3, o: Point3, e1: Vec3, e2: Vec3) -> f64 {
     let seg = |a: Point3, d: Vec3| {
         let dd = dot(d, d);
         let v = sub(q, a);
-        let t = if dd > 0.0 {
-            (dot(v, d) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if dd > 0.0 { (dot(v, d) / dd).clamp(0.0, 1.0) } else { 0.0 };
         let r = sub(q, add(a, scale(d, t)));
         dot(r, r).sqrt()
     };
@@ -224,11 +171,7 @@ pub(crate) fn dist_pt_para(q: Point3, o: Point3, e1: Vec3, e2: Vec3) -> f64 {
 }
 
 fn cross(a: Vec3, b: Vec3) -> Vec3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 /// The exact minimizer of `t -> pose_dist` for an upright flat tool
@@ -238,13 +181,7 @@ fn cross(a: Vec3, b: Vec3) -> Vec3 {
 /// a plunge `rho` is fixed and the box distance is convex in `zl`
 /// with its minimum at mid-flank. `None` sends every other move to
 /// the golden section.
-pub(crate) fn upright_flat_foot(
-    ax: [f64; 3],
-    a: Point3,
-    d: [f64; 3],
-    q: Point3,
-    kind: &RevKind,
-) -> Option<f64> {
+pub(crate) fn upright_flat_foot(ax: [f64; 3], a: Point3, d: [f64; 3], q: Point3, kind: &RevKind) -> Option<f64> {
     let RevKind::Flat { flank, .. } = kind else {
         return None;
     };
@@ -277,12 +214,7 @@ pub(crate) enum RevKind {
     Bull { r: f64, corner: f64, flank: f64 },
     /// dovetail head (#1444, #4004): widest radius `r` at `corner` above
     /// the anchor, narrowing by `cot` per unit height up to `flank`
-    Dove {
-        r: f64,
-        cot: f64,
-        corner: f64,
-        flank: f64,
-    },
+    Dove { r: f64, cot: f64, corner: f64, flank: f64 },
 }
 
 /// The distance from `q` to the tool solid sitting at anchor `t` with
@@ -315,15 +247,8 @@ pub(crate) fn pose_dist(ax: [f64; 3], t: Point3, q: Point3, kind: &RevKind) -> f
             }
         }
         RevKind::Drill { r, cot, flank } => drill_dist(rho, zl, *r, *cot, *flank),
-        RevKind::Bull { r, corner, flank } => {
-            super::field_bull::bull_dist(rho, zl, *r, *corner, *flank)
-        }
-        RevKind::Dove {
-            r,
-            cot,
-            corner,
-            flank,
-        } => super::field_dove::dove_dist(rho, zl, *r, *cot, *corner, *flank),
+        RevKind::Bull { r, corner, flank } => super::field_bull::bull_dist(rho, zl, *r, *corner, *flank),
+        RevKind::Dove { r, cot, corner, flank } => super::field_dove::dove_dist(rho, zl, *r, *cot, *corner, *flank),
     }
 }
 
@@ -338,11 +263,7 @@ fn drill_dist(rho: f64, zl: f64, r: f64, cot: f64, flank: f64) -> f64 {
         return d_cone.max(rho - r).max(zl - f);
     }
     let l2 = r * r + h * h;
-    let tc = if l2 > 0.0 {
-        ((rho * r + zl * h) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let tc = if l2 > 0.0 { ((rho * r + zl * h) / l2).clamp(0.0, 1.0) } else { 0.0 };
     let dist_cone = (rho - tc * r).hypot(zl - tc * h);
     let dist_cyl = (rho - r).max(0.0).hypot(zl - zl.clamp(h, f));
     dist_cone.min(dist_cyl)
@@ -413,74 +334,28 @@ mod tests {
         // from == to: the sweep is one pose, and the flat's box read
         // must say what the (rho, z) half-plane says.
         let ax = [0.0, 0.0, 1.0];
-        let d = pose_dist(
-            ax,
-            p(0.0, 0.0, 0.0),
-            p(0.0, 0.3, 1.0),
-            &RevKind::Flat { r: 1.0, flank: 5.0 },
-        );
-        assert!(
-            (d + 0.7).abs() < 1e-12,
-            "inside a cylinder: min(1 - 0.3, 1, 4) deep: {d}"
-        );
-        let e = pose_dist(
-            ax,
-            p(0.0, 0.0, 0.0),
-            p(0.0, 0.0, -2.0),
-            &RevKind::Flat { r: 1.0, flank: 5.0 },
-        );
+        let d = pose_dist(ax, p(0.0, 0.0, 0.0), p(0.0, 0.3, 1.0), &RevKind::Flat { r: 1.0, flank: 5.0 });
+        assert!((d + 0.7).abs() < 1e-12, "inside a cylinder: min(1 - 0.3, 1, 4) deep: {d}");
+        let e = pose_dist(ax, p(0.0, 0.0, 0.0), p(0.0, 0.0, -2.0), &RevKind::Flat { r: 1.0, flank: 5.0 });
         assert_eq!(e, 2.0, "below the disc face it is the vertical excess");
         // The 45-degree cone, a point on its flank line: distance 0.
-        let f = pose_dist(
-            ax,
-            p(0.0, 0.0, 0.0),
-            p(2.0, 0.0, 2.0),
-            &RevKind::Taper { r: 4.0, cot: 1.0 },
-        );
+        let f = pose_dist(ax, p(0.0, 0.0, 0.0), p(2.0, 0.0, 2.0), &RevKind::Taper { r: 4.0, cot: 1.0 });
         assert!(f.abs() < 1e-12, "on the flank: {f}");
         // Twist drill (45-degree half angle, cone height 3, shank to z 10).
-        let drill = RevKind::Drill {
-            r: 3.0,
-            cot: 1.0,
-            flank: 10.0,
-        };
-        assert!(
-            pose_dist(ax, p(0.0, 0.0, 0.0), p(2.0, 0.0, 2.0), &drill).abs() < 1e-12,
-            "on drill cone"
-        );
-        assert!(
-            pose_dist(ax, p(0.0, 0.0, 0.0), p(3.0, 0.0, 6.0), &drill).abs() < 1e-12,
-            "on drill flute"
-        );
-        assert!(
-            (pose_dist(ax, p(0.0, 0.0, 0.0), p(4.0, 0.0, 6.0), &drill) - 1.0).abs() < 1e-12,
-            "outside flute"
-        );
-        assert!(
-            (pose_dist(ax, p(0.0, 0.0, 0.0), p(0.0, 0.0, -2.0), &drill) - 2.0).abs() < 1e-12,
-            "below tip"
-        );
-        assert!(
-            pose_dist(ax, p(0.0, 0.0, 0.0), p(2.5, 0.0, 6.0), &drill) < -0.49,
-            "inside flute"
-        );
+        let drill = RevKind::Drill { r: 3.0, cot: 1.0, flank: 10.0 };
+        assert!(pose_dist(ax, p(0.0, 0.0, 0.0), p(2.0, 0.0, 2.0), &drill).abs() < 1e-12, "on drill cone");
+        assert!(pose_dist(ax, p(0.0, 0.0, 0.0), p(3.0, 0.0, 6.0), &drill).abs() < 1e-12, "on drill flute");
+        assert!((pose_dist(ax, p(0.0, 0.0, 0.0), p(4.0, 0.0, 6.0), &drill) - 1.0).abs() < 1e-12, "outside flute");
+        assert!((pose_dist(ax, p(0.0, 0.0, 0.0), p(0.0, 0.0, -2.0), &drill) - 2.0).abs() < 1e-12, "below tip");
+        assert!(pose_dist(ax, p(0.0, 0.0, 0.0), p(2.5, 0.0, 6.0), &drill) < -0.49, "inside flute");
     }
 
     #[test]
     fn the_parallelogram_distance_is_exact_inside_and_at_the_edges() {
         let (o, e1, e2) = (p(0.0, 0.0, 0.0), [4.0, 0.0, 0.0], [0.0, 0.0, 10.0]);
-        assert!(
-            (dist_pt_para(p(2.0, 3.0, 5.0), o, e1, e2) - 3.0).abs() < 1e-12,
-            "the face"
-        );
-        assert!(
-            (dist_pt_para(p(7.0, 4.0, 5.0), o, e1, e2) - 5.0).abs() < 1e-12,
-            "an edge"
-        );
-        assert!(
-            (dist_pt_para(p(-3.0, 0.0, -4.0), o, e1, e2) - 5.0).abs() < 1e-12,
-            "a corner"
-        );
+        assert!((dist_pt_para(p(2.0, 3.0, 5.0), o, e1, e2) - 3.0).abs() < 1e-12, "the face");
+        assert!((dist_pt_para(p(7.0, 4.0, 5.0), o, e1, e2) - 5.0).abs() < 1e-12, "an edge");
+        assert!((dist_pt_para(p(-3.0, 0.0, -4.0), o, e1, e2) - 5.0).abs() < 1e-12, "a corner");
         // Degenerate: e1 parallel to e2 is the long segment.
         let d = dist_pt_para(p(0.0, 2.0, 7.0), o, [0.0, 0.0, 1.0], e2);
         assert!((d - 2.0).abs() < 1e-12, "a plunge's core is a segment: {d}");
@@ -490,20 +365,8 @@ mod tests {
     fn a_tilted_pose_rotates_the_profile_with_the_axis() {
         // The same world point under a 45-degree lean: the profile
         // lives in the axis frame, so the radial excess grows.
-        let lean = [
-            std::f64::consts::FRAC_1_SQRT_2,
-            0.0,
-            std::f64::consts::FRAC_1_SQRT_2,
-        ];
-        let d = pose_dist(
-            lean,
-            p(0.0, 0.0, 0.0),
-            p(0.0, 0.0, 5.0),
-            &RevKind::Flat {
-                r: 1.0,
-                flank: 10.0,
-            },
-        );
+        let lean = [std::f64::consts::FRAC_1_SQRT_2, 0.0, std::f64::consts::FRAC_1_SQRT_2];
+        let d = pose_dist(lean, p(0.0, 0.0, 0.0), p(0.0, 0.0, 5.0), &RevKind::Flat { r: 1.0, flank: 10.0 });
         let rho = 5.0 * std::f64::consts::FRAC_1_SQRT_2; // 3.54 radial
         assert!((d - (rho - 1.0)).abs() < 1e-9, "{d}");
     }

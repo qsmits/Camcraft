@@ -111,11 +111,7 @@ pub(super) fn settle(entities: &mut [EntityDto], from: u32) -> Vec<String> {
             retract_z,
             entry,
             helix_radius,
-            max_engagement: if optimal_load.is_some() {
-                None
-            } else {
-                max_engagement
-            },
+            max_engagement: if optimal_load.is_some() { None } else { max_engagement },
             optimal_load,
             method: AdaptiveMethodDto::Spiral,
             troch_return: AdaptiveTrochReturnDto::Auto,

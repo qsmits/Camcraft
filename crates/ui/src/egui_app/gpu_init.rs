@@ -42,19 +42,9 @@ type Key = (String, u32, u32, &'static str);
 /// holds the display connection (wgpu 30, `InstanceDescriptor::display`);
 /// without it EGL's surfaceless platform is taken, which has no window
 /// configs. Windows and macOS get no handle, as before.
-fn instance_descriptor(
-    backends: wgpu::Backends,
-    display: impl WgpuHasDisplayHandle,
-) -> wgpu::InstanceDescriptor {
-    let desc = wgpu::InstanceDescriptor {
-        backends,
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    };
-    if cfg!(all(
-        unix,
-        not(target_vendor = "apple"),
-        not(target_os = "android")
-    )) {
+fn instance_descriptor(backends: wgpu::Backends, display: impl WgpuHasDisplayHandle) -> wgpu::InstanceDescriptor {
+    let desc = wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() };
+    if cfg!(all(unix, not(target_vendor = "apple"), not(target_os = "android"))) {
         desc.with_display_handle(Box::new(display))
     } else {
         desc
@@ -67,9 +57,7 @@ fn instance_descriptor(
 /// neither a display nor an error (seen with NVIDIA's EGL on Xvfb).
 fn open_or_without_display<T>(label: &str, open: impl Fn(bool) -> T) -> T {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open(true))).unwrap_or_else(|_| {
-        diag_warn!(
-            "gpu: {label}: opening the GPU with the window's display panicked - retrying without it"
-        );
+        diag_warn!("gpu: {label}: opening the GPU with the window's display panicked - retrying without it");
         open(false)
     })
 }
@@ -79,13 +67,7 @@ fn open_or_without_display<T>(label: &str, open: impl Fn(bool) -> T) -> T {
 /// `CAMCRAFT_GPU` substring. `build` makes the caller's GPU objects on a
 /// candidate device; if it fails, that adapter fails and the next is tried.
 /// `display` is the event loop's own display handle (see [`instance_descriptor`]).
-pub fn bring_up<T, F>(
-    window: &Arc<Window>,
-    display: OwnedDisplayHandle,
-    pick: &gpu::GpuPick,
-    want: Option<&str>,
-    mut build: F,
-) -> Result<Bring<T>, String>
+pub fn bring_up<T, F>(window: &Arc<Window>, display: OwnedDisplayHandle, pick: &gpu::GpuPick, want: Option<&str>, mut build: F) -> Result<Bring<T>, String>
 where
     F: FnMut(&wgpu::Device, &wgpu::Queue, &wgpu::SurfaceConfiguration) -> Result<T, String>,
 {
@@ -104,22 +86,18 @@ where
             wgpu::Instance::new(if with {
                 instance_descriptor(backends, display.clone())
             } else {
-                wgpu::InstanceDescriptor {
-                    backends,
-                    ..wgpu::InstanceDescriptor::new_without_display_handle()
-                }
+                wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() }
             })
         });
         // SAFETY: the shell keeps `window` alive in its own field and drops
         // the surface first (its field-order note); the handle stays valid.
-        let target =
-            match unsafe { wgpu::SurfaceTargetUnsafe::from_display_and_window(window, window) } {
-                Ok(t) => t,
-                Err(e) => {
-                    failures.push(format!("window surface handle unavailable ({e})"));
-                    return Err(gpu_select::refusal(&failures, &skipped));
-                }
-            };
+        let target = match unsafe { wgpu::SurfaceTargetUnsafe::from_display_and_window(window, window) } {
+            Ok(t) => t,
+            Err(e) => {
+                failures.push(format!("window surface handle unavailable ({e})"));
+                return Err(gpu_select::refusal(&failures, &skipped));
+            }
+        };
         // SAFETY: same argument - the window outlives the surface.
         let surface = match unsafe { instance.create_surface_unsafe(target) } {
             Ok(s) => s,
@@ -156,9 +134,7 @@ where
             note(&mut skipped, n);
         }
         for i in order {
-            let (Some(adapter), Some(desc)) = (adapters.get(i), descs.get(i)) else {
-                continue;
-            };
+            let (Some(adapter), Some(desc)) = (adapters.get(i), descs.get(i)) else { continue };
             if !tried.insert(desc.key()) {
                 continue; // already failed under an earlier mask
             }
@@ -182,14 +158,7 @@ where
                     {
                         diag_info!("{hint}");
                     }
-                    return Ok(Bring {
-                        surface,
-                        adapter: adapter.clone(),
-                        device,
-                        queue,
-                        config,
-                        built,
-                    });
+                    return Ok(Bring { surface, adapter: adapter.clone(), device, queue, config, built });
                 }
                 Err(why) => {
                     diag_warn!("gpu: {who} failed: {why} - trying the next adapter");
@@ -222,8 +191,7 @@ where
     // #2958: the adapter's own sample counts (2x) need this feature; an
     // adapter without it keeps WebGPU's guaranteed counts.
     let desc = wgpu::DeviceDescriptor {
-        required_features: adapter.features()
-            & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
+        required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES,
         ..wgpu::DeviceDescriptor::default()
     };
     let (device, queue) = pollster::block_on(adapter.request_device(&desc))
@@ -257,12 +225,7 @@ where
     let built = match run {
         Ok(Ok(b)) => b,
         Ok(Err(why)) => return Err(why),
-        Err(_) => {
-            return Err(format!(
-                "bring-up aborted ({:?}, {:?})",
-                config.format, config.present_mode
-            ));
-        }
+        Err(_) => return Err(format!("bring-up aborted ({:?}, {:?})", config.format, config.present_mode)),
     };
     for (what, e) in errs {
         if let Some(e) = e {
@@ -270,10 +233,7 @@ where
         }
     }
     // A lost device surfaces only via the callback; poll so it can fire.
-    let polled = device.poll(wgpu::PollType::Wait {
-        submission_index: None,
-        timeout: Some(TEST_FRAME_BUDGET),
-    });
+    let polled = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(TEST_FRAME_BUDGET) });
     if lost.load(Ordering::SeqCst) {
         return Err("the device was lost during bring-up".into());
     }
@@ -285,15 +245,9 @@ where
 
 /// Acquire, clear and present one frame: an adapter that configures but
 /// cannot present (the Optimus blank window) fails here, not later.
-fn test_frame(
-    surface: &wgpu::Surface<'static>,
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-) -> Result<(), String> {
+fn test_frame(surface: &wgpu::Surface<'static>, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<(), String> {
     let st = match surface.get_current_texture() {
-        wgpu::CurrentSurfaceTexture::Success(st) | wgpu::CurrentSurfaceTexture::Suboptimal(st) => {
-            st
-        }
+        wgpu::CurrentSurfaceTexture::Success(st) | wgpu::CurrentSurfaceTexture::Suboptimal(st) => st,
         // Not this adapter's fault: the window is hidden or mid-resize.
         wgpu::CurrentSurfaceTexture::Timeout
         | wgpu::CurrentSurfaceTexture::Occluded
@@ -302,26 +256,17 @@ fn test_frame(
             return Ok(());
         }
         wgpu::CurrentSurfaceTexture::Lost => return Err("the test frame's surface was lost".into()),
-        wgpu::CurrentSurfaceTexture::Validation => {
-            return Err("the test frame failed validation".into());
-        }
+        wgpu::CurrentSurfaceTexture::Validation => return Err("the test frame failed validation".into()),
     };
-    let view = st
-        .texture
-        .create_view(&wgpu::TextureViewDescriptor::default());
-    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("gpu-test-frame"),
-    });
+    let view = st.texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("gpu-test-frame") });
     drop(enc.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("gpu-test-frame"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view: &view,
             depth_slice: None,
             resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                store: wgpu::StoreOp::Store,
-            },
+            ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
         })],
         ..Default::default()
     }));

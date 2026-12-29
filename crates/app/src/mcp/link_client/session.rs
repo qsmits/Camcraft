@@ -10,11 +10,9 @@
 use std::io::{BufReader, Write};
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use super::{
-    LinkError, MAX_ANSWER_LINE, ReadLineError, Select, connect, describe, read_answer_line,
-};
+use super::{connect, describe, read_answer_line, LinkError, ReadLineError, Select, MAX_ANSWER_LINE};
 use crate::mcp::link::Entry;
 use crate::mcp::wire::Stream;
 
@@ -34,12 +32,7 @@ impl Session {
     pub fn open(dir: &Path, select: &Select) -> Result<Self, LinkError> {
         let (entry, stream) = connect(dir, select)?;
         let writer = stream.try_clone().map_err(|e| lost(&entry, &e))?;
-        Ok(Self {
-            entry,
-            writer,
-            reader: BufReader::new(stream),
-            next_id: 1,
-        })
+        Ok(Self { entry, writer, reader: BufReader::new(stream), next_id: 1 })
     }
 
     /// Send one `tools/call` and return its MCP result (`content`,
@@ -52,9 +45,7 @@ impl Session {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
         let line = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": tool, "arguments": args } });
-        writeln!(self.writer, "{line}")
-            .and_then(|()| self.writer.flush())
-            .map_err(|e| lost(&self.entry, &e))?;
+        writeln!(self.writer, "{line}").and_then(|()| self.writer.flush()).map_err(|e| lost(&self.entry, &e))?;
         loop {
             let text = match read_answer_line(&mut self.reader, MAX_ANSWER_LINE) {
                 Ok(t) => t,
@@ -71,15 +62,10 @@ impl Session {
                     )));
                 }
                 Err(ReadLineError::Io(e)) => {
-                    return Err(LinkError::Failed(format!(
-                        "the link to {} broke: {e}",
-                        describe(&self.entry)
-                    )));
+                    return Err(LinkError::Failed(format!("the link to {} broke: {e}", describe(&self.entry))));
                 }
             };
-            let Ok(msg) = serde_json::from_str::<Value>(text.trim()) else {
-                continue;
-            };
+            let Ok(msg) = serde_json::from_str::<Value>(text.trim()) else { continue };
             // A notification (an idle note) has no id; only our answer counts.
             if msg.get("id") != Some(&json!(id)) {
                 continue;
@@ -87,12 +73,8 @@ impl Session {
             if let Some(result) = msg.get("result") {
                 return Ok(result.clone());
             }
-            let why = msg["error"]["message"]
-                .as_str()
-                .unwrap_or("an unreadable answer");
-            return Err(LinkError::Failed(format!(
-                "the window refused the call: {why}"
-            )));
+            let why = msg["error"]["message"].as_str().unwrap_or("an unreadable answer");
+            return Err(LinkError::Failed(format!("the window refused the call: {why}")));
         }
     }
 }

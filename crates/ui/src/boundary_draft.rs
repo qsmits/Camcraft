@@ -78,12 +78,7 @@ pub fn shape_of(state: &State, picks: &[GeoSel]) -> PickShape {
     if let Some((_, s)) = state.boundary_view.shapes.iter().find(|(k, _)| *k == key) {
         return s.clone();
     }
-    operation::boundary_pick_shape(
-        &state.world,
-        setup_of(state).as_deref(),
-        picks,
-        &state.op_ui.params,
-    )
+    operation::boundary_pick_shape(&state.world, setup_of(state).as_deref(), picks, &state.op_ui.params)
 }
 
 /// Fill the shape cache for every entry of the draft (the page calls it
@@ -126,10 +121,7 @@ pub fn role_block(state: &State, entry: &Entry, role: Role) -> Option<String> {
             return Some("the open boundary is drawn from picked edges - the stock outline and the silhouette are not picks".into());
         }
         if entry.at != EntryRef::Open && state.op_ui.area.open.is_some() {
-            return Some(
-                "an operation has one open boundary - change or remove the current one first"
-                    .into(),
-            );
+            return Some("an operation has one open boundary - change or remove the current one first".into());
         }
         return None;
     }
@@ -154,11 +146,7 @@ pub fn set_role(state: &mut State, at: EntryRef, role: Role) -> Result<(), Strin
         return Err(why);
     }
     let a = &mut state.op_ui.area;
-    let side = if role == Role::OpenB {
-        ChainSide::Outside
-    } else {
-        ChainSide::Inside
-    };
+    let side = if role == Role::OpenB { ChainSide::Outside } else { ChainSide::Inside };
     let mode = match role {
         Role::Exclude => BoundaryMode::Exclude,
         Role::Limit => BoundaryMode::Limit,
@@ -174,10 +162,7 @@ pub fn set_role(state: &mut State, at: EntryRef, role: Role) -> Result<(), Strin
             if i < a.extra.len() {
                 a.extra.remove(i);
             }
-            a.open = Some(OpenBoundary {
-                picks: entry.picks,
-                side,
-            });
+            a.open = Some(OpenBoundary { picks: entry.picks, side });
             retarget_after_removal(state, i, Some(BoundaryPick::Open));
         }
         (EntryRef::Open, true) => {
@@ -187,10 +172,7 @@ pub fn set_role(state: &mut State, at: EntryRef, role: Role) -> Result<(), Strin
         }
         (EntryRef::Open, false) => {
             a.open = None;
-            a.extra.push(ExtraBoundary {
-                mode,
-                shape: BoundaryShape::Picks(entry.picks),
-            });
+            a.extra.push(ExtraBoundary { mode, shape: BoundaryShape::Picks(entry.picks) });
             let i = a.extra.len() - 1;
             if state.boundary_pick == Some(BoundaryPick::Open) {
                 state.boundary_pick = Some(BoundaryPick::Extra(i));
@@ -250,9 +232,7 @@ fn picks_mut(state: &mut State, at: EntryRef) -> Option<&mut Vec<GeoSel>> {
 
 /// Close an entry's edge picks around their face loop.
 pub fn extend(state: &mut State, at: EntryRef) -> Result<(), String> {
-    let picks = picks_mut(state, at)
-        .map(|p| p.clone())
-        .ok_or("that boundary has no picks")?;
+    let picks = picks_mut(state, at).map(|p| p.clone()).ok_or("that boundary has no picks")?;
     let closed = operation::extend_to_loop_in(&state.world, setup_of(state).as_deref(), &picks)?;
     if let Some(p) = picks_mut(state, at) {
         *p = closed;
@@ -277,16 +257,9 @@ pub struct PickMods {
 pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: PickMods) {
     let at = match target {
         BoundaryPick::Include | BoundaryPick::Exclude => {
-            let mode = if target == BoundaryPick::Include {
-                BoundaryMode::Include
-            } else {
-                BoundaryMode::Exclude
-            };
+            let mode = if target == BoundaryPick::Include { BoundaryMode::Include } else { BoundaryMode::Exclude };
             let a = &mut state.op_ui.area;
-            a.extra.push(ExtraBoundary {
-                mode,
-                shape: BoundaryShape::Picks(Vec::new()),
-            });
+            a.extra.push(ExtraBoundary { mode, shape: BoundaryShape::Picks(Vec::new()) });
             let i = a.extra.len() - 1;
             state.boundary_pick = Some(BoundaryPick::Extra(i));
             EntryRef::Extra(i)
@@ -294,10 +267,7 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
         BoundaryPick::Extra(i) => EntryRef::Extra(i),
         BoundaryPick::Open => {
             if state.op_ui.area.open.is_none() {
-                state.op_ui.area.open = Some(OpenBoundary {
-                    picks: Vec::new(),
-                    side: ChainSide::Inside,
-                });
+                state.op_ui.area.open = Some(OpenBoundary { picks: Vec::new(), side: ChainSide::Inside });
             }
             EntryRef::Open
         }
@@ -307,37 +277,23 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
         }
     };
     let Some(current) = picks_mut(state, at).map(|p| p.clone()) else {
-        *state.status =
-            "that boundary is the stock outline or the silhouette - it takes no picks".into();
+        *state.status = "that boundary is the stock outline or the silhouette - it takes no picks".into();
         return;
     };
     let (next, verb) = if mods.close {
-        let with: Vec<GeoSel> = if current.contains(&pick) {
-            current
-        } else {
-            [current, vec![pick.clone()]].concat()
-        };
+        let with: Vec<GeoSel> = if current.contains(&pick) { current } else { [current, vec![pick.clone()]].concat() };
         match operation::extend_to_loop(&state.world, &with) {
             Ok(c) => (c, "closed around its loop"),
-            Err(_) => (
-                with,
-                "added (no face loop runs through these edges, so it stays open)",
-            ),
+            Err(_) => (with, "added (no face loop runs through these edges, so it stays open)"),
         }
     } else if mods.toggle {
         // #5890: a face and the tangent band that holds it never sit together.
-        let face_pick = matches!(
-            pick.feature,
-            operation::FeatureSel::Face(_) | operation::FeatureSel::Patch(_)
-        );
+        let face_pick = matches!(pick.feature, operation::FeatureSel::Face(_) | operation::FeatureSel::Patch(_));
         if face_pick && !current.contains(&pick) {
             match crate::pick_overlap::fold(&state.world, current, &pick) {
                 Ok(n) => (n, "added"),
                 Err(why) => {
-                    *state.status = format!(
-                        "{} {why}",
-                        camcraft_app::pick::geo_label(&state.world, &pick)
-                    );
+                    *state.status = format!("{} {why}", camcraft_app::pick::geo_label(&state.world, &pick));
                     return;
                 }
             }
@@ -351,8 +307,7 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
     let pick_name = camcraft_app::pick::geo_label(&state.world, &pick);
     if next.is_empty() {
         remove(state, at);
-        *state.status =
-            format!("{pick_name} removed - the boundary had no picks left, so it is gone");
+        *state.status = format!("{pick_name} removed - the boundary had no picks left, so it is gone");
         return;
     }
     if let Some(p) = picks_mut(state, at) {
@@ -373,10 +328,7 @@ pub fn take_pick(state: &mut State, target: BoundaryPick, pick: GeoSel, mods: Pi
 
 fn take_do_not_touch_pick(state: &mut State, pick: GeoSel, mods: PickMods) {
     if matches!(pick.feature, operation::FeatureSel::Vertex(_)) {
-        *state.status = format!(
-            "{} of '{}' is a point - 'Do not touch' accepts faces or edges",
-            pick.feature, pick.entity
-        );
+        *state.status = format!("{} of '{}' is a point - 'Do not touch' accepts faces or edges", pick.feature, pick.entity);
         return;
     }
     let src = model::find_by_name(&state.world, &state.op_ui.name)
@@ -397,10 +349,7 @@ fn take_do_not_touch_pick(state: &mut State, pick: GeoSel, mods: PickMods) {
             picks.remove(pos);
             "removed from"
         } else {
-            *state.status = format!(
-                "{} of '{}' is already protected in Do not touch",
-                pick.feature, pick.entity
-            );
+            *state.status = format!("{} of '{}' is already protected in Do not touch", pick.feature, pick.entity);
             return;
         }
     } else {
@@ -411,26 +360,19 @@ fn take_do_not_touch_pick(state: &mut State, pick: GeoSel, mods: PickMods) {
                 "added to"
             }
             Err(why) => {
-                *state.status = format!(
-                    "{} of '{}' {why} in Do not touch",
-                    pick.feature, pick.entity
-                );
+                *state.status = format!("{} of '{}' {why} in Do not touch", pick.feature, pick.entity);
                 return;
             }
         }
     };
-    *state.status = format!(
-        "{} of '{}' {verb} Do not touch - Apply commits it",
-        pick.feature, pick.entity
-    );
+    *state.status = format!("{} of '{}' {verb} Do not touch - Apply commits it", pick.feature, pick.entity);
 }
 
 /// Rebuild the machined-area preview when the draft or the document
 /// moved: the operation as it would be after Apply, through the same
 /// region law generation runs (`operation::region_of`).
 pub fn refresh_preview(state: &mut State) {
-    let live = model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| model::operation_of(&state.world, &e));
+    let live = model::find_by_name(&state.world, &state.op_ui.name).and_then(|e| model::operation_of(&state.world, &e));
     let Some(mut op) = live else {
         state.boundary_view.preview = None;
         return;
@@ -438,45 +380,19 @@ pub fn refresh_preview(state: &mut State) {
     op.params = state.op_ui.params.clone();
     op.area = state.op_ui.area.clone();
     let key = key_of(state.doc_version, &(&op.params, &op.area, &op.src));
-    if state
-        .boundary_view
-        .preview
-        .as_ref()
-        .is_some_and(|p| p.key == key)
-    {
+    if state.boundary_view.preview.as_ref().is_some_and(|p| p.key == key) {
         return;
     }
     let z = operation::region_z(&state.world, op.setup.as_deref(), Some(&op.src), &op.params);
-    let refusal =
-        operation::area_pick_issue(&state.world, op.setup.as_deref(), &op.area, &op.params)
-            .or_else(|| operation::area_refusal(&state.world, &op));
-    let region = if refusal.is_some() {
-        None
-    } else {
-        operation::region_of(&state.world, &op)
-    };
-    let footprint = if region.is_some() {
-        operation::machined_footprint(&state.world, &op)
-    } else {
-        None
-    };
+    let refusal = operation::area_pick_issue(&state.world, op.setup.as_deref(), &op.area, &op.params)
+        .or_else(|| operation::area_refusal(&state.world, &op));
+    let region = if refusal.is_some() { None } else { operation::region_of(&state.world, &op) };
+    let footprint = if region.is_some() { operation::machined_footprint(&state.world, &op) } else { None };
     let refusal = refusal.or_else(|| {
-        (region.is_none() && op.area.has_boundary_edits()).then(|| {
-            "the Boundary settings leave nothing to preview - Generate names the step".to_owned()
-        })
+        (region.is_none() && op.area.has_boundary_edits())
+            .then(|| "the Boundary settings leave nothing to preview - Generate names the step".to_owned())
     });
     let plane = crate::region_plane::RegionPlane::of(state, &op);
-    let fill = plane
-        .and(z)
-        .and(footprint.as_ref().or(region.as_ref()))
-        .and_then(crate::boundary_viz::fill_of);
-    state.boundary_view.preview = z.map(|z| Preview {
-        key,
-        z,
-        region,
-        footprint,
-        refusal,
-        fill,
-        plane: plane.flatten(),
-    });
+    let fill = plane.and(z).and(footprint.as_ref().or(region.as_ref())).and_then(crate::boundary_viz::fill_of);
+    state.boundary_view.preview = z.map(|z| Preview { key, z, region, footprint, refusal, fill, plane: plane.flatten() });
 }

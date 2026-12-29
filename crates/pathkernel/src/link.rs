@@ -9,8 +9,8 @@ mod approach;
 mod proof;
 mod route;
 
-pub(crate) use proof::proved_path;
 pub use proof::{LinkStage, SWATH};
+pub(crate) use proof::proved_path;
 
 use std::collections::BTreeMap;
 
@@ -68,8 +68,7 @@ pub const BAD_STAY: &str = "a stay-down hop needs one or more finite points";
 /// The lift reason when the user asked for a retract.
 pub const USER_RETRACT: &str = "the user asked for a retract between cuts";
 /// Lift reason: the in-plane link leaves the cutter-centre area (it would cut the part).
-pub const CUTS_PART: &str =
-    "the in-plane link would leave the area that keeps the tool off the part";
+pub const CUTS_PART: &str = "the in-plane link would leave the area that keeps the tool off the part";
 /// Lift reason: the in-plane link comes within a tool radius of a keep-out area.
 pub const HITS_FIXTURE: &str = "the in-plane link would hit a fixture (a keep-out area)";
 /// Lift reason: the in-plane link crosses a cut of the level.
@@ -79,8 +78,7 @@ pub const CROSSES_CUT: &str = "the in-plane link would cross a cut planned on th
 pub const BAD_PATH: &str = "the in-plane link has no finite path to stay on";
 /// Lift reason: the next cut starts at another depth than the cut just
 /// made ends (#4556). An in-plane link feeds at one depth.
-pub const DEPTH_STEP: &str =
-    "the next cut starts at another depth: an in-plane link stays at one depth";
+pub const DEPTH_STEP: &str = "the next cut starts at another depth: an in-plane link stays at one depth";
 /// Lift reason: the region is not planar, and the link stage proves
 /// in-plane links on planar regions only.
 pub const NOT_PLANAR_LINK: &str = "the link stage proves in-plane links on planar regions only";
@@ -92,10 +90,7 @@ impl Hop {
         if pts.is_empty() {
             return Err(Refusal::new(Stage::Link, BAD_STAY));
         }
-        let spots = pts
-            .into_iter()
-            .map(|p| Spot::new(Stage::Link, p))
-            .collect::<Result<Vec<_>, _>>()?;
+        let spots = pts.into_iter().map(|p| Spot::new(Stage::Link, p)).collect::<Result<Vec<_>, _>>()?;
         Ok(Self::Stay(StayPath(spots)))
     }
     pub fn lift(reason: &'static str) -> Result<Self, Refusal> {
@@ -145,11 +140,7 @@ pub struct Level<'a> {
 impl<'a> Level<'a> {
     #[must_use]
     pub fn new(made: &'a [Cut], planned: &'a [Cut]) -> Self {
-        Self {
-            made,
-            planned,
-            links: &[],
-        }
+        Self { made, planned, links: &[] }
     }
     /// This level with the stay-down paths of the hops before the hop.
     #[must_use]
@@ -172,13 +163,5 @@ impl<'a> Level<'a> {
 
 /// A link proof: a hop between two cuts, always counted in the tally.
 pub trait LinkProof {
-    fn link(
-        &self,
-        from: &Cut,
-        to: &Cut,
-        r: &KernelRegion,
-        level: Level<'_>,
-        policy: LinkPolicy,
-        tally: &mut LinkTally,
-    ) -> Hop;
+    fn link(&self, from: &Cut, to: &Cut, r: &KernelRegion, level: Level<'_>, policy: LinkPolicy, tally: &mut LinkTally) -> Hop;
 }

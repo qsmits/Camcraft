@@ -8,9 +8,7 @@ use camcraft_app::operation::{OpType, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 
-use super::{
-    DXF, OP, PROFILE, TOP, add_op, drawing_job, drawing_job_with, generated, layer, near, params,
-};
+use super::{DXF, OP, PROFILE, TOP, add_op, drawing_job, drawing_job_with, generated, layer, near, params};
 
 const PLACEMENT: [f64; 2] = [16.123, 8.4562];
 const WCS: [f64; 2] = [2.375, -3.625];
@@ -39,23 +37,13 @@ fn arc_job(angle: f64, kind: OpType) -> (flecs_ecs::prelude::World, History) {
         pos: Point3::new(WCS[0], WCS[1], 0.0),
         rot: quat_from_yaw((-13.0_f64).to_radians()),
     };
-    history.execute(
-        &world,
-        SetWcsOrigin::new(&world, loc).expect("place work offset"),
-    );
-    add_op(
-        &world,
-        &mut history,
-        SrcRef::Entity(PROFILE.into()),
-        params(kind, true, 0.5, 0.5),
-    );
+    history.execute(&world, SetWcsOrigin::new(&world, loc).expect("place work offset"));
+    add_op(&world, &mut history, SrcRef::Entity(PROFILE.into()), params(kind, true, 0.5, 0.5));
     (world, history)
 }
 
 fn word(block: &str, address: char) -> Option<f64> {
-    block
-        .split_whitespace()
-        .find_map(|w| w.strip_prefix(address)?.parse().ok())
+    block.split_whitespace().find_map(|w| w.strip_prefix(address)?.parse().ok())
 }
 
 fn assert_posted_arcs(nc: &str, center: [f64; 2], count: usize) {
@@ -65,26 +53,13 @@ fn assert_posted_arcs(nc: &str, center: [f64; 2], count: usize) {
         let Some((x, y)) = word(block, 'X').zip(word(block, 'Y')) else {
             continue;
         };
-        if block
-            .split_whitespace()
-            .any(|w| matches!(w, "G02" | "G03" | "G2" | "G3"))
-        {
+        if block.split_whitespace().any(|w| matches!(w, "G02" | "G03" | "G2" | "G3")) {
             let [sx, sy] = at.expect("preceding machine XY");
-            assert_ne!(
-                [sx, sy],
-                [x, y],
-                "same posted start and end commands a full circle: {block}"
-            );
+            assert_ne!([sx, sy], [x, y], "same posted start and end commands a full circle: {block}");
             let i = word(block, 'I').expect("I increment");
             let j = word(block, 'J').expect("J increment");
-            assert!(
-                (sx + i - center[0]).abs() < 0.0011,
-                "I is relative to the actual start: {block}"
-            );
-            assert!(
-                (sy + j - center[1]).abs() < 0.0011,
-                "J is relative to the actual start: {block}"
-            );
+            assert!((sx + i - center[0]).abs() < 0.0011, "I is relative to the actual start: {block}");
+            assert!((sy + j - center[1]).abs() < 0.0011, "J is relative to the actual start: {block}");
             arcs += 1;
         }
         at = Some([x, y]);
@@ -95,20 +70,12 @@ fn assert_posted_arcs(nc: &str, center: [f64; 2], count: usize) {
 #[test]
 fn short_and_near_full_arcs_keep_their_center_and_sweep_through_a_rotated_work_offset() {
     let (sin, cos) = ANGLE.to_radians().sin_cos();
-    let [cx, cy] = [
-        PLACEMENT[0] + 10.0 * cos - 5.0 * sin,
-        PLACEMENT[1] + 10.0 * sin + 5.0 * cos,
-    ];
+    let [cx, cy] = [PLACEMENT[0] + 10.0 * cos - 5.0 * sin, PLACEMENT[1] + 10.0 * sin + 5.0 * cos];
 
     for (kind, degrees) in [(OpType::Engrave, 0.1), (OpType::Trace, 359.999)] {
         let (world, mut history) = arc_job(degrees, kind);
         let mark = generated(&world, &mut history);
-        let feeds: Vec<_> = mark
-            .path
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .collect();
+        let feeds: Vec<_> = mark.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
         let mut sweep: f64 = 0.0;
         let first_ccw = feeds.first().expect("feed move").arc.expect("true arc").ccw;
         for m in &feeds {
@@ -121,11 +88,7 @@ fn short_and_near_full_arcs_keep_their_center_and_sweep_through_a_rotated_work_o
             sweep += d;
         }
         near(sweep, degrees.to_radians());
-        assert_eq!(
-            feeds.len() == 1,
-            degrees < 1.0,
-            "near-full arcs need distinct endpoints"
-        );
+        assert_eq!(feeds.len() == 1, degrees < 1.0, "near-full arcs need distinct endpoints");
         let nc = posting::post_setup_unwritten(&world).expect("post representable arcs");
         assert_posted_arcs(&nc.program, [cx - WCS[0], cy - WCS[1]], feeds.len());
     }
@@ -143,8 +106,7 @@ fn a_short_arc_with_coincident_posted_endpoints_refuses_by_name() {
     };
     let why = why.to_lowercase();
     assert!(
-        why.contains("arc")
-            && (why.contains("short") || why.contains("precision") || why.contains("resolution")),
+        why.contains("arc") && (why.contains("short") || why.contains("precision") || why.contains("resolution")),
         "{why}"
     );
 }
@@ -154,12 +116,7 @@ fn a_real_tolerance_joined_gap_gets_its_own_safe_reentry() {
     let dxf = DXF.replace("11\n10\n21\n9\n", "11\n9.995\n21\n9\n");
     let (world, mut history) = drawing_job(TOP, &dxf);
     let src = SrcRef::Selection(vec![layer("open")]);
-    add_op(
-        &world,
-        &mut history,
-        src,
-        params(OpType::Trace, true, 0.5, 0.5),
-    );
+    add_op(&world, &mut history, src, params(OpType::Trace, true, 0.5, 0.5));
     let cut = generated(&world, &mut history);
     let feeds: Vec<_> = cut
         .path

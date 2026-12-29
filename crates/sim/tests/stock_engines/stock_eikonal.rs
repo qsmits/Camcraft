@@ -11,9 +11,9 @@
 //! (FieldLattice::renormalize) over pack_field.
 
 use camcraft_sim::cl::{Move, MoveKind};
-use camcraft_sim::geometry::{Point3, cube};
-use camcraft_sim::stock_sim::preview::{FieldLattice, pack_field};
-use camcraft_sim::stock_sim::{Backend, FIELD_BAND, SimOp, Stock};
+use camcraft_sim::geometry::{cube, Point3};
+use camcraft_sim::stock_sim::preview::{pack_field, FieldLattice};
+use camcraft_sim::stock_sim::{Backend, SimOp, Stock, FIELD_BAND};
 
 const CELL: f64 = 0.5;
 
@@ -22,15 +22,7 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn feed(from: Point3, to: Point3) -> Move {
-    Move {
-        rotary: None,
-        kind: MoveKind::Feed,
-        from,
-        to,
-        feed: Some(500.0),
-        arc: None,
-        axis: None,
-    }
+    Move { rotary: None, kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None }
 }
 
 /// The 10 x 10 x 5 box stock.
@@ -42,15 +34,7 @@ fn box_stock() -> Stock {
 /// A flat r-2 plunge at (5, 5) to z = 2: a cylinder pocket.
 fn pocket(stock: &mut Stock) {
     let mv = [feed(p(5.0, 5.0, 8.0), p(5.0, 5.0, 2.0))];
-    stock
-        .simulate(&[SimOp {
-            moves: &mv,
-            radius: 2.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        }])
-        .expect("cut");
+    stock.simulate(&[SimOp { moves: &mv, radius: 2.0, ball: false, cone: None, corner: None }]).expect("cut");
 }
 
 /// Composed texel value, `max(mesh, cut)`: what the march reads at a centre.
@@ -79,12 +63,9 @@ fn gradient_deviation(l: &FieldLattice) -> (f64, f64, usize) {
             for x in 1..nx - 1 {
                 let c = v[idx(x, y, z)];
                 let nb = [
-                    v[idx(x - 1, y, z)],
-                    v[idx(x + 1, y, z)],
-                    v[idx(x, y - 1, z)],
-                    v[idx(x, y + 1, z)],
-                    v[idx(x, y, z - 1)],
-                    v[idx(x, y, z + 1)],
+                    v[idx(x - 1, y, z)], v[idx(x + 1, y, z)],
+                    v[idx(x, y - 1, z)], v[idx(x, y + 1, z)],
+                    v[idx(x, y, z - 1)], v[idx(x, y, z + 1)],
                 ];
                 let band = |w: f32| w.abs() < cap - 1e-3 && (w < 0.0) == (c < 0.0) && w != 0.0;
                 if !band(c) || !nb.iter().all(|w| band(*w)) {
@@ -94,19 +75,14 @@ fn gradient_deviation(l: &FieldLattice) -> (f64, f64, usize) {
                 // differences of an axis disagree by half a slope, the
                 // texel straddles a kink and |grad| is undefined there.
                 let kink = (0..3).any(|k| {
-                    let (bk, fw) = (
-                        f64::from(c - nb[2 * k]) / h,
-                        f64::from(nb[2 * k + 1] - c) / h,
-                    );
+                    let (bk, fw) = (f64::from(c - nb[2 * k]) / h, f64::from(nb[2 * k + 1] - c) / h);
                     (fw - bk).abs() > 0.5
                 });
                 if kink {
                     continue;
                 }
                 let g = |a: f32, b: f32| f64::from(b - a) / (2.0 * h);
-                let m =
-                    (g(nb[0], nb[1]).powi(2) + g(nb[2], nb[3]).powi(2) + g(nb[4], nb[5]).powi(2))
-                        .sqrt();
+                let m = (g(nb[0], nb[1]).powi(2) + g(nb[2], nb[3]).powi(2) + g(nb[4], nb[5]).powi(2)).sqrt();
                 sum += (m - 1.0).abs();
                 good += usize::from((m - 1.0).abs() < 0.1);
                 n += 1;
@@ -125,20 +101,8 @@ fn csg_lattice() -> FieldLattice {
     let slot = [feed(p(1.0, 5.0, 3.5), p(9.0, 5.0, 3.5))];
     let side = [feed(p(2.0, 1.5, 4.0), p(2.0, 8.5, 2.5))];
     s.simulate(&[
-        SimOp {
-            moves: &slot,
-            radius: 1.5,
-            ball: true,
-            cone: None,
-            corner: None,
-        },
-        SimOp {
-            moves: &side,
-            radius: 1.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        },
+        SimOp { moves: &slot, radius: 1.5, ball: true, cone: None, corner: None },
+        SimOp { moves: &side, radius: 1.0, ball: false, cone: None, corner: None },
     ])
     .expect("cuts");
     pack_field(s.field().expect("field arm")).expect("packs")
@@ -150,24 +114,12 @@ fn csg_cuts_bend_the_band_and_one_sweep_straightens_it() {
     let (before, good_before, n0) = gradient_deviation(&l);
     let stats = l.renormalize().expect("sweep");
     let (after, good_after, n1) = gradient_deviation(&l);
-    eprintln!(
-        "deviation {before:.3} -> {after:.3}; within 0.1: {good_before:.2} -> {good_after:.2}; texels {n0} -> {n1}; {stats:?}"
-    );
+    eprintln!("deviation {before:.3} -> {after:.3}; within 0.1: {good_before:.2} -> {good_after:.2}; texels {n0} -> {n1}; {stats:?}");
     assert!(n1 > 1000, "the band is measured over real texels: {n1}");
     assert!(after < 0.08, "mean | |grad| - 1 | after the sweep: {after}");
-    assert!(
-        after < 0.5 * before,
-        "the sweep must at least halve the deviation: {before} -> {after}"
-    );
-    assert!(
-        good_after > 0.75 && good_before < 0.1,
-        "most band texels read a unit gradient: {good_before} -> {good_after}"
-    );
-    assert_eq!(
-        stats.updates,
-        stats.solved * 8,
-        "one cycle of eight orders, bounded: {stats:?}"
-    );
+    assert!(after < 0.5 * before, "the sweep must at least halve the deviation: {before} -> {after}");
+    assert!(good_after > 0.75 && good_before < 0.1, "most band texels read a unit gradient: {good_before} -> {good_after}");
+    assert_eq!(stats.updates, stats.solved * 8, "one cycle of eight orders, bounded: {stats:?}");
 }
 
 #[test]
@@ -179,12 +131,7 @@ fn the_surface_never_moves() {
     let [nx, ny, nz] = l.meta.dims.map(|d| d as usize);
     let idx = |x: usize, y: usize, z: usize| (z * ny + y) * nx + x;
     for (i, (a, b)) in old.iter().zip(&new).enumerate() {
-        assert_eq!(
-            *a < 0.0,
-            *b < 0.0,
-            "texel {i} at {:?} flipped sign: {a} -> {b}",
-            centre(&l, i)
-        );
+        assert_eq!(*a < 0.0, *b < 0.0, "texel {i} at {:?} flipped sign: {a} -> {b}", centre(&l, i));
     }
     // Every lattice edge that crosses the zero set keeps both values,
     // so the crossing a trilinear or an iso extraction reads is equal.
@@ -193,35 +140,20 @@ fn the_surface_never_moves() {
         for y in 0..ny {
             for x in 0..nx {
                 let i = idx(x, y, z);
-                for j in [
-                    (x + 1 < nx).then(|| idx(x + 1, y, z)),
-                    (y + 1 < ny).then(|| idx(x, y + 1, z)),
-                    (z + 1 < nz).then(|| idx(x, y, z + 1)),
-                ]
-                .into_iter()
-                .flatten()
+                for j in [(x + 1 < nx).then(|| idx(x + 1, y, z)), (y + 1 < ny).then(|| idx(x, y + 1, z)), (z + 1 < nz).then(|| idx(x, y, z + 1))]
+                    .into_iter()
+                    .flatten()
                 {
                     if (old[i] < 0.0) != (old[j] < 0.0) {
                         crossings += 1;
-                        assert_eq!(
-                            old[i].to_bits(),
-                            new[i].to_bits(),
-                            "zero-set texel {i} moved"
-                        );
-                        assert_eq!(
-                            old[j].to_bits(),
-                            new[j].to_bits(),
-                            "zero-set texel {j} moved"
-                        );
+                        assert_eq!(old[i].to_bits(), new[i].to_bits(), "zero-set texel {i} moved");
+                        assert_eq!(old[j].to_bits(), new[j].to_bits(), "zero-set texel {j} moved");
                     }
                 }
             }
         }
     }
-    assert!(
-        crossings > 500 && stats.frozen > 0,
-        "the cut box has a surface: {crossings} {stats:?}"
-    );
+    assert!(crossings > 500 && stats.frozen > 0, "the cut box has a surface: {crossings} {stats:?}");
 }
 
 #[test]
@@ -234,11 +166,7 @@ fn out_of_band_texels_are_untouched_and_the_sweep_is_deterministic() {
     let old = mesh0.iter().zip(&cut0).map(|(m, c)| m.max(*c));
     for (i, (o, (m0, m1))) in old.zip(mesh0.iter().zip(&l.mesh)).enumerate() {
         if o.abs() >= cap {
-            assert_eq!(
-                m0.to_bits(),
-                m1.to_bits(),
-                "out-of-band texel {i} was written"
-            );
+            assert_eq!(m0.to_bits(), m1.to_bits(), "out-of-band texel {i} was written");
         }
         assert!(m1.abs() <= cap, "texel {i} past cap: {m1}");
     }
@@ -259,9 +187,7 @@ fn a_cylinder_pocket_reads_its_exact_distance_within_a_cell() {
     for (i, d) in v.iter().enumerate() {
         let q = centre(&l, i);
         let r = ((q.x - 5.0).powi(2) + (q.y - 5.0).powi(2)).sqrt();
-        let in_box = (0.0..=10.0).contains(&q.x)
-            && (0.0..=10.0).contains(&q.y)
-            && (0.0..=5.0).contains(&q.z);
+        let in_box = (0.0..=10.0).contains(&q.x) && (0.0..=10.0).contains(&q.y) && (0.0..=5.0).contains(&q.z);
         // Closed forms: material inside the box (distance to the box's
         // faces or to the half-infinite r-2 cylinder above z = 2), and
         // pocket air below the top (the wall or the floor).
@@ -270,12 +196,7 @@ fn a_cylinder_pocket_reads_its_exact_distance_within_a_cell() {
         } else if r < 2.0 && q.z > 2.0 {
             (2.0 - r).min(q.z - 2.0)
         } else {
-            let faces =
-                q.x.min(10.0 - q.x)
-                    .min(q.y)
-                    .min(10.0 - q.y)
-                    .min(q.z)
-                    .min(5.0 - q.z);
+            let faces = q.x.min(10.0 - q.x).min(q.y).min(10.0 - q.y).min(q.z).min(5.0 - q.z);
             let cyl = ((r - 2.0).max(0.0).powi(2) + (2.0 - q.z).max(0.0).powi(2)).sqrt();
             -faces.min(cyl)
         };
@@ -287,10 +208,7 @@ fn a_cylinder_pocket_reads_its_exact_distance_within_a_cell() {
     }
     eprintln!("cylinder pocket: worst {worst:.3} over {n} texels (cell {cell})");
     assert!(n > 1000, "measured over the band: {n}");
-    assert!(
-        worst <= cell,
-        "within one cell of the exact distance: {worst}"
-    );
+    assert!(worst <= cell, "within one cell of the exact distance: {worst}");
 }
 
 #[test]
@@ -306,10 +224,7 @@ fn a_plane_reads_exact_after_the_sweep() {
         let inner = q.x > 3.0 && q.x < 7.0 && q.y > 3.0 && q.y < 7.0 && q.z > 3.0 && q.z < 5.0;
         if inner {
             let exact = -(5.0 - q.z);
-            assert!(
-                (f64::from(*d) - exact).abs() < 1e-4,
-                "at {q:?}: {d} vs {exact}"
-            );
+            assert!((f64::from(*d) - exact).abs() < 1e-4, "at {q:?}: {d} vs {exact}");
             n += 1;
         }
     }

@@ -49,13 +49,8 @@ impl ProtectedPicks {
         let mut bodies: HashMap<&str, Option<Arc<Features>>> = HashMap::new();
         let mut faces: HashMap<String, HashSet<FaceId>> = HashMap::new();
         for p in picks {
-            let features = bodies
-                .entry(p.entity.as_str())
-                .or_insert_with(|| features_named(world, &p.entity));
-            faces
-                .entry(p.entity.clone())
-                .or_default()
-                .extend(faces_of(features.as_ref(), &p.feature));
+            let features = bodies.entry(p.entity.as_str()).or_insert_with(|| features_named(world, &p.entity));
+            faces.entry(p.entity.clone()).or_default().extend(faces_of(features.as_ref(), &p.feature));
         }
         Self {
             always: avoid_overlap_issue(world, picks, None, area).is_some(),
@@ -70,9 +65,6 @@ impl ProtectedPicks {
     pub fn refuses(&self, features: Option<&Arc<Features>>, g: &GeoSel) -> bool {
         self.always
             || self.area.do_not_touch.picks.contains(g)
-            || self
-                .faces
-                .get(&g.entity)
-                .is_some_and(|f| !f.is_empty() && !f.is_disjoint(&faces_of(features, &g.feature)))
+            || self.faces.get(&g.entity).is_some_and(|f| !f.is_empty() && !f.is_disjoint(&faces_of(features, &g.feature)))
     }
 }

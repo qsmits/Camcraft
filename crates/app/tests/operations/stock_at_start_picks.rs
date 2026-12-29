@@ -28,43 +28,17 @@ fn near(a: f64, b: f64) -> bool {
 fn a_circular_replanned_after_a_face_keeps_its_picks() {
     let mut picked = circular(PassStart::Auto);
     if let OpParams::Circular { picks, .. } = &mut picked {
-        let at =
-            |deg: f64, r: f64| Point2::new(r * deg.to_radians().cos(), r * deg.to_radians().sin());
-        picks
-            .start
-            .push(camcraft_app::path_picks::PathPick::xy(at(90.0, 5.0)));
-        picks
-            .exit
-            .push(camcraft_app::path_picks::PathPick::xy(at(200.0, 4.0)));
+        let at = |deg: f64, r: f64| Point2::new(r * deg.to_radians().cos(), r * deg.to_radians().sin());
+        picks.start.push(camcraft_app::path_picks::PathPick::xy(at(90.0, 5.0)));
+        picks.exit.push(camcraft_app::path_picks::PathPick::xy(at(200.0, 4.0)));
     }
     for (ahead, want) in [(None, vec![36.5, 36.0]), (Some(36.5), vec![36.0])] {
         let (world, mut history) = prepared(block(), ahead);
-        let path = run(
-            &world,
-            &mut history,
-            "Disc",
-            SrcRef::Entity("part".into()),
-            picked.clone(),
-        );
+        let path = run(&world, &mut history, "Disc", SrcRef::Entity("part".into()), picked.clone());
         assert_eq!(levels(&path), want, "{ahead:?}: {:?}", path.notes);
-        let rings: Vec<_> = path
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed && m.arc.is_some())
-            .collect();
-        let (first, last) = (
-            rings.first().expect("a ring"),
-            rings.last().expect("a ring"),
-        );
-        assert!(
-            near(angle(first.from), 90.0),
-            "{ahead:?}: the first ring starts at {}",
-            angle(first.from)
-        );
-        assert!(
-            near(angle(last.to), 200.0),
-            "{ahead:?}: the last ring ends at {}",
-            angle(last.to)
-        );
+        let rings: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.arc.is_some()).collect();
+        let (first, last) = (rings.first().expect("a ring"), rings.last().expect("a ring"));
+        assert!(near(angle(first.from), 90.0), "{ahead:?}: the first ring starts at {}", angle(first.from));
+        assert!(near(angle(last.to), 200.0), "{ahead:?}: the last ring ends at {}", angle(last.to));
     }
 }

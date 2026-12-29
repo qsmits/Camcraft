@@ -8,8 +8,7 @@
 
 use crate::egui_app::tests::*;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SetSetupWcsFromPivot, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SetSetupWcsFromPivot, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, feature};
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
@@ -23,15 +22,7 @@ fn bar() -> Vec<Triangle> {
         let th = std::f64::consts::TAU * j as f64 / 72.0;
         Point3::new(s, rho * th.cos(), rho * th.sin())
     };
-    let meridian = [
-        (0.0, -16.0),
-        (6.0, -16.0),
-        (6.0, -8.0),
-        (6.0, 2.0),
-        (5.0, 8.0),
-        (5.0, 16.0),
-        (0.0, 16.0),
-    ];
+    let meridian = [(0.0, -16.0), (6.0, -16.0), (6.0, -8.0), (6.0, 2.0), (5.0, 8.0), (5.0, 16.0), (0.0, 16.0)];
     let mut f = Vec::new();
     for w in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (w[0], w[1]);
@@ -77,68 +68,31 @@ fn flow(lead: f64, shift: f64, max_tilt_deg: f64) -> OpParams {
 fn saved(params: OpParams) -> String {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("ball");
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, "Tormach 770MX + microARC 4").expect("machine"),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, "Tormach 770MX + microARC 4").expect("machine"));
     let loc = Location {
         pos: Point3::new(-16.0, 0.0, 0.0),
         rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
     };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 12.0,
-                height: 32.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(bar())),
-    );
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.0, height: 32.0 }, loc).expect("stock"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar())));
     // #5455: the WCS origin is on the A centreline, so the post states it.
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
-    h.execute(
-        &world,
-        SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"),
-    );
+    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
     let e = model::find_by_name(&world, "bar").expect("bar");
     let f = model::features_of(&world, &e).expect("features");
     let mut sides: Vec<(f64, GeoSel)> = feature::chains(&f)
         .into_iter()
         .filter_map(|c| {
             let pts = feature::chain_points(&f, &c);
-            let at = [2.0, 8.0]
-                .into_iter()
-                .find(|&st| pts.len() >= 10 && pts.iter().all(|p| (p[0] - st).abs() < 1e-4));
-            at.map(|st| {
-                (
-                    st,
-                    GeoSel {
-                        entity: "bar".into(),
-                        feature: FeatureSel::Chain(c.id),
-                    },
-                )
-            })
+            let at = [2.0, 8.0].into_iter().find(|&st| pts.len() >= 10 && pts.iter().all(|p| (p[0] - st).abs() < 1e-4));
+            at.map(|st| (st, GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
         })
         .collect();
     sides.sort_by(|a, b| a.0.total_cmp(&b.0));
     let src = SrcRef::Selection(sides.into_iter().map(|(_, g)| g).collect());
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "BN-0600", src, params).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", src, params).expect("create"));
     camcraft_app::project::save_text(&world).expect("save")
 }
 
@@ -146,17 +100,11 @@ fn saved(params: OpParams) -> String {
 pub(super) fn program(state: &State) -> String {
     let cmd = GenerateOperation::new(&state.world, "OP").expect("generate");
     History::default().execute(&state.world, cmd);
-    camcraft_app::posting::post_setup_unwritten(&state.world)
-        .expect("post")
-        .program
+    camcraft_app::posting::post_setup_unwritten(&state.world).expect("post").program
 }
 
 /// The three saved ops the page must not change: (case, lead, shift).
-pub(super) const SAVED: [(&str, f64, f64); 3] = [
-    ("lead", 10.0, 0.0),
-    ("shift", 0.0, 1.0),
-    ("neither", 0.0, 0.0),
-];
+pub(super) const SAVED: [(&str, f64, f64); 3] = [("lead", 10.0, 0.0), ("shift", 0.0, 1.0), ("neither", 0.0, 0.0)];
 
 /// The state with the saved op of `lead` and `shift` opened.
 pub(super) fn opened(lead: f64, shift: f64) -> State {
@@ -171,16 +119,10 @@ pub(super) fn opened(lead: f64, shift: f64) -> State {
 #[test]
 #[ignore = "evidence generator: opt-in with CAMCRAFT_8249_NC_OUT"]
 fn dump_programs_8249() {
-    let Some(dir) = std::env::var_os("CAMCRAFT_8249_NC_OUT").map(std::path::PathBuf::from) else {
-        return;
-    };
+    let Some(dir) = std::env::var_os("CAMCRAFT_8249_NC_OUT").map(std::path::PathBuf::from) else { return };
     let _ = std::fs::create_dir_all(&dir);
     for (case, lead, shift) in SAVED {
-        std::fs::write(
-            dir.join(format!("{case}.nc")),
-            program(&opened(lead, shift)),
-        )
-        .expect("write");
+        std::fs::write(dir.join(format!("{case}.nc")), program(&opened(lead, shift))).expect("write");
     }
 }
 

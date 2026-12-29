@@ -44,9 +44,7 @@ pub enum RasterError {
     NonPositiveCellSize(i64),
     #[error("raster cell size is not a finite number")]
     NonFiniteCellSize,
-    #[error(
-        "raster grid of {width} x {height} cells exceeds the limit ({MAX_CELLS} cells, {MAX_SIDE} on a side)"
-    )]
+    #[error("raster grid of {width} x {height} cells exceeds the limit ({MAX_CELLS} cells, {MAX_SIDE} on a side)")]
     GridTooLarge { width: u64, height: u64 },
     #[error("raster grid must have at least one cell on each side")]
     EmptyGrid,
@@ -114,13 +112,7 @@ impl RasterGrid {
                 return Err(RasterError::OutOfRange);
             }
         }
-        Ok(RasterGrid {
-            origin_x,
-            origin_y,
-            cell,
-            width,
-            height,
-        })
+        Ok(RasterGrid { origin_x, origin_y, cell, width, height })
     }
 
     /// The smallest grid on the global lattice (origin a multiple of the
@@ -194,10 +186,7 @@ fn check_size(w: u64, h: u64) -> Result<(), RasterError> {
         || h > u64::from(MAX_SIDE)
         || w.checked_mul(h).is_none_or(|n| n > MAX_CELLS);
     if too_large {
-        return Err(RasterError::GridTooLarge {
-            width: w,
-            height: h,
-        });
+        return Err(RasterError::GridTooLarge { width: w, height: h });
     }
     Ok(())
 }
@@ -214,10 +203,7 @@ pub struct BitRaster {
 impl BitRaster {
     pub(crate) fn zeroed(grid: RasterGrid) -> Self {
         let n = grid.words_per_row() * grid.height as usize;
-        BitRaster {
-            grid,
-            words: vec![0; n],
-        }
+        BitRaster { grid, words: vec![0; n] }
     }
 
     pub fn grid(&self) -> &RasterGrid {
@@ -238,9 +224,7 @@ impl BitRaster {
             return false;
         }
         let idx = j as usize * self.grid.words_per_row() + (i / 32) as usize;
-        self.words
-            .get(idx)
-            .is_some_and(|w| (w >> (i % 32)) & 1 == 1)
+        self.words.get(idx).is_some_and(|w| (w >> (i % 32)) & 1 == 1)
     }
 
     /// Number of set cells.
@@ -285,7 +269,7 @@ pub fn rasterize_free(region: &Region, grid: &RasterGrid) -> Result<BitRaster, R
 
 #[cfg(test)]
 mod tests {
-    use super::{RasterError, RasterGrid};
+    use super::{RasterGrid, RasterError};
 
     #[test]
     fn cell_rect_checks_i128_corner_arithmetic_at_limits() {
@@ -294,22 +278,11 @@ mod tests {
 
         assert_eq!(
             grid.cell_rect(3, 0),
-            Ok(Some((
-                2_776_627_963_145_224_192,
-                0,
-                6_776_627_963_145_224_192,
-                cell
-            )))
+            Ok(Some((2_776_627_963_145_224_192, 0, 6_776_627_963_145_224_192, cell)))
         );
         assert_eq!(grid.cell_rect(4, 0), Ok(None));
 
-        let malformed = RasterGrid {
-            origin_x: i64::MAX,
-            origin_y: 0,
-            cell: 1,
-            width: 1,
-            height: 1,
-        };
+        let malformed = RasterGrid { origin_x: i64::MAX, origin_y: 0, cell: 1, width: 1, height: 1 };
         assert_eq!(malformed.cell_rect(0, 0), Err(RasterError::OutOfRange));
     }
 }

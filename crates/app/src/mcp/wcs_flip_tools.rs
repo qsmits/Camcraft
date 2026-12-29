@@ -54,8 +54,7 @@ fn set_wcs_flip(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     };
     let now = setup_wcs_flip::of_setup(env.session.world(), target.as_deref());
     let next = [0, 1, 2].map(|i| given[i].unwrap_or(now[i]));
-    let cmd =
-        SetWcsFlip::for_setup(env.session.world(), target.as_deref(), next).map_err(cmd_err)?;
+    let cmd = SetWcsFlip::for_setup(env.session.world(), target.as_deref(), next).map_err(cmd_err)?;
     env.session.execute(cmd);
     let w = env.session.world();
     let flip = setup_wcs_flip::of_setup(w, target.as_deref());

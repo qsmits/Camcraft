@@ -16,7 +16,7 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::profile::Frame;
-use camcraft_motion::turning::{FormParams, form, form_warnings};
+use camcraft_motion::turning::{form, form_warnings, FormParams};
 use camcraft_motion::verify::Warning;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -40,12 +40,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -87,10 +82,7 @@ fn valley(c: f64) -> Vec<Triangle> {
 
 /// The plain bar: a smooth skin and nothing formed anywhere.
 fn bar() -> Vec<Triangle> {
-    revolve(
-        16,
-        &[(0.0, -50.0), (10.0, -50.0), (10.0, 50.0), (0.0, 50.0)],
-    )
+    revolve(16, &[(0.0, -50.0), (10.0, -50.0), (10.0, 50.0), (0.0, 50.0)])
 }
 
 /// A valley with a FLAT floor - a crown gauge cannot match it: the
@@ -188,7 +180,9 @@ fn measures(facets: &[Triangle], path: &Toolpath, band: f64, crown: f64) -> (f64
     for warn in &w {
         match warn {
             Warning::Envelope {
-                gouge_mm, rest_mm, ..
+                gouge_mm,
+                rest_mm,
+                ..
             } => {
                 g = g.max(*gouge_mm);
                 r = r.max(*rest_mm);
@@ -206,10 +200,7 @@ fn a_matched_crown_sinks_flush_and_says_nothing() {
     let plunges = feeds(&facets, &path);
     assert_eq!(plunges.len(), 1, "one formed surface, one plunge");
     let (s, r) = plunges[0];
-    assert!(
-        (s - 10.0).abs() < 0.1,
-        "the crown centers on its own valley, not {s}"
-    );
+    assert!((s - 10.0).abs() < 0.1, "the crown centers on its own valley, not {s}");
     assert!(
         (r - FLOOR).abs() < TOL,
         "the tip reads the floor the model states, not {r}"
@@ -224,11 +215,7 @@ fn the_plunge_is_straight_in_and_out() {
     let facets = valley(10.0);
     let path = form(&facets, &fp(4.0, CROWN)).unwrap();
     let f = Frame::about(&facets).unwrap();
-    let feed = path
-        .moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Feed)
-        .unwrap();
+    let feed = path.moves.iter().find(|m| m.kind == MoveKind::Feed).unwrap();
     let (sa, ra) = f.sr(feed.from);
     let (sb, rb) = f.sr(feed.to);
     assert_eq!(sa, sb, "a crown gauge goes in along a radius, not a ride");
@@ -285,10 +272,7 @@ fn doors_refuse_nonsense_by_name() {
     // is a cylinder - both are other kinds' steel.
     for crown in [0.0, -1.0, f64::INFINITY] {
         let e = form(&valley(10.0), &fp(4.0, crown)).unwrap_err();
-        assert!(
-            format!("{e:?}").contains("is no arc at all"),
-            "crown {crown}: {e:?}"
-        );
+        assert!(format!("{e:?}").contains("is no arc at all"), "crown {crown}: {e:?}");
     }
     // A band ground past the crown's own reach has no steel at its corners.
     let e = form(&valley(10.0), &fp(14.0, CROWN)).unwrap_err();

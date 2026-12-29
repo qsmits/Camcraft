@@ -40,30 +40,15 @@ impl CutIndex {
     pub(super) fn new(cut: &[Cut], r: f64) -> Self {
         let r = if r.is_finite() { r.max(0.0) } else { 0.0 };
         let pad = r + 1e-6;
-        let fin = |c: &Cut| {
-            c.0.x.is_finite() && c.0.y.is_finite() && c.1.x.is_finite() && c.1.y.is_finite()
-        };
-        let (mut x0, mut y0, mut x1, mut y1) = (
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        );
+        let fin = |c: &Cut| c.0.x.is_finite() && c.0.y.is_finite() && c.1.x.is_finite() && c.1.y.is_finite();
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         for c in cut.iter().filter(|c| fin(c)) {
             x0 = x0.min(c.0.x.min(c.1.x) - pad);
             y0 = y0.min(c.0.y.min(c.1.y) - pad);
             x1 = x1.max(c.0.x.max(c.1.x) + pad);
             y1 = y1.max(c.0.y.max(c.1.y) + pad);
         }
-        let mut idx = Self {
-            x0,
-            y0,
-            cell: 1.0,
-            nx: 0,
-            ny: 0,
-            cells: Vec::new(),
-            wide: Vec::new(),
-        };
+        let mut idx = Self { x0, y0, cell: 1.0, nx: 0, ny: 0, cells: Vec::new(), wide: Vec::new() };
         if !(x1 >= x0 && y1 >= y0 && (x1 - x0).is_finite() && (y1 - y0).is_finite()) {
             return idx; // no finite chord: nothing ever clears
         }
@@ -87,8 +72,7 @@ impl CutIndex {
             }
             for iy in iy0..=iy1 {
                 for ix in ix0..=ix1 {
-                    let centre =
-                        Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
+                    let centre = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
                     if dist2_seg(centre, c.0, c.1) <= reach2
                         && let Some(list) = idx.cells.get_mut(iy * nx + ix)
                     {
@@ -104,16 +88,8 @@ impl CutIndex {
     fn cell_of(&self, x: f64, y: f64) -> (usize, usize) {
         let fx = ((x - self.x0) / self.cell).floor();
         let fy = ((y - self.y0) / self.cell).floor();
-        let cx = if fx.is_finite() {
-            fx.clamp(0.0, (self.nx.max(1) - 1) as f64) as usize
-        } else {
-            0
-        };
-        let cy = if fy.is_finite() {
-            fy.clamp(0.0, (self.ny.max(1) - 1) as f64) as usize
-        } else {
-            0
-        };
+        let cx = if fx.is_finite() { fx.clamp(0.0, (self.nx.max(1) - 1) as f64) as usize } else { 0 };
+        let cy = if fy.is_finite() { fy.clamp(0.0, (self.ny.max(1) - 1) as f64) as usize } else { 0 };
         (cx, cy)
     }
 
@@ -142,18 +118,8 @@ impl CutIndex {
     }
 
     /// The indices of [`Self::near`] from `from` up to, not with, `end`, descending.
-    pub(super) fn near_down(
-        &self,
-        q: Point2,
-        from: usize,
-        end: usize,
-    ) -> impl Iterator<Item = usize> + '_ {
-        let cut = |l: &'_ [usize]| {
-            (
-                l.partition_point(|&k| k < from),
-                l.partition_point(|&k| k < end),
-            )
-        };
+    pub(super) fn near_down(&self, q: Point2, from: usize, end: usize) -> impl Iterator<Item = usize> + '_ {
+        let cut = |l: &'_ [usize]| (l.partition_point(|&k| k < from), l.partition_point(|&k| k < end));
         let (a, b) = self.lists(q);
         let ((a0, a1), (b0, b1)) = (cut(a), cut(b));
         let (mut a, mut b) = (a.get(a0..a1).unwrap_or(&[]), b.get(b0..b1).unwrap_or(&[]));
@@ -174,12 +140,7 @@ impl CutIndex {
             && q.y <= self.y0 + self.ny as f64 * self.cell;
         if inside {
             let (ix, iy) = self.cell_of(q.x, q.y);
-            (
-                self.cells
-                    .get(iy * self.nx + ix)
-                    .map_or(&[][..], |v| v.as_slice()),
-                &self.wide,
-            )
+            (self.cells.get(iy * self.nx + ix).map_or(&[][..], |v| v.as_slice()), &self.wide)
         } else {
             (&[], &[])
         }

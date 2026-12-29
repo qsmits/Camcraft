@@ -24,7 +24,7 @@
 //! - **Counted.** Every distance paid and every cell visited is
 //!   added to `work`, so the scan's budget bounds the walk too.
 
-use super::scan_arc::{ScanArc, max_bulge, seg_dist};
+use super::scan_arc::{max_bulge, seg_dist, ScanArc};
 
 use crate::geometry::Point3;
 
@@ -51,20 +51,12 @@ pub(super) struct SegGrid<'a> {
 impl<'a> SegGrid<'a> {
     /// Indexes the segments; `None` when there are none, a non-finite
     /// end, or more than `u32` can name (the caller scans linearly).
-    pub(super) fn new(
-        segs: &'a [(Point3, Point3)],
-        arcs: &'a [Option<ScanArc>],
-        hint: f64,
-    ) -> Option<Self> {
+    pub(super) fn new(segs: &'a [(Point3, Point3)], arcs: &'a [Option<ScanArc>], hint: f64) -> Option<Self> {
         if segs.is_empty() || segs.len() > u32::MAX as usize {
             return None;
         }
-        let (mut x0, mut y0, mut x1, mut y1) = (
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        );
+        let (mut x0, mut y0, mut x1, mut y1) =
+            (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         let (mut gz0, mut gz1) = (f64::INFINITY, f64::NEG_INFINITY);
         for (a, b) in segs {
             if !(a.is_finite() && b.is_finite()) {
@@ -112,19 +104,7 @@ impl<'a> SegGrid<'a> {
         }
         let bulge = max_bulge(arcs);
         // An arc piece's Z stays within its chord's: the range holds.
-        Some(SegGrid {
-            segs,
-            arcs,
-            bulge,
-            gx0: x0,
-            gy0: y0,
-            g,
-            gnx,
-            gny,
-            gz0,
-            gz1,
-            cells,
-        })
+        Some(SegGrid { segs, arcs, bulge, gx0: x0, gy0: y0, g, gnx, gny, gz0, gz1, cells })
     }
 
     /// Segment `s`'s XY arc piece, when it stands for one.
@@ -169,30 +149,14 @@ impl<'a> SegGrid<'a> {
         let (nx, ny) = (self.gnx as i64, self.gny as i64);
         // Rings closer than the grid's own rectangle are empty: start
         // at the first that touches it, end at the last that does.
-        let gap = |v: i64, n: i64| {
-            if v < 0 {
-                -v
-            } else if v >= n {
-                v - n + 1
-            } else {
-                0
-            }
-        };
+        let gap = |v: i64, n: i64| if v < 0 { -v } else if v >= n { v - n + 1 } else { 0 };
         let k0 = gap(qi, nx).max(gap(qj, ny));
-        let k1 = qi
-            .abs()
-            .max((nx - 1 - qi).abs())
-            .max(qj.abs())
-            .max((ny - 1 - qj).abs());
+        let k1 = qi.abs().max((nx - 1 - qi).abs()).max(qj.abs()).max((ny - 1 - qj).abs());
         let mut k = k0;
         while k <= k1 {
             // Every segment unseen lies wholly in rings at k or past it.
             // An arc piece stands up to `bulge` off its indexed chord.
-            if ((k - 1).max(0) as f64 * self.g - self.bulge)
-                .max(0.0)
-                .hypot(zgap)
-                >= best
-            {
+            if ((k - 1).max(0) as f64 * self.g - self.bulge).max(0.0).hypot(zgap) >= best {
                 break;
             }
             let (j_lo, j_hi) = ((qj - k).max(0), (qj + k).min(ny - 1));
@@ -210,13 +174,9 @@ impl<'a> SegGrid<'a> {
                 for (i_lo, i_hi) in cols.into_iter().flatten() {
                     for i in i_lo..=i_hi {
                         *work = work.saturating_add(1);
-                        let Some(list) = self.cells.get((i + j * nx) as usize) else {
-                            continue;
-                        };
+                        let Some(list) = self.cells.get((i + j * nx) as usize) else { continue };
                         for &s in list {
-                            let Some((a, b)) = self.segs.get(s as usize) else {
-                                continue;
-                            };
+                            let Some((a, b)) = self.segs.get(s as usize) else { continue };
                             *work = work.saturating_add(1);
                             let d = seg_dist(q, &(*a, *b), self.arc(s));
                             if d < best {

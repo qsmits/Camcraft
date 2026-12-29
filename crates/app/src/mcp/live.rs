@@ -9,18 +9,18 @@
 //! Clean-room, public sources only.
 
 use super::selection::SelectionContext;
-use super::{Server, tool_err};
+use super::{tool_err, Server};
 use crate::commands::History;
 use crate::project::DiskStamp;
 use crate::script::Env;
 
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::Path;
 
 // #7031: a live `generate` on the window's background worker.
 mod generate;
-pub use generate::{LiveGenerate, LiveStart, start_live_generate};
+pub use generate::{start_live_generate, LiveGenerate, LiveStart};
 
 /// Tools the live session refuses before the approval gate, with their reasons.
 const LIVE_REFUSED: &[(&str, &str)] = &[
@@ -29,14 +29,8 @@ const LIVE_REFUSED: &[(&str, &str)] = &[
         "open_project is not available in a live app session - it would replace the user's document \
 without the app's unsaved-changes prompt; ask the user to open the file (File > Open)",
     ),
-    (
-        super::nc_sim_tools::TOOL.name,
-        super::nc_sim_tools::HEADLESS_ONLY,
-    ),
-    (
-        super::planner_tools::NAME,
-        super::planner_tools::LIVE_REFUSED,
-    ),
+    (super::nc_sim_tools::TOOL.name, super::nc_sim_tools::HEADLESS_ONLY),
+    (super::planner_tools::NAME, super::planner_tools::LIVE_REFUSED),
     // #6880: the same law for the blank - the window's New asks first.
     (
         "new_document",
@@ -202,11 +196,7 @@ impl LiveGate {
         let Some(kind) = requires_approval(tool, args) else {
             return Ok(());
         };
-        if self
-            .approved
-            .as_ref()
-            .is_some_and(|a| a.matches(tool, args))
-        {
+        if self.approved.as_ref().is_some_and(|a| a.matches(tool, args)) {
             return Ok(());
         }
         if self.auto_approve_non_critical && kind.allows_auto_approve() {
@@ -228,9 +218,7 @@ pub fn approval_dialog_title(tool: &str) -> String {
 fn refusal_reason(kind: GateKind) -> &'static str {
     match kind {
         GateKind::Posting => "before posting G-code (auto-approval is forbidden)",
-        GateKind::MachineEdit => {
-            "before changing machine configuration (auto-approval is forbidden)"
-        }
+        GateKind::MachineEdit => "before changing machine configuration (auto-approval is forbidden)",
         GateKind::LimitEdit => "before changing post or workholding limits",
         GateKind::FileWrite => "before writing files",
         GateKind::FilePathAccess => "before accessing file-path arguments",
@@ -284,38 +272,20 @@ pub fn busy_post_refusal(line: &str, active: &Path) -> Option<LiveAnswer> {
     let msg: Value = serde_json::from_str(line).ok()?;
     let params = msg.get("params")?;
     let tool = params.get("name")?.as_str()?;
-    if msg.get("method")?.as_str()? != "tools/call"
-        || !matches!(tool, "post" | "export_agie_inspection")
-    {
+    if msg.get("method")?.as_str()? != "tools/call" || !matches!(tool, "post" | "export_agie_inspection") {
         return None;
     }
-    let requested = params
-        .get("arguments")
-        .and_then(|args| args.get("output"))
-        .and_then(Value::as_str);
+    let requested = params.get("arguments").and_then(|args| args.get("output")).and_then(Value::as_str);
     let operation = requested.map_or_else(|| tool.to_owned(), |path| format!("{tool} to {path}"));
-    let why = format!(
-        "{operation} refused: the window post to {} is still running or stopping",
-        active.display()
-    );
-    let reply = msg
-        .get("id")
-        .map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string());
-    Some(LiveAnswer {
-        reply,
-        ..LiveAnswer::default()
-    })
+    let why = format!("{operation} refused: the window post to {} is still running or stopping", active.display());
+    let reply = msg.get("id").map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string());
+    Some(LiveAnswer { reply, ..LiveAnswer::default() })
 }
 
 /// Answer one wire line against `world` and `history` using the default
 /// unapproved [`LiveGate`] (blocking unconfirmed posting, file writes,
 /// file-path arguments, and machine/post/workholding limit edits).
-pub fn answer_live(
-    world: &World,
-    history: &mut History,
-    doc_path: Option<&Path>,
-    line: &str,
-) -> LiveAnswer {
+pub fn answer_live(world: &World, history: &mut History, doc_path: Option<&Path>, line: &str) -> LiveAnswer {
     answer_live_with(world, history, doc_path, line, &LiveOptions::default())
 }
 
@@ -333,7 +303,8 @@ pub fn answer_live_with(
         .as_ref()
         .filter(|m| m.get("method").and_then(Value::as_str) == Some("tools/call"))
         .and_then(|m| m.get("params"));
-    let tool = call_params.and_then(|p| p.get("name")?.as_str().map(str::to_owned));
+    let tool = call_params
+        .and_then(|p| p.get("name")?.as_str().map(str::to_owned));
     let args = call_params
         .and_then(|p| p.get("arguments").cloned())
         .map_or_else(|| json!({}), normalize_args);
@@ -358,21 +329,12 @@ pub fn answer_live_with(
     if path.as_deref() != doc_path {
         history.restore_saved_point(saved);
     }
-    LiveAnswer {
-        reply,
-        tool,
-        doc_stamp,
-    }
+    LiveAnswer { reply, tool, doc_stamp }
 }
 
 /// The live refusals that come before any dispatch: a tool the live
 /// session never runs, or a call that the approval gate stops.
-fn refuse_before_dispatch(
-    msg: &Value,
-    name: &str,
-    args: &Value,
-    options: &LiveOptions,
-) -> Option<LiveAnswer> {
+fn refuse_before_dispatch(msg: &Value, name: &str, args: &Value, options: &LiveOptions) -> Option<LiveAnswer> {
     let why = match LIVE_REFUSED.iter().find(|(n, _)| *n == name) {
         Some((_, why)) => (*why).to_owned(),
         None => options.gate.check(name, args).err()?,
@@ -380,26 +342,12 @@ fn refuse_before_dispatch(
     let reply = msg
         .get("id")
         .map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": tool_err(&why) }).to_string());
-    Some(LiveAnswer {
-        reply,
-        tool: None,
-        doc_stamp: None,
-    })
+    Some(LiveAnswer { reply, tool: None, doc_stamp: None })
 }
 
 /// The session state of one live call against the caller's document.
-fn live_env(
-    world: &World,
-    history: History,
-    doc_path: Option<&Path>,
-    options: &LiveOptions,
-) -> Env {
-    let session = crate::session::Session::from_parts(
-        world.clone(),
-        history,
-        doc_path.map(Path::to_path_buf),
-        options.doc_stamp.clone(),
-    );
+fn live_env(world: &World, history: History, doc_path: Option<&Path>, options: &LiveOptions) -> Env {
+    let session = crate::session::Session::from_parts(world.clone(), history, doc_path.map(Path::to_path_buf), options.doc_stamp.clone());
     Env {
         session,
         logs: Vec::new(),

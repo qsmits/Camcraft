@@ -54,42 +54,22 @@ impl<'a> Walls<'a> {
     fn of(edges: &'a [(Point2, Point2)], sharp: &[FitPart], reach: f64) -> Self {
         let near: Vec<f64> = edges.iter().map(|e| nearest_emitted(sharp, e)).collect();
         let least = near.iter().copied().fold(f64::INFINITY, f64::min);
-        Walls {
-            edges,
-            floors: near
-                .into_iter()
-                .map(|d| (d.min(reach) - EMITTED).max(least - ROUND_OFF))
-                .collect(),
-        }
+        Walls { edges, floors: near.into_iter().map(|d| (d.min(reach) - EMITTED).max(least - ROUND_OFF)).collect() }
     }
 
     /// True when the `parts`, as emitted, come no nearer to any edge than its floor.
     fn clear(&self, parts: &[FitPart]) -> bool {
-        self.edges
-            .iter()
-            .zip(&self.floors)
-            .all(|(e, floor)| nearest_emitted(parts, e) >= *floor)
+        self.edges.iter().zip(&self.floors).all(|(e, floor)| nearest_emitted(parts, e) >= *floor)
     }
 }
 
 /// The fit of the blended lap `run` of lap `k`, with its `joints`, no nearer
 /// to each edge of the `walls` (the segments of the selection) than the fit
 /// of its `sharp` lap, or than the tool radius `reach` ([`Walls::of`]).
-pub(super) fn blended_fit(
-    c: &mut Carry,
-    run: &[(Point2, f64)],
-    sharp: &[(Point2, f64)],
-    joints: &[usize],
-    (edges, reach): (&[(Point2, Point2)], f64),
-    k: usize,
-) -> Fitted {
+pub(super) fn blended_fit(c: &mut Carry, run: &[(Point2, f64)], sharp: &[(Point2, f64)], joints: &[usize], (edges, reach): (&[(Point2, Point2)], f64), k: usize) -> Fitted {
     let trial = |r: &[(Point2, f64)]| fit_lap(r).ok().and_then(|v| v.out().cloned());
     let refuse = |fix: &'static str| {
-        let at = joints
-            .first()
-            .and_then(|&j| run.get(j))
-            .or(run.first())
-            .map(|q| q.0);
+        let at = joints.first().and_then(|&j| run.get(j)).or(run.first()).map(|q| q.0);
         let r = Refusal::new(Stage::Finish, BLEND_CUTS_WALL).fix(fix);
         ContourRefusal::from(match at {
             Some(at) => r.at(at),
@@ -98,29 +78,19 @@ pub(super) fn blended_fit(
     };
     // With no fit of the sharp lap there is no distance to hold the blend to.
     let Some(sharp_fit) = trial(sharp) else {
-        return Err(refuse(
-            "the sharp lap has no fit to measure the blended lap against; turn the turning-point blends off",
-        ));
+        return Err(refuse("the sharp lap has no fit to measure the blended lap against; turn the turning-point blends off"));
     };
     let walls = Walls::of(edges, &sharp_fit, reach);
     let one = |c: &mut Carry| fit_run(c, run, "the lap", k, fit_lap);
     let pieces = |c: &mut Carry| fit_pieces(c, run, joints, k);
     // An arc of the pieces that still comes nearer runs on its chords.
-    let lined =
-        |c: &mut Carry| pieces(c).map(|p| mended(run, p, &walls, |i, j| chords(&run[i..=j])));
+    let lined = |c: &mut Carry| pieces(c).map(|p| mended(run, p, &walls, |i, j| chords(&run[i..=j])));
     // The one fit, with only the arc that comes nearer fitted again between
     // the joints in its own span, and on its chords where that does too.
     let again = |c: &mut Carry| {
         let parts = one(c)?;
         Ok(mended(run, parts, &walls, |i, j| {
-            let (span, inner) = (
-                &run[i..=j],
-                joints
-                    .iter()
-                    .filter(|&&q| q > i && q < j)
-                    .map(|q| q - i)
-                    .collect::<Vec<_>>(),
-            );
+            let (span, inner) = (&run[i..=j], joints.iter().filter(|&&q| q > i && q < j).map(|q| q - i).collect::<Vec<_>>());
             match fit_pieces(&mut Carry::default(), span, &inner, k) {
                 Ok(p) => mended(span, p, &walls, |a, b| chords(&span[a..=b])),
                 Err(_) => chords(span),
@@ -133,19 +103,13 @@ pub(super) fn blended_fit(
             return fit(c);
         }
     }
-    Err(refuse(
-        "the fitted lap, as the path emits it, would come nearer the wall than the sharp lap; try another blend radius",
-    ))
+    Err(refuse("the fitted lap, as the path emits it, would come nearer the wall than the sharp lap; try another blend radius"))
 }
 
 /// The fit of the lap `run`, piece by piece between its `joints`; with
 /// none, the one fit of the whole run.
 fn fit_pieces(c: &mut Carry, run: &[(Point2, f64)], joints: &[usize], k: usize) -> Fitted {
-    let inner: Vec<usize> = joints
-        .iter()
-        .copied()
-        .filter(|&j| j > 0 && j + 1 < run.len())
-        .collect();
+    let inner: Vec<usize> = joints.iter().copied().filter(|&j| j > 0 && j + 1 < run.len()).collect();
     if inner.is_empty() {
         return fit_run(c, run, "the lap", k, fit_lap);
     }
@@ -161,10 +125,7 @@ fn fit_pieces(c: &mut Carry, run: &[(Point2, f64)], joints: &[usize], k: usize) 
 
 /// The chords of the run `r`, its points in turn, as lines.
 fn chords(r: &[(Point2, f64)]) -> Vec<FitPart> {
-    r.windows(2)
-        .filter(|w| w[0].0 != w[1].0)
-        .map(|w| FitPart::Line(w[0].0, w[1].0))
-        .collect()
+    r.windows(2).filter(|w| w[0].0 != w[1].0).map(|w| FitPart::Line(w[0].0, w[1].0)).collect()
 }
 
 /// The `parts` of a fit of the run `r`, each arc that is not clear of the
@@ -175,23 +136,11 @@ fn chords(r: &[(Point2, f64)]) -> Vec<FitPart> {
 /// nearer than it (#8831).
 /// A run whose parts do not start and end on its points in turn comes back
 /// on its chords.
-fn mended(
-    r: &[(Point2, f64)],
-    parts: Vec<FitPart>,
-    walls: &Walls<'_>,
-    refit: impl Fn(usize, usize) -> Vec<FitPart>,
-) -> Vec<FitPart> {
+fn mended(r: &[(Point2, f64)], parts: Vec<FitPart>, walls: &Walls<'_>, refit: impl Fn(usize, usize) -> Vec<FitPart>) -> Vec<FitPart> {
     let (mut out, mut i) = (Vec::with_capacity(parts.len()), 0);
     for part in parts {
-        let end = r
-            .iter()
-            .enumerate()
-            .skip(i + 1)
-            .find(|(_, q)| q.0 == part.to())
-            .map(|(j, _)| j);
-        let Some(j) = end.filter(|_| r[i].0 == part.from()) else {
-            return chords(r);
-        };
+        let end = r.iter().enumerate().skip(i + 1).find(|(_, q)| q.0 == part.to()).map(|(j, _)| j);
+        let Some(j) = end.filter(|_| r[i].0 == part.from()) else { return chords(r) };
         if part.arc().is_none() || walls.clear(std::slice::from_ref(&part)) {
             out.push(part);
         } else {
@@ -206,11 +155,7 @@ fn mended(
 pub(super) fn wall_edges(selection: &Selection) -> Vec<(Point2, Point2)> {
     let chain = |ch: &crate::selection::Chain| {
         let p = ch.points().to_vec();
-        let n = if ch.is_closed() {
-            p.len()
-        } else {
-            p.len().saturating_sub(1)
-        };
+        let n = if ch.is_closed() { p.len() } else { p.len().saturating_sub(1) };
         (0..n).map(move |i| (p[i], p[(i + 1) % p.len()]))
     };
     selection.chains().iter().flat_map(chain).collect()
@@ -233,11 +178,7 @@ pub(super) fn nearest(parts: &[FitPart], edges: &[(Point2, Point2)]) -> f64 {
 /// The lattice (mm) of the arc centres of a path: `camcraft_cl::cl::lattice`,
 /// which `Move::with_arc` applies to each centre it emits.
 fn lattice(v: f64) -> f64 {
-    if v.is_finite() {
-        (v * 1e6).round() / 1e6
-    } else {
-        v
-    }
+    if v.is_finite() { (v * 1e6).round() / 1e6 } else { v }
 }
 
 /// The chord (mm) under which the path emits an arc of at most a half turn
@@ -256,17 +197,9 @@ fn nearest_emitted(parts: &[FitPart], e: &(Point2, Point2)) -> f64 {
             return line();
         };
         let circs = Circ::emitted(&a);
-        let short =
-            a.sweep().abs() <= std::f64::consts::PI && dist(a.from(), a.to()) < ARC_FLOOR_CHORD;
-        let arcs = circs
-            .iter()
-            .map(|k| arc_seg(k, e.0, e.1))
-            .fold(f64::INFINITY, f64::min);
-        if short || circs.is_empty() {
-            arcs.min(line())
-        } else {
-            arcs
-        }
+        let short = a.sweep().abs() <= std::f64::consts::PI && dist(a.from(), a.to()) < ARC_FLOOR_CHORD;
+        let arcs = circs.iter().map(|k| arc_seg(k, e.0, e.1)).fold(f64::INFINITY, f64::min);
+        if short || circs.is_empty() { arcs.min(line()) } else { arcs }
     };
     parts.iter().map(part).fold(f64::INFINITY, f64::min)
 }
@@ -285,14 +218,7 @@ impl Circ {
     /// The arc of the fit itself.
     #[cfg(test)]
     fn of(a: &FitArc) -> Self {
-        Circ {
-            o: a.centre(),
-            r: a.radius(),
-            a0: a.start_angle(),
-            sw: a.sweep(),
-            from: a.from(),
-            to: a.to(),
-        }
+        Circ { o: a.centre(), r: a.radius(), a0: a.start_angle(), sw: a.sweep(), from: a.from(), to: a.to() }
     }
 
     /// The arc as the path emits it: its centre on the lattice, the sweep
@@ -301,30 +227,12 @@ impl Circ {
     fn emitted(a: &FitArc) -> Vec<Self> {
         let o = Point2::new(lattice(a.centre().x), lattice(a.centre().y));
         let (from, to) = (a.from(), a.to());
-        let (a0, a1) = (
-            (from.y - o.y).atan2(from.x - o.x),
-            (to.y - o.y).atan2(to.x - o.x),
-        );
-        let mut sw = if a.ccw() {
-            (a1 - a0).rem_euclid(TAU)
-        } else {
-            -(a0 - a1).rem_euclid(TAU)
-        };
+        let (a0, a1) = ((from.y - o.y).atan2(from.x - o.x), (to.y - o.y).atan2(to.x - o.x));
+        let mut sw = if a.ccw() { (a1 - a0).rem_euclid(TAU) } else { -(a0 - a1).rem_euclid(TAU) };
         if sw == 0.0 {
             sw = if a.ccw() { TAU } else { -TAU };
         }
-        [dist(from, o), dist(to, o)]
-            .into_iter()
-            .filter(|r| *r > 0.0 && r.is_finite())
-            .map(|r| Circ {
-                o,
-                r,
-                a0,
-                sw,
-                from,
-                to,
-            })
-            .collect()
+        [dist(from, o), dist(to, o)].into_iter().filter(|r| *r > 0.0 && r.is_finite()).map(|r| Circ { o, r, a0, sw, from, to }).collect()
     }
 }
 
@@ -340,11 +248,7 @@ fn cross(a: Point2, b: Point2) -> f64 {
 fn foot(q: Point2, a: Point2, b: Point2) -> f64 {
     let (d, w) = (sub(b, a), sub(q, a));
     let n = d.x * d.x + d.y * d.y;
-    if n > 0.0 {
-        (w.x * d.x + w.y * d.y) / n
-    } else {
-        0.0
-    }
+    if n > 0.0 { (w.x * d.x + w.y * d.y) / n } else { 0.0 }
 }
 
 /// The parameter (0 to 1) of the nearest point of the segment `a b` to `q`.
@@ -370,21 +274,14 @@ fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
     if (d1 > 0.0) != (d2 > 0.0) && (d3 > 0.0) != (d4 > 0.0) && d1 * d2 * d3 * d4 != 0.0 {
         return 0.0;
     }
-    pt_seg(a, c, d)
-        .min(pt_seg(b, c, d))
-        .min(pt_seg(c, a, b))
-        .min(pt_seg(d, a, b))
+    pt_seg(a, c, d).min(pt_seg(b, c, d)).min(pt_seg(c, a, b)).min(pt_seg(d, a, b))
 }
 
 /// True when the direction of `q` from the centre lies in the sweep.
 fn in_sweep(a: &Circ, q: Point2) -> bool {
     let t = (q.y - a.o.y).atan2(q.x - a.o.x);
     let s = a.sw;
-    if s > 0.0 {
-        (t - a.a0).rem_euclid(TAU) <= s
-    } else {
-        (a.a0 - t).rem_euclid(TAU) <= -s
-    }
+    if s > 0.0 { (t - a.a0).rem_euclid(TAU) <= s } else { (a.a0 - t).rem_euclid(TAU) <= -s }
 }
 
 /// The distance of `q` to the arc: radial in the sweep, else to the nearer
@@ -392,37 +289,23 @@ fn in_sweep(a: &Circ, q: Point2) -> bool {
 /// off its radius.
 fn pt_arc(q: Point2, a: &Circ) -> f64 {
     let ends = dist(q, a.from).min(dist(q, a.to));
-    if in_sweep(a, q) && dist(q, a.o) > 0.0 {
-        (dist(q, a.o) - a.r).abs().min(ends)
-    } else {
-        ends
-    }
+    if in_sweep(a, q) && dist(q, a.o) > 0.0 { (dist(q, a.o) - a.r).abs().min(ends) } else { ends }
 }
 
 fn arc_seg(a: &Circ, c: Point2, d: Point2) -> f64 {
     let (o, r) = (a.o, a.r);
     // A crossing of the segment and the arc.
     let (e, f) = (sub(d, c), sub(c, o));
-    let (qa, qb, qc) = (
-        e.x * e.x + e.y * e.y,
-        2.0 * (f.x * e.x + f.y * e.y),
-        f.x * f.x + f.y * f.y - r * r,
-    );
+    let (qa, qb, qc) = (e.x * e.x + e.y * e.y, 2.0 * (f.x * e.x + f.y * e.y), f.x * f.x + f.y * f.y - r * r);
     let disc = qb * qb - 4.0 * qa * qc;
     if qa > 0.0 && disc >= 0.0 {
-        for t in [
-            (-qb - disc.sqrt()) / (2.0 * qa),
-            (-qb + disc.sqrt()) / (2.0 * qa),
-        ] {
+        for t in [(-qb - disc.sqrt()) / (2.0 * qa), (-qb + disc.sqrt()) / (2.0 * qa)] {
             if (0.0..=1.0).contains(&t) && in_sweep(a, at(c, d, t)) {
                 return 0.0;
             }
         }
     }
-    let ends = pt_arc(c, a)
-        .min(pt_arc(d, a))
-        .min(pt_seg(a.from, c, d))
-        .min(pt_seg(a.to, c, d));
+    let ends = pt_arc(c, a).min(pt_arc(d, a)).min(pt_seg(a.from, c, d)).min(pt_seg(a.to, c, d));
     // The inner case: the arc point on the normal of the segment through the
     // centre, when the foot of the centre falls inside the segment.
     let t = foot(o, c, d);

@@ -11,8 +11,8 @@
 //!   thread and no clock; `MailboxOwner` takes them as closures, so the
 //!   same law runs under the app's worker and under a test.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use crate::play_keys::Precalc;
 use crate::play_precalc::PrecalcOwner;
@@ -31,11 +31,7 @@ impl Mailbox {
     pub fn read(&self, total: usize) -> Precalc {
         match self.state.lock() {
             Ok(g) => g.clone().unwrap_or(Precalc::Off),
-            Err(_) => Precalc::Incomplete {
-                done: 0,
-                total,
-                why: "the calculation lost its state".into(),
-            },
+            Err(_) => Precalc::Incomplete { done: 0, total, why: "the calculation lost its state".into() },
         }
     }
 

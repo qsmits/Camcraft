@@ -66,19 +66,13 @@ fn xy_len(m: &Move) -> f64 {
 /// whose junction is in cut (either side's adjacent sample engages more
 /// than `cut_deg`), and the tightest in-cut curvature: an arc's
 /// own `1/R`, a line-to-line joint's turn over its mean leg length.
-pub(super) fn breaks(
-    moves: &[Move],
-    ends: &[(f64, f64)],
-    (break_deg, cut_deg): (f64, f64),
-    q: &mut PathQuality,
-) {
+pub(super) fn breaks(moves: &[Move], ends: &[(f64, f64)], (break_deg, cut_deg): (f64, f64), q: &mut PathQuality) {
     for (i, m) in moves.iter().enumerate() {
         if !planar_feed(m) {
             continue;
         }
         let engaged = ends.get(i).is_some_and(|e| e.0.max(e.1) > cut_deg);
-        if engaged
-            && let Some(arc) = m.arc
+        if engaged && let Some(arc) = m.arc
             && arc.plane.is_xy()
         {
             let rr = (m.from.x - arc.center.x).hypot(m.from.y - arc.center.y);
@@ -90,10 +84,7 @@ pub(super) fn breaks(
         if !planar_feed(n) || (n.from.z - m.to.z).abs() > 1e-9 {
             continue;
         }
-        let at_joint = ends
-            .get(i)
-            .map_or(0.0, |e| e.1)
-            .max(ends.get(i + 1).map_or(0.0, |e| e.0));
+        let at_joint = ends.get(i).map_or(0.0, |e| e.1).max(ends.get(i + 1).map_or(0.0, |e| e.0));
         if at_joint <= cut_deg {
             continue;
         }

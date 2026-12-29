@@ -9,6 +9,7 @@ use crate::machining2d::Lead;
 /// (`crate::setup_offsets`).
 pub(crate) const LEGACY_WCS_NAMES: [&str; 6] = ["G54", "G55", "G56", "G57", "G58", "G59"];
 
+
 /// Where the operation's boundary geometry comes from. Names, never
 /// entity ids (AGENTS.md: identity by name keeps commands invertible).
 #[derive(Clone, Debug, PartialEq)]

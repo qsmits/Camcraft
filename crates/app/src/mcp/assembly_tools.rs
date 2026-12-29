@@ -59,8 +59,7 @@ fn s_set() -> Value {
 
 /// The document tool `name`, or the refusal by name.
 fn tool_entity(env: &Env, name: &str) -> Result<flecs_ecs::prelude::Entity, String> {
-    let e = model::find_by_name(env.session.world(), name)
-        .ok_or_else(|| format!("no tool named '{name}'"))?;
+    let e = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("no tool named '{name}'"))?;
     if !model::is_tool(env.session.world(), &e) {
         return Err(format!("'{name}' is not a tool"));
     }
@@ -71,25 +70,16 @@ fn tool_entity(env: &Env, name: &str) -> Result<flecs_ecs::prelude::Entity, Stri
 fn view(env: &Env, a: &Map<String, Value>, name: &str) -> Result<Value, String> {
     let entity = tool_entity(env, name)?;
     let Some(stack) = ta::assembly_of(env.session.world(), &entity) else {
-        return Err(format!(
-            "tool '{name}' has no tool assembly - set_tool_assembly builds one"
-        ));
+        return Err(format!("tool '{name}' has no tool assembly - set_tool_assembly builds one"));
     };
     let table = ta::components(env.session.world());
     let mut rows = Vec::with_capacity(stack.0.len());
     let mut nodes = Vec::with_capacity(stack.0.len());
     for link in &stack.0 {
         let Some(row) = table.iter().find(|r| r.component.id() == link.component) else {
-            return Err(format!(
-                "tool '{name}': the assembly names the component '{}', which the document does not hold",
-                link.component
-            ));
+            return Err(format!("tool '{name}': the assembly names the component '{}', which the document does not hold", link.component));
         };
-        nodes.push(AssemblyNode {
-            component: row.component.clone(),
-            geometry: row.geometry.clone(),
-            mount: link.mount.clone(),
-        });
+        nodes.push(AssemblyNode { component: row.component.clone(), geometry: row.geometry.clone(), mount: link.mount.clone() });
         rows.push(row);
     }
     // A turning tool is read by the lathe resolver; any other kind as
@@ -119,11 +109,7 @@ fn view(env: &Env, a: &Map<String, Value>, name: &str) -> Result<Value, String> 
         }
     };
     // The library is read only when a node links to it.
-    let library = if rows.iter().any(|r| r.library_ref.is_some()) {
-        full_library(a)
-    } else {
-        Ok(Vec::new())
-    };
+    let library = if rows.iter().any(|r| r.library_ref.is_some()) { full_library(a) } else { Ok(Vec::new()) };
     let out: Vec<Value> = rows
         .iter()
         .zip(&stack.0)
@@ -165,11 +151,7 @@ fn view(env: &Env, a: &Map<String, Value>, name: &str) -> Result<Value, String> 
                     ) => Some(*d),
                     _ => None,
                 });
-                let warnings = camcraft_tools::lathe_assembly::seat_warnings(
-                    s.overhang_mm,
-                    s.in_bore_mm,
-                    shank_d,
-                );
+                let warnings = camcraft_tools::lathe_assembly::seat_warnings(s.overhang_mm, s.in_bore_mm, shank_d);
                 let mut seat = json!({
                     "component": id(s.child), "holder": id(s.holder), "port": s.port,
                     "overhang_mm": s.overhang_mm, "in_bore_mm": s.in_bore_mm, "stated": s.stated,
@@ -208,18 +190,15 @@ fn set_tool_assembly(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let name = req_str(a, "tool")?;
     tool_entity(env, name)?;
     let links = match a.get("links") {
-        None => {
-            return Err(
-                "\"links\" is required: the stack, root first, or null to clear it".to_owned(),
-            );
-        }
+        None => return Err("\"links\" is required: the stack, root first, or null to clear it".to_owned()),
         Some(Value::Null) => {
             let cmd = SetToolAssembly::clear(env.session.world(), name).map_err(cmd_err)?;
             env.session.execute(cmd);
             return Ok(json!({ "tool": name, "assembly": Value::Null }));
         }
-        Some(v @ Value::Array(_)) => serde_json::from_value::<Vec<LinkDto>>(v.clone())
-            .map_err(|e| format!("bad \"links\": {e}"))?,
+        Some(v @ Value::Array(_)) => {
+            serde_json::from_value::<Vec<LinkDto>>(v.clone()).map_err(|e| format!("bad \"links\": {e}"))?
+        }
         Some(other) => return Err(format!("\"links\" must be an array or null, got {other}")),
     };
     if links.is_empty() {
@@ -229,12 +208,7 @@ fn set_tool_assembly(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         .into_iter()
         .map(|l| AssemblyLink {
             component: l.component,
-            mount: l.mount.map(|m| Mount {
-                parent: m.parent,
-                port: m.port,
-                z_rot_deg: m.z_rot_deg,
-                projection_mm: m.projection_mm,
-            }),
+            mount: l.mount.map(|m| Mount { parent: m.parent, port: m.port, z_rot_deg: m.z_rot_deg, projection_mm: m.projection_mm }),
         })
         .collect();
     let cmd = SetToolAssembly::new(env.session.world(), name, links).map_err(cmd_err)?;

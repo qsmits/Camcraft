@@ -59,11 +59,7 @@ pub enum LatheProfile {
     /// A grooving/parting blade: `width` along the axis centred on
     /// the move's tip, `height` outward, its corners rounded by
     /// `corner` (0 for a sharp blade).
-    Blade {
-        width: f64,
-        corner: f64,
-        height: f64,
-    },
+    Blade { width: f64, corner: f64, height: f64 },
     /// A threading insert: the V of included `angle` (degrees) with
     /// its apex at the move's tip, cut off at the crest where it is
     /// `width` wide, the band `width` wide above it up to `height`.
@@ -85,9 +81,7 @@ fn positive(what: &str, v: f64) -> Result<(), StockError> {
     if v.is_finite() && v > 0.0 {
         Ok(())
     } else {
-        Err(StockError::Invalid(format!(
-            "lathe profile: {what} {v} is not a positive finite number"
-        )))
+        Err(StockError::Invalid(format!("lathe profile: {what} {v} is not a positive finite number")))
     }
 }
 
@@ -103,13 +97,7 @@ impl LatheProfile {
     /// z1)` as (convex hull in (radius, station), the disc it is
     /// dilated by) - the very solid the field cuts, for a caller that
     /// credits a move's cut outside the field (#369's holder law).
-    pub fn swept_outline(
-        &self,
-        r0: f64,
-        z0: f64,
-        r1: f64,
-        z1: f64,
-    ) -> Result<(Vec<[f64; 2]>, f64), StockError> {
+    pub fn swept_outline(&self, r0: f64, z0: f64, r1: f64, z1: f64) -> Result<(Vec<[f64; 2]>, f64), StockError> {
         let f = self.footprint()?;
         Ok((f.swept(r0, z0, r1, z1), f.round))
     }
@@ -119,16 +107,9 @@ impl LatheProfile {
         match *self {
             LatheProfile::Nose { radius } => {
                 positive("nose radius", radius)?;
-                Ok(Footprint {
-                    poly: vec![[0.0, 0.0]],
-                    round: radius,
-                })
+                Ok(Footprint { poly: vec![[0.0, 0.0]], round: radius })
             }
-            LatheProfile::Blade {
-                width,
-                corner,
-                height,
-            } => {
+            LatheProfile::Blade { width, corner, height } => {
                 positive("blade width", width)?;
                 positive("blade height", height)?;
                 if !(corner.is_finite() && corner >= 0.0 && corner <= 0.5 * width.min(height)) {
@@ -137,16 +118,9 @@ impl LatheProfile {
                     )));
                 }
                 let (h, c) = (0.5 * width - corner, corner);
-                Ok(Footprint {
-                    poly: vec![[c, -h], [height - c, -h], [height - c, h], [c, h]],
-                    round: c,
-                })
+                Ok(Footprint { poly: vec![[c, -h], [height - c, -h], [height - c, h], [c, h]], round: c })
             }
-            LatheProfile::Thread {
-                width,
-                angle,
-                height,
-            } => {
+            LatheProfile::Thread { width, angle, height } => {
                 positive("thread crest width", width)?;
                 positive("thread insert height", height)?;
                 if !(angle.is_finite() && angle > 0.0 && angle < 180.0) {
@@ -157,40 +131,26 @@ impl LatheProfile {
                 let h = 0.5 * width;
                 let crest = h / (0.5 * angle.to_radians()).tan();
                 if !crest.is_finite() {
-                    return Err(StockError::Invalid(format!(
-                        "lathe profile: thread V {angle} deg x {width} has no finite crest"
-                    )));
+                    return Err(StockError::Invalid(format!("lathe profile: thread V {angle} deg x {width} has no finite crest")));
                 }
                 let top = height.max(crest);
-                Ok(Footprint {
-                    poly: vec![[0.0, 0.0], [crest, -h], [top, -h], [top, h], [crest, h]],
-                    round: 0.0,
-                })
+                Ok(Footprint { poly: vec![[0.0, 0.0], [crest, -h], [top, -h], [top, h], [crest, h]], round: 0.0 })
             }
-            LatheProfile::Form {
-                width,
-                crown,
-                height,
-            } => {
+            LatheProfile::Form { width, crown, height } => {
                 positive("form band width", width)?;
                 positive("form crown radius", crown)?;
                 positive("form gauge height", height)?;
                 let h = 0.5 * width;
                 if h > crown {
                     return Err(StockError::Invalid(format!(
-                        "lathe profile: a form band {width} wide is wider than its crown's diameter {}",
-                        2.0 * crown
+                        "lathe profile: a form band {width} wide is wider than its crown's diameter {}", 2.0 * crown
                     )));
                 }
                 // Chords of angle `step` stand at most R(1 - cos(step/2))
                 // inside the arc: pick the count that keeps it under tol.
                 let span = (h / crown).clamp(-1.0, 1.0).asin();
                 let step_max = 2.0 * (1.0 - CROWN_SAG_TOL / crown).clamp(-1.0, 1.0).acos();
-                let n = if step_max > 0.0 {
-                    ((2.0 * span / step_max).ceil() as usize).clamp(2, MAX_CROWN_CHORDS)
-                } else {
-                    MAX_CROWN_CHORDS
-                };
+                let n = if step_max > 0.0 { ((2.0 * span / step_max).ceil() as usize).clamp(2, MAX_CROWN_CHORDS) } else { MAX_CROWN_CHORDS };
                 let sag = |a: f64| crown - crown * a.cos();
                 let top = height.max(sag(span));
                 let mut poly = vec![[top, -h]];
@@ -210,11 +170,7 @@ impl LatheProfile {
 impl Footprint {
     /// The farthest point of the solid from the move's point.
     pub(crate) fn reach(&self) -> f64 {
-        self.poly
-            .iter()
-            .map(|p| p[0].hypot(p[1]))
-            .fold(0.0, f64::max)
-            + self.round
+        self.poly.iter().map(|p| p[0].hypot(p[1])).fold(0.0, f64::max) + self.round
     }
 
     /// The polygon swept along the meridian chord `(r0, z0) -> (r1,
@@ -238,9 +194,7 @@ fn hull(mut pts: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
     if pts.len() < 3 {
         return pts;
     }
-    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
-        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    };
+    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     let chain = |it: &mut dyn Iterator<Item = [f64; 2]>| {
         let mut c: Vec<[f64; 2]> = Vec::new();
         for p in it {
@@ -273,12 +227,14 @@ pub(crate) fn sd_convex(hull: &[[f64; 2]], x: f64, y: f64) -> f64 {
     for i in 0..n {
         let a = hull[i];
         let b = hull[(i + 1) % n];
-        d = d.min(super::field_solid::dist_pt_seg2(
-            x, y, a[0], a[1], b[0], b[1],
-        ));
+        d = d.min(super::field_solid::dist_pt_seg2(x, y, a[0], a[1], b[0], b[1]));
         if (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0.0 {
             inside = false;
         }
     }
-    if inside { -d } else { d }
+    if inside {
+        -d
+    } else {
+        d
+    }
 }

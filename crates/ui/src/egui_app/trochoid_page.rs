@@ -48,49 +48,15 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         prop_row(ui, "B Y", |ui| num(ui, u, &mut b.y));
         prop_row(ui, "Slot width", |ui| num(ui, u, width));
         // #6888: half the slot, from the app's one seed.
-        let seed = auto_seed(
-            kind,
-            AutoField::SlotLoopWidth,
-            SeedInputs::new().width(*width),
-        );
-        auto_opt(
-            ui,
-            "Loop width",
-            "All the room",
-            loop_width,
-            "width less the tool",
-            seed,
-            |ui, v| num(ui, u, v),
-        );
+        let seed = auto_seed(kind, AutoField::SlotLoopWidth, SeedInputs::new().width(*width));
+        auto_opt(ui, "Loop width", "All the room", loop_width, "width less the tool", seed, |ui, v| num(ui, u, v));
     }
     if tab == SEC_HEIGHTS {
-        height_editor(
-            ui,
-            "Clearance Z",
-            world,
-            op_ctx.as_deref(),
-            clearance_z,
-            "trochoid.clearance",
-        );
+        height_editor(ui, "Clearance Z", world, op_ctx.as_deref(), clearance_z, "trochoid.clearance");
         height_editor(ui, "Top Z", world, op_ctx.as_deref(), top_z, "trochoid.top");
-        height_editor(
-            ui,
-            "Bottom Z",
-            world,
-            op_ctx.as_deref(),
-            bottom_z,
-            "trochoid.bottom",
-        );
+        height_editor(ui, "Bottom Z", world, op_ctx.as_deref(), bottom_z, "trochoid.bottom");
         group(ui, LEVELS, None, |ui| {
-            retract_hop(
-                ui,
-                world,
-                op_ctx.as_deref(),
-                retract_z,
-                top_z,
-                clearance_z,
-                "trochoid.retract",
-            );
+            retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "trochoid.retract");
             prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
             super::lead_page::equal_steps_row(ui, &mut picks.equal_steps);
         });
@@ -101,27 +67,16 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
     if tab == SEC_PASSES {
         prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
         prop_row(ui, "Forward step", |ui| num(ui, u, step));
-        prop_row(ui, "Max engagement", |ui| {
-            num_unit(ui, max_engagement, "deg")
-        });
+        prop_row(ui, "Max engagement", |ui| num_unit(ui, max_engagement, "deg"));
         // #1512: which of the two wins.
-        hint(
-            ui,
-            "the forward step is the most a loop advances: where it would bite past Max engagement, the loops shorten to hold the limit and the path says so",
-        );
+        hint(ui, "the forward step is the most a loop advances: where it would bite past Max engagement, the loops shorten to hold the limit and the path says so");
         let mut ri = usize::from(*ret == TrochoidReturn::Retract);
-        prop_row(ui, "Return", |ui| {
-            combo(ui, "trochoid.return", &mut ri, &RETURNS)
-        });
+        prop_row(ui, "Return", |ui| combo(ui, "trochoid.return", &mut ri, &RETURNS));
         let lift = match *ret {
             TrochoidReturn::Microlift { height } => height,
             TrochoidReturn::Retract => DEFAULT_MICROLIFT,
         };
-        *ret = if ri == 1 {
-            TrochoidReturn::Retract
-        } else {
-            TrochoidReturn::Microlift { height: lift }
-        };
+        *ret = if ri == 1 { TrochoidReturn::Retract } else { TrochoidReturn::Microlift { height: lift } };
         if let TrochoidReturn::Microlift { height } = ret {
             prop_row(ui, "Microlift height", |ui| num(ui, u, height));
         }

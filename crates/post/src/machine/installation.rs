@@ -127,15 +127,9 @@ impl ChangeCall {
     #[must_use]
     pub fn sheet_line(&self) -> String {
         if self.d_after {
-            format!(
-                "Tool change call {}, then D - stated by the machine",
-                self.call
-            )
+            format!("Tool change call {}, then D - stated by the machine", self.call)
         } else {
-            format!(
-                "Tool change call {} after T and D - stated by the machine",
-                self.call
-            )
+            format!("Tool change call {} after T and D - stated by the machine", self.call)
         }
     }
 }
@@ -223,12 +217,8 @@ impl GCodeSystem {
     pub fn sheet_line(self) -> &'static str {
         match self {
             Self::A => "G code system A, parameter 3401 bits 6 and 7 = 0",
-            Self::B => {
-                "G code system B, parameter 3401 bit 6 = 1 - the Fanuc lathe post refuses system B"
-            }
-            Self::C => {
-                "G code system C, parameter 3401 bit 7 = 1 - the Fanuc lathe post refuses system C"
-            }
+            Self::B => "G code system B, parameter 3401 bit 6 = 1 - the Fanuc lathe post refuses system B",
+            Self::C => "G code system C, parameter 3401 bit 7 = 1 - the Fanuc lathe post refuses system C",
         }
     }
 }
@@ -315,10 +305,7 @@ pub(crate) fn identity(v: &Value) -> Result<Option<ControllerIdentity>, String> 
 /// #4087: the highest tool number the control's tool table holds (the
 /// iTNC 530 tool table has MP 7260 lines). A whole number of 1 or more.
 pub(crate) fn max_tool_number(v: &Value) -> Result<Option<u32>, String> {
-    let Some(value) = v
-        .pointer("/tooling/max_tool_number")
-        .filter(|v| !v.is_null())
-    else {
+    let Some(value) = v.pointer("/tooling/max_tool_number").filter(|v| !v.is_null()) else {
         return Ok(None);
     };
     match value.as_u64().map(u32::try_from) {
@@ -350,10 +337,7 @@ pub(crate) fn pallet_changer(v: &Value) -> Result<bool, String> {
 /// #4088: the highest work offset number the control holds (on a Heidenhain
 /// control, the last row of the preset table). A whole number from 1 to {bound} (MAX_BOUND).
 pub(crate) fn work_offset_max(v: &Value) -> Result<Option<u32>, String> {
-    let Some(value) = v
-        .pointer("/controller/work_offset_max")
-        .filter(|v| !v.is_null())
-    else {
+    let Some(value) = v.pointer("/controller/work_offset_max").filter(|v| !v.is_null()) else {
         return Ok(None);
     };
     let bound = crate::post::work_offset::MAX_BOUND;

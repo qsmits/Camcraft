@@ -112,11 +112,7 @@ fn setup(rough_bottom: f64) -> (World, History, SrcRef) {
         &world,
         SetStock::new(
             &world,
-            StockShape::Box {
-                dx: 80.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
+            StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 },
             Default::default(),
         )
         .expect("stock"),
@@ -157,10 +153,7 @@ fn job(rough_bottom: f64, rest: RestParams) -> (World, History, SrcRef) {
 }
 
 fn generate(world: &World, h: &mut History, name: &str) -> Toolpath {
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")),
-    );
+    h.execute(world, GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")));
     let e = model::find_by_name(world, name).expect("op");
     let c = model::toolpath_of(world, &e).unwrap_or_else(|| panic!("{name} generated no path"));
     let bad: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
@@ -257,11 +250,7 @@ fn the_entered_tool_cannot_see_a_two_mm_floor_layer_and_the_previous_operations_
     generate(&wd, &mut hd, "R1");
     let pd = generate(&wd, &mut hd, "P2");
     let still = standing_after(&wc, &rc, &pc);
-    assert!(
-        still.is_empty(),
-        "{} column(s) of the 2 mm layer stand",
-        still.len()
-    );
+    assert!(still.is_empty(), "{} column(s) of the 2 mm layer stand", still.len());
     assert!(
         pc.notes
             .iter()
@@ -332,18 +321,12 @@ fn an_entered_tool_that_is_not_larger_is_refused_by_name() {
         Err(e) => e.to_string(),
         Ok(_) => panic!("the equal tool was accepted"),
     };
-    assert!(
-        err.contains("previous tool is 4 mm, this tool is 4 mm"),
-        "{err}"
-    );
+    assert!(err.contains("previous tool is 4 mm, this tool is 4 mm"), "{err}");
 }
 
 #[test]
 fn a_rougher_that_was_never_generated_is_refused_by_name() {
     let (world, _h, _) = job(18.0, from_ops());
     let why = refused(&world, "P2");
-    assert!(
-        why.contains("operation 'R1' ahead has no toolpath"),
-        "{why}"
-    );
+    assert!(why.contains("operation 'R1' ahead has no toolpath"), "{why}");
 }

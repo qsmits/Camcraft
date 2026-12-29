@@ -48,32 +48,12 @@ impl State {
             return false;
         }
         let mut names = if edits { vec![name] } else { Vec::new() };
-        names.extend(
-            self.old_paths()
-                .into_iter()
-                .filter(|n| !names.contains(n))
-                .collect::<Vec<_>>(),
-        );
-        let Some(first) = names.first() else {
-            return true;
-        };
-        let what = if edits {
-            "the edits are applied"
-        } else {
-            "its path is out of date"
-        };
-        let when = if names.len() == 1 {
-            "its new path is generated".to_owned()
-        } else {
-            format!("{} new paths are generated", names.len())
-        };
-        *self.status = format!(
-            "{}: {what}; {} starts when {when}",
-            self.op_label(first),
-            mode.name()
-        );
-        self.pending
-            .extend(names.iter().cloned().map(CommandKind::GenerateOperation));
+        names.extend(self.old_paths().into_iter().filter(|n| !names.contains(n)).collect::<Vec<_>>());
+        let Some(first) = names.first() else { return true };
+        let what = if edits { "the edits are applied" } else { "its path is out of date" };
+        let when = if names.len() == 1 { "its new path is generated".to_owned() } else { format!("{} new paths are generated", names.len()) };
+        *self.status = format!("{}: {what}; {} starts when {when}", self.op_label(first), mode.name());
+        self.pending.extend(names.iter().cloned().map(CommandKind::GenerateOperation));
         self.op_page.then = Some((names, mode));
         false
     }
@@ -85,19 +65,14 @@ impl State {
         let w = &self.world;
         camcraft_app::setup::operation_order(w)
             .into_iter()
-            .filter(|(_, e)| {
-                !camcraft_app::active_program::is_suppressed(w, e)
-                    && model::toolpath_nonempty(w, e)
-                    && status_of(w, e) != OpStatus::Ok
-            })
+            .filter(|(_, e)| !camcraft_app::active_program::is_suppressed(w, e) && model::toolpath_nonempty(w, e) && status_of(w, e) != OpStatus::Ok)
             .map(|(n, _)| n)
             .collect()
     }
 
     /// The operation has a failure record that still holds: its new path cannot be made.
     fn generation_failed(&self, name: &str) -> bool {
-        model::find_by_name(&self.world, name)
-            .is_some_and(|e| camcraft_app::operation::failure_of(&self.world, &e).is_some())
+        model::find_by_name(&self.world, name).is_some_and(|e| camcraft_app::operation::failure_of(&self.world, &e).is_some())
     }
 
     /// The operations that no mode plays, each as a line: "Pocket2 is left out:
@@ -123,32 +98,20 @@ impl State {
 
     /// The mode that waits starts once the paths of its operations have landed.
     pub(crate) fn start_waiting_mode(&mut self) {
-        let Some((names, _)) = &self.op_page.then else {
-            return;
-        };
-        let queued = |name: &String| {
-            self.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { name: n, .. } | CommandKind::GenerateOperation(n) if n == name))
-        };
-        if names.iter().any(|n| {
-            queued(n) || self.generation_queued(n) || self.generation_progress_of(n).is_some()
-        }) {
+        let Some((names, _)) = &self.op_page.then else { return };
+        let queued = |name: &String| self.pending.iter().any(|c| matches!(c, CommandKind::EditOperationPage { name: n, .. } | CommandKind::GenerateOperation(n) if n == name));
+        if names.iter().any(|n| queued(n) || self.generation_queued(n) || self.generation_progress_of(n).is_some()) {
             return;
         }
-        let Some((mut names, mode)) = self.op_page.then.take() else {
-            return;
-        };
+        let Some((mut names, mode)) = self.op_page.then.take() else { return };
         // A new path can put an operation after it out of date (its rest cut).
         let old = self.old_paths();
         let more: Vec<String> = old.iter().filter(|n| !names.contains(n)).cloned().collect();
         // An operation whose path could not be made is left out and named: the
         // rest plays, and an old path never does (`sim_script`).
-        let more: Vec<String> = more
-            .into_iter()
-            .filter(|n| !self.generation_failed(n))
-            .collect();
+        let more: Vec<String> = more.into_iter().filter(|n| !self.generation_failed(n)).collect();
         if !more.is_empty() {
-            self.pending
-                .extend(more.iter().cloned().map(CommandKind::GenerateOperation));
+            self.pending.extend(more.iter().cloned().map(CommandKind::GenerateOperation));
             names.extend(more);
             self.op_page.then = Some((names, mode));
             return;
@@ -159,9 +122,7 @@ impl State {
         }
         let from = self.op_page.from.take();
         match mode {
-            Mode::Simulate if from.is_some() => {
-                crate::egui_app::play_from(self, &from.unwrap_or_default())
-            }
+            Mode::Simulate if from.is_some() => crate::egui_app::play_from(self, &from.unwrap_or_default()),
             Mode::Simulate if self.sim.is_none() => self.sim = Some(Sim::new()),
             Mode::Deviate if self.program_sim.is_none() => crate::actions::toggle_deviate(self),
             _ => {}

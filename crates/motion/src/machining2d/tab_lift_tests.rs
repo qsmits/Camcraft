@@ -9,11 +9,7 @@ const NONE: fn(&[Move]) -> bool = |_| false;
 
 /// Clearance 25, retract 2, Top Z 0, Bottom Z -9, tabs 2 high, plunge height 5.
 fn lift(material: Option<f64>) -> TabLift {
-    let ap = Approach {
-        material_top: material,
-        plunge_height: 5.0,
-        ..Approach::DEFAULT
-    };
+    let ap = Approach { material_top: material, plunge_height: 5.0, ..Approach::DEFAULT };
     TabLift::new((25.0, 2.0), (0.0, -9.0), (2, 2.0), 100.0, &ap).unwrap()
 }
 
@@ -34,11 +30,7 @@ fn link(a: f64, z: f64, b: f64) -> Toolpath {
 }
 
 fn planes(t: &Toolpath) -> Vec<f64> {
-    t.moves
-        .iter()
-        .filter(|m| across(m))
-        .map(|m| m.to.z)
-        .collect()
+    t.moves.iter().filter(|m| across(m)).map(|m| m.to.z).collect()
 }
 
 #[test]
@@ -50,13 +42,7 @@ fn the_rapid_rises_beside_a_tabbed_level_and_only_there() {
         lift(None).raise(&mut t, NONE);
         assert_eq!(planes(&t), [plane], "{a} to {b}");
         assert!(t.is_chained());
-        let feeds = |t: &Toolpath| {
-            t.moves
-                .iter()
-                .filter(|m| m.kind != MoveKind::Rapid)
-                .copied()
-                .collect::<Vec<_>>()
-        };
+        let feeds = |t: &Toolpath| t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).copied().collect::<Vec<_>>();
         assert_eq!(feeds(&t), feeds(&base), "each feed stays");
     }
 }
@@ -67,15 +53,7 @@ fn the_rapid_down_stops_on_the_stock() {
     let mut t = link(-9.0, 2.0, -9.0);
     lift(Some(4.0)).raise(&mut t, NONE);
     let legs: Vec<_> = t.moves[2..6].iter().map(|m| (m.kind, m.to.z)).collect();
-    assert_eq!(
-        legs,
-        [
-            (MoveKind::Rapid, 9.0),
-            (MoveKind::Rapid, 9.0),
-            (MoveKind::Rapid, 4.0),
-            (MoveKind::Plunge, 2.0)
-        ]
-    );
+    assert_eq!(legs, [(MoveKind::Rapid, 9.0), (MoveKind::Rapid, 9.0), (MoveKind::Rapid, 4.0), (MoveKind::Plunge, 2.0)]);
     assert_eq!(t.moves[5].feed, Some(100.0));
 }
 
@@ -102,93 +80,29 @@ fn a_lift_that_hits_something_is_left_out_with_a_note() {
 #[test]
 fn the_compensated_spans_move_with_their_moves() {
     let mut t = link(-9.0, 2.0, -9.0);
-    let span = |i: usize, t: &Toolpath| CompSpan {
-        side: CompSide::Left,
-        radius: 3.0,
-        wear: false,
-        first: i,
-        last: i,
-        programmed: vec![t.moves[i]],
-    };
+    let span = |i: usize, t: &Toolpath| CompSpan { side: CompSide::Left, radius: 3.0, wear: false, first: i, last: i, programmed: vec![t.moves[i]] };
     t.comps = vec![span(0, &t), span(4, &t)];
     lift(None).raise(&mut t, NONE);
-    assert_eq!(
-        [
-            (t.comps[0].first, t.comps[0].last),
-            (t.comps[1].first, t.comps[1].last)
-        ],
-        [(0, 0), (6, 6)]
-    );
+    assert_eq!([(t.comps[0].first, t.comps[0].last), (t.comps[1].first, t.comps[1].last)], [(0, 0), (6, 6)]);
 }
 
 /// The plane: the plunge height over the stock, a higher stated feed start,
 /// never over clearance.
 #[test]
 fn the_plane_and_the_stock_are_the_stated_ones() {
-    let of =
-        |ap: Approach, tabs: u32| TabLift::new((25.0, 2.0), (0.0, -9.0), (tabs, 2.0), 100.0, &ap);
-    let ap = Approach {
-        plunge_height: 5.0,
-        ..Approach::DEFAULT
-    };
+    let of = |ap: Approach, tabs: u32| TabLift::new((25.0, 2.0), (0.0, -9.0), (tabs, 2.0), 100.0, &ap);
+    let ap = Approach { plunge_height: 5.0, ..Approach::DEFAULT };
     let plane = |ap: Approach| of(ap, 2).map(|l| (l.plane, l.stock));
     assert_eq!(plane(ap), Some((5.0, 0.0)));
-    assert_eq!(
-        plane(Approach {
-            feed_start: FeedStart::AboveMaterial(8.0),
-            ..ap
-        }),
-        Some((8.0, 0.0))
-    );
-    assert_eq!(
-        plane(Approach {
-            feed_start: FeedStart::AboveMaterial(1.0),
-            ..ap
-        }),
-        Some((5.0, 0.0))
-    );
-    assert_eq!(
-        plane(Approach {
-            material_top: Some(22.0),
-            ..ap
-        }),
-        Some((25.0, 22.0))
-    );
-    assert_eq!(
-        plane(Approach {
-            stock_top: Some(4.0),
-            ..ap
-        }),
-        Some((9.0, 4.0))
-    );
-    assert_eq!(
-        plane(Approach {
-            stock_top: Some(1.0),
-            stay_down_top: Some(4.0),
-            ..ap
-        }),
-        Some((9.0, 4.0))
-    );
-    assert_eq!(
-        plane(Approach {
-            stock_top: Some(-4.0),
-            ..ap
-        }),
-        Some((5.0, 0.0))
-    );
-    assert_eq!(
-        plane(Approach {
-            stock_top: Some(4.0),
-            material_top: Some(6.0),
-            ..ap
-        }),
-        Some((11.0, 6.0))
-    );
+    assert_eq!(plane(Approach { feed_start: FeedStart::AboveMaterial(8.0), ..ap }), Some((8.0, 0.0)));
+    assert_eq!(plane(Approach { feed_start: FeedStart::AboveMaterial(1.0), ..ap }), Some((5.0, 0.0)));
+    assert_eq!(plane(Approach { material_top: Some(22.0), ..ap }), Some((25.0, 22.0)));
+    assert_eq!(plane(Approach { stock_top: Some(4.0), ..ap }), Some((9.0, 4.0)));
+    assert_eq!(plane(Approach { stock_top: Some(1.0), stay_down_top: Some(4.0), ..ap }), Some((9.0, 4.0)));
+    assert_eq!(plane(Approach { stock_top: Some(-4.0), ..ap }), Some((5.0, 0.0)));
+    assert_eq!(plane(Approach { stock_top: Some(4.0), material_top: Some(6.0), ..ap }), Some((11.0, 6.0)));
     assert_eq!(of(ap, 0), None);
-    assert_eq!(
-        TabLift::new((25.0, f64::NAN), (0.0, f64::NAN), (2, 2.0), 100.0, &ap),
-        None
-    );
+    assert_eq!(TabLift::new((25.0, f64::NAN), (0.0, f64::NAN), (2, 2.0), 100.0, &ap), None);
 }
 
 /// A run after the cuts of the closed loops has no tab, also under their top.
@@ -197,10 +111,7 @@ fn a_rapid_between_open_runs_stays() {
     let base = link(-9.0, 2.0, -9.0);
     for (cuts, plane) in [(0, 2.0), (1, 5.0), (4, 5.0)] {
         let mut t = base.clone();
-        assert_eq!(
-            lift(None).with_ring_cuts(cuts).raise(&mut t, NONE),
-            usize::from(plane > 2.0)
-        );
+        assert_eq!(lift(None).with_ring_cuts(cuts).raise(&mut t, NONE), usize::from(plane > 2.0));
         assert_eq!(planes(&t), [plane], "{cuts} cuts of closed loops");
     }
 }
@@ -218,12 +129,7 @@ fn a_rapid_that_hits_something_now_stays() {
 #[test]
 fn the_added_plunge_takes_the_slower_feed() {
     for (entry, feed) in [(0.0, 100.0), (60.0, 60.0), (300.0, 100.0)] {
-        let ap = Approach {
-            material_top: Some(4.0),
-            plunge_height: 5.0,
-            plunge_feed: entry,
-            ..Approach::DEFAULT
-        };
+        let ap = Approach { material_top: Some(4.0), plunge_height: 5.0, plunge_feed: entry, ..Approach::DEFAULT };
         let lift = TabLift::new((25.0, 2.0), (0.0, -9.0), (2, 2.0), 100.0, &ap).unwrap();
         let mut t = link(-9.0, 2.0, -9.0);
         lift.raise(&mut t, NONE);
@@ -248,12 +154,7 @@ fn a_link_of_two_rapids_across_rises_whole() {
 /// Stock that stands between the cuts counts, also where the levels read less.
 #[test]
 fn the_stock_in_the_box_of_the_path_counts() {
-    let ap = Approach {
-        stock_top: Some(-4.0),
-        plunge_height: 5.0,
-        tab_lift_held: Some((3, Some(8.0))),
-        ..Approach::DEFAULT
-    };
+    let ap = Approach { stock_top: Some(-4.0), plunge_height: 5.0, tab_lift_held: Some((3, Some(8.0))), ..Approach::DEFAULT };
     let lift = TabLift::new((25.0, 2.0), (0.0, -9.0), (2, 2.0), 100.0, &ap).unwrap();
     assert_eq!((lift.plane, lift.stock), (13.0, 8.0));
 }

@@ -18,10 +18,7 @@ fn render_gouge_across_setups_evidence_6545() {
     use camcraft_app::schema::Toolpath;
 
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_6545_SHOTS_OUT").map(std::path::PathBuf::from)
-    else {
-        return;
-    };
+    let Some(out) = std::env::var_os("CAMCRAFT_6545_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
     let tag = std::env::var("CAMCRAFT_6545_SHOTS_TAG").unwrap_or_else(|_| "after".to_owned());
     let _ = std::fs::create_dir_all(&out);
     for theme in ["dark", "light"] {
@@ -32,28 +29,14 @@ fn render_gouge_across_setups_evidence_6545() {
             let e = model::find_by_name(&st.world, "Contour1").expect("seed operation");
             let op = model::operation_of(&st.world, &e).expect("seed parameters");
             st.pending.extend([
-                CommandKind::CreateSetup {
-                    name: Some("First".into()),
-                    datum_from: None,
-                },
-                CommandKind::CreateSetup {
-                    name: Some("Second".into()),
-                    datum_from: Some("First".into()),
-                },
+                CommandKind::CreateSetup { name: Some("First".into()), datum_from: None },
+                CommandKind::CreateSetup { name: Some("Second".into()), datum_from: Some("First".into()) },
                 CommandKind::SetSetupStockSource {
                     setup: "Second".into(),
                     source: camcraft_app::setup_stock::StockSource::FromPrevious,
                 },
-                CommandKind::SetSetupWorkOffset {
-                    setup: "Second".into(),
-                    slot: Some(1),
-                },
-                CommandKind::CreateOperation {
-                    name: "Contour2".into(),
-                    tool: op.tool,
-                    src: op.src,
-                    params: op.params,
-                },
+                CommandKind::SetSetupWorkOffset { setup: "Second".into(), slot: Some(1) },
+                CommandKind::CreateOperation { name: "Contour2".into(), tool: op.tool, src: op.src, params: op.params },
                 CommandKind::Select(Some("Contour2".into())),
             ]);
             crate::actions::target(st, UiTarget::Operation("Contour2".into()));
@@ -68,12 +51,9 @@ fn render_gouge_across_setups_evidence_6545() {
                     Point3::new(x, 30.0, z),
                     Some(100.0),
                 )]);
-                op.stamp = Some(
-                    camcraft_app::operation::op_stamp(&st.world, &op, name).expect("fixture stamp"),
-                );
+                op.stamp = Some(camcraft_app::operation::op_stamp(&st.world, &op, name).expect("fixture stamp"));
                 e.entity_view(&st.world).set(op);
-                e.entity_view(&st.world)
-                    .set(Toolpath::new(path, Vec::new()));
+                e.entity_view(&st.world).set(Toolpath::new(path, Vec::new()));
             }
             st.doc_version += 1;
             theme_set(&mut st.session_prefs, &ThemeRef::Named(theme.to_owned()));
@@ -86,17 +66,11 @@ fn render_gouge_across_setups_evidence_6545() {
             .expect("a program gouge row");
         open_card(&mut h);
         h.run_steps(3);
-        h.render()
-            .expect("render")
-            .save(out.join(format!("{tag}-{theme}-issues.png")))
-            .expect("save image");
+        h.render().expect("render").save(out.join(format!("{tag}-{theme}-issues.png"))).expect("save image");
         h.query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, &cause)
             .expect("the gouge row")
             .click();
         h.run_steps(3);
-        h.render()
-            .expect("render")
-            .save(out.join(format!("{tag}-{theme}-issues-details.png")))
-            .expect("save image");
+        h.render().expect("render").save(out.join(format!("{tag}-{theme}-issues-details.png"))).expect("save image");
     }
 }

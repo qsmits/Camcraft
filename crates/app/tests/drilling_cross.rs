@@ -43,17 +43,8 @@ fn a_cross_drill_op_runs_clean_in_the_document() {
     let (world, mut history) = bar_stock_world("mill-turn");
     create(&world, &mut history, "CD1", cross_params(typed(), None));
     let c = cache(&world, "CD1").expect("cached");
-    assert_eq!(
-        status(&world, "CD1"),
-        OpStatus::Ok,
-        "the radial rapids read clean: {:?}",
-        c.warnings
-    );
-    assert!(
-        c.warnings.is_empty(),
-        "a clean radial chain reported: {:?}",
-        c.warnings
-    );
+    assert_eq!(status(&world, "CD1"), OpStatus::Ok, "the radial rapids read clean: {:?}", c.warnings);
+    assert!(c.warnings.is_empty(), "a clean radial chain reported: {:?}", c.warnings);
     let t = c.path;
     assert!(t.is_chained() && t.all_finite());
     assert!(t.cycles.is_empty(), "radial work carries no Z cycle list");
@@ -70,20 +61,14 @@ fn a_cross_drill_op_runs_clean_in_the_document() {
     // #4757: the full diameter exits - the 1 mm allowance and the point of
     // the 4 mm, 118 degree drill (the mill kernel's `through_tip_run`).
     let point = 2.0 / 59.0_f64.to_radians().tan();
-    assert!(
-        (deepest_through - (-16.0 - point)).abs() < 1e-6,
-        "through tip at x = {deepest_through}"
-    );
+    assert!((deepest_through - (-16.0 - point)).abs() < 1e-6, "through tip at x = {deepest_through}");
     let blind_floor = t
         .moves
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid && m.to.z > 0.0)
         .map(|m| m.to.x)
         .fold(f64::MAX, f64::min);
-    assert!(
-        (blind_floor - 5.0).abs() < 1e-9,
-        "blind floor at x = {blind_floor}"
-    );
+    assert!((blind_floor - 5.0).abs() < 1e-9, "blind floor at x = {blind_floor}");
 }
 
 /// The flute must reach the same through depth as the generated chain.
@@ -96,54 +81,28 @@ fn a_cross_through_hole_checks_flute_reach_past_the_drill_point() {
     // The hole is 30 mm deep. Tip needs 31 mm with the clearance;
     // FullDiameter needs another 1.2017 mm for the 118 degree point.
     drill.flute_len = 31.5;
-    history.execute(
-        &world,
-        AddTool::new(&world, "reach-drill", drill).expect("reach drill"),
-    );
+    history.execute(&world, AddTool::new(&world, "reach-drill", drill).expect("reach drill"));
     let mut op = Operation {
         tool: "reach-drill".into(),
         src: SrcRef::Entity("bar".into()),
-        params: cross_params(
-            vec![cross(Point3::new(15.0, 0.0, -10.0), nx(), 2.0, -30.0, true)],
-            None,
-        ),
+        params: cross_params(vec![cross(Point3::new(15.0, 0.0, -10.0), nx(), 2.0, -30.0, true)], None),
         stamp: None,
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     };
-    let refused =
-        operation::generate(&world, &op, "").expect_err("the point exceeds the flute reach");
+    let refused = operation::generate(&world, &op, "").expect_err("the point exceeds the flute reach");
     let why = refused.to_string();
-    assert!(
-        why.contains("cross hole 0 at (15.000, 0.000, -10.000)"),
-        "the refusal names the hole: {why}"
-    );
-    assert!(
-        why.contains("tool reach-drill's flute reaches 31.500 mm"),
-        "the refusal names the flute limit: {why}"
-    );
-    assert!(
-        why.contains("the shank feeds into uncut stock (a collision)"),
-        "the refusal names the reach collision: {why}"
-    );
+    assert!(why.contains("cross hole 0 at (15.000, 0.000, -10.000)"), "the refusal names the hole: {why}");
+    assert!(why.contains("tool reach-drill's flute reaches 31.500 mm"), "the refusal names the flute limit: {why}");
+    assert!(why.contains("the shank feeds into uncut stock (a collision)"), "the refusal names the reach collision: {why}");
 
-    let OpParams::Drill {
-        break_through_from, ..
-    } = &mut op.params
-    else {
-        unreachable!("drill fixture")
-    };
+    let OpParams::Drill { break_through_from, .. } = &mut op.params else { unreachable!("drill fixture") };
     *break_through_from = BreakThroughFrom::Tip;
     let tip = operation::generate(&world, &op, "");
-    assert!(
-        tip.is_ok(),
-        "the same flute reaches the Tip depth: {:?}",
-        tip.err()
-    );
+    assert!(tip.is_ok(), "the same flute reaches the Tip depth: {:?}", tip.err());
 }
 
 #[test]
@@ -178,12 +137,7 @@ fn the_station_change_traverses_outside_the_silhouette() {
                 m.from.z + (m.to.z - m.from.z) * f,
             );
             let rho = (p.x * p.x + p.y * p.y).sqrt();
-            assert!(
-                rho >= r - 1e-9,
-                "rapid {i} clips the blank at ({}, {})",
-                p.x,
-                p.y
-            );
+            assert!(rho >= r - 1e-9, "rapid {i} clips the blank at ({}, {})", p.x, p.y);
         }
     }
 }
@@ -200,8 +154,7 @@ fn op(params: OpParams) -> Operation {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     }
 }
 
@@ -234,12 +187,8 @@ fn a_plain_mill_has_no_turret() {
 #[test]
 fn a_bottom_plane_cannot_drive_radial_holes() {
     let (world, _h) = cross_world("mill-turn");
-    let e = operation::generate(
-        &world,
-        &op(cross_params(typed(), Some(Height::fixed(0.0)))),
-        "",
-    )
-    .expect_err("the depth rides each hole, not a plane");
+    let e = operation::generate(&world, &op(cross_params(typed(), Some(Height::fixed(0.0)))), "")
+        .expect_err("the depth rides each hole, not a plane");
     assert!(format!("{e}").contains("cannot drive radial holes"), "{e}");
 }
 
@@ -254,18 +203,9 @@ fn recognition_finds_the_bar_two_holes_and_they_generate() {
     let found =
         operation::cross_holes_of(&world, None, &SrcRef::Entity("bar".into())).expect("recognized");
     assert_eq!(found.len(), 2, "{found:?}");
-    let blind = found
-        .iter()
-        .find(|h| h.origin.z > 0.0)
-        .expect("the blind one");
-    assert!(
-        (blind.floor_d - -10.0).abs() < 0.5 && !blind.through,
-        "{blind:?}"
-    );
-    let thru = found
-        .iter()
-        .find(|h| h.origin.z < 0.0)
-        .expect("the through one");
+    let blind = found.iter().find(|h| h.origin.z > 0.0).expect("the blind one");
+    assert!((blind.floor_d - -10.0).abs() < 0.5 && !blind.through, "{blind:?}");
+    let thru = found.iter().find(|h| h.origin.z < 0.0).expect("the through one");
     assert!(thru.through, "{thru:?}");
     // #3077: the 44 box stock stands out to X 22 from Z 0 up, over the
     // through hole at Z -10. The lathe post's first rapid comes down to
@@ -282,10 +222,7 @@ fn recognition_finds_the_bar_two_holes_and_they_generate() {
 }
 
 fn tmp_path(tag: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft_cross_{tag}_{}.camproj",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft_cross_{tag}_{}.camproj", std::process::id()))
 }
 
 #[test]
@@ -304,14 +241,9 @@ fn the_cross_list_rides_the_project_file() {
     project::load(&world2, &path).expect("load");
     let e = model::find_by_name(&world2, "CD1").expect("op entity");
     let op = model::operation_of(&world2, &e).expect("the op is in the file");
-    let OpParams::Drill { cross, .. } = &op.params else {
-        panic!("drill params")
-    };
+    let OpParams::Drill { cross, .. } = &op.params else { panic!("drill params") };
     assert_eq!(cross, &typed(), "the list is exact through the file");
-    history.execute(
-        &world2,
-        GenerateOperation::new(&world2, "CD1").expect("regenerate"),
-    );
+    history.execute(&world2, GenerateOperation::new(&world2, "CD1").expect("regenerate"));
     assert_eq!(status(&world2, "CD1"), OpStatus::Ok, "and it runs again");
     std::fs::remove_file(&path).ok();
 }
@@ -344,24 +276,16 @@ fn a_z_only_drill_file_never_writes_the_cross_key() {
             stepped: false,
         }],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     };
     create(&world, &mut history, "D1", p);
     // The fixture is an honest program: it generates (R under the box
     // top would be refused, and the file would carry an Error op).
-    assert_eq!(
-        status(&world, "D1"),
-        OpStatus::Ok,
-        "the Z-only drill generates with R on the stock top"
-    );
+    assert_eq!(status(&world, "D1"), OpStatus::Ok, "the Z-only drill generates with R on the stock top");
     let path = tmp_path("zonly");
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("readable");
-    assert!(
-        !text.contains("\"cross\""),
-        "a pure-Z file stays a pure-Z file"
-    );
+    assert!(!text.contains("\"cross\""), "a pure-Z file stays a pure-Z file");
     std::fs::remove_file(&path).ok();
 }
 
@@ -379,15 +303,7 @@ fn editing_the_cross_list_ages_the_cache_and_undo_restores() {
         &world,
         EditOperationParams::new(&world, "CD1", cross_params(deeper, None)).expect("edit"),
     );
-    assert_eq!(
-        status(&world, "CD1"),
-        OpStatus::Stale,
-        "the digest moved with the floor"
-    );
+    assert_eq!(status(&world, "CD1"), OpStatus::Stale, "the digest moved with the floor");
     assert!(history.undo(&world), "undo the edit");
-    assert_eq!(
-        status(&world, "CD1"),
-        OpStatus::Ok,
-        "the cached chain is the old list's again"
-    );
+    assert_eq!(status(&world, "CD1"), OpStatus::Ok, "the cached chain is the old list's again");
 }

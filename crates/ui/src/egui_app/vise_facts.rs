@@ -28,26 +28,15 @@ pub(crate) struct ViseFacts {
 /// How many times the stock was read for the vises of a setup.
 #[cfg(test)]
 pub(super) fn reads(state: &State) -> usize {
-    state
-        .holding
-        .facts
-        .reads
-        .load(std::sync::atomic::Ordering::Relaxed)
+    state.holding.facts.reads.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// What stands true of vise `name` in `setup`; `None` when it is not there.
 pub(super) fn of(state: &State, name: &str, setup: Option<&str>) -> Option<ViseFact> {
     // A command moves the history step, and not each one the document version.
-    let key = (
-        state.history.identity(),
-        state.doc_version,
-        state.history.top_id(),
-        setup.map(str::to_owned),
-    );
+    let key = (state.history.identity(), state.doc_version, state.history.top_id(), setup.map(str::to_owned));
     let pick = |all: &[ViseFact]| all.iter().find(|f| f.vise == name).cloned();
-    let Ok(mut slot) = state.holding.facts.slot.lock() else {
-        return pick(&read(state, setup));
-    };
+    let Ok(mut slot) = state.holding.facts.slot.lock() else { return pick(&read(state, setup)) };
     if slot.as_ref().is_none_or(|(of, _)| *of != key) {
         *slot = Some((key, read(state, setup)));
     }
@@ -57,10 +46,6 @@ pub(super) fn of(state: &State, name: &str, setup: Option<&str>) -> Option<ViseF
 fn read(state: &State, setup: Option<&str>) -> Vec<ViseFact> {
     let _span = crate::frame_cost::span("ui/properties.setup.vise");
     #[cfg(test)]
-    state
-        .holding
-        .facts
-        .reads
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    state.holding.facts.reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     vise_facts(&state.world, setup)
 }

@@ -80,12 +80,7 @@ fn row_tip_z(bottom_z: f64, leave: f64, rho: f64, d: f64) -> f64 {
 /// wider than the ball. Refuses, by name: a floor radius smaller than
 /// the ball radius or than half the width, a tool wider than the slot,
 /// and a slot too shallow to hold its own round floor.
-pub fn slot_round(
-    a: Point2,
-    b: Point2,
-    p: &SlotParams,
-    floor_radius: f64,
-) -> Result<Toolpath, GenError> {
+pub fn slot_round(a: Point2, b: Point2, p: &SlotParams, floor_radius: f64) -> Result<Toolpath, GenError> {
     p.validate()?;
     if let Some(why) = round_floor_refusal(p.width, p.tool_diameter, floor_radius) {
         return Err(GenError::Invalid(why));
@@ -96,8 +91,7 @@ pub fn slot_round(
     if len == 0.0 || !len.is_finite() {
         return Err(GenError::Invalid("slot endpoints must be distinct".into()));
     }
-    let Some(h) = super::slot_band::slot_centre_band(p.width, p.tool_diameter, p.stock_to_leave)?
-    else {
+    let Some(h) = super::slot_band::slot_centre_band(p.width, p.tool_diameter, p.stock_to_leave)? else {
         return Err(GenError::Invalid(format!(
             "slot is narrower than the tool: the slot is {:.3} mm wide ({:.3} mm left on each wall) and the tool is {:.3} mm",
             p.width, p.stock_to_leave, p.tool_diameter
@@ -111,12 +105,7 @@ pub fn slot_round(
     // it, so the tip reaches Bottom Z for every stepover, and the two
     // halves of the floor are cut alike. `band` keeps its pass budget.
     let half = band(0.0, h, 0.0, p.stepover)?;
-    let ds: Vec<f64> = half
-        .iter()
-        .rev()
-        .map(|d| -d)
-        .chain(half.iter().skip(1).copied())
-        .collect();
+    let ds: Vec<f64> = half.iter().rev().map(|d| -d).chain(half.iter().skip(1).copied()).collect();
     let rise = row_tip_z(p.bottom_z, p.stock_to_leave, rho, h);
     if rise >= p.top_z {
         return Err(GenError::Invalid(format!(
@@ -129,11 +118,7 @@ pub fn slot_round(
     for (i, &d) in ds.iter().enumerate() {
         let s = super::slot_lap::cap_point(a, u, n, h, d, false);
         let e = super::slot_lap::cap_point(b, u, n, h, d, true);
-        let (s, e) = if p.climb == (i % 2 == 0) {
-            (s, e)
-        } else {
-            (e, s)
-        };
+        let (s, e) = if p.climb == (i % 2 == 0) { (s, e) } else { (e, s) };
         // One centre-line slot at the tool's own width: no row turns.
         // The row band is exactly zero by construction (#5114 review):
         // the leave is already in `rho` (across) and in the row depth
@@ -157,9 +142,7 @@ pub fn slot_round(
     }
     let path = out.ok_or_else(|| GenError::Empty("the round-bottom slot has no row".into()))?;
     if !path.is_chained() || !path.all_finite() {
-        return Err(GenError::Invalid(
-            "the round-bottom slot's rows do not join".into(),
-        ));
+        return Err(GenError::Invalid("the round-bottom slot's rows do not join".into()));
     }
     Ok(path)
 }
@@ -168,19 +151,11 @@ pub fn slot_round(
 /// plane and `next` opens with a move on it, so the join is a traverse
 /// on that plane; anything else is refused, never posted.
 fn joined(mut done: Toolpath, next: Toolpath, clearance_z: f64) -> Result<Toolpath, GenError> {
-    let end = done
-        .end()
-        .ok_or_else(|| GenError::Empty("a round-bottom slot row is empty".into()))?;
+    let end = done.end().ok_or_else(|| GenError::Empty("a round-bottom slot row is empty".into()))?;
     let mut moves = next.moves;
-    let first = moves
-        .first_mut()
-        .ok_or_else(|| GenError::Empty("a round-bottom slot row is empty".into()))?;
+    let first = moves.first_mut().ok_or_else(|| GenError::Empty("a round-bottom slot row is empty".into()))?;
     let on_plane = |z: f64| (z - clearance_z).abs() <= FLOOR_TOL;
-    if first.kind != MoveKind::Rapid
-        || !on_plane(end.z)
-        || !on_plane(first.from.z)
-        || !on_plane(first.to.z)
-    {
+    if first.kind != MoveKind::Rapid || !on_plane(end.z) || !on_plane(first.from.z) || !on_plane(first.to.z) {
         return Err(GenError::Invalid(
             "the round-bottom slot's rows do not join on the clearance plane".into(),
         ));

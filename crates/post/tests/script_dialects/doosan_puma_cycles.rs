@@ -242,11 +242,7 @@ fn thread_diameter_rounding_boundary_accepts_stream_rounding_and_refuses_mismatc
     g76_od.push(cnc::Record::Section { begin: false });
     let out_g76 = run_with(g76_od, g76_opts.clone());
     assert!(out_g76.warnings.is_empty(), "{:?}", out_g76.warnings);
-    assert!(
-        out_g76.program.contains("G76 X18.004 Z-20."),
-        "{}",
-        out_g76.program
-    );
+    assert!(out_g76.program.contains("G76 X18.004 Z-20."), "{}", out_g76.program);
 
     let g92_stream = |start_x: f64, end_x: f64, major: f64, minor: f64| {
         let mut r = vec![cnc::Record::Param {
@@ -283,46 +279,25 @@ fn thread_diameter_rounding_boundary_accepts_stream_rounding_and_refuses_mismatc
     bad_g76.push(cnc::Record::Section { begin: false });
     let out_bad_g76 = run_with(bad_g76, g76_opts);
     assert!(
-        out_bad_g76
-            .warnings
-            .iter()
-            .any(|w| w.contains("minor diameter")),
+        out_bad_g76.warnings.iter().any(|w| w.contains("minor diameter")),
         "{:?}",
         out_bad_g76.warnings
     );
-    assert!(
-        !out_bad_g76.program.contains("G76"),
-        "{}",
-        out_bad_g76.program
-    );
+    assert!(!out_bad_g76.program.contains("G76"), "{}", out_bad_g76.program);
 
     let out_bad_g92_od = run_with(g92_stream(11.0, 9.001, 20.0, 18.0), base_opts());
     assert!(
-        out_bad_g92_od
-            .warnings
-            .iter()
-            .any(|w| w.contains("minor diameter")),
+        out_bad_g92_od.warnings.iter().any(|w| w.contains("minor diameter")),
         "{:?}",
         out_bad_g92_od.warnings
     );
-    assert!(
-        !out_bad_g92_od.program.contains("G92"),
-        "{}",
-        out_bad_g92_od.program
-    );
+    assert!(!out_bad_g92_od.program.contains("G92"), "{}", out_bad_g92_od.program);
 
     let out_bad_g92_id = run_with(g92_stream(8.0, 10.001, 20.0, 18.0), base_opts());
     assert!(
-        out_bad_g92_id
-            .warnings
-            .iter()
-            .any(|w| w.contains("major diameter")),
+        out_bad_g92_id.warnings.iter().any(|w| w.contains("major diameter")),
         "{:?}",
         out_bad_g92_id.warnings
     );
-    assert!(
-        !out_bad_g92_id.program.contains("G92"),
-        "{}",
-        out_bad_g92_id.program
-    );
+    assert!(!out_bad_g92_id.program.contains("G92"), "{}", out_bad_g92_id.program);
 }

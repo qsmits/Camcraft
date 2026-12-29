@@ -38,15 +38,8 @@ fn importer_hands_out_closed_forms_and_units() {
         let bytes = std::fs::read(models_dir().join(file)).unwrap_or_default();
         bounded_cancel(file, CASE_TIMEOUT, move |stop| {
             let mut k = SolidcoreKernel::default();
-            import_step(&mut k, &bytes, stop).map(|i| {
-                (
-                    i.solids
-                        .iter()
-                        .map(|s| (s.measure, s.area))
-                        .collect::<Vec<_>>(),
-                    i.length_units_mm,
-                )
-            })
+            import_step(&mut k, &bytes, stop)
+                .map(|i| (i.solids.iter().map(|s| (s.measure, s.area)).collect::<Vec<_>>(), i.length_units_mm))
         })
     };
     let unit_box = Measure {
@@ -60,11 +53,7 @@ fn importer_hands_out_closed_forms_and_units() {
                 assert_eq!(units, [1.0], "{file}: millimetres");
                 assert_eq!(solids.len(), 1, "{file}: one solid");
                 for (m, area) in solids {
-                    assert!(
-                        (m.volume - 1.0).abs() <= 1e-9,
-                        "{file}: volume {}",
-                        m.volume
-                    );
+                    assert!((m.volume - 1.0).abs() <= 1e-9, "{file}: volume {}", m.volume);
                     assert!(m.bbox_deviation(&unit_box) <= 1e-9, "{file}: box {m:?}");
                     assert!((area - 6.0).abs() <= 1e-9, "{file}: area {area}");
                 }
@@ -85,15 +74,9 @@ fn importer_hands_out_closed_forms_and_units() {
         }
     }
     // The inch part is the millimetre part: same solid once in millimetres.
-    match (
-        import("Milling-test.step"),
-        import("Milling-test-inch.step"),
-    ) {
+    match (import("Milling-test.step"), import("Milling-test-inch.step")) {
         (Ok((mm, _)), Ok((inch, _))) => {
-            let (a, b) = (
-                mm.first().map(|s| s.0.volume),
-                inch.first().map(|s| s.0.volume),
-            );
+            let (a, b) = (mm.first().map(|s| s.0.volume), inch.first().map(|s| s.0.volume));
             match (a, b) {
                 (Some(a), Some(b)) => assert!(rel(a, b) <= 1e-9, "mm {a} vs inch {b}"),
                 other => panic!("no solid: {other:?}"),
@@ -106,10 +89,7 @@ fn importer_hands_out_closed_forms_and_units() {
             Err(KernelError::InvalidResult { detail, .. }) => {
                 assert_eq!(detail, "the file holds no solid", "{file}");
             }
-            other => panic!(
-                "{file}: expected a named refusal, got {:?}",
-                other.map(|_| "Ok")
-            ),
+            other => panic!("{file}: expected a named refusal, got {:?}", other.map(|_| "Ok")),
         }
     }
 }
@@ -156,10 +136,7 @@ fn corpus() -> Vec<(&'static str, Vec<u8>)> {
     vec![
         ("empty file", Vec::new()),
         ("one space", b" ".to_vec()),
-        (
-            "text, not STEP",
-            b"solid cube\nfacet normal 0 0 1\n".to_vec(),
-        ),
+        ("text, not STEP", b"solid cube\nfacet normal 0 0 1\n".to_vec()),
         ("binary noise 4 KiB", noise),
         ("header only", b"ISO-10303-21;\nHEADER;\nENDSEC;\n".to_vec()),
         (
@@ -184,11 +161,7 @@ fn corpus() -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "one face dropped (open shell)",
-            edit(
-                &t,
-                "(#18, #25, #32, #39, #46, #53)",
-                "(#25, #32, #39, #46, #53)",
-            ),
+            edit(&t, "(#18, #25, #32, #39, #46, #53)", "(#25, #32, #39, #46, #53)"),
         ),
         (
             "vertex moved 0.5 off its edges",
@@ -196,11 +169,7 @@ fn corpus() -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "vertex at 1e300",
-            edit(
-                &t,
-                ORIGIN,
-                "#158 = CARTESIAN_POINT('', (1.0E300, 0.0, 0.0));",
-            ),
+            edit(&t, ORIGIN, "#158 = CARTESIAN_POINT('', (1.0E300, 0.0, 0.0));"),
         ),
         (
             "point with one coordinate",
@@ -218,11 +187,7 @@ fn corpus() -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "second copy of the solid",
-            edit(
-                &t,
-                SOLID,
-                "#16 = MANIFOLD_SOLID_BREP('', #17);\n#990 = MANIFOLD_SOLID_BREP('', #17);",
-            ),
+            edit(&t, SOLID, "#16 = MANIFOLD_SOLID_BREP('', #17);\n#990 = MANIFOLD_SOLID_BREP('', #17);"),
         ),
     ]
 }
@@ -259,43 +224,15 @@ const KNOWN_STEP_VERDICTS: &[(&str, &str, &str)] = &[
     ("cut at 50%", "Err refused", "Err"),
     ("cut at 90%", "Err refused", "Err"),
     ("parameter list 100000 deep", "Err refused", "Err"),
-    (
-        "shell names a missing face",
-        "Err invalid",
-        "Ok V=1.000 open=4",
-    ),
-    (
-        "solid names itself as its shell",
-        "Err invalid",
-        "Ok V=1.000 open=0",
-    ),
+    ("shell names a missing face", "Err invalid", "Ok V=1.000 open=4"),
+    ("solid names itself as its shell", "Err invalid", "Ok V=1.000 open=0"),
     ("plane placed by itself", "Err invalid", "Ok V=1.000 open=4"),
-    (
-        "one face dropped (open shell)",
-        "Err invalid",
-        "Ok V=1.000 open=4",
-    ),
-    (
-        "vertex moved 0.5 off its edges",
-        "Err invalid",
-        "Ok V=1.000 open=4",
-    ),
+    ("one face dropped (open shell)", "Err invalid", "Ok V=1.000 open=4"),
+    ("vertex moved 0.5 off its edges", "Err invalid", "Ok V=1.000 open=4"),
     ("vertex at 1e300", "Err invalid", "Ok V=1.000 open=3"),
-    (
-        "point with one coordinate",
-        "Ok V=1.000",
-        "Ok V=1.000 open=0",
-    ),
-    (
-        "length unit of zero inches",
-        "Err refused",
-        "Ok V=1.000 open=0",
-    ),
-    (
-        "second copy of the solid",
-        "Ok V=2.000",
-        "Ok V=1.000 open=0",
-    ),
+    ("point with one coordinate", "Ok V=1.000", "Ok V=1.000 open=0"),
+    ("length unit of zero inches", "Err refused", "Ok V=1.000 open=0"),
+    ("second copy of the solid", "Ok V=2.000", "Ok V=1.000 open=0"),
 ];
 
 #[test]
@@ -346,17 +283,10 @@ fn importer_keeps_its_size_and_time_bounds() {
         other => panic!("cancelled before the start: {other:?}"),
     }
     // The kernel is usable again and keeps no token of the refused call.
-    assert!(
-        k.k.cancel.is_none(),
-        "the caller's kernel keeps the import's token"
-    );
+    assert!(k.k.cancel.is_none(), "the caller's kernel keeps the import's token");
     stop.reset();
     let again = import_step(&mut k, &text, &stop).map(|i| i.solids.len());
-    assert_eq!(
-        again.ok(),
-        Some(1),
-        "the same kernel imports after a time-out"
-    );
+    assert_eq!(again.ok(), Some(1), "the same kernel imports after a time-out");
     // A bound reached while the parser runs ends it by name: a large valid
     // exchange structure, cancelled a moment after the import starts.
     let mut big = String::from("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n");
@@ -364,14 +294,10 @@ fn importer_keeps_its_size_and_time_bounds() {
         big.push_str(&format!("#{i} = CARTESIAN_POINT('', (0.0, 0.0, 0.0));\n"));
     }
     big.push_str("ENDSEC;\nEND-ISO-10303-21;\n");
-    let r = bounded_cancel(
-        "cancelled mid-parse",
-        Duration::from_millis(1),
-        move |stop| {
-            let mut k = SolidcoreKernel::default();
-            import_step(&mut k, big.as_bytes(), stop).map(|_| ())
-        },
-    );
+    let r = bounded_cancel("cancelled mid-parse", Duration::from_millis(1), move |stop| {
+        let mut k = SolidcoreKernel::default();
+        import_step(&mut k, big.as_bytes(), stop).map(|_| ())
+    });
     match r {
         Err(KernelError::TimedOut { .. }) => {}
         // A machine fast enough to parse it all inside the bound still

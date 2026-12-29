@@ -33,9 +33,7 @@ use super::{EntityKind, ProjectError, ProjectFile, corrupt};
 use crate::schema::LEGACY_WCS_NAMES;
 
 fn word(slot: usize) -> String {
-    LEGACY_WCS_NAMES
-        .get(slot)
-        .map_or_else(|| format!("work offset #{slot}"), |w| (*w).to_owned())
+    LEGACY_WCS_NAMES.get(slot).map_or_else(|| format!("work offset #{slot}"), |w| (*w).to_owned())
 }
 
 /// Every `work_offset` slot a parameter JSON's heights name, in file
@@ -49,10 +47,7 @@ pub(super) fn height_slots(v: &Value, out: &mut Vec<usize>) {
                 .and_then(|w| w.get("slot"))
             {
                 // A slot that is not a small integer is out of range too.
-                out.push(
-                    slot.as_u64()
-                        .map_or(usize::MAX, |n| usize::try_from(n).unwrap_or(usize::MAX)),
-                );
+                out.push(slot.as_u64().map_or(usize::MAX, |n| usize::try_from(n).unwrap_or(usize::MAX)));
             }
             m.values().for_each(|c| height_slots(c, out));
         }
@@ -118,18 +113,12 @@ fn lift(file: &mut ProjectFile, ops: &[OpSlots]) -> Result<(), ProjectError> {
         if dto.kind != Some(EntityKind::Setup) {
             continue;
         }
-        let pick =
-            match dto.setup.as_ref().and_then(|s| s.work_offset.as_deref()) {
-                None => None,
-                Some(w) => Some(LEGACY_WCS_NAMES.iter().position(|s| *s == w).ok_or_else(
-                    || {
-                        corrupt(format!(
-                            "setup '{}' picks unknown work offset {w:?}",
-                            dto.name
-                        ))
-                    },
-                )?),
-            };
+        let pick = match dto.setup.as_ref().and_then(|s| s.work_offset.as_deref()) {
+            None => None,
+            Some(w) => Some(LEGACY_WCS_NAMES.iter().position(|s| *s == w).ok_or_else(|| {
+                corrupt(format!("setup '{}' picks unknown work offset {w:?}", dto.name))
+            })?),
+        };
         setups.insert(dto.name.clone(), (i, pick));
     }
     let first = setups.keys().next().cloned();
@@ -137,11 +126,7 @@ fn lift(file: &mut ProjectFile, ops: &[OpSlots]) -> Result<(), ProjectError> {
     // operations in it with the slots each used.
     let mut groups: BTreeMap<Option<String>, Vec<(&str, BTreeSet<usize>)>> = BTreeMap::new();
     for op in ops {
-        let name = op
-            .setup
-            .clone()
-            .or_else(|| first.clone())
-            .filter(|n| setups.contains_key(n));
+        let name = op.setup.clone().or_else(|| first.clone()).filter(|n| setups.contains_key(n));
         let pick = name.as_ref().and_then(|n| setups.get(n)).and_then(|s| s.1);
         let posted = pick.or_else(|| op.slots.first().copied()).unwrap_or(0);
         let mut used = op.slots.clone();
@@ -152,31 +137,18 @@ fn lift(file: &mut ProjectFile, ops: &[OpSlots]) -> Result<(), ProjectError> {
     let mut lifts: Vec<(usize, usize)> = Vec::new();
     for (name, members) in &groups {
         let pick = name.as_ref().and_then(|n| setups.get(n)).and_then(|s| s.1);
-        let mut all: BTreeSet<usize> = members
-            .iter()
-            .flat_map(|(_, s)| s.iter().copied())
-            .collect();
+        let mut all: BTreeSet<usize> = members.iter().flat_map(|(_, s)| s.iter().copied()).collect();
         all.extend(pick);
         let Some(&only) = all.iter().next().filter(|_| all.len() == 1) else {
             let ops = members
                 .iter()
-                .map(|(l, s)| {
-                    format!(
-                        "{l} ({})",
-                        s.iter().map(|i| word(*i)).collect::<Vec<_>>().join(", ")
-                    )
-                })
+                .map(|(l, s)| format!("{l} ({})", s.iter().map(|i| word(*i)).collect::<Vec<_>>().join(", ")))
                 .collect::<Vec<_>>()
                 .join("; ");
-            let picked = pick
-                .map(|p| format!(" (setup picks {})", word(p)))
-                .unwrap_or_default();
+            let picked = pick.map(|p| format!(" (setup picks {})", word(p))).unwrap_or_default();
             problems.push(format!(
                 "{}{picked}: {ops}",
-                name.as_ref().map_or_else(
-                    || "the document (no setup)".to_owned(),
-                    |n| format!("setup {n}")
-                )
+                name.as_ref().map_or_else(|| "the document (no setup)".to_owned(), |n| format!("setup {n}"))
             ));
             continue;
         };
@@ -187,11 +159,7 @@ fn lift(file: &mut ProjectFile, ops: &[OpSlots]) -> Result<(), ProjectError> {
                 "the document has no setup to carry {} (operations: {}) - create a setup in the \
                  release that wrote this file, save, and reopen",
                 word(only),
-                members
-                    .iter()
-                    .map(|(l, _)| *l)
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                members.iter().map(|(l, _)| *l).collect::<Vec<_>>().join(", ")
             )),
             None => {}
         }

@@ -18,7 +18,7 @@ use super::{
 };
 use crate::model;
 use crate::operation::{self, OpParams};
-use crate::post::{self, AfterOperation, Dump, cnc};
+use crate::post::{self, cnc, AfterOperation, Dump};
 
 /// Validated metadata for every section a post will emit. Holds no
 /// `Vec<cnc::Record>` streams, so it can stay alive across the
@@ -66,12 +66,7 @@ pub(super) fn prepare(world: &World, by_post: bool) -> Result<PreparedStreams, S
         validate_unit(world, unit, &afters)?;
     }
 
-    Ok(PreparedStreams {
-        tool_numbers,
-        afters,
-        changes,
-        plan,
-    })
+    Ok(PreparedStreams { tool_numbers, afters, changes, plan })
 }
 
 /// #1666: only turning machines state the swept stock radius. The posting
@@ -98,8 +93,10 @@ fn validate_unit(
     afters: &HashMap<String, AfterOperation>,
 ) -> Result<(), String> {
     let (name, e) = (&unit.name, &unit.entity);
-    let op = model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
-    let cache = model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+    let op = model::operation_of(world, e)
+        .ok_or_else(|| format!("{name}: lost its operation"))?;
+    let cache = model::toolpath_of(world, e)
+        .ok_or_else(|| format!("{name}: lost its toolpath"))?;
     if let OpParams::WireContour(p) = &op.params {
         let after = afters.get(name).copied().unwrap_or_default();
         let _records = wire::stream(world, name, e, &op, &cache, p, after)?;
@@ -123,15 +120,8 @@ fn validate_unit(
     // feed past the stock sweep is air to the lead check.
     let (_, machine) = crate::machine::of_setup(world, setup);
     let stock_turn_radius = stock_turn_radius_of(world, setup, machine.as_ref(), origin);
-    let _posted = nose::posted_path_in(
-        &op.params,
-        &op.tool,
-        &tool,
-        &path,
-        origin,
-        stock_turn_radius,
-    )
-    .map_err(|e| format!("{display_name}: {e}"))?;
+    let _posted = nose::posted_path_in(&op.params, &op.tool, &tool, &path, origin, stock_turn_radius)
+        .map_err(|e| format!("{display_name}: {e}"))?;
     let _trunnion = crate::setup_trunnion::effective(world, setup)
         .map_err(|e| format!("{display_name}: {e}"))?;
     Ok(())
@@ -158,10 +148,10 @@ impl PreparedStreams {
 
         camcraft_post::watch::check()?; // #7054: a stop between two operations
         let (name, e) = (&unit.name, &unit.entity);
-        let op =
-            model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
-        let cache =
-            model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        let op = model::operation_of(world, e)
+            .ok_or_else(|| format!("{name}: lost its operation"))?;
+        let cache = model::toolpath_of(world, e)
+            .ok_or_else(|| format!("{name}: lost its toolpath"))?;
         if let OpParams::WireContour(p) = &op.params {
             let after = self.afters.get(name).copied().unwrap_or_default();
             let mut records = wire::stream(world, name, e, &op, &cache, p, after)?;
@@ -185,9 +175,9 @@ impl PreparedStreams {
         let station = crate::part_in_spindle::station_of(world, setup, &op.tool)
             .transpose()
             .map_err(|e| format!("{name}: {e}"))?;
-        let wcs = station.as_ref().map_or(wcs, |(_, s)| {
-            u32::try_from(s.work_offset).unwrap_or(u32::MAX)
-        });
+        let wcs = station
+            .as_ref()
+            .map_or(wcs, |(_, s)| u32::try_from(s.work_offset).unwrap_or(u32::MAX));
         // The stock box is THIS operation's setup context (M3.2 A): a
         // later setup's block is where and how tall its own stock says.
         let boxz = crate::setup_stock::effective_stock_aabb(world, setup);
@@ -223,9 +213,7 @@ impl PreparedStreams {
         };
         let display_name = model::operation_label(world, name, e);
         let probe_result = match &op.params {
-            OpParams::Probe {
-                set_wcs, tolerance, ..
-            } => Some(post::probe_rec::ProbeResult {
+            OpParams::Probe { set_wcs, tolerance, .. } => Some(post::probe_rec::ProbeResult {
                 set_wcs: *set_wcs,
                 tol_mm: *tolerance,
             }),
@@ -241,15 +229,9 @@ impl PreparedStreams {
         // orientation cannot cut it); the cache stays the nose truth.
         let path = pattern::path_for(unit, &cache.path, hs.clearance)
             .map_err(|e| format!("{display_name}: {e}"))?;
-        let (posted, tool_orientation) = nose::posted_path_in(
-            &op.params,
-            &op.tool,
-            &tool,
-            &path,
-            origin,
-            stock_turn_radius,
-        )
-        .map_err(|e| format!("{display_name}: {e}"))?;
+        let (posted, tool_orientation) =
+            nose::posted_path_in(&op.params, &op.tool, &tool, &path, origin, stock_turn_radius)
+                .map_err(|e| format!("{display_name}: {e}"))?;
         let d = Dump {
             op_kind: &op_kind,
             setup_name: &setup_name,
@@ -273,18 +255,10 @@ impl PreparedStreams {
             css: if op.spindle_rpm.is_some() {
                 None
             } else {
-                crate::setup_workholding::css_of(
-                    world,
-                    setup,
-                    crate::cutting_turn::css_of(&op.params, &tool),
-                )
+                crate::setup_workholding::css_of(world, setup, crate::cutting_turn::css_of(&op.params, &tool))
             },
             coolant: op.coolant,
-            after: if unit.last {
-                self.afters.get(name).copied().unwrap_or_default()
-            } else {
-                Default::default()
-            },
+            after: if unit.last { self.afters.get(name).copied().unwrap_or_default() } else { Default::default() },
             tool_number,
             tool_name: &op.tool,
             tool_diameter: tool.diameter,
@@ -323,9 +297,7 @@ impl PreparedStreams {
         if operation::tool_gate::requests_reverse(&op.params) {
             post::ask_reverse_spindle(&mut records);
         }
-        if tool.kind == crate::tools::ToolKind::Tap
-            && tool.thread_hand == crate::tools::ThreadHand::Left
-        {
+        if tool.kind == crate::tools::ToolKind::Tap && tool.thread_hand == crate::tools::ThreadHand::Left {
             post::tap_hand::ask_left(&mut records);
         }
         if unit.last {
@@ -394,10 +366,7 @@ fn append_joined(records: &mut Vec<cnc::Record>, moved: &mut usize, mut recs: Ve
             }
         }
     }
-    *moved += recs
-        .iter()
-        .filter(|r| matches!(r, cnc::Record::Move(_)))
-        .count();
+    *moved += recs.iter().filter(|r| matches!(r, cnc::Record::Move(_))).count();
     records.extend(recs);
 }
 

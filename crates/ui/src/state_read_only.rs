@@ -19,8 +19,7 @@ impl State {
     pub(crate) fn open_project_read_only(&mut self, path: PathBuf) {
         if self.open_project_path(path) {
             self.project_read_only = true;
-            self.status
-                .push_str(" (read-only; Save As writes your own copy)");
+            self.status.push_str(" (read-only; Save As writes your own copy)");
         }
     }
 
@@ -30,10 +29,7 @@ impl State {
     pub(crate) fn save_target(&mut self) -> Option<PathBuf> {
         match self.project_path.clone() {
             Some(own) if self.project_read_only => {
-                *self.status = format!(
-                    "{} is open read-only; Save As writes your own copy",
-                    own.display()
-                );
+                *self.status = format!("{} is open read-only; Save As writes your own copy", own.display());
                 save_project_dialog(Some(&own))
             }
             Some(own) => Some(own),

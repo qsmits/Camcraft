@@ -15,7 +15,7 @@ use super::setup_tools::{cmd_err, obj};
 use super::tools::{Tool, opt_str, req_str};
 use crate::commands::ApplyCutRecipe;
 use crate::cut_recipe::{self, CutRecipe};
-use crate::operation::{SrcRef, free_name};
+use crate::operation::{free_name, SrcRef};
 use crate::script::Env;
 
 pub(super) const TOOLS: &[Tool] = &[
@@ -56,12 +56,7 @@ fn library(a: &Map<String, Value>) -> Result<PathBuf, String> {
         Some(p) if !p.trim().is_empty() => Ok(PathBuf::from(p)),
         _ => cut_recipe::user_dir()
             .map(|d| cut_recipe::library_path(&d))
-            .ok_or_else(|| {
-                format!(
-                    "no user folder for the recipe library - set {}",
-                    cut_recipe::ENV_VAR
-                )
-            }),
+            .ok_or_else(|| format!("no user folder for the recipe library - set {}", cut_recipe::ENV_VAR)),
     }
 }
 
@@ -89,14 +84,11 @@ fn save_cut_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Strin
 fn list_cut_recipes(_env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let path = library(a)?;
     let lib = cut_recipe::load(&path).map_err(|e| e.to_string())?;
-    Ok(
-        json!({ "library": path.display().to_string(), "recipes": lib.iter().map(row).collect::<Vec<_>>() }),
-    )
+    Ok(json!({ "library": path.display().to_string(), "recipes": lib.iter().map(row).collect::<Vec<_>>() }))
 }
 
 fn apply_cut_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let recipe =
-        cut_recipe::find(&library(a)?, req_str(a, "recipe")?).map_err(|e| e.to_string())?;
+    let recipe = cut_recipe::find(&library(a)?, req_str(a, "recipe")?).map_err(|e| e.to_string())?;
     let src = match opt_str(a, "source")? {
         None => SrcRef::Stock,
         Some(s) if s.eq_ignore_ascii_case("stock") => SrcRef::Stock,
@@ -107,8 +99,7 @@ fn apply_cut_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, as the UI's apply cut recipe;
         // refused by name when no serial is free.
-        None => free_name(env.session.world(), label)
-            .ok_or_else(|| format!("no free name for {label}"))?,
+        None => free_name(env.session.world(), label).ok_or_else(|| format!("no free name for {label}"))?,
     };
     let cmd = ApplyCutRecipe::new(env.session.world(), &recipe, &name, src).map_err(cmd_err)?;
     env.session.execute(cmd);
@@ -173,8 +164,5 @@ fn s_rename() -> Value {
 }
 
 fn s_delete() -> Value {
-    obj(
-        json!({ "recipe": { "type": "string", "description": "The recipe to delete (list_cut_recipes)." }, "library": lib_prop() }),
-        &["recipe"],
-    )
+    obj(json!({ "recipe": { "type": "string", "description": "The recipe to delete (list_cut_recipes)." }, "library": lib_prop() }), &["recipe"])
 }

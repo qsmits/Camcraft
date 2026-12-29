@@ -59,25 +59,17 @@ pub(super) fn stay_down(
     let (Some(&seam), Some(&end)) = (c.poly.first(), c.poly.last()) else {
         return Ok(false);
     };
-    let ko_stay = avoid
-        .keepout_region(c.z, c.zp, pad)
-        .map_err(GenError::Invalid)?;
+    let ko_stay = avoid.keepout_region(c.z, c.zp, pad).map_err(GenError::Invalid)?;
     // #8250: a way out that the keep-out blocks here is blocked below too.
     let way_out = !c.again || segs_clear_of(end, c.out, c.ko_cut);
     let why = if sink.first_entry || !at_level_seam(b, c.zp, seam) {
         let at = b.at();
-        format!(
-            "the tool stands at ({:.3}, {:.3}), not at the level start ({:.3}, {:.3})",
-            at.x, at.y, seam.x, seam.y
-        )
+        format!("the tool stands at ({:.3}, {:.3}), not at the level start ({:.3}, {:.3})", at.x, at.y, seam.x, seam.y)
     } else if !match c.stay {
         Stay::Laps(_) => segs_clear_of(seam, c.walk, &ko_stay),
         Stay::Plunge | Stay::Arc => !ko_stay.contains(seam),
     } {
-        format!(
-            "protected 'Do not touch' {} blocks the descent",
-            avoid.names_list()
-        )
+        format!("protected 'Do not touch' {} blocks the descent", avoid.names_list())
     } else if over_stock(b, p, &flatten(seam, c.walk), c.z, sink) {
         "the ring runs beside 'Do not touch' over stock that no level above cut".into()
     } else if way_out && over_stock(b, p, &flatten(end, c.out), c.z, sink) {
@@ -85,23 +77,9 @@ pub(super) fn stay_down(
     } else {
         let inside = p.side == Side::Inside;
         let (_, room) = legal_regions(base, inside, &ko_stay, &ko_stay)?;
-        let legal = Legal {
-            region: &room,
-            inside,
-            air_left: Some(p.climb),
-        };
+        let legal = Legal { region: &room, inside, air_left: Some(p.climb) };
         // `false`: `push_stay` named its own reason (#8330).
-        let stays = push_stay(
-            b,
-            c.stay,
-            c.poly,
-            c.walk,
-            c.zp,
-            c.z,
-            p,
-            &legal,
-            &mut sink.lead_notes,
-        );
+        let stays = push_stay(b, c.stay, c.poly, c.walk, c.zp, c.z, p, &legal, &mut sink.lead_notes);
         if stays {
             sink.first_entry = false;
             push_segs(b, c.walk, c.z, p.feed);
@@ -122,22 +100,7 @@ pub(super) fn stay_down(
 }
 
 /// Does more than one stepdown of stock stand under the tool on `path` at `z`?
-fn over_stock(
-    b: &PathBuilder,
-    p: &ContourParams,
-    path: &[Point2],
-    z: f64,
-    sink: &mut AvoidSink,
-) -> bool {
+fn over_stock(b: &PathBuilder, p: &ContourParams, path: &[Point2], z: f64, sink: &mut AvoidSink) -> bool {
     sink.opened.read(b.moves());
-    stock_planes(
-        &sink.opened,
-        super::contour_arc_lane::stock_ceiling(p),
-        p.stepdown,
-        p.tool_diameter * 0.5,
-        &[path],
-        z,
-    )
-    .len()
-        > 1
+    stock_planes(&sink.opened, super::contour_arc_lane::stock_ceiling(p), p.stepdown, p.tool_diameter * 0.5, &[path], z).len() > 1
 }

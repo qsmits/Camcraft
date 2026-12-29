@@ -34,22 +34,13 @@ impl ChangeTool {
     /// moves is checked: a chip load over the material's stated upper
     /// limit refuses the edit, and the tool stays as it was - the post
     /// stays refused by the machine check.
-    pub(super) fn cap(
-        world: &World,
-        name: &str,
-        next: Tool,
-    ) -> Result<(Tool, Option<String>), CommandError> {
+    pub(super) fn cap(world: &World, name: &str, next: Tool) -> Result<(Tool, Option<String>), CommandError> {
         // The stored `Unknown` row follows the running numbers first (#2015, the judge's own
         // step): a held row must not read as an edit of the table that stops it.
-        let prev =
-            crate::model::find_by_name(world, name).and_then(|e| crate::model::tool_of(world, &e));
+        let prev = crate::model::find_by_name(world, name).and_then(|e| crate::model::tool_of(world, &e));
         let followed = |mut tool: Tool| {
             if let Some(prev) = &prev {
-                crate::cutting_rows::follow_running(
-                    prev,
-                    &mut tool,
-                    crate::cutting::material_of(world),
-                );
+                crate::cutting_rows::follow_running(prev, &mut tool, crate::cutting::material_of(world));
             }
             tool
         };
@@ -59,10 +50,7 @@ impl ChangeTool {
         let mut notes = Vec::new();
         if let Some(top) = held_speed(crate::machine::of(world).1.as_ref(), next.rpm) {
             held.rpm = top;
-            notes.push(format!(
-                "spindle speed {:.0} rpm held to the machine's maximum {top:.0}",
-                next.rpm
-            ));
+            notes.push(format!("spindle speed {:.0} rpm held to the machine's maximum {top:.0}", next.rpm));
         }
         let mut held = followed(held);
         for setup in setups_of(world, name) {
@@ -70,13 +58,7 @@ impl ChangeTool {
             let material = crate::stock_material::in_force(world, setup.as_deref());
             let key = crate::cutting_rows::row_in(&held, material).and_then(|r| r.material);
             // A derived `Unknown` row is not stored: it follows the tool's own speed, held above.
-            let Some(row) = held
-                .cutting
-                .iter_mut()
-                .find(|r| r.material == key && !r.is_recipe())
-            else {
-                continue;
-            };
+            let Some(row) = held.cutting.iter_mut().find(|r| r.material == key && !r.is_recipe()) else { continue };
             if let Some(top) = held_speed(machine.as_ref(), row.rpm) {
                 notes.push(format!(
                     "spindle speed {:.0} rpm of the {} row held to the machine's maximum {top:.0}",
@@ -105,12 +87,7 @@ impl ChangeTool {
     /// speed the table cannot judge (no stated material, tool material or
     /// flutes, or no readable feed) is skipped: the refusal is for the
     /// pair the edit lands, not for data the tool does not state.
-    fn chip_load_refusal(
-        world: &World,
-        name: &str,
-        asked: [&Tool; 2],
-        held: &Tool,
-    ) -> Option<CommandError> {
+    fn chip_load_refusal(world: &World, name: &str, asked: [&Tool; 2], held: &Tool) -> Option<CommandError> {
         let tool_material = held.tool_material?;
         let flutes = held.flutes?;
         if flutes == 0 {
@@ -118,23 +95,16 @@ impl ChangeTool {
         }
         let named = crate::model::named_entities(world);
         for (op_name, e) in &named {
-            let Some(op) = crate::model::operation_of(world, e) else {
-                continue;
-            };
+            let Some(op) = crate::model::operation_of(world, e) else { continue };
             if op.tool != name || op.spindle_rpm.is_some() {
                 continue;
             }
             // #8143: each operation is judged at the speed of its own row, on the material in force on its setup.
             let top = crate::cutting_rows::rpm_in(world, op.setup.as_deref(), held);
-            if asked
-                .iter()
-                .all(|tool| top >= crate::cutting_rows::rpm_in(world, op.setup.as_deref(), tool))
-            {
+            if asked.iter().all(|tool| top >= crate::cutting_rows::rpm_in(world, op.setup.as_deref(), tool)) {
                 continue;
             }
-            let Some(material) = crate::stock_material::in_force(world, op.setup.as_deref()) else {
-                continue;
-            };
+            let Some(material) = crate::stock_material::in_force(world, op.setup.as_deref()) else { continue };
             // #3068's reading: a V-bit on a router material cuts near its tip.
             let d = if material.router() && held.kind == crate::tools::ToolKind::Taper {
                 0.5 * held.diameter
@@ -146,15 +116,8 @@ impl ChangeTool {
             }
             let upper = material.window(tool_material).fz10.1 * material.chip_scale(d);
             // #9636: a feed that nobody gave is judged as it will run, with the new numbers of the tool.
-            let will = crate::model::stored_operation_of(world, e).and_then(|op| {
-                crate::open_feeds::with_tool(world, &op, crate::open_feeds::of(world, e), held)
-            });
-            let Some(feed) = will
-                .map(|f| f.0)
-                .or_else(|| crate::cutting::feed_of(&op.params))
-            else {
-                continue;
-            };
+            let will = crate::model::stored_operation_of(world, e).and_then(|op| crate::open_feeds::with_tool(world, &op, crate::open_feeds::of(world, e), held));
+            let Some(feed) = will.map(|f| f.0).or_else(|| crate::cutting::feed_of(&op.params)) else { continue };
             if !(feed.is_finite() && feed > 0.0) {
                 continue;
             }
@@ -190,12 +153,8 @@ impl ChangeTool {
 /// maximum of `machine`. `None` where there is nothing to hold: no machine or
 /// maximum, a speed inside it, or a maximum below 1 rpm (no usable speed).
 fn held_speed(machine: Option<&crate::machine::Machine>, rpm: f64) -> Option<f64> {
-    let hi = machine?
-        .spindle_max
-        .filter(|hi| hi.is_finite() && *hi > 0.0)?;
-    (rpm.is_finite() && rpm > hi)
-        .then(|| hi.floor())
-        .filter(|top| *top > 0.0)
+    let hi = machine?.spindle_max.filter(|hi| hi.is_finite() && *hi > 0.0)?;
+    (rpm.is_finite() && rpm > hi).then(|| hi.floor()).filter(|top| *top > 0.0)
 }
 
 /// The setups whose rows an edit of the tool `name` can post on: the active

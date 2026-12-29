@@ -24,53 +24,17 @@ use camcraft_tools::lathe_insert_zone::InsertZone;
 use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool {
-        name: "get_tool_body",
-        description: "A document tool's modelled body, or body: null when it has none (the holder cylinder is judged). A \"spindle\" body (milling) states the model direction that is the tool axis, the model origin's height above the tip, and its revolved envelope (foot, top, max_radius above the tip); a \"lathe\" body states its placement in the turning tool frame (radial, along, tip), its insert zone and its extent from the tip (radial, normal, spindle); \"pieces\" lists every assembled piece and its carried coordinate systems. Lengths in mm.",
-        schema: s_tool,
-        run: get_body,
-    },
-    Tool {
-        name: "set_tool_body",
-        description: "Give a milling tool (or a boring bar on a mill) a body from a holder or assembly file (STEP, STL, OBJ), placed along the spindle axis. With axis and tip_offset: the model direction that points from the tip toward the spindle, and the model origin's height above the tip along it. With neither: a STEP is aligned by the ISO 13399 tool coordinate systems it names, and refused by name when it names none. The collision laws then judge the body's revolved envelope instead of the holder cylinder. Refused by name: a lathe-held tool (use set_lathe_tool_body), a body reaching into the flutes, a mesh that is no body, a model too detailed to import at full fidelity. One undoable step.",
-        schema: s_set,
-        run: set_body,
-    },
-    Tool {
-        name: "set_lathe_tool_body",
-        description: "Give a lathe-held tool (turning, grooving, threading or form insert, or a boring bar) a holder body from a file (STEP, STL, OBJ), placed in the turning tool frame: radial is the model direction that points away from the spindle axis, along the model direction of the lathe's +Z (chuck toward the free end), tip the model point the moves carry (the insert's nose centre). The body need not be symmetric: every move of a turning operation is then judged against the part and the standing stock, a rub blocking the post. insert_zone (optional) is a box about the tip, in that frame, holding the insert plate the file models - the judge leaves it out. Refused by name: a tool that is no lathe steel, directions that are not square, a tip far from the body, a zone larger than one insert. One undoable step.",
-        schema: s_set_lathe,
-        run: set_lathe_body,
-    },
-    Tool {
-        name: "attach_tool_body_piece",
-        description: "Attach a modular holder/adapter/clamping-unit piece (STEP, STL, OBJ) onto a tool's existing body as one undoable step. With no explicit placement arguments, mates by unambiguous ISO 13399 MCS <-> CSW coordinate systems (or pass target_piece / target_csys / piece_csys to pick the pair, axis + tip_offset for spindle placement, or radial + along + optional tip for lathe placement). Combined pieces are judged and displayed together.",
-        schema: s_attach_piece,
-        run: attach_piece,
-    },
-    Tool {
-        name: "remove_tool_body_piece",
-        description: "Remove piece at 0-based index from a multi-piece tool body assembly and rebuild its collision envelope as one undoable step. Refused by name when index is out of range or only one piece remains (use clear_tool_body to remove the whole body).",
-        schema: s_remove_piece,
-        run: remove_piece,
-    },
-    Tool {
-        name: "set_lathe_insert_zone",
-        description: "Set or clear (insert_zone: null) the insert zone of a tool's lathe body, keeping its mesh and placement: a box about the tip, in the turning tool frame (x radial, y normal, z along the spindle), holding the insert plate - lo at or below 0 and hi at or above 0 on every axis, no farther from the tip than one insert reaches. One undoable step.",
-        schema: s_zone,
-        run: set_zone,
-    },
-    Tool {
-        name: "clear_tool_body",
-        description: "Remove a tool's modelled body (either frame): the holder cylinder is judged again, and a turning tool's holder is no longer judged (its operations say so). One undoable step.",
-        schema: s_tool,
-        run: clear_body,
-    },
+    Tool { name: "get_tool_body", description: "A document tool's modelled body, or body: null when it has none (the holder cylinder is judged). A \"spindle\" body (milling) states the model direction that is the tool axis, the model origin's height above the tip, and its revolved envelope (foot, top, max_radius above the tip); a \"lathe\" body states its placement in the turning tool frame (radial, along, tip), its insert zone and its extent from the tip (radial, normal, spindle); \"pieces\" lists every assembled piece and its carried coordinate systems. Lengths in mm.", schema: s_tool, run: get_body },
+    Tool { name: "set_tool_body", description: "Give a milling tool (or a boring bar on a mill) a body from a holder or assembly file (STEP, STL, OBJ), placed along the spindle axis. With axis and tip_offset: the model direction that points from the tip toward the spindle, and the model origin's height above the tip along it. With neither: a STEP is aligned by the ISO 13399 tool coordinate systems it names, and refused by name when it names none. The collision laws then judge the body's revolved envelope instead of the holder cylinder. Refused by name: a lathe-held tool (use set_lathe_tool_body), a body reaching into the flutes, a mesh that is no body, a model too detailed to import at full fidelity. One undoable step.", schema: s_set, run: set_body },
+    Tool { name: "set_lathe_tool_body", description: "Give a lathe-held tool (turning, grooving, threading or form insert, or a boring bar) a holder body from a file (STEP, STL, OBJ), placed in the turning tool frame: radial is the model direction that points away from the spindle axis, along the model direction of the lathe's +Z (chuck toward the free end), tip the model point the moves carry (the insert's nose centre). The body need not be symmetric: every move of a turning operation is then judged against the part and the standing stock, a rub blocking the post. insert_zone (optional) is a box about the tip, in that frame, holding the insert plate the file models - the judge leaves it out. Refused by name: a tool that is no lathe steel, directions that are not square, a tip far from the body, a zone larger than one insert. One undoable step.", schema: s_set_lathe, run: set_lathe_body },
+    Tool { name: "attach_tool_body_piece", description: "Attach a modular holder/adapter/clamping-unit piece (STEP, STL, OBJ) onto a tool's existing body as one undoable step. With no explicit placement arguments, mates by unambiguous ISO 13399 MCS <-> CSW coordinate systems (or pass target_piece / target_csys / piece_csys to pick the pair, axis + tip_offset for spindle placement, or radial + along + optional tip for lathe placement). Combined pieces are judged and displayed together.", schema: s_attach_piece, run: attach_piece },
+    Tool { name: "remove_tool_body_piece", description: "Remove piece at 0-based index from a multi-piece tool body assembly and rebuild its collision envelope as one undoable step. Refused by name when index is out of range or only one piece remains (use clear_tool_body to remove the whole body).", schema: s_remove_piece, run: remove_piece },
+    Tool { name: "set_lathe_insert_zone", description: "Set or clear (insert_zone: null) the insert zone of a tool's lathe body, keeping its mesh and placement: a box about the tip, in the turning tool frame (x radial, y normal, z along the spindle), holding the insert plate - lo at or below 0 and hi at or above 0 on every axis, no farther from the tip than one insert reaches. One undoable step.", schema: s_zone, run: set_zone },
+    Tool { name: "clear_tool_body", description: "Remove a tool's modelled body (either frame): the holder cylinder is judged again, and a turning tool's holder is no longer judged (its operations say so). One undoable step.", schema: s_tool, run: clear_body },
 ];
 
 fn view(env: &Env, name: &str) -> Result<Value, String> {
-    let e = model::find_by_name(env.session.world(), name)
-        .ok_or_else(|| format!("no tool named '{name}'"))?;
+    let e = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("no tool named '{name}'"))?;
     if model::tool_of(env.session.world(), &e).is_none() {
         return Err(format!("'{name}' is not a tool"));
     }
@@ -98,11 +62,7 @@ fn view(env: &Env, name: &str) -> Result<Value, String> {
         "pieces": pieces,
     });
     match &body.frame {
-        BodyFrame::Spindle {
-            axis,
-            offset,
-            profile,
-        } => {
+        BodyFrame::Spindle { axis, offset, profile } => {
             out["frame"] = json!("spindle");
             out["axis"] = v3(*axis);
             out["tip_offset"] = fnum(*offset);
@@ -115,9 +75,7 @@ fn view(env: &Env, name: &str) -> Result<Value, String> {
             out["radial"] = v3(place.radial);
             out["along"] = v3(place.along);
             out["tip"] = v3(place.tip);
-            out["insert_zone"] = zone
-                .as_ref()
-                .map_or(Value::Null, |z| json!({ "lo": v3(z.lo), "hi": v3(z.hi) }));
+            out["insert_zone"] = zone.as_ref().map_or(Value::Null, |z| json!({ "lo": v3(z.lo), "hi": v3(z.hi) }));
             if let Some((lo, hi)) = tool_body_lathe_view::extent(&body) {
                 let span = |k: usize| json!([fnum(lo[k]), fnum(hi[k])]);
                 out["extent"] = json!({ "radial": span(0), "normal": span(1), "spindle": span(2) });
@@ -153,23 +111,14 @@ fn set_body(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
 fn set_lathe_body(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "tool")?;
     let path = Path::new(req_str(a, "path")?);
-    let radial = vec3(a, "radial")?.ok_or(
-        "\"radial\" is required: the model direction that points away from the spindle axis",
-    )?;
-    let along =
-        vec3(a, "along")?.ok_or("\"along\" is required: the model direction of the lathe's +Z")?;
+    let radial = vec3(a, "radial")?.ok_or("\"radial\" is required: the model direction that points away from the spindle axis")?;
+    let along = vec3(a, "along")?.ok_or("\"along\" is required: the model direction of the lathe's +Z")?;
     let tip = vec3(a, "tip")?.unwrap_or([0.0; 3]);
     let zone = zone_arg(a)?.flatten();
     let file = tool_body_file::read(path)?;
     let raw_csys = tool_body_assembly::read_csys_if_step(path)?;
-    let spec = LatheBodySpec {
-        source: file.source,
-        facets: file.facets,
-        place: LathePlacement { radial, along, tip },
-        zone,
-    };
-    let cmd =
-        SetToolBody::lathe_with_csys(env.session.world(), name, spec, raw_csys).map_err(cmd_err)?;
+    let spec = LatheBodySpec { source: file.source, facets: file.facets, place: LathePlacement { radial, along, tip }, zone };
+    let cmd = SetToolBody::lathe_with_csys(env.session.world(), name, spec, raw_csys).map_err(cmd_err)?;
     env.session.execute(cmd);
     view(env, name)
 }
@@ -177,10 +126,7 @@ fn set_lathe_body(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
 fn opt_str(a: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v
-            .as_str()
-            .map(|s| Some(s.to_owned()))
-            .ok_or_else(|| format!("\"{key}\" must be a string")),
+        Some(v) => v.as_str().map(|s| Some(s.to_owned())).ok_or_else(|| format!("\"{key}\" must be a string")),
     }
 }
 
@@ -219,25 +165,13 @@ fn attach_piece(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         }
         (false, true, false) => match (axis, tip_offset) {
             (Some(axis), Some(offset)) => PiecePlace::Spindle { axis, offset },
-            _ => {
-                return Err(
-                    "give both \"axis\" and \"tip_offset\" for spindle placement".to_owned(),
-                );
-            }
+            _ => return Err("give both \"axis\" and \"tip_offset\" for spindle placement".to_owned()),
         },
         (false, false, true) => match (radial, along) {
-            (Some(radial), Some(along)) => PiecePlace::Lathe(LathePlacement {
-                radial,
-                along,
-                tip: tip.unwrap_or([0.0; 3]),
-            }),
+            (Some(radial), Some(along)) => PiecePlace::Lathe(LathePlacement { radial, along, tip: tip.unwrap_or([0.0; 3]) }),
             _ => return Err("give both \"radial\" and \"along\" for lathe placement".to_owned()),
         },
-        (_, false, false) => PiecePlace::Csys {
-            target_piece,
-            target_csys,
-            piece_csys,
-        },
+        (_, false, false) => PiecePlace::Csys { target_piece, target_csys, piece_csys },
     };
     let cmd = SetToolBody::attach_piece(env.session.world(), name, path, place).map_err(cmd_err)?;
     env.session.execute(cmd);
@@ -272,9 +206,7 @@ fn clear_body(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
 fn vec3(a: &Map<String, Value>, key: &str) -> Result<Option<[f64; 3]>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => three(v)
-            .map(Some)
-            .ok_or_else(|| format!("\"{key}\" must be [x, y, z] numbers")),
+        Some(v) => three(v).map(Some).ok_or_else(|| format!("\"{key}\" must be [x, y, z] numbers")),
     }
 }
 
@@ -288,8 +220,7 @@ fn three(v: &Value) -> Option<[f64; 3]> {
 /// `insert_zone`: absent is `None`, null is `Some(None)` (no zone), an
 /// object `{lo, hi}` the box.
 fn zone_arg(a: &Map<String, Value>) -> Result<Option<Option<InsertZone>>, String> {
-    let bad =
-        || "\"insert_zone\" must be {\"lo\": [x, y, z], \"hi\": [x, y, z]} or null".to_owned();
+    let bad = || "\"insert_zone\" must be {\"lo\": [x, y, z], \"hi\": [x, y, z]} or null".to_owned();
     match a.get("insert_zone") {
         None => Ok(None),
         Some(Value::Null) => Ok(Some(None)),
@@ -322,10 +253,7 @@ fn zone_schema() -> Value {
 }
 
 fn s_tool() -> Value {
-    obj(
-        json!({ "tool": { "type": "string", "description": "The document tool's name." } }),
-        &["tool"],
-    )
+    obj(json!({ "tool": { "type": "string", "description": "The document tool's name." } }), &["tool"])
 }
 
 fn s_set() -> Value {

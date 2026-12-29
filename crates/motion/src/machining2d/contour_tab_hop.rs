@@ -30,14 +30,7 @@ fn tab_hop_z(p: &ContourParams, hop_z: f64) -> f64 {
 /// is present, `feed_start` is `Auto` (explicit `FeedStart` governs the dive
 /// and repeat pecks), and the whole closed chord is proved clear at
 /// `low_hop` (`chord_covered`), not only sample points on it.
-fn chord_clear_at_low_hop(
-    b: &PathBuilder,
-    p: &ContourParams,
-    from: Point2,
-    to: Point2,
-    low_hop: f64,
-    uncut: Option<f64>,
-) -> bool {
+fn chord_clear_at_low_hop(b: &PathBuilder, p: &ContourParams, from: Point2, to: Point2, low_hop: f64, uncut: Option<f64>) -> bool {
     if p.links.approach.feed_start != FeedStart::Auto {
         return false;
     }
@@ -99,32 +92,15 @@ fn chord_covered(moves: &[Move], from: Point2, to: Point2, low_hop: f64, uncut: 
 /// `contour_peck::uncut_floor`). The low hop is never below the plane the
 /// dive starts from (`lead_top`) or the tool's own height: then the feed up
 /// and the dive keep `hop_z`, and no plunge moves up (#3685 review).
-pub(super) fn tab_window_dive(
-    b: &mut PathBuilder,
-    p: &ContourParams,
-    e2: Point2,
-    hop_z: f64,
-    lead_top: f64,
-    uncut: Option<f64>,
-) {
+pub(super) fn tab_window_dive(b: &mut PathBuilder, p: &ContourParams, e2: Point2, hop_z: f64, lead_top: f64, uncut: Option<f64>) {
     let low_hop = tab_hop_z(p, hop_z);
     let cur = b.at();
     let from = Point2::new(cur.x, cur.y);
     let above_dive = low_hop >= lead_top - Z_EPS && low_hop >= cur.z - Z_EPS;
-    let hop_z = if above_dive && chord_clear_at_low_hop(b, p, from, e2, low_hop, uncut) {
-        low_hop
-    } else {
-        hop_z
-    };
-    b.push(
-        MoveKind::Feed,
-        Point3::new(cur.x, cur.y, hop_z),
-        Some(p.feed),
-    );
+    let hop_z = if above_dive && chord_clear_at_low_hop(b, p, from, e2, low_hop, uncut) { low_hop } else { hop_z };
+    b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hop_z), Some(p.feed));
     b.push(MoveKind::Rapid, Point3::new(e2.x, e2.y, hop_z), None);
     guard(b, p, e2, lead_top, p.entry_top(), "the dive past a tab");
     let pf = p.plunge_feed;
-    super::contour_peck::dive(b, p, e2, lead_top, uncut, hop_z, pf, |b, d| {
-        plunge_contour(b, p, e2, d, pf)
-    });
+    super::contour_peck::dive(b, p, e2, lead_top, uncut, hop_z, pf, |b, d| plunge_contour(b, p, e2, d, pf));
 }

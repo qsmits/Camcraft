@@ -11,13 +11,11 @@
 //! camcraft_post::post::upright_after_tilt (first_section_tilted).
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn read(rel: &str) -> String {
-    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel);
+    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -54,8 +52,7 @@ const ON: &str = r#"{ "manualGuideBlank": true }"#;
 
 fn post(s: &str, options: &str) -> (String, Vec<String>) {
     let opts: Value = serde_json::from_str(options).expect("options json");
-    let out =
-        engine::run_with(&read("assets/posts/fanuc.cps"), &json!({}), s, &opts).expect("posts");
+    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &json!({}), s, &opts).expect("posts");
     (out.program, out.warnings)
 }
 
@@ -79,57 +76,35 @@ fn a_box_posts_g1902_before_the_first_g90_and_tool_change() {
     let (p, w) = post(&stream(BOX), ON);
     assert!(w.is_empty(), "{w:?}");
     let at = line_of(&p, "G1902").unwrap_or_else(|| panic!("a G1902 block: {p}"));
-    assert_eq!(
-        p.lines().nth(at),
-        Some("G1902 B100. D60. H30. I50. J30. K30."),
-        "{p}"
-    );
+    assert_eq!(p.lines().nth(at), Some("G1902 B100. D60. H30. I50. J30. K30."), "{p}");
     assert_eq!(p.matches("G1902").count(), 1, "one block: {p}");
     let unit = line_of(&p, "G21").expect("G21");
     let g90 = line_of(&p, "G90").expect("G90");
     let tool = line_of(&p, "M6").expect("M6");
-    assert!(
-        unit < at && at < g90 && at < tool,
-        "after G21, before G90 and T M6: {p}"
-    );
+    assert!(unit < at && at < g90 && at < tool, "after G21, before G90 and T M6: {p}");
 }
 
 #[test]
 fn a_box_with_an_offset_origin_posts_signed_distances() {
     // The origin at the block's front-left bottom corner plus 10 in X, and
     // a work origin below the block in Z: I/J/K from the minimum corner.
-    let s = stream(BOX)
-        .replace("PARAM OriginX 0\n", "PARAM OriginX -40\n")
-        .replace("PARAM OriginY 0\n", "PARAM OriginY -30\n");
+    let s = stream(BOX).replace("PARAM OriginX 0\n", "PARAM OriginX -40\n").replace("PARAM OriginY 0\n", "PARAM OriginY -30\n");
     let s = s.replace("PARAM OriginZ 0\n", "PARAM OriginZ -35\n");
     let (p, _) = post(&s, ON);
-    assert!(
-        p.lines()
-            .any(|l| l == "G1902 B100. D60. H30. I10. J0. K-5."),
-        "{p}"
-    );
+    assert!(p.lines().any(|l| l == "G1902 B100. D60. H30. I10. J0. K-5."), "{p}");
 }
 
 #[test]
 fn an_inch_program_writes_the_blank_in_inch() {
-    let (p, _) = post(
-        &stream(BOX),
-        r#"{ "manualGuideBlank": true, "Units": "inch" }"#,
-    );
-    assert!(
-        p.lines()
-            .any(|l| l == "G1902 B3.937 D2.3622 H1.1811 I1.9685 J1.1811 K1.1811"),
-        "{p}"
-    );
+    let (p, _) = post(&stream(BOX), r#"{ "manualGuideBlank": true, "Units": "inch" }"#);
+    assert!(p.lines().any(|l| l == "G1902 B3.937 D2.3622 H1.1811 I1.9685 J1.1811 K1.1811"), "{p}");
 }
 
 #[test]
 fn a_z_bar_on_the_origin_posts_g1900() {
-    let s = stream(
-        "PARAM StockShape cylinder-z\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n",
-    )
-    .replace("PARAM StockXYLeft -50\n", "PARAM StockXYLeft -30\n")
-    .replace("PARAM StockXYRight 50\n", "PARAM StockXYRight 30\n");
+    let s = stream("PARAM StockShape cylinder-z\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n")
+        .replace("PARAM StockXYLeft -50\n", "PARAM StockXYLeft -30\n")
+        .replace("PARAM StockXYRight 50\n", "PARAM StockXYRight 30\n");
     let (p, w) = post(&s, ON);
     assert!(w.is_empty(), "{w:?}");
     assert!(p.lines().any(|l| l == "G1900 D60. L30. K0."), "{p}");
@@ -169,17 +144,12 @@ fn a_z_bar_requiring_negative_k_posts_a_comment() {
 
 #[test]
 fn a_z_bar_off_the_origin_posts_a_comment() {
-    let s = stream(
-        "PARAM StockShape cylinder-z\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n",
-    )
-    .replace("PARAM StockXYLeft -50\n", "PARAM StockXYLeft -20\n")
-    .replace("PARAM StockXYRight 50\n", "PARAM StockXYRight 40\n");
+    let s = stream("PARAM StockShape cylinder-z\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n")
+        .replace("PARAM StockXYLeft -50\n", "PARAM StockXYLeft -20\n")
+        .replace("PARAM StockXYRight 50\n", "PARAM StockXYRight 40\n");
     let (p, _) = post(&s, ON);
     assert!(!p.contains("G1900"), "{p}");
-    assert!(
-        p.contains("(NO BLANK BLOCK - BAR AXIS NOT ON THE WORK ORIGIN)"),
-        "{p}"
-    );
+    assert!(p.contains("(NO BLANK BLOCK - BAR AXIS NOT ON THE WORK ORIGIN)"), "{p}");
 }
 
 #[test]
@@ -189,49 +159,22 @@ fn a_z_bar_without_its_diameter_posts_a_comment() {
         .replace("PARAM StockXYRight 50\n", "PARAM StockXYRight 30\n");
     let (p, _) = post(&s, ON);
     assert!(!p.contains("G1900"), "{p}");
-    assert!(
-        p.contains("(NO BLANK BLOCK - BAR DIAMETER NOT STATED)"),
-        "{p}"
-    );
+    assert!(p.contains("(NO BLANK BLOCK - BAR DIAMETER NOT STATED)"), "{p}");
 }
 
 #[test]
 fn a_stock_no_block_describes_posts_a_comment_not_a_block() {
     let cases = [
         ("", "NO STOCK SHAPE STATED"),
-        (
-            "PARAM StockShape from-model\nPARAM StockShapeBottom -30\n",
-            "STOCK FROM A MODEL",
-        ),
-        (
-            "PARAM StockShape from-previous\nPARAM StockShapeBottom -30\n",
-            "STOCK FROM THE SETUP BEFORE",
-        ),
-        (
-            "PARAM StockShape rotated\nPARAM StockShapeBottom -30\n",
-            "STOCK OFF THE MACHINE AXES",
-        ),
-        (
-            "PARAM StockShape cylinder-x\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n",
-            "BAR ALONG X - NOT SUPPORTED YET",
-        ),
-        (
-            "PARAM StockShape cylinder-y\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n",
-            "BAR ALONG Y",
-        ),
+        ("PARAM StockShape from-model\nPARAM StockShapeBottom -30\n", "STOCK FROM A MODEL"),
+        ("PARAM StockShape from-previous\nPARAM StockShapeBottom -30\n", "STOCK FROM THE SETUP BEFORE"),
+        ("PARAM StockShape rotated\nPARAM StockShapeBottom -30\n", "STOCK OFF THE MACHINE AXES"),
+        ("PARAM StockShape cylinder-x\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n", "BAR ALONG X - NOT SUPPORTED YET"),
+        ("PARAM StockShape cylinder-y\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n", "BAR ALONG Y"),
         ("PARAM StockShape box\n", "STOCK BOUNDS NOT STATED"),
-        (
-            "PARAM StockShape box\nPARAM StockShapeBottom 0\n",
-            "STOCK HAS NO SIZE",
-        ),
-        (
-            "PARAM StockShape cone\nPARAM StockShapeBottom -30\n",
-            "UNKNOWN STOCK SHAPE CONE",
-        ),
-        (
-            "PARAM StockShape box\nPARAM StockShapeBottom -30\nPARAM WcsYaw 30\n",
-            "WCS ROTATED ABOUT Z",
-        ),
+        ("PARAM StockShape box\nPARAM StockShapeBottom 0\n", "STOCK HAS NO SIZE"),
+        ("PARAM StockShape cone\nPARAM StockShapeBottom -30\n", "UNKNOWN STOCK SHAPE CONE"),
+        ("PARAM StockShape box\nPARAM StockShapeBottom -30\nPARAM WcsYaw 30\n", "WCS ROTATED ABOUT Z"),
     ];
     for (extra, why) in cases {
         let (p, w) = post(&stream(extra), ON);
@@ -239,25 +182,16 @@ fn a_stock_no_block_describes_posts_a_comment_not_a_block() {
         assert!(!p.contains("G190"), "{why}: no block: {p}");
         let want = format!("(NO BLANK BLOCK - {why})");
         let at = line_of(&p, &want).unwrap_or_else(|| panic!("{why}: the comment: {p}"));
-        assert!(
-            Some(at) < line_of(&p, "G90"),
-            "{why}: before the first G90: {p}"
-        );
+        assert!(Some(at) < line_of(&p, "G90"), "{why}: before the first G90: {p}");
     }
 }
 
 /// Post `s` with the blank on, for a machine whose head tilts under RTCP.
 fn post_tilting(s: &str) -> (String, Vec<String>) {
-    let mch =
-        camcraft_post::machine::parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead");
+    let mch = camcraft_post::machine::parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead");
     let opts: Value = serde_json::from_str(ON).expect("options json");
-    let out = engine::run_with(
-        &read("assets/posts/fanuc.cps"),
-        &camcraft_post::post::machine::mirror(&mch),
-        s,
-        &opts,
-    )
-    .expect("posts");
+    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &camcraft_post::post::machine::mirror(&mch), s, &opts)
+        .expect("posts");
     (out.program, out.warnings)
 }
 
@@ -289,17 +223,8 @@ fn a_tilted_first_operation_posts_a_comment_not_a_block() {
 #[test]
 fn two_operations_write_one_blank() {
     let one = stream(BOX);
-    let second = one
-        .split_once("TOOL 3")
-        .map(|(_, t)| format!("TOOL 4{t}"))
-        .expect("a tool record");
-    let (p, _) = post(
-        &format!(
-            "{one}{}",
-            second.replace("PARAM OperationName Face", "PARAM OperationName Edge")
-        ),
-        ON,
-    );
+    let second = one.split_once("TOOL 3").map(|(_, t)| format!("TOOL 4{t}")).expect("a tool record");
+    let (p, _) = post(&format!("{one}{}", second.replace("PARAM OperationName Face", "PARAM OperationName Edge")), ON);
     assert_eq!(p.matches("G1902").count(), 1, "{p}");
 }
 
@@ -307,17 +232,11 @@ fn two_operations_write_one_blank() {
 /// what the post writes for the box and the Z bar of the pins above.
 #[test]
 fn the_tester_kit_is_what_the_post_writes() {
-    let bar = stream(
-        "PARAM StockShape cylinder-z\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n",
-    )
-    .replace("PARAM StockXYLeft -50\n", "PARAM StockXYLeft -30\n")
-    .replace("PARAM StockXYRight 50\n", "PARAM StockXYRight 30\n");
+    let bar = stream("PARAM StockShape cylinder-z\nPARAM StockShapeBottom -30\nPARAM StockShapeDiameter 60\n")
+        .replace("PARAM StockXYLeft -50\n", "PARAM StockXYLeft -30\n")
+        .replace("PARAM StockXYRight 50\n", "PARAM StockXYRight 30\n");
     for (file, s) in [("mgi_blank_box.nc", stream(BOX)), ("mgi_blank_bar.nc", bar)] {
         let (p, _) = post(&s, ON);
-        assert_eq!(
-            p,
-            read(&format!("docs/tester-kits/fanuc-mgi-blank/{file}")),
-            "{file}"
-        );
+        assert_eq!(p, read(&format!("docs/tester-kits/fanuc-mgi-blank/{file}")), "{file}");
     }
 }

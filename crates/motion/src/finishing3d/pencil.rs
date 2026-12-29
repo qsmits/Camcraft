@@ -67,17 +67,12 @@ use crate::cl::{PathBuilder, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::crease::{Seg, add3, chain, cmp_pt, scale3, shrink, sub3, third, vkey, vkey_scale};
+use super::crease::{add3, chain, cmp_pt, scale3, shrink, sub3, third, vkey, vkey_scale, Seg};
 use super::link::{self, LinkLaw};
-use super::params::{Finish3DParams, validate};
+use super::params::{validate, Finish3DParams};
 use super::support::build_sups;
 
-fn vid(
-    pt: Point3,
-    s: f64,
-    verts: &mut Vec<Point3>,
-    ids: &mut HashMap<(i64, i64, i64), usize>,
-) -> usize {
+fn vid(pt: Point3, s: f64, verts: &mut Vec<Point3>, ids: &mut HashMap<(i64, i64, i64), usize>) -> usize {
     let k = vkey(pt, s);
     if let Some(&i) = ids.get(&k) {
         return i;
@@ -221,7 +216,15 @@ fn loci(
             continue; // no bisector direction to stand on
         }
         let off = scale3(sum, 2.0 * r / len2);
-        let Some((c0, c1)) = shrink(add3(e0, off), add3(e1, off), na, nb, p, r, &sups) else {
+        let Some((c0, c1)) = shrink(
+            add3(e0, off),
+            add3(e1, off),
+            na,
+            nb,
+            p,
+            r,
+            &sups,
+        ) else {
             continue; // this stretch floats; another edge's run covers it
         };
         segs.push(Seg {
@@ -242,9 +245,7 @@ fn loci(
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     if flips > 0 {
-        b.note(format!(
-            "{what}: {flips} shared edges skipped for inconsistent winding"
-        ));
+        b.note(format!("{what}: {flips} shared edges skipped for inconsistent winding"));
     }
     if manifold > 0 {
         b.note(format!(
@@ -291,3 +292,4 @@ fn loci(
     }
     Ok(path)
 }
+

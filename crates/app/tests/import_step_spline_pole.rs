@@ -20,8 +20,7 @@ use camcraft_app::geometry::{Point3, slice};
 const R: f64 = 25.0;
 
 fn fixture() -> Vec<u8> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/sphere_quarter_pole.step");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/sphere_quarter_pole.step");
     std::fs::read(path).expect("fixture")
 }
 
@@ -31,11 +30,7 @@ fn a_solid_with_a_spline_pole_imports_closed_and_slices() {
         .unwrap_or_else(|e| panic!("a quarter sphere with a spline pole must import: {e}"));
     // Signed volume (divergence theorem): pi R^3 / 3, wound outward.
     let o = Point3::new(0.0, 0.0, 0.0);
-    let volume: f64 = mesh
-        .facets
-        .iter()
-        .map(|t| (t.a - o).dot((t.b - o).cross(t.c - o)) / 6.0)
-        .sum();
+    let volume: f64 = mesh.facets.iter().map(|t| (t.a - o).dot((t.b - o).cross(t.c - o)) / 6.0).sum();
     let exact = std::f64::consts::PI * R.powi(3) / 3.0;
     assert!((volume - exact).abs() < 10.0, "volume {volume} vs {exact}");
     // Each section is the half disc of radius sqrt(R^2 - z^2): closed, no
@@ -43,10 +38,6 @@ fn a_solid_with_a_spline_pole_imports_closed_and_slices() {
     for z in [1.0, 12.5, 20.0, 24.0, 24.9] {
         let region = slice::slice(&mesh.facets, z).unwrap_or_else(|e| panic!("z = {z}: {e}"));
         let half_disc = std::f64::consts::PI * (R * R - z * z) / 2.0;
-        assert!(
-            (region.area() - half_disc).abs() < 0.01 * half_disc + 0.05,
-            "z = {z}: {} vs {half_disc}",
-            region.area()
-        );
+        assert!((region.area() - half_disc).abs() < 0.01 * half_disc + 0.05, "z = {z}: {} vs {half_disc}", region.area());
     }
 }

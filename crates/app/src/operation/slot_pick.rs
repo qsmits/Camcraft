@@ -22,11 +22,7 @@ use crate::machining2d::{SlotBound, SlotFit};
 /// # Errors
 /// A vanished pick, a point or wall pick, or a selection that is not
 /// two opposite edges or one face.
-pub fn slot_bound_of(
-    world: &World,
-    setup: Option<&str>,
-    items: &[GeoSel],
-) -> Result<SlotBound, GenError> {
+pub fn slot_bound_of(world: &World, setup: Option<&str>, items: &[GeoSel]) -> Result<SlotBound, GenError> {
     // #1868: picks on a DXF profile are one slot outline or one centerline.
     if let Some(bound) = super::slot_sketch::bound_of(world, items) {
         return bound;
@@ -36,16 +32,10 @@ pub fn slot_bound_of(
     let mut areas = 0usize;
     for g in items {
         let Some(entity) = model::find_by_name(world, &g.entity) else {
-            return Err(GenError::Invalid(format!(
-                "the selection names '{}', which is gone",
-                g.entity
-            )));
+            return Err(GenError::Invalid(format!("the selection names '{}', which is gone", g.entity)));
         };
         let Some(features) = model::features_of(world, &entity) else {
-            return Err(GenError::Invalid(format!(
-                "'{}' has no geometry to select from",
-                g.entity
-            )));
+            return Err(GenError::Invalid(format!("'{}' has no geometry to select from", g.entity)));
         };
         let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
         let xy = |p: &[f64; 3]| {
@@ -56,18 +46,9 @@ pub fn slot_bound_of(
         let gone = || GenError::Invalid(format!("{label} is no longer in the model: re-pick it"));
         match &g.feature {
             FeatureSel::Face(fid) => {
-                let f = features
-                    .faces
-                    .iter()
-                    .find(|f| f.id == *fid)
-                    .ok_or_else(gone)?;
+                let f = features.faces.iter().find(|f| f.id == *fid).ok_or_else(gone)?;
                 for l in f.loops.iter().filter(|l| !matches!(l.kind, LoopKind::Open)) {
-                    let pts: Vec<Point2> = l
-                        .verts
-                        .iter()
-                        .filter_map(|&vi| features.verts.get(vi as usize))
-                        .map(xy)
-                        .collect();
+                    let pts: Vec<Point2> = l.verts.iter().filter_map(|&vi| features.verts.get(vi as usize)).map(xy).collect();
                     rings.push(Loop::new(pts).map_err(|_| {
                         GenError::Invalid(format!("{label} bounds no area seen from above - pick the slot's floor face or two opposite edges"))
                     })?);
@@ -75,12 +56,8 @@ pub fn slot_bound_of(
                 areas += 1;
             }
             FeatureSel::Chain(cid) => {
-                let c = crate::pick::resolve_chain_of(world, &entity, &features, *cid)
-                    .ok_or_else(gone)?;
-                let pts: Vec<Point2> = feature::chain_points(&features, &c)
-                    .iter()
-                    .map(xy)
-                    .collect();
+                let c = crate::pick::resolve_chain_of(world, &entity, &features, *cid).ok_or_else(gone)?;
+                let pts: Vec<Point2> = feature::chain_points(&features, &c).iter().map(xy).collect();
                 if c.closed {
                     rings.push(Loop::new(pts).map_err(|_| {
                         GenError::Invalid(format!("{label} bounds no area seen from above - pick the slot's floor face or two opposite edges"))
@@ -138,23 +115,14 @@ pub fn slot_bound_of(
 ///
 /// # Errors
 /// The picks bound no slot room, or the slot does not fit it.
-pub(super) fn confine_slot(
-    world: &World,
-    setup: Option<&str>,
-    src: Option<&SrcRef>,
-    params: &OpParams,
-) -> Result<(), GenError> {
+pub(super) fn confine_slot(world: &World, setup: Option<&str>, src: Option<&SrcRef>, params: &OpParams) -> Result<(), GenError> {
     match (params, src) {
-        (OpParams::Slot { a, b, width, .. }, Some(SrcRef::Selection(items)))
-            if !items.is_empty() =>
-        {
+        (OpParams::Slot { a, b, width, .. }, Some(SrcRef::Selection(items))) if !items.is_empty() => {
             slot_bound_of(world, setup, items)?.judge(*a, *b, *width)
         }
         // #1523: the Trochoidal Slot obeys the same law on every pick,
         // sketch picks included (#1868).
-        (OpParams::TrochoidalSlot { a, b, width, .. }, Some(SrcRef::Selection(items)))
-            if !items.is_empty() =>
-        {
+        (OpParams::TrochoidalSlot { a, b, width, .. }, Some(SrcRef::Selection(items))) if !items.is_empty() => {
             slot_bound_of(world, setup, items)?.judge(*a, *b, *width)
         }
         _ => Ok(()),
@@ -167,25 +135,17 @@ pub(super) fn confine_slot(
 /// slot room yet (one edge of two picked so far): the typed numbers
 /// stand, and generation names why.
 #[must_use]
-pub fn slot_from_picks(
-    world: &World,
-    setup: Option<&str>,
-    params: &OpParams,
-    items: &[GeoSel],
-) -> Option<OpParams> {
+pub fn slot_from_picks(world: &World, setup: Option<&str>, params: &OpParams, items: &[GeoSel]) -> Option<OpParams> {
     // #1868: sketch picks seed the Trochoidal Slot too; its model picks
     // bound the room of #1523 and seed nothing, as before.
-    let sketch =
-        super::slot_sketch::is_sketch_slot(world, &SrcRef::Selection(items.to_vec()), params);
+    let sketch = super::slot_sketch::is_sketch_slot(world, &SrcRef::Selection(items.to_vec()), params);
     if !(matches!(params, OpParams::Slot { .. }) || sketch) || items.is_empty() {
         return None;
     }
     let seed = slot_bound_of(world, setup, items).and_then(|bound| match bound.centerline() {
         // A centerline gives the two ends; the typed width stands.
         Some((a, b)) => Ok((a, b, None)),
-        None => bound
-            .fit()
-            .map(|SlotFit { a, b, width }| (a, b, Some(width))),
+        None => bound.fit().map(|SlotFit { a, b, width }| (a, b, Some(width))),
     });
     let (fa, fb, fw) = match seed {
         Ok(f) => f,
@@ -195,9 +155,7 @@ pub fn slot_from_picks(
         }
     };
     let mut seeded = params.clone();
-    if let OpParams::Slot { a, b, width, .. } | OpParams::TrochoidalSlot { a, b, width, .. } =
-        &mut seeded
-    {
+    if let OpParams::Slot { a, b, width, .. } | OpParams::TrochoidalSlot { a, b, width, .. } = &mut seeded {
         (*a, *b, *width) = (fa, fb, fw.unwrap_or(*width));
     }
     Some(seeded)
@@ -223,12 +181,7 @@ pub fn seed_slot_for_tool(params: &mut OpParams, tool_diameter: f64) {
 /// picks seed no slot (`slot_from_picks` is `None`): the width is then
 /// only the seed's fallback, and generation names the picks instead.
 #[must_use]
-pub fn slot_width_is_stated(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-    params: &OpParams,
-) -> bool {
+pub fn slot_width_is_stated(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
     match src {
         SrcRef::Selection(items) => slot_from_picks(world, setup, params, items).is_some(),
         _ => true,
@@ -240,8 +193,7 @@ pub fn slot_width_is_stated(
 /// generation would make. `None` without picks or for another kind.
 #[must_use]
 pub fn slot_fit_of(world: &World, op: &Operation) -> Option<Result<String, String>> {
-    let (OpParams::Slot { a, b, width, .. }, SrcRef::Selection(items)) = (&op.params, &op.src)
-    else {
+    let (OpParams::Slot { a, b, width, .. }, SrcRef::Selection(items)) = (&op.params, &op.src) else {
         return None;
     };
     if items.is_empty() {
@@ -256,17 +208,10 @@ pub fn slot_fit_of(world: &World, op: &Operation) -> Option<Result<String, Strin
     }
     let (l, w) = bound.room();
     if let Some(path) = bound.center_path() {
-        return Some(Ok(format!(
-            "From selection: curved centerline {:.3} mm long - the slot follows it at the typed width",
-            path.length()
-        )));
+        return Some(Ok(format!("From selection: curved centerline {:.3} mm long - the slot follows it at the typed width", path.length())));
     }
     if bound.centerline().is_some() {
-        return Some(Ok(format!(
-            "From selection: centerline {l:.3} mm long - the slot follows it at the typed width"
-        )));
+        return Some(Ok(format!("From selection: centerline {l:.3} mm long - the slot follows it at the typed width")));
     }
-    Some(Ok(format!(
-        "From selection: room {l:.3} x {w:.3} mm - the slot stays inside it"
-    )))
+    Some(Ok(format!("From selection: room {l:.3} x {w:.3} mm - the slot stays inside it")))
 }

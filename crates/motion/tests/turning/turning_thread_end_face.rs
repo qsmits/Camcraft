@@ -19,7 +19,7 @@ use camcraft_motion::cl::{MoveKind, ThreadHand};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
-    GrooveFinishParams, ThreadParams, blade_warnings, groove_finish, thread, thread_warnings,
+    blade_warnings, groove_finish, thread, thread_warnings, GrooveFinishParams, ThreadParams,
 };
 use camcraft_motion::verify::Warning;
 
@@ -46,12 +46,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -118,10 +113,7 @@ fn free_end_groove_band_past_end_face_is_not_rest() {
     let bar = free_end_bar(77.5);
     let path = thread(&bar, &params(78.0, 65.0)).expect("the thread cuts");
     let warns = thread_warnings(&bar, &path, INSERT_W, 60.0, TOL);
-    assert!(
-        warns.is_empty(),
-        "end air past Z78 reported as warning: {warns:?}"
-    );
+    assert!(warns.is_empty(), "end air past Z78 reported as warning: {warns:?}");
 }
 
 #[test]
@@ -148,10 +140,7 @@ fn free_air_lead_in_starts_in_front_of_end_face_and_judges_clean() {
         cycle.start.z
     );
     let warns = thread_warnings(&bar, &path, INSERT_W, 60.0, TOL);
-    assert!(
-        warns.is_empty(),
-        "free-air lead-in reported as warning: {warns:?}"
-    );
+    assert!(warns.is_empty(), "free-air lead-in reported as warning: {warns:?}");
 
     // Same for the #2394 geometry (last groove Z77.4, end face Z78, top Z81):
     // lead-in lattice points stand at Z78.9 and Z80.4.
@@ -169,10 +158,7 @@ fn free_air_lead_in_starts_in_front_of_end_face_and_judges_clean() {
         "pass should start at Z80.4 in free air, got {s_start2}"
     );
     let warns2 = thread_warnings(&bar2, &path2, INSERT_W, 60.0, TOL);
-    assert!(
-        warns2.is_empty(),
-        "free-air lead-in on Z77.4 bar reported: {warns2:?}"
-    );
+    assert!(warns2.is_empty(), "free-air lead-in on Z77.4 bar reported: {warns2:?}");
 }
 
 #[test]
@@ -196,15 +182,8 @@ fn free_air_start_still_convicts_real_gouge_and_real_rest_on_part() {
     shallow.depth = DEPTH - 0.4;
     let t_shallow = thread(&bar, &shallow).expect("shallow threads");
     match thread_warnings(&bar, &t_shallow, INSERT_W, 60.0, TOL).as_slice() {
-        [
-            Warning::Envelope {
-                gouge_mm, rest_mm, ..
-            },
-        ] => {
-            assert!(
-                *rest_mm >= 0.35 && *gouge_mm <= TOL + 1e-6,
-                "shallow cut misread: {rest_mm}"
-            );
+        [Warning::Envelope { gouge_mm, rest_mm, .. }] => {
+            assert!(*rest_mm >= 0.35 && *gouge_mm <= TOL + 1e-6, "shallow cut misread: {rest_mm}");
         }
         other => panic!("shallow thread with free-air start must convict as rest, got {other:?}"),
     }
@@ -214,10 +193,7 @@ fn free_air_start_still_convicts_real_gouge_and_real_rest_on_part() {
     skip.pitch = PITCH * 2.0;
     let t_skip = thread(&bar, &skip).expect("skip threads");
     let skip_warns = thread_warnings(&bar, &t_skip, INSERT_W, 60.0, TOL);
-    assert!(
-        !skip_warns.is_empty(),
-        "missed turn with free-air start judged silent"
-    );
+    assert!(!skip_warns.is_empty(), "missed turn with free-air start judged silent");
 
     // A free-air lattice point whose left flank actually enters and gouges
     // a solid end face (last groove Z76.8, next lattice point Z78.3 with
@@ -226,10 +202,7 @@ fn free_air_start_still_convicts_real_gouge_and_real_rest_on_part() {
     let t_clip = thread(&clipped_bar, &params(81.0, 64.0)).expect("cuts");
     match thread_warnings(&clipped_bar, &t_clip, INSERT_W, 60.0, TOL).as_slice() {
         [Warning::Envelope { gouge_mm, .. }] => {
-            assert!(
-                *gouge_mm >= 0.35,
-                "end-face flank gouge understated: {gouge_mm}"
-            );
+            assert!(*gouge_mm >= 0.35, "end-face flank gouge understated: {gouge_mm}");
         }
         other => panic!("free-air pass whose flank clips solid end face must gouge, got {other:?}"),
     }
@@ -264,8 +237,5 @@ fn groove_at_free_end_face_spilling_into_end_air_is_not_rest() {
     )
     .expect("end groove finishes");
     let warns = blade_warnings(&bar, &path, 2.0, TOL, 0.0);
-    assert!(
-        warns.is_empty(),
-        "end-face groove air reported as warning: {warns:?}"
-    );
+    assert!(warns.is_empty(), "end-face groove air reported as warning: {warns:?}");
 }

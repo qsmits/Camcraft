@@ -28,10 +28,7 @@ type Box2 = (Point2, Point2);
 fn box_of(pts: &[Point2]) -> Option<Box2> {
     let first = *pts.first()?;
     Some(pts.iter().fold((first, first), |(lo, hi), p| {
-        (
-            Point2::new(lo.x.min(p.x), lo.y.min(p.y)),
-            Point2::new(hi.x.max(p.x), hi.y.max(p.y)),
-        )
+        (Point2::new(lo.x.min(p.x), lo.y.min(p.y)), Point2::new(hi.x.max(p.x), hi.y.max(p.y)))
     }))
 }
 
@@ -44,20 +41,14 @@ fn box_gap(a: Box2, b: Box2) -> f64 {
 
 fn sides(l: &Loop) -> impl Iterator<Item = [Point2; 2]> + '_ {
     let pts = l.points();
-    pts.iter()
-        .zip(pts.iter().cycle().skip(1))
-        .map(|(a, b)| [*a, *b])
+    pts.iter().zip(pts.iter().cycle().skip(1)).map(|(a, b)| [*a, *b])
 }
 
 /// The point of the segment `s` nearest to `p`.
 fn nearest(p: Point2, [a, b]: [Point2; 2]) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     Point2::new(a.x + t * dx, a.y + t * dy)
 }
 
@@ -69,10 +60,7 @@ fn dist(p: Point2, q: Point2) -> f64 {
 /// nearer than `under`.
 fn closest(a: (&Loop, Box2), b: (&Loop, Box2), under: f64) -> Option<(Point2, Point2, f64)> {
     let near = |l: &Loop, other: Box2| -> Vec<([Point2; 2], Box2)> {
-        sides(l)
-            .filter_map(|s| box_of(&s).map(|x| (s, x)))
-            .filter(|(_, x)| box_gap(*x, other) < under)
-            .collect()
+        sides(l).filter_map(|s| box_of(&s).map(|x| (s, x))).filter(|(_, x)| box_gap(*x, other) < under).collect()
     };
     let (sa, sb) = (near(a.0, b.1), near(b.0, a.1));
     // The pair, its distance, and how long the stretch is that ties with it.
@@ -82,16 +70,8 @@ fn closest(a: (&Loop, Box2), b: (&Loop, Box2), under: f64) -> Option<(Point2, Po
             if box_gap(*bs, *bt) >= best.map_or(under, |b| b.2 + TIE) {
                 continue;
             }
-            let pairs = [
-                (s[0], nearest(s[0], *t)),
-                (s[1], nearest(s[1], *t)),
-                (nearest(t[0], *s), t[0]),
-                (nearest(t[1], *s), t[1]),
-            ];
-            let w = pairs
-                .iter()
-                .map(|(p, q)| dist(*p, *q))
-                .fold(f64::INFINITY, f64::min);
+            let pairs = [(s[0], nearest(s[0], *t)), (s[1], nearest(s[1], *t)), (nearest(t[0], *s), t[0]), (nearest(t[1], *s), t[1])];
+            let w = pairs.iter().map(|(p, q)| dist(*p, *q)).fold(f64::INFINITY, f64::min);
             if w >= best.map_or(under, |b| b.2 + TIE) {
                 continue;
             }
@@ -103,10 +83,7 @@ fn closest(a: (&Loop, Box2), b: (&Loop, Box2), under: f64) -> Option<(Point2, Po
                 let (p0, q0) = *end.get_or_insert((*p, *q));
                 if dist(p0, *p) >= long {
                     long = dist(p0, *p);
-                    let mid = (
-                        Point2::new(0.5 * (p0.x + p.x), 0.5 * (p0.y + p.y)),
-                        Point2::new(0.5 * (q0.x + q.x), 0.5 * (q0.y + q.y)),
-                    );
+                    let mid = (Point2::new(0.5 * (p0.x + p.x), 0.5 * (p0.y + p.y)), Point2::new(0.5 * (q0.x + q.x), 0.5 * (q0.y + q.y)));
                     if best.is_none_or(|b| w < b.2 - TIE || long > b.3) {
                         best = Some((mid.0, mid.1, w, long));
                     }
@@ -129,30 +106,14 @@ pub(super) fn loop_gaps(region: &Region, under: f64) -> Vec<LoopGap> {
     if !(under.is_finite() && under > TOUCH) {
         return Vec::new();
     }
-    let loops: Vec<(&Loop, Box2)> = region
-        .loops()
-        .iter()
-        .filter_map(|l| box_of(l.points()).map(|b| (l, b)))
-        .collect();
+    let loops: Vec<(&Loop, Box2)> = region.loops().iter().filter_map(|l| box_of(l.points()).map(|b| (l, b))).collect();
     let mut out = Vec::new();
     for (i, a) in loops.iter().enumerate() {
-        for b in loops
-            .iter()
-            .skip(i + 1)
-            .filter(|b| box_gap(a.1, b.1) < under)
-        {
-            let Some((p, q, width)) = closest(*a, *b, under).filter(|(_, _, w)| *w > TOUCH) else {
-                continue;
-            };
+        for b in loops.iter().skip(i + 1).filter(|b| box_gap(a.1, b.1) < under) {
+            let Some((p, q, width)) = closest(*a, *b, under).filter(|(_, _, w)| *w > TOUCH) else { continue };
             let along = |t: f64| Point2::new(p.x + t * (q.x - p.x), p.y + t * (q.y - p.y));
-            if [0.05, 0.5, 0.95]
-                .iter()
-                .all(|t| !region.contains(along(*t)))
-            {
-                out.push(LoopGap {
-                    at: along(0.5),
-                    width,
-                });
+            if [0.05, 0.5, 0.95].iter().all(|t| !region.contains(along(*t))) {
+                out.push(LoopGap { at: along(0.5), width });
             }
         }
     }
@@ -165,12 +126,7 @@ mod tests {
     use super::*;
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-        Loop::new(
-            [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-                .map(|(x, y)| Point2::new(x, y))
-                .to_vec(),
-        )
-        .expect("rect")
+        Loop::new([(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| Point2::new(x, y)).to_vec()).expect("rect")
     }
 
     fn region(loops: Vec<Loop>) -> Region {
@@ -182,18 +138,9 @@ mod tests {
         let two = region(vec![rect(0.0, 0.0, 10.0, 10.0), rect(13.0, 2.0, 20.0, 8.0)]);
         let gaps = loop_gaps(&two, 6.0);
         assert_eq!(gaps.len(), 1, "{gaps:?}");
-        assert!(
-            (gaps[0].width - 3.0).abs() < 1e-6 && (gaps[0].at.x - 11.5).abs() < 1e-6,
-            "{gaps:?}"
-        );
-        assert!(
-            (gaps[0].at.y - 5.0).abs() < 1e-6,
-            "the middle of the walls that face each other: {gaps:?}"
-        );
-        assert!(
-            loop_gaps(&two, 3.0).is_empty(),
-            "a tool as wide as the gap goes in"
-        );
+        assert!((gaps[0].width - 3.0).abs() < 1e-6 && (gaps[0].at.x - 11.5).abs() < 1e-6, "{gaps:?}");
+        assert!((gaps[0].at.y - 5.0).abs() < 1e-6, "the middle of the walls that face each other: {gaps:?}");
+        assert!(loop_gaps(&two, 3.0).is_empty(), "a tool as wide as the gap goes in");
         for bad in [f64::NAN, f64::INFINITY, 0.0, -1.0] {
             assert!(loop_gaps(&two, bad).is_empty(), "{bad}");
         }
@@ -203,55 +150,24 @@ mod tests {
     #[test]
     fn a_wall_of_material_is_no_gap() {
         // A 2 mm ring wall, two bores with a 2 mm rib, and a part in a bore.
-        assert!(
-            loop_gaps(
-                &region(vec![rect(0.0, 0.0, 40.0, 40.0), rect(2.0, 2.0, 38.0, 38.0)]),
-                6.0
-            )
-            .is_empty()
-        );
-        let rib = region(vec![
-            rect(0.0, 0.0, 60.0, 40.0),
-            rect(10.0, 10.0, 29.0, 30.0),
-            rect(31.0, 10.0, 50.0, 30.0),
-        ]);
+        assert!(loop_gaps(&region(vec![rect(0.0, 0.0, 40.0, 40.0), rect(2.0, 2.0, 38.0, 38.0)]), 6.0).is_empty());
+        let rib = region(vec![rect(0.0, 0.0, 60.0, 40.0), rect(10.0, 10.0, 29.0, 30.0), rect(31.0, 10.0, 50.0, 30.0)]);
         assert!(loop_gaps(&rib, 6.0).is_empty());
-        let nest = region(vec![
-            rect(0.0, 0.0, 40.0, 40.0),
-            rect(2.0, 2.0, 38.0, 38.0),
-            rect(5.0, 5.0, 35.0, 35.0),
-        ]);
+        let nest = region(vec![rect(0.0, 0.0, 40.0, 40.0), rect(2.0, 2.0, 38.0, 38.0), rect(5.0, 5.0, 35.0, 35.0)]);
         let gaps = loop_gaps(&nest, 6.0);
-        assert!(
-            gaps.len() == 1 && (gaps[0].width - 3.0).abs() < 1e-6,
-            "the bore and the part in it: {gaps:?}"
-        );
+        assert!(gaps.len() == 1 && (gaps[0].width - 3.0).abs() < 1e-6, "the bore and the part in it: {gaps:?}");
     }
 
     #[test]
     fn a_row_of_parts_gives_each_gap_and_the_narrowest_first() {
-        let row = region(vec![
-            rect(0.0, 0.0, 10.0, 10.0),
-            rect(14.0, 0.0, 24.0, 10.0),
-            rect(26.0, 0.0, 36.0, 10.0),
-        ]);
-        let widths: Vec<f64> = loop_gaps(&row, 30.0)
-            .iter()
-            .map(|g| (g.width * 1e3).round() / 1e3)
-            .collect();
-        assert_eq!(
-            widths,
-            [2.0, 4.0],
-            "the pair with a part between them is no gap"
-        );
+        let row = region(vec![rect(0.0, 0.0, 10.0, 10.0), rect(14.0, 0.0, 24.0, 10.0), rect(26.0, 0.0, 36.0, 10.0)]);
+        let widths: Vec<f64> = loop_gaps(&row, 30.0).iter().map(|g| (g.width * 1e3).round() / 1e3).collect();
+        assert_eq!(widths, [2.0, 4.0], "the pair with a part between them is no gap");
     }
 
     #[test]
     fn parts_that_touch_at_a_corner_have_no_gap() {
-        let touch = region(vec![
-            rect(0.0, 0.0, 10.0, 10.0),
-            rect(10.0, 10.0, 20.0, 20.0),
-        ]);
+        let touch = region(vec![rect(0.0, 0.0, 10.0, 10.0), rect(10.0, 10.0, 20.0, 20.0)]);
         assert!(loop_gaps(&touch, 6.0).is_empty());
     }
 }

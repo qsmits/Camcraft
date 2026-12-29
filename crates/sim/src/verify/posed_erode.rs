@@ -42,39 +42,10 @@ pub(super) fn eroded(atoms: &[Atom], a: f64) -> Option<Vec<Atom>> {
         return None;
     }
     let (r, cr, top) = match atoms {
-        [
-            Atom {
-                z0,
-                z1,
-                prof: Prof::Flat(r),
-                ..
-            },
-        ] if *z0 == 0.0 => (*r, 0.0, *z1),
-        [
-            Atom {
-                z0,
-                z1,
-                prof: Prof::Bull { flat, cr },
-                ..
-            },
-        ] if *z0 == 0.0 => (flat + cr, *cr, *z1),
-        [
-            Atom {
-                z0,
-                z1: zb,
-                prof: Prof::Bull { flat, cr },
-                ..
-            },
-            Atom {
-                z0: zf,
-                z1,
-                prof: Prof::Flat(r),
-                ..
-            },
-        ] if *z0 == 0.0
-            && zb == zf
-            && (flat + cr - r).abs() <= 1e-12 * r.max(1.0)
-            && *zb == *cr =>
+        [Atom { z0, z1, prof: Prof::Flat(r), .. }] if *z0 == 0.0 => (*r, 0.0, *z1),
+        [Atom { z0, z1, prof: Prof::Bull { flat, cr }, .. }] if *z0 == 0.0 => (flat + cr, *cr, *z1),
+        [Atom { z0, z1: zb, prof: Prof::Bull { flat, cr }, .. }, Atom { z0: zf, z1, prof: Prof::Flat(r), .. }]
+            if *z0 == 0.0 && zb == zf && (flat + cr - r).abs() <= 1e-12 * r.max(1.0) && *zb == *cr =>
         {
             (*r, *cr, *z1)
         }
@@ -84,25 +55,12 @@ pub(super) fn eroded(atoms: &[Atom], a: f64) -> Option<Vec<Atom>> {
     if !(fine(r) && fine(cr) && fine(top) && cr <= r && cr <= top && a < r && a < top) {
         return None;
     }
-    let edge = |z0: f64, z1: f64, prof: Prof| Atom {
-        z0,
-        z1,
-        prof,
-        cap: false,
-        seat: false,
-    };
+    let edge = |z0: f64, z1: f64, prof: Prof| Atom { z0, z1, prof, cap: false, seat: false };
     let mut core = Vec::with_capacity(2);
     if a < cr {
         // The corner `cr - a` about the same centre: its bottom at `a`.
         let knee = cr.min(top);
-        core.push(edge(
-            a,
-            knee,
-            Prof::Bull {
-                flat: r - cr,
-                cr: cr - a,
-            },
-        ));
+        core.push(edge(a, knee, Prof::Bull { flat: r - cr, cr: cr - a }));
         if top > knee {
             core.push(edge(knee, top, Prof::Flat(r - a)));
         }

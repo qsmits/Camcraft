@@ -97,12 +97,8 @@ pub fn winding_of(tris: &[Triangle]) -> Arc<Winding> {
 pub fn verdict_for(w: &Winding, which: &[u32]) -> Option<BodyWinding> {
     let mut out: Option<BodyWinding> = None;
     for &i in which {
-        let Some(Some(b)) = w.facet_body.get(i as usize) else {
-            continue;
-        };
-        let Some(&v) = w.bodies.get(*b as usize) else {
-            continue;
-        };
+        let Some(Some(b)) = w.facet_body.get(i as usize) else { continue };
+        let Some(&v) = w.bodies.get(*b as usize) else { continue };
         out = Some(match out {
             Some(prev) if rank(prev) >= rank(v) => prev,
             _ => v,
@@ -133,9 +129,7 @@ pub fn refusal(v: Option<BodyWinding>) -> Option<&'static str> {
         BodyWinding::Mixed => {
             "belongs to a body whose facets are wound both ways, so its outside cannot be told - fix the model's facet winding before aligning to it"
         }
-        BodyWinding::Flat => {
-            "belongs to a body with no volume, so its outside cannot be told - align to a solid part"
-        }
+        BodyWinding::Flat => "belongs to a body with no volume, so its outside cannot be told - align to a solid part",
     })
 }
 
@@ -190,34 +184,19 @@ fn touching_solids(
         let Some([a, b, c]) = k else { continue };
         for (p, q, r) in [(*a, *b, *c), (*b, *c, *a), (*c, *a, *b)] {
             let key = if p < q { (p, q) } else { (q, p) };
-            if edges
-                .get(&key)
-                .is_some_and(|e| e.fwd.saturating_add(e.bwd) > 2)
-            {
+            if edges.get(&key).is_some_and(|e| e.fwd.saturating_add(e.bwd) > 2) {
                 on.entry(key).or_default().push((i as u32, p < q, r));
             }
         }
     }
-    let at = |v: u32| {
-        welder
-            .pts
-            .get(v as usize)
-            .map(|v| Point3::new(v[0], v[1], v[2]))
-    };
+    let at = |v: u32| welder.pts.get(v as usize).map(|v| Point3::new(v[0], v[1], v[2]));
     let mut contacts: Vec<_> = on.iter().collect();
     contacts.sort_by_key(|(key, _)| **key);
     for (key, uses) in contacts {
         let _ = (|| {
-            let eu: Option<Vec<_>> = uses
-                .iter()
-                .map(|&(i, forward, r)| {
-                    Some(shared_edge::EdgeUse {
-                        body: root(parent, i) as usize,
-                        forward,
-                        apex: at(r)?,
-                    })
-                })
-                .collect();
+            let eu: Option<Vec<_>> = uses.iter().map(|&(i, forward, r)| {
+                Some(shared_edge::EdgeUse { body: root(parent, i) as usize, forward, apex: at(r)? })
+            }).collect();
             let eu = eu?;
             if !shared_edge::solids_touch(at(key.0)?, at(key.1)?, &eu)
                 && let Some(pairs) = shared_edge::fragment_pairs(at(key.0)?, at(key.1)?, &eu)
@@ -235,11 +214,7 @@ fn touching_solids(
         let touch = (|| {
             let mut eu = Vec::with_capacity(uses.len());
             for &(i, forward, r) in &uses {
-                eu.push(shared_edge::EdgeUse {
-                    body: root(parent, i) as usize,
-                    forward,
-                    apex: at(r)?,
-                });
+                eu.push(shared_edge::EdgeUse { body: root(parent, i) as usize, forward, apex: at(r)? });
             }
             Some(shared_edge::solids_touch(at(key.0)?, at(key.1)?, &eu))
         })();
@@ -278,11 +253,7 @@ fn classify(tris: &[Triangle]) -> Winding {
         let i = i as u32;
         for (p, q) in [(*a, *b), (*b, *c), (*c, *a)] {
             let (lo, hi, fwd) = if p < q { (p, q, true) } else { (q, p, false) };
-            let e = edges.entry((lo, hi)).or_insert(EdgeUse {
-                fwd: 0,
-                bwd: 0,
-                facet: i,
-            });
+            let e = edges.entry((lo, hi)).or_insert(EdgeUse { fwd: 0, bwd: 0, facet: i });
             if fwd {
                 e.fwd = e.fwd.saturating_add(1);
             } else {
@@ -295,9 +266,7 @@ fn classify(tris: &[Triangle]) -> Winding {
     for (i, k) in keys.iter().enumerate() {
         let Some([a, b, c]) = *k else { continue };
         for (p, q) in [(a, b), (b, c), (c, a)] {
-            let Some(e) = edges.get(&if p < q { (p, q) } else { (q, p) }) else {
-                continue;
-            };
+            let Some(e) = edges.get(&if p < q { (p, q) } else { (q, p) }) else { continue };
             if e.fwd.saturating_add(e.bwd) <= 2 {
                 union(&mut parent, e.facet, i as u32);
             }
@@ -324,12 +293,8 @@ fn classify(tris: &[Triangle]) -> Winding {
         if shared.contains(key) {
             continue;
         }
-        let Some(Some(b)) = facet_body.get(e.facet as usize) else {
-            continue;
-        };
-        let Some(f) = flags.get_mut(*b as usize) else {
-            continue;
-        };
+        let Some(Some(b)) = facet_body.get(e.facet as usize) else { continue };
+        let Some(f) = flags.get_mut(*b as usize) else { continue };
         match e.fwd.saturating_add(e.bwd) {
             1 => f.0 = true,
             2 if e.fwd == 1 => {}
@@ -344,25 +309,15 @@ fn classify(tris: &[Triangle]) -> Winding {
     let mut lo = vec![[f64::INFINITY; 3]; flags.len()];
     let mut hi = vec![[f64::NEG_INFINITY; 3]; flags.len()];
     for (i, t) in tris.iter().enumerate() {
-        let Some(Some(b)) = facet_body.get(i) else {
-            continue;
-        };
+        let Some(Some(b)) = facet_body.get(i) else { continue };
         let b = *b as usize;
-        let (Some(r), Some(v), Some(l), Some(h)) = (
-            refs.get_mut(b),
-            vol.get_mut(b),
-            lo.get_mut(b),
-            hi.get_mut(b),
-        ) else {
+        let (Some(r), Some(v), Some(l), Some(h)) = (refs.get_mut(b), vol.get_mut(b), lo.get_mut(b), hi.get_mut(b))
+        else {
             continue;
         };
         let o = *r.get_or_insert([t.a.x, t.a.y, t.a.z]);
         let [a, bb, c] = [t.a, t.b, t.c].map(|p| [p.x - o[0], p.y - o[1], p.z - o[2]]);
-        let cr = [
-            bb[1] * c[2] - bb[2] * c[1],
-            bb[2] * c[0] - bb[0] * c[2],
-            bb[0] * c[1] - bb[1] * c[0],
-        ];
+        let cr = [bb[1] * c[2] - bb[2] * c[1], bb[2] * c[0] - bb[0] * c[2], bb[0] * c[1] - bb[1] * c[0]];
         *v += (a[0] * cr[0] + a[1] * cr[1] + a[2] * cr[2]) / 6.0;
         for p in [t.a, t.b, t.c] {
             for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
@@ -387,10 +342,7 @@ fn classify(tris: &[Triangle]) -> Winding {
                 return BodyWinding::Mixed;
             }
             let v = vol.get(b).copied().unwrap_or(0.0);
-            let (l, h) = (
-                lo.get(b).copied().unwrap_or([0.0; 3]),
-                hi.get(b).copied().unwrap_or([0.0; 3]),
-            );
+            let (l, h) = (lo.get(b).copied().unwrap_or([0.0; 3]), hi.get(b).copied().unwrap_or([0.0; 3]));
             let d2: f64 = (0..3).map(|k| (h[k] - l[k]).powi(2)).sum();
             let box_vol = d2.sqrt().powi(3);
             if !(v.is_finite() && box_vol.is_finite()) || v.abs() <= FLAT_REL * box_vol {

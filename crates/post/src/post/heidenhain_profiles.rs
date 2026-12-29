@@ -187,13 +187,7 @@ const TNC310: Flags = Flags {
     g62_mode: HscMode::No,
     g62_t_max_um: T_NONE,
 };
-const TNC410: Flags = Flags {
-    language_iso: Yes,
-    m136_m137: No,
-    dwell: Dwell::Cycle9,
-    cycle9: Yes,
-    ..TNC310
-};
+const TNC410: Flags = Flags { language_iso: Yes, m136_m137: No, dwell: Dwell::Cycle9, cycle9: Yes, ..TNC310 };
 const TNC426A: Flags = Flags {
     language_iso: Unknown,
     decimals: 4,
@@ -210,22 +204,9 @@ const TNC426A: Flags = Flags {
     g62_mode: HscMode::No,
     g62_t_max_um: T_NONE,
 };
-const TNC426_472: Flags = Flags {
-    language_iso: Yes,
-    dwell: Dwell::Cycle9,
-    cycle9: Yes,
-    g62_t_max_um: T_10,
-    ..TNC426A
-};
-const TNC426_474: Flags = Flags {
-    drill_c200: Q211,
-    ..TNC426_472
-};
-const TNC426_476: Flags = Flags {
-    m140: Yes,
-    cycle247: Cycle247::Datum,
-    ..TNC426_474
-};
+const TNC426_472: Flags = Flags { language_iso: Yes, dwell: Dwell::Cycle9, cycle9: Yes, g62_t_max_um: T_10, ..TNC426A };
+const TNC426_474: Flags = Flags { drill_c200: Q211, ..TNC426_472 };
+const TNC426_476: Flags = Flags { m140: Yes, cycle247: Cycle247::Datum, ..TNC426_474 };
 const ITNC_420: Flags = Flags {
     language_iso: Yes,
     decimals: 4,
@@ -255,18 +236,9 @@ const ITNC_422: Flags = Flags {
     g62_mode: HscMode::Option2,
     ..ITNC_420
 };
-const ITNC_49X: Flags = Flags {
-    g62_mode: HscMode::Option2,
-    ..ITNC_422
-};
-const ITNC_49X_05: Flags = Flags {
-    g62_t_max_um: T_WIDE,
-    ..ITNC_49X
-};
-const ITNC_604: Flags = Flags {
-    drill_c200: Q395,
-    ..ITNC_49X_05
-};
+const ITNC_49X: Flags = Flags { g62_mode: HscMode::Option2, ..ITNC_422 };
+const ITNC_49X_05: Flags = Flags { g62_t_max_um: T_WIDE, ..ITNC_49X };
+const ITNC_604: Flags = Flags { drill_c200: Q395, ..ITNC_49X_05 };
 const TNC320_EARLY: Flags = Flags {
     language_iso: Unknown,
     decimals: 4,
@@ -283,56 +255,20 @@ const TNC320_EARLY: Flags = Flags {
     g62_mode: HscMode::No,
     g62_t_max_um: T_NONE,
 };
-const TNC320_03: Flags = Flags {
-    cycle247: Cycle247::PresetTable,
-    g62_mode: HscMode::Yes,
-    g62_t_max_um: T_10,
-    ..TNC320_EARLY
-};
-const TNC320_04: Flags = Flags {
-    language_iso: Yes,
-    g62_t_max_um: T_WIDE,
-    ..TNC320_03
-};
-const TNC320_77_OLD: Flags = Flags {
-    drill_c200: Q395,
-    ..TNC320_04
-};
+const TNC320_03: Flags =
+    Flags { cycle247: Cycle247::PresetTable, g62_mode: HscMode::Yes, g62_t_max_um: T_10, ..TNC320_EARLY };
+const TNC320_04: Flags = Flags { language_iso: Yes, g62_t_max_um: T_WIDE, ..TNC320_03 };
+const TNC320_77_OLD: Flags = Flags { drill_c200: Q395, ..TNC320_04 };
 /// #4095 step 3b: cycle 9 is checked for the TNC 640 only; where a newer
 /// TNC 320/620 release names FUNCTION DWELL, `cycle9` stays unknown.
-const TNC320_77_04: Flags = Flags {
-    dwell: Dwell::FunctionDwell,
-    cycle9: Unknown,
-    ..TNC320_77_OLD
-};
-const TNC320_77: Flags = Flags {
-    g62_t_max_um: T_10,
-    ..TNC320_77_04
-};
-const TNC620_EARLY: Flags = Flags {
-    cycle247: Cycle247::PresetTable,
-    g62_mode: HscMode::Yes,
-    g62_t_max_um: T_10,
-    ..TNC320_EARLY
-};
-const TNC620_MID: Flags = Flags {
-    language_iso: Yes,
-    g62_t_max_um: T_WIDE,
-    ..TNC620_EARLY
-};
-const TNC620_817_OLD: Flags = Flags {
-    drill_c200: Q395,
-    ..TNC620_MID
-};
-const TNC620_817_04: Flags = Flags {
-    dwell: Dwell::FunctionDwell,
-    cycle9: Unknown,
-    ..TNC620_817_OLD
-};
-const TNC620_817: Flags = Flags {
-    g62_t_max_um: T_10,
-    ..TNC620_817_04
-};
+const TNC320_77_04: Flags = Flags { dwell: Dwell::FunctionDwell, cycle9: Unknown, ..TNC320_77_OLD };
+const TNC320_77: Flags = Flags { g62_t_max_um: T_10, ..TNC320_77_04 };
+const TNC620_EARLY: Flags =
+    Flags { cycle247: Cycle247::PresetTable, g62_mode: HscMode::Yes, g62_t_max_um: T_10, ..TNC320_EARLY };
+const TNC620_MID: Flags = Flags { language_iso: Yes, g62_t_max_um: T_WIDE, ..TNC620_EARLY };
+const TNC620_817_OLD: Flags = Flags { drill_c200: Q395, ..TNC620_MID };
+const TNC620_817_04: Flags = Flags { dwell: Dwell::FunctionDwell, cycle9: Unknown, ..TNC620_817_OLD };
+const TNC620_817: Flags = Flags { g62_t_max_um: T_10, ..TNC620_817_04 };
 /// #4095 step 3b: the TNC 640 has M136/M137 and cycle 9 in each release;
 /// cycle 247 is `PRESETTING` from 34059x-08. Cycles 206/207 are `.. NEW` up
 /// to -08 and short from -11; the -09 and -10 manuals print both forms, so
@@ -344,31 +280,12 @@ const TNC640_01: Flags = Flags {
     tap_names: TapNames::New,
     ..TNC620_MID
 };
-const TNC640_02: Flags = Flags {
-    tool_name_max: 32,
-    ..TNC640_01
-};
-const TNC640_B: Flags = Flags {
-    drill_c200: Q395,
-    ..TNC640_02
-};
-const TNC640_C07: Flags = Flags {
-    dwell: Dwell::FunctionDwell,
-    ..TNC640_B
-};
-const TNC640_C08: Flags = Flags {
-    g62_t_max_um: T_10,
-    cycle247_name: Name247::Presetting,
-    ..TNC640_C07
-};
-const TNC640_C09: Flags = Flags {
-    tap_names: TapNames::Unknown,
-    ..TNC640_C08
-};
-const TNC640_C: Flags = Flags {
-    tap_names: TapNames::Short,
-    ..TNC640_C08
-};
+const TNC640_02: Flags = Flags { tool_name_max: 32, ..TNC640_01 };
+const TNC640_B: Flags = Flags { drill_c200: Q395, ..TNC640_02 };
+const TNC640_C07: Flags = Flags { dwell: Dwell::FunctionDwell, ..TNC640_B };
+const TNC640_C08: Flags = Flags { g62_t_max_um: T_10, cycle247_name: Name247::Presetting, ..TNC640_C07 };
+const TNC640_C09: Flags = Flags { tap_names: TapNames::Unknown, ..TNC640_C08 };
+const TNC640_C: Flags = Flags { tap_names: TapNames::Short, ..TNC640_C08 };
 /// The TNC7 is not checked for these facts (its own slice of #4095).
 const TNC7_16: Flags = Flags {
     language_iso: No,
@@ -378,271 +295,52 @@ const TNC7_16: Flags = Flags {
     tap_names: TapNames::Unknown,
     ..TNC640_C
 };
-const TNC7: Flags = Flags {
-    language_iso: Yes,
-    ..TNC7_16
-};
+const TNC7: Flags = Flags { language_iso: Yes, ..TNC7_16 };
 
 const TNC426: &[&str] = &["TNC 426", "TNC 430"];
 const ITNC: &[&str] = &["iTNC 530"];
 const fn fam(fam: u32, vmin: u32, vmax: u32) -> Ids {
     Ids::Family { fam, vmin, vmax }
 }
-const fn row(
-    profile: &'static str,
-    models: &'static [&'static str],
-    ids: Ids,
-    rels: Rels,
-    flags: Flags,
-) -> Row {
-    Row {
-        profile,
-        models,
-        ids,
-        rels,
-        flags,
-    }
+const fn row(profile: &'static str, models: &'static [&'static str], ids: Ids, rels: Rels, flags: Flags) -> Row {
+    Row { profile, models, ids, rels, flags }
 }
 
 /// The variant ranges follow #4172: iTNC 530 34049 + 0..4 and 60642 + 0..5
 /// (`dialects.md` section 1); the TNC 320/620/640/TNC7 families take 0..5.
 pub(super) const ROWS: &[Row] = &[
-    row(
-        "tnc310",
-        &["TNC 310"],
-        Ids::Exact(&[286040, 286140]),
-        Rels::Any,
-        TNC310,
-    ),
-    row(
-        "tnc410",
-        &["TNC 410"],
-        Ids::Exact(&[286060, 286080]),
-        Rels::Any,
-        TNC410,
-    ),
-    row(
-        "tnc426a",
-        &["TNC 426"],
-        Ids::Exact(&[280462, 280470]),
-        Rels::Any,
-        TNC426A,
-    ),
-    row(
-        "tnc426-472",
-        TNC426,
-        Ids::Exact(&[280472]),
-        Rels::Any,
-        TNC426_472,
-    ),
-    row(
-        "tnc426-474",
-        TNC426,
-        Ids::Exact(&[280474, 280475]),
-        Rels::Any,
-        TNC426_474,
-    ),
-    row(
-        "tnc426-476",
-        TNC426,
-        Ids::Exact(&[280476, 280477]),
-        Rels::Any,
-        TNC426_476,
-    ),
-    row(
-        "itnc-340420",
-        ITNC,
-        Ids::Exact(&[340420]),
-        Rels::Any,
-        ITNC_420,
-    ),
-    row(
-        "itnc-340422",
-        ITNC,
-        Ids::Exact(&[340422]),
-        Rels::Any,
-        ITNC_422,
-    ),
-    row(
-        "itnc-49x",
-        ITNC,
-        fam(34049, 0, 4),
-        Rels::Range(1, 4),
-        ITNC_49X,
-    ),
-    row(
-        "itnc-49x",
-        ITNC,
-        fam(34049, 0, 4),
-        Rels::Range(5, 8),
-        ITNC_49X_05,
-    ),
-    row(
-        "itnc-49x",
-        ITNC,
-        fam(60642, 0, 5),
-        Rels::Range(1, 3),
-        ITNC_49X_05,
-    ),
-    row(
-        "itnc-60642x-04",
-        ITNC,
-        fam(60642, 0, 5),
-        Rels::List(&[4]),
-        ITNC_604,
-    ),
-    row(
-        "tnc320-early",
-        &["TNC 320"],
-        fam(34055, 0, 5),
-        Rels::Range(1, 2),
-        TNC320_EARLY,
-    ),
-    row(
-        "tnc320-34055x",
-        &["TNC 320"],
-        fam(34055, 0, 5),
-        Rels::List(&[3]),
-        TNC320_03,
-    ),
-    row(
-        "tnc320-34055x",
-        &["TNC 320"],
-        fam(34055, 0, 5),
-        Rels::Range(4, 6),
-        TNC320_04,
-    ),
-    row(
-        "tnc320-77185x",
-        &["TNC 320"],
-        fam(77185, 0, 5),
-        Rels::Range(1, 2),
-        TNC320_77_OLD,
-    ),
-    row(
-        "tnc320-77185x",
-        &["TNC 320"],
-        fam(77185, 0, 5),
-        Rels::List(&[4]),
-        TNC320_77_04,
-    ),
-    row(
-        "tnc320-77185x",
-        &["TNC 320"],
-        fam(77185, 0, 5),
-        Rels::List(&[5, 6, 18]),
-        TNC320_77,
-    ),
-    row(
-        "tnc620-early",
-        &["TNC 620"],
-        fam(34056, 0, 5),
-        Rels::List(&[1]),
-        TNC620_EARLY,
-    ),
-    row(
-        "tnc620-mid",
-        &["TNC 620"],
-        fam(34056, 0, 5),
-        Rels::Range(2, 4),
-        TNC620_MID,
-    ),
-    row(
-        "tnc620-mid",
-        &["TNC 620"],
-        fam(73498, 0, 5),
-        Rels::Range(1, 2),
-        TNC620_MID,
-    ),
-    row(
-        "tnc620-81760x",
-        &["TNC 620"],
-        fam(81760, 0, 5),
-        Rels::Range(1, 3),
-        TNC620_817_OLD,
-    ),
-    row(
-        "tnc620-81760x",
-        &["TNC 620"],
-        fam(81760, 0, 5),
-        Rels::List(&[4]),
-        TNC620_817_04,
-    ),
-    row(
-        "tnc620-81760x",
-        &["TNC 620"],
-        fam(81760, 0, 5),
-        Rels::List(&[5, 6, 7, 8, 16, 17, 18]),
-        TNC620_817,
-    ),
-    row(
-        "tnc640-a",
-        &["TNC 640"],
-        fam(34059, 0, 5),
-        Rels::List(&[1]),
-        TNC640_01,
-    ),
-    row(
-        "tnc640-a",
-        &["TNC 640"],
-        fam(34059, 0, 5),
-        Rels::List(&[2]),
-        TNC640_02,
-    ),
-    row(
-        "tnc640-b",
-        &["TNC 640"],
-        fam(34059, 0, 5),
-        Rels::Range(4, 6),
-        TNC640_B,
-    ),
-    row(
-        "tnc640-c",
-        &["TNC 640"],
-        fam(34059, 0, 5),
-        Rels::List(&[7]),
-        TNC640_C07,
-    ),
-    row(
-        "tnc640-c",
-        &["TNC 640"],
-        fam(34059, 0, 5),
-        Rels::List(&[8]),
-        TNC640_C08,
-    ),
-    row(
-        "tnc640-c",
-        &["TNC 640"],
-        fam(34059, 0, 5),
-        Rels::List(&[9]),
-        TNC640_C09,
-    ),
-    row(
-        "tnc640-d",
-        &["TNC 640"],
-        fam(34059, 0, 5),
-        Rels::List(&[10]),
-        TNC640_C09,
-    ),
-    row(
-        "tnc640-d",
-        &["TNC 640"],
-        fam(34059, 0, 5),
-        Rels::List(&[11, 16, 17, 18]),
-        TNC640_C,
-    ),
-    row(
-        "tnc7",
-        &["TNC7", "TNC7 basic"],
-        fam(81762, 0, 5),
-        Rels::List(&[16]),
-        TNC7_16,
-    ),
-    row(
-        "tnc7",
-        &["TNC7", "TNC7 basic"],
-        fam(81762, 0, 5),
-        Rels::Range(17, 20),
-        TNC7,
-    ),
+    row("tnc310", &["TNC 310"], Ids::Exact(&[286040, 286140]), Rels::Any, TNC310),
+    row("tnc410", &["TNC 410"], Ids::Exact(&[286060, 286080]), Rels::Any, TNC410),
+    row("tnc426a", &["TNC 426"], Ids::Exact(&[280462, 280470]), Rels::Any, TNC426A),
+    row("tnc426-472", TNC426, Ids::Exact(&[280472]), Rels::Any, TNC426_472),
+    row("tnc426-474", TNC426, Ids::Exact(&[280474, 280475]), Rels::Any, TNC426_474),
+    row("tnc426-476", TNC426, Ids::Exact(&[280476, 280477]), Rels::Any, TNC426_476),
+    row("itnc-340420", ITNC, Ids::Exact(&[340420]), Rels::Any, ITNC_420),
+    row("itnc-340422", ITNC, Ids::Exact(&[340422]), Rels::Any, ITNC_422),
+    row("itnc-49x", ITNC, fam(34049, 0, 4), Rels::Range(1, 4), ITNC_49X),
+    row("itnc-49x", ITNC, fam(34049, 0, 4), Rels::Range(5, 8), ITNC_49X_05),
+    row("itnc-49x", ITNC, fam(60642, 0, 5), Rels::Range(1, 3), ITNC_49X_05),
+    row("itnc-60642x-04", ITNC, fam(60642, 0, 5), Rels::List(&[4]), ITNC_604),
+    row("tnc320-early", &["TNC 320"], fam(34055, 0, 5), Rels::Range(1, 2), TNC320_EARLY),
+    row("tnc320-34055x", &["TNC 320"], fam(34055, 0, 5), Rels::List(&[3]), TNC320_03),
+    row("tnc320-34055x", &["TNC 320"], fam(34055, 0, 5), Rels::Range(4, 6), TNC320_04),
+    row("tnc320-77185x", &["TNC 320"], fam(77185, 0, 5), Rels::Range(1, 2), TNC320_77_OLD),
+    row("tnc320-77185x", &["TNC 320"], fam(77185, 0, 5), Rels::List(&[4]), TNC320_77_04),
+    row("tnc320-77185x", &["TNC 320"], fam(77185, 0, 5), Rels::List(&[5, 6, 18]), TNC320_77),
+    row("tnc620-early", &["TNC 620"], fam(34056, 0, 5), Rels::List(&[1]), TNC620_EARLY),
+    row("tnc620-mid", &["TNC 620"], fam(34056, 0, 5), Rels::Range(2, 4), TNC620_MID),
+    row("tnc620-mid", &["TNC 620"], fam(73498, 0, 5), Rels::Range(1, 2), TNC620_MID),
+    row("tnc620-81760x", &["TNC 620"], fam(81760, 0, 5), Rels::Range(1, 3), TNC620_817_OLD),
+    row("tnc620-81760x", &["TNC 620"], fam(81760, 0, 5), Rels::List(&[4]), TNC620_817_04),
+    row("tnc620-81760x", &["TNC 620"], fam(81760, 0, 5), Rels::List(&[5, 6, 7, 8, 16, 17, 18]), TNC620_817),
+    row("tnc640-a", &["TNC 640"], fam(34059, 0, 5), Rels::List(&[1]), TNC640_01),
+    row("tnc640-a", &["TNC 640"], fam(34059, 0, 5), Rels::List(&[2]), TNC640_02),
+    row("tnc640-b", &["TNC 640"], fam(34059, 0, 5), Rels::Range(4, 6), TNC640_B),
+    row("tnc640-c", &["TNC 640"], fam(34059, 0, 5), Rels::List(&[7]), TNC640_C07),
+    row("tnc640-c", &["TNC 640"], fam(34059, 0, 5), Rels::List(&[8]), TNC640_C08),
+    row("tnc640-c", &["TNC 640"], fam(34059, 0, 5), Rels::List(&[9]), TNC640_C09),
+    row("tnc640-d", &["TNC 640"], fam(34059, 0, 5), Rels::List(&[10]), TNC640_C09),
+    row("tnc640-d", &["TNC 640"], fam(34059, 0, 5), Rels::List(&[11, 16, 17, 18]), TNC640_C),
+    row("tnc7", &["TNC7", "TNC7 basic"], fam(81762, 0, 5), Rels::List(&[16]), TNC7_16),
+    row("tnc7", &["TNC7", "TNC7 basic"], fam(81762, 0, 5), Rels::Range(17, 20), TNC7),
 ];

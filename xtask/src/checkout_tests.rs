@@ -5,10 +5,7 @@
 use crate::checkout::{Reading, void_message};
 
 fn reading(head: &str, status: &str) -> Reading {
-    Reading {
-        head: head.into(),
-        status: status.into(),
-    }
+    Reading { head: head.into(), status: status.into() }
 }
 
 const A: &str = "d7e9a807aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -23,10 +20,7 @@ fn unchanged_checkout_has_no_void_message() {
 #[test]
 fn head_moved_with_clean_tree_names_both_commits() {
     let msg = void_message(&reading(A, ""), &reading(B, ""), "before step 2").expect("void");
-    assert!(
-        msg.starts_with("VOID: the checkout moved from d7e9a807 to 2b9d33e3"),
-        "{msg}"
-    );
+    assert!(msg.starts_with("VOID: the checkout moved from d7e9a807 to 2b9d33e3"), "{msg}");
     assert!(msg.contains("before step 2"), "{msg}");
     assert!(msg.ends_with("not a verdict on any commit"), "{msg}");
 }
@@ -37,10 +31,7 @@ fn half_moved_checkout_is_caught_with_head_unchanged() {
     let start = reading(A, "");
     let now = reading(A, "M  crates/ui/src/a.rs\nM  crates/ui/src/b.rs\n");
     let msg = void_message(&start, &now, "at the end").expect("void");
-    assert!(
-        msg.starts_with("VOID: the working tree of d7e9a807 changed (2 entries differ"),
-        "{msg}"
-    );
+    assert!(msg.starts_with("VOID: the working tree of d7e9a807 changed (2 entries differ"), "{msg}");
     assert!(msg.contains("M  crates/ui/src/a.rs"), "{msg}");
 }
 

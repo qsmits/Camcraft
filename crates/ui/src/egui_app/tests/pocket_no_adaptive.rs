@@ -7,16 +7,13 @@
 //! no pixel fixtures consulted.
 
 use super::*;
-use crate::operations::{strategy_names, strategy3d_names};
+use crate::operations::{strategy3d_names, strategy_names};
 use crate::state::UiTarget;
 use camcraft_app::operation::{KindInfo, OpType};
 use egui::accesskit::Role;
 
 fn kind(ty: OpType) -> usize {
-    KindInfo::ALL
-        .iter()
-        .position(|k| k.ty == ty)
-        .unwrap_or(usize::MAX)
+    KindInfo::ALL.iter().position(|k| k.ty == ty).unwrap_or(usize::MAX)
 }
 
 #[test]
@@ -35,10 +32,7 @@ fn pocket_strategy_list_drops_adaptive_while_3d_keeps_it() {
     let mut harness = shell_harness();
     let cur = harness.state().state.op_ui.params.clone();
     harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, kind(OpType::Pocket));
-    let passes = super::super::op_tabs::SECTIONS
-        .iter()
-        .position(|s| *s == "Passes")
-        .unwrap_or(0);
+    let passes = super::super::op_tabs::SECTIONS.iter().position(|s| *s == "Passes").unwrap_or(0);
     harness.state_mut().state.op_tab = passes;
     harness.run();
     assert_eq!(
@@ -81,16 +75,11 @@ fn migrated_uncarriable_op_shows_needs_review_and_mark_reviewed_clears() {
              }}}}
         ]
     }"#;
-    let path =
-        std::env::temp_dir().join(format!("camcraft_1517_ui_{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!("camcraft_1517_ui_{}.camproj", std::process::id()));
     std::fs::write(&path, v63).expect("write v63 fixture");
 
     let mut harness = shell_harness();
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::OpenProjectFile(path.clone()));
+    harness.state_mut().state.pending.push_back(CommandKind::OpenProjectFile(path.clone()));
     harness.run_steps(2);
     let _ = std::fs::remove_file(&path);
 
@@ -105,11 +94,7 @@ fn migrated_uncarriable_op_shows_needs_review_and_mark_reviewed_clears() {
         rows[p1_ix].suffix
     );
     let tone = rows[p1_ix].state.as_ref().map(|s| s.tone);
-    assert_eq!(
-        tone,
-        Some(crate::egui_app::tree_state::Tone::Warn),
-        "the row wears the warning mark"
-    );
+    assert_eq!(tone, Some(crate::egui_app::tree_state::Tone::Warn), "the row wears the warning mark");
 
     harness.state_mut().state.ui_target = UiTarget::Operation("P1".into());
     harness.run();
@@ -120,9 +105,7 @@ fn migrated_uncarriable_op_shows_needs_review_and_mark_reviewed_clears() {
         "operation page must show Mark reviewed action while needs_review is active"
     );
 
-    harness
-        .get_by_role_and_label(Role::Button, "Mark reviewed")
-        .click();
+    harness.get_by_role_and_label(Role::Button, "Mark reviewed").click();
     harness.run_steps(2);
     assert!(
         harness
@@ -141,11 +124,7 @@ fn migrated_uncarriable_op_shows_needs_review_and_mark_reviewed_clears() {
         rows[p1_ix].suffix
     );
 
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::Undo);
+    harness.state_mut().state.pending.push_back(CommandKind::Undo);
     harness.run_steps(2);
     assert!(
         harness

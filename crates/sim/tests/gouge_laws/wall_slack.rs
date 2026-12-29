@@ -15,23 +15,15 @@
 //! march_verdicts, wall_slack).
 
 use camcraft_sim::cl::{Move, MoveKind};
-use camcraft_sim::geometry::{Point3, Triangle, cube};
-use camcraft_sim::stock_sim::{Backend, DEV_TOL, Deviation, FIELD_BAND, SimOp, Stock};
+use camcraft_sim::geometry::{cube, Point3, Triangle};
+use camcraft_sim::stock_sim::{Backend, Deviation, SimOp, Stock, DEV_TOL, FIELD_BAND};
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
 }
 
 fn feed(from: Point3, to: Point3) -> Move {
-    Move {
-        rotary: None,
-        kind: MoveKind::Feed,
-        from,
-        to,
-        feed: Some(500.0),
-        arc: None,
-        axis: None,
-    }
+    Move { rotary: None, kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None }
 }
 
 /// The stock: x/y -10..10 on 0.5 mm cells (centres at -9.75 + 0.5 i,
@@ -49,16 +41,9 @@ fn stock(b: Backend) -> Stock {
 /// A riser from `wall_x` to x 10 standing to z 20, on a floor at z 5
 /// when `floor` is set (air beside the wall otherwise).
 fn part(wall_x: f64, floor: bool) -> Vec<Triangle> {
-    let mut f = cube(p(wall_x, -10.0, 0.0), p(10.0, 10.0, WALL_TOP))
-        .facets
-        .to_vec();
+    let mut f = cube(p(wall_x, -10.0, 0.0), p(10.0, 10.0, WALL_TOP)).facets.to_vec();
     if floor {
-        f.extend(
-            cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, FLOOR))
-                .facets
-                .iter()
-                .copied(),
-        );
+        f.extend(cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, FLOOR)).facets.iter().copied());
     }
     f
 }
@@ -69,14 +54,8 @@ fn judged(b: Backend, edge_x: f64, facets: &[Triangle]) -> Deviation {
     let x = edge_x - R;
     let moves = [feed(p(x, -12.0, FLOOR), p(x, 12.0, FLOOR))];
     let mut s = stock(b);
-    s.simulate(&[SimOp {
-        moves: &moves,
-        radius: R,
-        ball: false,
-        cone: None,
-        corner: None,
-    }])
-    .expect("program runs");
+    s.simulate(&[SimOp { moves: &moves, radius: R, ball: false, cone: None, corner: None }])
+        .expect("program runs");
     s.deviate(facets, DEV_TOL).expect("verdict")
 }
 
@@ -93,12 +72,7 @@ fn a_column_a_few_microns_inside_a_finished_wall_is_not_a_gouge() {
         let facets = part(wall, floor);
         for b in engines() {
             let d = judged(b, wall + 0.003, &facets);
-            assert_eq!(
-                d.gouge_cells,
-                0,
-                "{b:?} floor {floor}: {d:?}",
-                d = (d.max_gouge, d.max_gouge_at)
-            );
+            assert_eq!(d.gouge_cells, 0, "{b:?} floor {floor}: {d:?}", d = (d.max_gouge, d.max_gouge_at));
             assert!(d.max_gouge <= DEV_TOL, "{b:?}: {}", d.max_gouge);
             // The absolved column reads clean, not rest and not NaN.
             let k = d.dev.iter().enumerate().find(|(i, _)| {
@@ -106,10 +80,7 @@ fn a_column_a_few_microns_inside_a_finished_wall_is_not_a_gouge() {
                 (-10.0 + (ix as f64 + 0.5) * CELL - COL_X).abs() < 1e-9
             });
             let v = k.map(|(_, v)| *v).unwrap_or(f64::NAN);
-            assert!(
-                v.abs() <= DEV_TOL,
-                "{b:?} floor {floor}: the wall column reads {v}"
-            );
+            assert!(v.abs() <= DEV_TOL, "{b:?} floor {floor}: the wall column reads {v}");
         }
     }
 }
@@ -123,20 +94,10 @@ fn the_old_law_charged_that_column_the_whole_wall() {
     let x = wall + 0.003 - R;
     let moves = [feed(p(x, -12.0, FLOOR), p(x, 12.0, FLOOR))];
     let mut s = stock(Backend::Column);
-    s.simulate(&[SimOp {
-        moves: &moves,
-        radius: R,
-        ball: false,
-        cone: None,
-        corner: None,
-    }])
-    .expect("program runs");
+    s.simulate(&[SimOp { moves: &moves, radius: R, ball: false, cone: None, corner: None }])
+        .expect("program runs");
     let d = s.deviate(&facets, 0.0).expect("verdict");
-    assert!(
-        (d.max_gouge - (WALL_TOP - FLOOR)).abs() < 1e-9,
-        "{}",
-        d.max_gouge
-    );
+    assert!((d.max_gouge - (WALL_TOP - FLOOR)).abs() < 1e-9, "{}", d.max_gouge);
 }
 
 #[test]
@@ -148,15 +109,8 @@ fn a_real_gouge_into_a_wall_still_convicts_at_its_full_depth() {
         let facets = part(wall, floor);
         for b in engines() {
             let d = judged(b, wall + 0.1, &facets);
-            assert!(
-                d.gouge_cells > 0,
-                "{b:?} floor {floor}: a real wall gouge must convict"
-            );
-            assert!(
-                (d.max_gouge - (WALL_TOP - FLOOR)).abs() < 1e-3,
-                "{b:?}: {}",
-                d.max_gouge
-            );
+            assert!(d.gouge_cells > 0, "{b:?} floor {floor}: a real wall gouge must convict");
+            assert!((d.max_gouge - (WALL_TOP - FLOOR)).abs() < 1e-3, "{b:?}: {}", d.max_gouge);
             let at = d.max_gouge_at.expect("located");
             assert!((at.x - COL_X).abs() < 1e-9, "{b:?}: at {at:?}");
         }
@@ -164,28 +118,19 @@ fn a_real_gouge_into_a_wall_still_convicts_at_its_full_depth() {
     // Deep into the wall: every reached column past the slack convicts.
     let facets = part(COL_X - 0.002, true);
     let d = judged(Backend::Column, COL_X + 1.0, &facets);
-    assert!(
-        d.gouge_cells > 0 && (d.max_gouge - (WALL_TOP - FLOOR)).abs() < 1e-9,
-        "{:?}",
-        d.max_gouge
-    );
+    assert!(d.gouge_cells > 0 && (d.max_gouge - (WALL_TOP - FLOOR)).abs() < 1e-9, "{:?}", d.max_gouge);
     // Even the wall's own column convicts when the cut is just past the
     // slack: wall 12 um short of the line, the tool through it.
     let facets = part(COL_X - 0.012, true);
     let d = judged(Backend::Column, COL_X + 0.01, &facets);
-    assert!(
-        d.gouge_cells > 0,
-        "12 um past the wall is past a 10 um slack"
-    );
+    assert!(d.gouge_cells > 0, "12 um past the wall is past a 10 um slack");
 }
 
 #[test]
 fn a_floor_gouge_away_from_walls_is_unchanged() {
     // A plain plate whose top is z 6, cut to z 5: every reached column
     // is 1 mm under, slack or not.
-    let facets = cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, 6.0))
-        .facets
-        .to_vec();
+    let facets = cube(p(-10.0, -10.0, 0.0), p(10.0, 10.0, 6.0)).facets.to_vec();
     for b in engines() {
         let d = judged(b, 3.0, &facets);
         assert!(d.gouge_cells > 0, "{b:?}");
@@ -200,14 +145,8 @@ fn rest_beside_a_wall_keeps_the_centres_own_top() {
     // by the wall beside it.
     let facets = part(COL_X + 0.002, true);
     let d = judged(Backend::Column, -9.0, &facets);
-    let row: Vec<f64> = (0..d.cells_x)
-        .map(|ix| d.dev[ix + d.cells_x * (d.cells_y / 2)])
-        .collect();
+    let row: Vec<f64> = (0..d.cells_x).map(|ix| d.dev[ix + d.cells_x * (d.cells_y / 2)]).collect();
     let ix = ((COL_X + 10.0) / CELL - 0.5).round() as usize;
-    assert!(
-        (row[ix] - (25.0 - FLOOR)).abs() < 1e-9,
-        "rest at the wall's foot: {}",
-        row[ix]
-    );
+    assert!((row[ix] - (25.0 - FLOOR)).abs() < 1e-9, "rest at the wall's foot: {}", row[ix]);
     assert_eq!(d.gouge_cells, 0);
 }

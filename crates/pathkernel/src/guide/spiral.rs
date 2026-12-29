@@ -25,8 +25,7 @@ use std::f64::consts::TAU;
 /// Refusal reason: a step, tolerance or start angle that is not valid.
 pub const BAD_SPIRAL_INPUT: &str = "the morphing spiral needs a positive finite step and tolerance and a finite start angle of at most 1e6 radians";
 /// Refusal reason: the start angle is not the angle of a ray of the field.
-pub const SPIRAL_START_OFF_RAY: &str =
-    "the start angle of the morphing spiral is not the angle of a ray of the boundary field";
+pub const SPIRAL_START_OFF_RAY: &str = "the start angle of the morphing spiral is not the angle of a ray of the boundary field";
 /// Refusal reason: more turns or points than the planner makes.
 pub const SPIRAL_TOO_LONG: &str = "the morphing spiral needs more turns or points than the planner makes (10000 turns, 4000000 points)";
 /// Refusal reason: a move leaves the clearing region by more than the tolerance.
@@ -58,11 +57,7 @@ impl SpiralInput {
         if !finite(&[step, start, tol]) || step <= 0.0 || tol <= 0.0 || start.abs() > MAX_START {
             return Err(Refusal::new(Stage::Guide, BAD_SPIRAL_INPUT));
         }
-        Ok(Self {
-            step,
-            start: start.rem_euclid(TAU),
-            tol,
-        })
+        Ok(Self { step, start: start.rem_euclid(TAU), tol })
     }
 }
 
@@ -127,9 +122,7 @@ impl MorphSpiral {
         &self.pts[self.spiral_end()..]
     }
     fn spiral_end(&self) -> usize {
-        self.rays
-            .saturating_mul(self.turns as usize)
-            .min(self.pts.len().saturating_sub(1))
+        self.rays.saturating_mul(self.turns as usize).min(self.pts.len().saturating_sub(1))
     }
 }
 
@@ -137,14 +130,8 @@ impl MorphSpiral {
 /// [`FIELD_JUMP`] (at the jump) when two neighbour rays differ by more than
 /// the step. The verdict is incomplete, with the gaps of the field, when the
 /// spiral disc set does not cover the piece (a confined opening spiral).
-pub fn spiral_guide(
-    r: &KernelRegion,
-    field: &BoundaryField,
-    input: &SpiralInput,
-) -> Result<Verdict<MorphSpiral>, Refusal> {
-    let p = r
-        .planar()
-        .ok_or_else(|| Refusal::new(Stage::Guide, SPIRAL_NOT_PLANAR))?;
+pub fn spiral_guide(r: &KernelRegion, field: &BoundaryField, input: &SpiralInput) -> Result<Verdict<MorphSpiral>, Refusal> {
+    let p = r.planar().ok_or_else(|| Refusal::new(Stage::Guide, SPIRAL_NOT_PLANAR))?;
     let (at, r0, rays) = (field.at(), field.r0(), field.rays());
     let n = rays.len();
     let ray_pt = |k: usize, rad: f64| -> Point2 {
@@ -155,10 +142,7 @@ pub fn spiral_guide(
     let reach = rays.iter().map(|ray| ray.r() - r0).fold(0.0_f64, f64::max);
     let turns = turns_for(reach, input.step)?;
     let spiral = n.checked_mul(turns as usize).ok_or_else(too_long)?;
-    if spiral
-        .checked_add(n + 1)
-        .is_none_or(|c| c > MAX_SPIRAL_POINTS)
-    {
+    if spiral.checked_add(n + 1).is_none_or(|c| c > MAX_SPIRAL_POINTS) {
         return Err(too_long());
     }
     if let Some(k) = (0..n).find(|&k| (rays[(k + 1) % n].r() - rays[k].r()).abs() > input.step) {
@@ -180,30 +164,13 @@ pub fn spiral_guide(
     let lap = follow_contour(&pts[spiral..], &room, p.center(), at, input.tol)?;
     pts.truncate(spiral);
     pts.extend(lap);
-    if let Some(out) = geo(room.clip_polyline(&pts, false))?
-        .into_iter()
-        .find(|s| length(s) > KERNEL_TOL)
-    {
+    if let Some(out) = geo(room.clip_polyline(&pts, false))?.into_iter().find(|s| length(s) > KERNEL_TOL) {
         let place = out.first().copied().unwrap_or(at);
-        return Err(Refusal::new(Stage::Guide, SPIRAL_LEAVES)
-            .at(place)
-            .fix("pick another entry point, or use a field with more rays"));
+        return Err(Refusal::new(Stage::Guide, SPIRAL_LEAVES).at(place).fix("pick another entry point, or use a field with more rays"));
     }
     let largest_step = reach / f64::from(turns);
-    let out = MorphSpiral {
-        at,
-        r0,
-        turns,
-        rays: n,
-        start_ray,
-        largest_step,
-        pts,
-    };
-    if field.gaps().is_empty() {
-        Ok(Verdict::done(out))
-    } else {
-        Verdict::incomplete(Stage::Guide, out, field.gaps().to_vec())
-    }
+    let out = MorphSpiral { at, r0, turns, rays: n, start_ray, largest_step, pts };
+    if field.gaps().is_empty() { Ok(Verdict::done(out)) } else { Verdict::incomplete(Stage::Guide, out, field.gaps().to_vec()) }
 }
 
 fn too_long() -> Refusal {
@@ -237,9 +204,7 @@ fn start_ray(field: &BoundaryField, start: f64) -> Result<usize, Refusal> {
     let off = off.min(TAU - off);
     let far = rays.iter().map(|ray| ray.r()).fold(0.0_f64, f64::max);
     if off * far > KERNEL_TOL {
-        return Err(Refusal::new(Stage::Guide, SPIRAL_START_OFF_RAY)
-            .at(field.at())
-            .fix("start the spiral on the angle of a ray of the field"));
+        return Err(Refusal::new(Stage::Guide, SPIRAL_START_OFF_RAY).at(field.at()).fix("start the spiral on the angle of a ray of the field"));
     }
     Ok(k)
 }
@@ -248,13 +213,7 @@ fn start_ray(field: &BoundaryField, start: f64) -> Result<usize, Refusal> {
 /// move leaves `room`: the vertices of `center` in the wedge of that move
 /// that S sees (the first hit of their ray is the vertex), in angular order.
 /// The caller checks the whole curve again.
-fn follow_contour(
-    lap: &[Point2],
-    room: &Region,
-    center: &Region,
-    at: Point2,
-    tol: f64,
-) -> Result<Vec<Point2>, Refusal> {
+fn follow_contour(lap: &[Point2], room: &Region, center: &Region, at: Point2, tol: f64) -> Result<Vec<Point2>, Refusal> {
     let polar = |q: Point2| (q.y - at.y).atan2(q.x - at.x);
     let moves: Vec<usize> = geo(room.clip_polyline(lap, false))?
         .iter()
@@ -320,7 +279,5 @@ fn first_hit(center: &Region, at: Point2, v: Point2) -> f64 {
 }
 
 fn length(s: &[Point2]) -> f64 {
-    s.windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-        .sum()
+    s.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum()
 }

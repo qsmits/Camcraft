@@ -17,18 +17,13 @@ fn step_path() -> std::path::PathBuf {
 
 fn flags(st: &State) -> (Option<u64>, Option<f64>) {
     let e = model::find_by_name(&st.world, "Milling-test").expect("imported");
-    (
-        camcraft_app::model_fidelity::budget_of(&st.world, &e),
-        camcraft_app::model_fidelity::chord_of(&st.world, &e),
-    )
+    (camcraft_app::model_fidelity::budget_of(&st.world, &e), camcraft_app::model_fidelity::chord_of(&st.world, &e))
 }
 
 /// The row is behind "Import detail".
 fn open_detail(h: &mut Harness<'static, ShellUi>) {
     h.run();
-    if h.query_by_label("STEP facet budget (next import)")
-        .is_none()
-    {
+    if h.query_by_label("STEP facet budget (next import)").is_none() {
         menu_acts::scrolled(h, "Import detail").click();
         h.run_steps(3);
     }
@@ -39,15 +34,8 @@ fn the_model_page_sets_the_budget_the_next_step_import_runs_under() {
     let mut h = shell_harness();
     h.state_mut().state.ui_target = UiTarget::Model("Block".into());
     open_detail(&mut h);
-    assert!(
-        h.query_by_label("STEP facet budget (next import)")
-            .is_some(),
-        "the setting is on the model page"
-    );
-    assert!(
-        h.query_by_label("Imported under a STEP facet budget of 30000000 facets")
-            .is_some()
-    );
+    assert!(h.query_by_label("STEP facet budget (next import)").is_some(), "the setting is on the model page");
+    assert!(h.query_by_label("Imported under a STEP facet budget of 30000000 facets").is_some());
 
     // Out of bounds: refused by name, on the row; the setting keeps its value.
     {
@@ -56,25 +44,12 @@ fn the_model_page_sets_the_budget_the_next_step_import_runs_under() {
         assert!(err.starts_with("STEP facet budget 7 is outside"), "{err}");
         assert_eq!(st.step_budget.value, step_budget::DEFAULT);
         assert!(st.set_step_budget("lots").is_err());
-        assert!(
-            st.set_step_budget(&(step_budget::CEILING + 1).to_string())
-                .is_err()
-        );
+        assert!(st.set_step_budget(&(step_budget::CEILING + 1).to_string()).is_err());
     }
     h.run();
-    let said = h
-        .query_all_by_label_contains("STEP facet budget 60000001 is outside")
-        .count();
+    let said = h.query_all_by_label_contains("STEP facet budget 60000001 is outside").count();
     assert!(said >= 1, "the refusal is on the row ({said})");
-    assert!(
-        h.state()
-            .state
-            .issues_view
-            .reasons
-            .get("STEP import")
-            .is_some_and(|r| r.contains("STEP facet budget 60000001 is outside")),
-        "the Issues card has the reason"
-    );
+    assert!(h.state().state.issues_view.reasons.get("STEP import").is_some_and(|r| r.contains("STEP facet budget 60000001 is outside")), "the Issues card has the reason");
 
     // Lowered: the import lands flagged and records the budget.
     {
@@ -84,10 +59,7 @@ fn the_model_page_sets_the_budget_the_next_step_import_runs_under() {
         st.settle();
         let (budget, chord) = flags(st);
         assert_eq!(budget, Some(2_000));
-        assert!(
-            chord.is_some(),
-            "a smaller budget flags, never passes silently"
-        );
+        assert!(chord.is_some(), "a smaller budget flags, never passes silently");
         // Raised: the same file again updates the model to full fidelity.
         assert_eq!(st.set_step_budget("5000000"), Ok(5_000_000));
         st.pending.push_back(CommandKind::ImportFile(step_path()));
@@ -100,16 +72,8 @@ fn the_model_page_sets_the_budget_the_next_step_import_runs_under() {
         st.ui_target = UiTarget::Model("Milling-test".into());
     }
     open_detail(&mut h);
-    assert!(
-        h.query_by_label("Imported under a STEP facet budget of 2000 facets")
-            .is_some()
-    );
-    assert!(
-        h.query_all_by_label_contains("Reduced fidelity")
-            .next()
-            .is_some(),
-        "the undone model is flagged again"
-    );
+    assert!(h.query_by_label("Imported under a STEP facet budget of 2000 facets").is_some());
+    assert!(h.query_all_by_label_contains("Reduced fidelity").next().is_some(), "the undone model is flagged again");
 }
 
 /// #1185: a restart resets the session setting; the re-import still runs

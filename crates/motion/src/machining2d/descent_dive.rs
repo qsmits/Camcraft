@@ -9,16 +9,13 @@
 use crate::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING, RAMP_ENTRY_REFUSAL};
 use crate::cl::{Move, MoveKind, PathBuilder};
 use crate::entry::Entry3D;
+use crate::plunge_law;
 use crate::entry::{chord_hits_plan, disc_clears, dive_room, helix_about};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use crate::plunge_law;
 
 use super::axial_entry::rapid_to_feed_start;
-use super::descent::{
-    Cuts, Descent, Lvl, helix_link_arc, helix_parts, make_helix, no_angle_ramp, plan_arm, push,
-    ramp_fallback,
-};
+use super::descent::{Cuts, Descent, Lvl, helix_link_arc, helix_parts, make_helix, no_angle_ramp, plan_arm, push, ramp_fallback};
 use super::descent_pass_room::{along_pass, links_to};
 use super::levels::{Cert, Motion};
 
@@ -28,14 +25,7 @@ use super::levels::{Cert, Motion};
 /// material's top at this level, air above by the superset law - held
 /// under the retract plane, then the feed. A zero plunge height feeds
 /// the whole way, as every pre-M11.3 path did.
-pub(super) fn feed_down(
-    b: &mut PathBuilder,
-    xy: Point2,
-    z: f64,
-    mat_top: f64,
-    m: &Motion,
-    feed: f64,
-) {
+pub(super) fn feed_down(b: &mut PathBuilder, xy: Point2, z: f64, mat_top: f64, m: &Motion, feed: f64) {
     feed_down_over(b, xy, z, mat_top, m, feed, m.over_stock(xy));
 }
 
@@ -54,25 +44,12 @@ pub(super) fn feed_down_over(
 ) {
     // #4720: the feed-start choice; under the material it refuses the op.
     let a = &m.links.approach;
-    rapid_to_feed_start(
-        b,
-        xy,
-        z,
-        a.feed_start.rapid_stop(a.plunge_height, mat_top, m.hop_z),
-    );
+    rapid_to_feed_start(b, xy, z, a.feed_start.rapid_stop(a.plunge_height, mat_top, m.hop_z));
     // The centre-cutting law's backstop (`plunge_law`): every planar
     // plunge asks it; a site that can stand a helix or ramp in asked
     // first.
     if over_stock {
-        plunge_law::guard(
-            b,
-            m.links.approach.center_cutting,
-            m.tool_r(),
-            xy,
-            z,
-            mat_top,
-            "a plunge",
-        );
+        plunge_law::guard(b, m.links.approach.center_cutting, m.tool_r(), xy, z, mat_top, "a plunge");
     }
     b.push(MoveKind::Plunge, Point3::new(xy.x, xy.y, z), Some(feed));
 }
@@ -83,14 +60,7 @@ pub(super) fn feed_down_over(
 /// planned paths) - the cut out of the descent, at the lead-in feed
 /// (M11.3 D); else hop, traverse and dive again - the second dive M11.3
 /// names, never silent. Returns the dive point when a link was cut.
-pub(super) fn dive_link(
-    b: &mut PathBuilder,
-    l: &Lvl,
-    d: Point2,
-    e: Point2,
-    z: f64,
-    m: &Motion,
-) -> Option<Point2> {
+pub(super) fn dive_link(b: &mut PathBuilder, l: &Lvl, d: Point2, e: Point2, z: f64, m: &Motion) -> Option<Point2> {
     if d.x == e.x && d.y == e.y {
         return None;
     }
@@ -111,26 +81,14 @@ pub(super) fn link_at_depth(
     m: &Motion,
 ) {
     if cen.chord_ok(d, e) && !chord_hits_plan(d, e, passes) {
-        b.push(
-            MoveKind::Feed,
-            Point3::new(e.x, e.y, z),
-            Some(m.links.approach.lead_feed(m.feed)),
-        );
+        b.push(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(m.links.approach.lead_feed(m.feed)));
     } else {
         // A second dive into solid refuses a tool that is not
         // centre-cutting, by the one plunge law.
         let cc = m.links.approach.center_cutting;
         let over_stock = m.over_stock(e);
         if over_stock {
-            plunge_law::guard(
-                b,
-                cc,
-                m.tool_r(),
-                e,
-                z,
-                mat_top,
-                "the second dive at the pass start",
-            );
+            plunge_law::guard(b, cc, m.tool_r(), e, z, mat_top, "the second dive at the pass start");
         }
         b.note(format!(
             "entry: a second dive at the pass start ({:.3}, {:.3}) - the link from the entry at ({:.3}, {:.3}) \
@@ -140,15 +98,7 @@ pub(super) fn link_at_depth(
         let hop = super::start_plane::motion_hop(m);
         crate::fed_retract::lift_approach(b, hop, mat_top, hop, &m.links.approach);
         b.push(MoveKind::Rapid, Point3::new(e.x, e.y, hop), None);
-        feed_down_over(
-            b,
-            e,
-            z,
-            mat_top,
-            m,
-            m.links.approach.plunge(m.plunge_feed),
-            over_stock,
-        );
+        feed_down_over(b, e, z, mat_top, m, m.links.approach.plunge(m.plunge_feed), over_stock);
     }
 }
 
@@ -166,9 +116,7 @@ pub(super) fn axial_why(d: &Descent, l: &Lvl) -> Option<&'static str> {
         Descent::Arc(lead, zf) if lead.top < zf - EPS && lead.top < l.mat_top - EPS => {
             Some("the arc's capped sweep ends in an axial drop")
         }
-        Descent::Ramp(s, _) if (s.x - e.x).hypot(s.y - e.y) <= EPS => {
-            Some("the ramp has no run - it is a plunge")
-        }
+        Descent::Ramp(s, _) if (s.x - e.x).hypot(s.y - e.y) <= EPS => Some("the ramp has no run - it is a plunge"),
         _ => None,
     }
 }
@@ -189,25 +137,12 @@ pub(super) fn helix_clears_prior(
     }
     let a = &m.links.approach;
     let mut probe = PathBuilder::new(Point3::new(start.x, start.y, from));
-    helix_about(
-        &mut probe,
-        start,
-        center,
-        from,
-        z,
-        turns,
-        a.descent_feed(m.feed),
-        !a.helix_cw,
-    );
+    helix_about(&mut probe, start, center, from, z, turns, a.descent_feed(m.feed), !a.helix_cw);
     if let Some(&e) = l.pass.first()
         && (start.x != e.x || start.y != e.y)
         && links_to(l, start, e)
     {
-        probe.push(
-            MoveKind::Feed,
-            Point3::new(e.x, e.y, z),
-            Some(a.lead_feed(m.feed)),
-        );
+        probe.push(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(a.lead_feed(m.feed)));
     }
     !super::arc_cross::moves_cross_prior(probe.moves(), prior)
 }
@@ -224,39 +159,20 @@ pub(super) fn find_clear_helix_raw(
     super::helix_apart::find_helix_site(prior, l, from, z, zig, m, must_link, false)
 }
 
-pub(super) fn helix_cross_fallback(
-    b: &mut PathBuilder,
-    l: &Lvl,
-    e: Point2,
-    z: f64,
-    from: f64,
-    tz: f64,
-    m: &Motion,
-) -> Cuts {
+pub(super) fn helix_cross_fallback(b: &mut PathBuilder, l: &Lvl, e: Point2, z: f64, from: f64, tz: f64, m: &Motion) -> Cuts {
     let hop = super::start_plane::motion_hop(m);
-    let safe_tz = if tz < hop - 1e-9 {
-        crate::fed_retract::lift_approach(b, hop, l.lift_mat_top, hop, &m.links.approach);
-        hop
-    } else {
-        tz
-    };
-    if let Some(r) = ramp_fallback(l, z, from, m)
-        && moves_clear(b, &r, l, z, safe_tz, m)
-    {
+    let safe_tz = if tz < hop - 1e-9 { crate::fed_retract::lift_approach(b, hop, l.lift_mat_top, hop, &m.links.approach); hop } else { tz };
+    if let Some(r) = ramp_fallback(l, z, from, m) && moves_clear(b, &r, l, z, safe_tz, m) {
         b.note_once("entry: the helix crosses an earlier cut - ramp along the pass instead");
         return push(b, &r, l, z, safe_tz, m);
     }
     if !m.links.approach.center_cutting && m.over_stock(dive_point(l, e, m).unwrap_or(e)) {
-        b.note_once(&format!(
-            "{CENTER_CUT_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"
-        ));
+        b.note_once(&format!("{CENTER_CUT_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"));
         return Vec::new();
     }
     // #5612: a no-angle Ramp's helix stand-in has no dive behind it.
     if no_angle_ramp(m.entry, false, m) && m.links.transition != Some(Entry3D::Helix) {
-        b.note_once(&format!(
-            "{RAMP_ENTRY_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"
-        ));
+        b.note_once(&format!("{RAMP_ENTRY_REFUSAL} - any helix or ramp crosses an earlier cut at Z {z:.3}"));
         return Vec::new();
     }
     substituted_dive(b, l, e, z, m, "any helix crosses an earlier cut", safe_tz)
@@ -264,14 +180,7 @@ pub(super) fn helix_cross_fallback(
         .unwrap_or_default()
 }
 
-pub(super) fn moves_clear(
-    b: &PathBuilder,
-    d: &Descent,
-    l: &Lvl,
-    z: f64,
-    plane: f64,
-    m: &Motion,
-) -> bool {
+pub(super) fn moves_clear(b: &PathBuilder, d: &Descent, l: &Lvl, z: f64, plane: f64, m: &Motion) -> bool {
     let mut trial = b.clone();
     super::descent::push(&mut trial, d, l, z, plane, m);
     trial
@@ -281,21 +190,10 @@ pub(super) fn moves_clear(
 }
 
 pub(super) fn helix_is_clear(prior: &[Move], l: &Lvl, d: &Descent, z: f64, m: &Motion) -> bool {
-    let Some((s, c, from, turns, _)) = helix_parts(d) else {
-        return true;
-    };
+    let Some((s, c, from, turns, _)) = helix_parts(d) else { return true };
     if let Some((arc_c, arc_ccw)) = helix_link_arc(d) {
         return super::circular::circular_flat::helix_link_clears_prior(
-            prior,
-            s,
-            c,
-            from,
-            turns,
-            l.pass.first().copied(),
-            arc_c,
-            arc_ccw,
-            z,
-            m,
+            prior, s, c, from, turns, l.pass.first().copied(), arc_c, arc_ccw, z, m,
         );
     }
     helix_clears_prior(prior, l, s, c, from, z, turns, m)
@@ -303,17 +201,9 @@ pub(super) fn helix_is_clear(prior: &[Move], l: &Lvl, d: &Descent, z: f64, m: &M
 
 /// A restart helix clear of prior cuts that `ok` takes: a site apart from
 /// each earlier helix at this depth first (#3397), else any clear site.
-fn find_clear_helix_for(
-    b: &PathBuilder,
-    l: &Lvl,
-    from: f64,
-    z: f64,
-    m: &Motion,
-    ok: impl Fn(&Descent) -> bool,
-) -> Option<Descent> {
+fn find_clear_helix_for(b: &PathBuilder, l: &Lvl, from: f64, z: f64, m: &Motion, ok: impl Fn(&Descent) -> bool) -> Option<Descent> {
     let site = |apart| {
-        let (start, center, turns, r) =
-            super::helix_apart::find_helix_site(b.moves(), l, from, z, false, m, true, apart)?;
+        let (start, center, turns, r) = super::helix_apart::find_helix_site(b.moves(), l, from, z, false, m, true, apart)?;
         Some(make_helix(start, center, from, turns, r)).filter(|h| ok(h))
     };
     site(true).or_else(|| site(false))
@@ -323,15 +213,7 @@ fn find_clear_helix_for(
 /// would plunge into solid (M11.3, the between-pass law): entered like a
 /// level - the helix onto it, else the ramp along the pass - from `from`,
 /// or refused by name. Never a plunge.
-pub(super) fn restart(
-    b: &PathBuilder,
-    l: &Lvl,
-    leg: Point2,
-    z: f64,
-    from: f64,
-    plane: f64,
-    m: &Motion,
-) -> Descent {
+pub(super) fn restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from: f64, plane: f64, m: &Motion) -> Descent {
     let e = l.pass.first().copied().unwrap_or(leg);
     if let Some(d) = super::entry_warn::outside_arc_restart(b, l, leg, e, z, plane, m) {
         return d;
@@ -341,20 +223,12 @@ pub(super) fn restart(
         && helix_is_clear(b.moves(), l, &h, z, m)
         && moves_clear(b, &h, l, z, plane, m)
     {
-        return Descent::Named(
-            Box::new(h),
-            format!("{NOT_CENTER_CUTTING} at a pass start inside a level - helix entry instead"),
-        );
+        return Descent::Named(Box::new(h), format!("{NOT_CENTER_CUTTING} at a pass start inside a level - helix entry instead"));
     }
     if let Some(r) = ramp_fallback(l, z, from, m)
         && moves_clear(b, &r, l, z, plane, m)
     {
-        return Descent::Named(
-            Box::new(r),
-            format!(
-                "{NOT_CENTER_CUTTING} at a pass start inside a level - ramp along the pass instead"
-            ),
-        );
+        return Descent::Named(Box::new(r), format!("{NOT_CENTER_CUTTING} at a pass start inside a level - ramp along the pass instead"));
     }
     Descent::Refused(format!(
         "{CENTER_CUT_REFUSAL} - {site} would be a plunge into solid at Z {z:.3}, and no helix or ramp fits without crossing prior cuts"
@@ -370,15 +244,7 @@ pub(super) fn restart(
 /// takes the helix, else is refused - never the plunge). Each stand-in is
 /// named with the site, the level and the reason; a plunge into material
 /// is never silent.
-pub(super) fn entry_restart(
-    b: &PathBuilder,
-    l: &Lvl,
-    leg: Point2,
-    z: f64,
-    from: f64,
-    plane: f64,
-    m: &Motion,
-) -> Descent {
+pub(super) fn entry_restart(b: &PathBuilder, l: &Lvl, leg: Point2, z: f64, from: f64, plane: f64, m: &Motion) -> Descent {
     let e = l.pass.first().copied().unwrap_or(leg);
     if let Some(d) = super::entry_warn::outside_arc_restart(b, l, leg, e, z, plane, m) {
         return d;
@@ -396,8 +262,7 @@ pub(super) fn entry_restart(
                 if apart(&d) {
                     return d;
                 }
-                return find_clear_helix_for(b, l, from, z, m, |h| apart(h) && clear(h))
-                    .unwrap_or(d);
+                return find_clear_helix_for(b, l, from, z, m, |h| apart(h) && clear(h)).unwrap_or(d);
             }
             if let Some(alt) = find_clear_helix_for(b, l, from, z, m, clear) {
                 return alt;
@@ -415,17 +280,11 @@ pub(super) fn entry_restart(
             Some(why) => why,
         },
     };
-    let site = format!(
-        "the pass start ({:.3}, {:.3}) at Z {z:.3} is in material and {why}",
-        e.x, e.y
-    );
+    let site = format!("the pass start ({:.3}, {:.3}) at Z {z:.3} is in material and {why}", e.x, e.y);
     // #3746: a start-side pass is entered from the air outside the stock
     // box where a lead reaches its start clear of the plan and the cuts.
     if let Some(a) = super::air_entry::restart(l, m).filter(|d| clear(d)) {
-        return Descent::Named(
-            Box::new(a),
-            format!("entry: {site} - entered from the air outside the stock box instead"),
-        );
+        return Descent::Named(Box::new(a), format!("entry: {site} - entered from the air outside the stock box instead"));
     }
     match ramp_fallback(l, z, from, m).filter(|r| clear(r)) {
         Some(r) => Descent::Named(Box::new(r), format!("entry: {site} - ramp along the pass instead")),
@@ -487,16 +346,11 @@ pub(super) fn substituted_dive_at(
     super::entry_warn::mark_dive(b, m, why);
     let (target, linked) = match at {
         Some(d) => {
-            b.note(format!(
-                "entry: {why} - axial dive on the floor instead at ({:.3}, {:.3})",
-                d.x, d.y
-            ));
+            b.note(format!("entry: {why} - axial dive on the floor instead at ({:.3}, {:.3})", d.x, d.y));
             (d, true)
         }
         None => {
-            b.note(format!(
-                "entry: {why} - the floor has no dive room either; dived at the pass start"
-            ));
+            b.note(format!("entry: {why} - the floor has no dive room either; dived at the pass start"));
             (e, false)
         }
     };

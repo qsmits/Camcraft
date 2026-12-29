@@ -78,12 +78,7 @@ impl Default for Sha256 {
 impl Sha256 {
     #[must_use]
     pub fn new() -> Self {
-        Sha256 {
-            h: H0,
-            buf: [0u8; 64],
-            fill: 0,
-            len: 0,
-        }
+        Sha256 { h: H0, buf: [0u8; 64], fill: 0, len: 0 }
     }
 
     /// Hash `data` after the bytes already given.
@@ -139,7 +134,7 @@ pub fn hex_digest(data: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Sha256, hex_digest};
+    use super::{hex_digest, Sha256};
 
     /// FIPS 180-4's examples, plus the padding edge of 55/56/64 bytes.
     #[test]

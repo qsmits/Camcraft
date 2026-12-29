@@ -20,20 +20,13 @@
 //! set-screw holder's body: those are enveloped, larger never smaller
 //! ([`TTS`], [`TTS_BODY_D`]).
 
-use super::{Clamp, ER16, ER20, HolderEntry, Taper};
+use super::{Clamp, HolderEntry, Taper, ER16, ER20};
 
 /// The TTS collar as an envelope: Ø1.5 in (38.1 mm, the diameter of a
 /// TTS blank holder's machinable end) by 0.5 in (12.7 mm) thick,
 /// over a Ø3/4 in shank; no standoff - its top face is the gauge line.
 /// Neither the collar's diameter nor its thickness is published.
-pub const TTS: Taper = Taper {
-    name: "TTS",
-    ring: "collar",
-    gauge_d: 19.05,
-    flange_d: 38.1,
-    standoff: 0.0,
-    flange_t: 12.7,
-};
+pub const TTS: Taper = Taper { name: "TTS", ring: "collar", gauge_d: 19.05, flange_d: 38.1, standoff: 0.0, flange_t: 12.7 };
 
 /// The set-screw holders' body, enveloped at Ø1.5 in (38.1 mm) like the
 /// collar: Tormach does not publish their body diameters. The clamp
@@ -63,18 +56,10 @@ const BORES: [(&str, f64); 7] = [
 pub(super) fn entries() -> Vec<HolderEntry> {
     let er = [(ER20, 52.0), (ER16, 49.0)]
         .into_iter()
-        .map(|(e, gauge_len)| HolderEntry {
-            taper: Some(TTS),
-            clamp: Clamp::Er(e),
-            gauge_len,
-            label: "",
-        });
+        .map(|(e, gauge_len)| HolderEntry { taper: Some(TTS), clamp: Clamp::Er(e), gauge_len, label: "" });
     let weldon = BORES.iter().map(|&(label, bore)| HolderEntry {
         taper: Some(TTS),
-        clamp: Clamp::Weldon {
-            bore,
-            body_d: TTS_BODY_D,
-        },
+        clamp: Clamp::Weldon { bore, body_d: TTS_BODY_D },
         gauge_len: SET_SCREW_GAUGE,
         label,
     });

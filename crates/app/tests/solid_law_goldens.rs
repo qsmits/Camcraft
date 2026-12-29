@@ -30,43 +30,25 @@ mod posted_gates;
 mod thread_support;
 
 use common::gen_to_cltext;
-use common::solid_part::{cap, circle, mill, plate, plate_cell, rect, region, walls};
 use posted_gates::thread::thread_verdicts;
-use posted_gates::{
-    narrowed_slot_verdict, plasma_findings, region_verdicts, sinker_gouge_cells, wire_findings,
-    wire_taper_findings, wire_taper_verdict, wire_verdict,
-};
+use posted_gates::{narrowed_slot_verdict, plasma_findings, region_verdicts, sinker_gouge_cells, wire_findings, wire_taper_findings, wire_taper_verdict, wire_verdict};
 use posted_gates::{wire_4axis_findings, wire_4axis_verdict};
+use common::solid_part::{cap, circle, mill, plate, plate_cell, rect, region, walls};
 
 use camcraft_app::cl::Toolpath;
 use camcraft_app::drilling::{CycleChoice, CycleParams, Hole, drill};
 use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::geometry::Triangle;
-use camcraft_app::machining2d::{
-    ContourParams, FaceParams, Lead, PocketParams, PocketStrategy, Side, contour, face, pocket,
-};
+use camcraft_app::machining2d::{ContourParams, FaceParams, Lead, PocketParams, PocketStrategy, Side, contour, face, pocket};
 use camcraft_app::tools::{Tool, ToolKind};
-use camcraft_app::verify::{
-    Cutter, HoleAxis, Mode, SolidLaw, ToolGeom, VerifyContext, Warning, solid_hits_walled, verify,
-};
+use camcraft_app::verify::{Cutter, HoleAxis, Mode, SolidLaw, ToolGeom, VerifyContext, Warning, solid_hits_walled, verify};
 
 fn golden(name: &str) -> String {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden")
-        .join(name);
-    std::fs::read_to_string(&p)
-        .expect("golden")
-        .replace("\r\n", "\n")
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name);
+    std::fs::read_to_string(&p).expect("golden").replace("\r\n", "\n")
 }
 
-fn cx<'a>(
-    region: &'a Region,
-    model: Option<&'a [Triangle]>,
-    tool: &'a ToolGeom,
-    mode: Mode,
-    top: f64,
-    clear: f64,
-) -> VerifyContext<'a> {
+fn cx<'a>(region: &'a Region, model: Option<&'a [Triangle]>, tool: &'a ToolGeom, mode: Mode, top: f64, clear: f64) -> VerifyContext<'a> {
     VerifyContext {
         region,
         stock: None,
@@ -87,15 +69,7 @@ fn cx<'a>(
 }
 
 /// The model kinds' verdict, as the operation layer reads it.
-fn section_law(
-    t: &Toolpath,
-    region: &Region,
-    part: &[Triangle],
-    tool: &ToolGeom,
-    mode: Mode,
-    top: f64,
-    clear: f64,
-) -> Vec<Warning> {
+fn section_law(t: &Toolpath, region: &Region, part: &[Triangle], tool: &ToolGeom, mode: Mode, top: f64, clear: f64) -> Vec<Warning> {
     verify(t, &cx(region, Some(part), tool, mode, top, clear))
 }
 
@@ -104,15 +78,8 @@ fn section_law(
 /// laws read the exact rims, untouched by the solid law and not judged
 /// here; #1205 measures each wall about its hole's own axis).
 fn contain_law(t: &Toolpath, part: &[Triangle], tool: &Tool, holes: &[Hole]) -> Vec<Warning> {
-    let law = SolidLaw {
-        step: 0.25,
-        allow: 0.01,
-        hole_walls: true,
-    };
-    let walls: Vec<HoleAxis> = holes
-        .iter()
-        .map(|h| HoleAxis::vertical(h.xy.x, h.xy.y))
-        .collect();
+    let law = SolidLaw { step: 0.25, allow: 0.01, hole_walls: true };
+    let walls: Vec<HoleAxis> = holes.iter().map(|h| HoleAxis::vertical(h.xy.x, h.xy.y)).collect();
     solid_hits_walled(t, part, &Cutter::of(tool), &law, &walls)
 }
 
@@ -136,8 +103,7 @@ fn contour_params(d: f64, lead: Lead, side: Side) -> ContourParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -150,13 +116,7 @@ fn contour_params(d: f64, lead: Lead, side: Side) -> ContourParams {
 fn disc_hole_plate() -> (Region, Vec<Triangle>) {
     let bore6 = circle((20.0, 10.0), 6.0, 128);
     let mut part = Vec::new();
-    plate(
-        &rect(0.0, 0.0, 40.0, 20.0),
-        Some((&bore6, -4.0)),
-        -4.0,
-        0.0,
-        &mut part,
-    );
+    plate(&rect(0.0, 0.0, 40.0, 20.0), Some((&bore6, -4.0)), -4.0, 0.0, &mut part);
     (region(&[rect(0.0, 0.0, 40.0, 20.0), bore6]), part)
 }
 
@@ -164,84 +124,34 @@ fn disc_hole_plate() -> (Region, Vec<Triangle>) {
 fn verdicts() -> Vec<(&'static str, Vec<Warning>)> {
     let mut out = Vec::new();
     let mut check = |name: &'static str, t: &Toolpath, w: Vec<Warning>| {
-        assert_eq!(
-            gen_to_cltext(t),
-            golden(name),
-            "{name}: the regenerated program is the golden"
-        );
+        assert_eq!(gen_to_cltext(t), golden(name), "{name}: the regenerated program is the golden");
         out.push((name, w));
     };
     // The plate with a round bore (contour_disc_hole, tangential lead),
     // 2 mm leads that stay clear of the R6 bore's r = 3 ring (#862).
     let (reg, part) = disc_hole_plate();
     let g = mill(6.0);
-    for (name, lead) in [
-        ("contour_disc_hole.cl", Lead::Arc { radius: 2.0 }),
-        (
-            "contour_tangential_lead.cl",
-            Lead::Tangential { radius: 2.0 },
-        ),
-    ] {
+    for (name, lead) in [("contour_disc_hole.cl", Lead::Arc { radius: 2.0 }), ("contour_tangential_lead.cl", Lead::Tangential { radius: 2.0 })] {
         let t = contour(&reg, &contour_params(6.0, lead, Side::Auto)).expect("contour");
-        check(
-            name,
-            &t,
-            section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0),
-        );
+        check(name, &t, section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0));
     }
     // The plate with a square hole, sharp and blended.
     let sq = rect(16.0, 6.0, 24.0, 14.0);
     let mut part = Vec::new();
-    plate(
-        &rect(0.0, 0.0, 40.0, 20.0),
-        Some((&sq, -4.0)),
-        -4.0,
-        0.0,
-        &mut part,
-    );
+    plate(&rect(0.0, 0.0, 40.0, 20.0), Some((&sq, -4.0)), -4.0, 0.0, &mut part);
     let reg = region(&[rect(0.0, 0.0, 40.0, 20.0), sq.clone()]);
-    for (name, blend) in [
-        ("contour_plate_with_hole.cl", false),
-        ("contour_plate_with_hole_blended.cl", true),
-    ] {
-        let t = contour(
-            &reg,
-            &ContourParams {
-                blend_turns: blend,
-                ..contour_params(6.0, Lead::Arc { radius: 3.0 }, Side::Auto)
-            },
-        )
-        .expect("contour");
-        check(
-            name,
-            &t,
-            section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0),
-        );
+    for (name, blend) in [("contour_plate_with_hole.cl", false), ("contour_plate_with_hole_blended.cl", true)] {
+        let t = contour(&reg, &ContourParams { blend_turns: blend, ..contour_params(6.0, Lead::Arc { radius: 3.0 }, Side::Auto) }).expect("contour");
+        check(name, &t, section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0));
     }
     // The R12 bore walked from the inside, arc entry.
     let bore12 = circle((20.0, 10.0), 12.0, 128);
     let mut part = Vec::new();
-    plate(
-        &rect(0.0, -10.0, 40.0, 30.0),
-        Some((&bore12, -4.0)),
-        -4.0,
-        0.0,
-        &mut part,
-    );
+    plate(&rect(0.0, -10.0, 40.0, 30.0), Some((&bore12, -4.0)), -4.0, 0.0, &mut part);
     let reg = region(std::slice::from_ref(&bore12));
-    let t = contour(
-        &reg,
-        &ContourParams {
-            entry: camcraft_app::machining3d::Entry3D::Arc,
-            ..contour_params(6.0, Lead::Arc { radius: 3.0 }, Side::Inside)
-        },
-    )
-    .expect("contour");
-    check(
-        "contour_bore_arc_entry.cl",
-        &t,
-        section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0),
-    );
+    let t = contour(&reg, &ContourParams { entry: camcraft_app::machining3d::Entry3D::Arc, ..contour_params(6.0, Lead::Arc { radius: 3.0 }, Side::Inside) })
+        .expect("contour");
+    check("contour_bore_arc_entry.cl", &t, section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0));
     // The faced 40 x 40 block, finished at Z -2.
     let sq40 = rect(0.0, 0.0, 40.0, 40.0);
     let mut part = Vec::new();
@@ -253,43 +163,12 @@ fn verdicts() -> Vec<(&'static str, Vec<Warning>)> {
         ("face_square_40x40_blended.cl", true, None, None),
         ("face_square_40x40_stepped.cl", false, Some(2.0), Some(1.5)),
     ] {
-        let p = FaceParams {
-            holes: Default::default(),
-            tool_diameter: 10.0,
-            edge_over: [0.0; 2],
-            stepover: 8.0,
-            clearance_z: 5.0,
-            cut_z: -2.0,
-            top_z: top,
-            stepdown: step,
-            feed: 500.0,
-            plunge_feed: 100.0,
-            climb: true,
-            blend_turns: blend,
-            blend_radius: None,
-            stock_top: None,
-        };
+        let p = FaceParams { holes: Default::default(), tool_diameter: 10.0, edge_over: [0.0; 2], stepover: 8.0, clearance_z: 5.0, cut_z: -2.0, top_z: top, stepdown: step, feed: 500.0, plunge_feed: 100.0, climb: true, blend_turns: blend, blend_radius: None, stock_top: None };
         let t = face(&reg, &p).expect("face");
-        check(
-            name,
-            &t,
-            section_law(
-                &t,
-                &reg,
-                &part,
-                &g10,
-                Mode::Boundary,
-                top.unwrap_or(-2.0),
-                5.0,
-            ),
-        );
+        check(name, &t, section_law(&t, &reg, &part, &g10, Mode::Boundary, top.unwrap_or(-2.0), 5.0));
     }
     // The 30 x 30 pocket to Z -4 around a 10 x 10 island standing to Z 0.
-    let (outer, pk, isl) = (
-        rect(-10.0, -10.0, 40.0, 40.0),
-        rect(0.0, 0.0, 30.0, 30.0),
-        rect(10.0, 10.0, 20.0, 20.0),
-    );
+    let (outer, pk, isl) = (rect(-10.0, -10.0, 40.0, 40.0), rect(0.0, 0.0, 30.0, 30.0), rect(10.0, 10.0, 20.0, 20.0));
     let mut part = Vec::new();
     walls(&outer, -10.0, 0.0, true, &mut part);
     cap(&outer, None, -10.0, false, &mut part);
@@ -301,21 +180,9 @@ fn verdicts() -> Vec<(&'static str, Vec<Warning>)> {
     let reg = region(&[pk.clone(), isl.clone()]);
     let g8 = mill(8.0);
     for (name, strategy, blend) in [
-        (
-            "pocket_zigzag_plate_with_island.cl",
-            PocketStrategy::Zigzag,
-            false,
-        ),
-        (
-            "pocket_zigzag_plate_with_island_blended.cl",
-            PocketStrategy::Zigzag,
-            true,
-        ),
-        (
-            "pocket_waterline_plate_with_island.cl",
-            PocketStrategy::Waterline,
-            false,
-        ),
+        ("pocket_zigzag_plate_with_island.cl", PocketStrategy::Zigzag, false),
+        ("pocket_zigzag_plate_with_island_blended.cl", PocketStrategy::Zigzag, true),
+        ("pocket_waterline_plate_with_island.cl", PocketStrategy::Waterline, false),
     ] {
         let p = PocketParams {
             blend_radius: None,
@@ -338,11 +205,7 @@ fn verdicts() -> Vec<(&'static str, Vec<Warning>)> {
             blend_turns: blend,
         };
         let t = pocket(&reg, &p).expect("pocket");
-        check(
-            name,
-            &t,
-            section_law(&t, &reg, &part, &g8, Mode::Area, 0.0, 5.0),
-        );
+        check(name, &t, section_law(&t, &reg, &part, &g8, Mode::Area, 0.0, 5.0));
     }
     // The drilling goldens: their plates, holes inscribed 32-gons.
     let tool = |kind: ToolKind, d: f64, tip: f64, pitch: f64| Tool {
@@ -380,67 +243,23 @@ fn verdicts() -> Vec<(&'static str, Vec<Warning>)> {
         manual_load: false,
         max_chip_load: None,
     };
-    let hole = |x: f64, y: f64, r: f64, floor: f64, through: bool| Hole {
-        xy: Point2::new(x, y),
-        radius: r,
-        entry_z: 0.0,
-        floor_z: floor,
-        through,
-        stepped: false,
-    };
+    let hole = |x: f64, y: f64, r: f64, floor: f64, through: bool| Hole { xy: Point2::new(x, y), radius: r, entry_z: 0.0, floor_z: floor, through, stepped: false };
     let cycle = |holes: &[Hole], tool: &Tool, clear: f64| {
-        drill(&CycleParams {
-            material_top: &[],
-            clearance_z: clear,
-            r_z: 0.0,
-            hop_z: None,
-            bottom_z: None,
-            cycle: CycleChoice::Auto,
-            peck: 0.0,
-            dwell: 0.0,
-            feed: 200.0,
-            plunge_feed: 60.0,
-            tool,
-            holes,
-            through_clear: camcraft_app::drilling::THROUGH_CLEAR,
-            break_through_from: camcraft_app::drilling::BreakThroughFrom::Tip,
-            deep: None,
-        })
-        .expect("drill")
+        drill(&CycleParams { material_top: &[], clearance_z: clear, r_z: 0.0, hop_z: None, bottom_z: None, cycle: CycleChoice::Auto, peck: 0.0, dwell: 0.0, feed: 200.0, plunge_feed: 60.0, tool, holes, through_clear: camcraft_app::drilling::THROUGH_CLEAR, break_through_from: camcraft_app::drilling::BreakThroughFrom::Tip, deep: None })
+            .expect("drill")
     };
     let dr6 = tool(ToolKind::Drill, 6.0, 118.0, 0.0);
     let (ha, hb) = (circle((10.0, 10.0), 3.0, 32), circle((30.0, 10.0), 3.0, 32));
     let mut part = Vec::new();
     walls(&rect(0.0, 0.0, 40.0, 20.0), -4.0, 0.0, true, &mut part);
-    plate_cell(
-        &rect(0.0, 0.0, 20.0, 20.0),
-        Some((&ha, -4.0)),
-        -4.0,
-        0.0,
-        &mut part,
-    );
-    plate_cell(
-        &rect(20.0, 0.0, 40.0, 20.0),
-        Some((&hb, -3.0)),
-        -4.0,
-        0.0,
-        &mut part,
-    );
-    let holes = [
-        hole(10.0, 10.0, 3.0, -4.0, true),
-        hole(30.0, 10.0, 3.0, -3.0, false),
-    ];
+    plate_cell(&rect(0.0, 0.0, 20.0, 20.0), Some((&ha, -4.0)), -4.0, 0.0, &mut part);
+    plate_cell(&rect(20.0, 0.0, 40.0, 20.0), Some((&hb, -3.0)), -4.0, 0.0, &mut part);
+    let holes = [hole(10.0, 10.0, 3.0, -4.0, true), hole(30.0, 10.0, 3.0, -3.0, false)];
     let t = cycle(&holes, &dr6, 5.0);
     check("drill_plate.cl", &t, contain_law(&t, &part, &dr6, &holes));
     let hp = circle((20.0, 10.0), 3.0, 32);
     let mut part = Vec::new();
-    plate(
-        &rect(0.0, 0.0, 40.0, 20.0),
-        Some((&hp, -23.0)),
-        -23.0,
-        0.0,
-        &mut part,
-    );
+    plate(&rect(0.0, 0.0, 40.0, 20.0), Some((&hp, -23.0)), -23.0, 0.0, &mut part);
     let holes = [hole(20.0, 10.0, 3.0, -23.0, true)];
     let t = cycle(&holes, &dr6, 6.0);
     check("drill_peck.cl", &t, contain_law(&t, &part, &dr6, &holes));
@@ -449,13 +268,7 @@ fn verdicts() -> Vec<(&'static str, Vec<Warning>)> {
     let tap = tool(ToolKind::Tap, 10.0, 0.0, 1.5);
     let ht = circle((15.0, 15.0), 5.0, 32);
     let mut part = Vec::new();
-    plate(
-        &rect(0.0, 0.0, 30.0, 30.0),
-        Some((&ht, -12.0)),
-        -20.0,
-        0.0,
-        &mut part,
-    );
+    plate(&rect(0.0, 0.0, 30.0, 30.0), Some((&ht, -12.0)), -20.0, 0.0, &mut part);
     let holes = [hole(15.0, 15.0, 2.5, -12.0, false)];
     let t = cycle(&holes, &tap, 5.0);
     check("tap_plate.cl", &t, contain_law(&t, &part, &tap, &holes));
@@ -493,47 +306,16 @@ fn a_lead_on_the_rings_own_circle_is_shrunk_or_refused() {
     // cross, 23 moves apart, and each still refuses.
     let (reg, part) = disc_hole_plate();
     let g = mill(6.0);
-    let crossing = |pairs: &[[usize; 2]]| {
-        pairs
-            .iter()
-            .map(|&moves| Warning::Crossing { moves })
-            .collect::<Vec<_>>()
-    };
+    let crossing = |pairs: &[[usize; 2]]| pairs.iter().map(|&moves| Warning::Crossing { moves }).collect::<Vec<_>>();
     let arc = Lead::Arc { radius: 3.0 };
     let t = contour(&reg, &contour_params(6.0, arc, Side::Auto)).expect("contour");
-    assert_eq!(
-        section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0),
-        Vec::new(),
-        "{arc:?}"
-    );
-    let shrunk = |end: &str| {
-        t.notes.iter().any(|n| {
-            n.starts_with(&format!("lead: the 3.000 mm arc lead-{end} "))
-                && n.ends_with("shrunk to 1.500 mm")
-        })
-    };
-    assert!(
-        shrunk("in") && shrunk("out"),
-        "the shrink is named: {:?}",
-        t.notes
-    );
+    assert_eq!(section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0), Vec::new(), "{arc:?}");
+    let shrunk = |end: &str| t.notes.iter().any(|n| n.starts_with(&format!("lead: the 3.000 mm arc lead-{end} ")) && n.ends_with("shrunk to 1.500 mm"));
+    assert!(shrunk("in") && shrunk("out"), "the shrink is named: {:?}", t.notes);
     let tangential = Lead::Tangential { radius: 3.0 };
-    let want = crossing(&[
-        [17, 19],
-        [17, 20],
-        [18, 21],
-        [19, 21],
-        [40, 42],
-        [40, 43],
-        [41, 44],
-        [42, 44],
-    ]);
+    let want = crossing(&[[17, 19], [17, 20], [18, 21], [19, 21], [40, 42], [40, 43], [41, 44], [42, 44]]);
     let t = contour(&reg, &contour_params(6.0, tangential, Side::Auto)).expect("contour");
-    assert_eq!(
-        section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0),
-        want,
-        "{tangential:?}"
-    );
+    assert_eq!(section_law(&t, &reg, &part, &g, Mode::Boundary, 0.0, 5.0), want, "{tangential:?}");
 }
 
 /// The first line a posted golden of a gate-refused program must carry
@@ -548,31 +330,21 @@ fn posted_golden_verdict(first: &str, stem: &str, judged: &[&str]) -> Result<(),
     let is_judged = judged.contains(&stem);
     let marked = first.contains(common::SYNTHETIC_MARKER);
     match (marked, is_judged) {
-        (true, true) => Err(format!(
-            "{stem}: carries the synthetic marker but a gate judges its op program"
-        )),
+        (true, true) => Err(format!("{stem}: carries the synthetic marker but a gate judges its op program")),
         (true, false) | (false, true) => Ok(()),
-        (false, false) => Err(format!(
-            "{stem}: posted, but no gate judges its program and it is not marked synthetic"
-        )),
+        (false, false) => Err(format!("{stem}: posted, but no gate judges its program and it is not marked synthetic")),
     }
 }
 
 #[test]
 fn the_synthetic_marker_is_accepted_only_for_a_fixture_with_no_op_program() {
     let marked = format!("({})", common::SYNTHETIC_MARKER);
-    assert_eq!(
-        posted_golden_verdict(&marked, "arc_planes", &["drill_plate"]),
-        Ok(())
-    );
+    assert_eq!(posted_golden_verdict(&marked, "arc_planes", &["drill_plate"]), Ok(()));
     // A marker on a golden an op program makes would hide it from the gate.
     assert!(posted_golden_verdict(&marked, "drill_plate", &["drill_plate"]).is_err());
     // An unmarked, unjudged golden fails.
     assert!(posted_golden_verdict("%", "mystery", &["drill_plate"]).is_err());
-    assert_eq!(
-        posted_golden_verdict("%", "drill_plate", &["drill_plate"]),
-        Ok(())
-    );
+    assert_eq!(posted_golden_verdict("%", "drill_plate", &["drill_plate"]), Ok(()));
 }
 
 #[test]
@@ -585,50 +357,22 @@ fn the_slot_trace_and_plasma_goldens_pass_their_gates() {
     for (name, w) in got {
         assert_eq!(w, Vec::new(), "{name}");
     }
-    assert_eq!(
-        plasma_findings(),
-        Vec::new(),
-        "plasma_plate_with_holes.cl: the plasma laws find nothing"
-    );
+    assert_eq!(plasma_findings(), Vec::new(), "plasma_plate_with_holes.cl: the plasma laws find nothing");
     // #534: the wire punch through the wire laws - clean, and judged,
     // not skipped: the piece its closed cut frees is the part.
     let wire = wire_verdict();
-    assert_eq!(
-        wire.findings,
-        Vec::new(),
-        "wire_contour_punch.cl: the wire laws find nothing"
-    );
-    assert!(
-        wire.slugs.iter().any(|s| s.product_area > 0.0),
-        "the punch frees the part: {:?}",
-        wire.slugs
-    );
+    assert_eq!(wire.findings, Vec::new(), "wire_contour_punch.cl: the wire laws find nothing");
+    assert!(wire.slugs.iter().any(|s| s.product_area > 0.0), "the punch frees the part: {:?}", wire.slugs);
     // #536: the tapered punch through the same laws, its poses read as
     // the wire's lean at every judged height - clean, and it frees the part.
     let taper = wire_taper_verdict();
-    assert_eq!(
-        taper.findings,
-        Vec::new(),
-        "wire_taper_punch.cl: the wire laws find nothing"
-    );
-    assert!(
-        taper.slugs.iter().any(|s| s.product_area > 0.0),
-        "the tapered punch frees the part: {:?}",
-        taper.slugs
-    );
+    assert_eq!(taper.findings, Vec::new(), "wire_taper_punch.cl: the wire laws find nothing");
+    assert!(taper.slugs.iter().any(|s| s.product_area > 0.0), "the tapered punch frees the part: {:?}", taper.slugs);
     // #537: the 4-axis punch, its rulings read as the lean against the
     // loft's own section at every judged height - clean, and it frees the part.
     let four = wire_4axis_verdict();
-    assert_eq!(
-        four.findings,
-        Vec::new(),
-        "wire_4axis_punch.cl: the wire laws find nothing"
-    );
-    assert!(
-        four.slugs.iter().any(|s| s.product_area > 0.0),
-        "the 4-axis punch frees the part: {:?}",
-        four.slugs
-    );
+    assert_eq!(four.findings, Vec::new(), "wire_4axis_punch.cl: the wire laws find nothing");
+    assert!(four.slugs.iter().any(|s| s.product_area > 0.0), "the 4-axis punch frees the part: {:?}", four.slugs);
 }
 
 #[test]
@@ -649,10 +393,7 @@ fn the_slot_gate_bites() {
     // The harness is not vacuous: the wide-channel slot's program judged
     // against a stadium 2 mm narrower than the one it was cut for gouges.
     let got = narrowed_slot_verdict();
-    assert!(
-        got.iter().any(|w| matches!(w, Warning::Gouge { .. })),
-        "{got:?}"
-    );
+    assert!(got.iter().any(|w| matches!(w, Warning::Gouge { .. })), "{got:?}");
 }
 
 #[test]
@@ -666,84 +407,39 @@ fn every_posted_golden_is_a_program_the_gate_passes() {
     // the region laws' (slot, trochoid, trace) and the plasma laws'
     // refusals (its warnings ride the verdict line, never block).
     let blocking = |w: Vec<Warning>| w.iter().map(|w| format!("{w:?}")).collect::<Vec<_>>();
-    let mut judged: Vec<(&str, Vec<String>)> = verdicts()
-        .into_iter()
-        .chain(region_verdicts())
-        .map(|(n, w)| (n, blocking(w)))
-        .collect();
-    let plasma = plasma_findings()
-        .iter()
-        .filter(|f| f.refuses())
-        .map(|f| f.describe())
-        .collect();
+    let mut judged: Vec<(&str, Vec<String>)> = verdicts().into_iter().chain(region_verdicts()).map(|(n, w)| (n, blocking(w))).collect();
+    let plasma = plasma_findings().iter().filter(|f| f.refuses()).map(|f| f.describe()).collect();
     judged.push(("plasma_plate_with_holes.cl", plasma));
     judged.extend(thread_verdicts());
-    judged.push((
-        "wire_contour_punch.cl",
-        wire_findings().iter().map(|f| f.describe()).collect(),
-    ));
+    judged.push(("wire_contour_punch.cl", wire_findings().iter().map(|f| f.describe()).collect()));
     // The sinker burn through the program verdict its post's gate runs
     // (the electrode's box atom): any gouge cell blocks.
     let cells = sinker_gouge_cells();
-    judged.push((
-        "sinker_burn_cavity.cl",
-        if cells == 0 {
-            vec![]
-        } else {
-            vec![format!("program verdict: {cells} gouge cell(s)")]
-        },
-    ));
-    judged.push((
-        "wire_taper_punch.cl",
-        wire_taper_findings().iter().map(|f| f.describe()).collect(),
-    ));
-    judged.push((
-        "wire_4axis_punch.cl",
-        wire_4axis_findings().iter().map(|f| f.describe()).collect(),
-    ));
+    judged.push(("sinker_burn_cavity.cl", if cells == 0 { vec![] } else { vec![format!("program verdict: {cells} gouge cell(s)")] }));
+    judged.push(("wire_taper_punch.cl", wire_taper_findings().iter().map(|f| f.describe()).collect()));
+    judged.push(("wire_4axis_punch.cl", wire_4axis_findings().iter().map(|f| f.describe()).collect()));
     let mut dirs = vec![root.join("nc")];
     let mut posted = 0;
     while let Some(dir) = dirs.pop() {
-        for e in std::fs::read_dir(&dir)
-            .expect("nc dir")
-            .map(|e| e.expect("entry").path())
-        {
+        for e in std::fs::read_dir(&dir).expect("nc dir").map(|e| e.expect("entry").path()) {
             if e.is_dir() {
                 dirs.push(e);
                 continue;
             }
-            let Some(stem) = e
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .filter(|_| e.extension().is_some_and(|x| x == "nc"))
-            else {
-                continue;
-            };
+            let Some(stem) = e.file_stem().and_then(|s| s.to_str()).filter(|_| e.extension().is_some_and(|x| x == "nc")) else { continue };
             if !root.join(format!("{stem}.cl")).is_file() {
                 continue; // posted from a document or its own stream, not a .cl golden
             }
             posted += 1;
-            let first = std::fs::read_to_string(&e)
-                .expect("nc")
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .to_owned();
+            let first = std::fs::read_to_string(&e).expect("nc").lines().next().unwrap_or_default().to_owned();
             if first.contains(REFUSED_HEADER) {
                 continue;
             }
             let cl = format!("{stem}.cl");
             if let Some((_, w)) = judged.iter().find(|(n, _)| *n == cl) {
-                assert!(
-                    w.is_empty(),
-                    "{}: posted, but the gate refuses its program: {w:?}",
-                    e.display()
-                );
+                assert!(w.is_empty(), "{}: posted, but the gate refuses its program: {w:?}", e.display());
             }
-            let names: Vec<&str> = judged
-                .iter()
-                .filter_map(|(n, _)| n.strip_suffix(".cl"))
-                .collect();
+            let names: Vec<&str> = judged.iter().filter_map(|(n, _)| n.strip_suffix(".cl")).collect();
             if let Err(m) = posted_golden_verdict(&first, stem, &names) {
                 panic!("{}: {m}", e.display());
             }
@@ -751,3 +447,4 @@ fn every_posted_golden_is_a_program_the_gate_passes() {
     }
     assert!(posted > 50, "the guard saw only {posted} posted goldens");
 }
+

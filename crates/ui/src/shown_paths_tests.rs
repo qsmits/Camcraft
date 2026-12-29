@@ -1,10 +1,10 @@
 //! Gate map: ui::path_overlay and ui::setup_display.
 //! Provenance: CamCraft's path visibility and program-order rules.
 
-use super::{Entity, State, shown_paths};
+use std::sync::Arc;
 use camcraft_app::commands::{ActivateSetup, CreateSetup, SelectEntity};
 use camcraft_app::model;
-use std::sync::Arc;
+use super::{Entity, State, shown_paths};
 
 const OP: &str = "Contour1";
 
@@ -24,11 +24,7 @@ fn shown(state: &State, expected: &[Entity]) {
         assert!(Arc::ptr_eq(&paths, &shown_paths(state)));
         paths
     });
-    let count: u32 = costs
-        .iter()
-        .filter(|c| c.name == "view/paths.build")
-        .map(|c| c.count)
-        .sum();
+    let count: u32 = costs.iter().filter(|c| c.name == "view/paths.build").map(|c| c.count).sum();
     assert_eq!(count, 1);
     assert_eq!(paths.as_slice(), expected);
     assert!(Arc::ptr_eq(&paths, &shown_paths(state)));
@@ -70,23 +66,15 @@ fn the_setup_eye_and_active_setup_both_change_which_paths_draw() {
     let (mut state, e) = document();
     let w = &state.world;
     for name in ["Setup1", "Setup2"] {
-        state
-            .history
-            .execute(w, CreateSetup::new(w, Some(name), None).expect("setup"));
+        state.history.execute(w, CreateSetup::new(w, Some(name), None).expect("setup"));
     }
-    state.history.execute(
-        w,
-        ActivateSetup::new(w, Some("Setup2")).expect("other setup"),
-    );
+    state.history.execute(w, ActivateSetup::new(w, Some("Setup2")).expect("other setup"));
     shown(&state, &[]);
     state.shown_setups.push("Setup1".into());
     shown(&state, &[e]);
     state.shown_setups.clear();
     shown(&state, &[]);
-    state.history.execute(
-        w,
-        ActivateSetup::new(w, Some("Setup1")).expect("home setup"),
-    );
+    state.history.execute(w, ActivateSetup::new(w, Some("Setup1")).expect("home setup"));
     shown(&state, &[e]);
 }
 
@@ -126,11 +114,7 @@ fn check_gate(state: &State, has_paths: bool, builds: u32) {
         assert_eq!(state.has_toolpaths(), has_paths);
         assert_eq!(state.has_toolpaths(), has_paths);
     });
-    let count: u32 = costs
-        .iter()
-        .filter(|c| c.name == "view/has_paths.build")
-        .map(|c| c.count)
-        .sum();
+    let count: u32 = costs.iter().filter(|c| c.name == "view/has_paths.build").map(|c| c.count).sum();
     assert_eq!(count, builds);
 }
 

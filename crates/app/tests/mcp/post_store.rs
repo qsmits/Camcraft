@@ -32,11 +32,7 @@ const BROKEN: &str = "description = \"x\";\nfunction onOpen() {\n  writeln(\"%\"
 /// Every file name in `dir`.
 fn files(dir: &std::path::Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
-        .map(|it| {
-            it.filter_map(Result::ok)
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
-        })
+        .map(|it| it.filter_map(Result::ok).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default();
     names.sort();
     names
@@ -48,18 +44,12 @@ fn a_saved_user_post_loads_through_select_post_and_set_setup_post_and_a_broken_o
     c.ok("add_setup", json!({}));
     let dir = tempfile::tempdir().expect("temp dir");
 
-    let (good, replaced) =
-        post_store::save(dir.path(), "mine", GOOD, false).expect("a script that runs is saved");
+    let (good, replaced) = post_store::save(dir.path(), "mine", GOOD, false).expect("a script that runs is saved");
     assert!(!replaced);
     assert_eq!(good, dir.path().join("mine.cps"));
-    let why = post_store::save(dir.path(), "broken.cps", BROKEN, false)
-        .expect_err("a broken script is not saved");
+    let why = post_store::save(dir.path(), "broken.cps", BROKEN, false).expect_err("a broken script is not saved");
     assert!(why.contains("does not run"), "{why}");
-    assert_eq!(
-        files(dir.path()),
-        vec!["mine.cps".to_owned()],
-        "the broken script left no file"
-    );
+    assert_eq!(files(dir.path()), vec!["mine.cps".to_owned()], "the broken script left no file");
 
     let got = c.ok("select_post", json!({ "post": good }));
     assert_eq!(got["post"], json!(good.display().to_string()), "{got}");
@@ -76,11 +66,7 @@ fn a_saved_user_post_loads_through_select_post_and_set_setup_post_and_a_broken_o
     let why = c.refused("set_setup_post", json!({ "post": broken }));
     assert!(why.contains("does not run"), "{why}");
     let list = c.ok("list_posts", json!({}));
-    assert_eq!(
-        list["selected"],
-        json!(good.display().to_string()),
-        "the document keeps the good post: {list}"
-    );
+    assert_eq!(list["selected"], json!(good.display().to_string()), "the document keeps the good post: {list}");
 }
 
 #[test]
@@ -89,29 +75,15 @@ fn preview_post_gives_the_line_and_column_of_an_error_and_counts_warnings_withou
     let dir = tempfile::tempdir().expect("temp dir");
     c.server.set_user_posts_dir(dir.path().to_path_buf());
 
-    let got = c.ok(
-        "preview_post",
-        json!({ "source": BROKEN, "sample": "Facing" }),
-    );
+    let got = c.ok("preview_post", json!({ "source": BROKEN, "sample": "Facing" }));
     assert_eq!(got["ok"], json!(false), "{got}");
     let err = &got["errors"][0];
     assert_eq!(err["line"], json!(3), "the error is on line 3: {err}");
-    assert!(
-        err["column"].as_u64().is_some_and(|c| c >= 1),
-        "a 1-based column: {err}"
-    );
+    assert!(err["column"].as_u64().is_some_and(|c| c >= 1), "a 1-based column: {err}");
 
-    let got = c.ok(
-        "preview_post",
-        json!({ "source": GOOD, "sample": "Contour" }),
-    );
+    let got = c.ok("preview_post", json!({ "source": GOOD, "sample": "Contour" }));
     assert_eq!(got["ok"], json!(true), "{got}");
-    assert!(
-        got["program"]
-            .as_str()
-            .is_some_and(|p| p.starts_with("(MINE)")),
-        "{got}"
-    );
+    assert!(got["program"].as_str().is_some_and(|p| p.starts_with("(MINE)")), "{got}");
     let warnings = got["warnings"].as_array().map(Vec::len).unwrap_or(0);
     assert!(warnings >= 2, "both messages are warnings: {got}");
     assert_eq!(got["warning_count"], json!(warnings), "{got}");
@@ -122,44 +94,20 @@ fn preview_post_gives_the_line_and_column_of_an_error_and_counts_warnings_withou
 #[test]
 fn the_preview_service_runs_for_an_app_caller_without_the_mcp_tool() {
     let world = &new_world();
-    let contour = SAMPLES
-        .iter()
-        .find(|s| s.name == "Contour")
-        .expect("the Contour sample");
-    let req = PreviewRequest {
-        cps: GOOD,
-        sample: Some(contour),
-        ..PreviewRequest::default()
-    };
+    let contour = SAMPLES.iter().find(|s| s.name == "Contour").expect("the Contour sample");
+    let req = PreviewRequest { cps: GOOD, sample: Some(contour), ..PreviewRequest::default() };
     let got = post_preview::preview(world, req).expect("a sample preview runs");
     assert!(got.ok(), "{got:?}");
-    assert!(
-        got.program
-            .as_deref()
-            .is_some_and(|p| p.lines().filter(|l| *l == "G1").count() > 4),
-        "{got:?}"
-    );
-    assert!(
-        got.warnings.iter().any(|w| w == "one") && got.warnings.iter().any(|w| w == "two"),
-        "{got:?}"
-    );
+    assert!(got.program.as_deref().is_some_and(|p| p.lines().filter(|l| *l == "G1").count() > 4), "{got:?}");
+    assert!(got.warnings.iter().any(|w| w == "one") && got.warnings.iter().any(|w| w == "two"), "{got:?}");
 
-    let req = PreviewRequest {
-        cps: BROKEN,
-        sample: Some(contour),
-        ..PreviewRequest::default()
-    };
-    let got =
-        post_preview::preview(world, req).expect("a broken script is an answer, not a refusal");
+    let req = PreviewRequest { cps: BROKEN, sample: Some(contour), ..PreviewRequest::default() };
+    let got = post_preview::preview(world, req).expect("a broken script is an answer, not a refusal");
     assert!(!got.ok() && got.program.is_none(), "{got:?}");
     assert_eq!(got.errors.first().and_then(|e| e.line), Some(3), "{got:?}");
 
     // A document preview takes the machine of its mount, never a named one.
-    let req = PreviewRequest {
-        cps: GOOD,
-        machine: Some(Value::Null),
-        ..PreviewRequest::default()
-    };
+    let req = PreviewRequest { cps: GOOD, machine: Some(Value::Null), ..PreviewRequest::default() };
     let why = post_preview::preview(world, req).expect_err("a document preview refuses a machine");
     assert!(why.contains("sample only"), "{why}");
 }

@@ -2,7 +2,9 @@
 //! Provenance: verifies 3-axis dialect conventions and G18/G19 R-radius arcs against RS-274/NGC and CamCraft post formats.
 
 use camcraft_cl::cl::{ArcPlane, CycleKind, MoveKind};
-use camcraft_gcode::{Dialect, DwellUnit, ParseOptions, PathControlMode, parse, parse_with};
+use camcraft_gcode::{
+    parse, parse_with, Dialect, DwellUnit, ParseOptions, PathControlMode,
+};
 use camcraft_geometry::geo2d::Point2;
 
 #[test]
@@ -79,14 +81,8 @@ M30";
     let cyc = p_tormach.sections[0].toolpath.cycles[0];
     assert_eq!(cyc.kind, CycleKind::Ream);
     let first = cyc.first_move;
-    assert_eq!(
-        p_tormach.sections[0].toolpath.moves[first].kind,
-        MoveKind::Plunge
-    );
-    assert_eq!(
-        p_tormach.sections[0].toolpath.moves[first + 1].kind,
-        MoveKind::Feed
-    );
+    assert_eq!(p_tormach.sections[0].toolpath.moves[first].kind, MoveKind::Plunge);
+    assert_eq!(p_tormach.sections[0].toolpath.moves[first + 1].kind, MoveKind::Feed);
     assert!(!p_tormach.final_modal.coolant.through_spindle);
 
     let fanuc_opts = ParseOptions {

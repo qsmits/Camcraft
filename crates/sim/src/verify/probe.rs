@@ -17,8 +17,8 @@ pub(super) use probe_frame::Frame;
 mod probe_atom;
 #[path = "probe_outline.rs"]
 mod probe_outline;
-use crate::tools::{Tool, ToolGeom, ToolKind};
 pub use probe_outline::Outline;
+use crate::tools::{Tool, ToolGeom, ToolKind};
 
 /// The tool assembly: the cutting atom (radius, corner, point cone)
 /// over `flute_len`, then the shank and holder bands - the same stack
@@ -88,11 +88,7 @@ impl Cutter {
     #[must_use]
     /// Its drawn neck (#852) rides the same way ([`NeckBands::of`]).
     pub fn with_body(self, g: &ToolGeom, stack: &HolderStack) -> Self {
-        Self {
-            body: BodyBands::of(g, stack),
-            neck: NeckBands::of(g, stack),
-            ..self
-        }
+        Self { body: BodyBands::of(g, stack), neck: NeckBands::of(g, stack), ..self }
     }
 
     /// The shank as `(bottom above the tip, radius, length)` bands,
@@ -112,11 +108,7 @@ impl Cutter {
     pub fn holder_bands(&self) -> Vec<(f64, f64, f64)> {
         match &self.body {
             Some(b) => b.bands().iter().map(|h| (h.above, h.r, h.len)).collect(),
-            None => vec![(
-                self.flute_len + self.shank_len,
-                self.holder_radius,
-                self.holder_len,
-            )],
+            None => vec![(self.flute_len + self.shank_len, self.holder_radius, self.holder_len)],
         }
     }
 
@@ -130,9 +122,7 @@ impl Cutter {
             // #3370 review: a flat or ball taper's tip is its outline; with
             // none (a refused meridian, or one `judged` drops) the flat
             // cylinder stands in, never a sharp cone inside the real tip.
-            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill
-                if !t.is_flat_drill() && t.tip_form.is_sharp() =>
-            {
+            ToolKind::Drill | ToolKind::Taper | ToolKind::SpotDrill if !t.is_flat_drill() && t.tip_form.is_sharp() => {
                 c.tip_angle = t.tip_angle;
             }
             _ => {}
@@ -155,45 +145,20 @@ impl Cutter {
     pub fn judged(g: &ToolGeom, real: Option<Self>) -> Self {
         let flat = Self::flat(g);
         match real {
-            Some(c)
-                if Self {
-                    corner_r: 0.0,
-                    tip_angle: 0.0,
-                    body: None,
-                    neck: None,
-                    undercut: None,
-                    outline: None,
-                    pilot: None,
-                    ..c
-                } == flat =>
-            {
+            Some(c) if Self { corner_r: 0.0, tip_angle: 0.0, body: None, neck: None, undercut: None, outline: None, pilot: None, ..c } == flat => {
                 // #1444: a head rides only while it is this geometry's.
                 let fits = |u: &Undercut| {
-                    (u.r - g.radius).abs() <= 1e-9
-                        && (u.height - g.flute_len).abs() <= 1e-9
-                        && (u.neck_r - g.shank_radius).abs() <= 1e-9
+                    (u.r - g.radius).abs() <= 1e-9 && (u.height - g.flute_len).abs() <= 1e-9 && (u.neck_r - g.shank_radius).abs() <= 1e-9
                 };
-                let c = Self {
-                    undercut: c.undercut.filter(fits),
-                    outline: c.outline.filter(|o| o.fits(g.radius, g.flute_len)),
-                    ..c
-                };
+                let c = Self { undercut: c.undercut.filter(fits), outline: c.outline.filter(|o| o.fits(g.radius, g.flute_len)), ..c };
                 let fits = c.body.is_some_and(|b| {
                     let top = g.flute_len + g.shank_len + g.holder_len;
-                    let stack = HolderStack {
-                        bands: b.bands().to_vec(),
-                        top,
-                        neck: Vec::new(),
-                    };
+                    let stack = HolderStack { bands: b.bands().to_vec(), top, neck: Vec::new() };
                     BodyBands::of(g, &stack).is_some()
                 });
                 // #852: a neck rides only while it still fits `g`.
                 let neck = c.neck.filter(|n| n.fits(g));
-                Self {
-                    body: if fits { c.body } else { None },
-                    neck,
-                    ..c
-                }
+                Self { body: if fits { c.body } else { None }, neck, ..c }
             }
             _ => flat,
         }
@@ -243,12 +208,7 @@ impl Cutter {
     /// which can only over-report).
     pub(super) fn read_pilot(&self) -> Option<(f64, f64)> {
         self.pilot.filter(|&(pr, len)| {
-            pr.is_finite()
-                && pr > 0.0
-                && pr < self.radius
-                && len.is_finite()
-                && len > 0.0
-                && len < self.flute_len
+            pr.is_finite() && pr > 0.0 && pr < self.radius && len.is_finite() && len > 0.0 && len < self.flute_len
         })
     }
 
@@ -266,9 +226,7 @@ impl Cutter {
         if self.outline.is_some() {
             return probe_outline::rise_to(&self.atoms(), rho).unwrap_or(0.0);
         }
-        let Some(a) = self.atoms().into_iter().next() else {
-            return 0.0;
-        };
+        let Some(a) = self.atoms().into_iter().next() else { return 0.0 };
         if let Some((pr, _)) = self.read_pilot() {
             return if rho <= pr { 0.0 } else { a.z1 };
         }
@@ -276,47 +234,19 @@ impl Cutter {
             Prof::Flat(_) => 0.0,
             Prof::Bull { flat, cr } => {
                 let e = rho - flat;
-                if e <= 0.0 {
-                    0.0
-                } else if e >= cr {
-                    a.z1
-                } else {
-                    cr - (cr * cr - e * e).max(0.0).sqrt()
-                }
+                if e <= 0.0 { 0.0 } else if e >= cr { a.z1 } else { cr - (cr * cr - e * e).max(0.0).sqrt() }
             }
             Prof::Cone { k, .. } => rho / k,
             // A dovetail's bottom is flat; a ball rises as a sphere.
             Prof::Dove { .. } => 0.0,
             Prof::Zone { rc, sc, rad } => {
                 let e = rho - rc;
-                if e <= 0.0 {
-                    0.0
-                } else if e >= rad {
-                    sc
-                } else {
-                    sc - (rad * rad - e * e).max(0.0).sqrt()
-                }
+                if e <= 0.0 { 0.0 } else if e >= rad { sc } else { sc - (rad * rad - e * e).max(0.0).sqrt() }
             }
-            Prof::Ball(r) => {
-                if rho >= r {
-                    r
-                } else {
-                    r - (r * r - rho * rho).max(0.0).sqrt()
-                }
-            }
-            Prof::Frus { r0, k } => {
-                if k > 0.0 {
-                    (rho - r0) / k
-                } else {
-                    0.0
-                }
-            }
+            Prof::Ball(r) => if rho >= r { r } else { r - (r * r - rho * rho).max(0.0).sqrt() },
+            Prof::Frus { r0, k } => if k > 0.0 { (rho - r0) / k } else { 0.0 },
         };
-        if s.is_finite() {
-            s.clamp(0.0, a.z1.max(0.0))
-        } else {
-            0.0
-        }
+        if s.is_finite() { s.clamp(0.0, a.z1.max(0.0)) } else { 0.0 }
     }
 
     /// The atoms bottom-up, heights above the tip. Empty when the
@@ -324,22 +254,14 @@ impl Cutter {
     pub(super) fn atoms(&self) -> Vec<Atom> {
         let ok = |v: f64| v.is_finite() && v >= 0.0;
         let r = self.radius;
-        if !(r.is_finite() && r > 0.0)
-            || ![self.flute_len, self.shank_len, self.holder_len]
-                .into_iter()
-                .all(ok)
-        {
+        if !(r.is_finite() && r > 0.0) || ![self.flute_len, self.shank_len, self.holder_len].into_iter().all(ok) {
             return Vec::new();
         }
         let fl = self.flute_len;
         let mut v = Vec::with_capacity(4);
         let mut z: f64 = 0.0;
         let tan_half = (self.tip_angle.to_radians() * 0.5).tan();
-        let cr = if self.corner_r.is_finite() {
-            self.corner_r.clamp(0.0, r)
-        } else {
-            0.0
-        };
+        let cr = if self.corner_r.is_finite() { self.corner_r.clamp(0.0, r) } else { 0.0 };
         // #1444: an undercut head is its own atom. The disc is the
         // square flute atom below; the frustum and the ball replace it
         // (the ball whole, over the neck's start: the atoms are a
@@ -348,13 +270,7 @@ impl Cutter {
         let head = self.undercut.and_then(|u| match u.head {
             Head::Disc { .. } => None,
             Head::Dove { cot, corner_r } => Some(dove_atoms(r, fl, cot, corner_r)),
-            Head::Ball => Some(vec![Atom {
-                z0: 0.0,
-                z1: 2.0 * r,
-                prof: Prof::Ball(r),
-                cap: false,
-                seat: false,
-            }]),
+            Head::Ball => Some(vec![Atom { z0: 0.0, z1: 2.0 * r, prof: Prof::Ball(r), cap: false, seat: false }]),
         });
         if let Some(atoms) = form {
             // #3370: the outline; a flute band past its top, if any.
@@ -377,35 +293,17 @@ impl Cutter {
         {
             let top = (r / tan_half).min(fl);
             if top > 0.0 {
-                v.push(Atom {
-                    z0: 0.0,
-                    z1: top,
-                    prof: Prof::Cone { k: tan_half, r },
-                    cap: false,
-                    seat: false,
-                });
+                v.push(Atom { z0: 0.0, z1: top, prof: Prof::Cone { k: tan_half, r }, cap: false, seat: false });
                 z = top;
             }
         } else if let Some((pr, len)) = self.read_pilot() {
             // #4990: the pilot below, the cutting face on its top.
-            v.push(Atom {
-                z0: 0.0,
-                z1: len,
-                prof: Prof::Flat(pr),
-                cap: false,
-                seat: false,
-            });
+            v.push(Atom { z0: 0.0, z1: len, prof: Prof::Flat(pr), cap: false, seat: false });
             z = len;
         } else if cr > 0.0 {
             let top = cr.min(fl);
             if top > 0.0 {
-                v.push(Atom {
-                    z0: 0.0,
-                    z1: top,
-                    prof: Prof::Bull { flat: r - cr, cr },
-                    cap: false,
-                    seat: false,
-                });
+                v.push(Atom { z0: 0.0, z1: top, prof: Prof::Bull { flat: r - cr, cr }, cap: false, seat: false });
                 z = top;
             }
         }
@@ -413,23 +311,11 @@ impl Cutter {
             // #1444: a disc head's top face cuts the roof it stands under.
             // #4990: over a pilot, the bottom is the cutting face.
             let seat = z > 0.0 && self.read_pilot().is_some();
-            v.push(Atom {
-                z0: z,
-                z1: fl,
-                prof: Prof::Flat(r),
-                cap: self.undercut.is_some(),
-                seat,
-            });
+            v.push(Atom { z0: z, z1: fl, prof: Prof::Flat(r), cap: self.undercut.is_some(), seat });
         }
         let mut band = |z0: f64, len: f64, br: f64| {
             if len > 0.0 && br.is_finite() && br > 0.0 {
-                v.push(Atom {
-                    z0,
-                    z1: z0 + len,
-                    prof: Prof::Flat(br),
-                    cap: false,
-                    seat: false,
-                });
+                v.push(Atom { z0, z1: z0 + len, prof: Prof::Flat(br), cap: false, seat: false });
             }
         };
         for (above, r, len) in self.shank_bands() {
@@ -453,78 +339,34 @@ pub(super) enum Prof {
     Flat(f64),
     /// Toroidal corner: rho = flat + sqrt(cr^2 - (cr - s)^2); a ball is
     /// `flat = 0`.
-    Bull {
-        flat: f64,
-        cr: f64,
-    },
+    Bull { flat: f64, cr: f64 },
     /// Point cone, capped at the flute radius.
-    Cone {
-        k: f64,
-        r: f64,
-    },
+    Cone { k: f64, r: f64 },
     /// Dovetail head (#1444): rho = r - k s, widest at its bottom.
-    Dove {
-        r: f64,
-        k: f64,
-    },
+    Dove { r: f64, k: f64 },
     /// Torus zone (#4004): rho = rc + sqrt(rad^2 - (s - sc)^2), a
     /// dovetail corner arc continuing past its equator.
-    Zone {
-        rc: f64,
-        sc: f64,
-        rad: f64,
-    },
+    Zone { rc: f64, sc: f64, rad: f64 },
     /// Lollipop head (#1444): the whole ball of radius r over [0, 2r].
     Ball(f64),
     /// Frustum of a meridian outline (#3370): rho = r0 + k s.
-    Frus {
-        r0: f64,
-        k: f64,
-    },
+    Frus { r0: f64, k: f64 },
 }
 
 fn dove_atoms(r: f64, fl: f64, cot: f64, corner_r: f64) -> Vec<Atom> {
     if corner_r <= 0.0 {
-        return vec![Atom {
-            z0: 0.0,
-            z1: fl,
-            prof: Prof::Dove { r, k: cot },
-            cap: true,
-            seat: false,
-        }];
+        return vec![Atom { z0: 0.0, z1: fl, prof: Prof::Dove { r, k: cot }, cap: true, seat: false }];
     }
     let h = 1.0_f64.hypot(cot);
     let s_tan = corner_r * (1.0 + cot / h);
     let r_tan = r - corner_r + corner_r / h;
-    let zone = Prof::Zone {
-        rc: r - corner_r,
-        sc: corner_r,
-        rad: corner_r,
-    };
+    let zone = Prof::Zone { rc: r - corner_r, sc: corner_r, rad: corner_r };
     if fl - s_tan < camcraft_tools::meridian::MIN_LEN {
-        vec![Atom {
-            z0: 0.0,
-            z1: fl,
-            prof: zone,
-            cap: true,
-            seat: false,
-        }]
+        vec![Atom { z0: 0.0, z1: fl, prof: zone, cap: true, seat: false }]
     } else {
         vec![
-            Atom {
-                z0: 0.0,
-                z1: s_tan,
-                prof: zone,
-                cap: false,
-                seat: false,
-            },
-            Atom {
-                z0: s_tan,
-                z1: fl,
-                prof: Prof::Dove { r: r_tan, k: cot },
-                cap: true,
-                seat: false,
-            },
+            Atom { z0: 0.0, z1: s_tan, prof: zone, cap: false, seat: false },
+            Atom { z0: s_tan, z1: fl, prof: Prof::Dove { r: r_tan, k: cot }, cap: true, seat: false },
         ]
     }
 }

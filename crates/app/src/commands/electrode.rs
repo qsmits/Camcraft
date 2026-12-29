@@ -10,8 +10,8 @@
 use flecs_ecs::prelude::World;
 
 use crate::commands::{AddTool, Command, CommandError};
-use crate::operation::GeoSel;
 use crate::operation::sinker_faces::{electrode_from_faces, electrode_from_faces_in};
+use crate::operation::GeoSel;
 use crate::sinker_electrode::{ElectrodeBox, ElectrodeSpec};
 
 /// Generate the electrode a picked cavity calls for and add it as the
@@ -29,12 +29,7 @@ impl ElectrodeFromFaces {
     /// # Errors
     /// The derivation's refusals (`CommandError::Invalid`, in its own
     /// words) and `AddTool`'s (a reserved or taken name).
-    pub fn new(
-        world: &World,
-        name: &str,
-        picks: &[GeoSel],
-        spec: &ElectrodeSpec,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, name: &str, picks: &[GeoSel], spec: &ElectrodeSpec) -> Result<Self, CommandError> {
         let electrode = electrode_from_faces(world, picks, spec).map_err(CommandError::Invalid)?;
         Self::finish(world, name, electrode)
     }

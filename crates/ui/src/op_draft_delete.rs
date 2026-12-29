@@ -44,19 +44,14 @@ impl State {
     /// edit must be refused before the delete is undone, so neither draft
     /// gets lost on that page change.
     pub(crate) fn can_restore_deleted_draft(&mut self, id: Option<u64>) -> bool {
-        let restores_another = id
-            .and_then(|id| self.op_page.deleted.get(&id))
+        let restores_another = id.and_then(|id| self.op_page.deleted.get(&id))
             .is_some_and(|draft| draft.name != self.op_ui.name);
         if !restores_another || !self.has_page_edits() {
             return true;
         }
         let mut draft = self.op_ui.clone();
-        let Some((edit, _)) = self.edit_of_draft(&mut draft) else {
-            return true;
-        };
-        if let Err(why) =
-            camcraft_app::commands::EditOperationPage::new(&self.world, &draft.name, &edit)
-        {
+        let Some((edit, _)) = self.edit_of_draft(&mut draft) else { return true };
+        if let Err(why) = camcraft_app::commands::EditOperationPage::new(&self.world, &draft.name, &edit) {
             self.refuse_page("undo", draft, &edit, &why);
             return false;
         }
@@ -66,13 +61,9 @@ impl State {
     /// The inverse of that exact delete restores the live operation first.
     /// Reopen its page with the pending fields over that restored operation.
     pub(crate) fn restore_deleted_draft(&mut self, id: Option<u64>) -> bool {
-        let Some(mut draft) = id.and_then(|id| self.op_page.deleted.remove(&id)) else {
-            return false;
-        };
+        let Some(mut draft) = id.and_then(|id| self.op_page.deleted.remove(&id)) else { return false };
         let name = draft.name.clone();
-        let Some(entity) = model::find_by_name(&self.world, &name) else {
-            return false;
-        };
+        let Some(entity) = model::find_by_name(&self.world, &name) else { return false };
         self.land_on(UiTarget::Operation(name.clone()));
         self.park_left_page();
         draft.entity = Some(entity);

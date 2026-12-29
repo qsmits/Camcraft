@@ -22,48 +22,19 @@ fn stock_pocket(bottom: f64) -> World {
     let mut facets = Vec::new();
     // The island stands to (32 + 8) / sqrt(2) along the tool axis.
     plate(&rect(30.0, -3.0, 32.0, 3.0), None, 6.0, 8.0, &mut facets);
-    history.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(facets)),
-    );
-    let stock = StockShape::Box {
-        dx: 40.0,
-        dy: 30.0,
-        dz: 10.0,
-    };
-    let at = Location {
-        pos: Point3::new(20.0, 0.0, 0.0),
-        ..Default::default()
-    };
+    history.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(facets)));
+    let stock = StockShape::Box { dx: 40.0, dy: 30.0, dz: 10.0 };
+    let at = Location { pos: Point3::new(20.0, 0.0, 0.0), ..Default::default() };
     history.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(name, _)| *name == "EM-0600-4FL")
-        .expect("catalog tool")
-        .1;
+    let tool = catalog().into_iter().find(|(name, _)| *name == "EM-0600-4FL").expect("catalog tool").1;
     history.execute(&world, AddTool::new(&world, "Mill", tool).expect("tool"));
     let mut params = operation::seed_params(OpType::Pocket.ordinal());
-    let OpParams::Pocket {
-        top_z,
-        bottom_z,
-        clearance_z,
-        tilt,
-        ..
-    } = &mut params
-    else {
-        panic!("pocket seed")
-    };
+    let OpParams::Pocket { top_z, bottom_z, clearance_z, tilt, .. } = &mut params else { panic!("pocket seed") };
     *top_z = Height::of(HeightReference::TopOfStock, -2.0);
     *bottom_z = Height::fixed(bottom);
     *clearance_z = Height::fixed(40.0);
-    *tilt = Some(Tilt {
-        basis_version: 1,
-        a_deg: 0.0,
-        b_deg: 45.0,
-        origin: [0.0; 3],
-    });
-    let create =
-        CreateOperation::new(&world, "Cut", "Mill", SrcRef::Stock, params).expect("stock Pocket");
+    *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 45.0, origin: [0.0; 3] });
+    let create = CreateOperation::new(&world, "Cut", "Mill", SrcRef::Stock, params).expect("stock Pocket");
     history.execute(&world, create);
     world
 }
@@ -73,15 +44,9 @@ fn stock_pocket(bottom: f64) -> World {
 fn with_allowance(world: &World, allowance: f64) -> World {
     let saved = project::save_text(world).expect("save project");
     let mut document: Value = serde_json::from_str(&saved).expect("project JSON");
-    let operation = document["entities"]
-        .as_array_mut()
-        .expect("entities")
-        .iter_mut()
-        .find(|entity| entity["name"] == "Cut")
-        .expect("saved operation");
-    let pocket = operation["operation"]["params"]["pocket"]
-        .as_object_mut()
-        .expect("saved Pocket params");
+    let operation = document["entities"].as_array_mut().expect("entities")
+        .iter_mut().find(|entity| entity["name"] == "Cut").expect("saved operation");
+    let pocket = operation["operation"]["params"]["pocket"].as_object_mut().expect("saved Pocket params");
     pocket.insert("floor_stock".into(), json!(allowance));
     if allowance != 0.0 {
         document["version"] = json!(98);
@@ -98,10 +63,7 @@ fn preview(world: &World) -> Region {
 }
 
 fn assert_near(actual: f64, expected: f64) {
-    assert!(
-        (actual - expected).abs() < 1e-3,
-        "expected {expected}, got {actual}"
-    );
+    assert!((actual - expected).abs() < 1e-3, "expected {expected}, got {actual}");
 }
 
 #[test]
@@ -112,10 +74,7 @@ fn zero_allowance_keeps_the_stock_pocket_preview() {
         let drawn = preview(world);
         let (min, max) = drawn.bounds().expect("preview bounds");
         let area = drawn.area();
-        eprintln!(
-            "stock Pocket preview: x {}..{}, y {}..{}, area {area}",
-            min.x, max.x, min.y, max.y
-        );
+        eprintln!("stock Pocket preview: x {}..{}, y {}..{}, area {area}", min.x, max.x, min.y, max.y);
         assert_eq!(drawn.loops().len(), 1);
         // The base sections at the folded Top of Stock - 2. The stock's
         // section has x = 40 - 2 sqrt(2) .. 40 before projection. Drawing
@@ -145,9 +104,6 @@ fn nonzero_allowance_shows_the_island_on_the_base_plane() {
         assert_near(min.x, offset - 5.0 + inset);
         assert_near(max.x, offset + 20.0 - inset);
         assert!(drawn.contains(Point2::new(5.0, 0.0)), "clear stock");
-        assert!(
-            !drawn.contains(Point2::new(offset + 11.75, 0.0)),
-            "kept island"
-        );
+        assert!(!drawn.contains(Point2::new(offset + 11.75, 0.0)), "kept island");
     }
 }

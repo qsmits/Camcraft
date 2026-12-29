@@ -5,8 +5,8 @@
 use super::{FeatureSel, OpParams, SrcRef, WireSide, job};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-use crate::{model, posting::agie, schema::Operation, setup};
 use camcraft_geometry::wire_round_profile::WireProfile;
+use crate::{model, posting::agie, schema::Operation, setup};
 use flecs_ecs::prelude::World;
 
 /// The checked operation: its side, collected job, stock bounds and work origin.
@@ -77,8 +77,7 @@ pub(crate) fn agie_sketch_job(
     op: &Operation,
     name: &str,
 ) -> Result<(agie::AgieJob, AgieSketch), String> {
-    if !matches!(&op.params, OpParams::WireContour(w) if matches!(w.side, WireSide::Punch | WireSide::Die))
-    {
+    if !matches!(&op.params, OpParams::WireContour(w) if matches!(w.side, WireSide::Punch | WireSide::Die)) {
         return Err("The Agie Wire EDM job reads a selected DXF chain only for a captured punch or die opening".into());
     }
     let (side, job, lo, hi, [ox, oy, oz]) = checked(world, op, name, None)?;
@@ -96,9 +95,7 @@ pub(crate) fn agie_sketch_job(
         let mut clearance = camcraft_geometry::sketch_chains::ChainClearance::new(&chain.chain)
             .map_err(|e| e.to_string())?;
         if !clearance.contains_disk(chain.local(Point2::new(start[0], start[1])), 1.0 + 1e-8) {
-            return Err(
-                "The complete 2 mm start hole must lie inside the selected die opening".into(),
-            );
+            return Err("The complete 2 mm start hole must lie inside the selected die opening".into());
         }
         chain.check_opening_clear(&mut clearance, |_, _| Ok(()))?;
         AgieSketch::Die(chain.opening_spans([ox, oy])?)
@@ -111,14 +108,8 @@ pub(crate) fn agie_sketch_job(
             .ok_or("The QN2 recipe has no measured offset for 20 mm stock")?[0];
         let reach = f64::from((u32::from(rough) + 125).next_multiple_of(100)) / 1000.0;
         let [a, b] = shape.bounds();
-        let low = Point2::new(
-            (a.x - reach).min(start[0] - 1.0),
-            (a.y - reach).min(start[1] - 1.0),
-        );
-        let high = Point2::new(
-            (b.x + reach).max(start[0] + 1.0),
-            (b.y + reach).max(start[1] + 1.0),
-        );
+        let low = Point2::new((a.x - reach).min(start[0] - 1.0), (a.y - reach).min(start[1] - 1.0));
+        let high = Point2::new((b.x + reach).max(start[0] + 1.0), (b.y + reach).max(start[1] + 1.0));
         chain.check_envelope(low, high)?;
         shape.place(|p| Point2::new(p.x - ox, p.y - oy));
         AgieSketch::Punch(shape)
@@ -150,12 +141,7 @@ pub(crate) fn agie_quality(world: &World, op: &Operation) -> Result<agie::Qualit
 
 /// Check the operation, its machine condition, setup and stock for a native
 /// job. `None` for `source` is the selected DXF chain of a punch (#2022).
-fn checked(
-    world: &World,
-    op: &Operation,
-    name: &str,
-    source: Option<&str>,
-) -> Result<Checked, String> {
+fn checked(world: &World, op: &Operation, name: &str, source: Option<&str>) -> Result<Checked, String> {
     let OpParams::WireContour(wire) = &op.params else {
         return Err("The Agie Wire EDM job requires a Wire Contour".into());
     };
@@ -181,20 +167,10 @@ fn checked(
         if !wire.both_pieces_restrained || !wire.stock_centered_in_xy_travel {
             return Err("The open cutoff requires both pieces clamped through all passes and the stock centered in the installed XY travel".into());
         }
-        if wire
-            .picks
-            .first(crate::path_picks::PickRole::Start)
-            .is_some()
-            || !(0.0..=3.6).contains(&wire.clearance)
-        {
+        if wire.picks.first(crate::path_picks::PickRole::Start).is_some() || !(0.0..=3.6).contains(&wire.clearance) {
             return Err("The open cutoff requires air threading and at most 3.6 mm run-out clearance for its 4 mm tails".into());
         }
-    } else if !wire.capture
-        || wire
-            .picks
-            .first(crate::path_picks::PickRole::Start)
-            .is_none()
-    {
+    } else if !wire.capture || wire.picks.first(crate::path_picks::PickRole::Start).is_none() {
         return Err("The Agie Wire EDM job requires a captured closed contour and a predrilled 2 mm start hole on the waste side".into());
     }
     let on_source = match (&op.src, source) {
@@ -243,8 +219,7 @@ fn checked(
         })
     {
         return Err(
-            "Agie Wire EDM jobs do not support additional stops, homing, or coolant overrides"
-                .into(),
+            "Agie Wire EDM jobs do not support additional stops, homing, or coolant overrides".into(),
         );
     }
     if setup::wcs_slot(world, setup) != 0
@@ -264,8 +239,7 @@ fn checked(
                 .into(),
         );
     }
-    let stock = setup::stock_entity(world, setup)
-        .ok_or("The Agie Wire EDM job requires rectangular box stock")?;
+    let stock = setup::stock_entity(world, setup).ok_or("The Agie Wire EDM job requires rectangular box stock")?;
     if !matches!(
         model::stock_def_of(world, &stock),
         Some(crate::stock::StockShape::Box { .. })
@@ -276,14 +250,9 @@ fn checked(
     }
     let job = job::collect_one(world, op, name).map_err(|e| e.to_string())?;
     if !job.fixtures.is_empty() || !job.unread_steel.is_empty() {
-        return Err(
-            "The Agie Wire EDM post cannot verify controller-generated leads against fixtures"
-                .into(),
-        );
+        return Err("The Agie Wire EDM post cannot verify controller-generated leads against fixtures".into());
     }
-    let (lo, hi) = job
-        .stock_aabb
-        .ok_or("The Agie Wire EDM job requires finite stock bounds")?;
+    let (lo, hi) = job.stock_aabb.ok_or("The Agie Wire EDM job requires finite stock bounds")?;
     let [ox, oy, oz] = job.wcs_origin;
     if job.hs.top != Some(hi.z) || job.hs.bottom != Some(lo.z) || oz != hi.z {
         return Err("The Agie Wire EDM job requires a through cut from stock top to bottom and the setup Z origin at stock top".into());
@@ -291,9 +260,7 @@ fn checked(
     // Guide heights and posted stock Z are in the setup frame (stock top Z0).
     // #4039: work that meets a guide plane is in reach (within the guide-reach tolerance).
     use crate::machine::wire_edm::{above_guide, below_guide};
-    if edm.lower_guide_z.is_some_and(|z| below_guide(lo.z - oz, z))
-        || edm.upper_guide_z.is_some_and(|z| above_guide(0.0, z))
-    {
+    if edm.lower_guide_z.is_some_and(|z| below_guide(lo.z - oz, z)) || edm.upper_guide_z.is_some_and(|z| above_guide(0.0, z)) {
         return Err("The wire work extends outside the stated wire guide heights".into());
     }
     Ok((side, job, lo, hi, [ox, oy, oz]))
@@ -329,11 +296,7 @@ fn cutoff_edge<'j>(
         .iter()
         .zip(vertices.iter().cycle().skip(1))
         .any(|(p, q)| (p == a && q == b) || (p == b && q == a));
-    let waste = if side == agie::AgieSide::Left {
-        1.
-    } else {
-        -1.
-    };
+    let waste = if side == agie::AgieSide::Left { 1. } else { -1. };
     if !rings.is_empty()
         || !has_edge
         || vertices.iter().any(|p| {

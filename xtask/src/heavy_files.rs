@@ -25,13 +25,8 @@ pub enum Seen {
 pub fn seen_by(root: &Path, d: &str, rel: &str) -> Seen {
     let krate = root.join("crates").join(d);
     let src = krate.join("src");
-    let Some(files) = rust_files(&krate) else {
-        return Seen::Library;
-    };
-    if !rel.ends_with(".rs")
-        || custom_target_paths(root, d)
-        || named_by_path_or_include(&files, rel)
-    {
+    let Some(files) = rust_files(&krate) else { return Seen::Library };
+    if !rel.ends_with(".rs") || custom_target_paths(root, d) || named_by_path_or_include(&files, rel) {
         return Seen::Library;
     }
     if rel == "main.rs" || rel.starts_with("bin/") {
@@ -48,21 +43,15 @@ pub fn seen_by(root: &Path, d: &str, rel: &str) -> Seen {
         return Seen::Library;
     }
     for i in 0..segs.len() {
-        let Some(parent) = parent_file(&src, &segs[..i]) else {
-            return Seen::Library;
-        };
-        let Ok(text) = std::fs::read_to_string(&parent) else {
-            return Seen::Library;
-        };
+        let Some(parent) = parent_file(&src, &segs[..i]) else { return Seen::Library };
+        let Ok(text) = std::fs::read_to_string(&parent) else { return Seen::Library };
         match decl_is_test_only(&text, segs[i]) {
             Some(true) => {
                 if declared_elsewhere(&krate, &src, &files, &segs) {
                     return Seen::Library;
                 }
                 let m = segs[..=i].join("::");
-                return Seen::UnitTestsOnly(format!(
-                    "module {m} is #[cfg(test)]: only the unit tests of {d} build it"
-                ));
+                return Seen::UnitTestsOnly(format!("module {m} is #[cfg(test)]: only the unit tests of {d} build it"));
             }
             Some(false) => {}
             None => return Seen::Library,
@@ -95,12 +84,8 @@ fn decl_is_test_only(text: &str, name: &str) -> Option<bool> {
     let mut found = false;
     let mut all_test = true;
     for (i, line) in lines.iter().enumerate() {
-        let Some(after) = mod_name(line) else {
-            continue;
-        };
-        let Some(rest) = after.strip_prefix(name) else {
-            continue;
-        };
+        let Some(after) = mod_name(line) else { continue };
+        let Some(rest) = after.strip_prefix(name) else { continue };
         if rest.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
             continue; // `mod foo_bar` is not `mod foo`
         }
@@ -184,32 +169,19 @@ fn rust_files(krate: &Path) -> Option<Vec<(PathBuf, String)>> {
 fn named_by_path_or_include(files: &[(PathBuf, String)], rel: &str) -> bool {
     let file = rel.rsplit('/').next().unwrap_or(rel);
     // The name as a whole path part: `"x.rs`, `/x.rs` or `\x.rs` (so `air_x.rs` does not name `x.rs`).
-    let names = |l: &str| {
-        ['"', '/', '\\']
-            .iter()
-            .any(|c| l.contains(&format!("{c}{file}")))
-    };
+    let names = |l: &str| ['"', '/', '\\'].iter().any(|c| l.contains(&format!("{c}{file}")));
     files.iter().any(|(_, text)| text.lines().any(names))
 }
 
 /// True when a file other than the proven parent declares `mod <seg>;` for a segment of `segs` and that
 /// declaration can load the same file: a second compile root (`main.rs`, `src/bin`, `tests/`, ...) or a
 /// second module tree. An indented declaration (inside an inline module) always counts.
-fn declared_elsewhere(
-    krate: &Path,
-    src: &Path,
-    files: &[(PathBuf, String)],
-    segs: &[&str],
-) -> bool {
+fn declared_elsewhere(krate: &Path, src: &Path, files: &[(PathBuf, String)], segs: &[&str]) -> bool {
     for (f, text) in files {
         for line in text.lines() {
-            let Some(after) = mod_name(line) else {
-                continue;
-            };
+            let Some(after) = mod_name(line) else { continue };
             for (j, seg) in segs.iter().enumerate() {
-                let Some(rest) = after.strip_prefix(seg) else {
-                    continue;
-                };
+                let Some(rest) = after.strip_prefix(seg) else { continue };
                 if !rest.trim_start().starts_with(';') {
                     continue; // another name (`mod segx;`) or an inline module, which loads no file
                 }
@@ -234,12 +206,7 @@ fn declared_elsewhere(
 fn child_dir(krate: &Path, f: &Path) -> PathBuf {
     let dir = f.parent().map(Path::to_path_buf).unwrap_or_default();
     let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    let roots = [
-        krate.join("src").join("bin"),
-        krate.join("tests"),
-        krate.join("benches"),
-        krate.join("examples"),
-    ];
+    let roots = [krate.join("src").join("bin"), krate.join("tests"), krate.join("benches"), krate.join("examples")];
     if matches!(name, "lib.rs" | "main.rs" | "mod.rs" | "build.rs") || roots.contains(&dir) {
         dir
     } else {

@@ -1,15 +1,10 @@
 //! Blocking verification and input refusals for #1869.
 //! Provenance: original fixtures over CamCraft's stock and mark laws.
 
-use super::{
-    DXF, KINDS, OP, PROFILE, TOOL, TOP, add_op, drawing_job, generated, job, layer, open_pick,
-    params,
-};
+use super::{DXF, KINDS, OP, PROFILE, TOOL, TOP, add_op, drawing_job, generated, job, layer, open_pick, params};
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    CreateOperation, GenerateOperation, History, ImportModel, TagFixture,
-};
+use camcraft_app::commands::{CreateOperation, GenerateOperation, History, ImportModel, TagFixture};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::verify::Warning;
@@ -54,10 +49,7 @@ fn a_fixture_in_a_sketch_mark_is_a_blocking_collision() {
         let (world, mut history) = job(TOP);
         let clamp = cube(Point3::new(5.0, 14.0, 5.8), Point3::new(8.0, 16.0, 12.0));
         history.execute(&world, ImportModel::from_mesh("clamp", clamp));
-        history.execute(
-            &world,
-            TagFixture::new(&world, "clamp", None).expect("tag clamp"),
-        );
+        history.execute(&world, TagFixture::new(&world, "clamp", None).expect("tag clamp"));
         assert!(!sketch_model::has_part(&world));
         let src = SrcRef::Selection(vec![open_pick(&world)]);
         add_op(&world, &mut history, src, params(kind, true, 0.5, 0.5));
@@ -90,17 +82,13 @@ fn stale_selection_and_invalid_stepdown_do_not_generate_a_sketch_mark() {
             }
             Err(e) => e.to_string(),
         };
-        assert!(
-            why.contains("missing-layer") && why.contains(PROFILE),
-            "{why}"
-        );
+        assert!(why.contains("missing-layer") && why.contains(PROFILE), "{why}");
 
         let src = SrcRef::Entity(PROFILE.into());
-        let why =
-            CreateOperation::new(&world, "Bad depth", TOOL, src, params(kind, true, 0.5, 0.0))
-                .err()
-                .expect("zero stepdown must refuse when the command is built")
-                .to_string();
+        let why = CreateOperation::new(&world, "Bad depth", TOOL, src, params(kind, true, 0.5, 0.0))
+            .err()
+            .expect("zero stepdown must refuse when the command is built")
+            .to_string();
         assert!(
             why.contains("operation parameters are not usable") && why.contains(kind.info().label),
             "{why}"
@@ -115,12 +103,7 @@ fn a_lateral_rapid_below_the_stock_top_does_not_post() {
         let (world, mut history) = job(TOP);
         let mut cut = params(kind, true, 0.5, 0.5);
         match &mut cut {
-            OpParams::Engrave {
-                clearance_z, top_z, ..
-            }
-            | OpParams::Trace {
-                clearance_z, top_z, ..
-            } => {
+            OpParams::Engrave { clearance_z, top_z, .. } | OpParams::Trace { clearance_z, top_z, .. } => {
                 *clearance_z = Height::fixed(5.95);
                 *top_z = Height::fixed(5.9);
             }
@@ -130,8 +113,7 @@ fn a_lateral_rapid_below_the_stock_top_does_not_post() {
         add_op(&world, &mut history, src, cut);
         let why = refused_mark(&world, &mut history).to_lowercase();
         assert!(
-            why.contains("stock")
-                && (why.contains("clearance") || why.contains("rapid") || why.contains("traverse")),
+            why.contains("stock") && (why.contains("clearance") || why.contains("rapid") || why.contains("traverse")),
             "{why}"
         );
     }

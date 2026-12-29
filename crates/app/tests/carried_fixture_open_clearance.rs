@@ -327,10 +327,7 @@ fn the_own_stock_that_the_message_names_ends_the_hold_after_a_tilt() {
     // The walls stand at the outer column centres, a part of a cell inside
     // the turned block. That is no hold on carried stock: `fixture_in_work`
     // names it (#9034).
-    assert_posts(
-        &world,
-        "with its own stock, no line about a hold on carried stock",
-    );
+    assert_posts(&world, "with its own stock, no line about a hold on carried stock");
 }
 
 #[test]
@@ -363,7 +360,9 @@ fn a_jaw_half_a_millimetre_into_open_mesh_stock_keeps_its_depth() {
     soft_jaws(&world, &mut h, 24.5, 0.0);
     let r = refusals(&world);
     assert!(
-        r.len() == 1 && r[0].contains("fixture 'Soft jaws'") && r[0].contains("5.00 mm deep"),
+        r.len() == 1
+            && r[0].contains("fixture 'Soft jaws'")
+            && r[0].contains("5.00 mm deep"),
         "{r:?}"
     );
 }

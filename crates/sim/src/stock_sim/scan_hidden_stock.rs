@@ -58,11 +58,7 @@ impl<'a> StockGrid<'a> {
             .iter()
             .map(|t| stock_span(t, (x0, y0, cell), nx, ny))
             .collect();
-        Some(Self {
-            facets,
-            comp,
-            spans,
-        })
+        Some(Self { facets, comp, spans })
     }
 
     pub(super) fn all_active(&self) -> Vec<usize> {
@@ -91,9 +87,7 @@ impl<'a> StockGrid<'a> {
         work: &mut usize,
     ) -> Result<(), usize> {
         for (t, sp) in self.facets.iter().zip(&self.spans) {
-            let Some((i0, i1, j0, j1)) = *sp else {
-                continue;
-            };
+            let Some((i0, i1, j0, j1)) = *sp else { continue };
             for (iy, row) in per_row.iter_mut().enumerate().take(j1 + 1).skip(j0) {
                 let ya = y0 + iy as f64 * cell;
                 let cy = ya + 0.5 * cell;
@@ -165,10 +159,7 @@ impl<'a> StockGrid<'a> {
                 }
             }
         }
-        Ok(StockBins {
-            claims: claims_bins,
-            witnesses: witness_bins,
-        })
+        Ok(StockBins { claims: claims_bins, witnesses: witness_bins })
     }
 
     /// Maximum stock Z-thickness standing in the open recess `(hi, roof)` over
@@ -208,72 +199,61 @@ impl<'a> StockGrid<'a> {
         }
         let mut s_claims: Vec<StockClaim> = Vec::new();
         let mut p_claims: Vec<Claim> = Vec::new();
-        let mut eval_pt =
-            |wx: f64, wy: f64, cap: &mut f64, best_pt: &mut Option<(f64, f64)>| -> Option<()> {
-                s_claims.clear();
-                for &k in stock_active {
-                    *work = work.saturating_add(1);
-                    if span_contains(self.spans[k], ix, iy) {
-                        let t = &self.facets[k];
-                        if let Some(claim) = plane_claim(&t.a, &t.b, &t.c, wx, wy) {
-                            s_claims.push(StockClaim {
-                                comp: self.comp[k],
-                                claim,
-                            });
-                        }
+        let mut eval_pt = |wx: f64, wy: f64, cap: &mut f64, best_pt: &mut Option<(f64, f64)>| -> Option<()> {
+            s_claims.clear();
+            for &k in stock_active {
+                *work = work.saturating_add(1);
+                if span_contains(self.spans[k], ix, iy) {
+                    let t = &self.facets[k];
+                    if let Some(claim) = plane_claim(&t.a, &t.b, &t.c, wx, wy) {
+                        s_claims.push(StockClaim { comp: self.comp[k], claim });
                     }
                 }
-                let stock_iv = union_intervals(&s_claims, hi, roof)?;
-                if stock_iv.is_empty() {
-                    return Some(());
-                }
-                p_claims.clear();
-                for &k in part_active {
-                    *work = work.saturating_add(1);
-                    if span_contains(part_spans[k], ix, iy) {
-                        let t = &part_facets[k];
-                        if let Some(claim) = plane_claim(&t.a, &t.b, &t.c, wx, wy) {
-                            p_claims.push(claim);
-                        }
-                    }
-                }
-                let w_thick = match crossings_from_claims(&p_claims) {
-                    Crossings::Paired(pz) => subtract_part_intervals(&stock_iv, &pz),
-                    Crossings::Open { .. } => intervals_length(&stock_iv),
-                };
-                if w_thick > *cap {
-                    *cap = w_thick;
-                    // No scope: keep main's cell-centre cutter check. A witness
-                    // point here would pair the thickest stock with one witness,
-                    // and a nearer witness hides one the tool missed.
-                    if boundary.is_some() {
-                        *best_pt = Some((wx, wy));
-                    }
-                }
-                Some(())
-            };
-        for &(wx, wy) in &bins.witnesses[idx] {
-            if cap >= max_recess {
-                break;
             }
+            let stock_iv = union_intervals(&s_claims, hi, roof)?;
+            if stock_iv.is_empty() {
+                return Some(());
+            }
+            p_claims.clear();
+            for &k in part_active {
+                *work = work.saturating_add(1);
+                if span_contains(part_spans[k], ix, iy) {
+                    let t = &part_facets[k];
+                    if let Some(claim) = plane_claim(&t.a, &t.b, &t.c, wx, wy) {
+                        p_claims.push(claim);
+                    }
+                }
+            }
+            let w_thick = match crossings_from_claims(&p_claims) {
+                Crossings::Paired(pz) => subtract_part_intervals(&stock_iv, &pz),
+                Crossings::Open { .. } => intervals_length(&stock_iv),
+            };
+            if w_thick > *cap {
+                *cap = w_thick;
+                // No scope: keep main's cell-centre cutter check. A witness
+                // point here would pair the thickest stock with one witness,
+                // and a nearer witness hides one the tool missed.
+                if boundary.is_some() {
+                    *best_pt = Some((wx, wy));
+                }
+            }
+            Some(())
+        };
+        for &(wx, wy) in &bins.witnesses[idx] {
+            if cap >= max_recess { break; }
             if boundary.is_none_or(|b| b.scope.contains(Point2::new(wx, wy))) {
                 eval_pt(wx, wy, &mut cap, &mut best_pt)?;
             }
         }
         if let Some(bs) = boundary {
             for &(sx, sy) in bs.witnesses {
-                if cap >= max_recess {
-                    break;
-                }
+                if cap >= max_recess { break; }
                 eval_pt(sx, sy, &mut cap, &mut best_pt)?;
             }
             for &k in stock_active {
-                if cap >= max_recess {
-                    break;
-                }
+                if cap >= max_recess { break; }
                 if span_contains(self.spans[k], ix, iy)
-                    && let Some((tx, ty)) =
-                        tri_scope_witness(&self.facets[k], bs.sub, bs.sub_bounds)
+                    && let Some((tx, ty)) = tri_scope_witness(&self.facets[k], bs.sub, bs.sub_bounds)
                 {
                     eval_pt(tx, ty, &mut cap, &mut best_pt)?;
                 }

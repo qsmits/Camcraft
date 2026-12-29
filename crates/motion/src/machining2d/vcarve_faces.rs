@@ -57,17 +57,9 @@ impl CarveCone {
     pub fn of(angle_deg: f64, diameter: f64, top: f64, bottom: f64) -> Option<Self> {
         let tan_half = (angle_deg.to_radians() * 0.5).tan();
         let depth = (top - bottom).min(0.5 * diameter / tan_half);
-        let numbers = [angle_deg, diameter, top, bottom, tan_half, depth]
-            .into_iter()
-            .all(f64::is_finite);
-        let sound =
-            numbers && angle_deg > 0.0 && angle_deg < 180.0 && tan_half > 0.0 && depth > 0.0;
-        sound.then_some(Self {
-            top,
-            depth,
-            tan_half,
-            radius: 0.5 * diameter,
-        })
+        let numbers = [angle_deg, diameter, top, bottom, tan_half, depth].into_iter().all(f64::is_finite);
+        let sound = numbers && angle_deg > 0.0 && angle_deg < 180.0 && tan_half > 0.0 && depth > 0.0;
+        sound.then_some(Self { top, depth, tan_half, radius: 0.5 * diameter })
     }
 }
 
@@ -77,35 +69,20 @@ impl CarveCone {
 ///
 /// # Errors
 /// [`GenError::Invalid`] when the search does not end in 200000 splits.
-pub fn cut_into(
-    faces: &[Triangle],
-    region: &Region,
-    cone: &CarveCone,
-) -> Result<Option<f64>, GenError> {
+pub fn cut_into(faces: &[Triangle], region: &Region, cone: &CarveCone) -> Result<Option<f64>, GenError> {
     let edges = edges_of(region);
     let mut best = 0.0_f64;
     let mut left = MAX_SPLITS;
     for t in faces {
-        let root = Piece {
-            v: [t.a, t.b, t.c],
-            within: false,
-        };
+        let root = Piece { v: [t.a, t.b, t.c], within: false };
         let (mid, r) = root.disc();
-        let Some((_, near)) = nearest(&edges, mid) else {
-            return Ok(None);
-        };
+        let Some((_, near)) = nearest(&edges, mid) else { return Ok(None) };
         // Only these edges can be the nearest one of a point of this facet.
-        let close: Vec<Edge> = edges
-            .iter()
-            .filter(|e| dist(mid, e) <= near + 2.0 * r + 1e-9)
-            .copied()
-            .collect();
+        let close: Vec<Edge> = edges.iter().filter(|e| dist(mid, e) <= near + 2.0 * r + 1e-9).copied().collect();
         let mut open = vec![root];
         while let Some(mut piece) = open.pop() {
             let (mid, r) = piece.disc();
-            let Some((edge, d)) = nearest(&close, mid) else {
-                continue;
-            };
+            let Some((edge, d)) = nearest(&close, mid) else { continue };
             if !piece.within && d > r {
                 // No edge of the outline crosses the piece.
                 if !region.contains(mid) {
@@ -121,11 +98,7 @@ pub fn cut_into(
             }
             if left == 0 {
                 // A cut that is found already is a cut.
-                return if best > CUT {
-                    Ok(Some(best))
-                } else {
-                    Err(too_many())
-                };
+                return if best > CUT { Ok(Some(best)) } else { Err(too_many()) };
             }
             left -= 1;
             open.extend(piece.halves());
@@ -145,34 +118,19 @@ pub fn cut_into(
 ///
 /// # Errors
 /// [`GenError::Invalid`] when the search does not end in 200000 splits.
-pub fn cut_beside(
-    faces: &[Triangle],
-    region: &Region,
-    cone: &CarveCone,
-) -> Result<Option<f64>, GenError> {
+pub fn cut_beside(faces: &[Triangle], region: &Region, cone: &CarveCone) -> Result<Option<f64>, GenError> {
     let edges = edges_of(region);
     let mut best = 0.0_f64;
     let mut left = MAX_SPLITS;
     for t in faces {
-        let root = Piece {
-            v: [t.a, t.b, t.c],
-            within: false,
-        };
+        let root = Piece { v: [t.a, t.b, t.c], within: false };
         let (mid, r) = root.disc();
-        let Some((_, near)) = nearest(&edges, mid) else {
-            return Ok(None);
-        };
-        let close: Vec<Edge> = edges
-            .iter()
-            .filter(|e| dist(mid, e) <= near + 2.0 * r + 1e-9)
-            .copied()
-            .collect();
+        let Some((_, near)) = nearest(&edges, mid) else { return Ok(None) };
+        let close: Vec<Edge> = edges.iter().filter(|e| dist(mid, e) <= near + 2.0 * r + 1e-9).copied().collect();
         let mut open = vec![root];
         while let Some(piece) = open.pop() {
             let (mid, r) = piece.disc();
-            let Some((_, d)) = nearest(&close, mid) else {
-                continue;
-            };
+            let Some((_, d)) = nearest(&close, mid) else { continue };
             // Wholly inside the region, or wholly past the tool.
             if d > r && (d - r >= cone.radius || region.contains(mid)) {
                 continue;
@@ -183,19 +141,12 @@ pub fn cut_beside(
                     best = best.max(q.z - cone.top - cone.flank(e));
                 }
             }
-            let most = close
-                .iter()
-                .map(|e| cone.most_beside(&piece.v, mid, e))
-                .fold(f64::NEG_INFINITY, f64::max);
+            let most = close.iter().map(|e| cone.most_beside(&piece.v, mid, e)).fold(f64::NEG_INFINITY, f64::max);
             if most <= enough(best) {
                 continue;
             }
             if left == 0 {
-                return if best > CUT {
-                    Ok(Some(best))
-                } else {
-                    Err(too_many())
-                };
+                return if best > CUT { Ok(Some(best)) } else { Err(too_many()) };
             }
             left -= 1;
             open.extend(piece.halves());
@@ -235,10 +186,7 @@ impl CarveCone {
     /// No point of the piece about `mid` stands farther over the flank at
     /// `edge` than this.
     fn most_beside(&self, v: &[Point3; 3], mid: Point2, (a, b): &Edge) -> f64 {
-        let over = v
-            .iter()
-            .map(|q| q.z - self.top)
-            .fold(f64::NEG_INFINITY, f64::max);
+        let over = v.iter().map(|q| q.z - self.top).fold(f64::NEG_INFINITY, f64::max);
         let near = foot(mid, &(*a, *b));
         let (ux, uy) = (mid.x - near.x, mid.y - near.y);
         let d = ux.hypot(uy);
@@ -248,10 +196,7 @@ impl CarveCone {
         let along = |x: f64, y: f64| (x * ux + y * uy) / d;
         let line = along(a.x, a.y).max(along(b.x, b.y));
         let flank = |q: &Point3| q.z - self.top - self.flank(along(q.x, q.y) - line);
-        v.iter()
-            .map(flank)
-            .fold(f64::NEG_INFINITY, f64::max)
-            .min(over)
+        v.iter().map(flank).fold(f64::NEG_INFINITY, f64::max).min(over)
     }
 
     /// How far `q` stands over the cut surface. A point outside the region
@@ -287,11 +232,7 @@ impl Piece {
     fn disc(&self) -> (Point2, f64) {
         let [a, b, c] = &self.v;
         let mid = Point2::new((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0);
-        let r = self
-            .v
-            .iter()
-            .map(|q| (q.x - mid.x).hypot(q.y - mid.y))
-            .fold(0.0, f64::max);
+        let r = self.v.iter().map(|q| (q.x - mid.x).hypot(q.y - mid.y)).fold(0.0, f64::max);
         (mid, r)
     }
 
@@ -308,16 +249,7 @@ impl Piece {
             (c, a, b)
         };
         let m = Point3::new((p.x + q.x) * 0.5, (p.y + q.y) * 0.5, (p.z + q.z) * 0.5);
-        [
-            Piece {
-                v: [p, m, far],
-                within: self.within,
-            },
-            Piece {
-                v: [m, q, far],
-                within: self.within,
-            },
-        ]
+        [Piece { v: [p, m, far], within: self.within }, Piece { v: [m, q, far], within: self.within }]
     }
 }
 
@@ -336,10 +268,7 @@ fn edges_of(region: &Region) -> Vec<Edge> {
 
 /// The edge nearest to `p`, and its distance.
 fn nearest(edges: &[Edge], p: Point2) -> Option<(Edge, f64)> {
-    edges
-        .iter()
-        .map(|e| (*e, dist(p, e)))
-        .min_by(|a, b| a.1.total_cmp(&b.1))
+    edges.iter().map(|e| (*e, dist(p, e))).min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 fn dist(p: Point2, edge: &Edge) -> f64 {
@@ -351,10 +280,6 @@ fn dist(p: Point2, edge: &Edge) -> f64 {
 fn foot(p: Point2, (a, b): &Edge) -> Point2 {
     let (ex, ey) = (b.x - a.x, b.y - a.y);
     let len2 = ex * ex + ey * ey;
-    let t = if len2 > 0.0 {
-        (((p.x - a.x) * ex + (p.y - a.y) * ey) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (((p.x - a.x) * ex + (p.y - a.y) * ey) / len2).clamp(0.0, 1.0) } else { 0.0 };
     Point2::new(a.x + t * ex, a.y + t * ey)
 }

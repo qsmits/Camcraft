@@ -33,7 +33,7 @@ use camcraft_app::machine::Machine;
 use camcraft_app::model;
 use camcraft_app::operation::{Carried, Height, KindInfo, OpParams, OpStatus, OpType, SrcRef};
 use camcraft_app::schema::Location;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
@@ -78,12 +78,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -143,14 +138,8 @@ pub(super) fn form_world() -> (World, History) {
             // Bar-sized stock (#103): the bar's own diameter over its
             // Z span - the turning kernels never cut stock beyond the
             // part (#130), so a wider blank is a real crash.
-            camcraft_app::stock::StockShape::Cylinder {
-                diameter: 20.0,
-                height: 100.0,
-            },
-            Location {
-                pos: Point3::new(0.0, 0.0, -50.0),
-                ..Location::default()
-            },
+            camcraft_app::stock::StockShape::Cylinder { diameter: 20.0, height: 100.0 },
+            Location { pos: Point3::new(0.0, 0.0, -50.0), ..Location::default() },
         )
         .expect("bar stock"),
     );
@@ -177,23 +166,13 @@ pub(super) fn form_params() -> OpParams {
     }
 }
 
-fn create_on(
-    world: &World,
-    history: &mut History,
-    name: &str,
-    tool: &str,
-    src: &str,
-    params: OpParams,
-) {
+fn create_on(world: &World, history: &mut History, name: &str, tool: &str, src: &str, params: OpParams) {
     history.execute(
         world,
         CreateOperation::new(world, name, tool, SrcRef::Entity(src.into()), params)
             .expect("create"),
     );
-    history.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
 }
 
 fn create(world: &World, history: &mut History, name: &str, tool: &str, params: OpParams) {
@@ -211,41 +190,16 @@ fn a_formed_op_runs_clean_in_the_document() {
     let (world, mut history) = form_world();
     create(&world, &mut history, "FM1", "FG-0600-04", form_params());
     let c = cache(&world, "FM1").expect("cached");
-    assert_eq!(
-        status(&world, "FM1"),
-        OpStatus::Ok,
-        "the crown verdict is silent"
-    );
-    assert!(
-        c.warnings.is_empty(),
-        "a flush gauge reported: {:?}",
-        c.warnings
-    );
+    assert_eq!(status(&world, "FM1"), OpStatus::Ok, "the crown verdict is silent");
+    assert!(c.warnings.is_empty(), "a flush gauge reported: {:?}", c.warnings);
     let t = c.path;
-    let feeds: Vec<_> = t
-        .moves
-        .iter()
-        .filter(|m| m.kind != camcraft_app::cl::MoveKind::Rapid)
-        .collect();
+    let feeds: Vec<_> = t.moves.iter().filter(|m| m.kind != camcraft_app::cl::MoveKind::Rapid).collect();
     assert_eq!(feeds.len(), 1, "one formed surface, one plunge");
     let (sa, ra) = (feeds[0].to.z, rho(feeds[0].to));
-    assert!(
-        (sa - 10.0).abs() < 0.1,
-        "the crown centers on its valley, not {sa}"
-    );
-    assert!(
-        (ra - FLOOR).abs() < 0.05,
-        "the tip reads the modeled floor, not {ra}"
-    );
-    assert!(
-        rho(feeds[0].from) > ra + 1.0,
-        "in from the clearance stand, tip last"
-    );
-    for m in t
-        .moves
-        .iter()
-        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Rapid)
-    {
+    assert!((sa - 10.0).abs() < 0.1, "the crown centers on its valley, not {sa}");
+    assert!((ra - FLOOR).abs() < 0.05, "the tip reads the modeled floor, not {ra}");
+    assert!(rho(feeds[0].from) > ra + 1.0, "in from the clearance stand, tip last");
+    for m in t.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Rapid) {
         assert!(rho(m.to) >= BLANK + 0.05 - 1e-9, "a low rapid: {:?}", m.to);
     }
     assert!(t.is_chained(), "the chain holds");
@@ -258,22 +212,12 @@ fn a_form_kind_refuses_the_wrong_tool_by_name() {
     // grooving blade (a straight edge, no crown at all) names
     // the op's tool and what that tool is.
     let (world, mut history) = form_world();
-    common::create_past_the_tool_law(
-        &world,
-        &mut history,
-        "FT1",
-        "GT-0300",
-        SrcRef::Entity("bar".into()),
-        form_params(),
-    );
+    common::create_past_the_tool_law(&world, &mut history, "FT1", "GT-0300", SrcRef::Entity("bar".into()), form_params());
     let Err(err) = common::generate_past_the_tool_law(&world, "FT1") else {
         panic!("a straight edge cannot stamp a crown");
     };
     let msg = err.to_string();
-    assert!(
-        msg.contains("needs a form gauge") && msg.contains("GT-0300"),
-        "{msg}"
-    );
+    assert!(msg.contains("needs a form gauge") && msg.contains("GT-0300"), "{msg}");
 }
 
 #[test]
@@ -284,23 +228,14 @@ fn a_smooth_bar_refuses_to_be_formed_by_name() {
     let (world, mut history) = form_world();
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "FW1",
-            "FG-0600-04",
-            SrcRef::Entity("wall".into()),
-            form_params(),
-        )
-        .expect("create"),
+        CreateOperation::new(&world, "FW1", "FG-0600-04", SrcRef::Entity("wall".into()), form_params())
+            .expect("create"),
     );
     let Err(err) = GenerateOperation::new(&world, "FW1") else {
         panic!("a smooth bar has nothing to form");
     };
     let msg = err.to_string();
-    assert!(
-        msg.contains("nothing to form") && msg.contains("MODELED"),
-        "{msg}"
-    );
+    assert!(msg.contains("nothing to form") && msg.contains("MODELED"), "{msg}");
 }
 
 #[test]
@@ -317,37 +252,17 @@ fn a_regrind_of_the_crown_convicts_both_digest_and_verdict() {
     assert_eq!(status(&world, "FM1"), OpStatus::Ok);
     let mut flatter = catalog_tool("FG-0600-04");
     flatter.nose_radius = 12.0; // re-ground, same name; still sane steel
-    history.execute(
-        &world,
-        ChangeTool::new(&world, "FG-0600-04", flatter).expect("a sane gauge"),
-    );
-    assert_eq!(
-        status(&world, "FM1"),
-        OpStatus::Stale,
-        "a re-ground crown is a different cut"
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "FM1").expect("regenerate"),
-    );
-    assert_eq!(
-        status(&world, "FM1"),
-        OpStatus::Ok,
-        "the verdict rides the cache, not the status"
-    );
+    history.execute(&world, ChangeTool::new(&world, "FG-0600-04", flatter).expect("a sane gauge"));
+    assert_eq!(status(&world, "FM1"), OpStatus::Stale, "a re-ground crown is a different cut");
+    history.execute(&world, GenerateOperation::new(&world, "FM1").expect("regenerate"));
+    assert_eq!(status(&world, "FM1"), OpStatus::Ok, "the verdict rides the cache, not the status");
     let warns = cache(&world, "FM1").expect("cached").warnings;
     assert!(
-        warns
-            .iter()
-            .any(|w| matches!(w, Warning::Envelope { rest_mm: r, .. } if *r > 0.0)),
+        warns.iter().any(|w| matches!(w, Warning::Envelope { rest_mm: r, .. } if *r > 0.0)),
         "a crown that stands off the valley judged silent: {warns:?}"
     );
     assert!(history.undo(&world), "undo the grind");
-    assert_eq!(
-        status(&world, "FM1"),
-        OpStatus::Stale,
-        "and the cached R 12 path reads stale now"
-    );
+    assert_eq!(status(&world, "FM1"), OpStatus::Stale, "and the cached R 12 path reads stale now");
 }
 
 #[test]
@@ -359,24 +274,11 @@ fn a_narrower_band_still_rides_the_same_crown() {
     create(&world, &mut history, "FM1", "FG-0600-04", form_params());
     let mut narrow = catalog_tool("FG-0600-04");
     narrow.width = 3.0; // narrower band, same crown: is_sane holds
-    history.execute(
-        &world,
-        ChangeTool::new(&world, "FG-0600-04", narrow).expect("a sane gauge"),
-    );
-    assert_eq!(
-        status(&world, "FM1"),
-        OpStatus::Stale,
-        "the cached plunge was the 4-wide band's"
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "FM1").expect("regenerate"),
-    );
+    history.execute(&world, ChangeTool::new(&world, "FG-0600-04", narrow).expect("a sane gauge"));
+    assert_eq!(status(&world, "FM1"), OpStatus::Stale, "the cached plunge was the 4-wide band's");
+    history.execute(&world, GenerateOperation::new(&world, "FM1").expect("regenerate"));
     assert_eq!(status(&world, "FM1"), OpStatus::Ok);
-    assert!(
-        cache(&world, "FM1").expect("cached").warnings.is_empty(),
-        "the crown still fits"
-    );
+    assert!(cache(&world, "FM1").expect("cached").warnings.is_empty(), "the crown still fits");
 }
 
 #[test]
@@ -398,32 +300,14 @@ fn the_form_seed_stands() {
         tilt: None,
     };
     let seed = (KindInfo::ALL[OpType::FormTurning as usize].seed)(&c);
-    let OpParams::FormTurning {
-        tolerance,
-        feed,
-        plunge_feed,
-        ..
-    } = &seed
-    else {
+    let OpParams::FormTurning { tolerance, feed, plunge_feed, .. } = &seed else {
         panic!("the seed must be form params");
     };
-    assert_eq!(
-        (*tolerance, *feed, *plunge_feed),
-        (0.05, 40.0, 20.0),
-        "the seed states the gauge's numbers"
-    );
+    assert_eq!((*tolerance, *feed, *plunge_feed), (0.05, 40.0, 20.0), "the seed states the gauge's numbers");
     create_on(&world, &mut history, "ST", "FG-0600-04", "bar", seed);
     let c = cache(&world, "ST").expect("cached");
-    assert_eq!(
-        status(&world, "ST"),
-        OpStatus::Ok,
-        "the seed's numbers stand"
-    );
-    assert!(
-        c.warnings.is_empty(),
-        "the seeded form reported: {:?}",
-        c.warnings
-    );
+    assert_eq!(status(&world, "ST"), OpStatus::Ok, "the seed's numbers stand");
+    assert!(c.warnings.is_empty(), "the seeded form reported: {:?}", c.warnings);
 }
 
 #[test]
@@ -437,27 +321,14 @@ fn a_plunge_feed_edit_rides_the_history_both_ways() {
     if let OpParams::FormTurning { plunge_feed, .. } = &mut p {
         *plunge_feed = 10.0;
     }
-    history.execute(
-        &world,
-        EditOperationParams::new(&world, "FM1", p).expect("a legal feed"),
-    );
-    assert_eq!(
-        status(&world, "FM1"),
-        OpStatus::Stale,
-        "the cached sink was the old feed's"
-    );
+    history.execute(&world, EditOperationParams::new(&world, "FM1", p).expect("a legal feed"));
+    assert_eq!(status(&world, "FM1"), OpStatus::Stale, "the cached sink was the old feed's");
     assert!(history.undo(&world), "undo the edit");
     let e = model::find_by_name(&world, "FM1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::FormTurning { plunge_feed, .. } = &o.params else {
-        unreachable!()
-    };
+    let OpParams::FormTurning { plunge_feed, .. } = &o.params else { unreachable!() };
     assert_eq!(*plunge_feed, 20.0, "the gauge's number is back");
-    assert_eq!(
-        status(&world, "FM1"),
-        OpStatus::Ok,
-        "and the cached path matches it again"
-    );
+    assert_eq!(status(&world, "FM1"), OpStatus::Ok, "and the cached path matches it again");
 }
 
 #[test]
@@ -475,13 +346,9 @@ fn an_upward_window_refuses_at_the_create_door() {
         plunge_feed: 20.0,
         picks: Default::default(),
     };
-    let Err(err) = CreateOperation::new(
-        &world,
-        "FB1",
-        "FG-0600-04",
-        SrcRef::Entity("bar".into()),
-        params,
-    ) else {
+    let Err(err) =
+        CreateOperation::new(&world, "FB1", "FG-0600-04", SrcRef::Entity("bar".into()), params)
+    else {
         panic!("a window that cuts upward is no window");
     };
     let msg = err.to_string();

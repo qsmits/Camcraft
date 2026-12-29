@@ -17,8 +17,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SetSetupWorkholdingRpm, SetStock, SetWorkMaterial,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SetSetupWorkholdingRpm,
+    SetStock, SetWorkMaterial,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{Coolant, Machine};
@@ -33,35 +33,15 @@ const TAU: f64 = std::f64::consts::TAU;
 const FANUC: &str = include_str!("../../../assets/posts/fanuc-lathe.cps");
 const TORMACH: &str = include_str!("../../../assets/posts/tormach-lathe.cps");
 /// The stage-A bar: wall r6 to z 2, neck r5 to the top, z -16..16.
-const BAR: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, 2.0),
-    (5.0, 2.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const BAR: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
 
 fn insert() -> Tool {
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "TN-1600-0R8")
-        .map(|(_, t)| t);
-    Tool {
-        tool_material: Some(ToolMaterial::Carbide),
-        ..t.expect("catalog insert")
-    }
+    let t = catalog().into_iter().find(|(n, _)| *n == "TN-1600-0R8").map(|(_, t)| t);
+    Tool { tool_material: Some(ToolMaterial::Carbide), ..t.expect("catalog insert") }
 }
 
 fn css(max_rpm: Option<f64>) -> Tool {
-    Tool {
-        turning: Some(TurningData {
-            vc: 170.0,
-            feed_per_rev: 0.2,
-            max_rpm,
-        }),
-        ..insert()
-    }
+    Tool { turning: Some(TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm }), ..insert() }
 }
 
 fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
@@ -73,12 +53,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -98,18 +73,8 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
 fn faced(tool: Tool, chuck: Option<f64>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -16.0),
-        ..Location::default()
-    };
-    let stock = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 12.0,
-            height: 32.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    let stock = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 32.0 }, at);
     h.execute(&world, stock.expect("bar stock"));
     let lathe = Machine {
         model: "TestBench lathe".into(),
@@ -117,31 +82,16 @@ fn faced(tool: Tool, chuck: Option<f64>) -> (World, History) {
         kind: Some("lathe".into()),
         spindle_min: Some(25.0),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         ..Default::default()
     };
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
     h.execute(&world, AddTool::new(&world, "TN", tool).expect("insert"));
     h.execute(&world, ImportModel::from_mesh("bar", revolve(&BAR, 16)));
-    h.execute(
-        &world,
-        SetWorkMaterial::new(&world, Some(WorkMaterial::MildSteel)).expect("material"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::MildSteel)).expect("material"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     if chuck.is_some() {
-        h.execute(
-            &world,
-            SetSetupWorkholdingRpm::new(&world, "Setup1", chuck).expect("chuck limit"),
-        );
+        h.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup1", chuck).expect("chuck limit"));
     }
     let params = OpParams::Facing {
         tolerance: 0.05,
@@ -155,10 +105,7 @@ fn faced(tool: Tool, chuck: Option<f64>) -> (World, History) {
     };
     let op = CreateOperation::new(&world, "F1", "TN", SrcRef::Entity("bar".into()), params);
     h.execute(&world, op.expect("create"));
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "F1").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "F1").expect("generate"));
     (world, h)
 }
 
@@ -166,12 +113,8 @@ fn faced(tool: Tool, chuck: Option<f64>) -> (World, History) {
 /// own WARN records (the verifier's notes) are taken out of the warnings.
 fn post(cps: &str, world: &World) -> engine::PostOutput {
     let records = posting::stream_records(world).expect("every op generated");
-    let mut out = engine::run(
-        cps,
-        &posting::machine_value(world),
-        &cnc::serialize(&records),
-    )
-    .expect("the lathe script runs");
+    let mut out = engine::run(cps, &posting::machine_value(world), &cnc::serialize(&records))
+        .expect("the lathe script runs");
     let warns: Vec<String> = records
         .iter()
         .filter_map(|r| match r {
@@ -202,10 +145,7 @@ fn without_key(text: &str, key: &str) -> String {
 }
 
 fn chuck_lines(world: &World) -> Vec<String> {
-    posting::verification_gate(world)
-        .into_iter()
-        .filter(|p| p.contains("workholding"))
-        .collect()
+    posting::verification_gate(world).into_iter().filter(|p| p.contains("workholding")).collect()
 }
 
 #[test]
@@ -214,92 +154,38 @@ fn a_2000_rpm_chuck_clamps_g96_under_a_higher_tool_and_machine_in_both_dialects(
         let (world, _h) = faced(css(tool_clamp), Some(2000.0));
         let f = post(FANUC, &world);
         assert!(f.warnings.is_empty(), "{:?}", f.warnings);
-        assert!(
-            f.program.contains("G50 S2000\nG96 S170 M03\n"),
-            "the chuck's clamp before the G96: {}",
-            f.program
-        );
-        assert!(
-            !f.program.contains("S3000"),
-            "never the tool's higher clamp: {}",
-            f.program
-        );
+        assert!(f.program.contains("G50 S2000\nG96 S170 M03\n"), "the chuck's clamp before the G96: {}", f.program);
+        assert!(!f.program.contains("S3000"), "never the tool's higher clamp: {}", f.program);
         let t = post(TORMACH, &world);
         assert!(t.warnings.is_empty(), "{:?}", t.warnings);
-        assert!(
-            t.program.contains("G96 D2000 S170 M3\n"),
-            "the chuck's rating as D: {}",
-            t.program
-        );
-        assert!(
-            chuck_lines(&world).is_empty(),
-            "a clamped G96 is not refused: {:?}",
-            chuck_lines(&world)
-        );
+        assert!(t.program.contains("G96 D2000 S170 M3\n"), "the chuck's rating as D: {}", t.program);
+        assert!(chuck_lines(&world).is_empty(), "a clamped G96 is not refused: {:?}", chuck_lines(&world));
     }
     // A tool rated under the chuck keeps its own lower clamp.
-    let (world, _h) = faced(
-        Tool {
-            rpm: 1000.0,
-            ..css(Some(1500.0))
-        },
-        Some(2000.0),
-    );
-    assert!(
-        post(TORMACH, &world)
-            .program
-            .contains("G96 D1500 S170 M3\n")
-    );
+    let (world, _h) = faced(Tool { rpm: 1000.0, ..css(Some(1500.0)) }, Some(2000.0));
+    assert!(post(TORMACH, &world).program.contains("G96 D1500 S170 M3\n"));
 }
 
 #[test]
 fn a_g97_op_over_the_chuck_is_refused_by_name_never_capped() {
-    let (world, mut h) = faced(
-        Tool {
-            rpm: 2500.0,
-            ..insert()
-        },
-        Some(2000.0),
-    );
+    let (world, mut h) = faced(Tool { rpm: 2500.0, ..insert() }, Some(2000.0));
     let lines = chuck_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
     let l = &lines[0];
-    assert!(
-        l.contains("F1") && l.contains("2500 rpm"),
-        "names the op and its rpm: {l}"
-    );
-    assert!(
-        l.contains("setup 'Setup1'") && l.contains("workholding maximum of 2000 rpm"),
-        "names the setup: {l}"
-    );
+    assert!(l.contains("F1") && l.contains("2500 rpm"), "names the op and its rpm: {l}");
+    assert!(l.contains("setup 'Setup1'") && l.contains("workholding maximum of 2000 rpm"), "names the setup: {l}");
     let out = std::env::temp_dir().join(format!("camcraft-1031-{}.nc", std::process::id()));
     let posted = posting::post_script(&world, &out, FANUC);
     let _ = std::fs::remove_file(&out);
     let why = posted.err().unwrap_or_default();
-    assert!(
-        why.contains("post blocked") && why.contains("workholding maximum of 2000 rpm"),
-        "{why}"
-    );
+    assert!(why.contains("post blocked") && why.contains("workholding maximum of 2000 rpm"), "{why}");
     // Raising the stated rating (one undoable command) clears it; undo refuses again.
-    h.execute(
-        &world,
-        SetSetupWorkholdingRpm::new(&world, "Setup1", Some(2500.0)).expect("raise"),
-    );
-    assert!(
-        chuck_lines(&world).is_empty(),
-        "at the limit is allowed: {:?}",
-        chuck_lines(&world)
-    );
+    h.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup1", Some(2500.0)).expect("raise"));
+    assert!(chuck_lines(&world).is_empty(), "at the limit is allowed: {:?}", chuck_lines(&world));
     assert!(h.undo(&world));
     assert_eq!(chuck_lines(&world).len(), 1);
     // No limit stated: the G97 posts as before.
-    let (free, _h) = faced(
-        Tool {
-            rpm: 2500.0,
-            ..insert()
-        },
-        None,
-    );
+    let (free, _h) = faced(Tool { rpm: 2500.0, ..insert() }, None);
     assert!(chuck_lines(&free).is_empty());
     assert!(post(FANUC, &free).program.contains("G97 S2500 M03\n"));
 }
@@ -307,25 +193,11 @@ fn a_g97_op_over_the_chuck_is_refused_by_name_never_capped() {
 #[test]
 fn a_3000_rpm_g97_turning_op_under_a_2000_rpm_chuck_is_still_refused_by_name() {
     // #1174 narrowed the limit to the work spindle; turning is that spindle.
-    let (world, _h) = faced(
-        Tool {
-            rpm: 3000.0,
-            ..insert()
-        },
-        Some(2000.0),
-    );
+    let (world, _h) = faced(Tool { rpm: 3000.0, ..insert() }, Some(2000.0));
     let lines = chuck_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(
-        lines[0].contains("F1: turns the work at 3000 rpm (G97)"),
-        "{}",
-        lines[0]
-    );
-    assert!(
-        lines[0].contains("setup 'Setup1''s workholding maximum of 2000 rpm"),
-        "{}",
-        lines[0]
-    );
+    assert!(lines[0].contains("F1: turns the work at 3000 rpm (G97)"), "{}", lines[0]);
+    assert!(lines[0].contains("setup 'Setup1''s workholding maximum of 2000 rpm"), "{}", lines[0]);
 }
 
 #[test]
@@ -333,32 +205,14 @@ fn the_limit_is_one_validated_undoable_command() {
     let (world, mut h) = faced(insert(), None);
     assert_eq!(setup_workholding::of(&world, Some("Setup1")), None);
     for bad in [0.0, -5.0, f64::NAN, f64::INFINITY, 1.0e6] {
-        assert!(
-            SetSetupWorkholdingRpm::new(&world, "Setup1", Some(bad)).is_err(),
-            "{bad} is refused"
-        );
+        assert!(SetSetupWorkholdingRpm::new(&world, "Setup1", Some(bad)).is_err(), "{bad} is refused");
     }
-    assert!(
-        SetSetupWorkholdingRpm::new(&world, "Setup1", None).is_err(),
-        "clearing nothing is a no-op"
-    );
+    assert!(SetSetupWorkholdingRpm::new(&world, "Setup1", None).is_err(), "clearing nothing is a no-op");
     assert!(SetSetupWorkholdingRpm::new(&world, "NoSuch", Some(2000.0)).is_err());
-    assert!(
-        SetSetupWorkholdingRpm::new(&world, "TN", Some(2000.0)).is_err(),
-        "a tool is not a setup"
-    );
-    h.execute(
-        &world,
-        SetSetupWorkholdingRpm::new(&world, "Setup1", Some(2000.0)).expect("set"),
-    );
-    assert!(
-        SetSetupWorkholdingRpm::new(&world, "Setup1", Some(2000.0)).is_err(),
-        "already stated"
-    );
-    h.execute(
-        &world,
-        SetSetupWorkholdingRpm::new(&world, "Setup1", None).expect("clear"),
-    );
+    assert!(SetSetupWorkholdingRpm::new(&world, "TN", Some(2000.0)).is_err(), "a tool is not a setup");
+    h.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup1", Some(2000.0)).expect("set"));
+    assert!(SetSetupWorkholdingRpm::new(&world, "Setup1", Some(2000.0)).is_err(), "already stated");
+    h.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup1", None).expect("clear"));
     assert_eq!(setup_workholding::of(&world, Some("Setup1")), None);
     assert!(h.undo(&world));
     assert_eq!(setup_workholding::of(&world, Some("Setup1")), Some(2000.0));
@@ -367,10 +221,7 @@ fn the_limit_is_one_validated_undoable_command() {
     assert!(h.redo(&world));
     assert_eq!(setup_workholding::of(&world, Some("Setup1")), Some(2000.0));
     // A datum transfer is the same clamping system: it keeps the rating.
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     assert_eq!(setup_workholding::of(&world, Some("Setup2")), Some(2000.0));
 }
 
@@ -379,18 +230,8 @@ fn the_turning_suggestion_is_held_to_the_chuck() {
     let (world, _h) = faced(insert(), Some(2000.0));
     let s = cutting::suggest(&world, "F1").expect("a turning suggestion");
     assert_eq!(s.rpm, 2000.0, "4509 rpm at the bar, held to the chuck");
-    assert!(
-        s.notes
-            .iter()
-            .any(|n| n.contains("workholding's maximum 2000")),
-        "{:?}",
-        s.notes
-    );
-    assert!(
-        (s.feed / s.rpm - 0.2).abs() < 1e-12,
-        "the per-rev feed is kept: {}",
-        s.feed
-    );
+    assert!(s.notes.iter().any(|n| n.contains("workholding's maximum 2000")), "{:?}", s.notes);
+    assert!((s.feed / s.rpm - 0.2).abs() < 1e-12, "the per-rev feed is kept: {}", s.feed);
 }
 
 #[test]
@@ -399,11 +240,7 @@ fn the_limit_is_additive_in_the_project_file_and_round_trips_byte_identical() {
     let path = std::env::temp_dir().join(format!("camcraft-1031-{}.camproj", std::process::id()));
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
-    assert_eq!(
-        text.matches("\"workholding_max_rpm\": 2000.0").count(),
-        1,
-        "{text}"
-    );
+    assert_eq!(text.matches("\"workholding_max_rpm\": 2000.0").count(), 1, "{text}");
     let back = new_world();
     project::open(&back, &text).expect("load");
     assert_eq!(setup_workholding::of(&back, Some("Setup1")), Some(2000.0));
@@ -413,25 +250,13 @@ fn the_limit_is_additive_in_the_project_file_and_round_trips_byte_identical() {
     assert_eq!(again, text, "byte-identical round trip");
     // An older file states none; a value no command would take is corrupt.
     let older = without_key(&text, "workholding_max_rpm");
-    assert!(
-        !older.contains("workholding_max_rpm"),
-        "the key came out: {older}"
-    );
+    assert!(!older.contains("workholding_max_rpm"), "the key came out: {older}");
     let old = new_world();
     project::open(&old, &older).expect("an older file loads");
     assert_eq!(setup_workholding::of(&old, Some("Setup1")), None);
-    let bad = text.replace(
-        "\"workholding_max_rpm\": 2000.0",
-        "\"workholding_max_rpm\": -5.0",
-    );
-    let why = project::open(&new_world(), &bad)
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
-    assert!(
-        why.contains("Setup1") && why.contains("workholding"),
-        "refused by name: {why}"
-    );
+    let bad = text.replace("\"workholding_max_rpm\": 2000.0", "\"workholding_max_rpm\": -5.0");
+    let why = project::open(&new_world(), &bad).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(why.contains("Setup1") && why.contains("workholding"), "refused by name: {why}");
     // A document without the limit writes no key.
     let (plain, _h) = faced(insert(), None);
     project::save(&plain, &path).expect("save plain");

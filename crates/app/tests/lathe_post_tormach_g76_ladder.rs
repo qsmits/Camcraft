@@ -15,7 +15,7 @@ mod tormach_lathe_support;
 use camcraft_app::post::{cnc, cnc_thread};
 use camcraft_app::posting;
 use camcraft_app::schema::PostOptions;
-use tormach_lathe_support::{g33s, g76, g76_words, g76_world, post, program_with};
+use tormach_lathe_support::{g33s, g76, g76_world, g76_words, post, program_with};
 
 fn with_rec(records: &[cnc::Record], f: impl Fn(&mut cnc_thread::ThreadRec)) -> Vec<cnc::Record> {
     records
@@ -39,20 +39,14 @@ fn to_steps(v: f64, inch: bool) -> i64 {
 
 /// A G76 word as a whole count of the control's grid steps.
 fn steps(text: &str, c: char, inch: bool) -> i64 {
-    let v = g76_words(text)
-        .iter()
-        .find(|(l, _)| *l == c)
-        .map_or(f64::NAN, |(_, v)| *v);
+    let v = g76_words(text).iter().find(|(l, _)| *l == c).map_or(f64::NAN, |(_, v)| *v);
     to_steps(v, inch)
 }
 
 /// The drive-line X word immediately before the G76 block, in grid steps.
 fn drive_line_x_steps(text: &str, inch: bool) -> i64 {
     let lines: Vec<&str> = text.lines().collect();
-    let at = lines
-        .iter()
-        .position(|l| l.starts_with("G76 "))
-        .expect("G76");
+    let at = lines.iter().position(|l| l.starts_with("G76 ")).expect("G76");
     let x = lines[..at]
         .iter()
         .rev()
@@ -71,17 +65,10 @@ fn r1_passes(text: &str, inch: bool) -> i64 {
 
 /// Each R1 pass's `(bottom_x, depth)` on the control's grid (`X + I - min(m*J, K)`).
 fn r1_pass_schedule(text: &str, inch: bool) -> Vec<(i64, i64)> {
-    let r = g76_words(text)
-        .iter()
-        .find(|(l, _)| *l == 'R')
-        .map_or(f64::NAN, |(_, v)| *v);
+    let r = g76_words(text).iter().find(|(l, _)| *l == 'R').map_or(f64::NAN, |(_, v)| *v);
     assert!((r - 1.0).abs() < 1e-9, "constant-depth R1 expected: {text}");
     let peak = drive_line_x_steps(text, inch) + steps(text, 'I', inch);
-    let (j, k, n) = (
-        steps(text, 'J', inch),
-        steps(text, 'K', inch),
-        r1_passes(text, inch),
-    );
+    let (j, k, n) = (steps(text, 'J', inch), steps(text, 'K', inch), r1_passes(text, inch));
     (1..=n)
         .map(|pass| {
             let depth = (pass * j).min(k);
@@ -108,20 +95,12 @@ fn g76_words_cut_exactly_the_records_passes_in_mm_and_inch() {
         let rungs = (t.height / t.first_depth - 1e-9).ceil() as i64;
         assert_eq!((laid, rungs), (3, 3), "the fixture's ladder: 0.4, 0.8, 1.2");
         let text = program_with(&world, g76());
-        assert_eq!(
-            r1_passes(&text, inch),
-            rungs,
-            "inch {inch}: the control's ladder is not the record's: {text}"
-        );
+        assert_eq!(r1_passes(&text, inch), rungs, "inch {inch}: the control's ladder is not the record's: {text}");
         // The first cut is never a full grid step heavier than the
         // record's: inch J 0.0315 against the record's 0.031496.
         let j_mm = steps(&text, 'J', inch) as f64 * if inch { 0.00254 } else { 0.001 };
         let step = if inch { 0.00254 } else { 0.001 };
-        assert!(
-            j_mm - 2.0 * t.first_depth < step,
-            "J {j_mm} mm a full step over 2 x {}: {text}",
-            t.first_depth
-        );
+        assert!(j_mm - 2.0 * t.first_depth < step, "J {j_mm} mm a full step over 2 x {}: {text}", t.first_depth);
     }
 }
 
@@ -133,19 +112,9 @@ fn g76_refuses_by_name_when_no_grid_j_cuts_the_records_passes() {
     // J 0.801 is a full step over the record's first cut. Refused.
     let (world, _history) = g76_world(false);
     let records = posting::stream_records(&world).expect("generated");
-    let (text, refused) = post(
-        &world,
-        &with_rec(&records, |t| t.major_diameter += 0.002),
-        g76(),
-    );
-    assert!(
-        refused.iter().any(|w| w.contains("G76") && w.contains(why)),
-        "mm: {refused:?}"
-    );
-    assert!(
-        !text.contains("G76 P"),
-        "mm: a refused cycle was written: {text}"
-    );
+    let (text, refused) = post(&world, &with_rec(&records, |t| t.major_diameter += 0.002), g76());
+    assert!(refused.iter().any(|w| w.contains("G76") && w.contains(why)), "mm: {refused:?}");
+    assert!(!text.contains("G76 P"), "mm: a refused cycle was written: {text}");
     // inch: 0.15 deep in rungs of 0.012 is 13 passes; K is 118 steps
     // and no whole J has 12J < 118 <= 13J. Refused.
     let (world, _history) = g76_world(true);
@@ -160,14 +129,8 @@ fn g76_refuses_by_name_when_no_grid_j_cuts_the_records_passes() {
         t.major_diameter = t.minor_diameter + 0.3;
     });
     let (text, refused) = post(&world, &fine, g76());
-    assert!(
-        refused.iter().any(|w| w.contains("G76") && w.contains(why)),
-        "inch: {refused:?}"
-    );
-    assert!(
-        !text.contains("G76 P"),
-        "inch: a refused cycle was written: {text}"
-    );
+    assert!(refused.iter().any(|w| w.contains("G76") && w.contains(why)), "inch: {refused:?}");
+    assert!(!text.contains("G76 P"), "inch: a refused cycle was written: {text}");
 }
 
 #[test]
@@ -185,16 +148,8 @@ fn inch_g76_pass_bottoms_match_pathpilot_hub_8l_readings() {
     let (world, _history) = g76_world(true);
     let posted = program_with(&world, g76());
     let golden = include_str!("golden/nc/tormach-lathe/thread_g76_inch.nc").replace("\r\n", "\n");
-    assert_eq!(
-        r1_pass_schedule(&posted, true),
-        want,
-        "posted R1 schedule must match Hub 8L DRO pass bottoms: {posted}"
-    );
-    assert_eq!(
-        r1_pass_schedule(&golden, true),
-        want,
-        "golden R1 schedule must match Hub 8L DRO pass bottoms: {golden}"
-    );
+    assert_eq!(r1_pass_schedule(&posted, true), want, "posted R1 schedule must match Hub 8L DRO pass bottoms: {posted}");
+    assert_eq!(r1_pass_schedule(&golden, true), want, "golden R1 schedule must match Hub 8L DRO pass bottoms: {golden}");
     assert_eq!(posted.replace("\r\n", "\n"), golden);
     assert!(golden.contains("G0 X0.4764\nG0 Z0.6299\nG76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0\nG0 X0.4764 Z0.9449\n"));
 }

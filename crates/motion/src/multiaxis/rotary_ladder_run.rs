@@ -23,14 +23,14 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::{ARC_FIT_TOL, GenError};
 
 use super::axis::Axis;
-use super::retip::{UP, along};
+use super::retip::{along, UP};
 use super::rotary_flow::RotaryFlowParams;
 use super::rotary_flow_emit::Emitter;
 use super::rotary_flow_unwrap;
 use super::rotary_keepout::Keepout;
-use super::rotary_ladder::{AirSpec, Ladder, allowances, chord_to_axis, ladder_note, level_floors};
+use super::rotary_ladder::{allowances, chord_to_axis, ladder_note, level_floors, AirSpec, Ladder};
 use super::rotary_ladder_field::StockRead;
-use super::rotary_ladder_trace::{Motion, Trace, matched, motions};
+use super::rotary_ladder_trace::{matched, motions, Motion, Trace};
 use super::rotary_leave::leave_note;
 use super::tilt::AxisControl;
 
@@ -52,10 +52,7 @@ pub struct Levels {
 
 /// The setup's stock, refused by name when it is missing or empty: the
 /// ladder starts at its outer radius.
-pub(super) fn stock_of<'a>(
-    kind: &str,
-    stock: Option<&'a [Triangle]>,
-) -> Result<&'a [Triangle], GenError> {
+pub(super) fn stock_of<'a>(kind: &str, stock: Option<&'a [Triangle]>) -> Result<&'a [Triangle], GenError> {
     stock.filter(|f| !f.is_empty()).ok_or_else(|| {
         GenError::Invalid(format!(
             "{kind}: a stepdown needs the setup's stock - the ladder starts at the stock's outer \
@@ -66,9 +63,7 @@ pub(super) fn stock_of<'a>(
 
 /// The stock's outer radius about the axis: its farthest vertex.
 pub(super) fn stock_radius(kind: &str, ax: &Axis, stock: &[Triangle]) -> Result<f64, GenError> {
-    let all_finite = stock
-        .iter()
-        .all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite());
+    let all_finite = stock.iter().all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite());
     let rr = rotary_flow_unwrap::mesh_radius(ax, stock);
     if !(all_finite && rr.is_finite() && rr > 0.0) {
         return Err(GenError::Invalid(format!(
@@ -122,10 +117,7 @@ pub(super) fn run_levels(
 ) -> Result<Levels, GenError> {
     let (kind, stock_r, r, s, hop) = (g.kind, g.stock_r, g.r, g.s, g.hop);
     let skipped = Cell::new(0usize);
-    let spec = |floor: Option<f64>, above: Option<f64>| AirSpec {
-        read: g.read,
-        ..AirSpec::cylinder(stock_r, r, floor, above, &skipped)
-    };
+    let spec = |floor: Option<f64>, above: Option<f64>| AirSpec { read: g.read, ..AirSpec::cylinder(stock_r, r, floor, above, &skipped) };
     let first = plan(spec(None, None))?.ok_or_else(|| {
         GenError::Invalid(format!(
             "{kind}: the stock never reaches {} - every pass at the {s:.3} mm stock to leave lies \
@@ -151,9 +143,7 @@ pub(super) fn run_levels(
             Some(f) => format!("level {} of {n} (outside {f:.3} mm)", k + 1),
             None => format!("level {n} of {n} (the part at {s:.3} mm)"),
         };
-        let planned = if g.leaned {
-            retraced(plan, spec(floor, above), &skipped, &mut swept)?
-        } else {
+        let planned = if g.leaned { retraced(plan, spec(floor, above), &skipped, &mut swept)? } else {
             skipped.set(0);
             plan(spec(floor, above))?
         };
@@ -174,17 +164,10 @@ pub(super) fn run_levels(
     if cut.last().is_none_or(|(f, _)| f.is_some()) {
         // The finishing level retraced the level above everywhere: its
         // passes are that level's own (a stepdown deeper than the part).
-        notes.push(format!(
-            "{kind}: the last level is wholly the level above's - nothing left to cut"
-        ));
+        notes.push(format!("{kind}: the last level is wholly the level above's - nothing left to cut"));
     }
     // The caller that holds the pattern memo sets the plan count (#7573).
-    Ok(Levels {
-        cut,
-        notes,
-        hop,
-        plans: 0,
-    })
+    Ok(Levels { cut, notes, hop, plans: 0 })
 }
 
 /// One level under a lead or a lag (#7574): planned with its cut chords
@@ -199,22 +182,13 @@ fn retraced(
 ) -> Result<Option<Toolpath>, GenError> {
     let trace = Trace::default();
     skipped.set(0);
-    let first = plan(AirSpec {
-        trace: Some(&trace),
-        ..spec
-    })?;
-    let again = first
-        .as_ref()
-        .map(|p| matched(&trace, p, swept))
-        .filter(|m| !m.is_empty());
+    let first = plan(AirSpec { trace: Some(&trace), ..spec })?;
+    let again = first.as_ref().map(|p| matched(&trace, p, swept)).filter(|m| !m.is_empty());
     let path = match again {
         None => first,
         Some(m) => {
             skipped.set(0);
-            plan(AirSpec {
-                retraced: Some(&m),
-                ..spec
-            })?
+            plan(AirSpec { retraced: Some(&m), ..spec })?
         }
     };
     swept.extend(path.iter().flat_map(|p| motions(p).into_iter().flatten()));
@@ -228,11 +202,7 @@ pub(super) fn said_once(lv: Levels) -> (Vec<Toolpath>, Vec<String>) {
     let mut notes = lv.notes;
     let mut cut = Vec::with_capacity(lv.cut.len());
     let n = lv.cut.len();
-    let mut said: HashSet<String> = lv
-        .cut
-        .last()
-        .map(|(_, p)| p.notes.iter().cloned().collect())
-        .unwrap_or_default();
+    let mut said: HashSet<String> = lv.cut.last().map(|(_, p)| p.notes.iter().cloned().collect()).unwrap_or_default();
     for (k, (_, path)) in lv.cut.into_iter().enumerate() {
         if k + 1 < n {
             for t in &path.notes {
@@ -290,25 +260,12 @@ pub(super) fn join(
             out = Some(next);
             continue;
         };
-        let (Some(end), Some(first)) = (path.moves.last().cloned(), next.moves.first().cloned())
-        else {
-            return Err(GenError::Invalid(format!(
-                "{kind}: a stepdown level holds no move"
-            )));
+        let (Some(end), Some(first)) = (path.moves.last().cloned(), next.moves.first().cloned()) else {
+            return Err(GenError::Invalid(format!("{kind}: a stepdown level holds no move")));
         };
         let centre = |at: Point3, pose: Option<[f64; 3]>| along(at, pose.unwrap_or(UP), r);
         let (from_c, to_c) = (centre(end.to, end.axis), centre(first.to, first.axis));
-        let mut emit = Emitter::new(
-            ax,
-            &basis,
-            c,
-            r,
-            hop.max(p.clearance),
-            p.feed,
-            p.plunge_feed,
-        )
-        .named(kind)
-        .keeping(keep);
+        let mut emit = Emitter::new(ax, &basis, c, r, hop.max(p.clearance), p.feed, p.plunge_feed).named(kind).keeping(keep);
         emit.open_above(from_c)?;
         emit.index(from_c, to_c, hop.max(p.clearance))?;
         let mut link = emit.finish(Vec::new())?.moves;
@@ -324,8 +281,7 @@ pub(super) fn join(
         path.moves.extend(link);
         path.moves.extend(next.moves);
     }
-    let mut path =
-        out.ok_or_else(|| GenError::Empty(format!("{kind}: the stepdown cut no level")))?;
+    let mut path = out.ok_or_else(|| GenError::Empty(format!("{kind}: the stepdown cut no level")))?;
     path.notes = notes;
     path.take_lost(lost); // #7072: the mark of each level, not only the first
     Ok(path)

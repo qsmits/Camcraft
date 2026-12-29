@@ -45,31 +45,11 @@ fn the_dialect_resolver_decides_the_klartext_profile() {
             "controller profile tnc410 (TNC 410 NC 286060-01) does not confirm M140 MB MAX, cycle 247 as a preset-table row, M137",
         ),
         // #4095 step 3b: the TNC 640 posts (tnc640_tests.rs); the TNC 620 does not.
-        (
-            "TNC 620",
-            "817601-17",
-            "controller profile tnc620-81760x (TNC 620 NC 817601-17) does not confirm M137",
-        ),
-        (
-            "iTNC 530",
-            "340490-09",
-            "unsupported controller profile: iTNC 530 NC 340490-09 is not in the HEIDENHAIN dialect table",
-        ),
-        (
-            "iTNC 530",
-            "606420-05",
-            "unsupported controller profile: iTNC 530 NC 606420-05 is not in the HEIDENHAIN dialect table",
-        ),
-        (
-            "iTNC 530",
-            "340490-3",
-            "unsupported controller profile: NC software \"340490-3\" is not a canonical HEIDENHAIN identifier",
-        ),
-        (
-            "Sinumerik 840D",
-            "340490-03",
-            "unsupported controller profile: controller model \"Sinumerik 840D\" is not a HEIDENHAIN control",
-        ),
+        ("TNC 620", "817601-17", "controller profile tnc620-81760x (TNC 620 NC 817601-17) does not confirm M137"),
+        ("iTNC 530", "340490-09", "unsupported controller profile: iTNC 530 NC 340490-09 is not in the HEIDENHAIN dialect table"),
+        ("iTNC 530", "606420-05", "unsupported controller profile: iTNC 530 NC 606420-05 is not in the HEIDENHAIN dialect table"),
+        ("iTNC 530", "340490-3", "unsupported controller profile: NC software \"340490-3\" is not a canonical HEIDENHAIN identifier"),
+        ("Sinumerik 840D", "340490-03", "unsupported controller profile: controller model \"Sinumerik 840D\" is not a HEIDENHAIN control"),
     ] {
         let why = post(&with_identity(model, nc), STREAM, &Value::Null).expect_err(nc);
         assert!(why.contains(diagnostic), "{model} {nc}: {why}");
@@ -177,41 +157,13 @@ fn release_340422_writes_hsc_mode_only_with_option_2_golden() {
 #[test]
 fn each_release_smoothing_limit_is_refused_by_name() {
     for (nc, stream, diagnostic) in [
-        (
-            "340490-01",
-            smoothing("0.1", "rough"),
-            "smoothing mode rough: controller profile itnc-49x takes CYCL DEF 32.2 HSC-MODE only with software option 2",
-        ),
-        (
-            "340490-08",
-            smoothing("0.1", "rough"),
-            "smoothing mode rough: controller profile itnc-49x takes CYCL DEF 32.2 HSC-MODE only with software option 2",
-        ),
-        (
-            "606420-04",
-            smoothing("0.1", "rough"),
-            "smoothing mode rough: controller profile itnc-60642x-04 takes CYCL DEF 32.2 HSC-MODE only with software option 2",
-        ),
-        (
-            "340422-01",
-            smoothing("0.1", "rough"),
-            "smoothing mode rough: controller profile itnc-340422 takes CYCL DEF 32.2 HSC-MODE only with software option 2",
-        ),
-        (
-            "340422-01",
-            smoothing("10.001", "finish"),
-            "smoothing tolerance T10.001 mm is above the largest T of controller profile itnc-340422 (10 mm)",
-        ),
-        (
-            "340490-01",
-            smoothing("10.001", "finish"),
-            "smoothing tolerance T10.001 mm is above the largest T of controller profile itnc-49x (10 mm)",
-        ),
-        (
-            "340494-04",
-            smoothing("10.001", "finish"),
-            "smoothing tolerance T10.001 mm is above the largest T of controller profile itnc-49x (10 mm)",
-        ),
+        ("340490-01", smoothing("0.1", "rough"), "smoothing mode rough: controller profile itnc-49x takes CYCL DEF 32.2 HSC-MODE only with software option 2"),
+        ("340490-08", smoothing("0.1", "rough"), "smoothing mode rough: controller profile itnc-49x takes CYCL DEF 32.2 HSC-MODE only with software option 2"),
+        ("606420-04", smoothing("0.1", "rough"), "smoothing mode rough: controller profile itnc-60642x-04 takes CYCL DEF 32.2 HSC-MODE only with software option 2"),
+        ("340422-01", smoothing("0.1", "rough"), "smoothing mode rough: controller profile itnc-340422 takes CYCL DEF 32.2 HSC-MODE only with software option 2"),
+        ("340422-01", smoothing("10.001", "finish"), "smoothing tolerance T10.001 mm is above the largest T of controller profile itnc-340422 (10 mm)"),
+        ("340490-01", smoothing("10.001", "finish"), "smoothing tolerance T10.001 mm is above the largest T of controller profile itnc-49x (10 mm)"),
+        ("340494-04", smoothing("10.001", "finish"), "smoothing tolerance T10.001 mm is above the largest T of controller profile itnc-49x (10 mm)"),
     ] {
         let why = post(&itnc(nc), &stream, &Value::Null).expect_err(nc);
         assert!(why.contains(diagnostic), "{nc}: {why}");

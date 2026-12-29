@@ -12,15 +12,10 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::Point2;
 use camcraft_motion::geometry::slice;
 use camcraft_motion::links::Link;
-use camcraft_motion::machining2d::{
-    ContourParams, Lead, TAB_LEAD_IN, TAB_LEAD_OUT, contour_whole_bodies,
-    contour_whole_bodies_with_avoid,
-};
+use camcraft_motion::machining2d::{ContourParams, Lead, TAB_LEAD_IN, TAB_LEAD_OUT, contour_whole_bodies, contour_whole_bodies_with_avoid};
 use camcraft_motion::path_picks::{PathPick, PathPicks};
 
-use super::contour_band_order_ridge::{
-    EACH_ARM, assert_safe, bodies, far_item, params, paths, stepped,
-};
+use super::contour_band_order_ridge::{EACH_ARM, assert_safe, bodies, far_item, params, paths, stepped};
 
 const ARC: Lead = Lead::Arc { radius: 4.0 };
 const LINE: Lead = Lead::Linear { length: 6.0 };
@@ -28,24 +23,14 @@ const LINE: Lead = Lead::Linear { length: 6.0 };
 /// The contour of the issue: the band boundary at Z 10 stands under a tab
 /// top at Z 12 (`tab_height`).
 fn tabbed(lead: Lead, tab_height: f64) -> ContourParams {
-    ContourParams {
-        lead,
-        tab_count: 2,
-        tab_width: 5.0,
-        tab_height,
-        ..params(0.0, Link::Retract, None)
-    }
+    ContourParams { lead, tab_count: 2, tab_width: 5.0, tab_height, ..params(0.0, Link::Retract, None) }
 }
 
 /// The length of the feeds around the tower at height `z`.
 fn cut_at(t: &Toolpath, tower_x: f64, z: f64) -> f64 {
     t.moves
         .windows(2)
-        .filter(|w| {
-            w[1].kind != MoveKind::Rapid
-                && (w[1].to.z - z).abs() < 1e-9
-                && (w[0].to.z - z).abs() < 1e-9
-        })
+        .filter(|w| w[1].kind != MoveKind::Rapid && (w[1].to.z - z).abs() < 1e-9 && (w[0].to.z - z).abs() < 1e-9)
         .filter(|w| (w[1].to.x - tower_x).abs() < 25.0)
         .map(|w| (w[1].to.x - w[0].to.x).hypot(w[1].to.y - w[0].to.y))
         .sum()
@@ -65,11 +50,7 @@ fn a_second_band_under_the_tab_top_cuts_one_stepdown() {
                 // less two windows of the tab width and the tool (15 mm).
                 for z in [10.0, 5.0, 0.0] {
                     let cut = cut_at(&t, tower_x, z);
-                    assert!(
-                        (60.0..80.0).contains(&cut),
-                        "{label}: the tower is cut {cut:.3} mm long at Z{z}; notes {:?}",
-                        t.notes
-                    );
+                    assert!((60.0..80.0).contains(&cut), "{label}: the tower is cut {cut:.3} mm long at Z{z}; notes {:?}", t.notes);
                 }
             }
         }
@@ -92,21 +73,13 @@ fn the_dropped_leads_of_a_second_band_are_named() {
 fn a_third_band_under_the_tab_top_cuts_one_stepdown() {
     let mut f = stepped(-55.0, 0.0, &[(10.0, 25.0)]);
     let n = f.len();
-    f.extend(stepped(
-        0.0,
-        0.0,
-        &[(20.0, 10.0), (15.0, 15.0), (10.0, 25.0)],
-    ));
+    f.extend(stepped(0.0, 0.0, &[(20.0, 10.0), (15.0, 15.0), (10.0, 25.0)]));
     let b = [0..n, n..f.len()];
     let top = slice::slice(&f, 25.0 - 1e-3).unwrap();
     for lead in [ARC, LINE, Lead::None] {
         let p = tabbed(lead, 18.0);
-        assert_safe(
-            &format!("plain {lead:?}"),
-            &contour_whole_bodies(&top, &f, &b, &p).unwrap(),
-        );
-        let (t, _) =
-            contour_whole_bodies_with_avoid(&top, &f, &b, &p, &far_item(), &mut Ok).unwrap();
+        assert_safe(&format!("plain {lead:?}"), &contour_whole_bodies(&top, &f, &b, &p).unwrap());
+        let (t, _) = contour_whole_bodies_with_avoid(&top, &f, &b, &p, &far_item(), &mut Ok).unwrap();
         assert_safe(&format!("avoid {lead:?}"), &t);
     }
 }
@@ -119,30 +92,14 @@ fn a_picked_start_on_the_tower_cuts_one_stepdown() {
         // An arc or a line lead at a picked start beside tabs is refused by name.
         for lead in [Lead::Perpendicular { length: 4.0 }, Lead::None] {
             let start = vec![PathPick::xy(Point2::new(x, y))];
-            let p = ContourParams {
-                picks: PathPicks {
-                    start,
-                    exit: Vec::new(),
-                    tabs: Vec::new(),
-                },
-                ..tabbed(lead, 12.0)
-            };
+            let p = ContourParams { picks: PathPicks { start, exit: Vec::new(), tabs: Vec::new() }, ..tabbed(lead, 12.0) };
             for (word, t) in paths(-50.0, 0.0, &p) {
                 let label = format!("{word} start ({x}, {y}) {lead:?}");
                 assert_safe(&label, &t);
-                let moved = t
-                    .notes
-                    .iter()
-                    .any(|n| n.starts_with("tabs: the start point"));
+                let moved = t.notes.iter().any(|n| n.starts_with("tabs: the start point"));
                 for z in [10.0, 5.0, 0.0] {
-                    let at = t.moves.iter().any(|m| {
-                        (m.to.z - z).abs() < 1e-9 && (m.to.x - x).hypot(m.to.y - y) < 1e-6
-                    });
-                    assert!(
-                        at || moved,
-                        "{label}: Z{z} does not start at the point: {:?}",
-                        t.notes
-                    );
+                    let at = t.moves.iter().any(|m| (m.to.z - z).abs() < 1e-9 && (m.to.x - x).hypot(m.to.y - y) < 1e-6);
+                    assert!(at || moved, "{label}: Z{z} does not start at the point: {:?}", t.notes);
                 }
             }
         }
@@ -153,45 +110,20 @@ fn a_picked_start_on_the_tower_cuts_one_stepdown() {
 /// each, in the two bands, or the operation is refused by name.
 #[test]
 fn stated_tabs_stand_at_their_positions_in_the_two_bands() {
-    let at = [
-        (-50.0, 15.0),
-        (-50.0, -15.0),
-        (0.0, 25.0),
-        (0.0, -25.0),
-        (0.0, 15.0),
-        (0.0, -15.0),
-    ];
+    let at = [(-50.0, 15.0), (-50.0, -15.0), (0.0, 25.0), (0.0, -25.0), (0.0, 15.0), (0.0, -15.0)];
     let (f, b) = bodies(-50.0, 0.0);
     let top = slice::slice(&f, 25.0 - 1e-3).unwrap();
     for lead in [ARC, Lead::None] {
         for n in [4_usize, 6] {
-            let tabs = at[..n]
-                .iter()
-                .map(|&(x, y)| PathPick::xy(Point2::new(x, y)))
-                .collect();
-            let picks = PathPicks {
-                start: Vec::new(),
-                exit: Vec::new(),
-                tabs,
-            };
-            let p = ContourParams {
-                tab_count: n as u32,
-                picks,
-                ..tabbed(lead, 12.0)
-            };
+            let tabs = at[..n].iter().map(|&(x, y)| PathPick::xy(Point2::new(x, y))).collect();
+            let picks = PathPicks { start: Vec::new(), exit: Vec::new(), tabs };
+            let p = ContourParams { tab_count: n as u32, picks, ..tabbed(lead, 12.0) };
             match contour_whole_bodies(&top, &f, &b, &p) {
                 Ok(t) => {
                     assert_safe(&format!("{n} stated {lead:?}"), &t);
                     for &(x, y) in &at[..4] {
-                        let near = |m: &&camcraft_motion::cl::Move| {
-                            m.kind != MoveKind::Rapid
-                                && m.to.z < 12.0 - 1e-9
-                                && (m.to.x - x).hypot(m.to.y - y) < 5.0
-                        };
-                        assert!(
-                            !t.moves.iter().any(|m| near(&m)),
-                            "{n} stated {lead:?}: a cut ends in the tab at ({x}, {y})"
-                        );
+                        let near = |m: &&camcraft_motion::cl::Move| m.kind != MoveKind::Rapid && m.to.z < 12.0 - 1e-9 && (m.to.x - x).hypot(m.to.y - y) < 5.0;
+                        assert!(!t.moves.iter().any(|m| near(&m)), "{n} stated {lead:?}: a cut ends in the tab at ({x}, {y})");
                     }
                 }
                 Err(e) => assert!(e.to_string().contains("tab"), "{n} stated {lead:?}: {e}"),
@@ -207,17 +139,9 @@ fn sweep(lead: Lead) {
         for transition in EACH_ARM {
             for height in [0.0, 4.0] {
                 for pass in [Link::Retract, Link::KeepDown] {
-                    let p = ContourParams {
-                        links: params(height, pass, transition).links,
-                        ..tabbed(lead, 12.0)
-                    };
+                    let p = ContourParams { links: params(height, pass, transition).links, ..tabbed(lead, 12.0) };
                     for (word, t) in paths(tower_x, 0.0, &p) {
-                        assert_safe(
-                            &format!(
-                                "{word} X{tower_x} {lead:?} {transition:?} height {height} {pass:?}"
-                            ),
-                            &t,
-                        );
+                        assert_safe(&format!("{word} X{tower_x} {lead:?} {transition:?} height {height} {pass:?}"), &t);
                     }
                 }
             }
@@ -248,19 +172,9 @@ fn no_tab_top_or_tab_count_lets_a_second_band_cut_deeper() {
         for (tab_count, tab_width) in [(1, 5.0), (3, 2.0), (4, 8.0)] {
             for climb in [true, false] {
                 for lead in [ARC, Lead::None] {
-                    let p = ContourParams {
-                        tab_count,
-                        tab_width,
-                        climb,
-                        ..tabbed(lead, tab_height)
-                    };
+                    let p = ContourParams { tab_count, tab_width, climb, ..tabbed(lead, tab_height) };
                     for (word, t) in paths(-50.0, 0.0, &p) {
-                        assert_safe(
-                            &format!(
-                                "{word} height {tab_height} {tab_count} x {tab_width} climb {climb} {lead:?}"
-                            ),
-                            &t,
-                        );
+                        assert_safe(&format!("{word} height {tab_height} {tab_count} x {tab_width} climb {climb} {lead:?}"), &t);
                     }
                 }
             }

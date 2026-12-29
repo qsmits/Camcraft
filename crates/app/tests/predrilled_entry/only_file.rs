@@ -6,9 +6,7 @@ use super::*;
 use camcraft_app::project;
 
 fn version(text: &str) -> u64 {
-    serde_json::from_str::<Value>(text).expect("json")["version"]
-        .as_u64()
-        .expect("version")
+    serde_json::from_str::<Value>(text).expect("json")["version"].as_u64().expect("version")
 }
 
 #[test]
@@ -16,32 +14,16 @@ fn pre_drilled_only_steps_the_file_version_and_plain_pre_drilled_entry_keeps_it(
     let (world, mut h) = world();
     create(&world, &mut h, "P1", "EM-0400-2FL", pocket(true));
     let plain = project::save_text(&world).expect("save plain");
-    assert_eq!(
-        version(&plain),
-        u64::from(project::PROJECT_VERSION),
-        "pre-drilled entry alone: no step"
-    );
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "P1", only(pocket(true))).expect("edit"),
-    );
+    assert_eq!(version(&plain), u64::from(project::PROJECT_VERSION), "pre-drilled entry alone: no step");
+    h.execute(&world, EditOperationParams::new(&world, "P1", only(pocket(true))).expect("edit"));
     let text = project::save_text(&world).expect("save strict");
-    assert_eq!(
-        version(&text),
-        u64::from(project::PREDRILLED_ONLY_PROJECT_VERSION),
-        "the strict choice steps the file"
-    );
+    assert_eq!(version(&text), u64::from(project::PREDRILLED_ONLY_PROJECT_VERSION), "the strict choice steps the file");
     // This build reads its own step back, byte for byte, with the choice.
     let back = new_world();
     project::open(&back, &text).expect("open");
-    assert_eq!(
-        project::save_text(&back).expect("save again"),
-        text,
-        "byte-identical round trip"
-    );
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
     let e = model::find_by_name(&back, "P1").expect("op");
-    let read = model::operation_of(&back, &e)
-        .and_then(|o| o.params.links().map(|l| l.approach.predrilled_only));
+    let read = model::operation_of(&back, &e).and_then(|o| o.params.links().map(|l| l.approach.predrilled_only));
     assert_eq!(read, Some(true));
 }
 
@@ -117,35 +99,16 @@ fn each_key_steps_the_file_to_its_own_version_and_both_keys_to_the_higher_one() 
     const { assert!(project::RAMP_LIMIT_PROJECT_VERSION > project::SETUP_PROBE_PROJECT_VERSION) };
     // The proposed stock step stands above it and is the newest.
     const { assert!(project::PROPOSED_STOCK_PROJECT_VERSION > project::RAMP_LIMIT_PROJECT_VERSION) };
-    assert_eq!(
-        project::NEWEST_PROJECT_VERSION,
-        project::PROPOSED_STOCK_PROJECT_VERSION
-    );
+    assert_eq!(project::NEWEST_PROJECT_VERSION, project::PROPOSED_STOCK_PROJECT_VERSION);
     let saved = |p: OpParams| {
         let (world, mut h) = world();
         create(&world, &mut h, "P1", "EM-0400-2FL", p);
         project::save_text(&world).expect("save")
     };
-    assert_eq!(
-        version(&saved(pocket(true))),
-        u64::from(project::PROJECT_VERSION),
-        "no key: no step"
-    );
-    assert_eq!(
-        version(&saved(fed(pocket(true)))),
-        93,
-        "the retract feed alone keeps its v93"
-    );
-    assert_eq!(
-        version(&saved(only(pocket(true)))),
-        94,
-        "pre-drilled only alone is v94"
-    );
-    assert_eq!(
-        version(&saved(only(fed(pocket(true))))),
-        94,
-        "both keys: the higher step"
-    );
+    assert_eq!(version(&saved(pocket(true))), u64::from(project::PROJECT_VERSION), "no key: no step");
+    assert_eq!(version(&saved(fed(pocket(true)))), 93, "the retract feed alone keeps its v93");
+    assert_eq!(version(&saved(only(pocket(true)))), 94, "pre-drilled only alone is v94");
+    assert_eq!(version(&saved(only(fed(pocket(true))))), 94, "both keys: the higher step");
 }
 
 /// A file with both keys is v94, and this build reads both keys back.
@@ -154,36 +117,18 @@ fn a_file_with_the_retract_feed_and_pre_drilled_only_is_v94_and_round_trips_both
     let (world, mut h) = world();
     create(&world, &mut h, "P1", "EM-0400-2FL", only(fed(pocket(true))));
     let text = project::save_text(&world).expect("save");
-    assert_eq!(
-        version(&text),
-        u64::from(project::PREDRILLED_ONLY_PROJECT_VERSION)
-    );
+    assert_eq!(version(&text), u64::from(project::PREDRILLED_ONLY_PROJECT_VERSION));
     let doc: Value = serde_json::from_str(&text).expect("json");
     let held = |key: &str| text.matches(&format!("\"{key}\"")).count();
-    assert_eq!(
-        (held("retract_feed"), held("predrilled_only")),
-        (1, 1),
-        "both keys are written: {doc}"
-    );
+    assert_eq!((held("retract_feed"), held("predrilled_only")), (1, 1), "both keys are written: {doc}");
     let back = new_world();
     project::open(&back, &text).expect("open");
-    assert_eq!(
-        project::save_text(&back).expect("save again"),
-        text,
-        "byte-identical round trip"
-    );
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
     let e = model::find_by_name(&back, "P1").expect("op");
     let op = model::operation_of(&back, &e).expect("operation");
     let approach = &op.params.links().expect("links").approach;
-    assert!(
-        approach.predrilled && approach.predrilled_only,
-        "the strict choice is read back"
-    );
-    assert_eq!(
-        approach.retract_feed,
-        Some(RETRACT_FEED),
-        "the retract feed is read back"
-    );
+    assert!(approach.predrilled && approach.predrilled_only, "the strict choice is read back");
+    assert_eq!(approach.retract_feed, Some(RETRACT_FEED), "the retract feed is read back");
 }
 
 /// The reader of #4719 alone (its newest version is 93) maps v93 to the
@@ -197,28 +142,13 @@ fn a_file_with_both_keys_never_says_the_retract_feed_version() {
     let (world, mut h) = world();
     create(&world, &mut h, "P1", "EM-0400-2FL", fed(pocket(true)));
     let fed_only = project::save_text(&world).expect("save fed");
-    assert_eq!(
-        version(&fed_only),
-        u64::from(project::RETRACT_FEED_PROJECT_VERSION)
-    );
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "P1", only(fed(pocket(true)))).expect("edit"),
-    );
+    assert_eq!(version(&fed_only), u64::from(project::RETRACT_FEED_PROJECT_VERSION));
+    h.execute(&world, EditOperationParams::new(&world, "P1", only(fed(pocket(true)))).expect("edit"));
     let both = project::save_text(&world).expect("save both");
-    assert!(
-        version(&both) > u64::from(project::RETRACT_FEED_PROJECT_VERSION),
-        "the strict choice steps above v93"
-    );
+    assert!(version(&both) > u64::from(project::RETRACT_FEED_PROJECT_VERSION), "the strict choice steps above v93");
     // The strict choice off again: the file returns to the retract-feed step.
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "P1", fed(pocket(true))).expect("edit back"),
-    );
-    assert_eq!(
-        project::save_text(&world).expect("save fed again"),
-        fed_only
-    );
+    h.execute(&world, EditOperationParams::new(&world, "P1", fed(pocket(true))).expect("edit back"));
+    assert_eq!(project::save_text(&world).expect("save fed again"), fed_only);
 }
 
 /// #5172: a spindle speed override on the operation steps the file above
@@ -232,51 +162,23 @@ fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_
     create(&world, &mut h, "P1", "EM-0400-2FL", only(fed(pocket(true))));
     let strict = project::save_text(&world).expect("save strict");
     assert_eq!(version(&strict), 94);
-    h.execute(
-        &world,
-        EditOperationParams::with_spindle_rpm(&world, "P1", Some(5400.0)).expect("override"),
-    );
+    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "P1", Some(5400.0)).expect("override"));
     let text = project::save_text(&world).expect("save override");
-    assert_eq!(
-        version(&text),
-        101,
-        "the override steps above v94 (and above v95 to v100)"
-    );
+    assert_eq!(version(&text), 101, "the override steps above v94 (and above v95 to v100)");
     let held = |key: &str| text.matches(&format!("\"{key}\"")).count();
-    assert_eq!(
-        (
-            held("retract_feed"),
-            held("predrilled_only"),
-            held("spindle_rpm")
-        ),
-        (1, 1, 1)
-    );
+    assert_eq!((held("retract_feed"), held("predrilled_only"), held("spindle_rpm")), (1, 1, 1));
     let back = new_world();
     project::open(&back, &text).expect("open");
-    assert_eq!(
-        project::save_text(&back).expect("save again"),
-        text,
-        "byte-identical round trip"
-    );
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
     let e = model::find_by_name(&back, "P1").expect("op");
     let op = model::operation_of(&back, &e).expect("operation");
     let approach = &op.params.links().expect("links").approach;
     assert!(approach.predrilled_only, "the strict choice is read back");
-    assert_eq!(
-        approach.retract_feed,
-        Some(RETRACT_FEED),
-        "the retract feed is read back"
-    );
+    assert_eq!(approach.retract_feed, Some(RETRACT_FEED), "the retract feed is read back");
     assert_eq!(op.spindle_rpm, Some(5400.0), "the override is read back");
     // The override off again: the file returns to the pre-drilled only step.
-    h.execute(
-        &world,
-        EditOperationParams::with_spindle_rpm(&world, "P1", None).expect("clear"),
-    );
-    assert_eq!(
-        project::save_text(&world).expect("save strict again"),
-        strict
-    );
+    h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "P1", None).expect("clear"));
+    assert_eq!(project::save_text(&world).expect("save strict again"), strict);
 }
 
 /// v92 was the number of this step before #4719 took v93. No release wrote

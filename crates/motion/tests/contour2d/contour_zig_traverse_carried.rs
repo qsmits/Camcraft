@@ -36,19 +36,11 @@ pub(super) struct Grid {
 impl Grid {
     fn new(lo: f64, hi: f64, top: f64) -> Self {
         let n = ((hi - lo) / PITCH).ceil() as usize + 1;
-        Self {
-            lo,
-            n,
-            h: vec![top; n * n],
-        }
+        Self { lo, n, h: vec![top; n * n] }
     }
 
     fn disc(&self, c: Point2, r: f64) -> Vec<usize> {
-        let idx = |v: f64| {
-            ((v - self.lo) / PITCH)
-                .round()
-                .clamp(0.0, (self.n - 1) as f64) as usize
-        };
+        let idx = |v: f64| ((v - self.lo) / PITCH).round().clamp(0.0, (self.n - 1) as f64) as usize;
         let mut out = Vec::new();
         for j in idx(c.y - r)..=idx(c.y + r) {
             for i in idx(c.x - r)..=idx(c.x + r) {
@@ -62,11 +54,7 @@ impl Grid {
     }
 
     fn meet(&mut self, c: Point2, z: f64, r: f64, cut: bool) -> f64 {
-        let deep = self
-            .disc(c, r - INSET)
-            .iter()
-            .map(|&k| self.h[k] - z)
-            .fold(0.0_f64, f64::max);
+        let deep = self.disc(c, r - INSET).iter().map(|&k| self.h[k] - z).fold(0.0_f64, f64::max);
         if cut {
             for k in self.disc(c, r) {
                 self.h[k] = self.h[k].min(z);
@@ -119,10 +107,7 @@ pub(super) fn circle(r: f64) -> Region {
 /// A slot of half length `h` and radius `w` (a stadium along X).
 pub(super) fn slot(h: f64, w: f64) -> Region {
     let mut v = Vec::new();
-    for (cx, a0) in [
-        (h, -std::f64::consts::FRAC_PI_2),
-        (-h, std::f64::consts::FRAC_PI_2),
-    ] {
+    for (cx, a0) in [(h, -std::f64::consts::FRAC_PI_2), (-h, std::f64::consts::FRAC_PI_2)] {
         for i in 0..=16 {
             let a = a0 + std::f64::consts::PI * f64::from(i) / 16.0;
             v.push(Point2::new(cx + w * a.cos(), w * a.sin()));
@@ -155,11 +140,7 @@ pub(super) struct Case {
 
 impl Case {
     pub(super) fn params(&self) -> ContourParams {
-        let mut links = Links {
-            level: Link::Retract,
-            pass: self.pass,
-            ..Links::PLANAR
-        };
+        let mut links = Links { level: Link::Retract, pass: self.pass, ..Links::PLANAR };
         links.transition = Some(Entry3D::Ramp);
         links.ramp_angle = self.ramp_angle;
         let a = &mut links.approach;
@@ -200,9 +181,7 @@ impl Case {
 /// A square bore of half side `h` with a round island of radius `r` at
 /// `(cx, cy)` (the probe's `island1`: 72 points, clockwise).
 pub(super) fn island(h: f64, r: f64, cx: f64, cy: f64) -> Region {
-    let outer = [(-h, -h), (h, -h), (h, h), (-h, h)]
-        .map(|(x, y)| Point2::new(x, y))
-        .to_vec();
+    let outer = [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(x, y)).to_vec();
     let hole = (0..72)
         .rev()
         .map(|k| {
@@ -210,11 +189,7 @@ pub(super) fn island(h: f64, r: f64, cx: f64, cy: f64) -> Region {
             Point2::new(cx + r * t.cos(), cy + r * t.sin())
         })
         .collect();
-    Region::new(vec![
-        Loop::new(outer).expect("outer"),
-        Loop::new(hole).expect("island"),
-    ])
-    .expect("region")
+    Region::new(vec![Loop::new(outer).expect("outer"), Loop::new(hole).expect("island")]).expect("region")
 }
 
 /// The deepest stock each move meets (rapids) or engages (feeds), by index.
@@ -241,11 +216,7 @@ pub(super) fn per_move(tp: &Toolpath, r: f64, half: f64, top: f64) -> Vec<f64> {
 /// The horizontal rapids under clearance that end over `to` (within
 /// 1 um): `(index, Z)` of each, after the first cut.
 pub(super) fn traverses_to(tp: &Toolpath, to: Point2, clearance: f64) -> Vec<(usize, f64)> {
-    let cut = tp
-        .moves
-        .iter()
-        .position(|m| m.kind != MoveKind::Rapid)
-        .unwrap_or(tp.moves.len());
+    let cut = tp.moves.iter().position(|m| m.kind != MoveKind::Rapid).unwrap_or(tp.moves.len());
     tp.moves
         .iter()
         .enumerate()
@@ -281,9 +252,7 @@ fn the_zig_zag_traverse_never_crosses_the_carried_core() {
         ramp_max_len: 0.0,
         plunge_height: 1.0,
         overlap: 1.0,
-        lead: Lead::Arc {
-            radius: 2.493666672923686,
-        },
+        lead: Lead::Arc { radius: 2.493666672923686 },
         tabs: false,
         stock_to_leave: 0.5,
         helix_radius: 2.6140604899467768,
@@ -292,11 +261,7 @@ fn the_zig_zag_traverse_never_crosses_the_carried_core() {
     let p = c.params();
     let tp = contour(&square(20.224321714865503), &p).expect("the contour posts");
     let (feed, rapid, at) = read(&tp, c.tool / 2.0, 40.0, c.material);
-    assert!(
-        rapid <= RAPID_SLACK,
-        "a rapid meets {rapid:.3} mm of carried stock at move {at}: {:?}",
-        tp.moves.get(at)
-    );
+    assert!(rapid <= RAPID_SLACK, "a rapid meets {rapid:.3} mm of carried stock at move {at}: {:?}", tp.moves.get(at));
     // #8398 holds: no lower level feeds across the core (the first level's
     // ring meets the carried stock over the top of the cut, 9.35 mm).
     assert!(feed <= 9.4, "a feed engages {feed:.3} mm");
@@ -321,9 +286,7 @@ fn a_tabbed_level_after_a_zig_zag_traverses_over_the_carried_core() {
         ramp_max_len: 26.771216929039383,
         plunge_height: 1.0,
         overlap: 3.0,
-        lead: Lead::Tangential {
-            radius: 2.7217506145878216,
-        },
+        lead: Lead::Tangential { radius: 2.7217506145878216 },
         tabs: true,
         stock_to_leave: 0.5,
         helix_radius: 1.6249748354285352,
@@ -332,17 +295,9 @@ fn a_tabbed_level_after_a_zig_zag_traverses_over_the_carried_core() {
     let p = c.params();
     let tp = contour(&circle(15.589288079139779), &p).expect("the contour posts");
     let tabbed = "entry: no arm stands where a tab is material";
-    assert!(
-        tp.notes.iter().any(|n| n.starts_with(tabbed)),
-        "the case has tabbed levels: {:?}",
-        tp.notes
-    );
+    assert!(tp.notes.iter().any(|n| n.starts_with(tabbed)), "the case has tabbed levels: {:?}", tp.notes);
     let (_, rapid, at) = read(&tp, c.tool / 2.0, 35.0, c.material);
-    assert!(
-        rapid <= RAPID_SLACK,
-        "a rapid meets {rapid:.3} mm of carried stock at move {at}: {:?}",
-        tp.moves.get(at)
-    );
+    assert!(rapid <= RAPID_SLACK, "a rapid meets {rapid:.3} mm of carried stock at move {at}: {:?}", tp.moves.get(at));
 }
 
 /// A tabbed circle bore, D6, Plunge entry, transition 15 deg: the whole
@@ -365,9 +320,7 @@ fn a_tabbed_lead_out_never_feeds_into_the_core_a_zig_zag_left() {
         ramp_max_len: 0.0,
         plunge_height: 0.5,
         overlap: 1.0,
-        lead: Lead::Arc {
-            radius: 1.7007605274406916,
-        },
+        lead: Lead::Arc { radius: 1.7007605274406916 },
         tabs: true,
         stock_to_leave: 0.0,
         helix_radius: 0.6087195483955716,
@@ -376,20 +329,7 @@ fn a_tabbed_lead_out_never_feeds_into_the_core_a_zig_zag_left() {
     let p = c.params();
     let tp = contour(&circle(9.983970076021496), &p).expect("the contour posts");
     let (feed, rapid, at) = read(&tp, c.tool / 2.0, 25.0, c.material);
-    assert!(
-        feed <= 3.7,
-        "a feed engages {feed:.3} mm (the parent's worst: 3.69)"
-    );
-    assert!(
-        rapid <= RAPID_SLACK,
-        "a rapid meets {rapid:.3} mm of carried stock at move {at}: {:?}",
-        tp.moves.get(at)
-    );
-    assert!(
-        tp.notes
-            .iter()
-            .any(|n| n.starts_with("tabs: the tabbed levels have no lead-out")),
-        "the tabbed lead-out is dropped by name: {:?}",
-        tp.notes
-    );
+    assert!(feed <= 3.7, "a feed engages {feed:.3} mm (the parent's worst: 3.69)");
+    assert!(rapid <= RAPID_SLACK, "a rapid meets {rapid:.3} mm of carried stock at move {at}: {:?}", tp.moves.get(at));
+    assert!(tp.notes.iter().any(|n| n.starts_with("tabs: the tabbed levels have no lead-out")), "the tabbed lead-out is dropped by name: {:?}", tp.notes);
 }

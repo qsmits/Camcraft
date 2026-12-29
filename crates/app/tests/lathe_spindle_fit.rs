@@ -18,7 +18,7 @@ use camcraft_app::commands::{
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
-use camcraft_app::operation::{Height, OpParams, SPINDLE_TOL, SrcRef, spindle_reading};
+use camcraft_app::operation::{spindle_reading, Height, OpParams, SrcRef, SPINDLE_TOL};
 use camcraft_app::schema::Location;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
@@ -27,24 +27,12 @@ const TAU: f64 = std::f64::consts::TAU;
 /// A thin wide washer: 30 mm across, 0.4 mm thick, centred on Z0.
 const WASHER: [(f64, f64); 4] = [(0.0, -0.2), (15.0, -0.2), (15.0, 0.2), (0.0, 0.2)];
 /// A stepped shaft with a cone and a shoulder - every zone kind.
-const SHAFT: [(f64, f64); 8] = [
-    (0.0, -30.0),
-    (12.0, -30.0),
-    (12.0, -5.0),
-    (8.0, 0.0),
-    (8.0, 20.0),
-    (5.0, 20.0),
-    (5.0, 30.0),
-    (0.0, 30.0),
-];
+const SHAFT: [(f64, f64); 8] =
+    [(0.0, -30.0), (12.0, -30.0), (12.0, -5.0), (8.0, 0.0), (8.0, 20.0), (5.0, 20.0), (5.0, 30.0), (0.0, 30.0)];
 
 /// The closed revolve about world Z at the angles `ths` (the last
 /// meets the first), each vertex then mapped by `at`.
-fn revolve_at(
-    meridian: &[(f64, f64)],
-    ths: &[f64],
-    at: &dyn Fn(Point3) -> Point3,
-) -> Vec<Triangle> {
+fn revolve_at(meridian: &[(f64, f64)], ths: &[f64], at: &dyn Fn(Point3) -> Point3) -> Vec<Triangle> {
     let v = |j: usize, r: f64, z: f64| {
         let th = ths[j % ths.len()];
         at(Point3::new(r * th.cos(), r * th.sin(), z))
@@ -53,12 +41,7 @@ fn revolve_at(
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..ths.len() {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -87,36 +70,15 @@ fn lathe_world(part: Vec<Triangle>) -> (World, History) {
     let mut history = History::default();
     let stock = SetStock::new(
         &world,
-        camcraft_app::stock::StockShape::Box {
-            dx: 40.0,
-            dy: 40.0,
-            dz: 40.0,
-        },
+        camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 40.0 },
         Location::default(),
     );
     history.execute(&world, stock.expect("box stock"));
-    let lathe = Machine {
-        model: "TestBench lathe".into(),
-        kind: Some("lathe".into()),
-        ..Default::default()
-    };
-    history.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "TN-1600-0R8")
-        .map(|(_, t)| t)
-        .expect("insert");
-    history.execute(
-        &world,
-        AddTool::new(&world, "TN-1600-0R8", tool).expect("tool"),
-    );
-    history.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(part)),
-    );
+    let lathe = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
+    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "TN-1600-0R8").map(|(_, t)| t).expect("insert");
+    history.execute(&world, AddTool::new(&world, "TN-1600-0R8", tool).expect("tool"));
+    history.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(part)));
     (world, history)
 }
 
@@ -133,14 +95,7 @@ fn face_washer(part: Vec<Triangle>) -> Result<(), String> {
         plunge_feed: 80.0,
         picks: Default::default(),
     };
-    let cmd = CreateOperation::new(
-        &world,
-        "F1",
-        "TN-1600-0R8",
-        SrcRef::Entity("part".into()),
-        p,
-    )
-    .expect("create");
+    let cmd = CreateOperation::new(&world, "F1", "TN-1600-0R8", SrcRef::Entity("part".into()), p).expect("create");
     history.execute(&world, cmd);
     let cmd = GenerateOperation::new(&world, "F1").map_err(|e| e.to_string())?;
     history.execute(&world, cmd);
@@ -154,10 +109,7 @@ fn a_thin_washer_leaning_under_the_old_axis_budget_is_refused_by_its_coned_face(
     // 0.002 = 30 um deep - sixty times the Z word's half digit.
     let part = revolve_at(&WASHER, &uniform(32), &lean_y(0.002));
     let r = spindle_reading(&part, [0.0; 3]).expect("a revolve reads");
-    assert!(
-        r.axial > 0.029 && r.axial < 0.031,
-        "the face cone is R*a: {r:?}"
-    );
+    assert!(r.axial > 0.029 && r.axial < 0.031, "the face cone is R*a: {r:?}");
     let e = face_washer(part).expect_err("a coned face never generates");
     for s in ["spindle", "0.115 degrees", "align"] {
         assert!(e.contains(s), "the refusal names '{s}': {e}");
@@ -173,10 +125,7 @@ fn the_washer_boundary_is_the_tolerance_on_the_largest_radius() {
     let r = spindle_reading(&part, [0.0; 3]).expect("reads");
     assert!(r.worst() <= SPINDLE_TOL, "just under: {r:?}");
     if let Err(e) = face_washer(part) {
-        assert!(
-            !e.contains("lathe spindle"),
-            "just under the law passes it: {e}"
-        );
+        assert!(!e.contains("lathe spindle"), "just under the law passes it: {e}");
     }
     let part = revolve_at(&WASHER, &uniform(32), &lean_y(over));
     let r = spindle_reading(&part, [0.0; 3]).expect("reads");
@@ -225,10 +174,7 @@ fn an_stl_like_plumb_revolve_fits_far_below_the_tolerance() {
                     "{name} segs {segs} at {at:?}: lean {:.2e} deg, offset {:.2e} mm, radial {:.2e}, axial {:.2e}",
                     r.lean_deg, r.offset_mid, r.radial, r.axial
                 );
-                assert!(
-                    r.worst() <= 0.1 * SPINDLE_TOL,
-                    "{name} {segs} {at:?}: {r:?}"
-                );
+                assert!(r.worst() <= 0.1 * SPINDLE_TOL, "{name} {segs} {at:?}: {r:?}");
                 worst = worst.max(r.worst());
             }
         }

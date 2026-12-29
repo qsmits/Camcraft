@@ -8,9 +8,7 @@
 
 use egui::Ui;
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{
-    CheckStatus, StatusTone, Text, check_status_line, section, status_line, text, value_row,
-};
+use solidcraft_ui_kit::{CheckStatus, StatusTone, Text, check_status_line, section, status_line, text, value_row};
 
 use camcraft_app::machine::library::MachineEntry;
 
@@ -27,22 +25,10 @@ pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, why: Option<&str>) 
     text(ui, &e.name, Text::Heading("machine-name"));
     text(ui, &row.about, Text::Note("machine-about"));
     text(ui, &row.from, Text::Note("machine-file"));
-    let status = if row.refused {
-        CheckStatus::Error
-    } else {
-        CheckStatus::Ok
-    };
+    let status = if row.refused { CheckStatus::Error } else { CheckStatus::Ok };
     check_status_line(ui, "machine-verdict", &row.verdict, status);
     if row.refused {
-        status_line(
-            ui,
-            if row.in_use {
-                "See Issues"
-            } else {
-                VIEWED_HINT
-            },
-            StatusTone::Dim,
-        );
+        status_line(ui, if row.in_use { "See Issues" } else { VIEWED_HINT }, StatusTone::Dim);
     }
     if let Some(why) = why {
         status_line(ui, why, StatusTone::Dim);
@@ -51,11 +37,7 @@ pub(super) fn draw(ui: &mut Ui, e: &MachineEntry, row: &Row, why: Option<&str>) 
     for g in &e.groups {
         section(ui, ("machine-sheet", &g.title), &g.title, true, |ui| {
             for (label, value) in &g.rows {
-                let value = if label == "Kind" {
-                    row.kind_label.as_deref().unwrap_or(value)
-                } else {
-                    value
-                };
+                let value = if label == "Kind" { row.kind_label.as_deref().unwrap_or(value) } else { value };
                 value_row(ui, label, value);
             }
         });

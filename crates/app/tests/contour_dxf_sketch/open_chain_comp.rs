@@ -37,11 +37,7 @@ fn u_slot_world(tag: &str, comp: Compensation) -> (PathBuf, World, ChainId) {
     let dir = tmp_dir(tag);
     let world = new_world();
     let mut history = History::default();
-    let shape = StockShape::Box {
-        dx: 160.0,
-        dy: 100.0,
-        dz: 20.0,
-    };
+    let shape = StockShape::Box { dx: 160.0, dy: 100.0, dz: 20.0 };
     run(
         &world,
         &mut history,
@@ -54,19 +50,9 @@ fn u_slot_world(tag: &str, comp: Compensation) -> (PathBuf, World, ChainId) {
         .map(|(_, t)| t)
         .expect("6 mm catalog tool");
     tool.diameter = 6.35; // 1/4" end mill (r = 3.175 mm)
-    run(
-        &world,
-        &mut history,
-        AddTool::new(&world, "QTR-EM", tool),
-        "tool",
-    );
+    run(&world, &mut history, AddTool::new(&world, "QTR-EM", tool), "tool");
     let dxf = write_dxf(&dir, "slot_open_wall.dxf", u_slot_dxf());
-    run(
-        &world,
-        &mut history,
-        ImportDxf::new(&world, None, &dxf, &DxfOptions::default()),
-        "import slot dxf",
-    );
+    run(&world, &mut history, ImportDxf::new(&world, None, &dxf, &DxfOptions::default()), "import slot dxf");
     let (_, sk) = sketch::find(&world, "slot_open_wall").expect("sketch");
     let chain = sk.data.chains().all().next().expect("open chain").id();
 
@@ -93,47 +79,26 @@ fn u_slot_world(tag: &str, comp: Compensation) -> (PathBuf, World, ChainId) {
             reverse: false,
         }];
     }
-    let picks = vec![GeoSel {
-        entity: "slot_open_wall".into(),
-        feature: FeatureSel::SketchChain(chain),
-    }];
+    let picks = vec![GeoSel { entity: "slot_open_wall".into(), feature: FeatureSel::SketchChain(chain) }];
     run(
         &world,
         &mut history,
-        CreateOperation::new(
-            &world,
-            "OpenSlot",
-            "QTR-EM",
-            SrcRef::Selection(picks),
-            params,
-        ),
+        CreateOperation::new(&world, "OpenSlot", "QTR-EM", SrcRef::Selection(picks), params),
         "create open slot op",
     );
-    run(
-        &world,
-        &mut history,
-        GenerateOperation::new(&world, "OpenSlot"),
-        "generate open slot op",
-    );
+    run(&world, &mut history, GenerateOperation::new(&world, "OpenSlot"), "generate open slot op");
     (dir, world, chain)
 }
 
 fn expand_fanuc(program: &str, d_radius: f64) -> Vec<camcraft_app::cl::Move> {
     let mut opts = ParseOptions {
-        cutter_radii: CutterRadii {
-            d_registers: vec![(1, d_radius)],
-            tool_radii: Vec::new(),
-        },
+        cutter_radii: CutterRadii { d_registers: vec![(1, d_radius)], tool_radii: Vec::new() },
         ..Default::default()
     };
     opts.dialect.initial_position = Point3::new(0.0, 0.0, 30.0);
     opts.references = camcraft_gcode::ReferencePositions::zero();
     let parsed = parse_with(program, &opts).expect("open-chain G41 program parses cleanly");
-    parsed
-        .sections
-        .into_iter()
-        .flat_map(|s| s.toolpath.moves)
-        .collect()
+    parsed.sections.into_iter().flat_map(|s| s.toolpath.moves).collect()
 }
 
 #[test]
@@ -141,11 +106,7 @@ fn open_u_slot_wear_comp_posts_g41_and_shifts_all_three_walls_under_signed_wear(
     let (dir, world, _) = u_slot_world("u-slot-wear", Compensation::Wear);
     let op_e = model::find_by_name(&world, "OpenSlot").expect("op");
     let cache = model::toolpath_of(&world, &op_e).expect("cache");
-    assert!(
-        cache.warnings.is_empty(),
-        "zero verify warnings: {:?}",
-        cache.warnings
-    );
+    assert!(cache.warnings.is_empty(), "zero verify warnings: {:?}", cache.warnings);
     assert_eq!(cache.path.comps.len(), 2, "one wear span per Z level");
     for c in &cache.path.comps {
         assert!(c.wear && c.side == CompSide::Left && (c.radius - 3.175).abs() < 1e-6);
@@ -160,25 +121,10 @@ fn open_u_slot_wear_comp_posts_g41_and_shifts_all_three_walls_under_signed_wear(
         ("tormach", "G1 G41 ", "G1 G40 "),
     ] {
         let nc = dir.join(format!("slot_wear_{stem}.nc"));
-        let posted = posting::post_script(&world, &nc, &post_text(stem))
-            .expect("post releases wear open slot");
-        assert_eq!(
-            posted.program.matches(engage).count(),
-            2,
-            "{stem}: {}",
-            posted.program
-        );
-        assert_eq!(
-            posted.program.matches(cancel).count(),
-            2,
-            "{stem}: {}",
-            posted.program
-        );
-        assert!(
-            posted.program.contains("WEAR COMP"),
-            "{stem}: {}",
-            posted.program
-        );
+        let posted = posting::post_script(&world, &nc, &post_text(stem)).expect("post releases wear open slot");
+        assert_eq!(posted.program.matches(engage).count(), 2, "{stem}: {}", posted.program);
+        assert_eq!(posted.program.matches(cancel).count(), 2, "{stem}: {}", posted.program);
+        assert!(posted.program.contains("WEAR COMP"), "{stem}: {}", posted.program);
     }
 
     // Expand Fanuc NC with D1 = 0.0 (nominal) and D1 = +0.20 mm (positive wear):
@@ -190,13 +136,7 @@ fn open_u_slot_wear_comp_posts_g41_and_shifts_all_three_walls_under_signed_wear(
     let wall_y_top = |moves: &[camcraft_app::cl::Move]| {
         moves
             .iter()
-            .filter(|m| {
-                m.kind == MoveKind::Feed
-                    && m.arc.is_none()
-                    && (m.from.z - 18.0).abs() < 1e-3
-                    && (m.from.x - m.to.x).abs() > 20.0
-                    && m.from.y > 40.0
-            })
+            .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && (m.from.z - 18.0).abs() < 1e-3 && (m.from.x - m.to.x).abs() > 20.0 && m.from.y > 40.0)
             .map(|m| m.from.y)
             .next()
             .expect("top wall pass")
@@ -204,13 +144,7 @@ fn open_u_slot_wear_comp_posts_g41_and_shifts_all_three_walls_under_signed_wear(
     let wall_y_bot = |moves: &[camcraft_app::cl::Move]| {
         moves
             .iter()
-            .filter(|m| {
-                m.kind == MoveKind::Feed
-                    && m.arc.is_none()
-                    && (m.from.z - 18.0).abs() < 1e-3
-                    && (m.from.x - m.to.x).abs() > 20.0
-                    && m.from.y < 40.0
-            })
+            .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && (m.from.z - 18.0).abs() < 1e-3 && (m.from.x - m.to.x).abs() > 20.0 && m.from.y < 40.0)
             .map(|m| m.from.y)
             .next()
             .expect("bottom wall pass")
@@ -218,13 +152,7 @@ fn open_u_slot_wear_comp_posts_g41_and_shifts_all_three_walls_under_signed_wear(
     let wall_x_back = |moves: &[camcraft_app::cl::Move]| {
         moves
             .iter()
-            .filter(|m| {
-                m.kind == MoveKind::Feed
-                    && m.arc.is_none()
-                    && (m.from.z - 18.0).abs() < 1e-3
-                    && (m.from.x - m.to.x).abs() < 1e-3
-                    && m.from.x < 105.0
-            })
+            .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && (m.from.z - 18.0).abs() < 1e-3 && (m.from.x - m.to.x).abs() < 1e-3 && m.from.x < 105.0)
             .map(|m| m.from.x)
             .next()
             .expect("back wall pass")
@@ -233,33 +161,15 @@ fn open_u_slot_wear_comp_posts_g41_and_shifts_all_three_walls_under_signed_wear(
     assert!((wall_y_bot(&at_zero) - (36.0 + 3.175)).abs() < 0.005);
     assert!((wall_x_back(&at_zero) - (95.0 + 3.175)).abs() < 0.005);
 
-    assert!(
-        (wall_y_top(&at_wear) - (44.0 - 3.375)).abs() < 0.005,
-        "top wall shifted inward by wear"
-    );
-    assert!(
-        (wall_y_bot(&at_wear) - (36.0 + 3.375)).abs() < 0.005,
-        "bottom wall shifted inward by wear"
-    );
-    assert!(
-        (wall_x_back(&at_wear) - (95.0 + 3.375)).abs() < 0.005,
-        "back wall shifted inward by wear"
-    );
+    assert!((wall_y_top(&at_wear) - (44.0 - 3.375)).abs() < 0.005, "top wall shifted inward by wear");
+    assert!((wall_y_bot(&at_wear) - (36.0 + 3.375)).abs() < 0.005, "bottom wall shifted inward by wear");
+    assert!((wall_x_back(&at_wear) - (95.0 + 3.375)).abs() < 0.005, "back wall shifted inward by wear");
 
     // Larger positive wear (+0.40 mm) shifts all three slot walls proportionally.
     let at_wear_2 = expand_fanuc(&fanuc_nc, 0.40);
-    assert!(
-        (wall_y_top(&at_wear_2) - (44.0 - 3.575)).abs() < 0.005,
-        "top wall shifted inward by 0.40 mm wear"
-    );
-    assert!(
-        (wall_y_bot(&at_wear_2) - (36.0 + 3.575)).abs() < 0.005,
-        "bottom wall shifted inward by 0.40 mm wear"
-    );
-    assert!(
-        (wall_x_back(&at_wear_2) - (95.0 + 3.575)).abs() < 0.005,
-        "back wall shifted inward by 0.40 mm wear"
-    );
+    assert!((wall_y_top(&at_wear_2) - (44.0 - 3.575)).abs() < 0.005, "top wall shifted inward by 0.40 mm wear");
+    assert!((wall_y_bot(&at_wear_2) - (36.0 + 3.575)).abs() < 0.005, "bottom wall shifted inward by 0.40 mm wear");
+    assert!((wall_x_back(&at_wear_2) - (95.0 + 3.575)).abs() < 0.005, "back wall shifted inward by 0.40 mm wear");
 
     // Round-trip through .camproj preserves wear spans verbatim.
     let proj = dir.join("u_slot_wear.camproj");
@@ -280,53 +190,23 @@ fn open_u_slot_control_comp_programs_part_walls_and_expands_back_to_centre_path(
     let cache = model::toolpath_of(&world, &op_e).expect("cache");
     assert!(cache.warnings.is_empty(), "{:?}", cache.warnings);
     assert_eq!(cache.path.comps.len(), 2);
-    assert!(
-        cache
-            .path
-            .comps
-            .iter()
-            .all(|c| !c.wear && c.side == CompSide::Left)
-    );
+    assert!(cache.path.comps.iter().all(|c| !c.wear && c.side == CompSide::Left));
 
     let nc = dir.join("slot_control_fanuc.nc");
-    let posted =
-        posting::post_script(&world, &nc, &post_text("fanuc")).expect("post control open slot");
-    assert_eq!(
-        posted.program.matches("G41 ").count(),
-        2,
-        "{}",
-        posted.program
-    );
-    assert_eq!(
-        posted.program.matches("G01 G40 ").count(),
-        2,
-        "{}",
-        posted.program
-    );
-    assert!(
-        posted.program.contains("X95. Y44.") || posted.program.contains("X95. Y36."),
-        "part corners programmed: {}",
-        posted.program
-    );
+    let posted = posting::post_script(&world, &nc, &post_text("fanuc")).expect("post control open slot");
+    assert_eq!(posted.program.matches("G41 ").count(), 2, "{}", posted.program);
+    assert_eq!(posted.program.matches("G01 G40 ").count(), 2, "{}", posted.program);
+    assert!(posted.program.contains("X95. Y44.") || posted.program.contains("X95. Y36."), "part corners programmed: {}", posted.program);
 
     // Expanding Control G41 with full cutter radius D1 = 3.175 mm recovers the exact centre cuts.
     let expanded = expand_fanuc(&posted.program, 3.175);
     let back_x = expanded
         .iter()
-        .filter(|m| {
-            m.kind == MoveKind::Feed
-                && m.arc.is_none()
-                && (m.from.z - 18.0).abs() < 1e-3
-                && (m.from.x - m.to.x).abs() < 1e-3
-                && m.from.x < 105.0
-        })
+        .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && (m.from.z - 18.0).abs() < 1e-3 && (m.from.x - m.to.x).abs() < 1e-3 && m.from.x < 105.0)
         .map(|m| m.from.x)
         .next()
         .expect("expanded back wall");
-    assert!(
-        (back_x - (95.0 + 3.175)).abs() < 0.005,
-        "expanded back_x={back_x}"
-    );
+    assert!((back_x - (95.0 + 3.175)).abs() < 0.005, "expanded back_x={back_x}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -354,38 +234,14 @@ fn sided_straight_open_sketch_posts_g41_climb_and_g42_conventional_with_perpendi
                 reverse: false,
             }];
         }
-        let picks = vec![GeoSel {
-            entity: "plate".into(),
-            feature: FeatureSel::SketchChain(chain),
-        }];
-        run(
-            &world,
-            &mut history,
-            CreateOperation::new(&world, "Wall", TOOL, SrcRef::Selection(picks), params),
-            "create",
-        );
-        run(
-            &world,
-            &mut history,
-            GenerateOperation::new(&world, "Wall"),
-            "gen",
-        );
-        let stream =
-            camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("records"));
-        let out = engine::run(
-            &post_text("fanuc"),
-            &posting::machine_value(&world),
-            &stream,
-        )
-        .expect("post");
+        let picks = vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(chain) }];
+        run(&world, &mut history, CreateOperation::new(&world, "Wall", TOOL, SrcRef::Selection(picks), params), "create");
+        run(&world, &mut history, GenerateOperation::new(&world, "Wall"), "gen");
+        let stream = camcraft_app::post::cnc::serialize(&posting::stream_records(&world).expect("records"));
+        let out = engine::run(&post_text("fanuc"), &posting::machine_value(&world), &stream).expect("post");
         assert!(out.warnings.is_empty(), "{:?}", out.warnings);
         assert_eq!(out.program.matches(want_word).count(), 1, "{}", out.program);
-        assert_eq!(
-            out.program.matches("G01 G40 ").count(),
-            1,
-            "{}",
-            out.program
-        );
+        assert_eq!(out.program.matches("G01 G40 ").count(), 1, "{}", out.program);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -414,57 +270,25 @@ fn open_wall_with_tangent_arc_leads_and_straight_extensions_posts_and_expands_cl
                 reverse: false,
             }];
         }
-        let picks = vec![GeoSel {
-            entity: "plate".into(),
-            feature: FeatureSel::SketchChain(chain),
-        }];
-        run(
-            &world,
-            &mut history,
-            CreateOperation::new(&world, "ArcWall", TOOL, SrcRef::Selection(picks), params),
-            "create",
-        );
-        run(
-            &world,
-            &mut history,
-            GenerateOperation::new(&world, "ArcWall"),
-            "gen",
-        );
+        let picks = vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(chain) }];
+        run(&world, &mut history, CreateOperation::new(&world, "ArcWall", TOOL, SrcRef::Selection(picks), params), "create");
+        run(&world, &mut history, GenerateOperation::new(&world, "ArcWall"), "gen");
         let op_e = model::find_by_name(&world, "ArcWall").expect("op");
         let cache = model::toolpath_of(&world, &op_e).expect("cache");
         assert!(cache.warnings.is_empty(), "{comp:?}: {:?}", cache.warnings);
         let nc = dir.join(format!("arc_wall_{comp:?}.nc"));
         let posted = posting::post_script(&world, &nc, &post_text("fanuc")).expect("post releases");
-        assert_eq!(
-            posted.program.matches("G41 ").count(),
-            1,
-            "{}",
-            posted.program
-        );
-        assert_eq!(
-            posted.program.matches("G01 G40 ").count(),
-            1,
-            "{}",
-            posted.program
-        );
-        let d_reg = if comp == Compensation::Control {
-            2.0
-        } else {
-            0.0
-        };
+        assert_eq!(posted.program.matches("G41 ").count(), 1, "{}", posted.program);
+        assert_eq!(posted.program.matches("G01 G40 ").count(), 1, "{}", posted.program);
+        let d_reg = if comp == Compensation::Control { 2.0 } else { 0.0 };
         let expanded = expand_fanuc(&posted.program, d_reg);
         let main_y = expanded
             .iter()
-            .filter(|m| {
-                m.kind == MoveKind::Feed && m.arc.is_none() && (m.to.x - m.from.x).abs() > 70.0
-            })
+            .filter(|m| m.kind == MoveKind::Feed && m.arc.is_none() && (m.to.x - m.from.x).abs() > 70.0)
             .map(|m| m.from.y)
             .next()
             .expect("expanded main wall pass");
-        assert!(
-            (main_y - 12.0).abs() < 0.005,
-            "{comp:?}: expected y=12.0, got {main_y}"
-        );
+        assert!((main_y - 12.0).abs() < 0.005, "{comp:?}: expected y=12.0, got {main_y}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

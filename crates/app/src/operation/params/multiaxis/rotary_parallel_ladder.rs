@@ -10,11 +10,7 @@ use super::w;
 
 /// The radial stepdown and its cap: a stated value regenerates; unset
 /// adds no bytes, so every op without one keeps its hash.
-pub(super) fn write(
-    h: &mut std::hash::DefaultHasher,
-    stepdown: Option<f64>,
-    max_passes: Option<u32>,
-) {
+pub(super) fn write(h: &mut std::hash::DefaultHasher, stepdown: Option<f64>, max_passes: Option<u32>) {
     if let Some(v) = stepdown {
         h.write(b"rotary-parallel-stepdown");
         w(h, v);

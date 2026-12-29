@@ -48,19 +48,10 @@ pub struct LiveStart {
 pub enum LiveHit {
     /// The stock or a part (`index` into the work list, then the work
     /// boxes) meets the swept solid.
-    Work {
-        index: usize,
-        along_mm: f64,
-        z_mm: f64,
-    },
+    Work { index: usize, along_mm: f64, z_mm: f64 },
     /// Tagged steel: `turning` (a chuck, read at its angle) or fixed (a
     /// tailstock, a table, read revolved), `index` into its list.
-    Steel {
-        index: usize,
-        turning: bool,
-        along_mm: f64,
-        z_mm: f64,
-    },
+    Steel { index: usize, turning: bool, along_mm: f64, z_mm: f64 },
 }
 
 /// The start, the spindle, the tool stack or the tolerances of a
@@ -105,15 +96,8 @@ struct Swept {
 /// The widest-so-far bands of the tool stack from the tip; `None` when a
 /// field cannot be read.
 fn bands_of(g: &ToolGeom) -> Option<Vec<Band>> {
-    let stack = [
-        (g.flute_len, g.radius),
-        (g.shank_len, g.shank_radius),
-        (g.holder_len, g.holder_radius),
-    ];
-    if stack
-        .iter()
-        .any(|(l, w)| !(l.is_finite() && w.is_finite()) || *l < 0.0 || *w < 0.0)
-    {
+    let stack = [(g.flute_len, g.radius), (g.shank_len, g.shank_radius), (g.holder_len, g.holder_radius)];
+    if stack.iter().any(|(l, w)| !(l.is_finite() && w.is_finite()) || *l < 0.0 || *w < 0.0) {
         return None;
     }
     let (mut s, mut w, mut out) = (0.0_f64, 0.0_f64, Vec::new());
@@ -122,34 +106,18 @@ fn bands_of(g: &ToolGeom) -> Option<Vec<Band>> {
             continue;
         }
         w = w.max(half);
-        out.push(Band {
-            s0: s,
-            s1: s + len,
-            w,
-        });
+        out.push(Band { s0: s, s1: s + len, w });
         s += len;
     }
     // Past the stack: the widest band runs on (the turret is unmodelled).
-    out.push(Band {
-        s0: s,
-        s1: f64::INFINITY,
-        w: w.max(g.radius),
-    });
+    out.push(Band { s0: s, s1: f64::INFINITY, w: w.max(g.radius) });
     Some(out)
 }
 
 impl Swept {
     fn of(s: &LiveStart, tol: f64, excess: f64) -> Option<Swept> {
-        let LiveStart {
-            start,
-            spindle,
-            tool,
-        } = *s;
-        let finite = [
-            start.x, start.y, start.z, spindle[0], spindle[1], tol, excess,
-        ]
-        .iter()
-        .all(|v| v.is_finite());
+        let LiveStart { start, spindle, tool } = *s;
+        let finite = [start.x, start.y, start.z, spindle[0], spindle[1], tol, excess].iter().all(|v| v.is_finite());
         if !finite || tol < 0.0 || excess < 0.0 {
             return None;
         }
@@ -163,23 +131,13 @@ impl Swept {
         // left; past that the law reads untightened (the program gate
         // refuses the coarse model by name).
         let t = if tol > excess { tol - excess } else { tol };
-        Some(Swept {
-            o: spindle,
-            u: [dx / r, dy / r],
-            r,
-            z: start.z,
-            bands,
-            grow: -t,
-        })
+        Some(Swept { o: spindle, u: [dx / r, dy / r], r, z: start.z, bands, grow: -t })
     }
 
     /// `(along, across)` of `p` about the spindle line.
     fn frame(&self, p: Point3) -> (f64, f64) {
         let (dx, dy) = (p.x - self.o[0], p.y - self.o[1]);
-        (
-            dx * self.u[0] + dy * self.u[1],
-            -dx * self.u[1] + dy * self.u[0],
-        )
+        (dx * self.u[0] + dy * self.u[1], -dx * self.u[1] + dy * self.u[0])
     }
 
     /// The half-spaces of band `b`, each as `plane(k, p) >= 0`.
@@ -199,10 +157,7 @@ impl Swept {
     /// swept solid, or `None` when no part of it is there.
     fn meets(&self, t: &Triangle) -> Option<(f64, f64)> {
         let pts = [t.a, t.b, t.c];
-        if pts
-            .iter()
-            .any(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()))
-        {
+        if pts.iter().any(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite())) {
             // A facet the law cannot read is never passed.
             return Some((f64::INFINITY, f64::NAN));
         }
@@ -227,10 +182,7 @@ impl Swept {
     }
 
     fn meets_all(&self, facets: &[Triangle]) -> Option<(f64, f64)> {
-        facets
-            .iter()
-            .filter_map(|t| self.meets(t))
-            .reduce(|a, b| if b.0 > a.0 { b } else { a })
+        facets.iter().filter_map(|t| self.meets(t)).reduce(|a, b| if b.0 > a.0 { b } else { a })
     }
 
     /// A box read revolved about the spindle: it meets a band when its
@@ -240,12 +192,8 @@ impl Swept {
         if !box_finite(b) {
             return Some((f64::INFINITY, f64::NAN));
         }
-        let corners = [b.min.x, b.max.x]
-            .map(|x| [b.min.y, b.max.y].map(|y| (x - self.o[0]).hypot(y - self.o[1])));
-        let outer = corners
-            .iter()
-            .flatten()
-            .fold(f64::NEG_INFINITY, |a, &c| a.max(c));
+        let corners = [b.min.x, b.max.x].map(|x| [b.min.y, b.max.y].map(|y| (x - self.o[0]).hypot(y - self.o[1])));
+        let outer = corners.iter().flatten().fold(f64::NEG_INFINITY, |a, &c| a.max(c));
         let near = |lo: f64, hi: f64, c: f64| c.clamp(lo, hi) - c;
         let inner = near(b.min.x, b.max.x, self.o[0]).hypot(near(b.min.y, b.max.y, self.o[1]));
         for (i, band) in self.bands.iter().enumerate() {
@@ -270,48 +218,23 @@ fn clip(poly: &[Point3], f: impl Fn(Point3) -> f64) -> Vec<Point3> {
         }
         if (fp >= 0.0) != (fq >= 0.0) {
             let s = (fp / (fp - fq)).clamp(0.0, 1.0);
-            out.push(Point3::new(
-                p.x + s * (q.x - p.x),
-                p.y + s * (q.y - p.y),
-                p.z + s * (q.z - p.z),
-            ));
+            out.push(Point3::new(p.x + s * (q.x - p.x), p.y + s * (q.y - p.y), p.z + s * (q.z - p.z)));
         }
     }
     out
 }
 
 fn box_finite(b: &FixtureBox) -> bool {
-    [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z]
-        .iter()
-        .all(|v| v.is_finite())
+    [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].iter().all(|v| v.is_finite())
 }
 
 /// The twelve facets of `b`.
 fn box_facets(b: &FixtureBox) -> Vec<Triangle> {
     let c = |i: usize| {
-        Point3::new(
-            if i & 1 == 0 { b.min.x } else { b.max.x },
-            if i & 2 == 0 { b.min.y } else { b.max.y },
-            if i & 4 == 0 { b.min.z } else { b.max.z },
-        )
+        Point3::new(if i & 1 == 0 { b.min.x } else { b.max.x }, if i & 2 == 0 { b.min.y } else { b.max.y }, if i & 4 == 0 { b.min.z } else { b.max.z })
     };
-    let quads = [
-        [0, 1, 3, 2],
-        [4, 6, 7, 5],
-        [0, 4, 5, 1],
-        [2, 3, 7, 6],
-        [0, 2, 6, 4],
-        [1, 5, 7, 3],
-    ];
-    quads
-        .iter()
-        .flat_map(|q| {
-            [
-                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
-                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
-            ]
-        })
-        .collect()
+    let quads = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
+    quads.iter().flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]).collect()
 }
 
 /// The live-tool first-traverse law (#3077). `Ok(Some(hit))` names the
@@ -324,57 +247,28 @@ fn box_facets(b: &FixtureBox) -> Vec<Triangle> {
 /// # Errors
 /// [`LiveUnjudged`] when the start cannot be read: the caller refuses by
 /// name.
-pub fn live_first_traverse(
-    s: &LiveStart,
-    solids: &LiveSolids<'_>,
-    tol: f64,
-    excess: f64,
-) -> Result<Option<LiveHit>, LiveUnjudged> {
+pub fn live_first_traverse(s: &LiveStart, solids: &LiveSolids<'_>, tol: f64, excess: f64) -> Result<Option<LiveHit>, LiveUnjudged> {
     let work = Swept::of(s, tol, excess).ok_or(LiveUnjudged)?;
     let steel = Swept::of(s, tol, 0.0).ok_or(LiveUnjudged)?;
     for (index, facets) in solids.work.iter().enumerate() {
         if let Some((along_mm, z_mm)) = work.meets_all(facets) {
-            return Ok(Some(LiveHit::Work {
-                index,
-                along_mm,
-                z_mm,
-            }));
+            return Ok(Some(LiveHit::Work { index, along_mm, z_mm }));
         }
     }
-    let boxed = |sw: &Swept, b: &FixtureBox| {
-        if box_finite(b) {
-            sw.meets_all(&box_facets(b))
-        } else {
-            Some((f64::INFINITY, f64::NAN))
-        }
-    };
+    let boxed = |sw: &Swept, b: &FixtureBox| if box_finite(b) { sw.meets_all(&box_facets(b)) } else { Some((f64::INFINITY, f64::NAN)) };
     for (i, b) in solids.work_boxes.iter().enumerate() {
         if let Some((along_mm, z_mm)) = boxed(&work, b) {
-            return Ok(Some(LiveHit::Work {
-                index: solids.work.len() + i,
-                along_mm,
-                z_mm,
-            }));
+            return Ok(Some(LiveHit::Work { index: solids.work.len() + i, along_mm, z_mm }));
         }
     }
     for (index, b) in solids.turning.iter().enumerate() {
         if let Some((along_mm, z_mm)) = boxed(&steel, b) {
-            return Ok(Some(LiveHit::Steel {
-                index,
-                turning: true,
-                along_mm,
-                z_mm,
-            }));
+            return Ok(Some(LiveHit::Steel { index, turning: true, along_mm, z_mm }));
         }
     }
     for (index, b) in solids.fixed.iter().enumerate() {
         if let Some((along_mm, z_mm)) = steel.reaches_revolved(b) {
-            return Ok(Some(LiveHit::Steel {
-                index,
-                turning: false,
-                along_mm,
-                z_mm,
-            }));
+            return Ok(Some(LiveHit::Steel { index, turning: false, along_mm, z_mm }));
         }
     }
     Ok(None)

@@ -16,11 +16,11 @@ use std::collections::BTreeMap;
 use flecs_ecs::prelude::World;
 use serde_json::Value;
 
-use crate::post::engine;
 use crate::post::options::OptionValue;
-use crate::post::preview::{DEFAULT_VMC_JSON, PreviewSample};
-use crate::posting::{self, PostWarningKind, Refusal};
+use crate::post::preview::{PreviewSample, DEFAULT_VMC_JSON};
+use crate::post::engine;
 use crate::schema::PostRef;
+use crate::posting::{self, PostWarningKind, Refusal};
 use crate::setup;
 
 /// What to preview.
@@ -54,11 +54,7 @@ impl ScriptError {
     /// The error of an engine message, with the place that it names.
     pub fn from_message(message: String) -> Self {
         let (line, column) = error_location(&message);
-        Self {
-            message: engine::sanitize_script_text(&message),
-            line,
-            column,
-        }
+        Self { message: engine::sanitize_script_text(&message), line, column }
     }
 }
 
@@ -107,10 +103,7 @@ impl ScriptPreview {
     }
 
     fn failed(message: String) -> Self {
-        Self {
-            errors: vec![ScriptError::from_message(message)],
-            ..Self::default()
-        }
+        Self { errors: vec![ScriptError::from_message(message)], ..Self::default() }
     }
 }
 
@@ -124,15 +117,8 @@ pub fn error_location(msg: &str) -> (Option<u64>, Option<u64>) {
     }
     // "line" as its own word: "outline 4" or "spline 3" names no line.
     msg.match_indices("line ")
-        .find(|(i, _)| {
-            msg[..*i]
-                .chars()
-                .next_back()
-                .is_none_or(|c| !c.is_alphanumeric())
-        })
-        .map_or((None, None), |(i, _)| {
-            place(&msg[i + "line ".len()..], ", col ")
-        })
+        .find(|(i, _)| msg[..*i].chars().next_back().is_none_or(|c| !c.is_alphanumeric()))
+        .map_or((None, None), |(i, _)| place(&msg[i + "line ".len()..], ", col "))
 }
 
 /// The number that `text` starts with, then the number after `sep`
@@ -145,9 +131,7 @@ fn place(text: &str, sep: &str) -> (Option<u64>, Option<u64>) {
 
 /// The leading decimal number of `text`, and the text behind it.
 fn number(text: &str) -> (Option<u64>, &str) {
-    let end = text
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(text.len());
+    let end = text.find(|c: char| !c.is_ascii_digit()).unwrap_or(text.len());
     (text[..end].parse().ok(), &text[end..])
 }
 
@@ -161,10 +145,7 @@ pub fn preview(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, 
 }
 
 /// [`preview`] with the findings of a refusal (#5859).
-pub(crate) fn preview_or_refused(
-    world: &World,
-    req: PreviewRequest<'_>,
-) -> Result<ScriptPreview, Refusal> {
+pub(crate) fn preview_or_refused(world: &World, req: PreviewRequest<'_>) -> Result<ScriptPreview, Refusal> {
     let file = req.path.map(|p| PostRef::File(p.to_owned()));
     let document = req.sample.is_none();
     let mut records = Vec::new();
@@ -173,8 +154,7 @@ pub(crate) fn preview_or_refused(
         Some(s) => {
             let mch = match req.machine {
                 Some(m) => m,
-                None => serde_json::from_str(DEFAULT_VMC_JSON)
-                    .map_err(|e| format!("machine file: {e}"))?,
+                None => serde_json::from_str(DEFAULT_VMC_JSON).map_err(|e| format!("machine file: {e}"))?,
             };
             text = Some(s.stream().map_err(|e| format!("sample {}: {e}", s.name))?);
             (
@@ -202,46 +182,40 @@ pub(crate) fn preview_or_refused(
                 .unwrap_or_else(|| vec![context.setup.clone().unwrap_or_default()]);
             let id = posting::document_program_id_for_setups(world, 1, &setups)?;
             one_piece = context.one_piece;
-            (
-                id,
-                file.as_ref(),
-                context.machine,
-                context.setup,
-                setups,
-                context.not_judged,
-            )
+            (id, file.as_ref(), context.machine, context.setup, setups, context.not_judged)
         }
     };
-    let opts = match posting::program_options_for_script(
-        world,
-        req.cps,
-        post,
-        setup.as_deref(),
-        req.options,
-    ) {
+    let opts = match posting::program_options_for_script(world, req.cps, post, setup.as_deref(), req.options) {
         Ok(o) => o,
         Err(why) => return Ok(ScriptPreview::failed(why)),
     };
     // #5859: the document's records keep the data of their warnings.
-    let stream = text
-        .as_ref()
-        .map_or(engine::Stream::from(&records), engine::Stream::from);
-    let found = |out: &engine::PostOutput| -> Vec<Value> {
-        posting::shown_findings(out)
-            .iter()
-            .map(|w| posting::warning_json(world, w))
-            .collect()
-    };
-    Ok(
-        match engine::run_program_with(req.cps, &mch, stream, &opts, &id) {
-            // The post writes no program with engine warnings, or with a
-            // record onCommand swallowed (#7820); neither does a document
-            // preview. A sample keeps its program for the author.
-            Ok(out) if document && out.swallowed > 0 => ScriptPreview {
+    let stream = text.as_ref().map_or(engine::Stream::from(&records), engine::Stream::from);
+    let found = |out: &engine::PostOutput| -> Vec<Value> { posting::shown_findings(out).iter().map(|w| posting::warning_json(world, w)).collect() };
+    Ok(match engine::run_program_with(req.cps, &mch, stream, &opts, &id) {
+        // The post writes no program with engine warnings, or with a
+        // record onCommand swallowed (#7820); neither does a document
+        // preview. A sample keeps its program for the author.
+        Ok(out) if document && out.swallowed > 0 => ScriptPreview {
+            findings: found(&out),
+            not_judged: None,
+            errors: vec![ScriptError {
+                message: crate::post_refusal_groups::block_swallowed("", &out),
+                line: None,
+                column: None,
+            }],
+            script_warning_range: out.script_warning_range,
+            warnings: out.warnings,
+            swallowed: out.swallowed,
+            program: None,
+        },
+        Ok(out) if document && !out.warnings.is_empty() => {
+            let formatted = out.formatted_warnings();
+            ScriptPreview {
                 findings: found(&out),
                 not_judged: None,
                 errors: vec![ScriptError {
-                    message: crate::post_refusal_groups::block_swallowed("", &out),
+                    message: format!("post blocked - {}", crate::post_refusal_groups::warning_list(&formatted)),
                     line: None,
                     column: None,
                 }],
@@ -249,69 +223,34 @@ pub(crate) fn preview_or_refused(
                 warnings: out.warnings,
                 swallowed: out.swallowed,
                 program: None,
-            },
-            Ok(out) if document && !out.warnings.is_empty() => {
-                let formatted = out.formatted_warnings();
-                ScriptPreview {
-                    findings: found(&out),
-                    not_judged: None,
-                    errors: vec![ScriptError {
-                        message: format!(
-                            "post blocked - {}",
-                            crate::post_refusal_groups::warning_list(&formatted)
-                        ),
-                        line: None,
-                        column: None,
-                    }],
-                    script_warning_range: out.script_warning_range,
-                    warnings: out.warnings,
-                    swallowed: out.swallowed,
-                    program: None,
-                }
             }
-            Ok(mut out) => {
-                let mut findings = found(&out);
-                let range = out.script_warning_range.clone();
-                // #3596: notices and baked yaws are shown, never blocking.
-                let bake =
-                    posting::bake_yaw_warnings_for_setups(world, &setups, post, Some(req.cps));
-                for (kind, texts) in [
-                    (PostWarningKind::ExampleCondition, out.notices),
-                    (PostWarningKind::YawBake, bake),
-                    (PostWarningKind::OnePieceNoMaterial, one_piece),
-                ] {
-                    findings.extend(
-                        texts
-                            .iter()
-                            .map(|t| posting::warning_finding(Some(kind), t)),
-                    );
-                    out.warnings.extend(texts);
-                }
-                out.warnings.extend(not_judged.clone());
-                ScriptPreview {
-                    program: Some(out.program),
-                    warnings: out.warnings,
-                    script_warning_range: range,
-                    swallowed: out.swallowed,
-                    errors: Vec::new(),
-                    findings,
-                    not_judged,
-                }
+        }
+        Ok(mut out) => {
+            let mut findings = found(&out);
+            let range = out.script_warning_range.clone();
+            // #3596: notices and baked yaws are shown, never blocking.
+            let bake = posting::bake_yaw_warnings_for_setups(world, &setups, post, Some(req.cps));
+            for (kind, texts) in [(PostWarningKind::ExampleCondition, out.notices), (PostWarningKind::YawBake, bake), (PostWarningKind::OnePieceNoMaterial, one_piece)] {
+                findings.extend(texts.iter().map(|t| posting::warning_finding(Some(kind), t)));
+                out.warnings.extend(texts);
             }
-            Err(e) => {
-                // The place comes from the full text; the text itself is marked and bounded.
-                let (line, column) = error_location(&e.to_string());
-                ScriptPreview {
-                    errors: vec![ScriptError {
-                        message: e.shown(),
-                        line,
-                        column,
-                    }],
-                    ..ScriptPreview::default()
-                }
+            out.warnings.extend(not_judged.clone());
+            ScriptPreview {
+                program: Some(out.program),
+                warnings: out.warnings,
+                script_warning_range: range,
+                swallowed: out.swallowed,
+                errors: Vec::new(),
+                findings,
+                not_judged,
             }
-        },
-    )
+        }
+        Err(e) => {
+            // The place comes from the full text; the text itself is marked and bounded.
+            let (line, column) = error_location(&e.to_string());
+            ScriptPreview { errors: vec![ScriptError { message: e.shown(), line, column }], ..ScriptPreview::default() }
+        }
+    })
 }
 
 #[cfg(test)]
@@ -320,29 +259,15 @@ mod tests {
 
     #[test]
     fn an_error_place_is_read_from_the_engine_message() {
-        assert_eq!(
-            error_location(
-                "SyntaxError: expected token ')', got ';' in arguments at line 3, col 16"
-            ),
-            (Some(3), Some(16))
-        );
-        assert_eq!(
-            error_location("ReferenceError: x is not defined (user.cps:4:9)"),
-            (Some(4), Some(9))
-        );
+        assert_eq!(error_location("SyntaxError: expected token ')', got ';' in arguments at line 3, col 16"), (Some(3), Some(16)));
+        assert_eq!(error_location("ReferenceError: x is not defined (user.cps:4:9)"), (Some(4), Some(9)));
         assert_eq!(error_location("thrown at user.cps:7"), (Some(7), None));
         assert_eq!(error_location("abrupt end at line 2"), (Some(2), None));
         assert_eq!(error_location("the outline 4 is open"), (None, None));
         assert_eq!(error_location("no place here"), (None, None));
         // The cases of the MCP tool's former line reader (#2074).
-        assert_eq!(
-            error_location("SyntaxError: bad token at user.cps:3:5"),
-            (Some(3), Some(5))
-        );
-        assert_eq!(
-            error_location("post script: unexpected token at line 12, col 1"),
-            (Some(12), Some(1))
-        );
+        assert_eq!(error_location("SyntaxError: bad token at user.cps:3:5"), (Some(3), Some(5)));
+        assert_eq!(error_location("post script: unexpected token at line 12, col 1"), (Some(12), Some(1)));
         assert_eq!(error_location("post script: onOpen threw"), (None, None));
         assert_eq!(error_location("bad outline 4 at line 7"), (Some(7), None));
         assert_eq!(error_location("spline 3 has no knots"), (None, None));

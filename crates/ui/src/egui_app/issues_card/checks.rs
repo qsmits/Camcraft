@@ -113,10 +113,7 @@ fn paths(state: &State) -> Paths {
             p.ops += 1;
         }
         let word = OperationState::read(state, &e).path;
-        if !matches!(
-            word,
-            Word::UpToDate | Word::Review | Word::PostRefused | Word::Incomplete
-        ) {
+        if !matches!(word, Word::UpToDate | Word::Review | Word::PostRefused | Word::Incomplete) {
             continue;
         }
         // One exhaustive classification (`check_class`): every warning that
@@ -124,15 +121,10 @@ fn paths(state: &State) -> Paths {
         // #6123: the live warnings, as the op word and the post read them.
         let live = camcraft_app::operation::first_traverse_entity_warnings(w, &e);
         let any = |c: CheckClass| live.iter().any(|x| x.blocks_post() && class(x) == c);
-        let (hit, fix, unjudged) = (
-            any(CheckClass::Collision),
-            any(CheckClass::Fixture),
-            any(CheckClass::Unjudged),
-        );
+        let (hit, fix, unjudged) = (any(CheckClass::Collision), any(CheckClass::Fixture), any(CheckClass::Unjudged));
         if !unjudged && !suppressed {
             p.current += 1;
-            p.judged_setups
-                .push(model::operation_of(w, &e).and_then(|o| o.setup));
+            p.judged_setups.push(model::operation_of(w, &e).and_then(|o| o.setup));
         }
         if hit {
             p.collision.push(name.clone());
@@ -165,11 +157,7 @@ fn coverage(p: &Paths) -> Option<String> {
     } else if p.current == 0 {
         Some("No operation has a current toolpath.".to_owned())
     } else if p.current < p.ops {
-        Some(format!(
-            "{} of {} operations have no current toolpath.",
-            p.ops - p.current,
-            p.ops
-        ))
+        Some(format!("{} of {} operations have no current toolpath.", p.ops - p.current, p.ops))
     } else {
         None
     }
@@ -177,23 +165,11 @@ fn coverage(p: &Paths) -> Option<String> {
 
 fn from_hits(check: Check, hits: &[String], p: &Paths, what: &str) -> CheckRow {
     if !hits.is_empty() {
-        return CheckRow {
-            check,
-            verdict: Verdict::Failed,
-            cause: format!("{what} in {}.", names(hits)),
-        };
+        return CheckRow { check, verdict: Verdict::Failed, cause: format!("{what} in {}.", names(hits)) };
     }
     match coverage(p) {
-        Some(why) => CheckRow {
-            check,
-            verdict: Verdict::DidNotRun,
-            cause: why,
-        },
-        None => CheckRow {
-            check,
-            verdict: Verdict::Passed,
-            cause: format!("Every operation judged; no {what}."),
-        },
+        Some(why) => CheckRow { check, verdict: Verdict::DidNotRun, cause: why },
+        None => CheckRow { check, verdict: Verdict::Passed, cause: format!("Every operation judged; no {what}.") },
     }
 }
 
@@ -211,29 +187,18 @@ fn apply_sim(row: CheckRow, sim: camcraft_app::posting::SimClause) -> CheckRow {
     }
     let check = row.check;
     match sim.problem {
-        Some(p) if p.starts_with(camcraft_app::posting::NOT_JUDGED) => CheckRow {
-            check,
-            verdict: Verdict::DidNotRun,
-            cause: format!("The post gate refuses: {p}."),
-        },
-        Some(p) => CheckRow {
-            check,
-            verdict: Verdict::Failed,
-            cause: format!("The post gate refuses: {p}."),
-        },
+        Some(p) if p.starts_with(camcraft_app::posting::NOT_JUDGED) => {
+            CheckRow { check, verdict: Verdict::DidNotRun, cause: format!("The post gate refuses: {p}.") }
+        }
+        Some(p) => CheckRow { check, verdict: Verdict::Failed, cause: format!("The post gate refuses: {p}.") },
         None => match sim.not_judged {
             // #8772: no part. "Passed" would say the gouge check ran.
             // The whole line: a turned stock or a field-carry note on the
             // same clause stays in the Checks cause (#8772).
-            Some(line) if line.contains(camcraft_app::posting::NO_PART) => CheckRow {
-                check,
-                verdict: Verdict::Partial,
-                cause: line,
-            },
-            Some(line) => CheckRow {
-                cause: format!("{} Note: {line}.", row.cause),
-                ..row
-            },
+            Some(line) if line.contains(camcraft_app::posting::NO_PART) => {
+                CheckRow { check, verdict: Verdict::Partial, cause: line }
+            }
+            Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
             None => row,
         },
     }
@@ -243,8 +208,7 @@ fn with_sim(state: &State, row: CheckRow) -> CheckRow {
     if row.verdict != Verdict::Passed {
         return row;
     }
-    let sim = super::sim_rows::clause(state)
-        .unwrap_or_else(|| std::sync::Arc::new(camcraft_app::posting::sim_clause(&state.world)));
+    let sim = super::sim_rows::clause(state).unwrap_or_else(|| std::sync::Arc::new(camcraft_app::posting::sim_clause(&state.world)));
     apply_sim(row, camcraft_app::posting::SimClause::clone(&sim))
 }
 
@@ -259,10 +223,7 @@ fn with_housing(state: &State, row: CheckRow) -> CheckRow {
         return row;
     }
     match camcraft_app::fixture_housing::housing_not_judged(&state.world) {
-        Some(line) => CheckRow {
-            cause: format!("{} Note: {line}.", row.cause),
-            ..row
-        },
+        Some(line) => CheckRow { cause: format!("{} Note: {line}.", row.cause), ..row },
         None => row,
     }
 }
@@ -273,24 +234,12 @@ fn travel_row(state: &State, p: &Paths) -> CheckRow {
     // #6583: no program (no operation, or all suppressed) is no input, not a
     // refusal of the check: the row did not run, whatever the machine is.
     if let Some(why) = camcraft_app::active_program::membership(&state.world).refusal() {
-        let cause = if why == camcraft_app::active_program::NO_OPERATIONS {
-            "No operation to check."
-        } else {
-            SUPPRESSED_CAUSE
-        };
-        return CheckRow {
-            check,
-            verdict: Verdict::DidNotRun,
-            cause: cause.to_owned(),
-        };
+        let cause = if why == camcraft_app::active_program::NO_OPERATIONS { "No operation to check." } else { SUPPRESSED_CAUSE };
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause: cause.to_owned() };
     }
     let checks = camcraft_app::posting::machine_checks(&state.world);
     if checks.is_empty() {
-        return CheckRow {
-            check,
-            verdict: Verdict::DidNotRun,
-            cause: "No machine: the travel limits are not known.".to_owned(),
-        };
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause: "No machine: the travel limits are not known.".to_owned() };
     }
     let (mut problems, mut notes) = (Vec::new(), Vec::new());
     for (_, c) in checks {
@@ -299,58 +248,27 @@ fn travel_row(state: &State, p: &Paths) -> CheckRow {
                 problems.extend(c.problems);
                 notes.extend(c.notes);
             }
-            Err(err) => {
-                return CheckRow {
-                    check,
-                    verdict: Verdict::Failed,
-                    cause: format!("The check refused: {err}."),
-                };
-            }
+            Err(err) => return CheckRow { check, verdict: Verdict::Failed, cause: format!("The check refused: {err}.") },
         }
     }
     if let Some(first) = problems.first() {
-        let more = if problems.len() > 1 {
-            format!(" (+{} more)", problems.len() - 1)
-        } else {
-            String::new()
-        };
-        return CheckRow {
-            check,
-            verdict: Verdict::Failed,
-            cause: format!("{first}{more}"),
-        };
+        let more = if problems.len() > 1 { format!(" (+{} more)", problems.len() - 1) } else { String::new() };
+        return CheckRow { check, verdict: Verdict::Failed, cause: format!("{first}{more}") };
     }
     // Each setup is judged against its own machine: a setup with none was
     // not judged, so the program's travel did not run for it.
     let (missing, setups) = setups_without_machine(state);
     if missing > 0 {
-        let cause =
-            format!("{missing} of {setups} setups have no machine: their travel was not checked.");
-        return CheckRow {
-            check,
-            verdict: Verdict::DidNotRun,
-            cause,
-        };
+        let cause = format!("{missing} of {setups} setups have no machine: their travel was not checked.");
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause };
     }
     if let Some(why) = coverage(p) {
-        return CheckRow {
-            check,
-            verdict: Verdict::DidNotRun,
-            cause: why,
-        };
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause: why };
     }
     if !notes.is_empty() {
-        return CheckRow {
-            check,
-            verdict: Verdict::DidNotRun,
-            cause: format!("Within limits, but not judged: {}.", notes.join("; ")),
-        };
+        return CheckRow { check, verdict: Verdict::DidNotRun, cause: format!("Within limits, but not judged: {}.", notes.join("; ")) };
     }
-    CheckRow {
-        check,
-        verdict: Verdict::Passed,
-        cause: "Every move is within the machine's limits.".to_owned(),
-    }
+    CheckRow { check, verdict: Verdict::Passed, cause: "Every move is within the machine's limits.".to_owned() }
 }
 
 /// How many setups have no machine to judge them against, of how many (the
@@ -359,15 +277,8 @@ fn travel_row(state: &State, p: &Paths) -> CheckRow {
 fn setups_without_machine(state: &State) -> (usize, usize) {
     let w = &state.world;
     let names = camcraft_app::setup::names(w);
-    let ctxs: Vec<Option<&str>> = if names.is_empty() {
-        vec![None]
-    } else {
-        names.iter().map(|n| Some(n.as_str())).collect()
-    };
-    let missing = ctxs
-        .iter()
-        .filter(|ctx| camcraft_app::setup_mount::machine_of(w, **ctx).1.is_none())
-        .count();
+    let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
+    let missing = ctxs.iter().filter(|ctx| camcraft_app::setup_mount::machine_of(w, **ctx).1.is_none()).count();
     (missing, ctxs.len())
 }
 
@@ -387,31 +298,17 @@ pub(crate) fn collect(state: &State) -> Vec<CheckRow> {
 /// The rows and the bodies the Fixture row covered (#6372).
 pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_cover::Coverage) {
     let p = paths(state);
-    let collision = with_housing(
-        state,
-        with_sim(
-            state,
-            from_hits(Check::Collision, &p.collision, &p, "collision"),
-        ),
-    );
+    let collision = with_housing(state, with_sim(state, from_hits(Check::Collision, &p.collision, &p, "collision")));
     let travel = travel_row(state, &p);
     let fixture = if p.fixture.is_empty() && setups_without_machine(state).0 > 0 {
-        CheckRow {
-            check: Check::Fixture,
-            verdict: Verdict::DidNotRun,
-            cause: "No machine: no fixture to check against.".to_owned(),
-        }
+        CheckRow { check: Check::Fixture, verdict: Verdict::DidNotRun, cause: "No machine: no fixture to check against.".to_owned() }
     } else {
         from_hits(Check::Fixture, &p.fixture, &p, "fixture collision")
     };
     let cover = super::fixture_cover::of(state, &p.judged_setups, fixture.verdict);
     // #6372: a pass that skipped a body is "partly checked", never "passed".
     let fixture = match cover.partial_cause() {
-        Some(cause) if fixture.verdict == Verdict::Passed => CheckRow {
-            verdict: Verdict::Partial,
-            cause,
-            ..fixture
-        },
+        Some(cause) if fixture.verdict == Verdict::Passed => CheckRow { verdict: Verdict::Partial, cause, ..fixture },
         _ => fixture,
     };
     let fixture = super::seat_rows::judged(state, fixture); // #8305
@@ -422,11 +319,7 @@ pub(crate) fn collect_covered(state: &State) -> (Vec<CheckRow>, super::fixture_c
 /// The tab's label: "Checks", or "Checks · 1 failed".
 pub(crate) fn label(rows: &[CheckRow]) -> String {
     let failed = rows.iter().filter(|r| r.verdict == Verdict::Failed).count();
-    if failed > 0 {
-        format!("Checks \u{b7} {failed} failed")
-    } else {
-        "Checks".to_owned()
-    }
+    if failed > 0 { format!("Checks \u{b7} {failed} failed") } else { "Checks".to_owned() }
 }
 
 /// Draw the Checks tab's rows.
@@ -439,23 +332,14 @@ pub(crate) fn draw(ui: &mut Ui, state: &State, rows: &[CheckRow], pal: &Tokens) 
             Verdict::DidNotRun | Verdict::Partial => inks.warn,
         };
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!("{} {}", row.verdict.glyph(), row.verdict.word()))
-                    .color(ink)
-                    .strong(),
-            );
+            ui.label(RichText::new(format!("{} {}", row.verdict.glyph(), row.verdict.word())).color(ink).strong());
             ui.label(RichText::new(row.check.title()).color(pal.text).strong());
             if row.check == Check::Fixture {
                 let cover = &state.checks_cache.cover;
-                ui.label(RichText::new(format!("({})", cover.cover().short())).color(pal.text_dim))
-                    .on_hover_text(cover.names_text());
+                ui.label(RichText::new(format!("({})", cover.cover().short())).color(pal.text_dim)).on_hover_text(cover.names_text());
             }
             let cause = egui::Label::new(RichText::new(row.cause.as_str()).color(pal.text_dim));
-            let cause = if row.verdict == Verdict::Failed {
-                cause.wrap()
-            } else {
-                cause.truncate()
-            };
+            let cause = if row.verdict == Verdict::Failed { cause.wrap() } else { cause.truncate() };
             ui.add(cause).on_hover_text(row.cause.as_str());
         });
     }
@@ -467,40 +351,14 @@ mod tests {
 
     #[test]
     fn a_check_passes_only_when_it_judged_every_operation() {
-        let some = Paths {
-            ops: 3,
-            current: 2,
-            ..Paths::default()
-        };
-        let all = Paths {
-            ops: 3,
-            current: 3,
-            ..Paths::default()
-        };
+        let some = Paths { ops: 3, current: 2, ..Paths::default() };
+        let all = Paths { ops: 3, current: 3, ..Paths::default() };
         let none = Paths::default();
-        assert_eq!(
-            from_hits(Check::Collision, &[], &some, "collision").verdict,
-            Verdict::DidNotRun
-        );
-        assert_eq!(
-            from_hits(Check::Collision, &[], &none, "collision").verdict,
-            Verdict::DidNotRun
-        );
-        assert_eq!(
-            from_hits(Check::Collision, &[], &all, "collision").verdict,
-            Verdict::Passed
-        );
-        let hit = from_hits(
-            Check::Collision,
-            &["Pocket1".to_owned()],
-            &some,
-            "collision",
-        );
-        assert_eq!(
-            hit.verdict,
-            Verdict::Failed,
-            "a hit fails the check even when others did not run"
-        );
+        assert_eq!(from_hits(Check::Collision, &[], &some, "collision").verdict, Verdict::DidNotRun);
+        assert_eq!(from_hits(Check::Collision, &[], &none, "collision").verdict, Verdict::DidNotRun);
+        assert_eq!(from_hits(Check::Collision, &[], &all, "collision").verdict, Verdict::Passed);
+        let hit = from_hits(Check::Collision, &["Pocket1".to_owned()], &some, "collision");
+        assert_eq!(hit.verdict, Verdict::Failed, "a hit fails the check even when others did not run");
         assert!(hit.cause.contains("Pocket1"), "{hit:?}");
     }
 
@@ -530,17 +388,8 @@ mod tests {
             verdict: Verdict::Passed,
             cause: "Every operation judged; no collision.".into(),
         };
-        let line = format!(
-            "{}; note: the stock was turned between setups",
-            camcraft_app::posting::NO_PART
-        );
-        let got = apply_sim(
-            row,
-            camcraft_app::posting::SimClause {
-                not_judged: Some(line.clone()),
-                ..Default::default()
-            },
-        );
+        let line = format!("{}; note: the stock was turned between setups", camcraft_app::posting::NO_PART);
+        let got = apply_sim(row, camcraft_app::posting::SimClause { not_judged: Some(line.clone()), ..Default::default() });
         assert_eq!(got.verdict, Verdict::Partial);
         assert_eq!(got.cause, line);
     }

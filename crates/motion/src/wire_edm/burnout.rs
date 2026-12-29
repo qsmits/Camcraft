@@ -32,7 +32,7 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
 use super::ring::{dist, nearest, walk_from};
-use super::{COVER_TOL, PATH_TOL, WireParams, WireSide, laws, ring};
+use super::{laws, ring, WireParams, WireSide, COVER_TOL, PATH_TOL};
 
 /// The ring step as a fraction of the kerf offset: under 1, so the
 /// innermost ring's kerf covers what it encloses and neighbouring
@@ -74,12 +74,7 @@ pub fn clearance_door(clearance: f64, kerf_offset: f64) -> Result<(), String> {
 ///
 /// # Errors
 /// Every refusal the module head lists, by name; none is a panic.
-pub fn wire_burnout(
-    loops: &[Loop],
-    chains: &[Vec<Point2>],
-    p: &WireParams,
-    clearance: f64,
-) -> Result<Toolpath, GenError> {
+pub fn wire_burnout(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, clearance: f64) -> Result<Toolpath, GenError> {
     p.door()?;
     let k = p.kerf_offset();
     clearance_door(clearance, k).map_err(GenError::Invalid)?;
@@ -103,11 +98,7 @@ pub fn wire_burnout(
     };
     // The outermost ring at the kerf offset IS the finished wall: the
     // corner minimum holds for it as for a contour.
-    let corner_rest = if clearance < k + COVER_TOL {
-        laws::cover(&given, outer, p)?
-    } else {
-        None
-    };
+    let corner_rest = if clearance < k + COVER_TOL { laws::cover(&given, outer, p)? } else { None };
     let Some(start) = p.start else {
         return Err(invalid(
             "no start hole is stated - the burnout is threaded at a start hole inside the pocket; the wire cannot be threaded through solid material".into(),
@@ -141,18 +132,12 @@ pub fn wire_burnout(
     }
     // The certificate: no move nearer the walls than the clearance.
     laws::kerf(&path, &given, true, clearance, z).map_err(|e| match e {
-        GenError::At { msg, at } => GenError::At {
-            msg: msg
-                .replace("wire contour", "wire burnout")
-                .replace("the kerf offset", "the wall clearance"),
-            at,
-        },
+        GenError::At { msg, at } => GenError::At { msg: msg.replace("wire contour", "wire burnout").replace("the kerf offset", "the wall clearance"), at },
         e => e,
     })?;
     no_core(&profile, &path, k, z)?;
     path.notes.extend(notes(p, clearance, rings.len(), start));
-    path.notes
-        .extend(corner_rest.map(|r| laws::sharp_note(r, k)));
+    path.notes.extend(corner_rest.map(|r| laws::sharp_note(r, k)));
     Ok(path)
 }
 
@@ -183,19 +168,13 @@ fn rings(profile: &Region, clearance: f64, k: f64) -> Result<Vec<Vec<Point2>>, G
         }
         out.push(pts);
     }
-    Err(invalid(format!(
-        "the pocket needs more than {MAX_RINGS} rings - it is too large for one burnout at this wire"
-    )))
+    Err(invalid(format!("the pocket needs more than {MAX_RINGS} rings - it is too large for one burnout at this wire")))
 }
 
 /// The no-core law: the kerf swept along the path out of the pocket
 /// (plus a ring of wall); every piece left must be the wall's.
 fn no_core(profile: &Region, path: &Toolpath, k: f64, z: f64) -> Result<(), GenError> {
-    let mut pts: Vec<Point2> = path
-        .moves
-        .first()
-        .map(|m| vec![Point2::new(m.from.x, m.from.y)])
-        .unwrap_or_default();
+    let mut pts: Vec<Point2> = path.moves.first().map(|m| vec![Point2::new(m.from.x, m.from.y)]).unwrap_or_default();
     pts.extend(path.moves.iter().map(|m| Point2::new(m.to.x, m.to.y)));
     let kerf = Region::sweep(&[pts], k)?;
     let left = profile.offset_sharp(WALL_RING)?.difference(&kerf)?;
@@ -203,19 +182,13 @@ fn no_core(profile: &Region, path: &Toolpath, k: f64, z: f64) -> Result<(), GenE
     // the added ring); any other outer loop is a piece cut free.
     let mut outers: Vec<&Loop> = left.loops().iter().filter(|l| l.area() > 0.0).collect();
     outers.sort_by(|a, b| b.area().total_cmp(&a.area()));
-    let cores: Vec<&&Loop> = outers
-        .iter()
-        .skip(1)
-        .filter(|l| l.area() > CORE_AREA_TOL)
-        .collect();
+    let cores: Vec<&&Loop> = outers.iter().skip(1).filter(|l| l.area() > CORE_AREA_TOL).collect();
     let Some(core) = cores.first() else {
         return Ok(());
     };
     let pts = core.points();
     let n = pts.len().max(1) as f64;
-    let c = pts.iter().fold(Point2::new(0.0, 0.0), |a, q| {
-        Point2::new(a.x + q.x / n, a.y + q.y / n)
-    });
+    let c = pts.iter().fold(Point2::new(0.0, 0.0), |a, q| Point2::new(a.x + q.x / n, a.y + q.y / n));
     Err(GenError::invalid_at(
         format!(
             "wire burnout: the pattern leaves a core of {:.4} mm² near X{:.3} Y{:.3} ({} piece(s) in all) that the kerf does not reach - it would drop free; refused",
@@ -229,11 +202,7 @@ fn no_core(profile: &Region, path: &Toolpath, k: f64, z: f64) -> Result<(), GenE
 }
 
 fn notes(p: &WireParams, clearance: f64, rings: usize, start: Point2) -> Vec<String> {
-    let cond = if p.condition.is_empty() {
-        String::new()
-    } else {
-        format!(", condition {}", p.condition)
-    };
+    let cond = if p.condition.is_empty() { String::new() } else { format!(", condition {}", p.condition) };
     vec![
         format!(
             "wire EDM burnout: no core - {rings} offset ring(s) of the pocket cut innermost first, the outermost {clearance:.4} mm from the walls, {:.4} mm apart (kerf offset {:.4} mm: wire radius {:.4} + spark gap {:.4}{cond})",

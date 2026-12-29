@@ -40,14 +40,7 @@ fn hemisphere() -> EvalSurface {
     let circle: Vec<([f64; 2], f64)> = (0..9)
         .map(|i| {
             let a = i as f64 * TAU / 8.0;
-            if i % 2 == 0 {
-                ([a.cos(), a.sin()], 1.0)
-            } else {
-                (
-                    [a.cos() / FRAC_1_SQRT_2, a.sin() / FRAC_1_SQRT_2],
-                    FRAC_1_SQRT_2,
-                )
-            }
+            if i % 2 == 0 { ([a.cos(), a.sin()], 1.0) } else { ([a.cos() / FRAC_1_SQRT_2, a.sin() / FRAC_1_SQRT_2], FRAC_1_SQRT_2) }
         })
         .collect();
     // (radius, height, weight) of the quarter circle.
@@ -59,15 +52,8 @@ fn hemisphere() -> EvalSurface {
             ctrl.push([w * r * cx, w * r * cy, w * z, w]);
         }
     }
-    let u = vec![
-        0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
-    ];
-    EvalSurface::nurbs(
-        [2, 2],
-        [u, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
-        [9, 3],
-        ctrl,
-    )
+    let u = vec![0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0];
+    EvalSurface::nurbs([2, 2], [u, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]], [9, 3], ctrl)
 }
 
 /// A record with no faces: every face of the plan is measured by
@@ -119,22 +105,16 @@ fn fan() -> TessPlan {
 /// gives the apex one u, so the fan's far triangles span half a turn.
 #[test]
 fn a_solid_with_a_spline_pole_meshes_inside_the_tolerance() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/sphere_quarter_pole.step");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/sphere_quarter_pole.step");
     let bytes = std::fs::read(&path).expect("sphere_quarter_pole.step");
     let mut k = SolidcoreKernel::default();
-    let mut import =
-        import_step(&mut k, &bytes, &CancelToken::new()).expect("the quarter sphere reads");
+    let mut import = import_step(&mut k, &bytes, &CancelToken::new()).expect("the quarter sphere reads");
     assert_eq!(import.solids.len(), 1, "one solid");
     let s = import.solids.remove(0);
     let m = machining_mesh(&s, TOL, &CancelToken::new())
         .unwrap_or_else(|e| panic!("a quarter sphere with a spline pole must mesh: {e}"));
     assert_eq!(m.report.open_sides, 0, "{:?}", m.report);
-    assert!(
-        m.report.deviation.largest() <= TOL,
-        "{:?}",
-        m.report.deviation
-    );
+    assert!(m.report.deviation.largest() <= TOL, "{:?}", m.report.deviation);
     // Signed volume (divergence theorem): the quarter sphere's pi R^3 / 3,
     // wound outward, inside the tolerance times the dome's area (1963 mm^2).
     let p = |i: u32| m.positions[i as usize];
@@ -143,9 +123,7 @@ fn a_solid_with_a_spline_pole_meshes_inside_the_tolerance() {
         .iter()
         .map(|t| {
             let [a, b, c] = t.map(p);
-            (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-                + a[2] * (b[0] * c[1] - b[1] * c[0]))
-                / 6.0
+            (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
         })
         .sum();
     let exact = std::f64::consts::PI * 25.0_f64.powi(3) / 3.0;
@@ -160,10 +138,7 @@ fn a_fan_at_a_spline_pole_measures_by_its_true_sag() {
     // the ring stands a small circle under it.
     for u in [0.0, 0.3, 1.0] {
         let (p, _, _) = s.derivs(u, 1.0).expect("the pole evaluates");
-        assert!(
-            (p.x.abs() + p.y.abs() + (p.z - R).abs()) < 1e-9,
-            "u = {u}: {p:?}"
-        );
+        assert!((p.x.abs() + p.y.abs() + (p.z - R).abs()) < 1e-9, "u = {u}: {p:?}");
     }
     let (ring, _, _) = s.derivs(0.0, RING_V).expect("the ring evaluates");
     let rho = ring.x.hypot(ring.y);
@@ -172,9 +147,5 @@ fn a_fan_at_a_spline_pole_measures_by_its_true_sag() {
     // to the apex across that small arc, both far under the tolerance.
     let d = mesh_deviation::measure_within(&plan, &no_analytic(), TOL, &CancelToken::new())
         .expect("the fan measures");
-    assert!(
-        d.largest() <= TOL,
-        "a good fan at a pole is judged {} mm off: {d:?}",
-        d.largest()
-    );
+    assert!(d.largest() <= TOL, "a good fan at a pole is judged {} mm off: {d:?}", d.largest());
 }

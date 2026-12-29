@@ -40,16 +40,9 @@ impl DuplicateTool {
             .into_iter()
             .map(|(_, n)| n)
             .collect();
-        let number =
-            crate::tool_reservations::allocate(world, &name, kind, &taken).map_err(|why| {
-                CommandError::Invalid(format!("cannot duplicate tool '{source}': {why}"))
-            })?;
-        Ok(DuplicateTool {
-            source: source.to_string(),
-            name,
-            number,
-            records: records.renumbered(number),
-        })
+        let number = crate::tool_reservations::allocate(world, &name, kind, &taken)
+            .map_err(|why| CommandError::Invalid(format!("cannot duplicate tool '{source}': {why}")))?;
+        Ok(DuplicateTool { source: source.to_string(), name, number, records: records.renumbered(number) })
     }
 
     /// The tool this copies.
@@ -79,23 +72,13 @@ fn free_name(world: &World, source: &str) -> Result<String, CommandError> {
     (2..NAME_TRIES)
         .map(|n| format!("{stem} ({n})"))
         .find(|c| model::name_is_free(world, c) && super::reserved(world, c).is_none())
-        .ok_or_else(|| {
-            CommandError::Invalid(format!(
-                "cannot duplicate tool '{source}': no free name for the copy"
-            ))
-        })
+        .ok_or_else(|| CommandError::Invalid(format!("cannot duplicate tool '{source}': no free name for the copy")))
 }
 
 fn strip_counter(name: &str) -> &str {
-    let Some(body) = name.strip_suffix(')') else {
-        return name;
-    };
+    let Some(body) = name.strip_suffix(')') else { return name };
     match body.rsplit_once(" (") {
-        Some((stem, n))
-            if !stem.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            stem
-        }
+        Some((stem, n)) if !stem.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => stem,
         _ => name,
     }
 }

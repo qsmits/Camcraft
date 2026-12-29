@@ -15,39 +15,20 @@ use super::super::{AdaptiveSpec, first_crossing};
 use super::{ThinOutcome, ThinWallPolicy, audit_passes, detect_thin_features, plan_thin_aware};
 
 pub(super) fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let Ok(l) = Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ]) else {
+    let Ok(l) = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]) else {
         panic!("rect loop")
     };
-    let Ok(r) = Region::new(vec![l]) else {
-        panic!("rect region")
-    };
+    let Ok(r) = Region::new(vec![l]) else { panic!("rect region") };
     r
 }
 
 pub(super) fn rotated_rect(cx: f64, cy: f64, w: f64, h: f64, deg: f64) -> Region {
     let a = deg.to_radians();
     let (ca, sa) = (a.cos(), a.sin());
-    let corners = [
-        (-0.5 * w, -0.5 * h),
-        (0.5 * w, -0.5 * h),
-        (0.5 * w, 0.5 * h),
-        (-0.5 * w, 0.5 * h),
-    ];
-    let pts = corners
-        .iter()
-        .map(|&(x, y)| Point2::new(cx + x * ca - y * sa, cy + x * sa + y * ca))
-        .collect();
-    let Ok(l) = Loop::new(pts) else {
-        panic!("rotated_rect loop")
-    };
-    let Ok(r) = Region::new(vec![l]) else {
-        panic!("rotated_rect region")
-    };
+    let corners = [(-0.5 * w, -0.5 * h), (0.5 * w, -0.5 * h), (0.5 * w, 0.5 * h), (-0.5 * w, 0.5 * h)];
+    let pts = corners.iter().map(|&(x, y)| Point2::new(cx + x * ca - y * sa, cy + x * sa + y * ca)).collect();
+    let Ok(l) = Loop::new(pts) else { panic!("rotated_rect loop") };
+    let Ok(r) = Region::new(vec![l]) else { panic!("rotated_rect region") };
     r
 }
 
@@ -58,27 +39,15 @@ pub(super) fn disc(cx: f64, cy: f64, radius: f64, n: usize) -> Region {
             Point2::new(cx + radius * a.cos(), cy + radius * a.sin())
         })
         .collect();
-    let Ok(l) = Loop::new(pts) else {
-        panic!("disc loop")
-    };
-    let Ok(r) = Region::new(vec![l]) else {
-        panic!("disc region")
-    };
+    let Ok(l) = Loop::new(pts) else { panic!("disc loop") };
+    let Ok(r) = Region::new(vec![l]) else { panic!("disc region") };
     r
 }
 
 /// Verify that no cutter sweep point along any pass intrudes into `protected`
 /// beyond `tol_mm` (shape-mask gouge check).
-pub(super) fn assert_zero_part_gouge(
-    name: &str,
-    protected: &Region,
-    passes: &[Vec<Point2>],
-    r: f64,
-    tol_mm: f64,
-) {
-    let forbidden = protected
-        .offset((r - tol_mm).max(0.0))
-        .unwrap_or_else(|e| panic!("{name}: forbidden offset: {e}"));
+pub(super) fn assert_zero_part_gouge(name: &str, protected: &Region, passes: &[Vec<Point2>], r: f64, tol_mm: f64) {
+    let forbidden = protected.offset((r - tol_mm).max(0.0)).unwrap_or_else(|e| panic!("{name}: forbidden offset: {e}"));
     for (pi, pass) in passes.iter().enumerate() {
         let dense = densify(pass, (0.15 * r).clamp(0.15, 0.5), false);
         for &p in &dense {
@@ -107,9 +76,7 @@ pub(super) struct SynthFixture {
 impl SynthFixture {
     pub(super) fn protected(&self) -> Region {
         if self.stock_to_leave > 0.0 {
-            self.part
-                .offset(self.stock_to_leave)
-                .unwrap_or_else(|e| panic!("protected offset: {e}"))
+            self.part.offset(self.stock_to_leave).unwrap_or_else(|e| panic!("protected offset: {e}"))
         } else {
             self.part.clone()
         }
@@ -119,36 +86,26 @@ impl SynthFixture {
         let r = 0.5 * self.tool_diameter;
         let prot = self.protected();
         let band = crate::machining3d::stock_band(r, true);
-        let foot = self
-            .stock
-            .offset(band)
-            .unwrap_or_else(|e| panic!("foot offset: {e}"));
-        foot.difference(&prot)
-            .unwrap_or_else(|e| panic!("target diff: {e}"))
+        let foot = self.stock.offset(band).unwrap_or_else(|e| panic!("foot offset: {e}"));
+        foot.difference(&prot).unwrap_or_else(|e| panic!("target diff: {e}"))
     }
 
     pub(super) fn center(&self) -> Region {
         let r = 0.5 * self.tool_diameter;
-        self.target_region()
-            .offset(-r)
-            .unwrap_or_else(|e| panic!("center erode: {e}"))
+        self.target_region().offset(-r).unwrap_or_else(|e| panic!("center erode: {e}"))
     }
 
     pub(super) fn audit_raster(&self) -> Raster {
         let r = 0.5 * self.tool_diameter;
         let center = self.center();
         let reach = center.offset(r).unwrap_or_else(|e| panic!("reach: {e}"));
-        let prot_guard = self
-            .protected()
-            .offset(0.01)
-            .unwrap_or_else(|e| panic!("prot guard: {e}"));
+        let prot_guard = self.protected().offset(0.01).unwrap_or_else(|e| panic!("prot guard: {e}"));
         let mat = reach
             .intersect(&self.stock)
             .unwrap_or_else(|e| panic!("mat: {e}"))
             .difference(&prot_guard)
             .unwrap_or_else(|e| panic!("mat diff: {e}"));
-        let mut ras =
-            Raster::from_region(&mat, 0.2, 2.0 * r).unwrap_or_else(|e| panic!("audit ras: {e}"));
+        let mut ras = Raster::from_region(&mat, 0.2, 2.0 * r).unwrap_or_else(|e| panic!("audit ras: {e}"));
         let air = self
             .stock
             .offset(3.0 * r)
@@ -210,9 +167,7 @@ pub(super) fn all_11_fixtures() -> Vec<SynthFixture> {
         load: load_d6,
         policy: ThinWallPolicy::default(),
     });
-    let tall_web = rect(17.25, 2.0, 18.75, 28.0)
-        .union(&disc(18.0, 15.0, 5.0, 64))
-        .expect("tall_web");
+    let tall_web = rect(17.25, 2.0, 18.75, 28.0).union(&disc(18.0, 15.0, 5.0, 64)).expect("tall_web");
     out.push(SynthFixture {
         name: "tall-web",
         part: tall_web,
@@ -238,9 +193,7 @@ pub(super) fn all_11_fixtures() -> Vec<SynthFixture> {
         load: load_d6,
         policy: ThinWallPolicy::default(),
     });
-    let slot_part = rect(0.0, 0.0, 40.0, 3.0)
-        .union(&rect(0.0, 29.0, 40.0, 32.0))
-        .expect("slot");
+    let slot_part = rect(0.0, 0.0, 40.0, 3.0).union(&rect(0.0, 29.0, 40.0, 32.0)).expect("slot");
     out.push(SynthFixture {
         name: "wide-slot",
         part: slot_part,
@@ -251,12 +204,8 @@ pub(super) fn all_11_fixtures() -> Vec<SynthFixture> {
         load: load_d6,
         policy: ThinWallPolicy::default(),
     });
-    let ring = disc(18.0, 18.0, 16.0, 96)
-        .difference(&disc(18.0, 18.0, 12.0, 96))
-        .expect("ring");
-    let c_part = ring
-        .difference(&rect(0.0, 12.0, 20.0, 24.0))
-        .expect("c_part");
+    let ring = disc(18.0, 18.0, 16.0, 96).difference(&disc(18.0, 18.0, 12.0, 96)).expect("ring");
+    let c_part = ring.difference(&rect(0.0, 12.0, 20.0, 24.0)).expect("c_part");
     out.push(SynthFixture {
         name: "c-pocket",
         part: c_part,
@@ -322,32 +271,17 @@ fn thin_plan_11_shapes_probe() {
         ("order-rib-5x8x25", 0.65),
     ];
     let fixtures = all_11_fixtures();
-    eprintln!(
-        "| Shape | Status | Plan_s | Passes | Rest% | Worst% | Cut_mm | Air_mm | Air/Cut | Hops | Cross | Peel(Sl/Sg/U) | MaxWrap | MaxImbal | Feats/Bal/HM |"
-    );
+    eprintln!("| Shape | Status | Plan_s | Passes | Rest% | Worst% | Cut_mm | Air_mm | Air/Cut | Hops | Cross | Peel(Sl/Sg/U) | MaxWrap | MaxImbal | Feats/Bal/HM |");
     eprintln!("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     for fx in &fixtures {
         let center = fx.center();
         let ras0 = fx.audit_raster();
-        let feats = detect_thin_features(&fx.part, fx.height_mm, fx.tool_diameter, 0.2, &fx.policy)
-            .expect("detect");
+        let feats = detect_thin_features(&fx.part, fx.height_mm, fx.tool_diameter, 0.2, &fx.policy).expect("detect");
         let r = 0.5 * fx.tool_diameter;
         let at = Point2::new(0.0, 0.0);
-        let spec = AdaptiveSpec {
-            r,
-            load: fx.load,
-            tol: PLAN_TOL,
-            climb: true,
-            seed: at,
-            start: at,
-            bore: 0.0,
-            helix_r: 0.0,
-            smooth: 0.5 * r,
-        };
+        let spec = AdaptiveSpec { r, load: fx.load, tol: PLAN_TOL, climb: true, seed: at, start: at, bore: 0.0, helix_r: 0.0, smooth: 0.5 * r };
         let t0 = std::time::Instant::now();
-        let tp = match plan_thin_aware(&center, &fx.stock, &spec, fx.height_mm, fx.policy)
-            .expect("plan")
-        {
+        let tp = match plan_thin_aware(&center, &fx.stock, &spec, fx.height_mm, fx.policy).expect("plan") {
             ThinOutcome::Planned(tp) => tp,
             other => panic!("{}: expected Planned, got {other:?}", fx.name),
         };
@@ -359,10 +293,7 @@ fn thin_plan_11_shapes_probe() {
         let budget = over_budget(&tp.plan.travel, 1);
         let audit = audit_passes(&ras0, &tp.plan.passes, r, fx.height_mm, fx.policy, &feats);
         let air_ratio = (tp.plan.travel.air + tp.plan.travel.lift) / tp.plan.travel.cut.max(1e-6);
-        let max_air = plain_air_cap
-            .iter()
-            .find(|&&(n, _)| n == fx.name)
-            .map_or(1.0, |&(_, v)| v);
+        let max_air = plain_air_cap.iter().find(|&&(n, _)| n == fx.name).map_or(1.0, |&(_, v)| v);
         assert_zero_part_gouge(fx.name, &fx.protected(), &tp.plan.passes, r, 0.02);
         let ok = tp.plan.refused.is_none()
             && cross.is_none()
@@ -394,10 +325,6 @@ fn thin_plan_11_shapes_probe() {
             tp.balanced_rounds,
             tp.half_moons,
         );
-        assert!(
-            ok,
-            "{}: failed pinning criteria (air={air_ratio:.2} vs cap {max_air:.2}, peels={audit:?}, rest={rest_pct:.2}%, hops={}, budget={budget:?})",
-            fx.name, tp.plan.travel.hops
-        );
+        assert!(ok, "{}: failed pinning criteria (air={air_ratio:.2} vs cap {max_air:.2}, peels={audit:?}, rest={rest_pct:.2}%, hops={}, budget={budget:?})", fx.name, tp.plan.travel.hops);
     }
 }

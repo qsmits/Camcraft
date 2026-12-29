@@ -17,13 +17,6 @@ impl Region {
         if !(min_area.is_finite() && min_area > 0.0) {
             return self.clone();
         }
-        Region {
-            loops: self
-                .loops
-                .iter()
-                .filter(|l| l.area().abs() >= min_area)
-                .cloned()
-                .collect(),
-        }
+        Region { loops: self.loops.iter().filter(|l| l.area().abs() >= min_area).cloned().collect() }
     }
 }

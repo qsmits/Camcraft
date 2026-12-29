@@ -30,17 +30,9 @@ impl Lead {
         let word = if tolerance { "tolerance" } else { "limit" };
         let what = if tolerance { "a gap" } else { "a vertex gap" };
         if self.refused == "1" {
-            format!(
-                "{count}: {what} of {} mm is over the {} mm {word}.",
-                mm(gap),
-                mm(bound)
-            )
+            format!("{count}: {what} of {} mm is over the {} mm {word}.", mm(gap), mm(bound))
         } else {
-            format!(
-                "{count}; the first has {what} of {} mm, over the {} mm {word}.",
-                mm(gap),
-                mm(bound)
-            )
+            format!("{count}; the first has {what} of {} mm, over the {} mm {word}.", mm(gap), mm(bound))
         }
     }
 }
@@ -61,11 +53,7 @@ pub(crate) fn lead(reason: &str) -> Option<Lead> {
     let rest = &reason[at + COUNT.len()..];
     // The refusal of the first item: after "first #<id> at <stage>: ".
     let item = rest.find(": ").map_or(rest, |i| &rest[i + 2..]);
-    Some(Lead {
-        refused: refused.to_owned(),
-        total: total.to_owned(),
-        gap: readings(item)?,
-    })
+    Some(Lead { refused: refused.to_owned(), total: total.to_owned(), gap: readings(item)? })
 }
 
 fn readings(item: &str) -> Option<(f64, f64, bool)> {
@@ -73,24 +61,14 @@ fn readings(item: &str) -> Option<(f64, f64, bool)> {
     if let Some(i) = item.rfind(FAILED) {
         return kernel_pair(&item[i + FAILED.len()..]).map(|(g, t)| (g, t, true));
     }
-    let pair = between(
-        item,
-        "The source endpoint gap is ",
-        " mm, above the ",
-        " mm limit",
-    )
-    .or_else(|| between(item, "a vertex sits ", " mm off its edges (limit ", " mm;"))?;
+    let pair = between(item, "The source endpoint gap is ", " mm, above the ", " mm limit")
+        .or_else(|| between(item, "a vertex sits ", " mm off its edges (limit ", " mm;"))?;
     Some((pair.0, pair.1, false))
 }
 
 /// The kernel checks whose offset is a gap in mm. Its other checks print
 /// the same pair for a different fault (a tolerance reach, a curve cusp).
-const GAP_CHECKS: [&str; 4] = [
-    " Edge/Edge Gap: ",
-    " Edge/Vertex Gap: ",
-    " Bad Gap: ",
-    " Bad Vertex Gap: ",
-];
+const GAP_CHECKS: [&str; 4] = [" Edge/Edge Gap: ", " Edge/Vertex Gap: ", " Bad Gap: ", " Bad Vertex Gap: "];
 
 /// The one distinct "(offset=<g>, tolerance=<t>)" pair of `line`, when each
 /// pair is the reading of a gap check.
@@ -120,10 +98,7 @@ fn between(s: &str, a: &str, b: &str, c: &str) -> Option<(f64, f64)> {
 }
 
 fn positive(text: &str) -> Option<f64> {
-    text.trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite() && *v > 0.0)
+    text.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
 }
 
 /// A length for the lead: up to six decimals, trailing zeros dropped;
@@ -131,11 +106,7 @@ fn positive(text: &str) -> Option<f64> {
 fn mm(x: f64) -> String {
     let s = format!("{x:.6}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s == "0" {
-        format!("{x:e}")
-    } else {
-        s.to_owned()
-    }
+    if s == "0" { format!("{x:e}") } else { s.to_owned() }
 }
 
 #[cfg(test)]
@@ -213,9 +184,7 @@ mod tests {
                       source validation failed: X::Test #0 Edge/Edge Gap: g (offset=0.004, tolerance=0.003)";
         assert_eq!(
             sentence(reason).as_deref(),
-            Some(
-                "2 of 3 solids refused; the first has a gap of 0.004 mm, over the 0.003 mm tolerance."
-            )
+            Some("2 of 3 solids refused; the first has a gap of 0.004 mm, over the 0.003 mm tolerance.")
         );
     }
 
@@ -227,9 +196,7 @@ mod tests {
 
     #[test]
     fn a_non_numeric_value_gives_no_lead() {
-        let reason = format!(
-            "{HEAD}source validation failed: X::Test #0 Edge/Edge Gap: g (offset=nan, tolerance=0.003)"
-        );
+        let reason = format!("{HEAD}source validation failed: X::Test #0 Edge/Edge Gap: g (offset=nan, tolerance=0.003)");
         assert_eq!(sentence(&reason), None);
     }
 
@@ -255,11 +222,7 @@ mod tests {
             "SmTrimmingTools::Test #1 UVEdge/UVEdge Gap: too large U Dir gap between loop Edge endPoints that are \
              not on a singularity (offset=0.004, tolerance=0.003) [owner SmLoop]",
         ] {
-            assert_eq!(
-                sentence(&format!("{HEAD}source validation failed: {line}")),
-                None,
-                "{line}"
-            );
+            assert_eq!(sentence(&format!("{HEAD}source validation failed: {line}")), None, "{line}");
         }
     }
 }

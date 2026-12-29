@@ -30,50 +30,20 @@ enum Reading {
 
 /// The weaker of what the kind of the operation and the tool permit.
 fn reading(world: &World, a: &Ahead) -> Reading {
-    let op = crate::model::find_by_name(world, &a.name)
-        .and_then(|e| crate::model::operation_of(world, &e));
-    let tool = op
-        .as_ref()
-        .and_then(|op| crate::model::find_by_name(world, &op.tool))
-        .and_then(|t| crate::model::tool_of(world, &t));
-    op.zip(tool).map_or(Reading::None, |(op, tool)| {
-        of_kind(&op.params).min(of_tool(&tool))
-    })
+    let op = crate::model::find_by_name(world, &a.name).and_then(|e| crate::model::operation_of(world, &e));
+    let tool = op.as_ref().and_then(|op| crate::model::find_by_name(world, &op.tool)).and_then(|t| crate::model::tool_of(world, &t));
+    op.zip(tool).map_or(Reading::None, |(op, tool)| of_kind(&op.params).min(of_tool(&tool)))
 }
 
 fn of_kind(params: &OpParams) -> Reading {
     use OpParams as P;
     match params {
-        P::Face { .. }
-        | P::Contour { .. }
-        | P::Pocket { .. }
-        | P::Slot { .. }
-        | P::TrochoidalSlot { .. }
-        | P::Trace { .. } => Reading::Columns,
-        P::Adaptive2D { .. }
-        | P::Offset2D { .. }
-        | P::Engrave { .. }
-        | P::VCarve { .. }
-        | P::Chamfer2D { .. }
-        | P::Circular { .. } => Reading::Columns,
-        P::Drill { .. }
-        | P::Bore { .. }
-        | P::Pocket3D { .. }
-        | P::Finish3D { .. }
-        | P::Deburr { .. } => Reading::Columns,
-        P::Thread { .. }
-        | P::SlotUndercut(_)
-        | P::Contour5D { .. }
-        | P::Parallel5D { .. }
-        | P::Swarf { .. } => Reading::Reach,
-        P::AdvancedSwarf { .. }
-        | P::MultiAxisRough { .. }
-        | P::Flow5D { .. }
-        | P::MultiAxisContour { .. } => Reading::Reach,
-        P::MultiAxisDeburr {
-            axis_mode: DeburrAxisMode::Axis5,
-            ..
-        } => Reading::Reach,
+        P::Face { .. } | P::Contour { .. } | P::Pocket { .. } | P::Slot { .. } | P::TrochoidalSlot { .. } | P::Trace { .. } => Reading::Columns,
+        P::Adaptive2D { .. } | P::Offset2D { .. } | P::Engrave { .. } | P::VCarve { .. } | P::Chamfer2D { .. } | P::Circular { .. } => Reading::Columns,
+        P::Drill { .. } | P::Bore { .. } | P::Pocket3D { .. } | P::Finish3D { .. } | P::Deburr { .. } => Reading::Columns,
+        P::Thread { .. } | P::SlotUndercut(_) | P::Contour5D { .. } | P::Parallel5D { .. } | P::Swarf { .. } => Reading::Reach,
+        P::AdvancedSwarf { .. } | P::MultiAxisRough { .. } | P::Flow5D { .. } | P::MultiAxisContour { .. } => Reading::Reach,
+        P::MultiAxisDeburr { axis_mode: DeburrAxisMode::Axis5, .. } => Reading::Reach,
         _ => Reading::None,
     }
 }
@@ -83,17 +53,8 @@ fn of_tool(tool: &Tool) -> Reading {
     match tool.kind {
         // The columns take a taper whose tip they cannot read as one with a point, which is thinner.
         K::Taper if camcraft_tools::taper::is_unread_tip(tool) => Reading::Reach,
-        K::EndMill | K::BallNose | K::BullNose | K::Taper | K::Drill | K::SpotDrill => {
-            Reading::Columns
-        }
-        K::TSlot
-        | K::Keyseat
-        | K::Dovetail
-        | K::Lollipop
-        | K::CenterDrill
-        | K::FormMill
-        | K::Counterbore
-        | K::Reamer => Reading::Reach,
+        K::EndMill | K::BallNose | K::BullNose | K::Taper | K::Drill | K::SpotDrill => Reading::Columns,
+        K::TSlot | K::Keyseat | K::Dovetail | K::Lollipop | K::CenterDrill | K::FormMill | K::Counterbore | K::Reamer => Reading::Reach,
         K::Tap | K::ThreadMill | K::ThreadMillSingle | K::Bore => Reading::Reach,
         _ => Reading::None,
     }

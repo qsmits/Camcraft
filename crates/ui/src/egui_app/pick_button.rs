@@ -12,11 +12,7 @@ use crate::pick_home;
 /// Fill of a pick button: the selection fill armed, a faint tint idle.
 pub(super) fn pick_fill(v: &Visuals, armed: bool) -> Color32 {
     let base = v.selection.bg_fill;
-    if armed {
-        base
-    } else {
-        base.gamma_multiply(0.3)
-    }
+    if armed { base } else { base.gamma_multiply(0.3) }
 }
 
 /// A Pick button: `armed` shows the active state. The caller handles the click.
@@ -27,12 +23,7 @@ pub(super) fn pick_button(ui: &mut Ui, armed: bool, text: impl Into<egui::Widget
 
 /// The Pick button of `pick`: armed, it says that its page draws it
 /// (`pick_home::drawn`), and so keeps its pick alive.
-pub(super) fn collect_button(
-    ui: &mut Ui,
-    pick: Collector,
-    armed: bool,
-    text: impl Into<egui::WidgetText>,
-) -> Response {
+pub(super) fn collect_button(ui: &mut Ui, pick: Collector, armed: bool, text: impl Into<egui::WidgetText>) -> Response {
     if armed {
         pick_home::drawn(ui, pick);
     }
@@ -40,12 +31,7 @@ pub(super) fn collect_button(
 }
 
 /// The same for a caller that sizes it (`add_sized`).
-pub(super) fn collect_widget<'a>(
-    ui: &Ui,
-    pick: Collector,
-    armed: bool,
-    text: impl Into<egui::WidgetText>,
-) -> Button<'a> {
+pub(super) fn collect_widget<'a>(ui: &Ui, pick: Collector, armed: bool, text: impl Into<egui::WidgetText>) -> Button<'a> {
     if armed {
         pick_home::drawn(ui, pick);
     }
@@ -59,17 +45,9 @@ pub(super) fn collect_line(ui: &mut Ui, pick: Collector, words: &str) {
 }
 
 /// The styled button itself, for a caller that sizes it (`add_sized`).
-pub(super) fn pick_widget<'a>(
-    ui: &Ui,
-    armed: bool,
-    text: impl Into<egui::WidgetText>,
-) -> Button<'a> {
+pub(super) fn pick_widget<'a>(ui: &Ui, armed: bool, text: impl Into<egui::WidgetText>) -> Button<'a> {
     let v = ui.visuals();
-    let stroke = if armed {
-        Stroke::new(1.5, v.selection.stroke.color)
-    } else {
-        Stroke::new(1.0, v.selection.bg_fill)
-    };
+    let stroke = if armed { Stroke::new(1.5, v.selection.stroke.color) } else { Stroke::new(1.0, v.selection.bg_fill) };
     let fill = pick_fill(v, armed);
     Button::selectable(armed, text).fill(fill).stroke(stroke)
 }

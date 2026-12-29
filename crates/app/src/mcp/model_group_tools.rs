@@ -102,8 +102,7 @@ pub(super) fn groups_view(env: &Env) -> Vec<Value> {
 fn create_model_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value, String> {
     let members = member_names(env, args)?;
     let label = opt_str(args, "label")?;
-    let command =
-        CreateModelGroup::new(env.session.world(), label, &members).map_err(|e| e.to_string())?;
+    let command = CreateModelGroup::new(env.session.world(), label, &members).map_err(|e| e.to_string())?;
     let key = command.name().to_owned();
     env.session.execute(command);
     group_view(env, &key)
@@ -123,8 +122,8 @@ fn set_model_group_members(env: &mut Env, args: &Map<String, Value>) -> Result<V
         return Err("\"members\" is required: an array of model names".into());
     }
     let members = member_names(env, args)?;
-    let command = SetModelGroupMembers::new(env.session.world(), &key, &members)
-        .map_err(|e| e.to_string())?;
+    let command =
+        SetModelGroupMembers::new(env.session.world(), &key, &members).map_err(|e| e.to_string())?;
     env.session.execute(command);
     group_view(env, &key)
 }
@@ -149,8 +148,8 @@ fn move_model_to_group(env: &mut Env, args: &Map<String, Value>) -> Result<Value
         ));
     }
     members.push(model_name.to_owned());
-    let command = SetModelGroupMembers::new(env.session.world(), &key, &members)
-        .map_err(|e| e.to_string())?;
+    let command =
+        SetModelGroupMembers::new(env.session.world(), &key, &members).map_err(|e| e.to_string())?;
     env.session.execute(command);
     group_view(env, &key)
 }
@@ -165,8 +164,8 @@ fn remove_model_from_group(env: &mut Env, args: &Map<String, Value>) -> Result<V
         .into_iter()
         .filter(|member| member != model_name)
         .collect();
-    let command = SetModelGroupMembers::new(env.session.world(), &key, &members)
-        .map_err(|e| e.to_string())?;
+    let command =
+        SetModelGroupMembers::new(env.session.world(), &key, &members).map_err(|e| e.to_string())?;
     env.session.execute(command);
     group_view(env, &key)
 }

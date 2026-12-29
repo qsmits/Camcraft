@@ -54,9 +54,7 @@ impl HoleKind {
     /// The kind's display label ("Drill").
     #[must_use]
     pub fn label(self) -> &'static str {
-        KindInfo::ALL
-            .get(self.ordinal())
-            .map_or("Operation", |k| k.label)
+        KindInfo::ALL.get(self.ordinal()).map_or("Operation", |k| k.label)
     }
 
     /// The hole kind of a [`KindInfo::ALL`] row, `None` for every other kind.
@@ -121,9 +119,7 @@ pub fn default_top(world: &World) -> Result<f64, TopError> {
     let setup = crate::setup::active(world);
     match crate::stock_corner::read(world, setup.as_deref()) {
         crate::stock_corner::Read::Box(b) if b.max.z.is_finite() => Ok(b.max.z),
-        crate::stock_corner::Read::Box(_) => {
-            Err(TopError::Other("the stock top is not a finite Z".into()))
-        }
+        crate::stock_corner::Read::Box(_) => Err(TopError::Other("the stock top is not a finite Z".into())),
         crate::stock_corner::Read::NoStock => Err(TopError::NoStock),
         crate::stock_corner::Read::Unknown(why) => Err(TopError::Other(why)),
     }
@@ -143,8 +139,7 @@ pub fn apply_fields(base: &OpParams, full: Map<String, Value>) -> Result<OpParam
         return Err("the operation's parameters could not be read".into());
     };
     fields.extend(full);
-    project::params_from_json(&json!({ key: fields }))
-        .map_err(|e| format!("the hole list could not be stored: {e}"))
+    project::params_from_json(&json!({ key: fields })).map_err(|e| format!("the hole list could not be stored: {e}"))
 }
 
 fn holes(pts: &[Point2], radius: f64, top: f64, depth: f64, through: bool) -> Value {
@@ -178,15 +173,7 @@ fn stock_heights(params: &OpParams) -> Map<String, Value> {
 /// The operation's create command: the kind's seed, the tool's one seed
 /// chain (#6882, as `add_operation` does), the heights on the stock,
 /// then the patch and the holes.
-fn build(
-    world: &World,
-    kind: usize,
-    tool: &str,
-    name: &str,
-    patch: Map<String, Value>,
-    holes: Value,
-    apply: ApplyFields<'_>,
-) -> Result<CreateOperation, String> {
+fn build(world: &World, kind: usize, tool: &str, name: &str, patch: Map<String, Value>, holes: Value, apply: ApplyFields<'_>) -> Result<CreateOperation, String> {
     let mut params = operation::seed_params(kind);
     if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
         operation::seed_for_tool(world, &mut params, &t);
@@ -196,16 +183,11 @@ fn build(
     full.extend(patch);
     full.insert("holes".into(), holes);
     let params = apply(&params, full)?;
-    CreateOperation::with_named_entry(world, name, tool, SrcRef::Stock, params, named_entry)
-        .map_err(|e| e.to_string())
+    CreateOperation::with_named_entry(world, name, tool, SrcRef::Stock, params, named_entry).map_err(|e| e.to_string())
 }
 
 fn positive(v: f64, what: &str) -> Result<f64, String> {
-    if v.is_finite() && v > 0.0 {
-        Ok(v)
-    } else {
-        Err(format!("the {what} must be more than 0 mm (it is {v})"))
-    }
+    if v.is_finite() && v > 0.0 { Ok(v) } else { Err(format!("the {what} must be more than 0 mm (it is {v})")) }
 }
 
 /// Add the pattern's operation, and its spot drill first, as one undo
@@ -214,24 +196,8 @@ fn positive(v: f64, what: &str) -> Result<f64, String> {
 ///
 /// # Errors
 /// A sentence naming what was refused.
-pub fn add(
-    world: &World,
-    history: &mut History,
-    spec: HolePatternSpec,
-    apply: ApplyFields<'_>,
-) -> Result<Made, String> {
-    let HolePatternSpec {
-        kind,
-        tool,
-        name,
-        points,
-        diameter,
-        depth,
-        top,
-        through,
-        patch,
-        spot,
-    } = spec;
+pub fn add(world: &World, history: &mut History, spec: HolePatternSpec, apply: ApplyFields<'_>) -> Result<Made, String> {
+    let HolePatternSpec { kind, tool, name, points, diameter, depth, top, through, patch, spot } = spec;
     let radius = positive(diameter, "hole diameter")? / 2.0;
     positive(depth, "hole depth")?;
     if !top.is_finite() {
@@ -242,40 +208,19 @@ pub fn add(
         Some(s) => {
             positive(s.depth, "spot depth")?;
             if s.name == name {
-                return Err(format!(
-                    "the spot drill and the operation cannot both be named '{name}'"
-                ));
+                return Err(format!("the spot drill and the operation cannot both be named '{name}'"));
             }
             // #7189: the stated spot depth is the op's bottom_z, so the
             // spot law (2 mm under the mouth) never replaces it.
             let bottom = json!({ "reference": "fixed", "offset": top - s.depth });
-            let spot_patch = Map::from_iter([
-                ("cycle".to_owned(), json!("spot")),
-                ("bottom_z".to_owned(), bottom),
-            ]);
-            let cmd = build(
-                world,
-                OpType::Drill.ordinal(),
-                &s.tool,
-                &s.name,
-                spot_patch,
-                holes(&points, radius, top, s.depth, false),
-                apply,
-            )?;
+            let spot_patch = Map::from_iter([("cycle".to_owned(), json!("spot")), ("bottom_z".to_owned(), bottom)]);
+            let cmd = build(world, OpType::Drill.ordinal(), &s.tool, &s.name, spot_patch, holes(&points, radius, top, s.depth, false), apply)?;
             Some((s.name, cmd))
         }
     };
     let kind = kind.ordinal();
     let main_holes = holes(&points, radius, top, depth, through);
-    let main = build(
-        world,
-        kind,
-        &tool,
-        &name,
-        patch.clone(),
-        main_holes.clone(),
-        apply,
-    )?;
+    let main = build(world, kind, &tool, &name, patch.clone(), main_holes.clone(), apply)?;
 
     history.begin_group(format!("Hole pattern: {name}"));
     let mut made = Vec::new();
@@ -303,19 +248,12 @@ pub fn add(
     let setup = crate::setup::active(world);
     // Unknown material is not a footprint: do not judge the holes against the raw block.
     let off_stock = match crate::stock_corner::read(world, setup.as_deref()) {
-        crate::stock_corner::Read::Box(b) => points
-            .iter()
-            .copied()
-            .filter(|p| p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y)
-            .collect(),
+        crate::stock_corner::Read::Box(b) => {
+            points.iter().copied().filter(|p| p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y).collect()
+        }
         crate::stock_corner::Read::NoStock | crate::stock_corner::Read::Unknown(_) => Vec::new(),
     };
-    Ok(Made {
-        operations: made,
-        holes: points.len(),
-        top,
-        off_stock,
-    })
+    Ok(Made { operations: made, holes: points.len(), top, off_stock })
 }
 
 /// The advice said when an operation is made: a clearance plane inside
@@ -323,19 +261,8 @@ pub fn add(
 #[must_use]
 pub fn advice(world: &World, name: &str) -> Vec<String> {
     let op = model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e));
-    let clearance = op.and_then(|o| {
-        operation::clearance_in_stock_advice(
-            world,
-            o.setup.as_deref(),
-            &o.src,
-            &o.params,
-            Some(name),
-        )
-    });
-    clearance
-        .into_iter()
-        .chain(operation::pocket_fit_advice(world, name))
-        .collect()
+    let clearance = op.and_then(|o| operation::clearance_in_stock_advice(world, o.setup.as_deref(), &o.src, &o.params, Some(name)));
+    clearance.into_iter().chain(operation::pocket_fit_advice(world, name)).collect()
 }
 
 /// The circle centres of profile `name` where it lies on the stock, and
@@ -345,10 +272,8 @@ pub fn advice(world: &World, name: &str) -> Vec<String> {
 /// No such profile, a profile with no circles, or circles of more than
 /// one diameter (both named in `unit`).
 pub fn sketch_circles(world: &World, name: &str, unit: Unit) -> Result<(Vec<Point2>, f64), String> {
-    let (entity, sketch) =
-        crate::sketch::find(world, name).ok_or_else(|| format!("no profile named '{name}'"))?;
-    let pose = crate::sketch::world_pose(world, &entity)
-        .ok_or_else(|| format!("profile '{name}' lies on no stock"))?;
+    let (entity, sketch) = crate::sketch::find(world, name).ok_or_else(|| format!("no profile named '{name}'"))?;
+    let pose = crate::sketch::world_pose(world, &entity).ok_or_else(|| format!("profile '{name}' lies on no stock"))?;
     let mut centres = Vec::new();
     let mut diameter: Option<f64> = None;
     for item in sketch.data.primitives() {
@@ -359,25 +284,18 @@ pub fn sketch_circles(world: &World, name: &str, unit: Unit) -> Result<(Vec<Poin
         match diameter {
             Some(first) if (first - d).abs() >= SAME_DIAMETER_MM => {
                 let shown = |v: f64| format!("{} {}", units::len(v, unit, 3), unit.suffix());
-                return Err(format!(
-                    "profile '{name}' has circles of two diameters ({} and {}) - one pattern makes one hole size",
-                    shown(first),
-                    shown(d)
-                ));
+                return Err(format!("profile '{name}' has circles of two diameters ({} and {}) - one pattern makes one hole size", shown(first), shown(d)));
             }
             Some(_) => {}
             None => diameter = Some(d),
         }
         let w = transform_point(Point3::new(center.x, center.y, 0.0), pose.pos, pose.rot);
         if !(w.x.is_finite() && w.y.is_finite()) {
-            return Err(format!(
-                "profile '{name}' places a circle at a non-finite point"
-            ));
+            return Err(format!("profile '{name}' places a circle at a non-finite point"));
         }
         centres.push(Point2::new(w.x, w.y));
     }
-    let diameter = diameter
-        .ok_or_else(|| format!("profile '{name}' has no circles to take hole centres from"))?;
+    let diameter = diameter.ok_or_else(|| format!("profile '{name}' has no circles to take hole centres from"))?;
     Ok((centres, diameter))
 }
 
@@ -387,14 +305,8 @@ mod tests {
 
     #[test]
     fn each_hole_kind_is_its_row_in_the_kind_table() {
-        for (kind, label) in [
-            (HoleKind::Drill, "drill"),
-            (HoleKind::Bore, "bore"),
-            (HoleKind::Thread, "thread"),
-        ] {
-            let row = KindInfo::ALL
-                .get(kind.ordinal())
-                .map(|k| (k.ty, k.label.to_ascii_lowercase()));
+        for (kind, label) in [(HoleKind::Drill, "drill"), (HoleKind::Bore, "bore"), (HoleKind::Thread, "thread")] {
+            let row = KindInfo::ALL.get(kind.ordinal()).map(|k| (k.ty, k.label.to_ascii_lowercase()));
             assert_eq!(row, Some((kind.op_type(), label.to_owned())));
             assert_eq!(HoleKind::of_ordinal(kind.ordinal()), Some(kind));
         }

@@ -8,7 +8,7 @@ use super::*;
 
 use super::plasma_leads_dto::{ContourLeadDto, LeadKeys, LeadStyleDto};
 use super::plasma_rules_dto::{ActionPointDto, CornerRuleDto, EndRuleDto, LeadInRuleDto};
-use super::sheet_rules_dto::{RulesKeys, rules_of};
+use super::sheet_rules_dto::{rules_of, RulesKeys};
 
 use crate::operation::{JetLead, JetSide, LaserOp};
 
@@ -71,13 +71,7 @@ pub struct LaserDto {
 impl LaserDto {
     pub(super) fn from_op(p: &LaserOp) -> Self {
         let leads = LeadKeys::from_plan(&p.leads);
-        let RulesKeys {
-            small_hole_thc_lock,
-            corner_rule,
-            cut_end_rule,
-            lead_in_rule,
-            action_points,
-        } = RulesKeys::of(&p.rules);
+        let RulesKeys { small_hole_thc_lock, corner_rule, cut_end_rule, lead_in_rule, action_points } = RulesKeys::of(&p.rules);
         LaserDto {
             clearance_z: p.clearance_z.into(),
             top_z: p.top_z.into(),

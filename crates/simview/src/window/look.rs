@@ -18,10 +18,7 @@ pub fn install(ctx: &Context) {
         solidcraft_look::fonts::install(ctx);
     }
     // Each theme takes the sizes of its own palette.
-    for (theme, t) in [
-        (Theme::Light, Tokens::light()),
-        (Theme::Dark, Tokens::dark()),
-    ] {
+    for (theme, t) in [(Theme::Light, Tokens::light()), (Theme::Dark, Tokens::dark())] {
         ctx.style_mut_of(theme, |style| {
             for (name, font) in [
                 (TextStyle::Body, FontId::proportional(t.font_body)),
@@ -42,11 +39,7 @@ pub fn install(ctx: &Context) {
 
 /// The palette of the theme that `visuals` draws.
 fn palette(visuals: &Visuals) -> Tokens {
-    if visuals.dark_mode {
-        Tokens::dark()
-    } else {
-        Tokens::light()
-    }
+    if visuals.dark_mode { Tokens::dark() } else { Tokens::light() }
 }
 
 /// The colour of a kind. Each reads at 4.5:1 (WCAG 2.x) on the panels and

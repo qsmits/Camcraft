@@ -18,9 +18,7 @@ impl State {
                 self.doc_version += 1;
                 *self.status = match copies {
                     0 => format!("{who} vouched for the mesh of {name}"),
-                    n => format!(
-                        "{who} vouched for the mesh of {name} and {n} stock copy(ies) of it"
-                    ),
+                    n => format!("{who} vouched for the mesh of {name} and {n} stock copy(ies) of it"),
                 };
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("{name} not vouched for: {err}")),

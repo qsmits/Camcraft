@@ -126,14 +126,8 @@ pub(crate) enum Nav {
 pub(crate) const PILL_NAVS: [Nav; 5] = [Nav::Display, Nav::Frame, Nav::Paths, Nav::Iso, Nav::Wire];
 /// The other toggles live in the Display menu (`display_menu`): rows of
 /// its "Tools" group. World axes and projection are menu rows already.
-pub(crate) const MENU_TOOLS: [Nav; 6] = [
-    Nav::Move,
-    Nav::Rotate,
-    Nav::PickThrough,
-    Nav::Orbit,
-    Nav::Pan,
-    Nav::Zoom,
-];
+pub(crate) const MENU_TOOLS: [Nav; 6] =
+    [Nav::Move, Nav::Rotate, Nav::PickThrough, Nav::Orbit, Nav::Pan, Nav::Zoom];
 
 /// Every button kind, with its act and glyph. `NAV_COUNT` is its length.
 #[cfg(test)]
@@ -231,10 +225,9 @@ pub(crate) fn act(state: &mut State, kind: Nav) {
             } else {
                 Some(wanted)
             };
-            *state.status = state.nav_tool.map_or_else(
-                || NAV_TOOL_CLEAR.to_string(),
-                |t| nav_tool_label(t).to_string(),
-            );
+            *state.status = state
+                .nav_tool
+                .map_or_else(|| NAV_TOOL_CLEAR.to_string(), |t| nav_tool_label(t).to_string());
         }
     }
 }
@@ -275,26 +268,17 @@ pub(crate) fn draw(
     // corner is revD's card radius (#5231).
     let radius = pill_radius();
     ui.painter().rect_filled(bar, radius, ink.bar);
-    ui.painter()
-        .rect_stroke(bar, radius, stroke, egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(bar, radius, stroke, egui::StrokeKind::Inside);
     // The pill is a toolbar for assistive tools; hover only, so the
     // viewport under it keeps its pointer (as each button below).
-    let pill = ui.interact(
-        bar,
-        ui.scope_id().with("viewport_display_pill"),
-        egui::Sense::hover(),
-    );
+    let pill = ui.interact(bar, ui.scope_id().with("viewport_display_pill"), egui::Sense::hover());
     pill.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Toolbar, true, PILL_LABEL));
     for &(kind, r) in nav {
         let active = is_active(state, kind);
         let hov = hover.is_some_and(|p| r.contains(p));
         let lab = label(kind);
         let tip = tooltip(kind, state);
-        let resp = ui.interact(
-            r,
-            ui.scope_id().with(("viewport_nav", kind)),
-            egui::Sense::hover(),
-        );
+        let resp = ui.interact(r, ui.scope_id().with(("viewport_nav", kind)), egui::Sense::hover());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, lab));
         if hov && state.drag.is_none() {
             resp.on_hover_text(tip);
@@ -303,16 +287,11 @@ pub(crate) fn draw(
         ui.painter().rect_filled(r, 5.0, fill);
         if ink.outline_buttons {
             // The light ground outlines the button like a kit control.
-            ui.painter()
-                .rect_stroke(r, 5.0, stroke, egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(r, 5.0, stroke, egui::StrokeKind::Inside);
         }
         let tone = if active { ink.glyph_on } else { ink.glyph_off };
         // A command that the ribbon would grey out stands dim here too.
-        let tone = if super::viewport_toolbar::live(state, kind) {
-            tone
-        } else {
-            tone.gamma_multiply(0.45)
-        };
+        let tone = if super::viewport_toolbar::live(state, kind) { tone } else { tone.gamma_multiply(0.45) };
         let s = egui::Stroke::new(1.4, tone);
         let icon = egui::Rect::from_min_size(r.min, egui::vec2(NAV_PX, NAV_PX));
         glyphs::draw(ui, kind, icon, s, ink.triad, state.cam.projection);
@@ -325,21 +304,13 @@ pub(crate) fn draw(
 /// The word "Display" and a caret after the icon of the Display button.
 fn display_word(ui: &egui::Ui, r: egui::Rect, ink: egui::Color32) {
     let font = egui::FontId::proportional(12.0);
-    let g = ui
-        .ctx()
-        .fonts_mut(|f| f.layout_no_wrap(DISPLAY_WORD.to_owned(), font, ink));
+    let g = ui.ctx().fonts_mut(|f| f.layout_no_wrap(DISPLAY_WORD.to_owned(), font, ink));
     let at = egui::pos2(r.min.x + NAV_PX, r.center().y - g.size().y * 0.5);
     ui.painter().galley(at, g, ink);
     let c = egui::pos2(r.max.x - 9.0, r.center().y);
     let stroke = egui::Stroke::new(1.2, ink);
-    ui.painter().line_segment(
-        [c + egui::vec2(-3.0, -1.5), c + egui::vec2(0.0, 1.5)],
-        stroke,
-    );
-    ui.painter().line_segment(
-        [c + egui::vec2(0.0, 1.5), c + egui::vec2(3.0, -1.5)],
-        stroke,
-    );
+    ui.painter().line_segment([c + egui::vec2(-3.0, -1.5), c + egui::vec2(0.0, 1.5)], stroke);
+    ui.painter().line_segment([c + egui::vec2(0.0, 1.5), c + egui::vec2(3.0, -1.5)], stroke);
 }
 
 #[cfg(test)]

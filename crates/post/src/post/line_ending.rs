@@ -4,8 +4,8 @@
 //! end of the RS-232 and DOS-hosted controls that ISO 6983 programs
 //! are sent to (general practice).
 
-use super::PostError;
 use super::js::Script;
+use super::PostError;
 
 /// The line end the script asks for. The engine reads it when it
 /// assembles the program, after `onClose`, so a script may set it in

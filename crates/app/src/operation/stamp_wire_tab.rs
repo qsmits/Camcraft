@@ -15,23 +15,13 @@ use flecs_ecs::prelude::World;
 
 use super::WireContourOp;
 
-pub(super) fn write(
-    world: &World,
-    setup: Option<&str>,
-    tool_name: &str,
-    op: &WireContourOp,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(super) fn write(world: &World, setup: Option<&str>, tool_name: &str, op: &WireContourOp, h: &mut std::hash::DefaultHasher) {
     #[cfg(test)]
     if super::test_modules::wire_tab_tests::skip_salt() {
         return;
     }
-    let Some(width) = op.tabs.as_ref().and_then(|t| t.width) else {
-        return;
-    };
-    let Ok(c) = super::super::wire_op::condition_of(world, setup, tool_name, op) else {
-        return;
-    };
+    let Some(width) = op.tabs.as_ref().and_then(|t| t.width) else { return };
+    let Ok(c) = super::super::wire_op::condition_of(world, setup, tool_name, op) else { return };
     if crate::wire_edm::tab_narrower_than_wire(width, c.wire_diameter) {
         h.write(b"wire-tab-narrow");
     }

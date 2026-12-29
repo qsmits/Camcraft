@@ -63,10 +63,7 @@ fn an_on_ring_prefix_rides_arcs_at_the_ramp_angle() {
         let rho = 1.0;
         let path = ring(rho, 32, ccw);
         let (pre, n) = plan_zig_capped(&path, 1.0, 3.0, 0.0).expect("a plan");
-        let lap: f64 = pre
-            .windows(2)
-            .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-            .sum();
+        let lap: f64 = pre.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
         let moves = ring_ramp(&pre, ccw, n, 1.0);
         assert!(moves.iter().all(|m| m.arc.is_some()), "ccw {ccw}: all arcs");
         let tan = 3f64.to_radians().tan();
@@ -77,17 +74,9 @@ fn an_on_ring_prefix_rides_arcs_at_the_ramp_angle() {
             let a = m.arc.expect("arc");
             let len = rho * sweep(m);
             let dz = m.from.z - m.to.z;
-            assert!(
-                dz > 0.0 && dz / len <= tan * (1.0 + 1e-6),
-                "ccw {ccw}: slope {} deg",
-                (dz / len).atan().to_degrees()
-            );
+            assert!(dz > 0.0 && dz / len <= tan * (1.0 + 1e-6), "ccw {ccw}: slope {} deg", (dz / len).atan().to_degrees());
             if out.is_some_and(|o| o != a.ccw) {
-                assert!(
-                    (leg - lap / rho).abs() < 1e-5,
-                    "ccw {ccw}: leg sweep {leg} vs plan {}",
-                    lap / rho
-                );
+                assert!((leg - lap / rho).abs() < 1e-5, "ccw {ccw}: leg sweep {leg} vs plan {}", lap / rho);
                 leg = 0.0;
                 legs += 1;
             }
@@ -142,23 +131,14 @@ fn a_sub_resolution_ramp_posts_chords() {
     let path = ring(1.0, 32, true);
     for dz in [0.0003, 0.0001, 1e-6] {
         let (pre, n) = plan_zig_capped(&path, dz, 3.0, 0.0).expect("a plan");
-        let lap: f64 = pre
-            .windows(2)
-            .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-            .sum();
-        assert!(
-            arc_chord(1.0, lap) < MIN_ARC_CHORD,
-            "dz {dz}: the fixture is sub-resolution"
-        );
+        let lap: f64 = pre.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+        assert!(arc_chord(1.0, lap) < MIN_ARC_CHORD, "dz {dz}: the fixture is sub-resolution");
         let moves = ring_ramp(&pre, true, n, dz);
         assert!(moves.iter().all(|m| m.arc.is_none()), "dz {dz}: chords");
     }
     let (pre, n) = plan_zig_capped(&path, 0.002, 3.0, 0.0).expect("a plan");
     let moves = ring_ramp(&pre, true, n, 0.002);
-    assert!(
-        moves.iter().all(|m| m.arc.is_some()),
-        "a 19 um leg rides arcs"
-    );
+    assert!(moves.iter().all(|m| m.arc.is_some()), "a 19 um leg rides arcs");
 }
 
 #[test]
@@ -174,24 +154,14 @@ fn a_d_shaped_prefix_posts_its_chords() {
     for ccw in [true, false] {
         let sense = if ccw { 1.0 } else { -1.0 };
         let angle: f64 = sense * 0.98;
-        let flat = vec![
-            Point2::new(C.x + 1.0, C.y),
-            Point2::new(C.x + angle.cos(), C.y + angle.sin()),
-        ];
+        let flat = vec![Point2::new(C.x + 1.0, C.y), Point2::new(C.x + angle.cos(), C.y + angle.sin())];
         let mut followed_flat = flat.clone();
         let end = angle + sense * 0.05;
         followed_flat.push(Point2::new(C.x + end.cos(), C.y + end.sin()));
         for pre in [flat, followed_flat] {
             let moves = ring_ramp(&pre, ccw, 1, 0.1);
-            assert!(
-                moves.iter().all(|m| m.arc.is_none()),
-                "ccw {ccw}: the 0.98 rad flat must stay chords"
-            );
-            assert_eq!(
-                moves,
-                chord_ramp(&pre, 1, 0.1),
-                "ccw {ccw}: preserve the planned flat exactly"
-            );
+            assert!(moves.iter().all(|m| m.arc.is_none()), "ccw {ccw}: the 0.98 rad flat must stay chords");
+            assert_eq!(moves, chord_ramp(&pre, 1, 0.1), "ccw {ccw}: preserve the planned flat exactly");
         }
     }
 }

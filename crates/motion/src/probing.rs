@@ -133,9 +133,7 @@ impl ProbeParams {
             return Err(GenError::Invalid("probe parameters must be finite".into()));
         }
         if self.ball_diameter <= 0.0 {
-            return Err(GenError::Invalid(
-                "the stylus ball diameter must be positive".into(),
-            ));
+            return Err(GenError::Invalid("the stylus ball diameter must be positive".into()));
         }
         if self.approach <= 0.0 || self.overtravel <= 0.0 || self.backoff <= 0.0 {
             return Err(GenError::Invalid(
@@ -149,22 +147,17 @@ impl ProbeParams {
         }
         if self.fast_feed <= 0.0 || self.slow_feed <= 0.0 || self.slow_feed > self.fast_feed {
             return Err(GenError::Invalid(
-                "probe feeds must be positive and the measuring feed no faster than the seek"
-                    .into(),
+                "probe feeds must be positive and the measuring feed no faster than the seek".into(),
             ));
         }
         if self.depth < 0.0 || self.inset < 0.0 {
-            return Err(GenError::Invalid(
-                "probe depth and inset must not be negative".into(),
-            ));
+            return Err(GenError::Invalid("probe depth and inset must not be negative".into()));
         }
         let horizontal = |d: ProbeDir| d.is_x() || d.is_y();
         match self.mode {
             ProbeMode::Face => {}
             ProbeMode::Edge if !horizontal(self.dir) => {
-                return Err(GenError::Invalid(
-                    "an edge is probed along X or Y, not Z".into(),
-                ));
+                return Err(GenError::Invalid("an edge is probed along X or Y, not Z".into()));
             }
             ProbeMode::Corner if !(self.dir.is_x() && self.dir_y.is_y()) => {
                 return Err(GenError::Invalid(
@@ -187,8 +180,7 @@ impl ProbeParams {
     }
 
     fn validate_rect(&self) -> Result<(), GenError> {
-        rect_refusal(self.mode, self.size, self.ball_diameter, self.backoff)
-            .map_or(Ok(()), |why| Err(GenError::Invalid(why)))
+        rect_refusal(self.mode, self.size, self.ball_diameter, self.backoff).map_or(Ok(()), |why| Err(GenError::Invalid(why)))
     }
 }
 
@@ -198,12 +190,7 @@ impl ProbeParams {
 /// and its back-off, as a bore does. The one rule of the cycle and of
 /// the command doors, which ask it when the operation is made or edited.
 #[must_use]
-pub fn rect_refusal(
-    mode: ProbeMode,
-    size: [f64; 2],
-    ball_diameter: f64,
-    backoff: f64,
-) -> Option<String> {
+pub fn rect_refusal(mode: ProbeMode, size: [f64; 2], ball_diameter: f64, backoff: f64) -> Option<String> {
     if !mode.is_rect() {
         return None;
     }
@@ -211,9 +198,7 @@ pub fn rect_refusal(
         return Some("a rectangular size must not be negative".into());
     }
     if size.iter().all(|s| *s == 0.0) {
-        return Some(
-            "a rectangular boss or pocket needs a size in X or in Y (0 skips an axis)".into(),
-        );
+        return Some("a rectangular boss or pocket needs a size in X or in Y (0 skips an axis)".into());
     }
     if mode == ProbeMode::RectPocket {
         for (s, a) in size.iter().zip(["X", "Y"]) {
@@ -241,14 +226,8 @@ fn contacts(p: &ProbeParams) -> Vec<Contact> {
     let z = p.target.z - p.depth;
     let t = p.target;
     match p.mode {
-        ProbeMode::Face => vec![Contact {
-            at: t,
-            dir: p.dir.unit(),
-        }],
-        ProbeMode::Edge => vec![Contact {
-            at: Point3::new(t.x, t.y, z),
-            dir: p.dir.unit(),
-        }],
+        ProbeMode::Face => vec![Contact { at: t, dir: p.dir.unit() }],
+        ProbeMode::Edge => vec![Contact { at: Point3::new(t.x, t.y, z), dir: p.dir.unit() }],
         ProbeMode::Corner => {
             // The part lies on the far side of each touch: an X touch
             // travelling +X meets a part that extends +X, so the Y
@@ -257,63 +236,34 @@ fn contacts(p: &ProbeParams) -> Vec<Contact> {
             let dx = p.dir.unit();
             let dy = p.dir_y.unit();
             vec![
-                Contact {
-                    at: Point3::new(t.x, t.y + dy.y * p.inset, z),
-                    dir: dx,
-                },
-                Contact {
-                    at: Point3::new(t.x + dx.x * p.inset, t.y, z),
-                    dir: dy,
-                },
+                Contact { at: Point3::new(t.x, t.y + dy.y * p.inset, z), dir: dx },
+                Contact { at: Point3::new(t.x + dx.x * p.inset, t.y, z), dir: dy },
             ]
         }
-        ProbeMode::Bore | ProbeMode::Boss => [
-            ProbeDir::XPos,
-            ProbeDir::XNeg,
-            ProbeDir::YPos,
-            ProbeDir::YNeg,
-        ]
-        .into_iter()
-        .map(|d| {
-            let u = d.unit();
-            let on_wall = Point3::new(t.x + u.x * p.radius, t.y + u.y * p.radius, z);
-            // A bore is touched outward, a boss inward.
-            let dir = if p.mode == ProbeMode::Bore {
-                u
-            } else {
-                Point3::new(-u.x, -u.y, 0.0)
-            };
-            Contact { at: on_wall, dir }
-        })
-        .collect(),
-        ProbeMode::RectBoss | ProbeMode::RectPocket => {
-            let half = [
-                p.size[0] * 0.5,
-                p.size[0] * 0.5,
-                p.size[1] * 0.5,
-                p.size[1] * 0.5,
-            ];
-            [
-                ProbeDir::XPos,
-                ProbeDir::XNeg,
-                ProbeDir::YPos,
-                ProbeDir::YNeg,
-            ]
+        ProbeMode::Bore | ProbeMode::Boss => [ProbeDir::XPos, ProbeDir::XNeg, ProbeDir::YPos, ProbeDir::YNeg]
             .into_iter()
-            .zip(half)
-            .filter(|(_, h)| *h > 0.0)
-            .map(|(d, h)| {
+            .map(|d| {
                 let u = d.unit();
-                let on_wall = Point3::new(t.x + u.x * h, t.y + u.y * h, z);
-                // A pocket is touched outward, a boss inward.
-                let dir = if p.mode == ProbeMode::RectPocket {
-                    u
-                } else {
-                    Point3::new(-u.x, -u.y, 0.0)
-                };
+                let on_wall = Point3::new(t.x + u.x * p.radius, t.y + u.y * p.radius, z);
+                // A bore is touched outward, a boss inward.
+                let dir = if p.mode == ProbeMode::Bore { u } else { Point3::new(-u.x, -u.y, 0.0) };
                 Contact { at: on_wall, dir }
             })
-            .collect()
+            .collect(),
+        ProbeMode::RectBoss | ProbeMode::RectPocket => {
+            let half = [p.size[0] * 0.5, p.size[0] * 0.5, p.size[1] * 0.5, p.size[1] * 0.5];
+            [ProbeDir::XPos, ProbeDir::XNeg, ProbeDir::YPos, ProbeDir::YNeg]
+                .into_iter()
+                .zip(half)
+                .filter(|(_, h)| *h > 0.0)
+                .map(|(d, h)| {
+                    let u = d.unit();
+                    let on_wall = Point3::new(t.x + u.x * h, t.y + u.y * h, z);
+                    // A pocket is touched outward, a boss inward.
+                    let dir = if p.mode == ProbeMode::RectPocket { u } else { Point3::new(-u.x, -u.y, 0.0) };
+                    Contact { at: on_wall, dir }
+                })
+                .collect()
         }
     }
 }
@@ -374,28 +324,14 @@ pub fn probe_cycle(p: &ProbeParams) -> Result<Toolpath, GenError> {
     // at the safe plane over the first start (the path's own start, so it
     // runs nowhere in the path's frame - what it positions FROM is the
     // tool change, which no path knows). Then the protected feed down.
-    moves.push(Move::new(
-        MoveKind::Rapid,
-        tip(home(entry)),
-        tip(home(entry)),
-        None,
-    ));
-    go(
-        MoveKind::Feed,
-        Point3::new(entry.x, entry.y, rapid_z),
-        Some(p.fast_feed),
-        &mut moves,
-    );
+    moves.push(Move::new(MoveKind::Rapid, tip(home(entry)), tip(home(entry)), None));
+    go(MoveKind::Feed, Point3::new(entry.x, entry.y, rapid_z), Some(p.fast_feed), &mut moves);
     if bore {
         go(MoveKind::Feed, centre, Some(p.fast_feed), &mut moves);
     }
     for (k, c) in cs.iter().enumerate() {
         let expect = add(c.at, c.dir, -r);
-        let start = if bore {
-            centre
-        } else {
-            add(expect, c.dir, -p.approach)
-        };
+        let start = if bore { centre } else { add(expect, c.dir, -p.approach) };
         let back = add(expect, c.dir, -p.backoff);
         let target = add(expect, c.dir, p.overtravel);
         if !bore {
@@ -406,11 +342,7 @@ pub fn probe_cycle(p: &ProbeParams) -> Result<Toolpath, GenError> {
             }
             go(MoveKind::Feed, start, Some(p.fast_feed), &mut moves);
         }
-        probes.push(ProbeTouch {
-            index: moves.len(),
-            measure: None,
-            target: tip(target),
-        });
+        probes.push(ProbeTouch { index: moves.len(), measure: None, target: tip(target) });
         go(MoveKind::Feed, expect, Some(p.fast_feed), &mut moves);
         go(MoveKind::Feed, back, Some(p.fast_feed), &mut moves);
         probes.push(ProbeTouch {
@@ -431,15 +363,10 @@ pub fn probe_cycle(p: &ProbeParams) -> Result<Toolpath, GenError> {
     path.probes = probes;
     if !path.probes.iter().all(|t| t.is_sane(&path.moves)) {
         // #871: the built cycle rides the refusal (display-only).
-        return Err(
-            GenError::Invalid("a probing touch does not run toward its target".into())
-                .with_ghost(&path),
-        );
+        return Err(GenError::Invalid("a probing touch does not run toward its target".into()).with_ghost(&path));
     }
     if !path.all_finite() || !path.is_chained() {
-        return Err(GenError::Invalid(
-            "the probing path is not a finite chain".into(),
-        ));
+        return Err(GenError::Invalid("the probing path is not a finite chain".into()));
     }
     Ok(path)
 }

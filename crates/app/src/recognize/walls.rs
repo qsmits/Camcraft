@@ -6,9 +6,9 @@
 //! concave-edge rule after Joshi & Chang (CAD 20(2), 1988), see
 //! `recognize`. No vendor material consulted.
 
-use crate::geo2d::{Point2, overlap};
+use crate::geo2d::{overlap, Point2};
 use crate::geometry::feature::{Face, Features, Loop};
-use crate::geometry::{Point3, Triangle, transform_point};
+use crate::geometry::{transform_point, Point3, Triangle};
 use crate::schema::Location;
 use std::collections::{HashMap, VecDeque};
 
@@ -43,9 +43,7 @@ fn key(p: Point3) -> Option<Key> {
 
 /// The lattice key of feature vertex `v` (local frame).
 fn vert_key(f: &Features, v: u32) -> Option<Key> {
-    f.verts
-        .get(v as usize)
-        .and_then(|p| key(Point3::new(p[0], p[1], p[2])))
+    f.verts.get(v as usize).and_then(|p| key(Point3::new(p[0], p[1], p[2])))
 }
 
 fn edge_key(a: Key, b: Key) -> (Key, Key) {
@@ -94,10 +92,7 @@ impl Mesh {
             if let (Some(ks), Some(_)) = (ks, n) {
                 m.usable += 1;
                 for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-                    m.edges
-                        .entry(edge_key(ks[a], ks[b]))
-                        .or_default()
-                        .push(i as u32);
+                    m.edges.entry(edge_key(ks[a], ks[b])).or_default().push(i as u32);
                 }
             }
             m.world.push(w);
@@ -109,17 +104,8 @@ impl Mesh {
 
     /// `face` (index `fi`) read as a floor: level, looking up, with at
     /// least one wall on its outer ring. None for anything else.
-    pub(super) fn floor_of(
-        &self,
-        f: &Features,
-        fi: usize,
-        face: &Face,
-        outer: &Loop,
-    ) -> Option<Floor> {
-        let up = face
-            .facets
-            .iter()
-            .find_map(|&t| *self.normal.get(t as usize)?)?;
+    pub(super) fn floor_of(&self, f: &Features, fi: usize, face: &Face, outer: &Loop) -> Option<Floor> {
+        let up = face.facets.iter().find_map(|&t| *self.normal.get(t as usize)?)?;
         if up.z < LEVEL {
             return None;
         }
@@ -152,12 +138,7 @@ impl Mesh {
         let mut wall = Vec::with_capacity(n);
         let mut seeds = Vec::new();
         for i in 0..n {
-            let (Some(&ka), Some(&kb), Some(pa), Some(pb)) = (
-                keys.get(i),
-                keys.get((i + 1) % n),
-                pts.get(i),
-                pts.get((i + 1) % n),
-            ) else {
+            let (Some(&ka), Some(&kb), Some(pa), Some(pb)) = (keys.get(i), keys.get((i + 1) % n), pts.get(i), pts.get((i + 1) % n)) else {
                 return None;
             };
             let (dx, dy) = (pb.x - pa.x, pb.y - pa.y);
@@ -165,15 +146,8 @@ impl Mesh {
             let mut is_wall = false;
             if len > 0.0 && len.is_finite() {
                 let left = (-dy / len, dx / len);
-                for &t in self
-                    .edges
-                    .get(&edge_key(ka, kb))
-                    .map_or(&[][..], |v| v.as_slice())
-                {
-                    if f.facet_face
-                        .get(t as usize)
-                        .is_some_and(|&g| g as usize == fi)
-                    {
+                for &t in self.edges.get(&edge_key(ka, kb)).map_or(&[][..], |v| v.as_slice()) {
+                    if f.facet_face.get(t as usize).is_some_and(|&g| g as usize == fi) {
                         continue;
                     }
                     if self.rises_into(t, z, left) {
@@ -191,13 +165,7 @@ impl Mesh {
         if top - z < MIN_DEPTH {
             return None;
         }
-        Some(Floor {
-            ring: pts,
-            wall,
-            z,
-            top,
-            area: face.area,
-        })
+        Some(Floor { ring: pts, wall, z, top, area: face.area })
     }
 
     /// Inner ring `lp` of the floor `face` (index `fi`) at `z` has
@@ -209,14 +177,7 @@ impl Mesh {
     /// through the floor has nothing above the floor inside it, so it
     /// reads false (#2440). A ring that does not key or place reads as a
     /// boss, the cautious answer.
-    pub(super) fn rises_from(
-        &self,
-        f: &Features,
-        fi: usize,
-        face: &Face,
-        lp: &Loop,
-        z: f64,
-    ) -> bool {
+    pub(super) fn rises_from(&self, f: &Features, fi: usize, face: &Face, lp: &Loop, z: f64) -> bool {
         let keys: Option<Vec<Key>> = lp.verts.iter().map(|&v| vert_key(f, v)).collect();
         let Some(keys) = keys.filter(|k| k.len() >= 3) else {
             return true;
@@ -227,14 +188,8 @@ impl Mesh {
             let (Some(&a), Some(&b)) = (keys.get(i), keys.get((i + 1) % n)) else {
                 return true;
             };
-            for &t in self
-                .edges
-                .get(&edge_key(a, b))
-                .map_or(&[][..], |v| v.as_slice())
-            {
-                let Some(w) = self.world.get(t as usize).filter(|_| off_floor(t as usize)) else {
-                    continue;
-                };
+            for &t in self.edges.get(&edge_key(a, b)).map_or(&[][..], |v| v.as_slice()) {
+                let Some(w) = self.world.get(t as usize).filter(|_| off_floor(t as usize)) else { continue };
                 let cz = (w[0].z + w[1].z + w[2].z) / 3.0;
                 if cz > z + Z_TOL {
                     return true;
@@ -254,11 +209,7 @@ impl Mesh {
                 continue;
             }
             let tri = w.map(|p| Point2::new(p.x, p.y));
-            if tri.iter().all(|p| p.x < lo.x)
-                || tri.iter().all(|p| p.x > hi.x)
-                || tri.iter().all(|p| p.y < lo.y)
-                || tri.iter().all(|p| p.y > hi.y)
-            {
+            if tri.iter().all(|p| p.x < lo.x) || tri.iter().all(|p| p.x > hi.x) || tri.iter().all(|p| p.y < lo.y) || tri.iter().all(|p| p.y > hi.y) {
                 continue;
             }
             if overlap::triangle_overlaps_ring(&tri, &ring, OVERLAP_EPS) {
@@ -273,8 +224,7 @@ impl Mesh {
     fn world_ring(&self, face: &Face, keys: &[Key]) -> Option<Vec<Point3>> {
         let mut at: HashMap<Key, Point3> = HashMap::new();
         for &t in &face.facets {
-            let (Some(Some(ks)), Some(w)) = (self.keys.get(t as usize), self.world.get(t as usize))
-            else {
+            let (Some(Some(ks)), Some(w)) = (self.keys.get(t as usize), self.world.get(t as usize)) else {
                 continue;
             };
             for (k, p) in ks.iter().zip(w.iter()) {
@@ -286,8 +236,7 @@ impl Mesh {
 
     /// Facet `t` stands on the floor at `z` and leans into it.
     fn rises_into(&self, t: u32, z: f64, left: (f64, f64)) -> bool {
-        let (Some(Some(n)), Some(w)) = (self.normal.get(t as usize), self.world.get(t as usize))
-        else {
+        let (Some(Some(n)), Some(w)) = (self.normal.get(t as usize), self.world.get(t as usize)) else {
             return false;
         };
         let cz = (w[0].z + w[1].z + w[2].z) / 3.0;
@@ -297,18 +246,8 @@ impl Mesh {
     /// How high the walls reach: a flood from the wall facets over every
     /// facet that is neither level nor below the floor, held near the
     /// floor's footprint so it cannot wander over the rest of the part.
-    fn wall_top(
-        &self,
-        seeds: &[u32],
-        z: f64,
-        ring: &[Point2],
-        f: &Features,
-        fi: usize,
-    ) -> Option<f64> {
-        let (mut lo, mut hi) = (
-            (f64::INFINITY, f64::INFINITY),
-            (f64::NEG_INFINITY, f64::NEG_INFINITY),
-        );
+    fn wall_top(&self, seeds: &[u32], z: f64, ring: &[Point2], f: &Features, fi: usize) -> Option<f64> {
+        let (mut lo, mut hi) = ((f64::INFINITY, f64::INFINITY), (f64::NEG_INFINITY, f64::NEG_INFINITY));
         for p in ring {
             lo = (lo.0.min(p.x), lo.1.min(p.y));
             hi = (hi.0.max(p.x), hi.1.max(p.y));
@@ -318,10 +257,7 @@ impl Mesh {
             return None;
         }
         let near = |w: &[Point3; 3]| {
-            let (cx, cy) = (
-                (w[0].x + w[1].x + w[2].x) / 3.0,
-                (w[0].y + w[1].y + w[2].y) / 3.0,
-            );
+            let (cx, cy) = ((w[0].x + w[1].x + w[2].x) / 3.0, (w[0].y + w[1].y + w[2].y) / 3.0);
             cx >= lo.0 - margin && cx <= hi.0 + margin && cy >= lo.1 - margin && cy <= hi.1 + margin
         };
         let mut seen = vec![false; self.world.len()];
@@ -336,30 +272,17 @@ impl Mesh {
             }
         }
         while let Some(t) = queue.pop_front() {
-            let (Some(Some(ks)), Some(w)) = (self.keys.get(t as usize), self.world.get(t as usize))
-            else {
+            let (Some(Some(ks)), Some(w)) = (self.keys.get(t as usize), self.world.get(t as usize)) else {
                 continue;
             };
             top = top.max(w[0].z.max(w[1].z).max(w[2].z));
             for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-                for &g in self
-                    .edges
-                    .get(&edge_key(ks[a], ks[b]))
-                    .map_or(&[][..], |v| v.as_slice())
-                {
-                    let Some(v) = seen.get_mut(g as usize) else {
-                        continue;
-                    };
-                    if *v
-                        || f.facet_face
-                            .get(g as usize)
-                            .is_some_and(|&h| h as usize == fi)
-                    {
+                for &g in self.edges.get(&edge_key(ks[a], ks[b])).map_or(&[][..], |v| v.as_slice()) {
+                    let Some(v) = seen.get_mut(g as usize) else { continue };
+                    if *v || f.facet_face.get(g as usize).is_some_and(|&h| h as usize == fi) {
                         continue;
                     }
-                    let (Some(Some(n)), Some(gw)) =
-                        (self.normal.get(g as usize), self.world.get(g as usize))
-                    else {
+                    let (Some(Some(n)), Some(gw)) = (self.normal.get(g as usize), self.world.get(g as usize)) else {
                         continue;
                     };
                     let min_z = gw[0].z.min(gw[1].z).min(gw[2].z);
@@ -376,11 +299,7 @@ impl Mesh {
 
 fn unit_normal(w: &[Point3; 3]) -> Option<Point3> {
     let (u, v) = (w[1] - w[0], w[2] - w[0]);
-    let n = Point3::new(
-        u.y * v.z - u.z * v.y,
-        u.z * v.x - u.x * v.z,
-        u.x * v.y - u.y * v.x,
-    );
+    let n = Point3::new(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x);
     let len = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
     (len.is_finite() && len > 1e-12).then(|| Point3::new(n.x / len, n.y / len, n.z / len))
 }

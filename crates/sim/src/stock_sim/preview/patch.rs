@@ -18,8 +18,8 @@
 
 use std::collections::HashSet;
 
-use super::pack::{LatticeMeta, cut_texel};
-use crate::stock_sim::field::{BRICK, SdfField};
+use super::pack::{cut_texel, LatticeMeta};
+use crate::stock_sim::field::{SdfField, BRICK};
 
 /// Texels between two runs that are re-sent rather than split.
 const MERGE_GAP: usize = 16;
@@ -102,8 +102,7 @@ pub fn pack_cut_patch(f: &SdfField, meta: &LatticeMeta, bricks: &HashSet<[i32; 3
         for k in z.0..=z.1 {
             for j in y.0..=y.1 {
                 let row = (k * dims[1] + j) * dims[0];
-                if let (Ok(s), Ok(e)) = (usize::try_from(row + x.0), usize::try_from(row + x.1 + 1))
-                {
+                if let (Ok(s), Ok(e)) = (usize::try_from(row + x.0), usize::try_from(row + x.1 + 1)) {
                     rows.push((s, e));
                 }
             }
@@ -138,9 +137,9 @@ pub fn pack_cut_patch(f: &SdfField, meta: &LatticeMeta, bricks: &HashSet<[i32; 3
 mod tests {
     use super::*;
     use crate::cl::{Move, MoveKind};
-    use crate::geometry::{Point3, cube};
+    use crate::geometry::{cube, Point3};
     use crate::stock_sim::preview::{pack_cut, pack_field};
-    use crate::stock_sim::{Backend, FIELD_BAND, SimOp, Stock};
+    use crate::stock_sim::{Backend, SimOp, Stock, FIELD_BAND};
 
     fn block() -> Stock {
         let c = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(30.0, 20.0, 10.0));
@@ -148,26 +147,12 @@ mod tests {
     }
 
     fn feed(from: Point3, to: Point3) -> Move {
-        Move {
-            rotary: None,
-            kind: MoveKind::Feed,
-            from,
-            to,
-            feed: Some(500.0),
-            arc: None,
-            axis: None,
-        }
+        Move { rotary: None, kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None }
     }
 
     fn cut(stock: &mut Stock, m: &[Move]) {
         stock
-            .simulate_display(&[SimOp {
-                moves: m,
-                radius: 2.0,
-                ball: false,
-                cone: None,
-                corner: None,
-            }])
+            .simulate_display(&[SimOp { moves: m, radius: 2.0, ball: false, cone: None, corner: None }])
             .unwrap();
     }
 
@@ -181,10 +166,7 @@ mod tests {
             .map(|n| {
                 let y = 2.0 + 2.0 * f64::from(n);
                 let (a, b) = if n % 2 == 0 { (2.0, 28.0) } else { (28.0, 2.0) };
-                feed(
-                    Point3::new(a, y, 8.0 - 0.5 * f64::from(n)),
-                    Point3::new(b, y, 8.0 - 0.5 * f64::from(n)),
-                )
+                feed(Point3::new(a, y, 8.0 - 0.5 * f64::from(n)), Point3::new(b, y, 8.0 - 0.5 * f64::from(n)))
             })
             .collect()
     }
@@ -192,29 +174,18 @@ mod tests {
     #[test]
     fn patched_layers_equal_a_full_pack_byte_for_byte() {
         let mut stock = block();
-        let meta = pack_field(stock.field().unwrap())
-            .expect("the block packs")
-            .meta;
+        let meta = pack_field(stock.field().unwrap()).expect("the block packs").meta;
         let mut layer = pack_cut(stock.field().unwrap(), &meta);
         let mut checkpoint = None;
         for (n, m) in steps().iter().enumerate() {
             cut(&mut stock, std::slice::from_ref(m));
-            let Stock::Field(f) = &mut stock else {
-                panic!("a field stock")
-            };
+            let Stock::Field(f) = &mut stock else { panic!("a field stock") };
             let dirty = f.take_dirty_bricks();
             assert!(!dirty.is_empty(), "step {n}: a cutting pass dirties bricks");
             let p = pack_cut_patch(f, &meta, &dirty);
-            assert!(
-                p.texels() < layer.len(),
-                "step {n}: the patch is smaller than the layer"
-            );
+            assert!(p.texels() < layer.len(), "step {n}: the patch is smaller than the layer");
             p.apply(&mut layer).unwrap();
-            assert_eq!(
-                bits(&layer),
-                bits(&pack_cut(f, &meta)),
-                "step {n}: patched == full pack"
-            );
+            assert_eq!(bits(&layer), bits(&pack_cut(f, &meta)), "step {n}: patched == full pack");
             if n == 3 {
                 checkpoint = Some((stock.clone(), layer.clone()));
             }
@@ -222,72 +193,41 @@ mod tests {
         // A backward seek restores a checkpoint: its layer is a full
         // repack, and patches resume on top of it.
         let (mut back, _) = checkpoint.expect("a checkpoint");
-        let Stock::Field(f) = &mut back else {
-            panic!("a field stock")
-        };
+        let Stock::Field(f) = &mut back else { panic!("a field stock") };
         let _ = f.take_dirty_bricks(); // the restore's ledger is stale: full upload
         let mut layer = pack_cut(f, &meta);
         cut(&mut back, &steps()[4..6]);
-        let Stock::Field(f) = &mut back else {
-            panic!("a field stock")
-        };
+        let Stock::Field(f) = &mut back else { panic!("a field stock") };
         let dirty = f.take_dirty_bricks();
         pack_cut_patch(f, &meta, &dirty).apply(&mut layer).unwrap();
-        assert_eq!(
-            bits(&layer),
-            bits(&pack_cut(f, &meta)),
-            "after a backward seek, patched == full pack"
-        );
+        assert_eq!(bits(&layer), bits(&pack_cut(f, &meta)), "after a backward seek, patched == full pack");
     }
 
     #[test]
     fn nothing_cut_is_nothing_dirty() {
         let mut stock = block();
-        assert!(
-            stock.field().unwrap().dirty_bricks().is_empty(),
-            "a fresh field is clean"
-        );
+        assert!(stock.field().unwrap().dirty_bricks().is_empty(), "a fresh field is clean");
         // A pass far above the stock claims no cell.
-        cut(
-            &mut stock,
-            &[feed(
-                Point3::new(0.0, 0.0, 80.0),
-                Point3::new(30.0, 20.0, 80.0),
-            )],
-        );
-        assert!(
-            stock.field().unwrap().dirty_bricks().is_empty(),
-            "an air move dirties nothing"
-        );
+        cut(&mut stock, &[feed(Point3::new(0.0, 0.0, 80.0), Point3::new(30.0, 20.0, 80.0))]);
+        assert!(stock.field().unwrap().dirty_bricks().is_empty(), "an air move dirties nothing");
         let meta = pack_field(stock.field().unwrap()).expect("packs").meta;
         let p = pack_cut_patch(stock.field().unwrap(), &meta, &HashSet::new());
         assert!(p.runs.is_empty() && p.data.is_empty());
         // A repeated cut of the same pass changes nothing either.
         let m = steps();
         cut(&mut stock, &m[..1]);
-        let Stock::Field(f) = &mut stock else {
-            panic!("a field stock")
-        };
+        let Stock::Field(f) = &mut stock else { panic!("a field stock") };
         assert!(!f.take_dirty_bricks().is_empty());
         cut(&mut stock, &m[..1]);
-        assert!(
-            stock.field().unwrap().dirty_bricks().is_empty(),
-            "a re-cut moves no value"
-        );
+        assert!(stock.field().unwrap().dirty_bricks().is_empty(), "a re-cut moves no value");
     }
 
     #[test]
     fn a_patch_that_does_not_fit_is_refused_whole() {
-        let p = CutPatch {
-            runs: vec![(0, 2), (8, 4)],
-            data: vec![1.0; 6],
-        };
+        let p = CutPatch { runs: vec![(0, 2), (8, 4)], data: vec![1.0; 6] };
         let mut short = vec![0.0f32; 10];
         assert!(p.apply(&mut short).is_err());
-        assert!(
-            short.iter().all(|&x| x == 0.0),
-            "nothing written on refusal"
-        );
+        assert!(short.iter().all(|&x| x == 0.0), "nothing written on refusal");
         let mut ok = vec![0.0f32; 12];
         p.apply(&mut ok).unwrap();
         assert_eq!(ok.iter().filter(|&&x| x == 1.0).count(), 6);

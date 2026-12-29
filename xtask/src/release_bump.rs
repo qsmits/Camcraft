@@ -8,13 +8,7 @@ use crate::release_notes_fmt::header_version;
 use crate::scan::re;
 
 /// Files a cut may find changed before it starts: it commits them itself.
-pub const ALLOWED_DIRTY: &[&str] = &[
-    "RELEASE_NOTES.md",
-    "TESTING.md",
-    "Cargo.toml",
-    "Cargo.lock",
-    "RECOMMENDED.md",
-];
+pub const ALLOWED_DIRTY: &[&str] = &["RELEASE_NOTES.md", "TESTING.md", "Cargo.toml", "Cargo.lock", "RECOMMENDED.md"];
 
 /// The paths `git status --porcelain` reports that a cut does not commit itself.
 pub fn unexpected_changes(porcelain: &str) -> Vec<String> {
@@ -37,26 +31,13 @@ pub fn check_notes(text: &str, version: &str) -> Result<usize, String> {
             .to_string()
     })?;
     if end <= 1 {
-        return Err(format!(
-            "RELEASE_NOTES.md has no notes for {version} before its first '---'"
-        ));
+        return Err(format!("RELEASE_NOTES.md has no notes for {version} before its first '---'"));
     }
-    let head = lines
-        .first()
-        .map(|h| h.trim_start_matches('\u{feff}'))
-        .unwrap_or_default();
+    let head = lines.first().map(|h| h.trim_start_matches('\u{feff}')).unwrap_or_default();
     if !head.contains(version) {
-        return Err(format!(
-            "RELEASE_NOTES.md's first section is '{head}', not {version}"
-        ));
+        return Err(format!("RELEASE_NOTES.md's first section is '{head}', not {version}"));
     }
-    if lines
-        .get(1..end)
-        .unwrap_or_default()
-        .join("\n")
-        .trim()
-        .is_empty()
-    {
+    if lines.get(1..end).unwrap_or_default().join("\n").trim().is_empty() {
         return Err(format!("RELEASE_NOTES.md's {version} section is empty"));
     }
     one_version_on_top(&lines)?;
@@ -66,16 +47,8 @@ pub fn check_notes(text: &str, version: &str) -> Result<usize, String> {
 /// The text before the first `---` of `lines` is one version. With the `---` between two versions
 /// missing, the release page of the new version also shows the older one (#9491).
 pub fn one_version_on_top(lines: &[&str]) -> Result<(), String> {
-    let starts_a_version = |l: &str| {
-        l.starts_with("# ")
-            && header_version(l).is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
-    };
-    let second = lines
-        .iter()
-        .enumerate()
-        .skip(1)
-        .take_while(|(_, l)| **l != "---")
-        .find(|(_, l)| starts_a_version(l));
+    let starts_a_version = |l: &str| l.starts_with("# ") && header_version(l).is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()));
+    let second = lines.iter().enumerate().skip(1).take_while(|(_, l)| **l != "---").find(|(_, l)| starts_a_version(l));
     second.map_or(Ok(()), |(n, l)| {
         Err(format!("RELEASE_NOTES.md line {}: '{l}' starts an older version before the first '---': put a '---' line before it", n + 1))
     })
@@ -90,9 +63,7 @@ pub fn bump_toml(text: &str, new: &str) -> Result<(String, String), String> {
         .and_then(|c| c.get(2))
         .ok_or_else(|| "no version in [workspace.package]".to_string())?;
     let (head, tail) = (text.get(..m.start()), text.get(m.end()..));
-    let (head, tail) = head
-        .zip(tail)
-        .ok_or_else(|| "version span off a char boundary".to_string())?;
+    let (head, tail) = head.zip(tail).ok_or_else(|| "version span off a char boundary".to_string())?;
     Ok((m.as_str().to_string(), format!("{head}{new}{tail}")))
 }
 
@@ -130,11 +101,7 @@ pub fn bump_lock(text: &str, old: &str, new: &str) -> (String, usize) {
 /// refusal.
 pub fn lock_diff_versions_only(diff: &str) -> Result<usize, String> {
     let (mut removed, mut added, mut versions) = (Vec::new(), Vec::new(), 0);
-    fn check(
-        removed: &mut Vec<&str>,
-        added: &mut Vec<&str>,
-        versions: &mut usize,
-    ) -> Result<(), String> {
+    fn check(removed: &mut Vec<&str>, added: &mut Vec<&str>, versions: &mut usize) -> Result<(), String> {
         if removed.len() != added.len() {
             return Err("Cargo.lock changed beyond version lines".into());
         }

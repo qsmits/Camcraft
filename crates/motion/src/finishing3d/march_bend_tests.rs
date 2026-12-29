@@ -38,22 +38,12 @@ fn deepest(runs: &[Vec<(Point2, f64)>], ground: impl Fn(Point2) -> f64) -> f64 {
 /// so its middle agrees with its ends at every step; the chord does not.
 #[test]
 fn a_loop_around_a_hill_does_not_cut_through_its_side() {
-    let ring: Vec<Point2> = (0..256)
-        .map(|i| TAU * f64::from(i) / 256.0)
-        .map(|a| Point2::new(a.cos(), a.sin()))
-        .collect();
+    let ring: Vec<Point2> = (0..256).map(|i| TAU * f64::from(i) / 256.0).map(|a| Point2::new(a.cos(), a.sin())).collect();
     let runs = march_loop(&ring, &|q| Some(hill(q)), DELTA0, TOL, EPS, 0.0);
     assert_eq!(runs.len(), 1, "one closed run");
     let deep = deepest(&runs, hill);
-    assert!(
-        deep <= EPS + 1e-6,
-        "a chord passes {deep:.4} mm below the hill"
-    );
-    assert!(
-        runs[0].len() < 60,
-        "and the refinement stops at the budget: {} points",
-        runs[0].len()
-    );
+    assert!(deep <= EPS + 1e-6, "a chord passes {deep:.4} mm below the hill");
+    assert!(runs[0].len() < 60, "and the refinement stops at the budget: {} points", runs[0].len());
 }
 
 /// Red before #8208: the same law on a curve with its own parameter, on
@@ -68,10 +58,7 @@ fn a_turn_around_a_hill_does_not_cut_through_its_side() {
         march_curve_blind(0.0, TAU, &pos, &dist, &unit, &sup, DELTA0, TOL, EPS, 0.0),
     ] {
         let deep = deepest(&runs, hill);
-        assert!(
-            deep <= EPS + 1e-6,
-            "a chord passes {deep:.4} mm below the hill"
-        );
+        assert!(deep <= EPS + 1e-6, "a chord passes {deep:.4} mm below the hill");
     }
 }
 
@@ -79,21 +66,14 @@ fn a_turn_around_a_hill_does_not_cut_through_its_side() {
 /// rides beside the hole: a chord whose middle is over the hole is refused.
 #[test]
 fn a_chord_over_missing_ground_is_refused() {
-    let ring: Vec<Point2> = (0..720)
-        .map(|i| TAU * f64::from(i) / 720.0)
-        .map(|a| Point2::new(1.004 * a.cos(), 1.004 * a.sin()))
-        .collect();
+    let ring: Vec<Point2> =
+        (0..720).map(|i| TAU * f64::from(i) / 720.0).map(|a| Point2::new(1.004 * a.cos(), 1.004 * a.sin())).collect();
     let sup = |q: Point2| (q.x.hypot(q.y) >= 1.0).then_some(3.0);
     let runs = march_loop(&ring, &sup, DELTA0, TOL, EPS, 0.0);
     assert_eq!(runs.len(), 1);
     for w in runs[0].windows(2) {
         let mid = Point2::new((w[0].0.x + w[1].0.x) * 0.5, (w[0].0.y + w[1].0.y) * 0.5);
-        assert!(
-            sup(mid).is_some(),
-            "the chord {:?} -> {:?} passes over the hole",
-            w[0].0,
-            w[1].0
-        );
+        assert!(sup(mid).is_some(), "the chord {:?} -> {:?} passes over the hole", w[0].0, w[1].0);
     }
 }
 
@@ -101,11 +81,7 @@ fn a_chord_over_missing_ground_is_refused() {
 /// passes beside is refused as before.
 #[test]
 fn a_ridge_under_the_curve_alone_is_still_refused() {
-    let (a, m, b) = (
-        Point2::new(-0.25, 0.0),
-        Point2::new(0.0, 0.04),
-        Point2::new(0.25, 0.0),
-    );
+    let (a, m, b) = (Point2::new(-0.25, 0.0), Point2::new(0.0, 0.04), Point2::new(0.25, 0.0));
     let ridge = |q: Point2| Some(if q.y > 0.02 { 0.1 } else { 0.0 });
     assert!(off(a, m, b, 0.0, EPS, &ridge) > EPS);
 }
@@ -113,10 +89,7 @@ fn a_ridge_under_the_curve_alone_is_still_refused() {
 /// The user's minimum step stays the floor of this refinement too.
 #[test]
 fn the_minimum_step_floors_the_refinement() {
-    let ring: Vec<Point2> = (0..256)
-        .map(|i| TAU * f64::from(i) / 256.0)
-        .map(|a| Point2::new(a.cos(), a.sin()))
-        .collect();
+    let ring: Vec<Point2> = (0..256).map(|i| TAU * f64::from(i) / 256.0).map(|a| Point2::new(a.cos(), a.sin())).collect();
     let runs = march_loop(&ring, &|q| Some(hill(q)), DELTA0, TOL, 1e-6, 0.4);
     let n = runs[0].len();
     // The last chord is what is left of the loop.
@@ -137,10 +110,7 @@ fn a_straight_line_is_asked_what_it_was_asked_before() {
             let (s, c) = (f64::from(k) * TAU / 360.0).sin_cos();
             let pos = |t: f64| Point2::new(origin.x + t * c, origin.y + t * s);
             for h in 0..12 {
-                let (t, tn) = (
-                    f64::from(k) * 0.37,
-                    f64::from(k) * 0.37 + DELTA0 / f64::from(1 << h),
-                );
+                let (t, tn) = (f64::from(k) * 0.37, f64::from(k) * 0.37 + DELTA0 / f64::from(1 << h));
                 let asked = Cell::new(0);
                 let ask = |q: Point2| {
                     asked.set(asked.get() + 1);
@@ -149,11 +119,7 @@ fn a_straight_line_is_asked_what_it_was_asked_before() {
                 let m = pos((t + tn) * 0.5);
                 let z = (ripple(pos(t)) + ripple(pos(tn))) * 0.5;
                 let dev = off(pos(t), m, pos(tn), z, EPS, &ask);
-                assert_eq!(
-                    (asked.get(), dev),
-                    (1, (ripple(m) - z).abs()),
-                    "angle {k}, halving {h}"
-                );
+                assert_eq!((asked.get(), dev), (1, (ripple(m) - z).abs()), "angle {k}, halving {h}");
             }
         }
     }

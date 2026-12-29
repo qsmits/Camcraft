@@ -45,8 +45,7 @@ fn params(tab_count: u32, tab_width: f64) -> ContourParams {
         tab_height: 1.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -201,10 +200,7 @@ fn a_wide_tab_keeps_its_full_width() {
     let w = bridge_widths(&t, 0.01);
     assert_eq!(w.len(), 3, "{w:?}");
     assert!(w.iter().all(|b| *b >= 10.0 - 0.03), "{w:?}");
-    assert!(
-        w.iter().filter(|b| at_least(**b, 10.0)).count() >= 2,
-        "{w:?}"
-    );
+    assert!(w.iter().filter(|b| at_least(**b, 10.0)).count() >= 2, "{w:?}");
 }
 
 #[test]

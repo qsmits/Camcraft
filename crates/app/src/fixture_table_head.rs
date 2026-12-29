@@ -18,9 +18,9 @@ use crate::fixture::{FixtureBox, MeshedFixture};
 use crate::fixture_struck::{grown, padded_hits};
 use crate::geometry::Point3;
 use crate::machine::{self, AxisLimits, Machine, tilt_chain};
-use crate::operation;
 use crate::posting::index_swing::{self, RotaryLine};
 use crate::posting::swing_pivot;
+use crate::operation;
 use crate::schema::Operation;
 use crate::verify::{HeadTilt, MachinePath, TablePose, Warning, machine_path};
 
@@ -32,34 +32,20 @@ use crate::verify::{HeadTilt, MachinePath, TablePose, Warning, machine_path};
 /// # Errors
 /// By name, when the pose of the machine cannot be read. The steel is then
 /// not judged, never read as clear.
-pub(crate) fn machine_path_of(
-    world: &World,
-    op: &Operation,
-    path: &Toolpath,
-) -> Result<Option<MachinePath>, String> {
-    let Some(m) = machine::of_setup(world, op.setup.as_deref()).1 else {
-        return Ok(None);
-    };
-    on_machine(&m, path, || {
-        swing_pivot::about(world, op.setup.as_deref()).point
-    })
+pub(crate) fn machine_path_of(world: &World, op: &Operation, path: &Toolpath) -> Result<Option<MachinePath>, String> {
+    let Some(m) = machine::of_setup(world, op.setup.as_deref()).1 else { return Ok(None) };
+    on_machine(&m, path, || swing_pivot::about(world, op.setup.as_deref()).point)
 }
 
 /// [`machine_path_of`] on machine `m`, its rotary pivot at `pivot`.
-fn on_machine(
-    m: &Machine,
-    path: &Toolpath,
-    pivot: impl FnOnce() -> [f64; 3],
-) -> Result<Option<MachinePath>, String> {
+fn on_machine(m: &Machine, path: &Toolpath, pivot: impl FnOnce() -> [f64; 3]) -> Result<Option<MachinePath>, String> {
     if let Some(a) = half_stated(m).filter(|_| leans(path)) {
         return Err(format!(
             "a fixture that stands still is not judged: {} states for one rotary of its A/B pair whether it turns the part, and not for {} - load the machine again",
             m.model, a.name
         ));
     }
-    let Some((tilt, table)) = table_and_head(m) else {
-        return Ok(None);
-    };
+    let Some((tilt, table)) = table_and_head(m) else { return Ok(None) };
     let [x, y, z] = pivot();
     read(m, tilt, table, path, Point3::new(x, y, z)).map_err(|why| {
         format!("a fixture that stands still is not judged: {why} ({} turns the table on {} and tilts the head)", m.model, table.name)
@@ -68,18 +54,12 @@ fn on_machine(
 
 /// True when a move of `path` stands off the upright.
 pub(crate) fn leans(path: &Toolpath) -> bool {
-    path.moves
-        .iter()
-        .any(|mv| mv.axis.is_some_and(|a| !crate::cl::is_vertical(&a)))
+    path.moves.iter().any(|mv| mv.axis.is_some_and(|a| !crate::cl::is_vertical(&a)))
 }
 
 /// The rotaries A and B of `m`, when it has the two.
 fn pair(m: &Machine) -> Option<(&AxisLimits, &AxisLimits)> {
-    let find = |n: &str| {
-        m.axes
-            .iter()
-            .find(|a| a.rotary && a.name.trim().eq_ignore_ascii_case(n))
-    };
+    let find = |n: &str| m.axes.iter().find(|a| a.rotary && a.name.trim().eq_ignore_ascii_case(n));
     Some((find("A")?, find("B")?))
 }
 
@@ -111,13 +91,7 @@ fn along(a: &AxisLimits, k: usize) -> bool {
     matches!(index_swing::rotary_line(a), RotaryLine::Horizontal(u) if u[k] >= 1.0 - 1e-9)
 }
 
-fn read(
-    m: &Machine,
-    tilt: HeadTilt,
-    table: &AxisLimits,
-    path: &Toolpath,
-    pivot: Point3,
-) -> Result<Option<MachinePath>, String> {
+fn read(m: &Machine, tilt: HeadTilt, table: &AxisLimits, path: &Toolpath, pivot: Point3) -> Result<Option<MachinePath>, String> {
     if !leans(path) {
         return Ok(None); // the letters stay at zero
     }
@@ -156,10 +130,7 @@ fn read(
         return Err("the line of its head rotary is not along +X or +Y".to_owned());
     }
     if index_swing::off_origin(table) {
-        return Err(
-            "the stated pivot or offset of its table rotary moves the line off the WCS origin"
-                .to_owned(),
-        );
+        return Err("the stated pivot or offset of its table rotary moves the line off the WCS origin".to_owned());
     }
     machine_path(path, &poses, tilt, pivot).map(Some)
 }
@@ -174,48 +145,19 @@ pub(crate) fn same_move(a: &Warning, b: &Warning) -> bool {
 /// pad of that path, as `fixture_struck::op_hits_at` grows it by the smoothing deviation.
 pub(crate) fn standing_hits(
     run: &MachinePath,
-    tool: (
-        &crate::tools::ToolGeom,
-        &camcraft_tools::holder_profile::HolderStack,
-    ),
+    tool: (&crate::tools::ToolGeom, &camcraft_tools::holder_profile::HolderStack),
     fixed: &[FixtureBox],
     spindle: Option<(f64, f64)>,
     meshes: &[MeshedFixture],
     swell: f64,
 ) -> Vec<Warning> {
     let steel: Vec<_> = fixed.iter().map(|b| grown(b, run.pad)).collect();
-    let meshes: Vec<_> = meshes
-        .iter()
-        .map(|m| {
-            MeshedFixture::new(
-                m.name.clone(),
-                grown(&m.aabb, run.pad),
-                m.triangles().into(),
-            )
-        })
-        .collect();
-    let wh = crate::verify::Workholding {
-        a_turn_short: false,
-        turning: &steel,
-        fixed: &[],
-        axis: None,
-        chain: None,
-    };
+    let meshes: Vec<_> = meshes.iter().map(|m| MeshedFixture::new(m.name.clone(), grown(&m.aabb, run.pad), m.triangles().into())).collect();
+    let wh = crate::verify::Workholding { a_turn_short: false, turning: &steel, fixed: &[], axis: None, chain: None };
     let mut out: Vec<Warning> = Vec::new();
-    for w in padded_hits(
-        &run.path,
-        tool,
-        &wh,
-        spindle,
-        &meshes,
-        (operation::GOUGE_TOL, swell + run.pad),
-    ) {
-        let Warning::FixtureHit { at, fixture_part } = w else {
-            continue;
-        };
-        let Some(&at) = run.source.get(at) else {
-            continue;
-        };
+    for w in padded_hits(&run.path, tool, &wh, spindle, &meshes, (operation::GOUGE_TOL, swell + run.pad)) {
+        let Warning::FixtureHit { at, fixture_part } = w else { continue };
+        let Some(&at) = run.source.get(at) else { continue };
         let w = Warning::FixtureHit { at, fixture_part };
         if !out.iter().rev().any(|h| same_move(h, &w)) {
             out.push(w);

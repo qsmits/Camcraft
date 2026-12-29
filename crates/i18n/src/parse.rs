@@ -33,9 +33,7 @@ pub(crate) fn row(line: &str, number: usize) -> Row {
         return Row::Refuse(format!("line {number}: expected `=` after the key: {t}"));
     };
     let Some(rest) = rest.trim_start().strip_prefix('"') else {
-        return Row::Refuse(format!(
-            "line {number}: the translation must start with a quote: {t}"
-        ));
+        return Row::Refuse(format!("line {number}: the translation must start with a quote: {t}"));
     };
     let (value, rest) = match quoted(rest) {
         Some(v) => v,

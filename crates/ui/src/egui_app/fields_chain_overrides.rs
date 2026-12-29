@@ -40,15 +40,9 @@ fn sketch_chain_overrides_inner(
     }
     group(ui, "Per-chain overrides", None, |ui| {
         if allow_open_sides {
-            hint(
-                ui,
-                "Closed: Auto/Inside/Outside. Open: Centerline/Left/Right after Reverse.",
-            );
+            hint(ui, "Closed: Auto/Inside/Outside. Open: Centerline/Left/Right after Reverse.");
         } else {
-            hint(
-                ui,
-                "Closed: Auto/Inside/Outside. Open: Centerline only with optional Reverse.",
-            );
+            hint(ui, "Closed: Auto/Inside/Outside. Open: Centerline only with optional Reverse.");
         }
         for (i, info) in infos.iter().enumerate() {
             let existing = overrides
@@ -69,34 +63,21 @@ fn sketch_chain_overrides_inner(
                 // #1119: the chain's line names its side combo.
                 let lab = ui.label(format!("{} · {} ({auto_tag})", info.label, info.layer));
                 let (mut choices, mut names) = if info.closed {
-                    (
-                        vec![None, Some(ChainSide::Inside), Some(ChainSide::Outside)],
-                        vec!["Auto".to_owned(), "Inside".to_owned(), "Outside".to_owned()],
-                    )
+                    (vec![None, Some(ChainSide::Inside), Some(ChainSide::Outside)],
+                     vec!["Auto".to_owned(), "Inside".to_owned(), "Outside".to_owned()])
                 } else if allow_open_sides {
-                    (
-                        vec![None, Some(ChainSide::Left), Some(ChainSide::Right)],
-                        vec![
-                            "Centerline".to_owned(),
-                            "Left".to_owned(),
-                            "Right".to_owned(),
-                        ],
-                    )
+                    (vec![None, Some(ChainSide::Left), Some(ChainSide::Right)],
+                     vec!["Centerline".to_owned(), "Left".to_owned(), "Right".to_owned()])
                 } else {
                     (vec![None], vec!["Centerline".to_owned()])
                 };
                 // A bad loaded draft stays visible until the operator changes it.
                 if !choices.contains(&side) {
                     choices.push(side);
-                    names.push(format!(
-                        "Invalid: {}",
-                        side.map(ChainSide::word).unwrap_or("unset")
-                    ));
+                    names.push(format!("Invalid: {}", side.map(ChainSide::word).unwrap_or("unset")));
                 }
                 let mut idx = choices.iter().position(|value| *value == side).unwrap_or(0);
-                crate::egui_app::layout::named_by(ui, lab.id, |ui| {
-                    combo_owned(ui, &format!("c_ov_side_{i}"), &mut idx, &names)
-                });
+                crate::egui_app::layout::named_by(ui, lab.id, |ui| combo_owned(ui, &format!("c_ov_side_{i}"), &mut idx, &names));
                 side = choices.get(idx).copied().flatten();
                 ui.checkbox(&mut reverse, "Reverse");
             });

@@ -22,8 +22,7 @@ pub struct OldCycle {
 /// `n.s` of a `CYCL DEF n.s` token.
 fn split_number(tok: &str) -> Option<(u32, u32)> {
     let (c, s) = tok.split_once('.')?;
-    let all_digits =
-        |t: &str| !t.is_empty() && t.len() <= 4 && t.bytes().all(|b| b.is_ascii_digit());
+    let all_digits = |t: &str| !t.is_empty() && t.len() <= 4 && t.bytes().all(|b| b.is_ascii_digit());
     if !all_digits(c) || !all_digits(s) {
         return None;
     }
@@ -57,12 +56,7 @@ impl Machine<'_> {
     }
 
     /// `CYCL DEF n.s ...`: cycles 9 and 32; other sub-block cycles are refused by name.
-    pub fn old_cycle_def(
-        &mut self,
-        b: &Block,
-        num: &str,
-        rest: &[String],
-    ) -> Result<(), GcodeError> {
+    pub fn old_cycle_def(&mut self, b: &Block, num: &str, rest: &[String]) -> Result<(), GcodeError> {
         let Some((c, s)) = split_number(num) else {
             return Err(b.syntax(&format!("cycle number '{num}' is not a number")));
         };
@@ -146,9 +140,7 @@ impl Machine<'_> {
                 };
                 let mm = check_len(b.line, "tolerance T", value(b, "tolerance T", v, &self.q)?)?;
                 if mm < 0.0 {
-                    return Err(
-                        b.invalid_cycle(&format!("tolerance T ({mm}) must not be negative"))
-                    );
+                    return Err(b.invalid_cycle(&format!("tolerance T ({mm}) must not be negative")));
                 }
                 Ok(())
             }
@@ -175,9 +167,7 @@ fn hsc_block(b: &Block, rest: &[String], m: &Machine<'_>) -> Result<(), GcodeErr
     };
     let deg = value(b, "rotary tolerance TA", v, &m.q)?;
     if !(0.0..=360.0).contains(&deg) {
-        return Err(b.invalid_cycle(&format!(
-            "rotary tolerance TA ({deg}) must be in [0, 360] degrees"
-        )));
+        return Err(b.invalid_cycle(&format!("rotary tolerance TA ({deg}) must be in [0, 360] degrees")));
     }
     Ok(())
 }

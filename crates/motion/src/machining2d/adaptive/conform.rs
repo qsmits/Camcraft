@@ -55,23 +55,14 @@ impl Planner<'_> {
     /// stock) and read on both rims: the worse reading, in the planner's
     /// own degrees, and where. Past `limit` the walk is abandoned (the
     /// trial has failed).
-    pub(super) fn conform_walk(
-        &self,
-        ras: &mut Raster,
-        rev: &[Point2],
-        limit: f64,
-    ) -> (f64, Point2) {
+    pub(super) fn conform_walk(&self, ras: &mut Raster, rev: &[Point2], limit: f64) -> (f64, Point2) {
         let mut probe = ras.clone();
         let fine = ras.walk_until(rev, (self.s.r, self.rim, self.step), limit);
         if fine.0 > limit {
             return fine;
         }
         let d = 2.0 * self.s.r;
-        let lim = if limit.is_finite() {
-            deg_at_rim(load_at_rim(limit, d, self.rim), d, self.coarse_rim())
-        } else {
-            f64::INFINITY
-        };
+        let lim = if limit.is_finite() { deg_at_rim(load_at_rim(limit, d, self.rim), d, self.coarse_rim()) } else { f64::INFINITY };
         let (deg, at) = probe.walk_until(rev, (self.s.r, self.coarse_rim(), self.step), lim);
         let coarse = self.coarse_as_planned(deg);
         if coarse > fine.0 { (coarse, at) } else { fine }

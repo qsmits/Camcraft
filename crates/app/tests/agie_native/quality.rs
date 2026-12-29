@@ -7,12 +7,7 @@ const FINE: &str = include_str!("../../../../examples/agie/fine-punch.camscript"
 const PUNCH_OBJ: &str = include_str!("../../../../examples/agie/punch.obj");
 
 /// Copy `assets` into `examples/agie` of `dir`, write `script` there and run it.
-pub(super) fn run(
-    dir: &Path,
-    name: &str,
-    script: &str,
-    assets: &[(&str, &str)],
-) -> std::process::Output {
+pub(super) fn run(dir: &Path, name: &str, script: &str, assets: &[(&str, &str)]) -> std::process::Output {
     let examples = dir.join("examples/agie");
     fs::create_dir_all(&examples).unwrap();
     for (file, text) in assets {
@@ -220,16 +215,9 @@ pub(super) fn mixed_pair(first: &str, second: &str) -> String {
         rows,
         1,
     );
-    assert!(
-        script.contains("AGIE_BERCO_RA035"),
-        "the machine rows of punch-pair.camscript changed"
-    );
+    assert!(script.contains("AGIE_BERCO_RA035"), "the machine rows of punch-pair.camscript changed");
     let mut works = script.split("condition: \"AGIE_QN2\"");
-    let (head, middle, tail) = (
-        works.next().unwrap(),
-        works.next().unwrap(),
-        works.next().unwrap(),
-    );
+    let (head, middle, tail) = (works.next().unwrap(), works.next().unwrap(), works.next().unwrap());
     assert!(works.next().is_none());
     format!("{head}condition: \"{first}\"{middle}condition: \"{second}\"{tail}")
 }
@@ -239,26 +227,12 @@ pub(super) fn mixed_pair(first: &str, second: &str) -> String {
 #[test]
 fn a_group_with_mixed_wire_conditions_is_refused_in_either_order() {
     let assets: &[(&str, &str)] = &[
-        (
-            "pair-left.obj",
-            include_str!("../../../../examples/agie/pair-left.obj"),
-        ),
-        (
-            "pair-right.obj",
-            include_str!("../../../../examples/agie/pair-right.obj"),
-        ),
+        ("pair-left.obj", include_str!("../../../../examples/agie/pair-left.obj")),
+        ("pair-right.obj", include_str!("../../../../examples/agie/pair-right.obj")),
     ];
-    for (first, second) in [
-        ("AGIE_QN2", "AGIE_BERCO_RA035"),
-        ("AGIE_BERCO_RA035", "AGIE_QN2"),
-    ] {
+    for (first, second) in [("AGIE_QN2", "AGIE_BERCO_RA035"), ("AGIE_BERCO_RA035", "AGIE_QN2")] {
         let temp = tempfile::tempdir().unwrap();
-        let output = run(
-            temp.path(),
-            "punch-pair.camscript",
-            &mixed_pair(first, second),
-            assets,
-        );
+        let output = run(temp.path(), "punch-pair.camscript", &mixed_pair(first, second), assets);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             !output.status.success()
@@ -267,9 +241,6 @@ fn a_group_with_mixed_wire_conditions_is_refused_in_either_order() {
                 ),
             "{first} then {second}: {stderr}"
         );
-        assert!(
-            !temp.path().join("PAIR20").exists(),
-            "{first} then {second}"
-        );
+        assert!(!temp.path().join("PAIR20").exists(), "{first} then {second}");
     }
 }

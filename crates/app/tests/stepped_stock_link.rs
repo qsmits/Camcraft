@@ -22,9 +22,7 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -54,10 +52,7 @@ fn quad(a: Point3, b: Point3, c: Point3, d: Point3, f: &mut Vec<Triangle>) {
 /// An outward-wound casting: a 60 x 60 slab Z -10..20 with a boss over
 /// `[x0, x1] x [y0, y1]` up to Z 30 (inside the slab's outline). Closed.
 fn casting([x0, x1, y0, y1]: [f64; 4]) -> Mesh {
-    let slab = cube(
-        Point3::new(-30.0, -30.0, -10.0),
-        Point3::new(30.0, 30.0, LOW),
-    );
+    let slab = cube(Point3::new(-30.0, -30.0, -10.0), Point3::new(30.0, 30.0, LOW));
     let boss = cube(Point3::new(x0, y0, LOW), Point3::new(x1, y1, BOSS));
     let mut f: Vec<Triangle> = slab.facets[0..2].to_vec();
     f.extend(slab.facets[4..12].iter().cloned());
@@ -89,10 +84,7 @@ fn part() -> Mesh {
         let n = (k + 1) % 4;
         quad(p(o[k]), p(o[n]), p(i[n]), p(i[k]), &mut f);
     }
-    let inner = cube(
-        Point3::new(-10.0, -10.0, 10.0),
-        Point3::new(10.0, 10.0, LOW),
-    );
+    let inner = cube(Point3::new(-10.0, -10.0, 10.0), Point3::new(10.0, 10.0, LOW));
     f.extend(inner.facets[4..12].iter().map(flip));
     f.extend(outer.facets[0..2].iter().cloned());
     f.extend(inner.facets[0..2].iter().map(flip));
@@ -100,14 +92,7 @@ fn part() -> Mesh {
 }
 
 fn drill() -> OpParams {
-    let hole = |x: f64| Hole {
-        xy: Point2::new(x, Y),
-        radius: 2.0,
-        entry_z: LOW,
-        floor_z: 12.0,
-        through: false,
-        stepped: false,
-    };
+    let hole = |x: f64| Hole { xy: Point2::new(x, Y), radius: 2.0, entry_z: LOW, floor_z: 12.0, through: false, stepped: false };
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -122,8 +107,7 @@ fn drill() -> OpParams {
         plunge_feed: 100.0,
         holes: XS.iter().map(|&x| hole(x)).collect(),
         cross: Vec::new(),
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -135,35 +119,16 @@ fn run(boss: [f64; 4]) -> ((usize, f64), Vec<Warning>, Result<(), String>) {
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("casting", casting(boss)));
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    let shape = StockShape::FromModel {
-        source: "casting".into(),
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, shape, Location::default()).expect("stock"),
-    );
+    let shape = StockShape::FromModel { source: "casting".into() };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
     // The casting stays in the tree, marked raw stock only (#1094): a
     // from-model stock whose source is gone has an unknown chord and is
     // never re-read (#1056), so deleting it would prove nothing here.
-    h.execute(
-        &world,
-        SetStockSourceOnly::new(&world, true).expect("raw stock only"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "DR-0400")
-        .map(|(_, t)| t)
-        .expect("catalog");
+    h.execute(&world, SetStockSourceOnly::new(&world, true).expect("raw stock only"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, "T", tool).expect("tool"));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Op1", "T", SrcRef::Entity("part".into()), drill())
-            .expect("create op"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Op1").expect("generate op"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Op1", "T", SrcRef::Entity("part".into()), drill()).expect("create op"));
+    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate op"));
     let e = model::find_by_name(&world, "Op1").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("toolpath");
     let moves = &cache.path.moves;
@@ -185,30 +150,16 @@ fn run(boss: [f64; 4]) -> ((usize, f64), Vec<Warning>, Result<(), String>) {
 fn a_link_over_the_low_part_of_a_stepped_stock_passes_and_posts() {
     // The boss at y 3..13: the link at y -5 passes 8 mm from it.
     let ((at, z), warns, posted) = run([-2.0, 2.0, 3.0, 13.0]);
-    assert!(
-        z > LOW && z < BOSS,
-        "the fixture's link must run between the two tops, not at Z {z}"
-    );
+    assert!(z > LOW && z < BOSS, "the fixture's link must run between the two tops, not at Z {z}");
     assert!(!warns.contains(&Warning::RapidInStock { at }), "{warns:?}");
-    assert!(
-        !warns
-            .iter()
-            .any(|w| matches!(w, Warning::RapidInStock { .. })),
-        "{warns:?}"
-    );
+    assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{warns:?}");
     assert!(posted.is_ok(), "{posted:?}");
 }
 
 fn convicted_and_blocked(boss: [f64; 4], what: &str) {
     let ((at, z), warns, posted) = run(boss);
-    assert!(
-        z < BOSS,
-        "{what}: the link must run under the boss's top, not at Z {z}"
-    );
-    assert!(
-        warns.contains(&Warning::RapidInStock { at }),
-        "{what}: the link went unnamed: {warns:?}"
-    );
+    assert!(z < BOSS, "{what}: the link must run under the boss's top, not at Z {z}");
+    assert!(warns.contains(&Warning::RapidInStock { at }), "{what}: the link went unnamed: {warns:?}");
     match posted {
         Ok(()) => panic!("{what}: a program linking through the boss posted"),
         Err(e) => assert!(e.contains("post blocked"), "{what}: {e}"),

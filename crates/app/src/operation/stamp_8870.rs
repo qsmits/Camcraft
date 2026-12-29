@@ -50,16 +50,8 @@ mod tests {
 
     fn contour(s: Side, e: Entry3D, transition: Option<Entry3D>) -> OpParams {
         let mut p = seed_params(OpType::Contour.ordinal());
-        if let OpParams::Contour {
-            side,
-            entry,
-            links,
-            lead,
-            ..
-        } = &mut p
-        {
-            (*side, *entry, links.transition, *lead) =
-                (s, e, transition, Lead::Perpendicular { length: 3.0 });
+        if let OpParams::Contour { side, entry, links, lead, .. } = &mut p {
+            (*side, *entry, links.transition, *lead) = (s, e, transition, Lead::Perpendicular { length: 3.0 });
         }
         p
     }
@@ -69,29 +61,14 @@ mod tests {
     fn a_bore_side_helix_transition_with_a_perpendicular_lead_reads_stale_once() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(
-                    Point3::new(-30.0, -30.0, 0.0),
-                    Point3::new(30.0, 30.0, 20.0),
-                ),
-            ),
-        );
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == TOOL)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let stale = |p: &OpParams| {
             let digest = |before: bool| {
                 SKIP_8870.set(before);
-                let s = current_stamp(&world, TOOL, &part, p, "C", None)
-                    .expect("digest")
-                    .0;
+                let s = current_stamp(&world, TOOL, &part, p, "C", None).expect("digest").0;
                 SKIP_8870.set(false);
                 s
             };
@@ -100,19 +77,10 @@ mod tests {
         let helix = Some(Entry3D::Helix);
         for e in [Entry3D::Ramp, Entry3D::Plunge, Entry3D::Arc] {
             assert!(stale(&contour(Side::Inside, e, helix)), "{e:?}: Inside");
-            assert!(
-                !stale(&contour(Side::Outside, e, helix)),
-                "{e:?}: the wall side flies no helix"
-            );
+            assert!(!stale(&contour(Side::Outside, e, helix)), "{e:?}: the wall side flies no helix");
             assert!(!stale(&contour(Side::Inside, e, None)), "{e:?}: no helix");
         }
-        assert!(
-            !stale(&contour(Side::Inside, Entry3D::Helix, helix)),
-            "the Helix entry opened the column"
-        );
-        assert!(
-            !stale(&seed_params(OpType::Pocket.ordinal())),
-            "another kind keeps its stamp"
-        );
+        assert!(!stale(&contour(Side::Inside, Entry3D::Helix, helix)), "the Helix entry opened the column");
+        assert!(!stale(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 }

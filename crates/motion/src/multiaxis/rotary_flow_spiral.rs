@@ -1,4 +1,4 @@
-//! The Rotary Flow continuous spiral (#5584): ONE curve between the
+﻿//! The Rotary Flow continuous spiral (#5584): ONE curve between the
 //! band's two selected edges. In the developed band the spiral is the
 //! integral curve that advances the cross fraction one stepover per
 //! revolution while theta circulates ONE way: revolution `m` walks the
@@ -78,8 +78,7 @@ pub(super) fn band_is_full(ax: &Axis, b: &Basis, a: &Unwrapped, e: &Unwrapped, s
     let (Some(ka), Some(kb)) = (turns(a), turns(e)) else {
         return false;
     };
-    ka == kb
-        && ka.abs() == 1.0
+    ka == kb && ka.abs() == 1.0
         && seam_gap(ax, b, a, e, 0.0) <= step
         && seam_gap(ax, b, a, e, 0.5) <= step
         && seam_gap(ax, b, a, e, 1.0) <= step
@@ -332,44 +331,12 @@ pub(super) fn spiral_band(
     let mut out = own_budget();
     // The entry: the first walk's place-0 station - the first edge's
     // own guide point, ring or not.
-    let w0 = *walks
-        .first()
-        .ok_or_else(|| GenError::Empty("Rotary Flow: the spiral has no revolution".into()))?;
-    let first = station_at(
-        ax,
-        basis,
-        facets,
-        boxes,
-        a,
-        e,
-        drop,
-        w0,
-        cross(w0, 0.0),
-        0.0,
-        mirror,
-        r,
-        tol,
-    )?;
+    let w0 = *walks.first().ok_or_else(|| GenError::Empty("Rotary Flow: the spiral has no revolution".into()))?;
+    let first = station_at(ax, basis, facets, boxes, a, e, drop, w0, cross(w0, 0.0), 0.0, mirror, r, tol)?;
     out.centers.push(first);
     let mut last = first;
     for (i, &w) in walks.iter().enumerate() {
-        let at = |u: f64| {
-            station_at(
-                ax,
-                basis,
-                facets,
-                boxes,
-                a,
-                e,
-                drop,
-                w,
-                cross(w, u),
-                u,
-                mirror,
-                r,
-                tol,
-            )
-        };
+        let at = |u: f64| station_at(ax, basis, facets, boxes, a, e, drop, w, cross(w, u), u, mirror, r, tol);
         let walk = Walk {
             at: &at,
             facets,
@@ -396,26 +363,10 @@ pub(super) fn spiral_band(
         last = at(1.0)?;
         // The handover: across the seam gap the short way, on the surface.
         if let Some(&n) = walks.get(i + 1) {
-            let start = station_at(
-                ax,
-                basis,
-                facets,
-                boxes,
-                a,
-                e,
-                drop,
-                n,
-                cross(n, 0.0),
-                0.0,
-                mirror,
-                r,
-                tol,
-            )?;
+            let start = station_at(ax, basis, facets, boxes, a, e, drop, n, cross(n, 0.0), 0.0, mirror, r, tol)?;
             let d = start - last;
             if d.dot(d).sqrt() > 4.0 * cell {
-                seam_crossing(
-                    ax, basis, facets, boxes, drop, last, start, w, r, tol, &mut out,
-                )?;
+                seam_crossing(ax, basis, facets, boxes, drop, last, start, w, r, tol, &mut out)?;
                 last = out.centers.last().copied().ok_or_else(|| {
                     GenError::Invalid("Rotary Flow: the spiral lost its place".into())
                 })?;
@@ -433,8 +384,8 @@ pub(super) fn spiral_band(
 }
 
 #[cfg(test)]
+mod rotary_flow_spiral_tests;
+#[cfg(test)]
 mod rotary_flow_spiral_cap_tests;
 #[cfg(test)]
 mod rotary_flow_spiral_ring_tests;
-#[cfg(test)]
-mod rotary_flow_spiral_tests;

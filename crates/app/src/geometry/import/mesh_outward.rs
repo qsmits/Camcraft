@@ -27,19 +27,14 @@ pub(super) fn turn_outward(mesh: &mut Mesh) -> Result<Option<String>, ImportErro
         }
     }
     for (i, a) in bounds.iter().enumerate() {
-        if w.bodies[i] != BodyWinding::InsideOut {
-            continue;
-        }
+        if w.bodies[i] != BodyWinding::InsideOut { continue; }
         let Some(a) = a else { continue };
         for (j, b) in bounds.iter().enumerate() {
             let Some(b) = b else { continue };
             if i != j
-                && a.min.x <= b.max.x
-                && b.min.x <= a.max.x
-                && a.min.y <= b.max.y
-                && b.min.y <= a.max.y
-                && a.min.z <= b.max.z
-                && b.min.z <= a.max.z
+                && a.min.x <= b.max.x && b.min.x <= a.max.x
+                && a.min.y <= b.max.y && b.min.y <= a.max.y
+                && a.min.z <= b.max.z && b.min.z <= a.max.z
             {
                 return Err(ImportError::AmbiguousShells);
             }

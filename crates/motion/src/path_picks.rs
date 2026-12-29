@@ -113,13 +113,8 @@ impl PathPicks {
                     "only one {what} point is taken for each operation so far - clear the other {what} points"
                 ));
             }
-            if picks
-                .iter()
-                .any(|p| !(coord(p.xy.x) && coord(p.xy.y) && p.z.is_none_or(coord)))
-            {
-                return Some(format!(
-                    "the {what} point must be finite coordinates within 1 km of the origin"
-                ));
+            if picks.iter().any(|p| !(coord(p.xy.x) && coord(p.xy.y) && p.z.is_none_or(coord))) {
+                return Some(format!("the {what} point must be finite coordinates within 1 km of the origin"));
             }
         }
         if self.tabs.len() > TAB_PICKS_MAX {
@@ -129,14 +124,10 @@ impl PathPicks {
             ));
         }
         if self.tabs.iter().any(|p| !(coord(p.xy.x) && coord(p.xy.y))) {
-            return Some(
-                "a tab position must be finite coordinates within 1 km of the origin".into(),
-            );
+            return Some("a tab position must be finite coordinates within 1 km of the origin".into());
         }
         if self.tabs.iter().any(|p| p.z.is_some()) {
-            return Some(
-                "a tab position is a model X/Y point - state it as [x, y], without a Z".into(),
-            );
+            return Some("a tab position is a model X/Y point - state it as [x, y], without a Z".into());
         }
         None
     }

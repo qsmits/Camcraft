@@ -18,29 +18,21 @@ fn cut_recipe_with_a_named_material_requires_a_destination_material() {
         SetStockMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("aluminium"),
     );
     let recipe = CutRecipe::capture(&world, "Face1", "Aluminium face").expect("capture");
-    history.execute(
-        &world,
-        SetStockMaterial::new(&world, None).expect("clear material"),
-    );
+    history.execute(&world, SetStockMaterial::new(&world, None).expect("clear material"));
     let err = ApplyCutRecipe::new(&world, &recipe, "Face2", SrcRef::Stock)
         .err()
         .expect("refused")
         .to_string();
-    assert!(
-        err.contains("Aluminium face") && err.contains("no material"),
-        "{err}"
-    );
+    assert!(err.contains("Aluminium face") && err.contains("no material"), "{err}");
     assert!(model::find_by_name(&world, "Face2").is_none());
 
     history.execute(
         &world,
-        SetStockMaterial::new(&world, Some(WorkMaterial::Aluminium6061))
-            .expect("matching material"),
+        SetStockMaterial::new(&world, Some(WorkMaterial::Aluminium6061)).expect("matching material"),
     );
     history.execute(
         &world,
-        ApplyCutRecipe::new(&world, &recipe, "Face2", SrcRef::Stock)
-            .expect("matching material applies"),
+        ApplyCutRecipe::new(&world, &recipe, "Face2", SrcRef::Stock).expect("matching material applies"),
     );
     assert!(model::find_by_name(&world, "Face2").is_some());
 }
@@ -68,20 +60,14 @@ fn cut_recipe_does_not_transfer_holes_to_a_different_source() {
             10.0,
             &mut facets,
         );
-        history.execute(
-            &world,
-            ImportModel::from_mesh(name, Mesh::from_facets(facets)),
-        );
+        history.execute(&world, ImportModel::from_mesh(name, Mesh::from_facets(facets)));
     }
     let drill = catalog()
         .into_iter()
         .find(|(n, _)| *n == "DR-0600")
         .map(|(_, t)| t)
         .expect("drill");
-    history.execute(
-        &world,
-        AddTool::new(&world, "DR-0600", drill).expect("add drill"),
-    );
+    history.execute(&world, AddTool::new(&world, "DR-0600", drill).expect("add drill"));
     let mut params = seed_params(OpType::Drill.ordinal());
     if let OpParams::Drill { holes, cycle, .. } = &mut params {
         *holes = vec![saved_hole()];
@@ -89,14 +75,8 @@ fn cut_recipe_does_not_transfer_holes_to_a_different_source() {
     }
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Drill old",
-            "DR-0600",
-            SrcRef::Entity("old".into()),
-            params,
-        )
-        .expect("create drill"),
+        CreateOperation::new(&world, "Drill old", "DR-0600", SrcRef::Entity("old".into()), params)
+            .expect("create drill"),
     );
     let recipe = CutRecipe::capture(&world, "Drill old", "Plate drilling").expect("capture drill");
     let err = ApplyCutRecipe::new(&world, &recipe, "Drill new", SrcRef::Entity("new".into()))
@@ -127,9 +107,7 @@ fn cut_recipe_refuses_other_saved_coordinates_by_name() {
     ] {
         let mut params = seed_params(kind.ordinal());
         match &mut params {
-            OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => {
-                *holes = vec![saved_hole()]
-            }
+            OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => *holes = vec![saved_hole()],
             _ => {}
         }
         let recipe = CutRecipe {
@@ -137,8 +115,7 @@ fn cut_recipe_refuses_other_saved_coordinates_by_name() {
             tool: TOOL.into(),
             material: None,
             params,
-            spindle_rpm: None,
-            open_feeds: Default::default(),
+            spindle_rpm: None, open_feeds: Default::default(),
         };
         let err = ApplyCutRecipe::new(&world, &recipe, "New", SrcRef::Stock)
             .err()
@@ -158,10 +135,7 @@ fn cut_recipe_refuses_saved_picks_and_plane_origins() {
     use camcraft_app::operation::{ChainOverride, FeatureSel, GeoSel, Tilt};
     let (world, _) = job();
     let mut contour = seed_params(OpType::Contour.ordinal());
-    if let OpParams::Contour {
-        chain_overrides, ..
-    } = &mut contour
-    {
+    if let OpParams::Contour { chain_overrides, .. } = &mut contour {
         chain_overrides.push(ChainOverride {
             entity: "old".into(),
             chain: ChainId(1),
@@ -203,17 +177,13 @@ fn cut_recipe_refuses_saved_picks_and_plane_origins() {
             tool: TOOL.into(),
             material: None,
             params,
-            spindle_rpm: None,
-            open_feeds: Default::default(),
+            spindle_rpm: None, open_feeds: Default::default(),
         };
         let err = ApplyCutRecipe::new(&world, &recipe, "New", SrcRef::Stock)
             .err()
             .expect("geometry refused")
             .to_string();
-        assert!(
-            err.contains("Old geometry") && err.contains("saved geometry"),
-            "{err}"
-        );
+        assert!(err.contains("Old geometry") && err.contains("saved geometry"), "{err}");
         assert!(model::find_by_name(&world, "New").is_none());
     }
 }
@@ -222,10 +192,7 @@ fn cut_recipe_refuses_saved_picks_and_plane_origins() {
 fn cut_recipe_mcp_refuses_an_absent_destination_material() {
     let dir = std::env::temp_dir().join(format!("camcraft-recipe-material-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let lib = dir
-        .join("recipes.camrecipes")
-        .to_string_lossy()
-        .into_owned();
+    let lib = dir.join("recipes.camrecipes").to_string_lossy().into_owned();
     let mut server = Server::new();
     ok(
         &mut server,
@@ -233,11 +200,7 @@ fn cut_recipe_mcp_refuses_an_absent_destination_material() {
         json!({"box": {"dx": 60.0, "dy": 60.0, "dz": 20.0}}),
     );
     ok(&mut server, "add_tool", json!({"catalog": TOOL}));
-    ok(
-        &mut server,
-        "set_stock_material",
-        json!({"material": "aluminium_6061"}),
-    );
+    ok(&mut server, "set_stock_material", json!({"material": "aluminium_6061"}));
     ok(
         &mut server,
         "add_operation",

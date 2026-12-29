@@ -33,21 +33,13 @@ fn refuse_contour(h: &mut H) {
 /// The operation that a fix of an Issues row names.
 fn op_of(fix: &Fix) -> Option<String> {
     match fix {
-        Fix::Regenerate(n)
-        | Fix::ChooseTool(n)
-        | Fix::Open(n)
-        | Fix::Field(n, _)
-        | Fix::ShowMove(n, _) => Some(n.clone()),
+        Fix::Regenerate(n) | Fix::ChooseTool(n) | Fix::Open(n) | Fix::Field(n, _) | Fix::ShowMove(n, _) => Some(n.clone()),
         Fix::ChooseMachine(_)
         | Fix::ChoosePost(_)
         | Fix::ChooseOffset(_)
         | Fix::ShowRefusal
         | Fix::ShowFixture(_)
-        | Fix::ConfirmGap(_)
-        | Fix::SeatFixture(_)
-        | Fix::ConfirmHang(_)
-        | Fix::ConfirmHeld(_)
-        | Fix::ConfirmSeat(_)
+        | Fix::ConfirmGap(_) | Fix::SeatFixture(_) | Fix::ConfirmHang(_) | Fix::ConfirmHeld(_) | Fix::ConfirmSeat(_)
         | Fix::ShowModel(_)
         | Fix::ShowImportFailure
         | Fix::ShowChecks
@@ -57,8 +49,7 @@ fn op_of(fix: &Fix) -> Option<String> {
         | Fix::ShowStockSource(_)
         | Fix::CheckStock(_)
         | Fix::SetWorkZero(_)
-        | Fix::KeepModelOrigin(_)
-        | Fix::OnePiece(_)
+        | Fix::KeepModelOrigin(_) | Fix::OnePiece(_)
         | Fix::ToolLibrary(_) => None,
         Fix::Reselect(n) => Some(n.clone()),
     }
@@ -92,19 +83,12 @@ fn agree(h: &H, case: &str) -> Vec<(String, JobEnd)> {
     );
     for ((_, cause), (name, end, why)) in failed_in_issues.iter().zip(&standing) {
         if *end == JobEnd::Failed {
-            assert!(
-                cause.contains(why.as_str()),
-                "{case}: {name} has the same reason: Issues {cause:?}, Jobs {why:?}"
-            );
+            assert!(cause.contains(why.as_str()), "{case}: {name} has the same reason: Issues {cause:?}, Jobs {why:?}");
         }
     }
     let counts = Counts::from_rows(&issues);
     let jc = JobCounts::of(&job_rows);
-    assert_eq!(
-        counts.failed,
-        jc.failed + jc.refused,
-        "{case}: the counts agree: Issues {counts:?}, Jobs {jc:?}"
-    );
+    assert_eq!(counts.failed, jc.failed + jc.refused, "{case}: the counts agree: Issues {counts:?}, Jobs {jc:?}");
     standing.into_iter().map(|(n, e, _)| (n, e)).collect()
 }
 
@@ -139,38 +123,21 @@ fn issues_and_jobs_agree_in_every_case() {
     assert_eq!(agree(&h, "redo"), contour(JobEnd::Failed));
 
     // A deleted operation: no row in either tab, no dead name.
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::DeleteOperation("Contour1".into()));
+    h.state_mut().state.pending.push_back(CommandKind::DeleteOperation("Contour1".into()));
     h.run_steps(2);
     assert_eq!(agree(&h, "delete"), none());
-    assert!(
-        !jobs::collect(&h.state().state)
-            .iter()
-            .any(|r| r.name == "Contour1"),
-        "no row with a dead name"
-    );
+    assert!(!jobs::collect(&h.state().state).iter().any(|r| r.name == "Contour1"), "no row with a dead name");
 
     // A foreground failure (not on the worker) shows in both.
     let mut h = seeded();
-    h.state_mut()
-        .state
-        .land_for_test("Contour1", Err(CommandError::Machining(WHY.into())), false);
+    h.state_mut().state.land_for_test("Contour1", Err(CommandError::Machining(WHY.into())), false);
     h.run_steps(2);
     assert_eq!(agree(&h, "foreground failure"), contour(JobEnd::Failed));
 
     // A good run clears it in both.
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Contour1".into()));
+    h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
     h.run_steps(4);
-    assert_eq!(
-        agree(&h, "good run"),
-        contour(JobEnd::Refused),
-        "the seed's own state again"
-    );
+    assert_eq!(agree(&h, "good run"), contour(JobEnd::Refused), "the seed's own state again");
 }
 
 /// A cancelled re-run after a failure: the failure stays in both tabs; the
@@ -187,31 +154,18 @@ fn a_cancelled_rerun_after_a_failure_keeps_the_failure_in_both_tabs() {
     h.run_steps(2);
     assert_eq!(agree(&h, "cancelled re-run"), contour(JobEnd::Failed));
     let cancelled = |h: &H| {
-        jobs::collect(&h.state().state)
-            .iter()
-            .any(|r| r.name == "Contour1" && matches!(r.kind, JobKind::Ended(JobEnd::Cancelled, _)))
+        jobs::collect(&h.state().state).iter().any(|r| r.name == "Contour1" && matches!(r.kind, JobKind::Ended(JobEnd::Cancelled, _)))
     };
     assert!(cancelled(&h), "the cancel shows for a while");
     h.state_mut().state.gen_jobs.age_ended(SHOW_SECS + 1.0);
     h.run_steps(2);
     assert!(!cancelled(&h), "the cancel leaves after {SHOW_SECS} s");
-    assert_eq!(
-        agree(&h, "after the short log's time"),
-        contour(JobEnd::Failed),
-        "the failure has no timer"
-    );
+    assert_eq!(agree(&h, "after the short log's time"), contour(JobEnd::Failed), "the failure has no timer");
     open_card(&mut h);
     // Flow slice 24 (D3): an ended job is no row of the one list; its failure is an Issues row.
-    assert!(
-        h.query_by_label_contains("Jobs ").is_none(),
-        "no jobs section without a live job"
-    );
+    assert!(h.query_by_label_contains("Jobs ").is_none(), "no jobs section without a live job");
     let rows = crate::egui_app::issues_card::rows::collect(&h.state().state);
-    assert!(
-        rows.iter().any(|r| r.operation() == Some("Contour1")),
-        "the failure is an Issues row ({} rows)",
-        rows.len()
-    );
+    assert!(rows.iter().any(|r| r.operation() == Some("Contour1")), "the failure is an Issues row ({} rows)", rows.len());
 }
 
 /// A result discarded because the operation changed while it ran is
@@ -220,19 +174,14 @@ fn a_cancelled_rerun_after_a_failure_keeps_the_failure_in_both_tabs() {
 #[test]
 fn an_unrecorded_failure_stays_until_the_operation_generates_again() {
     let mut h = seeded();
-    let staged =
-        StagedGeneration::new(&h.state().state.world, "Contour1").expect("the seed stages");
+    let staged = StagedGeneration::new(&h.state().state.world, "Contour1").expect("the seed stages");
     let (tx, rx) = mpsc::channel();
     h.state_mut().state.gen_jobs.run_with("Contour1", rx);
     h.run_steps(1);
     make_stale(&mut h);
     assert!(tx.send(staged.finish()).is_ok());
     h.run_steps(3);
-    assert!(
-        h.state().state.status.contains("discarded"),
-        "{}",
-        h.state().state.status
-    );
+    assert!(h.state().state.status.contains("discarded"), "{}", h.state().state.status);
     let lost = |h: &H| {
         jobs::collect(&h.state().state)
             .into_iter()
@@ -244,17 +193,11 @@ fn an_unrecorded_failure_stays_until_the_operation_generates_again() {
     };
     let (name, s) = lost(&h).expect("the discarded run stays in Jobs");
     assert_eq!((name.as_str(), s.end), ("Contour1", JobEnd::Failed));
-    assert_eq!(
-        jobs::standing_text(&name, &s),
-        "Contour1 \u{b7} no new toolpath: the operation changed while it generated"
-    );
+    assert_eq!(jobs::standing_text(&name, &s), "Contour1 \u{b7} no new toolpath: the operation changed while it generated");
     assert_eq!(JobCounts::of(&jobs::collect(&h.state().state)).failed, 1);
     h.state_mut().state.gen_jobs.age_ended(SHOW_SECS * 10.0);
     assert!(lost(&h).is_some(), "no timer takes it");
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Contour1".into()));
+    h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
     h.run_steps(4);
     assert!(lost(&h).is_none(), "a new run clears it");
 }

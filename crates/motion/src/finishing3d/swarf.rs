@@ -6,7 +6,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
 use super::ladder::levels;
-use super::params::{Finish3DParams, dirs, validate};
+use super::params::{dirs, validate, Finish3DParams};
 use super::raster::{raster_pass, raster_pass_spaced, rings_and_tail_with_trim};
 use super::raster_guard::note_waterlines_off;
 use super::rings::emit_rings_with_trim;
@@ -88,18 +88,14 @@ pub fn swarf_multi(
         }
         // #1015: a rung refuses with the rungs before it built.
         let ghost = |e: GenError, b: &PathBuilder| e.with_ghost_moves(b.moves());
-        emitted |= raster_pass_spaced(&mut b, &q, r, &sups, (ux, uy), emitted, spacing.tolerance)
-            .map_err(|e| ghost(e, &b))?;
+        emitted |= raster_pass_spaced(&mut b, &q, r, &sups, (ux, uy), emitted, spacing.tolerance).map_err(|e| ghost(e, &b))?;
         if p.waterlines {
             let zs = levels(&spacing, r, facets).map_err(|e| ghost(e, &b))?;
             let mut last = Some(q.clearance_z);
             emitted |= emit_rings_with_trim(&mut b, &q, facets, &zs, &ds, &mut last, false)
                 .map_err(|e| ghost(e, &b))?;
         } else if p.top_z < p.bottom_z {
-            return Err(ghost(
-                GenError::Invalid("waterline bottom is above its top".into()),
-                &b,
-            ));
+            return Err(ghost(GenError::Invalid("waterline bottom is above its top".into()), &b));
         }
     }
     if !emitted {
@@ -114,11 +110,7 @@ pub fn swarf_multi(
         note_waterlines_off(&mut b, p, r, facets);
     }
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
     let path = b.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));

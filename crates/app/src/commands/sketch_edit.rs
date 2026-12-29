@@ -35,22 +35,16 @@ use crate::sketch_edit;
 
 /// The profile `name` for an edit, or the refusal.
 fn editable(world: &World, name: &str) -> Result<(Location, Sketch), CommandError> {
-    let entity =
-        model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
     let Some(sketch) = sketch::sketch_of(world, &entity) else {
-        return Err(CommandError::Invalid(format!(
-            "'{name}' is not a DXF profile"
-        )));
+        return Err(CommandError::Invalid(format!("'{name}' is not a DXF profile")));
     };
     if sketch.recipe.is_some() {
         return Err(CommandError::Invalid(format!(
             "'{name}' is a recipe profile: its outline and its layer come from its recipe, so they are not edited"
         )));
     }
-    Ok((
-        model::transform_of(world, &entity).unwrap_or_default(),
-        sketch,
-    ))
+    Ok((model::transform_of(world, &entity).unwrap_or_default(), sketch))
 }
 
 pub struct MoveChainsToLayer {
@@ -63,25 +57,12 @@ pub struct MoveChainsToLayer {
 impl MoveChainsToLayer {
     /// Move `chains` of the profile `name` to `layer`; the layer is made
     /// when the profile does not have it. No chain: only the layer is made.
-    pub fn new(
-        world: &World,
-        name: &str,
-        chains: &[ChainId],
-        layer: &str,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, name: &str, chains: &[ChainId], layer: &str) -> Result<Self, CommandError> {
         let (_, prev) = editable(world, name)?;
         let edit = sketch_edit::move_chains(&prev.data, chains, layer)
             .map_err(|e| CommandError::Invalid(format!("DXF profile '{name}': {e}")))?;
-        let next = Sketch {
-            data: Arc::new(edit.data),
-            ..prev.clone()
-        };
-        Ok(MoveChainsToLayer {
-            name: name.to_owned(),
-            prev,
-            next,
-            moved: edit.moved,
-        })
+        let next = Sketch { data: Arc::new(edit.data), ..prev.clone() };
+        Ok(MoveChainsToLayer { name: name.to_owned(), prev, next, moved: edit.moved })
     }
 
     /// Each moved chain's identity before and after the move.
@@ -127,20 +108,9 @@ impl SplitSketch {
         for (i, data) in drawings.into_iter().enumerate() {
             let stem = format!("{name} part {}", i + 1);
             let part = sketch::free_name(world, &stem).ok_or(CommandError::NameConflict(stem))?;
-            parts.push((
-                part,
-                Sketch {
-                    setup: whole.setup.clone(),
-                    data: Arc::new(data),
-                    recipe: None,
-                },
-            ));
+            parts.push((part, Sketch { setup: whole.setup.clone(), data: Arc::new(data), recipe: None }));
         }
-        Ok(SplitSketch {
-            whole: DeleteEntity::new(world, name)?,
-            at,
-            parts,
-        })
+        Ok(SplitSketch { whole: DeleteEntity::new(world, name)?, at, parts })
     }
 
     /// The names of the parts, in order.

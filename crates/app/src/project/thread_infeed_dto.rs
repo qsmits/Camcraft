@@ -43,10 +43,7 @@ pub struct ThreadInfeedDto {
     pub dips: ThreadDipsDto,
     /// #4740: the number of starts; the lead is this times the pitch.
     /// Absent - every older file - is 1; written only when more.
-    #[serde(
-        default = "super::thread_dto::one_start",
-        skip_serializing_if = "super::thread_dto::is_one_start"
-    )]
+    #[serde(default = "super::thread_dto::one_start", skip_serializing_if = "super::thread_dto::is_one_start")]
     pub starts: u8,
     /// #5565: the taper, diameter per length along the cut. Absent -
     /// every older file - is 0, a straight thread; written only when set.
@@ -77,21 +74,13 @@ impl ThreadDipsDto {
 
 impl From<ThreadDips> for ThreadDipsDto {
     fn from(d: ThreadDips) -> Self {
-        ThreadDipsDto {
-            interval: d.interval,
-            height: d.height,
-            length: d.length,
-        }
+        ThreadDipsDto { interval: d.interval, height: d.height, length: d.length }
     }
 }
 
 impl From<ThreadDipsDto> for ThreadDips {
     fn from(d: ThreadDipsDto) -> Self {
-        ThreadDips {
-            interval: d.interval,
-            height: d.height,
-            length: d.length,
-        }
+        ThreadDips { interval: d.interval, height: d.height, length: d.length }
     }
 }
 

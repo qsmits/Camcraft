@@ -6,12 +6,12 @@
 //! Provenance: our own tool surface over `commands::SetSetupStockSource`
 //! and `setup_stock::incoming`.
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 use super::setup_tools::{cmd_err, obj, setup_or_active};
-use super::tools::{Tool, req_str};
+use super::tools::{req_str, Tool};
 use crate::commands::SetSetupStockSource;
-use crate::script::{Env, fnum};
+use crate::script::{fnum, Env};
 use crate::setup_stock::{self, StockSource};
 
 pub(super) const TOOLS: &[Tool] = &[
@@ -30,10 +30,7 @@ pub(super) const TOOLS: &[Tool] = &[
 ];
 
 fn s_get_setup_incoming_stock() -> Value {
-    obj(
-        json!({ "setup": { "type": "string", "description": "A declared setup; defaults to the active one." } }),
-        &[],
-    )
+    obj(json!({ "setup": { "type": "string", "description": "A declared setup; defaults to the active one." } }), &[])
 }
 
 fn get_setup_incoming_stock(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {

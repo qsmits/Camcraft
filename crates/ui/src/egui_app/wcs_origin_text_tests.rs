@@ -17,17 +17,12 @@ fn block_100() -> State {
         name: Some("S1".into()),
         block: Some(SetupGuideBlock {
             size: [100.0, 60.0, 20.0],
-            location: Location {
-                pos: Point3::new(50.0, 30.0, 0.0),
-                ..Location::default()
-            },
+            location: Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() },
         }),
         origin: Some(Point3::new(0.0, 0.0, 20.0)),
         ..Default::default()
     };
-    draft
-        .finish(&state.world, &mut state.history)
-        .expect("guide");
+    draft.finish(&state.world, &mut state.history).expect("guide");
     state
 }
 
@@ -41,9 +36,5 @@ fn the_origin_line_reads_its_words_from_the_cache() {
     assert!(n > 0, "the first read put its words in the cache");
     let second = origin_text(&state);
     assert_eq!(second, first);
-    assert_eq!(
-        crate::stock_corner_cache::computes(&state),
-        n,
-        "a still header computes nothing"
-    );
+    assert_eq!(crate::stock_corner_cache::computes(&state), n, "a still header computes nothing");
 }

@@ -17,9 +17,7 @@ use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
 use camcraft_app::brep_faces;
-use camcraft_app::commands::{
-    CreateModelGroup, DeleteEntity, DuplicateModel, History, ImportModel, UpdateModel,
-};
+use camcraft_app::commands::{CreateModelGroup, DeleteEntity, DuplicateModel, History, ImportModel, UpdateModel};
 use camcraft_app::geometry::brep_faces::BrepFaces;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
@@ -30,9 +28,7 @@ const PART: &str = "part";
 
 fn box_import(name: &str) -> ImportModel {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
-    ImportModel::new(&path)
-        .expect("box.step imports")
-        .renamed(name)
+    ImportModel::new(&path).expect("box.step imports").renamed(name)
 }
 
 fn box_world() -> (World, History) {
@@ -43,10 +39,7 @@ fn box_world() -> (World, History) {
 }
 
 fn saved(world: &World, tag: &str) -> Value {
-    let path = std::env::temp_dir().join(format!(
-        "camcraft-6594-{tag}-{}.camproj",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("camcraft-6594-{tag}-{}.camproj", std::process::id()));
     project::save(world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read back");
     let _ = std::fs::remove_file(&path);
@@ -69,17 +62,13 @@ fn opened(doc: &Value) -> World {
 /// Open `doc` and return the world with its load notes.
 fn opened_noted(doc: &Value) -> (World, Vec<String>) {
     let world = new_world();
-    let notes = project::open_noted(&world, &serde_json::to_string(doc).expect("json"))
-        .expect("the project opens");
+    let notes = project::open_noted(&world, &serde_json::to_string(doc).expect("json")).expect("the project opens");
     (world, notes)
 }
 
 /// The load notes that drop the table of `name`.
 fn drop_notes(notes: &[String], name: &str) -> usize {
-    notes
-        .iter()
-        .filter(|n| n.contains(&format!("model '{name}'")) && n.contains("B-rep face table"))
-        .count()
+    notes.iter().filter(|n| n.contains(&format!("model '{name}'")) && n.contains("B-rep face table")).count()
 }
 
 fn table(world: &World, name: &str) -> Option<Arc<BrepFaces>> {
@@ -96,30 +85,13 @@ fn the_table_saves_and_loads_equal() {
     let (world, _history) = box_world();
     let original = table(&world, PART).expect("the import landed a table");
     let mut doc = saved(&world, "equal");
-    let key = row(&mut doc, PART)
-        .get("brep_faces")
-        .cloned()
-        .expect("the table is saved under its key");
-    assert!(
-        key["faces"].as_array().is_some_and(|f| f.len() == 6),
-        "the box has six faces"
-    );
+    let key = row(&mut doc, PART).get("brep_faces").cloned().expect("the table is saved under its key");
+    assert!(key["faces"].as_array().is_some_and(|f| f.len() == 6), "the box has six faces");
     let (fresh, notes) = opened_noted(&doc);
-    assert_eq!(
-        drop_notes(&notes, PART),
-        0,
-        "a good table gives no note: {notes:?}"
-    );
+    assert_eq!(drop_notes(&notes, PART), 0, "a good table gives no note: {notes:?}");
     let loaded = table(&fresh, PART).expect("the table loads with the facets");
-    assert_eq!(
-        *loaded, *original,
-        "the loaded table equals the saved table"
-    );
-    assert_eq!(
-        saved(&fresh, "equal-again")["entities"],
-        doc["entities"],
-        "a second save writes the same rows"
-    );
+    assert_eq!(*loaded, *original, "the loaded table equals the saved table");
+    assert_eq!(saved(&fresh, "equal-again")["entities"], doc["entities"], "a second save writes the same rows");
 }
 
 /// The public interface plate (cylinders; 117k facets, `mcp::model_brep`) is the model
@@ -128,27 +100,13 @@ fn the_table_saves_and_loads_equal() {
 fn the_interface_plate_table_saves_and_loads_equal() {
     let world = new_world();
     let mut history = History::default();
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/plate/interface_plate_y.step");
-    history.execute(
-        &world,
-        ImportModel::new(&path)
-            .expect("the plate imports")
-            .renamed(PART),
-    );
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
+    history.execute(&world, ImportModel::new(&path).expect("the plate imports").renamed(PART));
     let original = table(&world, PART).expect("the import landed a table");
     let doc = saved(&world, "plate");
     let (fresh, notes) = opened_noted(&doc);
-    assert_eq!(
-        drop_notes(&notes, PART),
-        0,
-        "the plate's table passes the load check: {notes:?}"
-    );
-    assert_eq!(
-        *table(&fresh, PART).expect("the table loads"),
-        *original,
-        "the loaded table equals the saved table"
-    );
+    assert_eq!(drop_notes(&notes, PART), 0, "the plate's table passes the load check: {notes:?}");
+    assert_eq!(*table(&fresh, PART).expect("the table loads"), *original, "the loaded table equals the saved table");
 }
 
 #[test]
@@ -178,20 +136,9 @@ fn a_key_that_does_not_read_is_dropped_and_the_file_opens() {
         let mut d = doc.clone();
         row(&mut d, PART)["brep_faces"] = bad;
         let (fresh, notes) = opened_noted(&d);
-        assert!(
-            table(&fresh, PART).is_none(),
-            "{case}: dropped, never trusted"
-        );
-        assert_eq!(
-            drop_notes(&notes, PART),
-            1,
-            "{case}: one load note names the model: {notes:?}"
-        );
-        assert_eq!(
-            facet_count(&fresh, PART),
-            Some(12),
-            "{case}: the model loads as before"
-        );
+        assert!(table(&fresh, PART).is_none(), "{case}: dropped, never trusted");
+        assert_eq!(drop_notes(&notes, PART), 1, "{case}: one load note names the model: {notes:?}");
+        assert_eq!(facet_count(&fresh, PART), Some(12), "{case}: the model loads as before");
     }
 }
 
@@ -200,13 +147,7 @@ fn a_table_that_does_not_tile_or_fit_the_facets_is_dropped_at_load() {
     let (world, _history) = box_world();
     let doc = saved(&world, "check");
     let mut cases: Vec<(&str, Value)> = Vec::new();
-    let key = |d: &Value| {
-        d["entities"]
-            .as_array()
-            .and_then(|r| r.iter().find(|r| r["name"] == PART))
-            .map(|r| r["brep_faces"].clone())
-            .expect("key")
-    };
+    let key = |d: &Value| d["entities"].as_array().and_then(|r| r.iter().find(|r| r["name"] == PART)).map(|r| r["brep_faces"].clone()).expect("key");
     let good = key(&doc);
     let mut short = good.clone();
     short["ranges"].as_array_mut().expect("ranges").pop();
@@ -224,12 +165,7 @@ fn a_table_that_does_not_tile_or_fit_the_facets_is_dropped_at_load() {
     let mut off = good.clone();
     let face = good["faces"][0]["surface"].clone();
     assert_eq!(face["type"], "plane", "face 0 of the box is a plane");
-    let origin = face["origin"]
-        .as_array()
-        .expect("origin")
-        .iter()
-        .map(|v| v.as_f64().expect("number") + 0.5)
-        .collect::<Vec<_>>();
+    let origin = face["origin"].as_array().expect("origin").iter().map(|v| v.as_f64().expect("number") + 0.5).collect::<Vec<_>>();
     off["faces"][0]["surface"]["origin"] = json!(&origin);
     cases.push(("a plane half a millimetre off its facets", off));
     // A plane with no direction is refused, not skipped by the vertex check.
@@ -247,10 +183,7 @@ fn a_table_that_does_not_tile_or_fit_the_facets_is_dropped_at_load() {
     unsorted["faces"][0]["edges"] = json!(edges);
     cases.push(("a face lists its edges out of order", unsorted));
     let mut one_way = good.clone();
-    one_way["faces"][0]["edges"]
-        .as_array_mut()
-        .expect("edges")
-        .remove(0);
+    one_way["faces"][0]["edges"].as_array_mut().expect("edges").remove(0);
     cases.push(("an edge lists a face that does not list it", one_way));
     let mut tol = good.clone();
     tol["edges"][0]["tolerance"] = json!(-1.0);
@@ -269,16 +202,8 @@ fn a_table_that_does_not_tile_or_fit_the_facets_is_dropped_at_load() {
         row(&mut d, PART)["brep_faces"] = bad;
         let (fresh, notes) = opened_noted(&d);
         assert!(table(&fresh, PART).is_none(), "{case}: dropped at load");
-        assert_eq!(
-            drop_notes(&notes, PART),
-            1,
-            "{case}: one load note names the model: {notes:?}"
-        );
-        assert_eq!(
-            facet_count(&fresh, PART),
-            Some(12),
-            "{case}: the model still opens"
-        );
+        assert_eq!(drop_notes(&notes, PART), 1, "{case}: one load note names the model: {notes:?}");
+        assert_eq!(facet_count(&fresh, PART), Some(12), "{case}: the model still opens");
     }
     // The untouched key still loads: the cases above fail for their own reason.
     assert!(table(&opened(&doc), PART).is_some());
@@ -293,22 +218,13 @@ fn a_table_for_other_facets_is_dropped_at_load() {
     let key = row(&mut doc, PART)["brep_faces"].clone();
     let big = new_world();
     let mut history = History::default();
-    history.execute(
-        &big,
-        ImportModel::from_mesh(PART, cube(Point3::ZERO, Point3::new(200.0, 300.0, 400.0))),
-    );
+    history.execute(&big, ImportModel::from_mesh(PART, cube(Point3::ZERO, Point3::new(200.0, 300.0, 400.0))));
     let mut plain = saved(&big, "other-plain");
-    assert!(
-        row(&mut plain, PART).get("brep_faces").is_none(),
-        "a plain mesh saves no key"
-    );
+    assert!(row(&mut plain, PART).get("brep_faces").is_none(), "a plain mesh saves no key");
     row(&mut plain, PART)["brep_faces"] = key;
     let (fresh, notes) = opened_noted(&plain);
     assert_eq!(facet_count(&fresh, PART), Some(12));
-    assert!(
-        table(&fresh, PART).is_none(),
-        "a table never speaks for facets it does not fit"
-    );
+    assert!(table(&fresh, PART).is_none(), "a table never speaks for facets it does not fit");
     assert_eq!(drop_notes(&notes, PART), 1, "{notes:?}");
 }
 
@@ -316,36 +232,21 @@ fn a_table_for_other_facets_is_dropped_at_load() {
 fn an_old_file_without_the_key_opens_unchanged() {
     let (world, _history) = box_world();
     let mut doc = saved(&world, "old");
-    let had = row(&mut doc, PART)
-        .as_object_mut()
-        .expect("row")
-        .remove("brep_faces");
+    let had = row(&mut doc, PART).as_object_mut().expect("row").remove("brep_faces");
     assert!(had.is_some(), "the file had the key before it was removed");
     let (fresh, notes) = opened_noted(&doc);
     assert_eq!(facet_count(&fresh, PART), Some(12), "the model opens");
     assert!(table(&fresh, PART).is_none(), "and has no table");
     assert_eq!(drop_notes(&notes, PART), 0, "no key, no note: {notes:?}");
-    assert!(
-        row(&mut saved(&fresh, "old-again"), PART)
-            .get("brep_faces")
-            .is_none(),
-        "no table, no key on the next save"
-    );
+    assert!(row(&mut saved(&fresh, "old-again"), PART).get("brep_faces").is_none(), "no table, no key on the next save");
 }
 
 #[test]
 fn a_model_without_a_table_saves_no_key() {
     let world = new_world();
     let mut history = History::default();
-    history.execute(
-        &world,
-        ImportModel::from_mesh(PART, cube(Point3::ZERO, Point3::new(2.0, 3.0, 4.0))),
-    );
-    assert!(
-        row(&mut saved(&world, "plain"), PART)
-            .get("brep_faces")
-            .is_none()
-    );
+    history.execute(&world, ImportModel::from_mesh(PART, cube(Point3::ZERO, Point3::new(2.0, 3.0, 4.0))));
+    assert!(row(&mut saved(&world, "plain"), PART).get("brep_faces").is_none());
 }
 
 /// An older build has no `brep_faces` field, so for it the key is an unknown
@@ -360,27 +261,13 @@ fn an_older_reader_ignores_the_key() {
     let mut doc = saved(&world, "older");
     row(&mut doc, PART)["a_key_of_a_later_build"] = json!({ "any": ["shape"] });
     let unknown = opened(&doc);
-    assert_eq!(
-        facet_count(&unknown, PART),
-        Some(12),
-        "an unknown key on an entity row does not refuse the file"
-    );
+    assert_eq!(facet_count(&unknown, PART), Some(12), "an unknown key on an entity row does not refuse the file");
     let mut older_view = doc.clone();
-    let removed = row(&mut older_view, PART)
-        .as_object_mut()
-        .expect("row")
-        .remove("brep_faces");
+    let removed = row(&mut older_view, PART).as_object_mut().expect("row").remove("brep_faces");
     assert!(removed.is_some());
     let older = opened(&older_view);
-    let (a, b) = (
-        model::find_by_name(&unknown, PART).expect("part"),
-        model::find_by_name(&older, PART).expect("part"),
-    );
-    assert_eq!(
-        model::facets_of(&unknown, &a).as_deref(),
-        model::facets_of(&older, &b).as_deref(),
-        "the key changes no facet"
-    );
+    let (a, b) = (model::find_by_name(&unknown, PART).expect("part"), model::find_by_name(&older, PART).expect("part"));
+    assert_eq!(model::facets_of(&unknown, &a).as_deref(), model::facets_of(&older, &b).as_deref(), "the key changes no facet");
 }
 
 #[test]
@@ -391,63 +278,35 @@ fn undo_and_redo_keep_the_table_a_file_holds() {
     let mut history = History::default();
     let first = table(&world, PART).expect("loaded table");
     let key = |w: &World, tag: &str| row(&mut saved(w, tag), PART).get("brep_faces").cloned();
-    assert_eq!(
-        key(&world, "undo-0"),
-        row(&mut doc.clone(), PART).get("brep_faces").cloned()
-    );
+    assert_eq!(key(&world, "undo-0"), row(&mut doc.clone(), PART).get("brep_faces").cloned());
 
     // A delete and its undo.
     history.execute(&world, DeleteEntity::new(&world, PART).expect("delete"));
     assert!(table(&world, PART).is_none());
     assert!(history.undo(&world));
-    assert!(
-        Arc::ptr_eq(&first, &table(&world, PART).expect("back")),
-        "the undo of a delete brings the loaded table back"
-    );
+    assert!(Arc::ptr_eq(&first, &table(&world, PART).expect("back")), "the undo of a delete brings the loaded table back");
     assert!(key(&world, "undo-1").is_some(), "and it saves again");
     assert!(history.redo(&world));
     assert!(table(&world, PART).is_none());
     assert!(history.undo(&world));
-    assert!(Arc::ptr_eq(
-        &first,
-        &table(&world, PART).expect("back again")
-    ));
+    assert!(Arc::ptr_eq(&first, &table(&world, PART).expect("back again")));
 
     // An update to a new table, its undo and its redo.
     let fresh = box_import(PART);
     let (mesh, new_table) = (fresh.mesh().clone(), fresh.brep_faces());
-    history.execute(
-        &world,
-        UpdateModel::new(&world, PART, mesh)
-            .expect("update")
-            .with_brep_faces(new_table),
-    );
+    history.execute(&world, UpdateModel::new(&world, PART, mesh).expect("update").with_brep_faces(new_table));
     let second = table(&world, PART).expect("the update lands its table");
     assert!(!Arc::ptr_eq(&first, &second));
     assert!(history.undo(&world));
-    assert!(
-        Arc::ptr_eq(&first, &table(&world, PART).expect("old")),
-        "undo: the loaded table"
-    );
+    assert!(Arc::ptr_eq(&first, &table(&world, PART).expect("old")), "undo: the loaded table");
     assert_eq!(key(&world, "undo-2"), key(&opened(&doc), "undo-3"));
     assert!(history.redo(&world));
-    assert!(
-        Arc::ptr_eq(&second, &table(&world, PART).expect("new")),
-        "redo: the new table"
-    );
+    assert!(Arc::ptr_eq(&second, &table(&world, PART).expect("new")), "redo: the new table");
 
     // A duplicate of a loaded model carries the table, and the copy saves it.
-    history.execute(
-        &world,
-        DuplicateModel::new(&world, PART, Some("copy")).expect("duplicate"),
-    );
+    history.execute(&world, DuplicateModel::new(&world, PART, Some("copy")).expect("duplicate"));
     assert!(table(&world, "copy").is_some());
-    assert!(
-        row(&mut saved(&world, "undo-4"), "copy")
-            .get("brep_faces")
-            .is_some(),
-        "the copy saves the key"
-    );
+    assert!(row(&mut saved(&world, "undo-4"), "copy").get("brep_faces").is_some(), "the copy saves the key");
 }
 
 #[test]
@@ -458,43 +317,25 @@ fn a_null_key_opens_like_no_key() {
     let (fresh, notes) = opened_noted(&doc);
     assert_eq!(facet_count(&fresh, PART), Some(12), "the model opens");
     assert!(table(&fresh, PART).is_none(), "and has no table");
-    assert_eq!(
-        drop_notes(&notes, PART),
-        0,
-        "null is no key, so no note: {notes:?}"
-    );
+    assert_eq!(drop_notes(&notes, PART), 0, "null is no key, so no note: {notes:?}");
 }
 
 #[test]
 fn a_model_group_row_with_the_key_is_refused_by_name() {
     let (world, mut history) = box_world();
-    history.execute(
-        &world,
-        CreateModelGroup::new(&world, None, &[PART.to_string()]).expect("group"),
-    );
+    history.execute(&world, CreateModelGroup::new(&world, None, &[PART.to_string()]).expect("group"));
     let mut doc = saved(&world, "group");
     let key = row(&mut doc, PART)["brep_faces"].clone();
     let group = doc["entities"]
         .as_array()
-        .and_then(|rows| {
-            rows.iter().find_map(|r| {
-                r["name"]
-                    .as_str()
-                    .filter(|n| n.starts_with("ModelGroup"))
-                    .map(str::to_string)
-            })
-        })
+        .and_then(|rows| rows.iter().find_map(|r| r["name"].as_str().filter(|n| n.starts_with("ModelGroup")).map(str::to_string)))
         .expect("the group row");
     // Without the key the file opens: the refusal below is the key's.
     let _ = opened(&doc);
     row(&mut doc, &group)["brep_faces"] = key;
-    let err = project::open(&new_world(), &serde_json::to_string(&doc).expect("json"))
-        .expect_err("a group row carries no table");
+    let err = project::open(&new_world(), &serde_json::to_string(&doc).expect("json")).expect_err("a group row carries no table");
     let text = err.to_string();
-    assert!(
-        text.contains(&group) && text.contains("is a model group"),
-        "refused by name: {text}"
-    );
+    assert!(text.contains(&group) && text.contains("is a model group"), "refused by name: {text}");
 }
 
 #[test]
@@ -506,11 +347,7 @@ fn a_model_of_unknown_fidelity_lands_no_table() {
     let (fresh, notes) = opened_noted(&doc);
     assert_eq!(facet_count(&fresh, PART), Some(12), "the model opens");
     assert!(table(&fresh, PART).is_none(), "with no table");
-    assert_eq!(
-        drop_notes(&notes, PART),
-        1,
-        "and one note says why: {notes:?}"
-    );
+    assert_eq!(drop_notes(&notes, PART), 1, "and one note says why: {notes:?}");
 }
 
 #[test]
@@ -527,15 +364,7 @@ fn a_chord_within_a_nanometre_of_the_models_lands_and_one_past_it_does_not() {
         let mut d = doc.clone();
         row(&mut d, PART)["brep_faces"]["chord_mm"] = json!(chord + extra);
         let (fresh, notes) = opened_noted(&d);
-        assert_eq!(
-            table(&fresh, PART).is_some(),
-            lands,
-            "chord + {extra} mm: {notes:?}"
-        );
-        assert_eq!(
-            drop_notes(&notes, PART),
-            usize::from(!lands),
-            "chord + {extra} mm: {notes:?}"
-        );
+        assert_eq!(table(&fresh, PART).is_some(), lands, "chord + {extra} mm: {notes:?}");
+        assert_eq!(drop_notes(&notes, PART), usize::from(!lands), "chord + {extra} mm: {notes:?}");
     }
 }

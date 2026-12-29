@@ -18,12 +18,11 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Links;
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{
-    BoreHole, BoreParams, CircularParams, ContourParams, DEFAULT_MICROLIFT, FaceParams, Lead,
-    PocketParams, PocketStrategy, Side, SlotParams, TraceParams, TrochoidParams, TrochoidReturn,
-    adaptive_trochoidal, bore, circular, contour, cut_levels, cut_levels_under, face, pocket, slot,
-    trace, trochoidal_slot,
+    adaptive_trochoidal, bore, circular, contour, cut_levels, cut_levels_under, face, pocket, slot, trace, BoreHole, BoreParams,
+    CircularParams, ContourParams, FaceParams, Lead, PocketParams, PocketStrategy, Side, SlotParams, TraceParams,
+    trochoidal_slot, TrochoidParams, TrochoidReturn, DEFAULT_MICROLIFT,
 };
-use camcraft_motion::machining3d::{Pocket3DParams, pocket3d};
+use camcraft_motion::machining3d::{pocket3d, Pocket3DParams};
 
 /// The issue's one-level case: Top Z = stock top + 1, a stepdown past
 /// the whole depth.
@@ -56,26 +55,16 @@ fn cut_planes(t: &Toolpath) -> Vec<f64> {
 }
 
 fn one_level(what: &str, t: &Toolpath) {
-    assert_eq!(
-        cut_planes(t),
-        vec![BOTTOM],
-        "{what}: one level at Bottom Z, none at Top Z"
-    );
+    assert_eq!(cut_planes(t), vec![BOTTOM], "{what}: one level at Bottom Z, none at Top Z");
 }
 
 #[test]
 fn the_level_law_starts_one_stepdown_under_top_z() {
-    assert_eq!(
-        cut_levels(20.0, 0.0, 5.0).ok(),
-        Some(vec![15.0, 10.0, 5.0, 0.0])
-    );
+    assert_eq!(cut_levels(20.0, 0.0, 5.0).ok(), Some(vec![15.0, 10.0, 5.0, 0.0]));
     assert_eq!(cut_levels(TOP, BOTTOM, STEP).ok(), Some(vec![0.0]));
     assert_eq!(cut_levels(13.0, 0.0, 5.0).ok(), Some(vec![8.0, 3.0, 0.0]));
     // The last step keeps the remainder (the follow-up decides equal steps).
-    assert_eq!(
-        cut_levels(20.0, 2.0, 5.0).ok(),
-        Some(vec![15.0, 10.0, 5.0, 2.0])
-    );
+    assert_eq!(cut_levels(20.0, 2.0, 5.0).ok(), Some(vec![15.0, 10.0, 5.0, 2.0]));
     // A stepdown of exactly the depth: one level.
     assert_eq!(cut_levels(10.0, 0.0, 10.0).ok(), Some(vec![0.0]));
     // A span of zero (or less) stays the one bottom plane.
@@ -119,11 +108,7 @@ fn a_pocket_whose_stepdown_spans_the_depth_cuts_one_level() {
     let t = adaptive_trochoidal(&reg, &pp(PocketStrategy::Adaptive)).expect("trochoidal");
     // The trochoidal returns between loops ride the Auto microlift, 0.3 mm
     // over the level (a feed that keeps its Z, but no cut): one cut level.
-    assert_eq!(
-        cut_planes(&t),
-        vec![BOTTOM + 0.3, BOTTOM],
-        "2D Adaptive (Trochoidal): one level at Bottom Z, none at Top Z"
-    );
+    assert_eq!(cut_planes(&t), vec![BOTTOM + 0.3, BOTTOM], "2D Adaptive (Trochoidal): one level at Bottom Z, none at Top Z");
 }
 
 #[test]
@@ -161,17 +146,13 @@ fn a_contour_whose_stepdown_spans_the_depth_cuts_one_level() {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
         stock_solid: None,
     };
-    one_level(
-        "2D contour",
-        &contour(&square(0.0, 0.0, 30.0), &p).expect("contour"),
-    );
+    one_level("2D contour", &contour(&square(0.0, 0.0, 30.0), &p).expect("contour"));
 }
 
 #[test]
@@ -191,14 +172,9 @@ fn a_slot_and_a_trace_whose_stepdown_spans_the_depth_cut_one_level() {
         plunge_feed: 100.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
     };
-    one_level(
-        "slot",
-        &slot(Point2::new(0.0, 0.0), Point2::new(40.0, 0.0), &p).expect("slot"),
-    );
+    one_level("slot", &slot(Point2::new(0.0, 0.0), Point2::new(40.0, 0.0), &p).expect("slot"));
     let tp = TraceParams {
         clearance_z: 20.0,
         retract_z: None,
@@ -210,23 +186,13 @@ fn a_slot_and_a_trace_whose_stepdown_spans_the_depth_cut_one_level() {
         climb: true,
         stock_top: None,
     };
-    one_level(
-        "trace",
-        &trace(&square(0.0, 0.0, 30.0), &tp).expect("trace"),
-    );
+    one_level("trace", &trace(&square(0.0, 0.0, 30.0), &tp).expect("trace"));
 }
 
 #[test]
 fn a_bore_whose_stepdown_spans_the_depth_cuts_one_level() {
     let p = BoreParams {
-        holes: vec![BoreHole {
-            xy: Point2::new(0.0, 0.0),
-            radius: 8.0,
-            top_z: TOP,
-            floor_z: BOTTOM,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![BoreHole { xy: Point2::new(0.0, 0.0), radius: 8.0, top_z: TOP, floor_z: BOTTOM, through: false, stepped: false }],
         tool_diameter: 6.0,
         corner_radius: 0.0,
         stock_to_leave: 0.0,
@@ -271,20 +237,14 @@ fn cp(vault: bool) -> CircularParams {
 
 #[test]
 fn a_circular_whose_stepdown_spans_the_depth_cuts_one_level() {
-    one_level(
-        "circular",
-        &circular(&square(-12.0, -12.0, 24.0), &cp(false)).expect("circular"),
-    );
+    one_level("circular", &circular(&square(-12.0, -12.0, 24.0), &cp(false)).expect("circular"));
 }
 
 #[test]
 fn a_vault_cuts_no_ring_at_top_z_but_keeps_each_inner_ring_opening_plane() {
     let t = circular(&square(-12.0, -12.0, 24.0), &cp(true)).expect("vault");
     let planes = cut_planes(&t);
-    assert!(
-        planes.iter().all(|&z| z < TOP - 1e-6),
-        "no level at Top Z: {planes:?}"
-    );
+    assert!(planes.iter().all(|&z| z < TOP - 1e-6), "no level at Top Z: {planes:?}");
     // Rings at rho 7, 5, 3, 1; each ring's floor is the bowl at rho + r,
     // and each inner ring opens at the floor of the ring before it.
     let bowl = |rho: f64| BOTTOM + (TOP - BOTTOM) * (rho / 10.0f64).min(1.0).powi(2);
@@ -292,16 +252,9 @@ fn a_vault_cuts_no_ring_at_top_z_but_keeps_each_inner_ring_opening_plane() {
     // is not walked; rho 5 opens under it at Top Z, which is not a level.
     for rho in [5.0, 3.0, 1.0] {
         let opening = bowl(rho + 2.0 + 3.0);
-        let want = if opening < TOP - 1e-6 {
-            vec![bowl(rho + 3.0), opening]
-        } else {
-            vec![bowl(rho + 3.0)]
-        };
+        let want = if opening < TOP - 1e-6 { vec![bowl(rho + 3.0), opening] } else { vec![bowl(rho + 3.0)] };
         for z in want {
-            assert!(
-                planes.iter().any(|&q| (q - z).abs() < 1e-3),
-                "rho {rho}: plane {z} missing in {planes:?}"
-            );
+            assert!(planes.iter().any(|&q| (q - z).abs() < 1e-3), "rho {rho}: plane {z} missing in {planes:?}");
         }
     }
 }
@@ -320,53 +273,24 @@ fn a_staged_face_cuts_no_level_at_top_z_and_a_plain_face_stays_one_pass() {
         feed: 1000.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stock_top: None,
     };
-    one_level(
-        "staged face",
-        &face(&square(0.0, 0.0, 30.0), &p).expect("face"),
-    );
-    let plain = FaceParams {
-        top_z: None,
-        stepdown: None,
-        ..p
-    };
-    one_level(
-        "plain face",
-        &face(&square(0.0, 0.0, 30.0), &plain).expect("face"),
-    );
+    one_level("staged face", &face(&square(0.0, 0.0, 30.0), &p).expect("face"));
+    let plain = FaceParams { top_z: None, stepdown: None, ..p };
+    one_level("plain face", &face(&square(0.0, 0.0, 30.0), &plain).expect("face"));
 }
 
 /// A flat plate under the pocket, its top at Z -1: no part material
 /// stands at or above any plane of the ladder.
 fn plate() -> Vec<Triangle> {
     let (lo, hi) = ([-30.0, -30.0, -5.0], [70.0, 70.0, -1.0]);
-    let v = |i: usize| {
-        Point3::new(
-            [lo[0], hi[0]][i & 1],
-            [lo[1], hi[1]][(i >> 1) & 1],
-            [lo[2], hi[2]][(i >> 2) & 1],
-        )
-    };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
-    [
-        quad(4, 5, 7, 6),
-        quad(0, 2, 3, 1),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(1, 3, 7, 5),
-        quad(2, 0, 4, 6),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let v = |i: usize| Point3::new([lo[0], hi[0]][i & 1], [lo[1], hi[1]][(i >> 1) & 1], [lo[2], hi[2]][(i >> 2) & 1]);
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 #[test]
@@ -398,24 +322,12 @@ fn a_3d_pocket_whose_stepdown_spans_the_depth_cuts_one_level() {
 fn stock_over_top_z_keeps_the_level_at_top_z() {
     // #2004 round 3: material above Top Z - the first bite stays one
     // stepdown, so the level at Top Z stays (the old ladder, same floats).
-    assert_eq!(
-        cut_levels_under(10.0, Some(13.0), 0.0, 5.0).expect("law"),
-        vec![10.0, 5.0, 0.0]
-    );
+    assert_eq!(cut_levels_under(10.0, Some(13.0), 0.0, 5.0).expect("law"), vec![10.0, 5.0, 0.0]);
     // Material at or under Top Z: no air level.
-    assert_eq!(
-        cut_levels_under(10.0, Some(10.0), 0.0, 5.0).expect("law"),
-        vec![5.0, 0.0]
-    );
-    assert_eq!(
-        cut_levels_under(13.0, Some(12.0), 0.0, 5.0).expect("law"),
-        vec![8.0, 3.0, 0.0]
-    );
+    assert_eq!(cut_levels_under(10.0, Some(10.0), 0.0, 5.0).expect("law"), vec![5.0, 0.0]);
+    assert_eq!(cut_levels_under(13.0, Some(12.0), 0.0, 5.0).expect("law"), vec![8.0, 3.0, 0.0]);
     for (t, b, st) in [(20.0, 0.0, 5.0), (13.0, 0.0, 50.0), (20.0, 2.0, 4.6)] {
-        assert_eq!(
-            cut_levels_under(t, None, b, st).expect("law"),
-            cut_levels(t, b, st).expect("law")
-        );
+        assert_eq!(cut_levels_under(t, None, b, st).expect("law"), cut_levels(t, b, st).expect("law"));
     }
 }
 
@@ -437,29 +349,11 @@ fn a_trace_under_stock_over_top_z_keeps_the_level_at_top_z() {
         stock_top: Some(13.0),
     };
     let reg = square(0.0, 0.0, 30.0);
-    assert_eq!(
-        cut_planes(&trace(&reg, &tp).expect("trace")),
-        vec![10.0, 5.0, 0.0],
-        "stock over Top Z"
-    );
-    let flush = TraceParams {
-        stock_top: Some(10.0),
-        ..tp
-    };
-    assert_eq!(
-        cut_planes(&trace(&reg, &flush).expect("trace")),
-        vec![5.0, 0.0],
-        "stock at Top Z"
-    );
-    let none = TraceParams {
-        stock_top: None,
-        ..tp
-    };
-    assert_eq!(
-        cut_planes(&trace(&reg, &none).expect("trace")),
-        vec![5.0, 0.0],
-        "no stock stated"
-    );
+    assert_eq!(cut_planes(&trace(&reg, &tp).expect("trace")), vec![10.0, 5.0, 0.0], "stock over Top Z");
+    let flush = TraceParams { stock_top: Some(10.0), ..tp };
+    assert_eq!(cut_planes(&trace(&reg, &flush).expect("trace")), vec![5.0, 0.0], "stock at Top Z");
+    let none = TraceParams { stock_top: None, ..tp };
+    assert_eq!(cut_planes(&trace(&reg, &none).expect("trace")), vec![5.0, 0.0], "no stock stated");
 }
 
 /// #2004 round 5: the trochoidal slot reads the stock top the same way.
@@ -473,9 +367,7 @@ fn a_trochoidal_slot_under_stock_over_top_z_keeps_the_level_at_top_z() {
         loop_width: None,
         step: 1.0,
         max_engagement: 90.0,
-        ret: TrochoidReturn::Microlift {
-            height: DEFAULT_MICROLIFT,
-        },
+        ret: TrochoidReturn::Microlift { height: DEFAULT_MICROLIFT },
         smoothing: 1.0,
         stock_to_leave: 0.0,
         clearance_z: 10.0,
@@ -492,26 +384,9 @@ fn a_trochoidal_slot_under_stock_over_top_z_keeps_the_level_at_top_z() {
     let chain = [Point2::new(0.0, 0.0), Point2::new(40.0, 0.0)];
     let levels = |p: &TrochoidParams| -> Vec<f64> {
         let t = trochoidal_slot(&chain, p).unwrap_or_else(|e| panic!("trochoidal slot: {e}"));
-        cut_planes(&t)
-            .into_iter()
-            .filter(|z| (z / 3.0 - (z / 3.0).round()).abs() < 1e-6)
-            .collect()
+        cut_planes(&t).into_iter().filter(|z| (z / 3.0 - (z / 3.0).round()).abs() < 1e-6).collect()
     };
     assert_eq!(levels(&tp), vec![0.0, -3.0, -6.0], "stock over Top Z");
-    assert_eq!(
-        levels(&TrochoidParams {
-            stock_top: Some(0.0),
-            ..tp
-        }),
-        vec![-3.0, -6.0],
-        "stock at Top Z"
-    );
-    assert_eq!(
-        levels(&TrochoidParams {
-            stock_top: None,
-            ..tp
-        }),
-        vec![-3.0, -6.0],
-        "no stock stated"
-    );
+    assert_eq!(levels(&TrochoidParams { stock_top: Some(0.0), ..tp }), vec![-3.0, -6.0], "stock at Top Z");
+    assert_eq!(levels(&TrochoidParams { stock_top: None, ..tp }), vec![-3.0, -6.0], "no stock stated");
 }

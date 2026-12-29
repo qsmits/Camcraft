@@ -4,16 +4,15 @@
 // stock and the machine travel reads it "passed" (#7070).
 // Provenance: CamCraft's own catalog cases and read-back (camcraft_gcode::readback).
 use camcraft_app::commands::{
-    ChangeTool, CreateSetup, DeleteEntity, GenerateOperation, History, SetSetupMachine,
-    SetSetupPost,
+    ChangeTool, CreateSetup, DeleteEntity, GenerateOperation, History, SetSetupMachine, SetSetupPost,
 };
-use camcraft_app::schema::PostRef;
 use camcraft_app::tools::ToolKind;
+use camcraft_app::schema::PostRef;
 use camcraft_app::{model, posting_readback, project, setup, world};
 
 #[path = "../klartext_builtin/readback.rs"]
 mod readback;
-use super::support::{CatalogCase, run_case};
+use super::support::{run_case, CatalogCase};
 
 const POST: &str = "Heidenhain Klartext";
 const MILL: &str = "Fehlmann Picomax 55 (iTNC 530)";
@@ -26,10 +25,7 @@ const MAX_RPM: f64 = 9000.0;
 const REFUSED: &[(&str, &str)] = &[
     ("probing/probe-face", "unsupported tool kind touch probe"),
     // The case's own subject: its drilling feed is above the tool's rated feed (refused for every post).
-    (
-        "2d/drill-overfeed",
-        "above the 620 mm/min that tool DR-0600 states",
-    ),
+    ("2d/drill-overfeed", "above the 620 mm/min that tool DR-0600 states"),
 ];
 
 fn reads_back_as_klartext(case: &CatalogCase) {
@@ -64,16 +60,7 @@ fn sweep(case: &CatalogCase, drop_thread_mills: bool) {
 /// Mount the case on the Picomax with the Klartext post, regenerate, post and read back:
 /// `Err(refusal)` when the post refuses, else the problems of the read-back.
 fn outcome(case: &CatalogCase, drop_thread_mills: bool) -> (String, Result<Vec<String>, String>) {
-    let label = format!(
-        "{}/{}{}",
-        case.family,
-        case.name,
-        if drop_thread_mills {
-            " without thread mills"
-        } else {
-            ""
-        }
-    );
+    let label = format!("{}/{}{}", case.family, case.name, if drop_thread_mills { " without thread mills" } else { "" });
     let proj = case.dir.join(format!("{}.camproj", case.name));
     let w = world::new_world();
     project::load_noted(&w, &proj).unwrap_or_else(|e| panic!("{label}: load: {e}"));
@@ -81,17 +68,12 @@ fn outcome(case: &CatalogCase, drop_thread_mills: bool) -> (String, Result<Vec<S
     // A setup-free case posts on its project machine: a setup carries the Picomax for it (an
     // operation without a setup belongs to the first setup).
     if setup::names(&w).is_empty() {
-        let cmd =
-            CreateSetup::new(&w, None, None).unwrap_or_else(|e| panic!("{label}: setup: {e}"));
+        let cmd = CreateSetup::new(&w, None, None).unwrap_or_else(|e| panic!("{label}: setup: {e}"));
         history.execute(&w, cmd);
     }
-    assert!(
-        !setup::names(&w).is_empty(),
-        "{label}: no setup to mount the Picomax on"
-    );
+    assert!(!setup::names(&w).is_empty(), "{label}: no setup to mount the Picomax on");
     for s in setup::names(&w) {
-        let mount =
-            SetSetupMachine::builtin(&w, &s, MILL).unwrap_or_else(|e| panic!("{label}: {s}: {e}"));
+        let mount = SetSetupMachine::builtin(&w, &s, MILL).unwrap_or_else(|e| panic!("{label}: {s}: {e}"));
         history.execute(&w, mount);
         let post = SetSetupPost::new(&w, &s, Some(PostRef::Named(POST.into())))
             .unwrap_or_else(|e| panic!("{label}: {s}: {e}"));
@@ -104,28 +86,18 @@ fn outcome(case: &CatalogCase, drop_thread_mills: bool) -> (String, Result<Vec<S
                 .and_then(|o| model::find_by_name(&w, &o.tool))
                 .and_then(|t| model::tool_of(&w, &t))
                 .map(|t| t.kind);
-            if matches!(
-                kind,
-                Some(ToolKind::ThreadMill | ToolKind::ThreadMillSingle)
-            ) {
-                let cmd =
-                    DeleteEntity::new(&w, &op).unwrap_or_else(|e| panic!("{label}: {op}: {e}"));
+            if matches!(kind, Some(ToolKind::ThreadMill | ToolKind::ThreadMillSingle)) {
+                let cmd = DeleteEntity::new(&w, &op).unwrap_or_else(|e| panic!("{label}: {op}: {e}"));
                 history.execute(&w, cmd);
                 dropped += 1;
             }
         }
-        assert!(
-            dropped > 0 && !setup::operation_order(&w).is_empty(),
-            "{label}: {dropped} dropped"
-        );
+        assert!(dropped > 0 && !setup::operation_order(&w).is_empty(), "{label}: {dropped} dropped");
     }
     for (name, e) in model::named_entities(&w) {
-        let Some(mut tool) = model::tool_of(&w, &e).filter(|t| t.rpm > MAX_RPM) else {
-            continue;
-        };
+        let Some(mut tool) = model::tool_of(&w, &e).filter(|t| t.rpm > MAX_RPM) else { continue };
         tool.rpm = MAX_RPM;
-        let cmd =
-            ChangeTool::new(&w, &name, tool).unwrap_or_else(|e| panic!("{label}: {name}: {e}"));
+        let cmd = ChangeTool::new(&w, &name, tool).unwrap_or_else(|e| panic!("{label}: {name}: {e}"));
         history.execute(&w, cmd);
     }
     for (op, _) in setup::operation_order(&w) {
@@ -144,11 +116,7 @@ fn outcome(case: &CatalogCase, drop_thread_mills: bool) -> (String, Result<Vec<S
 fn app_readback_problems(w: &flecs_ecs::prelude::World) -> Vec<String> {
     match posting_readback::readback_document(w) {
         Ok(v) if v.verdict == posting_readback::Verdict::Passed => Vec::new(),
-        Ok(v) => vec![format!(
-            "app read-back is {}: {:?}",
-            v.verdict.word(),
-            v.rows
-        )],
+        Ok(v) => vec![format!("app read-back is {}: {:?}", v.verdict.word(), v.rows)],
         Err(why) => vec![format!("app read-back did not post: {why}")],
     }
 }
@@ -157,21 +125,12 @@ macro_rules! klartext_case {
     ($test:ident, $family:literal, $name:literal) => {
         #[test]
         fn $test() {
-            run_case(
-                $family,
-                $name,
-                "reads back as Klartext",
-                reads_back_as_klartext,
-            );
+            run_case($family, $name, "reads back as Klartext", reads_back_as_klartext);
         }
     };
 }
 
-klartext_case!(
-    drill_overfeed_reads_back_as_klartext,
-    "2d",
-    "drill-overfeed"
-);
+klartext_case!(drill_overfeed_reads_back_as_klartext, "2d", "drill-overfeed");
 klartext_case!(edge_work_reads_back_as_klartext, "2d", "edge-work");
 klartext_case!(first_part_reads_back_as_klartext, "2d", "first-part");
 klartext_case!(hole_work_reads_back_as_klartext, "2d", "hole-work");
@@ -182,12 +141,7 @@ klartext_case!(probe_face_reads_back_as_klartext, "probing", "probe-face");
 
 #[test]
 fn hole_work_without_thread_mills_reads_back_as_klartext() {
-    run_case(
-        "2d",
-        "hole-work",
-        "reads back as Klartext without thread mills",
-        reads_back_without_thread_mills,
-    );
+    run_case("2d", "hole-work", "reads back as Klartext without thread mills", reads_back_without_thread_mills);
 }
 
 /// #6558: the stepped plunge of each tab entry (feed to Z4, up, feed to Z2, up, feed to Z0 at one

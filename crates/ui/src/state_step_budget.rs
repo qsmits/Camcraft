@@ -31,29 +31,17 @@ pub struct StepBudgetUi {
 
 impl Default for StepBudgetUi {
     fn default() -> Self {
-        StepBudgetUi {
-            value: step_budget::DEFAULT,
-            draft: step_budget::DEFAULT.to_string(),
-            error: None,
-            explicit: false,
-        }
+        StepBudgetUi { value: step_budget::DEFAULT, draft: step_budget::DEFAULT.to_string(), error: None, explicit: false }
     }
 }
 
 /// `text` as a budget: digits, with `_`, `,` and spaces read as digit
 /// grouping. Anything else, or a number out of bounds, is the refusal.
 fn parse(text: &str) -> Result<u64, String> {
-    let digits: String = text
-        .chars()
-        .filter(|c| !matches!(c, '_' | ',' | ' '))
-        .collect();
-    let n = digits.parse::<u64>().map_err(|_| {
-        format!(
-            "{} must be a whole number of facets, got '{}'",
-            step_budget::NAME,
-            text.trim()
-        )
-    })?;
+    let digits: String = text.chars().filter(|c| !matches!(c, '_' | ',' | ' ')).collect();
+    let n = digits
+        .parse::<u64>()
+        .map_err(|_| format!("{} must be a whole number of facets, got '{}'", step_budget::NAME, text.trim()))?;
     step_budget::check(n).map(|_| n)
 }
 
@@ -64,15 +52,9 @@ impl State {
     pub fn set_step_budget(&mut self, text: &str) -> Result<u64, String> {
         match parse(text) {
             Ok(n) => {
-                self.step_budget = StepBudgetUi {
-                    value: n,
-                    draft: n.to_string(),
-                    error: None,
-                    explicit: true,
-                };
+                self.step_budget = StepBudgetUi { value: n, draft: n.to_string(), error: None, explicit: true };
                 self.clear_reason("STEP import");
-                *self.status =
-                    format!("{}: {n} facets for the next STEP import", step_budget::NAME);
+                *self.status = format!("{}: {n} facets for the next STEP import", step_budget::NAME);
                 Ok(n)
             }
             Err(err) => {
@@ -92,8 +74,7 @@ impl State {
             return None;
         }
         if self.step_budget.explicit {
-            return (self.step_budget.value != step_budget::DEFAULT)
-                .then_some(self.step_budget.value);
+            return (self.step_budget.value != step_budget::DEFAULT).then_some(self.step_budget.value);
         }
         camcraft_app::model_fidelity::reimport_budget(&self.world, path, None)
     }

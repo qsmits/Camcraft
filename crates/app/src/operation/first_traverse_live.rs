@@ -19,11 +19,7 @@ use super::first_traverse::{
     rotaries_of, turned_axis,
 };
 use super::tilted_top::{exact_stock, tilted_stock_top};
-use super::{OpFrame, OpParams, Operation, SrcRef};
-#[path = "first_traverse_member.rs"]
-mod member;
-pub(super) use member::low_over;
-use member::merged;
+use super::{OpFrame, OpParams, Operation, SrcRef}; #[path = "first_traverse_member.rs"] mod member; use member::merged; pub(super) use member::low_over;
 
 /// Live first-traverse clearance verdicts for one generated operation
 /// against the setup's current workholding and geometry (#5769).
@@ -40,15 +36,12 @@ fn live_over(
     op_name: &str,
     op: &Operation,
     path: &Toolpath,
-    script: Option<&str>,
-    standing: impl FnOnce() -> Vec<crate::geometry::Point3>,
+    script: Option<&str>, standing: impl FnOnce() -> Vec<crate::geometry::Point3>,
 ) -> Option<Live> {
     if path.moves.is_empty() {
         return Some(Live::default());
     }
-    let tool = model::find_by_name(world, &op.tool)
-        .and_then(|t| model::tool_of(world, &t))
-        .map(|t| super::planned_tool(t, &op.params))?;
+    let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)).map(|t| super::planned_tool(t, &op.params))?;
     let lathe_tool = matches!(
         tool.kind,
         crate::tools::ToolKind::Turning
@@ -65,26 +58,19 @@ fn live_over(
         && matches!(&op.params, OpParams::Drill { cross, .. } if !cross.is_empty());
     let opframe = OpFrame::of(op);
     let frame = opframe.checked_frame().ok()?;
-    let mill = if frame.is_some() {
-        mill_order
-    } else {
-        mill_order || mill_post_cross
-    };
+    let mill = if frame.is_some() { mill_order } else { mill_order || mill_post_cross };
     if !answers(&op.params, mill) {
         return Some(Live::default());
     }
-    let hs = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref())
-        .ok()?;
+    let hs = super::resolve_params_folded(world, setup, Some(&op.src), &op.params, frame.as_ref()).ok()?;
     let clearance = hs.clearance - frame.as_ref().map_or(0.0, |f| f.origin.z);
     let material = opframe.material_of(world, &op.src).ok()?;
     let carried = super::carried_stock::judged(world, op_name, setup, tool.diameter * 0.5).ok()?;
     let mut stock_facets = (!matches!(op.src, SrcRef::Stock))
         .then(|| crate::setup_stock::effective_stock_facets(world, setup))
         .flatten();
-    let mut stock_aabb =
-        crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
-    let beside =
-        super::blocks_beside::points(world, op_name, setup, carried.stock.as_ref()).ok()?; // #9377
+    let mut stock_aabb = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
+    let beside = super::blocks_beside::points(world, op_name, setup, carried.stock.as_ref()).ok()?; // #9377
     if let Some((facets, aabb)) = carried.stock {
         stock_facets = Some(facets);
         stock_aabb = Some(aabb);
@@ -95,33 +81,16 @@ fn live_over(
             let is_stock = matches!(op.src, SrcRef::Stock);
             let known = crate::model_fidelity::stock_fidelity_known(world, setup);
             let own = exact_stock(known, stock_facets.as_deref(), is_stock, &material.facets);
-            tilted_stock_top(
-                f,
-                stock_aabb,
-                own,
-                is_stock && stock_facets.is_none(),
-                &material.facets,
-            )
+            tilted_stock_top(f, stock_aabb, own, is_stock && stock_facets.is_none(), &material.facets)
         }
-        None => material
-            .top
-            .max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
-    }
-    .max(super::blocks_beside::top(&standing, frame.as_ref()));
-    let round = super::round_top::declared(
-        world,
-        setup,
-        stock_facets.as_deref(),
-        &op.src,
-        &material.facets,
-    ); // #9400
+        None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
+    }.max(super::blocks_beside::top(&standing, frame.as_ref()));
+    let round = super::round_top::declared(world, setup, stock_facets.as_deref(), &op.src, &material.facets); // #9400
     let own_top = super::round_top::over_in(own_top, round, frame.as_ref());
     let beside_top = super::blocks_beside::top(&beside, frame.as_ref());
     let stock_top = own_top.max(beside_top);
     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
-        crate::fixture::named_boxes_for(world, setup)
-            .into_iter()
-            .unzip();
+        crate::fixture::named_boxes_for(world, setup).into_iter().unzip();
     let workholding = crate::fixture::workholding_for(world, setup);
     let rotary_axis = crate::fixture::rotary_axis_of(world, op);
     let mounted = crate::machine::of_setup(world, setup).1;
@@ -138,28 +107,17 @@ fn live_over(
     let (_, wcs_origin) = crate::posting::wcs_context(world, setup);
     let turned_axis = turned_axis(&op.params, mill_order, rotary_axis, &material.facets).ok()?;
     let post_order = match script {
-        Some(text) => {
-            super::first_traverse_posed::post_order_through(world, setup, &op.params, text)
-        }
+        Some(text) => super::first_traverse_posed::post_order_through(world, setup, &op.params, text),
         None => super::first_traverse_posed::post_order(world, setup, &op.params),
     };
     let rots = rotaries_of(machine_rotaries.as_ref());
     let posed_turn = if post_order.first {
         None
     } else {
-        super::first_traverse_posed::turn_of_chain(
-            world, setup, &op.params, mill_order, rots, wcs_origin,
-        )
-        .ok()?
+        super::first_traverse_posed::turn_of_chain(world, setup, &op.params, mill_order, rots, wcs_origin).ok()?
     };
     let rides = if turned_axis.is_some() || posed_turn.is_some() {
-        super::round_top::ride(
-            rides_of(stock_facets.as_deref(), stock_aabb, &material.facets),
-            round,
-        )
-        .into_iter()
-        .chain(standing.iter().chain(&beside).copied())
-        .collect()
+        super::round_top::ride(rides_of(stock_facets.as_deref(), stock_aabb, &material.facets), round).into_iter().chain(standing.iter().chain(&beside).copied()).collect()
     } else {
         Vec::new()
     };
@@ -193,9 +151,8 @@ fn live_over(
     // section start, lifting to the safe Z before the X/Y traverse.
     let descends = super::first_traverse_entry::at_axis_top(world, setup, script)
         || super::first_traverse_entry::indexes_trunnion(world, setup, mounted.as_ref(), script);
-    let column = (upright_mill && descends).then(|| {
-        super::first_traverse_entry::in_start_column(judged_path, &tool, &fixtures, &names)
-    });
+    let column = (upright_mill && descends)
+        .then(|| super::first_traverse_entry::in_start_column(judged_path, &tool, &fixtures, &names));
     let (upright_names, upright_fixtures) = match column.as_ref() {
         Some((n, f)) => (n.as_slice(), f.as_slice()),
         None => (names.as_slice(), fixtures.as_slice()),
@@ -212,14 +169,7 @@ fn live_over(
     let mut warns = Vec::new();
     // The note says that the mounted machine gives no table to judge: the
     // live read then has no table verdict, safe or unsafe.
-    let table_unjudged = judge(
-        judged_path,
-        &op.params,
-        mill,
-        frame.as_ref(),
-        &over,
-        &mut warns,
-    );
+    let table_unjudged = judge(judged_path, &op.params, mill, frame.as_ref(), &over, &mut warns);
     let posed = super::first_traverse_posed::Posed {
         turn: posed_turn,
         rides: &rides,
@@ -229,33 +179,9 @@ fn live_over(
         rotaries: rots,
     };
     super::first_traverse_posed::judge(judged_path, &op.params, frame.as_ref(), &posed, &mut warns);
-    let standing = super::blocks_beside::with_hidden(
-        &standing,
-        &beside,
-        (beside_top, own_top),
-        over.turned.is_some() || posed.turn.is_some(),
-    ); // #9377
-    super::on_standing_top::judge(
-        judged_path,
-        &op.params,
-        mill,
-        frame.as_ref(),
-        (&over, &posed),
-        (
-            &standing,
-            &super::carried_top::Carried {
-                world,
-                op_name,
-                setup,
-                tool_r: tool.diameter * 0.5,
-            },
-        ),
-        &mut warns,
-    ); // #9272, #9330
-    Some(Live {
-        warns,
-        table_unjudged,
-    })
+    let standing = super::blocks_beside::with_hidden(&standing, &beside, (beside_top, own_top), over.turned.is_some() || posed.turn.is_some()); // #9377
+    super::on_standing_top::judge(judged_path, &op.params, mill, frame.as_ref(), (&over, &posed), (&standing, &super::carried_top::Carried { world, op_name, setup, tool_r: tool.diameter * 0.5 }), &mut warns); // #9272, #9330
+    Some(Live { warns, table_unjudged })
 }
 
 /// What one live read gives: its verdicts, and the note of a machine
@@ -269,10 +195,7 @@ struct Live {
 /// A cached verdict that can come from the machine table: the table
 /// verdict itself, and a steel top (the table's face counts as steel).
 fn of_table(w: &Warning) -> bool {
-    matches!(
-        w,
-        Warning::FirstTraverseUnderTable { .. } | Warning::FirstTraverseLow { fixture: true, .. }
-    )
+    matches!(w, Warning::FirstTraverseUnderTable { .. } | Warning::FirstTraverseLow { fixture: true, .. })
 }
 
 /// The cached verdicts merged with one live read.
@@ -291,19 +214,13 @@ struct Merged {
 /// keeps `cached` unchanged.
 fn merge(live: Option<Live>, cached: &[Warning]) -> Merged {
     let Some(live) = live else {
-        return Merged {
-            warnings: cached.to_vec(),
-            held: None,
-        };
+        return Merged { warnings: cached.to_vec(), held: None };
     };
     let unjudged = live.table_unjudged.is_some();
     let mut kept: Vec<Warning> = Vec::new();
     let mut out: Vec<Warning> = Vec::with_capacity(cached.len() + live.warns.len());
     for w in cached {
-        let first_traverse = matches!(
-            w,
-            Warning::FirstTraverseLow { .. } | Warning::FirstTraverseUnderTable { .. }
-        );
+        let first_traverse = matches!(w, Warning::FirstTraverseLow { .. } | Warning::FirstTraverseUnderTable { .. });
         if first_traverse && !(unjudged && of_table(w)) {
             continue;
         }
@@ -317,14 +234,8 @@ fn merge(live: Option<Live>, cached: &[Warning]) -> Merged {
             out.push(w);
         }
     }
-    let held = live
-        .table_unjudged
-        .filter(|_| !kept.is_empty())
-        .map(|note| (kept, note));
-    Merged {
-        warnings: out,
-        held,
-    }
+    let held = live.table_unjudged.filter(|_| !kept.is_empty()).map(|note| (kept, note));
+    Merged { warnings: out, held }
 }
 
 /// Cache-backed operation warnings updated with live first-traverse
@@ -381,16 +292,7 @@ pub fn post_warnings(
 pub fn post_warning(op_name: &str, text: String, w: &Warning) -> PostWarning {
     let (kind, at) = crate::verify::kind_and_move(w);
     let finding = serde_json::to_value(w).unwrap_or_default();
-    PostWarning::found(
-        text,
-        WarnInfo {
-            op: op_name.to_owned(),
-            kind,
-            at: Some(at),
-            blocks_post: w.blocks_post(),
-            finding,
-        },
-    )
+    PostWarning::found(text, WarnInfo { op: op_name.to_owned(), kind, at: Some(at), blocks_post: w.blocks_post(), finding })
 }
 
 /// The operation key and the finding that [`post_warning`] put in `w`.
@@ -400,9 +302,7 @@ pub fn post_warning(op_name: &str, text: String, w: &Warning) -> PostWarning {
 pub fn finding_of(w: &PostWarning) -> Option<(&str, Warning)> {
     use serde::Deserialize;
     let info = w.info.as_ref()?;
-    Warning::deserialize(&info.finding)
-        .ok()
-        .map(|finding| (info.op.as_str(), finding))
+    Warning::deserialize(&info.finding).ok().map(|finding| (info.op.as_str(), finding))
 }
 
 /// [`effective_warnings`] for an operation entity in `world` (#5769).
@@ -485,15 +385,8 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
         .entity_view(world)
         .try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig())
         .unwrap_or(0);
-    let setup = entity
-        .entity_view(world)
-        .try_get::<&crate::schema::Operation>(|o| o.setup.clone())
-        .flatten();
-    let key = (
-        entity.0,
-        sig,
-        super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()),
-    );
+    let setup = entity.entity_view(world).try_get::<&crate::schema::Operation>(|o| o.setup.clone()).flatten();
+    let key = (entity.0, sig, super::first_traverse_entry::mounted_script_digest(world, setup.as_deref()));
     {
         let slots = match cache.slots.lock() {
             Ok(g) => g,

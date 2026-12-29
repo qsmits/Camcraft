@@ -13,9 +13,7 @@ use camcraft_app::post::engine;
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -54,9 +52,7 @@ fn post(stem: &str, stream: &str) -> engine::PostOutput {
 
 fn refused(stem: &str, out: &engine::PostOutput, what: &str) {
     assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains(what) && w.contains(STOPPED)),
+        out.warnings.iter().any(|w| w.contains(what) && w.contains(STOPPED)),
         "{stem}: must refuse by name ({what} ... {STOPPED}), got {:?}\n{}",
         out.warnings,
         out.program
@@ -85,20 +81,10 @@ fn a_feed_with_no_spindle_start_is_refused_by_name_in_every_dialect() {
         let out = post(stem, &section(""));
         refused(stem, &out, "feed move G");
         // Once per program, and the cut is not posted.
-        assert_eq!(
-            out.warnings.iter().filter(|w| w.contains(STOPPED)).count(),
-            1,
-            "{stem}: {:?}",
-            out.warnings
-        );
+        assert_eq!(out.warnings.iter().filter(|w| w.contains(STOPPED)).count(), 1, "{stem}: {:?}", out.warnings);
         // The same section with its spindle stated posts clean.
         let out = post(stem, &section("PARAM SpindleSpeed 6000\n"));
-        assert!(
-            out.warnings.is_empty(),
-            "{stem}: a running spindle posts: {:?}\n{}",
-            out.warnings,
-            out.program
-        );
+        assert!(out.warnings.is_empty(), "{stem}: a running spindle posts: {:?}\n{}", out.warnings, out.program);
     }
 }
 
@@ -115,10 +101,7 @@ fn a_cutter_stating_zero_rpm_is_refused_and_a_touch_probe_is_not() {
     for (stem, _) in POSTS {
         // A cutter at 0 rpm is a stopped spindle, not a probe; so is a
         // 0-rpm section that states no tool kind.
-        for head in [
-            "PARAM SpindleSpeed 0\nPARAM ToolKind Flat end mill\n",
-            "PARAM SpindleSpeed 0\n",
-        ] {
+        for head in ["PARAM SpindleSpeed 0\nPARAM ToolKind Flat end mill\n", "PARAM SpindleSpeed 0\n"] {
             refused(stem, &post(stem, &section(head)), "feed move G");
         }
         // The same section on a touch probe feeds its stylus stopped.
@@ -147,11 +130,7 @@ fn a_section_after_the_stop_that_states_no_speed_is_refused() {
         refused(stem, &post(stem, &format!("{one}{two}")), "feed move G");
         let restated = format!("{one}{}", section("PARAM SpindleSpeed 6000\n"));
         let out = post(stem, &restated);
-        assert!(
-            out.warnings.is_empty(),
-            "{stem}: restated, it posts: {:?}",
-            out.warnings
-        );
+        assert!(out.warnings.is_empty(), "{stem}: restated, it posts: {:?}", out.warnings);
     }
 }
 
@@ -180,11 +159,6 @@ fn a_hole_with_no_spindle_start_is_refused_by_name_in_every_dialect() {
         };
         refused(stem, &out, what);
         let out = post(stem, &format!("PARAM SpindleSpeed 1500\n{HOLE}"));
-        assert!(
-            out.warnings.is_empty(),
-            "{stem}: a spun drill posts: {:?}\n{}",
-            out.warnings,
-            out.program
-        );
+        assert!(out.warnings.is_empty(), "{stem}: a spun drill posts: {:?}\n{}", out.warnings, out.program);
     }
 }

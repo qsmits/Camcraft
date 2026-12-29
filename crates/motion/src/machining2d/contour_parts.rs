@@ -34,11 +34,7 @@ pub struct FirstPass {
 }
 
 /// The contour of one closed region, through the avoid spec when it is set.
-pub fn closed_contour(
-    region: &Region,
-    p: &ContourParams,
-    avoid: Option<&AvoidSpec>,
-) -> Result<Toolpath, GenError> {
+pub fn closed_contour(region: &Region, p: &ContourParams, avoid: Option<&AvoidSpec>) -> Result<Toolpath, GenError> {
     match avoid {
         Some(spec) => contour_avoid(region, p, spec),
         None => contour(region, p),
@@ -95,9 +91,5 @@ where
     params.side = chain.side;
     params.climb = chain.climb;
     let first = closed_contour(&region, &params, avoid);
-    Ok(FirstPass {
-        region,
-        params,
-        first,
-    })
+    Ok(FirstPass { region, params, first })
 }

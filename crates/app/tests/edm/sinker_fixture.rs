@@ -46,106 +46,22 @@ pub fn block_with_cavity(hx: f64, hy: f64, depth: f64) -> Mesh {
     let (s, top, fl) = (30.0, 20.0, 20.0 - depth);
     let mut f = Vec::new();
     // Top, around the cavity: four strips.
-    quad(
-        &mut f,
-        p(-s, -s, top),
-        p(-hx, -s, top),
-        p(-hx, s, top),
-        p(-s, s, top),
-    );
-    quad(
-        &mut f,
-        p(hx, -s, top),
-        p(s, -s, top),
-        p(s, s, top),
-        p(hx, s, top),
-    );
-    quad(
-        &mut f,
-        p(-hx, -s, top),
-        p(hx, -s, top),
-        p(hx, -hy, top),
-        p(-hx, -hy, top),
-    );
-    quad(
-        &mut f,
-        p(-hx, hy, top),
-        p(hx, hy, top),
-        p(hx, s, top),
-        p(-hx, s, top),
-    );
+    quad(&mut f, p(-s, -s, top), p(-hx, -s, top), p(-hx, s, top), p(-s, s, top));
+    quad(&mut f, p(hx, -s, top), p(s, -s, top), p(s, s, top), p(hx, s, top));
+    quad(&mut f, p(-hx, -s, top), p(hx, -s, top), p(hx, -hy, top), p(-hx, -hy, top));
+    quad(&mut f, p(-hx, hy, top), p(hx, hy, top), p(hx, s, top), p(-hx, s, top));
     // Cavity floor and walls.
-    quad(
-        &mut f,
-        p(-hx, -hy, fl),
-        p(hx, -hy, fl),
-        p(hx, hy, fl),
-        p(-hx, hy, fl),
-    );
-    quad(
-        &mut f,
-        p(-hx, -hy, fl),
-        p(-hx, -hy, top),
-        p(hx, -hy, top),
-        p(hx, -hy, fl),
-    );
-    quad(
-        &mut f,
-        p(hx, hy, fl),
-        p(hx, hy, top),
-        p(-hx, hy, top),
-        p(-hx, hy, fl),
-    );
-    quad(
-        &mut f,
-        p(-hx, hy, fl),
-        p(-hx, hy, top),
-        p(-hx, -hy, top),
-        p(-hx, -hy, fl),
-    );
-    quad(
-        &mut f,
-        p(hx, -hy, fl),
-        p(hx, -hy, top),
-        p(hx, hy, top),
-        p(hx, hy, fl),
-    );
+    quad(&mut f, p(-hx, -hy, fl), p(hx, -hy, fl), p(hx, hy, fl), p(-hx, hy, fl));
+    quad(&mut f, p(-hx, -hy, fl), p(-hx, -hy, top), p(hx, -hy, top), p(hx, -hy, fl));
+    quad(&mut f, p(hx, hy, fl), p(hx, hy, top), p(-hx, hy, top), p(-hx, hy, fl));
+    quad(&mut f, p(-hx, hy, fl), p(-hx, hy, top), p(-hx, -hy, top), p(-hx, -hy, fl));
+    quad(&mut f, p(hx, -hy, fl), p(hx, -hy, top), p(hx, hy, top), p(hx, hy, fl));
     // Outer walls and bottom.
-    quad(
-        &mut f,
-        p(-s, -s, 0.0),
-        p(s, -s, 0.0),
-        p(s, -s, top),
-        p(-s, -s, top),
-    );
-    quad(
-        &mut f,
-        p(s, s, 0.0),
-        p(-s, s, 0.0),
-        p(-s, s, top),
-        p(s, s, top),
-    );
-    quad(
-        &mut f,
-        p(-s, s, 0.0),
-        p(-s, -s, 0.0),
-        p(-s, -s, top),
-        p(-s, s, top),
-    );
-    quad(
-        &mut f,
-        p(s, -s, 0.0),
-        p(s, s, 0.0),
-        p(s, s, top),
-        p(s, -s, top),
-    );
-    quad(
-        &mut f,
-        p(-s, -s, 0.0),
-        p(-s, s, 0.0),
-        p(s, s, 0.0),
-        p(s, -s, 0.0),
-    );
+    quad(&mut f, p(-s, -s, 0.0), p(s, -s, 0.0), p(s, -s, top), p(-s, -s, top));
+    quad(&mut f, p(s, s, 0.0), p(-s, s, 0.0), p(-s, s, top), p(s, s, top));
+    quad(&mut f, p(-s, s, 0.0), p(-s, -s, 0.0), p(-s, -s, top), p(-s, s, top));
+    quad(&mut f, p(s, -s, 0.0), p(s, s, 0.0), p(s, s, top), p(s, -s, top));
+    quad(&mut f, p(-s, -s, 0.0), p(-s, s, 0.0), p(s, s, 0.0), p(s, -s, 0.0));
     Mesh::from_facets(f)
 }
 
@@ -184,31 +100,11 @@ pub fn sinker_doc(cavity_depth: f64) -> (World, History) {
 pub fn sinker_doc_on(mch: &str, cavity_depth: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            block_with_cavity(5.0 + GAP, 3.0 + GAP, cavity_depth),
-        ),
-    );
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", block_with_cavity(5.0 + GAP, 3.0 + GAP, cavity_depth)));
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("stock"));
     let m = parse_mch(mch).expect("sinker parses");
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "sinker.mch".into(), Some(m)).expect("mount"),
-    );
-    h.execute(
-        &world,
-        AddTool::new(&world, ELECTRODE, electrode()).expect("an electrode is a tool"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "sinker.mch".into(), Some(m)).expect("mount"));
+    h.execute(&world, AddTool::new(&world, ELECTRODE, electrode()).expect("an electrode is a tool"));
     (world, h)
 }

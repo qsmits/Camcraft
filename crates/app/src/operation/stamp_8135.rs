@@ -19,13 +19,8 @@ use crate::model;
 /// limit here: shallow material only widens a dovetail's limit, and a
 /// ball with more than one pass can have the new note.
 fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
-    let OpParams::SlotUndercut(op) = params else {
-        return false;
-    };
-    let Some(tool) = model::find_by_name(world, tool_name).and_then(|e| model::tool_of(world, &e))
-    else {
-        return false;
-    };
+    let OpParams::SlotUndercut(op) = params else { return false };
+    let Some(tool) = model::find_by_name(world, tool_name).and_then(|e| model::tool_of(world, &e)) else { return false };
     Undercut::of(&tool).is_some_and(|c| {
         let gap = op.stepover.min(op.width * 0.5 - c.r);
         gap > 1e-9 && (c.head == Head::Ball || gap > undercut_step_limit(&c, None))
@@ -33,12 +28,7 @@ fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
 }
 
 /// Write the #8135 salt into `h` where [`applies`] holds.
-pub(in crate::operation) fn write(
-    world: &World,
-    tool_name: &str,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, tool_name, params) {
         h.write(b"undercut-stepover-reach-8135");
     }
@@ -72,28 +62,15 @@ mod tests {
     fn a_strip_leaving_cache_saved_before_8135_reads_stale_and_no_other() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        for (name, kind, d) in [
-            ("T10", ToolKind::TSlot, 10.0),
-            ("L10", ToolKind::Lollipop, 10.0),
-        ] {
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        for (name, kind, d) in [("T10", ToolKind::TSlot, 10.0), ("L10", ToolKind::Lollipop, 10.0)] {
             let tool = camcraft_tools::undercut::cutter(kind, d, 5.0, 4.0, 30.0, 0.0);
             h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
         }
         // #8135 rework: a disc with a corner radius reads its flat.
-        let mut rounded =
-            camcraft_tools::undercut::cutter(ToolKind::TSlot, 10.0, 5.0, 4.0, 30.0, 0.0);
+        let mut rounded = camcraft_tools::undercut::cutter(ToolKind::TSlot, 10.0, 5.0, 4.0, 30.0, 0.0);
         rounded.corner_r = 1.0;
-        h.execute(
-            &world,
-            AddTool::new(&world, "T10R1", rounded).expect("tool"),
-        );
+        h.execute(&world, AddTool::new(&world, "T10R1", rounded).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let changes = |tool: &str, p: &OpParams| {
             let stamp = |before: bool| {
@@ -113,23 +90,11 @@ mod tests {
         };
         assert!(changes("T10", &cut(40.0, 12.0)), "strips: stale");
         assert!(!changes("T10", &cut(40.0, 10.0)), "at the limit: kept");
-        assert!(
-            !changes("T10", &cut(20.0, 40.0)),
-            "no strip can stand: kept"
-        );
-        assert!(
-            changes("T10R1", &cut(40.0, 9.0)),
-            "a strip at the floor: stale"
-        );
+        assert!(!changes("T10", &cut(20.0, 40.0)), "no strip can stand: kept");
+        assert!(changes("T10R1", &cut(40.0, 9.0)), "a strip at the floor: stale");
         assert!(!changes("T10R1", &cut(40.0, 8.0)), "at the flat: kept");
-        assert!(
-            changes("L10", &cut(40.0, 3.0)),
-            "a ball's ridges can be named: stale"
-        );
+        assert!(changes("L10", &cut(40.0, 3.0)), "a ball's ridges can be named: stale");
         assert!(!changes("L10", &cut(10.0, 3.0)), "one pass: kept");
-        assert!(
-            !changes("T10", &seed_params(OpType::Slot.ordinal())),
-            "another kind: kept"
-        );
+        assert!(!changes("T10", &seed_params(OpType::Slot.ordinal())), "another kind: kept");
     }
 }

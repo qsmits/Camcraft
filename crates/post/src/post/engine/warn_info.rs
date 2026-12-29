@@ -6,7 +6,7 @@
 //! Provenance: our own post engine records; nothing from vendor posts.
 
 use super::super::cnc::{self, CncError, Record};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// The data of one warning, in the terms of the verify tool's findings.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,19 +38,13 @@ impl PostWarning {
     /// A warning with its data.
     #[must_use]
     pub fn found(text: String, info: WarnInfo) -> Self {
-        Self {
-            text,
-            info: Some(info),
-        }
+        Self { text, info: Some(info) }
     }
 
     /// The `WARN` record that carries this warning in the stream.
     #[must_use]
     pub fn record(&self) -> Record {
-        Record::Warn {
-            text: self.text.clone(),
-            info: self.info.clone(),
-        }
+        Record::Warn { text: self.text.clone(), info: self.info.clone() }
     }
 
     /// The shape of the verify tool's findings: `op`, `move`, `kind`,
@@ -59,12 +53,8 @@ impl PostWarning {
     #[must_use]
     pub fn to_json(&self) -> Value {
         match &self.info {
-            Some(i) => {
-                json!({ "op": i.op, "move": i.at, "kind": i.kind, "message": self.text, "blocks_post": i.blocks_post })
-            }
-            None => {
-                json!({ "op": null, "move": null, "kind": null, "message": self.text, "blocks_post": true })
-            }
+            Some(i) => json!({ "op": i.op, "move": i.at, "kind": i.kind, "message": self.text, "blocks_post": i.blocks_post }),
+            None => json!({ "op": null, "move": null, "kind": null, "message": self.text, "blocks_post": true }),
         }
     }
 }
@@ -86,10 +76,7 @@ impl Record {
     /// A `WARN` record with no data.
     #[must_use]
     pub fn warn(text: impl Into<String>) -> Self {
-        Record::Warn {
-            text: text.into(),
-            info: None,
-        }
+        Record::Warn { text: text.into(), info: None }
     }
 }
 
@@ -140,8 +127,7 @@ impl Stream<'_> {
             Stream::Records(given) => {
                 let mut read = cnc::parse(&super::super::cnc_line::text(given)?)?;
                 let data: Vec<&Option<WarnInfo>> = given.iter().filter_map(warn_info).collect();
-                let mut slots: Vec<&mut Option<WarnInfo>> =
-                    read.iter_mut().filter_map(warn_info_mut).collect();
+                let mut slots: Vec<&mut Option<WarnInfo>> = read.iter_mut().filter_map(warn_info_mut).collect();
                 if slots.len() == data.len() {
                     for (slot, info) in slots.iter_mut().zip(data) {
                         (*slot).clone_from(info);
@@ -173,12 +159,7 @@ pub(in crate::post) struct Found(Vec<(usize, WarnInfo)>);
 
 impl Found {
     /// Count the warning `text` as the engine does, and keep its data.
-    pub(in crate::post) fn push(
-        &mut self,
-        warnings: &mut Vec<String>,
-        text: &str,
-        info: Option<&WarnInfo>,
-    ) {
+    pub(in crate::post) fn push(&mut self, warnings: &mut Vec<String>, text: &str, info: Option<&WarnInfo>) {
         if let Some(info) = info {
             self.0.push((warnings.len(), info.clone()));
         }
@@ -191,10 +172,7 @@ impl Found {
         warnings
             .iter()
             .enumerate()
-            .map(|(k, text)| PostWarning {
-                text: text.clone(),
-                info: data.next_if(|(i, _)| *i == k).map(|(_, info)| info),
-            })
+            .map(|(k, text)| PostWarning { text: text.clone(), info: data.next_if(|(i, _)| *i == k).map(|(_, info)| info) })
             .collect()
     }
 }

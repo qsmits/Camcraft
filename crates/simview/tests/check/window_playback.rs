@@ -8,27 +8,20 @@
 use std::time::Duration;
 
 use camcraft_simview::playback::Playback;
-use camcraft_simview::viewer::{Job, Model, load};
+use camcraft_simview::viewer::{load, Job, Model};
 use camcraft_simview::window::{Window, look};
 use egui::{Event, Id, Key, PointerButton, Pos2, RawInput, Rect, Shape};
 
 use super::playback::loaded;
 use super::viewer::args;
 use super::window_contrast::{over, ratio};
-use super::{TOOLS, program, tmp};
+use super::{program, tmp, TOOLS};
 
 /// Draw one frame and give the texts it painted, each with its place.
-pub(super) fn frame(
-    ctx: &egui::Context,
-    window: &mut Window,
-    events: Vec<Event>,
-) -> Vec<(String, Rect)> {
+pub(super) fn frame(ctx: &egui::Context, window: &mut Window, events: Vec<Event>) -> Vec<(String, Rect)> {
     fn texts(shape: &Shape, out: &mut Vec<(String, Rect)>) {
         match shape {
-            Shape::Text(t) => out.push((
-                t.galley.text().to_owned(),
-                t.galley.rect.translate(t.pos.to_vec2()),
-            )),
+            Shape::Text(t) => out.push((t.galley.text().to_owned(), t.galley.rect.translate(t.pos.to_vec2()))),
             Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
             _ => {}
         }
@@ -46,19 +39,11 @@ pub(super) fn frame(
 }
 
 pub(super) fn words(ctx: &egui::Context, window: &mut Window) -> String {
-    frame(ctx, window, Vec::new())
-        .into_iter()
-        .map(|(t, _)| t + "\n")
-        .collect()
+    frame(ctx, window, Vec::new()).into_iter().map(|(t, _)| t + "\n").collect()
 }
 
 fn press(ctx: &egui::Context, window: &mut Window, pos: Pos2) {
-    let button = |pressed| Event::PointerButton {
-        pos,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
+    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
     frame(ctx, window, vec![Event::PointerMoved(pos)]);
     frame(ctx, window, vec![button(true)]);
     frame(ctx, window, vec![button(false)]);
@@ -67,11 +52,7 @@ fn press(ctx: &egui::Context, window: &mut Window, pos: Pos2) {
 
 fn place(ctx: &egui::Context, window: &mut Window, label: &str) -> Rect {
     let painted = frame(ctx, window, Vec::new());
-    painted
-        .iter()
-        .find(|(t, _)| t == label)
-        .unwrap_or_else(|| panic!("{label:?} is not painted: {painted:?}"))
-        .1
+    painted.iter().find(|(t, _)| t == label).unwrap_or_else(|| panic!("{label:?} is not painted: {painted:?}")).1
 }
 
 pub(super) fn button(ctx: &egui::Context, window: &mut Window, label: &str) {
@@ -94,11 +75,7 @@ pub(super) fn open(model: Model) -> (egui::Context, Window) {
 }
 
 pub(super) fn playback(window: &Window) -> &Playback {
-    window
-        .model()
-        .and_then(Model::playback)
-        .and_then(Result::ok)
-        .expect("a playback")
+    window.model().and_then(Model::playback).and_then(Result::ok).expect("a playback")
 }
 
 /// Frames until the settled picture of move `at` is shown.
@@ -115,27 +92,14 @@ pub(super) fn drawn(ctx: &egui::Context, window: &mut Window, at: usize) -> (u32
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    panic!(
-        "no picture of move {at}: {:?}",
-        window.picture().map(|p| (p.at, p.w))
-    );
+    panic!("no picture of move {at}: {:?}", window.picture().map(|p| (p.at, p.w)));
 }
 
 #[test]
 fn the_controls_play_step_scrub_and_change_the_speed() {
     let (ctx, mut window) = open(loaded("pane-controls.nc", ""));
     let painted = words(&ctx, &mut window);
-    for want in [
-        "Play",
-        "Step back",
-        "Step forward",
-        "Fit view",
-        "x1",
-        "x64",
-        "Move 1 of 5, line 8",
-        "not machine time",
-        "Material only, not a check",
-    ] {
+    for want in ["Play", "Step back", "Step forward", "Fit view", "x1", "x64", "Move 1 of 5, line 8", "not machine time", "Material only, not a check"] {
         assert!(painted.contains(want), "{want:?}:\n{painted}");
     }
     button(&ctx, &mut window, "Step forward");
@@ -157,14 +121,9 @@ fn the_controls_play_step_scrub_and_change_the_speed() {
     assert_eq!(playback(&window).transport.position(), at);
     // The middle of the slider, which stands left of "Fit view".
     let fit = place(&ctx, &mut window, "Fit view");
-    let gap =
-        ctx.global_style().spacing.item_spacing.x + ctx.global_style().spacing.button_padding.x;
+    let gap = ctx.global_style().spacing.item_spacing.x + ctx.global_style().spacing.button_padding.x;
     let half = ctx.global_style().spacing.slider_width / 2.0;
-    press(
-        &ctx,
-        &mut window,
-        Pos2::new(fit.left() - gap - half, fit.center().y),
-    );
+    press(&ctx, &mut window, Pos2::new(fit.left() - gap - half, fit.center().y));
     let position = playback(&window).transport.position();
     assert!((2.0..3.0).contains(&position), "{position}");
 }
@@ -174,27 +133,16 @@ fn the_program_marks_the_line_of_the_tool_and_scrolls_to_it_while_it_plays() {
     // 200 lines before the slot's end put the last moves far down.
     let extra = "(x)\n".repeat(200) + "G0 Z10.\nG0 X0.\n";
     let (ctx, mut window) = open(loaded("pane-scroll.nc", &extra));
-    assert!(
-        window.drawn_lines().contains(&7),
-        "{:?}",
-        window.drawn_lines()
-    );
+    assert!(window.drawn_lines().contains(&7), "{:?}", window.drawn_lines());
     button(&ctx, &mut window, "Play");
     for _ in 0..600 {
         frame(&ctx, &mut window, Vec::new());
     }
     assert!(!playback(&window).transport.playing(), "at the end");
-    assert!(
-        window.drawn_lines().contains(&212),
-        "{:?}",
-        window.drawn_lines()
-    );
+    assert!(window.drawn_lines().contains(&212), "{:?}", window.drawn_lines());
     button(&ctx, &mut window, "Step back");
     let painted = words(&ctx, &mut window);
-    assert!(
-        painted.contains("line 213") && painted.contains(">\n"),
-        "{painted}"
-    );
+    assert!(painted.contains("line 213") && painted.contains(">\n"), "{painted}");
 }
 
 #[test]
@@ -209,19 +157,9 @@ fn a_click_on_a_finding_seeks_and_pauses() {
         .expect("line 13");
     button(&ctx, &mut window, "x1");
     button(&ctx, &mut window, "Play");
-    let pos = ctx
-        .read_response(Id::unique(("sim-finding", fail)))
-        .expect("the row")
-        .rect
-        .center();
+    let pos = ctx.read_response(Id::unique(("sim-finding", fail))).expect("the row").rect.center();
     press(&ctx, &mut window, pos);
-    assert_eq!(
-        (
-            playback(&window).line(),
-            playback(&window).transport.playing()
-        ),
-        (Some(13), false)
-    );
+    assert_eq!((playback(&window).line(), playback(&window).transport.playing()), (Some(13), false));
     assert!(words(&ctx, &mut window).contains("line 13"));
 }
 
@@ -251,27 +189,15 @@ fn the_picture_changes_after_a_cut() {
 fn a_drag_turns_the_eye_and_fit_view_brings_it_back() {
     let (ctx, mut window) = open(loaded("pane-eye.nc", ""));
     let first = window.camera().expect("a camera");
-    let at = ctx
-        .read_response(Id::unique("sim-picture"))
-        .expect("the pane")
-        .rect
-        .center();
-    let button_at = |pos, pressed| Event::PointerButton {
-        pos,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
+    let at = ctx.read_response(Id::unique("sim-picture")).expect("the pane").rect.center();
+    let button_at = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
     let to = at + egui::vec2(80.0, 30.0);
     frame(&ctx, &mut window, vec![Event::PointerMoved(at)]);
     frame(&ctx, &mut window, vec![button_at(at, true)]);
     frame(&ctx, &mut window, vec![Event::PointerMoved(to)]);
     frame(&ctx, &mut window, vec![button_at(to, false)]);
     let turned = window.camera().expect("a camera");
-    assert!(
-        turned.azimuth < first.azimuth && turned.elevation > first.elevation,
-        "{turned:?}"
-    );
+    assert!(turned.azimuth < first.azimuth && turned.elevation > first.elevation, "{turned:?}");
     button(&ctx, &mut window, "Fit view");
     frame(&ctx, &mut window, Vec::new());
     assert_eq!(window.camera(), Some(first));
@@ -280,48 +206,21 @@ fn a_drag_turns_the_eye_and_fit_view_brings_it_back() {
 #[test]
 fn a_refused_seed_is_shown_in_full_with_the_findings_still_there() {
     let model = loaded("pane-refused.nc", "G55\nG0 X0. Y0. Z10.\n");
-    let why = model
-        .playback()
-        .and_then(Result::err)
-        .expect("refused")
-        .to_owned();
+    let why = model.playback().and_then(Result::err).expect("refused").to_owned();
     let verdict = model.verdict().to_owned();
     let (ctx, mut window) = open(model);
     let painted = words(&ctx, &mut window);
-    for want in [
-        "No 3D playback of this program",
-        &why,
-        &verdict,
-        "do not change",
-        "G0 X-30. Y0. Z10.",
-    ] {
+    for want in ["No 3D playback of this program", &why, &verdict, "do not change", "G0 X-30. Y0. Z10."] {
         assert!(painted.contains(want), "{want:?}:\n{painted}");
     }
     // The last line of the refusal ends above the listing: none of it is cut.
-    let last = place(
-        &ctx,
-        &mut window,
-        "The findings and the result above do not change.",
-    );
-    let first = ctx
-        .read_response(Id::unique(("sim-line", 1_usize)))
-        .expect("the first row")
-        .rect;
+    let last = place(&ctx, &mut window, "The findings and the result above do not change.");
+    let first = ctx.read_response(Id::unique(("sim-line", 1_usize))).expect("the first row").rect;
     assert!(last.bottom() <= first.top(), "{last:?} {first:?}");
-    assert!(
-        !painted.contains("Play\n") && window.picture().is_none(),
-        "{painted}"
-    );
+    assert!(!painted.contains("Play\n") && window.picture().is_none(), "{painted}");
     // The refusal takes little height: the listing keeps most of the window.
-    assert!(
-        window.drawn_lines().len() > 16,
-        "{:?}",
-        window.drawn_lines()
-    );
-    assert!(
-        ctx.read_response(Id::unique(("sim-finding", 0_usize)))
-            .is_some()
-    );
+    assert!(window.drawn_lines().len() > 16, "{:?}", window.drawn_lines());
+    assert!(ctx.read_response(Id::unique(("sim-finding", 0_usize))).is_some());
 }
 
 /// A window over the slot program on an 80 x 40 stock `z` mm thick.
@@ -337,18 +236,9 @@ fn the_pane_says_when_the_stock_is_at_most_a_cell_thick() {
     let (ctx, mut window) = open(thick("pane-thin.nc", 0.5));
     let at = place(&ctx, &mut window, SAYS);
     // In full: on one line, left of the findings, above the listing.
-    let row = ctx
-        .read_response(Id::unique(("sim-finding", 0_usize)))
-        .expect("the findings")
-        .rect;
-    let first = ctx
-        .read_response(Id::unique(("sim-line", 1_usize)))
-        .expect("the listing")
-        .rect;
-    assert!(
-        at.left() >= 0.0 && at.right() < row.left() && at.bottom() <= first.top(),
-        "{at:?} {row:?} {first:?}"
-    );
+    let row = ctx.read_response(Id::unique(("sim-finding", 0_usize))).expect("the findings").rect;
+    let first = ctx.read_response(Id::unique(("sim-line", 1_usize))).expect("the listing").rect;
+    assert!(at.left() >= 0.0 && at.right() < row.left() && at.bottom() <= first.top(), "{at:?} {row:?} {first:?}");
     assert!(at.height() < 20.0, "{at:?}");
     let (ctx, mut window) = open(thick("pane-normal.nc", 10.0));
     assert!(!words(&ctx, &mut window).contains("not thicker than a cell"));
@@ -361,13 +251,7 @@ fn the_pane_says_when_the_stock_is_at_most_a_cell_thick() {
 }
 
 fn key(key: Key) -> Vec<Event> {
-    let to = |pressed| Event::Key {
-        key,
-        physical_key: None,
-        pressed,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    };
+    let to = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
     vec![to(true), to(false)]
 }
 
@@ -379,19 +263,13 @@ fn the_arrow_keys_turn_the_eye_and_keep_the_focus_and_tab_leaves() {
     let at = ctx.read_response(id).expect("the pane").rect.center();
     press(&ctx, &mut window, at);
     assert_eq!(ctx.memory(|m| m.focused()), Some(id), "after a click");
-    for (arrow, azimuth, elevation) in [
-        (Key::ArrowLeft, -0.1, 0.0),
-        (Key::ArrowRight, 0.1, 0.0),
-        (Key::ArrowUp, 0.0, 0.1),
-        (Key::ArrowDown, 0.0, -0.1),
-    ] {
+    for (arrow, azimuth, elevation) in [(Key::ArrowLeft, -0.1, 0.0), (Key::ArrowRight, 0.1, 0.0), (Key::ArrowUp, 0.0, 0.1), (Key::ArrowDown, 0.0, -0.1)] {
         for press in 1..=3 {
             let before = window.camera().expect("a camera");
             frame(&ctx, &mut window, key(arrow));
             frame(&ctx, &mut window, Vec::new());
             let after = window.camera().expect("a camera");
-            let turned = (after.azimuth - before.azimuth - azimuth).abs() < 1e-9
-                && (after.elevation - before.elevation - elevation).abs() < 1e-9;
+            let turned = (after.azimuth - before.azimuth - azimuth).abs() < 1e-9 && (after.elevation - before.elevation - elevation).abs() < 1e-9;
             assert!(turned, "{arrow:?} {press}: {before:?} to {after:?}");
             assert_eq!(ctx.memory(|m| m.focused()), Some(id), "{arrow:?} {press}");
         }
@@ -405,19 +283,12 @@ fn the_arrow_keys_turn_the_eye_and_keep_the_focus_and_tab_leaves() {
 fn the_picture_has_a_name_for_a_screen_reader() {
     let (ctx, mut window) = open(loaded("pane-name.nc", ""));
     ctx.enable_accesskit();
-    let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 750.0))),
-        ..Default::default()
-    };
+    let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 750.0))), ..Default::default() };
     let mut full = ctx.run_ui(input, |ui| window.draw(ui));
     full.textures_delta.clear();
     let update = full.platform_output.accesskit_update.expect("a tree");
     let picture = Id::unique("sim-picture").accesskit_id();
-    let node = update
-        .nodes
-        .iter()
-        .find(|(id, _)| *id == picture)
-        .expect("the picture is in the tree");
+    let node = update.nodes.iter().find(|(id, _)| *id == picture).expect("the picture is in the tree");
     assert_eq!(node.1.label(), Some("3D picture of the stock"));
 }
 
@@ -426,42 +297,23 @@ fn a_drag_gives_the_picture_the_focus() {
     let (ctx, mut window) = open(loaded("pane-drag-focus.nc", ""));
     let id = Id::unique("sim-picture");
     let at = ctx.read_response(id).expect("the pane").rect.center();
-    let button = |pos, pressed| Event::PointerButton {
-        pos,
-        button: PointerButton::Secondary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
+    let button = |pos, pressed| Event::PointerButton { pos, button: PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE };
     let to = at + egui::vec2(80.0, 30.0);
     frame(&ctx, &mut window, vec![Event::PointerMoved(at)]);
     frame(&ctx, &mut window, vec![button(at, true)]);
     frame(&ctx, &mut window, vec![Event::PointerMoved(to)]);
-    assert_eq!(
-        ctx.memory(|m| m.focused()),
-        Some(id),
-        "while the button is down"
-    );
+    assert_eq!(ctx.memory(|m| m.focused()), Some(id), "while the button is down");
     frame(&ctx, &mut window, vec![button(to, false)]);
     assert_eq!(ctx.memory(|m| m.focused()), Some(id));
 }
 
 /// The strokes drawn at the pane's edge, and whether each is over the image.
 fn outlines(ctx: &egui::Context, window: &mut Window) -> Vec<(egui::Stroke, bool)> {
-    let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 750.0))),
-        ..Default::default()
-    };
+    let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(1100.0, 750.0))), ..Default::default() };
     let mut full = ctx.run_ui(input, |ui| window.draw(ui));
     full.textures_delta.clear();
-    let pane = ctx
-        .read_response(Id::unique("sim-picture"))
-        .expect("the pane")
-        .rect;
-    let image = full
-        .shapes
-        .iter()
-        .position(|s| s.shape.texture_id() != egui::TextureId::default())
-        .expect("the image");
+    let pane = ctx.read_response(Id::unique("sim-picture")).expect("the pane").rect;
+    let image = full.shapes.iter().position(|s| s.shape.texture_id() != egui::TextureId::default()).expect("the image");
     let at_edge = |(i, s): (usize, &egui::epaint::ClippedShape)| match &s.shape {
         Shape::Rect(r) if r.rect == pane && r.stroke.width > 0.0 => Some((r.stroke, i > image)),
         _ => None,
@@ -490,25 +342,13 @@ fn a_focused_picture_has_an_outline_that_reads_in_both_themes() {
                     frame(&ctx, &mut window, key(Key::Tab));
                 }
             }
-            assert_eq!(
-                ctx.memory(|m| m.focused()),
-                Some(id),
-                "{theme:?} {by_click}"
-            );
+            assert_eq!(ctx.memory(|m| m.focused()), Some(id), "{theme:?} {by_click}");
             let seen = outlines(&ctx, &mut window);
-            let [(stroke, on_top)] = seen[..] else {
-                panic!("{theme:?} {by_click}: {seen:?}")
-            };
+            let [(stroke, on_top)] = seen[..] else { panic!("{theme:?} {by_click}: {seen:?}") };
             let ground = look::view_ground(&ctx.global_style().visuals);
-            assert_eq!(
-                ctx.global_style().visuals.dark_mode,
-                theme == egui::Theme::Dark
-            );
+            assert_eq!(ctx.global_style().visuals.dark_mode, theme == egui::Theme::Dark);
             let read = ratio(over(stroke.color, ground), ground);
-            assert!(
-                on_top && read >= 3.0,
-                "{theme:?} {by_click}: on top {on_top}, {read:.2}:1"
-            );
+            assert!(on_top && read >= 3.0, "{theme:?} {by_click}: on top {on_top}, {read:.2}:1");
         }
     }
 }

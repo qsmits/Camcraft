@@ -9,8 +9,8 @@ use camcraft_app::operation::{RadialHeight, RadialSource};
 use camcraft_app::units;
 
 use super::super::fields::{combo, num};
-use super::super::layout::{check_row, prop_row, readout_before_field};
 use super::op_src;
+use super::super::layout::{check_row, prop_row, readout_before_field};
 use crate::operations::radial_echo;
 
 /// One rotary radial height's rows (#2774): the check turns the slot from
@@ -43,14 +43,9 @@ pub(in crate::egui_app) fn radial_row(
     // enabled slots would otherwise collide into one egui id (one combo
     // node, the last row's state - found by `radial_rows_tests`).
     ui.push_id(title, |ui| {
-        let mut idx = h
-            .source
-            .kind_index()
-            .min(RadialSource::KIND_LABELS.len() - 1);
+        let mut idx = h.source.kind_index().min(RadialSource::KIND_LABELS.len() - 1);
         let before = idx;
-        prop_row(ui, "From radius", |ui| {
-            combo(ui, "r_kind", &mut idx, &RadialSource::KIND_LABELS)
-        });
+        prop_row(ui, "From radius", |ui| combo(ui, "r_kind", &mut idx, &RadialSource::KIND_LABELS));
         if idx != before {
             h.source = RadialSource::from_index(idx);
         }
@@ -58,11 +53,7 @@ pub(in crate::egui_app) fn radial_row(
         // it out. The box holds the offset; under `Absolute` the number IS the
         // radius, and the row says so - never call it an offset.
         let echo = radial_echo(world, setup, src.as_ref(), stated, title, h);
-        let label = if h.source == RadialSource::Absolute {
-            "Radius"
-        } else {
-            "Offset"
-        };
+        let label = if h.source == RadialSource::Absolute { "Radius" } else { "Offset" };
         prop_row(ui, label, |ui| {
             readout_before_field(ui, RichText::new(echo).weak());
             num(ui, u, &mut h.offset);

@@ -4,9 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::merge_plan::{
-    self, Facts, Mergeable, Pr, order_key, shared_first, wave1_pick_key, wave2_key,
-};
+use crate::merge_plan::{self, Facts, Mergeable, Pr, order_key, shared_first, wave1_pick_key, wave2_key};
 
 fn pr(n: u32, paths: &[&str]) -> Pr {
     Pr {
@@ -33,8 +31,7 @@ impl Fake {
     }
 
     fn base_conflict(mut self, n: u32, files: &[&str]) -> Fake {
-        self.base
-            .insert(n, files.iter().map(|f| f.to_string()).collect());
+        self.base.insert(n, files.iter().map(|f| f.to_string()).collect());
         self
     }
 
@@ -42,9 +39,7 @@ impl Fake {
         if onto.is_empty() {
             return Ok(self.base.get(&n).cloned());
         }
-        let hit = onto
-            .iter()
-            .any(|o| self.pairs.contains(&(*o.min(&n), *o.max(&n))));
+        let hit = onto.iter().any(|o| self.pairs.contains(&(*o.min(&n), *o.max(&n))));
         Ok(hit.then(|| vec!["src/x.rs".to_string()]))
     }
 }
@@ -54,12 +49,7 @@ fn run(f: &Facts, fake: &Fake) -> merge_plan::Plan {
 }
 
 fn facts(prs: Vec<Pr>) -> Facts {
-    Facts {
-        base_name: "main".into(),
-        base_sha: "b".repeat(40),
-        prs,
-        ..Facts::default()
-    }
+    Facts { base_name: "main".into(), base_sha: "b".repeat(40), prs, ..Facts::default() }
 }
 
 fn wave2_numbers(p: &merge_plan::Plan) -> Vec<u32> {
@@ -84,11 +74,7 @@ fn busy() -> (Facts, Fake) {
     f.before.entry(9).or_default().insert(2);
     f.before.entry(7).or_default().insert(11);
     f.shared.insert((4, 5), (2, 2));
-    let fake = Fake::default()
-        .clash(9, 7)
-        .clash(5, 3)
-        .clash(4, 2)
-        .base_conflict(3, &["Cargo.lock"]);
+    let fake = Fake::default().clash(9, 7).clash(5, 3).clash(4, 2).base_conflict(3, &["Cargo.lock"]);
     (f, fake)
 }
 
@@ -118,10 +104,7 @@ fn orders(n: usize) -> Vec<Vec<usize>> {
 fn shuffled_input_gives_the_identical_plan() {
     let (f, fake) = busy();
     let want = run(&f, &fake);
-    assert!(
-        !want.wave1.is_empty() && !want.wave2.is_empty(),
-        "the fixture must exercise both waves"
-    );
+    assert!(!want.wave1.is_empty() && !want.wave2.is_empty(), "the fixture must exercise both waves");
     let (text, json) = (merge_plan::render(&want), merge_plan::to_json(&want));
     for order in orders(f.prs.len()) {
         let mut g = facts(order.iter().map(|i| f.prs[*i].clone()).collect());
@@ -159,11 +142,7 @@ fn wave1_tie_on_rivals_and_paths_goes_to_the_lower_number() {
 fn wave1_fewer_rivals_beats_fewer_paths_and_number() {
     assert!(wave1_pick_key(1, 9, 9) < wave1_pick_key(2, 1, 1));
     // 2 clashes with 5 and 6; 5 and 6 have one rival each, so both go in and 2 waits.
-    let f = facts(vec![
-        pr(2, &["a.rs"]),
-        pr(5, &["b.rs", "c.rs"]),
-        pr(6, &["d.rs", "e.rs"]),
-    ]);
+    let f = facts(vec![pr(2, &["a.rs"]), pr(5, &["b.rs", "c.rs"]), pr(6, &["d.rs", "e.rs"])]);
     let p = run(&f, &Fake::default().clash(2, 5).clash(2, 6));
     assert_eq!(p.wave1, vec![5, 6]);
     assert_eq!(wave2_numbers(&p), vec![2]);
@@ -200,13 +179,7 @@ fn wave2_order_is_parents_then_fewest_files_then_number() {
     assert!(wave2_key(0, 9, 9) < wave2_key(1, 0, 1));
     assert!(wave2_key(1, 1, 9) < wave2_key(1, 2, 1));
     assert!(wave2_key(1, 1, 1) < wave2_key(1, 1, 2));
-    let mut f = facts(vec![
-        pr(3, &["a.rs"]),
-        pr(4, &["b.rs"]),
-        pr(7, &["c.rs"]),
-        pr(2, &["d.rs"]),
-        pr(9, &["e.rs"]),
-    ]);
+    let mut f = facts(vec![pr(3, &["a.rs"]), pr(4, &["b.rs"]), pr(7, &["c.rs"]), pr(2, &["d.rs"]), pr(9, &["e.rs"])]);
     f.before.entry(2).or_default().insert(9); // 2 is stacked on 9
     let fake = Fake::default()
         .base_conflict(3, &["f1", "f2"])
@@ -246,25 +219,13 @@ fn output_names_the_base_and_every_head() {
     let (f, fake) = busy();
     let p = run(&f, &fake);
     let text = merge_plan::render(&p);
-    assert!(
-        text.starts_with(&format!("base {}\n", "b".repeat(40))),
-        "{text}"
-    );
+    assert!(text.starts_with(&format!("base {}\n", "b".repeat(40))), "{text}");
     for n in p.titles.keys() {
-        assert!(
-            text.contains(&format!("#{n} @head{n:04}")),
-            "#{n} missing its head in:\n{text}"
-        );
+        assert!(text.contains(&format!("#{n} @head{n:04}")), "#{n} missing its head in:\n{text}");
     }
     let json = merge_plan::to_json(&p);
-    assert!(
-        json.contains(&format!("\"base\":\"{}\"", "b".repeat(40))),
-        "{json}"
-    );
-    assert!(
-        json.contains("\"number\":4,\"head\":\"head0004\""),
-        "{json}"
-    );
+    assert!(json.contains(&format!("\"base\":\"{}\"", "b".repeat(40))), "{json}");
+    assert!(json.contains("\"number\":4,\"head\":\"head0004\""), "{json}");
     assert!(json.contains("\"kind\":\"clean\""), "{json}");
     assert!(json.contains("\"files\":[\"Cargo.lock\"]"), "{json}");
 }
@@ -274,8 +235,5 @@ fn json_escapes_quotes_backslashes_and_control_characters() {
     let mut p = pr(1, &["a.rs"]);
     p.title = "say \"hi\" \\ \n\tend".into();
     let json = merge_plan::to_json(&run(&facts(vec![p]), &Fake::default()));
-    assert!(
-        json.contains("\"title\":\"say \\\"hi\\\" \\\\ \\n\\tend\""),
-        "{json}"
-    );
+    assert!(json.contains("\"title\":\"say \\\"hi\\\" \\\\ \\n\\tend\""), "{json}");
 }

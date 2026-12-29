@@ -30,15 +30,10 @@ pub fn not_run_note(build: &str) -> String {
 
 /// Writes one log for each stopped step in `rows` (name, note), numbered on from `first`, with the one
 /// line of its note: `--failed gate-logs/<run>` then selects the build step and each stopped step.
-pub fn write_not_run(
-    log_dir: &std::path::Path,
-    first: usize,
-    rows: &[(String, String)],
-) -> Result<(), String> {
+pub fn write_not_run(log_dir: &std::path::Path, first: usize, rows: &[(String, String)]) -> Result<(), String> {
     for (k, (name, note)) in rows.iter().enumerate() {
         let log = log_dir.join(crate::exec::log_name(first + k, name));
-        std::fs::write(&log, format!("{note}\n"))
-            .map_err(|e| format!("write {}: {e}", log.display()))?;
+        std::fs::write(&log, format!("{note}\n")).map_err(|e| format!("write {}: {e}", log.display()))?;
     }
     Ok(())
 }
@@ -50,38 +45,21 @@ pub fn metadata_note(log: &str, args: &[String], gate: &str) -> Result<Vec<Strin
     if !args.iter().any(|a| a == "--no-run") || !SIGNS.iter().any(|s| log.contains(s)) {
         return Ok(Vec::new());
     }
-    let named = re(
-        r"(?:found invalid metadata files for|found possibly newer version of) crate `([^`]+)`",
-    )?;
-    let krate = named.captures(log).map_or_else(
-        || "(not named in the log)".to_string(),
-        |c| format!("`{}`", &c[1]),
-    );
-    let package = args
-        .windows(2)
-        .find(|w| w[0] == "-p")
-        .map_or("<the package of this step>", |w| w[1].as_str());
+    let named = re(r"(?:found invalid metadata files for|found possibly newer version of) crate `([^`]+)`")?;
+    let krate = named.captures(log).map_or_else(|| "(not named in the log)".to_string(), |c| format!("`{}`", &c[1]));
+    let package = args.windows(2).find(|w| w[0] == "-p").map_or("<the package of this step>", |w| w[1].as_str());
     Ok(vec![
-        format!(
-            "     BUILD FAULT: rustc could not read the metadata of crate {krate} (E0786 / E0460)."
-        ),
-        "     The build output is bad, not the tests: the test steps of this build did not run."
-            .into(),
+        format!("     BUILD FAULT: rustc could not read the metadata of crate {krate} (E0786 / E0460)."),
+        "     The build output is bad, not the tests: the test steps of this build did not run.".into(),
         "     Try these, one at a time (#3601):".into(),
         format!("       1. the same gate with fewer jobs: CAMCRAFT_GATE_JOBS=4 cargo xtask {gate}"),
         format!("          (PowerShell: $env:CAMCRAFT_GATE_JOBS=4; cargo xtask {gate})"),
-        format!(
-            "       2. remove the build of this package, then run the gate again: cargo clean -p {package}"
-        ),
+        format!("       2. remove the build of this package, then run the gate again: cargo clean -p {package}"),
     ])
 }
 
 /// The gate command line of this process, without the `cargo xtask` part (`gate quick`).
 pub fn gate_command() -> String {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    if words.is_empty() {
-        "gate quick".into()
-    } else {
-        words.join(" ")
-    }
+    if words.is_empty() { "gate quick".into() } else { words.join(" ") }
 }

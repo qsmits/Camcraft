@@ -20,9 +20,9 @@ use std::collections::HashMap;
 
 use crate::geometry::Point3;
 
-use super::grid::SupSet;
 use super::params::TOUCH_EPS;
-use super::support::{Sup, ball_clear};
+use super::grid::SupSet;
+use super::support::{ball_clear, Sup};
 
 /// Mark, on ONE of its two facets, every edge shared by two shallow facets
 /// that folds convexly (the neighbour's far vertex falls below the
@@ -132,11 +132,7 @@ pub(super) fn edge_drop(
 }
 
 fn cross(a: Point3, b: Point3) -> Point3 {
-    Point3::new(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
+    Point3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 }
 
 fn dot(a: Point3, b: Point3) -> f64 {
@@ -151,21 +147,13 @@ fn dot(a: Point3, b: Point3) -> f64 {
 /// would roll over the rim into the steep side's jurisdiction.
 fn on_arc(m1: Point3, m2: Point3, n: Point3) -> bool {
     let c = cross(m1, m2);
-    dot(cross(m1, n), c) >= -1e-12
-        && dot(cross(n, m2), c) >= -1e-12
-        && dot(n, m1) + dot(n, m2) > 0.0
+    dot(cross(m1, n), c) >= -1e-12 && dot(cross(n, m2), c) >= -1e-12 && dot(n, m1) + dot(n, m2) > 0.0
 }
 
 /// Every flagged fold of `s` dropped onto at `(x, y)`: the candidate
 /// centres (with their gradients along `ray`) the clearance law then
 /// judges exactly like a facet tangent.
-fn fold_drops(
-    s: &Sup,
-    x: f64,
-    y: f64,
-    r: f64,
-    ray: (f64, f64),
-) -> impl Iterator<Item = (f64, f64)> + '_ {
+fn fold_drops(s: &Sup, x: f64, y: f64, r: f64, ray: (f64, f64)) -> impl Iterator<Item = (f64, f64)> + '_ {
     (0..3).filter_map(move |e| {
         let m2 = s.folds[e]?;
         let (cz, g, n) = edge_drop(s.tri[e], s.tri[(e + 1) % 3], x, y, r, ray)?;

@@ -52,7 +52,9 @@ use std::sync::Arc;
 
 use crate::geometry::{Point3, Triangle};
 
-use super::field::{HOP, SEED_R, SdfField, cell_of, center_of, in_brick, validate_shell};
+use super::field::{
+    center_of, cell_of, in_brick, validate_shell, SdfField, HOP, SEED_R,
+};
 use super::gouge::dist_pt_tri;
 use super::kernel::StockError;
 
@@ -174,17 +176,9 @@ const BOX_EDGE_CELLS: f64 = 256.0;
 /// vertices and the edge gate sees every edge used exactly twice.
 pub(crate) fn box_shell(lo: Point3, hi: Point3, cell: f64) -> Vec<Triangle> {
     let rows = |a: f64, b: f64| -> Vec<f64> {
-        let n = ((b - a) / (BOX_EDGE_CELLS * cell))
-            .ceil()
-            .clamp(1.0, 4096.0) as usize;
+        let n = ((b - a) / (BOX_EDGE_CELLS * cell)).ceil().clamp(1.0, 4096.0) as usize;
         (0..=n)
-            .map(|k| {
-                if k == n {
-                    b
-                } else {
-                    a + (b - a) * (k as f64 / n as f64)
-                }
-            })
+            .map(|k| if k == n { b } else { a + (b - a) * (k as f64 / n as f64) })
             .collect()
     };
     let (xs, ys, zs) = (rows(lo.x, hi.x), rows(lo.y, hi.y), rows(lo.z, hi.z));

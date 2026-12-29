@@ -48,41 +48,17 @@ fn tree(fx: &Fixture) {
         "use flecs_ecs::prelude::*;\nmod panel;\n#[cfg(test)]\nmod panel_check;\n#[cfg(test)]\n#[path = \"odd/where.rs\"]\nmod where_tests;\n",
     );
     fx.w("crates/ui/src/panel.rs", "pub fn f(s: &mut S) {\n    s.history.execute(&s.world, Cmd);\n    app::units::set(&s.world, U);\n}\n");
-    fx.w(
-        "crates/ui/src/panel_check.rs",
-        "fn t() { flecs_ecs::x(); s.history.execute(w, c); }\n",
-    );
+    fx.w("crates/ui/src/panel_check.rs", "fn t() { flecs_ecs::x(); s.history.execute(w, c); }\n");
     fx.w("crates/ui/src/panel_check/deep.rs", "use flecs_ecs::x;\n");
     fx.w("crates/ui/src/odd/where.rs", "use flecs_ecs::x;\n");
-    fx.w(
-        "crates/ui/src/egui_app/tests/main.rs",
-        "use flecs_ecs::x;\n",
-    );
-    fx.w(
-        "crates/ui/src/save_tests.rs",
-        "fn t() { std::fs::write(p, b); }\n",
-    );
-    fx.w(
-        "crates/app/src/cli.rs",
-        "fn save() { std::fs::write(p, b).ok(); }\n",
-    );
-    fx.w(
-        "crates/app/src/client.rs",
-        "fn other() { std::fs::write(p, b).ok(); }\n",
-    );
+    fx.w("crates/ui/src/egui_app/tests/main.rs", "use flecs_ecs::x;\n");
+    fx.w("crates/ui/src/save_tests.rs", "fn t() { std::fs::write(p, b); }\n");
+    fx.w("crates/app/src/cli.rs", "fn save() { std::fs::write(p, b).ok(); }\n");
+    fx.w("crates/app/src/client.rs", "fn other() { std::fs::write(p, b).ok(); }\n");
     fx.w("crates/app/src/posting_cli_opts.rs", "use flecs_ecs::x;\n");
-    fx.w(
-        "crates/app/src/mcp/post.rs",
-        "fn p(w: &World) { cmd.apply(&w); cmd.invert(&w); }\n",
-    );
-    fx.w(
-        "crates/app/src/script/mod.rs",
-        "fn s(h: &mut History) { h.execute_ephemeral(w, c); }\n",
-    );
-    fx.w(
-        "crates/app/src/model.rs",
-        "use flecs_ecs::x; // not a front end\n",
-    );
+    fx.w("crates/app/src/mcp/post.rs", "fn p(w: &World) { cmd.apply(&w); cmd.invert(&w); }\n");
+    fx.w("crates/app/src/script/mod.rs", "fn s(h: &mut History) { h.execute_ephemeral(w, c); }\n");
+    fx.w("crates/app/src/model.rs", "use flecs_ecs::x; // not a front end\n");
 }
 
 #[test]
@@ -92,13 +68,7 @@ fn comments_strings_and_test_items_do_not_count() {
                 #[test]\nfn one() {\n    history.execute(w, c);\n}\n#[cfg(all(test, unix))]\nuse flecs_ecs::y;\nfn real() { units::set(w, u); }\n";
     assert_eq!(counts("crates/ui/src/a.rs", text), [0, 1, 0, 0, 0]);
     // `cfg(not(test))` is production code.
-    assert_eq!(
-        counts(
-            "crates/ui/src/a.rs",
-            "#[cfg(all(not(test), unix))]\nuse flecs_ecs::y;\n"
-        ),
-        [1, 0, 0, 0, 0]
-    );
+    assert_eq!(counts("crates/ui/src/a.rs", "#[cfg(all(not(test), unix))]\nuse flecs_ecs::y;\n"), [1, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -122,17 +92,7 @@ fn test_only_files_are_found_by_name_declaration_path_and_directory() {
     let files: Vec<&str> = hits.iter().map(|(f, _)| f.as_str()).collect();
     // Scanned: ui lib + panel, mcp, script, and each top-level `cli*.rs` (cli.rs, client.rs). Not: the
     // test files, posting_cli_opts.rs, model.rs.
-    assert_eq!(
-        files,
-        [
-            "crates/app/src/cli.rs",
-            "crates/app/src/client.rs",
-            "crates/app/src/mcp/post.rs",
-            "crates/app/src/script/mod.rs",
-            "crates/ui/src/lib.rs",
-            "crates/ui/src/panel.rs"
-        ]
-    );
+    assert_eq!(files, ["crates/app/src/cli.rs", "crates/app/src/client.rs", "crates/app/src/mcp/post.rs", "crates/app/src/script/mod.rs", "crates/ui/src/lib.rs", "crates/ui/src/panel.rs"]);
     assert_eq!(now, [1, 1, 2, 2, 2]);
 }
 
@@ -141,26 +101,10 @@ fn baseline_parses_each_class_once() {
     let ok = render_baseline(&[1, 2, 3, 4, 5]);
     assert_eq!(parse_baseline(&ok), Ok([1, 2, 3, 4, 5]));
     let without_last = ok.replace("raw_apply_invert 5\n", "");
-    assert!(
-        parse_baseline(&without_last)
-            .unwrap_err()
-            .contains("raw_apply_invert is missing")
-    );
-    assert!(
-        parse_baseline(&format!("{ok}fs_writes 4\n"))
-            .unwrap_err()
-            .contains("given twice")
-    );
-    assert!(
-        parse_baseline(&format!("{ok}other 1\n"))
-            .unwrap_err()
-            .contains("unknown class")
-    );
-    assert!(
-        parse_baseline(&ok.replace("fs_writes 4", "fs_writes four"))
-            .unwrap_err()
-            .contains("expected")
-    );
+    assert!(parse_baseline(&without_last).unwrap_err().contains("raw_apply_invert is missing"));
+    assert!(parse_baseline(&format!("{ok}fs_writes 4\n")).unwrap_err().contains("given twice"));
+    assert!(parse_baseline(&format!("{ok}other 1\n")).unwrap_err().contains("unknown class"));
+    assert!(parse_baseline(&ok.replace("fs_writes 4", "fs_writes four")).unwrap_err().contains("expected"));
 }
 
 #[test]
@@ -171,10 +115,7 @@ fn a_rise_fails_and_a_fall_asks_to_lower() {
     let (lines, code) = compare(&[1, 2, 4, 3, 5], &[1, 2, 3, 4, 5]);
     assert_eq!(code, 1);
     assert!(lines[2].contains("RISE 3 -> 4: FAIL"), "{lines:?}");
-    assert!(
-        lines[3].contains("fell 4 -> 3: lower the baseline"),
-        "{lines:?}"
-    );
+    assert!(lines[3].contains("fell 4 -> 3: lower the baseline"), "{lines:?}");
 }
 
 #[test]
@@ -184,10 +125,7 @@ fn a_deliberate_rise_in_the_tree_fails_the_command() {
     fx.w(BASELINE, &render_baseline(&[1, 1, 2, 2, 2]));
     assert_eq!(run(&fx.0, &[]), Ok(0));
     // A new world write from a panel: the deny-list class rises.
-    fx.w(
-        "crates/ui/src/panel2.rs",
-        "fn g() { app::post_source::reset(w); }\n",
-    );
+    fx.w("crates/ui/src/panel2.rs", "fn g() { app::post_source::reset(w); }\n");
     assert_eq!(run(&fx.0, &[]), Ok(1));
     // --lower never writes a rise.
     let before = fx.baseline();
@@ -212,12 +150,8 @@ fn a_fall_passes_and_lower_writes_only_the_fall() {
 #[test]
 fn the_checked_in_baseline_matches_the_tree() {
     // The workspace itself: the baseline parses and no class is above it (the gate step's own check).
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("root");
-    let base =
-        parse_baseline(&std::fs::read_to_string(root.join(BASELINE)).expect("checked-in baseline"))
-            .expect("parse");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("root");
+    let base = parse_baseline(&std::fs::read_to_string(root.join(BASELINE)).expect("checked-in baseline")).expect("parse");
     let (now, _) = measure(root).expect("measure");
     assert_eq!(compare(&now, &base).1, 0, "{:?}", compare(&now, &base).0);
 }
@@ -225,23 +159,10 @@ fn the_checked_in_baseline_matches_the_tree() {
 #[test]
 fn quick_runs_the_step_when_a_count_can_move() {
     let s = |v: &[&str]| v.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
-    for f in [
-        "crates/ui/src/a.rs",
-        "crates/app/src/mcp/x.rs",
-        "crates/app/src/cli_ui.rs",
-        "crates/app/src/script/a.rs",
-        BASELINE,
-        "xtask/src/boundary_counter.rs",
-    ] {
+    for f in ["crates/ui/src/a.rs", "crates/app/src/mcp/x.rs", "crates/app/src/cli_ui.rs", "crates/app/src/script/a.rs", BASELINE, "xtask/src/boundary_counter.rs"] {
         assert!(touched(&s(&[f])).is_some(), "{f}");
     }
-    for f in [
-        "crates/app/src/model.rs",
-        "crates/app/src/mcp_x.rs",
-        "crates/app/src/cli/x.rs",
-        "crates/ui/tests/a.rs",
-        "AGENTS.md",
-    ] {
+    for f in ["crates/app/src/model.rs", "crates/app/src/mcp_x.rs", "crates/app/src/cli/x.rs", "crates/ui/tests/a.rs", "AGENTS.md"] {
         assert!(touched(&s(&[f])).is_none(), "{f}");
     }
     let fx = Fixture::new();
@@ -249,20 +170,10 @@ fn quick_runs_the_step_when_a_count_can_move() {
     let changed = s(&["crates/app/src/mcp/post.rs"]);
     let hunks = |_: &str| -> Vec<String> { Vec::new() };
     let before = |_: &str| -> Option<String> { None };
-    let diff = Diff {
-        changed: &changed,
-        untracked: &[],
-        hunks: &hunks,
-        before: &before,
-    };
-    let Ok(Quick::Plan(p)) = quick::plan(&fx.0, &diff, false) else {
-        panic!("quick plan")
-    };
+    let diff = Diff { changed: &changed, untracked: &[], hunks: &hunks, before: &before };
+    let Ok(Quick::Plan(p)) = quick::plan(&fx.0, &diff, false) else { panic!("quick plan") };
     let last = p.steps.last().expect("a step");
-    assert_eq!(
-        (last.name.as_str(), last.internal, last.args.len()),
-        (NAME, true, 0)
-    );
+    assert_eq!((last.name.as_str(), last.internal, last.args.len()), (NAME, true, 0));
     assert_eq!(with(crate::plan::Plan::default()).steps, vec![step()]);
 }
 
@@ -274,46 +185,26 @@ fn the_gate_step_runs_in_process_and_a_rise_is_a_fail_row() {
     let logs = fx.0.join("logs");
     std::fs::create_dir_all(&logs).expect("logs");
     let s = step();
-    let go = |dry: bool| {
-        not_cargo(&fx.0, &logs, dry, 1, &s)
-            .expect("not cargo")
-            .expect("done")
-    };
+    let go = |dry: bool| not_cargo(&fx.0, &logs, dry, 1, &s).expect("not cargo").expect("done");
     assert!(go(true).ok);
     let green = go(false);
     assert!(green.ok, "{}", green.note);
-    fx.w(
-        "crates/app/src/mcp/more.rs",
-        "fn m() { let _ = std::fs::write(p, b); }\n",
-    );
+    fx.w("crates/app/src/mcp/more.rs", "fn m() { let _ = std::fs::write(p, b); }\n");
     let red = go(false);
     assert!(!red.ok);
     assert_eq!(red.note, "rose: fs_writes");
     std::fs::remove_file(fx.0.join(BASELINE)).expect("rm");
     assert!(!go(false).ok, "a missing baseline is a FAIL row");
     // A cargo step is not this executor's.
-    assert!(
-        not_cargo(
-            &fx.0,
-            &logs,
-            true,
-            1,
-            &crate::plan::Step::new("x", &["test"], "")
-        )
-        .is_none()
-    );
+    assert!(not_cargo(&fx.0, &logs, true, 1, &crate::plan::Step::new("x", &["test"], "")).is_none());
 }
 
 #[test]
 fn an_empty_or_missing_scope_is_refused_by_name_and_never_lowered() {
     // Review of #6982: a renamed scope must not count 0 and pass; `--lower` must not write from it.
     let cli = ["crates/app/src/cli.rs", "crates/app/src/client.rs"];
-    let cases: [(&str, &[&str]); 4] = [
-        ("crates/ui/src/", &["crates/ui/src/"]),
-        ("crates/app/src/mcp/", &["crates/app/src/mcp/"]),
-        ("crates/app/src/script/", &["crates/app/src/script/"]),
-        ("crates/app/src/cli*.rs", &cli),
-    ];
+    let cases: [(&str, &[&str]); 4] =
+        [("crates/ui/src/", &["crates/ui/src/"]), ("crates/app/src/mcp/", &["crates/app/src/mcp/"]), ("crates/app/src/script/", &["crates/app/src/script/"]), ("crates/app/src/cli*.rs", &cli)];
     for (scope, gone) in cases {
         let fx = Fixture::new();
         tree(&fx);
@@ -321,52 +212,30 @@ fn an_empty_or_missing_scope_is_refused_by_name_and_never_lowered() {
         let dir = gone[0].ends_with('/');
         for g in gone {
             let p = fx.0.join(g);
-            let r = if dir {
-                std::fs::remove_dir_all(&p)
-            } else {
-                std::fs::remove_file(&p)
-            };
+            let r = if dir { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
             r.expect("rm scope");
         }
         let err = measure(&fx.0).expect_err("an empty scope is refused");
         assert!(err.contains(scope), "{scope}: {err}");
         let before = fx.baseline();
         assert!(run(&fx.0, &["--lower".into()]).is_err(), "{scope}");
-        assert_eq!(
-            fx.baseline(),
-            before,
-            "{scope}: --lower wrote from an empty scan"
-        );
+        assert_eq!(fx.baseline(), before, "{scope}: --lower wrote from an empty scan");
         let logs = fx.0.join("logs");
         std::fs::create_dir_all(&logs).expect("logs");
-        let row = not_cargo(&fx.0, &logs, false, 1, &step())
-            .expect("internal")
-            .expect("done");
+        let row = not_cargo(&fx.0, &logs, false, 1, &step()).expect("internal").expect("done");
         assert!(!row.ok && row.note.contains(scope), "{scope}: {}", row.note);
         // A scope that exists with no `.rs` file is refused the same.
         if dir {
             fx.w(&format!("{}README.md", gone[0]), "x\n");
-            assert!(
-                measure(&fx.0).expect_err("no .rs").contains(scope),
-                "{scope}"
-            );
+            assert!(measure(&fx.0).expect_err("no .rs").contains(scope), "{scope}");
         }
     }
     // Only test-only files in every scope: no production file is refused too.
     let fx = Fixture::new();
-    for f in [
-        "crates/ui/src/a_tests.rs",
-        "crates/app/src/mcp/tests.rs",
-        "crates/app/src/script/tests/x.rs",
-        "crates/app/src/cli_tests.rs",
-    ] {
+    for f in ["crates/ui/src/a_tests.rs", "crates/app/src/mcp/tests.rs", "crates/app/src/script/tests/x.rs", "crates/app/src/cli_tests.rs"] {
         fx.w(f, "fn t() {}\n");
     }
-    assert!(
-        measure(&fx.0)
-            .expect_err("no production file")
-            .contains("no production file")
-    );
+    assert!(measure(&fx.0).expect_err("no production file").contains("no production file"));
 }
 
 #[cfg(unix)]
@@ -410,16 +279,8 @@ fn a_test_only_field_variant_or_tuple_field_blanks_only_itself() {
         "struct T(u8, #[cfg(test)] u16, u32);\nstruct U(u8, #[cfg(test)] u16);\n",
     ];
     for c in cases {
-        let tail = if c.contains("read(") {
-            String::new()
-        } else {
-            REAL.to_string()
-        };
-        assert_eq!(
-            counts("crates/ui/src/a.rs", &format!("{c}{tail}")),
-            [0, 0, 1, 1, 0],
-            "{c}"
-        );
+        let tail = if c.contains("read(") { String::new() } else { REAL.to_string() };
+        assert_eq!(counts("crates/ui/src/a.rs", &format!("{c}{tail}")), [0, 0, 1, 1, 0], "{c}");
     }
 }
 
@@ -457,37 +318,17 @@ fn a_test_only_item_ends_at_its_body_or_semicolon() {
         "#[test]\nfn one() { std::fs::write(p, b); }\n",
     ];
     for c in cases {
-        assert_eq!(
-            counts("crates/ui/src/a.rs", &format!("{c}{REAL}")),
-            [0, 0, 1, 1, 0],
-            "{c}"
-        );
+        assert_eq!(counts("crates/ui/src/a.rs", &format!("{c}{REAL}")), [0, 0, 1, 1, 0], "{c}");
     }
 }
 
 #[test]
 fn an_unbounded_or_non_test_attribute_keeps_the_code_counted() {
     // A node that the text ends inside is counted, not dropped (over-count, never a silent drop).
-    assert_eq!(
-        counts(
-            "crates/ui/src/a.rs",
-            "fn f() {\n    #[cfg(test)]\n    std::fs::write(p, b)\n"
-        ),
-        [0, 0, 0, 1, 0]
-    );
+    assert_eq!(counts("crates/ui/src/a.rs", "fn f() {\n    #[cfg(test)]\n    std::fs::write(p, b)\n"), [0, 0, 0, 1, 0]);
     // `not(test)`, `any(test, ..)` and a `test` nested deeper than `all` are production.
-    for a in [
-        "#[cfg(not(test))]",
-        "#[cfg(any(test, unix))]",
-        "#[cfg(all(unix, not(test)))]",
-        "#[cfg_attr(test, allow(x))]",
-        "#[test_case]",
-    ] {
-        assert_eq!(
-            counts("crates/ui/src/a.rs", &format!("{a}\n{REAL}")),
-            [0, 0, 1, 1, 0],
-            "{a}"
-        );
+    for a in ["#[cfg(not(test))]", "#[cfg(any(test, unix))]", "#[cfg(all(unix, not(test)))]", "#[cfg_attr(test, allow(x))]", "#[test_case]"] {
+        assert_eq!(counts("crates/ui/src/a.rs", &format!("{a}\n{REAL}")), [0, 0, 1, 1, 0], "{a}");
     }
 }
 

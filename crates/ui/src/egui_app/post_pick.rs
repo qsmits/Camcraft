@@ -24,7 +24,7 @@ mod matching;
 
 pub(super) use matching::{MachineFilter, Mismatch};
 #[cfg(test)]
-use matching::{PostSpec, fits_spec, spec};
+use matching::{fits_spec, spec, PostSpec};
 
 /// The text after a post's name when its file is not in the post folder.
 pub(super) const MISSING: &str = "(file missing)";
@@ -108,28 +108,12 @@ pub(super) fn choose<'a>(
     let mut entries = Vec::with_capacity(fits_list.len() + non_matching.len());
     for n in fits_list {
         let selected = wanted == Some(n);
-        entries.push(PostEntry {
-            name: n,
-            label: n.to_owned(),
-            selected,
-            matches: true,
-            why: None,
-        });
+        entries.push(PostEntry { name: n, label: n.to_owned(), selected, matches: true, why: None });
     }
     for (n, why) in non_matching {
         let selected = wanted == Some(n);
-        let label = if selected {
-            format!("{n} {NOT_MATCHING}")
-        } else {
-            n.to_owned()
-        };
-        entries.push(PostEntry {
-            name: n,
-            label,
-            selected,
-            matches: false,
-            why: Some(why),
-        });
+        let label = if selected { format!("{n} {NOT_MATCHING}") } else { n.to_owned() };
+        entries.push(PostEntry { name: n, label, selected, matches: false, why: Some(why) });
     }
 
     let mut sorted_extra: Vec<&(String, PathBuf)> = scan.extra.iter().collect();
@@ -144,35 +128,18 @@ pub(super) fn choose<'a>(
         let selected = file_sel_path.is_some_and(|f| p.display().to_string() == f);
         let why = extra::why_not_extra(p, &filter);
         if why.is_none() || show_all || selected {
-            let label = if selected && why.is_some() {
-                format!("{n} {NOT_MATCHING}")
-            } else {
-                n.clone()
-            };
-            extra.push(ExtraEntry {
-                label,
-                path: p,
-                selected,
-                why,
-            });
+            let label = if selected && why.is_some() { format!("{n} {NOT_MATCHING}") } else { n.clone() };
+            extra.push(ExtraEntry { label, path: p, selected, why });
         }
     }
 
-    let text = match (
-        entries.iter().find(|e| e.selected),
-        extra.iter().find(|e| e.selected),
-        wanted,
-    ) {
+    let text = match (entries.iter().find(|e| e.selected), extra.iter().find(|e| e.selected), wanted) {
         (Some(e), _, _) => e.label.clone(),
         (None, Some(e), _) => e.label.clone(),
         (None, None, Some(w)) => format!("{w} {MISSING}"),
         (None, None, None) => "custom".to_owned(),
     };
-    PostChoice {
-        entries,
-        extra,
-        text,
-    }
+    PostChoice { entries, extra, text }
 }
 
 /// The line under the post when the post folder did not read.

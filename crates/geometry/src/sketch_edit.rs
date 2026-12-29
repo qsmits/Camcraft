@@ -128,8 +128,11 @@ pub fn move_chains(
     )?;
     // The same primitives must form the same chains: a chain that met another one on the
     // target layer, or repeated one there, is a different drawing.
-    let now: HashMap<Vec<usize>, ChainId> =
-        next.chains().all().map(|c| (indices(c), c.id())).collect();
+    let now: HashMap<Vec<usize>, ChainId> = next
+        .chains()
+        .all()
+        .map(|c| (indices(c), c.id()))
+        .collect();
     let same = shape(next.chains()) == shape(data.chains())
         && next.chains().rejected.len() == data.chains().rejected.len();
     let mut moved = Vec::with_capacity(picked.len());

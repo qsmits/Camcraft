@@ -15,24 +15,17 @@ use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
 use camcraft_post::machine::{
-    AxisLimits, Machine, MachineCheck, SourceLocation, axis_shares, feed_problem, parse_mch,
-    slowest_axis,
+    AxisLimits, Machine, MachineCheck, SourceLocation, axis_shares, feed_problem, parse_mch, slowest_axis,
 };
 
 fn shipped(name: &str) -> Machine {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/machines")
-        .join(name);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines").join(name);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
     parse_mch(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
 fn declared(kind: Option<&str>) -> Machine {
-    let ax = |n: &str, f: f64| AxisLimits {
-        name: n.into(),
-        feed: Some(f),
-        ..Default::default()
-    };
+    let ax = |n: &str, f: f64| AxisLimits { name: n.into(), feed: Some(f), ..Default::default() };
     Machine {
         model: "Bench".into(),
         kind: kind.map(str::to_owned),
@@ -42,50 +35,27 @@ fn declared(kind: Option<&str>) -> Machine {
 }
 
 fn feed(from: [f64; 3], to: [f64; 3], f: f64) -> Move {
-    Move::new(
-        MoveKind::Feed,
-        Point3::new(from[0], from[1], from[2]),
-        Point3::new(to[0], to[1], to[2]),
-        Some(f),
-    )
+    Move::new(MoveKind::Feed, Point3::new(from[0], from[1], from[2]), Point3::new(to[0], to[1], to[2]), Some(f))
 }
 
 /// The base's rule (main's `check_path`), written out: the slowest stated
 /// feed among the axes the chord moves, named as the base named it.
 fn base(m: &Machine, i: usize, mv: &Move) -> Option<String> {
     let f = mv.feed?;
-    let ceil = m.feed_ceiling([
-        mv.to.x - mv.from.x,
-        mv.to.y - mv.from.y,
-        mv.to.z - mv.from.z,
-    ])?;
-    (f > ceil).then(|| {
-        format!(
-            "move {i} feeds {f:.0} mm/min, {} tops out at {ceil:.0}",
-            slowest_axis(&m.axes, ceil)
-        )
-    })
+    let ceil = m.feed_ceiling([mv.to.x - mv.from.x, mv.to.y - mv.from.y, mv.to.z - mv.from.z])?;
+    (f > ceil).then(|| format!("move {i} feeds {f:.0} mm/min, {} tops out at {ceil:.0}", slowest_axis(&m.axes, ceil)))
 }
 
 /// The per-axis rule alone would pass `mv`: the case the review found.
 fn per_axis_passes(m: &Machine, mv: &Move) -> bool {
-    let c = m
-        .move_feed_ceiling(axis_shares(mv))
-        .expect("an axis states a feed");
+    let c = m.move_feed_ceiling(axis_shares(mv)).expect("an axis states a feed");
     mv.feed.is_some_and(|f| f <= c.feed)
 }
 
 fn check(m: &Machine, mv: Move) -> Vec<String> {
     let mut out = MachineCheck::default();
     let p = Toolpath::new(vec![mv]);
-    out.check_path(
-        m,
-        Some(SourceLocation::Operation("Turn")),
-        &p,
-        [0.0; 3],
-        [false; 3],
-        false,
-    );
+    out.check_path(m, Some(SourceLocation::Operation("Turn")), &p, [0.0; 3], [false; 3], false);
     out.problems
 }
 
@@ -95,16 +65,8 @@ fn check(m: &Machine, mv: Move) -> Vec<String> {
 #[test]
 fn a_turning_taper_on_a_two_axis_lathe_keeps_the_base_refusal() {
     for (file, f, want) in [
-        (
-            "tormach-15l-slant-pro.mch",
-            8000.0,
-            "move 0 feeds 8000 mm/min, X tops out at 1524",
-        ),
-        (
-            "lathe.mch",
-            10000.0,
-            "move 0 feeds 10000 mm/min, Z tops out at 4000",
-        ),
+        ("tormach-15l-slant-pro.mch", 8000.0, "move 0 feeds 8000 mm/min, X tops out at 1524"),
+        ("lathe.mch", 10000.0, "move 0 feeds 10000 mm/min, Z tops out at 4000"),
     ] {
         let m = shipped(file);
         let taper = feed([0.0, 20.0, 0.0], [0.0, 10.0, -1.0], f);
@@ -123,9 +85,7 @@ fn a_turning_taper_on_a_two_axis_lathe_keeps_the_base_refusal() {
 /// rule refused on X's 3000.
 #[test]
 fn a_thread_half_turn_on_a_lathe_keeps_the_base_verdict() {
-    let half = |r: f64, dz: f64, f: f64| {
-        feed([0.0, r, 0.0], [0.0, -r, dz], f).with_arc(Point2::new(0.0, 0.0), true)
-    };
+    let half = |r: f64, dz: f64, f: f64| feed([0.0, r, 0.0], [0.0, -r, dz], f).with_arc(Point2::new(0.0, 0.0), true);
     let m = shipped("tormach-15l-slant-pro.mch");
     let coarse = half(2.0, -5.0, 1800.0);
     assert!(per_axis_passes(&m, &coarse), "the case under review");
@@ -143,10 +103,7 @@ fn a_thread_half_turn_on_a_lathe_keeps_the_base_verdict() {
 #[test]
 fn a_mill_turn_keeps_the_base_refusal() {
     let m = shipped("millturn.mch");
-    for mv in [
-        feed([0.0, 20.0, 0.0], [0.0, 10.0, -1.0], 4010.0),
-        feed([0.0, 0.0, 0.0], [10.0, 0.0, -1.0], 4010.0),
-    ] {
+    for mv in [feed([0.0, 20.0, 0.0], [0.0, 10.0, -1.0], 4010.0), feed([0.0, 0.0, 0.0], [10.0, 0.0, -1.0], 4010.0)] {
         assert!(per_axis_passes(&m, &mv));
         let want = base(&m, 0, &mv).expect("the base refuses");
         assert_eq!(check(&m, mv), [format!("Turn: {want}")]);
@@ -161,22 +118,10 @@ fn only_a_mill_is_judged_per_axis() {
     for kind in [None, Some("mill"), Some("router")] {
         assert_eq!(feed_problem(&declared(kind), 0, &slope), None, "{kind:?}");
     }
-    for kind in [
-        "lathe",
-        "mill-turn",
-        "plasma",
-        "waterjet",
-        "laser",
-        "wire_edm",
-        "sinker_edm",
-    ] {
+    for kind in ["lathe", "mill-turn", "plasma", "waterjet", "laser", "wire_edm", "sinker_edm"] {
         let m = declared(Some(kind));
         assert!(per_axis_passes(&m, &slope), "{kind}");
-        assert_eq!(
-            feed_problem(&m, 0, &slope).as_deref(),
-            Some("move 0 feeds 4000 mm/min, Z tops out at 1500"),
-            "{kind}"
-        );
+        assert_eq!(feed_problem(&m, 0, &slope).as_deref(), Some("move 0 feeds 4000 mm/min, Z tops out at 1500"), "{kind}");
     }
 }
 
@@ -185,19 +130,10 @@ fn only_a_mill_is_judged_per_axis() {
 #[test]
 fn a_nan_feed_is_refused_under_both_rules() {
     let mut flat = feed([0.0, 0.0, 0.0], [10.0, 0.0, 0.0], f64::NAN);
-    assert!(
-        feed_problem(&declared(None), 0, &flat).is_some(),
-        "per axis"
-    );
-    assert!(
-        feed_problem(&declared(Some("lathe")), 0, &flat).is_some(),
-        "a lathe"
-    );
+    assert!(feed_problem(&declared(None), 0, &flat).is_some(), "per axis");
+    assert!(feed_problem(&declared(Some("lathe")), 0, &flat).is_some(), "a lathe");
     flat.axis = Some([0.0, 0.6, 0.8]);
-    assert!(
-        feed_problem(&declared(None), 0, &flat).is_some(),
-        "a leaning move"
-    );
+    assert!(feed_problem(&declared(None), 0, &flat).is_some(), "a leaning move");
 }
 
 /// Review SHOULD-FIX: a move whose components square to zero still drives

@@ -3,18 +3,15 @@
 //! it; "new" refuses a kind that the path kernel does not plan yet, by name.
 //! The golden is the #3750 baseline (recorded on origin/main 138a592a1).
 
-use super::Entry3D;
 use super::{PassStart, fig8_world, offset_op_entered};
+use super::Entry3D;
 use crate::common::{gen_to_cltext, write_golden};
-use camcraft_app::operation::{OpType, PHASE1_KINDS, check_engine, planner_engine};
 use camcraft_app::pathkernel::{PLANNER_ENV, PlannerEngine, engine_from_switch};
+use camcraft_app::operation::{OpType, PHASE1_KINDS, check_engine, planner_engine};
 
 /// The process of this test run has no switch set: the gate never sets it.
 fn assert_default_process() {
-    assert!(
-        std::env::var_os(PLANNER_ENV).is_none(),
-        "{PLANNER_ENV} is set: unset it to run the default pins"
-    );
+    assert!(std::env::var_os(PLANNER_ENV).is_none(), "{PLANNER_ENV} is set: unset it to run the default pins");
     assert_eq!(planner_engine(), PlannerEngine::Old);
 }
 
@@ -31,13 +28,9 @@ fn switch_default_passes_each_phase1_kind_to_the_old_planner() {
 #[test]
 fn switch_new_refuses_a_kind_it_does_not_plan_yet() {
     for kind in [OpType::Offset2D, OpType::Pocket, OpType::Pocket3D] {
-        let e = check_engine(kind, PlannerEngine::New)
-            .expect_err("refused by name, never a silent fallback");
+        let e = check_engine(kind, PlannerEngine::New).expect_err("refused by name, never a silent fallback");
         let text = e.to_string();
-        assert!(
-            text.contains(&format!("the new path planner does not plan {kind} yet")),
-            "{text}"
-        );
+        assert!(text.contains(&format!("the new path planner does not plan {kind} yet")), "{text}");
         assert!(text.contains(PLANNER_ENV), "{text}");
     }
     // A kind outside phase 1 keeps its own planner under either value.
@@ -53,14 +46,7 @@ fn switch_new_refuses_a_kind_it_does_not_plan_yet() {
 fn switch_default_is_the_old_planner() {
     assert_default_process();
     let (world, mut h, part, stock) = fig8_world();
-    let (path, warnings) = offset_op_entered(
-        &world,
-        &mut h,
-        &part,
-        stock.0.z,
-        PassStart::Inside,
-        Entry3D::Helix,
-    );
+    let (path, warnings) = offset_op_entered(&world, &mut h, &part, stock.0.z, PassStart::Inside, Entry3D::Helix);
     let mut text = gen_to_cltext(&path);
     for n in &path.notes {
         text.push_str(&format!("; note: {}\n", n.replace('\n', " ")));

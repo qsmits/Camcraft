@@ -35,11 +35,7 @@ impl WcsStockAnchor {
     /// The point `cell` of `stock`, for an origin that is placed on it.
     #[must_use]
     pub fn on(stock: String, cell: [u8; 3]) -> Self {
-        Self {
-            stock,
-            cell,
-            placed: None,
-        }
+        Self { stock, cell, placed: None }
     }
 
     /// Whether both name the same point of the same stock.
@@ -57,9 +53,7 @@ pub const SAME_MM: f64 = 1e-6;
 /// The anchor of a WCS entity, if its origin was placed on a stock point.
 #[must_use]
 pub fn of_entity(world: &World, entity: &Entity) -> Option<WcsStockAnchor> {
-    entity
-        .entity_view(world)
-        .try_get::<&WcsStockAnchor>(Clone::clone)
+    entity.entity_view(world).try_get::<&WcsStockAnchor>(Clone::clone)
 }
 
 /// The anchor of a setup's WCS as declared (`None`: the active setup).
@@ -123,10 +117,7 @@ pub fn cell_of_words(words: [Option<&str>; 3]) -> Option<[u8; 3]> {
 /// Whether `at` is on `cell` of box `b`.
 #[must_use]
 pub fn is_on(b: &Aabb, cell: [u8; 3], at: [f64; 3]) -> bool {
-    point(b, cell)
-        .iter()
-        .zip(at)
-        .all(|(p, a)| (p - a).abs() <= SAME_MM)
+    point(b, cell).iter().zip(at).all(|(p, a)| (p - a).abs() <= SAME_MM)
 }
 
 /// Whether the anchor of the WCS entity `wcs` counts once a command has
@@ -138,17 +129,12 @@ pub fn is_on(b: &Aabb, cell: [u8; 3], at: [f64; 3]) -> bool {
 pub fn counts(world: &World, wcs: &str, anchor: &WcsStockAnchor, after: &Rehold) -> bool {
     let names = crate::setup::names(world);
     let reads = |setup: Option<&str>| {
-        setup.is_none_or(|n| after.reads_own(world, n))
-            && crate::setup::stock_entity_name(world, setup) == anchor.stock
+        setup.is_none_or(|n| after.reads_own(world, n)) && crate::setup::stock_entity_name(world, setup) == anchor.stock
     };
     if names.is_empty() {
         return reads(None);
     }
-    let mut placed = names
-        .iter()
-        .map(|n| Some(n.as_str()))
-        .filter(|s| crate::setup::wcs_entity_name(world, *s) == wcs)
-        .peekable();
+    let mut placed = names.iter().map(|n| Some(n.as_str())).filter(|s| crate::setup::wcs_entity_name(world, *s) == wcs).peekable();
     placed.peek().is_some() && placed.all(reads)
 }
 
@@ -158,8 +144,7 @@ pub fn counts(world: &World, wcs: &str, anchor: &WcsStockAnchor, after: &Rehold)
 #[must_use]
 pub fn holds(world: &World, wcs: &str, anchor: &WcsStockAnchor, at: [f64; 3]) -> bool {
     counts(world, wcs, anchor, &Rehold::default())
-        && crate::model::stock_world_aabb_named(world, &anchor.stock)
-            .is_some_and(|b| is_on(&b, anchor.cell, at))
+        && crate::model::stock_world_aabb_named(world, &anchor.stock).is_some_and(|b| is_on(&b, anchor.cell, at))
 }
 
 /// #8438: whether `setup` (`None`: the active one) reads its corners from
@@ -169,9 +154,7 @@ pub fn holds(world: &World, wcs: &str, anchor: &WcsStockAnchor, at: [f64; 3]) ->
 /// is a fixed origin.
 #[must_use]
 pub fn reads_own_stock(world: &World, setup: Option<&str>) -> bool {
-    let name = setup
-        .map(str::to_owned)
-        .or_else(|| crate::setup::active(world));
+    let name = setup.map(str::to_owned).or_else(|| crate::setup::active(world));
     name.is_none_or(|n| Rehold::default().reads_own(world, &n))
 }
 
@@ -184,10 +167,7 @@ pub fn posted_word(world: &World, wcs: &str) -> String {
     std::iter::once(None)
         .chain(declared.iter().map(|n| Some(n.as_str())))
         .find(|s| crate::setup::wcs_entity_name(world, *s) == wcs)
-        .map_or_else(
-            || wcs.trim_end_matches("/WCS").to_owned(),
-            |s| crate::setup::wcs_name(world, s),
-        )
+        .map_or_else(|| wcs.trim_end_matches("/WCS").to_owned(), |s| crate::setup::wcs_name(world, s))
 }
 
 #[cfg(test)]
@@ -198,23 +178,9 @@ mod tests {
     fn a_cell_takes_three_indices_up_to_two() {
         assert_eq!(cell([0, 1, 2]), Some([0, 1, 2]));
         assert_eq!(cell([0, 3, 2]), None, "3 is not an index");
-        assert_eq!(
-            ["min", "center", "max", "mid"].map(index_of_word),
-            [Some(0), Some(1), Some(2), None]
-        );
-        assert_eq!(
-            cell_of_words([Some("min"), Some("center"), Some("max")]),
-            Some([0, 1, 2])
-        );
-        assert_eq!(
-            cell_of_words([Some("min"), None, Some("max")]),
-            None,
-            "a missing word"
-        );
-        assert_eq!(
-            cell_of_words([Some("min"), Some("mid"), Some("max")]),
-            None,
-            "an unknown word"
-        );
+        assert_eq!(["min", "center", "max", "mid"].map(index_of_word), [Some(0), Some(1), Some(2), None]);
+        assert_eq!(cell_of_words([Some("min"), Some("center"), Some("max")]), Some([0, 1, 2]));
+        assert_eq!(cell_of_words([Some("min"), None, Some("max")]), None, "a missing word");
+        assert_eq!(cell_of_words([Some("min"), Some("mid"), Some("max")]), None, "an unknown word");
     }
 }

@@ -11,8 +11,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, SetSetupMachine, SetSetupRelative, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupMachine,
+    SetSetupRelative, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -39,22 +39,9 @@ fn face(world: &World, h: &mut History, name: &str, generate: bool) {
         climb: true,
         picks: Default::default(),
     };
-    h.execute(
-        world,
-        CreateOperation::new(
-            world,
-            name,
-            "EM-0400-2FL",
-            SrcRef::Entity("plate".into()),
-            p,
-        )
-        .expect("create"),
-    );
+    h.execute(world, CreateOperation::new(world, name, "EM-0400-2FL", SrcRef::Entity("plate".into()), p).expect("create"));
     if generate {
-        h.execute(
-            world,
-            GenerateOperation::new(world, name).expect("generate"),
-        );
+        h.execute(world, GenerateOperation::new(world, name).expect("generate"));
     }
 }
 
@@ -66,67 +53,20 @@ fn face(world: &World, h: &mut History, name: &str, generate: bool) {
 fn program(second: &str) -> World {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
-    );
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "plate",
-            cube(
-                Point3::new(-20.0, -20.0, 0.0),
-                Point3::new(20.0, 20.0, 20.0),
-            ),
-        ),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 20.0 }, Location::default()).expect("stock"));
+    h.execute(&world, ImportModel::from_mesh("plate", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0))));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     face(&world, &mut h, "Idle1", false);
     face(&world, &mut h, "Cut1", true);
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     match second {
-        "link" => h.execute(
-            &world,
-            SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"),
-        ),
-        "turn" => h.execute(
-            &world,
-            AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees"),
-        ),
+        "link" => h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as")),
+        "turn" => h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees")),
         "machine" => {
-            h.execute(
-                &world,
-                AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees"),
-            );
-            h.execute(
-                &world,
-                SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M")
-                    .expect("Setup2's own machine"),
-            );
+            h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees"));
+            h.execute(&world, SetSetupMachine::builtin(&world, "Setup2", "Tormach 770M").expect("Setup2's own machine"));
         }
         _ => {}
     }
@@ -138,37 +78,21 @@ fn program(second: &str) -> World {
 fn a_carried_setup_names_the_cutting_operations_of_the_earlier_setup_only() {
     let world = program("link");
     let got = rest_sources(&world, "Rest2", Some("Setup2")).expect("a carried chain reads");
-    assert_eq!(
-        got,
-        ["Cut1"],
-        "the cutting op of Setup1 is a source, the never generated one is not"
-    );
+    assert_eq!(got, ["Cut1"], "the cutting op of Setup1 is a source, the never generated one is not");
 }
 
 #[test]
 fn a_setup_with_its_own_block_names_nothing_of_the_earlier_setup() {
     let world = program("clip");
-    assert_eq!(
-        rest_sources(&world, "Rest2", Some("Setup2")),
-        Ok(Vec::new()),
-        "the clip starts from its own block"
-    );
+    assert_eq!(rest_sources(&world, "Rest2", Some("Setup2")), Ok(Vec::new()), "the clip starts from its own block");
 }
 
 #[test]
 fn a_refused_carry_is_a_refusal_not_a_list() {
     let turned = program("turn");
-    assert_eq!(
-        rest_sources(&turned, "Rest2", Some("Setup2")),
-        Ok(vec!["Cut1".to_owned()]),
-        "a 30 degree turn carries"
-    );
+    assert_eq!(rest_sources(&turned, "Rest2", Some("Setup2")), Ok(vec!["Cut1".to_owned()]), "a 30 degree turn carries");
     let world = program("machine");
     let why = rest_sources(&world, "Rest2", Some("Setup2")).expect_err("the carry is refused");
     assert!(why.starts_with(REST_CARRY_REFUSAL), "{why}");
-    assert_eq!(
-        camcraft_app::rest::carry_refusal(&world, "Rest2", Some("Setup2")),
-        Some(why),
-        "the generator's own refusal"
-    );
+    assert_eq!(camcraft_app::rest::carry_refusal(&world, "Rest2", Some("Setup2")), Some(why), "the generator's own refusal");
 }

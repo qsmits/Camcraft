@@ -10,7 +10,7 @@
 
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::geometry::Point3;
-use crate::machining2d::{ARC_FIT_TOL, GenError};
+use crate::machining2d::{GenError, ARC_FIT_TOL};
 
 use super::radial::RadialHeights;
 use super::radial_guard;
@@ -23,10 +23,7 @@ use super::radial_guard;
 /// at the command (`radial_gate`); the generators say it again, because a
 /// path made straight through the API skips it. A stated radius that is not
 /// a distance above the axis refuses by name.
-pub(super) fn band_window(
-    radial: &RadialHeights,
-    kind: &str,
-) -> Result<Option<(f64, f64)>, GenError> {
+pub(super) fn band_window(radial: &RadialHeights, kind: &str) -> Result<Option<(f64, f64)>, GenError> {
     if let Some(lo) = radial.bottom
         && !(lo.is_finite() && lo >= 0.0)
     {
@@ -165,11 +162,7 @@ fn real_radius(signed: f64) -> f64 {
 /// an end stands at or above zero - TWO crossings when both ends are
 /// positive. A sign test on the ends alone misses that case. Both the
 /// coverage test and the whole-output guard read these exact samples.
-pub(super) fn chord_extremum(
-    a: &Point3,
-    b: &Point3,
-    rho: &dyn Fn(f64, f64, f64) -> f64,
-) -> (Point3, bool) {
+pub(super) fn chord_extremum(a: &Point3, b: &Point3, rho: &dyn Fn(f64, f64, f64) -> f64) -> (Point3, bool) {
     let at = |t: f64| {
         let p = chord(a, b, t);
         rho(p.x, p.y, p.z)
@@ -366,16 +359,8 @@ fn each_band_span(
     // `rm`; it is kept when its low point reaches under the ceiling and
     // its start stands at or above the floor. Both edges are inclusive.
     if rm <= hi && ra >= lo {
-        let l0 = if ra > hi {
-            bisect_edge(a, b, 0.0, tm, hi, false, rho)
-        } else {
-            0.0
-        };
-        let l1 = if rm < lo {
-            bisect_edge(a, b, 0.0, tm, lo, false, rho)
-        } else {
-            tm
-        };
+        let l0 = if ra > hi { bisect_edge(a, b, 0.0, tm, hi, false, rho) } else { 0.0 };
+        let l1 = if rm < lo { bisect_edge(a, b, 0.0, tm, lo, false, rho) } else { tm };
         if l0 < l1 {
             f(l0, l1);
         }
@@ -383,16 +368,8 @@ fn each_band_span(
     // The right half rises (weakly) from `rm` to `rb`, kept by the same
     // closed rule read the other way.
     if rm <= hi && rb >= lo {
-        let r0 = if rm < lo {
-            bisect_edge(a, b, tm, 1.0, lo, true, rho)
-        } else {
-            tm
-        };
-        let r1 = if rb > hi {
-            bisect_edge(a, b, tm, 1.0, hi, true, rho)
-        } else {
-            1.0
-        };
+        let r0 = if rm < lo { bisect_edge(a, b, tm, 1.0, lo, true, rho) } else { tm };
+        let r1 = if rb > hi { bisect_edge(a, b, tm, 1.0, hi, true, rho) } else { 1.0 };
         if r0 < r1 {
             f(r0, r1);
         }
@@ -402,15 +379,7 @@ fn each_band_span(
 /// The parameter where the chord's tip radius crosses `edge` inside
 /// `x0`..`x1`, on the half the radius moves monotonically toward. The
 /// caller has proved the endpoints straddle the edge.
-fn bisect_edge(
-    a: &Point3,
-    b: &Point3,
-    x0: f64,
-    x1: f64,
-    edge: f64,
-    rising: bool,
-    rho: &dyn Fn(f64, f64, f64) -> f64,
-) -> f64 {
+fn bisect_edge(a: &Point3, b: &Point3, x0: f64, x1: f64, edge: f64, rising: bool, rho: &dyn Fn(f64, f64, f64) -> f64) -> f64 {
     let (mut p, mut q) = (x0, x1);
     for _ in 0..60 {
         let t = (p + q) * 0.5;
@@ -432,11 +401,7 @@ fn chord(a: &Point3, b: &Point3, t: f64) -> Point3 {
     } else if t >= 1.0 {
         *b
     } else {
-        Point3::new(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t,
-        )
+        Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
     }
 }
 

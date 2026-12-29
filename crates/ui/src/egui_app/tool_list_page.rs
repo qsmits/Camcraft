@@ -48,12 +48,7 @@ pub(super) fn times_and_exports(ui: &mut Ui, state: &mut State, ctx: Option<&str
 /// button queues the dialog arm and nothing touches the history.
 fn sheet_footer(ui: &mut Ui, state: &mut State) {
     ui.horizontal(|ui| {
-        if crate::browser_files::button(
-            ui,
-            state.browser_refusal_of(&CommandKind::SetupSheetDialog),
-            "Export setup sheets…",
-            "",
-        ) {
+        if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SetupSheetDialog), "Export setup sheets…", "") {
             state.pending.push_back(CommandKind::SetupSheetDialog);
         }
         ui.label("(one page per setup, text)");
@@ -62,16 +57,7 @@ fn sheet_footer(ui: &mut Ui, state: &mut State) {
 
 /// The heads of the time and travel readout.
 /// #6108: cut and rapid minutes apart, so air time is visible.
-const READOUT_HEADS: [&str; 8] = [
-    "Tool",
-    "Ops",
-    "Changes",
-    "Cut",
-    "Rapid",
-    "Cut (min)",
-    "Rapid (min)",
-    "Est (min)",
-];
+const READOUT_HEADS: [&str; 8] = ["Tool", "Ops", "Changes", "Cut", "Rapid", "Cut (min)", "Rapid (min)", "Est (min)"];
 /// The heads of the tools table beside its diameter; the last column holds the
 /// row's menu and shows no head (its name is for automation).
 const TOOL_HEADS: [&str; 3] = ["T", "Tool", "Actions"];
@@ -130,16 +116,7 @@ fn readout(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             cells.push((format!("{op} {}", c[7]), c));
         }
         let change = mins(row.changes as f64 * TOOL_CHANGE_S / 60.0);
-        let c = [
-            "  tool change(s)".to_owned(),
-            String::new(),
-            row.changes.to_string(),
-            String::new(),
-            String::new(),
-            String::new(),
-            String::new(),
-            change,
-        ];
+        let c = ["  tool change(s)".to_owned(), String::new(), row.changes.to_string(), String::new(), String::new(), String::new(), String::new(), change];
         cells.push((format!("{} tool change(s) {}", row.tool, c[7]), c));
     }
     let columns: Vec<Column<'_>> = READOUT_HEADS
@@ -149,14 +126,7 @@ fn readout(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             if i == 0 {
                 Column::new(head, 2.0).flex().min_content_width(120.0)
             } else {
-                fixed(
-                    ui,
-                    head,
-                    &cells
-                        .iter()
-                        .filter_map(|(_, c)| c.get(i).cloned())
-                        .collect::<Vec<_>>(),
-                )
+                fixed(ui, head, &cells.iter().filter_map(|(_, c)| c.get(i).cloned()).collect::<Vec<_>>())
             }
         })
         .collect();
@@ -187,10 +157,7 @@ fn readout(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
 fn format_est_min(min: f64, rotary_rate_missing: bool) -> String {
     let base = camcraft_app::setup_sheet::minutes(min);
     if rotary_rate_missing {
-        format!(
-            "{base} ({})",
-            crate::operation_state::ROTARY_RATE_MISSING_TAG
-        )
+        format!("{base} ({})", crate::operation_state::ROTARY_RATE_MISSING_TAG)
     } else {
         base
     }
@@ -198,10 +165,7 @@ fn format_est_min(min: f64, rotary_rate_missing: bool) -> String {
 
 /// Format the setup total line under the time-and-travel table (#9207).
 pub(super) fn setup_total_text(minutes: f64, rotary_rate_missing: bool) -> String {
-    let base = format!(
-        "Setup total: est {} min",
-        camcraft_app::setup_sheet::minutes(minutes)
-    );
+    let base = format!("Setup total: est {} min", camcraft_app::setup_sheet::minutes(minutes));
     if rotary_rate_missing {
         format!("{base} - {}", op_time::ROTARY_RATE_MISSING_NOTE)
     } else {
@@ -220,34 +184,12 @@ pub(super) fn op_cells(state: &State, op: &str) -> [String; 8] {
         Some(t) => {
             let mins = camcraft_app::setup_sheet::minutes;
             let u = state.units();
-            [
-                name,
-                String::new(),
-                String::new(),
-                units::len(t.cut_mm, u, 2),
-                units::len(t.rapid_mm, u, 2),
-                mins(t.cut_s / 60.0),
-                mins(t.rapid_s / 60.0),
-                format_est_min(t.secs() / 60.0, t.rotary_rate_missing),
-            ]
+            [name, String::new(), String::new(), units::len(t.cut_mm, u, 2), units::len(t.rapid_mm, u, 2), mins(t.cut_s / 60.0), mins(t.rapid_s / 60.0), format_est_min(t.secs() / 60.0, t.rotary_rate_missing)]
         }
         None => {
-            let word = if e.is_some_and(|e| op_time::cached(w, &e).is_some()) {
-                "stale"
-            } else {
-                "-"
-            };
+            let word = if e.is_some_and(|e| op_time::cached(w, &e).is_some()) { "stale" } else { "-" };
             let dash = || "-".to_owned();
-            [
-                name,
-                String::new(),
-                String::new(),
-                dash(),
-                dash(),
-                dash(),
-                dash(),
-                word.to_owned(),
-            ]
+            [name, String::new(), String::new(), dash(), dash(), dash(), dash(), word.to_owned()]
         }
     }
 }
@@ -274,29 +216,20 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let rows: Vec<[String; 3]> = used
         .iter()
         .map(|(tool, _)| {
-            let number = tool_numbers::number_of(&state.world, tool)
-                .map_or_else(|| "?".to_owned(), |n| n.to_string());
+            let number = tool_numbers::number_of(&state.world, tool).map_or_else(|| "?".to_owned(), |n| n.to_string());
             let d = model::find_by_name(&state.world, tool)
                 .and_then(|e| model::tool_of(&state.world, &e))
                 .map_or_else(|| "missing".to_owned(), |t| units::len(t.diameter, u, 3));
             [number, tool.clone(), d]
         })
         .collect();
-    let of = |i: usize| {
-        rows.iter()
-            .filter_map(|r| r.get(i).cloned())
-            .collect::<Vec<_>>()
-    };
+    let of = |i: usize| rows.iter().filter_map(|r| r.get(i).cloned()).collect::<Vec<_>>();
     let diameter = format!("\u{d8} {}", u.suffix());
     let columns = [
         fixed(ui, TOOL_HEADS[0], &of(0)),
-        Column::new(TOOL_HEADS[1], 2.0)
-            .flex()
-            .min_content_width(110.0),
+        Column::new(TOOL_HEADS[1], 2.0).flex().min_content_width(110.0),
         fixed(ui, &diameter, &of(2)),
-        Column::new(TOOL_HEADS[2], 0.0)
-            .icon_only()
-            .min_content_width(button_width(ui, DOTS)),
+        Column::new(TOOL_HEADS[2], 0.0).icon_only().min_content_width(button_width(ui, DOTS)),
     ];
     let mut open: Option<String> = None;
     let mut remove: Option<String> = None;
@@ -343,30 +276,17 @@ enum Pick {
 /// keyboard.
 fn revealed_menu(ui: &mut Ui, state: &State, tool: &str, reveal: &mut bool) -> Option<Pick> {
     let name = menu_name(tool);
-    let r = revealed(ui, reveal, |ui| {
-        solidcraft_ui_kit::button(ui, DOTS, Button::Small)
-    })
-    .on_hover_text(&name);
+    let r = revealed(ui, reveal, |ui| solidcraft_ui_kit::button(ui, DOTS, Button::Small)).on_hover_text(&name);
     r.ctx.accesskit_node_builder(r.id, |b| b.set_label(name));
     if !r.clicked() && !Menu::response_is_open(&r) {
         return None;
     }
     let used = super::tool_library_dialog::help::users(state, tool).all;
-    let why = (used > 0).then(|| {
-        if used == 1 {
-            "1 operation of the job uses it".to_owned()
-        } else {
-            format!("{used} operations of the job use it")
-        }
-    });
+    let why = (used > 0).then(|| if used == 1 { "1 operation of the job uses it".to_owned() } else { format!("{used} operations of the job use it") });
     let items = [
         Item::action(EDIT_ID, EDIT, ""),
         Item::sep(),
-        Item {
-            danger: true,
-            ..Item::action(REMOVE_ID, REMOVE, "")
-        }
-        .off_because(why),
+        Item { danger: true, ..Item::action(REMOVE_ID, REMOVE, "") }.off_because(why),
     ];
     match Menu::button_items(&r, &items)?.id.as_str() {
         EDIT_ID => Some(Pick::Edit),
@@ -390,18 +310,10 @@ pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize
         // The one answer to "unused" (`tool_unused`): a suppressed operation has
         // its tool still (#8885), and so have an operation of another setup and a
         // table station.
-        rows = camcraft_app::tool_unused::unused(&state.world)
-            .into_iter()
-            .map(|t| (t, 0))
-            .collect();
+        rows = camcraft_app::tool_unused::unused(&state.world).into_iter().map(|t| (t, 0)).collect();
     }
     let numbers = tool_numbers::numbers(&state.world).unwrap_or_default();
-    let number = |t: &str| {
-        numbers
-            .iter()
-            .find(|(n, _)| n == t)
-            .map_or(u32::MAX, |(_, n)| *n)
-    };
+    let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map_or(u32::MAX, |(_, n)| *n);
     rows.sort_by_key(|(t, _)| number(t));
     rows
 }

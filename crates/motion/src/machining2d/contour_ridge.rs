@@ -62,11 +62,7 @@ impl Ridges {
             return (arm, lead_top, false);
         }
         let line = flatten(e2, lead);
-        if !self
-            .stand
-            .iter()
-            .any(|r| r.z > z + SAME_LINE && meet(&r.line, &line, p.tool_diameter))
-        {
+        if !self.stand.iter().any(|r| r.z > z + SAME_LINE && meet(&r.line, &line, p.tool_diameter)) {
             return (arm, lead_top, false);
         }
         if arm != Entry3D::Plunge {
@@ -85,14 +81,7 @@ impl Ridges {
     /// Cut the lead-in onto `z`: along itself where the tool stands above
     /// `e2` (`true`), else flat. The record then has the ridge that it
     /// leaves, and no longer the ones that it cut.
-    pub(super) fn lead_in(
-        &mut self,
-        b: &mut PathBuilder,
-        lead: &[Seg],
-        e2: Point2,
-        z: f64,
-        feed: f64,
-    ) -> bool {
+    pub(super) fn lead_in(&mut self, b: &mut PathBuilder, lead: &[Seg], e2: Point2, z: f64, feed: f64) -> bool {
         let at = b.at();
         let sloped = at.x == e2.x && at.y == e2.y && at.z > z;
         if sloped {
@@ -102,13 +91,7 @@ impl Ridges {
         }
         if sloped || !self.stand.is_empty() {
             let line = flatten(e2, lead);
-            self.stand.retain(|r| {
-                r.z < z
-                    || !r
-                        .line
-                        .iter()
-                        .all(|&q| segs(&line).any(|(a, b)| seg_dist(a, b, q) <= SAME_LINE))
-            });
+            self.stand.retain(|r| r.z < z || !r.line.iter().all(|&q| segs(&line).any(|(a, b)| seg_dist(a, b, q) <= SAME_LINE)));
             if sloped && !lead.is_empty() {
                 self.stand.push(Ridge { line, z });
             }
@@ -125,16 +108,11 @@ fn segs(line: &[Point2]) -> impl Iterator<Item = (Point2, Point2)> + '_ {
 
 /// Do two lines come nearer to each other than `reach`?
 fn meet(u: &[Point2], v: &[Point2], reach: f64) -> bool {
-    let side =
-        |a: Point2, b: Point2, c: Point2| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    let side = |a: Point2, b: Point2, c: Point2| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     segs(u).any(|(a, b)| {
         segs(v).any(|(c, d)| {
             (side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0)
-                || seg_dist(a, b, c)
-                    .min(seg_dist(a, b, d))
-                    .min(seg_dist(c, d, a))
-                    .min(seg_dist(c, d, b))
-                    < reach
+                || seg_dist(a, b, c).min(seg_dist(a, b, d)).min(seg_dist(c, d, a)).min(seg_dist(c, d, b)) < reach
         })
     })
 }
@@ -150,16 +128,10 @@ mod tests {
     #[test]
     fn lines_meet_by_distance_and_by_crossing() {
         let a = pts(&[(0.0, 0.0), (100.0, 0.0)]);
-        assert!(
-            meet(&a, &pts(&[(50.0, -50.0), (50.0, 50.0)]), 1.0),
-            "they cross far from each end"
-        );
+        assert!(meet(&a, &pts(&[(50.0, -50.0), (50.0, 50.0)]), 1.0), "they cross far from each end");
         assert!(meet(&a, &pts(&[(50.0, 0.9), (50.0, 9.0)]), 1.0));
         assert!(!meet(&a, &pts(&[(50.0, 1.1), (50.0, 9.0)]), 1.0));
-        assert!(
-            meet(&a, &pts(&[(50.0, 0.5)]), 1.0),
-            "a point is a line of no length"
-        );
+        assert!(meet(&a, &pts(&[(50.0, 0.5)]), 1.0), "a point is a line of no length");
         assert!(!meet(&a, &[], 1.0));
     }
 
@@ -198,44 +170,18 @@ mod tests {
     /// lines; there each entry but the dive stands down, by name.
     #[test]
     fn an_asked_entry_stands_down_within_one_tool_diameter_of_a_ridge() {
-        let mut ridges = Ridges {
-            stand: vec![Ridge {
-                line: pts(&[(0.0, 0.0), (6.0, 0.0)]),
-                z: 10.0,
-            }],
-            over: false,
-        };
+        let mut ridges = Ridges { stand: vec![Ridge { line: pts(&[(0.0, 0.0), (6.0, 0.0)]), z: 10.0 }], over: false };
         let mut at = |y: f64, z: f64, arm: Entry3D| {
             let mut notes = Vec::new();
-            let got = ridges.enter(
-                &params(),
-                arm,
-                Point2::new(0.0, y),
-                &[Seg::Line(pts(&[(6.0, y)]))],
-                (z, z),
-                0,
-                &mut notes,
-            );
+            let got = ridges.enter(&params(), arm, Point2::new(0.0, y), &[Seg::Line(pts(&[(6.0, y)]))], (z, z), 0, &mut notes);
             (got, notes.len())
         };
         for arm in [Entry3D::Arc, Entry3D::Ramp, Entry3D::Helix] {
             for y in [0.0, 7.0, 9.9] {
-                assert_eq!(
-                    at(y, 5.0, arm),
-                    ((Entry3D::Plunge, 7.0, true), 1),
-                    "{arm:?} {y} mm beside the ridge"
-                );
+                assert_eq!(at(y, 5.0, arm), ((Entry3D::Plunge, 7.0, true), 1), "{arm:?} {y} mm beside the ridge");
             }
-            assert_eq!(
-                at(10.1, 5.0, arm),
-                ((arm, 5.0, false), 0),
-                "{arm:?} clear of the ridge"
-            );
-            assert_eq!(
-                at(0.0, 10.0, arm),
-                ((arm, 10.0, false), 0),
-                "{arm:?} at the ridge's own level"
-            );
+            assert_eq!(at(10.1, 5.0, arm), ((arm, 5.0, false), 0), "{arm:?} clear of the ridge");
+            assert_eq!(at(0.0, 10.0, arm), ((arm, 10.0, false), 0), "{arm:?} at the ridge's own level");
         }
     }
 }

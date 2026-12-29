@@ -57,11 +57,7 @@ impl State {
     /// The download name the document saves under: its project's name
     /// (an opened `.camproj` keeps it, #7166), else `untitled.cc`.
     fn project_download_name(&self) -> String {
-        let name = self
-            .project_path
-            .as_deref()
-            .and_then(Path::file_name)
-            .and_then(|n| n.to_str());
+        let name = self.project_path.as_deref().and_then(Path::file_name).and_then(|n| n.to_str());
         project_name(name.unwrap_or("untitled"))
     }
 
@@ -100,9 +96,8 @@ impl State {
     /// - the same gate as the desktop post, which offers nothing on refusal.
     pub(crate) fn download_program(&mut self) {
         let name = browser_files::file_name(&crate::post_file::for_document(self).file_name, "nc");
-        let posted = posting::refusal::post_setup_unwritten(&self.world).and_then(|p| {
-            Ok(browser_files::offer(&name, p.program.as_bytes(), "text/plain").map(|()| p)?)
-        });
+        let posted = posting::refusal::post_setup_unwritten(&self.world)
+            .and_then(|p| Ok(browser_files::offer(&name, p.program.as_bytes(), "text/plain").map(|()| p)?));
         match posted {
             Ok(posted) => {
                 self.post_refusal = None;
@@ -132,11 +127,7 @@ impl State {
             }
             Err(reason) => {
                 *self.status = camcraft_app::post_refusal_note::status_line(&reason);
-                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(
-                    self,
-                    PathBuf::from(name),
-                    reason,
-                ));
+                self.post_refusal = Some(crate::egui_app::post_refusal::PostRefusal::new(self, PathBuf::from(name), reason));
             }
         }
     }
@@ -150,12 +141,5 @@ fn project_name(input: &str) -> String {
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case(extension::LEGACY_EXTENSION));
-    browser_files::file_name(
-        input,
-        if legacy {
-            extension::LEGACY_EXTENSION
-        } else {
-            extension::EXTENSION
-        },
-    )
+    browser_files::file_name(input, if legacy { extension::LEGACY_EXTENSION } else { extension::EXTENSION })
 }

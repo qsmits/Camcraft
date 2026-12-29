@@ -12,10 +12,10 @@ use crate::geometry::Triangle;
 use crate::machining2d::{self, GenError, VCarveParams};
 use crate::tools::{Tool, ToolKind};
 
-use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::material::{Material, section};
 use super::types::{Height, OpParams, SrcRef};
+use super::ResolvedHeights;
 
 #[path = "vcarve_stock.rs"]
 pub(super) mod stock;
@@ -77,18 +77,8 @@ pub(super) fn carve(
     hl: &ResolvedHeights,
     params: &OpParams,
 ) -> Result<Toolpath, GenError> {
-    let OpParams::VCarve {
-        stepdown,
-        feed,
-        plunge_feed,
-        flat_clear,
-        flat_stepover,
-        ..
-    } = params
-    else {
-        return Err(GenError::Invalid(format!(
-            "{LABEL} was handed another operation's parameters"
-        )));
+    let OpParams::VCarve { stepdown, feed, plunge_feed, flat_clear, flat_stepover, .. } = params else {
+        return Err(GenError::Invalid(format!("{LABEL} was handed another operation's parameters")));
     };
     if tool.kind != ToolKind::Taper {
         return Err(GenError::Invalid(format!(

@@ -48,14 +48,8 @@ impl QualityPreset {
     #[must_use]
     pub const fn switches(self) -> Effects {
         match self {
-            QualityPreset::Performance => Effects {
-                ground_shadow: false,
-                ambient_occlusion: false,
-            },
-            QualityPreset::Quality => Effects {
-                ground_shadow: true,
-                ambient_occlusion: true,
-            },
+            QualityPreset::Performance => Effects { ground_shadow: false, ambient_occlusion: false },
+            QualityPreset::Quality => Effects { ground_shadow: true, ambient_occlusion: true },
         }
     }
 
@@ -92,26 +86,9 @@ mod tests {
             p.apply(&mut st);
             assert_eq!(st.effects(), p.switches());
         }
-        assert_eq!(
-            QualityPreset::active(Effects::default()),
-            Some(QualityPreset::Performance),
-            "the start"
-        );
-        for mixed in [
-            Effects {
-                ground_shadow: true,
-                ambient_occlusion: false,
-            },
-            Effects {
-                ground_shadow: false,
-                ambient_occlusion: true,
-            },
-        ] {
-            assert_eq!(
-                QualityPreset::active(mixed),
-                None,
-                "one switch changed: no preset"
-            );
+        assert_eq!(QualityPreset::active(Effects::default()), Some(QualityPreset::Performance), "the start");
+        for mixed in [Effects { ground_shadow: true, ambient_occlusion: false }, Effects { ground_shadow: false, ambient_occlusion: true }] {
+            assert_eq!(QualityPreset::active(mixed), None, "one switch changed: no preset");
         }
     }
 }

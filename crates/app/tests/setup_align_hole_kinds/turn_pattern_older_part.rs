@@ -12,14 +12,11 @@
 //! Provenance: the probe of the #8412 review, over the plate of the parent suite.
 use super::turn_pattern::{DIRECTION, notes, regroup, row};
 use super::*;
-use camcraft_app::commands::{
-    CreatePatternFolder, InsertVise, MarkOperationReviewed, MoveModel, TagFixture, TurnFixture,
-    VisePlacement,
-};
+use camcraft_app::commands::{CreatePatternFolder, InsertVise, MarkOperationReviewed, MoveModel, TagFixture, TurnFixture, VisePlacement};
+use camcraft_app::vise;
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::project::{open, save_text};
 use camcraft_app::schema::PatternOrder;
-use camcraft_app::vise;
 
 const MILL: &str = "EM-0600-4FL";
 
@@ -28,32 +25,12 @@ const MILL: &str = "EM-0600-4FL";
 /// transform holds the turn.
 fn turned_part(src: SrcRef) -> (World, History, String) {
     let (world, mut h) = document(Case::Baked, MILL);
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Cut", MILL, src, contour_params()).expect("a contour"),
-    );
-    let folder = CreatePatternFolder::new(
-        &world,
-        &row([1.0, 0.0, 0.0], 2),
-        PatternOrder::ByTool,
-        &["Cut".into()],
-    )
-    .expect("folder");
+    h.execute(&world, CreateOperation::new(&world, "Cut", MILL, src, contour_params()).expect("a contour"));
+    let folder = CreatePatternFolder::new(&world, &row([1.0, 0.0, 0.0], 2), PatternOrder::ByTool, &["Cut".into()]).expect("folder");
     let key = folder.name().to_owned();
     h.execute(&world, folder);
     let rot = setup_align::rotation_from_angles([0.0, 0.0, 90.0]).expect("turn");
-    h.execute(
-        &world,
-        MoveModel::new(
-            &world,
-            "part",
-            Location {
-                rot,
-                ..Default::default()
-            },
-        )
-        .expect("turn of the part"),
-    );
+    h.execute(&world, MoveModel::new(&world, "part", Location { rot, ..Default::default() }).expect("turn of the part"));
     assert_eq!(notes(&world, "Cut"), [DIRECTION], "the live turn holds");
     (world, h, key)
 }
@@ -62,15 +39,8 @@ fn turned_part(src: SrcRef) -> (World, History, String) {
 /// turned transform of the part stays.
 fn older(text: &str) -> String {
     let mut file: serde_json::Value = serde_json::from_str(text).unwrap();
-    let mut rows = file["entities"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .filter_map(|e| e.get_mut("pattern")?.as_object_mut());
-    assert!(
-        rows.any(|p| p.remove("direction").is_some()),
-        "the current save states the turn"
-    );
+    let mut rows = file["entities"].as_array_mut().unwrap().iter_mut().filter_map(|e| e.get_mut("pattern")?.as_object_mut());
+    assert!(rows.any(|p| p.remove("direction").is_some()), "the current save states the turn");
     file.to_string()
 }
 
@@ -79,11 +49,7 @@ fn older(text: &str) -> String {
 /// of CamCraft marks no folder, so its save states nothing).
 pub(super) fn older_quiet(text: &str) -> String {
     let mut file: serde_json::Value = serde_json::from_str(text).unwrap();
-    let rows = file["entities"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .filter_map(|e| e.get_mut("pattern")?.as_object_mut());
+    let rows = file["entities"].as_array_mut().unwrap().iter_mut().filter_map(|e| e.get_mut("pattern")?.as_object_mut());
     for p in rows {
         p.remove("direction");
     }
@@ -100,13 +66,8 @@ fn opened(text: &str) -> World {
 /// the copies wait for the direction.
 fn held_post(world: &World) -> String {
     let mut h = History::default();
-    h.execute(
-        world,
-        GenerateOperation::new(world, "Cut").expect("copy 1 generates"),
-    );
-    posting::post_setup_unwritten(world)
-        .expect_err("the copies are not on the part")
-        .to_string()
+    h.execute(world, GenerateOperation::new(world, "Cut").expect("copy 1 generates"));
+    posting::post_setup_unwritten(world).expect_err("the copies are not on the part").to_string()
 }
 
 /// #8879 row 1: the older file with the turned part and the Contour on the
@@ -115,11 +76,7 @@ fn held_post(world: &World) -> String {
 fn an_older_file_with_a_turned_part_holds_the_contour_on_the_part() {
     let (world, _h, _folder) = turned_part(SrcRef::Entity("part".into()));
     let old = opened(&older(&save_text(&world).unwrap()));
-    assert_eq!(
-        notes(&old, "Cut"),
-        [DIRECTION],
-        "the copies are not on the turned part"
-    );
+    assert_eq!(notes(&old, "Cut"), [DIRECTION], "the copies are not on the turned part");
     let why = held_post(&old);
     assert!(why.contains("direction of the copies"), "{why}");
 }
@@ -130,11 +87,7 @@ fn an_older_file_with_a_turned_part_holds_the_contour_on_the_part() {
 fn an_older_file_with_a_turned_part_holds_the_contour_on_the_stock() {
     let (world, _h, _folder) = turned_part(SrcRef::Stock);
     let old = opened(&older(&save_text(&world).unwrap()));
-    assert_eq!(
-        notes(&old, "Cut"),
-        [DIRECTION],
-        "the copies are not on the turned part"
-    );
+    assert_eq!(notes(&old, "Cut"), [DIRECTION], "the copies are not on the turned part");
     let why = held_post(&old);
     assert!(why.contains("direction of the copies"), "{why}");
 }
@@ -143,17 +96,10 @@ fn an_older_file_with_a_turned_part_holds_the_contour_on_the_stock() {
 /// the part. The selection names the turned model too.
 #[test]
 fn an_older_file_with_a_turned_part_holds_the_contour_on_a_selection() {
-    let face = GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Face(0),
-    };
+    let face = GeoSel { entity: "part".into(), feature: FeatureSel::Face(0) };
     let (world, _h, _folder) = turned_part(SrcRef::Selection(vec![face]));
     let old = opened(&older(&save_text(&world).unwrap()));
-    assert_eq!(
-        notes(&old, "Cut"),
-        [DIRECTION],
-        "the copies are not on the turned part"
-    );
+    assert_eq!(notes(&old, "Cut"), [DIRECTION], "the copies are not on the turned part");
 }
 
 /// #8927 pre-check (mkinney): the part was turned and still holds a fixture
@@ -164,16 +110,9 @@ fn an_older_file_with_a_turned_part_holds_the_contour_on_a_selection() {
 #[test]
 fn an_older_file_with_a_turned_part_that_has_a_fixture_tag_asks() {
     let (world, mut h, _folder) = turned_part(SrcRef::Entity("part".into()));
-    h.execute(
-        &world,
-        TagFixture::new(&world, "part", Some("Setup1")).expect("tag"),
-    );
+    h.execute(&world, TagFixture::new(&world, "part", Some("Setup1")).expect("tag"));
     let old = opened(&older(&save_text(&world).unwrap()));
-    assert_eq!(
-        notes(&old, "Cut"),
-        [DIRECTION],
-        "the tag hides no turned part"
-    );
+    assert_eq!(notes(&old, "Cut"), [DIRECTION], "the tag hides no turned part");
 }
 
 /// #8927 pre-check (mkinney), the second row: the same tagged turned part
@@ -185,11 +124,7 @@ fn an_older_file_with_a_tagged_turned_part_asks_on_the_stock_too() {
     let (world, mut h, _folder) = turned_part(SrcRef::Stock);
     h.execute(&world, TagFixture::new(&world, "part", None).expect("tag"));
     let old = opened(&older(&save_text(&world).unwrap()));
-    assert_eq!(
-        notes(&old, "Cut"),
-        [DIRECTION],
-        "the tag hides no turned part"
-    );
+    assert_eq!(notes(&old, "Cut"), [DIRECTION], "the tag hides no turned part");
 }
 
 /// #8879 row 4: the folder was empty when the older file loaded, and the
@@ -200,11 +135,7 @@ fn an_older_file_asks_the_folder_that_was_empty_at_the_load() {
     regroup(&world, &mut h, &folder, &[]);
     let old = opened(&older(&save_text(&world).unwrap()));
     regroup(&old, &mut History::default(), &folder, &["Cut"]);
-    assert_eq!(
-        notes(&old, "Cut"),
-        [DIRECTION],
-        "the folder turned while it was empty"
-    );
+    assert_eq!(notes(&old, "Cut"), [DIRECTION], "the folder turned while it was empty");
 }
 
 /// #8879 row 5, rewritten by #8927: a part that only moved and a turned vise
@@ -216,50 +147,17 @@ fn an_older_file_asks_the_folder_that_was_empty_at_the_load() {
 #[test]
 fn a_moved_part_and_a_turned_vise_ask_nothing() {
     let (world, mut h) = document(Case::Baked, MILL);
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Cut",
-            MILL,
-            SrcRef::Entity("part".into()),
-            contour_params(),
-        )
-        .expect("a contour"),
-    );
-    let folder = CreatePatternFolder::new(
-        &world,
-        &row([1.0, 0.0, 0.0], 2),
-        PatternOrder::ByTool,
-        &["Cut".into()],
-    )
-    .expect("folder");
+    h.execute(&world, CreateOperation::new(&world, "Cut", MILL, SrcRef::Entity("part".into()), contour_params()).expect("a contour"));
+    let folder = CreatePatternFolder::new(&world, &row([1.0, 0.0, 0.0], 2), PatternOrder::ByTool, &["Cut".into()]).expect("folder");
     h.execute(&world, folder);
-    let vp = vise::size("6 in")
-        .map(vise::ViseSize::half_open)
-        .expect("6 in");
-    let at = VisePlacement::At(Location {
-        pos: Point3::new(200.0, 0.0, 0.0),
-        ..Default::default()
-    });
-    h.execute(
-        &world,
-        InsertVise::new(&world, &vp, None, at).expect("vise"),
-    );
-    let shift = Location {
-        pos: Point3::new(4.0, 1.0, 0.0),
-        ..Default::default()
-    };
+    let vp = vise::size("6 in").map(vise::ViseSize::half_open).expect("6 in");
+    let at = VisePlacement::At(Location { pos: Point3::new(200.0, 0.0, 0.0), ..Default::default() });
+    h.execute(&world, InsertVise::new(&world, &vp, None, at).expect("vise"));
+    let shift = Location { pos: Point3::new(4.0, 1.0, 0.0), ..Default::default() };
     h.execute(&world, MoveModel::new(&world, "part", shift).expect("move"));
-    h.execute(
-        &world,
-        TurnFixture::new(&world, &vp.base_name(), 2, -90.0).expect("turn of the vise"),
-    );
+    h.execute(&world, TurnFixture::new(&world, &vp.base_name(), 2, -90.0).expect("turn of the vise"));
     let old = opened(&older_quiet(&save_text(&world).unwrap()));
-    assert!(
-        !notes(&old, "Cut").iter().any(|n| n == DIRECTION),
-        "an uncut vise of CamCraft is no part"
-    );
+    assert!(!notes(&old, "Cut").iter().any(|n| n == DIRECTION), "an uncut vise of CamCraft is no part");
 }
 
 /// #8927: a turned vise that an operation cuts is no uncut vise of CamCraft.
@@ -274,67 +172,19 @@ fn a_moved_part_and_a_turned_vise_ask_nothing() {
 #[test]
 fn an_older_file_with_a_cut_turned_vise_asks() {
     let (world, mut h) = document(Case::Baked, MILL);
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Cut",
-            MILL,
-            SrcRef::Entity("part".into()),
-            contour_params(),
-        )
-        .expect("a contour"),
-    );
-    let folder = CreatePatternFolder::new(
-        &world,
-        &row([1.0, 0.0, 0.0], 2),
-        PatternOrder::ByTool,
-        &["Cut".into()],
-    )
-    .expect("folder");
+    h.execute(&world, CreateOperation::new(&world, "Cut", MILL, SrcRef::Entity("part".into()), contour_params()).expect("a contour"));
+    let folder = CreatePatternFolder::new(&world, &row([1.0, 0.0, 0.0], 2), PatternOrder::ByTool, &["Cut".into()]).expect("folder");
     h.execute(&world, folder);
-    let vp = vise::size("6 in")
-        .map(vise::ViseSize::half_open)
-        .expect("6 in");
-    let at = VisePlacement::At(Location {
-        pos: Point3::new(200.0, 0.0, 0.0),
-        ..Default::default()
-    });
-    h.execute(
-        &world,
-        InsertVise::new(&world, &vp, None, at).expect("vise"),
-    );
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::FromModel {
-                source: vp.base_name(),
-            },
-            Location::default(),
-        )
-        .expect("stock from the vise"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "CutStock", MILL, SrcRef::Stock, contour_params())
-            .expect("a contour on the stock"),
-    );
-    let shift = Location {
-        pos: Point3::new(4.0, 1.0, 0.0),
-        ..Default::default()
-    };
+    let vp = vise::size("6 in").map(vise::ViseSize::half_open).expect("6 in");
+    let at = VisePlacement::At(Location { pos: Point3::new(200.0, 0.0, 0.0), ..Default::default() });
+    h.execute(&world, InsertVise::new(&world, &vp, None, at).expect("vise"));
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: vp.base_name() }, Location::default()).expect("stock from the vise"));
+    h.execute(&world, CreateOperation::new(&world, "CutStock", MILL, SrcRef::Stock, contour_params()).expect("a contour on the stock"));
+    let shift = Location { pos: Point3::new(4.0, 1.0, 0.0), ..Default::default() };
     h.execute(&world, MoveModel::new(&world, "part", shift).expect("move"));
-    h.execute(
-        &world,
-        TurnFixture::new(&world, &vp.base_name(), 2, -90.0).expect("turn of the vise"),
-    );
+    h.execute(&world, TurnFixture::new(&world, &vp.base_name(), 2, -90.0).expect("turn of the vise"));
     let old = opened(&older(&save_text(&world).unwrap()));
-    assert_eq!(
-        notes(&old, "Cut"),
-        [DIRECTION],
-        "a cut turned vise is a part, not an exempt vise"
-    );
+    assert_eq!(notes(&old, "Cut"), [DIRECTION], "a cut turned vise is a part, not an exempt vise");
 }
 
 /// #8927: a turned imported fixture asks like the live turn asks. The live
@@ -344,49 +194,17 @@ fn an_older_file_with_a_cut_turned_vise_asks() {
 #[test]
 fn an_older_file_with_a_turned_imported_fixture_asks() {
     let (world, mut h) = document(Case::Baked, MILL);
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Cut",
-            MILL,
-            SrcRef::Entity("part".into()),
-            contour_params(),
-        )
-        .expect("a contour"),
-    );
-    let folder = CreatePatternFolder::new(
-        &world,
-        &row([1.0, 0.0, 0.0], 2),
-        PatternOrder::ByTool,
-        &["Cut".into()],
-    )
-    .expect("folder");
+    h.execute(&world, CreateOperation::new(&world, "Cut", MILL, SrcRef::Entity("part".into()), contour_params()).expect("a contour"));
+    let folder = CreatePatternFolder::new(&world, &row([1.0, 0.0, 0.0], 2), PatternOrder::ByTool, &["Cut".into()]).expect("folder");
     h.execute(&world, folder);
     let plug = moved(target(), Point3::new(200.0, 0.0, 0.0), [0.0, 0.0, 0.0, 1.0]);
-    h.execute(
-        &world,
-        ImportModel::from_mesh("other", Mesh::from_facets(plug)),
-    );
-    let shift = Location {
-        pos: Point3::new(4.0, 1.0, 0.0),
-        ..Default::default()
-    };
+    h.execute(&world, ImportModel::from_mesh("other", Mesh::from_facets(plug)));
+    let shift = Location { pos: Point3::new(4.0, 1.0, 0.0), ..Default::default() };
     h.execute(&world, MoveModel::new(&world, "part", shift).expect("move"));
-    h.execute(
-        &world,
-        TagFixture::new(&world, "other", Some("Setup1")).expect("tag"),
-    );
-    h.execute(
-        &world,
-        TurnFixture::new(&world, "other", 2, -90.0).expect("turn of the fixture"),
-    );
+    h.execute(&world, TagFixture::new(&world, "other", Some("Setup1")).expect("tag"));
+    h.execute(&world, TurnFixture::new(&world, "other", 2, -90.0).expect("turn of the fixture"));
     let old = opened(&older(&save_text(&world).unwrap()));
-    assert_eq!(
-        notes(&old, "Cut"),
-        [DIRECTION],
-        "the live turn marks a turned imported fixture"
-    );
+    assert_eq!(notes(&old, "Cut"), [DIRECTION], "the live turn marks a turned imported fixture");
 }
 
 /// #8879 row 6: one review of the held older file is enough, also after the
@@ -396,10 +214,7 @@ fn one_review_of_the_older_file_survives_the_next_save() {
     let (world, _h, _folder) = turned_part(SrcRef::Entity("part".into()));
     let old = opened(&older(&save_text(&world).unwrap()));
     assert_eq!(notes(&old, "Cut"), [DIRECTION], "the older file holds");
-    History::default().execute(
-        &old,
-        MarkOperationReviewed::new(&old, "Cut").expect("one review"),
-    );
+    History::default().execute(&old, MarkOperationReviewed::new(&old, "Cut").expect("one review"));
     let done = new_world();
     open(&done, &save_text(&old).unwrap()).unwrap();
     assert!(notes(&done, "Cut").is_empty(), "one review is enough");
@@ -410,42 +225,12 @@ fn one_review_of_the_older_file_survives_the_next_save() {
 #[test]
 fn a_folder_made_after_the_turn_does_not_ask() {
     let (world, mut h) = document(Case::Baked, MILL);
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Cut",
-            MILL,
-            SrcRef::Entity("part".into()),
-            contour_params(),
-        )
-        .expect("a contour"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Cut", MILL, SrcRef::Entity("part".into()), contour_params()).expect("a contour"));
     let rot = setup_align::rotation_from_angles([0.0, 0.0, 90.0]).expect("turn");
-    h.execute(
-        &world,
-        MoveModel::new(
-            &world,
-            "part",
-            Location {
-                rot,
-                ..Default::default()
-            },
-        )
-        .expect("turn of the part"),
-    );
-    let folder = CreatePatternFolder::new(
-        &world,
-        &row([1.0, 0.0, 0.0], 2),
-        PatternOrder::ByTool,
-        &["Cut".into()],
-    )
-    .expect("folder");
+    h.execute(&world, MoveModel::new(&world, "part", Location { rot, ..Default::default() }).expect("turn of the part"));
+    let folder = CreatePatternFolder::new(&world, &row([1.0, 0.0, 0.0], 2), PatternOrder::ByTool, &["Cut".into()]).expect("folder");
     h.execute(&world, folder);
     let own = new_world();
     open(&own, &save_text(&world).unwrap()).unwrap();
-    assert!(
-        !notes(&own, "Cut").iter().any(|n| n == DIRECTION),
-        "the folder states its own direction"
-    );
+    assert!(!notes(&own, "Cut").iter().any(|n| n == DIRECTION), "the folder states its own direction");
 }

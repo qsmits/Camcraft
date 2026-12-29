@@ -9,9 +9,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::commands::turn_places::{
-    Folders, Placed, each_folder, placed_on, turned_exempt, write_folders, write_placed,
-};
+use crate::commands::turn_places::{Folders, Placed, each_folder, placed_on, turned_exempt, write_folders, write_placed};
 use crate::geometry::{Mesh, revision};
 use crate::model;
 
@@ -29,20 +27,11 @@ impl Asked {
     /// name (#7475), and the update writes the new mesh into it, so its own shape
     /// counts too. A vise or a plate that no operation cuts asks nothing, by the one
     /// rule of the load (`turned_exempt`); each other fixture can be the part.
-    pub(super) fn of(
-        world: &World,
-        name: &str,
-        entity: &Entity,
-        copies: &[Entity],
-        mesh: &Mesh,
-    ) -> Self {
+    pub(super) fn of(world: &World, name: &str, entity: &Entity, copies: &[Entity], mesh: &Mesh) -> Self {
         if turned_exempt(world, name, entity) {
             return Self::default();
         }
-        let asked = Self {
-            folders: each_folder(world),
-            places: placed_on(world, name, entity),
-        };
+        let asked = Self { folders: each_folder(world), places: placed_on(world, name, entity) };
         if asked.folders.is_empty() && asked.places.is_empty() {
             return asked;
         }
@@ -50,11 +39,7 @@ impl Asked {
         let same = |e: &Entity| model::geometry_signature(world, e) == Some(new);
         // A copy with no facets has no shape to turn.
         let copy_same = |e: &Entity| model::geometry_signature(world, e).is_none() || same(e);
-        if same(entity) && copies.iter().all(copy_same) {
-            Self::default()
-        } else {
-            asked
-        }
+        if same(entity) && copies.iter().all(copy_same) { Self::default() } else { asked }
     }
 
     pub(super) fn write(&self, world: &World, forward: bool) {

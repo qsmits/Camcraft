@@ -42,10 +42,7 @@ pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State) -> Option<Ne
     if (ran || left != state.op_page.page)
         && let Some(field) = refused::say_once(ctx, &left)
     {
-        *state.status = format!(
-            "{} - {field}: not applied, the text is no number",
-            state.status.as_str()
-        );
+        *state.status = format!("{} - {field}: not applied, the text is no number", state.status.as_str());
     }
     if ending {
         // The field commits its number in this frame; the command that waits
@@ -93,10 +90,7 @@ pub(in crate::egui_app) fn after(ctx: &Context, state: &mut State, esc: Option<N
 pub(in crate::egui_app) fn typing(ui: &Ui, pane: egui::Rect) -> bool {
     let ctx = ui.ctx();
     let text = ui.memory(egui::Memory::focused).is_some_and(|id| {
-        egui::TextEdit::load_state(ctx, id).is_some()
-            && ctx
-                .read_response(id)
-                .is_some_and(|r| pane.intersects(r.rect))
+        egui::TextEdit::load_state(ctx, id).is_some() && ctx.read_response(id).is_some_and(|r| pane.intersects(r.rect))
     });
     text || numeric::editing(ui)
 }
@@ -106,12 +100,7 @@ pub(in crate::egui_app) fn typing(ui: &Ui, pane: egui::Rect) -> bool {
 /// in `pane`. Each page that has fields calls it once at the end of its frame
 /// (the operation page and the setup page). Gives back whether the field is of
 /// the page, and not of a window over it.
-pub(in crate::egui_app) fn register(
-    ui: &Ui,
-    state: &mut State,
-    pane: egui::Rect,
-    typing: bool,
-) -> bool {
+pub(in crate::egui_app) fn register(ui: &Ui, state: &mut State, pane: egui::Rect, typing: bool) -> bool {
     let focused = ui.memory(egui::Memory::focused);
     let own = focused.filter(|id| typing && typed_first::on_page(ui, pane, *id));
     state.op_page.typing_here = own.is_some();
@@ -128,33 +117,23 @@ pub(super) fn note(ui: &Ui, state: &mut State, pane: egui::Rect) {
     register(ui, state, pane, state.op_page.typing);
     state.op_page.drawn = true;
     // A window of the key-owner list (#8476) owns Esc as it owns the scene keys.
-    state.op_page.esc_above =
-        if kit_window::any_open(ctx) || super::super::panes::window_on_top(state).is_some() {
-            Some("closes the open window first")
-        } else if crate::measure_pick::collecting(state) {
-            Some("stops measuring")
-        } else {
-            None
-        };
+    state.op_page.esc_above = if kit_window::any_open(ctx) || super::super::panes::window_on_top(state).is_some() {
+        Some("closes the open window first")
+    } else if crate::measure_pick::collecting(state) {
+        Some("stops measuring")
+    } else {
+        None
+    };
 }
 
 /// The field that the document refused: open its group, go to its row and
 /// mark it.
 pub(super) fn mark(ctx: &Context, state: &mut State, page: &str) {
-    if state
-        .op_page
-        .mark
-        .as_ref()
-        .is_none_or(|(name, _)| name != page)
-    {
+    if state.op_page.mark.as_ref().is_none_or(|(name, _)| name != page) {
         return;
     }
-    let Some((_, mark)) = state.op_page.mark.take() else {
-        return;
-    };
-    let (Some(label), Some(section)) = (mark.label, mark.section) else {
-        return;
-    };
+    let Some((_, mark)) = state.op_page.mark.take() else { return };
+    let (Some(label), Some(section)) = (mark.label, mark.section) else { return };
     state.show_refused(section);
     super::super::layout::field_find::request_row(ctx, label, page);
     super::super::layout::field_mark::set(ctx, page, label, section, state.doc_version);

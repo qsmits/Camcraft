@@ -36,16 +36,8 @@ fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
 /// Above zero when `d` is inside the circle through the counter-clockwise
 /// triangle `a b c`.
 fn in_circle(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
-    let (ax, ay, bx, by, cx, cy) = (
-        a.x - d.x,
-        a.y - d.y,
-        b.x - d.x,
-        b.y - d.y,
-        c.x - d.x,
-        c.y - d.y,
-    );
-    (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay)
-        + (cx * cx + cy * cy) * (ax * by - bx * ay)
+    let (ax, ay, bx, by, cx, cy) = (a.x - d.x, a.y - d.y, b.x - d.x, b.y - d.y, c.x - d.x, c.y - d.y);
+    (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay)
 }
 
 fn bad(what: &str) -> GeoError {
@@ -63,16 +55,10 @@ struct Mesh {
 
 impl Mesh {
     fn pt(&self, i: usize) -> Result<Point2, GeoError> {
-        self.p
-            .get(i)
-            .copied()
-            .ok_or_else(|| bad("a vertex index is out of range"))
+        self.p.get(i).copied().ok_or_else(|| bad("a vertex index is out of range"))
     }
     fn tri(&self, i: usize) -> Result<Tri, GeoError> {
-        self.t
-            .get(i)
-            .copied()
-            .ok_or_else(|| bad("a triangle index is out of range"))
+        self.t.get(i).copied().ok_or_else(|| bad("a triangle index is out of range"))
     }
     fn corners(&self, t: &Tri) -> Result<[Point2; 3], GeoError> {
         Ok([self.pt(t.v[0])?, self.pt(t.v[1])?, self.pt(t.v[2])?])
@@ -87,9 +73,7 @@ impl Mesh {
             let c = self.corners(&tr)?;
             // The edge tried first turns with the step, so that the walk
             // cannot cycle between two triangles (Devillers et al.).
-            let moved = (0..3)
-                .map(|j| (j + step) % 3)
-                .find(|&j| orient(c[(j + 1) % 3], c[(j + 2) % 3], q) < 0.0);
+            let moved = (0..3).map(|j| (j + step) % 3).find(|&j| orient(c[(j + 1) % 3], c[(j + 2) % 3], q) < 0.0);
             match moved {
                 None => return Ok(at),
                 Some(j) if tr.n[j] != NONE => at = tr.n[j],
@@ -107,10 +91,7 @@ impl Mesh {
     }
 
     fn mark(&mut self, i: usize) -> Result<bool, GeoError> {
-        let s = self
-            .seen
-            .get_mut(i)
-            .ok_or_else(|| bad("a triangle index is out of range"))?;
+        let s = self.seen.get_mut(i).ok_or_else(|| bad("a triangle index is out of range"))?;
         let fresh = *s != self.stamp;
         *s = self.stamp;
         Ok(fresh)
@@ -154,11 +135,7 @@ impl Mesh {
 
     /// The border edges `(a, b, outer)` of the cavity, counter-clockwise.
     /// Grows the cavity across each edge that does not see `q`.
-    fn border(
-        &mut self,
-        cavity: &mut Vec<usize>,
-        q: Point2,
-    ) -> Result<Vec<(usize, usize, usize)>, GeoError> {
+    fn border(&mut self, cavity: &mut Vec<usize>, q: Point2) -> Result<Vec<(usize, usize, usize)>, GeoError> {
         for _ in 0..self.t.len().saturating_add(4) {
             let mut edges = Vec::new();
             let mut grow = None;
@@ -195,17 +172,10 @@ impl Mesh {
     fn fan(&mut self, i: usize, edges: &[(usize, usize, usize)]) -> Result<usize, GeoError> {
         let mut made = Vec::with_capacity(edges.len());
         for &(a, b, outer) in edges {
-            let tr = Tri {
-                v: [a, b, i],
-                n: [NONE, NONE, outer],
-                alive: true,
-            };
+            let tr = Tri { v: [a, b, i], n: [NONE, NONE, outer], alive: true };
             let id = match self.free.pop() {
                 Some(id) => {
-                    *self
-                        .t
-                        .get_mut(id)
-                        .ok_or_else(|| bad("a free slot is out of range"))? = tr;
+                    *self.t.get_mut(id).ok_or_else(|| bad("a free slot is out of range"))? = tr;
                     id
                 }
                 None => {
@@ -230,26 +200,13 @@ impl Mesh {
             return Err(bad("the cavity border is not one cycle"));
         }
         for &(a, b, id) in &made {
-            let next = made
-                .iter()
-                .find(|m| m.0 == b)
-                .map(|m| m.2)
-                .ok_or_else(|| bad("the cavity border is not one cycle"))?;
-            let prev = made
-                .iter()
-                .find(|m| m.1 == a)
-                .map(|m| m.2)
-                .ok_or_else(|| bad("the cavity border is not one cycle"))?;
-            let tr = self
-                .t
-                .get_mut(id)
-                .ok_or_else(|| bad("a new triangle is out of range"))?;
+            let next = made.iter().find(|m| m.0 == b).map(|m| m.2).ok_or_else(|| bad("the cavity border is not one cycle"))?;
+            let prev = made.iter().find(|m| m.1 == a).map(|m| m.2).ok_or_else(|| bad("the cavity border is not one cycle"))?;
+            let tr = self.t.get_mut(id).ok_or_else(|| bad("a new triangle is out of range"))?;
             tr.n[0] = next;
             tr.n[1] = prev;
         }
-        made.first()
-            .map(|m| m.2)
-            .ok_or_else(|| bad("a point made no triangle"))
+        made.first().map(|m| m.2).ok_or_else(|| bad("a point made no triangle"))
     }
 }
 
@@ -273,33 +230,14 @@ pub(crate) fn triangulate(pts: &[Point2]) -> Result<Vec<[usize; 3]>, GeoError> {
     let m = Point2::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y));
     let n = pts.len();
     let mut p = pts.to_vec();
-    p.extend([
-        Point2::new(m.x - 20.0 * d, m.y - d),
-        Point2::new(m.x + 20.0 * d, m.y - d),
-        Point2::new(m.x, m.y + 20.0 * d),
-    ]);
-    let first = Tri {
-        v: [n, n + 1, n + 2],
-        n: [NONE; 3],
-        alive: true,
-    };
-    let mut mesh = Mesh {
-        p,
-        t: vec![first],
-        free: Vec::new(),
-        seen: vec![0],
-        stamp: 0,
-    };
+    p.extend([Point2::new(m.x - 20.0 * d, m.y - d), Point2::new(m.x + 20.0 * d, m.y - d), Point2::new(m.x, m.y + 20.0 * d)]);
+    let first = Tri { v: [n, n + 1, n + 2], n: [NONE; 3], alive: true };
+    let mut mesh = Mesh { p, t: vec![first], free: Vec::new(), seen: vec![0], stamp: 0 };
     let mut last = 0;
     for i in 0..n {
         last = mesh.insert(i, last)?;
     }
-    Ok(mesh
-        .t
-        .iter()
-        .filter(|t| t.alive && t.v.iter().all(|&v| v < n))
-        .map(|t| t.v)
-        .collect())
+    Ok(mesh.t.iter().filter(|t| t.alive && t.v.iter().all(|&v| v < n)).map(|t| t.v).collect())
 }
 
 #[cfg(test)]
@@ -310,9 +248,7 @@ mod tests {
         tris.iter().all(|t| {
             let (a, b, c) = (pts[t[0]], pts[t[1]], pts[t[2]]);
             let scale = (b.x - a.x).hypot(b.y - a.y).powi(4).max(1e-30);
-            (0..pts.len())
-                .filter(|i| !t.contains(i))
-                .all(|i| in_circle(a, b, c, pts[i]) <= 1e-9 * scale)
+            (0..pts.len()).filter(|i| !t.contains(i)).all(|i| in_circle(a, b, c, pts[i]) <= 1e-9 * scale)
         })
     }
 
@@ -320,60 +256,31 @@ mod tests {
     fn a_square_grid_gives_two_triangles_per_cell_and_empty_circles() {
         // Every cell of a grid is four points on one circle: the hard case
         // for the in-circle test.
-        let pts: Vec<Point2> = (0..6)
-            .flat_map(|i| (0..5).map(move |j| Point2::new(f64::from(i), f64::from(j))))
-            .collect();
+        let pts: Vec<Point2> = (0..6).flat_map(|i| (0..5).map(move |j| Point2::new(f64::from(i), f64::from(j)))).collect();
         let tris = triangulate(&pts).unwrap();
         assert_eq!(tris.len(), 2 * 5 * 4);
-        assert!(
-            tris.iter()
-                .all(|t| orient(pts[t[0]], pts[t[1]], pts[t[2]]) > 0.0)
-        );
+        assert!(tris.iter().all(|t| orient(pts[t[0]], pts[t[1]], pts[t[2]]) > 0.0));
         assert!(empty_circles(&pts, &tris));
-        let area: f64 = tris
-            .iter()
-            .map(|t| 0.5 * orient(pts[t[0]], pts[t[1]], pts[t[2]]))
-            .sum();
-        assert!(
-            (area - 20.0).abs() < 1e-9,
-            "the hull of the grid is covered: {area}"
-        );
+        let area: f64 = tris.iter().map(|t| 0.5 * orient(pts[t[0]], pts[t[1]], pts[t[2]])).sum();
+        assert!((area - 20.0).abs() < 1e-9, "the hull of the grid is covered: {area}");
     }
 
     #[test]
     fn scattered_points_give_empty_circles() {
         let mut s = 7u64;
         let mut next = || {
-            s = s
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             (s >> 11) as f64 / (1u64 << 53) as f64
         };
-        let pts: Vec<Point2> = (0..300)
-            .map(|_| Point2::new(100.0 * next(), 50.0 * next()))
-            .collect();
+        let pts: Vec<Point2> = (0..300).map(|_| Point2::new(100.0 * next(), 50.0 * next())).collect();
         let tris = triangulate(&pts).unwrap();
-        assert!(
-            tris.iter()
-                .all(|t| orient(pts[t[0]], pts[t[1]], pts[t[2]]) > 0.0)
-        );
+        assert!(tris.iter().all(|t| orient(pts[t[0]], pts[t[1]], pts[t[2]]) > 0.0));
         assert!(empty_circles(&pts, &tris));
     }
 
     #[test]
     fn too_few_or_bad_points_are_no_triangles_or_refused() {
-        assert!(
-            triangulate(&[Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)])
-                .unwrap()
-                .is_empty()
-        );
-        assert!(
-            triangulate(&[
-                Point2::new(0.0, 0.0),
-                Point2::new(1.0, 0.0),
-                Point2::new(f64::NAN, 1.0)
-            ])
-            .is_err()
-        );
+        assert!(triangulate(&[Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)]).unwrap().is_empty());
+        assert!(triangulate(&[Point2::new(0.0, 0.0), Point2::new(1.0, 0.0), Point2::new(f64::NAN, 1.0)]).is_err());
     }
 }

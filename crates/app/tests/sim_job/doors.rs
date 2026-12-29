@@ -32,10 +32,7 @@ fn an_empty_directory_is_filled_and_a_used_one_is_left_alone() {
     std::fs::create_dir(&used).expect("dir");
     std::fs::write(used.join("keep.txt"), "mine").expect("file");
     let why = export_sim_job(&world, None, &used).expect_err("refused");
-    assert!(
-        why.contains("used") && why.contains("give a new or empty directory"),
-        "{why}"
-    );
+    assert!(why.contains("used") && why.contains("give a new or empty directory"), "{why}");
     assert_eq!(files(&used).keys().collect::<Vec<_>>(), ["keep.txt"]);
 
     let file = tmp.join("file");
@@ -53,16 +50,7 @@ fn an_empty_directory_is_filled_and_a_used_one_is_left_alone() {
 fn partless() -> World {
     let world = new_world();
     let mut h = History::default();
-    stock(
-        &world,
-        &mut h,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Point3::new(0.0, 0.0, 0.0),
-    );
+    stock(&world, &mut h, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Point3::new(0.0, 0.0, 0.0));
     add_tool(&world, &mut h, EM, catalog_tool(EM));
     let face = OpParams::Face {
         floor_stock: 0.0,
@@ -80,10 +68,7 @@ fn partless() -> World {
         climb: true,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", EM, SrcRef::Stock, face).expect("face"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face1", EM, SrcRef::Stock, face).expect("face"));
     generate(&world, &mut h, "Face1");
     world
 }
@@ -109,10 +94,7 @@ fn the_cli_verb_writes_the_files_of_the_function() {
         let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_camcraft-cli"));
         cmd.arg("sim-job").arg(project).args(rest);
         let o = cmd.output().expect("the CLI runs");
-        (
-            o.status.code(),
-            String::from_utf8_lossy(&o.stderr).into_owned(),
-        )
+        (o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned())
     };
     let out = tmp.join("cli");
     let out = out.to_str().expect("utf8");
@@ -125,10 +107,7 @@ fn the_cli_verb_writes_the_files_of_the_function() {
     assert!(err.contains("not empty"), "{err}");
     assert_eq!(cli(&cc, &[]).0, Some(2));
 
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
     let two = tmp.join("two.camproj");
     project::save(&world, &two).expect("save");
     let other = tmp.join("other");
@@ -162,8 +141,5 @@ fn the_mcp_tool_writes_the_files_of_the_function() {
     assert_eq!(files(&tmp.join("tool")), files(&tmp.join("direct")));
 
     let reply = call("export_sim_job", json!({ "directory": tmp.join("tool") }));
-    assert!(
-        reply.contains("\"isError\":true") && reply.contains("not empty"),
-        "{reply}"
-    );
+    assert!(reply.contains("\"isError\":true") && reply.contains("not empty"), "{reply}");
 }

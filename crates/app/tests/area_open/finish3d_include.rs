@@ -52,11 +52,7 @@ fn relief() -> Mesh {
 fn relief_world() -> World {
     let world = world_with(Some(ImportModel::from_mesh("part", relief())), 0.0, 10.0);
     let mut h = History::default();
-    let ball = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == BALL)
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let ball = catalog().into_iter().find(|(n, _)| *n == BALL).map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, BALL, ball).expect("tool"));
     for (name, x0, x1) in [("inside", 0.0, 8.0), ("past", 10.0, 24.0)] {
         let plate = cube(Point3::new(x0, 0.0, -31.0), Point3::new(x1, 8.0, -30.0));
@@ -67,17 +63,7 @@ fn relief_world() -> World {
 
 fn relief_finish(pattern: FinishPattern, area: AreaControls) -> Operation {
     let mut o = finish(SrcRef::Entity("part".into()));
-    let OpParams::Finish3D {
-        pattern: p,
-        direction_angle,
-        stepover,
-        top_z,
-        bottom_z,
-        ..
-    } = &mut o.params
-    else {
-        panic!("a finish")
-    };
+    let OpParams::Finish3D { pattern: p, direction_angle, stepover, top_z, bottom_z, .. } = &mut o.params else { panic!("a finish") };
     (*p, *direction_angle, *stepover) = (pattern, 0.0, Some(0.8));
     (*top_z, *bottom_z) = (Height::fixed(10.0), Height::fixed(0.0));
     o.area = area;
@@ -85,17 +71,11 @@ fn relief_finish(pattern: FinishPattern, area: AreaControls) -> Operation {
 }
 
 fn plate(world: &World, mode: BoundaryMode, name: &str) -> ExtraBoundary {
-    ExtraBoundary {
-        mode,
-        shape: BoundaryShape::Picks(pick(name, top_face(world, name, -30.0))),
-    }
+    ExtraBoundary { mode, shape: BoundaryShape::Picks(pick(name, top_face(world, name, -30.0))) }
 }
 
 fn with(extra: Vec<ExtraBoundary>) -> AreaControls {
-    AreaControls {
-        extra,
-        ..Default::default()
-    }
+    AreaControls { extra, ..Default::default() }
 }
 
 /// How far a cut move brings the ball into the part's own corner columns:
@@ -124,46 +104,24 @@ fn deepest_into_the_sides(t: &Toolpath) -> f64 {
 fn an_include_that_limits_nothing_leaves_the_finish_path_as_it_is() {
     let world = relief_world();
     let inc = |name: &str| plate(&world, BoundaryMode::Include, name);
-    let stock = ExtraBoundary {
-        mode: BoundaryMode::Include,
-        shape: BoundaryShape::Stock,
-    };
-    let own = ExtraBoundary {
-        mode: BoundaryMode::Include,
-        shape: BoundaryShape::Silhouette,
-    };
+    let stock = ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Stock };
+    let own = ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Silhouette };
     for pattern in [FinishPattern::Parallel, FinishPattern::Waterline] {
-        let (whole, warns) =
-            run(&world, &relief_finish(pattern, AreaControls::default())).expect("no area");
+        let (whole, warns) = run(&world, &relief_finish(pattern, AreaControls::default())).expect("no area");
         assert_eq!(said(&whole), 0, "{pattern:?}: no include, no note");
-        assert!(
-            whole.moves.iter().any(|m| m.arc.is_some()),
-            "{pattern:?}: the rings round the corners in arcs"
-        );
+        assert!(whole.moves.iter().any(|m| m.arc.is_some()), "{pattern:?}: the rings round the corners in arcs");
         for (what, area) in [
             ("inside the model", with(vec![inc("inside")])),
             ("past the model's edge", with(vec![inc("past")])),
             ("the stock", with(vec![stock.clone()])),
             ("the model's own outline", with(vec![own.clone()])),
             ("two includes", with(vec![inc("inside"), inc("past")])),
-            (
-                "the finish's own containment",
-                AreaControls {
-                    containment: Some(Containment::Outside),
-                    ..with(vec![inc("inside")])
-                },
-            ),
+            ("the finish's own containment", AreaControls { containment: Some(Containment::Outside), ..with(vec![inc("inside")]) }),
         ] {
-            let (mut path, w) = run(&world, &relief_finish(pattern, area))
-                .unwrap_or_else(|e| panic!("{pattern:?}, {what}: {e}"));
+            let (mut path, w) = run(&world, &relief_finish(pattern, area)).unwrap_or_else(|e| panic!("{pattern:?}, {what}: {e}"));
             assert_eq!(said(&path), 1, "{pattern:?}, {what}: {:?}", path.notes);
             path.notes.retain(|n| n != FINISH_INCLUDE_NOTE);
-            assert!(
-                path == whole,
-                "{pattern:?}, {what}: the path moved ({} moves, {} without the include)",
-                path.moves.len(),
-                whole.moves.len()
-            );
+            assert!(path == whole, "{pattern:?}, {what}: the path moved ({} moves, {} without the include)", path.moves.len(), whole.moves.len());
             assert_eq!(w, warns, "{pattern:?}, {what}: the verdict moved");
         }
     }
@@ -172,72 +130,34 @@ fn an_include_that_limits_nothing_leaves_the_finish_path_as_it_is() {
 #[test]
 fn an_include_does_not_cut_the_corners_of_the_part() {
     let world = relief_world();
-    let plain = run(
-        &world,
-        &relief_finish(FinishPattern::Parallel, AreaControls::default()),
-    )
-    .expect("no area")
-    .0;
+    let plain = run(&world, &relief_finish(FinishPattern::Parallel, AreaControls::default())).expect("no area").0;
     let area = with(vec![plate(&world, BoundaryMode::Include, "inside")]);
-    let path = run(&world, &relief_finish(FinishPattern::Parallel, area))
-        .expect("include")
-        .0;
+    let path = run(&world, &relief_finish(FinishPattern::Parallel, area)).expect("include").0;
     // The rings themselves ride within 0.005 mm; the finish tolerance is 0.05.
-    let (base, got) = (
-        deepest_into_the_sides(&plain),
-        deepest_into_the_sides(&path),
-    );
-    assert!(
-        base < 0.01,
-        "without an area the ball rides the sides: {base:.4} mm into them"
-    );
-    assert!(
-        got < 0.01,
-        "with the include the ball goes {got:.4} mm into the sides"
-    );
+    let (base, got) = (deepest_into_the_sides(&plain), deepest_into_the_sides(&path));
+    assert!(base < 0.01, "without an area the ball rides the sides: {base:.4} mm into them");
+    assert!(got < 0.01, "with the include the ball goes {got:.4} mm into the sides");
 }
 
 #[test]
 fn an_include_beside_a_control_that_limits_still_clips() {
     let world = relief_world();
     let inc = plate(&world, BoundaryMode::Include, "past");
-    let whole = run(
-        &world,
-        &relief_finish(FinishPattern::Parallel, AreaControls::default()),
-    )
-    .expect("no area")
-    .0;
+    let whole = run(&world, &relief_finish(FinishPattern::Parallel, AreaControls::default())).expect("no area").0;
     // An exclude over the quarter: the ball stays a radius out of it.
-    let cut = with(vec![
-        inc.clone(),
-        plate(&world, BoundaryMode::Exclude, "inside"),
-    ]);
-    let t = run(&world, &relief_finish(FinishPattern::Parallel, cut))
-        .expect("include and exclude")
-        .0;
+    let cut = with(vec![inc.clone(), plate(&world, BoundaryMode::Exclude, "inside")]);
+    let t = run(&world, &relief_finish(FinishPattern::Parallel, cut)).expect("include and exclude").0;
     assert_ne!(t.moves, whole.moves);
     assert_eq!(said(&t), 0, "the exclude limits the path: {:?}", t.notes);
     let off = |v: f64| (-v).max(v - 8.0).max(0.0);
     let near = -max_by(&feeds(&t), |p| -off(p.x).hypot(off(p.y)));
-    assert!(
-        near > BALL_R - 0.01,
-        "a feed point stands {near:.3} mm from the excluded quarter"
-    );
+    assert!(near > BALL_R - 0.01, "a feed point stands {near:.3} mm from the excluded quarter");
     // Containment inside: the ball stays inside the model's outline on the
     // side that the include does not widen.
-    let held = AreaControls {
-        containment: Some(Containment::Inside),
-        ..with(vec![inc])
-    };
-    let t = run(&world, &relief_finish(FinishPattern::Parallel, held))
-        .expect("include and containment")
-        .0;
+    let held = AreaControls { containment: Some(Containment::Inside), ..with(vec![inc]) };
+    let t = run(&world, &relief_finish(FinishPattern::Parallel, held)).expect("include and containment").0;
     let low = max_by(&feeds(&t), |p| -p.x);
-    assert!(
-        low <= -BALL_R + 0.01,
-        "the ball centre stands at x {:.3}, inside the outline by less than its radius",
-        -low
-    );
+    assert!(low <= -BALL_R + 0.01, "the ball centre stands at x {:.3}, inside the outline by less than its radius", -low);
 }
 
 /// Beside a "Do not touch" item the include does move the path: it widens the
@@ -248,36 +168,14 @@ fn the_note_beside_a_protected_item_does_not_promise_the_same_path() {
     let world = relief_world();
     let post = cube(Point3::new(-7.0, 4.0, 0.0), Point3::new(-3.0, 8.0, 12.0));
     History::default().execute(&world, ImportModel::from_mesh("post", post));
-    let held = camcraft_app::operation::DoNotTouch {
-        clearance: 0.5,
-        picks: pick("post", top_face(&world, "post", 12.0)),
-    };
+    let held = camcraft_app::operation::DoNotTouch { clearance: 0.5, picks: pick("post", top_face(&world, "post", 12.0)) };
     let run = |extra| {
-        let area = AreaControls {
-            do_not_touch: held.clone(),
-            ..with(extra)
-        };
-        run(&world, &relief_finish(FinishPattern::Parallel, area))
-            .expect("beside the post")
-            .0
+        let area = AreaControls { do_not_touch: held.clone(), ..with(extra) };
+        run(&world, &relief_finish(FinishPattern::Parallel, area)).expect("beside the post").0
     };
-    let stock = ExtraBoundary {
-        mode: BoundaryMode::Include,
-        shape: BoundaryShape::Stock,
-    };
+    let stock = ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Stock };
     let (alone, widened) = (run(vec![]), run(vec![stock]));
-    assert_eq!(
-        (said(&alone), said(&widened)),
-        (0, 1),
-        "{:?}",
-        widened.notes
-    );
-    assert_ne!(
-        alone.moves, widened.moves,
-        "the include moves the path here, so the note must not deny it"
-    );
-    assert!(
-        !FINISH_INCLUDE_NOTE.contains("same path"),
-        "{FINISH_INCLUDE_NOTE}"
-    );
+    assert_eq!((said(&alone), said(&widened)), (0, 1), "{:?}", widened.notes);
+    assert_ne!(alone.moves, widened.moves, "the include moves the path here, so the note must not deny it");
+    assert!(!FINISH_INCLUDE_NOTE.contains("same path"), "{FINISH_INCLUDE_NOTE}");
 }

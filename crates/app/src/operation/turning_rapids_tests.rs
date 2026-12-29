@@ -27,15 +27,7 @@ fn cylinder(r: f64, z0: f64, z1: f64) -> Vec<Triangle> {
 }
 
 fn mv(kind: MoveKind, from: Point3, to: Point3) -> crate::cl::Move {
-    crate::cl::Move {
-        rotary: None,
-        kind,
-        from,
-        to,
-        feed: (kind != MoveKind::Rapid).then_some(100.0),
-        arc: None,
-        axis: None,
-    }
+    crate::cl::Move { rotary: None, kind, from, to, feed: (kind != MoveKind::Rapid).then_some(100.0), arc: None, axis: None }
 }
 
 /// The axial rapids of `moves` the meridian law convicts, a 12 mm
@@ -56,31 +48,9 @@ fn convicted_in(moves: Vec<crate::cl::Move>, bar_top: f64) -> Vec<Warning> {
         plunge_feed: 80.0,
         picks: Default::default(),
     };
-    let path = Toolpath {
-        moves,
-        cycles: Vec::new(),
-        notes: Vec::new(),
-        comps: Vec::new(),
-        threads: Vec::new(),
-        probes: Vec::new(),
-        breaks: Vec::new(),
-        plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
-    };
+    let path = Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
     let (part, stock) = (cylinder(6.0, -16.0, 16.0), cylinder(10.0, -16.0, bar_top));
-    let cx = Meridian {
-        part: &part,
-        stock: Some(&stock),
-        nose: 0.8,
-        margin: 0.01,
-        z_tol: 1e-6,
-        drills: &[],
-        band: 0.0,
-        body: None,
-        ahead: &[],
-        outward: None,
-    };
+    let cx = Meridian { part: &part, stock: Some(&stock), nose: 0.8, margin: 0.01, z_tol: 1e-6, drills: &[], band: 0.0, body: None, ahead: &[], outward: None };
     let mut warns = Vec::new();
     judge_axial_rapids(&params, &path, &cx, &mut PriorCell::new(None), &mut warns);
     warns
@@ -90,23 +60,9 @@ fn convicted_in(moves: Vec<crate::cl::Move>, bar_top: f64) -> Vec<Warning> {
 fn an_axial_rapid_is_judged_in_the_meridian_against_the_revolved_bar() {
     let p = Point3::new;
     // Into the bar at r 8, before any cut: convicted by index.
-    assert_eq!(
-        convicted(vec![mv(
-            MoveKind::Rapid,
-            p(8.0, 0.0, 25.0),
-            p(8.0, 0.0, 5.0)
-        )]),
-        vec![Warning::RapidInStock { at: 0 }]
-    );
+    assert_eq!(convicted(vec![mv(MoveKind::Rapid, p(8.0, 0.0, 25.0), p(8.0, 0.0, 5.0))]), vec![Warning::RapidInStock { at: 0 }]);
     // Beside the bar (r 10.9, the nose clear of r 10): clean.
-    assert!(
-        convicted(vec![mv(
-            MoveKind::Rapid,
-            p(10.9, 0.0, 25.0),
-            p(10.9, 0.0, 5.0)
-        )])
-        .is_empty()
-    );
+    assert!(convicted(vec![mv(MoveKind::Rapid, p(10.9, 0.0, 25.0), p(10.9, 0.0, 5.0))]).is_empty());
     // A pass turned r 8 down to Z 0 from beside the bar's end; the
     // retract back up along that turned diameter is in its own air.
     let turned = vec![
@@ -149,36 +105,17 @@ fn a_single_groove_at_the_bars_end_is_judged_across_its_band() {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
+        skipped: 0, lost: Vec::new(),
     };
     let (part, stock) = (cylinder(11.0, -60.0, 10.0), cylinder(12.5, -60.0, 12.0));
     let judge = |band: f64| {
-        let cx = Meridian {
-            part: &part,
-            stock: Some(&stock),
-            nose: 0.0,
-            margin: 0.01,
-            z_tol: 1e-6,
-            drills: &[],
-            band,
-            body: None,
-            ahead: &[],
-            outward: None,
-        };
+        let cx = Meridian { part: &part, stock: Some(&stock), nose: 0.0, margin: 0.01, z_tol: 1e-6, drills: &[], band, body: None, ahead: &[], outward: None };
         let mut warns = Vec::new();
         judge_axial_rapids(&params, &path, &cx, &mut PriorCell::new(None), &mut warns);
         warns
     };
-    assert_eq!(
-        judge(2.5),
-        vec![Warning::RapidInStock { at: 0 }],
-        "the blade's band meets the bar's end"
-    );
-    assert!(
-        judge(0.0).is_empty(),
-        "the band's centre alone stands over the end face - why the band is read"
-    );
+    assert_eq!(judge(2.5), vec![Warning::RapidInStock { at: 0 }], "the blade's band meets the bar's end");
+    assert!(judge(0.0).is_empty(), "the band's centre alone stands over the end face - why the band is read");
 }
 
 /// A tube r_in..r_out from z0 to z1, 32 ways: a finished bore.
@@ -189,18 +126,8 @@ fn tube(ri: f64, ro: f64, z0: f64, z1: f64) -> Vec<Triangle> {
     };
     let mut f = Vec::new();
     for j in 0..32 {
-        for (ra, za, rb, zb) in [
-            (ro, z0, ro, z1),
-            (ro, z1, ri, z1),
-            (ri, z1, ri, z0),
-            (ri, z0, ro, z0),
-        ] {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+        for (ra, za, rb, zb) in [(ro, z0, ro, z1), (ro, z1, ri, z1), (ri, z1, ri, z0), (ri, z0, ro, z0)] {
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
         }
@@ -242,8 +169,7 @@ fn a_ten_mm_bar_with_its_nose_on_the_axis_in_an_eleven_mm_pilot_is_convicted() {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
-            lost: Vec::new(),
+            skipped: 0, lost: Vec::new(),
         };
         let cx = Meridian {
             part: &part,
@@ -253,12 +179,7 @@ fn a_ten_mm_bar_with_its_nose_on_the_axis_in_an_eleven_mm_pilot_is_convicted() {
             z_tol: 1e-6,
             drills: &drills,
             band: 0.0,
-            body: Some(BarBody {
-                head_d: 10.0,
-                shank_d: 10.0,
-                flute_len: 20.0,
-                shank_len: 40.0,
-            }),
+            body: Some(BarBody { head_d: 10.0, shank_d: 10.0, flute_len: 20.0, shank_len: 40.0 }),
             ahead: &[],
             outward: None,
         };
@@ -266,15 +187,8 @@ fn a_ten_mm_bar_with_its_nose_on_the_axis_in_an_eleven_mm_pilot_is_convicted() {
         judge_axial_rapids(&params, &path, &cx, &mut PriorCell::new(None), &mut warns);
         warns
     };
-    assert_eq!(
-        judge(0.0),
-        vec![Warning::RapidInStock { at: 0 }],
-        "the body on the far side of the axis went unnamed"
-    );
-    assert!(
-        judge(4.8).is_empty(),
-        "a centred bar (nose r 5 - 0.4/2) in the Ø11 pilot is clear"
-    );
+    assert_eq!(judge(0.0), vec![Warning::RapidInStock { at: 0 }], "the body on the far side of the axis went unnamed");
+    assert!(judge(4.8).is_empty(), "a centred bar (nose r 5 - 0.4/2) in the Ø11 pilot is clear");
 }
 
 /// The B4 bar's one axial rapid at nose radius `r`, judged in a part
@@ -307,8 +221,7 @@ fn stepped_bar(r: f64, wall: f64, pilot: f64) -> Vec<Warning> {
         probes: Vec::new(),
         breaks: Vec::new(),
         plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
+        skipped: 0, lost: Vec::new(),
     };
     let cx = Meridian {
         part: &part,
@@ -318,14 +231,9 @@ fn stepped_bar(r: f64, wall: f64, pilot: f64) -> Vec<Warning> {
         z_tol: 1e-6,
         drills: &drills,
         band: 0.0,
-        body: Some(BarBody {
-            head_d: 8.0,
-            shank_d: 12.0,
-            flute_len: 20.0,
-            shank_len: 40.0,
-        }),
-        ahead: &[],
-        outward: None,
+        body: Some(BarBody { head_d: 8.0, shank_d: 12.0, flute_len: 20.0, shank_len: 40.0 }),
+            ahead: &[],
+            outward: None,
     };
     let mut warns = Vec::new();
     judge_axial_rapids(&params, &path, &cx, &mut PriorCell::new(None), &mut warns);
@@ -342,26 +250,12 @@ fn a_bar_whose_shank_outgrows_its_head_is_judged_by_its_shank() {
     // through the r 6.5 pilot - convicted, it cannot fit. The old line
     // (max(d)/2 - nose/2 = 5.8) is convicted too.
     let centred = crate::turning::centred_nose(8.0, 12.0, 0.4);
-    assert!(
-        (centred - 5.0).abs() < 1e-12,
-        "the kernel centres the whole bar: {centred}"
-    );
+    assert!((centred - 5.0).abs() < 1e-12, "the kernel centres the whole bar: {centred}");
     let at0 = vec![Warning::RapidInStock { at: 0 }];
-    assert_eq!(
-        stepped_bar(centred, 7.0, 6.5),
-        at0,
-        "a 14 mm bar section does not pass a 13 mm pilot"
-    );
-    assert_eq!(
-        stepped_bar(5.8, 7.0, 6.5),
-        at0,
-        "the old max-diameter line drives the shank into the pilot wall"
-    );
+    assert_eq!(stepped_bar(centred, 7.0, 6.5), at0, "a 14 mm bar section does not pass a 13 mm pilot");
+    assert_eq!(stepped_bar(5.8, 7.0, 6.5), at0, "the old max-diameter line drives the shank into the pilot wall");
     // Centred in a pilot that fits the bar (Ø14.8 under a Ø15 bore) it is clear.
-    assert!(
-        stepped_bar(centred, 7.5, 7.4).is_empty(),
-        "the centred bar in a pilot it fits"
-    );
+    assert!(stepped_bar(centred, 7.5, 7.4).is_empty(), "the centred bar in a pilot it fits");
 }
 
 #[test]
@@ -385,11 +279,7 @@ fn a_banded_rapid_just_under_an_earlier_face_cut_is_convicted() {
     };
     let p = Point3::new;
     let (part, stock) = (cylinder(6.0, -60.0, 10.0), cylinder(10.0, -60.0, 16.0));
-    let ahead = [crate::rest::TurnedAhead {
-        nose: 0.8,
-        band: 0.0,
-        moves: vec![mv(MoveKind::Feed, p(11.0, 0.0, 15.8), p(0.0, 0.0, 15.8))],
-    }];
+    let ahead = [crate::rest::TurnedAhead { nose: 0.8, band: 0.0, moves: vec![mv(MoveKind::Feed, p(11.0, 0.0, 15.8), p(0.0, 0.0, 15.8))] }];
     let judge = |c: f64| {
         let path = Toolpath {
             moves: vec![mv(MoveKind::Rapid, p(8.0, 0.0, 25.0), p(8.0, 0.0, c))],
@@ -400,8 +290,7 @@ fn a_banded_rapid_just_under_an_earlier_face_cut_is_convicted() {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
-            lost: Vec::new(),
+            skipped: 0, lost: Vec::new(),
         };
         let cx = Meridian {
             part: &part,
@@ -419,31 +308,16 @@ fn a_banded_rapid_just_under_an_earlier_face_cut_is_convicted() {
         judge_axial_rapids(&params, &path, &cx, &mut PriorCell::new(None), &mut warns);
         warns
     };
-    assert_eq!(
-        judge(16.0),
-        vec![Warning::RapidInStock { at: 0 }],
-        "the band under the faced end went unnamed"
-    );
-    assert!(
-        judge(16.6).is_empty(),
-        "the band clear of the faced end is air"
-    );
+    assert_eq!(judge(16.0), vec![Warning::RapidInStock { at: 0 }], "the band under the faced end went unnamed");
+    assert!(judge(16.6).is_empty(), "the band clear of the faced end is air");
 }
 
 #[test]
 fn a_pilot_removes_its_cylinder_and_its_point_cone_only() {
-    let p = Pilot {
-        lo: -10.0,
-        hi: 20.0,
-        r: 2.0,
-        cot: Some(0.6),
-    };
+    let p = Pilot { lo: -10.0, hi: 20.0, r: 2.0, cot: Some(0.6) };
     assert!(p.removed(0.0, 1.9));
     assert!(!p.removed(0.0, 2.1));
-    assert!(
-        !p.removed(-9.0, 1.9),
-        "the point's cone is not a flat floor"
-    );
+    assert!(!p.removed(-9.0, 1.9), "the point's cone is not a flat floor");
     assert!(!p.removed(-10.5, 0.0));
 }
 
@@ -451,17 +325,12 @@ fn a_pilot_removes_its_cylinder_and_its_point_cone_only() {
 #[test]
 fn a_radial_exit_inside_a_longer_bar_is_refused_unless_it_is_a_feed() {
     let p = Point3::new;
-    let path = |exit| {
-        vec![
-            mv(MoveKind::Feed, p(11.8, 0.0, -16.0), p(8.0, 0.0, -16.0)),
-            mv(MoveKind::Feed, p(8.0, 0.0, -16.0), p(8.0, 0.0, 16.0)),
-            mv(exit, p(8.0, 0.0, 16.0), p(11.8, 0.0, 16.0)),
-        ]
-    };
-    assert_eq!(
-        convicted_in(path(MoveKind::Rapid), 24.0),
-        vec![Warning::RapidInStock { at: 2 }]
-    );
+    let path = |exit| vec![
+        mv(MoveKind::Feed, p(11.8, 0.0, -16.0), p(8.0, 0.0, -16.0)),
+        mv(MoveKind::Feed, p(8.0, 0.0, -16.0), p(8.0, 0.0, 16.0)),
+        mv(exit, p(8.0, 0.0, 16.0), p(11.8, 0.0, 16.0)),
+    ];
+    assert_eq!(convicted_in(path(MoveKind::Rapid), 24.0), vec![Warning::RapidInStock { at: 2 }]);
     assert!(convicted_in(path(MoveKind::Feed), 24.0).is_empty());
 }
 #[test]
@@ -487,31 +356,9 @@ fn the_margin_generation_hands_the_law_shrinks_with_a_coarse_models_excess() {
     };
     let (part, stock) = (cylinder(6.0, -16.0, 16.0), cylinder(10.0, -16.0, 16.0));
     let hit = |r: f64, excess: f64| {
-        let path = Toolpath {
-            moves: vec![mv(MoveKind::Rapid, p(r, 0.0, 25.0), p(r, 0.0, 5.0))],
-            cycles: Vec::new(),
-            notes: Vec::new(),
-            comps: Vec::new(),
-            threads: Vec::new(),
-            probes: Vec::new(),
-            breaks: Vec::new(),
-            plasma: None,
-            skipped: 0,
-            lost: Vec::new(),
-        };
+        let path = Toolpath { moves: vec![mv(MoveKind::Rapid, p(r, 0.0, 25.0), p(r, 0.0, 5.0))], cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() };
         let margin = tightened(GOUGE_TOL, excess);
-        let cx = Meridian {
-            part: &part,
-            stock: Some(&stock),
-            nose: 0.8,
-            margin,
-            z_tol: 1e-6,
-            drills: &[],
-            band: 0.0,
-            body: None,
-            ahead: &[],
-            outward: None,
-        };
+        let cx = Meridian { part: &part, stock: Some(&stock), nose: 0.8, margin, z_tol: 1e-6, drills: &[], band: 0.0, body: None, ahead: &[], outward: None };
         let mut warns = Vec::new();
         judge_axial_rapids(&params, &path, &cx, &mut PriorCell::new(None), &mut warns);
         warns == vec![Warning::RapidInStock { at: 0 }]
@@ -528,16 +375,9 @@ fn the_margin_generation_hands_the_law_shrinks_with_a_coarse_models_excess() {
     };
     assert_eq!(tightened(GOUGE_TOL, 0.0), GOUGE_TOL);
     assert!((tightened(GOUGE_TOL, 0.007) - 0.003).abs() < 1e-12);
-    assert_eq!(
-        tightened(GOUGE_TOL, 0.02),
-        GOUGE_TOL,
-        "past the bound: untightened, the gate refuses"
-    );
+    assert_eq!(tightened(GOUGE_TOL, 0.02), GOUGE_TOL, "past the bound: untightened, the gate refuses");
     let (full, coarse) = (clear_from(0.0), clear_from(0.007));
-    assert!(
-        (coarse - full - 2.0 * 0.007).abs() < 1e-6,
-        "stricter by twice the excess: {full} -> {coarse}"
-    );
+    assert!((coarse - full - 2.0 * 0.007).abs() < 1e-6, "stricter by twice the excess: {full} -> {coarse}");
     // Between the two: silent today, a rapid in stock on the coarse model.
     let between = 0.5 * (full + coarse);
     assert!(!hit(between, 0.0) && hit(between, 0.007));
@@ -550,20 +390,12 @@ fn a_picked_bore_withdrawal_gets_no_cutting_credit_in_the_rapid_proof() {
     use crate::path_picks::{PathPick, PathPicks};
     let f = Frame::about(&cylinder(10.0, -50.0, 50.0)).unwrap();
     let mut picks = PathPicks::default();
-    let point = |r, z| PathPick {
-        xy: crate::geo2d::Point2::new(r, 0.0),
-        z: Some(z),
-    };
+    let point = |r, z| PathPick { xy: crate::geo2d::Point2::new(r, 0.0), z: Some(z) };
     picks.start.push(point(5.0, -10.0));
     picks.exit.push(point(5.1, 40.0));
     let params = OpParams::BoringTurning {
-        tolerance: 0.05,
-        clearance_z: Height::fixed(60.0),
-        top_z: Height::fixed(40.0),
-        bottom_z: Height::fixed(-10.0),
-        feed: 120.0,
-        plunge_feed: 40.0,
-        picks,
+        tolerance: 0.05, clearance_z: Height::fixed(60.0), top_z: Height::fixed(40.0),
+        bottom_z: Height::fixed(-10.0), feed: 120.0, plunge_feed: 40.0, picks,
     };
     let p = |r, z| f.point(r, f.station_of(z));
     let mut b = crate::cl::PathBuilder::new(p(4.8, -10.0));
@@ -575,19 +407,6 @@ fn a_picked_bore_withdrawal_gets_no_cutting_credit_in_the_rapid_proof() {
     let path = b.finish();
     let proof = crate::operation::turning_pick_verdict::boring_rapids(&params, &path, &f);
     let kinds: Vec<_> = proof.moves.iter().map(|m| m.kind).collect();
-    assert_eq!(
-        kinds,
-        [
-            MoveKind::Rapid,
-            MoveKind::Feed,
-            MoveKind::Feed,
-            MoveKind::Rapid,
-            MoveKind::Rapid
-        ]
-    );
-    assert_eq!(
-        path.moves[3].kind,
-        MoveKind::Feed,
-        "the actual move leaves the wall at feed"
-    );
+    assert_eq!(kinds, [MoveKind::Rapid, MoveKind::Feed, MoveKind::Feed, MoveKind::Rapid, MoveKind::Rapid]);
+    assert_eq!(path.moves[3].kind, MoveKind::Feed, "the actual move leaves the wall at feed");
 }

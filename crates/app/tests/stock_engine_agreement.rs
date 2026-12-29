@@ -15,11 +15,11 @@
 mod common;
 
 use common::engine_consumers::{compare_engagement, compare_masks, compare_sheets, mask_planes};
-use common::engine_fixtures::{Program, programs};
+use common::engine_fixtures::{programs, Program};
 
 use camcraft_app::geometry::Triangle;
 use camcraft_app::stock_sim::{
-    Backend, DEV_TOL, Deviation, FIELD_BAND, FIELD_VERDICT_EPS, SimOp, Stock, color_classes,
+    color_classes, Backend, Deviation, SimOp, Stock, DEV_TOL, FIELD_BAND, FIELD_VERDICT_EPS,
 };
 
 /// The lattice the heavy lanes judge on (the cost suite's too).
@@ -39,14 +39,7 @@ fn class(v: f64, tol: f64) -> &'static str {
 }
 
 /// Every way two verdicts can differ, said with its location.
-fn compare(
-    pg: &Program,
-    label: &str,
-    x0: f64,
-    y0: f64,
-    c: &Deviation,
-    f: &Deviation,
-) -> (Vec<String>, f64) {
+fn compare(pg: &Program, label: &str, x0: f64, y0: f64, c: &Deviation, f: &Deviation) -> (Vec<String>, f64) {
     let at = format!("{} / {label}", pg.file);
     let mut out = Vec::new();
     if (c.cells_x, c.cells_y) != (f.cells_x, f.cells_y) || c.cell != f.cell {
@@ -59,10 +52,7 @@ fn compare(
     let mut worst = 0.0f64;
     for (k, (a, b)) in c.dev.iter().zip(&f.dev).enumerate() {
         let (ix, iy) = (k % c.cells_x, k / c.cells_x);
-        let (x, y) = (
-            x0 + (ix as f64 + 0.5) * c.cell,
-            y0 + (iy as f64 + 0.5) * c.cell,
-        );
+        let (x, y) = (x0 + (ix as f64 + 0.5) * c.cell, y0 + (iy as f64 + 0.5) * c.cell);
         let d = (a - b).abs();
         if a.is_finite() && b.is_finite() {
             worst = worst.max(d);
@@ -84,23 +74,13 @@ fn compare(
     ] {
         // NaN on either side is a disagreement too, never a pass.
         if (a - b).abs().is_nan() || (a - b).abs() > e {
-            out.push(format!(
-                "{at}: {name} column {a:.6} vs field {b:.6}, |delta| {:.3e} > {e:.3e}",
-                (a - b).abs()
-            ));
+            out.push(format!("{at}: {name} column {a:.6} vs field {b:.6}, |delta| {:.3e} > {e:.3e}", (a - b).abs()));
         }
     }
-    if (c.rest_cells, c.gouge_cells) != (f.rest_cells, f.gouge_cells)
-        || c.is_clean() != f.is_clean()
-    {
+    if (c.rest_cells, c.gouge_cells) != (f.rest_cells, f.gouge_cells) || c.is_clean() != f.is_clean() {
         out.push(format!(
             "{at}: counts rest {} / gouge {} / clean {} vs field rest {} / gouge {} / clean {}",
-            c.rest_cells,
-            c.gouge_cells,
-            c.is_clean(),
-            f.rest_cells,
-            f.gouge_cells,
-            f.is_clean()
+            c.rest_cells, c.gouge_cells, c.is_clean(), f.rest_cells, f.gouge_cells, f.is_clean()
         ));
     }
     (out, worst)
@@ -110,17 +90,9 @@ fn compare(
 /// law: a program that runs on one arm must run on the other).
 fn run(pg: &Program, b: Backend) -> Result<Stock, String> {
     let (x0, y0, x1, y1) = pg.stock_box(CELL);
-    let mut s =
-        Stock::block(b, x0, y0, x1, y1, pg.top, CELL).map_err(|e| format!("{b:?} block: {e}"))?;
-    let ops = [SimOp {
-        moves: &pg.moves,
-        radius: pg.radius,
-        ball: pg.ball,
-        cone: None,
-        corner: pg.corner,
-    }];
-    s.simulate(&ops)
-        .map_err(|e| format!("{b:?} simulate: {e}"))?;
+    let mut s = Stock::block(b, x0, y0, x1, y1, pg.top, CELL).map_err(|e| format!("{b:?} block: {e}"))?;
+    let ops = [SimOp { moves: &pg.moves, radius: pg.radius, ball: pg.ball, cone: None, corner: pg.corner }];
+    s.simulate(&ops).map_err(|e| format!("{b:?} simulate: {e}"))?;
     Ok(s)
 }
 
@@ -132,22 +104,14 @@ fn both_engines_judge_every_golden_program_alike() {
     println!("program / target | judged columns | rest | gouge | clean | max |delta| | findings");
     for pg in &progs {
         let (x0, y0, _, _) = pg.stock_box(CELL);
-        let (col, fld) = match (
-            run(pg, Backend::Column),
-            run(pg, Backend::Field { band: FIELD_BAND }),
-        ) {
+        let (col, fld) = match (run(pg, Backend::Column), run(pg, Backend::Field { band: FIELD_BAND })) {
             (Ok(c), Ok(f)) => (c, f),
             (c, f) => {
                 let say = |r: &Result<Stock, String>| match r {
                     Ok(_) => "ran".to_string(),
                     Err(e) => e.clone(),
                 };
-                let msg = format!(
-                    "{}: the engines did not both run - column: {}; field: {}",
-                    pg.file,
-                    say(&c),
-                    say(&f)
-                );
+                let msg = format!("{}: the engines did not both run - column: {}; field: {}", pg.file, say(&c), say(&f));
                 println!("{msg}");
                 findings.push(msg);
                 continue;
@@ -171,42 +135,26 @@ fn both_engines_judge_every_golden_program_alike() {
             // The viewer's sheet (the Deviate surface), classed by each
             // arm's own verdict - the ProgramSim the UI holds.
             let at = format!("{} / {label}", pg.file);
-            let sheets = compare_sheets(
-                &at,
-                &col.surface(&color_classes(&c)),
-                &fld.surface(&color_classes(&f)),
-            );
+            let sheets = compare_sheets(&at, &col.surface(&color_classes(&c)), &fld.surface(&color_classes(&f)));
             println!("{at} | sheet findings {}", sheets.len());
             findings.extend(sheets);
         }
         // The rest/program masks: `above(z)` at the program's own
         // floors (the rest ladder asks exactly there), the probe
         // floor and midway.
-        let (cc, cf) = (
-            col.columns().expect("column reader"),
-            fld.columns().expect("field reader"),
-        );
+        let (cc, cf) = (col.columns().expect("column reader"), fld.columns().expect("field reader"));
         let planes = mask_planes(&pg.moves, pg.top, pg.floor(), 8);
         let mut masks = Vec::new();
         for z in &planes {
             masks.extend(compare_masks(pg.file, &cc, &cf, *z));
         }
-        println!(
-            "{} | masks at {} planes | findings {}",
-            pg.file,
-            planes.len(),
-            masks.len()
-        );
+        println!("{} | masks at {} planes | findings {}", pg.file, planes.len(), masks.len());
         findings.extend(masks);
     }
     for f in &findings {
         println!("FINDING {f}");
     }
-    assert!(
-        findings.is_empty(),
-        "{} located disagreement(s) between the engines - see FINDING lines",
-        findings.len()
-    );
+    assert!(findings.is_empty(), "{} located disagreement(s) between the engines - see FINDING lines", findings.len());
 }
 
 #[test]
@@ -216,34 +164,17 @@ fn the_feed_sampler_reads_every_golden_program_alike() {
     let mut findings: Vec<String> = Vec::new();
     // A located finding re-runs alone: CAMCRAFT_ENGINE_ONLY=<golden file>.
     let only = std::env::var("CAMCRAFT_ENGINE_ONLY").ok();
-    for pg in progs
-        .iter()
-        .filter(|pg| only.as_deref().is_none_or(|o| o == pg.file))
-    {
-        let (mut col, mut fld) = match (
-            fresh(pg, Backend::Column),
-            fresh(pg, Backend::Field { band: FIELD_BAND }),
-        ) {
+    for pg in progs.iter().filter(|pg| only.as_deref().is_none_or(|o| o == pg.file)) {
+        let (mut col, mut fld) = match (fresh(pg, Backend::Column), fresh(pg, Backend::Field { band: FIELD_BAND })) {
             (Ok(c), Ok(f)) => (c, f),
             (c, f) => {
-                findings.push(format!(
-                    "{}: block - column {:?} field {:?}",
-                    pg.file,
-                    c.err(),
-                    f.err()
-                ));
+                findings.push(format!("{}: block - column {:?} field {:?}", pg.file, c.err(), f.err()));
                 continue;
             }
         };
-        match compare_engagement(
-            pg.file, &mut col, &mut fld, &pg.moves, pg.radius, pg.ball, pg.corner,
-        ) {
+        match compare_engagement(pg.file, &mut col, &mut fld, &pg.moves, pg.radius, pg.ball, pg.corner) {
             Ok((found, sampled, loaded)) => {
-                println!(
-                    "{} | sampled {sampled} | loaded {loaded} | findings {}",
-                    pg.file,
-                    found.len()
-                );
+                println!("{} | sampled {sampled} | loaded {loaded} | findings {}", pg.file, found.len());
                 findings.extend(found);
             }
             Err(e) => findings.push(e),
@@ -252,37 +183,23 @@ fn the_feed_sampler_reads_every_golden_program_alike() {
     for f in &findings {
         println!("FINDING {f}");
     }
-    assert!(
-        findings.is_empty(),
-        "{} engagement disagreement(s) between the engines - see FINDING lines",
-        findings.len()
-    );
+    assert!(findings.is_empty(), "{} engagement disagreement(s) between the engines - see FINDING lines", findings.len());
 }
 
 #[test]
 #[ignore = "heavy lane (M7.3 consumer agreement): a Pocket3D path's feed sampler and rest masks on both stock engines, release ~seconds - run at milestone close with -- --ignored"]
 fn the_pocket3d_consumers_read_both_engines_alike() {
     use camcraft_app::geo2d::{Loop, Point2, Region};
-    use camcraft_app::geometry::{Point3, cube};
+    use camcraft_app::geometry::{cube, Point3};
     use camcraft_app::machining2d::PocketStrategy;
-    use camcraft_app::machining3d::{Entry3D, Pocket3DParams, pocket3d};
+    use camcraft_app::machining3d::{pocket3d, Entry3D, Pocket3DParams};
 
     // motion's M2.1d fixture: the slab with a boss, pocketed to its floor.
-    let mut facets = cube(
-        Point3::new(-20.0, -20.0, -20.0),
-        Point3::new(20.0, 20.0, -10.0),
-    )
-    .facets
-    .to_vec();
-    facets.extend(
-        cube(Point3::new(-5.0, -5.0, -10.0), Point3::new(5.0, 5.0, 0.0))
-            .facets
-            .to_vec(),
-    );
+    let mut facets = cube(Point3::new(-20.0, -20.0, -20.0), Point3::new(20.0, 20.0, -10.0)).facets.to_vec();
+    facets.extend(cube(Point3::new(-5.0, -5.0, -10.0), Point3::new(5.0, 5.0, 0.0)).facets.to_vec());
     let corners = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let region = Region::new(vec![
-        Loop::new(corners.iter().map(|&(x, y)| Point2::new(x, y)).collect())
-            .expect("the footprint loop"),
+        Loop::new(corners.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("the footprint loop"),
     ])
     .expect("the footprint");
     let mut findings: Vec<String> = Vec::new();
@@ -309,41 +226,22 @@ fn the_pocket3d_consumers_read_both_engines_alike() {
         };
         let path = pocket3d(&facets, &region, &p).expect("the pocket generates");
         let at = format!("pocket3d {strategy:?}");
-        let block =
-            |b: Backend| Stock::block(b, -20.0, -20.0, 20.0, 20.0, 0.0, CELL).expect("the block");
-        let (mut col, mut fld) = (
-            block(Backend::Column),
-            block(Backend::Field { band: FIELD_BAND }),
-        );
+        let block = |b: Backend| Stock::block(b, -20.0, -20.0, 20.0, 20.0, 0.0, CELL).expect("the block");
+        let (mut col, mut fld) = (block(Backend::Column), block(Backend::Field { band: FIELD_BAND }));
         match compare_engagement(&at, &mut col, &mut fld, &path.moves, 4.0, false, None) {
             Ok((found, sampled, loaded)) => {
-                println!(
-                    "{at} | sampled {sampled} | loaded {loaded} | findings {}",
-                    found.len()
-                );
+                println!("{at} | sampled {sampled} | loaded {loaded} | findings {}", found.len());
                 findings.extend(found);
             }
             Err(e) => findings.push(e),
         }
         // The rest ladder's question of the coarse ladder's stock: what
         // stands above each half-step plane (the coarse floors among them).
-        let (mut col, mut fld) = (
-            block(Backend::Column),
-            block(Backend::Field { band: FIELD_BAND }),
-        );
-        let ops = [SimOp {
-            moves: &path.moves,
-            radius: 4.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        }];
+        let (mut col, mut fld) = (block(Backend::Column), block(Backend::Field { band: FIELD_BAND }));
+        let ops = [SimOp { moves: &path.moves, radius: 4.0, ball: false, cone: None, corner: None }];
         col.simulate(&ops).expect("column cut");
         fld.simulate(&ops).expect("field cut");
-        let (cc, cf) = (
-            col.columns().expect("column reader"),
-            fld.columns().expect("field reader"),
-        );
+        let (cc, cf) = (col.columns().expect("column reader"), fld.columns().expect("field reader"));
         for z in [0.0, -2.5, -5.0, -7.5, -10.0] {
             findings.extend(compare_masks(&at, &cc, &cf, z));
         }
@@ -351,11 +249,7 @@ fn the_pocket3d_consumers_read_both_engines_alike() {
     for f in &findings {
         println!("FINDING {f}");
     }
-    assert!(
-        findings.is_empty(),
-        "{} consumer disagreement(s) between the engines - see FINDING lines",
-        findings.len()
-    );
+    assert!(findings.is_empty(), "{} consumer disagreement(s) between the engines - see FINDING lines", findings.len());
 }
 
 /// One engine's uncut block for a program.

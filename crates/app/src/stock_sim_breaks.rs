@@ -28,9 +28,7 @@ pub fn declared_width(params: &OpParams) -> Option<f64> {
         // `2 d tan(75 deg)` on the flattest wedge Constant Depth sizes.
         OpParams::MultiAxisDeburr { width, sizing, .. } => Some(match sizing.mode {
             crate::finishing3d::BreakMode::ConstantWidth => *width,
-            crate::finishing3d::BreakMode::ConstantDepth => {
-                2.0 * sizing.depth * (75f64).to_radians().tan()
-            }
+            crate::finishing3d::BreakMode::ConstantDepth => 2.0 * sizing.depth * (75f64).to_radians().tan(),
         }),
         _ => None,
     }
@@ -55,12 +53,7 @@ pub fn breaks_stock_edge(world: &flecs_ecs::prelude::World, op: &crate::schema::
         return true;
     }
     let chamfer = matches!(op.params, OpParams::Chamfer2D { .. });
-    if !chamfer
-        && !matches!(
-            op.params,
-            OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }
-        )
-    {
+    if !chamfer && !matches!(op.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) {
         return false;
     }
     let stock = crate::setup::stock_entity_name(world, op.setup.as_deref());
@@ -83,31 +76,19 @@ pub fn breaks_stock_edge(world: &flecs_ecs::prelude::World, op: &crate::schema::
 pub fn stock_part_of(world: &flecs_ecs::prelude::World, setup: Option<&str>) -> Option<String> {
     use crate::model;
     let stock = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))?;
-    let Some(crate::stock::StockShape::FromModel { source }) = model::stock_def_of(world, &stock)
-    else {
+    let Some(crate::stock::StockShape::FromModel { source }) = model::stock_def_of(world, &stock) else {
         return None;
     };
     let part = model::find_by_name(world, &source)?;
-    if !model::is_model(world, &part)
-        || !crate::stock_source::judged(world, &part, crate::stock_source::stock_only_model(world))
-    {
+    if !model::is_model(world, &part) || !crate::stock_source::judged(world, &part, crate::stock_source::stock_only_model(world)) {
         return None;
     }
     let ours = model::world_facets(world, &stock)?;
     let theirs = crate::setup_align::facets_in(world, &part, setup)?;
-    let near = |p: crate::geometry::Point3, q: crate::geometry::Point3| {
-        (p.x - q.x)
-            .abs()
-            .max((p.y - q.y).abs())
-            .max((p.z - q.z).abs())
-            <= 1e-6
-    };
+    let near = |p: crate::geometry::Point3, q: crate::geometry::Point3| (p.x - q.x).abs().max((p.y - q.y).abs()).max((p.z - q.z).abs()) <= 1e-6;
     let same = !ours.is_empty()
         && ours.len() == theirs.len()
-        && ours
-            .iter()
-            .zip(&theirs)
-            .all(|(s, t)| near(s.a, t.a) && near(s.b, t.b) && near(s.c, t.c));
+        && ours.iter().zip(&theirs).all(|(s, t)| near(s.a, t.a) && near(s.b, t.b) && near(s.c, t.c));
     same.then_some(source)
 }
 
@@ -115,8 +96,7 @@ pub fn stock_part_of(world: &flecs_ecs::prelude::World, setup: Option<&str>) -> 
 /// whole model, so the generator chose its edges, not the user.
 #[must_use]
 pub fn auto_edges(op: &crate::schema::Operation) -> bool {
-    matches!(op.params, OpParams::Chamfer2D { .. })
-        && matches!(op.src, crate::operation::SrcRef::Entity(_))
+    matches!(op.params, OpParams::Chamfer2D { .. }) && matches!(op.src, crate::operation::SrcRef::Entity(_))
 }
 
 /// The records of op `name` the sim may credit: sane, on a declaring

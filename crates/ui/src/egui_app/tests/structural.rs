@@ -100,36 +100,15 @@ fn disabled(h: &Harness<'static, ShellUi>, label: &str) -> bool {
 fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     let texts = painted(h);
     let shows = |want: &str| texts.iter().any(|(t, _)| t == want);
-    let shows_prefix = |want: &str, has: &str| {
-        texts
-            .iter()
-            .any(|(t, _)| t.starts_with(want) && t.contains(has))
-    };
-    for t in [
-        "Setup",
-        "Tools",
-        "Face",
-        "Drill",
-        "3D Pocket",
-        "Probe",
-        panes::GENERATE_NAME,
-        "Simulate",
-        "Post",
-    ] {
-        assert!(
-            h.query_by_role_and_label(egui::accesskit::Role::Button, t)
-                .is_some(),
-            "the ribbon has {t:?}"
-        );
+    let shows_prefix = |want: &str, has: &str| texts.iter().any(|(t, _)| t.starts_with(want) && t.contains(has));
+    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, t).is_some(), "the ribbon has {t:?}");
     }
     for t in ["Browser", "Properties"] {
         assert!(shows(t), "the workspace paints the {t:?} card title");
     }
     // #5229 (revD): the view is no card and has no tab title.
-    assert!(
-        !shows("Viewport"),
-        "no \"Viewport\" tab title over the view"
-    );
+    assert!(!shows("Viewport"), "no \"Viewport\" tab title over the view");
     // Flow slice 9: a setup's row has its machine and post under its name and
     // its operations under it; the rest of the setup is its page.
     // #7697: no "Project tools" row - the Browser lists no tool; the tool
@@ -137,88 +116,40 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     for row in ["Setup", "MODELS", "Block"] {
         assert!(shows(row), "the browser paints the {row:?} row");
     }
-    assert!(
-        shows_prefix("no machine", ""),
-        "the setup's machine stands under its name"
-    );
-    assert!(
-        shows_prefix("Contour1", ""),
-        "the seed's operation row must show in the browser"
-    );
-    assert!(
-        shows("G54 \u{b7} Top front right"),
-        "the view compass's caption names the WCS and the view"
-    );
+    assert!(shows_prefix("no machine", ""), "the setup's machine stands under its name");
+    assert!(shows_prefix("Contour1", ""), "the seed's operation row must show in the browser");
+    assert!(shows("G54 \u{b7} Top front right"), "the view compass's caption names the WCS and the view");
     // View switches live behind the browser's View door now.
     assert!(h.query_by_label("View").is_some(), "browser View door");
     // Properties: the seed's page, its sections, and the draft law's
     // disabled Apply (nothing staged on a fresh frame).
-    for label in [
-        "Operation: Contour1",
-        "Type: 2D Contour",
-        "Tool group",
-        "Geometry",
-        "Heights",
-        "Passes",
-        "Entry and exit",
-        "Accuracy and output",
-    ] {
-        assert!(
-            h.query_by_label(label).is_some(),
-            "property page must show {label:?}"
-        );
+    for label in ["Operation: Contour1", "Type: 2D Contour", "Tool group", "Geometry", "Heights", "Passes", "Entry and exit", "Accuracy and output"] {
+        assert!(h.query_by_label(label).is_some(), "property page must show {label:?}");
     }
     assert!(!disabled(h, "Generate"), "Generate is live on a valid op");
     assert!(disabled(h, "Apply"), "Apply waits for a staged edit");
-    assert!(
-        h.query_by_label("Align WCS (3-2-1)").is_none(),
-        "the walk of 22 Dec: no origin acts on an operation page outside an origin pick"
-    );
+    assert!(h.query_by_label("Align WCS (3-2-1)").is_none(), "the walk of 22 Dec: no origin acts on an operation page outside an origin pick");
     // The status (#5955: a kit toast over the view) and the Debug info door.
     let status = h.state().state.status.clone();
     assert!(status.starts_with("Contour1 is "), "seed status: {status}");
     // #1696: the Report door stands beside it. The window it opens stays
     // closed by the next pin (no floating window open by default).
-    assert!(
-        h.get_by_label("Report an issue").rect().min.y > 600.0,
-        "the Report door is on the status strip"
-    );
-    assert!(
-        shows_prefix(&status.chars().take(40).collect::<String>(), ""),
-        "the status toast paints {status:?}"
-    );
-    assert!(
-        h.query_by_label("Debug info").is_some(),
-        "the Debug info door"
-    );
+    assert!(h.get_by_label("Report an issue").rect().min.y > 600.0, "the Report door is on the status strip");
+    assert!(shows_prefix(&status.chars().take(40).collect::<String>(), ""), "the status toast paints {status:?}");
+    assert!(h.query_by_label("Debug info").is_some(), "the Debug info door");
     // Every floating surface is closed by default.
     let titled: Vec<_> = h
         .query_all_by_role(egui::accesskit::Role::Window)
         .filter_map(|n| n.accesskit_node().label())
         .collect();
-    assert!(
-        titled.is_empty(),
-        "no floating window may be open by default: {titled:?}"
-    );
-    assert!(
-        h.query_by_label("Shank diameter").is_none(),
-        "the tool editor stays closed"
-    );
+    assert!(titled.is_empty(), "no floating window may be open by default: {titled:?}");
+    assert!(h.query_by_label("Shank diameter").is_none(), "the tool editor stays closed");
     // #561: no locate-in-fixture mate draft is armed by default.
-    assert!(
-        h.state().state.locate_pick.is_none(),
-        "the locate picks start unarmed"
-    );
-    assert!(
-        h.query_by_label("Apply locate").is_none(),
-        "the locate form is drawn only while armed"
-    );
+    assert!(h.state().state.locate_pick.is_none(), "the locate picks start unarmed");
+    assert!(h.query_by_label("Apply locate").is_none(), "the locate form is drawn only while armed");
     // #561 review: nor its turn row, its offset frame or its refusal line.
     for gone in ["Turn (deg)", "Offset (setup X / Y / Z)", "Not yet: "] {
-        assert!(
-            h.query_by_label_contains(gone).is_none(),
-            "{gone} is drawn only while armed"
-        );
+        assert!(h.query_by_label_contains(gone).is_none(), "{gone} is drawn only while armed");
     }
 }
 
@@ -228,17 +159,9 @@ fn shell_structure_dark() {
     let _g = snapshot_guard();
     let mut harness = shell_harness();
     harness.run_steps(3);
-    assert_eq!(
-        theme::current(),
-        theme::Tokens::DARK,
-        "the house look is dark"
-    );
+    assert_eq!(theme::current(), theme::Tokens::DARK, "the house look is dark");
     let fill = harness.ctx.global_style().visuals.panel_fill;
-    assert_eq!(
-        fill,
-        theme::Tokens::DARK.ink,
-        "egui's visuals follow the dark table"
-    );
+    assert_eq!(fill, theme::Tokens::DARK.ink, "egui's visuals follow the dark table");
     assert_shell_skeleton(&harness);
 }
 
@@ -250,12 +173,10 @@ fn shell_structure_model_group() {
         .state_mut()
         .state
         .pending
-        .push_back(CommandKind::ModelGroup(
-            crate::state::ModelGroupAction::Create {
-                label: None,
-                members: vec!["Block".into()],
-            },
-        ));
+        .push_back(CommandKind::ModelGroup(crate::state::ModelGroupAction::Create {
+            label: None,
+            members: vec!["Block".into()],
+        }));
     harness.run_steps(5);
     for label in [
         "Model Group: ModelGroup1",
@@ -288,10 +209,7 @@ fn shell_structure_model_group() {
 fn shell_structure_light() {
     let _g = snapshot_guard();
     let mut harness = shell_harness();
-    theme_set(
-        &mut harness.state_mut().state.session_prefs,
-        &ThemeRef::Named("light".to_owned()),
-    );
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Named("light".to_owned()));
     harness.run_steps(3);
     let light = theme::current();
     let fill = harness.ctx.global_style().visuals.panel_fill;
@@ -300,22 +218,11 @@ fn shell_structure_light() {
     let skeleton = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         assert_shell_skeleton(&harness);
     }));
-    theme_set(
-        &mut harness.state_mut().state.session_prefs,
-        &ThemeRef::Dark,
-    );
+    theme_set(&mut harness.state_mut().state.session_prefs, &ThemeRef::Dark);
     harness.run_steps(1);
-    assert_eq!(
-        light,
-        theme::Tokens::LIGHT,
-        "the frame-edge sync rode the world's reference"
-    );
+    assert_eq!(light, theme::Tokens::LIGHT, "the frame-edge sync rode the world's reference");
     assert_eq!(contrast::readable(&light), None, "the light table reads");
-    assert_eq!(
-        fill,
-        theme::Tokens::LIGHT.ink,
-        "egui's visuals follow the light table"
-    );
+    assert_eq!(fill, theme::Tokens::LIGHT.ink, "egui's visuals follow the light table");
     if let Err(e) = skeleton {
         std::panic::resume_unwind(e);
     }
@@ -331,26 +238,15 @@ fn settings_appearance_language_structure() {
     let _g = snapshot_guard();
     let mut harness = shell_harness();
     harness.run();
-    harness
-        .get_by_role_and_label(
-            egui::accesskit::Role::Button,
-            crate::egui_app::settings_drop::SETTINGS,
-        )
-        .click();
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::settings_drop::SETTINGS).click();
     harness.run_steps(4);
     harness.run_steps(2);
     let texts = painted(&harness);
-    assert!(
-        texts.iter().any(|(t, _)| t == "English"),
-        "the row reads English: {texts:?}"
-    );
+    assert!(texts.iter().any(|(t, _)| t == "English"), "the row reads English: {texts:?}");
     camcraft_i18n::set_lang(camcraft_i18n::Lang::ZhCn);
     harness.run_steps(2);
     let texts = painted(&harness);
-    assert!(
-        texts.iter().any(|(t, _)| t == "简体中文"),
-        "the row reads 简体中文: {texts:?}"
-    );
+    assert!(texts.iter().any(|(t, _)| t == "简体中文"), "the row reads 简体中文: {texts:?}");
     camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
     harness.run_steps(1);
 }
@@ -368,10 +264,7 @@ fn tool_editor_structure() {
     harness.run();
     harness.run();
     // Properties states the settings; it has no editable surface (#3930).
-    assert!(
-        harness.query_by_label("Diameter").is_some(),
-        "Properties states the diameter"
-    );
+    assert!(harness.query_by_label("Diameter").is_some(), "Properties states the diameter");
     assert_eq!(
         harness
             .get_by_role_and_label(egui::accesskit::Role::Pane, "Properties")
@@ -396,26 +289,17 @@ fn tool_editor_structure() {
     // The window owns the shape surface: the Body / Profile tabs, then
     // Close. The holder pick is not here (#3930).
     for label in ["Body", "Profile"] {
-        assert!(
-            win.query_by_label(label).is_some(),
-            "the shape window shows {label:?}"
-        );
+        assert!(win.query_by_label(label).is_some(), "the shape window shows {label:?}");
     }
     for label in ["Apply holder", "Holder gauge length"] {
-        assert!(
-            win.query_by_label(label).is_none(),
-            "the shape window has no {label:?}"
-        );
+        assert!(win.query_by_label(label).is_none(), "the shape window has no {label:?}");
     }
     assert!(
         win.query_all_by_label("Diameter").next().is_none(),
         "the settings do not stand in the shape window"
     );
     // The summary stays on the page behind it.
-    assert!(
-        harness.query_by_label("Shank diameter").is_some(),
-        "Properties keeps the summary"
-    );
+    assert!(harness.query_by_label("Shank diameter").is_some(), "Properties keeps the summary");
     assert!(
         wr.min.x > 0.0 && wr.max.x < 1280.0 && wr.min.y > 0.0 && wr.max.y <= 720.0,
         "the editor floats inside the shell: {wr:?}"
@@ -442,16 +326,10 @@ fn tool_cutter_params_structure() {
     let mut last_y = f32::MIN;
     for label in ["cutter Ø", "flutes", "shank Ø", "Neck", "Apply cutter"] {
         let r = win.get_by_label(label).rect();
-        assert!(
-            r.center().y > last_y,
-            "{label:?} must follow the row above it"
-        );
+        assert!(r.center().y > last_y, "{label:?} must follow the row above it");
         last_y = r.center().y;
     }
-    assert!(
-        win.get_by_label("shank length").rect().min.x > win.get_by_label("shank Ø").rect().max.x,
-        "shank length beside shank Ø"
-    );
+    assert!(win.get_by_label("shank length").rect().min.x > win.get_by_label("shank Ø").rect().max.x, "shank length beside shank Ø");
 }
 
 /// #771: a setup's own page carries the orientation section - two
@@ -469,10 +347,7 @@ fn setup_page_alignment_rows_structure() {
         .build_ui_state(frame, ShellUi::blank());
     {
         let st = &mut h.state_mut().state;
-        st.pending.push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
         crate::actions::target(st, UiTarget::Wcs);
     }
@@ -480,81 +355,32 @@ fn setup_page_alignment_rows_structure() {
     // #771: the two dropdowns head the section, the plane one on
     // Axes by default.
     let plane_combo = h
-        .get_by(|n| {
-            n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Axes")
-        })
+        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Axes"))
         .rect();
     let point_combo = h
-        .get_by(|n| {
-            n.role() == egui::accesskit::Role::ComboBox
-                && n.value().as_deref() == Some("From model box")
-        })
+        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("From model box"))
         .rect();
-    assert!(
-        plane_combo.min.y < point_combo.min.y,
-        "the plane dropdown heads the section, the point dropdown follows"
-    );
+    assert!(plane_combo.min.y < point_combo.min.y, "the plane dropdown heads the section, the point dropdown follows");
     // The axes rows (#769) are the default expansion: every option on
     // screen, nothing armed, Apply hidden until an axis is picked.
-    let axes = h
-        .query_by_label_contains("Part axes - pick an edge or two points")
-        .expect("the axes rows show");
-    assert!(
-        plane_combo.max.y < axes.rect().min.y,
-        "the axes rows expand under the dropdown"
-    );
-    for label in [
-        "+Y by Edge",
-        "+Y by Two points",
-        "Pick +Y edge",
-        "Flip +Y",
-        "+X by Edge",
-        "+X by Two points",
-        "Pick +X edge",
-        "Flip +X",
-    ] {
-        assert!(
-            h.query_by_label(label).is_some(),
-            "the axes rows must show {label:?}"
-        );
+    let axes = h.query_by_label_contains("Part axes - pick an edge or two points").expect("the axes rows show");
+    assert!(plane_combo.max.y < axes.rect().min.y, "the axes rows expand under the dropdown");
+    for label in ["+Y by Edge", "+Y by Two points", "Pick +Y edge", "Flip +Y", "+X by Edge", "+X by Two points", "Pick +X edge", "Flip +X"] {
+        assert!(h.query_by_label(label).is_some(), "the axes rows must show {label:?}");
         assert!(!disabled(&h, label), "{label:?} is live");
     }
-    assert!(
-        h.query_by_label("Apply axes").is_none(),
-        "Apply waits for an axis pick"
-    );
-    assert!(
-        h.state().state.axis_pick.is_none(),
-        "nothing is armed by drawing the page"
-    );
+    assert!(h.query_by_label("Apply axes").is_none(), "Apply waits for an axis pick");
+    assert!(h.state().state.axis_pick.is_none(), "nothing is armed by drawing the page");
     // The other methods stay behind their dropdown entries: the face
     // row (#330), the points row (#555) and the manual picker's turn
     // (#326/#606) are not drawn while Axes is selected.
-    assert!(
-        h.query_by_label_contains("Lay on a plane - pick a face")
-            .is_none(),
-        "the face row waits behind the dropdown"
-    );
-    assert!(
-        h.query_by_label_contains("Lay on a plane - pick three points")
-            .is_none(),
-        "the points row waits behind the dropdown"
-    );
-    assert!(
-        h.query_by_label("    Part alignment").is_none(),
-        "the manual picker waits behind the dropdown"
-    );
+    assert!(h.query_by_label_contains("Lay on a plane - pick a face").is_none(), "the face row waits behind the dropdown");
+    assert!(h.query_by_label_contains("Lay on a plane - pick three points").is_none(), "the points row waits behind the dropdown");
+    assert!(h.query_by_label("    Part alignment").is_none(), "the manual picker waits behind the dropdown");
     // The origin side shows the model box reading: the box point combo
     // and Place origin, with the box readout beside it.
-    assert!(
-        point_combo.max.y < h.get_by_label("Place origin").rect().min.y,
-        "the origin controls expand under the dropdown"
-    );
-    assert!(
-        h.query_by_label_contains("there is no model to read a box from")
-            .is_some(),
-        "the box readout says when there is no model yet"
-    );
+    assert!(point_combo.max.y < h.get_by_label("Place origin").rect().min.y, "the origin controls expand under the dropdown");
+    assert!(h.query_by_label_contains("there is no model to read a box from").is_some(), "the box readout says when there is no model yet");
     // #330 (reopened), #606: short lines, so every option lies inside the
     // narrow properties pane - not merely on screen: one long row ran
     // Flip, the level box and the pick buttons past the pane's right edge,
@@ -565,49 +391,17 @@ fn setup_page_alignment_rows_structure() {
         .dock
         .body_of(&Tab::Properties)
         .expect("the properties leaf");
-    assert!(
-        pane.width() > 100.0 && pane.width() < 640.0,
-        "the pane is the narrow right leaf: {pane:?}"
-    );
-    for label in [
-        "+Y by Two points",
-        "Pick +Y edge",
-        "Flip +Y",
-        "+X by Two points",
-        "Pick +X edge",
-        "Flip +X",
-        "Place origin",
-    ] {
-        h.get_by_label(label).scroll_to_me();
-        h.run_steps(4); // #6570: kit rows are taller, the page scrolls
+    assert!(pane.width() > 100.0 && pane.width() < 640.0, "the pane is the narrow right leaf: {pane:?}");
+    for label in ["+Y by Two points", "Pick +Y edge", "Flip +Y", "+X by Two points", "Pick +X edge", "Flip +X", "Place origin"] {
+        h.get_by_label(label).scroll_to_me(); h.run_steps(4); // #6570: kit rows are taller, the page scrolls
         let r = h.get_by_label(label).rect();
-        assert!(
-            pane.contains_rect(r),
-            "{label:?} lies inside the properties pane {pane:?}: {r:?}"
-        );
+        assert!(pane.contains_rect(r), "{label:?} lies inside the properties pane {pane:?}: {r:?}");
     }
-    h.get_by(|n| {
-        n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner")
-    })
-    .scroll_to_me();
-    h.run_steps(4);
-    let corner = h
-        .get_by(|n| {
-            n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner")
-        })
-        .rect();
-    assert!(
-        pane.contains_rect(corner),
-        "the box point combo lies inside the pane: {corner:?}"
-    );
-    assert!(
-        h.state().state.points_pick.is_none(),
-        "nothing is armed by drawing the page"
-    );
-    assert!(
-        h.state().state.cylinder_pick.is_none() && h.state().state.origin_pick.is_none(),
-        "no #771 draft is armed by drawing the page"
-    );
+    h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner")).scroll_to_me(); h.run_steps(4);
+    let corner = h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("corner")).rect();
+    assert!(pane.contains_rect(corner), "the box point combo lies inside the pane: {corner:?}");
+    assert!(h.state().state.points_pick.is_none(), "nothing is armed by drawing the page");
+    assert!(h.state().state.cylinder_pick.is_none() && h.state().state.origin_pick.is_none(), "no #771 draft is armed by drawing the page");
 }
 
 /// #535: the machine editor of a wire EDM stands the wire section in
@@ -618,17 +412,11 @@ fn wire_machine_editor_structure() {
     let _g = snapshot_guard();
     let mut harness = shell_harness();
     harness.run();
-    let mut m = camcraft_app::machine::parse_mch(include_str!(
-        "../../../../app/tests/edm/wire-iso-fixture.mch"
-    ))
-    .expect("fixture");
+    let mut m = camcraft_app::machine::parse_mch(include_str!("../../../../app/tests/edm/wire-iso-fixture.mch")).expect("fixture");
     m.edm = None;
     m.edm_codes.clear();
     harness.state_mut().state.machine_editor =
-        Some(crate::egui_app::machine_editor::MachineEditor {
-            path: "wire.mch".to_owned(),
-            machine: m,
-        });
+        Some(crate::egui_app::machine_editor::MachineEditor { path: "wire.mch".to_owned(), machine: m });
     harness.run_steps(3);
     let mut last_y = f32::MIN;
     for label in ["Wire keys", "EDM codes (the control's words)", "Conditions"] {
@@ -636,30 +424,12 @@ fn wire_machine_editor_structure() {
         assert!(y > last_y, "{label:?} must follow the section above it");
         last_y = y;
     }
-    for label in [
-        "lower guide Z",
-        "upper guide Z",
-        "max taper (deg)",
-        "code condition",
-        "code comp_off",
-        "code thread",
-        "code cut",
-        "code tip_disposal",
-    ] {
-        assert!(
-            harness.query_by_label(label).is_some(),
-            "{label:?} row is drawn"
-        );
+    for label in ["lower guide Z", "upper guide Z", "max taper (deg)", "code condition", "code comp_off", "code thread", "code cut", "code tip_disposal"] {
+        assert!(harness.query_by_label(label).is_some(), "{label:?} row is drawn");
     }
-    assert!(
-        harness.query_all_by_label("not stated").count() >= 8,
-        "absent values say so"
-    );
+    assert!(harness.query_all_by_label("not stated").count() >= 8, "absent values say so");
     for gone in ["Spindle (rpm)", "Tooling", "Coolants"] {
-        assert!(
-            harness.query_by_label(gone).is_none(),
-            "{gone:?} has no place on a wire EDM"
-        );
+        assert!(harness.query_by_label(gone).is_none(), "{gone:?} has no place on a wire EDM");
     }
 }
 
@@ -674,67 +444,33 @@ fn setup_page_workholding_rpm_row_structure() {
         .build_ui_state(frame, ShellUi::blank());
     {
         let st = &mut h.state_mut().state;
-        st.pending.push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.drain_actions();
-        crate::actions::target(
-            st,
-            UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures),
-        );
+        crate::actions::target(st, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures));
     }
     h.run_steps(3);
     let row = crate::egui_app::setup_workholding_row::ROW_LABEL.trim();
-    assert!(
-        h.query_by_label_contains(row).is_none(),
-        "a mill setup has no chuck rating row"
-    );
+    assert!(h.query_by_label_contains(row).is_none(), "a mill setup has no chuck rating row");
     {
         let st = &mut h.state_mut().state;
-        let lathe = camcraft_app::machine::Machine {
-            kind: Some("lathe".into()),
-            ..Default::default()
-        };
-        let load =
-            camcraft_app::commands::LoadMachine::new(&st.world, "lathe.mch".into(), Some(lathe));
+        let lathe = camcraft_app::machine::Machine { kind: Some("lathe".into()), ..Default::default() };
+        let load = camcraft_app::commands::LoadMachine::new(&st.world, "lathe.mch".into(), Some(lathe));
         st.history.execute(&st.world, load.expect("a lathe"));
     }
     h.run_steps(3);
-    assert!(
-        h.query_by_label_contains(row).is_some(),
-        "a lathe setup shows the row"
-    );
-    assert!(
-        h.query_by_label_contains("No workholding limit stated")
-            .is_some()
-    );
-    assert!(
-        h.query_by_label("Clear rpm").is_none(),
-        "nothing to clear yet"
-    );
+    assert!(h.query_by_label_contains(row).is_some(), "a lathe setup shows the row");
+    assert!(h.query_by_label_contains("No workholding limit stated").is_some());
+    assert!(h.query_by_label("Clear rpm").is_none(), "nothing to clear yet");
     assert!(!disabled(&h, "Apply rpm"), "Apply is live");
     h.get_by_label("Apply rpm").click();
     h.run_steps(3);
     let world = &h.state().state.world;
-    assert_eq!(
-        camcraft_app::setup_workholding::of(world, Some("Setup1")),
-        Some(2000.0),
-        "the row's default, applied: {}",
-        h.state().state.status
-    );
+    assert_eq!(camcraft_app::setup_workholding::of(world, Some("Setup1")), Some(2000.0), "the row's default, applied: {}", h.state().state.status);
     assert!(h.query_by_label_contains("Stated: 2000 rpm").is_some());
-    assert!(
-        h.query_by_label("Clear rpm")
-            .is_some_and(|n| !n.accesskit_node().is_disabled()),
-        "Clear shows once stated"
-    );
+    assert!(h.query_by_label("Clear rpm").is_some_and(|n| !n.accesskit_node().is_disabled()), "Clear shows once stated");
     let st = &mut h.state_mut().state;
     assert!(st.history.undo(&st.world), "one undo step");
-    assert_eq!(
-        camcraft_app::setup_workholding::of(&st.world, Some("Setup1")),
-        None
-    );
+    assert_eq!(camcraft_app::setup_workholding::of(&st.world, Some("Setup1")), None);
 }
 
 /// #948: every ribbon button reads whole (no elided galley), once, and the
@@ -743,13 +479,8 @@ fn setup_page_workholding_rpm_row_structure() {
 #[test]
 fn ribbon_labels_whole_and_captions_painted() {
     let _g = snapshot_guard();
-    for (size, more) in [
-        (Vec2::new(1366.0, 768.0), 1),
-        (Vec2::new(1920.0, 1080.0), 0),
-    ] {
-        let mut h = Harness::builder()
-            .with_size(size)
-            .build_ui_state(frame, ShellUi::seeded());
+    for (size, more) in [(Vec2::new(1366.0, 768.0), 1), (Vec2::new(1920.0, 1080.0), 0)] {
+        let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
         h.run_steps(3);
         // (text, top-left, elided) of every painted galley, in paint order.
         fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2, bool)>) {
@@ -765,67 +496,24 @@ fn ribbon_labels_whole_and_captions_painted() {
         for s in &h.output().shapes {
             walk(&s.shape, &mut all);
         }
-        let top = h
-            .get_by_role_and_label(egui::accesskit::Role::Button, "Tools")
-            .rect()
-            .top();
+        let top = h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").rect().top();
         let dock_y = at(&painted(&h), "Browser").y;
-        let ribbon: Vec<_> = all
-            .iter()
-            .filter(|(_, p, _)| p.y > top && p.y < dock_y)
-            .cloned()
-            .collect();
+        let ribbon: Vec<_> = all.iter().filter(|(_, p, _)| p.y > top && p.y < dock_y).cloned().collect();
         assert!(!ribbon.is_empty(), "the ribbon paints text");
         for (t, _, elided) in &ribbon {
-            assert!(
-                !elided && !t.contains('\u{2026}'),
-                "{size:?}: ribbon text {t:?} is cut"
-            );
+            assert!(!elided && !t.contains('\u{2026}'), "{size:?}: ribbon text {t:?} is cut");
         }
-        let times = |w: &str| {
-            ribbon
-                .iter()
-                .filter(|(t, _, _)| t.replace('\n', " ") == w)
-                .count()
-        };
-        for w in [
-            "Tools",
-            "Face",
-            "Contour",
-            "Pocket",
-            "Adaptive",
-            "Slot",
-            "Chamfer",
-            "Bore",
-            "Thread",
-            "3D Pocket",
-            "3D Finish",
-            "Generate",
-            "Simulate",
-            "Post",
-        ] {
-            assert_eq!(
-                times(w),
-                1,
-                "{size:?}: ribbon button {w:?} must be painted exactly once"
-            );
+        let times = |w: &str| ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == w).count();
+        for w in ["Tools", "Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer", "Bore", "Thread", "3D Pocket", "3D Finish", "Generate", "Simulate", "Post"] {
+            assert_eq!(times(w), 1, "{size:?}: ribbon button {w:?} must be painted exactly once");
         }
         assert_eq!(times("More"), more, "{size:?}: the More buttons");
         // The group names stand under the buttons, left to right.
-        let first_y = ribbon
-            .iter()
-            .find(|(t, _, _)| t == "Tools")
-            .map(|(_, p, _)| p.y)
-            .unwrap_or(0.0);
+        let first_y = ribbon.iter().find(|(t, _, _)| t == "Tools").map(|(_, p, _)| p.y).unwrap_or(0.0);
         let mut last = f32::NEG_INFINITY;
         for c in ["Setup", "2D", "Drill", "3D", "Probe", "Run"] {
-            let x = ribbon
-                .iter()
-                .filter(|(t, p, _)| t == c && p.y > first_y + 4.0)
-                .map(|(_, p, _)| p.x)
-                .next();
-            let x =
-                x.unwrap_or_else(|| panic!("{size:?}: caption {c:?} missing; ribbon: {ribbon:?}"));
+            let x = ribbon.iter().filter(|(t, p, _)| t == c && p.y > first_y + 4.0).map(|(_, p, _)| p.x).next();
+            let x = x.unwrap_or_else(|| panic!("{size:?}: caption {c:?} missing; ribbon: {ribbon:?}"));
             assert!(x > last, "{size:?}: captions run left to right at {c:?}");
             last = x;
         }
@@ -850,7 +538,10 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
     let mut h = shell_harness();
     // Redirect the at-once persist away from the real user's view.json -
     // the flip would otherwise write it out of this test process.
-    let d = std::env::temp_dir().join(format!("camcraft-view-structural-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!(
+        "camcraft-view-structural-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).expect("make the test folder");
     h.state_mut().state.view_store = Some(d.join("view.json"));
@@ -859,12 +550,7 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
     h.run_steps(2);
     let texts = painted(&h);
     // #5229: the view has no tab title; its room is the seam's.
-    let v = h
-        .state()
-        .dock
-        .rect_of(&Tab::Viewport)
-        .expect("the view")
-        .left();
+    let v = h.state().dock.rect_of(&Tab::Viewport).expect("the view").left();
     let p = at(&texts, "Properties").x;
     let in_viewport = |(t, q): &(String, egui::Pos2)| t == "G54" && q.x > v && q.x < p;
     let letters = |labels: &[([f32; 2], [f32; 3], String)]| -> Vec<String> {
@@ -893,28 +579,18 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
 
     // Off: click the switch; letters and lines stay, the name row goes.
     let names = crate::egui_app::settings_moved::SHOW_ORIGIN_NAMES;
-    crate::egui_app::settings_window::open_at(
-        &mut h.state_mut().state,
-        crate::egui_app::settings_window::Section::Graphics,
-    );
+    crate::egui_app::settings_window::open_at(&mut h.state_mut().state, crate::egui_app::settings_window::Section::Graphics);
     h.run_steps(4);
     assert_eq!(
-        super::settings_window::row_check(&h, names)
-            .accesskit_node()
-            .toggled(),
+        super::settings_window::row_check(&h, names).accesskit_node().toggled(),
         Some(egui::accesskit::Toggled::True),
         "the checkbox reads checked in the default state"
     );
     h.get_by_label(names).click();
     h.run_steps(2);
-    assert!(
-        !h.state().state.show_gizmo_names,
-        "the click flipped the flag"
-    );
+    assert!(!h.state().state.show_gizmo_names, "the click flipped the flag");
     assert_eq!(
-        super::settings_window::row_check(&h, names)
-            .accesskit_node()
-            .toggled(),
+        super::settings_window::row_check(&h, names).accesskit_node().toggled(),
         Some(egui::accesskit::Toggled::False),
         "the checkbox reads unchecked after the click"
     );
@@ -931,11 +607,7 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
         !texts.iter().any(in_viewport),
         "off: the painted viewport no longer shows the name row"
     );
-    assert_eq!(
-        letters(&labels),
-        letters_on,
-        "the letters survive untouched"
-    );
+    assert_eq!(letters(&labels), letters_on, "the letters survive untouched");
     assert_eq!(
         interact::gizmo_segments(st, 1.0).len(),
         segs_on,
@@ -950,30 +622,15 @@ fn origin_names_paint_on_and_quiet_off_letters_and_lines_always() {
 fn the_drop_hint_shows_only_while_a_file_hovers() {
     let mut h = shell_harness();
     h.run();
-    assert!(
-        !painted(&h)
-            .iter()
-            .any(|(t, _)| t == super::super::file_drop::HINT),
-        "no hint at rest"
-    );
-    h.input_mut()
-        .hovered_files
-        .push(egui::HoveredFile::default());
+    assert!(!painted(&h).iter().any(|(t, _)| t == super::super::file_drop::HINT), "no hint at rest");
+    h.input_mut().hovered_files.push(egui::HoveredFile::default());
     h.run_steps(2);
     let texts = painted(&h);
     let p = at(&texts, "Drop to import model");
-    assert!(
-        p.x > 0.0 && p.y > 0.0,
-        "the hint sits over the viewport: {p:?}"
-    );
+    assert!(p.x > 0.0 && p.y > 0.0, "the hint sits over the viewport: {p:?}");
     h.input_mut().hovered_files.clear();
     h.run_steps(2);
-    assert!(
-        !painted(&h)
-            .iter()
-            .any(|(t, _)| t == super::super::file_drop::HINT),
-        "the hint goes when the drag leaves"
-    );
+    assert!(!painted(&h).iter().any(|(t, _)| t == super::super::file_drop::HINT), "the hint goes when the drag leaves");
 }
 
 #[path = "structural/browser_file_menus.rs"]

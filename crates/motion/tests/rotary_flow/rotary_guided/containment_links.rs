@@ -15,19 +15,11 @@ use camcraft_motion::multiaxis::RotaryGuidedLinks;
 use super::containment::{LEAD, PITCH, ROOT, offset, rotor, screw_section};
 use super::parts::*;
 
-const OPTIONS: [RotaryGuidedLinks; 3] = [
-    RotaryGuidedLinks::OneWay,
-    RotaryGuidedLinks::BothWays,
-    RotaryGuidedLinks::Spiral,
-];
+const OPTIONS: [RotaryGuidedLinks; 3] = [RotaryGuidedLinks::OneWay, RotaryGuidedLinks::BothWays, RotaryGuidedLinks::Spiral];
 
 /// The point at `s` along the chord from `a` to `b`.
 fn at(a: Point3, b: Point3, s: f64) -> Point3 {
-    Point3::new(
-        a.x + (b.x - a.x) * s,
-        a.y + (b.y - a.y) * s,
-        a.z + (b.z - a.z) * s,
-    )
+    Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)
 }
 
 /// The farthest any ball centre of a feed move strays outside the
@@ -39,9 +31,7 @@ fn worst_outside(path: &Toolpath, r: f64, (lo, hi): (f64, f64)) -> f64 {
     let mut worst = 0.0f64;
     for m in &path.moves {
         let c = center_of(m, r);
-        if let (Some((MoveKind::Feed | MoveKind::Plunge, Some(a))), MoveKind::Feed, Some(b)) =
-            (prev, m.kind, c)
-        {
+        if let (Some((MoveKind::Feed | MoveKind::Plunge, Some(a))), MoveKind::Feed, Some(b)) = (prev, m.kind, c) {
             let radial = (cyl(a).0 - cyl(b).0).abs() < 1e-9 && (a.z - b.z).abs() < 1e-9;
             if !radial {
                 for k in 0..=8 {
@@ -75,20 +65,13 @@ fn every_link_option_keeps_every_feed_centre_inside_the_radial_band() {
         for links in OPTIONS {
             let path = root(links, lead);
             let out = worst_outside(&path, 1.0, ROOT);
-            assert!(
-                out <= 1e-6,
-                "{links:?} on lead {lead}: a feed centre stands {out:.6} mm outside the band"
-            );
+            assert!(out <= 1e-6, "{links:?} on lead {lead}: a feed centre stands {out:.6} mm outside the band");
         }
     }
     // On the matched guide every pass stays at the root, so every end
     // link stays in the cut.
     let matched = root(RotaryGuidedLinks::Spiral, PITCH);
-    assert!(
-        !says(&matched, "the link leaves the radial band"),
-        "{:?}",
-        matched.notes
-    );
+    assert!(!says(&matched, "the link leaves the radial band"), "{:?}", matched.notes);
 }
 
 #[test]
@@ -103,11 +86,7 @@ fn a_spiral_end_link_that_would_ride_the_land_hops_by_name() {
     // two root stretches stay in the cut (the 1.91 mm link is among the
     // hops: without the band's read all 64 ride).
     assert_eq!(hops, 35, "{:?}", path.notes);
-    assert!(
-        says(&path, "spiral links - 29 of 64 end links stay in the cut"),
-        "{:?}",
-        path.notes
-    );
+    assert!(says(&path, "spiral links - 29 of 64 end links stay in the cut"), "{:?}", path.notes);
     assert!(worst_outside(&path, 1.0, ROOT) <= 1e-6);
 }
 
@@ -129,14 +108,9 @@ fn every_link_option_keeps_every_centre_inside_the_angular_band() {
             let c = center_of(m, 1.5).filter(|_| m.kind != MoveKind::Rapid);
             if let Some(b) = c {
                 for k in 0..=8 {
-                    let q = prev
-                        .filter(|_| m.kind == MoveKind::Feed)
-                        .map_or(b, |a| at(a, b, k as f64 / 8.0));
+                    let q = prev.filter(|_| m.kind == MoveKind::Feed).map_or(b, |a| at(a, b, k as f64 / 8.0));
                     let o = offset(q);
-                    assert!(
-                        (10.0 - 0.05..=80.0 + 0.05).contains(&o),
-                        "{links:?}: a centre stands {o} degrees off the guide at {q:?}"
-                    );
+                    assert!((10.0 - 0.05..=80.0 + 0.05).contains(&o), "{links:?}: a centre stands {o} degrees off the guide at {q:?}");
                 }
             }
             prev = c;
@@ -156,18 +130,7 @@ fn the_band_note_counts_a_pass_split_by_air_once() {
     p.radial_band = Some((12.5, 13.5));
     let path = plan(&[helix(12.0, 80.0, 0.0, 40.0)], &facets, &p).expect("the parted bar plans");
     assert!(says(&path, "air gap(s) split passes"), "{:?}", path.notes);
-    let n = path.notes.iter().find_map(|l| {
-        l.split("steer ")
-            .nth(1)?
-            .split(' ')
-            .next()?
-            .parse::<usize>()
-            .ok()
-    });
+    let n = path.notes.iter().find_map(|l| l.split("steer ").nth(1)?.split(' ').next()?.parse::<usize>().ok());
     let n = n.expect("the notes state the pass count");
-    assert!(
-        says(&path, &format!("cutting {n} of the {n} passes")),
-        "{n} passes: {:?}",
-        path.notes
-    );
+    assert!(says(&path, &format!("cutting {n} of the {n} passes")), "{n} passes: {:?}", path.notes);
 }

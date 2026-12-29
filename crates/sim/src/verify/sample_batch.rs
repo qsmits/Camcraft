@@ -73,13 +73,8 @@ pub(super) fn judge(
     // single grid used).
     let cell = (narrow / 2.0).max(wide / 8.0) + grow + 1e-9;
     let step = reach_step(r, &bands, chord_tol);
-    let deepest_island: Option<Option<std::rc::Rc<IndexedSlice>>> = z_deepest
-        .is_finite()
-        .then(|| {
-            cx.model
-                .map(|f| rest.island_slice(f, z_deepest, deepest_move))
-        })
-        .flatten();
+    let deepest_island: Option<Option<std::rc::Rc<IndexedSlice>>> =
+        z_deepest.is_finite().then(|| cx.model.map(|f| rest.island_slice(f, z_deepest, deepest_move))).flatten();
     if rest.law_failed() {
         return;
     }
@@ -379,8 +374,7 @@ fn scan_plane(
             }) else {
                 break; // no disc over q meets material
             };
-            let surface =
-                rest.less_partial(q, steps.before(d.upto), d.partial.as_ref().map(|c| &c[..]));
+            let surface = rest.less_partial(q, steps.before(d.upto), d.partial.as_ref().map(|c| &c[..]));
             let axis = law
                 .path
                 .moves

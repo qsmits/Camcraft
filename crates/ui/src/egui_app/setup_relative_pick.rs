@@ -34,18 +34,13 @@ fn choice_label(p: AlignPreset, prev: &str) -> String {
 /// One setup's control. Shown only when there is a setup before it.
 pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let names = setup::names(&state.world);
-    let Some(prev) = names
-        .iter()
-        .position(|n| n == name)
-        .and_then(|i| i.checked_sub(1))
-        .and_then(|i| names.get(i))
+    let Some(prev) = names.iter().position(|n| n == name).and_then(|i| i.checked_sub(1)).and_then(|i| names.get(i))
     else {
         return;
     };
     let prev = prev.clone();
     let linked = setup_relative::relative_to(&state.world, name);
-    let shown =
-        setup_relative::describe(&state.world, name).unwrap_or_else(|| "Not linked".to_owned());
+    let shown = setup_relative::describe(&state.world, name).unwrap_or_else(|| "Not linked".to_owned());
     let mut queued: Option<CommandKind> = None;
     ui.horizontal(|ui| {
         let lab = ui.label("    Relative to previous setup");
@@ -83,29 +78,15 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
             ui.label(axis);
             // #1119: each field names its axis.
             // #5038: the seam's commit policy - focus without typing writes nothing.
-            let r = numeric::add(
-                ui,
-                v,
-                -360.0..=360.0,
-                numeric::Field {
-                    suffix: "°",
-                    ..numeric::Field::new(1.0)
-                },
-            );
+            let r = numeric::add(ui, v, -360.0..=360.0, numeric::Field { suffix: "°", ..numeric::Field::new(1.0) });
             let _ = super::fields::named(r, &format!("Turn from previous {axis}"));
         }
         if ui
             .button("Apply")
-            .on_hover_text(format!(
-                "Place this setup as {prev} turned about X, then Y, then Z."
-            ))
+            .on_hover_text(format!("Place this setup as {prev} turned about X, then Y, then Z."))
             .clicked()
         {
-            queued = Some(CommandKind::SetSetupRelative {
-                setup: name.to_owned(),
-                to: Some(prev.clone()),
-                angles: draft,
-            });
+            queued = Some(CommandKind::SetSetupRelative { setup: name.to_owned(), to: Some(prev.clone()), angles: draft });
         }
     });
     if let Some(k) = queued {

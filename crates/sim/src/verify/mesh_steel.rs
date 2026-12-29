@@ -46,7 +46,7 @@ use std::slice;
 
 use super::upright::is_upright;
 use crate::cl::{Move, Toolpath};
-use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
+use crate::fixture::{FixtureBox, FIXTURE_HIT_TOL};
 use crate::fixture_mesh::{FixtureMesh, MeshedFixture};
 use crate::geometry::Point3;
 use crate::tools::ToolGeom;
@@ -71,22 +71,13 @@ pub struct SteelBand {
 /// holder, the spindle housing (radius, length) when the machine
 /// states it, then the flute.
 #[must_use]
-pub fn steel_stack(
-    tool: &ToolGeom,
-    holder: &HolderStack,
-    spindle: Option<(f64, f64)>,
-) -> Vec<SteelBand> {
+pub fn steel_stack(tool: &ToolGeom, holder: &HolderStack, spindle: Option<(f64, f64)>) -> Vec<SteelBand> {
     let fl = tool.flute_len;
     // #852: the shank as swept - a drawn neck's bands, or the cylinder.
     let mut out: Vec<SteelBand> = holder
         .shank_bands(tool)
         .iter()
-        .map(|b| SteelBand {
-            part: FixturePart::Shank,
-            lo: b.above,
-            hi: b.above + b.len,
-            r: b.r,
-        })
+        .map(|b| SteelBand { part: FixturePart::Shank, lo: b.above, hi: b.above + b.len, r: b.r })
         .collect();
     // #368: what stands above the shank - the holder's own bands, the
     // same `HolderStack` the box laws (c2/d2) sweep.
@@ -97,19 +88,9 @@ pub fn steel_stack(
         r: b.r,
     }));
     if let Some((sr, slen)) = spindle {
-        out.push(SteelBand {
-            part: FixturePart::Spindle,
-            lo: holder.top,
-            hi: holder.top + slen,
-            r: sr,
-        });
+        out.push(SteelBand { part: FixturePart::Spindle, lo: holder.top, hi: holder.top + slen, r: sr });
     }
-    out.push(SteelBand {
-        part: FixturePart::Flute,
-        lo: 0.0,
-        hi: fl,
-        r: tool.radius,
-    });
+    out.push(SteelBand { part: FixturePart::Flute, lo: 0.0, hi: fl, r: tool.radius });
     out
 }
 
@@ -169,12 +150,8 @@ pub fn mesh_refined(
     }
     // Pair each box with the one fixture that owns it; a box standing
     // twice, or owned twice, cannot be told apart and stays a box.
-    let all: Vec<(bool, FixtureBox)> = wh
-        .turning
-        .iter()
-        .map(|b| (false, *b))
-        .chain(wh.fixed.iter().map(|b| (true, *b)))
-        .collect();
+    let all: Vec<(bool, FixtureBox)> =
+        wh.turning.iter().map(|b| (false, *b)).chain(wh.fixed.iter().map(|b| (true, *b))).collect();
     let (mut plain_t, mut plain_f) = (Vec::new(), Vec::new());
     let mut meshed: Vec<(bool, FixtureBox, &MeshedFixture)> = Vec::new();
     for &(fixed, b) in &all {
@@ -193,13 +170,7 @@ pub fn mesh_refined(
     let mut kept: Vec<Option<FixturePart>> = vec![None; n];
     let mut dropped = vec![false; n];
     if !(plain_t.is_empty() && plain_f.is_empty()) {
-        let plain = Workholding {
-            a_turn_short: wh.a_turn_short,
-            turning: &plain_t,
-            fixed: &plain_f,
-            axis: wh.axis,
-            chain: wh.chain,
-        };
+        let plain = Workholding { a_turn_short: wh.a_turn_short, turning: &plain_t, fixed: &plain_f, axis: wh.axis , chain: wh.chain};
         for w in law(&plain) {
             if let Warning::FixtureHit { at, fixture_part } = w
                 && let Some(s) = kept.get_mut(at)
@@ -212,29 +183,14 @@ pub fn mesh_refined(
     for (fixed, b, f) in &meshed {
         let one = slice::from_ref(b);
         let sub = if *fixed {
-            Workholding {
-                a_turn_short: wh.a_turn_short,
-                turning: &[],
-                fixed: one,
-                axis: wh.axis,
-                chain: wh.chain,
-            }
+            Workholding { a_turn_short: wh.a_turn_short, turning: &[], fixed: one, axis: wh.axis , chain: wh.chain}
         } else {
-            Workholding {
-                a_turn_short: wh.a_turn_short,
-                turning: one,
-                fixed: &[],
-                axis: wh.axis,
-                chain: wh.chain,
-            }
+            Workholding { a_turn_short: wh.a_turn_short, turning: one, fixed: &[], axis: wh.axis , chain: wh.chain}
         };
         let mesh = f.mesh();
         for w in law(&sub) {
-            let Warning::FixtureHit { at, fixture_part } = w else {
-                continue;
-            };
-            let (Some(m), Some(slot), Some(gone)) =
-                (path.moves.get(at), kept.get_mut(at), dropped.get_mut(at))
+            let Warning::FixtureHit { at, fixture_part } = w else { continue };
+            let (Some(m), Some(slot), Some(gone)) = (path.moves.get(at), kept.get_mut(at), dropped.get_mut(at))
             else {
                 continue;
             };
@@ -244,9 +200,7 @@ pub fn mesh_refined(
             let chained = *fixed && wh.chain.is_some_and(|c| c.stacked());
             let read = match (&mesh, poses.get(at)) {
                 _ if chained => Read::Unjudged,
-                (Ok(mesh), Some(pose)) => {
-                    judge(mesh, m, pose, steel, rapids, *fixed, wh.rotary().as_ref())
-                }
+                (Ok(mesh), Some(pose)) => judge(mesh, m, pose, steel, rapids, *fixed, wh.rotary().as_ref()),
                 _ => Read::Unjudged,
             };
             match read {
@@ -259,11 +213,9 @@ pub fn mesh_refined(
     joint
         .into_iter()
         .filter_map(|w| match w {
-            Warning::FixtureHit { at, .. } if dropped.get(at).copied().unwrap_or(false) => kept
-                .get(at)
-                .copied()
-                .flatten()
-                .map(|fixture_part| Warning::FixtureHit { at, fixture_part }),
+            Warning::FixtureHit { at, .. } if dropped.get(at).copied().unwrap_or(false) => {
+                kept.get(at).copied().flatten().map(|fixture_part| Warning::FixtureHit { at, fixture_part })
+            }
             other => Some(other),
         })
         .collect()
@@ -294,13 +246,7 @@ fn move_poses(path: &Toolpath) -> Vec<MovePose> {
             held_c = m.rotary.or(held_c);
             let prev_c = prev.filter(|p| p.to == m.from).and_then(|p| p.rotary);
             prev = Some(m);
-            MovePose {
-                from,
-                to: held,
-                from_c,
-                to_c: held_c,
-                prev_c,
-            }
+            MovePose { from, to: held, from_c, to_c: held_c, prev_c }
         })
         .collect()
 }
@@ -331,14 +277,7 @@ fn judge(
     if up(pose.from) && up(pose.to) {
         return judge_move(mesh, m, steel, rapids);
     }
-    mesh_posed::judge_posed(
-        mesh,
-        m,
-        (pose.from, pose.to),
-        steel,
-        rapids,
-        if fixed { axis } else { None },
-    )
+    mesh_posed::judge_posed(mesh, m, (pose.from, pose.to), steel, rapids, if fixed { axis } else { None })
 }
 
 /// A struck band's report, named the way law (d2) names it since #424:
@@ -346,11 +285,7 @@ fn judge(
 /// [`FixturePart::Rapid`] (a band above the flute keeps its part).
 /// Shared by the upright, posed and spindle-C readings.
 pub(super) fn label(p: FixturePart, rapids: bool) -> Read {
-    Read::Hit(if rapids && p == FixturePart::Flute {
-        FixturePart::Rapid
-    } else {
-        p
-    })
+    Read::Hit(if rapids && p == FixturePart::Flute { FixturePart::Rapid } else { p })
 }
 
 /// The move's tip path as straight chords, each with how far the real
@@ -359,9 +294,7 @@ pub(super) fn label(p: FixturePart, rapids: bool) -> Read {
 /// run, plus [`ARC_PAD`]. None: not the mesh's to read (an arc whose
 /// radius is not a number, no chords).
 pub(super) fn chords(m: &Move, chord_tol: f64) -> Option<Vec<(Point3, Point3, f64)>> {
-    let Some(arc) = m.arc else {
-        return Some(vec![(m.from, m.to, 0.0)]);
-    };
+    let Some(arc) = m.arc else { return Some(vec![(m.from, m.to, 0.0)]) };
     let pl = arc.plane;
     let (cu, cv) = pl.center_uv(arc.center);
     let rad_of = |p: Point3| {
@@ -396,14 +329,8 @@ fn judge_move(mesh: &FixtureMesh, m: &Move, steel: &MeshSteel<'_>, rapids: bool)
     if !(m.from.is_finite() && m.to.is_finite()) {
         return Read::Unjudged;
     }
-    let tol = if steel.chord_tol.is_finite() && steel.chord_tol > 0.0 {
-        steel.chord_tol
-    } else {
-        0.01
-    };
-    let Some(segs) = chords(m, tol) else {
-        return Read::Unjudged;
-    };
+    let tol = if steel.chord_tol.is_finite() && steel.chord_tol > 0.0 { steel.chord_tol } else { 0.01 };
+    let Some(segs) = chords(m, tol) else { return Read::Unjudged };
     let hit = |p: FixturePart| label(p, rapids);
     for b in steel.stack {
         if !(b.lo.is_finite() && b.hi.is_finite() && b.r.is_finite()) {

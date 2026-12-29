@@ -33,10 +33,7 @@ pub(super) struct Place {
 /// must be finite: the caller checks it.
 pub(super) fn walk(cuts: &[Vec<Point2>], gap: f64, max: usize) -> Option<Vec<Place>> {
     let len = |a: Point2, b: Point2| (b.x - a.x).hypot(b.y - a.y);
-    let path: f64 = cuts
-        .iter()
-        .map(|c| c.windows(2).map(|w| len(w[0], w[1])).sum::<f64>())
-        .sum();
+    let path: f64 = cuts.iter().map(|c| c.windows(2).map(|w| len(w[0], w[1])).sum::<f64>()).sum();
     let total = (path / gap).ceil() + 2.0 * cuts.len() as f64;
     if !(total.is_finite() && total <= max as f64) {
         return None;
@@ -57,11 +54,7 @@ pub(super) fn walk(cuts: &[Vec<Point2>], gap: f64, max: usize) -> Option<Vec<Pla
             let d = Point2::new((b.x - a.x) / l, (b.y - a.y) / l);
             while next < s + l {
                 let t = (next - s) / l;
-                out.push(Place {
-                    at: Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)),
-                    dir: d,
-                    s: next,
-                });
+                out.push(Place { at: Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)), dir: d, s: next });
                 next += gap;
             }
             s += l;
@@ -84,10 +77,7 @@ pub(super) struct Cells {
 impl Cells {
     pub fn new(places: &[Place], side: f64) -> Self {
         let mut map: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-        let mut me = Self {
-            side,
-            map: HashMap::new(),
-        };
+        let mut me = Self { side, map: HashMap::new() };
         for (i, p) in places.iter().enumerate() {
             map.entry(me.key(p.at)).or_default().push(i);
         }
@@ -95,10 +85,7 @@ impl Cells {
         me
     }
     fn key(&self, p: Point2) -> (i64, i64) {
-        (
-            (p.x / self.side).floor() as i64,
-            (p.y / self.side).floor() as i64,
-        )
+        ((p.x / self.side).floor() as i64, (p.y / self.side).floor() as i64)
     }
     /// The places in the cell of `p` and its eight neighbours.
     fn near(&self, p: Point2) -> impl Iterator<Item = usize> + '_ {
@@ -121,9 +108,7 @@ pub(super) struct Width {
 /// least `lag` of path behind it do not clear, as `(from, to)` along the
 /// normal of the move, in order. No stock is read.
 fn open_pieces(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64) -> Vec<(f64, f64)> {
-    let Some(me) = places.get(i) else {
-        return Vec::new();
-    };
+    let Some(me) = places.get(i) else { return Vec::new() };
     let (c, n) = (me.at, Point2::new(-me.dir.y, me.dir.x));
     let mut cut: Vec<(f64, f64)> = cells
         .near(c)
@@ -133,10 +118,7 @@ fn open_pieces(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64) -> V
             let (wx, wy) = (c.x - q.at.x, c.y - q.at.y);
             let b = wx * n.x + wy * n.y;
             let disc = b * b - (wx * wx + wy * wy - r * r);
-            (disc > 0.0)
-                .then(|| (-b - disc.sqrt(), -b + disc.sqrt()))
-                .map(|(lo, hi)| (lo.max(-r), hi.min(r)))
-                .filter(|(lo, hi)| lo < hi)
+            (disc > 0.0).then(|| (-b - disc.sqrt(), -b + disc.sqrt())).map(|(lo, hi)| (lo.max(-r), hi.min(r))).filter(|(lo, hi)| lo < hi)
         })
         .collect();
     cut.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -163,53 +145,23 @@ fn piece_count(a: f64, b: f64, delta: f64) -> usize {
 /// the discs alone (no stock is read): one at the start of each open part and
 /// one at the end of each piece. A float, so that the sum over many places
 /// cannot overflow.
-pub(super) fn queries(
-    places: &[Place],
-    cells: &Cells,
-    i: usize,
-    r: f64,
-    lag: f64,
-    delta: f64,
-) -> f64 {
-    open_pieces(places, cells, i, r, lag)
-        .iter()
-        .map(|&(a, b)| 1.0 + piece_count(a, b, delta) as f64)
-        .sum()
+pub(super) fn queries(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64, delta: f64) -> f64 {
+    open_pieces(places, cells, i, r, lag).iter().map(|&(a, b)| 1.0 + piece_count(a, b, delta) as f64).sum()
 }
 
 /// The read at place `i` for a tool of radius `r`: the discs of the places
 /// at least `lag` of path behind it clear the stock of `stock`; the rest of
 /// the diameter is read in pieces of at most `delta`.
-pub(super) fn width(
-    places: &[Place],
-    cells: &Cells,
-    i: usize,
-    r: f64,
-    lag: f64,
-    delta: f64,
-    stock: &dyn StockRead,
-) -> Width {
-    let Some(me) = places.get(i) else {
-        return Width {
-            ae: 0.0,
-            full: false,
-        };
-    };
+pub(super) fn width(places: &[Place], cells: &Cells, i: usize, r: f64, lag: f64, delta: f64, stock: &dyn StockRead) -> Width {
+    let Some(me) = places.get(i) else { return Width { ae: 0.0, full: false } };
     let (c, n) = (me.at, Point2::new(-me.dir.y, me.dir.x));
     let mut ae = 0.0;
     for (a, b) in open_pieces(places, cells, i, r, lag) {
         let k = piece_count(a, b, delta);
-        let at = |u: f64| {
-            stock
-                .material_at(Point2::new(c.x + u * n.x, c.y + u * n.y))
-                .unwrap_or(true)
-        };
+        let at = |u: f64| stock.material_at(Point2::new(c.x + u * n.x, c.y + u * n.y)).unwrap_or(true);
         let mut prev = at(a);
         for m in 1..=k {
-            let (u0, u1) = (
-                a + (b - a) * (m - 1) as f64 / k as f64,
-                a + (b - a) * m as f64 / k as f64,
-            );
+            let (u0, u1) = (a + (b - a) * (m - 1) as f64 / k as f64, a + (b - a) * m as f64 / k as f64);
             let next = at(u1);
             if prev || next {
                 ae += u1 - u0;
@@ -217,8 +169,5 @@ pub(super) fn width(
             prev = next;
         }
     }
-    Width {
-        ae,
-        full: ae >= 2.0 * r - crate::KERNEL_TOL,
-    }
+    Width { ae, full: ae >= 2.0 * r - crate::KERNEL_TOL }
 }

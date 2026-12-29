@@ -48,8 +48,7 @@ fn box_stock(world: &World, history: &mut History, dx: f64, dy: f64, dz: f64) {
 }
 
 fn contour_params() -> OpParams {
-    OpParams::Contour {
-        floor_stock: 0.0,
+    OpParams::Contour { floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
@@ -68,8 +67,7 @@ fn contour_params() -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -93,8 +91,7 @@ fn drill_params(hole: camcraft_app::drilling::Hole, top_z: f64, clearance_z: f64
         plunge_feed: 100.0,
         holes: vec![hole],
         cross: Vec::new(),
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -196,10 +193,7 @@ fn two_ops_post_to_one_program_cycles_stay_in_their_section() {
     // pairing exists to catch.
     let parts: Vec<&str> = text.split("G90 G17 G94 G54 G40 G49 G80").collect();
     assert_eq!(parts.len(), 3, "one preamble per section: {text}");
-    assert!(
-        parts[1].contains("T01 M6"),
-        "EM-0600-4FL was added first (T1)"
-    );
+    assert!(parts[1].contains("T01 M6"), "EM-0600-4FL was added first (T1)");
     assert!(
         parts[1].contains("G01") || parts[1].contains("G02"),
         "the contour chain posted"
@@ -210,7 +204,10 @@ fn two_ops_post_to_one_program_cycles_stay_in_their_section() {
         parts[1]
     );
     assert!(parts[2].contains("T02 M6"), "DR-0400 was added second (T2)");
-    assert!(parts[2].contains("G99"), "the cycle returns to R (#994)");
+    assert!(
+        parts[2].contains("G99"),
+        "the cycle returns to R (#994)"
+    );
     assert!(
         parts[2].contains("G73 X20. Y20."),
         "the peck block, at its hole: {}",
@@ -236,10 +233,7 @@ fn a_probe_ahead_of_a_drill_keeps_the_cycle_at_its_hole() {
     let mut history = History::default();
     box_stock(&world, &mut history, 40.0, 40.0, 20.0); // the probe fixture's own block (probe_op.rs)
     let probe = camcraft_app::tools::probe_tool(4.0, 30.0);
-    history.execute(
-        &world,
-        AddTool::new(&world, "PROBE-4", probe).expect("probe"),
-    );
+    history.execute(&world, AddTool::new(&world, "PROBE-4", probe).expect("probe"));
     add_tool(&world, &mut history, "DR-0400");
     // One face touch on the block's top, at its middle (a box stock is
     // centred on the origin), checked only: nothing is set.
@@ -263,10 +257,7 @@ fn a_probe_ahead_of_a_drill_keeps_the_cycle_at_its_hole() {
     };
     let cmd = CreateOperation::new(&world, "Probe1", "PROBE-4", SrcRef::Stock, touch);
     history.execute(&world, cmd.expect("create probe"));
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Probe1").expect("generate probe"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate probe"));
     let cmd = CreateOperation::new(
         &world,
         "Drill1",
@@ -276,18 +267,11 @@ fn a_probe_ahead_of_a_drill_keeps_the_cycle_at_its_hole() {
         drill_params(hole(10.0, 10.0, 2.0, 20.0, 10.0, false), 20.0, 24.0),
     );
     history.execute(&world, cmd.expect("create drill"));
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Drill1").expect("generate drill"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Drill1").expect("generate drill"));
     for op in ["Probe1", "Drill1"] {
         let e = model::find_by_name(&world, op).expect("op");
         let cache = model::toolpath_of(&world, &e).expect("cache");
-        assert!(
-            cache.warnings.is_empty(),
-            "{op} fixture must generate silent: {:?}",
-            cache.warnings
-        );
+        assert!(cache.warnings.is_empty(), "{op} fixture must generate silent: {:?}", cache.warnings);
     }
 
     let path = tmp_nc("probe-drill");
@@ -298,11 +282,7 @@ fn a_probe_ahead_of_a_drill_keeps_the_cycle_at_its_hole() {
 
     let parts: Vec<&str> = text.split("G90 G17 G94 G54 G40 G49 G80").collect();
     assert_eq!(parts.len(), 3, "one preamble per section: {text}");
-    assert!(
-        parts[1].contains("G31 "),
-        "the probe's touches are in its own section: {}",
-        parts[1]
-    );
+    assert!(parts[1].contains("G31 "), "the probe's touches are in its own section: {}", parts[1]);
     let drill = parts[2];
     let word = |l: &str, w: &str| l.split_whitespace().any(|t| t == w);
     let cycles: Vec<usize> = drill
@@ -313,10 +293,7 @@ fn a_probe_ahead_of_a_drill_keeps_the_cycle_at_its_hole() {
         .collect();
     assert_eq!(cycles.len(), 1, "one cycle, the drill's own: {drill}");
     let at = drill.lines().nth(cycles[0]).unwrap_or_default();
-    assert!(
-        at.contains("X10. Y10."),
-        "the cycle block, at its hole: {at}"
-    );
+    assert!(at.contains("X10. Y10."), "the cycle block, at its hole: {at}");
     // Ahead of its cycle the drill only positions: no feed. A cycle
     // seated late leaves the plunge to the hole's depth as a plain G01.
     assert!(
@@ -325,11 +302,7 @@ fn a_probe_ahead_of_a_drill_keeps_the_cycle_at_its_hole() {
     );
     // The viewer's map reads the same anchor: the cycle's line stands
     // over its own hole, not over a move of the probe ahead of it.
-    let line = posted
-        .program
-        .lines()
-        .position(|l| l == at)
-        .expect("the cycle's line");
+    let line = posted.program.lines().position(|l| l == at).expect("the cycle's line");
     let pos = posted.line_pos[line].expect("a cycle line resolves to its anchored move");
     assert!(
         (pos[0] - 10.0).abs() < 1e-6 && (pos[1] - 10.0).abs() < 1e-6,
@@ -356,11 +329,7 @@ fn an_unborn_toolpath_refuses_to_post() {
 }
 
 fn face_params() -> OpParams {
-    OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -407,10 +376,7 @@ fn a_stale_operation_blocks_the_post_and_leaves_the_file_untouched() {
     // and the post runs again (issue #89: Drill1 reads what Contour1
     // ahead of it removed, so Contour1's new path moves Drill1 too).
     for op in ["Contour1", "Drill1"] {
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, op).expect("regenerate"),
-        );
+        history.execute(&world, GenerateOperation::new(&world, op).expect("regenerate"));
     }
     posting::post_setup(&world, &path).expect("fresh again posts");
     let _ = std::fs::remove_file(&path);
@@ -432,10 +398,7 @@ fn a_warned_path_blocks_even_though_it_generated() {
     let mut stub = catalog_tool("EM-0600-4FL");
     stub.flute_len = 2.0;
     stub.shank_d = 8.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0600-4FL", stub).expect("stub tool"),
-    );
+    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", stub).expect("stub tool"));
     history.execute(
         &world,
         ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
@@ -697,23 +660,13 @@ fn a_non_g54_slot_is_what_the_script_writes() {
     add_tool(&world, &mut history, "EM-0400-2FL");
     // A heights-referenced WCS must be placed before it can be measured
     // from (the same law the panels enforce by refusing to resolve).
-    history.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
     history.execute(
         &world,
         SetWcsOrigin::new(&world, Location::default()).expect("place the WCS"),
     );
-    history.execute(
-        &world,
-        SetSetupWorkOffset::new(&world, "Setup1", Some(1)).expect("pick G55"),
-    );
-    let params = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    history.execute(&world, SetSetupWorkOffset::new(&world, "Setup1", Some(1)).expect("pick G55"));
+    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::of(HeightReference::WorkOffset, 25.0),
@@ -1109,9 +1062,7 @@ mod hole_corner_lead;
 
 // #7192: a drill over a through hole states its overcut.
 #[path = "posting/drill_oversize_gouge.rs"]
-mod drill_oversize_gouge;
-#[path = "posting/warnings_as_data.rs"]
-mod warnings_as_data; // #5859: post warnings as data
+mod drill_oversize_gouge; #[path = "posting/warnings_as_data.rs"] mod warnings_as_data; // #5859: post warnings as data
 
 // #7076: native SINUMERIK CYCLE81 positions X/Y when Clearance == R.
 #[path = "posting/sinumerik_siemens_cycle_xy.rs"]
@@ -1119,9 +1070,7 @@ mod sinumerik_siemens_cycle_xy;
 
 // #7148: a speed outside the chosen spindle belt range warns at verify.
 #[path = "posting/belt_range.rs"]
-mod belt_range;
-#[path = "posting/gate_problem_kinds.rs"]
-mod gate_problem_kinds; // #5859 I2: gate problem kinds
+mod belt_range; #[path = "posting/gate_problem_kinds.rs"] mod gate_problem_kinds; // #5859 I2: gate problem kinds
 
 // #7769: the bundled 3D guide posts.
 #[path = "posting/guide_3d_posts.rs"]

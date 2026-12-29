@@ -5,9 +5,9 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::stock_sim::dist_seg_tri;
 
-use super::super::grid::SupSet;
 use super::super::params::SPLIT_MZ;
-use super::super::support::dist2_pt_tri;
+use super::super::grid::SupSet;
+use super::super::support::{dist2_pt_tri};
 use super::split_true_runs;
 
 /// Parameters for vertical column clearance along one ring level.
@@ -26,11 +26,7 @@ pub(super) struct ColumnLaw<'a> {
 fn overhang_column_clear(q: Point2, law: &ColumnLaw<'_>) -> bool {
     let (x, y, cz, top_cz) = (q.x, q.y, law.cz, law.top);
     let (hi, lo) = (top_cz.max(cz), top_cz.min(cz));
-    let (a, b, c) = (
-        Point3::new(x, y, hi),
-        Point3::new(x, y, lo),
-        Point3::new(x, y, cz),
-    );
+    let (a, b, c) = (Point3::new(x, y, hi), Point3::new(x, y, lo), Point3::new(x, y, cz));
     let z_cut = lo - law.strict_lim - 1e-4;
     let mut min_col = f64::INFINITY;
     let mut upper_tier_hit = false;
@@ -48,9 +44,7 @@ fn overhang_column_clear(q: Point2, law: &ColumnLaw<'_>) -> bool {
         min_col = min_col.min(d);
         if d < law.strict_lim && !upper_tier_hit {
             let tri_zmin = s.tri[0].z.min(s.tri[1].z).min(s.tri[2].z);
-            if s.m.z <= SPLIT_MZ
-                && tri_zmin > cz + 1e-4
-                && d < dist2_pt_tri(c, &s.tri).sqrt() - 1e-4
+            if s.m.z <= SPLIT_MZ && tri_zmin > cz + 1e-4 && d < dist2_pt_tri(c, &s.tri).sqrt() - 1e-4
             {
                 upper_tier_hit = true;
             }

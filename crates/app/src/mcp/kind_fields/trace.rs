@@ -48,18 +48,10 @@ struct Ctx {
 /// Traces `T` with its root at `root`. At a root enum the variant `pick`
 /// is followed; every other enum follows its first variant.
 pub(crate) fn trace<T: DeserializeOwned>(root: &str, pick: Option<&str>) -> BTreeMap<String, Node> {
-    let ctx = RefCell::new(Ctx {
-        pick: pick.map(str::to_owned),
-        ..Ctx::default()
-    });
+    let ctx = RefCell::new(Ctx { pick: pick.map(str::to_owned), ..Ctx::default() });
     for _ in 0..MAX_PASSES {
         ctx.borrow_mut().failed = None;
-        let done = T::deserialize(Tracer {
-            ctx: &ctx,
-            path: root.to_owned(),
-            depth: 0,
-        })
-        .is_ok();
+        let done = T::deserialize(Tracer { ctx: &ctx, path: root.to_owned(), depth: 0 }).is_ok();
         let mut c = ctx.borrow_mut();
         match c.failed.take() {
             Some(p) if !done && !c.skip.contains(&p) => {
@@ -72,11 +64,7 @@ pub(crate) fn trace<T: DeserializeOwned>(root: &str, pick: Option<&str>) -> BTre
 }
 
 fn child(path: &str, name: &str) -> String {
-    if path.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{path}.{name}")
-    }
+    if path.is_empty() { name.to_owned() } else { format!("{path}.{name}") }
 }
 
 struct Tracer<'c> {
@@ -98,11 +86,7 @@ impl Tracer<'_> {
         self.mark(|n| n.ty = ty)
     }
     fn at(&self, path: String) -> Self {
-        Tracer {
-            ctx: self.ctx,
-            path,
-            depth: self.depth.saturating_add(1),
-        }
+        Tracer { ctx: self.ctx, path, depth: self.depth.saturating_add(1) }
     }
 }
 
@@ -141,20 +125,12 @@ impl<'de> de::Deserializer<'de> for Tracer<'_> {
         deserialize_ignored_any => "any", visit_unit();
     }
 
-    fn deserialize_unit_struct<V: Visitor<'de>>(
-        self,
-        _name: &'static str,
-        visitor: V,
-    ) -> Result<V::Value, Error> {
+    fn deserialize_unit_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Error> {
         self.ty("null")?;
         visitor.visit_unit()
     }
 
-    fn deserialize_newtype_struct<V: Visitor<'de>>(
-        self,
-        _name: &'static str,
-        visitor: V,
-    ) -> Result<V::Value, Error> {
+    fn deserialize_newtype_struct<V: Visitor<'de>>(self, _name: &'static str, visitor: V) -> Result<V::Value, Error> {
         visitor.visit_newtype_struct(self)
     }
 
@@ -166,27 +142,16 @@ impl<'de> de::Deserializer<'de> for Tracer<'_> {
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Error> {
         self.ty("array")?;
         let elem = self.at(format!("{}[]", self.path));
-        visitor.visit_seq(Seq {
-            tracer: Some(elem),
-            left: 1,
-        })
+        visitor.visit_seq(Seq { tracer: Some(elem), left: 1 })
     }
 
     fn deserialize_tuple<V: Visitor<'de>>(self, len: usize, visitor: V) -> Result<V::Value, Error> {
         self.ty("array")?;
         let elem = self.at(format!("{}[]", self.path));
-        visitor.visit_seq(Seq {
-            tracer: Some(elem),
-            left: len,
-        })
+        visitor.visit_seq(Seq { tracer: Some(elem), left: len })
     }
 
-    fn deserialize_tuple_struct<V: Visitor<'de>>(
-        self,
-        _name: &'static str,
-        len: usize,
-        visitor: V,
-    ) -> Result<V::Value, Error> {
+    fn deserialize_tuple_struct<V: Visitor<'de>>(self, _name: &'static str, len: usize, visitor: V) -> Result<V::Value, Error> {
         self.deserialize_tuple(len, visitor)
     }
 
@@ -195,11 +160,7 @@ impl<'de> de::Deserializer<'de> for Tracer<'_> {
             n.ty = "object";
             n.opaque = true;
         })?;
-        visitor.visit_map(Fields {
-            tracer: self,
-            fields: &[],
-            at: 0,
-        })
+        visitor.visit_map(Fields { tracer: self, fields: &[], at: 0 })
     }
 
     fn deserialize_struct<V: Visitor<'de>>(
@@ -212,11 +173,7 @@ impl<'de> de::Deserializer<'de> for Tracer<'_> {
             n.ty = "object";
             n.fields = fields.to_vec();
         })?;
-        visitor.visit_map(Fields {
-            tracer: self,
-            fields,
-            at: 0,
-        })
+        visitor.visit_map(Fields { tracer: self, fields, at: 0 })
     }
 
     fn deserialize_enum<V: Visitor<'de>>(
@@ -229,26 +186,12 @@ impl<'de> de::Deserializer<'de> for Tracer<'_> {
             n.ty = "string";
             n.values = variants.to_vec();
         })?;
-        let wanted = if self.depth == 0 {
-            self.ctx.borrow().pick.clone()
-        } else {
-            None
-        };
+        let wanted = if self.depth == 0 { self.ctx.borrow().pick.clone() } else { None };
         let variant = match wanted {
-            Some(w) => variants
-                .iter()
-                .copied()
-                .find(|v| *v == w)
-                .ok_or_else(|| de::Error::custom("no such variant"))?,
-            None => variants
-                .first()
-                .copied()
-                .ok_or_else(|| de::Error::custom("an enum without variants"))?,
+            Some(w) => variants.iter().copied().find(|v| *v == w).ok_or_else(|| de::Error::custom("no such variant"))?,
+            None => variants.first().copied().ok_or_else(|| de::Error::custom("an enum without variants"))?,
         };
-        visitor.visit_enum(Variant {
-            tracer: self,
-            variant,
-        })
+        visitor.visit_enum(Variant { tracer: self, variant })
     }
 }
 
@@ -259,10 +202,7 @@ struct Seq<'c> {
 
 impl<'de> de::SeqAccess<'de> for Seq<'_> {
     type Error = Error;
-    fn next_element_seed<T: DeserializeSeed<'de>>(
-        &mut self,
-        seed: T,
-    ) -> Result<Option<T::Value>, Error> {
+    fn next_element_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, Error> {
         if self.left == 0 {
             return Ok(None);
         }
@@ -283,18 +223,13 @@ struct Fields<'c> {
 
 impl Fields<'_> {
     fn path(&self) -> Option<String> {
-        self.fields
-            .get(self.at)
-            .map(|f| child(&self.tracer.path, f))
+        self.fields.get(self.at).map(|f| child(&self.tracer.path, f))
     }
 }
 
 impl<'de> de::MapAccess<'de> for Fields<'_> {
     type Error = Error;
-    fn next_key_seed<K: DeserializeSeed<'de>>(
-        &mut self,
-        seed: K,
-    ) -> Result<Option<K::Value>, Error> {
+    fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Error> {
         while let Some(p) = self.path() {
             if !self.tracer.ctx.borrow().skip.contains(&p) {
                 break;
@@ -311,9 +246,7 @@ impl<'de> de::MapAccess<'de> for Fields<'_> {
     }
 
     fn next_value_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<T::Value, Error> {
-        let path = self
-            .path()
-            .ok_or_else(|| de::Error::custom("a value without a key"))?;
+        let path = self.path().ok_or_else(|| de::Error::custom("a value without a key"))?;
         self.at += 1;
         let out = seed.deserialize(self.tracer.at(path.clone()));
         if out.is_err() {
@@ -334,10 +267,7 @@ struct Variant<'c> {
 impl<'de, 'c> de::EnumAccess<'de> for Variant<'c> {
     type Error = Error;
     type Variant = Tracer<'c>;
-    fn variant_seed<V: DeserializeSeed<'de>>(
-        self,
-        seed: V,
-    ) -> Result<(V::Value, Tracer<'c>), Error> {
+    fn variant_seed<V: DeserializeSeed<'de>>(self, seed: V) -> Result<(V::Value, Tracer<'c>), Error> {
         let key: StrDeserializer<'_, Error> = self.variant.into_deserializer();
         let content = self.tracer.at(child(&self.tracer.path, self.variant));
         Ok((seed.deserialize(key)?, content))
@@ -355,11 +285,7 @@ impl<'de> de::VariantAccess<'de> for Tracer<'_> {
     fn tuple_variant<V: Visitor<'de>>(self, len: usize, visitor: V) -> Result<V::Value, Error> {
         de::Deserializer::deserialize_tuple(self, len, visitor)
     }
-    fn struct_variant<V: Visitor<'de>>(
-        self,
-        fields: &'static [&'static str],
-        visitor: V,
-    ) -> Result<V::Value, Error> {
+    fn struct_variant<V: Visitor<'de>>(self, fields: &'static [&'static str], visitor: V) -> Result<V::Value, Error> {
         de::Deserializer::deserialize_struct(self, "", fields, visitor)
     }
 }

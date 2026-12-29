@@ -67,9 +67,7 @@ pub(super) fn section_z_of(
         fold_height(world, setup, src, frame, top_z)
             .ok_or_else(|| unresolved_err("Top of Part Z", top_z, world, setup, src))
             // #9170: a V-Carve of the stock reads the parts that stand in it.
-            .and_then(|z| {
-                super::vcarve_op::stock::check(world, setup, src, params, frame, z).map(|()| z)
-            }),
+            .and_then(|z| super::vcarve_op::stock::check(world, setup, src, params, frame, z).map(|()| z)),
     )
 }
 
@@ -365,9 +363,7 @@ pub(super) fn rim_is(l: &Loop, h: Hole) -> bool {
 /// other kind, and for a radial drill (its region has no rims).
 pub(super) fn rims_of(params: &OpParams) -> Vec<(Point2, f64)> {
     match params {
-        OpParams::Drill { holes, cross, .. } if cross.is_empty() => {
-            holes.iter().map(|h| (h.xy, h.radius)).collect()
-        }
+        OpParams::Drill { holes, cross, .. } if cross.is_empty() => holes.iter().map(|h| (h.xy, h.radius)).collect(),
         // Thread is not declared (#1073 review): its region reads the
         // major circle (#1071, `thread_rims::major_rims`), not the minor
         // rim, so a minor declaration would trace no loop - the thread mill
@@ -412,8 +408,7 @@ pub(super) fn judged_stock<'a>(
     material: &'a Material,
 ) -> Option<&'a [Triangle]> {
     stock_facets.or_else(|| {
-        (matches!(src, SrcRef::Stock)
-            && matches!(params, OpParams::Bore { .. } | OpParams::Thread { .. }))
-        .then_some(&material.facets[..])
+        (matches!(src, SrcRef::Stock) && matches!(params, OpParams::Bore { .. } | OpParams::Thread { .. }))
+            .then_some(&material.facets[..])
     })
 }

@@ -119,8 +119,7 @@ pub(super) fn files(jobs: &[AgieJob], program: &str) -> Result<JobFiles, String>
             if !(0..2).any(|axis| a.max[axis] < b.min[axis] || b.max[axis] < a.min[axis]) {
                 return Err(format!(
                     "The works CUT{} and CUT{} share a cutting area. The work group requires a clear band along X or Y between the complete cutting areas of every pair of works: each punch or opening, threading hole, lead, rough corner and wire",
-                    i + 1,
-                    j + 1
+                    i + 1, j + 1
                 ));
             }
         }
@@ -156,8 +155,5 @@ pub(super) fn files(jobs: &[AgieJob], program: &str) -> Result<JobFiles, String>
         .collect();
     files.push((format!("{program}.SBR"), setup.sbr));
     files.push((format!("{program}.SBL"), setup.sbl));
-    Ok(JobFiles {
-        files,
-        controller_review: setup.controller_review,
-    })
+    Ok(JobFiles { files, controller_review: setup.controller_review })
 }

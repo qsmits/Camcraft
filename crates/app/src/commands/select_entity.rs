@@ -16,9 +16,7 @@ pub struct SelectEntity {
 impl SelectEntity {
     #[must_use]
     pub fn new(target: Option<&str>) -> Self {
-        SelectEntity {
-            target: target.map(str::to_string),
-        }
+        SelectEntity { target: target.map(str::to_string) }
     }
 
     /// Make the target the whole selection of `selection`. A name that is

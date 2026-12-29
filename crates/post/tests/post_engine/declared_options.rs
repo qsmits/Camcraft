@@ -8,18 +8,16 @@
 use camcraft_post::cl::MoveKind;
 use camcraft_post::post::cnc::{self, MoveRec, Record};
 use camcraft_post::post::options::{
-    OptionKind, OptionValue, declared_options, parse_json_overrides, resolve_options,
-    validate_overrides,
+    declared_options, parse_json_overrides, resolve_options, validate_overrides, OptionKind,
+    OptionValue,
 };
-use camcraft_post::post::{ProgramId, engine, machine};
-use serde_json::{Map, Value, json};
+use camcraft_post::post::{engine, machine, ProgramId};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -35,8 +33,7 @@ fn default_vmc() -> Value {
 }
 
 fn vmc_with_safe_retract(z: f64) -> Value {
-    let parsed =
-        camcraft_post::machine::parse_mch(&read("assets/machines/3axis-vmc.mch")).expect("parse");
+    let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/3axis-vmc.mch")).expect("parse");
     let mut m = machine::mirror(&parsed);
     m["safeRetractZ"] = json!(z);
     m
@@ -57,76 +54,26 @@ fn simple_mill_stream() -> String {
         })
     };
     cnc::serialize(&[
-        Record::Param {
-            name: "OperationName".into(),
-            value: json!("Face1"),
-        },
-        Record::Param {
-            name: "ToolDiameter".into(),
-            value: json!(10.0),
-        },
-        Record::Param {
-            name: "WorkOffset".into(),
-            value: json!(1),
-        },
-        Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(50.0),
-        },
-        Record::Param {
-            name: "RetractPlane".into(),
-            value: json!(10.0),
-        },
-        Record::Tool {
-            number: 1,
-            name: "10mm Flat Endmill".into(),
-        },
-        Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(5000.0),
-        },
+        Record::Param { name: "OperationName".into(), value: json!("Face1") },
+        Record::Param { name: "ToolDiameter".into(), value: json!(10.0) },
+        Record::Param { name: "WorkOffset".into(), value: json!(1) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(50.0) },
+        Record::Param { name: "RetractPlane".into(), value: json!(10.0) },
+        Record::Tool { number: 1, name: "10mm Flat Endmill".into() },
+        Record::Param { name: "SpindleSpeed".into(), value: json!(5000.0) },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, 0.0, 0.0, 10.0, None, None, false),
         mv(MoveKind::Rapid, 50.0, 0.0, 10.0, None, None, false),
         mv(MoveKind::Feed, 50.0, 0.0, -2.0, Some(500.0), None, false),
-        mv(
-            MoveKind::Feed,
-            25.0,
-            25.0,
-            -2.0,
-            Some(500.0),
-            Some((25.0, 0.0)),
-            true,
-        ),
+        mv(MoveKind::Feed, 25.0, 25.0, -2.0, Some(500.0), Some((25.0, 0.0)), true),
         Record::Section { begin: false },
-        Record::Param {
-            name: "OperationName".into(),
-            value: json!("Finish1"),
-        },
-        Record::Param {
-            name: "ToolDiameter".into(),
-            value: json!(6.0),
-        },
-        Record::Param {
-            name: "WorkOffset".into(),
-            value: json!(1),
-        },
-        Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(50.0),
-        },
-        Record::Param {
-            name: "RetractPlane".into(),
-            value: json!(10.0),
-        },
-        Record::Tool {
-            number: 2,
-            name: "6mm Flat Endmill".into(),
-        },
-        Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(7000.0),
-        },
+        Record::Param { name: "OperationName".into(), value: json!("Finish1") },
+        Record::Param { name: "ToolDiameter".into(), value: json!(6.0) },
+        Record::Param { name: "WorkOffset".into(), value: json!(1) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(50.0) },
+        Record::Param { name: "RetractPlane".into(), value: json!(10.0) },
+        Record::Tool { number: 2, name: "6mm Flat Endmill".into() },
+        Record::Param { name: "SpindleSpeed".into(), value: json!(7000.0) },
         Record::Section { begin: true },
         mv(MoveKind::Rapid, 0.0, 0.0, 10.0, None, None, false),
         mv(MoveKind::Feed, 10.0, 0.0, -1.0, Some(400.0), None, false),
@@ -151,8 +98,7 @@ fn shipped_milling_posts_declare_valid_option_schemas() {
         let cps = read(rel);
         let schema = declared_options(&cps).unwrap_or_else(|e| panic!("{rel}: {e}"));
         assert!(!schema.is_empty(), "{rel} must declare options");
-        let resolved =
-            resolve_options(&schema, &BTreeMap::new()).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let resolved = resolve_options(&schema, &BTreeMap::new()).unwrap_or_else(|e| panic!("{rel}: {e}"));
         assert_eq!(resolved.len(), schema.len(), "{rel}: every option resolves");
     }
 
@@ -179,10 +125,7 @@ fn shipped_milling_posts_declare_valid_option_schemas() {
         "smoothingLevel",
         "probingStyle",
     ] {
-        assert!(
-            dnm.iter().any(|o| o.key == key),
-            "doosan missing declared option {key}"
-        );
+        assert!(dnm.iter().any(|o| o.key == key), "doosan missing declared option {key}");
     }
 
     let tinyg = declared_options(&read("assets/posts/tinyg.cps")).expect("tinyg schema");
@@ -206,8 +149,7 @@ fn malformed_schemas_and_bad_overrides_are_refused_by_name() {
     let err = declared_options(bad_type).expect_err("bad type refused");
     assert!(err.to_string().contains("foo"), "{err}");
 
-    let bad_enum =
-        r#"declaredOptions = { mode: { type: "enum", choices: ["a", "b"], default: "c" } };"#;
+    let bad_enum = r#"declaredOptions = { mode: { type: "enum", choices: ["a", "b"], default: "c" } };"#;
     let err = declared_options(bad_enum).expect_err("bad enum default refused");
     assert!(err.to_string().contains("mode"), "{err}");
 
@@ -246,22 +188,14 @@ fn fanuc_defaults_are_unchanged_and_declared_options_drive_output() {
     let defaults = resolve_options(&schema, &BTreeMap::new()).expect("defaults");
     let id = ProgramId::default();
 
-    let baseline =
-        engine::run_program_with(&cps, &mch, &stream, &Value::Null, &id).expect("baseline");
+    let baseline = engine::run_program_with(&cps, &mch, &stream, &Value::Null, &id).expect("baseline");
     let with_defaults =
-        engine::run_program_with(&cps, &mch, &stream, &Value::Object(defaults), &id)
-            .expect("defaults");
-    assert_eq!(
-        baseline.program, with_defaults.program,
-        "defaults must match baseline byte-for-byte"
-    );
+        engine::run_program_with(&cps, &mch, &stream, &Value::Object(defaults), &id).expect("defaults");
+    assert_eq!(baseline.program, with_defaults.program, "defaults must match baseline byte-for-byte");
 
     // Sequence numbers + no spaces + header comments + optional stop + R arcs + safeRetract G53.
     let mut ov = BTreeMap::new();
-    ov.insert(
-        "showSequenceNumbers".into(),
-        OptionValue::Str("every-block".into()),
-    );
+    ov.insert("showSequenceNumbers".into(), OptionValue::Str("every-block".into()));
     ov.insert("sequenceNumberStart".into(), OptionValue::Int(100));
     ov.insert("sequenceNumberIncrement".into(), OptionValue::Int(5));
     ov.insert("separateWordsWithSpace".into(), OptionValue::Bool(false));
@@ -282,61 +216,26 @@ fn fanuc_defaults_are_unchanged_and_declared_options_drive_output() {
     )
     .expect("runs custom fanuc options");
     assert!(out.warnings.is_empty(), "warnings: {:?}", out.warnings);
-    assert!(
-        out.program.contains("N100 "),
-        "sequence numbers start at 100"
-    );
-    assert!(
-        out.program.contains("N105 "),
-        "sequence numbers increment by 5"
-    );
-    assert!(
-        out.program.contains("G90G17G94G54G40G49G80"),
-        "words joined without spaces"
-    );
-    assert!(
-        out.program.contains("T1") && out.program.contains("10mm Flat Endmill"),
-        "tool list header"
-    );
+    assert!(out.program.contains("N100 "), "sequence numbers start at 100");
+    assert!(out.program.contains("N105 "), "sequence numbers increment by 5");
+    assert!(out.program.contains("G90G17G94G54G40G49G80"), "words joined without spaces");
+    assert!(out.program.contains("T1") && out.program.contains("10mm Flat Endmill"), "tool list header");
     assert!(out.program.contains("MACHINE:"), "machine header");
     assert!(out.program.contains("POST:"), "post header");
-    assert!(
-        out.program
-            .lines()
-            .any(|l| l.ends_with("M1") || l.contains("M1")),
-        "optional stop"
-    );
-    assert!(
-        out.program.contains("G03") && out.program.contains("R"),
-        "radius arcs written"
-    );
-    assert!(
-        !out.program.contains("I-") && !out.program.contains("I25."),
-        "I omitted in R-arc mode"
-    );
+    assert!(out.program.lines().any(|l| l.ends_with("M1") || l.contains("M1")), "optional stop");
+    assert!(out.program.contains("G03") && out.program.contains("R"), "radius arcs written");
+    assert!(!out.program.contains("I-") && !out.program.contains("I25."), "I omitted in R-arc mode");
     assert!(out.program.contains("G53"), "G53 retract written");
-    assert!(
-        out.program.contains("Z-5."),
-        "stated safeRetractZ written: {}",
-        out.program
-    );
-    assert!(
-        !out.program.contains("G28"),
-        "G28 omitted when G53 selected"
-    );
+    assert!(out.program.contains("Z-5."), "stated safeRetractZ written: {}", out.program);
+    assert!(!out.program.contains("G28"), "G28 omitted when G53 selected");
 
     // G53 on a machine without safeRetractZ must refuse by name, never guess Z0.
     let mut no_safe_z = default_vmc();
-    no_safe_z
-        .as_object_mut()
-        .expect("obj")
-        .remove("safeRetractZ");
+    no_safe_z.as_object_mut().expect("obj").remove("safeRetractZ");
     let no_z = engine::run_program_with(&cps, &no_safe_z, &stream, &Value::Object(opts), &id)
         .expect("runs to warning");
     assert!(
-        no_z.warnings
-            .iter()
-            .any(|w| w.contains("safeRetract") && w.contains("safeRetractZ")),
+        no_z.warnings.iter().any(|w| w.contains("safeRetract") && w.contains("safeRetractZ")),
         "missing safeRetractZ refused by name: {:?}",
         no_z.warnings
     );

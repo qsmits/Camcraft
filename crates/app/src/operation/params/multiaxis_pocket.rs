@@ -3,8 +3,8 @@
 //! ladder, the stamped ladder and the advanced swarf. Provenance:
 //! moved verbatim from `multiaxis.rs`; our own digest law.
 
-use super::digest::{self, w};
 use super::*;
+use super::digest::{self, w};
 
 /// The digest bytes of the pocket door's multi-axis kinds: the bytes
 /// `stamp_multiaxis` dispatches here, never reached by another kind.
@@ -16,9 +16,7 @@ pub(super) fn pocket_arms(
     h: &mut std::hash::DefaultHasher,
 ) {
     let wh = |h: &mut std::hash::DefaultHasher, v: Height| digest::wh(world, setup, src, h, v);
-    let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| {
-        digest::wh_opt(world, setup, src, h, v)
-    };
+    let wh_opt = |h: &mut std::hash::DefaultHasher, v: Option<Height>| digest::wh_opt(world, setup, src, h, v);
     match params {
         // The wrap ladder (M5.1 stage E2, tag 14): the Pocket3D
         // door's bytes without the fields the kernel overrides or

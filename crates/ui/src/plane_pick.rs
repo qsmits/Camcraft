@@ -33,13 +33,7 @@ pub fn arm(state: &mut State, setup: &str) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::Plane);
     match state.plane_pick.as_mut().filter(|d| d.setup == setup) {
         Some(d) => d.picking = true,
-        None => {
-            state.plane_pick = Some(PlanePick {
-                setup: setup.to_owned(),
-                picks: Vec::new(),
-                picking: true,
-            })
-        }
+        None => state.plane_pick = Some(PlanePick { setup: setup.to_owned(), picks: Vec::new(), picking: true }),
     }
     state.geo_pick = GeoPick::Face;
     *state.status = format!("{setup}: pick a flat face to lay on the plane");
@@ -72,9 +66,7 @@ pub fn collecting(state: &State) -> bool {
 /// is refused by name and changes nothing.
 pub fn take(state: &mut State, pick: GeoSel) {
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
-    let Some(draft) = state.plane_pick.as_mut().filter(|d| d.picking) else {
-        return;
-    };
+    let Some(draft) = state.plane_pick.as_mut().filter(|d| d.picking) else { return };
     let setup = draft.setup.clone();
     *state.status = match &pick.feature {
         FeatureSel::Face(_) => {
@@ -90,10 +82,7 @@ pub fn take(state: &mut State, pick: GeoSel) {
         | FeatureSel::Vertex(_)
         | FeatureSel::SketchChain(_)
         | FeatureSel::SketchLayer(_) => {
-            format!(
-                "{setup}: {what} is {} - pick a flat face",
-                crate::pick_words::kind(&pick.feature)
-            )
+            format!("{setup}: {what} is {} - pick a flat face", crate::pick_words::kind(&pick.feature))
         }
     };
 }

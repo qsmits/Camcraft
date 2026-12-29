@@ -3,12 +3,12 @@
 //!
 //! Provenance: our own page law; the pattern of #3384 (Post dialog).
 
-use crate::egui_app::test_harness::Harness;
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::setup_post_options;
-use egui::Vec2;
 use egui::accesskit::Role;
+use egui::Vec2;
 use egui_kittest::kittest::Queryable;
+use crate::egui_app::test_harness::Harness;
 
 use crate::state::{CommandKind, State};
 
@@ -23,18 +23,12 @@ fn frame(ui: &mut egui::Ui, st: &mut State) {
 #[test]
 fn setup_post_page_option_checkbox_is_clickable_when_the_page_scrolls() {
     let mut state = State::new();
-    state.pending.push_back(CommandKind::CreateSetup {
-        name: None,
-        datum_from: None,
-    });
+    state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     state.drain_actions();
     state.open_post_window("Setup1");
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(500.0, 420.0))
-        .build_ui_state(frame, state);
+    let mut h = Harness::builder().with_size(Vec2::new(500.0, 420.0)).build_ui_state(frame, state);
     h.run();
-    h.get_by_label_contains("Post script options")
-        .scroll_to_me();
+    h.get_by_label_contains("Post script options").scroll_to_me();
     h.run_steps(3);
     h.get_by_label_contains("Post script options").click();
     h.run_steps(3);

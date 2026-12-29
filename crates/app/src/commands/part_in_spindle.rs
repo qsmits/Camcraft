@@ -21,8 +21,7 @@ use crate::schema::SetupDef;
 
 /// The setup's current record; refuses a name that is no setup.
 fn record_of(world: &World, setup: &str) -> Result<Option<PartInSpindle>, CommandError> {
-    let entity = model::find_by_name(world, setup)
-        .ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
+    let entity = model::find_by_name(world, setup).ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
     entity
         .entity_view(world)
         .try_get::<&SetupDef>(|d| d.part_in_spindle.clone())
@@ -45,10 +44,7 @@ fn write(world: &World, setup: &str, value: Option<&PartInSpindle>) {
 /// tool has, which the project loader refuses.
 pub(crate) fn rename_station_tool(world: &World, old: &str, new: &str) {
     for (setup, entity) in crate::setup::setups(world) {
-        let Some(Some(mut record)) = entity
-            .entity_view(world)
-            .try_get::<&SetupDef>(|d| d.part_in_spindle.clone())
-        else {
+        let Some(Some(mut record)) = entity.entity_view(world).try_get::<&SetupDef>(|d| d.part_in_spindle.clone()) else {
             continue;
         };
         let mut moved = false;
@@ -88,14 +84,10 @@ impl SetPartInSpindle {
         let prev = record_of(world, setup)?;
         let next = match (&prev, holding) {
             (None, None) => {
-                return Err(CommandError::Invalid(format!(
-                    "setup '{setup}' states no part-in-spindle mode"
-                )));
+                return Err(CommandError::Invalid(format!("setup '{setup}' states no part-in-spindle mode")));
             }
             (Some(p), Some(h)) if p.holding == h => {
-                return Err(CommandError::Invalid(format!(
-                    "setup '{setup}' already holds the part in the spindle this way"
-                )));
+                return Err(CommandError::Invalid(format!("setup '{setup}' already holds the part in the spindle this way")));
             }
             (Some(_), None) => {
                 if let Some((op, _)) = part_in_spindle::ops_of(world, setup).first() {
@@ -114,30 +106,18 @@ impl SetPartInSpindle {
                     )));
                 }
                 if prev.is_none()
-                    && let Some((op, o)) = part_in_spindle::ops_of(world, setup)
-                        .into_iter()
-                        .find(|(_, o)| !part_in_spindle::runs(&o.params))
+                    && let Some((op, o)) = part_in_spindle::ops_of(world, setup).into_iter().find(|(_, o)| !part_in_spindle::runs(&o.params))
                 {
                     return Err(CommandError::Invalid(format!(
                         "setup '{setup}' has {} operation {op}, which part-in-spindle mode does not run - delete or move it first",
                         o.params.kind()
                     )));
                 }
-                let stations = prev
-                    .as_ref()
-                    .map(|p| p.stations.clone())
-                    .unwrap_or_default();
-                Some(checked(PartInSpindle {
-                    holding: h,
-                    stations,
-                })?)
+                let stations = prev.as_ref().map(|p| p.stations.clone()).unwrap_or_default();
+                Some(checked(PartInSpindle { holding: h, stations })?)
             }
         };
-        Ok(Self {
-            setup: setup.to_owned(),
-            prev,
-            next,
-        })
+        Ok(Self { setup: setup.to_owned(), prev, next })
     }
 
     #[must_use]
@@ -166,9 +146,7 @@ pub struct SetTableStation {
 
 fn stated(world: &World, setup: &str) -> Result<PartInSpindle, CommandError> {
     record_of(world, setup)?.ok_or_else(|| {
-        CommandError::Needs(format!(
-            "setup '{setup}' states no part-in-spindle mode - state it first"
-        ))
+        CommandError::Needs(format!("setup '{setup}' states no part-in-spindle mode - state it first"))
     })
 }
 
@@ -180,30 +158,18 @@ impl SetTableStation {
         let prev = stated(world, setup)?;
         match model::find_by_name(world, &station.tool) {
             Some(e) if model::is_tool(world, &e) => {}
-            Some(_) => {
-                return Err(CommandError::Invalid(format!(
-                    "'{}' is not a tool",
-                    station.tool
-                )));
-            }
+            Some(_) => return Err(CommandError::Invalid(format!("'{}' is not a tool", station.tool))),
             None => return Err(CommandError::NotFound(station.tool.clone())),
         }
         if prev.stations.contains(&station) {
-            return Err(CommandError::Invalid(format!(
-                "tool {} already has this table station",
-                station.tool
-            )));
+            return Err(CommandError::Invalid(format!("tool {} already has this table station", station.tool)));
         }
         let mut next = prev.clone();
         match next.stations.iter_mut().find(|s| s.tool == station.tool) {
             Some(s) => *s = station,
             None => next.stations.push(station),
         }
-        Ok(Self {
-            setup: setup.to_owned(),
-            prev,
-            next: checked(next)?,
-        })
+        Ok(Self { setup: setup.to_owned(), prev, next: checked(next)? })
     }
 
     /// Take `tool`'s station off the table.
@@ -212,15 +178,9 @@ impl SetTableStation {
         let mut next = prev.clone();
         next.stations.retain(|s| s.tool != tool);
         if next.stations.len() == prev.stations.len() {
-            return Err(CommandError::Invalid(format!(
-                "tool {tool} has no table station in setup '{setup}'"
-            )));
+            return Err(CommandError::Invalid(format!("tool {tool} has no table station in setup '{setup}'")));
         }
-        Ok(Self {
-            setup: setup.to_owned(),
-            prev,
-            next,
-        })
+        Ok(Self { setup: setup.to_owned(), prev, next })
     }
 
     #[must_use]

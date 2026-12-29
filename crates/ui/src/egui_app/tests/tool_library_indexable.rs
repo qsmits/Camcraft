@@ -136,26 +136,16 @@ fn the_insert_picker_is_a_kit_dropdown_that_writes_the_draft() {
     click_window_button(&mut h, indexable_mill::OPEN);
     h.run_steps(2);
     let draft = |h: &super::tool_library_editor::H| {
-        h.state()
-            .state
-            .tool_library
-            .as_ref()
-            .and_then(|v| v.indexable_mill.clone())
-            .expect("the modal is open")
+        h.state().state.tool_library.as_ref().and_then(|v| v.indexable_mill.clone()).expect("the modal is open")
     };
     let first = draft(&h);
     // Choose "None (unassigned)" in the shared insert picker by pointer.
-    h.get_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("APMT")))
-        .click();
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("APMT"))).click();
     h.run_steps(2);
-    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("None (unassigned)"))
-        .click();
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("None (unassigned)")).click();
     h.run_steps(2);
     let after = draft(&h);
-    assert!(
-        first.group_insert_id.is_some() && after.group_insert_id.is_none(),
-        "the pick clears the shared insert"
-    );
+    assert!(first.group_insert_id.is_some() && after.group_insert_id.is_none(), "the pick clears the shared insert");
 }
 
 /// #6302 (slice G4): every value of the modal's rows starts at one x: the
@@ -172,35 +162,16 @@ fn the_value_fields_of_the_modal_start_at_one_x() {
     h.run_steps(4);
     let x = |n: egui_kittest::Node<'_>| n.rect().min.x;
     let name = x(h.get_by_role_and_label(Role::TextInput, "Tool name"));
-    let body = x(h.get_by(|n| {
-        n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Square"))
-    }));
-    let seats =
-        x(h.get_by(|n| {
-            n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))
-        }));
-    let insert = x(h.get_by(|n| {
-        n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("APMT"))
-    }));
-    for (what, v) in [
-        ("Cutter body", body),
-        ("Seat count", seats),
-        ("Insert", insert),
-    ] {
-        assert!(
-            (v - name).abs() < 0.5,
-            "{what} starts at {v}, Tool name at {name}"
-        );
+    let body = x(h.get_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Square"))));
+    let seats = x(h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))));
+    let insert = x(h.get_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("APMT"))));
+    for (what, v) in [("Cutter body", body), ("Seat count", seats), ("Insert", insert)] {
+        assert!((v - name).abs() < 0.5, "{what} starts at {v}, Tool name at {name}");
     }
 }
 
 fn draft_of(h: &super::tool_library_editor::H) -> crate::state::IndexableMillDraft {
-    h.state()
-        .state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.indexable_mill.clone())
-        .expect("the modal is open")
+    h.state().state.tool_library.as_ref().and_then(|v| v.indexable_mill.clone()).expect("the modal is open")
 }
 
 /// The words of the per-seat pickers, top to bottom.
@@ -208,10 +179,7 @@ fn seat_picks(h: &super::tool_library_editor::H) -> Vec<String> {
     use egui::accesskit::Role;
     let mut v: Vec<_> = h
         .query_all_by(|n| {
-            n.role() == Role::ComboBox
-                && n.value().is_some_and(|v| {
-                    v.starts_with("Use group insert") || v.starts_with("Unassigned")
-                })
+            n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Use group insert") || v.starts_with("Unassigned"))
         })
         .map(|n| (n.rect().min.y, n.value().unwrap_or_default()))
         .collect();
@@ -233,40 +201,25 @@ fn the_seat_count_the_tick_and_a_per_seat_pick_write_the_draft() {
     click_window_button(&mut h, indexable_mill::OPEN);
     h.run_steps(3);
     assert_eq!(draft_of(&h).seat_count, 3);
-    h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3')))
-        .click();
+    h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))).click();
     h.run_steps(2);
-    h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3')))
-        .type_text("4");
+    h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))).type_text("4");
     h.key_press(egui::Key::Enter);
     h.run_steps(3);
     let d = draft_of(&h);
     assert_eq!(d.seat_count, 4, "the typed seat count lands in the draft");
     assert!(!d.show_overrides && d.overrides.is_empty());
-    assert!(
-        seat_picks(&h).is_empty(),
-        "no per-seat pickers before the tick"
-    );
+    assert!(seat_picks(&h).is_empty(), "no per-seat pickers before the tick");
 
-    h.get_by_role_and_label(Role::CheckBox, "Per-seat insert overrides")
-        .click();
+    h.get_by_role_and_label(Role::CheckBox, "Per-seat insert overrides").click();
     h.run_steps(3);
     assert!(draft_of(&h).show_overrides, "the tick lands in the draft");
-    assert_eq!(
-        seat_picks(&h),
-        vec!["Use group insert"; 4],
-        "one picker for each seat"
-    );
+    assert_eq!(seat_picks(&h), vec!["Use group insert"; 4], "one picker for each seat");
 
     // A pick on the second seat changes that seat only.
     {
         let mut c: Vec<_> = h
-            .query_all_by(|n| {
-                n.role() == Role::ComboBox
-                    && n.value().is_some_and(|v| {
-                        v.starts_with("Use group insert") || v.starts_with("Unassigned")
-                    })
-            })
+            .query_all_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Use group insert") || v.starts_with("Unassigned")))
             .collect();
         c.sort_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y));
         c.swap_remove(1).hover();
@@ -274,52 +227,23 @@ fn the_seat_count_the_tick_and_a_per_seat_pick_write_the_draft() {
     h.run_steps(2);
     {
         let mut c: Vec<_> = h
-            .query_all_by(|n| {
-                n.role() == Role::ComboBox
-                    && n.value().is_some_and(|v| {
-                        v.starts_with("Use group insert") || v.starts_with("Unassigned")
-                    })
-            })
+            .query_all_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v.starts_with("Use group insert") || v.starts_with("Unassigned")))
             .collect();
         c.sort_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y));
         c.swap_remove(1).click();
     }
     h.run_steps(4);
-    h.get_by(|n| {
-        n.role() != Role::ComboBox && n.label().as_deref() == Some("Unassigned (incomplete)")
-    })
-    .click();
+    h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some("Unassigned (incomplete)")).click();
     h.run_steps(3);
-    assert_eq!(
-        seat_picks(&h),
-        vec![
-            "Use group insert",
-            "Unassigned (incomplete)",
-            "Use group insert",
-            "Use group insert"
-        ]
-    );
+    assert_eq!(seat_picks(&h), vec!["Use group insert", "Unassigned (incomplete)", "Use group insert", "Use group insert"]);
     let d = draft_of(&h);
-    assert_eq!(
-        d.overrides.len(),
-        1,
-        "one seat is overridden: {:?}",
-        d.overrides
-    );
+    assert_eq!(d.overrides.len(), 1, "one seat is overridden: {:?}", d.overrides);
     assert_eq!(d.overrides[0].1, None, "the seat is left unassigned");
-    assert!(
-        d.overrides[0].0.ends_with('2'),
-        "the second seat: {}",
-        d.overrides[0].0
-    );
+    assert!(d.overrides[0].0.ends_with('2'), "the second seat: {}", d.overrides[0].0);
 
-    h.get_by_role_and_label(Role::CheckBox, "Per-seat insert overrides")
-        .click();
+    h.get_by_role_and_label(Role::CheckBox, "Per-seat insert overrides").click();
     h.run_steps(3);
-    assert!(
-        !draft_of(&h).show_overrides && seat_picks(&h).is_empty(),
-        "the tick hides the pickers"
-    );
+    assert!(!draft_of(&h).show_overrides && seat_picks(&h).is_empty(), "the tick hides the pickers");
 }
 
 /// #6302 (slice G4): the seat count drags one seat for each pixel, as the
@@ -333,36 +257,20 @@ fn the_seat_count_drags_one_seat_for_each_pixel() {
     h.run_steps(2);
     click_window_button(&mut h, indexable_mill::OPEN);
     h.run_steps(3);
-    let from = h
-        .get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3')))
-        .rect()
-        .center();
+    let from = h.get_by(|n| n.role() == Role::SpinButton && n.value().is_some_and(|v| v.starts_with('3'))).rect().center();
     h.event(egui::Event::PointerMoved(from));
     h.run_steps(1);
-    h.event(egui::Event::PointerButton {
-        pos: from,
-        button: egui::PointerButton::Primary,
-        pressed: true,
-        modifiers: egui::Modifiers::NONE,
-    });
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
     h.run_steps(1);
     for dx in [10.0, 20.0, 30.0, 40.0, 50.0, 60.0] {
         h.event(egui::Event::PointerMoved(from + egui::vec2(dx, 0.0)));
         h.run_steps(1);
     }
     let to = from + egui::vec2(60.0, 0.0);
-    h.event(egui::Event::PointerButton {
-        pos: to,
-        button: egui::PointerButton::Primary,
-        pressed: false,
-        modifiers: egui::Modifiers::NONE,
-    });
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
     h.run_steps(2);
     let n = draft_of(&h).seat_count;
-    assert!(
-        n >= 20,
-        "a drag of 60 px adds about 50 seats, up to the limit (3 -> {n}); a step of 0.1 adds about 5"
-    );
+    assert!(n >= 20, "a drag of 60 px adds about 50 seats, up to the limit (3 -> {n}); a step of 0.1 adds about 5");
 }
 
 /// #8054: the report's case in the editor. A 50 mm diameter typed on a
@@ -380,15 +288,8 @@ fn a_diameter_outside_the_body_range_is_refused_on_apply() {
     click_window_button(&mut h, "Apply");
     assert_eq!(tool(&h, &name), before, "the refused edit changes nothing");
     let status = h.state().state.status.clone();
-    assert!(
-        status.starts_with("tool not updated: ") && status.contains("indexable cutter body"),
-        "{status}"
-    );
-    assert_eq!(
-        draft(&mut h).diameter,
-        50.0,
-        "the typed number stays in the draft"
-    );
+    assert!(status.starts_with("tool not updated: ") && status.contains("indexable cutter body"), "{status}");
+    assert_eq!(draft(&mut h).diameter, 50.0, "the typed number stays in the draft");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

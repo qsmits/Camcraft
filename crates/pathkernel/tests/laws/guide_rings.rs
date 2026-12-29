@@ -2,16 +2,13 @@
 //! distance to the walls, spaced by the choice's stepover; a full-width
 //! stretch is named (#3788); a small piece is kept; each refusal is named.
 
-use super::guide_kit::{
-    all_inside, around, center, circle, mark_pts, marks, outline, p, pocket, rect, same_set,
-    to_edge, to_set,
-};
+use super::guide_kit::{around, center, circle, marks, mark_pts, outline, p, pocket, rect, same_set, to_edge, to_set, all_inside};
 use camcraft_pathkernel::guide::rings::{
-    BAND_NOT_YET, NO_RING, NOT_RINGS, OFFSET_BELOW_CENTER, TOO_MANY_RINGS, WALL_STRIP_UNCUT,
+    BAND_NOT_YET, NOT_RINGS, NO_RING, OFFSET_BELOW_CENTER, TOO_MANY_RINGS, WALL_STRIP_UNCUT,
 };
 use camcraft_pathkernel::guide::{
-    BAD_TOL, Circle, Family, GuideChoice, GuidePlanner, GuideSet, Guides, MarkKind, RingPlanner,
-    RingRef, RingsChoice, RowsChoice, STEP_ABOVE_DIAMETER, Span,
+    BAD_TOL, Circle, Family, GuideChoice, GuidePlanner, GuideSet, Guides, MarkKind, RingPlanner, RingRef,
+    RingsChoice, RowsChoice, STEP_ABOVE_DIAMETER, Span,
 };
 use camcraft_pathkernel::{KernelRegion, Refusal, Verdict};
 
@@ -44,11 +41,7 @@ fn disc() -> KernelRegion {
 /// With a tool of radius 2 the neck of the centre is 4 mm wide: narrower
 /// than two steps of 3 mm.
 fn waist() -> KernelRegion {
-    let shape = outline(&[
-        circle(-25.0, 0.0, 15.0, 192),
-        circle(25.0, 0.0, 15.0, 192),
-        rect(-12.0, -4.0, 12.0, 4.0),
-    ]);
+    let shape = outline(&[circle(-25.0, 0.0, 15.0, 192), circle(25.0, 0.0, 15.0, 192), rect(-12.0, -4.0, 12.0, 4.0)]);
     pocket(shape, vec![], 2.0)
 }
 
@@ -56,8 +49,7 @@ fn waist() -> KernelRegion {
 fn the_guide_stage_takes_no_start_side() {
     // Laws 2 and 3 in the type system: a region, a guide choice and a
     // tolerance; no start side, no order, no link.
-    type Stage =
-        fn(&RingPlanner, &KernelRegion, &GuideChoice, f64) -> Result<Verdict<GuideSet>, Refusal>;
+    type Stage = fn(&RingPlanner, &KernelRegion, &GuideChoice, f64) -> Result<Verdict<GuideSet>, Refusal>;
     let _: Stage = <RingPlanner as GuidePlanner>::guide;
 }
 
@@ -69,25 +61,12 @@ fn disc_rings_are_level_sets_spaced_by_the_stepover() {
     // Radii 17, 13, 9, 5, 1: one closed ring each, index 0 to 4.
     assert_eq!(set.curves().len(), 5);
     for (k, c) in set.curves().iter().enumerate() {
-        assert_eq!(
-            (c.k() as usize, c.closed(), c.family()),
-            (k, true, Family::Ring)
-        );
-        let worst = c
-            .pts()
-            .iter()
-            .map(|q| (to_edge(center(&r), q.at()) - 4.0 * k as f64).abs())
-            .fold(0.0, f64::max);
-        assert!(
-            worst < 0.01,
-            "ring {k} is 4 mm per index from the wall: off by {worst}"
-        );
+        assert_eq!((c.k() as usize, c.closed(), c.family()), (k, true, Family::Ring));
+        let worst = c.pts().iter().map(|q| (to_edge(center(&r), q.at()) - 4.0 * k as f64).abs()).fold(0.0, f64::max);
+        assert!(worst < 0.01, "ring {k} is 4 mm per index from the wall: off by {worst}");
     }
     assert!(all_inside(set, center(&r), TOL));
-    assert!(
-        marks(set, MarkKind::Fill).is_empty(),
-        "a step under the tool diameter covers the disc"
-    );
+    assert!(marks(set, MarkKind::Fill).is_empty(), "a step under the tool diameter covers the disc");
 }
 
 #[test]
@@ -98,10 +77,7 @@ fn the_same_region_and_choice_give_the_same_curves_from_any_pick_order() {
     turned.rotate_left(77);
     turned.reverse();
     let b = plan(&pocket(turned, vec![], 3.0), &g);
-    assert!(
-        same_set(a.out().unwrap(), b.out().unwrap(), TOL),
-        "law 1: same curves within 1 um"
-    );
+    assert!(same_set(a.out().unwrap(), b.out().unwrap(), TOL), "law 1: same curves within 1 um");
     assert_eq!(plan(&disc(), &g), a, "law 1: a pure function");
 }
 
@@ -121,70 +97,30 @@ fn the_full_width_stretch_through_a_waist_is_named() {
     // Ring 0 runs through the neck; ring 1 is one loop in each lobe. The
     // two mouths of the neck, which neither ring 0 nor ring 1 reaches, get
     // one clean-up ring each, with the index of ring 1.
-    let fills: Vec<usize> = marks(set, MarkKind::Fill)
-        .iter()
-        .map(|m| m.curve())
-        .collect();
-    let regular = |k: u32| {
-        set.curves()
-            .iter()
-            .enumerate()
-            .filter(|(i, c)| c.k() == k && !fills.contains(i))
-            .count()
-    };
+    let fills: Vec<usize> = marks(set, MarkKind::Fill).iter().map(|m| m.curve()).collect();
+    let regular = |k: u32| set.curves().iter().enumerate().filter(|(i, c)| c.k() == k && !fills.contains(i)).count();
     assert_eq!((regular(0), regular(1)), (1, 2));
     assert_eq!(fills.len(), 2);
     for i in &fills {
         let c = &set.curves()[*i];
         assert_eq!(c.k(), 1);
-        assert!(
-            c.pts()
-                .iter()
-                .all(|q| (q.at().x.abs() - 11.5).abs() < 1.0 && q.at().y.abs() < 2.0),
-            "a clean-up ring in a mouth"
-        );
+        assert!(c.pts().iter().all(|q| (q.at().x.abs() - 11.5).abs() < 1.0 && q.at().y.abs() < 2.0), "a clean-up ring in a mouth");
     }
     let wide = marks(set, MarkKind::FullWidth);
-    let named: Vec<_> = wide
-        .iter()
-        .filter(|m| set.curves()[m.curve()].k() == 0 && matches!(m.span(), Span::Part(_)))
-        .collect();
+    let named: Vec<_> = wide.iter().filter(|m| set.curves()[m.curve()].k() == 0 && matches!(m.span(), Span::Part(_))).collect();
     // Each strand of ring 0 in the neck is one named stretch. It ends where
     // the clean-up rings of the mouths come within the tool diameter.
-    assert_eq!(
-        named.len(),
-        2,
-        "each strand of ring 0 in the neck is one named stretch"
-    );
+    assert_eq!(named.len(), 2, "each strand of ring 0 in the neck is one named stretch");
     for m in &named {
         let pts = mark_pts(set, m);
-        let (lo, hi) = pts
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| {
-                (a.min(q.x), b.max(q.x))
-            });
-        assert!(
-            lo < -6.0 && hi > 6.0,
-            "the stretch runs along the neck to the mouths: x {lo} to {hi}"
-        );
-        assert!(
-            pts.iter().all(|q| (q.y.abs() - 2.0).abs() < 0.05),
-            "on a strand of the neck"
-        );
-        assert!(
-            pts.iter().all(|q| q.x.abs() < 11.0),
-            "the stretch stays in the neck: {:?}",
-            pts.first()
-        );
+        let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.x), b.max(q.x)));
+        assert!(lo < -6.0 && hi > 6.0, "the stretch runs along the neck to the mouths: x {lo} to {hi}");
+        assert!(pts.iter().all(|q| (q.y.abs() - 2.0).abs() < 0.05), "on a strand of the neck");
+        assert!(pts.iter().all(|q| q.x.abs() < 11.0), "the stretch stays in the neck: {:?}", pts.first());
     }
     // Far from the neck, ring 0 has ring 1 within the tool diameter: not named.
     assert!(to_set(set, p(-37.0, 0.0)) < 1.0);
-    assert!(
-        !named
-            .iter()
-            .flat_map(|m| mark_pts(set, m))
-            .any(|q| q.x < -20.0)
-    );
+    assert!(!named.iter().flat_map(|m| mark_pts(set, m)).any(|q| q.x < -20.0));
 }
 
 #[test]
@@ -197,11 +133,7 @@ fn a_step_above_the_tool_radius_gets_clean_up_rings_and_covers_the_area() {
     assert!(!fills.is_empty(), "the core gets a clean-up ring");
     for m in fills {
         let c = &set.curves()[m.curve()];
-        assert_eq!(
-            (c.k(), c.closed()),
-            (3, true),
-            "the clean-up ring sorts after the deepest ring"
-        );
+        assert_eq!((c.k(), c.closed()), (3, true), "the clean-up ring sorts after the deepest ring");
     }
     assert!(all_inside(set, center(&r), TOL));
 }
@@ -216,12 +148,7 @@ fn a_small_piece_of_the_area_is_kept() {
     let s = plan(&small, &rings(RingRef::Boundary, 0.0, 2.0, None));
     let s = done(&s);
     assert_eq!(s.curves().len(), 1);
-    assert!(
-        s.curves()[0]
-            .pts()
-            .iter()
-            .all(|q| (q.at().x - 53.05).abs() < 0.06 && (q.at().y - 3.05).abs() < 0.06)
-    );
+    assert!(s.curves()[0].pts().iter().all(|q| (q.at().x - 53.05).abs() < 0.06 && (q.at().y - 3.05).abs() < 0.06));
     assert!(plan(&r, &rings(RingRef::Boundary, 0.0, 2.0, None)).postable());
 }
 
@@ -237,33 +164,16 @@ fn a_ring_count_gives_that_many_rings_and_no_clean_up() {
 fn rings_round_a_part_end_at_the_stock_edge() {
     // A 20 mm square part in a 60 by 40 stock, tool radius 4: the rings
     // round the part are cut open where they meet the stock outline.
-    let r = around(
-        rect(0.0, 0.0, 20.0, 20.0),
-        rect(-20.0, -10.0, 40.0, 30.0),
-        4.0,
-    );
+    let r = around(rect(0.0, 0.0, 20.0, 20.0), rect(-20.0, -10.0, 40.0, 30.0), 4.0);
     let v = plan(&r, &rings(RingRef::Part, 0.0, 2.0, None));
     let set = done(&v);
-    assert!(
-        set.curves().iter().any(|c| !c.closed()),
-        "rings meet the stock edge"
-    );
-    assert!(
-        set.curves().iter().any(|c| c.closed() && c.k() == 0),
-        "the first ring goes round the part"
-    );
+    assert!(set.curves().iter().any(|c| !c.closed()), "rings meet the stock edge");
+    assert!(set.curves().iter().any(|c| c.closed() && c.k() == 0), "the first ring goes round the part");
     assert!(all_inside(set, center(&r), TOL));
     // Within a tool radius of the stock outline the disc is in air: no
     // full-width stretch there.
-    let off_air = |q: &camcraft_pathkernel::Point2| {
-        q.x > -16.0 - TOL && q.x < 36.0 + TOL && q.y > -6.0 - TOL && q.y < 26.0 + TOL
-    };
-    assert!(
-        marks(set, MarkKind::FullWidth)
-            .iter()
-            .flat_map(|m| mark_pts(set, m))
-            .all(|q| off_air(&q))
-    );
+    let off_air = |q: &camcraft_pathkernel::Point2| q.x > -16.0 - TOL && q.x < 36.0 + TOL && q.y > -6.0 - TOL && q.y < 26.0 + TOL;
+    assert!(marks(set, MarkKind::FullWidth).iter().flat_map(|m| mark_pts(set, m)).all(|q| off_air(&q)));
 }
 
 #[test]
@@ -272,40 +182,17 @@ fn each_ring_refusal_is_named() {
     let row = GuideChoice::Rows(RowsChoice::new(0.0, 2.0, false).unwrap());
     assert_eq!(refused(RingPlanner.guide(&r, &row, TOL)), NOT_RINGS);
     let circ = Circle::new(p(0.0, 0.0), 17.0).unwrap();
-    let g = GuideChoice::Rings(
-        RingsChoice::new(RingRef::Boundary, 0.0, 2.0, Some(circ), None).unwrap(),
-    );
+    let g = GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, 0.0, 2.0, Some(circ), None).unwrap());
     // An exact circle goes to the circle rings (#4176, second part).
     assert!(RingPlanner.guide(&r, &g, TOL).unwrap().postable());
-    assert_eq!(
-        refused(RingPlanner.guide(&r, &rings(RingRef::Band, 0.0, 2.0, None), TOL)),
-        BAND_NOT_YET
-    );
-    assert_eq!(
-        refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, -0.5, 2.0, None), TOL)),
-        OFFSET_BELOW_CENTER
-    );
-    assert_eq!(
-        refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 18.0, 2.0, Some(1)), TOL)),
-        NO_RING
-    );
-    assert_eq!(
-        refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 3.5, 2.0, None), TOL)),
-        WALL_STRIP_UNCUT
-    );
-    assert_eq!(
-        refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 0.0, 6.5, None), TOL)),
-        STEP_ABOVE_DIAMETER
-    );
-    assert_eq!(
-        refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 0.0, 1e-3, None), TOL)),
-        TOO_MANY_RINGS
-    );
+    assert_eq!(refused(RingPlanner.guide(&r, &rings(RingRef::Band, 0.0, 2.0, None), TOL)), BAND_NOT_YET);
+    assert_eq!(refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, -0.5, 2.0, None), TOL)), OFFSET_BELOW_CENTER);
+    assert_eq!(refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 18.0, 2.0, Some(1)), TOL)), NO_RING);
+    assert_eq!(refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 3.5, 2.0, None), TOL)), WALL_STRIP_UNCUT);
+    assert_eq!(refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 0.0, 6.5, None), TOL)), STEP_ABOVE_DIAMETER);
+    assert_eq!(refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 0.0, 1e-3, None), TOL)), TOO_MANY_RINGS);
     for bad in [f64::NAN, 0.0, 1e-9, f64::INFINITY] {
-        assert_eq!(
-            refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 0.0, 2.0, None), bad)),
-            BAD_TOL
-        );
+        assert_eq!(refused(RingPlanner.guide(&r, &rings(RingRef::Boundary, 0.0, 2.0, None), bad)), BAD_TOL);
     }
 }
 
@@ -316,10 +203,7 @@ fn the_guide_stage_sends_each_family_to_its_planner_or_refuses_it_by_name() {
     assert_eq!(Guides.guide(&r, &g, TOL).unwrap(), plan(&r, &g));
     // Each family goes to its own planner (#4176, second part).
     let medial = camcraft_pathkernel::guide::MedialPlanner.guide(&r, &GuideChoice::Medial, TOL);
-    assert_eq!(
-        format!("{:?}", Guides.guide(&r, &GuideChoice::Medial, TOL)),
-        format!("{medial:?}")
-    );
+    assert_eq!(format!("{:?}", Guides.guide(&r, &GuideChoice::Medial, TOL)), format!("{medial:?}"));
 }
 
 #[test]
@@ -328,16 +212,7 @@ fn a_full_width_stretch_on_an_open_ring_round_a_part_is_named() {
     // stock edge, tool radius 1, step 1.5. Ring 1 enters the bay (its
     // strands 1 mm apart) and is cut open at the stock edge; ring 2 does not
     // enter the bay. The two strands and their turn are one named stretch.
-    let part = vec![
-        p(-20.0, -10.0),
-        p(-3.0, -10.0),
-        p(-3.0, 6.0),
-        p(3.0, 6.0),
-        p(3.0, -10.0),
-        p(20.0, -10.0),
-        p(20.0, 10.0),
-        p(-20.0, 10.0),
-    ];
+    let part = vec![p(-20.0, -10.0), p(-3.0, -10.0), p(-3.0, 6.0), p(3.0, 6.0), p(3.0, -10.0), p(20.0, -10.0), p(20.0, 10.0), p(-20.0, 10.0)];
     let r = around(part, rect(-30.0, -12.0, 30.0, 18.0), 1.0);
     let v = plan(&r, &rings(RingRef::Part, 0.0, 1.5, None));
     let set = done(&v);
@@ -348,17 +223,7 @@ fn a_full_width_stretch_on_an_open_ring_round_a_part_is_named() {
     assert_eq!(bay.len(), 1, "one named stretch on an open ring");
     assert_eq!(set.curves()[bay[0].curve()].k(), 1);
     let pts = mark_pts(set, bay[0]);
-    assert!(
-        pts.iter().all(|q| q.x.abs() <= 0.5 + TOL && q.y < 4.0),
-        "the stretch is in the bay"
-    );
-    let (lo, hi) = pts
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| {
-            (a.min(q.y), b.max(q.y))
-        });
-    assert!(
-        lo < -9.0 && hi > 3.0,
-        "the stretch runs the depth of the bay: y {lo} to {hi}"
-    );
+    assert!(pts.iter().all(|q| q.x.abs() <= 0.5 + TOL && q.y < 4.0), "the stretch is in the bay");
+    let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.y), b.max(q.y)));
+    assert!(lo < -9.0 && hi > 3.0, "the stretch runs the depth of the bay: y {lo} to {hi}");
 }

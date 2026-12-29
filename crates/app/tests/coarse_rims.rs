@@ -17,18 +17,16 @@
 //!
 //! Provenance: our own fixture over our own law; no vendor material.
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
+use camcraft_app::geometry::{cube, Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
@@ -44,10 +42,7 @@ fn block() -> Mesh {
     const H: f64 = 10.0;
     let flip = |t: &Triangle| Triangle::new(t.a, t.c, t.b);
     let mut f: Vec<Triangle> = Vec::new();
-    let outer = cube(
-        Point3::new(-20.0, -20.0, 0.0),
-        Point3::new(20.0, 20.0, 20.0),
-    );
+    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 20.0));
     f.extend(outer.facets[4..12].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let i = [(-H, -H), (H, -H), (H, H), (-H, H)];
@@ -65,14 +60,7 @@ fn block() -> Mesh {
 }
 
 fn hole(x: f64, radius: f64) -> Hole {
-    Hole {
-        xy: Point2::new(x, 0.0),
-        radius,
-        entry_z: 20.0,
-        floor_z: 10.2,
-        through: false,
-        stepped: false,
-    }
+    Hole { xy: Point2::new(x, 0.0), radius, entry_z: 20.0, floor_z: 10.2, through: false, stepped: false }
 }
 
 fn drill(x: f64, radius: f64, bottom: f64) -> OpParams {
@@ -90,8 +78,7 @@ fn drill(x: f64, radius: f64, bottom: f64) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole(x, radius)],
         cross: Vec::new(),
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -139,20 +126,13 @@ fn thread(radius: f64) -> OpParams {
 }
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("catalog tool")
+    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
 }
 
 /// A multi-form thread mill (`mill2d_c`'s, #894's kind), long enough for
 /// the hole.
 fn thread_mill(diameter: f64) -> Tool {
-    Tool {
-        material_group: "steel".into(),
-        ..camcraft_app::thread_mill::thread_mill(diameter, 1.0, 0.0, 25.0)
-    }
+    Tool { material_group: "steel".into(), ..camcraft_app::thread_mill::thread_mill(diameter, 1.0, 0.0, 25.0) }
 }
 
 fn long_drill() -> Tool {
@@ -168,68 +148,26 @@ fn run(coarse_mm: Option<f64>, tool: Tool, params: OpParams) -> flecs_ecs::prelu
 }
 
 /// `run`, with `ahead` (a tool and its params) generated first as "AHEAD".
-fn run_after(
-    coarse_mm: Option<f64>,
-    ahead: Option<(Tool, OpParams)>,
-    tool: Tool,
-    params: OpParams,
-) -> flecs_ecs::prelude::World {
+fn run_after(coarse_mm: Option<f64>, ahead: Option<(Tool, OpParams)>, tool: Tool, params: OpParams) -> flecs_ecs::prelude::World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", block()).with_fidelity(coarse_mm),
-    );
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -2.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 22.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", block()).with_fidelity(coarse_mm));
+    let loc = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc).expect("stock"));
     if let Some((t, p)) = ahead {
         h.execute(&world, AddTool::new(&world, "TA", t).expect("tool ahead"));
-        h.execute(
-            &world,
-            CreateOperation::new(&world, "AHEAD", "TA", SrcRef::Entity("part".into()), p)
-                .expect("create ahead"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "AHEAD").expect("generate ahead"),
-        );
+        h.execute(&world, CreateOperation::new(&world, "AHEAD", "TA", SrcRef::Entity("part".into()), p).expect("create ahead"));
+        h.execute(&world, GenerateOperation::new(&world, "AHEAD").expect("generate ahead"));
     }
     h.execute(&world, AddTool::new(&world, "T", tool).expect("tool"));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "T", SrcRef::Entity("part".into()), params)
-            .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "OP", "T", SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
     world
 }
 
 fn blocking(world: &flecs_ecs::prelude::World) -> Vec<Warning> {
     let e = model::find_by_name(world, "OP").expect("op");
-    model::toolpath_of(world, &e)
-        .expect("cached")
-        .warnings
-        .into_iter()
-        .filter(Warning::blocks_post)
-        .collect()
+    model::toolpath_of(world, &e).expect("cached").warnings.into_iter().filter(Warning::blocks_post).collect()
 }
 
 fn verdict(coarse_mm: Option<f64>, tool: Tool, params: OpParams) -> Vec<Warning> {
@@ -242,19 +180,8 @@ fn gouged(w: &[Warning]) -> bool {
 
 #[test]
 fn a_matched_drill_is_clean_on_a_model_flagged_anywhere_below_the_refusal_bound() {
-    for coarse in [
-        None,
-        Some(0.008),
-        Some(0.0105),
-        Some(0.011),
-        Some(0.012),
-        Some(0.0149),
-    ] {
-        assert_eq!(
-            verdict(coarse, long_drill(), drill(0.0, 2.0, 10.2)),
-            Vec::new(),
-            "at {coarse:?}"
-        );
+    for coarse in [None, Some(0.008), Some(0.0105), Some(0.011), Some(0.012), Some(0.0149)] {
+        assert_eq!(verdict(coarse, long_drill(), drill(0.0, 2.0, 10.2)), Vec::new(), "at {coarse:?}");
     }
 }
 
@@ -263,11 +190,7 @@ fn a_matched_bore_is_clean_near_the_refusal_bound() {
     // An 8 mm end mill in a 6 mm-radius hole: the ring rides at 2, the
     // cutter's edge on the declared circle.
     for coarse in [None, Some(0.011), Some(NEAR_BOUND)] {
-        assert_eq!(
-            verdict(coarse, catalog_tool("EM-0800-4FL"), bore(0.0, 6.0)),
-            Vec::new(),
-            "bore at {coarse:?}"
-        );
+        assert_eq!(verdict(coarse, catalog_tool("EM-0800-4FL"), bore(0.0, 6.0)), Vec::new(), "bore at {coarse:?}");
     }
     // The hole declared 1 mm into the cavity's wall at X 10: the ring
     // cuts the part, and still convicts on the same coarse model.
@@ -286,14 +209,7 @@ fn a_thread_mill_on_a_coarse_model_is_never_read_looser_than_at_full_fidelity() 
     // convict more, never less - the conservative side.
     // #992: the mill is not centre-cutting, so the matched bore opens
     // the hole flat to its floor ahead of the thread.
-    let opened = |coarse| {
-        blocking(&run_after(
-            coarse,
-            Some((catalog_tool("EM-0800-4FL"), bore(0.0, 6.0))),
-            thread_mill(6.0),
-            thread(5.0),
-        ))
-    };
+    let opened = |coarse| blocking(&run_after(coarse, Some((catalog_tool("EM-0800-4FL"), bore(0.0, 6.0))), thread_mill(6.0), thread(5.0)));
     let full = opened(None);
     assert!(!gouged(&full), "clean at full fidelity: {full:?}");
     for coarse in [Some(0.011), Some(NEAR_BOUND)] {
@@ -307,45 +223,25 @@ fn the_real_drill_gouges_still_convict_on_a_model_near_the_refusal_bound() {
     for coarse in [None, Some(0.011), Some(NEAR_BOUND)] {
         // Oversize: a 4 mm drill in a hole declared 3.98 mm.
         let w = verdict(coarse, long_drill(), drill(0.0, 1.99, 10.2));
-        assert!(
-            gouged(&w),
-            "an oversize drill convicts at {coarse:?}: {w:?}"
-        );
+        assert!(gouged(&w), "an oversize drill convicts at {coarse:?}: {w:?}");
         // Offset: the hole declared 1 mm into the cavity's wall at X 10.
         let w = verdict(coarse, long_drill(), drill(9.0, 2.0, 10.2));
         assert!(gouged(&w), "an offset drill convicts at {coarse:?}: {w:?}");
         // Past the floor by half a millimetre.
         let w = verdict(coarse, long_drill(), drill(0.0, 2.0, 9.5));
-        assert!(
-            gouged(&w),
-            "a drill past the floor convicts at {coarse:?}: {w:?}"
-        );
+        assert!(gouged(&w), "a drill past the floor convicts at {coarse:?}: {w:?}");
     }
     // 0.005 mm past the floor: inside the solid law's allowance at full
     // fidelity, past the 0.0001 mm the near-bound model leaves.
-    assert_eq!(
-        verdict(None, long_drill(), drill(0.0, 2.0, 9.995)),
-        Vec::new()
-    );
-    assert!(gouged(&verdict(
-        Some(NEAR_BOUND),
-        long_drill(),
-        drill(0.0, 2.0, 9.995)
-    )));
+    assert_eq!(verdict(None, long_drill(), drill(0.0, 2.0, 9.995)), Vec::new());
+    assert!(gouged(&verdict(Some(NEAR_BOUND), long_drill(), drill(0.0, 2.0, 9.995))));
 }
 
 #[test]
 fn a_matched_drill_past_the_bound_is_refused_by_name_not_convicted() {
     let world = run(Some(TOO_COARSE), long_drill(), drill(0.0, 2.0, 10.2));
-    assert_eq!(
-        blocking(&world),
-        Vec::new(),
-        "past the bound the laws read untightened"
-    );
-    let lines: Vec<String> = posting::verification_gate(&world)
-        .into_iter()
-        .filter(|l| l.contains("was imported"))
-        .collect();
+    assert_eq!(blocking(&world), Vec::new(), "past the bound the laws read untightened");
+    let lines: Vec<String> = posting::verification_gate(&world).into_iter().filter(|l| l.contains("was imported")).collect();
     assert_eq!(
         lines,
         vec!["OP: model 'part' was imported too coarsely to verify; re-import with a larger STEP facet budget, or export the file again with a tighter tolerance (surfaces are approximated to within 0.030 mm)".to_string()]

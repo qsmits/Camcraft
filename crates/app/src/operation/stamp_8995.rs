@@ -39,21 +39,12 @@ mod tests {
             *tab_count = 2;
         }
         assert!(salted(&p), "an old path with tabs reads stale");
-        assert!(
-            !salted(&seed_params(OpType::Pocket.ordinal())),
-            "another kind keeps its stamp"
-        );
+        assert!(!salted(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 
     #[test]
     fn the_stamp_writes_the_8995_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_8995::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_8995::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

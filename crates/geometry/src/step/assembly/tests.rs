@@ -11,8 +11,7 @@
 use super::{BodyAssembly, paths};
 use crate::step::{ADVICE, StepError, parse};
 
-const MACHINE: &str =
-    include_str!("../../../../../testdata/models/step_assembly/machine_two_levels.step");
+const MACHINE: &str = include_str!("../../../../../testdata/models/step_assembly/machine_two_levels.step");
 const BUDGET: usize = 1_000_000;
 const CHORD: f64 = 0.005;
 
@@ -55,31 +54,18 @@ fn the_model_import_names_the_path_of_each_solid_and_parts_them_by_subassembly()
     };
     assert_eq!(read.length_units_mm, [25.4], "the file is in inches");
     let ranges = read.mesh.solid_ranges();
-    assert_eq!(
-        (ranges.len(), read.solid_paths.len()),
-        (2, 2),
-        "one entry for each solid range"
-    );
-    let named: Vec<(&str, Vec<String>)> = read
-        .solid_paths
-        .iter()
-        .map(|b| (b.name.as_str(), written(b)))
-        .collect();
+    assert_eq!((ranges.len(), read.solid_paths.len()), (2, 2), "one entry for each solid range");
+    let named: Vec<(&str, Vec<String>)> = read.solid_paths.iter().map(|b| (b.name.as_str(), written(b))).collect();
     assert_eq!(
         named,
         [
             ("Part", vec!["machine/base<base:1#451>".to_string()]),
-            (
-                "Stock",
-                vec!["machine/axes<axes:1#461>/slide<slide:1#471>".to_string()]
-            ),
+            ("Stock", vec!["machine/axes<axes:1#461>/slide<slide:1#471>".to_string()]),
         ]
     );
     // The facets of the subassembly `axes` are those of the box "Stock":
     // 60 x 50 x 5 inches, so 1524 x 1270 x 127 mm.
-    let in_axes: Vec<usize> = (0..ranges.len())
-        .filter(|&i| read.solid_paths[i].under("axes"))
-        .collect();
+    let in_axes: Vec<usize> = (0..ranges.len()).filter(|&i| read.solid_paths[i].under("axes")).collect();
     assert_eq!(in_axes, [1]);
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for t in &read.mesh.facets[ranges[1].clone()] {
@@ -91,11 +77,7 @@ fn the_model_import_names_the_path_of_each_solid_and_parts_them_by_subassembly()
         }
     }
     for (a, want) in [1524.0, 1270.0, 127.0].into_iter().enumerate() {
-        assert!(
-            (hi[a] - lo[a] - want).abs() < 1e-6,
-            "axis {a}: {} mm, want {want} mm",
-            hi[a] - lo[a]
-        );
+        assert!((hi[a] - lo[a] - want).abs() < 1e-6, "axis {a}: {} mm, want {want} mm", hi[a] - lo[a]);
     }
     assert!(read.solid_paths[0].under("base:1") && !read.solid_paths[0].under("axes"));
 }
@@ -118,10 +100,7 @@ fn a_file_that_the_import_refuses_still_gives_each_instance_its_path() {
         Ok(bodies) => bodies,
         Err(e) => panic!("{e}"),
     };
-    let named: Vec<(u64, &str, Vec<String>)> = bodies
-        .iter()
-        .map(|b| (b.item, b.name.as_str(), written(b)))
-        .collect();
+    let named: Vec<(u64, &str, Vec<String>)> = bodies.iter().map(|b| (b.item, b.name.as_str(), written(b))).collect();
     assert_eq!(
         named,
         [
@@ -145,16 +124,8 @@ fn a_file_that_the_import_refuses_still_gives_each_instance_its_path() {
 fn a_form_that_is_not_read_gives_the_named_reason_and_stands_under_nothing() {
     // `machine` also places the shape of `slide` by a mapped item.
     let text = MACHINE
-        .replacen(
-            "#18=SHAPE_REPRESENTATION('machine',(#13),#9);",
-            "#18=SHAPE_REPRESENTATION('machine',(#13,#491),#9);",
-            1,
-        )
-        .replacen(
-            "#430=",
-            "#490=REPRESENTATION_MAP(#13,#425);\n#491=MAPPED_ITEM('',#490,#13);\n#430=",
-            1,
-        );
+        .replacen("#18=SHAPE_REPRESENTATION('machine',(#13),#9);", "#18=SHAPE_REPRESENTATION('machine',(#13,#491),#9);", 1)
+        .replacen("#430=", "#490=REPRESENTATION_MAP(#13,#425);\n#491=MAPPED_ITEM('',#490,#13);\n#430=", 1);
     let bodies = match paths(text.as_bytes()) {
         Ok(bodies) => bodies,
         Err(e) => panic!("{e}"),
@@ -172,10 +143,7 @@ fn a_form_that_is_not_read_gives_the_named_reason_and_stands_under_nothing() {
 #[test]
 fn a_file_that_cannot_be_parsed_is_refused() {
     match paths(b"ISO-10303-21;\nHEADER;\nnot a header") {
-        Err(StepError::Refused(msg)) => assert!(
-            msg.starts_with("read_step_assembly: invalid input: "),
-            "{msg}"
-        ),
+        Err(StepError::Refused(msg)) => assert!(msg.starts_with("read_step_assembly: invalid input: "), "{msg}"),
         other => panic!("{other:?}"),
     }
 }

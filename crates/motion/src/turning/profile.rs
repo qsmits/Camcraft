@@ -76,17 +76,13 @@ impl Frame {
         }
         // axis.rs' basis law, verbatim: any vector off the axis, then
         // the direction it completes against.
-        let any = if u.z < 0.9 {
-            UP
-        } else {
-            Point3::new(1.0, 0.0, 0.0)
-        };
+        let any = if u.z < 0.9 { UP } else { Point3::new(1.0, 0.0, 0.0) };
         let radial = match normalize(u.cross(any)) {
             Some(v) => v,
             None => {
                 return Err(GenError::Invalid(
                     "the fitted axis is not a direction - the mesh is corrupt".into(),
-                ));
+                ))
             }
         };
         Ok(Frame {
@@ -301,8 +297,7 @@ pub fn silhouette(facets: &[Triangle], f: &Frame, tol: f64) -> Result<Vec<(f64, 
             return Err(GenError::Invalid(format!(
                 "no material crosses the station interval [{:.3}, {:.3}] - the model is \
                  not one continuous turned body, and profile turning machines one bar",
-                stations[i],
-                stations[i + 1]
+                stations[i], stations[i + 1]
             )));
         }
     }

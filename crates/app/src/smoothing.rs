@@ -44,28 +44,17 @@ pub const FINISH_FLOOR_MM: f64 = 0.01;
 /// `None` for a non-finite or non-positive allowance.
 #[must_use]
 pub fn rough_tol(stock_to_leave: f64) -> Option<f64> {
-    (stock_to_leave.is_finite() && stock_to_leave > 0.0)
-        .then(|| (stock_to_leave * ROUGH_SHARE).min(ROUGH_MAX_MM))
+    (stock_to_leave.is_finite() && stock_to_leave > 0.0).then(|| (stock_to_leave * ROUGH_SHARE).min(ROUGH_MAX_MM))
 }
 
 fn finish(tol: f64) -> Smoothing {
-    let tol = if tol.is_finite() && tol > 0.0 {
-        tol
-    } else {
-        FINISH_FLOOR_MM
-    };
-    Smoothing {
-        tol_mm: tol * FINISH_SHARE,
-        finish: true,
-    }
+    let tol = if tol.is_finite() && tol > 0.0 { tol } else { FINISH_FLOOR_MM };
+    Smoothing { tol_mm: tol * FINISH_SHARE, finish: true }
 }
 
 fn by_leave(leave: f64, tol: f64) -> Smoothing {
     match rough_tol(leave) {
-        Some(tol_mm) => Smoothing {
-            tol_mm,
-            finish: false,
-        },
+        Some(tol_mm) => Smoothing { tol_mm, finish: false },
         None => finish(tol),
     }
 }
@@ -74,11 +63,7 @@ fn by_leave(leave: f64, tol: f64) -> Smoothing {
 #[must_use]
 pub fn of(params: &OpParams) -> Option<Smoothing> {
     match params {
-        OpParams::Contour {
-            stock_to_leave,
-            tolerance,
-            ..
-        } => Some(by_leave(*stock_to_leave, *tolerance)),
+        OpParams::Contour { stock_to_leave, tolerance, .. } => Some(by_leave(*stock_to_leave, *tolerance)),
         OpParams::Chamfer2D { tolerance, .. }
         | OpParams::Finish3D { tolerance, .. }
         | OpParams::Contour5D { tolerance, .. }
@@ -94,9 +79,7 @@ pub fn of(params: &OpParams) -> Option<Smoothing> {
         | OpParams::Bore { stock_to_leave, .. }
         | OpParams::Pocket3D { stock_to_leave, .. }
         | OpParams::RotaryOffset { stock_to_leave, .. }
-        | OpParams::MultiAxisRough { stock_to_leave, .. } => {
-            Some(by_leave(*stock_to_leave, FINISH_FLOOR_MM))
-        }
+        | OpParams::MultiAxisRough { stock_to_leave, .. } => Some(by_leave(*stock_to_leave, FINISH_FLOOR_MM)),
         _ => None,
     }
 }
@@ -110,8 +93,5 @@ pub fn deviation_of(world: &World, op: &Operation) -> f64 {
     if !crate::setup_post_options::of(world, op.setup.as_deref()).smoothing {
         return 0.0;
     }
-    of(&op.params)
-        .map(|s| s.tol_mm)
-        .filter(|v| v.is_finite() && *v > 0.0)
-        .unwrap_or(0.0)
+    of(&op.params).map(|s| s.tol_mm).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0)
 }

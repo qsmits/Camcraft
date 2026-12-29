@@ -12,13 +12,7 @@ use super::OpParams;
 
 /// Whether this op's entry moved: a 2D Chamfer that states a retract plane.
 pub(super) fn applies(params: &OpParams) -> bool {
-    matches!(
-        params,
-        OpParams::Chamfer2D {
-            retract_z: Some(_),
-            ..
-        }
-    )
+    matches!(params, OpParams::Chamfer2D { retract_z: Some(_), .. })
 }
 
 /// Write the #7442 salt into `h` where [`applies`] holds.
@@ -56,27 +50,15 @@ mod tests {
     fn world() -> flecs_ecs::prelude::World {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == CONE)
-            .map(|(_, t)| t)
-            .expect("cone");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("cone");
         h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
         world
     }
 
     fn with_retract(mut p: OpParams, z: Option<f64>) -> OpParams {
         match &mut p {
-            OpParams::Chamfer2D { retract_z, .. } | OpParams::Pocket { retract_z, .. } => {
-                *retract_z = z.map(Height::fixed)
-            }
+            OpParams::Chamfer2D { retract_z, .. } | OpParams::Pocket { retract_z, .. } => *retract_z = z.map(Height::fixed),
             _ => unreachable!("only the two kinds under test"),
         }
         p
@@ -94,34 +76,16 @@ mod tests {
         };
         let chamfer = seed_params(OpType::Chamfer2D.ordinal());
         let set = with_retract(chamfer.clone(), Some(12.0));
-        assert_ne!(
-            stamp(&set, true),
-            stamp(&set, false),
-            "a chamfer with a retract plane reads stale"
-        );
+        assert_ne!(stamp(&set, true), stamp(&set, false), "a chamfer with a retract plane reads stale");
         let unset = with_retract(chamfer, None);
-        assert_eq!(
-            stamp(&unset, true),
-            stamp(&unset, false),
-            "a chamfer without one keeps its stamp"
-        );
+        assert_eq!(stamp(&unset, true), stamp(&unset, false), "a chamfer without one keeps its stamp");
         let pocket = with_retract(seed_params(OpType::Pocket.ordinal()), Some(12.0));
-        assert_eq!(
-            stamp(&pocket, true),
-            stamp(&pocket, false),
-            "a 2D Pocket keeps its stamp"
-        );
+        assert_eq!(stamp(&pocket, true), stamp(&pocket, false), "a 2D Pocket keeps its stamp");
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_7442::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_7442::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

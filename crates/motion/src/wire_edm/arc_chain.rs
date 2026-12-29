@@ -14,8 +14,8 @@ use camcraft_geometry::sketch_chains::ClosedChain;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 
+use super::arc_span::{cross, dist, sub, Span};
 use super::WireSide;
-use super::arc_span::{Span, cross, dist, sub};
 
 /// The widest joint gap (mm) the wire path accepts between two spans of
 /// the drawing: 0.25 um. Arc ends computed from a centre and an angle
@@ -48,23 +48,12 @@ impl ArcChain {
         for (i, s) in spans.iter().enumerate() {
             let ok = match *s {
                 Span::Line { a, b } => fin(a) && fin(b) && dist(a, b) > 0.0,
-                Span::Arc {
-                    c, r, a, b, sweep, ..
-                } => {
-                    fin(c)
-                        && fin(a)
-                        && fin(b)
-                        && r.is_finite()
-                        && r > 0.0
-                        && sweep > 0.0
-                        && sweep <= TAU + 1e-9
+                Span::Arc { c, r, a, b, sweep, .. } => {
+                    fin(c) && fin(a) && fin(b) && r.is_finite() && r > 0.0 && sweep > 0.0 && sweep <= TAU + 1e-9
                 }
             };
             if !ok {
-                return Err(invalid(format!(
-                    "span {} of the profile is degenerate (no length, or not a finite curve)",
-                    i + 1
-                )));
+                return Err(invalid(format!("span {} of the profile is degenerate (no length, or not a finite curve)", i + 1)));
             }
         }
         let n = spans.len();
@@ -99,24 +88,13 @@ impl ArcChain {
     ///
     /// # Errors
     /// As [`ArcChain::new`].
-    pub fn from_closed(
-        chain: &ClosedChain,
-        place: impl Fn(Point2) -> Point2,
-    ) -> Result<ArcChain, GenError> {
+    pub fn from_closed(chain: &ClosedChain, place: impl Fn(Point2) -> Point2) -> Result<ArcChain, GenError> {
         let spans = chain
             .segments
             .iter()
             .map(|seg| match seg.curve {
-                Primitive::Line { .. } => Span::Line {
-                    a: place(seg.start),
-                    b: place(seg.end),
-                },
-                Primitive::Arc {
-                    center,
-                    radius,
-                    sweep_angle,
-                    ..
-                } => Span::Arc {
+                Primitive::Line { .. } => Span::Line { a: place(seg.start), b: place(seg.end) },
+                Primitive::Arc { center, radius, sweep_angle, .. } => Span::Arc {
                     c: place(center),
                     r: radius,
                     a: place(seg.start),
@@ -126,14 +104,7 @@ impl ArcChain {
                 },
                 Primitive::Circle { center, radius } => {
                     let a = place(seg.start);
-                    Span::Arc {
-                        c: place(center),
-                        r: radius,
-                        a,
-                        b: a,
-                        ccw: true,
-                        sweep: TAU,
-                    }
+                    Span::Arc { c: place(center), r: radius, a, b: a, ccw: true, sweep: TAU }
                 }
             })
             .collect();
@@ -164,14 +135,7 @@ impl ArcChain {
             .iter()
             .map(|s| match *s {
                 Span::Line { a, b } => 0.5 * cross(a, b),
-                Span::Arc {
-                    c,
-                    r,
-                    a,
-                    b,
-                    ccw,
-                    sweep,
-                } => {
+                Span::Arc { c, r, a, b, ccw, sweep } => {
                     let signed = if ccw { sweep } else { -sweep };
                     0.5 * (cross(c, sub(b, a)) + r * r * signed)
                 }
@@ -195,47 +159,25 @@ impl ArcChain {
     /// A `sag` that is not positive, or a ring that needs too many points.
     pub fn waste_ring(&self, side: WireSide, sag: f64) -> Result<Loop, GenError> {
         if !(sag.is_finite() && sag > 0.0) {
-            return Err(invalid(format!(
-                "the waste-side ring needs a positive sag, not {sag}"
-            )));
+            return Err(invalid(format!("the waste-side ring needs a positive sag, not {sag}")));
         }
         // Counter-clockwise: the inside (a die's waste) is to the left.
         let waste_left = match side {
             WireSide::Die => true,
             WireSide::Punch => false,
             // #3216: centre, like left / right, is an open run's side.
-            WireSide::Left | WireSide::Right | WireSide::Centre => {
-                return Err(invalid(
-                    "a closed profile states its die or punch side".into(),
-                ));
-            }
+            WireSide::Left | WireSide::Right | WireSide::Centre => return Err(invalid("a closed profile states its die or punch side".into())),
         };
         let mut pts = Vec::new();
         for s in &self.spans {
             pts.push(s.start());
-            let Span::Arc {
-                c,
-                r,
-                a,
-                ccw,
-                sweep,
-                ..
-            } = *s
-            else {
-                continue;
-            };
+            let Span::Arc { c, r, a, ccw, sweep, .. } = *s else { continue };
             // The arc's centre is to the left of its walk when it turns left.
             let inscribed = ccw == waste_left;
-            let step = if inscribed {
-                2.0 * (1.0 - sag / r).clamp(-1.0, 1.0).acos()
-            } else {
-                2.0 * (r / (r + sag)).acos()
-            };
+            let step = if inscribed { 2.0 * (1.0 - sag / r).clamp(-1.0, 1.0).acos() } else { 2.0 * (r / (r + sag)).acos() };
             let n = (sweep / step).ceil();
             if !(n.is_finite() && n <= 65_536.0) {
-                return Err(invalid(format!(
-                    "an arc of radius {r:.4} mm needs more than 65536 points at {sag} mm - refused"
-                )));
+                return Err(invalid(format!("an arc of radius {r:.4} mm needs more than 65536 points at {sag} mm - refused")));
             }
             let n = (n as usize).max(1);
             let d = sweep / n as f64 * if ccw { 1.0 } else { -1.0 };
@@ -270,20 +212,6 @@ fn on(c: Point2, r: f64, t: f64) -> Point2 {
 fn reversed(s: &Span) -> Span {
     match *s {
         Span::Line { a, b } => Span::Line { a: b, b: a },
-        Span::Arc {
-            c,
-            r,
-            a,
-            b,
-            ccw,
-            sweep,
-        } => Span::Arc {
-            c,
-            r,
-            a: b,
-            b: a,
-            ccw: !ccw,
-            sweep,
-        },
+        Span::Arc { c, r, a, b, ccw, sweep } => Span::Arc { c, r, a: b, b: a, ccw: !ccw, sweep },
     }
 }

@@ -39,7 +39,10 @@ use super::face::GenError;
 ///
 /// Half the tool overhangs the run on either side; a verifier told about
 /// a surrounding region reads that as the wall it is, and says so.
-pub fn contour_along_chain(pts: &[Point2], p: &ContourParams) -> Result<Toolpath, GenError> {
+pub fn contour_along_chain(
+    pts: &[Point2],
+    p: &ContourParams,
+) -> Result<Toolpath, GenError> {
     contour_comp_open::refuse_centerline(p)?;
     walk_open_chain(pts, None, p)
 }
@@ -104,8 +107,7 @@ fn walk_open_chain(
     // The approach's extensions (M11.5 owed): straight pieces before the
     // lead-in and after the lead-out, as a closed contour's leads carry
     // them - held to no room law, since an open run's ends are air.
-    let (entry, lead, out) =
-        super::lead_ext::extend_open(entry, lead, out, &walk, &poly, &p.links.approach);
+    let (entry, lead, out) = super::lead_ext::extend_open(entry, lead, out, &walk, &poly, &p.links.approach);
 
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     if p.blend_turns {
@@ -166,11 +168,7 @@ fn walk_open_chain(
         }
     }
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
 
     let path = b.finish();
     if let Some(why) = crate::approach::refusal(&path) {
@@ -191,15 +189,7 @@ pub(super) fn plunge_open_chain(b: &mut PathBuilder, p: &ContourParams, entry: P
     let a = &p.links.approach;
     let mat_top = p.entry_top();
     let cc = a.center_cutting || !p.over_stock(entry);
-    plunge_law::guard(
-        b,
-        cc,
-        p.tool_diameter * 0.5,
-        entry,
-        z,
-        mat_top,
-        "the dive at the lead-in",
-    );
+    plunge_law::guard(b, cc, p.tool_diameter * 0.5, entry, z, mat_top, "the dive at the lead-in");
     // Open runs in Auto feed from the lift plane.
     super::axial_entry::plunge_contour(b, p, entry, z, p.plunge_feed);
 }

@@ -1,10 +1,10 @@
-use egui::{Painter, Pos2, Rect, Style, Ui, emath::TSTransform};
+use egui::{emath::TSTransform, Painter, Pos2, Rect, Style, Ui};
 
 use crate::{InPin, InPinId, NodeId, OutPin, OutPinId, Snarl};
 
 use super::{
-    BackgroundPattern, NodeLayout, SnarlStyle,
     pin::{AnyPins, SnarlPin},
+    BackgroundPattern, NodeLayout, SnarlStyle,
 };
 
 /// `SnarlViewer` is a trait for viewing a Snarl.

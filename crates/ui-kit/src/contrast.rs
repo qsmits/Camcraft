@@ -43,22 +43,14 @@ pub fn light_ground(ground: Color32) -> bool {
 /// sRGB gamma -> linear-light per channel (WCAG 2.1's definition).
 fn lin(v: u8) -> f64 {
     let s = f64::from(v) / 255.0;
-    if s <= 0.04045 {
-        s / 12.92
-    } else {
-        ((s + 0.055) / 1.055).powf(2.4)
-    }
+    if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
 }
 
 /// linear-light -> sRGB gamma, clamped to the gamut. A negative
 /// linear input (a translated step that undershot black) lands on 0,
 /// never NaN: the multiply branch below is where negatives die.
 fn gamma(v: f64) -> u8 {
-    let s = if v <= 0.0031308 {
-        v * 12.92
-    } else {
-        1.055 * v.max(0.0).powf(1.0 / 2.4) - 0.055
-    };
+    let s = if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.max(0.0).powf(1.0 / 2.4) - 0.055 };
     (s.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
@@ -111,11 +103,7 @@ pub fn on_fill(fill: Color32) -> Color32 {
 #[must_use]
 pub fn follow(new_accent: Color32, base: &Tokens, base_state: Color32) -> Color32 {
     let (n, o, b) = (to(new_accent), to(base.accent), to(base_state));
-    Color32::from_rgb(
-        gamma(n[0] + b[0] - o[0]),
-        gamma(n[1] + b[1] - o[1]),
-        gamma(n[2] + b[2] - o[2]),
-    )
+    Color32::from_rgb(gamma(n[0] + b[0] - o[0]), gamma(n[1] + b[1] - o[1]), gamma(n[2] + b[2] - o[2]))
 }
 
 /// Derive the unspelled accent states of a file's table in place,
@@ -164,12 +152,7 @@ pub fn follow_states(t: &mut Tokens, base: &Tokens, spelled: &dyn Fn(&str) -> bo
 /// faint tier is disabled-state ink, which WCAG itself excuses.
 #[must_use]
 pub fn readable(t: &Tokens) -> Option<String> {
-    let grounds = [
-        ("ink", t.ink),
-        ("ink_alt", t.ink_alt),
-        ("well", t.well),
-        ("field_bg", t.field_bg),
-    ];
+    let grounds = [("ink", t.ink), ("ink_alt", t.ink_alt), ("well", t.well), ("field_bg", t.field_bg)];
     for (ground, bg) in grounds {
         let r = ratio(t.text, bg);
         if r < BODY {

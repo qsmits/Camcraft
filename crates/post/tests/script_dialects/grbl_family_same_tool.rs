@@ -12,12 +12,8 @@ use camcraft_post::post::{engine, machine};
 use std::path::Path;
 
 fn read(path: &str) -> String {
-    std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(path),
-    )
-    .expect("fixture")
+    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path))
+        .expect("fixture")
 }
 
 /// One section per entry: the tool number and its after-operation ask.
@@ -44,9 +40,7 @@ fn count(program: &str, line: &str) -> usize {
 /// The first X/Y traverse of each section still comes after a Z-only rapid.
 fn each_traverse_states_its_height(program: &str, sections: usize) {
     let lines: Vec<_> = program.lines().collect();
-    let traverses: Vec<_> = (1..lines.len())
-        .filter(|i| lines[*i] == "G0 X20 Y10")
-        .collect();
+    let traverses: Vec<_> = (1..lines.len()).filter(|i| lines[*i] == "G0 X20 Y10").collect();
     assert_eq!(traverses.len(), sections, "{program}");
     for i in traverses {
         assert!(lines[i - 1].starts_with("G0 Z"), "{program}");
@@ -57,10 +51,7 @@ fn changes(program: &str) -> Vec<&str> {
     program.lines().filter(|l| l.ends_with(" M6")).collect()
 }
 
-const GRBLHAL: (&str, &str) = (
-    "assets/posts/grblhal.cps",
-    "assets/machines/sienci-altmill-4x4.mch",
-);
+const GRBLHAL: (&str, &str) = ("assets/posts/grblhal.cps", "assets/machines/sienci-altmill-4x4.mch");
 const GRBL: (&str, &str) = ("assets/posts/grbl.cps", "assets/machines/grbl-3axis.mch");
 const TINYG: (&str, &str) = ("assets/posts/tinyg.cps", "assets/machines/tinyg-3axis.mch");
 
@@ -99,11 +90,7 @@ fn grbl_new_tool_return_and_stop_each_change_again() {
     let (s, m) = GRBL;
     let program = post(s, m, &[(1, ""), (1, ""), (7, ""), (1, "")]);
     assert_eq!(count(&program, "M0"), 2, "{program}");
-    assert_eq!(
-        program.matches("TOOL CHANGE - LOAD").count(),
-        2,
-        "{program}"
-    );
+    assert_eq!(program.matches("TOOL CHANGE - LOAD").count(), 2, "{program}");
     // The program stop itself is one M0; the tool after it is asked for again.
     let program = post(s, m, &[(1, "stop"), (1, "")]);
     assert_eq!(count(&program, "M0"), 2, "{program}");
@@ -112,11 +99,7 @@ fn grbl_new_tool_return_and_stop_each_change_again() {
     let program = post(s, m, &[(1, "optional-stop"), (1, "")]);
     assert_eq!(count(&program, "M1"), 1, "{program}");
     assert_eq!(count(&program, "M0"), 1, "{program}");
-    assert_eq!(
-        program.matches("TOOL CHANGE - LOAD T1").count(),
-        1,
-        "{program}"
-    );
+    assert_eq!(program.matches("TOOL CHANGE - LOAD T1").count(), 1, "{program}");
     let lines: Vec<_> = program.lines().collect();
     let m1 = lines.iter().position(|l| *l == "M1").expect("M1");
     let reload = lines

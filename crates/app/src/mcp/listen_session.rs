@@ -10,10 +10,7 @@ use crate::clock::Instant;
 
 use super::limits::{self, ReadWait, SessionLimits};
 use super::link;
-use super::{
-    CHUNK, Listener, MAX_HELLO_LINE, MAX_LINE, POLL, Request, Stream, WRITE_TIMEOUT, Wake,
-    is_json_rpc_line,
-};
+use super::{is_json_rpc_line, Listener, Request, Stream, Wake, CHUNK, MAX_HELLO_LINE, MAX_LINE, POLL, WRITE_TIMEOUT};
 
 /// How a served client's session ended, for the listener's log line.
 #[derive(Debug)]
@@ -46,11 +43,7 @@ pub(super) struct QueuedClient {
 
 impl QueuedClient {
     pub(super) fn new(stream: Stream, peer: String) -> Self {
-        Self {
-            stream,
-            peer,
-            pre_read: Vec::new(),
-        }
+        Self { stream, peer, pre_read: Vec::new() }
     }
 }
 
@@ -96,14 +89,7 @@ fn serve_session(
         if args.stop.load(Ordering::Relaxed) {
             return Ok(End::Closed);
         }
-        if let Some(end) = drain_buf(
-            &mut buf,
-            &mut gate,
-            challenge.as_deref(),
-            &mut active,
-            &mut writer,
-            args,
-        )? {
+        if let Some(end) = drain_buf(&mut buf, &mut gate, challenge.as_deref(), &mut active, &mut writer, args)? {
             return Ok(end);
         }
         // End an old tokenless session only when another client waits (#8343, #8843).
@@ -115,8 +101,7 @@ fn serve_session(
                 Ok((next_stream, peer)) => {
                     if let Some(queued) = probe_waiting_client(next_stream, peer) {
                         *waiting = Some(queued);
-                        let _ = writeln!(writer, "{}", limits::expired_notice(age))
-                            .and_then(|()| writer.flush());
+                        let _ = writeln!(writer, "{}", limits::expired_notice(age)).and_then(|()| writer.flush());
                         return Ok(End::Expired(age));
                     }
                 }
@@ -132,16 +117,11 @@ fn serve_session(
             }
             ReadWait::Idle(quiet) => {
                 // Best effort: the write times out, and the client goes either way.
-                let _ = writeln!(writer, "{}", limits::idle_notice(quiet))
-                    .and_then(|()| writer.flush());
+                let _ = writeln!(writer, "{}", limits::idle_notice(quiet)).and_then(|()| writer.flush());
                 return Ok(End::Idle(quiet));
             }
         };
-        let cap = if gate.is_some() {
-            MAX_HELLO_LINE
-        } else {
-            MAX_LINE
-        };
+        let cap = if gate.is_some() { MAX_HELLO_LINE } else { MAX_LINE };
         stream.set_read_timeout(Some(left))?;
         // Bounded as it reads: never more than one byte past the cap.
         let room = (cap + 1).saturating_sub(buf.len()).clamp(1, CHUNK);
@@ -150,9 +130,7 @@ fn serve_session(
             Some(Err(e))
                 if matches!(
                     e.kind(),
-                    std::io::ErrorKind::WouldBlock
-                        | std::io::ErrorKind::TimedOut
-                        | std::io::ErrorKind::Interrupted
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
                 ) =>
             {
                 continue;
@@ -185,10 +163,7 @@ fn drain_buf(
 ) -> std::io::Result<Option<End>> {
     // Consumed bytes leave `buf` once, after the loop (#9155).
     let mut done = 0;
-    while let Some(nl) = buf
-        .get(done..)
-        .and_then(|rest| rest.iter().position(|b| *b == b'\n'))
-    {
+    while let Some(nl) = buf.get(done..).and_then(|rest| rest.iter().position(|b| *b == b'\n')) {
         if args.stop.load(Ordering::Relaxed) {
             return Ok(Some(End::Closed));
         }
@@ -212,11 +187,7 @@ fn drain_buf(
         *active = Instant::now();
     }
     buf.drain(..done);
-    let cap = if gate.is_some() {
-        MAX_HELLO_LINE
-    } else {
-        MAX_LINE
-    };
+    let cap = if gate.is_some() { MAX_HELLO_LINE } else { MAX_LINE };
     if buf.len() > cap {
         if gate.is_some() {
             let _ = writeln!(writer, "{}", link::HELLO_REFUSED).and_then(|()| writer.flush());
@@ -234,19 +205,12 @@ fn drain_buf(
 /// Drains unread bytes in non-blocking mode so a reset is caught even after
 /// `initialize`, and keeps those bytes for the next session.
 fn probe_waiting_client(mut stream: Stream, peer: String) -> Option<QueuedClient> {
-    let pre_read = stream
-        .set_nonblocking(true)
-        .ok()
-        .and_then(|()| probe_readable(&mut stream));
+    let pre_read = stream.set_nonblocking(true).ok().and_then(|()| probe_readable(&mut stream));
     let Some(pre_read) = pre_read else {
         tracing::info!("mcp: queued client {peer} dropped before it was served: closed or failed");
         return None;
     };
-    Some(QueuedClient {
-        stream,
-        peer,
-        pre_read,
-    })
+    Some(QueuedClient { stream, peer, pre_read })
 }
 
 /// Non-blocking drain for [`probe_waiting_client`].
@@ -284,17 +248,9 @@ pub(super) fn probe_readable(reader: &mut impl Read) -> Option<Vec<u8>> {
 /// Hand one line to the owning thread and write its answer. `Ok(false)`
 /// when the session cannot go on (the app is stopping or gone, or the
 /// client is not speaking JSON-RPC).
-fn forward(
-    bytes: &[u8],
-    tx: &Sender<Request>,
-    writer: &mut Stream,
-    stop: &AtomicBool,
-    wake: &Wake,
-) -> std::io::Result<bool> {
+fn forward(bytes: &[u8], tx: &Sender<Request>, writer: &mut Stream, stop: &AtomicBool, wake: &Wake) -> std::io::Result<bool> {
     if !is_json_rpc_line(bytes) {
-        tracing::warn!(
-            "mcp: a client sent a line that is not JSON-RPC (an HTTP request?) - connection closed"
-        );
+        tracing::warn!("mcp: a client sent a line that is not JSON-RPC (an HTTP request?) - connection closed");
         let refusal = r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"not a JSON-RPC message - the connection is closed"}}"#;
         let _ = writeln!(writer, "{refusal}").and_then(|()| writer.flush());
         return Ok(false);

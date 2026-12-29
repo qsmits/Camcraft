@@ -164,14 +164,9 @@ fn assert_untouched_field_keeps_bits(
         let original = read(&live_params(&h)).to_bits();
 
         // #5502: open only the field's group (the Contour folds the rest).
-        let sec = if tab == "Passes" {
-            super::super::op_tabs::SEC_PASSES
-        } else {
-            super::super::op_tabs::SEC_FEEDS
-        };
+        let sec = if tab == "Passes" { super::super::op_tabs::SEC_PASSES } else { super::super::op_tabs::SEC_FEEDS };
         let st = &mut h.state_mut().state;
-        st.op_groups
-            .show_only(camcraft_app::operation::OpType::Contour, sec);
+        st.op_groups.show_only(camcraft_app::operation::OpType::Contour, sec);
         st.op_tab = sec;
         crate::egui_app::op_page::advanced::open_all(&h.ctx); // ops proposal 3.1
         h.run();
@@ -202,11 +197,7 @@ fn assert_untouched_field_keeps_bits(
         let case = format!("{unit:?} {field} {leave:?}");
         // A click on another group may scroll the field out of the pane (#5889).
         let field_node = h.query_by_role_and_label(Role::SpinButton, field);
-        let left = if matches!(leave, Leave::ClickAway) {
-            field_node.is_none_or(|n| !n.is_focused())
-        } else {
-            field_node.is_some_and(|n| !n.is_focused())
-        };
+        let left = if matches!(leave, Leave::ClickAway) { field_node.is_none_or(|n| !n.is_focused()) } else { field_node.is_some_and(|n| !n.is_focused()) };
         assert!(left, "{case}: the field is left");
         assert_eq!(
             read(&h.state().state.op_ui.params).to_bits(),

@@ -43,13 +43,7 @@ pub(super) fn poll(ctx: &egui::Context, state: &mut State) {
 /// Open the donation link: a new tab in the browser build, the system
 /// browser on the desktop. No document change.
 pub(super) fn open(ui: &Ui, state: &State) {
-    browser_open::open(
-        ui,
-        state.browser_build,
-        "donate-browser",
-        result_id(),
-        DONATION_URL,
-    );
+    browser_open::open(ui, state.browser_build, "donate-browser", result_id(), DONATION_URL);
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

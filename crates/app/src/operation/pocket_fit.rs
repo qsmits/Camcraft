@@ -19,13 +19,7 @@ use crate::model;
 #[must_use]
 pub fn pocket_fit_advice(world: &World, op_name: &str) -> Option<String> {
     let op = model::find_by_name(world, op_name).and_then(|e| model::operation_of(world, &e))?;
-    let OpParams::Pocket {
-        stock_to_leave,
-        strategy,
-        rest,
-        ..
-    } = &op.params
-    else {
+    let OpParams::Pocket { stock_to_leave, strategy, rest, .. } = &op.params else {
         return None;
     };
     if rest.is_some() || *strategy == PocketStrategy::Adaptive {
@@ -40,39 +34,17 @@ pub fn pocket_fit_advice(world: &World, op_name: &str) -> Option<String> {
     }
     let mut picked = job.picked_region.take();
     let mut section = job.section_z.take();
-    let base = super::job::region_for_job(
-        &mut picked,
-        &mut section,
-        &job.src,
-        &job.params,
-        &job.material,
-        None,
-    )
-    .ok()?;
+    let base = super::job::region_for_job(&mut picked, &mut section, &job.src, &job.params, &job.material, None).ok()?;
     let region = match job.area.take() {
-        Some(ctx) => {
-            super::area::apply_area_full(base, Some(&ctx.ok()?))
-                .ok()?
-                .region
-        }
+        Some(ctx) => super::area::apply_area_full(base, Some(&ctx.ok()?)).ok()?.region,
         None => base,
     };
     let d = job.tool.diameter;
     if crate::machining2d::pocket_tool_fits(&region, d, leave).ok()? {
         return None;
     }
-    let len = |v: f64| {
-        format!(
-            "{} {}",
-            crate::units::len(v, job.unit, 3),
-            job.unit.suffix()
-        )
-    };
-    let walls = if leave > 0.0 {
-        format!(" with {} left on each wall", len(leave))
-    } else {
-        String::new()
-    };
+    let len = |v: f64| format!("{} {}", crate::units::len(v, job.unit, 3), job.unit.suffix());
+    let walls = if leave > 0.0 { format!(" with {} left on each wall", len(leave)) } else { String::new() };
     Some(format!(
         "{op_name}: the tool '{}' is {} wide and has no position inside the pocket{walls}; Generate will refuse it as narrower than the tool - choose a smaller tool or less stock to leave",
         op.tool,

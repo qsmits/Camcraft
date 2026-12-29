@@ -24,11 +24,11 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
 use super::rotary_flow_emit::Emitter;
-use super::rotary_flow_family::{Cursor, Family, seam_depth_note, seam_hop_note};
-use super::rotary_flow_plan::{BandPattern, Passes, PatternMemo, plan_wind};
-use super::rotary_flow_ramp::{SeamLink, seam_link};
+use super::rotary_flow_family::{seam_depth_note, seam_hop_note, Cursor, Family};
+use super::rotary_flow_plan::{plan_wind, BandPattern, Passes, PatternMemo};
+use super::rotary_flow_ramp::{seam_link, SeamLink};
 use super::rotary_flow_sense::orient_spiral;
-use super::rotary_flow_spiral::{EdgeRings, spiral_band};
+use super::rotary_flow_spiral::{spiral_band, EdgeRings};
 use super::rotary_ladder::Air;
 use super::rotary_ladder_wind::Ride;
 use super::rotary_lead_drive::Leads;
@@ -52,30 +52,14 @@ pub(super) fn emit_wind(
 ) -> Result<bool, GenError> {
     let wind = |mirror| {
         spiral_band(
-            f.ax,
-            f.basis,
-            f.facets,
-            f.boxes,
-            f.a,
-            f.b,
-            f.drop,
-            turns.0,
-            turns.1,
-            f.count - 1,
-            f.cell,
-            f.r,
-            f.tol_chord,
-            mirror,
-            rings,
+            f.ax, f.basis, f.facets, f.boxes, f.a, f.b, f.drop, turns.0, turns.1, f.count - 1, f.cell, f.r,
+            f.tol_chord, mirror, rings,
         )
     };
-    let pat = plan_wind(memo, w, || {
-        orient_spiral(w.sense, w.climb, f.k + 1, |o| &o.centers, wind)
+    let pat = plan_wind(memo, w, || orient_spiral(w.sense, w.climb, f.k + 1, |o| &o.centers, wind))?;
+    let planned = pat.band.first().filter(|c| !c.is_empty()).ok_or_else(|| {
+        GenError::Invalid("Rotary Flow: the spiral band held no station".into())
     })?;
-    let planned =
-        pat.band.first().filter(|c| !c.is_empty()).ok_or_else(|| {
-            GenError::Invalid("Rotary Flow: the spiral band held no station".into())
-        })?;
     let held;
     let centers: &[Point3] = match air {
         None => planned,
@@ -101,14 +85,7 @@ pub(super) fn emit_wind(
 
 /// Onto a curve's first station: the program's opening, the clearance
 /// cylinder from the band before it, or (`inside` a band) the Lift hop.
-fn enter(
-    f: &Family<'_>,
-    emit: &mut Emitter<'_>,
-    ld: &mut Leads<'_>,
-    cur: &mut Cursor,
-    centers: &[Point3],
-    inside: bool,
-) -> Result<(), GenError> {
+fn enter(f: &Family<'_>, emit: &mut Emitter<'_>, ld: &mut Leads<'_>, cur: &mut Cursor, centers: &[Point3], inside: bool) -> Result<(), GenError> {
     if !cur.opened {
         ld.open(emit, centers)?;
         cur.opened = true;
@@ -142,36 +119,18 @@ pub(super) fn emit_lap_wind(
         (1..pat.band.len())
             .map(|e| {
                 seam_link(
-                    f.ax,
-                    f.basis,
-                    f.facets,
-                    f.boxes,
-                    f.a,
-                    f.b,
-                    f.start + e - 1,
-                    f.count,
-                    (pat.forward[e - 1], pat.forward[e]),
-                    f.cell,
-                    f.r,
-                    tol,
-                    f.drop,
+                    f.ax, f.basis, f.facets, f.boxes, f.a, f.b, f.start + e - 1, f.count,
+                    (pat.forward[e - 1], pat.forward[e]), f.cell, f.r, tol, f.drop,
                 )
             })
             .collect()
     });
-    let passes = pat
-        .band
-        .iter()
-        .map(|c| air.hold_wind(c, tol))
-        .collect::<Result<Vec<_>, _>>()?;
+    let passes = pat.band.iter().map(|c| air.hold_wind(c, tol)).collect::<Result<Vec<_>, _>>()?;
     // The held ramp onto pass `e + 1`; `None`: a Lift hop, a new curve.
     let mut ramps: Vec<Option<Vec<Point3>>> = Vec::with_capacity(seams.len());
     for (e, s) in seams.iter().enumerate() {
         ramps.push(match s {
-            SeamLink::Ramp {
-                centers,
-                depth_capped,
-            } => {
+            SeamLink::Ramp { centers, depth_capped } => {
                 notes.extend(depth_capped.then(|| seam_depth_note(f, e + 1)));
                 Some(air.hold_wind(centers, tol)?)
             }
@@ -187,23 +146,15 @@ pub(super) fn emit_lap_wind(
     let mut cut_in_band = false;
     let mut at = 0;
     while at < passes.len() {
-        let end = (at..ramps.len())
-            .find(|&e| ramps[e].is_none())
-            .unwrap_or(passes.len() - 1);
+        let end = (at..ramps.len()).find(|&e| ramps[e].is_none()).unwrap_or(passes.len() - 1);
         // The curve is passes at..=end. A pass is cut where it, or a ramp
         // on its open side, meets stock.
         let ramp_cuts = |e: usize| ramps[e].as_deref().is_some_and(cuts);
         let first = (at..=end).find(|&e| cuts(&passes[e]) || (e < end && ramp_cuts(e)));
-        let last = (at..=end)
-            .rev()
-            .find(|&e| cuts(&passes[e]) || (e > at && ramp_cuts(e - 1)));
+        let last = (at..=end).rev().find(|&e| cuts(&passes[e]) || (e > at && ramp_cuts(e - 1)));
         let (Some(first), Some(last)) = (first, last) else {
             air.skip((at..=end).map(|e| moves(&passes[e])).sum::<usize>());
-            air.skip(
-                (at..end)
-                    .filter_map(|e| ramps[e].as_deref().map(moves))
-                    .sum::<usize>(),
-            );
+            air.skip((at..end).filter_map(|e| ramps[e].as_deref().map(moves)).sum::<usize>());
             at = end + 1;
             continue;
         };
@@ -241,16 +192,7 @@ pub(super) fn emit_lap_wind(
     }
     notes.extend(air.ride_note(&ride));
     let dives = pat.band.iter().map(|c| air.dives(c, tol)).sum::<usize>()
-        + seams
-            .iter()
-            .map(|s| {
-                if let SeamLink::Ramp { centers, .. } = s {
-                    air.dives(centers, tol)
-                } else {
-                    0
-                }
-            })
-            .sum::<usize>();
+        + seams.iter().map(|s| if let SeamLink::Ramp { centers, .. } = s { air.dives(centers, tol) } else { 0 }).sum::<usize>();
     notes.extend(air.dive_note(dives));
     Ok(())
 }

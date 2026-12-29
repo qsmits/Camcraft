@@ -117,16 +117,9 @@ pub struct Entry {
 fn feeds_down(mv: &Move) -> bool {
     let w = mv.axis.unwrap_or([0.0, 0.0, 1.0]);
     let len = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
-    let d = [
-        mv.to.x - mv.from.x,
-        mv.to.y - mv.from.y,
-        mv.to.z - mv.from.z,
-    ];
+    let d = [mv.to.x - mv.from.x, mv.to.y - mv.from.y, mv.to.z - mv.from.z];
     let down = -(d[0] * w[0] + d[1] * w[1] + d[2] * w[2]) / len;
-    let side = (0..3)
-        .map(|k| (d[k] + down * w[k] / len).powi(2))
-        .sum::<f64>()
-        .sqrt();
+    let side = (0..3).map(|k| (d[k] + down * w[k] / len).powi(2)).sum::<f64>().sqrt();
     mv.kind != MoveKind::Rapid && mv.arc.is_none() && down > 0.0 && side <= TOL.max(STRAIGHT * down)
 }
 
@@ -158,14 +151,7 @@ impl Entry {
     /// The section starts with this tool, work offset, origin and A index.
     /// Keeps an open hole when all four match; the next move's start is
     /// checked against the previous endpoint in [`Self::step`].
-    pub fn section(
-        &mut self,
-        t_no: u32,
-        tool: &ToolSpec,
-        offset: u8,
-        origin: Option<[f64; 3]>,
-        index_a: Option<f64>,
-    ) {
+    pub fn section(&mut self, t_no: u32, tool: &ToolSpec, offset: u8, origin: Option<[f64; 3]>, index_a: Option<f64>) {
         self.waiting = None;
         let key = (t_no, offset, origin, index_a);
         if self.section != Some(key) {
@@ -185,10 +171,7 @@ impl Entry {
         self.chain = PlungeChain::default();
         self.last_end = None;
         if feeds_down(mv) {
-            self.unread = Some(
-                self.unread
-                    .map_or((line, line), |(a, b)| (a.min(line), b.max(line))),
-            );
+            self.unread = Some(self.unread.map_or((line, line), |(a, b)| (a.min(line), b.max(line))));
         }
     }
 
@@ -207,9 +190,7 @@ impl Entry {
 
     /// Whether `mv` is a straight feed down.
     pub fn step(&mut self, mv: &Move) -> bool {
-        if self.last_end.is_some_and(|e| {
-            (mv.from.x - e.x).hypot(mv.from.y - e.y) > TOL || (mv.from.z - e.z).abs() > TOL
-        }) {
+        if self.last_end.is_some_and(|e| (mv.from.x - e.x).hypot(mv.from.y - e.y) > TOL || (mv.from.z - e.z).abs() > TOL) {
             self.finish_hole();
             self.chain = PlungeChain::default();
         }
@@ -246,10 +227,7 @@ impl Entry {
         // The lowest plane that can show `thr` of material over the bottom.
         let floor = z0 + (1.25 * thr).min(0.5 * (z1 - z0));
         if floor >= z1 {
-            return Ok(Standing {
-                surface: None,
-                clear_from: z1,
-            });
+            return Ok(Standing { surface: None, clear_from: z1 });
         }
         // The highest plane over which `meets` is false, or `None` when it is false at `floor`.
         let top_of = |meets: &mut dyn FnMut(f64) -> Result<bool, ()>| -> Result<Option<f64>, ()> {
@@ -267,9 +245,7 @@ impl Entry {
             }
             Ok(Some(hi))
         };
-        let shown = top_of(&mut |z| {
-            disc_in_material(stock, at(z), (p.r - cell).max(0.0), thr, &mut reads)
-        })?;
+        let shown = top_of(&mut |z| disc_in_material(stock, at(z), (p.r - cell).max(0.0), thr, &mut reads))?;
         let near = top_of(&mut |z| {
             let xy = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
             Ok(ring_least(stock, at(z), xy, p.r, p.r, &mut reads)?.0 <= CLEAR * thr)
@@ -287,39 +263,20 @@ impl Entry {
             self.exhausted = true;
             report.not_judged(
                 CHECK,
-                &format!(
-                    "line {}: the plunge of T{} exceeds the work limit of the disc probe",
-                    p.line, self.t_no
-                ),
+                &format!("line {}: the plunge of T{} exceeds the work limit of the disc probe", p.line, self.t_no),
             );
-            Standing {
-                surface: None,
-                clear_from: f64::NEG_INFINITY,
-            }
+            Standing { surface: None, clear_from: f64::NEG_INFINITY }
         });
-        self.hole = Some(Hole {
-            stock,
-            from: p.mv.from.z,
-            min_z: p.mv.to.z,
-            resolved: false,
-            under_res: None,
-            open: None,
-            harmless: false,
-        });
+        self.hole = Some(Hole { stock, from: p.mv.from.z, min_z: p.mv.to.z, resolved: false, under_res: None, open: None, harmless: false });
     }
 
     /// Judge the plunge move against the accumulated depth of the whole hole.
     pub fn judge(&mut self, p: &Plunge<'_>, cell: f64, report: &mut Report) {
-        let (Some(mut hole), Some(tool)) = (self.hole, self.tool) else {
-            return;
-        };
+        let (Some(mut hole), Some(tool)) = (self.hole, self.tool) else { return };
         hole.min_z = hole.min_z.min(p.mv.to.z);
         let thr = cell.max(TOL);
         // The material that the probe shows, and the most that can stand there.
-        let into_stock = hole
-            .stock
-            .surface
-            .map_or(f64::NEG_INFINITY, |s| s - hole.min_z);
+        let into_stock = hole.stock.surface.map_or(f64::NEG_INFINITY, |s| s - hole.min_z);
         let most = hole.from.min(hole.stock.clear_from) - hole.min_z;
         let past_flute = |flute: f64| most > flute + TOL;
         if into_stock > thr {
@@ -327,12 +284,7 @@ impl Entry {
             // A higher rim can make the hole deeper than the shown material says.
             let shown = hole.from.min(hole.min_z + into_stock) - hole.min_z;
             let deep = tool.flute.is_some_and(|flute| shown > flute + TOL);
-            hole.open = if deep {
-                None
-            } else {
-                hole.open
-                    .or(tool.flute.is_some_and(past_flute).then_some(p.line))
-            };
+            hole.open = if deep { None } else { hole.open.or(tool.flute.is_some_and(past_flute).then_some(p.line)) };
         } else if into_stock > TOL {
             hole.under_res = Some((hole.under_res.map_or(p.line, |(l, _)| l), into_stock));
         } else if most > TOL {
@@ -348,16 +300,8 @@ impl Entry {
     }
 
     /// Judge a plunge into material that the probe shows.
-    fn judge_shown(
-        &mut self,
-        p: &Plunge<'_>,
-        hole: &mut Hole,
-        tool: &ToolSpec,
-        report: &mut Report,
-    ) {
-        let Some(surface) = hole.stock.surface else {
-            return;
-        };
+    fn judge_shown(&mut self, p: &Plunge<'_>, hole: &mut Hole, tool: &ToolSpec, report: &mut Report) {
+        let Some(surface) = hole.stock.surface else { return };
         let (line, t) = (p.line, self.t_no);
         if !hole.resolved {
             hole.resolved = true;
@@ -372,10 +316,7 @@ impl Entry {
             }
             self.plunges += 1;
             let missing = [
-                (
-                    tool.center_cut.is_none(),
-                    "if it cuts at its centre (center-cut or no-center-cut)",
-                ),
+                (tool.center_cut.is_none(), "if it cuts at its centre (center-cut or no-center-cut)"),
                 (tool.flute.is_none(), "its flute length (flute=)"),
             ];
             for (_, what) in missing.into_iter().filter(|(m, _)| *m) {
@@ -390,34 +331,16 @@ impl Entry {
         }
         self.chain.seed_top(hole.from.min(surface));
         // An unstated property is named above; the law judges the other one.
-        let law = PlungeTool {
-            center_cutting: tool.center_cut.unwrap_or(true),
-            flute: tool.flute,
-            center_only: false,
-        };
+        let law = PlungeTool { center_cutting: tool.center_cut.unwrap_or(true), flute: tool.flute, center_only: false };
         let to = p.mv.to;
         for fault in self.chain.judge(p.mv, surface, &law, TOL) {
             self.found += 1;
             let why = match fault {
                 PlungeFault::NotCenterCutting => "and it does not cut at its centre".to_owned(),
-                PlungeFault::DeeperThanFlute { depth_mm, flute_mm } => {
-                    format!("{depth_mm:.3} mm deep, past its {flute_mm:.3} mm flute")
-                }
+                PlungeFault::DeeperThanFlute { depth_mm, flute_mm } => format!("{depth_mm:.3} mm deep, past its {flute_mm:.3} mm flute"),
             };
-            let what = format!(
-                "line {line}: T{t} plunges straight into material at X{:.3} Y{:.3} Z{:.3}, {why}",
-                to.x, to.y, to.z
-            );
-            report.fail_at(
-                CHECK,
-                &what,
-                Position {
-                    x: to.x,
-                    y: to.y,
-                    z: to.z,
-                    frame: Frame::Stock,
-                },
-            );
+            let what = format!("line {line}: T{t} plunges straight into material at X{:.3} Y{:.3} Z{:.3}, {why}", to.x, to.y, to.z);
+            report.fail_at(CHECK, &what, Position { x: to.x, y: to.y, z: to.z, frame: Frame::Stock });
         }
     }
 
@@ -440,26 +363,15 @@ impl Entry {
             report.not_judged(CHECK, &format!("lines {a}-{b}: the stock check leaves these lines out, so a plunge in them is not judged"));
         }
         if let Some((a, b)) = self.unread {
-            report.not_judged(
-                CHECK,
-                &format!(
-                    "lines {a}-{b}: a plunge at an indexed A, or after a cut at one, is not judged"
-                ),
-            );
+            report.not_judged(CHECK, &format!("lines {a}-{b}: a plunge at an indexed A, or after a cut at one, is not judged"));
         }
         let why = "starts or ends at a position (X, Y or Z) that this run does not know (X, Y and Z must each be stated before the feed, by --start or by a G0 or G1 line in G90; a G28, G30 or G53 move with no --wcs loses all three)";
         for line in self.blind.iter().take(MAX_BLIND) {
-            report.not_judged(
-                CHECK,
-                &format!("line {line}: a feed along Z {why}, so a plunge is not judged"),
-            );
+            report.not_judged(CHECK, &format!("line {line}: a feed along Z {why}, so a plunge is not judged"));
         }
         if let (Some(a), Some(b)) = (self.blind.get(MAX_BLIND), self.blind.last()) {
             let n = self.blind.len() - MAX_BLIND;
-            report.not_judged(
-                CHECK,
-                &format!("lines {a}-{b}: {n} more feeds along Z, each {why}"),
-            );
+            report.not_judged(CHECK, &format!("lines {a}-{b}: {n} more feeds along Z, each {why}"));
         }
         let ramps = self.steep.close(report);
         let judged = !self.exhausted
@@ -474,20 +386,10 @@ impl Entry {
         if self.found == 0 && judged {
             let what = match (self.plunges, self.harmless) {
                 (0, 0) => "no straight plunge goes into material".to_owned(),
-                (n, 0) => format!(
-                    "each straight plunge into material ({n}) is by a centre-cutting tool and inside its flute"
-                ),
-                (n, m) => format!(
-                    "each straight plunge into material ({n}), or too near to it for the probe ({m}), is by a centre-cutting tool and inside its flute"
-                ),
+                (n, 0) => format!("each straight plunge into material ({n}) is by a centre-cutting tool and inside its flute"),
+                (n, m) => format!("each straight plunge into material ({n}), or too near to it for the probe ({m}), is by a centre-cutting tool and inside its flute"),
             };
-            report.pass(
-                CHECK,
-                &format!(
-                    "{what}; {} (cell {cell:.4} mm)",
-                    super::entry_feed::Steep::SCOPE
-                ),
-            );
+            report.pass(CHECK, &format!("{what}; {} (cell {cell:.4} mm)", super::entry_feed::Steep::SCOPE));
         }
     }
 }

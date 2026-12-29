@@ -10,17 +10,9 @@ use flecs_ecs::prelude::World;
 
 /// The faces a stored `Patch` covers on `entity`; empty when it is gone.
 fn covered(world: &World, entity: &str, id: u64) -> Vec<u64> {
-    let Some(e) = model::find_by_name(world, entity) else {
-        return Vec::new();
-    };
-    let Some(features) = model::features_of(world, &e) else {
-        return Vec::new();
-    };
-    model::patches(&features)
-        .iter()
-        .find(|p| p.id == id)
-        .map(|p| p.faces.clone())
-        .unwrap_or_default()
+    let Some(e) = model::find_by_name(world, entity) else { return Vec::new() };
+    let Some(features) = model::features_of(world, &e) else { return Vec::new() };
+    model::patches(&features).iter().find(|p| p.id == id).map(|p| p.faces.clone()).unwrap_or_default()
 }
 
 /// The faces a pick stands for: a face itself, a patch's members.
@@ -35,11 +27,7 @@ fn faces_of(world: &World, g: &GeoSel) -> Vec<u64> {
 /// `base` plus `pick`, with no face twice: listed faces and patches that
 /// lie inside the new pick leave the list; a pick that lies inside a
 /// listed patch adds nothing. `Err` names why.
-pub(crate) fn fold(
-    world: &World,
-    base: Vec<GeoSel>,
-    pick: &GeoSel,
-) -> Result<Vec<GeoSel>, &'static str> {
+pub(crate) fn fold(world: &World, base: Vec<GeoSel>, pick: &GeoSel) -> Result<Vec<GeoSel>, &'static str> {
     let new = faces_of(world, pick);
     if new.is_empty() {
         let mut items = base;
@@ -48,11 +36,7 @@ pub(crate) fn fold(
     }
     let mut items = Vec::with_capacity(base.len() + 1);
     for g in base {
-        let held = if g.entity == pick.entity {
-            faces_of(world, &g)
-        } else {
-            Vec::new()
-        };
+        let held = if g.entity == pick.entity { faces_of(world, &g) } else { Vec::new() };
         if held.is_empty() {
             items.push(g);
         } else if new.iter().all(|f| held.contains(f)) {

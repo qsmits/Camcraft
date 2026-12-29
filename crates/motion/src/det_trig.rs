@@ -151,11 +151,7 @@ pub(crate) fn atan2(y: f64, x: f64) -> f64 {
         return f64::NAN;
     }
     if y == 0.0 {
-        return if x.is_sign_negative() {
-            PI.copysign(y)
-        } else {
-            y
-        };
+        return if x.is_sign_negative() { PI.copysign(y) } else { y };
     }
     if x == 0.0 {
         return FRAC_PI_2.copysign(y);

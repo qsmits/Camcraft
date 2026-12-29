@@ -32,7 +32,7 @@ use crate::solidcore_impl::SolidcoreKernel;
 use crate::solidcore_step::{RecordSource, StepSolid, build_record};
 
 pub use names::{MAX_NAME_BYTES, NAMES_FORMAT, SourceName};
-pub use sha256::{Sha256, hex_digest};
+pub use sha256::{hex_digest, Sha256};
 pub use zip::looks_like_zip;
 
 const OP: &str = "import_solidcraft";
@@ -204,25 +204,25 @@ fn import_guarded(
             Ok(names) => (names, None),
             Err(note) => (None, Some(note)),
         };
-    let solid = build_record(
-        k,
-        RecordSource::Solidcraft,
-        body.name,
-        body.record,
-        Vec::new(),
-        crate::step_vertex_gap::VertexGapLimit::default(),
-    )
-    .map_err(|(stage, why)| {
-        if stop.is_cancelled() {
-            timed_out("building the final body")
-        } else {
-            KernelError::InvalidResult {
-                kernel: CACHE_KERNEL,
-                op: OP,
-                detail: format!("the final body was refused at {stage}: {why}"),
+    let solid =
+        build_record(
+            k,
+            RecordSource::Solidcraft,
+            body.name,
+            body.record,
+            Vec::new(),
+            crate::step_vertex_gap::VertexGapLimit::default(),
+        ).map_err(|(stage, why)| {
+            if stop.is_cancelled() {
+                timed_out("building the final body")
+            } else {
+                KernelError::InvalidResult {
+                    kernel: CACHE_KERNEL,
+                    op: OP,
+                    detail: format!("the final body was refused at {stage}: {why}"),
+                }
             }
-        }
-    })?;
+        })?;
     Ok(SolidcraftImport {
         solid,
         design: document

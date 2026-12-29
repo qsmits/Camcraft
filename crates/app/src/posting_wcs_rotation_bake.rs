@@ -45,17 +45,11 @@ fn voices_by_text(text: &str) -> Option<bool> {
     text.hash(&mut h);
     let key = h.finish();
     let cache = VOICE_TEXT_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(hit) = cache
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(&key)
-    {
+    if let Some(hit) = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key) {
         return *hit;
     }
     let val = crate::post::dialect::voices_wcs_rotation(text).ok();
-    let mut map = cache
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut map = cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if map.len() >= VOICE_CACHE_CAP {
         map.clear();
     }
@@ -70,15 +64,10 @@ fn post_voices_wcs_rotation(post: &PostRef) -> Option<bool> {
             .and_then(|(name, _)| super::builtin_post_text(name).ok())
             .and_then(voices_by_text),
         PostRef::Named(name) => super::builtin_post_text(name).ok().and_then(voices_by_text),
-        PostRef::File(path)
-            if crate::session_files::post_text(path).is_none()
-                && !crate::posting::job::using_script_snapshot() =>
-        {
+        PostRef::File(path) if crate::session_files::post_text(path).is_none() && !crate::posting::job::using_script_snapshot() => {
             let files = VOICE_FILE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
             {
-                let map = files
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let map = files.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if let Some(e) = map.get(path)
                     && e.checked.is_some_and(|t| t.elapsed() < VOICE_RESTAT)
                 {
@@ -89,9 +78,7 @@ fn post_voices_wcs_rotation(post: &PostRef) -> Option<bool> {
                 .ok()
                 .and_then(|m| Some((m.modified().ok()?, m.len())));
             {
-                let mut map = files
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut map = files.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 if let Some(e) = map.get_mut(path)
                     && e.stamp == stamp
                 {
@@ -99,28 +86,18 @@ fn post_voices_wcs_rotation(post: &PostRef) -> Option<bool> {
                     return e.voices;
                 }
             }
-            let voices = super::script_of(post)
-                .ok()
-                .and_then(|(_, text)| voices_by_text(&text));
-            let mut map = files
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let voices = super::script_of(post).ok().and_then(|(_, text)| voices_by_text(&text));
+            let mut map = files.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             if map.len() >= VOICE_CACHE_CAP {
                 map.clear();
             }
             map.insert(
                 path.clone(),
-                FileVoiceEntry {
-                    stamp,
-                    checked: Some(Instant::now()),
-                    voices,
-                },
+                FileVoiceEntry { stamp, checked: Some(Instant::now()), voices },
             );
             voices
         }
-        PostRef::File(_) => super::script_of(post)
-            .ok()
-            .and_then(|(_, text)| voices_by_text(&text)),
+        PostRef::File(_) => super::script_of(post).ok().and_then(|(_, text)| voices_by_text(&text)),
     }
 }
 
@@ -176,8 +153,7 @@ pub fn bake_yaw_setup_warning(
     post_override: Option<&PostRef>,
     explicit_cps: Option<&str>,
 ) -> Option<String> {
-    let mode = options_override
-        .unwrap_or_else(|| crate::setup_post_options::of(world, setup).wcs_rotation);
+    let mode = options_override.unwrap_or_else(|| crate::setup_post_options::of(world, setup).wcs_rotation);
     if mode != WcsRotationOutput::Bake {
         return None;
     }
@@ -254,9 +230,10 @@ pub(crate) fn bake_yaw_header_notes(world: &World, setups: &[String]) -> Vec<Str
             continue;
         };
         let word = strip_parens(&word);
-        let full = owner_setup.as_deref().map(strip_parens).map(|name| {
-            format!("Bake: {name} {word} turned {deg:.1} deg Z - table XY, not WCS axes")
-        });
+        let full = owner_setup
+            .as_deref()
+            .map(strip_parens)
+            .map(|name| format!("Bake: {name} {word} turned {deg:.1} deg Z - table XY, not WCS axes"));
         let line = match full {
             Some(ref s) if s.len() <= 70 => s.clone(),
             _ => format!("Bake: {word} turned {deg:.1} deg Z - table XY, not WCS axes"),

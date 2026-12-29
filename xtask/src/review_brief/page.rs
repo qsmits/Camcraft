@@ -19,12 +19,7 @@ pub struct Section {
 
 impl Section {
     pub fn new(title: &str, cap: usize, greed: u8) -> Section {
-        Section {
-            title: title.to_string(),
-            lines: Vec::new(),
-            cap,
-            greed,
-        }
+        Section { title: title.to_string(), lines: Vec::new(), cap, greed }
     }
 
     pub fn push(&mut self, line: impl Into<String>) {
@@ -38,9 +33,7 @@ pub fn render(title: &str, sections: &[Section]) -> String {
     let fixed = 1 + 2 * sections.len();
     let mut room: Vec<usize> = sections.iter().map(|s| s.lines.len().min(s.cap)).collect();
     let mut free = PAGE.saturating_sub(fixed + room.iter().sum::<usize>());
-    let mut order: Vec<usize> = (0..sections.len())
-        .filter(|&i| sections[i].greed > 0)
-        .collect();
+    let mut order: Vec<usize> = (0..sections.len()).filter(|&i| sections[i].greed > 0).collect();
     order.sort_by_key(|&i| sections[i].greed);
     for i in order {
         let more = (sections[i].lines.len() - room[i]).min(free);
@@ -64,21 +57,16 @@ pub fn cut(lines: &[String], n: usize) -> Vec<String> {
     }
     let keep = n.saturating_sub(1);
     let mut out = lines[..keep].to_vec();
-    out.push(format!(
-        "({} more lines of this part are left out)",
-        lines.len() - keep
-    ));
+    out.push(format!("({} more lines of this part are left out)", lines.len() - keep));
     out
 }
 
 /// Text that is safe in a page: one line, no HTML, no picture, no control or direction character.
 pub fn plain(text: &str) -> String {
-    let hidden = |c: char| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
-    let mut s: String = text
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .filter(|&c| !hidden(c))
-        .collect();
+    let hidden = |c: char| {
+        matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+    };
+    let mut s: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).filter(|&c| !hidden(c)).collect();
     s = s.replace('<', "&lt;").replace("![", "&#33;[");
     let s = s.trim();
     if s.chars().count() <= QUOTE {
@@ -103,20 +91,12 @@ pub fn none(what: &str, claim: &str, missing: &[String]) -> String {
     if missing.is_empty() {
         return format!("{what}: {claim}");
     }
-    format!(
-        "{what}: not known. Nothing found in the part that was read. NOT READ: {}",
-        plain(&list(missing, 6))
-    )
+    format!("{what}: not known. Nothing found in the part that was read. NOT READ: {}", plain(&list(missing, 6)))
 }
 
 /// Up to `n` entries, then the number of the others.
 pub fn list(entries: &[String], n: usize) -> String {
-    let shown = entries
-        .iter()
-        .take(n)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(", ");
+    let shown = entries.iter().take(n).cloned().collect::<Vec<_>>().join(", ");
     match entries.len().saturating_sub(n) {
         0 => shown,
         more => format!("{shown} (+{more} more)"),

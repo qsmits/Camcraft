@@ -24,11 +24,7 @@ pub(super) const LIFTED_CROSS_NOTE: &str = "entry: a descent from the plunge hei
 /// floor (`tz` at or under `prev_z`) or a zero plunge height starts at
 /// `prev_z`.
 pub(super) fn lifted_from(prev_z: f64, tz: f64, plunge_height: f64) -> f64 {
-    if tz > prev_z && plunge_height.is_finite() && plunge_height > 0.0 {
-        (prev_z + plunge_height).min(tz)
-    } else {
-        prev_z
-    }
+    if tz > prev_z && plunge_height.is_finite() && plunge_height > 0.0 { (prev_z + plunge_height).min(tz) } else { prev_z }
 }
 
 /// The start of a lower level's ramp to depth after a lift to `tz`: over
@@ -42,9 +38,7 @@ pub(super) fn lifted_ramp_top(top_z: f64, plunge_height: f64, prev_z: f64, tz: f
 /// capped at `clearance_z`), never below `plane` (#8810).
 pub(super) fn carried_hop(entry_top: f64, plunge_height: f64, clearance_z: f64, plane: f64) -> f64 {
     if entry_top > plane {
-        (entry_top + plunge_height.max(0.0))
-            .min(clearance_z)
-            .max(plane)
+        (entry_top + plunge_height.max(0.0)).min(clearance_z).max(plane)
     } else {
         plane
     }
@@ -53,57 +47,34 @@ pub(super) fn carried_hop(entry_top: f64, plunge_height: f64, clearance_z: f64, 
 /// [`carried_hop`] for a [`Motion`] envelope (`material_top` over `hop_z`).
 pub(super) fn motion_hop(m: &Motion) -> f64 {
     match m.links.approach.material_top {
-        Some(top) if top.is_finite() => {
-            carried_hop(top, m.links.approach.plunge_height, m.clearance_z, m.hop_z)
-        }
+        Some(top) if top.is_finite() => carried_hop(top, m.links.approach.plunge_height, m.clearance_z, m.hop_z),
         _ => m.hop_z,
     }
 }
 
 /// Do the moves posted on `t` after `n0` cross a move of `prior`?
 pub(super) fn crosses_prior(t: &PathBuilder, n0: usize, prior: &PathBuilder) -> bool {
-    t.moves()
-        .get(n0..)
-        .is_none_or(|new| super::arc_cross::moves_cross_prior(new, prior.moves()))
+    t.moves().get(n0..).is_none_or(|new| super::arc_cross::moves_cross_prior(new, prior.moves()))
 }
 
 /// The straight feed of the stand-in: over `at` at `tz`, a rapid down to
 /// `from`, then the plunge feed down to `prev_z` (the floor above). Never
 /// a rapid under `from`.
-pub(super) fn feed_to_floor(
-    b: &mut PathBuilder,
-    at: Point2,
-    tz: f64,
-    from: f64,
-    prev_z: f64,
-    feed: f64,
-) {
+pub(super) fn feed_to_floor(b: &mut PathBuilder, at: Point2, tz: f64, from: f64, prev_z: f64, feed: f64) {
     b.note_once(LIFTED_CROSS_NOTE);
     let cur = b.at();
     if cur.x != at.x || cur.y != at.y {
         b.push(MoveKind::Rapid, Point3::new(at.x, at.y, tz), None);
     }
     b.push(MoveKind::Rapid, Point3::new(at.x, at.y, from), None);
-    b.push(
-        MoveKind::Plunge,
-        Point3::new(at.x, at.y, prev_z),
-        Some(feed),
-    );
+    b.push(MoveKind::Plunge, Point3::new(at.x, at.y, prev_z), Some(feed));
 }
 
 /// #6797: post the descent `d` from the plane the tool stays on. Where the
 /// descent first climbs straight up from there (a ramp to depth starts over
 /// the top of the cut), the fed lift `up` that the level held back is fed
 /// before that climb: a ring with no room is never left by a rapid.
-pub(super) fn push_held(
-    b: &mut PathBuilder,
-    up: Option<(f64, f64)>,
-    d: &Descent,
-    l: &Lvl,
-    z: f64,
-    tz: f64,
-    m: &Motion,
-) -> Cuts {
+pub(super) fn push_held(b: &mut PathBuilder, up: Option<(f64, f64)>, d: &Descent, l: &Lvl, z: f64, tz: f64, m: &Motion) -> Cuts {
     if up.is_some() {
         let cur = b.at();
         let mut t = b.clone();
@@ -126,10 +97,7 @@ pub(super) fn push_held(
 /// Does a rapid posted on `t` after `n0` end under `from`? After the
 /// stand-in's feed to the floor, no move may rapid there again.
 pub(super) fn rapids_under(t: &PathBuilder, n0: usize, from: f64) -> bool {
-    t.moves().get(n0..).is_some_and(|new| {
-        new.iter()
-            .any(|mv| mv.kind == MoveKind::Rapid && mv.to.z < from - 1e-9)
-    })
+    t.moves().get(n0..).is_some_and(|new| new.iter().any(|mv| mv.kind == MoveKind::Rapid && mv.to.z < from - 1e-9))
 }
 
 /// Post an entry arm from the lifted plane `zf` (`go(b, leg, start_z)`

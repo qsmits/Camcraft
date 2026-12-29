@@ -30,7 +30,8 @@ pub(super) fn cmp64(a: f64, b: f64) -> std::cmp::Ordering {
 /// is the axis the whole mill-side law was written on, then the two
 /// radial axes a lathe's live tooling plunges along. Axis `a`
 /// projects onto the transverse pair `TU[a]`, `TV[a]`.
-pub(super) const AXES: [(usize, usize, usize); 3] = [(2, 0, 1), (0, 1, 2), (1, 0, 2)]; // (along, u, v): Z, X, Y
+pub(super) const AXES: [(usize, usize, usize); 3] =
+    [(2, 0, 1), (0, 1, 2), (1, 0, 2)]; // (along, u, v): Z, X, Y
 
 pub(super) fn coord(p: Point3, i: usize) -> f64 {
     match i {

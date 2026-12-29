@@ -22,14 +22,14 @@ pub mod store;
 
 use serde_json::{Value, json};
 
-use camcraft_tools::component::{ADAPTIVE_PORT, ComponentKind, CuttingItem, ToolComponent};
+use camcraft_tools::component::{ComponentKind, CuttingItem, ToolComponent, ADAPTIVE_PORT};
 use camcraft_tools::component_geometry::ComponentGeometry;
 use camcraft_tools::connection_code::ConnectionCode;
 use camcraft_tools::holder_library::{self, Clamp};
 use camcraft_tools::milling_cutter::MillingBody;
 
 use crate::commands::tool_assembly::row_refusal;
-use crate::project::{ComponentDto, component_from_dto, component_to_dto, content_hash_with_facts};
+use crate::project::{component_from_dto, component_to_dto, content_hash_with_facts, ComponentDto};
 use crate::schema::{DocumentComponent, InsertRunning};
 
 /// The envelope's `format` tag.
@@ -52,23 +52,13 @@ impl LibraryComponent {
     /// A library entry without cutter facts or insert running data.
     #[must_use]
     pub fn new(component: ToolComponent, geometry: ComponentGeometry) -> Self {
-        Self {
-            component,
-            geometry,
-            milling: None,
-            running: None,
-        }
+        Self { component, geometry, milling: None, running: None }
     }
 
     /// The content hash a document link records.
     #[must_use]
     pub fn content_hash(&self) -> String {
-        content_hash_with_facts(
-            &self.component,
-            &self.geometry,
-            self.milling.as_ref(),
-            self.running.as_ref(),
-        )
+        content_hash_with_facts(&self.component, &self.geometry, self.milling.as_ref(), self.running.as_ref())
     }
 
     /// The library copy of a document row (its library link dropped).
@@ -89,12 +79,7 @@ impl LibraryComponent {
         if let Some(why) = row_refusal(&row) {
             return Err(why);
         }
-        Ok(Self {
-            component: row.component,
-            geometry: row.geometry,
-            milling: row.milling,
-            running: row.running,
-        })
+        Ok(Self { component: row.component, geometry: row.geometry, milling: row.milling, running: row.running })
     }
 
     /// The library copy as a document row without a library link.
@@ -122,81 +107,47 @@ pub fn is_builtin_id(id: &str) -> bool {
 
 /// Read a library file's text, whole (see the module laws).
 pub fn parse(text: &str) -> Result<Vec<LibraryComponent>, String> {
-    let root: Value = serde_json::from_str(text)
-        .map_err(|e| format!("not a component library (bad JSON: {e})"))?;
+    let root: Value = serde_json::from_str(text).map_err(|e| format!("not a component library (bad JSON: {e})"))?;
     let Value::Object(o) = &root else {
         return Err("not a component library: expected an object".into());
     };
     match o.get("format").and_then(Value::as_str) {
         Some(FORMAT) => {}
-        Some(other) => {
-            return Err(format!(
-                "not a component library: format is '{other}', not '{FORMAT}'"
-            ));
-        }
-        None => {
-            return Err(format!(
-                "not a component library: no \"format\": \"{FORMAT}\""
-            ));
-        }
+        Some(other) => return Err(format!("not a component library: format is '{other}', not '{FORMAT}'")),
+        None => return Err(format!("not a component library: no \"format\": \"{FORMAT}\"")),
     }
     match o.get("version").and_then(Value::as_u64) {
         Some(VERSION) => {}
-        Some(v) => {
-            return Err(format!(
-                "component library version {v} is not supported (this build reads {VERSION})"
-            ));
-        }
+        Some(v) => return Err(format!("component library version {v} is not supported (this build reads {VERSION})")),
         None => return Err("not a component library: no \"version\"".into()),
     }
     match o.get("units").and_then(Value::as_str) {
         Some("mm") => {}
-        Some(u) => {
-            return Err(format!(
-                "component library units '{u}' are not supported (lengths are mm)"
-            ));
-        }
+        Some(u) => return Err(format!("component library units '{u}' are not supported (lengths are mm)")),
         None => return Err("not a component library: no \"units\": \"mm\"".into()),
     }
-    let rows = o
-        .get("components")
-        .and_then(Value::as_array)
-        .ok_or("not a component library: no \"components\" array")?;
+    let rows = o.get("components").and_then(Value::as_array).ok_or("not a component library: no \"components\" array")?;
     let mut out: Vec<LibraryComponent> = Vec::with_capacity(rows.len());
     for (i, raw) in rows.iter().enumerate() {
         let n = i.saturating_add(1);
-        let label = raw
-            .get("id")
-            .and_then(Value::as_str)
-            .map_or_else(|| format!("#{n}"), |s| format!("'{}'", s.trim()));
-        let dto: ComponentDto = serde_json::from_value(raw.clone())
-            .map_err(|e| format!("tool component {label} is malformed: {e}"))?;
+        let label = raw.get("id").and_then(Value::as_str).map_or_else(|| format!("#{n}"), |s| format!("'{}'", s.trim()));
+        let dto: ComponentDto =
+            serde_json::from_value(raw.clone()).map_err(|e| format!("tool component {label} is malformed: {e}"))?;
         if dto.library_ref.is_some() {
-            return Err(format!(
-                "tool component {label}: a library component has no library link"
-            ));
+            return Err(format!("tool component {label}: a library component has no library link"));
         }
         if dto.mesh.is_some() {
-            return Err(format!(
-                "tool component {label}: a library component holds no mesh record"
-            ));
+            return Err(format!("tool component {label}: a library component holds no mesh record"));
         }
         if dto.lathe_body.is_some() {
-            return Err(format!(
-                "tool component {label}: a library component holds no lathe body"
-            ));
+            return Err(format!("tool component {label}: a library component holds no lathe body"));
         }
         if is_builtin_id(&dto.id) {
-            return Err(format!(
-                "tool component {label}: the id space '{BUILTIN_PREFIX}' is for the built-in components"
-            ));
+            return Err(format!("tool component {label}: the id space '{BUILTIN_PREFIX}' is for the built-in components"));
         }
         let row = component_from_dto(&dto)?;
         if out.iter().any(|c| c.component.id() == row.component.id()) {
-            return Err(format!(
-                "tool component '{}' is in the library twice",
-                row.component.id()
-            ));
+            return Err(format!("tool component '{}' is in the library twice", row.component.id()));
         }
         out.push(LibraryComponent::from_row(row)?);
     }
@@ -230,34 +181,16 @@ fn builtin_holders() -> Vec<LibraryComponent> {
     for entry in holder_library::library() {
         let Some(taper) = entry.taper else { continue };
         let csw = match entry.clamp {
-            Clamp::DrillChuck {
-                min_shank,
-                max_shank,
-                ..
-            } => ConnectionCode::DrillChuck {
-                min_shank,
-                max_shank,
-            }
-            .canonical(),
+            Clamp::DrillChuck { min_shank, max_shank, .. } => ConnectionCode::DrillChuck { min_shank, max_shank }.canonical(),
             Clamp::Er(er) => ConnectionCode::parse(er.name),
             Clamp::Weldon { bore, .. } => ConnectionCode::parse(&format!("WELDON {bore}")),
-            Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => {
-                ConnectionCode::parse(&format!("CYL {bore}"))
-            }
+            Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => ConnectionCode::parse(&format!("CYL {bore}")),
         };
-        let (Ok(mcs), Ok(csw)) = (ConnectionCode::parse(taper.name), csw) else {
-            continue;
-        };
+        let (Ok(mcs), Ok(csw)) = (ConnectionCode::parse(taper.name), csw) else { continue };
         let name = entry.name();
         let id = format!("{BUILTIN_PREFIX}holder:{name}");
-        let Ok(component) =
-            ToolComponent::new(&id, &name, ComponentKind::AdaptiveItem { mcs, csw })
-        else {
-            continue;
-        };
-        let Ok(geometry) = ComponentGeometry::holder(&entry, ADAPTIVE_PORT, entry.gauge_len) else {
-            continue;
-        };
+        let Ok(component) = ToolComponent::new(&id, &name, ComponentKind::AdaptiveItem { mcs, csw }) else { continue };
+        let Ok(geometry) = ComponentGeometry::holder(&entry, ADAPTIVE_PORT, entry.gauge_len) else { continue };
         out.push(LibraryComponent::new(component, geometry));
     }
     out
@@ -269,17 +202,9 @@ fn builtin_tools() -> Vec<LibraryComponent> {
     for (name, tool) in camcraft_tools::tools::catalog() {
         let mcs = ConnectionCode::Cylindrical { d: tool.shank_d };
         let id = format!("{BUILTIN_PREFIX}tool:{name}");
-        let kind = ComponentKind::CuttingItem(CuttingItem::Solid {
-            tool: Box::new(tool),
-            mcs,
-        });
-        let Ok(component) = ToolComponent::new(&id, name, kind) else {
-            continue;
-        };
-        out.push(LibraryComponent::new(
-            component,
-            ComponentGeometry::default(),
-        ));
+        let kind = ComponentKind::CuttingItem(CuttingItem::Solid { tool: Box::new(tool), mcs });
+        let Ok(component) = ToolComponent::new(&id, name, kind) else { continue };
+        out.push(LibraryComponent::new(component, ComponentGeometry::default()));
     }
     out
 }
@@ -297,22 +222,15 @@ fn builtin_tools() -> Vec<LibraryComponent> {
 fn builtin_collets() -> Vec<LibraryComponent> {
     let mut out = Vec::new();
     for er in holder_library::ER_SIZES {
-        let Ok(mcs) = ConnectionCode::parse(er.name) else {
-            continue;
-        };
-        let Ok(geometry) = ComponentGeometry::axial(ADAPTIVE_PORT, 0.0, None) else {
-            continue;
-        };
+        let Ok(mcs) = ConnectionCode::parse(er.name) else { continue };
+        let Ok(geometry) = ComponentGeometry::axial(ADAPTIVE_PORT, 0.0, None) else { continue };
         let first = er.min_bore.ceil().max(1.0);
         // The table's bores are a few tens of mm: the count is small and finite.
         let mut d = first;
         while d <= er.max_bore + 1e-9 {
             let name = format!("{} collet {d} mm", er.name);
             let id = format!("{BUILTIN_PREFIX}collet:{} {d}", er.name);
-            let kind = ComponentKind::AdaptiveItem {
-                mcs: mcs.clone(),
-                csw: ConnectionCode::Cylindrical { d },
-            };
+            let kind = ComponentKind::AdaptiveItem { mcs: mcs.clone(), csw: ConnectionCode::Cylindrical { d } };
             if let Ok(component) = ToolComponent::new(&id, &name, kind) {
                 out.push(LibraryComponent::new(component, geometry.clone()));
             }
@@ -328,15 +246,9 @@ pub fn builtin_indexable_mills() -> Result<Vec<LibraryComponent>, String> {
     let mut out = Vec::new();
     let bodies = camcraft_tools::indexable_catalog::starter_bodies().map_err(|e| e.to_string())?;
     for b in bodies {
-        out.push(LibraryComponent {
-            component: b.component,
-            geometry: b.geometry,
-            milling: Some(b.milling),
-            running: None,
-        });
+        out.push(LibraryComponent { component: b.component, geometry: b.geometry, milling: Some(b.milling), running: None });
     }
-    let inserts =
-        camcraft_tools::indexable_catalog::starter_inserts().map_err(|e| e.to_string())?;
+    let inserts = camcraft_tools::indexable_catalog::starter_inserts().map_err(|e| e.to_string())?;
     for ins in inserts {
         let running = InsertRunning {
             tool_material: Some(ins.tool_material),
@@ -380,9 +292,7 @@ pub fn builtins() -> Vec<LibraryComponent> {
 /// The library a document syncs from: the built-ins, then the user's
 /// own components, together with any built-in starter catalog diagnostic.
 #[must_use]
-pub fn with_builtins_checked(
-    user: Vec<LibraryComponent>,
-) -> (Vec<LibraryComponent>, Option<String>) {
+pub fn with_builtins_checked(user: Vec<LibraryComponent>) -> (Vec<LibraryComponent>, Option<String>) {
     let (mut out, error) = builtins_checked();
     out.extend(user);
     (out, error)

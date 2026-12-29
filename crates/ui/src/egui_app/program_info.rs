@@ -25,9 +25,7 @@ pub(crate) fn number_text(number: Option<u32>) -> String {
 fn shown_program_names(state: &State, info: &camcraft_app::schema::ProgramInfo) -> Option<String> {
     match posting::posted_program_names(&state.world) {
         Ok(map) if !map.is_empty() => {
-            let each = map
-                .iter()
-                .map(|(setups, name)| format!("{name} ({setups})"));
+            let each = map.iter().map(|(setups, name)| format!("{name} ({setups})"));
             Some(each.collect::<Vec<_>>().join(", "))
         }
         Err(_) => Some("refused".to_owned()),
@@ -44,14 +42,7 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
     let shown_number = number_text(info.number);
     let shown_comment = info.comment.clone().unwrap_or_default();
     row(ui, "Program number", |ui| {
-        if let Some(text) = field(
-            ui,
-            "program_number",
-            &shown_number,
-            60.0,
-            "1",
-            "O0001 when blank (1 to 9999)",
-        ) {
+        if let Some(text) = field(ui, "program_number", &shown_number, 60.0, "1", "O0001 when blank (1 to 9999)") {
             state.pending.push_back(CommandKind::SetProgramNumber(text));
         }
     });
@@ -66,17 +57,8 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
     row(ui, "Program comment", |ui| {
         let hover = "the program's comment - the program name on Heidenhain ISO and SINUMERIK, but not on Heidenhain Klartext; \
                      the machine's name when blank. At most 40 characters, no ( ) % ; *";
-        if let Some(text) = field(
-            ui,
-            "program_comment",
-            &shown_comment,
-            180.0,
-            super::post_dialog_tabs::COMMENT_PLACEHOLDER,
-            hover,
-        ) {
-            state
-                .pending
-                .push_back(CommandKind::SetProgramComment(text));
+        if let Some(text) = field(ui, "program_comment", &shown_comment, 180.0, super::post_dialog_tabs::COMMENT_PLACEHOLDER, hover) {
+            state.pending.push_back(CommandKind::SetProgramComment(text));
         }
     });
 }
@@ -84,23 +66,12 @@ pub(super) fn program_rows(ui: &mut Ui, state: &mut State) {
 /// One draft field, named by its row's `label` (#1119): `Some(typed)` when a commit (Enter or focus loss)
 /// changed the value, else `None`. Unfocused, the field shows the
 /// document's value, so an undo is seen at once.
-fn field(
-    ui: &mut Ui,
-    salt: &str,
-    shown: &str,
-    width: f32,
-    hint: &str,
-    hover: &str,
-) -> Option<String> {
+fn field(ui: &mut Ui, salt: &str, shown: &str, width: f32, hint: &str, hover: &str) -> Option<String> {
     let id = ui.scope_id().with(salt);
-    let mut draft: String = ui
-        .data_mut(|d| d.get_temp::<String>(id))
-        .unwrap_or_else(|| shown.to_owned());
+    let mut draft: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| shown.to_owned());
     let size = egui::vec2(width.min(ui.available_width()), row_height());
-    let resp = ui
-        .allocate_ui(size, |ui| text_field_reserving(ui, &mut draft, hint, 0.0).1)
-        .inner
-        .on_hover_text(hover);
+    let resp = ui.allocate_ui(size, |ui| text_field_reserving(ui, &mut draft, hint, 0.0).1)
+        .inner.on_hover_text(hover);
     if resp.has_focus() {
         ui.data_mut(|d| d.insert_temp(id, draft));
         return None;

@@ -1,8 +1,8 @@
 //! Split from `stock_sim.rs` by M5.0.1; structure only.
 
-use super::dexel::Dexel;
 use super::kernel::{StockError, part_surface};
-use super::wall_slack::{Candidate, settle};
+use super::dexel::Dexel;
+use super::wall_slack::{settle, Candidate};
 
 use crate::geometry::{Point3, Triangle};
 /// What the finished program leaves, per column, against the model's
@@ -47,9 +47,7 @@ impl Deviation {
 /// charged the wall's height.
 pub fn deviate(dex: &Dexel, facets: &[Triangle], tol: f64) -> Result<Deviation, StockError> {
     if !tol.is_finite() {
-        return Err(StockError::Invalid(format!(
-            "tolerance {tol} is not finite"
-        )));
+        return Err(StockError::Invalid(format!("tolerance {tol} is not finite")));
     }
     let tol = tol.max(0.0);
     let part = part_surface(facets, dex.x0, dex.y0, dex.cell, dex.nx, dex.ny);
@@ -84,18 +82,12 @@ pub fn deviate(dex: &Dexel, facets: &[Triangle], tol: f64) -> Result<Deviation, 
                 d.rest_volume += v * a2;
                 if v > d.max_rest {
                     d.max_rest = v;
-                    d.max_rest_at =
-                        Some(Point3::new(dex.center(ix, iy).x, dex.center(ix, iy).y, sim));
+                    d.max_rest_at = Some(Point3::new(dex.center(ix, iy).x, dex.center(ix, iy).y, sim));
                 }
             } else if v < -tol {
                 // #299: judged once the whole lattice is read - a
                 // column within `tol` of a wall is not the wall's gouge.
-                cands.push(Candidate {
-                    k,
-                    sim,
-                    v,
-                    at: Point3::new(dex.center(ix, iy).x, dex.center(ix, iy).y, sim),
-                });
+                cands.push(Candidate { k, sim, v, at: Point3::new(dex.center(ix, iy).x, dex.center(ix, iy).y, sim) });
             }
         }
     }
@@ -139,9 +131,7 @@ impl OffPart {
 /// Measure [`OffPart`] on the grid's own lattice, with the verdict's `tol`.
 pub fn off_part(dex: &Dexel, facets: &[Triangle], tol: f64) -> Result<OffPart, StockError> {
     if !tol.is_finite() {
-        return Err(StockError::Invalid(format!(
-            "tolerance {tol} is not finite"
-        )));
+        return Err(StockError::Invalid(format!("tolerance {tol} is not finite")));
     }
     let tol = tol.max(0.0);
     let floor = facets
@@ -150,14 +140,7 @@ pub fn off_part(dex: &Dexel, facets: &[Triangle], tol: f64) -> Result<OffPart, S
         .filter(|p| p.is_finite())
         .map(|p| p.z)
         .fold(None, |m: Option<f64>, z| Some(m.map_or(z, |m| m.min(z))));
-    let mut o = OffPart {
-        floor,
-        cells: 0,
-        volume: 0.0,
-        max: 0.0,
-        max_at: None,
-        bounds: None,
-    };
+    let mut o = OffPart { floor, cells: 0, volume: 0.0, max: 0.0, max_at: None, bounds: None };
     let Some(floor) = floor else {
         return Ok(o);
     };
@@ -181,15 +164,8 @@ pub fn off_part(dex: &Dexel, facets: &[Triangle], tol: f64) -> Result<OffPart, S
                 o.max = h;
                 o.max_at = Some(Point3::new(c.x, c.y, sim));
             }
-            let b = o
-                .bounds
-                .unwrap_or([c.x - half, c.y - half, c.x + half, c.y + half]);
-            o.bounds = Some([
-                b[0].min(c.x - half),
-                b[1].min(c.y - half),
-                b[2].max(c.x + half),
-                b[3].max(c.y + half),
-            ]);
+            let b = o.bounds.unwrap_or([c.x - half, c.y - half, c.x + half, c.y + half]);
+            o.bounds = Some([b[0].min(c.x - half), b[1].min(c.y - half), b[2].max(c.x + half), b[3].max(c.y + half)]);
         }
     }
     Ok(o)
@@ -249,18 +225,13 @@ impl Dexel {
         let cls = |ix: usize, iy: usize| -> f32 {
             classes.get(ix + iy * self.nx).copied().unwrap_or(0.0)
         };
-        let mut s = SimSurface {
-            verts: Vec::new(),
-            vcls: Vec::new(),
-            tris: Vec::new(),
+        let mut s = SimSurface { verts: Vec::new(), vcls: Vec::new(), tris: Vec::new() };
+        let quad = |s: &mut SimSurface, a: Point3, b: Point3, c: Point3, ca: f32, cb: f32, cc: f32| {
+            let n = s.verts.len() as u32;
+            s.verts.extend([a, b, c]);
+            s.vcls.extend([ca, cb, cc]);
+            s.tris.push([n, n + 1, n + 2]);
         };
-        let quad =
-            |s: &mut SimSurface, a: Point3, b: Point3, c: Point3, ca: f32, cb: f32, cc: f32| {
-                let n = s.verts.len() as u32;
-                s.verts.extend([a, b, c]);
-                s.vcls.extend([ca, cb, cc]);
-                s.tris.push([n, n + 1, n + 2]);
-            };
         for iy in 0..self.ny {
             for ix in 0..self.nx {
                 let z = at(ix, iy);

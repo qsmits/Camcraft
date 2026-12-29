@@ -57,8 +57,7 @@ impl ChamferBody {
             .iter()
             .filter(|t| {
                 let ps = [t.a, t.b, t.c];
-                ps.iter()
-                    .all(|q| q.x.is_finite() && q.y.is_finite() && q.z.is_finite())
+                ps.iter().all(|q| q.x.is_finite() && q.y.is_finite() && q.z.is_finite())
                     && ps.iter().any(|q| q.z > top_z + SAME_Z)
             })
             .copied()
@@ -79,18 +78,10 @@ impl ChamferBody {
         if heights.len() > MAX_HEIGHTS {
             let last = heights.len() - 1;
             heights = (0..MAX_HEIGHTS)
-                .filter_map(|k| {
-                    heights
-                        .get(k.saturating_mul(last) / (MAX_HEIGHTS - 1))
-                        .copied()
-                })
+                .filter_map(|k| heights.get(k.saturating_mul(last) / (MAX_HEIGHTS - 1)).copied())
                 .collect();
         }
-        Self {
-            radius,
-            heights,
-            walls,
-        }
+        Self { radius, heights, walls }
     }
 }
 
@@ -105,11 +96,7 @@ pub(super) struct BodyLevels<'a> {
 }
 
 impl<'a> BodyLevels<'a> {
-    pub(super) fn read(
-        body: &'a ChamferBody,
-        p: &ChamferParams,
-        section: &SectionAt<'_>,
-    ) -> Result<Self, GenError> {
+    pub(super) fn read(body: &'a ChamferBody, p: &ChamferParams, section: &SectionAt<'_>) -> Result<Self, GenError> {
         Self::read_above(body, p, section, p.top_z)
     }
 
@@ -117,21 +104,12 @@ impl<'a> BodyLevels<'a> {
     /// (#5621): a run whose Top of Part Z stands above its picked edge has
     /// the whole tool over the model from that edge up. `body` must be
     /// [`ChamferBody::over`] the same `floor`.
-    pub(super) fn read_above(
-        body: &'a ChamferBody,
-        p: &ChamferParams,
-        section: &SectionAt<'_>,
-        floor: f64,
-    ) -> Result<Self, GenError> {
+    pub(super) fn read_above(body: &'a ChamferBody, p: &ChamferParams, section: &SectionAt<'_>, floor: f64) -> Result<Self, GenError> {
         if !(body.radius.is_finite() && body.radius > 0.0) {
-            return Err(GenError::Invalid(
-                "the chamfer tool's radius must be positive".into(),
-            ));
+            return Err(GenError::Invalid("the chamfer tool's radius must be positive".into()));
         }
         if !floor.is_finite() {
-            return Err(GenError::Invalid(
-                "the chamfer tool's lowest read height left the finite horizon".into(),
-            ));
+            return Err(GenError::Invalid("the chamfer tool's lowest read height left the finite horizon".into()));
         }
         let mut levels = Vec::with_capacity(body.heights.len());
         for &z in &body.heights {
@@ -164,11 +142,7 @@ impl<'a> BodyLevels<'a> {
         };
         for (z, region) in &self.levels {
             // The cone's radius at this height, no more than the tool's.
-            let cone = if self.slope > 1e-12 {
-                (z - tip_z) / self.slope
-            } else {
-                self.radius
-            };
+            let cone = if self.slope > 1e-12 { (z - tip_z) / self.slope } else { self.radius };
             let r = cone.min(self.radius) - GRAZE;
             if !r.is_finite() || r <= 0.0 {
                 continue;
@@ -176,24 +150,14 @@ impl<'a> BodyLevels<'a> {
             let tool = Region::sweep(&[ride.to_vec()], r)?;
             let cut = tool.intersect(region)?;
             if cut.area() > CUT_AREA {
-                let (x, y) = cut.bounds().map_or((start.x, start.y), |(lo, hi)| {
-                    ((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5)
-                });
+                let (x, y) = cut.bounds().map_or((start.x, start.y), |(lo, hi)| ((lo.x + hi.x) * 0.5, (lo.y + hi.y) * 0.5));
                 return Err(self.refusal(Point3::new(x, y, *z)));
             }
         }
         // At each height from the top plane up, also between and below
         // the sampled heights: no facet comes within the tool's radius
         // (#4735 review).
-        match first_hit(
-            self.walls,
-            ride,
-            self.floor,
-            tip_z,
-            self.radius,
-            self.slope,
-            GRAZE,
-        ) {
+        match first_hit(self.walls, ride, self.floor, tip_z, self.radius, self.slope, GRAZE) {
             Some(at) => Err(self.refusal(at)),
             None => Ok(()),
         }

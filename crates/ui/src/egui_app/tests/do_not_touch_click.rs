@@ -30,12 +30,7 @@ fn click(h: &mut Harness<'static, ShellUi>, p: egui::Pos2) {
     h.input_mut().events.push(Event::PointerMoved(p));
     h.run();
     for pressed in [true, false] {
-        h.input_mut().events.push(Event::PointerButton {
-            pos: p,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        });
+        h.input_mut().events.push(Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
         h.run();
     }
     h.run_steps(2);
@@ -53,30 +48,17 @@ fn armed_operation(kind: OpType) -> Harness<'static, ShellUi> {
     // Finish3D has more geometry controls above the protected rows. Trace
     // has the "Not taken" Start point and Exit point groups (#3324) above
     // them; Contour has them too (#3344). Keep both rows and their remove buttons inside the test viewport.
-    let height = if matches!(kind, OpType::Finish3D | OpType::Trace | OpType::Contour) {
-        1400.0
-    } else {
-        1100.0
-    };
+    let height = if matches!(kind, OpType::Finish3D | OpType::Trace | OpType::Contour) { 1400.0 } else { 1100.0 };
     h.set_size(egui::vec2(1440.0, height));
     {
         let st = &mut h.state_mut().state;
         let block = cube(Point3::new(X0, 0.0, 0.0), Point3::new(X0 + 30.0, 30.0, TOP));
-        st.history
-            .execute(&st.world, ImportModel::from_mesh("guard", block));
-        let seed = model::find_by_name(&st.world, "Contour1")
-            .and_then(|e| model::operation_of(&st.world, &e))
-            .expect("seed op");
+        st.history.execute(&st.world, ImportModel::from_mesh("guard", block));
+        let seed = model::find_by_name(&st.world, "Contour1").and_then(|e| model::operation_of(&st.world, &e)).expect("seed op");
         let tool = if kind == OpType::Finish3D {
-            let ball = camcraft_app::tools::catalog()
-                .into_iter()
-                .find(|(name, _)| *name == "BN-0600")
-                .expect("catalog ball tool")
-                .1;
-            st.history.execute(
-                &st.world,
-                AddTool::new(&st.world, "ProtectedBall", ball).expect("add ball tool"),
-            );
+            let ball = camcraft_app::tools::catalog().into_iter()
+                .find(|(name, _)| *name == "BN-0600").expect("catalog ball tool").1;
+            st.history.execute(&st.world, AddTool::new(&st.world, "ProtectedBall", ball).expect("add ball tool"));
             "ProtectedBall".to_owned()
         } else {
             seed.tool.clone()
@@ -89,13 +71,8 @@ fn armed_operation(kind: OpType) -> Harness<'static, ShellUi> {
         });
         st.drain_actions();
         let saved = model::find_by_name(&st.world, "Protected1")
-            .and_then(|e| model::operation_of(&st.world, &e))
-            .expect("created protected operation");
-        assert_eq!(
-            saved.params.kind(),
-            kind,
-            "the fixture creates the requested operation kind"
-        );
+            .and_then(|e| model::operation_of(&st.world, &e)).expect("created protected operation");
+        assert_eq!(saved.params.kind(), kind, "the fixture creates the requested operation kind");
         crate::actions::target(st, UiTarget::Operation("Protected1".into()));
     }
     h.run_steps(3);
@@ -105,18 +82,10 @@ fn armed_operation(kind: OpType) -> Harness<'static, ShellUi> {
     h.run_steps(4);
     h.get_by_label("Pick protected").click();
     h.run_steps(2);
-    assert_eq!(
-        h.state().state.boundary_pick,
-        Some(crate::state::BoundaryPick::DoNotTouch),
-        "the group is armed"
-    );
+    assert_eq!(h.state().state.boundary_pick, Some(crate::state::BoundaryPick::DoNotTouch), "the group is armed");
     let st = &mut h.state_mut().state;
-    let cam =
-        crate::viewport::Camera::frame([X0 + 15.0, 15.0, TOP * 0.5], 60.0).toward([0.0, 0.0, 1.0]);
-    st.cam = crate::viewport::Camera {
-        projection: crate::viewport::ProjectionMode::Orthographic,
-        ..cam
-    };
+    let cam = crate::viewport::Camera::frame([X0 + 15.0, 15.0, TOP * 0.5], 60.0).toward([0.0, 0.0, 1.0]);
+    st.cam = crate::viewport::Camera { projection: crate::viewport::ProjectionMode::Orthographic, ..cam };
     h.run_steps(2);
     h
 }
@@ -127,55 +96,21 @@ fn face_then_edge(mut h: Harness<'static, ShellUi>) {
     let face = px_of(h.state(), [X0 + 15.0, 15.0, TOP]);
     click(&mut h, face);
     let one = dnt(&h);
-    assert_eq!(
-        one.len(),
-        1,
-        "a face click adds one row: {one:?} / {}",
-        h.state().state.status
-    );
-    assert!(
-        matches!(one[0].feature, FeatureSel::Face(_)),
-        "the row is a face: {one:?}"
-    );
-    assert!(
-        h.state().state.status.contains("added to Do not touch"),
-        "the status names the pick: {}",
-        h.state().state.status
-    );
+    assert_eq!(one.len(), 1, "a face click adds one row: {one:?} / {}", h.state().state.status);
+    assert!(matches!(one[0].feature, FeatureSel::Face(_)), "the row is a face: {one:?}");
+    assert!(h.state().state.status.contains("added to Do not touch"), "the status names the pick: {}", h.state().state.status);
     let edge = px_of(h.state(), [X0 + 15.0, 0.0, TOP]);
     click(&mut h, edge);
     let two = dnt(&h);
-    assert_eq!(
-        two.len(),
-        2,
-        "an edge click adds one row: {two:?} / {}",
-        h.state().state.status
-    );
-    assert!(
-        matches!(two[1].feature, FeatureSel::Chain(_)),
-        "the second row is an edge: {two:?}"
-    );
-    assert!(
-        h.state().state.status.contains("added to Do not touch"),
-        "the status names the pick: {}",
-        h.state().state.status
-    );
+    assert_eq!(two.len(), 2, "an edge click adds one row: {two:?} / {}", h.state().state.status);
+    assert!(matches!(two[1].feature, FeatureSel::Chain(_)), "the second row is an edge: {two:?}");
+    assert!(h.state().state.status.contains("added to Do not touch"), "the status names the pick: {}", h.state().state.status);
     h.run_steps(2);
-    h.query_all_by_label("×")
-        .last()
-        .expect("a Do not touch remove button")
-        .scroll_to_me();
+    h.query_all_by_label("×").last().expect("a Do not touch remove button").scroll_to_me();
     h.run_steps(4);
-    h.query_all_by_label("×")
-        .last()
-        .expect("a Do not touch remove button")
-        .click();
+    h.query_all_by_label("×").last().expect("a Do not touch remove button").click();
     h.run_steps(2);
-    assert_eq!(
-        dnt(&h),
-        vec![one[0].clone()],
-        "the remove button takes the edge row out"
-    );
+    assert_eq!(dnt(&h), vec![one[0].clone()], "the remove button takes the edge row out");
 }
 
 #[test]
@@ -190,11 +125,7 @@ fn do_not_touch_takes_viewport_clicks_in_models_mode() {
     let mut h = armed_operation(OpType::Offset2D);
     h.state_mut().state.geo_pick = GeoPick::Model;
     h.run_steps(2);
-    assert_eq!(
-        h.state().state.boundary_pick,
-        Some(crate::state::BoundaryPick::DoNotTouch),
-        "the group stays armed"
-    );
+    assert_eq!(h.state().state.boundary_pick, Some(crate::state::BoundaryPick::DoNotTouch), "the group stays armed");
     face_then_edge(h);
 }
 

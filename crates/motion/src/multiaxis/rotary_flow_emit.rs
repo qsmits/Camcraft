@@ -133,9 +133,7 @@ impl<'a> Emitter<'a> {
         if !(l.is_finite() && l > 1e-12) {
             return Ok(n3); // nowhere to lead: hold the radial
         }
-        let a = self
-            .lean(n, Point3::new(t.x / l, t.y / l, t.z / l))
-            .ok_or_else(|| {
+        let a = self.lean(n, Point3::new(t.x / l, t.y / l, t.z / l)).ok_or_else(|| {
                 GenError::invalid_at(
                     format!(
                         "{}: the lean law cannot frame a pose at this station - the axis \
@@ -262,8 +260,7 @@ impl<'a> Emitter<'a> {
                 // the walk's straight chords instead; so do stations the
                 // flat law poses (#7344): they ride a flat, not a circle.
                 Some((center, ccw, plane))
-                    if !self.turns_pose(to, to - prev)?
-                        && !law_posed(self.ax, self.basis, prev, to) =>
+                    if !self.turns_pose(to, to - prev)? && !law_posed(self.ax, self.basis, prev, to) =>
                 {
                     self.arc_wind(prev, to, center, ccw, plane, feed)?
                 }

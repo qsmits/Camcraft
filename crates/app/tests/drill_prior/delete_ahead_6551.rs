@@ -23,21 +23,9 @@ use crate::{FANUC, FLOOR, TOP, create, drill, face, generate, mill_world, pocket
 fn uncut_pocket_then_drill() -> (flecs_ecs::prelude::World, camcraft_app::commands::History) {
     let (world, mut h) = mill_world(Some(6.0), TOP);
     create(&world, &mut h, "Op1", "EM-0600-4FL", "block", pocket(FLOOR));
-    create(
-        &world,
-        &mut h,
-        "Op2",
-        "DR-0400",
-        "block",
-        drill(TOP, FLOOR, TOP),
-    );
-    generate(&world, &mut h, "Op2")
-        .unwrap_or_else(|e| panic!("the drill from the raw top generates: {e}"));
-    assert_eq!(
-        status(&world, "Op1"),
-        OpStatus::Never,
-        "the pocket ahead never cut"
-    );
+    create(&world, &mut h, "Op2", "DR-0400", "block", drill(TOP, FLOOR, TOP));
+    generate(&world, &mut h, "Op2").unwrap_or_else(|e| panic!("the drill from the raw top generates: {e}"));
+    assert_eq!(status(&world, "Op1"), OpStatus::Never, "the pocket ahead never cut");
     assert_eq!(status(&world, "Op2"), OpStatus::Ok);
     (world, h)
 }
@@ -46,13 +34,8 @@ fn uncut_pocket_then_drill() -> (flecs_ecs::prelude::World, camcraft_app::comman
 fn deleting_an_op_ahead_that_never_cut_keeps_the_drill_fresh_and_posts() {
     let (world, mut h) = uncut_pocket_then_drill();
     h.execute(&world, DeleteOperation::new(&world, "Op1").expect("delete"));
-    assert_eq!(
-        status(&world, "Op2"),
-        OpStatus::Ok,
-        "an op that cut nothing is no input of the drill"
-    );
-    let text = post(&world, FANUC, "delete-6551")
-        .unwrap_or_else(|e| panic!("posts without a regeneration: {e}"));
+    assert_eq!(status(&world, "Op2"), OpStatus::Ok, "an op that cut nothing is no input of the drill");
+    let text = post(&world, FANUC, "delete-6551").unwrap_or_else(|e| panic!("posts without a regeneration: {e}"));
     assert!(text.contains("G81"), "{text}");
 }
 
@@ -60,11 +43,7 @@ fn deleting_an_op_ahead_that_never_cut_keeps_the_drill_fresh_and_posts() {
 fn the_never_cut_op_ahead_generating_still_makes_the_drill_stale() {
     let (world, mut h) = uncut_pocket_then_drill();
     generate(&world, &mut h, "Op1").expect("the pocket generates");
-    assert_eq!(
-        status(&world, "Op2"),
-        OpStatus::Stale,
-        "the drill was judged against the raw stock"
-    );
+    assert_eq!(status(&world, "Op2"), OpStatus::Stale, "the drill was judged against the raw stock");
 }
 
 #[test]
@@ -73,29 +52,13 @@ fn deleting_an_op_ahead_that_cut_makes_the_drill_stale_and_refuses_the_post() {
     let (world, mut h) = mill_world(None, TOP + 5.0);
     create(&world, &mut h, "Op1", "EM-0800-4FL", "block", face(TOP));
     generate(&world, &mut h, "Op1").expect("the face generates");
-    create(
-        &world,
-        &mut h,
-        "Op2",
-        "DR-0400",
-        "block",
-        drill(TOP, FLOOR, TOP),
-    );
+    create(&world, &mut h, "Op2", "DR-0400", "block", drill(TOP, FLOOR, TOP));
     generate(&world, &mut h, "Op2").unwrap_or_else(|e| panic!("R on the faced top generates: {e}"));
     assert_eq!(status(&world, "Op2"), OpStatus::Ok);
     h.execute(&world, DeleteOperation::new(&world, "Op1").expect("delete"));
-    assert_eq!(
-        status(&world, "Op2"),
-        OpStatus::Stale,
-        "the face the R plane stood on is gone"
-    );
-    let e = post(&world, FANUC, "delete-cut-6551")
-        .err()
-        .unwrap_or_else(|| panic!("a stale drill posted"));
-    assert!(
-        e.contains("Op2") && e.contains("inputs moved since generation"),
-        "{e}"
-    );
+    assert_eq!(status(&world, "Op2"), OpStatus::Stale, "the face the R plane stood on is gone");
+    let e = post(&world, FANUC, "delete-cut-6551").err().unwrap_or_else(|| panic!("a stale drill posted"));
+    assert!(e.contains("Op2") && e.contains("inputs moved since generation"), "{e}");
 }
 
 #[test]
@@ -106,28 +69,12 @@ fn deleting_a_never_cut_op_between_a_face_and_the_drill_keeps_the_drill_fresh_an
     create(&world, &mut h, "Op1", "EM-0800-4FL", "block", face(TOP));
     generate(&world, &mut h, "Op1").expect("the face generates");
     create(&world, &mut h, "Op2", "EM-0600-4FL", "block", pocket(FLOOR));
-    create(
-        &world,
-        &mut h,
-        "Op3",
-        "DR-0400",
-        "block",
-        drill(TOP, FLOOR, TOP),
-    );
+    create(&world, &mut h, "Op3", "DR-0400", "block", drill(TOP, FLOOR, TOP));
     generate(&world, &mut h, "Op3").unwrap_or_else(|e| panic!("R on the faced top generates: {e}"));
-    assert_eq!(
-        status(&world, "Op2"),
-        OpStatus::Never,
-        "the pocket between never cut"
-    );
+    assert_eq!(status(&world, "Op2"), OpStatus::Never, "the pocket between never cut");
     assert_eq!(status(&world, "Op3"), OpStatus::Ok);
     h.execute(&world, DeleteOperation::new(&world, "Op2").expect("delete"));
-    assert_eq!(
-        status(&world, "Op3"),
-        OpStatus::Ok,
-        "only the face that cut is an input of the drill"
-    );
-    let text = post(&world, FANUC, "delete-mixed-6551")
-        .unwrap_or_else(|e| panic!("posts without a regeneration: {e}"));
+    assert_eq!(status(&world, "Op3"), OpStatus::Ok, "only the face that cut is an input of the drill");
+    let text = post(&world, FANUC, "delete-mixed-6551").unwrap_or_else(|e| panic!("posts without a regeneration: {e}"));
     assert!(text.contains("G81") && text.contains("R20"), "{text}");
 }

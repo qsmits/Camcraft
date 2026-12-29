@@ -48,11 +48,7 @@ fn tip(title: &str, line: &str, st: Option<&ChipState>) -> String {
 fn title_width(ui: &egui::Ui, title: &str) -> f32 {
     let t = solidcraft_theme::Tokens::get();
     let font = solidcraft_ui_kit::type_face::semibold(t.font_heading);
-    let text = ui.fonts_mut(|f| {
-        f.layout_no_wrap(title.to_owned(), font, t.form_ink)
-            .size()
-            .x
-    });
+    let text = ui.fonts_mut(|f| f.layout_no_wrap(title.to_owned(), font, t.form_ink).size().x);
     text.ceil() + 2.0 * t.space_12 + t.space_10 + t.space_8
 }
 
@@ -61,37 +57,19 @@ fn title_width(ui: &egui::Ui, title: &str) -> f32 {
 /// workspace pays nothing here.
 pub(super) fn paint(ui: &mut egui::Ui, engine: &Engine, state: &State, pal: &Tokens) {
     let Some(frame) = engine.frame() else { return };
-    for s in frame
-        .layout
-        .sections
-        .iter()
-        .filter(|s| s.collapsed && matches!(s.zone, Zone::Left | Zone::Right))
-    {
-        let Some(tab) = engine::tab_of(&s.instance.0) else {
-            continue;
-        };
+    for s in frame.layout.sections.iter().filter(|s| s.collapsed && matches!(s.zone, Zone::Left | Zone::Right)) {
+        let Some(tab) = engine::tab_of(&s.instance.0) else { continue };
         let subject = fold_state::subject(state, &tab);
         let st = fold_state::of(state, &tab);
-        let Some(line) = line_of(subject.as_deref(), st.as_ref()) else {
-            continue;
-        };
+        let Some(line) = line_of(subject.as_deref(), st.as_ref()) else { continue };
         let header = egui_rect(s.header);
         // The title slot runs to the controls; the title itself is as wide
         // as the kit measures it (grip, padding and the heading text).
         let title_w = title_width(ui, tab.title());
-        let left = s.title.map_or(header.left(), |t| {
-            egui_rect(t).right().min(header.left() + title_w)
-        }) + GAP;
-        let controls = [s.collapse, s.close, Some(s.menu)]
-            .into_iter()
-            .flatten()
-            .map(egui_rect)
-            .filter(|r| r.width() > 0.0);
+        let left = s.title.map_or(header.left(), |t| egui_rect(t).right().min(header.left() + title_w)) + GAP;
+        let controls = [s.collapse, s.close, Some(s.menu)].into_iter().flatten().map(egui_rect).filter(|r| r.width() > 0.0);
         let right = controls.map(|r| r.left()).fold(header.right(), f32::min) - GAP;
-        let slot = Rect::from_min_max(
-            Pos2::new(left, header.top()),
-            Pos2::new(right, header.bottom()),
-        );
+        let slot = Rect::from_min_max(Pos2::new(left, header.top()), Pos2::new(right, header.bottom()));
         if !slot.is_finite() || slot.width() < 2.0 * GAP {
             continue;
         }
@@ -124,19 +102,10 @@ pub(super) fn paint(ui: &mut egui::Ui, engine: &Engine, state: &State, pal: &Tok
                 break;
             }
             // A part that does not fit ends in an ellipsis at the arrow.
-            job.wrap = egui::text::TextWrapping {
-                max_width: room,
-                max_rows: 1,
-                break_anywhere: true,
-                overflow_character: Some('\u{2026}'),
-            };
+            job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
             let galley = ui.painter().layout_job(job);
             let w = galley.size().x;
-            painter.galley(
-                Pos2::new(x, slot.center().y - galley.size().y / 2.0),
-                galley,
-                pal.text,
-            );
+            painter.galley(Pos2::new(x, slot.center().y - galley.size().y / 2.0), galley, pal.text);
             x += w + GAP;
         }
         let id = egui::Id::unique(("fold-header-state", tab.title()));

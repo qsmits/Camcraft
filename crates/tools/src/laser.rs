@@ -8,20 +8,14 @@ use crate::tools::{Tool, ToolKind};
 /// the tool door ([`refusal`]).
 #[must_use]
 pub fn laser_tool(kerf: f64) -> Tool {
-    Tool {
-        kind: ToolKind::Laser,
-        material_group: String::new(),
-        ..crate::tools::torch_tool(kerf)
-    }
+    Tool { kind: ToolKind::Laser, material_group: String::new(), ..crate::tools::torch_tool(kerf) }
 }
 
 /// The head's refusal by name, used at the command and file doors.
 /// `None` for every other kind and for a good laser head.
 #[must_use]
 pub fn refusal(tool: &Tool) -> Option<String> {
-    if tool.kind != ToolKind::Laser {
-        return None;
-    }
+    if tool.kind != ToolKind::Laser { return None; }
     if tool.rpm != 0.0 {
         return Some("laser rpm must be 0; the head has no spindle".into());
     }
@@ -42,10 +36,7 @@ mod tests {
     #[test]
     fn a_laser_head_states_its_kerf_and_turns_nothing() {
         let t = laser_tool(0.15);
-        assert_eq!(
-            (t.kind, t.diameter, t.rpm, t.corner_r),
-            (ToolKind::Laser, 0.15, 0.0, 0.0)
-        );
+        assert_eq!((t.kind, t.diameter, t.rpm, t.corner_r), (ToolKind::Laser, 0.15, 0.0, 0.0));
         assert_eq!(refusal(&t), None);
         assert!(t.is_sane(), "{:?}", t.why_not_sane());
         assert_eq!(t.kind.to_string(), "laser head");
@@ -61,9 +52,7 @@ mod tests {
             ("kerf (diameter) must be finite", |t| t.diameter = 0.0),
             ("kerf (diameter) must be finite", |t| t.diameter = f64::NAN),
             ("corner_r must be 0", |t| t.corner_r = 0.05),
-            ("no cutting data rows", |t| {
-                t.cutting.push(CuttingRow::plain(None, 0.0, 1000.0))
-            }),
+            ("no cutting data rows", |t| t.cutting.push(CuttingRow::plain(None, 0.0, 1000.0))),
         ];
         for (want, broke) in cases {
             let mut t = laser_tool(0.15);

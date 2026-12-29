@@ -11,9 +11,7 @@ use crate::state::{SetupPage, State, UiTarget};
 pub fn page_setup(state: &State) -> Option<Option<String>> {
     match state.pane_target() {
         UiTarget::SetupNode(name, _) => Some(Some(name).filter(|n| !n.is_empty())),
-        UiTarget::None | UiTarget::Stock | UiTarget::Wcs => {
-            Some(camcraft_app::setup::active(&state.world))
-        }
+        UiTarget::None | UiTarget::Stock | UiTarget::Wcs => Some(camcraft_app::setup::active(&state.world)),
         _ => None,
     }
 }
@@ -29,13 +27,7 @@ pub enum HomeGroup {
 }
 
 impl HomeGroup {
-    pub const ALL: [HomeGroup; 5] = [
-        HomeGroup::Machine,
-        HomeGroup::Stock,
-        HomeGroup::WorkZero,
-        HomeGroup::Tools,
-        HomeGroup::Workholding,
-    ];
+    pub const ALL: [HomeGroup; 5] = [HomeGroup::Machine, HomeGroup::Stock, HomeGroup::WorkZero, HomeGroup::Tools, HomeGroup::Workholding];
 }
 
 /// The group that a target asks for; `None`: the page as the user left it.
@@ -66,10 +58,7 @@ struct Folds {
 impl Default for Folds {
     /// After an import the stock and the work zero are the next facts to check.
     fn default() -> Self {
-        Self {
-            open: vec![HomeGroup::WorkZero, HomeGroup::Stock],
-            more: Vec::new(),
-        }
+        Self { open: vec![HomeGroup::WorkZero, HomeGroup::Stock], more: Vec::new() }
     }
 }
 
@@ -121,17 +110,9 @@ impl SetupGroups {
         if self.at.as_deref() == Some(setup) {
             return;
         }
-        let Some(before) = self.at.replace(setup.to_owned()) else {
-            return;
-        };
-        let mine = self
-            .others
-            .iter()
-            .position(|(s, _)| s == setup)
-            .map(|i| self.others.remove(i).1)
-            .unwrap_or_default();
-        self.others
-            .push((before, std::mem::replace(&mut self.now, mine)));
+        let Some(before) = self.at.replace(setup.to_owned()) else { return };
+        let mine = self.others.iter().position(|(s, _)| s == setup).map(|i| self.others.remove(i).1).unwrap_or_default();
+        self.others.push((before, std::mem::replace(&mut self.now, mine)));
     }
 
     /// Whether `target` is about the setup as a whole, not about one group.
@@ -155,10 +136,7 @@ impl SetupGroups {
             self.now.open.push(group);
             while self.now.open.len() > OPEN_MAX {
                 let keep = [self.armed, Some(group)];
-                let Some(oldest) = self.now.open.iter().position(|g| !keep.contains(&Some(*g)))
-                else {
-                    break;
-                };
+                let Some(oldest) = self.now.open.iter().position(|g| !keep.contains(&Some(*g))) else { break };
                 self.now.open.remove(oldest);
             }
         }
@@ -167,12 +145,7 @@ impl SetupGroups {
     #[must_use]
     pub fn more_open(&self, group: HomeGroup) -> bool {
         #[cfg(test)]
-        if self.all_more
-            && self
-                .seen
-                .as_ref()
-                .is_some_and(|(t, _)| *t != UiTarget::None)
-        {
+        if self.all_more && self.seen.as_ref().is_some_and(|(t, _)| *t != UiTarget::None) {
             return true;
         }
         self.now.more.contains(&group)
@@ -221,15 +194,8 @@ impl SetupGroups {
     /// last act: its group is the newest, so a page that gets too long folds
     /// another one.
     pub fn saw_holding(&mut self, setup: &str, n: usize) {
-        let grew = self
-            .held
-            .as_ref()
-            .is_some_and(|(s, was)| s == setup && n > *was);
-        if self
-            .held
-            .as_ref()
-            .is_none_or(|(s, was)| s != setup || n != *was)
-        {
+        let grew = self.held.as_ref().is_some_and(|(s, was)| s == setup && n > *was);
+        if self.held.as_ref().is_none_or(|(s, was)| s != setup || n != *was) {
             self.held = Some((setup.to_owned(), n));
         }
         if grew {
@@ -248,11 +214,7 @@ impl SetupGroups {
     /// scrolls to it.
     pub fn follow(&mut self, target: &UiTarget, setup: &str) -> Option<HomeGroup> {
         self.go_to(setup);
-        if self
-            .seen
-            .as_ref()
-            .is_some_and(|(t, s)| t == target && s == setup)
-        {
+        if self.seen.as_ref().is_some_and(|(t, s)| t == target && s == setup) {
             return None;
         }
         self.seen = Some((target.clone(), setup.to_owned()));
@@ -306,10 +268,7 @@ mod tests {
         let mut g = SetupGroups::default();
         assert!(g.is_open(HomeGroup::Stock) && g.is_open(HomeGroup::WorkZero));
         g.set_open(HomeGroup::Tools, true);
-        assert!(
-            !g.is_open(HomeGroup::WorkZero),
-            "the first one that was opened folds"
-        );
+        assert!(!g.is_open(HomeGroup::WorkZero), "the first one that was opened folds");
         assert!(g.is_open(HomeGroup::Stock) && g.is_open(HomeGroup::Tools));
         g.set_open(HomeGroup::Tools, false);
         assert!(!g.is_open(HomeGroup::Tools) && g.is_open(HomeGroup::Stock));
@@ -328,10 +287,7 @@ mod tests {
         g.set_open(HomeGroup::Machine, false);
         g.restart();
         g.ask("Setup2", HomeGroup::Machine);
-        assert!(
-            g.is_open(HomeGroup::Machine),
-            "and so does another document"
-        );
+        assert!(g.is_open(HomeGroup::Machine), "and so does another document");
     }
 
     /// The machine is chosen: the proposed stock is the next question, once.
@@ -349,38 +305,18 @@ mod tests {
     #[test]
     fn a_target_opens_its_group_once() {
         let mut g = SetupGroups::default();
-        assert_eq!(
-            g.follow(
-                &UiTarget::SetupNode("Setup1".into(), SetupPage::Settings),
-                "Setup1"
-            ),
-            None,
-            "the setup row opens the page as it was left"
-        );
+        assert_eq!(g.follow(&UiTarget::SetupNode("Setup1".into(), SetupPage::Settings), "Setup1"), None, "the setup row opens the page as it was left");
         assert!(g.is_open(HomeGroup::Stock) && g.is_open(HomeGroup::WorkZero));
-        assert_eq!(
-            g.follow(&UiTarget::Wcs, "Setup1"),
-            Some(HomeGroup::WorkZero)
-        );
+        assert_eq!(g.follow(&UiTarget::Wcs, "Setup1"), Some(HomeGroup::WorkZero));
         assert!(!g.is_open(HomeGroup::Stock));
         g.set_open(HomeGroup::WorkZero, false);
-        assert_eq!(
-            g.follow(&UiTarget::Wcs, "Setup1"),
-            None,
-            "a fold by the user stands"
-        );
+        assert_eq!(g.follow(&UiTarget::Wcs, "Setup1"), None, "a fold by the user stands");
         assert!(!g.is_open(HomeGroup::WorkZero));
         // The same row of another setup, and a second click on the row.
-        assert_eq!(
-            g.follow(&UiTarget::Wcs, "Setup2"),
-            Some(HomeGroup::WorkZero)
-        );
+        assert_eq!(g.follow(&UiTarget::Wcs, "Setup2"), Some(HomeGroup::WorkZero));
         g.set_open(HomeGroup::WorkZero, false);
         g.go();
-        assert_eq!(
-            g.follow(&UiTarget::Wcs, "Setup2"),
-            Some(HomeGroup::WorkZero)
-        );
+        assert_eq!(g.follow(&UiTarget::Wcs, "Setup2"), Some(HomeGroup::WorkZero));
         assert_eq!(g.follow(&UiTarget::Stock, "Setup1"), Some(HomeGroup::Stock));
     }
 }

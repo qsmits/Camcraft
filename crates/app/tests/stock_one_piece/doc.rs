@@ -4,9 +4,8 @@
 //! Provenance: our own tests.
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, DeleteEntity,
-    DeleteSetup, EditOperationParams, GenerateOperation, History, ImportModel, SetSetupStockSource,
-    SetStock, SetStockMaterial, SetWorkMaterial,
+    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, DeleteEntity, DeleteSetup, EditOperationParams, GenerateOperation, History,
+    ImportModel, SetSetupStockSource, SetStock, SetStockMaterial, SetWorkMaterial,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{KindInfo, SrcRef, seed_for_tool, seed_params};
@@ -33,33 +32,14 @@ pub fn name(setup: usize) -> String {
 impl Doc {
     /// The tool of the jobs: S4000 F800, steel S1500 F120, brass S4000 F1200.
     pub fn new() -> Self {
-        Self::with_rows(
-            (4000.0, 800.0),
-            &[(STEEL, 1500.0, 120.0), (BRASS, 4000.0, 1200.0)],
-        )
+        Self::with_rows((4000.0, 800.0), &[(STEEL, 1500.0, 120.0), (BRASS, 4000.0, 1200.0)])
     }
 
     pub fn with_rows((rpm, feed): (f64, f64), rows: &[(Option<WorkMaterial>, f64, f64)]) -> Self {
-        let mut d = Self {
-            w: new_world(),
-            h: History::default(),
-        };
-        let t = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-1000-4FL")
-            .map(|(_, t)| t)
-            .expect("tool");
-        let cutting = rows
-            .iter()
-            .map(|(m, s, f)| CuttingRow::plain(*m, *s, *f))
-            .collect();
-        let t = Tool {
-            rpm,
-            feed,
-            tool_material: Some(ToolMaterial::Carbide),
-            cutting,
-            ..t
-        };
+        let mut d = Self { w: new_world(), h: History::default() };
+        let t = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("tool");
+        let cutting = rows.iter().map(|(m, s, f)| CuttingRow::plain(*m, *s, *f)).collect();
+        let t = Tool { rpm, feed, tool_material: Some(ToolMaterial::Carbide), cutting, ..t };
         d.h.execute(&d.w, AddTool::new(&d.w, "T", t).expect("tool"));
         d
     }
@@ -76,17 +56,11 @@ impl Doc {
     }
 
     pub fn setup(&mut self, from: Option<usize>) {
-        self.h.execute(
-            &self.w,
-            CreateSetup::new(&self.w, None, from.map(name).as_deref()).expect("setup"),
-        );
+        self.h.execute(&self.w, CreateSetup::new(&self.w, None, from.map(name).as_deref()).expect("setup"));
     }
 
     pub fn on(&mut self, setup: usize) {
-        self.h.execute(
-            &self.w,
-            ActivateSetup::new(&self.w, Some(&name(setup))).expect("active"),
-        );
+        self.h.execute(&self.w, ActivateSetup::new(&self.w, Some(&name(setup))).expect("active"));
     }
 
     pub fn stock(&mut self, setup: usize) {
@@ -95,19 +69,7 @@ impl Doc {
 
     pub fn block(&mut self, setup: usize, dz: f64) {
         self.on(setup);
-        self.h.execute(
-            &self.w,
-            SetStock::new(
-                &self.w,
-                StockShape::Box {
-                    dx: 60.0,
-                    dy: 60.0,
-                    dz,
-                },
-                Default::default(),
-            )
-            .expect("stock"),
-        );
+        self.h.execute(&self.w, SetStock::new(&self.w, StockShape::Box { dx: 60.0, dy: 60.0, dz }, Default::default()).expect("stock"));
     }
 
     /// The pick on the stock page. A pick that the program refuses changes nothing.
@@ -134,76 +96,40 @@ impl Doc {
 
     fn source(&mut self, setup: usize, source: StockSource) {
         if setup_stock::effective(&self.w, &name(setup)) != Some(source) {
-            self.h.execute(
-                &self.w,
-                SetSetupStockSource::new(&self.w, &name(setup), source).expect("source"),
-            );
+            self.h.execute(&self.w, SetSetupStockSource::new(&self.w, &name(setup), source).expect("source"));
         }
     }
 
     pub fn delete_stock(&mut self, setup: usize) {
         let stock = setup::stock_entity_name(&self.w, Some(&name(setup)));
-        self.h.execute(
-            &self.w,
-            DeleteEntity::new(&self.w, &stock).expect("delete the stock"),
-        );
+        self.h.execute(&self.w, DeleteEntity::new(&self.w, &stock).expect("delete the stock"));
     }
 
     pub fn delete_setup(&mut self, setup: usize) {
-        self.h.execute(
-            &self.w,
-            DeleteSetup::new(&self.w, &name(setup)).expect("delete the setup"),
-        );
+        self.h.execute(&self.w, DeleteSetup::new(&self.w, &name(setup)).expect("delete the setup"));
     }
 
     /// A Face with the seeds of the tool, `OpN` in setup N.
     pub fn face(&mut self, setup: usize) {
         self.on(setup);
-        let t = model::find_by_name(&self.w, "T")
-            .and_then(|e| model::tool_of(&self.w, &e))
-            .expect("tool");
-        let mut p = seed_params(
-            KindInfo::ALL
-                .iter()
-                .position(|k| k.label == "Face")
-                .expect("kind"),
-        );
+        let t = model::find_by_name(&self.w, "T").and_then(|e| model::tool_of(&self.w, &e)).expect("tool");
+        let mut p = seed_params(KindInfo::ALL.iter().position(|k| k.label == "Face").expect("kind"));
         seed_for_tool(&self.w, &mut p, &t);
-        self.h.execute(
-            &self.w,
-            CreateOperation::new(&self.w, &format!("Op{setup}"), "T", SrcRef::Stock, p)
-                .expect("operation"),
-        );
+        self.h.execute(&self.w, CreateOperation::new(&self.w, &format!("Op{setup}"), "T", SrcRef::Stock, p).expect("operation"));
     }
 
     pub fn suppress(&mut self, setup: usize, off: bool) {
-        self.h.execute(
-            &self.w,
-            EditOperationParams::with_suppressed(&self.w, &format!("Op{setup}"), off)
-                .expect("on or off"),
-        );
+        self.h.execute(&self.w, EditOperationParams::with_suppressed(&self.w, &format!("Op{setup}"), off).expect("on or off"));
     }
 
     /// A part, so that a setup can hold it in another way.
     pub fn part(&mut self) {
-        self.h.execute(
-            &self.w,
-            ImportModel::from_mesh(
-                "part",
-                cube(
-                    Point3::new(-20.0, -20.0, 0.0),
-                    Point3::new(20.0, 20.0, 15.0),
-                ),
-            ),
-        );
+        self.h.execute(&self.w, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 15.0))));
     }
 
     /// The part upside down in `setup`.
     pub fn turned(&mut self, setup: usize) {
-        self.h.execute(
-            &self.w,
-            AlignPartToSetup::angles(&self.w, &name(setup), [180.0, 0.0, 0.0]).expect("turn"),
-        );
+        self.h.execute(&self.w, AlignPartToSetup::angles(&self.w, &name(setup), [180.0, 0.0, 0.0]).expect("turn"));
     }
 
     pub fn undo(&mut self, steps: usize) {
@@ -219,10 +145,7 @@ impl Doc {
     pub fn open(text: &str) -> Self {
         let w = new_world();
         project::open(&w, text).expect("open");
-        Self {
-            w,
-            h: History::default(),
-        }
+        Self { w, h: History::default() }
     }
 
     pub fn reopen(&mut self) {
@@ -234,11 +157,7 @@ impl Doc {
         let mut d = Self::open(&self.text());
         for (op, e) in setup::operation_order(&d.w) {
             if model::operation_of(&d.w, &e).is_some_and(|op| !op.suppressed) {
-                d.h.execute(
-                    &d.w,
-                    GenerateOperation::new(&d.w, &op)
-                        .unwrap_or_else(|e| panic!("generate {op}: {e}")),
-                );
+                d.h.execute(&d.w, GenerateOperation::new(&d.w, &op).unwrap_or_else(|e| panic!("generate {op}: {e}")));
             }
         }
         d
@@ -273,8 +192,7 @@ impl Doc {
 
 /// The S and the F words of a program in their order, a word that stays the same one time.
 pub fn words(program: &str) -> String {
-    let number =
-        |w: &&str| w.starts_with(['S', 'F']) && w[1..].starts_with(|c: char| c.is_ascii_digit());
+    let number = |w: &&str| w.starts_with(['S', 'F']) && w[1..].starts_with(|c: char| c.is_ascii_digit());
     let mut out: Vec<&str> = program.split_whitespace().filter(number).collect();
     out.dedup();
     out.join(" ")

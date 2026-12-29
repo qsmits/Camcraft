@@ -24,53 +24,34 @@ fn lollipop() -> camcraft_tools::tools::Tool {
 
 /// The tip from (-10, 0, 0) to (10, 0, 0).
 fn pass(kind: MoveKind) -> Toolpath {
-    Toolpath::new(vec![Move::new(
-        kind,
-        Point3::new(-10.0, 0.0, 0.0),
-        Point3::new(10.0, 0.0, 0.0),
-        None,
-    )])
+    Toolpath::new(vec![Move::new(kind, Point3::new(-10.0, 0.0, 0.0), Point3::new(10.0, 0.0, 0.0), None)])
 }
 
 /// At mid-move, (0, 3.5, 6.5) is in this box and in the ball: its
 /// squared distance from the centre (0, 0, 5) is 14.5, under 25. It is
 /// outside the neck (radius 2) and above the neck start (Z 5).
 fn cap_box() -> FixtureBox {
-    FixtureBox {
-        min: Point3::new(-0.5, 3.0, 6.0),
-        max: Point3::new(0.5, 4.0, 7.0),
-    }
+    FixtureBox { min: Point3::new(-0.5, 3.0, 6.0), max: Point3::new(0.5, 4.0, 7.0) }
 }
 
 #[test]
 fn a_feed_strikes_steel_that_only_the_balls_upper_cap_reaches() {
     let g = fixture_geom(&lollipop());
     let hits = bands_vs_fixtures(&pass(MoveKind::Feed), &g, &[cap_box()], None, 0.01);
-    assert_eq!(
-        hits.len(),
-        1,
-        "a real lollipop/fixture collision passed: {hits:?}"
-    );
+    assert_eq!(hits.len(), 1, "a real lollipop/fixture collision passed: {hits:?}");
 }
 
 #[test]
 fn a_rapid_strikes_steel_that_only_the_balls_upper_cap_reaches() {
     let g = fixture_geom(&lollipop());
     let hits = rapids_vs_fixtures(&pass(MoveKind::Rapid), &g, &[cap_box()]);
-    assert_eq!(
-        hits.len(),
-        1,
-        "a real lollipop/fixture collision passed: {hits:?}"
-    );
+    assert_eq!(hits.len(), 1, "a real lollipop/fixture collision passed: {hits:?}");
 }
 
 #[test]
 fn steel_over_the_pole_beside_the_neck_stays_clear() {
     // Z 10.5..11: over the pole, 3 mm off the 2 mm neck.
-    let high = FixtureBox {
-        min: Point3::new(-0.5, 3.0, 10.5),
-        max: Point3::new(0.5, 4.0, 11.0),
-    };
+    let high = FixtureBox { min: Point3::new(-0.5, 3.0, 10.5), max: Point3::new(0.5, 4.0, 11.0) };
     let g = fixture_geom(&lollipop());
     assert!(bands_vs_fixtures(&pass(MoveKind::Feed), &g, &[high], None, 0.01).is_empty());
     assert!(rapids_vs_fixtures(&pass(MoveKind::Rapid), &g, &[high]).is_empty());

@@ -127,44 +127,27 @@ fn cut_levels(t: &Toolpath) -> Vec<f64> {
 }
 
 fn skip_notes(t: &Toolpath) -> Vec<&String> {
-    t.notes
-        .iter()
-        .filter(|n| n.starts_with(SKIPPED_LEVELS))
-        .collect()
+    t.notes.iter().filter(|n| n.starts_with(SKIPPED_LEVELS)).collect()
 }
 
 /// The levels a skip note names, in its order.
 fn named(note: &str) -> Vec<&str> {
-    note.rsplit_once(": ")
-        .map_or(Vec::new(), |(_, list)| list.split(", ").collect())
+    note.rsplit_once(": ").map_or(Vec::new(), |(_, list)| list.split(", ").collect())
 }
 
 #[test]
 fn a_ball_reaches_the_round_floor_of_a_slot_a_little_wider_than_itself() {
     let facets = slot_block(3.1, 90);
-    let t =
-        pocket3d(&facets, &footprint(), &params(BALL, 0.0, 21.0)).expect("the ball fits the slot");
+    let t = pocket3d(&facets, &footprint(), &params(BALL, 0.0, 21.0)).expect("the ball fits the slot");
     let zs = cut_levels(&t);
     // Levels: the block top Z20 (a flat floor), then 19.5, 18, 16.5, 15 and the bottom 14.1.
     for z in [19.5, 18.0, 16.5, 15.0, 14.1] {
-        assert!(
-            zs.iter().any(|q| (q - z).abs() < 1e-6),
-            "level Z{z} cut: {zs:?} / {:?}",
-            t.notes
-        );
+        assert!(zs.iter().any(|q| (q - z).abs() < 1e-6), "level Z{z} cut: {zs:?} / {:?}", t.notes);
     }
     assert!(skip_notes(&t).is_empty(), "no level skipped: {:?}", t.notes);
     // By hand: under the block top the centre stays within 0.1 of the axis at every level.
-    for m in t
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.to.z < TOP - EPS)
-    {
-        assert!(
-            m.to.x.abs() <= 0.1 + 1e-6,
-            "centre {:?} is within 0.1 of the slot axis",
-            m.to
-        );
+    for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < TOP - EPS) {
+        assert!(m.to.x.abs() <= 0.1 + 1e-6, "centre {:?} is within 0.1 of the slot axis", m.to);
     }
 }
 
@@ -179,31 +162,13 @@ fn a_flat_end_in_the_same_slot_names_the_levels_too_narrow_for_it() {
     let facets = slot_block(3.1, 90);
     let t = pocket3d(&facets, &footprint(), &params(0.0, 0.0, 21.0)).expect("the upper levels cut");
     let zs = cut_levels(&t);
-    assert!(
-        zs.iter().any(|q| (q - 16.5).abs() < 1e-6),
-        "Z16.5 cut: {zs:?}"
-    );
-    assert!(
-        zs.iter().all(|q| *q > 16.5 - 1e-6),
-        "nothing under Z16.5: {zs:?}"
-    );
+    assert!(zs.iter().any(|q| (q - 16.5).abs() < 1e-6), "Z16.5 cut: {zs:?}");
+    assert!(zs.iter().all(|q| *q > 16.5 - 1e-6), "nothing under Z16.5: {zs:?}");
     let notes = skip_notes(&t);
-    assert_eq!(
-        notes.len(),
-        1,
-        "one note names the skipped levels: {:?}",
-        t.notes
-    );
+    assert_eq!(notes.len(), 1, "one note names the skipped levels: {:?}", t.notes);
     let note = notes[0];
-    assert_eq!(
-        named(note),
-        ["Z20", "Z15", "Z14.1"],
-        "the note names each skipped level: {note}"
-    );
-    assert!(
-        note.contains("6 mm tool") && note.contains("0 mm stock to leave"),
-        "the reason: {note}"
-    );
+    assert_eq!(named(note), ["Z20", "Z15", "Z14.1"], "the note names each skipped level: {note}");
+    assert!(note.contains("6 mm tool") && note.contains("0 mm stock to leave"), "the reason: {note}");
 }
 
 #[test]
@@ -217,50 +182,21 @@ fn a_stock_to_leave_that_closes_the_slot_names_every_level_it_skips() {
     // lowest point is Z14, so it has no open area at all. The block top's floor level Z20.2 cuts
     // the air over the block.
     let facets = slot_block(3.1, 90);
-    let t =
-        pocket3d(&facets, &footprint(), &params(BALL, 0.2, 21.0)).expect("the upper levels cut");
+    let t = pocket3d(&facets, &footprint(), &params(BALL, 0.2, 21.0)).expect("the upper levels cut");
     let zs = cut_levels(&t);
     for z in [20.2, 19.5, 18.0] {
-        assert!(
-            zs.iter().any(|q| (q - z).abs() < 1e-6),
-            "level Z{z} cut: {zs:?}"
-        );
+        assert!(zs.iter().any(|q| (q - z).abs() < 1e-6), "level Z{z} cut: {zs:?}");
     }
-    assert!(
-        zs.iter().all(|q| *q > 18.0 - 1e-6),
-        "nothing under Z18: {zs:?}"
-    );
-    for m in t
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.to.z < TOP - EPS)
-    {
-        let half = (3.2f64 * 3.2 - (m.to.z - 17.0) * (m.to.z - 17.0))
-            .max(0.0)
-            .sqrt();
-        assert!(
-            m.to.x.abs() <= 3.1 - half + 1e-6,
-            "centre {:?} keeps the allowance to the walls",
-            m.to
-        );
+    assert!(zs.iter().all(|q| *q > 18.0 - 1e-6), "nothing under Z18: {zs:?}");
+    for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < TOP - EPS) {
+        let half = (3.2f64 * 3.2 - (m.to.z - 17.0) * (m.to.z - 17.0)).max(0.0).sqrt();
+        assert!(m.to.x.abs() <= 3.1 - half + 1e-6, "centre {:?} keeps the allowance to the walls", m.to);
     }
     let notes = skip_notes(&t);
-    assert_eq!(
-        notes.len(),
-        1,
-        "one note names the skipped levels: {:?}",
-        t.notes
-    );
+    assert_eq!(notes.len(), 1, "one note names the skipped levels: {:?}", t.notes);
     let note = notes[0];
-    assert_eq!(
-        named(note),
-        ["Z16.5", "Z15"],
-        "the note names each skipped level: {note}"
-    );
-    assert!(
-        note.contains("6 mm tool") && note.contains("0.2 mm stock to leave"),
-        "the reason: {note}"
-    );
+    assert_eq!(named(note), ["Z16.5", "Z15"], "the note names each skipped level: {note}");
+    assert!(note.contains("6 mm tool") && note.contains("0.2 mm stock to leave"), "the reason: {note}");
 }
 
 #[test]
@@ -311,48 +247,25 @@ fn a_bull_nose_fits_by_its_flat_and_its_corner_together() {
     let t = pocket3d(&facets, &footprint(), &p).expect("the upper levels cut");
     let zs = cut_levels(&t);
     for z in [19.7, 18.4, 17.1] {
-        assert!(
-            zs.iter().any(|q| (q - z).abs() < 1e-6),
-            "level Z{z} cut: {zs:?} / {:?}",
-            t.notes
-        );
+        assert!(zs.iter().any(|q| (q - z).abs() < 1e-6), "level Z{z} cut: {zs:?} / {:?}", t.notes);
     }
-    assert!(
-        zs.iter().all(|q| *q > 17.1 - 1e-6),
-        "nothing under Z17.1: {zs:?}"
-    );
+    assert!(zs.iter().all(|q| *q > 17.1 - 1e-6), "nothing under Z17.1: {zs:?}");
     // The section check: at each tip Z under the block top the centre keeps the whole tool inside
     // the slot. From Z17.1 to Z19 that is 4.1 - 4 = 0.1; over Z19 the corner reaches the block top.
-    for m in t
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.to.z < TOP - EPS)
-    {
+    for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < TOP - EPS) {
         assert!(m.to.z > 17.1 - 1e-6, "no move under Z17.1: {:?}", m.to);
         let room = 4.1 - bull_half_width_at_top(m.to.z);
-        assert!(
-            m.to.x.abs() <= room + 1e-6,
-            "centre {:?} keeps the tool inside the slot ({room})",
-            m.to
-        );
+        assert!(m.to.x.abs() <= room + 1e-6, "centre {:?} keeps the tool inside the slot ({room})", m.to);
     }
     let notes = skip_notes(&t);
-    assert_eq!(
-        notes.len(),
-        1,
-        "one note names the skipped levels: {:?}",
-        t.notes
-    );
+    assert_eq!(notes.len(), 1, "one note names the skipped levels: {:?}", t.notes);
     let note = notes[0];
     assert_eq!(
         named(note),
         ["Z20", "Z15.8", "Z14.5", "Z14.1"],
         "the note names each skipped level: {note}"
     );
-    assert!(
-        note.contains("8 mm tool") && note.contains("0 mm stock to leave"),
-        "the reason: {note}"
-    );
+    assert!(note.contains("8 mm tool") && note.contains("0 mm stock to leave"), "the reason: {note}");
 }
 
 /// #4967: Multi-Axis Rough runs the same ladder, and its note names it.
@@ -361,15 +274,8 @@ fn multi_axis_rough_names_itself_in_the_skipped_levels_note() {
     let facets = slot_block(3.1, 90);
     let pp = params(0.0, 0.0, 21.0);
     let pocket = pocket3d(&facets, &footprint(), &pp).expect("the upper levels cut");
-    let rough = multiaxis_rough(&facets, &footprint(), &pp, &AxisControl::default(), None)
-        .expect("the upper levels cut");
-    let [want] = skip_notes(&pocket)[..] else {
-        panic!("one skip note: {:?}", pocket.notes)
-    };
-    let got: Vec<&String> = rough
-        .notes
-        .iter()
-        .filter(|n| n.contains("skipped levels"))
-        .collect();
+    let rough = multiaxis_rough(&facets, &footprint(), &pp, &AxisControl::default(), None).expect("the upper levels cut");
+    let [want] = skip_notes(&pocket)[..] else { panic!("one skip note: {:?}", pocket.notes) };
+    let got: Vec<&String> = rough.notes.iter().filter(|n| n.contains("skipped levels")).collect();
     assert_eq!(got, [&want.replacen("3D Pocket", "Multi-Axis Rough", 1)]);
 }

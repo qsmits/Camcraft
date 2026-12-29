@@ -14,29 +14,18 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::links::Link;
 use camcraft_motion::machining2d::{ContourParams, Lead};
 
-use super::contour_band_order_ridge::{
-    EACH_ARM, STEP, TOP, assert_safe, bites, bites_from, params, paths, paths_of, stepped,
-};
+use super::contour_band_order_ridge::{EACH_ARM, STEP, TOP, assert_safe, bites, bites_from, params, paths, paths_of, stepped};
 
 const STEPPED: &str = "the depth bands above left stock";
 
 /// The first move of the later band at the tower: the base is cut to Z 0
 /// before the tool comes back to the tower.
 fn later(t: &Toolpath) -> usize {
-    t.moves
-        .iter()
-        .position(|m| m.kind != MoveKind::Rapid && m.to.z < 1e-6)
-        .unwrap()
+    t.moves.iter().position(|m| m.kind != MoveKind::Rapid && m.to.z < 1e-6).unwrap()
 }
 
 /// Stock carried `stock` high, with the stock's top in `material_top` or not.
-fn carried(
-    height: f64,
-    transition: Option<Entry3D>,
-    (stock, plunge, retract): (f64, f64, f64),
-    tilted: bool,
-    known: bool,
-) -> ContourParams {
+fn carried(height: f64, transition: Option<Entry3D>, (stock, plunge, retract): (f64, f64, f64), tilted: bool, known: bool) -> ContourParams {
     let mut p = params(height, Link::Retract, transition);
     (p.clearance_z, p.retract_z) = (stock + 10.0, retract);
     p.links.level = Link::KeepDown;
@@ -68,11 +57,7 @@ fn the_leads_of_a_later_band_step_down_from_the_carried_stock() {
     for (heights, tilted, known, all) in rows {
         for transition in EACH_ARM {
             for height in [0.0, 4.0] {
-                for (word, t) in paths(
-                    -60.0,
-                    30.0,
-                    &carried(height, transition, heights, tilted, known),
-                ) {
+                for (word, t) in paths(-60.0, 30.0, &carried(height, transition, heights, tilted, known)) {
                     let feed = &bites(&t, heights.0)[0];
                     let rapid = &bites_from(&t, heights.0, if all { 0 } else { later(&t) })[1];
                     if feed.0 > STEP + 1e-3 || rapid.0 > 1e-3 {
@@ -89,12 +74,7 @@ fn the_leads_of_a_later_band_step_down_from_the_carried_stock() {
 fn descents(t: &Toolpath) -> Vec<f64> {
     let down = |m: &Move| m.kind == MoveKind::Feed && m.from.z > m.to.z + 1e-6 && m.to.x < -20.0;
     let moves = &t.moves[later(t)..];
-    moves
-        .iter()
-        .zip(moves.iter().skip(1))
-        .filter(|(m, n)| down(m) && !down(n))
-        .map(|(m, _)| m.to.z)
-        .collect()
+    moves.iter().zip(moves.iter().skip(1)).filter(|(m, n)| down(m) && !down(n)).map(|(m, _)| m.to.z).collect()
 }
 
 /// `wall_arc_to` can step its own lane (#9058). Where the leads were stepped
@@ -105,15 +85,9 @@ fn the_stepped_lane_of_an_arc_is_cut_one_time() {
     let mut p = params(0.0, Link::Retract, Some(Entry3D::Arc));
     p.links.level = Link::KeepDown;
     let low = carried(0.0, Some(Entry3D::Arc), (35.0, 2.0, 27.0), false, true);
-    for (p, planes) in [
-        (p, vec![20.0, 15.0, 10.0, 5.0]),
-        (low, vec![30.0, 25.0, 20.0, 15.0, 10.0, 5.0]),
-    ] {
+    for (p, planes) in [(p, vec![20.0, 15.0, 10.0, 5.0]), (low, vec![30.0, 25.0, 20.0, 15.0, 10.0, 5.0])] {
         for (word, t) in paths(-60.0, 30.0, &p) {
-            let ends: Vec<f64> = descents(&t)
-                .into_iter()
-                .filter(|z| *z > STEP - 1e-6)
-                .collect();
+            let ends: Vec<f64> = descents(&t).into_iter().filter(|z| *z > STEP - 1e-6).collect();
             assert_eq!(ends, planes, "{word}: {:?}", t.notes);
         }
     }
@@ -123,11 +97,7 @@ fn the_stepped_lane_of_an_arc_is_cut_one_time() {
 /// so nothing is stepped, and compensation in the control is not refused.
 #[test]
 fn a_slope_that_the_band_above_cut_is_open() {
-    for compensation in [
-        Compensation::Computer,
-        Compensation::Control,
-        Compensation::Wear,
-    ] {
+    for compensation in [Compensation::Computer, Compensation::Control, Compensation::Wear] {
         for transition in [None, Some(Entry3D::Plunge)] {
             for height in [2.0, 4.0] {
                 let mut p = params(height, Link::Retract, transition);
@@ -137,11 +107,7 @@ fn a_slope_that_the_band_above_cut_is_open() {
                 for (word, t) in paths(-60.0, 30.0, &p) {
                     let label = format!("{word} {compensation:?} {transition:?} height {height}");
                     assert_safe(&label, &t);
-                    assert!(
-                        !t.notes.iter().any(|n| n.contains(STEPPED)),
-                        "{label}: {:?}",
-                        t.notes
-                    );
+                    assert!(!t.notes.iter().any(|n| n.contains(STEPPED)), "{label}: {:?}", t.notes);
                 }
             }
         }
@@ -160,12 +126,7 @@ fn with_no_lead_in_no_pass_is_entered_by_the_arc() {
         for (word, t) in paths(-60.0, 30.0, &p) {
             let label = format!("{word} ext {ext_in} out {out:?}");
             assert_safe(&label, &t);
-            assert!(
-                descents(&t).is_empty(),
-                "{label}: {:?} {:?}",
-                descents(&t),
-                t.notes
-            );
+            assert!(descents(&t).is_empty(), "{label}: {:?} {:?}", descents(&t), t.notes);
         }
     }
 }
@@ -186,10 +147,7 @@ fn a_shut_lane_alone_does_not_refuse_compensation() {
                 (p.links.level, p.links.approach.compensation) = (level, compensation);
                 p.lead = Lead::Perpendicular { length: 8.0 };
                 for (word, t) in paths_of((f.clone(), [0..n, n..all]), &p) {
-                    assert_safe(
-                        &format!("{word} {compensation:?} {level:?} height {height}"),
-                        &t,
-                    );
+                    assert_safe(&format!("{word} {compensation:?} {level:?} height {height}"), &t);
                 }
             }
         }

@@ -2,9 +2,9 @@
 
 //! Emit `PARAM SectionMode` per operation stream (`3-axis`, `3+2 indexed`, `simultaneous 5-axis`).
 
-use crate::cl::{Toolpath, is_vertical};
+use crate::cl::{is_vertical, Toolpath};
 use crate::operation::OpParams;
-use crate::post::{self, SectionMode, cnc::Record};
+use crate::post::{self, cnc::Record, SectionMode};
 
 /// Classify an operation and its posted toolpath into an explicit [`SectionMode`],
 /// returning `None` for non-milling sections (turning, plasma, EDM, live-tool).
@@ -127,8 +127,7 @@ mod tests {
             feed: 500.0,
             plunge_feed: 100.0,
             climb: true,
-            blend_turns: false,
-            blend_radius: None,
+            blend_turns: false, blend_radius: None,
             holes: FaceHoles::default(),
             tilt,
             picks: Default::default(),
@@ -139,26 +138,9 @@ mod tests {
     /// axis, and as simultaneous once its holder tilt leans one.
     #[test]
     fn a_3d_finish_is_simultaneous_only_when_a_move_leans() {
-        let fin = crate::operation::retype_params(
-            &sample_face(None),
-            crate::operation::OpType::Finish3D.ordinal(),
-        );
-        assert!(
-            matches!(
-                fin,
-                OpParams::Finish3D {
-                    holder_tilt: None,
-                    ..
-                }
-            ),
-            "{fin:?}"
-        );
-        let mut m = Move::new(
-            MoveKind::Feed,
-            Point3::ZERO,
-            Point3::new(1.0, 0.0, 0.0),
-            Some(400.0),
-        );
+        let fin = crate::operation::retype_params(&sample_face(None), crate::operation::OpType::Finish3D.ordinal());
+        assert!(matches!(fin, OpParams::Finish3D { holder_tilt: None, .. }), "{fin:?}");
+        let mut m = Move::new(MoveKind::Feed, Point3::ZERO, Point3::new(1.0, 0.0, 0.0), Some(400.0));
         m.axis = Some([0.0, 0.0, 1.0]);
         let mut path = Toolpath::default();
         path.moves.push(m);
@@ -172,18 +154,10 @@ mod tests {
     #[test]
     fn classifies_3axis_3plus2_and_simultaneous_distinctly() {
         let empty = Toolpath::default();
-        assert_eq!(
-            classify(&sample_face(None), &empty),
-            Some(SectionMode::ThreeAxis)
-        );
+        assert_eq!(classify(&sample_face(None), &empty), Some(SectionMode::ThreeAxis));
         assert_eq!(
             classify(
-                &sample_face(Some(Tilt {
-                    basis_version: 1,
-                    a_deg: 0.0,
-                    b_deg: 45.0,
-                    origin: [0.0; 3]
-                })),
+                &sample_face(Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 45.0, origin: [0.0; 3] })),
                 &empty
             ),
             Some(SectionMode::Indexed3Plus2)
@@ -238,10 +212,7 @@ mod tests {
             stated_axis: None,
             picks: Default::default(),
         };
-        assert_eq!(
-            classify(&rotary_op, &empty),
-            Some(SectionMode::Simultaneous5Axis)
-        );
+        assert_eq!(classify(&rotary_op, &empty), Some(SectionMode::Simultaneous5Axis));
         assert_eq!(classify(&rotary_op, &live_path), None);
     }
 }

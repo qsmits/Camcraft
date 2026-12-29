@@ -21,11 +21,9 @@
 
 mod pocket_support;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
-use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::feature;
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::machining2d::TrochoidReturn;
 use camcraft_app::mcp::Server;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
@@ -35,7 +33,7 @@ use camcraft_app::world::new_world;
 use camcraft_app::{model, posting, recognize};
 use flecs_ecs::prelude::World;
 use pocket_support::{block_with_pocket, rounded_rect, write_stl};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const TOOL: &str = "EM-0600-4FL";
 
@@ -99,50 +97,20 @@ fn job_on_w(a: f64, b: f64, width: f64, pick: Pick) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 90.0,
-                dy: 70.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 90.0, dy: 70.0, dz: 20.0 }, Default::default()).expect("stock"));
+    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
     let src = match pick {
         Pick::Floor => {
-            let p = recognize::pockets_of(&world, "part")
-                .expect("recognised")
-                .into_iter()
-                .next()
-                .expect("the pocket");
-            assert!(
-                (p.area - 1250.0).abs() < 1e-6,
-                "the screenshot's 1250 mm2 floor: {}",
-                p.area
-            );
-            SrcRef::Selection(vec![GeoSel {
-                entity: "part".into(),
-                feature: FeatureSel::Face(p.floor),
-            }])
+            let p = recognize::pockets_of(&world, "part").expect("recognised").into_iter().next().expect("the pocket");
+            assert!((p.area - 1250.0).abs() < 1e-6, "the screenshot's 1250 mm2 floor: {}", p.area);
+            SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(p.floor) }])
         }
         Pick::Rim => SrcRef::Selection(floor_rim(&world)),
         Pick::LongEdges => SrcRef::Selection(floor_long_edges(&world)),
         Pick::Model => SrcRef::Entity("part".into()),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "T1", TOOL, src, trochoid_w(a, b, width)).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "T1", TOOL, src, trochoid_w(a, b, width)).expect("create"));
     (world, h)
 }
 
@@ -155,14 +123,9 @@ fn floor_rim(world: &World) -> Vec<GeoSel> {
         .into_iter()
         .filter(|c| {
             let p = feature::chain_points(&f, c);
-            p.iter().all(|q| {
-                (q[2] - 10.0).abs() < 1e-6 && q[0].abs() <= 25.0 + 1e-6 && q[1].abs() <= 12.5 + 1e-6
-            })
+            p.iter().all(|q| (q[2] - 10.0).abs() < 1e-6 && q[0].abs() <= 25.0 + 1e-6 && q[1].abs() <= 12.5 + 1e-6)
         })
-        .map(|c| GeoSel {
-            entity: "part".into(),
-            feature: FeatureSel::Chain(c.id),
-        })
+        .map(|c| GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) })
         .collect();
     assert_eq!(rim.len(), 4, "the rim's four edges");
     rim
@@ -179,16 +142,9 @@ fn floor_long_edges(world: &World) -> Vec<GeoSel> {
         .filter(|c| {
             let p = feature::chain_points(&f, c);
             let span_x = (p[p.len() - 1][0] - p[0][0]).abs();
-            p.iter().all(|q| {
-                (q[2] - 10.0).abs() < 1e-6
-                    && q[0].abs() <= 25.0 + 1e-6
-                    && (q[1].abs() - 12.5).abs() < 1e-6
-            }) && span_x > 1.0
+            p.iter().all(|q| (q[2] - 10.0).abs() < 1e-6 && q[0].abs() <= 25.0 + 1e-6 && (q[1].abs() - 12.5).abs() < 1e-6) && span_x > 1.0
         })
-        .map(|c| GeoSel {
-            entity: "part".into(),
-            feature: FeatureSel::Chain(c.id),
-        })
+        .map(|c| GeoSel { entity: "part".into(), feature: FeatureSel::Chain(c.id) })
         .collect();
     assert_eq!(long.len(), 2, "the rim's two long edges");
     long
@@ -203,22 +159,13 @@ fn a_slot_longer_than_its_selected_pocket_face_is_refused_by_name() {
     // #1523: the floor face bounds a 50 x 25 room; the slot runs 56 mm
     // end to end and the room is only 50 mm long.
     let (world, _h) = job(-20.0, 20.0, true);
-    let err = GenerateOperation::new(&world, "T1")
-        .map(|_| ())
-        .expect_err("refused")
-        .to_string();
+    let err = GenerateOperation::new(&world, "T1").map(|_| ()).expect_err("refused").to_string();
     assert!(
-        err.contains("does not fit the selection")
-            && err.contains("56.000")
-            && err.contains("50.000")
-            && err.contains("shorten it or re-pick"),
+        err.contains("does not fit the selection") && err.contains("56.000") && err.contains("50.000") && err.contains("shorten it or re-pick"),
         "refused by name with the numbers: {err}"
     );
     let e = model::find_by_name(&world, "T1").expect("op");
-    assert!(
-        model::toolpath_of(&world, &e).is_none(),
-        "no path is cached for a refused slot"
-    );
+    assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused slot");
     let out = nc("long");
     assert!(posting::post_setup(&world, &out).is_err(), "nothing posts");
     assert!(!out.exists());
@@ -228,10 +175,7 @@ fn a_slot_longer_than_its_selected_pocket_face_is_refused_by_name() {
 fn a_slot_that_fits_its_selection_generates_and_posts_clean() {
     // 24 mm of centre line + 16 mm wide: x +-20, y +-8 inside +-25 x +-12.5.
     let (world, mut h) = job(-12.0, 12.0, true);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "T1").expect("a fitting slot generates"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "T1").expect("a fitting slot generates"));
     let e = model::find_by_name(&world, "T1").expect("op");
     let c = model::toolpath_of(&world, &e).expect("cached path");
     let bad: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
@@ -250,21 +194,10 @@ fn a_slot_shifted_past_the_end_wall_is_refused_and_the_tangent_fit_generates() {
     // 3 mm past the end wall - refused through generate; the slot
     // tangent at both walls (-17 to 17) fits.
     let (world, _h) = job(-20.0, 12.0, true);
-    let err = GenerateOperation::new(&world, "T1")
-        .map(|_| ())
-        .expect_err("3 mm past the wall is refused")
-        .to_string();
-    assert!(
-        err.contains("does not fit the selection")
-            && err.contains("3.000")
-            && err.contains("move its ends"),
-        "{err}"
-    );
+    let err = GenerateOperation::new(&world, "T1").map(|_| ()).expect_err("3 mm past the wall is refused").to_string();
+    assert!(err.contains("does not fit the selection") && err.contains("3.000") && err.contains("move its ends"), "{err}");
     let (world, mut h) = job(-17.0, 17.0, true);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "T1").expect("the tangent fit generates"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "T1").expect("the tangent fit generates"));
 }
 
 #[test]
@@ -272,21 +205,10 @@ fn an_edge_chain_pick_confines_the_slot_like_the_floor_face() {
     // #1523: the rim's four open edges stitch into the ring that
     // bounds the same 50 x 25 room as the floor face.
     let (world, _h) = job_on(-20.0, 20.0, Pick::Rim);
-    let err = GenerateOperation::new(&world, "T1")
-        .map(|_| ())
-        .expect_err("refused")
-        .to_string();
-    assert!(
-        err.contains("does not fit the selection")
-            && err.contains("56.000")
-            && err.contains("50.000"),
-        "{err}"
-    );
+    let err = GenerateOperation::new(&world, "T1").map(|_| ()).expect_err("refused").to_string();
+    assert!(err.contains("does not fit the selection") && err.contains("56.000") && err.contains("50.000"), "{err}");
     let (world, mut h) = job_on(-12.0, 12.0, Pick::Rim);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "T1").expect("a fitting slot on the rim generates"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "T1").expect("a fitting slot on the rim generates"));
 }
 
 #[test]
@@ -297,21 +219,11 @@ fn a_trochoidal_slot_picked_by_two_opposite_edges_is_fitted_or_refused_like_a_sl
     // at 30 mm wide stand past the 25 mm the edges hold, and the
     // generation names it.
     let (world, mut h) = job_on_w(-12.0, 12.0, 16.0, Pick::LongEdges);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "T1")
-            .expect("a fitting slot on two opposite edges generates"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "T1").expect("a fitting slot on two opposite edges generates"));
     let (world, _h) = job_on_w(-12.0, 12.0, 30.0, Pick::LongEdges);
-    let err = GenerateOperation::new(&world, "T1")
-        .map(|_| ())
-        .expect_err("refused")
-        .to_string();
+    let err = GenerateOperation::new(&world, "T1").map(|_| ()).expect_err("refused").to_string();
     assert!(
-        err.contains("does not fit the selection")
-            && err.contains("30.000")
-            && err.contains("25.000")
-            && err.contains("narrow it or re-pick"),
+        err.contains("does not fit the selection") && err.contains("30.000") && err.contains("25.000") && err.contains("narrow it or re-pick"),
         "refused by name with the numbers: {err}"
     );
 }
@@ -321,22 +233,11 @@ fn the_post_refuses_an_unconfined_trochoid_that_enters_the_model() {
     // No selection, nothing confines it: the slot generates, and the
     // post's stock-sim gouge clause stops it at the pocket's end walls.
     let (world, mut h) = job(-20.0, 20.0, false);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "T1").expect("an unconfined slot generates"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "T1").expect("an unconfined slot generates"));
     let rep = posting::verification_report(&world);
-    assert!(
-        rep.problems
-            .iter()
-            .any(|p| p.starts_with("gouge: program cuts below the model")),
-        "{:?}",
-        rep.problems
-    );
+    assert!(rep.problems.iter().any(|p| p.starts_with("gouge: program cuts below the model")), "{:?}", rep.problems);
     let out = nc("unconfined");
-    let why = posting::post_setup(&world, &out)
-        .map(|_| ())
-        .expect_err("the post refuses a gouge");
+    let why = posting::post_setup(&world, &out).map(|_| ()).expect_err("the post refuses a gouge");
     assert!(why.contains("gouge"), "{why}");
     assert!(!out.exists());
 }
@@ -354,56 +255,21 @@ fn mcp_refuses_the_same_slot_by_name() {
     write_stl(&part(), &stl);
     let mut s = Server::new();
     let ok = |r: &Value| r["isError"] != json!(true);
-    assert!(ok(&call(
-        &mut s,
-        1,
-        "import_model",
-        json!({ "path": stl.display().to_string() })
-    )));
-    assert!(ok(&call(
-        &mut s,
-        2,
-        "set_stock",
-        json!({ "box": { "dx": 90.0, "dy": 70.0, "dz": 20.0 } })
-    )));
+    assert!(ok(&call(&mut s, 1, "import_model", json!({ "path": stl.display().to_string() }))));
+    assert!(ok(&call(&mut s, 2, "set_stock", json!({ "box": { "dx": 90.0, "dy": 70.0, "dz": 20.0 } }))));
     assert!(ok(&call(&mut s, 3, "add_tool", json!({ "catalog": TOOL }))));
-    let floor = call(&mut s, 4, "detect_pockets", json!({ "model": "part" }))["structuredContent"]
-        ["features"][0]["floor"]
-        .clone();
-    assert!(
-        floor.as_str().is_some_and(|f| f.starts_with("face:0x")),
-        "{floor}"
-    );
+    let floor = call(&mut s, 4, "detect_pockets", json!({ "model": "part" }))["structuredContent"]["features"][0]["floor"].clone();
+    assert!(floor.as_str().is_some_and(|f| f.starts_with("face:0x")), "{floor}");
     // The kind's seeded defaults are the screenshot's A, B and width.
-    let add = call(
-        &mut s,
-        5,
-        "add_operation",
-        json!({ "kind": "Trochoidal slot", "tool": TOOL, "name": "T1", "source": "part",
-        "params": { "bottom_z": { "reference": "fixed", "offset": 10.0 } } }),
-    );
+    let add = call(&mut s, 5, "add_operation", json!({ "kind": "Trochoidal slot", "tool": TOOL, "name": "T1", "source": "part",
+        "params": { "bottom_z": { "reference": "fixed", "offset": 10.0 } } }));
     assert!(ok(&add), "{add}");
-    let set = call(
-        &mut s,
-        6,
-        "set_operation_geometry",
-        json!({ "operation": "T1", "picks": [{ "model": "part", "id": floor }] }),
-    );
+    let set = call(&mut s, 6, "set_operation_geometry", json!({ "operation": "T1", "picks": [{ "model": "part", "id": floor }] }));
     assert!(ok(&set), "{set}");
     let generated = call(&mut s, 7, "generate", json!({ "name": "T1" }));
     let text = generated.to_string();
-    assert!(
-        text.contains("does not fit the selection")
-            && text.contains("56.000")
-            && text.contains("50.000"),
-        "{text}"
-    );
-    let post = call(
-        &mut s,
-        8,
-        "post",
-        json!({ "post": "Fanuc", "output": dir.join("t.nc").display().to_string() }),
-    );
+    assert!(text.contains("does not fit the selection") && text.contains("56.000") && text.contains("50.000"), "{text}");
+    let post = call(&mut s, 8, "post", json!({ "post": "Fanuc", "output": dir.join("t.nc").display().to_string() }));
     assert_eq!(post["isError"], json!(true), "nothing posts: {post}");
     let _ = std::fs::remove_dir_all(&dir);
 }

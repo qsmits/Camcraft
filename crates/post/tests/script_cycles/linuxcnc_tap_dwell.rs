@@ -19,9 +19,7 @@ use camcraft_post::post::{engine, machine};
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -47,12 +45,7 @@ fn run(holes: &[(CycleKind, f64)]) -> engine::PostOutput {
 #[test]
 fn linuxcnc_floating_tap_dwell_posts_p_seconds_on_g84() {
     let out = run(&[(CycleKind::FloatingTap, 2.0)]);
-    assert!(
-        out.warnings.is_empty(),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
     assert!(
         out.program
             .lines()
@@ -65,12 +58,7 @@ fn linuxcnc_floating_tap_dwell_posts_p_seconds_on_g84() {
 #[test]
 fn linuxcnc_tap_dwell_matches_its_golden() {
     let out = run(&[(CycleKind::FloatingTap, 2.0), (CycleKind::FloatingTap, 0.0)]);
-    assert!(
-        out.warnings.is_empty(),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
     let out = recorded::with_synthetic_marker("linuxcnc", &out.program);
     let rel = "crates/post/tests/golden/tap_dwell/linuxcnc.nc";
     if std::env::var_os("WRITE_GOLDEN").is_some() {
@@ -81,9 +69,5 @@ fn linuxcnc_tap_dwell_matches_its_golden() {
         std::fs::write(p, &out).unwrap_or_else(|e| panic!("{rel}: {e}"));
         return;
     }
-    assert_eq!(
-        out,
-        read(rel),
-        "{rel} is stale; regenerate with WRITE_GOLDEN=1"
-    );
+    assert_eq!(out, read(rel), "{rel} is stale; regenerate with WRITE_GOLDEN=1");
 }

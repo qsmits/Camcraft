@@ -90,148 +90,45 @@ pub(crate) fn every_kind() -> Vec<Warning> {
     vec![
         Warning::Crossing { moves: [0, 1] },
         Warning::Gouge { at: 0 },
-        Warning::ShankHit {
-            at: 0,
-            part: true,
-            point: None,
-            short_mm: 0.0,
-        },
-        Warning::ShankEnclosure {
-            at: 0,
-            part: false,
-            over_mm: 1.0,
-        },
+        Warning::ShankHit { at: 0, part: true, point: None, short_mm: 0.0 },
+        Warning::ShankEnclosure { at: 0, part: false, over_mm: 1.0 },
         Warning::SweepHit { at: 0, part: false },
         Warning::RapidInStock { at: 0 },
         Warning::RapidInPart { at: 0 },
         Warning::CenterCutPlunge { at: 0 },
-        Warning::FirstTraverseLow {
-            at: 0,
-            height_mm: 8.0,
-            top_mm: 10.0,
-            fixture: false,
-            tilted: false,
-        },
-        Warning::FirstTraverseLow {
-            at: 0,
-            height_mm: 8.0,
-            top_mm: 10.0,
-            fixture: true,
-            tilted: false,
-        },
-        Warning::FirstTraverseUnderTable {
-            at: 0,
-            height_mm: 5.0,
-            limit_mm: 2.0,
-        },
-        Warning::HolderHit {
-            at: 0,
-            part: true,
-            short_mm: 1.0,
-        },
-        Warning::FixtureHit {
-            at: 0,
-            fixture_part: FixturePart::Holder,
-        },
+        Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: false, tilted: false },
+        Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture: true, tilted: false },
+        Warning::FirstTraverseUnderTable { at: 0, height_mm: 5.0, limit_mm: 2.0 },
+        Warning::HolderHit { at: 0, part: true, short_mm: 1.0 },
+        Warning::FixtureHit { at: 0, fixture_part: FixturePart::Holder },
         Warning::NonFinite { at: 0 },
-        Warning::Envelope {
-            at: 0,
-            gouge_mm: 0.1,
-            rest_mm: 0.0,
-            over: None,
-        },
-        Warning::RestUnjudged {
-            at: 0,
-            cells: 1,
-            claims: 1,
-        },
-        Warning::Scallop {
-            at: 0,
-            mm: 0.1,
-            gate_mm: 0.05,
-        },
-        Warning::ProbeSearch {
-            at: 0,
-            mm: 5.0,
-            limit_mm: 2.0,
-        },
-        Warning::SinkerFinishOrder {
-            at: 0,
-            finish_mm: 1.0,
-            rough_mm: 2.0,
-        },
+        Warning::Envelope { at: 0, gouge_mm: 0.1, rest_mm: 0.0, over: None },
+        Warning::RestUnjudged { at: 0, cells: 1, claims: 1 },
+        Warning::Scallop { at: 0, mm: 0.1, gate_mm: 0.05 },
+        Warning::ProbeSearch { at: 0, mm: 5.0, limit_mm: 2.0 },
+        Warning::SinkerFinishOrder { at: 0, finish_mm: 1.0, rough_mm: 2.0 },
         Warning::StockChamferGouge { at: 0 },
-        Warning::AvoidHit {
-            at: 0,
-            item: 0,
-            part: FixturePart::Shank,
-            short_mm: 1.0,
-        },
+        Warning::AvoidHit { at: 0, item: 0, part: FixturePart::Shank, short_mm: 1.0 },
         Warning::StockDeburrGouge { at: 0 },
-        Warning::DrillUndersize {
-            at: 0,
-            hole_mm: 6.0,
-            drill_mm: 5.0,
-        },
+        Warning::DrillUndersize { at: 0, hole_mm: 6.0, drill_mm: 5.0 },
         Warning::UndercutLift { at: 0 },
-        Warning::StrategyFallback {
-            at: 0,
-            areas: 1,
-            cause: FallbackCause::Adaptive,
-        },
-        Warning::FluteShort {
-            at: 0,
-            flute_mm: 10.0,
-            depth_mm: 12.0,
-        },
-        Warning::PlungeTooDeep {
-            at: 0,
-            mm: 5.0,
-            limit_mm: 2.0,
-        },
-        Warning::EntryNotRecommended {
-            at: 0,
-            entry: AdvisedEntry::Plunge,
-            inside: true,
-        },
+        Warning::StrategyFallback { at: 0, areas: 1, cause: FallbackCause::Adaptive },
+        Warning::FluteShort { at: 0, flute_mm: 10.0, depth_mm: 12.0 },
+        Warning::PlungeTooDeep { at: 0, mm: 5.0, limit_mm: 2.0 },
+        Warning::EntryNotRecommended { at: 0, entry: AdvisedEntry::Plunge, inside: true },
         Warning::EntryStandIn { at: 0, entries: 1 },
         Warning::PlungeIntoStock { at: 0 },
-        Warning::EngagementExceeded {
-            at: 0,
-            measured_deg: 120.0,
-            limit_deg: 90.0,
-        },
+        Warning::EngagementExceeded { at: 0, measured_deg: 120.0, limit_deg: 90.0 },
         Warning::StandInDive { at: 0, dives: 1 },
         Warning::RapidNotJudged { at: 0 },
-        Warning::RampTooSteep {
-            at: 0,
-            deg: 14.0,
-            limit_deg: 5.0,
-            mm: 5.0,
-        },
+        Warning::RampTooSteep { at: 0, deg: 14.0, limit_deg: 5.0, mm: 5.0 },
         Warning::GrooveThreadPattern { at: 0 },
         Warning::RestUnformed { at: 0, mm: 0.4 },
-        Warning::RestMaterialLeft {
-            at: 0,
-            area_mm2: 1.5,
-        },
-        Warning::EnvelopeUnjudged {
-            at: 0,
-            why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused,
-        },
-        Warning::ProbeReach {
-            at: 0,
-            touch: 0,
-            wall_mm: Some(9.5),
-            limit_mm: 4.2,
-        },
+        Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
+        Warning::EnvelopeUnjudged { at: 0, why: camcraft_app::verify::EnvelopeUnjudgedWhy::ScanRefused },
+        Warning::ProbeReach { at: 0, touch: 0, wall_mm: Some(9.5), limit_mm: 4.2 },
         Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
-        Warning::BeyondReach {
-            at: 0,
-            mm: 6.0,
-            x: 1.0,
-            y: -10.0,
-        },
+        Warning::BeyondReach { at: 0, mm: 6.0, x: 1.0, y: -10.0 },
         Warning::PlungeNotJudged { at: 0 },
         Warning::CarvesRoundRecess { at: 0 },
     ]
@@ -323,23 +220,13 @@ mod tests {
     fn every_warning_that_stops_the_post_belongs_to_a_check() {
         for w in every_kind() {
             let c = class(&w);
-            assert_eq!(
-                c == CheckClass::Advisory,
-                !w.blocks_post(),
-                "{w:?} is {c:?}"
-            );
+            assert_eq!(c == CheckClass::Advisory, !w.blocks_post(), "{w:?} is {c:?}");
         }
     }
 
     #[test]
     fn a_low_first_traverse_belongs_to_collision_or_fixture() {
-        let low = |fixture| Warning::FirstTraverseLow {
-            at: 0,
-            height_mm: 8.0,
-            top_mm: 10.0,
-            fixture,
-            tilted: false,
-        };
+        let low = |fixture| Warning::FirstTraverseLow { at: 0, height_mm: 8.0, top_mm: 10.0, fixture, tilted: false };
         assert_eq!(class(&low(false)), CheckClass::Collision, "into the stock");
         assert_eq!(class(&low(true)), CheckClass::Fixture, "into a fixture");
     }

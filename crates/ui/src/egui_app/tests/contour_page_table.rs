@@ -9,26 +9,15 @@ use super::*;
 #[test]
 fn the_controls_of_the_table_are_rows_of_their_group() {
     // Rows that another choice shows, and one that is a list of its own.
-    const HIDDEN: [&str; 5] = [
-        "Helix radius",
-        "Max ramp angle",
-        "Per-chain overrides",
-        "Compensation",
-        "Boundaries",
-    ];
+    const HIDDEN: [&str; 5] = ["Helix radius", "Max ramp angle", "Per-chain overrides", "Compensation", "Boundaries"];
     let mut h = contour();
     let page = op_page::table::page_of(KIND).expect("the Contour page");
     for group in page.groups {
         open_only(&mut h, group.id.section());
         let rows = pane_labels(&h);
         for control in group.controls.iter().filter(|c| !HIDDEN.contains(&c.label)) {
-            let drawn = rows.iter().any(|r| r.trim() == control.label)
-                || h.query_all_by_label(control.label).count() > 0;
-            assert!(
-                drawn,
-                "{:?} is not in {:?}: {rows:?}",
-                control.label, group.id
-            );
+            let drawn = rows.iter().any(|r| r.trim() == control.label) || h.query_all_by_label(control.label).count() > 0;
+            assert!(drawn, "{:?} is not in {:?}: {rows:?}", control.label, group.id);
         }
     }
 }
@@ -36,19 +25,13 @@ fn the_controls_of_the_table_are_rows_of_their_group() {
 #[test]
 fn delete_is_in_the_more_menu_and_is_one_undo_step() {
     let mut h = contour();
-    assert!(
-        h.query_by_label("Delete operation").is_none(),
-        "no Delete before the menu opens"
-    );
+    assert!(h.query_by_label("Delete operation").is_none(), "no Delete before the menu opens");
     let undo_before = h.state().state.history.done_len();
     more_menu(&mut h);
     h.get_by_label("Delete operation").click();
     h.run_steps(3);
     let st = &h.state().state;
-    assert!(
-        model::find_by_name(&st.world, "Contour1").is_none(),
-        "the operation is gone"
-    );
+    assert!(model::find_by_name(&st.world, "Contour1").is_none(), "the operation is gone");
     assert_eq!(st.history.done_len(), undo_before + 1, "one undo step");
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(3);

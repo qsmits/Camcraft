@@ -11,38 +11,19 @@ use super::wide::{Left, leave};
 use crate::scan;
 
 /// Below these paths a file of `crates/app/src/` holds a rule that each document passes.
-const RULES: [&str; 3] = [
-    "crates/app/src/commands/",
-    "crates/app/src/posting",
-    "crates/app/src/post_",
-];
+const RULES: [&str; 3] = ["crates/app/src/commands/", "crates/app/src/posting", "crates/app/src/post_"];
 
 /// Selects each suite of `camcraft-app` whole, its lib tests and the UI lib tests, when the diff touches
 /// one of [`RULES`]. A suite that has a reason of its own keeps it. Only the wide plan runs that group
 /// (#3557): the PR plan runs the app lib tests and leaves the rest to the train.
 pub(super) fn map(root: &Path, changed: &[String], p: &mut Picks) {
-    let Some(hit) = changed
-        .iter()
-        .find(|f| RULES.iter().any(|r| f.starts_with(r)))
-    else {
-        return;
-    };
+    let Some(hit) = changed.iter().find(|f| RULES.iter().any(|r| f.starts_with(r))) else { return };
     p.libs.insert("app".into());
     let rule = format!("{hit} holds a rule of each document (#8915)");
     let ui_lib = root.join("crates/ui/src/lib.rs").is_file();
-    let suites = scan::binaries(root, "app")
-        .into_iter()
-        .map(|bin| format!("app:{bin}"))
-        .collect();
+    let suites = scan::binaries(root, "app").into_iter().map(|bin| format!("app:{bin}")).collect();
     if !p.wide {
-        return leave(
-            p,
-            Left {
-                rule,
-                suites,
-                ui_lib,
-            },
-        );
+        return leave(p, Left { rule, suites, ui_lib });
     }
     if ui_lib {
         p.libs.insert("ui".into());

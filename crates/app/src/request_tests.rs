@@ -17,21 +17,14 @@ pub(super) fn seeded_session() -> Session {
     let mut s = Session::new();
     let mesh = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 12.0));
     s.execute(ImportModel::from_mesh("part", mesh));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-1000-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
     let cmd = AddTool::new(s.world(), "EM-1000-4FL", tool).expect("tool");
     s.execute(cmd);
     s
 }
 
 pub(super) fn save_text(s: &Session, tag: &str) -> String {
-    let path = std::env::temp_dir().join(format!(
-        "camcraft-6898-{tag}-{}.camproj",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("camcraft-6898-{tag}-{}.camproj", std::process::id()));
     let _ = std::fs::remove_file(&path);
     crate::project::save(s.world(), &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
@@ -40,11 +33,7 @@ pub(super) fn save_text(s: &Session, tag: &str) -> String {
 }
 
 pub(super) fn sample_holding() -> Holding {
-    Holding {
-        h_register: 1,
-        stick_out: 25.0,
-        collet_od: 16.0,
-    }
+    Holding { h_register: 1, stick_out: 25.0, collet_od: 16.0 }
 }
 
 pub(super) fn sample_station(tool: &str) -> TableStation {
@@ -72,91 +61,27 @@ pub(super) fn all_24_samples() -> Vec<Request> {
     vec![
         Request::Undo {},
         Request::Redo {},
-        Request::SetUnits {
-            unit: LengthUnit::Inches,
-        },
-        Request::SetStockBox {
-            setup: Some("Setup1".into()),
-            dx: 50.0,
-            dy: 40.0,
-            dz: 15.0,
-            pos: [20.0, 15.0, 0.0],
-            rot: IDENTITY_Q,
-        },
-        Request::SetStockCylinder {
-            setup: Some("Setup1".into()),
-            diameter: 30.0,
-            height: 20.0,
-            pos: [0.0, 0.0, 0.0],
-            rot: IDENTITY_Q,
-        },
-        Request::SetStockFromModel {
-            setup: Some("Setup1".into()),
-            source: "part".into(),
-        },
-        Request::SetRawStockOnly {
-            setup: Some("Setup1".into()),
-            raw_only: true,
-        },
-        Request::SetStockMaterial {
-            setup: Some("Setup1".into()),
-            material: Some("aluminium_6061".into()),
-        },
-        Request::SetWcs {
-            setup: Some("Setup1".into()),
-            pos: [0.0, 0.0, 15.0],
-            rot: IDENTITY_Q,
-        },
-        Request::SetWcsFlip {
-            setup: Some("Setup1".into()),
-            flip: [false, true, false],
-        },
+        Request::SetUnits { unit: LengthUnit::Inches },
+        Request::SetStockBox { setup: Some("Setup1".into()), dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockCylinder { setup: Some("Setup1".into()), diameter: 30.0, height: 20.0, pos: [0.0, 0.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockFromModel { setup: Some("Setup1".into()), source: "part".into() },
+        Request::SetRawStockOnly { setup: Some("Setup1".into()), raw_only: true },
+        Request::SetStockMaterial { setup: Some("Setup1".into()), material: Some("aluminium_6061".into()) },
+        Request::SetWcs { setup: Some("Setup1".into()), pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
+        Request::SetWcsFlip { setup: Some("Setup1".into()), flip: [false, true, false] },
         Request::ClearMachine {},
-        Request::LoadBuiltinMachine {
-            name: "Haas VF-2".into(),
-        },
-        Request::SetToolNumber {
-            name: "EM-1000-4FL".into(),
-            number: Some(7),
-        },
-        Request::DeleteTool {
-            name: "EM-1000-4FL".into(),
-        },
-        Request::DuplicateTool {
-            name: "EM-1000-4FL".into(),
-        },
-        Request::RenameTool {
-            from: "EM-1000-4FL".into(),
-            to: "T7".into(),
-        },
-        Request::DeleteEntity {
-            name: "part_copy".into(),
-        },
-        Request::DuplicateModel {
-            source: "part".into(),
-            new_name: Some("part_copy".into()),
-        },
-        Request::SetSetupWorkholdingRpm {
-            setup: "Setup1".into(),
-            max_rpm: Some(3000.0),
-        },
-        Request::SetSetupWcsFromPivot {
-            setup: "Setup1".into(),
-            value: Some([1.0, 2.0, 3.0]),
-        },
-        Request::SetSheetJob {
-            setup: Some("Setup1".into()),
-            job: Some(sample_sheet_job()),
-        },
-        Request::SetPartInSpindle {
-            setup: "Setup1".into(),
-            holding: Some(sample_holding()),
-        },
-        Request::SetTableStation {
-            setup: "Setup1".into(),
-            tool: "EM-1000-4FL".into(),
-            station: Some(sample_station("EM-1000-4FL")),
-        },
+        Request::LoadBuiltinMachine { name: "Haas VF-2".into() },
+        Request::SetToolNumber { name: "EM-1000-4FL".into(), number: Some(7) },
+        Request::DeleteTool { name: "EM-1000-4FL".into() },
+        Request::DuplicateTool { name: "EM-1000-4FL".into() },
+        Request::RenameTool { from: "EM-1000-4FL".into(), to: "T7".into() },
+        Request::DeleteEntity { name: "part_copy".into() },
+        Request::DuplicateModel { source: "part".into(), new_name: Some("part_copy".into()) },
+        Request::SetSetupWorkholdingRpm { setup: "Setup1".into(), max_rpm: Some(3000.0) },
+        Request::SetSetupWcsFromPivot { setup: "Setup1".into(), value: Some([1.0, 2.0, 3.0]) },
+        Request::SetSheetJob { setup: Some("Setup1".into()), job: Some(sample_sheet_job()) },
+        Request::SetPartInSpindle { setup: "Setup1".into(), holding: Some(sample_holding()) },
+        Request::SetTableStation { setup: "Setup1".into(), tool: "EM-1000-4FL".into(), station: Some(sample_station("EM-1000-4FL")) },
         Request::FaceToSize {
             setup: Some("Setup1".into()),
             name: Some("Face1".into()),
@@ -176,43 +101,16 @@ pub(super) fn all_24_samples() -> Vec<Request> {
 #[test]
 fn request_log_round_trips_json_and_replays_to_identical_document() {
     let requests = vec![
-        Request::SetUnits {
-            unit: LengthUnit::Inches,
-        },
-        Request::SetStockBox {
-            setup: None,
-            dx: 50.0,
-            dy: 40.0,
-            dz: 15.0,
-            pos: [20.0, 15.0, 0.0],
-            rot: IDENTITY_Q,
-        },
-        Request::SetWcs {
-            setup: None,
-            pos: [0.0, 0.0, 15.0],
-            rot: IDENTITY_Q,
-        },
-        Request::SetWcsFlip {
-            setup: None,
-            flip: [false, true, false],
-        },
-        Request::SetToolNumber {
-            name: "EM-1000-4FL".into(),
-            number: Some(7),
-        },
-        Request::DuplicateModel {
-            source: "part".into(),
-            new_name: Some("part_copy".into()),
-        },
-        Request::DeleteEntity {
-            name: "part_copy".into(),
-        },
+        Request::SetUnits { unit: LengthUnit::Inches },
+        Request::SetStockBox { setup: None, dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
+        Request::SetWcs { setup: None, pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
+        Request::SetWcsFlip { setup: None, flip: [false, true, false] },
+        Request::SetToolNumber { name: "EM-1000-4FL".into(), number: Some(7) },
+        Request::DuplicateModel { source: "part".into(), new_name: Some("part_copy".into()) },
+        Request::DeleteEntity { name: "part_copy".into() },
         Request::Undo {},
         Request::Redo {},
-        Request::RenameTool {
-            from: "EM-1000-4FL".into(),
-            to: "T7-EndMill".into(),
-        },
+        Request::RenameTool { from: "EM-1000-4FL".into(), to: "T7-EndMill".into() },
     ];
 
     let json = serde_json::to_string(&requests).expect("serialize request log");
@@ -238,10 +136,7 @@ fn request_log_round_trips_json_and_replays_to_identical_document() {
 fn invalid_request_refuses_without_moving_revision() {
     let mut s = seeded_session();
     let rev = s.revision();
-    let bad = Request::SetStockMaterial {
-        setup: None,
-        material: Some("unobtanium".into()),
-    };
+    let bad = Request::SetStockMaterial { setup: None, material: Some("unobtanium".into()) };
     let err = s.apply(&bad).expect_err("unknown material must refuse");
     assert!(err.contains("unobtanium"), "{err}");
     assert_eq!(s.revision(), rev);
@@ -266,11 +161,7 @@ fn all_24_variants_reject_unknown_and_missing_fields_and_accept_explicit_nulls()
         with_extra.insert("extra_unknown".into(), serde_json::json!(1));
         let err = Request::from_json(&serde_json::Value::Object(with_extra).to_string())
             .expect_err("unknown top-level field must be refused");
-        assert!(
-            err.to_string().contains("unknown field"),
-            "{}: {err}",
-            req.name()
-        );
+        assert!(err.to_string().contains("unknown field"), "{}: {err}", req.name());
 
         // Removing any key (including Option<T> keys) must fail.
         for key in obj.keys().filter(|k| *k != "op") {
@@ -298,71 +189,20 @@ fn all_24_variants_reject_unknown_and_missing_fields_and_accept_explicit_nulls()
 
     // Explicit nulls still deserialize for every Option<T> variant.
     let explicit_nulls = [
-        Request::SetStockBox {
-            setup: None,
-            dx: 50.0,
-            dy: 40.0,
-            dz: 15.0,
-            pos: [20.0, 15.0, 0.0],
-            rot: IDENTITY_Q,
-        },
-        Request::SetStockCylinder {
-            setup: None,
-            diameter: 30.0,
-            height: 20.0,
-            pos: [0.0, 0.0, 0.0],
-            rot: IDENTITY_Q,
-        },
-        Request::SetStockFromModel {
-            setup: None,
-            source: "part".into(),
-        },
-        Request::SetRawStockOnly {
-            setup: None,
-            raw_only: false,
-        },
-        Request::SetStockMaterial {
-            setup: None,
-            material: None,
-        },
-        Request::SetWcs {
-            setup: None,
-            pos: [0.0, 0.0, 15.0],
-            rot: IDENTITY_Q,
-        },
-        Request::SetWcsFlip {
-            setup: None,
-            flip: [false, false, false],
-        },
-        Request::SetToolNumber {
-            name: "EM-1000-4FL".into(),
-            number: None,
-        },
-        Request::DuplicateModel {
-            source: "part".into(),
-            new_name: None,
-        },
-        Request::SetSetupWorkholdingRpm {
-            setup: "Setup1".into(),
-            max_rpm: None,
-        },
-        Request::SetSetupWcsFromPivot {
-            setup: "Setup1".into(),
-            value: None,
-        },
-        Request::SetSheetJob {
-            setup: None,
-            job: None,
-        },
-        Request::SetPartInSpindle {
-            setup: "Setup1".into(),
-            holding: None,
-        },
-        Request::SetTableStation {
-            setup: "Setup1".into(),
-            tool: "EM-1000-4FL".into(),
-            station: None,
-        },
+        Request::SetStockBox { setup: None, dx: 50.0, dy: 40.0, dz: 15.0, pos: [20.0, 15.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockCylinder { setup: None, diameter: 30.0, height: 20.0, pos: [0.0, 0.0, 0.0], rot: IDENTITY_Q },
+        Request::SetStockFromModel { setup: None, source: "part".into() },
+        Request::SetRawStockOnly { setup: None, raw_only: false },
+        Request::SetStockMaterial { setup: None, material: None },
+        Request::SetWcs { setup: None, pos: [0.0, 0.0, 15.0], rot: IDENTITY_Q },
+        Request::SetWcsFlip { setup: None, flip: [false, false, false] },
+        Request::SetToolNumber { name: "EM-1000-4FL".into(), number: None },
+        Request::DuplicateModel { source: "part".into(), new_name: None },
+        Request::SetSetupWorkholdingRpm { setup: "Setup1".into(), max_rpm: None },
+        Request::SetSetupWcsFromPivot { setup: "Setup1".into(), value: None },
+        Request::SetSheetJob { setup: None, job: None },
+        Request::SetPartInSpindle { setup: "Setup1".into(), holding: None },
+        Request::SetTableStation { setup: "Setup1".into(), tool: "EM-1000-4FL".into(), station: None },
         Request::FaceToSize {
             setup: None,
             name: None,
@@ -379,10 +219,7 @@ fn all_24_variants_reject_unknown_and_missing_fields_and_accept_explicit_nulls()
     ];
     for req in &explicit_nulls {
         let json = req.to_json().expect("serialize null");
-        assert_eq!(
-            Request::from_json(&json).expect("decode explicit null"),
-            *req
-        );
+        assert_eq!(Request::from_json(&json).expect("decode explicit null"), *req);
     }
 }
 
@@ -391,11 +228,7 @@ fn probe_1_and_2_unknown_or_missing_max_rpm_does_not_clear_limit() {
     let mut s = seeded_session();
     let mk = CreateSetup::new(s.world(), Some("Op1"), None).expect("setup");
     s.execute(mk);
-    s.apply(&Request::SetSetupWorkholdingRpm {
-        setup: "Op1".into(),
-        max_rpm: Some(3000.0),
-    })
-    .expect("set 3000");
+    s.apply(&Request::SetSetupWorkholdingRpm { setup: "Op1".into(), max_rpm: Some(3000.0) }).expect("set 3000");
     let rev = s.revision();
 
     // Probe 1: typo key max_rmp instead of max_rpm.
@@ -404,16 +237,11 @@ fn probe_1_and_2_unknown_or_missing_max_rpm_does_not_clear_limit() {
     // Probe 2: omitted max_rpm key.
     Request::from_json(r#"{"op":"set_setup_workholding_rpm","setup":"Op1"}"#)
         .expect_err("missing max_rpm must fail");
-    assert_eq!(
-        crate::setup_workholding::of(s.world(), Some("Op1")),
-        Some(3000.0)
-    );
+    assert_eq!(crate::setup_workholding::of(s.world(), Some("Op1")), Some(3000.0));
     assert_eq!(s.revision(), rev);
 
     // Explicit null clears it as requested.
-    let clear =
-        Request::from_json(r#"{"op":"set_setup_workholding_rpm","setup":"Op1","max_rpm":null}"#)
-            .expect("explicit null");
+    let clear = Request::from_json(r#"{"op":"set_setup_workholding_rpm","setup":"Op1","max_rpm":null}"#).expect("explicit null");
     assert_eq!(s.apply(&clear), Ok(true));
     assert_eq!(crate::setup_workholding::of(s.world(), Some("Op1")), None);
 }
@@ -452,16 +280,9 @@ fn probe_3_refused_undo_returns_err_and_keeps_stack_and_revision() {
         suppressed: false,
         spindle_rpm: None,
     });
-    assert_eq!(
-        s.apply(&Request::DeleteEntity {
-            name: "LegacyFace".into()
-        }),
-        Ok(true)
-    );
+    assert_eq!(s.apply(&Request::DeleteEntity { name: "LegacyFace".into() }), Ok(true));
     let rev = s.revision();
-    let err = s
-        .apply(&Request::Undo {})
-        .expect_err("refused undo must return Err");
+    let err = s.apply(&Request::Undo {}).expect_err("refused undo must return Err");
     assert!(err.contains("Top Z"), "{err}");
     assert_eq!(s.revision(), rev);
     assert!(crate::model::find_by_name(s.world(), "LegacyFace").is_none());
@@ -474,8 +295,7 @@ fn probe_4_delete_entity_refuses_setup_and_leaves_setup_and_revision_intact() {
     s.execute(mk);
     let rev = s.revision();
 
-    let err = s
-        .apply(&Request::DeleteEntity { name: "Op1".into() })
+    let err = s.apply(&Request::DeleteEntity { name: "Op1".into() })
         .expect_err("delete_entity must refuse deleting a setup");
     assert!(err.contains("Op1") && err.contains("setup"), "{err}");
     assert_eq!(s.revision(), rev);
@@ -493,11 +313,7 @@ fn probe_5_set_table_station_mismatched_tool_refuses_by_name() {
         .find(|(n, _)| *n != "EM-1000-4FL")
         .expect("second catalog tool");
     s.execute(AddTool::new(s.world(), name_b, tool_b).expect("tool B"));
-    s.apply(&Request::SetPartInSpindle {
-        setup: "Op1".into(),
-        holding: Some(sample_holding()),
-    })
-    .expect("holding");
+    s.apply(&Request::SetPartInSpindle { setup: "Op1".into(), holding: Some(sample_holding()) }).expect("holding");
     let rev = s.revision();
 
     let mismatch = Request::SetTableStation {
@@ -518,25 +334,7 @@ fn probe_5_set_table_station_mismatched_tool_refuses_by_name() {
         station: Some(sample_station("EM-1000-4FL")),
     };
     assert_eq!(s.apply(&put), Ok(true));
-    assert_eq!(
-        crate::part_in_spindle::of(s.world(), Some("Op1"))
-            .expect("rec")
-            .stations
-            .len(),
-        1
-    );
-    assert_eq!(
-        s.apply(&Request::SetTableStation {
-            setup: "Op1".into(),
-            tool: "EM-1000-4FL".into(),
-            station: None
-        }),
-        Ok(true)
-    );
-    assert!(
-        crate::part_in_spindle::of(s.world(), Some("Op1"))
-            .expect("rec")
-            .stations
-            .is_empty()
-    );
+    assert_eq!(crate::part_in_spindle::of(s.world(), Some("Op1")).expect("rec").stations.len(), 1);
+    assert_eq!(s.apply(&Request::SetTableStation { setup: "Op1".into(), tool: "EM-1000-4FL".into(), station: None }), Ok(true));
+    assert!(crate::part_in_spindle::of(s.world(), Some("Op1")).expect("rec").stations.is_empty());
 }

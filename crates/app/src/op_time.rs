@@ -12,7 +12,7 @@
 //! - **Reader only.** Nothing here writes the world.
 
 use flecs_ecs::prelude::{Entity, World};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::machine::Machine;
 use crate::model;
@@ -58,9 +58,7 @@ pub fn cached(world: &World, e: &Entity) -> Option<OpTime> {
     let setup = model::operation_of(world, e).and_then(|op| op.setup);
     crate::setup_mount::with_machine_of(world, setup.as_deref(), |machine| {
         let digest = crate::tool_list::rotary::machine_rotary_digest(machine);
-        model::with_toolpath(world, e, |tp| {
-            crate::op_time_memo::of(tp, digest, |tp| tally(tp, machine))
-        })
+        model::with_toolpath(world, e, |tp| crate::op_time_memo::of(tp, digest, |tp| tally(tp, machine)))
     })
 }
 
@@ -69,13 +67,7 @@ fn tally(tp: &crate::schema::Toolpath, machine: Option<&Machine>) -> OpTime {
     let t = crate::tool_list::tally_with_machine(&tp.path.moves, &tp.path.cycles, machine);
     // #7222: the dwells `tally` adds into `cut_s`, by its own filter
     // (a fold from +0.0: an empty f64 `sum` is -0.0).
-    let dwell_s = tp
-        .path
-        .cycles
-        .iter()
-        .map(|c| c.dwell)
-        .filter(|d| d.is_finite() && *d > 0.0)
-        .fold(0.0, |a, d| a + d);
+    let dwell_s = tp.path.cycles.iter().map(|c| c.dwell).filter(|d| d.is_finite() && *d > 0.0).fold(0.0, |a, d| a + d);
     OpTime {
         cut_mm: finite(t.cut_mm),
         rapid_mm: finite(t.rapid_mm),
@@ -90,9 +82,7 @@ fn tally(tp: &crate::schema::Toolpath, machine: Option<&Machine>) -> OpTime {
 /// operation; `None` (not zero) otherwise.
 #[must_use]
 pub fn estimate(world: &World, e: &Entity) -> Option<OpTime> {
-    if operation::status_of(world, e) != OpStatus::Ok
-        || operation::tool_gate::tool_problem_of(world, e).is_some()
-    {
+    if operation::status_of(world, e) != OpStatus::Ok || operation::tool_gate::tool_problem_of(world, e).is_some() {
         return None;
     }
     cached(world, e)
@@ -108,11 +98,7 @@ pub fn clock(secs: f64) -> String {
     // In range by the guard above: a whole count of seconds.
     let total = secs.round() as u64;
     let (h, m, s) = (total / 3600, (total / 60) % 60, total % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m}:{s:02}")
-    }
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
 /// An MCP operation row with the estimate added (#6108): `est_s`,
@@ -144,25 +130,14 @@ mod tests {
     use super::{cached, clock};
     use crate::cl::{Move, MoveKind, Toolpath as ClPath};
     use crate::geometry::Point3;
+    use flecs_ecs::prelude::IdOperations;
     use crate::op_time_memo::walks;
     use crate::schema::Toolpath;
-    use flecs_ecs::prelude::IdOperations;
 
     /// A one-move path at `feed`, of a length no other test uses.
     fn path(feed: f64) -> Toolpath {
-        let mv = Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(61.1, 0.0, 0.0),
-            Some(feed),
-        );
-        Toolpath::new(
-            ClPath {
-                moves: vec![mv],
-                ..Default::default()
-            },
-            Vec::new(),
-        )
+        let mv = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(61.1, 0.0, 0.0), Some(feed));
+        Toolpath::new(ClPath { moves: vec![mv], ..Default::default() }, Vec::new())
     }
 
     #[test]
@@ -176,30 +151,16 @@ mod tests {
         let first = cached(&world, &e);
         assert_eq!(walks(), before + 1, "the first read walks the path");
         for _ in 0..5 {
-            assert_eq!(
-                cached(&world, &e),
-                first,
-                "a later frame reads the same estimate"
-            );
+            assert_eq!(cached(&world, &e), first, "a later frame reads the same estimate");
         }
-        assert_eq!(
-            walks(),
-            before + 1,
-            "a later frame does not walk the path again"
-        );
+        assert_eq!(walks(), before + 1, "a later frame does not walk the path again");
         let t = first.unwrap_or_default();
-        assert!(
-            (t.cut_s - 6.0).abs() < 1e-9,
-            "61.1 mm at 611 mm/min is 6 s: {t:?}"
-        );
+        assert!((t.cut_s - 6.0).abs() < 1e-9, "61.1 mm at 611 mm/min is 6 s: {t:?}");
         // A regenerated (different) path is walked anew, and reads its own time.
         world.entity_from_id(e).set(path(305.4));
         let regen = cached(&world, &e).unwrap_or_default();
         assert_eq!(walks(), before + 2, "a new path is walked once");
-        assert!(
-            regen.cut_s > t.cut_s,
-            "half the feed takes longer: {regen:?}"
-        );
+        assert!(regen.cut_s > t.cut_s, "half the feed takes longer: {regen:?}");
     }
 
     #[test]

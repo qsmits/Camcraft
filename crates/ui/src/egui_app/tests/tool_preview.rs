@@ -133,9 +133,7 @@ fn tool_preview_without_body_draws_the_collision_cylinder() {
     tool.holder_d = 60.0;
     tool.holder_len = 45.0;
     let ctx = egui::Context::default();
-    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-        draw_tool_preview(ui, &tool, Unit::Millimeters, None)
-    });
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| draw_tool_preview(ui, &tool, Unit::Millimeters, None));
     out.textures_delta.clear();
     let g = tool.geom();
     let cyl = camcraft_app::tool_body::stack(&g, None);
@@ -153,8 +151,5 @@ fn tool_preview_without_body_draws_the_collision_cylinder() {
     out.shapes.iter().for_each(|c| walk(&c.shape, &mut boxes));
     assert_eq!(boxes.len(), 1, "one holder fill");
     let ratio = f64::from(boxes[0].height() / boxes[0].width());
-    assert!(
-        (ratio - band.len / (2.0 * band.r)).abs() < 1e-3,
-        "drawn {ratio}, swept {band:?}"
-    );
+    assert!((ratio - band.len / (2.0 * band.r)).abs() < 1e-3, "drawn {ratio}, swept {band:?}");
 }

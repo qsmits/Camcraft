@@ -62,11 +62,11 @@
 //!   cell is written. The column arm refuses the whole program
 //!   ([`ROTARY_COLUMN_REFUSAL`]): its atoms stand upright.
 
-use super::backend::{Stock, named_op, spanning_flank};
-use super::cut::{SimOp, check_ops};
+use super::backend::{named_op, spanning_flank, Stock};
+use super::cut::{check_ops, SimOp};
 use super::kernel::StockError;
 
-use crate::cl::{Move, MoveKind, angles_to_axis, axis_to_angles};
+use crate::cl::{angles_to_axis, axis_to_angles, Move, MoveKind};
 use crate::geometry::{Aabb, Point3};
 use crate::verify::RotaryAxis;
 
@@ -149,14 +149,7 @@ impl Stock {
         let mut stats = RotaryChordStats::default();
         let mut chorded: Vec<Vec<Move>> = Vec::with_capacity(ops.len());
         for (i, op) in ops.iter().enumerate() {
-            let law = ChordLaw {
-                r: op.radius,
-                shank,
-                pose_tol,
-                ball: op.ball,
-                flute_tol,
-                reach,
-            };
+            let law = ChordLaw { r: op.radius, shank, pose_tol, ball: op.ball, flute_tol, reach };
             let (moves, s) = rotary_chords_law(op.moves, ax, &law).map_err(|e| named_op(i, e))?;
             stats.sub_chords += s.sub_chords;
             stats.turning_moves += s.turning_moves;
@@ -165,11 +158,7 @@ impl Stock {
             stats.flute_shift = stats.flute_shift.max(s.flute_shift);
             chorded.push(moves);
         }
-        let sim_ops: Vec<SimOp> = ops
-            .iter()
-            .zip(&chorded)
-            .map(|(op, m)| SimOp { moves: m, ..*op })
-            .collect();
+        let sim_ops: Vec<SimOp> = ops.iter().zip(&chorded).map(|(op, m)| SimOp { moves: m, ..*op }).collect();
         self.simulate(&sim_ops)?;
         Ok(stats)
     }
@@ -187,54 +176,21 @@ pub fn rotary_chords(
     pose_tol: f64,
     ball: bool,
 ) -> Result<(Vec<Move>, RotaryChordStats), StockError> {
-    rotary_chords_law(
-        moves,
-        ax,
-        &ChordLaw {
-            r,
-            shank,
-            pose_tol,
-            ball,
-            flute_tol: None,
-            reach: None,
-        },
-    )
+    rotary_chords_law(moves, ax, &ChordLaw { r, shank, pose_tol, ball, flute_tol: None, reach: None })
 }
 
 /// [`rotary_chords`] under the full [`ChordLaw`]: the flute-rotation
 /// bound stated, and enforced when `law.flute_tol` is given.
-pub fn rotary_chords_law(
-    moves: &[Move],
-    ax: &RotaryAxis,
-    law: &ChordLaw,
-) -> Result<(Vec<Move>, RotaryChordStats), StockError> {
-    let ChordLaw {
-        r,
-        shank,
-        pose_tol,
-        ball,
-        flute_tol,
-        reach,
-    } = *law;
+pub fn rotary_chords_law(moves: &[Move], ax: &RotaryAxis, law: &ChordLaw) -> Result<(Vec<Move>, RotaryChordStats), StockError> {
+    let ChordLaw { r, shank, pose_tol, ball, flute_tol, reach } = *law;
     if let Some(t) = flute_tol.filter(|t| !(t.is_finite() && *t > 0.0)) {
-        return Err(StockError::Invalid(format!(
-            "rotary chords: flute tolerance {t} must be finite and positive"
-        )));
+        return Err(StockError::Invalid(format!("rotary chords: flute tolerance {t} must be finite and positive")));
     }
-    let dir = unit(ax.dir).ok_or_else(|| {
-        StockError::Invalid(
-            "rotary chords: the rotary axis direction is not a finite nonzero vector".into(),
-        )
-    })?;
+    let dir = unit(ax.dir).ok_or_else(|| StockError::Invalid("rotary chords: the rotary axis direction is not a finite nonzero vector".into()))?;
     if !ax.origin.is_finite() {
-        return Err(StockError::Invalid(
-            "rotary chords: the rotary axis origin is not finite".into(),
-        ));
+        return Err(StockError::Invalid("rotary chords: the rotary axis origin is not finite".into()));
     }
-    if !(pose_tol.is_finite() && pose_tol > 0.0)
-        || !(r.is_finite() && r > 0.0)
-        || !(shank.is_finite() && shank >= 0.0)
-    {
+    if !(pose_tol.is_finite() && pose_tol > 0.0) || !(r.is_finite() && r > 0.0) || !(shank.is_finite() && shank >= 0.0) {
         return Err(StockError::Invalid(format!(
             "rotary chords: pose tolerance {pose_tol}, radius {r} and shank {shank} must be finite and positive"
         )));
@@ -244,9 +200,7 @@ pub fn rotary_chords_law(
     let mut held: Option<[f64; 3]> = moves.first().and_then(|m| m.axis);
     for (k, m) in moves.iter().enumerate() {
         if !m.is_finite() {
-            return Err(StockError::Invalid(format!(
-                "rotary chords: move {k} has a non-finite endpoint"
-            )));
+            return Err(StockError::Invalid(format!("rotary chords: move {k} has a non-finite endpoint")));
         }
         let from_pose = held;
         let to_pose = m.axis.or(held);
@@ -256,10 +210,7 @@ pub fn rotary_chords_law(
             unit(to_pose.unwrap_or(UP)).ok_or_else(|| bad_axis(k))?,
         );
         if m.kind == MoveKind::Rapid || fp == tp {
-            out.push(Move {
-                axis: to_pose,
-                ..*m
-            });
+            out.push(Move { axis: to_pose, ..*m });
             continue;
         }
         if m.arc.is_some() {
@@ -308,15 +259,7 @@ pub fn rotary_chords_law(
                 p0 = shift(p0, a0, a_mid, r);
                 p1 = shift(p1, a1, a_mid, r);
             }
-            out.push(Move {
-                rotary: None,
-                kind: m.kind,
-                from: p0,
-                to: p1,
-                feed: m.feed,
-                arc: None,
-                axis: Some(a_mid),
-            });
+            out.push(Move { rotary: None, kind: m.kind, from: p0, to: p1, feed: m.feed, arc: None, axis: Some(a_mid) });
         }
     }
     Ok((out, stats))
@@ -334,9 +277,7 @@ fn flute_reach(m: &Move, r: f64, shank: f64, ball: bool, reach: Option<Aabb>) ->
     let Some(b) = reach else { return full };
     let far = |p: Point3| {
         let d = |v: f64, lo: f64, hi: f64| (v - lo).abs().max((hi - v).abs());
-        d(p.x, b.min.x, b.max.x)
-            .hypot(d(p.y, b.min.y, b.max.y))
-            .hypot(d(p.z, b.min.z, b.max.z))
+        d(p.x, b.min.x, b.max.x).hypot(d(p.y, b.min.y, b.max.y)).hypot(d(p.z, b.min.z, b.max.z))
     };
     let corner = far(m.from).max(far(m.to)) + if ball { r } else { 0.0 };
     if corner.is_finite() {
@@ -347,36 +288,22 @@ fn flute_reach(m: &Move, r: f64, shank: f64, ball: bool, reach: Option<Aabb>) ->
 }
 
 fn bad_axis(k: usize) -> StockError {
-    StockError::Invalid(format!(
-        "rotary chords: move {k} states a pose that is not a finite nonzero direction"
-    ))
+    StockError::Invalid(format!("rotary chords: move {k} states a pose that is not a finite nonzero direction"))
 }
 
 /// The axis the letters hold `s` of the way from `a` to `b` (each
 /// letter on its own line); upright when no vector holds them.
 fn pose(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
-    let l = [
-        a[0] + (b[0] - a[0]) * s,
-        a[1] + (b[1] - a[1]) * s,
-        a[2] + (b[2] - a[2]) * s,
-    ];
+    let l = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
     angles_to_axis(l).unwrap_or(UP)
 }
 
 fn shift(p: Point3, a: [f64; 3], a_mid: [f64; 3], r: f64) -> Point3 {
-    Point3::new(
-        p.x + r * (a[0] - a_mid[0]),
-        p.y + r * (a[1] - a_mid[1]),
-        p.z + r * (a[2] - a_mid[2]),
-    )
+    Point3::new(p.x + r * (a[0] - a_mid[0]), p.y + r * (a[1] - a_mid[1]), p.z + r * (a[2] - a_mid[2]))
 }
 
 fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
-    Point3::new(
-        a.x + (b.x - a.x) * s,
-        a.y + (b.y - a.y) * s,
-        a.z + (b.z - a.z) * s,
-    )
+    Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)
 }
 
 fn unit(a: [f64; 3]) -> Option<[f64; 3]> {
@@ -387,10 +314,6 @@ fn unit(a: [f64; 3]) -> Option<[f64; 3]> {
 /// Distance of `p` from the rotary axis line (unit `d`).
 fn off_axis(ax: &RotaryAxis, d: [f64; 3], p: Point3) -> f64 {
     let w = [p.x - ax.origin.x, p.y - ax.origin.y, p.z - ax.origin.z];
-    let c = [
-        w[1] * d[2] - w[2] * d[1],
-        w[2] * d[0] - w[0] * d[2],
-        w[0] * d[1] - w[1] * d[0],
-    ];
+    let c = [w[1] * d[2] - w[2] * d[1], w[2] * d[0] - w[0] * d[2], w[0] * d[1] - w[1] * d[0]];
     (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt()
 }

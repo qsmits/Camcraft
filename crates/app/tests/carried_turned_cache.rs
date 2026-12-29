@@ -18,8 +18,8 @@ use std::time::Instant;
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams,
-    GenerateOperation, History, ImportModel, SetStock,
+    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
+    History, ImportModel, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -86,10 +86,7 @@ fn contour(top: f64, bottom: f64) -> OpParams {
 }
 
 fn generate(world: &World, h: &mut History, name: &str) {
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
 }
 
 /// Setup1 faces the plate to 16 and contours it to `c1_bottom` in a
@@ -99,83 +96,23 @@ fn generate(world: &World, h: &mut History, name: &str) {
 fn document_with(stock_w: f64, c1_bottom: f64, deg: [f64; 3]) -> (World, History, f64, f64) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-30.0, -30.0, 0.0),
-                Point3::new(30.0, 30.0, 16.0),
-            ),
-        ),
-    );
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -2.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: stock_w,
-                dy: stock_w,
-                dz: 20.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0))));
+    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: stock_w, dy: stock_w, dz: 20.0 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     let tool_r = tool.diameter / 2.0;
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face(16.0)).expect("create"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    h.execute(&world, CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face(16.0)).expect("create"));
     generate(&world, &mut h, "Face1");
-    let c1 = CreateOperation::new(
-        &world,
-        "Contour1",
-        TOOL,
-        SrcRef::Entity("part".into()),
-        contour(16.0, c1_bottom),
-    )
-    .expect("create");
+    let c1 = CreateOperation::new(&world, "Contour1", TOOL, SrcRef::Entity("part".into()), contour(16.0, c1_bottom)).expect("create");
     h.execute(&world, c1);
     generate(&world, &mut h, "Contour1");
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
-    h.execute(
-        &world,
-        AlignPartToSetup::angles(&world, "Setup2", deg).expect("turn"),
-    );
-    assert_eq!(
-        setup_stock::effective(&world, "Setup2"),
-        Some(StockSource::FromPrevious)
-    );
-    let top = parts_facets_in(&world, Some("Setup2"))
-        .iter()
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-        .fold(f64::NEG_INFINITY, f64::max);
-    let c2 = CreateOperation::new(
-        &world,
-        "Contour2",
-        TOOL,
-        SrcRef::Entity("part".into()),
-        contour(top, top - 6.0),
-    )
-    .expect("create");
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", deg).expect("turn"));
+    assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious));
+    let top = parts_facets_in(&world, Some("Setup2")).iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max);
+    let c2 = CreateOperation::new(&world, "Contour2", TOOL, SrcRef::Entity("part".into()), contour(top, top - 6.0)).expect("create");
     h.execute(&world, c2);
     generate(&world, &mut h, "Contour2");
     (world, h, tool_r, top)
@@ -201,16 +138,9 @@ fn regenerate_reads_the_cache(deg: [f64; 3]) {
     generate(&world, &mut h, "Contour2");
     generate(&world, &mut h, "Contour2");
     let took = t.elapsed();
-    eprintln!(
-        "turn {deg:?}: two regenerates {took:?}; carried bodies computed {}, priors swept from the origin block {}",
-        carried_body_computes() - b0,
-        carried_prior_sweeps() - s0
-    );
-    assert_eq!(
-        carried_body_computes(),
-        b0,
-        "a regenerate with nothing upstream changed computed a carried body"
-    );
+    eprintln!("turn {deg:?}: two regenerates {took:?}; carried bodies computed {}, priors swept from the origin block {}",
+        carried_body_computes() - b0, carried_prior_sweeps() - s0);
+    assert_eq!(carried_body_computes(), b0, "a regenerate with nothing upstream changed computed a carried body");
     assert_eq!(
         carried_prior_sweeps(),
         s0,
@@ -242,109 +172,46 @@ fn an_upstream_edit_sweeps_the_prior_again_once() {
     let (world, mut h, tool_r, top) = document_with(66.0, 4.0, [-90.0, 0.0, 0.0]);
     let s0 = carried_prior_sweeps();
     generate(&world, &mut h, "Contour2");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s0,
-        "initial regenerate did not read the cache"
-    );
+    assert_eq!(carried_prior_sweeps(), s0, "initial regenerate did not read the cache");
     let before = prior_grid(&world, "Contour2", tool_r);
 
     // 1. Predecessor in Setup1 changes depth (16..4 -> 16..12).
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Contour1", contour(16.0, 12.0)).expect("edit Contour1"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "Contour1", contour(16.0, 12.0)).expect("edit Contour1"));
     generate(&world, &mut h, "Contour1");
     generate(&world, &mut h, "Contour2");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s0 + 1,
-        "an edit to a Setup1 cut served the cached prior"
-    );
+    assert_eq!(carried_prior_sweeps(), s0 + 1, "an edit to a Setup1 cut served the cached prior");
     generate(&world, &mut h, "Contour2");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s0 + 1,
-        "the prior swept after the edit was not kept"
-    );
+    assert_eq!(carried_prior_sweeps(), s0 + 1, "the prior swept after the edit was not kept");
     let after_c1 = prior_grid(&world, "Contour2", tool_r);
-    assert_ne!(
-        after_c1, before,
-        "editing Setup1's Contour1 served the pre-edit prior grid"
-    );
+    assert_ne!(after_c1, before, "editing Setup1's Contour1 served the pre-edit prior grid");
     let (fresh_c1, _, _, _) = document_with(66.0, 12.0, [-90.0, 0.0, 0.0]);
-    assert_eq!(
-        after_c1,
-        prior_grid(&fresh_c1, "Contour2", tool_r),
-        "edited prior differs from a fresh world"
-    );
+    assert_eq!(after_c1, prior_grid(&fresh_c1, "Contour2", tool_r), "edited prior differs from a fresh world");
 
     // 2. Consumer setup's own operation ahead (`Contour2` ahead of `Contour3`).
-    let c3 = CreateOperation::new(
-        &world,
-        "Contour3",
-        TOOL,
-        SrcRef::Entity("part".into()),
-        contour(top, top - 4.0),
-    )
-    .expect("create Contour3");
+    let c3 = CreateOperation::new(&world, "Contour3", TOOL, SrcRef::Entity("part".into()), contour(top, top - 4.0)).expect("create Contour3");
     h.execute(&world, c3);
     generate(&world, &mut h, "Contour3");
     let s1 = carried_prior_sweeps();
     generate(&world, &mut h, "Contour3");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s1,
-        "Contour3 regenerate did not read the cache"
-    );
+    assert_eq!(carried_prior_sweeps(), s1, "Contour3 regenerate did not read the cache");
     let c3_before = prior_grid(&world, "Contour3", tool_r);
 
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Contour2", contour(top, top - 10.0))
-            .expect("edit Contour2"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "Contour2", contour(top, top - 10.0)).expect("edit Contour2"));
     generate(&world, &mut h, "Contour2");
     let s2 = carried_prior_sweeps();
     generate(&world, &mut h, "Contour3");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s2 + 1,
-        "an edit to Setup2's own Contour2 served Contour3 a stale prior"
-    );
+    assert_eq!(carried_prior_sweeps(), s2 + 1, "an edit to Setup2's own Contour2 served Contour3 a stale prior");
     generate(&world, &mut h, "Contour3");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s2 + 1,
-        "Contour3's prior swept after editing Contour2 was not kept"
-    );
+    assert_eq!(carried_prior_sweeps(), s2 + 1, "Contour3's prior swept after editing Contour2 was not kept");
     let c3_after = prior_grid(&world, "Contour3", tool_r);
-    assert_ne!(
-        c3_after, c3_before,
-        "editing Contour2 served Contour3 the pre-edit prior grid"
-    );
+    assert_ne!(c3_after, c3_before, "editing Contour2 served Contour3 the pre-edit prior grid");
 
     let (fresh_w, mut fresh_h, _, fresh_top) = document_with(66.0, 12.0, [-90.0, 0.0, 0.0]);
-    fresh_h.execute(
-        &fresh_w,
-        EditOperationParams::new(&fresh_w, "Contour2", contour(fresh_top, fresh_top - 10.0))
-            .expect("edit fresh Contour2"),
-    );
+    fresh_h.execute(&fresh_w, EditOperationParams::new(&fresh_w, "Contour2", contour(fresh_top, fresh_top - 10.0)).expect("edit fresh Contour2"));
     generate(&fresh_w, &mut fresh_h, "Contour2");
-    let fresh_c3 = CreateOperation::new(
-        &fresh_w,
-        "Contour3",
-        TOOL,
-        SrcRef::Entity("part".into()),
-        contour(fresh_top, fresh_top - 4.0),
-    )
-    .expect("create fresh Contour3");
+    let fresh_c3 = CreateOperation::new(&fresh_w, "Contour3", TOOL, SrcRef::Entity("part".into()), contour(fresh_top, fresh_top - 4.0)).expect("create fresh Contour3");
     fresh_h.execute(&fresh_w, fresh_c3);
-    assert_eq!(
-        c3_after,
-        prior_grid(&fresh_w, "Contour3", tool_r),
-        "Contour3's prior differs from a fresh world"
-    );
+    assert_eq!(c3_after, prior_grid(&fresh_w, "Contour3", tool_r), "Contour3's prior differs from a fresh world");
 }
 
 /// Editing the origin setup's raw stock or the carried setup's turn also
@@ -355,102 +222,37 @@ fn origin_stock_and_turn_edits_sweep_the_prior_again_once() {
     let (world, mut h, tool_r, _) = document_with(66.0, 4.0, [-90.0, 0.0, 0.0]);
     let s0 = carried_prior_sweeps();
     generate(&world, &mut h, "Contour2");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s0,
-        "initial regenerate did not read the cache"
-    );
+    assert_eq!(carried_prior_sweeps(), s0, "initial regenerate did not read the cache");
     let before = prior_grid(&world, "Contour2", tool_r);
 
     // 1. Origin stock edit (66x66x20 -> 74x74x20 on Setup1).
-    h.execute(
-        &world,
-        ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"),
-    );
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -2.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 74.0,
-                dy: 74.0,
-                dz: 20.0,
-            },
-            at,
-        )
-        .expect("wider stock"),
-    );
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));
+    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 74.0, dy: 74.0, dz: 20.0 }, at).expect("wider stock"));
     generate(&world, &mut h, "Face1");
     generate(&world, &mut h, "Contour1");
-    h.execute(
-        &world,
-        ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"),
-    );
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"));
     let s1 = carried_prior_sweeps();
     generate(&world, &mut h, "Contour2");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s1 + 1,
-        "editing origin stock served the cached prior"
-    );
+    assert_eq!(carried_prior_sweeps(), s1 + 1, "editing origin stock served the cached prior");
     generate(&world, &mut h, "Contour2");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s1 + 1,
-        "the prior swept after origin stock edit was not kept"
-    );
+    assert_eq!(carried_prior_sweeps(), s1 + 1, "the prior swept after origin stock edit was not kept");
     let after_stock = prior_grid(&world, "Contour2", tool_r);
-    assert_ne!(
-        after_stock, before,
-        "editing origin stock served the pre-edit prior grid"
-    );
+    assert_ne!(after_stock, before, "editing origin stock served the pre-edit prior grid");
     let (fresh_stock, _, _, _) = document_with(74.0, 4.0, [-90.0, 0.0, 0.0]);
-    assert_eq!(
-        after_stock,
-        prior_grid(&fresh_stock, "Contour2", tool_r),
-        "stock-edited prior differs from a fresh world"
-    );
+    assert_eq!(after_stock, prior_grid(&fresh_stock, "Contour2", tool_r), "stock-edited prior differs from a fresh world");
 
     // 2. Setup turn edit ([-90, 0, 0] -> [180, 0, 0] on Setup2).
-    h.execute(
-        &world,
-        AlignPartToSetup::angles(&world, "Setup2", [180.0, 0.0, 0.0]).expect("flip Setup2"),
-    );
-    let top_flip = parts_facets_in(&world, Some("Setup2"))
-        .iter()
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-        .fold(f64::NEG_INFINITY, f64::max);
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Contour2", contour(top_flip, top_flip - 6.0))
-            .expect("edit Contour2 heights"),
-    );
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [180.0, 0.0, 0.0]).expect("flip Setup2"));
+    let top_flip = parts_facets_in(&world, Some("Setup2")).iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max);
+    h.execute(&world, EditOperationParams::new(&world, "Contour2", contour(top_flip, top_flip - 6.0)).expect("edit Contour2 heights"));
     let s2 = carried_prior_sweeps();
     generate(&world, &mut h, "Contour2");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s2 + 1,
-        "editing Setup2's turn served the cached prior"
-    );
+    assert_eq!(carried_prior_sweeps(), s2 + 1, "editing Setup2's turn served the cached prior");
     generate(&world, &mut h, "Contour2");
-    assert_eq!(
-        carried_prior_sweeps(),
-        s2 + 1,
-        "the prior swept after turn edit was not kept"
-    );
+    assert_eq!(carried_prior_sweeps(), s2 + 1, "the prior swept after turn edit was not kept");
     let after_turn = prior_grid(&world, "Contour2", tool_r);
-    assert_ne!(
-        after_turn, after_stock,
-        "editing Setup2's turn served the pre-turn prior grid"
-    );
+    assert_ne!(after_turn, after_stock, "editing Setup2's turn served the pre-turn prior grid");
     let (fresh_turn, _, _, _) = document_with(74.0, 4.0, [180.0, 0.0, 0.0]);
-    assert_eq!(
-        after_turn,
-        prior_grid(&fresh_turn, "Contour2", tool_r),
-        "turn-edited prior differs from a fresh world"
-    );
+    assert_eq!(after_turn, prior_grid(&fresh_turn, "Contour2", tool_r), "turn-edited prior differs from a fresh world");
 }

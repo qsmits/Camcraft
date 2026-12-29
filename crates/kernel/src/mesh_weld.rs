@@ -36,11 +36,7 @@ pub fn snap(c: f64) -> f64 {
         return c;
     }
     let g = k / 1000.0;
-    if (c - g).abs() <= SNAP_WINDOW_MM {
-        g + 0.0
-    } else {
-        c
-    }
+    if (c - g).abs() <= SNAP_WINDOW_MM { g + 0.0 } else { c }
 }
 
 /// Vertices snapped ([`snap`]) and welded by exact position (+0.0 and -0.0
@@ -121,9 +117,7 @@ pub fn shells(tris: &[[u32; 3]]) -> usize {
             }
         }
     }
-    (0..tris.len())
-        .filter(|&k| root(&mut parent, k) == k)
-        .count()
+    (0..tris.len()).filter(|&k| root(&mut parent, k) == k).count()
 }
 
 /// A mesh of ONE shell with a finite negative volume is a solid whose

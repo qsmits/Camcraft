@@ -48,10 +48,7 @@ pub(super) fn helix_radius(lay: &Layout, p: &TrochoidParams, open: bool) -> f64 
 /// layout's entry, `+b` the point opposite).
 fn axis(lay: &Layout, v: f64) -> Point2 {
     let k = v / lay.b;
-    Point2::new(
-        lay.c0.x + (lay.opposite.x - lay.c0.x) * k,
-        lay.c0.y + (lay.opposite.y - lay.c0.y) * k,
-    )
+    Point2::new(lay.c0.x + (lay.opposite.x - lay.c0.x) * k, lay.c0.y + (lay.opposite.y - lay.c0.y) * k)
 }
 
 /// Where the bore's helix starts (and where the tool is positioned
@@ -73,14 +70,7 @@ pub(super) fn start(lay: &Layout, p: &TrochoidParams, open: bool) -> Point2 {
 /// The bore of one level at `z` from `from`: helix down, one floor
 /// circle, then - opened - the spiral out to the band and the back half
 /// of the band's circle. Ends on the layout's entry.
-pub(super) fn bore(
-    b: &mut PathBuilder,
-    lay: &Layout,
-    p: &TrochoidParams,
-    z: f64,
-    from: f64,
-    open: bool,
-) -> Result<(), GenError> {
+pub(super) fn bore(b: &mut PathBuilder, lay: &Layout, p: &TrochoidParams, z: f64, from: f64, open: bool) -> Result<(), GenError> {
     let p3 = |q: Point2, zz: f64| Point3::new(lattice(q.x), lattice(q.y), lattice(zz));
     let ccw = lay.ccw;
     let h = helix_radius(lay, p, open);
@@ -91,10 +81,7 @@ pub(super) fn bore(
         let (what, fix) = if narrowed {
             ("half the tool radius", "use a smaller stepdown")
         } else {
-            (
-                "half the loop band",
-                "use a smaller stepdown or a wider loop band",
-            )
+            ("half the loop band", "use a smaller stepdown or a wider loop band")
         };
         return Err(GenError::Invalid(format!(
             "trochoidal slot: the bore helix would need more than {} turns to descend {:.3} mm on a {:.3} mm helix radius ({what}) - {fix}",
@@ -103,11 +90,7 @@ pub(super) fn bore(
             h
         )));
     };
-    let (near, far) = if narrowed {
-        (axis(lay, -h), axis(lay, h))
-    } else {
-        (lay.entry, lay.opposite)
-    };
+    let (near, far) = if narrowed { (axis(lay, -h), axis(lay, h)) } else { (lay.entry, lay.opposite) };
     let turns = turns.ceil().max(1.0);
     let halves = (2.0 * turns) as usize;
     for k in 1..=halves {
@@ -137,18 +120,8 @@ pub(super) fn bore(
     let mut v = -(h + d);
     b.push(MoveKind::Feed, p3(axis(lay, v), z), Some(p.feed));
     for k in 1..n {
-        let next = if k + 1 == n {
-            lay.b
-        } else {
-            h + (k + 1) as f64 * d
-        } * -v.signum();
-        b.push_arc(
-            MoveKind::Feed,
-            p3(axis(lay, next), z),
-            Some(p.feed),
-            axis(lay, 0.5 * (v + next)),
-            ccw,
-        );
+        let next = if k + 1 == n { lay.b } else { h + (k + 1) as f64 * d } * -v.signum();
+        b.push_arc(MoveKind::Feed, p3(axis(lay, next), z), Some(p.feed), axis(lay, 0.5 * (v + next)), ccw);
         v = next;
     }
     b.push_arc(MoveKind::Feed, p3(lay.entry, z), Some(p.feed), lay.c0, ccw);

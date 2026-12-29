@@ -20,7 +20,7 @@ use camcraft_app::commands::{
     AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
     SetStock,
 };
-use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle};
+use camcraft_app::geometry::{Mesh, Point3, Triangle, IDENTITY_Q};
 use camcraft_app::machine::{self, AxisLimits, Coolant, LiveToolCodes, Machine};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::{Location, PostRef};
@@ -46,26 +46,11 @@ fn mill_turn(axis: [f64; 3], travel: Option<(f64, f64)>) -> Machine {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         spindle_max: Some(15000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         axes: vec![
-            AxisLimits {
-                name: "X".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Y".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Z".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
+            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
             AxisLimits {
                 name: "C".into(),
                 rotary: true,
@@ -148,40 +133,19 @@ fn world_doc(machine: Machine) -> (World, History) {
     h.execute(&w, AddTool::new(&w, "BN-0600", tool).expect("tool"));
     let stock = SetStock::new(
         &w,
-        StockShape::Cylinder {
-            diameter: 12.4,
-            height: 32.0,
-        },
-        Location {
-            pos: Point3::new(0.0, 0.0, -16.0),
-            rot: IDENTITY_Q,
-        },
+        StockShape::Cylinder { diameter: 12.4, height: 32.0 },
+        Location { pos: Point3::new(0.0, 0.0, -16.0), rot: IDENTITY_Q },
     );
     h.execute(&w, stock.expect("stock"));
     h.execute(&w, ImportModel::from_mesh("bar", Mesh::from_facets(bar())));
+    h.execute(&w, LoadMachine::new(&w, "millturn.mch".into(), Some(machine)).expect("machine"));
+    h.execute(&w, SelectPost::new(&w, PostRef::Named("Fanuc Lathe".into())).expect("post"));
     h.execute(
         &w,
-        LoadMachine::new(&w, "millturn.mch".into(), Some(machine)).expect("machine"),
+        CreateOperation::new(&w, "CWrap", "BN-0600", SrcRef::Entity("bar".into()), contour_params())
+            .expect("create op"),
     );
-    h.execute(
-        &w,
-        SelectPost::new(&w, PostRef::Named("Fanuc Lathe".into())).expect("post"),
-    );
-    h.execute(
-        &w,
-        CreateOperation::new(
-            &w,
-            "CWrap",
-            "BN-0600",
-            SrcRef::Entity("bar".into()),
-            contour_params(),
-        )
-        .expect("create op"),
-    );
-    h.execute(
-        &w,
-        GenerateOperation::new(&w, "CWrap").expect("generate op"),
-    );
+    h.execute(&w, GenerateOperation::new(&w, "CWrap").expect("generate op"));
     (w, h)
 }
 
@@ -201,41 +165,24 @@ fn a_minus_z_c_axis_flips_travel_gate_post_and_setup_sheet() {
     let op = camcraft_app::model::find_by_name(&w, "CWrap").expect("op");
     let cached = camcraft_app::model::toolpath_of(&w, &op).expect("toolpath");
     assert!(
-        cached
-            .path
-            .moves
-            .iter()
-            .filter_map(|m| m.rotary)
-            .all(|c| (-720.0 - 1e-9..=1e-9).contains(&c)),
+        cached.path.moves.iter().filter_map(|m| m.rotary).all(|c| (-720.0 - 1e-9..=1e-9).contains(&c)),
         "flipped program travel keeps canonical C in -720..0"
     );
     let check = machine::check_document(&w, &machine::of(&w).1.expect("machine")).expect("check");
-    assert!(
-        check.is_ok(),
-        "machine check problems: {:?}",
-        check.problems
-    );
+    assert!(check.is_ok(), "machine check problems: {:?}", check.problems);
     let gate = posting::verification_gate(&w);
     assert!(gate.is_empty(), "verification gate problems: {gate:?}");
 
     let dir = scratch("minus-z");
     let out = dir.join("prog.nc");
     let posted = posting::post_setup(&w, &out).expect("in-app post_setup passes");
-    assert!(
-        posted.program.contains("G98") && posted.program.contains("M1001"),
-        "{}",
-        posted.program
-    );
+    assert!(posted.program.contains("G98") && posted.program.contains("M1001"), "{}", posted.program);
     let has_c = posted.program.lines().any(|l| {
         l.split(' ')
             .find_map(|tok| tok.strip_prefix('C').and_then(|v| v.parse::<f64>().ok()))
             .is_some_and(|c| c > 0.0)
     });
-    assert!(
-        has_c,
-        "clock-wise -Z C writes positive controller C angles:\n{}",
-        posted.program
-    );
+    assert!(has_c, "clock-wise -Z C writes positive controller C angles:\n{}", posted.program);
     assert!(
         !posted.program.lines().any(|l| l.contains(" C-")),
         "travel 0..720 never posts negative C:\n{}",
@@ -243,14 +190,8 @@ fn a_minus_z_c_axis_flips_travel_gate_post_and_setup_sheet() {
     );
 
     let sheet = setup_sheet::render(&w, None).expect("setup sheet");
-    assert!(
-        sheet.contains("MACHINE AXES"),
-        "reversed C appears under MACHINE AXES:\n{sheet}"
-    );
-    assert!(
-        sheet.contains("C rotary") && sheet.contains("-Z"),
-        "names C sense:\n{sheet}"
-    );
+    assert!(sheet.contains("MACHINE AXES"), "reversed C appears under MACHINE AXES:\n{sheet}");
+    assert!(sheet.contains("C rotary") && sheet.contains("-Z"), "names C sense:\n{sheet}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -258,26 +199,14 @@ fn a_minus_z_c_axis_flips_travel_gate_post_and_setup_sheet() {
 fn an_in_app_world_c_axis_program_passes_gate_posts_and_renders_setup_sheet() {
     let (w, _h) = world_doc(mill_turn([0.0, 0.0, 1.0], Some((-360.0, 360.0))));
     let report = posting::verification_report(&w);
-    assert!(
-        report.problems.is_empty(),
-        "gate problems: {:?}",
-        report.problems
-    );
+    assert!(report.problems.is_empty(), "gate problems: {:?}", report.problems);
     let dir = scratch("world-gate");
     let out = dir.join("world.nc");
     let posted = posting::post_setup(&w, &out).expect("post_setup");
-    assert!(
-        posted
-            .program
-            .lines()
-            .any(|l| l.starts_with("G01 X") && l.contains(" C"))
-    );
+    assert!(posted.program.lines().any(|l| l.starts_with("G01 X") && l.contains(" C")));
     let sheet = setup_sheet::render(&w, None).expect("setup sheet");
     assert!(sheet.contains("CWrap"), "{sheet}");
-    assert!(
-        !sheet.contains("MACHINE AXES"),
-        "standard +Z C stays silent:\n{sheet}"
-    );
+    assert!(!sheet.contains("MACHINE AXES"), "standard +Z C stays silent:\n{sheet}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -294,10 +223,7 @@ fn a_tilted_c_axis_is_refused_by_name_in_machine_check() {
     let check = machine::check_document(&w, &bad).expect("check");
     assert!(!check.is_ok(), "tilted C rotary must fail machine check");
     assert!(
-        check
-            .problems
-            .iter()
-            .any(|p| p.contains("C rotary") && p.contains("Z")),
+        check.problems.iter().any(|p| p.contains("C rotary") && p.contains("Z")),
         "named refusal expected: {:?}",
         check.problems
     );

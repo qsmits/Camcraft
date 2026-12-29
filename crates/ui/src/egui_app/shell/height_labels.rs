@@ -24,8 +24,8 @@ pub(super) fn paint_height_labels(
         .fold(0.0, f32::max);
     let row_step = line_height + GAP;
     let mut first_y = pane.top() + MARGIN;
-    let last_start =
-        pane.bottom() - MARGIN - line_height - row_step * labels.len().saturating_sub(1) as f32;
+    let last_start = pane.bottom() - MARGIN - line_height
+        - row_step * labels.len().saturating_sub(1) as f32;
     if first_y > last_start {
         return;
     }
@@ -40,15 +40,11 @@ pub(super) fn paint_height_labels(
         let clear = |x| {
             let bounds = egui::Rect::from_min_size(egui::pos2(x, y), size);
             (pane.left()..=right).contains(&x)
-                && furniture
-                    .iter()
-                    .flatten()
-                    .all(|rect| !rect.intersects(bounds))
+                && furniture.iter().flatten().all(|rect| !rect.intersects(bounds))
         };
-        let beside_furniture = furniture
-            .iter()
-            .flatten()
-            .flat_map(|rect| [rect.left() - MARGIN - size.x, rect.right() + MARGIN]);
+        let beside_furniture = furniture.iter().flatten().flat_map(|rect| {
+            [rect.left() - MARGIN - size.x, rect.right() + MARGIN]
+        });
         let Some(x) = std::iter::once(x)
             .chain(beside_furniture)
             .filter(|x| clear(*x))
@@ -69,43 +65,24 @@ fn height_labels_fit_near_the_bottom_at_fractional_scale() {
     let pane = Rect::from_min_max(pos2(0.0, 0.0), pos2(500.0, 500.0));
     let blocker = Rect::from_min_max(pos2(10.0, 400.0), pos2(150.0, 500.0));
     let names = ["Clearance", "Retract", "Top", "Bottom"];
-    let input = egui::RawInput {
-        screen_rect: Some(pane),
-        ..Default::default()
-    };
+    let input = egui::RawInput { screen_rect: Some(pane), ..Default::default() };
     let mut output = ctx.run_ui(input, |ui| {
         let text_color = ui.visuals().text_color();
-        let labels = names
-            .into_iter()
-            .map(|name| (pos2(25.0, 500.0), text_color, name));
+        let labels = names.into_iter().map(|name| (pos2(25.0, 500.0), text_color, name));
         let painter = ui.ctx().layer_painter(egui::LayerId::background());
-        paint_height_labels(
-            &painter,
-            pane,
-            &FontId::proportional(11.25),
-            [Some(blocker), None],
-            labels,
-        );
+        paint_height_labels(&painter, pane, &FontId::proportional(11.25), [Some(blocker), None], labels);
     });
     output.textures_delta.clear();
-    let bounds: Vec<_> = output
-        .shapes
-        .iter()
-        .filter_map(|shape| match &shape.shape {
-            Shape::Text(text) if names.contains(&text.galley.text()) => {
-                Some(Rect::from_min_size(text.pos, text.galley.size()))
-            }
-            _ => None,
-        })
-        .collect();
+    let bounds: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
+        Shape::Text(text) if names.contains(&text.galley.text()) => {
+            Some(Rect::from_min_size(text.pos, text.galley.size()))
+        }
+        _ => None,
+    }).collect();
     assert_eq!(bounds.len(), names.len());
     for bounds in &bounds {
         assert!(pane.contains_rect(*bounds));
         assert!(!blocker.intersects(*bounds));
     }
-    assert!(
-        bounds
-            .windows(2)
-            .all(|pair| pair[0].bottom() < pair[1].top())
-    );
+    assert!(bounds.windows(2).all(|pair| pair[0].bottom() < pair[1].top()));
 }

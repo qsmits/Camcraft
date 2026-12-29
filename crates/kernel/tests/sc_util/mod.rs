@@ -263,10 +263,7 @@ pub fn assert_damaged_outcomes(
                 "{label}: caught panics or failures: {panic_cases:?}"
             );
             assert_eq!(accepted, want_accepted, "{label}: accepted count mismatch");
-            assert_eq!(
-                refused_count, want_refused,
-                "{label}: refused count mismatch"
-            );
+            assert_eq!(refused_count, want_refused, "{label}: refused count mismatch");
             assert_eq!(
                 accepted + refused_count,
                 total,

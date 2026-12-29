@@ -10,12 +10,7 @@ use crate::thread_scan::FoundThread;
 /// Build the plug thread `id` of `f` with the bore radius `bore_radius`. The
 /// facet indices are those of the record, moved down by `start` (the first
 /// facet of the solid that holds the thread).
-pub fn from_found(
-    id: u32,
-    f: &FoundThread,
-    bore_radius: f64,
-    start: usize,
-) -> Result<PlugThread, PlugError> {
+pub fn from_found(id: u32, f: &FoundThread, bore_radius: f64, start: usize) -> Result<PlugThread, PlugError> {
     let refuse = |cause| Err(PlugError::of(id, cause));
     if f.not_replaceable.is_some() || f.ends.iter().any(|e| e != "open") {
         return refuse(PlugCause::EndNotBuildable);
@@ -26,21 +21,11 @@ pub fn from_found(
     if !f.unverified.is_empty() || !f.causes.is_empty() || f.starts != 1 {
         return refuse(PlugCause::NotVerified("the scan named a cause"));
     }
-    let (Some(pitch), Some(root_width), Some(crest_width)) =
-        (f.pitch_mm, f.root_width_mm, f.crest_width_mm)
-    else {
+    let (Some(pitch), Some(root_width), Some(crest_width)) = (f.pitch_mm, f.root_width_mm, f.crest_width_mm) else {
         return refuse(PlugCause::ProfileUnread);
     };
     let facets = |ranges: &[std::ops::Range<usize>]| -> Result<Vec<usize>, PlugError> {
-        ranges
-            .iter()
-            .cloned()
-            .flatten()
-            .map(|i| {
-                i.checked_sub(start)
-                    .ok_or(PlugError::of(id, PlugCause::FacetOutOfRange))
-            })
-            .collect()
+        ranges.iter().cloned().flatten().map(|i| i.checked_sub(start).ok_or(PlugError::of(id, PlugCause::FacetOutOfRange))).collect()
     };
     let p = |v: [f64; 3]| Point3::new(v[0], v[1], v[2]);
     Ok(PlugThread {

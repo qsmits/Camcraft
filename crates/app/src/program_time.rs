@@ -22,7 +22,7 @@
 //! - **Reader only.** Nothing here writes the world.
 
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::op_time::{self, OpTime};
 use crate::tool_list::{RAPID_MM_S, TOOL_CHANGE_S};
@@ -70,13 +70,7 @@ pub const NOT_COUNTED: &str = "Not counted: acceleration and deceleration, spind
 impl ProgramTime {
     fn sum(&self, f: impl Fn(&OpTime) -> f64) -> f64 {
         // A fold from +0.0: an empty f64 `sum` is -0.0.
-        finite(
-            self.ops
-                .iter()
-                .filter_map(|o| o.time.as_ref())
-                .map(f)
-                .fold(0.0, |a, v| a + v),
-        )
+        finite(self.ops.iter().filter_map(|o| o.time.as_ref()).map(f).fold(0.0, |a, v| a + v))
     }
 
     /// Cutting time (feed and plunge moves, drill-cycle dwells), s.
@@ -128,30 +122,20 @@ impl ProgramTime {
     pub fn share(&self, op: &OpCut) -> Option<f64> {
         let t = op.time.as_ref()?;
         let all = self.cut_s() + self.rapid_s();
-        Some(if all > 0.0 && all.is_finite() {
-            (t.secs() / all).clamp(0.0, 1.0)
-        } else {
-            0.0
-        })
+        Some(if all > 0.0 && all.is_finite() { (t.secs() / all).clamp(0.0, 1.0) } else { 0.0 })
     }
 
     /// The keys of the operations that have no time.
     #[must_use]
     pub fn not_current(&self) -> Vec<&str> {
-        self.ops
-            .iter()
-            .filter(|o| o.time.is_none())
-            .map(|o| o.key.as_str())
-            .collect()
+        self.ops.iter().filter(|o| o.time.is_none()).map(|o| o.key.as_str()).collect()
     }
 
     /// True when at least one current operation turns a rotary axis whose
     /// rate is not stated in the machine file (#9099).
     #[must_use]
     pub fn rotary_rate_missing(&self) -> bool {
-        self.ops
-            .iter()
-            .any(|o| o.time.is_some_and(|t| t.rotary_rate_missing))
+        self.ops.iter().any(|o| o.time.is_some_and(|t| t.rotary_rate_missing))
     }
 
     /// What the estimate does not count for this program: [`NOT_COUNTED`],
@@ -244,11 +228,7 @@ fn walk(world: &World, keep: impl Fn(Option<&str>) -> bool) -> ProgramTime {
         }
         out.ops.push(OpCut {
             name: model::operation_label(world, &key, &e),
-            tool: if mounts {
-                op.tool.clone()
-            } else {
-                String::new()
-            },
+            tool: if mounts { op.tool.clone() } else { String::new() },
             time: op_time::estimate(world, &e),
             key,
         });

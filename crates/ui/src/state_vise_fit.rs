@@ -24,25 +24,13 @@ pub enum HoldRead {
 impl State {
     /// Refresh the vise dialog's `fit` when the document or its draft changed.
     pub(crate) fn read_vise_fit(&mut self) {
-        let Some(FixtureLibDialog::Vise(d)) = self.fixture_lib.as_mut() else {
-            return;
-        };
-        let of = (
-            self.history.identity(),
-            self.doc_version,
-            d.setup.clone(),
-            d.params.clone(),
-            d.yaw_deg,
-        );
+        let Some(FixtureLibDialog::Vise(d)) = self.fixture_lib.as_mut() else { return };
+        let of = (self.history.identity(), self.doc_version, d.setup.clone(), d.params.clone(), d.yaw_deg);
         if d.fit.is_none() || d.fit_of.as_deref() != Some(&of) {
             let setup = (!d.setup.is_empty()).then_some(d.setup.as_str());
             d.fit = Some(vise_fit::preview(&self.world, &d.params, setup, d.yaw_deg));
             (d.advice, d.holds, d.no_word) = (None, false, None);
-            d.hold = if slow_to_judge(&self.world, setup) {
-                HoldRead::Waits
-            } else {
-                HoldRead::Asked
-            };
+            d.hold = if slow_to_judge(&self.world, setup) { HoldRead::Waits } else { HoldRead::Asked };
             d.fit_of = Some(Box::new(of));
         }
         if d.hold == HoldRead::Asked {
@@ -52,10 +40,7 @@ impl State {
                 (d.holds, d.no_word) = match tried(&self.world, &d.params, setup, d.yaw_deg) {
                     Ok(Some(_)) => (true, None),
                     Ok(None) => (false, Some(NOT_A_BOX.to_owned())),
-                    Err(why) => (
-                        false,
-                        Some(format!("It would not stand right there: {why}")),
-                    ),
+                    Err(why) => (false, Some(format!("It would not stand right there: {why}"))),
                 };
             }
             d.hold = HoldRead::Done;

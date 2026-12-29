@@ -14,8 +14,7 @@ use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::verify::{
-    ChainLink, RotaryAxis, ToolGeom, TurningChain, Workholding, bands_vs_workholding,
-    rapids_vs_workholding,
+    bands_vs_workholding, rapids_vs_workholding, ChainLink, RotaryAxis, ToolGeom, TurningChain, Workholding,
 };
 
 fn tool() -> ToolGeom {
@@ -55,10 +54,7 @@ fn link_under_the_bar() -> Toolpath {
 }
 
 fn bar_axis() -> RotaryAxis {
-    RotaryAxis {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        dir: [1.0, 0.0, 0.0],
-    }
+    RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] }
 }
 
 const SPINDLE: Option<(f64, f64)> = Some((40.0, 50.0));
@@ -68,52 +64,22 @@ fn a_one_link_chain_judges_exactly_as_the_one_rotary_line() {
     let path = link_under_the_bar();
     let one = TurningChain::one("A", bar_axis());
     assert_eq!(one.links.len(), 1);
-    assert_eq!(
-        one.single(),
-        Some(bar_axis()),
-        "one link and no track is the one-rotary line"
-    );
+    assert_eq!(one.single(), Some(bar_axis()), "one link and no track is the one-rotary line");
     // A fixed table under the bar (clear in the machine frame, struck in
     // the path frame) and a fixed box above it (struck on the machine).
-    let table = [FixtureBox {
-        min: Point3::new(-50.0, -100.0, -200.0),
-        max: Point3::new(50.0, 100.0, -40.0),
-    }];
-    let above = [FixtureBox {
-        min: Point3::new(-5.0, -8.0, 70.0),
-        max: Point3::new(5.0, 8.0, 80.0),
-    }];
+    let table = [FixtureBox { min: Point3::new(-50.0, -100.0, -200.0), max: Point3::new(50.0, 100.0, -40.0) }];
+    let above = [FixtureBox { min: Point3::new(-5.0, -8.0, 70.0), max: Point3::new(5.0, 8.0, 80.0) }];
     let mut struck = 0;
     for fixed in [&table[..], &above[..]] {
         for turning in [&[][..], &above[..]] {
-            let line = Workholding {
-                a_turn_short: false,
-                turning,
-                fixed,
-                axis: Some(bar_axis()),
-                chain: None,
-            };
-            let chain = Workholding {
-                a_turn_short: false,
-                turning,
-                fixed,
-                axis: None,
-                chain: Some(&one),
-            };
+            let line = Workholding { a_turn_short: false, turning, fixed, axis: Some(bar_axis()), chain: None };
+            let chain = Workholding { a_turn_short: false, turning, fixed, axis: None, chain: Some(&one) };
             assert_eq!(line.rotary(), chain.rotary());
             for spindle in [None, SPINDLE] {
                 let r = rapids_vs_workholding(&path, &tool(), &line, spindle);
-                assert_eq!(
-                    r,
-                    rapids_vs_workholding(&path, &tool(), &chain, spindle),
-                    "rapids {spindle:?}"
-                );
+                assert_eq!(r, rapids_vs_workholding(&path, &tool(), &chain, spindle), "rapids {spindle:?}");
                 let b = bands_vs_workholding(&path, &tool(), &line, spindle, 0.01);
-                assert_eq!(
-                    b,
-                    bands_vs_workholding(&path, &tool(), &chain, spindle, 0.01),
-                    "bands {spindle:?}"
-                );
+                assert_eq!(b, bands_vs_workholding(&path, &tool(), &chain, spindle, 0.01), "bands {spindle:?}");
                 struck += r.len() + b.len();
             }
         }
@@ -127,20 +93,8 @@ fn a_one_link_chain_judges_exactly_as_the_one_rotary_line() {
 fn ac() -> TurningChain {
     TurningChain {
         links: vec![
-            ChainLink {
-                name: "A".into(),
-                line: RotaryAxis {
-                    origin: Point3::new(0.0, 0.0, 40.0),
-                    dir: [1.0, 0.0, 0.0],
-                },
-            },
-            ChainLink {
-                name: "C".into(),
-                line: RotaryAxis {
-                    origin: Point3::new(0.0, 0.0, 0.0),
-                    dir: [0.0, 0.0, 1.0],
-                },
-            },
+            ChainLink { name: "A".into(), line: RotaryAxis { origin: Point3::new(0.0, 0.0, 40.0), dir: [1.0, 0.0, 0.0] } },
+            ChainLink { name: "C".into(), line: RotaryAxis { origin: Point3::new(0.0, 0.0, 0.0), dir: [0.0, 0.0, 1.0] } },
         ],
         track: Vec::new(),
     }
@@ -156,29 +110,14 @@ fn the_chain_turns_a_point_about_the_child_line_first_then_the_parent() {
     let q = std::f64::consts::FRAC_PI_2;
     assert!(c.single().is_none(), "two links are no one-rotary line");
     // Home: nothing moves.
-    assert!(near(
-        c.place(&[0.0, 0.0], Point3::new(10.0, 0.0, 0.0)),
-        Point3::new(10.0, 0.0, 0.0)
-    ));
+    assert!(near(c.place(&[0.0, 0.0], Point3::new(10.0, 0.0, 0.0)), Point3::new(10.0, 0.0, 0.0)));
     // C alone: a quarter turn about the platter's centre line.
-    assert!(near(
-        c.place(&[0.0, q], Point3::new(10.0, 0.0, 0.0)),
-        Point3::new(0.0, 10.0, 0.0)
-    ));
+    assert!(near(c.place(&[0.0, q], Point3::new(10.0, 0.0, 0.0)), Point3::new(0.0, 10.0, 0.0)));
     // A alone: the platter centre swings about the line 40 mm above it.
-    assert!(near(
-        c.place(&[q, 0.0], Point3::new(0.0, 0.0, 0.0)),
-        Point3::new(0.0, 40.0, 40.0)
-    ));
+    assert!(near(c.place(&[q, 0.0], Point3::new(0.0, 0.0, 0.0)), Point3::new(0.0, 40.0, 40.0)));
     // Both: C carries (10,0,0) to (0,10,0), then A swings it about its line.
-    assert!(near(
-        c.place(&[q, q], Point3::new(10.0, 0.0, 0.0)),
-        Point3::new(0.0, 40.0, 50.0)
-    ));
+    assert!(near(c.place(&[q, q], Point3::new(10.0, 0.0, 0.0)), Point3::new(0.0, 40.0, 50.0)));
     // A joint list that does not match the links places nothing.
     assert!(c.place(&[q], Point3::new(0.0, 0.0, 0.0)).is_none());
-    assert!(
-        c.place(&[f64::NAN, 0.0], Point3::new(0.0, 0.0, 0.0))
-            .is_none()
-    );
+    assert!(c.place(&[f64::NAN, 0.0], Point3::new(0.0, 0.0, 0.0)).is_none());
 }

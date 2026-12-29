@@ -66,66 +66,27 @@ struct Turn {
 /// What turns the work on `m`: the rotary the swing clauses judge, or one
 /// that does not state what it turns, read as a table.
 fn turn_of(m: &machine::Machine) -> Option<Turn> {
-    let open = m
-        .axes
-        .iter()
-        .find(|a| a.rotary && a.turns_part.is_none() && rotary_line(a) != RotaryLine::Vertical);
+    let open = m.axes.iter().find(|a| a.rotary && a.turns_part.is_none() && rotary_line(a) != RotaryLine::Vertical);
     let Some(open) = open else {
-        let Verdict::Judged {
-            letter,
-            line,
-            stacked,
-            ..
-        } = verdict(m)?
-        else {
-            return None;
-        };
-        return Some(Turn {
-            letter,
-            line: Some(line),
-            stacked,
-            unstated: false,
-        });
+        let Verdict::Judged { letter, line, stacked, .. } = verdict(m)? else { return None };
+        return Some(Turn { letter, line: Some(line), stacked, unstated: false });
     };
     let mut table = m.clone();
     for a in table.axes.iter_mut().filter(|a| a.rotary) {
         a.turns_part = a.turns_part.or(Some(true));
     }
     Some(match verdict(&table) {
-        Some(Verdict::Judged {
-            letter,
-            line,
-            stacked,
-            ..
-        }) => Turn {
-            letter,
-            line: Some(line),
-            stacked,
-            unstated: true,
-        },
+        Some(Verdict::Judged { letter, line, stacked, .. }) => Turn { letter, line: Some(line), stacked, unstated: true },
         // A chain, or a line that cannot be read: each direction counts.
-        _ => Turn {
-            letter: open.name.clone(),
-            line: None,
-            stacked: true,
-            unstated: true,
-        },
+        _ => Turn { letter: open.name.clone(), line: None, stacked: true, unstated: true },
     })
 }
 
 /// How far the figure `v` puts the origin from `line` (a unit vector), or
 /// from the pivot point when more than one rotary turns the work.
 fn distance(v: [f64; 3], line: [f64; 3], stacked: bool) -> f64 {
-    let along = if stacked {
-        0.0
-    } else {
-        v[0] * line[0] + v[1] * line[1] + v[2] * line[2]
-    };
-    let across = [
-        v[0] - along * line[0],
-        v[1] - along * line[1],
-        v[2] - along * line[2],
-    ];
+    let along = if stacked { 0.0 } else { v[0] * line[0] + v[1] * line[1] + v[2] * line[2] };
+    let across = [v[0] - along * line[0], v[1] - along * line[1], v[2] - along * line[2]];
     across[0].hypot(across[1]).hypot(across[2])
 }
 
@@ -138,60 +99,27 @@ pub(super) fn problems(world: &World, tip_control: &dyn Fn(Option<&str>) -> bool
     };
     let mut out = Vec::new();
     for (name, e) in ops {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
+        let Some(op) = model::operation_of(world, &e) else { continue };
         let declared = op.setup.as_deref();
-        let Some(v) = stated(world, declared) else {
-            continue;
-        };
-        let Some(m) = machine::of_setup(world, declared).1 else {
-            continue;
-        };
-        let Some(Turn {
-            letter,
-            line,
-            stacked,
-            unstated,
-        }) = turn_of(&m)
-        else {
-            continue;
-        };
+        let Some(v) = stated(world, declared) else { continue };
+        let Some(m) = machine::of_setup(world, declared).1 else { continue };
+        let Some(Turn { letter, line, stacked, unstated }) = turn_of(&m) else { continue };
         let off = distance(v, line.unwrap_or_default(), stacked);
         if off <= ON_LINE_MM {
             continue;
         }
-        let Some(cache) = model::toolpath_of(world, &e) else {
-            continue;
-        };
-        if !cache
-            .path
-            .moves
-            .iter()
-            .any(|mv| mv.axis.is_some_and(|a| !crate::cl::is_vertical(&a)))
-        {
+        let Some(cache) = model::toolpath_of(world, &e) else { continue };
+        if !cache.path.moves.iter().any(|mv| mv.axis.is_some_and(|a| !crate::cl::is_vertical(&a))) {
             continue;
         }
         if has_rtcp(&m) && tip_control(declared) {
             continue;
         }
-        let who = setup::effective(world, declared).map_or_else(
-            || "the document's setup".to_owned(),
-            |n| format!("setup {n}"),
-        );
-        let from = if stacked {
-            "the rotary pivot".to_owned()
-        } else {
-            format!("the {letter} centerline")
-        };
-        let tilt = line.map_or_else(String::new, |l| {
-            format!(" to {letter}{:.3}", index_angle(&cache.path, l))
-        });
+        let who = setup::effective(world, declared).map_or_else(|| "the document's setup".to_owned(), |n| format!("setup {n}"));
+        let from = if stacked { "the rotary pivot".to_owned() } else { format!("the {letter} centerline") };
+        let tilt = line.map_or_else(String::new, |l| format!(" to {letter}{:.3}", index_angle(&cache.path, l)));
         let reload = if unstated {
-            format!(
-                ". {} does not state what {letter} turns (saved by an older version): load the machine again",
-                m.model
-            )
+            format!(". {} does not state what {letter} turns (saved by an older version): load the machine again", m.model)
         } else {
             String::new()
         };
@@ -215,40 +143,22 @@ mod tests {
     use crate::machine::AxisLimits;
 
     fn rotary(name: &str, axis: [f64; 3], turns_part: Option<bool>) -> AxisLimits {
-        AxisLimits {
-            name: name.into(),
-            rotary: true,
-            axis: Some(axis),
-            turns_part,
-            ..Default::default()
-        }
+        AxisLimits { name: name.into(), rotary: true, axis: Some(axis), turns_part, ..Default::default() }
     }
 
     #[test]
     fn a_rotary_that_does_not_state_what_it_turns_counts_as_a_table() {
-        let turn = |axes: Vec<AxisLimits>| {
-            turn_of(&machine::Machine {
-                axes,
-                ..Default::default()
-            })
-        };
+        let turn = |axes: Vec<AxisLimits>| turn_of(&machine::Machine { axes, ..Default::default() });
         let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
         for (stated, unstated) in [(Some(true), false), (None, true)] {
             let t = turn(vec![rotary("A", x, stated)]).expect("a table");
-            assert_eq!(
-                (t.letter.as_str(), t.line, t.stacked, t.unstated),
-                ("A", Some(x), false, unstated)
-            );
+            assert_eq!((t.letter.as_str(), t.line, t.stacked, t.unstated), ("A", Some(x), false, unstated));
         }
         // A head stays a head, and a level platter moves no height.
         assert!(turn(vec![rotary("B", y, Some(false))]).is_none());
         assert!(turn(vec![rotary("C", z, None)]).is_none());
         // Two level lines, or a leaning one: the distance from the point.
-        assert!(
-            turn(vec![rotary("A", x, None), rotary("B", y, Some(true))])
-                .expect("both")
-                .stacked
-        );
+        assert!(turn(vec![rotary("A", x, None), rotary("B", y, Some(true))]).expect("both").stacked);
         let leaning = turn(vec![rotary("A", [1.0, 0.0, 1.0], None)]).expect("read the strict way");
         assert!(leaning.stacked && leaning.unstated && leaning.line.is_none());
     }
@@ -264,9 +174,6 @@ mod tests {
         // A line that is not along an axis of the document.
         let s = std::f64::consts::FRAC_1_SQRT_2;
         assert!(distance([7.0, 7.0, 0.0], [s, s, 0.0], false) < 1e-12);
-        assert!(
-            (distance([7.0, -7.0, 0.0], [s, s, 0.0], false) - 7.0 * std::f64::consts::SQRT_2).abs()
-                < 1e-12
-        );
+        assert!((distance([7.0, -7.0, 0.0], [s, s, 0.0], false) - 7.0 * std::f64::consts::SQRT_2).abs() < 1e-12);
     }
 }

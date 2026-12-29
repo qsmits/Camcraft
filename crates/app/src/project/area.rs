@@ -121,12 +121,8 @@ pub(super) fn geo_sel_dto(g: &GeoSel) -> GeoSelDto {
             FeatureSel::Chain(id) => FeatureSelDto::Chain { id: *id },
             FeatureSel::Patch(id) => FeatureSelDto::Patch { id: *id },
             FeatureSel::Vertex(id) => FeatureSelDto::Vertex { id: *id },
-            FeatureSel::SketchChain(id) => FeatureSelDto::SketchChain {
-                id: ChainIdDto(*id),
-            },
-            FeatureSel::SketchLayer(layer) => FeatureSelDto::SketchLayer {
-                layer: layer.clone(),
-            },
+            FeatureSel::SketchChain(id) => FeatureSelDto::SketchChain { id: ChainIdDto(*id) },
+            FeatureSel::SketchLayer(layer) => FeatureSelDto::SketchLayer { layer: layer.clone() },
         },
     }
 }

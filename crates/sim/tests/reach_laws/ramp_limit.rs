@@ -19,15 +19,10 @@ use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::stock_sim::{Columns, Dexel};
-use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_ramp_by_prior, verify};
+use camcraft_sim::verify::{acquit_ramp_by_prior, Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn sq(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let l = Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ]);
+    let l = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]);
     match l.and_then(|l| Region::new(vec![l])) {
         Ok(r) => r,
         Err(e) => panic!("square: {e:?}"),
@@ -40,11 +35,7 @@ pub(super) fn mv(kind: MoveKind, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move
         kind,
         from: Point3::new(a.0, a.1, a.2),
         to: Point3::new(b.0, b.1, b.2),
-        feed: if kind == MoveKind::Rapid {
-            None
-        } else {
-            Some(80.0)
-        },
+        feed: if kind == MoveKind::Rapid { None } else { Some(80.0) },
         arc: None,
         axis: None,
     }
@@ -71,14 +62,7 @@ pub(super) fn block() -> Region {
 /// `moves` by `tool` in `mode` over `stock` (top Z 0) in a 100 mm
 /// square region, the tool stating `limit`; then, given the stock the
 /// operations ahead left, the program ahead's acquittal.
-pub(super) fn judge_on(
-    moves: Vec<Move>,
-    tool: &ToolGeom,
-    stock: &Region,
-    mode: Mode,
-    limit: Option<f64>,
-    prior: Option<&Dexel>,
-) -> Vec<Warning> {
+pub(super) fn judge_on(moves: Vec<Move>, tool: &ToolGeom, stock: &Region, mode: Mode, limit: Option<f64>, prior: Option<&Dexel>) -> Vec<Warning> {
     let region = sq(-50.0, -50.0, 50.0, 50.0);
     let cx = VerifyContext {
         region: &region,
@@ -92,10 +76,7 @@ pub(super) fn judge_on(
         max_ramp_deg: limit,
         ..Default::default()
     };
-    let path = Toolpath {
-        moves,
-        ..Toolpath::default()
-    };
+    let path = Toolpath { moves, ..Toolpath::default() };
     let mut w = verify(&path, &cx);
     if let Some(d) = prior {
         acquit_ramp_by_prior(&path, &cx, &Columns::of_grid(d), &mut w);
@@ -112,12 +93,7 @@ pub(super) fn judge(moves: Vec<Move>, limit: Option<f64>) -> Vec<Warning> {
 pub(super) fn ramps(w: &[Warning]) -> Vec<(usize, f64, f64, f64)> {
     w.iter()
         .filter_map(|w| match *w {
-            Warning::RampTooSteep {
-                at,
-                deg,
-                limit_deg,
-                mm,
-            } => Some((at, deg, limit_deg, mm)),
+            Warning::RampTooSteep { at, deg, limit_deg, mm } => Some((at, deg, limit_deg, mm)),
             _ => None,
         })
         .collect()
@@ -148,24 +124,12 @@ fn a_ramp_steeper_than_the_tool_limit_into_stock_is_named() {
     assert_eq!(r.len(), 1, "{w:?}");
     let (at, deg, limit, mm) = r[0];
     assert_eq!((at, limit, mm), (0, 5.0, 5.0), "{w:?}");
-    assert!(
-        (deg - 5.0_f64.atan2(20.0).to_degrees()).abs() < 1e-9,
-        "{deg}"
-    );
+    assert!((deg - 5.0_f64.atan2(20.0).to_degrees()).abs() < 1e-9, "{deg}");
     assert_eq!(w.len(), 1, "the law speaks alone here: {w:?}");
-    assert!(
-        !w[0].blocks_post(),
-        "advisory: the risk is the tool, the post is not held"
-    );
+    assert!(!w[0].blocks_post(), "advisory: the risk is the tool, the post is not held");
     let text = w[0].to_string();
-    assert!(
-        text.contains("goes down at 14.0 deg into stock, 5.000 mm under the cutter's flat"),
-        "{text}"
-    );
-    assert!(
-        text.contains("steeper than the tool's maximum ramp angle (5.0 deg)"),
-        "{text}"
-    );
+    assert!(text.contains("goes down at 14.0 deg into stock, 5.000 mm under the cutter's flat"), "{text}");
+    assert!(text.contains("steeper than the tool's maximum ramp angle (5.0 deg)"), "{text}");
 }
 
 #[test]
@@ -182,14 +146,7 @@ fn a_ramp_within_the_limit_is_clean() {
 
 #[test]
 fn a_contour_s_ramp_is_judged_as_a_pocket_s_is() {
-    let w = judge_on(
-        vec![ramp()],
-        &mill(0.0),
-        &block(),
-        Mode::Boundary,
-        Some(5.0),
-        None,
-    );
+    let w = judge_on(vec![ramp()], &mill(0.0), &block(), Mode::Boundary, Some(5.0), None);
     assert_eq!(ramps(&w).len(), 1, "{w:?}");
 }
 
@@ -212,19 +169,13 @@ fn a_steep_helix_is_named_at_its_own_pitch_angle() {
 
 #[test]
 fn a_plunge_into_stock_reads_ninety_degrees() {
-    let w = judge(
-        vec![mv(MoveKind::Plunge, (0.0, 0.0, 0.0), (0.0, 0.0, -3.0))],
-        Some(5.0),
-    );
+    let w = judge(vec![mv(MoveKind::Plunge, (0.0, 0.0, 0.0), (0.0, 0.0, -3.0))], Some(5.0));
     assert_eq!(ramps(&w), vec![(0, 90.0, 5.0, 3.0)], "{w:?}");
 }
 
 #[test]
 fn a_tool_that_states_ninety_degrees_plunges_clean() {
-    let w = judge(
-        vec![mv(MoveKind::Plunge, (0.0, 0.0, 0.0), (0.0, 0.0, -3.0))],
-        Some(90.0),
-    );
+    let w = judge(vec![mv(MoveKind::Plunge, (0.0, 0.0, 0.0), (0.0, 0.0, -3.0))], Some(90.0));
     assert!(ramps(&w).is_empty(), "{w:?}");
 }
 
@@ -249,10 +200,7 @@ fn a_plunge_down_the_kerf_the_operation_cut_is_clean() {
 
 #[test]
 fn a_descent_in_the_air_over_the_stock_is_clean() {
-    let w = judge(
-        vec![mv(MoveKind::Feed, (0.0, 0.0, 10.0), (20.0, 0.0, 5.0))],
-        Some(5.0),
-    );
+    let w = judge(vec![mv(MoveKind::Feed, (0.0, 0.0, 10.0), (20.0, 0.0, 5.0))], Some(5.0));
     assert!(ramps(&w).is_empty(), "{w:?}");
 }
 
@@ -270,15 +218,9 @@ fn stock_under_the_corner_radius_alone_is_the_side_cutting() {
 
 #[test]
 fn a_rapid_is_law_d_s_and_not_the_ramp_law_s() {
-    let w = judge(
-        vec![mv(MoveKind::Rapid, (0.0, 0.0, 10.0), (0.0, 0.0, -3.0))],
-        Some(5.0),
-    );
+    let w = judge(vec![mv(MoveKind::Rapid, (0.0, 0.0, 10.0), (0.0, 0.0, -3.0))], Some(5.0));
     assert!(ramps(&w).is_empty(), "{w:?}");
-    assert!(
-        w.iter().any(|w| matches!(w, Warning::RapidInStock { .. })),
-        "{w:?}"
-    );
+    assert!(w.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{w:?}");
 }
 
 #[test]
@@ -313,28 +255,14 @@ pub(super) fn pocketed(floor: f64) -> Dexel {
 
 #[test]
 fn a_ramp_into_a_pocket_an_earlier_operation_cleared_is_acquitted() {
-    let w = judge_on(
-        vec![ramp()],
-        &mill(0.0),
-        &block(),
-        Mode::Area,
-        Some(5.0),
-        Some(&pocketed(-6.0)),
-    );
+    let w = judge_on(vec![ramp()], &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&pocketed(-6.0)));
     assert!(w.is_empty(), "{w:?}");
 }
 
 #[test]
 fn a_ramp_past_the_prior_floor_still_stands_at_the_depth_left() {
     // The pocket left the floor at Z -2: the ramp's last 3 mm take stock.
-    let w = judge_on(
-        vec![ramp()],
-        &mill(0.0),
-        &block(),
-        Mode::Area,
-        Some(5.0),
-        Some(&pocketed(-2.0)),
-    );
+    let w = judge_on(vec![ramp()], &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&pocketed(-2.0)));
     let r = ramps(&w);
     assert_eq!(r.len(), 1, "{w:?}");
     assert_eq!(r[0].3, 3.0, "{r:?}");
@@ -347,14 +275,7 @@ fn a_prior_that_cannot_be_read_under_the_ramp_leaves_it_standing() {
         Ok(d) => d,
         Err(e) => panic!("block: {e:?}"),
     };
-    let w = judge_on(
-        vec![ramp()],
-        &mill(0.0),
-        &block(),
-        Mode::Area,
-        Some(5.0),
-        Some(&far),
-    );
+    let w = judge_on(vec![ramp()], &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&far));
     let found = ramps(&judge(vec![ramp()], Some(5.0)));
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(ramps(&w), found, "as found: {w:?}");
@@ -373,14 +294,7 @@ fn a_prior_read_under_only_part_of_the_ramp_leaves_it_standing() {
     for k in 0..half.nx * half.ny {
         half.lower(k, -20.0);
     }
-    let w = judge_on(
-        vec![ramp()],
-        &mill(0.0),
-        &block(),
-        Mode::Area,
-        Some(5.0),
-        Some(&half),
-    );
+    let w = judge_on(vec![ramp()], &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&half));
     let found = ramps(&judge(vec![ramp()], Some(5.0)));
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(ramps(&w), found, "as found: {w:?}");
@@ -390,11 +304,7 @@ fn a_prior_read_under_only_part_of_the_ramp_leaves_it_standing() {
 /// (X, Z) for XZ, (Y, Z) for YZ), from `a` to `b`.
 fn vertical_arc(plane: ArcPlane, ccw: bool, a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
     let mut m = mv(MoveKind::Feed, a, b);
-    m.arc = Some(ArcMove {
-        center: Point2::new(0.0, 0.0),
-        ccw,
-        plane,
-    });
+    m.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw, plane });
     m
 }
 
@@ -404,22 +314,13 @@ fn a_vertical_arc_with_level_ends_is_named_on_its_descent() {
     // come back up to Z 0: the ends do not go down, but the chords on
     // the way down go into stock far steeper than 5 deg.
     let arcs = [
-        (
-            "XZ",
-            vertical_arc(ArcPlane::Xz, false, (-10.0, 0.0, 0.0), (10.0, 0.0, 0.0)),
-        ),
-        (
-            "YZ",
-            vertical_arc(ArcPlane::Yz, true, (0.0, -10.0, 0.0), (0.0, 10.0, 0.0)),
-        ),
+        ("XZ", vertical_arc(ArcPlane::Xz, false, (-10.0, 0.0, 0.0), (10.0, 0.0, 0.0))),
+        ("YZ", vertical_arc(ArcPlane::Yz, true, (0.0, -10.0, 0.0), (0.0, 10.0, 0.0))),
     ];
     for (name, m) in arcs {
         let r = ramps(&judge(vec![m], Some(5.0)));
         assert_eq!(r.len(), 1, "{name}: {r:?}");
-        assert!(
-            r[0].3 > 9.0,
-            "{name}: named at its deepest bite near Z -10: {r:?}"
-        );
+        assert!(r[0].3 > 9.0, "{name}: named at its deepest bite near Z -10: {r:?}");
     }
 }
 
@@ -429,22 +330,13 @@ fn a_vertical_arc_with_rising_ends_is_named_on_its_descent() {
     // over the far side to end at Z 8 (G18) or Z 6 (G19): the end stands
     // above the start, the descent is still into stock.
     let arcs = [
-        (
-            "XZ",
-            vertical_arc(ArcPlane::Xz, false, (-10.0, 0.0, 0.0), (6.0, 0.0, 8.0)),
-        ),
-        (
-            "YZ",
-            vertical_arc(ArcPlane::Yz, true, (0.0, -10.0, 0.0), (0.0, 8.0, 6.0)),
-        ),
+        ("XZ", vertical_arc(ArcPlane::Xz, false, (-10.0, 0.0, 0.0), (6.0, 0.0, 8.0))),
+        ("YZ", vertical_arc(ArcPlane::Yz, true, (0.0, -10.0, 0.0), (0.0, 8.0, 6.0))),
     ];
     for (name, m) in arcs {
         let r = ramps(&judge(vec![m], Some(5.0)));
         assert_eq!(r.len(), 1, "{name}: {r:?}");
-        assert!(
-            r[0].3 > 9.0,
-            "{name}: named at its deepest bite near Z -10: {r:?}"
-        );
+        assert!(r[0].3 > 9.0, "{name}: named at its deepest bite near Z -10: {r:?}");
     }
 }
 
@@ -470,14 +362,7 @@ fn a_prior_that_holds_the_ramp_but_not_its_whole_flat_leaves_it_standing() {
     for k in 0..short.nx * short.ny {
         short.lower(k, -20.0);
     }
-    let w = judge_on(
-        vec![ramp()],
-        &mill(0.0),
-        &block(),
-        Mode::Area,
-        Some(5.0),
-        Some(&short),
-    );
+    let w = judge_on(vec![ramp()], &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&short));
     let found = ramps(&judge(vec![ramp()], Some(5.0)));
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(ramps(&w), found, "as found: {w:?}");
@@ -489,11 +374,7 @@ fn a_ramp_from_past_the_stock_s_edge_into_faced_stock_is_acquitted() {
     // stock an earlier operation faced to Z -6 right across: the part
     // of it over air is not an unknown prior.
     let edge = || vec![mv(MoveKind::Feed, (45.0, 0.0, 0.0), (25.0, 0.0, -5.0))];
-    assert_eq!(
-        ramps(&judge(edge(), Some(5.0))).len(),
-        1,
-        "raw stock under the flat"
-    );
+    assert_eq!(ramps(&judge(edge(), Some(5.0))).len(), 1, "raw stock under the flat");
     let mut faced = match Dexel::block(-40.0, -40.0, 40.0, 40.0, 0.0, 0.25) {
         Ok(d) => d,
         Err(e) => panic!("block: {e:?}"),
@@ -501,13 +382,6 @@ fn a_ramp_from_past_the_stock_s_edge_into_faced_stock_is_acquitted() {
     for k in 0..faced.nx * faced.ny {
         faced.lower(k, -6.0);
     }
-    let w = judge_on(
-        edge(),
-        &mill(0.0),
-        &block(),
-        Mode::Area,
-        Some(5.0),
-        Some(&faced),
-    );
+    let w = judge_on(edge(), &mill(0.0), &block(), Mode::Area, Some(5.0), Some(&faced));
     assert!(w.is_empty(), "{w:?}");
 }

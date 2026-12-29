@@ -13,10 +13,7 @@ pub(super) fn fit_circle(pts: &[[f64; 2]]) -> Option<([f64; 2], f64)> {
         return None;
     }
     let n = pts.len() as f64;
-    let m = [
-        pts.iter().map(|p| p[0]).sum::<f64>() / n,
-        pts.iter().map(|p| p[1]).sum::<f64>() / n,
-    ];
+    let m = [pts.iter().map(|p| p[0]).sum::<f64>() / n, pts.iter().map(|p| p[1]).sum::<f64>() / n];
     let (mut sxx, mut sxy, mut syy, mut sx, mut sy) = (0.0, 0.0, 0.0, 0.0, 0.0);
     let (mut sxz, mut syz, mut sz) = (0.0, 0.0, 0.0);
     for p in pts {
@@ -35,8 +32,7 @@ pub(super) fn fit_circle(pts: &[[f64; 2]]) -> Option<([f64; 2], f64)> {
     let a = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]];
     let b = [-sxz, -syz, -sz];
     let det = |a: &[[f64; 3]; 3]| {
-        a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
-            - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+        a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
             + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
     };
     let d = det(&a);

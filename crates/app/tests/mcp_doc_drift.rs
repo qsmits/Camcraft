@@ -50,10 +50,7 @@ const GUIDE: &str = "site/content/guide/automate/mcp.md";
 #[test]
 fn the_drift_suite_maps_the_tool_table_catalog_and_prompt_context() {
     let source = read("crates/app/tests/mcp_doc_drift.rs");
-    let header = source
-        .lines()
-        .take_while(|line| line.starts_with("//!"))
-        .collect::<Vec<_>>();
+    let header = source.lines().take_while(|line| line.starts_with("//!")).collect::<Vec<_>>();
     let map = header
         .iter()
         .skip_while(|line| !line.contains("Gate map:"))
@@ -62,11 +59,7 @@ fn the_drift_suite_maps_the_tool_table_catalog_and_prompt_context() {
         .collect::<Vec<_>>()
         .join(" ");
     let map: Vec<_> = path_tokens(&map).collect();
-    for module in [
-        "app::mcp::catalog",
-        "app::mcp::provider",
-        "app::mcp::fallback",
-    ] {
+    for module in ["app::mcp::catalog", "app::mcp::provider", "app::mcp::fallback"] {
         assert_mapped(module, &map);
     }
     assert_tool_table_is_mapped("app::mcp::tools", &map);
@@ -77,23 +70,15 @@ fn path_tokens(text: &str) -> impl Iterator<Item = &str> {
 }
 
 fn assert_mapped(module: &str, map: &[&str]) {
-    assert!(
-        map.contains(&module),
-        "the drift suite Gate map must cover {module}"
-    );
+    assert!(map.contains(&module), "the drift suite Gate map must cover {module}");
 }
 
 /// Follow the module paths in `all()`, including tool tables that chain other tables.
 fn assert_tool_table_is_mapped(module: &str, map: &[&str]) {
     assert_mapped(module, map);
-    let path = module
-        .strip_prefix("app::")
-        .expect("MCP tool table is in app")
-        .replace("::", "/");
+    let path = module.strip_prefix("app::").expect("MCP tool table is in app").replace("::", "/");
     let source = read(&format!("crates/app/src/{path}.rs"));
-    let (_, body) = source
-        .split_once("fn all(")
-        .expect("an aggregated tool table has all()");
+    let (_, body) = source.split_once("fn all(").expect("an aggregated tool table has all()");
     let (body, _) = body.split_once("\n}").expect("all() has a closing brace");
     for (child, item) in path_tokens(body).filter_map(|path| path.rsplit_once("::")) {
         if !matches!(item, "TOOL" | "TOOLS" | "all") {
@@ -115,9 +100,7 @@ fn assert_tool_table_is_mapped(module: &str, map: &[&str]) {
 }
 
 fn read(rel: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(rel);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel);
     std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
         .replace("\r\n", "\n")
@@ -126,8 +109,7 @@ fn read(rel: &str) -> String {
 fn is_tool_word(w: &str) -> bool {
     w.contains('_')
         && w.starts_with(|c: char| c.is_ascii_lowercase())
-        && w.chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 /// Tool calls written as `name {` - after a backtick or at a line start.
@@ -136,11 +118,7 @@ fn called_tools(text: &str) -> Vec<String> {
     for line in text.lines() {
         for (i, chunk) in line.split('`').enumerate() {
             // A code span (odd chunk) or a whole line in a fenced block.
-            let candidate = if i % 2 == 1 || i == 0 {
-                chunk.trim_start()
-            } else {
-                continue;
-            };
+            let candidate = if i % 2 == 1 || i == 0 { chunk.trim_start() } else { continue };
             if let Some((word, _)) = candidate.split_once(" {")
                 && is_tool_word(word)
             {
@@ -155,28 +133,16 @@ fn called_tools(text: &str) -> Vec<String> {
 fn table_tools(text: &str) -> Vec<String> {
     text.lines()
         .filter(|l| l.starts_with('|'))
-        .flat_map(|l| {
-            l.split('`')
-                .skip(1)
-                .step_by(2)
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
+        .flat_map(|l| l.split('`').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>())
         .filter(|w| is_tool_word(w))
         .collect()
 }
 
 #[test]
 fn the_scanner_finds_a_tool_call_and_a_table_name() {
-    assert_eq!(
-        called_tools("- `no_such_tool { \"a\": 1 }`: x"),
-        ["no_such_tool"]
-    );
+    assert_eq!(called_tools("- `no_such_tool { \"a\": 1 }`: x"), ["no_such_tool"]);
     assert_eq!(called_tools("no_such_tool {}\n"), ["no_such_tool"]);
-    assert_eq!(
-        table_tools("| Area | `no_such_tool`, `get_job` |"),
-        ["no_such_tool", "get_job"]
-    );
+    assert_eq!(table_tools("| Area | `no_such_tool`, `get_job` |"), ["no_such_tool", "get_job"]);
 }
 
 #[test]
@@ -202,11 +168,7 @@ fn every_tool_named_in_the_agent_docs_is_live() {
             }
         }
     }
-    assert!(
-        dead.is_empty(),
-        "docs name tools that the MCP server does not list:\n{}",
-        dead.join("\n")
-    );
+    assert!(dead.is_empty(), "docs name tools that the MCP server does not list:\n{}", dead.join("\n"));
 }
 
 #[test]
@@ -217,16 +179,9 @@ fn every_live_tool_is_in_the_guide_and_the_local_prompt() {
         .into_iter()
         .filter(|n| !guide.contains(&format!("`{n}`")) && !guide.contains(&format!("`{n} {{")))
         .collect();
-    assert!(
-        missing.is_empty(),
-        "{GUIDE} does not name these live tools: {}",
-        missing.join(", ")
-    );
+    assert!(missing.is_empty(), "{GUIDE} does not name these live tools: {}", missing.join(", "));
     for name in catalog::tool_names() {
-        assert!(
-            prompt.contains(&format!("\n- {name}(")),
-            "local prompt lacks {name}"
-        );
+        assert!(prompt.contains(&format!("\n- {name}(")), "local prompt lacks {name}");
     }
 }
 

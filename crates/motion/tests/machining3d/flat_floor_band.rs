@@ -191,10 +191,7 @@ fn a_flat_level_on_an_open_floor_stays_in_its_band() {
     // post. Its level must not lap the open floor round it (#5446). The
     // band is the face grown by radius 5 plus leave 0.3.
     let band = 5.0 + 0.3 + 1e-3;
-    let posts = [
-        (-1.7, [8.0, 8.0, 22.0, 22.0]),
-        (-4.7, [40.0, 8.0, 54.0, 22.0]),
-    ];
+    let posts = [(-1.7, [8.0, 8.0, 22.0, 22.0]), (-4.7, [40.0, 8.0, 54.0, 22.0])];
     for (z, post) in posts {
         let moves: Vec<_> = feed_at(&path, z).collect();
         assert!(!moves.is_empty(), "Z{z} cuts its post top");
@@ -226,22 +223,14 @@ fn flat_levels_do_not_turn_into_a_half_step_ladder() {
     p.top_z = 0.0;
     let path = pocket3d(&f, &post_footprint(), &p).expect("posts plan");
     let band = 5.0 + 0.3 + 1e-3;
-    let posts = [
-        (-2.5, [8.0, 8.0, 22.0, 22.0]),
-        (-7.5, [40.0, 8.0, 54.0, 22.0]),
-    ];
+    let posts = [(-2.5, [8.0, 8.0, 22.0, 22.0]), (-7.5, [40.0, 8.0, 54.0, 22.0])];
     for (z, post) in posts {
         let moves: Vec<_> = feed_at(&path, z).collect();
         assert!(!moves.is_empty(), "Z{z} cuts its post top");
         for m in moves {
             for q in [m.from, m.to] {
                 let d = dist_out(q.x, q.y, post[0], post[1], post[2], post[3]);
-                assert!(
-                    d <= band,
-                    "Z{z} feed at ({:.2}, {:.2}) is {d:.2} mm off its post",
-                    q.x,
-                    q.y
-                );
+                assert!(d <= band, "Z{z} feed at ({:.2}, {:.2}) is {d:.2} mm off its post", q.x, q.y);
             }
         }
     }

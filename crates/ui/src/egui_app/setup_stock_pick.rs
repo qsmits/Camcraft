@@ -17,14 +17,10 @@ use crate::state::{CommandKind, State};
 
 /// Draw the stock-source choice of setup `name`.
 pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
-    let (Some(prev), Some(now)) = (
-        setup_stock::previous(&state.world, name),
-        setup_stock::effective(&state.world, name),
-    ) else {
+    let (Some(prev), Some(now)) = (setup_stock::previous(&state.world, name), setup_stock::effective(&state.world, name))
+    else {
         let _ = ui.radio(true, "Its own stock");
-        ui.label(
-            RichText::new("The first setup has no setup before it to take stock from.").weak(),
-        );
+        ui.label(RichText::new("The first setup has no setup before it to take stock from.").weak());
         return;
     };
     let refusal = setup_stock::carry_refusal(&state.world, name);
@@ -35,24 +31,14 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
     let carried = ui
         .add_enabled(
             refusal.is_none(),
-            egui::RadioButton::new(
-                now == StockSource::FromPrevious,
-                format!("What {prev} leaves behind"),
-            ),
+            egui::RadioButton::new(now == StockSource::FromPrevious, format!("What {prev} leaves behind")),
         )
-        .on_disabled_hover_text(if refusal.is_some() {
-            "Refused - see Issues"
-        } else {
-            ""
-        });
+        .on_disabled_hover_text(if refusal.is_some() { "Refused - see Issues" } else { "" });
     if carried.clicked() && now != StockSource::FromPrevious {
         pick = Some(StockSource::FromPrevious);
     }
     if let Some(source) = pick {
-        state.pending.push_back(CommandKind::SetSetupStockSource {
-            setup: name.to_owned(),
-            source,
-        });
+        state.pending.push_back(CommandKind::SetSetupStockSource { setup: name.to_owned(), source });
     }
     // #6300: a state word only; the reason and the way out are an Issues row (stock_reasons).
     match (&refusal, now) {
@@ -61,12 +47,7 @@ pub(super) fn picker(ui: &mut Ui, state: &mut State, name: &str) {
             super::error_text::error_text(ui, ink, &cannot_carry(&prev));
         }
         (Some(_), StockSource::Own) => {
-            ui.label(
-                RichText::new(format!(
-                    "Cannot take what {prev} leaves behind - see Issues"
-                ))
-                .weak(),
-            );
+            ui.label(RichText::new(format!("Cannot take what {prev} leaves behind - see Issues")).weak());
         }
         (None, StockSource::FromPrevious) => {
             incoming(ui, state, name, &prev);
@@ -96,15 +77,10 @@ pub(super) fn not_known(why: &str) -> String {
 /// The incoming stock's box and volume, measured once per document
 /// version (the program sim is not run every frame): the viewport
 /// sheet's measurement when it stands (#406), else measured here.
-pub(super) fn incoming_of(
-    ui: &Ui,
-    state: &State,
-    name: &str,
-) -> Result<setup_stock::Incoming, String> {
+pub(super) fn incoming_of(ui: &Ui, state: &State, name: &str) -> Result<setup_stock::Incoming, String> {
     let id = egui::Id::unique(("setup_incoming_stock", name.to_owned(), state.doc_version));
     // #406: the viewport's sheet measured this version already - one sim.
-    let cached =
-        crate::incoming_view::measured(state, name).or_else(|| ui.ctx().data(|d| d.get_temp(id)));
+    let cached = crate::incoming_view::measured(state, name).or_else(|| ui.ctx().data(|d| d.get_temp(id)));
     cached.unwrap_or_else(|| {
         let v = setup_stock::incoming(&state.world, name);
         ui.ctx().data_mut(|d| d.insert_temp(id, v.clone()));

@@ -40,8 +40,7 @@ fn an_unmarked_file_and_a_vertical_cut_write_no_guide_warning() {
 
 /// The AQ600L starter file with `edit` applied to its `edm` section.
 fn aq600l(edit: impl Fn(&mut serde_json::Value)) -> String {
-    let mut m: serde_json::Value =
-        serde_json::from_str(sodick_aq600l::text()).expect("aq600l json");
+    let mut m: serde_json::Value = serde_json::from_str(sodick_aq600l::text()).expect("aq600l json");
     edit(&mut m["edm"]);
     m.to_string()
 }
@@ -54,10 +53,7 @@ fn one_marked_guide_alone_warns_on_a_taper_through_wire_iso_and_ln2w() {
         let iso = posted_lines(&marked(&[guide]), 3.0);
         assert!(warned(&iso, GUIDES), "wire-iso, {guide}: {iso:?}");
         let machine = aq600l(|e| e["example_values"] = serde_json::json!([guide]));
-        let ln2w = sodick_aq600l::post_ln2w_taper(
-            &sodick_aq600l::taper_on(&machine),
-            &format!("mark-{guide}"),
-        );
+        let ln2w = sodick_aq600l::post_ln2w_taper(&sodick_aq600l::taper_on(&machine), &format!("mark-{guide}"));
         let ln2w: Vec<String> = ln2w.lines().map(str::to_owned).collect();
         assert!(warned(&ln2w, GUIDES), "ln2w, {guide}: {ln2w:?}");
     }
@@ -67,8 +63,7 @@ fn one_marked_guide_alone_warns_on_a_taper_through_wire_iso_and_ln2w() {
 /// thread, so no post says that it threads with an example value.
 #[test]
 fn a_marked_awt_that_is_off_writes_no_awt_warning_in_any_wire_post() {
-    let mut m: serde_json::Value =
-        serde_json::from_str(&marked(&["lower_guide_z", "upper_guide_z", "awt"])).expect("json");
+    let mut m: serde_json::Value = serde_json::from_str(&marked(&["lower_guide_z", "upper_guide_z", "awt"])).expect("json");
     m["edm"]["awt"] = serde_json::json!(false);
     let iso = posted_lines(&m.to_string(), 3.0);
     assert!(!warned(&iso, AWT), "wire-iso: {iso:?}");
@@ -90,24 +85,14 @@ fn an_unmarked_aq600l_writes_no_example_warning_through_the_sodick_posts() {
     let machine = aq600l(|e| {
         e.as_object_mut().expect("edm").remove("example_values");
     });
-    let taper: Vec<String> =
-        sodick_aq600l::post_ln2w_taper(&sodick_aq600l::taper_on(&machine), "unmarked")
-            .lines()
-            .map(str::to_owned)
-            .collect();
+    let taper: Vec<String> = sodick_aq600l::post_ln2w_taper(&sodick_aq600l::taper_on(&machine), "unmarked").lines().map(str::to_owned).collect();
     assert!(!warned(&taper, GUIDES) && !warned(&taper, AWT), "{taper:?}");
-    assert!(
-        taper.iter().any(|l| l == "T91"),
-        "the file still threads: {taper:?}"
-    );
+    assert!(taper.iter().any(|l| l == "T91"), "the file still threads: {taper:?}");
     let world = sodick_aq600l::square_on(&machine);
     for script in [sodick_aq600l::LN2W, sodick_aq600l::MARK21] {
         let text = sodick_aq600l::post(&world, script, "unmarked").expect("the square posts");
         let lines: Vec<String> = text.lines().map(str::to_owned).collect();
-        assert!(
-            !warned(&lines, GUIDES) && !warned(&lines, AWT),
-            "{script}: {text}"
-        );
+        assert!(!warned(&lines, GUIDES) && !warned(&lines, AWT), "{script}: {text}");
     }
 }
 
@@ -125,13 +110,7 @@ fn an_unknown_example_value_is_refused_by_the_file_reader() {
 fn the_shipped_sodick_starter_files_mark_their_example_values() {
     // #7248: the AQ600L's AWT has a maker source (the cover of Sodick's
     // training manual P/N 6300015), so only its guide heights are examples.
-    for (name, want) in [
-        (
-            "Sodick ALC400G",
-            &["lower_guide_z", "upper_guide_z", "awt"][..],
-        ),
-        ("Sodick AQ600L", &["lower_guide_z", "upper_guide_z"][..]),
-    ] {
+    for (name, want) in [("Sodick ALC400G", &["lower_guide_z", "upper_guide_z", "awt"][..]), ("Sodick AQ600L", &["lower_guide_z", "upper_guide_z"][..])] {
         let text = posting::builtin_machine_text(name).expect("shipped");
         let m = parse_mch(text).expect("parses");
         let marks = &m.edm.expect("edm").example_values;

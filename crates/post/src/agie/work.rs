@@ -6,10 +6,7 @@ use std::path::{Path, PathBuf};
 
 use camcraft_geometry::wire_round_profile::WireProfile;
 
-use super::{
-    AgieJob, ExportedJob, group, opening, publish, punch_files, punch_only, round_profile,
-    separation, valid_name,
-};
+use super::{AgieJob, ExportedJob, group, opening, publish, punch_files, punch_only, round_profile, separation, valid_name};
 use crate::agie_setup::{InspectionSegment, Quality};
 
 /// The text of each file of a job, before anything is written.
@@ -53,11 +50,7 @@ impl AgieWork<'_> {
     /// How many works the job cuts.
     #[must_use]
     pub fn count(&self) -> usize {
-        if let Self::Works(jobs) = self {
-            jobs.len()
-        } else {
-            1
-        }
+        if let Self::Works(jobs) = self { jobs.len() } else { 1 }
     }
 
     /// Write the job to a new directory.
@@ -65,12 +58,7 @@ impl AgieWork<'_> {
     /// # Errors
     /// Refuses a job, a name, a separation cut length and a destination that the control cannot
     /// use, before it publishes.
-    pub fn export(
-        &self,
-        destination: &Path,
-        program: &str,
-        separation_length_mm: f64,
-    ) -> Result<ExportedJob, String> {
+    pub fn export(&self, destination: &Path, program: &str, separation_length_mm: f64) -> Result<ExportedJob, String> {
         if let Self::Punch(job, quality) = *self {
             punch_only(job, quality)?;
         }
@@ -81,14 +69,8 @@ impl AgieWork<'_> {
         if !valid_name(program) {
             return Err("The job program name must be a non-reserved 1–8 character DOS name starting with a letter and using uppercase letters or digits".into());
         }
-        let JobFiles {
-            files,
-            controller_review,
-        } = self.files(program)?;
+        let JobFiles { files, controller_review } = self.files(program)?;
         let files: Vec<PathBuf> = publish(destination, &files)?;
-        Ok(ExportedJob {
-            files,
-            controller_review,
-        })
+        Ok(ExportedJob { files, controller_review })
     }
 }

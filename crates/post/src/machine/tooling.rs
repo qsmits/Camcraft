@@ -35,9 +35,8 @@ pub type HolderLookup<'a> = &'a dyn Fn(&str) -> Result<HolderInfo, String>;
 /// #4239). `TTS` names the tooling system an R8 spindle takes on a
 /// Tormach PCNC or M mill (the R8 collet grips the TTS shank).
 pub const SPINDLE_MOUNTS: [&str; 22] = [
-    "BT30", "BT40", "CAT40", "TTS", "SK30", "SK40", "SK50", "ISO30", "HSK-A63", "HSK-F63",
-    "HSK-E40", "HSK-E32", "HSK-A100", "HSK-A50", "HSK-A80", "HSK-A125", "HSK-A40", "HSK-E25",
-    "BT50", "CAT50", "CAT30", "SF32",
+    "BT30", "BT40", "CAT40", "TTS", "SK30", "SK40", "SK50", "ISO30", "HSK-A63", "HSK-F63", "HSK-E40", "HSK-E32", "HSK-A100", "HSK-A50", "HSK-A80",
+    "HSK-A125", "HSK-A40", "HSK-E25", "BT50", "CAT50", "CAT30", "SF32",
 ];
 
 const MOUNT_KEY: &str = "tooling.spindle_mount";
@@ -48,9 +47,7 @@ fn word(v: Option<&Value>) -> Result<Option<&str>, String> {
     match v {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) if !s.trim().is_empty() => Ok(Some(s.trim())),
-        Some(other) => Err(format!(
-            "{other} must be a name (leave the key out when unstated)"
-        )),
+        Some(other) => Err(format!("{other} must be a name (leave the key out when unstated)")),
     }
 }
 
@@ -59,12 +56,7 @@ fn mount(w: &str) -> Result<&'static str, String> {
         .iter()
         .find(|m| m.eq_ignore_ascii_case(w))
         .copied()
-        .ok_or_else(|| {
-            format!(
-                "\"{w}\" is not a spindle mount the holder library knows ({})",
-                SPINDLE_MOUNTS.join(", ")
-            )
-        })
+        .ok_or_else(|| format!("\"{w}\" is not a spindle mount the holder library knows ({})", SPINDLE_MOUNTS.join(", ")))
 }
 
 /// A stated holder as the caller's library reads it; `Unresolved` when
@@ -97,28 +89,18 @@ fn matches(mount: &str, h: &Holder) -> Result<(), String> {
     let Holder::Known(h) = h else { return Ok(()) };
     match h.taper.as_deref() {
         Some(t) if t == mount => Ok(()),
-        Some(t) => Err(format!(
-            "\"{}\" is a {t} holder - it does not fit the stated {mount} spindle mount",
-            h.name
-        )),
-        None => Err(format!(
-            "\"{}\" is a straight-shank chuck - it names no spindle mount, and the file states {mount}",
-            h.name
-        )),
+        Some(t) => Err(format!("\"{}\" is a {t} holder - it does not fit the stated {mount} spindle mount", h.name)),
+        None => Err(format!("\"{}\" is a straight-shank chuck - it names no spindle mount, and the file states {mount}", h.name)),
     }
 }
 
 /// The file's two keys, each read on its own.
-type Read = (
-    Result<Option<&'static str>, String>,
-    Result<Option<Holder>, String>,
-);
+type Read = (Result<Option<&'static str>, String>, Result<Option<Holder>, String>);
 
 fn read(v: &Value, lookup: Option<HolderLookup>) -> Read {
     let t = v.get("tooling");
     let m = word(t.and_then(|t| t.get("spindle_mount"))).and_then(|w| w.map(mount).transpose());
-    let h = word(t.and_then(|t| t.get("default_holder")))
-        .and_then(|w| w.map(|w| holder(w, lookup)).transpose());
+    let h = word(t.and_then(|t| t.get("default_holder"))).and_then(|w| w.map(|w| holder(w, lookup)).transpose());
     (m, h)
 }
 
@@ -148,27 +130,17 @@ pub fn tooling_refusals(v: &Value, lookup: Option<HolderLookup>) -> Vec<(String,
 
 /// The canonical (mount, holder name) a file states, or its first
 /// refusal as `"key: rule"`.
-pub(super) fn parse_tooling(
-    v: &Value,
-    lookup: Option<HolderLookup>,
-) -> Result<(Option<String>, Option<String>), String> {
+pub(super) fn parse_tooling(v: &Value, lookup: Option<HolderLookup>) -> Result<(Option<String>, Option<String>), String> {
     if let Some((key, rule)) = tooling_refusals(v, lookup).into_iter().next() {
         return Err(format!("{key}: {rule}"));
     }
     let (m, h) = read(v, lookup);
-    Ok((
-        m.ok().flatten().map(str::to_owned),
-        h.ok().flatten().map(Holder::name),
-    ))
+    Ok((m.ok().flatten().map(str::to_owned), h.ok().flatten().map(Holder::name)))
 }
 
 /// Re-judge stored values (a project file's machine,
 /// `Machine::tooling_refusal`): the same rules as a `.mch`'s keys.
-pub fn mount_check(
-    spindle_mount: Option<&str>,
-    default_holder: Option<&str>,
-    lookup: Option<HolderLookup>,
-) -> Result<(), String> {
+pub fn mount_check(spindle_mount: Option<&str>, default_holder: Option<&str>, lookup: Option<HolderLookup>) -> Result<(), String> {
     let mut t = serde_json::Map::new();
     if let Some(m) = spindle_mount {
         t.insert("spindle_mount".into(), Value::String(m.to_owned()));

@@ -7,7 +7,7 @@
 
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::geometry::slice::{self, SliceError};
-use camcraft_geometry::geometry::{Point3, Triangle, cube, cylinder, transform_point};
+use camcraft_geometry::geometry::{cube, cylinder, transform_point, Point3, Triangle};
 
 fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-6 * b.max(1.0).abs()
@@ -52,22 +52,10 @@ fn half_open_in_z_top_finds_the_outline_bottom_finds_nothing() {
 
 #[test]
 fn plate_with_through_hole_slices_outer_and_hole() {
-    let mut facets = prism(
-        &[(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)],
-        0.0,
-        3.0,
-    );
-    facets.extend(prism(
-        &[(8.0, 8.0), (12.0, 8.0), (12.0, 12.0), (8.0, 12.0)],
-        0.0,
-        3.0,
-    ));
+    let mut facets = prism(&[(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)], 0.0, 3.0);
+    facets.extend(prism(&[(8.0, 8.0), (12.0, 8.0), (12.0, 12.0), (8.0, 12.0)], 0.0, 3.0));
     let r = slice::slice(&facets, 1.5).expect("interior slice");
-    assert_eq!(
-        r.loops().len(),
-        2,
-        "outer plus hole, orientation normalized"
-    );
+    assert_eq!(r.loops().len(), 2, "outer plus hole, orientation normalized");
     assert!(close(r.area(), 400.0 - 16.0));
     assert!(r.contains(Point2::new(1.0, 1.0)));
     assert!(!r.contains(Point2::new(10.0, 10.0)), "in the hole");
@@ -106,14 +94,7 @@ fn cylinder_slice_is_the_inscribed_polygon() {
 
 #[test]
 fn l_prism_footprint_unions_its_slices() {
-    let l = [
-        (0.0, 0.0),
-        (10.0, 0.0),
-        (10.0, 4.0),
-        (4.0, 4.0),
-        (4.0, 10.0),
-        (0.0, 10.0),
-    ];
+    let l = [(0.0, 0.0), (10.0, 0.0), (10.0, 4.0), (4.0, 4.0), (4.0, 10.0), (0.0, 10.0)];
     let facets = prism(&l, 0.0, 2.0);
     let r = slice::project(&facets, 8).expect("prism projects");
     assert_eq!(r.loops().len(), 1);
@@ -164,11 +145,7 @@ fn flat_model_and_garbage_are_refused() {
         slice::project(&sheet, 4),
         Err(SliceError::Flat { .. })
     ));
-    assert!(
-        slice::project(&[], 4)
-            .map(|r| r.is_empty())
-            .unwrap_or(false)
-    );
+    assert!(slice::project(&[], 4).map(|r| r.is_empty()).unwrap_or(false));
     assert!(matches!(
         slice::slice(&sheet, f64::NAN),
         Err(SliceError::Invalid(_))
@@ -180,9 +157,7 @@ fn flat_model_and_garbage_are_refused() {
     )];
     assert!(matches!(
         slice::slice(&huge, 0.5),
-        Err(SliceError::Geo(
-            camcraft_geometry::geo2d::GeoError::OutOfRange
-        ))
+        Err(SliceError::Geo(camcraft_geometry::geo2d::GeoError::OutOfRange))
     ));
     assert!(matches!(
         slice::slice(&[sheet[0], huge[0]][..], 0.5),
@@ -261,10 +236,7 @@ fn a_tenth_of_a_millimetre_gap_is_still_open() {
     f.extend(wall((10.0, 0.0), (10.0, 10.0)));
     f.extend(wall((10.0, 10.0), (0.0, 10.0)));
     f.extend(wall((0.0, 10.0), (0.0, 0.0)));
-    assert!(matches!(
-        slice::slice(&f, 2.5),
-        Err(SliceError::Open { .. })
-    ));
+    assert!(matches!(slice::slice(&f, 2.5), Err(SliceError::Open { .. })));
 }
 
 /// #6536: a sharp box rotated 90 degrees so a non-dyadic face lands at `z = 10.1`
@@ -276,11 +248,7 @@ fn rotated_box_coplanar_top_face_ulp_scatter_returns_full_outline() {
     let rot = [-0.5, -0.5, -0.5, 0.5];
     let turn = |p: Point3| transform_point(p, Point3::ZERO, rot);
     let m = cube(Point3::ZERO, Point3::new(10.1, 12.3, 17.3));
-    let rotated: Vec<Triangle> = m
-        .facets
-        .iter()
-        .map(|t| Triangle::new(turn(t.a), turn(t.b), turn(t.c)))
-        .collect();
+    let rotated: Vec<Triangle> = m.facets.iter().map(|t| Triangle::new(turn(t.a), turn(t.b), turn(t.c))).collect();
 
     // Confirm the rotated top face genuinely scatters across 10.1 on both sides.
     let top_zs: Vec<f64> = rotated
@@ -288,63 +256,35 @@ fn rotated_box_coplanar_top_face_ulp_scatter_returns_full_outline() {
         .flat_map(|t| [t.a.z, t.b.z, t.c.z])
         .filter(|z| (*z - 10.1).abs() < 1e-6)
         .collect();
-    assert!(
-        top_zs.iter().any(|&z| z < 10.1) && top_zs.iter().any(|&z| z > 10.1),
-        "expected +/-ULP scatter: {top_zs:?}"
-    );
+    assert!(top_zs.iter().any(|&z| z < 10.1) && top_zs.iter().any(|&z| z > 10.1), "expected +/-ULP scatter: {top_zs:?}");
 
     let top = slice::slice(&rotated, 10.1).expect("scattered top face slices cleanly");
     assert_eq!(top.loops().len(), 1);
-    assert!(
-        close(top.area(), 12.3 * 17.3),
-        "expected full area 212.79, got {}",
-        top.area()
-    );
-    assert!(
-        top.contains(Point2::new(12.0, 17.0)),
-        "far corner must stay inside the top outline"
-    );
+    assert!(close(top.area(), 12.3 * 17.3), "expected full area 212.79, got {}", top.area());
+    assert!(top.contains(Point2::new(12.0, 17.0)), "far corner must stay inside the top outline");
 
     // Exact z-min at 0.0 remains empty.
     let bottom = slice::slice(&rotated, 0.0).expect("z-min at 0.0 stays empty");
-    assert!(
-        bottom.is_empty(),
-        "z-min must remain empty, got area {}",
-        bottom.area()
-    );
+    assert!(bottom.is_empty(), "z-min must remain empty, got area {}", bottom.area());
 
     // Genuine +/-ULP scatter on a bottom face (raised box x in [10.1, 20.2]
     // rotated so z-min sits at 10.1): half-open z-min contract still returns empty.
     let raised = cube(Point3::new(10.1, 0.0, 0.0), Point3::new(20.2, 12.3, 17.3));
-    let raised_rot: Vec<Triangle> = raised
-        .facets
-        .iter()
-        .map(|t| Triangle::new(turn(t.a), turn(t.b), turn(t.c)))
-        .collect();
+    let raised_rot: Vec<Triangle> = raised.facets.iter().map(|t| Triangle::new(turn(t.a), turn(t.b), turn(t.c))).collect();
     let bot_zs: Vec<f64> = raised_rot
         .iter()
         .flat_map(|t| [t.a.z, t.b.z, t.c.z])
         .filter(|z| (*z - 10.1).abs() < 1e-6)
         .collect();
-    assert!(
-        bot_zs.iter().any(|&z| z < 10.1) && bot_zs.iter().any(|&z| z > 10.1),
-        "expected +/-ULP scatter on z-min: {bot_zs:?}"
-    );
+    assert!(bot_zs.iter().any(|&z| z < 10.1) && bot_zs.iter().any(|&z| z > 10.1), "expected +/-ULP scatter on z-min: {bot_zs:?}");
     let scattered_bottom = slice::slice(&raised_rot, 10.1).expect("scattered z-min slices cleanly");
-    assert!(
-        scattered_bottom.is_empty(),
-        "scattered z-min must stay empty, got area {}",
-        scattered_bottom.area()
-    );
+    assert!(scattered_bottom.is_empty(), "scattered z-min must stay empty, got area {}", scattered_bottom.area());
 
     // Negative control: offsets at the 1e-6 mm material_above scale are never snapped.
     let just_above = slice::slice(&rotated, 10.1 + 1e-6).expect("1e-6 mm above top");
     assert!(just_above.is_empty(), "1e-6 mm above top must stay empty");
     let just_inside = slice::slice(&rotated, 1e-6).expect("1e-6 mm above bottom");
-    assert!(
-        close(just_inside.area(), 12.3 * 17.3),
-        "1e-6 mm above bottom must stay full area"
-    );
+    assert!(close(just_inside.area(), 12.3 * 17.3), "1e-6 mm above bottom must stay full area");
 }
 
 /// #6536: a stepped solid whose horizontal shoulder seam at `z = 10.1` scatters
@@ -365,57 +305,27 @@ fn interior_stepped_seam_with_ulp_scatter_returns_full_shoulder_outline() {
     };
     // Bottom cap at x = 0 (-X normal) and upper boss cap at x = 20.2 (+X normal).
     quad(pt(0.0, o[0]), pt(0.0, o[3]), pt(0.0, o[2]), pt(0.0, o[1]));
-    quad(
-        pt(20.2, i[0]),
-        pt(20.2, i[1]),
-        pt(20.2, i[2]),
-        pt(20.2, i[3]),
-    );
+    quad(pt(20.2, i[0]), pt(20.2, i[1]), pt(20.2, i[2]), pt(20.2, i[3]));
     for k in 0..4 {
         let n = (k + 1) % 4;
         // Lower outer walls (x: 0 -> 10.1), shoulder ring (x = 10.1), upper boss walls (x: 10.1 -> 20.2).
         quad(pt(0.0, o[k]), pt(0.0, o[n]), pt(10.1, o[n]), pt(10.1, o[k]));
-        quad(
-            pt(10.1, o[k]),
-            pt(10.1, o[n]),
-            pt(10.1, i[n]),
-            pt(10.1, i[k]),
-        );
-        quad(
-            pt(10.1, i[k]),
-            pt(10.1, i[n]),
-            pt(20.2, i[n]),
-            pt(20.2, i[k]),
-        );
+        quad(pt(10.1, o[k]), pt(10.1, o[n]), pt(10.1, i[n]), pt(10.1, i[k]));
+        quad(pt(10.1, i[k]), pt(10.1, i[n]), pt(20.2, i[n]), pt(20.2, i[k]));
     }
     let seam_zs: Vec<f64> = facets
         .iter()
         .flat_map(|t| [t.a.z, t.b.z, t.c.z])
         .filter(|z| (*z - 10.1).abs() < 1e-6)
         .collect();
-    assert!(
-        seam_zs.iter().any(|&z| z < 10.1) && seam_zs.iter().any(|&z| z > 10.1),
-        "expected +/-ULP scatter: {seam_zs:?}"
-    );
+    assert!(seam_zs.iter().any(|&z| z < 10.1) && seam_zs.iter().any(|&z| z > 10.1), "expected +/-ULP scatter: {seam_zs:?}");
 
     let mid = slice::slice(&facets, 10.1).expect("scattered shoulder seam slices cleanly");
     assert_eq!(mid.loops().len(), 1);
-    assert!(
-        close(mid.area(), 12.3 * 17.3),
-        "expected full shoulder area 212.79, got {}",
-        mid.area()
-    );
-    assert!(
-        mid.contains(Point2::new(12.0, 17.0)),
-        "outer shoulder corner must stay inside outline"
-    );
+    assert!(close(mid.area(), 12.3 * 17.3), "expected full shoulder area 212.79, got {}", mid.area());
+    assert!(mid.contains(Point2::new(12.0, 17.0)), "outer shoulder corner must stay inside outline");
 
-    let boss =
-        slice::slice(&facets, 10.1 + 1e-6).expect("upper boss 1e-6 mm above seam slices cleanly");
+    let boss = slice::slice(&facets, 10.1 + 1e-6).expect("upper boss 1e-6 mm above seam slices cleanly");
     assert_eq!(boss.loops().len(), 1);
-    assert!(
-        close(boss.area(), 8.0 * 13.0),
-        "expected upper boss area 104.0, got {}",
-        boss.area()
-    );
+    assert!(close(boss.area(), 8.0 * 13.0), "expected upper boss area 104.0, got {}", boss.area());
 }

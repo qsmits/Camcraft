@@ -10,22 +10,10 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
 fn hole(entry: f64, floor: f64) -> Hole {
-    Hole {
-        xy: Point2::new(8.0, 8.0),
-        radius: 3.0,
-        entry_z: entry,
-        floor_z: floor,
-        through: false,
-        stepped: false,
-    }
+    Hole { xy: Point2::new(8.0, 8.0), radius: 3.0, entry_z: entry, floor_z: floor, through: false, stepped: false }
 }
 
-fn axial<'a>(
-    tool: &'a crate::tools::Tool,
-    holes: &'a [Hole],
-    r_z: f64,
-    cycle: CycleChoice,
-) -> CycleParams<'a> {
+fn axial<'a>(tool: &'a crate::tools::Tool, holes: &'a [Hole], r_z: f64, cycle: CycleChoice) -> CycleParams<'a> {
     CycleParams {
         material_top: &[],
         through_clear: THROUGH_CLEAR,
@@ -40,8 +28,7 @@ fn axial<'a>(
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes,
-        deep: None,
+        holes, deep: None,
     }
 }
 
@@ -76,11 +63,7 @@ fn auto_reads_a_lower_r_plane_as_the_start_of_the_depth() {
     let tool = drill_tool(6.0);
     let holes = [hole(10.0, 2.0)];
     let t = drill(&axial(&tool, &holes, 7.0, CycleChoice::Auto)).expect("drills");
-    assert_eq!(
-        kinds(&t),
-        [CycleKind::Drill],
-        "5 mm from the R plane on a 6 mm drill"
-    );
+    assert_eq!(kinds(&t), [CycleKind::Drill], "5 mm from the R plane on a 6 mm drill");
 }
 
 /// `Deep` posts the full-retract cycle on a hole that Auto would drill
@@ -91,28 +74,14 @@ fn the_deep_choice_is_the_full_retract_cycle() {
     let holes = [hole(10.0, 6.5), hole(10.0, 2.0)];
     let t = drill(&axial(&tool, &holes, 12.0, CycleChoice::Deep)).expect("drills");
     assert_eq!(kinds(&t), [CycleKind::Deep, CycleKind::Deep]);
-    assert!(
-        (t.cycles[1].peck - 6.0).abs() < 1e-9,
-        "the auto G83 step is one diameter"
-    );
+    assert!((t.cycles[1].peck - 6.0).abs() < 1e-9, "the auto G83 step is one diameter");
 }
 
 fn cross_hole(floor_d: f64) -> CrossHole {
-    CrossHole {
-        origin: Point3::new(15.0, 0.0, 10.0),
-        dir: Point3::new(-1.0, 0.0, 0.0),
-        radius: 1.0,
-        entry_d: 0.0,
-        floor_d,
-        through: false,
-    }
+    CrossHole { origin: Point3::new(15.0, 0.0, 10.0), dir: Point3::new(-1.0, 0.0, 0.0), radius: 1.0, entry_d: 0.0, floor_d, through: false }
 }
 
-fn radial<'a>(
-    tool: &'a crate::tools::Tool,
-    holes: &'a [CrossHole],
-    cycle: CycleChoice,
-) -> CrossParams<'a> {
+fn radial<'a>(tool: &'a crate::tools::Tool, holes: &'a [CrossHole], cycle: CycleChoice) -> CrossParams<'a> {
     CrossParams {
         clearance_d: 2.0,
         r_d: 1.0,
@@ -133,10 +102,7 @@ fn radial<'a>(
 }
 
 fn plunges(t: &crate::cl::Toolpath) -> usize {
-    t.moves
-        .iter()
-        .filter(|m| m.kind == crate::cl::MoveKind::Plunge)
-        .count()
+    t.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Plunge).count()
 }
 
 /// The radial law: the R standoff outside the mouth is air too. 8 mm in
@@ -151,11 +117,7 @@ fn a_cross_hole_reads_its_depth_from_the_mouth_and_takes_deep() {
     let t = cross_drill(&radial(&tool, &holes, CycleChoice::Auto)).expect("drills");
     assert_eq!(plunges(&t), 2, "a chip-break peck of 6 mm steps");
     let t = cross_drill(&radial(&tool, &holes, CycleChoice::Deep)).expect("drills");
-    assert_eq!(
-        plunges(&t),
-        5,
-        "full retracts of 2 mm steps from the standoff: -1, -3, -5, -7, -8"
-    );
+    assert_eq!(plunges(&t), 5, "full retracts of 2 mm steps from the standoff: -1, -3, -5, -7, -8");
 }
 
 /// The review case: the depth in material picks the Auto cycle, but the
@@ -169,15 +131,9 @@ fn a_far_radial_standoff_is_refused_by_the_peck_budget() {
     let holes = [cross_hole(-8.0)];
     for cycle in [CycleChoice::Peck, CycleChoice::Auto, CycleChoice::Deep] {
         for r_d in [30_000.0, 1e20] {
-            let p = CrossParams {
-                r_d,
-                ..radial(&tool, &holes, cycle)
-            };
+            let p = CrossParams { r_d, ..radial(&tool, &holes, cycle) };
             let e = cross_drill(&p).expect_err("a far standoff is refused");
-            assert!(
-                e.to_string().contains("peck plan unusable"),
-                "{cycle:?} at {r_d}: {e}"
-            );
+            assert!(e.to_string().contains("peck plan unusable"), "{cycle:?} at {r_d}: {e}");
         }
     }
 }
@@ -191,33 +147,14 @@ fn auto_counts_the_material_over_the_mouth() {
     let tool = drill_tool(6.0);
     let holes = [hole(10.0, 6.5)];
     let with = |tops: &[f64]| {
-        let p = CycleParams {
-            material_top: tops,
-            ..axial(&tool, &holes, 19.0, CycleChoice::Auto)
-        };
+        let p = CycleParams { material_top: tops, ..axial(&tool, &holes, 19.0, CycleChoice::Auto) };
         kinds(&drill(&p).expect("drills"))
     };
-    assert_eq!(
-        with(&[17.0]),
-        [CycleKind::Peck],
-        "7 mm of stock over the mouth: 10.5 mm deep"
-    );
-    assert_eq!(
-        with(&[10.0]),
-        [CycleKind::Drill],
-        "the stock is cut to the mouth: 3.5 mm"
-    );
+    assert_eq!(with(&[17.0]), [CycleKind::Peck], "7 mm of stock over the mouth: 10.5 mm deep");
+    assert_eq!(with(&[10.0]), [CycleKind::Drill], "the stock is cut to the mouth: 3.5 mm");
     assert_eq!(with(&[]), [CycleKind::Drill], "no reading: the mouth");
-    assert_eq!(
-        with(&[f64::NAN]),
-        [CycleKind::Drill],
-        "a non-finite reading: the mouth"
-    );
-    assert_eq!(
-        with(&[40.0]),
-        [CycleKind::Peck],
-        "clamped to the R plane z 19: 12.5 mm"
-    );
+    assert_eq!(with(&[f64::NAN]), [CycleKind::Drill], "a non-finite reading: the mouth");
+    assert_eq!(with(&[40.0]), [CycleKind::Peck], "clamped to the R plane z 19: 12.5 mm");
 }
 
 /// The radial twin: the raw stock (`stock_r`) over a mouth on the part is
@@ -229,24 +166,13 @@ fn a_cross_hole_counts_the_raw_stock_over_its_mouth() {
     let tool = drill_tool(2.0);
     let holes = [cross_hole(-8.0)];
     let at = |stock_r: f64, r_d: f64| {
-        let p = CrossParams {
-            stock_r,
-            r_d,
-            clearance_d: r_d + 1.0,
-            ..radial(&tool, &holes, CycleChoice::Auto)
-        };
+        let p = CrossParams { stock_r, r_d, clearance_d: r_d + 1.0, ..radial(&tool, &holes, CycleChoice::Auto) };
         let t = cross_drill(&p).expect("drills");
-        t.moves
-            .iter()
-            .filter(|m| m.kind == crate::cl::MoveKind::Rapid)
-            .count()
+        t.moves.iter().filter(|m| m.kind == crate::cl::MoveKind::Rapid).count()
     };
     let flush = at(15.0, 12.0);
     let buried = at(25.0, 12.0);
-    assert!(
-        buried > flush,
-        "full retracts take more rapids than chip breaks: {buried} vs {flush}"
-    );
+    assert!(buried > flush, "full retracts take more rapids than chip breaks: {buried} vs {flush}");
 }
 
 /// Review of 4cbc56ee9: a depth that sits on an Auto limit up to float
@@ -260,18 +186,10 @@ fn an_auto_limit_reads_the_same_under_roundoff() {
     let up = |x: f64| f64::from_bits(x.to_bits() + 4);
     let down = |x: f64| f64::from_bits(x.to_bits() - 4);
     for depth in [down(16.0), 16.0, up(16.0)] {
-        assert_eq!(
-            auto_kind(D, depth, 4.0),
-            CycleKind::Peck,
-            "4 x d under roundoff: {depth:e}"
-        );
+        assert_eq!(auto_kind(D, depth, 4.0), CycleKind::Peck, "4 x d under roundoff: {depth:e}");
     }
     for depth in [down(4.0), 4.0, up(4.0)] {
-        assert_eq!(
-            auto_kind(D, depth, 4.0),
-            CycleKind::Drill,
-            "1 x d under roundoff: {depth:e}"
-        );
+        assert_eq!(auto_kind(D, depth, 4.0), CycleKind::Drill, "1 x d under roundoff: {depth:e}");
     }
     assert_eq!(auto_kind(D, 16.0 + 2.0 * AUTO_TOL, 4.0), CycleKind::Deep);
     assert_eq!(auto_kind(D, 4.0 + 2.0 * AUTO_TOL, 4.0), CycleKind::Peck);
@@ -280,24 +198,11 @@ fn an_auto_limit_reads_the_same_under_roundoff() {
     let tool = drill_tool(4.0);
     let holes = [cross_hole(-6.0)];
     let kinds_at = |stock_r: f64| {
-        let p = CrossParams {
-            stock_r,
-            r_d: 12.0,
-            clearance_d: 13.0,
-            ..radial(&tool, &holes, CycleChoice::Auto)
-        };
+        let p = CrossParams { stock_r, r_d: 12.0, clearance_d: 13.0, ..radial(&tool, &holes, CycleChoice::Auto) };
         let t = cross_drill(&p).expect("drills");
         t.moves.iter().map(|m| m.kind).collect::<Vec<_>>()
     };
     let exact = kinds_at(25.0);
-    assert_eq!(
-        kinds_at(up(25.0)),
-        exact,
-        "a roundoff over the stock radius keeps the cycle"
-    );
-    assert_eq!(
-        kinds_at(down(25.0)),
-        exact,
-        "a roundoff under the stock radius keeps the cycle"
-    );
+    assert_eq!(kinds_at(up(25.0)), exact, "a roundoff over the stock radius keeps the cycle");
+    assert_eq!(kinds_at(down(25.0)), exact, "a roundoff under the stock radius keeps the cycle");
 }

@@ -17,18 +17,12 @@ fn goldens() -> PathBuf {
 }
 
 fn run(args: &[&std::ffi::OsStr]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_camcraft-cl"))
-        .args(args)
-        .output()
-        .expect("spawn")
+    Command::new(env!("CARGO_BIN_EXE_camcraft-cl")).args(args).output().expect("spawn")
 }
 
 /// The CL text of a golden, and the block of annotation lines after it (empty for a plain dump).
 fn split_annotations(all: &str) -> (&str, &str) {
-    let at = ["\n; note: ", "\n; warning: "]
-        .iter()
-        .filter_map(|m| all.find(m))
-        .min();
+    let at = ["\n; note: ", "\n; warning: "].iter().filter_map(|m| all.find(m)).min();
     at.map_or((all, ""), |i| all.split_at(i + 1))
 }
 
@@ -40,18 +34,11 @@ fn cl_text_round_trips_every_golden() {
         if p.extension().is_none_or(|x| x != "cl") {
             continue;
         }
-        let all = std::fs::read_to_string(&p)
-            .expect("read golden")
-            .replace("\r\n", "\n");
+        let all = std::fs::read_to_string(&p).expect("read golden").replace("\r\n", "\n");
         // #4055: an equivalence golden (#3750) ends with the path's notes and warnings, one `; note:` or
         // `; warning:` line each, after the CL text. Only the CL text round-trips.
         let (src, tail) = split_annotations(&all);
-        assert!(
-            tail.lines()
-                .all(|l| l.starts_with("; note: ") || l.starts_with("; warning: ")),
-            "{}",
-            p.display()
-        );
+        assert!(tail.lines().all(|l| l.starts_with("; note: ") || l.starts_with("; warning: ")), "{}", p.display());
         let src = src.to_string();
         let t = match text::from_text(&src) {
             Ok(t) => t,
@@ -69,16 +56,9 @@ fn cl_bin_prints_move_stats() {
     let p = goldens().join("contour_disc_hole.cl");
     let o = run(&[p.as_os_str()]);
     let out = String::from_utf8_lossy(&o.stdout);
-    assert!(
-        o.status.success(),
-        "{out}{}",
-        String::from_utf8_lossy(&o.stderr)
-    );
+    assert!(o.status.success(), "{out}{}", String::from_utf8_lossy(&o.stderr));
     // #7026: the seam chord of each level is an arc on its corner circle.
-    assert!(
-        out.contains("moves: 46 (rapid 8, feed 34, plunge 4, arcs 24)"),
-        "{out}"
-    );
+    assert!(out.contains("moves: 46 (rapid 8, feed 34, plunge 4, arcs 24)"), "{out}");
     assert!(out.contains("chained: true"), "{out}");
 }
 
@@ -98,10 +78,7 @@ fn cl_bin_refuses_bad_input() {
         let o = run(&[bad.as_os_str()]);
         let err = String::from_utf8_lossy(&o.stderr);
         assert_eq!(o.status.code(), Some(1), "{body:?}: {err}");
-        assert!(
-            err.contains(why) && !err.contains("panicked"),
-            "{body:?}: {err}"
-        );
+        assert!(err.contains(why) && !err.contains("panicked"), "{body:?}: {err}");
     }
     let _ = std::fs::remove_file(bad);
     let o = run(&["no-such-file.cl".as_ref()]);

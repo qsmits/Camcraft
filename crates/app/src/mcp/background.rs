@@ -23,15 +23,15 @@ use std::io::{BufRead, Read, Write};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use super::{MAX_LINE_BYTES, Server, tool_err, tool_ok};
+use super::{tool_err, tool_ok, Server, MAX_LINE_BYTES};
 use crate::commands::{FinishedProgramRound, GenRead, StagedGeneration};
 use crate::jobs::{self, GenRun, Landed, Outcome, Started};
 use crate::model;
 use crate::operation::OpStatus;
 use crate::script::api;
-use wire::{Call, cancelled_request, tool_call_id};
+use wire::{cancelled_request, tool_call_id, Call};
 
 mod program;
 mod wire;
@@ -50,10 +50,7 @@ pub(super) enum Event {
     /// A worker finished the job of `ticket`.
     Done { ticket: u64, result: Box<Outcome> },
     /// #6837: a worker finished one round of `generate {"all": true}`, or its text when it panicked.
-    ProgramDone {
-        ticket: u64,
-        round: Result<Box<FinishedProgramRound>, String>,
-    },
+    ProgramDone { ticket: u64, round: Result<Box<FinishedProgramRound>, String> },
 }
 
 /// A test hook: each worker waits for one message before it runs.
@@ -85,10 +82,7 @@ struct Running {
 
 impl Server {
     fn generating(&self) -> bool {
-        self.bg.as_ref().is_some_and(|b| {
-            b.running.as_ref().is_some_and(|r| !r.cancelled)
-                || b.program.as_ref().is_some_and(|p| !p.cancelled)
-        })
+        self.bg.as_ref().is_some_and(|b| b.running.as_ref().is_some_and(|r| !r.cancelled) || b.program.as_ref().is_some_and(|p| !p.cancelled))
     }
 
     fn on_event(&mut self, ev: Event) -> Option<String> {
@@ -96,9 +90,7 @@ impl Server {
             Event::Line(Ok(line)) => self.on_line(&line),
             Event::Line(Err(msg)) => Some(super::parse_error(&msg)),
             Event::Done { ticket, result } => self.on_done(ticket, *result).map(|v| v.to_string()),
-            Event::ProgramDone { ticket, round } => {
-                self.on_program_done(ticket, round).map(|v| v.to_string())
-            }
+            Event::ProgramDone { ticket, round } => self.on_program_done(ticket, round).map(|v| v.to_string()),
             Event::Eof | Event::Failed(_) => None,
         }
     }
@@ -122,9 +114,7 @@ impl Server {
             if let Some(id) = tool_call_id(&msg, tool)
                 && let Some(name) = self.running_name()
             {
-                let why = format!(
-                    "{tool}: refused while generate runs ({name}) - wait for its worker to finish"
-                );
+                let why = format!("{tool}: refused while generate runs ({name}) - wait for its worker to finish");
                 return Some(answer(&id, tool_err(&why)).to_string());
             }
         }
@@ -135,10 +125,7 @@ impl Server {
 
     fn running_name(&self) -> Option<String> {
         let bg = self.bg.as_ref()?;
-        bg.running
-            .as_ref()
-            .map(|r| r.current.clone())
-            .or_else(|| bg.program.as_ref().map(|p| p.current.clone()))
+        bg.running.as_ref().map(|r| r.current.clone()).or_else(|| bg.program.as_ref().map(|p| p.current.clone()))
     }
 
     /// Keep a cancelled worker in the single-worker budget until it finishes.
@@ -156,9 +143,7 @@ impl Server {
 
     fn start(&mut self, id: Value, names: Vec<Value>) -> Option<Value> {
         if let Some(name) = self.running_name() {
-            let why = format!(
-                "generate: another generate is running ({name}) - wait for its worker to finish"
-            );
+            let why = format!("generate: another generate is running ({name}) - wait for its worker to finish");
             return Some(answer(&id, tool_err(&why)));
         }
         let queue = match api::generate_targets(&self.env, &names) {
@@ -166,17 +151,7 @@ impl Server {
             Err(e) => return Some(answer(&id, tool_err(&format!("generate: {e}")))),
         };
         let unnamed = names.is_empty();
-        self.advance(Running {
-            id,
-            ticket: 0,
-            current: String::new(),
-            job: GenRun::new("", GenRead::Now),
-            queue,
-            unnamed,
-            done: Vec::new(),
-            refused: Vec::new(),
-            cancelled: false,
-        })
+        self.advance(Running { id, ticket: 0, current: String::new(), job: GenRun::new("", GenRead::Now), queue, unnamed, done: Vec::new(), refused: Vec::new(), cancelled: false })
     }
 
     /// Stage the next operation and hand it to a worker; `None` while a
@@ -188,27 +163,18 @@ impl Server {
                 return None;
             }
             let Some(name) = run.queue.pop_front() else {
-                let names: Vec<String> = run
-                    .done
-                    .iter()
-                    .filter_map(|op| op["key"].as_str().map(str::to_owned))
-                    .collect();
-                return Some(answer(
-                    &run.id,
-                    match api::outcome_text(&run.refused, &names) {
-                        Some(text) => tool_err(&format!("generate: {text}")),
-                        None => tool_ok(json!({ "generated": run.done })),
-                    },
-                ));
+                let names: Vec<String> = run.done.iter().filter_map(|op| op["key"].as_str().map(str::to_owned)).collect();
+                return Some(answer(&run.id, match api::outcome_text(&run.refused, &names) {
+                    Some(text) => tool_err(&format!("generate: {text}")),
+                    None => tool_ok(json!({ "generated": run.done })),
+                }));
             };
             // Other calls can delete or re-create operations while a worker runs.
             // Retain names only and resolve the current entity at each use.
             let Some(entity) = model::find_by_name(self.env.session.world(), &name) else {
                 continue;
             };
-            if run.unnamed
-                && crate::operation::status_of(self.env.session.world(), &entity) == OpStatus::Ok
-            {
+            if run.unnamed && crate::operation::status_of(self.env.session.world(), &entity) == OpStatus::Ok {
                 continue;
             }
             run.current.clone_from(&name);
@@ -224,20 +190,14 @@ impl Server {
                 }
             };
             let Some(bg) = self.bg.as_mut() else {
-                return Some(answer(
-                    &run.id,
-                    tool_err("generate: the session has no background lane"),
-                ));
+                return Some(answer(&run.id, tool_err("generate: the session has no background lane")));
             };
             bg.next_ticket = bg.next_ticket.wrapping_add(1);
             let ticket = bg.next_ticket;
             let events = bg.events.clone();
             let deliver = move |outcome: Outcome| {
                 // The session may have ended; nobody waits for the result then.
-                let _ = events.send(Event::Done {
-                    ticket,
-                    result: Box::new(outcome),
-                });
+                let _ = events.send(Event::Done { ticket, result: Box::new(outcome) });
             };
             match jobs::start(staged, self.gate.clone().map(hold), deliver) {
                 Started::Worker(job) => {
@@ -287,9 +247,7 @@ impl Server {
             // A cancelled call gets no answer (MCP); `advance` stops.
             Landed::Cancelled => return Ok(()),
             Landed::Discarded => {
-                let why = format!(
-                    "generate: {name} - discarded: the operation changed while it generated - generate it again"
-                );
+                let why = format!("generate: {name} - discarded: the operation changed while it generated - generate it again");
                 return Err(answer(&run.id, tool_err(&why)));
             }
             Landed::Refused { err, .. } => {
@@ -298,12 +256,7 @@ impl Server {
             }
         }
         let Some(entity) = model::find_by_name(self.env.session.world(), &name) else {
-            return Err(answer(
-                &run.id,
-                tool_err(&format!(
-                    "generate: {name} - the operation no longer exists"
-                )),
-            ));
+            return Err(answer(&run.id, tool_err(&format!("generate: {name} - the operation no longer exists"))));
         };
         // #6374 S4: the notes are made with the row, from the same read of the world.
         let mut row = api::op_view(&self.env, &name, &entity, false);
@@ -340,26 +293,15 @@ pub(super) fn generate_call(msg: &Value) -> Option<(Value, Vec<Value>)> {
 /// The stdio loop with the background lane: a reader thread moves lines
 /// in, workers move results in, and this thread owns the world and the
 /// output. At the end of input a running generate still gets its answer.
-pub(super) fn serve_with<R: BufRead + Send + 'static>(
-    mut server: Server,
-    input: R,
-    mut output: impl Write,
-) -> std::io::Result<()> {
+pub(super) fn serve_with<R: BufRead + Send + 'static>(mut server: Server, input: R, mut output: impl Write) -> std::io::Result<()> {
     // One queued event plus the reader's current line bounds input memory.
     // Worker completion shares the queue and cannot grow it.
     let (tx, rx) = mpsc::sync_channel(1);
-    server.bg = Some(Background {
-        events: tx.clone(),
-        running: None,
-        program: None,
-        next_ticket: 0,
-    });
+    server.bg = Some(Background { events: tx.clone(), running: None, program: None, next_ticket: 0 });
     // A generic blocking reader cannot be interrupted. Give it owned input so
     // an output error can return immediately. It exits on its next read/send
     // after the session drops the receiver, without retaining the session.
-    std::thread::Builder::new()
-        .name("mcp-stdin".into())
-        .spawn(move || read_lines(input, &tx))?;
+    std::thread::Builder::new().name("mcp-stdin".into()).spawn(move || read_lines(input, &tx))?;
     let mut ended = false;
     loop {
         if ended && !server.generating() {
@@ -386,23 +328,16 @@ pub(super) fn serve_with<R: BufRead + Send + 'static>(
 /// that is not UTF-8 goes over as its parse-error text.
 fn read_lines(mut input: impl BufRead, tx: &SyncSender<Event>) {
     let mut buf = Vec::new();
-    let cap = u64::try_from(MAX_LINE_BYTES)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
+    let cap = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX).saturating_add(1);
     loop {
         buf.clear();
         let ev = match (&mut input).take(cap).read_until(b'\n', &mut buf) {
             Ok(0) => Event::Eof,
-            Ok(_) if !buf.ends_with(b"\n") && buf.len() > MAX_LINE_BYTES => {
-                match super::skip_line(&mut input) {
-                    Ok(()) => Event::Line(Err(format!("line longer than {MAX_LINE_BYTES} bytes"))),
-                    Err(e) => Event::Failed(e),
-                }
-            }
-            Ok(_) => Event::Line(
-                String::from_utf8(std::mem::take(&mut buf))
-                    .map_err(|e| format!("the line is not UTF-8: {}", e.utf8_error())),
-            ),
+            Ok(_) if !buf.ends_with(b"\n") && buf.len() > MAX_LINE_BYTES => match super::skip_line(&mut input) {
+                Ok(()) => Event::Line(Err(format!("line longer than {MAX_LINE_BYTES} bytes"))),
+                Err(e) => Event::Failed(e),
+            },
+            Ok(_) => Event::Line(String::from_utf8(std::mem::take(&mut buf)).map_err(|e| format!("the line is not UTF-8: {}", e.utf8_error()))),
             Err(e) => Event::Failed(e),
         };
         let last = matches!(ev, Event::Eof | Event::Failed(_));
@@ -435,21 +370,10 @@ mod tests {
             cancelled: false,
         };
         let mut server = Server::new();
-        server.bg = Some(Background {
-            events,
-            running: Some(run),
-            program: None,
-            next_ticket: 1,
-        });
+        server.bg = Some(Background { events, running: Some(run), program: None, next_ticket: 1 });
         server.cancel(&json!(11));
-        assert!(
-            !stop.load(std::sync::atomic::Ordering::Relaxed),
-            "another request's cancel"
-        );
+        assert!(!stop.load(std::sync::atomic::Ordering::Relaxed), "another request's cancel");
         server.cancel(&json!(10));
-        assert!(
-            stop.load(std::sync::atomic::Ordering::Relaxed),
-            "the running request's cancel"
-        );
+        assert!(stop.load(std::sync::atomic::Ordering::Relaxed), "the running request's cancel");
     }
 }

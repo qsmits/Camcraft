@@ -13,7 +13,7 @@ use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
     SelectPost, SetSetupWcsFromPivot, SetStock,
 };
-use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_from_axis_angle};
+use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3, Triangle};
 use camcraft_app::machine::{AxisLimits, Machine};
 use camcraft_app::op_time::{self, ROTARY_RATE_MISSING_NOTE};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -46,26 +46,10 @@ fn hex_bar_triangles() -> Vec<Triangle> {
     for k in 0..6 {
         let a = p[k];
         let b = p[(k + 1) % 6];
-        tris.push(Triangle::new(
-            pt(0.0, a.0, a.1),
-            pt(30.0, b.0, b.1),
-            pt(30.0, a.0, a.1),
-        ));
-        tris.push(Triangle::new(
-            pt(0.0, a.0, a.1),
-            pt(0.0, b.0, b.1),
-            pt(30.0, b.0, b.1),
-        ));
-        tris.push(Triangle::new(
-            pt(0.0, 0.0, 0.0),
-            pt(0.0, b.0, b.1),
-            pt(0.0, a.0, a.1),
-        ));
-        tris.push(Triangle::new(
-            pt(30.0, 0.0, 0.0),
-            pt(30.0, a.0, a.1),
-            pt(30.0, b.0, b.1),
-        ));
+        tris.push(Triangle::new(pt(0.0, a.0, a.1), pt(30.0, b.0, b.1), pt(30.0, a.0, a.1)));
+        tris.push(Triangle::new(pt(0.0, a.0, a.1), pt(0.0, b.0, b.1), pt(30.0, b.0, b.1)));
+        tris.push(Triangle::new(pt(0.0, 0.0, 0.0), pt(0.0, b.0, b.1), pt(0.0, a.0, a.1)));
+        tris.push(Triangle::new(pt(30.0, 0.0, 0.0), pt(30.0, a.0, a.1), pt(30.0, b.0, b.1)));
     }
     tris
 }
@@ -94,9 +78,7 @@ fn posted_feed_secs(nc: &str) -> f64 {
                 _ => {
                     let mut chars = w.chars();
                     let Some(letter) = chars.next() else { continue };
-                    let Ok(val) = chars.as_str().parse::<f64>() else {
-                        continue;
-                    };
+                    let Ok(val) = chars.as_str().parse::<f64>() else { continue };
                     match letter {
                         'X' => next[0] = val,
                         'Y' => next[1] = val,
@@ -149,35 +131,23 @@ fn rotary_contour_estimate_matches_posted_g93_and_g94_time() {
     let mut h = History::default();
     h.execute(
         &world,
-        ok(
-            LoadMachine::builtin(&world, "Tormach 770MX + microARC 4"),
-            "machine",
-        ),
+        ok(LoadMachine::builtin(&world, "Tormach 770MX + microARC 4"), "machine"),
     );
     h.execute(
         &world,
-        ok(
-            SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())),
-            "post",
-        ),
+        ok(SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())), "post"),
     );
     h.execute(
         &world,
         ImportModel::from_mesh("part", Mesh::from_facets(hex_bar_triangles())),
     );
-    h.execute(
-        &world,
-        ok(CreateSetup::new(&world, Some("S"), None), "setup"),
-    );
+    h.execute(&world, ok(CreateSetup::new(&world, Some("S"), None), "setup"));
     h.execute(
         &world,
         ok(
             SetStock::new(
                 &world,
-                StockShape::Cylinder {
-                    diameter: 20.0,
-                    height: 30.0,
-                },
+                StockShape::Cylinder { diameter: 20.0, height: 30.0 },
                 Location {
                     pos: Point3::new(0.0, 0.0, 0.0),
                     rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
@@ -188,10 +158,7 @@ fn rotary_contour_estimate_matches_posted_g93_and_g94_time() {
     );
     h.execute(
         &world,
-        ok(
-            SetSetupWcsFromPivot::new(&world, "S", Some([0.0; 3])),
-            "pivot",
-        ),
+        ok(SetSetupWcsFromPivot::new(&world, "S", Some([0.0; 3])), "pivot"),
     );
     let mut ball = catalog()
         .into_iter()
@@ -235,10 +202,7 @@ fn rotary_contour_estimate_matches_posted_g93_and_g94_time() {
             "op",
         ),
     );
-    h.execute(
-        &world,
-        ok(GenerateOperation::new(&world, "Rings"), "generate"),
-    );
+    h.execute(&world, ok(GenerateOperation::new(&world, "Rings"), "generate"));
 
     let posted = ok(posting::post_setup_unwritten(&world), "post");
     let nc_secs = posted_feed_secs(&posted.program);
@@ -247,19 +211,13 @@ fn rotary_contour_estimate_matches_posted_g93_and_g94_time() {
 
     // Posted F words are >30 min (linear-only without A rate would be ~3-4 min);
     // estimate must match the posted F-word time closely.
-    assert!(
-        nc_secs > 1800.0,
-        "expected >30 min posted program, got {nc_secs:.1} s"
-    );
+    assert!(nc_secs > 1800.0, "expected >30 min posted program, got {nc_secs:.1} s");
     let rel_err = (cut_s - nc_secs).abs() / nc_secs;
     assert!(
         rel_err < 0.02,
         "cut_s ({cut_s:.1} s) should match posted F-word time ({nc_secs:.1} s), rel_err={rel_err:.4}"
     );
-    assert!(
-        !pt.rotary_rate_missing(),
-        "Tormach microARC 4 states A rate 360 deg/min"
-    );
+    assert!(!pt.rotary_rate_missing(), "Tormach microARC 4 states A rate 360 deg/min");
     assert_eq!(pt.not_counted_text(), NOT_COUNTED);
     assert!(program_time::counted().contains("rotary axis rate"));
 
@@ -274,74 +232,27 @@ fn non_rotary_and_indexed_operations_keep_exact_linear_estimate() {
     let mut h = History::default();
     h.execute(
         &world,
-        ok(
-            LoadMachine::builtin(&world, "Tormach 770MX + microARC 4"),
-            "machine",
-        ),
+        ok(LoadMachine::builtin(&world, "Tormach 770MX + microARC 4"), "machine"),
     );
 
     // Pure 3-axis path: 100 mm rapid + 120 mm feed at 600 mm/min = 1.0 s rapid, 12.0 s cut.
     let moves_3ax = vec![
-        Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, 0.0, 20.0),
-            Point3::new(100.0, 0.0, 20.0),
-            None,
-        ),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(100.0, 0.0, 20.0),
-            Point3::new(220.0, 0.0, 20.0),
-            Some(600.0),
-        ),
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 20.0), Point3::new(100.0, 0.0, 20.0), None),
+        Move::new(MoveKind::Feed, Point3::new(100.0, 0.0, 20.0), Point3::new(220.0, 0.0, 20.0), Some(600.0)),
     ];
-    let e3 = world
-        .entity()
-        .set(Toolpath::new(
-            ClPath {
-                moves: moves_3ax,
-                ..Default::default()
-            },
-            Vec::new(),
-        ))
-        .id();
+    let e3 = world.entity().set(Toolpath::new(ClPath { moves: moves_3ax, ..Default::default() }, Vec::new())).id();
     let t3 = op_time::cached(&world, &e3).expect("3-axis op time");
     assert!((t3.cut_s - 12.0).abs() < 1e-9, "{t3:?}");
     assert!((t3.rapid_s - 100.0 / RAPID_MM_S).abs() < 1e-9, "{t3:?}");
     assert!(!t3.rotary_rate_missing, "{t3:?}");
 
     // 3+2 indexed path: constant tilted axis across all moves (no rotary turn during cut).
-    let tilt = [
-        0.0,
-        -(45.0_f64.to_radians().sin()),
-        45.0_f64.to_radians().cos(),
-    ];
+    let tilt = [0.0, -(45.0_f64.to_radians().sin()), 45.0_f64.to_radians().cos()];
     let moves_3p2 = vec![
-        Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, 0.0, 20.0),
-            Point3::new(10.0, 0.0, 20.0),
-            None,
-        )
-        .with_axis(tilt),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(10.0, 0.0, 20.0),
-            Point3::new(70.0, 0.0, 20.0),
-            Some(600.0),
-        )
-        .with_axis(tilt),
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 20.0), Point3::new(10.0, 0.0, 20.0), None).with_axis(tilt),
+        Move::new(MoveKind::Feed, Point3::new(10.0, 0.0, 20.0), Point3::new(70.0, 0.0, 20.0), Some(600.0)).with_axis(tilt),
     ];
-    let e_idx = world
-        .entity()
-        .set(Toolpath::new(
-            ClPath {
-                moves: moves_3p2,
-                ..Default::default()
-            },
-            Vec::new(),
-        ))
-        .id();
+    let e_idx = world.entity().set(Toolpath::new(ClPath { moves: moves_3p2, ..Default::default() }, Vec::new())).id();
     let t_idx = op_time::cached(&world, &e_idx).expect("3+2 op time");
     assert!((t_idx.cut_s - 6.0).abs() < 1e-9, "{t_idx:?}");
     assert!(!t_idx.rotary_rate_missing, "{t_idx:?}");
@@ -368,41 +279,14 @@ fn unrated_rotary_emits_note_and_updates_when_rate_is_added() {
     let a0 = [0.0, 0.0, 1.0];
     let a90 = [0.0, -1.0, 0.0];
     let moves = vec![
-        Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, 0.0, 10.0),
-            Point3::new(0.0, 0.0, 10.0),
-            None,
-        )
-        .with_axis(a0),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, 10.0),
-            Point3::new(1.0, 0.0, 10.0),
-            Some(1200.0),
-        )
-        .with_axis(a90),
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 10.0), None).with_axis(a0),
+        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(1.0, 0.0, 10.0), Some(1200.0)).with_axis(a90),
     ];
-    let e = world
-        .entity()
-        .set(Toolpath::new(
-            ClPath {
-                moves,
-                ..Default::default()
-            },
-            Vec::new(),
-        ))
-        .id();
+    let e = world.entity().set(Toolpath::new(ClPath { moves, ..Default::default() }, Vec::new())).id();
 
     let t_unrated = op_time::cached(&world, &e).expect("unrated op time");
-    assert!(
-        t_unrated.rotary_rate_missing,
-        "unrated rotary must set rotary_rate_missing"
-    );
-    assert!(
-        (t_unrated.cut_s - 0.05).abs() < 1e-9,
-        "falls back to linear time: {t_unrated:?}"
-    );
+    assert!(t_unrated.rotary_rate_missing, "unrated rotary must set rotary_rate_missing");
+    assert!((t_unrated.cut_s - 0.05).abs() < 1e-9, "falls back to linear time: {t_unrated:?}");
 
     let pt = program_time::ProgramTime {
         ops: vec![program_time::OpCut {
@@ -416,15 +300,10 @@ fn unrated_rotary_emits_note_and_updates_when_rate_is_added() {
     assert!(pt.rotary_rate_missing());
     let json = pt.to_json();
     assert!(
-        json["not_counted"]
-            .as_str()
-            .is_some_and(|s| s.contains(ROTARY_RATE_MISSING_NOTE)),
+        json["not_counted"].as_str().is_some_and(|s| s.contains(ROTARY_RATE_MISSING_NOTE)),
         "program_time.not_counted must carry the missing-rate note: {json}"
     );
-    assert_eq!(
-        json["operations"][0]["note"],
-        serde_json::json!(ROTARY_RATE_MISSING_NOTE)
-    );
+    assert_eq!(json["operations"][0]["note"], serde_json::json!(ROTARY_RATE_MISSING_NOTE));
 
     // Now mount a machine with A feed = 360 deg/min: 90 deg at 360 deg/min = 15.0 s!
     let mut rated_machine = unrated_machine;
@@ -432,14 +311,8 @@ fn unrated_rotary_emits_note_and_updates_when_rate_is_added() {
     camcraft_app::machine::set(&world, "rated.mch", Some(&rated_machine));
 
     let t_rated = op_time::cached(&world, &e).expect("rated op time");
-    assert!(
-        !t_rated.rotary_rate_missing,
-        "rated rotary clears rotary_rate_missing"
-    );
-    assert!(
-        (t_rated.cut_s - 15.0).abs() < 1e-9,
-        "90 deg at 360 deg/min is 15 s: {t_rated:?}"
-    );
+    assert!(!t_rated.rotary_rate_missing, "rated rotary clears rotary_rate_missing");
+    assert!((t_rated.cut_s - 15.0).abs() < 1e-9, "90 deg at 360 deg/min is 15 s: {t_rated:?}");
 }
 
 #[test]
@@ -469,102 +342,32 @@ fn pure_rotary_and_c_axis_moves_respect_stated_rotary_rate() {
 
     // Pure rotary A feed (from == to, 180 deg turn at 360 deg/min = 30.0 s).
     let a_moves = vec![
-        Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, 0.0, 10.0),
-            Point3::new(0.0, 0.0, 10.0),
-            None,
-        )
-        .with_axis([0.0, 0.0, 1.0]),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, 10.0),
-            Point3::new(0.0, 0.0, 10.0),
-            Some(1200.0),
-        )
-        .with_axis([0.0, 0.0, -1.0]),
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 10.0), None)
+            .with_axis([0.0, 0.0, 1.0]),
+        Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 10.0), Some(1200.0))
+            .with_axis([0.0, 0.0, -1.0]),
     ];
-    let ea = world
-        .entity()
-        .set(Toolpath::new(
-            ClPath {
-                moves: a_moves,
-                ..Default::default()
-            },
-            Vec::new(),
-        ))
-        .id();
+    let ea = world.entity().set(Toolpath::new(ClPath { moves: a_moves, ..Default::default() }, Vec::new())).id();
     let ta = op_time::cached(&world, &ea).expect("pure A time");
-    assert!(
-        (ta.cut_s - 30.0).abs() < 1e-9,
-        "180 deg at 360 deg/min is 30 s: {ta:?}"
-    );
+    assert!((ta.cut_s - 30.0).abs() < 1e-9, "180 deg at 360 deg/min is 30 s: {ta:?}");
     assert!(!ta.rotary_rate_missing);
 
     // Unwrapped C-axis feed (0 -> 720 deg at 720 deg/min = 60.0 s).
     let c_moves = vec![
-        Move::new(
-            MoveKind::Rapid,
-            Point3::new(10.0, 0.0, 0.0),
-            Point3::new(10.0, 0.0, 0.0),
-            None,
-        )
-        .with_rotary(0.0),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(10.0, 0.0, 0.0),
-            Point3::new(10.0, 0.0, -1.0),
-            Some(600.0),
-        )
-        .with_rotary(720.0),
+        Move::new(MoveKind::Rapid, Point3::new(10.0, 0.0, 0.0), Point3::new(10.0, 0.0, 0.0), None).with_rotary(0.0),
+        Move::new(MoveKind::Feed, Point3::new(10.0, 0.0, 0.0), Point3::new(10.0, 0.0, -1.0), Some(600.0)).with_rotary(720.0),
     ];
-    let ec = world
-        .entity()
-        .set(Toolpath::new(
-            ClPath {
-                moves: c_moves,
-                ..Default::default()
-            },
-            Vec::new(),
-        ))
-        .id();
+    let ec = world.entity().set(Toolpath::new(ClPath { moves: c_moves, ..Default::default() }, Vec::new())).id();
     let tc = op_time::cached(&world, &ec).expect("C-axis time");
-    assert!(
-        (tc.cut_s - 60.0).abs() < 1e-9,
-        "720 deg at 720 deg/min is 60 s: {tc:?}"
-    );
+    assert!((tc.cut_s - 60.0).abs() < 1e-9, "720 deg at 720 deg/min is 60 s: {tc:?}");
     assert!(!tc.rotary_rate_missing);
 
     // Same XYZ/feed/dwell with a different C turn must not collide in op_time_memo.
     let c_moves_2 = vec![
-        Move::new(
-            MoveKind::Rapid,
-            Point3::new(10.0, 0.0, 0.0),
-            Point3::new(10.0, 0.0, 0.0),
-            None,
-        )
-        .with_rotary(0.0),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(10.0, 0.0, 0.0),
-            Point3::new(10.0, 0.0, -1.0),
-            Some(600.0),
-        )
-        .with_rotary(360.0),
+        Move::new(MoveKind::Rapid, Point3::new(10.0, 0.0, 0.0), Point3::new(10.0, 0.0, 0.0), None).with_rotary(0.0),
+        Move::new(MoveKind::Feed, Point3::new(10.0, 0.0, 0.0), Point3::new(10.0, 0.0, -1.0), Some(600.0)).with_rotary(360.0),
     ];
-    let ec2 = world
-        .entity()
-        .set(Toolpath::new(
-            ClPath {
-                moves: c_moves_2,
-                ..Default::default()
-            },
-            Vec::new(),
-        ))
-        .id();
+    let ec2 = world.entity().set(Toolpath::new(ClPath { moves: c_moves_2, ..Default::default() }, Vec::new())).id();
     let tc2 = op_time::cached(&world, &ec2).expect("second C-axis time");
-    assert!(
-        (tc2.cut_s - 30.0).abs() < 1e-9,
-        "360 deg at 720 deg/min is 30 s: {tc2:?}"
-    );
+    assert!((tc2.cut_s - 30.0).abs() < 1e-9, "360 deg at 720 deg/min is 30 s: {tc2:?}");
 }

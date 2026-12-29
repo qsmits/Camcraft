@@ -17,12 +17,7 @@ use camcraft_app::machining2d::{AdaptiveMethod, PassStart};
 
 /// The material of the level: the stock box less the part's outline.
 fn band(world: &World, name: &str, (lo, hi): (Point3, Point3)) -> Region {
-    let pts = vec![
-        Point2::new(lo.x, lo.y),
-        Point2::new(hi.x, lo.y),
-        Point2::new(hi.x, hi.y),
-        Point2::new(lo.x, hi.y),
-    ];
+    let pts = vec![Point2::new(lo.x, lo.y), Point2::new(hi.x, lo.y), Point2::new(hi.x, hi.y), Point2::new(lo.x, hi.y)];
     let stock = Region::new(vec![Loop::new(pts).expect("box")]).expect("stock");
     stock.difference(&part_outline(world, name)).expect("band")
 }
@@ -35,30 +30,10 @@ fn band(world: &World, name: &str, (lo, hi): (Point3, Point3)) -> Region {
 #[ignore = "heavy lane: app heavy: adaptive_pass_start (#3570: one generation and the full-width meter, about 70 s in debug) - run with --release -- --ignored"]
 fn fig8_outside_adaptive_rings_fallback_cuts_no_move_at_full_width() {
     let (world, _h, name, stock) = fig8_world();
-    let (path, warnings) = adaptive_op(
-        &world,
-        &name,
-        stock,
-        PassStart::Outside,
-        AdaptiveMethod::Spiral,
-    )
-    .expect("generates");
+    let (path, warnings) = adaptive_op(&world, &name, stock, PassStart::Outside, AdaptiveMethod::Spiral).expect("generates");
     let fell = "adaptive: Pass starts at Outside - the HSM plan cannot start a piece of the area in the air";
-    assert!(
-        path.notes.iter().any(|n| n.starts_with(fell)),
-        "the rings fallback is the path under test: {:?}",
-        path.notes
-    );
-    assert!(
-        warnings.len() == 1 && warnings[0].contains("areas: 1, cause: Adaptive"),
-        "one area fell back: {warnings:?}"
-    );
+    assert!(path.notes.iter().any(|n| n.starts_with(fell)), "the rings fallback is the path under test: {:?}", path.notes);
+    assert!(warnings.len() == 1 && warnings[0].contains("areas: 1, cause: Adaptive"), "one area fell back: {warnings:?}");
     let full = full_width_points(&path, &band(&world, &name, stock), R8);
-    assert_eq!(
-        full.len(),
-        0,
-        "{} full-width cut point(s), the first at {:?}",
-        full.len(),
-        full.first()
-    );
+    assert_eq!(full.len(), 0, "{} full-width cut point(s), the first at {:?}", full.len(), full.first());
 }

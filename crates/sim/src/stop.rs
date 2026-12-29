@@ -16,8 +16,8 @@
 //! scope (a test, the CLI, the synchronous MCP tool) never stops.
 
 use std::cell::{Cell, RefCell};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 thread_local! {
     static FLAG: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
@@ -55,11 +55,7 @@ impl Drop for Scope {
 /// is recorded, because the scan that asked ends early.
 #[must_use]
 pub fn requested() -> bool {
-    let stop = FLAG.with(|f| {
-        f.borrow()
-            .as_ref()
-            .is_some_and(|a| a.load(Ordering::Relaxed))
-    });
+    let stop = FLAG.with(|f| f.borrow().as_ref().is_some_and(|a| a.load(Ordering::Relaxed)));
     if stop {
         CUT_SHORT.with(|c| c.set(true));
     }
@@ -91,16 +87,10 @@ mod tests {
             assert!(!requested());
             assert!(!cut_short(), "a clear flag cuts nothing short");
             flag.store(true, Ordering::Relaxed);
-            assert!(
-                !cut_short(),
-                "a set flag that no scan read cut nothing short"
-            );
+            assert!(!cut_short(), "a set flag that no scan read cut nothing short");
             assert!(requested());
             flag.store(false, Ordering::Relaxed);
-            assert!(
-                cut_short(),
-                "a cleared flag does not make the scan complete"
-            );
+            assert!(cut_short(), "a cleared flag does not make the scan complete");
         }
         assert!(!cut_short(), "the scope's drop ends the reading");
         assert!(!requested());

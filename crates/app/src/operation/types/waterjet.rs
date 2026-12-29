@@ -68,19 +68,8 @@ impl JetTabsOp {
             width: self.width,
             at: self.at.iter().map(|p| Point2::new(p[0], p[1])).collect(),
             auto: self.auto,
-            overrides: self
-                .overrides
-                .iter()
-                .map(|o| TabOverride {
-                    near: Point2::new(o.near[0], o.near[1]),
-                    auto: o.auto,
-                })
-                .collect(),
-            suppress: self
-                .suppress
-                .iter()
-                .map(|p| Point2::new(p[0], p[1]))
-                .collect(),
+            overrides: self.overrides.iter().map(|o| TabOverride { near: Point2::new(o.near[0], o.near[1]), auto: o.auto }).collect(),
+            suppress: self.suppress.iter().map(|p| Point2::new(p[0], p[1])).collect(),
             start_offset: self.start_offset,
         }
     }
@@ -161,12 +150,7 @@ pub struct WaterjetOp {
 /// override shorter than the kerf radius is refused, the kerf being the
 /// op's override or else the mounted tool's diameter. `None` when sane.
 #[must_use]
-pub fn leads_refusal(
-    leads: &LeadPlan,
-    control_comp: bool,
-    kerf: Option<f64>,
-    voice: Voice,
-) -> Option<String> {
+pub fn leads_refusal(leads: &LeadPlan, control_comp: bool, kerf: Option<f64>, voice: Voice) -> Option<String> {
     let straight_min = control_comp.then_some(kerf).flatten().map(|k| k * 0.5);
     leads.door(voice, straight_min).err().map(|e| e.to_string())
 }
@@ -175,9 +159,7 @@ pub fn leads_refusal(
 /// of the generator's door in `voice`. `None` when they are sane.
 #[must_use]
 pub fn sheet_rules_refusal(rules: &PathRules, voice: Voice, control_comp: bool) -> Option<String> {
-    crate::waterjet::rules_door(rules, voice, control_comp)
-        .err()
-        .map(|e| e.to_string())
+    crate::waterjet::rules_door(rules, voice, control_comp).err().map(|e| e.to_string())
 }
 
 impl WaterjetOp {
@@ -189,11 +171,7 @@ impl WaterjetOp {
     pub fn refusal(&self) -> Option<String> {
         self.pick_refusal()
             .or_else(|| self.tabs.as_ref().and_then(|t| t.refusal(Voice::WATERJET)))
-            .or_else(|| {
-                self.finish
-                    .refusal_under(self.control_comp)
-                    .map(|why| format!("Waterjet Profile: {why}"))
-            })
+            .or_else(|| self.finish.refusal_under(self.control_comp).map(|why| format!("Waterjet Profile: {why}")))
             .or_else(|| self.leads_refusal_with(None))
             .or_else(|| sheet_rules_refusal(&self.rules, Voice::WATERJET, self.control_comp))
     }
@@ -220,12 +198,7 @@ impl WaterjetOp {
     /// nozzle's diameter when the op states no kerf.
     #[must_use]
     pub fn leads_refusal_with(&self, nozzle_diameter: Option<f64>) -> Option<String> {
-        leads_refusal(
-            &self.leads,
-            self.control_comp,
-            self.kerf.or(nozzle_diameter),
-            Voice::WATERJET,
-        )
+        leads_refusal(&self.leads, self.control_comp, self.kerf.or(nozzle_diameter), Voice::WATERJET)
     }
 
     /// Structural sanity (no world): every number finite and in range.

@@ -47,9 +47,7 @@ fn face() -> OpParams {
 }
 
 fn drawn() -> ToolBody {
-    let points = [(60.0, 0.0), (60.0, 15.0), (95.0, 22.0), (95.0, 0.0)]
-        .map(|(z, r)| SpunPoint::line(z, r))
-        .to_vec();
+    let points = [(60.0, 0.0), (60.0, 15.0), (95.0, 22.0), (95.0, 0.0)].map(|(z, r)| SpunPoint::line(z, r)).to_vec();
     build_spun(SpunProfile::new(points).expect("profile"))
 }
 
@@ -62,26 +60,11 @@ fn library(entry: &str) -> ToolBody {
 fn doc(tools: &[(&str, Option<ToolBody>)]) -> World {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("stock"));
-    let base = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == BASE)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let base = catalog().into_iter().find(|(n, _)| *n == BASE).map(|(_, t)| t).expect("tool");
     for (i, (name, body)) in tools.iter().enumerate() {
-        h.execute(
-            &world,
-            AddTool::new(&world, name, base.clone()).expect("add tool"),
-        );
+        h.execute(&world, AddTool::new(&world, name, base.clone()).expect("add tool"));
         if let Some(b) = body {
             let e = model::find_by_name(&world, name).expect("tool entity");
             set_body(&world, &e, Some(b));
@@ -135,31 +118,17 @@ fn kinds() -> Vec<(&'static str, Option<ToolBody>)> {
 #[test]
 fn each_kind_of_holder_reads_in_csv_and_in_text() {
     let world = doc(&kinds());
-    let want = [
-        "BT40 ER32 x 115.000",
-        "Drawn",
-        "\"Body my,\"\"vise\"\" holder.stl\"",
-        "Assembly",
-    ];
+    let want = ["BT40 ER32 x 115.000", "Drawn", "\"Body my,\"\"vise\"\" holder.stl\"", "Assembly"];
     let csv = tool_list_export::csv(&world, None);
     let cells = holder_cells(&csv);
-    let plain: Vec<String> = want
-        .iter()
-        .map(|w| w.trim_matches('"').replace("\"\"", "\""))
-        .collect();
+    let plain: Vec<String> = want.iter().map(|w| w.trim_matches('"').replace("\"\"", "\"")).collect();
     assert_eq!(&cells[..4], &plain[..], "{csv}");
-    assert!(
-        csv.contains(want[2]),
-        "a holder name with a comma and a quote is quoted: {csv}"
-    );
+    assert!(csv.contains(want[2]), "a holder name with a comma and a quote is quoted: {csv}");
     let cylinder = cells[4].clone();
     assert!(cylinder == "none" || cylinder.contains(" x "), "{cylinder}");
     let text = tool_list_export::text(&world, None);
     for cell in &plain {
-        assert!(
-            text.contains(cell.as_str()),
-            "the text has {cell} whole: {text}"
-        );
+        assert!(text.contains(cell.as_str()), "the text has {cell} whole: {text}");
     }
 }
 
@@ -184,50 +153,26 @@ fn the_reading_names_each_kind() {
         let t = model::tool_of(&world, &e).expect("tool");
         tool_holder_read::of(&world, &e, &t)
     };
-    assert_eq!(
-        read("A-LIB"),
-        ToolHolder::Library {
-            entry: "BT40 ER32".to_owned(),
-            gauge: Some(115.0)
-        }
-    );
+    assert_eq!(read("A-LIB"), ToolHolder::Library { entry: "BT40 ER32".to_owned(), gauge: Some(115.0) });
     assert_eq!(read("B-DRAWN"), ToolHolder::Drawn);
-    assert_eq!(
-        read("C-MESH"),
-        ToolHolder::Body {
-            source: "my,\"vise\" holder.stl".to_owned()
-        }
-    );
+    assert_eq!(read("C-MESH"), ToolHolder::Body { source: "my,\"vise\" holder.stl".to_owned() });
     assert_eq!(read("D-STACK"), ToolHolder::Assembly);
-    assert!(matches!(
-        read("E-CYL"),
-        ToolHolder::Cylinder { .. } | ToolHolder::None
-    ));
+    assert!(matches!(read("E-CYL"), ToolHolder::Cylinder { .. } | ToolHolder::None));
 }
 
 #[test]
 fn a_tool_name_with_a_comma_and_a_quote_is_quoted_and_a_bodyless_tool_reads_as_before() {
     let name = "T,\"6\"";
     let world = doc(&[(name, None)]);
-    let base = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == BASE)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let base = catalog().into_iter().find(|(n, _)| *n == BASE).map(|(_, t)| t).expect("tool");
     let holder = if base.holder_d > 0.0 && base.holder_len > 0.0 {
         format!("{:.3} x {:.3}", base.holder_d, base.holder_len)
     } else {
         "none".to_owned()
     };
-    let want = format!(
-        "1,\"T,\"\"6\"\"\",{:.3},{},{holder},Face0\r\n",
-        base.diameter, base.kind
-    );
+    let want = format!("1,\"T,\"\"6\"\"\",{:.3},{},{holder},Face0\r\n", base.diameter, base.kind);
     let csv = tool_list_export::csv(&world, None);
-    assert_eq!(
-        csv,
-        format!("T,Tool,Diameter mm,Kind,Holder,Operations\r\n{want}")
-    );
+    assert_eq!(csv, format!("T,Tool,Diameter mm,Kind,Holder,Operations\r\n{want}"));
     let text = tool_list_export::text(&world, None);
     assert!(text.contains(&format!("{holder:<20} Face0\n")), "{text}");
 }
@@ -251,89 +196,35 @@ fn bodies_the_app_builds_read_in_the_exported_list() {
 
     let code = |t: &str| ConnectionCode::parse(t).expect("connection code");
     let p = SpunPoint::line;
-    let hbody = ComponentBody::new(
-        vec![p(0.0, 0.0), p(0.0, 25.0), p(50.0, 25.0), p(50.0, 0.0)],
-        -50.0,
-    )
-    .expect("body");
-    let holder = ToolComponent::new(
-        "bt40-cyl20",
-        "BT40 CYL 20",
-        ComponentKind::AdaptiveItem {
-            mcs: code("BT40"),
-            csw: code("CYL 20"),
-        },
-    )
-    .expect("holder");
+    let hbody = ComponentBody::new(vec![p(0.0, 0.0), p(0.0, 25.0), p(50.0, 25.0), p(50.0, 0.0)], -50.0).expect("body");
+    let holder = ToolComponent::new("bt40-cyl20", "BT40 CYL 20", ComponentKind::AdaptiveItem { mcs: code("BT40"), csw: code("CYL 20") })
+        .expect("holder");
     let hgeo = ComponentGeometry::axial("CSW", 50.0, Some(hbody)).expect("geometry");
-    let seat = HolderDesignation::parse("SCLCR2020K09")
-        .expect("holder code")
-        .seat;
+    let seat = HolderDesignation::parse("SCLCR2020K09").expect("holder code").seat;
     let fly = ToolComponent::new(
         "fly-25",
         "fly-25",
-        ComponentKind::ToolItem {
-            mcs: code("CYL 20"),
-            seats: vec![InsertSeat {
-                port: "CSW1".into(),
-                spec: seat,
-            }],
-        },
+        ComponentKind::ToolItem { mcs: code("CYL 20"), seats: vec![InsertSeat { port: "CSW1".into(), spec: seat }] },
     )
     .expect("cutter body");
     let frame = Frame::new([12.5, 0.0, -60.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).expect("frame");
     let fgeo = ComponentGeometry::new(vec![("CSW1".into(), frame)], None, None).expect("geometry");
     let spec = InsertSpec::parse("CCMT09T304").expect("insert");
-    let insert = ToolComponent::new(
-        "insert-cc",
-        "CCMT09T304",
-        ComponentKind::CuttingItem(CuttingItem::Insert(spec)),
-    )
-    .expect("insert");
+    let insert = ToolComponent::new("insert-cc", "CCMT09T304", ComponentKind::CuttingItem(CuttingItem::Insert(spec))).expect("insert");
 
     let world = doc(&[("A-LIB", None), ("B-MESH", None)]);
     let mut h = History::default();
-    for (c, g) in [
-        (holder, hgeo),
-        (fly, fgeo),
-        (insert, ComponentGeometry::default()),
-    ] {
-        h.execute(
-            &world,
-            UpsertDocumentComponent::new(&world, c, g).expect("component"),
-        );
+    for (c, g) in [(holder, hgeo), (fly, fgeo), (insert, ComponentGeometry::default())] {
+        h.execute(&world, UpsertDocumentComponent::new(&world, c, g).expect("component"));
     }
-    let cutter = Tool {
-        kind: ToolKind::BullNose,
-        diameter: 20.0,
-        corner_r: 0.2,
-        flute_len: 5.0,
-        shank_d: 20.0,
-        ..catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-1200-2FL")
-            .map(|(_, t)| t)
-            .expect("catalog")
-    };
+    let cutter = Tool { kind: ToolKind::BullNose, diameter: 20.0, corner_r: 0.2, flute_len: 5.0, shank_d: 20.0, ..catalog().into_iter().find(|(n, _)| *n == "EM-1200-2FL").map(|(_, t)| t).expect("catalog") };
     h.execute(&world, AddTool::new(&world, "D-FLY", cutter).expect("tool"));
     let link = |id: &str, parent: Option<(usize, Option<&str>)>| AssemblyLink {
         component: id.into(),
-        mount: parent.map(|(parent, port)| Mount {
-            parent,
-            port: port.map(str::to_owned),
-            z_rot_deg: 0.0,
-            projection_mm: None,
-        }),
+        mount: parent.map(|(parent, port)| Mount { parent, port: port.map(str::to_owned), z_rot_deg: 0.0, projection_mm: None }),
     };
-    let links = vec![
-        link("bt40-cyl20", None),
-        link("fly-25", Some((0, None))),
-        link("insert-cc", Some((1, Some("CSW1")))),
-    ];
-    h.execute(
-        &world,
-        SetToolAssembly::new(&world, "D-FLY", links).expect("assembly"),
-    );
+    let links = vec![link("bt40-cyl20", None), link("fly-25", Some((0, None))), link("insert-cc", Some((1, Some("CSW1"))))];
+    h.execute(&world, SetToolAssembly::new(&world, "D-FLY", links).expect("assembly"));
     let op = CreateOperation::new(&world, "FaceFly", "D-FLY", SrcRef::Stock, face());
     h.execute(&world, op.expect("operation"));
 
@@ -351,10 +242,7 @@ fn bodies_the_app_builds_read_in_the_exported_list() {
     assert!(csv.contains("\"Body vise,\"\"holder\"\".stl\""), "{csv}");
     assert_eq!(cells[2], "Assembly", "{csv}");
     let text = tool_list_export::text(&world, None);
-    assert!(
-        text.contains("Body vise,\"holder\".stl") && text.contains("Assembly"),
-        "{text}"
-    );
+    assert!(text.contains("Body vise,\"holder\".stl") && text.contains("Assembly"), "{text}");
 }
 
 /// An ASCII STL box around the tool axis, z 20 to 60, in a file whose
@@ -362,14 +250,7 @@ fn bodies_the_app_builds_read_in_the_exported_list() {
 fn box_stl() -> std::path::PathBuf {
     let (lo, hi) = ([-12.0, -12.0, 20.0], [12.0, 12.0, 60.0]);
     let p = |i: usize| [0, 1, 2].map(|k| if (i >> k) & 1 == 1 { hi[k] } else { lo[k] });
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     let mut out = String::from("solid box\n");
     for q in quads {
         for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
@@ -392,21 +273,14 @@ fn box_stl() -> std::path::PathBuf {
 
 #[test]
 fn a_body_less_cylinder_needs_both_a_diameter_and_a_length() {
-    let base = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == BASE)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let base = catalog().into_iter().find(|(n, _)| *n == BASE).map(|(_, t)| t).expect("tool");
     let with = |d: f64, len: f64| {
         let mut t = base.clone();
         t.holder_d = d;
         t.holder_len = len;
         tool_holder_read::read(&t, None)
     };
-    assert_eq!(
-        with(30.0, 25.0),
-        ToolHolder::Cylinder { d: 30.0, len: 25.0 }
-    );
+    assert_eq!(with(30.0, 25.0), ToolHolder::Cylinder { d: 30.0, len: 25.0 });
     assert_eq!(with(0.0, 25.0), ToolHolder::None);
     assert_eq!(with(30.0, 0.0), ToolHolder::None);
     assert_eq!(with(f64::NAN, 25.0), ToolHolder::None);

@@ -69,23 +69,14 @@ impl Grooves {
     /// plain (a kind without flutes, no stated count, bad numbers).
     pub(crate) fn of(t: &Tool) -> Option<Self> {
         let kind = fluted_kind(t.kind);
-        let n = t
-            .flutes
-            .or_else(|| default_count(t.kind))
-            .filter(|n| (1..=MAX_FLUTES).contains(n))?;
+        let n = t.flutes.or_else(|| default_count(t.kind)).filter(|n| (1..=MAX_FLUTES).contains(n))?;
         let (len, r) = (t.flute_len, t.diameter * 0.5);
         if !(kind && len.is_finite() && len > 1e-9 && r.is_finite() && r > 1e-9) {
             return None;
         }
         let helix = t.catalog.helix_deg.or_else(|| default_helix(t.kind));
-        let helix = helix
-            .filter(|h| h.is_finite() && (0.0..=80.0).contains(h))
-            .unwrap_or(0.0);
-        Some(Self {
-            n,
-            twist: helix.to_radians().tan() / r,
-            len,
-        })
+        let helix = helix.filter(|h| h.is_finite() && (0.0..=80.0).contains(h)).unwrap_or(0.0);
+        Some(Self { n, twist: helix.to_radians().tan() / r, len })
     }
 
     /// The radius factor at angle `th` and height `z`: 1 on a land and
@@ -97,11 +88,7 @@ impl Grooves {
         let fade = ((self.len - z) / (RUN_OUT * self.len)).clamp(0.0, 1.0);
         let pitch = TAU / f64::from(self.n);
         let u = (th - z * self.twist).rem_euclid(pitch) / pitch;
-        let s = if u < GROOVE {
-            (PI * u / GROOVE).sin()
-        } else {
-            0.0
-        };
+        let s = if u < GROOVE { (PI * u / GROOVE).sin() } else { 0.0 };
         1.0 - (1.0 - CORE) * s * fade
     }
 
@@ -170,11 +157,7 @@ pub(crate) fn fluted(t: &Tool, prof: &[(f64, f64)]) -> Option<Vec<Triangle>> {
 /// out.
 fn resample(prof: &[(f64, f64)], len: f64, rings: usize) -> Vec<(f64, f64)> {
     let step = len / rings.max(1) as f64;
-    let pts: Vec<(f64, f64)> = prof
-        .iter()
-        .copied()
-        .filter(|(z, r)| z.is_finite() && r.is_finite())
-        .collect();
+    let pts: Vec<(f64, f64)> = prof.iter().copied().filter(|(z, r)| z.is_finite() && r.is_finite()).collect();
     let mut out = Vec::with_capacity(pts.len() + rings);
     for w in pts.windows(2) {
         let ((z0, r0), (z1, r1)) = (w[0], w[1]);
@@ -208,12 +191,7 @@ fn revolve(prof: &[(f64, f64)], at: impl Fn(f64, f64, f64) -> f64) -> Vec<Triang
             continue;
         }
         for k in 0..SEGS {
-            let (a, b, c, d) = (
-                p(z0, r0, k),
-                p(z0, r0, k + 1),
-                p(z1, r1, k + 1),
-                p(z1, r1, k),
-            );
+            let (a, b, c, d) = (p(z0, r0, k), p(z0, r0, k + 1), p(z1, r1, k + 1), p(z1, r1, k));
             if r0 > 1e-12 {
                 out.push(Triangle::new(a, b, c));
             }
@@ -270,11 +248,7 @@ fn radius_at(prof: &[(f64, f64)], z: f64) -> Option<f64> {
         if !(lo <= z && z <= hi) || !(r0.is_finite() && r1.is_finite()) {
             return None;
         }
-        let s = if hi - lo > 1e-12 {
-            (z - z0) / (z1 - z0)
-        } else {
-            1.0
-        };
+        let s = if hi - lo > 1e-12 { (z - z0) / (z1 - z0) } else { 1.0 };
         Some(r0 + (r1 - r0) * s)
     })
 }

@@ -17,13 +17,9 @@ use crate::finishing3d::FinishPattern;
 /// curves, the flow and shadow curves, and the kinds that ride them.
 pub(super) fn applies(params: &OpParams) -> bool {
     match params {
-        OpParams::Finish3D { pattern, .. } => !matches!(
-            pattern,
-            FinishPattern::Waterline
-                | FinishPattern::Pencil
-                | FinishPattern::Corner
-                | FinishPattern::Geodesic
-        ),
+        OpParams::Finish3D { pattern, .. } => {
+            !matches!(pattern, FinishPattern::Waterline | FinishPattern::Pencil | FinishPattern::Corner | FinishPattern::Geodesic)
+        }
         OpParams::Parallel5D { .. }
         | OpParams::Swarf { .. }
         | OpParams::AdvancedSwarf { .. }
@@ -69,18 +65,8 @@ mod tests {
     fn a_cache_saved_before_8118_reads_stale_where_the_path_walks_the_march() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == BALL)
-            .map(|(_, t)| t)
-            .expect("ball");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == BALL).map(|(_, t)| t).expect("ball");
         h.execute(&world, AddTool::new(&world, BALL, tool).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let moved = |p: &OpParams| {
@@ -101,54 +87,18 @@ mod tests {
         };
         use FinishPattern::*;
         for pattern in [
-            Parallel,
-            ParallelMulti,
-            Scallop,
-            SteepShallow,
-            Ramp,
-            Blend,
-            Radial,
-            Spiral,
-            MorphSpiral,
-            Contour,
-            Project,
-            Flat,
-            Morph,
-            Flow,
+            Parallel, ParallelMulti, Scallop, SteepShallow, Ramp, Blend, Radial, Spiral, MorphSpiral, Contour, Project, Flat, Morph, Flow,
         ] {
-            assert!(
-                moved(&finish(pattern)),
-                "{pattern:?} walks the march: its old cache reads Stale"
-            );
+            assert!(moved(&finish(pattern)), "{pattern:?} walks the march: its old cache reads Stale");
         }
         for pattern in [Waterline, Pencil, Corner, Geodesic] {
-            assert!(
-                !moved(&finish(pattern)),
-                "{pattern:?} has no march: its stamp stays"
-            );
+            assert!(!moved(&finish(pattern)), "{pattern:?} has no march: its stamp stays");
         }
-        for kind in [
-            OpType::Parallel5D,
-            OpType::Swarf,
-            OpType::AdvancedSwarf,
-            OpType::RotaryParallel,
-            OpType::Flow5D,
-        ] {
-            assert!(
-                moved(&seed_params(kind.ordinal())),
-                "{kind:?} rides the march"
-            );
+        for kind in [OpType::Parallel5D, OpType::Swarf, OpType::AdvancedSwarf, OpType::RotaryParallel, OpType::Flow5D] {
+            assert!(moved(&seed_params(kind.ordinal())), "{kind:?} rides the march");
         }
-        for kind in [
-            OpType::Contour5D,
-            OpType::RotaryContour,
-            OpType::Pocket3D,
-            OpType::Pocket,
-        ] {
-            assert!(
-                !moved(&seed_params(kind.ordinal())),
-                "{kind:?} keeps its stamp"
-            );
+        for kind in [OpType::Contour5D, OpType::RotaryContour, OpType::Pocket3D, OpType::Pocket] {
+            assert!(!moved(&seed_params(kind.ordinal())), "{kind:?} keeps its stamp");
         }
     }
 }

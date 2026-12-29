@@ -98,34 +98,18 @@ impl FilletTally {
         }
         let mut say = |k: usize, why: &str| {
             if k > 0 {
-                v.push(format!(
-                    "turn blends: {k} of {n} {what} corner(s) kept sharp - {why}"
-                ));
+                v.push(format!("turn blends: {k} of {n} {what} corner(s) kept sharp - {why}"));
             }
         };
-        say(
-            self.toward_part,
-            "the turn is toward the part, a fillet there would cut into it",
-        );
+        say(self.toward_part, "the turn is toward the part, a fillet there would cut into it");
         say(self.reversal, "a full reversal has no tangent fillet");
         say(
             self.tiny,
-            &format!(
-                "the legs leave room for no arc of at least {floor:.3} mm (tolerance / arc resolution)"
-            ),
+            &format!("the legs leave room for no arc of at least {floor:.3} mm (tolerance / arc resolution)"),
         );
-        say(
-            self.blocked,
-            "live geometry blocks every arc down to the resolution",
-        );
-        say(
-            self.curved,
-            "a neighbour is an arc and no tangent fillet fits it (its sweep, its leg or its curve leave no room)",
-        );
-        say(
-            self.seam,
-            "the walk starts and ends there; rounding it would move the entry",
-        );
+        say(self.blocked, "live geometry blocks every arc down to the resolution");
+        say(self.curved, "a neighbour is an arc and no tangent fillet fits it (its sweep, its leg or its curve leave no room)");
+        say(self.seam, "the walk starts and ends there; rounding it would move the entry");
         say(self.crossed, "an arc there would cross another feed");
         v
     }

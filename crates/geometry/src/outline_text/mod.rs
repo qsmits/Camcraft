@@ -118,10 +118,7 @@ pub struct OutlineSpec<'a> {
 /// Check that `font` is a font this module reads, without a text.
 pub fn check_font(font: &[u8]) -> Result<(), OutlineTextError> {
     if font.len() > MAX_FONT_BYTES {
-        return Err(OutlineTextError::FontTooLarge {
-            bytes: font.len(),
-            max: MAX_FONT_BYTES,
-        });
+        return Err(OutlineTextError::FontTooLarge { bytes: font.len(), max: MAX_FONT_BYTES });
     }
     Font::parse(font)?;
     Ok(())
@@ -130,29 +127,19 @@ pub fn check_font(font: &[u8]) -> Result<(), OutlineTextError> {
 /// The closed outlines of `spec` as polylines in millimetres, in reading order. Each polyline
 /// repeats its first point as its last point.
 pub fn outlines(spec: &OutlineSpec) -> Result<Vec<Vec<Point2>>, OutlineTextError> {
-    let OutlineSpec {
-        font,
-        text,
-        height,
-        letter_spacing,
-    } = *spec;
+    let OutlineSpec { font, text, height, letter_spacing } = *spec;
     if text.trim().is_empty() {
         return Err(OutlineTextError::Empty);
     }
     let chars = text.chars().count();
     if chars > MAX_CHARS {
-        return Err(OutlineTextError::TooLong {
-            chars,
-            max: MAX_CHARS,
-        });
+        return Err(OutlineTextError::TooLong { chars, max: MAX_CHARS });
     }
     if !(height.is_finite() && (MIN_HEIGHT..=MAX_HEIGHT).contains(&height)) {
         return Err(OutlineTextError::Height { height });
     }
     if !(letter_spacing.is_finite() && (0.0..=MAX_HEIGHT).contains(&letter_spacing)) {
-        return Err(OutlineTextError::Spacing {
-            spacing: letter_spacing,
-        });
+        return Err(OutlineTextError::Spacing { spacing: letter_spacing });
     }
     check_font(font)?;
     let font = Font::parse(font)?;
@@ -169,12 +156,7 @@ pub fn outlines(spec: &OutlineSpec) -> Result<Vec<Vec<Point2>>, OutlineTextError
                 pen += 0.25 * f64::from(font.units_per_em) * scale + letter_spacing;
                 continue;
             }
-            None => {
-                return Err(OutlineTextError::NoGlyph {
-                    ch,
-                    position: index + 1,
-                });
-            }
+            None => return Err(OutlineTextError::NoGlyph { ch, position: index + 1 }),
         };
         for contour in font.outline(gid)? {
             if let Some(line) = flatten(&contour, pen, scale, &mut budget)? {
@@ -214,11 +196,7 @@ fn flatten(
     };
     let mut line = vec![start];
     // With no on point, the first control point follows the start; the last one closes.
-    let mut control = if first_on.is_some() {
-        None
-    } else {
-        Some(at(&contour[0]))
-    };
+    let mut control = if first_on.is_some() { None } else { Some(at(&contour[0])) };
     let mut last = start;
     let steps = if first_on.is_some() { n } else { n - 1 };
     for k in 1..=steps {
@@ -256,9 +234,7 @@ fn dist(a: Point2, b: Point2) -> f64 {
 
 /// Charge `n` points to the vertex budget of the text, or refuse the text.
 fn take(budget: &mut usize, n: usize) -> Result<(), OutlineTextError> {
-    *budget = budget
-        .checked_sub(n)
-        .ok_or(OutlineTextError::TooManyVertices { max: MAX_VERTICES })?;
+    *budget = budget.checked_sub(n).ok_or(OutlineTextError::TooManyVertices { max: MAX_VERTICES })?;
     Ok(())
 }
 
@@ -279,26 +255,16 @@ fn quadratic(
 ) -> Result<(), OutlineTextError> {
     let bend = (a.x - 2.0 * c.x + b.x).hypot(a.y - 2.0 * c.y + b.y);
     // Leave room for the displacement from dropping a point within MIN_SEGMENT.
-    let pieces = (bend / (4.0 * (CHORD_TOLERANCE - MIN_SEGMENT)))
-        .sqrt()
-        .ceil();
+    let pieces = (bend / (4.0 * (CHORD_TOLERANCE - MIN_SEGMENT))).sqrt().ceil();
     if !pieces.is_finite() || pieces > MAX_PIECES as f64 {
-        return Err(
-            FontError::Corrupt("a curve needs too many segments for the chord tolerance").into(),
-        );
+        return Err(FontError::Corrupt("a curve needs too many segments for the chord tolerance").into());
     }
     let pieces = (pieces as usize).max(1);
     take(budget, pieces)?;
     for i in 1..=pieces {
         let t = i as f64 / pieces as f64;
         let s = 1.0 - t;
-        push(
-            line,
-            Point2::new(
-                s * s * a.x + 2.0 * s * t * c.x + t * t * b.x,
-                s * s * a.y + 2.0 * s * t * c.y + t * t * b.y,
-            ),
-        );
+        push(line, Point2::new(s * s * a.x + 2.0 * s * t * c.x + t * t * b.x, s * s * a.y + 2.0 * s * t * c.y + t * t * b.y));
     }
     Ok(())
 }
@@ -313,48 +279,25 @@ pub fn sketch(spec: &OutlineSpec) -> Result<SketchData, OutlineTextError> {
         vertices = vertices.saturating_add(line.len());
         for pair in line.windows(2) {
             if let [start, end] = *pair {
-                primitives.push(LayeredPrimitive {
-                    layer: LAYER.into(),
-                    primitive: Primitive::Line { start, end },
-                });
+                primitives.push(LayeredPrimitive { layer: LAYER.into(), primitive: Primitive::Line { start, end } });
             }
         }
     }
-    let units = SourceUnits {
-        stated: Units::Known(Unit::Millimeters),
-        applied: Unit::Millimeters,
-    };
-    let summary = ImportSummary {
-        entities: primitives.len(),
-        vertices,
-        skipped: Default::default(),
-    };
-    let data = SketchData::from_parts(
-        primitives,
-        vec![LAYER.into()],
-        units,
-        Some(JOIN_TOLERANCE),
-        summary,
-    )
-    .map_err(|e| match e {
-        SketchError::Empty { .. } => OutlineTextError::NoShape,
-        other => OutlineTextError::Shapes(other.to_string()),
-    })?;
+    let units = SourceUnits { stated: Units::Known(Unit::Millimeters), applied: Unit::Millimeters };
+    let summary = ImportSummary { entities: primitives.len(), vertices, skipped: Default::default() };
+    let data = SketchData::from_parts(primitives, vec![LAYER.into()], units, Some(JOIN_TOLERANCE), summary)
+        .map_err(|e| match e {
+            SketchError::Empty { .. } => OutlineTextError::NoShape,
+            other => OutlineTextError::Shapes(other.to_string()),
+        })?;
     let chains = data.chains();
     if let Some(rejected) = chains.rejected.first() {
         return Err(OutlineTextError::Shapes(rejected.error.to_string()));
     }
     if let Some(open) = chains.open.first() {
-        return Err(OutlineTextError::Shapes(format!(
-            "an outline does not close near ({:.3}, {:.3})",
-            open.start.x, open.start.y
-        )));
+        return Err(OutlineTextError::Shapes(format!("an outline does not close near ({:.3}, {:.3})", open.start.x, open.start.y)));
     }
-    if let Some(error) = chains
-        .closed
-        .iter()
-        .find_map(|chain| chain.nesting.as_ref().err())
-    {
+    if let Some(error) = chains.closed.iter().find_map(|chain| chain.nesting.as_ref().err()) {
         return Err(OutlineTextError::Shapes(error.to_string()));
     }
     check_winding(&lines)?;
@@ -385,10 +328,7 @@ fn check_winding(lines: &[Vec<Point2>]) -> Result<(), OutlineTextError> {
 
 /// The shoelace area of a closed polyline: positive counterclockwise.
 fn signed_area(line: &[Point2]) -> f64 {
-    0.5 * line
-        .windows(2)
-        .map(|w| w[0].x * w[1].y - w[1].x * w[0].y)
-        .sum::<f64>()
+    0.5 * line.windows(2).map(|w| w[0].x * w[1].y - w[1].x * w[0].y).sum::<f64>()
 }
 
 /// Is `p` inside the closed polyline `line` (crossing count of a ray to +x)?

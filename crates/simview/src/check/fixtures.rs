@@ -11,7 +11,7 @@ use camcraft_sim::cl::Toolpath;
 use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::tools::ToolGeom;
-use camcraft_sim::verify::{FixturePart, Warning, bands_vs_fixtures, rapids_vs_fixtures};
+use camcraft_sim::verify::{bands_vs_fixtures, rapids_vs_fixtures, FixturePart, Warning};
 
 use super::args::ToolSpec;
 use super::frames::{shift, shifted, span};
@@ -38,8 +38,7 @@ fn geom(t: &ToolSpec) -> Option<ToolGeom> {
 
 /// What the law says with no box and with the caller's word that the work
 /// area is clear, and with no box and no word.
-const CLEAR: &str =
-    "no fixture is judged: --no-fixture states that nothing but the stock stands in the work area";
+const CLEAR: &str = "no fixture is judged: --no-fixture states that nothing but the stock stands in the work area";
 const UNSTATED: &str = "no fixture is stated, so nothing says that the work area is clear \
      (--fixture <box> states what holds the stock; --no-fixture states that nothing but the stock stands there)";
 
@@ -47,26 +46,13 @@ const UNSTATED: &str = "no fixture is stated, so nothing says that the work area
 /// the law judges nothing. It passes then only on the word of the caller
 /// (`--no-fixture`: the work area is `clear`). A run that does not say what
 /// holds the stock is not judged, as a sim job with no workholding is (#9516).
-pub fn check(
-    program: &Program,
-    boxes: &[[f64; 6]],
-    clear: bool,
-    tools: &BTreeMap<u32, ToolSpec>,
-    report: &mut Report,
-) {
+pub fn check(program: &Program, boxes: &[[f64; 6]], clear: bool, tools: &BTreeMap<u32, ToolSpec>, report: &mut Report) {
     if boxes.is_empty() {
-        return if clear {
-            report.pass(CHECK, CLEAR)
-        } else {
-            report.not_judged(CHECK, UNSTATED)
-        };
+        return if clear { report.pass(CHECK, CLEAR) } else { report.not_judged(CHECK, UNSTATED) };
     }
     let boxes: Vec<FixtureBox> = boxes
         .iter()
-        .map(|b| FixtureBox {
-            min: Point3::new(b[0], b[1], b[2]),
-            max: Point3::new(b[3], b[4], b[5]),
-        })
+        .map(|b| FixtureBox { min: Point3::new(b[0], b[1], b[2]), max: Point3::new(b[3], b[4], b[5]) })
         .collect();
     let unstated = |t: Option<u32>| {
         let t = t.map_or_else(|| "no tool".to_owned(), |n| format!("T{n}"));
@@ -77,19 +63,9 @@ pub fn check(
         hits.extend(rapids_vs_fixtures(path, g, &boxes));
         hits
     };
-    let (judged, found) = walk(
-        program,
-        tools,
-        &unstated,
-        "a fixture box",
-        &mut laws,
-        report,
-    );
+    let (judged, found) = walk(program, tools, &unstated, "a fixture box", &mut laws, report);
     if judged > 0 && found == 0 {
-        report.pass(
-            CHECK,
-            &format!("{judged} moves clear of {} fixture boxes", boxes.len()),
-        );
+        report.pass(CHECK, &format!("{judged} moves clear of {} fixture boxes", boxes.len()));
     }
 }
 
@@ -110,18 +86,13 @@ pub(super) fn walk(
         if s.index_a.is_some() {
             continue;
         }
-        let Some((first, last)) = span(&s.lines, &s.skip) else {
-            continue;
-        };
+        let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
             report.not_judged(CHECK, &format!("lines {first}-{last}: the machine positions of G{} and the stock's offset are not both given (--wcs)", 53 + s.offset));
             continue;
         };
         let Some(g) = s.tool.and_then(|n| tools.get(&n)).and_then(geom) else {
-            report.not_judged(
-                CHECK,
-                &format!("lines {first}-{last}: {}", unstated(s.tool)),
-            );
+            report.not_judged(CHECK, &format!("lines {first}-{last}: {}", unstated(s.tool)));
             continue;
         };
         // Keep only the moves that the run knows, with their NC lines.
@@ -151,10 +122,7 @@ pub(super) fn walk(
                     FixturePart::Flute => "flute",
                 };
                 let t = s.tool.unwrap_or_default();
-                report.fail(
-                    CHECK,
-                    &format!("line {line}: the {part} of T{t} strikes {struck}"),
-                );
+                report.fail(CHECK, &format!("line {line}: the {part} of T{t} strikes {struck}"));
             }
         }
         judged += lines.len();

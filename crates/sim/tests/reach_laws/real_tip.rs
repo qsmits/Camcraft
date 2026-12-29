@@ -24,30 +24,12 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// An axis-aligned box, outward-wound.
 fn boxf(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| {
-        p(
-            [min[0], max[0]][i & 1],
-            [min[1], max[1]][(i >> 1) & 1],
-            [min[2], max[2]][(i >> 2) & 1],
-        )
-    };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
-    [
-        quad(4, 5, 7, 6),
-        quad(0, 2, 3, 1),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(1, 3, 7, 5),
-        quad(2, 0, 4, 6),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let v = |i: usize| p([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// A wall at x >= 3 standing on a floor at z 0, its foot broken by a
@@ -104,10 +86,7 @@ fn geom() -> ToolGeom {
 }
 
 fn ball() -> Cutter {
-    Cutter {
-        corner_r: R,
-        ..Cutter::flat(&geom())
-    }
+    Cutter { corner_r: R, ..Cutter::flat(&geom()) }
 }
 
 fn judge(t: &Toolpath, cutter: Option<Cutter>) -> Vec<Warning> {
@@ -135,30 +114,16 @@ fn judge(t: &Toolpath, cutter: Option<Cutter>) -> Vec<Warning> {
 }
 
 fn gouges(w: &[Warning]) -> Vec<usize> {
-    w.iter()
-        .filter_map(|w| {
-            if let Warning::Gouge { at } = w {
-                Some(*at)
-            } else {
-                None
-            }
-        })
-        .collect()
+    w.iter().filter_map(|w| if let Warning::Gouge { at } = w { Some(*at) } else { None }).collect()
 }
 
 #[test]
 fn a_ball_contour_over_a_chamfered_foot_clears_where_the_square_stack_convicted() {
     let t = pass(0.05);
     let square = judge(&t, None);
-    assert!(
-        gouges(&square).contains(&2),
-        "the square end's rim stands in the chamfer: {square:?}"
-    );
+    assert!(gouges(&square).contains(&2), "the square end's rim stands in the chamfer: {square:?}");
     let real = judge(&t, Some(ball()));
-    assert!(
-        gouges(&real).is_empty(),
-        "the ball's dome clears the chamfer: {real:?}"
-    );
+    assert!(gouges(&real).is_empty(), "the ball's dome clears the chamfer: {real:?}");
 }
 
 #[test]
@@ -166,20 +131,14 @@ fn the_real_ball_still_convicts_a_true_gouge() {
     // The same pass 0.2 mm into the floor: the ball's bottom is in steel.
     let t = pass(-0.2);
     let real = judge(&t, Some(ball()));
-    assert!(
-        gouges(&real).contains(&2),
-        "a ball under the floor is a gouge: {real:?}"
-    );
+    assert!(gouges(&real).contains(&2), "a ball under the floor is a gouge: {real:?}");
     // And sideways into the wall foot: tip on the floor, axis 1 mm in.
     let mut b = PathBuilder::new(p(1.0, -8.0, 30.0));
     b.push(MoveKind::Rapid, p(1.0, -8.0, 5.05), None);
     b.push(MoveKind::Plunge, p(1.0, -8.0, 0.05), Some(100.0));
     b.push(MoveKind::Feed, p(1.0, 8.0, 0.05), Some(500.0));
     let real = judge(&b.finish(), Some(ball()));
-    assert!(
-        gouges(&real).contains(&2),
-        "the dome in the chamfer and wall is a gouge: {real:?}"
-    );
+    assert!(gouges(&real).contains(&2), "the dome in the chamfer and wall is a gouge: {real:?}");
 }
 
 #[test]
@@ -187,19 +146,12 @@ fn a_tip_that_disagrees_with_the_tool_is_never_trusted_to_clear() {
     let g = geom();
     // A smaller ball than the tool the other laws read: the square stack
     // stands in, so the chamfer conviction stays.
-    let small = Cutter {
-        radius: 2.0,
-        corner_r: 2.0,
-        ..Cutter::flat(&g)
-    };
+    let small = Cutter { radius: 2.0, corner_r: 2.0, ..Cutter::flat(&g) };
     assert_eq!(Cutter::judged(&g, Some(small)), Cutter::flat(&g));
     assert_eq!(Cutter::judged(&g, Some(ball())), ball());
     assert_eq!(Cutter::judged(&g, None), Cutter::flat(&g));
     let w = judge(&pass(0.05), Some(small));
-    assert!(
-        gouges(&w).contains(&2),
-        "a mismatched tip judges as the square stack: {w:?}"
-    );
+    assert!(gouges(&w).contains(&2), "a mismatched tip judges as the square stack: {w:?}");
     assert_eq!(ball().tip_height(), R);
     assert_eq!(Cutter::flat(&g).tip_height(), 0.0);
 }

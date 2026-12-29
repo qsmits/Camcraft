@@ -35,10 +35,7 @@ fn discovery_lists_the_optional_finish_fields() {
     assert_eq!(finish["optional"], true);
     let shape = finish["shape"].as_str().unwrap_or_default();
     for key in ["allowance", "passes", "spring_passes"] {
-        assert!(
-            shape.contains(key),
-            "{key} missing from the shape: {finish}"
-        );
+        assert!(shape.contains(key), "{key} missing from the shape: {finish}");
     }
     let feed = field("finish_feed");
     assert_eq!(feed["type"], "number");
@@ -49,10 +46,7 @@ fn discovery_lists_the_optional_finish_fields() {
 #[test]
 fn create_update_and_remove_the_finish_records() {
     let mut c = Client::new();
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 10.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 10.0 } }));
     c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
     c.ok(
         "add_operation",
@@ -62,59 +56,29 @@ fn create_update_and_remove_the_finish_records() {
         } }),
     );
     let p = contour(&mut c);
-    assert_eq!(
-        p["finish"],
-        json!({ "allowance": 0.3, "passes": 2, "spring_passes": 1 }),
-        "{p}"
-    );
+    assert_eq!(p["finish"], json!({ "allowance": 0.3, "passes": 2, "spring_passes": 1 }), "{p}");
     assert_eq!(p["finish_feed"], json!(600.0), "{p}");
 
     // A merge patch of one key keeps the other keys of the record.
-    c.ok(
-        "edit_operation",
-        json!({ "name": "C1", "params": { "finish": { "passes": 3 } } }),
-    );
+    c.ok("edit_operation", json!({ "name": "C1", "params": { "finish": { "passes": 3 } } }));
     let p = contour(&mut c);
-    assert_eq!(
-        p["finish"],
-        json!({ "allowance": 0.3, "passes": 3, "spring_passes": 1 }),
-        "{p}"
-    );
+    assert_eq!(p["finish"], json!({ "allowance": 0.3, "passes": 3, "spring_passes": 1 }), "{p}");
     // An omitted field keeps its value.
-    c.ok(
-        "edit_operation",
-        json!({ "name": "C1", "params": { "stepdown": 2.0 } }),
-    );
+    c.ok("edit_operation", json!({ "name": "C1", "params": { "stepdown": 2.0 } }));
     let p = contour(&mut c);
     assert_eq!(p["finish"]["passes"], json!(3), "{p}");
     assert_eq!(p["finish_feed"], json!(600.0), "{p}");
     // `null` removes one record and keeps the other.
-    c.ok(
-        "edit_operation",
-        json!({ "name": "C1", "params": { "finish_feed": null } }),
-    );
+    c.ok("edit_operation", json!({ "name": "C1", "params": { "finish_feed": null } }));
     let p = contour(&mut c);
-    assert!(
-        p.get("finish_feed").is_none() && p["finish"]["passes"] == json!(3),
-        "{p}"
-    );
-    c.ok(
-        "edit_operation",
-        json!({ "name": "C1", "params": { "finish": null } }),
-    );
+    assert!(p.get("finish_feed").is_none() && p["finish"]["passes"] == json!(3), "{p}");
+    c.ok("edit_operation", json!({ "name": "C1", "params": { "finish": null } }));
     let p = contour(&mut c);
     assert!(p.get("finish").is_none(), "{p}");
     // An empty object enables the sequence at its defaults.
-    c.ok(
-        "edit_operation",
-        json!({ "name": "C1", "params": { "finish": {} } }),
-    );
+    c.ok("edit_operation", json!({ "name": "C1", "params": { "finish": {} } }));
     let p = contour(&mut c);
-    assert_eq!(
-        p["finish"],
-        json!({ "allowance": 0.25, "passes": 1, "spring_passes": 0 }),
-        "{p}"
-    );
+    assert_eq!(p["finish"], json!({ "allowance": 0.25, "passes": 1, "spring_passes": 0 }), "{p}");
     // Undo walks the same commands back.
     c.ok("undo", json!({}));
     assert!(contour(&mut c).get("finish").is_none());
@@ -123,37 +87,21 @@ fn create_update_and_remove_the_finish_records() {
 #[test]
 fn bad_finish_values_are_refused_by_name_without_mutation() {
     let mut c = Client::new();
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 10.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 50.0, "dz": 10.0 } }));
     c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    c.ok(
-        "add_operation",
-        json!({ "kind": "2D Contour", "tool": "EM-0600-4FL", "name": "C1" }),
-    );
+    c.ok("add_operation", json!({ "kind": "2D Contour", "tool": "EM-0600-4FL", "name": "C1" }));
     let before = c.ok("get_job", json!({}));
     for (patch, word) in [
         (json!({ "finish": { "passes": 0 } }), "finishing passes"),
         (json!({ "finish": { "passes": 65 } }), "finishing passes"),
         (json!({ "finish": { "spring_passes": 5 } }), "spring passes"),
-        (
-            json!({ "finish": { "allowance": -0.1 } }),
-            "finish allowance",
-        ),
+        (json!({ "finish": { "allowance": -0.1 } }), "finish allowance"),
         (json!({ "finish_feed": 0.0 }), "finish feed"),
         (json!({ "finish": { "stock": 1.0 } }), "stock"),
     ] {
-        let message = c.refused(
-            "edit_operation",
-            json!({ "name": "C1", "params": patch.clone() }),
-        );
+        let message = c.refused("edit_operation", json!({ "name": "C1", "params": patch.clone() }));
         assert!(message.contains(word), "{patch}: {message}");
-        assert_eq!(
-            c.ok("get_job", json!({})),
-            before,
-            "{patch} changed the job"
-        );
+        assert_eq!(c.ok("get_job", json!({})), before, "{patch} changed the job");
         let add = json!({ "kind": "2D Contour", "tool": "EM-0600-4FL", "name": "C2", "params": patch.clone() });
         let message = c.refused("add_operation", add);
         assert!(message.contains(word), "add {patch}: {message}");

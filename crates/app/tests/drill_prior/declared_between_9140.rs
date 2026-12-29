@@ -20,34 +20,17 @@ use super::declared_over_9073::{Doc, block, disc, disc_at, posts, refused};
 /// A new setup, active, after `before`, that takes the stock of `before`.
 pub(super) fn takes(d: &mut Doc, name: &str, before: &str) {
     let w = &d.world;
-    d.history.execute(
-        w,
-        CreateSetup::new(w, Some(name), Some(before)).expect("setup"),
-    );
-    d.history.execute(
-        w,
-        SetSetupStockSource::new(w, name, StockSource::FromPrevious).expect("carry"),
-    );
+    d.history.execute(w, CreateSetup::new(w, Some(name), Some(before)).expect("setup"));
+    d.history.execute(w, SetSetupStockSource::new(w, name, StockSource::FromPrevious).expect("carry"));
     d.activate(name);
 }
 
 /// The post of the active setup is held for the block of `mid`.
 pub(super) fn held(what: &str, d: &Doc, mid: &str) {
     let lines = carried_problems(&d.world);
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains(&format!("setup '{mid}' declares a stock that"))),
-        "{what}: {lines:?}"
-    );
-    let refusal = posting::post_setup_unwritten(&d.world)
-        .map(|_| ())
-        .map_err(|e| format!("{e:?}"))
-        .expect_err(what);
-    assert!(
-        refusal.contains("that material is not carried into"),
-        "{what}: {refusal}"
-    );
+    assert!(lines.iter().any(|l| l.contains(&format!("setup '{mid}' declares a stock that"))), "{what}: {lines:?}");
+    let refusal = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err(what);
+    assert!(refusal.contains("that material is not carried into"), "{what}: {refusal}");
 }
 
 fn not_held(what: &str, d: &Doc) {
@@ -84,10 +67,7 @@ fn a_block_that_a_middle_setup_declares_holds_the_post_of_the_next_one() {
                 if op2 {
                     d.generate("Disc");
                 }
-                assert!(
-                    d.fresh("Disc"),
-                    "{what}: the document is read, not the stamp"
-                );
+                assert!(d.fresh("Disc"), "{what}: the document is read, not the stamp");
             }
             held(&what, &d, "Setup2");
         }
@@ -112,10 +92,7 @@ fn a_middle_block_is_found_through_a_turn_and_through_more_setups() {
     let mut d = Doc::new(10.0, Some(block(100.0, 30.0)));
     takes(&mut d, "Setup3", "Setup2");
     let w = &d.world;
-    d.history.execute(
-        w,
-        AlignPartToSetup::angles(w, "Setup3", [180.0, 0.0, 0.0]).expect("flip"),
-    );
+    d.history.execute(w, AlignPartToSetup::angles(w, "Setup3", [180.0, 0.0, 0.0]).expect("flip"));
     d.add("Disc", "Short", SrcRef::Stock, disc(34.0));
     held("a flip", &d, "Setup2");
 
@@ -177,11 +154,7 @@ fn a_setup_that_declares_the_middle_block_itself_is_judged_on_it() {
     refused("a wider block", &d);
     let d = wide(44.0);
     not_held("clear of a wider block", &d);
-    assert!(
-        !holder_hits(&d),
-        "clear of a wider block: {:?}",
-        d.verdict().1
-    );
+    assert!(!holder_hits(&d), "clear of a wider block: {:?}", d.verdict().1);
 }
 
 /// A middle block that goes under the bottom of the carried stock is held, also
@@ -191,12 +164,7 @@ fn a_setup_that_declares_the_middle_block_itself_is_judged_on_it() {
 fn a_middle_block_under_the_carried_bottom_is_held_when_it_is_declared_again() {
     for (under, holds) in [(0.0, false), (10.0, true)] {
         let what = format!("{under} mm under the carried bottom");
-        let own = |d: &mut Doc| {
-            d.declare_at(
-                full(100.0, 60.0, 30.0 + under),
-                Point3::new(0.0, 0.0, -under),
-            )
-        };
+        let own = |d: &mut Doc| d.declare_at(full(100.0, 60.0, 30.0 + under), Point3::new(0.0, 0.0, -under));
         let mut d = Doc::new(30.0, None);
         own(&mut d);
         takes(&mut d, "Setup3", "Setup2");
@@ -216,10 +184,7 @@ fn a_setup_with_its_own_stock_is_not_held() {
     let mut d = Doc::new(10.0, Some(block(100.0, 30.0)));
     takes(&mut d, "Setup3", "Setup2");
     let w = &d.world;
-    d.history.execute(
-        w,
-        SetSetupStockSource::new(w, "Setup3", StockSource::Own).expect("own"),
-    );
+    d.history.execute(w, SetSetupStockSource::new(w, "Setup3", StockSource::Own).expect("own"));
     d.declare(block(100.0, 30.0));
     d.add("Disc", "Short", SrcRef::Stock, disc(34.0));
     not_held("an own stock", &d);

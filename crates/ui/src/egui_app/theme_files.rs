@@ -38,10 +38,7 @@ pub fn named_label(name: &str) -> String {
         Some(k) => k.name.clone(),
         None => {
             let mut chars = name.chars();
-            chars
-                .next()
-                .map(|c| c.to_uppercase().chain(chars).collect())
-                .unwrap_or_default()
+            chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
         }
     }
 }

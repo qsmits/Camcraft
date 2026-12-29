@@ -94,10 +94,7 @@ impl ThreadPasses {
         }
         // #4740: the start count, before anything reads the lead.
         if self.starts == 0 {
-            return Some(
-                "0 starts asked - a thread needs at least 1 start (1 is a single-start thread)"
-                    .into(),
-            );
+            return Some("0 starts asked - a thread needs at least 1 start (1 is a single-start thread)".into());
         }
         if self.starts > MAX_THREAD_STARTS {
             return Some(format!(
@@ -106,11 +103,8 @@ impl ThreadPasses {
             ));
         }
         if self.spindle_reverse != self.cutter_left {
-            let (cutter, spindle) = if self.cutter_left {
-                ("left-hand-cut", "M3 (clockwise)")
-            } else {
-                ("right-hand-cut", "M4 (counter-clockwise)")
-            };
+            let (cutter, spindle) =
+                if self.cutter_left { ("left-hand-cut", "M3 (clockwise)") } else { ("right-hand-cut", "M4 (counter-clockwise)") };
             return Some(format!(
                 "a {cutter} thread mill under an {spindle} spindle turns its teeth backwards - it rubs and cannot cut; state the spindle the cutter's hand needs"
             ));
@@ -168,17 +162,11 @@ impl ThreadPasses {
         let mut out: Vec<f64> = match self.schedule {
             PassSchedule::Equal => {
                 let n = ((rough / infeed) - 1e-9).ceil().clamp(1.0, 4096.0) as u32;
-                (1..=n)
-                    .map(|i| rough * f64::from(i) / f64::from(n))
-                    .collect()
+                (1..=n).map(|i| rough * f64::from(i) / f64::from(n)).collect()
             }
             PassSchedule::ConstantArea => {
-                let n = ((rough / infeed).powi(2) - 1e-9)
-                    .ceil()
-                    .clamp(1.0, f64::from(MAX_TAPERED_PASSES)) as u32;
-                (1..=n)
-                    .map(|i| rough * (f64::from(i) / f64::from(n)).sqrt())
-                    .collect()
+                let n = ((rough / infeed).powi(2) - 1e-9).ceil().clamp(1.0, f64::from(MAX_TAPERED_PASSES)) as u32;
+                (1..=n).map(|i| rough * (f64::from(i) / f64::from(n)).sqrt()).collect()
             }
         };
         if self.finish > 0.0 {

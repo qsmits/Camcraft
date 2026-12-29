@@ -22,18 +22,11 @@ const LEVELS: [f64; 3] = [8.0, 3.0, 0.0];
 
 fn seam(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> LevelSeam {
     let pt = |(x, y)| Point2::new(x, y);
-    LevelSeam {
-        start: start.map(pt),
-        exit: exit.map(pt),
-        z_unread: false,
-    }
+    LevelSeam { start: start.map(pt), exit: exit.map(pt), z_unread: false }
 }
 
 fn p3(strategy: PocketStrategy) -> Pocket3DParams {
-    Pocket3DParams {
-        stepdown: 5.0,
-        ..params(strategy, PassStart::Auto)
-    }
+    Pocket3DParams { stepdown: 5.0, ..params(strategy, PassStart::Auto) }
 }
 
 /// The floor plate alone: the zigzag fixture has no island.
@@ -42,16 +35,7 @@ fn plate() -> Vec<Triangle> {
 }
 
 fn picked(strategy: PocketStrategy, sm: &LevelSeam) -> Result<Toolpath, GenError> {
-    pocket3d_picked(
-        &model(),
-        &square(0.0, 0.0, 40.0),
-        None,
-        &p3(strategy),
-        false,
-        None,
-        None,
-        sm,
-    )
+    pocket3d_picked(&model(), &square(0.0, 0.0, 40.0), None, &p3(strategy), false, None, None, sm)
 }
 
 fn auto(strategy: PocketStrategy) -> Toolpath {
@@ -66,12 +50,7 @@ fn near(a: Point3, x: f64, y: f64, z: f64, tol: f64) -> bool {
 fn level_plunges(t: &Toolpath) -> Vec<Point3> {
     LEVELS
         .iter()
-        .filter_map(|&z| {
-            t.moves
-                .iter()
-                .find(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6)
-                .map(|m| m.to)
-        })
+        .filter_map(|&z| t.moves.iter().find(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6).map(|m| m.to))
         .collect()
 }
 
@@ -89,28 +68,15 @@ fn to_square(q: Point3, lo: f64, hi: f64) -> f64 {
 fn no_gouge(t: &Toolpath, island: bool, side: f64) {
     for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         assert!(m.arc.is_none(), "the fixture posts no arc: {m:?}");
-        let len = ((m.to.x - m.from.x).powi(2)
-            + (m.to.y - m.from.y).powi(2)
-            + (m.to.z - m.from.z).powi(2))
-        .sqrt();
+        let len = ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2) + (m.to.z - m.from.z).powi(2)).sqrt();
         let n = ((len / 0.25).ceil() as usize).max(1);
         for k in 0..=n {
             let f = k as f64 / n as f64;
-            let c = Point3::new(
-                m.from.x + (m.to.x - m.from.x) * f,
-                m.from.y + (m.to.y - m.from.y) * f,
-                m.from.z + (m.to.z - m.from.z) * f,
-            );
+            let c = Point3::new(m.from.x + (m.to.x - m.from.x) * f, m.from.y + (m.to.y - m.from.y) * f, m.from.z + (m.to.z - m.from.z) * f);
             if island {
-                assert!(
-                    to_square(c, 15.0, 25.0) >= R - 0.01,
-                    "a cut gouges the island at {c:?}"
-                );
+                assert!(to_square(c, 15.0, 25.0) >= R - 0.01, "a cut gouges the island at {c:?}");
             }
-            let inside = c.x >= R - 0.01
-                && c.x <= side - R + 0.01
-                && c.y >= R - 0.01
-                && c.y <= side - R + 0.01;
+            let inside = c.x >= R - 0.01 && c.x <= side - R + 0.01 && c.y >= R - 0.01 && c.y <= side - R + 0.01;
             assert!(inside, "a cut leaves the footprint at {c:?}");
             assert!(c.z >= -1e-6, "a cut goes under the floor at {c:?}");
         }
@@ -126,13 +92,7 @@ fn swept(t: &Toolpath, z: f64, r: f64, side: f64) -> Vec<bool> {
         .moves
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid && (m.to.z - z).abs() < 1e-6)
-        .flat_map(|m| {
-            if m.kind == MoveKind::Plunge {
-                vec![(m.to, m.to)]
-            } else {
-                m.segments3(0.01)
-            }
-        })
+        .flat_map(|m| if m.kind == MoveKind::Plunge { vec![(m.to, m.to)] } else { m.segments3(0.01) })
         .filter(|(a, _)| (a.z - z).abs() < 1e-6)
         .collect();
     let n = (side / 0.5) as usize;
@@ -142,11 +102,7 @@ fn swept(t: &Toolpath, z: f64, r: f64, side: f64) -> Vec<bool> {
         *cell = segs.iter().any(|(a, b)| {
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let dd = dx * dx + dy * dy;
-            let s = if dd > 0.0 {
-                (((x - a.x) * dx + (y - a.y) * dy) / dd).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let s = if dd > 0.0 { (((x - a.x) * dx + (y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
             (a.x + dx * s - x).hypot(a.y + dy * s - y) <= r
         });
     }
@@ -161,10 +117,7 @@ fn covers(auto: &Toolpath, got: &Toolpath, side: f64) {
         let (a, g) = (swept(auto, z, R - 0.05, side), swept(got, z, R, side));
         assert!(a.iter().any(|&c| c), "the automatic path cuts at Z {z}");
         let left = a.iter().zip(&g).filter(|(a, g)| **a && !**g).count();
-        assert_eq!(
-            left, 0,
-            "the picked path leaves {left} cells of the automatic cut at Z {z}"
-        );
+        assert_eq!(left, 0, "the picked path leaves {left} cells of the automatic cut at Z {z}");
     }
 }
 
@@ -173,21 +126,11 @@ fn covers(auto: &Toolpath, got: &Toolpath, side: f64) {
 #[test]
 fn no_pick_is_the_automatic_ladder_byte_for_byte() {
     let none = LevelSeam::default();
-    for strategy in [
-        PocketStrategy::Waterline,
-        PocketStrategy::OffsetRings,
-        PocketStrategy::Zigzag,
-        PocketStrategy::Auto,
-    ] {
-        assert_eq!(
-            picked(strategy, &none).expect("picked"),
-            auto(strategy),
-            "{strategy:?}"
-        );
+    for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings, PocketStrategy::Zigzag, PocketStrategy::Auto] {
+        assert_eq!(picked(strategy, &none).expect("picked"), auto(strategy), "{strategy:?}");
         let fp = square(0.0, 0.0, 40.0);
         let shell = pocket3d_offset(&model(), &fp, &p3(strategy)).expect("the offset shell");
-        let got = pocket3d_picked(&model(), &fp, None, &p3(strategy), true, None, None, &none)
-            .expect("picked shell");
+        let got = pocket3d_picked(&model(), &fp, None, &p3(strategy), true, None, None, &none).expect("picked shell");
         assert_eq!(got, shell, "{strategy:?} on the offset shell");
     }
 }
@@ -200,29 +143,15 @@ fn no_pick_is_the_automatic_ladder_byte_for_byte() {
 fn a_start_pick_seats_the_first_ring_of_every_level() {
     let a = auto(PocketStrategy::Waterline);
     let first = level_plunges(&a);
-    assert!(
-        first.iter().all(|q| near(*q, 32.2, 32.2, q.z, 1e-6)),
-        "the automatic descent: {first:?}"
-    );
-    let sm = LevelSeam {
-        z_unread: true,
-        ..seam(Some((30.0, 33.0)), None)
-    };
+    assert!(first.iter().all(|q| near(*q, 32.2, 32.2, q.z, 1e-6)), "the automatic descent: {first:?}");
+    let sm = LevelSeam { z_unread: true, ..seam(Some((30.0, 33.0)), None) };
     let t = picked(PocketStrategy::Waterline, &sm).expect("the picked ladder");
     let got = level_plunges(&t);
     assert_eq!(got.len(), 3, "one descent per level: {got:?}");
     for (q, z) in got.iter().zip(LEVELS) {
-        assert!(
-            near(*q, 30.0, 32.2, z, 1e-6),
-            "Z {z}: the level descends at the start point: {q:?}"
-        );
+        assert!(near(*q, 30.0, 32.2, z, 1e-6), "Z {z}: the level descends at the start point: {q:?}");
     }
-    assert_eq!(
-        t.notes.iter().filter(|n| *n == PICK_Z_UNREAD).count(),
-        1,
-        "the unread Z is said once: {:?}",
-        t.notes
-    );
+    assert_eq!(t.notes.iter().filter(|n| *n == PICK_Z_UNREAD).count(), 1, "the unread Z is said once: {:?}", t.notes);
     no_gouge(&t, true, 40.0);
     covers(&a, &t, 40.0);
 }
@@ -233,21 +162,12 @@ fn a_start_pick_seats_the_first_ring_of_every_level() {
 #[test]
 fn an_exit_pick_ends_the_operation_on_the_last_ring() {
     let a = auto(PocketStrategy::Waterline);
-    for sm in [
-        seam(None, Some((20.0, 11.0))),
-        seam(Some((30.0, 33.0)), Some((20.0, 11.0))),
-    ] {
+    for sm in [seam(None, Some((20.0, 11.0))), seam(Some((30.0, 33.0)), Some((20.0, 11.0)))] {
         let t = picked(PocketStrategy::Waterline, &sm).expect("the picked ladder");
         let n = t.moves.len();
         let (cut, up) = (&t.moves[n - 2], &t.moves[n - 1]);
-        assert!(
-            cut.kind == MoveKind::Feed && near(cut.to, 20.0, 12.0, 0.0, 1e-6),
-            "{sm:?}: the last cut ends at the exit: {cut:?}"
-        );
-        assert!(
-            up.kind == MoveKind::Rapid && near(up.to, 20.0, 12.0, 20.0, 1e-6),
-            "{sm:?}: the rise is straight up: {up:?}"
-        );
+        assert!(cut.kind == MoveKind::Feed && near(cut.to, 20.0, 12.0, 0.0, 1e-6), "{sm:?}: the last cut ends at the exit: {cut:?}");
+        assert!(up.kind == MoveKind::Rapid && near(up.to, 20.0, 12.0, 20.0, 1e-6), "{sm:?}: the rise is straight up: {up:?}");
         no_gouge(&t, true, 40.0);
         covers(&a, &t, 40.0);
     }
@@ -262,39 +182,16 @@ fn an_exit_pick_ends_the_operation_on_the_last_ring() {
 fn zigzag_rows_start_at_their_end_nearest_the_start_point() {
     let (fp, p) = (square(0.0, 0.0, 39.62), p3(PocketStrategy::Zigzag));
     let a = pocket3d(&plate(), &fp, &p).expect("the automatic rows");
-    let t = pocket3d_picked(
-        &plate(),
-        &fp,
-        None,
-        &p,
-        false,
-        None,
-        None,
-        &seam(Some((38.0, 38.0)), None),
-    )
-    .expect("picked rows");
+    let t = pocket3d_picked(&plate(), &fp, None, &p, false, None, None, &seam(Some((38.0, 38.0)), None)).expect("picked rows");
     for (q, z) in level_plunges(&a).iter().zip(LEVELS) {
-        assert!(
-            near(*q, 3.01, 3.01, z, 1.0),
-            "Z {z}: the automatic rows descend at their first end: {q:?}"
-        );
+        assert!(near(*q, 3.01, 3.01, z, 1.0), "Z {z}: the automatic rows descend at their first end: {q:?}");
     }
     let got = level_plunges(&t);
     assert_eq!(got.len(), 3, "one descent per level: {got:?}");
     for (q, z) in got.iter().zip(LEVELS) {
-        assert!(
-            near(*q, 36.61, 36.61, z, 1.0),
-            "Z {z}: the reversed rows descend at their far end: {q:?}"
-        );
-        let at = t
-            .moves
-            .iter()
-            .position(|m| m.kind == MoveKind::Plunge && m.to == *q)
-            .map(|i| t.moves[i + 1].to);
-        assert!(
-            at.is_some_and(|c| near(c, 36.61, 36.61, z, 1e-6)),
-            "Z {z}: the rows start at their far end: {at:?}"
-        );
+        assert!(near(*q, 36.61, 36.61, z, 1.0), "Z {z}: the reversed rows descend at their far end: {q:?}");
+        let at = t.moves.iter().position(|m| m.kind == MoveKind::Plunge && m.to == *q).map(|i| t.moves[i + 1].to);
+        assert!(at.is_some_and(|c| near(c, 36.61, 36.61, z, 1e-6)), "Z {z}: the rows start at their far end: {at:?}");
     }
     no_gouge(&t, false, 39.62);
     covers(&a, &t, 39.62);
@@ -310,57 +207,17 @@ fn refusal(r: Result<Toolpath, GenError>) -> String {
 /// an Adaptive (HSM) level.
 #[test]
 fn an_impossible_pick_is_refused_by_name() {
-    let e = refusal(picked(
-        PocketStrategy::Waterline,
-        &seam(Some((20.0, 7.0)), None),
-    ));
-    assert!(
-        e.contains("start point (20.000, 7.000)")
-            && e.contains("first pass")
-            && e.contains("Z 8.000"),
-        "{e}"
-    );
-    let e = refusal(picked(
-        PocketStrategy::Waterline,
-        &seam(None, Some((38.0, 38.0))),
-    ));
-    assert!(
-        e.contains("exit point (38.000, 38.000)")
-            && e.contains("last pass")
-            && e.contains("Z 0.000"),
-        "{e}"
-    );
+    let e = refusal(picked(PocketStrategy::Waterline, &seam(Some((20.0, 7.0)), None)));
+    assert!(e.contains("start point (20.000, 7.000)") && e.contains("first pass") && e.contains("Z 8.000"), "{e}");
+    let e = refusal(picked(PocketStrategy::Waterline, &seam(None, Some((38.0, 38.0)))));
+    assert!(e.contains("exit point (38.000, 38.000)") && e.contains("last pass") && e.contains("Z 0.000"), "{e}");
     // The rows' far end at (3.01, 36.99) sits 0.38 mm from the row
     // under it: no plunge spot along the row links back to it.
-    let e = refusal(pocket3d_picked(
-        &plate(),
-        &square(0.0, 0.0, 40.0),
-        None,
-        &p3(PocketStrategy::Zigzag),
-        false,
-        None,
-        None,
-        &seam(Some((2.0, 38.0)), None),
-    ));
-    assert!(
-        e.contains("start point (2.000, 38.000)") && e.contains("entry rule at Z 8.000"),
-        "{e}"
-    );
+    let e = refusal(pocket3d_picked(&plate(), &square(0.0, 0.0, 40.0), None, &p3(PocketStrategy::Zigzag), false, None, None, &seam(Some((2.0, 38.0)), None)));
+    assert!(e.contains("start point (2.000, 38.000)") && e.contains("entry rule at Z 8.000"), "{e}");
     // With no island the Adaptive plan spirals each level (with it,
     // this fixture falls back to rings, which take the pick).
-    let adaptive = pocket3d_picked(
-        &plate(),
-        &square(0.0, 0.0, 40.0),
-        None,
-        &p3(PocketStrategy::Adaptive),
-        false,
-        None,
-        None,
-        &seam(Some((20.0, 20.0)), None),
-    );
+    let adaptive = pocket3d_picked(&plate(), &square(0.0, 0.0, 40.0), None, &p3(PocketStrategy::Adaptive), false, None, None, &seam(Some((20.0, 20.0)), None));
     let e = refusal(adaptive);
-    assert!(
-        e.contains("Adaptive (HSM)") && e.contains("start point"),
-        "{e}"
-    );
+    assert!(e.contains("Adaptive (HSM)") && e.contains("start point"), "{e}");
 }

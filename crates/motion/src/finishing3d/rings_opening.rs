@@ -66,9 +66,7 @@ fn rests_on_a_wall(c: Point3, sups: &SupSet) -> bool {
         let (dx, dy, dz) = (c.x - q.x, c.y - q.y, c.z - q.z);
         let d2 = dx * dx + dy * dy + dz * dz;
         if best.is_none_or(|(b, _)| d2 < b) {
-            let ml = (s.m.x * s.m.x + s.m.y * s.m.y + s.m.z * s.m.z)
-                .sqrt()
-                .max(1e-12);
+            let ml = (s.m.x * s.m.x + s.m.y * s.m.y + s.m.z * s.m.z).sqrt().max(1e-12);
             let along = (dx * s.m.x + dy * s.m.y + dz * s.m.z).abs() / (d2.sqrt().max(1e-12) * ml);
             best = Some((d2, along >= 0.99 && s.m.z / ml <= WALL_MZ));
         }
@@ -90,7 +88,5 @@ fn rests_on_a_wall(c: Point3, sups: &SupSet) -> bool {
 /// opening whose open part fell between the samples was dropped whole.
 pub(super) fn on_a_wall(l: &Loop, cz: f64, sups: &SupSet) -> bool {
     let pts = l.points();
-    pts.iter()
-        .step_by((pts.len() / 16).max(1))
-        .any(|q| rests_on_a_wall(Point3::new(q.x, q.y, cz), sups))
+    pts.iter().step_by((pts.len() / 16).max(1)).any(|q| rests_on_a_wall(Point3::new(q.x, q.y, cz), sups))
 }

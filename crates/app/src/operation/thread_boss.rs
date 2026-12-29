@@ -67,12 +67,7 @@ const MAX_SAMPLES: usize = 4_000_000;
 /// each boss's own foot, `Some(Some(z))` a resolved stated bottom,
 /// `None` a stated bottom nobody has resolved yet (the reach is then
 /// left to generate, which asks again).
-pub(super) fn door(
-    tool: &Tool,
-    bosses: &[Hole],
-    depth: Option<f64>,
-    bottom: Option<Option<f64>>,
-) -> Option<String> {
+pub(super) fn door(tool: &Tool, bosses: &[Hole], depth: Option<f64>, bottom: Option<Option<f64>>) -> Option<String> {
     let h = depth?;
     // Float dust off the numbers a refusal names (0.6134 x 1.25 is not 0.76675 in binary).
     let mm = |v: f64| (v * 1e6).round() / 1e6;
@@ -92,15 +87,9 @@ pub(super) fn door(
     let root_r = tool.diameter * 0.5 - h;
     let wider = |d: f64, len: f64| len > 0.0 && d * 0.5 > root_r + GOUGE_TOL;
     let (reach, what) = if wider(tool.shank_d, tool.shank_len) {
-        (
-            tool.flute_len,
-            format!("its {} mm shank, wider than the tooth roots,", tool.shank_d),
-        )
+        (tool.flute_len, format!("its {} mm shank, wider than the tooth roots,", tool.shank_d))
     } else if wider(tool.holder_d, tool.holder_len) {
-        (
-            tool.flute_len + tool.shank_len.max(0.0),
-            "its holder".to_owned(),
-        )
+        (tool.flute_len + tool.shank_len.max(0.0), "its holder".to_owned())
     } else {
         return None;
     };
@@ -125,10 +114,7 @@ pub(super) fn door(
 /// out on purpose (the module's law); [`neighbours`] and the root law
 /// read every other wall off the mesh.
 pub(super) fn crest_region(bosses: &[Hole], depth: f64) -> Result<Region, GenError> {
-    let loops = bosses
-        .iter()
-        .map(|x| disk_loop(x.xy, x.radius - depth))
-        .collect::<Result<Vec<_>, _>>()?;
+    let loops = bosses.iter().map(|x| disk_loop(x.xy, x.radius - depth)).collect::<Result<Vec<_>, _>>()?;
     Ok(Region::new(loops)?)
 }
 
@@ -142,10 +128,7 @@ pub(super) fn crest_region(bosses: &[Hole], depth: f64) -> Result<Region, GenErr
 /// of the axis, over the thread's span, must read as a tessellated
 /// circle by the solid law's own sagitta test - the internal side's
 /// `thread_op::walls_round` - or the thread is refused.
-pub(super) fn not_round(
-    facets: &[Triangle],
-    plan: &crate::machining2d::ThreadParams,
-) -> Option<String> {
+pub(super) fn not_round(facets: &[Triangle], plan: &crate::machining2d::ThreadParams) -> Option<String> {
     plan.holes.iter().find_map(|h| {
         let (lo, hi) = (h.floor_z.min(h.top_z) - plan.tool_diameter, h.floor_z.max(h.top_z));
         let round = crate::verify::hole_is_round(facets, [h.xy.x, h.xy.y], h.radius + crate::verify::WALL_SAG, lo, hi);
@@ -170,10 +153,7 @@ pub(super) fn owners(path: &Toolpath, bosses: &[Hole], tool_r: f64) -> Vec<Optio
         let arc = m.arc?;
         let fit = |x: &Hole| ((m.to.x - x.xy.x).hypot(m.to.y - x.xy.y) - (x.radius + tool_r)).abs();
         (0..bosses.len())
-            .filter(|k| {
-                (arc.center.x - bosses[*k].xy.x).abs() <= 1e-6
-                    && (arc.center.y - bosses[*k].xy.y).abs() <= 1e-6
-            })
+            .filter(|k| (arc.center.x - bosses[*k].xy.x).abs() <= 1e-6 && (arc.center.y - bosses[*k].xy.y).abs() <= 1e-6)
             .min_by(|a, b| fit(&bosses[*a]).total_cmp(&fit(&bosses[*b])))
     };
     let mut out = vec![None; path.moves.len()];
@@ -183,9 +163,7 @@ pub(super) fn owners(path: &Toolpath, bosses: &[Hole], tool_r: f64) -> Vec<Optio
             i += 1;
             continue;
         }
-        let end = (i..path.moves.len())
-            .find(|j| path.moves[*j].kind == MoveKind::Rapid)
-            .unwrap_or(path.moves.len());
+        let end = (i..path.moves.len()).find(|j| path.moves[*j].kind == MoveKind::Rapid).unwrap_or(path.moves.len());
         let own = path.moves[i..end].iter().find_map(orbited);
         out[i..end].iter_mut().for_each(|o| *o = own);
         i = end;
@@ -199,18 +177,10 @@ pub(super) fn samples(m: &crate::cl::Move, step: f64) -> Vec<Point3> {
     let mut out = vec![m.from];
     for (a, b) in m.segments3(ARC_SAG) {
         let len = ((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt();
-        let n = if len.is_finite() && step > 0.0 {
-            ((len / step).ceil() as usize).clamp(1, 1 << 20)
-        } else {
-            1
-        };
+        let n = if len.is_finite() && step > 0.0 { ((len / step).ceil() as usize).clamp(1, 1 << 20) } else { 1 };
         for k in 1..=n {
             let t = k as f64 / n as f64;
-            out.push(Point3::new(
-                a.x + (b.x - a.x) * t,
-                a.y + (b.y - a.y) * t,
-                a.z + (b.z - a.z) * t,
-            ));
+            out.push(Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t));
         }
     }
     out
@@ -250,11 +220,7 @@ fn dist2_poly(c: Point2, poly: &[Point2]) -> f64 {
         pos |= cross > 0.0;
         neg |= cross < 0.0;
         let dd = dx * dx + dy * dy;
-        let u = if dd > f64::EPSILON {
-            (((c.x - a.x) * dx + (c.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let u = if dd > f64::EPSILON { (((c.x - a.x) * dx + (c.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
         let (ex, ey) = (a.x + u * dx - c.x, a.y + u * dy - c.y);
         best = best.min(ex * ex + ey * ey);
     }
@@ -278,82 +244,34 @@ struct Near {
 /// a rapid excuses no boss at all. Empty for every other operation. A
 /// tool or path that cannot be read fails closed: a gouge at the first
 /// cutting move, never a pass.
-pub(super) fn neighbours(
-    params: &OpParams,
-    path: &Toolpath,
-    facets: &[Triangle],
-    tool: &Tool,
-) -> Vec<Warning> {
-    let OpParams::Thread {
-        external: true,
-        holes: bosses,
-        ..
-    } = params
-    else {
+pub(super) fn neighbours(params: &OpParams, path: &Toolpath, facets: &[Triangle], tool: &Tool) -> Vec<Warning> {
+    let OpParams::Thread { external: true, holes: bosses, .. } = params else {
         return Vec::new();
     };
     let (r, len) = (tool.diameter * 0.5, tool.flute_len);
-    let closed = || {
-        path.moves
-            .iter()
-            .position(|m| m.kind != MoveKind::Rapid)
-            .map(|at| vec![Warning::Gouge { at }])
-            .unwrap_or_default()
-    };
+    let closed = || path.moves.iter().position(|m| m.kind != MoveKind::Rapid).map(|at| vec![Warning::Gouge { at }]).unwrap_or_default();
     if !(r.is_finite() && r > GOUGE_TOL && len.is_finite() && len > 0.0 && path.all_finite()) {
         return closed();
     }
     // Only the facets the path's own box can reach.
-    let (mut lo, mut hi) = (
-        Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY),
-        Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
-    );
+    let (mut lo, mut hi) = (Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
     for p in path.moves.iter().flat_map(|m| [m.from, m.to]) {
         lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
         hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
     }
     // An arc stands within its own diameter of its end.
-    let bulge = path
-        .moves
-        .iter()
-        .filter_map(|m| {
-            m.arc
-                .map(|a| (m.to.x - a.center.x).hypot(m.to.y - a.center.y))
-        })
-        .fold(0.0, f64::max);
+    let bulge = path.moves.iter().filter_map(|m| m.arc.map(|a| (m.to.x - a.center.x).hypot(m.to.y - a.center.y))).fold(0.0, f64::max);
     let pad = r + 2.0 * bulge;
     let near: Vec<Near> = facets
         .iter()
         .filter(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite())
         .filter_map(|t| {
-            let tl = Point3::new(
-                t.a.x.min(t.b.x).min(t.c.x),
-                t.a.y.min(t.b.y).min(t.c.y),
-                t.a.z.min(t.b.z).min(t.c.z),
-            );
-            let th = Point3::new(
-                t.a.x.max(t.b.x).max(t.c.x),
-                t.a.y.max(t.b.y).max(t.c.y),
-                t.a.z.max(t.b.z).max(t.c.z),
-            );
-            let reached = th.x >= lo.x - pad
-                && tl.x <= hi.x + pad
-                && th.y >= lo.y - pad
-                && tl.y <= hi.y + pad
-                && th.z >= lo.z
-                && tl.z <= hi.z + len;
+            let tl = Point3::new(t.a.x.min(t.b.x).min(t.c.x), t.a.y.min(t.b.y).min(t.c.y), t.a.z.min(t.b.z).min(t.c.z));
+            let th = Point3::new(t.a.x.max(t.b.x).max(t.c.x), t.a.y.max(t.b.y).max(t.c.y), t.a.z.max(t.b.z).max(t.c.z));
+            let reached = th.x >= lo.x - pad && tl.x <= hi.x + pad && th.y >= lo.y - pad && tl.y <= hi.y + pad && th.z >= lo.z && tl.z <= hi.z + len;
             reached.then(|| {
-                let within = |x: &Hole| {
-                    [t.a, t.b, t.c]
-                        .iter()
-                        .all(|p| (p.x - x.xy.x).hypot(p.y - x.xy.y) <= x.radius + BOSS_SKIN)
-                };
-                Near {
-                    tri: *t,
-                    lo: tl,
-                    hi: th,
-                    of_boss: bosses.iter().map(within).collect(),
-                }
+                let within = |x: &Hole| [t.a, t.b, t.c].iter().all(|p| (p.x - x.xy.x).hypot(p.y - x.xy.y) <= x.radius + BOSS_SKIN);
+                Near { tri: *t, lo: tl, hi: th, of_boss: bosses.iter().map(within).collect() }
             })
         })
         .collect();
@@ -378,13 +296,7 @@ pub(super) fn neighbours(
                 if own.is_some_and(|k| f.of_boss.get(k).copied().unwrap_or(false)) {
                     return false;
                 }
-                if f.hi.z < z0
-                    || f.lo.z > z1
-                    || f.hi.x < c.x - r
-                    || f.lo.x > c.x + r
-                    || f.hi.y < c.y - r
-                    || f.lo.y > c.y + r
-                {
+                if f.hi.z < z0 || f.lo.z > z1 || f.hi.x < c.x - r || f.lo.x > c.x + r || f.hi.y < c.y - r || f.lo.y > c.y + r {
                     return false;
                 }
                 let poly = slab_clip(&f.tri, z0, z1);
@@ -392,11 +304,7 @@ pub(super) fn neighbours(
             })
         });
         if hit {
-            out.push(if rapid {
-                Warning::RapidInStock { at: i }
-            } else {
-                Warning::Gouge { at: i }
-            });
+            out.push(if rapid { Warning::RapidInStock { at: i } } else { Warning::Gouge { at: i } });
         }
     }
     out

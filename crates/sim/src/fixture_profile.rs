@@ -39,9 +39,7 @@ impl ExtrudeAxis {
             "x" => Ok(Self::X),
             "y" => Ok(Self::Y),
             "z" => Ok(Self::Z),
-            other => Err(format!(
-                "invalid extrude axis '{other}' (expected X, Y, or Z)"
-            )),
+            other => Err(format!("invalid extrude axis '{other}' (expected X, Y, or Z)")),
         }
     }
 
@@ -148,11 +146,7 @@ impl FixtureProfile {
             points: closed
                 .points
                 .into_iter()
-                .map(|p| ProfilePoint {
-                    u: p.u,
-                    v: p.v,
-                    bulge: p.bulge,
-                })
+                .map(|p| ProfilePoint { u: p.u, v: p.v, bulge: p.bulge })
                 .collect(),
             axis,
             depth,
@@ -167,17 +161,12 @@ impl FixtureProfile {
 
     /// Derive an extruded 2D silhouette + depth along `axis` from a solid triangle mesh.
     pub fn derive_extruded(facets: &[Triangle], axis: ExtrudeAxis) -> Result<Self, String> {
-        let (closed, depth) =
-            derive_extruded_from_facets(facets, axis.to_geo()).map_err(|e| e.to_string())?;
+        let (closed, depth) = derive_extruded_from_facets(facets, axis.to_geo()).map_err(|e| e.to_string())?;
         Ok(Self::Extruded {
             points: closed
                 .points
                 .into_iter()
-                .map(|p| ProfilePoint {
-                    u: p.u,
-                    v: p.v,
-                    bulge: p.bulge,
-                })
+                .map(|p| ProfilePoint { u: p.u, v: p.v, bulge: p.bulge })
                 .collect(),
             axis,
             depth,
@@ -189,8 +178,7 @@ impl FixtureProfile {
         let tris = match self {
             Self::Spun { .. } => spun_mesh(&self.to_half()).map_err(|e| e.to_string())?,
             Self::Extruded { axis, depth, .. } => {
-                extruded_mesh(&self.to_closed(), axis.to_geo(), *depth)
-                    .map_err(|e| e.to_string())?
+                extruded_mesh(&self.to_closed(), axis.to_geo(), *depth).map_err(|e| e.to_string())?
             }
         };
         Ok(Mesh::from_facets(tris))
@@ -202,9 +190,7 @@ impl FixtureProfile {
     pub fn collision_chord_error(&self) -> f64 {
         match self {
             Self::Spun { .. } => camcraft_geometry::profile_mesh::spun_chord_error(&self.to_half()),
-            Self::Extruded { .. } => {
-                camcraft_geometry::profile_mesh::profile_chord_error(&self.to_closed().points, true)
-            }
+            Self::Extruded { .. } => camcraft_geometry::profile_mesh::profile_chord_error(&self.to_closed().points, true),
         }
     }
 
@@ -238,11 +224,7 @@ impl FixtureProfile {
             } else {
                 0.0
             };
-            points.push(SpunPoint {
-                z: p.z,
-                r: p.r,
-                bulge,
-            });
+            points.push(SpunPoint { z: p.z, r: p.r, bulge });
         }
         let prof = Self::Spun { points };
         prof.check()?;
@@ -263,11 +245,7 @@ impl FixtureProfile {
             } else {
                 0.0
             };
-            out.push(ToolSpunPoint {
-                z: p.z,
-                r: p.r,
-                arc,
-            });
+            out.push(ToolSpunPoint { z: p.z, r: p.r, arc });
         }
         ToolSpunProfile::new(out).map_err(|e| e.to_string())
     }
@@ -277,11 +255,7 @@ impl FixtureProfile {
             points: half
                 .points
                 .iter()
-                .map(|p| SpunPoint {
-                    z: p.u,
-                    r: p.v,
-                    bulge: p.bulge,
-                })
+                .map(|p| SpunPoint { z: p.u, r: p.v, bulge: p.bulge })
                 .collect(),
         }
     }
@@ -291,11 +265,7 @@ impl FixtureProfile {
             Self::Spun { points } => HalfProfile {
                 points: points
                     .iter()
-                    .map(|p| ProfileVertex {
-                        u: p.z,
-                        v: p.r,
-                        bulge: p.bulge,
-                    })
+                    .map(|p| ProfileVertex { u: p.z, v: p.r, bulge: p.bulge })
                     .collect(),
             },
             Self::Extruded { .. } => HalfProfile { points: Vec::new() },
@@ -307,11 +277,7 @@ impl FixtureProfile {
             Self::Extruded { points, .. } => ClosedProfile {
                 points: points
                     .iter()
-                    .map(|p| ProfileVertex {
-                        u: p.u,
-                        v: p.v,
-                        bulge: p.bulge,
-                    })
+                    .map(|p| ProfileVertex { u: p.u, v: p.v, bulge: p.bulge })
                     .collect(),
             },
             Self::Spun { .. } => ClosedProfile { points: Vec::new() },
@@ -343,9 +309,7 @@ fn arc_to_bulge(z0: f64, r0: f64, z1: f64, r1: f64, arc: f64) -> Result<f64, Str
     let rad = arc.abs();
     let half = 0.5 * chord;
     if rad < half - 1e-6 {
-        return Err(format!(
-            "arc radius {rad:.3} is smaller than half chord {half:.3}"
-        ));
+        return Err(format!("arc radius {rad:.3} is smaller than half chord {half:.3}"));
     }
     let theta = 2.0 * (half / rad).min(1.0).asin();
     let mag = (theta * 0.25).tan();

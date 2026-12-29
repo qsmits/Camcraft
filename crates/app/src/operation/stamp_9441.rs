@@ -67,14 +67,7 @@ const fn skip_salt() -> bool {
 /// Write the #9441 salt into `h` where the law moved, and - for a posed
 /// operation the reading can hold back - the digest of the
 /// operations-ahead chain that the held-back reading now depends on.
-pub(in crate::operation) fn write(
-    world: &World,
-    op_name: &str,
-    tool_name: &str,
-    setup: Option<&str>,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(in crate::operation) fn write(world: &World, op_name: &str, tool_name: &str, setup: Option<&str>, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if skip_salt() || !applies(params) || declared_stock(world, setup) {
         return;
     }
@@ -125,12 +118,7 @@ pub(in crate::operation) fn write(
 /// filters the chain it walks), and a program added ahead after
 /// generation moves the stamp itself (the chain digest), so the
 /// operation reads Stale before the gate sees it.
-pub(crate) fn reads_ahead_of_own_setup(
-    world: &World,
-    tool_name: &str,
-    setup: Option<&str>,
-    params: &OpParams,
-) -> bool {
+pub(crate) fn reads_ahead_of_own_setup(world: &World, tool_name: &str, setup: Option<&str>, params: &OpParams) -> bool {
     applies(params)
         && !declared_stock(world, setup)
         && !super::drill_prior::reads_prior(params)
@@ -142,12 +130,10 @@ pub(crate) fn reads_ahead_of_own_setup(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{
-        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-    };
+    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
     use crate::operation::{OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
     use crate::stock::StockShape;
-    use crate::tools::{Tool, catalog};
+    use crate::tools::{catalog, Tool};
 
     /// The issue's own tool, marked not centre-cutting (a catalog
     /// EM-0600-4FL with the flag flipped), and the catalog tool as it
@@ -165,31 +151,11 @@ mod tests {
             &world,
             ImportModel::from_mesh(
                 "part",
-                crate::geometry::cube(
-                    crate::geometry::Point3::new(-15.0, -11.0, 10.0),
-                    crate::geometry::Point3::new(15.0, 11.0, 25.0),
-                ),
+                crate::geometry::cube(crate::geometry::Point3::new(-15.0, -11.0, 10.0), crate::geometry::Point3::new(15.0, 11.0, 25.0)),
             ),
         );
-        let em = |name: &str| {
-            catalog()
-                .into_iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, t)| t)
-                .expect("catalog")
-        };
-        h.execute(
-            &world,
-            AddTool::new(
-                &world,
-                NON_CC,
-                Tool {
-                    center_cutting: false,
-                    ..em(CC)
-                },
-            )
-            .expect("tool"),
-        );
+        let em = |name: &str| catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+        h.execute(&world, AddTool::new(&world, NON_CC, Tool { center_cutting: false, ..em(CC) }).expect("tool"));
         h.execute(&world, AddTool::new(&world, CC, em(CC)).expect("tool"));
         let _ = h;
         world
@@ -198,13 +164,7 @@ mod tests {
     /// The area kinds the law reads, seeded.
     fn kind_params(kind: OpType) -> OpParams {
         let mut p = seed_params(kind.ordinal());
-        if let OpParams::Pocket {
-            clearance_z,
-            top_z,
-            bottom_z,
-            ..
-        } = &mut p
-        {
+        if let OpParams::Pocket { clearance_z, top_z, bottom_z, .. } = &mut p {
             *clearance_z = crate::operation::Height::fixed(35.0);
             *top_z = crate::operation::Height::fixed(20.0);
             *bottom_z = crate::operation::Height::fixed(12.0);
@@ -220,9 +180,7 @@ mod tests {
         let src = SrcRef::Entity("part".into());
         let at = |before: bool| {
             SKIP_NO_STOCK_PART_SALT.with(|c| c.set(before));
-            let s = current_stamp(world, tool, &src, p, "P", None)
-                .expect("digest")
-                .0;
+            let s = current_stamp(world, tool, &src, p, "P", None).expect("digest").0;
             SKIP_NO_STOCK_PART_SALT.with(|c| c.set(false));
             s
         };
@@ -230,8 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_area_kinds_under_a_tool_that_is_not_centre_cutting_with_no_declared_stock_read_stale()
-     {
+    fn only_the_area_kinds_under_a_tool_that_is_not_centre_cutting_with_no_declared_stock_read_stale() {
         let world = world_no_stock();
         // Every kind the law reads: each one is `Mode::Area` in kinds.rs.
         for kind in [
@@ -246,10 +203,7 @@ mod tests {
             let p = kind_params(kind);
             assert!(applies(&p), "{kind:?}: the law reads this kind");
             let (now, old) = stamps(&world, NON_CC, &p);
-            assert_ne!(
-                now, old,
-                "{kind:?}: a non-centre-cutting cache made before must read stale"
-            );
+            assert_ne!(now, old, "{kind:?}: a non-centre-cutting cache made before must read stale");
             let (now, old) = stamps(&world, CC, &p);
             assert_eq!(now, old, "{kind:?}: a centre-cutting tool keeps its stamp");
         }
@@ -265,21 +219,11 @@ mod tests {
     fn a_setup_that_declares_stock_keeps_its_stamp() {
         let world = world_no_stock();
         let mut h = History::default();
-        let stock = StockShape::Box {
-            dx: 90.0,
-            dy: 90.0,
-            dz: 20.0,
-        };
-        h.execute(
-            &world,
-            SetStock::new(&world, stock, Default::default()).expect("stock"),
-        );
+        let stock = StockShape::Box { dx: 90.0, dy: 90.0, dz: 20.0 };
+        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
         let p = kind_params(OpType::Pocket);
         let (now, old) = stamps(&world, NON_CC, &p);
-        assert_eq!(
-            now, old,
-            "a declared stock reads its own stock, not the part facets: the stamp stays"
-        );
+        assert_eq!(now, old, "a declared stock reads its own stock, not the part facets: the stamp stays");
     }
 
     #[test]
@@ -291,92 +235,48 @@ mod tests {
         let world = world_no_stock();
         let mut h = History::default();
         let mut params = seed_params(OpType::Pocket.ordinal());
-        if let OpParams::Pocket {
-            clearance_z,
-            top_z,
-            bottom_z,
-            stepover,
-            stepdown,
-            ..
-        } = &mut params
-        {
+        if let OpParams::Pocket { clearance_z, top_z, bottom_z, stepover, stepdown, .. } = &mut params {
             *clearance_z = crate::operation::Height::fixed(35.0);
             *top_z = crate::operation::Height::fixed(25.0);
             *bottom_z = crate::operation::Height::fixed(12.0);
             *stepover = 4.0;
             *stepdown = 4.0;
         }
-        h.execute(
-            &world,
-            CreateOperation::new(&world, "P1", NON_CC, SrcRef::Entity("part".into()), params)
-                .expect("create"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "P1").expect("generate"),
-        );
+        h.execute(&world, CreateOperation::new(&world, "P1", NON_CC, SrcRef::Entity("part".into()), params).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
 
         let e = crate::model::find_by_name(&world, "P1").expect("op entity");
         let op = crate::model::operation_of(&world, &e).expect("op");
         let current = op.stamp.expect("generated stamp").0;
         SKIP_NO_STOCK_PART_SALT.with(|c| c.set(true));
-        let old = current_stamp(
-            &world,
-            &op.tool,
-            &op.src,
-            &op.params,
-            "P1",
-            op.setup.as_deref(),
-        )
-        .expect("old digest")
-        .0;
+        let old = current_stamp(&world, &op.tool, &op.src, &op.params, "P1", op.setup.as_deref()).expect("old digest").0;
         SKIP_NO_STOCK_PART_SALT.with(|c| c.set(false));
         assert_ne!(current, old, "the #9441 salt must change the Pocket stamp");
 
-        let path = std::env::temp_dir().join(format!(
-            "camcraft-9441-pre-salt-{}.camproj",
-            std::process::id()
-        ));
+        let path = std::env::temp_dir().join(format!("camcraft-9441-pre-salt-{}.camproj", std::process::id()));
         let _ = std::fs::remove_file(&path);
         crate::project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read saved project");
         let from = format!("\"stamp\": {current}");
         assert_eq!(text.matches(&from).count(), 1, "one stamp on P1");
-        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}")))
-            .expect("rewrite stamp");
+        std::fs::write(&path, text.replace(&from, &format!("\"stamp\": {old}"))).expect("rewrite stamp");
 
         let back = crate::world::new_world();
         crate::project::load(&back, &path).expect("load pre-#9441 project");
         let _ = std::fs::remove_file(&path);
         let e = crate::model::find_by_name(&back, "P1").expect("reloaded op");
-        assert_eq!(
-            status_of(&back, &e),
-            OpStatus::Stale,
-            "a saved pre-#9441 Pocket cache must read Stale"
-        );
-        let err = crate::posting::post_setup_unwritten(&back)
-            .map(|_| ())
-            .expect_err("a stale Pocket cache must refuse to post");
+        assert_eq!(status_of(&back, &e), OpStatus::Stale, "a saved pre-#9441 Pocket cache must read Stale");
+        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale Pocket cache must refuse to post");
         assert!(err.contains("P1: inputs moved since generation"), "{err}");
 
-        History::default().execute(
-            &back,
-            GenerateOperation::new(&back, "P1").expect("regenerate"),
-        );
+        History::default().execute(&back, GenerateOperation::new(&back, "P1").expect("regenerate"));
         assert_eq!(status_of(&back, &e), OpStatus::Ok);
-        crate::posting::post_setup_unwritten(&back)
-            .expect("Top of Part at the true top: the regenerated world posts");
+        crate::posting::post_setup_unwritten(&back).expect("Top of Part at the true top: the regenerated world posts");
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_9441::write(world, op_name, tool_name, setup, params, &mut h)"),
-            "stamp.rs must call the #9441 salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_9441::write(world, op_name, tool_name, setup, params, &mut h)"), "stamp.rs must call the #9441 salt");
     }
 }

@@ -11,15 +11,10 @@ use std::sync::atomic::AtomicBool;
 use camcraft_motion::cancel::Scope;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Point2, Region};
-use camcraft_motion::machining2d::{
-    ClosedChain, ContourParams, FirstPass, GenError, Lead, Side, closed_first_passes,
-};
+use camcraft_motion::machining2d::{ClosedChain, ContourParams, FirstPass, GenError, Lead, Side, closed_first_passes};
 
 fn pool(n: usize) -> rayon::ThreadPool {
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(n)
-        .build()
-        .expect("pool")
+    rayon::ThreadPoolBuilder::new().num_threads(n).build().expect("pool")
 }
 
 fn circle(cx: f64, cy: f64, r: f64, n: usize) -> Vec<Point2> {
@@ -51,8 +46,7 @@ fn cp() -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -62,20 +56,13 @@ fn cp() -> ContourParams {
 
 /// Five closed circles of different radii, all cut inside.
 fn five_circles() -> Vec<Vec<Point2>> {
-    [8.0, 10.0, 12.0, 14.0, 16.0]
-        .iter()
-        .map(|&r| circle(0.0, 0.0, r, 64))
-        .collect()
+    [8.0, 10.0, 12.0, 14.0, 16.0].iter().map(|&r| circle(0.0, 0.0, r, 64)).collect()
 }
 
 fn chains(rings: &[Vec<Point2>]) -> Vec<ClosedChain<'_>> {
     rings
         .iter()
-        .map(|pts| ClosedChain {
-            pts,
-            side: Side::Inside,
-            climb: true,
-        })
+        .map(|pts| ClosedChain { pts, side: Side::Inside, climb: true })
         .collect()
 }
 
@@ -88,14 +75,11 @@ fn is_radius(r: &Region, want: f64) -> bool {
     (max_x(r) - want).abs() < 1e-9
 }
 
-fn passes(
-    threads: usize,
-    rings: &[Vec<Point2>],
-    area: impl Fn(Region, Side) -> Result<Region, GenError> + Sync + Send,
-) -> Vec<Result<FirstPass, GenError>> {
+fn passes(threads: usize, rings: &[Vec<Point2>], area: impl Fn(Region, Side) -> Result<Region, GenError> + Sync + Send) -> Vec<Result<FirstPass, GenError>> {
     let cp = cp();
-    pool(threads)
-        .install(|| closed_first_passes(&chains(rings), &cp, None, area).expect("the part runner"))
+    pool(threads).install(|| {
+        closed_first_passes(&chains(rings), &cp, None, area).expect("the part runner")
+    })
 }
 
 #[test]
@@ -129,11 +113,7 @@ fn a_panic_in_one_part_is_a_refusal_in_its_slot() {
     };
     let out = passes(4, &rings, area);
     match &out[2] {
-        Err(e) => assert!(
-            e.to_string()
-                .contains(camcraft_motion::parallel::PART_PANICKED),
-            "wrong refusal: {e}"
-        ),
+        Err(e) => assert!(e.to_string().contains(camcraft_motion::parallel::PART_PANICKED), "wrong refusal: {e}"),
         Ok(_) => panic!("slot 2 should be a refusal"),
     }
     for (i, slot) in out.iter().enumerate() {
@@ -153,10 +133,7 @@ fn a_cancel_set_before_the_parts_gives_cancelled_in_every_slot() {
     });
     assert_eq!(out.len(), 5);
     for slot in &out {
-        assert!(
-            matches!(slot, Err(GenError::Cancelled)),
-            "every slot should be Cancelled"
-        );
+        assert!(matches!(slot, Err(GenError::Cancelled)), "every slot should be Cancelled");
     }
 }
 
@@ -174,14 +151,8 @@ fn area_refusals_stay_in_their_own_slots() {
     };
     for threads in [1, 4] {
         let out = passes(threads, &rings, area);
-        assert!(
-            matches!(&out[1], Err(GenError::Invalid(m)) if m == "first"),
-            "{threads} threads: slot 1"
-        );
-        assert!(
-            matches!(&out[3], Err(GenError::Invalid(m)) if m == "second"),
-            "{threads} threads: slot 3"
-        );
+        assert!(matches!(&out[1], Err(GenError::Invalid(m)) if m == "first"), "{threads} threads: slot 1");
+        assert!(matches!(&out[3], Err(GenError::Invalid(m)) if m == "second"), "{threads} threads: slot 3");
         for i in [0, 2, 4] {
             assert!(out[i].is_ok(), "slot {i} should be Ok on {threads} threads");
         }

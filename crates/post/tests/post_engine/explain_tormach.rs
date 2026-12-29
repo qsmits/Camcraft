@@ -7,7 +7,7 @@ mod legacy_program;
 use crate::recorded;
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const CPS: &str = include_str!("../../../../assets/posts/tormach.cps");
 
@@ -179,9 +179,7 @@ fn tormach_explains_every_conformance_golden_without_changing_the_program() {
 
 #[test]
 fn tormach_explains_linuxcnc_probe_and_extended_offsets() {
-    let cps = format!(
-        "{CPS}\nfunction onOpen() {{ block([\"G38.2\", \"G59.1\", \"G59.2\", \"G59.3\"]); }}\nfunction onClose() {{}}\n"
-    );
+    let cps = format!("{CPS}\nfunction onOpen() {{ block([\"G38.2\", \"G59.1\", \"G59.2\", \"G59.3\"]); }}\nfunction onClose() {{}}\n");
     let on = engine::run_with(
         &cps,
         &Value::Null,

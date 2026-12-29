@@ -12,9 +12,7 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geometry::{Point3, Triangle, slice};
 use camcraft_motion::links::{Link, Links};
-use camcraft_motion::machining2d::{
-    ContourParams, Lead, Side, contour_whole_bodies, contour_whole_bodies_with_avoid,
-};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour_whole_bodies, contour_whole_bodies_with_avoid};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
@@ -25,16 +23,9 @@ const TOWER_X: f64 = -60.0;
 
 /// Square steps around `(cx, 0)` from Z0 up: `(half width, top Z)`.
 fn stepped(cx: f64, steps: &[(f64, f64)]) -> Vec<Triangle> {
-    let sq = |h: f64, z: f64| {
-        [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point3::new(cx + x, y, z))
-    };
+    let sq = |h: f64, z: f64| [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point3::new(cx + x, y, z));
     let mut f = Vec::new();
-    let mut quad = |p: [Point3; 4]| {
-        f.extend([
-            Triangle::new(p[0], p[1], p[2]),
-            Triangle::new(p[0], p[2], p[3]),
-        ])
-    };
+    let mut quad = |p: [Point3; 4]| f.extend([Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])]);
     let b = sq(steps[0].0, 0.0);
     quad([b[0], b[3], b[2], b[1]]);
     let mut z0 = 0.0;
@@ -82,10 +73,7 @@ fn params(entry: Entry3D, transition: Option<Entry3D>) -> ContourParams {
             level: Link::Retract,
             pass: Link::Retract,
             transition,
-            approach: Approach {
-                center_cutting: true,
-                ..Approach::DEFAULT
-            },
+            approach: Approach { center_cutting: true, ..Approach::DEFAULT },
             ..Links::PLANAR
         },
         picks: Default::default(),
@@ -109,11 +97,7 @@ fn paths_of(f: &[Triangle], n: usize, p: &ContourParams) -> [(&'static str, Tool
     let bodies = [0..n, n..f.len()];
     let top = slice::slice(f, TOP - 1e-3).unwrap();
     let far = AvoidSpec {
-        items: vec![AvoidItem {
-            label: "clamp".into(),
-            tris: stepped(200.0, &[(5.0, TOP)]),
-            edges: vec![],
-        }],
+        items: vec![AvoidItem { label: "clamp".into(), tris: stepped(200.0, &[(5.0, TOP)]), edges: vec![] }],
         cutter: Cutter::flat(&ToolGeom {
             radius: R,
             nose_radius: 0.0,
@@ -147,28 +131,18 @@ fn bites(t: &Toolpath, stock: f64) -> [(f64, String); 2] {
             let steps = (len / (cell * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let u = s as f64 / steps as f64;
-                let (px, py, pz) = (
-                    a.x + u * (b.x - a.x),
-                    a.y + u * (b.y - a.y),
-                    a.z + u * (b.z - a.z),
-                );
+                let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
                 if pz >= stock {
                     continue;
                 }
-                let span = |c: f64, o: f64, n: usize| {
-                    (((c - r - o) / cell).floor().max(0.0) as usize)
-                        ..((((c + r - o) / cell).ceil() as usize).min(n))
-                };
+                let span = |c: f64, o: f64, n: usize| (((c - r - o) / cell).floor().max(0.0) as usize)..((((c + r - o) / cell).ceil() as usize).min(n));
                 for j in span(py, y0, ny) {
                     for i in span(px, x0, nx) {
                         let (cx, cy) = (x0 + (i as f64 + 0.5) * cell, y0 + (j as f64 + 0.5) * cell);
                         let h = &mut top[j * nx + i];
                         if (cx - px).powi(2) + (cy - py).powi(2) <= r * r && pz < *h {
                             if counts && *h - pz > worst[slot].0 {
-                                worst[slot] = (
-                                    *h - pz,
-                                    format!("{:?} at ({px:.2}, {py:.2}, {pz:.2})", m.kind),
-                                );
+                                worst[slot] = (*h - pz, format!("{:?} at ({px:.2}, {py:.2}, {pz:.2})", m.kind));
                             }
                             *h = pz;
                         }
@@ -186,38 +160,16 @@ fn assert_safe(label: &str, t: &Toolpath) {
 
 fn assert_safe_under(label: &str, t: &Toolpath, stock: f64) {
     let [feed, rapid] = bites(t, stock);
-    assert!(
-        feed.0 <= STEP + 1e-3,
-        "{label}: {:.3} mm deep, {}; notes {:?}",
-        feed.0,
-        feed.1,
-        t.notes
-    );
-    assert!(
-        rapid.0 <= 1e-3,
-        "{label}: rapid {:.3} mm into stock, {}; notes {:?}",
-        rapid.0,
-        rapid.1,
-        t.notes
-    );
+    assert!(feed.0 <= STEP + 1e-3, "{label}: {:.3} mm deep, {}; notes {:?}", feed.0, feed.1, t.notes);
+    assert!(rapid.0 <= 1e-3, "{label}: rapid {:.3} mm into stock, {}; notes {:?}", rapid.0, rapid.1, t.notes);
 }
 
 /// The planes that the arcs beside the tower end on, in the order of the
 /// path. An oblique arc is a run of chords: its last one ends on the plane.
 fn tower_arcs(t: &Toolpath) -> Vec<f64> {
     let down = |m: &camcraft_motion::cl::Move| m.kind == MoveKind::Feed && m.from.z > m.to.z + 1e-6;
-    let next = t
-        .moves
-        .iter()
-        .skip(1)
-        .map(Some)
-        .chain(std::iter::once(None));
-    t.moves
-        .iter()
-        .zip(next)
-        .filter(|(m, n)| down(m) && m.to.x < -20.0 && !n.is_some_and(down))
-        .map(|(m, _)| m.to.z)
-        .collect()
+    let next = t.moves.iter().skip(1).map(Some).chain(std::iter::once(None));
+    t.moves.iter().zip(next).filter(|(m, n)| down(m) && m.to.x < -20.0 && !n.is_some_and(down)).map(|(m, _)| m.to.z).collect()
 }
 
 /// The row of the issue (9.502 and 9.607 mm deep at a stepdown of 5 mm), and
@@ -238,11 +190,7 @@ fn an_arc_of_a_later_band_steps_down_where_no_arc_opened_its_lane() {
 /// mm at Z35).
 #[test]
 fn under_carried_stock_the_arc_of_the_second_band_steps_down_too() {
-    for (stock, planes) in [
-        (28.0, &[25.0, 20.0, 15.0, 10.0, 5.0, 0.0][..]),
-        (30.0, &[25.0, 20.0, 15.0, 10.0, 5.0, 0.0]),
-        (35.0, &[30.0, 25.0, 20.0, 15.0, 10.0, 5.0, 0.0]),
-    ] {
+    for (stock, planes) in [(28.0, &[25.0, 20.0, 15.0, 10.0, 5.0, 0.0][..]), (30.0, &[25.0, 20.0, 15.0, 10.0, 5.0, 0.0]), (35.0, &[30.0, 25.0, 20.0, 15.0, 10.0, 5.0, 0.0])] {
         let mut p = params(Entry3D::Plunge, Some(Entry3D::Arc));
         (p.clearance_z, p.retract_z) = (stock + 10.0, stock + 5.0);
         p.links.approach.stock_top = Some(stock);
@@ -287,12 +235,7 @@ fn in_a_tilted_frame_the_arc_steps_down_from_the_top_of_the_stock() {
         p.entry = Entry3D::Plunge;
         for (word, t) in paths(10.0, 22.0, &p) {
             let [feed, _] = bites(&t, stock);
-            assert!(
-                feed.0 <= STEP + 1e-3,
-                "{word} tilted Z{stock}, entry Plunge: {:.3} mm deep, {}",
-                feed.0,
-                feed.1
-            );
+            assert!(feed.0 <= STEP + 1e-3, "{word} tilted Z{stock}, entry Plunge: {:.3} mm deep, {}", feed.0, feed.1);
         }
     }
 }
@@ -315,13 +258,7 @@ fn the_rapid_between_two_arcs_runs_over_the_carried_stock() {
 /// A lane that an arc of the first band opened gets no extra arc.
 #[test]
 fn an_open_lane_gets_one_arc_for_each_level() {
-    for (entry, step_z) in [
-        (Entry3D::Arc, 18.0),
-        (Entry3D::Arc, 10.0),
-        (Entry3D::Plunge, 15.0),
-        (Entry3D::Plunge, 12.5),
-        (Entry3D::Plunge, 10.0),
-    ] {
+    for (entry, step_z) in [(Entry3D::Arc, 18.0), (Entry3D::Arc, 10.0), (Entry3D::Plunge, 15.0), (Entry3D::Plunge, 12.5), (Entry3D::Plunge, 10.0)] {
         for (word, t) in paths(11.0, step_z, &params(entry, Some(Entry3D::Arc))) {
             let label = format!("{word} entry {entry:?} step Z{step_z}");
             assert_safe(&label, &t);
@@ -334,12 +271,7 @@ fn an_open_lane_gets_one_arc_for_each_level() {
 /// The controls of the issue: no other transition has the lane.
 #[test]
 fn the_other_transitions_keep_one_stepdown() {
-    for transition in [
-        None,
-        Some(Entry3D::Plunge),
-        Some(Entry3D::Ramp),
-        Some(Entry3D::Helix),
-    ] {
+    for transition in [None, Some(Entry3D::Plunge), Some(Entry3D::Ramp), Some(Entry3D::Helix)] {
         for (word, t) in paths(10.0, 18.0, &params(Entry3D::Plunge, transition)) {
             assert_safe(&format!("{word} {transition:?}"), &t);
         }
@@ -354,11 +286,7 @@ fn the_entry_arc_of_a_later_band_steps_down_with_another_transition() {
     let shift = |q: Point3| Point3::new(q.x, q.y - 7.0, q.z);
     let mut f = stepped(TOWER_X, &[(20.0, TOP)]);
     let n = f.len();
-    f.extend(
-        stepped(-17.0, &[(12.0, 18.0), (8.0, TOP)])
-            .iter()
-            .map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c))),
-    );
+    f.extend(stepped(-17.0, &[(12.0, 18.0), (8.0, TOP)]).iter().map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c))));
     for transition in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
         let mut p = params(Entry3D::Arc, Some(transition));
         p.links.level = Link::KeepDown;

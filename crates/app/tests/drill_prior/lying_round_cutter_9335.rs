@@ -11,10 +11,7 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{
-    ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel,
-    SetSetupStockSource, SetStock,
-};
+use camcraft_app::commands::{ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube, quat_from_axis_angle, quat_mul};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -68,16 +65,7 @@ struct Job {
 }
 
 fn bar(dia: f64, turn: f64, deep: f64) -> Job {
-    Job {
-        dia,
-        turn,
-        deep,
-        way: Way::Beside,
-        at_clearance: false,
-        cut_ahead: false,
-        carried: false,
-        of_stock: false,
-    }
+    Job { dia, turn, deep, way: Way::Beside, at_clearance: false, cut_ahead: false, carried: false, of_stock: false }
 }
 
 /// Whether the rapid in question goes across, not down.
@@ -92,70 +80,23 @@ fn held(job: &Job) -> (bool, bool) {
     let w = camcraft_app::world::new_world();
     let mut h = History::default();
     if job.carried {
-        h.execute(
-            &w,
-            CreateSetup::new(&w, Some("Setup1"), None).expect("Setup1"),
-        );
+        h.execute(&w, CreateSetup::new(&w, Some("Setup1"), None).expect("Setup1"));
     }
     let lay = quat_from_axis_angle(0, -std::f64::consts::FRAC_PI_2);
-    let at = Location {
-        pos: Point3::new(0.0, -60.0, r),
-        rot: quat_mul(lay, quat_from_axis_angle(2, job.turn.to_radians())),
-    };
-    h.execute(
-        &w,
-        SetStock::new(
-            &w,
-            StockShape::Cylinder {
-                diameter: job.dia,
-                height: 120.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(0.0, -60.0, r), rot: quat_mul(lay, quat_from_axis_angle(2, job.turn.to_radians())) };
+    h.execute(&w, SetStock::new(&w, StockShape::Cylinder { diameter: job.dia, height: 120.0 }, at).expect("stock"));
     if job.carried {
-        h.execute(
-            &w,
-            CreateSetup::new(&w, Some("Setup2"), Some("Setup1")).expect("Setup2"),
-        );
-        h.execute(
-            &w,
-            SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"),
-        );
-        h.execute(
-            &w,
-            ActivateSetup::new(&w, Some("Setup2")).expect("activate"),
-        );
+        h.execute(&w, CreateSetup::new(&w, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+        h.execute(&w, SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"));
+        h.execute(&w, ActivateSetup::new(&w, Some("Setup2")).expect("activate"));
     }
-    let thin = Tool {
-        diameter: 6.0,
-        flute_len: 30.0,
-        shank_d: 6.0,
-        shank_len: 30.0,
-        holder_d: 6.0,
-        holder_len: 25.0,
-        ..catalog_tool("DR-0600")
-    };
+    let thin = Tool { diameter: 6.0, flute_len: 30.0, shank_d: 6.0, shank_len: 30.0, holder_d: 6.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
     h.execute(&w, AddTool::new(&w, "Drill", thin).expect("tool"));
     h.execute(&w, AddTool::new(&w, "Mill", long_mill()).expect("tool"));
-    h.execute(
-        &w,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-10.0, -10.0, r - 5.0),
-                Point3::new(10.0, 10.0, r + 5.0),
-            ),
-        ),
-    );
+    h.execute(&w, ImportModel::from_mesh("part", cube(Point3::new(-10.0, -10.0, r - 5.0), Point3::new(10.0, 10.0, r + 5.0))));
     // The refusal of the generator, if any.
     let mut add = |name: &str, tool: &str, src: SrcRef, params: OpParams| -> Option<String> {
-        h.execute(
-            &w,
-            CreateOperation::new(&w, name, tool, src, params)
-                .unwrap_or_else(|e| panic!("{name}: {e:?}")),
-        );
+        h.execute(&w, CreateOperation::new(&w, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
         match GenerateOperation::new(&w, name) {
             Ok(c) => h.execute(&w, c),
             Err(e) => return Some(format!("{e:?}")),
@@ -164,18 +105,8 @@ fn held(job: &Job) -> (bool, bool) {
     };
     if job.cut_ahead {
         let mut cut = slot(0.0, 6.0);
-        if let OpParams::Slot {
-            clearance_z,
-            top_z,
-            bottom_z,
-            ..
-        } = &mut cut
-        {
-            (*clearance_z, *top_z, *bottom_z) = (
-                Height::fixed(job.dia + 25.0),
-                Height::fixed(job.dia),
-                Height::fixed(job.dia - 4.0),
-            );
+        if let OpParams::Slot { clearance_z, top_z, bottom_z, .. } = &mut cut {
+            (*clearance_z, *top_z, *bottom_z) = (Height::fixed(job.dia + 25.0), Height::fixed(job.dia), Height::fixed(job.dia - 4.0));
         }
         assert_eq!(add("Slot1", "Mill", SrcRef::Stock, cut), None);
     }
@@ -183,87 +114,38 @@ fn held(job: &Job) -> (bool, bool) {
     let high = r * HIGH.to_radians().sin();
     let edge = |up: f64| (r * r - up * up).sqrt() + 3.0 - job.deep;
     let (low, plane, holes) = match job.way {
-        Way::Beside => (
-            r - 5.0,
-            r - 6.0,
-            vec![Point2::new(edge(0.0), -80.0), Point2::new(edge(0.0), 80.0)],
-        ),
+        Way::Beside => (r - 5.0, r - 6.0, vec![Point2::new(edge(0.0), -80.0), Point2::new(edge(0.0), 80.0)]),
         Way::Down => (r - 6.0, r - 6.0, vec![Point2::new(edge(0.0), 0.0)]),
         Way::DownHigh => (r + high, r + high, vec![Point2::new(edge(high), 0.0)]),
         Way::At(x, y, z) => (z, z, vec![Point2::new(x, y)]),
         // Of the stock, a Top under the bar's own is held for the feed down to it.
-        Way::Over => (
-            job.dia - job.deep,
-            if job.of_stock {
-                job.dia - job.deep
-            } else {
-                r - 6.0
-            },
-            vec![Point2::new(-r - 10.0, -40.0), Point2::new(r + 10.0, -40.0)],
-        ),
+        Way::Over => (job.dia - job.deep, if job.of_stock { job.dia - job.deep } else { r - 6.0 }, vec![Point2::new(-r - 10.0, -40.0), Point2::new(r + 10.0, -40.0)]),
     };
     let hop = if across(job.way) { low } else { job.dia + 10.0 };
     let mut params = drill(0.0, hop, 3.0);
-    if let OpParams::Drill {
-        holes: list,
-        clearance_z,
-        top_z,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Drill { holes: list, clearance_z, top_z, .. } = &mut params {
         let one = list[0];
-        *list = holes
-            .iter()
-            .map(|xy| camcraft_app::drilling::Hole {
-                xy: *xy,
-                entry_z: plane - 2.0,
-                floor_z: plane - 4.0,
-                ..one
-            })
-            .collect();
+        *list = holes.iter().map(|xy| camcraft_app::drilling::Hole { xy: *xy, entry_z: plane - 2.0, floor_z: plane - 4.0, ..one }).collect();
         *top_z = Height::fixed(plane);
-        *clearance_z = Height::fixed(if job.at_clearance {
-            hop
-        } else {
-            job.dia + 25.0
-        });
+        *clearance_z = Height::fixed(if job.at_clearance { hop } else { job.dia + 25.0 });
     }
-    let src = if job.of_stock {
-        SrcRef::Stock
-    } else {
-        SrcRef::Entity("part".into())
-    };
+    let src = if job.of_stock { SrcRef::Stock } else { SrcRef::Entity("part".into()) };
     if let Some(refusal) = add("Drill1", "Drill", src, params) {
         // The R plane law reads the mesh: where that is in the metal too, there is no path.
-        assert!(
-            refusal.contains("would cross uncut stock") && !across(job.way),
-            "{refusal}"
-        );
+        assert!(refusal.contains("would cross uncut stock") && !across(job.way), "{refusal}");
         return (true, true);
     }
     let tp = model::toolpath_of(&w, &model::find_by_name(&w, "Drill1").expect("op")).expect("path");
     let ours = |m: &camcraft_app::cl::Move| {
         let far = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
-        let way = if across(job.way) {
-            far > 20.0
-        } else {
-            far < 1e-9 && m.to.z < m.from.z
-        };
+        let way = if across(job.way) { far > 20.0 } else { far < 1e-9 && m.to.z < m.from.z };
         m.kind == MoveKind::Rapid && way && (m.from.z.min(m.to.z) - low).abs() < 1e-9
     };
-    let at = tp
-        .path
-        .moves
-        .iter()
-        .position(ours)
-        .expect("the rapid in question");
+    let at = tp.path.moves.iter().position(ours).expect("the rapid in question");
     let post = posting::post_setup_unwritten(&w);
     // A failed row shows what held it.
     println!("{:?} {:?}", tp.warnings, post.as_ref().err());
-    (
-        tp.warnings.contains(&Warning::RapidInStock { at }),
-        post.is_err(),
-    )
+    (tp.warnings.contains(&Warning::RapidInStock { at }), post.is_err())
 }
 
 /// The rows of the issue.
@@ -272,17 +154,9 @@ fn a_cutter_in_a_bar_that_lies_is_held_at_each_turn() {
     for dia in [100.0, 300.0] {
         for turn in [CORNER, SIDE] {
             for deep in [0.05, 0.1, 0.2, 0.3, 0.5, 1.0] {
-                assert_eq!(
-                    held(&bar(dia, turn, deep)),
-                    (true, true),
-                    "{dia} mm turned {turn}, {deep} mm in it"
-                );
+                assert_eq!(held(&bar(dia, turn, deep)), (true, true), "{dia} mm turned {turn}, {deep} mm in it");
             }
-            assert_eq!(
-                held(&bar(dia, turn, -0.05)),
-                (false, false),
-                "{dia} mm turned {turn}, clear"
-            );
+            assert_eq!(held(&bar(dia, turn, -0.05)), (false, false), "{dia} mm turned {turn}, clear");
         }
     }
 }
@@ -292,21 +166,9 @@ fn a_cutter_in_a_bar_that_lies_is_held_at_each_turn() {
 #[test]
 fn a_reread_does_not_clear_the_cutter_in_the_bar() {
     for dia in [100.0, 300.0] {
-        for (at_clearance, cut_ahead, carried) in [
-            (true, false, false),
-            (false, true, false),
-            (true, true, false),
-            (false, false, true),
-        ] {
-            let job = |deep| Job {
-                at_clearance,
-                cut_ahead,
-                carried,
-                ..bar(dia, SIDE, deep)
-            };
-            let what = format!(
-                "{dia} mm, at Clearance {at_clearance}, a cut ahead {cut_ahead}, carried {carried}"
-            );
+        for (at_clearance, cut_ahead, carried) in [(true, false, false), (false, true, false), (true, true, false), (false, false, true)] {
+            let job = |deep| Job { at_clearance, cut_ahead, carried, ..bar(dia, SIDE, deep) };
+            let what = format!("{dia} mm, at Clearance {at_clearance}, a cut ahead {cut_ahead}, carried {carried}");
             for deep in [0.1, 0.5] {
                 assert!(held(&job(deep)).0, "{deep} mm in it: {what}");
             }
@@ -320,37 +182,17 @@ fn a_reread_does_not_clear_the_cutter_in_the_bar() {
 #[test]
 fn a_rapid_down_into_the_bar_is_held() {
     for dia in [100.0, 300.0] {
-        for (way, cut_ahead) in [
-            (Way::Down, false),
-            (Way::Down, true),
-            (Way::DownHigh, false),
-            (Way::DownHigh, true),
-        ] {
+        for (way, cut_ahead) in [(Way::Down, false), (Way::Down, true), (Way::DownHigh, false), (Way::DownHigh, true)] {
             for turn in [CORNER, SIDE] {
-                let job = |deep| Job {
-                    way,
-                    cut_ahead,
-                    ..bar(dia, turn, deep)
-                };
-                let what = format!(
-                    "{dia} mm turned {turn}, high {}, a cut ahead {cut_ahead}",
-                    way == Way::DownHigh
-                );
+                let job = |deep| Job { way, cut_ahead, ..bar(dia, turn, deep) };
+                let what = format!("{dia} mm turned {turn}, high {}, a cut ahead {cut_ahead}", way == Way::DownHigh);
                 for deep in [0.1, 0.3] {
                     assert!(held(&job(deep)).0, "{deep} mm in it: {what}");
                 }
             }
         }
         for cut_ahead in [false, true] {
-            assert_eq!(
-                held(&Job {
-                    way: Way::Down,
-                    cut_ahead,
-                    ..bar(dia, SIDE, -0.05)
-                }),
-                (false, false),
-                "{dia} mm, clear, a cut ahead {cut_ahead}"
-            );
+            assert_eq!(held(&Job { way: Way::Down, cut_ahead, ..bar(dia, SIDE, -0.05) }), (false, false), "{dia} mm, clear, a cut ahead {cut_ahead}");
         }
     }
 }
@@ -359,22 +201,14 @@ fn a_rapid_down_into_the_bar_is_held() {
 /// cleared the rapid down there, 0.16 to 0.42 mm in uncut metal.
 #[test]
 fn a_rapid_down_past_an_end_face_is_held() {
-    let job = |x, y, z| Job {
-        way: Way::At(x, y, z),
-        cut_ahead: true,
-        ..bar(100.0, CORNER, 0.0)
-    };
+    let job = |x, y, z| Job { way: Way::At(x, y, z), cut_ahead: true, ..bar(100.0, CORNER, 0.0) };
     for (x, z) in [(49.5, 62.5), (48.0, 67.35), (45.0, 73.95)] {
         for y in [-62.75, 62.75] {
             assert_eq!(held(&job(x, y, z)), (true, true), "X{x} Y{y}, down to Z{z}");
         }
     }
     for y in [-64.0, 64.0] {
-        assert_eq!(
-            held(&job(49.5, y, 62.5)),
-            (false, false),
-            "Y{y}, 1 mm clear of the end"
-        );
+        assert_eq!(held(&job(49.5, y, 62.5)), (false, false), "Y{y}, 1 mm clear of the end");
     }
 }
 
@@ -384,19 +218,9 @@ fn a_hop_over_the_top_is_read_at_the_true_top() {
     for dia in [100.0, 300.0] {
         for turn in [CORNER, SIDE] {
             for at_clearance in [false, true] {
-                let job = |deep| Job {
-                    way: Way::Over,
-                    at_clearance,
-                    ..bar(dia, turn, deep)
-                };
-                assert!(
-                    held(&job(0.1)).0,
-                    "{dia} mm turned {turn}, at Clearance {at_clearance}: 0.1 mm in it"
-                );
-                assert!(
-                    !held(&job(-0.05)).0,
-                    "{dia} mm turned {turn}, at Clearance {at_clearance}: over it"
-                );
+                let job = |deep| Job { way: Way::Over, at_clearance, ..bar(dia, turn, deep) };
+                assert!(held(&job(0.1)).0, "{dia} mm turned {turn}, at Clearance {at_clearance}: 0.1 mm in it");
+                assert!(!held(&job(-0.05)).0, "{dia} mm turned {turn}, at Clearance {at_clearance}: over it");
             }
         }
     }
@@ -409,12 +233,7 @@ fn a_hop_over_the_top_is_held_where_the_stock_is_the_source() {
     for dia in [100.0, 300.0] {
         for turn in [CORNER, SIDE] {
             for at_clearance in [false, true] {
-                let job = |deep| Job {
-                    way: Way::Over,
-                    at_clearance,
-                    of_stock: true,
-                    ..bar(dia, turn, deep)
-                };
+                let job = |deep| Job { way: Way::Over, at_clearance, of_stock: true, ..bar(dia, turn, deep) };
                 let what = format!("{dia} mm turned {turn}, at Clearance {at_clearance}");
                 for deep in [0.05, 0.1, 0.3, 0.6] {
                     assert_eq!(held(&job(deep)), (true, true), "{deep} mm in it: {what}");
@@ -430,19 +249,9 @@ fn a_hop_over_the_top_is_held_where_the_stock_is_the_source() {
 fn a_cut_ahead_does_not_clear_a_hop_over_the_top() {
     for dia in [100.0, 300.0] {
         for turn in [CORNER, SIDE] {
-            for (at_clearance, of_stock) in
-                [(false, false), (true, false), (false, true), (true, true)]
-            {
-                let job = |deep| Job {
-                    way: Way::Over,
-                    at_clearance,
-                    of_stock,
-                    cut_ahead: true,
-                    ..bar(dia, turn, deep)
-                };
-                let what = format!(
-                    "{dia} mm turned {turn}, at Clearance {at_clearance}, of the stock {of_stock}"
-                );
+            for (at_clearance, of_stock) in [(false, false), (true, false), (false, true), (true, true)] {
+                let job = |deep| Job { way: Way::Over, at_clearance, of_stock, cut_ahead: true, ..bar(dia, turn, deep) };
+                let what = format!("{dia} mm turned {turn}, at Clearance {at_clearance}, of the stock {of_stock}");
                 for deep in [0.1, 0.6] {
                     assert!(held(&job(deep)).0, "{deep} mm in it: {what}");
                 }

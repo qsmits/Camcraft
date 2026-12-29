@@ -36,14 +36,7 @@ impl Default for OpGroups {
     /// Geometry is open on first show: viewport picking is locked while it is
     /// folded, and picking is the first step.
     fn default() -> Self {
-        Self {
-            open: crate::egui_app::op_page::table::PAGES
-                .iter()
-                .map(|p| (p.kind, GEO))
-                .collect(),
-            seen: None,
-            reveal: None,
-        }
+        Self { open: crate::egui_app::op_page::table::PAGES.iter().map(|p| (p.kind, GEO)).collect(), seen: None, reveal: None }
     }
 }
 
@@ -108,18 +101,9 @@ impl OpGroups {
     /// Geometry: while it is folded a click in the view picks nothing. Gives
     /// whether a group folded.
     pub fn fold_to_last(&mut self, kind: OpType, keep: Option<usize>) -> bool {
-        let Some(last) = self
-            .open
-            .iter()
-            .rev()
-            .find(|(k, _)| *k == kind)
-            .map(|(_, s)| *s)
-        else {
-            return false;
-        };
+        let Some(last) = self.open.iter().rev().find(|(k, _)| *k == kind).map(|(_, s)| *s) else { return false };
         let before = self.open.len();
-        self.open
-            .retain(|(k, s)| *k != kind || *s == last || *s == GEO || Some(*s) == keep);
+        self.open.retain(|(k, s)| *k != kind || *s == last || *s == GEO || Some(*s) == keep);
         let folded = self.open.len() < before;
         if folded {
             self.reveal = Some((kind, last));
@@ -146,11 +130,7 @@ impl State {
     #[must_use]
     pub fn section_shown(&self, sec: usize) -> bool {
         let kind = self.op_ui.params.kind();
-        if plan_b(kind) {
-            self.op_groups.is_open(kind, sec)
-        } else {
-            self.op_tab == sec
-        }
+        if plan_b(kind) { self.op_groups.is_open(kind, sec) } else { self.op_tab == sec }
     }
 
     /// Open the group with the field that a refusal names. A group with an edit
@@ -158,8 +138,7 @@ impl State {
     pub(crate) fn show_refused(&mut self, sec: usize) {
         let edited: Vec<usize> = self.page_edits().iter().filter_map(|m| m.section).collect();
         self.op_tab = sec;
-        self.op_groups
-            .show_and_keep(self.op_ui.params.kind(), sec, &edited);
+        self.op_groups.show_and_keep(self.op_ui.params.kind(), sec, &edited);
     }
 }
 

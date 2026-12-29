@@ -24,10 +24,7 @@ use camcraft_app::world::new_world;
 const UNJUDGED: &str = "the turning tool's cutting footprint cannot be judged against the fixtures";
 
 fn post(world: &World, tag: &str) -> Result<(), String> {
-    let out = std::env::temp_dir().join(format!(
-        "camcraft-nose-8352-{tag}-{}.nc",
-        std::process::id()
-    ));
+    let out = std::env::temp_dir().join(format!("camcraft-nose-8352-{tag}-{}.nc", std::process::id()));
     let r = posting::post_setup(world, &out).map(|_| ());
     let _ = std::fs::remove_file(&out);
     r
@@ -37,18 +34,13 @@ fn post(world: &World, tag: &str) -> Result<(), String> {
 /// 30 mm bar, the jaws ending `gap` mm below the part's end face z 15
 /// (the part-off plane), every op regenerated, then posted.
 fn part_off_with_jaws(gap: f64) -> Result<(), String> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/catalog/turning/groove-part-off");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/turning/groove-part-off");
     let world = new_world();
-    camcraft_app::project::load_noted(&world, &dir.join("groove-part-off.camproj"))
-        .expect("the catalog job opens");
+    camcraft_app::project::load_noted(&world, &dir.join("groove-part-off.camproj")).expect("the catalog job opens");
     insert_part_off_jaws(&world, gap);
     let mut history = History::default();
     for (name, _) in camcraft_app::setup::operation_order(&world) {
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, &name).expect("regenerate"),
-        );
+        history.execute(&world, GenerateOperation::new(&world, &name).expect("regenerate"));
     }
     post(&world, &format!("part-off-{}", (gap * 10.0).round()))
 }
@@ -74,15 +66,8 @@ fn insert_part_off_jaws(world: &World, gap: f64) {
         step_height: 0.0,
         step_depth: 0.0,
     });
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        rot: IDENTITY_Q,
-    };
-    history.execute(
-        world,
-        InsertAccessory::new(world, &chuck, None, AccessoryPlacement::At(at))
-            .expect("a sane chuck"),
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q };
+    history.execute(world, InsertAccessory::new(world, &chuck, None, AccessoryPlacement::At(at)).expect("a sane chuck"));
 }
 
 #[test]
@@ -90,10 +75,7 @@ fn a_part_off_blade_that_runs_into_the_jaws_blocks_the_post() {
     // The 3 mm blade's kerf runs z 12..15: jaws ending 1.5 mm below the
     // part-off plane are cut into; 5 mm below they are clear.
     let e = part_off_with_jaws(1.5).expect_err("the part-off blade ran into the jaws and posted");
-    assert!(
-        e.contains("post blocked") && e.contains("strikes a fixture"),
-        "{e}"
-    );
+    assert!(e.contains("post blocked") && e.contains("strikes a fixture"), "{e}");
     part_off_with_jaws(5.0).expect("jaws 5 mm below the part-off plane post");
 }
 
@@ -107,11 +89,9 @@ fn a_footprint_that_cannot_be_judged_is_refused_at_generation() {
     // the part-off plane, the blade's footprint cannot be built, so
     // generation refuses each op by name, never as clear.
     let open = || {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/catalog/turning/groove-part-off");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog/turning/groove-part-off");
         let world = new_world();
-        camcraft_app::project::load_noted(&world, &dir.join("groove-part-off.camproj"))
-            .expect("the catalog job opens");
+        camcraft_app::project::load_noted(&world, &dir.join("groove-part-off.camproj")).expect("the catalog job opens");
         let e = model::find_by_name(&world, "GT-0300").expect("the blade");
         let mut tool = model::tool_of(&world, &e).expect("the blade's record");
         assert_eq!(tool.corner_r, 0.0, "the catalog blade's corner");
@@ -121,26 +101,17 @@ fn a_footprint_that_cannot_be_judged_is_refused_at_generation() {
         world
     };
     let world = open();
-    let ops: Vec<String> = camcraft_app::setup::operation_order(&world)
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
+    let ops: Vec<String> = camcraft_app::setup::operation_order(&world).into_iter().map(|(name, _)| name).collect();
     assert_eq!(ops.len(), 3, "{ops:?}");
     for name in &ops {
-        GenerateOperation::new(&world, name)
-            .unwrap_or_else(|e| panic!("{name} with no steel: {e:?}"));
+        GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name} with no steel: {e:?}"));
     }
     let world = open();
     insert_part_off_jaws(&world, 5.0);
     for name in &ops {
-        let Err(e) = GenerateOperation::new(&world, name) else {
-            panic!("{name}: a footprint that cannot be built generated")
-        };
+        let Err(e) = GenerateOperation::new(&world, name) else { panic!("{name}: a footprint that cannot be built generated") };
         let e = format!("{e:?}");
-        assert!(
-            e.contains(UNJUDGED) && e.contains("blade corner 2"),
-            "{name}: {e}"
-        );
+        assert!(e.contains(UNJUDGED) && e.contains("blade corner 2"), "{name}: {e}");
     }
     post(&world, "corner-unjudged").expect_err("an op whose footprint cannot be judged posted");
 }

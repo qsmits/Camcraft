@@ -11,24 +11,11 @@ use super::*;
 
 /// The public plate model, read and meshed by the kernel.
 fn plate() -> (StepModel, Vec<(String, MachiningMesh)>) {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../testdata/models/plate/interface_plate_y.step"
-    );
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/models/plate/interface_plate_y.step");
     let data = std::fs::read(path).expect("the plate model");
     let stop = CancelToken::new();
-    let import = import_step_model_assuming(&mut SolidcoreKernel::default(), &data, &stop, None)
-        .expect("the kernel reads it");
-    let meshes = import
-        .solids
-        .iter()
-        .map(|s| {
-            (
-                "solid #1".to_owned(),
-                machining_mesh(s, 0.02, &stop).expect("the kernel meshes it"),
-            )
-        })
-        .collect();
+    let import = import_step_model_assuming(&mut SolidcoreKernel::default(), &data, &stop, None).expect("the kernel reads it");
+    let meshes = import.solids.iter().map(|s| ("solid #1".to_owned(), machining_mesh(s, 0.02, &stop).expect("the kernel meshes it"))).collect();
     (import, meshes)
 }
 
@@ -71,55 +58,18 @@ fn the_hand_of_the_helix_reaches_the_record() {
 #[test]
 fn each_end_and_cause_has_its_own_name_in_the_record() {
     use EndKind::*;
-    let ends = [
-        Open, Chamfer, Bore, StepToBore, DrillPoint, Floor, General, Missing,
-    ];
-    let names = [
-        "open",
-        "chamfer",
-        "bore",
-        "step to bore",
-        "drill point",
-        "floor",
-        "general face",
-        "missing",
-    ];
+    let ends = [Open, Chamfer, Bore, StepToBore, DrillPoint, Floor, General, Missing];
+    let names = ["open", "chamfer", "bore", "step to bore", "drill point", "floor", "general face", "missing"];
     for (e, name) in ends.into_iter().zip(names) {
         let mut f = clean_find();
         f.ends = [e, Open];
-        assert_eq!(
-            record(&f).ends,
-            [name.to_owned(), "open".to_owned()],
-            "{e:?} first"
-        );
+        assert_eq!(record(&f).ends, [name.to_owned(), "open".to_owned()], "{e:?} first");
         f.ends = [Open, e];
-        assert_eq!(
-            record(&f).ends,
-            ["open".to_owned(), name.to_owned()],
-            "{e:?} second"
-        );
+        assert_eq!(record(&f).ends, ["open".to_owned(), name.to_owned()], "{e:?} second");
     }
     use ThreadCause::*;
-    let causes = [
-        Tapered,
-        FlankAngle,
-        MultiStart,
-        Partial,
-        PitchNotConstant,
-        NotFullCircle,
-        EndNotBuildable,
-        ProfileUnread,
-    ];
-    let names = [
-        "tapered",
-        "flank angle",
-        "multi-start",
-        "partial",
-        "pitch not constant",
-        "not full circle",
-        "end not buildable",
-        "profile unread",
-    ];
+    let causes = [Tapered, FlankAngle, MultiStart, Partial, PitchNotConstant, NotFullCircle, EndNotBuildable, ProfileUnread];
+    let names = ["tapered", "flank angle", "multi-start", "partial", "pitch not constant", "not full circle", "end not buildable", "profile unread"];
     for (c, name) in causes.into_iter().zip(names) {
         let mut f = clean_find();
         f.causes = vec![c];
@@ -137,12 +87,7 @@ fn not_checked(scan: &ThreadScan) -> &str {
 #[test]
 fn the_plate_scan_is_complete_with_the_two_threads() {
     let (import, meshes) = plate();
-    let scan = scan(
-        &import,
-        &meshes,
-        DetectLimits::default(),
-        &CancelToken::new(),
-    );
+    let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
     assert_eq!(scan.state, ScanState::Complete);
     assert_eq!(scan.finds.len(), 2);
 }
@@ -162,12 +107,7 @@ fn an_open_mesh_is_not_checked_and_earlier_finds_are_kept() {
     let (import, mut meshes) = two_plates();
     meshes[1].1.triangles.pop();
     meshes[1].1.tri_face.pop();
-    let scan = scan(
-        &import,
-        &meshes,
-        DetectLimits::default(),
-        &CancelToken::new(),
-    );
+    let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
     let why = not_checked(&scan);
     assert!(why.starts_with("solid #2: the mesh is open"), "{why}");
     assert_eq!(scan.finds.len(), 2);
@@ -180,10 +120,7 @@ fn a_scan_over_the_face_budget_is_not_checked() {
     let limits = DetectLimits { max_fit_faces: 0 };
     let scan = scan(&import, &meshes, limits, &CancelToken::new());
     let why = not_checked(&scan);
-    assert!(
-        why.ends_with("faces would enter the helix fit, over the budget of 0"),
-        "{why}"
-    );
+    assert!(why.ends_with("faces would enter the helix fit, over the budget of 0"), "{why}");
     assert!(scan.finds.is_empty());
 }
 
@@ -191,17 +128,9 @@ fn a_scan_over_the_face_budget_is_not_checked() {
 fn a_mesh_that_the_detector_refuses_is_named_and_never_refuses_the_import() {
     let (import, mut meshes) = plate();
     meshes[0].1.tri_face.pop();
-    let scan = scan(
-        &import,
-        &meshes,
-        DetectLimits::default(),
-        &CancelToken::new(),
-    );
+    let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
     let why = not_checked(&scan);
-    assert!(
-        why.starts_with("solid #1: the detector refused the mesh"),
-        "{why}"
-    );
+    assert!(why.starts_with("solid #1: the detector refused the mesh"), "{why}");
     assert!(scan.finds.is_empty());
 }
 
@@ -209,11 +138,6 @@ fn a_mesh_that_the_detector_refuses_is_named_and_never_refuses_the_import() {
 fn the_unit_that_was_assumed_is_kept_with_the_scan() {
     let (mut import, meshes) = plate();
     import.assumed_mm = Some(25.4);
-    let scan = scan(
-        &import,
-        &meshes,
-        DetectLimits::default(),
-        &CancelToken::new(),
-    );
+    let scan = scan(&import, &meshes, DetectLimits::default(), &CancelToken::new());
     assert_eq!(scan.assumed_mm, Some(25.4));
 }

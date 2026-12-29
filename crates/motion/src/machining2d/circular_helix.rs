@@ -53,11 +53,7 @@ fn circles_meet(c0: Point2, r0: f64, c1: Point2, r1: f64, tol: f64) -> bool {
 /// a ramp chord) - the only moves of one ring that can cross a move of
 /// another ring at a shared depth band.
 pub(super) fn descents(moves: &[Move]) -> Vec<Move> {
-    moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z)
-        .cloned()
-        .collect()
+    moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z != m.to.z).cloned().collect()
 }
 
 /// A descent's XY box (an arc's whole orbit) and its depth band.
@@ -74,11 +70,7 @@ impl Bounds {
             Some(a) => {
                 let r = (m.from.x - a.center.x).hypot(m.from.y - a.center.y);
                 let (c, r) = (a.center, r + GAP);
-                Bounds {
-                    lo: Point2::new(c.x - r, c.y - r),
-                    hi: Point2::new(c.x + r, c.y + r),
-                    z,
-                }
+                Bounds { lo: Point2::new(c.x - r, c.y - r), hi: Point2::new(c.x + r, c.y + r), z }
             }
             None => Bounds {
                 lo: Point2::new(m.from.x.min(m.to.x) - GAP, m.from.y.min(m.to.y) - GAP),
@@ -91,11 +83,9 @@ impl Bounds {
     /// Boxes that overlap in XY and bands that share more than an end
     /// (the crossing law's band test). A non-finite box always meets.
     fn meets(&self, o: &Bounds) -> bool {
-        let finite = [
-            self.lo.x, self.lo.y, self.hi.x, self.hi.y, o.lo.x, o.lo.y, o.hi.x, o.hi.y,
-        ]
-        .iter()
-        .all(|v| v.is_finite());
+        let finite = [self.lo.x, self.lo.y, self.hi.x, self.hi.y, o.lo.x, o.lo.y, o.hi.x, o.hi.y]
+            .iter()
+            .all(|v| v.is_finite());
         !finite
             || (self.z.1.min(o.z.1) - self.z.0.max(o.z.0) > 0.0
                 && self.lo.x <= o.hi.x
@@ -111,11 +101,8 @@ pub(super) fn first_crossing(flown: &[Move], ring: &[Move]) -> Option<[Move; 2]>
     // Only an earlier descent whose band and box meet one of this
     // ring's can cross it; the law reads those and the ring.
     let boxes: Vec<Bounds> = ring.iter().map(Bounds::of).collect();
-    let mut moves: Vec<Move> = flown
-        .iter()
-        .filter(|m| boxes.iter().any(|b| b.meets(&Bounds::of(m))))
-        .copied()
-        .collect();
+    let mut moves: Vec<Move> =
+        flown.iter().filter(|m| boxes.iter().any(|b| b.meets(&Bounds::of(m)))).copied().collect();
     let old = moves.len();
     moves.extend(ring.iter().copied());
     let path = Toolpath::new(moves);
@@ -180,16 +167,10 @@ pub(super) fn tangent_center(axis: Point2, radius: f64, q: Point2, r: f64) -> Op
     let near = Point2::new(lattice(q.x), lattice(q.y));
     // Each turn of the helix meets q (#9231). The lattice-snapped near point
     // is checked too: it can only refuse more. A chord can round shut at post.
-    if ![q, near]
-        .iter()
-        .all(|p| (p.x - far.x).hypot(p.y - far.y) >= MIN_ARC_CHORD)
-    {
+    if ![q, near].iter().all(|p| (p.x - far.x).hypot(p.y - far.y) >= MIN_ARC_CHORD) {
         return None;
     }
-    let orbit = [q, near, far]
-        .iter()
-        .map(|p| (p.x - c.x).hypot(p.y - c.y))
-        .fold(0.0, f64::max);
+    let orbit = [q, near, far].iter().map(|p| (p.x - c.x).hypot(p.y - c.y)).fold(0.0, f64::max);
     ((c.x - axis.x).hypot(c.y - axis.y) + orbit <= radius + 1e-10).then_some(c)
 }
 
@@ -232,11 +213,8 @@ pub(super) fn ring_phase(
         .into_iter()
         .map(|i| i * stride)
         .find(|&i| {
-            predicted_center(room, vertex(i), helix_r).is_some_and(|c| {
-                orbits
-                    .iter()
-                    .all(|&(o, r)| !circles_meet(c, helix_r, o, r, GAP))
-            })
+            predicted_center(room, vertex(i), helix_r)
+                .is_some_and(|c| orbits.iter().all(|&(o, r)| !circles_meet(c, helix_r, o, r, GAP)))
         })
         .unwrap_or(0)
 }
@@ -279,36 +257,20 @@ mod tests {
     fn orbits_meet_by_their_circles() {
         let o = Point2::new(0.0, 0.0);
         assert!(circles_meet(o, 1.0, Point2::new(2.0, 0.0), 1.0, TOUCH));
-        assert!(!circles_meet(
-            o,
-            1.0,
-            Point2::new(2.0 + GAP, 0.0),
-            1.0,
-            TOUCH
-        ));
+        assert!(!circles_meet(o, 1.0, Point2::new(2.0 + GAP, 0.0), 1.0, TOUCH));
         assert!(!circles_meet(o, 3.0, Point2::new(0.5, 0.0), 1.0, TOUCH));
     }
 
     /// One full helix turn about `c` from `z0` to `z1`, two half turns.
     fn helix(c: Point2, z0: f64, z1: f64) -> Vec<Move> {
         let arc = |from: Point3, to: Point3| Move {
-            arc: Some(ArcMove {
-                center: c,
-                ccw: true,
-                plane: ArcPlane::Xy,
-            }),
+            arc: Some(ArcMove { center: c, ccw: true, plane: ArcPlane::Xy }),
             ..Move::new(MoveKind::Feed, from, to, Some(100.0))
         };
         let zm = 0.5 * (z0 + z1);
         vec![
-            arc(
-                Point3::new(c.x - 1.0, c.y, z0),
-                Point3::new(c.x + 1.0, c.y, zm),
-            ),
-            arc(
-                Point3::new(c.x + 1.0, c.y, zm),
-                Point3::new(c.x - 1.0, c.y, z1),
-            ),
+            arc(Point3::new(c.x - 1.0, c.y, z0), Point3::new(c.x + 1.0, c.y, zm)),
+            arc(Point3::new(c.x + 1.0, c.y, zm), Point3::new(c.x - 1.0, c.y, z1)),
         ]
     }
 
@@ -319,49 +281,21 @@ mod tests {
     #[test]
     fn the_reading_refuses_a_crossing_in_a_shared_band_only() {
         let mut flown = Descents::default();
-        assert!(
-            flown
-                .add(descents(&helix(Point2::new(0.0, 0.0), 2.0, 1.0)))
-                .is_ok()
-        );
-        assert!(
-            flown
-                .add(descents(&helix(Point2::new(0.0, 0.0), 1.0, 0.0)))
-                .is_ok(),
-            "next band"
-        );
+        assert!(flown.add(descents(&helix(Point2::new(0.0, 0.0), 2.0, 1.0))).is_ok());
+        assert!(flown.add(descents(&helix(Point2::new(0.0, 0.0), 1.0, 0.0))).is_ok(), "next band");
         // Off the chord lattice, so the two orbits cross between vertices.
         // The orbits cross at (0.531, -0.847), where the first helix is a
         // share 0.339 of its turn down (Z 1.661) and this one 0.185: from
         // Z 1.846 it passes there at the same depth.
         let c = Point2::new(0.93, 0.07);
-        let why = flown
-            .add(descents(&helix(
-                c,
-                1.845_581_210_487_47,
-                0.845_581_210_487_47,
-            )))
-            .err()
-            .unwrap_or_default();
+        let why = flown.add(descents(&helix(c, 1.845_581_210_487_47, 0.845_581_210_487_47))).err().unwrap_or_default();
         assert!(why.starts_with("helix entry:"), "{why}");
-        let flat = Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, 1.0),
-            Point3::new(5.0, 0.0, 1.0),
-            Some(1.0),
-        );
+        let flat = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 1.0), Point3::new(5.0, 0.0, 1.0), Some(1.0));
         assert!(descents(&[flat]).is_empty());
-        assert_eq!(
-            flown.orbits(1.0).len(),
-            1,
-            "one orbit filed (the refused ring is not)"
-        );
+        assert_eq!(flown.orbits(1.0).len(), 1, "one orbit filed (the refused ring is not)");
         // From Z2 it passes both crossing points 0.154 off the first
         // helix's depth: no crossing at a shared depth, so it is filed.
-        assert!(
-            flown.add(descents(&helix(c, 2.0, 1.0))).is_ok(),
-            "other depths where the orbits cross"
-        );
+        assert!(flown.add(descents(&helix(c, 2.0, 1.0))).is_ok(), "other depths where the orbits cross");
         assert_eq!(flown.orbits(1.0).len(), 2);
     }
 }

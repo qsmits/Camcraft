@@ -25,8 +25,7 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 }];
 
 fn s_mesh() -> Value {
-    let v3 =
-        json!({ "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 });
+    let v3 = json!({ "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 });
     obj(
         json!({
             "id": { "type": "string", "description": "The document component's id." },
@@ -46,11 +45,7 @@ fn vec3(f: &Value, key: &str, name: &str) -> Result<[f64; 3], String> {
     let bad = || format!("frame '{name}': \"{key}\" must be three numbers");
     let a = f.get(key).and_then(Value::as_array).ok_or_else(bad)?;
     match a.as_slice() {
-        [x, y, z] => Ok([
-            x.as_f64().ok_or_else(bad)?,
-            y.as_f64().ok_or_else(bad)?,
-            z.as_f64().ok_or_else(bad)?,
-        ]),
+        [x, y, z] => Ok([x.as_f64().ok_or_else(bad)?, y.as_f64().ok_or_else(bad)?, z.as_f64().ok_or_else(bad)?]),
         _ => Err(bad()),
     }
 }
@@ -63,16 +58,9 @@ fn frames(a: &Map<String, Value>) -> Result<Vec<(String, Frame)>, String> {
     };
     list.iter()
         .map(|f| {
-            let name = f
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or("each frame needs a \"name\" string")?;
-            let frame = Frame::new(
-                vec3(f, "origin", name)?,
-                vec3(f, "z", name)?,
-                vec3(f, "x", name)?,
-            )
-            .map_err(|e| format!("frame '{name}': {e}"))?;
+            let name = f.get("name").and_then(Value::as_str).ok_or("each frame needs a \"name\" string")?;
+            let frame = Frame::new(vec3(f, "origin", name)?, vec3(f, "z", name)?, vec3(f, "x", name)?)
+                .map_err(|e| format!("frame '{name}': {e}"))?;
             Ok((name.to_owned(), frame))
         })
         .collect()
@@ -87,8 +75,7 @@ fn set_tool_component_mesh(env: &mut Env, a: &Map<String, Value>) -> Result<Valu
     };
     let frames = frames(a)?;
     let file = ComponentMeshFile::read(Path::new(req_str(a, "path")?))?;
-    let cmd =
-        SetComponentMesh::new(env.session.world(), id, &file, frames, judge).map_err(cmd_err)?;
+    let cmd = SetComponentMesh::new(env.session.world(), id, &file, frames, judge).map_err(cmd_err)?;
     let updated = cmd.updated_tools();
     env.session.execute(cmd);
     Ok(json!({ "component": document_row(env, a, id), "updated_tools": updated }))

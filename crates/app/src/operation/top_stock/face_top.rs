@@ -3,7 +3,7 @@
 //! region, read over the disc swept by the tool (the Minkowski sum of `Region::sweep`).
 
 use super::super::{GenError, Point2, Region};
-use super::face_floor::{FLANK, Floors};
+use super::face_floor::{Floors, FLANK};
 use crate::cl::{MoveKind, Toolpath};
 
 /// How many times the Face is staged again before it refuses.
@@ -29,11 +29,7 @@ pub(in crate::operation) fn face_seed(laid: &Region, turn: f64) -> Result<Region
 fn swept(path: &Toolpath, r: f64) -> Result<Option<Region>, GenError> {
     let mut runs: Vec<Vec<Point2>> = Vec::new();
     let mut last: Option<Point2> = None;
-    for m in path
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid || m.to.z < m.from.z)
-    {
+    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid || m.to.z < m.from.z) {
         for (a, b) in m.chords(CHORD_TOL) {
             match runs.last_mut() {
                 Some(run) if last == Some(a) => run.push(b),
@@ -75,17 +71,13 @@ pub(in crate::operation) fn settle(
         Ok(path) => return Ok(path),
         Err(e) => e,
     };
-    let Some(floors) = floors else {
-        return Err(refused);
-    };
+    let Some(floors) = floors else { return Err(refused) };
     let first = match seed.offset(-FLANK).map(|inner| floors.under(&inner)) {
         Ok(Ok(Some(z))) => read(seed).or(raw).map_or(z, |top| top.min(z)),
         _ => return Err(refused),
     };
-    let mut path =
-        stage(Some(first), r, raw, &mut read, Some(floors), &mut face).map_err(|_| refused)?;
-    path.notes
-        .push(crate::rest::ahead::FACE_FLOOR_NOTE.to_owned());
+    let mut path = stage(Some(first), r, raw, &mut read, Some(floors), &mut face).map_err(|_| refused)?;
+    path.notes.push(crate::rest::ahead::FACE_FLOOR_NOTE.to_owned());
     Ok(path)
 }
 
@@ -100,14 +92,10 @@ fn stage(
 ) -> Result<Toolpath, GenError> {
     for _ in 0..SETTLE_TRIES {
         let path = face(top)?;
-        let Some(cut) = swept(&path, r)? else {
-            return Ok(path);
-        };
+        let Some(cut) = swept(&path, r)? else { return Ok(path) };
         let mut over = read(&cut).or(raw);
         if over.is_none() && top.is_some() {
-            return Err(GenError::Invalid(
-                "Face cannot read the stock top under its entry run-on".into(),
-            ));
+            return Err(GenError::Invalid("Face cannot read the stock top under its entry run-on".into()));
         }
         if over > top
             && let Some(f) = floors

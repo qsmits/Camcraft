@@ -57,10 +57,8 @@ impl SetupPostOptionsDto {
             },
             smoothing: o.smoothing,
             explain: o.explain,
-            between_setups: (o.between_setups != BetweenSetups::default())
-                .then(|| o.between_setups.word().to_owned()),
-            wcs_rotation: (o.wcs_rotation != WcsRotationOutput::default())
-                .then(|| o.wcs_rotation.word().to_owned()),
+            between_setups: (o.between_setups != BetweenSetups::default()).then(|| o.between_setups.word().to_owned()),
+            wcs_rotation: (o.wcs_rotation != WcsRotationOutput::default()).then(|| o.wcs_rotation.word().to_owned()),
         }
     }
 
@@ -70,33 +68,23 @@ impl SetupPostOptionsDto {
         let threading = match self.threading.as_str() {
             "g32" => ThreadingOutput::G32Passes,
             "g76" => ThreadingOutput::G76Cycle,
-            other => {
-                return Err(format!(
-                    "setup '{setup}' names an unknown threading output {other:?}"
-                ));
-            }
+            other => return Err(format!("setup '{setup}' names an unknown threading output {other:?}")),
         };
         let end_units = match self.end_units.as_deref() {
             None => EndUnits::Leave,
             Some("inch") => EndUnits::Inch,
             Some("mm") => EndUnits::Millimeters,
-            Some(other) => {
-                return Err(format!(
-                    "setup '{setup}' names an unknown end-of-program unit {other:?}"
-                ));
-            }
+            Some(other) => return Err(format!("setup '{setup}' names an unknown end-of-program unit {other:?}")),
         };
         let between_setups = match self.between_setups.as_deref() {
             None => BetweenSetups::default(),
-            Some(w) => BetweenSetups::from_word(w).ok_or_else(|| {
-                format!("setup '{setup}' names an unknown between-setups choice {w:?}")
-            })?,
+            Some(w) => BetweenSetups::from_word(w)
+                .ok_or_else(|| format!("setup '{setup}' names an unknown between-setups choice {w:?}"))?,
         };
         let wcs_rotation = match self.wcs_rotation.as_deref() {
             None => WcsRotationOutput::default(),
-            Some(w) => WcsRotationOutput::from_word(w).ok_or_else(|| {
-                format!("setup '{setup}' names an unknown wcs_rotation choice {w:?}")
-            })?,
+            Some(w) => WcsRotationOutput::from_word(w)
+                .ok_or_else(|| format!("setup '{setup}' names an unknown wcs_rotation choice {w:?}"))?,
         };
         Ok(PostOptions {
             threading,

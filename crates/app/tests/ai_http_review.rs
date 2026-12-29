@@ -78,10 +78,7 @@ fn provider_errors_keep_type_code_and_request_endpoint() {
     .to_string();
     let (err, base) = error_for(body);
     assert!(err.contains("bad key [type: tttt"), "{err}");
-    assert!(
-        err.contains("[redacted]"),
-        "redaction must precede truncation: {err}"
-    );
+    assert!(err.contains("[redacted]"), "redaction must precede truncation: {err}");
     assert!(!err.contains("placeholder"), "partial key leaked: {err}");
     assert!(
         err.ends_with(&format!("(endpoint: POST {base}/chat/completions)")),

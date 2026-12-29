@@ -29,18 +29,10 @@ const BEND_TOL: f64 = 0.01;
 /// One piece of a centerline, in walk direction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CenterPiece {
-    Line {
-        a: Point2,
-        b: Point2,
-    },
+    Line { a: Point2, b: Point2 },
     /// Centre `c`, radius `r`, start angle `start` (rad) and signed
     /// sweep `sweep` (rad, positive is counterclockwise).
-    Arc {
-        c: Point2,
-        r: f64,
-        start: f64,
-        sweep: f64,
-    },
+    Arc { c: Point2, r: f64, start: f64, sweep: f64 },
 }
 
 fn add(p: Point2, v: Point2, s: f64) -> Point2 {
@@ -100,13 +92,7 @@ impl CenterPiece {
         match *self {
             CenterPiece::Line { a, b } => ok(a) && ok(b) && dist(a, b) > 1e-9,
             CenterPiece::Arc { c, r, start, sweep } => {
-                ok(c)
-                    && r.is_finite()
-                    && r > 1e-9
-                    && start.is_finite()
-                    && sweep.is_finite()
-                    && sweep != 0.0
-                    && sweep.abs() <= TAU
+                ok(c) && r.is_finite() && r > 1e-9 && start.is_finite() && sweep.is_finite() && sweep != 0.0 && sweep.abs() <= TAU
             }
         }
     }
@@ -125,9 +111,7 @@ impl CenterPiece {
                 // Left of a counterclockwise walk is toward the centre.
                 let ro = r - d * sweep.signum();
                 let k = (sweep.abs() / step(ro.abs(), sag)).ceil().max(1.0) as usize;
-                (0..=k)
-                    .map(|i| polar(c, ro, start + sweep * i as f64 / k as f64))
-                    .collect()
+                (0..=k).map(|i| polar(c, ro, start + sweep * i as f64 / k as f64)).collect()
             }
         }
     }
@@ -139,28 +123,15 @@ impl CenterPiece {
             Point2::new(origin.x + x * co - y * s, origin.y + x * s + y * co)
         };
         match *self {
-            CenterPiece::Line { a, b } => CenterPiece::Line {
-                a: rot(a),
-                b: rot(b),
-            },
-            CenterPiece::Arc { c, r, start, sweep } => CenterPiece::Arc {
-                c: rot(c),
-                r,
-                start: start + ang,
-                sweep,
-            },
+            CenterPiece::Line { a, b } => CenterPiece::Line { a: rot(a), b: rot(b) },
+            CenterPiece::Arc { c, r, start, sweep } => CenterPiece::Arc { c: rot(c), r, start: start + ang, sweep },
         }
     }
 
     fn reversed(&self) -> CenterPiece {
         match *self {
             CenterPiece::Line { a, b } => CenterPiece::Line { a: b, b: a },
-            CenterPiece::Arc { c, r, start, sweep } => CenterPiece::Arc {
-                c,
-                r,
-                start: start + sweep,
-                sweep: -sweep,
-            },
+            CenterPiece::Arc { c, r, start, sweep } => CenterPiece::Arc { c, r, start: start + sweep, sweep: -sweep },
         }
     }
 }
@@ -178,9 +149,7 @@ impl CenterPath {
     /// [`JOIN_TOL`], or a sharp corner (a turn over [`CORNER_TOL`]).
     pub fn new(pieces: Vec<CenterPiece>) -> Result<CenterPath, GenError> {
         if pieces.is_empty() || !pieces.iter().all(CenterPiece::finite) {
-            return Err(GenError::Invalid(
-                "the picked centerline has no usable line or arc".into(),
-            ));
+            return Err(GenError::Invalid("the picked centerline has no usable line or arc".into()));
         }
         for w in pieces.windows(2) {
             let (p, q) = (w[0].last_point(), w[1].first_point());
@@ -192,9 +161,7 @@ impl CenterPath {
                 )));
             }
             let (t0, t1) = (w[0].tangent(true), w[1].tangent(false));
-            let turn = (t0.x * t1.y - t0.y * t1.x)
-                .atan2(t0.x * t1.x + t0.y * t1.y)
-                .abs();
+            let turn = (t0.x * t1.y - t0.y * t1.x).atan2(t0.x * t1.x + t0.y * t1.y).abs();
             if turn.is_nan() || turn > CORNER_TOL {
                 return Err(GenError::Invalid(format!(
                     "the picked centerline has a sharp corner of {:.1} deg at ({:.3}, {:.3}) - a slot follows a smooth centerline; round the corner with a tangent arc in the drawing, or cut each straight leg as its own slot",
@@ -215,10 +182,7 @@ impl CenterPath {
     /// The first and the last point of the walk.
     #[must_use]
     pub fn ends(&self) -> (Point2, Point2) {
-        let first = self
-            .pieces
-            .first()
-            .map_or(Point2::new(0.0, 0.0), CenterPiece::first_point);
+        let first = self.pieces.first().map_or(Point2::new(0.0, 0.0), CenterPiece::first_point);
         let last = self.pieces.last().map_or(first, CenterPiece::last_point);
         (first, last)
     }
@@ -226,11 +190,7 @@ impl CenterPath {
     /// The unit walk direction at the start (`end = false`) or the end.
     #[must_use]
     pub fn tangent(&self, end: bool) -> Point2 {
-        let piece = if end {
-            self.pieces.last()
-        } else {
-            self.pieces.first()
-        };
+        let piece = if end { self.pieces.last() } else { self.pieces.first() };
         piece.map_or(Point2::new(1.0, 0.0), |p| p.tangent(end))
     }
 
@@ -252,9 +212,7 @@ impl CenterPath {
         self.pieces
             .iter()
             .filter_map(|p| match *p {
-                CenterPiece::Arc { c, r, start, sweep } => {
-                    Some((r, polar(c, r, start + 0.5 * sweep)))
-                }
+                CenterPiece::Arc { c, r, start, sweep } => Some((r, polar(c, r, start + 0.5 * sweep))),
                 CenterPiece::Line { .. } => None,
             })
             .min_by(|x, y| x.0.total_cmp(&y.0))
@@ -308,22 +266,13 @@ impl CenterPath {
     /// The same centerline, turned `ang` rad about `origin`.
     #[must_use]
     pub fn rotated(&self, origin: Point2, ang: f64) -> CenterPath {
-        CenterPath {
-            pieces: self.pieces.iter().map(|p| p.rotated(origin, ang)).collect(),
-        }
+        CenterPath { pieces: self.pieces.iter().map(|p| p.rotated(origin, ang)).collect() }
     }
 
     /// The same centerline, walked from the last end to the first.
     #[must_use]
     pub fn reversed(&self) -> CenterPath {
-        CenterPath {
-            pieces: self
-                .pieces
-                .iter()
-                .rev()
-                .map(CenterPiece::reversed)
-                .collect(),
-        }
+        CenterPath { pieces: self.pieces.iter().rev().map(CenterPiece::reversed).collect() }
     }
 }
 

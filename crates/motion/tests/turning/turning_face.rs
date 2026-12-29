@@ -19,7 +19,7 @@
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
-use camcraft_motion::turning::{FacingParams, facing};
+use camcraft_motion::turning::{facing, FacingParams};
 
 const TAU: f64 = std::f64::consts::TAU;
 const NOSE: f64 = 0.8;
@@ -43,12 +43,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -155,10 +150,7 @@ fn a_stepdown_past_the_nose_reaches_refused() {
     let err = facing(&drum(), None, &params(FACE_Z, 2.0, NOSE)).expect_err("2.0 > 2*0.8");
     assert!(format!("{err:?}").contains("stepdown"), "{err:?}");
     // Exactly twice the nose is the last honest infeed: accepted.
-    assert!(
-        facing(&drum(), None, &params(FACE_Z, 1.6, NOSE)).is_ok(),
-        "2r is lawful"
-    );
+    assert!(facing(&drum(), None, &params(FACE_Z, 1.6, NOSE)).is_ok(), "2r is lawful");
 }
 
 #[test]
@@ -169,10 +161,7 @@ fn nothing_above_the_plane_is_empty_not_wrong() {
     let err = facing(&t, None, &params(10.0, STEP, NOSE)).expect_err("plane at the top");
     assert!(matches!(err, GenError::Empty(_)), "{err:?}");
     assert!(format!("{err:?}").contains("nothing to face"), "{err:?}");
-    assert!(
-        facing(&t, None, &params(12.0, STEP, NOSE)).is_err(),
-        "plane above the top"
-    );
+    assert!(facing(&t, None, &params(12.0, STEP, NOSE)).is_err(), "plane above the top");
 }
 
 #[test]
@@ -200,29 +189,18 @@ fn corrupt_numbers_die_at_the_door() {
     // not planned.
     let mut p = params(FACE_Z, STEP, NOSE);
     p.facing_z = f64::NAN;
-    assert!(
-        facing(&drum(), None, &p).is_err(),
-        "a nan height must not reach the ladder"
-    );
+    assert!(facing(&drum(), None, &p).is_err(), "a nan height must not reach the ladder");
     let p = params(FACE_Z, 0.0, NOSE);
-    assert!(
-        facing(&drum(), None, &p).is_err(),
-        "a zero infeed is not a ladder"
-    );
+    assert!(facing(&drum(), None, &p).is_err(), "a zero infeed is not a ladder");
     assert!(facing(&[], None, &p).is_err(), "no facets to face");
     let err = facing(&drum(), None, &params(FACE_Z, 1e-8, 0.8))
         .expect_err("the rung cap must fire before any loop runs");
     assert!(format!("{err:?}").contains("ladder"), "{err:?}");
     // Non-finite vertices too: profile_of's gate, before any reading.
-    let bad = vec![Triangle::new(
-        p3(0.0, 0.0, 10.0),
-        p3(f64::NAN, 0.0, -10.0),
-        p3(0.0, 0.0, -10.0),
-    )];
-    assert!(
-        facing(&bad, None, &params(FACE_Z, STEP, NOSE)).is_err(),
-        "a corrupt mesh is named, not walked"
-    );
+    let bad = vec![
+        Triangle::new(p3(0.0, 0.0, 10.0), p3(f64::NAN, 0.0, -10.0), p3(0.0, 0.0, -10.0)),
+    ];
+    assert!(facing(&bad, None, &params(FACE_Z, STEP, NOSE)).is_err(), "a corrupt mesh is named, not walked");
 }
 
 #[test]
@@ -236,10 +214,7 @@ fn a_stock_allowance_above_the_finished_part_is_faced_off() {
     let part = drum();
     let bar = revolve(16, &[(0.0, -10.0), (7.0, -10.0), (7.0, 12.0), (0.0, 12.0)]);
     let p = params(10.0, STEP, NOSE); // top_z 12: the stock's end
-    assert!(
-        matches!(facing(&part, None, &p), Err(GenError::Empty(_))),
-        "no stock: nothing to face"
-    );
+    assert!(matches!(facing(&part, None, &p), Err(GenError::Empty(_))), "no stock: nothing to face");
     let t = facing(&part, Some(&bar), &p).expect("the allowance faces");
     let mut rungs: Vec<(f64, f64)> = Vec::new();
     for m in &t.moves {
@@ -247,21 +222,11 @@ fn a_stock_allowance_above_the_finished_part_is_faced_off() {
             rungs.push((station(m.to) - NOSE, rho(m.from)));
         }
     }
-    assert_eq!(
-        rungs.len(),
-        4,
-        "four passes across the 2 mm allowance: {rungs:?}"
-    );
+    assert_eq!(rungs.len(), 4, "four passes across the 2 mm allowance: {rungs:?}");
     for (k, (s, start)) in rungs.iter().enumerate() {
         let want = 10.0 + (3 - k) as f64 * STEP;
-        assert!(
-            (s - want).abs() < 1e-9,
-            "rung {k} at {s}, want {want}: {rungs:?}"
-        );
-        assert!(
-            *start > 7.0 + NOSE - 1e-9,
-            "rung at {s} started inside the bar (rho {start})"
-        );
+        assert!((s - want).abs() < 1e-9, "rung {k} at {s}, want {want}: {rungs:?}");
+        assert!(*start > 7.0 + NOSE - 1e-9, "rung at {s} started inside the bar (rho {start})");
     }
     // Every rapid ends outside the bar's radius, or is the lift off a
     // face just cut (#632): straight up the axis from the pass's end,
@@ -278,10 +243,7 @@ fn a_stock_allowance_above_the_finished_part_is_faced_off() {
                 "a rapid inside the bar's radius that is not a lift off its own face: {m:?}"
             );
         }
-        assert!(
-            station(m.to) >= 10.0 + NOSE - 1e-9,
-            "a CL point below the finished end: {m:?}"
-        );
+        assert!(station(m.to) >= 10.0 + NOSE - 1e-9, "a CL point below the finished end: {m:?}");
     }
 }
 
@@ -293,30 +255,13 @@ fn the_first_move_is_a_rapid_to_the_clearance_point() {
     // wherever the turret stood: an unplanned, unjudged path.
     let t = facing(&drum(), None, &params(FACE_Z, STEP, NOSE)).expect("a drum faces");
     let m0 = t.moves.first().expect("a path");
-    assert_eq!(
-        m0.kind,
-        MoveKind::Rapid,
-        "the first move is a rapid: {m0:?}"
-    );
-    assert!(
-        (station(m0.to) - (20.0 + NOSE)).abs() < 1e-9,
-        "on the clearance plane: {m0:?}"
-    );
+    assert_eq!(m0.kind, MoveKind::Rapid, "the first move is a rapid: {m0:?}");
+    assert!((station(m0.to) - (20.0 + NOSE)).abs() < 1e-9, "on the clearance plane: {m0:?}");
     assert!(rho(m0.to) > R + NOSE, "outside the work's radius: {m0:?}");
-    assert!(
-        (station(m0.from) - station(m0.to)).abs() < 1e-9,
-        "travelling along the clearance plane: {m0:?}"
-    );
-    let feed = t
-        .moves
-        .iter()
-        .position(|m| m.kind == MoveKind::Feed)
-        .expect("a cut");
+    assert!((station(m0.from) - station(m0.to)).abs() < 1e-9, "travelling along the clearance plane: {m0:?}");
+    let feed = t.moves.iter().position(|m| m.kind == MoveKind::Feed).expect("a cut");
     assert_eq!(feed, 1, "the plunge follows the approach directly");
-    assert!(
-        (rho(t.moves[1].from) - rho(m0.to)).abs() < 1e-9,
-        "the plunge starts at the clearance point"
-    );
+    assert!((rho(t.moves[1].from) - rho(m0.to)).abs() < 1e-9, "the plunge starts at the clearance point");
 }
 
 #[test]
@@ -337,47 +282,24 @@ fn every_pass_lifts_off_its_face_before_it_rapids_out() {
             let s = station(m.to);
             let (up, out) = (&t.moves[i + 1], &t.moves[i + 2]);
             assert_eq!(up.kind, MoveKind::Rapid, "step {step}: the lift: {up:?}");
-            assert!(
-                rho(up.to) < 1e-9,
-                "step {step}: the lift stays on the axis: {up:?}"
-            );
+            assert!(rho(up.to) < 1e-9, "step {step}: the lift stays on the axis: {up:?}");
             let lift = station(up.to) - s;
-            assert!(
-                lift > 1e-6 && lift <= step + 1e-9,
-                "step {step}: lift {lift} off the face"
-            );
-            assert_eq!(
-                out.kind,
-                MoveKind::Rapid,
-                "step {step}: the radial exit: {out:?}"
-            );
-            assert!(
-                (station(out.to) - station(up.to)).abs() < 1e-9,
-                "step {step}: out at the lifted station: {out:?}"
-            );
-            assert!(
-                rho(out.to) > R + nose,
-                "step {step}: out past the work: {out:?}"
-            );
+            assert!(lift > 1e-6 && lift <= step + 1e-9, "step {step}: lift {lift} off the face");
+            assert_eq!(out.kind, MoveKind::Rapid, "step {step}: the radial exit: {out:?}");
+            assert!((station(out.to) - station(up.to)).abs() < 1e-9, "step {step}: out at the lifted station: {out:?}");
+            assert!(rho(out.to) > R + nose, "step {step}: out past the work: {out:?}");
         }
         assert!(passes > 0, "step {step}: passes were walked");
         // No move slides radially along a station a pass cut, except the
         // pass itself (and its feed in).
         for m in &t.moves {
-            if m.kind == MoveKind::Rapid
-                && (station(m.from) - station(m.to)).abs() < 1e-9
-                && rho(m.from) < rho(m.to)
-            {
+            if m.kind == MoveKind::Rapid && (station(m.from) - station(m.to)).abs() < 1e-9 && rho(m.from) < rho(m.to) {
                 let s = station(m.to) - nose;
-                let on_a_face = t.moves.iter().any(|c| {
-                    c.kind == MoveKind::Feed
-                        && rho(c.to) < 1e-9
-                        && (station(c.to) - nose - s).abs() < 1e-9
-                });
-                assert!(
-                    !on_a_face,
-                    "step {step}: a rapid out along a cut face: {m:?}"
-                );
+                let on_a_face = t
+                    .moves
+                    .iter()
+                    .any(|c| c.kind == MoveKind::Feed && rho(c.to) < 1e-9 && (station(c.to) - nose - s).abs() < 1e-9);
+                assert!(!on_a_face, "step {step}: a rapid out along a cut face: {m:?}");
             }
         }
     }
@@ -405,22 +327,10 @@ fn no_rung_faces_air_at_the_top_of_the_work_but_a_low_top_z_keeps_its_rung() {
     // an exact multiple drops only the rung AT the top.
     let t = facing(&drum(), None, &params(FACE_Z, STEP, NOSE)).expect("faces");
     assert_eq!(pass_stations(&t), vec![9.5, 9.0, 8.5, 8.0]);
-    let odd = FacingParams {
-        top_z: 9.7,
-        ..params(FACE_Z, STEP, NOSE)
-    };
-    assert_eq!(
-        pass_stations(&facing(&drum(), None, &odd).expect("faces")),
-        vec![9.5, 9.0, 8.5, 8.0]
-    );
+    let odd = FacingParams { top_z: 9.7, ..params(FACE_Z, STEP, NOSE) };
+    assert_eq!(pass_stations(&facing(&drum(), None, &odd).expect("faces")), vec![9.5, 9.0, 8.5, 8.0]);
     // A Top Z of 9 BELOW the work's top: material stands over the rung
     // at 9, so it is a real cut and stays.
-    let low = FacingParams {
-        top_z: 9.0,
-        ..params(FACE_Z, STEP, NOSE)
-    };
-    assert_eq!(
-        pass_stations(&facing(&drum(), None, &low).expect("faces")),
-        vec![9.0, 8.5, 8.0]
-    );
+    let low = FacingParams { top_z: 9.0, ..params(FACE_Z, STEP, NOSE) };
+    assert_eq!(pass_stations(&facing(&drum(), None, &low).expect("faces")), vec![9.0, 8.5, 8.0]);
 }

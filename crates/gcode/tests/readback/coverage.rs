@@ -16,16 +16,8 @@ fn a_dropped_cutting_line_fails_coverage_after_the_line_before() {
     let case = fanuc_pocket();
     let r = case.with_text(drop_line(&case.text, 15)).run();
     assert!(has(&r, RuleId::Coverage, 14), "{:#?}", r.findings);
-    let f = r
-        .findings
-        .iter()
-        .find(|f| f.rule == RuleId::Coverage)
-        .expect("finding");
-    assert!(
-        f.message.contains("after line 14") && f.message.contains("X4.010 Y4.010 Z-2.000"),
-        "{}",
-        f.message
-    );
+    let f = r.findings.iter().find(|f| f.rule == RuleId::Coverage).expect("finding");
+    assert!(f.message.contains("after line 14") && f.message.contains("X4.010 Y4.010 Z-2.000"), "{}", f.message);
     assert!(r.blocks_post());
 }
 
@@ -35,9 +27,5 @@ fn a_dropped_hole_fails_coverage() {
     let case = fanuc_drill();
     let r = case.with_text(drop_line(&case.text, 21)).run();
     assert!(has(&r, RuleId::Coverage, 15), "{:#?}", r.findings);
-    assert!(
-        r.findings
-            .iter()
-            .any(|f| f.message.contains("X30.000 Y10.000"))
-    );
+    assert!(r.findings.iter().any(|f| f.message.contains("X30.000 Y10.000")));
 }

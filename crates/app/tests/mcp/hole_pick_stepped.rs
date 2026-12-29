@@ -8,9 +8,9 @@
 //!
 //! Gate map: covers app::operation::hole_pick, app::operation::bore_rings.
 
-use super::{Client, tmp_dir};
+use super::{tmp_dir, Client};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const N: usize = 64;
 
@@ -45,11 +45,7 @@ fn annulus(f: &mut Vec<Triangle>, r0: f64, r1: f64, z: f64, up: bool) {
     for i in 0..N {
         let j = (i + 1) % N;
         for [p, q, r] in [[a[i], b[i], b[j]], [a[i], b[j], a[j]]] {
-            f.push(if up {
-                Triangle::new(at(p), at(q), at(r))
-            } else {
-                Triangle::new(at(p), at(r), at(q))
-            });
+            f.push(if up { Triangle::new(at(p), at(q), at(r)) } else { Triangle::new(at(p), at(r), at(q)) });
         }
     }
 }
@@ -77,29 +73,16 @@ fn job(kind: &str, tool: &str) -> (Client, String, std::path::PathBuf) {
     super::pocket_support::write_stl(&double_counterbore(), &stl);
     let mut c = Client::new();
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
-    let model = c.ok("import_model", json!({ "path": stl.display().to_string() }))["model"]
-        .as_str()
-        .expect("the model")
-        .to_owned();
+    let model = c.ok("import_model", json!({ "path": stl.display().to_string() }))["model"].as_str().expect("the model").to_owned();
     c.ok("add_tool", json!({ "catalog": tool }));
-    c.ok(
-        "add_operation",
-        json!({ "kind": kind, "tool": tool, "source": model, "name": "H1" }),
-    );
+    c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": model, "name": "H1" }));
     (c, model, dir)
 }
 
 fn holes(c: &mut Client, key: &str) -> Vec<Value> {
     let job = c.ok("get_job", json!({}));
-    let op = job["operations"]
-        .as_array()
-        .and_then(|o| o.iter().find(|o| o["name"] == "H1"))
-        .cloned()
-        .expect("H1");
-    op["params"][key]["holes"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+    let op = job["operations"].as_array().and_then(|o| o.iter().find(|o| o["name"] == "H1")).cloned().expect("H1");
+    op["params"][key]["holes"].as_array().cloned().unwrap_or_default()
 }
 
 /// The picks the tester tried: each wall, a step face and the top rim.
@@ -117,35 +100,19 @@ fn picks() -> [(&'static str, [f64; 3]); 5] {
 fn a_pick_on_any_wall_rim_or_step_of_a_double_counterbore_lists_the_drill_hole() {
     let (mut c, model, dir) = job("drill", "DR-0400");
     for (what, at) in picks() {
-        let out = c.ok(
-            "add_picked_hole",
-            json!({ "name": "H1", "at": at, "model": model }),
-        );
+        let out = c.ok("add_picked_hole", json!({ "name": "H1", "at": at, "model": model }));
         assert_eq!(out["added"], json!(true), "{what}: {out}");
         let list = holes(&mut c, "drill");
         assert_eq!(list.len(), 1, "{what}: {list:?}");
-        assert_eq!(
-            list[0]["radius"],
-            json!(3.3),
-            "{what}: a Drill lists the narrow bore: {list:?}"
-        );
+        assert_eq!(list[0]["radius"], json!(3.3), "{what}: a Drill lists the narrow bore: {list:?}");
         let twice = c.refused("add_picked_hole", json!({ "name": "H1", "at": at }));
         assert!(twice.contains("already in the list"), "{what}: {twice}");
-        let out = c.ok(
-            "remove_picked_hole",
-            json!({ "name": "H1", "at": at, "model": model }),
-        );
+        let out = c.ok("remove_picked_hole", json!({ "name": "H1", "at": at, "model": model }));
         assert_eq!(out["added"], json!(false), "{what}: {out}");
         assert!(holes(&mut c, "drill").is_empty(), "{what}");
     }
-    let off = c.refused(
-        "add_picked_hole",
-        json!({ "name": "H1", "at": [12.0, 0.0, 12.0], "model": model }),
-    );
-    assert!(
-        off.contains("on no round Z-axis hole"),
-        "the top face beyond the D15 is no hole: {off}"
-    );
+    let off = c.refused("add_picked_hole", json!({ "name": "H1", "at": [12.0, 0.0, 12.0], "model": model }));
+    assert!(off.contains("on no round Z-axis hole"), "the top face beyond the D15 is no hole: {off}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -155,31 +122,14 @@ fn a_bore_pick_on_a_double_counterbore_lists_the_ring_that_detect_holes_lists() 
     c.ok("detect_holes", json!({ "name": "H1" }));
     let detected = holes(&mut c, "bore");
     assert_eq!(detected.len(), 1, "{detected:?}");
-    assert_eq!(
-        detected[0]["radius"],
-        json!(7.5),
-        "Detect holes bores the D15 ring: {detected:?}"
-    );
-    c.ok(
-        "edit_operation",
-        json!({ "name": "H1", "params": { "holes": [] } }),
-    );
+    assert_eq!(detected[0]["radius"], json!(7.5), "Detect holes bores the D15 ring: {detected:?}");
+    c.ok("edit_operation", json!({ "name": "H1", "params": { "holes": [] } }));
     assert!(holes(&mut c, "bore").is_empty(), "the list is cleared");
     for (what, at) in picks() {
-        let out = c.ok(
-            "add_picked_hole",
-            json!({ "name": "H1", "at": at, "model": model }),
-        );
+        let out = c.ok("add_picked_hole", json!({ "name": "H1", "at": at, "model": model }));
         assert_eq!(out["added"], json!(true), "{what}: {out}");
-        assert_eq!(
-            holes(&mut c, "bore"),
-            detected,
-            "{what}: the pick lists what Detect holes lists"
-        );
-        let out = c.ok(
-            "remove_picked_hole",
-            json!({ "name": "H1", "at": at, "model": model }),
-        );
+        assert_eq!(holes(&mut c, "bore"), detected, "{what}: the pick lists what Detect holes lists");
+        let out = c.ok("remove_picked_hole", json!({ "name": "H1", "at": at, "model": model }));
         assert_eq!(out["added"], json!(false), "{what}: {out}");
     }
     let _ = std::fs::remove_dir_all(&dir);

@@ -10,15 +10,15 @@
 
 use super::edit::{patched, seed};
 use super::setup_tools::{cmd_err, obj, opt_nums};
-use super::tools::{Tool, opt_str, req_str};
+use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{AddQuickOp, CreateSketchRecipe, EditSketchRecipe, RecipePlacement};
 use crate::model;
-use crate::operation::{Height, HeightReference, OpParams, OpType, free_name, seed_for_tool};
+use crate::operation::{free_name, seed_for_tool, Height, HeightReference, OpParams, OpType};
 use crate::project::RecipeDto;
-use crate::script::{Env, dxf};
+use crate::script::{dxf, Env};
 use crate::sketch_recipe::SketchRecipe;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 const RECIPE_HELP: &str = "The shape, in mm, centred on position: {\"shape\": \"rectangle\", \"width\", \"height\", \"corner_radius\" (default 0)}, {\"shape\": \"circle\", \"diameter\"}, {\"shape\": \"obround\", \"length\", \"width\"} (round ends, length along X) or {\"shape\": \"polygon\", \"sides\" (3 to 1000), \"diameter\", \"across\": \"flats\" or \"corners\"} (one flat at the bottom). Each size is 0.1 to 100000 mm.";
 
@@ -45,8 +45,7 @@ pub(super) const TOOLS: &[Tool] = &[
 
 fn recipe(a: &Map<String, Value>) -> Result<SketchRecipe, String> {
     let v = a.get("recipe").ok_or("\"recipe\" is required")?;
-    let dto: RecipeDto = serde_json::from_value(v.clone())
-        .map_err(|e| format!("\"recipe\" is not a usable shape: {e}"))?;
+    let dto: RecipeDto = serde_json::from_value(v.clone()).map_err(|e| format!("\"recipe\" is not a usable shape: {e}"))?;
     Ok(dto.into())
 }
 
@@ -54,30 +53,16 @@ fn placement(a: &Map<String, Value>) -> Result<RecipePlacement, String> {
     let [x, y] = opt_nums::<2>(a, "position")?.unwrap_or_default();
     let angle_deg = match a.get("angle") {
         None | Some(Value::Null) => 0.0,
-        Some(v) => v
-            .as_f64()
-            .ok_or_else(|| format!("\"angle\" must be a number in degrees, got {v}"))?,
+        Some(v) => v.as_f64().ok_or_else(|| format!("\"angle\" must be a number in degrees, got {v}"))?,
     };
-    Ok(RecipePlacement {
-        x,
-        y,
-        angle_deg,
-        name: opt_str(a, "name")?.map(str::to_owned),
-    })
+    Ok(RecipePlacement { x, y, angle_deg, name: opt_str(a, "name")?.map(str::to_owned) })
 }
 
 fn add_sketch_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let cmd = CreateSketchRecipe::new(
-        env.session.world(),
-        opt_str(a, "setup")?,
-        recipe(a)?,
-        &placement(a)?,
-    )
-    .map_err(cmd_err)?;
+    let cmd = CreateSketchRecipe::new(env.session.world(), opt_str(a, "setup")?, recipe(a)?, &placement(a)?).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     env.session.execute(cmd);
-    dxf::profile_view(env.session.world(), &name)
-        .ok_or_else(|| format!("'{name}' is not a profile"))
+    dxf::profile_view(env.session.world(), &name).ok_or_else(|| format!("'{name}' is not a profile"))
 }
 
 fn edit_sketch_recipe(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -93,25 +78,16 @@ fn add_quick_op(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, refused by name when no serial
         // is free.
-        None => free_name(env.session.world(), "Contour")
-            .ok_or_else(|| "no free name for Contour".to_owned())?,
+        None => free_name(env.session.world(), "Contour").ok_or_else(|| "no free name for Contour".to_owned())?,
     };
     let mut params = seed(OpType::Contour.ordinal());
-    if let Some(t) = model::find_by_name(env.session.world(), tool)
-        .and_then(|e| model::tool_of(env.session.world(), &e))
-    {
+    if let Some(t) = model::find_by_name(env.session.world(), tool).and_then(|e| model::tool_of(env.session.world(), &e)) {
         // #6882: the one seed chain, as the UI quick-op applies it.
         seed_for_tool(env.session.world(), &mut params, &t);
     }
     if let Some(v) = a.get("depth").filter(|v| !v.is_null()) {
-        let depth = v
-            .as_f64()
-            .filter(|d| d.is_finite() && *d > 0.0)
-            .ok_or_else(|| format!("\"depth\" must be a positive number of mm, got {v}"))?;
-        if let OpParams::Contour {
-            top_z, bottom_z, ..
-        } = &mut params
-        {
+        let depth = v.as_f64().filter(|d| d.is_finite() && *d > 0.0).ok_or_else(|| format!("\"depth\" must be a positive number of mm, got {v}"))?;
+        if let OpParams::Contour { top_z, bottom_z, .. } = &mut params {
             *top_z = Height::of(HeightReference::TopOfStock, 0.0);
             *bottom_z = Height::of(HeightReference::TopOfStock, -depth);
         }
@@ -119,15 +95,7 @@ fn add_quick_op(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if let Some(patch) = a.get("params") {
         params = patched(&params, patch)?;
     }
-    let cmd = AddQuickOp::new(
-        env.session.world(),
-        recipe(a)?,
-        &placement(a)?,
-        &operation,
-        tool,
-        params,
-    )
-    .map_err(cmd_err)?;
+    let cmd = AddQuickOp::new(env.session.world(), recipe(a)?, &placement(a)?, &operation, tool, params).map_err(cmd_err)?;
     let profile = cmd.profile().to_owned();
     env.session.execute(cmd);
     let mut out = json!({ "operation": operation, "kind": "2D Contour", "status": "never" });
@@ -164,8 +132,7 @@ fn s_edit_sketch_recipe() -> Value {
 
 fn s_add_quick_op() -> Value {
     let mut props = recipe_props();
-    props["tool"] =
-        json!({ "type": "string", "description": "A document tool's name (add_tool first)." });
+    props["tool"] = json!({ "type": "string", "description": "A document tool's name (add_tool first)." });
     props["operation"] = json!({ "type": "string", "description": "The operation's name; omitted: \"Contour<n>\", made unique." });
     props["depth"] = json!({ "type": "number", "description": "The cut depth in mm below the top of the stock." });
     props["params"] = json!({ "type": "object", "description": "A JSON merge patch over the 2D Contour defaults (e.g. side, stepdown)." });

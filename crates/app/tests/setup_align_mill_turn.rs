@@ -23,8 +23,8 @@ use camcraft_app::geometry::{Mesh, Point3, Triangle, transform_point};
 use camcraft_app::machine::{AxisLimits, Coolant, LiveToolCodes, Machine};
 use camcraft_app::model;
 use camcraft_app::operation::{
-    self, AfterOperation, AreaControls, CoolantMode, Height, OpParams, OpStatus, OpType, SrcRef,
-    Tilt, seed_params,
+    self, AfterOperation, AreaControls, CoolantMode, Height, OpParams, OpStatus,
+    OpType, SrcRef, Tilt, seed_params,
 };
 use camcraft_app::posting;
 use camcraft_app::schema::{Location, Operation, PostRef};
@@ -37,11 +37,7 @@ const TURN: [f64; 3] = [90.0, 0.0, 90.0];
 const TAU: f64 = std::f64::consts::TAU;
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("catalog tool")
+    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
 }
 
 fn mill_turn() -> Machine {
@@ -50,32 +46,12 @@ fn mill_turn() -> Machine {
         vendor: "Camcraft Testbench".into(),
         kind: Some("mill-turn".into()),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         axes: vec![
-            AxisLimits {
-                name: "X".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Y".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Z".into(),
-                feed: Some(4000.0),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "B".into(),
-                rotary: true,
-                axis: Some([0.0, 1.0, 0.0]),
-                ..Default::default()
-            },
+            AxisLimits { name: "X".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Y".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "Z".into(), feed: Some(4000.0), ..Default::default() },
+            AxisLimits { name: "B".into(), rotary: true, axis: Some([0.0, 1.0, 0.0]), ..Default::default() },
             AxisLimits {
                 name: "C".into(),
                 rotary: true,
@@ -105,12 +81,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                pt(j, ra, za),
-                pt(j + 1, ra, za),
-                pt(j, rb, zb),
-                pt(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (pt(j, ra, za), pt(j + 1, ra, za), pt(j, rb, zb), pt(j + 1, rb, zb));
             if ra <= 1e-12 {
                 f.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -126,22 +97,12 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
 
 fn unturn(mesh: &Mesh) -> Mesh {
     let mv = |p: Point3| Point3::new(p.y, p.z, p.x);
-    Mesh::from_facets(
-        mesh.facets
-            .iter()
-            .map(|t| Triangle::new(mv(t.a), mv(t.b), mv(t.c)))
-            .collect(),
-    )
+    Mesh::from_facets(mesh.facets.iter().map(|t| Triangle::new(mv(t.a), mv(t.b), mv(t.c))).collect())
 }
 
 fn bake(mesh: &Mesh, loc: Location) -> Mesh {
     let mv = |p: Point3| transform_point(p, loc.pos, loc.rot);
-    Mesh::from_facets(
-        mesh.facets
-            .iter()
-            .map(|t| Triangle::new(mv(t.a), mv(t.b), mv(t.c)))
-            .collect(),
-    )
+    Mesh::from_facets(mesh.facets.iter().map(|t| Triangle::new(mv(t.a), mv(t.b), mv(t.c))).collect())
 }
 
 fn assert_moves_eq(a: &Toolpath, b: &Toolpath) {
@@ -166,11 +127,7 @@ fn assert_moves_eq(a: &Toolpath, b: &Toolpath) {
 
 fn path_of(w: &World, name: &str) -> Toolpath {
     let e = model::find_by_name(w, name).expect("op");
-    assert_eq!(
-        camcraft_app::operation::status_of(w, &e),
-        OpStatus::Ok,
-        "{name}"
-    );
+    assert_eq!(camcraft_app::operation::status_of(w, &e), OpStatus::Ok, "{name}");
     model::toolpath_of(w, &e).expect("cached").path
 }
 
@@ -182,155 +139,52 @@ fn stepped_pad() -> Mesh {
     };
     let mut f = Vec::new();
     let (x0, x1, y0, y1, z0, z1) = (-20.0, 20.0, -12.0, 12.0, -4.0, 4.0);
-    quad(
-        &mut f,
-        p(x0, y0, z1),
-        p(x1, y0, z1),
-        p(x1, y1, z1),
-        p(x0, y1, z1),
-    );
-    quad(
-        &mut f,
-        p(x0, y0, z0),
-        p(x0, y1, z0),
-        p(x1, y1, z0),
-        p(x1, y0, z0),
-    );
-    quad(
-        &mut f,
-        p(x0, y0, z0),
-        p(x1, y0, z0),
-        p(x1, y0, z1),
-        p(x0, y0, z1),
-    );
-    quad(
-        &mut f,
-        p(x1, y1, z0),
-        p(x0, y1, z0),
-        p(x0, y1, z1),
-        p(x1, y1, z1),
-    );
-    quad(
-        &mut f,
-        p(x0, y1, z0),
-        p(x0, y0, z0),
-        p(x0, y0, z1),
-        p(x0, y1, z1),
-    );
-    quad(
-        &mut f,
-        p(x1, y0, z0),
-        p(x1, y1, z0),
-        p(x1, y1, z1),
-        p(x1, y0, z1),
-    );
+    quad(&mut f, p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1));
+    quad(&mut f, p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0), p(x1, y0, z0));
+    quad(&mut f, p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1));
+    quad(&mut f, p(x1, y1, z0), p(x0, y1, z0), p(x0, y1, z1), p(x1, y1, z1));
+    quad(&mut f, p(x0, y1, z0), p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1));
+    quad(&mut f, p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1));
     Mesh::from_facets(f)
 }
 
 #[test]
 fn mill_turn_turning_and_cross_drill_match_baked() {
     // 1. Turning ops on mill-turn posted through Fanuc Lathe.
-    let bar = revolve(&[
-        (0.0, -20.0),
-        (10.0, -20.0),
-        (10.0, -2.0),
-        (7.0, -2.0),
-        (7.0, 20.0),
-        (0.0, 20.0),
-    ]);
+    let bar = revolve(&[(0.0, -20.0), (10.0, -20.0), (10.0, -2.0), (7.0, -2.0), (7.0, 20.0), (0.0, 20.0)]);
     let raw = unturn(&bar);
     let turn_doc = |mesh: Mesh, do_align: bool| -> (World, Result<(), String>, Option<Mesh>) {
         let w = new_world();
         let mut h = History::default();
-        h.execute(
-            &w,
-            LoadMachine::new(&w, "mt.mch".into(), Some(mill_turn())).expect("mt"),
-        );
-        h.execute(
-            &w,
-            SelectPost::new(&w, PostRef::Named("Fanuc Lathe".into())).expect("post"),
-        );
-        h.execute(
-            &w,
-            AddTool::new(&w, "TN-1600-0R8", catalog_tool("TN-1600-0R8")).expect("insert"),
-        );
+        h.execute(&w, LoadMachine::new(&w, "mt.mch".into(), Some(mill_turn())).expect("mt"));
+        h.execute(&w, SelectPost::new(&w, PostRef::Named("Fanuc Lathe".into())).expect("post"));
+        h.execute(&w, AddTool::new(&w, "TN-1600-0R8", catalog_tool("TN-1600-0R8")).expect("insert"));
         h.execute(&w, ImportModel::from_mesh("bar", mesh.clone()));
         h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
         let baked = do_align.then(|| {
-            h.execute(
-                &w,
-                AlignPartToSetup::angles(&w, "Setup1", TURN).expect("align"),
-            );
+            h.execute(&w, AlignPartToSetup::angles(&w, "Setup1", TURN).expect("align"));
             bake(&mesh, setup_align::stored(&w, "Setup1").expect("stored"))
         });
-        h.execute(
-            &w,
-            SetStock::new(
-                &w,
-                StockShape::Cylinder {
-                    diameter: 20.0,
-                    height: 42.0,
-                },
-                Location {
-                    pos: Point3::new(0.0, 0.0, -20.0),
-                    ..Default::default()
-                },
-            )
-            .expect("stock"),
-        );
+        h.execute(&w, SetStock::new(&w, StockShape::Cylinder { diameter: 20.0, height: 42.0 }, Location { pos: Point3::new(0.0, 0.0, -20.0), ..Default::default() }).expect("stock"));
         let ops = [
-            (
-                "FC1",
-                OpParams::Facing {
-                    tolerance: 0.05,
-                    clearance_z: Height::fixed(26.0),
-                    top_z: Height::fixed(22.0),
-                    bottom_z: Height::fixed(20.0),
-                    stepdown: 1.0,
-                    feed: 150.0,
-                    plunge_feed: 80.0,
-                    picks: Default::default(),
-                },
-            ),
-            (
-                "PR1",
-                OpParams::ProfileRough {
-                    tolerance: 0.05,
-                    clearance_z: Height::fixed(25.0),
-                    top_z: Height::fixed(20.0),
-                    bottom_z: Height::fixed(-2.0),
-                    stepdown: 1.0,
-                    stock_to_leave: 0.25,
-                    feed: 150.0,
-                    plunge_feed: 80.0,
-                    picks: Default::default(),
-                },
-            ),
-            (
-                "PF1",
-                OpParams::ProfileFinish {
-                    tolerance: 0.05,
-                    clearance_z: Height::fixed(25.0),
-                    top_z: Height::fixed(20.0),
-                    bottom_z: Height::fixed(-2.0),
-                    feed: 120.0,
-                    plunge_feed: 60.0,
-                    picks: Default::default(),
-                },
-            ),
+            ("FC1", OpParams::Facing {
+                tolerance: 0.05, clearance_z: Height::fixed(26.0),
+                top_z: Height::fixed(22.0), bottom_z: Height::fixed(20.0), stepdown: 1.0, feed: 150.0, plunge_feed: 80.0,
+                picks: Default::default(),
+            }),
+            ("PR1", OpParams::ProfileRough {
+                tolerance: 0.05, clearance_z: Height::fixed(25.0),
+                top_z: Height::fixed(20.0), bottom_z: Height::fixed(-2.0), stepdown: 1.0, stock_to_leave: 0.25, feed: 150.0, plunge_feed: 80.0,
+                picks: Default::default(),
+            }),
+            ("PF1", OpParams::ProfileFinish {
+                tolerance: 0.05, clearance_z: Height::fixed(25.0),
+                top_z: Height::fixed(20.0), bottom_z: Height::fixed(-2.0), feed: 120.0, plunge_feed: 60.0,
+                picks: Default::default(),
+            }),
         ];
         for (name, params) in ops {
-            h.execute(
-                &w,
-                CreateOperation::new(
-                    &w,
-                    name,
-                    "TN-1600-0R8",
-                    SrcRef::Entity("bar".into()),
-                    params,
-                )
-                .expect("op"),
-            );
+            h.execute(&w, CreateOperation::new(&w, name, "TN-1600-0R8", SrcRef::Entity("bar".into()), params).expect("op"));
             if let Err(err) = GenerateOperation::new(&w, name).map(|g| h.execute(&w, g)) {
                 return (w, Err(err.to_string()), baked);
             }
@@ -344,10 +198,7 @@ fn mill_turn_turning_and_cross_drill_match_baked() {
     for name in ["FC1", "PR1", "PF1"] {
         assert_moves_eq(&path_of(&tw, name), &path_of(&bw, name));
     }
-    assert_eq!(
-        posting::post_setup_unwritten(&tw).expect("t").program,
-        posting::post_setup_unwritten(&bw).expect("b").program
-    );
+    assert_eq!(posting::post_setup_unwritten(&tw).expect("t").program, posting::post_setup_unwritten(&bw).expect("b").program);
     let (_, ures, _) = turn_doc(raw, false);
     assert!(ures.is_err(), "unaligned bar sits off spindle axis");
 
@@ -356,61 +207,22 @@ fn mill_turn_turning_and_cross_drill_match_baked() {
     let cross_doc = |mesh: Mesh, do_align: bool| -> (World, Result<(), String>, Option<Mesh>) {
         let w = new_world();
         let mut h = History::default();
-        h.execute(
-            &w,
-            LoadMachine::new(&w, "mt.mch".into(), Some(mill_turn())).expect("mt"),
-        );
+        h.execute(&w, LoadMachine::new(&w, "mt.mch".into(), Some(mill_turn())).expect("mt"));
         let mut drill = catalog_tool("DR-0400");
         drill.flute_len = 50.0;
         h.execute(&w, AddTool::new(&w, "DR-0400", drill).expect("drill"));
         h.execute(&w, ImportModel::from_mesh("bar", mesh.clone()));
         h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
         let baked = do_align.then(|| {
-            h.execute(
-                &w,
-                AlignPartToSetup::angles(&w, "Setup1", TURN).expect("align"),
-            );
+            h.execute(&w, AlignPartToSetup::angles(&w, "Setup1", TURN).expect("align"));
             bake(&mesh, setup_align::stored(&w, "Setup1").expect("stored"))
         });
-        h.execute(
-            &w,
-            SetStock::new(
-                &w,
-                StockShape::Box {
-                    dx: 30.0,
-                    dy: 10.0,
-                    dz: 30.0,
-                },
-                Location {
-                    pos: Point3::new(0.0, 0.0, -15.0),
-                    ..Default::default()
-                },
-            )
-            .expect("stock"),
-        );
+        h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 30.0, dy: 10.0, dz: 30.0 }, Location { pos: Point3::new(0.0, 0.0, -15.0), ..Default::default() }).expect("stock"));
         let seed = cross_support::cross_params(Vec::new(), None);
-        let res = match operation::detect_holes(
-            &w,
-            "CD1",
-            &seed,
-            Some("Setup1"),
-            &SrcRef::Entity("bar".into()),
-        ) {
+        let res = match operation::detect_holes(&w, "CD1", &seed, Some("Setup1"), &SrcRef::Entity("bar".into())) {
             Ok(d) => {
-                h.execute(
-                    &w,
-                    CreateOperation::new(
-                        &w,
-                        "CD1",
-                        "DR-0400",
-                        SrcRef::Entity("bar".into()),
-                        d.params,
-                    )
-                    .expect("op"),
-                );
-                GenerateOperation::new(&w, "CD1")
-                    .map(|g| h.execute(&w, g))
-                    .map_err(|e| e.to_string())
+                h.execute(&w, CreateOperation::new(&w, "CD1", "DR-0400", SrcRef::Entity("bar".into()), d.params).expect("op"));
+                GenerateOperation::new(&w, "CD1").map(|g| h.execute(&w, g)).map_err(|e| e.to_string())
             }
             Err(e) => Err(e.to_string()),
         };
@@ -421,16 +233,10 @@ fn mill_turn_turning_and_cross_drill_match_baked() {
     let (bw, bres, _) = cross_doc(baked.expect("baked"), false);
     bres.expect("baked cross drill generates");
     assert_moves_eq(&path_of(&tw, "CD1"), &path_of(&bw, "CD1"));
-    assert_eq!(
-        posting::post_setup_unwritten(&tw).expect("t").program,
-        posting::post_setup_unwritten(&bw).expect("b").program
-    );
+    assert_eq!(posting::post_setup_unwritten(&tw).expect("t").program, posting::post_setup_unwritten(&bw).expect("b").program);
     let (uw, ures, _) = cross_doc(raw_cross, false);
     if ures.is_ok() {
-        assert_ne!(
-            path_of(&uw, "CD1").moves.len(),
-            path_of(&bw, "CD1").moves.len()
-        );
+        assert_ne!(path_of(&uw, "CD1").moves.len(), path_of(&bw, "CD1").moves.len());
     }
 }
 
@@ -440,63 +246,26 @@ fn mill_turn_milling_ops_match_baked_while_5axis_and_tilt_stay_refused() {
     let mill_doc = |mesh: Mesh, do_align: bool| -> (World, Result<(), String>, Option<Mesh>) {
         let w = new_world();
         let mut h = History::default();
-        h.execute(
-            &w,
-            LoadMachine::new(&w, "mt.mch".into(), Some(mill_turn())).expect("mt"),
-        );
-        h.execute(
-            &w,
-            AddTool::new(&w, "EM-0600-4FL", catalog_tool("EM-0600-4FL")).expect("em"),
-        );
+        h.execute(&w, LoadMachine::new(&w, "mt.mch".into(), Some(mill_turn())).expect("mt"));
+        h.execute(&w, AddTool::new(&w, "EM-0600-4FL", catalog_tool("EM-0600-4FL")).expect("em"));
         h.execute(&w, ImportModel::from_mesh("pad", mesh.clone()));
         h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
         let baked = do_align.then(|| {
-            h.execute(
-                &w,
-                AlignPartToSetup::angles(&w, "Setup1", TURN).expect("align"),
-            );
+            h.execute(&w, AlignPartToSetup::angles(&w, "Setup1", TURN).expect("align"));
             bake(&mesh, setup_align::stored(&w, "Setup1").expect("stored"))
         });
-        h.execute(
-            &w,
-            SetStock::new(
-                &w,
-                StockShape::Box {
-                    dx: 44.0,
-                    dy: 28.0,
-                    dz: 9.0,
-                },
-                Location {
-                    pos: Point3::new(0.0, 0.0, -4.0),
-                    ..Default::default()
-                },
-            )
-            .expect("stock"),
-        );
+        h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 44.0, dy: 28.0, dz: 9.0 }, Location { pos: Point3::new(0.0, 0.0, -4.0), ..Default::default() }).expect("stock"));
         let mut face = seed_params(OpType::Face.ordinal());
         if let OpParams::Face { cut_z, .. } = &mut face {
             *cut_z = Height::fixed(4.0);
         }
         let mut contour = seed_params(OpType::Contour.ordinal());
-        if let OpParams::Contour {
-            top_z, bottom_z, ..
-        } = &mut contour
-        {
+        if let OpParams::Contour { top_z, bottom_z, .. } = &mut contour {
             *top_z = Height::fixed(4.0);
             *bottom_z = Height::fixed(-4.0);
         }
         for (name, params) in [("F1", face), ("C1", contour)] {
-            h.execute(
-                &w,
-                CreateOperation::new(
-                    &w,
-                    name,
-                    "EM-0600-4FL",
-                    SrcRef::Entity("pad".into()),
-                    params,
-                )
-                .expect("op"),
-            );
+            h.execute(&w, CreateOperation::new(&w, name, "EM-0600-4FL", SrcRef::Entity("pad".into()), params).expect("op"));
             if let Err(err) = GenerateOperation::new(&w, name).map(|g| h.execute(&w, g)) {
                 return (w, Err(err.to_string()), baked);
             }
@@ -510,10 +279,7 @@ fn mill_turn_milling_ops_match_baked_while_5axis_and_tilt_stay_refused() {
     for name in ["F1", "C1"] {
         assert_moves_eq(&path_of(&tw, name), &path_of(&bw, name));
     }
-    assert_eq!(
-        posting::post_setup_unwritten(&tw).expect("t").program,
-        posting::post_setup_unwritten(&bw).expect("b").program
-    );
+    assert_eq!(posting::post_setup_unwritten(&tw).expect("t").program, posting::post_setup_unwritten(&bw).expect("b").program);
     let (uw, ures, _) = mill_doc(raw, false);
     ures.expect("unaligned cuts raw pad differently");
     assert!(
@@ -528,12 +294,7 @@ fn mill_turn_milling_ops_match_baked_while_5axis_and_tilt_stay_refused() {
     // 5-axis, rotary and 3+2 tilted ops stay refused on aligned mill-turn.
     let mut tilted = seed_params(OpType::Face.ordinal());
     if let OpParams::Face { tilt, .. } = &mut tilted {
-        *tilt = Some(Tilt {
-            basis_version: 1,
-            a_deg: 15.0,
-            b_deg: 0.0,
-            origin: [0.0; 3],
-        });
+        *tilt = Some(Tilt { basis_version: 1, a_deg: 15.0, b_deg: 0.0, origin: [0.0; 3] });
     }
     let tilted_op = Operation {
         tool: "EM-0600-4FL".into(),
@@ -544,8 +305,7 @@ fn mill_turn_milling_ops_match_baked_while_5axis_and_tilt_stay_refused() {
         area: AreaControls::default(),
         coolant: CoolantMode::default(),
         after: AfterOperation::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     };
     let err = setup_align::generation_problem(&tw, &tilted_op).expect("tilted stays refused");
     assert!(err.contains("tilted plane is not supported yet"), "{err}");
@@ -561,15 +321,10 @@ fn mill_turn_milling_ops_match_baked_while_5axis_and_tilt_stay_refused() {
             area: AreaControls::default(),
             coolant: CoolantMode::default(),
             after: AfterOperation::default(),
-            suppressed: false,
-            spindle_rpm: None,
+            suppressed: false, spindle_rpm: None,
         };
-        let err = setup_align::generation_problem(&tw, &op)
-            .expect("unverified kind stays refused on mill-turn");
-        assert!(
-            err.contains("not supported yet in an aligned setup"),
-            "{ty:?}: {err}"
-        );
+        let err = setup_align::generation_problem(&tw, &op).expect("unverified kind stays refused on mill-turn");
+        assert!(err.contains("not supported yet in an aligned setup"), "{ty:?}: {err}");
     }
 
     // #2285: the Probe's pick seeds in the setup frame, so the mill side
@@ -583,12 +338,7 @@ fn mill_turn_milling_ops_match_baked_while_5axis_and_tilt_stay_refused() {
         area: AreaControls::default(),
         coolant: CoolantMode::default(),
         after: AfterOperation::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     };
-    assert_eq!(
-        setup_align::generation_problem(&tw, &probe_op),
-        None,
-        "Probe is verified aligned"
-    );
+    assert_eq!(setup_align::generation_problem(&tw, &probe_op), None, "Probe is verified aligned");
 }

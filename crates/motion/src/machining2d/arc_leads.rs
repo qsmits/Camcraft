@@ -29,19 +29,15 @@ pub(super) fn lead_in(s: Point2, t: Point2, air: Point2, lead: Lead) -> (Point2,
         ),
         Lead::Arc { radius } => {
             let o = Point2::new(s.x + air.x * radius, s.y + air.y * radius);
-            let e = Point2::new(s.x + (air.x - t.x) * radius, s.y + (air.y - t.y) * radius);
+            let e = Point2::new(
+                s.x + (air.x - t.x) * radius,
+                s.y + (air.y - t.y) * radius,
+            );
             // Quarter arc e -> s about o: ccw iff s bears left of the
             // start radius. The chord error at p.tolerance only appears
             // when something downstream flattens the move.
             let ccw = ((e.x - o.x) * (s.y - o.y) - (e.y - o.y) * (s.x - o.x)) > 0.0;
-            (
-                e,
-                vec![Seg::Arc {
-                    center: o,
-                    ccw,
-                    to: s,
-                }],
-            )
+            (e, vec![Seg::Arc { center: o, ccw, to: s }])
         }
         Lead::Tangential { radius } => {
             // Semicircle e -> s about o = s + air*radius, with the plunge
@@ -55,14 +51,7 @@ pub(super) fn lead_in(s: Point2, t: Point2, air: Point2, lead: Lead) -> (Point2,
             let o = Point2::new(s.x + air.x * radius, s.y + air.y * radius);
             let e = Point2::new(s.x + air.x * 2.0 * radius, s.y + air.y * 2.0 * radius);
             let ccw = (air.x * t.y - air.y * t.x) < 0.0;
-            (
-                e,
-                vec![Seg::Arc {
-                    center: o,
-                    ccw,
-                    to: s,
-                }],
-            )
+            (e, vec![Seg::Arc { center: o, ccw, to: s }])
         }
     }
 }
@@ -72,10 +61,7 @@ pub(super) fn lead_out(e: Point2, t: Point2, air: Point2, lead: Lead) -> Vec<Seg
     match lead {
         Lead::None => Vec::new(),
         Lead::Perpendicular { length } => {
-            vec![Seg::Line(vec![Point2::new(
-                e.x + air.x * length,
-                e.y + air.y * length,
-            )])]
+            vec![Seg::Line(vec![Point2::new(e.x + air.x * length, e.y + air.y * length)])]
         }
         Lead::Linear { length } => vec![Seg::Line(vec![Point2::new(
             e.x + t.x * length,
@@ -83,13 +69,12 @@ pub(super) fn lead_out(e: Point2, t: Point2, air: Point2, lead: Lead) -> Vec<Seg
         )])],
         Lead::Arc { radius } => {
             let o = Point2::new(e.x + air.x * radius, e.y + air.y * radius);
-            let q = Point2::new(e.x + (air.x + t.x) * radius, e.y + (air.y + t.y) * radius);
+            let q = Point2::new(
+                e.x + (air.x + t.x) * radius,
+                e.y + (air.y + t.y) * radius,
+            );
             let ccw = ((e.x - o.x) * (q.y - o.y) - (e.y - o.y) * (q.x - o.x)) > 0.0;
-            vec![Seg::Arc {
-                center: o,
-                ccw,
-                to: q,
-            }]
+            vec![Seg::Arc { center: o, ccw, to: q }]
         }
         Lead::Tangential { radius } => {
             // The mirror of the lead-in half arc: leave the path end
@@ -100,11 +85,7 @@ pub(super) fn lead_out(e: Point2, t: Point2, air: Point2, lead: Lead) -> Vec<Seg
             let o = Point2::new(e.x + air.x * radius, e.y + air.y * radius);
             let q = Point2::new(e.x + air.x * 2.0 * radius, e.y + air.y * 2.0 * radius);
             let ccw = (air.x * t.y - air.y * t.x) < 0.0;
-            vec![Seg::Arc {
-                center: o,
-                ccw,
-                to: q,
-            }]
+            vec![Seg::Arc { center: o, ccw, to: q }]
         }
     }
 }

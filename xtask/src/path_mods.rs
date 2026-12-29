@@ -14,15 +14,9 @@ use crate::scan::re;
 /// `(module, submodule)` pair: `rest` is the file relative to the crate dir
 /// (`src/posting_index_swing.rs`). `None` when no file in the crate's `src/`
 /// includes it by a `#[path]` attribute (then the file's own name stands).
-pub fn included_as(
-    root: &Path,
-    krate: &str,
-    rest: &str,
-) -> Result<Option<(String, String)>, String> {
+pub fn included_as(root: &Path, krate: &str, rest: &str) -> Result<Option<(String, String)>, String> {
     let rest = rest.replace('\\', "/");
-    let Some(dir_end) = rest.rfind('/') else {
-        return Ok(None);
-    };
+    let Some(dir_end) = rest.rfind('/') else { return Ok(None) };
     let (dir, file) = (&rest[..dir_end], &rest[dir_end + 1..]);
     let attr = re(&format!(
         r#"#\[path\s*=\s*"{}"\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)"#,
@@ -32,9 +26,7 @@ pub fn included_as(
     let crate_dir = root.join("crates").join(krate);
     // `#[path]` on a module declared in a file resolves against that file's
     // directory, so only the files in the same directory can include it.
-    let Ok(entries) = std::fs::read_dir(crate_dir.join(dir)) else {
-        return Ok(None);
-    };
+    let Ok(entries) = std::fs::read_dir(crate_dir.join(dir)) else { return Ok(None) };
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
         .filter_map(|e| e.file_name().into_string().ok())
@@ -44,18 +36,10 @@ pub fn included_as(
     for n in names {
         let raw = std::fs::read_to_string(crate_dir.join(dir).join(&n)).unwrap_or_default();
         // A `#[path]` in a comment declares nothing: drop line comments before matching.
-        let text: String = raw
-            .lines()
-            .map(|l| l.split("//").next().unwrap_or(""))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let Some(c) = attr.captures(&text) else {
-            continue;
-        };
+        let text: String = raw.lines().map(|l| l.split("//").next().unwrap_or("")).collect::<Vec<_>>().join("\n");
+        let Some(c) = attr.captures(&text) else { continue };
         let includer = format!("{dir}/{n}");
-        let Some(s) = src_file.captures(&includer) else {
-            continue;
-        };
+        let Some(s) = src_file.captures(&includer) else { continue };
         let m = s[1].to_string();
         let sub = match s.get(4).map(|x| x.as_str()) {
             Some(x) if x != "mod" && x != "tests" => x.to_string(),

@@ -58,10 +58,7 @@ impl DisplayMode {
     /// True in the two modes that draw edges and no lit faces.
     #[must_use]
     pub const fn is_wireframe(self) -> bool {
-        matches!(
-            self,
-            DisplayMode::Wireframe | DisplayMode::WireframeSeeThrough
-        )
+        matches!(self, DisplayMode::Wireframe | DisplayMode::WireframeSeeThrough)
     }
 
     /// True in the mode that shows hidden edges with no face in front
@@ -76,10 +73,7 @@ impl DisplayMode {
     /// file from a newer build still loads.
     #[must_use]
     pub fn from_key(key: &str) -> DisplayMode {
-        DisplayMode::ALL
-            .into_iter()
-            .find(|m| m.key() == key)
-            .unwrap_or_default()
+        DisplayMode::ALL.into_iter().find(|m| m.key() == key).unwrap_or_default()
     }
 }
 
@@ -97,10 +91,7 @@ mod tests {
                 assert_ne!(a.key(), b.key());
             }
         }
-        assert_eq!(
-            DisplayMode::from_key("no such mode"),
-            DisplayMode::ShadedEdges
-        );
+        assert_eq!(DisplayMode::from_key("no such mode"), DisplayMode::ShadedEdges);
         assert_eq!(DisplayMode::from_key(""), DisplayMode::default());
     }
 }

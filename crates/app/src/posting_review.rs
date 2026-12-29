@@ -22,18 +22,12 @@ use crate::schema::Operation;
 pub(crate) fn missing_setup_problem(world: &World, key: &str, entity: &Entity) -> Option<String> {
     let setup = model::operation_of(world, entity)?.setup?;
     if camcraft_tools::tool_name::has_refused_character(&setup) {
-        return Some(format!(
-            "{key}: its setup name {setup:?} has a control character - move the operation to a setup with a plain name"
-        ));
+        return Some(format!("{key}: its setup name {setup:?} has a control character - move the operation to a setup with a plain name"));
     }
-    if crate::setup::exists(world, &setup)
-        || crate::setup::wcs_entity(world, Some(&setup)).is_some()
-    {
+    if crate::setup::exists(world, &setup) || crate::setup::wcs_entity(world, Some(&setup)).is_some() {
         return None;
     }
-    Some(format!(
-        "{key}: its setup {setup:?} is not in this document - move the operation to a setup that is"
-    ))
+    Some(format!("{key}: its setup {setup:?} is not in this document - move the operation to a setup that is"))
 }
 
 /// A row that is not an operation and declares a setup (#8206).
@@ -50,9 +44,7 @@ impl DeclaringRow {
     fn way_out(self) -> &'static str {
         match self {
             Self::Entry => "suppress the entry, or delete it and add it again",
-            Self::PatternFolder => {
-                "delete the pattern folder (its operations stay) and make it again"
-            }
+            Self::PatternFolder => "delete the pattern folder (its operations stay) and make it again",
             // The new profile first: it lands at the stock origin, and an
             // operation follows a name. Deleted first, a new profile of the
             // same name is cut at a different place without a refusal.
@@ -70,34 +62,21 @@ impl DeclaringRow {
 /// none posts moves in the frame of nothing. No work-offset exemption
 /// here: `setup::exists` is false for a `Gone/WCS` entity, so an entry
 /// of a gone setup is refused whatever its name owns (#8206).
-pub(crate) fn declared_setup_problem(
-    world: &World,
-    key: &str,
-    row: DeclaringRow,
-    declared: &str,
-) -> Option<String> {
+pub(crate) fn declared_setup_problem(world: &World, key: &str, row: DeclaringRow, declared: &str) -> Option<String> {
     if camcraft_tools::tool_name::has_refused_character(declared) {
-        return Some(format!(
-            "{key}: its setup name {declared:?} has a control character - {}",
-            row.way_out()
-        ));
+        return Some(format!("{key}: its setup name {declared:?} has a control character - {}", row.way_out()));
     }
     if crate::setup::exists(world, declared) {
         return None;
     }
-    Some(format!(
-        "{key}: its setup {declared:?} is not in this document - {}",
-        row.way_out()
-    ))
+    Some(format!("{key}: its setup {declared:?} is not in this document - {}", row.way_out()))
 }
 
 /// #8206: the declared setup of an operation's profile source
 /// (`SrcRef::Entity`), read when the generation is staged: a profile of
 /// a gone setup cuts in the frame of nothing.
 pub(crate) fn profile_source_problem(world: &World, op: &Operation) -> Option<String> {
-    let SrcRef::Entity(name) = &op.src else {
-        return None;
-    };
+    let SrcRef::Entity(name) = &op.src else { return None };
     let (_, sketch) = crate::sketch::find(world, name)?;
     let declared = sketch.setup.as_deref()?;
     declared_setup_problem(world, name, DeclaringRow::Profile, declared)
@@ -115,12 +94,9 @@ fn migration_problem(world: &World, key: &str, entity: &Entity) -> Option<String
         if let Some(why) = op.params.face_floor_stock_refusal() {
             return Some(format!("{key}: {why}"));
         }
-        if let Some(why) = crate::operation::floor_stock_depth_refusal(
-            world,
-            op.setup.as_deref(),
-            Some(&op.src),
-            &op.params,
-        ) {
+        if let Some(why) =
+            crate::operation::floor_stock_depth_refusal(world, op.setup.as_deref(), Some(&op.src), &op.params)
+        {
             return Some(format!("{key}: {why}"));
         }
     }
@@ -175,11 +151,9 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
     let mut out: Vec<(GateProblemKind, String)> = crate::active_program::active(world)
         .into_iter()
         .filter_map(|(name, e)| {
-            let missing = missing_setup_problem(world, &name, &e)
-                .map(|why| (GateProblemKind::MissingSetup, why));
+            let missing = missing_setup_problem(world, &name, &e).map(|why| (GateProblemKind::MissingSetup, why));
             missing.or_else(|| {
-                let why = migration_problem(world, &name, &e)
-                    .or_else(|| experimental_problem(world, &name, &e))?;
+                let why = migration_problem(world, &name, &e).or_else(|| experimental_problem(world, &name, &e))?;
                 Some((GateProblemKind::MigrationReview, why))
             })
         })
@@ -188,8 +162,7 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
     // operations - a profile of a gone setup holds the post by name.
     for (name, e) in crate::sketch::sketches(world) {
         if let Some(declared) = crate::sketch::sketch_of(world, &e).and_then(|s| s.setup)
-            && let Some(why) =
-                declared_setup_problem(world, &name, DeclaringRow::Profile, &declared)
+            && let Some(why) = declared_setup_problem(world, &name, DeclaringRow::Profile, &declared)
         {
             out.push((GateProblemKind::MissingSetup, why));
         }
@@ -198,9 +171,7 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
     // (`program_entry::posted_afters`) reads them; that walk stops at the
     // first one.
     for (name, e) in crate::program_entry::sequence(world) {
-        let Some(entry) = crate::program_entry::entry_of(world, &e) else {
-            continue;
-        };
+        let Some(entry) = crate::program_entry::entry_of(world, &e) else { continue };
         if !entry.suppressed
             && entry.action != crate::post::AfterOperation::None
             && let Some(declared) = entry.setup.as_deref()
@@ -230,14 +201,8 @@ pub(super) fn judge_plan(world: &World, gate: &mut super::GateReport) {
 /// `ops`, or the hold line of the first one whose path is experimental
 /// (#7785): a V2 path walks the program for the simulation and the
 /// playback, and its records are never written.
-pub(super) fn unheld(
-    world: &World,
-    ops: Vec<(String, Entity)>,
-) -> Result<Vec<(String, Entity)>, String> {
-    match ops
-        .iter()
-        .find_map(|(name, e)| experimental_problem(world, name, e))
-    {
+pub(super) fn unheld(world: &World, ops: Vec<(String, Entity)>) -> Result<Vec<(String, Entity)>, String> {
+    match ops.iter().find_map(|(name, e)| experimental_problem(world, name, e)) {
         Some(why) => Err(why),
         None => Ok(ops),
     }

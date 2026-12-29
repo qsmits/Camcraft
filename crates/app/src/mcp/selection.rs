@@ -54,11 +54,7 @@ pub struct SelectionContext {
 pub(super) fn get_selection(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
     let w = env.session.world();
     let selected_entities: Vec<String> = env.selection.as_ref().map_or_else(Vec::new, |ctx| {
-        ctx.selected_entities
-            .iter()
-            .filter(|n| model::find_by_name(w, n).is_some())
-            .cloned()
-            .collect()
+        ctx.selected_entities.iter().filter(|n| model::find_by_name(w, n).is_some()).cloned().collect()
     });
     let selected_op_in_world = selected_entities
         .iter()

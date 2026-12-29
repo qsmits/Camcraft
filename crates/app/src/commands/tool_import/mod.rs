@@ -36,14 +36,7 @@ mod report;
 enum Step {
     /// A new tool, its body (#889), its assigned T/H number (#2442,
     /// #2566), its drawn cutter (#3904) and its stack (#3645).
-    Add(
-        String,
-        Tool,
-        Option<ToolBody>,
-        u32,
-        Option<SpunProfile>,
-        Option<ToolAssembly>,
-    ),
+    Add(String, Tool, Option<ToolBody>, u32, Option<SpunProfile>, Option<ToolAssembly>),
     /// Same entity, new definition and optional number change.
     Change {
         name: String,
@@ -79,20 +72,12 @@ impl ImportTools {
     }
 
     /// `mode`, with the file's holders taken (#899's door).
-    pub fn with_mode(
-        world: &World,
-        library: Vec<LibraryTool>,
-        mode: ImportMode,
-    ) -> Result<Self, CommandError> {
+    pub fn with_mode(world: &World, library: Vec<LibraryTool>, mode: ImportMode) -> Result<Self, CommandError> {
         Self::with_options(world, library, mode, true)
     }
 
     /// [`ImportMode::Add`] with the holders choice (#889's door).
-    pub fn with_holders(
-        world: &World,
-        library: Vec<LibraryTool>,
-        holders: bool,
-    ) -> Result<Self, CommandError> {
+    pub fn with_holders(world: &World, library: Vec<LibraryTool>, holders: bool) -> Result<Self, CommandError> {
         Self::with_options(world, library, ImportMode::Add, holders)
     }
 
@@ -152,26 +137,21 @@ impl ImportTools {
 
         let mut landing: Vec<crate::tool_library::LibraryAssembly> = Vec::new();
         let wants = numbers::wants(&library, keep_file_numbers);
-        for (
-            i,
-            LibraryTool {
-                name,
-                tool,
-                body,
-                number: explicit_num,
-                renumber_on_clash: entry_renumber,
-                cutter,
-                assembly,
-            },
-        ) in library.into_iter().enumerate()
+        for (i, LibraryTool {
+            name,
+            tool,
+            body,
+            number: explicit_num,
+            renumber_on_clash: entry_renumber,
+            cutter,
+            assembly,
+        }) in library.into_iter().enumerate()
         {
             let later = wants.get(i.saturating_add(1)..).unwrap_or_default();
             let entry_renumber = entry_renumber || renumber_on_clash;
             // #3645: holders off leaves the stack out with the body.
             let assembly = assembly.filter(|_| holders);
-            if let Some(err) = reserved(world, &name)
-                .or_else(|| camcraft_tools::tool_name::refusal(&name).map(CommandError::Invalid))
-            {
+            if let Some(err) = reserved(world, &name).or_else(|| camcraft_tools::tool_name::refusal(&name).map(CommandError::Invalid)) {
                 return Err(err);
             }
             // #7153: a controller table without a pitch column lands its
@@ -185,23 +165,14 @@ impl ImportTools {
             if let Some(c) = &cutter
                 && let Err(e) = camcraft_tools::cutter_profile::agrees(&tool, c)
             {
-                return Err(CommandError::Invalid(format!(
-                    "tool '{name}': the drawn cutter profile does not fit: {e}"
-                )));
+                return Err(CommandError::Invalid(format!("tool '{name}': the drawn cutter profile does not fit: {e}")));
             }
-            if steps
-                .iter()
-                .any(|s| matches!(s, Step::Add(n, ..) if *n == name))
-                || report_has(&report, &name)
-            {
-                return Err(CommandError::Invalid(format!(
-                    "tool '{name}' appears twice in the library"
-                )));
+            if steps.iter().any(|s| matches!(s, Step::Add(n, ..) if *n == name)) || report_has(&report, &name) {
+                return Err(CommandError::Invalid(format!("tool '{name}' appears twice in the library")));
             }
             let body = match body {
                 Some(b) if holders => {
-                    tool_body::fits(&tool, &b)
-                        .map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
+                    tool_body::fits(&tool, &b).map_err(|e| CommandError::Invalid(format!("tool '{name}': {e}")))?;
                     Some(b)
                 }
                 Some(_) => {
@@ -213,44 +184,25 @@ impl ImportTools {
             if body.is_some() {
                 report.holders = report.holders.saturating_add(1);
             }
-            let taken =
-                |n: &str| !model::name_is_free(world, n) || added.iter().any(|(t, _)| t == n);
+            let taken = |n: &str| !model::name_is_free(world, n) || added.iter().any(|(t, _)| t == n);
             let existing = model::find_by_name(world, &name);
             let current = existing.as_ref().and_then(|e| model::tool_of(world, e));
-            let wanted_num = if keep_file_numbers {
-                explicit_num
-            } else {
-                None
-            };
-            let prev_number = existing
-                .as_ref()
-                .and_then(|e| model::tool_number_of(world, e));
+            let wanted_num = if keep_file_numbers { explicit_num } else { None };
+            let prev_number = existing.as_ref().and_then(|e| model::tool_number_of(world, e));
             // #2604: each number that the import leaves on a tool, kept or
             // new, is judged against the machine's reserved pockets. A soft
             // `.camtools` number keeps the document's number on a tool that
             // the document already has, so that kept number is judged.
-            let judged = if entry_renumber {
-                prev_number
-            } else {
-                wanted_num.or(prev_number)
-            };
+            let judged = if entry_renumber { prev_number } else { wanted_num.or(prev_number) };
             if let Some(n) = judged {
-                crate::tool_reservations::for_tool(world, &name, tool.kind, n)
-                    .map_err(CommandError::Invalid)?;
+                crate::tool_reservations::for_tool(world, &name, tool.kind, n).map_err(CommandError::Invalid)?;
             }
             let doc_body = existing.as_ref().and_then(|e| tool_body::body_of(world, e));
-            let body_same =
-                body.is_none() || body_key(doc_body.as_ref()) == body_key(body.as_ref());
-            let num_same = wanted_num.is_none()
-                || (entry_renumber && prev_number.is_some())
-                || wanted_num == prev_number;
-            let doc_cutter = existing
-                .as_ref()
-                .and_then(|e| tool_cutter::cutter_of(world, e));
+            let body_same = body.is_none() || body_key(doc_body.as_ref()) == body_key(body.as_ref());
+            let num_same = wanted_num.is_none() || (entry_renumber && prev_number.is_some()) || wanted_num == prev_number;
+            let doc_cutter = existing.as_ref().and_then(|e| tool_cutter::cutter_of(world, e));
             let cutter_same = cutter.is_none() || doc_cutter == cutter;
-            let doc_stack = existing
-                .as_ref()
-                .and_then(|e| crate::tool_assembly::assembly_of(world, e));
+            let doc_stack = existing.as_ref().and_then(|e| crate::tool_assembly::assembly_of(world, e));
             let lib_stack = assembly.as_ref().map(|a| a.stack.clone());
             let stack_same = lib_stack.is_none() || doc_stack == lib_stack;
             match (existing, current) {
@@ -270,9 +222,7 @@ impl ImportTools {
                     landing.extend(assembly);
                     steps.push(Step::Add(name, tool, body, assigned, cutter, lib_stack));
                 }
-                (Some(_), Some(prev))
-                    if prev == tool && body_same && num_same && cutter_same && stack_same =>
-                {
+                (Some(_), Some(prev)) if prev == tool && body_same && num_same && cutter_same && stack_same => {
                     // #3645: the same stack can name rows that differ.
                     if let Some(a) = &assembly {
                         components::check_skipped(world, a)?;
@@ -288,9 +238,7 @@ impl ImportTools {
                     report.skipped.push(name);
                 }
                 (Some(_), Some(prev)) if mode != ImportMode::Add => {
-                    if let Some(why) =
-                        change_refusal(world, &name, &prev, &tool, body.as_ref(), cutter.as_ref())
-                    {
+                    if let Some(why) = change_refusal(world, &name, &prev, &tool, body.as_ref(), cutter.as_ref()) {
                         return Err(CommandError::Invalid(why));
                     }
                     let next_number = match (wanted_num, prev_number) {
@@ -318,8 +266,7 @@ impl ImportTools {
                     // #3645: the library's tool takes its own stack (none
                     // clears a stack its record no longer comes from).
                     landing.extend(assembly);
-                    let assembly =
-                        (doc_stack != lib_stack).then(|| Box::new((doc_stack, lib_stack)));
+                    let assembly = (doc_stack != lib_stack).then(|| Box::new((doc_stack, lib_stack)));
                     steps.push(Step::Change {
                         name,
                         prev,
@@ -337,10 +284,7 @@ impl ImportTools {
                     )));
                 }
                 _ => {
-                    let Some(free) = (2..=9999u32)
-                        .map(|i| format!("{name} ({i})"))
-                        .find(|c| !taken(c))
-                    else {
+                    let Some(free) = (2..=9999u32).map(|i| format!("{name} ({i})")).find(|c| !taken(c)) else {
                         return Err(CommandError::NameConflict(name));
                     };
                     let assigned = claim_number(
@@ -369,15 +313,10 @@ impl ImportTools {
                 "nothing to import: every tool in the library is already in the document".into(),
             ));
         }
-        let (table, rows_added, rows_reused) =
-            components::plan(world, &landing.iter().collect::<Vec<_>>())?;
+        let (table, rows_added, rows_reused) = components::plan(world, &landing.iter().collect::<Vec<_>>())?;
         report.components_added = rows_added;
         report.components_reused = rows_reused;
-        Ok(ImportTools {
-            steps,
-            table,
-            report,
-        })
+        Ok(ImportTools { steps, table, report })
     }
 
     #[must_use]
@@ -385,6 +324,7 @@ impl ImportTools {
         &self.report
     }
 }
+
 
 impl Command for ImportTools {
     fn apply(&self, world: &World) {
@@ -398,23 +338,14 @@ impl Command for ImportTools {
                         Some(entity) => entity,
                         None => model::spawn(world, name),
                     };
-                    entity.entity_view(world).set(ToolDef {
-                        tool: tool.clone(),
-                        number: Some(*number),
-                    });
+                    entity
+                        .entity_view(world)
+                        .set(ToolDef { tool: tool.clone(), number: Some(*number) });
                     tool_body::set_body(world, &entity, body.as_ref());
                     tool_cutter::set_cutter(world, &entity, cutter.as_ref());
                     crate::tool_assembly::set_assembly(world, &entity, stack.as_ref());
                 }
-                Step::Change {
-                    name,
-                    next,
-                    next_number,
-                    body,
-                    cutter,
-                    assembly,
-                    ..
-                } => {
+                Step::Change { name, next, next_number, body, cutter, assembly, .. } => {
                     put(world, name, next, *next_number);
                     if let Some((_, b)) = body.as_deref() {
                         put_body(world, name, Some(b));
@@ -439,15 +370,7 @@ impl Command for ImportTools {
                         model::remove(world, &entity);
                     }
                 }
-                Step::Change {
-                    name,
-                    prev,
-                    prev_number,
-                    body,
-                    cutter,
-                    assembly,
-                    ..
-                } => {
+                Step::Change { name, prev, prev_number, body, cutter, assembly, .. } => {
                     put(world, name, prev, *prev_number);
                     if let Some((before, _)) = body.as_deref() {
                         put_body(world, name, before.as_ref());

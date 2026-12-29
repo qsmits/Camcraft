@@ -42,9 +42,7 @@ pub(super) fn ended(ui: &Ui, field: Id, refused: bool) {
     let entry = refused.then(|| Refused {
         field,
         owner: super::owner::id_of(ui),
-        label: ui
-            .data(|d| d.get_temp::<String>(Id::unique("row_label")))
-            .unwrap_or_else(|| "A number field".to_owned()),
+        label: ui.data(|d| d.get_temp::<String>(Id::unique("row_label"))).unwrap_or_else(|| "A number field".to_owned()),
         pass: ui.ctx().cumulative_pass_nr(),
         said: false,
     });
@@ -72,10 +70,7 @@ pub(super) fn drew(ui: &Ui, field: Id) {
 pub(in crate::egui_app) fn label(ctx: &Context, page: &str) -> Option<String> {
     let pass = ctx.cumulative_pass_nr();
     let all = ctx.data(|d| d.get_temp::<Vec<Refused>>(key()))?;
-    all.iter()
-        .rev()
-        .find(|r| super::owner::within(&r.owner, page) || pass <= r.pass + 1)
-        .map(|r| r.label.clone())
+    all.iter().rev().find(|r| super::owner::within(&r.owner, page) || pass <= r.pass + 1).map(|r| r.label.clone())
 }
 
 /// Something ran beside a refused text of `page`, or the user left the page: the
@@ -83,10 +78,7 @@ pub(in crate::egui_app) fn label(ctx: &Context, page: &str) -> Option<String> {
 pub(in crate::egui_app) fn say_once(ctx: &Context, page: &str) -> Option<String> {
     let mut label = None;
     change(ctx, |all| {
-        for r in all
-            .iter_mut()
-            .filter(|r| !r.said && super::owner::within(&r.owner, page))
-        {
+        for r in all.iter_mut().filter(|r| !r.said && super::owner::within(&r.owner, page)) {
             r.said = true;
             label = Some(r.label.clone());
         }
@@ -107,10 +99,7 @@ pub(in crate::egui_app) fn discard(ctx: &Context, page: &str) {
             !of_page
         });
     });
-    ctx.data_mut(|d| {
-        gone.iter()
-            .for_each(|field| d.remove::<bool>(super::numeric::refusal_key(*field)))
-    });
+    ctx.data_mut(|d| gone.iter().for_each(|field| d.remove::<bool>(super::numeric::refusal_key(*field))));
 }
 
 /// A refusal of the field `field`, for the test of the list's length.
@@ -121,6 +110,5 @@ pub(in crate::egui_app) fn ended_for_test(ui: &Ui, field: Id) {
 
 #[cfg(test)]
 pub(in crate::egui_app) fn count_for_test(ctx: &Context) -> usize {
-    ctx.data(|d| d.get_temp::<Vec<Refused>>(key()))
-        .map_or(0, |all| all.len())
+    ctx.data(|d| d.get_temp::<Vec<Refused>>(key())).map_or(0, |all| all.len())
 }

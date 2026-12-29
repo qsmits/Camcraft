@@ -25,30 +25,19 @@ impl Turn {
     /// The turn of a move by its tool axis `(0, -sin A, cos A)`.
     #[must_use]
     pub fn of(mv: &Move) -> Self {
-        mv.axis.map_or(Self::NONE, |a| Self {
-            sin: -a[1],
-            cos: a[2],
-        })
+        mv.axis.map_or(Self::NONE, |a| Self { sin: -a[1], cos: a[2] })
     }
 
     /// The work-frame point (or direction) `p` in the part frame.
     #[must_use]
     pub fn to_part(self, p: Point3) -> Point3 {
-        Point3::new(
-            p.x,
-            p.y * self.cos - p.z * self.sin,
-            p.y * self.sin + p.z * self.cos,
-        )
+        Point3::new(p.x, p.y * self.cos - p.z * self.sin, p.y * self.sin + p.z * self.cos)
     }
 
     /// The part-frame point (or direction) `p` in the work frame.
     #[must_use]
     pub fn to_work(self, p: Point3) -> Point3 {
-        Point3::new(
-            p.x,
-            p.y * self.cos + p.z * self.sin,
-            p.z * self.cos - p.y * self.sin,
-        )
+        Point3::new(p.x, p.y * self.cos + p.z * self.sin, p.z * self.cos - p.y * self.sin)
     }
 
     /// The eye `camera` of the work frame, in the part frame.
@@ -76,11 +65,7 @@ pub(super) fn around((lo, hi): (Point3, Point3), turns: &[Turn]) -> (Point3, Poi
         last = *turn;
         for i in 0..8 {
             let pick = |bit: u32, a: f64, b: f64| if i >> bit & 1 == 0 { a } else { b };
-            let p = turn.to_work(Point3::new(
-                pick(0, lo.x, hi.x),
-                pick(1, lo.y, hi.y),
-                pick(2, lo.z, hi.z),
-            ));
+            let p = turn.to_work(Point3::new(pick(0, lo.x, hi.x), pick(1, lo.y, hi.y), pick(2, lo.z, hi.z)));
             out.0 = Point3::new(out.0.x.min(p.x), out.0.y.min(p.y), out.0.z.min(p.z));
             out.1 = Point3::new(out.1.x.max(p.x), out.1.y.max(p.y), out.1.z.max(p.z));
         }

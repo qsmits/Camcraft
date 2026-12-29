@@ -221,11 +221,7 @@ fn inch_g700_tapping_refuses_cycle84_and_cycle840_pit_and_allows_plain_moves() {
             &json!({"variant": "808d", "Units": "inch", "useCycles": false}),
         );
         assert!(plain.warnings.is_empty(), "{kind:?}: {:?}", plain.warnings);
-        assert!(
-            plain.program.contains("G700"),
-            "{kind:?}:\n{}",
-            plain.program
-        );
+        assert!(plain.program.contains("G700"), "{kind:?}:\n{}", plain.program);
         assert!(
             plain.program.contains("G1 Z-0.4724 F0.0625\n")
                 && plain.program.contains("M4\n")

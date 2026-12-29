@@ -62,12 +62,7 @@ fn refused(mode: Compensation, why: impl std::fmt::Display) -> GenError {
 /// lead that is not straight or is shorter than its pass's offset, an arc
 /// tighter than the offset, a hairpin turn, or a pass count that is not
 /// the number of radii - each by name; none is a panic.
-pub fn wire_comp_spans(
-    path: &mut Toolpath,
-    side: WireSide,
-    mode: Compensation,
-    radii: &[f64],
-) -> Result<(), GenError> {
+pub fn wire_comp_spans(path: &mut Toolpath, side: WireSide, mode: Compensation, radii: &[f64]) -> Result<(), GenError> {
     if !mode.in_control() {
         return Ok(());
     }
@@ -78,14 +73,11 @@ pub fn wire_comp_spans(
             return Err(refused(
                 mode,
                 "is stated on an open run - the control's wire offset engages on a closed profile's lead-in from its start hole; cut the run with computer compensation",
-            ));
+            ))
         }
     };
     if !path.comps.is_empty() {
-        return Err(refused(
-            mode,
-            "found offset spans on the path already - regenerate it",
-        ));
+        return Err(refused(mode, "found offset spans on the path already - regenerate it"));
     }
     let moves = &path.moves;
     let Some(s0) = moves.first().map(|m| xy(m.from)) else {
@@ -96,19 +88,12 @@ pub fn wire_comp_spans(
     for (i, &k) in radii.iter().enumerate() {
         let n = i + 1;
         if !(k.is_finite() && k > 0.0) {
-            return Err(refused(
-                mode,
-                format!("found pass {n} with no usable offset radius ({k}) - refused"),
-            ));
+            return Err(refused(mode, format!("found pass {n} with no usable offset radius ({k}) - refused")));
         }
-        let Some(e) = (b.saturating_add(2)..moves.len())
-            .find(|&j| moves.get(j).is_some_and(|m| dist(xy(m.to), s0) < CLOSE_TOL))
-        else {
+        let Some(e) = (b.saturating_add(2)..moves.len()).find(|&j| moves.get(j).is_some_and(|m| dist(xy(m.to), s0) < CLOSE_TOL)) else {
             return Err(refused(
                 mode,
-                format!(
-                    "found pass {n} that does not return to its start hole - each pass is programmed from the start hole and back, so the wire path cannot carry the offset"
-                ),
+                format!("found pass {n} that does not return to its start hole - each pass is programmed from the start hole and back, so the wire path cannot carry the offset"),
             ));
         };
         let span = if mode == Compensation::Wear {
@@ -122,10 +107,7 @@ pub fn wire_comp_spans(
     if b != moves.len() {
         return Err(refused(
             mode,
-            format!(
-                "found moves after the last of {} pass(es) - every move of the cut must be inside a pass's offset",
-                radii.len()
-            ),
+            format!("found moves after the last of {} pass(es) - every move of the cut must be inside a pass's offset", radii.len()),
         ));
     }
     path.comps.extend(spans);
@@ -136,41 +118,22 @@ pub fn wire_comp_spans(
 /// start hole by a straight lead-in, around at one height, and back by a
 /// straight lead-out, no rapid and no pose. Returns the side of travel
 /// that the wire stands on (G41 / G42).
-fn pass_side(
-    moves: &[Move],
-    b: usize,
-    e: usize,
-    die: bool,
-    mode: Compensation,
-    n: usize,
-) -> Result<CompSide, GenError> {
-    let pass = moves
-        .get(b..=e)
-        .ok_or_else(|| refused(mode, format!("lost pass {n}")))?;
+fn pass_side(moves: &[Move], b: usize, e: usize, die: bool, mode: Compensation, n: usize) -> Result<CompSide, GenError> {
+    let pass = moves.get(b..=e).ok_or_else(|| refused(mode, format!("lost pass {n}")))?;
     let (Some(lead_in), Some(lead_out)) = (pass.first(), pass.last()) else {
         return Err(refused(mode, format!("lost pass {n}")));
     };
     if lead_in.arc.is_some() || lead_out.arc.is_some() {
         return Err(refused(
             mode,
-            format!(
-                "needs a straight lead-in and lead-out - pass {n} has an arc lead; the offset engages on a straight lead-in and G40 goes on a straight lead-out"
-            ),
+            format!("needs a straight lead-in and lead-out - pass {n} has an arc lead; the offset engages on a straight lead-in and G40 goes on a straight lead-out"),
         ));
     }
     let z = lead_in.from.z;
-    if pass.iter().any(|m| {
-        m.kind == MoveKind::Rapid
-            || m.axis.is_some()
-            || m.from.z != z
-            || m.to.z != z
-            || !m.is_finite()
-    }) {
+    if pass.iter().any(|m| m.kind == MoveKind::Rapid || m.axis.is_some() || m.from.z != z || m.to.z != z || !m.is_finite()) {
         return Err(refused(
             mode,
-            format!(
-                "needs a vertical cut at one programmed plane - pass {n} has a rapid, a pose or a change of height"
-            ),
+            format!("needs a vertical cut at one programmed plane - pass {n} has a rapid, a pose or a change of height"),
         ));
     }
     // The walk's turning sense, from the ring between the leads.
@@ -181,47 +144,23 @@ fn pass_side(
         }
     }
     if !(area.is_finite() && area.abs() > 1e-12) {
-        return Err(refused(
-            mode,
-            format!("found pass {n} that encloses no area - there is no side for the offset"),
-        ));
+        return Err(refused(mode, format!("found pass {n} that encloses no area - there is no side for the offset")));
     }
     // A die's wire runs inside the profile: on the left of a
     // counter-clockwise walk. A punch's runs outside it.
-    Ok(if (area > 0.0) == die {
-        CompSide::Left
-    } else {
-        CompSide::Right
-    })
+    Ok(if (area > 0.0) == die { CompSide::Left } else { CompSide::Right })
 }
 
 /// The wear span (the handbooks' wear-offset practice): the programmed
 /// moves ARE the wire-centre moves of the pass, and the register holds
 /// only the wear delta. The stated radius is the pass's kerf offset.
-fn wear_span(
-    moves: &[Move],
-    b: usize,
-    e: usize,
-    die: bool,
-    k: f64,
-    n: usize,
-) -> Result<CompSpan, GenError> {
+fn wear_span(moves: &[Move], b: usize, e: usize, die: bool, k: f64, n: usize) -> Result<CompSpan, GenError> {
     let mode = Compensation::Wear;
     let side = pass_side(moves, b, e, die, mode, n)?;
     let programmed = moves.get(b..=e).map(<[Move]>::to_vec).unwrap_or_default();
-    let span = CompSpan {
-        side,
-        radius: k,
-        wear: true,
-        first: b,
-        last: e,
-        programmed,
-    };
+    let span = CompSpan { side, radius: k, wear: true, first: b, last: e, programmed };
     if !span.is_sane(moves) {
-        return Err(refused(
-            mode,
-            format!("could not chain pass {n}'s wire-centre walk"),
-        ));
+        return Err(refused(mode, format!("could not chain pass {n}'s wire-centre walk")));
     }
     Ok(span)
 }
@@ -234,7 +173,11 @@ fn left_normal(m: &Move, at_end: bool) -> Option<Point2> {
         // Left of a counter-clockwise arc is toward its centre.
         Some(a) => {
             let r = Point2::new(a.center.x - p.x, a.center.y - p.y);
-            if a.ccw { r } else { Point2::new(-r.x, -r.y) }
+            if a.ccw {
+                r
+            } else {
+                Point2::new(-r.x, -r.y)
+            }
         }
         None => {
             let d = Point2::new(m.to.x - m.from.x, m.to.y - m.from.y);
@@ -249,34 +192,21 @@ fn left_normal(m: &Move, at_end: bool) -> Option<Point2> {
 /// contour, the part contour (each ring move moved back by `k` toward
 /// the product, sharp joints met at their corner, arcs that the offset
 /// rounded in collapsed to their corner), and the lead-out back.
-fn control_span(
-    moves: &[Move],
-    b: usize,
-    e: usize,
-    die: bool,
-    k: f64,
-    n: usize,
-) -> Result<CompSpan, GenError> {
+fn control_span(moves: &[Move], b: usize, e: usize, die: bool, k: f64, n: usize) -> Result<CompSpan, GenError> {
     let mode = Compensation::Control;
     let side = pass_side(moves, b, e, die, mode, n)?;
     // The wire stands `k` on side `s` of the part contour: the contour is
     // the wire point moved by `k` the other way.
     let s = if side == CompSide::Left { 1.0 } else { -1.0 };
-    let ring = moves
-        .get(b + 1..e)
-        .ok_or_else(|| refused(mode, format!("lost pass {n}'s ring")))?;
+    let ring = moves.get(b + 1..e).ok_or_else(|| refused(mode, format!("lost pass {n}'s ring")))?;
     let normal = |m: &Move, at_end: bool| {
-        left_normal(m, at_end)
-            .ok_or_else(|| refused(mode, format!("found a move of pass {n} with no direction")))
+        left_normal(m, at_end).ok_or_else(|| refused(mode, format!("found a move of pass {n} with no direction")))
     };
     let back = |p: Point3, nv: Point2| Point2::new(p.x - s * k * nv.x, p.y - s * k * nv.y);
     // The part contour's vertices: the start of the first ring move, each
     // joint between ring moves, the end of the last one.
     let (Some(r0), Some(r1)) = (ring.first(), ring.last()) else {
-        return Err(refused(
-            mode,
-            format!("found pass {n} with no cut between its leads"),
-        ));
+        return Err(refused(mode, format!("found pass {n} with no cut between its leads")));
     };
     let mut pts: Vec<Point2> = vec![back(r0.from, normal(r0, false)?)];
     for w in ring.windows(2) {
@@ -291,21 +221,12 @@ fn control_span(
         if w[0].arc.is_some() || w[1].arc.is_some() {
             return Err(refused(
                 mode,
-                format!(
-                    "found an arc of pass {n} that meets the next move at a corner (X{:.3} Y{:.3}) - the part contour there is not programmed; cut it with computer compensation",
-                    w[0].to.x, w[0].to.y
-                ),
+                format!("found an arc of pass {n} that meets the next move at a corner (X{:.3} Y{:.3}) - the part contour there is not programmed; cut it with computer compensation", w[0].to.x, w[0].to.y),
             ));
         }
         let c = 1.0 + n1.x * n2.x + n1.y * n2.y;
         if c < HAIRPIN {
-            return Err(refused(
-                mode,
-                format!(
-                    "found a turn back of pass {n} at X{:.3} Y{:.3} - no corner of the part contour to program",
-                    w[0].to.x, w[0].to.y
-                ),
-            ));
+            return Err(refused(mode, format!("found a turn back of pass {n} at X{:.3} Y{:.3} - no corner of the part contour to program", w[0].to.x, w[0].to.y)));
         }
         let m = Point2::new((n1.x + n2.x) / c, (n1.y + n2.y) / c);
         pts.push(back(w[0].to, m));
@@ -321,25 +242,15 @@ fn control_span(
         (Some(f), Some(l)) => (*f, *l),
         _ => return Err(refused(mode, format!("lost pass {n}'s contour"))),
     };
-    for (what, len) in [
-        ("lead-in", dist(xy(lead_in.from), first)),
-        ("lead-out", dist(last, xy(lead_out.to))),
-    ] {
+    for (what, len) in [("lead-in", dist(xy(lead_in.from), first)), ("lead-out", dist(last, xy(lead_out.to)))] {
         if len + 1e-9 < k {
             return Err(refused(
                 mode,
-                format!(
-                    "needs a straight {what} at least the offset radius ({k:.4} mm) long - pass {n}'s {what} to the part contour is {len:.4} mm; move the start hole farther from the profile"
-                ),
+                format!("needs a straight {what} at least the offset radius ({k:.4} mm) long - pass {n}'s {what} to the part contour is {len:.4} mm; move the start hole farther from the profile"),
             ));
         }
     }
-    let mut programmed = vec![Move::new(
-        MoveKind::Feed,
-        lead_in.from,
-        at(first),
-        lead_in.feed,
-    )];
+    let mut programmed = vec![Move::new(MoveKind::Feed, lead_in.from, at(first), lead_in.feed)];
     // Each programmed move starts where the one before it ended, so the
     // contour chains exactly.
     let mut here = first;
@@ -370,25 +281,10 @@ fn control_span(
         });
         here = *p2;
     }
-    programmed.push(Move::new(
-        MoveKind::Feed,
-        at(here),
-        lead_out.to,
-        lead_out.feed,
-    ));
-    let span = CompSpan {
-        side,
-        radius: k,
-        wear: false,
-        first: b,
-        last: e,
-        programmed,
-    };
+    programmed.push(Move::new(MoveKind::Feed, at(here), lead_out.to, lead_out.feed));
+    let span = CompSpan { side, radius: k, wear: false, first: b, last: e, programmed };
     if !span.is_sane(moves) {
-        return Err(refused(
-            mode,
-            format!("could not chain pass {n}'s part contour"),
-        ));
+        return Err(refused(mode, format!("could not chain pass {n}'s part contour")));
     }
     Ok(span)
 }

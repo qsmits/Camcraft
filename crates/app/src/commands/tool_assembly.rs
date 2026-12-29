@@ -27,19 +27,13 @@ use crate::tools::ToolKind;
 pub(crate) fn row_refusal(row: &DocumentComponent) -> Option<String> {
     let id = row.component.id();
     if row.milling.is_some() && !matches!(row.component.kind(), ComponentKind::ToolItem { .. }) {
-        return Some(format!(
-            "the tool component '{id}' states cutter facts, but it is not a cutter body"
-        ));
+        return Some(format!("the tool component '{id}' states cutter facts, but it is not a cutter body"));
     }
     if let Some(run) = &row.running {
         if row.component.insert().is_none() {
-            return Some(format!(
-                "the tool component '{id}' states cutting data, but it is not an insert"
-            ));
+            return Some(format!("the tool component '{id}' states cutting data, but it is not an insert"));
         }
-        if let Some(why) =
-            camcraft_tools::cutting_rows::refusal_for_kind(&run.cutting, ToolKind::EndMill)
-        {
+        if let Some(why) = camcraft_tools::cutting_rows::refusal_for_kind(&run.cutting, ToolKind::EndMill) {
             return Some(format!("the tool component '{id}': {why}"));
         }
     }
@@ -70,25 +64,14 @@ pub(crate) struct ToolUpdate {
 impl ToolUpdate {
     /// Derive tool `name` from `links` over `table` and judge it with
     /// every `ChangeTool` law against the body it lands with.
-    pub(crate) fn new(
-        world: &World,
-        name: &str,
-        links: &[AssemblyLink],
-        table: &[DocumentComponent],
-    ) -> Result<Self, CommandError> {
+    pub(crate) fn new(world: &World, name: &str, links: &[AssemblyLink], table: &[DocumentComponent]) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_owned()));
         };
-        let current = model::tool_of(world, &entity)
-            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
+        let current = model::tool_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a tool")))?;
         let derived = ta::derive(name, &current, links, table).map_err(CommandError::Invalid)?;
         let change = ChangeTool::assembled(world, name, derived.tool, derived.body.as_ref())?;
-        Ok(Self {
-            name: name.to_owned(),
-            change,
-            prev_body: tool_body::body_of(world, &entity),
-            next_body: derived.body,
-        })
+        Ok(Self { name: name.to_owned(), change, prev_body: tool_body::body_of(world, &entity), next_body: derived.body })
     }
 
     pub(crate) fn apply(&self, world: &World) {
@@ -111,24 +94,16 @@ impl ToolUpdate {
 pub struct UpsertDocumentComponent(Upsert);
 
 enum Upsert {
-    Add {
-        prev: Vec<DocumentComponent>,
-        next: Vec<DocumentComponent>,
-    },
+    Add { prev: Vec<DocumentComponent>, next: Vec<DocumentComponent> },
     Edit(EditDocumentComponent),
 }
 
 impl UpsertDocumentComponent {
     /// Refused by name: every [`EditDocumentComponent`] refusal when the
     /// id is held. The component and its geometry were checked when made.
-    pub fn new(
-        world: &World,
-        component: ToolComponent,
-        geometry: ComponentGeometry,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, component: ToolComponent, geometry: ComponentGeometry) -> Result<Self, CommandError> {
         if ta::component(world, component.id()).is_some() {
-            return EditDocumentComponent::new(world, component, geometry)
-                .map(|e| Self(Upsert::Edit(e)));
+            return EditDocumentComponent::new(world, component, geometry).map(|e| Self(Upsert::Edit(e)));
         }
         Self::with_row(world, DocumentComponent::new(component, geometry))
     }
@@ -188,16 +163,10 @@ impl EditDocumentComponent {
     /// its mesh record while the geometry is unchanged (#3643). A
     /// hand edit keeps the link (#3645): the sync status then shows that
     /// the document copy differs from the library.
-    pub fn new(
-        world: &World,
-        component: ToolComponent,
-        geometry: ComponentGeometry,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, component: ToolComponent, geometry: ComponentGeometry) -> Result<Self, CommandError> {
         let held = ta::component(world, component.id());
         let row = DocumentComponent {
-            mesh: held
-                .as_ref()
-                .and_then(|r| super::component_mesh::kept(r, &geometry, r.lathe_body.as_ref())),
+            mesh: held.as_ref().and_then(|r| super::component_mesh::kept(r, &geometry, r.lathe_body.as_ref())),
             library_ref: held.as_ref().and_then(|r| r.library_ref.clone()),
             milling: held.as_ref().and_then(|r| r.milling),
             lathe_body: held.as_ref().and_then(|r| r.lathe_body.clone()),
@@ -216,49 +185,27 @@ impl EditDocumentComponent {
         let id = row.component.id().to_owned();
         let prev = components(world);
         let Some(at) = prev.iter().position(|r| r.component.id() == id) else {
-            return Err(CommandError::Invalid(format!(
-                "the document holds no tool component '{id}'"
-            )));
+            return Err(CommandError::Invalid(format!("the document holds no tool component '{id}'")));
         };
         if prev[at] == row {
-            return Err(CommandError::Invalid(format!(
-                "the tool component '{id}' is already so"
-            )));
+            return Err(CommandError::Invalid(format!("the tool component '{id}' is already so")));
         }
         // A change of the library link alone derives nothing again; a
         // change of anything else (the #3646 cutter facts and running
         // data included) derives every user again.
-        let content_changed = DocumentComponent {
-            library_ref: None,
-            ..prev[at].clone()
-        } != DocumentComponent {
-            library_ref: None,
-            ..row.clone()
-        };
+        let content_changed = DocumentComponent { library_ref: None, ..prev[at].clone() }
+            != DocumentComponent { library_ref: None, ..row.clone() };
         let mut next = prev.clone();
         next[at] = row;
         let mut updates = Vec::new();
-        for user in ta::users_of(world, &id)
-            .into_iter()
-            .filter(|_| content_changed)
-        {
-            let links = model::find_by_name(world, &user)
-                .and_then(|e| ta::assembly_of(world, &e))
-                .map(|a| a.0)
-                .unwrap_or_default();
+        for user in ta::users_of(world, &id).into_iter().filter(|_| content_changed) {
+            let links = model::find_by_name(world, &user).and_then(|e| ta::assembly_of(world, &e)).map(|a| a.0).unwrap_or_default();
             let update = ToolUpdate::new(world, &user, &links, &next).map_err(|e| {
-                CommandError::Invalid(format!(
-                    "the edit of tool component '{id}' is refused: {}",
-                    said(e)
-                ))
+                CommandError::Invalid(format!("the edit of tool component '{id}' is refused: {}", said(e)))
             })?;
             updates.push(update);
         }
-        Ok(Self {
-            prev,
-            next,
-            updates,
-        })
+        Ok(Self { prev, next, updates })
     }
 
     /// The tools whose records this edit changes (sorted).
@@ -297,9 +244,7 @@ impl DeleteDocumentComponent {
         let id = id.trim();
         let prev = components(world);
         if !prev.iter().any(|r| r.component.id() == id) {
-            return Err(CommandError::Invalid(format!(
-                "the document holds no tool component '{id}'"
-            )));
+            return Err(CommandError::Invalid(format!("the document holds no tool component '{id}'")));
         }
         let users = ta::users_of(world, id);
         if !users.is_empty() {
@@ -308,11 +253,7 @@ impl DeleteDocumentComponent {
                 users.join(", ")
             )));
         }
-        let next = prev
-            .iter()
-            .filter(|r| r.component.id() != id)
-            .cloned()
-            .collect();
+        let next = prev.iter().filter(|r| r.component.id() != id).cloned().collect();
         Ok(Self { prev, next })
     }
 }
@@ -342,21 +283,11 @@ impl SetToolAssembly {
     /// refusal (a fit, a frame, a body in the flutes, an operation the
     /// new numbers strand).
     pub fn new(world: &World, name: &str, links: Vec<AssemblyLink>) -> Result<Self, CommandError> {
-        let links: Vec<AssemblyLink> = links
-            .into_iter()
-            .map(|l| AssemblyLink {
-                component: l.component.trim().to_owned(),
-                ..l
-            })
-            .collect();
+        let links: Vec<AssemblyLink> =
+            links.into_iter().map(|l| AssemblyLink { component: l.component.trim().to_owned(), ..l }).collect();
         let update = ToolUpdate::new(world, name, &links, &components(world))?;
         let prev = model::find_by_name(world, name).and_then(|e| ta::assembly_of(world, &e));
-        Ok(Self {
-            name: name.to_owned(),
-            prev,
-            next: Some(ToolAssembly(links)),
-            update: Some(update),
-        })
+        Ok(Self { name: name.to_owned(), prev, next: Some(ToolAssembly(links)), update: Some(update) })
     }
 
     /// Clear the stack of tool `name`; its records stay as they are.
@@ -365,16 +296,9 @@ impl SetToolAssembly {
             return Err(CommandError::NotFound(name.to_owned()));
         };
         let Some(prev) = ta::assembly_of(world, &entity) else {
-            return Err(CommandError::Invalid(format!(
-                "tool '{name}' has no tool assembly to clear"
-            )));
+            return Err(CommandError::Invalid(format!("tool '{name}' has no tool assembly to clear")));
         };
-        Ok(Self {
-            name: name.to_owned(),
-            prev: Some(prev),
-            next: None,
-            update: None,
-        })
+        Ok(Self { name: name.to_owned(), prev: Some(prev), next: None, update: None })
     }
 }
 

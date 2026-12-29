@@ -10,7 +10,7 @@
 //! Gate map: covers camcraft_motion::finishing3d (rings, rings_overhang).
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink, waterline};
+use camcraft_motion::finishing3d::{waterline, Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 
 const R: f64 = 3.0; // a 6 mm ball
@@ -46,19 +46,8 @@ fn block(xs: &[f64], ys: &[f64], h: &dyn Fn(usize, usize) -> Option<f64>) -> Vec
         for i in 0..nx {
             let Some(z) = h(i, j) else { continue };
             let (x0, x1, y0, y1) = (xs[i], xs[i + 1], ys[j], ys[j + 1]);
-            quad(
-                &mut f,
-                [p3(x0, y0, z), p3(x1, y0, z), p3(x1, y1, z), p3(x0, y1, z)],
-            );
-            quad(
-                &mut f,
-                [
-                    p3(x0, y0, 0.0),
-                    p3(x0, y1, 0.0),
-                    p3(x1, y1, 0.0),
-                    p3(x1, y0, 0.0),
-                ],
-            );
+            quad(&mut f, [p3(x0, y0, z), p3(x1, y0, z), p3(x1, y1, z), p3(x0, y1, z)]);
+            quad(&mut f, [p3(x0, y0, 0.0), p3(x0, y1, 0.0), p3(x1, y1, 0.0), p3(x1, y0, 0.0)]);
             let (ii, jj) = (i as isize, j as isize);
             let sides = [
                 (at(ii - 1, jj), [p3(x0, y1, 0.0), p3(x0, y0, 0.0)]),
@@ -85,19 +74,9 @@ fn pocketed_block(lid: bool) -> Vec<Triangle> {
     let ((px0, px1), (py0, py1)) = POCKET;
     let xs = [0.0, px0, px1, 40.0];
     let ys = [0.0, py0, py1, 30.0];
-    let mut f = block(&xs, &ys, &|i, j| {
-        Some(if i == 1 && j == 1 { FLOOR } else { TOP })
-    });
+    let mut f = block(&xs, &ys, &|i, j| Some(if i == 1 && j == 1 { FLOOR } else { TOP }));
     if lid {
-        quad(
-            &mut f,
-            [
-                p3(px0, py0, TOP),
-                p3(px1, py0, TOP),
-                p3(px1, py1, TOP),
-                p3(px0, py1, TOP),
-            ],
-        );
+        quad(&mut f, [p3(px0, py0, TOP), p3(px1, py0, TOP), p3(px1, py1, TOP), p3(px0, py1, TOP)]);
     }
     f
 }
@@ -170,11 +149,7 @@ fn deepest_bite(t: &Toolpath, model: &[Triangle]) -> f64 {
     for m in t.moves.iter().filter(|m| matches!(m.kind, MoveKind::Feed)) {
         let len = (m.to - m.from).dot(m.to - m.from).sqrt();
         // An arc is judged at its ends only: its chord is not the path.
-        let n = if m.arc.is_some() {
-            1
-        } else {
-            ((len / 0.05).ceil() as usize).max(1)
-        };
+        let n = if m.arc.is_some() { 1 } else { ((len / 0.05).ceil() as usize).max(1) };
         for k in 0..=n {
             let s = k as f64 / n as f64;
             let q = p3(
@@ -182,10 +157,7 @@ fn deepest_bite(t: &Toolpath, model: &[Triangle]) -> f64 {
                 m.from.y + (m.to.y - m.from.y) * s,
                 m.from.z + (m.to.z - m.from.z) * s + R,
             );
-            let d = model
-                .iter()
-                .map(|f| pt_tri(q, f))
-                .fold(f64::INFINITY, f64::min);
+            let d = model.iter().map(|f| pt_tri(q, f)).fold(f64::INFINITY, f64::min);
             worst = worst.max(R - d);
         }
     }
@@ -199,100 +171,23 @@ fn chamfered_pocket() -> Vec<Triangle> {
     let (mx0, mx1, my0, my1) = (px0 - 1.0, px1 + 1.0, py0 - 1.0, py1 + 1.0);
     let (foot, mut f) = (TOP - 1.0, Vec::new());
     // The block's bottom and outside, and its top round the mouth.
-    quad(
-        &mut f,
-        [
-            p3(0.0, 0.0, 0.0),
-            p3(0.0, 30.0, 0.0),
-            p3(40.0, 30.0, 0.0),
-            p3(40.0, 0.0, 0.0),
-        ],
-    );
-    for (a, b) in [
-        ((0.0, 0.0), (40.0, 0.0)),
-        ((40.0, 0.0), (40.0, 30.0)),
-        ((40.0, 30.0), (0.0, 30.0)),
-        ((0.0, 30.0), (0.0, 0.0)),
-    ] {
-        quad(
-            &mut f,
-            [
-                p3(a.0, a.1, 0.0),
-                p3(b.0, b.1, 0.0),
-                p3(b.0, b.1, TOP),
-                p3(a.0, a.1, TOP),
-            ],
-        );
+    quad(&mut f, [p3(0.0, 0.0, 0.0), p3(0.0, 30.0, 0.0), p3(40.0, 30.0, 0.0), p3(40.0, 0.0, 0.0)]);
+    for (a, b) in [((0.0, 0.0), (40.0, 0.0)), ((40.0, 0.0), (40.0, 30.0)), ((40.0, 30.0), (0.0, 30.0)), ((0.0, 30.0), (0.0, 0.0))] {
+        quad(&mut f, [p3(a.0, a.1, 0.0), p3(b.0, b.1, 0.0), p3(b.0, b.1, TOP), p3(a.0, a.1, TOP)]);
     }
-    quad(
-        &mut f,
-        [
-            p3(0.0, 0.0, TOP),
-            p3(40.0, 0.0, TOP),
-            p3(40.0, my0, TOP),
-            p3(0.0, my0, TOP),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(0.0, my1, TOP),
-            p3(40.0, my1, TOP),
-            p3(40.0, 30.0, TOP),
-            p3(0.0, 30.0, TOP),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(0.0, my0, TOP),
-            p3(mx0, my0, TOP),
-            p3(mx0, my1, TOP),
-            p3(0.0, my1, TOP),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(mx1, my0, TOP),
-            p3(40.0, my0, TOP),
-            p3(40.0, my1, TOP),
-            p3(mx1, my1, TOP),
-        ],
-    );
+    quad(&mut f, [p3(0.0, 0.0, TOP), p3(40.0, 0.0, TOP), p3(40.0, my0, TOP), p3(0.0, my0, TOP)]);
+    quad(&mut f, [p3(0.0, my1, TOP), p3(40.0, my1, TOP), p3(40.0, 30.0, TOP), p3(0.0, 30.0, TOP)]);
+    quad(&mut f, [p3(0.0, my0, TOP), p3(mx0, my0, TOP), p3(mx0, my1, TOP), p3(0.0, my1, TOP)]);
+    quad(&mut f, [p3(mx1, my0, TOP), p3(40.0, my0, TOP), p3(40.0, my1, TOP), p3(mx1, my1, TOP)]);
     // The chamfer, the walls under it, the floor.
     let rim = [(mx0, my0), (mx1, my0), (mx1, my1), (mx0, my1)];
     let wall = [(px0, py0), (px1, py0), (px1, py1), (px0, py1)];
     for i in 0..4 {
         let ((r0, r1), (w0, w1)) = ((rim[i], rim[(i + 1) % 4]), (wall[i], wall[(i + 1) % 4]));
-        quad(
-            &mut f,
-            [
-                p3(w0.0, w0.1, foot),
-                p3(w1.0, w1.1, foot),
-                p3(r1.0, r1.1, TOP),
-                p3(r0.0, r0.1, TOP),
-            ],
-        );
-        quad(
-            &mut f,
-            [
-                p3(w0.0, w0.1, FLOOR),
-                p3(w1.0, w1.1, FLOOR),
-                p3(w1.0, w1.1, foot),
-                p3(w0.0, w0.1, foot),
-            ],
-        );
+        quad(&mut f, [p3(w0.0, w0.1, foot), p3(w1.0, w1.1, foot), p3(r1.0, r1.1, TOP), p3(r0.0, r0.1, TOP)]);
+        quad(&mut f, [p3(w0.0, w0.1, FLOOR), p3(w1.0, w1.1, FLOOR), p3(w1.0, w1.1, foot), p3(w0.0, w0.1, foot)]);
     }
-    quad(
-        &mut f,
-        [
-            p3(px0, py0, FLOOR),
-            p3(px1, py0, FLOOR),
-            p3(px1, py1, FLOOR),
-            p3(px0, py1, FLOOR),
-        ],
-    );
+    quad(&mut f, [p3(px0, py0, FLOOR), p3(px1, py0, FLOOR), p3(px1, py1, FLOOR), p3(px0, py1, FLOOR)]);
     f
 }
 
@@ -318,12 +213,7 @@ fn inside(t: &Toolpath, (x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> Vec<(Poin
 /// The span of the rings' ends in X and in Y.
 fn span(rings: &[(Point3, Point3)]) -> ((f64, f64), (f64, f64)) {
     let over = |f: &dyn Fn(&Point3) -> f64| {
-        rings
-            .iter()
-            .flat_map(|(a, b)| [f(a), f(b)])
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
-                (lo.min(v), hi.max(v))
-            })
+        rings.iter().flat_map(|(a, b)| [f(a), f(b)]).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
     };
     (over(&|p| p.x), over(&|p| p.y))
 }
@@ -333,33 +223,17 @@ fn a_pocket_the_ball_fits_into_is_ridden_on_its_walls() {
     let model = pocketed_block(false);
     let path = waterline(&model, &wp()).expect("waterline");
     let rings = inside(&path, POCKET.0, POCKET.1);
-    assert!(
-        !rings.is_empty(),
-        "no ring inside a 20 x 12 pocket a 6 mm ball fits into"
-    );
+    assert!(!rings.is_empty(), "no ring inside a 20 x 12 pocket a 6 mm ball fits into");
     // Where the whole ball is under the top face the ring is the pocket
     // shrunk by the ball's radius: x 13..27, y 12..18.
-    let deep: Vec<(Point3, Point3)> = rings
-        .iter()
-        .copied()
-        .filter(|(a, _)| a.z > FLOOR + 0.5 && a.z < TOP - R - 0.5)
-        .collect();
-    assert!(
-        !deep.is_empty(),
-        "no ring on the pocket's walls between the mouth and the floor"
-    );
+    let deep: Vec<(Point3, Point3)> = rings.iter().copied().filter(|(a, _)| a.z > FLOOR + 0.5 && a.z < TOP - R - 0.5).collect();
+    assert!(!deep.is_empty(), "no ring on the pocket's walls between the mouth and the floor");
     let ((xlo, xhi), (ylo, yhi)) = span(&deep);
     for (got, want) in [(xlo, 13.0), (xhi, 27.0), (ylo, 12.0), (yhi, 18.0)] {
-        assert!(
-            (got - want).abs() <= TOL,
-            "the wall ring spans x {xlo}..{xhi} y {ylo}..{yhi}, not the pocket less the ball"
-        );
+        assert!((got - want).abs() <= TOL, "the wall ring spans x {xlo}..{xhi} y {ylo}..{yhi}, not the pocket less the ball");
     }
     // Over the mouth the ball only leans on the pocket's lip: nothing to finish, no ring.
-    assert!(
-        !rings.iter().any(|(a, _)| a.z > TOP - R + 0.05),
-        "a ring on the lip of the pocket"
-    );
+    assert!(!rings.iter().any(|(a, _)| a.z > TOP - R + 0.05), "a ring on the lip of the pocket");
     let bite = deepest_bite(&path, &model);
     assert!(bite <= TOL, "the rings bite the block by {bite}");
 }
@@ -369,31 +243,15 @@ fn a_chamfer_round_a_pockets_mouth_is_ridden() {
     // A ball touches a 45 degree face R(1 - cos 45) above its tip: these levels all touch the chamfer.
     let lift = R * (1.0 - std::f64::consts::FRAC_1_SQRT_2);
     let model = chamfered_pocket();
-    let p = Finish3DParams {
-        top_z: TOP - lift - 0.1,
-        bottom_z: TOP - 1.0 - lift + 0.1,
-        ..wp()
-    };
+    let p = Finish3DParams { top_z: TOP - lift - 0.1, bottom_z: TOP - 1.0 - lift + 0.1, ..wp() };
     let path = waterline(&model, &p).expect("waterline");
     let rings = inside(&path, POCKET.0, POCKET.1);
-    assert!(
-        !rings.is_empty(),
-        "no ring on the chamfer round the pocket's mouth"
-    );
+    assert!(!rings.is_empty(), "no ring on the chamfer round the pocket's mouth");
     // The ball stands R sin 45 = 2.12 in from where it touches, and it touches between the walls and 1 outside
     // them: every ring is wider than the wall ring (x 13..27) and inside the walls.
     let ((xlo, xhi), (ylo, yhi)) = span(&rings);
-    assert!(
-        xlo > 10.0
-            && xlo < 13.0 - TOL
-            && xhi < 30.0
-            && xhi > 27.0 + TOL
-            && ylo > 9.0
-            && ylo < 12.0 - TOL
-            && yhi < 21.0
-            && yhi > 18.0 + TOL,
-        "the chamfer rings span x {xlo}..{xhi} y {ylo}..{yhi}"
-    );
+    assert!(xlo > 10.0 && xlo < 13.0 - TOL && xhi < 30.0 && xhi > 27.0 + TOL && ylo > 9.0 && ylo < 12.0 - TOL && yhi < 21.0 && yhi > 18.0 + TOL,
+        "the chamfer rings span x {xlo}..{xhi} y {ylo}..{yhi}");
     let bite = deepest_bite(&path, &model);
     assert!(bite <= TOL, "the rings bite the block by {bite}");
 }
@@ -402,19 +260,9 @@ fn a_chamfer_round_a_pockets_mouth_is_ridden() {
 /// skin is closed over the pocket but for a mouth across it from `m0` to `m1` in X.
 fn pocket_with_a_mouth(m0: f64, m1: f64) -> Vec<Triangle> {
     let (xs, ys) = ([0.0, 10.0, 50.0, 60.0], [0.0, 9.0, 21.0, 30.0]);
-    let mut f = block(&xs, &ys, &|i, j| {
-        Some(if i == 1 && j == 1 { FLOOR } else { TOP })
-    });
+    let mut f = block(&xs, &ys, &|i, j| Some(if i == 1 && j == 1 { FLOOR } else { TOP }));
     for (x0, x1) in [(10.0, m0), (m1, 50.0)] {
-        quad(
-            &mut f,
-            [
-                p3(x0, 9.0, TOP),
-                p3(x1, 9.0, TOP),
-                p3(x1, 21.0, TOP),
-                p3(x0, 21.0, TOP),
-            ],
-        );
+        quad(&mut f, [p3(x0, 9.0, TOP), p3(x1, 9.0, TOP), p3(x1, 21.0, TOP), p3(x0, 21.0, TOP)]);
     }
     f
 }
@@ -431,29 +279,13 @@ fn a_pocket_under_lids_is_ridden_through_its_mouth_wherever_the_mouth_is() {
         let model = pocket_with_a_mouth(m0, m1);
         let path = waterline(&model, &wp()).expect("waterline");
         let rings = inside(&path, (10.0, 50.0), (9.0, 21.0));
-        let deep: Vec<(Point3, Point3)> = rings
-            .iter()
-            .copied()
-            .filter(|(a, _)| a.z > FLOOR + 0.5 && a.z < TOP - R - 0.5)
-            .collect();
-        assert!(
-            !deep.is_empty(),
-            "mouth x {m0}..{m1}: no ring on the walls under it"
-        );
+        let deep: Vec<(Point3, Point3)> = rings.iter().copied().filter(|(a, _)| a.z > FLOOR + 0.5 && a.z < TOP - R - 0.5).collect();
+        assert!(!deep.is_empty(), "mouth x {m0}..{m1}: no ring on the walls under it");
         let ((xlo, xhi), _) = span(&deep);
-        assert!(
-            xlo >= m0 + R - 0.2 && xhi <= m1 - R + 0.2,
-            "mouth x {m0}..{m1}: the rings span x {xlo}..{xhi}, under a lid"
-        );
-        assert!(
-            xhi - xlo > 1.0,
-            "mouth x {m0}..{m1}: the rings span x {xlo}..{xhi}, not the walls under it"
-        );
+        assert!(xlo >= m0 + R - 0.2 && xhi <= m1 - R + 0.2, "mouth x {m0}..{m1}: the rings span x {xlo}..{xhi}, under a lid");
+        assert!(xhi - xlo > 1.0, "mouth x {m0}..{m1}: the rings span x {xlo}..{xhi}, not the walls under it");
         let bite = deepest_bite(&path, &model);
-        assert!(
-            bite <= TOL,
-            "mouth x {m0}..{m1}: the rings bite the block by {bite}"
-        );
+        assert!(bite <= TOL, "mouth x {m0}..{m1}: the rings bite the block by {bite}");
     }
 }
 
@@ -461,20 +293,9 @@ fn a_pocket_under_lids_is_ridden_through_its_mouth_wherever_the_mouth_is() {
 fn a_hole_the_ball_cannot_enter_is_not_ridden() {
     // 4 mm against a 6 mm ball: over the hole the ball leans on its rim and goes no further.
     let model = holed_block(4.0);
-    let path = waterline(
-        &model,
-        &Finish3DParams {
-            bottom_z: 0.0,
-            ..wp()
-        },
-    )
-    .expect("waterline");
+    let path = waterline(&model, &Finish3DParams { bottom_z: 0.0, ..wp() }).expect("waterline");
     let over = inside(&path, (18.0 - R, 22.0 + R), (13.0 - R, 17.0 + R));
-    assert!(
-        over.is_empty(),
-        "{} level feeds over a hole the ball cannot enter",
-        over.len()
-    );
+    assert!(over.is_empty(), "{} level feeds over a hole the ball cannot enter", over.len());
 }
 
 #[test]

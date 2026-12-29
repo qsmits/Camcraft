@@ -26,7 +26,7 @@ use camcraft_app::posting;
 use camcraft_app::project;
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
@@ -85,13 +85,11 @@ fn rotated_by_90(m: Mesh) -> Mesh {
     Mesh::from_facets(
         m.facets
             .iter()
-            .map(|t| {
-                Triangle::new(
-                    Point3::new(t.a.y, t.a.z, t.a.x),
-                    Point3::new(t.b.y, t.b.z, t.b.x),
-                    Point3::new(t.c.y, t.c.z, t.c.x),
-                )
-            })
+            .map(|t| Triangle::new(
+                Point3::new(t.a.y, t.a.z, t.a.x),
+                Point3::new(t.b.y, t.b.z, t.b.x),
+                Point3::new(t.c.y, t.c.z, t.c.x),
+            ))
             .collect(),
     )
 }
@@ -101,10 +99,7 @@ fn rotated_by_90(m: Mesh) -> Mesh {
 /// uncut collar the shank law (rightly) reports as a collision, and a
 /// test that generates a warning per level tests nothing.
 fn pocket(tilt: Option<Tilt>, top_z: f64) -> OpParams {
-    OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
-        rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt,
@@ -137,10 +132,7 @@ fn pocket(tilt: Option<Tilt>, top_z: f64) -> OpParams {
 /// recorded in RECOMMENDED.md). A fixture meant to be a rigid parked copy
 /// must therefore choose heights by the door, not by hand.
 fn pocket_parked() -> OpParams {
-    OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
-        rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: Some(tilt90_parked()),
@@ -201,20 +193,11 @@ fn tilted_pocket_is_the_flat_pocket_rotated() {
     let mut history = History::default();
     add_tool(&world, &mut history, "EM-0600-4FL");
     history.execute(&world, ImportModel::from_mesh("part", block()));
+    history.execute(&world, ImportModel::from_mesh("twin", rotated_by_90(block())));
     history.execute(
         &world,
-        ImportModel::from_mesh("twin", rotated_by_90(block())),
-    );
-    history.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Flat",
-            "EM-0600-4FL",
-            SrcRef::Entity("twin".into()),
-            pocket(None, 40.0),
-        )
-        .expect("create flat"),
+        CreateOperation::new(&world, "Flat", "EM-0600-4FL", SrcRef::Entity("twin".into()), pocket(None, 40.0))
+            .expect("create flat"),
     );
     history.execute(
         &world,
@@ -227,20 +210,10 @@ fn tilted_pocket_is_the_flat_pocket_rotated() {
         )
         .expect("create tilted"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Flat").expect("generate flat"),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Tilt").expect("generate tilted"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Flat").expect("generate flat"));
+    history.execute(&world, GenerateOperation::new(&world, "Tilt").expect("generate tilted"));
     assert_eq!(status(&world, "Flat"), OpStatus::Ok);
-    assert_eq!(
-        status(&world, "Tilt"),
-        OpStatus::Ok,
-        "the tilt verifies clean in local"
-    );
+    assert_eq!(status(&world, "Tilt"), OpStatus::Ok, "the tilt verifies clean in local");
 
     let flat = cache(&world, "Flat").expect("flat cache").path;
     let tilted = cache(&world, "Tilt").expect("tilted cache").path;
@@ -324,20 +297,11 @@ fn tilted_preview_region_is_the_flat_region_rotated() {
             .and_then(|e| model::facets_of(&world, &e))
             .expect("facets")[..],
     );
+    history.execute(&world, ImportModel::from_mesh("twin", Mesh::from_facets(local)));
     history.execute(
         &world,
-        ImportModel::from_mesh("twin", Mesh::from_facets(local)),
-    );
-    history.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Flat",
-            "EM-0600-4FL",
-            SrcRef::Entity("twin".into()),
-            pocket(None, 35.0),
-        )
-        .expect("create"),
+        CreateOperation::new(&world, "Flat", "EM-0600-4FL", SrcRef::Entity("twin".into()), pocket(None, 35.0))
+            .expect("create"),
     );
     history.execute(
         &world,
@@ -367,12 +331,7 @@ fn tilted_preview_region_is_the_flat_region_rotated() {
             want.push([w.x, w.y]);
         }
     }
-    let mut got: Vec<[f64; 2]> = tilted
-        .loops()
-        .iter()
-        .flat_map(|l| l.points())
-        .map(|pt| [pt.x, pt.y])
-        .collect();
+    let mut got: Vec<[f64; 2]> = tilted.loops().iter().flat_map(|l| l.points()).map(|pt| [pt.x, pt.y]).collect();
     assert_eq!(want.len(), got.len(), "same lattice");
     want.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
     got.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
@@ -412,8 +371,7 @@ fn tilt_on_a_picked_selection_refuses_by_name() {
             .map(|fa| fa.id)
             .expect("a horizontal planar face"),
     );
-    let contour = |tilt: Option<Tilt>| OpParams::Contour {
-        floor_stock: 0.0,
+    let contour = |tilt: Option<Tilt>| OpParams::Contour { floor_stock: 0.0,
         tilt,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
@@ -434,8 +392,7 @@ fn tilt_on_a_picked_selection_refuses_by_name() {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -457,10 +414,7 @@ fn tilt_on_a_picked_selection_refuses_by_name() {
         )
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Sel").expect("flat selection cuts"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Sel").expect("flat selection cuts"));
     assert!(
         operation::region_of(&world, &op_of(&world, "Sel")).is_some(),
         "and draws"
@@ -505,11 +459,7 @@ fn an_insane_tilt_refuses_at_the_command_door() {
         .expect("box stock"),
     );
     add_tool(&world, &mut history, "EM-0400-2FL");
-    let face = |tilt: Option<Tilt>| OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    let face = |tilt: Option<Tilt>| OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -581,14 +531,8 @@ fn tilt_round_trips_through_the_project_file() {
     );
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "P",
-            "EM-0600-4FL",
-            SrcRef::Entity("part".into()),
-            tilted.clone(),
-        )
-        .expect("create"),
+        CreateOperation::new(&world, "P", "EM-0600-4FL", SrcRef::Entity("part".into()), tilted.clone())
+            .expect("create"),
     );
     project::save(&world, &path).expect("save");
     let world2 = new_world();
@@ -621,45 +565,28 @@ fn a_tilt_edit_marks_the_operation_stale_and_undo_restores() {
     add_tool(&world, &mut history, "EM-0400-2FL");
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "F",
-            "EM-0400-2FL",
-            SrcRef::Stock,
-            OpParams::Face {
-                floor_stock: 0.0,
-                holes: Default::default(),
-                blend_turns: false,
-                blend_radius: None,
-                tilt: None,
-                stepover: 3.0,
-                clearance_z: Height::fixed(25.0),
-                cut_z: Height::fixed(19.5),
-                top_z: None,
-                stepdown: None,
-                feed: 1200.0,
-                plunge_feed: 300.0,
-                climb: true,
-                picks: Default::default(),
-            },
-        )
+        CreateOperation::new(&world, "F", "EM-0400-2FL", SrcRef::Stock, OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
+            tilt: None,
+            stepover: 3.0,
+            clearance_z: Height::fixed(25.0),
+            cut_z: Height::fixed(19.5),
+            top_z: None,
+            stepdown: None,
+            feed: 1200.0,
+            plunge_feed: 300.0,
+            climb: true,
+            picks: Default::default(),
+        })
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "F").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "F").expect("generate"));
     assert_eq!(status(&world, "F"), OpStatus::Ok);
     history.execute(
         &world,
         EditOperationParams::new(
             &world,
             "F",
-            OpParams::Face {
-                floor_stock: 0.0,
-                holes: Default::default(),
-                blend_turns: false,
-                blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
                 tilt: Some(Tilt {
                     basis_version: 1,
                     a_deg: 0.0,
@@ -715,10 +642,7 @@ fn a_tilted_program_posts_under_a_tilthead_and_refuses_under_a_vmc() {
             )
             .expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, "P").expect("generate"),
-        );
+        history.execute(&world, GenerateOperation::new(&world, "P").expect("generate"));
         (world, history)
     };
 
@@ -772,9 +696,7 @@ fn a_tilted_pocket_sinks_on_a_helix_in_chords() {
     history.execute(&world, ImportModel::from_mesh("part", tower));
     let mut helix = pocket(Some(tilt), 35.0);
     let OpParams::Pocket {
-        entry,
-        helix_radius,
-        ..
+        entry, helix_radius, ..
     } = &mut helix
     else {
         panic!("pocket params expected");
@@ -793,15 +715,8 @@ fn a_tilted_pocket_sinks_on_a_helix_in_chords() {
             )
             .expect("create"),
         );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
-        assert_eq!(
-            status(&world, name),
-            OpStatus::Ok,
-            "{name} verifies clean in local"
-        );
+        history.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
+        assert_eq!(status(&world, name), OpStatus::Ok, "{name} verifies clean in local");
     }
     let f = TiltedFrame::from_angles(Point3::ZERO, tilt.a_deg, tilt.b_deg).expect("frame");
     // The cached path is already world-expressed (the door ran at
@@ -814,7 +729,9 @@ fn a_tilted_pocket_sinks_on_a_helix_in_chords() {
     let diagonals = |t: &camcraft_app::cl::Toolpath| -> usize {
         t.moves
             .iter()
-            .filter(|m| m.kind == MoveKind::Feed && (axial(m.from) - axial(m.to)).abs() > 1e-6)
+            .filter(|m| {
+                m.kind == MoveKind::Feed && (axial(m.from) - axial(m.to)).abs() > 1e-6
+            })
             .count()
     };
     let helix = cache(&world, "Helix").expect("helix cache").path;
@@ -824,9 +741,6 @@ fn a_tilted_pocket_sinks_on_a_helix_in_chords() {
         helix.moves.iter().all(|m| m.arc.is_none()),
         "the door answers with chords, never a tilted arc"
     );
-    assert!(
-        diagonals(&helix) > 0,
-        "the helix sank, it did not fall back"
-    );
+    assert!(diagonals(&helix) > 0, "the helix sank, it did not fall back");
     assert_eq!(diagonals(&plain), 0, "the Plunge twin is the plain ladder");
 }

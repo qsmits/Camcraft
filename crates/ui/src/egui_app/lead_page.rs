@@ -15,14 +15,12 @@
 use egui::Ui;
 
 use camcraft_app::links::{Link, Links};
+use camcraft_app::operation::OpType;
 use camcraft_app::machining2d::{PassStart, entry_advice};
 use camcraft_app::machining3d::Entry3D;
-use camcraft_app::operation::OpType;
 use camcraft_app::units::Unit;
 
-use super::approach_page::{
-    arm_fields, arm_fields_as, engagement_group, feed_start_group, feeds_group, plunge_group,
-};
+use super::approach_page::{arm_fields, arm_fields_as, engagement_group, feed_start_group, feeds_group, plunge_group};
 use super::fields::{combo, num, num_unit};
 use super::layout::{auto_value, check_row, consequence, group, hint, prop_row, prop_row_hint};
 
@@ -74,13 +72,7 @@ fn link_of(i: usize) -> Link {
 /// The whole tab. `first` is the kind's first entry and its helix lead
 /// radius, `None` for a kind whose first engagement is not a choice (the
 /// bore's centre dive).
-pub(super) fn leads_tab(
-    ui: &mut Ui,
-    u: Unit,
-    tag: &str,
-    first: Option<(&mut Entry3D, &mut f64)>,
-    links: &mut Links,
-) {
+pub(super) fn leads_tab(ui: &mut Ui, u: Unit, tag: &str, first: Option<(&mut Entry3D, &mut f64)>, links: &mut Links) {
     leads_tab_with_retract(ui, u, tag, first, links, true, PassStart::Auto);
 }
 
@@ -100,28 +92,19 @@ pub(super) fn leads_tab_with_retract(
 ) {
     let entry = first.as_ref().map(|(e, _)| **e);
     if let Some((entry, helix_radius)) = first {
-        group(ui, "Entry", None, |ui| {
-            entry_group(ui, u, tag, entry, helix_radius, links, start)
-        });
+        group(ui, "Entry", None, |ui| entry_group(ui, u, tag, entry, helix_radius, links, start));
     }
     // #7479: Rotary Offset's level end; its angles are read at each level's radius.
     if tag == "ro" {
         level_end_group(ui, links);
     }
-    group(ui, "Linking", None, |ui| {
-        linking_group(ui, u, tag, entry, links, has_retract)
-    });
+    group(ui, "Linking", None, |ui| linking_group(ui, u, tag, entry, links, has_retract));
     plunge_group(ui, u, &mut links.approach);
     // #4720: the 2-D Contour and Pocket plunges honour a stated feed start.
     if matches!(tag, "c" | "p") {
         feed_start_group(ui, u, tag, &mut links.approach);
     }
-    feeds_group(
-        ui,
-        u,
-        &mut links.approach,
-        (tag == "p").then_some(OpType::Pocket),
-    );
+    feeds_group(ui, u, &mut links.approach, (tag == "p").then_some(OpType::Pocket));
     engagement_group(ui, &mut links.approach);
 }
 
@@ -132,12 +115,9 @@ pub(super) fn bore_entry_group(ui: &mut Ui, u: Unit, entry: &mut Entry3D, links:
     group(ui, "Entry", None, |ui| {
         let mut idx = entry_idx(*entry).min(2);
         let before = idx;
-        prop_row_hint(
-            ui,
-            "Type",
-            "how the tool first reaches each level's depth in a hole",
-            |ui| combo(ui, "bore_entry", &mut idx, &ENTRY_KINDS[..3]),
-        );
+        prop_row_hint(ui, "Type", "how the tool first reaches each level's depth in a hole", |ui| {
+            combo(ui, "bore_entry", &mut idx, &ENTRY_KINDS[..3])
+        });
         if idx != before {
             *entry = entry_of(idx);
         }
@@ -145,23 +125,12 @@ pub(super) fn bore_entry_group(ui: &mut Ui, u: Unit, entry: &mut Entry3D, links:
     });
 }
 
-fn entry_group(
-    ui: &mut Ui,
-    u: Unit,
-    tag: &str,
-    entry: &mut Entry3D,
-    helix_radius: &mut f64,
-    links: &mut Links,
-    start: PassStart,
-) {
+fn entry_group(ui: &mut Ui, u: Unit, tag: &str, entry: &mut Entry3D, helix_radius: &mut f64, links: &mut Links, start: PassStart) {
     let mut e_idx = entry_idx(*entry);
     let before = e_idx;
-    prop_row_hint(
-        ui,
-        "Type",
-        "how the tool first reaches the cut depth",
-        |ui| combo(ui, &format!("{tag}_entry"), &mut e_idx, &ENTRY_KINDS),
-    );
+    prop_row_hint(ui, "Type", "how the tool first reaches the cut depth", |ui| {
+        combo(ui, &format!("{tag}_entry"), &mut e_idx, &ENTRY_KINDS)
+    });
     if e_idx != before {
         *entry = entry_of(e_idx);
     }
@@ -175,22 +144,11 @@ fn entry_group(
         prop_row(ui, "Helix radius", |ui| num(ui, u, helix_radius));
     }
     // #7479: on the wrap an unset ramp angle zig-zags (`developed_entry`).
-    let ramp_auto = if tag == "ro" {
-        "zig-zag at the level-to-level ramp angle"
-    } else {
-        "one straight chord"
-    };
+    let ramp_auto = if tag == "ro" { "zig-zag at the level-to-level ramp angle" } else { "one straight chord" };
     arm_fields_as(ui, u, *entry, &mut links.approach, ramp_auto);
 }
 
-fn linking_group(
-    ui: &mut Ui,
-    u: Unit,
-    tag: &str,
-    entry: Option<Entry3D>,
-    links: &mut Links,
-    has_retract: bool,
-) {
+fn linking_group(ui: &mut Ui, u: Unit, tag: &str, entry: Option<Entry3D>, links: &mut Links, has_retract: bool) {
     let (retract_label, keep_down_hint) = if has_retract {
         (
             "Retract plane",
@@ -204,39 +162,24 @@ fn linking_group(
     };
     let link_names = ["Clearance plane", retract_label, "Keep down", "Auto"];
     let mut t_idx = links.transition.map_or(0, |e| entry_idx(e) + 1);
-    prop_row(ui, "Level to level", |ui| {
-        combo(ui, &format!("{tag}_transition"), &mut t_idx, &TRANSITIONS)
-    });
+    prop_row(ui, "Level to level", |ui| combo(ui, &format!("{tag}_transition"), &mut t_idx, &TRANSITIONS));
     links.transition = t_idx.checked_sub(1).map(entry_of);
     match links.transition {
         None => hint(ui, "each level is entered the way the first one is"),
         Some(Entry3D::Plunge) => hint(ui, "an axial dive where the floor has room"),
-        Some(Entry3D::Arc) => hint(
-            ui,
-            "a vertical-plane arc onto the first cut; a plunge stands in where it cannot fit",
-        ),
+        Some(Entry3D::Arc) => hint(ui, "a vertical-plane arc onto the first cut; a plunge stands in where it cannot fit"),
         Some(Entry3D::Ramp) => {}
         Some(Entry3D::Helix) => {
             if entry != Some(Entry3D::Helix) {
                 hint(ui, "the helix descends on a 1 mm radius");
             }
-            auto_value(
-                ui,
-                "Descent helix pitch",
-                "Auto",
-                &mut links.helix_pitch,
-                "1 turn / tool Ø",
-                1.0,
-                |ui, v| {
-                    num(ui, u, v);
-                },
-            );
+            auto_value(ui, "Descent helix pitch", "Auto", &mut links.helix_pitch, "1 turn / tool Ø", 1.0, |ui, v| {
+                num(ui, u, v);
+            });
         }
     }
     if links.reads_ramp_angle() {
-        prop_row(ui, "Max ramp angle", |ui| {
-            num_unit(ui, &mut links.ramp_angle, "°")
-        });
+        prop_row(ui, "Max ramp angle", |ui| num_unit(ui, &mut links.ramp_angle, "°"));
     }
     // A kind without a chosen first entry (the bore) shapes its descent
     // with the entry numbers here, under the transition they serve.
@@ -248,37 +191,16 @@ fn linking_group(
     equal_steps_row(ui, &mut links.approach.equal_steps);
     let mut l_idx = link_idx(links.level);
     // #6548: only the 2D Contour offers Auto (stay down on closed rings where proved).
-    let level_names = if tag == "c" {
-        &link_names[..]
-    } else {
-        &link_names[..3]
-    };
-    prop_row(ui, "Between levels", |ui| {
-        combo(ui, &format!("{tag}_level_link"), &mut l_idx, level_names)
-    });
+    let level_names = if tag == "c" { &link_names[..] } else { &link_names[..3] };
+    prop_row(ui, "Between levels", |ui| combo(ui, &format!("{tag}_level_link"), &mut l_idx, level_names));
     links.level = link_of(l_idx);
     let mut p_idx = link_idx(links.pass);
-    prop_row(ui, "Between passes", |ui| {
-        combo(
-            ui,
-            &format!("{tag}_pass_link"),
-            &mut p_idx,
-            &link_names[..3],
-        )
-    });
+    prop_row(ui, "Between passes", |ui| combo(ui, &format!("{tag}_pass_link"), &mut p_idx, &link_names[..3]));
     links.pass = link_of(p_idx);
     if links.level == Link::KeepDown || links.pass == Link::KeepDown {
-        auto_value(
-            ui,
-            "Max stay-down distance",
-            "No limit",
-            &mut links.max_stay_down,
-            "no limit",
-            50.0,
-            |ui, v| {
-                num(ui, u, v);
-            },
-        );
+        auto_value(ui, "Max stay-down distance", "No limit", &mut links.max_stay_down, "no limit", 50.0, |ui, v| {
+            num(ui, u, v);
+        });
         hint(ui, keep_down_hint);
     }
 }
@@ -287,10 +209,7 @@ fn linking_group(
 /// off keeps the remainder last step.
 pub(super) fn equal_steps_row(ui: &mut Ui, equal_steps: &mut bool) {
     check_row(ui, "Equal depth steps", equal_steps);
-    hint(
-        ui,
-        "the same number of levels, each step the same depth, none over the stepdown",
-    );
+    hint(ui, "the same number of levels, each step the same depth, none over the stepdown");
 }
 
 /// Rotary Offset's level end (#7479 slice B): the straight lift, or a
@@ -299,29 +218,17 @@ pub(super) fn equal_steps_row(ui: &mut Ui, equal_steps: &mut bool) {
 fn level_end_group(ui: &mut Ui, links: &mut Links) {
     group(ui, "Level end", None, |ui| {
         let mut idx = usize::from(links.approach.level_exit_arc);
-        prop_row_hint(
-            ui,
-            "Lead-out",
-            "how the tool leaves each level after its last cut",
-            |ui| combo(ui, "ro_level_exit", &mut idx, &LEVEL_ENDS),
-        );
+        prop_row_hint(ui, "Lead-out", "how the tool leaves each level after its last cut", |ui| {
+            combo(ui, "ro_level_exit", &mut idx, &LEVEL_ENDS)
+        });
         links.approach.level_exit_arc = idx == 1;
         if links.approach.level_exit_arc {
-            hint(
-                ui,
-                "a quarter arc at the arc radius, rising along the last cut where the level's cut area holds it; elsewhere a straight lift, named per level",
-            );
+            hint(ui, "a quarter arc at the arc radius, rising along the last cut where the level's cut area holds it; elsewhere a straight lift, named per level");
         } else {
             hint(ui, "a straight lift out along the radial");
         }
-        hint(
-            ui,
-            "with a Ramp or Helix entry, its angles are true at the tool tip on each level's radius: never steeper than stated; a ramp with no angle zig-zags at the level-to-level ramp angle",
-        );
-        hint(
-            ui,
-            "with the Plunge entry nothing is mapped: a Keep down link's ring ramp keeps its angle on the unwrapped sheet",
-        );
+        hint(ui, "with a Ramp or Helix entry, its angles are true at the tool tip on each level's radius: never steeper than stated; a ramp with no angle zig-zags at the level-to-level ramp angle");
+        hint(ui, "with the Plunge entry nothing is mapped: a Keep down link's ring ramp keeps its angle on the unwrapped sheet");
     });
 }
 

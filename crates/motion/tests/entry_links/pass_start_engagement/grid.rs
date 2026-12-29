@@ -22,18 +22,13 @@ pub struct Grid {
 
 impl Grid {
     pub fn new(stock: &Region) -> Grid {
-        let Some((lo, hi)) = stock.bounds() else {
-            panic!("stock bounds")
-        };
+        let Some((lo, hi)) = stock.bounds() else { panic!("stock bounds") };
         let nx = ((hi.x - lo.x) / CELL).ceil() as usize + 1;
         let ny = ((hi.y - lo.y) / CELL).ceil() as usize + 1;
         let mut cells = vec![false; nx * ny];
         for j in 0..ny {
             for i in 0..nx {
-                let p = Point2::new(
-                    lo.x + (i as f64 + 0.5) * CELL,
-                    lo.y + (j as f64 + 0.5) * CELL,
-                );
+                let p = Point2::new(lo.x + (i as f64 + 0.5) * CELL, lo.y + (j as f64 + 0.5) * CELL);
                 cells[j * nx + i] = stock.contains(p);
             }
         }
@@ -41,10 +36,7 @@ impl Grid {
     }
 
     fn cell(&self, i: usize, j: usize) -> Point2 {
-        Point2::new(
-            self.lo.x + (i as f64 + 0.5) * CELL,
-            self.lo.y + (j as f64 + 0.5) * CELL,
-        )
+        Point2::new(self.lo.x + (i as f64 + 0.5) * CELL, self.lo.y + (j as f64 + 0.5) * CELL)
     }
 
     /// The cell index window of the disc of radius `r` at `c`.
@@ -78,15 +70,10 @@ impl Grid {
 pub fn sweep_dirs(m: &Move) -> Vec<(Point2, (f64, f64))> {
     let mut out = Vec::new();
     for (a, b) in m.chords(0.005) {
-        let n = ((b.x - a.x).hypot(b.y - a.y) / (CELL * 0.5))
-            .ceil()
-            .max(1.0) as usize;
+        let n = ((b.x - a.x).hypot(b.y - a.y) / (CELL * 0.5)).ceil().max(1.0) as usize;
         for s in 0..=n {
             let t = s as f64 / n as f64;
-            out.push((
-                Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t),
-                (b.x - a.x, b.y - a.y),
-            ));
+            out.push((Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), (b.x - a.x, b.y - a.y)));
         }
     }
     out
@@ -100,10 +87,6 @@ pub fn sweep(m: &Move) -> Vec<Point2> {
 pub fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
 }

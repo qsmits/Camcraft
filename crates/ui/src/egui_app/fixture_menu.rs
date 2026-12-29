@@ -19,10 +19,7 @@ use crate::state::{CommandKind, ModelGroupAction, State, TreeMenuTarget};
 
 /// The menu's rows: a header (no command), then the verbs. Empty when
 /// the target no longer stands (the menu then closes).
-pub(crate) fn menu_rows(
-    state: &State,
-    target: &TreeMenuTarget,
-) -> Vec<(String, Option<CommandKind>)> {
+pub(crate) fn menu_rows(state: &State, target: &TreeMenuTarget) -> Vec<(String, Option<CommandKind>)> {
     let w = &state.world;
     match target {
         TreeMenuTarget::Model { name, row } => {
@@ -30,10 +27,7 @@ pub(crate) fn menu_rows(
                 return Vec::new();
             };
             let verb = if model::is_fixture(w, &e) {
-                (
-                    "Stop using as fixture".to_owned(),
-                    CommandKind::UntagFixture(name.clone()),
-                )
+                ("Stop using as fixture".to_owned(), CommandKind::UntagFixture(name.clone()))
             } else {
                 // Workholding of the ACTIVE setup: the context every
                 // setup editor works in (a click on a setup's node
@@ -43,21 +37,12 @@ pub(crate) fn menu_rows(
                     Some(s) => format!("Use as fixture ({s})"),
                     None => "Use as fixture".to_owned(),
                 };
-                (
-                    label,
-                    CommandKind::TagFixture {
-                        name: name.clone(),
-                        setup,
-                    },
-                )
+                (label, CommandKind::TagFixture { name: name.clone(), setup })
             };
             let mut rows = vec![
                 ("Fixture".to_owned(), None),
                 (verb.0, Some(verb.1)),
-                (
-                    "Delete".to_owned(),
-                    Some(CommandKind::DeleteByName(name.clone())),
-                ),
+                ("Delete".to_owned(), Some(CommandKind::DeleteByName(name.clone()))),
             ];
             if !model::is_fixture(w, &e) {
                 rows.insert(0, ("Model".to_owned(), None));
@@ -101,14 +86,9 @@ pub(crate) fn menu_rows(
             }
             // #2463: a linked model offers Unlink.
             if let Some(src) = camcraft_app::model_source::of(w, &e) {
-                let file = std::path::Path::new(&src.path)
-                    .file_name()
-                    .map_or(src.path.clone(), |f| f.to_string_lossy().into_owned());
+                let file = std::path::Path::new(&src.path).file_name().map_or(src.path.clone(), |f| f.to_string_lossy().into_owned());
                 rows.push(("Source".to_owned(), None));
-                rows.push((
-                    format!("Unlink from {file}"),
-                    Some(CommandKind::UnlinkModel(name.clone())),
-                ));
+                rows.push((format!("Unlink from {file}"), Some(CommandKind::UnlinkModel(name.clone()))));
             }
             rows
         }
@@ -119,11 +99,7 @@ pub(crate) fn menu_rows(
             if !model_group::is_group(w, &entity) {
                 return Vec::new();
             }
-            let hidden = state
-                .model_groups
-                .hidden_model_groups
-                .iter()
-                .any(|key| key == name);
+            let hidden = state.model_groups.hidden_model_groups.iter().any(|key| key == name);
             vec![
                 ("Model group".to_owned(), None),
                 (
@@ -152,57 +128,31 @@ pub(crate) fn menu_rows(
                 ),
                 (
                     "Delete group (keep models)".to_owned(),
-                    Some(CommandKind::ModelGroup(ModelGroupAction::Delete(
-                        name.clone(),
-                    ))),
+                    Some(CommandKind::ModelGroup(ModelGroupAction::Delete(name.clone()))),
                 ),
             ]
         }
         TreeMenuTarget::Fixtures(s) => vec![
             ("Fixtures".to_owned(), None),
-            (
-                "Import fixture…".to_owned(),
-                Some(CommandKind::ImportFixtureDialog),
-            ),
+            ("Import fixture…".to_owned(), Some(CommandKind::ImportFixtureDialog)),
             // #339 slice 6: the user fixture library.
-            (
-                "Save fixture to library…".to_owned(),
-                Some(CommandKind::FixtureLibrarySaveDialog(s.clone())),
-            ),
-            (
-                "Insert from library…".to_owned(),
-                Some(CommandKind::FixtureLibraryInsertDialog(s.clone())),
-            ),
+            ("Save fixture to library…".to_owned(), Some(CommandKind::FixtureLibrarySaveDialog(s.clone()))),
+            ("Insert from library…".to_owned(), Some(CommandKind::FixtureLibraryInsertDialog(s.clone()))),
             // #788: a generated, parametric vise.
-            (
-                "Add built-in vise…".to_owned(),
-                Some(CommandKind::BuiltinViseDialog(s.clone())),
-            ),
+            ("Add built-in vise…".to_owned(), Some(CommandKind::BuiltinViseDialog(s.clone()))),
             // #789: parallels, blocks, strap clamps, soft jaws.
-            (
-                "Add accessory…".to_owned(),
-                Some(CommandKind::AccessoryDialog(s.clone())),
-            ),
+            ("Add accessory…".to_owned(), Some(CommandKind::AccessoryDialog(s.clone()))),
             // #819: a parametric grid plate.
-            (
-                "Add fixture plate…".to_owned(),
-                Some(CommandKind::FixturePlateDialog(s.clone())),
-            ),
+            ("Add fixture plate…".to_owned(), Some(CommandKind::FixturePlateDialog(s.clone()))),
         ],
-        TreeMenuTarget::Setup(_)
-        | TreeMenuTarget::Operation(_)
-        | TreeMenuTarget::Operations
-        | TreeMenuTarget::Entry(_) => Vec::new(),
+        TreeMenuTarget::Setup(_) | TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => Vec::new(),
     }
 }
 
 /// The browser-build reason that a row's command cannot run, if any
 /// (the old menu's disabled tip; a capability note, not a failure reason).
 pub(super) fn refused(state: &State, cmd: &CommandKind) -> Option<&'static str> {
-    state
-        .browser_build
-        .then(|| crate::browser_files::refusal(cmd, false))
-        .flatten()
+    state.browser_build.then(|| crate::browser_files::refusal(cmd, false)).flatten()
 }
 
 /// A decision row: "Stop using as fixture" (it leaves the workholding and
@@ -213,27 +163,17 @@ pub(super) fn refused(state: &State, cmd: &CommandKind) -> Option<&'static str> 
 /// returned here, runs it. Enter on the row only opens the submenu.
 pub(super) fn decision(target: &TreeMenuTarget, cmd: &CommandKind) -> Option<String> {
     match (target, cmd) {
-        (TreeMenuTarget::Model { name, .. }, CommandKind::UntagFixture(_)) => {
-            Some(format!("Confirm stop using {name} as fixture"))
-        }
+        (TreeMenuTarget::Model { name, .. }, CommandKind::UntagFixture(_)) => Some(format!("Confirm stop using {name} as fixture")),
         _ => None,
     }
 }
 
 /// Queue the command of the item `id` (the row's index in `menu_rows`).
 pub(super) fn pick(state: &mut State, target: &TreeMenuTarget, id: &str) {
-    let Some((_, Some(cmd))) = id
-        .parse::<usize>()
-        .ok()
-        .and_then(|k| menu_rows(state, target).into_iter().nth(k))
-    else {
+    let Some((_, Some(cmd))) = id.parse::<usize>().ok().and_then(|k| menu_rows(state, target).into_iter().nth(k)) else {
         return;
     };
     if refused(state, &cmd).is_none() {
-        if matches!(cmd, CommandKind::DeleteByName(_)) {
-            state.queue(cmd)
-        } else {
-            state.pending.push_back(cmd)
-        }
+        if matches!(cmd, CommandKind::DeleteByName(_)) { state.queue(cmd) } else { state.pending.push_back(cmd) }
     }
 }

@@ -7,9 +7,7 @@
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Region};
 use crate::links::Links;
-use crate::machining2d::{
-    self, AutoSide, ContourJob, ContourParams, GenError, Side, V2_CONTOUR, WallPass,
-};
+use crate::machining2d::{self, AutoSide, ContourJob, ContourParams, GenError, Side, V2_CONTOUR, WallPass};
 use crate::operation::OpParams;
 use crate::operation::heights::ResolvedHeights;
 use crate::operation::material::req_z;
@@ -71,9 +69,7 @@ pub(in crate::operation::generate) fn plan_job(
         ..
     } = params
     else {
-        return Err(GenError::Invalid(
-            "the V2 2D Contour planner was called for a different operation kind".to_string(),
-        ));
+        return Err(GenError::Invalid("the V2 2D Contour planner was called for a different operation kind".to_string()));
     };
     let cp = ContourParams {
         tool_diameter: job.d,
@@ -106,13 +102,7 @@ pub(in crate::operation::generate) fn plan_job(
     let turned: Vec<WallPass>;
     let passes = match job.yaw {
         Some(yw) => {
-            turned = passes
-                .iter()
-                .map(|p| WallPass {
-                    moves: yw.enter_moves(&p.moves),
-                    leave: p.leave,
-                })
-                .collect();
+            turned = passes.iter().map(|p| WallPass { moves: yw.enter_moves(&p.moves), leave: p.leave }).collect();
             &turned[..]
         }
         None => passes,
@@ -161,16 +151,10 @@ pub(super) fn common_refusal(
     flat_end_mill: bool,
 ) -> Option<&'static str> {
     [
-        (
-            floor_stock != 0.0,
-            "does not plan floor stock yet: set it to 0",
-        ),
+        (floor_stock != 0.0, "does not plan floor stock yet: set it to 0"),
         (tilted, "does not plan a 3+2 tilt yet"),
         (sketch, "does not plan a DXF sketch source yet"),
-        (
-            boundary,
-            "does not plan Boundary settings (an open boundary too) yet",
-        ),
+        (boundary, "does not plan Boundary settings (an open boundary too) yet"),
         (avoid, "does not plan 'Do not touch' items yet"),
         (!flat_end_mill, "plans a flat end mill only"),
     ]
@@ -179,32 +163,24 @@ pub(super) fn common_refusal(
 }
 
 fn refuse(what: &str) -> GenError {
-    GenError::Invalid(format!(
-        "{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"
-    ))
+    GenError::Invalid(format!("{V2_CONTOUR} {what} (turn DEBUGGING V2 PATHS off for the old planner)"))
 }
 
 /// The walls of the job (picked closed rings), the side that the contour
 /// cuts (Auto read from the picks, #7775) and the passes that cleared it.
 fn walls(e: Extras<'_>, side: Side) -> Result<(Region, Side, &[WallPass]), GenError> {
     if e.tilted {
-        return Err(refuse(
-            "does not plan a 3+2 tilt yet: a tilted job plans a whole model, and V2 plans picked walls only",
-        ));
+        return Err(refuse("does not plan a 3+2 tilt yet: a tilted job plans a whole model, and V2 plans picked walls only"));
     }
     // #8185: the old planner reads the per-chain overrides only on a DXF
     // sketch source; on picked walls no value of them changes its path.
     if e.chain_overrides && e.sketch {
-        return Err(refuse(
-            "does not plan the per-chain overrides of a DXF sketch yet",
-        ));
+        return Err(refuse("does not plan the per-chain overrides of a DXF sketch yet"));
     }
     // #8185: the kinds of the tool law of 2D Contour (`FLAT_MILLS`); its
     // door refuses each other kind on both planners before this one.
     if !e.flat_end_mill && e.corner.is_none() {
-        return Err(refuse(
-            "plans a flat end mill or a bull nose only, the tools of the 2D Contour tool law",
-        ));
+        return Err(refuse("plans a flat end mill or a bull nose only, the tools of the 2D Contour tool law"));
     }
     // The tilt is refused above with the Contour's own text.
     if let Some(what) = common_refusal(e.floor_stock, false, e.sketch, e.boundary, e.avoid, true) {
@@ -214,9 +190,7 @@ fn walls(e: Extras<'_>, side: Side) -> Result<(Region, Side, &[WallPass]), GenEr
         return Err(refuse("does not plan the finish sequence yet"));
     }
     let Some(selection) = e.selection else {
-        return Err(refuse(
-            "plans picked closed walls only, not a whole model or the stock",
-        ));
+        return Err(refuse("plans picked closed walls only, not a whole model or the stock"));
     };
     let (loops, runs, auto): (Vec<Loop>, _, _) = selection?;
     if !runs.is_empty() {
@@ -231,9 +205,7 @@ fn walls(e: Extras<'_>, side: Side) -> Result<(Region, Side, &[WallPass]), GenEr
         (Side::Auto, AutoSide::Undecided(why)) => return Err(GenError::Invalid(why)),
     };
     if side == Side::Outside && e.stock.is_none() {
-        return Err(refuse(
-            "needs the stock of the setup for an outside contour: define the stock",
-        ));
+        return Err(refuse("needs the stock of the setup for an outside contour: define the stock"));
     }
     Ok((Region::new(loops)?, side, e.passes))
 }
@@ -243,12 +215,7 @@ fn plan(cp: ContourParams, extras: Extras<'_>) -> Result<(Region, crate::cl::Too
     let (stock, corner) = (extras.stock.clone(), extras.corner);
     let (walls, side, passes) = walls(extras, cp.side)?;
     let cp = ContourParams { side, ..cp };
-    let job = ContourJob {
-        walls: &walls,
-        stock: stock.as_ref(),
-        passes,
-        corner: corner.unwrap_or(0.0),
-    };
+    let job = ContourJob { walls: &walls, stock: stock.as_ref(), passes, corner: corner.unwrap_or(0.0) };
     let mut path = machining2d::contour_v2(&cp, job)?;
     path.notes.push(format!(
         "{V2_EXPERIMENTAL} the path kernel planned this 2D Contour; it can be shown and simulated, and it cannot be posted"
@@ -267,14 +234,9 @@ fn plan(cp: ContourParams, extras: Extras<'_>) -> Result<(Region, crate::cl::Too
 fn bull_nose_note(rc: f64, bottom_z: f64, top_z: f64) -> String {
     let round = format!("the bull nose leaves a round of {rc:.3} mm at the foot of the wall");
     if bottom_z + rc >= top_z {
-        format!(
-            "{round}: the round covers the full depth of the cut, Z{bottom_z:.3} to Z{top_z:.3}, so no part of the wall is cut to its face"
-        )
+        format!("{round}: the round covers the full depth of the cut, Z{bottom_z:.3} to Z{top_z:.3}, so no part of the wall is cut to its face")
     } else {
-        format!(
-            "{round}: the wall is cut to its face down to Z{:.3}",
-            bottom_z + rc
-        )
+        format!("{round}: the wall is cut to its face down to Z{:.3}", bottom_z + rc)
     }
 }
 
@@ -307,88 +269,22 @@ mod tests {
     fn each_app_option_that_v2_does_not_honour_is_refused_by_name() {
         let open = vec![vec![Point2::new(0.0, 0.0), Point2::new(5.0, 0.0)]];
         let cases: Vec<(Extras<'static>, &str)> = vec![
-            (
-                Extras {
-                    floor_stock: 0.1,
-                    ..none()
-                },
-                "floor stock",
-            ),
-            (
-                Extras {
-                    tilted: true,
-                    ..none()
-                },
-                "3+2 tilt",
-            ),
-            (
-                Extras {
-                    finish: true,
-                    ..none()
-                },
-                "finish sequence",
-            ),
-            (
-                Extras {
-                    chain_overrides: true,
-                    sketch: true,
-                    ..none()
-                },
-                "per-chain overrides of a DXF sketch",
-            ),
-            (
-                Extras {
-                    sketch: true,
-                    ..none()
-                },
-                "DXF sketch",
-            ),
-            (
-                Extras {
-                    boundary: true,
-                    ..none()
-                },
-                "Boundary settings",
-            ),
-            (
-                Extras {
-                    avoid: true,
-                    ..none()
-                },
-                "'Do not touch'",
-            ),
-            (
-                Extras {
-                    flat_end_mill: false,
-                    ..none()
-                },
-                "a flat end mill or a bull nose only",
-            ),
-            (
-                Extras {
-                    selection: None,
-                    ..none()
-                },
-                "not a whole model",
-            ),
-            (
-                Extras {
-                    selection: Some(Ok((Vec::new(), open, AutoSide::Inside))),
-                    ..none()
-                },
-                "open chains",
-            ),
+            (Extras { floor_stock: 0.1, ..none() }, "floor stock"),
+            (Extras { tilted: true, ..none() }, "3+2 tilt"),
+            (Extras { finish: true, ..none() }, "finish sequence"),
+            (Extras { chain_overrides: true, sketch: true, ..none() }, "per-chain overrides of a DXF sketch"),
+            (Extras { sketch: true, ..none() }, "DXF sketch"),
+            (Extras { boundary: true, ..none() }, "Boundary settings"),
+            (Extras { avoid: true, ..none() }, "'Do not touch'"),
+            (Extras { flat_end_mill: false, ..none() }, "a flat end mill or a bull nose only"),
+            (Extras { selection: None, ..none() }, "not a whole model"),
+            (Extras { selection: Some(Ok((Vec::new(), open, AutoSide::Inside))), ..none() }, "open chains"),
             (none(), "needs a picked closed wall"),
         ];
         for (e, what) in cases {
-            let Err(err) = walls(e, Side::Inside) else {
-                panic!("{what}: not refused")
-            };
+            let Err(err) = walls(e, Side::Inside) else { panic!("{what}: not refused") };
             let text = err.to_string();
-            assert!(
-                text.contains(what) && text.contains("DEBUGGING V2 PATHS"),
-                "{what}: {text}"
-            );
+            assert!(text.contains(what) && text.contains("DEBUGGING V2 PATHS"), "{what}: {text}");
         }
     }
 
@@ -396,17 +292,10 @@ mod tests {
     /// above the top of the cut; a lower corner names the foot of the face.
     #[test]
     fn the_bull_nose_note_never_names_a_face_above_the_cut() {
-        assert!(
-            bull_nose_note(1.0, 3.0, 8.0).ends_with("the wall is cut to its face down to Z4.000")
-        );
+        assert!(bull_nose_note(1.0, 3.0, 8.0).ends_with("the wall is cut to its face down to Z4.000"));
         for top in [3.5, 4.0] {
             let note = bull_nose_note(1.0, 3.0, top);
-            assert!(
-                note.contains(&format!(
-                    "covers the full depth of the cut, Z3.000 to Z{top:.3}"
-                )),
-                "{note}"
-            );
+            assert!(note.contains(&format!("covers the full depth of the cut, Z3.000 to Z{top:.3}")), "{note}");
             assert!(!note.contains("down to Z"), "{note}");
         }
     }
@@ -415,48 +304,16 @@ mod tests {
     /// stock; Auto that the picks cannot decide is refused with their reason.
     #[test]
     fn an_outside_contour_without_stock_or_an_undecided_auto_is_refused_by_name() {
-        let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
-            .map(|(x, y)| Point2::new(x, y))
-            .to_vec();
-        let picked = |auto: AutoSide| Extras {
-            selection: Some(Ok((
-                vec![crate::geo2d::Loop::new(square.clone()).expect("loop")],
-                Vec::new(),
-                auto,
-            ))),
-            ..none()
-        };
-        for (side, auto) in [
-            (Side::Outside, AutoSide::Inside),
-            (Side::Auto, AutoSide::Outside),
-        ] {
-            let Err(err) = walls(picked(auto), side) else {
-                panic!("{side:?}: not refused")
-            };
-            assert!(
-                err.to_string().contains("needs the stock of the setup"),
-                "{err}"
-            );
+        let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)].map(|(x, y)| Point2::new(x, y)).to_vec();
+        let picked = |auto: AutoSide| Extras { selection: Some(Ok((vec![crate::geo2d::Loop::new(square.clone()).expect("loop")], Vec::new(), auto))), ..none() };
+        for (side, auto) in [(Side::Outside, AutoSide::Inside), (Side::Auto, AutoSide::Outside)] {
+            let Err(err) = walls(picked(auto), side) else { panic!("{side:?}: not refused") };
+            assert!(err.to_string().contains("needs the stock of the setup"), "{err}");
         }
-        let Err(err) = walls(
-            picked(AutoSide::Undecided("the picks disagree".into())),
-            Side::Auto,
-        ) else {
-            panic!("undecided: not refused")
-        };
+        let Err(err) = walls(picked(AutoSide::Undecided("the picks disagree".into())), Side::Auto) else { panic!("undecided: not refused") };
         assert!(err.to_string().contains("the picks disagree"), "{err}");
-        let stock =
-            crate::geo2d::Region::new(vec![crate::geo2d::Loop::new(square.clone()).expect("loop")])
-                .expect("stock");
-        let Ok((_, side, _)) = walls(
-            Extras {
-                stock: Some(stock),
-                ..picked(AutoSide::Outside)
-            },
-            Side::Auto,
-        ) else {
-            panic!("planned")
-        };
+        let stock = crate::geo2d::Region::new(vec![crate::geo2d::Loop::new(square.clone()).expect("loop")]).expect("stock");
+        let Ok((_, side, _)) = walls(Extras { stock: Some(stock), ..picked(AutoSide::Outside) }, Side::Auto) else { panic!("planned") };
         assert_eq!(side, Side::Outside, "Auto reads Outside from the picks");
     }
 }

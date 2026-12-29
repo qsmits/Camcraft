@@ -5,19 +5,17 @@
 //! Clean-Room Protocol); this Rust is ours, and so is the intermediate
 //! it reads. The control dialect lives in the script, never here.
 
-use super::PostError;
 use super::cnc::Record;
-use super::js::{ProgramId, Script, is_false, is_true};
+use super::js::{is_false, is_true, ProgramId, Script};
 use super::machine;
+use super::PostError;
 use crate::cl::MoveKind;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 // #5859: the output type, and each warning's data next to its text.
 mod output;
-pub use output::{
-    PostOutput, SCRIPT_MESSAGE_PREFIX, extension_from, format_script_text, sanitize_script_text,
-};
+pub use output::{extension_from, format_script_text, sanitize_script_text, PostOutput, SCRIPT_MESSAGE_PREFIX};
 pub mod warn_info;
 pub use warn_info::{PostWarning, Stream, WarnInfo};
 
@@ -57,12 +55,7 @@ pub fn extension_of(cps: &str) -> Result<String, PostError> {
 /// [`run`] as program number `program` (#111): one file per operation
 /// numbers its programs 1, 2, 3..., and a dialect with an O-word
 /// writes it; everything else posts exactly as [`run`].
-pub fn run_numbered(
-    cps: &str,
-    mch: &Value,
-    stream: &str,
-    program: u32,
-) -> Result<PostOutput, PostError> {
+pub fn run_numbered(cps: &str, mch: &Value, stream: &str, program: u32) -> Result<PostOutput, PostError> {
     run_numbered_with(cps, mch, stream, &Value::Null, program)
 }
 
@@ -70,12 +63,7 @@ pub fn run_numbered(
 /// the script reads as the global `postOptions` - the user's choices
 /// for this post (e.g. `{"Threading": "G76"}`). `Value::Null` (or any
 /// non-object) leaves the PRELUDE's empty object: every default.
-pub fn run_with(
-    cps: &str,
-    mch: &Value,
-    stream: &str,
-    options: &Value,
-) -> Result<PostOutput, PostError> {
+pub fn run_with(cps: &str, mch: &Value, stream: &str, options: &Value) -> Result<PostOutput, PostError> {
     run_numbered_with(cps, mch, stream, options, 1)
 }
 
@@ -88,10 +76,7 @@ pub fn run_numbered_with(
     options: &Value,
     program: u32,
 ) -> Result<PostOutput, PostError> {
-    let id = ProgramId {
-        number: program,
-        ..ProgramId::default()
-    };
+    let id = ProgramId { number: program, ..ProgramId::default() };
     run_program_with(cps, mch, stream, options, &id)
 }
 
@@ -112,16 +97,12 @@ pub fn run_program_with<'a>(
     let notices = super::example_condition::notices(&records, mch); // #3596
     // #5614: a tool above the machine's tool table, for every post, before the script loads.
     super::tool_number::machine_refusal(&records, mch)?;
-    let operation = records
-        .iter()
-        .find_map(|record| match record {
-            Record::Param { name, value } if name == "OperationName" => value.as_str(),
-            _ => None,
-        })
-        .unwrap_or("unnamed operation");
+    let operation = records.iter().find_map(|record| match record {
+        Record::Param { name, value } if name == "OperationName" => value.as_str(),
+        _ => None,
+    }).unwrap_or("unnamed operation");
     let mut s = Script::load_for_program(cps, records.len(), operation)?.watched(); // #7054: a stop ends it
-    let fail_on_warning =
-        is_true(&s.eval_src("typeof failOnWarning !== 'undefined' && failOnWarning === true")?);
+    let fail_on_warning = is_true(&s.eval_src("typeof failOnWarning !== 'undefined' && failOnWarning === true")?);
     let mut tool_macros = super::tool_change::Macros::read(&mut s)?;
     let manual_load_voiced = super::manual_load::voiced(&mut s)?;
     // #902: an inch document on a script that cannot write inch.
@@ -137,9 +118,7 @@ pub fn run_program_with<'a>(
         return Err(PostError::Refused(why));
     }
     // #4088: a work offset past the machine's last preset row, by setup name.
-    if let Some(why) =
-        super::work_offset::machine_refusal(&records, mch).map_err(PostError::Refused)?
-    {
+    if let Some(why) = super::work_offset::machine_refusal(&records, mch).map_err(PostError::Refused)? {
         return Err(PostError::Refused(why));
     }
     let wo = super::work_offset::Manifest::read(&mut s);
@@ -169,26 +148,15 @@ pub fn run_program_with<'a>(
     let mount = super::trunnion_mount::refusal(&mut s, mch, &records)?;
     s.set_machine(&machine::flatten(mch))?;
     // #1882: the cut XY box, published before `onOpen`.
-    s.eval_src(&format!(
-        "programBounds = {}; var programTurnsInCut = {};",
-        super::program_bounds::bounds(&records)?,
-        super::program_bounds::turns_in_cut(&records)
-    ))?; // #8076
+    s.eval_src(&format!("programBounds = {}; var programTurnsInCut = {};", super::program_bounds::bounds(&records)?, super::program_bounds::turns_in_cut(&records)))?; // #8076
     // #542: whether the manifest's `serves` (#1266) names a sinker EDM -
     // the one script that may voice a sinker section (below).
-    let serves_sinker = s.words_global("serves")?.is_some_and(|w| {
-        w.iter()
-            .any(|k| crate::machine::Kind::from_word(k) == Some(crate::machine::Kind::SinkerEdm))
-    });
+    let serves_sinker = s
+        .words_global("serves")?
+        .is_some_and(|w| w.iter().any(|k| crate::machine::Kind::from_word(k) == Some(crate::machine::Kind::SinkerEdm)));
     // #4076: which sections engage the control's offset, before `onOpen`.
-    s.eval_src(&format!(
-        "var programOffsets = {};",
-        super::wire_offset::sections(&records)
-    ))?;
-    s.eval_src(&format!(
-        "var programFirstSectionTilted = {};",
-        super::upright_after_tilt::first_section_tilted(&records)
-    ))?; // #3364
+    s.eval_src(&format!("var programOffsets = {};", super::wire_offset::sections(&records)))?;
+    s.eval_src(&format!("var programFirstSectionTilted = {};", super::upright_after_tilt::first_section_tilted(&records)))?; // #3364
     s.set_program(id)?;
     let tools_src = super::options::program_tools_js(&records)?;
     s.eval_src(&tools_src)?;
@@ -218,12 +186,7 @@ pub fn run_program_with<'a>(
     let mut line_map: Vec<LineInfo> = Vec::new();
     let mut blocks: Vec<TraceBlock> = Vec::new();
     if head > 0 {
-        blocks.push(TraceBlock {
-            record: None,
-            label: "header".into(),
-            first: 0,
-            last: head,
-        });
+        blocks.push(TraceBlock { record: None, label: "header".into(), first: 0, last: head });
     }
     let mut swallowed = 0usize;
     // #174: the operations already refused for want of onProbeGuard -
@@ -276,15 +239,8 @@ pub fn run_program_with<'a>(
                 // Off / Mist / Through-tool ask as its own flood (#150):
                 // refused by name, a counted warning, never silent.
                 if name == "Coolant" && !s.reads_coolant() {
-                    let op = base
-                        .get("OperationName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let who = if op.is_empty() {
-                        String::new()
-                    } else {
-                        format!("operation {op}: ")
-                    };
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!(
                         "{who}asks {} coolant, but this post script does not declare coolantModes (it does not read PARAM Coolant) - set the operation's coolant to Flood or use a post that reads it",
                         value.as_str().unwrap_or("non-flood")
@@ -299,53 +255,28 @@ pub fn run_program_with<'a>(
                 let setup_change = i > 0
                     && matches!(records.get(i - 1), Some(Record::Param { name: n, .. }) if n == "SetupChange");
                 if name == "SetupChange" && !s.reads_after_operation() {
-                    let op = base
-                        .get("OperationName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let who = if op.is_empty() {
-                        String::new()
-                    } else {
-                        format!("operation {op}: ")
-                    };
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!(
                         "{who}the program changes to setup '{}' after it, and this post script does not declare afterModes, so it cannot stop for the re-clamp - choose Run straight on or One file per setup under Between setups, or use a post that reads it",
                         value.as_str().unwrap_or("")
                     ));
                 }
                 if name == "AfterOperation" && !s.reads_after_operation() && !setup_change {
-                    let op = base
-                        .get("OperationName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let who = if op.is_empty() {
-                        String::new()
-                    } else {
-                        format!("operation {op}: ")
-                    };
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!(
                         "{who}asks {} after it, but this post script does not declare afterModes (it does not read PARAM AfterOperation) - set the operation to Continue or use a post that reads it",
                         super::AfterOperation::describe_word(value.as_str().unwrap_or(""))
                     ));
                 }
-                if name == "Pallet"
-                    && let Some(w) = super::pallet::check(&mut s, &base, value)?
-                {
-                    warnings.push(w);
-                }
+                if name == "Pallet" && let Some(w) = super::pallet::check(&mut s, &base, value)? { warnings.push(w); }
                 // A C-axis live-tool section (issue #33) posted through a
                 // script that cannot voice it would come out as XYZ for
                 // a tool that is not there: refused by name.
                 if name == "LiveTool" && !s.voices_live_tooling() {
-                    let op = base
-                        .get("OperationName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let who = if op.is_empty() {
-                        String::new()
-                    } else {
-                        format!("operation {op}: ")
-                    };
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!(
                         "{who}is C-axis live-tool work (the spindle turns as C under a radial live tool), but this post script does not declare liveTooling - use a lathe post that voices the C axis"
                     ));
@@ -353,29 +284,15 @@ pub fn run_program_with<'a>(
                 // A wire EDM section (#533) through a script that does not
                 // voice one would post the wire path as a cutting move.
                 if name == "EdmCondition" && !s.voices_wire_edm() {
-                    let op = base
-                        .get("OperationName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let who = if op.is_empty() {
-                        String::new()
-                    } else {
-                        format!("operation {op}: ")
-                    };
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!("{who}is wire EDM work, but this post script does not declare wireEdm - use a wire EDM post"));
                 }
                 // A sinker burn (#542) through a script that does not
                 // serve a sinker would post the burn as a cutting plunge.
                 if name == "SinkerCondition" && !serves_sinker {
-                    let op = base
-                        .get("OperationName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let who = if op.is_empty() {
-                        String::new()
-                    } else {
-                        format!("operation {op}: ")
-                    };
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!(
                         "{who}is sinker EDM work, but this post script does not serve a sinker EDM (serves = [\"sinker_edm\"]) - use a sinker EDM post"
                     ));
@@ -383,19 +300,9 @@ pub fn run_program_with<'a>(
                 // A thread whose hand needs the spindle reversed (#629),
                 // posted through a script that cannot voice it, would
                 // come out under M03 - the other hand: refused by name.
-                if name == "SpindleDirection"
-                    && value.as_str() == Some("reverse")
-                    && !s.voices_thread_hands()
-                {
-                    let op = base
-                        .get("OperationName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let who = if op.is_empty() {
-                        String::new()
-                    } else {
-                        format!("operation {op}: ")
-                    };
+                if name == "SpindleDirection" && value.as_str() == Some("reverse") && !s.voices_thread_hands() {
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!(
                         "{who}cuts a thread that needs the spindle reversed (M04) for its hand, but this post script does not declare threadHands - it would cut the other hand; use a lathe post that states the thread's hand"
                     ));
@@ -408,34 +315,17 @@ pub fn run_program_with<'a>(
                 taper.param(name, &mut s, &base, &mut warnings); // #419 chip-break dips, #5565 a taper
                 // A left-hand-cut mill (#988) through a script that
                 // cannot start M04 would turn the cutter backwards.
-                if name == "MillSpindle"
-                    && value.as_str() == Some("reverse")
-                    && !s.voices_mill_spindle_reverse()
-                {
-                    let op = base
-                        .get("OperationName")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let who = if op.is_empty() {
-                        String::new()
-                    } else {
-                        format!("operation {op}: ")
-                    };
+                if name == "MillSpindle" && value.as_str() == Some("reverse") && !s.voices_mill_spindle_reverse() {
+                    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+                    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
                     warnings.push(format!(
                         "{who}runs a left-hand-cut mill that needs the spindle reversed (M04), but this post script does not declare millSpindleReverse - it would turn the cutter backwards"
                     ));
                 }
                 // #5137: a left-hand tap through a script that cannot
                 // write a left-hand cycle would tap right-hand (G84).
-                if name == super::tap_hand::PARAM
-                    && super::tap_hand::asks_left(value)
-                    && !s.voices_left_hand_tapping()
-                {
-                    warnings.push(super::tap_hand::unvoiced(
-                        base.get("OperationName")
-                            .and_then(Value::as_str)
-                            .unwrap_or(""),
-                    ));
+                if name == super::tap_hand::PARAM && super::tap_hand::asks_left(value) && !s.voices_left_hand_tapping() {
+                    warnings.push(super::tap_hand::unvoiced(base.get("OperationName").and_then(Value::as_str).unwrap_or("")));
                 }
                 s.set_properties(&merged(&base, &BTreeMap::new(), pos))?;
                 s.call("onParameter", &format!("{}, {}", json!(name), value))?;
@@ -548,9 +438,7 @@ pub fn run_program_with<'a>(
                         swallowed += 1;
                         swallow = true;
                         written.clear();
-                        warnings.push(super::swallow::move_warning(
-                            cmd.as_str().unwrap_or("motion"),
-                        ));
+                        warnings.push(super::swallow::move_warning(cmd.as_str().unwrap_or("motion")));
                         break;
                     }
                     let hook = if piece.center.is_some() {
@@ -570,10 +458,7 @@ pub fn run_program_with<'a>(
                     }
                     at = (piece.x, piece.y, piece.z);
                 }
-                if !swallow {
-                    pos = (m.x, m.y, m.z);
-                    known.reach([m.x, m.y, m.z]);
-                }
+                if !swallow { pos = (m.x, m.y, m.z); known.reach([m.x, m.y, m.z]); }
             }
             Record::Waterjet(w) => {
                 jet.header(&s, &base, &mut warnings);
@@ -588,10 +473,7 @@ pub fn run_program_with<'a>(
                 }
             }
             Record::Cycle(c) => {
-                let op = base
-                    .get("OperationName")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
                 if c.kind == crate::cl::CycleKind::FloatingTap && !s.voices_floating_tapping() {
                     warnings.push(format!("operation {op}: floating-holder tapping is not supported by this post (floatingTapping is not declared)"));
                 }
@@ -600,14 +482,7 @@ pub fn run_program_with<'a>(
                 if c.kind == crate::cl::CycleKind::FineBore {
                     // #1445: refused for a script without `fineBoring`;
                     // the shift is read from the chain itself.
-                    super::fine_bore::voice(
-                        s.voices_fine_boring(),
-                        c,
-                        &records[i + 1..],
-                        op,
-                        &mut props,
-                        &mut warnings,
-                    );
+                    super::fine_bore::voice(s.voices_fine_boring(), c, &records[i + 1..], op, &mut props, &mut warnings);
                 }
                 super::fine_bore::chain_props(c, &records[i + 1..], &mut props); // ChainFeedRate, ChainBottomZ, HopZ (#6547)
                 s.set_properties(&merged(&base, &props, pos))?;
@@ -638,24 +513,13 @@ pub fn run_program_with<'a>(
                 let mut p = BTreeMap::new();
                 p.insert(
                     "command".into(),
-                    json!(if *loading {
-                        "PartLoading"
-                    } else {
-                        "PartUnloading"
-                    }),
+                    json!(if *loading { "PartLoading" } else { "PartUnloading" }),
                 );
                 if *loading {
                     p.insert("Advance".into(), json!(advance));
                 }
                 s.set_properties(&merged(&base, &p, pos))?;
-                s.call(
-                    if *loading {
-                        "onPartLoading"
-                    } else {
-                        "onPartUnloading"
-                    },
-                    "",
-                )?;
+                s.call(if *loading { "onPartLoading" } else { "onPartUnloading" }, "")?;
             }
             Record::Transfer { from, to } => {
                 // The handoff step (M5.3 C): same lifecycle law as
@@ -671,11 +535,7 @@ pub fn run_program_with<'a>(
                 s.set_properties(&merged(&base, &p, pos))?;
                 s.call("onPartTransfer", "")?;
             }
-            Record::Comp {
-                side,
-                radius_mm,
-                wear,
-            } => {
+            Record::Comp { side, radius_mm, wear } => {
                 // Cutter compensation (M13.11): a lifecycle record like
                 // its siblings - no motion, `onCommand` never sees it -
                 // but NOT comment-only by default: the records after it
@@ -702,10 +562,7 @@ pub fn run_program_with<'a>(
                     // #38: "wear" - the records between are the centre
                     // path and the register holds the wear delta only;
                     // "control" - they are the part contour.
-                    p.insert(
-                        "CompensationType".into(),
-                        json!(if *wear { "wear" } else { "control" }),
-                    );
+                    p.insert("CompensationType".into(), json!(if *wear { "wear" } else { "control" }));
                     s.set_properties(&merged(&base, &p, pos))?;
                     s.call("onRadiusCompensation", &json!(word).to_string())?;
                 }
@@ -811,10 +668,7 @@ pub fn run_program_with<'a>(
         }
         let after = s.out_len()?;
         for line in before..after {
-            line_map.push(LineInfo {
-                line,
-                record: Some(stream_record(i)),
-            });
+            line_map.push(LineInfo { line, record: Some(stream_record(i)) });
         }
         // A swallowed motion record writes nothing, and the trace
         // still shows it - the loss is the story.
@@ -823,12 +677,7 @@ pub fn run_program_with<'a>(
             if after == before {
                 label.push_str(" (no output)");
             }
-            blocks.push(TraceBlock {
-                record: Some(stream_record(i)),
-                label,
-                first: before,
-                last: after,
-            });
+            blocks.push(TraceBlock { record: Some(stream_record(i)), label, first: before, last: after });
         }
     }
 
@@ -841,12 +690,7 @@ pub fn run_program_with<'a>(
         line_map.push(LineInfo { line, record: None });
     }
     if after > before {
-        blocks.push(TraceBlock {
-            record: None,
-            label: "end".into(),
-            first: before,
-            last: after,
-        });
+        blocks.push(TraceBlock { record: None, label: "end".into(), first: before, last: after });
     }
 
     output::finish_output(
@@ -855,13 +699,7 @@ pub fn run_program_with<'a>(
         upright,
         mount,
         fail_on_warning,
-        output::FinishTrace {
-            line_map,
-            blocks,
-            notices,
-            swallowed,
-            found,
-        },
+        output::FinishTrace { line_map, blocks, notices, swallowed, found },
     )
 }
 
@@ -887,8 +725,5 @@ fn op_name(base: &BTreeMap<String, Value>) -> String {
     base.get("OperationName")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
-        .map_or_else(
-            || "the probe operation".to_string(),
-            |s| format!("operation {s:?}"),
-        )
+        .map_or_else(|| "the probe operation".to_string(), |s| format!("operation {s:?}"))
 }

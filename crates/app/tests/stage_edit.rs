@@ -45,16 +45,8 @@ fn pocket(by_load: bool) -> OpParams {
         feed: 800.0,
         plunge_feed: 200.0,
         climb: true,
-        strategy: if by_load {
-            PocketStrategy::OffsetRings
-        } else {
-            PocketStrategy::Zigzag
-        },
-        entry: if by_load {
-            Entry3D::Helix
-        } else {
-            Entry3D::Plunge
-        },
+        strategy: if by_load { PocketStrategy::OffsetRings } else { PocketStrategy::Zigzag },
+        entry: if by_load { Entry3D::Helix } else { Entry3D::Plunge },
         helix_radius: 1.0,
         optimal_load: camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
         blend_turns: false,
@@ -66,25 +58,10 @@ fn pocket(by_load: bool) -> OpParams {
 fn fixture() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Location::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
     history.execute(&world, stock.expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("tool");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("tool");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"));
     for (name, by_load) in [("P1", false), ("P2", true)] {
         let cmd = CreateOperation::new(&world, name, "EM-0400-2FL", SrcRef::Stock, pocket(by_load));
         history.execute(&world, cmd.expect("create operation"));
@@ -100,11 +77,7 @@ fn op(world: &World, name: &str) -> camcraft_app::schema::Operation {
 fn editable(world: &World, name: &str) -> Vec<Param> {
     let o = op(world, name);
     let none = |_: &str| None;
-    POCKET_NODES
-        .iter()
-        .flat_map(|(n, _)| pocket_ports(world, &o, n, &none))
-        .filter_map(|p| p.param)
-        .collect()
+    POCKET_NODES.iter().flat_map(|(n, _)| pocket_ports(world, &o, n, &none)).filter_map(|p| p.param).collect()
 }
 
 #[test]
@@ -117,41 +90,19 @@ fn each_label_is_a_short_plain_name_with_a_hover_text() {
             assert!(node.split_whitespace().count() <= 3, "node title {node:?}");
             for p in pocket_ports(&world, &o, node, &none) {
                 let l = p.label();
-                assert!(
-                    l.split_whitespace().count() <= 3,
-                    "{node}: label {l:?} is at most three words"
-                );
-                assert!(
-                    !l.contains(['·', '_', '/', '(']),
-                    "{node}: label {l:?} has no code-like sign"
-                );
+                assert!(l.split_whitespace().count() <= 3, "{node}: label {l:?} is at most three words");
+                assert!(!l.contains(['·', '_', '/', '(']), "{node}: label {l:?} has no code-like sign");
                 // The old data names and the code ratio stay out of the label.
-                assert!(
-                    !["In from", "Out to", "ae/D"].iter().any(|w| l.contains(w)),
-                    "{node}: label {l:?}"
-                );
-                assert!(
-                    !["levels", "guides", "planes", "loops"].contains(&l.to_lowercase().as_str()),
-                    "{node}: label {l:?}"
-                );
+                assert!(!["In from", "Out to", "ae/D"].iter().any(|w| l.contains(w)), "{node}: label {l:?}");
+                assert!(!["levels", "guides", "planes", "loops"].contains(&l.to_lowercase().as_str()), "{node}: label {l:?}");
                 assert!(!p.tip().is_empty(), "{node}: {l} has a hover text");
-                assert!(
-                    p.param.is_none() || p.peer == OPERATION,
-                    "{node}: only an operation value is editable, never a wire"
-                );
+                assert!(p.param.is_none() || p.peer == OPERATION, "{node}: only an operation value is editable, never a wire");
             }
         }
     }
     let o = op(&world, "P2");
-    let load = pocket_ports(&world, &o, "Tool load", &none)
-        .into_iter()
-        .find(|p| p.name == "Optimal load")
-        .expect("load row");
-    assert!(
-        load.tip().contains("ae/D 0.146"),
-        "the technical detail is in the hover: {}",
-        load.tip()
-    );
+    let load = pocket_ports(&world, &o, "Tool load", &none).into_iter().find(|p| p.name == "Optimal load").expect("load row");
+    assert!(load.tip().contains("ae/D 0.146"), "the technical detail is in the hover: {}", load.tip());
 }
 
 #[test]
@@ -162,22 +113,10 @@ fn a_row_is_editable_exactly_where_the_panel_shows_its_field() {
     // P1 (Zigzag, plunge, no retract, no arc): Stepover, not Optimal load.
     let want1: Vec<Param> = Param::ALL
         .into_iter()
-        .filter(|p| {
-            !matches!(
-                p,
-                Param::OptimalLoad
-                    | Param::RetractZ
-                    | Param::HelixRadius
-                    | Param::ArcRadius
-                    | Param::ArcSweep
-            )
-        })
+        .filter(|p| !matches!(p, Param::OptimalLoad | Param::RetractZ | Param::HelixRadius | Param::ArcRadius | Param::ArcSweep))
         .collect();
     // P2 (Offset rings, helix, retract, arc on): Optimal load, not Stepover.
-    let want2: Vec<Param> = Param::ALL
-        .into_iter()
-        .filter(|p| *p != Param::Stepover)
-        .collect();
+    let want2: Vec<Param> = Param::ALL.into_iter().filter(|p| *p != Param::Stepover).collect();
     let sorted = |mut v: Vec<Param>| {
         v.sort_by_key(|p| format!("{p:?}"));
         v
@@ -216,27 +155,15 @@ fn a_good_edit_goes_through_the_panel_command_as_one_undo_step() {
         let name = if p == Param::Stepover { "P1" } else { "P2" };
         let before = op(&world, name);
         let next = write(&before.params, p, good(p)).expect("a pocket takes the value");
-        let cmd =
-            EditOperationParams::new(&world, name, next).unwrap_or_else(|e| panic!("{p:?}: {e}"));
+        let cmd = EditOperationParams::new(&world, name, next).unwrap_or_else(|e| panic!("{p:?}: {e}"));
         history.execute(&world, cmd);
         let after = op(&world, name);
         assert_eq!(read(&after.params, p), Some(good(p)), "{p:?} is stored");
-        assert!(
-            after.stamp.is_none(),
-            "{p:?}: the operation reads changed (no stamp), as after a panel edit"
-        );
+        assert!(after.stamp.is_none(), "{p:?}: the operation reads changed (no stamp), as after a panel edit");
         assert!(history.undo(&world), "{p:?}: one undo step");
-        assert_eq!(
-            op(&world, name).params,
-            before.params,
-            "{p:?}: undo puts the old value back"
-        );
+        assert_eq!(op(&world, name).params, before.params, "{p:?}: undo puts the old value back");
         assert!(history.redo(&world));
-        assert_eq!(
-            read(&op(&world, name).params, p),
-            Some(good(p)),
-            "{p:?}: redo"
-        );
+        assert_eq!(read(&op(&world, name).params, p), Some(good(p)), "{p:?}: redo");
     }
 }
 
@@ -258,51 +185,22 @@ fn a_bad_edit_is_refused_in_the_panels_words_and_changes_nothing() {
     ];
     for (name, p, v) in bad {
         let next = write(&op(&world, name).params, p, v).expect("a pocket takes the value");
-        let Err(e) = EditOperationParams::new(&world, name, next) else {
-            panic!("{p:?} = {v:?} must be refused")
-        };
-        assert!(
-            !e.to_string().trim().is_empty(),
-            "{p:?}: the refusal names why"
-        );
+        let Err(e) = EditOperationParams::new(&world, name, next) else { panic!("{p:?} = {v:?} must be refused") };
+        assert!(!e.to_string().trim().is_empty(), "{p:?}: the refusal names why");
     }
-    let Err(e) = EditOperationParams::new(
-        &world,
-        "P1",
-        write(
-            &op(&world, "P1").params,
-            Param::Stepover,
-            Value::Length(-1.0),
-        )
-        .expect("value"),
-    ) else {
+    let Err(e) = EditOperationParams::new(&world, "P1", write(&op(&world, "P1").params, Param::Stepover, Value::Length(-1.0)).expect("value"))
+    else {
         panic!("refused")
     };
-    assert!(
-        e.to_string().contains("stepover must be greater than 0"),
-        "{e}"
-    );
-    assert_eq!(
-        camcraft_app::project::save_text(&world).expect("save"),
-        before,
-        "a refused value changes nothing"
-    );
+    assert!(e.to_string().contains("stepover must be greater than 0"), "{e}");
+    assert_eq!(camcraft_app::project::save_text(&world).expect("save"), before, "a refused value changes nothing");
 }
 
 #[test]
 fn a_wrong_value_kind_or_an_off_retract_writes_nothing() {
     let (world, _) = fixture();
     let p1 = op(&world, "P1").params;
-    assert!(
-        write(&p1, Param::Stepover, Value::Feed(1.0)).is_none(),
-        "a feed is no stepover"
-    );
-    assert!(
-        read(&p1, Param::RetractZ).is_none(),
-        "no retract height: the row is off"
-    );
-    assert!(
-        write(&p1, Param::RetractZ, Value::Height(Height::fixed(22.0))).is_none(),
-        "an edit never turns the retract on"
-    );
+    assert!(write(&p1, Param::Stepover, Value::Feed(1.0)).is_none(), "a feed is no stepover");
+    assert!(read(&p1, Param::RetractZ).is_none(), "no retract height: the row is off");
+    assert!(write(&p1, Param::RetractZ, Value::Height(Height::fixed(22.0))).is_none(), "an edit never turns the retract on");
 }

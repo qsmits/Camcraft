@@ -45,25 +45,13 @@ pub fn cutter_of(name: &str, tool: &Tool) -> Result<Undercut, GenError> {
         )));
     }
     if let Some(why) = undercut::refusal(tool) {
-        return Err(GenError::Invalid(format!(
-            "Slot Undercut tool '{name}': {why}"
-        )));
+        return Err(GenError::Invalid(format!("Slot Undercut tool '{name}': {why}")));
     }
-    Undercut::of(tool).ok_or_else(|| {
-        GenError::Invalid(format!(
-            "Slot Undercut tool '{name}' reads as no undercut cutter"
-        ))
-    })
+    Undercut::of(tool).ok_or_else(|| GenError::Invalid(format!("Slot Undercut tool '{name}' reads as no undercut cutter")))
 }
 
 /// The generator's parameters for `op` with `cutter` at resolved heights.
-fn params_of(
-    op: &SlotUndercutOp,
-    cutter: Undercut,
-    clearance: f64,
-    retract: Option<f64>,
-    bottom: f64,
-) -> UndercutParams {
+fn params_of(op: &SlotUndercutOp, cutter: Undercut, clearance: f64, retract: Option<f64>, bottom: f64) -> UndercutParams {
     UndercutParams {
         cutter,
         width: op.width,
@@ -96,22 +84,14 @@ pub(super) fn generate(
     // Only the shank bands below the declared material top must fit
     // through the entry slot. A zero width leaves this check disabled.
     let entry_neck_r = match (op.neck_slot > 0.0, heights.top, assembly.neck.as_ref()) {
-        (true, Some(top), Some(neck)) => neck
-            .bands()
-            .iter()
+        (true, Some(top), Some(neck)) => neck.bands().iter()
             .filter(|b| b.above < top - bottom)
             .fold(cutter.neck_r, |radius, b| radius.max(b.r)),
         _ => cutter.neck_r,
     };
     let params = params_of(op, cutter, heights.clearance, heights.retract, bottom);
     // #8135: only the head within the declared material sets the stepover limit.
-    machining2d::undercut_in_material(
-        op.a,
-        op.b,
-        &params,
-        entry_neck_r,
-        heights.top.map(|top| top - bottom),
-    )
+    machining2d::undercut_in_material(op.a, op.b, &params, entry_neck_r, heights.top.map(|top| top - bottom))
 }
 
 /// The slot's footprint: the band of the authored width about the

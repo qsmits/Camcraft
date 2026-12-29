@@ -13,10 +13,10 @@ use crate::cl::ContourRole;
 use crate::geo2d::{Point2, Region};
 use crate::machining2d::GenError;
 
-use super::Voice;
 use super::lead::clear;
 use super::nest::Contour;
 use super::ring::{dist, nearest, unit};
+use super::Voice;
 
 /// The smallest turn (degrees) that counts as a corner: under it the
 /// vertex is a facet of a curve, and a pierce there hides nothing.
@@ -48,28 +48,18 @@ pub fn corner_seats(c: &Contour, ring: &[Point2], r: f64, ccw: bool) -> Vec<(usi
         if (inner && sign >= 0.0) || (!inner && sign <= 0.0) {
             continue;
         }
-        let turn = (e1.x * e2.x + e1.y * e2.y)
-            .clamp(-1.0, 1.0)
-            .acos()
-            .to_degrees();
+        let turn = (e1.x * e2.x + e1.y * e2.y).clamp(-1.0, 1.0).acos().to_degrees();
         if !(turn.is_finite() && turn >= CORNER_MIN_TURN) {
             continue;
         }
         // The edge the cut rides next, and its waste normal.
         let t = if ccw { e2 } else { Point2::new(-e1.x, -e1.y) };
         let left = Point2::new(-t.y, t.x);
-        let waste = if inner == ccw {
-            left
-        } else {
-            Point2::new(t.y, -t.x)
-        };
+        let waste = if inner == ccw { left } else { Point2::new(t.y, -t.x) };
         found.push((turn, i, Point2::new(v.x + waste.x * r, v.y + waste.y * r)));
     }
     found.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-    found
-        .into_iter()
-        .map(|(_, _, q)| nearest(ring, q))
-        .collect()
+    found.into_iter().map(|(_, _, q)| nearest(ring, q)).collect()
 }
 
 /// The pierce point of an edge start that leads onto `s`: `r` beyond the
@@ -80,12 +70,7 @@ pub fn corner_seats(c: &Contour, ring: &[Point2], r: f64, ccw: bool) -> Vec<(usi
 #[must_use]
 pub fn edge_lead(s: Point2, plate: &Region, forbidden: Option<&Region>, r: f64) -> Option<Point2> {
     let gap = |q: Point2| {
-        plate
-            .loops()
-            .iter()
-            .map(|l| nearest(l.points(), q).1)
-            .map(|f| (dist(f, q), f))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
+        plate.loops().iter().map(|l| nearest(l.points(), q).1).map(|f| (dist(f, q), f)).min_by(|a, b| a.0.total_cmp(&b.0))
     };
     let (d, foot) = gap(s)?;
     if !d.is_finite() {
@@ -114,20 +99,13 @@ pub fn edge_lead(s: Point2, plate: &Region, forbidden: Option<&Region>, r: f64) 
 /// with the shortest clear lead from off the plate - (edge index, start,
 /// pierce). `None` when no point of the ring has one.
 #[must_use]
-pub fn edge_seat(
-    ring: &[Point2],
-    plate: &Region,
-    forbidden: Option<&Region>,
-    r: f64,
-) -> Option<(usize, Point2, Point2)> {
+pub fn edge_seat(ring: &[Point2], plate: &Region, forbidden: Option<&Region>, r: f64) -> Option<(usize, Point2, Point2)> {
     let n = ring.len();
     let mut best: Option<(f64, usize, Point2, Point2)> = None;
     for i in 0..n {
         let (a, b) = (ring[i], ring[(i + 1) % n]);
         for s in [a, Point2::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)] {
-            let Some(pierce) = edge_lead(s, plate, forbidden, r) else {
-                continue;
-            };
+            let Some(pierce) = edge_lead(s, plate, forbidden, r) else { continue };
             let len = dist(pierce, s);
             if best.is_none_or(|(l, ..)| len < l - 1e-9) {
                 best = Some((len, i, s, pierce));
@@ -143,13 +121,7 @@ pub fn edge_seat(
 /// so the run must start off the plate already - verified against the
 /// plate outline, never assumed. `s` is where the run starts, `name`
 /// names the run in the refusal.
-pub fn open_edge_door(
-    s: Option<Point2>,
-    plate: Option<&Region>,
-    r: f64,
-    name: &str,
-    v: Voice,
-) -> Result<(), GenError> {
+pub fn open_edge_door(s: Option<Point2>, plate: Option<&Region>, r: f64, name: &str, v: Voice) -> Result<(), GenError> {
     let Some(plate) = plate else {
         return Err(v.invalid(format!(
             "{name}: an edge start needs the outline of the plate, and the setup gives no stock to read it from - define the stock, or clear the edge start"

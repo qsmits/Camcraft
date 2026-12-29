@@ -19,37 +19,22 @@ fn swap(value: &mut Value, from: &str, to: &str) {
 }
 
 fn saved() -> Value {
-    Workspace::default_layout()
-        .save()
-        .expect("the default layout saves")
+    Workspace::default_layout().save().expect("the default layout saves")
 }
 
 #[test]
 fn a_saved_setup_with_an_unknown_panel_kind_is_refused_by_name() {
-    assert!(
-        Workspace::load(&saved()).is_ok(),
-        "the setup as saved loads"
-    );
+    assert!(Workspace::load(&saved()).is_ok(), "the setup as saved loads");
     let mut v = saved();
     swap(&mut v, "camcraft.browser", "camcraft.spindle");
-    let Err(why) = Workspace::load(&v) else {
-        panic!("a setup with an unknown panel kind loaded")
-    };
-    assert!(
-        why.contains("camcraft.spindle"),
-        "the refusal names the kind: {why}"
-    );
+    let Err(why) = Workspace::load(&v) else { panic!("a setup with an unknown panel kind loaded") };
+    assert!(why.contains("camcraft.spindle"), "the refusal names the kind: {why}");
 }
 
 #[test]
 fn a_saved_setup_with_an_unknown_panel_instance_is_refused_by_name() {
     let mut v = saved();
     swap(&mut v, "browser", "spindle");
-    let Err(why) = Workspace::load(&v) else {
-        panic!("a setup with an unknown panel instance loaded")
-    };
-    assert!(
-        why.contains("spindle"),
-        "the refusal names the instance: {why}"
-    );
+    let Err(why) = Workspace::load(&v) else { panic!("a setup with an unknown panel instance loaded") };
+    assert!(why.contains("spindle"), "the refusal names the instance: {why}");
 }

@@ -63,8 +63,7 @@ impl Selection {
 
     /// Drop the picks whose entity is gone (a delete, an undo of a create).
     pub fn retain_live(&mut self, world: &World) {
-        self.picks
-            .retain(|e| world.is_alive(*e) && model::name_of(world, e).is_some());
+        self.picks.retain(|e| world.is_alive(*e) && model::name_of(world, e).is_some());
     }
 
     /// Replace the picks with the entity named `name`; `None` or a name that

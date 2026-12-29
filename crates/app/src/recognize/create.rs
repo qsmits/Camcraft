@@ -8,7 +8,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::{Pocket, op_kind_of, operation_for};
+use super::{op_kind_of, operation_for, Pocket};
 use crate::model;
 use crate::operation::{self, KindInfo, OpParams, SrcRef};
 
@@ -31,12 +31,7 @@ pub struct Planned {
 /// # Errors
 /// A feature with no usable depth or width (`operation_for`), or no
 /// free name for the kind's label (#6882).
-pub fn plan_operation(
-    world: &World,
-    p: &Pocket,
-    tool: &str,
-    name: Option<&str>,
-) -> Result<Planned, String> {
+pub fn plan_operation(world: &World, p: &Pocket, tool: &str, name: Option<&str>) -> Result<Planned, String> {
     let kind = op_kind_of(p) as usize;
     let mut base = operation::seed_params(kind);
     if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
@@ -48,14 +43,7 @@ pub fn plan_operation(
         Some(n) => n.to_owned(),
         // #6882: the one free-name rule, refused by name when no serial
         // is free.
-        None => {
-            operation::free_name(world, label).ok_or_else(|| format!("no free name for {label}"))?
-        }
+        None => operation::free_name(world, label).ok_or_else(|| format!("no free name for {label}"))?,
     };
-    Ok(Planned {
-        name,
-        label,
-        src,
-        params,
-    })
+    Ok(Planned { name, label, src, params })
 }

@@ -38,10 +38,7 @@ fn round() -> Case {
 
 fn rect() -> Case {
     Case {
-        region: pocket(
-            poly(&[(-50.0, -40.0), (50.0, -40.0), (50.0, 40.0), (-50.0, 40.0)]),
-            vec![circle(p(0.0, 8.0), 10.0)],
-        ),
+        region: pocket(poly(&[(-50.0, -40.0), (50.0, -40.0), (50.0, 40.0), (-50.0, 40.0)]), vec![circle(p(0.0, 8.0), 10.0)]),
         island: p(0.0, 8.0),
         radius: 10.0 + INSET,
         free: |q| q.x.abs() <= 45.8 && q.y.abs() <= 35.8 && q.x.hypot(q.y - 8.0) >= 14.2,
@@ -71,11 +68,7 @@ fn closed(c: &Case, s: Point2, q: Point2) -> f64 {
 /// the grid nodes next to the fronts, and the grid agrees.
 fn check(c: &Case, s: Point2) {
     let f: DistanceField = run(&c.region, s, STEP, FIRST);
-    assert!(
-        f.fronts().len() > 30,
-        "S={s:?}: {} fronts",
-        f.fronts().len()
-    );
+    assert!(f.fronts().len() > 30, "S={s:?}: {} fronts", f.fronts().len());
     let h = 0.1;
     let n = (2.0 * c.half.0 / h).round() as usize + 1;
     let grid = march(c.free, s, -c.half.0, -c.half.0, h, n, 1.0);
@@ -87,10 +80,7 @@ fn check(c: &Case, s: Point2) {
                 worst = worst.max((closed(c, s, q) - front.rho()).abs());
                 count += 1;
                 // The nearest grid node inside the region, away from the walls.
-                let (a, b) = (
-                    ((q.x + c.half.0) / h).round() as usize,
-                    ((q.y + c.half.0) / h).round() as usize,
-                );
+                let (a, b) = (((q.x + c.half.0) / h).round() as usize, ((q.y + c.half.0) / h).round() as usize);
                 if a < n && b < n && grid.deep(a, b) {
                     let node = grid.node(a, b);
                     let g = f.g(node).unwrap_or_else(|| panic!("no g at {node:?}"));
@@ -101,20 +91,11 @@ fn check(c: &Case, s: Point2) {
             }
         }
     }
-    assert!(
-        count > 3000 && gridded > 3000,
-        "S={s:?}: {count} points, {gridded} on the grid"
-    );
-    assert!(
-        worst <= TOL,
-        "S={s:?}: a front point or g is {worst} off the closed form"
-    );
+    assert!(count > 3000 && gridded > 3000, "S={s:?}: {count} points, {gridded} on the grid");
+    assert!(worst <= TOL, "S={s:?}: a front point or g is {worst} off the closed form");
     // The grid's own error in the shadow of the island: it is first order in
     // h there (0.36 at 0.1, 0.17 at 0.05). The closed form is the exact check.
-    assert!(
-        off <= 0.4,
-        "S={s:?}: the grid and the field differ by {off}"
-    );
+    assert!(off <= 0.4, "S={s:?}: the grid and the field differ by {off}");
 }
 
 #[test]
@@ -139,16 +120,8 @@ fn distance_island_rectangle_gives_true_fronts_from_the_refused_entry_points() {
 #[test]
 fn distance_island_two_islands_meet_on_their_cut_locus() {
     let holes = vec![circle(p(-15.0, 8.0), 8.0), circle(p(18.0, -6.0), 7.0)];
-    let r = pocket(
-        poly(&[(-50.0, -40.0), (50.0, -40.0), (50.0, 40.0), (-50.0, 40.0)]),
-        holes,
-    );
-    let free = |q: Point2| {
-        q.x.abs() <= 45.8
-            && q.y.abs() <= 35.8
-            && (q.x + 15.0).hypot(q.y - 8.0) >= 12.2
-            && (q.x - 18.0).hypot(q.y + 6.0) >= 11.2
-    };
+    let r = pocket(poly(&[(-50.0, -40.0), (50.0, -40.0), (50.0, 40.0), (-50.0, 40.0)]), holes);
+    let free = |q: Point2| q.x.abs() <= 45.8 && q.y.abs() <= 35.8 && (q.x + 15.0).hypot(q.y - 8.0) >= 12.2 && (q.x - 18.0).hypot(q.y + 6.0) >= 11.2;
     let s = p(-27.978_224, 19.868_129);
     let f = run(&r, s, STEP, FIRST);
     let (h, half) = (0.1_f64, 45.8_f64);
@@ -159,15 +132,9 @@ fn distance_island_two_islands_meet_on_their_cut_locus() {
         for piece in front.branches().iter().flat_map(|b| b.pieces()) {
             for i in 0..=4 {
                 let q = piece.point(f64::from(i) / 4.0);
-                let (a, b) = (
-                    ((q.x + half) / h).round() as usize,
-                    ((q.y + half) / h).round() as usize,
-                );
+                let (a, b) = (((q.x + half) / h).round() as usize, ((q.y + half) / h).round() as usize);
                 if a < n && b < n && grid.deep(a, b) {
-                    off = off.max(
-                        (grid.vals[a * n + b] - f.g(grid.node(a, b)).unwrap_or(f64::INFINITY))
-                            .abs(),
-                    );
+                    off = off.max((grid.vals[a * n + b] - f.g(grid.node(a, b)).unwrap_or(f64::INFINITY)).abs());
                     count += 1;
                 }
             }

@@ -54,11 +54,7 @@ pub fn location_name(row: u32, col: u32) -> String {
 /// `None` when it is not letters then a column number from 1.
 #[must_use]
 pub fn parse_location(s: &str) -> Option<(u32, u32)> {
-    let s: String = s
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect::<String>()
-        .to_ascii_uppercase();
+    let s: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
     let split = s.find(|c: char| c.is_ascii_digit())?;
     let (letters, digits) = s.split_at(split);
     if letters.is_empty() || letters.len() > 4 || !letters.bytes().all(|b| b.is_ascii_uppercase()) {
@@ -92,10 +88,7 @@ impl Grid {
     /// The (x, y) of a node, unchecked.
     #[must_use]
     pub fn node(&self, row: u32, col: u32) -> (f64, f64) {
-        (
-            self.x0 + f64::from(col) * self.pitch_x,
-            self.y0 + f64::from(row) * self.pitch_y,
-        )
+        (self.x0 + f64::from(col) * self.pitch_x, self.y0 + f64::from(row) * self.pitch_y)
     }
 
     /// The (x, y) of location `name`, or why not (an unknown name, a
@@ -104,17 +97,11 @@ impl Grid {
         let (row, col) =
             parse_location(name).ok_or_else(|| format!("'{name}' is not a grid location (letters for the row, then the column number, e.g. B3)"))?;
         if row >= self.rows || col >= self.cols {
-            return Err(format!(
-                "there is no location {} ({})",
-                name.trim(),
-                self.extent()
-            ));
+            return Err(format!("there is no location {} ({})", name.trim(), self.extent()));
         }
         let canon = location_name(row, col);
         if self.off_stagger(row, col) {
-            return Err(format!(
-                "location {canon} has no hole (the grid is staggered: every other place along a row)"
-            ));
+            return Err(format!("location {canon} has no hole (the grid is staggered: every other place along a row)"));
         }
         if self.missing.contains(&canon) {
             return Err(format!("location {canon} has no hole"));
@@ -125,8 +112,7 @@ impl Grid {
     /// Whether node (`row`, `col`) is a gap of a staggered grid.
     #[must_use]
     pub fn off_stagger(&self, row: u32, col: u32) -> bool {
-        self.stagger
-            .is_some_and(|p| (u64::from(row) + u64::from(col)) % 2 != u64::from(p))
+        self.stagger.is_some_and(|p| (u64::from(row) + u64::from(col)) % 2 != u64::from(p))
     }
 
     /// Every hole: (name, x, y), row by row from A1. Bounded by
@@ -159,15 +145,9 @@ impl Grid {
                 return Err(format!("{what} first hole {k} must be finite"));
             }
         }
-        for (k, v) in [
-            ("pitch X", self.pitch_x),
-            ("pitch Y", self.pitch_y),
-            ("hole diameter", self.diameter),
-        ] {
+        for (k, v) in [("pitch X", self.pitch_x), ("pitch Y", self.pitch_y), ("hole diameter", self.diameter)] {
             if !(v.is_finite() && v > 0.0) {
-                return Err(format!(
-                    "{what} {k} must be a length more than zero (got {v})"
-                ));
+                return Err(format!("{what} {k} must be a length more than zero (got {v})"));
             }
         }
         if self.stagger.is_some_and(|p| p > 1) {
@@ -179,15 +159,10 @@ impl Grid {
         // the diagonal of a staggered one - more than a hole apart.
         let near = match self.stagger {
             None => self.pitch_x.min(self.pitch_y),
-            Some(_) => (2.0 * self.pitch_x)
-                .min(2.0 * self.pitch_y)
-                .min(self.pitch_x.hypot(self.pitch_y)),
+            Some(_) => (2.0 * self.pitch_x).min(2.0 * self.pitch_y).min(self.pitch_x.hypot(self.pitch_y)),
         };
         if self.pitch_x.min(self.pitch_y) <= 2.0 * super::detect::ON_NODE {
-            return Err(format!(
-                "{what} pitch must be more than {:.2} mm",
-                2.0 * super::detect::ON_NODE
-            ));
+            return Err(format!("{what} pitch must be more than {:.2} mm", 2.0 * super::detect::ON_NODE));
         }
         if near <= self.diameter {
             return Err(format!(
@@ -204,3 +179,4 @@ impl Grid {
         Ok(())
     }
 }
+

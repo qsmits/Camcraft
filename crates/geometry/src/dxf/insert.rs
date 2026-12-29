@@ -34,11 +34,7 @@ pub struct InsertRef {
 
 /// Read an INSERT, and its attributes (`ATTRIB` up to `SEQEND`, group 66), which carry no
 /// geometry. The reference is kept on `state` and expanded at EOF.
-pub(super) fn read(
-    record: Record<'_>,
-    input: &mut Pairs<'_>,
-    state: &mut State,
-) -> Result<(), DxfError> {
+pub(super) fn read(record: Record<'_>, input: &mut Pairs<'_>, state: &mut State) -> Result<(), DxfError> {
     common(record)?;
     let name = record.required(2)?.trim();
     if name.is_empty() || name.len() > 255 {
@@ -54,10 +50,7 @@ pub(super) fn read(
     for (slot, code) in scale.iter_mut().zip([41, 42, 43]) {
         *slot = record.number(code, Some(1.0))?;
         if !(1e-9..=1e9).contains(&slot.abs()) {
-            return Err(error(
-                &format!("INSERT {name}"),
-                "scale factor must be nonzero and within 1e-9 to 1e9",
-            ));
+            return Err(error(&format!("INSERT {name}"), "scale factor must be nonzero and within 1e-9 to 1e9"));
         }
     }
     let count = |code: u16| -> Result<u32, DxfError> {
@@ -146,9 +139,7 @@ impl<'a> Definitions<'a> {
                     record.validate()?;
                     break &begin[..begin.len() - before.len()];
                 }
-                "BLOCK" | "ENDSEC" | "SECTION" | "EOF" => {
-                    return Err(error(&context, "missing ENDBLK"));
-                }
+                "BLOCK" | "ENDSEC" | "SECTION" | "EOF" => return Err(error(&context, "missing ENDBLK")),
                 _ => {}
             }
         };
@@ -156,14 +147,7 @@ impl<'a> Definitions<'a> {
         if self.blocks.contains_key(&key) {
             return Err(error(&context, "duplicate block definition"));
         }
-        self.blocks.insert(
-            key,
-            Definition {
-                name: name.into(),
-                base,
-                body,
-            },
-        );
+        self.blocks.insert(key, Definition { name: name.into(), base, body });
         Ok(())
     }
 }
@@ -214,11 +198,7 @@ struct Expansion<'d, 'a> {
 /// Expand every top-level INSERT of `state` into its primitives.
 pub(super) fn expand(defs: &Definitions<'_>, state: &mut State) -> Result<(), DxfError> {
     let top = std::mem::take(&mut state.inserts);
-    let mut run = Expansion {
-        defs,
-        read: BTreeMap::new(),
-        stack: Vec::new(),
-    };
+    let mut run = Expansion { defs, read: BTreeMap::new(), stack: Vec::new() };
     for insert in &top {
         run.insert(state, insert, Affine::IDENTITY, &insert.layer)?;
     }
@@ -226,23 +206,14 @@ pub(super) fn expand(defs: &Definitions<'_>, state: &mut State) -> Result<(), Dx
 }
 
 impl Expansion<'_, '_> {
-    fn insert(
-        &mut self,
-        state: &mut State,
-        insert: &InsertRef,
-        outer: Affine,
-        layer: &str,
-    ) -> Result<(), DxfError> {
+    fn insert(&mut self, state: &mut State, insert: &InsertRef, outer: Affine, layer: &str) -> Result<(), DxfError> {
         let context = format!("INSERT {}", insert.name);
         let key = insert.name.to_ascii_uppercase();
         if self.stack.contains(&key) {
             return Err(error(&context, "cyclic block reference"));
         }
         if self.stack.len() >= MAX_BLOCK_DEPTH {
-            return Err(error(
-                &context,
-                &format!("blocks nest deeper than {MAX_BLOCK_DEPTH} levels"),
-            ));
+            return Err(error(&context, &format!("blocks nest deeper than {MAX_BLOCK_DEPTH} levels")));
         }
         let defs = self.defs;
         let def = defs
@@ -251,10 +222,7 @@ impl Expansion<'_, '_> {
             .ok_or_else(|| error(&context, "block is not defined"))?;
         let copies = u64::from(insert.columns) * u64::from(insert.rows);
         if copies > state.limits.max_vertices as u64 {
-            return Err(error(
-                &context,
-                &format!("array of {copies} copies exceeds the vertex limit"),
-            ));
+            return Err(error(&context, &format!("array of {copies} copies exceeds the vertex limit")));
         }
         let base = def.base;
         let body = self.body(state, &key)?;
@@ -269,11 +237,7 @@ impl Expansion<'_, '_> {
                 let dy = f64::from(row) * insert.spacing[1];
                 let local = Affine::insert(
                     [cos * sx, -sin * sy, sin * sx, cos * sy],
-                    [
-                        insert.at[0] + cos * dx - sin * dy,
-                        insert.at[1] + sin * dx + cos * dy,
-                        insert.at[2],
-                    ],
+                    [insert.at[0] + cos * dx - sin * dy, insert.at[1] + sin * dx + cos * dy, insert.at[2]],
                     sz,
                     base,
                 );
@@ -283,11 +247,7 @@ impl Expansion<'_, '_> {
                 }
                 for item in &body.items {
                     // DXF rule: block geometry on layer "0" takes the layer of its INSERT.
-                    let to = if item.layer() == "0" {
-                        layer
-                    } else {
-                        item.layer()
-                    };
+                    let to = if item.layer() == "0" { layer } else { item.layer() };
                     let placed = match item {
                         Item::Primitive(p) => place(state, &m, &p.primitive, &context)?,
                         Item::Curve(c) => place_curve(state, &m, &c.curve, &context)?,
@@ -298,11 +258,7 @@ impl Expansion<'_, '_> {
                     }
                 }
                 for nested in &body.inserts {
-                    let to = if nested.layer == "0" {
-                        layer
-                    } else {
-                        nested.layer.as_str()
-                    };
+                    let to = if nested.layer == "0" { layer } else { nested.layer.as_str() };
                     self.insert(state, nested, m, to)?;
                 }
             }
@@ -318,10 +274,7 @@ impl Expansion<'_, '_> {
             return Ok(Rc::clone(body));
         }
         let defs = self.defs;
-        let def = defs
-            .blocks
-            .get(key)
-            .ok_or_else(|| error(key, "block is not defined"))?;
+        let def = defs.blocks.get(key).ok_or_else(|| error(key, "block is not defined"))?;
         let primitives = std::mem::take(&mut state.doc.primitives);
         let elevation = state.doc.elevation.take();
         let annotations = std::mem::take(&mut state.doc.annotations);
@@ -348,10 +301,7 @@ impl Expansion<'_, '_> {
 /// One unit of expansion work: a copy or a placed primitive. Bounded by the vertex limit.
 fn count(state: &mut State, context: &str) -> Result<(), DxfError> {
     if state.doc.summary.vertices >= state.limits.max_vertices {
-        return Err(error(
-            context,
-            "expanded block geometry exceeds the vertex limit",
-        ));
+        return Err(error(context, "expanded block geometry exceeds the vertex limit"));
     }
     state.doc.summary.vertices += 1;
     Ok(())

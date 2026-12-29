@@ -65,20 +65,13 @@ fn obround() -> Vec<Triangle> {
         let (a, b) = (p[k], p[(k + 1) % n]);
         let at = |q: [f64; 2], z: f64| turned([q[0], q[1], z]);
         out.push(Triangle::new(at([0.0, 0.0], 0.0), at(b, 0.0), at(a, 0.0)));
-        out.push(Triangle::new(
-            at([0.0, 0.0], 20.0),
-            at(a, 20.0),
-            at(b, 20.0),
-        ));
+        out.push(Triangle::new(at([0.0, 0.0], 20.0), at(a, 20.0), at(b, 20.0)));
     }
     out
 }
 
 fn pick_faces(f: &Features) -> usize {
-    feature::weld_keys(f)
-        .into_iter()
-        .collect::<BTreeSet<_>>()
-        .len()
+    feature::weld_keys(f).into_iter().collect::<BTreeSet<_>>().len()
 }
 
 fn ids(f: &Features) -> Vec<u64> {
@@ -92,28 +85,12 @@ fn ids(f: &Features) -> Vec<u64> {
 fn each_flat_of_a_turned_obround_is_one_pick_face() {
     let f = feature::features_of_facets(&obround());
     assert_eq!(pick_faces(&f), 6, "two flats, two round ends, two caps");
-    let mut areas: Vec<f64> = f
-        .faces
-        .iter()
-        .filter(|f| f.area > 100.0)
-        .map(|f| f.area)
-        .collect();
+    let mut areas: Vec<f64> = f.faces.iter().filter(|f| f.area > 100.0).map(|f| f.area).collect();
     areas.sort_by(f64::total_cmp);
-    assert_eq!(
-        areas.len(),
-        4,
-        "the flats and the caps are whole faces: {areas:?}"
-    );
-    assert!(
-        (areas[0] - 600.0).abs() < 1e-3 && (areas[1] - 600.0).abs() < 1e-3,
-        "30 x 20 flats: {areas:?}"
-    );
+    assert_eq!(areas.len(), 4, "the flats and the caps are whole faces: {areas:?}");
+    assert!((areas[0] - 600.0).abs() < 1e-3 && (areas[1] - 600.0).abs() < 1e-3, "30 x 20 flats: {areas:?}");
     for face in f.faces.iter().filter(|f| f.area > 100.0) {
-        assert_eq!(
-            face.loops.len(),
-            1,
-            "one outline, no seam of the mesh left in it"
-        );
+        assert_eq!(face.loops.len(), 1, "one outline, no seam of the mesh left in it");
         assert_eq!(face.loops[0].kind, LoopKind::Outer);
     }
 }
@@ -142,15 +119,8 @@ fn a_real_bend_stays_a_bend() {
     // Each strip of a 1 mm wide, r 10 000 wall stands 1e-4 mm off its neighbour.
     let t = arc_wall(10_000.0, 1.0, 12);
     let f = feature::features_of_facets(&t);
-    assert!(
-        f.faces.len() >= 12,
-        "no strip joins its neighbour: {} faces",
-        f.faces.len()
-    );
-    assert!(
-        f.faces.iter().all(|f| f.facets.len() <= 2),
-        "a face is a strip or half of one"
-    );
+    assert!(f.faces.len() >= 12, "no strip joins its neighbour: {} faces", f.faces.len());
+    assert!(f.faces.iter().all(|f| f.facets.len() <= 2), "a face is a strip or half of one");
     assert_eq!(pick_faces(&f), 1, "the wall is one pick");
 }
 
@@ -164,8 +134,7 @@ fn a_slow_curve_does_not_creep_into_one_flat() {
     for face in &f.faces {
         for &i in &face.facets {
             for c in [t[i as usize].a, t[i as usize].b, t[i as usize].c] {
-                let d = c.x * face.normal[0] + c.y * face.normal[1] + c.z * face.normal[2]
-                    - face.offset;
+                let d = c.x * face.normal[0] + c.y * face.normal[1] + c.z * face.normal[2] - face.offset;
                 assert!(d.abs() < 3e-6, "a corner is {d} mm off its face");
             }
         }
@@ -195,11 +164,7 @@ fn each_planar_face_of_a_step_file_is_one_face_and_one_pick_of_its_own() {
         planes += 1;
         assert_eq!(on.len(), 1, "source plane {id} is one face");
         for face in on {
-            assert_eq!(
-                sources[&keys[*face as usize]].len(),
-                1,
-                "a click on plane {id} picks it alone"
-            );
+            assert_eq!(sources[&keys[*face as usize]].len(), 1, "a click on plane {id} picks it alone");
         }
     }
     assert_eq!(planes, 10, "the planes of the part");

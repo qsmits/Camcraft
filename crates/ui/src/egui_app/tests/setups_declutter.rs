@@ -21,11 +21,8 @@ fn cube_path() -> std::path::PathBuf {
 /// Whether any painted label on a page contains `text` (the page may repeat one;
 /// the browser tree always shows its own `Browser: ...` rows, #1989).
 fn shows(h: &Harness<'static, ShellUi>, text: &str) -> bool {
-    h.query_all_by_label_contains(text).any(|n| {
-        n.accesskit_node()
-            .label()
-            .is_none_or(|l| !l.starts_with("Browser: "))
-    })
+    h.query_all_by_label_contains(text)
+        .any(|n| n.accesskit_node().label().is_none_or(|l| !l.starts_with("Browser: ")))
 }
 
 fn open(h: &mut Harness<'static, ShellUi>, t: UiTarget) {
@@ -40,18 +37,12 @@ fn two_setups_and_a_plate() -> Harness<'static, ShellUi> {
     {
         let st = &mut h.state_mut().state;
         for _ in 0..2 {
-            st.pending.push_back(CommandKind::CreateSetup {
-                name: None,
-                datum_from: None,
-            });
+            st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
             st.drain_actions();
         }
         st.pending.push_back(CommandKind::ImportFile(cube_path()));
         st.settle();
-        st.pending.push_back(CommandKind::TagFixture {
-            name: "cube".into(),
-            setup: Some("Setup1".into()),
-        });
+        st.pending.push_back(CommandKind::TagFixture { name: "cube".into(), setup: Some("Setup1".into()) });
         st.drain_actions();
     }
     h
@@ -61,32 +52,17 @@ fn two_setups_and_a_plate() -> Harness<'static, ShellUi> {
 fn each_setup_page_keeps_its_settings() {
     let mut h = two_setups_and_a_plate();
     for name in ["Setup1", "Setup2"] {
-        h.state_mut()
-            .state
-            .pending
-            .push_back(CommandKind::ActivateSetup(Some(name.into())));
+        h.state_mut().state.pending.push_back(CommandKind::ActivateSetup(Some(name.into())));
         h.state_mut().state.drain_actions();
-        open(
-            &mut h,
-            UiTarget::SetupNode(name.into(), SetupPage::Settings),
-        );
+        open(&mut h, UiTarget::SetupNode(name.into(), SetupPage::Settings));
         open(&mut h, UiTarget::Wcs);
         for text in MOVED {
             assert!(shows(&h, text), "{name} page shows {text:?}");
         }
-        open(
-            &mut h,
-            UiTarget::SetupNode(name.into(), SetupPage::Fixtures),
-        );
-        assert!(
-            shows(&h, "orkholding"),
-            "{name} fixtures page shows Workholding"
-        );
+        open(&mut h, UiTarget::SetupNode(name.into(), SetupPage::Fixtures));
+        assert!(shows(&h, "orkholding"), "{name} fixtures page shows Workholding");
         open(&mut h, UiTarget::SetupNode(name.into(), SetupPage::Tools));
-        assert!(
-            shows(&h, "Time and travel"),
-            "{name} tools group shows the tool list"
-        );
+        assert!(shows(&h, "Time and travel"), "{name} tools group shows the tool list");
     }
 }
 
@@ -96,23 +72,14 @@ fn a_document_without_setups_has_its_workholding_in_the_group() {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1280.0, 720.0))
         .build_ui_state(frame, ShellUi::blank());
-    open(
-        &mut h,
-        UiTarget::SetupNode(String::new(), SetupPage::Settings),
-    );
+    open(&mut h, UiTarget::SetupNode(String::new(), SetupPage::Settings));
     for text in ["Time and travel", "Add workholding"] {
         assert!(!shows(&h, text), "{text:?} is folded");
     }
-    open(
-        &mut h,
-        UiTarget::SetupNode(String::new(), SetupPage::Fixtures),
-    );
+    open(&mut h, UiTarget::SetupNode(String::new(), SetupPage::Fixtures));
     assert!(shows(&h, "Add workholding"));
     open(&mut h, UiTarget::SetupNode(String::new(), SetupPage::Tools));
-    assert!(
-        shows(&h, "Time and travel"),
-        "the tool list is in the Tools group"
-    );
+    assert!(shows(&h, "Time and travel"), "the tool list is in the Tools group");
 }
 
 /// #1197: with one setup the workholding is one click away.
@@ -121,10 +88,7 @@ fn one_setup_keeps_workholding_in_its_group() {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1280.0, 1400.0))
         .build_ui_state(frame, ShellUi::fresh());
-    open(
-        &mut h,
-        UiTarget::SetupNode("Setup1".into(), SetupPage::Settings),
-    );
+    open(&mut h, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
     assert!(!shows(&h, "Add workholding"), "folded");
     h.get_by_label("Workholding group").click();
     h.run_steps(3);

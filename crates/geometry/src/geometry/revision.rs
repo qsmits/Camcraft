@@ -135,10 +135,7 @@ pub fn chain_ids(features: &Features) -> Vec<u64> {
 /// pick graph (#6930), the ids its picks store.
 #[must_use]
 pub fn chain_ids_in(features: &Features, sides: Option<&[feature::SourceSides]>) -> Vec<u64> {
-    let mut ids: Vec<u64> = feature::chains_in(features, sides)
-        .iter()
-        .map(|c| c.id)
-        .collect();
+    let mut ids: Vec<u64> = feature::chains_in(features, sides).iter().map(|c| c.id).collect();
     ids.sort_unstable();
     ids.dedup();
     ids
@@ -201,31 +198,15 @@ mod tests {
     /// The 0..10 cube's silent twin: twelve facets, the same AABB, the same
     /// height - a diamond-based prism. Every wall is a different plane.
     fn diamond_prism() -> Vec<Triangle> {
-        let (a, b, c, d) = (
-            p([5., 0., 0.]),
-            p([10., 5., 0.]),
-            p([5., 10., 0.]),
-            p([0., 5., 0.]),
-        );
-        let (a1, b1, c1, d1) = (
-            p([5., 0., 10.]),
-            p([10., 5., 10.]),
-            p([5., 10., 10.]),
-            p([0., 5., 10.]),
-        );
+        let (a, b, c, d) = (p([5., 0., 0.]), p([10., 5., 0.]), p([5., 10., 0.]), p([0., 5., 0.]));
+        let (a1, b1, c1, d1) = (p([5., 0., 10.]), p([10., 5., 10.]), p([5., 10., 10.]), p([0., 5., 10.]));
         vec![
-            Triangle::new(a, b, c),
-            Triangle::new(a, c, d), // bottom
-            Triangle::new(a1, c1, b1),
-            Triangle::new(a1, d1, c1), // top
-            Triangle::new(a, b, b1),
-            Triangle::new(a, b1, a1), // four walls
-            Triangle::new(b, c, c1),
-            Triangle::new(b, c1, b1),
-            Triangle::new(c, d, d1),
-            Triangle::new(c, d1, c1),
-            Triangle::new(d, a, a1),
-            Triangle::new(d, a1, d1),
+            Triangle::new(a, b, c), Triangle::new(a, c, d), // bottom
+            Triangle::new(a1, c1, b1), Triangle::new(a1, d1, c1), // top
+            Triangle::new(a, b, b1), Triangle::new(a, b1, a1), // four walls
+            Triangle::new(b, c, c1), Triangle::new(b, c1, b1),
+            Triangle::new(c, d, d1), Triangle::new(c, d1, c1),
+            Triangle::new(d, a, a1), Triangle::new(d, a1, d1),
         ]
     }
 
@@ -240,20 +221,8 @@ mod tests {
 
     #[test]
     fn signature_ignores_facet_order_and_diagonals() {
-        let flat_a = quad(
-            [0., 0., 0.],
-            [10., 0., 0.],
-            [10., 10., 0.],
-            [0., 10., 0.],
-            false,
-        );
-        let mut flat_b = quad(
-            [0., 0., 0.],
-            [10., 0., 0.],
-            [10., 10., 0.],
-            [0., 10., 0.],
-            true,
-        );
+        let flat_a = quad([0., 0., 0.], [10., 0., 0.], [10., 10., 0.], [0., 10., 0.], false);
+        let mut flat_b = quad([0., 0., 0.], [10., 0., 0.], [10., 10., 0.], [0., 10., 0.], true);
         flat_b.reverse(); // facet reorder on top of the diagonal flip
         let fa = features_of_facets(&flat_a);
         let fb = features_of_facets(&flat_b);

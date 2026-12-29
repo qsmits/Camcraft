@@ -11,7 +11,7 @@
 use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Point2;
 
-use super::{KERF_TOL, WireFinding, WireUnder, dist};
+use super::{dist, WireFinding, WireUnder, KERF_TOL};
 
 /// The wire as the laws read it: each vertex on the programmed plane
 /// `z0` and the wire's lean there per unit height (0 when vertical).
@@ -35,11 +35,7 @@ impl Wire {
     /// The wire's polyline in the plane at height `z`.
     pub(crate) fn at(&self, z: f64) -> Vec<Point2> {
         let dz = z - self.z0;
-        self.pts
-            .iter()
-            .zip(&self.lean)
-            .map(|(p, t)| Point2::new(p.x + t[0] * dz, p.y + t[1] * dz))
-            .collect()
+        self.pts.iter().zip(&self.lean).map(|(p, t)| Point2::new(p.x + t[0] * dz, p.y + t[1] * dz)).collect()
     }
 
     /// The wire through its first `n` points (#539: a tabbed cut's main
@@ -49,13 +45,7 @@ impl Wire {
             return None;
         }
         let seg = self.seg.get(..n.saturating_sub(1))?.to_vec();
-        Some(Wire {
-            pts: self.pts.get(..n)?.to_vec(),
-            lean: self.lean.get(..n)?.to_vec(),
-            z0: self.z0,
-            seg,
-            breaks: Vec::new(),
-        })
+        Some(Wire { pts: self.pts.get(..n)?.to_vec(), lean: self.lean.get(..n)?.to_vec(), z0: self.z0, seg, breaks: Vec::new() })
     }
 
     /// Whether any move is an arc, read as chords.
@@ -82,13 +72,7 @@ pub(super) struct Reading {
 
 impl Reading {
     pub(super) fn new(tol: f64) -> Self {
-        Reading {
-            tol,
-            first: None,
-            moves: 0,
-            under: None,
-            deepest: 0.0,
-        }
+        Reading { tol, first: None, moves: 0, under: None, deepest: 0.0 }
     }
 
     /// Move `move_no` (1-based): its kerf needs `need` and the product
@@ -108,16 +92,7 @@ impl Reading {
     pub(super) fn close(self, z: f64) -> (Option<WireFinding>, Option<WireUnder>) {
         let (moves, tol, deepest) = (self.moves, self.tol, self.deepest);
         (
-            self.first.map(|(move_no, at, depth)| WireFinding::Gouge {
-                move_no,
-                z,
-                at,
-                depth,
-                moves,
-                tol,
-                deepest,
-                chord: false,
-            }),
+            self.first.map(|(move_no, at, depth)| WireFinding::Gouge { move_no, z, at, depth, moves, tol, deepest, chord: false }),
             self.under.map(|(depth, at)| WireUnder { depth, z, at }),
         )
     }
@@ -127,35 +102,20 @@ impl Reading {
 /// product point `at`: `k` for a vertical wire, `k * sqrt(1 + (t.u)^2)`
 /// for a lean `t` (interpolated at the wire's nearest point) and `u`
 /// the direction from that point to `at`.
-pub(super) fn reach(
-    k: f64,
-    a: Point2,
-    b: Point2,
-    ta: Option<[f64; 2]>,
-    tb: Option<[f64; 2]>,
-    at: Point2,
-) -> f64 {
+pub(super) fn reach(k: f64, a: Point2, b: Point2, ta: Option<[f64; 2]>, tb: Option<[f64; 2]>, at: Point2) -> f64 {
     let (ta, tb) = (ta.unwrap_or([0.0; 2]), tb.unwrap_or([0.0; 2]));
     if ta == [0.0; 2] && tb == [0.0; 2] {
         return k;
     }
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let s = if l2 > 0.0 {
-        (((at.x - a.x) * dx + (at.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let s = if l2 > 0.0 { (((at.x - a.x) * dx + (at.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     let w = Point2::new(a.x + s * dx, a.y + s * dy);
     let t = [ta[0] + s * (tb[0] - ta[0]), ta[1] + s * (tb[1] - ta[1])];
     let (ux, uy) = (at.x - w.x, at.y - w.y);
     let ul = ux.hypot(uy);
     // Standing on the product: any reach gouges; the widest is said.
-    let tu = if ul > 0.0 {
-        (t[0] * ux + t[1] * uy) / ul
-    } else {
-        t[0].hypot(t[1])
-    };
+    let tu = if ul > 0.0 { (t[0] * ux + t[1] * uy) / ul } else { t[0].hypot(t[1]) };
     k * tu.mul_add(tu, 1.0).sqrt()
 }
 
@@ -178,12 +138,8 @@ pub(super) fn polyline(path: &Toolpath, taper: bool) -> Result<Wire, String> {
             Some(_) if !taper => Err(format!(
                 "move {n} states a pose, and the cut states no taper - the wire laws read a pose only as a stated taper's lean"
             )),
-            Some(a) if a.iter().all(|c| c.is_finite()) && a[2] > 0.0175 => {
-                Ok([a[0] / a[2], a[1] / a[2]])
-            }
-            Some(_) => Err(format!(
-                "move {n} states a pose the wire cannot hold (it leans past 89 degrees or is not a direction)"
-            )),
+            Some(a) if a.iter().all(|c| c.is_finite()) && a[2] > 0.0175 => Ok([a[0] / a[2], a[1] / a[2]]),
+            Some(_) => Err(format!("move {n} states a pose the wire cannot hold (it leans past 89 degrees or is not a direction)")),
         }
     };
     let mut pts = vec![Point2::new(m0.from.x, m0.from.y)];
@@ -193,35 +149,25 @@ pub(super) fn polyline(path: &Toolpath, taper: bool) -> Result<Wire, String> {
     for (i, m) in path.moves.iter().enumerate() {
         let n = i + 1;
         if m.arc.is_some() && (taper || m.axis.is_some()) {
-            return Err(format!(
-                "move {n} is an arc on a leaning wire - the wire laws read a cone's arc as no move; cut the taper with straight moves"
-            ));
+            return Err(format!("move {n} is an arc on a leaning wire - the wire laws read a cone's arc as no move; cut the taper with straight moves"));
         }
-        let finite = [m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z]
-            .iter()
-            .all(|c| c.is_finite());
+        let finite = [m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z].iter().all(|c| c.is_finite());
         if !finite || (m.from.z - m0.from.z).abs() > 1e-9 || (m.to.z - m0.from.z).abs() > 1e-9 {
             return Err(format!("move {n} leaves the programmed plane"));
         }
         let from = Point2::new(m.from.x, m.from.y);
         if pts.last().is_some_and(|l| dist::pp(*l, from) > 1e-6) {
-            return Err(format!(
-                "move {n} does not start where the move before it ended"
-            ));
+            return Err(format!("move {n} does not start where the move before it ended"));
         }
         // A pass boundary (#3216): the travel itself is no cut - the
         // vertex it lands on opens the next pass, the segment that
         // reached it belongs to no pass.
         if m.kind == MoveKind::Rapid {
             if m.arc.is_some() {
-                return Err(format!(
-                    "move {n} is a rapid arc - a pass boundary travels straight"
-                ));
+                return Err(format!("move {n} is a rapid arc - a pass boundary travels straight"));
             }
             if i + 1 == path.moves.len() {
-                return Err(format!(
-                    "move {n} is a pass boundary with no pass after it - regenerate the path"
-                ));
+                return Err(format!("move {n} is a pass boundary with no pass after it - regenerate the path"));
             }
             pts.push(Point2::new(m.to.x, m.to.y));
             lean.push([0.0; 2]);
@@ -230,9 +176,7 @@ pub(super) fn polyline(path: &Toolpath, taper: bool) -> Result<Wire, String> {
             continue;
         }
         if m.arc.is_some() {
-            let cs = super::arcs::chords(m).ok_or_else(|| {
-                format!("move {n} is an arc the wire laws cannot read (not a flat XY circle)")
-            })?;
+            let cs = super::arcs::chords(m).ok_or_else(|| format!("move {n} is an arc the wire laws cannot read (not a flat XY circle)"))?;
             for (q, sag) in cs {
                 pts.push(q);
                 lean.push([0.0; 2]);
@@ -244,11 +188,5 @@ pub(super) fn polyline(path: &Toolpath, taper: bool) -> Result<Wire, String> {
         lean.push(lean_of(n, m.axis)?);
         seg.push((n, 0.0));
     }
-    Ok(Wire {
-        pts,
-        lean,
-        z0: m0.from.z,
-        seg,
-        breaks,
-    })
+    Ok(Wire { pts, lean, z0: m0.from.z, seg, breaks })
 }

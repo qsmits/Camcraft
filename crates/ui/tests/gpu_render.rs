@@ -22,14 +22,14 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use egui_wgpu::wgpu;
+use image::{ImageFormat, RgbaImage};
 use camcraft_app::geometry::transform_point;
 use camcraft_app::stock::{StockShape, stock_mesh};
 use camcraft_app::{model, setup, setup_align};
 use camcraft_ui::interact;
 use camcraft_ui::state::{CommandKind, DisplayMode, State};
 use camcraft_ui::viewport::{Camera, GpuPart, ProjectionMode, View3D};
-use egui_wgpu::wgpu;
-use image::{ImageFormat, RgbaImage};
 
 /// #2958: the wide overlay lines and MSAA, on this binary's device.
 #[path = "gpu_render/wide_lines.rs"]
@@ -47,10 +47,8 @@ mod device;
 use device::shared_device;
 
 // #8695 the dashed rapid line, #8694 what a selected part and stock draw.
-#[path = "gpu_render/dashed_rapid.rs"]
-mod dashed_rapid;
-#[path = "gpu_render/selection_ink.rs"]
-mod selection_ink;
+#[path = "gpu_render/dashed_rapid.rs"] mod dashed_rapid;
+#[path = "gpu_render/selection_ink.rs"] mod selection_ink;
 
 const SIDE: u32 = 256;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -137,9 +135,7 @@ fn render_mode(
     cam: &Camera,
     display: DisplayMode,
 ) -> Option<(Vec<u8>, u32, u32)> {
-    let _gpu_guard = GPU_TEST_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _gpu_guard = GPU_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (device, queue) = shared_device()?;
     let (device, queue) = (device.as_ref(), queue.as_ref());
     let mut view = View3D::new(device, FORMAT, SIDE, SIDE);
@@ -168,9 +164,7 @@ fn changed_pixels(img: &[u8]) -> usize {
     let bg: [u8; 4] = img[..4].try_into().expect("frame wider than 4 px");
     img.chunks(4)
         .filter(|p| {
-            p.iter()
-                .zip(bg)
-                .any(|(a, b)| i32::from(*a) - i32::from(b) > 6 || i32::from(b) - i32::from(*a) > 6)
+            p.iter().zip(bg).any(|(a, b)| i32::from(*a) - i32::from(b) > 6 || i32::from(b) - i32::from(*a) > 6)
         })
         .count()
 }
@@ -181,10 +175,7 @@ fn distinct_colors(img: &[u8]) -> usize {
     let bg: [u8; 4] = img[..4].try_into().expect("frame wider than 4 px");
     let mut hues = HashSet::new();
     for p in img.chunks(4) {
-        if p.iter()
-            .zip(bg)
-            .any(|(a, b)| (i32::from(*a) - i32::from(b)).abs() > 6)
-        {
+        if p.iter().zip(bg).any(|(a, b)| (i32::from(*a) - i32::from(b)).abs() > 6) {
             hues.insert((p[0] >> 4, p[1] >> 4, p[2] >> 4));
         }
     }
@@ -269,40 +260,20 @@ fn model_reads_through_translucent_stock() {
 /// in for - a 12x12x20 box faced to 18, at the app suite's coarse cell.
 #[test]
 fn machined_mesh_paints_as_stock() {
-    use camcraft_app::commands::{
-        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-    };
-    use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
+    use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+    use camcraft_app::geometry::{cube, IDENTITY_Q, Point3};
     use camcraft_app::operation::{Height, OpParams, SrcRef};
     use camcraft_app::schema::Location;
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let loc = Location {
-        pos: Point3::ZERO,
-        rot: IDENTITY_Q,
-    };
-    let shape = StockShape::Box {
-        dx: 12.0,
-        dy: 12.0,
-        dz: 20.0,
-    };
-    history.execute(
-        &world,
-        SetStock::new(&world, shape, loc).expect("box stock"),
-    );
-    let tool = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t);
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool.expect("catalog entry")).expect("tool"),
-    );
+    let loc = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
+    let shape = StockShape::Box { dx: 12.0, dy: 12.0, dz: 20.0 };
+    history.execute(&world, SetStock::new(&world, shape, loc).expect("box stock"));
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t);
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool.expect("catalog entry")).expect("tool"));
     let part = cube(Point3::new(-6.0, -6.0, 0.0), Point3::new(6.0, 6.0, 18.0));
     history.execute(&world, ImportModel::from_mesh("part", part));
-    let params = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
+    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(),
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -312,51 +283,23 @@ fn machined_mesh_paints_as_stock() {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         picks: Default::default(),
     };
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params)
-            .expect("create"),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
-    let fv = camcraft_app::stock_view::field_view_with(&world, 12.0 * 12.0 * 20.0 / 3.6)
-        .expect("field view");
+    history.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("create"));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    let fv = camcraft_app::stock_view::field_view_with(&world, 12.0 * 12.0 * 20.0 / 3.6).expect("field view");
     let tris = camcraft_app::stock_export::machined_mesh(&fv).expect("a closed shell");
-    let verts = tris
-        .iter()
-        .flat_map(|t| [t.a, t.b, t.c].map(|p| [p.x as f32, p.y as f32, p.z as f32]))
-        .collect();
-    let part = GpuPart {
-        source: None,
-        verts,
-        selected: false,
-        stock: true,
-        fill: false,
-        classes: Vec::new(),
-    };
-    let cam = Camera {
-        target: [0.0, 0.0, 10.0],
-        yaw: 0.9,
-        pitch: 0.5,
-        dist: 50.0,
-        ..Camera::default()
-    };
+    let verts = tris.iter().flat_map(|t| [t.a, t.b, t.c].map(|p| [p.x as f32, p.y as f32, p.z as f32])).collect();
+    let part = GpuPart { source: None, verts, selected: false, stock: true, fill: false, classes: Vec::new() };
+    let cam = Camera { target: [0.0, 0.0, 10.0], yaw: 0.9, pitch: 0.5, dist: 50.0, ..Camera::default() };
     let Some((img, w, h)) = render(&[part], &cam) else {
         eprintln!("gpu test skipped: no usable adapter");
         return;
     };
     let changed = changed_pixels(&img);
     let total = (w * h) as usize;
-    assert!(
-        changed > total / 20 && changed < total - total / 20,
-        "the machined shell paints a band: {changed}/{total}"
-    );
+    assert!(changed > total / 20 && changed < total - total / 20, "the machined shell paints a band: {changed}/{total}");
 }
 
 #[test]
@@ -386,14 +329,8 @@ fn wireframe_paints_wire_not_faces() {
     let total = (w * h) as usize;
     let s = changed_pixels(&shaded);
     let t = changed_pixels(&wire);
-    assert!(
-        s > total / 16,
-        "shaded should flood the silhouette: {s}/{total}"
-    );
-    assert!(
-        t > 100,
-        "wireframe must still draw its (brightened) wire: {t} px"
-    );
+    assert!(s > total / 16, "shaded should flood the silhouette: {s}/{total}");
+    assert!(t > 100, "wireframe must still draw its (brightened) wire: {t} px");
     assert!(t * 3 < s, "wireframe paints lines, not faces: {t} vs {s}");
 }
 
@@ -411,37 +348,21 @@ fn shaded_drops_the_wire_and_hidden_edges_add_the_far_wire() {
     let Some((plain, _, _)) = render_mode(&cube, &test_cam(), DisplayMode::Shaded) else {
         return;
     };
-    let Some((hidden, _, _)) = render_mode(&cube, &test_cam(), DisplayMode::ShadedHiddenEdges)
-    else {
+    let Some((hidden, _, _)) = render_mode(&cube, &test_cam(), DisplayMode::ShadedHiddenEdges) else {
         return;
     };
     let differ = |a: &[u8], b: &[u8]| a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p != q).count();
     let fill = changed_pixels(&edges);
     for (name, img) in [("Shaded", &plain), ("Shaded, with hidden edges", &hidden)] {
         let n = changed_pixels(img);
-        assert!(
-            n * 10 > fill * 9 && n * 9 < fill * 10,
-            "{name} fills the same silhouette: {n} vs {fill}"
-        );
+        assert!(n * 10 > fill * 9 && n * 9 < fill * 10, "{name} fills the same silhouette: {n} vs {fill}");
     }
     let wire = differ(&edges, &plain);
-    assert!(
-        wire > 100,
-        "the front wire is gone in Shaded: {wire} px differ"
-    );
+    assert!(wire > 100, "the front wire is gone in Shaded: {wire} px differ");
     let far = differ(&edges, &hidden);
-    assert!(
-        far > 50,
-        "the hidden edges add wire behind the faces: {far} px differ"
-    );
-    assert!(
-        far < fill / 4,
-        "the hidden edges are lines, not faces: {far} of {fill}"
-    );
-    assert!(
-        differ(&plain, &hidden) > wire,
-        "hidden edges keep the front wire and add the far wire"
-    );
+    assert!(far > 50, "the hidden edges add wire behind the faces: {far} px differ");
+    assert!(far < fill / 4, "the hidden edges are lines, not faces: {far} of {fill}");
+    assert!(differ(&plain, &hidden) > wire, "hidden edges keep the front wire and add the far wire");
 }
 
 /// One frame of `parts` with the shade data of #2834 uploaded and the
@@ -453,18 +374,14 @@ fn render_shade(
     shade: &camcraft_ui::shade_pass::Shade,
     fx: camcraft_ui::draw_list::Effects,
 ) -> Option<(Vec<u8>, u32, u32)> {
-    let _gpu_guard = GPU_TEST_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _gpu_guard = GPU_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (device, queue) = shared_device()?;
     let (device, queue) = (device.as_ref(), queue.as_ref());
     let mut view = View3D::new(device, FORMAT, SIDE, SIDE);
     view.set_document(device, queue, parts);
     view.set_shade(device, queue, shade);
     view.set_effects(fx);
-    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("gpu-test-shade"),
-    });
+    let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("gpu-test-shade") });
     view.render(queue, &mut enc, &cam.mvp(1.0), cam.eye_f32(), display);
     queue.submit([enc.finish()]);
     view.snapshot_rgba(device, queue)
@@ -482,27 +399,18 @@ fn brightness(img: &[u8], ix: usize) -> i32 {
 fn the_ground_shadow_darkens_the_ground_and_not_the_model() {
     use camcraft_ui::draw_list::Effects;
     let cube = [model_part(40.0)];
-    let floor = cube[0]
-        .verts
-        .iter()
-        .map(|v| v[2])
-        .fold(f32::INFINITY, f32::min);
+    let floor = cube[0].verts.iter().map(|v| v[2]).fold(f32::INFINITY, f32::min);
     let shade = camcraft_ui::shade_pass::Shade {
         shadow: Arc::new(camcraft_ui::ground_shadow::mesh(&[&cube[0].verts], floor)),
         ..Default::default()
     };
     assert!(!shade.shadow.is_empty(), "the cube has a shadow mesh");
-    let on = Effects {
-        ground_shadow: true,
-        ambient_occlusion: false,
-    };
+    let on = Effects { ground_shadow: true, ambient_occlusion: false };
     let Some((plain, w, h)) = render(&cube, &test_cam()) else {
         eprintln!("gpu test skipped: no usable adapter");
         return;
     };
-    let Some((shadowed, _, _)) =
-        render_shade(&cube, &test_cam(), DisplayMode::ShadedEdges, &shade, on)
-    else {
+    let Some((shadowed, _, _)) = render_shade(&cube, &test_cam(), DisplayMode::ShadedEdges, &shade, on) else {
         return;
     };
     let total = (w * h) as usize;
@@ -511,48 +419,23 @@ fn the_ground_shadow_darkens_the_ground_and_not_the_model() {
         if plain[i * 4..i * 4 + 4] == shadowed[i * 4..i * 4 + 4] {
             continue;
         }
-        if off_background(&plain, i) {
-            model += 1
-        } else {
-            ground += 1
-        }
+        if off_background(&plain, i) { model += 1 } else { ground += 1 }
         if brightness(&shadowed, i) > brightness(&plain, i) {
             lighter += 1;
         }
     }
-    assert!(
-        ground > 100,
-        "the shadow paints a rim on the ground beside the model: {ground} px"
-    );
+    assert!(ground > 100, "the shadow paints a rim on the ground beside the model: {ground} px");
     assert_eq!(lighter, 0, "a shadow never makes a pixel lighter");
     let silhouette = changed_pixels(&plain);
-    assert!(
-        model * 50 < silhouette,
-        "the model hides the shadow below it: {model} of {silhouette} px changed"
-    );
+    assert!(model * 50 < silhouette, "the model hides the shadow below it: {model} of {silhouette} px changed");
     // The switch gates the pass: the same buffers, the switch off.
-    let Some((off, _, _)) = render_shade(
-        &cube,
-        &test_cam(),
-        DisplayMode::ShadedEdges,
-        &shade,
-        Effects::default(),
-    ) else {
+    let Some((off, _, _)) = render_shade(&cube, &test_cam(), DisplayMode::ShadedEdges, &shade, Effects::default()) else {
         return;
     };
-    assert!(
-        off == plain,
-        "the shadow pass does not draw while its switch is off"
-    );
+    assert!(off == plain, "the shadow pass does not draw while its switch is off");
     // Wireframe draws no shadow.
-    let Some((wire, _, _)) = render_mode(&cube, &test_cam(), DisplayMode::Wireframe) else {
-        return;
-    };
-    let Some((wire_on, _, _)) =
-        render_shade(&cube, &test_cam(), DisplayMode::Wireframe, &shade, on)
-    else {
-        return;
-    };
+    let Some((wire, _, _)) = render_mode(&cube, &test_cam(), DisplayMode::Wireframe) else { return };
+    let Some((wire_on, _, _)) = render_shade(&cube, &test_cam(), DisplayMode::Wireframe, &shade, on) else { return };
     assert!(wire == wire_on, "wireframe draws no ground shadow");
 }
 
@@ -563,57 +446,26 @@ fn the_ground_shadow_darkens_the_ground_and_not_the_model() {
 fn the_occlusion_pass_darkens_model_faces_only() {
     use camcraft_app::geometry::{Point3, Triangle};
     use camcraft_ui::draw_list::Effects;
-    let mut verts = soup_of(&StockShape::Box {
-        dx: 60.0,
-        dy: 60.0,
-        dz: 8.0,
-    });
-    let mut wall = soup_of(&StockShape::Box {
-        dx: 8.0,
-        dy: 60.0,
-        dz: 40.0,
-    });
+    let mut verts = soup_of(&StockShape::Box { dx: 60.0, dy: 60.0, dz: 8.0 });
+    let mut wall = soup_of(&StockShape::Box { dx: 8.0, dy: 60.0, dz: 40.0 });
     for v in &mut wall {
         v[0] -= 26.0;
         v[2] += 8.0;
     }
     verts.extend(wall);
     let point = |v: &[f32; 3]| Point3::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2]));
-    let tris: Vec<Triangle> = verts
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|t| Triangle::new(point(&t[0]), point(&t[1]), point(&t[2])))
-        .collect();
+    let tris: Vec<Triangle> = verts.as_chunks::<3>().0.iter().map(|t| Triangle::new(point(&t[0]), point(&t[1]), point(&t[2]))).collect();
     let values = camcraft_ui::occlusion::vertex_occlusion(&tris);
     assert_eq!(values.len(), verts.len());
-    assert!(
-        values.iter().any(|v| *v < 0.9),
-        "the foot of the wall is in a corner"
-    );
-    let part = [GpuPart {
-        source: None,
-        verts,
-        selected: false,
-        stock: false,
-        fill: false,
-        classes: Vec::new(),
-    }];
-    let shade = camcraft_ui::shade_pass::Shade {
-        occlusion: Arc::new(values),
-        ..Default::default()
-    };
-    let on = Effects {
-        ground_shadow: false,
-        ambient_occlusion: true,
-    };
+    assert!(values.iter().any(|v| *v < 0.9), "the foot of the wall is in a corner");
+    let part = [GpuPart { source: None, verts, selected: false, stock: false, fill: false, classes: Vec::new() }];
+    let shade = camcraft_ui::shade_pass::Shade { occlusion: Arc::new(values), ..Default::default() };
+    let on = Effects { ground_shadow: false, ambient_occlusion: true };
     let Some((plain, w, h)) = render(&part, &test_cam()) else {
         eprintln!("gpu test skipped: no usable adapter");
         return;
     };
-    let Some((occluded, _, _)) =
-        render_shade(&part, &test_cam(), DisplayMode::ShadedEdges, &shade, on)
-    else {
+    let Some((occluded, _, _)) = render_shade(&part, &test_cam(), DisplayMode::ShadedEdges, &shade, on) else {
         return;
     };
     let total = (w * h) as usize;
@@ -634,27 +486,13 @@ fn the_occlusion_pass_darkens_model_faces_only() {
     assert_eq!(ground, 0, "occlusion changes no pixel outside the model");
     assert!(darker > 300, "the corner faces are darker: {darker} px");
     assert_eq!(lighter, 0, "occlusion never makes a pixel lighter");
-    let Some((off, _, _)) = render_shade(
-        &part,
-        &test_cam(),
-        DisplayMode::ShadedEdges,
-        &shade,
-        Effects::default(),
-    ) else {
+    let Some((off, _, _)) = render_shade(&part, &test_cam(), DisplayMode::ShadedEdges, &shade, Effects::default()) else {
         return;
     };
-    assert!(
-        off == plain,
-        "the occlusion pass does not draw while its switch is off"
-    );
+    assert!(off == plain, "the occlusion pass does not draw while its switch is off");
     // Values that do not fit the model vertices are never read.
-    let short = camcraft_ui::shade_pass::Shade {
-        occlusion: Arc::new(vec![0.5; 9]),
-        ..Default::default()
-    };
-    let Some((unread, _, _)) =
-        render_shade(&part, &test_cam(), DisplayMode::ShadedEdges, &short, on)
-    else {
+    let short = camcraft_ui::shade_pass::Shade { occlusion: Arc::new(vec![0.5; 9]), ..Default::default() };
+    let Some((unread, _, _)) = render_shade(&part, &test_cam(), DisplayMode::ShadedEdges, &short, on) else {
         return;
     };
     assert!(unread == plain, "a buffer of the wrong length is not drawn");
@@ -670,11 +508,7 @@ fn wireframe_hides_wire_behind_solids() {
     let e = cam.eye_f32();
     let t = [0.0f32, 0.0, 20.0]; // the same target test_cam orbits
     let k = 140.0 / 160.0; // push the back cube 140 units past the target
-    let back = [
-        t[0] + (t[0] - e[0]) * k,
-        t[1] + (t[1] - e[1]) * k,
-        t[2] + (t[2] - e[2]) * k,
-    ];
+    let back = [t[0] + (t[0] - e[0]) * k, t[1] + (t[1] - e[1]) * k, t[2] + (t[2] - e[2]) * k];
     let front = [model_part(60.0)];
     let both = [model_part(60.0), model_part_at(90.0, back)];
     let Some((mask, w, h)) = render(&front, &cam) else {
@@ -702,18 +536,9 @@ fn wireframe_hides_wire_behind_solids() {
             outside_added += 1;
         }
     }
-    assert!(
-        inside > total / 16,
-        "the front silhouette should be a real mask"
-    );
-    assert!(
-        pierced * 200 < inside,
-        "wire must not bleed through solids: {pierced}/{inside}"
-    );
-    assert!(
-        outside_added > 100,
-        "the far cube must still draw around the near one: {outside_added}"
-    );
+    assert!(inside > total / 16, "the front silhouette should be a real mask");
+    assert!(pierced * 200 < inside, "wire must not bleed through solids: {pierced}/{inside}");
+    assert!(outside_added > 100, "the far cube must still draw around the near one: {outside_added}");
 }
 
 #[test]
@@ -722,10 +547,7 @@ fn fill_only_document_uses_no_empty_edge_buffer_slice() {
         eprintln!("gpu test skipped: no usable adapter");
         return;
     };
-    assert!(
-        changed_pixels(&image) > 0,
-        "the fill-only scene should paint"
-    );
+    assert!(changed_pixels(&image) > 0, "the fill-only scene should paint");
 }
 
 #[test]
@@ -761,10 +583,7 @@ fn cut_region_fill_is_translucent() {
             }
         }
     }
-    assert!(
-        moved > 200,
-        "the fill sheet painted {moved} pixels; want a visible footprint"
-    );
+    assert!(moved > 200, "the fill sheet painted {moved} pixels; want a visible footprint");
     assert!(
         see_through * 2 > moved,
         "fill must blend over what it covers, not replace it: {see_through}/{moved} gentle"
@@ -879,13 +698,7 @@ fn render_docs_frame(
 /// "2d-pocket1").
 fn slug(name: &str) -> String {
     name.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
         .collect::<String>()
         .trim_matches('-')
         .to_owned()
@@ -895,38 +708,27 @@ fn slug(name: &str) -> String {
 /// committed golden and the fresh frame differ only in what was drawn).
 fn png_bytes(img: &RgbaImage) -> Vec<u8> {
     let mut buf = Cursor::new(Vec::new());
-    img.write_to(&mut buf, ImageFormat::Png)
-        .expect("encode PNG");
+    img.write_to(&mut buf, ImageFormat::Png).expect("encode PNG");
     buf.into_inner()
 }
 
 /// Compare a fresh frame against the committed picture, counting pixels
 /// that differ beyond `DOC_EPS` per channel. `None` = no committed picture.
 fn diff_against(committed: &Path, fresh: &RgbaImage) -> Option<Result<(), (u64, String)>> {
-    let Ok(golden) = image::open(committed) else {
-        return None;
-    };
+    let Ok(golden) = image::open(committed) else { return None };
     let golden = golden.to_rgba8();
     if golden.dimensions() != fresh.dimensions() {
         return Some(Err((
             u64::from(DOC_W) * u64::from(DOC_H),
             format!(
                 "size {}x{} vs committed {}x{}",
-                DOC_W,
-                DOC_H,
-                golden.width(),
-                golden.height()
+                DOC_W, DOC_H, golden.width(), golden.height()
             ),
         )));
     }
     let mut bad = 0_u64;
     let (fresh, golden) = (fresh.as_raw(), golden.as_raw());
-    for (a, b) in fresh
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(golden.as_chunks::<4>().0.iter())
-    {
+    for (a, b) in fresh.as_chunks::<4>().0.iter().zip(golden.as_chunks::<4>().0.iter()) {
         let differs = a.iter().zip(b).any(|(x, y)| {
             i32::from(*x) - i32::from(*y) > DOC_EPS || i32::from(*y) - i32::from(*x) > DOC_EPS
         });
@@ -934,11 +736,7 @@ fn diff_against(committed: &Path, fresh: &RgbaImage) -> Option<Result<(), (u64, 
             bad += 1;
         }
     }
-    if bad == 0 {
-        Some(Ok(()))
-    } else {
-        Some(Err((bad, String::new())))
-    }
+    if bad == 0 { Some(Ok(())) } else { Some(Err((bad, String::new()))) }
 }
 
 /// The example project opened through the real command, plus the step series
@@ -947,18 +745,13 @@ fn diff_against(committed: &Path, fresh: &RgbaImage) -> Option<Result<(), (u64, 
 fn docs_steps() -> (State, Vec<(String, Vec<String>)>, PathBuf) {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let project = root.join("examples/first-part.camproj");
-    assert!(
-        project.is_file(),
-        "the example project is committed at {project:?}"
-    );
+    assert!(project.is_file(), "the example project is committed at {project:?}");
     let out_dir = root.join("docs/images");
 
     // Open the example through the real command - the same code path the
     // File > Open menu runs.
     let mut state = State::new();
-    state
-        .pending
-        .push_back(CommandKind::OpenProjectFile(project.clone()));
+    state.pending.push_back(CommandKind::OpenProjectFile(project.clone()));
     state.drain_actions();
     assert!(
         state.status.starts_with("opened"),
@@ -970,10 +763,7 @@ fn docs_steps() -> (State, Vec<(String, Vec<String>)>, PathBuf) {
         .into_iter()
         .map(|(name, _)| name)
         .collect();
-    assert!(
-        !ops.is_empty(),
-        "the example carries operations to step through"
-    );
+    assert!(!ops.is_empty(), "the example carries operations to step through");
     for name in &ops {
         let entity = model::find_by_name(&state.world, name).expect("op exists");
         assert!(
@@ -982,17 +772,14 @@ fn docs_steps() -> (State, Vec<(String, Vec<String>)>, PathBuf) {
         );
     }
 
+
     // Step law: step 0 shows the model and the stock blank; step n reveals
     // the first n operations' paths, in operation order. Paths appear
     // through the app's own display state (Show all + per-op eyes), never
     // by editing geometry.
     let steps: Vec<(String, Vec<String>)> = (0..=ops.len())
         .map(|shown| {
-            let label = if shown == 0 {
-                "blank".to_string()
-            } else {
-                ops[shown - 1].clone()
-            };
+            let label = if shown == 0 { "blank".to_string() } else { ops[shown - 1].clone() };
             (label, ops[shown..].to_vec())
         })
         .collect();
@@ -1005,10 +792,7 @@ fn docs_steps() -> (State, Vec<(String, Vec<String>)>, PathBuf) {
 #[test]
 fn docs_example_steps_through_operations() {
     let (mut state, steps, _out_dir) = docs_steps();
-    assert!(
-        steps.len() > 1,
-        "the series has the blank plus one step per operation"
-    );
+    assert!(steps.len() > 1, "the series has the blank plus one step per operation");
     for (n, (_label, hidden)) in steps.iter().enumerate() {
         state.show_all_paths = n > 0;
         state.hidden_paths = hidden.clone();
@@ -1049,9 +833,7 @@ fn docs_images_snapshot_match_the_rendered_steps() {
 
     // All frames draw on this binary's one shared device, under the GPU
     // lock - the same reason the frames above hold it.
-    let _gpu_guard = GPU_TEST_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _gpu_guard = GPU_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let Some((device, queue)) = shared_device() else {
         eprintln!("docs images: no usable GPU adapter (even software) - skipping");
         return;
@@ -1065,10 +847,7 @@ fn docs_images_snapshot_match_the_rendered_steps() {
         let parts = doc_parts(&state);
         let paths = interact::toolpath_overlay(&state);
         if n > 0 {
-            assert!(
-                !paths.lines.is_empty(),
-                "step {n} draws at least one toolpath"
-            );
+            assert!(!paths.lines.is_empty(), "step {n} draws at least one toolpath");
         }
         let Some(frame) = render_docs_frame(device, queue, &parts, &paths, &cam) else {
             eprintln!("docs images: readback failed - skipping");
@@ -1132,12 +911,6 @@ fn orthographic_paints_the_band_perspective_does() {
     let total = (w * h) as usize;
     let p = changed_pixels(&persp_img);
     let o = changed_pixels(&ortho_img);
-    assert!(
-        o > total / 20 && o < total - total / 20,
-        "ortho should paint a solid band, not {o}/{total}"
-    );
-    assert!(
-        o * 2 < p * 3 && p * 2 < o * 3,
-        "the modes frame alike at dist: {o} ortho vs {p} perspective"
-    );
+    assert!(o > total / 20 && o < total - total / 20, "ortho should paint a solid band, not {o}/{total}");
+    assert!(o * 2 < p * 3 && p * 2 < o * 3, "the modes frame alike at dist: {o} ortho vs {p} perspective");
 }

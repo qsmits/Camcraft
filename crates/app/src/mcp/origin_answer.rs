@@ -12,20 +12,12 @@ use crate::script::Env;
 use crate::wcs_origin_watch::OriginWatch;
 
 /// Run one tool by name; its answer names the origins that it carried.
-pub(super) fn call(
-    env: &mut Env,
-    name: &str,
-    args: &Value,
-    headless: bool,
-) -> Result<Value, String> {
+pub(super) fn call(env: &mut Env, name: &str, args: &Value, headless: bool) -> Result<Value, String> {
     watched(env, |env| super::tools::dispatch(env, name, args, headless))
 }
 
 /// Run `call` on `env` and name in its answer the origins it carried.
-fn watched(
-    env: &mut Env,
-    call: impl FnOnce(&mut Env) -> Result<Value, String>,
-) -> Result<Value, String> {
+fn watched(env: &mut Env, call: impl FnOnce(&mut Env) -> Result<Value, String>) -> Result<Value, String> {
     let watch = OriginWatch::take(env.session.world());
     let outcome = call(env);
     let moved = watch.moved_words(env.session.world());

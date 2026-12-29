@@ -255,12 +255,9 @@ pub(super) fn flow_pass(
                      and the axis near the origin",
                     0.25 * r
                 ),
-                PushFail::OutOfReach => PushFail::reach_words(
-                    &format!("the flow station at cross {t:.2}"),
-                    basis.shift,
-                    rho,
-                    r,
-                ),
+                PushFail::OutOfReach => {
+                    PushFail::reach_words(&format!("the flow station at cross {t:.2}"), basis.shift, rho, r)
+                }
             };
             GenError::invalid_at(msg, station(ax, basis, th, v, rho))
         })
@@ -352,10 +349,7 @@ impl Walk<'_> {
             let got = self.sweep(p0, p1);
             if got.is_nan() || got < self.r - TOUCH {
                 let jump = (p1 - p0).dot(p1 - p0).sqrt();
-                return Err(GenError::invalid_at(
-                    cap_words(self.kind, got, self.r, jump),
-                    p1,
-                ));
+                return Err(GenError::invalid_at(cap_words(self.kind, got, self.r, jump), p1));
             }
             out.depth_capped = true;
             out.centers.push(p1);
@@ -364,10 +358,7 @@ impl Walk<'_> {
         let xm = 0.5 * (x0 + x1);
         let pm = (self.at)(xm)?;
         let turns = chord_turn_fits(frame, p0, p1, self.r, self.tol);
-        if turns
-            && chord_dev(frame, p0, p1, pm) <= self.tol
-            && self.sweep(p0, p1) >= self.r + 0.5 * self.tol
-        {
+        if turns && chord_dev(frame, p0, p1, pm) <= self.tol && self.sweep(p0, p1) >= self.r + 0.5 * self.tol {
             out.centers.push(p1);
             return Ok(());
         }

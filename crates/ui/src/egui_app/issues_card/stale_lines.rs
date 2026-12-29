@@ -57,19 +57,8 @@ impl StaleLines {
 }
 
 /// The lines of operation `name`, from the cache while the key is unchanged.
-pub(crate) fn lines_of(
-    state: &State,
-    name: &str,
-    stamp: Option<GenStamp>,
-    warnings: usize,
-    moves: usize,
-) -> Arc<Vec<String>> {
-    let key = Key {
-        docs: state.doc_version,
-        stamp,
-        warnings,
-        moves,
-    };
+pub(crate) fn lines_of(state: &State, name: &str, stamp: Option<GenStamp>, warnings: usize, moves: usize) -> Arc<Vec<String>> {
+    let key = Key { docs: state.doc_version, stamp, warnings, moves };
     let cache = &state.checks_cache.stale_lines;
     if let Ok(map) = cache.by_op.lock()
         && let Some((k, v)) = map.get(name)

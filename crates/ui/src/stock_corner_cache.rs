@@ -44,11 +44,7 @@ impl Default for CornerCache {
         Self {
             slot: Mutex::new(Slot {
                 // Not a real stamp, so the first read always misses.
-                stamp: Stamp {
-                    identity: u64::MAX,
-                    top: Some(u64::MAX),
-                    docs: u64::MAX,
-                },
+                stamp: Stamp { identity: u64::MAX, top: Some(u64::MAX), docs: u64::MAX },
                 by_setup: HashMap::new(),
                 off_lines: HashMap::new(),
                 origin_words: HashMap::new(),
@@ -180,14 +176,14 @@ pub(crate) fn computes(state: &State) -> u64 {
 mod tests {
     use camcraft_app::commands::setup::guide::{SetupGuideBlock, SetupGuideDraft};
     use camcraft_app::commands::{
-        ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation,
-        SetSetupStockSource, SetStock, SetWcsOrigin,
+        ActivateSetup, AddTool, CreateOperation, CreateSetup, GenerateOperation, SetStock,
+        SetSetupStockSource, SetWcsOrigin,
     };
     use camcraft_app::geometry::Point3;
+    use camcraft_app::stock::StockShape;
     use camcraft_app::operation::{Height, OpParams, SrcRef};
     use camcraft_app::schema::Location;
     use camcraft_app::setup_stock::StockSource;
-    use camcraft_app::stock::StockShape;
     use camcraft_app::tools::catalog;
 
     use crate::state::State;
@@ -225,9 +221,7 @@ mod tests {
             origin: Some(Point3::new(0.0, 0.0, 20.0)),
             ..Default::default()
         };
-        draft
-            .finish(&state.world, &mut state.history)
-            .expect("guide");
+        draft.finish(&state.world, &mut state.history).expect("guide");
         state
     }
 
@@ -252,11 +246,7 @@ mod tests {
         let _ = super::origin_words(&state, None, u, &|v| camcraft_app::units::len(v, u, 2));
         let nw = super::computes(&state);
         let _ = super::origin_words(&state, None, u, &|v| camcraft_app::units::len(v, u, 2));
-        assert_eq!(
-            super::computes(&state),
-            nw,
-            "a still origin_words read computes nothing"
-        );
+        assert_eq!(super::computes(&state), nw, "a still origin_words read computes nothing");
     }
 
     /// Replacing the stock is a new input. The history step moves and
@@ -275,25 +265,14 @@ mod tests {
             &state.world,
             SetStock::new(
                 &state.world,
-                StockShape::Box {
-                    dx: 80.0,
-                    dy: 40.0,
-                    dz: 12.0,
-                },
+                StockShape::Box { dx: 80.0, dy: 40.0, dz: 12.0 },
                 location,
             )
             .expect("stock"),
         );
-        assert_eq!(
-            state.doc_version, docs,
-            "a command does not bump doc_version"
-        );
+        assert_eq!(state.doc_version, docs, "a command does not bump doc_version");
         let after = box_of(&super::read(&state, None));
-        assert_eq!(
-            super::computes(&state),
-            2,
-            "a changed stock box computes again"
-        );
+        assert_eq!(super::computes(&state), 2, "a changed stock box computes again");
         assert!(
             (after.max.x - before.max.x).abs() > 0.5 || (after.max.z - before.max.z).abs() > 0.5,
             "the box moved: before {before:?} after {after:?}"
@@ -390,13 +369,8 @@ mod tests {
         );
         // The Work zero group of the setup page has no tick over that row, also when
         // the setup shares its offset with no other one.
-        state.run(crate::state::CommandKind::SetSetupWorkOffset {
-            setup: "S2".into(),
-            slot: Some(1),
-        });
-        assert!(!crate::egui_app::issues_card::stock_corner_row::ticked(
-            &state, "S2"
-        ));
+        state.run(crate::state::CommandKind::SetSetupWorkOffset { setup: "S2".into(), slot: Some(1) });
+        assert!(!crate::egui_app::issues_card::stock_corner_row::ticked(&state, "S2"));
     }
 }
 

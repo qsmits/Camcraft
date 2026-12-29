@@ -26,7 +26,7 @@ use camcraft_app::geometry::{Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{self, OpParams, OpStatus};
 use camcraft_app::stock_sim::dist_seg_tri;
-use common::rotary_bar::{Kind, R, params, world_for};
+use common::rotary_bar::{params, world_for, Kind, R};
 use flecs_ecs::prelude::World;
 
 /// The allowance the pins leave, mm.
@@ -48,20 +48,12 @@ fn with_leave(kind: Kind, s: f64) -> OpParams {
 /// Edits the op's allowance to `s` and regenerates it.
 fn edit(world: &World, kind: Kind, s: f64) {
     let mut h = History::default();
-    h.execute(
-        world,
-        EditOperationParams::new(world, "OP", with_leave(kind, s)).expect("edit"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, "OP").expect("generate"),
-    );
+    h.execute(world, EditOperationParams::new(world, "OP", with_leave(kind, s)).expect("edit"));
+    h.execute(world, GenerateOperation::new(world, "OP").expect("generate"));
 }
 
 fn cache(world: &World) -> camcraft_app::schema::Toolpath {
-    model::find_by_name(world, "OP")
-        .and_then(|e| model::toolpath_of(world, &e))
-        .expect("cached")
+    model::find_by_name(world, "OP").and_then(|e| model::toolpath_of(world, &e)).expect("cached")
 }
 
 fn part(world: &World) -> Vec<Triangle> {
@@ -81,20 +73,13 @@ fn centre_gaps(moves: &[Move], part: &[Triangle]) -> Vec<f64> {
     let mut held = moves.first().and_then(|m| m.axis);
     let mut out = Vec::new();
     for m in moves {
-        assert!(
-            m.arc.is_none(),
-            "the rotary ball kinds state straight moves here"
-        );
+        assert!(m.arc.is_none(), "the rotary ball kinds state straight moves here");
         let (c0, c1) = (centre(m.from, held), centre(m.to, m.axis));
         held = m.axis.or(held);
         if m.kind == MoveKind::Rapid {
             continue;
         }
-        out.push(
-            part.iter()
-                .map(|t| dist_seg_tri(c0, c1, t))
-                .fold(f64::INFINITY, f64::min),
-        );
+        out.push(part.iter().map(|t| dist_seg_tri(c0, c1, t)).fold(f64::INFINITY, f64::min));
     }
     out
 }
@@ -108,55 +93,26 @@ fn status(world: &World) -> OpStatus {
 fn holds_the_allowance(kind: Kind) {
     let world = world_for(kind);
     edit(&world, kind, LEAVE);
-    assert_eq!(
-        status(&world),
-        OpStatus::Ok,
-        "{kind:?}: fresh with a {LEAVE} mm allowance"
-    );
+    assert_eq!(status(&world), OpStatus::Ok, "{kind:?}: fresh with a {LEAVE} mm allowance");
     let c = cache(&world);
     let blocking: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
-    assert!(
-        blocking.is_empty(),
-        "{kind:?}: a held allowance verifies silent: {blocking:?}"
-    );
+    assert!(blocking.is_empty(), "{kind:?}: a held allowance verifies silent: {blocking:?}");
     let gaps = centre_gaps(&c.path.moves, &part(&world));
     let low = gaps.iter().copied().fold(f64::INFINITY, f64::min);
     // Flow's and Guided's swept-ball guards prove `R + leave` exactly;
     // Parallel's raster drop rides the facets within its chord budget.
-    let slack = if kind == Kind::Parallel {
-        TOL / 4.0
-    } else {
-        1e-3
-    };
-    assert!(
-        low >= R + LEAVE - slack,
-        "{kind:?}: the ball comes {:.4} mm off the part, inside R + leave",
-        low - R
-    );
+    let slack = if kind == Kind::Parallel { TOL / 4.0 } else { 1e-3 };
+    assert!(low >= R + LEAVE - slack, "{kind:?}: the ball comes {:.4} mm off the part, inside R + leave", low - R);
     // The passes ride the offset skin, not air: most cut moves near the
     // part touch it within the tolerance.
     let near: Vec<_> = gaps.iter().filter(|g| **g < R + 3.0).collect();
     let on = near.iter().filter(|g| ***g <= R + LEAVE + TOL).count();
-    assert!(
-        near.len() > 20 && on * 2 > near.len(),
-        "{kind:?}: {on} of {} near cut moves ride the offset skin",
-        near.len()
-    );
-    assert!(
-        c.path
-            .notes
-            .iter()
-            .any(|n| n.contains("0.500 mm stock to leave")),
-        "{kind:?}: the note states the allowance: {:?}",
-        c.path.notes
-    );
+    assert!(near.len() > 20 && on * 2 > near.len(), "{kind:?}: {on} of {} near cut moves ride the offset skin", near.len());
+    assert!(c.path.notes.iter().any(|n| n.contains("0.500 mm stock to leave")), "{kind:?}: the note states the allowance: {:?}", c.path.notes);
     // The verify context the generator built carries the allowance, and
     // law (f) took the grown part (the note reads that very context).
     assert!(
-        c.path
-            .notes
-            .iter()
-            .any(|n| n == "verify: judged against the part grown by the 0.500 mm stock to leave"),
+        c.path.notes.iter().any(|n| n == "verify: judged against the part grown by the 0.500 mm stock to leave"),
         "{kind:?}: verify judged the grown part: {:?}",
         c.path.notes
     );
@@ -184,33 +140,14 @@ fn a_zero_allowance_is_the_program_it_was() {
     for kind in [Kind::Parallel, Kind::Flow, Kind::Guided] {
         let world = world_for(kind);
         let before = cache(&world).path;
-        let low = centre_gaps(&before.moves, &part(&world))
-            .into_iter()
-            .fold(f64::INFINITY, f64::min);
-        assert!(
-            low < R + LEAVE - TOL,
-            "{kind:?}: the bare ball rides the part ({:.4} mm off)",
-            low - R
-        );
-        assert!(
-            !before
-                .notes
-                .iter()
-                .any(|n| n.starts_with("verify: judged against the part grown")),
-            "{kind:?}: the bare part is judged"
-        );
+        let low = centre_gaps(&before.moves, &part(&world)).into_iter().fold(f64::INFINITY, f64::min);
+        assert!(low < R + LEAVE - TOL, "{kind:?}: the bare ball rides the part ({:.4} mm off)", low - R);
+        assert!(!before.notes.iter().any(|n| n.starts_with("verify: judged against the part grown")), "{kind:?}: the bare part is judged");
         edit(&world, kind, LEAVE);
-        assert_ne!(
-            cache(&world).path.moves,
-            before.moves,
-            "{kind:?}: the allowance moves the tips"
-        );
+        assert_ne!(cache(&world).path.moves, before.moves, "{kind:?}: the allowance moves the tips");
         edit(&world, kind, 0.0);
         let after = cache(&world).path;
-        assert_eq!(
-            after.moves, before.moves,
-            "{kind:?}: 0 is the program it was, move for move"
-        );
+        assert_eq!(after.moves, before.moves, "{kind:?}: 0 is the program it was, move for move");
         assert_eq!(after.notes, before.notes, "{kind:?}: and note for note");
     }
 }
@@ -223,9 +160,6 @@ fn a_negative_allowance_is_refused_by_name() {
             panic!("{kind:?}: a negative allowance must be refused at the command");
         };
         let text = e.to_string();
-        assert!(
-            text.contains("stock_to_leave must be 0 or more"),
-            "{kind:?}: {text}"
-        );
+        assert!(text.contains("stock_to_leave must be 0 or more"), "{kind:?}: {text}");
     }
 }

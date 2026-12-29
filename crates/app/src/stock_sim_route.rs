@@ -51,10 +51,7 @@ pub(crate) fn route(world: &World, frame: Option<&str>, to: Option<&str>) -> Vec
         None => from_the_start(world, name),
         Some(from) => between(world, from, name),
     };
-    way.unwrap_or_else(|| vec![name.to_owned()])
-        .into_iter()
-        .map(Some)
-        .collect()
+    way.unwrap_or_else(|| vec![name.to_owned()]).into_iter().map(Some).collect()
 }
 
 /// Whether the stock goes from `from` into `to` in one carry (#8830). It then
@@ -67,9 +64,7 @@ pub(crate) fn carries_past(world: &World, from: &str, to: &str) -> bool {
 /// another stock than the block of `to` (#8911). A model that is all inside the
 /// block of `from` is what the clip leaves.
 pub(crate) fn blocks_differ(world: &World, from: Option<&str>, to: Option<&str>) -> bool {
-    from.zip(to).is_some_and(|(from, to)| {
-        !old_copy::model_inside(world, from, to) && old_copy::differs(world, from, to)
-    })
+    from.zip(to).is_some_and(|(from, to)| !old_copy::model_inside(world, from, to) && old_copy::differs(world, from, to))
 }
 
 /// Whether the own block of `to` is another one than the own block of `from`. This is not what a clip leaves
@@ -84,9 +79,7 @@ fn from_the_start(world: &World, name: &str) -> Option<Vec<String>> {
     }
     let mut way = vec![name.to_owned()];
     while setup_stock::uses_carried_stock(world, Some(&way[0])) {
-        let Some(before) = setup_stock::previous(world, &way[0]) else {
-            break;
-        };
+        let Some(before) = setup_stock::previous(world, &way[0]) else { break };
         way.insert(0, before);
     }
     Some(way)
@@ -117,9 +110,7 @@ fn between(world: &World, from: &str, name: &str) -> Option<Vec<String>> {
         Kind::Carry => false,
     });
     let last_differs = || match (kind(world, &names[b - 1], name), kind(world, from, name)) {
-        (Kind::NewBlock, Kind::NewBlock)
-        | (Kind::Clip, Kind::Clip)
-        | (Kind::Carry, Kind::Carry) => false,
+        (Kind::NewBlock, Kind::NewBlock) | (Kind::Clip, Kind::Clip) | (Kind::Carry, Kind::Carry) => false,
         (Kind::Clip, Kind::Carry) => other(b),
         // The own block of `name` is not read by a carry. While it is a right
         // copy, the clip to it gives the same stock.

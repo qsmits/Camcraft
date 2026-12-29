@@ -29,7 +29,7 @@
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
-use super::rotary_ladder::{Air, chord_to_axis};
+use super::rotary_ladder::{chord_to_axis, Air};
 
 /// Halvings of one chord. Each one cuts the sag to a quarter, so a chord
 /// of half a turn is inside any budget long before this.
@@ -59,9 +59,7 @@ impl Air<'_> {
     /// chords: no chord of the answer passes under `floor + r` by more
     /// than `tol`. With no floor, the curve as it is.
     pub(super) fn hold_wind(&self, centers: &[Point3], tol: f64) -> Result<Vec<Point3>, GenError> {
-        let Some(need) = self.need() else {
-            return Ok(centers.to_vec());
-        };
+        let Some(need) = self.need() else { return Ok(centers.to_vec()) };
         let held = self.hold(centers);
         let mut out = Vec::with_capacity(held.len());
         out.extend(held.first().copied());
@@ -73,14 +71,7 @@ impl Air<'_> {
 
     /// Appends the held chord `h` of the finishing chord `raw`, halved
     /// while it passes under `low`.
-    fn halve(
-        &self,
-        raw: (Point3, Point3),
-        h: (Point3, Point3),
-        low: f64,
-        depth: usize,
-        out: &mut Vec<Point3>,
-    ) -> Result<(), GenError> {
+    fn halve(&self, raw: (Point3, Point3), h: (Point3, Point3), low: f64, depth: usize, out: &mut Vec<Point3>) -> Result<(), GenError> {
         if chord_to_axis(self.axis(), h.0, h.1) >= low {
             out.push(h.1);
             return Ok(());
@@ -102,10 +93,7 @@ impl Air<'_> {
     /// Whether the move `a -> b` of a held curve cuts nothing: the tests
     /// of [`Air::is_air`], the retrace read on the whole chord.
     pub(super) fn is_wind_air(&self, a: Point3, b: Point3, tol: f64) -> bool {
-        self.misses(a, b)
-            || self.above_need().is_some_and(|need| {
-                self.retraces(a, b) && chord_to_axis(self.axis(), a, b) >= need - tol
-            })
+        self.misses(a, b) || self.above_need().is_some_and(|need| self.retraces(a, b) && chord_to_axis(self.axis(), a, b) >= need - tol)
     }
 
     /// The moves `from..to` of the held curve between its first and its
@@ -176,9 +164,7 @@ impl Air<'_> {
     /// conservative: it reads only the curve, not the stock beside the
     /// dive, so it also names levels whose side stays within a stepdown.
     pub(super) fn dives(&self, raw: &[Point3], tol: f64) -> usize {
-        let Some(above) = self.above_hold() else {
-            return 0;
-        };
+        let Some(above) = self.above_hold() else { return 0 };
         let rho = |p: Point3| chord_to_axis(self.axis(), p, p);
         let (mut n, mut inside) = (0, false);
         for w in raw.windows(2) {
@@ -187,8 +173,7 @@ impl Air<'_> {
             if l <= tol {
                 continue; // a repeated station neither starts nor ends a run
             }
-            let dive =
-                (rho(w[1]) - rho(w[0])).abs() >= 0.7 * l && rho(w[0]).min(rho(w[1])) < above - tol;
+            let dive = (rho(w[1]) - rho(w[0])).abs() >= 0.7 * l && rho(w[0]).min(rho(w[1])) < above - tol;
             n += usize::from(dive && !inside);
             inside = dive;
         }

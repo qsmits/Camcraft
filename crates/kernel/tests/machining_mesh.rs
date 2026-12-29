@@ -12,9 +12,7 @@
 
 use std::path::PathBuf;
 
-use camcraft_kernel::machining_mesh::{
-    MeshRefusal, judge_stats, judge_stats_within, machining_mesh,
-};
+use camcraft_kernel::machining_mesh::{MeshRefusal, judge_stats, judge_stats_within, machining_mesh};
 use camcraft_kernel::mesh_deviation::{self, analytic_distance};
 use camcraft_kernel::solidcore_impl::SolidcoreKernel;
 use camcraft_kernel::solidcore_step::{StepSolid, import_step};
@@ -48,8 +46,7 @@ fn solidcraft_sample_meshes_within_the_app_chord() {
     // #917: the adaptive bound proves the first plan at the app chord, so
     // no finer replan is made (before #917 the bound needed one).
     assert!(
-        !mesh
-            .report
+        !mesh.report
             .notes
             .iter()
             .any(|note| note.contains("replanned")),
@@ -81,10 +78,7 @@ fn solidcraft_sample_still_refuses_an_out_of_tolerance_mesh() {
         .expect("coarse plan must build");
     let coarse_01 = mesh_deviation::measure_within(&coarse_plan, rec, 0.1, &CancelToken::new())
         .expect("coarse plan must measure");
-    assert!(
-        coarse_01.parametric > 0.1 && coarse_01.largest() <= 0.1,
-        "{coarse_01:?}"
-    );
+    assert!(coarse_01.parametric > 0.1 && coarse_01.largest() <= 0.1, "{coarse_01:?}");
     let coarse_tol = mesh_deviation::measure_within(&coarse_plan, rec, TOL, &CancelToken::new())
         .expect("coarse plan must measure against TOL");
     assert!(coarse_tol.largest() > TOL, "{coarse_tol:?}");
@@ -95,47 +89,24 @@ fn solidcraft_sample_still_refuses_an_out_of_tolerance_mesh() {
     assert!(ok.report.deviation.parametric > 0.1 && ok.report.deviation.largest() <= 0.1);
     // An un-reducible > 0.1 mm spline bump on box.step still refuses with Deviation.
     let mut bad = solid("box.step");
-    let solidcore_record::brep::Surface::Plane {
-        origin,
-        u_axis: du,
-        v_axis: dv,
-    } = bad.record.faces[0].surface
-    else {
+    let solidcore_record::brep::Surface::Plane { origin, u_axis: du, v_axis: dv } = bad.record.faces[0].surface else {
         panic!("box.step face 0 is not a plane")
     };
-    let n = [
-        du[1] * dv[2] - du[2] * dv[1],
-        du[2] * dv[0] - du[0] * dv[2],
-        du[0] * dv[1] - du[1] * dv[0],
-    ];
+    let n = [du[1] * dv[2] - du[2] * dv[1], du[2] * dv[0] - du[0] * dv[2], du[0] * dv[1] - du[1] * dv[0]];
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     let knots = vec![0.0, 0.0, 0.0, 0.0, 0.125, 0.25, 0.25, 1.0, 1.0, 1.0, 1.0];
-    let g: Vec<f64> = (0..7)
-        .map(|i| (knots[i + 1] + knots[i + 2] + knots[i + 3]) / 3.0)
-        .collect();
+    let g: Vec<f64> = (0..7).map(|i| (knots[i + 1] + knots[i + 2] + knots[i + 3]) / 3.0).collect();
     let points = (0..7)
-        .map(|i| {
-            (0..7)
-                .map(|j| {
-                    let h = if i == 2 && j == 2 { 1.5 / len } else { 0.0 };
-                    [0, 1, 2].map(|c| origin[c] + du[c] * g[i] + dv[c] * g[j] + n[c] * h)
-                })
-                .collect()
-        })
+        .map(|i| (0..7).map(|j| {
+            let h = if i == 2 && j == 2 { 1.5 / len } else { 0.0 };
+            [0, 1, 2].map(|c| origin[c] + du[c] * g[i] + dv[c] * g[j] + n[c] * h)
+        }).collect())
         .collect();
-    bad.record.faces[0].surface = solidcore_record::brep::Surface::Spline {
-        u_knots: knots.clone(),
-        v_knots: knots,
-        points,
-    };
+    bad.record.faces[0].surface = solidcore_record::brep::Surface::Spline { u_knots: knots.clone(), v_knots: knots, points };
     bad.record.faces[0].nurbs = None;
     bad.record.faces[0].domain = [[0.0, 1.0], [0.0, 1.0]];
     match machining_mesh(&bad, 0.1, &CancelToken::new()) {
-        Err(MeshRefusal::Deviation {
-            measured,
-            tol,
-            face,
-        }) => {
+        Err(MeshRefusal::Deviation { measured, tol, face }) => {
             assert!(measured > tol && tol == 0.1 && face == Some(0));
         }
         other => panic!("an un-reducible > 0.1 mm deviation must remain refused: {other:?}"),
@@ -204,33 +175,16 @@ fn a_probe_sweep_matches_the_full_sweep_on_a_pass_and_bounds_it_on_a_stop() {
     let (plan, _stats) = solidcore_tess::plan(record, &MeshTolerance::chord(0.02), size)
         .expect("Milling-test must plan at a 0.02 mm chord");
     let stop = CancelToken::new();
-    let full = mesh_deviation::measure_within(&plan, record, 0.1, &stop)
-        .expect("the full sweep must measure every face");
-    let passed = mesh_deviation::measure_probe(&plan, record, 0.1, 0.05, &stop)
-        .expect("a probe that never stops must measure");
-    assert_eq!(
-        passed, full,
-        "a probe sweep that never stops must hand back the full figure"
-    );
+    let full = mesh_deviation::measure_within(&plan, record, 0.1, &stop).expect("the full sweep must measure every face");
+    let passed = mesh_deviation::measure_probe(&plan, record, 0.1, 0.05, &stop).expect("a probe that never stops must measure");
+    assert_eq!(passed, full, "a probe sweep that never stops must hand back the full figure");
     let limit = full.largest() * 0.5;
     // #4632: the fourth argument is the snap added before judging, not the
     // old cutoff. `tol - snap` is the same cutoff, so this stop is unchanged.
-    let stopped = mesh_deviation::measure_probe(&plan, record, 0.1, 0.1 - limit, &stop)
-        .expect("a probe that stops must hand back its part");
-    assert!(
-        stopped.largest() > limit,
-        "the stop figure must be over its limit: {stopped:?}"
-    );
-    assert!(
-        stopped.largest() <= full.largest(),
-        "the stop figure must bound the full figure from below"
-    );
-    assert!(
-        stopped.samples < full.samples,
-        "the stop must spend less of the sweep: {} of {}",
-        stopped.samples,
-        full.samples
-    );
+    let stopped = mesh_deviation::measure_probe(&plan, record, 0.1, 0.1 - limit, &stop).expect("a probe that stops must hand back its part");
+    assert!(stopped.largest() > limit, "the stop figure must be over its limit: {stopped:?}");
+    assert!(stopped.largest() <= full.largest(), "the stop figure must bound the full figure from below");
+    assert!(stopped.samples < full.samples, "the stop must spend less of the sweep: {} of {}", stopped.samples, full.samples);
 }
 
 /// #4632: `bound > tol - snap` and `bound + snap > tol` are not equivalent
@@ -244,15 +198,8 @@ fn a_probe_must_not_stop_at_the_snap_rounding_boundary() {
     let snap = camcraft_kernel::mesh_weld::SNAP_MOVE_MM;
     let cutoff = tol - snap; // 0.999999998267949164
     let boundary = f64::from_bits(cutoff.to_bits() + 1); // 0.999999998267949275
-    assert!(
-        boundary > cutoff,
-        "the boundary is one ULP past the old cutoff"
-    );
-    assert_eq!(
-        boundary + snap,
-        tol,
-        "the old judged test saw exactly the tolerance"
-    );
+    assert!(boundary > cutoff, "the boundary is one ULP past the old cutoff");
+    assert_eq!(boundary + snap, tol, "the old judged test saw exactly the tolerance");
     assert!(
         !mesh_deviation::probe_is_over(boundary, tol, snap),
         "the exact stop predicate must not stop at the rounding boundary"
@@ -280,30 +227,16 @@ fn a_probe_keeps_going_to_an_over_tolerance_face_after_a_boundary_face() {
         .expect("boundary face must measure")
         .largest();
     let snap = tol * 2f64.powi(-60); // far below half an ULP of `tol`
-    assert_eq!(
-        tol + snap,
-        tol,
-        "the snap must not change the judged figure"
-    );
-    assert!(
-        !mesh_deviation::probe_is_over(tol, tol, snap),
-        "the boundary face must not stop the probe"
-    );
+    assert_eq!(tol + snap, tol, "the snap must not change the judged figure");
+    assert!(!mesh_deviation::probe_is_over(tol, tol, snap), "the boundary face must not stop the probe");
 
     let mut over = at_tol.clone();
     offset_plane(&mut over, 5, 0.4);
     let d = mesh_deviation::measure_probe(&plan, &over, tol, snap, &CancelToken::new())
         .expect("the probe must measure");
-    assert!(
-        d.largest() > tol,
-        "the later face must stop the probe: {d:?}"
-    );
+    assert!(d.largest() > tol, "the later face must stop the probe: {d:?}");
     assert!(mesh_deviation::probe_is_over(d.largest(), tol, snap));
-    assert_eq!(
-        d.worst_face,
-        Some(5),
-        "the probe must reach the over-tolerance face"
-    );
+    assert_eq!(d.worst_face, Some(5), "the probe must reach the over-tolerance face");
 }
 
 /// #4200 (review round 2): the probe's break on an error is the serial
@@ -364,12 +297,7 @@ fn a_probe_returns_the_error_of_the_first_plan_face_even_when_a_later_face_trips
 /// Move one face's plane along its normal by `mm`, leaving the plan and the
 /// other record faces untouched (the analytic measure reads the record).
 fn offset_plane(record: &mut solidcore_record::brep::Brep, face: usize, mm: f64) {
-    let solidcore_record::brep::Surface::Plane {
-        origin,
-        u_axis,
-        v_axis,
-    } = &mut record.faces[face].surface
-    else {
+    let solidcore_record::brep::Surface::Plane { origin, u_axis, v_axis } = &mut record.faces[face].surface else {
         panic!("box.step face {face} is not a plane")
     };
     let n = [
@@ -520,22 +448,14 @@ fn a_finer_plan_is_judged_against_the_tolerance_asked() {
         ..PlanStats::default()
     };
     // Judged at its own plan tolerance, each is the refusal it always was.
-    assert!(matches!(
-        judge_stats(&of_face(face(0.012, 0))),
-        Err(MeshRefusal::FaceCapped { face: 2, .. })
-    ));
-    assert!(matches!(
-        judge_stats(&of_edge(edge(0.012))),
-        Err(MeshRefusal::EdgeCapped { edge: 5, .. })
-    ));
+    assert!(matches!(judge_stats(&of_face(face(0.012, 0))), Err(MeshRefusal::FaceCapped { face: 2, .. })));
+    assert!(matches!(judge_stats(&of_edge(edge(0.012))), Err(MeshRefusal::EdgeCapped { edge: 5, .. })));
     // Within the tolerance asked: a note that names the face, its sag, the
     // chord it was planned to and the tolerance asked.
     match judge_stats_within(&of_face(face(0.012, 0)), asked) {
         Ok(notes) => assert_eq!(
             notes,
-            [
-                "face 2: 1.200e-2 mm off at the 1e-2 mm chord it was planned finer to, within the 2e-2 mm asked"
-            ]
+            ["face 2: 1.200e-2 mm off at the 1e-2 mm chord it was planned finer to, within the 2e-2 mm asked"]
         ),
         Err(e) => panic!("{e}"),
     }
@@ -555,15 +475,9 @@ fn a_finer_plan_is_judged_against_the_tolerance_asked() {
         judge_stats_within(&of_edge(edge(0.0201)), asked),
         Err(MeshRefusal::EdgeCapped { edge: 5, sag, tol }) if sag == 0.0201 && tol == asked
     ));
-    assert!(matches!(
-        judge_stats_within(&of_face(face(0.012, 1)), asked),
-        Err(MeshRefusal::FaceCapped { .. })
-    ));
+    assert!(matches!(judge_stats_within(&of_face(face(0.012, 1)), asked), Err(MeshRefusal::FaceCapped { .. })));
     // A NaN sag is never within.
-    assert!(matches!(
-        judge_stats_within(&of_face(face(f64::NAN, 0)), asked),
-        Err(MeshRefusal::FaceCapped { .. })
-    ));
+    assert!(matches!(judge_stats_within(&of_face(face(f64::NAN, 0)), asked), Err(MeshRefusal::FaceCapped { .. })));
 }
 
 /// The deviation measure sees a moved edge node (parametric) and a surface

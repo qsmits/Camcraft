@@ -29,24 +29,13 @@ pub struct MoveSketch {
 impl MoveSketch {
     /// Place the profile `name` at (`x`, `y`) mm on its stock face, turned
     /// `angle_deg` counterclockwise seen from above.
-    pub fn new(
-        world: &World,
-        name: &str,
-        x: f64,
-        y: f64,
-        angle_deg: f64,
-    ) -> Result<Self, CommandError> {
-        let entity = model::find_by_name(world, name)
-            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    pub fn new(world: &World, name: &str, x: f64, y: f64, angle_deg: f64) -> Result<Self, CommandError> {
+        let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let Some(sketch) = sketch::sketch_of(world, &entity) else {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' is not a DXF profile"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' is not a DXF profile")));
         };
         if !(x.is_finite() && y.is_finite() && angle_deg.is_finite()) {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' placement must be finite"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' placement must be finite")));
         }
         if x.abs() > sketch::MAX_OFFSET || y.abs() > sketch::MAX_OFFSET {
             return Err(CommandError::Invalid(format!(

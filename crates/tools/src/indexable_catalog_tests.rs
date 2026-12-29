@@ -158,10 +158,7 @@ fn effective_teeth_and_diameter_basis_and_chip_thinning() {
 /// the top of the cut where a lead angle sweeps the tool wider.
 #[test]
 fn face_width_is_dc_less_two_corner_radii() {
-    let (bodies, inserts) = (
-        starter_bodies().expect("bodies"),
-        starter_inserts().expect("inserts"),
-    );
+    let (bodies, inserts) = (starter_bodies().expect("bodies"), starter_inserts().expect("inserts"));
     for (family, insert, want) in [
         (IndexableFamily::FaceMill45, "SEHT120408", 48.4),
         (IndexableFamily::FaceMill45, "SEKT1204AF", 50.0),
@@ -170,43 +167,15 @@ fn face_width_is_dc_less_two_corner_radii() {
         (IndexableFamily::RoundInsert, "RPMT1204M0-PM", 20.0),
     ] {
         let body = bodies.iter().find(|b| b.family == family).expect("body");
-        let ins = inserts
-            .iter()
-            .find(|i| i.component.id().contains(insert))
-            .expect("insert");
-        let tool = derive(&body.component, &body.milling, &ins.component)
-            .expect("derive")
-            .tool(&base_mill())
-            .expect("tool");
-        assert!(
-            (tool.face_width() - want).abs() < 1e-9,
-            "{insert}: {} of {}",
-            tool.face_width(),
-            tool.diameter
-        );
+        let ins = inserts.iter().find(|i| i.component.id().contains(insert)).expect("insert");
+        let tool = derive(&body.component, &body.milling, &ins.component).expect("derive").tool(&base_mill()).expect("tool");
+        assert!((tool.face_width() - want).abs() < 1e-9, "{insert}: {} of {}", tool.face_width(), tool.diameter);
     }
     let em = base_mill();
-    assert_eq!(
-        em.face_width(),
-        em.diameter,
-        "a square end mill clears its diameter"
-    );
-    let bull = Tool {
-        kind: ToolKind::BullNose,
-        diameter: 10.0,
-        corner_r: 1.0,
-        ..base_mill()
-    };
+    assert_eq!(em.face_width(), em.diameter, "a square end mill clears its diameter");
+    let bull = Tool { kind: ToolKind::BullNose, diameter: 10.0, corner_r: 1.0, ..base_mill() };
     assert_eq!(bull.face_width(), 8.0);
-    assert_eq!(
-        Tool {
-            kind: ToolKind::BallNose,
-            ..base_mill()
-        }
-        .face_width(),
-        0.0,
-        "a ball has no flat"
-    );
+    assert_eq!(Tool { kind: ToolKind::BallNose, ..base_mill() }.face_width(), 0.0, "a ball has no flat");
 }
 
 #[test]
@@ -285,8 +254,5 @@ fn group_assignment_per_seat_override_and_refusals() {
         &huge,
         &SeatAssignment::uniform(&seht.component),
     );
-    assert!(
-        matches!(err, Err(MillingError::TooManySeats { .. })),
-        "{err:?}"
-    );
+    assert!(matches!(err, Err(MillingError::TooManySeats { .. })), "{err:?}");
 }

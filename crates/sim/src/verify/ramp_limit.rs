@@ -62,13 +62,7 @@ const MIN_STEP: f64 = 0.05;
 /// than [`VerifyContext::max_ramp_deg`] and takes stock under the
 /// cutter's flat, named once at its deepest station. See the module
 /// doc for the reading and the advisory law.
-pub(super) fn ramp_limit(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    rest: &Rest,
-    cutter: &Cutter,
-    warns: &mut Vec<Warning>,
-) {
+pub(super) fn ramp_limit(path: &Toolpath, cx: &VerifyContext, rest: &Rest, cutter: &Cutter, warns: &mut Vec<Warning>) {
     let Some(limit) = cx.max_ramp_deg else {
         return; // the unstated-limit law: no limit, no judgement
     };
@@ -98,12 +92,7 @@ pub(super) fn ramp_limit(
             }
         }
         if let Some((mm, deg)) = worst {
-            warns.push(Warning::RampTooSteep {
-                at: i,
-                deg,
-                limit_deg: limit,
-                mm,
-            });
+            warns.push(Warning::RampTooSteep { at: i, deg, limit_deg: limit, mm });
         }
     }
 }
@@ -122,12 +111,7 @@ pub(super) fn ramp_limit(
 /// short of the cell's centre answers to that cell, read one cell
 /// out. A prior that cannot be read leaves the conviction as it was
 /// found: an unknown prior is the raw stock.
-pub fn acquit_ramp_by_prior(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    prior: &Columns<'_>,
-    warns: &mut Vec<Warning>,
-) {
+pub fn acquit_ramp_by_prior(path: &Toolpath, cx: &VerifyContext, prior: &Columns<'_>, warns: &mut Vec<Warning>) {
     let flat = flat_radius(cx);
     // The descents as the law reads them: a lower start here would acquit
     // what the law finds. One path has one limit.
@@ -139,12 +123,8 @@ pub fn acquit_ramp_by_prior(
     };
     let descents = descents(path, cx, limit);
     warns.retain_mut(|w| {
-        let Warning::RampTooSteep { at, mm, .. } = w else {
-            return true;
-        };
-        let Some(Descent { start, steep }) = descents.get(*at) else {
-            return true;
-        };
+        let Warning::RampTooSteep { at, mm, .. } = w else { return true };
+        let Some(Descent { start, steep }) = descents.get(*at) else { return true };
         let mut deepest: Option<f64> = None;
         for &(_, a, b) in steep {
             for (p, z) in stations(a, b, flat) {
@@ -157,8 +137,7 @@ pub fn acquit_ramp_by_prior(
                 if footprint(p, flat).any(|(q, _)| in_stock(cx, q) && !on_lattice(prior, q)) {
                     return true;
                 }
-                let read = prior_surface(prior, p, flat)
-                    .or_else(|| prior_surface(prior, p, flat + prior.cell()));
+                let read = prior_surface(prior, p, flat).or_else(|| prior_surface(prior, p, flat + prior.cell()));
                 let Some(top) = read else { return true };
                 let bite = start.min(top) - z;
                 if bite.is_nan() {
@@ -190,8 +169,7 @@ fn on_lattice(prior: &Columns<'_>, q: Point2) -> bool {
 /// given, the region standing in for it otherwise (the rest model's
 /// own reading).
 fn in_stock(cx: &VerifyContext, q: Point2) -> bool {
-    cx.stock
-        .map_or_else(|| cx.region.contains(q), |s| s.contains(q))
+    cx.stock.map_or_else(|| cx.region.contains(q), |s| s.contains(q))
 }
 
 /// The radius of the cutter's flat: its radius less its corner radius,
@@ -240,38 +218,16 @@ fn descents(path: &Toolpath, cx: &VerifyContext, limit: f64) -> Vec<Descent> {
             let steep = steep_segments(m, cx, limit);
             let (Some((_, first, _)), Some((_, a, b))) = (steep.first(), steep.last()) else {
                 open = open.and_then(|o| carried(o, m, cx, limit));
-                let Some(o) = open else {
-                    return Descent {
-                        start: m.from.z,
-                        steep,
-                    };
-                };
+                let Some(o) = open else { return Descent { start: m.from.z, steep } };
                 let deg = slope_deg(o.drop, o.run);
-                let steep = m
-                    .segments3(cx.gouge_tol)
-                    .into_iter()
-                    .map(|(a, b)| (deg, a, b))
-                    .collect();
-                return Descent {
-                    start: o.top,
-                    steep,
-                };
+                let steep = m.segments3(cx.gouge_tol).into_iter().map(|(a, b)| (deg, a, b)).collect();
+                return Descent { start: o.top, steep };
             };
-            let start = open
-                .filter(|_| same_point(*first, m.from))
-                .map_or(m.from.z, |o| o.top.max(m.from.z));
+            let start = open.filter(|_| same_point(*first, m.from)).map_or(m.from.z, |o| o.top.max(m.from.z));
             // A vertical arc is as steep as its last chord, and one that
             // turns up again ends its own descent.
-            let (from, run) = if is_vertical_arc(m) {
-                (*a, (b.x - a.x).hypot(b.y - a.y))
-            } else {
-                (m.from, xy_run(m))
-            };
-            open = same_point(*b, m.to).then_some(Open {
-                top: start,
-                drop: from.z - m.to.z,
-                run,
-            });
+            let (from, run) = if is_vertical_arc(m) { (*a, (b.x - a.x).hypot(b.y - a.y)) } else { (m.from, xy_run(m)) };
+            open = same_point(*b, m.to).then_some(Open { top: start, drop: from.z - m.to.z, run });
             Descent { start, steep }
         })
         .collect()
@@ -284,17 +240,9 @@ fn carried(open: Open, m: &Move, cx: &VerifyContext, limit: f64) -> Option<Open>
         return None;
     }
     let (drop, run) = (m.from.z - m.to.z, xy_run(m));
-    let next = Open {
-        drop: open.drop + drop,
-        run: open.run + run,
-        ..open
-    };
+    let next = Open { drop: open.drop + drop, run: open.run + run, ..open };
     let dwell = drop == 0.0 && run == 0.0;
-    (dwell
-        || (open.drop <= cx.gouge_tol
-            && drop >= 0.0
-            && is_steep(slope_deg(next.drop, next.run), limit)))
-    .then_some(next)
+    (dwell || (open.drop <= cx.gouge_tol && drop >= 0.0 && is_steep(slope_deg(next.drop, next.run), limit))).then_some(next)
 }
 
 /// The length of `m` in XY: a helix's own arc, not its chord.
@@ -321,8 +269,7 @@ fn same_point(a: Point3, b: Point3) -> bool {
 
 /// Whether `deg` goes past `limit`; an angle no number can read does.
 fn is_steep(deg: f64, limit: f64) -> bool {
-    deg.partial_cmp(&(limit + ANGLE_TOL))
-        .is_none_or(|o| o.is_gt())
+    deg.partial_cmp(&(limit + ANGLE_TOL)).is_none_or(|o| o.is_gt())
 }
 
 /// The 3-D segments of `m` that go down steeper than `limit`, each with
@@ -343,33 +290,20 @@ fn steep_segments(m: &Move, cx: &VerifyContext, limit: f64) -> Vec<(f64, Point3,
     }
     // A helix keeps its exact pitch angle: its chords run shorter than
     // its arc and read steeper.
-    let helix = m
-        .arc
-        .filter(|a| a.plane.is_xy())
-        .map(|_| slope_deg(m.from.z - m.to.z, xy_run(m)));
+    let helix = m.arc.filter(|a| a.plane.is_xy()).map(|_| slope_deg(m.from.z - m.to.z, xy_run(m)));
     m.segments3(cx.gouge_tol)
         .into_iter()
         // A chord that rises or runs level is no descent (a NaN chord
         // stays: fail closed).
         .filter(|(a, b)| (a.z - b.z).partial_cmp(&0.0).is_none_or(|o| o.is_gt()))
-        .map(|(a, b)| {
-            (
-                helix.unwrap_or_else(|| slope_deg(a.z - b.z, (b.x - a.x).hypot(b.y - a.y))),
-                a,
-                b,
-            )
-        })
+        .map(|(a, b)| (helix.unwrap_or_else(|| slope_deg(a.z - b.z, (b.x - a.x).hypot(b.y - a.y))), a, b))
         .filter(|(deg, ..)| is_steep(*deg, limit))
         .collect()
 }
 
 /// The descent angle of a drop `dz` over an XY run, degrees: 90 for no run.
 fn slope_deg(dz: f64, run: f64) -> f64 {
-    if run > 0.0 {
-        dz.atan2(run).to_degrees()
-    } else {
-        90.0
-    }
+    if run > 0.0 { dz.atan2(run).to_degrees() } else { 90.0 }
 }
 
 /// The stations of segment `a -> b`: the tip's XY and Z, no further
@@ -379,16 +313,9 @@ fn stations(a: Point3, b: Point3, flat: f64) -> impl Iterator<Item = (Point2, f6
     let step = (flat / 8.0).max(MIN_STEP);
     let spans = (b.x - a.x).hypot(b.y - a.y) / step;
     // `spans` is finite or the move is NonFinite's; the cast saturates.
-    let n = if spans.is_finite() {
-        (spans.ceil() as usize).clamp(1, MAX_STATIONS)
-    } else {
-        1
-    };
+    let n = if spans.is_finite() { (spans.ceil() as usize).clamp(1, MAX_STATIONS) } else { 1 };
     (0..=n).map(move |k| {
         let t = k as f64 / n as f64;
-        (
-            Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t),
-            a.z + (b.z - a.z) * t,
-        )
+        (Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), a.z + (b.z - a.z) * t)
     })
 }

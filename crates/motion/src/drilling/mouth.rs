@@ -1,7 +1,7 @@
 //! Provenance: original floor and mouth classification by segment-triangle intersections, for #2601.
 
 use super::cylinder::{coord, hypot, ray_hit, vkey};
-use super::recognize::{FIT_TOL, Found, set};
+use super::recognize::{set, Found, FIT_TOL};
 use crate::geometry::{Point3, Triangle};
 use std::collections::{HashMap, HashSet};
 
@@ -45,7 +45,11 @@ pub(super) fn caps(
         let edges = |t: &Triangle| {
             [(t.a, t.b), (t.b, t.c), (t.c, t.a)].map(|(a, b)| {
                 let (a, b) = (vkey(&a), vkey(&b));
-                if a <= b { (a, b) } else { (b, a) }
+                if a <= b {
+                    (a, b)
+                } else {
+                    (b, a)
+                }
             })
         };
         let mut by_edge: HashMap<_, Vec<usize>> = HashMap::new();

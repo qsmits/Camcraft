@@ -101,16 +101,9 @@ impl FieldLattice {
         }
         let (cell, cap) = (self.meta.cell, self.meta.cap);
         if !(cell.is_finite() && cell > 0.0 && cap.is_finite() && cap > 0.0) {
-            return Err(StockError::Invalid(format!(
-                "eikonal: cell {cell} and cap {cap} must be finite and positive"
-            )));
+            return Err(StockError::Invalid(format!("eikonal: cell {cell} and cap {cap} must be finite and positive")));
         }
-        let phi: Vec<f64> = self
-            .mesh
-            .iter()
-            .zip(&self.cut)
-            .map(|(m, c)| f64::from(m.max(*c)))
-            .collect();
+        let phi: Vec<f64> = self.mesh.iter().zip(&self.cut).map(|(m, c)| f64::from(m.max(*c))).collect();
         let (u, role, stats) = solve(&phi, [nx, ny, nz], cell, cap);
         for i in 0..phi.len() {
             if role[i] == Role::Band {
@@ -127,21 +120,13 @@ impl FieldLattice {
 
 /// The sweep proper over a dense composed field `phi` (x fastest):
 /// magnitudes per texel, roles, and the cost spent.
-fn solve(
-    phi: &[f64],
-    dims: [usize; 3],
-    cell: f64,
-    cap: f64,
-) -> (Vec<f64>, Vec<Role>, Renormalized) {
+fn solve(phi: &[f64], dims: [usize; 3], cell: f64, cap: f64) -> (Vec<f64>, Vec<Role>, Renormalized) {
     let [nx, ny, nz] = dims;
     let idx = |x: usize, y: usize, z: usize| (z * ny + y) * nx + x;
     let class = |v: f64| if v < 0.0 { 1u8 } else { 0u8 };
     let mut role = vec![Role::Far; phi.len()];
     let mut u = vec![cap; phi.len()];
-    let mut stats = Renormalized {
-        sweeps: ORDERS.len() as u32,
-        ..Renormalized::default()
-    };
+    let mut stats = Renormalized { sweeps: ORDERS.len() as u32, ..Renormalized::default() };
     for z in 0..nz {
         for y in 0..ny {
             for x in 0..nx {
@@ -158,13 +143,7 @@ fn solve(
                             if frozen {
                                 break 'n;
                             }
-                            if a < 0
-                                || b < 0
-                                || c < 0
-                                || a >= nx as i64
-                                || b >= ny as i64
-                                || c >= nz as i64
-                            {
+                            if a < 0 || b < 0 || c < 0 || a >= nx as i64 || b >= ny as i64 || c >= nz as i64 {
                                 continue;
                             }
                             let w = phi[idx(a as usize, b as usize, c as usize)];
@@ -204,18 +183,9 @@ fn solve(
                         let r = |j: Option<usize>| j.map_or(cap, |j| u[j]);
                         r(lo).min(r(hi))
                     };
-                    let a = pick(
-                        x.checked_sub(1).map(|x| idx(x, y, z)),
-                        (x + 1 < nx).then(|| idx(x + 1, y, z)),
-                    );
-                    let b = pick(
-                        y.checked_sub(1).map(|y| idx(x, y, z)),
-                        (y + 1 < ny).then(|| idx(x, y + 1, z)),
-                    );
-                    let c = pick(
-                        z.checked_sub(1).map(|z| idx(x, y, z)),
-                        (z + 1 < nz).then(|| idx(x, y, z + 1)),
-                    );
+                    let a = pick(x.checked_sub(1).map(|x| idx(x, y, z)), (x + 1 < nx).then(|| idx(x + 1, y, z)));
+                    let b = pick(y.checked_sub(1).map(|y| idx(x, y, z)), (y + 1 < ny).then(|| idx(x, y + 1, z)));
+                    let c = pick(z.checked_sub(1).map(|z| idx(x, y, z)), (z + 1 < nz).then(|| idx(x, y, z + 1)));
                     let next = godunov(a, b, c, h);
                     if next < u[i] {
                         u[i] = next;
@@ -255,16 +225,10 @@ mod tests {
     #[test]
     fn the_godunov_update_is_exact_on_planes_and_diagonals() {
         let inf = f64::INFINITY;
-        assert!(
-            (godunov(2.0, inf, inf, 1.0) - 3.0).abs() < 1e-12,
-            "1-D: one step on"
-        );
+        assert!((godunov(2.0, inf, inf, 1.0) - 3.0).abs() < 1e-12, "1-D: one step on");
         // A 45-degree plane: both neighbours at d, the point at d + h/sqrt2.
         let two = godunov(1.0, 1.0, inf, 1.0);
-        assert!(
-            (two - (1.0 + std::f64::consts::FRAC_1_SQRT_2)).abs() < 1e-12,
-            "{two}"
-        );
+        assert!((two - (1.0 + std::f64::consts::FRAC_1_SQRT_2)).abs() < 1e-12, "{two}");
         let three = godunov(1.0, 1.0, 1.0, 1.0);
         assert!((three - (1.0 + 1.0 / 3f64.sqrt())).abs() < 1e-12, "{three}");
     }

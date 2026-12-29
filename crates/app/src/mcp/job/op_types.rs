@@ -1,6 +1,6 @@
 //! MCP operation-type catalog (`list_operation_types`, split from `mcp/job/mod.rs`).
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 use crate::operation::{self, KindInfo};
 use crate::project;
@@ -40,10 +40,7 @@ fn push_missing_fields(fields: &mut Vec<Value>, extra: &[(&str, &str, Value)]) {
     }
 }
 
-pub(in crate::mcp) fn list_operation_types(
-    _env: &mut Env,
-    a: &Map<String, Value>,
-) -> Result<Value, String> {
+pub(in crate::mcp) fn list_operation_types(_env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let kinds: Vec<Value> = KindInfo::ALL
         .iter()
         .enumerate()
@@ -198,9 +195,7 @@ fn start_exit(k: &KindInfo) -> Value {
         // #3331: a turning pick is [x, y, z] - the lathe (Z, X) plane needs the z.
         operation::PickCapability::Meridian => {
             out["field"] = json!("picks");
-            out["plane"] = json!(
-                "lathe (Z, X): each pick states its z; the radius is read about the turning axis"
-            );
+            out["plane"] = json!("lathe (Z, X): each pick states its z; the radius is read about the turning axis");
         }
         _ => out["field"] = json!("picks"),
     }

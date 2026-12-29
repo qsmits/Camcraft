@@ -29,21 +29,9 @@ fn the_file_carries_the_hole_law_only_away_from_its_default() {
     let s = serde_json::to_string(&ParamsDto::from_params(&face(FaceHoles::Lift))).expect("json");
     assert!(!s.contains("holes"), "{s}");
     let back: ParamsDto = serde_json::from_str(&s).expect("read");
-    assert!(matches!(
-        back.to_params(),
-        OpParams::Face {
-            holes: FaceHoles::Lift,
-            ..
-        }
-    ));
+    assert!(matches!(back.to_params(), OpParams::Face { holes: FaceHoles::Lift, .. }));
     let s = serde_json::to_string(&ParamsDto::from_params(&face(FaceHoles::CutAir))).expect("json");
     assert!(s.contains("\"holes\":\"cut_air\""), "{s}");
     let back: ParamsDto = serde_json::from_str(&s).expect("read");
-    assert!(matches!(
-        back.to_params(),
-        OpParams::Face {
-            holes: FaceHoles::CutAir,
-            ..
-        }
-    ));
+    assert!(matches!(back.to_params(), OpParams::Face { holes: FaceHoles::CutAir, .. }));
 }

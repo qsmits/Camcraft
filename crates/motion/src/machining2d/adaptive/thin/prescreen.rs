@@ -22,11 +22,7 @@ pub(super) enum Prescreen {
     /// Over the vertex budget: the named note.
     Declined(String),
     /// In budget: the material in reach, the part, and the vertex count of the part.
-    Fits {
-        mat: Region,
-        part: Region,
-        part_verts: usize,
-    },
+    Fits { mat: Region, part: Region, part_verts: usize },
 }
 
 /// Screen one slice before feature detection and rasterization.
@@ -44,11 +40,7 @@ pub(super) fn prescreen(center: &Counted, stock: &Counted, r: f64) -> Result<Pre
             "slice exceeds thin-wall vertex budget ({part_verts} part vertices, limit {MAX_PART_VERTS})"
         )));
     }
-    Ok(Prescreen::Fits {
-        mat: mat.into_region(),
-        part: part.into_region(),
-        part_verts,
-    })
+    Ok(Prescreen::Fits { mat: mat.into_region(), part: part.into_region(), part_verts })
 }
 
 /// The points that the pre-screens on this thread have read since it started.

@@ -85,10 +85,7 @@ struct Picked<'a> {
 /// `setup_align::parts_facets_in`, one at a time.
 fn parts(world: &World) -> Vec<(String, Entity)> {
     let skip = stock_source::stock_only_model(world);
-    model::model_entities(world)
-        .into_iter()
-        .filter(|(_, e)| stock_source::judged(world, e, skip))
-        .collect()
+    model::model_entities(world).into_iter().filter(|(_, e)| stock_source::judged(world, e, skip)).collect()
 }
 
 /// Refuses by name a V-Carve of the stock over an engraved or a stepped part,
@@ -107,9 +104,7 @@ pub(in crate::operation) fn check(
     frame: Option<&TiltedFrame>,
     top: f64,
 ) -> Result<(), GenError> {
-    let (OpParams::VCarve { .. }, Some(source)) = (params, src) else {
-        return Ok(());
-    };
+    let (OpParams::VCarve { .. }, Some(source)) = (params, src) else { return Ok(()) };
     match source {
         SrcRef::Stock => judge(world, setup, source, params, frame, top, None)?,
         SrcRef::Entity(_) => {}
@@ -139,32 +134,17 @@ pub(in crate::operation) fn check_picks(
     area: &Region,
     tool: &str,
 ) -> Result<(), GenError> {
-    let OpParams::VCarve {
-        top_z, bottom_z, ..
-    } = params
-    else {
-        return Ok(());
-    };
+    let OpParams::VCarve { top_z, bottom_z, .. } = params else { return Ok(()) };
     if !on_stock(world, setup, items) {
         return Ok(());
     }
     let src = SrcRef::Selection(items.to_vec());
     // The generator refuses a Top that does not resolve.
-    let Some(top) = fold_height(world, setup, Some(&src), None, *top_z) else {
-        return Ok(());
-    };
+    let Some(top) = fold_height(world, setup, Some(&src), None, *top_z) else { return Ok(()) };
     let bottom = fold_height(world, setup, Some(&src), None, *bottom_z);
-    let tool = model::find_by_name(world, tool)
-        .and_then(|e| model::tool_of(world, &e))
-        .filter(|t| t.kind == ToolKind::Taper);
-    let cone = tool
-        .zip(bottom)
-        .and_then(|(t, b)| CarveCone::of(t.tip_angle, t.diameter, top, b));
-    let picked = Picked {
-        whole: area,
-        inner: area.offset(-EDGE)?,
-        cone,
-    };
+    let tool = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)).filter(|t| t.kind == ToolKind::Taper);
+    let cone = tool.zip(bottom).and_then(|(t, b)| CarveCone::of(t.tip_angle, t.diameter, top, b));
+    let picked = Picked { whole: area, inner: area.offset(-EDGE)?, cone };
     judge(world, setup, &src, params, None, top, Some(&picked))
 }
 
@@ -179,14 +159,8 @@ fn judge(
     top: f64,
     picked: Option<&Picked<'_>>,
 ) -> Result<(), GenError> {
-    let OpParams::VCarve { bottom_z, .. } = params else {
-        return Ok(());
-    };
-    let what = if picked.is_some() {
-        "a pick is on the stock"
-    } else {
-        "the source is the stock"
-    };
+    let OpParams::VCarve { bottom_z, .. } = params else { return Ok(()) };
+    let what = if picked.is_some() { "a pick is on the stock" } else { "the source is the stock" };
     let oz = frame.map_or(0.0, |f| f.origin.z);
     let local = |f: Vec<Triangle>| match frame {
         Some(t) => t.local_facets(&f),
@@ -196,24 +170,16 @@ fn judge(
     // each part counts.
     let bottom = fold_height(world, setup, Some(src), frame, *bottom_z).map(|b| b - oz);
     // The solid that the generator cuts: for a carried stock its box.
-    let stock = material_of(world, setup, &SrcRef::Stock)
-        .ok()
-        .and_then(|m| span(&local(m.facets)));
+    let stock = material_of(world, setup, &SrcRef::Stock).ok().and_then(|m| span(&local(m.facets)));
     for (name, e) in parts(world) {
-        let Some(facets) = setup_align::facets_in(world, &e, setup).map(local) else {
-            continue;
-        };
+        let Some(facets) = setup_align::facets_in(world, &e, setup).map(local) else { continue };
         let Some(own) = span(&facets) else { continue };
         let under = bottom.is_some_and(|b| own.1[2] <= b + TOUCH);
-        let apart =
-            |lo: [f64; 2], hi: [f64; 2]| (0..2).any(|i| own.1[i] <= lo[i] || own.0[i] >= hi[i]);
+        let apart = |lo: [f64; 2], hi: [f64; 2]| (0..2).any(|i| own.1[i] <= lo[i] || own.0[i] >= hi[i]);
         let beside = stock.is_some_and(|s| apart([s.0[0], s.0[1]], [s.1[0], s.1[1]]));
         // Picks carve what they enclose, also beside the stock.
         let clear = match picked {
-            Some(p) => p
-                .inner
-                .bounds()
-                .is_none_or(|(lo, hi)| apart([lo.x, lo.y], [hi.x, hi.y])),
+            Some(p) => p.inner.bounds().is_none_or(|(lo, hi)| apart([lo.x, lo.y], [hi.x, hi.y])),
             None => beside,
         };
         if under {
@@ -221,10 +187,7 @@ fn judge(
         }
         let named = |e: GenError| {
             let place = if beside { "beside" } else { "in" };
-            let part = format!(
-                "{what}, and the part '{name}' stands {place} it (read with Top at Z {:.3})",
-                (top - oz).min(own.1[2]) + oz
-            );
+            let part = format!("{what}, and the part '{name}' stands {place} it (read with Top at Z {:.3})", (top - oz).min(own.1[2]) + oz);
             match e {
                 GenError::Invalid(why) => GenError::Invalid(format!("{part}: {why}")),
                 GenError::Model(why) => GenError::Model(format!("{part}: {why}")),
@@ -300,13 +263,7 @@ fn under_picks(
     let filled = filled(&land)?;
     let recess = area.intersect(&filled)?;
     flat_top(facets, bottom, Some(&recess), WALL, LEANING_FLOOR)?;
-    flat_top(
-        facets,
-        bottom,
-        Some(&area.difference(&filled)?),
-        LEANS.start,
-        LEANING,
-    )?;
+    flat_top(facets, bottom, Some(&area.difference(&filled)?), LEANS.start, LEANING)?;
     match &picked.cone {
         Some(cone) => clear_of_walls(facets, bottom, &recess, picked.whole, cone),
         None => Ok(()),
@@ -315,13 +272,7 @@ fn under_picks(
 
 /// Refuses a steep face in `recess` that the cone cuts (#9229). `whole` is the
 /// carved region: its edges say how deep the cone goes.
-fn clear_of_walls(
-    facets: &[Triangle],
-    bottom: Option<f64>,
-    recess: &Region,
-    whole: &Region,
-    cone: &CarveCone,
-) -> Result<(), GenError> {
+fn clear_of_walls(facets: &[Triangle], bottom: Option<f64>, recess: &Region, whole: &Region, cone: &CarveCone) -> Result<(), GenError> {
     let steep = facets.iter().filter(|t| leans(t, bottom, LEANS.start));
     match deepest(steep, recess, |f| machining2d::cut_into(f, whole, cone))? {
         Some(deep) => Err(GenError::Invalid(format!(
@@ -335,23 +286,14 @@ fn clear_of_walls(
 /// of the V-bit cuts it (#9229): the flank goes on over Top. `high` is the
 /// highest point of the part. A part that is only in the area is not read here.
 fn clear_of_land(facets: &[Triangle], picked: &Picked<'_>, high: f64) -> Result<(), GenError> {
-    let Some(cone) = &picked.cone else {
-        return Ok(());
-    };
+    let Some(cone) = &picked.cone else { return Ok(()) };
     let reach = cone.reach(high);
     if reach <= EDGE {
         return Ok(());
     }
-    let ring = picked
-        .whole
-        .offset(reach)?
-        .difference(&picked.whole.offset(EDGE)?)?;
-    let over = facets
-        .iter()
-        .filter(|t| cone.reach(t.a.z.max(t.b.z).max(t.c.z)) > EDGE);
-    match deepest(over, &ring, |f| {
-        machining2d::cut_beside(f, picked.whole, cone)
-    })? {
+    let ring = picked.whole.offset(reach)?.difference(&picked.whole.offset(EDGE)?)?;
+    let over = facets.iter().filter(|t| cone.reach(t.a.z.max(t.b.z).max(t.c.z)) > EDGE);
+    match deepest(over, &ring, |f| machining2d::cut_beside(f, picked.whole, cone))? {
         Some(deep) => Err(GenError::Invalid(format!(
             "this part stands over Top of Part Z beside the picked area, and the flank of the V-bit would cut up to {deep:.2} mm into it - set Top of Part Z to the height of the part there, or use a model of only the letters as the source"
         ))),
@@ -367,9 +309,7 @@ fn deepest<'a>(
     area: &Region,
     cut: impl Fn(&[Triangle]) -> Result<Option<f64>, GenError>,
 ) -> Result<Option<f64>, GenError> {
-    let Some(bounds) = area.bounds() else {
-        return Ok(None);
-    };
+    let Some(bounds) = area.bounds() else { return Ok(None) };
     let near: Vec<Triangle> = faces.filter(|t| in_box(t, bounds)).copied().collect();
     if let Ok(None) = cut(&near) {
         return Ok(None);
@@ -394,12 +334,7 @@ fn leans(t: &Triangle, bottom: Option<f64>, from: f64) -> bool {
 
 /// The height of the highest flat face in `area` that is over `bottom` and
 /// under `z`. Which side of the face is outside is not read.
-fn highest_floor(
-    facets: &[Triangle],
-    area: &Region,
-    bottom: Option<f64>,
-    z: f64,
-) -> Result<Option<f64>, GenError> {
+fn highest_floor(facets: &[Triangle], area: &Region, bottom: Option<f64>, z: f64) -> Result<Option<f64>, GenError> {
     let mut highest: Option<f64> = None;
     for t in facets {
         let n = (t.b - t.a).cross(t.c - t.a);
@@ -416,20 +351,12 @@ fn highest_floor(
 
 /// `r` with its holes filled.
 fn filled(r: &Region) -> Result<Region, GenError> {
-    Ok(Region::union_all(
-        r.loops().iter().filter(|l| l.is_ccw()).cloned().collect(),
-    )?)
+    Ok(Region::union_all(r.loops().iter().filter(|l| l.is_ccw()).cloned().collect())?)
 }
 
 /// Refuses with `why` a part with a face that leans over `bottom`, inside
 /// `picked` where there are picks. `from` is that of [`leans`].
-fn flat_top(
-    facets: &[Triangle],
-    bottom: Option<f64>,
-    picked: Option<&Region>,
-    from: f64,
-    why: &str,
-) -> Result<(), GenError> {
+fn flat_top(facets: &[Triangle], bottom: Option<f64>, picked: Option<&Region>, from: f64, why: &str) -> Result<(), GenError> {
     for t in facets.iter().filter(|t| leans(t, bottom, from)) {
         if picked.map_or(Ok(true), |area| meets(t, area))? {
             return Err(GenError::Invalid(why.into()));
@@ -441,8 +368,7 @@ fn flat_top(
 /// Whether the XY shadow of `t` is not wholly beside the box `lo` to `hi`.
 fn in_box(t: &Triangle, (lo, hi): (Point2, Point2)) -> bool {
     let (xs, ys) = ([t.a.x, t.b.x, t.c.x], [t.a.y, t.b.y, t.c.y]);
-    let apart =
-        |v: [f64; 3], lo: f64, hi: f64| v.iter().all(|x| *x < lo) || v.iter().all(|x| *x > hi);
+    let apart = |v: [f64; 3], lo: f64, hi: f64| v.iter().all(|x| *x < lo) || v.iter().all(|x| *x > hi);
     !apart(xs, lo.x, hi.x) && !apart(ys, lo.y, hi.y)
 }
 
@@ -452,9 +378,7 @@ fn meets(t: &Triangle, area: &Region) -> Result<bool, GenError> {
         return Ok(false);
     }
     // A shadow with no width on the grid covers nothing.
-    let Some(shadow) = Loop::convex_hull(&[t.a, t.b, t.c].map(|p| Point2::new(p.x, p.y)))? else {
-        return Ok(false);
-    };
+    let Some(shadow) = Loop::convex_hull(&[t.a, t.b, t.c].map(|p| Point2::new(p.x, p.y)))? else { return Ok(false) };
     Ok(!Region::new(vec![shadow])?.intersect(area)?.is_empty())
 }
 

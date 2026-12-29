@@ -13,8 +13,7 @@ use std::path::Path;
 
 /// The line of an Agie Wire EDM job after its checks passed: its controller
 /// files and its job name are checked only when the job is written.
-pub const AGIE_NOT_RUN: &str =
-    "Agie Wire EDM job: its controller files and job name are checked when the job is written";
+pub const AGIE_NOT_RUN: &str = "Agie Wire EDM job: its controller files and job name are checked when the job is written";
 
 /// The hold of the document's program, posted as one program
 /// (`per_op` false) or as one file per operation (`per_op` true), with
@@ -47,8 +46,7 @@ pub fn post_hold_in(world: &World, per_op: bool, dir: &Path) -> Result<Option<St
 /// The document posts as one native Agie job (one mount, One program). The
 /// hold and the post job (#7054) both ask here.
 pub(super) fn agie_one_mount(world: &World) -> bool {
-    let mounts =
-        super::super::setup_change::split(world, crate::setup_mount::program_mounts(world, true));
+    let mounts = super::super::setup_change::split(world, crate::setup_mount::program_mounts(world, true));
     matches!(mounts.as_slice(), [only] if super::super::agie::is_native(&only.post))
         && !crate::setup_post_options::in_force(world).per_op
 }

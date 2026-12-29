@@ -33,24 +33,13 @@ pub(super) fn digest(path: &Toolpath) -> u64 {
             h = h.wrapping_mul(0x100000001b3);
         }
     };
-    let p = |q: camcraft_motion::geometry::Point3| {
-        format!(
-            "{:.6}|{:.6}|{:.6}",
-            lattice(q.x),
-            lattice(q.y),
-            lattice(q.z)
-        )
-    };
+    let p = |q: camcraft_motion::geometry::Point3| format!("{:.6}|{:.6}|{:.6}", lattice(q.x), lattice(q.y), lattice(q.z));
     for m in &path.moves {
         eat(&format!("{:?}", m.kind));
         eat(&p(m.from));
         eat(&p(m.to));
         eat(&format!("{:?}", m.feed.map(lattice)));
-        eat(&format!(
-            "{:?}",
-            m.axis
-                .map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])])
-        ));
+        eat(&format!("{:?}", m.axis.map(|a| [lattice(a[0]), lattice(a[1]), lattice(a[2])])));
         eat(&format!("{:?}", m.rotary.map(lattice)));
     }
     for n in &path.notes {
@@ -76,23 +65,11 @@ fn the_default_links_are_the_program_the_kernel_rode_before_the_options() {
     let mut q = params(&tool, Some(2.0));
     q.stock = Some(&stock);
     q.climb = false;
-    let b =
-        digest(&plan(&[helix(8.0, 30.0, 0.0, 40.0)], &root, &q).expect("the tapered root plans"));
+    let b = digest(&plan(&[helix(8.0, 30.0, 0.0, 40.0)], &root, &q).expect("the tapered root plans"));
 
     let mut parted = body(|_, _| 10.0, 0.0, 15.5, 5, 64);
     parted.extend(body(|_, _| 10.0, 24.5, 40.0, 5, 64));
-    let c = digest(
-        &plan(
-            &[helix(12.0, 80.0, 0.0, 40.0)],
-            &parted,
-            &params(&tool, Some(2.0)),
-        )
-        .expect("the parted bar plans"),
-    );
+    let c = digest(&plan(&[helix(12.0, 80.0, 0.0, 40.0)], &parted, &params(&tool, Some(2.0))).expect("the parted bar plans"));
 
-    assert_eq!(
-        [a, b, c],
-        [0x73db8c652dddecae, 0x1239f63fc8f7c9d6, 0xb7e29e8801c930be],
-        "the default program moved: [{a:#x}, {b:#x}, {c:#x}]"
-    );
+    assert_eq!([a, b, c], [0x73db8c652dddecae, 0x1239f63fc8f7c9d6, 0xb7e29e8801c930be], "the default program moved: [{a:#x}, {b:#x}, {c:#x}]");
 }

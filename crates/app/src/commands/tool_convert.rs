@@ -14,7 +14,7 @@ use crate::commands::{Command, CommandError};
 use crate::model;
 use crate::schema::{DocumentComponent, ToolAssembly};
 use crate::tool_assembly::{self as ta, components, table_set};
-use crate::tool_convert::{Verdict, plan};
+use crate::tool_convert::{plan, Verdict};
 
 /// Convert the selected standalone tools to component stacks.
 pub struct ConvertToComponents {
@@ -30,16 +30,12 @@ impl ConvertToComponents {
     /// "no match" row (its reason), and every `SetToolAssembly` refusal.
     pub fn new(world: &World, names: &[String]) -> Result<Self, CommandError> {
         if names.is_empty() {
-            return Err(CommandError::Invalid(
-                "no tool is selected to convert".to_owned(),
-            ));
+            return Err(CommandError::Invalid("no tool is selected to convert".to_owned()));
         }
         let mut seen: Vec<&str> = Vec::with_capacity(names.len());
         for n in names {
             if seen.contains(&n.as_str()) {
-                return Err(CommandError::Invalid(format!(
-                    "the tool '{n}' is named twice"
-                )));
+                return Err(CommandError::Invalid(format!("the tool '{n}' is named twice")));
             }
             seen.push(n);
         }
@@ -48,10 +44,7 @@ impl ConvertToComponents {
         let mut next = prev.clone();
         for row in &rows {
             if let Verdict::NoMatch(why) = &row.verdict {
-                return Err(CommandError::Invalid(format!(
-                    "the tool '{}' is not converted: {why}",
-                    row.tool
-                )));
+                return Err(CommandError::Invalid(format!("the tool '{}' is not converted: {why}", row.tool)));
             }
             for add in &row.adds {
                 if !next.iter().any(|r| r.component.id() == add.component.id()) {
@@ -78,9 +71,7 @@ impl ConvertToComponents {
             .map(|r| r.tool)
             .collect();
         if same.is_empty() {
-            return Err(CommandError::Invalid(
-                "no standalone tool converts to the same tool record".to_owned(),
-            ));
+            return Err(CommandError::Invalid("no standalone tool converts to the same tool record".to_owned()));
         }
         Self::new(world, &same)
     }

@@ -31,7 +31,7 @@ use std::collections::HashMap;
 use flecs_ecs::prelude::{Entity, World};
 
 use crate::model;
-use crate::post::{AfterOperation, cnc::Record};
+use crate::post::{cnc::Record, AfterOperation};
 use crate::schema::BetweenSetups;
 use serde_json::json;
 
@@ -97,9 +97,7 @@ pub(super) fn fold(
                      the post writes one after-action there: set the operation to Pause (M0), or choose Run straight on or One file per setup under Between setups"
                 ));
             }
-            (AfterOperation::ProgramStop, _) | (_, AfterOperation::ProgramStop) => {
-                AfterOperation::ProgramStop
-            }
+            (AfterOperation::ProgramStop, _) | (_, AfterOperation::ProgramStop) => AfterOperation::ProgramStop,
             _ => stop,
         };
         afters.insert(name.clone(), merged);
@@ -119,29 +117,16 @@ pub(super) fn ask(changes: &HashMap<String, String>, name: &str, records: &mut V
     let at = records
         .iter()
         .position(|r| matches!(r, Record::Param { name, .. } if name == "AfterOperation"))
-        .or_else(|| {
-            records
-                .iter()
-                .position(|r| matches!(r, Record::Section { begin: true }))
-        })
+        .or_else(|| records.iter().position(|r| matches!(r, Record::Section { begin: true })))
         .unwrap_or(records.len());
-    records.insert(
-        at,
-        Record::Param {
-            name: "SetupChange".into(),
-            value: json!(next),
-        },
-    );
+    records.insert(at, Record::Param { name: "SetupChange".into(), value: json!(next) });
 }
 
 /// The program's mounts split one per setup when the between-setups
 /// choice writes one file per setup (and the post is not one file per
 /// operation already); unchanged otherwise.
 #[must_use]
-pub(super) fn split(
-    world: &World,
-    mounts: Vec<crate::setup_mount::Mount>,
-) -> Vec<crate::setup_mount::Mount> {
+pub(super) fn split(world: &World, mounts: Vec<crate::setup_mount::Mount>) -> Vec<crate::setup_mount::Mount> {
     let o = crate::setup_post_options::in_force(world);
     if o.per_op || o.between_setups != BetweenSetups::FilePerSetup {
         return mounts;
@@ -152,11 +137,7 @@ pub(super) fn split(
             let (machine, post) = (m.machine, m.post);
             m.setups
                 .into_iter()
-                .map(move |s| crate::setup_mount::Mount {
-                    setups: vec![s],
-                    machine: machine.clone(),
-                    post: post.clone(),
-                })
+                .map(move |s| crate::setup_mount::Mount { setups: vec![s], machine: machine.clone(), post: post.clone() })
         })
         .collect()
 }

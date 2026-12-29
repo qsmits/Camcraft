@@ -33,12 +33,7 @@ const LEADS: &[Control] = &[
 /// The Slot: its ends and width on Geometry, the ends where the pass starts
 /// and stops on Entry and exit.
 pub(super) static SLOT: &[Group] = &[
-    Group {
-        id: GroupId::Tool,
-        controls: TOOL,
-        summary: summary::tool,
-        rows: bodies::tool,
-    },
+    Group { id: GroupId::Tool, controls: TOOL, summary: summary::tool, rows: bodies::tool },
     Group {
         id: GroupId::Geometry,
         controls: &[
@@ -80,23 +75,13 @@ pub(super) static SLOT: &[Group] = &[
         summary: summary::slot_passes,
         rows: bodies::passes,
     },
-    Group {
-        id: GroupId::Leads,
-        controls: LEADS,
-        summary: summary::leads,
-        rows: bodies::leads,
-    },
+    Group { id: GroupId::Leads, controls: LEADS, summary: summary::leads, rows: bodies::leads },
 ];
 
 /// The Circular: its centre and radius on Geometry, typed or fitted to a
 /// round pick.
 pub(super) static CIRCULAR: &[Group] = &[
-    Group {
-        id: GroupId::Tool,
-        controls: TOOL,
-        summary: summary::tool,
-        rows: bodies::tool,
-    },
+    Group { id: GroupId::Tool, controls: TOOL, summary: summary::tool, rows: bodies::tool },
     Group {
         id: GroupId::Geometry,
         controls: &[
@@ -125,38 +110,20 @@ pub(super) static CIRCULAR: &[Group] = &[
     },
     Group {
         id: GroupId::Passes,
-        controls: &[
-            param("pass_start", "Pass starts at"),
-            param("stock_to_leave", "Stock to leave"),
-            param("stepover", "Stepover"),
-        ],
+        controls: &[param("pass_start", "Pass starts at"), param("stock_to_leave", "Stock to leave"), param("stepover", "Stepover")],
         summary: summary::circular_passes,
         rows: bodies::passes,
     },
-    Group {
-        id: GroupId::Leads,
-        controls: LEADS,
-        summary: summary::leads,
-        rows: bodies::leads,
-    },
+    Group { id: GroupId::Leads, controls: LEADS, summary: summary::leads, rows: bodies::leads },
 ];
 
 /// The Bore: the hole list on Geometry, the feed height (R plane) and the
 /// hole floors in Heights, the strategy in Passes.
 pub(super) static BORE: &[Group] = &[
-    Group {
-        id: GroupId::Tool,
-        controls: TOOL,
-        summary: summary::tool,
-        rows: bodies::tool,
-    },
+    Group { id: GroupId::Tool, controls: TOOL, summary: summary::tool, rows: bodies::tool },
     Group {
         id: GroupId::Geometry,
-        controls: &[
-            on(Field::Source, "Source"),
-            param("holes", "Holes"),
-            on(Field::Area, "Boundaries"),
-        ],
+        controls: &[on(Field::Source, "Source"), param("holes", "Holes"), on(Field::Area, "Boundaries")],
         summary: summary::geometry,
         rows: bodies::geometry,
     },
@@ -274,12 +241,7 @@ pub(super) static THREAD: &[Group] = &[
 /// The 2D Offset (flow slice 18c): the 2D Adaptive's groups, stepping by
 /// its stepover.
 pub(super) static OFFSET: &[Group] = &[
-    Group {
-        id: GroupId::Tool,
-        controls: TOOL,
-        summary: summary::tool,
-        rows: bodies::tool,
-    },
+    Group { id: GroupId::Tool, controls: TOOL, summary: summary::tool, rows: bodies::tool },
     Group {
         id: GroupId::Geometry,
         controls: &[on(Field::Source, "Source"), on(Field::Area, "Boundaries")],
@@ -312,12 +274,7 @@ pub(super) static OFFSET: &[Group] = &[
         summary: summary::offset_passes,
         rows: bodies::passes,
     },
-    Group {
-        id: GroupId::Leads,
-        controls: LEADS,
-        summary: summary::leads,
-        rows: bodies::leads,
-    },
+    Group { id: GroupId::Leads, controls: LEADS, summary: summary::leads, rows: bodies::leads },
 ];
 
 /// The Trochoidal slot (flow slice 18c): the slot's ends and the loop band
@@ -381,12 +338,7 @@ pub(super) static TROCHOID: &[Group] = &[
         summary: summary::trochoid_passes,
         rows: bodies::passes,
     },
-    Group {
-        id: GroupId::Leads,
-        controls: &[param("picks", "Start")],
-        summary: summary::leads,
-        rows: bodies::leads,
-    },
+    Group { id: GroupId::Leads, controls: &[param("picks", "Start")], summary: summary::leads, rows: bodies::leads },
 ];
 
 /// The Slot undercut (flow slice 18c): the slot's line, its bulge and the

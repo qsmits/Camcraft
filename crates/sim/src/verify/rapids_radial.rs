@@ -58,7 +58,7 @@ use super::midpose::{self, Pose};
 use super::rest::Rest;
 use super::types::{VerifyContext, Warning};
 
-use crate::cl::{Move, MoveKind, Toolpath, normalize_axis};
+use crate::cl::{normalize_axis, Move, MoveKind, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -82,29 +82,16 @@ struct Kerf {
 
 /// Law (d) for radial programs: one [`Warning::RapidInStock`] per rapid
 /// whose flute body enters stock no earlier cut removed.
-pub(super) fn radial_rapids(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    rest: &Rest,
-    warns: &mut Vec<Warning>,
-) {
+pub(super) fn radial_rapids(path: &Toolpath, cx: &VerifyContext, rest: &Rest, warns: &mut Vec<Warning>) {
     let r = cx.tool.radius;
-    let rapids = path
-        .moves
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.kind == MoveKind::Rapid);
+    let rapids = path.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Rapid);
     if !(r.is_finite() && r > 0.0 && cx.stock_top_z.is_finite() && cx.z_tol.is_finite()) {
         // No body, or no stock to read it against: never a silent pass.
         warns.extend(rapids.map(|(at, _)| Warning::RapidInStock { at }));
         return;
     }
     let flute = cx.tool.flute_len;
-    let body = if flute.is_finite() && flute > 0.0 {
-        flute
-    } else {
-        2.0 * r
-    };
+    let body = if flute.is_finite() && flute > 0.0 { flute } else { 2.0 * r };
     let tol = cx.z_tol.max(0.0);
     let top = cx.stock_top_z + cx.band_growth() - tol;
     let disc = (r - cx.tightened(cx.gouge_tol.max(0.0))).max(0.5 * r);
@@ -125,24 +112,16 @@ pub(super) fn radial_rapids(
         // every way (the pose may lean anywhere in between).
         let (lo, hi) = boxed(m.from, m.to, body + r + tol);
         let upto = kerfs.partition_point(|c| c.at < i);
-        let near: Vec<&Kerf> = kerfs[..upto]
-            .iter()
-            .rev()
-            .filter(|c| overlaps(c.lo, c.hi, lo, hi))
-            .collect();
+        let near: Vec<&Kerf> = kerfs[..upto].iter().rev().filter(|c| overlaps(c.lo, c.hi, lo, hi)).collect();
         let ivs = midpose::intervals(m, a0, a1, body, cx.gouge_tol);
         let first = ivs.first().map(|iv| (iv.p0, iv.a0));
-        let mut samples = first
-            .into_iter()
-            .chain(ivs.iter().flat_map(|iv| [(iv.pm, iv.am), (iv.p1, iv.a1)]));
+        let mut samples = first.into_iter().chain(ivs.iter().flat_map(|iv| [(iv.pm, iv.am), (iv.p1, iv.a1)]));
         let bad = samples.any(|(tip, a)| {
             let (u, v) = basis(a);
             (0..=k).any(|s| {
                 let h = body * s as f64 / k as f64;
                 let c = Point3::new(tip.x + a[0] * h, tip.y + a[1] * h, tip.z + a[2] * h);
-                if !disc_meets_stock(c, disc, top, solid)
-                    || near.iter().any(|kf| disc_in_kerf(c, a, disc, kf, r))
-                {
+                if !disc_meets_stock(c, disc, top, solid) || near.iter().any(|kf| disc_in_kerf(c, a, disc, kf, r)) {
                     return false;
                 }
                 ring.iter().any(|&(du, dv)| {
@@ -151,9 +130,7 @@ pub(super) fn radial_rapids(
                         c.y + u[1] * du + v[1] * dv,
                         c.z + u[2] * du + v[2] * dv,
                     );
-                    p.z < top
-                        && rest.in_stock(Point2::new(p.x, p.y))
-                        && !near.iter().any(|kf| in_kerf(p, kf, r, tol))
+                    p.z < top && rest.in_stock(Point2::new(p.x, p.y)) && !near.iter().any(|kf| in_kerf(p, kf, r, tol))
                 })
             })
         });
@@ -173,13 +150,7 @@ fn unit(p: Pose) -> Option<[f64; 3]> {
 /// chord, extended back along the pose by the body when the move runs
 /// along its own axis. A cut whose pose is no direction keeps only its
 /// tip's chord - less kerf, so only more convictions.
-fn kerfs(
-    path: &Toolpath,
-    poses: &[(Pose, Pose)],
-    body: f64,
-    pad: f64,
-    chord_tol: f64,
-) -> Vec<Kerf> {
+fn kerfs(path: &Toolpath, poses: &[(Pose, Pose)], body: f64, pad: f64, chord_tol: f64) -> Vec<Kerf> {
     let mut out = Vec::new();
     for (j, m) in path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid || !(m.from.is_finite() && m.to.is_finite()) {
@@ -187,19 +158,9 @@ fn kerfs(
         }
         let tail = tail_of(m, poses.get(j).and_then(|p| unit(p.1)), body);
         for (p, q) in m.segments3(chord_tol) {
-            let b = if (p.x, p.y, p.z) == (m.from.x, m.from.y, m.from.z) {
-                tail
-            } else {
-                p
-            };
+            let b = if (p.x, p.y, p.z) == (m.from.x, m.from.y, m.from.z) { tail } else { p };
             let (lo, hi) = boxed(q, b, pad);
-            out.push(Kerf {
-                at: j,
-                a: q,
-                b,
-                lo,
-                hi,
-            });
+            out.push(Kerf { at: j, a: q, b, lo, hi });
         }
     }
     out
@@ -209,11 +170,9 @@ fn kerfs(
 /// the pose for a cut along its own axis, the start otherwise.
 fn tail_of(m: &Move, a: Option<[f64; 3]>, body: f64) -> Point3 {
     match a {
-        Some(a) if along_axis(m.from, m.to, a) => Point3::new(
-            m.from.x + a[0] * body,
-            m.from.y + a[1] * body,
-            m.from.z + a[2] * body,
-        ),
+        Some(a) if along_axis(m.from, m.to, a) => {
+            Point3::new(m.from.x + a[0] * body, m.from.y + a[1] * body, m.from.z + a[2] * body)
+        }
         _ => m.from,
     }
 }
@@ -308,11 +267,7 @@ fn rings(r: f64) -> Vec<(f64, f64)> {
 
 /// Two unit vectors square to unit `a` and to each other.
 fn basis(a: [f64; 3]) -> ([f64; 3], [f64; 3]) {
-    let h = if a[0].abs() < 0.9 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
-    };
+    let h = if a[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
     let u = norm(cross(a, h));
     (u, cross(a, u))
 }
@@ -322,18 +277,10 @@ fn dot(p: [f64; 3], q: [f64; 3]) -> f64 {
 }
 
 fn cross(p: [f64; 3], q: [f64; 3]) -> [f64; 3] {
-    [
-        p[1] * q[2] - p[2] * q[1],
-        p[2] * q[0] - p[0] * q[2],
-        p[0] * q[1] - p[1] * q[0],
-    ]
+    [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]
 }
 
 fn norm(p: [f64; 3]) -> [f64; 3] {
     let l = dot(p, p).sqrt();
-    if l > 0.0 && l.is_finite() {
-        [p[0] / l, p[1] / l, p[2] / l]
-    } else {
-        [1.0, 0.0, 0.0]
-    }
+    if l > 0.0 && l.is_finite() { [p[0] / l, p[1] / l, p[2] / l] } else { [1.0, 0.0, 0.0] }
 }

@@ -6,14 +6,7 @@
 use super::carry_exact::Frame;
 use super::carry_history::Span;
 
-pub(super) fn cylinder_span(
-    frame: Frame,
-    cx: f64,
-    cy: f64,
-    r: f64,
-    x: f64,
-    y: f64,
-) -> Option<Span> {
+pub(super) fn cylinder_span(frame: Frame, cx: f64, cy: f64, r: f64, x: f64, y: f64) -> Option<Span> {
     let (a, d) = frame.ray(x, y);
     if d[0] == 0.0 && d[1] == 0.0 {
         return ((a.x - cx).hypot(a.y - cy) <= r).then_some((f64::NEG_INFINITY, f64::INFINITY));

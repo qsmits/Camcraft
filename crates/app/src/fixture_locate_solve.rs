@@ -39,9 +39,7 @@ pub struct LocateOffset {
 impl LocateOffset {
     #[must_use]
     pub fn is_finite(&self) -> bool {
-        [self.dx, self.dy, self.dz, self.turn_deg]
-            .iter()
-            .all(|v| v.is_finite())
+        [self.dx, self.dy, self.dz, self.turn_deg].iter().all(|v| v.is_finite())
     }
 }
 
@@ -61,10 +59,7 @@ pub fn solve(mates: &[(MateDatum, MateDatum)], offset: LocateOffset) -> Result<L
         return Err("pick at least one mate - a part face or point, then the fixture face or point it sits on".into());
     }
     if mates.len() > MAX_MATES {
-        return Err(format!(
-            "three mates fully locate a part (floor, jaw, stop) - remove the {} extra",
-            mates.len() - MAX_MATES
-        ));
+        return Err(format!("three mates fully locate a part (floor, jaw, stop) - remove the {} extra", mates.len() - MAX_MATES));
     }
     if !offset.is_finite() {
         return Err("the offset and turn must be finite numbers".into());
@@ -81,23 +76,18 @@ pub fn solve(mates: &[(MateDatum, MateDatum)], offset: LocateOffset) -> Result<L
             }
             (MateDatum::Point(a), MateDatum::Point(b)) => {
                 let want = sub(*b, turn(rot, *a));
-                for (axis, w) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
-                    .into_iter()
-                    .zip(want)
-                {
+                for (axis, w) in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].into_iter().zip(want) {
                     t.row(axis, w).map_err(|off| conflict(k, "points", off))?;
                 }
             }
             (MateDatum::Point(a), MateDatum::Plane { at: af, normal: nf }) => {
                 let want = dot(*nf, sub(*af, turn(rot, *a)));
-                t.row(*nf, want)
-                    .map_err(|off| conflict(k, "point and face", off))?;
+                t.row(*nf, want).map_err(|off| conflict(k, "point and face", off))?;
             }
             (MateDatum::Plane { at: ap, normal: np }, MateDatum::Point(b)) => {
                 let m = turn(rot, *np);
                 let want = dot(m, sub(*b, turn(rot, *ap)));
-                t.row(m, want)
-                    .map_err(|off| conflict(k, "face and point", off))?;
+                t.row(m, want).map_err(|off| conflict(k, "face and point", off))?;
             }
         }
     }
@@ -105,24 +95,15 @@ pub fn solve(mates: &[(MateDatum, MateDatum)], offset: LocateOffset) -> Result<L
     // datum, then shift.
     let (axis, pivot) = primary(mates);
     let half = 0.5 * offset.turn_deg.to_radians();
-    let q = normalize_quat([
-        axis[0] * half.sin(),
-        axis[1] * half.sin(),
-        axis[2] * half.sin(),
-        half.cos(),
-    ])
-    .ok_or("the turn does not make a rotation - check the turn angle")?;
-    let rot = normalize_quat(quat_mul(q, rot))
-        .ok_or("the mates do not make a usable turn - re-pick them")?;
+    let q = normalize_quat([axis[0] * half.sin(), axis[1] * half.sin(), axis[2] * half.sin(), half.cos()])
+        .ok_or("the turn does not make a rotation - check the turn angle")?;
+    let rot = normalize_quat(quat_mul(q, rot)).ok_or("the mates do not make a usable turn - re-pick them")?;
     let moved = add(turn(q, sub(t.t, pivot)), pivot);
     let pos = add(moved, [offset.dx, offset.dy, offset.dz]);
     if !pos.iter().chain(&rot).all(|v| v.is_finite()) {
         return Err("the mates do not make a finite placement - re-pick them".into());
     }
-    Ok(Location {
-        pos: Point3::new(pos[0], pos[1], pos[2]),
-        rot,
-    })
+    Ok(Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot })
 }
 
 /// The turn the face-to-face mates fix, in mate order: the first opposes
@@ -132,19 +113,14 @@ fn orient(mates: &[(MateDatum, MateDatum)]) -> Result<[f64; 4], String> {
     let mut rot = [0.0, 0.0, 0.0, 1.0];
     let mut spin = Spin::Free;
     for (i, (p, f)) in mates.iter().enumerate() {
-        let (MateDatum::Plane { normal: np, .. }, MateDatum::Plane { normal: nf, .. }) = (p, f)
-        else {
-            continue;
-        };
+        let (MateDatum::Plane { normal: np, .. }, MateDatum::Plane { normal: nf, .. }) = (p, f) else { continue };
         let k = i + 1;
         let cur = turn(rot, *np);
         let target = scale(*nf, -1.0);
         match spin {
             Spin::Free => {
-                rot =
-                    normalize_quat(quat_mul(shortest_arc(cur, target), rot)).ok_or_else(|| {
-                        format!("mate {k}: the faces do not make a usable turn - re-pick them")
-                    })?;
+                rot = normalize_quat(quat_mul(shortest_arc(cur, target), rot))
+                    .ok_or_else(|| format!("mate {k}: the faces do not make a usable turn - re-pick them"))?;
                 spin = Spin::About(*nf);
             }
             Spin::About(axis) => {
@@ -160,15 +136,9 @@ fn orient(mates: &[(MateDatum, MateDatum)]) -> Result<[f64; 4], String> {
                 if norm(c) > NORMAL_TOL && norm(g) > NORMAL_TOL {
                     let theta = dot(axis, cross(c, g)).atan2(dot(c, g));
                     let h = 0.5 * theta;
-                    let q = [
-                        axis[0] * h.sin(),
-                        axis[1] * h.sin(),
-                        axis[2] * h.sin(),
-                        h.cos(),
-                    ];
-                    rot = normalize_quat(quat_mul(q, rot)).ok_or_else(|| {
-                        format!("mate {k}: the faces do not make a usable turn - re-pick them")
-                    })?;
+                    let q = [axis[0] * h.sin(), axis[1] * h.sin(), axis[2] * h.sin(), h.cos()];
+                    rot = normalize_quat(quat_mul(q, rot))
+                        .ok_or_else(|| format!("mate {k}: the faces do not make a usable turn - re-pick them"))?;
                     spin = Spin::Locked;
                 }
                 // Else parallel to the first face: no turn to take; its
@@ -261,11 +231,7 @@ impl Translate {
             return Err(f64::NAN);
         }
         if fl <= NORMAL_TOL {
-            return if d.abs() <= LEN_TOL_MM {
-                Ok(())
-            } else {
-                Err(d.abs())
-            };
+            return if d.abs() <= LEN_TOL_MM { Ok(()) } else { Err(d.abs()) };
         }
         let fh = scale(f, 1.0 / fl);
         self.t = add(self.t, scale(fh, d / fl));
@@ -308,11 +274,7 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 fn norm(a: [f64; 3]) -> f64 {
     dot(a, a).sqrt()

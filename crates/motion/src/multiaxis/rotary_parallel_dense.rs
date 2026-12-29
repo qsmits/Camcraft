@@ -28,14 +28,7 @@ pub(super) fn dense(kind: &str, pts: &[Point3], cap: f64) -> Result<Vec<Point3>,
     Ok(out)
 }
 
-fn split(
-    kind: &str,
-    a: Point3,
-    b: Point3,
-    cap: f64,
-    depth: u32,
-    out: &mut Vec<Point3>,
-) -> Result<(), GenError> {
+fn split(kind: &str, a: Point3, b: Point3, cap: f64, depth: u32, out: &mut Vec<Point3>) -> Result<(), GenError> {
     if turn(a, b).is_some_and(|t| t <= cap) {
         out.push(b);
         return Ok(());
@@ -68,11 +61,7 @@ fn turn(a: Point3, b: Point3) -> Option<f64> {
 pub(super) fn near_axis(a: Point3, b: Point3) -> f64 {
     let (dy, dz) = (b.y - a.y, b.z - a.z);
     let dd = dy * dy + dz * dz;
-    let t = if dd > 1e-30 {
-        (-(a.y * dy + a.z * dz) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 1e-30 { (-(a.y * dy + a.z * dz) / dd).clamp(0.0, 1.0) } else { 0.0 };
     (a.y + dy * t).hypot(a.z + dz * t)
 }
 
@@ -89,18 +78,10 @@ mod tests {
     fn a_chord_that_turns_past_the_cap_is_split_and_one_inside_it_is_kept() {
         let cap = 2.0f64.to_radians();
         let straight = [at(0.0, 5.0, 30.0), at(4.0, 7.0, 30.0)];
-        assert_eq!(
-            dense("K", &straight, cap).expect("a meridian chord"),
-            straight.to_vec(),
-            "no turn, no split"
-        );
+        assert_eq!(dense("K", &straight, cap).expect("a meridian chord"), straight.to_vec(), "no turn, no split");
         let wide = [at(0.0, 5.0, 10.0), at(0.0, 5.0, 40.0)];
         let d = dense("K", &wide, cap).expect("a chord across 30 degrees");
-        assert!(
-            d.len() >= 16 && d.first() == wide.first() && d.last() == wide.last(),
-            "{} stations",
-            d.len()
-        );
+        assert!(d.len() >= 16 && d.first() == wide.first() && d.last() == wide.last(), "{} stations", d.len());
         for w in d.windows(2) {
             assert!(turn(w[0], w[1]).expect("off the axis") <= cap);
         }
@@ -108,40 +89,23 @@ mod tests {
         let (a, b) = (wide[0], wide[1]);
         for q in &d {
             let t = (*q - a).dot(b - a) / (b - a).dot(b - a);
-            let on = Point3::new(
-                a.x + (b.x - a.x) * t,
-                a.y + (b.y - a.y) * t,
-                a.z + (b.z - a.z) * t,
-            );
+            let on = Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
             assert!((*q - on).dot(*q - on) < 1e-20);
         }
     }
 
     #[test]
     fn a_chord_through_the_axis_line_is_refused_by_name() {
-        let e = dense(
-            "Rotary Parallel",
-            &[at(3.0, 2.0, 0.0), at(3.0, 2.0, 180.0)],
-            0.05,
-        )
-        .expect_err("through the axis");
-        assert!(
-            e.to_string()
-                .contains("Rotary Parallel: a pass meets the axis line near station 3.000 mm"),
-            "{e}"
-        );
-        let e = dense("K", &[at(0.0, 0.0, 0.0), at(1.0, 2.0, 0.0)], 0.05)
-            .expect_err("an end on the axis");
+        let e = dense("Rotary Parallel", &[at(3.0, 2.0, 0.0), at(3.0, 2.0, 180.0)], 0.05).expect_err("through the axis");
+        assert!(e.to_string().contains("Rotary Parallel: a pass meets the axis line near station 3.000 mm"), "{e}");
+        let e = dense("K", &[at(0.0, 0.0, 0.0), at(1.0, 2.0, 0.0)], 0.05).expect_err("an end on the axis");
         assert!(e.to_string().contains("meets the axis line"), "{e}");
     }
 
     #[test]
     fn the_nearest_approach_of_a_chord_is_read_between_its_ends() {
         let d = near_axis(at(0.0, 5.0, 0.0), at(2.0, 5.0, 90.0));
-        assert!(
-            (d - 5.0 * std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12,
-            "{d}"
-        );
+        assert!((d - 5.0 * std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12, "{d}");
         assert_eq!(near_axis(at(0.0, 5.0, 30.0), at(4.0, 7.0, 30.0)), 5.0);
     }
 }

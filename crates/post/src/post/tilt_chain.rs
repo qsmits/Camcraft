@@ -12,7 +12,7 @@
 
 use crate::machine::tilt_chain::Chain;
 use boa_engine::{Context, JsResult, JsString, JsValue};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// The name of the host call in the prelude.
 pub const HOST_CALL: &str = "__tiltJoints";
@@ -78,7 +78,5 @@ pub(super) fn host_call(_this: &JsValue, args: &[JsValue], ctx: &mut Context) ->
         Some(v) => v.to_string(ctx)?.to_std_string_escaped(),
         None => String::new(),
     };
-    Ok(JsValue::from(JsString::from(
-        answer(&ask).to_string().as_str(),
-    )))
+    Ok(JsValue::from(JsString::from(answer(&ask).to_string().as_str())))
 }

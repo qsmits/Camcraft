@@ -31,22 +31,14 @@ pub(super) type Picked = Result<(usize, Point2), GenError>;
 /// The ring (index into `loops`) nearest the pick `q`, refused by name
 /// when it lies farther than [`reach`] from every ring. `at` names the
 /// pick, `what` is "start" or "exit".
-pub(super) fn nearest_ring(
-    loops: &[&Loop],
-    q: Point2,
-    at: &str,
-    what: &str,
-    p: &ContourParams,
-) -> Result<(usize, Point2), GenError> {
+pub(super) fn nearest_ring(loops: &[&Loop], q: Point2, at: &str, what: &str, p: &ContourParams) -> Result<(usize, Point2), GenError> {
     let best = loops
         .iter()
         .enumerate()
         .filter_map(|(i, l)| nearest_on_ring(l.points(), q).map(|(_, _, d2)| (i, d2)))
         .min_by(|a, b| a.1.total_cmp(&b.1));
     let Some((i, d2)) = best else {
-        return Err(GenError::Invalid(format!(
-            "{at}: no contour ring to {what} on"
-        )));
+        return Err(GenError::Invalid(format!("{at}: no contour ring to {what} on")));
     };
     let d = d2.sqrt();
     let lim = reach(p);

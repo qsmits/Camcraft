@@ -45,10 +45,7 @@ fn reach(p: &VCarveParams, depth: f64) -> f64 {
 pub(super) fn clears(region: &Region, p: &VCarveParams, depth: f64) -> Result<(), GenError> {
     let r = reach(p, depth);
     let limit = r - FLOOR_MARGIN;
-    if !p.flat_clear
-        || p.flat_stepover <= limit + 1e-9
-        || region.offset(-(2.0 * r + ALLOW))?.is_empty()
-    {
+    if !p.flat_clear || p.flat_stepover <= limit + 1e-9 || region.offset(-(2.0 * r + ALLOW))?.is_empty() {
         return Ok(());
     }
     // Rounded down, so the value in the text is always accepted.
@@ -68,12 +65,7 @@ pub(super) fn clears(region: &Region, p: &VCarveParams, depth: f64) -> Result<()
 
 /// The note of the ridges on the floor of the final level, which laid
 /// `rings` rings: `None` without a floor, and for low ridges.
-pub(super) fn ridge_note(
-    region: &Region,
-    p: &VCarveParams,
-    depth: f64,
-    rings: usize,
-) -> Result<Option<String>, GenError> {
+pub(super) fn ridge_note(region: &Region, p: &VCarveParams, depth: f64, rings: usize) -> Result<Option<String>, GenError> {
     if !p.flat_clear {
         return Ok(None);
     }

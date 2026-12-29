@@ -62,24 +62,14 @@ pub fn lay_on_points(world: &World, picks: &[GeoSel], pl: PointsLay) -> Result<L
 /// #738: the setup's new part alignment from three points - the lay read
 /// on the part as `setup` holds it NOW, composed onto that alignment. The
 /// same points again are a zero step: the held alignment comes back.
-pub fn lay_on_points_in(
-    world: &World,
-    setup: &str,
-    picks: &[GeoSel],
-    pl: PointsLay,
-) -> Result<Location, String> {
+pub fn lay_on_points_in(world: &World, setup: &str, picks: &[GeoSel], pl: PointsLay) -> Result<Location, String> {
     let held = setup_align::stored(world, setup).unwrap_or_default();
     Ok(onto_held(lay_step(world, picks, pl, held)?, held))
 }
 
 /// The lay as a step in the frame `held` puts the part in (the identity:
 /// the document frame, and the step is the alignment itself).
-fn lay_step(
-    world: &World,
-    picks: &[GeoSel],
-    pl: PointsLay,
-    held: Location,
-) -> Result<Location, String> {
+fn lay_step(world: &World, picks: &[GeoSel], pl: PointsLay, held: Location) -> Result<Location, String> {
     let (datum, [p1, p2, _]) = datum_of(world, picks)?;
     let datum = datum.through(held);
     let at = |p: [f64; 3]| {
@@ -92,15 +82,7 @@ fn lay_step(
     }
     // 3-2-1: lay first (the shared path), then turn about the plane's
     // normal so 1 -> 2 runs along its first axis, then point 1 to 0.
-    let laid = lay_datum(
-        world,
-        &datum,
-        PlaneLay {
-            place: false,
-            ..pl.lay
-        },
-        held,
-    )?;
+    let laid = lay_datum(world, &datum, PlaneLay { place: false, ..pl.lay }, held)?;
     let t3 = target_normal(pl.lay);
     let (x_t, _) = axes_of(pl.lay.plane);
     let v_t = cross(t3, x_t);
@@ -109,18 +91,9 @@ fn lay_step(
     let theta = -dot(d, v_t).atan2(dot(d, x_t));
     let (s, c) = (0.5 * theta).sin_cos();
     let rot = normalize_quat([t3[0] * s, t3[1] * s, t3[2] * s, c]).ok_or(UNUSABLE)?;
-    let turned = setup_align::compose(
-        Location {
-            pos: Point3::ZERO,
-            rot,
-        },
-        laid,
-    );
+    let turned = setup_align::compose(Location { pos: Point3::ZERO, rot }, laid);
     let o = transform_point(p3(p1), turned.pos, turned.rot);
-    let out = Location {
-        pos: Point3::new(turned.pos.x - o.x, turned.pos.y - o.y, turned.pos.z - o.z),
-        rot: turned.rot,
-    };
+    let out = Location { pos: Point3::new(turned.pos.x - o.x, turned.pos.y - o.y, turned.pos.z - o.z), rot: turned.rot };
     // Prove the landings, never store a subtly-off frame.
     let o = transform_point(p3(p1), out.pos, out.rot);
     let x = quat_rotate_point(out.rot, p3(sub(p2, p1)));
@@ -130,10 +103,7 @@ fn lay_step(
     if !(len > 0.0 && dot(x, x_t) > 0.0 && norm(cross(x, x_t)) <= LAND_TOL * len && at_origin) {
         return Err(UNUSABLE.into());
     }
-    let finite = [out.pos.x, out.pos.y, out.pos.z]
-        .iter()
-        .chain(&out.rot)
-        .all(|v| v.is_finite());
+    let finite = [out.pos.x, out.pos.y, out.pos.z].iter().chain(&out.rot).all(|v| v.is_finite());
     if !finite {
         return Err("the points do not make a finite turn - re-pick them".into());
     }
@@ -146,10 +116,7 @@ const UNUSABLE: &str = "the points do not make a usable turn - re-pick them";
 /// plain words. Refuses as [`lay_on_points`] does.
 pub fn points_side(world: &World, picks: &[GeoSel]) -> Result<String, String> {
     let (d, _) = datum_of(world, picks)?;
-    Ok(format!(
-        "outside: {} (away from the material)",
-        axis_words(d.normal)
-    ))
+    Ok(format!("outside: {} (away from the material)", axis_words(d.normal)))
 }
 
 /// Read three picked corners (document frame) as a datum: their plane's
@@ -161,10 +128,7 @@ fn datum_of(world: &World, picks: &[GeoSel]) -> Result<(Datum, [[f64; 3]; 3]), S
     for g in picks {
         let e = model::find_by_name(world, &g.entity).ok_or_else(|| gone(world, g))?;
         if !setup_align::is_part(world, &e) {
-            return Err(format!(
-                "'{}' is not the part - pick points of the model",
-                g.entity
-            ));
+            return Err(format!("'{}' is not the part - pick points of the model", g.entity));
         }
         match &g.feature {
             FeatureSel::Vertex(_) => continue,
@@ -187,11 +151,7 @@ fn datum_of(world: &World, picks: &[GeoSel]) -> Result<(Datum, [[f64; 3]; 3]), S
     let [g1, g2, g3] = picks else {
         return Err(format!("pick three points - {} picked", picks.len()));
     };
-    let pts = [
-        super::axis::point(world, g1)?,
-        super::axis::point(world, g2)?,
-        super::axis::point(world, g3)?,
-    ];
+    let pts = [super::axis::point(world, g1)?, super::axis::point(world, g2)?, super::axis::point(world, g3)?];
     for (i, j) in [(0, 1), (0, 2), (1, 2)] {
         let gap = norm(sub(pts[j], pts[i]));
         if picks[i] == picks[j] || !gap.is_finite() || gap <= COINCIDENT_MM {
@@ -204,9 +164,7 @@ fn datum_of(world: &World, picks: &[GeoSel]) -> Result<(Datum, [[f64; 3]; 3]), S
     }
     let [a, b, c] = pts;
     let n = cross(sub(b, a), sub(c, a));
-    let longest = [norm(sub(b, a)), norm(sub(c, a)), norm(sub(c, b))]
-        .into_iter()
-        .fold(0.0_f64, f64::max);
+    let longest = [norm(sub(b, a)), norm(sub(c, a)), norm(sub(c, b))].into_iter().fold(0.0_f64, f64::max);
     // Twice the area over the longest side is the triangle's least height.
     let height = norm(n) / longest;
     if !(height.is_finite() && height >= longest * MIN_SPREAD_DEG.to_radians().sin()) {
@@ -243,11 +201,7 @@ fn material_side(world: &World, a: [f64; 3], n: [f64; 3]) -> f64 {
         }
     }
     let tie = 1e-6 * (above + below) + 1e-9;
-    if (above - below).abs() <= tie {
-        0.0
-    } else {
-        above - below
-    }
+    if (above - below).abs() <= tie { 0.0 } else { above - below }
 }
 
 fn p3(a: [f64; 3]) -> Point3 {

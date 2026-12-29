@@ -15,7 +15,9 @@ use solidcore::primitive::api_primitives as prim;
 use solidcore::query::brep::{BoundingBoxOptions, calculate_bounding_box};
 use solidcore::topology::Brep;
 
-use crate::{Blend, Kernel, KernelError, Measure, P3, finite_point, offset_distance, positive_len};
+use crate::{
+    Blend, Kernel, KernelError, Measure, P3, finite_point, offset_distance, positive_len,
+};
 
 const NAME: &str = "solidcore";
 
@@ -107,8 +109,7 @@ impl Kernel for SolidcoreKernel {
 
     fn boolean_subtract(&mut self, a: Brep, b: Brep) -> Result<Brep, KernelError> {
         operands("boolean_subtract", &a, &b)?;
-        let r =
-            boolean_difference(&mut self.k, a, b).map_err(|e| failed("boolean_subtract", &e))?;
+        let r = boolean_difference(&mut self.k, a, b).map_err(|e| failed("boolean_subtract", &e))?;
         checked("boolean_subtract", r)
     }
 
@@ -120,8 +121,8 @@ impl Kernel for SolidcoreKernel {
 
     fn boolean_intersect(&mut self, a: Brep, b: Brep) -> Result<Brep, KernelError> {
         operands("boolean_intersect", &a, &b)?;
-        let r =
-            boolean_intersection(&mut self.k, a, b).map_err(|e| failed("boolean_intersect", &e))?;
+        let r = boolean_intersection(&mut self.k, a, b)
+            .map_err(|e| failed("boolean_intersect", &e))?;
         checked("boolean_intersect", r)
     }
 
@@ -212,8 +213,7 @@ impl Kernel for SolidcoreKernel {
             tight: true,
             expand_by_zone_tol_3d: false,
         };
-        let bb =
-            calculate_bounding_box(&self.k, &mut *s, opts).map_err(|e| failed("measure", &e))?;
+        let bb = calculate_bounding_box(&self.k, &mut *s, opts).map_err(|e| failed("measure", &e))?;
         let (lo, hi) = (bb.min(), bb.max());
         let m = Measure {
             volume,

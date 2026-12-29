@@ -10,9 +10,9 @@
 
 use std::path::Path;
 
-use super::doc::{UrdfDoc, UrdfJointType, read_urdf};
+use super::doc::{read_urdf, UrdfDoc, UrdfJointType};
 use super::tree::Node;
-use super::{MAX_URDF_BYTES, MM_PER_M, UrdfLoadSpec, UrdfSource, body, check, map, tree};
+use super::{body, check, map, tree, UrdfLoadSpec, UrdfSource, MAX_URDF_BYTES, MM_PER_M};
 use crate::machine_model::check::links as checked_links;
 use crate::machine_model::{JointKind, MachineModel, MachineSpec, PartSpec};
 
@@ -27,13 +27,9 @@ fn text(spec: &UrdfLoadSpec) -> Result<String, String> {
         UrdfSource::File(p) => spec.base_dir.join(p),
     };
     let shown = path.display();
-    let size = std::fs::metadata(&path)
-        .map_err(|e| err(format!("file {shown} cannot be read ({e})")))?
-        .len();
+    let size = std::fs::metadata(&path).map_err(|e| err(format!("file {shown} cannot be read ({e})")))?.len();
     if size > MAX_URDF_BYTES {
-        return Err(err(format!(
-            "file {shown} has {size} bytes, over {MAX_URDF_BYTES}"
-        )));
+        return Err(err(format!("file {shown} has {size} bytes, over {MAX_URDF_BYTES}")));
     }
     std::fs::read_to_string(&path).map_err(|e| err(format!("file {shown} cannot be read ({e})")))
 }
@@ -43,11 +39,7 @@ fn part(spec: &UrdfLoadSpec, doc: &UrdfDoc, node: &Node) -> Result<PartSpec, Str
     let link = doc.links.get(node.link).map_or("", |l| l.name.as_str());
     let Some(joint) = node.joint.and_then(|j| doc.joints.get(j)) else {
         let root = spec.root_frame.unwrap_or_default();
-        return Ok(PartSpec {
-            offset: root.offset,
-            rpy: root.rpy,
-            ..PartSpec::new(link, None, JointKind::Fixed)
-        });
+        return Ok(PartSpec { offset: root.offset, rpy: root.rpy, ..PartSpec::new(link, None, JointKind::Fixed) });
     };
     let kind = match joint.kind {
         UrdfJointType::Fixed => JointKind::Fixed,
@@ -58,7 +50,7 @@ fn part(spec: &UrdfLoadSpec, doc: &UrdfDoc, node: &Node) -> Result<PartSpec, Str
                 "joint {}: the joint type {} is not supported (supported: revolute, continuous, prismatic, fixed)",
                 joint.name,
                 other.word()
-            )));
+            )))
         }
     };
     Ok(PartSpec {
@@ -70,22 +62,13 @@ fn part(spec: &UrdfLoadSpec, doc: &UrdfDoc, node: &Node) -> Result<PartSpec, Str
 }
 
 /// The part index of the link named in `key` (`tool_link`, `table_link`).
-fn role(
-    key: &str,
-    name: Option<&str>,
-    doc: &UrdfDoc,
-    nodes: &[Node],
-) -> Result<Option<usize>, String> {
+fn role(key: &str, name: Option<&str>, doc: &UrdfDoc, nodes: &[Node]) -> Result<Option<usize>, String> {
     let Some(name) = name else { return Ok(None) };
     nodes
         .iter()
         .position(|n| doc.links.get(n.link).is_some_and(|l| l.name == name))
         .map(Some)
-        .ok_or_else(|| {
-            err(format!(
-                "{key} {name}: the link is not a <link> of the file"
-            ))
-        })
+        .ok_or_else(|| err(format!("{key} {name}: the link is not a <link> of the file")))
 }
 
 /// Make the machine model of a URDF file. See the module doc of
@@ -99,10 +82,7 @@ pub fn load(spec: &UrdfLoadSpec) -> Result<MachineModel, String> {
         check::root_frame(f)?;
     }
     let joints = map::joints(spec, &doc)?;
-    let parts = nodes
-        .iter()
-        .map(|n| part(spec, &doc, n))
-        .collect::<Result<Vec<_>, _>>()?;
+    let parts = nodes.iter().map(|n| part(spec, &doc, n)).collect::<Result<Vec<_>, _>>()?;
     let links = checked_links(&MachineSpec { parts })?;
     let mut notes = Vec::new();
     let mut bodies = Vec::new();
@@ -115,13 +95,5 @@ pub fn load(spec: &UrdfLoadSpec) -> Result<MachineModel, String> {
     let (drives, limits) = map::drives(spec, &doc, &joints, &nodes, &mut notes)?;
     let tool_part = role("tool_link", spec.tool_link.as_deref(), &doc, &nodes)?;
     let table_part = role("table_link", spec.table_link.as_deref(), &doc, &nodes)?;
-    Ok(MachineModel {
-        bodies,
-        notes,
-        links,
-        drives,
-        limits,
-        tool_part,
-        table_part,
-    })
+    Ok(MachineModel { bodies, notes, links, drives, limits, tool_part, table_part })
 }

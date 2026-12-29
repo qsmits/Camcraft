@@ -9,11 +9,11 @@
 //!
 //! Parametric spline / revolved bounds live in [`crate::mesh_bound_spline`].
 
+use solidcore_record::Vec3;
 use solidcore::eval::plan::{
     EvalSurface,
     uv::{Domain, Starts, project_with, unwrap},
 };
-use solidcore_record::Vec3;
 use solidcore_record::brep::{self, Frame};
 
 use crate::P3;
@@ -97,17 +97,11 @@ fn min_norm_on_triangle(a: P3, b: P3, c: P3) -> f64 {
     if denom > 0.0 {
         norm(add(a, add(scale(ab, vb / denom), scale(ac, vc / denom))))
     } else {
-        seg_min_norm(a, b)
-            .min(seg_min_norm(b, c))
-            .min(seg_min_norm(c, a))
+        seg_min_norm(a, b).min(seg_min_norm(b, c)).min(seg_min_norm(c, a))
     }
 }
 fn quad_form_max(p: [P3; 3]) -> f64 {
-    let mut s = [
-        norm2(sub(p[1], p[0])),
-        norm2(sub(p[2], p[1])),
-        norm2(sub(p[0], p[2])),
-    ];
+    let mut s = [norm2(sub(p[1], p[0])), norm2(sub(p[2], p[1])), norm2(sub(p[0], p[2]))];
     s.sort_by(|x, y| y.total_cmp(x));
     let [a, b, c] = s;
     if !a.is_finite() || a <= 0.0 {
@@ -141,11 +135,7 @@ pub fn analytic_is_exact(s: &brep::Surface) -> bool {
     use brep::Surface as S;
     matches!(
         s,
-        S::Plane { .. }
-            | S::PlaneThrough { .. }
-            | S::Sphere { .. }
-            | S::BallPatch { .. }
-            | S::Cylinder { .. }
+        S::Plane { .. } | S::PlaneThrough { .. } | S::Sphere { .. } | S::BallPatch { .. } | S::Cylinder { .. }
     )
 }
 /// Certified upper bound on `sup_{x in tri} analytic_distance(s, x)`.
@@ -161,11 +151,7 @@ pub fn analytic_tri_bound(s: &brep::Surface, tri: [P3; 3], d_corners: [f64; 3]) 
             let _ = unit(cross(*u_axis, *v_axis))?;
             dmax
         }
-        S::PlaneThrough {
-            origin,
-            u_point,
-            v_point,
-        } => {
+        S::PlaneThrough { origin, u_point, v_point } => {
             let _ = unit(cross(sub(*u_point, *origin), sub(*v_point, *origin)))?;
             dmax
         }
@@ -181,11 +167,7 @@ pub fn analytic_tri_bound(s: &brep::Surface, tri: [P3; 3], d_corners: [f64; 3]) 
             let rho_min = min_norm_on_triangle(y[0], y[1], y[2]);
             (rho_max - radius).abs().max((radius - rho_min).abs())
         }
-        S::Cone {
-            frame,
-            radius_at_origin,
-            half_angle,
-        } => {
+        S::Cone { frame, radius_at_origin, half_angle } => {
             let (u, v, z) = cyl_basis(frame)?;
             let mut h = [0.0; 3];
             let mut y = [[0.0; 3]; 3];
@@ -204,12 +186,7 @@ pub fn analytic_tri_bound(s: &brep::Surface, tri: [P3; 3], d_corners: [f64; 3]) 
             let r_proj = radius_at_origin + ((rho_lo - radius_at_origin) * sa + h_ext * ca) * sa;
             dmax + if r_proj >= 0.0 { ca.abs() } else { 1.0 } * d_rho
         }
-        S::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        S::Torus { frame, major_radius, minor_radius, .. } => {
             let (u, v, z) = cyl_basis(frame)?;
             let mut h = [0.0; 3];
             let mut y = [[0.0; 3]; 3];
@@ -224,9 +201,7 @@ pub fn analytic_tri_bound(s: &brep::Surface, tri: [P3; 3], d_corners: [f64; 3]) 
             let t_pts = [0, 1, 2].map(|k| [rho[k] - major_radius, h[k], 0.0]);
             let tau_max = t_pts.iter().map(|q| norm(*q)).fold(0.0_f64, f64::max) + d_rho;
             let tau_min = (min_norm_on_triangle(t_pts[0], t_pts[1], t_pts[2]) - d_rho).max(0.0);
-            (tau_max - minor_radius)
-                .abs()
-                .max((minor_radius - tau_min).abs())
+            (tau_max - minor_radius).abs().max((minor_radius - tau_min).abs())
         }
         S::Spline { .. }
         | S::RationalSpline { .. }
@@ -291,35 +266,16 @@ mod tests {
     use super::*;
     #[test]
     fn analytic_bounds_dominate_dense_barycentric_samples() {
-        let f = Frame {
-            origin: [1.0, -2.0, 0.5],
-            x_axis: [1.0, 0.0, 0.0],
-            y_axis: [0.0, 1.0, 0.0],
-        };
+        let f = Frame { origin: [1.0, -2.0, 0.5], x_axis: [1.0, 0.0, 0.0], y_axis: [0.0, 1.0, 0.0] };
         let tris = [
             [[2.5, -1.5, 4.0], [3.2, -0.4, 3.8], [1.9, -0.8, 4.3]],
             [[0.8, -2.2, 0.45], [1.2, -1.8, 0.55], [0.95, -2.05, 0.6]],
         ];
         let surfs = [
-            brep::Surface::Sphere {
-                frame: f.clone(),
-                radius: 4.1,
-            },
-            brep::Surface::Cylinder {
-                frame: f.clone(),
-                radius: 1.5,
-            },
-            brep::Surface::Cone {
-                frame: f.clone(),
-                radius_at_origin: 0.05,
-                half_angle: 0.35,
-            },
-            brep::Surface::Torus {
-                frame: f,
-                major_radius: 2.2,
-                minor_radius: 0.7,
-                tube_start: 0.0,
-            },
+            brep::Surface::Sphere { frame: f.clone(), radius: 4.1 },
+            brep::Surface::Cylinder { frame: f.clone(), radius: 1.5 },
+            brep::Surface::Cone { frame: f.clone(), radius_at_origin: 0.05, half_angle: 0.35 },
+            brep::Surface::Torus { frame: f, major_radius: 2.2, minor_radius: 0.7, tube_start: 0.0 },
         ];
         for tri in tris {
             for s in &surfs {
@@ -327,8 +283,7 @@ mod tests {
                 let b = analytic_tri_bound(s, tri, dc).unwrap();
                 for i in 0..=36 {
                     for j in 0..=(36 - i) {
-                        let (u, v, w) =
-                            (i as f64 / 36.0, j as f64 / 36.0, (36 - i - j) as f64 / 36.0);
+                        let (u, v, w) = (i as f64 / 36.0, j as f64 / 36.0, (36 - i - j) as f64 / 36.0);
                         let p = [0, 1, 2].map(|k| u * tri[0][k] + v * tri[1][k] + w * tri[2][k]);
                         let d = crate::mesh_deviation::analytic_distance(s, p).unwrap();
                         assert!(d <= b + 1e-12, "sample {d} exceeded bound {b} for {s:?}");

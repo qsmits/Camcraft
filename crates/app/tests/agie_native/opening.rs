@@ -19,14 +19,8 @@ fn die_setup(stem: &str, hole: [&str; 2]) -> String {
     DIE20
         .replace(&piece("ID_DIML", "70.000"), &piece("ID_DIML", "80.000"))
         .replace(&piece("ID_DIMB", "70.000"), &piece("ID_DIMB", "60.000"))
-        .replace(
-            &piece("ID_POSPOSX", "-35.000"),
-            &piece("ID_POSPOSX", "-40.000"),
-        )
-        .replace(
-            &piece("ID_POSPOSY", "-35.000"),
-            &piece("ID_POSPOSY", "-30.000"),
-        )
+        .replace(&piece("ID_POSPOSX", "-35.000"), &piece("ID_POSPOSX", "-40.000"))
+        .replace(&piece("ID_POSPOSY", "-35.000"), &piece("ID_POSPOSY", "-30.000"))
         .replace(&hole_at("X", "-5.500"), &hole_at("X", hole[0]))
         .replace(&hole_at("Y", "0.000"), &hole_at("Y", hole[1]))
         .replace("DIE20", stem)
@@ -36,11 +30,7 @@ fn die_setup(stem: &str, hole: [&str; 2]) -> String {
 fn a_reentrant_line_and_arc_die_posts_g02_g03_and_the_checked_die_setup() {
     let dir = tempfile::tempdir().unwrap();
     let output = run(dir.path(), &script(), DXF);
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let job = dir.path().join("REENT20");
     // The golden is explained line by line in camcraft_post's opening_tests.
     assert_eq!(
@@ -48,10 +38,7 @@ fn a_reentrant_line_and_arc_die_posts_g02_g03_and_the_checked_die_setup() {
         include_bytes!("../golden/nc/agie-native/REENT20.ISO").as_slice()
     );
     let sbl = fs::read_to_string(job.join("REENT20.SBL")).unwrap();
-    assert_ne!(
-        die_setup("REENT20", ["0.000", "-7.000"]),
-        DIE20.replace("DIE20", "REENT20")
-    );
+    assert_ne!(die_setup("REENT20", ["0.000", "-7.000"]), DIE20.replace("DIE20", "REENT20"));
     assert_eq!(sbl, die_setup("REENT20", ["0.000", "-7.000"]));
     assert!(sbl.contains("ID_PUNCH,c_die"));
     assert_eq!(
@@ -70,42 +57,19 @@ fn a_small_concave_arc_an_island_or_an_outside_hole_publishes_nothing() {
         assert!(DXF.contains(part), "{part}");
     }
     let small = DXF
-        .replace(
-            wall,
-            "LINE\n8\nprofile\n10\n20\n20\n-10\n11\n20\n21\n-3.2\n",
-        )
-        .replace(
-            fillet,
-            "ARC\n8\nprofile\n10\n19.8\n20\n-3.2\n40\n0.2\n50\n0\n51\n90\n",
-        )
-        .replace(
-            tooth,
-            "LINE\n8\nprofile\n10\n19.8\n20\n-3\n11\n14\n21\n-3\n",
-        );
-    let island = DXF.replace(
-        "0\nENDSEC\n0\nEOF",
-        "0\nCIRCLE\n8\nmarks\n10\n-10\n20\n0\n40\n0.5\n0\nENDSEC\n0\nEOF",
-    );
+        .replace(wall, "LINE\n8\nprofile\n10\n20\n20\n-10\n11\n20\n21\n-3.2\n")
+        .replace(fillet, "ARC\n8\nprofile\n10\n19.8\n20\n-3.2\n40\n0.2\n50\n0\n51\n90\n")
+        .replace(tooth, "LINE\n8\nprofile\n10\n19.8\n20\n-3\n11\n14\n21\n-3\n");
+    let island = DXF.replace("0\nENDSEC\n0\nEOF", "0\nCIRCLE\n8\nmarks\n10\n-10\n20\n0\n40\n0.5\n0\nENDSEC\n0\nEOF");
     for (script, drawing, why) in [
-        (
-            script(),
-            small,
-            "Native arc offset rule: the arc about X19.80000 Y-3.20000 has radius 0.20000 mm",
-        ),
+        (script(), small, "Native arc offset rule: the arc about X19.80000 Y-3.20000 has radius 0.20000 mm"),
         (script(), island, "unselected DXF primitive"),
-        (
-            script().replace("[0, -7]", "[0, 2]"),
-            DXF.to_owned(),
-            "inside",
-        ),
+        (script().replace("[0, -7]", "[0, 2]"), DXF.to_owned(), "inside"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let output = run(dir.path(), &script, &drawing);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            !output.status.success() && stderr.contains(why),
-            "{why}: {stderr}"
-        );
+        assert!(!output.status.success() && stderr.contains(why), "{why}: {stderr}");
         assert!(!dir.path().join("REENT20").exists());
     }
 }

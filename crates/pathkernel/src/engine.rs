@@ -35,9 +35,7 @@ impl PlannerEngine {
 /// panic, and never a silent change of the planner.
 #[must_use]
 pub fn engine_from_switch(value: Option<&str>) -> (PlannerEngine, Option<String>) {
-    let Some(raw) = value else {
-        return (PlannerEngine::default(), None);
-    };
+    let Some(raw) = value else { return (PlannerEngine::default(), None) };
     match raw.trim().to_ascii_lowercase().as_str() {
         "" | "old" => (PlannerEngine::Old, None),
         "new" | "kernel" => (PlannerEngine::New, None),
@@ -66,14 +64,8 @@ mod tests {
     #[test]
     fn new_selects_the_kernel() {
         assert_eq!(engine_from_switch(Some("new")), (PlannerEngine::New, None));
-        assert_eq!(
-            engine_from_switch(Some(" New ")),
-            (PlannerEngine::New, None)
-        );
-        assert_eq!(
-            engine_from_switch(Some("kernel")),
-            (PlannerEngine::New, None)
-        );
+        assert_eq!(engine_from_switch(Some(" New ")), (PlannerEngine::New, None));
+        assert_eq!(engine_from_switch(Some("kernel")), (PlannerEngine::New, None));
     }
 
     #[test]
@@ -81,11 +73,6 @@ mod tests {
         let (e, diag) = engine_from_switch(Some("fast"));
         assert_eq!(e, PlannerEngine::Old);
         let diag = diag.unwrap();
-        assert!(
-            diag.contains("CAMCRAFT_PLANNER")
-                && diag.contains("\"fast\"")
-                && diag.contains("old planner"),
-            "{diag}"
-        );
+        assert!(diag.contains("CAMCRAFT_PLANNER") && diag.contains("\"fast\"") && diag.contains("old planner"), "{diag}");
     }
 }

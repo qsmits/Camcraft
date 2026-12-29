@@ -18,9 +18,7 @@ use crate::state::State;
 /// frame of each shell calls it, from `shell::shell_layout`.
 pub(crate) fn frame(ctx: &Context, state: &mut State) {
     let step = ctx.input_mut(|i| {
-        if i.consume_key(Modifiers::COMMAND, Key::Plus)
-            || i.consume_key(Modifiers::COMMAND, Key::Equals)
-        {
+        if i.consume_key(Modifiers::COMMAND, Key::Plus) || i.consume_key(Modifiers::COMMAND, Key::Equals) {
             Some(1)
         } else if i.consume_key(Modifiers::COMMAND, Key::Minus) {
             Some(-1)
@@ -31,11 +29,7 @@ pub(crate) fn frame(ctx: &Context, state: &mut State) {
         }
     });
     if let Some(by) = step {
-        let next = if by == 0 {
-            UiScale::default()
-        } else {
-            state.ui_scale.step(by)
-        };
+        let next = if by == 0 { UiScale::default() } else { state.ui_scale.step(by) };
         if next != state.ui_scale {
             state.select_ui_scale(next);
         }

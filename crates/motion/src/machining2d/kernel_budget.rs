@@ -43,10 +43,7 @@ impl ScratchBudget {
     /// A budget of `limit` bytes with nothing reserved.
     #[must_use]
     pub const fn new(limit: usize) -> Self {
-        Self {
-            limit,
-            used: AtomicUsize::new(0),
-        }
+        Self { limit, used: AtomicUsize::new(0) }
     }
 
     /// The bytes reserved now.
@@ -60,16 +57,8 @@ impl ScratchBudget {
         let mut now = self.used.load(Ordering::SeqCst);
         loop {
             let next = now.checked_add(bytes).filter(|&n| n <= self.limit)?;
-            match self
-                .used
-                .compare_exchange(now, next, Ordering::SeqCst, Ordering::SeqCst)
-            {
-                Ok(_) => {
-                    return Some(Reserved {
-                        budget: self,
-                        bytes,
-                    });
-                }
+            match self.used.compare_exchange(now, next, Ordering::SeqCst, Ordering::SeqCst) {
+                Ok(_) => return Some(Reserved { budget: self, bytes }),
                 Err(seen) => now = seen,
             }
         }
@@ -109,12 +98,7 @@ impl Drop for Reserved<'_> {
 #[must_use]
 pub fn item_bytes(r: &KernelRegion) -> usize {
     let vertices = r.planar().map_or(1, |p| {
-        let loops = p
-            .center()
-            .loops()
-            .iter()
-            .chain(p.part_walls())
-            .chain(p.stock_edge());
+        let loops = p.center().loops().iter().chain(p.part_walls()).chain(p.stock_edge());
         loops.fold(0_usize, |n, l| n.saturating_add(l.points().len()))
     });
     vertices.max(1).saturating_mul(BYTES_PER_VERTEX)

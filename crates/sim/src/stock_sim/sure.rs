@@ -32,11 +32,11 @@
 //! can only keep more stock than the cut grid: it is for a law that
 //! acquits on the grid's word, never for a rest pass.
 
-use super::cut::{POSED_REFUSAL, SimOp, check_ops, first_posed};
-use super::dexel::{Dexel, reach};
+use super::cut::{check_ops, first_posed, SimOp, POSED_REFUSAL};
+use super::dexel::{reach, Dexel};
 use super::dexel_arc::ArcSweep;
 use super::kernel::StockError;
-use super::tiles::{TILE, Tile};
+use super::tiles::{Tile, TILE};
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
 
@@ -67,9 +67,7 @@ pub(super) fn discs(op: &SimOp<'_>) -> Vec<(f64, f64)> {
         (None, None) if op.ball => vec![(0.6 * r, 0.2 * r), (r, r)],
         (None, None) => vec![(r, 0.0)],
     };
-    all.into_iter()
-        .filter(|(rho, rise)| rho.is_finite() && *rho > 0.0 && rise.is_finite() && *rise >= 0.0)
-        .collect()
+    all.into_iter().filter(|(rho, rise)| rho.is_finite() && *rho > 0.0 && rise.is_finite() && *rise >= 0.0).collect()
 }
 
 /// Run the program's sure cut through `dex`: each column ends at or over
@@ -81,16 +79,11 @@ pub fn simulate_sure(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
     check_ops(ops)?;
     for (i, op) in ops.iter().enumerate() {
         if let Some(k) = first_posed(op.moves) {
-            return Err(StockError::Invalid(format!(
-                "op {i} move {k}: {POSED_REFUSAL}"
-            )));
+            return Err(StockError::Invalid(format!("op {i} move {k}: {POSED_REFUSAL}")));
         }
     }
     if !(dex.cell.is_finite() && dex.cell > 0.0) {
-        return Err(StockError::Invalid(format!(
-            "the sure grid's cell {} is not finite-positive",
-            dex.cell
-        )));
+        return Err(StockError::Invalid(format!("the sure grid's cell {} is not finite-positive", dex.cell)));
     }
     for op in ops {
         for (rho, rise) in discs(op) {
@@ -124,9 +117,7 @@ fn cut_move(dex: &mut Dexel, m: &Move, rho: f64, rise: f64) {
     // at the same angle: the second derivative of the arc in the chord
     // parameter is `rad * h^2`.
     let tol = dex.cell / 8.0;
-    let n = (sw.span * (sw.rad / (8.0 * tol)).sqrt())
-        .ceil()
-        .clamp(1.0, MAX_ARC_CHORDS);
+    let n = (sw.span * (sw.rad / (8.0 * tol)).sqrt()).ceil().clamp(1.0, MAX_ARC_CHORDS);
     let h = sw.span / n;
     let r = rho - sw.rad * h * h / 8.0;
     if !r.is_finite() || r <= 0.0 {
@@ -157,22 +148,14 @@ fn corner_cut(dex: &mut Dexel, a: Point3, b: Point3, r: f64) {
     // the slack reaches reads the height where the disc touches it.
     let corner_z = |x: f64, y: f64| match reach(x - a.x, y - a.y, dx, dy, r) {
         Some((t0, t1)) => Some(z_at(t0).min(z_at(t1))),
-        None => {
-            reach(x - a.x, y - a.y, dx, dy, r + EDGE_SLACK).map(|(t0, t1)| z_at(0.5 * (t0 + t1)))
-        }
+        None => reach(x - a.x, y - a.y, dx, dy, r + EDGE_SLACK).map(|(t0, t1)| z_at(0.5 * (t0 + t1))),
     };
     // Cells inside the segment's box grown by `r`, clamped to the grid:
     // each candidate still faces the corner test.
     let first = |lo: f64, o: f64| ((lo - o) / cell).floor().max(0.0);
     let last = |hi: f64, o: f64, n: usize| ((hi - o) / cell).floor().clamp(0.0, n as f64 - 1.0);
-    let (lo_x, hi_x) = (
-        first(a.x.min(b.x) - r, dex.x0),
-        last(a.x.max(b.x) + r, dex.x0, dex.nx),
-    );
-    let (lo_y, hi_y) = (
-        first(a.y.min(b.y) - r, dex.y0),
-        last(a.y.max(b.y) + r, dex.y0, dex.ny),
-    );
+    let (lo_x, hi_x) = (first(a.x.min(b.x) - r, dex.x0), last(a.x.max(b.x) + r, dex.x0, dex.nx));
+    let (lo_y, hi_y) = (first(a.y.min(b.y) - r, dex.y0), last(a.y.max(b.y) + r, dex.y0, dex.ny));
     if lo_x > hi_x || lo_y > hi_y {
         return;
     }
@@ -207,8 +190,7 @@ fn corner_cut(dex: &mut Dexel, a: Point3, b: Point3, r: f64) {
 /// or holds only air (`-inf`).
 #[must_use]
 pub fn sure_top(dex: &Dexel, bounds: Option<(f64, f64, f64, f64)>) -> Option<f64> {
-    if dex.laid.is_some() || dex.nx == 0 || dex.ny == 0 || !(dex.cell.is_finite() && dex.cell > 0.0)
-    {
+    if dex.laid.is_some() || dex.nx == 0 || dex.ny == 0 || !(dex.cell.is_finite() && dex.cell > 0.0) {
         return None;
     }
     let eps = dex.cell * 1e-9;
@@ -221,8 +203,7 @@ pub fn sure_top(dex: &Dexel, bounds: Option<(f64, f64, f64, f64)>) -> Option<f64
                     return None;
                 }
                 let start = ((a - origin) / dex.cell).floor().clamp(0.0, (n - 1) as f64) as usize;
-                let end = (((b - origin) / dex.cell).ceil().max(start as f64 + 1.0))
-                    .clamp(1.0, n as f64) as usize;
+                let end = (((b - origin) / dex.cell).ceil().max(start as f64 + 1.0)).clamp(1.0, n as f64) as usize;
                 (end > start).then_some((start, end))
             }
             Some(_) => None,
@@ -286,9 +267,7 @@ fn rim_rise(op: &SimOp<'_>) -> Option<f64> {
 const BOX_STRIP_TOL: f64 = 1e-9;
 
 fn box_strip_axes(m: &Move, (x0, x1, y0, y1): (f64, f64, f64, f64)) -> (bool, bool) {
-    if m.kind == MoveKind::Rapid
-        || m.arc.is_some()
-        || m.rotary.is_some()
+    if m.kind == MoveKind::Rapid || m.arc.is_some() || m.rotary.is_some()
         || m.axis.is_some_and(|a| !crate::cl::is_vertical(&a))
         || !(m.from.is_finite() && m.to.is_finite())
     {
@@ -320,14 +299,7 @@ impl Dexel {
 #[must_use]
 pub fn sure_box_top(ops: &[SimOp<'_>], bounds: (f64, f64, f64, f64), raw_top: f64) -> Option<f64> {
     let (x0, x1, y0, y1) = bounds;
-    if !(x0.is_finite()
-        && x1.is_finite()
-        && y0.is_finite()
-        && y1.is_finite()
-        && raw_top.is_finite()
-        && x1 > x0
-        && y1 > y0)
-    {
+    if !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite() && raw_top.is_finite() && x1 > x0 && y1 > y0) {
         return None;
     }
     let mut h_slabs: Vec<(f64, f64, f64)> = Vec::new();
@@ -366,11 +338,7 @@ pub fn sure_box_top(ops: &[SimOp<'_>], bounds: (f64, f64, f64, f64), raw_top: f6
     zs.sort_by(f64::total_cmp);
     zs.dedup();
     let covers = |slabs: &[(f64, f64, f64)], a: f64, b: f64, z_cap: f64| -> bool {
-        let mut ivs: Vec<(f64, f64)> = slabs
-            .iter()
-            .filter(|s| s.2 <= z_cap)
-            .map(|s| (s.0, s.1))
-            .collect();
+        let mut ivs: Vec<(f64, f64)> = slabs.iter().filter(|s| s.2 <= z_cap).map(|s| (s.0, s.1)).collect();
         ivs.sort_by(|p, q| p.0.total_cmp(&q.0));
         let mut covered = a;
         let mut started = false;
@@ -390,8 +358,7 @@ pub fn sure_box_top(ops: &[SimOp<'_>], bounds: (f64, f64, f64, f64), raw_top: f6
         }
         false
     };
-    zs.into_iter()
-        .find(|&z| covers(&h_slabs, y0, y1, z) || covers(&v_slabs, x0, x1, z))
+    zs.into_iter().find(|&z| covers(&h_slabs, y0, y1, z) || covers(&v_slabs, x0, x1, z))
 }
 
 /// Lower every finite column above `top` to `top`, preserving air (`-inf`),

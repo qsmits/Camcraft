@@ -79,10 +79,7 @@ fn layout_shell_ribbon_captions_at_1366() {
     let face = h.get_by_role_and_label(Role::Button, "Face").rect();
     let all = texts(&h);
     let (_, cap, ..) = all.iter().find(|(t, ..)| t == "2D").expect("2D painted");
-    assert!(
-        cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left(),
-        "2D {cap:?} stands under the kinds from {face:?}"
-    );
+    assert!(cap.top() >= face.bottom() - 1.0 && cap.center().x > face.left(), "2D {cap:?} stands under the kinds from {face:?}");
 }
 
 /// A new 2D Pocket on the seeded part carries the pocket-fit note under
@@ -96,8 +93,7 @@ fn layout_page_operation_pocket_at_1366() {
     h.run_steps(4);
     let all = texts(&h);
     assert!(
-        all.iter()
-            .any(|(t, ..)| t.contains("has no position inside the pocket")),
+        all.iter().any(|(t, ..)| t.contains("has no position inside the pocket")),
         "the fixture shows the pocket-fit note"
     );
     for anchor in ["Click selects:", "BOUNDARY"] {
@@ -119,10 +115,7 @@ fn layout_page_feeds_suggestion_at_1366() {
     h.run_steps(3);
     // A stated material, so the page has a suggestion to show.
     let steel = Some(camcraft_app::tools::WorkMaterial::MildSteel);
-    h.state_mut()
-        .state
-        .pending
-        .push_back(crate::state::CommandKind::SetWorkMaterial(steel));
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::SetWorkMaterial(steel));
     h.run_steps(3);
     h.get_by_label("Tool group").click();
     // A wrapped read-out grows its row on the next frame.
@@ -139,9 +132,6 @@ fn layout_page_feeds_suggestion_at_1366() {
     );
     for (text, rect, clip, elided) in readouts {
         assert!(!elided, "{text:?} is elided");
-        assert!(
-            clip.expand(0.5).contains_rect(*rect),
-            "{text:?} at {rect:?} is cut by {clip:?}"
-        );
+        assert!(clip.expand(0.5).contains_rect(*rect), "{text:?} at {rect:?} is cut by {clip:?}");
     }
 }

@@ -19,8 +19,7 @@ pub(crate) fn push_facets(mesh: &MachiningMesh, out: &mut Vec<Triangle>) -> Resu
             .ok_or_else(|| format!("the body's mesh names vertex {i}, which it does not have"))?;
         Ok(Point3::new(p[0], p[1], p[2]))
     };
-    out.try_reserve(mesh.triangles.len())
-        .map_err(|e| format!("no memory for the mesh: {e}"))?;
+    out.try_reserve(mesh.triangles.len()).map_err(|e| format!("no memory for the mesh: {e}"))?;
     for [a, b, c] in &mesh.triangles {
         out.push(Triangle::new(at(*a)?, at(*b)?, at(*c)?));
     }
@@ -46,10 +45,7 @@ thread_local! {
 /// the kernel stops at its next cancellation point and the import is
 /// refused. Parts of the kernel have no cancellation hook, so this is not
 /// a deadline either.
-pub fn with_user_stop<R>(
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    f: impl FnOnce() -> R,
-) -> R {
+pub fn with_user_stop<R>(stop: std::sync::Arc<std::sync::atomic::AtomicBool>, f: impl FnOnce() -> R) -> R {
     // A drop guard restores the previous Cancel on every exit, a panic
     // unwinding out of `f` included.
     struct Restore(Option<std::sync::Arc<std::sync::atomic::AtomicBool>>);
@@ -75,28 +71,21 @@ impl Watchdog {
     pub(crate) fn start(stop: camcraft_kernel::CancelToken, what: &'static str) -> Self {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         let user = USER_STOP.with(|s| s.borrow().clone());
-        let spawned = std::thread::Builder::new()
-            .name("import-watchdog".into())
-            .spawn(move || {
-                let started = std::time::Instant::now();
-                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
-                    rx.recv_timeout(USER_POLL)
-                {
-                    if user
-                        .as_ref()
-                        .is_some_and(|u| u.load(std::sync::atomic::Ordering::Acquire))
-                    {
-                        tracing::info!("{what} cancelled by the user");
-                        stop.cancel();
-                        break;
-                    }
-                    if started.elapsed() >= TIME_BOUND {
-                        tracing::warn!("{what} passed its {TIME_BOUND:?} bound; cancelling");
-                        stop.cancel();
-                        break;
-                    }
+        let spawned = std::thread::Builder::new().name("import-watchdog".into()).spawn(move || {
+            let started = std::time::Instant::now();
+            while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = rx.recv_timeout(USER_POLL) {
+                if user.as_ref().is_some_and(|u| u.load(std::sync::atomic::Ordering::Acquire)) {
+                    tracing::info!("{what} cancelled by the user");
+                    stop.cancel();
+                    break;
                 }
-            });
+                if started.elapsed() >= TIME_BOUND {
+                    tracing::warn!("{what} passed its {TIME_BOUND:?} bound; cancelling");
+                    stop.cancel();
+                    break;
+                }
+            }
+        });
         match spawned {
             Ok(_) => Watchdog(Some(tx)),
             Err(e) => {
@@ -126,18 +115,13 @@ mod tests {
     fn the_users_cancel_cancels_the_kernel_token() {
         let stop = Arc::new(AtomicBool::new(false));
         let token = camcraft_kernel::CancelToken::new();
-        let watch = super::with_user_stop(Arc::clone(&stop), || {
-            super::Watchdog::start(token.clone(), "test import")
-        });
+        let watch = super::with_user_stop(Arc::clone(&stop), || super::Watchdog::start(token.clone(), "test import"));
         stop.store(true, Ordering::Release);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while !token.is_cancelled() && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert!(
-            token.is_cancelled(),
-            "the watchdog cancels the token on the user's Cancel"
-        );
+        assert!(token.is_cancelled(), "the watchdog cancels the token on the user's Cancel");
         drop(watch);
         // Outside `with_user_stop` a watchdog has no user's Cancel.
         let other = camcraft_kernel::CancelToken::new();
@@ -159,14 +143,8 @@ mod tests {
             }));
             assert!(caught.is_err());
             let now = super::USER_STOP.with(|s| s.borrow().clone());
-            assert!(
-                now.is_some_and(|n| Arc::ptr_eq(&n, &outer)),
-                "the outer Cancel is back after the unwind"
-            );
+            assert!(now.is_some_and(|n| Arc::ptr_eq(&n, &outer)), "the outer Cancel is back after the unwind");
         });
-        assert!(
-            super::USER_STOP.with(|s| s.borrow().is_none()),
-            "no Cancel is left after the outer call"
-        );
+        assert!(super::USER_STOP.with(|s| s.borrow().is_none()), "no Cancel is left after the outer call");
     }
 }

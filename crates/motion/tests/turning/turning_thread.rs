@@ -16,7 +16,7 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::profile::Frame;
-use camcraft_motion::turning::{ThreadParams, thread, thread_warnings};
+use camcraft_motion::turning::{thread, thread_warnings, ThreadParams};
 use camcraft_motion::verify::Warning;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -44,12 +44,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -184,15 +179,8 @@ fn a_shallow_root_is_uncovered() {
     let t = run(&p);
     let warns = thread_warnings(&threaded(), &t, WIDTH, 60.0, TOL);
     match warns.as_slice() {
-        [
-            Warning::Envelope {
-                gouge_mm, rest_mm, ..
-            },
-        ] => {
-            assert!(
-                *rest_mm >= 0.4 && *gouge_mm <= TOL + 1e-6,
-                "a shallow cut mis-said: {warns:?}"
-            );
+        [Warning::Envelope { gouge_mm, rest_mm, .. }] => {
+            assert!(*rest_mm >= 0.4 && *gouge_mm <= TOL + 1e-6, "a shallow cut mis-said: {warns:?}");
         }
         other => panic!("a shallow thread should rest, got {other:?}"),
     }
@@ -230,10 +218,7 @@ fn a_missed_turn_is_charged_the_window() {
     p.pitch = PITCH * 2.0;
     let t = run(&p);
     let warns = thread_warnings(&threaded(), &t, WIDTH, 60.0, TOL);
-    assert!(
-        !warns.is_empty(),
-        "a thread every other valley judged silent"
-    );
+    assert!(!warns.is_empty(), "a thread every other valley judged silent");
 }
 
 // ------------------------------------------------------- the path law
@@ -246,55 +231,28 @@ fn the_ladder_ends_at_the_root_and_the_arcs_land_every_half_pitch() {
     // within a pass, the last rung the root exactly.
     let t = run(&th(14.3, 7.7));
     let f = Frame::about(&threaded()).expect("plumb");
-    let feeds: Vec<_> = t
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .collect();
-    assert_eq!(
-        feeds.len(),
-        3 * 7,
-        "three passes of plunge + six arcs: {}",
-        feeds.len()
-    );
+    let feeds: Vec<_> = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
+    assert_eq!(feeds.len(), 3 * 7, "three passes of plunge + six arcs: {}", feeds.len());
     assert_eq!(t.arc_count(), 18);
-    assert!(
-        feeds[0].arc.is_none(),
-        "a pass opens with the radial plunge"
-    );
+    assert!(feeds[0].arc.is_none(), "a pass opens with the radial plunge");
     let (s0, r0) = sr(&f, feeds[0].to);
     // #629: toward the chuck - the pass opens on the TOP centre.
-    assert!(
-        (s0 - 14.0).abs() < 1e-9 && (r0 - (MAJOR - 0.4)).abs() < 1e-9,
-        "first rung: {r0} at {s0}"
-    );
+    assert!((s0 - 14.0).abs() < 1e-9 && (r0 - (MAJOR - 0.4)).abs() < 1e-9, "first rung: {r0} at {s0}");
     for m in &feeds[1..=6] {
         assert!(m.arc.is_some(), "the threading chain is arcs");
         let (s, r) = sr(&f, m.to);
-        assert!(
-            (r - (MAJOR - 0.4)).abs() < 1e-9,
-            "constant depth through a pass: {r}"
-        );
+        assert!((r - (MAJOR - 0.4)).abs() < 1e-9, "constant depth through a pass: {r}");
         let _ = s;
     }
     for w in feeds[1..=6].windows(2) {
         let (sa, _) = sr(&f, w[0].to);
         let (sb, _) = sr(&f, w[1].to);
-        assert!(
-            (sa - sb - PITCH * 0.5).abs() < 1e-6,
-            "the half-pitch walk down: {sb} after {sa}"
-        );
+        assert!((sa - sb - PITCH * 0.5).abs() < 1e-6, "the half-pitch walk down: {sb} after {sa}");
     }
     // The final feed move is the last pass's last arc, at the root.
     let (s_end, r_end) = sr(&f, feeds[feeds.len() - 1].to);
-    assert!(
-        (r_end - ROOT).abs() < 1e-9,
-        "the last rung is the root: {r_end}"
-    );
-    assert!(
-        (s_end - 8.0).abs() < 1e-6,
-        "the run ends on the bottom center: {s_end}"
-    );
+    assert!((r_end - ROOT).abs() < 1e-9, "the last rung is the root: {r_end}");
+    assert!((s_end - 8.0).abs() < 1e-6, "the run ends on the bottom center: {s_end}");
     assert!(t.is_chained(), "arcs and all, the chain holds");
 }
 
@@ -304,22 +262,12 @@ fn the_sides_alternate_about_the_axis() {
     // the XY-circle law that makes one turn exactly one pitch.
     let t = run(&th(14.3, 7.7));
     let f = Frame::about(&threaded()).expect("plumb");
-    let feeds: Vec<_> = t
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .collect();
+    let feeds: Vec<_> = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
     let mut prev = side(&f, feeds[0].to);
     for m in &feeds[1..=6] {
         let s = side(&f, m.to);
-        assert!(
-            s * prev < 0.0,
-            "the helix must cross the axis every half turn"
-        );
-        assert!(
-            (s.abs() - (MAJOR - 0.4)).abs() < 1e-9,
-            "the side reading is the radius"
-        );
+        assert!(s * prev < 0.0, "the helix must cross the axis every half turn");
+        assert!((s.abs() - (MAJOR - 0.4)).abs() < 1e-9, "the side reading is the radius");
         prev = s;
     }
 }
@@ -340,11 +288,7 @@ fn rapids_clear_the_whole_bar() {
     let t = run(&th(14.3, 7.7));
     let f = Frame::about(&threaded()).expect("plumb");
     for m in t.moves.iter().filter(|m| m.kind == MoveKind::Rapid) {
-        assert!(
-            sr(&f, m.to).1 >= MAJOR + TOL - 1e-9,
-            "a low rapid: {:?}",
-            m.to
-        );
+        assert!(sr(&f, m.to).1 >= MAJOR + TOL - 1e-9, "a low rapid: {:?}", m.to);
     }
 }
 
@@ -354,10 +298,7 @@ fn rapids_clear_the_whole_bar() {
 fn a_smooth_bar_has_no_valley_and_says_so() {
     let e = thread(&wall(), &th(14.3, 7.7)).expect_err("wall threads");
     let m = format!("{e:?}");
-    assert!(
-        m.contains("nothing to thread") && m.contains("MODELED"),
-        "{m}"
-    );
+    assert!(m.contains("nothing to thread") && m.contains("MODELED"), "{m}");
 }
 
 #[test]
@@ -401,16 +342,10 @@ fn nonsense_numbers_are_refused() {
     assert!(thread(&threaded(), &p).is_err());
     p.infeed = 0.4;
     p.depth = 0.01;
-    assert!(
-        thread(&threaded(), &p).is_err(),
-        "a thread thinner than its tolerance has no valley to hold"
-    );
+    assert!(thread(&threaded(), &p).is_err(), "a thread thinner than its tolerance has no valley to hold");
     let mut q = th(f64::NAN, 7.7);
     q.form_angle = 60.0;
-    assert!(
-        thread(&threaded(), &q).is_err(),
-        "a height that is not a number"
-    );
+    assert!(thread(&threaded(), &q).is_err(), "a height that is not a number");
 }
 
 #[test]
@@ -458,23 +393,11 @@ fn coarse_infeed_still_reaches_the_root() {
     let mut p = th(14.3, 7.7);
     p.infeed = 10.2;
     let t = run(&p);
-    let feeds: Vec<_> = t
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .collect();
-    assert_eq!(
-        feeds.len(),
-        7,
-        "one pass: plunge + six arcs, got {}",
-        feeds.len()
-    );
+    let feeds: Vec<_> = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
+    assert_eq!(feeds.len(), 7, "one pass: plunge + six arcs, got {}", feeds.len());
     let f = Frame::about(&threaded()).expect("plumb");
     for m in &feeds[1..] {
-        assert!(
-            (sr(&f, m.to).1 - ROOT).abs() < 1e-9,
-            "the single rung is the root"
-        );
+        assert!((sr(&f, m.to).1 - ROOT).abs() < 1e-9, "the single rung is the root");
     }
     let warns = thread_warnings(&threaded(), &t, WIDTH, 60.0, TOL);
     assert!(warns.is_empty(), "the one-pass thread: {warns:?}");

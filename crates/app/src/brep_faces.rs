@@ -90,9 +90,7 @@ pub fn of(world: &World, entity: &Entity) -> Option<Arc<Table>> {
     let len = model::facets_of(world, entity).map_or(0, |f| f.len());
     entity
         .entity_view(world)
-        .try_get::<&BrepFaces>(|s| {
-            (s.rev == rev && s.len == len && tiles(&s.table, len)).then(|| Arc::clone(&s.table))
-        })
+        .try_get::<&BrepFaces>(|s| (s.rev == rev && s.len == len && tiles(&s.table, len)).then(|| Arc::clone(&s.table)))
         .flatten()
 }
 
@@ -101,9 +99,6 @@ pub fn of(world: &World, entity: &Entity) -> Option<Arc<Table>> {
 /// an edge never reaches a ride (#6594 S3a).
 #[must_use]
 pub fn read_of(world: &World, entity: &Entity) -> Option<(Arc<Table>, u64)> {
-    let digest = entity
-        .entity_view(world)
-        .try_get::<&BrepFaces>(|s| s.read)
-        .flatten()?;
+    let digest = entity.entity_view(world).try_get::<&BrepFaces>(|s| s.read).flatten()?;
     of(world, entity).map(|t| (t, digest))
 }

@@ -36,12 +36,7 @@ pub(super) fn chord_sweeps(mv: &Move, r: f64, turn: f64) -> Option<Vec<Capsule>>
         }
         Some(_) => return None,
     };
-    (!chords.is_empty()).then(|| {
-        chords
-            .into_iter()
-            .map(|(a, b)| Capsule { a, b, r: r + extra })
-            .collect()
-    })
+    (!chords.is_empty()).then(|| chords.into_iter().map(|(a, b)| Capsule { a, b, r: r + extra }).collect())
 }
 
 /// The angle that an XY arc turns by, in its own direction. A full turn for
@@ -49,12 +44,7 @@ pub(super) fn chord_sweeps(mv: &Move, r: f64, turn: f64) -> Option<Vec<Capsule>>
 fn arc_turn(mv: &Move) -> f64 {
     let Some(arc) = mv.arc else { return TAU };
     let angle = |p: Point3| (p.y - arc.center.y).atan2(p.x - arc.center.x);
-    let forward = if arc.ccw {
-        angle(mv.to) - angle(mv.from)
-    } else {
-        angle(mv.from) - angle(mv.to)
-    }
-    .rem_euclid(TAU);
+    let forward = if arc.ccw { angle(mv.to) - angle(mv.from) } else { angle(mv.from) - angle(mv.to) }.rem_euclid(TAU);
     if forward > 1e-9 { forward } else { TAU }
 }
 
@@ -69,19 +59,11 @@ fn upright_arc_sweep(mv: &Move, r: f64) -> Option<Capsule> {
         ArcPlane::Xy => None,
         ArcPlane::Xz => {
             let (y, r) = across(mv.from.y, mv.to.y);
-            Some(Capsule {
-                a: Point2::new(lo, y),
-                b: Point2::new(hi, y),
-                r,
-            })
+            Some(Capsule { a: Point2::new(lo, y), b: Point2::new(hi, y), r })
         }
         ArcPlane::Yz => {
             let (x, r) = across(mv.from.x, mv.to.x);
-            Some(Capsule {
-                a: Point2::new(x, lo),
-                b: Point2::new(x, hi),
-                r,
-            })
+            Some(Capsule { a: Point2::new(x, lo), b: Point2::new(x, hi), r })
         }
     }
 }

@@ -105,9 +105,7 @@ pub fn has_rotary(world: &World, declared: Option<&str>) -> bool {
     if let Some(own) = own_machine(world, declared) {
         return turns(own.machine.as_ref());
     }
-    world
-        .try_get::<&MachineDef>(|d| turns(d.machine.as_ref()))
-        .unwrap_or(false)
+    world.try_get::<&MachineDef>(|d| turns(d.machine.as_ref())).unwrap_or(false)
 }
 
 /// The setup's own machine, `None` when it follows the document.
@@ -191,11 +189,7 @@ pub fn program_mounts(world: &World, by_post: bool) -> Vec<Mount> {
             .find(|m| m.machine == machine && (!by_post || m.post == post))
         {
             Some(m) => m.setups.push(name),
-            None => out.push(Mount {
-                setups: vec![name],
-                machine,
-                post,
-            }),
+            None => out.push(Mount { setups: vec![name], machine, post }),
         }
     }
     out
@@ -223,45 +217,26 @@ impl MachineUse {
         let document = document_machine(world).0;
         let mut setups = Vec::new();
         world.each_entity::<(&Name, &SetupDef)>(|_, (name, def)| {
-            setups.push((
-                name.0.clone(),
-                def.order,
-                def.machine.as_ref().map(|m| m.path.clone()),
-            ));
+            setups.push((name.0.clone(), def.order, def.machine.as_ref().map(|m| m.path.clone())));
         });
         let own = setups.iter().filter_map(|(_, _, path)| path.clone());
-        let paths = std::iter::once(document.clone())
-            .chain(own)
-            .filter(|p| !p.is_empty())
-            .collect();
-        Self {
-            mounted: crate::machine::of(world).0,
-            paths,
-            active: setup::stored_active(world),
-            document,
-            setups,
-        }
+        let paths = std::iter::once(document.clone()).chain(own).filter(|p| !p.is_empty()).collect();
+        Self { mounted: crate::machine::of(world).0, paths, active: setup::stored_active(world), document, setups }
     }
 
     /// Whether `world` still states the same facts. Compares in place:
     /// nothing is copied.
     #[must_use]
     pub fn holds(&self, world: &World) -> bool {
-        let active = world
-            .try_get::<&ActiveSetup>(|a| a.0 == self.active)
-            .unwrap_or(self.active.is_none());
-        let document = world
-            .try_get::<&MachineDef>(|d| d.path == self.document)
-            .unwrap_or(self.document.is_empty());
+        let active = world.try_get::<&ActiveSetup>(|a| a.0 == self.active).unwrap_or(self.active.is_none());
+        let document = world.try_get::<&MachineDef>(|d| d.path == self.document).unwrap_or(self.document.is_empty());
         if !(active && document) {
             return false;
         }
         let (mut at, mut same) = (0usize, true);
         world.each_entity::<(&Name, &SetupDef)>(|_, (name, def)| {
             same &= self.setups.get(at).is_some_and(|(n, order, path)| {
-                *n == name.0
-                    && *order == def.order
-                    && path.as_deref() == def.machine.as_ref().map(|m| m.path.as_str())
+                *n == name.0 && *order == def.order && path.as_deref() == def.machine.as_ref().map(|m| m.path.as_str())
             });
             at += 1;
         });

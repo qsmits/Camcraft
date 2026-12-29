@@ -22,9 +22,7 @@ const BUDGET: usize = 30_000_000;
 const CHORD: f64 = 0.005;
 
 fn read(name: &str) -> Result<step::StepMesh, StepError> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(name);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name);
     let data = std::fs::read(&path).expect("fixture");
     step::parse(&data, BUDGET, CHORD)
 }
@@ -34,9 +32,7 @@ fn volume(m: &Mesh) -> f64 {
         .iter()
         .map(|t| {
             let (a, b, c) = (t.a, t.b, t.c);
-            (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x)
-                + a.z * (b.x * c.y - b.y * c.x))
-                / 6.0
+            (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x)) / 6.0
         })
         .sum()
 }
@@ -52,15 +48,9 @@ fn a_twisted_bspline_flank_reads_at_its_volume() {
         Err(e) => panic!("twisted_flank.step must read: {e}"),
     };
     let v = volume(&m.mesh);
-    assert!(
-        (v - 8000.0).abs() <= VOLUME_TOL,
-        "volume {v} mm3, want 8000"
-    );
+    assert!((v - 8000.0).abs() <= VOLUME_TOL, "volume {v} mm3, want 8000");
     let b = m.mesh.bounds().expect("non-empty");
-    assert!(
-        (b.max.z - 60.0).abs() < 0.05 && b.min.z.abs() < 1e-6,
-        "{b:?}"
-    );
+    assert!((b.max.z - 60.0).abs() < 0.05 && b.min.z.abs() < 1e-6, "{b:?}");
 }
 
 #[test]
@@ -75,10 +65,7 @@ fn a_twisted_flank_with_a_vertex_off_its_curves_is_refused_by_name() {
         ),
         Err(e) => {
             let s = e.to_string();
-            assert!(
-                s.contains("#117 at check: a vertex sits"),
-                "refusal names the entity: {s}"
-            );
+            assert!(s.contains("#117 at check: a vertex sits"), "refusal names the entity: {s}");
             assert!(s.contains("mm off its edges"), "refusal: {s}");
         }
     }

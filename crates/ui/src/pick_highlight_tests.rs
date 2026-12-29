@@ -18,49 +18,28 @@ use crate::state::State;
 fn hovered_cube() -> State {
     let mut st = State::new();
     let part = testkit::model(&st.world, "Part");
-    testkit::land_facets(
-        &st.world,
-        &part,
-        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets,
-    );
+    testkit::land_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)).facets);
     let features = model::features_of(&st.world, &part).expect("cube features");
     let fid = features.faces.first().expect("a face").id;
-    st.geo_hover_drawn = Some(GeoSel {
-        entity: "Part".into(),
-        feature: FeatureSel::Face(fid),
-    });
+    st.geo_hover_drawn = Some(GeoSel { entity: "Part".into(), feature: FeatureSel::Face(fid) });
     st
 }
 
 fn max_x(r: &super::ResolvedHighlights) -> f64 {
-    r.polylines
-        .iter()
-        .flat_map(|p| p.pts.iter())
-        .map(|p| p[0])
-        .fold(f64::NEG_INFINITY, f64::max)
+    r.polylines.iter().flat_map(|p| p.pts.iter()).map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max)
 }
 
 #[test]
 fn highlight_still_frames_build_the_outline_once() {
     let st = hovered_cube();
     let first = resolved_row_hover(&st);
-    assert!(
-        !first.polylines.is_empty(),
-        "the hovered face draws an outline"
-    );
+    assert!(!first.polylines.is_empty(), "the hovered face draws an outline");
     for _ in 0..16 {
         let again = resolved_row_hover(&st);
-        assert!(
-            Arc::ptr_eq(&first, &again),
-            "a still frame reads the cached outline"
-        );
+        assert!(Arc::ptr_eq(&first, &again), "a still frame reads the cached outline");
     }
     assert_eq!(row_hover_builds(&st), 1, "a still frame builds nothing");
-    assert_eq!(
-        hover_builds(&st),
-        0,
-        "the row hover does not count as a viewport hover"
-    );
+    assert_eq!(hover_builds(&st), 0, "the row hover does not count as a viewport hover");
 }
 
 /// The viewport hover slot (`state.hover`) has its own pin: a still
@@ -74,33 +53,18 @@ fn viewport_hover_still_frames_build_once_and_a_new_feature_builds_again() {
     let features = model::features_of(&st.world, &part).expect("cube features");
     let first = features.faces.first().expect("a face").id;
     let second = features.faces.get(1).expect("a second face").id;
-    st.hover = Some(crate::state::HoverHit {
-        entity: "Part".into(),
-        facet: 0,
-        feature: Some(FeatureSel::Face(first)),
-    });
+    st.hover = Some(crate::state::HoverHit { entity: "Part".into(), facet: 0, feature: Some(FeatureSel::Face(first)) });
     let a = resolved_hover(&st);
     assert!(!a.polylines.is_empty(), "the hovered face draws an outline");
     for _ in 0..16 {
-        assert!(
-            Arc::ptr_eq(&a, &resolved_hover(&st)),
-            "a still frame reads the cached outline"
-        );
+        assert!(Arc::ptr_eq(&a, &resolved_hover(&st)), "a still frame reads the cached outline");
     }
     assert_eq!(hover_builds(&st), 1, "a still frame builds nothing");
-    st.hover = Some(crate::state::HoverHit {
-        entity: "Part".into(),
-        facet: 1,
-        feature: Some(FeatureSel::Face(second)),
-    });
+    st.hover = Some(crate::state::HoverHit { entity: "Part".into(), facet: 1, feature: Some(FeatureSel::Face(second)) });
     let b = resolved_hover(&st);
     assert_eq!(hover_builds(&st), 2, "a new hovered feature builds again");
     assert!(!Arc::ptr_eq(&a, &b));
-    assert_eq!(
-        row_hover_builds(&st),
-        0,
-        "the viewport hover does not count as a row hover"
-    );
+    assert_eq!(row_hover_builds(&st), 0, "the viewport hover does not count as a row hover");
 }
 
 #[test]
@@ -108,17 +72,11 @@ fn highlight_rebuilds_when_the_pose_moves() {
     let st = hovered_cube();
     let before = resolved_row_hover(&st);
     let part = model::find_by_name(&st.world, "Part").expect("Part");
-    let loc = Location {
-        pos: Point3::new(50.0, 0.0, 0.0),
-        ..Location::default()
-    };
+    let loc = Location { pos: Point3::new(50.0, 0.0, 0.0), ..Location::default() };
     model::set_transform(&st.world, &part, loc);
     let after = resolved_row_hover(&st);
     assert_eq!(row_hover_builds(&st), 2, "a moved body builds again");
-    assert!(
-        (max_x(&after) - max_x(&before) - 50.0).abs() < 1e-9,
-        "the outline moves with the body"
-    );
+    assert!((max_x(&after) - max_x(&before) - 50.0).abs() < 1e-9, "the outline moves with the body");
 }
 
 #[test]
@@ -127,17 +85,10 @@ fn highlight_rebuilds_when_the_facets_are_replaced() {
     let before = resolved_row_hover(&st);
     assert!(!before.polylines.is_empty());
     let part = model::find_by_name(&st.world, "Part").expect("Part");
-    testkit::land_facets(
-        &st.world,
-        &part,
-        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(30.0, 7.0, 3.0)).facets,
-    );
+    testkit::land_facets(&st.world, &part, cube(Point3::new(0.0, 0.0, 0.0), Point3::new(30.0, 7.0, 3.0)).facets);
     let after = resolved_row_hover(&st);
     assert_eq!(row_hover_builds(&st), 2, "a re-meshed body builds again");
-    assert!(
-        !Arc::ptr_eq(&before, &after),
-        "the old outline is never served for the new mesh"
-    );
+    assert!(!Arc::ptr_eq(&before, &after), "the old outline is never served for the new mesh");
 }
 
 #[test]
@@ -145,19 +96,13 @@ fn highlight_rebuilds_when_the_body_is_hidden_or_the_pick_changes() {
     let mut st = hovered_cube();
     assert!(!resolved_row_hover(&st).polylines.is_empty());
     st.hidden_models.push("Part".into());
-    assert!(
-        resolved_row_hover(&st).polylines.is_empty(),
-        "a hidden body draws nothing"
-    );
+    assert!(resolved_row_hover(&st).polylines.is_empty(), "a hidden body draws nothing");
     assert_eq!(row_hover_builds(&st), 2);
     st.hidden_models.clear();
     let part = model::find_by_name(&st.world, "Part").expect("Part");
     let features = model::features_of(&st.world, &part).expect("cube features");
     let other = features.faces.get(1).expect("a second face").id;
-    st.geo_hover_drawn = Some(GeoSel {
-        entity: "Part".into(),
-        feature: FeatureSel::Face(other),
-    });
+    st.geo_hover_drawn = Some(GeoSel { entity: "Part".into(), feature: FeatureSel::Face(other) });
     assert!(!resolved_row_hover(&st).polylines.is_empty());
     assert_eq!(row_hover_builds(&st), 3, "a new pick builds again");
 }
@@ -311,120 +256,54 @@ fn sketch_highlights_follow_stock_height_and_stock_move() {
     );
 
     let set_stock = |st: &mut State, dz: f64, pos: [f64; 3]| {
-        st.pending.push_back(CommandKind::SetStock {
-            shape: StockShape::Box {
-                dx: 300.0,
-                dy: 240.0,
-                dz,
-            },
-            pos,
-            yaw_deg: 0.0,
-        });
+        st.pending.push_back(CommandKind::SetStock { shape: StockShape::Box { dx: 300.0, dy: 240.0, dz }, pos, yaw_deg: 0.0 });
         st.drain_actions();
     };
     let mut st = State::new();
     set_stock(&mut st, 10.0, [0.0, 0.0, 0.0]);
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
-    st.pending.push_back(CommandKind::AddTool {
-        name: TOOL.into(),
-        tool,
-    });
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    st.pending.push_back(CommandKind::AddTool { name: TOOL.into(), tool });
     st.drain_actions();
-    let cmd = ImportDxf::from_bytes(
-        &st.world,
-        None,
-        "plate.dxf",
-        DXF.as_bytes(),
-        &DxfOptions::default(),
-    )
-    .expect("import dxf");
+    let cmd = ImportDxf::from_bytes(&st.world, None, "plate.dxf", DXF.as_bytes(), &DxfOptions::default()).expect("import dxf");
     st.history.execute(&st.world, cmd);
-    let pick = GeoSel {
-        entity: "plate".into(),
-        feature: FeatureSel::SketchLayer("holes".into()),
-    };
+    let pick = GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer("holes".into()) };
     st.pending.push_back(CommandKind::CreateOperation {
         name: "Contour1".into(),
         tool: TOOL.into(),
         src: SrcRef::Selection(vec![pick.clone()]),
         params: seed_params(OpType::Contour.ordinal()),
     });
-    st.pending
-        .push_back(CommandKind::Select(Some("Contour1".into())));
+    st.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     st.drain_actions();
     st.sync_ops_ui();
-    st.hover = Some(crate::state::HoverHit {
-        entity: "plate".into(),
-        facet: 0,
-        feature: Some(pick.feature.clone()),
-    });
+    st.hover = Some(crate::state::HoverHit { entity: "plate".into(), facet: 0, feature: Some(pick.feature.clone()) });
 
-    let zs = |r: &super::ResolvedHighlights| -> Vec<f64> {
-        r.polylines
-            .iter()
-            .flat_map(|p| p.pts.iter())
-            .map(|p| p[2])
-            .collect()
-    };
+    let zs = |r: &super::ResolvedHighlights| -> Vec<f64> { r.polylines.iter().flat_map(|p| p.pts.iter()).map(|p| p[2]).collect() };
     let line_zs = |st: &State| -> Vec<f64> {
-        crate::interact::selection_feature_lines(st)
-            .iter()
-            .map(|v| f64::from(v[2]))
-            .collect()
+        crate::interact::selection_feature_lines(st).iter().map(|v| f64::from(v[2])).collect()
     };
     let line_max_x = |st: &State| -> f64 {
-        crate::interact::selection_feature_lines(st)
-            .iter()
-            .map(|v| f64::from(v[0]))
-            .fold(f64::NEG_INFINITY, f64::max)
+        crate::interact::selection_feature_lines(st).iter().map(|v| f64::from(v[0])).fold(f64::NEG_INFINITY, f64::max)
     };
-    let all_near =
-        |v: &[f64], want: f64| !v.is_empty() && v.iter().all(|z| (z - want).abs() < 1e-3);
+    let all_near = |v: &[f64], want: f64| !v.is_empty() && v.iter().all(|z| (z - want).abs() < 1e-3);
 
     // Warm all three caches at the first stock height.
     assert!(all_near(&zs(&resolved_hover(&st)), 10.0), "hover at Z=10");
-    assert!(
-        all_near(&zs(&super::resolved_selected(&st)), 10.0),
-        "selected at Z=10"
-    );
+    assert!(all_near(&zs(&super::resolved_selected(&st)), 10.0), "selected at Z=10");
     assert!(all_near(&line_zs(&st), 10.0), "pick lines at Z=10");
     let hover_x0 = max_x(&resolved_hover(&st));
     let lines_x0 = line_max_x(&st);
 
     // Stock height 10 -> 25: the sketch rides up, and so does each overlay.
     set_stock(&mut st, 25.0, [0.0, 0.0, 0.0]);
-    assert!(
-        all_near(&zs(&resolved_hover(&st)), 25.0),
-        "hover follows the stock height: {:?}",
-        zs(&resolved_hover(&st))
-    );
-    assert!(
-        all_near(&zs(&super::resolved_selected(&st)), 25.0),
-        "selected follows the stock height"
-    );
-    assert!(
-        all_near(&line_zs(&st), 25.0),
-        "pick lines follow the stock height: {:?}",
-        line_zs(&st)
-    );
+    assert!(all_near(&zs(&resolved_hover(&st)), 25.0), "hover follows the stock height: {:?}", zs(&resolved_hover(&st)));
+    assert!(all_near(&zs(&super::resolved_selected(&st)), 25.0), "selected follows the stock height");
+    assert!(all_near(&line_zs(&st), 25.0), "pick lines follow the stock height: {:?}", line_zs(&st));
 
     // Stock move +40 in X: the sketch moves with it.
     set_stock(&mut st, 25.0, [40.0, 0.0, 0.0]);
-    assert!(
-        (max_x(&resolved_hover(&st)) - (hover_x0 + 40.0)).abs() < 1e-3,
-        "hover follows the stock move"
-    );
-    assert!(
-        (max_x(&super::resolved_selected(&st)) - (hover_x0 + 40.0)).abs() < 1e-3,
-        "selected follows the stock move"
-    );
+    assert!((max_x(&resolved_hover(&st)) - (hover_x0 + 40.0)).abs() < 1e-3, "hover follows the stock move");
+    assert!((max_x(&super::resolved_selected(&st)) - (hover_x0 + 40.0)).abs() < 1e-3, "selected follows the stock move");
     let lines_x1 = line_max_x(&st);
-    assert!(
-        (lines_x1 - (lines_x0 + 40.0)).abs() < 1e-3,
-        "pick lines follow the stock move: {lines_x0} -> {lines_x1}"
-    );
+    assert!((lines_x1 - (lines_x0 + 40.0)).abs() < 1e-3, "pick lines follow the stock move: {lines_x0} -> {lines_x1}");
 }

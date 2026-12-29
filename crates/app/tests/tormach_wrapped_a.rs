@@ -23,22 +23,18 @@ use std::path::{Path, PathBuf};
 const ARC4: &str = "Tormach 770MX + microARC 4";
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn mirrored() -> Value {
-    let text = camcraft_app::posting::builtin_machine_text(ARC4)
-        .unwrap_or_else(|why| panic!("{ARC4}: {why}"));
+    let text = camcraft_app::posting::builtin_machine_text(ARC4).unwrap_or_else(|why| panic!("{ARC4}: {why}"));
     machine::mirror(&parse_mch(text).unwrap_or_else(|e| panic!("{ARC4}: {e}")))
 }
 
 /// A metric document, so the expected words are plain mm and mm/min.
 fn run(mch: &Value, stream: &str) -> engine::PostOutput {
     let cps = std::fs::read_to_string(repo("assets/posts/tormach.cps")).expect("the post");
-    engine::run_with(&cps, mch, stream, &json!({ "Units": "mm" }))
-        .unwrap_or_else(|e| panic!("the engine runs: {e}"))
+    engine::run_with(&cps, mch, stream, &json!({ "Units": "mm" })).unwrap_or_else(|e| panic!("the engine runs: {e}"))
 }
 
 /// A point stated in the frame the tool stands up in at tool angle `a`
@@ -66,18 +62,9 @@ fn mv(kind: MoveKind, a: f64, l: [f64; 3], feed: Option<f64>) -> cnc::Record {
 }
 
 fn section(recs: &mut Vec<cnc::Record>, name: &str, moves: Vec<cnc::Record>) {
-    recs.push(cnc::Record::Param {
-        name: "OperationName".into(),
-        value: json!(name),
-    });
-    recs.push(cnc::Record::Param {
-        name: "SpindleSpeed".into(),
-        value: json!(6000),
-    });
-    recs.push(cnc::Record::Param {
-        name: "ClearancePlane".into(),
-        value: json!(40.0),
-    });
+    recs.push(cnc::Record::Param { name: "OperationName".into(), value: json!(name) });
+    recs.push(cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) });
+    recs.push(cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) });
     recs.push(cnc::Record::Section { begin: true });
     recs.extend(moves);
     recs.push(cnc::Record::Section { begin: false });
@@ -85,22 +72,10 @@ fn section(recs: &mut Vec<cnc::Record>, name: &str, moves: Vec<cnc::Record>) {
 
 fn head() -> Vec<cnc::Record> {
     vec![
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(6000),
-        },
-        cnc::Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(40.0),
-        },
-        cnc::Record::Param {
-            name: "WorkOffset".into(),
-            value: json!("G54"),
-        },
-        cnc::Record::Tool {
-            number: 3,
-            name: "6MM BALL".into(),
-        },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) },
+        cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) },
+        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
+        cnc::Record::Tool { number: 3, name: "6MM BALL".into() },
     ]
 }
 
@@ -154,10 +129,7 @@ fn lines(nc: &str) -> Vec<&str> {
 
 fn after<'a>(nc: &'a str, first: &str) -> Vec<&'a str> {
     let l = lines(nc);
-    let i = l
-        .iter()
-        .position(|x| *x == first)
-        .unwrap_or_else(|| panic!("no line {first}\n{nc}"));
+    let i = l.iter().position(|x| *x == first).unwrap_or_else(|| panic!("no line {first}\n{nc}"));
     l[i..].to_vec()
 }
 
@@ -208,23 +180,12 @@ fn g94_comes_back_before_an_xyz_only_feed_and_a_turns_in_deg_per_min() {
     let tail = after(&out.program, "G1 X51 Y0 Z0 A91 F4");
     assert_eq!(
         &tail[1..6],
-        [
-            "G94",
-            "G1 X60 Y0 Z0 F600",
-            "G1 A181 F360",
-            "G1 A271 F360",
-            "G1 A361 F360"
-        ],
+        ["G94", "G1 X60 Y0 Z0 F600", "G1 A181 F360", "G1 A271 F360", "G1 A361 F360"],
         "{}",
         out.program
     );
     assert_eq!(tail[6], "G0 X60 Y0 Z40", "{}", out.program);
-    assert_eq!(
-        out.program.matches("G93").count(),
-        1,
-        "one G93 stretch\n{}",
-        out.program
-    );
+    assert_eq!(out.program.matches("G93").count(), 1, "one G93 stretch\n{}", out.program);
 }
 
 #[test]
@@ -246,12 +207,8 @@ fn g94_comes_back_before_a_turning_rapid_after_a_g93_feed() {
     let mut g93 = false;
     for line in out.program.lines() {
         let words: Vec<_> = line.split_whitespace().collect();
-        if words.contains(&"G93") {
-            g93 = true;
-        }
-        if words.contains(&"G94") {
-            g93 = false;
-        }
+        if words.contains(&"G93") { g93 = true; }
+        if words.contains(&"G94") { g93 = false; }
         if words.contains(&"G0") {
             assert!(!g93, "rapid in G93: {line}\n{}", out.program);
         }
@@ -267,22 +224,14 @@ fn a_counts_on_through_180_and_360_never_back_through_0() {
         .filter_map(|w| w.strip_prefix('A').and_then(|v| v.parse().ok()))
         .collect();
     // The index to A0, the turning moves, then the next section's reset.
-    assert_eq!(
-        a,
-        [0.0, 1.0, 91.0, 181.0, 271.0, 361.0, 0.0],
-        "{}",
-        out.program
-    );
+    assert_eq!(a, [0.0, 1.0, 91.0, 181.0, 271.0, 361.0, 0.0], "{}", out.program);
 }
 
 #[test]
 fn the_next_operation_resets_a_at_the_safe_z() {
     let out = run(&mirrored(), &wrap_stream(361.0));
     let tail = after(&out.program, "(OPERATION: TOP - G54)");
-    let i = tail
-        .iter()
-        .position(|l| *l == "G0 A0")
-        .unwrap_or_else(|| panic!("{}", out.program));
+    let i = tail.iter().position(|l| *l == "G0 A0").unwrap_or_else(|| panic!("{}", out.program));
     assert_eq!(tail[i - 1], "G53 G0 Z0", "{}", out.program);
 }
 
@@ -295,16 +244,9 @@ fn a_section_that_ends_in_g93_restates_g94_before_m5() {
     let out = run(&mirrored(), &cnc::serialize(&recs));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let tail = after(&out.program, "G1 X0 Y0 Z0 F200");
-    assert!(
-        tail[1].starts_with("G93 G1 X10 Y0 Z0 A30 F"),
-        "{}",
-        out.program
-    );
+    assert!(tail[1].starts_with("G93 G1 X10 Y0 Z0 A30 F"), "{}", out.program);
     assert_eq!(tail[2], "G94", "{}", out.program);
-    let m5 = tail
-        .iter()
-        .position(|l| *l == "M5")
-        .unwrap_or_else(|| panic!("{}", out.program));
+    let m5 = tail.iter().position(|l| *l == "M5").unwrap_or_else(|| panic!("{}", out.program));
     assert!(m5 > 2, "{}", out.program);
 }
 
@@ -327,22 +269,12 @@ fn a_turning_move_off_the_axis_is_split_onto_its_chord() {
     let out = run(&mirrored(), &cnc::serialize(&recs));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let tail = after(&out.program, "G1 X0 Y0 Z10 F200");
-    let turns: Vec<&str> = tail[1..]
-        .iter()
-        .copied()
-        .take_while(|l| l.contains(" A"))
-        .collect();
+    let turns: Vec<&str> = tail[1..].iter().copied().take_while(|l| l.contains(" A")).collect();
     assert!(turns.len() >= 16, "split: {turns:?}\n{}", out.program);
     assert!(turns[0].starts_with("G93 G1 "), "{}", out.program);
-    assert!(
-        turns.last().is_some_and(|l| l.contains(" A90 ")),
-        "{}",
-        out.program
-    );
+    assert!(turns.last().is_some_and(|l| l.contains(" A90 ")), "{}", out.program);
     let word = |l: &str, c: char| -> f64 {
-        l.split(' ')
-            .find_map(|w| w.strip_prefix(c).and_then(|v| v.parse().ok()))
-            .unwrap_or_else(|| panic!("{c} on {l}"))
+        l.split(' ').find_map(|w| w.strip_prefix(c).and_then(|v| v.parse().ok())).unwrap_or_else(|| panic!("{c} on {l}"))
     };
     let (mut a0, mut p0) = (0.0_f64, [0.0_f64, 10.0_f64]);
     for l in &turns {
@@ -350,16 +282,10 @@ fn a_turning_move_off_the_axis_is_split_onto_its_chord() {
         let (s, c) = a.to_radians().sin_cos();
         let p = [y * c - z * s, y * s + z * c];
         // The chord from (Y0 Z10) to (Y-10 Z0): y - z + 10 = 0.
-        assert!(
-            (p[0] - p[1] + 10.0).abs() / 2f64.sqrt() <= 0.003,
-            "off the chord: {l}"
-        );
+        assert!((p[0] - p[1] + 10.0).abs() / 2f64.sqrt() <= 0.003, "off the chord: {l}");
         let minutes = 1.0 / f_of(l);
         let len = ((p[0] - p0[0]).powi(2) + (p[1] - p0[1]).powi(2)).sqrt();
-        assert!(
-            minutes >= (a - a0).abs() / 360.0 - 1e-9,
-            "A rate passed: {l}"
-        );
+        assert!(minutes >= (a - a0).abs() / 360.0 - 1e-9, "A rate passed: {l}");
         assert!(minutes >= len / 600.0 - 1e-9, "feed passed: {l}");
         (a0, p0) = (a, p);
     }
@@ -370,12 +296,7 @@ fn shipped_microarc_posts_wrapped_a_past_four_turns() {
     let mut recs = head();
     let mut moves = approach();
     for k in 1..=16 {
-        moves.push(mv(
-            MoveKind::Feed,
-            f64::from(k) * 90.0,
-            [f64::from(k) * 5.0, 0.0, 0.0],
-            Some(600.0),
-        ));
+        moves.push(mv(MoveKind::Feed, f64::from(k) * 90.0, [f64::from(k) * 5.0, 0.0, 0.0], Some(600.0)));
     }
     moves.push(mv(MoveKind::Feed, 1500.0, [85.0, 0.0, 0.0], Some(600.0)));
     moves.push(mv(MoveKind::Rapid, 1500.0, [85.0, 0.0, 40.0], None));
@@ -409,10 +330,8 @@ fn a_machine_with_no_a_rate_is_refused_by_name() {
     m["kinematics"]["static"]["rotaries"][0]["speeds"] = json!({});
     let out = run(&m, &wrap_stream(361.0));
     assert!(
-        out.warnings.iter().any(
-            |w| w.contains("simultaneous 4-axis motion in operation WRAP")
-                && w.contains("states no A feed rate")
-        ),
+        out.warnings.iter().any(|w| w.contains("simultaneous 4-axis motion in operation WRAP")
+            && w.contains("states no A feed rate")),
         "{:?}",
         out.warnings
     );
@@ -434,74 +353,41 @@ fn posted_trajectory_length_obeys_the_feed_even_for_coincident_world_endpoints()
                 m.y = 0.0;
                 m.z = radius;
             }
-            section(
-                &mut recs,
-                "STATIONARY WORLD",
-                vec![mv(MoveKind::Rapid, 0.0, [0.0, 0.0, radius], None), end],
-            );
-            let out = engine::run_with(
-                &cps,
-                &mirrored(),
-                &cnc::serialize(&recs),
-                &json!({"Units": units}),
-            )
-            .expect("post the coincident endpoints");
+            section(&mut recs, "STATIONARY WORLD", vec![
+                mv(MoveKind::Rapid, 0.0, [0.0, 0.0, radius], None),
+                end,
+            ]);
+            let out = engine::run_with(&cps, &mirrored(), &cnc::serialize(&recs), &json!({"Units": units}))
+                .expect("post the coincident endpoints");
             assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-            let mut xyz0 = [
-                0.0,
-                0.0,
-                (radius / unit_mm * places).round() / places * unit_mm,
-            ];
+            let mut xyz0 = [0.0, 0.0, (radius / unit_mm * places).round() / places * unit_mm];
             let mut a0 = 0.0_f64;
             let mut inverse = false;
             let mut checked = 0;
             for line in out.program.lines() {
                 let words: Vec<_> = line.split_whitespace().collect();
-                if words.contains(&"G93") {
-                    inverse = true;
-                }
-                if words.contains(&"G94") {
-                    inverse = false;
-                }
-                if !words.contains(&"G1") || !words.iter().any(|w| w.starts_with('A')) {
-                    continue;
-                }
+                if words.contains(&"G93") { inverse = true; }
+                if words.contains(&"G94") { inverse = false; }
+                if !words.contains(&"G1") || !words.iter().any(|w| w.starts_with('A')) { continue; }
                 let mut xyz1 = xyz0;
                 for (i, axis) in ['X', 'Y', 'Z'].iter().enumerate() {
-                    if let Some(v) = words
-                        .iter()
-                        .find_map(|w| w.strip_prefix(*axis).and_then(|s| s.parse::<f64>().ok()))
-                    {
+                    if let Some(v) = words.iter().find_map(|w| w.strip_prefix(*axis).and_then(|s| s.parse::<f64>().ok())) {
                         xyz1[i] = v * unit_mm;
                     }
                 }
-                let a1 = words
-                    .iter()
-                    .find_map(|w| w.strip_prefix('A').and_then(|s| s.parse::<f64>().ok()))
-                    .expect("A");
-                let duration = if inverse {
-                    1.0 / f_of(line)
-                } else {
-                    (a1 - a0).abs() / f_of(line)
-                };
+                let a1 = words.iter().find_map(|w| w.strip_prefix('A').and_then(|s| s.parse::<f64>().ok())).expect("A");
+                let duration = if inverse { 1.0 / f_of(line) } else { (a1 - a0).abs() / f_of(line) };
                 let mut previous = world(a0, xyz0);
                 let mut length = 0.0;
                 for j in 1..=10_000 {
                     let u = f64::from(j) / 10_000.0;
                     let machine = std::array::from_fn(|i| xyz0[i] + (xyz1[i] - xyz0[i]) * u);
                     let part = world(a0 + (a1 - a0) * u, machine);
-                    length += part
-                        .iter()
-                        .zip(previous)
-                        .map(|(p, q)| (p - q).powi(2))
-                        .sum::<f64>()
-                        .sqrt();
+                    length += part.iter().zip(previous).map(|(p, q)| (p - q).powi(2)).sum::<f64>().sqrt();
                     previous = part;
                 }
-                assert!(
-                    length / duration <= feed + 1e-9,
-                    "{units}, A{angle}, radius {radius}: sampled {length} mm in {duration} min exceeds F{feed}: {line}"
-                );
+                assert!(length / duration <= feed + 1e-9,
+                    "{units}, A{angle}, radius {radius}: sampled {length} mm in {duration} min exceeds F{feed}: {line}");
                 assert!((a1 - a0).abs() / duration <= 360.0 + 1e-9, "A rate: {line}");
                 xyz0 = xyz1;
                 a0 = a1;

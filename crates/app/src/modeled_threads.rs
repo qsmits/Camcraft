@@ -53,32 +53,16 @@ impl ModeledThread {
     /// Match one find to the tables.
     #[must_use]
     pub fn new(id: u32, found: FoundThread) -> Self {
-        let hand = |h: ScanHand| {
-            if h == ScanHand::Left {
-                ThreadHand::Left
-            } else {
-                ThreadHand::Right
-            }
-        };
+        let hand = |h: ScanHand| if h == ScanHand::Left { ThreadHand::Left } else { ThreadHand::Right };
         let fit = match (found.pitch_mm, found.hand, found.turns) {
-            (Some(pitch_mm), Some(h), Some(turns)) => fit(&Measured {
-                pitch_mm,
-                major_mm: found.major_mm,
-                minor_mm: found.minor_mm,
-                turns,
-                hand: hand(h),
-            }),
+            (Some(pitch_mm), Some(h), Some(turns)) => {
+                fit(&Measured { pitch_mm, major_mm: found.major_mm, minor_mm: found.minor_mm, turns, hand: hand(h) })
+            }
             _ => Fit::NoStandard,
         };
         let label = label_of(&fit, &found);
         let cause = cause_of(&fit, &found);
-        ModeledThread {
-            id,
-            found,
-            fit,
-            label,
-            cause,
-        }
+        ModeledThread { id, found, fit, label, cause }
     }
 
     /// The state word of the row (plan 6.5): a thread that no bore can be
@@ -105,29 +89,12 @@ impl ModeledThread {
     /// `list_threads`, `detect_threads` and the hole tags of `detect_holes`
     /// all call this, so they agree.
     #[must_use]
-    pub fn state_cause(
-        &self,
-        ranges_valid: bool,
-        incomplete: Option<&str>,
-    ) -> (&'static str, String) {
+    pub fn state_cause(&self, ranges_valid: bool, incomplete: Option<&str>) -> (&'static str, String) {
         let unscanned = incomplete.map(|why| format!("threads not checked: {why}"));
         let stale = (!ranges_valid).then(|| "model changed since detection".to_owned());
-        let cause = self
-            .found
-            .not_replaceable
-            .clone()
-            .or_else(|| unscanned.clone())
-            .or_else(|| stale.clone())
-            .unwrap_or_else(|| self.cause.clone());
+        let cause = self.found.not_replaceable.clone().or_else(|| unscanned.clone()).or_else(|| stale.clone()).unwrap_or_else(|| self.cause.clone());
         let held = self.found.not_replaceable.is_some() || unscanned.is_some() || stale.is_some();
-        (
-            if held {
-                "not_replaceable"
-            } else {
-                self.state()
-            },
-            cause,
-        )
+        (if held { "not_replaceable" } else { self.state() }, cause)
     }
 }
 
@@ -139,11 +106,7 @@ fn label_of(fit: &Fit, f: &FoundThread) -> String {
             format!("ambiguous: {}", names.join(" or "))
         }
         Fit::NoStandard => match (f.pitch_mm, f.hand) {
-            (Some(p), Some(h)) => format!(
-                "\u{d8}{:.2} x {p:.2}, {}-hand",
-                f.major_mm,
-                if h == ScanHand::Left { "left" } else { "right" }
-            ),
+            (Some(p), Some(h)) => format!("\u{d8}{:.2} x {p:.2}, {}-hand", f.major_mm, if h == ScanHand::Left { "left" } else { "right" }),
             _ => format!("\u{d8}{:.2}, helix not measured", f.major_mm),
         },
     }
@@ -177,18 +140,8 @@ impl ThreadRecord {
     /// The record of one scan: each find matched, numbered in order.
     #[must_use]
     pub fn of_scan(scan: &ThreadScan) -> Self {
-        let threads = scan
-            .finds
-            .iter()
-            .cloned()
-            .zip(0u32..)
-            .map(|(f, id)| ModeledThread::new(id, f))
-            .collect();
-        ThreadRecord {
-            state: scan.state.clone(),
-            assumed_mm: scan.assumed_mm,
-            threads,
-        }
+        let threads = scan.finds.iter().cloned().zip(0u32..).map(|(f, id)| ModeledThread::new(id, f)).collect();
+        ThreadRecord { state: scan.state.clone(), assumed_mm: scan.assumed_mm, threads }
     }
 
     /// The cause of a scan that did not run to its end, or `None`.
@@ -226,21 +179,11 @@ pub fn set(world: &World, entity: &Entity, record: Option<&Arc<ThreadRecord>>) {
 }
 
 /// [`set`], with the callouts that made these facets.
-fn set_with(
-    world: &World,
-    entity: &Entity,
-    record: Option<&Arc<ThreadRecord>>,
-    replaced: Option<&Arc<Replaced>>,
-) {
+fn set_with(world: &World, entity: &Entity, record: Option<&Arc<ThreadRecord>>, replaced: Option<&Arc<Replaced>>) {
     let view = entity.entity_view(world);
     match record {
         Some(r) => {
-            view.set(ModeledThreads {
-                rev: model::rev_of(world, entity),
-                len: facet_count(world, entity),
-                record: Arc::clone(r),
-                replaced: replaced.cloned(),
-            });
+            view.set(ModeledThreads { rev: model::rev_of(world, entity), len: facet_count(world, entity), record: Arc::clone(r), replaced: replaced.cloned() });
         }
         None => {
             view.remove(world.component::<ModeledThreads>());
@@ -252,9 +195,7 @@ fn set_with(
 /// trade it back (the undo of a delete or of an update).
 #[must_use]
 pub fn raw(world: &World, entity: &Entity) -> Option<ModeledThreads> {
-    entity
-        .entity_view(world)
-        .try_get::<&ModeledThreads>(|s| s.clone())
+    entity.entity_view(world).try_get::<&ModeledThreads>(|s| s.clone())
 }
 
 /// Put back a record that [`raw`] read, or clear it.
@@ -272,12 +213,7 @@ pub fn put_raw(world: &World, entity: &Entity, saved: Option<&ModeledThreads>) {
 
 /// What the file loader lands: the record with the stamp the file kept.
 pub fn put_loaded(world: &World, entity: &Entity, rev: u64, len: usize, record: ThreadRecord) {
-    entity.entity_view(world).set(ModeledThreads {
-        rev,
-        len,
-        record: Arc::new(record),
-        replaced: None,
-    });
+    entity.entity_view(world).set(ModeledThreads { rev, len, record: Arc::new(record), replaced: None });
 }
 
 /// Land loaded callouts on facets that are already there. The callouts and the
@@ -289,11 +225,7 @@ pub(crate) fn land_replaced(world: &World, entity: &Entity, replaced: Replaced) 
     let same = built.is_some();
     let replaced = Arc::new(replaced);
     let record = built.map_or_else(|| Arc::clone(&replaced.original.record), |b| b.record);
-    let copy = Copied {
-        record,
-        replaced: Some(replaced),
-        current: same,
-    };
+    let copy = Copied { record, replaced: Some(replaced), current: same };
     put_copied(world, entity, Some(&copy));
     !same
 }
@@ -312,11 +244,7 @@ pub struct Copied {
 pub fn copied(world: &World, entity: &Entity) -> Option<Copied> {
     let rev = model::rev_of(world, entity);
     let len = facet_count(world, entity);
-    raw(world, entity).map(|s| Copied {
-        record: s.record,
-        replaced: s.replaced,
-        current: s.rev == rev && s.len == len,
-    })
+    raw(world, entity).map(|s| Copied { record: s.record, replaced: s.replaced, current: s.rev == rev && s.len == len })
 }
 
 /// Land a copy on `entity`, after its facets and its revision. A record
@@ -326,12 +254,7 @@ pub fn put_copied(world: &World, entity: &Entity, copy: Option<&Copied>) {
     match copy {
         Some(c) if c.current => set_with(world, entity, Some(&c.record), c.replaced.as_ref()),
         Some(c) => {
-            let stamp = ModeledThreads {
-                rev: model::rev_of(world, entity).wrapping_add(1),
-                len: facet_count(world, entity),
-                record: Arc::clone(&c.record),
-                replaced: c.replaced.clone(),
-            };
+            let stamp = ModeledThreads { rev: model::rev_of(world, entity).wrapping_add(1), len: facet_count(world, entity), record: Arc::clone(&c.record), replaced: c.replaced.clone() };
             entity.entity_view(world).set(stamp);
         }
         None => set(world, entity, None),
@@ -349,11 +272,7 @@ pub enum Read {
     /// A record. It can itself say `NotChecked`. `ranges_valid` is false
     /// when other facets landed since: the zones stand, the facet ranges
     /// are void.
-    Record {
-        record: Arc<ThreadRecord>,
-        ranges_valid: bool,
-        replaced: Option<Arc<Replaced>>,
-    },
+    Record { record: Arc<ThreadRecord>, ranges_valid: bool, replaced: Option<Arc<Replaced>> },
 }
 
 /// The threads of `entity`, as they stand now.
@@ -366,11 +285,7 @@ pub fn read(world: &World, entity: &Entity) -> Read {
     let len = facet_count(world, entity);
     match raw(world, entity) {
         None => Read::Missing,
-        Some(s) => Read::Record {
-            ranges_valid: s.rev == rev && s.len == len,
-            record: s.record,
-            replaced: s.replaced,
-        },
+        Some(s) => Read::Record { ranges_valid: s.rev == rev && s.len == len, record: s.record, replaced: s.replaced },
     }
 }
 
@@ -390,12 +305,7 @@ impl Swap {
     /// The old record of `entity`, now; the new one is none until stated.
     #[must_use]
     pub fn of(world: &World, entity: &Entity) -> Self {
-        Swap {
-            new: None,
-            new_replaced: None,
-            prev: raw(world, entity),
-            keep: false,
-        }
+        Swap { new: None, new_replaced: None, prev: raw(world, entity), keep: false }
     }
 
     /// State the record of the new import.
@@ -424,10 +334,7 @@ impl Swap {
     pub fn dropped_note(&self) -> String {
         match self.prev.as_ref().and_then(|p| p.replaced.as_ref()) {
             Some(r) if !self.keep && self.new_replaced.is_none() => {
-                format!(
-                    "; {} thread callout(s) removed: the new mesh has its modeled threads again",
-                    r.callouts.len()
-                )
+                format!("; {} thread callout(s) removed: the new mesh has its modeled threads again", r.callouts.len())
             }
             _ => String::new(),
         }
@@ -436,11 +343,7 @@ impl Swap {
     /// State the finds and the callouts of a mesh that `thread_callouts`
     /// built. They replace the record that `keeping` keeps.
     #[must_use]
-    pub(crate) fn with_callouts(
-        mut self,
-        record: Arc<ThreadRecord>,
-        replaced: Option<Arc<Replaced>>,
-    ) -> Self {
+    pub(crate) fn with_callouts(mut self, record: Arc<ThreadRecord>, replaced: Option<Arc<Replaced>>) -> Self {
         self.new = Some(record);
         self.new_replaced = replaced;
         self.keep = false;

@@ -59,35 +59,26 @@ impl InsertVise {
     ) -> Result<Self, CommandError> {
         let (params, pick) = match placement {
             VisePlacement::At(loc) => (params.clone(), loc),
-            VisePlacement::FitStock => vise_fit::fit(world, params, setup, 0.0)
-                .map_err(|e| CommandError::Needs(e.message().to_owned()))?,
+            VisePlacement::FitStock => {
+                vise_fit::fit(world, params, setup, 0.0).map_err(|e| CommandError::Needs(e.message().to_owned()))?
+            }
             VisePlacement::FitStockTurned(turn_deg) => {
-                vise_fit::fit(world, params, setup, turn_deg)
-                    .map_err(|e| CommandError::Needs(e.message().to_owned()))?
+                vise_fit::fit(world, params, setup, turn_deg).map_err(|e| CommandError::Needs(e.message().to_owned()))?
             }
         };
         let facets = params.mesh().map_err(CommandError::Invalid)?;
         let entry = FixtureEntry {
             name: params.base_name(),
             note: None,
-            datum: Location {
-                pos: Point3::ZERO,
-                rot: IDENTITY_Q,
-            },
+            datum: Location { pos: Point3::ZERO, rot: IDENTITY_Q },
             facets,
             step_source: None,
             profile: None,
         };
         let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(params);
         // CamCraft put it on the stock: what stands then is on its record.
-        let fit = if matches!(placement, VisePlacement::At(_)) {
-            None
-        } else {
-            Marks::of_vise(&after(world, &inner), inner.name(), true).mark(inner.name())
-        };
-        Ok(Self {
-            inner: inner.with_fit(fit),
-        })
+        let fit = if matches!(placement, VisePlacement::At(_)) { None } else { Marks::of_vise(&after(world, &inner), inner.name(), true).mark(inner.name()) };
+        Ok(Self { inner: inner.with_fit(fit) })
     }
 
     /// The model name the vise lands as.
@@ -130,14 +121,11 @@ pub struct SetVise {
 
 /// The vise marker of fixture `name`, or why not.
 fn vise_def(world: &World, name: &str) -> Result<FixtureDef, CommandError> {
-    let entity =
-        model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
     let def = fixture::def_of(world, &entity)
         .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
     if def.vise.is_none() {
-        return Err(CommandError::Invalid(format!(
-            "'{name}' is not a built-in vise (an imported fixture has a fixed shape)"
-        )));
+        return Err(CommandError::Invalid(format!("'{name}' is not a built-in vise (an imported fixture has a fixed shape)")));
     }
     Ok(def)
 }
@@ -155,33 +143,20 @@ impl SetVise {
             Some(Fit::Vise { id, .. }) => Some(Fit::Vise { id, placed: None }),
             other => other,
         };
-        let next = FixtureDef {
-            vise: Some(params),
-            fitted,
-            ..prev.clone()
-        };
-        Ok(Self {
-            name: name.to_owned(),
-            update,
-            prev,
-            next,
-        })
+        let next = FixtureDef { vise: Some(params), fitted, ..prev.clone() };
+        Ok(Self { name: name.to_owned(), update, prev, next })
     }
 
     /// Set only vise `name`'s jaw opening.
     pub fn opening(world: &World, name: &str, opening: f64) -> Result<Self, CommandError> {
-        let params = vise_def(world, name)?
-            .vise
-            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a built-in vise")))?;
+        let params = vise_def(world, name)?.vise.ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a built-in vise")))?;
         Self::new(world, name, params.with_opening(opening))
     }
 
     /// Open vise `name`'s jaws to its setup's stock, as the vise stands:
     /// the moving jaw against the stock's far side from the fixed jaw.
     pub fn opening_from_stock(world: &World, name: &str) -> Result<Self, CommandError> {
-        let params = vise_def(world, name)?
-            .vise
-            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a built-in vise")))?;
+        let params = vise_def(world, name)?.vise.ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a built-in vise")))?;
         Self::from_stock(world, name, params)
     }
 
@@ -189,23 +164,18 @@ impl SetVise {
     /// setup's stock (one undo unit for a resize plus a re-open).
     pub fn from_stock(world: &World, name: &str, params: ViseParams) -> Result<Self, CommandError> {
         let def = vise_def(world, name)?;
-        let entity = model::find_by_name(world, name)
-            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let pose = model::transform_of(world, &entity).unwrap_or_default();
         // #8305: the machined stock, in the vise's own frame; never the raw block in its place.
         let (at, stock) = match held_stock::held(world, def.setup.as_deref()) {
-            Ok(Some(h)) => {
-                vise_grip::as_it_stands(&h, &params, &pose).map(|b| (Location::default(), b))
-            }
+            Ok(Some(h)) => vise_grip::as_it_stands(&h, &params, &pose).map(|b| (Location::default(), b)),
             Ok(None) => model::stock_world_aabb_for(world, def.setup.as_deref())
                 .map(|b| (pose, b))
                 .ok_or_else(|| "its setup has no stock to open the jaws to".to_owned()),
             Err(why) => Err(why),
         }
         .map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
-        let opening = params
-            .opening_to_stock(&at, &stock)
-            .map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
+        let opening = params.opening_to_stock(&at, &stock).map_err(|e| CommandError::Invalid(format!("'{name}': {e}")))?;
         Self::new(world, name, params.with_opening(opening))
     }
 

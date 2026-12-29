@@ -25,41 +25,17 @@ const SIDES: usize = 24;
 
 /// A document with the ring, its face record and `kind`'s operation.
 fn ring_doc(kind: OpType) -> World {
-    let names = (0..SIDES + 2)
-        .map(|f| FaceName {
-            name: format!("F{f}"),
-            verified: true,
-            former: None,
-        })
-        .collect();
-    let record = SourceFaces::from_tri_face(&gentle_ring::ring_faces(SIDES), names)
-        .expect("each face has a name");
-    let part = ImportModel::from_mesh(
-        "ring",
-        Mesh::from_facets(gentle_ring::gentle_ring(SIDES, 0.5)),
-    )
-    .with_source_faces(Some(Arc::new(record)));
+    let names = (0..SIDES + 2).map(|f| FaceName { name: format!("F{f}"), verified: true, former: None }).collect();
+    let record = SourceFaces::from_tri_face(&gentle_ring::ring_faces(SIDES), names).expect("each face has a name");
+    let part = ImportModel::from_mesh("ring", Mesh::from_facets(gentle_ring::gentle_ring(SIDES, 0.5)))
+        .with_source_faces(Some(Arc::new(record)));
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, part);
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    let stock = StockShape::Box {
-        dx: 220.0,
-        dy: 220.0,
-        dz: 90.0,
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, stock, Location::default()).expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let stock = StockShape::Box { dx: 220.0, dy: 220.0, dz: 90.0 };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
     let op = CreateOperation::new(&world, "Op1", TOOL, SrcRef::Stock, params_of(kind));
     h.execute(&world, op.expect("create the operation"));
@@ -84,10 +60,6 @@ fn a_source_face_edge_gets_the_verdict_a_build_gives_it() {
     for kind in [OpType::Contour, OpType::Pocket] {
         let world = ring_doc(kind);
         let (kept, dropped) = agreed(&world, PickKinds::EDGES, &format!("{kind}"));
-        assert_eq!(
-            (joined(&world, &kept), joined(&world, &dropped)),
-            (SIDES, 0),
-            "{kind}: one pick for each corner"
-        );
+        assert_eq!((joined(&world, &kept), joined(&world, &dropped)), (SIDES, 0), "{kind}: one pick for each corner");
     }
 }

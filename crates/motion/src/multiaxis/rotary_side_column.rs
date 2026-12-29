@@ -21,15 +21,7 @@ pub(super) fn scale(a: Point3, k: f64) -> Point3 {
 /// `m` at which the disc `|w| <= r` of the column, slid along `m`,
 /// meets the facet clipped to the column's span `(p - base).u >= t0`,
 /// with the facet point it meets.
-pub(super) fn column_top(
-    v: [Point3; 3],
-    base: Point3,
-    u: Point3,
-    m: Point3,
-    d: Point3,
-    t0: f64,
-    r: f64,
-) -> Option<(f64, Point3)> {
+pub(super) fn column_top(v: [Point3; 3], base: Point3, u: Point3, m: Point3, d: Point3, t0: f64, r: f64) -> Option<(f64, Point3)> {
     let h = v.map(|p| (p - base).dot(u) - t0);
     let mut poly: Vec<Point3> = Vec::with_capacity(4);
     for i in 0..3 {

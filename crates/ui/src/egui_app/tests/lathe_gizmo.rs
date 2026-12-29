@@ -4,17 +4,13 @@
 //! stated axes have none. Display only: no command, no history entry.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
+use camcraft_app::testkit;
 use super::*;
 use crate::view_frame::{ViewFrame, axes_shown, shown_for};
 use camcraft_app::machine::{AxisLimits, Kind, Machine};
-use camcraft_app::testkit;
 
 fn ax(name: &str) -> AxisLimits {
-    AxisLimits {
-        name: name.into(),
-        travel: Some((-10.0, 10.0)),
-        ..AxisLimits::default()
-    }
+    AxisLimits { name: name.into(), travel: Some((-10.0, 10.0)), ..AxisLimits::default() }
 }
 
 fn machine_of(kind: &str, axes: &[&str]) -> Machine {
@@ -64,20 +60,10 @@ fn a_lathe_without_y_shows_z_and_x_only() {
     assert_eq!(h.state().state.cam.frame, ViewFrame::Lathe);
     assert_eq!(axes_shown(&h.state().state), [true, false, true]);
     let l = letters(&h);
-    assert!(
-        l.iter().any(|t| t == "X") && l.iter().any(|t| t == "Z"),
-        "{l:?}"
-    );
-    assert!(
-        !l.iter().any(|t| t == "Y"),
-        "no Y letter on a lathe without Y: {l:?}"
-    );
+    assert!(l.iter().any(|t| t == "X") && l.iter().any(|t| t == "Z"), "{l:?}");
+    assert!(!l.iter().any(|t| t == "Y"), "no Y letter on a lathe without Y: {l:?}");
     assert_eq!(lines(&h), 2, "two axis lines, no Y line");
-    assert_eq!(
-        h.state().state.history.can_undo(),
-        undo,
-        "display only, never a command"
-    );
+    assert_eq!(h.state().state.history.can_undo(), undo, "display only, never a command");
 }
 
 #[test]
@@ -105,11 +91,7 @@ fn the_mill_turn_rule_keeps_the_milling_frame_and_follows_the_y_axis() {
     assert_eq!(ViewFrame::for_kind(Kind::MillTurn), ViewFrame::Mill);
     assert_eq!(shown_for(Kind::MillTurn, true, false), [true, true, true]);
     assert_eq!(shown_for(Kind::MillTurn, false, false), [true, false, true]);
-    assert_eq!(
-        shown_for(Kind::MillTurn, false, true),
-        [true, true, true],
-        "unstated hides nothing"
-    );
+    assert_eq!(shown_for(Kind::MillTurn, false, true), [true, true, true], "unstated hides nothing");
     assert_eq!(shown_for(Kind::Lathe, false, true), [true, false, true]);
     assert_eq!(shown_for(Kind::Mill, false, false), [true, true, true]);
 }

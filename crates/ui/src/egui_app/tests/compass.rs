@@ -38,10 +38,7 @@ fn view_compass_tip_click_orients_and_arms_nothing() {
             sh.state.cam.pitch
         );
         assert_eq!((sh.state.cam.target, sh.state.cam.dist), (target0, dist0));
-        assert!(
-            sh.left_press.is_none(),
-            "the furniture must never arm a press"
-        );
+        assert!(sh.left_press.is_none(), "the furniture must never arm a press");
         assert!(sh.state.drag.is_none());
         assert!(sh.state.pending.is_empty(), "orientation queues nothing");
         assert_eq!(sh.state.status, status0, "a compass click is not a pick");
@@ -58,15 +55,8 @@ fn view_compass_home_reframes_the_document() {
     let centre = hud(harness.state()).centre();
     click_viewport(&mut harness, centre + egui::vec2(-37.0, -37.0));
     let sh = harness.state();
-    assert!(
-        sh.state.cam.dist < 999.0,
-        "Home must reframe, dist {}",
-        sh.state.cam.dist
-    );
-    assert!(
-        sh.state.pending.is_empty(),
-        "the queued command outlived the drain"
-    );
+    assert!(sh.state.cam.dist < 999.0, "Home must reframe, dist {}", sh.state.cam.dist);
+    assert!(sh.state.pending.is_empty(), "the queued command outlived the drain");
 }
 
 /// A press on the compass that is then dragged orbits the camera by the drag and must
@@ -89,22 +79,13 @@ fn a_drag_started_on_the_compass_orbits_and_is_absorbed() {
     }
     {
         let sh = harness.state();
-        assert!(
-            sh.state.drag.is_none(),
-            "the compass must not promote a held press"
-        );
-        assert_ne!(
-            sh.state.cam.yaw, yaw0,
-            "a drag on the compass orbits the view"
-        );
+        assert!(sh.state.drag.is_none(), "the compass must not promote a held press");
+        assert_ne!(sh.state.cam.yaw, yaw0, "a drag on the compass orbits the view");
     }
     button_at(&mut harness, egui::PointerButton::Primary, at, false);
     harness.run_steps(2);
     let sh = harness.state();
-    assert_eq!(
-        sh.state.status, status0,
-        "the release behind the compass must not pick"
-    );
+    assert_eq!(sh.state.status, status0, "the release behind the compass must not pick");
     assert!(sh.state.pending.is_empty());
 }
 
@@ -118,52 +99,23 @@ fn the_turn_around_button_is_drawn_covered_and_pressed() {
     harness.run();
     let chip = solidcraft_ui_registry::rect_of("axis_view:turn_around")
         .expect("the compass draws a turn-around button (its label is set)");
-    assert_eq!(
-        solidcraft_ui_registry::handle_at("axis_view:turn_around"),
-        Some(chip.center())
-    );
+    assert_eq!(solidcraft_ui_registry::handle_at("axis_view:turn_around"), Some(chip.center()));
     let hud = hud(harness.state());
-    assert!(
-        hud.compass.contains(chip.center()),
-        "the chip {chip:?} is on the compass {:?}",
-        hud.compass
-    );
+    assert!(hud.compass.contains(chip.center()), "the chip {chip:?} is on the compass {:?}", hud.compass);
     // The middle and the four corners, a point inside each.
     let inset = chip.shrink(1.0);
-    let points = [
-        chip.center(),
-        inset.left_top(),
-        inset.right_top(),
-        inset.left_bottom(),
-        inset.right_bottom(),
-    ];
+    let points = [chip.center(), inset.left_top(), inset.right_top(), inset.left_bottom(), inset.right_bottom()];
     for p in points {
-        assert!(
-            hud.on_turn_button(p),
-            "the hud does not cover the chip {chip:?} at {p:?}: the kit gets no pointer there"
-        );
+        assert!(hud.on_turn_button(p), "the hud does not cover the chip {chip:?} at {p:?}: the kit gets no pointer there");
     }
-    assert!(
-        !hud.on_turn_button(chip.center() + egui::vec2(30.0, 0.0)),
-        "the hud covers more than the chip"
-    );
+    assert!(!hud.on_turn_button(chip.center() + egui::vec2(30.0, 0.0)), "the hud covers more than the chip");
     for p in points {
         let c0 = harness.state().state.cam;
         click_viewport(&mut harness, p);
         let c1 = harness.state().state.cam;
         let turned = (c1.yaw - c0.yaw).abs();
-        assert!(
-            (turned - std::f64::consts::PI).abs() < 1e-9,
-            "a click at {p:?} is one half turn, not {turned}"
-        );
-        assert_eq!(
-            (c1.pitch, c1.dist, c1.target),
-            (c0.pitch, c0.dist, c0.target),
-            "the half turn keeps height and distance"
-        );
-        assert!(
-            harness.state().state.pending.is_empty(),
-            "a view move queues no command"
-        );
+        assert!((turned - std::f64::consts::PI).abs() < 1e-9, "a click at {p:?} is one half turn, not {turned}");
+        assert_eq!((c1.pitch, c1.dist, c1.target), (c0.pitch, c0.dist, c0.target), "the half turn keeps height and distance");
+        assert!(harness.state().state.pending.is_empty(), "a view move queues no command");
     }
 }

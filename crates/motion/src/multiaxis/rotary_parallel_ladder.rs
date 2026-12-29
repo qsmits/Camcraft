@@ -42,19 +42,17 @@ use std::cell::Cell;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::finishing3d::Finish3DParams;
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{ARC_FIT_TOL, GenError};
+use crate::machining2d::{GenError, ARC_FIT_TOL};
 use crate::verify::AvoidSpec;
 
 use super::axis::Axis;
 use super::radial::RadialHeights;
-use super::rotary::{Laid, rotary_parallel_laid};
+use super::rotary::{rotary_parallel_laid, Laid};
 use super::rotary_flow_guard::{prove_within, seg_clearance};
 use super::rotary_flow_ladder::Levels;
-use super::rotary_flow_pass::{TOUCH, boxes_of};
+use super::rotary_flow_pass::{boxes_of, TOUCH};
 use super::rotary_flow_unwrap::{self, Basis};
-use super::rotary_ladder::{
-    Air, AirSpec, Ladder, allowances, check_ladder, ladder_note, level_floors,
-};
+use super::rotary_ladder::{allowances, check_ladder, ladder_note, level_floors, Air, AirSpec, Ladder};
 use super::rotary_leave::{check_leave, grown_finish, lay_down, leave_note, named};
 use super::rotary_links;
 use super::rotary_parallel_dense::{dense, near_axis};
@@ -102,15 +100,7 @@ pub fn rotary_parallel_ladder(job: &ParallelJob<'_>, l: &Ladder) -> Result<Toolp
     // come that much under it. Each held move is already proved against
     // the plan's own move ([`Plan::proved`]).
     let tol = ARC_FIT_TOL.min(job.p.tolerance) * 0.25;
-    prove_within(
-        KIND,
-        &path,
-        job.facets,
-        &boxes_of(job.facets),
-        plan.r,
-        tol,
-        job.p.tolerance,
-    )?;
+    prove_within(KIND, &path, job.facets, &boxes_of(job.facets), plan.r, tol, job.p.tolerance)?;
     Ok(path)
 }
 
@@ -126,23 +116,14 @@ pub fn rotary_parallel_levels(job: &ParallelJob<'_>, l: &Ladder) -> Result<Level
         out.push((floor, plan.linked(moves, k + 1 == n)?));
     }
     // No pattern memo here (#7573 counts Rotary Flow band patterns): 0, as the shared ladder.
-    Ok(Levels {
-        cut: out,
-        notes,
-        hop: plan.hop + plan.rg,
-        plans: 0,
-    })
+    Ok(Levels { cut: out, notes, hop: plan.hop + plan.rg, plans: 0 })
 }
 
 /// One level of [`rotary_parallel_levels`] with no air skipped: the
 /// plan held outside `floor` (`None`: the plan itself), every pass
 /// whole. The reference the air skip is read against: each move a
 /// level drops is a move of this one.
-pub fn rotary_parallel_held_level(
-    job: &ParallelJob<'_>,
-    l: &Ladder,
-    floor: Option<f64>,
-) -> Result<Toolpath, GenError> {
+pub fn rotary_parallel_held_level(job: &ParallelJob<'_>, l: &Ladder, floor: Option<f64>) -> Result<Toolpath, GenError> {
     let plan = Plan::of(job, l)?;
     // `levels(Some(_))` returns that one level, never none.
     let (cut, _) = plan.levels(Some(floor))?;
@@ -160,8 +141,7 @@ fn join(moves: &mut Vec<Move>, level: Vec<Move>) {
 
 /// One level's cut and the count of air moves it skipped, from its floor
 /// and the floor of the level above.
-type CutLevel<'a> =
-    dyn FnMut(Option<f64>, Option<f64>) -> Result<(Vec<Move>, usize), GenError> + 'a;
+type CutLevel<'a> = dyn FnMut(Option<f64>, Option<f64>) -> Result<(Vec<Move>, usize), GenError> + 'a;
 
 /// Each level that met stock: its floor and its cut.
 type LevelCuts = Vec<(Option<f64>, Vec<Move>)>;
@@ -169,12 +149,7 @@ type LevelCuts = Vec<(Option<f64>, Vec<Move>)>;
 /// The ladder's levels, top first: each level `cut` from its floor and
 /// the level above's, named in `notes` with its air moves skipped; a
 /// level that cuts nothing is dropped, and the note says so.
-fn ladder_levels(
-    floors: &[Option<f64>],
-    s: f64,
-    notes: &mut Vec<String>,
-    cut: &mut CutLevel<'_>,
-) -> Result<LevelCuts, GenError> {
+fn ladder_levels(floors: &[Option<f64>], s: f64, notes: &mut Vec<String>, cut: &mut CutLevel<'_>) -> Result<LevelCuts, GenError> {
     let n = floors.len();
     let mut out = Vec::with_capacity(n);
     for (k, &floor) in floors.iter().enumerate() {
@@ -256,20 +231,9 @@ impl<'a> Plan<'a> {
         }
         let q = if s == 0.0 { *p } else { grown_finish(p, s)? };
         let about = |e: GenError| if s == 0.0 { e } else { named(KIND, s, e) };
-        let laid = rotary_parallel_laid(
-            job.facets,
-            Some(stock),
-            job.picked,
-            job.ax,
-            &q,
-            c,
-            job.radial,
-        )
-        .map_err(about)?;
+        let laid = rotary_parallel_laid(job.facets, Some(stock), job.picked, job.ax, &q, c, job.radial).map_err(about)?;
         let (r, rg) = (0.5 * p.tool_diameter, laid.r);
-        let finite = stock
-            .iter()
-            .all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite());
+        let finite = stock.iter().all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite());
         let stock_r = rotary_links::local_rho_max(&laid.f.local_facets(stock));
         if !(finite && stock_r.is_finite() && stock_r > 0.0) {
             return Err(GenError::Invalid(
@@ -289,17 +253,12 @@ impl<'a> Plan<'a> {
             for m in run {
                 match m.arc {
                     None => pts.push(centre(m.to)),
-                    Some(_) => {
-                        pts.extend(m.segments3(ARC_FIT_TOL).into_iter().map(|(_, e)| centre(e)))
-                    }
+                    Some(_) => pts.extend(m.segments3(ARC_FIT_TOL).into_iter().map(|(_, e)| centre(e))),
                 }
             }
             runs.push(dense(KIND, &pts, cap)?);
         }
-        let lax = Axis {
-            origin: Point3::ZERO,
-            dir: Point3::new(1.0, 0.0, 0.0),
-        };
+        let lax = Axis { origin: Point3::ZERO, dir: Point3::new(1.0, 0.0, 0.0) };
         let basis = rotary_flow_unwrap::basis(&lax)?;
         // The links ride where the real ball clears the stock and the
         // planned ball the part, never lower than the user's own
@@ -311,18 +270,7 @@ impl<'a> Plan<'a> {
         let lean = (c.lead_deg.abs() + c.lag_deg.abs()).to_radians();
         let mut plan = Plan {
             boxes: boxes_of(&laid.local),
-            laid,
-            q,
-            c,
-            lax,
-            basis,
-            runs,
-            stock_r,
-            r,
-            rg,
-            s,
-            clear,
-            hop,
+            laid, q, c, lax, basis, runs, stock_r, r, rg, s, clear, hop,
             turn: cap + 2.0 * lean,
             floors: Vec::new(),
             notes: Vec::new(),
@@ -337,13 +285,7 @@ impl<'a> Plan<'a> {
                  to leave lies outside the stock's {stock_r:.3} mm radius; there is nothing to cut"
             )));
         }
-        let low = plan
-            .runs
-            .iter()
-            .flat_map(|r| r.windows(2))
-            .map(|w| near_axis(w[0], w[1]))
-            .fold(f64::INFINITY, f64::min)
-            - rg;
+        let low = plan.runs.iter().flat_map(|r| r.windows(2)).map(|w| near_axis(w[0], w[1])).fold(f64::INFINITY, f64::min) - rg;
         let n = allowances(KIND, s, stock_r - low, l)?.len();
         plan.floors = level_floors(stock_r, l, n);
         plan.notes.push(ladder_note(KIND, l, &plan.floors, stock_r));
@@ -364,10 +306,7 @@ impl<'a> Plan<'a> {
         let skipped = Cell::new(0usize);
         if let Some(floor) = only {
             // A stock radius no chord clears: no move is air.
-            return Ok((
-                vec![(floor, self.level(floor, None, f64::INFINITY, &skipped)?)],
-                Vec::new(),
-            ));
+            return Ok((vec![(floor, self.level(floor, None, f64::INFINITY, &skipped)?)], Vec::new()));
         }
         let mut notes = self.notes.clone();
         let cut = ladder_levels(&self.floors, self.s, &mut notes, &mut |floor, above| {
@@ -381,13 +320,7 @@ impl<'a> Plan<'a> {
     /// One level's cut in the laid frame: every run held outside
     /// `floor`, proved, and kept on its spans that meet stock. Empty:
     /// no span met stock.
-    fn level(
-        &self,
-        floor: Option<f64>,
-        above: Option<f64>,
-        stock_r: f64,
-        skipped: &Cell<usize>,
-    ) -> Result<Vec<Move>, GenError> {
+    fn level(&self, floor: Option<f64>, above: Option<f64>, stock_r: f64, skipped: &Cell<usize>) -> Result<Vec<Move>, GenError> {
         let spec = AirSpec::cylinder(stock_r, self.r, floor, above, skipped);
         let air = Air::new(&self.lax, &self.basis, spec, self.c);
         let tip = |c: &Point3| Point3::new(c.x, c.y, c.z - self.rg);
@@ -399,10 +332,7 @@ impl<'a> Plan<'a> {
             }
             for span in air.spans(&held) {
                 let tips: Vec<Point3> = span.iter().map(tip).collect();
-                let feeds = tips
-                    .windows(2)
-                    .map(|w| Move::new(MoveKind::Feed, w[0], w[1], Some(self.q.feed)))
-                    .collect();
+                let feeds = tips.windows(2).map(|w| Move::new(MoveKind::Feed, w[0], w[1], Some(self.q.feed))).collect();
                 join(&mut out, feeds);
             }
         }
@@ -414,12 +344,9 @@ impl<'a> Plan<'a> {
     /// nearer the part than the plan's own move between those stations.
     /// Refused by name otherwise - never cut.
     fn proved(&self, floor: f64, run: &[Point3], held: &[Point3]) -> Result<(), GenError> {
-        let drift =
-            self.rg * (1.0 - crate::det_trig::sin_cos(0.5 * self.turn.min(std::f64::consts::PI)).1);
+        let drift = self.rg * (1.0 - crate::det_trig::sin_cos(0.5 * self.turn.min(std::f64::consts::PI)).1);
         let want = self.rg + drift - TOUCH;
-        let clear = |a: Point3, b: Point3| {
-            seg_clearance(a, b, &self.laid.local, &self.boxes, want + ARC_FIT_TOL)
-        };
+        let clear = |a: Point3, b: Point3| seg_clearance(a, b, &self.laid.local, &self.boxes, want + ARC_FIT_TOL);
         for (o, h) in run.windows(2).zip(held.windows(2)) {
             if o == h {
                 continue;
@@ -448,19 +375,10 @@ impl<'a> Plan<'a> {
         if last {
             self.laid.base.copy_notes_to(&mut base);
         }
-        let about = |e: GenError| {
-            if self.s == 0.0 {
-                e
-            } else {
-                named(KIND, self.s, e)
-            }
-        };
+        let about = |e: GenError| if self.s == 0.0 { e } else { named(KIND, self.s, e) };
         // No protected faces reach the links: `Plan::of` refuses a job
         // with "Do not touch" items before it plans.
-        let mut path = self
-            .laid
-            .linked(&base, self.clear, self.hop, &self.q, self.c, None)
-            .map_err(about)?;
+        let mut path = self.laid.linked(&base, self.clear, self.hop, &self.q, self.c, None).map_err(about)?;
         if self.s > 0.0 {
             lay_down(KIND, &mut path, self.s)?;
             if last {

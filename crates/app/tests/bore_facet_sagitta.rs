@@ -11,7 +11,7 @@
 //! `r * (1 - cos(theta / 2))` from elementary geometry.
 
 use camcraft_app::mcp::Server;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 struct Client {
     server: Server,
@@ -20,10 +20,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        Self {
-            server: Server::new(),
-            next: 1,
-        }
+        Self { server: Server::new(), next: 1 }
     }
 
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
@@ -33,16 +30,9 @@ impl Client {
             "params": { "name": name, "arguments": args } });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -68,10 +58,7 @@ fn bore_verdict(oversize: f64) -> Value {
     c.ok("import_model", json!({ "path": model(), "name": "part" }));
     c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "catalog": "EM-1000-4FL" }));
-    c.ok(
-        "add_operation",
-        json!({ "kind": "bore", "tool": "EM-1000-4FL", "source": "part", "name": "OP" }),
-    );
+    c.ok("add_operation", json!({ "kind": "bore", "tool": "EM-1000-4FL", "source": "part", "name": "OP" }));
     c.ok("detect_holes", json!({ "name": "OP" }));
     if oversize > 0.0 {
         // The wall circle `oversize` mm wider than the hole the model has:
@@ -82,10 +69,7 @@ fn bore_verdict(oversize: f64) -> Value {
             let r = h["radius"].as_f64().expect("a hole radius");
             h["radius"] = json!(r + oversize);
         }
-        c.ok(
-            "edit_operation",
-            json!({ "name": "OP", "params": { "holes": holes } }),
-        );
+        c.ok("edit_operation", json!({ "name": "OP", "params": { "holes": holes } }));
     }
     c.ok("generate", json!({ "name": "OP" }));
     c.ok("verify", json!({}))
@@ -109,21 +93,14 @@ fn find_holes(v: &Value) -> Option<Value> {
 fn gate_problems(v: &Value) -> Vec<String> {
     v["gate"]["problems"]
         .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|p| p.as_str().map(str::to_owned))
-                .collect()
-        })
+        .map(|a| a.iter().filter_map(|p| p.as_str().map(str::to_owned)).collect())
         .unwrap_or_default()
 }
 
 #[test]
 fn a_bore_at_the_step_holes_own_size_passes_the_gate() {
     let v = bore_verdict(0.0);
-    assert!(
-        gate_problems(&v).is_empty(),
-        "a nominal bore is no gouge: {v}"
-    );
+    assert!(gate_problems(&v).is_empty(), "a nominal bore is no gouge: {v}");
     assert_eq!(v["ok"], json!(true), "{v}");
 }
 
@@ -135,9 +112,7 @@ fn held_by_a_toolpath_gouge(v: &Value) -> bool {
             w["op"] == json!("OP")
                 && w["kind"] == json!("gouge")
                 && w["blocks_post"] == json!(true)
-                && w["message"]
-                    .as_str()
-                    .is_some_and(|m| m.ends_with("cuts past the finish surface"))
+                && w["message"].as_str().is_some_and(|m| m.ends_with("cuts past the finish surface"))
         })
     })
 }
@@ -150,25 +125,11 @@ fn held_by_a_toolpath_gouge(v: &Value) -> bool {
 #[test]
 fn a_bore_cut_oversize_into_the_same_wall_is_still_refused() {
     let v = bore_verdict(0.05);
-    assert_eq!(
-        v["ok"],
-        json!(false),
-        "0.05 mm into the wall is refused: {v}"
-    );
-    assert_eq!(
-        v["held_by"],
-        json!(["OP"]),
-        "the oversize bore holds the post: {v}"
-    );
-    assert!(
-        held_by_a_toolpath_gouge(&v),
-        "held by the bore's toolpath gouge warning: {v}"
-    );
+    assert_eq!(v["ok"], json!(false), "0.05 mm into the wall is refused: {v}");
+    assert_eq!(v["held_by"], json!(["OP"]), "the oversize bore holds the post: {v}");
+    assert!(held_by_a_toolpath_gouge(&v), "held by the bore's toolpath gouge warning: {v}");
     let problems = gate_problems(&v);
-    assert!(
-        problems.iter().any(|p| p.starts_with("gouge:")),
-        "the program gate counts a 0.05 mm overcut: {v}"
-    );
+    assert!(problems.iter().any(|p| p.starts_with("gouge:")), "the program gate counts a 0.05 mm overcut: {v}");
 }
 
 /// 0.1 mm into the wall: the program gate itself names the gouge.
@@ -176,9 +137,6 @@ fn a_bore_cut_oversize_into_the_same_wall_is_still_refused() {
 fn a_bore_cut_a_tenth_into_the_same_wall_is_a_gate_gouge() {
     let v = bore_verdict(0.1);
     let problems = gate_problems(&v);
-    assert!(
-        problems.iter().any(|p| p.starts_with("gouge:")),
-        "0.1 mm into the wall is a gouge: {v}"
-    );
+    assert!(problems.iter().any(|p| p.starts_with("gouge:")), "0.1 mm into the wall is a gouge: {v}");
     assert_eq!(v["ok"], json!(false), "{v}");
 }

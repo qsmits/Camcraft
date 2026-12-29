@@ -91,14 +91,8 @@ fn protected_project_roundtrips_and_refuses_a_future_version() {
     let v73_path = dir.join("protected_v73.camproj");
     std::fs::write(&v73_path, v73.to_string()).expect("v73 fixture");
     let mut c3 = Client::new();
-    c3.ok(
-        "open_project",
-        json!({ "path": v73_path.display().to_string() }),
-    );
-    let got3 = c3.ok(
-        "get_operation_do_not_touch",
-        json!({ "operation": op_name }),
-    );
+    c3.ok("open_project", json!({ "path": v73_path.display().to_string() }));
+    let got3 = c3.ok("get_operation_do_not_touch", json!({ "operation": op_name }));
     assert_eq!(got3["clearance"], json!(1.5));
     assert_eq!(got3["picks"].as_array().map(Vec::len), Some(2));
 

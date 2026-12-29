@@ -75,11 +75,7 @@ pub(super) fn plunge_depth(
         if dx * dx + dy * dy > cx.z_tol * cx.z_tol {
             continue; // a lateral or ramped feed: its engagement is the level law's
         }
-        if m.to
-            .z
-            .partial_cmp(&(m.from.z - cx.z_tol))
-            .is_none_or(|o| !o.is_lt())
-        {
+        if m.to.z.partial_cmp(&(m.from.z - cx.z_tol)).is_none_or(|o| !o.is_lt()) {
             continue; // a lift, a flat pass, or a start no number can read
         }
         // One finding per move, at the worst CONVICTING sample: the
@@ -99,10 +95,7 @@ pub(super) fn plunge_depth(
                 continue;
             }
             let depth = m.from.z.min(rest.surface_before(q, i)) - (m.to.z + cutter.lift_at(rho));
-            if depth
-                .partial_cmp(&(limit + cx.z_tol))
-                .is_none_or(|o| o.is_gt())
-            {
+            if depth.partial_cmp(&(limit + cx.z_tol)).is_none_or(|o| o.is_gt()) {
                 worst = Some(match worst {
                     // The deepest convicting sample is the named one;
                     // a NaN reading stays named until a finite depth
@@ -113,11 +106,7 @@ pub(super) fn plunge_depth(
             }
         }
         if let Some(mm) = worst {
-            warns.push(Warning::PlungeTooDeep {
-                at: i,
-                mm,
-                limit_mm: limit,
-            });
+            warns.push(Warning::PlungeTooDeep { at: i, mm, limit_mm: limit });
         }
         if rest.law_failed() {
             return;

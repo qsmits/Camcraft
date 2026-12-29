@@ -169,9 +169,7 @@ pub enum Parsed {
 }
 
 fn find(name: &str) -> Option<&'static Opt> {
-    OPTIONS
-        .iter()
-        .find(|o| o.flag == name || o.short == Some(name))
+    OPTIONS.iter().find(|o| o.flag == name || o.short == Some(name))
 }
 
 /// The `--help` lines for the file argument (#2462).
@@ -248,16 +246,11 @@ fn scan(args: &[String]) -> Result<Scan, String> {
             _ => (arg.as_str(), None),
         };
         let Some(opt) = find(name) else {
-            return Err(format!(
-                "unknown option '{name}'. Run camcraft-ui --help to see the options."
-            ));
+            return Err(format!("unknown option '{name}'. Run camcraft-ui --help to see the options."));
         };
         match (opt.value, inline) {
             (None, Some(_)) => {
-                return Err(format!(
-                    "option '{}' takes no value. Run camcraft-ui --help to see the options.",
-                    opt.flag
-                ));
+                return Err(format!("option '{}' takes no value. Run camcraft-ui --help to see the options.", opt.flag));
             }
             // The value follows. Its owner checks it; a value that looks
             // like an option is left to be read as one.
@@ -278,19 +271,12 @@ fn scan(args: &[String]) -> Result<Scan, String> {
             _ => {}
         }
     }
-    Ok(Scan {
-        help,
-        version,
-        read_only,
-        files,
-        start,
-    })
+    Ok(Scan { help, version, read_only, files, start })
 }
 
 /// The text of `--help`, built from the tables.
 pub fn help_text() -> String {
-    let mut out =
-        String::from("camcraft-ui - a CAM program that turns 3D models into NC programs\n\n");
+    let mut out = String::from("camcraft-ui - a CAM program that turns 3D models into NC programs\n\n");
     out.push_str("Usage: camcraft-ui [options] [file]\n\n");
     out.push_str(FILE_HELP);
     out.push_str("\nOptions:\n");
@@ -307,9 +293,7 @@ pub fn help_text() -> String {
         }
         out.push_str(&format!("  {head}\n      {}\n", o.help));
         if let Some(e) = o.env {
-            out.push_str(&format!(
-                "      Environment variable: {e}. The option wins over the variable.\n"
-            ));
+            out.push_str(&format!("      Environment variable: {e}. The option wins over the variable.\n"));
         }
         out.push_str(&format!("      Default: {}\n", o.default));
     }
@@ -320,10 +304,7 @@ pub fn help_text() -> String {
         }
     }
     for e in ENV_VARS {
-        out.push_str(&format!(
-            "  {} {}\n      {}\n      Default: {}\n",
-            e.name, e.value, e.help, e.default
-        ));
+        out.push_str(&format!("  {} {}\n      {}\n      Default: {}\n", e.name, e.value, e.help, e.default));
     }
     out.push_str("\nA value can follow as --option value or as --option=value.\n");
     out

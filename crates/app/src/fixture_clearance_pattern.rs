@@ -12,7 +12,7 @@ use flecs_ecs::prelude::{Entity, World};
 
 use crate::model;
 use crate::pattern_folder::{enabled_offsets, folders, member_problem};
-use crate::posting::{OffsetFrame, offset_frame};
+use crate::posting::{offset_frame, OffsetFrame};
 use crate::schema::PatternDef;
 use crate::{active_program, program_entry, setup, setup_wcs_flip};
 
@@ -30,10 +30,8 @@ impl SetupPatterns {
 }
 
 fn label(world: &World, key: &str) -> String {
-    model::find_by_name(world, key).map_or_else(
-        || key.to_owned(),
-        |e| model::operation_label(world, key, &e),
-    )
+    model::find_by_name(world, key)
+        .map_or_else(|| key.to_owned(), |e| model::operation_label(world, key, &e))
 }
 
 fn active_folders(world: &World, ops: &[(String, Entity)]) -> Vec<ActiveFolder> {
@@ -80,9 +78,7 @@ fn folder_refusal(
     let home = setup::effective(world, declared);
     for m in &def.members {
         let Some(e) = model::find_by_name(world, m) else {
-            return Some(format!(
-                "{folder}: member '{m}' is gone - set the folder's members again"
-            ));
+            return Some(format!("{folder}: member '{m}' is gone - set the folder's members again"));
         };
         if let Some(why) = member_problem(world, m, &e) {
             return Some(format!("{folder}: {why}"));
@@ -132,16 +128,10 @@ pub(super) fn for_setup(
             continue;
         }
         let folder_label = label(world, name);
-        for (copy, shift) in enabled_offsets(def)
-            .into_iter()
-            .filter(|(_, o)| *o != [0.0; 3])
-        {
+        for (copy, shift) in enabled_offsets(def).into_iter().filter(|(_, o)| *o != [0.0; 3]) {
             for m in posted {
                 let copy_label = format!("{} copy {copy} ({folder_label})", label(world, m));
-                copies
-                    .entry(m.clone())
-                    .or_default()
-                    .push((copy_label, shift));
+                copies.entry(m.clone()).or_default().push((copy_label, shift));
             }
         }
     }

@@ -16,8 +16,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams,
-    GenerateOperation, History, ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel,
+    SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -28,9 +28,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::setup_align::{AlignPreset, parts_facets_in};
 use camcraft_app::setup_stock::{self, StockSource};
 use camcraft_app::stock::StockShape;
-use camcraft_app::stock_sim::{
-    Backend, DEV_TOL, FIELD_BAND, FIELD_SIDE_CARRY_REFUSAL, simulate_document, with_carry_engine,
-};
+use camcraft_app::stock_sim::{Backend, DEV_TOL, FIELD_BAND, FIELD_SIDE_CARRY_REFUSAL, simulate_document, with_carry_engine};
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
@@ -48,8 +46,7 @@ fn face(cut_z: f64) -> OpParams {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(cut_z + 30.0),
         cut_z: Height::fixed(cut_z),
@@ -67,48 +64,14 @@ fn face(cut_z: f64) -> OpParams {
 fn document(cut1: f64, turn: impl FnOnce(&World) -> AlignPartToSetup) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-30.0, -30.0, 0.0),
-                Point3::new(30.0, 30.0, 16.0),
-            ),
-        ),
-    );
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -2.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 16.0))));
+    let at = Location { pos: Point3::new(0.0, 0.0, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
     add_face(&world, &mut h, "Face1", SrcRef::Stock, cut1);
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, turn(&world));
     (world, h)
 }
@@ -120,18 +83,13 @@ fn side_on(world: &World) -> AlignPartToSetup {
 fn add_face(world: &World, h: &mut History, name: &str, src: SrcRef, cut: f64) {
     let op = CreateOperation::new(world, name, TOOL, src, face(cut)).expect("create");
     h.execute(world, op);
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
 }
 
 /// The top of the part as Setup2 holds it.
 fn part_top(world: &World) -> f64 {
     let tris = parts_facets_in(world, Some("Setup2"));
-    tris.iter()
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-        .fold(f64::NEG_INFINITY, f64::max)
+    tris.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max)
 }
 
 /// The words a verdict tells a turned handover with.
@@ -142,10 +100,7 @@ fn top_probe(world: &World, setup: &str) -> OpParams {
     let tris = parts_facets_in(world, Some(setup));
     let ys = || tris.iter().flat_map(|t| [t.a.y, t.b.y, t.c.y]);
     let mid = 0.5 * (ys().fold(f64::INFINITY, f64::min) + ys().fold(f64::NEG_INFINITY, f64::max));
-    let top = tris
-        .iter()
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-        .fold(f64::NEG_INFINITY, f64::max);
+    let top = tris.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max);
     OpParams::Probe {
         clearance_z: Height::fixed(top + 25.0),
         mode: ProbeMode::Face,
@@ -170,10 +125,7 @@ fn top_probe(world: &World, setup: &str) -> OpParams {
 fn a_faced_plate_carries_side_on_with_its_volume_and_verdict() {
     let (world, mut h) = document(16.0, side_on);
     assert_eq!(setup_stock::carry_refusal(&world, "Setup2"), None);
-    assert_eq!(
-        setup_stock::effective(&world, "Setup2"),
-        Some(StockSource::FromPrevious)
-    );
+    assert_eq!(setup_stock::effective(&world, "Setup2"), Some(StockSource::FromPrevious));
     // Setup2 faces the edge down to the part: its rest reading and the
     // program verdict both read the carried body.
     let top = part_top(&world);
@@ -181,42 +133,18 @@ fn a_faced_plate_carries_side_on_with_its_volume_and_verdict() {
     // Setup1 faced the block (Z -2..18) to 16: 60 x 60 x 18 reaches Setup2,
     // 60 tall on its edge, as Face2 enters it. Never smaller; under one grid cell over a face.
     let inc = setup_stock::incoming(&world, "Setup2").expect("the carried body");
-    let mut size = [
-        inc.max[0] - inc.min[0],
-        inc.max[1] - inc.min[1],
-        inc.max[2] - inc.min[2],
-    ];
-    assert!(
-        (size[2] - 60.0).abs() < 1e-9,
-        "the old Y is the height: {size:?}"
-    );
+    let mut size = [inc.max[0] - inc.min[0], inc.max[1] - inc.min[1], inc.max[2] - inc.min[2]];
+    assert!((size[2] - 60.0).abs() < 1e-9, "the old Y is the height: {size:?}");
     size.sort_by(f64::total_cmp);
-    assert!(
-        size[0] >= 18.0 - 1e-9 && size[0] < 18.5 && (size[1] - 60.0).abs() < 1e-9,
-        "{size:?}"
-    );
+    assert!(size[0] >= 18.0 - 1e-9 && size[0] < 18.5 && (size[1] - 60.0).abs() < 1e-9, "{size:?}");
     let real = 60.0 * 60.0 * 18.0;
-    assert!(
-        inc.volume >= real - 1e-6 && inc.volume < real * 1.03,
-        "volume {} vs {real}",
-        inc.volume
-    );
+    assert!(inc.volume >= real - 1e-6 && inc.volume < real * 1.03, "volume {} vs {real}", inc.volume);
     let sim = simulate_document(&world).expect("judged");
     assert_eq!(sim.dev.gouge_cells, 0, "worst {}", sim.dev.max_gouge);
     // One millimetre into the part from the new top is a gouge.
-    add_face(
-        &world,
-        &mut h,
-        "Face3",
-        SrcRef::Entity("part".into()),
-        top - 1.0,
-    );
+    add_face(&world, &mut h, "Face3", SrcRef::Entity("part".into()), top - 1.0);
     let sim = simulate_document(&world).expect("judged");
-    assert!(
-        sim.dev.gouge_cells > 0 && (sim.dev.max_gouge - 1.0).abs() < 1e-6,
-        "worst {}",
-        sim.dev.max_gouge
-    );
+    assert!(sim.dev.gouge_cells > 0 && (sim.dev.max_gouge - 1.0).abs() < 1e-6, "worst {}", sim.dev.max_gouge);
 }
 
 #[test]
@@ -224,35 +152,16 @@ fn a_gouge_cut_before_a_side_on_turn_still_reads_in_the_verdict() {
     // Setup1 faces 1 mm into the part. Side-on that face is a wall the
     // new tool axis cannot see: the verdict taken before the turn keeps it.
     let (world, mut h) = document(15.0, side_on);
-    add_face(
-        &world,
-        &mut h,
-        "Face2",
-        SrcRef::Entity("part".into()),
-        part_top(&world),
-    );
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
     let sim = simulate_document(&world).expect("judged");
-    assert!(
-        sim.dev.gouge_cells > 0 && sim.dev.max_gouge > DEV_TOL,
-        "the gouge is kept"
-    );
-    assert!(
-        (sim.dev.max_gouge - 1.0).abs() < 1e-6,
-        "worst {}",
-        sim.dev.max_gouge
-    );
+    assert!(sim.dev.gouge_cells > 0 && sim.dev.max_gouge > DEV_TOL, "the gouge is kept");
+    assert!((sim.dev.max_gouge - 1.0).abs() < 1e-6, "worst {}", sim.dev.max_gouge);
 }
 
 #[test]
 fn the_verdict_says_the_stock_was_turned_side_on() {
     let (world, mut h) = document(16.0, side_on);
-    add_face(
-        &world,
-        &mut h,
-        "Face2",
-        SrcRef::Entity("part".into()),
-        part_top(&world),
-    );
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
     let clause = camcraft_app::posting::sim_clause(&world);
     assert_eq!(clause.problem, None);
     let line = clause.not_judged.expect("the note");
@@ -262,13 +171,7 @@ fn the_verdict_says_the_stock_was_turned_side_on() {
     // A flip keeps the tool axis: no note.
     let flip = |w: &World| AlignPartToSetup::preset(w, "Setup2", AlignPreset::FlipX).expect("flip");
     let (world, mut h) = document(16.0, flip);
-    add_face(
-        &world,
-        &mut h,
-        "Face2",
-        SrcRef::Entity("part".into()),
-        part_top(&world),
-    );
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
     assert_eq!(camcraft_app::posting::sim_clause(&world).not_judged, None);
 }
 
@@ -277,27 +180,12 @@ fn the_verdict_says_the_stock_was_turned_side_on() {
 #[test]
 fn a_suppressed_operation_in_the_turned_setup_reports_no_handover() {
     let (world, mut h) = document(16.0, side_on);
-    add_face(
-        &world,
-        &mut h,
-        "Face2",
-        SrcRef::Entity("part".into()),
-        part_top(&world),
-    );
-    let line = camcraft_app::posting::sim_clause(&world)
-        .not_judged
-        .expect("the note while Face2 cuts");
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
+    let line = camcraft_app::posting::sim_clause(&world).not_judged.expect("the note while Face2 cuts");
     assert!(line.contains(HANDOVER), "{line}");
-    h.execute(
-        &world,
-        EditOperationParams::with_suppressed(&world, "Face2", true).expect("suppress"),
-    );
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "Face2", true).expect("suppress"));
     let face1 = model::find_by_name(&world, "Face1").expect("Face1");
-    assert_eq!(
-        operation::status_of(&world, &face1),
-        OpStatus::Ok,
-        "Face1 is still fresh"
-    );
+    assert_eq!(operation::status_of(&world, &face1), OpStatus::Ok, "Face1 is still fresh");
     simulate_document(&world).expect("the program is still judged");
     let clause = camcraft_app::posting::sim_clause(&world);
     assert_eq!(clause.problem, None);
@@ -312,67 +200,28 @@ fn a_probe_alone_in_the_turned_setup_reports_no_handover() {
     const PROBE: &str = "PRB-0400";
     let flip = |w: &World| AlignPartToSetup::preset(w, "Setup2", AlignPreset::FlipX).expect("flip");
     let (world, mut h) = document(16.0, flip);
-    add_face(
-        &world,
-        &mut h,
-        "Face2",
-        SrcRef::Entity("part".into()),
-        part_top(&world),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup3"),
-    );
-    let turn = AlignPartToSetup::angles(&world, "Setup3", [-90.0, 0.0, 0.0])
-        .expect("stand it on its edge");
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup3"));
+    let turn = AlignPartToSetup::angles(&world, "Setup3", [-90.0, 0.0, 0.0]).expect("stand it on its edge");
     h.execute(&world, turn);
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == PROBE)
-        .map(|(_, t)| t)
-        .expect("probe");
-    h.execute(
-        &world,
-        AddTool::new(&world, PROBE, tool).expect("add probe"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == PROBE).map(|(_, t)| t).expect("probe");
+    h.execute(&world, AddTool::new(&world, PROBE, tool).expect("add probe"));
     let src = SrcRef::Entity("part".into());
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Probe1", PROBE, src, top_probe(&world, "Setup3"))
-            .expect("probe op"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Probe1").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Probe1", PROBE, src, top_probe(&world, "Setup3")).expect("probe op"));
+    h.execute(&world, GenerateOperation::new(&world, "Probe1").expect("generate"));
     let probe = model::find_by_name(&world, "Probe1").expect("Probe1");
     let op = model::operation_of(&world, &probe).expect("an operation");
-    assert_eq!(
-        op.setup.as_deref(),
-        Some("Setup3"),
-        "the probe runs in the turned setup"
-    );
+    assert_eq!(op.setup.as_deref(), Some("Setup3"), "the probe runs in the turned setup");
     simulate_document(&world).expect("judged");
-    let line = camcraft_app::posting::sim_clause(&world)
-        .not_judged
-        .unwrap_or_default();
+    let line = camcraft_app::posting::sim_clause(&world).not_judged.unwrap_or_default();
     assert!(!line.contains(HANDOVER), "{line}");
 }
 
 #[test]
 fn the_field_engine_refuses_the_side_on_carry_by_name() {
     let (world, mut h) = document(16.0, side_on);
-    add_face(
-        &world,
-        &mut h,
-        "Face2",
-        SrcRef::Entity("part".into()),
-        part_top(&world),
-    );
-    let err = with_carry_engine(Backend::Field { band: FIELD_BAND }, || {
-        simulate_document(&world)
-    })
-    .expect_err("refused");
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
+    let err = with_carry_engine(Backend::Field { band: FIELD_BAND }, || simulate_document(&world)).expect_err("refused");
     assert!(err.contains(FIELD_SIDE_CARRY_REFUSAL), "{err}");
 }
 
@@ -388,52 +237,14 @@ fn a_contoured_part_carried_side_on_reads_an_incoming_box_that_holds_it() {
     const MILL: &str = "EM-1000-4FL";
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-15.3, -10.3, 0.0),
-                Point3::new(15.3, 10.3, 16.0),
-            ),
-        ),
-    );
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 44.0,
-                dy: 30.0,
-                dz: 16.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == MILL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-15.3, -10.3, 0.0), Point3::new(15.3, 10.3, 16.0))));
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 44.0, dy: 30.0, dz: 16.0 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, MILL, tool).expect("add tool"));
-    let face_tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
-    h.execute(
-        &world,
-        AddTool::new(&world, TOOL, face_tool).expect("add tool"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
+    let face_tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
+    h.execute(&world, AddTool::new(&world, TOOL, face_tool).expect("add tool"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
     let wall = OpParams::Contour {
         floor_stock: 0.0,
         tilt: None,
@@ -454,35 +265,18 @@ fn a_contoured_part_carried_side_on_reads_an_incoming_box_that_holds_it() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Wall", MILL, SrcRef::Entity("part".into()), wall)
-            .expect("contour"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Wall").expect("generate"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Wall", MILL, SrcRef::Entity("part".into()), wall).expect("contour"));
+    h.execute(&world, GenerateOperation::new(&world, "Wall").expect("generate"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, side_on(&world));
-    add_face(
-        &world,
-        &mut h,
-        "Face2",
-        SrcRef::Entity("part".into()),
-        part_top(&world),
-    );
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
     let inc = setup_stock::incoming(&world, "Setup2").expect("the carried body");
     let tris = parts_facets_in(&world, Some("Setup2"));
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -506,40 +300,12 @@ fn a_contoured_part_carried_side_on_reads_an_incoming_box_that_holds_it() {
 fn a_non_multiple_blank_carried_side_on_never_overhangs_its_declared_bounds() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(-12.0, -8.0, 0.0), Point3::new(12.0, 8.0, 27.15)),
-        ),
-    );
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -1.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 48.60,
-                dy: 29.50,
-                dz: 28.15,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-12.0, -8.0, 0.0), Point3::new(12.0, 8.0, 27.15))));
+    let at = Location { pos: Point3::new(0.0, 0.0, -1.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 48.60, dy: 29.50, dz: 28.15 }, at).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     // Contour with EM-0400-2FL (dia 10.16 mm) leaves ~2.14 mm outer perimeter slivers along +-X (48.60)
     // and full height -1.0..27.15 (28.15) while clearing a deep channel around the part.
     let wall = OpParams::Contour {
@@ -562,51 +328,25 @@ fn a_non_multiple_blank_carried_side_on_never_overhangs_its_declared_bounds() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Wall", TOOL, SrcRef::Entity("part".into()), wall)
-            .expect("contour"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Wall").expect("generate"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Wall", TOOL, SrcRef::Entity("part".into()), wall).expect("contour"));
+    h.execute(&world, GenerateOperation::new(&world, "Wall").expect("generate"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     h.execute(&world, side_on(&world));
-    add_face(
-        &world,
-        &mut h,
-        "Face2",
-        SrcRef::Entity("part".into()),
-        part_top(&world),
-    );
+    add_face(&world, &mut h, "Face2", SrcRef::Entity("part".into()), part_top(&world));
     let inc = setup_stock::incoming(&world, "Setup2").expect("carried body");
     let sx = inc.max[0] - inc.min[0];
     let sy = inc.max[1] - inc.min[1];
     let sz = inc.max[2] - inc.min[2];
-    assert!(
-        (sx - 48.60).abs() <= 1e-6,
-        "X span {sx} overhung 48.60: {inc:?}"
-    );
-    assert!(
-        (sy - 28.15).abs() <= 1e-6,
-        "Y span {sy} overhung 28.15: {inc:?}"
-    );
-    assert!(
-        (sz - 29.50).abs() < 1e-6,
-        "Z span {sz} expected 29.50: {inc:?}"
-    );
+    assert!((sx - 48.60).abs() <= 1e-6, "X span {sx} overhung 48.60: {inc:?}");
+    assert!((sy - 28.15).abs() <= 1e-6, "Y span {sy} overhung 28.15: {inc:?}");
+    assert!((sz - 29.50).abs() < 1e-6, "Z span {sz} expected 29.50: {inc:?}");
     let max_vol = 48.60 * 29.50 * 28.15;
     assert!(
         inc.volume < max_vol * 0.90,

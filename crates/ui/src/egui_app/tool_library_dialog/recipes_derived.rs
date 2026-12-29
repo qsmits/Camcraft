@@ -62,35 +62,14 @@ mod tests {
     #[test]
     fn the_derived_line_follows_rpm_and_feed() {
         let a = derived_line(&key(12_000.0, 1800.0));
-        assert!(
-            a.starts_with("= 377 m/min surface speed, 0.050 mm per tooth"),
-            "{a}"
-        );
+        assert!(a.starts_with("= 377 m/min surface speed, 0.050 mm per tooth"), "{a}");
         let b = derived_line(&key(6000.0, 1800.0));
-        assert!(
-            b.starts_with("= 188 m/min surface speed, 0.100 mm per tooth"),
-            "{b}"
-        );
+        assert!(b.starts_with("= 188 m/min surface speed, 0.100 mm per tooth"), "{b}");
         let c = derived_line(&key(6000.0, 900.0));
-        assert!(
-            c.starts_with("= 188 m/min surface speed, 0.050 mm per tooth"),
-            "{c}"
-        );
-        let inch = derived_line(&DerivedKey {
-            unit: Unit::Inches,
-            ..key(12_000.0, 1800.0)
-        });
-        assert!(
-            inch.contains("sfm surface speed") && inch.contains(" in per tooth"),
-            "{inch}"
-        );
-        let none = derived_line(&DerivedKey {
-            flutes: None,
-            ..key(0.0, 1800.0)
-        });
-        assert!(
-            none.contains("no surface speed") && none.contains("no chip load"),
-            "{none}"
-        );
+        assert!(c.starts_with("= 188 m/min surface speed, 0.050 mm per tooth"), "{c}");
+        let inch = derived_line(&DerivedKey { unit: Unit::Inches, ..key(12_000.0, 1800.0) });
+        assert!(inch.contains("sfm surface speed") && inch.contains(" in per tooth"), "{inch}");
+        let none = derived_line(&DerivedKey { flutes: None, ..key(0.0, 1800.0) });
+        assert!(none.contains("no surface speed") && none.contains("no chip load"), "{none}");
     }
 }

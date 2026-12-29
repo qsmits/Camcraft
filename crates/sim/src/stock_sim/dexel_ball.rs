@@ -1,7 +1,7 @@
 //! The ball atom, split to keep Dexel below the module size limit.
 //! Provenance: the existing closed-form sphere sweep in dexel.rs, unchanged.
 
-use super::dexel::{Dexel, reach};
+use super::dexel::{reach, Dexel};
 use crate::geometry::Point3;
 
 impl Dexel {
@@ -77,4 +77,5 @@ impl Dexel {
             }
         }
     }
+
 }

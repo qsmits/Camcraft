@@ -10,7 +10,7 @@ use camcraft_motion::approach::RAMP_ENTRY_REFUSAL;
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::Point2;
-use camcraft_motion::machining2d::{STAND_IN_DIVE_NOTE, SlotParams, is_stand_in_dive, slot};
+use camcraft_motion::machining2d::{is_stand_in_dive, slot, SlotParams, STAND_IN_DIVE_NOTE};
 
 #[test]
 fn slot_full_width_admits_no_arm_and_says_so() {
@@ -19,20 +19,8 @@ fn slot_full_width_admits_no_arm_and_says_so() {
     // and names it (#5784). A ramp is a different law (#7114).
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(40.0, 0.0));
     let base = slot(a, b, &sp()).expect("valid");
-    assert!(
-        base.notes.is_empty(),
-        "Plunge default says nothing: {:?}",
-        base.notes
-    );
-    let t = slot(
-        a,
-        b,
-        &SlotParams {
-            entry: Entry3D::Helix,
-            ..sp()
-        },
-    )
-    .expect("valid");
+    assert!(base.notes.is_empty(), "Plunge default says nothing: {:?}", base.notes);
+    let t = slot(a, b, &SlotParams { entry: Entry3D::Helix, ..sp() }).expect("valid");
     assert!(
         t.notes[0].contains("no room the descent could stand in"),
         "refused without naming it: {:?}",
@@ -45,10 +33,7 @@ fn slot_full_width_admits_no_arm_and_says_so() {
         "marked for the stand-in dive warning: {:?}",
         t.notes
     );
-    assert_eq!(
-        t.moves, base.moves,
-        "Helix in a channelless slot must post the old dive"
-    );
+    assert_eq!(t.moves, base.moves, "Helix in a channelless slot must post the old dive");
 }
 
 /// #7114: a closed slot as wide as the tool still has a centreline. A Ramp
@@ -77,23 +62,10 @@ fn slot_full_width_ramp_walks_an_oblique_centreline() {
     let (a, b) = (Point2::new(-36.195, -2.54), Point2::new(-20.013, 7.513));
     for climb in [true, false] {
         for ramp_angle in [0.0, 1.0] {
-            let mut p = SlotParams {
-                tool_diameter: 6.35,
-                width: 6.35,
-                top_z: 0.0,
-                bottom_z: -2.54,
-                stepdown: 1.27,
-                climb,
-                ..sp()
-            };
+            let mut p = SlotParams { tool_diameter: 6.35, width: 6.35, top_z: 0.0, bottom_z: -2.54, stepdown: 1.27, climb, ..sp() };
             p.entry = Entry3D::Ramp;
             p.links.approach.ramp_angle = ramp_angle;
-            assert_centreline_ramp(
-                &format!("oblique, climb {climb}, {ramp_angle} deg"),
-                a,
-                b,
-                &p,
-            );
+            assert_centreline_ramp(&format!("oblique, climb {climb}, {ramp_angle} deg"), a, b, &p);
         }
     }
 }
@@ -102,21 +74,15 @@ fn slot_full_width_ramp_walks_an_oblique_centreline() {
 /// name, as a pocket is (#5612). It is not an axial dive into the stock.
 #[test]
 fn slot_full_width_too_short_for_its_ramp_is_refused_by_name() {
-    let p = SlotParams {
-        entry: Entry3D::Ramp,
-        ..sp()
-    };
-    let err =
-        slot(Point2::new(0.0, 0.0), Point2::new(0.1, 0.0), &p).expect_err("0.1 mm of centreline");
+    let p = SlotParams { entry: Entry3D::Ramp, ..sp() };
+    let err = slot(Point2::new(0.0, 0.0), Point2::new(0.1, 0.0), &p).expect_err("0.1 mm of centreline");
     assert!(format!("{err:?}").contains(RAMP_ENTRY_REFUSAL), "{err:?}");
 }
 
 fn assert_centreline_ramp(case: &str, a: Point2, b: Point2, p: &SlotParams) {
     let t = slot(a, b, p).unwrap_or_else(|e| panic!("{case}: {e}"));
     assert!(
-        t.notes
-            .iter()
-            .all(|n| !n.contains("no room") && !is_stand_in_dive(n) && n != STAND_IN_DIVE_NOTE),
+        t.notes.iter().all(|n| !n.contains("no room") && !is_stand_in_dive(n) && n != STAND_IN_DIVE_NOTE),
         "{case}: a full-width ramp stays a ramp: {:?}",
         t.notes
     );
@@ -125,17 +91,11 @@ fn assert_centreline_ramp(case: &str, a: Point2, b: Point2, p: &SlotParams) {
             && (m.from.z - m.to.z).abs() > 1e-9
             && (m.from.x - m.to.x).hypot(m.from.y - m.to.y) > 1e-6
     });
-    assert!(
-        ramp,
-        "{case}: the entry must descend along the centreline, not straight down"
-    );
+    assert!(ramp, "{case}: the entry must descend along the centreline, not straight down");
     assert!(
         t.moves.iter().all(|m| m.kind != MoveKind::Plunge),
         "{case}: no axial plunge: {:?}",
-        t.moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Plunge)
-            .collect::<Vec<_>>()
+        t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect::<Vec<_>>()
     );
     let len = (b.x - a.x).hypot(b.y - a.y);
     let (ux, uy) = ((b.x - a.x) / len, (b.y - a.y) / len);

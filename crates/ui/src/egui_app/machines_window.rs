@@ -63,9 +63,7 @@ impl State {
     /// The door of `actions::target`: a setup's Machine node opens the window
     /// for that setup (and nothing else changes). `false` for each other target.
     pub(crate) fn machine_node_opens_window(&mut self, t: &UiTarget) -> bool {
-        let UiTarget::SetupNode(name, SetupPage::Machine) = t else {
-            return false;
-        };
+        let UiTarget::SetupNode(name, SetupPage::Machine) = t else { return false };
         self.open_machines_window(name);
         true
     }
@@ -84,29 +82,11 @@ fn window_id() -> Id {
 /// then. The footer's primary action and its file actions belong to the
 /// Library page.
 pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
-    let Some(setup) = state.machines_pane.window.clone() else {
-        return;
-    };
-    let title = if setup.is_empty() {
-        TITLE.to_owned()
-    } else {
-        format!("{TITLE} - {setup}")
-    };
+    let Some(setup) = state.machines_pane.window.clone() else { return };
+    let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
     let on_library = state.machines_pane.page == Page::Library;
-    let gate = if on_library {
-        library::gate(state)
-    } else {
-        Default::default()
-    };
-    let frame = Frame {
-        id: window_id(),
-        icon: "settings",
-        title: &title,
-        primary: &gate.label,
-        ready: gate.ready(),
-        close: "Close",
-        large: false,
-    };
+    let gate = if on_library { library::gate(state) } else { Default::default() };
+    let frame = Frame { id: window_id(), icon: "settings", title: &title, primary: &gate.label, ready: gate.ready(), close: "Close", large: false };
     let (closed, action) = frame::window(
         ctx,
         &frame,
@@ -130,55 +110,27 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
     let t = Tokens::get();
     let mut page = state.machines_pane.page as usize;
-    let (changed, under) = frame::pages(
-        ui,
-        ("machines-pages", "machines_page"),
-        &PAGES,
-        &mut page,
-        height,
-    );
+    let (changed, under) = frame::pages(ui, ("machines-pages", "machines_page"), &PAGES, &mut page, height);
     if changed {
-        state.machines_pane.page = if page == 0 {
-            Page::Setup
-        } else {
-            Page::Library
-        };
+        state.machines_pane.page = if page == 0 { Page::Setup } else { Page::Library };
         if page != 0 {
             library::show(state);
         }
     }
     let page = state.machines_pane.page;
     // The setup's long form takes the smaller gap: its last row then fits at 768 px.
-    let gap = if page == Page::Library {
-        t.space_12
-    } else {
-        t.space_4
-    };
+    let gap = if page == Page::Library { t.space_12 } else { t.space_4 };
     let below = Rect::from_min_max(pos2(under.left(), under.top() + gap), under.max);
     match page {
-        Page::Library => place(ui, "machines-library", below, |ui| {
-            library::page(ui, state, HOST, 0.0)
-        }),
+        Page::Library => place(ui, "machines-library", below, |ui| library::page(ui, state, HOST, 0.0)),
         Page::Setup => {
             let half = (SETUP_W / 2.0).min(below.width() / 2.0);
-            let column = Rect::from_x_y_ranges(
-                below.center().x - half..=below.center().x + half,
-                below.y_range(),
-            );
+            let column = Rect::from_x_y_ranges(below.center().x - half..=below.center().x + half, below.y_range());
             place(ui, "machines-setup", column, |ui| {
                 super::kit_window::wrap_text(ui);
-                ScrollArea::vertical()
-                    .id_salt("machines_window_setup")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        solidcraft_ui_kit::scope(ui, |ui| {
-                            super::setup_pages::machine_body(
-                                ui,
-                                state,
-                                (!setup.is_empty()).then_some(setup),
-                            )
-                        });
-                    });
+                ScrollArea::vertical().id_salt("machines_window_setup").auto_shrink([false, false]).show(ui, |ui| {
+                    solidcraft_ui_kit::scope(ui, |ui| super::setup_pages::machine_body(ui, state, (!setup.is_empty()).then_some(setup)));
+                });
             });
         }
     }

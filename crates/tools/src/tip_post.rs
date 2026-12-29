@@ -52,28 +52,16 @@ pub struct TipComment {
 #[must_use]
 pub fn tip_comment(t: &Tool) -> TipComment {
     if t.kind == ToolKind::FormMill {
-        let preset = t
-            .form
-            .as_ref()
-            .and_then(|f| f.preset)
-            .map_or("drawn", |p| p.name());
-        return TipComment {
-            preset,
-            ..TipComment::default()
-        };
+        let preset = t.form.as_ref().and_then(|f| f.preset).map_or("drawn", |p| p.name());
+        return TipComment { preset, ..TipComment::default() };
     }
     if !crate::taper::is_unread_tip(t) {
         return TipComment::default();
     }
-    let diameter =
-        if t.tip_form == TaperTip::Flat && t.tip_diameter.is_finite() && t.tip_diameter > 0.0 {
-            t.tip_diameter
-        } else {
-            0.0
-        };
-    TipComment {
-        form: t.tip_form.word(),
-        diameter,
-        preset: "",
-    }
+    let diameter = if t.tip_form == TaperTip::Flat && t.tip_diameter.is_finite() && t.tip_diameter > 0.0 {
+        t.tip_diameter
+    } else {
+        0.0
+    };
+    TipComment { form: t.tip_form.word(), diameter, preset: "" }
 }

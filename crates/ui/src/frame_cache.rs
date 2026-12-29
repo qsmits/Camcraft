@@ -9,12 +9,12 @@ use std::sync::{Arc, Mutex, Weak};
 
 use camcraft_app::geometry::Triangle;
 
-#[path = "drill_tip_cache.rs"]
-pub(crate) mod drill_tip_cache;
-#[path = "rest_sources_cache.rs"]
-mod rest_sources_cache;
 #[path = "rotary_axis_cache.rs"]
 mod rotary_axis_cache;
+#[path = "rest_sources_cache.rs"]
+mod rest_sources_cache;
+#[path = "drill_tip_cache.rs"]
+pub(crate) mod drill_tip_cache;
 
 const WORLD_VERTS_CAP: usize = 32;
 
@@ -82,10 +82,7 @@ pub(crate) struct FrameCache {
 }
 
 fn lock_inner(cache: &FrameCache) -> std::sync::MutexGuard<'_, FrameCacheInner> {
-    cache
-        .inner
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    cache.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl FrameCache {
@@ -178,12 +175,7 @@ struct TurnedInner<T> {
 
 impl<T> Default for TurnedCache<T> {
     fn default() -> Self {
-        TurnedCache {
-            inner: Mutex::new(TurnedInner {
-                entries: Vec::new(),
-                builds: 0,
-            }),
-        }
+        TurnedCache { inner: Mutex::new(TurnedInner { entries: Vec::new(), builds: 0 }) }
     }
 }
 
@@ -223,10 +215,7 @@ impl<T: Send + Sync + 'static> TurnedCache<T> {
     ) -> Arc<Vec<T>> {
         let matches =
             |e: &TurnedEntry<T>| e.src == src && e.len == len && e.view == view && e.probe == probe;
-        let mut inner = self
-            .inner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut inner = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(i) = inner.entries.iter().position(matches) {
             inner.entries[i..].rotate_left(1);
             let last = inner.entries.len() - 1;
@@ -237,22 +226,13 @@ impl<T: Send + Sync + 'static> TurnedCache<T> {
         if inner.entries.len() >= TURNED_CAP {
             inner.entries.remove(0);
         }
-        inner.entries.push(TurnedEntry {
-            src,
-            len,
-            view,
-            probe,
-            verts: Arc::clone(&verts),
-        });
+        inner.entries.push(TurnedEntry { src, len, view, probe, verts: Arc::clone(&verts) });
         verts
     }
 
     /// How many turn builds this cache ran (the counter pin).
     #[cfg(test)]
     pub(crate) fn builds(&self) -> u64 {
-        self.inner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .builds
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).builds
     }
 }

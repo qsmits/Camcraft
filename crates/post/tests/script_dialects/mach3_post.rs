@@ -84,10 +84,7 @@ fn mach3_sequence_numbers_cap_and_refuse_over_99999() {
     });
     let out_over = engine::run_with(&cps, &mch, SIMPLE_STREAM, &over_opts).expect("posts");
     assert!(
-        out_over
-            .warnings
-            .iter()
-            .any(|w| w.contains("exceeds Mach3 5-digit N99999 limit")),
+        out_over.warnings.iter().any(|w| w.contains("exceeds Mach3 5-digit N99999 limit")),
         "must refuse sequence numbers exceeding 99999: {:?}",
         out_over.warnings
     );
@@ -118,19 +115,14 @@ fn mach3_work_offsets_g54_through_g59_and_extended_g59_p() {
             SIMPLE_STREAM.replace("PARAM WorkOffset 1", &format!("PARAM WorkOffset {offset}"))
         );
         let out = engine::run(&cps, &mch, &stream).expect("mach3 runs");
-        assert!(
-            out.warnings.is_empty(),
-            "offset {offset} warnings: {:?}",
-            out.warnings
-        );
+        assert!(out.warnings.is_empty(), "offset {offset} warnings: {:?}", out.warnings);
         assert!(
             out.program.contains(&format!("G17 G90 {word} G40 G80")),
             "offset {offset} must emit {word} in preamble:\n{}",
             out.program
         );
         assert!(
-            out.program
-                .contains(&format!("(OPERATION: Op1 - CONTOUR - {word})")),
+            out.program.contains(&format!("(OPERATION: Op1 - CONTOUR - {word})")),
             "offset {offset} must name {word} in operation note:\n{}",
             out.program
         );
@@ -143,21 +135,15 @@ fn mach3_work_offsets_g54_through_g59_and_extended_g59_p() {
             SIMPLE_STREAM.replace("PARAM WorkOffset 1", &format!("PARAM WorkOffset {offset}"))
         );
         let out = engine::run(&cps, &mch, &stream).expect("mach3 runs");
-        assert!(
-            out.warnings.is_empty(),
-            "offset {offset} warnings: {:?}",
-            out.warnings
-        );
+        assert!(out.warnings.is_empty(), "offset {offset} warnings: {:?}", out.warnings);
         let expected_word = format!("G59 P{offset}");
         assert!(
-            out.program
-                .contains(&format!("G17 G90 {expected_word} G40 G80")),
+            out.program.contains(&format!("G17 G90 {expected_word} G40 G80")),
             "offset {offset} must emit {expected_word} in preamble:\n{}",
             out.program
         );
         assert!(
-            out.program
-                .contains(&format!("(OPERATION: Op1 - CONTOUR - {expected_word})")),
+            out.program.contains(&format!("(OPERATION: Op1 - CONTOUR - {expected_word})")),
             "offset {offset} must name {expected_word} in operation note:\n{}",
             out.program
         );
@@ -238,10 +224,7 @@ fn mach3_cycle_dwell_p_is_seconds_with_and_without_the_ms_option() {
             .lines()
             .find(|l| l.split_whitespace().any(|w| w == "G82"))
             .unwrap_or_else(|| panic!("{opts}: no G82 block:\n{}", out.program));
-        let p: Vec<&str> = g82
-            .split_whitespace()
-            .filter(|w| w.starts_with('P'))
-            .collect();
+        let p: Vec<&str> = g82.split_whitespace().filter(|w| w.starts_with('P')).collect();
         assert_eq!(p, ["P1.5"], "{opts}: cycle dwell P must be seconds: {g82}");
     }
 }

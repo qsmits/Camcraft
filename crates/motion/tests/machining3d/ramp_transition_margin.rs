@@ -19,47 +19,18 @@ use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, crossed_pairs, veri
 const PLUNGE_HEIGHT: f64 = 2.0;
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| {
-        Point3::new(
-            [min[0], max[0]][i & 1],
-            [min[1], max[1]][(i >> 1) & 1],
-            [min[2], max[2]][(i >> 2) & 1],
-        )
-    };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
-    [
-        quad(4, 5, 7, 6),
-        quad(0, 2, 3, 1),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(1, 3, 7, 5),
-        quad(2, 0, 4, 6),
-    ]
-    .concat()
+    let v = |i: usize| Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)].concat()
 }
 
 fn rect(hx: f64, hy: f64) -> Region {
-    let pts = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)]
-        .map(|(x, y)| Point2::new(x, y))
-        .to_vec();
+    let pts = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)].map(|(x, y)| Point2::new(x, y)).to_vec();
     Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
 }
 
 fn tool(radius: f64) -> ToolGeom {
-    ToolGeom {
-        radius,
-        nose_radius: 0.0,
-        flute_len: 30.0,
-        shank_radius: radius,
-        shank_len: 40.0,
-        holder_radius: 20.0,
-        holder_len: 60.0,
-    }
+    ToolGeom { radius, nose_radius: 0.0, flute_len: 30.0, shank_radius: radius, shank_len: 40.0, holder_radius: 20.0, holder_len: 60.0 }
 }
 
 /// Each rapid that goes down below `travel`: where it stops, and the lowest
@@ -96,12 +67,7 @@ fn job(level: Link) -> Pocket3DParams {
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
         optimal_load: camcraft_motion::load::DEFAULT_OPTIMAL_LOAD,
-        links: Links {
-            transition: Some(Entry3D::Ramp),
-            ramp_angle: 5.0,
-            level,
-            ..Links::ROUGH3D
-        },
+        links: Links { transition: Some(Entry3D::Ramp), ramp_angle: 5.0, level, ..Links::ROUGH3D },
     }
 }
 
@@ -116,44 +82,20 @@ fn a_ramp_transition_does_not_rapid_to_the_floor_of_the_level_above() {
         let t = pocket3d(&part, &region, &p).expect("3D pocket");
         let low = low_rapids(&t, 2.0);
         if level != Link::KeepDown {
-            assert_eq!(
-                low.len(),
-                3,
-                "{level:?}: one rapid down to each lower level: {low:?}"
-            );
+            assert_eq!(low.len(), 3, "{level:?}: one rapid down to each lower level: {low:?}");
         }
         for (z, floor) in &low {
-            assert!(
-                *z >= floor + PLUNGE_HEIGHT - 1e-6,
-                "{level:?}: a rapid stops at Z {z:.3} over the floor {floor:.3}"
-            );
+            assert!(*z >= floor + PLUNGE_HEIGHT - 1e-6, "{level:?}: a rapid stops at Z {z:.3} over the floor {floor:.3}");
         }
         let tan = 5.0_f64.to_radians().tan();
-        let ramps: Vec<_> = t
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z - 1e-9)
-            .collect();
+        let ramps: Vec<_> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.to.z < m.from.z - 1e-9).collect();
         assert!(ramps.len() >= 3, "{level:?}: each lower level is ramped to");
         for m in ramps {
-            assert!(
-                m.from.z - m.to.z <= (m.to.x - m.from.x).hypot(m.to.y - m.from.y) * tan + 1e-9,
-                "{level:?}: {m:?}"
-            );
+            assert!(m.from.z - m.to.z <= (m.to.x - m.from.x).hypot(m.to.y - m.from.y) * tan + 1e-9, "{level:?}: {m:?}");
         }
         assert!(crossed_pairs(&t, 0.01).is_empty(), "{level:?}: crossings");
         let g = tool(4.0);
-        let cx = VerifyContext {
-            region: &region,
-            model: Some(&part),
-            tool: &g,
-            stock_top_z: 0.0,
-            clearance_z: 5.0,
-            gouge_tol: 0.01,
-            z_tol: 1e-6,
-            mode: Mode::Area,
-            ..VerifyContext::default()
-        };
+        let cx = VerifyContext { region: &region, model: Some(&part), tool: &g, stock_top_z: 0.0, clearance_z: 5.0, gouge_tol: 0.01, z_tol: 1e-6, mode: Mode::Area, ..VerifyContext::default() };
         assert_eq!(verify(&t, &cx), Vec::new(), "{level:?}: {:?}", t.notes);
     }
 }
@@ -168,19 +110,9 @@ fn a_ramp_transition_onto_a_moved_start_keeps_the_margin_and_dives_into_no_stock
     let region = rect(7.2, 5.2);
     let mut read = 0;
     for center_cutting in [true, false] {
-        for strategy in [
-            PocketStrategy::Waterline,
-            PocketStrategy::OffsetRings,
-            PocketStrategy::Adaptive,
-        ] {
+        for strategy in [PocketStrategy::Waterline, PocketStrategy::OffsetRings, PocketStrategy::Adaptive] {
             for level in [Link::Clearance, Link::Retract, Link::KeepDown] {
-                let approach = Approach {
-                    helix_angle: 3.0,
-                    helix_pitch: 0.4,
-                    ramp_angle: 3.0,
-                    center_cutting,
-                    ..Approach::DEFAULT
-                };
+                let approach = Approach { helix_angle: 3.0, helix_pitch: 0.4, ramp_angle: 3.0, center_cutting, ..Approach::DEFAULT };
                 let p = Pocket3DParams {
                     tool_diameter: 6.35,
                     stepover: 0.6,
@@ -194,13 +126,7 @@ fn a_ramp_transition_onto_a_moved_start_keeps_the_margin_and_dives_into_no_stock
                     entry: Entry3D::Helix,
                     helix_radius: 1.27,
                     optimal_load: 0.15,
-                    links: Links {
-                        transition: Some(Entry3D::Ramp),
-                        ramp_angle: 5.0,
-                        level,
-                        approach,
-                        ..Links::ROUGH3D
-                    },
+                    links: Links { transition: Some(Entry3D::Ramp), ramp_angle: 5.0, level, approach, ..Links::ROUGH3D },
                     ..job(level)
                 };
                 let who = format!("center cutting {center_cutting}, {strategy:?}, {level:?}");
@@ -208,44 +134,15 @@ fn a_ramp_transition_onto_a_moved_start_keeps_the_margin_and_dives_into_no_stock
                 let low = low_rapids(&t, 17.0);
                 read += low.len();
                 for (z, floor) in &low {
-                    assert!(
-                        *z >= floor + PLUNGE_HEIGHT - 1e-6,
-                        "{who}: a rapid stops at Z {z:.3} over the floor {floor:.3}"
-                    );
+                    assert!(*z >= floor + PLUNGE_HEIGHT - 1e-6, "{who}: a rapid stops at Z {z:.3} over the floor {floor:.3}");
                 }
                 assert!(crossed_pairs(&t, 0.01).is_empty(), "{who}: crossings");
                 let g = tool(3.175);
-                let cx = VerifyContext {
-                    region: &region,
-                    stock: Some(&region),
-                    model: Some(&part),
-                    tool: &g,
-                    stock_top_z: 12.0,
-                    clearance_z: 22.0,
-                    plunge_stepdown: Some(0.7),
-                    gouge_tol: 0.01,
-                    z_tol: 1e-6,
-                    mode: Mode::Area,
-                    ..VerifyContext::default()
-                };
-                let blocking: Vec<_> = verify(&t, &cx)
-                    .into_iter()
-                    .filter(|w| w.blocks_post())
-                    .collect();
+                let cx = VerifyContext { region: &region, stock: Some(&region), model: Some(&part), tool: &g, stock_top_z: 12.0, clearance_z: 22.0, plunge_stepdown: Some(0.7), gouge_tol: 0.01, z_tol: 1e-6, mode: Mode::Area, ..VerifyContext::default() };
+                let blocking: Vec<_> = verify(&t, &cx).into_iter().filter(|w| w.blocks_post()).collect();
                 assert!(blocking.is_empty(), "{who}: {blocking:?}");
                 if !center_cutting {
-                    assert_eq!(
-                        first_solid_plunge(
-                            &t,
-                            3.175,
-                            &Solid {
-                                top: 12.0,
-                                footprint: Some(&region)
-                            }
-                        ),
-                        None,
-                        "{who}"
-                    );
+                    assert_eq!(first_solid_plunge(&t, 3.175, &Solid { top: 12.0, footprint: Some(&region) }), None, "{who}");
                 }
             }
         }

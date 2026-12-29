@@ -37,9 +37,7 @@ pub fn lifted_cut(path: &Toolpath, dex: &mut Stock, r: f64) -> Result<Option<Poi
         if planar && m.kind == MoveKind::Feed {
             match plane {
                 Some(z) if m.to.z > z + 1e-6 => {
-                    if let Some(p) =
-                        first_stock(&dex.columns()?, m.segments3(0.01).as_slice(), inner, step)
-                    {
+                    if let Some(p) = first_stock(&dex.columns()?, m.segments3(0.01).as_slice(), inner, step) {
                         return Ok(Some(p));
                     }
                 }
@@ -53,22 +51,13 @@ pub fn lifted_cut(path: &Toolpath, dex: &mut Stock, r: f64) -> Result<Option<Poi
 
 /// The first sample along `segs` whose disc (radius `inner`) stands
 /// over a column above the sample's height.
-fn first_stock(
-    dex: &Columns<'_>,
-    segs: &[(Point3, Point3)],
-    inner: f64,
-    step: f64,
-) -> Option<Point3> {
+fn first_stock(dex: &Columns<'_>, segs: &[(Point3, Point3)], inner: f64, step: f64) -> Option<Point3> {
     for &(a, b) in segs {
         let len = (b.x - a.x).hypot(b.y - a.y);
         let n = ((len / step).ceil() as usize).clamp(1, 1 << 16);
         for k in 0..=n {
             let t = k as f64 / n as f64;
-            let p = Point3::new(
-                a.x + (b.x - a.x) * t,
-                a.y + (b.y - a.y) * t,
-                a.z + (b.z - a.z) * t,
-            );
+            let p = Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
             let mut pts = vec![Point2::new(p.x, p.y)];
             for rr in [0.5 * inner, inner] {
                 for j in 0..RING {
@@ -76,10 +65,7 @@ fn first_stock(
                     pts.push(Point2::new(p.x + rr * ang.cos(), p.y + rr * ang.sin()));
                 }
             }
-            if pts.iter().any(|&q| {
-                dex.col(q)
-                    .is_some_and(|(ix, iy)| dex.top_at(ix, iy) > p.z + Z_EPS)
-            }) {
+            if pts.iter().any(|&q| dex.col(q).is_some_and(|(ix, iy)| dex.top_at(ix, iy) > p.z + Z_EPS)) {
                 return Some(p);
             }
         }

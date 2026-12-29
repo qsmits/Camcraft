@@ -27,10 +27,10 @@
 //! context and every function registered inside it is dropped first.
 
 pub(crate) mod api;
-mod call;
 mod generate;
-mod model_import;
 mod op_view;
+mod model_import;
+mod call;
 mod origin_log;
 // #1862: `cam.importDxf` and the profile view.
 pub(crate) mod dxf;
@@ -40,23 +40,23 @@ pub use api::refusal_text;
 mod report;
 // What a finished run gives back.
 mod outcome;
-pub use outcome::ScriptOutcome;
 use outcome::outcome;
+pub use outcome::ScriptOutcome;
 // The shapes of the generated `cam.d.ts` header.
 mod dts;
 use dts::DTS_TYPES;
 // #3608: the overwrite guard of `cam.save` and `save_project`.
-#[cfg(test)]
-mod load_forget_tests;
 mod save_guard;
+pub(crate) mod window;
 #[cfg(test)]
 mod step_source_tests;
-pub(crate) mod window;
+#[cfg(test)]
+mod load_forget_tests;
 
 use crate::session::Session;
 
 use boa_engine::{Context, JsError, JsString, JsValue, NativeFunction, Source};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -104,82 +104,22 @@ pub(crate) struct Env {
 /// header does not name, nor a header line the runtime does not back.
 pub(crate) const VERBS: &[Verb] = &[
     Verb::new("load", 1, api::v_load, "load(path: string): DocumentInfo"),
-    Verb::new(
-        "save",
-        -1,
-        api::v_save,
-        "save(path?: string | null, options?: { overwrite?: boolean }): { path: string }",
-    ),
-    Verb::new(
-        "import",
-        -1,
-        api::v_import,
-        "import(path: string, name?: string | null, facetBudget?: number | null, units?: \"mm\" | \"in\"): { model: string; facets: number; facet_budget?: number; notes?: string[] }",
-    ),
-    Verb::new(
-        "importDxf",
-        -1,
-        dxf::v_import_dxf,
-        "importDxf(path: string, options?: { setup?: string; units?: \"mm\" | \"in\"; join_tol?: number; name?: string }): DxfProfile",
-    ),
-    Verb::new(
-        "importSvg",
-        -1,
-        dxf::v_import_svg,
-        "importSvg(path: string, options?: { setup?: string; units?: \"mm\" | \"in\"; join_tol?: number; name?: string }): DxfProfile",
-    ),
-    Verb::new(
-        "insertText",
-        -1,
-        text::v_insert_text,
-        "insertText(text: string, options: { height: number; position?: [number, number]; angle?: number; letter_spacing?: number; setup?: string; name?: string }): TextProfile",
-    ),
-    Verb::new(
-        "exportTools",
-        -1,
-        api::v_export_tools,
-        "exportTools(path: string, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; tools: number; format: string }",
-    ),
-    Verb::new(
-        "importTools",
-        -1,
-        api::v_import_tools,
-        "importTools(path: string, mode?: \"add\" | \"update\" | \"replace\", holders?: boolean, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; format: string; mode: string; added: string[]; renamed: { from: string; to: string }[]; skipped: string[]; updated: string[]; replaced: string[]; removed: string[]; holders: number; holders_left_out: number; summary: string }",
-    ),
-    Verb::new(
-        "operations",
-        0,
-        api::v_operations,
-        "operations(): OperationInfo[]",
-    ),
-    Verb::new(
-        "generate",
-        -1,
-        api::v_generate,
-        "generate(...names: string[]): OperationInfo[]",
-    ),
-    Verb::new(
-        "verify",
-        -1,
-        api::v_verify,
-        "verify(...names: string[]): VerifyReport",
-    ),
-    Verb::new(
-        "post",
-        1,
-        api::v_post,
-        "post(options: PostOptions): PostResult",
-    ),
+    Verb::new("save", -1, api::v_save, "save(path?: string | null, options?: { overwrite?: boolean }): { path: string }"),
+    Verb::new("import", -1, api::v_import, "import(path: string, name?: string | null, facetBudget?: number | null, units?: \"mm\" | \"in\"): { model: string; facets: number; facet_budget?: number; notes?: string[] }"),
+    Verb::new("importDxf", -1, dxf::v_import_dxf, "importDxf(path: string, options?: { setup?: string; units?: \"mm\" | \"in\"; join_tol?: number; name?: string }): DxfProfile"),
+    Verb::new("importSvg", -1, dxf::v_import_svg, "importSvg(path: string, options?: { setup?: string; units?: \"mm\" | \"in\"; join_tol?: number; name?: string }): DxfProfile"),
+    Verb::new("insertText", -1, text::v_insert_text, "insertText(text: string, options: { height: number; position?: [number, number]; angle?: number; letter_spacing?: number; setup?: string; name?: string }): TextProfile"),
+    Verb::new("exportTools", -1, api::v_export_tools, "exportTools(path: string, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; tools: number; format: string }"),
+    Verb::new("importTools", -1, api::v_import_tools, "importTools(path: string, mode?: \"add\" | \"update\" | \"replace\", holders?: boolean, format?: \"auto\" | \"camtools\" | \"pathpilot\" | \"hurco\", units?: \"mm\" | \"inch\"): { path: string; format: string; mode: string; added: string[]; renamed: { from: string; to: string }[]; skipped: string[]; updated: string[]; replaced: string[]; removed: string[]; holders: number; holders_left_out: number; summary: string }"),
+    Verb::new("operations", 0, api::v_operations, "operations(): OperationInfo[]"),
+    Verb::new("generate", -1, api::v_generate, "generate(...names: string[]): OperationInfo[]"),
+    Verb::new("verify", -1, api::v_verify, "verify(...names: string[]): VerifyReport"),
+    Verb::new("post", 1, api::v_post, "post(options: PostOptions): PostResult"),
     Verb::new("report", 0, api::v_report, "report(): JobReport"),
     Verb::new("check", 0, api::v_check, "check(): VerifyReport"),
     Verb::new("result", 0, api::v_result, "result(): unknown"),
     Verb::new("log", -1, api::v_log, "log(...values: unknown[]): null"),
-    Verb::new(
-        "call",
-        -1,
-        call::v_call,
-        "call(tool: string, args?: Record<string, unknown>): unknown",
-    ),
+    Verb::new("call", -1, call::v_call, "call(tool: string, args?: Record<string, unknown>): unknown"),
 ];
 
 pub(crate) type VerbFn = fn(&mut Env, Vec<Value>) -> Result<Value, String>;
@@ -323,11 +263,7 @@ fn dispatch(raw: *const RefCell<Env>, args: &[JsValue]) -> String {
     // An arity break is a refusal like any other: recorded even when
     // the script catches it, because the job did not run as typed.
     if verb.arity >= 0 && list.len() != verb.arity as usize {
-        let line = format!(
-            "{name}: takes {} argument(s), got {}",
-            verb.arity,
-            list.len()
-        );
+        let line = format!("{name}: takes {} argument(s), got {}", verb.arity, list.len());
         env.errors.push(line.clone());
         return err_envelope(line);
     }
@@ -380,11 +316,7 @@ pub fn bindings() -> String {
     let mut s = String::from(DTS_TYPES);
     s.push_str("interface CamApi {\n");
     for v in VERBS {
-        let note = if v.arity < 0 {
-            "variadic".to_owned()
-        } else {
-            format!("arity {}", v.arity)
-        };
+        let note = if v.arity < 0 { "variadic".to_owned() } else { format!("arity {}", v.arity) };
         s.push_str(&format!("  {};  // {note}\n", v.ts));
     }
     s.push_str("}\n\ndeclare const cam: CamApi;\n");
@@ -394,19 +326,17 @@ pub fn bindings() -> String {
 /// f64 -> a JSON number, NaN-safe: non-finite answers are `null`,
 /// never the invalid JSON a raw NaN would be (js.rs's `lit` law).
 pub(crate) fn fnum(v: f64) -> Value {
-    if v.is_finite() { json!(v) } else { Value::Null }
+    if v.is_finite() {
+        json!(v)
+    } else {
+        Value::Null
+    }
 }
 
 /// The document's operation inventory, in program order, for the two
 /// views that read the same list (the `operations()` verb and the
 /// per-op `verify()` roll-up).
-pub(crate) fn inventory(
-    env: &Env,
-) -> Vec<(
-    String,
-    flecs_ecs::prelude::Entity,
-    crate::operation::OpStatus,
-)> {
+pub(crate) fn inventory(env: &Env) -> Vec<(String, flecs_ecs::prelude::Entity, crate::operation::OpStatus)> {
     crate::setup::operation_order(env.session.world())
         .into_iter()
         .map(|(name, e)| {
@@ -425,10 +355,7 @@ pub(crate) fn only_keys(obj: &Value, allowed: &[&str]) -> Result<BTreeMap<String
     };
     for (k, v) in map {
         if !allowed.contains(&k.as_str()) {
-            return Err(format!(
-                "unknown option \"{k}\" - this verb knows: {}",
-                allowed.join(", ")
-            ));
+            return Err(format!("unknown option \"{k}\" - this verb knows: {}", allowed.join(", ")));
         }
         out.insert(k.clone(), v.clone());
     }

@@ -5,10 +5,7 @@ use super::parse_in_time;
 use camcraft_gcode::{Dialect, ParseOptions, parse_with_move_limit};
 
 fn fanuc() -> ParseOptions {
-    ParseOptions {
-        dialect: Dialect::fanuc(),
-        ..Default::default()
-    }
+    ParseOptions { dialect: Dialect::fanuc(), ..Default::default() }
 }
 
 const NESTED: &str = "\
@@ -43,10 +40,7 @@ fn nested_calls_preserve_modal_state_and_map_repeated_moves_to_their_source() {
     for (i, line) in lines.into_iter().enumerate() {
         assert_eq!(p.line_map.line_for(0, i), Some(line));
     }
-    assert_eq!(
-        p.line_map.moves_on_line(12).collect::<Vec<_>>(),
-        [(0, 2), (0, 4)]
-    );
+    assert_eq!(p.line_map.moves_on_line(12).collect::<Vec<_>>(), [(0, 2), (0, 4)]);
     let end = p.sections[0].toolpath.moves[5].to;
     assert_eq!((end.x, end.y), (5.0, 5.0));
 }
@@ -63,19 +57,13 @@ fn definitions_are_not_inline_and_calls_can_target_an_earlier_definition() {
 #[test]
 fn subprogram_tool_change_and_passive_events_stay_in_execution_order() {
     let nc = "G21 G90\nT1 M6\nG0 Z20\nM98 P2\nX5\nM10\nM30\nO2\nT2 M6\nM11\nG0 X3\nM99";
-    let options = ParseOptions {
-        passive_m: vec![10, 11],
-        ..fanuc()
-    };
+    let options = ParseOptions { passive_m: vec![10, 11], ..fanuc() };
     let p = parse_in_time(nc, &options).unwrap();
     assert_eq!(p.sections.len(), 2);
     assert_eq!(p.sections[0].tool_number, Some(1));
     assert_eq!(p.sections[1].tool_number, Some(2));
     assert_eq!(p.sections[1].move_lines, [11, 5]);
-    assert_eq!(
-        p.passive_m.iter().map(|m| m.line).collect::<Vec<_>>(),
-        [10, 6]
-    );
+    assert_eq!(p.passive_m.iter().map(|m| m.line).collect::<Vec<_>>(), [10, 6]);
 }
 
 #[test]
@@ -175,17 +163,11 @@ fn other_presets_keep_their_refusal_and_comments_do_not_call() {
         Dialect::tormach(),
         Dialect::carvera(),
     ] {
-        let opts = ParseOptions {
-            dialect,
-            ..Default::default()
-        };
+        let opts = ParseOptions { dialect, ..Default::default() };
         let e = parse_in_time(NESTED, &opts).unwrap_err();
         assert_eq!(e.line(), 4);
         assert!(e.to_string().contains("M98"));
     }
     let nc = "(M98 P10)\nG21 G0 X1 ; M99\nM30";
-    assert_eq!(
-        parse_in_time(nc, &fanuc()).unwrap().sections[0].move_lines,
-        [2]
-    );
+    assert_eq!(parse_in_time(nc, &fanuc()).unwrap().sections[0].move_lines, [2]);
 }

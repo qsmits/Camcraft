@@ -5,13 +5,13 @@
 //! Provenance: our own code over `post_hold` and the document copy; no
 //! HSMWorks material.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
 use camcraft_post::watch::Scope;
 use flecs_ecs::prelude::World;
 
-use super::{CANCELLED, STOPPED, Stage, Watch, hold};
+use super::{hold, Stage, Watch, CANCELLED, STOPPED};
 use crate::document_copy::{NotCopyable, Staged};
 use crate::jobs::BeforeRun;
 
@@ -35,12 +35,7 @@ pub fn hold_in_window(world: &World) -> Option<String> {
 /// refusal by name (never a pass), and so is a stop of `watch`. `before`
 /// runs first (tests hold a job).
 #[must_use]
-pub fn check_hold(
-    staged: Staged,
-    per_op: bool,
-    before: Option<BeforeRun>,
-    watch: Arc<Watch>,
-) -> HoldChecked {
+pub fn check_hold(staged: Staged, per_op: bool, before: Option<BeforeRun>, watch: Arc<Watch>) -> HoldChecked {
     let _scope = Scope::install(Arc::clone(&watch));
     let held = catch_unwind(AssertUnwindSafe(|| {
         if let Some(before) = before {
@@ -55,9 +50,5 @@ pub fn check_hold(
         }
     }))
     .unwrap_or_else(|_| HoldChecked::Held(Err(STOPPED.into())));
-    if watch.stopped() {
-        HoldChecked::Held(Err(CANCELLED.to_owned()))
-    } else {
-        held
-    }
+    if watch.stopped() { HoldChecked::Held(Err(CANCELLED.to_owned())) } else { held }
 }

@@ -30,10 +30,7 @@ pub struct SetSheetJob {
 
 impl std::fmt::Debug for SetSheetJob {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SetSheetJob")
-            .field("setup", &self.setup)
-            .field("next", &self.next)
-            .finish_non_exhaustive()
+        f.debug_struct("SetSheetJob").field("setup", &self.setup).field("next", &self.next).finish_non_exhaustive()
     }
 }
 
@@ -41,8 +38,7 @@ fn active_setup(world: &World) -> Result<(String, Option<SheetJob>), CommandErro
     let setup = crate::setup::active(world).ok_or_else(|| {
         CommandError::Needs("a sheet job belongs to a setup - add a setup first".into())
     })?;
-    let entity =
-        model::find_by_name(world, &setup).ok_or_else(|| CommandError::NotFound(setup.clone()))?;
+    let entity = model::find_by_name(world, &setup).ok_or_else(|| CommandError::NotFound(setup.clone()))?;
     let prev = entity
         .entity_view(world)
         .try_get::<&SetupDef>(|d| d.sheet_job)
@@ -60,34 +56,17 @@ impl SetSheetJob {
             return Err(CommandError::Invalid(why));
         }
         let (setup, prev) = active_setup(world)?;
-        let (cx, cy, z0) =
-            model::stock_world_aabb_for(world, Some(&setup)).map_or((0.0, 0.0, 0.0), |b| {
-                (
-                    (b.min.x + b.max.x) / 2.0,
-                    (b.min.y + b.max.y) / 2.0,
-                    b.min.z,
-                )
-            });
+        let (cx, cy, z0) = model::stock_world_aabb_for(world, Some(&setup)).map_or((0.0, 0.0, 0.0), |b| {
+            ((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0, b.min.z)
+        });
         let (stock_at, origin) = sheet_job::placement(&job, cx, cy, z0);
-        let shape = StockShape::Box {
-            dx: job.length,
-            dy: job.width,
-            dz: job.thickness,
-        };
+        let shape = StockShape::Box { dx: job.length, dy: job.width, dz: job.thickness };
         let stock = SetStock::new(world, shape, stock_at)?;
         // #8281: the zero is a point of the new stock box - store it, so a
         // later stock change carries the origin (and names it).
-        let anchor = WcsStockAnchor::on(
-            crate::setup::stock_entity_name(world, Some(&setup)),
-            sheet_job::zero_cell(&job),
-        );
+        let anchor = WcsStockAnchor::on(crate::setup::stock_entity_name(world, Some(&setup)), sheet_job::zero_cell(&job));
         let wcs = SetWcsOrigin::for_setup(world, Some(&setup), origin)?.anchored(anchor);
-        Ok(Self {
-            setup,
-            steps: vec![Box::new(stock), Box::new(wcs)],
-            prev,
-            next: Some(job),
-        })
+        Ok(Self { setup, steps: vec![Box::new(stock), Box::new(wcs)], prev, next: Some(job) })
     }
 
     /// Drop the active setup's sheet-job record; the stock and the WCS
@@ -95,16 +74,9 @@ impl SetSheetJob {
     pub fn clear(world: &World) -> Result<Self, CommandError> {
         let (setup, prev) = active_setup(world)?;
         if prev.is_none() {
-            return Err(CommandError::Invalid(format!(
-                "setup '{setup}' states no sheet job"
-            )));
+            return Err(CommandError::Invalid(format!("setup '{setup}' states no sheet job")));
         }
-        Ok(Self {
-            setup,
-            steps: Vec::new(),
-            prev,
-            next: None,
-        })
+        Ok(Self { setup, steps: Vec::new(), prev, next: None })
     }
 
     /// The setup this command writes.

@@ -41,21 +41,14 @@ pub fn undercut_step_limit(cutter: &Undercut, depth: Option<f64>) -> f64 {
         Head::Disc { corner_r } => cutter.r - corner_r.max(0.0).min(cutter.r),
         // The profile widens up to its corner's equator and narrows from
         // there, so its narrowest point is at one end of the material.
-        Head::Dove { .. } => cutter
-            .rho(0.0)
-            .min(cutter.rho(cutter.head_top().min(depth))),
+        Head::Dove { .. } => cutter.rho(0.0).min(cutter.rho(cutter.head_top().min(depth))),
         Head::Ball => cutter.rho(cutter.r.min(depth)),
     }
 }
 
 /// Refuses by name a `stepover` whose passes, out to `h` on each side of
 /// the centreline, leave a strip standing in material `depth` mm deep.
-pub(super) fn clears(
-    cutter: &Undercut,
-    stepover: f64,
-    h: f64,
-    depth: Option<f64>,
-) -> Result<(), GenError> {
+pub(super) fn clears(cutter: &Undercut, stepover: f64, h: f64, depth: Option<f64>) -> Result<(), GenError> {
     let limit = undercut_step_limit(cutter, depth);
     if stepover.min(h) <= limit + 1e-9 {
         return Ok(());
@@ -70,11 +63,7 @@ pub(super) fn clears(
     }
     let whose = match cutter.head {
         Head::Disc { corner_r } => {
-            if corner_r > 0.0 {
-                "the width of its flat at the floor"
-            } else {
-                "the width of its head"
-            }
+            if corner_r > 0.0 { "the width of its flat at the floor" } else { "the width of its head" }
         }
         Head::Dove { .. } => "the narrow end of its head",
         Head::Ball => "the width of its ball in the material",

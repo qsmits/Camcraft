@@ -103,8 +103,7 @@ impl SetOperationGeometry {
         // new picks must answer them, in order, before the swap lands.
         // Params that never read the selection pass exactly as before.
         let mut reads_sel = false;
-        prev.params
-            .for_each_height(|h| reads_sel |= h.reference.is_selection());
+        prev.params.for_each_height(|h| reads_sel |= h.reference.is_selection());
         if reads_sel {
             super::gates::heights_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
         }
@@ -114,24 +113,13 @@ impl SetOperationGeometry {
         // A probe's pick seeds its touch (#171) in this same command, so
         // one undo takes back the pick and the seed together; a pick the
         // probe cannot touch is refused here, by name.
-        let mut params = match crate::operation::probe_from_picks(
-            world,
-            prev.setup.as_deref(),
-            &prev.params,
-            src_items(&src),
-        ) {
+        let mut params = match crate::operation::probe_from_picks(world, prev.setup.as_deref(), &prev.params, src_items(&src)) {
             Some(seeded) => seeded.map_err(CommandError::Invalid)?,
             None => prev.params.clone(),
         };
         // #1504: a Slot's picks seed the slot that fills them, in this
         // same command - one undo takes back the pick and the seed.
-        params = crate::operation::slot_from_picks(
-            world,
-            prev.setup.as_deref(),
-            &params,
-            src_items(&src),
-        )
-        .unwrap_or(params);
+        params = crate::operation::slot_from_picks(world, prev.setup.as_deref(), &params, src_items(&src)).unwrap_or(params);
         super::gates::slot_gate(world, prev.setup.as_deref(), &src, &params, &prev.tool)?;
         let explicit_rows = overrides.is_some();
         if let Some(ovs) = overrides {
@@ -149,14 +137,10 @@ impl SetOperationGeometry {
                 )));
             }
         }
-        if !explicit_rows {
-            crate::operation::reconcile_chain_rows(world, &src, &mut params);
-        }
+        if !explicit_rows { crate::operation::reconcile_chain_rows(world, &src, &mut params); }
         let side_issue = if explicit_rows {
             crate::operation::side_pick_sane(world, &params, &src)
-        } else {
-            crate::operation::side_sane(world, &params, &src)
-        };
+        } else { crate::operation::side_sane(world, &params, &src) };
         if let Some(why) = side_issue {
             return Err(CommandError::Invalid(why));
         }
@@ -170,24 +154,9 @@ impl SetOperationGeometry {
         {
             return Err(CommandError::Invalid(why));
         }
-        let next = Operation {
-            src,
-            params,
-            ..prev.clone()
-        };
-        let review = crate::commands::turn_places::Review::edit(
-            world,
-            name,
-            &prev,
-            &next,
-            Default::default(),
-        );
-        Ok(SetOperationGeometry {
-            name: name.to_string(),
-            prev,
-            next,
-            review,
-        })
+        let next = Operation { src, params, ..prev.clone() };
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, Default::default());
+        Ok(SetOperationGeometry { name: name.to_string(), prev, next, review })
     }
 }
 
@@ -227,12 +196,7 @@ impl BodyPicks {
             return Self::Sketch(sketch.data);
         }
         match model::features_of(world, &entity) {
-            Some(features) => Self::Solid {
-                entity,
-                features,
-                faces: None,
-                chains: None,
-            },
+            Some(features) => Self::Solid { entity, features, faces: None, chains: None },
             None => Self::NoGeometry,
         }
     }
@@ -268,12 +232,7 @@ impl BodyPicks {
                 "'{}' has no geometry to select from",
                 g.entity
             ))),
-            Self::Solid {
-                entity,
-                features,
-                faces,
-                chains,
-            } => {
+            Self::Solid { entity, features, faces, chains } => {
                 let found = match &g.feature {
                     FeatureSel::Face(id) => faces
                         .get_or_insert_with(|| model::face_ids(features))

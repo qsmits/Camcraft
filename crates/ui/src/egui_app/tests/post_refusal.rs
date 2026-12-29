@@ -9,14 +9,14 @@
 //! involved.
 
 use super::*;
+use egui_kittest::kittest::NodeT;
 use crate::egui_app::post_refusal::{CHANGED_NOTE, TITLE};
 use crate::egui_app::view_notices::{DETAILS, STATUS_SECONDS};
-use egui_kittest::kittest::NodeT;
 
-#[path = "post_refusal/findings.rs"]
-mod findings;
 #[path = "post_refusal/post_hold_job.rs"]
 mod post_hold_job;
+#[path = "post_refusal/findings.rs"]
+mod findings;
 #[path = "post_refusal/post_job.rs"]
 mod post_job;
 #[path = "post_refusal/post_job_progress.rs"]
@@ -31,9 +31,7 @@ fn nothing_written(file: &str) -> String {
 
 /// The refusal toast's painted words and where, while it shows.
 fn toast(h: &Harness<'static, ShellUi>) -> Option<(String, egui::Pos2)> {
-    super::structural::painted(h)
-        .into_iter()
-        .find(|(t, _)| t.starts_with(&format!("{TITLE}: ")))
+    super::structural::painted(h).into_iter().find(|(t, _)| t.starts_with(&format!("{TITLE}: ")))
 }
 
 /// Open the Details notice from the toast.
@@ -58,16 +56,8 @@ fn post_the_seed(h: &mut Harness<'static, ShellUi>, path: &std::path::Path) -> S
     h.run();
     let st = &h.state().state;
     // #6185: the status line is the word and one clause; the reason is the window's.
-    assert_eq!(
-        st.status, "Post refused (nothing was written)",
-        "{}",
-        st.status
-    );
-    st.post_refusal
-        .as_ref()
-        .unwrap_or_else(|| panic!("the seed's post is refused (status: {})", st.status))
-        .reason
-        .clone()
+    assert_eq!(st.status, "Post refused (nothing was written)", "{}", st.status);
+    st.post_refusal.as_ref().unwrap_or_else(|| panic!("the seed's post is refused (status: {})", st.status)).reason.clone()
 }
 
 /// Re-cut the seed's contour as a 0.5 mm top skim and regenerate it:
@@ -111,14 +101,8 @@ fn a_refused_post_groups_92_findings_below_the_cause_and_fix() {
         "the toast names the cause and that nothing was written: {words}"
     );
     open_details(&mut harness);
-    let file = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    assert!(
-        harness.query_by_label(&nothing_written(&file)).is_some(),
-        "the notice says nothing was written"
-    );
+    let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    assert!(harness.query_by_label(&nothing_written(&file)).is_some(), "the notice says nothing was written");
     let labels: Vec<_> = harness
         .root()
         .children_recursive()
@@ -183,14 +167,8 @@ fn a_refused_post_groups_92_findings_below_the_cause_and_fix() {
     // OK ends the notice, never the refusal.
     harness.get_by_label("OK").click();
     harness.run();
-    assert!(
-        harness.query_by_label("Gate report").is_none(),
-        "OK closes the notice"
-    );
-    assert!(
-        harness.state().state.post_refusal.is_some(),
-        "the refusal stands"
-    );
+    assert!(harness.query_by_label("Gate report").is_none(), "OK closes the notice");
+    assert!(harness.state().state.post_refusal.is_some(), "the refusal stands");
     assert!(toast(&harness).is_some(), "and its toast");
 }
 
@@ -252,10 +230,7 @@ fn an_edit_after_the_refusal_notes_it_and_a_successful_post_retires_it() {
         "an edit keeps the original gate report"
     );
     let (words, _) = toast(&harness).expect("the toast stays after an edit");
-    assert!(
-        words.ends_with("The document has changed since."),
-        "the toast says it may no longer hold: {words}"
-    );
+    assert!(words.ends_with("The document has changed since."), "the toast says it may no longer hold: {words}");
     open_details(&mut harness);
     assert!(
         harness.query_by_label(CHANGED_NOTE).is_some(),
@@ -294,28 +269,17 @@ fn the_refusal_toast_has_no_close_and_never_times_out() {
     // No close on the refusal's toast: no button level with its words at
     // its right end (the status toast's close is above it), up to the edge of
     // the view: a button of the Properties card can be as high.
-    let edge = harness
-        .state()
-        .dock
-        .rect_of(&Tab::Viewport)
-        .expect("the view")
-        .right();
+    let edge = harness.state().dock.rect_of(&Tab::Viewport).expect("the view").right();
     let closes = harness
         .query_all_by_role(egui::accesskit::Role::Button)
-        .filter(|n| {
-            (at.x + 40.0..edge).contains(&n.rect().center().x)
-                && (n.rect().center().y - at.y).abs() < 10.0
-        })
+        .filter(|n| (at.x + 40.0..edge).contains(&n.rect().center().x) && (n.rect().center().y - at.y).abs() < 10.0)
         .count();
     assert_eq!(closes, 0, "the refusal's toast has no close");
     // Long past a status toast's lifetime it still shows.
     let steps = (STATUS_SECONDS * 4.0 * 3.0) as usize;
     harness.run_steps(steps);
     assert!(toast(&harness).is_some(), "a refusal never times out");
-    assert!(
-        harness.state().state.post_refusal.is_some(),
-        "the refusal stands"
-    );
+    assert!(harness.state().state.post_refusal.is_some(), "the refusal stands");
 }
 
 #[test]
@@ -355,17 +319,9 @@ fn the_refusal_toast_cuts_a_long_cause_at_its_limit_and_not_before() {
     let st = &h.state().state;
     let whole = "c".repeat(TOAST_CAUSE_CHARS);
     let r = PostRefusal::new(st, std::path::PathBuf::from("out.nc"), whole.clone());
-    assert_eq!(
-        r.toast_text(st.doc_version),
-        format!("{TITLE}: {whole}. Nothing was written to out.nc."),
-        "a cause of the limit shows whole"
-    );
+    assert_eq!(r.toast_text(st.doc_version), format!("{TITLE}: {whole}. Nothing was written to out.nc."), "a cause of the limit shows whole");
     let r = PostRefusal::new(st, std::path::PathBuf::from("out.nc"), format!("{whole}d"));
-    assert_eq!(
-        r.toast_text(st.doc_version),
-        format!("{TITLE}: {whole}\u{2026}. Nothing was written to out.nc."),
-        "one more character is cut"
-    );
+    assert_eq!(r.toast_text(st.doc_version), format!("{TITLE}: {whole}\u{2026}. Nothing was written to out.nc."), "one more character is cut");
 }
 
 #[test]
@@ -374,36 +330,16 @@ fn a_refused_per_operation_post_has_its_toast_and_issues_row() {
     harness.run();
     let dir = std::env::temp_dir().join(format!("camcraft-refusal-perop-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::PostProgramFolder(dir.clone()));
+    harness.state_mut().state.pending.push_back(CommandKind::PostProgramFolder(dir.clone()));
     harness.run();
     let st = &harness.state().state;
-    assert_eq!(
-        *st.status, "Post refused (nothing was written)",
-        "the seed's per-operation post is refused: {}",
-        st.status
-    );
-    let refusal = st
-        .post_refusal
-        .as_ref()
-        .expect("a per-operation refusal stands as the whole post's does");
+    assert_eq!(*st.status, "Post refused (nothing was written)", "the seed's per-operation post is refused: {}", st.status);
+    let refusal = st.post_refusal.as_ref().expect("a per-operation refusal stands as the whole post's does");
     assert_eq!(refusal.path, dir);
     let (words, _) = toast(&harness).expect("its toast shows");
-    let name = dir
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    assert!(
-        words.contains(&format!("Nothing was written to {name}.")),
-        "{words}"
-    );
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    assert!(words.contains(&format!("Nothing was written to {name}.")), "{words}");
     let rows = crate::egui_app::issues_card::rows::collect(&harness.state().state);
-    assert!(
-        rows.iter().any(|r| r.cause.starts_with("Post refused: ")),
-        "and its Issues row: {rows:?}"
-    );
+    assert!(rows.iter().any(|r| r.cause.starts_with("Post refused: ")), "and its Issues row: {rows:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

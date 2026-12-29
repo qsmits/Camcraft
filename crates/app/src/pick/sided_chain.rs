@@ -27,11 +27,7 @@ use super::{feature_graph_shared_in, source_partition};
 /// and when the graph's features are not `features`: the sides index the
 /// graph's edges, so they never meet another mesh's edges.
 #[must_use]
-pub fn chain_sides(
-    world: &World,
-    entity: &Entity,
-    features: &Features,
-) -> Option<Arc<[SourceSides]>> {
+pub fn chain_sides(world: &World, entity: &Entity, features: &Features) -> Option<Arc<[SourceSides]>> {
     let part = source_partition(world, entity)?;
     let tris = model::facets_of(world, entity)?;
     let g = feature_graph_shared_in(&tris, Some(&part));
@@ -39,21 +35,14 @@ pub fn chain_sides(
     let same = std::ptr::eq(f, features)
         || (f.verts == features.verts
             && f.edges.len() == features.edges.len()
-            && f.edges.iter().zip(&features.edges).all(|(x, y)| {
-                (x.a, x.b, x.facets, x.n_facets) == (y.a, y.b, y.facets, y.n_facets)
-            }));
+            && f.edges.iter().zip(&features.edges).all(|(x, y)| (x.a, x.b, x.facets, x.n_facets) == (y.a, y.b, y.facets, y.n_facets)));
     if same { g.sides.clone() } else { None }
 }
 
 /// `model::resolve_chain` for a chain picked on `entity`: with the source
 /// sides of its pick graph, so a joined source-face edge resolves whole.
 #[must_use]
-pub fn resolve_chain_of(
-    world: &World,
-    entity: &Entity,
-    features: &Arc<Features>,
-    id: ChainId,
-) -> Option<Chain> {
+pub fn resolve_chain_of(world: &World, entity: &Entity, features: &Arc<Features>, id: ChainId) -> Option<Chain> {
     let sides = chain_sides(world, entity, features);
     model::resolve_chain_in(features, sides.as_ref(), id)
 }

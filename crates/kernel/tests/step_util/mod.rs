@@ -67,10 +67,7 @@ pub struct MeshMeasure {
 /// Measures a triangle soup after scaling it by `k`. `None` for a mesh
 /// with an index out of range or a coordinate that is not finite.
 pub fn mesh_measure(positions: &[P3], tris: &[[usize; 3]], k: f64) -> Option<MeshMeasure> {
-    let pos: Vec<P3> = positions
-        .iter()
-        .map(|p| [p[0] * k, p[1] * k, p[2] * k])
-        .collect();
+    let pos: Vec<P3> = positions.iter().map(|p| [p[0] * k, p[1] * k, p[2] * k]).collect();
     let volume = mesh_signed_volume(&pos, tris)?;
     let mut area = 0.0_f64;
     let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -174,8 +171,7 @@ fn solidcore_mesh_text(text: &str) -> Result<SolidcoreMesh, String> {
         let (plan, stats) = solidcore_tess::plan(&s.brep, &tol, size).map_err(|e| e.to_string())?;
         let (mesh, refused) = plan.evaluate();
         for r in stats.unmeshed.iter().chain(&stats.lenient).chain(&refused) {
-            out.refused_faces
-                .push(format!("face {}: {}", r.face, r.reason));
+            out.refused_faces.push(format!("face {}: {}", r.face, r.reason));
         }
         out.over_tolerance += stats.over_tolerance.len() + stats.edges_capped.len();
         let positions: Vec<P3> = mesh.positions.iter().map(|p| [p.x, p.y, p.z]).collect();

@@ -31,11 +31,7 @@ pub(super) const MAX_CELLS_PER_AXIS: usize = 4096;
 pub fn cells_across(extent: f64, cell: f64) -> usize {
     let r = extent / cell;
     let k = r.round();
-    if k >= 1.0 && (r - k).abs() <= 1e-9 * k {
-        k as usize
-    } else {
-        r.ceil() as usize
-    }
+    if k >= 1.0 && (r - k).abs() <= 1e-9 * k { k as usize } else { r.ceil() as usize }
 }
 
 /// The edge at `v` on a lattice locked to the origin, in cells: the floor

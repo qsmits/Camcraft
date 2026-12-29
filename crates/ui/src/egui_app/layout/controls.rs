@@ -63,37 +63,16 @@ pub fn note(ui: &mut Ui, text: impl Into<String>) -> Response {
 /// field under the seam's commit policy (`fields::numeric`, #5038), so
 /// focus that leaves without typing writes nothing. It joins the pane's
 /// Tab / Enter ring (#2516) and is named by the row's label (#1119).
-pub(in crate::egui_app) fn drag_row<T: Numeric>(
-    ui: &mut Ui,
-    v: &mut T,
-    range: RangeInclusive<T>,
-    field: Field<'_>,
-) -> Response {
+pub(in crate::egui_app) fn drag_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
     let r = numeric::add(ui, v, range, field);
     seam_field(ui, r)
 }
 
 /// [`drag_row`] filling the room left in a kit row's control column (#5962), else
 /// `CTRL_W` wide.
-pub(in crate::egui_app) fn drag_sized_row<T: Numeric>(
-    ui: &mut Ui,
-    v: &mut T,
-    range: RangeInclusive<T>,
-    field: Field<'_>,
-) -> Response {
-    let size = Vec2::new(
-        super::field_width(ui, super::CTRL_W),
-        ui.spacing().interact_size.y,
-    );
-    drag_row(
-        ui,
-        v,
-        range,
-        Field {
-            size: Some(size),
-            ..field
-        },
-    )
+pub(in crate::egui_app) fn drag_sized_row<T: Numeric>(ui: &mut Ui, v: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+    let size = Vec2::new(super::field_width(ui, super::CTRL_W), ui.spacing().interact_size.y);
+    drag_row(ui, v, range, Field { size: Some(size), ..field })
 }
 
 fn seam_field(ui: &Ui, r: Response) -> Response {
@@ -115,8 +94,7 @@ pub fn readout(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
 /// its narrowest width, and a long read-out is cut (its full text on
 /// hover), so the row never runs past its column.
 pub fn readout_before_field(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
-    let room = (ui.available_width() - super::kit_fill::FIELD_MIN_W - ui.spacing().item_spacing.x)
-        .max(0.0);
+    let room = (ui.available_width() - super::kit_fill::FIELD_MIN_W - ui.spacing().item_spacing.x).max(0.0);
     ui.scope(|ui| {
         ui.set_max_width(room);
         ui.add(Label::new(text).selectable(false).truncate())
@@ -126,12 +104,7 @@ pub fn readout_before_field(ui: &mut Ui, text: impl Into<WidgetText>) -> Respons
 
 /// A compact button that shows if its choice is `selected` and is greyed
 /// out while `enabled` is false (a role choice in a list row).
-pub fn choice_button_enabled(
-    ui: &mut Ui,
-    enabled: bool,
-    selected: bool,
-    label: impl Into<WidgetText>,
-) -> Response {
+pub fn choice_button_enabled(ui: &mut Ui, enabled: bool, selected: bool, label: impl Into<WidgetText>) -> Response {
     ui.add_enabled(enabled, Button::selectable(selected, label))
 }
 
@@ -155,9 +128,5 @@ pub fn button_sized(ui: &mut Ui, size: Vec2, label: impl Into<WidgetText>) -> Re
 /// true the primary draws greyed out.
 #[cfg(test)]
 pub fn button_next_step(ui: &mut Ui, enabled: bool, next_step: bool, label: &str) -> Response {
-    if next_step {
-        super::kit_primary(ui, enabled, label)
-    } else {
-        super::kit_button(ui, enabled, false, label)
-    }
+    if next_step { super::kit_primary(ui, enabled, label) } else { super::kit_button(ui, enabled, false, label) }
 }

@@ -136,11 +136,7 @@ pub fn spindle_reading(facets: &[Triangle], origin: [f64; 3]) -> Option<SpindleR
     if !finite || !lo.is_finite() || !hi.is_finite() {
         radial = f64::NAN;
     }
-    let mid_z = if lo.is_finite() && hi.is_finite() {
-        0.5 * (lo + hi)
-    } else {
-        c.z
-    };
+    let mid_z = if lo.is_finite() && hi.is_finite() { 0.5 * (lo + hi) } else { c.z };
     let t = (mid_z - c.z) / u.z;
     let (ox, oy) = (c.x + u.x * t - origin[0], c.y + u.y * t - origin[1]);
     Some(SpindleReading {
@@ -189,11 +185,7 @@ pub fn set_aside_note(r: &SpindleReading) -> Option<String> {
 /// than about world Z through `origin` (the work offset's world
 /// position) by more than [`SPINDLE_TOL`] anywhere on it. A pass
 /// returns the fit's [`set_aside_note`], if any, for the op to carry.
-pub(super) fn check(
-    facets: &[Triangle],
-    origin: [f64; 3],
-    slot: &str,
-) -> Result<Option<String>, GenError> {
+pub(super) fn check(facets: &[Triangle], origin: [f64; 3], slot: &str) -> Result<Option<String>, GenError> {
     let Some(r) = spindle_reading(facets, origin) else {
         return Ok(None);
     };
@@ -278,9 +270,7 @@ pub(crate) fn post_problem(world: &World, name: &str, e: &Entity) -> Option<Stri
     // the freshness check right after this names that, as it always has.
     let m = super::material_of(world, setup, &op.src).ok()?;
     let why = check(&m.facets, origin, &slot).err()?;
-    Some(format!(
-        "{name}: {why} - fix it and regenerate before posting"
-    ))
+    Some(format!("{name}: {why} - fix it and regenerate before posting"))
 }
 
 #[cfg(test)]

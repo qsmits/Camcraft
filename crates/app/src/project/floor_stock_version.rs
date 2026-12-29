@@ -19,8 +19,7 @@ use super::{ParamsDto, ProjectFile};
 pub const FLOOR_STOCK_PROJECT_VERSION: u32 = 98;
 const _: () = assert!(
     FLOOR_STOCK_PROJECT_VERSION > WCS_FROM_PIVOT_PROJECT_VERSION
-        && FLOOR_STOCK_PROJECT_VERSION
-            > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
+        && FLOOR_STOCK_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION
         && FLOOR_STOCK_PROJECT_VERSION > COARSE_CAUSE_PROJECT_VERSION
         && FLOOR_STOCK_PROJECT_VERSION > PREDRILLED_ONLY_PROJECT_VERSION
         && FLOOR_STOCK_PROJECT_VERSION > RETRACT_FEED_PROJECT_VERSION
@@ -57,8 +56,7 @@ pub(super) fn normalize_conditional_versions(file: &mut ProjectFile) {
     // project shape, which the DTOs read natively. Such a file may also hold
     // the v91, v93, v94, v95, v96 and v97 records, which the DTOs read
     // natively too.
-    if file.version == FLOOR_STOCK_PROJECT_VERSION && FLOOR_STOCK_PROJECT_VERSION > PROJECT_VERSION
-    {
+    if file.version == FLOOR_STOCK_PROJECT_VERSION && FLOOR_STOCK_PROJECT_VERSION > PROJECT_VERSION {
         file.version = PROJECT_VERSION;
     }
     // #5455: the WCS-from-pivot step (v97) adds one setup key to the current
@@ -80,9 +78,7 @@ pub(super) fn normalize_conditional_versions(file: &mut ProjectFile) {
     }
     // #4670: the coarse_cause step (v95) adds one optional key to EntityDto;
     // read it natively.
-    if file.version == COARSE_CAUSE_PROJECT_VERSION
-        && COARSE_CAUSE_PROJECT_VERSION > PROJECT_VERSION
-    {
+    if file.version == COARSE_CAUSE_PROJECT_VERSION && COARSE_CAUSE_PROJECT_VERSION > PROJECT_VERSION {
         file.version = PROJECT_VERSION;
     }
     // #1449: the pre-drilled only step (v94) adds one approach key to the
@@ -95,8 +91,7 @@ pub(super) fn normalize_conditional_versions(file: &mut ProjectFile) {
     }
     // #4596: the model group step adds group rows to the current project
     // shape; read them natively.
-    if file.version == MODEL_GROUP_PROJECT_VERSION && MODEL_GROUP_PROJECT_VERSION > PROJECT_VERSION
-    {
+    if file.version == MODEL_GROUP_PROJECT_VERSION && MODEL_GROUP_PROJECT_VERSION > PROJECT_VERSION {
         file.version = PROJECT_VERSION;
     }
     // #4303: the finish step adds records to the current project shape.
@@ -108,9 +103,7 @@ pub(super) fn normalize_conditional_versions(file: &mut ProjectFile) {
     }
     // #4719: the retract-feed step adds one optional key to the current
     // project shape, which the DTOs read natively.
-    if file.version == RETRACT_FEED_PROJECT_VERSION
-        && RETRACT_FEED_PROJECT_VERSION > PROJECT_VERSION
-    {
+    if file.version == RETRACT_FEED_PROJECT_VERSION && RETRACT_FEED_PROJECT_VERSION > PROJECT_VERSION {
         file.version = PROJECT_VERSION;
     }
     // #3406: v86 adds spindle mode to the v85 shape; read the mode

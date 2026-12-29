@@ -50,11 +50,7 @@ fn ring_dist(ring: &[Point2], p: Point2) -> f64 {
         .map(|(a, b)| {
             let (ex, ey, rx, ry) = (b.x - a.x, b.y - a.y, p.x - a.x, p.y - a.y);
             let ee = ex * ex + ey * ey;
-            let t = if ee > 0.0 {
-                ((rx * ex + ry * ey) / ee).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let t = if ee > 0.0 { ((rx * ex + ry * ey) / ee).clamp(0.0, 1.0) } else { 0.0 };
             (rx - t * ex).hypot(ry - t * ey)
         })
         .fold(f64::INFINITY, f64::min)
@@ -62,16 +58,8 @@ fn ring_dist(ring: &[Point2], p: Point2) -> f64 {
 
 fn bounds(ring: &[Point2]) -> (Point2, Point2) {
     ring.iter().fold(
-        (
-            Point2::new(f64::INFINITY, f64::INFINITY),
-            Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
-        ),
-        |(lo, hi), p| {
-            (
-                Point2::new(lo.x.min(p.x), lo.y.min(p.y)),
-                Point2::new(hi.x.max(p.x), hi.y.max(p.y)),
-            )
-        },
+        (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY)),
+        |(lo, hi), p| (Point2::new(lo.x.min(p.x), lo.y.min(p.y)), Point2::new(hi.x.max(p.x), hi.y.max(p.y))),
     )
 }
 
@@ -84,12 +72,7 @@ fn bounds(ring: &[Point2]) -> (Point2, Point2) {
 /// that stands nearer the cavity's wall than the inset; an outline with
 /// more points than the stock sim sweeps; an extent beyond the tool
 /// record's bounds; a section the tool record's own law refuses.
-pub(crate) fn derive_body(
-    cavity: &Cavity,
-    spec: &ElectrodeSpec,
-    orbit: f64,
-    region: &Region,
-) -> Result<ElectrodeBox, GenError> {
+pub(crate) fn derive_body(cavity: &Cavity, spec: &ElectrodeSpec, orbit: f64, region: &Region) -> Result<ElectrodeBox, GenError> {
     let inset = spec.undersize + orbit;
     let (clo, chi) = bounds(&cavity.outline);
     let (cx, cy) = (chi.x - clo.x, chi.y - clo.y);
@@ -100,11 +83,9 @@ pub(crate) fn derive_body(
         ))
     };
     let shrunk = if inset > 0.0 {
-        region.offset_sharp(-inset).map_err(|e| {
-            GenError::Invalid(format!(
-                "electrode from faces: the inward offset refused - {e}"
-            ))
-        })?
+        region
+            .offset_sharp(-inset)
+            .map_err(|e| GenError::Invalid(format!("electrode from faces: the inward offset refused - {e}")))?
     } else {
         region.clone()
     };
@@ -121,23 +102,16 @@ pub(crate) fn derive_body(
 /// The body electrode of section `outline` (world mm) under `cavity`:
 /// every law the offset's answer must keep, so a wrong offset is
 /// refused by name and never handed on.
-pub(crate) fn body_of(
-    cavity: &Cavity,
-    spec: &ElectrodeSpec,
-    orbit: f64,
-    region: &Region,
-    outline: Vec<Point2>,
-) -> Result<ElectrodeBox, GenError> {
+pub(crate) fn body_of(cavity: &Cavity, spec: &ElectrodeSpec, orbit: f64, region: &Region, outline: Vec<Point2>) -> Result<ElectrodeBox, GenError> {
     let depth = cavity.top_z - cavity.floor_z;
     let inset = spec.undersize + orbit;
     let (clo, chi) = bounds(&cavity.outline);
     let (cx, cy) = (chi.x - clo.x, chi.y - clo.y);
     // The published offset, and the law it must keep: no point of the
     // electrode outside the cavity, or nearer its wall than the inset.
-    let near_wall = outline.iter().find(|p| {
-        (!region.contains(**p) && ring_dist(&cavity.outline, **p) > OFFSET_SLACK)
-            || ring_dist(&cavity.outline, **p) < inset - OFFSET_SLACK
-    });
+    let near_wall = outline
+        .iter()
+        .find(|p| (!region.contains(**p) && ring_dist(&cavity.outline, **p) > OFFSET_SLACK) || ring_dist(&cavity.outline, **p) < inset - OFFSET_SLACK);
     if let Some(p) = near_wall {
         return refuse(format!(
             "the offset outline stands {:.6} from the cavity's wall at ({:.3}, {:.3}), nearer than the inset {inset:.6} - refused rather than guessed (a bug; please report it)",
@@ -189,9 +163,7 @@ pub(crate) fn body_of(
     };
     // The record's own door: a section it refuses is never handed on.
     if let Some(why) = e.tool().torch_refusal() {
-        return refuse(format!(
-            "the offset outline is no electrode section - {why}"
-        ));
+        return refuse(format!("the offset outline is no electrode section - {why}"));
     }
     Ok(e)
 }
@@ -199,10 +171,7 @@ pub(crate) fn body_of(
 /// The electrode's section about its burn point: the tool record's
 /// outline.
 pub(crate) fn section(e: &ElectrodeBox) -> Vec<[f64; 2]> {
-    e.outline
-        .iter()
-        .map(|p| [p.x - e.center.0, p.y - e.center.1])
-        .collect()
+    e.outline.iter().map(|p| [p.x - e.center.0, p.y - e.center.1]).collect()
 }
 
 /// Keep the part of a convex polygon above `z` (Sutherland-Hodgman,
@@ -211,20 +180,14 @@ fn above(poly: &[Point3], z: f64) -> Vec<Point3> {
     let n = poly.len();
     let mut out = Vec::with_capacity(n + 1);
     for i in 0..n {
-        let (Some(&a), Some(&b)) = (poly.get(i), poly.get((i + 1) % n)) else {
-            continue;
-        };
+        let (Some(&a), Some(&b)) = (poly.get(i), poly.get((i + 1) % n)) else { continue };
         let (da, db) = (a.z - z, b.z - z);
         if da > 0.0 {
             out.push(a);
         }
         if (da > 0.0) != (db > 0.0) && (da - db).abs() > 0.0 {
             let t = da / (da - db);
-            out.push(Point3::new(
-                a.x + (b.x - a.x) * t,
-                a.y + (b.y - a.y) * t,
-                a.z + (b.z - a.z) * t,
-            ));
+            out.push(Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t));
         }
     }
     out
@@ -240,9 +203,7 @@ fn segment_in(column: &Region, a: Point2, b: Point2) -> Option<Point2> {
         let pts = l.points();
         let n = pts.len();
         for i in 0..n {
-            let (Some(p), Some(q)) = (pts.get(i), pts.get((i + 1) % n)) else {
-                continue;
-            };
+            let (Some(p), Some(q)) = (pts.get(i), pts.get((i + 1) % n)) else { continue };
             let (ex, ey) = (q.x - p.x, q.y - p.y);
             let den = dx * ey - dy * ex;
             if den.abs() <= f64::EPSILON {
@@ -272,17 +233,12 @@ fn segment_in(column: &Region, a: Point2, b: Point2) -> Option<Point2> {
 /// `None` when the column is clear. The column is the cavity's own
 /// outline, not its bounds: the part round a rounded pocket's corner is
 /// not in the electrode's way. `Err` when the column cannot be built.
-pub(crate) fn standing_in_ring(
-    e: &ElectrodeBox,
-    facets: &[Triangle],
-) -> Result<Option<Point3>, GenError> {
+pub(crate) fn standing_in_ring(e: &ElectrodeBox, facets: &[Triangle]) -> Result<Option<Point3>, GenError> {
     let built = Loop::new(e.ring.clone())
         .and_then(|l| Region::new(vec![l]))
         .and_then(|r| r.offset_sharp(-CLEAR))
         .map_err(|err| GenError::Invalid(format!("electrode from faces: the cavity's column could not be built ({err}) - no electrode is made")))?;
-    let Some((lo, hi)) = built.bounds() else {
-        return Ok(None);
-    };
+    let Some((lo, hi)) = built.bounds() else { return Ok(None) };
     let floor = e.floor_z + CLEAR;
     for t in facets {
         if !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) {
@@ -292,12 +248,7 @@ pub(crate) fn standing_in_ring(
         if poly.len() < 3 {
             continue;
         }
-        let (plo, phi) = bounds(
-            &poly
-                .iter()
-                .map(|p| Point2::new(p.x, p.y))
-                .collect::<Vec<_>>(),
-        );
+        let (plo, phi) = bounds(&poly.iter().map(|p| Point2::new(p.x, p.y)).collect::<Vec<_>>());
         if phi.x < lo.x || plo.x > hi.x || phi.y < lo.y || plo.y > hi.y {
             continue;
         }
@@ -314,10 +265,7 @@ pub(crate) fn standing_in_ring(
                 && let Some(l) = o.loops().first()
             {
                 let k = l.points().len().max(1) as f64;
-                let c = l
-                    .points()
-                    .iter()
-                    .fold((0.0, 0.0), |s, p| (s.0 + p.x / k, s.1 + p.y / k));
+                let c = l.points().iter().fold((0.0, 0.0), |s, p| (s.0 + p.x / k, s.1 + p.y / k));
                 return Ok(Some(Point3::new(c.0, c.1, z)));
             }
             continue;
@@ -325,9 +273,7 @@ pub(crate) fn standing_in_ring(
         // An upright facet has no footprint: its edges are judged.
         let n = flat.len();
         for i in 0..n {
-            let (Some(&a), Some(&b)) = (flat.get(i), flat.get((i + 1) % n)) else {
-                continue;
-            };
+            let (Some(&a), Some(&b)) = (flat.get(i), flat.get((i + 1) % n)) else { continue };
             if let Some(m) = segment_in(&built, a, b) {
                 return Ok(Some(Point3::new(m.x, m.y, z)));
             }

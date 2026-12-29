@@ -3,7 +3,7 @@
 //! output schemas describe what the tools really answer.
 
 use super::Client;
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::process::Command;
 
@@ -11,29 +11,10 @@ use std::process::Command;
 /// `mcp::schema_validation`). A schema with another keyword is not one a
 /// client can rely on.
 const KEYWORDS: &[&str] = &[
-    "type",
-    "properties",
-    "required",
-    "additionalProperties",
-    "items",
-    "enum",
-    "minimum",
-    "maximum",
-    "minItems",
-    "maxItems",
-    "anyOf",
-    "allOf",
-    "oneOf",
-    "description",
-    "title",
-    "default",
-    "$schema",
-    "$comment",
-    "examples",
+    "type", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minItems",
+    "maxItems", "anyOf", "allOf", "oneOf", "description", "title", "default", "$schema", "$comment", "examples",
 ];
-const TYPES: &[&str] = &[
-    "object", "array", "string", "number", "integer", "boolean", "null",
-];
+const TYPES: &[&str] = &["object", "array", "string", "number", "integer", "boolean", "null"];
 
 /// A structural JSON Schema check: each keyword is known and has the type
 /// that the JSON Schema vocabulary gives it, and each subschema is valid.
@@ -74,10 +55,7 @@ fn check_schema(s: &Value, path: &str) -> Result<(), String> {
             }
             "additionalProperties" | "items" => check_schema(v, &at)?,
             "anyOf" | "allOf" | "oneOf" => {
-                let subs = v
-                    .as_array()
-                    .filter(|a| !a.is_empty())
-                    .ok_or(format!("{at}: not a non-empty array"))?;
+                let subs = v.as_array().filter(|a| !a.is_empty()).ok_or(format!("{at}: not a non-empty array"))?;
                 for (i, sub) in subs.iter().enumerate() {
                     check_schema(sub, &format!("{at}[{i}]"))?;
                 }
@@ -89,8 +67,7 @@ fn check_schema(s: &Value, path: &str) -> Result<(), String> {
                 v.as_f64().ok_or(format!("{at}: not a number"))?;
             }
             "minItems" | "maxItems" => {
-                v.as_u64()
-                    .ok_or(format!("{at}: not a non-negative integer"))?;
+                v.as_u64().ok_or(format!("{at}: not a non-negative integer"))?;
             }
             "description" | "title" | "$schema" | "$comment" => {
                 v.as_str().ok_or(format!("{at}: not a string"))?;
@@ -108,9 +85,7 @@ fn check_schema(s: &Value, path: &str) -> Result<(), String> {
 
 /// Does `value` match `schema` for the keywords the output schemas use?
 fn conforms(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
-    let Some(fields) = schema.as_object() else {
-        return Ok(());
-    };
+    let Some(fields) = schema.as_object() else { return Ok(()) };
     if let Some(types) = fields.get("type") {
         let kinds: Vec<&str> = match types {
             Value::Array(a) => a.iter().filter_map(Value::as_str).collect(),
@@ -130,21 +105,12 @@ fn conforms(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
             return Err(format!("{path}: {value} is not {types}"));
         }
     }
-    if let Some(options) = fields
-        .get("enum")
-        .and_then(Value::as_array)
-        .filter(|o| !o.contains(value))
-    {
+    if let Some(options) = fields.get("enum").and_then(Value::as_array).filter(|o| !o.contains(value)) {
         return Err(format!("{path}: {value} is not one of {options:?}"));
     }
     let empty = Map::new();
     let obj = value.as_object().unwrap_or(&empty);
-    for r in fields
-        .get("required")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    for r in fields.get("required").and_then(Value::as_array).into_iter().flatten() {
         let r = r.as_str().unwrap_or_default();
         if !obj.contains_key(r) {
             return Err(format!("{path}: \"{r}\" is missing"));
@@ -173,74 +139,38 @@ fn schemas_document() -> Value {
         .args(["mcp", "--schemas"])
         .output()
         .expect("the CLI binary runs");
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "mcp --schemas exits 0; stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    assert_eq!(out.status.code(), Some(0), "mcp --schemas exits 0; stderr: {}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).expect("mcp --schemas prints one JSON document")
 }
 
 #[test]
 fn mcp_schemas_lists_every_registered_tool_with_valid_schemas() {
     let doc = schemas_document();
-    let printed = doc["tools"]
-        .as_array()
-        .expect("the document has a tools array");
+    let printed = doc["tools"].as_array().expect("the document has a tools array");
     let listed = Client::new().request("tools/list", json!({}))["result"]["tools"].clone();
     let listed = listed.as_array().expect("tools/list answers with tools");
-    let names = |rows: &[Value]| {
-        rows.iter()
-            .filter_map(|t| t["name"].as_str().map(str::to_owned))
-            .collect::<BTreeSet<_>>()
-    };
-    assert_eq!(
-        printed.len(),
-        listed.len(),
-        "one row for each registered tool"
-    );
-    assert_eq!(
-        names(printed),
-        names(listed),
-        "the same tools as tools/list"
-    );
+    let names = |rows: &[Value]| rows.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect::<BTreeSet<_>>();
+    assert_eq!(printed.len(), listed.len(), "one row for each registered tool");
+    assert_eq!(names(printed), names(listed), "the same tools as tools/list");
     assert_eq!(printed, listed, "the same rows as tools/list");
     for t in printed {
         let name = t["name"].as_str().unwrap_or_default();
-        assert!(
-            t["description"].as_str().is_some_and(|d| !d.is_empty()),
-            "{name} has a description"
-        );
-        assert_eq!(
-            t["inputSchema"]["type"],
-            json!("object"),
-            "{name}: the input schema is an object"
-        );
+        assert!(t["description"].as_str().is_some_and(|d| !d.is_empty()), "{name} has a description");
+        assert_eq!(t["inputSchema"]["type"], json!("object"), "{name}: the input schema is an object");
         if let Err(e) = check_schema(&t["inputSchema"], &format!("{name}.inputSchema")) {
             panic!("{e}");
         }
         if let Some(out) = t.get("outputSchema") {
             // MCP: structuredContent is a JSON object, so its schema is one.
-            assert_eq!(
-                out["type"],
-                json!("object"),
-                "{name}: the output schema is an object"
-            );
+            assert_eq!(out["type"], json!("object"), "{name}: the output schema is an object");
             if let Err(e) = check_schema(out, &format!("{name}.outputSchema")) {
                 panic!("{e}");
             }
         }
     }
     for name in ["undo", "redo", "get_selection"] {
-        let row = printed
-            .iter()
-            .find(|t| t["name"] == json!(name))
-            .expect("the tool is listed");
-        assert!(
-            row.get("outputSchema").is_some(),
-            "{name} has a fixed answer and an output schema"
-        );
+        let row = printed.iter().find(|t| t["name"] == json!(name)).expect("the tool is listed");
+        assert!(row.get("outputSchema").is_some(), "{name} has a fixed answer and an output schema");
     }
 }
 
@@ -249,15 +179,10 @@ fn output_schemas_describe_the_real_answers() {
     let mut c = Client::new();
     let listed = c.request("tools/list", json!({}))["result"]["tools"].clone();
     let schema = |name: &str| {
-        listed
-            .as_array()
-            .and_then(|t| t.iter().find(|t| t["name"] == json!(name)))
-            .map(|t| t["outputSchema"].clone())
+        listed.as_array().and_then(|t| t.iter().find(|t| t["name"] == json!(name))).map(|t| t["outputSchema"].clone())
     };
     let check = |name: &str, answer: &Value| {
-        let s = schema(name)
-            .filter(|s| s.is_object())
-            .unwrap_or_else(|| panic!("{name} has an output schema"));
+        let s = schema(name).filter(|s| s.is_object()).unwrap_or_else(|| panic!("{name} has an output schema"));
         if let Err(e) = conforms(&s, answer, name) {
             panic!("{e}");
         }
@@ -274,28 +199,11 @@ fn live_document_tools_are_listed_with_schemas_and_refuse_headless_calls() {
     let rows = c.request("tools/list", json!({}))["result"]["tools"].clone();
     let rows = rows.as_array().expect("tool rows");
     for name in ["list_documents", "activate_document", "close_document"] {
-        let row = rows
-            .iter()
-            .find(|row| row["name"] == json!(name))
-            .expect("document tool");
+        let row = rows.iter().find(|row| row["name"] == json!(name)).expect("document tool");
         assert_eq!(row["outputSchema"]["type"], json!("object"));
-        assert!(
-            row["description"]
-                .as_str()
-                .expect("description")
-                .contains("live")
-        );
-        let args = if name == "list_documents" {
-            json!({})
-        } else {
-            json!({ "id": 1 })
-        };
+        assert!(row["description"].as_str().expect("description").contains("live"));
+        let args = if name == "list_documents" { json!({}) } else { json!({ "id": 1 }) };
         assert!(c.refused(name, args).contains("live CamCraft window"));
     }
-    assert_eq!(
-        rows.iter()
-            .filter(|row| row["name"] == json!("list_documents"))
-            .count(),
-        1
-    );
+    assert_eq!(rows.iter().filter(|row| row["name"] == json!("list_documents")).count(), 1);
 }

@@ -22,14 +22,7 @@ fn plate_dxf() -> &'static str {
 
 fn contour_params() -> OpParams {
     let mut p = operation::seed_params(camcraft_app::operation::OpType::Contour.ordinal());
-    if let OpParams::Contour {
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        ..
-    } = &mut p
-    {
+    if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, .. } = &mut p {
         *clearance_z = Height::of(HeightReference::TopOfStock, 10.0);
         *retract_z = Height::of(HeightReference::TopOfStock, 5.0);
         *top_z = Height::of(HeightReference::TopOfStock, 0.0);
@@ -42,33 +35,16 @@ fn sketch_shell() -> ShellUi {
     let mut sh = ShellUi::blank();
     let state = &mut sh.state;
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box {
-            dx: 300.0,
-            dy: 240.0,
-            dz: 10.0,
-        },
+        shape: StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
-    state.pending.push_back(CommandKind::AddTool {
-        name: TOOL.into(),
-        tool,
-    });
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    state.pending.push_back(CommandKind::AddTool { name: TOOL.into(), tool });
     state.drain_actions();
 
-    let cmd = ImportDxf::from_bytes(
-        &state.world,
-        None,
-        "plate.dxf",
-        plate_dxf().as_bytes(),
-        &DxfOptions::default(),
-    )
-    .expect("import dxf");
+    let cmd = ImportDxf::from_bytes(&state.world, None, "plate.dxf", plate_dxf().as_bytes(), &DxfOptions::default())
+        .expect("import dxf");
     state.history.execute(&state.world, cmd);
 
     state.pending.push_back(CommandKind::CreateOperation {
@@ -77,9 +53,7 @@ fn sketch_shell() -> ShellUi {
         src: SrcRef::Entity("plate".into()),
         params: contour_params(),
     });
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("Contour1".into())));
+    state.pending.push_back(CommandKind::Select(Some("Contour1".into())));
     state.drain_actions();
     state.sync_ops_ui();
     // #5229: a card keeps its width in points, not a share of the window;
@@ -101,44 +75,28 @@ fn geo_page_layer_picker_and_mill2d_per_chain_overrides_work_and_generate() {
     harness.run_steps(3);
     assert_eq!(
         harness.state().state.op_ui.geo,
-        vec![GeoSel {
-            entity: "plate".into(),
-            feature: FeatureSel::SketchLayer("holes".into())
-        }],
+        vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer("holes".into()) }],
         "clicking layer button should select SketchLayer"
     );
     let chips = harness.state().state.geo_chips();
     assert_eq!(chips.len(), 1);
-    assert!(
-        chips[0].label.contains("1 closed, 0 open"),
-        "layer chip label: {}",
-        chips[0].label
-    );
+    assert!(chips[0].label.contains("1 closed, 0 open"), "layer chip label: {}", chips[0].label);
 
     // Toggle "Reverse" under Per-chain overrides on the active Geometry tab.
     harness.get_by_label("Reverse").click();
     harness.run_steps(2);
     let has_reverse = match &harness.state().state.op_ui.params {
-        OpParams::Contour {
-            chain_overrides, ..
-        } => chain_overrides.len() == 1 && chain_overrides[0].reverse,
+        OpParams::Contour { chain_overrides, .. } => chain_overrides.len() == 1 && chain_overrides[0].reverse,
         _ => false,
     };
-    assert!(
-        has_reverse,
-        "clicking Reverse checkbox should set per-chain reverse override"
-    );
+    assert!(has_reverse, "clicking Reverse checkbox should set per-chain reverse override");
 
     // Apply draft and generate: operation should become OpStatus::Ok.
     let target = harness.state().state.op_ui.name.clone();
     let edited = harness.state().state.op_ui.params.clone();
     let st = &mut harness.state_mut().state;
-    st.pending.push_back(CommandKind::EditOperationParams {
-        name: target.clone(),
-        params: edited,
-    });
-    st.pending
-        .push_back(CommandKind::GenerateOperation(target.clone()));
+    st.pending.push_back(CommandKind::EditOperationParams { name: target.clone(), params: edited });
+    st.pending.push_back(CommandKind::GenerateOperation(target.clone()));
     st.drain_actions();
 
     let op_e = model::find_by_name(&harness.state().state.world, &target).expect("op entity");
@@ -170,7 +128,8 @@ fn whole_sketch_entity_source_stays_selected_and_shows_per_chain_overrides_befor
     assert_eq!(
         harness
             .query_all_by(|n| {
-                n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("plate")
+                n.role() == egui::accesskit::Role::ComboBox
+                    && n.value().as_deref() == Some("plate")
             })
             .count(),
         1,
@@ -200,56 +159,30 @@ fn whole_sketch_entity_source_stays_selected_and_shows_per_chain_overrides_befor
         .click();
     harness.run_steps(2);
     let has_reverse = match &harness.state().state.op_ui.params {
-        OpParams::Contour {
-            chain_overrides, ..
-        } => chain_overrides.len() == 1 && chain_overrides[0].reverse,
+        OpParams::Contour { chain_overrides, .. } => {
+            chain_overrides.len() == 1 && chain_overrides[0].reverse
+        }
         _ => false,
     };
-    assert!(
-        has_reverse,
-        "clicking Reverse on whole sketch sets override"
-    );
+    assert!(has_reverse, "clicking Reverse on whole sketch sets override");
 
     // The whole drawing has an open line: refused, until the row of the line
     // has a side and so states that it is an open run (#9574).
     let target = harness.state().state.op_ui.name.clone();
     let edited = harness.state().state.op_ui.params.clone();
     let st = &mut harness.state_mut().state;
-    let open = camcraft_app::sketch::find(&st.world, "plate")
-        .expect("plate")
-        .1
-        .data
-        .chains()
-        .open[0]
-        .id;
+    let open = camcraft_app::sketch::find(&st.world, "plate").expect("plate").1.data.chains().open[0].id;
     let mut stated = edited.clone();
-    if let OpParams::Contour {
-        chain_overrides, ..
-    } = &mut stated
-    {
-        chain_overrides.push(ChainOverride {
-            entity: "plate".into(),
-            chain: open,
-            side: Some(ChainSide::Left),
-            reverse: false,
-        });
+    if let OpParams::Contour { chain_overrides, .. } = &mut stated {
+        chain_overrides.push(ChainOverride { entity: "plate".into(), chain: open, side: Some(ChainSide::Left), reverse: false });
     }
     for (params, made) in [(edited, false), (stated, true)] {
-        st.pending.push_back(CommandKind::EditOperationParams {
-            name: target.clone(),
-            params,
-        });
-        st.pending
-            .push_back(CommandKind::GenerateOperation(target.clone()));
+        st.pending.push_back(CommandKind::EditOperationParams { name: target.clone(), params });
+        st.pending.push_back(CommandKind::GenerateOperation(target.clone()));
         st.drain_actions();
         let op_e = model::find_by_name(&st.world, &target).expect("op entity");
-        assert_eq!(
-            operation::status_of(&st.world, &op_e),
-            if made { OpStatus::Ok } else { OpStatus::Failed }
-        );
-        let why = camcraft_app::commands::GenerateOperation::new(&st.world, &target)
-            .err()
-            .map(|e| e.to_string());
+        assert_eq!(operation::status_of(&st.world, &op_e), if made { OpStatus::Ok } else { OpStatus::Failed });
+        let why = camcraft_app::commands::GenerateOperation::new(&st.world, &target).err().map(|e| e.to_string());
         assert_eq!(why.is_some_and(|e| e.contains("is not closed")), !made);
     }
 }
@@ -260,10 +193,7 @@ fn sketch_frame_caches_skip_still_frames_and_track_changed_inputs() {
     {
         let st = &mut sh.state;
         let mut p = contour_params();
-        if let OpParams::Contour {
-            top_z, bottom_z, ..
-        } = &mut p
-        {
+        if let OpParams::Contour { top_z, bottom_z, .. } = &mut p {
             *top_z = Height::of(HeightReference::TopOfSelection, 0.0);
             *bottom_z = Height::of(HeightReference::BottomOfSelection, -2.0);
         }
@@ -291,36 +221,12 @@ fn sketch_frame_caches_skip_still_frames_and_track_changed_inputs() {
             harness.step();
         }
     });
-    assert_eq!(
-        operation::selection_walks() - w0,
-        0,
-        "still frame walks no sketch contour_auto_side"
-    );
-    assert_eq!(
-        operation::sketch_chain_info_builds() - i0,
-        0,
-        "still frame scans no sketch_chain_infos"
-    );
-    assert_eq!(
-        crate::sketch_memo::sketch_layer_builds() - l0,
-        0,
-        "still frame scans no sketch layers"
-    );
-    assert_eq!(
-        operation::sketch_z_builds() - z0,
-        0,
-        "still frame samples no sketch Z range"
-    );
-    assert_eq!(
-        operation::sketch_z_fresh_reads() - f0,
-        0,
-        "still frame takes no authoritative sketch Z read"
-    );
-    assert_eq!(
-        crate::height_memo::unresolved_builds() - u0,
-        0,
-        "still frame resolves no unresolved_note"
-    );
+    assert_eq!(operation::selection_walks() - w0, 0, "still frame walks no sketch contour_auto_side");
+    assert_eq!(operation::sketch_chain_info_builds() - i0, 0, "still frame scans no sketch_chain_infos");
+    assert_eq!(crate::sketch_memo::sketch_layer_builds() - l0, 0, "still frame scans no sketch layers");
+    assert_eq!(operation::sketch_z_builds() - z0, 0, "still frame samples no sketch Z range");
+    assert_eq!(operation::sketch_z_fresh_reads() - f0, 0, "still frame takes no authoritative sketch Z read");
+    assert_eq!(crate::height_memo::unresolved_builds() - u0, 0, "still frame resolves no unresolved_note");
     for span in [
         "ui/properties.op.fields.contour_auto_side",
         "ui/properties.op.fields.sketch_chain_overrides",
@@ -354,12 +260,7 @@ fn sketch_frame_caches_skip_still_frames_and_track_changed_inputs() {
             crate::sketch_memo::sketch_layers_fresh(&st.world, &placed),
         );
         assert_eq!(
-            crate::operations::unresolved_note(
-                &st.world,
-                setup,
-                Some(&st.op_ui.src()),
-                &st.op_ui.params
-            ),
+            crate::operations::unresolved_note(&st.world, setup, Some(&st.op_ui.src()), &st.op_ui.params),
             operation::resolve_params(&st.world, setup, Some(&st.op_ui.src()), &st.op_ui.params)
                 .err()
                 .map(|why| format!("{why}; set the source up or switch the reference")),
@@ -373,32 +274,19 @@ fn sketch_frame_caches_skip_still_frames_and_track_changed_inputs() {
     let cb = crate::sketch_chip_memo::sketch_chip_builds();
     harness.get_by_label("holes (1)").click();
     harness.run_steps(2);
-    assert!(
-        crate::sketch_chip_memo::sketch_chip_builds() > cb,
-        "the new layer chip is built through its cache"
-    );
+    assert!(crate::sketch_chip_memo::sketch_chip_builds() > cb, "the new layer chip is built through its cache");
     assert!(operation::sketch_chain_info_builds() > i1);
     assert!(operation::selection_walks() > w1);
     assert_fresh(&harness);
 
     // The layer pick shows a Geometry chip; still frames read it from the cache.
     let chips = harness.state().state.geo_chips();
-    assert!(
-        chips
-            .iter()
-            .any(|c| c.label.contains("1 closed, 0 open") && !c.missing),
-        "{:?}",
-        chips.iter().map(|c| &c.label).collect::<Vec<_>>()
-    );
+    assert!(chips.iter().any(|c| c.label.contains("1 closed, 0 open") && !c.missing), "{:?}", chips.iter().map(|c| &c.label).collect::<Vec<_>>());
     let c0 = crate::sketch_chip_memo::sketch_chip_builds();
     for _ in 0..4 {
         harness.step();
     }
-    assert_eq!(
-        crate::sketch_chip_memo::sketch_chip_builds() - c0,
-        0,
-        "still frame reads no sketch chip"
-    );
+    assert_eq!(crate::sketch_chip_memo::sketch_chip_builds() - c0, 0, "still frame reads no sketch chip");
 
     // Changing stock Z height recomputes sketch_z_range and unresolved_note once, and undo restores.
     let z1 = operation::sketch_z_builds();
@@ -406,11 +294,7 @@ fn sketch_frame_caches_skip_still_frames_and_track_changed_inputs() {
     {
         let st = &mut harness.state_mut().state;
         st.pending.push_back(CommandKind::SetStock {
-            shape: StockShape::Box {
-                dx: 300.0,
-                dy: 240.0,
-                dz: 25.0,
-            },
+            shape: StockShape::Box { dx: 300.0, dy: 240.0, dz: 25.0 },
             pos: [0.0, 0.0, 0.0],
             yaw_deg: 0.0,
         });
@@ -425,14 +309,8 @@ fn sketch_frame_caches_skip_still_frames_and_track_changed_inputs() {
     let l1 = crate::sketch_memo::sketch_layer_builds();
     {
         let st = &mut harness.state_mut().state;
-        let cmd = ImportDxf::from_bytes(
-            &st.world,
-            None,
-            "second.dxf",
-            plate_dxf().as_bytes(),
-            &DxfOptions::default(),
-        )
-        .expect("second dxf");
+        let cmd = ImportDxf::from_bytes(&st.world, None, "second.dxf", plate_dxf().as_bytes(), &DxfOptions::default())
+            .expect("second dxf");
         st.history.execute(&st.world, cmd);
     }
     harness.run_steps(2);

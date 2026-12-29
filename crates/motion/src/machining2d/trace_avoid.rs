@@ -31,10 +31,7 @@ impl KoIndex {
                 segs.push((pts[i], pts[(i + 1) % n]));
             }
         }
-        Self {
-            bounds: ko.bounds(),
-            segs,
-        }
+        Self { bounds: ko.bounds(), segs }
     }
 }
 
@@ -82,8 +79,7 @@ fn clip_outside(ko: &Region, idx: &KoIndex, a: Point2, b: Point2) -> Vec<(Point2
     };
     let (sx0, sx1) = (a.x.min(b.x), a.x.max(b.x));
     let (sy0, sy1) = (a.y.min(b.y), a.y.max(b.y));
-    if sx1 < lo.x - EPS_LEN || sx0 > hi.x + EPS_LEN || sy1 < lo.y - EPS_LEN || sy0 > hi.y + EPS_LEN
-    {
+    if sx1 < lo.x - EPS_LEN || sx0 > hi.x + EPS_LEN || sy1 < lo.y - EPS_LEN || sy0 > hi.y + EPS_LEN {
         return vec![(a, b)];
     }
 
@@ -101,8 +97,7 @@ fn clip_outside(ko: &Region, idx: &KoIndex, a: Point2, b: Point2) -> Vec<(Point2
         }
         let (ex0, ex1) = (p.x.min(q.x), p.x.max(q.x));
         let (ey0, ey1) = (p.y.min(q.y), p.y.max(q.y));
-        if sx1 < ex0 - EPS_LEN || sx0 > ex1 + EPS_LEN || sy1 < ey0 - EPS_LEN || sy0 > ey1 + EPS_LEN
-        {
+        if sx1 < ex0 - EPS_LEN || sx0 > ex1 + EPS_LEN || sy1 < ey0 - EPS_LEN || sy0 > ey1 + EPS_LEN {
             continue;
         }
         let ex = q.x - p.x;
@@ -117,10 +112,7 @@ fn clip_outside(ko: &Region, idx: &KoIndex, a: Point2, b: Point2) -> Vec<(Point2
         let u = (wx * dy - wy * dx) / den;
         let u_tol = EPS_LEN / ex.hypot(ey).max(EPS_LEN);
         let t_tol = EPS_LEN / len;
-        if (-u_tol..=1.0 + u_tol).contains(&u)
-            && t.is_finite()
-            && (-t_tol..=1.0 + t_tol).contains(&t)
-        {
+        if (-u_tol..=1.0 + u_tol).contains(&u) && t.is_finite() && (-t_tol..=1.0 + t_tol).contains(&t) {
             ts.push(t.clamp(0.0, 1.0));
         }
     }
@@ -224,10 +216,7 @@ fn plan_loop_at_level(
         }
     }
     if runs.len() >= 2
-        && let (Some(&first_pt), Some(&last_pt)) = (
-            runs.first().and_then(|r| r.first()),
-            runs.last().and_then(|r| r.last()),
-        )
+        && let (Some(&first_pt), Some(&last_pt)) = (runs.first().and_then(|r| r.first()), runs.last().and_then(|r| r.last()))
         && dist(last_pt, first_pt) <= EPS_LEN
         && let Some(mut tail) = runs.pop()
         && let Some(head) = runs.first_mut()
@@ -237,10 +226,7 @@ fn plan_loop_at_level(
     }
     let closed_single = runs.len() == 1
         && runs[0].len() >= 3
-        && runs[0]
-            .first()
-            .zip(runs[0].last())
-            .is_some_and(|(&a, &b)| dist(a, b) <= EPS_LEN);
+        && runs[0].first().zip(runs[0].last()).is_some_and(|(&a, &b)| dist(a, b) <= EPS_LEN);
     let checked = if closed_single {
         if let Some(only) = runs.into_iter().next() {
             rotate_closed_loop_outside(only, ko_clr, clr_idx)
@@ -262,19 +248,12 @@ fn plan_loop_at_level(
         }
         kept
     };
-    checked
-        .into_iter()
-        .filter(|r| r.len() >= 2 && run_length(r) > MIN_RUN_LEN)
-        .collect()
+    checked.into_iter().filter(|r| r.len() >= 2 && run_length(r) > MIN_RUN_LEN).collect()
 }
 
 /// Trace/Engrave every loop of `region` while keeping the full tool assembly
 /// (flutes, shank, and holder) clear of `avoid`.
-pub fn trace_avoid(
-    region: &Region,
-    p: &TraceParams,
-    avoid: &AvoidSpec,
-) -> Result<Toolpath, GenError> {
+pub fn trace_avoid(region: &Region, p: &TraceParams, avoid: &AvoidSpec) -> Result<Toolpath, GenError> {
     if avoid.is_empty() {
         return trace(region, p);
     }
@@ -303,24 +282,18 @@ pub fn trace_avoid(
     let mut level_plans: Vec<(f64, Vec<Vec<Point2>>)> = Vec::with_capacity(zs.len());
     let mut blocked_levels: Vec<f64> = Vec::new();
     for &z in &zs {
-        let ko_cut = avoid
-            .keepout_region(z, z, AVOID_PAD)
-            .map_err(GenError::Invalid)?;
+        let ko_cut = avoid.keepout_region(z, z, AVOID_PAD).map_err(GenError::Invalid)?;
         let top_clr = p.clearance_z.max(z);
         let ko_clr = if (top_clr - z).abs() <= 1e-12 {
             ko_cut.clone()
         } else {
-            avoid
-                .keepout_region(z, top_clr, AVOID_PAD)
-                .map_err(GenError::Invalid)?
+            avoid.keepout_region(z, top_clr, AVOID_PAD).map_err(GenError::Invalid)?
         };
         let cut_idx = KoIndex::of(&ko_cut);
         let clr_idx = KoIndex::of(&ko_clr);
         let mut passes = Vec::new();
         for pts in &ordered_loops {
-            passes.extend(plan_loop_at_level(
-                pts, &ko_cut, &cut_idx, &ko_clr, &clr_idx,
-            ));
+            passes.extend(plan_loop_at_level(pts, &ko_cut, &cut_idx, &ko_clr, &clr_idx));
         }
         if passes.is_empty() {
             blocked_levels.push(z);
@@ -349,11 +322,7 @@ pub fn trace_avoid(
     }
     ws.finish(&mut b, &motion);
     let cur = b.at();
-    b.push(
-        crate::cl::MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(crate::cl::MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
     if !blocked_levels.is_empty() {
         b.note(format!(
             "Do not touch ({}) blocked {} cut level(s); remaining levels stayed clear",

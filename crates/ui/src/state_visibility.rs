@@ -75,8 +75,7 @@ impl State {
             let Some(tris) = model::facets_of(&self.world, &entity) else {
                 continue;
             };
-            let loc =
-                camcraft_app::setup_align::view_pose(&self.world, &entity).unwrap_or_default(); // #326
+            let loc = camcraft_app::setup_align::view_pose(&self.world, &entity).unwrap_or_default(); // #326
             for t in tris.iter() {
                 for p in [t.a, t.b, t.c] {
                     let p = transform_point(p, loc.pos, loc.rot);

@@ -25,32 +25,13 @@ use crate::state::{CommandKind, ErrorScope, State, UiTarget};
 fn refused() -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
+        shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
     state.drain_actions();
-    let em = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-1000-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry");
-    state.history.execute(
-        &state.world,
-        AddTool::new(
-            &state.world,
-            "EM",
-            Tool {
-                center_cutting: false,
-                ..em
-            },
-        )
-        .expect("tool"),
-    );
+    let em = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog entry");
+    state.history.execute(&state.world, AddTool::new(&state.world, "EM", Tool { center_cutting: false, ..em }).expect("tool"));
     let params = OpParams::Slot {
         a: Point2::new(10.0, 10.0),
         b: Point2::new(50.0, 20.0),
@@ -66,9 +47,7 @@ fn refused() -> State {
         plunge_feed: 100.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.5,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.5, blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
         extend_start: 0.0,
@@ -76,10 +55,7 @@ fn refused() -> State {
         floor_radius: 0.0,
         picks: Default::default(),
     };
-    state.history.execute(
-        &state.world,
-        CreateOperation::new(&state.world, "SLT", "EM", SrcRef::Stock, params).expect("create"),
-    );
+    state.history.execute(&state.world, CreateOperation::new(&state.world, "SLT", "EM", SrcRef::Stock, params).expect("create"));
     state.ui_target = UiTarget::Operation("SLT".into());
     state.sync_ops_ui();
     state.generate_operation("SLT");
@@ -90,35 +66,20 @@ fn refused() -> State {
 #[test]
 fn a_refused_generation_draws_its_ghost_and_caches_nothing() {
     let state = refused();
-    let msg = state
-        .error_for(ErrorScope::Operation)
-        .expect("the refusal is on the page")
-        .to_owned();
+    let msg = state.error_for(ErrorScope::Operation).expect("the refusal is on the page").to_owned();
     assert!(msg.contains("not centre-cutting"), "{msg}");
-    let n = state
-        .refusal_ghost()
-        .map(|g| g.len())
-        .expect("the ghost rides the refusal");
+    let n = state.refusal_ghost().map(|g| g.len()).expect("the ghost rides the refusal");
     assert!(n > 0);
     // The operation holds nothing: the ghost is the refusal's, not the op's.
     let e = model::find_by_name(&state.world, "SLT").expect("op");
-    assert!(
-        model::toolpath_of(&state.world, &e).is_none(),
-        "a ghost is never a toolpath"
-    );
+    assert!(model::toolpath_of(&state.world, &e).is_none(), "a ghost is never a toolpath");
     // Everything the viewport draws is the ghost's two tones - no
     // toolpath colour anywhere, since there is no toolpath.
     let pal = crate::egui_app::colorvision::palette_of(&state.session_prefs);
-    let tones = [
-        ghost_colour(pal, camcraft_app::cl::MoveKind::Feed),
-        ghost_colour(pal, camcraft_app::cl::MoveKind::Rapid),
-    ];
+    let tones = [ghost_colour(pal, camcraft_app::cl::MoveKind::Feed), ghost_colour(pal, camcraft_app::cl::MoveKind::Rapid)];
     let lines = toolpath_lines(&state);
     assert!(!lines.is_empty(), "the ghost draws");
-    assert!(
-        lines.iter().all(|v| tones.contains(&[v[3], v[4], v[5]])),
-        "only the ghost's dashes"
-    );
+    assert!(lines.iter().all(|v| tones.contains(&[v[3], v[4], v[5]])), "only the ghost's dashes");
 }
 
 #[test]
@@ -142,13 +103,8 @@ fn the_ghost_retires_with_the_refusal() {
 
     // A later refusal with no ghost never shows the old one.
     let mut state = refused();
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("no-such-op".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("no-such-op".into()));
     state.drain_actions();
-    assert!(
-        state.error_for(ErrorScope::Operation).is_some(),
-        "refused again"
-    );
+    assert!(state.error_for(ErrorScope::Operation).is_some(), "refused again");
     assert!(state.refusal_ghost().is_none());
 }

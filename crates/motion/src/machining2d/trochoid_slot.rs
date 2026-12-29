@@ -31,14 +31,12 @@ use super::levels::cut_levels_under;
 use super::trochoid_air::lifted_cut;
 use super::trochoid_bore::start as bore_start;
 pub(super) use super::trochoid_level::emit_level;
-use super::trochoid_loops::{Chain, Layout, MAX_LOOPS, contained, layout, layout_closed};
 use super::trochoid_reach;
+use super::trochoid_loops::{Chain, Layout, MAX_LOOPS, contained, layout, layout_closed};
 
 /// The forward step is tried at these shares of the user's, longest
 /// first, until the measured engagement holds.
-const LADDER: [f64; 11] = [
-    1.0, 0.85, 0.7, 0.55, 0.45, 0.35, 0.28, 0.22, 0.15, 0.1, 0.07,
-];
+const LADDER: [f64; 11] = [1.0, 0.85, 0.7, 0.55, 0.45, 0.35, 0.28, 0.22, 0.15, 0.1, 0.07];
 
 /// A loop band narrower than this share of the tool diameter is no
 /// trochoid (the loops would be a slot with extra steps).
@@ -176,9 +174,7 @@ impl TrochoidParams {
             )));
         }
         if w <= MIN_BAND_PER_D * self.tool_diameter {
-            return Err(GenError::Invalid(format!(
-                "trochoidal slot: a loop width of {w:.3} mm is no loop"
-            )));
+            return Err(GenError::Invalid(format!("trochoidal slot: a loop width of {w:.3} mm is no loop")));
         }
         Ok(0.5 * w)
     }
@@ -209,10 +205,7 @@ pub fn trochoidal_slot(chain: &[Point2], p: &TrochoidParams) -> Result<Toolpath,
 /// a post of radius `b - r` at the start that no front arc reaches. A
 /// band of at most the tool radius keeps the plain bore it always
 /// posted (its helix already overlaps at the centre).
-pub fn plan_trochoidal_slot(
-    chain: &[Point2],
-    p: &TrochoidParams,
-) -> Result<TrochoidPlan, GenError> {
+pub fn plan_trochoidal_slot(chain: &[Point2], p: &TrochoidParams) -> Result<TrochoidPlan, GenError> {
     let open = p.band()? > 0.5 * p.tool_diameter;
     let planned = plan_lane_layout(chain, p, open, false)?;
     // #8137: the loops of a slot also finish its walls, so the cusp they
@@ -223,15 +216,7 @@ pub fn plan_trochoidal_slot(
         Some(trochoid_reach::wall_cusp(&lay, 0.5 * p.tool_diameter))
     };
     let cusp = trochoid_reach::clears(&planned.lay, p.step, p.tool_diameter, cusp_at)?;
-    let mut plan = finish(
-        &planned.lay,
-        p,
-        planned.step,
-        planned.deg,
-        planned.b,
-        planned.room,
-        open,
-    )?;
+    let mut plan = finish(&planned.lay, p, planned.step, planned.deg, planned.b, planned.room, open)?;
     if let Some(note) = trochoid_reach::cusp_note(cusp, p.tool_diameter) {
         plan.path.notes.push(note);
     }
@@ -252,40 +237,17 @@ pub(super) struct LaneLayout {
 
 /// The planner behind [`plan_trochoidal_slot`]; `open` opens the bore
 /// out to a band wider than the tool (`trochoid_bore`, #1509).
-pub(super) fn plan_lane(
-    chain: &[Point2],
-    p: &TrochoidParams,
-    open: bool,
-) -> Result<TrochoidPlan, GenError> {
+pub(super) fn plan_lane(chain: &[Point2], p: &TrochoidParams, open: bool) -> Result<TrochoidPlan, GenError> {
     let planned = plan_lane_layout(chain, p, open, false)?;
-    finish(
-        &planned.lay,
-        p,
-        planned.step,
-        planned.deg,
-        planned.b,
-        planned.room,
-        open,
-    )
+    finish(&planned.lay, p, planned.step, planned.deg, planned.b, planned.room, open)
 }
 
 /// Plan one open or closed trochoidal lane without yet repeating across levels.
-pub(super) fn plan_lane_layout(
-    chain: &[Point2],
-    p: &TrochoidParams,
-    open: bool,
-    closed: bool,
-) -> Result<LaneLayout, GenError> {
+pub(super) fn plan_lane_layout(chain: &[Point2], p: &TrochoidParams, open: bool, closed: bool) -> Result<LaneLayout, GenError> {
     p.validate()?;
-    let ch = if closed {
-        Chain::new_closed(chain)
-    } else {
-        Chain::new(chain)
-    };
+    let ch = if closed { Chain::new_closed(chain) } else { Chain::new(chain) };
     let Some(ch) = ch else {
-        return Err(GenError::Invalid(
-            "trochoidal slot: the centre line needs two distinct, finite points".into(),
-        ));
+        return Err(GenError::Invalid("trochoidal slot: the centre line needs two distinct, finite points".into()));
     };
     let b = p.band()?;
     let r = 0.5 * p.tool_diameter;
@@ -311,20 +273,13 @@ pub(super) fn plan_lane_layout(
     let mut capped: Option<f64> = None;
     for f in LADDER {
         let step = p.step * f;
-        let lay_opt = if closed {
-            layout_closed(&ch, b, step, p.smoothing, p.climb)
-        } else {
-            layout(&ch, b, step, p.smoothing, p.climb)
-        };
+        let lay_opt = if closed { layout_closed(&ch, b, step, p.smoothing, p.climb) } else { layout(&ch, b, step, p.smoothing, p.climb) };
         let Some(lay) = lay_opt else {
             capped = capped.or(Some(step));
             continue;
         };
         contained(&ch, &lay, room)?;
-        let head = Layout {
-            pieces: lay.pieces.iter().take(TRIAL_LOOPS).cloned().collect(),
-            ..lay.clone()
-        };
+        let head = Layout { pieces: lay.pieces.iter().take(TRIAL_LOOPS).cloned().collect(), ..lay.clone() };
         let full = lay.pieces.len() > TRIAL_LOOPS;
         let mut q = gauge(&level(&head)?)?;
         let mut trial = None;
@@ -343,9 +298,8 @@ pub(super) fn plan_lane_layout(
             Some(t) => t,
             None => level(&lay)?,
         };
-        let lifted = lifted_cut(&trial, &mut stock()?, r).map_err(|e| {
-            GenError::Invalid(format!("trochoidal slot: reading the lifted returns: {e}"))
-        })?;
+        let lifted = lifted_cut(&trial, &mut stock()?, r)
+            .map_err(|e| GenError::Invalid(format!("trochoidal slot: reading the lifted returns: {e}")))?;
         if let Some(at) = lifted {
             return Err(GenError::Invalid(format!(
                 "trochoidal slot: a lifted return at ({:.3}, {:.3}) would cut stock",
@@ -353,16 +307,7 @@ pub(super) fn plan_lane_layout(
             )));
         }
         let entry = bore_start(&lay, p, open);
-        return Ok(LaneLayout {
-            lay,
-            step,
-            deg: q.max_deg,
-            b,
-            room,
-            open,
-            entry,
-            tp: *p,
-        });
+        return Ok(LaneLayout { lay, step, deg: q.max_deg, b, room, open, entry, tp: *p });
     }
     let cap = |s: f64| {
         format!(
@@ -382,37 +327,20 @@ pub(super) fn plan_lane_layout(
             at.x,
             at.y,
             step,
-            capped.map_or(String::new(), |s| format!(
-                " ({}, so no shorter step was tried)",
-                cap(s)
-            ))
+            capped.map_or(String::new(), |s| format!(" ({}, so no shorter step was tried)", cap(s)))
         ))),
-        (None, None) => Err(GenError::Invalid(
-            "trochoidal slot: no forward step on the ladder could be laid out".into(),
-        )),
+        (None, None) => Err(GenError::Invalid("trochoidal slot: no forward step on the ladder could be laid out".into())),
     }
 }
 
 /// The kept plan over every level, said in the notes and held to the
 /// verifier's crossing law.
-fn finish(
-    lay: &Layout,
-    p: &TrochoidParams,
-    step: f64,
-    deg: f64,
-    b: f64,
-    room: f64,
-    open: bool,
-) -> Result<TrochoidPlan, GenError> {
+fn finish(lay: &Layout, p: &TrochoidParams, step: f64, deg: f64, b: f64, room: f64, open: bool) -> Result<TrochoidPlan, GenError> {
     let zs = cut_levels_under(p.top_z, p.stock_top, p.bottom_z, p.stepdown)?;
     let entry = bore_start(lay, p, open);
     let hop = p.retract_z.unwrap_or(p.clearance_z);
     let mut bld = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    bld.push(
-        MoveKind::Rapid,
-        Point3::new(entry.x, entry.y, p.clearance_z),
-        None,
-    );
+    bld.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, p.clearance_z), None);
     let mut above = p.top_z;
     for (i, &z) in zs.iter().enumerate() {
         if i > 0 {
@@ -420,21 +348,14 @@ fn finish(
             bld.push(MoveKind::Rapid, Point3::new(at.x, at.y, hop), None);
             bld.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, hop), None);
         }
-        let from = (above + crate::approach::DEFAULT_PLUNGE_HEIGHT)
-            .min(hop)
-            .max(above);
+        let from = (above + crate::approach::DEFAULT_PLUNGE_HEIGHT).min(hop).max(above);
         bld.push(MoveKind::Rapid, Point3::new(entry.x, entry.y, from), None);
         // #871: a part-way refusal hands back the levels so far.
-        emit_level(&mut bld, lay, p, z, from, true, open)
-            .map_err(|e| e.with_ghost_moves(bld.moves()))?;
+        emit_level(&mut bld, lay, p, z, from, true, open).map_err(|e| e.with_ghost_moves(bld.moves()))?;
         above = z;
     }
     let at = bld.at();
-    bld.push(
-        MoveKind::Rapid,
-        Point3::new(at.x, at.y, p.clearance_z),
-        None,
-    );
+    bld.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
     bld.note(format!(
         "trochoidal slot: {} loops of radius {:.3} mm a level at a {:.4} mm step, measured {:.1} deg engagement (limit {:.1} deg)",
         lay.loops, lay.rho, lay.spacing, deg, p.max_engagement
@@ -453,29 +374,15 @@ fn finish(
     }
     let path = bld.finish();
     if !path.all_finite() {
-        return Err(GenError::Invalid(
-            "trochoidal slot: path left the finite horizon".into(),
-        ));
+        return Err(GenError::Invalid("trochoidal slot: path left the finite horizon".into()));
     }
-    if let Some([i, j]) = crate::verify::crossed_pairs(&path, super::ARC_FIT_TOL)
-        .first()
-        .copied()
-    {
-        let at = path
-            .moves
-            .get(i)
-            .map_or(Point3::new(0.0, 0.0, 0.0), |m| m.to);
+    if let Some([i, j]) = crate::verify::crossed_pairs(&path, super::ARC_FIT_TOL).first().copied() {
+        let at = path.moves.get(i).map_or(Point3::new(0.0, 0.0, 0.0), |m| m.to);
         return Err(GenError::Invalid(format!(
             "trochoidal slot: the loops would cross themselves (moves {i} and {j}, near ({:.3}, {:.3}))",
             at.x, at.y
         ))
         .with_ghost(&path));
     }
-    Ok(TrochoidPlan {
-        path,
-        step,
-        loop_radius: lay.rho,
-        loops: lay.loops,
-        max_engagement: deg,
-    })
+    Ok(TrochoidPlan { path, step, loop_radius: lay.rho, loops: lay.loops, max_engagement: deg })
 }

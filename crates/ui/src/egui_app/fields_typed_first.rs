@@ -50,9 +50,7 @@ pub(in crate::egui_app) fn note(ctx: &Context, field: Option<Id>) {
 /// Whether `field` is one of the page that draws in `ui` on `pane`, and not of a
 /// window that is over it.
 pub(in crate::egui_app) fn on_page(ui: &Ui, pane: egui::Rect, field: Id) -> bool {
-    ui.ctx()
-        .read_response(field)
-        .is_some_and(|r| r.layer_id == ui.layer_id() && pane.intersects(r.rect))
+    ui.ctx().read_response(field).is_some_and(|r| r.layer_id == ui.layer_id() && pane.intersects(r.rect))
 }
 
 /// Put the rule in this window. Each frame may call it; it is there once.
@@ -65,21 +63,18 @@ pub(in crate::egui_app) fn install(ctx: &Context) {
 /// Forget the events that wait, for a test that looks at the press only.
 #[cfg(test)]
 pub(in crate::egui_app) fn forget_held(ctx: &Context) -> usize {
-    ctx.with_plugin(|p: &mut TypedFirst| std::mem::take(&mut p.held).len())
-        .unwrap_or(0)
+    ctx.with_plugin(|p: &mut TypedFirst| std::mem::take(&mut p.held).len()).unwrap_or(0)
 }
 
 /// Whether events that waited for a field went in since the last call: what they
 /// pressed ran after the field had ended.
 pub(in crate::egui_app) fn take_given(ctx: &Context) -> bool {
-    ctx.with_plugin(|p: &mut TypedFirst| std::mem::take(&mut p.given))
-        .unwrap_or(false)
+    ctx.with_plugin(|p: &mut TypedFirst| std::mem::take(&mut p.given)).unwrap_or(false)
 }
 
 /// The field of the page that has the caret now.
 fn typing(ctx: &Context) -> Option<Id> {
-    ctx.data(|d| d.get_temp::<Id>(key()))
-        .filter(|id| ctx.memory(|m| m.has_focus(*id)))
+    ctx.data(|d| d.get_temp::<Id>(key())).filter(|id| ctx.memory(|m| m.has_focus(*id)))
 }
 
 /// Whether `event` presses something that is not `field`. `later` are the
@@ -90,31 +85,19 @@ fn presses_another(ctx: &Context, field: Id, event: &Event, later: &[Event]) -> 
             r.target_node != field.accesskit_id()
                 && !matches!(
                     r.action,
-                    Action::ScrollIntoView
-                        | Action::ScrollDown
-                        | Action::ScrollUp
-                        | Action::ScrollLeft
-                        | Action::ScrollRight
-                        | Action::ScrollToPoint
-                        | Action::SetScrollOffset
+                    Action::ScrollIntoView | Action::ScrollDown | Action::ScrollUp | Action::ScrollLeft | Action::ScrollRight | Action::ScrollToPoint | Action::SetScrollOffset
                 )
         }
         // A press alone ends the field in its own frame, before its release.
-        Event::PointerButton {
-            pos, pressed: true, ..
-        } => {
-            outside(ctx, field, *pos)
-                && later
-                    .iter()
-                    .any(|e| matches!(e, Event::PointerButton { pressed: false, .. }))
+        Event::PointerButton { pos, pressed: true, .. } => {
+            outside(ctx, field, *pos) && later.iter().any(|e| matches!(e, Event::PointerButton { pressed: false, .. }))
         }
         _ => false,
     }
 }
 
 fn outside(ctx: &Context, field: Id, pos: Pos2) -> bool {
-    ctx.read_response(field)
-        .is_some_and(|r| !r.rect.contains(pos))
+    ctx.read_response(field).is_some_and(|r| !r.rect.contains(pos))
 }
 
 impl egui::Plugin for TypedFirst {
@@ -129,11 +112,7 @@ impl egui::Plugin for TypedFirst {
         self.given |= ended;
         if !ended
             && let Some(field) = typing(ctx)
-            && let Some(at) = (0..events.len()).find(|&i| {
-                events.get(i).is_some_and(|e| {
-                    presses_another(ctx, field, e, events.get(i + 1..).unwrap_or_default())
-                })
-            })
+            && let Some(at) = (0..events.len()).find(|&i| events.get(i).is_some_and(|e| presses_another(ctx, field, e, events.get(i + 1..).unwrap_or_default())))
         {
             self.held = events.split_off(at);
             // Text that came before the press gets to the field first.

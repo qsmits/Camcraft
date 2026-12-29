@@ -53,6 +53,8 @@ use super::rotary_flow_guard_sweep::axis_drift;
 use super::rotary_flow_pass::{PassOut, TOUCH, Walk};
 use super::rotary_flow_sense::SenseCtx;
 use super::rotary_flow_unwrap::Basis;
+use super::rotary_lead::{Body, RotaryLead};
+use super::rotary_lead_drive::Leads;
 use super::rotary_guided_band::{Band, Tally};
 use super::rotary_guided_family::{Family, Field};
 use super::rotary_guided_pass::{contact, orient, walk_pass};
@@ -60,8 +62,6 @@ use super::rotary_guided_stop::Stop;
 use super::rotary_guided_twist::KIND;
 use super::rotary_keepout::Keepout;
 use super::rotary_ladder::Air;
-use super::rotary_lead::{Body, RotaryLead};
-use super::rotary_lead_drive::Leads;
 
 /// How the passes of one Rotary Guided program follow one another.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -83,21 +83,14 @@ pub enum RotaryGuidedLinks {
 impl RotaryGuidedLinks {
     /// The sense pass `k` (1-based) is oriented for.
     fn climb_of(self, climb: bool, k: usize) -> bool {
-        if self != Self::OneWay && k.is_multiple_of(2) {
-            !climb
-        } else {
-            climb
-        }
+        if self != Self::OneWay && k.is_multiple_of(2) { !climb } else { climb }
     }
 
     /// The notes' words for the passes' order and sense.
     pub(super) fn sense_words(self, climb: bool) -> String {
         let word = |c: bool| if c { "climb" } else { "conventional" };
         match self {
-            Self::OneWay => format!(
-                "every pass cuts {} one way, in order around the part",
-                word(climb)
-            ),
+            Self::OneWay => format!("every pass cuts {} one way, in order around the part", word(climb)),
             _ => format!(
                 "the passes run both ways along the axis, in order around the part: odd passes cut \
                  {}, even passes {} - the axial travel changes sign each pass (#6288)",
@@ -155,28 +148,15 @@ pub(super) fn link_passes<'m>(
 ) -> Result<Linked<'m>, GenError> {
     let f = lp.field;
     let leads = Leads::new(lp.lead.0, lp.model, lp.hop, lp.tol, KIND).with_column(lp.lead.1);
-    let mut out = Linked {
-        last: None,
-        capped: false,
-        lone: 0,
-        splits: 0,
-        top: 0.0,
-        notes: Vec::new(),
-        stops: Vec::new(),
-        leads,
-    };
+    let mut out =
+        Linked { last: None, capped: false, lone: 0, splits: 0, top: 0.0, notes: Vec::new(), stops: Vec::new(), leads };
     // The pass and offset the last emitted centre belongs to.
     let mut held: Option<(usize, f64)> = None;
     let (mut ramps, mut ends) = (0usize, 0usize);
     for (i, (off, row)) in fam.offs.iter().zip(&fam.rows).enumerate() {
         let k = i + 1;
         let mut walked = walk_pass(f, *off, row, k, lp.tol, lp.model)?;
-        orient(
-            lp.sense,
-            &mut walked.runs,
-            lp.links.climb_of(lp.climb, k),
-            k,
-        )?;
+        orient(lp.sense, &mut walked.runs, lp.links.climb_of(lp.climb, k), k)?;
         (out.capped, out.lone) = (out.capped || walked.capped, out.lone + walked.lone);
         out.stops.append(&mut walked.stops);
         // Air splits are counted before the clip; `j == 0` below is the
@@ -184,11 +164,7 @@ pub(super) fn link_passes<'m>(
         out.splits += walked.runs.len().saturating_sub(1);
         let kept = lp.band.clip(f, walked.runs, lp.tol, tally);
         // The plan's own reach, read before a stepdown level holds it.
-        out.top = kept
-            .iter()
-            .flatten()
-            .map(|&q| f.rho(q))
-            .fold(out.top, f64::max);
+        out.top = kept.iter().flatten().map(|&q| f.rho(q)).fold(out.top, f64::max);
         let kept = match lp.air {
             Some(a) => super::rotary_guided_ladder::held_spans(f.ax, a, kept, lp.tol),
             None => kept,
@@ -256,13 +232,7 @@ pub(super) fn link_passes<'m>(
 /// The Lift hop from the pass just cut (ending at `l`) onto the stretch
 /// `run` of pass `k`: the retract (named by the pass it leaves), then the
 /// index and plunge (named pass `k`), each with its lead where proven.
-fn hop_to(
-    leads: &mut Leads<'_>,
-    emit: &mut Emitter<'_>,
-    (l, run): (Point3, &[Point3]),
-    k: usize,
-    hop: f64,
-) -> Result<(), GenError> {
+fn hop_to(leads: &mut Leads<'_>, emit: &mut Emitter<'_>, (l, run): (Point3, &[Point3]), k: usize, hop: f64) -> Result<(), GenError> {
     leads.retract(emit, l, hop)?;
     leads.at_pass(k);
     leads.link(emit, l, run, hop)
@@ -271,12 +241,7 @@ fn hop_to(
 /// The exit off the last pass (ending at `last`): its lead-out, then
 /// the feed out along the last radial to the `clear` cylinder; the
 /// lead notes. With the lead off, the retract alone and no note.
-pub(super) fn exit(
-    mut leads: Leads<'_>,
-    emit: &mut Emitter<'_>,
-    last: Point3,
-    clear: f64,
-) -> Result<Vec<String>, GenError> {
+pub(super) fn exit(mut leads: Leads<'_>, emit: &mut Emitter<'_>, last: Point3, clear: f64) -> Result<Vec<String>, GenError> {
     leads.retract(emit, last, clear)?;
     Ok(leads.notes())
 }
@@ -290,12 +255,8 @@ fn along(ax: &Axis, q: Point3) -> f64 {
 /// name taken off.
 fn words(e: GenError) -> String {
     let s = e.to_string();
-    let s = s
-        .split_once(": ")
-        .map_or(s.as_str(), |(_, m)| m)
-        .to_string();
-    s.strip_prefix(&format!("{KIND}: "))
-        .map_or(s.clone(), str::to_string)
+    let s = s.split_once(": ").map_or(s.as_str(), |(_, m)| m).to_string();
+    s.strip_prefix(&format!("{KIND}: ")).map_or(s.clone(), str::to_string)
 }
 
 /// The in-cut link from the end `a` of one pass (its centre and
@@ -304,23 +265,14 @@ fn words(e: GenError) -> String {
 /// by the walk, read by the jump law along its travel, held to the
 /// radial band (#6466), and every chord proved by the swept-ball law.
 /// `Err` holds the reason for the hop.
-fn end_ramp(
-    lp: &Loop<'_>,
-    a: (Point3, f64),
-    b: (Point3, f64),
-    k: usize,
-) -> Result<PassOut, String> {
+fn end_ramp(lp: &Loop<'_>, a: (Point3, f64), b: (Point3, f64), k: usize) -> Result<PassOut, String> {
     let f = lp.field;
     let (va, vb) = (along(f.ax, a.0), along(f.ax, b.0));
     let at = |s: f64| -> Result<Point3, GenError> {
         let v = va + (vb - va) * s;
-        let c = f
-            .ball(v, f.twist.phi(v) + a.1 + (b.1 - a.1) * s)?
-            .ok_or_else(|| {
-                GenError::Invalid(format!(
-                    "the end ground holds air at axial station {v:.3} mm"
-                ))
-            })?;
+        let c = f.ball(v, f.twist.phi(v) + a.1 + (b.1 - a.1) * s)?.ok_or_else(|| {
+            GenError::Invalid(format!("the end ground holds air at axial station {v:.3} mm"))
+        })?;
         // The side of the ball and the shank: the swept-ball proof
         // below reads only the ball, so this is the link's one guard
         // against a face at or above the equator (a lug, a shoulder).
@@ -335,27 +287,12 @@ fn end_ramp(
     // chord tolerance and the swept-ball law, as it does a pass.
     const SEEDS: usize = 8;
     let what = format!("{KIND}: the end link to pass {k}");
-    let walk = Walk {
-        at: &at,
-        facets: lp.model.0,
-        boxes: lp.model.1,
-        r: f.r,
-        tol: lp.tol,
-        what: &what,
-        kind: KIND,
-    };
-    let mut out = PassOut {
-        centers: vec![a.0],
-        depth_capped: false,
-    };
+    let walk = Walk { at: &at, facets: lp.model.0, boxes: lp.model.1, r: f.r, tol: lp.tol, what: &what, kind: KIND };
+    let mut out = PassOut { centers: vec![a.0], depth_capped: false };
     let mut last = a.0;
     for s in 0..SEEDS {
         let (fa, fb) = (s as f64 / SEEDS as f64, (s + 1) as f64 / SEEDS as f64);
-        let pb = if s + 1 == SEEDS {
-            b.0
-        } else {
-            at(fb).map_err(words)?
-        };
+        let pb = if s + 1 == SEEDS { b.0 } else { at(fb).map_err(words)? };
         walk.flatten(fa, last, fb, pb, 0, &mut out).map_err(words)?;
         last = pb;
     }
@@ -376,18 +313,14 @@ pub(super) fn refuse_wall(ax: &Axis, basis: &Basis, r: f64, cs: &[Point3]) -> Re
     // The travel is read across the radial (the developed length: the
     // axial and the azimuth parts), as the pass law reads axial travel:
     // a climb up the radial is the wall itself, not travel.
-    let cy: Vec<(f64, f64, f64)> = cs
-        .iter()
-        .map(|&c| {
-            let (v, th, rho) = cyl_of(ax, basis, c);
-            (v, th, rho.unwrap_or(0.0))
-        })
-        .collect();
+    let cy: Vec<(f64, f64, f64)> = cs.iter().map(|&c| {
+        let (v, th, rho) = cyl_of(ax, basis, c);
+        (v, th, rho.unwrap_or(0.0))
+    }).collect();
     let mut s = vec![0.0f64; cs.len()];
     for i in 1..cs.len() {
         let ((v0, t0, r0), (v1, t1, r1)) = (cy[i - 1], cy[i]);
-        let dth = (t1 - t0 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
-            - std::f64::consts::PI;
+        let dth = (t1 - t0 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
         let (dv, ds) = (v1 - v0, 0.5 * (r0 + r1) * dth);
         s[i] = s[i - 1] + (dv * dv + ds * ds).sqrt();
     }
@@ -431,10 +364,7 @@ pub(super) fn prove_link(
     chain: &[Point3],
 ) -> Result<(), String> {
     for w in chain.windows(2) {
-        let (Some(pa), Some(pb)) = (
-            station_radial(ax, basis, w[0]),
-            station_radial(ax, basis, w[1]),
-        ) else {
+        let (Some(pa), Some(pb)) = (station_radial(ax, basis, w[0]), station_radial(ax, basis, w[1])) else {
             return Err("a link station stands on the axis line".into());
         };
         let need = r - TOUCH + axis_drift(pa, pb, r);

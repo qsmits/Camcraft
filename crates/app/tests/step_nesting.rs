@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use camcraft_app::geometry::import::step_csys::read_tool_csys;
-use camcraft_app::geometry::import::step_depth::{MAX_NESTING, check, max_depth};
+use camcraft_app::geometry::import::step_depth::{check, max_depth, MAX_NESTING};
 use camcraft_app::geometry::import::{self, Format};
 
 fn models() -> PathBuf {
@@ -164,18 +164,9 @@ fn an_empty_list_one_past_the_cap_is_refused_by_the_scan() {
     let (data, _) = box_with(extra, MAX_NESTING, false);
     assert_eq!(max_depth(&data), MAX_NESTING + 1);
     let msg = refused_end_to_end(&data);
-    assert!(
-        msg.contains("entity #999998") && msg.contains("deeper than"),
-        "{msg}"
-    );
-    let csys = read_tool_csys(&data)
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
-    assert!(
-        csys.contains("entity #999998") && csys.contains("deeper than"),
-        "{csys}"
-    );
+    assert!(msg.contains("entity #999998") && msg.contains("deeper than"), "{msg}");
+    let csys = read_tool_csys(&data).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(csys.contains("entity #999998") && csys.contains("deeper than"), "{csys}");
 }
 
 /// The PR #1079 review's reproductions: a `<...>` resource holding a `/*`

@@ -23,13 +23,8 @@ pub fn program_z(world: &World, setup: Option<&str>, world_z: f64) -> Option<f64
     if !world_z.is_finite() || setup_wcs_flip::of_setup(world, setup)[2] {
         return None;
     }
-    let frame = setup::wcs_entity(world, setup)
-        .and_then(|e| model::transform_of(world, &e))
-        .map(|loc| offset_frame(&loc));
-    if matches!(
-        frame,
-        Some(OffsetFrame::Rotated { .. } | OffsetFrame::NonFinite)
-    ) {
+    let frame = setup::wcs_entity(world, setup).and_then(|e| model::transform_of(world, &e)).map(|loc| offset_frame(&loc));
+    if matches!(frame, Some(OffsetFrame::Rotated { .. } | OffsetFrame::NonFinite)) {
         return None;
     }
     let (_, origin) = posting::wcs_context(world, setup);

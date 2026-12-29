@@ -8,24 +8,21 @@
 
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{FaceParams, MIN_BLEND_RADIUS, face};
+use camcraft_motion::machining2d::{face, FaceParams, MIN_BLEND_RADIUS};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![
-        Loop::new(vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ])
-        .unwrap(),
+    Region::new(vec![Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
     ])
+    .unwrap()])
     .unwrap()
 }
 
 fn p(stepover: f64, blend: bool) -> FaceParams {
-    FaceParams {
-        holes: Default::default(),
+    FaceParams { holes: Default::default(),
         tool_diameter: 10.0,
         edge_over: [0.0; 2],
         stepover,
@@ -36,8 +33,7 @@ fn p(stepover: f64, blend: bool) -> FaceParams {
         feed: 500.0,
         plunge_feed: 100.0,
         climb: true,
-        blend_turns: blend,
-        blend_radius: None,
+        blend_turns: blend, blend_radius: None,
         stock_top: None,
     }
 }
@@ -112,10 +108,7 @@ fn every_legal_reversal_is_one_semicircle() {
     // other move equal to the sharp path's.
     assert_eq!(t.len(), sharp.len());
     for (b, s) in t.moves.iter().zip(&sharp.moves) {
-        assert_eq!(
-            (b.kind, b.from, b.to, b.feed),
-            (s.kind, s.from, s.to, s.feed)
-        );
+        assert_eq!((b.kind, b.from, b.to, b.feed), (s.kind, s.from, s.to, s.feed));
     }
     let ys = [5.0, 13.0, 21.0, 29.0, 35.0];
     for (i, m) in a.iter().enumerate() {
@@ -130,15 +123,8 @@ fn every_legal_reversal_is_one_semicircle() {
         let forward = i % 2 == 0;
         assert_eq!(arc.ccw, forward);
         assert_eq!(m.from.x, if forward { 45.0 } else { -5.0 });
-        let apex = if forward {
-            m.from.x + rho
-        } else {
-            m.from.x - rho
-        };
-        assert!(
-            apex > 45.0 || apex < -5.0,
-            "the bulge points away from the footprint"
-        );
+        let apex = if forward { m.from.x + rho } else { m.from.x - rho };
+        assert!(apex > 45.0 || apex < -5.0, "the bulge points away from the footprint");
         assert!((arc.center.y - (ys[i] + ys[i + 1]) * 0.5).abs() < 1e-9);
         assert!((arc.center.x - m.from.x).abs() < 1e-9);
     }
@@ -181,20 +167,11 @@ fn the_blend_never_enters_the_footprint_and_reaches_at_most_its_radius_out() {
             for j in 0..=n {
                 let x = -20.0 + 80.0 * f64::from(i) / f64::from(n);
                 let y = -6.0 + 42.0 * f64::from(j) / f64::from(n);
-                let (db, ds) = (
-                    path_dist((x, y), &blend, -2.0),
-                    path_dist((x, y), &sharp, -2.0),
-                );
+                let (db, ds) = (path_dist((x, y), &blend, -2.0), path_dist((x, y), &sharp, -2.0));
                 let inside = (0.0..=40.0).contains(&x) && (0.0..=30.0).contains(&y);
                 if inside {
-                    assert!(
-                        db > r - eps || ds <= r + eps,
-                        "stepover {stepover}: new cut at ({x},{y})"
-                    );
-                    assert!(
-                        ds > r - eps || db <= r + eps,
-                        "stepover {stepover}: lost cut at ({x},{y})"
-                    );
+                    assert!(db > r - eps || ds <= r + eps, "stepover {stepover}: new cut at ({x},{y})");
+                    assert!(ds > r - eps || db <= r + eps, "stepover {stepover}: lost cut at ({x},{y})");
                 }
                 assert!(
                     db > r + eps || ds <= r + rho_max + eps,
@@ -206,12 +183,7 @@ fn the_blend_never_enters_the_footprint_and_reaches_at_most_its_radius_out() {
             for (a, b) in m.chords(0.001) {
                 for q in [a, b] {
                     let off = (-q.x).max(q.x - 40.0).max(-q.y).max(q.y - 30.0);
-                    assert!(
-                        off >= r - eps,
-                        "arc point ({},{}) within r of the footprint",
-                        q.x,
-                        q.y
-                    );
+                    assert!(off >= r - eps, "arc point ({},{}) within r of the footprint", q.x, q.y);
                 }
             }
         }
@@ -229,10 +201,7 @@ fn a_stride_as_wide_as_the_tool_blends_and_a_wider_one_is_refused() {
     // #8127: 12 mm would leave a rib between the rows. `blend.rs` keeps its
     // own law for such a stride (`law::a_user_radius_turns_on_corner_arcs...`).
     let why = face(&part, &p(12.0, true)).expect_err("ribs").to_string();
-    assert!(
-        why.contains("stepover 12.000 mm") && why.contains("at most 10.000 mm"),
-        "{why}"
-    );
+    assert!(why.contains("stepover 12.000 mm") && why.contains("at most 10.000 mm"), "{why}");
 }
 
 #[test]

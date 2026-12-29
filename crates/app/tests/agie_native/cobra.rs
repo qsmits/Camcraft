@@ -22,10 +22,7 @@ fn punch(condition: &str, height: u32, job: &str) -> (String, String) {
             "cam.generate();",
             "cam.save(\"cobra.camproj\");\ncam.load(\"cobra.camproj\");\ncam.generate();",
         );
-    assert!(
-        script.contains(condition) && script.contains(job),
-        "the fine punch example changed"
-    );
+    assert!(script.contains(condition) && script.contains(job), "the fine punch example changed");
     (script, obj)
 }
 
@@ -43,12 +40,7 @@ fn a_cobra_condition_requests_its_quality_and_wire_on_a_40_mm_punch() {
     ] {
         let temp = tempfile::tempdir().unwrap();
         let (script, obj) = punch(condition, 40, "COBRA40");
-        let output = run(
-            temp.path(),
-            "cobra.camscript",
-            &script,
-            &[("punch.obj", &obj)],
-        );
+        let output = run(temp.path(), "cobra.camscript", &script, &[("punch.obj", &obj)]);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{condition}: {stderr}");
         let dir = temp.path().join("COBRA40");
@@ -70,12 +62,7 @@ fn a_cobra_condition_refuses_other_heights_without_a_directory() {
         for height in [15, 20, 80] {
             let temp = tempfile::tempdir().unwrap();
             let (script, obj) = punch(condition, height, "COBRA");
-            let output = run(
-                temp.path(),
-                "cobra.camscript",
-                &script,
-                &[("punch.obj", &obj)],
-            );
+            let output = run(temp.path(), "cobra.camscript", &script, &[("punch.obj", &obj)]);
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert!(
                 !output.status.success()
@@ -95,14 +82,8 @@ fn a_cobra_condition_refuses_a_group_an_arc_punch_a_die_and_a_cutoff() {
             "punch-pair.camscript",
             include_str!("../../../../examples/agie/punch-pair.camscript"),
             &[
-                (
-                    "pair-left.obj",
-                    include_str!("../../../../examples/agie/pair-left.obj"),
-                ),
-                (
-                    "pair-right.obj",
-                    include_str!("../../../../examples/agie/pair-right.obj"),
-                ),
+                ("pair-left.obj", include_str!("../../../../examples/agie/pair-left.obj")),
+                ("pair-right.obj", include_str!("../../../../examples/agie/pair-right.obj")),
             ],
             "PAIR20",
             "{c} is qualified for one closed polygon punch on a 40 mm plate only",
@@ -110,30 +91,21 @@ fn a_cobra_condition_refuses_a_group_an_arc_punch_a_die_and_a_cutoff() {
         (
             "circle-punch.camscript",
             include_str!("../../../../examples/agie/circle-punch.camscript"),
-            &[(
-                "circle-punch.dxf",
-                include_str!("../../../../examples/agie/circle-punch.dxf"),
-            )],
+            &[("circle-punch.dxf", include_str!("../../../../examples/agie/circle-punch.dxf"))],
             "CIRCLE20",
             "{c} is qualified for one closed polygon punch on a 40 mm plate only",
         ),
         (
             "die-plate.camscript",
             include_str!("../../../../examples/agie/die-plate.camscript"),
-            &[(
-                "die-plate.obj",
-                include_str!("../../../../examples/agie/die-plate.obj"),
-            )],
+            &[("die-plate.obj", include_str!("../../../../examples/agie/die-plate.obj"))],
             "DIE20",
             "qualified for one closed punch only",
         ),
         (
             "cutoff-lower.camscript",
             include_str!("../../../../examples/agie/cutoff-lower.camscript"),
-            &[(
-                "cutoff-lower.obj",
-                include_str!("../../../../examples/agie/cutoff-lower.obj"),
-            )],
+            &[("cutoff-lower.obj", include_str!("../../../../examples/agie/cutoff-lower.obj"))],
             "LOWER20",
             "qualified for one closed punch only",
         ),
@@ -161,16 +133,10 @@ fn a_cobra_condition_with_another_wire_diameter_is_refused() {
     let temp = tempfile::tempdir().unwrap();
     let (script, obj) = punch("AGIE_COBRA_RA030", 40, "COBRA40");
     let script = script.replacen("wire_diameter: 0.25", "wire_diameter: 0.3", 1);
-    let output = run(
-        temp.path(),
-        "cobra.camscript",
-        &script,
-        &[("punch.obj", &obj)],
-    );
+    let output = run(temp.path(), "cobra.camscript", &script, &[("punch.obj", &obj)]);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        !output.status.success()
-            && stderr.contains("EDM condition \"AGIE_COBRA_RA030\" expects wire diameter 0.3 mm"),
+        !output.status.success() && stderr.contains("EDM condition \"AGIE_COBRA_RA030\" expects wire diameter 0.3 mm"),
         "{stderr}"
     );
     assert!(!temp.path().join("COBRA40").exists(), "{stderr}");

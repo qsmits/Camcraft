@@ -59,16 +59,10 @@ pub(super) fn reach_past_edge(
             return Ok(pre_free);
         }
         let (reached, _) = pick(local_grown.union(sr)?.difference(&holes)?)?;
-        if reached.area().abs() > AREA_EPS {
-            return Ok(reached);
-        }
+        if reached.area().abs() > AREA_EPS { return Ok(reached); }
     }
     let (reached, area) = pick(local_grown)?;
-    Ok(if reached.area().abs() > AREA_EPS {
-        reached
-    } else {
-        area
-    })
+    Ok(if reached.area().abs() > AREA_EPS { reached } else { area })
 }
 
 /// The pieces of `all` that overlap `seed` - extension never jumps to a

@@ -110,14 +110,8 @@ fn push_edge_outline(
         let along = -r * rise * sin_psi;
         let across = r * (1.0 - sin_psi * sin_psi).max(0.0).sqrt();
         let (x, y) = (x + ex * along, y + ey * along);
-        pts.push(Point2::new(
-            lattice(x - ey * across),
-            lattice(y + ex * across),
-        ));
-        pts.push(Point2::new(
-            lattice(x + ey * across),
-            lattice(y - ex * across),
-        ));
+        pts.push(Point2::new(lattice(x - ey * across), lattice(y + ex * across)));
+        pts.push(Point2::new(lattice(x + ey * across), lattice(y - ex * across)));
     };
     let (s0, s1) = ((cz - q0.z) / (r * run), (cz - q1.z) / (r * run));
     for (q, s) in [(q0, s0), (q1, s1)] {

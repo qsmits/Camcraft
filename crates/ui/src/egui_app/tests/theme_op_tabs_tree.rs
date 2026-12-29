@@ -81,12 +81,7 @@ fn measure_geo_outline(pal: theme::Tokens) -> egui::epaint::RectShape {
     collect_shapes(&h)
         .into_iter()
         .find_map(|s| match s {
-            egui::Shape::Rect(r)
-                if r.stroke.color == pal.selection_stroke
-                    && r.fill == egui::Color32::TRANSPARENT =>
-            {
-                Some(r)
-            }
+            egui::Shape::Rect(r) if r.stroke.color == pal.selection_stroke && r.fill == egui::Color32::TRANSPARENT => Some(r),
             _ => None,
         })
         .expect("hovered geometry row paints selection stroke outline")
@@ -99,11 +94,7 @@ fn geo_row_highlight_reads_widget_radius_and_stroke() {
     pal.radius_widget = 9;
     pal.selection_stroke = egui::Color32::from_rgb(0x11, 0xAA, 0x55);
     let outline = measure_geo_outline(pal);
-    assert_eq!(
-        outline.corner_radius,
-        egui::CornerRadius::same(9),
-        "highlight radius must come from pal.radius_widget"
-    );
+    assert_eq!(outline.corner_radius, egui::CornerRadius::same(9), "highlight radius must come from pal.radius_widget");
     near(outline.stroke.width, 2.0, "default highlight stroke width");
 
     // Custom highlight_stroke_px must resize the stroke.
@@ -119,13 +110,10 @@ fn browser_tree_and_pane_follow_theme_tokens() {
     // kit's 16-point icon slot, and the pane's own strip keeps our tokens.
     let make_row = |label: &str, suffix: &str, kind, icon, depth| tree_rows::Row {
         label: label.into(),
-        suffix: suffix.into(),
-        subtitle: String::new(),
+        suffix: suffix.into(), subtitle: String::new(),
         kind,
         icon,
-        state: None,
-        live: None,
-        mark: None,
+        state: None, live: None, mark: None,
         selected: false,
         hidden: false,
         depth,
@@ -133,50 +121,20 @@ fn browser_tree_and_pane_follow_theme_tokens() {
     let make_rows = || {
         vec![
             make_row("MODELS", "", tree_rows::Kind::Parent(true), None, 0),
-            make_row(
-                "Setup1",
-                "",
-                tree_rows::Kind::Setup {
-                    radio: Some(true),
-                    open: true,
-                },
-                None,
-                1,
-            ),
-            make_row(
-                "LongContourOperationName",
-                "ok",
-                tree_rows::Kind::Op,
-                Some(Icon::Toolpaths),
-                2,
-            ),
+            make_row("Setup1", "", tree_rows::Kind::Setup { radio: Some(true), open: true }, None, 1),
+            make_row("LongContourOperationName", "ok", tree_rows::Kind::Op, Some(Icon::Toolpaths), 2),
         ]
     };
-    let leaves = || {
-        vec![
-            Leaf::Parent(super::super::browser_tree::BrowserSection::Models),
-            Leaf::Setup("Setup1".into()),
-            Leaf::Op("LongContourOperationName".into()),
-        ]
-    };
+    let leaves = || vec![Leaf::Parent(super::super::browser_tree::BrowserSection::Models), Leaf::Setup("Setup1".into()), Leaf::Op("LongContourOperationName".into())];
     let run_tree = |with_icons: bool| -> Vec<egui::Shape> {
         let (rows, leaves) = (make_rows(), leaves());
-        let mut h = Harness::builder()
-            .with_size(Vec2::new(300.0, 240.0))
-            .build_ui_state(
-                move |ui, browser: &mut BrowserState| {
-                    let icons = with_icons.then(|| IconSet::load(ui.ctx()));
-                    let _ = browser_kit::show(
-                        ui,
-                        browser,
-                        &rows,
-                        &leaves,
-                        &HashMap::new(),
-                        icons.as_ref(),
-                    );
-                },
-                BrowserState::default(),
-            );
+        let mut h = Harness::builder().with_size(Vec2::new(300.0, 240.0)).build_ui_state(
+            move |ui, browser: &mut BrowserState| {
+                let icons = with_icons.then(|| IconSet::load(ui.ctx()));
+                let _ = browser_kit::show(ui, browser, &rows, &leaves, &HashMap::new(), icons.as_ref());
+            },
+            BrowserState::default(),
+        );
         h.run_steps(2);
         collect_shapes(&h)
     };
@@ -193,10 +151,7 @@ fn browser_tree_and_pane_follow_theme_tokens() {
     let (sec, op) = (find_txt(&tree, "MODELS"), find_txt(&tree, "LongContour"));
     assert!(op.pos.x > sec.pos.x, "a deeper row starts further right");
     let suffix = find_txt(&tree, "ok");
-    assert!(
-        suffix.pos.x > op.pos.x,
-        "the suffix is drawn after the name"
-    );
+    assert!(suffix.pos.x > op.pos.x, "the suffix is drawn after the name");
     let tex = run_tree(true);
     // Beside the name: the fold arrow, the radio and the eye are the kit's.
     let name = find_txt(&tex, "LongContour").pos.x;
@@ -211,19 +166,11 @@ fn browser_tree_and_pane_follow_theme_tokens() {
     // 3. browser_pane header margin + drag insertion line stroke
     let mut seeded = ShellUi::seeded();
     let entity = model::find_by_name(&seeded.state.world, "Contour1").expect("Contour1");
-    let op = model::operation_of(&seeded.state.world, &entity)
-        .expect("op")
-        .clone();
+    let op = model::operation_of(&seeded.state.world, &entity).expect("op").clone();
     seeded.state.history.execute(
         &seeded.state.world,
-        CreateOperation::new(
-            &seeded.state.world,
-            "Contour2",
-            &op.tool,
-            SrcRef::Stock,
-            op.params,
-        )
-        .expect("second op"),
+        CreateOperation::new(&seeded.state.world, "Contour2", &op.tool, SrcRef::Stock, op.params)
+            .expect("second op"),
     );
     let mut bh = Harness::builder()
         .with_size(Vec2::new(320.0, 500.0))
@@ -240,24 +187,12 @@ fn browser_tree_and_pane_follow_theme_tokens() {
     let strip = b_shapes
         .iter()
         .find_map(|s| match s {
-            egui::Shape::Rect(r)
-                if r.fill == custom.strip_fill() && r.rect.intersects(view_btn) =>
-            {
-                Some(r.rect)
-            }
+            egui::Shape::Rect(r) if r.fill == custom.strip_fill() && r.rect.intersects(view_btn) => Some(r.rect),
             _ => None,
         })
         .expect("browser strip background");
-    near(
-        view_btn.left() - strip.left(),
-        10.0,
-        "custom browser bar pad x",
-    );
-    near(
-        view_btn.top() - strip.top(),
-        5.0,
-        "custom browser bar pad y",
-    );
+    near(view_btn.left() - strip.left(), 10.0, "custom browser bar pad x");
+    near(view_btn.top() - strip.top(), 5.0, "custom browser bar pad y");
 
     // Drag Contour1 onto Contour2 and hold over Contour2 so the insertion rule stays painted.
     let find_row_y = |prefix: &str| {
@@ -286,9 +221,7 @@ fn browser_tree_and_pane_follow_theme_tokens() {
     let drag_line = collect_shapes(&bh)
         .into_iter()
         .find_map(|s| match s {
-            egui::Shape::LineSegment { stroke, .. } if (stroke.width - 2.0).abs() < 0.01 => {
-                Some(stroke.width)
-            }
+            egui::Shape::LineSegment { stroke, .. } if (stroke.width - 2.0).abs() < 0.01 => Some(stroke.width),
             _ => None,
         })
         .expect("the kit's drop rule is painted");

@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use camcraft_sim::geometry::Triangle;
-use camcraft_sim::machine_model::Body;
 use camcraft_sim::machine_model::urdf::{AxisKind, UrdfAxis, UrdfLoadSpec, UrdfSource};
+use camcraft_sim::machine_model::Body;
 
 /// A fresh directory under the system temp directory, removed on drop.
 pub struct TempDir(pub PathBuf);
@@ -19,8 +19,7 @@ impl TempDir {
     pub fn new(tag: &str) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir =
-            std::env::temp_dir().join(format!("camcraft-urdf-{tag}-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("camcraft-urdf-{tag}-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("the temp dir is made");
         Self(dir)
@@ -51,24 +50,10 @@ pub type Tri = [[f64; 3]; 3];
 /// The 12 outward triangles of the axis-aligned box `lo..hi`.
 pub fn box_tris(lo: [f64; 3], hi: [f64; 3]) -> Vec<Tri> {
     let c = |i: usize| -> [f64; 3] {
-        [
-            if i & 1 == 1 { hi[0] } else { lo[0] },
-            if i & 2 == 2 { hi[1] } else { lo[1] },
-            if i & 4 == 4 { hi[2] } else { lo[2] },
-        ]
+        [if i & 1 == 1 { hi[0] } else { lo[0] }, if i & 2 == 2 { hi[1] } else { lo[1] }, if i & 4 == 4 { hi[2] } else { lo[2] }]
     };
-    let quads = [
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-    ];
-    quads
-        .iter()
-        .flat_map(|q| [[c(q[0]), c(q[1]), c(q[2])], [c(q[0]), c(q[2]), c(q[3])]])
-        .collect()
+    let quads = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+    quads.iter().flat_map(|q| [[c(q[0]), c(q[1]), c(q[2])], [c(q[0]), c(q[2]), c(q[3])]]).collect()
 }
 
 pub fn ascii_stl(tris: &[Tri]) -> String {
@@ -128,10 +113,7 @@ pub fn spec(dir: &Path, text: &str, axes: Vec<UrdfAxis>) -> UrdfLoadSpec {
 
 /// Axis `letter` driving `joint` with `sign`.
 pub fn axis(letter: &str, kind: AxisKind, joint: &str, sign: f64) -> UrdfAxis {
-    UrdfAxis {
-        sign,
-        ..UrdfAxis::new(letter, kind, joint)
-    }
+    UrdfAxis { sign, ..UrdfAxis::new(letter, kind, joint) }
 }
 
 pub fn bbox(tris: &[Triangle]) -> ([f64; 3], [f64; 3]) {
@@ -160,21 +142,15 @@ pub fn assert_span(bodies: &[Body], id: &str, lo: [f64; 3], hi: [f64; 3], tol: f
     assert_eq!(found.len(), 1, "link {id} has {} bodies", found.len());
     let (got_lo, got_hi) = bbox(&found[0].triangles);
     for k in 0..3 {
-        assert!(
-            (got_lo[k] - lo[k]).abs() <= tol && (got_hi[k] - hi[k]).abs() <= tol,
-            "link {id}: got {got_lo:?}..{got_hi:?}, want {lo:?}..{hi:?}"
-        );
+        assert!((got_lo[k] - lo[k]).abs() <= tol && (got_hi[k] - hi[k]).abs() <= tol,
+            "link {id}: got {got_lo:?}..{got_hi:?}, want {lo:?}..{hi:?}");
     }
 }
 
 /// The centre of the bounding box of a body.
 pub fn centre(body: &Body) -> [f64; 3] {
     let (lo, hi) = bbox(&body.triangles);
-    [
-        0.5 * (lo[0] + hi[0]),
-        0.5 * (lo[1] + hi[1]),
-        0.5 * (lo[2] + hi[2]),
-    ]
+    [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), 0.5 * (lo[2] + hi[2])]
 }
 
 /// The valid machine that each refusal test breaks in one place: a base,
@@ -201,23 +177,15 @@ pub struct Case {
 impl Case {
     pub fn new() -> Self {
         let dir = TempDir::new("refuse");
-        dir.write(
-            "m/slide.stl",
-            ascii_stl(&box_tris([-0.02; 3], [0.02; 3])).as_bytes(),
-        );
-        let axes = vec![
-            axis("X", AxisKind::Linear, "x_way", 1.0),
-            axis("A", AxisKind::Rotary, "a_turn", 1.0),
-        ];
+        dir.write("m/slide.stl", ascii_stl(&box_tris([-0.02; 3], [0.02; 3])).as_bytes());
+        let axes = vec![axis("X", AxisKind::Linear, "x_way", 1.0), axis("A", AxisKind::Rotary, "a_turn", 1.0)];
         let spec = spec(dir.path(), REFUSAL_BASE, axes);
         Self { dir, spec }
     }
 
     /// The URDF text with `from` (which must be in it) replaced by `to`.
     pub fn text(mut self, from: &str, to: &str) -> Self {
-        let UrdfSource::Text(t) = &self.spec.source else {
-            panic!("a text source")
-        };
+        let UrdfSource::Text(t) = &self.spec.source else { panic!("a text source") };
         assert!(t.contains(from), "the base URDF has no {from:?}");
         self.spec.source = UrdfSource::Text(t.replacen(from, to, 1));
         self
@@ -226,8 +194,7 @@ impl Case {
     /// The load refuses, naming each of `words`.
     #[track_caller]
     pub fn refuses(&self, words: &[&str]) {
-        let why =
-            camcraft_sim::machine_model::urdf::load(&self.spec).expect_err("the load must refuse");
+        let why = camcraft_sim::machine_model::urdf::load(&self.spec).expect_err("the load must refuse");
         assert!(why.starts_with("machine model: "), "{why}");
         for w in words {
             assert!(why.contains(w), "the refusal does not name {w:?}: {why}");

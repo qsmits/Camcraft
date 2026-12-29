@@ -98,27 +98,17 @@ fn rungs(facets: &[Triangle], r: f64, tol: f64, ceiling: f64, shallow_mz: f64) -
         let zmin = f.a.z.min(f.b.z).min(f.c.z);
         let zmax = f.a.z.max(f.b.z).max(f.c.z);
         let lift = r * (1.0 - mz);
-        out.push(Rung {
-            lo: zmin - lift,
-            hi: zmax - lift,
-            dz,
-        });
+        out.push(Rung { lo: zmin - lift, hi: zmax - lift, dz });
     }
     out
 }
 
 /// Tip-Z levels for the pass, top down, ending exactly at `bottom_z`
 /// (the shared snap law), spaced by the slope law above.
-pub(super) fn levels(
-    p: &Finish3DParams,
-    r: f64,
-    facets: &[Triangle],
-) -> Result<Vec<f64>, GenError> {
+pub(super) fn levels(p: &Finish3DParams, r: f64, facets: &[Triangle]) -> Result<Vec<f64>, GenError> {
     let span = p.top_z - p.bottom_z;
     if span < 0.0 {
-        return Err(GenError::Invalid(
-            "waterline bottom is above its top".into(),
-        ));
+        return Err(GenError::Invalid("waterline bottom is above its top".into()));
     }
     // The ladder's author: the scallop law, unless the partition's
     // own operation states a flank spacing (M2.5 A) - the same
@@ -126,8 +116,7 @@ pub(super) fn levels(
     // the promise" grammar the raster's stepover speaks.
     let (ceiling, shallow_mz) = match p.pattern {
         FinishPattern::SteepShallow => (
-            p.steep_stepover
-                .unwrap_or_else(|| scallop_stepdown(r, p.tolerance)),
+            p.steep_stepover.unwrap_or_else(|| scallop_stepdown(r, p.tolerance)),
             SPLIT_MZ,
         ),
         FinishPattern::Waterline | FinishPattern::Morph => (scallop_stepdown(r, p.tolerance), 1.0),

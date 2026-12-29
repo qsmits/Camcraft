@@ -67,11 +67,7 @@ impl AvoidSpec {
             return Ok(Region::empty());
         }
         let atoms = self.cutter.atoms();
-        if atoms.is_empty()
-            || !self.clearance.is_finite()
-            || self.clearance < 0.0
-            || !extra_pad.is_finite()
-        {
+        if atoms.is_empty() || !self.clearance.is_finite() || self.clearance < 0.0 || !extra_pad.is_finite() {
             return Err("invalid cutter or clearance for 'Do not touch' protection".into());
         }
         let req = self.clearance + extra_pad.max(0.0);
@@ -81,20 +77,14 @@ impl AvoidSpec {
         for item in &self.items {
             for tri in &item.tris {
                 if !(tri.a.is_finite() && tri.b.is_finite() && tri.c.is_finite()) {
-                    return Err(format!(
-                        "protected item '{}' has non-finite geometry",
-                        item.label
-                    ));
+                    return Err(format!("protected item '{}' has non-finite geometry", item.label));
                 }
                 let pts = [p2arr(tri.a), p2arr(tri.b), p2arr(tri.c)];
                 add_poly_for_atoms(&pts, zlo, zhi, &atoms, req, &mut polys)?;
             }
             for &(a, b) in &item.edges {
                 if !a.into_iter().chain(b).all(f64::is_finite) {
-                    return Err(format!(
-                        "protected item '{}' has non-finite edge geometry",
-                        item.label
-                    ));
+                    return Err(format!("protected item '{}' has non-finite edge geometry", item.label));
                 }
                 add_poly_for_atoms(&[a, b], zlo, zhi, &atoms, req, &mut polys)?;
             }
@@ -117,25 +107,13 @@ impl AvoidSpec {
         for item in &self.items {
             for tri in &item.tris {
                 if !(tri.a.is_finite() && tri.b.is_finite() && tri.c.is_finite()) {
-                    return Err(format!(
-                        "protected item '{}' has non-finite geometry",
-                        item.label
-                    ));
+                    return Err(format!("protected item '{}' has non-finite geometry", item.label));
                 }
-                add_surface_poly(
-                    &[p2arr(tri.a), p2arr(tri.b), p2arr(tri.c)],
-                    zlo,
-                    zhi,
-                    self.clearance,
-                    &mut polys,
-                )?;
+                add_surface_poly(&[p2arr(tri.a), p2arr(tri.b), p2arr(tri.c)], zlo, zhi, self.clearance, &mut polys)?;
             }
             for &(a, b) in &item.edges {
                 if !a.into_iter().chain(b).all(f64::is_finite) {
-                    return Err(format!(
-                        "protected item '{}' has non-finite edge geometry",
-                        item.label
-                    ));
+                    return Err(format!("protected item '{}' has non-finite edge geometry", item.label));
                 }
                 add_surface_poly(&[a, b], zlo, zhi, self.clearance, &mut polys)?;
             }
@@ -153,18 +131,17 @@ impl AvoidSpec {
         }
         let req = self.clearance.max(0.0) + extra_pad.max(0.0);
         let mut worst: Option<(f64, usize)> = None;
-        let consider =
-            |z_top: f64, xy_pts: &[[f64; 3]], idx: usize, worst: &mut Option<(f64, usize)>| {
-                let d = xy_seg_poly_dist([a.x, a.y], [b.x, b.y], xy_pts);
-                for atom in &atoms {
-                    if d <= atom.rho_max() + req {
-                        let h = z_top + req - atom.z0;
-                        if worst.is_none_or(|(cur, _)| h > cur) {
-                            *worst = Some((h, idx));
-                        }
+        let consider = |z_top: f64, xy_pts: &[[f64; 3]], idx: usize, worst: &mut Option<(f64, usize)>| {
+            let d = xy_seg_poly_dist([a.x, a.y], [b.x, b.y], xy_pts);
+            for atom in &atoms {
+                if d <= atom.rho_max() + req {
+                    let h = z_top + req - atom.z0;
+                    if worst.is_none_or(|(cur, _)| h > cur) {
+                        *worst = Some((h, idx));
                     }
                 }
-            };
+            }
+        };
         for (i, item) in self.items.iter().enumerate() {
             for tri in &item.tris {
                 let pts = [p2arr(tri.a), p2arr(tri.b), p2arr(tri.c)];
@@ -194,14 +171,8 @@ impl AvoidSpec {
         let poses = midpose::poses(path);
         // Every assembly point lies within this radius of the tip. Rotating it
         // through at most `swing` radians moves it by at most `swing * reach`.
-        let reach = atoms
-            .iter()
-            .map(|a| a.z0.abs().max(a.z1.abs()).hypot(a.rho_max()))
-            .fold(0.0, f64::max);
-        if !atoms
-            .iter()
-            .all(|a| a.z0.is_finite() && a.z1.is_finite() && a.rho_max().is_finite())
-            || !reach.is_finite()
+        let reach = atoms.iter().map(|a| a.z0.abs().max(a.z1.abs()).hypot(a.rho_max())).fold(0.0, f64::max);
+        if !atoms.iter().all(|a| a.z0.is_finite() && a.z1.is_finite() && a.rho_max().is_finite()) || !reach.is_finite()
         {
             return Err("non-finite cutter reach for 'Do not touch' verification".into());
         }
@@ -211,11 +182,7 @@ impl AvoidSpec {
             if !(m.from.is_finite() && m.to.is_finite()) {
                 continue;
             }
-            let axis = poses
-                .get(mi)
-                .and_then(|&(_, to)| to)
-                .and_then(normalize_axis)
-                .filter(|a| *a != [0.0, 0.0, 1.0]);
+            let axis = poses.get(mi).and_then(|&(_, to)| to).and_then(normalize_axis).filter(|a| *a != [0.0, 0.0, 1.0]);
             let mid = poses
                 .get(mi)
                 .and_then(|&(f, t)| midpose::change(f, t))
@@ -233,18 +200,7 @@ impl AvoidSpec {
                 let mut hit: Option<(FixturePart, f64)> = None;
                 for (a, b) in &segs {
                     let fr = Frame::new(*a, axis);
-                    check_frame_item(
-                        &fr,
-                        fr.local(*b),
-                        item,
-                        &atoms,
-                        req + grow,
-                        tol,
-                        fl,
-                        sl,
-                        &mut pts,
-                        &mut hit,
-                    )?;
+                    check_frame_item(&fr, fr.local(*b), item, &atoms, req + grow, tol, fl, sl, &mut pts, &mut hit)?;
                 }
                 for iv in &mid {
                     let ax = normalize_axis(iv.am).filter(|v| *v != [0.0, 0.0, 1.0]);
@@ -283,20 +239,12 @@ impl AvoidSpec {
     }
 
     pub fn hits(&self, path: &Toolpath, tol: f64) -> Result<Vec<Warning>, String> {
-        Ok(self
-            .hits_named(path, tol)?
-            .into_iter()
-            .map(|(w, _)| w)
-            .collect())
+        Ok(self.hits_named(path, tol)?.into_iter().map(|(w, _)| w).collect())
     }
 }
 
 /// Independent check helper for `AvoidSpec::hits_named`.
-pub fn avoid_hits_named(
-    path: &Toolpath,
-    spec: &AvoidSpec,
-    tol: f64,
-) -> Result<Vec<(Warning, String)>, String> {
+pub fn avoid_hits_named(path: &Toolpath, spec: &AvoidSpec, tol: f64) -> Result<Vec<(Warning, String)>, String> {
     spec.hits_named(path, tol)
 }
 
@@ -340,19 +288,13 @@ fn check_frame_item(
     };
     for tri in &item.tris {
         if !(tri.a.is_finite() && tri.b.is_finite() && tri.c.is_finite()) {
-            return Err(format!(
-                "protected item '{}' has non-finite geometry",
-                item.label
-            ));
+            return Err(format!("protected item '{}' has non-finite geometry", item.label));
         }
         judge(&Body::new(&fr.tri(tri), d));
     }
     for &(a, b) in &item.edges {
         if !a.into_iter().chain(b).all(f64::is_finite) {
-            return Err(format!(
-                "protected item '{}' has non-finite edge geometry",
-                item.label
-            ));
+            return Err(format!("protected item '{}' has non-finite edge geometry", item.label));
         }
         let s = fr.seg(Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]));
         judge(&Body::from_edge(&s, d));

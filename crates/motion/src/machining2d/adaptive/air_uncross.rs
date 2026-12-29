@@ -33,12 +33,7 @@ fn cell_range(a: Point2, b: Point2) -> Option<(i64, i64, i64, i64)> {
         let c = (v / CELL).floor();
         (c.is_finite() && c.abs() < 1e12).then_some(c as i64)
     };
-    let (x0, y0, x1, y1) = (
-        f(a.x.min(b.x))?,
-        f(a.y.min(b.y))?,
-        f(a.x.max(b.x))?,
-        f(a.y.max(b.y))?,
-    );
+    let (x0, y0, x1, y1) = (f(a.x.min(b.x))?, f(a.y.min(b.y))?, f(a.x.max(b.x))?, f(a.y.max(b.y))?);
     (x1 - x0 <= MAX_SPAN && y1 - y0 <= MAX_SPAN).then_some((x0, y0, x1, y1))
 }
 
@@ -51,19 +46,11 @@ impl Kept {
     /// Does chord `ab` cross a kept chord of a pass other than `own`
     /// (`None`: of any pass)?
     fn hits_but(&self, a: Point2, b: Point2, own: Option<usize>) -> bool {
-        let Some((x0, y0, x1, y1)) = cell_range(a, b) else {
-            return true;
-        };
+        let Some((x0, y0, x1, y1)) = cell_range(a, b) else { return true };
         for cx in x0..=x1 {
             for cy in y0..=y1 {
-                let Some(ids) = self.cells.get(&(cx, cy)) else {
-                    continue;
-                };
-                if ids
-                    .iter()
-                    .filter_map(|&i| self.segs.get(i))
-                    .any(|&(c, d, w)| Some(w) != own && crosses(a, b, c, d))
-                {
+                let Some(ids) = self.cells.get(&(cx, cy)) else { continue };
+                if ids.iter().filter_map(|&i| self.segs.get(i)).any(|&(c, d, w)| Some(w) != own && crosses(a, b, c, d)) {
                     return true;
                 }
             }
@@ -79,9 +66,7 @@ impl Kept {
     /// Keep the chords of `pass` as pass `own`'s.
     pub(super) fn add_as(&mut self, pass: &[Point2], own: usize) {
         for s in pass.windows(2) {
-            let Some((x0, y0, x1, y1)) = cell_range(s[0], s[1]) else {
-                continue;
-            };
+            let Some((x0, y0, x1, y1)) = cell_range(s[0], s[1]) else { continue };
             let id = self.segs.len();
             self.segs.push((s[0], s[1], own));
             for cx in x0..=x1 {
@@ -95,8 +80,7 @@ impl Kept {
     /// Does a chord of `pass` cross a kept chord of a pass other than
     /// `own`? A join that grows a pass by its lead is kept only if not.
     pub(super) fn crosses_but(&self, pass: &[Point2], own: usize) -> bool {
-        pass.windows(2)
-            .any(|s| cell_range(s[0], s[1]).is_none() || self.hits_but(s[0], s[1], Some(own)))
+        pass.windows(2).any(|s| cell_range(s[0], s[1]).is_none() || self.hits_but(s[0], s[1], Some(own)))
     }
 
     /// Does a chord of `pass` cross a kept chord of any pass?
@@ -140,25 +124,16 @@ mod tests {
     fn a_crossing_chord_is_dropped_and_the_pass_goes_on() {
         let mut k = Kept::default();
         k.add(&[Point2::new(-5.0, 0.0), Point2::new(5.0, 0.0)]);
-        let across: Vec<Point2> = (0..=10)
-            .map(|i| Point2::new(0.3, -2.25 + 0.5 * i as f64))
-            .collect();
+        let across: Vec<Point2> = (0..=10).map(|i| Point2::new(0.3, -2.25 + 0.5 * i as f64)).collect();
         let pieces = k.split(&across);
         assert_eq!(pieces.len(), 2, "{pieces:?}");
-        assert!(
-            pieces
-                .iter()
-                .all(|p| p.windows(2).all(|s| !k.hits(s[0], s[1])))
-        );
+        assert!(pieces.iter().all(|p| p.windows(2).all(|s| !k.hits(s[0], s[1]))));
         assert_eq!(pieces.iter().map(Vec::len).sum::<usize>(), across.len());
         let beside = vec![Point2::new(-5.0, 1.0), Point2::new(5.0, 1.0)];
         assert_eq!(k.split(&beside), vec![beside.clone()]);
         // A walk ending exactly on the kept chord touches, it does not cross.
         let touch = vec![Point2::new(0.0, 3.0), Point2::new(0.0, 0.0)];
         assert_eq!(k.split(&touch).len(), 1);
-        assert!(
-            k.split(&[Point2::new(f64::NAN, 0.0), Point2::new(0.0, 1.0)])
-                .is_empty()
-        );
+        assert!(k.split(&[Point2::new(f64::NAN, 0.0), Point2::new(0.0, 1.0)]).is_empty());
     }
 }

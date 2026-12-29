@@ -6,12 +6,12 @@
 //!
 //! Gate map (M4.4): covers ui::interact, ui::operations, ui::state, app::cl, app::commands, app::geometry, app::machining2d, app::model, app::operation, app::schema, app::stock, app::tools.
 
-use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::STOCK_NAME;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::machining2d::{Lead, Side};
 use camcraft_ui::state::{CommandKind, ErrorScope, OpUi, State, ToolUi, UiTarget};
 
 fn catalog_tool(name: &str) -> Tool {
@@ -23,11 +23,7 @@ fn catalog_tool(name: &str) -> Tool {
 }
 
 fn face_params() -> OpParams {
-    OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -62,11 +58,7 @@ fn stock_and_tool(state: &mut State) {
         tool: catalog_tool("EM-0400-2FL"),
     });
     state.drain_actions();
-    assert!(
-        state.status.contains("tool EM-0400-2FL added"),
-        "{:?}",
-        state.status
-    );
+    assert!(state.status.contains("tool EM-0400-2FL added"), "{:?}", state.status);
 }
 
 fn create_face(state: &mut State) {
@@ -92,7 +84,9 @@ fn cache(state: &State, name: &str) -> Option<camcraft_app::cl::Toolpath> {
 
 fn stored_params(state: &State, name: &str) -> OpParams {
     let e = model::find_by_name(&state.world, name).expect("operation entity");
-    model::operation_of(&state.world, &e).expect("op").params
+    model::operation_of(&state.world, &e)
+        .expect("op")
+        .params
 }
 
 #[test]
@@ -107,10 +101,7 @@ fn tool_add_update_delete_undo_and_refusals() {
     });
     state.drain_actions();
     assert_eq!(state.status, "tool EM-0400-2FL added (T1)");
-    assert!(
-        state.tool_names().iter().any(|t| t == "EM-0400-2FL"),
-        "combo lists it"
-    );
+    assert!(state.tool_names().iter().any(|t| t == "EM-0400-2FL"), "combo lists it");
 
     // Same name twice: refused, history untouched.
     state.pending.push_back(CommandKind::AddTool {
@@ -118,11 +109,7 @@ fn tool_add_update_delete_undo_and_refusals() {
         tool: catalog_tool("EM-0200-2FL"),
     });
     state.drain_actions();
-    assert!(
-        state.status.starts_with("tool not added"),
-        "{:?}",
-        state.status
-    );
+    assert!(state.status.starts_with("tool not added"), "{:?}", state.status);
 
     // Update the numbers, then undo exactly.
     let mut fat = catalog_tool("EM-0400-2FL");
@@ -134,30 +121,19 @@ fn tool_add_update_delete_undo_and_refusals() {
     state.drain_actions();
     assert_eq!(state.status, "tool EM-0400-2FL updated");
     let e = model::find_by_name(&state.world, "EM-0400-2FL").expect("tool entity");
-    assert_eq!(
-        model::tool_of(&state.world, &e).map(|t| t.diameter),
-        Some(8.0)
-    );
+    assert_eq!(model::tool_of(&state.world, &e).map(|t| t.diameter), Some(8.0));
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
     let e = model::find_by_name(&state.world, "EM-0400-2FL").expect("still there");
-    assert_eq!(
-        model::tool_of(&state.world, &e).map(|t| t.diameter),
-        Some(4.0)
-    );
+    assert_eq!(model::tool_of(&state.world, &e).map(|t| t.diameter), Some(4.0));
 
-    state
-        .pending
-        .push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
+    state.pending.push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
     state.drain_actions();
     assert_eq!(state.status, "deleted tool EM-0400-2FL");
     assert!(!state.tool_names().iter().any(|t| t == "EM-0400-2FL"));
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
-    assert!(
-        state.tool_names().iter().any(|t| t == "EM-0400-2FL"),
-        "undo restores it"
-    );
+    assert!(state.tool_names().iter().any(|t| t == "EM-0400-2FL"), "undo restores it");
 }
 
 #[test]
@@ -168,9 +144,7 @@ fn tool_page_keeps_numbers_after_delete_and_resyncs_on_undo() {
     state.sync_tool_ui();
     assert!(state.tool_ui.exists && state.tool_ui.diameter == 4.0);
 
-    state
-        .pending
-        .push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
+    state.pending.push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
     state.drain_actions();
     state.sync_tool_ui();
     assert!(!state.tool_ui.exists, "the page flips to re-add mode");
@@ -179,10 +153,7 @@ fn tool_page_keeps_numbers_after_delete_and_resyncs_on_undo() {
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
     state.sync_tool_ui();
-    assert!(
-        state.tool_ui.exists,
-        "undo re-attaches the page to the entity"
-    );
+    assert!(state.tool_ui.exists, "undo re-attaches the page to the entity");
 }
 
 #[test]
@@ -190,22 +161,12 @@ fn create_generate_undo_redo_replays_the_same_path() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    assert_eq!(
-        status(&state, "Face1"),
-        OpStatus::Never,
-        "a new op is not generated"
-    );
+    assert_eq!(status(&state, "Face1"), OpStatus::Never, "a new op is not generated");
     assert!(cache(&state, "Face1").is_none());
 
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
-    assert!(
-        state.status.starts_with("Face1 is ready:"),
-        "{:?}",
-        state.status
-    );
+    assert!(state.status.starts_with("Face1 is ready:"), "{:?}", state.status);
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
     let first = cache(&state, "Face1").expect("cache after generate");
     assert!(!first.is_empty());
@@ -218,19 +179,11 @@ fn create_generate_undo_redo_replays_the_same_path() {
     assert_eq!(status(&state, "Face1"), OpStatus::Never);
     state.pending.push_back(CommandKind::Redo);
     state.drain_actions();
-    assert_eq!(
-        cache(&state, "Face1"),
-        Some(first.clone()),
-        "redo is byte-identical"
-    );
+    assert_eq!(cache(&state, "Face1"), Some(first.clone()), "redo is byte-identical");
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 
     // A parameter edit marks it stale but keeps the old path on screen.
-    let moved = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    let moved = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 4.0,
         clearance_z: Height::fixed(25.0),
@@ -249,11 +202,7 @@ fn create_generate_undo_redo_replays_the_same_path() {
     state.drain_actions();
     assert_eq!(state.status, "parameters updated for Face1");
     assert_eq!(status(&state, "Face1"), OpStatus::Stale);
-    assert_eq!(
-        cache(&state, "Face1"),
-        Some(first.clone()),
-        "stale keeps the cache"
-    );
+    assert_eq!(cache(&state, "Face1"), Some(first.clone()), "stale keeps the cache");
 
     // Undoing the edit restores the stamp the cache was cut under.
     state.pending.push_back(CommandKind::Undo);
@@ -267,23 +216,15 @@ fn stock_resize_makes_the_operation_stale_and_regenerate_clears_it() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 
     state.pending.push_back(box_stock(30.0));
     state.drain_actions();
-    assert_eq!(
-        status(&state, "Face1"),
-        OpStatus::Stale,
-        "the stamp reads the stock params"
-    );
+    assert_eq!(status(&state, "Face1"), OpStatus::Stale, "the stamp reads the stock params");
 
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
     assert!(state.status.starts_with("Face1 is "), "{:?}", state.status);
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
@@ -294,35 +235,21 @@ fn generate_failure_reports_and_writes_nothing() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
     let first = cache(&state, "Face1").expect("cache");
 
     // Remove the source under the operation: the op reads Stale, and a
     // generation attempt fails with a diagnostic, leaving the cache alone.
-    state
-        .pending
-        .push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
+    state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
     state.drain_actions();
     assert_eq!(state.status, "deleted Stock");
     assert_eq!(status(&state, "Face1"), OpStatus::Stale);
 
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
-    assert!(
-        state.status.starts_with("generate failed"),
-        "{:?}",
-        state.status
-    );
-    assert_eq!(
-        cache(&state, "Face1"),
-        Some(first.clone()),
-        "nothing was rewritten"
-    );
+    assert!(state.status.starts_with("generate failed"), "{:?}", state.status);
+    assert_eq!(cache(&state, "Face1"), Some(first.clone()), "nothing was rewritten");
     // #4480 (review F4): without the stock the inputs have no stamp, so no
     // failure record is written; the op reads Stale and the post refuses it.
     assert_eq!(status(&state, "Face1"), OpStatus::Stale);
@@ -330,11 +257,7 @@ fn generate_failure_reports_and_writes_nothing() {
     // Bring the stock back and regenerate cleanly.
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
-    assert_eq!(
-        status(&state, "Face1"),
-        OpStatus::Ok,
-        "undo restores the exact stamp match"
-    );
+    assert_eq!(status(&state, "Face1"), OpStatus::Ok, "undo restores the exact stamp match");
 }
 
 #[test]
@@ -343,9 +266,7 @@ fn selecting_an_operation_mirrors_it_into_the_draft() {
     stock_and_tool(&mut state);
     create_face(&mut state);
 
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("Face1".into())));
+    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     state.sync_ops_ui();
     assert_eq!(state.selected_operation().as_deref(), Some("Face1"));
@@ -360,16 +281,9 @@ fn selecting_an_operation_mirrors_it_into_the_draft() {
     state.pending.push_back(CommandKind::Select(None));
     state.drain_actions();
     state.sync_ops_ui();
-    assert_eq!(
-        state.pane_target(),
-        UiTarget::None,
-        "no target, no selection"
-    );
+    assert_eq!(state.pane_target(), UiTarget::None, "no target, no selection");
     assert_eq!(state.op_ui.name, "Face1", "the draft holds its last mirror");
-    assert_eq!(
-        state.op_ui.tool, "EM-0400-2FL",
-        "as does the tool it mirrors"
-    );
+    assert_eq!(state.op_ui.tool, "EM-0400-2FL", "as does the tool it mirrors");
 }
 
 #[test]
@@ -381,11 +295,7 @@ fn a_work_offset_reference_survives_apply_undo_and_the_draft() {
     stock_and_tool(&mut state);
     create_face(&mut state);
 
-    let referenced = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    let referenced = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -427,20 +337,14 @@ fn a_work_offset_reference_survives_apply_undo_and_the_draft() {
 
     // Reopening the op mirrors it into the draft: the page shows
     // From Work offset / G54 / 0.00, not some z resolved on the way in.
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("Face1".into())));
+    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     state.sync_ops_ui();
     let cut = match &state.op_ui.params {
         OpParams::Face { cut_z, .. } => *cut_z,
         _ => panic!("still a Face"),
     };
-    assert_eq!(
-        cut,
-        Height::of(HeightReference::WorkOffset, 0.0),
-        "the draft reads the reference"
-    );
+    assert_eq!(cut, Height::of(HeightReference::WorkOffset, 0.0), "the draft reads the reference");
 }
 
 #[test]
@@ -453,14 +357,9 @@ fn retargeting_a_tool_and_bad_params() {
         tool: catalog_tool("EM-0600-4FL"),
     });
     state.drain_actions();
-    assert!(
-        state.tool_names().iter().any(|t| t == "EM-0600-4FL"),
-        "combo lists both"
-    );
+    assert!(state.tool_names().iter().any(|t| t == "EM-0600-4FL"), "combo lists both");
 
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 
@@ -473,23 +372,14 @@ fn retargeting_a_tool_and_bad_params() {
     state.drain_actions();
     assert_eq!(state.status, "links updated for Face1");
     assert_eq!(status(&state, "Face1"), OpStatus::Stale);
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("Face1".into())));
+    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     state.sync_ops_ui();
-    assert_eq!(
-        state.op_ui.tool, "EM-0600-4FL",
-        "the draft follows the world"
-    );
+    assert_eq!(state.op_ui.tool, "EM-0600-4FL", "the draft follows the world");
 
     // Degenerate parameters are refused at construction: status explains,
     // and the operation keeps its exact previous values and stamp.
-    let junk = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    let junk = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 0.0,
         clearance_z: Height::fixed(25.0),
@@ -506,25 +396,14 @@ fn retargeting_a_tool_and_bad_params() {
         params: junk,
     });
     state.drain_actions();
-    assert!(
-        state.status.starts_with("parameters not updated"),
-        "{:?}",
-        state.status
-    );
-    assert_eq!(
-        stored_params(&state, "Face1"),
-        face_params(),
-        "world unchanged"
-    );
+    assert!(state.status.starts_with("parameters not updated"), "{:?}", state.status);
+    assert_eq!(stored_params(&state, "Face1"), face_params(), "world unchanged");
 }
 
 #[test]
 fn first_launch_op_draft_is_blank_the_tool_draft_is_named() {
     let state = State::new();
-    assert_eq!(
-        state.tool_ui.name, "Tool1",
-        "Add is never aimed at an empty name"
-    );
+    assert_eq!(state.tool_ui.name, "Tool1", "Add is never aimed at an empty name");
     // M9.1: the op draft is a mirror only - at first launch there is no
     // operation to mirror, so it starts blank and the page is the empty
     // state, not a pre-filled form.
@@ -550,17 +429,9 @@ fn refusals_are_tagged_to_their_pane_and_cleared_by_the_next_command() {
         tool: catalog_tool("EM-0400-2FL"),
     });
     state.drain_actions();
-    assert!(
-        state.status.starts_with("tool not added"),
-        "{:?}",
-        state.status
-    );
+    assert!(state.status.starts_with("tool not added"), "{:?}", state.status);
     assert!(state.error_for(ErrorScope::Tool).is_some());
-    assert_eq!(
-        state.error_for(ErrorScope::Operation),
-        None,
-        "not this pane's business"
-    );
+    assert_eq!(state.error_for(ErrorScope::Operation), None, "not this pane's business");
 
     // Any command that runs retires the banner, successful or not.
     state.pending.push_back(CommandKind::AddTool {
@@ -568,11 +439,7 @@ fn refusals_are_tagged_to_their_pane_and_cleared_by_the_next_command() {
         tool: catalog_tool("EM-0400-2FL"),
     });
     state.drain_actions();
-    assert_eq!(
-        state.error_for(ErrorScope::Tool),
-        None,
-        "the success cleared it"
-    );
+    assert_eq!(state.error_for(ErrorScope::Tool), None, "the success cleared it");
 
     // And an operation refusal lands on the operation scope, not the tool's.
     state.pending.push_back(CommandKind::CreateOperation {
@@ -582,11 +449,7 @@ fn refusals_are_tagged_to_their_pane_and_cleared_by_the_next_command() {
         params: face_params(),
     });
     state.drain_actions();
-    assert!(
-        state.status.starts_with("operation not created"),
-        "{:?}",
-        state.status
-    );
+    assert!(state.status.starts_with("operation not created"), "{:?}", state.status);
     assert!(state.error_for(ErrorScope::Operation).is_some());
     assert_eq!(state.error_for(ErrorScope::Tool), None);
 }
@@ -608,26 +471,18 @@ fn delete_operation_round_trips_through_the_queue() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
     let first = cache(&state, "Face1").expect("cache");
 
-    state
-        .pending
-        .push_back(CommandKind::DeleteOperation("Face1".into()));
+    state.pending.push_back(CommandKind::DeleteOperation("Face1".into()));
     state.drain_actions();
     assert_eq!(state.status, "deleted operation Face1");
     assert!(model::find_by_name(&state.world, "Face1").is_none());
 
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
-    assert_eq!(
-        cache(&state, "Face1"),
-        Some(first),
-        "the cached path rides the undo snapshot"
-    );
+    assert_eq!(cache(&state, "Face1"), Some(first), "the cached path rides the undo snapshot");
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 }
 
@@ -638,7 +493,7 @@ fn delete_operation_round_trips_through_the_queue() {
 // The pane's drawing code itself is the same read-only walk of these.
 
 use camcraft_app::commands::{DeleteEntity, ImportModel};
-use camcraft_app::geometry::{Point3, cube, feature};
+use camcraft_app::geometry::{cube, feature, Point3};
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_ui::interact::queue_feature_pick;
 
@@ -666,10 +521,7 @@ fn face_pick(state: &State, name: &str, top: bool) -> GeoSel {
         .collect();
     hs.sort_by(|a, b| a.offset.total_cmp(&b.offset));
     let fa = if top { hs.pop() } else { hs.into_iter().next() }.expect("a horizontal face");
-    GeoSel {
-        entity: name.to_string(),
-        feature: FeatureSel::Face(fa.id),
-    }
+    GeoSel { entity: name.to_string(), feature: FeatureSel::Face(fa.id) }
 }
 
 /// The first chain of `name` - a box gives twelve open single-edge ones.
@@ -677,17 +529,12 @@ fn chain_pick(state: &State, name: &str) -> GeoSel {
     let e = model::find_by_name(&state.world, name).expect("entity");
     let f = model::features_of(&state.world, &e).expect("features");
     let c = feature::chains(&f).into_iter().next().expect("a box edge");
-    GeoSel {
-        entity: name.to_string(),
-        feature: FeatureSel::Chain(c.id),
-    }
+    GeoSel { entity: name.to_string(), feature: FeatureSel::Chain(c.id) }
 }
 
 fn src_of(state: &State, name: &str) -> SrcRef {
     let e = model::find_by_name(&state.world, name).expect("operation entity");
-    model::operation_of(&state.world, &e)
-        .expect("operation")
-        .src
+    model::operation_of(&state.world, &e).expect("operation").src
 }
 
 #[test]
@@ -702,19 +549,12 @@ fn chips_round_trip_clear_restores_stock_and_undo_is_exact() {
     queue_feature_pick(&mut state, top.clone(), false);
     state.drain_actions();
     state.sync_ops_ui();
-    assert_eq!(
-        src_of(&state, "Face1"),
-        SrcRef::Selection(vec![top.clone()])
-    );
+    assert_eq!(src_of(&state, "Face1"), SrcRef::Selection(vec![top.clone()]));
     let top_name = camcraft_app::pick::geo_label(&state.world, &top);
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 1, "one chip per pick");
     assert!(!chips[0].missing);
-    assert!(
-        chips[0].label.starts_with(&format!("{top_name} · ")),
-        "{}",
-        chips[0].label
-    );
+    assert!(chips[0].label.starts_with(&format!("{top_name} · ")), "{}", chips[0].label);
 
     // Ctrl adds a chain: the list is kind-blind and order-keeping.
     let chain = chain_pick(&state, "part");
@@ -724,11 +564,7 @@ fn chips_round_trip_clear_restores_stock_and_undo_is_exact() {
     state.sync_ops_ui();
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 2);
-    assert!(
-        chips[1].label.starts_with(&format!("{chain_name} · ")),
-        "{}",
-        chips[1].label
-    );
+    assert!(chips[1].label.starts_with(&format!("{chain_name} · ")), "{}", chips[1].label);
     assert!(
         chips[1].label.contains(" · open · ") && chips[1].label.ends_with(" · 1 of 1"),
         "a lone box edge is one open run, length and count spelled out: {}",
@@ -738,16 +574,10 @@ fn chips_round_trip_clear_restores_stock_and_undo_is_exact() {
     // The chip's x queues the reduced list, in the world's order.
     let mut rest = state.op_ui.geo.clone();
     rest.remove(0);
-    state.pending.push_back(CommandKind::SetOperationGeometry {
-        name: "Face1".into(),
-        items: rest,
-    });
+    state.pending.push_back(CommandKind::SetOperationGeometry { name: "Face1".into(), items: rest });
     state.drain_actions();
     state.sync_ops_ui();
-    assert_eq!(
-        src_of(&state, "Face1"),
-        SrcRef::Selection(vec![chain.clone()])
-    );
+    assert_eq!(src_of(&state, "Face1"), SrcRef::Selection(vec![chain.clone()]));
     assert_eq!(state.geo_chips().len(), 1);
 
     // Clear reverts the source - an empty selection is not a thing.
@@ -759,10 +589,7 @@ fn chips_round_trip_clear_restores_stock_and_undo_is_exact() {
     state.drain_actions();
     state.sync_ops_ui();
     assert_eq!(src_of(&state, "Face1"), SrcRef::Stock);
-    assert_eq!(
-        state.op_ui.src_kind, 0,
-        "the Source combo reads Stock again"
-    );
+    assert_eq!(state.op_ui.src_kind, 0, "the Source combo reads Stock again");
     assert!(state.geo_chips().is_empty());
 
     // Undo lands the exact pre-Clear list back, order and all.
@@ -770,10 +597,7 @@ fn chips_round_trip_clear_restores_stock_and_undo_is_exact() {
     state.drain_actions();
     state.sync_ops_ui();
     assert_eq!(src_of(&state, "Face1"), SrcRef::Selection(vec![chain]));
-    assert_eq!(
-        state.op_ui.src_kind, 2,
-        "kind 2 rides the mirror, not a guess"
-    );
+    assert_eq!(state.op_ui.src_kind, 2, "kind 2 rides the mirror, not a guess");
 }
 
 #[test]
@@ -790,11 +614,7 @@ fn a_duplicate_pick_queues_nothing() {
     let before = state.pending.len();
     queue_feature_pick(&mut state, top.clone(), true);
     assert_eq!(state.pending.len(), before, "the repeat adds no command");
-    assert!(
-        state.status.contains("already selected"),
-        "{}",
-        state.status
-    );
+    assert!(state.status.contains("already selected"), "{}", state.status);
     state.drain_actions();
     state.sync_ops_ui();
     assert_eq!(src_of(&state, "Face1"), SrcRef::Selection(vec![top]));
@@ -816,11 +636,7 @@ fn apply_with_no_changes_reports_nothing_changed() {
     // The draft mirrors the operation exactly, so this Apply is the no-op.
     state.apply_operation_params("Face1");
     assert_eq!(state.status, "parameters already applied - nothing changed");
-    assert!(
-        state.pending.is_empty(),
-        "a no-op queues no command: {:?}",
-        state.pending
-    );
+    assert!(state.pending.is_empty(), "a no-op queues no command: {:?}", state.pending);
 }
 
 #[test]
@@ -830,11 +646,7 @@ fn apply_reports_queued_then_updated_on_drain() {
     create_face(&mut state);
     part_and_target(&mut state);
     // Spinbox typing is what this mirrors: the draft differs from live.
-    state.op_ui.params = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    state.op_ui.params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -870,18 +682,11 @@ fn a_missing_model_turns_the_chip_amber_and_undo_restores_it() {
     let was = state.geo_chips()[0].label.clone();
 
     // The model goes away under the pick list: stale, not silently gone.
-    state.history.execute(
-        &state.world,
-        DeleteEntity::new(&state.world, "part").expect("delete"),
-    ); // #5860: the GUI
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
     state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
     let chips = state.geo_chips();
-    assert_eq!(
-        chips.len(),
-        1,
-        "the pick survives its model, visibly broken"
-    );
+    assert_eq!(chips.len(), 1, "the pick survives its model, visibly broken");
     assert!(chips[0].missing, "amber: {}", chips[0].label);
     assert!(chips[0].label.ends_with(" · missing"), "{}", chips[0].label);
 
@@ -891,11 +696,7 @@ fn a_missing_model_turns_the_chip_amber_and_undo_restores_it() {
     state.sync_ops_ui();
     assert_eq!(src_of(&state, "Face1"), SrcRef::Selection(vec![top]));
     let chips = state.geo_chips();
-    assert!(
-        !chips[0].missing,
-        "the id resolves again: {}",
-        chips[0].label
-    );
+    assert!(!chips[0].missing, "the id resolves again: {}", chips[0].label);
     assert_eq!(chips[0].label, was, "the very same chip, not a new one");
 }
 
@@ -919,16 +720,8 @@ fn selection_rows_read_as_human_descriptors() {
     state.sync_ops_ui();
     let chips = state.geo_chips();
     assert!(!chips[0].missing);
-    assert!(
-        chips[0].label.starts_with(&format!("{top_name} · z=5.00")),
-        "{}",
-        chips[0].label
-    );
-    assert!(
-        chips[0].label.contains("100.0 mm"),
-        "area spelled out: {}",
-        chips[0].label
-    );
+    assert!(chips[0].label.starts_with(&format!("{top_name} · z=5.00")), "{}", chips[0].label);
+    assert!(chips[0].label.contains("100.0 mm"), "area spelled out: {}", chips[0].label);
 
     // Chain: open or closed, length, and its number among the runs picked
     // on that entity. A lone box edge is one open run of one.
@@ -938,33 +731,16 @@ fn selection_rows_read_as_human_descriptors() {
     state.drain_actions();
     state.sync_ops_ui();
     let chips = state.geo_chips();
-    assert!(
-        chips[1]
-            .label
-            .starts_with(&format!("{chain_name} · open · ")),
-        "{}",
-        chips[1].label
-    );
-    assert!(
-        chips[1].label.contains(" mm · 1 of 1"),
-        "{}",
-        chips[1].label
-    );
+    assert!(chips[1].label.starts_with(&format!("{chain_name} · open · ")), "{}", chips[1].label);
+    assert!(chips[1].label.contains(" mm · 1 of 1"), "{}", chips[1].label);
 
     // Gone model: the digest resurfaces and the row admits it cannot read
     // the geometry - never a blank, never a crash, never an edited id.
-    state.history.execute(
-        &state.world,
-        DeleteEntity::new(&state.world, "part").expect("delete"),
-    ); // #5860: the GUI
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
     state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
     let chips = state.geo_chips();
-    assert_eq!(
-        chips.len(),
-        2,
-        "both picks survive their model, visibly broken"
-    );
+    assert_eq!(chips.len(), 2, "both picks survive their model, visibly broken");
     assert!(chips.iter().all(|c| c.missing));
     assert!(chips[0].label.ends_with(" · missing"), "{}", chips[0].label);
     assert!(chips[1].label.ends_with(" · missing"), "{}", chips[1].label);
@@ -992,26 +768,18 @@ fn stitched_rows_say_which_ring() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state.history.execute(
-        &state.world,
-        ImportModel::from_mesh("disc", split_rim_disc(12.0)),
-    );
+    state.history.execute(&state.world, ImportModel::from_mesh("disc", split_rim_disc(12.0)));
     let e = model::find_by_name(&state.world, "disc").expect("entity");
     let f = model::features_of(&state.world, &e).expect("features");
-    let runs: Vec<u64> = feature::chains(&f)
-        .into_iter()
-        .filter(|c| !c.closed)
-        .map(|c| c.id)
-        .collect();
+    let runs: Vec<u64> =
+        feature::chains(&f).into_iter().filter(|c| !c.closed).map(|c| c.id).collect();
     assert_eq!(runs.len(), 2, "the creased rim arrives as two open runs");
     state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
 
     for (i, id) in runs.iter().enumerate() {
-        let pick = GeoSel {
-            entity: "disc".into(),
-            feature: FeatureSel::Chain(*id),
-        };
+        let pick =
+            GeoSel { entity: "disc".into(), feature: FeatureSel::Chain(*id) };
         queue_feature_pick(&mut state, pick, i > 0);
         // Drain between picks: the append arm reads the committed list,
         // which is how the viewport's Ctrl-click sees the world too.
@@ -1025,11 +793,7 @@ fn stitched_rows_say_which_ring() {
     let chips = state.geo_chips();
     assert_eq!(chips.len(), 2, "one row per pick, annotated or not");
     for c in &chips {
-        assert!(
-            c.label.ends_with(" · -> ring 1"),
-            "stitched row: {}",
-            c.label
-        );
+        assert!(c.label.ends_with(" · -> ring 1"), "stitched row: {}", c.label);
     }
 
     // Take one away and the note follows the truth: alone, the run
@@ -1072,10 +836,7 @@ fn box_run_pick(state: &State, name: &str) -> GeoSel {
         }
         let p = feature::chain_points(&f, &c);
         if p.len() >= 2 && (p[0][0] != p[1][0] || p[0][1] != p[1][1]) {
-            return GeoSel {
-                entity: name.to_string(),
-                feature: FeatureSel::Chain(c.id),
-            };
+            return GeoSel { entity: name.to_string(), feature: FeatureSel::Chain(c.id) };
         }
     }
     panic!("a box has horizontal edges to pick");
@@ -1086,8 +847,7 @@ fn box_run_pick(state: &State, name: &str) -> GeoSel {
 /// Type control no longer builds these over a live operation, but the
 /// refusal must stand behind the pane).
 fn contour_draft() -> OpParams {
-    OpParams::Contour {
-        floor_stock: 0.0,
+    OpParams::Contour { floor_stock: 0.0,
         tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(25.0),
@@ -1106,8 +866,7 @@ fn contour_draft() -> OpParams {
         tab_height: 1.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -1136,23 +895,13 @@ fn retyping_a_live_operation_is_refused_not_silent() {
         params: contour_draft(),
     });
     state.drain_actions();
+    assert!(state.status.starts_with("parameters not updated"), "{:?}", state.status);
     assert!(
-        state.status.starts_with("parameters not updated"),
-        "{:?}",
-        state.status
-    );
-    assert!(
-        state
-            .error_for(ErrorScope::Operation)
-            .is_some_and(|m| m.contains("retype menu")),
+        state.error_for(ErrorScope::Operation).is_some_and(|m| m.contains("retype menu")),
         "the refusal names the way to change kind: {:?}",
         state.error_for(ErrorScope::Operation)
     );
-    assert_eq!(
-        stored_params(&state, "Face1"),
-        face_params(),
-        "the operation kept its kind"
-    );
+    assert_eq!(stored_params(&state, "Face1"), face_params(), "the operation kept its kind");
 }
 
 #[test]
@@ -1161,20 +910,14 @@ fn generate_flushes_a_dirty_draft_before_generating() {
     stock_and_tool(&mut state);
     create_face(&mut state);
     part_and_target(&mut state);
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 
     // Spinbox typing the frame has not Applied: the panel shows a new cut
     // height while the operation still holds the old one. Generating under
     // that draft used to cut the old numbers silently.
-    state.op_ui.params = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    state.op_ui.params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -1187,29 +930,15 @@ fn generate_flushes_a_dirty_draft_before_generating() {
         picks: Default::default(),
     };
     state.generate_operation("Face1");
-    assert_eq!(
-        state.pending.len(),
-        2,
-        "the edit rides the click, then the generate"
-    );
+    assert_eq!(state.pending.len(), 2, "the edit rides the click, then the generate");
     state.drain_actions();
-    assert!(
-        state
-            .status
-            .starts_with("Face1: 1 edit applied - Face1 is ready:"),
-        "{:?}",
-        state.status
-    );
+    assert!(state.status.starts_with("Face1: 1 edit applied - Face1 is ready:"), "{:?}", state.status);
     assert!(
         matches!(stored_params(&state, "Face1"),
             OpParams::Face { cut_z, .. } if cut_z == Height::fixed(18.0)),
         "the path came from what the panel showed"
     );
-    assert_eq!(
-        status(&state, "Face1"),
-        OpStatus::Ok,
-        "fresh, not stale: it matched the edit"
-    );
+    assert_eq!(status(&state, "Face1"), OpStatus::Ok, "fresh, not stale: it matched the edit");
 
     // A clean draft flushes nothing - one command, no pointless history.
     state.generate_operation("Face1");
@@ -1230,22 +959,12 @@ fn generate_never_flushes_a_draft_from_another_page() {
         tool: "EM-0400-2FL".into(),
         ..OpUi::default()
     };
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("Face1".into())));
+    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     state.generate_operation("Face1");
-    assert_eq!(
-        state.pending.len(),
-        1,
-        "only the generation rides the queue"
-    );
+    assert_eq!(state.pending.len(), 1, "only the generation rides the queue");
     state.drain_actions();
-    assert_eq!(
-        stored_params(&state, "Face1"),
-        face_params(),
-        "the form's draft stayed out of it"
-    );
+    assert_eq!(stored_params(&state, "Face1"), face_params(), "the form's draft stayed out of it");
 }
 
 #[test]
@@ -1262,14 +981,8 @@ fn the_draft_never_invents_a_name() {
     assert_eq!(state.op_ui.name, "Face1");
     state.show(UiTarget::None);
     state.sync_ops_ui();
-    assert_eq!(
-        state.op_ui.name, "Face1",
-        "an untargeted draft is held, not renamed"
-    );
-    assert!(
-        model::find_by_name(&state.world, "Operation1").is_none(),
-        "no ghost op in the model"
-    );
+    assert_eq!(state.op_ui.name, "Face1", "an untargeted draft is held, not renamed");
+    assert!(model::find_by_name(&state.world, "Operation1").is_none(), "no ghost op in the model");
 }
 
 #[test]
@@ -1284,12 +997,9 @@ fn geometry_notes_report_through_the_panel_seam() {
     state.drain_actions();
     state.sync_ops_ui();
     assert_eq!(state.op_ui.src_kind, 2, "the pick reached the draft");
-    let notes =
-        operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
+    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
     assert!(
-        notes
-            .iter()
-            .any(|n| n.contains("extended to the stock boundary")),
+        notes.iter().any(|n| n.contains("extended to the stock boundary")),
         "the pane would draw: {notes:?}"
     );
     assert!(
@@ -1299,14 +1009,10 @@ fn geometry_notes_report_through_the_panel_seam() {
 
     // Gone model: the note walk falls to empty rather than contradicting
     // the refusal generation will make.
-    state.history.execute(
-        &state.world,
-        DeleteEntity::new(&state.world, "part").expect("delete"),
-    ); // #5860: the GUI
+    state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
     state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
-    let notes =
-        operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
+    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
     assert!(notes.is_empty(), "stale picks say nothing: {notes:?}");
 }
 
@@ -1322,10 +1028,7 @@ fn strategy_combo_offers_auto() {
         "2D Pocket offers Zigzag, Waterline, Auto and Offset rings (Adaptive moved to 2D Adaptive, #1517)"
     );
     // M11.4 (the Pocket3D port): the 3-D combo keeps Adaptive until #1591.
-    assert_eq!(
-        camcraft_ui::operations::strategy3d_names(),
-        &["Zigzag", "Waterline", "Adaptive", "Auto", "Offset rings"]
-    );
+    assert_eq!(camcraft_ui::operations::strategy3d_names(), &["Zigzag", "Waterline", "Adaptive", "Auto", "Offset rings"]);
 }
 
 // ---------------------------------------------------------------------------
@@ -1337,9 +1040,7 @@ fn regenerate_all_fixes_stale_ops_through_the_queue() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 
@@ -1350,11 +1051,7 @@ fn regenerate_all_fixes_stale_ops_through_the_queue() {
 
     state.pending.push_back(CommandKind::RegenerateAll);
     state.drain_actions();
-    assert_eq!(
-        state.status, "regenerated 1 operation(s)",
-        "{:?}",
-        state.status
-    );
+    assert_eq!(state.status, "regenerated 1 operation(s)", "{:?}", state.status);
     assert_eq!(status(&state, "Face1"), OpStatus::Ok);
 
     // One user action, one undo: the batch trades back whole and the
@@ -1370,9 +1067,7 @@ fn regenerate_all_on_a_current_job_writes_no_history() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Face1".into()));
+    state.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
     state.drain_actions();
     state.pending.push_back(CommandKind::RegenerateAll);
     state.drain_actions();
@@ -1396,19 +1091,12 @@ fn the_tool_editor_carries_the_insert_nose_both_ways() {
     let tn = catalog_tool("TN-1600-0R8");
     let draft = ToolUi::from_tool("TN-1600-0R8", &tn, true);
     assert_eq!(draft.kind, 6, "the turning insert is the sixth row");
-    assert_eq!(
-        draft.nose_radius, tn.nose_radius,
-        "the draft mirrors the circle"
-    );
+    assert_eq!(draft.nose_radius, tn.nose_radius, "the draft mirrors the circle");
     let back = draft.to_tool();
     assert_eq!(back.kind, camcraft_app::tools::ToolKind::Turning);
     assert_eq!(back.nose_radius, 0.8, "and writes it back");
     let em = catalog_tool("EM-0400-2FL");
     let mill = ToolUi::from_tool("EM-0400-2FL", &em, true);
     assert_eq!(mill.nose_radius, 0.0, "a mill draft carries the inert zero");
-    assert_eq!(
-        mill.to_tool().nose_radius,
-        0.0,
-        "still inert on the way back"
-    );
+    assert_eq!(mill.to_tool().nose_radius, 0.0, "still inert on the way back");
 }

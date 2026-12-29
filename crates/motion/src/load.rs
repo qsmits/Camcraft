@@ -89,8 +89,5 @@ pub fn load_at_rim(deg: f64, diameter: f64, rim: f64) -> f64 {
 #[must_use]
 pub fn deg_at_rim(load: f64, diameter: f64, rim: f64) -> f64 {
     let r = diameter * 0.5;
-    ((r - load * diameter) / rim.max(1e-12))
-        .clamp(-1.0, 1.0)
-        .acos()
-        .to_degrees()
+    ((r - load * diameter) / rim.max(1e-12)).clamp(-1.0, 1.0).acos().to_degrees()
 }

@@ -17,10 +17,10 @@ use crate::cl::ContourRole;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::sketch_chains::LoopRole;
 use crate::machining2d::{AutoSide, GenError};
-use crate::sheet::{Voice, nest};
+use crate::sheet::{nest, Voice};
 
 use super::contour_sketch_pick::{transform_chain_pts, visit_src_chains};
-use super::dxf_outline::{AutoSides, Cut, refuse_broken_outline};
+use super::dxf_outline::{refuse_broken_outline, AutoSides, Cut};
 use super::selection::SelectionGeometry;
 use super::{OpParams, SrcRef};
 
@@ -30,8 +30,7 @@ const CHORD: f64 = 0.005;
 /// True when `params` is a Laser Profile and `src` names at least one DXF profile.
 #[must_use]
 pub(super) fn is_sketch_laser(world: &World, src: &SrcRef, params: &OpParams) -> bool {
-    matches!(params, OpParams::LaserProfile(_))
-        && !crate::sketch_model::source_profiles(world, src).is_empty()
+    matches!(params, OpParams::LaserProfile(_)) && !crate::sketch_model::source_profiles(world, src).is_empty()
 }
 
 /// Every chain that `src` takes of its DXF profiles, placed: closed rings, and
@@ -47,9 +46,7 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
     let mut sides = AutoSides::default();
     visit_src_chains(world, src, |name, pose, chain, label| {
         let Some(pose) = pose else {
-            return Err(GenError::Invalid(format!(
-                "DXF profile '{name}' has no stock to lie on - set up stock first"
-            )));
+            return Err(GenError::Invalid(format!("DXF profile '{name}' has no stock to lie on - set up stock first")));
         };
         let mut pts = transform_chain_pts(pose, &chain.sample(CHORD))?;
         if !chain.is_closed() {
@@ -73,27 +70,18 @@ pub(super) fn resolve(world: &World, src: &SrcRef) -> Result<SelectionGeometry, 
         if pts.len() > 1 && pts.first() == pts.last() {
             pts.pop();
         }
-        let ring = Loop::new(pts).map_err(|e| {
-            GenError::Invalid(format!(
-                "laser profile: {label} of DXF profile '{name}' is not a cuttable ring: {e}"
-            ))
-        })?;
+        let ring = Loop::new(pts)
+            .map_err(|e| GenError::Invalid(format!("laser profile: {label} of DXF profile '{name}' is not a cuttable ring: {e}")))?;
         loops.push(ring);
         Ok(())
     })?;
     if picked {
         if loops.is_empty() && runs.is_empty() {
-            return Err(GenError::Empty(
-                "the DXF profile selection contains no cuttable closed or open chains".into(),
-            ));
+            return Err(GenError::Empty("the DXF profile selection contains no cuttable closed or open chains".into()));
         }
         same_sides(&loops, &roles)?;
     }
-    Ok((
-        loops,
-        runs,
-        AutoSide::Undecided("a laser profile reads the side from the nesting of its rings".into()),
-    ))
+    Ok((loops, runs, AutoSide::Undecided("a laser profile reads the side from the nesting of its rings".into())))
 }
 
 /// Refuse a ring that the generator would cut on a different side than the
@@ -102,12 +90,8 @@ fn same_sides(loops: &[Loop], roles: &[(String, LoopRole)]) -> Result<(), GenErr
     let read = nest::contours(loops, &[], &Region::empty(), Voice::LASER)?;
     for (ring, (label, role)) in read.iter().zip(roles) {
         let why = match (role, ring.role) {
-            (LoopRole::Outer, ContourRole::Inner) => {
-                "an outline in the drawing, but the picks make it a hole"
-            }
-            (LoopRole::Hole, ContourRole::Outer) => {
-                "a hole in the drawing, but the picks make it an outline"
-            }
+            (LoopRole::Outer, ContourRole::Inner) => "an outline in the drawing, but the picks make it a hole",
+            (LoopRole::Hole, ContourRole::Outer) => "a hole in the drawing, but the picks make it an outline",
             _ => continue,
         };
         return Err(GenError::Invalid(format!(
@@ -130,14 +114,7 @@ pub(super) fn region(world: &World, src: &SrcRef) -> Option<Region> {
 /// The notes and the early refusal for the Geometry tab (`selection_memo`).
 pub(super) fn account(world: &World, src: &SrcRef) -> (Vec<String>, Option<String>) {
     match resolve(world, src) {
-        Ok((loops, runs, _)) => (
-            vec![format!(
-                "DXF sketch laser: {} closed contour(s), {} open run(s)",
-                loops.len(),
-                runs.len()
-            )],
-            None,
-        ),
+        Ok((loops, runs, _)) => (vec![format!("DXF sketch laser: {} closed contour(s), {} open run(s)", loops.len(), runs.len())], None),
         Err(GenError::Invalid(why) | GenError::Empty(why)) => (Vec::new(), Some(why)),
         Err(other) => (Vec::new(), Some(other.to_string())),
     }

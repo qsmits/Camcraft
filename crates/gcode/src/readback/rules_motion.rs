@@ -7,11 +7,11 @@ use camcraft_cl::cl::{Move, MoveKind};
 
 use super::check::{Cancelled, OpContext, StockBox};
 use super::compared::{Compared, Quantity};
-use super::flatten::{Z_EPS, to_arr};
-use super::known::{Known, src_line};
+use super::flatten::{to_arr, Z_EPS};
 use super::matcher::MatchOut;
-use super::rapid_path::{RapidAt, RapidPath, seg_rect_dist_xy};
+use super::rapid_path::{seg_rect_dist_xy, RapidAt, RapidPath};
 use super::report::{Finding, RuleId};
+use super::known::{src_line, Known};
 use super::space::{Ctx, Space};
 
 /// What the walk of the two motion rules found.
@@ -43,11 +43,7 @@ struct Rapid {
 
 impl Rapid {
     fn low(&self) -> f64 {
-        if self.start_unknown {
-            self.to[2]
-        } else {
-            self.from[2].min(self.to[2])
-        }
+        if self.start_unknown { self.to[2] } else { self.from[2].min(self.to[2]) }
     }
 
     fn xy_travel(&self) -> f64 {
@@ -79,17 +75,11 @@ pub(crate) fn rules_motion(
         let st = known.step(r, ctx.lines);
         if let Some(line) = st.z_lost {
             // A G53 move to a Z below 0: the dive and the height after it cannot be judged.
-            let why = format!(
-                "line {}: the Z after {} is not known",
-                line.max(1),
-                src_line(ctx.lines, line).trim()
-            );
+            let why = format!("line {}: the Z after {} is not known", line.max(1), src_line(ctx.lines, line).trim());
             out.rapid_unjudged.get_or_insert_with(|| why.clone());
             out.clearance_unjudged.get_or_insert(why);
         }
-        let Some(m) = ctx.trace.mv(ctx.prog, r) else {
-            continue;
-        };
+        let Some(m) = ctx.trace.mv(ctx.prog, r) else { continue };
         if ctx.trace.cuts(ctx.prog, r) {
             if let Some(l) = mo.labels.get(ti).copied().flatten() {
                 prev = Some(l.op);
@@ -120,10 +110,7 @@ pub(crate) fn rules_motion(
             }
             if !st.before[2] {
                 if !st.z_stated {
-                    let why = format!(
-                        "line {}: travel before the program states a Z",
-                        r.line.max(1)
-                    );
+                    let why = format!("line {}: travel before the program states a Z", r.line.max(1));
                     out.rapid_unjudged.get_or_insert_with(|| why.clone());
                     out.clearance_unjudged.get_or_insert(why);
                 }
@@ -136,15 +123,9 @@ pub(crate) fn rules_motion(
             // Z unknown: at the machine's reference height after a reference return; travel before the
             // program states any Z starts from a height set by hand; else the Z is not known.
             let why = if !st.z_stated && (st.written[0] || st.written[1]) {
-                Some(format!(
-                    "line {}: travel before the program states a Z",
-                    r.line.max(1)
-                ))
+                Some(format!("line {}: travel before the program states a Z", r.line.max(1)))
             } else if !st.z_reference {
-                Some(format!(
-                    "line {}: the tool is at a Z read-back cannot know (after a G53 move below Z0)",
-                    r.line.max(1)
-                ))
+                Some(format!("line {}: the tool is at a Z read-back cannot know (after a G53 move below Z0)", r.line.max(1)))
             } else {
                 None
             };
@@ -166,26 +147,11 @@ pub(crate) fn rules_motion(
         };
         // Start and end; the planned corners between them must lie on the move (`RapidPath::on_plan`),
         // which also holds every point in between, so no midpoint is tested.
-        let pts: Vec<[f64; 3]> = if start_unknown {
-            vec![to]
-        } else {
-            vec![from, to]
-        };
+        let pts: Vec<[f64; 3]> = if start_unknown { vec![to] } else { vec![from, to] };
         // A rapid from an unknown place that moves X or Y is not the planned travel, whatever its end.
         let travels_from_unknown = start_unknown && (st.written[0] || st.written[1]);
-        let on_plan = !r.machine_frame
-            && !travels_from_unknown
-            && rapids.on_plan(ctx, &mut at, &pts, from, to);
-        let rapid = Rapid {
-            line: r.line,
-            from,
-            to,
-            start_unknown,
-            xy_known,
-            op,
-            prev,
-            on_plan,
-        };
+        let on_plan = !r.machine_frame && !travels_from_unknown && rapids.on_plan(ctx, &mut at, &pts, from, to);
+        let rapid = Rapid { line: r.line, from, to, start_unknown, xy_known, op, prev, on_plan };
         rapid_in_stock(ctx, space, ops, &rapid, &lows, slack, out);
         clearance(ctx, space, &rapid, out);
     }
@@ -198,12 +164,7 @@ fn all(k: [bool; 3]) -> bool {
 
 /// Push a finding unless one of the same rule is already on its line (a line read as several moves).
 fn push_once(out: &mut MotionOut, f: Finding) {
-    let dup = out
-        .findings
-        .iter()
-        .rev()
-        .take_while(|l| l.line == f.line)
-        .any(|l| l.rule == f.rule);
+    let dup = out.findings.iter().rev().take_while(|l| l.line == f.line).any(|l| l.rule == f.rule);
     if !dup {
         out.findings.push(f);
     }
@@ -267,24 +228,18 @@ fn rapid_in_stock(
 ) {
     let Some(oc) = ops.get(r.op) else { return };
     let Some(stock) = oc.stock.filter(stock_ok) else {
-        out.rapid_unjudged
-            .get_or_insert_with(|| "the setup states no stock".to_string());
+        out.rapid_unjudged.get_or_insert_with(|| "the setup states no stock".to_string());
         return;
     };
     if !(oc.tool_radius.is_finite() && oc.tool_radius >= 0.0) {
-        out.rapid_unjudged
-            .get_or_insert_with(|| "the tool radius is not a length".to_string());
+        out.rapid_unjudged.get_or_insert_with(|| "the tool radius is not a length".to_string());
         return;
     }
     let low = r.low();
     if low >= stock.max[2] - slack - Z_EPS {
         return;
     }
-    let (a, b) = if r.start_unknown {
-        (r.to, r.to)
-    } else {
-        (r.from, r.to)
-    };
+    let (a, b) = if r.start_unknown { (r.to, r.to) } else { (r.from, r.to) };
     if r.xy_known && seg_rect_dist_xy(a, b, stock.min, stock.max) > oc.tool_radius + ctx.tol {
         return;
     }
@@ -295,10 +250,7 @@ fn rapid_in_stock(
     let what = match hole_column(ctx, space, r, lows) {
         Some(Ok(())) => return,
         Some(Err(what)) => what,
-        None => format!(
-            "rapids to Z{low:.3} inside the stock (top Z{:.3}) off the plan ({name})",
-            stock.max[2]
-        ),
+        None => format!("rapids to Z{low:.3} inside the stock (top Z{:.3}) off the plan ({name})", stock.max[2]),
     };
     push_once(out, ctx.finding(RuleId::RapidInStock, r.line, &what));
 }
@@ -306,12 +258,7 @@ fn rapid_in_stock(
 /// A vertical rapid at the XY of a planned cycle of its op: upward is allowed, downward only to the
 /// lowest Z cut so far in that hole. At a hole of the op before it (another tool, maybe a smaller one)
 /// only upward is allowed: the retract out of the last hole. `None`: the rapid is in no hole column.
-fn hole_column(
-    ctx: &mut Ctx<'_>,
-    space: &Space<'_>,
-    r: &Rapid,
-    lows: &HashMap<(usize, usize), f64>,
-) -> Option<Result<(), String>> {
+fn hole_column(ctx: &mut Ctx<'_>, space: &Space<'_>, r: &Rapid, lows: &HashMap<(usize, usize), f64>) -> Option<Result<(), String>> {
     if !r.xy_known || (!r.start_unknown && r.xy_travel() > ctx.tol) {
         return None;
     }
@@ -330,10 +277,7 @@ fn hole_column(
                 return Some(Ok(()));
             }
             seen.get_or_insert_with(|| {
-                let depth = cut.map_or_else(
-                    || "is not cut yet".to_string(),
-                    |z| format!("is cut to Z{z:.3} so far"),
-                );
+                let depth = cut.map_or_else(|| "is not cut yet".to_string(), |z| format!("is cut to Z{z:.3} so far"));
                 format!(
                     "rapids down to Z{:.3} in the hole at X{:.3} Y{:.3}; the hole {depth} ({})",
                     r.to[2], c.xy[0], c.xy[1], plan.name
@@ -355,14 +299,7 @@ fn clearance(ctx: &Ctx<'_>, space: &Space<'_>, r: &Rapid, out: &mut MotionOut) {
     };
     let low = r.low();
     if low.is_nan() || low < floor - ctx.tol {
-        let what = format!(
-            "travels at Z{low:.3}, below the {which} height Z{floor:.3} ({})",
-            plan.name
-        );
-        push_once(
-            out,
-            ctx.finding(RuleId::Clearance, r.line, &what)
-                .with(Compared::mm(quantity, floor, low)),
-        );
+        let what = format!("travels at Z{low:.3}, below the {which} height Z{floor:.3} ({})", plan.name);
+        push_once(out, ctx.finding(RuleId::Clearance, r.line, &what).with(Compared::mm(quantity, floor, low)));
     }
 }

@@ -20,22 +20,13 @@ use camcraft_post::cl::{CycleKind, MoveKind};
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::cnc::{self, CycleRec, MoveRec, Record};
 use camcraft_post::post::{engine, machine};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-const POSTS: &[&str] = &[
-    "fanuc",
-    "haas",
-    "mazak",
-    "doosan-dnm",
-    "sinumerik",
-    "heidenhain",
-];
+const POSTS: &[&str] = &["fanuc", "haas", "mazak", "doosan-dnm", "sinumerik", "heidenhain"];
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -56,14 +47,8 @@ fn post(stem: &str, stream: &str) -> engine::PostOutput {
 /// first motion block) left out.
 fn norm(line: &str) -> String {
     let mut words: Vec<String> = Vec::new();
-    for (i, w) in line
-        .trim()
-        .trim_end_matches('*')
-        .split_whitespace()
-        .enumerate()
-    {
-        if i == 0 && w.len() > 1 && w.starts_with('N') && w[1..].chars().all(|c| c.is_ascii_digit())
-        {
+    for (i, w) in line.trim().trim_end_matches('*').split_whitespace().enumerate() {
+        if i == 0 && w.len() > 1 && w.starts_with('N') && w[1..].chars().all(|c| c.is_ascii_digit()) {
             continue;
         }
         let w = match w {
@@ -81,22 +66,12 @@ fn norm(line: &str) -> String {
         // #1836: the Fanuc family writes a whole length with its point
         // (`Z25.`); the neutral spelling drops it, as the 840D writes it.
         let w = match w.strip_suffix('.') {
-            Some(s)
-                if s.len() > 1
-                    && s[1..]
-                        .trim_start_matches('-')
-                        .chars()
-                        .all(|c| c.is_ascii_digit()) =>
-            {
-                s.to_string()
-            }
+            Some(s) if s.len() > 1 && s[1..].trim_start_matches('-').chars().all(|c| c.is_ascii_digit()) => s.to_string(),
             _ => w,
         };
         words.push(w);
     }
-    let motion = words
-        .iter()
-        .any(|w| matches!(w.as_str(), "G00" | "G01" | "G02" | "G03"));
+    let motion = words.iter().any(|w| matches!(w.as_str(), "G00" | "G01" | "G02" | "G03"));
     if motion {
         words.retain(|w| w != "G40" && w != "G90");
     }
@@ -105,9 +80,7 @@ fn norm(line: &str) -> String {
 
 fn is_motion(l: &str) -> bool {
     let w: Vec<&str> = l.split_whitespace().collect();
-    w.iter()
-        .any(|w| matches!(*w, "G00" | "G01" | "G02" | "G03"))
-        && !w.iter().any(|w| matches!(*w, "G53" | "G28" | "G91"))
+    w.iter().any(|w| matches!(*w, "G00" | "G01" | "G02" | "G03")) && !w.iter().any(|w| matches!(*w, "G53" | "G28" | "G91"))
 }
 
 /// A tool change: `T.. M6` (the Fanuc family, 840D) or the TNC's tool
@@ -115,9 +88,8 @@ fn is_motion(l: &str) -> bool {
 fn is_tool_change(l: &str) -> bool {
     let w: Vec<&str> = l.split_whitespace().collect();
     w.contains(&"M6")
-        || (w.first().is_some_and(|t| {
-            t.len() > 1 && t.starts_with('T') && t[1..].chars().all(|c| c.is_ascii_digit())
-        }) && w.contains(&"G17"))
+        || (w.first().is_some_and(|t| t.len() > 1 && t.starts_with('T') && t[1..].chars().all(|c| c.is_ascii_digit()))
+            && w.contains(&"G17"))
 }
 
 /// Every normalized line of the program.
@@ -128,22 +100,8 @@ fn lines(program: &str) -> Vec<String> {
 /// The first `n` motion lines after each tool change.
 fn motions_after_changes(program: &str, n: usize) -> Vec<Vec<String>> {
     let ls = lines(program);
-    let at: Vec<usize> = ls
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| is_tool_change(l))
-        .map(|(i, _)| i)
-        .collect();
-    at.iter()
-        .map(|&i| {
-            ls[i..]
-                .iter()
-                .filter(|l| is_motion(l))
-                .take(n)
-                .cloned()
-                .collect()
-        })
-        .collect()
+    let at: Vec<usize> = ls.iter().enumerate().filter(|(_, l)| is_tool_change(l)).map(|(i, _)| i).collect();
+    at.iter().map(|&i| ls[i..].iter().filter(|l| is_motion(l)).take(n).cloned().collect()).collect()
 }
 
 /// Two tools, each section's first move a rapid down to 2 mm at X20 Y10
@@ -190,11 +148,7 @@ fn assert_clearance_first(stem: &str, program: &str, want_z: &str) {
     for (i, m) in firsts.into_iter().enumerate() {
         assert_eq!(
             m,
-            [
-                height(stem, i + 1, want_z).as_str(),
-                "G00 X20 Y10",
-                "G00 X20 Y10 Z2"
-            ],
+            [height(stem, i + 1, want_z).as_str(), "G00 X20 Y10", "G00 X20 Y10 Z2"],
             "{stem}: the stated clearance, then X/Y alone, then the move\n{program}"
         );
     }
@@ -203,10 +157,7 @@ fn assert_clearance_first(stem: &str, program: &str, want_z: &str) {
 #[test]
 fn the_first_traverse_after_a_tool_change_states_the_clearance_z_first() {
     for stem in POSTS {
-        let out = post(
-            stem,
-            &two_tools("PARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\n"),
-        );
+        let out = post(stem, &two_tools("PARAM ClearancePlane 25.4\nPARAM RetractPlane 12.7\n"));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         assert_clearance_first(stem, &out.program, "G00 Z25.4");
     }
@@ -228,34 +179,18 @@ fn a_first_traverse_with_no_stated_plane_is_refused_by_name() {
         let named: Vec<&String> = out
             .warnings
             .iter()
-            .filter(|w| {
-                w.contains("first X/Y traverse") && w.contains("no clearance height stated")
-            })
+            .filter(|w| w.contains("first X/Y traverse") && w.contains("no clearance height stated"))
             .collect();
-        assert_eq!(
-            named.len(),
-            1,
-            "{stem}: refused by name, once: {:?}\n{}",
-            out.warnings,
-            out.program
-        );
+        assert_eq!(named.len(), 1, "{stem}: refused by name, once: {:?}\n{}", out.warnings, out.program);
         // #1633 review: the refused move is not written either - no
         // combined `G00 X20 Y10 Z2` (nor any X/Y motion of the refused
         // sections) reaches the text, whatever the caller does with the
         // warning.
         let xy_motions: Vec<String> = lines(&out.program)
             .into_iter()
-            .filter(|l| {
-                is_motion(l)
-                    && l.split_whitespace()
-                        .any(|w| w.starts_with('X') || w.starts_with('Y'))
-            })
+            .filter(|l| is_motion(l) && l.split_whitespace().any(|w| w.starts_with('X') || w.starts_with('Y')))
             .collect();
-        assert!(
-            xy_motions.is_empty(),
-            "{stem}: no X/Y motion at an unknown height: {xy_motions:?}\n{}",
-            out.program
-        );
+        assert!(xy_motions.is_empty(), "{stem}: no X/Y motion at an unknown height: {xy_motions:?}\n{}", out.program);
         assert!(
             !lines(&out.program).iter().any(|l| l.contains("X20 Y10")),
             "{stem}: neither the bare traverse nor the combined rapid\n{}",
@@ -280,18 +215,9 @@ ENDSECTION
         let out = post(stem, s);
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         // #6320, #7647: the G43 block goes to the clearance first.
-        let lead: Vec<String> = if g43_states_height(stem) {
-            vec![height(stem, 2, "G00 Z25.4")]
-        } else {
-            vec![]
-        };
+        let lead: Vec<String> = if g43_states_height(stem) { vec![height(stem, 2, "G00 Z25.4")] } else { vec![] };
         let m = &motions_after_changes(&out.program, lead.len() + 2)[0];
-        assert_eq!(
-            m[lead.len()..],
-            ["G00 Z50.8", "G00 X0 Y0 Z50.8"],
-            "{stem}\n{}",
-            out.program
-        );
+        assert_eq!(m[lead.len()..], ["G00 Z50.8", "G00 X0 Y0 Z50.8"], "{stem}\n{}", out.program);
         assert_eq!(m[..lead.len()], lead[..], "{stem}\n{}", out.program);
     }
 }
@@ -320,52 +246,23 @@ ENDSECTION
         let out = post(stem, &stream(10.0));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         let m = &motions_after_changes(&out.program, 3)[0];
-        assert_eq!(
-            m.get(..2),
-            Some(&[height(stem, 1, "G00 Z10"), "G00 X20 Y10".to_string()][..]),
-            "{stem}\n{}",
-            out.program
-        );
-        assert!(
-            m.get(2).is_some_and(|l| l.starts_with("G01 ")),
-            "{stem}: no second Z rapid\n{}",
-            out.program
-        );
+        assert_eq!(m.get(..2), Some(&[height(stem, 1, "G00 Z10"), "G00 X20 Y10".to_string()][..]), "{stem}\n{}", out.program);
+        assert!(m.get(2).is_some_and(|l| l.starts_with("G01 ")), "{stem}: no second Z rapid\n{}", out.program);
         let out = post(stem, &stream(5.0));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         let m = &motions_after_changes(&out.program, 4)[0];
         assert_eq!(
             m.get(..3),
-            Some(
-                &[
-                    height(stem, 1, "G00 Z10"),
-                    "G00 X20 Y10".to_string(),
-                    "G00 Z5".to_string()
-                ][..]
-            ),
+            Some(&[height(stem, 1, "G00 Z10"), "G00 X20 Y10".to_string(), "G00 Z5".to_string()][..]),
             "{stem}\n{}",
             out.program
         );
-        assert!(
-            m.get(3).is_some_and(|l| l.starts_with("G01 ")),
-            "{stem}\n{}",
-            out.program
-        );
+        assert!(m.get(3).is_some_and(|l| l.starts_with("G01 ")), "{stem}\n{}", out.program);
     }
 }
 
 fn rapid(x: f64, y: f64, z: f64) -> Record {
-    Record::Move(MoveRec {
-        kind: MoveKind::Rapid,
-        x,
-        y,
-        z,
-        feed: None,
-        center: None,
-        ccw: false,
-        plane: Default::default(),
-        abc: None,
-    })
+    Record::Move(MoveRec { kind: MoveKind::Rapid, x, y, z, feed: None, center: None, ccw: false, plane: Default::default(), abc: None })
 }
 
 /// A canned cycle as the section's first motion: the cycle would position
@@ -374,18 +271,9 @@ fn rapid(x: f64, y: f64, z: f64) -> Record {
 #[test]
 fn a_cycle_first_is_positioned_over_its_hole_at_the_stated_clearance() {
     let stream = cnc::serialize(&[
-        Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(3000),
-        },
-        Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(25.4),
-        },
-        Record::Tool {
-            number: 3,
-            name: "6MM DRILL".into(),
-        },
+        Record::Param { name: "SpindleSpeed".into(), value: json!(3000) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(25.4) },
+        Record::Tool { number: 3, name: "6MM DRILL".into() },
         Record::Section { begin: true },
         Record::Cycle(CycleRec {
             kind: CycleKind::Drill,
@@ -419,36 +307,16 @@ fn a_cycle_first_is_positioned_over_its_hole_at_the_stated_clearance() {
         let out = post(stem, &stream);
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         let ls = lines(&out.program);
-        let change = ls
-            .iter()
-            .position(|l| is_tool_change(l))
-            .unwrap_or_else(|| panic!("{stem}\n{}", out.program));
+        let change = ls.iter().position(|l| is_tool_change(l)).unwrap_or_else(|| panic!("{stem}\n{}", out.program));
         let want = height(stem, 3, "G00 Z25.4");
-        let z = ls[change..]
-            .iter()
-            .position(|l| *l == want)
-            .map(|i| change + i);
+        let z = ls[change..].iter().position(|l| *l == want).map(|i| change + i);
         let z = z.unwrap_or_else(|| panic!("{stem}: the stated clearance\n{}", out.program));
-        assert!(
-            !ls[change..z]
-                .iter()
-                .any(|l| is_motion(l) || l.contains("G8")),
-            "{stem}: the height first\n{}",
-            out.program
-        );
+        assert!(!ls[change..z].iter().any(|l| is_motion(l) || l.contains("G8")), "{stem}: the height first\n{}", out.program);
         // #6320: Fanuc's spindle start follows its G43 block - no motion
         // and no cycle between the height and the traverse.
-        let next = ls[z + 1..]
-            .iter()
-            .position(|l| is_motion(l) || l.contains("G8"))
-            .map(|i| z + 1 + i);
+        let next = ls[z + 1..].iter().position(|l| is_motion(l) || l.contains("G8")).map(|i| z + 1 + i);
         let next = next.and_then(|i| ls.get(i)).map(String::as_str);
-        assert_eq!(
-            next,
-            Some("G00 X20 Y10"),
-            "{stem}: over the hole at it\n{}",
-            out.program
-        );
+        assert_eq!(next, Some("G00 X20 Y10"), "{stem}: over the hole at it\n{}", out.program);
     }
 }
 
@@ -458,27 +326,14 @@ fn a_cycle_first_is_positioned_over_its_hole_at_the_stated_clearance() {
 fn the_tnc_states_the_height_in_its_positioning_block_form() {
     let out = post("heidenhain", &two_tools("PARAM ClearancePlane 25.4\n"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    let bodies: Vec<&str> = out
-        .program
-        .lines()
-        .map(|l| l.split_once(' ').map_or(l, |(_, b)| b))
-        .collect();
-    let call = bodies
-        .iter()
-        .position(|b| b.starts_with("T1 G17"))
-        .unwrap_or_else(|| panic!("{}", out.program));
-    let first = bodies[call..]
-        .iter()
-        .find(|b| b.starts_with("G00"))
-        .copied();
+    let bodies: Vec<&str> = out.program.lines().map(|l| l.split_once(' ').map_or(l, |(_, b)| b)).collect();
+    let call = bodies.iter().position(|b| b.starts_with("T1 G17")).unwrap_or_else(|| panic!("{}", out.program));
+    let first = bodies[call..].iter().find(|b| b.starts_with("G00")).copied();
     assert_eq!(first, Some("G00 G40 G90 Z+25.4*"), "{}", out.program);
 }
 
 fn tilthead() -> Value {
-    machine::mirror(
-        &parse_mch(&read("assets/machines/tilthead.mch"))
-            .unwrap_or_else(|e| panic!("tilthead: {e}")),
-    )
+    machine::mirror(&parse_mch(&read("assets/machines/tilthead.mch")).unwrap_or_else(|e| panic!("tilthead: {e}")))
 }
 
 /// The frame under G43.4: the post arms TCPM for the section's first
@@ -497,37 +352,15 @@ Feed X 10000 Y 0 Z 0 F 300000 A 30000 B 0 C 0
 ENDSECTION
 ";
     for stem in ["fanuc", "doosan-dnm"] {
-        let out = engine::run_with(
-            &cps(stem),
-            &tilthead(),
-            stream,
-            &json!({ "rotaryBrake": true }),
-        )
-        .unwrap_or_else(|e| panic!("{stem}: {e}"));
+        let out = engine::run_with(&cps(stem), &tilthead(), stream, &json!({ "rotaryBrake": true }))
+            .unwrap_or_else(|e| panic!("{stem}: {e}"));
         assert!(out.warnings.is_empty(), "{stem}: {:?}", out.warnings);
         let ls = lines(&out.program);
-        let arm = ls
-            .iter()
-            .position(|l| l == "G43.4 H01")
-            .unwrap_or_else(|| panic!("{stem}: armed\n{}", out.program));
-        let after: Vec<&str> = ls[arm + 1..]
-            .iter()
-            .filter(|l| is_motion(l))
-            .take(3)
-            .map(String::as_str)
-            .collect();
-        assert_eq!(
-            after,
-            ["G00 Z25", "G00 X10 Y0", "G00 X10 Y0 Z5 A30 B0"],
-            "{stem}\n{}",
-            out.program
-        );
+        let arm = ls.iter().position(|l| l == "G43.4 H01").unwrap_or_else(|| panic!("{stem}: armed\n{}", out.program));
+        let after: Vec<&str> = ls[arm + 1..].iter().filter(|l| is_motion(l)).take(3).map(String::as_str).collect();
+        assert_eq!(after, ["G00 Z25", "G00 X10 Y0", "G00 X10 Y0 Z5 A30 B0"], "{stem}\n{}", out.program);
         let first_turn = ls.iter().position(|l| l.contains("A30")).unwrap_or(0);
-        assert!(
-            arm < first_turn,
-            "{stem}: no rotary word before the arm\n{}",
-            out.program
-        );
+        assert!(arm < first_turn, "{stem}: no rotary word before the arm\n{}", out.program);
     }
 }
 
@@ -546,32 +379,12 @@ Rapid X 10000 Y 0 Z 5000 A 90000
 Feed X 30000 Y 0 Z -1000 F 300000 A 90000
 ENDSECTION
 ";
-    let out = engine::run_with(
-        &cps("doosan-dnm"),
-        &fourth,
-        stream,
-        &json!({ "rotaryBrake": true }),
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
+    let out = engine::run_with(&cps("doosan-dnm"), &fourth, stream, &json!({ "rotaryBrake": true }))
+        .unwrap_or_else(|e| panic!("{e}"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let ls = lines(&out.program);
-    let seq: Vec<&str> = ls
-        .iter()
-        .filter(|l| is_motion(l) || *l == "M10" || *l == "M11")
-        .take(5)
-        .map(String::as_str)
-        .collect();
+    let seq: Vec<&str> =
+        ls.iter().filter(|l| is_motion(l) || *l == "M10" || *l == "M11").take(5).map(String::as_str).collect();
     // #7647: the G43 block states the height; the traverse does not repeat it.
-    assert_eq!(
-        seq,
-        [
-            "G00 G43 H01 Z25",
-            "G00 X10 Y0",
-            "M11",
-            "G00 X10 Y0 Z5 A90",
-            "M10"
-        ],
-        "{}",
-        out.program
-    );
+    assert_eq!(seq, ["G00 G43 H01 Z25", "G00 X10 Y0", "M11", "G00 X10 Y0 Z5 A90", "M10"], "{}", out.program);
 }

@@ -63,20 +63,13 @@ impl Keep {
 
     fn pt(&self, s: &Sample) -> Pt {
         let rho = s.r.min(self.cap_r);
-        Pt {
-            c: s.centre(rho),
-            rho,
-        }
+        Pt { c: s.centre(rho), rho }
     }
 }
 
 /// The kept tool positions of one loop, in walk order, with `None`
 /// where the walk dropped a stretch.
-pub(super) fn walk_loop(
-    outline: &Outline,
-    pieces: &[Piece],
-    keep: &Keep,
-) -> Result<Vec<Option<Pt>>, GenError> {
+pub(super) fn walk_loop(outline: &Outline, pieces: &[Piece], keep: &Keep) -> Result<Vec<Option<Pt>>, GenError> {
     let mut out: Vec<Option<Pt>> = Vec::new();
     for &piece in pieces {
         let span = outline.span(piece);
@@ -91,15 +84,7 @@ pub(super) fn walk_loop(
         for i in 0..n {
             let (t0, t1) = (i as f64 / n as f64, (i + 1) as f64 / n as f64);
             let b = outline.eval(piece, t1);
-            refine(
-                outline,
-                piece,
-                keep,
-                (t0, &a),
-                (t1, &b),
-                MAX_HALVINGS,
-                &mut out,
-            );
+            refine(outline, piece, keep, (t0, &a), (t1, &b), MAX_HALVINGS, &mut out);
             a = b;
         }
         if outline.work.get() > MAX_WORK {

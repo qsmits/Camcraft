@@ -7,7 +7,7 @@ use egui::Rect;
 use solidcraft_ui_kit::panel_runtime::{HostSection, egui_rect};
 
 use super::engine::{self, Engine};
-use super::{PaneRect, Workspace, places};
+use super::{places, PaneRect, Workspace};
 use crate::egui_app::shell::Tab;
 use crate::state::PanelsOpen;
 
@@ -46,12 +46,7 @@ impl Workspace {
             })
             .unwrap_or_default();
         if self.view.is_positive() {
-            out.push(PaneRect {
-                tab: Tab::Viewport,
-                card: self.view,
-                body: self.view,
-                folded: false,
-            });
+            out.push(PaneRect { tab: Tab::Viewport, card: self.view, body: self.view, folded: false });
         }
         out
     }
@@ -60,12 +55,7 @@ impl Workspace {
     fn host_section(&self, tab: &Tab) -> Option<&HostSection> {
         let engine = self.engine.as_ref()?;
         let section = places::section_of(engine.layout(), tab)?.id.clone();
-        engine
-            .frame()?
-            .layout
-            .sections
-            .iter()
-            .find(|s| s.section == section)
+        engine.frame()?.layout.sections.iter().find(|s| s.section == section)
     }
 
     /// The card that holds `tab` (header and body), if laid out. Docked or
@@ -84,8 +74,7 @@ impl Workspace {
         if matches!(tab, Tab::Viewport) {
             return self.rect_of(tab);
         }
-        self.host_section(tab)
-            .map(|s| s.body.map_or(egui_rect(s.outer), egui_rect))
+        self.host_section(tab).map(|s| s.body.map_or(egui_rect(s.outer), egui_rect))
     }
 
     /// Whether `a` and `b` are tabs of one card.
@@ -97,4 +86,5 @@ impl Workspace {
             _ => false,
         }
     }
+
 }

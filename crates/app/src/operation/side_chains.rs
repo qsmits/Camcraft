@@ -106,7 +106,8 @@ fn join_sides(
                     "Rotary Flow: {} and {} both join the side at its {where_} - the pick \
                      branches there; a side is one run through each corner, so pick the \
                      side's edges as one run or pick the sides apart",
-                    labels[two[0]], labels[two[1]],
+                    labels[two[0]],
+                    labels[two[1]],
                 )));
             }
             let Some(one) = at_tail.first().or(at_head.first()).copied() else {
@@ -176,10 +177,7 @@ pub(super) fn side_chains(
     kind: &str,
 ) -> Result<Vec<Vec<Point3>>, GenError> {
     let pts = super::selection::drive_chains(world, setup, items, kind, closes_rings(kind))?;
-    let labels: Vec<String> = items
-        .iter()
-        .map(|g| crate::pick::geo_label(world, g))
-        .collect();
+    let labels: Vec<String> = items.iter().map(|g| crate::pick::geo_label(world, g)).collect();
     let (chains, _) = join_sides(&pts, &labels)?;
     Ok(chains)
 }
@@ -199,34 +197,18 @@ pub fn rotary_flow_sides(world: &World, items: &[GeoSel]) -> Vec<Option<String>>
 /// ... in the grouping order (the kernel's own guide numbers).
 #[must_use]
 pub fn rotary_guided_guides(world: &World, items: &[GeoSel]) -> Vec<Option<String>> {
-    group_names(world, items, "Rotary Guided", |i| {
-        format!("Guide {}", i + 1)
-    })
+    group_names(world, items, "Rotary Guided", |i| format!("Guide {}", i + 1))
 }
 
 /// One name per pick for the group the grouping walk put it in.
-fn group_names(
-    world: &World,
-    items: &[GeoSel],
-    kind: &str,
-    name: fn(usize) -> String,
-) -> Vec<Option<String>> {
+fn group_names(world: &World, items: &[GeoSel], kind: &str, name: fn(usize) -> String) -> Vec<Option<String>> {
     let setup = crate::setup::active(world);
     let mut out: Vec<Option<String>> = vec![None; items.len()];
-    let pts = match super::selection::drive_chains(
-        world,
-        setup.as_deref(),
-        items,
-        kind,
-        closes_rings(kind),
-    ) {
+    let pts = match super::selection::drive_chains(world, setup.as_deref(), items, kind, closes_rings(kind)) {
         Ok(pts) => pts,
         Err(_) => return out,
     };
-    let labels: Vec<String> = items
-        .iter()
-        .map(|g| crate::pick::geo_label(world, g))
-        .collect();
+    let labels: Vec<String> = items.iter().map(|g| crate::pick::geo_label(world, g)).collect();
     if let Ok((_, groups)) = join_sides(&pts, &labels) {
         for (si, g) in groups.iter().enumerate() {
             let label = name(si);

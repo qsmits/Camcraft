@@ -69,7 +69,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         ball_leave: 0.0,
         gouge_tol: TOL,
         model_excess: 0.0,
-        file_tolerance: false,
+            file_tolerance: false,
         z_tol: 1e-6,
         finish_tol: None,
         fixtures: &[],
@@ -116,29 +116,18 @@ fn arc(plane: ArcPlane, rise: f64, forward: bool) -> Move {
     let at = |t: f64, w: f64| plane.point(cu + RAD * t.cos(), cv + RAD * t.sin(), w);
     // XZ climbs toward +x with decreasing angle, YZ toward -y likewise.
     let (lo, hi) = (at(bottom, 0.0), at(bottom - SWEEP, rise));
-    let (from, to, ccw) = if forward {
-        (lo, hi, false)
-    } else {
-        (hi, lo, true)
-    };
+    let (from, to, ccw) = if forward { (lo, hi, false) } else { (hi, lo, true) };
     Move::new(MoveKind::Feed, from, to, Some(500.0)).with_arc_in(cw, ccw, plane)
 }
 
 fn path(m: Move) -> Toolpath {
-    Toolpath {
-        moves: vec![m],
-        ..Toolpath::default()
-    }
+    Toolpath { moves: vec![m], ..Toolpath::default() }
 }
 
 /// The joints the old reading measured: the union at the whole and the
 /// quarter tolerance.
 fn joints(m: &Move) -> Vec<Point2> {
-    [TOL, TOL * 0.25]
-        .into_iter()
-        .flat_map(|t| m.chords(t))
-        .flat_map(|(a, b)| [a, b])
-        .collect()
+    [TOL, TOL * 0.25].into_iter().flat_map(|t| m.chords(t)).flat_map(|(a, b)| [a, b]).collect()
 }
 
 /// The footprint point farthest from every joint (dense samples of the
@@ -146,11 +135,7 @@ fn joints(m: &Move) -> Vec<Point2> {
 fn hidden_spot(m: &Move) -> Point2 {
     let Some(a) = m.arc else { panic!("an arc") };
     let js = joints(m);
-    let gap = |p: Point2| {
-        js.iter()
-            .map(|j| (j.x - p.x).hypot(j.y - p.y))
-            .fold(f64::INFINITY, f64::min)
-    };
+    let gap = |p: Point2| js.iter().map(|j| (j.x - p.x).hypot(j.y - p.y)).fold(f64::INFINITY, f64::min);
     (0..=4000)
         .filter_map(|k| a.point_at(m.from, m.to, k as f64 / 4000.0))
         .map(|p| p2(p.x, p.y))
@@ -168,12 +153,7 @@ fn region_at(plane: ArcPlane, at: Point2, d: f64, side: f64) -> (Region, Point2)
         _ => ((side, 0.0), (0.0, 1.0)),
     };
     let v = p2(at.x + ux * d, at.y + uy * d);
-    let s = |k: f64| {
-        p2(
-            v.x + ux * 20.0 + tx * 5.0 * k,
-            v.y + uy * 20.0 + ty * 5.0 * k,
-        )
-    };
+    let s = |k: f64| p2(v.x + ux * 20.0 + tx * 5.0 * k, v.y + uy * 20.0 + ty * 5.0 * k);
     let island = Loop::new(vec![v, s(1.0), s(-1.0)]);
     match island.and_then(|i| Region::new(vec![rect(-60.0, -60.0, 60.0, 60.0), i])) {
         Ok(r) => (r, v),
@@ -191,24 +171,13 @@ fn a_vertex_between_a_vertical_arcs_joints_past_the_floor_is_a_gouge() {
                 for side in [1.0, -1.0] {
                     // 90 um past the floor: every joint reads it clear.
                     let (region, v) = region_at(plane, spot, 3.90, side);
-                    let seen = joints(&m)
-                        .iter()
-                        .map(|j| (j.x - v.x).hypot(j.y - v.y))
-                        .fold(f64::INFINITY, f64::min);
+                    let seen = joints(&m).iter().map(|j| (j.x - v.x).hypot(j.y - v.y)).fold(f64::INFINITY, f64::min);
                     let tag = format!("{plane:?} rise {rise} forward {forward} side {side}");
                     assert!(seen >= floor(), "{tag}: the joints read it clear: {seen}");
-                    assert_eq!(
-                        judge(&path(m), &region, None),
-                        vec![Warning::Gouge { at: 0 }],
-                        "{tag}"
-                    );
+                    assert_eq!(judge(&path(m), &region, None), vec![Warning::Gouge { at: 0 }], "{tag}");
                     for d in [3.5, 3.8, 3.98] {
                         let (region, _) = region_at(plane, spot, d, side);
-                        assert_eq!(
-                            judge(&path(m), &region, None),
-                            vec![Warning::Gouge { at: 0 }],
-                            "{tag}, d {d}"
-                        );
+                        assert_eq!(judge(&path(m), &region, None), vec![Warning::Gouge { at: 0 }], "{tag}, d {d}");
                     }
                 }
             }
@@ -226,8 +195,7 @@ fn the_same_vertex_clear_of_the_floor_stays_clean() {
                 for side in [1.0, -1.0] {
                     for d in ds {
                         let (region, _) = region_at(plane, spot, d, side);
-                        let tag =
-                            format!("{plane:?} rise {rise} forward {forward} side {side} d {d}");
+                        let tag = format!("{plane:?} rise {rise} forward {forward} side {side} d {d}");
                         assert_eq!(judge(&path(m), &region, None), Vec::new(), "{tag}");
                     }
                 }
@@ -253,18 +221,9 @@ fn a_model_corner_between_a_vertical_arcs_joints_is_judged() {
                 _ => p2(spot.x + d, spot.y),
             };
             let facets = diamond(v, plane);
-            let region = Region::new(vec![rect(-60.0, -60.0, 60.0, 60.0)])
-                .unwrap_or_else(|e| panic!("region: {e:?}"));
-            let want = if gouge {
-                vec![Warning::Gouge { at: 0 }]
-            } else {
-                Vec::new()
-            };
-            assert_eq!(
-                judge(&path(m), &region, Some(&facets)),
-                want,
-                "{plane:?} d {d}"
-            );
+            let region = Region::new(vec![rect(-60.0, -60.0, 60.0, 60.0)]).unwrap_or_else(|e| panic!("region: {e:?}"));
+            let want = if gouge { vec![Warning::Gouge { at: 0 }] } else { Vec::new() };
+            assert_eq!(judge(&path(m), &region, Some(&facets)), want, "{plane:?} d {d}");
         }
     }
 }
@@ -285,10 +244,6 @@ fn diamond(v: Point2, plane: ArcPlane) -> Vec<Triangle> {
     let turn = |p: Point3| Point3::new(v.x + p.x * k - p.y * s, v.y + p.x * s + p.y * k, p.z);
     c.facets
         .iter()
-        .map(|t| Triangle {
-            a: turn(t.a),
-            b: turn(t.b),
-            c: turn(t.c),
-        })
+        .map(|t| Triangle { a: turn(t.a), b: turn(t.b), c: turn(t.c) })
         .collect()
 }

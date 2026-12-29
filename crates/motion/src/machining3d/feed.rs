@@ -43,25 +43,13 @@ pub const FFO_FLOOR: f64 = 0.25;
 /// this law's question and demands one answer. `optimize_feed` reads
 /// it through the same seam (M7.3 4/6), on the column arm.
 #[must_use]
-pub fn engagement_on(
-    cols: &stock_sim::Columns<'_>,
-    from: Point2,
-    to: Point2,
-    z: f64,
-    r: f64,
-) -> f64 {
+pub fn engagement_on(cols: &stock_sim::Columns<'_>, from: Point2, to: Point2, z: f64, r: f64) -> f64 {
     sample_engagement(|q| cols.top_over(q), from, to, z, r)
 }
 
 /// The chord law of [`engagement_on`], over any column-top source:
 /// `top(q)` is the top standing in `q`'s column, None off the grid.
-pub(super) fn sample_engagement(
-    top: impl Fn(Point2) -> Option<f64>,
-    from: Point2,
-    to: Point2,
-    z: f64,
-    r: f64,
-) -> f64 {
+pub(super) fn sample_engagement(top: impl Fn(Point2) -> Option<f64>, from: Point2, to: Point2, z: f64, r: f64) -> f64 {
     const HALF: i32 = 8; // r/8 chord resolution, one lattice step per side
     let (dx, dy) = (to.x - from.x, to.y - from.y);
     let len = (dx * dx + dy * dy).sqrt();
@@ -168,11 +156,7 @@ pub fn optimize_feed(
                 (ae[mid - 1] + ae[mid]) * 0.5
             };
             for &(i, a) in &bites {
-                let ratio = if a <= EPS {
-                    1.0
-                } else {
-                    (median / a).clamp(FFO_FLOOR, 1.0)
-                };
+                let ratio = if a <= EPS { 1.0 } else { (median / a).clamp(FFO_FLOOR, 1.0) };
                 let own = moves[i].feed.unwrap_or(p.feed);
                 moves[i].feed = Some(own.min(p.feed * ratio));
             }
@@ -191,9 +175,7 @@ pub fn optimize_feed(
         lost: path.lost.clone(),
     };
     if !out.all_finite() {
-        return Err(GenError::Invalid(
-            "feed modulation broke the finite horizon".into(),
-        ));
+        return Err(GenError::Invalid("feed modulation broke the finite horizon".into()));
     }
     Ok(out)
 }
@@ -202,11 +184,7 @@ pub(super) fn home(p: &Pocket3DParams) -> Point3 {
     Point3::new(0.0, 0.0, p.clearance_z)
 }
 
-pub(super) fn guard_input(
-    facets: &[Triangle],
-    footprint: &Region,
-    p: &Pocket3DParams,
-) -> Result<(), GenError> {
+pub(super) fn guard_input(facets: &[Triangle], footprint: &Region, p: &Pocket3DParams) -> Result<(), GenError> {
     p.validate()?;
     if facets.is_empty() {
         return Err(GenError::Empty("no model facets to section".into()));
@@ -247,14 +225,7 @@ pub(super) fn sim_of(
 fn part_of(facets: &[Triangle], dex: &Stock) -> Result<Vec<f64>, GenError> {
     let cols = dex.columns()?;
     let o = cols.origin();
-    Ok(stock_sim::part_surface(
-        facets,
-        o.x,
-        o.y,
-        cols.cell(),
-        cols.nx(),
-        cols.ny(),
-    ))
+    Ok(stock_sim::part_surface(facets, o.x, o.y, cols.cell(), cols.nx(), cols.ny()))
 }
 
 /// The column engine's door, kept at motion's own subtract calls too
@@ -264,10 +235,7 @@ fn part_of(facets: &[Triangle], dex: &Stock) -> Result<Vec<f64>, GenError> {
 /// ([`stock_sim::POSED_REFUSAL`]) before a single column is touched.
 pub(super) fn refuse_posed(moves: &[Move]) -> Result<(), GenError> {
     match stock_sim::first_posed(moves) {
-        Some(k) => Err(GenError::Invalid(format!(
-            "move {k}: {}",
-            stock_sim::POSED_REFUSAL
-        ))),
+        Some(k) => Err(GenError::Invalid(format!("move {k}: {}", stock_sim::POSED_REFUSAL))),
         None => Ok(()),
     }
 }
@@ -276,12 +244,7 @@ pub(super) fn refuse_posed(moves: &[Move]) -> Result<(), GenError> {
 /// `r` and corner radius `c` (0 is a flat end), after [`refuse_posed`].
 /// #4967: `c` is the tip that the level fit reads, so a ball never takes
 /// the material that only a flat end reaches.
-pub(super) fn subtract_upright(
-    dex: &mut Stock,
-    moves: &[Move],
-    r: f64,
-    c: f64,
-) -> Result<(), GenError> {
+pub(super) fn subtract_upright(dex: &mut Stock, moves: &[Move], r: f64, c: f64) -> Result<(), GenError> {
     refuse_posed(moves)?;
     for m in moves {
         dex.subtract_tip(m, r, c, CHORD_TOL)?;

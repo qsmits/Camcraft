@@ -3,9 +3,7 @@
 
 use std::path::PathBuf;
 
-use camcraft_app::commands::{
-    DeriveFixtureProfile, InsertProfileFixture, SetFixtureProfile, from_euler_degrees,
-};
+use camcraft_app::commands::{DeriveFixtureProfile, InsertProfileFixture, SetFixtureProfile, from_euler_degrees};
 use camcraft_app::fixture;
 use camcraft_app::fixture_profile::{ExtrudeAxis, FixtureProfile, ProfilePoint, SpunPoint};
 use camcraft_app::geometry::Point3;
@@ -73,9 +71,7 @@ impl FixtureProfileDraft {
     #[must_use]
     pub fn active_profile(&self) -> FixtureProfile {
         match self.kind {
-            ProfileKindChoice::Spun => FixtureProfile::Spun {
-                points: self.spun_points.clone(),
-            },
+            ProfileKindChoice::Spun => FixtureProfile::Spun { points: self.spun_points.clone() },
             ProfileKindChoice::Extruded => FixtureProfile::Extruded {
                 points: self.extrude_points.clone(),
                 axis: self.axis,
@@ -170,11 +166,7 @@ impl State {
                 let kind = profile.kind_label().to_ascii_lowercase();
                 match profile {
                     FixtureProfile::Spun { points } => d.spun_points = points,
-                    FixtureProfile::Extruded {
-                        points,
-                        axis,
-                        depth,
-                    } => {
+                    FixtureProfile::Extruded { points, axis, depth } => {
                         d.extrude_points = points;
                         d.axis = axis;
                         d.depth = depth;
@@ -224,8 +216,7 @@ impl State {
     /// Drop profile drafts whose fixture is gone.
     pub fn retire_profile_edit_drafts(&mut self) {
         let world = &self.world;
-        self.profile_edits
-            .retain(|name, _| model::find_by_name(world, name).is_some());
+        self.profile_edits.retain(|name, _| model::find_by_name(world, name).is_some());
     }
 
     /// `CommandKind::InsertProfileFixture`: insert validated spun/extruded fixture.
@@ -251,10 +242,7 @@ impl State {
                 return;
             }
         };
-        let location = Location {
-            pos: Point3::new(pos[0], pos[1], pos[2]),
-            rot,
-        };
+        let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot };
         match InsertProfileFixture::new(&self.world, &name, profile, setup.as_deref(), location) {
             Ok(cmd) => {
                 let landed = cmd.name().to_owned();

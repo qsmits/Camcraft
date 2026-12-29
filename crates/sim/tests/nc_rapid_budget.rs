@@ -23,20 +23,8 @@ fn flat(radius: f64) -> Cutter {
 }
 
 fn run(dex: &mut Dexel, moves: &[Move], radius: f64) -> Vec<(usize, Vec<Warning>)> {
-    let op = SimOp {
-        moves,
-        radius,
-        ball: false,
-        cone: None,
-        corner: None,
-    };
-    let section = StockRapidSection {
-        op,
-        cutter: flat(radius),
-        plunge: None,
-        watch_spindle: false,
-        continue_plunge: false,
-    };
+    let op = SimOp { moves, radius, ball: false, cone: None, corner: None };
+    let section = StockRapidSection { op, cutter: flat(radius), plunge: None, watch_spindle: false, continue_plunge: false };
     match simulate_and_check_rapids(dex, &[section], 0.02, 1e-6) {
         Ok(v) => v,
         Err(e) => panic!("sim: {e}"),
@@ -56,12 +44,7 @@ fn many_low_rapids_over_a_cleared_floor_finish_inside_the_bound() {
     let mut moves = Vec::with_capacity(200);
     for i in 0..200 {
         let y = 20.0 + (i % 60) as f64;
-        moves.push(Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, y, 10.0),
-            Point3::new(100.0, y, 10.0),
-            None,
-        ));
+        moves.push(Move::new(MoveKind::Rapid, Point3::new(0.0, y, 10.0), Point3::new(100.0, y, 10.0), None));
     }
     let started = std::time::Instant::now();
     let res = run(&mut dex, &moves, 5.0);
@@ -85,41 +68,18 @@ fn a_spent_station_budget_names_the_rest_not_judged() {
         dex.set(ix + wall * dex.nx, 30.0);
     }
     let moves = vec![
-        Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, 10.5, 10.0),
-            Point3::new(2000.0, 10.5, 10.0),
-            None,
-        ),
-        Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, 10.5, 50.0),
-            Point3::new(10.0, 10.5, 50.0),
-            None,
-        ),
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 10.5, 10.0), Point3::new(2000.0, 10.5, 10.0), None),
+        Move::new(MoveKind::Rapid, Point3::new(0.0, 10.5, 50.0), Point3::new(10.0, 10.5, 50.0), None),
     ];
     let started = std::time::Instant::now();
     let res = run(&mut dex, &moves, 2.0);
     let elapsed = started.elapsed();
     assert!(elapsed.as_secs() < 10, "budget stop took {elapsed:?}");
     let warns = &res.first().expect("findings").1;
+    assert!(warns.iter().any(|w| matches!(w, Warning::RapidNotJudged { at: 0 })), "{warns:?}");
+    assert!(warns.iter().any(|w| matches!(w, Warning::RapidNotJudged { at: 1 })), "{warns:?}");
     assert!(
-        warns
-            .iter()
-            .any(|w| matches!(w, Warning::RapidNotJudged { at: 0 })),
-        "{warns:?}"
-    );
-    assert!(
-        warns
-            .iter()
-            .any(|w| matches!(w, Warning::RapidNotJudged { at: 1 })),
-        "{warns:?}"
-    );
-    assert!(
-        warns
-            .iter()
-            .all(|w| matches!(w, Warning::RapidNotJudged { .. })
-                && w.to_string().contains("not judged")),
+        warns.iter().all(|w| matches!(w, Warning::RapidNotJudged { .. }) && w.to_string().contains("not judged")),
         "{warns:?}"
     );
     assert!(warns.iter().all(|w| w.blocks_post()), "{warns:?}");

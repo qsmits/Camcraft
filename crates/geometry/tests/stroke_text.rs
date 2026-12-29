@@ -5,48 +5,29 @@
 use camcraft_geometry::drawing::{Unit, Units};
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::sketch_data::SketchData;
-use camcraft_geometry::stroke_text::{
-    self, CHARSET, LAYER, MAX_CHARS, MAX_HEIGHT, MIN_HEIGHT, TextError, TextSpec,
-};
+use camcraft_geometry::stroke_text::{self, CHARSET, LAYER, MAX_CHARS, MAX_HEIGHT, MIN_HEIGHT, TextError, TextSpec};
 
 fn spec(text: &str, height: f64) -> TextSpec<'_> {
-    TextSpec {
-        text,
-        height,
-        letter_spacing: 0.0,
-    }
+    TextSpec { text, height, letter_spacing: 0.0 }
 }
 
 fn sketch(text: &str, height: f64) -> SketchData {
-    stroke_text::sketch(&spec(text, height))
-        .unwrap_or_else(|e| panic!("'{text}' at {height} mm: {e}"))
+    stroke_text::sketch(&spec(text, height)).unwrap_or_else(|e| panic!("'{text}' at {height} mm: {e}"))
 }
 
 /// Each chain is usable: nothing rejected, and each closed loop has a nesting.
 fn assert_clean(data: &SketchData, what: &str) {
     let chains = data.chains();
-    assert!(
-        chains.rejected.is_empty(),
-        "{what}: rejected {:?}",
-        chains.rejected
-    );
+    assert!(chains.rejected.is_empty(), "{what}: rejected {:?}", chains.rejected);
     for chain in &chains.closed {
         assert!(chain.nesting.is_ok(), "{what}: {:?}", chain.nesting);
     }
-    assert!(
-        chains.closed.len() + chains.open.len() >= 1,
-        "{what}: no chain"
-    );
+    assert!(chains.closed.len() + chains.open.len() >= 1, "{what}: no chain");
 }
 
 /// One stroke for each line: `x,y x,y ...`, three decimals.
 fn dump(strokes: &[Vec<Point2>]) -> String {
-    let line = |s: &Vec<Point2>| {
-        s.iter()
-            .map(|p| format!("{:.3},{:.3}", p.x, p.y))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
+    let line = |s: &Vec<Point2>| s.iter().map(|p| format!("{:.3},{:.3}", p.x, p.y)).collect::<Vec<_>>().join(" ");
     strokes.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
@@ -68,10 +49,7 @@ fn a_known_string_gives_its_golden_strokes() {
     let strokes = stroke_text::strokes(&spec("SN-0471", 6.0)).expect("strokes");
     assert_eq!(dump(&strokes), GOLDEN_SN_0471);
     // The same call gives the same strokes.
-    assert_eq!(
-        strokes,
-        stroke_text::strokes(&spec("SN-0471", 6.0)).expect("strokes again")
-    );
+    assert_eq!(strokes, stroke_text::strokes(&spec("SN-0471", 6.0)).expect("strokes again"));
 }
 
 #[test]
@@ -104,21 +82,12 @@ fn the_sketch_is_in_millimetres_on_one_layer_with_the_cap_height_stated() {
     assert_eq!(data.skipped_total(), 0);
     assert_eq!(data.summary().entities, data.primitives().len());
     let (lo, hi) = data.bounds().expect("bounds");
-    assert!(
-        lo.x.abs() < 1e-12 && lo.y.abs() < 1e-12,
-        "starts at the baseline origin: {lo:?}"
-    );
-    assert!(
-        (hi.y - 10.0).abs() < 1e-12,
-        "the cap height is the stated height: {hi:?}"
-    );
+    assert!(lo.x.abs() < 1e-12 && lo.y.abs() < 1e-12, "starts at the baseline origin: {lo:?}");
+    assert!((hi.y - 10.0).abs() < 1e-12, "the cap height is the stated height: {hi:?}");
     // Two glyphs of 4 units and one gap of 2 units, at 10/6 mm for each unit.
     assert!((hi.x - 10.0 * 10.0 / 6.0).abs() < 1e-9, "{hi:?}");
     // H is three open strokes; 8 is a closed lower loop and an open upper bowl.
-    assert_eq!(
-        (data.chains().open.len(), data.chains().closed.len()),
-        (4, 1)
-    );
+    assert_eq!((data.chains().open.len(), data.chains().closed.len()), (4, 1));
 }
 
 #[test]
@@ -127,24 +96,12 @@ fn height_scales_and_letter_spacing_moves_only_the_later_glyphs() {
     let large = stroke_text::strokes(&spec("A1", 12.0)).expect("large");
     assert_eq!(small.len(), large.len());
     for (s, l) in small.iter().flatten().zip(large.iter().flatten()) {
-        assert!(
-            (l.x - 2.0 * s.x).abs() < 1e-12 && (l.y - 2.0 * s.y).abs() < 1e-12,
-            "{s:?} {l:?}"
-        );
+        assert!((l.x - 2.0 * s.x).abs() < 1e-12 && (l.y - 2.0 * s.y).abs() < 1e-12, "{s:?} {l:?}");
     }
-    let spaced = stroke_text::strokes(&TextSpec {
-        text: "A1",
-        height: 6.0,
-        letter_spacing: 1.5,
-    })
-    .expect("spaced");
+    let spaced = stroke_text::strokes(&TextSpec { text: "A1", height: 6.0, letter_spacing: 1.5 }).expect("spaced");
     // A has two strokes: they stay, and the strokes of 1 move by the spacing.
     assert_eq!(spaced[..2], small[..2]);
-    for (s, p) in small[2..]
-        .iter()
-        .flatten()
-        .zip(spaced[2..].iter().flatten())
-    {
+    for (s, p) in small[2..].iter().flatten().zip(spaced[2..].iter().flatten()) {
         assert!((p.x - s.x - 1.5).abs() < 1e-12 && p.y == s.y, "{s:?} {p:?}");
     }
     // A space cuts nothing and still advances.
@@ -156,57 +113,21 @@ fn height_scales_and_letter_spacing_moves_only_the_later_glyphs() {
 #[test]
 fn bad_input_is_refused_by_name() {
     let refused = |text: &str, height: f64, spacing: f64| {
-        stroke_text::sketch(&TextSpec {
-            text,
-            height,
-            letter_spacing: spacing,
-        })
-        .expect_err("refused")
+        stroke_text::sketch(&TextSpec { text, height, letter_spacing: spacing }).expect_err("refused")
     };
     assert_eq!(refused("", 6.0, 0.0), TextError::Empty);
     assert_eq!(refused("   ", 6.0, 0.0), TextError::Empty);
     // The strokes refuse too: an empty stroke list is never an answer.
     for blank in ["", "   "] {
-        assert_eq!(
-            stroke_text::strokes(&spec(blank, 6.0)),
-            Err(TextError::Empty)
-        );
+        assert_eq!(stroke_text::strokes(&spec(blank, 6.0)), Err(TextError::Empty));
     }
     let why = refused("SN-0471a", 6.0, 0.0);
-    assert_eq!(
-        why,
-        TextError::NoGlyph {
-            ch: 'a',
-            position: 8
-        }
-    );
+    assert_eq!(why, TextError::NoGlyph { ch: 'a', position: 8 });
     let text = why.to_string();
-    assert!(
-        text.contains("'a'") && text.contains("character 8") && text.contains("capital letters"),
-        "{text}"
-    );
-    assert!(matches!(
-        refused("A\nB", 6.0, 0.0),
-        TextError::NoGlyph {
-            ch: '\n',
-            position: 2
-        }
-    ));
-    assert!(matches!(
-        refused("É", 6.0, 0.0),
-        TextError::NoGlyph {
-            ch: 'É',
-            position: 1
-        }
-    ));
-    for height in [
-        0.0,
-        -1.0,
-        MIN_HEIGHT / 2.0,
-        MAX_HEIGHT * 2.0,
-        f64::NAN,
-        f64::INFINITY,
-    ] {
+    assert!(text.contains("'a'") && text.contains("character 8") && text.contains("capital letters"), "{text}");
+    assert!(matches!(refused("A\nB", 6.0, 0.0), TextError::NoGlyph { ch: '\n', position: 2 }));
+    assert!(matches!(refused("É", 6.0, 0.0), TextError::NoGlyph { ch: 'É', position: 1 }));
+    for height in [0.0, -1.0, MIN_HEIGHT / 2.0, MAX_HEIGHT * 2.0, f64::NAN, f64::INFINITY] {
         let why = refused("A", height, 0.0);
         assert!(matches!(why, TextError::Height { .. }), "{height}: {why}");
         assert!(why.to_string().contains("text height"), "{why}");
@@ -216,12 +137,6 @@ fn bad_input_is_refused_by_name() {
         assert!(matches!(why, TextError::Spacing { .. }), "{spacing}: {why}");
     }
     let long = "A".repeat(MAX_CHARS + 1);
-    assert_eq!(
-        refused(&long, 6.0, 0.0),
-        TextError::TooLong {
-            chars: MAX_CHARS + 1,
-            max: MAX_CHARS
-        }
-    );
+    assert_eq!(refused(&long, 6.0, 0.0), TextError::TooLong { chars: MAX_CHARS + 1, max: MAX_CHARS });
     assert!(stroke_text::sketch(&spec(&"A".repeat(MAX_CHARS), 6.0)).is_ok());
 }

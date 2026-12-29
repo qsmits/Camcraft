@@ -217,19 +217,14 @@ fn lane_script(args: &[String]) -> i32 {
         return 2;
     };
     let path = PathBuf::from(job);
-    let supported = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("js") || e.eq_ignore_ascii_case("camscript"));
+    let supported = path.extension().is_some_and(|e| {
+        e.eq_ignore_ascii_case("js") || e.eq_ignore_ascii_case("camscript")
+    });
     if !supported {
-        eprintln!(
-            "camcraft-cli: {} is not a .js or .camscript job",
-            path.display()
-        );
+        eprintln!("camcraft-cli: {} is not a .js or .camscript job", path.display());
         return 2;
     }
-    let Some(source) = read_source(&path) else {
-        return 2;
-    };
+    let Some(source) = read_source(&path) else { return 2 };
     report(&script::run(&source), false)
 }
 
@@ -292,10 +287,7 @@ fn lane_process(args: &[String]) -> i32 {
         return 2;
     };
     if !crate::project::extension::is_project_path(&path) {
-        eprintln!(
-            "camcraft-cli: {} is not a .cc or .camproj project",
-            path.display()
-        );
+        eprintln!("camcraft-cli: {} is not a .cc or .camproj project", path.display());
         return 2;
     }
     if out.is_none() && !post_opt_specs.is_empty() {
@@ -309,13 +301,7 @@ fn lane_process(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let source = process_script(
-        &path,
-        out.as_deref(),
-        cps.as_deref(),
-        &post_options,
-        planner,
-    );
+    let source = process_script(&path, out.as_deref(), cps.as_deref(), &post_options, planner);
     report(&script::run(&source), out.is_some())
 }
 
@@ -330,10 +316,7 @@ fn lane_mcp(args: &[String]) -> i32 {
         [flag] if flag == "--allow-post-save" => server.allow_post_save(),
         // #1947, #4445: the generated agent docs and schemas, from the same tool table.
         [word] if crate::mcp::catalog::document(word).is_some() => {
-            print!(
-                "{}",
-                crate::mcp::catalog::document(word).unwrap_or_default()
-            );
+            print!("{}", crate::mcp::catalog::document(word).unwrap_or_default());
             return 0;
         }
         // #183: bridge stdio to a running app's live session.
@@ -347,18 +330,12 @@ fn lane_mcp(args: &[String]) -> i32 {
             };
         }
         _ => {
-            eprintln!(
-                "camcraft-cli: mcp takes no arguments, --allow-post-save, --connect <host:port>, reference, prompt or --schemas"
-            );
+            eprintln!("camcraft-cli: mcp takes no arguments, --allow-post-save, --connect <host:port>, reference, prompt or --schemas");
             return 2;
         }
     }
     // #3035: the stdin reader runs on its own thread, so it takes a Send handle.
-    match crate::mcp::serve_with(
-        server,
-        std::io::BufReader::new(std::io::stdin()),
-        std::io::stdout().lock(),
-    ) {
+    match crate::mcp::serve_with(server, std::io::BufReader::new(std::io::stdin()), std::io::stdout().lock()) {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("camcraft-cli: mcp session ended: {e}");

@@ -60,17 +60,7 @@ pub fn contour_curve(
     c: &AxisControl,
     shank: Option<&Shank>,
 ) -> Result<Toolpath, GenError> {
-    contour_curve_in(
-        chains,
-        facets,
-        p,
-        c,
-        shank,
-        LeaveStock {
-            raw: &[],
-            open: &mut |_| false,
-        },
-    )
+    contour_curve_in(chains, facets, p, c, shank, LeaveStock { raw: &[], open: &mut |_| false })
 }
 
 /// How the ball gets out of a cut.
@@ -96,21 +86,8 @@ pub(super) struct Leave<'f, 'a> {
 }
 
 impl<'f, 'a> Leave<'f, 'a> {
-    pub(super) fn new(
-        r: f64,
-        hop_z: f64,
-        feed: f64,
-        facets: &'f [Triangle],
-        stock: LeaveStock<'a>,
-    ) -> Self {
-        Self {
-            r,
-            hop_z,
-            feed,
-            facets,
-            stock,
-            fed: Vec::new(),
-        }
+    pub(super) fn new(r: f64, hop_z: f64, feed: f64, facets: &'f [Triangle], stock: LeaveStock<'a>) -> Self {
+        Self { r, hop_z, feed, facets, stock, fed: Vec::new() }
     }
 
     /// Leave the cut that the tool is in under `pose`, up to the hop plane.
@@ -149,8 +126,7 @@ impl<'f, 'a> Leave<'f, 'a> {
             return Way::Up;
         }
         if self.rise_clears(tip, axis, self.facets)
-            && (self.rise_clears(tip, axis, self.stock.raw)
-                || (self.stock.open)(along(tip, axis, self.r)))
+            && (self.rise_clears(tip, axis, self.stock.raw) || (self.stock.open)(along(tip, axis, self.r)))
         {
             return Way::Up;
         }
@@ -158,13 +134,7 @@ impl<'f, 'a> Leave<'f, 'a> {
             let tip = along(tip, axis, l);
             self.rise_clears(tip, axis, self.facets) && self.rise_clears(tip, axis, self.stock.raw)
         };
-        let slides = |l: f64| {
-            self.keeps_off(
-                along(tip, axis, self.r),
-                along(tip, axis, self.r + l),
-                self.facets,
-            )
-        };
+        let slides = |l: f64| self.keeps_off(along(tip, axis, self.r), along(tip, axis, self.r + l), self.facets);
         let cap = self.cap(tip, axis);
         let (mut lo, mut hi) = (0.0, 0.0);
         let mut found = false;
@@ -194,27 +164,14 @@ impl<'f, 'a> Leave<'f, 'a> {
             }
         }
         let more = hi + LIFT;
-        Way::Back(if clear(more) && slides(more) {
-            more
-        } else {
-            hi
-        })
+        Way::Back(if clear(more) && slides(more) { more } else { hi })
     }
 
     /// Past each vertex of the work along `axis`: no longer slide helps.
     fn cap(&self, tip: Point3, axis: [f64; 3]) -> f64 {
-        let ahead =
-            |p: Point3| (p.x - tip.x) * axis[0] + (p.y - tip.y) * axis[1] + (p.z - tip.z) * axis[2];
-        let corners = self
-            .facets
-            .iter()
-            .chain(self.stock.raw)
-            .flat_map(|f| [f.a, f.b, f.c]);
-        corners
-            .map(ahead)
-            .filter(|s| s.is_finite())
-            .fold(0.0, f64::max)
-            + LIFT
+        let ahead = |p: Point3| (p.x - tip.x) * axis[0] + (p.y - tip.y) * axis[1] + (p.z - tip.z) * axis[2];
+        let corners = self.facets.iter().chain(self.stock.raw).flat_map(|f| [f.a, f.b, f.c]);
+        corners.map(ahead).filter(|s| s.is_finite()).fold(0.0, f64::max) + LIFT
     }
 
     /// Whether the ball stays off `mesh` while its tip rises from `tip` to

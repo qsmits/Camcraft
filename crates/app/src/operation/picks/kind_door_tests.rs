@@ -6,9 +6,7 @@ use super::feature_kind_refusal;
 use crate::commands::{AddTool, CreateOperation, History, ImportModel, SetOperationGeometry};
 use crate::geo2d::Point2;
 use crate::geometry::{Mesh, Point3};
-use crate::operation::{
-    Carried, FeatureSel, GeoSel, Height, HeightReference, KindInfo, OpParams, OpType, SrcRef,
-};
+use crate::operation::{Carried, FeatureSel, GeoSel, Height, HeightReference, KindInfo, OpParams, OpType, SrcRef};
 
 fn seeded(ty: OpType) -> OpParams {
     let c = Carried {
@@ -23,10 +21,7 @@ fn seeded(ty: OpType) -> OpParams {
         retract: Height::fixed(25.0),
         tilt: None,
     };
-    let row = KindInfo::ALL
-        .iter()
-        .find(|r| r.ty == ty)
-        .expect("a catalog row");
+    let row = KindInfo::ALL.iter().find(|r| r.ty == ty).expect("a catalog row");
     (row.seed)(&c)
 }
 
@@ -58,9 +53,7 @@ fn hold_one_hole(params: &mut OpParams) {
 
 fn clear_selection_heights(params: &mut OpParams) {
     match params {
-        OpParams::Drill { top_z, .. }
-        | OpParams::Bore { top_z, .. }
-        | OpParams::Thread { top_z, .. } => {
+        OpParams::Drill { top_z, .. } | OpParams::Bore { top_z, .. } | OpParams::Thread { top_z, .. } => {
             *top_z = Height::fixed(20.0);
         }
         _ => panic!("not a hole kind"),
@@ -72,31 +65,15 @@ fn clear_selection_heights(params: &mut OpParams) {
 fn hole_job() -> World {
     let world = crate::world::new_world();
     let mut h = History::default();
-    let block =
-        crate::accessory::mesh::cuboid(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 20.0));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("block", Mesh::from_facets(block)),
-    );
+    let block = crate::accessory::mesh::cuboid(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 20.0));
+    h.execute(&world, ImportModel::from_mesh("block", Mesh::from_facets(block)));
     for name in ["DR-0500", "EM-0200-2FL"] {
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, t)| t)
-            .expect("catalog tool");
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
         h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     let src = || SrcRef::Entity("block".into());
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "D1", "DR-0500", src(), seeded(OpType::Drill))
-            .expect("drill op"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "B1", "EM-0200-2FL", src(), seeded(OpType::Bore))
-            .expect("bore op"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "D1", "DR-0500", src(), seeded(OpType::Drill)).expect("drill op"));
+    h.execute(&world, CreateOperation::new(&world, "B1", "EM-0200-2FL", src(), seeded(OpType::Bore)).expect("bore op"));
     world
 }
 
@@ -106,20 +83,13 @@ fn a_flat_face_on_drill_or_bore_is_refused_at_the_pick() {
     let e = crate::model::find_by_name(&world, "block").expect("the block");
     let features = crate::model::features_of(&world, &e).expect("features");
     let face = features.faces.first().expect("a face").id;
-    let pick = vec![GeoSel {
-        entity: "block".into(),
-        feature: FeatureSel::Face(face),
-    }];
+    let pick = vec![GeoSel { entity: "block".into(), feature: FeatureSel::Face(face) }];
     for (op, label) in [("D1", "Drill"), ("B1", "Bore")] {
         let Err(err) = SetOperationGeometry::new(&world, op, pick.clone()) else {
             panic!("{op}: a flat face was taken as a {label} pick");
         };
         let msg = err.to_string();
-        assert!(
-            msg.contains("is a flat face")
-                && msg.contains(&format!("a {label} operation machines holes")),
-            "{op}: {msg}"
-        );
+        assert!(msg.contains("is a flat face") && msg.contains(&format!("a {label} operation machines holes")), "{op}: {msg}");
         assert!(msg.contains("of 'block'"), "the pick is named: {msg}");
     }
 }
@@ -140,10 +110,7 @@ fn a_flat_face_measures_a_selection_height_when_the_hole_list_is_held() {
     let e = crate::model::find_by_name(&world, "block").expect("the block");
     let features = crate::model::features_of(&world, &e).expect("features");
     let face = features.faces.first().expect("a face").id;
-    let pick = vec![GeoSel {
-        entity: "block".into(),
-        feature: FeatureSel::Face(face),
-    }];
+    let pick = vec![GeoSel { entity: "block".into(), feature: FeatureSel::Face(face) }];
     h.execute(
         &world,
         SetOperationGeometry::new(&world, "D2", pick).expect("the face is the height source"),
@@ -156,50 +123,29 @@ fn a_flat_face_measures_a_selection_height_when_the_hole_list_is_held() {
 fn a_face_on_deburr_is_taken_at_the_pick() {
     let world = crate::world::new_world();
     let mut h = History::default();
-    let block =
-        crate::accessory::mesh::cuboid(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 20.0));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("block", Mesh::from_facets(block)),
-    );
-    let tool = crate::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "CM-0600-90")
-        .map(|(_, t)| t)
-        .expect("catalog cone");
-    h.execute(
-        &world,
-        AddTool::new(&world, "CM-0600-90", tool).expect("tool"),
-    );
+    let block = crate::accessory::mesh::cuboid(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 20.0));
+    h.execute(&world, ImportModel::from_mesh("block", Mesh::from_facets(block)));
+    let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == "CM-0600-90").map(|(_, t)| t).expect("catalog cone");
+    h.execute(&world, AddTool::new(&world, "CM-0600-90", tool).expect("tool"));
     let src = || SrcRef::Entity("block".into());
     h.execute(
         &world,
-        CreateOperation::new(&world, "DB", "CM-0600-90", src(), seeded(OpType::Deburr))
-            .expect("deburr op"),
+        CreateOperation::new(&world, "DB", "CM-0600-90", src(), seeded(OpType::Deburr)).expect("deburr op"),
     );
     let e = crate::model::find_by_name(&world, "block").expect("the block");
     let features = crate::model::features_of(&world, &e).expect("features");
     let face = features.faces.first().expect("a face").id;
-    let pick = vec![GeoSel {
-        entity: "block".into(),
-        feature: FeatureSel::Face(face),
-    }];
+    let pick = vec![GeoSel { entity: "block".into(), feature: FeatureSel::Face(face) }];
     h.execute(
         &world,
-        SetOperationGeometry::new(&world, "DB", pick)
-            .expect("a face names the model the ride reads"),
+        SetOperationGeometry::new(&world, "DB", pick).expect("a face names the model the ride reads"),
     );
 }
 
 #[test]
 fn the_hole_kinds_refuse_faces_and_points_but_not_round_features() {
     let world = crate::world::new_world();
-    let sel = |feature| {
-        vec![GeoSel {
-            entity: "block".into(),
-            feature,
-        }]
-    };
+    let sel = |feature| vec![GeoSel { entity: "block".into(), feature }];
     let face = sel(FeatureSel::Face(Default::default()));
     let point = sel(FeatureSel::Vertex(Default::default()));
     let wall = sel(FeatureSel::Patch(Default::default()));
@@ -210,23 +156,10 @@ fn the_hole_kinds_refuse_faces_and_points_but_not_round_features() {
         assert!(flat.contains("is a flat face"), "{flat}");
         let dot = feature_kind_refusal(&world, &p, &point).expect("a point is refused");
         assert!(dot.contains("is a point"), "{dot}");
-        assert_eq!(
-            feature_kind_refusal(&world, &p, &wall),
-            None,
-            "{ty:?}: a round wall can be a hole"
-        );
-        assert_eq!(
-            feature_kind_refusal(&world, &p, &edge),
-            None,
-            "{ty:?}: a round edge can be a hole"
-        );
-        let sketch =
-            feature_kind_refusal(&world, &p, &sel(FeatureSel::SketchLayer("marks".into())))
-                .expect("a sketch is not a hole");
-        assert!(
-            sketch.contains("not a round wall or a round edge"),
-            "{sketch}"
-        );
+        assert_eq!(feature_kind_refusal(&world, &p, &wall), None, "{ty:?}: a round wall can be a hole");
+        assert_eq!(feature_kind_refusal(&world, &p, &edge), None, "{ty:?}: a round edge can be a hole");
+        let sketch = feature_kind_refusal(&world, &p, &sel(FeatureSel::SketchLayer("marks".into()))).expect("a sketch is not a hole");
+        assert!(sketch.contains("not a round wall or a round edge"), "{sketch}");
     }
     // A height that reads the selection may use the face, and only
     // while the list already holds a hole. Either condition alone
@@ -234,60 +167,29 @@ fn the_hole_kinds_refuse_faces_and_points_but_not_round_features() {
     for ty in [OpType::Drill, OpType::Bore, OpType::Thread] {
         let mut held = seeded(ty);
         hold_one_hole(&mut held);
-        assert_eq!(
-            feature_kind_refusal(&world, &held, &face),
-            None,
-            "{ty:?}: the face measures the height"
-        );
-        assert_eq!(
-            feature_kind_refusal(&world, &held, &point),
-            None,
-            "{ty:?}: the point measures the height"
-        );
-        let sketch =
-            feature_kind_refusal(&world, &held, &sel(FeatureSel::SketchLayer("marks".into())))
-                .expect("a sketch is not a height");
-        assert!(
-            sketch.contains("not a round wall or a round edge"),
-            "{sketch}"
-        );
+        assert_eq!(feature_kind_refusal(&world, &held, &face), None, "{ty:?}: the face measures the height");
+        assert_eq!(feature_kind_refusal(&world, &held, &point), None, "{ty:?}: the point measures the height");
+        let sketch = feature_kind_refusal(&world, &held, &sel(FeatureSel::SketchLayer("marks".into()))).expect("a sketch is not a height");
+        assert!(sketch.contains("not a round wall or a round edge"), "{sketch}");
         let mut fixed = held.clone();
         clear_selection_heights(&mut fixed);
-        assert!(
-            feature_kind_refusal(&world, &fixed, &face).is_some(),
-            "{ty:?}: a fixed height does not need the face"
-        );
+        assert!(feature_kind_refusal(&world, &fixed, &face).is_some(), "{ty:?}: a fixed height does not need the face");
     }
     // A pocket's area still takes a face. A point bounds no region.
     let pocket = seeded(OpType::Pocket);
     assert_eq!(feature_kind_refusal(&world, &pocket, &face), None);
-    let point = feature_kind_refusal(
-        &world,
-        &pocket,
-        &sel(FeatureSel::Vertex(Default::default())),
-    )
-    .expect("a point");
-    assert!(
-        point.contains("is a point") && point.contains("area needs faces or edge chains"),
-        "{point}"
-    );
+    let point = feature_kind_refusal(&world, &pocket, &sel(FeatureSel::Vertex(Default::default()))).expect("a point");
+    assert!(point.contains("is a point") && point.contains("area needs faces or edge chains"), "{point}");
 }
 
 fn sel(feature: FeatureSel) -> Vec<GeoSel> {
-    vec![GeoSel {
-        entity: "block".into(),
-        feature,
-    }]
+    vec![GeoSel { entity: "block".into(), feature }]
 }
 
 fn expect(world: &World, params: &OpParams, feature: FeatureSel, needle: Option<&str>) {
     let msg = feature_kind_refusal(world, params, &sel(feature));
     match needle {
-        None => assert!(
-            msg.is_none(),
-            "{:?} should take the pick, got {msg:?}",
-            params.kind()
-        ),
+        None => assert!(msg.is_none(), "{:?} should take the pick, got {msg:?}", params.kind()),
         Some(needle) => {
             let msg = msg.unwrap_or_else(|| panic!("{:?} should refuse", params.kind()));
             assert!(msg.contains(needle), "{:?}: {msg}", params.kind());
@@ -308,11 +210,7 @@ fn each_new_rule_refuses_the_feature_type_at_the_pick() {
     let sketch = FeatureSel::SketchLayer("marks".into());
 
     // Chain-only kinds. Deburr is not one of them: a face names the model.
-    for ty in [
-        OpType::MultiAxisContour,
-        OpType::RotaryFlow,
-        OpType::RotaryGuided,
-    ] {
+    for ty in [OpType::MultiAxisContour, OpType::RotaryFlow, OpType::RotaryGuided] {
         let p = seeded(ty);
         expect(&world, &p, chain.clone(), None);
         expect(&world, &p, face.clone(), Some("is not an edge chain"));
@@ -346,13 +244,7 @@ fn each_new_rule_refuses_the_feature_type_at_the_pick() {
     }
 
     // Kept to picked faces. A fixed height does not make an edge a source.
-    for ty in [
-        OpType::Pocket3D,
-        OpType::Finish3D,
-        OpType::RotaryParallel,
-        OpType::SinkerBurn,
-        OpType::SinkerSideBurn,
-    ] {
+    for ty in [OpType::Pocket3D, OpType::Finish3D, OpType::RotaryParallel, OpType::SinkerBurn, OpType::SinkerSideBurn] {
         let p = seeded(ty);
         expect(&world, &p, face.clone(), None);
         expect(&world, &p, patch.clone(), None);
@@ -376,14 +268,8 @@ fn each_new_rule_refuses_the_feature_type_at_the_pick() {
             expect(&world, &p, point.clone(), Some("is not a face"));
             let beside = |extra: FeatureSel| {
                 vec![
-                    GeoSel {
-                        entity: "block".into(),
-                        feature: face.clone(),
-                    },
-                    GeoSel {
-                        entity: "block".into(),
-                        feature: extra,
-                    },
+                    GeoSel { entity: "block".into(), feature: face.clone() },
+                    GeoSel { entity: "block".into(), feature: extra },
                 ]
             };
             assert_eq!(
@@ -402,18 +288,8 @@ fn each_new_rule_refuses_the_feature_type_at_the_pick() {
     // No selection yet.
     for ty in [OpType::RotaryContour, OpType::RotaryOffset] {
         let p = seeded(ty);
-        expect(
-            &world,
-            &p,
-            face.clone(),
-            Some("cannot yet keep to picked faces"),
-        );
-        expect(
-            &world,
-            &p,
-            chain.clone(),
-            Some("cannot yet keep to picked faces"),
-        );
+        expect(&world, &p, face.clone(), Some("cannot yet keep to picked faces"));
+        expect(&world, &p, chain.clone(), Some("cannot yet keep to picked faces"));
     }
 
     // Probe: a corner is a pick. A DXF sketch is not a surface.
@@ -433,21 +309,12 @@ fn each_new_rule_refuses_the_feature_type_at_the_pick() {
     expect(&world, &face_op, point, Some("is a point"));
     let facing = seeded(OpType::Facing);
     expect(&world, &facing, face, None);
-    expect(
-        &world,
-        &facing,
-        FeatureSel::Vertex(Default::default()),
-        None,
-    );
+    expect(&world, &facing, FeatureSel::Vertex(Default::default()), None);
 
     // Every seeded kind can be asked. A refusal names the pick.
     for row in KindInfo::ALL {
         let params = seeded(row.ty);
-        if let Some(msg) = feature_kind_refusal(
-            &world,
-            &params,
-            &sel(FeatureSel::Vertex(Default::default())),
-        ) {
+        if let Some(msg) = feature_kind_refusal(&world, &params, &sel(FeatureSel::Vertex(Default::default()))) {
             assert!(msg.contains("of 'block'"), "{}: {msg}", row.label);
         }
     }

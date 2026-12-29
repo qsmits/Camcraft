@@ -183,8 +183,8 @@ pub(crate) fn build_record(
     let brep = to_kernel_body(&mut k.k, &record, false).map_err(|e| ("build", e.to_string()))?;
     let mut body = check_topology(k, brep)?;
     let mut recovered = None;
-    let healed_away =
-        matches!(source, RecordSource::Step(_)) && body.brep.edge_list().len() < record.edges.len();
+    let healed_away = matches!(source, RecordSource::Step(_))
+        && body.brep.edge_list().len() < record.edges.len();
     if body.gap > limit.limit_mm {
         if !healed_away {
             let location = match (&source, body.worst_edge) {

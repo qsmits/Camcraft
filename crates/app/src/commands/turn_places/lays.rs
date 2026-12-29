@@ -30,9 +30,7 @@ impl Lays {
         let mut names = match part {
             Part::One(name) => vec![name.clone()],
             // A drawing lies on a stock, and the bodies in it are no source.
-            Part::Unknown(_) if !source_profiles(world, &op.src).is_empty() => {
-                super::bodies::picked(op)
-            }
+            Part::Unknown(_) if !source_profiles(world, &op.src).is_empty() => super::bodies::picked(op),
             Part::Unknown(_) => can_cut(world, op),
         };
         names.sort_unstable();
@@ -44,25 +42,11 @@ impl Lays {
     }
 
     fn named(world: &World, op: &Operation, part: &Part, names: Vec<String>) -> Self {
-        Self(
-            names
-                .into_iter()
-                .map(|name| {
-                    let one = if name.is_empty() {
-                        part.clone()
-                    } else {
-                        Part::One(name.clone())
-                    };
-                    let there = name.is_empty() || model::find_by_name(world, &name).is_some();
-                    Lay {
-                        upright: upright_pose(world, op, &one),
-                        plane: plane_pose(world, &one),
-                        there,
-                        name,
-                    }
-                })
-                .collect(),
-        )
+        Self(names.into_iter().map(|name| {
+            let one = if name.is_empty() { part.clone() } else { Part::One(name.clone()) };
+            let there = name.is_empty() || model::find_by_name(world, &name).is_some();
+            Lay { upright: upright_pose(world, op, &one), plane: plane_pose(world, &one), there, name }
+        }).collect())
     }
 
     /// The same bodies as they lie now.
@@ -80,35 +64,20 @@ impl Lays {
 
     /// The move of one body. `None`: it is gone, or it has no face to lie on.
     pub(super) fn step(&self, now: &Self, name: &str, tilted: bool) -> Option<Location> {
-        let pose = |lays: &Self| {
-            lays.get(name)
-                .filter(|l| l.there)
-                .and_then(|l| if tilted { Some(l.plane) } else { l.upright })
-        };
+        let pose = |lays: &Self| lays.get(name).filter(|l| l.there).and_then(|l| if tilted { Some(l.plane) } else { l.upright });
         let (from, to) = (pose(self)?, pose(now)?);
-        Some(if from == to {
-            Location::default()
-        } else {
-            compose(to, inverse(from))
-        })
+        Some(if from == to { Location::default() } else { compose(to, inverse(from)) })
     }
 
     /// The one move that all of these bodies made.
     pub(super) fn together(&self, now: &Self, names: &[String], tilted: bool) -> Option<Location> {
         let first = self.step(now, names.first()?, tilted)?;
-        names
-            .iter()
-            .all(|n| self.step(now, n, tilted).is_some_and(|d| near(d, first)))
-            .then_some(first)
+        names.iter().all(|n| self.step(now, n, tilted).is_some_and(|d| near(d, first))).then_some(first)
     }
 }
 
 /// Equal but for the hair of two calculations.
 fn near(a: Location, b: Location) -> bool {
     let turn: f64 = a.rot.iter().zip(b.rot).map(|(a, b)| a * b).sum();
-    (a.pos.x - b.pos.x)
-        .hypot(a.pos.y - b.pos.y)
-        .hypot(a.pos.z - b.pos.z)
-        <= 1e-6
-        && turn.abs() >= 1.0 - 1e-12
+    (a.pos.x - b.pos.x).hypot(a.pos.y - b.pos.y).hypot(a.pos.z - b.pos.z) <= 1e-6 && turn.abs() >= 1.0 - 1e-12
 }

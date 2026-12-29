@@ -17,10 +17,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock,
-    TagFixture,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock, TagFixture};
 use camcraft_app::fixture_clash::PENETRATION_MM;
 use camcraft_app::fixture_in_work::{FIXTURE_IN_WORK, judge};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -45,15 +42,7 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 /// The box `lo` to `hi`, its facets outward or inward.
 fn body(lo: Point3, hi: Point3, outward: bool) -> Vec<Triangle> {
     let all = cube(lo, hi).facets;
-    all.iter()
-        .map(|t| {
-            if outward {
-                *t
-            } else {
-                Triangle::new(t.a, t.c, t.b)
-            }
-        })
-        .collect()
+    all.iter().map(|t| if outward { *t } else { Triangle::new(t.a, t.c, t.b) }).collect()
 }
 
 /// The part 100 x 20, Z 0..10, in its block 104 x 24, Z 0..`top`, both
@@ -62,33 +51,13 @@ fn body(lo: Point3, hi: Point3, outward: bool) -> Vec<Triangle> {
 fn job(steel: Vec<Triangle>, ox: f64, top: f64) -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(p(ox - 50.0, -10.0, 0.0), p(ox + 50.0, 10.0, 10.0)),
-        ),
-    );
-    let block = StockShape::Box {
-        dx: 104.0,
-        dy: 24.0,
-        dz: top,
-    };
-    let at = Location {
-        pos: p(ox, 0.0, 0.0),
-        ..Location::default()
-    };
+    h.execute(&world, ImportModel::from_mesh("part", cube(p(ox - 50.0, -10.0, 0.0), p(ox + 50.0, 10.0, 10.0))));
+    let block = StockShape::Box { dx: 104.0, dy: 24.0, dz: top };
+    let at = Location { pos: p(ox, 0.0, 0.0), ..Location::default() };
     h.execute(&world, SetStock::new(&world, block, at).expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
@@ -105,33 +74,17 @@ fn job(steel: Vec<Triangle>, ox: f64, top: f64) -> World {
         climb: true,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(steel)),
-    );
-    h.execute(
-        &world,
-        TagFixture::new(&world, "bar", Some("Setup1")).expect("tag"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(steel)));
+    h.execute(&world, TagFixture::new(&world, "bar", Some("Setup1")).expect("tag"));
     world
 }
 
 /// The refusal of this clause in the post gate's report.
 fn held(world: &World) -> Vec<String> {
     let report = posting::verification_report(world);
-    report
-        .problems
-        .into_iter()
-        .filter(|p| p.contains(FIXTURE_IN_WORK))
-        .collect()
+    report.problems.into_iter().filter(|p| p.contains(FIXTURE_IN_WORK)).collect()
 }
 
 /// Each row of `rows` in each winding, in the job at the origin and in the
@@ -140,16 +93,8 @@ fn read(rows: &[(&str, Point3, Point3)]) -> Vec<(String, Vec<String>, Vec<String
     let mut out = Vec::new();
     for &(name, lo, hi) in rows {
         for (ox, outward) in [(0.0, true), (0.0, false), (FAR, true), (FAR, false)] {
-            let world = job(
-                body(p(lo.x + ox, lo.y, lo.z), p(hi.x + ox, hi.y, hi.z), outward),
-                ox,
-                TOP,
-            );
-            out.push((
-                format!("{name}, at x {ox}, outward {outward}"),
-                judge(&world).problems,
-                held(&world),
-            ));
+            let world = job(body(p(lo.x + ox, lo.y, lo.z), p(hi.x + ox, hi.y, hi.z), outward), ox, TOP);
+            out.push((format!("{name}, at x {ox}, outward {outward}"), judge(&world).problems, held(&world)));
         }
     }
     out
@@ -159,59 +104,26 @@ fn read(rows: &[(&str, Point3, Point3)]) -> Vec<(String, Vec<String>, Vec<String
 fn a_shim_of_the_allowance_that_touches_the_stock_is_quiet() {
     let t = PENETRATION_MM;
     let rows = [
-        (
-            "16 x 16 on the top",
-            p(-7.0, -8.0, TOP),
-            p(9.0, 8.0, TOP + t),
-        ),
-        (
-            "10 x 10 on the top",
-            p(-5.0, -5.0, TOP),
-            p(5.0, 5.0, TOP + t),
-        ),
-        (
-            "16 x 16 under the block",
-            p(-7.0, -8.0, -t),
-            p(9.0, 8.0, 0.0),
-        ),
-        (
-            "8 x 16 at the side",
-            p(52.0, -8.0, 2.0),
-            p(52.0 + t, 8.0, 10.0),
-        ),
+        ("16 x 16 on the top", p(-7.0, -8.0, TOP), p(9.0, 8.0, TOP + t)),
+        ("10 x 10 on the top", p(-5.0, -5.0, TOP), p(5.0, 5.0, TOP + t)),
+        ("16 x 16 under the block", p(-7.0, -8.0, -t), p(9.0, 8.0, 0.0)),
+        ("8 x 16 at the side", p(52.0, -8.0, 2.0), p(52.0 + t, 8.0, 10.0)),
     ];
-    let loud: Vec<_> = read(&rows)
-        .into_iter()
-        .filter(|(_, said, held)| !said.is_empty() || !held.is_empty())
-        .collect();
-    assert!(
-        loud.is_empty(),
-        "a shim of {t} mm that only touches is refused: {loud:?}"
-    );
+    let loud: Vec<_> = read(&rows).into_iter().filter(|(_, said, held)| !said.is_empty() || !held.is_empty()).collect();
+    assert!(loud.is_empty(), "a shim of {t} mm that only touches is refused: {loud:?}");
 }
 
 #[test]
 fn a_body_sunk_just_over_the_allowance_is_refused() {
     let rows = [
         // 0.06 mm into the block's top, 10 mm high.
-        (
-            "strap 0.06 in",
-            p(-7.0, -8.0, TOP - 0.06),
-            p(9.0, 8.0, TOP + 9.94),
-        ),
+        ("strap 0.06 in", p(-7.0, -8.0, TOP - 0.06), p(9.0, 8.0, TOP + 9.94)),
         // A shim of the allowance wholly in the block: it has no crossing.
-        (
-            "shim wholly in",
-            p(-7.0, -8.0, TOP - 0.06),
-            p(9.0, 8.0, TOP - 0.01),
-        ),
+        ("shim wholly in", p(-7.0, -8.0, TOP - 0.06), p(9.0, 8.0, TOP - 0.01)),
     ];
     for (name, _, held) in read(&rows) {
         assert_eq!(held.len(), 1, "{name}: {held:?}");
-        assert!(
-            held[0].contains("fixture 'bar'") && held[0].contains("the stock '"),
-            "{name}: {held:?}"
-        );
+        assert!(held[0].contains("fixture 'bar'") && held[0].contains("the stock '"), "{name}: {held:?}");
     }
 }
 
@@ -225,16 +137,8 @@ fn the_shim_of_the_allowance_a_micron_in_is_still_refused() {
     let t = PENETRATION_MM;
     let s = 2e-4;
     let rows = [
-        (
-            "shim 0.001 in",
-            p(-7.0, -8.0, TOP - 0.001),
-            p(9.0, 8.0, TOP - 0.001 + t),
-        ),
-        (
-            "shim 2e-4 in",
-            p(-7.0, -8.0, TOP - s),
-            p(9.0, 8.0, TOP - s + t),
-        ),
+        ("shim 0.001 in", p(-7.0, -8.0, TOP - 0.001), p(9.0, 8.0, TOP - 0.001 + t)),
+        ("shim 2e-4 in", p(-7.0, -8.0, TOP - s), p(9.0, 8.0, TOP - s + t)),
     ];
     for (name, _, held) in read(&rows) {
         // A tie that is not far under 0.001 mm (or, for the 2e-4 row, a tie
@@ -247,13 +151,7 @@ fn the_shim_of_the_allowance_a_micron_in_is_still_refused() {
 
 /// `t` with each corner kept as an STL file keeps it: as an `f32`.
 fn stl(t: &Triangle) -> Triangle {
-    let f = |q: Point3| {
-        p(
-            f64::from(q.x as f32),
-            f64::from(q.y as f32),
-            f64::from(q.z as f32),
-        )
-    };
+    let f = |q: Point3| p(f64::from(q.x as f32), f64::from(q.y as f32), f64::from(q.z as f32));
     Triangle::new(f(t.a), f(t.b), f(t.c))
 }
 
@@ -267,21 +165,14 @@ fn an_imported_shim_that_touches_the_block_is_quiet() {
     let top = 32.3;
     let mut loud = Vec::new();
     for (ox, outward) in [(0.0, true), (0.0, false), (FAR, true), (FAR, false)] {
-        let shim = body(
-            p(ox - 7.0, -8.0, top),
-            p(ox + 9.0, 8.0, top + PENETRATION_MM),
-            outward,
-        );
+        let shim = body(p(ox - 7.0, -8.0, top), p(ox + 9.0, 8.0, top + PENETRATION_MM), outward);
         let world = job(shim.iter().map(stl).collect(), ox, top);
         let (said, held) = (judge(&world).problems, held(&world));
         if !said.is_empty() || !held.is_empty() {
             loud.push((ox, outward, said, held));
         }
     }
-    assert!(
-        loud.is_empty(),
-        "an imported shim that only touches is refused: {loud:?}"
-    );
+    assert!(loud.is_empty(), "an imported shim that only touches is refused: {loud:?}");
 }
 
 #[test]
@@ -294,24 +185,11 @@ fn a_1_mm_plate_counts_from_0_0499_mm_in() {
     // crossings need 0.02 mm clear under 0.03 mm, which neither has. 0.045
     // and 0.055 mm turn red if the allowance is 0.04 or 0.06 mm.
     let plate = |s: f64| (p(-7.0, -8.0, 12.0 - s), p(9.0, 8.0, 13.0 - s));
-    let quiet = [
-        ("plate 0.045 in", plate(0.045)),
-        ("plate 0.0498 in", plate(0.0498)),
-    ];
-    let loud = [
-        ("plate 0.04995 in", plate(0.04995)),
-        ("plate 0.055 in", plate(0.055)),
-    ];
-    let rows = |r: &[(&'static str, (Point3, Point3))]| {
-        r.iter()
-            .map(|&(n, (lo, hi))| (n, lo, hi))
-            .collect::<Vec<_>>()
-    };
+    let quiet = [("plate 0.045 in", plate(0.045)), ("plate 0.0498 in", plate(0.0498))];
+    let loud = [("plate 0.04995 in", plate(0.04995)), ("plate 0.055 in", plate(0.055))];
+    let rows = |r: &[(&'static str, (Point3, Point3))]| r.iter().map(|&(n, (lo, hi))| (n, lo, hi)).collect::<Vec<_>>();
     for (name, said, held) in read(&rows(&quiet)) {
-        assert!(
-            said.is_empty() && held.is_empty(),
-            "{name}: {said:?} {held:?}"
-        );
+        assert!(said.is_empty() && held.is_empty(), "{name}: {said:?} {held:?}");
     }
     for (name, _, held) in read(&rows(&loud)) {
         assert_eq!(held.len(), 1, "{name}: {held:?}");

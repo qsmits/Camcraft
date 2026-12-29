@@ -25,7 +25,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError, History};
 use crate::model;
-use crate::model_fidelity::{self, UNKNOWN_MM, is_unknown};
+use crate::model_fidelity::{self, is_unknown, UNKNOWN_MM};
 use crate::model_vouch;
 use crate::schema::FidelityVouched;
 use crate::stock::StockShape;
@@ -76,10 +76,7 @@ impl VouchModelFidelity {
             .collect();
         Ok(VouchModelFidelity {
             name: name.to_string(),
-            record: FidelityVouched {
-                by,
-                rev: model::rev_of(world, &entity),
-            },
+            record: FidelityVouched { by, rev: model::rev_of(world, &entity) },
             prev: model_vouch::record_of(world, &entity),
             copies,
         })
@@ -99,10 +96,7 @@ impl VouchModelFidelity {
     /// What the history says of this step: the model and who vouched.
     #[must_use]
     pub fn label(&self) -> String {
-        format!(
-            "Vouch for the mesh of '{}' (by {})",
-            self.name, self.record.by
-        )
+        format!("Vouch for the mesh of '{}' (by {})", self.name, self.record.by)
     }
 
     /// Execute as one labelled undo step, so the history names who vouched.
@@ -115,11 +109,7 @@ impl VouchModelFidelity {
 
     /// The model and its copies, as they are now.
     fn marked(&self, world: &World) -> impl Iterator<Item = flecs_ecs::prelude::Entity> {
-        std::iter::once(&self.name)
-            .chain(&self.copies)
-            .filter_map(|n| model::find_by_name(world, n))
-            .collect::<Vec<_>>()
-            .into_iter()
+        std::iter::once(&self.name).chain(&self.copies).filter_map(|n| model::find_by_name(world, n)).collect::<Vec<_>>().into_iter()
     }
 }
 

@@ -267,56 +267,40 @@ fn nose_comp_short_departure_and_contour_cycle_are_refused() {
 
 #[test]
 fn g76_and_multistart_g92_refuse_start_in_air_false_and_unsupported_thread_flags() {
-    let make_thread =
-        |start_in_air: bool, alternating: bool, repeat_each_depth: bool, chip_break_dips: bool| {
-            cnc::Record::Thread(Some(ThreadRec {
-                start: [11.0, 0.0, 4.0],
-                end: [9.0, 0.0, -20.0],
-                major_diameter: 20.0,
-                minor_diameter: 18.0,
-                lead: 2.0,
-                height: 1.0,
-                first_depth: 0.35,
-                min_depth: 0.1,
-                finish_allowance: 0.05,
-                infeed_angle: 60.0,
-                spring_passes: 1,
-                pull_out: 0.0,
-                hand: ThreadHand::Right,
-                alternating,
-                repeat_each_depth,
-                chip_break_dips,
-                start_in_air,
-                taper: 0.0,
-            }))
-        };
-    let g92_case =
-        |start_in_air: bool, alternating: bool, repeat_each_depth: bool, chip_break_dips: bool| {
-            let r = vec![
-                cnc::Record::Param {
-                    name: "SpindleSpeed".into(),
-                    value: json!(800.0),
-                },
-                cnc::Record::Param {
-                    name: "ThreadStarts".into(),
-                    value: json!(2),
-                },
-                cnc::Record::Tool {
-                    number: 7,
-                    name: "TH".into(),
-                },
-                cnc::Record::Section { begin: true },
-                make_thread(
-                    start_in_air,
-                    alternating,
-                    repeat_each_depth,
-                    chip_break_dips,
-                ),
-                cnc::Record::Thread(None),
-                cnc::Record::Section { begin: false },
-            ];
-            run_opts(r, valid_opts())
-        };
+    let make_thread = |start_in_air: bool, alternating: bool, repeat_each_depth: bool, chip_break_dips: bool| {
+        cnc::Record::Thread(Some(ThreadRec {
+            start: [11.0, 0.0, 4.0],
+            end: [9.0, 0.0, -20.0],
+            major_diameter: 20.0,
+            minor_diameter: 18.0,
+            lead: 2.0,
+            height: 1.0,
+            first_depth: 0.35,
+            min_depth: 0.1,
+            finish_allowance: 0.05,
+            infeed_angle: 60.0,
+            spring_passes: 1,
+            pull_out: 0.0,
+            hand: ThreadHand::Right,
+            alternating,
+            repeat_each_depth,
+            chip_break_dips,
+            start_in_air,
+            taper: 0.0,
+        }))
+    };
+    let g92_case = |start_in_air: bool, alternating: bool, repeat_each_depth: bool, chip_break_dips: bool| {
+        let r = vec![
+            cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(800.0) },
+            cnc::Record::Param { name: "ThreadStarts".into(), value: json!(2) },
+            cnc::Record::Tool { number: 7, name: "TH".into() },
+            cnc::Record::Section { begin: true },
+            make_thread(start_in_air, alternating, repeat_each_depth, chip_break_dips),
+            cnc::Record::Thread(None),
+            cnc::Record::Section { begin: false },
+        ];
+        run_opts(r, valid_opts())
+    };
     for (flags, needle) in [
         ((false, false, false, false), "above material"),
         ((true, true, false, false), "alternating flank infeed"),
@@ -325,24 +309,14 @@ fn g76_and_multistart_g92_refuse_start_in_air_false_and_unsupported_thread_flags
     ] {
         let out = g92_case(flags.0, flags.1, flags.2, flags.3);
         assert_refused(&out, needle);
-        assert!(
-            !out.program.contains("G92"),
-            "refused G92 must emit no G92 block:\n{}",
-            out.program
-        );
+        assert!(!out.program.contains("G92"), "refused G92 must emit no G92 block:\n{}", out.program);
     }
 
     let mut g76_opts = valid_opts();
     g76_opts["Threading"] = json!("G76");
     let g76_r = vec![
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(800.0),
-        },
-        cnc::Record::Tool {
-            number: 7,
-            name: "TH".into(),
-        },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(800.0) },
+        cnc::Record::Tool { number: 7, name: "TH".into() },
         cnc::Record::Section { begin: true },
         make_thread(false, false, false, false),
         cnc::Record::Thread(None),
@@ -350,9 +324,5 @@ fn g76_and_multistart_g92_refuse_start_in_air_false_and_unsupported_thread_flags
     ];
     let g76_out = run_opts(g76_r, g76_opts);
     assert_refused(&g76_out, "above material");
-    assert!(
-        !g76_out.program.contains("G76"),
-        "refused G76 must emit no G76 block:\n{}",
-        g76_out.program
-    );
+    assert!(!g76_out.program.contains("G76"), "refused G76 must emit no G76 block:\n{}", g76_out.program);
 }

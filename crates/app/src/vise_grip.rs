@@ -25,11 +25,7 @@ fn quarter(q: u8) -> Plan {
         2 => [0.0, 0.0, 1.0, 0.0],
         _ => [0.0, 0.0, -s, s],
     };
-    Plan::of(&Location {
-        pos: Point3::ZERO,
-        rot,
-    })
-    .unwrap_or(Plan::WORLD)
+    Plan::of(&Location { pos: Point3::ZERO, rot }).unwrap_or(Plan::WORLD)
 }
 
 /// How far the jaws reach over the frame's origin: the floor, or the ledge
@@ -57,13 +53,7 @@ pub fn closed_on(p: &ViseParams, plan: &Plan, at: &Location, on: Range) -> (Vise
         ViseStyle::SelfCentering(_) => 0.5 * (on.0 + on.1),
     };
     let (x, y) = plan.world(0.0, shift);
-    (
-        p.with_opening(on.1 - on.0),
-        Location {
-            pos: Point3::new(x, y, at.pos.z),
-            rot: at.rot,
-        },
-    )
+    (p.with_opening(on.1 - on.0), Location { pos: Point3::new(x, y, at.pos.z), rot: at.rot })
 }
 
 /// Two parallels against the faces of the jaws.
@@ -78,39 +68,23 @@ pub struct Rails {
 impl Rails {
     pub(crate) fn feet(self, jaws: Range) -> [(Range, Range); 2] {
         let along = around(self.along, self.length);
-        [
-            (along, (jaws.0, jaws.0 + self.thickness)),
-            (along, (jaws.1 - self.thickness, jaws.1)),
-        ]
+        [(along, (jaws.0, jaws.0 + self.thickness)), (along, (jaws.1 - self.thickness, jaws.1))]
     }
 
     /// The lowest Z that the pair touches first.
     #[must_use]
     pub fn lowest(self, h: &Held, plan: &Plan, jaws: Range) -> Option<f64> {
-        self.feet(jaws)
-            .iter()
-            .filter_map(|f| h.heights(plan, *f))
-            .map(|r| r.0)
-            .reduce(f64::min)
+        self.feet(jaws).iter().filter_map(|f| h.heights(plan, *f)).map(|r| r.0).reduce(f64::min)
     }
 
     /// The Z at which the part lies flat on both parallels, or why not.
     ///
     /// # Errors
     /// It does not reach over both, stands at two heights, or tips.
-    pub fn seat(
-        self,
-        h: &Held,
-        plan: &Plan,
-        jaws: Range,
-        also: &[(Plan, Foot)],
-    ) -> Result<f64, String> {
+    pub fn seat(self, h: &Held, plan: &Plan, jaws: Range, also: &[(Plan, Foot)]) -> Result<f64, String> {
         let feet = self.feet(jaws);
         let [Some(a), Some(b)] = feet.map(|f| h.heights(plan, f).map(|r| r.0)) else {
-            return Err(format!(
-                "what '{}' leaves does not reach over both parallels",
-                h.from
-            ));
+            return Err(format!("what '{}' leaves does not reach over both parallels", h.from));
         };
         if (a - b).abs() > TOL {
             return Err(format!(
@@ -118,14 +92,7 @@ impl Rails {
                 h.from
             ));
         }
-        flat(
-            h,
-            a.min(b),
-            feet.map(|f| (*plan, f))
-                .into_iter()
-                .chain(also.iter().copied())
-                .collect(),
-        )
+        flat(h, a.min(b), feet.map(|f| (*plan, f)).into_iter().chain(also.iter().copied()).collect())
     }
 }
 
@@ -146,26 +113,10 @@ pub(crate) fn flat(h: &Held, seat: f64, feet: Vec<(Plan, Foot)>) -> Result<f64, 
 ///
 /// # Errors
 /// Nothing of it is over the floor, or it tips.
-pub fn floor_seat(
-    h: &Held,
-    p: &ViseParams,
-    plan: &Plan,
-    along: f64,
-    on: Range,
-    also: &[(Plan, Foot)],
-) -> Result<f64, String> {
+pub fn floor_seat(h: &Held, p: &ViseParams, plan: &Plan, along: f64, on: Range, also: &[(Plan, Foot)]) -> Result<f64, String> {
     let foot = (around(along, p.width), on);
-    let seat = h
-        .heights(plan, foot)
-        .map(|r| r.0)
-        .ok_or_else(|| nothing(h))?;
-    flat(
-        h,
-        seat,
-        std::iter::once((*plan, foot))
-            .chain(also.iter().copied())
-            .collect(),
-    )
+    let seat = h.heights(plan, foot).map(|r| r.0).ok_or_else(|| nothing(h))?;
+    flat(h, seat, std::iter::once((*plan, foot)).chain(also.iter().copied()).collect())
 }
 
 fn nothing(h: &Held) -> String {
@@ -177,14 +128,7 @@ pub(crate) const DUST: f64 = 1e-9;
 
 /// `to`, or `was` when only the rounding of a sum is between them.
 pub(crate) fn settled(to: Location, was: Location) -> Location {
-    let same = to.rot == was.rot
-        && [
-            to.pos.x - was.pos.x,
-            to.pos.y - was.pos.y,
-            to.pos.z - was.pos.z,
-        ]
-        .iter()
-        .all(|d| d.abs() <= DUST);
+    let same = to.rot == was.rot && [to.pos.x - was.pos.x, to.pos.y - was.pos.y, to.pos.z - was.pos.z].iter().all(|d| d.abs() <= DUST);
     if same { was } else { to }
 }
 
@@ -205,24 +149,14 @@ const ROUND: f64 = 0.3;
 pub(crate) fn on_faces(h: &Held, plan: &Plan, z: Range, wide: Range) -> Result<bool, String> {
     let turned = Plan::through(plan.world(0.0, 0.0), plan.world(-1.0, 0.0)).unwrap_or(*plan);
     let (beside, tol) = (BESIDE.max(2.0 * h.cell()), h.tol);
-    Ok(on_a_face(&h.outline(plan, z, wide)?, beside, tol)
-        && on_a_face(&h.outline(&turned, z, (-wide.1, -wide.0))?, beside, tol))
+    Ok(on_a_face(&h.outline(plan, z, wide)?, beside, tol) && on_a_face(&h.outline(&turned, z, (-wide.1, -wide.0))?, beside, tol))
 }
 
 /// `side`: the places along a jaw, and how far the stock reaches there.
 fn on_a_face(side: &[(f64, f64)], beside: f64, tol: f64) -> bool {
     let most = side.iter().map(|s| s.1).fold(f64::NEG_INFINITY, f64::max);
-    let at: Vec<f64> = side
-        .iter()
-        .filter(|s| most - s.1 <= tol)
-        .map(|s| s.0)
-        .collect();
-    let (Some(first), Some(last)) = (
-        at.iter().copied().reduce(f64::min),
-        at.iter().copied().reduce(f64::max),
-    ) else {
-        return false;
-    };
+    let at: Vec<f64> = side.iter().filter(|s| most - s.1 <= tol).map(|s| s.0).collect();
+    let (Some(first), Some(last)) = (at.iter().copied().reduce(f64::min), at.iter().copied().reduce(f64::max)) else { return false };
     // One run that touches all along, and does not lean: two edges with a hollow between them
     // are none, and neither is the edge of a block at half a degree.
     let mut from: Option<(f64, f64)> = None;
@@ -238,10 +172,7 @@ fn on_a_face(side: &[(f64, f64)], beside: f64, tol: f64) -> bool {
         }
     }
     let falls = |to: f64| {
-        let near = side
-            .iter()
-            .filter(|s| (s.0 - to).abs() <= 0.5 * beside)
-            .min_by(|a, b| (a.0 - to).abs().total_cmp(&(b.0 - to).abs()));
+        let near = side.iter().filter(|s| (s.0 - to).abs() <= 0.5 * beside).min_by(|a, b| (a.0 - to).abs().total_cmp(&(b.0 - to).abs()));
         near.is_some_and(|s| most - s.1 <= ROUND * beside)
     };
     falls(first - beside) && falls(last + beside)
@@ -254,16 +185,9 @@ fn on_a_face(side: &[(f64, f64)], beside: f64, tol: f64) -> bool {
 /// Nothing stands between the jaws, or the part does not lie flat.
 pub fn on_floor(h: &Held, p: &ViseParams, q: u8) -> Result<Aabb, String> {
     let (all, plan) = (h.whole()?, quarter(q));
-    let along = plan
-        .local(0.5 * (all.min.x + all.max.x), 0.5 * (all.min.y + all.max.y))
-        .0;
-    let low = h
-        .heights(&plan, (around(along, p.width), ALL))
-        .ok_or_else(|| nothing(h))?
-        .0;
-    let on = h
-        .faces(&plan, (low, low + jaw_reach(p)), around(along, p.jaw_width))?
-        .ok_or_else(|| nothing(h))?;
+    let along = plan.local(0.5 * (all.min.x + all.max.x), 0.5 * (all.min.y + all.max.y)).0;
+    let low = h.heights(&plan, (around(along, p.width), ALL)).ok_or_else(|| nothing(h))?.0;
+    let on = h.faces(&plan, (low, low + jaw_reach(p)), around(along, p.jaw_width))?.ok_or_else(|| nothing(h))?;
     let seat = floor_seat(h, p, &plan, along, on, &[])?;
     Ok(turned_box(&all, q, on, seat))
 }
@@ -287,9 +211,7 @@ fn turned_box(all: &Aabb, q: u8, on: Range, seat: f64) -> Aabb {
 pub fn as_it_stands(h: &Held, p: &ViseParams, pose: &Location) -> Result<Aabb, String> {
     let plan = Plan::of(pose).ok_or("the vise is tilted: type the jaw opening")?;
     let along = around(0.0, p.jaw_width);
-    let on = h
-        .faces(&plan, (pose.pos.z, pose.pos.z + jaw_reach(p)), along)?
-        .ok_or_else(|| nothing(h))?;
+    let on = h.faces(&plan, (pose.pos.z, pose.pos.z + jaw_reach(p)), along)?.ok_or_else(|| nothing(h))?;
     Ok(boxed(along, on, (0.0, jaw_reach(p))))
 }
 
@@ -300,39 +222,16 @@ pub fn as_it_stands(h: &Held, p: &ViseParams, pose: &Location) -> Result<Aabb, S
 /// # Errors
 /// The vise is tilted, the jaws do not reach the part, or it does not lie
 /// flat on both parallels.
-pub fn on_parallels(
-    h: &Held,
-    p: &ViseParams,
-    pose: &Location,
-    rails: Rails,
-    above: f64,
-) -> Result<(Aabb, ViseParams, Location), String> {
+pub fn on_parallels(h: &Held, p: &ViseParams, pose: &Location, rails: Rails, above: f64) -> Result<(Aabb, ViseParams, Location), String> {
     let plan = Plan::of(pose).ok_or("the vise is tilted")?;
     let all = h.whole()?;
     let on = h
-        .faces(
-            &plan,
-            (all.min.z, all.max.z - above),
-            around(0.0, p.jaw_width),
-        )?
-        .ok_or_else(|| {
-            format!(
-                "with its top {above:.3} mm over the jaws, what '{}' leaves is not between them",
-                h.from
-            )
-        })?;
+        .faces(&plan, (all.min.z, all.max.z - above), around(0.0, p.jaw_width))?
+        .ok_or_else(|| format!("with its top {above:.3} mm over the jaws, what '{}' leaves is not between them", h.from))?;
     let seat = rails.seat(h, &plan, on, &[])?;
     let (closed, at) = closed_on(p, &plan, pose, on);
     closed.check()?;
-    Ok((
-        boxed(
-            (all.min.x, all.max.x),
-            (all.min.y, all.max.y),
-            (seat, all.max.z),
-        ),
-        closed,
-        at,
-    ))
+    Ok((boxed((all.min.x, all.max.x), (all.min.y, all.max.y), (seat, all.max.z)), closed, at))
 }
 
 #[cfg(test)]

@@ -22,7 +22,7 @@
 
 use crate::model;
 use crate::operation::OpParams;
-use crate::verify::plasma::{PlasmaFinding, PlasmaProgram, judge};
+use crate::verify::plasma::{judge, PlasmaFinding, PlasmaProgram};
 use flecs_ecs::prelude::*;
 
 #[path = "posting_marks.rs"]
@@ -58,9 +58,7 @@ fn warning_kind(f: &PlasmaFinding) -> Option<&'static str> {
     match f {
         PlasmaFinding::KerfCrossing { .. } => Some("plasma_kerf_crossing"),
         PlasmaFinding::TipUp { .. } => Some("plasma_tip_up"),
-        PlasmaFinding::CutOrder { .. }
-        | PlasmaFinding::CutCrossing { .. }
-        | PlasmaFinding::Malformed(_) => None,
+        PlasmaFinding::CutOrder { .. } | PlasmaFinding::CutCrossing { .. } | PlasmaFinding::Malformed(_) => None,
     }
 }
 
@@ -72,25 +70,19 @@ pub fn plasma_clause(world: &World) -> PlasmaClause {
     let mut judged: Vec<String> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
+        let Some(op) = model::operation_of(world, &e) else { continue };
         if op.suppressed || !matches!(op.params, OpParams::PlasmaProfile(_)) {
             continue;
         }
         judged.push(name.clone());
         let Some(cache) = model::toolpath_of(world, &e) else {
-            out.problems.push(format!(
-                "{name}: the plasma laws have no toolpath to judge - generate it first"
-            ));
+            out.problems.push(format!("{name}: the plasma laws have no toolpath to judge - generate it first"));
             continue;
         };
         let program = match PlasmaProgram::from_toolpath(&cache.path) {
             Ok(p) => p,
             Err(why) => {
-                out.problems.push(format!(
-                    "{name}: the plasma laws cannot judge the path - {why}"
-                ));
+                out.problems.push(format!("{name}: the plasma laws cannot judge the path - {why}"));
                 continue;
             }
         };
@@ -100,11 +92,7 @@ pub fn plasma_clause(world: &World) -> PlasmaClause {
             match warning_kind(&f) {
                 Some(kind) if !f.refuses() => {
                     warnings.push(line);
-                    out.warnings.push(GateWarning {
-                        op: name.clone(),
-                        kind,
-                        message,
-                    });
+                    out.warnings.push(GateWarning { op: name.clone(), kind, message });
                 }
                 _ => out.problems.push(line),
             }

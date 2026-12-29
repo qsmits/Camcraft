@@ -13,15 +13,15 @@
 
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::Triangle;
 use crate::geometry::slice;
+use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 use crate::tools::Tool;
 use crate::verify::Warning;
 
-use super::ResolvedHeights;
 use super::material::FOOTPRINT_SAMPLES;
 use super::types::OpParams;
+use super::ResolvedHeights;
 
 /// A sheet profile's prepared geometry: what the cut is laid on. Tests
 /// build one directly and hand it to `waterjet_op::cut_waterjet` or
@@ -67,9 +67,8 @@ where
         let part = if self.facets.is_empty() {
             Region::empty()
         } else {
-            slice::project(self.facets, FOOTPRINT_SAMPLES).map_err(|e| {
-                GenError::Invalid(format!("{voice}: the part's silhouette is unreadable: {e}"))
-            })?
+            slice::project(self.facets, FOOTPRINT_SAMPLES)
+                .map_err(|e| GenError::Invalid(format!("{voice}: the part's silhouette is unreadable: {e}")))?
         };
         let (loops, chains) = match self.picks {
             Some(geom) => geom,
@@ -77,12 +76,7 @@ where
         };
         // #5107: an edge start leads in from off the sheet (the stock outline).
         let plate = if edge_start { (self.plate)() } else { None };
-        Ok(SheetProfile {
-            loops,
-            chains,
-            part,
-            plate,
-        })
+        Ok(SheetProfile { loops, chains, part, plate })
     }
 }
 
@@ -90,9 +84,7 @@ where
 /// edge start leads in from (#5107). `None` for no stock or an empty
 /// outline.
 pub(super) fn stock_plate(stock_facets: Option<&[Triangle]>) -> Option<Region> {
-    stock_facets
-        .and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok())
-        .filter(|r| !r.is_empty())
+    stock_facets.and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty())
 }
 
 /// Generate a waterjet or laser profile through its process's entry.
@@ -107,13 +99,9 @@ where
     P: FnOnce() -> Option<Region>,
 {
     match params {
-        OpParams::WaterjetProfile(op) => {
-            super::waterjet_op::generate_waterjet(op, tool, hs, source)
-        }
+        OpParams::WaterjetProfile(op) => super::waterjet_op::generate_waterjet(op, tool, hs, source),
         OpParams::LaserProfile(op) => super::laser_op::generate_laser(op, tool, hs, source),
-        _ => Err(GenError::Invalid(
-            "a sheet profile is a waterjet or a laser cut".into(),
-        )),
+        _ => Err(GenError::Invalid("a sheet profile is a waterjet or a laser cut".into())),
     }
 }
 
@@ -125,24 +113,15 @@ mod tests {
     use super::*;
 
     fn square(h: f64) -> Loop {
-        Loop::new(vec![
-            Point2::new(-h, -h),
-            Point2::new(h, -h),
-            Point2::new(h, h),
-            Point2::new(-h, h),
-        ])
-        .expect("a square")
+        Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("a square")
     }
 
     fn source<'a>(
         picks: Option<(Vec<Loop>, Vec<Vec<Point2>>)>,
-    ) -> SheetSource<'a, impl FnOnce() -> Result<Region, GenError>, impl FnOnce() -> Option<Region>>
-    {
+    ) -> SheetSource<'a, impl FnOnce() -> Result<Region, GenError>, impl FnOnce() -> Option<Region>> {
         SheetSource {
             picks,
-            base: || {
-                Region::new(vec![square(20.0)]).map_err(|e| GenError::Invalid(format!("{e:?}")))
-            },
+            base: || Region::new(vec![square(20.0)]).map_err(|e| GenError::Invalid(format!("{e:?}"))),
             facets: &[],
             model_excess: 0.0,
             plate: || Region::new(vec![square(30.0)]).ok(),
@@ -152,9 +131,7 @@ mod tests {
     #[test]
     fn picks_win_over_the_model_and_keep_their_open_runs() {
         let run = vec![Point2::new(0.0, 0.0), Point2::new(5.0, 0.0)];
-        let p = source(Some((vec![square(5.0)], vec![run.clone()])))
-            .prepare("waterjet profile", false)
-            .expect("prepares");
+        let p = source(Some((vec![square(5.0)], vec![run.clone()]))).prepare("waterjet profile", false).expect("prepares");
         assert_eq!(format!("{:?}", p.loops), format!("{:?}", vec![square(5.0)]));
         assert_eq!(p.chains, vec![run]);
         assert!(p.part.is_empty() && p.plate.is_none());
@@ -162,21 +139,11 @@ mod tests {
 
     #[test]
     fn without_picks_the_model_is_cut_whole_and_the_plate_is_read_for_an_edge_start_only() {
-        let whole = source(None)
-            .prepare("laser profile", false)
-            .expect("prepares");
+        let whole = source(None).prepare("laser profile", false).expect("prepares");
         let model = Region::new(vec![square(20.0)]).expect("the model");
         assert_eq!(format!("{:?}", whole.loops), format!("{:?}", model.loops()));
         assert!(whole.chains.is_empty() && whole.plate.is_none());
-        let edge = source(None)
-            .prepare("laser profile", true)
-            .expect("prepares");
-        assert_eq!(
-            edge.plate.map(|r| format!("{:?}", r.loops())),
-            Some(format!(
-                "{:?}",
-                Region::new(vec![square(30.0)]).expect("the plate").loops()
-            ))
-        );
+        let edge = source(None).prepare("laser profile", true).expect("prepares");
+        assert_eq!(edge.plate.map(|r| format!("{:?}", r.loops())), Some(format!("{:?}", Region::new(vec![square(30.0)]).expect("the plate").loops())));
     }
 }

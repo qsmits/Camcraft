@@ -21,7 +21,7 @@ use std::fmt;
 
 use serde_json::Value;
 
-use super::{Kind, kind, parse_mch};
+use super::{kind, parse_mch, Kind};
 
 /// One named refusal: the key it is about and the rule it breaks.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,10 +35,7 @@ pub struct Refusal {
 
 impl Refusal {
     fn new(key: impl Into<String>, rule: impl Into<String>) -> Self {
-        Self {
-            key: key.into(),
-            rule: rule.into(),
-        }
+        Self { key: key.into(), rule: rule.into() }
     }
 }
 
@@ -53,9 +50,7 @@ impl fmt::Display for Refusal {
 /// `parse_mch` makes - the pane's property sheet reads the same list.
 pub(crate) fn axis_parts(v: &Value) -> Vec<(String, &Value, bool)> {
     fn walk<'a>(parts: Option<&'a Value>, out: &mut Vec<(String, &'a Value, bool)>) {
-        let Some(arr) = parts.and_then(Value::as_array) else {
-            return;
-        };
+        let Some(arr) = parts.and_then(Value::as_array) else { return };
         for p in arr {
             let ty = p.get("type").and_then(Value::as_str);
             let rotary = ty == Some("rotary");
@@ -78,9 +73,7 @@ pub(crate) fn axis_parts(v: &Value) -> Vec<(String, &Value, bool)> {
 /// Every `type: "head"` part, depth-first.
 pub(crate) fn head_parts(v: &Value) -> Vec<&Value> {
     fn walk<'a>(parts: Option<&'a Value>, out: &mut Vec<&'a Value>) {
-        let Some(arr) = parts.and_then(Value::as_array) else {
-            return;
-        };
+        let Some(arr) = parts.and_then(Value::as_array) else { return };
         for p in arr {
             if p.get("type").and_then(Value::as_str) == Some("head") {
                 out.push(p);
@@ -128,17 +121,10 @@ pub fn validate_text(text: &str) -> Vec<Refusal> {
         && !n.is_null()
         && n.as_u64().is_none_or(|n| n == 0)
     {
-        out.push(Refusal::new(
-            "tooling.number_of_tools",
-            format!("{n} must be a whole number above 0"),
-        ));
+        out.push(Refusal::new("tooling.number_of_tools", format!("{n} must be a whole number above 0")));
     }
     // #828: the spindle mount and default holder, each refusal by name.
-    out.extend(
-        super::tooling_refusals(&v)
-            .into_iter()
-            .map(|(key, rule)| Refusal::new(key, rule)),
-    );
+    out.extend(super::tooling_refusals(&v).into_iter().map(|(key, rule)| Refusal::new(key, rule)));
     super::marking_head_grid::validate(&v, &mut out);
     required_by_kind(&v, text, &axes, &mut out);
     // Anything the reader still refuses that no rule above named (it
@@ -146,10 +132,7 @@ pub fn validate_text(text: &str) -> Vec<Refusal> {
     if out.is_empty()
         && let Err(e) = parse_mch(text)
     {
-        out.push(Refusal::new(
-            "file",
-            e.trim_start_matches("machine file: ").to_owned(),
-        ));
+        out.push(Refusal::new("file", e.trim_start_matches("machine file: ").to_owned()));
     }
     out
 }
@@ -158,10 +141,7 @@ fn general(v: &Value, out: &mut Vec<Refusal>) {
     let g = v.get("general");
     let model = g.and_then(|g| g.get("model")).and_then(Value::as_str);
     if model.is_none_or(|m| m.trim().is_empty()) {
-        out.push(Refusal::new(
-            "general.model",
-            "required - the machine's name",
-        ));
+        out.push(Refusal::new("general.model", "required - the machine's name"));
     }
     match g.and_then(|g| g.get("kind")) {
         None | Some(Value::Null) => {}
@@ -175,18 +155,12 @@ fn units(v: &Value, out: &mut Vec<Refusal>) {
     match u.and_then(|u| u.get("length")) {
         None | Some(Value::Null) => {}
         Some(Value::String(s)) if matches!(s.as_str(), "mm" | "inch" | "inches") => {}
-        Some(other) => out.push(Refusal::new(
-            "units.length",
-            format!("{other} is not mm or inch"),
-        )),
+        Some(other) => out.push(Refusal::new("units.length", format!("{other} is not mm or inch"))),
     }
     match u.and_then(|u| u.get("angle")) {
         None | Some(Value::Null) => {}
         Some(Value::String(s)) if matches!(s.as_str(), "degrees" | "degree" | "deg") => {}
-        Some(other) => out.push(Refusal::new(
-            "units.angle",
-            format!("{other} is not degrees"),
-        )),
+        Some(other) => out.push(Refusal::new("units.angle", format!("{other} is not degrees"))),
     }
 }
 
@@ -195,10 +169,7 @@ fn axis_rules(axes: &[(String, &Value, bool)], out: &mut Vec<Refusal>) {
     for (name, part, rotary) in axes {
         let up = name.to_ascii_uppercase();
         if seen.contains(&up) {
-            out.push(Refusal::new(
-                name.clone(),
-                "is stated twice in the axis tree",
-            ));
+            out.push(Refusal::new(name.clone(), "is stated twice in the axis tree"));
         }
         seen.push(up);
         if let Some(t) = part.get("travel").filter(|t| !t.is_null()) {
@@ -209,10 +180,7 @@ fn axis_rules(axes: &[(String, &Value, bool)], out: &mut Vec<Refusal>) {
         }
         if let Some(r) = part.get("stroke").filter(|r| !r.is_null()) {
             if *rotary {
-                out.push(Refusal::new(
-                    format!("{name} stroke"),
-                    "is for a linear slide; a rotary states travel, in degrees",
-                ));
+                out.push(Refusal::new(format!("{name} stroke"), "is for a linear slide; a rotary states travel, in degrees"));
             } else {
                 positive(&format!("{name} stroke"), r, out);
             }
@@ -225,36 +193,21 @@ fn axis_rules(axes: &[(String, &Value, bool)], out: &mut Vec<Refusal>) {
             match d {
                 Some(d) if d.iter().all(|x| x.is_finite()) => {
                     if *rotary && d.iter().all(|x| *x == 0.0) {
-                        out.push(Refusal::new(
-                            format!("{name} axis"),
-                            "states the zero direction",
-                        ));
+                        out.push(Refusal::new(format!("{name} axis"), "states the zero direction"));
                     }
                 }
-                _ => out.push(Refusal::new(
-                    format!("{name} axis"),
-                    format!("{a} must be three finite numbers"),
-                )),
+                _ => out.push(Refusal::new(format!("{name} axis"), format!("{a} must be three finite numbers"))),
             }
         }
     }
 }
 
 fn travel(key: &str, t: &Value, out: &mut Vec<Refusal>) {
-    let lo = t
-        .get("min")
-        .and_then(Value::as_f64)
-        .filter(|x| x.is_finite());
-    let hi = t
-        .get("max")
-        .and_then(Value::as_f64)
-        .filter(|x| x.is_finite());
+    let lo = t.get("min").and_then(Value::as_f64).filter(|x| x.is_finite());
+    let hi = t.get("max").and_then(Value::as_f64).filter(|x| x.is_finite());
     match (lo, hi) {
         (Some(lo), Some(hi)) if lo < hi => {}
-        (Some(lo), Some(hi)) => out.push(Refusal::new(
-            key,
-            format!("min {lo} must be below max {hi}"),
-        )),
+        (Some(lo), Some(hi)) => out.push(Refusal::new(key, format!("min {lo} must be below max {hi}"))),
         _ => out.push(Refusal::new(key, "min and max must both be numbers")),
     }
 }
@@ -267,98 +220,57 @@ fn positive(key: &str, x: &Value, out: &mut Vec<Refusal>) {
         return;
     }
     if !x.as_f64().is_some_and(|x| x.is_finite() && x > 0.0) {
-        out.push(Refusal::new(
-            key,
-            format!("{x} must be a number above 0 (leave the key out when unstated)"),
-        ));
+        out.push(Refusal::new(key, format!("{x} must be a number above 0 (leave the key out when unstated)")));
     }
 }
 
 fn spindle(sp: Option<&Value>, out: &mut Vec<Refusal>) {
-    let Some(sp) = sp.filter(|s| !s.is_null()) else {
-        return;
-    };
+    let Some(sp) = sp.filter(|s| !s.is_null()) else { return };
     for k in ["min_speed", "max_speed", "power"] {
         if let Some(x) = sp.get(k) {
             positive(&format!("spindle {k}"), x, out);
         }
     }
-    if let Some(x) = sp
-        .get("rigid_tapping")
-        .filter(|x| !x.is_null() && !x.is_boolean())
-    {
-        out.push(Refusal::new(
-            "spindle.rigid_tapping",
-            format!("{x} must be true or false"),
-        ));
+    if let Some(x) = sp.get("rigid_tapping").filter(|x| !x.is_null() && !x.is_boolean()) {
+        out.push(Refusal::new("spindle.rigid_tapping", format!("{x} must be true or false")));
     }
     // #1445: the oriented spindle stop that a fine-bore cycle needs.
-    if let Some(x) = sp
-        .get("orientation")
-        .filter(|x| !x.is_null() && !x.is_boolean())
-    {
-        out.push(Refusal::new(
-            "spindle.orientation",
-            format!("{x} must be true or false"),
-        ));
+    if let Some(x) = sp.get("orientation").filter(|x| !x.is_null() && !x.is_boolean()) {
+        out.push(Refusal::new("spindle.orientation", format!("{x} must be true or false")));
     }
     let lo = sp.get("min_speed").and_then(Value::as_f64);
     let hi = sp.get("max_speed").and_then(Value::as_f64);
     if let (Some(lo), Some(hi)) = (lo, hi)
         && lo > hi
     {
-        out.push(Refusal::new(
-            "spindle",
-            format!("min_speed {lo} must not exceed max_speed {hi}"),
-        ));
+        out.push(Refusal::new("spindle", format!("min_speed {lo} must not exceed max_speed {hi}")));
     }
     if let Some(ranges) = sp.get("ranges").filter(|r| !r.is_null()) {
         let Some(arr) = ranges.as_array() else {
-            out.push(Refusal::new(
-                "spindle ranges",
-                "must be a list of { min_speed, max_speed }",
-            ));
+            out.push(Refusal::new("spindle ranges", "must be a list of { min_speed, max_speed }"));
             return;
         };
         for (i, r) in arr.iter().enumerate() {
             let key = format!("spindle range {}", i + 1);
-            let lo = r
-                .get("min_speed")
-                .and_then(Value::as_f64)
-                .filter(|x| x.is_finite() && *x > 0.0);
-            let hi = r
-                .get("max_speed")
-                .and_then(Value::as_f64)
-                .filter(|x| x.is_finite() && *x > 0.0);
+            let lo = r.get("min_speed").and_then(Value::as_f64).filter(|x| x.is_finite() && *x > 0.0);
+            let hi = r.get("max_speed").and_then(Value::as_f64).filter(|x| x.is_finite() && *x > 0.0);
             match (lo, hi) {
                 (Some(lo), Some(hi)) if lo < hi => {}
-                (Some(lo), Some(hi)) => out.push(Refusal::new(
-                    key,
-                    format!("min_speed {lo} must be below max_speed {hi}"),
-                )),
-                _ => out.push(Refusal::new(
-                    key,
-                    "min_speed and max_speed must both be numbers above 0",
-                )),
+                (Some(lo), Some(hi)) => out.push(Refusal::new(key, format!("min_speed {lo} must be below max_speed {hi}"))),
+                _ => out.push(Refusal::new(key, "min_speed and max_speed must both be numbers above 0")),
             }
         }
     }
 }
 
 fn station(ts: Option<&Value>, out: &mut Vec<Refusal>) {
-    let Some(ts) = ts.filter(|t| !t.is_null()) else {
-        return;
-    };
+    let Some(ts) = ts.filter(|t| !t.is_null()) else { return };
     coolants(ts.get("coolants"), out);
     if let Some(lt) = ts.get("live_tool").filter(|l| !l.is_null()) {
         let words = ["c_axis_on", "c_axis_off", "spindle_on", "spindle_off"];
         let stated = words
             .iter()
-            .filter(|k| {
-                lt.get(**k)
-                    .and_then(Value::as_str)
-                    .is_some_and(|w| !w.trim().is_empty())
-            })
+            .filter(|k| lt.get(**k).and_then(Value::as_str).is_some_and(|w| !w.trim().is_empty()))
             .count();
         if stated != words.len() {
             out.push(Refusal::new(
@@ -369,16 +281,10 @@ fn station(ts: Option<&Value>, out: &mut Vec<Refusal>) {
         // Each stated word is written as a block of its own: it must be
         // a well-formed M word (an unstated one is the rule above's).
         for k in words {
-            if let Some(w) = lt
-                .get(k)
-                .and_then(Value::as_str)
-                .filter(|w| !w.trim().is_empty())
+            if let Some(w) = lt.get(k).and_then(Value::as_str).filter(|w| !w.trim().is_empty())
                 && let Err(why) = m_word(w.trim())
             {
-                out.push(Refusal::new(
-                    format!("live_tool.{k}"),
-                    format!("code \"{w}\" is not an M word like M8 ({why})"),
-                ));
+                out.push(Refusal::new(format!("live_tool.{k}"), format!("code \"{w}\" is not an M word like M8 ({why})")));
             }
         }
     }
@@ -416,9 +322,7 @@ fn m_word(s: &str) -> Result<(), &'static str> {
 }
 
 fn coolants(list: Option<&Value>, out: &mut Vec<Refusal>) {
-    let Some(list) = list.filter(|l| !l.is_null()) else {
-        return;
-    };
+    let Some(list) = list.filter(|l| !l.is_null()) else { return };
     let Some(arr) = list.as_array() else {
         out.push(Refusal::new("coolants", "must be a list"));
         return;
@@ -426,10 +330,7 @@ fn coolants(list: Option<&Value>, out: &mut Vec<Refusal>) {
     for (i, e) in arr.iter().enumerate() {
         if let Some(name) = e.as_str() {
             if name.trim().is_empty() {
-                out.push(Refusal::new(
-                    format!("coolant {}", i + 1),
-                    "has an empty name",
-                ));
+                out.push(Refusal::new(format!("coolant {}", i + 1), "has an empty name"));
             }
             continue;
         }
@@ -444,16 +345,10 @@ fn coolants(list: Option<&Value>, out: &mut Vec<Refusal>) {
             Some(Value::Number(n)) if n.as_u64().is_some_and(|n| n <= u64::from(M_WORD_MAX)) => {}
             Some(Value::String(s)) => {
                 if let Err(why) = m_word(s.trim()) {
-                    out.push(Refusal::new(
-                        key,
-                        format!("code \"{s}\" is not an M word like M8 ({why})"),
-                    ));
+                    out.push(Refusal::new(key, format!("code \"{s}\" is not an M word like M8 ({why})")));
                 }
             }
-            Some(other) => out.push(Refusal::new(
-                key,
-                format!("code {other} is not an M word like M8"),
-            )),
+            Some(other) => out.push(Refusal::new(key, format!("code {other} is not an M word like M8"))),
         }
     }
 }
@@ -468,9 +363,7 @@ fn controller(v: &Value, out: &mut Vec<Refusal>) {
             format!("{x} must be true or false"),
         ));
     }
-    if let Some(x) = v
-        .pointer("/controller/path_tolerance")
-        .filter(|x| !x.is_null())
+    if let Some(x) = v.pointer("/controller/path_tolerance").filter(|x| !x.is_null())
         && !x.as_f64().is_some_and(|t| t.is_finite() && t > 0.0)
     {
         out.push(Refusal::new(
@@ -478,17 +371,11 @@ fn controller(v: &Value, out: &mut Vec<Refusal>) {
             format!("controller.path_tolerance must be a length above 0, not {x}"),
         ));
     }
-    let Some(parts) = v
-        .pointer("/controller/synced_configuration/parts")
-        .filter(|p| !p.is_null())
-    else {
+    let Some(parts) = v.pointer("/controller/synced_configuration/parts").filter(|p| !p.is_null()) else {
         return;
     };
     let Some(map) = parts.as_object() else {
-        out.push(Refusal::new(
-            "controller parts",
-            "must be keyed by axis letter",
-        ));
+        out.push(Refusal::new("controller parts", "must be keyed by axis letter"));
         return;
     };
     for (letter, c) in map {
@@ -505,26 +392,12 @@ fn controller(v: &Value, out: &mut Vec<Refusal>) {
 /// lathe, X/Y/Z and a rotary for a mill-turn, X/Y/Z and the plasma
 /// rules (no spindle, coolant or rotary) for a plasma table. The kind is the declared
 /// word, else the reader's axis-inventory inference.
-fn required_by_kind(
-    v: &Value,
-    text: &str,
-    axes: &[(String, &Value, bool)],
-    out: &mut Vec<Refusal>,
-) {
-    if !v
-        .pointer("/kinematics/default/parts")
-        .is_some_and(Value::is_array)
-    {
-        out.push(Refusal::new(
-            "kinematics.default.parts",
-            "required - the machine's axis tree",
-        ));
+fn required_by_kind(v: &Value, text: &str, axes: &[(String, &Value, bool)], out: &mut Vec<Refusal>) {
+    if !v.pointer("/kinematics/default/parts").is_some_and(Value::is_array) {
+        out.push(Refusal::new("kinematics.default.parts", "required - the machine's axis tree"));
         return;
     }
-    let declared = v
-        .pointer("/general/kind")
-        .and_then(Value::as_str)
-        .and_then(Kind::from_word);
+    let declared = v.pointer("/general/kind").and_then(Value::as_str).and_then(Kind::from_word);
     let Some(k) = declared.or_else(|| parse_mch(text).ok().map(|m| kind(Some(&m)))) else {
         return;
     };
@@ -532,10 +405,7 @@ fn required_by_kind(
     // #3537: a hidden alias name counts as the registry name it selects.
     let known = |n: &str| {
         let n = crate::posting::aliases::current_name(n);
-        crate::posting::BUILTINS
-            .iter()
-            .any(|(b, _)| *b == n)
-            .then(|| crate::posting::post_serves(n, k))
+        crate::posting::BUILTINS.iter().any(|(b, _)| *b == n).then(|| crate::posting::post_serves(n, k))
     };
     if let Some(rule) = super::post_name_refusal(v, k.word(), known) {
         out.push(Refusal::new("controller.post", rule));
@@ -552,47 +422,25 @@ fn required_by_kind(
     };
     for l in need {
         if !has_linear(l) {
-            out.push(Refusal::new(
-                format!("{l} axis"),
-                format!("required for a {} machine", k.word()),
-            ));
+            out.push(Refusal::new(format!("{l} axis"), format!("required for a {} machine", k.word())));
         }
     }
     // #669: the plasma rules, the same list the reader refuses on.
     if k == Kind::Waterjet {
-        out.extend(
-            super::waterjet_refusals(v)
-                .into_iter()
-                .map(|(key, rule)| Refusal::new(key, rule)),
-        );
+        out.extend(super::waterjet_refusals(v).into_iter().map(|(key, rule)| Refusal::new(key, rule)));
     }
     // #4081: the laser rules, the same list the reader refuses on.
     if k == Kind::Laser {
-        out.extend(
-            super::laser_refusals(v)
-                .into_iter()
-                .map(|(key, rule)| Refusal::new(key, rule)),
-        );
+        out.extend(super::laser_refusals(v).into_iter().map(|(key, rule)| Refusal::new(key, rule)));
     }
     if k == Kind::Plasma {
-        out.extend(
-            super::plasma_refusals(v)
-                .into_iter()
-                .map(|(key, rule)| Refusal::new(key, rule)),
-        );
+        out.extend(super::plasma_refusals(v).into_iter().map(|(key, rule)| Refusal::new(key, rule)));
     }
     // #530: an EDM's head states no spindle, live tool or coolant.
     if matches!(k, Kind::WireEdm | Kind::SinkerEdm) {
-        out.extend(
-            super::edm_refusals(v)
-                .into_iter()
-                .map(|(key, rule)| Refusal::new(key, rule)),
-        );
+        out.extend(super::edm_refusals(v).into_iter().map(|(key, rule)| Refusal::new(key, rule)));
     }
     if k == Kind::MillTurn && !axes.iter().any(|(_, _, r)| *r) {
-        out.push(Refusal::new(
-            "rotary axis",
-            "required for a mill-turn machine (the turning spindle, C)",
-        ));
+        out.push(Refusal::new("rotary axis", "required for a mill-turn machine (the turning spindle, C)"));
     }
 }

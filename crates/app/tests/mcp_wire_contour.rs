@@ -29,7 +29,7 @@ use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::mcp::Server;
 use pocket_support::{rounded_rect, write_stl};
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 const WIRE: &str = include_str!("edm/wire-edm.mch");
@@ -42,10 +42,7 @@ const TABLE: &str = r#"[
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!(
-        "camcraft-mcp-wire-contour-1108-{tag}-{}",
-        std::process::id()
-    ));
+    p.push(format!("camcraft-mcp-wire-contour-1108-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p
@@ -64,16 +61,9 @@ impl Client {
             "params": { "name": name, "arguments": args } });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -92,11 +82,7 @@ impl Client {
     fn side(&mut self, op: &str) -> Value {
         let job = self.ok("get_job", json!({}));
         let ops = job["operations"].as_array().cloned().unwrap_or_default();
-        let found = ops
-            .iter()
-            .find(|o| o["name"] == json!(op) || o["key"] == json!(op))
-            .cloned()
-            .unwrap_or(Value::Null);
+        let found = ops.iter().find(|o| o["name"] == json!(op) || o["key"] == json!(op)).cloned().unwrap_or(Value::Null);
         found["params"]["wire_contour"]["side"].clone()
     }
 }
@@ -108,16 +94,8 @@ fn prism(pts: &[(f64, f64)]) -> Mesh {
     let mut f = Vec::new();
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        f.push(Triangle::new(
-            Point3::new(0.0, 0.0, 12.0),
-            p(a, 12.0),
-            p(b, 12.0),
-        ));
-        f.push(Triangle::new(
-            Point3::new(0.0, 0.0, 0.0),
-            p(b, 0.0),
-            p(a, 0.0),
-        ));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, 12.0), p(a, 12.0), p(b, 12.0)));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), p(b, 0.0), p(a, 0.0)));
         f.push(Triangle::new(p(a, 0.0), p(b, 0.0), p(b, 12.0)));
         f.push(Triangle::new(p(a, 0.0), p(b, 12.0), p(a, 12.0)));
     }
@@ -138,16 +116,10 @@ fn wire_job_on(tag: &str, template: &str) -> Client {
     std::fs::write(&mch, v.to_string()).expect("write mch");
     let stl = dir.join("slug.stl");
     write_stl(&prism(&rounded_rect(20.0, 10.0, 2.0, 8)), &stl);
-    let mut c = Client {
-        server: Server::new(),
-        next: 1,
-    };
+    let mut c = Client { server: Server::new(), next: 1 };
     c.ok("load_machine", json!({ "path": mch.display().to_string() }));
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok(
-        "add_tool",
-        json!({ "catalog": "EDM-W025", "holder": "none" }),
-    );
+    c.ok("add_tool", json!({ "catalog": "EDM-W025", "holder": "none" }));
     c
 }
 
@@ -163,24 +135,12 @@ fn wire_contour_is_added_with_a_wire_tool_edited_generated_undone_and_redone() {
     assert_eq!(added["kind"], json!("Wire Contour"));
     assert_eq!(c.side("W"), json!("die"));
 
-    let edited = c.ok(
-        "edit_operation",
-        json!({ "name": "W", "params": { "side": "punch" } }),
-    );
+    let edited = c.ok("edit_operation", json!({ "name": "W", "params": { "side": "punch" } }));
     assert_eq!(edited["params"]["wire_contour"]["side"], json!("punch"));
-    c.ok(
-        "edit_operation",
-        json!({ "name": "W", "params": { "picks": { "start": [[30.0, 0.0]] } } }),
-    );
+    c.ok("edit_operation", json!({ "name": "W", "params": { "picks": { "start": [[30.0, 0.0]] } } }));
     // The condition is patched too; an unknown one is refused by name.
-    c.ok(
-        "edit_operation",
-        json!({ "name": "W", "params": { "condition": "C110" } }),
-    );
-    let bad = c.refused(
-        "edit_operation",
-        json!({ "name": "W", "params": { "condition": "NOPE" } }),
-    );
+    c.ok("edit_operation", json!({ "name": "W", "params": { "condition": "C110" } }));
+    let bad = c.refused("edit_operation", json!({ "name": "W", "params": { "condition": "NOPE" } }));
     assert!(bad.contains("NOPE"), "{bad}");
 
     let g = c.ok("generate", json!({ "name": "W" }));
@@ -206,25 +166,16 @@ fn wire_contour_is_added_with_a_wire_tool_edited_generated_undone_and_redone() {
 #[test]
 fn agiecut_template_refuses_a_wire_job_without_an_installed_condition() {
     let mut client = wire_job("agiecut-template");
-    client.ok(
-        "load_machine",
-        json!({ "builtin": "AGIECUT Classic 2S (template)" }),
-    );
+    client.ok("load_machine", json!({ "builtin": "AGIECUT Classic 2S (template)" }));
     let why = client.refused("add_operation", wire_args("C110"));
-    assert!(
-        why.contains("states no EDM condition") && why.contains("edm.conditions"),
-        "{why}"
-    );
+    assert!(why.contains("states no EDM condition") && why.contains("edm.conditions"), "{why}");
     assert_eq!(client.ok("get_job", json!({}))["operations"], json!([]));
 }
 
 #[test]
 fn wire_contour_refusals_arrive_as_tool_errors_in_the_commands_words() {
     let mut c = wire_job("refuse");
-    c.ok(
-        "add_tool",
-        json!({ "catalog": "EM-0600-4FL", "holder": "none" }),
-    );
+    c.ok("add_tool", json!({ "catalog": "EM-0600-4FL", "holder": "none" }));
     let wrong_tool = c.refused("add_operation", {
         let mut a = wire_args("C110");
         a["tool"] = json!("EM-0600-4FL");
@@ -240,32 +191,18 @@ fn wire_contour_refusals_arrive_as_tool_errors_in_the_commands_words() {
     // A mill kind still needs its tool.
     let mill = c.refused("add_operation", json!({ "kind": "Face" }));
     assert!(mill.contains("tool"), "{mill}");
-    assert_eq!(
-        c.ok("get_job", json!({}))["operations"]
-            .as_array()
-            .map_or(0, Vec::len),
-        0
-    );
+    assert_eq!(c.ok("get_job", json!({}))["operations"].as_array().map_or(0, Vec::len), 0);
 }
 
 #[test]
 fn list_operation_types_says_the_wire_kind_mounts_a_wire_tool() {
-    let mut c = Client {
-        server: Server::new(),
-        next: 1,
-    };
+    let mut c = Client { server: Server::new(), next: 1 };
     let types = c.ok("list_operation_types", json!({}));
     let kinds = types["kinds"].as_array().cloned().unwrap_or_default();
-    let wire = kinds
-        .iter()
-        .find(|k| k["label"] == json!("Wire Contour"))
-        .expect("kind listed");
+    let wire = kinds.iter().find(|k| k["label"] == json!("Wire Contour")).expect("kind listed");
     assert_eq!(wire["mounts_tool"], json!(true));
     assert_eq!(wire["tool_kinds"], json!(["Wire"]));
-    let face = kinds
-        .iter()
-        .find(|k| k["label"] == json!("Face"))
-        .expect("face");
+    let face = kinds.iter().find(|k| k["label"] == json!("Face")).expect("face");
     assert_eq!(face["mounts_tool"], json!(true));
     assert!(face.get("note").is_none());
 }
@@ -278,10 +215,7 @@ fn a_wire_contour_cannot_post_over_mcp_and_writes_no_file() {
     let out = tmp_dir("post-out").join("wire.nc");
     let why = c.refused("post", json!({ "output": out.display().to_string() }));
     let low = why.to_lowercase();
-    assert!(
-        low.contains("wire") || low.contains("edm"),
-        "refusal names the wire cut: {why}"
-    );
+    assert!(low.contains("wire") || low.contains("edm"), "refusal names the wire cut: {why}");
     assert!(!out.exists(), "a refused post writes no file");
 }
 
@@ -292,20 +226,11 @@ fn a_wire_contour_cannot_post_over_mcp_and_writes_no_file() {
 fn a_taper_edit_the_machine_cannot_post_is_a_tool_error() {
     let mut c = wire_job("taper");
     c.ok("add_operation", wire_args("C110"));
-    let why = c.refused(
-        "edit_operation",
-        json!({ "name": "W", "params": { "taper_deg": 3.0 } }),
-    );
-    assert!(
-        why.contains("3.000 degree taper is asked") && why.contains("states no edm.max_taper_deg"),
-        "{why}"
-    );
+    let why = c.refused("edit_operation", json!({ "name": "W", "params": { "taper_deg": 3.0 } }));
+    assert!(why.contains("3.000 degree taper is asked") && why.contains("states no edm.max_taper_deg"), "{why}");
     let job = c.ok("get_job", json!({}));
     let op = job["operations"][0].to_string();
-    assert!(
-        !op.contains("\"taper_deg\":3"),
-        "the refused taper never lands: {op}"
-    );
+    assert!(!op.contains("\"taper_deg\":3"), "the refused taper never lands: {op}");
 }
 
 #[test]
@@ -314,52 +239,28 @@ fn wire_contour_accepts_an_explicit_zero_taper_on_add_and_edit() {
     let mut args = wire_args("C110");
     args["params"]["taper_deg"] = json!(0);
     c.ok("add_operation", args);
-    let tapered = c.ok(
-        "edit_operation",
-        json!({ "name": "W", "params": { "taper_deg": 3 } }),
-    );
+    let tapered = c.ok("edit_operation", json!({ "name": "W", "params": { "taper_deg": 3 } }));
     assert_eq!(tapered["params"]["wire_contour"]["taper_deg"], json!(3.0));
-    let vertical = c.ok(
-        "edit_operation",
-        json!({ "name": "W", "params": { "taper_deg": 0.0 } }),
-    );
-    assert!(
-        vertical["params"]["wire_contour"]
-            .as_object()
-            .expect("wire parameters")
-            .get("taper_deg")
-            .is_none()
-    );
+    let vertical = c.ok("edit_operation", json!({ "name": "W", "params": { "taper_deg": 0.0 } }));
+    assert!(vertical["params"]["wire_contour"].as_object().expect("wire parameters").get("taper_deg").is_none());
 
-    let why = c.refused(
-        "edit_operation",
-        json!({ "name": "W", "params": { "taper_dge": 0 } }),
-    );
+    let why = c.refused("edit_operation", json!({ "name": "W", "params": { "taper_dge": 0 } }));
     assert!(why.contains("unknown field taper_dge"), "{why}");
-    let why = c.refused(
-        "add_operation",
-        json!({ "kind": "Face", "tool": "EDM-W025", "params": { "taper_deg": 0 } }),
-    );
+    let why = c.refused("add_operation", json!({ "kind": "Face", "tool": "EDM-W025", "params": { "taper_deg": 0 } }));
     assert!(why.contains("unknown field taper_deg"), "{why}");
 }
 
 #[test]
 fn list_operation_types_and_skill_match_wire_contour_dto_and_tool_law() {
     use camcraft_app::project::{
-        WireCompensationDto, WireContourDto, WireFourAxisDto, WirePairingDto, WireSideDto,
-        WireSkimDto, WireSyncDto, WireTabsDto, WireWideningDto,
+        WireCompensationDto, WireContourDto, WireFourAxisDto, WirePairingDto, WireSideDto, WireSkimDto, WireSyncDto, WireTabsDto,
+        WireWideningDto,
     };
     use std::collections::BTreeSet;
 
-    let mut c = Client {
-        server: Server::new(),
-        next: 1,
-    };
+    let mut c = Client { server: Server::new(), next: 1 };
     let reply = c.ok("list_operation_types", json!({ "kind": "wire_contour" }));
-    assert!(
-        reply.to_string().chars().count() <= 4_000,
-        "compact budget: {reply}"
-    );
+    assert!(reply.to_string().chars().count() <= 4_000, "compact budget: {reply}");
     let wire = &reply["kinds"][0];
     assert_eq!(wire["key"], json!("wire_contour"));
     assert_eq!(wire["mounts_tool"], json!(true));
@@ -375,19 +276,16 @@ fn list_operation_types_and_skill_match_wire_contour_dto_and_tool_law() {
     // Populate every WireContourDto field with a non-default value so
     // `skip_serializing_if` omits none of them.
     let populated = WireContourDto {
-        top_z: serde_json::from_value(json!({ "reference": "fixed", "offset": 12.0 }))
-            .expect("top_z"),
-        bottom_z: serde_json::from_value(json!({ "reference": "fixed", "offset": 0.0 }))
-            .expect("bottom_z"),
+        top_z: serde_json::from_value(json!({ "reference": "fixed", "offset": 12.0 })).expect("top_z"),
+        bottom_z: serde_json::from_value(json!({ "reference": "fixed", "offset": 0.0 })).expect("bottom_z"),
         condition: "C110".into(),
         side: WireSideDto::Die,
         start: None,
         picks: camcraft_app::project::PathPicksDto {
-            start: vec![camcraft_app::project::PathPickDto(
-                camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(0.0, 0.0)),
-            )],
-            exit: Vec::new(),
-            tabs: Vec::new(),
+            start: vec![camcraft_app::project::PathPickDto(camcraft_app::path_picks::PathPick::xy(
+                camcraft_app::geo2d::Point2::new(0.0, 0.0),
+            ))],
+            exit: Vec::new(), tabs: Vec::new(),
         },
         tabs: Some(WireTabsDto {
             count: Some(1),
@@ -401,16 +299,10 @@ fn list_operation_types_and_skill_match_wire_contour_dto_and_tool_law() {
         taper_deg: 2.0,
         burnout_clearance: Some(1.0),
         clearance: 2.5,
-        skims: vec![WireSkimDto {
-            condition: "C111".into(),
-            reverse: false,
-        }],
+        skims: vec![WireSkimDto { condition: "C111".into(), reverse: false }],
         four_axis: Some(WireFourAxisDto {
             pairing: WirePairingDto::ArcLength,
-            sync: vec![WireSyncDto {
-                upper: Some([0.0, 0.0]),
-                lower: Some([0.0, 0.0]),
-            }],
+            sync: vec![WireSyncDto { upper: Some([0.0, 0.0]), lower: Some([0.0, 0.0]) }],
             tolerance: 0.05,
             widening: WireWideningDto::Uniform,
             verify_tolerance: 0.01,
@@ -427,20 +319,13 @@ fn list_operation_types_and_skill_match_wire_contour_dto_and_tool_law() {
         .keys()
         .cloned()
         .collect();
-    assert_eq!(
-        listed, dto_keys,
-        "list_operation_types wire_contour fields must match WireContourDto"
-    );
+    assert_eq!(listed, dto_keys, "list_operation_types wire_contour fields must match WireContourDto");
 
     // Pin the skill documentation against the live fields, tool law, machines and posts.
-    let skill_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.claude/skills/camcraft-mcp/SKILL.md");
+    let skill_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.claude/skills/camcraft-mcp/SKILL.md");
     let skill = std::fs::read_to_string(&skill_path).expect("read camcraft-mcp SKILL.md");
     for field in &dto_keys {
-        assert!(
-            skill.contains(&format!("`{field}`")),
-            "SKILL.md missing Wire Contour field `{field}`"
-        );
+        assert!(skill.contains(&format!("`{field}`")), "SKILL.md missing Wire Contour field `{field}`");
     }
     for required in [
         "EDM-W025",
@@ -453,23 +338,11 @@ fn list_operation_types_and_skill_match_wire_contour_dto_and_tool_law() {
     ] {
         assert!(skill.contains(required), "SKILL.md missing `{required}`");
     }
-    assert!(
-        !skill.contains("today the Wire Contour"),
-        "SKILL.md still claims Wire Contour mounts no tool"
-    );
-    assert!(
-        !skill.contains("the wire post is #533"),
-        "SKILL.md still claims wire post does not exist"
-    );
+    assert!(!skill.contains("today the Wire Contour"), "SKILL.md still claims Wire Contour mounts no tool");
+    assert!(!skill.contains("the wire post is #533"), "SKILL.md still claims wire post does not exist");
     // #3537, #4000: the old post names are hidden aliases, never listed names.
-    for alias in camcraft_app::posting::aliases::POST_ALIASES
-        .iter()
-        .map(|(old, _)| *old)
-    {
-        assert!(
-            !skill.contains(alias),
-            "SKILL.md still lists the hidden alias post name {alias}"
-        );
+    for alias in camcraft_app::posting::aliases::POST_ALIASES.iter().map(|(old, _)| *old) {
+        assert!(!skill.contains(alias), "SKILL.md still lists the hidden alias post name {alias}");
     }
 
     // Omitting `tool` on add_operation for Wire Contour must refuse by name,

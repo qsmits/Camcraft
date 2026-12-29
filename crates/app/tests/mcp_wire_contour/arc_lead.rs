@@ -14,53 +14,28 @@ fn lead(c: &mut Client) -> Value {
 fn edit_operation_sets_the_arc_lead_radius_and_refuses_what_it_is_not_cut_with() {
     let mut c = wire_job("arc-lead");
     c.ok("add_operation", wire_args("C110"));
-    assert_eq!(
-        lead(&mut c),
-        Value::Null,
-        "a new wire cut has the straight lead"
-    );
-    c.ok(
-        "edit_operation",
-        json!({ "name": "W", "params": { "lead_arc_radius": 0.75 } }),
-    );
+    assert_eq!(lead(&mut c), Value::Null, "a new wire cut has the straight lead");
+    c.ok("edit_operation", json!({ "name": "W", "params": { "lead_arc_radius": 0.75 } }));
     assert_eq!(lead(&mut c), json!(0.75));
 
     // Beside a taper, the arc lead is refused at the door, and nothing changes.
-    let why = c.refused(
-        "edit_operation",
-        json!({ "name": "W", "params": { "taper_deg": 2.0 } }),
-    );
-    assert!(
-        why.contains("tangent arc lead") && why.contains("taper"),
-        "{why}"
-    );
+    let why = c.refused("edit_operation", json!({ "name": "W", "params": { "taper_deg": 2.0 } }));
+    assert!(why.contains("tangent arc lead") && why.contains("taper"), "{why}");
     assert_eq!(lead(&mut c), json!(0.75));
     // A radius not over C110's kerf offset (0.165 mm) is refused at the
     // same door, and nothing changes (no undo step either: see below).
-    let why = c.refused(
-        "edit_operation",
-        json!({ "name": "W", "params": { "lead_arc_radius": 0.1 } }),
-    );
-    assert!(
-        why.contains("must be larger than the kerf offset (0.1650 mm)"),
-        "{why}"
-    );
+    let why = c.refused("edit_operation", json!({ "name": "W", "params": { "lead_arc_radius": 0.1 } }));
+    assert!(why.contains("must be larger than the kerf offset (0.1650 mm)"), "{why}");
     assert_eq!(lead(&mut c), json!(0.75));
     // A model's section is not a selected DXF chain: refused by name.
     let (err, body) = c.call("generate", json!({ "name": "W" }));
     let text = body.to_string();
-    assert!(
-        err && text.contains("not a selected DXF chain"),
-        "{err}: {text}"
-    );
+    assert!(err && text.contains("not a selected DXF chain"), "{err}: {text}");
 
     // A null radius is the straight lead again; undo restores the radius.
     // The refused generate above is one undo step too (#6876), so a
     // third undo gives the straight lead.
-    c.ok(
-        "edit_operation",
-        json!({ "name": "W", "params": { "lead_arc_radius": null } }),
-    );
+    c.ok("edit_operation", json!({ "name": "W", "params": { "lead_arc_radius": null } }));
     assert_eq!(lead(&mut c), Value::Null);
     c.ok("undo", json!({}));
     assert_eq!(lead(&mut c), json!(0.75));

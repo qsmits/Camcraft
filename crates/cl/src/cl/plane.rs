@@ -45,7 +45,7 @@ use std::f64::consts::PI;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
-use super::moves::{ArcMove, Move, arc_chords};
+use super::moves::{arc_chords, ArcMove, Move};
 
 /// The plane an arc turns in. `Xy` is the default and the only plane
 /// any generator produced before M11.2; it states nothing new anywhere
@@ -177,15 +177,7 @@ pub(crate) fn sweep(arc: &ArcMove, from: Point3, to: Point3) -> Option<Sweep> {
     let mut d = if arc.ccw { a1 - a0 } else { a0 - a1 };
     d = d.rem_euclid(2.0 * PI);
     if r.is_finite() && d.is_finite() && r > f64::EPSILON && d > 0.0 {
-        Some(Sweep {
-            cu,
-            cv,
-            r,
-            a0,
-            d,
-            w0,
-            w1,
-        })
+        Some(Sweep { cu, cv, r, a0, d, w0, w1 })
     } else {
         None
     }
@@ -196,11 +188,7 @@ impl ArcMove {
     /// given (struct-literal semantics); [`Move::with_arc`] snaps.
     #[must_use]
     pub const fn xy(center: Point2, ccw: bool) -> Self {
-        ArcMove {
-            center,
-            ccw,
-            plane: ArcPlane::Xy,
-        }
+        ArcMove { center, ccw, plane: ArcPlane::Xy }
     }
 
     /// An arc in `plane`, center in that plane's word order.

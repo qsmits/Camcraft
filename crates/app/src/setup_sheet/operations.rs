@@ -45,26 +45,24 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
         let mut notes: Vec<String> = Vec::new();
         for (i, (col, field, expr)) in cols.iter().enumerate() {
             match expr {
-                Some(h) => {
-                    match operation::resolve_height(world, op.setup.as_deref(), Some(&op.src), *h) {
-                        Some(z) => cells[i] = mm(z),
-                        None => {
-                            cells[i] = "-".to_string();
-                            let why = operation::missing_source(
-                                world,
-                                op.setup.as_deref(),
-                                Some(&op.src),
-                                h.reference,
-                            )
-                            .unwrap_or("the height does not resolve");
-                            notes.push(format!(
-                                "      ! {col} ({field}): From {} {} - {why}",
-                                h.reference,
-                                signed(h.offset)
-                            ));
-                        }
+                Some(h) => match operation::resolve_height(world, op.setup.as_deref(), Some(&op.src), *h) {
+                    Some(z) => cells[i] = mm(z),
+                    None => {
+                        cells[i] = "-".to_string();
+                        let why = operation::missing_source(
+                            world,
+                            op.setup.as_deref(),
+                            Some(&op.src),
+                            h.reference,
+                        )
+                        .unwrap_or("the height does not resolve");
+                        notes.push(format!(
+                            "      ! {col} ({field}): From {} {} - {why}",
+                            h.reference,
+                            signed(h.offset)
+                        ));
                     }
-                }
+                },
                 None => cells[i] = "-".to_string(),
             }
         }
@@ -89,14 +87,7 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
         }
         render_wire(world, op.setup.as_deref(), &op.tool, &op.params, out);
         render_predrilled(world, &name, &entity, target, &op.params, out);
-        render_cycles(
-            world,
-            &entity,
-            op.setup.as_deref(),
-            &op.src,
-            &op.params,
-            out,
-        );
+        render_cycles(world, &entity, op.setup.as_deref(), &op.src, &op.params, out);
     }
     if count == 0 {
         out.push_str("  (no operations in this setup)\n");
@@ -105,8 +96,7 @@ pub(super) fn render_operations(world: &World, target: Option<&String>, out: &mu
 }
 
 fn rpm_cell(world: &World, op: &crate::schema::Operation) -> String {
-    let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))
-    else {
+    let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
         return "-".to_string();
     };
     // A constant-surface-speed operation commands no fixed rpm (#5172).
@@ -152,8 +142,7 @@ fn render_cycles(
     // #2443: Auto's kind is the one the generator chose - it reads the
     // stock over each hole, which the sheet cannot. Without a current
     // cache the sheet says "auto" rather than guess.
-    let cached: Option<Vec<CycleKind>> = (operation::status_of(world, entity)
-        == operation::OpStatus::Ok)
+    let cached: Option<Vec<CycleKind>> = (operation::status_of(world, entity) == operation::OpStatus::Ok)
         .then(|| model::toolpath_of(world, entity))
         .flatten()
         .map(|tp| tp.path.cycles.iter().map(|c| c.kind).collect::<Vec<_>>())
@@ -161,10 +150,7 @@ fn render_cycles(
     for (i, h) in holes.iter().enumerate() {
         let bottom = override_z.unwrap_or(h.floor_z);
         let kind = match cycle {
-            CycleChoice::Auto => cached
-                .as_ref()
-                .and_then(|k| k.get(i))
-                .map_or_else(|| "auto".to_string(), |k| kind_label(*k)),
+            CycleChoice::Auto => cached.as_ref().and_then(|k| k.get(i)).map_or_else(|| "auto".to_string(), |k| kind_label(*k)),
             other => choice_label(*other).to_lowercase(),
         };
         let thru = if h.through { "  thru" } else { "" };
@@ -197,13 +183,7 @@ fn tool_cell(params: &OpParams, tool: &str) -> String {
 /// the sheet never states a number the cut was not made with. A
 /// condition the machine no longer states is said by name. Silent for
 /// every kind that mounts a library tool.
-fn render_wire(
-    world: &World,
-    op_setup: Option<&str>,
-    tool_name: &str,
-    params: &OpParams,
-    out: &mut String,
-) {
+fn render_wire(world: &World, op_setup: Option<&str>, tool_name: &str, params: &OpParams, out: &mut String) {
     let OpParams::WireContour(w) = params else {
         return;
     };

@@ -23,28 +23,15 @@ impl BodyMoves {
     /// Refused by name when a stored place cannot go with its body.
     pub(crate) fn new(world: &World, moves: Vec<RiderMove>) -> Result<Self, CommandError> {
         // A fixture moves no stock, so no DXF profile rides here.
-        let mut places = moves
-            .iter()
-            .map(|m| Changes::model(world, &m.name, m.before, m.after, |_| None))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut places = moves.iter().map(|m| Changes::model(world, &m.name, m.before, m.after, |_| None)).collect::<Result<Vec<_>, _>>()?;
         super::join(&mut places)?;
-        let ended = moves.iter().fold(Marks::default(), |all, m| {
-            all.and(Marks::ended_by(world, &m.name))
-        });
-        Ok(Self {
-            moves,
-            places,
-            ended,
-        })
+        let ended = moves.iter().fold(Marks::default(), |all, m| all.and(Marks::ended_by(world, &m.name)));
+        Ok(Self { moves, places, ended })
     }
 
     /// A command that moves no body.
     pub(crate) fn none() -> Self {
-        Self {
-            moves: Vec::new(),
-            places: Vec::new(),
-            ended: Marks::default(),
-        }
+        Self { moves: Vec::new(), places: Vec::new(), ended: Marks::default() }
     }
 
     pub(crate) fn list(&self) -> &[RiderMove] {

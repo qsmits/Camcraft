@@ -6,7 +6,7 @@
 
 use crate::geometry::Point3;
 
-use super::edge_volume::{BreakFrame, EdgeBreakVolume, GAP, Slab, Span, dot, reach, slab};
+use super::edge_volume::{dot, reach, slab, BreakFrame, EdgeBreakVolume, Slab, Span, GAP};
 
 impl EdgeBreakVolume {
     /// The corner between two flat caps that follow each other: past the
@@ -57,25 +57,13 @@ impl EdgeBreakVolume {
         };
         let inward = |cap: &(Point3, Point3, BreakFrame), min: f64| {
             let r = off(cap.0);
-            slab(
-                -dot(r, cap.2.outward),
-                reach(r, cap.2.outward),
-                cap.2.outward[2],
-                min,
-                depth,
-            )
+            slab(-dot(r, cap.2.outward), reach(r, cap.2.outward), cap.2.outward[2], min, depth)
         };
         if inward_turn {
             for (own, other) in [(&first, &second), (&second, &first)] {
                 let r = off(own.0);
                 let (Some(cross), Some(inside), Some(above)) = (
-                    slab(
-                        dot(r, own.2.across),
-                        reach(r, own.2.across),
-                        -own.2.across[2],
-                        -half,
-                        half,
-                    ),
+                    slab(dot(r, own.2.across), reach(r, own.2.across), -own.2.across[2], -half, half),
                     inward(own, 0.0),
                     inward(other, f64::NEG_INFINITY),
                 ) else {
@@ -106,33 +94,19 @@ impl EdgeBreakVolume {
             let Some(inside) = inward(own, 0.0) else {
                 continue;
             };
-            push_slabs(
-                &[
-                    past, before, inside, w_own[0], w_own[1], w_other[0], w_other[1],
-                ],
-                spans,
-            );
+            push_slabs(&[past, before, inside, w_own[0], w_own[1], w_other[0], w_other[1]], spans);
         }
     }
 }
 
 fn push_slabs(slabs: &[Slab], spans: &mut Vec<Span>) {
-    let bounds = slabs.iter().fold((0.0_f64, f64::INFINITY), |b, s| {
-        (b.0.max(s.lo), b.1.min(s.hi))
-    });
+    let bounds = slabs.iter().fold((0.0_f64, f64::INFINITY), |b, s| (b.0.max(s.lo), b.1.min(s.hi)));
     if !(bounds.0.is_finite() && bounds.1.is_finite() && bounds.1 > bounds.0) {
         return;
     }
-    let late = slabs
-        .iter()
-        .fold(0.0_f64, |w, s| w.max(s.lo + s.lo_error - bounds.0));
-    let early = slabs
-        .iter()
-        .fold(0.0_f64, |w, s| w.max(bounds.1 - (s.hi - s.hi_error)));
-    let span = Span {
-        start: bounds.0 + late,
-        end: bounds.1 - early,
-    };
+    let late = slabs.iter().fold(0.0_f64, |w, s| w.max(s.lo + s.lo_error - bounds.0));
+    let early = slabs.iter().fold(0.0_f64, |w, s| w.max(bounds.1 - (s.hi - s.hi_error)));
+    let span = Span { start: bounds.0 + late, end: bounds.1 - early };
     if span.end > span.start {
         spans.push(span);
     }
@@ -164,14 +138,8 @@ mod tests {
             volume: Some(EdgeBreakVolume {
                 width: std::f64::consts::SQRT_2,
                 frames: vec![
-                    BreakFrame {
-                        outward: [0.0, h, h],
-                        across: [0.0, h, -h],
-                    },
-                    BreakFrame {
-                        outward: [h, 0.0, h],
-                        across: [h, 0.0, -h],
-                    },
+                    BreakFrame { outward: [0.0, h, h], across: [0.0, h, -h] },
+                    BreakFrame { outward: [h, 0.0, h], across: [h, 0.0, -h] },
                 ],
                 profile: BreakProfile::Flat,
             }),
@@ -183,21 +151,9 @@ mod tests {
         near(b.floor_below(-0.3, -0.3, 0.0), -0.7);
         // Outside both walls (in air or on a lower obstacle below z = 0): zero credit.
         assert_eq!(b.floor_below(0.1, 0.1, 0.0), None);
-        assert_eq!(
-            b.floor_below(0.1, 0.1, -0.5),
-            None,
-            "must not grant phantom credit outside a convex corner"
-        );
-        assert_eq!(
-            b.floor_below(0.2, 0.05, -0.5),
-            None,
-            "must not grant phantom credit past wall b in the corner"
-        );
-        assert_eq!(
-            b.floor_below(0.2, -0.2, 0.0),
-            None,
-            "must not grant credit outside wall b at top z"
-        );
+        assert_eq!(b.floor_below(0.1, 0.1, -0.5), None, "must not grant phantom credit outside a convex corner");
+        assert_eq!(b.floor_below(0.2, 0.05, -0.5), None, "must not grant phantom credit past wall b in the corner");
+        assert_eq!(b.floor_below(0.2, -0.2, 0.0), None, "must not grant credit outside wall b at top z");
     }
 
     #[test]
@@ -215,14 +171,8 @@ mod tests {
             volume: Some(EdgeBreakVolume {
                 width,
                 frames: vec![
-                    BreakFrame {
-                        outward: [0.0, s40, c40],
-                        across: [0.0, c40, -s40],
-                    },
-                    BreakFrame {
-                        outward: [s40, 0.0, c40],
-                        across: [c40, 0.0, -s40],
-                    },
+                    BreakFrame { outward: [0.0, s40, c40], across: [0.0, c40, -s40] },
+                    BreakFrame { outward: [s40, 0.0, c40], across: [c40, 0.0, -s40] },
                 ],
                 profile: BreakProfile::Flat,
             }),

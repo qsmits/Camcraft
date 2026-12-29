@@ -80,10 +80,7 @@ fn contexts(world: &World, setup: Option<&str>) -> [Option<String>; 2] {
 pub(super) fn why(world: &World, setup: Option<&str>) -> Option<String> {
     contexts(world, setup).iter().find_map(|s| {
         let post = crate::setup_mount::post_of(world, s.as_deref());
-        why_in(
-            crate::posting::post_name(&post),
-            &stored(world, s.as_deref(), &post),
-        )
+        why_in(crate::posting::post_name(&post), &stored(world, s.as_deref(), &post))
     })
 }
 
@@ -102,11 +99,7 @@ fn stored(world: &World, setup: Option<&str>, post: &crate::schema::PostRef) -> 
 /// `options` (what the script sees as `postOptions`) lets the control
 /// leave the path; `None` when it writes the path as given.
 fn why_in(name: Option<&str>, options: &Value) -> Option<String> {
-    let on = |k: &str| {
-        options
-            .get(k)
-            .is_some_and(|v| !matches!(v, Value::Bool(false) | Value::Null))
-    };
+    let on = |k: &str| options.get(k).is_some_and(|v| !matches!(v, Value::Bool(false) | Value::Null));
     if on("Smoothing") || on("smoothing") {
         return Some("contour smoothing is on in the post options".to_owned());
     }
@@ -135,13 +128,7 @@ pub(super) fn term(world: &World, setup: Option<&str>) -> u64 {
         // Only a judged post's options are read: a script file's would be
         // looked up on disk, every frame, for nothing (it is never read).
         if crate::posting::post_name(&post).is_some_and(|n| EXACT.contains(&n)) {
-            h.write(
-                format!(
-                    "{:?}",
-                    crate::setup_post_options::script_for_post(world, s, &post)
-                )
-                .as_bytes(),
-            );
+            h.write(format!("{:?}", crate::setup_post_options::script_for_post(world, s, &post)).as_bytes());
         }
     }
     h.finish()
@@ -154,12 +141,7 @@ pub(super) fn term(world: &World, setup: Option<&str>) -> u64 {
 /// `setup`'s machine: every output that holds `setup` is one machine's.
 ///
 /// [`exact_ride::posted`]: crate::operation::exact_ride::posted
-pub(crate) fn posted(
-    world: &World,
-    cps: &str,
-    options: Value,
-    setup: Option<&str>,
-) -> Result<Value, String> {
+pub(crate) fn posted(world: &World, cps: &str, options: Value, setup: Option<&str>) -> Result<Value, String> {
     let options = crate::operation::exact_ride::posted(world, cps, options, setup)?;
     let Some(why) = why_in(crate::posting::shipped_post(cps), &options) else {
         return Ok(options);
@@ -167,10 +149,7 @@ pub(crate) fn posted(
     let machine = crate::setup_mount::machine_of(world, setup);
     let ops = crate::posting::program_ops(world).unwrap_or_default();
     // #8152: a Face that was staged from the floor the cuts ahead cleared.
-    let floored = |e: &flecs_ecs::prelude::Entity| {
-        crate::model::toolpath_of(world, e)
-            .is_some_and(|t| t.path.notes.iter().any(|n| n == super::FACE_FLOOR_NOTE))
-    };
+    let floored = |e: &flecs_ecs::prelude::Entity| crate::model::toolpath_of(world, e).is_some_and(|t| t.path.notes.iter().any(|n| n == super::FACE_FLOOR_NOTE));
     let reader = ops.into_iter().find_map(|(name, e)| {
         let op = crate::model::operation_of(world, &e)?;
         let own = op.setup.as_deref();
@@ -178,15 +157,9 @@ pub(crate) fn posted(
             return None;
         }
         if super::reads(&op.params) && !super::credited(world, &name, own, false, true).is_empty() {
-            return Some((
-                name,
-                "its stepdown skips the air that earlier operations cut",
-            ));
+            return Some((name, "its stepdown skips the air that earlier operations cut"));
         }
-        (super::face_reads(&op.params) && floored(&e)).then_some((
-            name,
-            "it is staged from the floor that earlier operations cut",
-        ))
+        (super::face_reads(&op.params) && floored(&e)).then_some((name, "it is staged from the floor that earlier operations cut"))
     });
     match reader {
         None => Ok(options),

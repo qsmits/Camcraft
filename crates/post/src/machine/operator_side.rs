@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Kind, Machine, kind};
+use super::{kind, Kind, Machine};
 
 /// A side of the work envelope, named by the world axis that points out
 /// of the envelope toward the operator.
@@ -55,22 +55,14 @@ impl OperatorSide {
     pub const fn default_for(kind: Kind) -> Self {
         match kind {
             Kind::Lathe => Self::PlusY,
-            Kind::Mill
-            | Kind::MillTurn
-            | Kind::Plasma
-            | Kind::Waterjet
-            | Kind::Laser
-            | Kind::WireEdm
-            | Kind::SinkerEdm => Self::MinusY,
+            Kind::Mill | Kind::MillTurn | Kind::Plasma | Kind::Waterjet | Kind::Laser | Kind::WireEdm | Kind::SinkerEdm => Self::MinusY,
         }
     }
 
     /// The side of `machine`: the stated one, or the default of its kind.
     #[must_use]
     pub fn of(machine: &Machine) -> Self {
-        machine
-            .operator_side
-            .unwrap_or_else(|| Self::default_for(kind(Some(machine))))
+        machine.operator_side.unwrap_or_else(|| Self::default_for(kind(Some(machine))))
     }
 
     /// The world axis (0 = X, 1 = Y) and the sign that point from the

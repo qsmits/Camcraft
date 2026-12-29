@@ -78,12 +78,7 @@ fn first_worlds_on_many_threads_never_crash() {
         let children: Vec<_> = (0..WAVE)
             .map(|_| {
                 Command::new(&exe)
-                    .args([
-                        "--exact",
-                        "first_worlds_on_many_threads_never_crash",
-                        "--test-threads=1",
-                        "-q",
-                    ])
+                    .args(["--exact", "first_worlds_on_many_threads_never_crash", "--test-threads=1", "-q"])
                     .env(CHILD_ENV, "1")
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())

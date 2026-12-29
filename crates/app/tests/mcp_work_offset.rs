@@ -12,7 +12,7 @@
 //! selection; no vendor material consulted.
 
 use camcraft_app::mcp::Server;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 struct Client {
     server: Server,
@@ -21,10 +21,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self {
-            server: Server::new(),
-            next: 1,
-        };
+        let mut c = Self { server: Server::new(), next: 1 };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -39,16 +36,9 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -68,10 +58,7 @@ impl Client {
 /// One declared setup on a boxed stock, posting with the default post.
 fn one_setup() -> Client {
     let mut c = Client::new();
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 50.0, "dy": 40.0, "dz": 10.0 } }));
     c.ok("add_setup", json!({}));
     c
 }
@@ -128,14 +115,7 @@ fn an_offset_the_setups_post_cannot_express_is_refused_by_setup_name() {
     assert!(e.contains("setup Setup1"), "refused by setup name: {e}");
     assert!(e.contains("1-6"), "says the post's range: {e}");
     assert_eq!(wcs(&mut c)["index"], json!(1), "nothing changed");
-    for bad in [
-        json!(0),
-        json!(-1),
-        json!(2.5),
-        json!(256),
-        json!("G60"),
-        json!(true),
-    ] {
+    for bad in [json!(0), json!(-1), json!(2.5), json!(256), json!("G60"), json!(true)] {
         let e = c.refused("set_work_offset", json!({ "index": bad }));
         assert!(e.contains("G54-G59"), "{bad}: {e}");
     }
@@ -147,15 +127,8 @@ fn an_offset_the_setups_post_cannot_express_is_refused_by_setup_name() {
 fn the_schema_offers_index_and_keeps_word() {
     let mut c = Client::new();
     let tools = c.request("tools/list", json!({}));
-    let list = tools["result"]["tools"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    let t = list
-        .iter()
-        .find(|t| t["name"] == json!("set_work_offset"))
-        .cloned()
-        .unwrap_or_default();
+    let list = tools["result"]["tools"].as_array().cloned().unwrap_or_default();
+    let t = list.iter().find(|t| t["name"] == json!("set_work_offset")).cloned().unwrap_or_default();
     let props = &t["inputSchema"]["properties"];
     assert!(props["index"].is_object(), "{t}");
     assert!(props["word"].is_object(), "{t}");

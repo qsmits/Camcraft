@@ -13,9 +13,9 @@
 
 mod undercut_support;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::Path;
-use undercut_support::{Client, tmp_dir, write_box_stl, write_tslot_stl};
+use undercut_support::{tmp_dir, write_box_stl, write_tslot_stl, Client};
 
 /// The T-slot block, a 6 mm end mill for the neck slot, and `LP-6`: a
 /// 6 mm ball on a 3 mm neck that leaves the ball 4 mm above the tip.
@@ -24,10 +24,7 @@ fn job(dir: &Path) -> Client {
     write_tslot_stl(&stl);
     let mut c = Client::new();
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 60.0, "dy": 40.0, "dz": 20.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 40.0, "dz": 20.0 } }));
     c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
     let job = c.ok("get_job", json!({}));
     let mut def = job["tools"][0]["definition"].clone();
@@ -41,10 +38,7 @@ fn job(dir: &Path) -> Client {
     if let Some(o) = def.as_object_mut() {
         o.remove("cutting_data");
     }
-    c.ok(
-        "add_tool",
-        json!({ "name": "LP-6", "definition": def, "holder": "none" }),
-    );
+    c.ok("add_tool", json!({ "name": "LP-6", "definition": def, "holder": "none" }));
     c.ok("add_operation", json!({
         "kind": "Slot", "tool": "EM-0600-4FL", "source": "tslot", "name": "Neck",
         "params": {
@@ -64,10 +58,7 @@ fn job(dir: &Path) -> Client {
 }
 
 fn post(c: &mut Client, dir: &Path, name: &str) -> (bool, Value) {
-    c.call(
-        "post",
-        json!({ "output": dir.join(name).display().to_string(), "post": "Fanuc" }),
-    )
+    c.call("post", json!({ "output": dir.join(name).display().to_string(), "post": "Fanuc" }))
 }
 
 /// The steel: a small block beside the run-in (X -45 to -30, tip at
@@ -78,24 +69,15 @@ fn post(c: &mut Client, dir: &Path, name: &str) -> (bool, Value) {
 fn add_steel(c: &mut Client, dir: &Path, name: &str, lift: f64) {
     let stl = dir.join(format!("{name}.stl"));
     write_box_stl(&stl, [-40.0, 1.8, 14.3 + lift], [-38.0, 2.4, 14.8 + lift]);
-    c.ok(
-        "import_model",
-        json!({ "path": stl.display().to_string(), "name": name }),
-    );
+    c.ok("import_model", json!({ "path": stl.display().to_string(), "name": name }));
     c.ok("add_fixture", json!({ "model": name }));
 }
 
 fn refused_by_the_cap(c: &mut Client, dir: &Path, name: &str) {
     let (refused, msg) = post(c, dir, name);
     let msg = msg.as_str().unwrap_or_default().to_owned();
-    assert!(
-        refused,
-        "the cap strikes the steel, yet the post went out: {msg}"
-    );
-    assert!(
-        msg.contains("Undercut") && msg.contains("strikes a fixture"),
-        "{msg}"
-    );
+    assert!(refused, "the cap strikes the steel, yet the post went out: {msg}");
+    assert!(msg.contains("Undercut") && msg.contains("strikes a fixture"), "{msg}");
     assert!(!dir.join(name).exists(), "nothing is posted");
 }
 
@@ -108,14 +90,8 @@ fn a_fixture_only_the_balls_upper_cap_reaches_holds_the_post() {
     add_steel(&mut c, &dir, "steel", 0.0);
     c.ok("generate", json!({}));
     let ver = c.ok("verify", json!({}));
-    let warned = ver["operations"]
-        .as_array()
-        .and_then(|o| o.iter().find(|o| o["key"] == json!("Undercut")))
-        .map(|o| o["warnings"].to_string());
-    assert!(
-        warned.is_some_and(|w| w.contains("strikes a fixture")),
-        "generation saw the cap hit: {ver}"
-    );
+    let warned = ver["operations"].as_array().and_then(|o| o.iter().find(|o| o["key"] == json!("Undercut"))).map(|o| o["warnings"].to_string());
+    assert!(warned.is_some_and(|w| w.contains("strikes a fixture")), "generation saw the cap hit: {ver}");
     refused_by_the_cap(&mut c, &dir, "cap.nc");
     let _ = std::fs::remove_dir_all(&dir);
 }

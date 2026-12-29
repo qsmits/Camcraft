@@ -9,10 +9,8 @@
 //! Provenance: our own fixtures (#303's brick and chamfer).
 
 use camcraft_app::cl::{BreakFrame, BreakProfile, EdgeBreak, EdgeBreakVolume, Move, MoveKind};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType, SrcRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::stock_sim::breaks;
@@ -36,8 +34,7 @@ fn seeded(ty: OpType) -> OpParams {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         picks: Default::default(),
     };
     operation::retype_params(&base, ty.ordinal())
@@ -48,42 +45,14 @@ fn seeded(ty: OpType) -> OpParams {
 fn chamfered_brick() -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "brick",
-            cube(
-                Point3::new(-20.0, -10.0, 0.0),
-                Point3::new(20.0, 10.0, 10.0),
-            ),
-        ),
-    );
-    let stock = SetStock::new(
-        &world,
-        StockShape::FromModel {
-            source: "brick".into(),
-        },
-        Default::default(),
-    );
+    h.execute(&world, ImportModel::from_mesh("brick", cube(Point3::new(-20.0, -10.0, 0.0), Point3::new(20.0, 10.0, 10.0))));
+    let stock = SetStock::new(&world, StockShape::FromModel { source: "brick".into() }, Default::default());
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == CONE)
-        .map(|(_, t)| t)
-        .expect("cone");
+    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("cone");
     h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
-    let op = CreateOperation::new(
-        &world,
-        "OP",
-        CONE,
-        SrcRef::Entity("brick".into()),
-        seeded(OpType::Chamfer2D),
-    );
+    let op = CreateOperation::new(&world, "OP", CONE, SrcRef::Entity("brick".into()), seeded(OpType::Chamfer2D));
     h.execute(&world, op.expect("create"));
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
     world
 }
 
@@ -95,14 +64,11 @@ fn sink(world: &World, dz: f64) {
         m.from.z -= dz;
         m.to.z -= dz;
     }
-    e.entity_view(world)
-        .set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
+    e.entity_view(world).set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
 }
 
 fn gouge(world: &World) -> Option<String> {
-    posting::verification_gate(world)
-        .into_iter()
-        .find(|l| l.starts_with("gouge:"))
+    posting::verification_gate(world).into_iter().find(|l| l.starts_with("gouge:"))
 }
 
 /// Save, scale every cached break's depth by `k` in the file text (a
@@ -110,8 +76,7 @@ fn gouge(world: &World) -> Option<String> {
 fn edited(world: &World, k: f64) -> World {
     let path = edited_path(k);
     project::save(world, &path).expect("save");
-    let mut v: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
     fn scale(v: &mut serde_json::Value, k: f64, hits: &mut usize) {
         match v {
             serde_json::Value::Object(m) => {
@@ -144,20 +109,13 @@ fn edited(world: &World, k: f64) -> World {
 #[test]
 fn parallel_project_edits_use_distinct_paths() {
     let paths: Vec<_> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..8)
-            .map(|_| scope.spawn(|| (0..16).map(|_| edited_path(1.0)).collect::<Vec<_>>()))
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().expect("path worker"))
-            .collect()
+        let workers: Vec<_> = (0..8).map(|_| scope.spawn(|| {
+            (0..16).map(|_| edited_path(1.0)).collect::<Vec<_>>()
+        })).collect();
+        workers.into_iter().flat_map(|worker| worker.join().expect("path worker")).collect()
     });
     let unique: std::collections::HashSet<_> = paths.iter().collect();
-    assert_eq!(
-        unique.len(),
-        paths.len(),
-        "parallel helper calls must never share a project file"
-    );
+    assert_eq!(unique.len(), paths.len(), "parallel helper calls must never share a project file");
 }
 
 fn edited_path(k: f64) -> std::path::PathBuf {
@@ -172,10 +130,7 @@ fn an_inflated_record_no_longer_forgives_a_deeper_cut() {
     let world = chamfered_brick();
     assert!(gouge(&world).is_none(), "the honest chamfer posts");
     sink(&world, 0.3);
-    assert!(
-        gouge(&world).is_some(),
-        "0.3 mm under its stated break is a gouge"
-    );
+    assert!(gouge(&world).is_some(), "0.3 mm under its stated break is a gouge");
     // The hand edit: a break five times as deep would cover the 0.3 mm.
     let loaded = edited(&world, 5.0);
     let line = gouge(&loaded).expect("the inflated record forgave a real gouge");
@@ -186,10 +141,7 @@ fn an_inflated_record_no_longer_forgives_a_deeper_cut() {
 fn an_unedited_file_still_credits_its_own_break() {
     let world = chamfered_brick();
     let loaded = edited(&world, 1.0);
-    assert!(
-        gouge(&loaded).is_none(),
-        "the op's own break still posts after a round trip"
-    );
+    assert!(gouge(&loaded).is_none(), "the op's own break still posts after a round trip");
 }
 
 #[test]
@@ -197,33 +149,13 @@ fn the_bound_reads_the_ops_own_width() {
     let chamfer = seeded(OpType::Chamfer2D);
     let w = breaks::declared_width(&chamfer).expect("a chamfer declares a width");
     let edge = vec![Point3::new(0.0, 0.0, 10.0), Point3::new(10.0, 0.0, 10.0)];
-    let fits = EdgeBreak {
-        edge: edge.clone(),
-        depth: w,
-        slope: 1.0,
-        volume: None,
-    };
-    let wide = EdgeBreak {
-        edge: edge.clone(),
-        depth: 3.0 * w,
-        slope: 1.0,
-        volume: None,
-    };
+    let fits = EdgeBreak { edge: edge.clone(), depth: w, slope: 1.0, volume: None };
+    let wide = EdgeBreak { edge: edge.clone(), depth: 3.0 * w, slope: 1.0, volume: None };
     let kept = breaks::bounded("OP", &chamfer, vec![fits.clone(), wide]);
-    assert_eq!(
-        kept,
-        vec![fits.clone()],
-        "only the record within the stated width"
-    );
+    assert_eq!(kept, vec![fits.clone()], "only the record within the stated width");
     let deburr = seeded(OpType::Deburr);
-    assert!(
-        breaks::declared_width(&deburr).is_some(),
-        "a deburr declares a width"
-    );
-    assert!(
-        breaks::bounded("F", &seeded(OpType::Face), vec![fits]).is_empty(),
-        "a face declares no break"
-    );
+    assert!(breaks::declared_width(&deburr).is_some(), "a deburr declares a width");
+    assert!(breaks::bounded("F", &seeded(OpType::Face), vec![fits]).is_empty(), "a face declares no break");
 }
 
 #[test]
@@ -234,66 +166,32 @@ fn a_framed_cap_verifies_after_loading_but_a_deeper_or_forged_cut_convicts() {
     let width = breaks::declared_width(&seeded(OpType::Chamfer2D)).expect("width");
     let depth = width / 4.0;
     cached.path.moves = vec![Move {
-        rotary: None,
-        kind: MoveKind::Feed,
+        rotary: None, kind: MoveKind::Feed,
         from: Point3::new(-2.0, -10.0, 10.0 - depth),
         to: Point3::new(2.0, -10.0, 10.0 - depth),
-        feed: Some(500.0),
-        arc: None,
-        axis: None,
+        feed: Some(500.0), arc: None, axis: None,
     }];
     cached.path.breaks = vec![EdgeBreak {
-        edge: vec![
-            Point3::new(-3.0, -10.0, 10.0),
-            Point3::new(3.0, -10.0, 10.0),
-        ],
-        depth,
-        slope: 0.0,
+        edge: vec![Point3::new(-3.0, -10.0, 10.0), Point3::new(3.0, -10.0, 10.0)],
+        depth, slope: 0.0,
         volume: Some(EdgeBreakVolume {
-            width,
-            profile: BreakProfile::Flat,
-            frames: vec![BreakFrame {
-                outward: [0.0, 0.0, 1.0],
-                across: [0.0, 1.0, 0.0],
-            }],
+            width, profile: BreakProfile::Flat,
+            frames: vec![BreakFrame { outward: [0.0, 0.0, 1.0], across: [0.0, 1.0, 0.0] }],
         }),
     }];
-    e.entity_view(&world)
-        .set(camcraft_app::schema::Toolpath::new(
-            cached.path,
-            cached.warnings,
-        ));
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(cached.path, cached.warnings));
     assert!(gouge(&world).is_none(), "an honest cap verifies");
     let loaded = edited(&world, 1.0);
-    assert!(
-        gouge(&loaded).is_none(),
-        "the cap still verifies after loading"
-    );
+    assert!(gouge(&loaded).is_none(), "the cap still verifies after loading");
     sink(&world, depth);
-    assert!(
-        gouge(&world).is_some(),
-        "a cut below the cap is a real gouge"
-    );
+    assert!(gouge(&world).is_some(), "a cut below the cap is a real gouge");
     let loaded = edited(&world, 10.0);
-    assert!(
-        gouge(&loaded).is_some(),
-        "an inflated cached depth cannot forgive the gouge"
-    );
+    assert!(gouge(&loaded).is_some(), "an inflated cached depth cannot forgive the gouge");
     let mut cached = model::toolpath_of(&world, &e).expect("cache");
     cached.path.breaks[0].depth = width * 2.0;
     cached.path.breaks[0].volume.as_mut().expect("volume").width = width * 4.0;
-    assert!(
-        cached.path.breaks[0].is_sane(),
-        "the forged record is geometrically sane but exceeds its operation"
-    );
-    e.entity_view(&world)
-        .set(camcraft_app::schema::Toolpath::new(
-            cached.path,
-            cached.warnings,
-        ));
+    assert!(cached.path.breaks[0].is_sane(), "the forged record is geometrically sane but exceeds its operation");
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(cached.path, cached.warnings));
     let loaded = edited(&world, 1.0);
-    assert!(
-        gouge(&loaded).is_some(),
-        "inflating width and depth together cannot evade the operation bound"
-    );
+    assert!(gouge(&loaded).is_some(), "inflating width and depth together cannot evade the operation bound");
 }

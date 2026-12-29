@@ -30,14 +30,12 @@ use super::rotary_flow_checks::validate_numbers_as;
 use super::rotary_flow_guard::prove_path;
 use super::rotary_flow_pass::boxes_of;
 use super::rotary_flow_unwrap;
-use super::rotary_guided::{RotaryGuidedParams, planned};
+use super::rotary_guided::{planned, RotaryGuidedParams};
 use super::rotary_guided_link::RotaryGuidedLinks;
 use super::rotary_guided_twist::KIND;
+use super::rotary_ladder::{check_ladder, Air, AirSpec, Ladder};
+use super::rotary_ladder_run::{hop_of, join, run_levels, said_once, stock_of, stock_radius, Levels, Rungs};
 use super::rotary_keepout::Keepout;
-use super::rotary_ladder::{Air, AirSpec, Ladder, check_ladder};
-use super::rotary_ladder_run::{
-    Levels, Rungs, hop_of, join, run_levels, said_once, stock_of, stock_radius,
-};
 use super::rotary_leave::{check_leave, grown, grown_keepout, lay_down, leave_note, named};
 use super::tilt::AxisControl;
 
@@ -83,8 +81,7 @@ pub fn rotary_guided_ladder_avoiding(
     // grown by the stock to leave inside the kernel.
     let tol = ARC_FIT_TOL.min(p.tolerance) * 0.25;
     prove_path(KIND, &path, facets, &boxes_of(facets), r, tol)?;
-    path.notes
-        .extend(keep.iter().flat_map(|k| k.notes(KIND, &|q| q)));
+    path.notes.extend(keep.iter().flat_map(|k| k.notes(KIND, &|q| q)));
     Ok(path)
 }
 
@@ -119,22 +116,8 @@ fn levels(
     let stock_r = stock_radius(KIND, ax, stock)?;
     let rho_mesh = rotary_flow_unwrap::mesh_radius(ax, facets);
     let hop = hop_of(stock_r, r, rho_mesh, s, p.retract.unwrap_or(p.clearance));
-    let rungs = Rungs {
-        kind: KIND,
-        ax,
-        stock_r,
-        r,
-        s,
-        l,
-        hop,
-        user: (p.clearance, p.retract),
-        reach: "the passes",
-        read: None,
-        leaned: false,
-    };
-    run_levels(&rungs, &mut |spec| {
-        level(guides, (facets, ax), p, (c, keep), s, hop, spec)
-    })
+    let rungs = Rungs { kind: KIND, ax, stock_r, r, s, l, hop, user: (p.clearance, p.retract), reach: "the passes", read: None, leaned: false };
+    run_levels(&rungs, &mut |spec| level(guides, (facets, ax), p, (c, keep), s, hop, spec))
 }
 
 /// The options a level cannot carry, each refused by name.
@@ -162,9 +145,7 @@ fn refuse_own(p: &RotaryGuidedParams<'_>) -> Result<(), GenError> {
     } else {
         return Ok(());
     };
-    Err(GenError::Invalid(format!(
-        "{KIND}: {why}, or leave the stepdown empty"
-    )))
+    Err(GenError::Invalid(format!("{KIND}: {why}, or leave the stepdown empty")))
 }
 
 /// One level: the finishing plan at the stock to leave `s` (#7409's
@@ -184,17 +165,12 @@ fn level(
     let tool = grown(p.tool, s);
     let q = RotaryGuidedParams {
         tool: if s == 0.0 { p.tool } else { &tool },
-        stepover: Some(
-            p.stepover
-                .unwrap_or_else(|| scallop_stepover(r, p.tolerance)),
-        ),
+        stepover: Some(p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance))),
         clearance: p.clearance.max(hop),
         retract: Some(hop),
         ..*p
     };
-    let Some(mut path) = planned(guides, (facets, ax), &q, (c, keep), (Some(spec), s))
-        .map_err(|e| named(KIND, s, e))?
-    else {
+    let Some(mut path) = planned(guides, (facets, ax), &q, (c, keep), (Some(spec), s)).map_err(|e| named(KIND, s, e))? else {
         return Ok(None);
     };
     if s > 0.0 {
@@ -238,20 +214,11 @@ const SPLIT_CAP: usize = 256;
 /// out on the line the radial drop swept the ball down to reach it
 /// (`RadialDrop`), so the ball there is as clear of the part as the drop
 /// proved; the level's swept-ball proof reads it again.
-pub(super) fn held_spans(
-    ax: &Axis,
-    air: &Air<'_>,
-    runs: Vec<Vec<Point3>>,
-    tol: f64,
-) -> Vec<Vec<Point3>> {
+pub(super) fn held_spans(ax: &Axis, air: &Air<'_>, runs: Vec<Vec<Point3>>, tol: f64) -> Vec<Vec<Point3>> {
     let mut out = Vec::with_capacity(runs.len());
     for run in &runs {
         let held = air.hold(run);
-        out.extend(
-            air.spans(&held)
-                .into_iter()
-                .map(|span| split_held(ax, air, span, tol)),
-        );
+        out.extend(air.spans(&held).into_iter().map(|span| split_held(ax, air, span, tol)));
     }
     out
 }
@@ -265,9 +232,7 @@ pub(super) fn held_spans(
 /// air skip has already read the whole chords, so the split changes no
 /// skip; a chord with both ends off the floor is the plan's own, kept.
 fn split_held(ax: &Axis, air: &Air<'_>, span: &[Point3], tol: f64) -> Vec<Point3> {
-    let Some(need) = air.need() else {
-        return span.to_vec();
-    };
+    let Some(need) = air.need() else { return span.to_vec() };
     let mut out = Vec::with_capacity(span.len());
     for w in span.windows(2) {
         let (a, b) = (w[0], w[1]);
@@ -289,11 +254,7 @@ fn split_held(ax: &Axis, air: &Air<'_>, span: &[Point3], tol: f64) -> Vec<Point3
         let mid: Vec<Point3> = (1..n)
             .map(|i| {
                 let t = i as f64 / n as f64;
-                Point3::new(
-                    a.x + (b.x - a.x) * t,
-                    a.y + (b.y - a.y) * t,
-                    a.z + (b.z - a.z) * t,
-                )
+                Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
             })
             .collect();
         out.extend(air.hold(&mid));

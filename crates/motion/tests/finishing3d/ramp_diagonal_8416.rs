@@ -8,7 +8,7 @@
 //! Provenance: the issue's own ridge geometry; no vendor material.
 
 use camcraft_motion::cl::MoveKind;
-use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink, parallel};
+use camcraft_motion::finishing3d::{parallel, Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::stock_sim::dist_seg_tri;
 
@@ -37,12 +37,7 @@ fn ridge_plate(crest: f64) -> Vec<Triangle> {
     for i in 0..prof.len() {
         let (y0, z0) = prof[i];
         let (y1, z1) = prof[(i + 1) % prof.len()];
-        let (a, b, c, d) = (
-            p3(0.0, y0, z0),
-            p3(0.0, y1, z1),
-            p3(20.0, y1, z1),
-            p3(20.0, y0, z0),
-        );
+        let (a, b, c, d) = (p3(0.0, y0, z0), p3(0.0, y1, z1), p3(20.0, y1, z1), p3(20.0, y0, z0));
         tris.push(Triangle::new(a, b, c));
         tris.push(Triangle::new(a, c, d));
     }
@@ -53,16 +48,8 @@ fn ridge_plate(crest: f64) -> Vec<Triangle> {
         ((crest - half, 2.0), (crest + half, 2.0), (crest, 3.0)),
     ];
     for (a, b, c) in cap_tris {
-        tris.push(Triangle::new(
-            p3(20.0, a.0, a.1),
-            p3(20.0, b.0, b.1),
-            p3(20.0, c.0, c.1),
-        ));
-        tris.push(Triangle::new(
-            p3(0.0, a.0, a.1),
-            p3(0.0, c.0, c.1),
-            p3(0.0, b.0, b.1),
-        ));
+        tris.push(Triangle::new(p3(20.0, a.0, a.1), p3(20.0, b.0, b.1), p3(20.0, c.0, c.1)));
+        tris.push(Triangle::new(p3(0.0, a.0, a.1), p3(0.0, c.0, c.1), p3(0.0, b.0, b.1)));
     }
     tris
 }
@@ -138,12 +125,7 @@ fn plate_with_optional_ridge(ridge: Option<(f64, f64, f64)>) -> Vec<Triangle> {
     for i in 0..prof.len() {
         let (y0, z0) = prof[i];
         let (y1, z1) = prof[(i + 1) % prof.len()];
-        let (a, b, c, d) = (
-            p3(0.0, y0, z0),
-            p3(0.0, y1, z1),
-            p3(20.0, y1, z1),
-            p3(20.0, y0, z0),
-        );
+        let (a, b, c, d) = (p3(0.0, y0, z0), p3(0.0, y1, z1), p3(20.0, y1, z1), p3(20.0, y0, z0));
         tris.push(Triangle::new(a, b, c));
         tris.push(Triangle::new(a, c, d));
     }
@@ -156,24 +138,13 @@ fn plate_with_optional_ridge(ridge: Option<(f64, f64, f64)>) -> Vec<Triangle> {
         cap_tris.push(((crest - half, 2.0), (crest + half, 2.0), (crest, 2.0 + h)));
     }
     for (a, b, c) in cap_tris {
-        tris.push(Triangle::new(
-            p3(20.0, a.0, a.1),
-            p3(20.0, b.0, b.1),
-            p3(20.0, c.0, c.1),
-        ));
-        tris.push(Triangle::new(
-            p3(0.0, a.0, a.1),
-            p3(0.0, c.0, c.1),
-            p3(0.0, b.0, b.1),
-        ));
+        tris.push(Triangle::new(p3(20.0, a.0, a.1), p3(20.0, b.0, b.1), p3(20.0, c.0, c.1)));
+        tris.push(Triangle::new(p3(0.0, a.0, a.1), p3(0.0, c.0, c.1), p3(0.0, b.0, b.1)));
     }
     tris
 }
 
-fn worst_feed_dip(
-    mesh: &[Triangle],
-    path: &camcraft_motion::cl::Toolpath,
-) -> (f64, Option<(usize, Point3, Point3)>) {
+fn worst_feed_dip(mesh: &[Triangle], path: &camcraft_motion::cl::Toolpath) -> (f64, Option<(usize, Point3, Point3)>) {
     let mut worst_dip = 0.0_f64;
     let mut worst_move = None;
     for (i, m) in path.moves.iter().enumerate() {
@@ -197,29 +168,16 @@ fn worst_feed_dip(
 fn ramp_diagonal_link_stays_on_flat_floor() {
     let mesh = flat_plate();
     let path = parallel(&mesh, &ramp_params(0.05)).expect("flat ramp path generates");
-    let plunges = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .count();
+    let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
     let inter_row_feeds = path
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Feed && (m.to.y - m.from.y).abs() > 0.5)
         .count();
-    assert_eq!(
-        plunges, 1,
-        "flat floor must keep every inter-row link down without hopping"
-    );
-    assert!(
-        inter_row_feeds >= 1,
-        "flat floor must contain inter-row diagonal/feed links"
-    );
+    assert_eq!(plunges, 1, "flat floor must keep every inter-row link down without hopping");
+    assert!(inter_row_feeds >= 1, "flat floor must contain inter-row diagonal/feed links");
     let (dip, mv) = worst_feed_dip(&mesh, &path);
-    assert!(
-        dip < 1e-6,
-        "flat floor feed move dipped {dip:.8} mm at {mv:?}"
-    );
+    assert!(dip < 1e-6, "flat floor feed move dipped {dip:.8} mm at {mv:?}");
 }
 
 #[test]
@@ -237,10 +195,7 @@ fn narrow_ridge_between_probes_is_refused_by_exact_sweep() {
         .expect("flat reference has an inter-row link");
     let d = (link.to.x - link.from.x).hypot(link.to.y - link.from.y);
     let n = (d / (tol * 0.25)).ceil() as i64;
-    assert!(
-        n >= 3,
-        "link must have at least two interior probes, got n={n}"
-    );
+    assert!(n >= 3, "link must have at least two interior probes, got n={n}");
     // Midpoint between probe k=1 and probe k=2.
     let t_mid = 1.5 / n as f64;
     let crest = link.from.y + (link.to.y - link.from.y) * t_mid;
@@ -254,13 +209,6 @@ fn narrow_ridge_between_probes_is_refused_by_exact_sweep() {
         dip < 1e-6,
         "crest {crest:.6} between probes: feed move dipped {dip:.6} mm into the ridge at {mv:?}"
     );
-    let plunges = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .count();
-    assert!(
-        plunges >= 2,
-        "narrow ridge between probes must force a hop (got {plunges} plunge(s))"
-    );
+    let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    assert!(plunges >= 2, "narrow ridge between probes must force a hop (got {plunges} plunge(s))");
 }

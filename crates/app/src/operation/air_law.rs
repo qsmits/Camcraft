@@ -5,8 +5,8 @@ use crate::geometry::Triangle;
 use crate::tools::ToolGeom;
 use crate::verify::{self, Mode};
 
-use super::OpParams;
 use super::material::{GOUGE_TOL, Z_TOL};
+use super::OpParams;
 
 /// The note an all-air finish carries. The envelope laws speak only
 /// where the swept ball meets the part, so a finish whose every cut
@@ -34,8 +34,7 @@ pub const FACE_AIR_LEAD: &str = "Face cuts no material:";
 /// The words every all-air note of a milling kind ends with (ops proposal
 /// C5, provisional): "<kind> cuts no material: every cut stands at or above
 /// the stock top - check its heights".
-pub const CUTS_AIR_TAIL: &str =
-    "cuts no material: every cut stands at or above the stock top - check its heights";
+pub const CUTS_AIR_TAIL: &str = "cuts no material: every cut stands at or above the stock top - check its heights";
 
 /// Whether `note` says that an operation removes nothing: [`AIR_NOTE`],
 /// [`FACE_AIR_NOTE`] or a C5 note of another milling kind.
@@ -52,23 +51,8 @@ fn reads_air(params: &OpParams) -> bool {
     use super::OpType as K;
     matches!(
         params.kind(),
-        K::Contour
-            | K::Pocket
-            | K::Slot
-            | K::Trace
-            | K::Adaptive2D
-            | K::Offset2D
-            | K::Engrave
-            | K::Chamfer2D
-            | K::Circular
-            | K::Thread
-            | K::Drill
-            | K::Bore
-            | K::Pocket3D
-            | K::Deburr
-            | K::TrochoidalSlot
-            | K::SlotUndercut
-            | K::VCarve
+        K::Contour | K::Pocket | K::Slot | K::Trace | K::Adaptive2D | K::Offset2D | K::Engrave | K::Chamfer2D | K::Circular | K::Thread
+            | K::Drill | K::Bore | K::Pocket3D | K::Deburr | K::TrochoidalSlot | K::SlotUndercut | K::VCarve
     )
 }
 
@@ -94,19 +78,11 @@ pub(super) fn air_noted(
     {
         path.notes.push(AIR_NOTE.to_owned());
     }
-    if matches!(params, OpParams::Face { .. })
-        && face_cuts_air(&path, solids, stock_top_z, geom)
-        && !path.notes.iter().any(|n| n == FACE_AIR_NOTE)
-    {
+    if matches!(params, OpParams::Face { .. }) && face_cuts_air(&path, solids, stock_top_z, geom) && !path.notes.iter().any(|n| n == FACE_AIR_NOTE) {
         path.notes.push(FACE_AIR_NOTE.to_owned());
     }
-    if reads_air(params)
-        && face_cuts_air(&path, solids, stock_top_z, geom)
-        && !path.notes.iter().any(|n| is_air_note(n))
-    {
-        let kind = super::KindInfo::ALL
-            .get(params.kind().ordinal())
-            .map_or("Operation", |k| k.label);
+    if reads_air(params) && face_cuts_air(&path, solids, stock_top_z, geom) && !path.notes.iter().any(|n| is_air_note(n)) {
+        let kind = super::KindInfo::ALL.get(params.kind().ordinal()).map_or("Operation", |k| k.label);
         path.notes.push(format!("{kind} {CUTS_AIR_TAIL}"));
     }
     path
@@ -116,17 +92,8 @@ pub(super) fn air_noted(
 /// stock top and every vertex of `solids`) less [`Z_TOL`]: a cut AT the
 /// top removes nothing. Same proof as [`AIR_NOTE`]'s (upright, planar
 /// cuts only), on a floor that the cut may touch.
-fn face_cuts_air(
-    path: &Toolpath,
-    solids: [&[Triangle]; 3],
-    stock_top_z: f64,
-    geom: &ToolGeom,
-) -> bool {
-    let top = solids
-        .iter()
-        .flat_map(|s| s.iter())
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-        .fold(stock_top_z, f64::max);
+fn face_cuts_air(path: &Toolpath, solids: [&[Triangle]; 3], stock_top_z: f64, geom: &ToolGeom) -> bool {
+    let top = solids.iter().flat_map(|s| s.iter()).flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(stock_top_z, f64::max);
     verify::cuts_no_material(path, None, top - Z_TOL, geom, 0.0)
 }
 
@@ -151,11 +118,7 @@ mod tests {
     /// One part facet whose top vertex stands at Z 10.
     fn part() -> Vec<Triangle> {
         let p = Point3::new;
-        vec![Triangle::new(
-            p(0.0, 0.0, 0.0),
-            p(10.0, 0.0, 0.0),
-            p(0.0, 10.0, 10.0),
-        )]
+        vec![Triangle::new(p(0.0, 0.0, 0.0), p(10.0, 0.0, 0.0), p(0.0, 10.0, 10.0))]
     }
 
     fn finish() -> OpParams {
@@ -179,121 +142,36 @@ mod tests {
         let f = part();
         // Above the part top (10) and the stock top (12): noted, once
         // even when re-run on an already noted path.
-        let t = air_noted(
-            pass(15.0),
-            (Mode::Envelope, &finish()),
-            [&f, &[], &[]],
-            12.0,
-            &geom(),
-        );
+        let t = air_noted(pass(15.0), (Mode::Envelope, &finish()), [&f, &[], &[]], 12.0, &geom());
         assert_eq!(t.notes, vec![AIR_NOTE.to_owned()]);
-        let t = air_noted(
-            t,
-            (Mode::Envelope, &finish()),
-            [&f, &[], &[]],
-            12.0,
-            &geom(),
-        );
+        let t = air_noted(t, (Mode::Envelope, &finish()), [&f, &[], &[]], 12.0, &geom());
         assert_eq!(t.notes.len(), 1);
         // Between the part top and the stock top: it may cut stock, so
         // no proof and no note.
-        assert!(
-            air_noted(
-                pass(11.0),
-                (Mode::Envelope, &finish()),
-                [&f, &[], &[]],
-                12.0,
-                &geom()
-            )
-            .notes
-            .is_empty()
-        );
+        assert!(air_noted(pass(11.0), (Mode::Envelope, &finish()), [&f, &[], &[]], 12.0, &geom()).notes.is_empty());
         // Down at the part: it cuts.
-        assert!(
-            air_noted(
-                pass(5.0),
-                (Mode::Envelope, &finish()),
-                [&f, &[], &[]],
-                12.0,
-                &geom()
-            )
-            .notes
-            .is_empty()
-        );
+        assert!(air_noted(pass(5.0), (Mode::Envelope, &finish()), [&f, &[], &[]], 12.0, &geom()).notes.is_empty());
         // Not a finish: the other kinds' air is their own laws' matter.
-        assert!(
-            air_noted(
-                pass(15.0),
-                (Mode::Boundary, &finish()),
-                [&f, &[], &[]],
-                12.0,
-                &geom()
-            )
-            .notes
-            .is_empty()
-        );
+        assert!(air_noted(pass(15.0), (Mode::Boundary, &finish()), [&f, &[], &[]], 12.0, &geom()).notes.is_empty());
     }
 
     #[test]
     fn a_face_at_or_over_the_material_top_carries_its_note_once_and_a_cutting_one_none() {
         // The part (top 10) under stock with its top at 12.
         let f = part();
-        let noted = |z: f64, keep: &[Triangle]| {
-            air_noted(
-                pass(z),
-                (Mode::Boundary, &face()),
-                [&f, keep, &[]],
-                12.0,
-                &geom(),
-            )
-            .notes
-        };
+        let noted = |z: f64, keep: &[Triangle]| air_noted(pass(z), (Mode::Boundary, &face()), [&f, keep, &[]], 12.0, &geom()).notes;
         assert!(FACE_AIR_NOTE.starts_with(FACE_AIR_LEAD));
-        assert_eq!(
-            noted(12.0, &[]),
-            vec![FACE_AIR_NOTE.to_owned()],
-            "at the stock top: air"
-        );
-        assert_eq!(
-            noted(13.0, &[]),
-            vec![FACE_AIR_NOTE.to_owned()],
-            "over the stock top: air"
-        );
-        let t = air_noted(
-            pass(12.0),
-            (Mode::Boundary, &face()),
-            [&f, &[], &[]],
-            12.0,
-            &geom(),
-        );
-        assert_eq!(
-            air_noted(t, (Mode::Boundary, &face()), [&f, &[], &[]], 12.0, &geom())
-                .notes
-                .len(),
-            1,
-            "once"
-        );
+        assert_eq!(noted(12.0, &[]), vec![FACE_AIR_NOTE.to_owned()], "at the stock top: air");
+        assert_eq!(noted(13.0, &[]), vec![FACE_AIR_NOTE.to_owned()], "over the stock top: air");
+        let t = air_noted(pass(12.0), (Mode::Boundary, &face()), [&f, &[], &[]], 12.0, &geom());
+        assert_eq!(air_noted(t, (Mode::Boundary, &face()), [&f, &[], &[]], 12.0, &geom()).notes.len(), 1, "once");
         assert!(noted(11.99, &[]).is_empty(), "0.01 into the stock cuts");
         // A kept part that stands over the stock top is material.
         let p = Point3::new;
-        let tall = [Triangle::new(
-            p(0.0, 0.0, 0.0),
-            p(10.0, 0.0, 0.0),
-            p(0.0, 10.0, 14.0),
-        )];
+        let tall = [Triangle::new(p(0.0, 0.0, 0.0), p(10.0, 0.0, 0.0), p(0.0, 10.0, 14.0))];
         assert!(noted(13.0, &tall).is_empty(), "the tall part is cut");
         // Another kind never gets the Face note.
-        assert!(
-            air_noted(
-                pass(15.0),
-                (Mode::Boundary, &finish()),
-                [&f, &[], &[]],
-                12.0,
-                &geom()
-            )
-            .notes
-            .is_empty()
-        );
+        assert!(air_noted(pass(15.0), (Mode::Boundary, &finish()), [&f, &[], &[]], 12.0, &geom()).notes.is_empty());
     }
 
     /// C5 (provisional): a milling kind whose every cut stands over the
@@ -302,61 +180,13 @@ mod tests {
     fn a_milling_kind_over_the_material_says_it_removes_nothing() {
         let f = part();
         let of = |k: super::super::OpType| super::super::seed_params(k.ordinal());
-        for kind in [
-            super::super::OpType::Pocket,
-            super::super::OpType::Contour,
-            super::super::OpType::Drill,
-        ] {
-            let t = air_noted(
-                pass(13.0),
-                (Mode::Boundary, &of(kind)),
-                [&f, &[], &[]],
-                12.0,
-                &geom(),
-            );
+        for kind in [super::super::OpType::Pocket, super::super::OpType::Contour, super::super::OpType::Drill] {
+            let t = air_noted(pass(13.0), (Mode::Boundary, &of(kind)), [&f, &[], &[]], 12.0, &geom());
             assert_eq!(t.notes.len(), 1, "{kind:?}: {:?}", t.notes);
-            assert!(
-                t.notes[0].ends_with(CUTS_AIR_TAIL) && is_air_note(&t.notes[0]),
-                "{:?}",
-                t.notes
-            );
-            assert_eq!(
-                air_noted(
-                    t,
-                    (Mode::Boundary, &of(kind)),
-                    [&f, &[], &[]],
-                    12.0,
-                    &geom()
-                )
-                .notes
-                .len(),
-                1,
-                "once"
-            );
-            assert!(
-                air_noted(
-                    pass(5.0),
-                    (Mode::Boundary, &of(kind)),
-                    [&f, &[], &[]],
-                    12.0,
-                    &geom()
-                )
-                .notes
-                .is_empty(),
-                "{kind:?} cuts"
-            );
+            assert!(t.notes[0].ends_with(CUTS_AIR_TAIL) && is_air_note(&t.notes[0]), "{:?}", t.notes);
+            assert_eq!(air_noted(t, (Mode::Boundary, &of(kind)), [&f, &[], &[]], 12.0, &geom()).notes.len(), 1, "once");
+            assert!(air_noted(pass(5.0), (Mode::Boundary, &of(kind)), [&f, &[], &[]], 12.0, &geom()).notes.is_empty(), "{kind:?} cuts");
         }
-        assert!(
-            air_noted(
-                pass(13.0),
-                (Mode::Boundary, &of(super::super::OpType::Probe)),
-                [&f, &[], &[]],
-                12.0,
-                &geom()
-            )
-            .notes
-            .is_empty(),
-            "a probe touches"
-        );
+        assert!(air_noted(pass(13.0), (Mode::Boundary, &of(super::super::OpType::Probe)), [&f, &[], &[]], 12.0, &geom()).notes.is_empty(), "a probe touches");
     }
 }

@@ -19,7 +19,7 @@ use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geo2d::Point2;
 use camcraft_post::geometry::Point3;
 use camcraft_post::post::cnc;
-use camcraft_post::post::{Dump, dump, engine};
+use camcraft_post::post::{dump, engine, Dump};
 use serde_json::json;
 use std::path::Path;
 
@@ -64,8 +64,7 @@ fn path() -> Toolpath {
     let end = p(10.0 + 5.0 * t.sin(), 5.0 - 5.0 * t.cos());
     Toolpath::new(vec![
         Move::new(MoveKind::Feed, p(0.0, 0.0), p(10.0, 0.0), Some(800.0)),
-        Move::new(MoveKind::Feed, p(10.0, 0.0), end, Some(800.0))
-            .with_arc(Point2::new(10.0, 5.0), true),
+        Move::new(MoveKind::Feed, p(10.0, 0.0), end, Some(800.0)).with_arc(Point2::new(10.0, 5.0), true),
         Move::new(MoveKind::Feed, end, p(20.0, 0.0), Some(800.0)),
     ])
 }
@@ -75,15 +74,9 @@ fn a_sub_micrometre_arc_through_a_cl_dump_posts_no_full_circle_on_fanuc() {
     let t = path();
     assert_eq!(t.arc_count(), 1, "the fixture holds the arc");
     let direct = fanuc(&stream(&t));
-    assert!(
-        arc_blocks(&direct, false).is_empty(),
-        "direct: the short arc posts as a line: {direct}"
-    );
+    assert!(arc_blocks(&direct, false).is_empty(), "direct: the short arc posts as a line: {direct}");
     let text = to_text(&t).expect("finite");
     let read = from_text(&text).unwrap_or_else(|e| panic!("{e}: {text}"));
     let via_cl = fanuc(&stream(&read));
-    assert!(
-        arc_blocks(&via_cl, false).is_empty(),
-        "#3491: via the .cl text the arc posts a full circle: {text}\n{via_cl}"
-    );
+    assert!(arc_blocks(&via_cl, false).is_empty(), "#3491: via the .cl text the arc posts a full circle: {text}\n{via_cl}");
 }

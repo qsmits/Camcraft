@@ -152,20 +152,8 @@ mod tests {
 
     #[test]
     fn each_form_states_its_flank_angle() {
-        assert_eq!(
-            (
-                ThreadForm::Iso60.angle_deg(),
-                ThreadForm::Iso60.half_angle_deg()
-            ),
-            (60.0, 30.0)
-        );
-        assert_eq!(
-            (
-                ThreadForm::Whitworth55.angle_deg(),
-                ThreadForm::Whitworth55.half_angle_deg()
-            ),
-            (55.0, 27.5)
-        );
+        assert_eq!((ThreadForm::Iso60.angle_deg(), ThreadForm::Iso60.half_angle_deg()), (60.0, 30.0));
+        assert_eq!((ThreadForm::Whitworth55.angle_deg(), ThreadForm::Whitworth55.half_angle_deg()), (55.0, 27.5));
         assert_eq!(ThreadForm::default(), ThreadForm::Iso60);
     }
 
@@ -176,21 +164,9 @@ mod tests {
             assert_eq!(text, format!("\"{}\"", form.word()));
             assert_eq!(serde_json::from_str::<ThreadForm>(&text).ok(), Some(form));
         }
-        for word in [
-            "\"trapezoidal30\"",
-            "\"acme29\"",
-            "\"npt60\"",
-            "\"bspt55\"",
-            "60",
-            "null",
-        ] {
-            let err = serde_json::from_str::<ThreadForm>(word)
-                .expect_err("no law")
-                .to_string();
-            assert!(
-                err.contains("thread form must be iso60 or whitworth55"),
-                "{word}: {err}"
-            );
+        for word in ["\"trapezoidal30\"", "\"acme29\"", "\"npt60\"", "\"bspt55\"", "60", "null"] {
+            let err = serde_json::from_str::<ThreadForm>(word).expect_err("no law").to_string();
+            assert!(err.contains("thread form must be iso60 or whitworth55"), "{word}: {err}");
         }
     }
 }

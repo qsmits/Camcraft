@@ -91,11 +91,7 @@ impl Toolpath {
     /// generator wrote it so, else information.
     #[must_use]
     pub fn note_kind(&self, note: &str) -> NoteKind {
-        if self.lost.iter().any(|n| n == note) {
-            NoteKind::LostCoverage
-        } else {
-            NoteKind::Info
-        }
+        if self.lost.iter().any(|n| n == note) { NoteKind::LostCoverage } else { NoteKind::Info }
     }
 
     /// True when a generator marked a note of this path as lost coverage.
@@ -145,21 +141,12 @@ mod tests {
         let mut path = b.finish();
         assert_eq!(path.notes.len(), 3, "a lost note is also a note");
         assert_eq!(path.lost, vec!["rings: 2 ring entries refused".to_owned()]);
-        assert_eq!(
-            path.note_kind("rings: 2 ring entries refused"),
-            NoteKind::LostCoverage
-        );
-        assert_eq!(
-            path.note_kind("entry: ramp along the pass instead"),
-            NoteKind::Info
-        );
+        assert_eq!(path.note_kind("rings: 2 ring entries refused"), NoteKind::LostCoverage);
+        assert_eq!(path.note_kind("entry: ramp along the pass instead"), NoteKind::Info);
         assert!(path.lost_coverage());
 
         // A join carries each lost note once.
-        path.take_lost(vec![
-            "rings: 2 ring entries refused".to_owned(),
-            "raster: 1 sample refused".to_owned(),
-        ]);
+        path.take_lost(vec!["rings: 2 ring entries refused".to_owned(), "raster: 1 sample refused".to_owned()]);
         assert_eq!(path.lost.len(), 2, "{:?}", path.lost);
 
         let quiet = PathBuilder::new(Point3::new(0.0, 0.0, 10.0)).finish();
@@ -170,43 +157,21 @@ mod tests {
     /// copies of one path say each lost note once.
     #[test]
     fn a_lost_note_survives_each_copy_and_transform() {
-        use crate::cl::transform;
         use crate::cl::{Move, MoveKind};
+        use crate::cl::transform;
         let lost = "rings: 3 ring entries refused".to_owned();
         let mut path = Toolpath::new(vec![
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, 0.0, 10.0),
-                Point3::new(0.0, 0.0, 1.0),
-                None,
-            ),
-            Move::new(
-                MoveKind::Feed,
-                Point3::new(0.0, 0.0, 1.0),
-                Point3::new(5.0, 0.0, 1.0),
-                Some(100.0),
-            ),
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(5.0, 0.0, 1.0),
-                Point3::new(5.0, 0.0, 10.0),
-                None,
-            ),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 10.0), Point3::new(0.0, 0.0, 1.0), None),
+            Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 1.0), Point3::new(5.0, 0.0, 1.0), Some(100.0)),
+            Move::new(MoveKind::Rapid, Point3::new(5.0, 0.0, 1.0), Point3::new(5.0, 0.0, 10.0), None),
         ]);
         path.notes.push(lost.clone());
         path.lost.push(lost.clone());
         let moved = transform::translate(&path, [10.0, 0.0, 0.0]).expect("translate");
         assert_eq!(moved.lost, vec![lost.clone()]);
-        let turned =
-            transform::transform_xy(&path, 1.0, 2.0, 90.0, crate::geo2d::Point2::new(0.0, 0.0))
-                .expect("rotate");
+        let turned = transform::transform_xy(&path, 1.0, 2.0, 90.0, crate::geo2d::Point2::new(0.0, 0.0)).expect("rotate");
         assert_eq!(turned.lost, vec![lost.clone()]);
-        let copied = transform::copies(
-            &path,
-            &[[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]],
-            10.0,
-        )
-        .expect("copies");
+        let copied = transform::copies(&path, &[[0.0, 0.0, 0.0], [20.0, 0.0, 0.0], [40.0, 0.0, 0.0]], 10.0).expect("copies");
         assert_eq!(copied.lost, vec![lost]);
     }
 
@@ -221,27 +186,14 @@ mod tests {
         b.note_once("entry: blocked");
         b.tag_notes_since(mark, "level R 2.000: ");
         b.tag_notes_since(99, "never: ");
-        assert_eq!(
-            b.notes(),
-            [
-                "before",
-                "level R 3.000: entry: blocked",
-                "level R 2.000: entry: blocked"
-            ]
-        );
+        assert_eq!(b.notes(), ["before", "level R 3.000: entry: blocked", "level R 2.000: entry: blocked"]);
 
         // A lost note tagged per level keeps its lost mark under its prefix.
         let mark = b.notes().len();
         b.note_lost("rings: 1 ring entry refused");
         b.tag_notes_since(mark, "level R 1.000: ");
         let path = b.finish();
-        assert_eq!(
-            path.lost,
-            ["level R 1.000: rings: 1 ring entry refused".to_owned()]
-        );
-        assert_eq!(
-            path.note_kind("level R 1.000: rings: 1 ring entry refused"),
-            NoteKind::LostCoverage
-        );
+        assert_eq!(path.lost, ["level R 1.000: rings: 1 ring entry refused".to_owned()]);
+        assert_eq!(path.note_kind("level R 1.000: rings: 1 ring entry refused"), NoteKind::LostCoverage);
     }
 }

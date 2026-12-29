@@ -10,12 +10,12 @@
 //! Provenance: our own UI over our own machine model (#290 D4/D5,
 //! `camcraft_post::machine::{edm, edm_codes}`); no vendor text.
 
-use camcraft_app::machine::{CONDITION_ROLES, Condition, Edm, Flushing, Tank};
+use camcraft_app::machine::{Condition, Edm, Flushing, Tank, CONDITION_ROLES};
 use camcraft_app::units::Unit;
 use egui::{ComboBox, TextEdit, Ui};
 
-use super::layout::{button, checkbox, list_row, text_field};
 use super::{fields, pages};
+use super::layout::{button, checkbox, list_row, text_field};
 
 /// The control words a wire post may ask for (#533) - offered as rows
 /// so each shows "not stated" until the user writes it from their
@@ -50,13 +50,7 @@ fn labelled_text(ui: &mut Ui, label: &str, text: &mut String, width: f32) {
 }
 
 /// A stated/unstated number row. Toggling on seeds `seed`, never 0.
-fn opt_row(
-    ui: &mut Ui,
-    label: &str,
-    v: &mut Option<f64>,
-    seed: f64,
-    show: impl FnOnce(&mut Ui, &mut f64, &str),
-) {
+fn opt_row(ui: &mut Ui, label: &str, v: &mut Option<f64>, seed: f64, show: impl FnOnce(&mut Ui, &mut f64, &str)) {
     ui.horizontal(|ui| {
         let mut stated = v.is_some();
         if checkbox(ui, &mut stated, label).changed() {
@@ -72,27 +66,9 @@ fn opt_row(
 }
 
 fn keys(ui: &mut Ui, u: Unit, e: &mut Edm) {
-    opt_row(
-        ui,
-        "lower guide Z",
-        &mut e.lower_guide_z,
-        0.0,
-        |ui, v, n| fields::num_named(ui, u, v, n),
-    );
-    opt_row(
-        ui,
-        "upper guide Z",
-        &mut e.upper_guide_z,
-        50.0,
-        |ui, v, n| fields::num_named(ui, u, v, n),
-    );
-    opt_row(
-        ui,
-        "max taper (deg)",
-        &mut e.max_taper_deg,
-        10.0,
-        fields::num_plain_named,
-    );
+    opt_row(ui, "lower guide Z", &mut e.lower_guide_z, 0.0, |ui, v, n| fields::num_named(ui, u, v, n));
+    opt_row(ui, "upper guide Z", &mut e.upper_guide_z, 50.0, |ui, v, n| fields::num_named(ui, u, v, n));
+    opt_row(ui, "max taper (deg)", &mut e.max_taper_deg, 10.0, fields::num_plain_named);
     ui.horizontal(|ui| {
         list_row(ui, "automatic threading");
         let shown = match e.awt {
@@ -100,13 +76,11 @@ fn keys(ui: &mut Ui, u: Unit, e: &mut Edm) {
             Some(true) => "yes",
             Some(false) => "no",
         };
-        let cb = ComboBox::from_id_salt("edm_awt")
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut e.awt, None, "not stated");
-                ui.selectable_value(&mut e.awt, Some(true), "yes");
-                ui.selectable_value(&mut e.awt, Some(false), "no");
-            });
+        let cb = ComboBox::from_id_salt("edm_awt").selected_text(shown).show_ui(ui, |ui| {
+            ui.selectable_value(&mut e.awt, None, "not stated");
+            ui.selectable_value(&mut e.awt, Some(true), "yes");
+            ui.selectable_value(&mut e.awt, Some(false), "no");
+        });
         fields::named(cb.response, "Automatic wire threading");
     });
     dielectric(ui, e);
@@ -118,10 +92,7 @@ fn keys(ui: &mut Ui, u: Unit, e: &mut Edm) {
     for (i, d) in e.wire_diameters.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             fields::num_named(ui, u, d, &format!("Wire diameter {}", i + 1));
-            if button(ui, "✖")
-                .on_hover_text("remove this diameter")
-                .clicked()
-            {
+            if button(ui, "✖").on_hover_text("remove this diameter").clicked() {
                 remove = Some(i);
             }
         });
@@ -141,27 +112,23 @@ fn dielectric(ui: &mut Ui, e: &mut Edm) {
     ui.horizontal(|ui| {
         list_row(ui, "tank");
         let shown = e.tank.map_or("not stated", Tank::word);
-        let cb = ComboBox::from_id_salt("edm_tank")
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut e.tank, None, "not stated");
-                for t in [Tank::Submerged, Tank::NonSubmerged] {
-                    ui.selectable_value(&mut e.tank, Some(t), t.word());
-                }
-            });
+        let cb = ComboBox::from_id_salt("edm_tank").selected_text(shown).show_ui(ui, |ui| {
+            ui.selectable_value(&mut e.tank, None, "not stated");
+            for t in [Tank::Submerged, Tank::NonSubmerged] {
+                ui.selectable_value(&mut e.tank, Some(t), t.word());
+            }
+        });
         fields::named(cb.response, "Tank");
     });
     ui.horizontal(|ui| {
         list_row(ui, "flushing");
         let shown = e.flushing.map_or("not stated", Flushing::word);
-        let cb = ComboBox::from_id_salt("edm_flushing")
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut e.flushing, None, "not stated");
-                for f in [Flushing::High, Flushing::Low] {
-                    ui.selectable_value(&mut e.flushing, Some(f), f.word());
-                }
-            });
+        let cb = ComboBox::from_id_salt("edm_flushing").selected_text(shown).show_ui(ui, |ui| {
+            ui.selectable_value(&mut e.flushing, None, "not stated");
+            for f in [Flushing::High, Flushing::Low] {
+                ui.selectable_value(&mut e.flushing, Some(f), f.word());
+            }
+        });
         fields::named(cb.response, "Flushing");
     });
     // #2686: the flushing of each skim pass. It needs the rough cut's
@@ -174,14 +141,12 @@ fn dielectric(ui: &mut Ui, e: &mut Edm) {
         ui.horizontal(|ui| {
             list_row(ui, "skim flushing");
             let shown = e.skim_flushing.map_or("not stated", Flushing::word);
-            let cb = ComboBox::from_id_salt("edm_skim_flushing")
-                .selected_text(shown)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut e.skim_flushing, None, "not stated");
-                    for f in [Flushing::High, Flushing::Low] {
-                        ui.selectable_value(&mut e.skim_flushing, Some(f), f.word());
-                    }
-                });
+            let cb = ComboBox::from_id_salt("edm_skim_flushing").selected_text(shown).show_ui(ui, |ui| {
+                ui.selectable_value(&mut e.skim_flushing, None, "not stated");
+                for f in [Flushing::High, Flushing::Low] {
+                    ui.selectable_value(&mut e.skim_flushing, Some(f), f.word());
+                }
+            });
             fields::named(cb.response, "Skim flushing");
         });
     });
@@ -191,10 +156,7 @@ fn codes(ui: &mut Ui, codes: &mut std::collections::BTreeMap<String, String>) {
     for (name, what) in KNOWN_CODES {
         ui.horizontal(|ui| {
             let mut stated = codes.contains_key(name);
-            if checkbox(ui, &mut stated, format!("code {name}"))
-                .on_hover_text(what)
-                .changed()
-            {
+            if checkbox(ui, &mut stated, format!("code {name}")).on_hover_text(what).changed() {
                 if stated {
                     codes.insert(name.to_owned(), String::new());
                 } else {
@@ -211,11 +173,7 @@ fn codes(ui: &mut Ui, codes: &mut std::collections::BTreeMap<String, String>) {
             }
         });
     }
-    let extra: Vec<String> = codes
-        .keys()
-        .filter(|k| !KNOWN_CODES.iter().any(|(n, _)| n == k))
-        .cloned()
-        .collect();
+    let extra: Vec<String> = codes.keys().filter(|k| !KNOWN_CODES.iter().any(|(n, _)| n == k)).cloned().collect();
     for k in extra {
         ui.horizontal(|ui| {
             if let Some(t) = codes.get_mut(&k) {
@@ -230,35 +188,17 @@ fn codes(ui: &mut Ui, codes: &mut std::collections::BTreeMap<String, String>) {
 
 fn conditions(ui: &mut Ui, u: Unit, e: &mut Edm) {
     if e.conditions.is_empty() {
-        list_row(
-            ui,
-            "none stated - every wire operation refuses until one is",
-        );
+        list_row(ui, "none stated - every wire operation refuses until one is");
     }
     let mut remove = None;
     for (i, c) in e.conditions.iter_mut().enumerate() {
         ui.horizontal_wrapped(|ui| {
             labelled_text(ui, &format!("Condition {} id", i + 1), &mut c.id, 70.0);
             labelled_text(ui, &format!("Condition {} name", i + 1), &mut c.name, 90.0);
-            opt_row(
-                ui,
-                &format!("gap {}", i + 1),
-                &mut c.gap,
-                0.02,
-                |ui, v, n| fields::num_named(ui, u, v, n),
-            );
-            opt_row(
-                ui,
-                &format!("wire {}", i + 1),
-                &mut c.wire_diameter,
-                0.25,
-                |ui, v, n| fields::num_named(ui, u, v, n),
-            );
+            opt_row(ui, &format!("gap {}", i + 1), &mut c.gap, 0.02, |ui, v, n| fields::num_named(ui, u, v, n));
+            opt_row(ui, &format!("wire {}", i + 1), &mut c.wire_diameter, 0.25, |ui, v, n| fields::num_named(ui, u, v, n));
             role(ui, i, c);
-            if button(ui, "✖")
-                .on_hover_text("remove this condition")
-                .clicked()
-            {
+            if button(ui, "✖").on_hover_text("remove this condition").clicked() {
                 remove = Some(i);
             }
         });
@@ -272,25 +212,16 @@ fn conditions(ui: &mut Ui, u: Unit, e: &mut Edm) {
 }
 
 fn role(ui: &mut Ui, i: usize, c: &mut Condition) {
-    let shown = if c.role.is_empty() {
-        "role not stated"
-    } else {
-        c.role.as_str()
-    };
-    let cb = ComboBox::from_id_salt(("edm-role", i))
-        .selected_text(shown)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(c.role.is_empty(), "role not stated")
-                .clicked()
-            {
-                c.role.clear();
+    let shown = if c.role.is_empty() { "role not stated" } else { c.role.as_str() };
+    let cb = ComboBox::from_id_salt(("edm-role", i)).selected_text(shown).show_ui(ui, |ui| {
+        if ui.selectable_label(c.role.is_empty(), "role not stated").clicked() {
+            c.role.clear();
+        }
+        for r in CONDITION_ROLES {
+            if ui.selectable_label(c.role == r, r).clicked() {
+                c.role = r.to_owned();
             }
-            for r in CONDITION_ROLES {
-                if ui.selectable_label(c.role == r, r).clicked() {
-                    c.role = r.to_owned();
-                }
-            }
-        });
+        }
+    });
     fields::named(cb.response, &format!("Condition {} role", i + 1));
 }

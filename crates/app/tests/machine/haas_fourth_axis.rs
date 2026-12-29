@@ -36,27 +36,17 @@ use serde_json::{Value, json};
 #[test]
 fn the_hrt210_machine_states_an_a_about_x() {
     let m = shipped(HRT);
-    assert_eq!(
-        kind(Some(&m)),
-        Kind::Mill,
-        "an A about X leans the tool: a mill"
-    );
+    assert_eq!(kind(Some(&m)), Kind::Mill, "an A about X leans the tool: a mill");
     let a = m.axes.iter().find(|a| a.name == "A").expect("an A axis");
     assert!(a.rotary, "A is a rotary");
     assert_eq!(a.axis, Some([1.0, 0.0, 0.0]), "A turns about X");
-    assert_eq!(
-        a.travel, None,
-        "the HRT210 turns continuously: no A travel is stated"
-    );
+    assert_eq!(a.travel, None, "the HRT210 turns continuously: no A travel is stated");
     // X Y Z, spindle and coolant are the VF-2's own, unchanged by the add-on.
     let base = shipped("Haas VF-2");
     let lin: Vec<_> = m.axes.iter().filter(|a| !a.rotary).cloned().collect();
     assert_eq!(lin, base.axes);
     assert_eq!(m.safe_retract_z, Some(0.0));
-    assert_eq!(
-        (m.spindle_min, m.spindle_max),
-        (base.spindle_min, base.spindle_max)
-    );
+    assert_eq!((m.spindle_min, m.spindle_max), (base.spindle_min, base.spindle_max));
     assert_eq!(m.rigid_tapping, base.rigid_tapping);
     assert_eq!(m.coolants, base.coolants);
     let p = machine::script_props(&machine::mirror(&m));
@@ -66,16 +56,9 @@ fn the_hrt210_machine_states_an_a_about_x() {
     // toward +Z), the opposite of ISO 841's tool-relative default.
     assert_eq!(p["rotaries"][0]["signConvention"], "table_rh");
     // The picker lists it, valid, with the Haas post.
-    let e = camcraft_app::machine::library::builtins()
-        .into_iter()
-        .find(|e| e.name == HRT)
-        .expect("a picker entry");
+    let e = camcraft_app::machine::library::builtins().into_iter().find(|e| e.name == HRT).expect("a picker entry");
     assert!(e.is_valid(), "{:?}", e.refusals);
-    assert!(
-        e.posts.contains(&"Haas"),
-        "the picker offers the Haas post: {:?}",
-        e.posts
-    );
+    assert!(e.posts.contains(&"Haas"), "the picker offers the Haas post: {:?}", e.posts);
 }
 
 /// The golden: four faces, each indexed alone with Z up between M11 and
@@ -89,11 +72,7 @@ fn an_indexed_four_face_job_posts_a_between_operations() {
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(&path, &nc).unwrap_or_else(|e| panic!("{GOLDEN}: {e}"));
     } else {
-        assert_eq!(
-            nc,
-            read(GOLDEN),
-            "{GOLDEN} is stale; regenerate with WRITE_GOLDEN=1"
-        );
+        assert_eq!(nc, read(GOLDEN), "{GOLDEN} is stale; regenerate with WRITE_GOLDEN=1");
     }
     let lines: Vec<&str> = nc.lines().collect();
     // Every A word stands alone on a G0 line: Z up, release, turn, engage.
@@ -102,45 +81,18 @@ fn an_indexed_four_face_job_posts_a_between_operations() {
     // A-270 after A-180, the same face 360 on.
     let a_lines: Vec<usize> = (0..lines.len()).filter(|&i| has_a(lines[i])).collect();
     let want = ["G0 A0.", "G0 A-90.", "G0 A-180.", "G0 A-270.", "G0 A0."];
-    assert_eq!(
-        a_lines.iter().map(|&i| lines[i]).collect::<Vec<_>>(),
-        want,
-        "an A word only on the index lines and the end\n{nc}"
-    );
+    assert_eq!(a_lines.iter().map(|&i| lines[i]).collect::<Vec<_>>(), want, "an A word only on the index lines and the end\n{nc}");
     for &i in &a_lines[..4] {
-        assert_eq!(
-            &lines[i - 2..=i + 1],
-            ["G53 G0 Z0.", "M11", lines[i], "M10"],
-            "Z up, M11, turn, M10\n{nc}"
-        );
+        assert_eq!(&lines[i - 2..=i + 1], ["G53 G0 Z0.", "M11", lines[i], "M10"], "Z up, M11, turn, M10\n{nc}");
         // X Y go first at the safe Z, then Z comes down: a clearance Z
         // first would drop the tool at an unknown X Y, over the rotary.
-        assert!(
-            lines[i + 2].starts_with("G0 X") && !lines[i + 2].contains('Z'),
-            "X Y first after the turn\n{nc}"
-        );
+        assert!(lines[i + 2].starts_with("G0 X") && !lines[i + 2].contains('Z'), "X Y first after the turn\n{nc}");
     }
     // The program leaves A turned to 90, so its end turns it back to 0
     // after Z goes home (absolute, after the G90).
     let end = a_lines[4];
-    assert_eq!(
-        &lines[end - 4..=end + 2],
-        [
-            "G91 G28 Z0",
-            "G28 X0 Y0",
-            "G90",
-            "M11",
-            "G0 A0.",
-            "M10",
-            "M30"
-        ],
-        "{nc}"
-    );
-    assert_eq!(
-        nc.matches("(4TH AXIS A ABOUT X - G54 Y0 Z0 ON THE A CENTERLINE)")
-            .count(),
-        1
-    );
+    assert_eq!(&lines[end - 4..=end + 2], ["G91 G28 Z0", "G28 X0 Y0", "G90", "M11", "G0 A0.", "M10", "M30"], "{nc}");
+    assert_eq!(nc.matches("(4TH AXIS A ABOUT X - G54 Y0 Z0 ON THE A CENTERLINE)").count(), 1);
     // Each section, after its index, posts the indexed-frame square: the
     // same X Y Z on every face - the turn undone exactly.
     let mut sections: Vec<Vec<[f64; 3]>> = Vec::new();
@@ -169,19 +121,12 @@ fn an_indexed_four_face_job_posts_a_between_operations() {
         }
     }
     assert_eq!(sections.len(), 4);
-    let want: Vec<[f64; 3]> = face_local()
-        .iter()
-        .filter(|(k, _, _)| *k != MoveKind::Rapid)
-        .map(|(_, l, _)| *l)
-        .collect();
+    let want: Vec<[f64; 3]> = face_local().iter().filter(|(k, _, _)| *k != MoveKind::Rapid).map(|(_, l, _)| *l).collect();
     for (i, s) in sections.iter().enumerate() {
         assert_eq!(s.len(), want.len(), "face {i}\n{nc}");
         for (got, w) in s.iter().zip(&want) {
             for k in 0..3 {
-                assert!(
-                    (got[k] - w[k]).abs() < 1.5e-3,
-                    "face {i}: {got:?} vs {w:?}\n{nc}"
-                );
+                assert!((got[k] - w[k]).abs() < 1.5e-3, "face {i}: {got:?} vs {w:?}\n{nc}");
             }
         }
     }
@@ -195,14 +140,8 @@ fn the_brake_codes_are_written_only_when_asked() {
     let out = run_opts(&mirrored(HRT), &four_face_stream(), false);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines: Vec<&str> = out.program.lines().collect();
-    assert!(
-        !lines.iter().any(|l| *l == "M10" || *l == "M11"),
-        "{}",
-        out.program
-    );
-    let turns: Vec<usize> = (0..lines.len())
-        .filter(|&i| lines[i].starts_with("G0 A"))
-        .collect();
+    assert!(!lines.iter().any(|l| *l == "M10" || *l == "M11"), "{}", out.program);
+    let turns: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].starts_with("G0 A")).collect();
     assert_eq!(turns.len(), 5, "four indexes and the end\n{}", out.program);
     for &i in &turns[..4] {
         assert_eq!(lines[i - 1], "G53 G0 Z0.", "{}", out.program);
@@ -220,29 +159,13 @@ fn a_program_that_ends_indexed_turns_a_back_to_0() {
         ("G28", ["G91 G28 Z0", "G28 X0 Y0", "G90", "G0 A0.", "M30"]),
         ("G53", ["G53 G49 G0 Z0.", "G0 A0.", "G53 G0 Y0.", "M30", ""]),
     ] {
-        let out = run_with(
-            &mirrored(HRT),
-            &s,
-            &json!({ "Units": "mm", "safeRetract": style }),
-        );
+        let out = run_with(&mirrored(HRT), &s, &json!({ "Units": "mm", "safeRetract": style }));
         assert!(out.warnings.is_empty(), "{style}: {:?}", out.warnings);
         let lines: Vec<&str> = out.program.lines().collect();
-        let end = lines
-            .iter()
-            .rposition(|l| *l == "G0 A0.")
-            .unwrap_or_else(|| panic!("{style}: the end return\n{}", out.program));
+        let end = lines.iter().rposition(|l| *l == "G0 A0.").unwrap_or_else(|| panic!("{style}: the end return\n{}", out.program));
         let tail: Vec<&str> = tail.into_iter().filter(|l| !l.is_empty()).collect();
-        let from = end
-            - tail
-                .iter()
-                .position(|l| *l == "G0 A0.")
-                .expect("the return in the tail");
-        assert_eq!(
-            &lines[from..from + tail.len()],
-            tail.as_slice(),
-            "{style}\n{}",
-            out.program
-        );
+        let from = end - tail.iter().position(|l| *l == "G0 A0.").expect("the return in the tail");
+        assert_eq!(&lines[from..from + tail.len()], tail.as_slice(), "{style}\n{}", out.program);
     }
 }
 
@@ -264,14 +187,9 @@ fn the_tool_length_offset_holds_through_the_index() {
         if ws.iter().any(|w| w.starts_with("G43")) {
             tlo = true;
         }
-        let z_move =
-            ws.iter().any(|w| w.starts_with('Z')) && !ws.contains(&"G53") && !ws.contains(&"G28");
+        let z_move = ws.iter().any(|w| w.starts_with('Z')) && !ws.contains(&"G53") && !ws.contains(&"G28");
         if ws.contains(&"G1") || (ws.contains(&"G0") && z_move) {
-            assert!(
-                tlo,
-                "a move with no tool length offset: {l}\n{}",
-                out.program
-            );
+            assert!(tlo, "a move with no tool length offset: {l}\n{}", out.program);
             cuts += 1;
         }
     }
@@ -311,11 +229,7 @@ fn the_a_word_follows_the_axis_direction_and_the_sign_convention() {
         m["kinematics"]["static"]["rotaries"][0]["signConvention"] = json!(conv);
         let out = run(&m, &tilted_stream([90.0, 0.0, 0.0]));
         assert!(out.warnings.is_empty(), "{dir} {conv}: {:?}", out.warnings);
-        assert!(
-            out.program.lines().any(|l| l == want),
-            "{dir} {conv}: want {want}\n{}",
-            out.program
-        );
+        assert!(out.program.lines().any(|l| l == want), "{dir} {conv}: want {want}\n{}", out.program);
     }
 }
 
@@ -327,34 +241,20 @@ fn the_a_word_follows_the_axis_direction_and_the_sign_convention() {
 #[test]
 fn the_table_turns_the_short_way_between_faces() {
     let mut recs = head();
-    for (n, a) in [
-        ("PAD 1", -151.05),
-        ("PAD 2", 151.05),
-        ("PAD 1 AGAIN", -151.05),
-    ] {
+    for (n, a) in [("PAD 1", -151.05), ("PAD 2", 151.05), ("PAD 1 AGAIN", -151.05)] {
         face_section(&mut recs, n, a);
     }
     let stream = cnc::serialize(&recs);
     let out = run(&mirrored(HRT), &stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let turns: Vec<&str> = out.program.lines().filter(|l| has_a(l)).collect();
-    assert_eq!(
-        turns,
-        ["G0 A151.05", "G0 A208.95", "G0 A151.05", "G0 A0."],
-        "{}",
-        out.program
-    );
+    assert_eq!(turns, ["G0 A151.05", "G0 A208.95", "G0 A151.05", "G0 A0."], "{}", out.program);
     let mut m = mirrored(HRT);
     m["kinematics"]["static"]["rotaries"][0]["travel"] = json!([-360.0, 360.0]);
     let out = run(&m, &stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let turns: Vec<&str> = out.program.lines().filter(|l| has_a(l)).collect();
-    assert_eq!(
-        turns,
-        ["G0 A151.05", "G0 A-151.05", "G0 A151.05", "G0 A0."],
-        "{}",
-        out.program
-    );
+    assert_eq!(turns, ["G0 A151.05", "G0 A-151.05", "G0 A151.05", "G0 A0."], "{}", out.program);
 }
 
 /// Two operations at tool angle `a`, the second with another tool (T4):
@@ -363,14 +263,8 @@ fn two_tool_stream(a: f64) -> String {
     let mut recs = head();
     face_section(&mut recs, "FIRST", a);
     face_section(&mut recs, "SECOND", a);
-    let i = recs
-        .iter()
-        .rposition(|r| matches!(r, cnc::Record::Tool { .. }))
-        .expect("the second operation states its tool");
-    recs[i] = cnc::Record::Tool {
-        number: 4,
-        name: "8MM END MILL".into(),
-    };
+    let i = recs.iter().rposition(|r| matches!(r, cnc::Record::Tool { .. })).expect("the second operation states its tool");
+    recs[i] = cnc::Record::Tool { number: 4, name: "8MM END MILL".into() };
     cnc::serialize(&recs)
 }
 
@@ -385,22 +279,9 @@ fn first_traverses(program: &str) -> Vec<(Vec<String>, String, String)> {
     let l = code(program);
     let mut out = Vec::new();
     for i in (0..l.len()).filter(|&i| l[i].ends_with(" M6")) {
-        let xy = (i..l.len())
-            .find(|&j| l[j].starts_with("G0 X"))
-            .unwrap_or_else(|| panic!("no X Y after {}:\n{program}", l[i]));
-        let on_the_way = l[i..xy]
-            .iter()
-            .filter(|x| {
-                x.split(' ')
-                    .any(|w| w.starts_with('Z') || w.starts_with('A'))
-            })
-            .map(|x| (*x).to_owned())
-            .collect();
-        out.push((
-            on_the_way,
-            l[xy].to_owned(),
-            l.get(xy + 1).map_or_else(String::new, |x| (*x).to_owned()),
-        ));
+        let xy = (i..l.len()).find(|&j| l[j].starts_with("G0 X")).unwrap_or_else(|| panic!("no X Y after {}:\n{program}", l[i]));
+        let on_the_way = l[i..xy].iter().filter(|x| x.split(' ').any(|w| w.starts_with('Z') || w.starts_with('A'))).map(|x| (*x).to_owned()).collect();
+        out.push((on_the_way, l[xy].to_owned(), l.get(xy + 1).map_or_else(String::new, |x| (*x).to_owned())));
     }
     out
 }
@@ -417,18 +298,9 @@ fn after_a_tool_change_x_y_go_first_at_the_safe_z() {
     let t = first_traverses(&out.program);
     assert_eq!(t.len(), 2, "{}", out.program);
     for (on_the_way, xy, next) in t {
-        assert_eq!(
-            on_the_way,
-            ["G53 G0 Z0."],
-            "only the lift moves before X Y:\n{}",
-            out.program
-        );
+        assert_eq!(on_the_way, ["G53 G0 Z0."], "only the lift moves before X Y:\n{}", out.program);
         assert_eq!(xy, "G0 X0. Y-10.", "{}", out.program);
-        assert_eq!(
-            next, "G0 X0. Y-10. Z40.",
-            "then Z, at that X Y:\n{}",
-            out.program
-        );
+        assert_eq!(next, "G0 X0. Y-10. Z40.", "then Z, at that X Y:\n{}", out.program);
     }
 }
 
@@ -442,12 +314,7 @@ fn on_the_4th_axis_a_turns_at_the_safe_z_before_x_y() {
     let t = first_traverses(&out.program);
     assert_eq!(t.len(), 2, "{}", out.program);
     for (on_the_way, xy, next) in &t {
-        assert_eq!(
-            on_the_way,
-            &["G53 G0 Z0.", "G0 A-90."],
-            "lift, A, then X Y:\n{}",
-            out.program
-        );
+        assert_eq!(on_the_way, &["G53 G0 Z0.", "G0 A-90."], "lift, A, then X Y:\n{}", out.program);
         assert_eq!(xy, "G0 X0. Y-10.", "{}", out.program);
         assert_eq!(next, "G0 X0. Y-10. Z40.", "{}", out.program);
     }
@@ -465,10 +332,7 @@ fn a_machine_with_no_safe_z_keeps_the_clearance_first() {
     let changes: Vec<usize> = (0..l.len()).filter(|&i| l[i].ends_with(" M6")).collect();
     assert_eq!(changes.len(), 2, "{}", out.program);
     for i in changes {
-        let first = l[i + 1..]
-            .iter()
-            .find(|x| x.starts_with("G0"))
-            .expect("a move after the tool change");
+        let first = l[i + 1..].iter().find(|x| x.starts_with("G0")).expect("a move after the tool change");
         assert_eq!(*first, "G0 Z40.", "{}", out.program);
     }
     assert!(!out.program.contains("G53"), "{}", out.program);

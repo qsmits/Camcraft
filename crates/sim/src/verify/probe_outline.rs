@@ -4,8 +4,8 @@
 //! the pilot band at the tip kept apart as steel that does not cut.
 //! Provenance: plane geometry of the spun side view; our own design.
 
-use camcraft_tools::meridian::{AtomShape, Bound, MIN_LEN, Meridian};
-use camcraft_tools::spun::{MAX_POINTS, SpunPoint};
+use camcraft_tools::meridian::{AtomShape, Bound, Meridian, MIN_LEN};
+use camcraft_tools::spun::{SpunPoint, MAX_POINTS};
 
 use super::{Atom, Prof};
 use crate::tools::{Tool, ToolKind};
@@ -35,8 +35,7 @@ impl Outline {
     /// the tool's diameter and flute length then stands in, which holds
     /// the outline inside it and can only over-report.
     pub(super) fn of(t: &Tool) -> Option<Self> {
-        let shaped =
-            t.kind == ToolKind::FormMill || (t.kind == ToolKind::Taper && !t.tip_form.is_sharp());
+        let shaped = t.kind == ToolKind::FormMill || (t.kind == ToolKind::Taper && !t.tip_form.is_sharp());
         if !shaped {
             return None;
         }
@@ -45,11 +44,7 @@ impl Outline {
         if p.len() < 2 || p.len() > MAX_POINTS || c.len() + 1 != p.len() {
             return None;
         }
-        let mut o = Self {
-            pts: [SpunPoint::line(0.0, 0.0); MAX_POINTS],
-            cutting: [false; MAX_POINTS],
-            n: p.len(),
-        };
+        let mut o = Self { pts: [SpunPoint::line(0.0, 0.0); MAX_POINTS], cutting: [false; MAX_POINTS], n: p.len() };
         o.pts.get_mut(..p.len())?.copy_from_slice(p);
         o.cutting.get_mut(..c.len())?.copy_from_slice(c);
         Some(o)
@@ -63,21 +58,13 @@ impl Outline {
     /// for none: the top of the leading segments that do not cut.
     pub(super) fn pilot_top(&self) -> f64 {
         let flags = self.cutting.get(..self.n.saturating_sub(1)).unwrap_or(&[]);
-        flags
-            .iter()
-            .zip(self.points().windows(2))
-            .take_while(|(c, _)| !**c)
-            .map(|(_, w)| w[1].z)
-            .fold(0.0, f64::max)
+        flags.iter().zip(self.points().windows(2)).take_while(|(c, _)| !**c).map(|(_, w)| w[1].z).fold(0.0, f64::max)
     }
 
     /// True when the outline's widest radius and top are `radius` and
     /// `flute_len`: the outline is the cutter those numbers describe.
     pub(super) fn fits(&self, radius: f64, flute_len: f64) -> bool {
-        let (r, z) = self
-            .points()
-            .iter()
-            .fold((0.0_f64, 0.0_f64), |(r, z), p| (r.max(p.r), z.max(p.z)));
+        let (r, z) = self.points().iter().fold((0.0_f64, 0.0_f64), |(r, z), p| (r.max(p.r), z.max(p.z)));
         (r - radius).abs() <= FITS && (z - flute_len).abs() <= FITS
     }
 
@@ -91,10 +78,7 @@ impl Outline {
     pub(super) fn atoms(&self) -> Option<Vec<Atom>> {
         let pts = self.points();
         let cutting = self.cutting.get(..pts.len().saturating_sub(1))?.to_vec();
-        let split = Meridian::new(pts.to_vec(), cutting)
-            .ok()?
-            .atoms(Bound::Outer, SAG)
-            .ok()?;
+        let split = Meridian::new(pts.to_vec(), cutting).ok()?.atoms(Bound::Outer, SAG).ok()?;
         let mut v: Vec<Atom> = Vec::with_capacity(split.len() + 1);
         let mut prev_cuts = false;
         for a in split {
@@ -103,29 +87,13 @@ impl Outline {
                 continue;
             }
             let prof = match a.shape {
-                AtomShape::Frustum { r0, r1 } => Prof::Frus {
-                    r0,
-                    k: (r1 - r0) / h,
-                },
-                AtomShape::Zone { zc, rc, rad } => Prof::Zone {
-                    rc,
-                    sc: zc - a.z0,
-                    rad,
-                },
+                AtomShape::Frustum { r0, r1 } => Prof::Frus { r0, k: (r1 - r0) / h },
+                AtomShape::Zone { zc, rc, rad } => Prof::Zone { rc, sc: zc - a.z0, rad },
             };
-            let mut atom = Atom {
-                z0: a.z0,
-                z1: a.z1,
-                prof,
-                cap: false,
-                seat: false,
-            };
+            let mut atom = Atom { z0: a.z0, z1: a.z1, prof, cap: false, seat: false };
             // #3370 review: a real step out between two cutting atoms,
             // not the seam of a split arc nor the top of the pilot band.
-            atom.seat = a.cutting
-                && prev_cuts
-                && v.last()
-                    .is_some_and(|p| atom.rho(atom.z0) > p.rho(p.z1) + MIN_LEN);
+            atom.seat = a.cutting && prev_cuts && v.last().is_some_and(|p| atom.rho(atom.z0) > p.rho(p.z1) + MIN_LEN);
             prev_cuts = a.cutting;
             v.push(atom);
         }
@@ -136,13 +104,7 @@ impl Outline {
         {
             // #3370 review: the shoulder at the top of a short flute.
             let z0 = (b.z - SAG).max(top.z0);
-            v.push(Atom {
-                z0,
-                z1: b.z,
-                prof: Prof::Frus { r0: b.r, k: 0.0 },
-                cap: false,
-                seat: false,
-            });
+            v.push(Atom { z0, z1: b.z, prof: Prof::Frus { r0: b.r, k: 0.0 }, cap: false, seat: false });
         }
         Some(v)
     }
@@ -165,11 +127,7 @@ pub(super) fn rise_to(atoms: &[Atom], rho: f64) -> Option<f64> {
     }
     for _ in 0..64 {
         let mid = 0.5 * (lo + hi);
-        if a.rho(mid) + EPS >= rho {
-            hi = mid
-        } else {
-            lo = mid
-        }
+        if a.rho(mid) + EPS >= rho { hi = mid } else { lo = mid }
     }
     Some(hi)
 }

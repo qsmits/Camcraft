@@ -3,12 +3,12 @@
 //! step law as a transition table (see [`Plan::new`]).
 //! Provenance: our own design record (`RECOMMENDED.md`, `## #4024`).
 
-use crate::Point2;
 use crate::entry::{Entry, Exit};
 use crate::frame::unit;
 use crate::guide::Curve;
 use crate::link::Hop;
 use crate::verdict::{Refusal, Stage};
+use crate::Point2;
 
 mod finish;
 
@@ -44,10 +44,7 @@ impl Cut {
     /// [`crate::KERNEL_TOL`]): the tool walked all of it at least as deep.
     #[must_use]
     pub fn all_at(&self, depth: f64) -> bool {
-        self.curve
-            .pts()
-            .iter()
-            .all(|q| q.depth() <= depth + crate::KERNEL_TOL)
+        self.curve.pts().iter().all(|q| q.depth() <= depth + crate::KERNEL_TOL)
     }
     /// The runs of the cut, in the plane, whose points are all at `depth`
     /// or deeper (#4556). A helix clears one pitch less each turn up, so
@@ -57,11 +54,7 @@ impl Cut {
     #[must_use]
     pub fn runs_at(&self, depth: f64) -> Vec<Vec<Point2>> {
         let pts = self.curve.pts();
-        let close = if self.curve.closed() {
-            pts.first()
-        } else {
-            None
-        };
+        let close = if self.curve.closed() { pts.first() } else { None };
         let mut out: Vec<Vec<Point2>> = Vec::new();
         let mut run: Vec<Point2> = Vec::new();
         for q in pts.iter().chain(close) {
@@ -112,8 +105,7 @@ pub const STRAY_ENTRY: &str = "an entry must start the plan, or follow an exit o
 /// Refusal reason: an exit that does not follow a cut.
 pub const STRAY_EXIT: &str = "an exit must follow a cut";
 /// Refusal reason: a plan that ends after an entry, a stay-down link or a lift.
-pub const DANGLING: &str =
-    "a plan must not end after an entry or a link: a cut and an exit must follow";
+pub const DANGLING: &str = "a plan must not end after an entry or a link: a cut and an exit must follow";
 
 /// Where the tool is between two steps.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -152,9 +144,7 @@ impl Plan {
                 (At::Ready, Step::Cut(_)) => At::CutEnd,
                 (_, Step::Cut(_)) => return Err(Refusal::new(Stage::Entry, CUT_WITHOUT_ENTRY)),
                 (At::Ready, Step::Finish(_)) => At::CutEnd,
-                (_, Step::Finish(_)) => {
-                    return Err(Refusal::new(Stage::Entry, FINISH_WITHOUT_ENTRY));
-                }
+                (_, Step::Finish(_)) => return Err(Refusal::new(Stage::Entry, FINISH_WITHOUT_ENTRY)),
                 (At::CutEnd, Step::Link(Hop::Stay(_))) => At::Ready,
                 (At::CutEnd, Step::Link(Hop::Lift(_))) => At::Lifted,
                 (_, Step::Link(_)) => return Err(Refusal::new(Stage::Link, STRAY_LINK)),

@@ -68,13 +68,7 @@ pub fn chamfer_open_runs_on_edges(
     radius: f64,
 ) -> Result<Toolpath, GenError> {
     let body = ChamferBody::over(facets, p.top_z, radius);
-    open_runs(
-        runs,
-        p,
-        section,
-        Some(&body),
-        Some(Edges { z: edge_z, facets }),
-    )
+    open_runs(runs, p, section, Some(&body), Some(Edges { z: edge_z, facets }))
 }
 
 fn open_runs(
@@ -120,20 +114,12 @@ fn open_runs(
             }
             other => other,
         })?;
-        let edge_z = edges
-            .as_ref()
-            .and_then(|e| e.z.get(index).copied().flatten());
-        let chamfer_wall::Wall {
-            material_left,
-            levels,
-            under_edge,
-        } = chamfer_wall::read(&run, p, section, edge_z)?;
+        let edge_z = edges.as_ref().and_then(|e| e.z.get(index).copied().flatten());
+        let chamfer_wall::Wall { material_left, levels, under_edge } = chamfer_wall::read(&run, p, section, edge_z)?;
         // #5621: a wall read under the picked edge leaves the whole tool
         // over the model from that edge up, so its body is read from there.
         let lifted = match (under_edge, &edges, radius) {
-            (Some(floor), Some(e), Some(radius)) => {
-                Some((ChamferBody::over(e.facets, floor, radius), floor))
-            }
+            (Some(floor), Some(e), Some(radius)) => Some((ChamferBody::over(e.facets, floor, radius), floor)),
             _ => None,
         };
         let over_edge = lifted

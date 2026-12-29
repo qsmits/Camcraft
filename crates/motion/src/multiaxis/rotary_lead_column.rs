@@ -69,21 +69,13 @@ pub(in crate::multiaxis) type Span = ((f64, f64), f64, &'static str);
 /// (the link cylinder's height over the lead point, at least 0, never
 /// past the flute top: above it the shank stands at its own radius).
 pub(in crate::multiaxis) fn spans(r: f64, s: f64, cutter: &Cutter, ball_top: f64) -> Vec<Span> {
-    let named = |w: &'static str| {
-        move |(at, rad, len): (f64, f64, f64)| ((at - r, at - r + len), rad + s, w)
-    };
-    let mut out: Vec<Span> = vec![(
-        (0.0, ball_top.max(0.0).min((cutter.flute_len - r).max(0.0))),
-        r + s,
-        "ball",
-    )];
+    let named = |w: &'static str| move |(at, rad, len): (f64, f64, f64)| ((at - r, at - r + len), rad + s, w);
+    let mut out: Vec<Span> = vec![((0.0, ball_top.max(0.0).min((cutter.flute_len - r).max(0.0))), r + s, "ball")];
     let flute_r = cutter.radius.max(r) + s;
     out.push(((0.0, (cutter.flute_len - r).max(0.0)), flute_r, "flute"));
     out.extend(cutter.shank_bands().into_iter().map(named("shank")));
     out.extend(cutter.holder_bands().into_iter().map(named("holder")));
-    out.retain(|&((a, b), rad, _)| {
-        rad.is_finite() && rad > 0.0 && a.is_finite() && b.is_finite() && b >= a
-    });
+    out.retain(|&((a, b), rad, _)| rad.is_finite() && rad > 0.0 && a.is_finite() && b.is_finite() && b >= a);
     closed(out)
 }
 
@@ -92,16 +84,8 @@ pub(in crate::multiaxis) fn spans(r: f64, s: f64, cutter: &Cutter, ball_top: f64
 pub(in crate::multiaxis) fn closed(mut spans: Vec<Span>) -> Vec<Span> {
     let mut fill = Vec::new();
     for (a, b) in uncovered(&spans) {
-        let below = spans
-            .iter()
-            .filter(|s| (s.0.1 - a).abs() <= 1e-9)
-            .map(|s| s.1)
-            .fold(0.0, f64::max);
-        let above = spans
-            .iter()
-            .filter(|s| (s.0.0 - b).abs() <= 1e-9)
-            .map(|s| s.1)
-            .fold(0.0, f64::max);
+        let below = spans.iter().filter(|s| (s.0.1 - a).abs() <= 1e-9).map(|s| s.1).fold(0.0, f64::max);
+        let above = spans.iter().filter(|s| (s.0.0 - b).abs() <= 1e-9).map(|s| s.1).fold(0.0, f64::max);
         fill.push(((a, b), below.max(above), "body"));
     }
     spans.extend(fill);
@@ -163,22 +147,14 @@ fn norm(a: Point3) -> f64 {
 /// The parallelogram the axis stretch `[a, b]` along `up` sweeps from
 /// `p` to `q` under one held pose, as its four corners in order.
 fn sheet(p: Point3, q: Point3, up: Point3, (a, b): (f64, f64)) -> [Point3; 4] {
-    [
-        add(p, scale(up, a)),
-        add(p, scale(up, b)),
-        add(q, scale(up, b)),
-        add(q, scale(up, a)),
-    ]
+    [add(p, scale(up, a)), add(p, scale(up, b)), add(q, scale(up, b)), add(q, scale(up, a))]
 }
 
 /// The distance from the facet `f` to the parallelogram `c`: exact for
 /// two convex flat pieces, as the least of each piece's edges against the
 /// other (an edge pierces the other where they cross).
 fn sheet_to(c: &[Point3; 4], f: &Triangle) -> f64 {
-    let halves = [
-        Triangle::new(c[0], c[1], c[2]),
-        Triangle::new(c[0], c[2], c[3]),
-    ];
+    let halves = [Triangle::new(c[0], c[1], c[2]), Triangle::new(c[0], c[2], c[3])];
     let mut best = f64::INFINITY;
     for k in 0..4 {
         best = best.min(seg_tri(c[k], c[(k + 1) % 4], f));
@@ -211,38 +187,22 @@ fn above(f: &Triangle, (n, l): Plane) -> Vec<Triangle> {
             poly.push(add(p, scale(q - p, hp / (hp - hq))));
         }
     }
-    (1..poly.len().saturating_sub(1))
-        .map(|k| Triangle::new(poly[0], poly[k], poly[k + 1]))
-        .collect()
+    (1..poly.len().saturating_sub(1)).map(|k| Triangle::new(poly[0], poly[k], poly[k + 1])).collect()
 }
 
 /// The facets (by index; `None`: all of them) whose boxes come within
 /// `e` of the box of the sheet `c`.
-fn screen(
-    c: &[Point3; 4],
-    model: (&[Triangle], &[[f64; 6]]),
-    e: f64,
-    ids: Option<&[u32]>,
-) -> Vec<u32> {
+fn screen(c: &[Point3; 4], model: (&[Triangle], &[[f64; 6]]), e: f64, ids: Option<&[u32]>) -> Vec<u32> {
     let lo = |f: fn(&Point3) -> f64| c.iter().map(f).fold(f64::INFINITY, f64::min) - e;
     let hi = |f: fn(&Point3) -> f64| c.iter().map(f).fold(f64::NEG_INFINITY, f64::max) + e;
-    let (x0, x1, y0, y1, z0, z1) = (
-        lo(|v| v.x),
-        hi(|v| v.x),
-        lo(|v| v.y),
-        hi(|v| v.y),
-        lo(|v| v.z),
-        hi(|v| v.z),
-    );
+    let (x0, x1, y0, y1, z0, z1) = (lo(|v| v.x), hi(|v| v.x), lo(|v| v.y), hi(|v| v.y), lo(|v| v.z), hi(|v| v.z));
     let keep = |i: &u32| {
         let bx = &model.1[*i as usize];
         !(x1 < bx[0] || x0 > bx[3] || y1 < bx[1] || y0 > bx[4] || z1 < bx[2] || z0 > bx[5])
     };
     match ids {
         Some(ids) => ids.iter().copied().filter(keep).collect(),
-        None => (0..model.0.len().min(model.1.len()) as u32)
-            .filter(keep)
-            .collect(),
+        None => (0..model.0.len().min(model.1.len()) as u32).filter(keep).collect(),
     }
 }
 
@@ -277,10 +237,7 @@ pub(in crate::multiaxis) fn short(
     for i in screen(c, model, reach, ids) {
         let f = &model.0[i as usize];
         let d = match foot {
-            Some(plane) => above(f, plane)
-                .iter()
-                .map(|t| sheet_to(c, t))
-                .fold(f64::INFINITY, f64::min),
+            Some(plane) => above(f, plane).iter().map(|t| sheet_to(c, t)).fold(f64::INFINITY, f64::min),
             None => sheet_to(c, f),
         };
         let allowed = match join {
@@ -344,32 +301,13 @@ impl Column<'_> {
         let r = self.r;
         for w in chain.windows(2) {
             let ((c0, p0), (c1, p1)) = (w[0], w[1]);
-            let at = rho(c0)
-                .ok_or_else(off_axis)?
-                .min(rho(c1).ok_or_else(off_axis)?);
-            let sp = run_on(
-                spans(r, self.s, self.cutter, hop - at),
-                (hop - at).max(0.0) + r,
-            );
-            let reach = r + sp
-                .iter()
-                .map(|x| x.0.0.abs().max(x.0.1.abs()))
-                .fold(0.0, f64::max);
+            let at = rho(c0).ok_or_else(off_axis)?.min(rho(c1).ok_or_else(off_axis)?);
+            let sp = run_on(spans(r, self.s, self.cutter, hop - at), (hop - at).max(0.0) + r);
+            let reach = r + sp.iter().map(|x| x.0.0.abs().max(x.0.1.abs())).fold(0.0, f64::max);
             let turn = norm(pt(p1) - pt(p0));
-            let k = if turn > 0.0 {
-                ((reach * turn / self.tol.max(1e-3)).ceil()).clamp(1.0, 4096.0) as usize
-            } else {
-                1
-            };
+            let k = if turn > 0.0 { ((reach * turn / self.tol.max(1e-3)).ceil()).clamp(1.0, 4096.0) as usize } else { 1 };
             let tips = (add(c0, scale(pt(p0), -r)), add(c1, scale(pt(p1), -r)));
-            let step = Step {
-                col: self,
-                sp: &sp,
-                tips,
-                poses: (p0, p1),
-                at,
-                join: join.filter(|&j| c0 == j || c1 == j),
-            };
+            let step = Step { col: self, sp: &sp, tips, poses: (p0, p1), at, join: join.filter(|&j| c0 == j || c1 == j) };
             step.piece((0.0, 1.0), k.next_power_of_two().trailing_zeros(), None)?;
         }
         Ok(())
@@ -391,18 +329,10 @@ struct Step<'a, 'c> {
 impl Step<'_, '_> {
     /// The read of the stretch `u` of the step's pose blend; `depth` the
     /// halvings left, `ids` each span's faces left by the parent's screen.
-    fn piece(
-        &self,
-        (u0, u1): (f64, f64),
-        depth: u32,
-        ids: Option<&[Vec<u32>]>,
-    ) -> Result<(), Unproved> {
+    fn piece(&self, (u0, u1): (f64, f64), depth: u32, ids: Option<&[Vec<u32>]>) -> Result<(), Unproved> {
         let (r, (p0, p1), (t0, t1)) = (self.col.r, self.poses, self.tips);
         let (Some(q0), Some(q1)) = (pose_at(p0, p1, u0), pose_at(p0, p1, u1)) else {
-            return Err((
-                "",
-                "the tool turns its pose half round beside the lead".into(),
-            ));
+            return Err(("", "the tool turns its pose half round beside the lead".into()));
         };
         let up = pt(q0);
         let along = |u: f64| add(add(t0, scale(t1 - t0, u)), scale(up, r));
@@ -421,28 +351,15 @@ impl Step<'_, '_> {
             // The plane the span's foot sweeps, lowered by the blend: the
             // axis moves `pad` at most, the foot's rim tilts `rad * drift`;
             // and by the stock to leave, as the grown solid's foot stands.
-            let low = a.dot(up).min(b.dot(up)) + s.0.0
-                - pad
-                - s.1 * drift
-                - TOUCH
-                - self.col.s
-                - self.col.grown;
+            let low = a.dot(up).min(b.dot(up)) + s.0.0 - pad - s.1 * drift - TOUCH - self.col.s - self.col.grown;
             let foot = (s.0.0 > 1e-9).then_some((up, low));
-            let got = short(
-                &c,
-                self.col.model,
-                need,
-                (at_join.as_ref().map(|j| (j, pad)), foot),
-                ids.map(|v| &v[i][..]),
-            );
+            let got = short(&c, self.col.model, need, (at_join.as_ref().map(|j| (j, pad)), foot), ids.map(|v| &v[i][..]));
             if let Some(got) = got {
                 miss = Some((s, got));
                 break;
             }
         }
-        let Some((&(_, rad, what), got)) = miss else {
-            return Ok(());
-        };
+        let Some((&(_, rad, what), got)) = miss else { return Ok(()) };
         if depth == 0 {
             let at = self.at;
             return Err((
@@ -462,12 +379,7 @@ impl Step<'_, '_> {
             .enumerate()
             .map(|(i, s)| {
                 let (c, pad, need) = read(s);
-                screen(
-                    &c,
-                    self.col.model,
-                    need + pad + 1e-6,
-                    ids.map(|v| &v[i][..]),
-                )
+                screen(&c, self.col.model, need + pad + 1e-6, ids.map(|v| &v[i][..]))
             })
             .collect();
         let m = 0.5 * (u0 + u1);

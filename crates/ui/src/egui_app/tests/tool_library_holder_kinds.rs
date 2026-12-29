@@ -32,10 +32,7 @@ fn set_query(h: &mut H, text: &str) {
 /// The names of the rows that the page lists now, in the library's groups.
 fn listed(h: &H) -> Vec<String> {
     let view = h.state().state.tool_list.holders.view();
-    view.groups
-        .iter()
-        .flat_map(|g| g.rows.iter().map(|r| r.name.clone()))
-        .collect()
+    view.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.name.clone())).collect()
 }
 
 fn code(text: &str) -> ConnectionCode {
@@ -48,27 +45,18 @@ fn each_library_holder_is_listed_and_found_by_name_taper_clamp_and_bore() {
     h.run_steps(2);
     open_holders(&mut h);
     let lib = holder_library::library();
-    assert!(
-        lib.len() >= 40,
-        "the library of main: {} holders",
-        lib.len()
-    );
+    assert!(lib.len() >= 40, "the library of main: {} holders", lib.len());
     let mut all = listed(&h);
     all.sort();
     let mut want: Vec<String> = lib.iter().map(|e| e.name()).collect();
     want.sort();
-    assert_eq!(
-        all, want,
-        "with no search the page lists each holder of the library once"
-    );
+    assert_eq!(all, want, "with no search the page lists each holder of the library once");
     for e in &lib {
         let name = e.name();
         // A clamp kind and a bore of the entry, from the entry itself.
         let bore = match e.clamp {
             Clamp::Er(er) => er.max_bore,
-            Clamp::Weldon { bore, .. }
-            | Clamp::Shrink { bore, .. }
-            | Clamp::Hydraulic { bore, .. } => bore,
+            Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => bore,
             // A clamp kind that a later change adds states its own range.
             #[allow(unreachable_patterns)]
             _ => crate::egui_app::tool_library_dialog::holder_view::clamps(e).1,
@@ -82,16 +70,9 @@ fn each_library_holder_is_listed_and_found_by_name_taper_clamp_and_bore() {
             #[allow(unreachable_patterns)]
             _ => "chuck",
         };
-        for query in [
-            name.clone(),
-            format!("{taper} {words}"),
-            format!("{} {}", name.to_lowercase(), bore),
-        ] {
+        for query in [name.clone(), format!("{taper} {words}"), format!("{} {}", name.to_lowercase(), bore)] {
             set_query(&mut h, &query);
-            assert!(
-                listed(&h).contains(&name),
-                "the search {query:?} finds {name}"
-            );
+            assert!(listed(&h).contains(&name), "the search {query:?} finds {name}");
         }
     }
     // A search that nothing matches lists nothing, and no holder matches a clamp it lacks.
@@ -99,50 +80,21 @@ fn each_library_holder_is_listed_and_found_by_name_taper_clamp_and_bore() {
     assert!(listed(&h).is_empty());
     set_query(&mut h, "hydraulic");
     let hyd = listed(&h);
-    assert!(
-        !hyd.is_empty()
-            && hyd.iter().all(|n| lib
-                .iter()
-                .any(|e| e.name() == *n && matches!(e.clamp, Clamp::Hydraulic { .. }))),
-        "{hyd:?}"
-    );
+    assert!(!hyd.is_empty() && hyd.iter().all(|n| lib.iter().any(|e| e.name() == *n && matches!(e.clamp, Clamp::Hydraulic { .. }))), "{hyd:?}");
 }
 
 /// One adapter or holder of the document for a connection on each side.
 fn document_row(id: &str, mcs: &str, csw: &str) -> (ToolComponent, ComponentGeometry) {
     let p = SpunPoint::line;
-    let body = ComponentBody::new(
-        vec![p(0.0, 0.0), p(0.0, 25.0), p(50.0, 25.0), p(50.0, 0.0)],
-        -50.0,
-    )
-    .expect("body");
-    let kind = ComponentKind::AdaptiveItem {
-        mcs: code(mcs),
-        csw: code(csw),
-    };
-    let c = ToolComponent::new(id, &format!("Doc {id}"), kind)
-        .unwrap_or_else(|e| panic!("{id}: {e:?}"));
-    (
-        c,
-        ComponentGeometry::axial("CSW", 50.0, Some(body)).expect("geometry"),
-    )
+    let body = ComponentBody::new(vec![p(0.0, 0.0), p(0.0, 25.0), p(50.0, 25.0), p(50.0, 0.0)], -50.0).expect("body");
+    let kind = ComponentKind::AdaptiveItem { mcs: code(mcs), csw: code(csw) };
+    let c = ToolComponent::new(id, &format!("Doc {id}"), kind).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+    (c, ComponentGeometry::axial("CSW", 50.0, Some(body)).expect("geometry"))
 }
 
 /// Each connection kind of `ConnectionCode`, as a text of the code.
 const KINDS: [&str; 14] = [
-    "BT40",
-    "CAT40",
-    "HSK-A63",
-    "PSC 63",
-    "KM 63",
-    "ER32",
-    "WELDON 20",
-    "CYL 20",
-    "TTS",
-    "VDI 30",
-    "BMT 55",
-    "RECT 20x20",
-    "ARBOR 22",
+    "BT40", "CAT40", "HSK-A63", "PSC 63", "KM 63", "ER32", "WELDON 20", "CYL 20", "TTS", "VDI 30", "BMT 55", "RECT 20x20", "ARBOR 22",
     "CUSTOM:Zeta",
 ];
 
@@ -153,22 +105,12 @@ fn a_document_holder_of_each_connection_kind_is_listed_and_found() {
     let mut want: Vec<(String, String)> = Vec::new();
     for (n, kind) in KINDS.iter().enumerate() {
         // As the tool side of a BT40 holder, and as the machine side of an adapter on a plain shank.
-        for (id, mcs, csw) in [
-            (format!("tool-{n:02}x"), "BT40", *kind),
-            (format!("mach-{n:02}x"), *kind, "CYL 20"),
-        ] {
+        for (id, mcs, csw) in [(format!("tool-{n:02}x"), "BT40", *kind), (format!("mach-{n:02}x"), *kind, "CYL 20")] {
             let (c, g) = document_row(&id, mcs, csw);
             let st = &mut h.state_mut().state;
             let cmd = UpsertDocumentComponent::new(&st.world, c, g).expect("upsert");
             st.history.execute(&st.world, cmd);
-            want.push((
-                format!("Doc {id}"),
-                if id.starts_with("tool-") {
-                    csw.to_owned()
-                } else {
-                    mcs.to_owned()
-                },
-            ));
+            want.push((format!("Doc {id}"), if id.starts_with("tool-") { csw.to_owned() } else { mcs.to_owned() }));
         }
     }
     h.state_mut().state.doc_version += 1;
@@ -182,10 +124,7 @@ fn a_document_holder_of_each_connection_kind_is_listed_and_found() {
         // The text of the code as the page writes it, in lower case.
         let text = code(side).to_string();
         set_query(&mut h, &text);
-        assert!(
-            listed(&h).contains(name),
-            "the search {text:?} finds {name}"
-        );
+        assert!(listed(&h).contains(name), "the search {text:?} finds {name}");
         set_query(&mut h, name);
         assert_eq!(listed(&h), vec![name.clone()], "the name finds the one row");
     }
@@ -195,24 +134,17 @@ fn a_document_holder_of_each_connection_kind_is_listed_and_found() {
 }
 
 fn off(h: &H, label: &str) -> bool {
-    library_window(h)
-        .get_by_role_and_label(Role::Button, label)
-        .accesskit_node()
-        .is_disabled()
+    library_window(h).get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
 }
 
 fn open_more(h: &mut H) {
-    library_window(h)
-        .get_by_role_and_label(Role::ComboBox, item_actions::MORE)
-        .click();
+    library_window(h).get_by_role_and_label(Role::ComboBox, item_actions::MORE).click();
     h.run_steps(3);
 }
 
 fn remove_is_off(h: &mut H) -> bool {
     open_more(h);
-    h.get_by_role_and_label(Role::Button, holder_shelf::REMOVE)
-        .accesskit_node()
-        .is_disabled()
+    h.get_by_role_and_label(Role::Button, holder_shelf::REMOVE).accesskit_node().is_disabled()
 }
 
 fn pick(h: &mut H, name: &str) {
@@ -252,16 +184,9 @@ fn only_a_holder_with_a_taper_can_be_duplicated() {
     let mut h = shell_harness();
     h.run_steps(2);
     open_holders(&mut h);
-    let straight = holder_library::library()
-        .into_iter()
-        .find(|e| e.taper.is_none())
-        .map(|e| e.name())
-        .expect("a straight-shank chuck");
+    let straight = holder_library::library().into_iter().find(|e| e.taper.is_none()).map(|e| e.name()).expect("a straight-shank chuck");
     pick(&mut h, &straight);
-    assert!(
-        off(&h, item_actions::DUPLICATE),
-        "{straight} has no taper: no copy"
-    );
+    assert!(off(&h, item_actions::DUPLICATE), "{straight} has no taper: no copy");
     pick(&mut h, "BT40 ER32");
     assert!(!off(&h, item_actions::DUPLICATE), "BT40 ER32 has a copy");
 }
@@ -275,17 +200,9 @@ fn a_selection_that_the_search_hides_is_dropped() {
     pick(&mut h, "BT40 ER32");
     assert!(!off(&h, item_actions::DUPLICATE));
     set_query(&mut h, "zzzz no such holder");
-    let held = h
-        .state()
-        .state
-        .tool_library
-        .as_ref()
-        .map(|v| (v.holders.open.clone(), v.holders.mine.clone()));
+    let held = h.state().state.tool_library.as_ref().map(|v| (v.holders.open.clone(), v.holders.mine.clone()));
     assert_eq!(held, Some((None, None)), "nothing is selected now");
-    assert!(
-        off(&h, item_actions::DUPLICATE),
-        "so no action has a target"
-    );
+    assert!(off(&h, item_actions::DUPLICATE), "so no action has a target");
 }
 
 /// The sources: "Shipped" has no holder of the document, "In project" has it.
@@ -298,23 +215,14 @@ fn the_sources_keep_the_documents_holders_apart_from_the_shipped_ones() {
     let name = "BT40 CYL 20";
     let at = |h: &mut H, source: &str| {
         if let Some(v) = h.state_mut().state.tool_library.as_mut() {
-            v.holders.browse.source = holder_shelf::SOURCES
-                .iter()
-                .position(|s| *s == source)
-                .expect("the source");
+            v.holders.browse.source = holder_shelf::SOURCES.iter().position(|s| *s == source).expect("the source");
         }
         h.run_steps(3);
         listed(h)
     };
     assert!(at(&mut h, "All").iter().any(|n| n == name));
-    assert!(
-        at(&mut h, "In project").iter().any(|n| n == name),
-        "In project lists the document's own holder"
-    );
+    assert!(at(&mut h, "In project").iter().any(|n| n == name), "In project lists the document's own holder");
     let shipped = at(&mut h, "Shipped");
-    assert!(
-        !shipped.iter().any(|n| n == name),
-        "Shipped lists none of the document"
-    );
+    assert!(!shipped.iter().any(|n| n == name), "Shipped lists none of the document");
     assert_eq!(shipped.len(), holders::rows().len());
 }

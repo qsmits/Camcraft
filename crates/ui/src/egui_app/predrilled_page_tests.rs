@@ -5,9 +5,9 @@
 //! refusal beside rest machining is named in the group.
 //! Provenance: our own page law over `camcraft_app::links::Approach`.
 
-use crate::egui_app::test_harness::Harness;
 use egui::Vec2;
 use egui::accesskit::{Role, Toggled};
+use crate::egui_app::test_harness::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use camcraft_app::commands::{AddTool, CreateOperation, ImportModel};
@@ -27,10 +27,7 @@ const SOURCE: &str = "a drilling operation ahead of this pocket";
 const LEADS: &str = "Lead in / Lead out";
 
 fn sec_index(name: &str) -> usize {
-    SECTIONS
-        .iter()
-        .position(|s| *s == name)
-        .expect("registered section")
+    SECTIONS.iter().position(|s| *s == name).expect("registered section")
 }
 
 fn pocket(rest: Option<RestParams>) -> OpParams {
@@ -66,81 +63,40 @@ fn pocket(rest: Option<RestParams>) -> OpParams {
 fn opened_pocket(rest: Option<RestParams>) -> Harness<'static, State> {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
+        shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
     state.drain_actions();
-    let em = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry");
+    let em = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
+    state.history.execute(&state.world, AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"));
     state.history.execute(
         &state.world,
-        AddTool::new(&state.world, "EM-0400-2FL", em).expect("tool"),
+        ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 10.0))),
     );
     state.history.execute(
         &state.world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-20.0, -20.0, 0.0),
-                Point3::new(20.0, 20.0, 10.0),
-            ),
-        ),
+        CreateOperation::new(&state.world, "P1", "EM-0400-2FL", SrcRef::Stock, pocket(rest)).expect("operation"),
     );
-    state.history.execute(
-        &state.world,
-        CreateOperation::new(
-            &state.world,
-            "P1",
-            "EM-0400-2FL",
-            SrcRef::Stock,
-            pocket(rest),
-        )
-        .expect("operation"),
-    );
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("P1".into())));
+    state.pending.push_back(CommandKind::Select(Some("P1".into())));
     state.drain_actions();
     state.ui_target = UiTarget::Operation("P1".into());
     state.op_tab = sec_index(LEADS);
     state.sync_ops_ui();
     let mut h = Harness::builder()
         .with_size(Vec2::new(620.0, 2600.0))
-        .build_ui_state(
-            |ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()),
-            state,
-        );
+        .build_ui_state(|ui, st: &mut State| super::pages::properties(ui, st, &super::theme::current()), state);
     h.run();
     h
 }
 
 fn live(state: &State) -> bool {
-    let op =
-        model::find_by_name(&state.world, "P1").and_then(|e| model::operation_of(&state.world, &e));
-    op.expect("P1 stays an operation")
-        .params
-        .links()
-        .expect("a pocket has links")
-        .approach
-        .predrilled
+    let op = model::find_by_name(&state.world, "P1").and_then(|e| model::operation_of(&state.world, &e));
+    op.expect("P1 stays an operation").params.links().expect("a pocket has links").approach.predrilled
 }
 
 fn draft(state: &State) -> bool {
-    state
-        .op_ui
-        .params
-        .links()
-        .expect("a pocket has links")
-        .approach
-        .predrilled
+    state.op_ui.params.links().expect("a pocket has links").approach.predrilled
 }
 
 fn switch<'a>(h: &'a Harness<'static, State>) -> egui_kittest::Node<'a> {
@@ -157,49 +113,25 @@ fn switch<'a>(h: &'a Harness<'static, State>) -> egui_kittest::Node<'a> {
 fn the_pre_drilled_group_is_on_the_pocket_lead_tab_only_and_off_by_default() {
     let mut h = opened_pocket(None);
 
-    assert_eq!(
-        h.query_all_by_label(GROUP).count(),
-        1,
-        "the group renders once on the pocket's lead tab"
-    );
-    assert_eq!(
-        switch(&h).accesskit_node().toggled(),
-        Some(Toggled::False),
-        "off by default"
-    );
-    assert!(
-        h.query_by_label_contains(SOURCE).is_none(),
-        "the body stays hidden while the group is off"
-    );
+    assert_eq!(h.query_all_by_label(GROUP).count(), 1, "the group renders once on the pocket's lead tab");
+    assert_eq!(switch(&h).accesskit_node().toggled(), Some(Toggled::False), "off by default");
+    assert!(h.query_by_label_contains(SOURCE).is_none(), "the body stays hidden while the group is off");
 
     for tab in ["Geometry", "Heights", "Passes", "Feeds"] {
-        {
-            let st = h.state_mut();
-            st.op_tab = sec_index(tab);
-            st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab);
-        } // slice 14: one group open
+        { let st = h.state_mut(); st.op_tab = sec_index(tab); st.op_groups.show_only(st.op_ui.params.kind(), st.op_tab); } // slice 14: one group open
         h.run();
-        assert!(
-            h.query_by_label(GROUP).is_none(),
-            "the group must not appear on {tab}"
-        );
+        assert!(h.query_by_label(GROUP).is_none(), "the group must not appear on {tab}");
     }
 
     // The other kinds refuse the flag at the door (`PREDRILLED_POCKET_ONLY`):
     // their pages must not offer it.
     for ty in [OpType::Contour, OpType::Adaptive2D, OpType::Slot] {
-        let kind = KindInfo::ALL
-            .iter()
-            .position(|k| k.ty == ty)
-            .expect("registered op kind");
+        let kind = KindInfo::ALL.iter().position(|k| k.ty == ty).expect("registered op kind");
         let cur = h.state().op_ui.params.clone();
         h.state_mut().op_ui.params = crate::operations::retype(&cur, kind);
         h.state_mut().op_tab = sec_index(LEADS);
         h.run();
-        assert!(
-            h.query_by_label(GROUP).is_none(),
-            "{ty} must not show the pre-drilled group"
-        );
+        assert!(h.query_by_label(GROUP).is_none(), "{ty} must not show the pre-drilled group");
     }
 }
 
@@ -209,27 +141,14 @@ fn the_pre_drilled_group_switch_edits_the_draft_and_apply_commits_an_undoable_ed
 
     switch(&h).click();
     h.run();
-    assert!(
-        draft(h.state()),
-        "the switch turns pre-drilled entry on in the draft"
-    );
+    assert!(draft(h.state()), "the switch turns pre-drilled entry on in the draft");
     assert!(!live(h.state()), "the switch never writes the world");
     assert!(
-        !h.state()
-            .pending
-            .iter()
-            .any(|c| matches!(c, CommandKind::EditOperationParams { .. })),
+        !h.state().pending.iter().any(|c| matches!(c, CommandKind::EditOperationParams { .. })),
         "the switch only edits the draft until Apply"
     );
-    assert_eq!(
-        switch(&h).accesskit_node().toggled(),
-        Some(Toggled::True),
-        "the header shows the on state"
-    );
-    assert!(
-        h.query_by_label_contains(SOURCE).is_some(),
-        "the body says where the holes come from"
-    );
+    assert_eq!(switch(&h).accesskit_node().toggled(), Some(Toggled::True), "the header shows the on state");
+    assert!(h.query_by_label_contains(SOURCE).is_some(), "the body says where the holes come from");
 
     h.get_by_label("Apply").click();
     h.run();
@@ -248,10 +167,7 @@ const ONLY: &str = super::predrilled_page::PREDRILLED_ONLY;
 
 fn approach(state: &State, live_world: bool) -> camcraft_app::links::Approach {
     let params = if live_world {
-        model::find_by_name(&state.world, "P1")
-            .and_then(|e| model::operation_of(&state.world, &e))
-            .expect("P1")
-            .params
+        model::find_by_name(&state.world, "P1").and_then(|e| model::operation_of(&state.world, &e)).expect("P1").params
     } else {
         state.op_ui.params.clone()
     };
@@ -272,52 +188,23 @@ fn only_switch<'a>(h: &'a Harness<'static, State>) -> egui_kittest::Node<'a> {
 #[test]
 fn the_pre_drilled_only_switch_is_in_the_group_and_commits_an_undoable_edit() {
     let mut h = opened_pocket(None);
-    assert!(
-        h.query_by_label(ONLY).is_none(),
-        "the switch is hidden while the group is off"
-    );
+    assert!(h.query_by_label(ONLY).is_none(), "the switch is hidden while the group is off");
 
     switch(&h).click();
     h.run();
-    assert_eq!(
-        h.query_all_by_label(ONLY).count(),
-        1,
-        "the group shows the switch once"
-    );
-    assert_eq!(
-        only_switch(&h).accesskit_node().toggled(),
-        Some(Toggled::False),
-        "off by default"
-    );
-    assert!(
-        h.query_by_label(super::predrilled_page::ONLY_CONSEQUENCE)
-            .is_none()
-    );
-    assert!(
-        h.query_by_label(super::predrilled_page::FALLBACK_CONSEQUENCE)
-            .is_some(),
-        "switch off: the fallback is said"
-    );
+    assert_eq!(h.query_all_by_label(ONLY).count(), 1, "the group shows the switch once");
+    assert_eq!(only_switch(&h).accesskit_node().toggled(), Some(Toggled::False), "off by default");
+    assert!(h.query_by_label(super::predrilled_page::ONLY_CONSEQUENCE).is_none());
+    assert!(h.query_by_label(super::predrilled_page::FALLBACK_CONSEQUENCE).is_some(), "switch off: the fallback is said");
 
     only_switch(&h).click();
     h.run();
-    assert!(
-        approach(h.state(), false).predrilled_only,
-        "the switch edits the draft"
-    );
-    assert!(
-        !approach(h.state(), true).predrilled_only,
-        "the switch never writes the world"
-    );
-    assert!(
-        h.query_by_label(super::predrilled_page::ONLY_CONSEQUENCE)
-            .is_some(),
-        "the group says what a missing hole does"
-    );
+    assert!(approach(h.state(), false).predrilled_only, "the switch edits the draft");
+    assert!(!approach(h.state(), true).predrilled_only, "the switch never writes the world");
+    assert!(h.query_by_label(super::predrilled_page::ONLY_CONSEQUENCE).is_some(), "the group says what a missing hole does");
     h.run();
     assert!(
-        h.query_by_label(super::predrilled_page::FALLBACK_CONSEQUENCE)
-            .is_none(),
+        h.query_by_label(super::predrilled_page::FALLBACK_CONSEQUENCE).is_none(),
         "with the switch on, the group never promises the Entry as a fallback"
     );
 
@@ -330,10 +217,7 @@ fn the_pre_drilled_only_switch_is_in_the_group_and_commits_an_undoable_edit() {
 
     let st = h.state_mut();
     assert!(st.history.undo(&st.world));
-    assert!(
-        !approach(st, true).predrilled_only,
-        "undo turns it off again"
-    );
+    assert!(!approach(st, true).predrilled_only, "undo turns it off again");
     assert!(st.history.redo(&st.world));
     assert!(approach(st, true).predrilled_only, "redo turns it on again");
 }
@@ -350,10 +234,7 @@ fn turning_the_pre_drilled_group_off_turns_pre_drilled_only_off() {
     switch(&h).click();
     h.run();
     let a = approach(h.state(), false);
-    assert!(
-        !a.predrilled && !a.predrilled_only,
-        "the draft never holds the switch alone (the door refuses it)"
-    );
+    assert!(!a.predrilled && !a.predrilled_only, "the draft never holds the switch alone (the door refuses it)");
 }
 
 #[test]
@@ -366,17 +247,11 @@ fn the_pre_drilled_group_names_the_refusal_beside_rest_machining() {
         allowance: 0.0,
     };
     let mut h = opened_pocket(Some(rest));
-    assert!(
-        h.query_by_label(REST_PREDRILLED).is_none(),
-        "no refusal while pre-drilled entry is off"
-    );
+    assert!(h.query_by_label(REST_PREDRILLED).is_none(), "no refusal while pre-drilled entry is off");
 
     switch(&h).click();
     h.run();
-    assert!(
-        h.query_by_label(REST_PREDRILLED).is_some(),
-        "the group names the refusal that Apply will give"
-    );
+    assert!(h.query_by_label(REST_PREDRILLED).is_some(), "the group names the refusal that Apply will give");
 }
 
 #[test]
@@ -404,9 +279,7 @@ fn the_pre_drilled_switch_carries_a_descriptive_tooltip() {
         walk(&clipped.shape, &mut painted);
     }
     assert!(
-        painted
-            .iter()
-            .any(|s| s.contains("pre-drilled hole") && s.contains("drilling operation")),
+        painted.iter().any(|s| s.contains("pre-drilled hole") && s.contains("drilling operation")),
         "hovering the pre-drilled switch must explain what it does, got: {painted:?}"
     );
     assert!(

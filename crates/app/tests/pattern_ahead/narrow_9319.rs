@@ -24,71 +24,23 @@ fn narrowed(trim: bool) -> (World, History) {
 /// The slot along Y through the whole height, 15 wide about X `x`.
 fn side(x: f64) -> Op {
     let mut o = mill(OpType::Slot, TOP, 0.0, false);
-    if let OpParams::Slot {
-        a,
-        b,
-        width,
-        retract_z,
-        entry,
-        stepover,
-        ..
-    } = &mut o.p
-    {
-        (*a, *b, *width, *retract_z, *entry, *stepover) = (
-            Point2::new(x, -30.0),
-            Point2::new(x, 30.0),
-            15.0,
-            None,
-            Entry3D::Plunge,
-            2.4,
-        );
+    if let OpParams::Slot { a, b, width, retract_z, entry, stepover, .. } = &mut o.p {
+        (*a, *b, *width, *retract_z, *entry, *stepover) = (Point2::new(x, -30.0), Point2::new(x, 30.0), 15.0, None, Entry3D::Plunge, 2.4);
     }
-    (o.tool, o.src) = (
-        Tool {
-            flute_len: 31.0,
-            shank_d: 6.0,
-            shank_len: 30.0,
-            ..cat("EM-0600-4FL")
-        },
-        SrcRef::Stock,
-    );
+    (o.tool, o.src) = (Tool { flute_len: 31.0, shank_d: 6.0, shank_len: 30.0, ..cat("EM-0600-4FL") }, SrcRef::Stock);
     o
 }
 
 fn setup2(w: &World, h: &mut History) {
-    h.execute(
-        w,
-        CreateSetup::new(w, None, Some("Setup1")).expect("Setup2"),
-    );
-    h.execute(
-        w,
-        SetSetupStockSource::new(w, "Setup2", StockSource::FromPrevious).expect("carry"),
-    );
+    h.execute(w, CreateSetup::new(w, None, Some("Setup1")).expect("Setup2"));
+    h.execute(w, SetSetupStockSource::new(w, "Setup2", StockSource::FromPrevious).expect("carry"));
 }
 
 fn in_setup1() -> (World, History) {
-    let (w, mut h) = world(
-        BLOCK,
-        camcraft_app::geometry::cube(Point3::new(-4.0, -4.0, 0.0), Point3::new(4.0, 4.0, 1.0)),
-    );
+    let (w, mut h) = world(BLOCK, camcraft_app::geometry::cube(Point3::new(-4.0, -4.0, 0.0), Point3::new(4.0, 4.0, 1.0)));
     h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
-    let at = Location {
-        pos: Point3::new(8.0, 0.0, 0.0),
-        ..Location::default()
-    };
-    h.execute(
-        &w,
-        SetStock::new(
-            &w,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: TOP,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(8.0, 0.0, 0.0), ..Location::default() };
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 40.0, dy: 40.0, dz: TOP }, at).expect("stock"));
     (w, h)
 }
 
@@ -97,11 +49,7 @@ fn answer(trim: bool, (ahead, o): &(Op, Op), at: f64, both: bool) -> Result<(), 
     let (w, mut h) = narrowed(trim);
     add(&w, &mut h, AHEAD, ahead).expect("the drill");
     add(&w, &mut h, OP, o).expect("in no folder");
-    let kind = PatternKind::Linear {
-        dir: [at.signum(), 0.0, 0.0],
-        count: 2,
-        spacing: at.abs(),
-    };
+    let kind = PatternKind::Linear { dir: [at.signum(), 0.0, 0.0], count: 2, spacing: at.abs() };
     folder(&w, &mut h, &kind, if both { &[AHEAD, OP] } else { &[OP] });
     generate(&w, &mut h, AHEAD).expect("the drill again");
     generate(&w, &mut h, OP)?;
@@ -110,25 +58,17 @@ fn answer(trim: bool, (ahead, o): &(Op, Op), at: f64, both: bool) -> Result<(), 
 
 #[test]
 fn a_copy_nearer_than_the_uncut_block_can_have_a_part_of_its_own() {
-    let rows = [
-        ("tap", (drill(5.0, &[0.0], (TOP, TOP, 4.0)), tap())),
-        ("thread", (drill(6.6, &[0.0], (TOP, TOP, 4.0)), thread())),
-    ];
+    let rows = [("tap", (drill(5.0, &[0.0], (TOP, TOP, 4.0)), tap())), ("thread", (drill(6.6, &[0.0], (TOP, TOP, 4.0)), thread()))];
     for (what, row) in &rows {
         // At X25.5 copy 2 is where Setup1 cut the side of the first part away: a part of its own was never cut there.
         for pitch in [-26.0, -30.0, -41.0, 25.5, 30.0, 41.0] {
             let why = answer(true, row, pitch, false).expect_err(what);
-            assert!(
-                why.contains("copy 2") && why.contains("not drilled yet"),
-                "{what}, {pitch}: {why}"
-            );
-            answer(true, row, pitch, true)
-                .unwrap_or_else(|e| panic!("{what}, {pitch}, the drill in the folder: {e}"));
+            assert!(why.contains("copy 2") && why.contains("not drilled yet"), "{what}, {pitch}: {why}");
+            answer(true, row, pitch, true).unwrap_or_else(|e| panic!("{what}, {pitch}, the drill in the folder: {e}"));
         }
         // An uncut block of 40: copy 2 is past the edge of the one plate, in air.
         for pitch in [-26.0, -30.0] {
-            answer(false, row, pitch, false)
-                .unwrap_or_else(|e| panic!("{what}, {pitch}, one plate: {e}"));
+            answer(false, row, pitch, false).unwrap_or_else(|e| panic!("{what}, {pitch}, one plate: {e}"));
         }
     }
 }
@@ -138,56 +78,17 @@ fn a_copy_nearer_than_the_uncut_block_can_have_a_part_of_its_own() {
 #[test]
 fn a_plate_that_an_earlier_setup_cut_inside_stays_one_plate() {
     for holes in [&[0.0][..], &[0.0, 30.0]] {
-        let (w, mut h) = world(
-            PLATE,
-            camcraft_app::geometry::cube(Point3::new(-4.0, -4.0, 0.0), Point3::new(4.0, 4.0, 1.0)),
-        );
+        let (w, mut h) = world(PLATE, camcraft_app::geometry::cube(Point3::new(-4.0, -4.0, 0.0), Point3::new(4.0, 4.0, 1.0)));
         h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
-        let at = Location {
-            pos: Point3::new(PLATE.at, 0.0, 0.0),
-            ..Location::default()
-        };
-        h.execute(
-            &w,
-            SetStock::new(
-                &w,
-                StockShape::Box {
-                    dx: PLATE.long,
-                    dy: 40.0,
-                    dz: TOP,
-                },
-                at,
-            )
-            .expect("stock"),
-        );
+        let at = Location { pos: Point3::new(PLATE.at, 0.0, 0.0), ..Location::default() };
+        h.execute(&w, SetStock::new(&w, StockShape::Box { dx: PLATE.long, dy: 40.0, dz: TOP }, at).expect("stock"));
         for (i, x) in holes.iter().enumerate() {
-            add(
-                &w,
-                &mut h,
-                &format!("A{}", i + 1),
-                &drill(5.0, &[*x], (TOP, TOP, 4.0)),
-            )
-            .expect("a hole in Setup1");
+            add(&w, &mut h, &format!("A{}", i + 1), &drill(5.0, &[*x], (TOP, TOP, 4.0))).expect("a hole in Setup1");
         }
-        h.execute(
-            &w,
-            CreateSetup::new(&w, None, Some("Setup1")).expect("Setup2"),
-        );
-        h.execute(
-            &w,
-            SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"),
-        );
+        h.execute(&w, CreateSetup::new(&w, None, Some("Setup1")).expect("Setup2"));
+        h.execute(&w, SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"));
         add(&w, &mut h, OP, &tap()).expect("in no folder");
-        folder(
-            &w,
-            &mut h,
-            &PatternKind::Linear {
-                dir: [1.0, 0.0, 0.0],
-                count: 2,
-                spacing: 30.0,
-            },
-            &[OP],
-        );
+        folder(&w, &mut h, &PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 30.0 }, &[OP]);
         let made = generate(&w, &mut h, OP);
         assert_eq!(made.is_ok(), holes.len() == 2, "{holes:?}: {made:?}");
         assert_eq!(post(&w).is_ok(), holes.len() == 2, "{holes:?}");
@@ -203,11 +104,7 @@ fn a_tap_after_a_trim_that_is_made_again_is_out_of_date() {
     let job = |off: &[u32]| {
         let (w, mut h) = in_setup1();
         add(&w, &mut h, "Trim", &side(60.5)).expect("in air");
-        let apart = |spacing: f64| PatternKind::Linear {
-            dir: [-1.0, 0.0, 0.0],
-            count: 2,
-            spacing,
-        };
+        let apart = |spacing: f64| PatternKind::Linear { dir: [-1.0, 0.0, 0.0], count: 2, spacing };
         folder(&w, &mut h, &apart(25.0), &["Trim"]);
         change(&w, "Trim", |d| d.disabled_instances = off.to_vec());
         generate(&w, &mut h, "Trim").expect("in air");
@@ -226,53 +123,21 @@ fn a_tap_after_a_trim_that_is_made_again_is_out_of_date() {
         assert_eq!(status(w, OP), OpStatus::Stale, "{what}");
         assert!(post(w).is_err(), "{what}");
         let why = generate(w, h, OP).expect_err(what);
-        assert!(
-            why.contains("copy 2") && why.contains("not drilled yet"),
-            "{what}: {why}"
-        );
+        assert!(why.contains("copy 2") && why.contains("not drilled yet"), "{what}: {why}");
     };
     for off in [&[1][..], &[2], &[]] {
         let (w, mut h) = job(off);
-        h.execute(
-            &w,
-            EditOperationParams::new(&w, "Trim", side(45.5).p).expect("edit"),
-        );
+        h.execute(&w, EditOperationParams::new(&w, "Trim", side(45.5).p).expect("edit"));
         old(&w, &mut h, &format!("20 mm nearer, off {off:?}"));
 
         let (w, mut h) = job(off);
         let key = folder_of_member(&w, "Trim").expect("a folder").0;
-        let kind = PatternKind::Linear {
-            dir: [-1.0, 0.0, 0.0],
-            count: 2,
-            spacing: 40.0,
-        };
-        h.execute(
-            &w,
-            EditPatternFolder::new(
-                &w,
-                &key,
-                &PatternEdit {
-                    kind: Some(kind),
-                    ..Default::default()
-                },
-            )
-            .expect("pitch"),
-        );
+        let kind = PatternKind::Linear { dir: [-1.0, 0.0, 0.0], count: 2, spacing: 40.0 };
+        h.execute(&w, EditPatternFolder::new(&w, &key, &PatternEdit { kind: Some(kind), ..Default::default() }).expect("pitch"));
         old(&w, &mut h, &format!("a pitch of 40, off {off:?}"));
 
         let (w, mut h) = job(off);
-        h.execute(
-            &w,
-            ChangeTool::new(
-                &w,
-                "T-Trim",
-                Tool {
-                    diameter: 7.0,
-                    ..side(0.0).tool
-                },
-            )
-            .expect("a wider tool"),
-        );
+        h.execute(&w, ChangeTool::new(&w, "T-Trim", Tool { diameter: 7.0, ..side(0.0).tool }).expect("a wider tool"));
         assert_eq!(status(&w, OP), OpStatus::Stale, "a wider tool, off {off:?}");
     }
 }

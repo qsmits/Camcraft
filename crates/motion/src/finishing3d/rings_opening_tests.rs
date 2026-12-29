@@ -10,7 +10,7 @@ use crate::cl::{MoveKind, PathBuilder};
 use crate::geometry::{Point3, Triangle};
 
 use super::ladder::levels;
-use super::params::{Finish3DParams, FinishPattern, GapLink, dirs};
+use super::params::{dirs, Finish3DParams, FinishPattern, GapLink};
 
 const R: f64 = 3.0;
 const TOP: f64 = 10.0;
@@ -38,27 +38,12 @@ fn half_lidded_pocket() -> Vec<Triangle> {
     for j in 0..3 {
         for i in 0..3 {
             let (x0, x1, y0, y1, z) = (xs[i], xs[i + 1], ys[j], ys[j + 1], h(i, j));
-            quad(
-                &mut f,
-                [p3(x0, y0, z), p3(x1, y0, z), p3(x1, y1, z), p3(x0, y1, z)],
-            );
-            quad(
-                &mut f,
-                [
-                    p3(x0, y0, 0.0),
-                    p3(x0, y1, 0.0),
-                    p3(x1, y1, 0.0),
-                    p3(x1, y0, 0.0),
-                ],
-            );
+            quad(&mut f, [p3(x0, y0, z), p3(x1, y0, z), p3(x1, y1, z), p3(x0, y1, z)]);
+            quad(&mut f, [p3(x0, y0, 0.0), p3(x0, y1, 0.0), p3(x1, y1, 0.0), p3(x1, y0, 0.0)]);
             // A wall wherever the cell beside this one, or the outside, stands lower.
             let low = |di: isize, dj: isize| {
                 let (a, b) = (i as isize + di, j as isize + dj);
-                if (0..3).contains(&a) && (0..3).contains(&b) {
-                    h(a as usize, b as usize)
-                } else {
-                    0.0
-                }
+                if (0..3).contains(&a) && (0..3).contains(&b) { h(a as usize, b as usize) } else { 0.0 }
             };
             let sides = [
                 (low(-1, 0), p3(x0, y1, 0.0), p3(x0, y0, 0.0)),
@@ -68,28 +53,12 @@ fn half_lidded_pocket() -> Vec<Triangle> {
             ];
             for (lo, a, b) in sides {
                 if lo < z {
-                    quad(
-                        &mut f,
-                        [
-                            p3(a.x, a.y, lo),
-                            p3(b.x, b.y, lo),
-                            p3(b.x, b.y, z),
-                            p3(a.x, a.y, z),
-                        ],
-                    );
+                    quad(&mut f, [p3(a.x, a.y, lo), p3(b.x, b.y, lo), p3(b.x, b.y, z), p3(a.x, a.y, z)]);
                 }
             }
         }
     }
-    quad(
-        &mut f,
-        [
-            p3(LID_X, py0, TOP),
-            p3(px1, py0, TOP),
-            p3(px1, py1, TOP),
-            p3(LID_X, py1, TOP),
-        ],
-    );
+    quad(&mut f, [p3(LID_X, py0, TOP), p3(px1, py0, TOP), p3(px1, py1, TOP), p3(LID_X, py1, TOP)]);
     f
 }
 
@@ -129,24 +98,12 @@ fn a_pocket_half_under_a_lid_is_ridden_on_its_open_half_with_the_trim_off() {
     let ds = dirs(R, p.tolerance);
     let mut b = PathBuilder::approached(p3(0.0, 0.0, p.clearance_z));
     let mut last = None;
-    let any = super::rings::emit_rings_seamed(
-        &mut b, &p, &facets, &zs, &ds, &mut last, false, None, None,
-    );
+    let any = super::rings::emit_rings_seamed(&mut b, &p, &facets, &zs, &ds, &mut last, false, None, None);
     assert!(matches!(any, Ok(true)), "{any:?}");
     let ((px0, px1), (py0, py1)) = POCKET;
     let inside = |q: &Point3| q.x > px0 && q.x < px1 && q.y > py0 && q.y < py1;
-    let rings: Vec<_> = b
-        .moves()
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && inside(&m.from) && inside(&m.to))
-        .collect();
-    assert!(
-        rings.iter().any(|m| m.to.x < LID_X - R - 1.0),
-        "no ring on the open half of the pocket"
-    );
-    let under = rings
-        .iter()
-        .filter(|m| m.from.x.max(m.to.x) > LID_X - R + 0.2)
-        .count();
+    let rings: Vec<_> = b.moves().iter().filter(|m| m.kind == MoveKind::Feed && inside(&m.from) && inside(&m.to)).collect();
+    assert!(rings.iter().any(|m| m.to.x < LID_X - R - 1.0), "no ring on the open half of the pocket");
+    let under = rings.iter().filter(|m| m.from.x.max(m.to.x) > LID_X - R + 0.2).count();
     assert_eq!(under, 0, "{under} ring moves run under the lid");
 }

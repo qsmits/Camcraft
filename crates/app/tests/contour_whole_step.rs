@@ -11,9 +11,7 @@
 //! slotted flange; no vendor material consulted.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, slice};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::machining3d::Entry3D;
@@ -49,13 +47,7 @@ fn stepped_slotted_flange() -> Mesh {
         for j in 0..3 {
             let (x0, x1, y0, y1) = (xs[i], xs[i + 1], ys[j], ys[j + 1]);
             // Bottom cap (-z): CW seen from +z.
-            quad(
-                &mut f,
-                p(x0, y0, 0.0),
-                p(x0, y1, 0.0),
-                p(x1, y1, 0.0),
-                p(x1, y0, 0.0),
-            );
+            quad(&mut f, p(x0, y0, 0.0), p(x0, y1, 0.0), p(x1, y1, 0.0), p(x1, y0, 0.0));
             let top_z = if i == 3 && j == 2 {
                 7.0
             } else if i == 1 && j == 1 {
@@ -64,27 +56,14 @@ fn stepped_slotted_flange() -> Mesh {
                 10.0
             };
             // Top face (+z): CCW seen from +z.
-            quad(
-                &mut f,
-                p(x0, y0, top_z),
-                p(x1, y0, top_z),
-                p(x1, y1, top_z),
-                p(x0, y1, top_z),
-            );
+            quad(&mut f, p(x0, y0, top_z), p(x1, y0, top_z), p(x1, y1, top_z), p(x0, y1, top_z));
         }
     }
 
     // Perimeter walls at outer box [-50..50] x [-30..30].
-    let edge_wall =
-        |f: &mut Vec<Triangle>, ax: f64, ay: f64, bx: f64, by: f64, z0: f64, z1: f64| {
-            quad(
-                f,
-                p(ax, ay, z0),
-                p(bx, by, z0),
-                p(bx, by, z1),
-                p(ax, ay, z1),
-            );
-        };
+    let edge_wall = |f: &mut Vec<Triangle>, ax: f64, ay: f64, bx: f64, by: f64, z0: f64, z1: f64| {
+        quad(f, p(ax, ay, z0), p(bx, by, z0), p(bx, by, z1), p(ax, ay, z1));
+    };
     for i in 0..5 {
         edge_wall(&mut f, xs[i], ys[0], xs[i + 1], ys[0], 0.0, 10.0);
         let z_north = if i == 3 { 7.0 } else { 10.0 };
@@ -105,9 +84,7 @@ fn stepped_slotted_flange() -> Mesh {
     let top = [(-29.0, -14.0), (29.0, -14.0), (29.0, 14.0), (-29.0, 14.0)];
     for k in 0..4 {
         let n = (k + 1) % 4;
-        edge_wall(
-            &mut f, base[k].0, base[k].1, base[n].0, base[n].1, 10.0, 14.0,
-        );
+        edge_wall(&mut f, base[k].0, base[k].1, base[n].0, base[n].1, 10.0, 14.0);
         quad(
             &mut f,
             p(base[k].0, base[k].1, 14.0),
@@ -126,10 +103,7 @@ fn stepped_slotted_flange() -> Mesh {
 
     let mesh = Mesh::from_facets(f);
     for z in [0.5, 5.0, 7.5, 9.5, 11.5, 14.5] {
-        assert!(
-            slice::slice(&mesh.facets, z).is_ok(),
-            "manifold fixture at z {z}"
-        );
+        assert!(slice::slice(&mesh.facets, z).is_ok(), "manifold fixture at z {z}");
     }
     mesh
 }
@@ -143,24 +117,10 @@ fn world_with_dz(mesh: Mesh, oversized_stock: bool, dz: f64) -> (World, History)
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("flange", mesh));
-    let (dx, dy, x0, y0) = if oversized_stock {
-        (120.0, 80.0, -60.0, -40.0)
-    } else {
-        (100.0, 60.0, -50.0, -30.0)
-    };
-    let loc = Location {
-        pos: Point3::new(x0, y0, 0.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, StockShape::Box { dx, dy, dz }, loc).expect("stock"),
-    );
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let (dx, dy, x0, y0) = if oversized_stock { (120.0, 80.0, -60.0, -40.0) } else { (100.0, 60.0, -50.0, -30.0) };
+    let loc = Location { pos: Point3::new(x0, y0, 0.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx, dy, dz }, loc).expect("stock"));
+    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, t).expect("tool"));
     (world, h)
 }
@@ -185,8 +145,7 @@ fn contour_params(top_z: Height, stepdown: f64, tab_width: f64, tab_height: f64)
         tab_height,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
         chain_overrides: Vec::new(),
@@ -199,10 +158,7 @@ fn contour_params(top_z: Height, stepdown: f64, tab_width: f64, tab_height: f64)
 fn run(world: &World, h: &mut History, params: OpParams) -> (Toolpath, Vec<Warning>) {
     let create = CreateOperation::new(world, "C1", TOOL, SrcRef::Entity("flange".into()), params);
     h.execute(world, create.expect("create"));
-    h.execute(
-        world,
-        GenerateOperation::new(world, "C1").expect("generate"),
-    );
+    h.execute(world, GenerateOperation::new(world, "C1").expect("generate"));
     let e = model::find_by_name(world, "C1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("toolpath");
     (tp.path.clone(), tp.warnings.clone())
@@ -219,9 +175,7 @@ fn deepest_feed_z(t: &Toolpath) -> f64 {
 fn feeds_at_z(t: &Toolpath, z: f64) -> Vec<(f64, f64)> {
     t.moves
         .iter()
-        .filter(|m| {
-            m.kind == MoveKind::Feed && (m.from.z - z).abs() < EPS && (m.to.z - z).abs() < EPS
-        })
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - z).abs() < EPS && (m.to.z - z).abs() < EPS)
         .flat_map(|m| [(m.from.x, m.from.y), (m.to.x, m.to.y)])
         .collect()
 }
@@ -255,8 +209,7 @@ fn cut_windows_at_z(t: &Toolpath, z: f64) -> usize {
     let mut windows = 0;
     let mut in_window = false;
     for m in &t.moves {
-        let on_z =
-            m.kind == MoveKind::Feed && (m.from.z - z).abs() < EPS && (m.to.z - z).abs() < EPS;
+        let on_z = m.kind == MoveKind::Feed && (m.from.z - z).abs() < EPS && (m.to.z - z).abs() < EPS;
         if on_z {
             if !in_window {
                 windows += 1;
@@ -277,18 +230,12 @@ fn assert_full_plate_outline(t: &Toolpath, z: f64, tag: &str) {
     let min_y = pts.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
     let max_y = pts.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
     assert!(
-        min_x <= -55.0 + 0.05
-            && max_x >= 55.0 - 0.05
-            && min_y <= -35.0 + 0.05
-            && max_y >= 35.0 - 0.05,
+        min_x <= -55.0 + 0.05 && max_x >= 55.0 - 0.05 && min_y <= -35.0 + 0.05 && max_y >= 35.0 - 0.05,
         "{tag}: must trace 100x60 plate offset by r=5 ([-55..55] x [-35..35]), got x [{min_x:.3}..{max_x:.3}] y [{min_y:.3}..{max_y:.3}]"
     );
     // Across the closed slot mouth (x = 40, y > 0), the path stays out on the plate line y = 35, never dipping into the slot.
     let mouth_ys = north_crossings_at_x(t, z, 40.0);
-    assert!(
-        !mouth_ys.is_empty() && mouth_ys.iter().all(|&y| (y - 35.0).abs() < 0.05),
-        "{tag}: closed slot mouth {mouth_ys:?}"
-    );
+    assert!(!mouth_ys.is_empty() && mouth_ys.iter().all(|&y| (y - 35.0).abs() < 0.05), "{tag}: closed slot mouth {mouth_ys:?}");
 }
 
 #[test]
@@ -297,14 +244,7 @@ fn case1_chamfered_island_top_contours_plate_to_bottom_with_tabs() {
     // case the outline that grows under the chamfer steps down from Z 17.
     // #2677: at 18.5 (one stepdown over Top Z) the grown ring shares the
     // Top Z plane with the island top ring, and no lead may cross it.
-    let cases = [
-        (false, 17.0),
-        (true, 17.0),
-        (false, 15.0),
-        (true, 15.0),
-        (false, 18.5),
-        (true, 18.5),
-    ];
+    let cases = [(false, 17.0), (true, 17.0), (false, 15.0), (true, 15.0), (false, 18.5), (true, 18.5)];
     for (oversized, dz) in cases {
         let (world, mut h) = world_with_dz(stepped_slotted_flange(), oversized, dz);
         let params = contour_params(Height::of(HeightReference::TopOfModel, 0.0), 3.5, 5.0, 1.0);
@@ -331,29 +271,15 @@ fn case1_chamfered_island_top_contours_plate_to_bottom_with_tabs() {
         // under the stock top 17), not the Top Z plane of the island top ring.
         // At 18.5 one stepdown under the stock top is Top Z itself.
         let off_grid = dz > 15.0 && dz < 18.5;
-        assert_eq!(
-            !feeds_at_z(&t, 13.5).is_empty(),
-            off_grid,
-            "oversized={oversized} dz={dz}: pass at Z 13.5"
-        );
+        assert_eq!(!feeds_at_z(&t, 13.5).is_empty(), off_grid, "oversized={oversized} dz={dz}: pass at Z 13.5");
         if dz > 18.0 {
-            assert!(
-                !feeds_at_z(&t, 15.0).is_empty(),
-                "oversized={oversized} dz={dz}: pass at Top Z 15"
-            );
+            assert!(!feeds_at_z(&t, 15.0).is_empty(), "oversized={oversized} dz={dz}: pass at Top Z 15");
         }
-        let nc = std::env::temp_dir().join(format!(
-            "camcraft-2436-c1-{oversized}-{dz}-{}.nc",
-            std::process::id()
-        ));
+        let nc = std::env::temp_dir().join(format!("camcraft-2436-c1-{oversized}-{dz}-{}.nc", std::process::id()));
         let _ = std::fs::remove_file(&nc);
         let posted = posting::post_setup(&world, &nc);
         let _ = std::fs::remove_file(&nc);
-        assert!(
-            posted.is_ok(),
-            "oversized={oversized} dz={dz}: post blocked: {:?}",
-            posted.err()
-        );
+        assert!(posted.is_ok(), "oversized={oversized} dz={dz}: post blocked: {:?}", posted.err());
     }
 }
 
@@ -361,12 +287,7 @@ fn case1_chamfered_island_top_contours_plate_to_bottom_with_tabs() {
 fn case2_plate_top_with_open_slot_contours_below_slot_floor_to_bottom_with_tabs() {
     for oversized in [false, true] {
         let (world, mut h) = world_with(stepped_slotted_flange(), oversized);
-        let params = contour_params(
-            Height::of(HeightReference::BottomOfModel, 10.0),
-            2.0,
-            6.0,
-            1.5,
-        );
+        let params = contour_params(Height::of(HeightReference::BottomOfModel, 10.0), 2.0, 6.0, 1.5);
         let (t, warns) = run(&world, &mut h, params);
         assert!(
             !warns.iter().any(|w| w.blocks_post()),
@@ -376,9 +297,7 @@ fn case2_plate_top_with_open_slot_contours_below_slot_floor_to_bottom_with_tabs(
         // Upper levels cut into the open slot mouth (y < 30 near x 40).
         let notch_pts = feeds_at_z(&t, 8.0);
         assert!(
-            notch_pts
-                .iter()
-                .any(|&(x, y)| x > 34.0 && x < 46.0 && y < 29.0),
+            notch_pts.iter().any(|&(x, y)| x > 34.0 && x < 46.0 && y < 29.0),
             "Case 2 z 8 should follow the open slot notch: {notch_pts:?}"
         );
         // Levels below the z 7 slot floor close across the plate perimeter down to Bottom Z (-0.5) with 4 tabs on z 0 and z -0.5.
@@ -393,18 +312,11 @@ fn case2_plate_top_with_open_slot_contours_below_slot_floor_to_bottom_with_tabs(
         assert_full_plate_outline(&t, -0.5, "Case 2 bottom (-0.5)");
         assert_eq!(cut_windows_at_z(&t, 0.0), 4, "4 tabs at z 0.0");
         assert_eq!(cut_windows_at_z(&t, -0.5), 4, "4 tabs at z -0.5");
-        let nc = std::env::temp_dir().join(format!(
-            "camcraft-2436-c2-{oversized}-{}.nc",
-            std::process::id()
-        ));
+        let nc = std::env::temp_dir().join(format!("camcraft-2436-c2-{oversized}-{}.nc", std::process::id()));
         let _ = std::fs::remove_file(&nc);
         let posted = posting::post_setup(&world, &nc);
         let _ = std::fs::remove_file(&nc);
-        assert!(
-            posted.is_ok(),
-            "oversized={oversized}: post blocked: {:?}",
-            posted.err()
-        );
+        assert!(posted.is_ok(), "oversized={oversized}: post blocked: {:?}", posted.err());
     }
 }
 
@@ -422,16 +334,10 @@ fn whole_model_contour_that_cannot_reach_bottom_is_refused_with_the_stopped_leve
         Point3::new(0.0, 5.0, 5.0),
     ));
     let (world, mut h) = world_with(Mesh::from_facets(facets), true);
-    let params = contour_params(
-        Height::of(HeightReference::BottomOfModel, 10.0),
-        2.0,
-        6.0,
-        1.5,
-    );
+    let params = contour_params(Height::of(HeightReference::BottomOfModel, 10.0), 2.0, 6.0, 1.5);
     h.execute(
         &world,
-        CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("flange".into()), params)
-            .expect("create"),
+        CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("flange".into()), params).expect("create"),
     );
     let res = GenerateOperation::new(&world, "C1");
     let err = match res {

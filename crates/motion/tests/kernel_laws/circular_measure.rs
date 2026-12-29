@@ -44,18 +44,14 @@ pub struct Piece {
 
 impl Piece {
     pub fn xy_len(&self) -> f64 {
-        self.arc.map_or_else(
-            || (self.b[0] - self.a[0]).hypot(self.b[1] - self.a[1]),
-            |(_, r, s)| r * s.abs(),
-        )
+        self.arc.map_or_else(|| (self.b[0] - self.a[0]).hypot(self.b[1] - self.a[1]), |(_, r, s)| r * s.abs())
     }
     pub fn flat(&self) -> bool {
         (self.b[2] - self.a[2]).abs() < 1e-9 && self.xy_len() > 1e-9
     }
     /// An arc of the circle of the tool centre on the wall.
     pub fn on_wall(&self, j: &Job) -> bool {
-        self.arc
-            .is_some_and(|(c, rad, _)| c[0].hypot(c[1]) < 1e-3 && (rad - j.rc()).abs() < 0.01)
+        self.arc.is_some_and(|(c, rad, _)| c[0].hypot(c[1]) < 1e-3 && (rad - j.rc()).abs() < 0.01)
     }
     pub fn at(&self, t: f64) -> P3 {
         let z = self.a[2] + t * (self.b[2] - self.a[2]);
@@ -64,19 +60,13 @@ impl Piece {
                 let a = (self.a[1] - c[1]).atan2(self.a[0] - c[0]) + s * t;
                 [c[0] + r * a.cos(), c[1] + r * a.sin(), z]
             }
-            None => [
-                self.a[0] + t * (self.b[0] - self.a[0]),
-                self.a[1] + t * (self.b[1] - self.a[1]),
-                z,
-            ],
+            None => [self.a[0] + t * (self.b[0] - self.a[0]), self.a[1] + t * (self.b[1] - self.a[1]), z],
         }
     }
     /// The angle (rad) of the motion at the start (`t` 0) or the end (`t` 1).
     pub fn heading(&self, t: f64) -> f64 {
         match self.arc {
-            Some((c, _, s)) => {
-                (self.a[1] - c[1]).atan2(self.a[0] - c[0]) + s * t + 0.5 * PI * s.signum()
-            }
+            Some((c, _, s)) => (self.a[1] - c[1]).atan2(self.a[0] - c[0]) + s * t + 0.5 * PI * s.signum(),
             None => (self.b[1] - self.a[1]).atan2(self.b[0] - self.a[0]),
         }
     }
@@ -91,19 +81,9 @@ pub fn pieces(moves: &[Move], c: [f64; 2]) -> Vec<Piece> {
             let arc = m.arc.map(|k| {
                 let (_, sweep) = k.radius_sweep(m.from, m.to);
                 let r = (m.from.x - k.center.x).hypot(m.from.y - k.center.y);
-                (
-                    [k.center.x - c[0], k.center.y - c[1]],
-                    r,
-                    if k.ccw { sweep } else { -sweep },
-                )
+                ([k.center.x - c[0], k.center.y - c[1]], r, if k.ccw { sweep } else { -sweep })
             });
-            Piece {
-                a: p(m.from),
-                b: p(m.to),
-                rapid: m.kind == MoveKind::Rapid,
-                feed: m.feed.unwrap_or(0.0),
-                arc,
-            }
+            Piece { a: p(m.from), b: p(m.to), rapid: m.kind == MoveKind::Rapid, feed: m.feed.unwrap_or(0.0), arc }
         })
         .collect()
 }
@@ -111,18 +91,9 @@ pub fn pieces(moves: &[Move], c: [f64; 2]) -> Vec<Piece> {
 pub fn chords(all: &[Piece]) -> Vec<Seg> {
     let mut out = Vec::new();
     for (mv, p) in all.iter().enumerate() {
-        let n = p.arc.map_or(1.0, |(_, r, s)| {
-            (s.abs() / (2.0 * (1.0 - (0.0005 / r).min(0.5)).acos()))
-                .ceil()
-                .max(4.0)
-        }) as usize;
+        let n = p.arc.map_or(1.0, |(_, r, s)| (s.abs() / (2.0 * (1.0 - (0.0005 / r).min(0.5)).acos())).ceil().max(4.0)) as usize;
         for i in 0..n {
-            out.push(Seg {
-                a: p.at(i as f64 / n as f64),
-                b: p.at((i + 1) as f64 / n as f64),
-                rapid: p.rapid,
-                mv,
-            });
+            out.push(Seg { a: p.at(i as f64 / n as f64), b: p.at((i + 1) as f64 / n as f64), rapid: p.rapid, mv });
         }
     }
     out
@@ -188,9 +159,7 @@ impl Job {
     /// The radius about the axis that is open down to the floor before the operation: a hole that was drilled there.
     pub fn opened(&self) -> f64 {
         let about = |p: &Patch| match *p {
-            Patch::Disc([x, y, r], z) if z <= self.floor.max(self.bottom) + 1e-9 => {
-                r - (x - self.c[0]).hypot(y - self.c[1])
-            }
+            Patch::Disc([x, y, r], z) if z <= self.floor.max(self.bottom) + 1e-9 => r - (x - self.c[0]).hypot(y - self.c[1]),
             _ => 0.0,
         };
         self.patches.iter().map(about).fold(0.0, f64::max)
@@ -254,11 +223,7 @@ pub struct Report {
 pub fn seg_dist(q: [f64; 2], a: P3, b: P3) -> f64 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     (q[0] - a[0] - t * dx).hypot(q[1] - a[1] - t * dy)
 }
 
@@ -270,14 +235,7 @@ pub fn measure(moves: &[Move], j: &Job) -> Report {
 pub fn measure_under(moves: &[Move], j: &Job, air: f64) -> Report {
     let all = pieces(moves, j.c);
     let segs = chords(&all);
-    let mut r = Report {
-        blocks: all.len(),
-        order_ok: true,
-        min_tip: f64::INFINITY,
-        wall_over: f64::MIN,
-        wall_short: f64::MIN,
-        ..Report::default()
-    };
+    let mut r = Report { blocks: all.len(), order_ok: true, min_tip: f64::INFINITY, wall_over: f64::MIN, wall_short: f64::MIN, ..Report::default() };
     for p in all.iter().filter(|p| !p.rapid && p.flat() && p.a[2] < air) {
         if r.levels.last().is_none_or(|z| (z - p.a[2]).abs() > SAME_Z) {
             r.order_ok &= r.levels.last().is_none_or(|z| p.a[2] < *z);
@@ -288,22 +246,15 @@ pub fn measure_under(moves: &[Move], j: &Job, air: f64) -> Report {
     for (i, p) in all.iter().enumerate() {
         r.min_tip = r.min_tip.min(p.a[2]).min(p.b[2]);
         let (xy, dz) = (p.xy_len(), p.b[2] - p.a[2]);
-        r.broken_chain +=
-            usize::from(i > 0 && (0..3).any(|k| (all[i - 1].b[k] - p.a[k]).abs() > 1e-6));
+        r.broken_chain += usize::from(i > 0 && (0..3).any(|k| (all[i - 1].b[k] - p.a[k]).abs() > 1e-6));
         let below = p.a[2].min(p.b[2]) < j.top - 1e-6;
         if below {
             let n = (xy / 0.05).ceil().max(1.0) as usize;
-            let far = (0..=n)
-                .map(|k| p.at(k as f64 / n as f64))
-                .map(|q| q[0].hypot(q[1]))
-                .fold(0.0, f64::max);
+            let far = (0..=n).map(|k| p.at(k as f64 / n as f64)).map(|q| q[0].hypot(q[1])).fold(0.0, f64::max);
             r.gouge = r.gouge.max(far + j.r - j.wall());
         }
         r.wall_verticals += usize::from(xy < 1e-9 && dz.abs() > 1e-9 && below && near_wall(p.a));
-        if let Some(n) = all
-            .get(i + 1)
-            .filter(|n| !p.rapid && !n.rapid && p.flat() && n.xy_len() > 1e-9 && near_wall(p.b))
-        {
+        if let Some(n) = all.get(i + 1).filter(|n| !p.rapid && !n.rapid && p.flat() && n.xy_len() > 1e-9 && near_wall(p.b)) {
             let turn = (n.heading(0.0) - p.heading(1.0) + PI).rem_euclid(TAU) - PI;
             r.wall_breaks += usize::from(turn.abs().to_degrees() > 0.5);
         }
@@ -315,11 +266,7 @@ pub fn measure_under(moves: &[Move], j: &Job, air: f64) -> Report {
         }
         let want = if dz < -1e-9 { j.plunge_feed } else { j.feed };
         r.feeds_bad += usize::from((p.feed - want).abs() > 1e-6);
-        r.time_s += if p.feed > 0.0 {
-            xy.hypot(dz) / p.feed * 60.0
-        } else {
-            0.0
-        };
+        r.time_s += if p.feed > 0.0 { xy.hypot(dz) / p.feed * 60.0 } else { 0.0 };
         if p.flat() {
             r.depth_mm += xy;
             r.lines += usize::from(p.arc.is_none());
@@ -334,38 +281,16 @@ pub fn measure_under(moves: &[Move], j: &Job, air: f64) -> Report {
             }
         }
     }
-    r.starts_clear = all
-        .first()
-        .is_some_and(|p| (p.a[2] - j.clearance).abs() < 1e-6);
-    r.ends_clear = all.last().is_some_and(|p| {
-        p.rapid && p.xy_len() < 1e-9 && p.b[2] > p.a[2] && (p.b[2] - j.clearance).abs() < 1e-6
-    });
+    r.starts_clear = all.first().is_some_and(|p| (p.a[2] - j.clearance).abs() < 1e-6);
+    r.ends_clear = all.last().is_some_and(|p| p.rapid && p.xy_len() < 1e-9 && p.b[2] > p.a[2] && (p.b[2] - j.clearance).abs() < 1e-6);
     for (i, &z) in r.levels.clone().iter().enumerate() {
-        let at: Vec<&Piece> = all
-            .iter()
-            .filter(|p| !p.rapid && p.flat() && (p.a[2] - z).abs() < SAME_Z)
-            .collect();
+        let at: Vec<&Piece> = all.iter().filter(|p| !p.rapid && p.flat() && (p.a[2] - z).abs() < SAME_Z).collect();
         let (over, short) = wall::wall_error(&at, j);
-        let down: Vec<&Piece> = all
-            .iter()
-            .filter(|p| !p.rapid && (p.b[2] - z).abs() < SAME_Z)
-            .collect();
-        r.wall_stock = r
-            .wall_stock
-            .max(wall::wall_stock(&down, j).unwrap_or(f64::INFINITY));
+        let down: Vec<&Piece> = all.iter().filter(|p| !p.rapid && (p.b[2] - z).abs() < SAME_Z).collect();
+        r.wall_stock = r.wall_stock.max(wall::wall_stock(&down, j).unwrap_or(f64::INFINITY));
         (r.wall_over, r.wall_short) = (r.wall_over.max(over), r.wall_short.max(short));
         // The end of a plunge is a disc of the floor too.
-        let floor: Vec<Seg> = segs
-            .iter()
-            .filter(|s| !s.rapid && (s.b[2] - z).abs() < SAME_Z)
-            .map(|s| {
-                if (s.a[2] - z).abs() < SAME_Z {
-                    *s
-                } else {
-                    Seg { a: s.b, ..*s }
-                }
-            })
-            .collect();
+        let floor: Vec<Seg> = segs.iter().filter(|s| !s.rapid && (s.b[2] - z).abs() < SAME_Z).map(|s| if (s.a[2] - z).abs() < SAME_Z { *s } else { Seg { a: s.b, ..*s } }).collect();
         r.floor_gap = r.floor_gap.max(wall::floor_gap(&floor, j));
         // The contact is read on each level of a short ladder, else on the first and the last.
         if r.levels.len() <= 6 || i == 0 || i + 1 == r.levels.len() {
@@ -381,16 +306,8 @@ impl Report {
     pub fn problems(&self, j: &Job) -> Vec<&'static str> {
         let bad = [
             ("no cut", self.levels.is_empty()),
-            (
-                "floor level",
-                self.levels
-                    .last()
-                    .is_some_and(|z| (z - j.floor).abs() > 1e-6),
-            ),
-            (
-                "below floor",
-                self.min_tip < j.floor - 1e-6 || self.min_tip < j.bottom - 1e-6,
-            ),
+            ("floor level", self.levels.last().is_some_and(|z| (z - j.floor).abs() > 1e-6)),
+            ("below floor", self.min_tip < j.floor - 1e-6 || self.min_tip < j.bottom - 1e-6),
             ("order", !self.order_ok),
             ("bite", self.max_bite > j.stepdown + 1e-6),
             ("wall", self.wall_over > 0.002 || self.wall_short > 0.002),
@@ -416,46 +333,15 @@ impl Report {
             ("hand", self.hand_bad > 0),
             ("lines", self.lines > 0),
         ];
-        bad.into_iter()
-            .filter(|(_, b)| *b)
-            .map(|(n, _)| n)
-            .collect()
+        bad.into_iter().filter(|(_, b)| *b).map(|(n, _)| n).collect()
     }
     /// One line of numbers, for the log of a run.
     pub fn line(&self) -> String {
         format!(
             "levels {:?} bite {:.3} | wall +{:.4}/-{:.4} floor gap {:.4} gouge {:.4} stock before {:.3} | marks {} corners {} | slot {:.1} mm contact {:.1} then {:.1} | steep {:.2} plunge {} rapid {} flute {} band {} {:?} jaw {} air {} | feeds {} chain {} end {} hand {} | lifts {} blocks {} lines {} depth {:.1} down {:.1} rapid {:.0} mm, {:.1} s",
-            self.levels,
-            self.max_bite,
-            self.wall_over,
-            self.wall_short,
-            self.floor_gap,
-            self.gouge,
-            self.wall_stock,
-            self.wall_verticals,
-            self.wall_breaks,
-            self.slot_mm,
-            self.contact_first,
-            self.contact_after,
-            self.steepest,
-            self.plunge_in_stock,
-            self.rapid_in_stock,
-            self.flute_short,
-            self.band_in_stock,
-            self.band_first,
-            self.jaw,
-            self.air_levels,
-            self.feeds_bad,
-            self.broken_chain,
-            self.ends_clear,
-            self.hand_bad,
-            self.lifts,
-            self.blocks,
-            self.lines,
-            self.depth_mm,
-            self.down_mm,
-            self.rapid_mm,
-            self.time_s
+            self.levels, self.max_bite, self.wall_over, self.wall_short, self.floor_gap, self.gouge, self.wall_stock, self.wall_verticals, self.wall_breaks, self.slot_mm, self.contact_first,
+            self.contact_after, self.steepest, self.plunge_in_stock, self.rapid_in_stock, self.flute_short, self.band_in_stock, self.band_first, self.jaw, self.air_levels, self.feeds_bad,
+            self.broken_chain, self.ends_clear, self.hand_bad, self.lifts, self.blocks, self.lines, self.depth_mm, self.down_mm, self.rapid_mm, self.time_s
         )
     }
 }

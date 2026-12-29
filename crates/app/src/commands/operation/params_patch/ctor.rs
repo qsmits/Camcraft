@@ -65,20 +65,8 @@ impl CreateOperation {
             Some(own) => crate::turn_feed::at_own_speed(world, seed, tool, own),
             None => seed,
         };
-        let params = if states_nothing(&rest) {
-            seed
-        } else {
-            read_patch(&seed, &rest, tool_diameter(world, tool))?
-        };
-        Self::with_spindle_rpm(
-            world,
-            name,
-            tool,
-            src,
-            params,
-            rpm.flatten(),
-            names_entry(&rest),
-        )
+        let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
+        Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))
     }
 }
 
@@ -103,9 +91,7 @@ impl EditOperationParams {
         }
         let next = read_patch(&op.params, &rest, tool_diameter(world, &op.tool))?;
         let cmd = match rpm {
-            Some(next_rpm) => {
-                Self::with_params_and_spindle_rpm(world, key, next, next_rpm, names_entry(&rest))
-            }
+            Some(next_rpm) => Self::with_params_and_spindle_rpm(world, key, next, next_rpm, names_entry(&rest)),
             None => Self::with_named_entry(world, key, next, names_entry(&rest)),
         }?;
         // #9636: a feed that the patch names is given, also with the number that runs.

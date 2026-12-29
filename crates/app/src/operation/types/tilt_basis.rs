@@ -136,12 +136,7 @@ mod tests {
     use super::*;
 
     fn legacy(a_deg: f64, b_deg: f64) -> Option<Tilt> {
-        Some(Tilt {
-            basis_version: 0,
-            a_deg,
-            b_deg,
-            origin: [0.0; 3],
-        })
+        Some(Tilt { basis_version: 0, a_deg, b_deg, origin: [0.0; 3] })
     }
 
     /// The slot set is the set of kinds whose file shape has a tilt:
@@ -152,8 +147,7 @@ mod tests {
             let mut seed = seed_params(kind);
             let mut file = params_to_json(&seed);
             if let Some(fields) = file.as_object_mut().and_then(|m| m.values_mut().next()) {
-                fields["tilt"] =
-                    serde_json::json!({ "a_deg": 10.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] });
+                fields["tilt"] = serde_json::json!({ "a_deg": 10.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] });
             }
             let carries = params_from_json(&file).is_ok_and(|p| p.tilt().is_some());
             assert_eq!(seed.tilt_slot().is_some(), carries, "{:?}", seed.kind());
@@ -176,12 +170,7 @@ mod tests {
         };
         assert_eq!(with(legacy(0.0, 180.0)).map(|t| t.basis_version), Some(1));
         assert_eq!(with(legacy(90.0, 0.0)).map(|t| t.basis_version), Some(0));
-        let moved = Tilt {
-            basis_version: 0,
-            a_deg: 90.0,
-            b_deg: 0.0,
-            origin: [1.0, 2.0, 3.0],
-        };
+        let moved = Tilt { basis_version: 0, a_deg: 90.0, b_deg: 0.0, origin: [1.0, 2.0, 3.0] };
         assert_eq!(with(Some(moved)).map(|t| t.basis_version), Some(0));
         assert_eq!(with(None), None);
     }

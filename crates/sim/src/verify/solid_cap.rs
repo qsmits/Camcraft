@@ -39,10 +39,7 @@ impl<'a> SolidCap<'a> {
     /// or the excess cannot carry the proof (module doc). One shell walk
     /// of each solid for each call.
     pub(super) fn of(solids: &'a [&'a [Triangle]], excess: f64) -> Option<Self> {
-        if solids.is_empty()
-            || !(excess.is_finite() && excess >= 0.0)
-            || !solids.iter().all(|s| closed_shell(s))
-        {
+        if solids.is_empty() || !(excess.is_finite() && excess >= 0.0) || !solids.iter().all(|s| closed_shell(s)) {
             return None;
         }
         Some(Self { solids, excess })
@@ -60,11 +57,7 @@ impl<'a> SolidCap<'a> {
             let h0 = z + col.lo - col.dip;
             let (x, y) = (p.x + col.offx, p.y + col.offy);
             // `part_top_in_disc` answers finite heights only.
-            let top = self
-                .solids
-                .iter()
-                .filter_map(|s| part_top_in_disc(s, x, y, rho))
-                .reduce(f64::max);
+            let top = self.solids.iter().filter_map(|s| part_top_in_disc(s, x, y, rho)).reduce(f64::max);
             h0.is_finite() && top.is_some_and(|top| top + self.excess <= h0)
         })
     }
@@ -80,71 +73,26 @@ mod tests {
     /// A closed, outward box.
     fn boxed(lo: Point3, hi: Point3) -> Vec<Triangle> {
         let p = |x: bool, y: bool, z: bool| {
-            Point3::new(
-                if x { hi.x } else { lo.x },
-                if y { hi.y } else { lo.y },
-                if z { hi.z } else { lo.z },
-            )
+            Point3::new(if x { hi.x } else { lo.x }, if y { hi.y } else { lo.y }, if z { hi.z } else { lo.z })
         };
-        let quad = |a: Point3, b: Point3, c: Point3, d: Point3| {
-            [Triangle::new(a, b, c), Triangle::new(a, c, d)]
-        };
+        let quad = |a: Point3, b: Point3, c: Point3, d: Point3| [Triangle::new(a, b, c), Triangle::new(a, c, d)];
         [
-            quad(
-                p(false, false, false),
-                p(false, true, false),
-                p(true, true, false),
-                p(true, false, false),
-            ),
-            quad(
-                p(false, false, true),
-                p(true, false, true),
-                p(true, true, true),
-                p(false, true, true),
-            ),
-            quad(
-                p(false, false, false),
-                p(true, false, false),
-                p(true, false, true),
-                p(false, false, true),
-            ),
-            quad(
-                p(false, true, false),
-                p(false, true, true),
-                p(true, true, true),
-                p(true, true, false),
-            ),
-            quad(
-                p(false, false, false),
-                p(false, false, true),
-                p(false, true, true),
-                p(false, true, false),
-            ),
-            quad(
-                p(true, false, false),
-                p(true, true, false),
-                p(true, true, true),
-                p(true, false, true),
-            ),
+            quad(p(false, false, false), p(false, true, false), p(true, true, false), p(true, false, false)),
+            quad(p(false, false, true), p(true, false, true), p(true, true, true), p(false, true, true)),
+            quad(p(false, false, false), p(true, false, false), p(true, false, true), p(false, false, true)),
+            quad(p(false, true, false), p(false, true, true), p(true, true, true), p(true, true, false)),
+            quad(p(false, false, false), p(false, false, true), p(false, true, true), p(false, true, false)),
+            quad(p(true, false, false), p(true, true, false), p(true, true, true), p(true, false, true)),
         ]
         .concat()
     }
 
     fn column(offy: f64) -> Column {
-        Column {
-            offx: 0.0,
-            offy,
-            r_band: 6.0,
-            lo: 10.0,
-            dip: 0.0,
-        }
+        Column { offx: 0.0, offy, r_band: 6.0, lo: 10.0, dip: 0.0 }
     }
 
     fn stock() -> Vec<Triangle> {
-        boxed(
-            Point3::new(-40.0, -40.0, -20.0),
-            Point3::new(40.0, 40.0, 9.5),
-        )
+        boxed(Point3::new(-40.0, -40.0, -20.0), Point3::new(40.0, 40.0, 9.5))
     }
 
     #[test]
@@ -153,10 +101,7 @@ mod tests {
         let pts = [(Point2::new(0.0, 0.0), 0.0)];
         let solids: [&[Triangle]; 1] = [&solid];
         let cap = |e: f64| SolidCap::of(&solids, e);
-        assert!(
-            cap(0.0).is_some_and(|c| c.clears(&pts, &column(0.0), 0.0)),
-            "top 9.5 under rim 10"
-        );
+        assert!(cap(0.0).is_some_and(|c| c.clears(&pts, &column(0.0), 0.0)), "top 9.5 under rim 10");
         // No reach point proves nothing.
         assert!(cap(0.0).is_some_and(|c| !c.clears(&[], &column(0.0), 0.0)));
         // The stock may stand 2 mm above its facets: 11.5 over the rim.
@@ -185,10 +130,7 @@ mod tests {
     /// misses, and the hit stays.
     #[test]
     fn the_disc_is_read_at_the_column_centre() {
-        let solid = boxed(
-            Point3::new(-10.0, -10.0, -20.0),
-            Point3::new(10.0, 10.0, 9.5),
-        );
+        let solid = boxed(Point3::new(-10.0, -10.0, -20.0), Point3::new(10.0, 10.0, 9.5));
         let pts = [(Point2::new(0.0, 0.0), 0.0)];
         assert!(SolidCap::of(&[&solid], 0.0).is_some_and(|c| !c.clears(&pts, &column(-25.0), 0.0)));
     }
@@ -199,26 +141,12 @@ mod tests {
     /// the slab alone, 30 mm from the part, still clears.
     #[test]
     fn the_highest_solid_in_the_disc_is_the_reading() {
-        let (slab, part) = (
-            stock(),
-            boxed(
-                Point3::new(-10.0, -10.0, 0.0),
-                Point3::new(10.0, 10.0, 30.0),
-            ),
-        );
+        let (slab, part) = (stock(), boxed(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 30.0)));
         let pts = [(Point2::new(0.0, 0.0), 0.0)];
         for solids in [[&slab[..], &part[..]], [&part[..], &slab[..]]] {
             let cap = SolidCap::of(&solids, 0.0);
-            assert!(
-                cap.as_ref()
-                    .is_some_and(|c| !c.clears(&pts, &column(0.0), 0.0)),
-                "the part stands over the rim"
-            );
-            assert!(
-                cap.as_ref()
-                    .is_some_and(|c| c.clears(&pts, &column(30.0), 0.0)),
-                "only the slab is under this column"
-            );
+            assert!(cap.as_ref().is_some_and(|c| !c.clears(&pts, &column(0.0), 0.0)), "the part stands over the rim");
+            assert!(cap.as_ref().is_some_and(|c| c.clears(&pts, &column(30.0), 0.0)), "only the slab is under this column");
             // Clear of the slab too: no solid is read, and the hit stays.
             assert!(cap.is_some_and(|c| !c.clears(&pts, &column(500.0), 0.0)));
         }
@@ -227,23 +155,11 @@ mod tests {
     /// One open solid in the list voids the proof, whatever the other is.
     #[test]
     fn one_open_solid_in_the_list_is_no_cap() {
-        let (slab, mut open) = (
-            stock(),
-            boxed(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 5.0)),
-        );
+        let (slab, mut open) = (stock(), boxed(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 5.0)));
         assert!(SolidCap::of(&[&slab, &open], 0.0).is_some(), "both closed");
         open.truncate(10);
-        assert!(
-            SolidCap::of(&[&slab, &open], 0.0).is_none(),
-            "the second is open"
-        );
-        assert!(
-            SolidCap::of(&[&open, &slab], 0.0).is_none(),
-            "the first is open"
-        );
-        assert!(
-            SolidCap::of(&[&slab, &[]], 0.0).is_none(),
-            "a solid with no facets"
-        );
+        assert!(SolidCap::of(&[&slab, &open], 0.0).is_none(), "the second is open");
+        assert!(SolidCap::of(&[&open, &slab], 0.0).is_none(), "the first is open");
+        assert!(SolidCap::of(&[&slab, &[]], 0.0).is_none(), "a solid with no facets");
     }
 }

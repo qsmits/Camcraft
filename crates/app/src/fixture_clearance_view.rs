@@ -2,11 +2,11 @@
 //!
 //! Provenance: our own serialization helpers over `fixture_clearance` types.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::script::fnum;
-use crate::verify::FixturePart;
 use crate::verify::clearance::{HoleClearance, PartClearance};
+use crate::verify::FixturePart;
 
 use super::{
     ClearanceNotChecked, ClearanceWarning, FixtureClearanceEntry, OpClearanceReport,

@@ -19,63 +19,20 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn feed(from: Point3, to: Point3) -> Move {
-    Move {
-        kind: MoveKind::Feed,
-        from,
-        to,
-        feed: Some(500.0),
-        arc: None,
-        axis: None,
-        rotary: None,
-    }
+    Move { kind: MoveKind::Feed, from, to, feed: Some(500.0), arc: None, axis: None, rotary: None }
 }
 
 /// A closed box with outward facets: two triangles per face.
 fn closed_box(lo: Point3, hi: Point3) -> Vec<Triangle> {
     let (x0, y0, z0, x1, y1, z1) = (lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
-    let quad = |q: [Point3; 4]| {
-        [
-            Triangle::new(q[0], q[1], q[2]),
-            Triangle::new(q[0], q[2], q[3]),
-        ]
-    };
+    let quad = |q: [Point3; 4]| [Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])];
     let mut f = Vec::new();
-    f.extend(quad([
-        p(x0, y0, z1),
-        p(x1, y0, z1),
-        p(x1, y1, z1),
-        p(x0, y1, z1),
-    ]));
-    f.extend(quad([
-        p(x0, y0, z0),
-        p(x0, y1, z0),
-        p(x1, y1, z0),
-        p(x1, y0, z0),
-    ]));
-    f.extend(quad([
-        p(x0, y0, z0),
-        p(x1, y0, z0),
-        p(x1, y0, z1),
-        p(x0, y0, z1),
-    ]));
-    f.extend(quad([
-        p(x1, y0, z0),
-        p(x1, y1, z0),
-        p(x1, y1, z1),
-        p(x1, y0, z1),
-    ]));
-    f.extend(quad([
-        p(x1, y1, z0),
-        p(x0, y1, z0),
-        p(x0, y1, z1),
-        p(x1, y1, z1),
-    ]));
-    f.extend(quad([
-        p(x0, y1, z0),
-        p(x0, y0, z0),
-        p(x0, y0, z1),
-        p(x0, y1, z1),
-    ]));
+    f.extend(quad([p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)]));
+    f.extend(quad([p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0), p(x1, y0, z0)]));
+    f.extend(quad([p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1)]));
+    f.extend(quad([p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)]));
+    f.extend(quad([p(x1, y1, z0), p(x0, y1, z0), p(x0, y1, z1), p(x1, y1, z1)]));
+    f.extend(quad([p(x0, y1, z0), p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1)]));
     f
 }
 
@@ -84,21 +41,12 @@ fn slab(z0: f64, z1: f64) -> Vec<Triangle> {
 }
 
 fn flipped(f: Vec<Triangle>) -> Vec<Triangle> {
-    f.into_iter()
-        .map(|t| Triangle::new(t.a, t.c, t.b))
-        .collect()
+    f.into_iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect()
 }
 
 /// Nine raster rows at tip height `z`, stepover 1.4 on the r = 3 ball.
 fn raster(z: f64) -> Vec<Move> {
-    (0..9)
-        .map(|k| {
-            feed(
-                p(-8.0, -5.3 + 1.4 * k as f64, z),
-                p(8.0, -5.3 + 1.4 * k as f64, z),
-            )
-        })
-        .collect()
+    (0..9).map(|k| feed(p(-8.0, -5.3 + 1.4 * k as f64, z), p(8.0, -5.3 + 1.4 * k as f64, z))).collect()
 }
 
 fn rest(f: &[Triangle], top: f64) -> f64 {
@@ -116,10 +64,7 @@ fn a_body_inside_another_hides_no_rest() {
     f.extend(closed_box(p(-3.0, -3.0, 2.0), p(3.0, 3.0, 6.0)));
     let one = rest(&slab(0.0, 10.0), 10.0);
     let both = rest(&f, 10.0);
-    assert!(
-        both <= one + 1e-9,
-        "the inner body is solid part, not rest: {both} (one slab alone: {one})"
-    );
+    assert!(both <= one + 1e-9, "the inner body is solid part, not rest: {both} (one slab alone: {one})");
 }
 
 /// The review's case: two coincident bodies 0..4 and a third 4..6 on top.
@@ -132,10 +77,7 @@ fn coincident_and_stacked_bodies_hide_no_rest() {
     f.extend(slab(4.0, 6.0));
     let one = rest(&slab(0.0, 6.0), 6.0);
     let all = rest(&f, 6.0);
-    assert!(
-        all <= one + 1e-9,
-        "three bodies that fill 0..6 hide nothing: {all} (one slab: {one})"
-    );
+    assert!(all <= one + 1e-9, "three bodies that fill 0..6 hide nothing: {all} (one slab: {one})");
 }
 
 /// Facets that all face inward give the same union.
@@ -145,10 +87,7 @@ fn a_body_inside_another_hides_no_rest_with_every_facet_flipped() {
     f.extend(closed_box(p(-3.0, -3.0, 2.0), p(3.0, 3.0, 6.0)));
     let both = rest(&flipped(f), 10.0);
     let one = rest(&slab(0.0, 10.0), 10.0);
-    assert!(
-        both <= one + 1e-9,
-        "inward facets, the same union: {both} (one slab: {one})"
-    );
+    assert!(both <= one + 1e-9, "inward facets, the same union: {both} (one slab: {one})");
 }
 
 /// A real recess between two bodies is still rest, in each orientation:
@@ -159,10 +98,7 @@ fn a_recess_between_two_bodies_is_still_rest() {
     f.extend(slab(9.0, 10.0));
     for (name, g) in [("outward", f.clone()), ("inward", flipped(f.clone()))] {
         let r = rest(&g, 10.0);
-        assert!(
-            r > 7.0 && r < 8.5,
-            "{name}: the hidden slab reads ~8 mm, got {r}"
-        );
+        assert!(r > 7.0 && r < 8.5, "{name}: the hidden slab reads ~8 mm, got {r}");
     }
     // One body flipped against the other: the facets disagree, and the
     // column keeps the parity reading.

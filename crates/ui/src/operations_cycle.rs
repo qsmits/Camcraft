@@ -12,18 +12,8 @@
 /// so the note next to the combo reads from the op's tool, not a guess.
 pub fn cycle_names() -> &'static [&'static str] {
     &[
-        "Auto",
-        "Spot",
-        "Drill",
-        "Peck",
-        "Tap (rigid)",
-        "Bore",
-        "Back bore",
-        "Tap (floating holder)",
-        "Ream (feed in, feed out)",
-        "Fine bore (oriented stop, shift)",
-        "Deep peck (full retract)",
-        "Spot to diameter",
+        "Auto", "Spot", "Drill", "Peck", "Tap (rigid)", "Bore", "Back bore", "Tap (floating holder)",
+        "Ream (feed in, feed out)", "Fine bore (oriented stop, shift)", "Deep peck (full retract)", "Spot to diameter",
         "Tap (rigid, chip break)",
     ]
 }
@@ -60,8 +50,7 @@ pub(crate) fn cycle_index(c: &camcraft_app::drilling::CycleChoice) -> usize {
         C::BackBore => 6,
         C::Ream => 8,
         C::FineBore { .. } => 9,
-        C::Deep => 10,
-        C::SpotTo { .. } => 11,
+        C::Deep => 10, C::SpotTo { .. } => 11,
         C::ChipBreakTap => 12,
     }
 }
@@ -82,11 +71,8 @@ pub(crate) fn cycle_from_index(i: usize) -> camcraft_app::drilling::CycleChoice 
         // #1445: a fine bore has no default shift. The pick states none
         // (zero); the page's two shift fields state it, and Apply refuses
         // the cycle by name while it is zero.
-        9 => C::FineBore {
-            shift_x_um: 0,
-            shift_y_um: 0,
-        },
-        10 => C::Deep,                   // #2443: appended so older indices stay
+        9 => C::FineBore { shift_x_um: 0, shift_y_um: 0 },
+        10 => C::Deep, // #2443: appended so older indices stay
         11 => C::SpotTo { mouth_um: 0 }, // #897: no default mouth; the page's field states it, zero is refused
         // #3482: a rigid tap that breaks the chip, appended so older indices stay.
         12 => C::ChipBreakTap,

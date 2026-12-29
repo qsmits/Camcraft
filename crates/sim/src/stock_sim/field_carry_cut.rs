@@ -35,7 +35,7 @@
 //! research comment, section 3).
 
 use super::carry::LatticeTurn;
-use super::cut::{SimOp, check_ops};
+use super::cut::{check_ops, SimOp};
 use super::field_carry::CarriedField;
 use super::kernel::StockError;
 use crate::cl::Move;
@@ -69,11 +69,8 @@ impl CarriedField {
             return Ok(());
         }
         let (g, shift) = self.field.turned(&self.turn);
-        let only = LatticeTurn::from_matrix(
-            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            [shift.x, shift.y, shift.z],
-        )
-        .map_err(|e| StockError::Invalid(format!("the carried field's translation: {e}")))?;
+        let only = LatticeTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [shift.x, shift.y, shift.z])
+            .map_err(|e| StockError::Invalid(format!("the carried field's translation: {e}")))?;
         self.field = g;
         self.turn = only;
         Ok(())
@@ -100,15 +97,8 @@ impl CarriedField {
         check_ops(ops)?;
         self.bake()?;
         let shift = self.turn.shift();
-        let moved: Vec<Vec<Move>> = ops
-            .iter()
-            .map(|op| op.moves.iter().map(|m| shifted(m, shift)).collect())
-            .collect();
-        let ops: Vec<SimOp> = ops
-            .iter()
-            .zip(&moved)
-            .map(|(op, mv)| SimOp { moves: mv, ..*op })
-            .collect();
+        let moved: Vec<Vec<Move>> = ops.iter().map(|op| op.moves.iter().map(|m| shifted(m, shift)).collect()).collect();
+        let ops: Vec<SimOp> = ops.iter().zip(&moved).map(|(op, mv)| SimOp { moves: mv, ..*op }).collect();
         super::backend::simulate_field_with(&mut self.field, &ops, drill)
     }
 }

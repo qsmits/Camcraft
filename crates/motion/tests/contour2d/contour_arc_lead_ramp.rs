@@ -43,14 +43,7 @@ fn square(h: f64) -> Region {
     Region::new(vec![Loop::new(pts).expect("square loop")]).expect("square")
 }
 
-fn ramp_params(
-    lead: Lead,
-    side: Side,
-    tool_d: f64,
-    top_z: f64,
-    bottom_z: f64,
-    stepdown: f64,
-) -> ContourParams {
+fn ramp_params(lead: Lead, side: Side, tool_d: f64, top_z: f64, bottom_z: f64, stepdown: f64) -> ContourParams {
     let mut links = Links::PLANAR;
     links.pass = Link::Clearance;
     links.approach.ramp_angle = 3.0;
@@ -87,13 +80,8 @@ fn xy_len(m: &Move) -> f64 {
     match m.arc {
         None => (m.to.x - m.from.x).hypot(m.to.y - m.from.y),
         Some(a) => {
-            let ang =
-                |p: camcraft_motion::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
-            let mut d = if a.ccw {
-                ang(m.to) - ang(m.from)
-            } else {
-                ang(m.from) - ang(m.to)
-            };
+            let ang = |p: camcraft_motion::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
+            let mut d = if a.ccw { ang(m.to) - ang(m.from) } else { ang(m.from) - ang(m.to) };
             d = d.rem_euclid(2.0 * PI);
             if d <= 0.0 {
                 d = 2.0 * PI;
@@ -126,14 +114,7 @@ fn descent_stats(t: &Toolpath) -> (f64, usize, Vec<&Move>) {
 #[test]
 fn wall_side_arc_lead_ramp_stays_in_lead_air_and_posts_helical_arcs() {
     let part = rounded_rect(40.0, 66.5, 10.0);
-    let p = ramp_params(
-        Lead::Arc { radius: 20.0 },
-        Side::Outside,
-        50.0,
-        -4.575,
-        -18.3,
-        4.575,
-    );
+    let p = ramp_params(Lead::Arc { radius: 20.0 }, Side::Outside, 50.0, -4.575, -18.3, 4.575);
     let mut p_plunge = p.clone();
     p_plunge.entry = Entry3D::Plunge;
     let baseline = contour(&part, &p_plunge).expect("baseline plunge contour");
@@ -150,10 +131,7 @@ fn wall_side_arc_lead_ramp_stays_in_lead_air_and_posts_helical_arcs() {
     assert!(t.is_chained() && t.all_finite());
     let (worst, axial, ramps) = descent_stats(&t);
     assert_eq!(axial, 0, "no axial dives: {:?}", t.notes);
-    assert!(
-        worst > 1.0 && worst <= 3.0 + 1e-3,
-        "ramp angle {worst} <= 3 deg"
-    );
+    assert!(worst > 1.0 && worst <= 3.0 + 1e-3, "ramp angle {worst} <= 3 deg");
     assert!(!ramps.is_empty(), "ramp moves must exist");
     assert!(
         ramps.iter().all(|m| m.arc.is_some()),
@@ -163,12 +141,7 @@ fn wall_side_arc_lead_ramp_stays_in_lead_air_and_posts_helical_arcs() {
     let a_start = (lead_start.y - lead_center.y).atan2(lead_start.x - lead_center.x);
     let a_seam = (lead_seam.y - lead_center.y).atan2(lead_seam.x - lead_center.x);
     let ccw = lead_arc.arc.expect("arc").ccw;
-    let lead_sweep = if ccw {
-        a_seam - a_start
-    } else {
-        a_start - a_seam
-    }
-    .rem_euclid(2.0 * PI);
+    let lead_sweep = if ccw { a_seam - a_start } else { a_start - a_seam }.rem_euclid(2.0 * PI);
     for m in &ramps {
         let a = m.arc.expect("helical arc");
         assert!(
@@ -192,22 +165,11 @@ fn wall_side_tangential_and_linear_lead_ramps_use_lead_air_before_wall() {
     let part = rounded_rect(40.0, 66.5, 10.0);
 
     // Tangential semicircle R15 (47.12 mm arc length >= 38.16 mm run for 2 mm stepdown).
-    let p_tan = ramp_params(
-        Lead::Tangential { radius: 15.0 },
-        Side::Outside,
-        50.0,
-        0.0,
-        -4.0,
-        2.0,
-    );
+    let p_tan = ramp_params(Lead::Tangential { radius: 15.0 }, Side::Outside, 50.0, 0.0, -4.0, 2.0);
     let mut p_tan_base = p_tan.clone();
     p_tan_base.entry = Entry3D::Plunge;
     let base_tan = contour(&part, &p_tan_base).expect("tan baseline");
-    let tan_arc = base_tan
-        .moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Feed && m.arc.is_some())
-        .expect("tan arc");
+    let tan_arc = base_tan.moves.iter().find(|m| m.kind == MoveKind::Feed && m.arc.is_some()).expect("tan arc");
     let tan_center = tan_arc.arc.expect("arc").center;
 
     let t_tan = contour(&part, &p_tan).expect("tan ramp");
@@ -216,27 +178,15 @@ fn wall_side_tangential_and_linear_lead_ramps_use_lead_air_before_wall() {
     assert!(worst <= 3.0 + 1e-3);
     assert!(!ramps.is_empty());
     assert!(ramps.iter().all(|m| {
-        m.arc
-            .is_some_and(|a| (a.center.x - tan_center.x).hypot(a.center.y - tan_center.y) < 1e-6)
+        m.arc.is_some_and(|a| (a.center.x - tan_center.x).hypot(a.center.y - tan_center.y) < 1e-6)
     }));
 
     // Linear 30 mm lead: 4.575 mm stepdown needs 87.3 mm run -> 2 legs of 21.82 mm <= 30 mm.
-    let p_lin = ramp_params(
-        Lead::Linear { length: 30.0 },
-        Side::Outside,
-        50.0,
-        -4.575,
-        -13.725,
-        4.575,
-    );
+    let p_lin = ramp_params(Lead::Linear { length: 30.0 }, Side::Outside, 50.0, -4.575, -13.725, 4.575);
     let mut p_lin_base = p_lin.clone();
     p_lin_base.entry = Entry3D::Plunge;
     let base_lin = contour(&part, &p_lin_base).expect("lin baseline");
-    let lin_lead = base_lin
-        .moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Feed)
-        .expect("lin lead");
+    let lin_lead = base_lin.moves.iter().find(|m| m.kind == MoveKind::Feed).expect("lin lead");
     let l0 = Point2::new(lin_lead.from.x, lin_lead.from.y);
     let l1 = Point2::new(lin_lead.to.x, lin_lead.to.y);
     let t_lin = contour(&part, &p_lin).expect("lin ramp");
@@ -253,24 +203,14 @@ fn wall_side_tangential_and_linear_lead_ramps_use_lead_air_before_wall() {
             let py = l0.y + u * dy;
             (-1e-6..=1.0 + 1e-6).contains(&u) && (q.x - px).hypot(q.y - py) < 1e-5
         });
-        assert!(
-            on_lead,
-            "linear-lead ramp stepped onto the wall: {m:?} outside {l0:?} -> {l1:?}"
-        );
+        assert!(on_lead, "linear-lead ramp stepped onto the wall: {m:?} outside {l0:?} -> {l1:?}");
     }
 }
 
 #[test]
 fn wall_side_short_arc_lead_falls_back_to_wall_keeping_arcs() {
     let part = rounded_rect(40.0, 66.5, 10.0);
-    let p = ramp_params(
-        Lead::Arc { radius: 0.2 },
-        Side::Outside,
-        50.0,
-        -4.575,
-        -9.15,
-        4.575,
-    );
+    let p = ramp_params(Lead::Arc { radius: 0.2 }, Side::Outside, 50.0, -4.575, -9.15, 4.575);
     let t = contour(&part, &p).expect("short arc lead falls back to [lead, walk]");
     let (worst, axial, ramps) = descent_stats(&t);
     assert_eq!(axial, 0, "no axial dive: {:?}", t.notes);
@@ -284,22 +224,11 @@ fn wall_side_short_arc_lead_falls_back_to_wall_keeping_arcs() {
 #[test]
 fn bore_side_arc_lead_ramp_uses_lead_air_and_helical_arcs() {
     let hole = square(25.0);
-    let p = ramp_params(
-        Lead::Arc { radius: 10.0 },
-        Side::Inside,
-        6.0,
-        0.0,
-        -4.0,
-        2.0,
-    );
+    let p = ramp_params(Lead::Arc { radius: 10.0 }, Side::Inside, 6.0, 0.0, -4.0, 2.0);
     let mut p_base = p.clone();
     p_base.entry = Entry3D::Plunge;
     let base = contour(&hole, &p_base).expect("bore baseline");
-    let lead_arc = base
-        .moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Feed && m.arc.is_some())
-        .expect("bore arc lead");
+    let lead_arc = base.moves.iter().find(|m| m.kind == MoveKind::Feed && m.arc.is_some()).expect("bore arc lead");
     let center = lead_arc.arc.expect("arc").center;
 
     let t = contour(&hole, &p).expect("bore arc ramp");
@@ -308,7 +237,6 @@ fn bore_side_arc_lead_ramp_uses_lead_air_and_helical_arcs() {
     assert!(worst <= 3.0 + 1e-3, "ramp angle {worst} <= 3 deg");
     assert!(!ramps.is_empty());
     assert!(ramps.iter().all(|m| {
-        m.arc
-            .is_some_and(|a| (a.center.x - center.x).hypot(a.center.y - center.y) < 1e-6)
+        m.arc.is_some_and(|a| (a.center.x - center.x).hypot(a.center.y - center.y) < 1e-6)
     }));
 }

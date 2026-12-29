@@ -15,9 +15,7 @@ pub(super) const HRT: &str = "Haas VF-2 + HRT210";
 pub(super) const GOLDEN: &str = "crates/app/tests/machine/haas_fourth_axis/index_4face_hrt210.nc";
 
 pub(super) fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 pub(super) fn read(rel: &str) -> String {
@@ -25,8 +23,7 @@ pub(super) fn read(rel: &str) -> String {
 }
 
 pub(super) fn shipped_text(name: &str) -> &'static str {
-    camcraft_app::posting::builtin_machine_text(name)
-        .unwrap_or_else(|why| panic!("{name} is not a shipped machine: {why}"))
+    camcraft_app::posting::builtin_machine_text(name).unwrap_or_else(|why| panic!("{name} is not a shipped machine: {why}"))
 }
 
 pub(super) fn shipped(name: &str) -> Machine {
@@ -38,8 +35,7 @@ pub(super) fn mirrored(name: &str) -> Value {
 }
 
 pub(super) fn run_with(mch: &Value, stream: &str, opts: &Value) -> engine::PostOutput {
-    engine::run_with(&read("assets/posts/haas.cps"), mch, stream, opts)
-        .unwrap_or_else(|e| panic!("the engine runs: {e}"))
+    engine::run_with(&read("assets/posts/haas.cps"), mch, stream, opts).unwrap_or_else(|e| panic!("the engine runs: {e}"))
 }
 
 pub(super) fn run_opts(mch: &Value, stream: &str, brake: bool) -> engine::PostOutput {
@@ -50,12 +46,7 @@ pub(super) fn run(mch: &Value, stream: &str) -> engine::PostOutput {
     run_opts(mch, stream, true)
 }
 
-pub(super) fn mv(
-    kind: MoveKind,
-    p: [f64; 3],
-    feed: Option<f64>,
-    abc: Option<[f64; 3]>,
-) -> cnc::Record {
+pub(super) fn mv(kind: MoveKind, p: [f64; 3], feed: Option<f64>, abc: Option<[f64; 3]>) -> cnc::Record {
     cnc::Record::Move(cnc::MoveRec {
         kind,
         x: p[0],
@@ -78,11 +69,7 @@ pub(super) const ORIGIN: [f64; 3] = [5.0, 0.0, 0.0];
 /// is checked against an independent rotation, not against itself.
 pub(super) fn world(a: f64, l: [f64; 3]) -> [f64; 3] {
     let (s, c) = a.to_radians().sin_cos();
-    [
-        l[0] + ORIGIN[0],
-        l[1] * c - l[2] * s + ORIGIN[1],
-        l[1] * s + l[2] * c + ORIGIN[2],
-    ]
+    [l[0] + ORIGIN[0], l[1] * c - l[2] * s + ORIGIN[1], l[1] * s + l[2] * c + ORIGIN[2]]
 }
 
 /// One face's square contour 22 mm from the A centerline, in the indexed
@@ -103,52 +90,22 @@ pub(super) fn face_local() -> Vec<(MoveKind, [f64; 3], Option<f64>)> {
 /// The stream's opening: spindle, offset and its origin.
 pub(super) fn head() -> Vec<cnc::Record> {
     vec![
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(6000),
-        },
-        cnc::Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(40.0),
-        },
-        cnc::Record::Param {
-            name: "WorkOffset".into(),
-            value: json!("G54"),
-        },
-        cnc::Record::Param {
-            name: "OriginX".into(),
-            value: json!(ORIGIN[0]),
-        },
-        cnc::Record::Param {
-            name: "OriginY".into(),
-            value: json!(ORIGIN[1]),
-        },
-        cnc::Record::Param {
-            name: "OriginZ".into(),
-            value: json!(ORIGIN[2]),
-        },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) },
+        cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) },
+        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
+        cnc::Record::Param { name: "OriginX".into(), value: json!(ORIGIN[0]) },
+        cnc::Record::Param { name: "OriginY".into(), value: json!(ORIGIN[1]) },
+        cnc::Record::Param { name: "OriginZ".into(), value: json!(ORIGIN[2]) },
     ]
 }
 
 /// An operation's header as `post::dump` writes it: its parameters, then
 /// its tool (every operation states its tool), then the section.
 pub(super) fn open_section(recs: &mut Vec<cnc::Record>, name: &str) {
-    recs.push(cnc::Record::Param {
-        name: "OperationName".into(),
-        value: json!(name),
-    });
-    recs.push(cnc::Record::Param {
-        name: "SpindleSpeed".into(),
-        value: json!(6000),
-    });
-    recs.push(cnc::Record::Param {
-        name: "ClearancePlane".into(),
-        value: json!(40.0),
-    });
-    recs.push(cnc::Record::Tool {
-        number: 3,
-        name: "6MM END MILL".into(),
-    });
+    recs.push(cnc::Record::Param { name: "OperationName".into(), value: json!(name) });
+    recs.push(cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) });
+    recs.push(cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) });
+    recs.push(cnc::Record::Tool { number: 3, name: "6MM END MILL".into() });
     recs.push(cnc::Record::Section { begin: true });
 }
 
@@ -164,12 +121,7 @@ pub(super) fn face_section(recs: &mut Vec<cnc::Record>, name: &str, a: f64) {
 }
 
 /// The 4-face job: the same square on the faces at A 0, 90, 180 and -90.
-pub(super) const FACES: [(&str, f64); 4] = [
-    ("TOP", 0.0),
-    ("FACE 90", 90.0),
-    ("FACE 180", 180.0),
-    ("FACE M90", -90.0),
-];
+pub(super) const FACES: [(&str, f64); 4] = [("TOP", 0.0), ("FACE 90", 90.0), ("FACE 180", 180.0), ("FACE M90", -90.0)];
 
 pub(super) fn four_face_stream() -> String {
     let mut recs = head();
@@ -204,10 +156,5 @@ pub(super) fn has_a(l: &str) -> bool {
 
 pub(super) fn refused(mch: &Value, stream: &str, why: &str) {
     let out = run(mch, stream);
-    assert!(
-        out.warnings.iter().any(|w| w.contains(why)),
-        "must refuse by name ({why}), got {:?}\n{}",
-        out.warnings,
-        out.program
-    );
+    assert!(out.warnings.iter().any(|w| w.contains(why)), "must refuse by name ({why}), got {:?}\n{}", out.warnings, out.program);
 }

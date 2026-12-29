@@ -38,20 +38,14 @@ fn s_create() -> Value {
 }
 
 /// The library component with this id, else the one with this exact name.
-fn find<'a>(
-    lib: &'a [LibraryComponent],
-    key: &str,
-    what: &str,
-) -> Result<&'a LibraryComponent, String> {
+fn find<'a>(lib: &'a [LibraryComponent], key: &str, what: &str) -> Result<&'a LibraryComponent, String> {
     if let Some(c) = lib.iter().find(|c| c.component.id() == key) {
         return Ok(c);
     }
     let mut named = lib.iter().filter(|c| c.component.name() == key);
     match (named.next(), named.next()) {
         (Some(c), None) => Ok(c),
-        (Some(_), Some(_)) => Err(format!(
-            "the {what} name '{key}' is ambiguous - give the component id"
-        )),
+        (Some(_), Some(_)) => Err(format!("the {what} name '{key}' is ambiguous - give the component id")),
         _ => Err(format!("no {what} '{key}' in the component library")),
     }
 }
@@ -74,9 +68,7 @@ fn create_indexable_mill(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
     if let Some(k) = lead
         && !(k > 0.0 && k <= 90.0)
     {
-        return Err(format!(
-            "\"lead_angle_deg\" is {k} - it must be over 0 and at most 90 degrees"
-        ));
+        return Err(format!("\"lead_angle_deg\" is {k} - it must be over 0 and at most 90 degrees"));
     }
     let lib = full_library(a)?;
     let body = find(&lib, body_key, "cutter body")?;
@@ -90,25 +82,10 @@ fn create_indexable_mill(env: &mut Env, a: &Map<String, Value>) -> Result<Value,
         None | Some(Value::Null) => default_seats,
         Some(v) => match v.as_u64().and_then(|n| u32::try_from(n).ok()) {
             Some(n) if (1..=MAX_SEATS as u32).contains(&n) => n,
-            _ => {
-                return Err(format!(
-                    "\"seats\" must be a whole number from 1 to {MAX_SEATS}, got {v}"
-                ));
-            }
+            _ => return Err(format!("\"seats\" must be a whole number from 1 to {MAX_SEATS}, got {v}")),
         },
     };
-    let cmd = CreateIndexableMill::new_with_lead(
-        env.session.world(),
-        name,
-        body,
-        Some(insert),
-        seats,
-        &[],
-        lead,
-    )
-    .map_err(cmd_err)?;
+    let cmd = CreateIndexableMill::new_with_lead(env.session.world(), name, body, Some(insert), seats, &[], lead).map_err(cmd_err)?;
     env.session.execute(cmd);
-    Ok(
-        json!({ "tool": name, "body": body.component.id(), "insert": insert.component.id(), "seats": seats }),
-    )
+    Ok(json!({ "tool": name, "body": body.component.id(), "insert": insert.component.id(), "seats": seats }))
 }

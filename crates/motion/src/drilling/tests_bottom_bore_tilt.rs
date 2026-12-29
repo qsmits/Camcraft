@@ -5,7 +5,7 @@
 
 use super::tests::{circle, circle_cw, drill_tool, params, ring_walls};
 use super::tests_bottom_bore::{
-    N, annulus, point_fan, point_length, rect_plate_bottom_bore, ringed_point,
+    annulus, point_fan, point_length, rect_plate_bottom_bore, ringed_point, N,
 };
 use super::{bottom_opening_note, drill, recognize, recognize_cross};
 use crate::geometry::{Point3, Triangle};
@@ -122,14 +122,8 @@ fn a_long_narrow_bottom_point_is_not_a_through_hole() {
         body.extend(annulus(0.0, outer, part_z, true));
         let caps = [
             ("fan", point_fan(h, h + len, r)),
-            (
-                "rings",
-                ringed_point(h, h + len, r, &[0.1, 0.35, 0.6, 0.85], false),
-            ),
-            (
-                "rings flipped",
-                ringed_point(h, h + len, r, &[0.2, 0.5, 0.9], true),
-            ),
+            ("rings", ringed_point(h, h + len, r, &[0.1, 0.35, 0.6, 0.85], false)),
+            ("rings flipped", ringed_point(h, h + len, r, &[0.2, 0.5, 0.9], true)),
         ];
         for (cut, cap) in caps {
             let mut mesh = body.clone();
@@ -149,10 +143,7 @@ fn a_bottom_bore_in_a_leaning_four_corner_plate_is_named() {
     for (half, deg) in [(20.0, 0.05), (50.0, 0.03), (250.0, 0.005)] {
         let mesh = tilt_x(rect_plate_bottom_bore(half, half, 0.0, 0.0), deg);
         let lift = half * deg.to_radians().sin();
-        assert!(
-            lift > 0.017,
-            "the corners must leave the mouth plane: {lift}"
-        );
+        assert!(lift > 0.017, "the corners must leave the mouth plane: {lift}");
         let cross = recognize_cross(&mesh);
         assert!(recognize(&mesh).is_empty(), "{half} at {deg} deg");
         assert_eq!(cross.len(), 1, "{half} at {deg} deg: {cross:?}");

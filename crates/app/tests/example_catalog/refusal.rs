@@ -33,10 +33,7 @@ fn assert_opens(case: &CatalogCase, path: &Path, label: &str) {
     let w = world::new_world();
     let notes = project::load_noted(&w, path)
         .unwrap_or_else(|e| panic!("{label}: load {}: {e}", path.display()));
-    assert!(
-        notes.is_empty(),
-        "{label}: unexpected load notes: {notes:?}"
-    );
+    assert!(notes.is_empty(), "{label}: unexpected load notes: {notes:?}");
     super::support::assert_portable_models(case, &w);
 }
 
@@ -51,10 +48,7 @@ fn committed(case: &CatalogCase, label: &str) -> String {
 
 fn scratch(case: &CatalogCase, action: &str) -> std::path::PathBuf {
     std::env::temp_dir()
-        .join(format!(
-            "camcraft-catalog-refusal-{action}-{}",
-            std::process::id()
-        ))
+        .join(format!("camcraft-catalog-refusal-{action}-{}", std::process::id()))
         .join(&case.family)
         .join(&case.name)
 }
@@ -75,27 +69,12 @@ pub(crate) fn regenerate(case: &CatalogCase) {
         serde_json::json!(nc.display().to_string()),
     );
     let outcome = script::run(&source);
-    assert!(
-        !outcome.ok,
-        "{label}: expect = \"refusal\", but the post was not refused"
-    );
-    assert!(
-        !nc.exists(),
-        "{label}: expect = \"refusal\", but the post wrote {}",
-        nc.display()
-    );
+    assert!(!outcome.ok, "{label}: expect = \"refusal\", but the post was not refused");
+    assert!(!nc.exists(), "{label}: expect = \"refusal\", but the post wrote {}", nc.display());
     // The refusal names the target (#6239); the scratch folder differs per run.
     let prefix = format!("{}{}", work.display(), std::path::MAIN_SEPARATOR);
-    let got: String = outcome
-        .errors
-        .iter()
-        .map(|line| format!("{}\n", line.replace(&prefix, "")))
-        .collect();
-    assert_eq!(
-        got,
-        committed(case, &label),
-        "{label}: refusal lines differ from refusal.txt"
-    );
+    let got: String = outcome.errors.iter().map(|line| format!("{}\n", line.replace(&prefix, ""))).collect();
+    assert_eq!(got, committed(case, &label), "{label}: refusal lines differ from refusal.txt");
     let _ = fs::remove_dir_all(&work);
 }
 
@@ -120,16 +99,8 @@ pub(crate) fn rebuild(case: &CatalogCase) {
         !output.status.success(),
         "{label}: expect = \"refusal\", but build.camscript ended without an error\nstderr: {stderr}"
     );
-    assert!(
-        !nc.exists(),
-        "{label}: expect = \"refusal\", but build.camscript wrote {}",
-        nc.display()
-    );
-    assert!(
-        project.is_file(),
-        "{label}: build.camscript must save {} before the refused step",
-        project.display()
-    );
+    assert!(!nc.exists(), "{label}: expect = \"refusal\", but build.camscript wrote {}", nc.display());
+    assert!(project.is_file(), "{label}: build.camscript must save {} before the refused step", project.display());
     assert_opens(case, &project, &label);
     // The other stderr lines are the log, with times that change each run.
     let got: String = stderr
@@ -137,10 +108,6 @@ pub(crate) fn rebuild(case: &CatalogCase) {
         .filter_map(|line| line.strip_prefix(PREFIX))
         .map(|line| format!("{line}\n"))
         .collect();
-    assert_eq!(
-        got,
-        committed(case, &label),
-        "{label}: refusal lines differ from refusal.txt"
-    );
+    assert_eq!(got, committed(case, &label), "{label}: refusal lines differ from refusal.txt");
     let _ = fs::remove_dir_all(&work);
 }

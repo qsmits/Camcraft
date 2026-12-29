@@ -29,9 +29,7 @@ pub fn preview_camera(cam: &Camera) -> Option<PreviewCamera> {
         tan_half_fov: TAN_HALF_FOV,
         ortho_half_height: None,
     };
-    let finite = [pc.eye, pc.fwd, pc.right, pc.up]
-        .iter()
-        .all(|q| q.is_finite());
+    let finite = [pc.eye, pc.fwd, pc.right, pc.up].iter().all(|q| q.is_finite());
     let unit = |q: Point3| ((q.x * q.x + q.y * q.y + q.z * q.z) - 1.0).abs() < 1e-6;
     if !(finite && unit(pc.fwd) && unit(pc.right) && unit(pc.up)) {
         return None;
@@ -51,15 +49,8 @@ pub(crate) fn ortho_word(c: &PreviewCamera) -> f32 {
 /// The camera's bits, for a frame key - the projection included, so a
 /// mode switch re-marches (#609).
 pub(crate) fn cam_bits(c: &PreviewCamera) -> [u64; 5] {
-    let h =
-        |p: Point3| p.x.to_bits() ^ p.y.to_bits().rotate_left(21) ^ p.z.to_bits().rotate_left(42);
-    [
-        h(c.eye),
-        h(c.fwd),
-        h(c.right),
-        h(c.up),
-        c.ortho_half_height.map_or(u64::MAX, f64::to_bits),
-    ]
+    let h = |p: Point3| p.x.to_bits() ^ p.y.to_bits().rotate_left(21) ^ p.z.to_bits().rotate_left(42);
+    [h(c.eye), h(c.fwd), h(c.right), h(c.up), c.ortho_half_height.map_or(u64::MAX, f64::to_bits)]
 }
 
 /// The smallest integer downscale `k` whose trace frame fits `budget`
@@ -87,12 +78,7 @@ pub fn encode(pv: &Preview) -> Vec<u8> {
         let hit = d.is_finite();
         let cls = pv.class.get(i).copied().unwrap_or(3.0);
         let shade = pv.shade.get(i).copied().unwrap_or(0.0);
-        for x in [
-            if hit { d as f32 } else { 0.0 },
-            cls,
-            shade,
-            if hit { 1.0 } else { 0.0 },
-        ] {
+        for x in [if hit { d as f32 } else { 0.0 }, cls, shade, if hit { 1.0 } else { 0.0 }] {
             b.extend_from_slice(&x.to_le_bytes());
         }
     }
@@ -139,27 +125,18 @@ mod tests {
                 if i & 4 == 0 { 0.0 } else { 10.0 },
             ];
             let uv = crate::interact::project_uv(&mvp, c).expect("the corner is in front");
-            let (px, py) = (
-                (uv[0] * w as f32).floor() as u32,
-                (uv[1] * h as f32).floor() as u32,
-            );
+            let (px, py) = ((uv[0] * w as f32).floor() as u32, (uv[1] * h as f32).floor() as u32);
             assert!(px < w && py < h, "corner {c:?} is on screen at {uv:?}");
             let (o, d) = pc.ray(px, py, w, h);
             let q = Point3::new(c[0], c[1], c[2]) - o;
             let along = q.x * d.x + q.y * d.y + q.z * d.z;
-            let miss = (q.x * q.x + q.y * q.y + q.z * q.z - along * along)
-                .max(0.0)
-                .sqrt();
+            let miss = (q.x * q.x + q.y * q.y + q.z * q.z - along * along).max(0.0).sqrt();
             let depth = (Point3::new(c[0], c[1], c[2]) - pc.eye).dot(pc.fwd);
             let px_world = match pc.ortho_half_height {
                 Some(hh) => 2.0 * hh / f64::from(h),
                 None => 2.0 * TAN_HALF_FOV * depth / f64::from(h),
             };
-            assert!(
-                miss <= px_world,
-                "{:?}: corner {c:?} misses its pixel's ray by {miss} (pixel {px_world})",
-                cam.projection
-            );
+            assert!(miss <= px_world, "{:?}: corner {c:?} misses its pixel's ray by {miss} (pixel {px_world})", cam.projection);
         }
     }
 
@@ -168,21 +145,14 @@ mod tests {
         // #609: the march's eye in orthographic is the parallel box
         // `mvp` draws, so a stock corner traces on the pixel the mesh
         // corner rasterizes to; perspective is unchanged.
-        let mut cam = Camera {
-            target: [0.0, 0.0, 5.0],
-            ..Camera::default()
-        };
+        let mut cam = Camera { target: [0.0, 0.0, 5.0], ..Camera::default() };
         corners_land_under_their_traced_pixels(&cam);
         cam.projection = ProjectionMode::Orthographic;
         corners_land_under_their_traced_pixels(&cam);
         let pc = preview_camera(&cam).expect("ortho camera");
         assert_eq!(pc.ortho_half_height, Some(cam.ortho_half_height()));
         assert_eq!(ortho_word(&pc), cam.ortho_half_height() as f32);
-        let persp = preview_camera(&Camera {
-            projection: ProjectionMode::Perspective,
-            ..cam
-        })
-        .expect("persp");
+        let persp = preview_camera(&Camera { projection: ProjectionMode::Perspective, ..cam }).expect("persp");
         assert_eq!(persp.ortho_half_height, None);
         assert_eq!(ortho_word(&persp), 0.0);
         assert_ne!(cam_bits(&pc), cam_bits(&persp), "a mode switch re-marches");
@@ -190,14 +160,7 @@ mod tests {
 
     #[test]
     fn a_cpu_miss_encodes_as_status_zero_never_a_hit() {
-        let pv = Preview {
-            w: 2,
-            h: 1,
-            depth: vec![f64::NAN, 3.5],
-            class: vec![3.0, 1.0],
-            shade: vec![0.0, 0.7],
-            unresolved: 0,
-        };
+        let pv = Preview { w: 2, h: 1, depth: vec![f64::NAN, 3.5], class: vec![3.0, 1.0], shade: vec![0.0, 0.7], unresolved: 0 };
         let b = encode(&pv);
         let f = |o: usize| f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
         assert_eq!(f(12), 0.0);

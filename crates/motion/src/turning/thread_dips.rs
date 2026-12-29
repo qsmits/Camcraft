@@ -86,11 +86,7 @@ pub struct ThreadDips {
 
 impl Default for ThreadDips {
     fn default() -> Self {
-        ThreadDips {
-            interval: 0.0,
-            height: 0.05,
-            length: 0.0,
-        }
+        ThreadDips { interval: 0.0, height: 0.05, length: 0.0 }
     }
 }
 
@@ -121,10 +117,7 @@ impl ThreadDips {
             return None;
         }
         if !self.interval.is_finite() {
-            return Some(format!(
-                "a chip-break dip interval of {} is not a length",
-                self.interval
-            ));
+            return Some(format!("a chip-break dip interval of {} is not a length", self.interval));
         }
         if !(self.height.is_finite() && self.height >= MIN_DIP_HEIGHT) {
             return Some(format!(
@@ -134,10 +127,7 @@ impl ThreadDips {
             ));
         }
         if !(self.length.is_finite() && self.length >= 0.0) {
-            return Some(format!(
-                "a chip-break dip length of {} is not a length - give 0 or more",
-                self.length
-            ));
+            return Some(format!("a chip-break dip length of {} is not a length - give 0 or more", self.length));
         }
         if first_depth.is_finite() && self.height > first_depth + EPS {
             return Some(format!(
@@ -237,10 +227,7 @@ pub(super) fn radii(
         .enumerate()
         .filter(|&(k, p)| p.tip > root + HAIR && (k == 0 || passes.get(k - 1) != Some(p)))
         .map(|(k, p)| {
-            let above = k
-                .checked_sub(1)
-                .and_then(|j| passes.get(j))
-                .map_or(ref_top, |q| q.tip);
+            let above = k.checked_sub(1).and_then(|j| passes.get(j)).map_or(ref_top, |q| q.tip);
             (k, above - p.tip)
         })
         .collect();
@@ -329,21 +316,14 @@ pub(super) fn dip_warnings(f: &Frame, path: &Toolpath) -> Vec<Warning> {
         // #5565: on a tapered thread the laws read the radius about the
         // taper line (straight: the radius itself).
         let k = super::thread_taper::slope_at(f, path, i);
-        let (ra, rb) = if k == 0.0 {
-            (ra, rb)
-        } else {
-            (ra - k * sa, rb - k * sb)
-        };
+        let (ra, rb) = if k == 0.0 { (ra, rb) } else { (ra - k * sa, rb - k * sb) };
         if m.arc.is_some() {
             if let Some(c) = open.as_mut() {
                 c.turns.push((i, sa, ra, sb, rb));
             }
         } else {
             chains.extend(open.take());
-            open = Some(Chain {
-                tip: rb,
-                turns: Vec::new(),
-            });
+            open = Some(Chain { tip: rb, turns: Vec::new() });
         }
     }
     chains.extend(open);

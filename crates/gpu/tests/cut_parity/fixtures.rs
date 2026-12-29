@@ -2,7 +2,7 @@
 //! camcraft-sim's `stock_cut_twin::gpu_fixtures` writes, read back into
 //! kernel input, the twin layer's hash and the f64 reference.
 //! Provenance: this codebase's own fixture format.
-use camcraft_gpu::{CUT_UP, CutGrid, CutInput, CutItem};
+use camcraft_gpu::{CutGrid, CutInput, CutItem, CUT_UP};
 
 pub const BALL: &str = include_str!("../fixtures/cut_twin_ball_2627.txt");
 pub const FLAT: &str = include_str!("../fixtures/cut_twin_flat_2627.txt");
@@ -53,12 +53,9 @@ pub struct Fixture {
 }
 
 pub fn fnv(layer: &[f32]) -> u64 {
-    layer
-        .iter()
-        .flat_map(|v| v.to_bits().to_le_bytes())
-        .fold(0xcbf2_9ce4_8422_2325u64, |acc, b| {
-            (acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-        })
+    layer.iter().flat_map(|v| v.to_bits().to_le_bytes()).fold(0xcbf2_9ce4_8422_2325u64, |acc, b| {
+        (acc ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 pub fn hex(t: &str) -> f32 {
@@ -75,20 +72,10 @@ pub fn fixture(text: &str) -> Fixture {
     let mut tex = Vec::new();
     let mut twin = None;
     let mut slot = 0;
-    for line in text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-    {
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let t: Vec<&str> = line.split_whitespace().collect();
         match t[0] {
-            "grid" => {
-                grid = Some(CutGrid {
-                    dims: [int(t[1]), int(t[2]), int(t[3])],
-                    cell: hex(t[4]),
-                    cap: hex(t[5]),
-                })
-            }
+            "grid" => grid = Some(CutGrid { dims: [int(t[1]), int(t[2]), int(t[3])], cell: hex(t[4]), cap: hex(t[5]) }),
             "item" => items.push(CutItem {
                 a: [hex(t[1]), hex(t[2]), hex(t[3])],
                 b: [hex(t[4]), hex(t[5]), hex(t[6])],
@@ -103,11 +90,7 @@ pub fn fixture(text: &str) -> Fixture {
                 corner: hex(t[21]),
                 shank: hex(t[22]),
                 // #2628 S4: the axis, on tilted items only
-                axis: if t.len() > 25 {
-                    [hex(t[23]), hex(t[24]), hex(t[25])]
-                } else {
-                    CUT_UP
-                },
+                axis: if t.len() > 25 { [hex(t[23]), hex(t[24]), hex(t[25])] } else { CUT_UP },
                 // #2628: a turning item's hull count and vertices
                 hull_n: if t.len() > 26 { int(t[26]) } else { 0 },
                 hull: std::array::from_fn(|i| match (t.get(27 + 2 * i), t.get(28 + 2 * i)) {
@@ -115,11 +98,7 @@ pub fn fixture(text: &str) -> Fixture {
                     _ => [0.0; 2],
                 }),
             }),
-            "twin" => {
-                twin = Some(
-                    u64::from_str_radix(t[1], 16).unwrap_or_else(|_| panic!("bad hash {line}")),
-                )
-            }
+            "twin" => twin = Some(u64::from_str_radix(t[1], 16).unwrap_or_else(|_| panic!("bad hash {line}"))),
             "t" => {
                 slot += int::<usize>(t[1]);
                 tex.push((slot, hex(t[2])));
@@ -133,9 +112,5 @@ pub fn fixture(text: &str) -> Fixture {
     for (s, w) in tex {
         reference[s] = w;
     }
-    Fixture {
-        input: CutInput { grid, items },
-        twin: twin.expect("the fixture has a twin line"),
-        reference,
-    }
+    Fixture { input: CutInput { grid, items }, twin: twin.expect("the fixture has a twin line"), reference }
 }

@@ -22,9 +22,7 @@ const CHAIN_TOL: f64 = 0.01;
 const NO_AREA_MM2: f64 = 1e-4;
 
 fn names_a_profile(world: &World, picks: &[GeoSel]) -> bool {
-    picks
-        .iter()
-        .any(|g| crate::sketch::find(world, &g.entity).is_some())
+    picks.iter().any(|g| crate::sketch::find(world, &g.entity).is_some())
 }
 
 /// The frame refusals: the region is read from the profile's placed
@@ -32,10 +30,7 @@ fn names_a_profile(world: &World, picks: &[GeoSel]) -> bool {
 /// setup that holds its part as modelled.
 fn frame_problem(world: &World, setup: Option<&str>, params: &OpParams) -> Option<String> {
     if params.tilt().is_some() {
-        return Some(
-            "a 3+2 tilted operation takes no DXF sketch boundary - reset its orientation to World"
-                .into(),
-        );
+        return Some("a 3+2 tilted operation takes no DXF sketch boundary - reset its orientation to World".into());
     }
     let turned = crate::setup_align::alignment(world, setup).is_some();
     turned.then(|| {
@@ -47,18 +42,10 @@ fn frame_problem(world: &World, setup: Option<&str>, params: &OpParams) -> Optio
 /// keep the profile law's verdict unchanged; picks on a profile must be
 /// its sketch chains or layers, in the operation's own setup, untilted,
 /// each chain closed around an area.
-pub(crate) fn gate(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-    params: &OpParams,
-) -> Result<(), String> {
+pub(crate) fn gate(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Result<(), String> {
     let items = match src {
         SrcRef::Selection(items) if names_a_profile(world, items) => items,
-        _ => {
-            return crate::sketch_model::source_problem(world, setup, src, params)
-                .map_or(Ok(()), Err);
-        }
+        _ => return crate::sketch_model::source_problem(world, setup, src, params).map_or(Ok(()), Err),
     };
     for g in items {
         let Some((_, sketch)) = crate::sketch::find(world, &g.entity) else {
@@ -67,14 +54,8 @@ pub(crate) fn gate(
                 g.entity
             ));
         };
-        if !matches!(
-            g.feature,
-            FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)
-        ) {
-            return Err(format!(
-                "'{}' is a DXF profile - pick a closed sketch chain or layer as the boundary",
-                g.entity
-            ));
+        if !matches!(g.feature, FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_)) {
+            return Err(format!("'{}' is a DXF profile - pick a closed sketch chain or layer as the boundary", g.entity));
         }
         let home = crate::setup::effective(world, sketch.setup.as_deref());
         if home != crate::setup::effective(world, setup) {
@@ -88,9 +69,8 @@ pub(crate) fn gate(
     if let Some(why) = frame_problem(world, setup, params) {
         return Err(why);
     }
-    let chains =
-        super::contour_sketch_pick::collect_chains(world, src, CHAIN_TOL, Side::Inside, true, &[])
-            .map_err(|e| e.to_string())?;
+    let chains = super::contour_sketch_pick::collect_chains(world, src, CHAIN_TOL, Side::Inside, true, &[])
+        .map_err(|e| e.to_string())?;
     for c in &chains {
         if !c.closed {
             return Err(format!(
@@ -98,14 +78,9 @@ pub(crate) fn gate(
                 c.label
             ));
         }
-        let encloses = Loop::new(c.pts.clone())
-            .and_then(|l| Region::new(vec![l]))
-            .is_ok_and(|r| r.area() > NO_AREA_MM2);
+        let encloses = Loop::new(c.pts.clone()).and_then(|l| Region::new(vec![l])).is_ok_and(|r| r.area() > NO_AREA_MM2);
         if !encloses {
-            return Err(format!(
-                "{} encloses no area - an include / exclude boundary must enclose one",
-                c.label
-            ));
+            return Err(format!("{} encloses no area - an include / exclude boundary must enclose one", c.label));
         }
     }
     Ok(())
@@ -144,15 +119,7 @@ pub(super) fn stamp_pick(world: &World, entity: &Entity, h: &mut DefaultHasher) 
     };
     let pose = crate::sketch::world_pose(world, entity)?;
     h.write(b"sketch-boundary");
-    for v in [
-        pose.pos.x,
-        pose.pos.y,
-        pose.pos.z,
-        pose.rot[0],
-        pose.rot[1],
-        pose.rot[2],
-        pose.rot[3],
-    ] {
+    for v in [pose.pos.x, pose.pos.y, pose.pos.z, pose.rot[0], pose.rot[1], pose.rot[2], pose.rot[3]] {
         h.write(&v.to_bits().to_le_bytes());
     }
     super::stamp::write_sketch_digest(&sketch, h);

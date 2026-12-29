@@ -27,8 +27,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-    SetWcsOrigin,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock, SetWcsOrigin,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{self, check_document};
@@ -52,12 +51,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -75,74 +69,38 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
 /// world origin), the part in -Z: flange r10 from z -40 to -20, neck
 /// r7 to the face. Stock is the bar's envelope plus 1 mm to face off
 /// in front of Z0.
-const BAR: [(f64, f64); 6] = [
-    (0.0, -40.0),
-    (10.0, -40.0),
-    (10.0, -20.0),
-    (7.0, -20.0),
-    (7.0, 0.0),
-    (0.0, 0.0),
-];
+const BAR: [(f64, f64); 6] = [(0.0, -40.0), (10.0, -40.0), (10.0, -20.0), (7.0, -20.0), (7.0, 0.0), (0.0, 0.0)];
 
 fn generate(world: &World, history: &mut History, name: &str, params: OpParams) {
     let cmd = CreateOperation::new(world, name, TOOL, SrcRef::Entity("bar".into()), params);
     history.execute(world, cmd.expect("create"));
-    history.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = model::find_by_name(world, name).expect("op");
-    assert_eq!(
-        camcraft_app::operation::status_of(world, &e),
-        OpStatus::Ok,
-        "{name} generates"
-    );
+    assert_eq!(camcraft_app::operation::status_of(world, &e), OpStatus::Ok, "{name} generates");
 }
 
 /// Face and rough-turn the bar on the built-in `machine_name`, every
 /// clearance at `clearance` in front of the face.
 fn job_on(machine_name: &str, clearance: f64) -> World {
-    job_load(clearance, |w| {
-        LoadMachine::builtin(w, machine_name).expect("built-in machine")
-    })
+    job_load(clearance, |w| LoadMachine::builtin(w, machine_name).expect("built-in machine"))
 }
 
 /// The face-and-turn job on the machine `load` mounts.
 fn job_load(clearance: f64, load: impl FnOnce(&World) -> LoadMachine) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -40.0),
-        ..Location::default()
-    };
-    let stock = SetStock::new(
-        &world,
-        StockShape::Cylinder {
-            diameter: 20.0,
-            height: 41.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -40.0), ..Location::default() };
+    let stock = SetStock::new(&world, StockShape::Cylinder { diameter: 20.0, height: 41.0 }, at);
     h.execute(&world, stock.expect("bar stock"));
     let cmd = load(&world);
     h.execute(&world, cmd);
     // #1232: a turning job posts only through a turning dialect, on a
     // lathe as on a mill-turn.
-    if matches!(
-        camcraft_app::machine::kind_of(&world),
-        camcraft_app::machine::Kind::Lathe | camcraft_app::machine::Kind::MillTurn
-    ) {
+    if matches!(camcraft_app::machine::kind_of(&world), camcraft_app::machine::Kind::Lathe | camcraft_app::machine::Kind::MillTurn) {
         let post = camcraft_app::schema::PostRef::Named("Fanuc Lathe".into());
-        h.execute(
-            &world,
-            camcraft_app::commands::SelectPost::new(&world, post).expect("lathe post"),
-        );
+        h.execute(&world, camcraft_app::commands::SelectPost::new(&world, post).expect("lathe post"));
     }
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("bar", revolve(&BAR)));
     let facing = OpParams::Facing {
@@ -173,11 +131,7 @@ fn job_load(clearance: f64, load: impl FnOnce(&World) -> LoadMachine) -> World {
 
 fn mounted(world: &World, name: &str) -> machine::Machine {
     let (path, m) = machine::of(world);
-    assert_eq!(
-        path,
-        posting::builtin_path(name),
-        "the built-in is the document machine"
-    );
+    assert_eq!(path, posting::builtin_path(name), "the built-in is the document machine");
     m.expect("the built-in is mounted")
 }
 
@@ -185,27 +139,12 @@ fn passes_in_front_of_the_face(name: &str, stroke: f64) {
     let world = job_on(name, 5.0);
     let m = mounted(&world, name);
     let z = m.axis(2).and_then(|a| a.travel).expect("Z stroke");
-    assert_eq!(
-        z,
-        (-stroke, stroke),
-        "{name}: the Z slide, full stroke each way"
-    );
+    assert_eq!(z, (-stroke, stroke), "{name}: the Z slide, full stroke each way");
     let c = check_document(&world, &m).expect("a fresh program checks");
-    assert!(
-        c.is_ok(),
-        "{name}: clearance Z 5 in front of the face: {:?}",
-        c.problems
-    );
+    assert!(c.is_ok(), "{name}: clearance Z 5 in front of the face: {:?}", c.problems);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "{name}: the gate is clean: {:?}",
-        report.problems
-    );
-    let path = std::env::temp_dir().join(format!(
-        "camcraft_lathe_stroke_{stroke:.0}_{}.nc",
-        std::process::id()
-    ));
+    assert!(report.problems.is_empty(), "{name}: the gate is clean: {:?}", report.problems);
+    let path = std::env::temp_dir().join(format!("camcraft_lathe_stroke_{stroke:.0}_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
     let posted = posted.unwrap_or_else(|e| panic!("{name} must post a face-and-turn job: {e}"));
@@ -223,33 +162,16 @@ fn overtravel_refuses_by_name(name: &str, stroke: f64) {
     // A lathe judges the POSTED path (#647): the orientation-2 control
     // point stands r = 0.8 below the rough pass's nose centre in Z. The
     // Mill-turn keeps the cached (nose-centre) reading.
-    let reach = if name == "Lathe" {
-        clearance - 0.8
-    } else {
-        clearance
-    };
+    let reach = if name == "Lathe" { clearance - 0.8 } else { clearance };
     assert!(
-        c.problems.iter().any(|p| p.starts_with("Rough1:")
-            && p.contains(&format!("reaches {reach:.3}"))
-            && p.contains(&want)),
+        c.problems.iter().any(|p| p.starts_with("Rough1:") && p.contains(&format!("reaches {reach:.3}")) && p.contains(&want)),
         "{name}: {:?}",
         c.problems
     );
-    assert!(
-        !c.problems.iter().any(|p| p.contains(" in X")),
-        "{name}: X stays inside 0..R: {:?}",
-        c.problems
-    );
+    assert!(!c.problems.iter().any(|p| p.contains(" in X")), "{name}: X stays inside 0..R: {:?}", c.problems);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.iter().any(|p| p.contains("the stroke is")),
-        "{name}: {:?}",
-        report.problems
-    );
-    let path = std::env::temp_dir().join(format!(
-        "camcraft_lathe_overtravel_{stroke:.0}_{}.nc",
-        std::process::id()
-    ));
+    assert!(report.problems.iter().any(|p| p.contains("the stroke is")), "{name}: {:?}", report.problems);
+    let path = std::env::temp_dir().join(format!("camcraft_lathe_overtravel_{stroke:.0}_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
     assert!(posted.is_err(), "{name}: an over-travel never posts");
@@ -286,15 +208,9 @@ fn lathe_x_stays_a_centreline_band() {
     // X is measured from the spindle centreline, the program's own X0.
     // The Lathe's floor reaches a little past centre so a facing pass's
     // control point can (#630); the Mill-turn's band is unchanged.
-    for (name, band) in [
-        ("Lathe", (LATHE_X_FLOOR, 320.0)),
-        ("Mill-turn", (0.0, 650.0)),
-    ] {
+    for (name, band) in [("Lathe", (LATHE_X_FLOOR, 320.0)), ("Mill-turn", (0.0, 650.0))] {
         let world = job_on(name, 5.0);
-        let x = mounted(&world, name)
-            .axis(0)
-            .and_then(|a| a.travel)
-            .expect("X stroke");
+        let x = mounted(&world, name).axis(0).and_then(|a| a.travel).expect("X stroke");
         assert_eq!(x, band, "{name}");
     }
 }
@@ -310,23 +226,14 @@ fn a_real_x_overtravel_past_centre_still_refuses_by_name() {
     let (lo, _) = m.axis(0).and_then(|a| a.travel).expect("X stroke");
     assert!(-10.0 < lo, "X-10 (Ø-20) is outside the band's floor {lo}");
     let mut h = History::default();
-    let at = Location {
-        pos: Point3::new(10.0, 0.0, 0.0),
-        ..Location::default()
-    };
+    let at = Location { pos: Point3::new(10.0, 0.0, 0.0), ..Location::default() };
     h.execute(&world, SetWcsOrigin::new(&world, at).expect("G54 shifted"));
     let refused = match check_document(&world, &m) {
         Err(e) => e.starts_with("Face1:") || e.starts_with("Rough1:"),
-        Ok(c) => c
-            .problems
-            .iter()
-            .any(|p| p.starts_with("Face1:") && p.contains(" in X")),
+        Ok(c) => c.problems.iter().any(|p| p.starts_with("Face1:") && p.contains(" in X")),
     };
     assert!(refused, "the centreline at X-10 is refused by name");
-    let path = std::env::temp_dir().join(format!(
-        "camcraft_lathe_x_overtravel_{}.nc",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("camcraft_lathe_x_overtravel_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
     assert!(posted.is_err(), "an X over-travel never posts");
@@ -343,36 +250,21 @@ fn a_facing_pass_to_centre_fits_the_built_in_lathe_x_band() {
     let (lo, hi) = m.axis(0).and_then(|a| a.travel).expect("X stroke");
     let e = model::find_by_name(&world, "Face1").expect("facing op");
     let op = model::operation_of(&world, &e).expect("operation");
-    let tool = model::find_by_name(&world, TOOL)
-        .and_then(|t| model::tool_of(&world, &t))
-        .expect("tool");
+    let tool = model::find_by_name(&world, TOOL).and_then(|t| model::tool_of(&world, &t)).expect("tool");
     let cached = model::toolpath_of(&world, &e).expect("cache").path;
-    let (posted, q) =
-        posting::nose::posted_path(&op.params, TOOL, &tool, &cached, [0.0; 3]).expect("posts");
+    let (posted, q) = posting::nose::posted_path(&op.params, TOOL, &tool, &cached, [0.0; 3]).expect("posts");
     assert_eq!(q, Some(2), "the default turning orientation");
     // The path's meridian is one world axis (X or Y) about world Z; the
     // other stays 0, so the signed radius the post writes is their sum.
     let radius = |p: Point3| p.x + p.y;
-    let min_x = posted
-        .moves
-        .iter()
-        .map(|mv| radius(mv.to))
-        .fold(f64::INFINITY, f64::min);
-    assert!(
-        (2.0 * min_x + 1.6).abs() < 1e-6,
-        "the control point faces to X-1.6 on diameter, got {}",
-        2.0 * min_x
-    );
+    let min_x = posted.moves.iter().map(|mv| radius(mv.to)).fold(f64::INFINITY, f64::min);
+    assert!((2.0 * min_x + 1.6).abs() < 1e-6, "the control point faces to X-1.6 on diameter, got {}", 2.0 * min_x);
     for mv in &posted.moves {
         let x = radius(mv.to);
         assert!(x >= lo && x <= hi, "X {x:.3} outside {lo}..{hi}");
     }
     let c = check_document(&world, &m).expect("checks");
-    assert!(
-        c.is_ok(),
-        "a facing pass to centre checks clean: {:?}",
-        c.problems
-    );
+    assert!(c.is_ok(), "a facing pass to centre checks clean: {:?}", c.problems);
 }
 
 // #647: the stroke check judges the POSTED radius. The turning kernels
@@ -382,25 +274,16 @@ fn a_facing_pass_to_centre_fits_the_built_in_lathe_x_band() {
 /// The built-in Lathe with its X band rewritten to `lo..hi`, mounted.
 fn lathe_with_x(lo: f64, hi: f64, clearance: f64) -> World {
     let text = posting::builtin_machine_text("Lathe").expect("built-in Lathe");
-    let edited = text.replacen(
-        "\"min\": -2.5, \"max\": 320.0",
-        &format!("\"min\": {lo:?}, \"max\": {hi:?}"),
-        1,
-    );
+    let edited = text.replacen("\"min\": -2.5, \"max\": 320.0", &format!("\"min\": {lo:?}, \"max\": {hi:?}"), 1);
     assert_ne!(edited, text, "fixture: the X band was rewritten");
     let m = machine::parse_mch(&edited).expect("the edited lathe parses");
-    job_load(clearance, |w| {
-        LoadMachine::new(w, "lathe-x.mch".into(), Some(m)).expect("edited lathe")
-    })
+    job_load(clearance, |w| LoadMachine::new(w, "lathe-x.mch".into(), Some(m)).expect("edited lathe"))
 }
 
 fn x_problems(world: &World) -> Vec<String> {
     let (_, m) = machine::of(world);
     let c = check_document(world, &m.expect("a mounted machine")).expect("checks");
-    c.problems
-        .into_iter()
-        .filter(|p| p.contains(" in X"))
-        .collect()
+    c.problems.into_iter().filter(|p| p.contains(" in X")).collect()
 }
 
 /// The fixture's premise: `op`'s cached path rides the Y meridian, so
@@ -409,10 +292,7 @@ fn on_the_y_meridian(world: &World, op: &str) {
     let e = model::find_by_name(world, op).expect("op");
     let path = model::toolpath_of(world, &e).expect("cache").path;
     let pts = || path.moves.iter().flat_map(|m| [m.from, m.to]);
-    assert!(
-        pts().all(|p| p.x.abs() < 1e-9),
-        "{op}: world X is 0 throughout"
-    );
+    assert!(pts().all(|p| p.x.abs() < 1e-9), "{op}: world X is 0 throughout");
     assert!(pts().any(|p| p.y.abs() > 1.0), "{op}: the radius rides Y");
 }
 
@@ -424,27 +304,20 @@ fn a_facing_control_point_below_the_x_floor_is_refused_by_name() {
     on_the_y_meridian(&world, "Face1");
     let p = x_problems(&world);
     assert!(
-        p.iter().any(|l| l.starts_with("Face1:")
-            && l.contains("reaches -0.800 in X, the stroke is -0.500..320.000")),
+        p.iter().any(|l| l.starts_with("Face1:") && l.contains("reaches -0.800 in X, the stroke is -0.500..320.000")),
         "{p:?}"
     );
     let path = std::env::temp_dir().join(format!("camcraft_lathe_floor_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
-    assert!(
-        posted.is_err(),
-        "an X over-travel past the floor never posts"
-    );
+    assert!(posted.is_err(), "an X over-travel past the floor never posts");
 }
 
 #[test]
 fn a_facing_control_point_on_the_x_floor_passes() {
     let world = lathe_with_x(-0.8, 320.0, 5.0);
     let p = x_problems(&world);
-    assert!(
-        p.is_empty(),
-        "the control point at the band edge fits: {p:?}"
-    );
+    assert!(p.is_empty(), "the control point at the band edge fits: {p:?}");
 }
 
 #[test]
@@ -454,8 +327,7 @@ fn a_turning_pass_beyond_the_x_ceiling_is_refused_by_name() {
     on_the_y_meridian(&world, "Rough1");
     let p = x_problems(&world);
     assert!(
-        p.iter()
-            .any(|l| l.starts_with("Rough1:") && l.contains(" in X, the stroke is -2.500..9.000")),
+        p.iter().any(|l| l.starts_with("Rough1:") && l.contains(" in X, the stroke is -2.500..9.000")),
         "{p:?}"
     );
 }

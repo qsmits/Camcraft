@@ -24,7 +24,7 @@
 //! in C", ch. 1 and 7). Our own code; no vendor post, control manual or
 //! CAM product behaviour was consulted.
 
-use super::super::{PATH_TOL, WireSide};
+use super::super::{WireSide, PATH_TOL};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -61,11 +61,7 @@ pub(super) fn judge(cut: &Cut) -> Result<(), GenError> {
     let tops: Vec<Point2> = ring
         .iter()
         .map(|&(lo, axis)| {
-            let k = if axis[2] > 0.0 {
-                cut.height / axis[2]
-            } else {
-                0.0
-            };
+            let k = if axis[2] > 0.0 { cut.height / axis[2] } else { 0.0 };
             Point2::new(lo.x + axis[0] * k, lo.y + axis[1] * k)
         })
         .collect();
@@ -73,9 +69,7 @@ pub(super) fn judge(cut: &Cut) -> Result<(), GenError> {
     for i in (1..=SECTIONS).rev() {
         let u = f64::from(i) / f64::from(SECTIONS);
         section.clear();
-        section.extend(ring.iter().zip(&tops).map(|(&(lo, _), top)| {
-            Point2::new(top.x + u * (lo.x - top.x), top.y + u * (lo.y - top.y))
-        }));
+        section.extend(ring.iter().zip(&tops).map(|(&(lo, _), top)| Point2::new(top.x + u * (lo.x - top.x), top.y + u * (lo.y - top.y))));
         let z = cut.top_z - u * cut.height;
         judge_section(cut, &section, z)?;
         // #4794: and the section's path against itself.
@@ -163,33 +157,17 @@ fn winding(ring: &[Point2], q: Point2) -> i32 {
 pub(super) fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - (a.x + t * dx)).hypot(q.y - (a.y + t * dy))
 }
 
 /// Whether the closed segments `p q` and `a b` share a point - a touch
 /// counts, so a lead that only grazes the path is refused, never cut.
 pub(super) fn meet(p: Point2, q: Point2, a: Point2, b: Point2) -> bool {
-    let (d1, d2, d3, d4) = (
-        orient(p, q, a),
-        orient(p, q, b),
-        orient(a, b, p),
-        orient(a, b, q),
-    );
-    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
-        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
-    {
+    let (d1, d2, d3, d4) = (orient(p, q, a), orient(p, q, b), orient(a, b, p), orient(a, b, q));
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
         return true;
     }
-    let within = |u: Point2, v: Point2, w: Point2| {
-        w.x >= u.x.min(v.x) && w.x <= u.x.max(v.x) && w.y >= u.y.min(v.y) && w.y <= u.y.max(v.y)
-    };
-    (d1 == 0.0 && within(p, q, a))
-        || (d2 == 0.0 && within(p, q, b))
-        || (d3 == 0.0 && within(a, b, p))
-        || (d4 == 0.0 && within(a, b, q))
+    let within = |u: Point2, v: Point2, w: Point2| w.x >= u.x.min(v.x) && w.x <= u.x.max(v.x) && w.y >= u.y.min(v.y) && w.y <= u.y.max(v.y);
+    (d1 == 0.0 && within(p, q, a)) || (d2 == 0.0 && within(p, q, b)) || (d3 == 0.0 && within(a, b, p)) || (d4 == 0.0 && within(a, b, q))
 }

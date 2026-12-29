@@ -34,9 +34,9 @@ mod axial;
 mod boss;
 // #6780: the bottom-face mouth note, split from `hole.rs`.
 mod bottom_note;
+mod cylinder;
 mod counterbore;
 mod cross;
-mod cylinder;
 // #4798: the radial traverse law, split from `cross.rs`.
 mod cross_travel;
 mod cycle;
@@ -46,12 +46,12 @@ mod fine_bore;
 // #7032: a local bore exit is an unresolved floor, not a confirmed one.
 mod floor;
 // #6131: hole classification and grouping by diameter and hole type.
-mod chain;
 mod group;
 mod hole;
+mod spot_to;
+mod chain;
 mod merge;
 mod mouth;
-mod spot_to;
 // #3328: the hole order under the start and exit picks.
 mod order;
 mod pilot;
@@ -75,11 +75,9 @@ use {cross::*, cycle::*, hole::*, recognize::*};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_auto_depth;
+mod tests_recognize;
 #[cfg(test)]
-mod tests_backbore;
-#[cfg(test)]
-mod tests_bore_door;
+mod tests_unfitted;
 #[cfg(test)]
 mod tests_bottom_bore;
 #[cfg(test)]
@@ -87,51 +85,50 @@ mod tests_bottom_bore_tilt;
 #[cfg(test)]
 mod tests_cross;
 #[cfg(test)]
-mod tests_deep_peck;
+mod tests_backbore;
 #[cfg(test)]
 mod tests_fine_bore;
 #[cfg(test)]
-mod tests_group;
-#[cfg(test)]
-mod tests_guards;
-#[cfg(test)]
-mod tests_kind_cycle;
+mod tests_spot_to;
 #[cfg(test)]
 mod tests_ream;
 #[cfg(test)]
-mod tests_recognize;
+mod tests_tap_peck;
+#[cfg(test)]
+mod tests_auto_depth;
+#[cfg(test)]
+mod tests_guards;
+#[cfg(test)]
+mod tests_group;
+#[cfg(test)]
+mod tests_bore_door;
 #[cfg(test)]
 mod tests_spot_cone;
 #[cfg(test)]
-mod tests_spot_to;
+mod tests_kind_cycle;
 #[cfg(test)]
-mod tests_tap_peck;
-#[cfg(test)]
-mod tests_unfitted;
+mod tests_deep_peck;
 
-pub use axial::{AXIAL_TOL, axial_doors, axial_warnings};
+pub use axial::{axial_doors, axial_warnings, AXIAL_TOL};
 pub use boss::recognize_bosses;
 pub use bottom_note::bottom_opening_note;
-pub use counterbore::{Counterbore, recognize_counterbores};
-pub use cross::{CrossParams, cross_drill, cross_drill_with_mesh_entry};
+pub use counterbore::{recognize_counterbores, Counterbore};
+pub use cross::{cross_drill, cross_drill_with_mesh_entry, CrossParams};
 pub use cycle::{drill, drill_in};
 pub use fine_bore::FINE_BORE_MAX_SHIFT_UM;
-pub use floor::{FloorState, floor_state};
-pub use group::{
-    DIAMETER_GROUP_TOL, HoleGroup, HoleType, TAP_MATCH_TOL, classify_hole, group_holes,
-};
+pub use floor::{floor_state, FloorState};
+pub use group::{classify_hole, group_holes, HoleGroup, HoleType, DIAMETER_GROUP_TOL, TAP_MATCH_TOL};
 pub use hole::{
-    AUTO_TOL, BreakThroughFrom, CHIP_BREAK, CrossHole, CycleChoice, CycleParams,
-    DEFAULT_R_CLEARANCE, Hole, SPOT_DEPTH, THROUGH_CLEAR, auto_kind, drill_point_length,
-    through_tip_run,
+    auto_kind, drill_point_length, through_tip_run, BreakThroughFrom, CrossHole, CycleChoice,
+    CycleParams, Hole, AUTO_TOL, CHIP_BREAK, DEFAULT_R_CLEARANCE, SPOT_DEPTH, THROUGH_CLEAR,
 };
-pub use order::{HOLE_PICK_TOL, hole_order, hole_under, in_order};
-pub use r_plane_note::{R_PLANE_ON_HOLE_TOP_NOTE, R_PLANE_ON_TOP_TOL, r_plane_on_top_note};
+pub use order::{hole_order, hole_under, in_order, HOLE_PICK_TOL};
+pub use r_plane_note::{r_plane_on_top_note, R_PLANE_ON_HOLE_TOP_NOTE, R_PLANE_ON_TOP_TOL};
+pub use spot_note::{spot_depth_note, SPOT_DEPTH_NOTE};
 pub use recognize::{analyze, recognize, recognize_cross};
 pub use spot_cone::spots;
-pub use spot_note::{SPOT_DEPTH_NOTE, spot_depth_note};
-pub use stored_solid::{PROBE_CLEAR, stored_holes_in_air, stored_probe_points};
-pub use unfitted::{Unfitted, analyze_noted};
+pub use stored_solid::{stored_holes_in_air, stored_probe_points, PROBE_CLEAR};
+pub use unfitted::{analyze_noted, Unfitted};
 
 #[cfg(test)]
 mod tests_cavity;

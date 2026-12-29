@@ -35,17 +35,8 @@ const Z: [f64; 3] = [0.0, 0.0, 1.0];
 fn block() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "block",
-            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
-        ),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0))));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     (world, h)
 }
 
@@ -59,15 +50,10 @@ fn face(world: &World, p: [f64; 3]) -> GeoSel {
     let id = features(world)
         .faces
         .iter()
-        .find(|f| {
-            (f.normal[0] * p[0] + f.normal[1] * p[1] + f.normal[2] * p[2] - f.offset).abs() < 1e-9
-        })
+        .find(|f| (f.normal[0] * p[0] + f.normal[1] * p[1] + f.normal[2] * p[2] - f.offset).abs() < 1e-9)
         .map(|f| f.id)
         .expect("the block has that face");
-    GeoSel {
-        entity: "block".into(),
-        feature: FeatureSel::Face(id),
-    }
+    GeoSel { entity: "block".into(), feature: FeatureSel::Face(id) }
 }
 
 /// An edge by its two ends.
@@ -81,10 +67,7 @@ fn edge(world: &World, a: [f64; 3], b: [f64; 3]) -> GeoSel {
         })
         .map(|c| c.id)
         .expect("the block has that edge");
-    GeoSel {
-        entity: "block".into(),
-        feature: FeatureSel::Chain(id),
-    }
+    GeoSel { entity: "block".into(), feature: FeatureSel::Chain(id) }
 }
 
 fn corner(world: &World, p: [f64; 3]) -> GeoSel {
@@ -94,10 +77,7 @@ fn corner(world: &World, p: [f64; 3]) -> GeoSel {
         .find(|&vi| f.verts.get(vi as usize).is_some_and(|v| *v == p))
         .and_then(|vi| feature::vertex_id(&f, vi))
         .expect("the block has that corner");
-    GeoSel {
-        entity: "block".into(),
-        feature: FeatureSel::Vertex(id),
-    }
+    GeoSel { entity: "block".into(), feature: FeatureSel::Vertex(id) }
 }
 
 /// A block direction as the alignment `a` holds it (the block sits at
@@ -125,16 +105,7 @@ fn same<const N: usize>(v: [f64; N], w: [f64; N]) -> bool {
 /// The lowest Z of the block's corners as `a` holds them.
 fn low(a: Location) -> f64 {
     (0..8)
-        .map(|i| {
-            at(
-                a,
-                [
-                    f64::from(i & 1) * 20.0,
-                    f64::from((i >> 1) & 1) * 20.0,
-                    f64::from(i >> 2) * 10.0,
-                ],
-            )[2]
-        })
+        .map(|i| at(a, [f64::from(i & 1) * 20.0, f64::from((i >> 1) & 1) * 20.0, f64::from(i >> 2) * 10.0])[2])
         .fold(f64::INFINITY, f64::min)
 }
 
@@ -150,63 +121,23 @@ fn held(w: &World) -> Option<Location> {
 fn a_face_lay_composes_on_the_axes_turn_and_undo_steps_back_one_move_at_a_time() {
     let (w, mut h) = block();
     let x_edge = edge(&w, [0.0, 0.0, 0.0], [20.0, 0.0, 0.0]);
-    let axes = InPlaneAxes {
-        y: Some(AxisPick {
-            picks: vec![x_edge],
-            flip: false,
-        }),
-        x: None,
-        primary: InPlaneAxis::Y,
-    };
-    h.execute(
-        &w,
-        AlignPartToSetup::turn_in_plane(&w, "Setup1", &axes).expect("turn"),
-    );
+    let axes = InPlaneAxes { y: Some(AxisPick { picks: vec![x_edge], flip: false }), x: None, primary: InPlaneAxis::Y };
+    h.execute(&w, AlignPartToSetup::turn_in_plane(&w, "Setup1", &axes).expect("turn"));
     let first = held(&w).expect("turned");
-    assert!(
-        along(dir(first, [1.0, 0.0, 0.0]), Y),
-        "the edge runs along Y"
-    );
+    assert!(along(dir(first, [1.0, 0.0, 0.0]), Y), "the edge runs along Y");
 
-    let lay = PlaneLay {
-        plane: ArcPlane::Xy,
-        flip: true,
-        place: true,
-    };
-    h.execute(
-        &w,
-        AlignPartToSetup::lay_on_plane(&w, "Setup1", &[face(&w, [10.0, 10.0, 10.0])], lay)
-            .expect("lay"),
-    );
+    let lay = PlaneLay { plane: ArcPlane::Xy, flip: true, place: true };
+    h.execute(&w, AlignPartToSetup::lay_on_plane(&w, "Setup1", &[face(&w, [10.0, 10.0, 10.0])], lay).expect("lay"));
     let second = held(&w).expect("laid");
-    assert!(
-        same(dir(second, Z), [0.0, 0.0, -1.0]),
-        "the top faces the table: {:?}",
-        dir(second, Z)
-    );
-    assert!(
-        along(dir(second, [1.0, 0.0, 0.0]), Y),
-        "composed: the edge still runs along Y: {:?}",
-        dir(second, [1.0, 0.0, 0.0])
-    );
-    assert!(
-        at(second, [0.0, 0.0, 10.0])[2].abs() < 1e-7,
-        "the top lies at Z 0"
-    );
+    assert!(same(dir(second, Z), [0.0, 0.0, -1.0]), "the top faces the table: {:?}", dir(second, Z));
+    assert!(along(dir(second, [1.0, 0.0, 0.0]), Y), "composed: the edge still runs along Y: {:?}", dir(second, [1.0, 0.0, 0.0]));
+    assert!(at(second, [0.0, 0.0, 10.0])[2].abs() < 1e-7, "the top lies at Z 0");
     // The absolute reading of the same pick would have lost the turn.
-    let reset = camcraft_app::pick::lay_on_plane(&w, &[face(&w, [10.0, 10.0, 10.0])], lay)
-        .expect("absolute");
-    assert!(
-        !along(dir(reset, [1.0, 0.0, 0.0]), Y),
-        "reset-first is a different pose"
-    );
+    let reset = camcraft_app::pick::lay_on_plane(&w, &[face(&w, [10.0, 10.0, 10.0])], lay).expect("absolute");
+    assert!(!along(dir(reset, [1.0, 0.0, 0.0]), Y), "reset-first is a different pose");
 
     assert!(h.undo(&w));
-    assert_eq!(
-        held(&w),
-        Some(first),
-        "one undo: back to the turn alone, exactly"
-    );
+    assert_eq!(held(&w), Some(first), "one undo: back to the turn alone, exactly");
     assert!(h.undo(&w));
     assert_eq!(held(&w), None, "two undos: the import pose");
     assert!(h.redo(&w) && h.redo(&w));
@@ -220,54 +151,20 @@ fn a_face_lay_composes_on_the_axes_turn_and_undo_steps_back_one_move_at_a_time()
 #[test]
 fn a_three_point_lay_composes_on_a_face_lay() {
     let (w, mut h) = block();
-    let up = PlaneLay {
-        plane: ArcPlane::Xy,
-        flip: false,
-        place: true,
-    };
-    h.execute(
-        &w,
-        AlignPartToSetup::lay_on_plane(&w, "Setup1", &[face(&w, [10.0, 0.0, 5.0])], up)
-            .expect("wall up"),
-    );
+    let up = PlaneLay { plane: ArcPlane::Xy, flip: false, place: true };
+    h.execute(&w, AlignPartToSetup::lay_on_plane(&w, "Setup1", &[face(&w, [10.0, 0.0, 5.0])], up).expect("wall up"));
     let first = held(&w).expect("laid");
-    assert!(
-        same(dir(first, [0.0, -1.0, 0.0]), Z),
-        "the front wall faces up"
-    );
+    assert!(same(dir(first, [0.0, -1.0, 0.0]), Z), "the front wall faces up");
 
-    let right: Vec<GeoSel> = [[20.0, 0.0, 0.0], [20.0, 20.0, 0.0], [20.0, 0.0, 10.0]]
-        .iter()
-        .map(|&p| corner(&w, p))
-        .collect();
-    let pl = PointsLay {
-        lay: PlaneLay {
-            plane: ArcPlane::Yz,
-            flip: false,
-            place: true,
-        },
-        frame: false,
-    };
-    h.execute(
-        &w,
-        AlignPartToSetup::lay_on_points(&w, "Setup1", &right, pl).expect("points"),
-    );
+    let right: Vec<GeoSel> = [[20.0, 0.0, 0.0], [20.0, 20.0, 0.0], [20.0, 0.0, 10.0]].iter().map(|&p| corner(&w, p)).collect();
+    let pl = PointsLay { lay: PlaneLay { plane: ArcPlane::Yz, flip: false, place: true }, frame: false };
+    h.execute(&w, AlignPartToSetup::lay_on_points(&w, "Setup1", &right, pl).expect("points"));
     let second = held(&w).expect("laid again");
-    assert!(
-        same(dir(second, [0.0, -1.0, 0.0]), Z),
-        "composed: the front wall still faces up"
-    );
+    assert!(same(dir(second, [0.0, -1.0, 0.0]), Z), "composed: the front wall still faces up");
     for p in [[20.0, 0.0, 0.0], [20.0, 20.0, 0.0], [20.0, 0.0, 10.0]] {
-        assert!(
-            at(second, p)[0].abs() < 1e-7,
-            "the right wall lies at X 0: {:?}",
-            at(second, p)
-        );
+        assert!(at(second, p)[0].abs() < 1e-7, "the right wall lies at X 0: {:?}", at(second, p));
     }
-    assert!(
-        same(second.rot, first.rot) || same(second.rot, first.rot.map(|c| -c)),
-        "no turn: the wall faced +X already"
-    );
+    assert!(same(second.rot, first.rot) || same(second.rot, first.rot.map(|c| -c)), "no turn: the wall faced +X already");
     // The same points again are no move at all.
     let again = AlignPartToSetup::lay_on_points(&w, "Setup1", &right, pl);
     assert!(again.is_err_and(|e| e.to_string().contains("already holds the part that way")));
@@ -284,47 +181,20 @@ fn a_three_point_lay_composes_on_a_face_lay() {
 #[test]
 fn a_turn_by_composes_on_a_face_lay() {
     let (w, mut h) = block();
-    let up = PlaneLay {
-        plane: ArcPlane::Xy,
-        flip: false,
-        place: true,
-    };
-    h.execute(
-        &w,
-        AlignPartToSetup::lay_on_plane(&w, "Setup1", &[face(&w, [10.0, 0.0, 5.0])], up)
-            .expect("wall up"),
-    );
+    let up = PlaneLay { plane: ArcPlane::Xy, flip: false, place: true };
+    h.execute(&w, AlignPartToSetup::lay_on_plane(&w, "Setup1", &[face(&w, [10.0, 0.0, 5.0])], up).expect("wall up"));
     let first = held(&w).expect("laid");
     for pivot in [TurnPivot::PartCentre, TurnPivot::WcsOrigin] {
-        h.execute(
-            &w,
-            AlignPartToSetup::turn_by(&w, "Setup1", [0.0, 0.0, 90.0], pivot).expect("turn by"),
-        );
+        h.execute(&w, AlignPartToSetup::turn_by(&w, "Setup1", [0.0, 0.0, 90.0], pivot).expect("turn by"));
         let second = held(&w).expect("turned");
-        assert!(
-            same(dir(second, [0.0, -1.0, 0.0]), Z),
-            "{pivot:?}: the front wall still faces up"
-        );
-        assert!(
-            along(dir(second, [1.0, 0.0, 0.0]), Y),
-            "{pivot:?}: X turned a quarter onto Y"
-        );
-        assert!(
-            (low(second) - low(first)).abs() < 1e-7,
-            "{pivot:?}: a turn about Z keeps the part's level"
-        );
+        assert!(same(dir(second, [0.0, -1.0, 0.0]), Z), "{pivot:?}: the front wall still faces up");
+        assert!(along(dir(second, [1.0, 0.0, 0.0]), Y), "{pivot:?}: X turned a quarter onto Y");
+        assert!((low(second) - low(first)).abs() < 1e-7, "{pivot:?}: a turn about Z keeps the part's level");
         assert!(h.undo(&w));
-        assert_eq!(
-            held(&w),
-            Some(first),
-            "{pivot:?}: undo restores the lay exactly"
-        );
+        assert_eq!(held(&w), Some(first), "{pivot:?}: undo restores the lay exactly");
     }
     let none = AlignPartToSetup::turn_by(&w, "Setup1", [0.0; 3], TurnPivot::PartCentre);
-    assert!(
-        none.is_err_and(|e| e.to_string().contains("already holds the part that way")),
-        "a zero turn moves nothing"
-    );
+    assert!(none.is_err_and(|e| e.to_string().contains("already holds the part that way")), "a zero turn moves nothing");
     let nan = AlignPartToSetup::turn_by(&w, "Setup1", [f64::NAN, 0.0, 0.0], TurnPivot::PartCentre);
     assert!(nan.is_err_and(|e| e.to_string().contains("finite")));
 }
@@ -333,15 +203,9 @@ fn a_turn_by_composes_on_a_face_lay() {
 fn odd_block() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let (lo, hi) = (
-        Point3::new(-31.4159, 3.1337, -7.0),
-        Point3::new(28.7183, 56.8537, 22.0),
-    );
+    let (lo, hi) = (Point3::new(-31.4159, 3.1337, -7.0), Point3::new(28.7183, 56.8537, 22.0));
     h.execute(&world, ImportModel::from_mesh("block", cube(lo, hi)));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     (world, h)
 }
 
@@ -352,37 +216,19 @@ fn odd_block() -> (World, History) {
 fn a_turn_and_its_way_back_is_as_modelled() {
     for pivot in [TurnPivot::PartCentre, TurnPivot::WcsOrigin] {
         for (what, there, back) in [
-            (
-                "a quarter about Z and back",
-                [0.0, 0.0, 90.0],
-                [0.0, 0.0, -90.0],
-            ),
+            ("a quarter about Z and back", [0.0, 0.0, 90.0], [0.0, 0.0, -90.0]),
             ("over X twice", [180.0, 0.0, 0.0], [180.0, 0.0, 0.0]),
             ("over Y twice", [0.0, 180.0, 0.0], [0.0, 180.0, 0.0]),
         ] {
             let (w, mut h) = odd_block();
-            h.execute(
-                &w,
-                AlignPartToSetup::turn_by(&w, "Setup1", there, pivot).expect("there"),
-            );
+            h.execute(&w, AlignPartToSetup::turn_by(&w, "Setup1", there, pivot).expect("there"));
             let turned = held(&w);
             assert!(turned.is_some(), "{what}: turned");
-            let sheet = |w: &World| {
-                camcraft_app::setup_sheet::render(w, Some("Setup1")).unwrap_or_default()
-            };
-            assert!(
-                sheet(&w).contains("PART ALIGNMENT"),
-                "{what}: the sheet says it"
-            );
-            h.execute(
-                &w,
-                AlignPartToSetup::turn_by(&w, "Setup1", back, pivot).expect("back"),
-            );
+            let sheet = |w: &World| camcraft_app::setup_sheet::render(w, Some("Setup1")).unwrap_or_default();
+            assert!(sheet(&w).contains("PART ALIGNMENT"), "{what}: the sheet says it");
+            h.execute(&w, AlignPartToSetup::turn_by(&w, "Setup1", back, pivot).expect("back"));
             assert_eq!(held(&w), None, "{what}, {pivot:?}: as modelled");
-            assert!(
-                !sheet(&w).contains("PART ALIGNMENT"),
-                "{what}: the sheet is as before"
-            );
+            assert!(!sheet(&w).contains("PART ALIGNMENT"), "{what}: the sheet is as before");
             assert!(h.undo(&w));
             assert_eq!(held(&w), turned, "{what}: undo restores the turn exactly");
         }
@@ -394,27 +240,16 @@ fn a_turn_and_its_way_back_is_as_modelled() {
 #[test]
 fn a_saved_record_that_turns_and_moves_nothing_reads_as_modelled() {
     let (w, mut h) = odd_block();
-    h.execute(
-        &w,
-        AlignPartToSetup::turn_by(&w, "Setup1", [0.0, 0.0, 90.0], TurnPivot::PartCentre)
-            .expect("turn"),
-    );
+    h.execute(&w, AlignPartToSetup::turn_by(&w, "Setup1", [0.0, 0.0, 90.0], TurnPivot::PartCentre).expect("turn"));
     let text = camcraft_app::project::save_text(&w).expect("text");
     let mut j: serde_json::Value = serde_json::from_str(&text).expect("JSON");
     let mut open = |pos: [f64; 3], rot: [f64; 4]| {
-        assert_eq!(
-            write_alignment(&mut j, pos, rot),
-            1,
-            "one alignment in the file"
-        );
+        assert_eq!(write_alignment(&mut j, pos, rot), 1, "one alignment in the file");
         let back = new_world();
         camcraft_app::project::open(&back, &j.to_string()).expect("opens");
         held(&back)
     };
-    assert_eq!(
-        open([3.5e-15, -7.1e-15, 0.0], [0.0, 0.0, 1.1e-16, 1.0]),
-        None
-    );
+    assert_eq!(open([3.5e-15, -7.1e-15, 0.0], [0.0, 0.0, 1.1e-16, 1.0]), None);
     let moved = open([0.0, 0.01, 0.0], [0.0, 0.0, 0.0, 1.0]).expect("a shift of 0.01 mm is real");
     assert_eq!(moved.pos.y, 0.01);
 }

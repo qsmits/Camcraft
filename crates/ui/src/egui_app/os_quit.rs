@@ -43,19 +43,15 @@ pub(crate) fn route_pending(state: &mut State) -> bool {
 /// the hook is live; a refusal is logged and leaves winit's behaviour.
 #[cfg(target_os = "macos")]
 pub(crate) fn install() -> bool {
-    use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject, Sel};
+    use objc2::msg_send;
 
     type ShouldTerminate = extern "C" fn(*mut AnyObject, Sel, *mut AnyObject) -> usize;
     // NSApplicationTerminateReply's NSTerminateCancel.
     const NS_TERMINATE_CANCEL: usize = 0;
 
     // Must not unwind across the FFI boundary: it only stores a flag.
-    extern "C" fn should_terminate(
-        _this: *mut AnyObject,
-        _cmd: Sel,
-        _sender: *mut AnyObject,
-    ) -> usize {
+    extern "C" fn should_terminate(_this: *mut AnyObject, _cmd: Sel, _sender: *mut AnyObject) -> usize {
         request();
         NS_TERMINATE_CANCEL
     }
@@ -76,9 +72,7 @@ pub(crate) fn install() -> bool {
     let delegate: *mut AnyObject = unsafe { msg_send![app, delegate] };
     // SAFETY: a non-null delegate is a live object retained by the app.
     let Some(delegate) = (unsafe { delegate.as_ref() }) else {
-        diag_warn!(
-            "os quit hook: no application delegate - Cmd+Q will not ask about unsaved changes"
-        );
+        diag_warn!("os quit hook: no application delegate - Cmd+Q will not ask about unsaved changes");
         return false;
     };
     let cls: &AnyClass = delegate.class();
@@ -93,12 +87,7 @@ pub(crate) fn install() -> bool {
         // The runtime stores every method as the untyped `Imp` and calls
         // it back with the signature `types` names.
         let imp = std::mem::transmute::<ShouldTerminate, objc2::runtime::Imp>(imp);
-        objc2::ffi::class_addMethod(
-            std::ptr::from_ref(cls).cast_mut().cast(),
-            name,
-            Some(imp),
-            types.as_ptr(),
-        )
+        objc2::ffi::class_addMethod(std::ptr::from_ref(cls).cast_mut().cast(), name, Some(imp), types.as_ptr())
     };
     if added == objc2::ffi::NO {
         diag_warn!(

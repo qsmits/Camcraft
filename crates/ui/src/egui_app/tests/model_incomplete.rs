@@ -13,7 +13,7 @@
 //! ui::state (finish_import), ui::egui_app::panes (status_bar).
 
 use camcraft_app::commands::ImportModel;
-use camcraft_app::geometry::{Mesh, Point3, cube};
+use camcraft_app::geometry::{cube, Mesh, Point3};
 use egui_kittest::kittest::NodeT;
 
 use super::*;

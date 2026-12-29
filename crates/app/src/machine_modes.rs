@@ -32,11 +32,7 @@ pub const MACHINE_MODES: [ModeRow; 7] = [
     (Kind::MillTurn, "Mill-turning", "Mill-turn"),
     (Kind::Plasma, "Plasma cutting", "Tormach 1300PL"),
     (Kind::WireEdm, "Wire EDM", "Sodick ALC400G"),
-    (
-        Kind::SinkerEdm,
-        "Sinker EDM",
-        "Sinker EDM 3-axis (template)",
-    ),
+    (Kind::SinkerEdm, "Sinker EDM", "Sinker EDM 3-axis (template)"),
     // #4081: a plain row; the 2D / 3D grouping of the switch is #4577.
     (Kind::Laser, "Laser cutting", "Grbl laser cutter (template)"),
 ];
@@ -81,20 +77,11 @@ impl SwitchFindings {
         let mut lines = Vec::new();
         match self.unfit.len() {
             0 => {}
-            1 => lines.push(format!(
-                "1 operation does not fit this machine: {}",
-                self.unfit.join(", ")
-            )),
-            n => lines.push(format!(
-                "{n} operations do not fit this machine: {}",
-                self.unfit.join(", ")
-            )),
+            1 => lines.push(format!("1 operation does not fit this machine: {}", self.unfit.join(", "))),
+            n => lines.push(format!("{n} operations do not fit this machine: {}", self.unfit.join(", "))),
         }
         if let Some(post) = &self.post {
-            lines.push(format!(
-                "The post {post} does not serve a {} machine",
-                self.kind.label()
-            ));
+            lines.push(format!("The post {post} does not serve a {} machine", self.kind.label()));
         }
         lines
     }
@@ -129,9 +116,7 @@ pub fn switch_findings(world: &World, kind: Kind, target: Option<&str>) -> Switc
         affected += 1;
         // #5489 / #3406: matches `posting_family::misfit` - part-in-spindle
         // setups answer through their own door and are not flagged here.
-        if !crate::part_in_spindle::active(world, setup_name)
-            && !op.params.kind().info().admits(kind)
-        {
+        if !crate::part_in_spindle::active(world, setup_name) && !op.params.kind().info().admits(kind) {
             unfit.push(op_name);
         }
     }
@@ -141,13 +126,7 @@ pub fn switch_findings(world: &World, kind: Kind, target: Option<&str>) -> Switc
         Some(t) => crate::posting::post_of_setup(world, Some(t)),
         None => crate::posting::post_of(world),
     };
-    SwitchFindings {
-        kind,
-        target: target.map(str::to_owned),
-        affected,
-        unfit,
-        post: post_unfit_for(&post, kind),
-    }
+    SwitchFindings { kind, target: target.map(str::to_owned), affected, unfit, post: post_unfit_for(&post, kind) }
 }
 
 /// The name of `post` when it does not serve a machine of `kind` (the post's

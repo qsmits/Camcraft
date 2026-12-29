@@ -9,7 +9,7 @@
 //! command; no HSMWorks material involved.
 
 use camcraft_app::commands::ConvertToComponents;
-use camcraft_app::tool_convert::{ConvertRow, Verdict, plan};
+use camcraft_app::tool_convert::{plan, ConvertRow, Verdict};
 
 use super::State;
 
@@ -45,18 +45,9 @@ impl State {
         match plan(&self.world, &[]) {
             Ok(rows) => {
                 let picked = rows.iter().map(|r| r.verdict == Verdict::Same).collect();
-                ConvertView {
-                    rows,
-                    picked,
-                    at,
-                    error: None,
-                }
+                ConvertView { rows, picked, at, error: None }
             }
-            Err(e) => ConvertView {
-                at,
-                error: Some(e),
-                ..ConvertView::default()
-            },
+            Err(e) => ConvertView { at, error: Some(e), ..ConvertView::default() },
         }
     }
 
@@ -81,16 +72,9 @@ impl State {
         let cmd = ConvertToComponents::new(&self.world, tools).map_err(|e| e.to_string())?;
         let done = cmd.tools();
         self.history.execute(&self.world, cmd);
-        if self
-            .tool_library
-            .as_ref()
-            .is_some_and(|v| v.convert.is_some())
-        {
+        if self.tool_library.as_ref().is_some_and(|v| v.convert.is_some()) {
             self.open_convert();
         }
-        Ok(format!(
-            "converted to component stacks (one undo step): {}",
-            done.join(", ")
-        ))
+        Ok(format!("converted to component stacks (one undo step): {}", done.join(", ")))
     }
 }

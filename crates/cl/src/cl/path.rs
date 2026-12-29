@@ -5,15 +5,15 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::geometry::units::Unit;
 
-use super::arc_floor::arc_under_floor;
 use super::comp::CompSpan;
-use super::cycle::Cycle;
 use super::edge_break::EdgeBreak;
-use super::moves::{Move, MoveKind, lattice};
-use super::plane::{ArcPlane, z_extrema};
 use super::thread::ThreadCycle;
 use super::torch::PlasmaCut;
 use super::touch::ProbeTouch;
+use super::moves::{lattice, Move, MoveKind};
+use super::plane::{z_extrema, ArcPlane};
+use super::arc_floor::arc_under_floor;
+use super::cycle::Cycle;
 
 #[path = "path_approach.rs"]
 mod approach;
@@ -76,8 +76,7 @@ impl Toolpath {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
-            lost: Vec::new(),
+            skipped: 0, lost: Vec::new(),
         }
     }
 
@@ -107,8 +106,7 @@ impl Toolpath {
                     && c.entry_z.is_finite()
                     && c.bottom_z.is_finite()
                     && c.peck.is_finite()
-                    && c.dwell.is_finite()
-                    && c.deep.is_none_or(|d| d.is_finite())
+                    && c.dwell.is_finite() && c.deep.is_none_or(|d| d.is_finite())
             })
     }
 
@@ -155,26 +153,15 @@ impl Toolpath {
     /// post) builds it from its own fields, not by editing this line.
     #[must_use]
     pub fn status_summary_with(&self, name: &str, warnings_text: &str, unit: Unit) -> String {
-        let notes = if self.notes.is_empty() {
-            String::new()
-        } else {
-            format!(" - {}", self.notes.join(" - "))
-        };
-        format!(
-            "generated {name}: {}, {warnings_text}{notes}",
-            self.facts(unit)
-        )
+        let notes = if self.notes.is_empty() { String::new() } else { format!(" - {}", self.notes.join(" - ")) };
+        format!("generated {name}: {}, {warnings_text}{notes}", self.facts(unit))
     }
 
     /// What the moves show: "105 moves (7 plunge(s) @ 300 mm/min, 7 level(s), 35 arc(s))".
     #[must_use]
     pub fn facts(&self, unit: Unit) -> String {
         let n = self.moves.len();
-        let p = self
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Plunge)
-            .count();
+        let p = self.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
         let a = self.arc_count();
         // A level is a plane the path CUTS along: planar feeds. A feed
         // that only changes Z - a lift, a ramp or arc entry's chords -
@@ -200,13 +187,8 @@ impl Toolpath {
             .iter()
             .find(|m| m.kind == MoveKind::Plunge)
             .and_then(|m| m.feed)
-            .map_or(String::new(), |f| {
-                format!(" @ {}", crate::geometry::units::feed(f, unit))
-            });
-        format!(
-            "{n} moves ({p} plunge(s){feed}, {} level(s), {a} arc(s))",
-            levels.len()
-        )
+            .map_or(String::new(), |f| format!(" @ {}", crate::geometry::units::feed(f, unit)));
+        format!("{n} moves ({p} plunge(s){feed}, {} level(s), {a} arc(s))", levels.len())
     }
 }
 
@@ -224,8 +206,7 @@ pub struct PathBuilder {
     at_pose: Option<[f64; 3]>,
     moves: Vec<Move>,
     cycles: Vec<Cycle>,
-    notes: Vec<String>,
-    lost: Vec<String>,
+    notes: Vec<String>, lost: Vec<String>,
     comps: Vec<CompSpan>,
     /// Set by [`approached`](Self::approached) until the first move: the
     /// seed is on the clearance plane and the path must open with a rapid.
@@ -240,8 +221,7 @@ impl PathBuilder {
             at_pose: None,
             moves: Vec::new(),
             cycles: Vec::new(),
-            notes: Vec::new(),
-            lost: Vec::new(),
+            notes: Vec::new(), lost: Vec::new(),
             comps: Vec::new(),
             approach: false,
         }
@@ -254,9 +234,7 @@ impl PathBuilder {
         if span.is_sane(&self.moves) {
             self.comps.push(span);
         } else {
-            self.note(
-                "compensation: a control-compensated span did not chain onto its moves - dropped",
-            );
+            self.note("compensation: a control-compensated span did not chain onto its moves - dropped");
         }
     }
 
@@ -307,13 +285,11 @@ impl PathBuilder {
     /// is the one the last move held. A pose change at a standing tip
     /// is the table or head rotating: real motion, it posts (M5.1 A).
     pub fn push(&mut self, kind: MoveKind, to: Point3, feed: Option<f64>) {
-        if to.x == self.at.x && to.y == self.at.y && to.z == self.at.z && self.axis == self.at_pose
-        {
+        if to.x == self.at.x && to.y == self.at.y && to.z == self.at.z && self.axis == self.at_pose {
             return;
         }
         self.open(kind);
-        self.moves
-            .push(Move::new(kind, self.at, to, feed).attach_axis(self.axis));
+        self.moves.push(Move::new(kind, self.at, to, feed).attach_axis(self.axis));
         self.at = to;
         self.at_pose = self.axis;
     }
@@ -340,19 +316,14 @@ impl PathBuilder {
         center: Point2,
         ccw: bool,
     ) {
-        let arcable = (to.x != self.at.x || to.y != self.at.y)
-            && center.x.is_finite()
-            && center.y.is_finite();
+        let arcable = (to.x != self.at.x || to.y != self.at.y) && center.x.is_finite() && center.y.is_finite();
         if !arcable || arc_under_floor(self.at, to, center, ccw, ArcPlane::Xy) {
             self.push(kind, to, feed);
             return;
         }
         self.open(kind);
-        self.moves.push(
-            Move::new(kind, self.at, to, feed)
-                .with_arc(center, ccw)
-                .attach_axis(self.axis),
-        );
+        self.moves
+            .push(Move::new(kind, self.at, to, feed).with_arc(center, ccw).attach_axis(self.axis));
         self.at = to;
         self.at_pose = self.axis;
     }
@@ -429,8 +400,7 @@ impl PathBuilder {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
-            lost: self.lost,
+            skipped: 0, lost: self.lost,
         }
     }
 }

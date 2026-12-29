@@ -2,7 +2,7 @@
 //! original fixtures, with no vendor material.
 //! Gate map (M4.4): covers camcraft_motion::turning::g76_clearance.
 
-use camcraft_motion::turning::g76_clearance::{AheadCut, PilotCut, rectangle_clear};
+use camcraft_motion::turning::g76_clearance::{rectangle_clear, AheadCut, PilotCut};
 
 const BAND: (f64, f64, f64, f64) = (13.134, 14.866, 4.8, 6.0);
 const MARGIN: f64 = 0.02;

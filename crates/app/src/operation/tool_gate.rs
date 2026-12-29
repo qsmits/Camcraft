@@ -37,11 +37,7 @@ pub fn kinds_phrase(kinds: &[ToolKind]) -> String {
     // #3369: a form mill cuts no operation yet, so no refusal offers it
     // beside a kind that does.
     let read: Vec<&ToolKind> = kinds.iter().filter(|k| **k != ToolKind::FormMill).collect();
-    let shown = if read.is_empty() {
-        kinds.iter().collect()
-    } else {
-        read
-    };
+    let shown = if read.is_empty() { kinds.iter().collect() } else { read };
     let words: Vec<String> = shown.iter().map(ToString::to_string).collect();
     match words.split_last() {
         None => String::from("tool"),
@@ -68,9 +64,7 @@ fn library(world: &World) -> Vec<(String, ToolKind)> {
         .into_iter()
         .filter_map(|(name, e)| model::tool_of(world, &e).map(|t| (name, t)))
         .filter(|(_, t)| {
-            !camcraft_tools::taper::is_unread_tip(t)
-                && t.kind != ToolKind::FormMill
-                && repair_hold(t).is_none()
+            !camcraft_tools::taper::is_unread_tip(t) && t.kind != ToolKind::FormMill && repair_hold(t).is_none()
         })
         .map(|(name, t)| (name, t.kind))
         .collect()
@@ -81,10 +75,7 @@ fn library(world: &World) -> Vec<(String, ToolKind)> {
 /// inside each group).
 #[must_use]
 pub fn fitting_tools(world: &World, info: &KindInfo) -> Vec<String> {
-    let mut fit: Vec<(String, ToolKind)> = library(world)
-        .into_iter()
-        .filter(|(_, k)| info.accepts(*k))
-        .collect();
+    let mut fit: Vec<(String, ToolKind)> = library(world).into_iter().filter(|(_, k)| info.accepts(*k)).collect();
     // The quick-add mounts the last name here (#4741, #1531, #5776).
     order::order(info.ty, &mut fit);
     fit.into_iter().map(|(n, _)| n).collect()
@@ -216,10 +207,7 @@ fn left_cutter_refusal(
     // a spindle direction output; the post refuses the same case by name.
     if asks_reverse
         && crate::posting::post_name(&post) == Some("Grbl 1.1")
-        && crate::setup_mount::machine_of(world, setup)
-            .1
-            .and_then(|m| m.spindle_direction_output)
-            != Some(true)
+        && crate::setup_mount::machine_of(world, setup).1.and_then(|m| m.spindle_direction_output) != Some(true)
     {
         return Some(format!(
             "'{tool}' is a left-hand cutter: the Grbl 1.1 post reverses the spindle (M4) only when the machine file states a spindle direction output (spindle.direction_output: true) - a {} operation with it would cut backwards on a board without that output; state the output in the machine file, or use a right-hand cutter",
@@ -239,12 +227,7 @@ fn left_cutter_refusal(
 /// not this one. When the whole setup holds nothing that fits, the
 /// setup-level sentence answers instead (it names the real fix).
 #[must_use]
-pub fn tool_refusal(
-    world: &World,
-    info: &KindInfo,
-    tool: &str,
-    asks_reverse: bool,
-) -> Option<String> {
+pub fn tool_refusal(world: &World, info: &KindInfo, tool: &str, asks_reverse: bool) -> Option<String> {
     let def = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?;
     if let Some(why) = repair_hold(&def) {
         return Some(format!("'{tool}' is held because {why}"));
@@ -252,14 +235,7 @@ pub fn tool_refusal(
     let kind = def.kind;
     if info.accepts(kind) {
         return unread_tip_refusal(&def, tool, info).or_else(|| {
-            left_cutter_refusal(
-                world,
-                crate::setup::active(world).as_deref(),
-                &def,
-                tool,
-                info,
-                asks_reverse,
-            )
+            left_cutter_refusal(world, crate::setup::active(world).as_deref(), &def, tool, info, asks_reverse)
         });
     }
     if let Some(none_fit) = create_refusal(world, info) {
@@ -336,44 +312,23 @@ pub fn retype_refusal(world: &World, tool: &str, prev: ToolKind, next: ToolKind)
 /// (`machining2d::slot_centre_band`). `None` when the tool fits, or when
 /// the numbers are no slot at all (`is_sane` and the generator name those).
 #[must_use]
-pub fn slot_fit_refusal(
-    tool: &str,
-    diameter: f64,
-    width: f64,
-    leave: f64,
-    unit: crate::units::Unit,
-) -> Option<String> {
-    if !matches!(
-        crate::machining2d::slot_centre_band(width, diameter, leave),
-        Ok(None)
-    ) {
+pub fn slot_fit_refusal(tool: &str, diameter: f64, width: f64, leave: f64, unit: crate::units::Unit) -> Option<String> {
+    if !matches!(crate::machining2d::slot_centre_band(width, diameter, leave), Ok(None)) {
         return None;
     }
     let l = |v: f64| {
         let s = crate::units::len(v, unit, 3);
-        let s = if s.contains('.') {
-            s.trim_end_matches('0').trim_end_matches('.').to_string()
-        } else {
-            s
-        };
+        let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
         format!("{s} {}", unit.suffix())
     };
-    let walls = if leave > 0.0 {
-        format!(" with {} left on each wall", l(leave))
-    } else {
-        String::new()
-    };
+    let walls = if leave > 0.0 { format!(" with {} left on each wall", l(leave)) } else { String::new() };
     let room = width - 2.0 * leave;
     let fix = if room > 0.0 {
         format!("choose a tool of {} or less", l(room))
     } else {
         String::from("no tool fits - make the stock to leave smaller")
     };
-    Some(format!(
-        "the tool '{tool}' is {} wide and the slot is {} wide{walls}: {fix}",
-        l(diameter),
-        l(width)
-    ))
+    Some(format!("the tool '{tool}' is {} wide and the slot is {} wide{walls}: {fix}", l(diameter), l(width)))
 }
 
 /// Why a tool's diameter cannot change to `diameter` (#3475): a plain
@@ -385,16 +340,11 @@ pub fn resize_refusal(world: &World, tool: &str, diameter: f64) -> Option<String
         .into_iter()
         .filter_map(|(name, e)| model::operation_of(world, &e).map(|op| (name, op)))
         .filter(|(_, op)| op.tool == tool)
-        .filter(|(_, op)| {
-            super::slot_width_is_stated(world, op.setup.as_deref(), &op.src, &op.params)
-        })
+        .filter(|(_, op)| super::slot_width_is_stated(world, op.setup.as_deref(), &op.src, &op.params))
         .find_map(|(name, op)| match op.params {
-            crate::operation::OpParams::Slot {
-                width,
-                stock_to_leave,
-                ..
-            } => slot_fit_refusal(tool, diameter, width, stock_to_leave, unit)
-                .map(|why| format!("{name} uses it: {why}")),
+            crate::operation::OpParams::Slot { width, stock_to_leave, .. } => {
+                slot_fit_refusal(tool, diameter, width, stock_to_leave, unit).map(|why| format!("{name} uses it: {why}"))
+            }
             _ => None,
         })
 }
@@ -402,11 +352,7 @@ pub fn resize_refusal(world: &World, tool: &str, diameter: f64) -> Option<String
 /// #4691, #8054: a project can retain an invalid dovetail, or a diameter off
 /// its indexable body, for repair. It reads the law of tool edits: a repair clears it.
 fn repair_hold(tool: &Tool) -> Option<String> {
-    if tool.kind == ToolKind::Dovetail {
-        tool.why_not_sane()
-    } else {
-        tool.indexable_diameter_refusal()
-    }
+    if tool.kind == ToolKind::Dovetail { tool.why_not_sane() } else { tool.indexable_diameter_refusal() }
 }
 
 /// M10.1 C, the honest after-state: why an existing operation cannot be
@@ -428,19 +374,14 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     let tool = &op.tool;
     if !info.mounts_tool() {
         return (!tool.is_empty()).then(|| {
-            format!(
-                "{op_name} names tool '{tool}'; a {} operation mounts none",
-                info.label
-            )
+            format!("{op_name} names tool '{tool}'; a {} operation mounts none", info.label)
         });
     }
     let Some(entity) = model::find_by_name(world, tool) else {
         return Some(format!("{op_name}'s tool '{tool}' is gone; {wants}"));
     };
     let Some(def) = model::tool_of(world, &entity) else {
-        return Some(format!(
-            "{op_name}'s tool '{tool}' is no longer a tool; {wants}"
-        ));
+        return Some(format!("{op_name}'s tool '{tool}' is no longer a tool; {wants}"));
     };
     if let Some(why) = repair_hold(&def) {
         return Some(format!("{op_name}'s tool '{tool}' is held because {why}"));
@@ -448,10 +389,7 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
     // #3372: control compensation with a tip-formed tool, before the
     // kind fit - it holds whatever the operation learns to read (Wear
     // has no such refusal).
-    let control = op
-        .params
-        .links()
-        .is_some_and(|l| l.approach.compensation == crate::links::Compensation::Control);
+    let control = op.params.links().is_some_and(|l| l.approach.compensation == crate::links::Compensation::Control);
     if control && let Some(why) = camcraft_tools::tip_post::control_comp_refusal(&def) {
         return Some(format!("{op_name}'s tool '{tool}' {why}"));
     }
@@ -459,9 +397,7 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
         return unread_tip_refusal(&def, tool, info)
             .or_else(|| match &op.params {
                 // #1531: the pattern the tool cuts; #8072: and the stock to leave.
-                OpParams::Finish3D { .. } => {
-                    super::finish3d_tool::params_refusal(tool, &def, &op.params)
-                }
+                OpParams::Finish3D { .. } => super::finish3d_tool::params_refusal(tool, &def, &op.params),
                 _ => None,
             })
             .map(|why| format!("{op_name}'s tool {why}"))
@@ -477,10 +413,7 @@ pub fn tool_problem(world: &World, op_name: &str, op: &Operation) -> Option<Stri
                 .map(|why| format!("{op_name}'s tool {why}"))
             });
     }
-    Some(format!(
-        "{op_name}'s tool '{tool}' is a {}; {wants}",
-        def.kind
-    ))
+    Some(format!("{op_name}'s tool '{tool}' is a {}; {wants}", def.kind))
 }
 
 /// [`tool_problem`] for an operation entity, as the tree, the page and
@@ -506,10 +439,7 @@ pub(super) type JobTool = (
 /// clearance (#369) and its drawn neck (#852) - or the refusal by name.
 /// A Face gets its widest sweep (#8826), so its live gate reads it too.
 /// Kinds that mount no library tool (#532) never come here.
-pub(super) fn job_tool(
-    world: &World,
-    op: &Operation,
-) -> Result<JobTool, crate::machining2d::GenError> {
+pub(super) fn job_tool(world: &World, op: &Operation) -> Result<JobTool, crate::machining2d::GenError> {
     use crate::machining2d::GenError;
     let Some(tool_entity) = model::find_by_name(world, &op.tool) else {
         return Err(GenError::Invalid(format!("no tool named '{}'", op.tool)));
@@ -518,10 +448,7 @@ pub(super) fn job_tool(
         return Err(GenError::Invalid(format!("'{}' is not a tool", op.tool)));
     };
     if let Some(why) = repair_hold(&tool) {
-        return Err(GenError::Invalid(format!(
-            "tool '{}' is held because {why}",
-            op.tool
-        )));
+        return Err(GenError::Invalid(format!("tool '{}' is held because {why}", op.tool)));
     }
     let stored = tool.geom();
     let neck = crate::tool_cutter::neck_of(world, &tool_entity, &tool);
@@ -539,14 +466,6 @@ pub(super) fn job_tool(
             op.tool
         )));
     }
-    let tool = crate::tools::Tool {
-        rpm: crate::cutting_rows::rpm_in(world, op.setup.as_deref(), &tool),
-        ..tool
-    };
-    Ok((
-        super::planned_tool(tool, &op.params),
-        body,
-        lathe_body,
-        neck,
-    )) // #8143: the speed is the op's row's (a tap's feed is pitch x it)
+    let tool = crate::tools::Tool { rpm: crate::cutting_rows::rpm_in(world, op.setup.as_deref(), &tool), ..tool };
+    Ok((super::planned_tool(tool, &op.params), body, lathe_body, neck)) // #8143: the speed is the op's row's (a tap's feed is pitch x it)
 }

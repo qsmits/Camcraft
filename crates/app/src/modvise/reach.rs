@@ -29,18 +29,11 @@ pub fn face_gap(jaw: &JawParams, pose: Location, stock: &Aabb) -> Option<f64> {
         );
         transform_point(c, inv.pos, inv.rot)
     });
-    let span = |f: &dyn Fn(&Point3) -> f64| {
-        pts.iter()
-            .map(f)
-            .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
-    };
+    let span = |f: &dyn Fn(&Point3) -> f64| pts.iter().map(f).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
     let (x_lo, x_hi) = span(&|p| p.x);
     let (t_lo, t_hi) = span(&|p| p.y);
     let (z_lo, z_hi) = span(&|p| p.z);
-    if ![x_lo, x_hi, t_lo, t_hi, z_lo, z_hi]
-        .iter()
-        .all(|v| v.is_finite())
-    {
+    if ![x_lo, x_hi, t_lo, t_hi, z_lo, z_hi].iter().all(|v| v.is_finite()) {
         return None;
     }
     let xc = jaw.centre_x();
@@ -48,11 +41,7 @@ pub fn face_gap(jaw: &JawParams, pose: Location, stock: &Aabb) -> Option<f64> {
     let tall = jaw.body_height.max(jaw.jaw_height);
     let face = jaw.face_y();
     // Above the insert only the body's front stands: the insert's back.
-    let front = if z_lo < jaw.jaw_height {
-        face
-    } else {
-        face - jaw.jaw_thickness
-    };
+    let front = if z_lo < jaw.jaw_height { face } else { face - jaw.jaw_thickness };
     let rear = face - jaw.jaw_thickness - jaw.body_length;
     let across = x_hi > xc - half && x_lo < xc + half;
     let up = z_hi > 0.0 && z_lo < tall;

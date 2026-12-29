@@ -16,16 +16,11 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    CreateOperation, GenerateOperation, History, ImportModel, LoadMachine,
-};
+use camcraft_app::commands::{CreateOperation, GenerateOperation, History, ImportModel, LoadMachine};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::parse_mch;
 use camcraft_app::model;
-use camcraft_app::operation::{
-    self, FeatureSel, GeoSel, Height, OpParams, SrcRef, WireContourOp, WireFourAxis,
-    WirePairingRule, WireSide,
-};
+use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, SrcRef, WireContourOp, WireFourAxis, WirePairingRule, WireSide};
 use camcraft_app::posting;
 use camcraft_app::world::new_world;
 
@@ -42,14 +37,8 @@ fn cps() -> &'static str {
 /// The synthetic fixture turned angle-word: no `uv`, an invented angle
 /// template, and the stated `rules` object (JSON members, may be empty).
 fn angle_machine(rules: &str) -> String {
-    UV.replace(
-        "\"uv\": \"U{u} V{v}\"",
-        "\"taper_angle\": \"FX-ANGLE A{angle}\"",
-    )
-    .replace(
-        "\"max_taper_deg\": 15.0,",
-        &format!("\"max_taper_deg\": 15.0,\n    \"taper_angle\": {{ {rules} }},"),
-    )
+    UV.replace("\"uv\": \"U{u} V{v}\"", "\"taper_angle\": \"FX-ANGLE A{angle}\"")
+        .replace("\"max_taper_deg\": 15.0,", &format!("\"max_taper_deg\": 15.0,\n    \"taper_angle\": {{ {rules} }},"))
 }
 
 fn rules(corner: &str) -> String {
@@ -63,16 +52,8 @@ fn prism(lo: &[(f64, f64)], hi: &[(f64, f64)]) -> Mesh {
     let n = lo.len();
     for i in 0..n {
         let j = (i + 1) % n;
-        f.push(Triangle::new(
-            Point3::new(0.0, 0.0, H),
-            p(hi[i], H),
-            p(hi[j], H),
-        ));
-        f.push(Triangle::new(
-            Point3::new(0.0, 0.0, 0.0),
-            p(lo[j], 0.0),
-            p(lo[i], 0.0),
-        ));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, H), p(hi[i], H), p(hi[j], H)));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), p(lo[j], 0.0), p(lo[i], 0.0)));
         f.push(Triangle::new(p(lo[i], 0.0), p(lo[j], 0.0), p(hi[j], H)));
         f.push(Triangle::new(p(lo[i], 0.0), p(hi[j], H), p(hi[i], H)));
     }
@@ -102,51 +83,27 @@ fn top_face(world: &World) -> GeoSel {
         .faces
         .iter()
         .filter(|fa| fa.normal[2].abs() > 0.99)
-        .filter(|fa| {
-            fa.loops
-                .iter()
-                .flat_map(|l| &l.verts)
-                .any(|&v| (f.verts[v as usize][2] - H).abs() < 1e-9)
-        })
+        .filter(|fa| fa.loops.iter().flat_map(|l| &l.verts).any(|&v| (f.verts[v as usize][2] - H).abs() < 1e-9))
         .max_by(|a, b| a.area.total_cmp(&b.area))
         .map(|fa| fa.id)
         .expect("a top face");
-    GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Face(id),
-    }
+    GeoSel { entity: "part".into(), feature: FeatureSel::Face(id) }
 }
 
 /// `machine` mounted, `mesh` imported as "part" and a punch around it
 /// at 3 degrees (its top face picked when `pick`); generation's answer.
-fn punch(
-    machine: &str,
-    mesh: Mesh,
-    pick: bool,
-    four_axis: Option<WireFourAxis>,
-) -> (World, Result<(), String>) {
+fn punch(machine: &str, mesh: Mesh, pick: bool, four_axis: Option<WireFourAxis>) -> (World, Result<(), String>) {
     let world = new_world();
     let mut h = History::default();
     let m = parse_mch(machine).expect("the fixture parses");
+    h.execute(&world, LoadMachine::new(&world, "wire-angle.mch".into(), Some(m)).expect("mount"));
     h.execute(
         &world,
-        LoadMachine::new(&world, "wire-angle.mch".into(), Some(m)).expect("mount"),
-    );
-    h.execute(
-        &world,
-        camcraft_app::commands::AddTool::new(
-            &world,
-            "EDM-W025",
-            camcraft_app::wire_tools::wire_tool(0.25),
-        )
-        .expect("wire"),
+        camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25))
+            .expect("wire"),
     );
     h.execute(&world, ImportModel::from_mesh("part", mesh));
-    let src = if pick {
-        SrcRef::Selection(vec![top_face(&world)])
-    } else {
-        SrcRef::Entity("part".into())
-    };
+    let src = if pick { SrcRef::Selection(vec![top_face(&world)]) } else { SrcRef::Entity("part".into()) };
     let op = WireContourOp {
         overlap: 0.0,
         lead_arc_radius: None,
@@ -155,13 +112,7 @@ fn punch(
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Punch,
-        picks: camcraft_app::path_picks::PathPicks {
-            start: vec![camcraft_app::path_picks::PathPick::xy(
-                camcraft_app::geo2d::Point2::new(-30.0, 0.0),
-            )],
-            exit: Vec::new(),
-            tabs: Vec::new(),
-        },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(-30.0, 0.0))], exit: Vec::new(), tabs: Vec::new() },
         tabs: None,
         // The punch drops into a stated capture (#539's hold law).
         capture: true,
@@ -174,12 +125,9 @@ fn punch(
         skims: Vec::new(),
         sharp_corners: false,
     };
-    let c = CreateOperation::new(&world, "Punch1", "EDM-W025", src, OpParams::WireContour(op))
-        .expect("op");
+    let c = CreateOperation::new(&world, "Punch1", "EDM-W025", src, OpParams::WireContour(op)).expect("op");
     h.execute(&world, c);
-    let made = GenerateOperation::new(&world, "Punch1")
-        .map(|g| h.execute(&world, g))
-        .map_err(|e| e.to_string());
+    let made = GenerateOperation::new(&world, "Punch1").map(|g| h.execute(&world, g)).map_err(|e| e.to_string());
     (world, made)
 }
 
@@ -189,18 +137,11 @@ fn path(world: &World) -> camcraft_app::cl::Toolpath {
 }
 
 fn post(world: &World, tag: &str) -> Result<String, String> {
-    let out = std::env::temp_dir().join(format!(
-        "camcraft-wire-angle-{tag}-{}.nc",
-        std::process::id()
-    ));
+    let out = std::env::temp_dir().join(format!("camcraft-wire-angle-{tag}-{}.nc", std::process::id()));
     let posted = posting::post_script(world, &out, cps());
     let wrote = out.exists();
     let _ = std::fs::remove_file(&out);
-    assert_eq!(
-        wrote,
-        posted.is_ok(),
-        "{tag}: NC text is written only for a posted program"
-    );
+    assert_eq!(wrote, posted.is_ok(), "{tag}: NC text is written only for a posted program");
     posted.map(|p| p.program)
 }
 
@@ -208,11 +149,7 @@ fn golden(file: &str, text: &str) {
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(file, text).expect("write golden");
     }
-    assert_eq!(
-        text,
-        std::fs::read_to_string(file).expect("golden present"),
-        "{file} drifted"
-    );
+    assert_eq!(text, std::fs::read_to_string(file).expect("golden present"), "{file} drifted");
 }
 
 fn lean(a: [f64; 3]) -> f64 {
@@ -228,55 +165,22 @@ fn an_angle_word_punch_posts_its_golden_with_the_mitre_rule() {
     let (world, made) = punch(&angle_machine(&rules("mitre")), block(), false, None);
     made.expect("a 3 degree punch generates on an angle-word machine");
     let cl = camcraft_app::cl::text::to_text(&path(&world)).expect("cl text");
-    assert_eq!(
-        cl,
-        std::fs::read_to_string(TAPER_CL).expect("golden present"),
-        "the mitre rule is #536's path"
-    );
+    assert_eq!(cl, std::fs::read_to_string(TAPER_CL).expect("golden present"), "the mitre rule is #536's path");
     let clause = posting::wire_clause(&world);
     assert!(clause.problems.is_empty(), "{:?}", clause.problems);
     let text = post(&world, "mitre").expect("the angle-word punch posts");
     golden(NC, &text);
     let lines: Vec<&str> = text.lines().collect();
-    let at = |w: &str| {
-        lines
-            .iter()
-            .position(|l| *l == w)
-            .unwrap_or_else(|| panic!("no {w} in\n{text}"))
-    };
-    let (on, ang, off, cut) = (
-        at("FX-TAPER-ON"),
-        at("FX-ANGLE A3."),
-        at("FX-TAPER-OFF"),
-        at("FX-CUT"),
-    );
+    let at = |w: &str| lines.iter().position(|l| *l == w).unwrap_or_else(|| panic!("no {w} in\n{text}"));
+    let (on, ang, off, cut) = (at("FX-TAPER-ON"), at("FX-ANGLE A3."), at("FX-TAPER-OFF"), at("FX-CUT"));
     assert!(on + 1 == ang && ang < off && off < cut, "{text}");
-    assert!(
-        !text.contains(" U") && !text.contains(" V"),
-        "no U V words: {text}"
-    );
-    assert_eq!(
-        lines[off + 1],
-        "G1 X-30. Y0.",
-        "the taper is switched off before the lead-out stands the wire upright: {text}"
-    );
-    assert!(
-        lines[ang + 1..off].contains(&"G1 X-20.165 Y-10.165"),
-        "X Y on the top plane, at the kerf: {text}"
-    );
+    assert!(!text.contains(" U") && !text.contains(" V"), "no U V words: {text}");
+    assert_eq!(lines[off + 1], "G1 X-30. Y0.", "the taper is switched off before the lead-out stands the wire upright: {text}");
+    assert!(lines[ang + 1..off].contains(&"G1 X-20.165 Y-10.165"), "X Y on the top plane, at the kerf: {text}");
     // The other side rule writes the other sign.
-    let (world, made) = punch(
-        &angle_machine(&rules("mitre")).replace("top_left", "top_right"),
-        block(),
-        false,
-        None,
-    );
+    let (world, made) = punch(&angle_machine(&rules("mitre")).replace("top_left", "top_right"), block(), false, None);
     made.expect("generates");
-    assert!(
-        post(&world, "right")
-            .expect("posts")
-            .contains("FX-ANGLE A-3.")
-    );
+    assert!(post(&world, "right").expect("posts").contains("FX-ANGLE A-3."));
 }
 
 /// Done means: under the cone rule the path pivots about each top
@@ -290,33 +194,14 @@ fn the_cone_rule_turns_the_wire_about_each_corner() {
     let poses: Vec<[f64; 3]> = p.moves.iter().map(|m| m.axis.expect("posed")).collect();
     let (last, cut) = poses.split_last().expect("moves");
     assert!(lean(*last) == 0.0, "upright at the start hole");
-    assert!(
-        cut.iter().all(|a| (lean(*a) - 3.0).abs() < 1e-9),
-        "the cone holds the lean: {poses:?}"
-    );
-    assert!(
-        poses.len() > 4 * 45,
-        "each quarter turn laid at most 2 degrees a move: {}",
-        poses.len()
-    );
-    assert!(
-        p.notes.iter().any(|n| n.contains("corner rule is a cone")),
-        "{:?}",
-        p.notes
-    );
+    assert!(cut.iter().all(|a| (lean(*a) - 3.0).abs() < 1e-9), "the cone holds the lean: {poses:?}");
+    assert!(poses.len() > 4 * 45, "each quarter turn laid at most 2 degrees a move: {}", poses.len());
+    assert!(p.notes.iter().any(|n| n.contains("corner rule is a cone")), "{:?}", p.notes);
     let clause = posting::wire_clause(&world);
     assert!(clause.problems.is_empty(), "{:?}", clause.problems);
     let text = post(&world, "cone").expect("posts");
-    let unsaid = |t: &str| {
-        t.lines()
-            .filter(|l| !l.contains("BY ANGLE WORD"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-    assert_eq!(
-        unsaid(&text),
-        unsaid(&std::fs::read_to_string(NC).expect("golden present"))
-    );
+    let unsaid = |t: &str| t.lines().filter(|l| !l.contains("BY ANGLE WORD")).collect::<Vec<_>>().join("\n");
+    assert_eq!(unsaid(&text), unsaid(&std::fs::read_to_string(NC).expect("golden present")));
     assert!(text.contains("CORNERS CONE"), "{text}");
 }
 
@@ -333,10 +218,7 @@ fn a_corner_the_stated_rule_gouges_blocks_the_post() {
     let (world, made) = punch(&angle_machine(&rules("cone")), drafted(), true, None);
     made.expect("the cone path generates - the verify judges it");
     let err = post(&world, "drafted-cone").expect_err("a gouging corner never posts");
-    assert!(
-        err.starts_with("post blocked") && err.contains("Punch1: wire gouge"),
-        "{err}"
-    );
+    assert!(err.starts_with("post blocked") && err.contains("Punch1: wire gouge"), "{err}");
 }
 
 /// Done means: an angle-word machine with a rule unstated, a machine
@@ -344,40 +226,20 @@ fn a_corner_the_stated_rule_gouges_blocks_the_post() {
 /// angle-word machine are each refused by name.
 #[test]
 fn an_incomplete_dialect_and_a_four_axis_angle_cut_are_refused_by_name() {
-    let (_, made) = punch(
-        &angle_machine("\"positive\": \"top_left\""),
-        block(),
-        false,
-        None,
-    );
-    assert!(
-        made.expect_err("no corner rule")
-            .contains("states no edm.taper_angle.corner (mitre or cone)")
-    );
+    let (_, made) = punch(&angle_machine("\"positive\": \"top_left\""), block(), false, None);
+    assert!(made.expect_err("no corner rule").contains("states no edm.taper_angle.corner (mitre or cone)"));
     let (_, made) = punch(&angle_machine("\"corner\": \"cone\""), block(), false, None);
-    assert!(
-        made.expect_err("no side rule")
-            .contains("states no edm.taper_angle.positive")
-    );
+    assert!(made.expect_err("no side rule").contains("states no edm.taper_angle.positive"));
     let neither = UV.replace(",\n      \"uv\": \"U{u} V{v}\"", "");
     assert!(neither != UV, "the fixture lost its uv code");
     let (world, made) = punch(&neither, block(), false, None);
     made.expect("the cut generates");
     let err = post(&world, "neither").expect_err("no taper dialect");
-    assert!(
-        err.contains("states no edm.codes.uv (nor an angle-word taper, edm.taper_angle)"),
-        "{err}"
-    );
-    let four = WireFourAxis {
-        pairing: WirePairingRule::ArcLength,
-        ..WireFourAxis::default()
-    };
+    assert!(err.contains("states no edm.codes.uv (nor an angle-word taper, edm.taper_angle)"), "{err}");
+    let four = WireFourAxis { pairing: WirePairingRule::ArcLength, ..WireFourAxis::default() };
     let (_, made) = punch(&angle_machine(&rules("mitre")), block(), false, Some(four));
     let err = made.expect_err("a 4-axis cut on an angle-word machine");
-    assert!(
-        err.contains("tapers by angle word") && err.contains("4-axis"),
-        "{err}"
-    );
+    assert!(err.contains("tapers by angle word") && err.contains("4-axis"), "{err}");
 }
 
 /// #1164 review (PR #1218): the machine's angle-word rules are in the
@@ -393,11 +255,7 @@ fn the_corner_rule_and_the_dialect_each_move_the_stamp() {
         let op = model::operation_of(&world, &e).expect("op");
         operation::current_stamp(&world, &op.tool, &op.src, &op.params, "", None).expect("a stamp")
     };
-    let (uv, mitre, cone) = (
-        stamp(UV),
-        stamp(&angle_machine(&rules("mitre"))),
-        stamp(&angle_machine(&rules("cone"))),
-    );
+    let (uv, mitre, cone) = (stamp(UV), stamp(&angle_machine(&rules("mitre"))), stamp(&angle_machine(&rules("cone"))));
     assert_ne!(mitre, cone, "mitre and cone stamp alike");
     assert_ne!(uv, mitre, "the U/V and angle-word machines stamp alike");
     assert_ne!(uv, cone, "the U/V and cone machines stamp alike");

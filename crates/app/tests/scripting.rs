@@ -11,9 +11,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, RenameOperation, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, RenameOperation, SetStock};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::project;
@@ -22,16 +20,12 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn tmp(tag: &str, ext: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!(
-        "camcraft-script-{tag}-{}.{}",
-        std::process::id(),
-        ext
-    ));
+    p.push(format!("camcraft-script-{tag}-{}.{}", std::process::id(), ext));
     let _ = std::fs::remove_file(&p);
     p
 }
@@ -42,30 +36,11 @@ fn tmp(tag: &str, ext: &str) -> PathBuf {
 fn fixture() -> World {
     let world = new_world();
     let mut history = History::default();
-    let cmd = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    let cmd = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     history.execute(&world, cmd.expect("box stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"),
-    );
-    let params = OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("catalog tool"));
+    let params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -106,20 +81,10 @@ fn a_syntax_error_refuses_with_a_place_in_it() {
 fn a_caught_refusal_is_still_recorded() {
     // The law: swallowing an Error must not make the job clean - the
     // batch report is the host's record, not the script's.
-    let out = script::run(
-        "try { cam.operations(\"extra\") } catch (e) { cam.log(\"got: \" + e.message) }",
-    );
+    let out = script::run("try { cam.operations(\"extra\") } catch (e) { cam.log(\"got: \" + e.message) }");
     assert!(!out.ok, "{:?}", out.errors);
-    assert!(
-        out.errors.iter().any(|l| l.starts_with("operations:")),
-        "{:?}",
-        out.errors
-    );
-    assert!(
-        out.logs[0].starts_with("got: operations:"),
-        "{:?}",
-        out.logs
-    );
+    assert!(out.errors.iter().any(|l| l.starts_with("operations:")), "{:?}", out.errors);
+    assert!(out.logs[0].starts_with("got: operations:"), "{:?}", out.logs);
 }
 
 #[test]
@@ -127,11 +92,7 @@ fn an_unknown_option_names_the_key_that_typed_wrong() {
     let nc = tmp("opt", "nc");
     let out = script::run(&format!("cam.post({{ to: {}, nosuch: 1 }})", json_str(&nc)));
     assert!(!out.ok);
-    assert!(
-        out.errors[0].contains("unknown option \"nosuch\""),
-        "{:?}",
-        out.errors
-    );
+    assert!(out.errors[0].contains("unknown option \"nosuch\""), "{:?}", out.errors);
     assert!(!nc.exists(), "a refusal writes nothing");
 }
 
@@ -153,10 +114,7 @@ fn a_bare_save_without_a_document_refuses() {
 fn a_logged_object_reads_as_json() {
     let out = script::run("cam.log(\"a\", { b: 1 }, 2)");
     assert!(out.ok, "{:?}", out.errors);
-    assert_eq!(
-        out.logs,
-        vec!["a".to_string(), "{\"b\":1}".to_string(), "2".to_string()]
-    );
+    assert_eq!(out.logs, vec!["a".to_string(), "{\"b\":1}".to_string(), "2".to_string()]);
 }
 
 #[test]
@@ -164,10 +122,7 @@ fn cam_result_parks_the_last_verb() {
     let camp = tmp("park", "camp");
     let world = fixture();
     project::save(&world, &camp).expect("save fixture");
-    let out = script::run(&format!(
-        "cam.load({}); cam.result().operations[0].name",
-        json_str(&camp)
-    ));
+    let out = script::run(&format!("cam.load({}); cam.result().operations[0].name", json_str(&camp)));
     assert!(out.ok, "{:?}", out.errors);
     assert_eq!(out.result, json!("Face1"));
 }
@@ -181,20 +136,10 @@ fn verify_on_an_ungenerated_document_refuses_to_judge() {
     // verify() is a question, not a refusal: the run stands, and it
     // answers honestly that there is nothing to judge yet.
     assert!(out.ok, "{:?}", out.errors);
-    assert_eq!(
-        out.result["ok"],
-        json!(false),
-        "a stale job is not a passed job"
-    );
-    let v = out
-        .result
-        .pointer("/gate/skipped")
-        .expect("skipped says why");
+    assert_eq!(out.result["ok"], json!(false), "a stale job is not a passed job");
+    let v = out.result.pointer("/gate/skipped").expect("skipped says why");
     assert!(v.is_string(), "{v}");
-    assert_eq!(
-        out.result.pointer("/operations/0/status"),
-        Some(&json!("never"))
-    );
+    assert_eq!(out.result.pointer("/operations/0/status"), Some(&json!("never")));
     // The never-generated program also cannot post, by name.
     let nc = tmp("neverpost", "nc");
     let out = script::run(&format!(
@@ -203,11 +148,7 @@ fn verify_on_an_ungenerated_document_refuses_to_judge() {
         json_str(&nc)
     ));
     assert!(!out.ok);
-    assert!(
-        out.errors[0].contains("no toolpath yet"),
-        "{:?}",
-        out.errors
-    );
+    assert!(out.errors[0].contains("no toolpath yet"), "{:?}", out.errors);
     assert!(!nc.exists());
 }
 
@@ -231,10 +172,7 @@ fn a_scripts_post_is_the_apps_post_byte_for_byte() {
     assert!(out.ok, "{:?}", out.errors);
     assert_eq!(out.result["operations"][0]["status"], json!("ok"));
     assert_eq!(out.result["posted"], json!(nc_script.display().to_string()));
-    assert!(
-        out.result["minutes"].is_number(),
-        "report carries the time law"
-    );
+    assert!(out.result["minutes"].is_number(), "report carries the time law");
 
     // The app lane: same file, same commands, the UI's own post call.
     let world_b = new_world();
@@ -254,9 +192,7 @@ fn a_scripts_post_is_the_apps_post_byte_for_byte() {
         json_str(&nc_script)
     ));
     assert!(out.ok, "{:?}", out.errors);
-    let Value::String(text) = &out.result else {
-        panic!("program text expected: {:?}", out.result)
-    };
+    let Value::String(text) = &out.result else { panic!("program text expected: {:?}", out.result) };
     assert_eq!(text.as_bytes(), &a[..]);
 }
 
@@ -270,16 +206,9 @@ fn named_generate_forces_even_a_fresh_operation() {
         json_str(&camp)
     ));
     assert!(out.ok, "{:?}", out.errors);
-    assert_eq!(
-        out.result,
-        json!(1),
-        "a named op regenerates whatever its status"
-    );
+    assert_eq!(out.result, json!(1), "a named op regenerates whatever its status");
     // An unknown name refuses by name and changes nothing after it.
-    let out = script::run(&format!(
-        "cam.load({}); cam.generate(\"Ghost1\")",
-        json_str(&camp)
-    ));
+    let out = script::run(&format!("cam.load({}); cam.generate(\"Ghost1\")", json_str(&camp)));
     assert!(!out.ok);
     assert!(out.errors[0].contains("Ghost1"), "{:?}", out.errors);
 }
@@ -289,10 +218,7 @@ fn scripts_accept_display_names_and_report_stable_keys() {
     let camp = tmp("renamed", "camp");
     let world = fixture();
     let mut history = History::default();
-    history.execute(
-        &world,
-        RenameOperation::new(&world, "Face1", "Finish face").expect("rename"),
-    );
+    history.execute(&world, RenameOperation::new(&world, "Face1", "Finish face").expect("rename"));
     project::save(&world, &camp).expect("save fixture");
     let out = script::run(&format!(
         "cam.load({}); [cam.operations()[0], cam.generate(\"Finish face\")[0], cam.verify(\"Finish face\").operations[0]]",
@@ -314,37 +240,24 @@ fn the_bindings_file_is_the_verb_table() {
     // test is the drift alarm the GENERATED header promises.
     // From the manifest, not the CWD: the law must judge the same
     // file wherever the binary is stood up (gate-ladder lore).
-    let committed = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/scripts/cam.d.ts"
-    ))
-    .expect("bindings file");
+    let committed =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/scripts/cam.d.ts"))
+            .expect("bindings file");
     let norm = |s: String| s.replace("\r\n", "\n");
-    assert_eq!(
-        norm(script::bindings()),
-        norm(committed),
-        "regenerate cam.d.ts from the VERBS table"
-    );
+    assert_eq!(norm(script::bindings()), norm(committed), "regenerate cam.d.ts from the VERBS table");
 }
 
 #[test]
 fn scripts_see_no_world_and_no_side_doors() {
     // The sandbox law: the only door is the verb table.
-    for probe in [
-        "typeof console",
-        "typeof fetch",
-        "typeof require",
-        "typeof globalThis.__cam_env",
-    ] {
+    for probe in ["typeof console", "typeof fetch", "typeof require", "typeof globalThis.__cam_env"] {
         let out = script::run(probe);
         assert!(out.ok, "{probe}: {:?}", out.errors);
         assert_eq!(out.result, json!("undefined"), "{probe} must not exist");
     }
     // __cam_call exists (the shim needs it) but is off the typed
     // surface: calling the raw door with junk refuses, never panics.
-    let out = script::run(
-        "var e = JSON.parse(String(__cam_call(1, 2))); e.ok ? \"accepted\" : \"refused\"",
-    );
+    let out = script::run("var e = JSON.parse(String(__cam_call(1, 2))); e.ok ? \"accepted\" : \"refused\"");
     assert!(out.ok, "the door must answer, not crash: {:?}", out.errors);
     assert_eq!(out.result, json!("refused"));
 }
@@ -370,27 +283,15 @@ fn a_post_with_a_named_builtin_shapes_the_program() {
         json_str(&nc)
     ));
     assert!(!out.ok);
-    assert!(
-        out.errors[0].contains("Acme2000") && out.errors[0].contains("Fanuc"),
-        "{:?}",
-        out.errors
-    );
+    assert!(out.errors[0].contains("Acme2000") && out.errors[0].contains("Fanuc"), "{:?}", out.errors);
 }
 
 #[test]
 fn arity_is_a_law_not_a_suggestion() {
     let out = script::run("cam.report(\"extra\")");
-    assert!(
-        !out.ok && out.errors[0].contains("takes 0 argument"),
-        "{:?}",
-        out.errors
-    );
+    assert!(!out.ok && out.errors[0].contains("takes 0 argument"), "{:?}", out.errors);
     let out = script::run("cam.load()");
-    assert!(
-        !out.ok && out.errors[0].contains("takes 1 argument"),
-        "{:?}",
-        out.errors
-    );
+    assert!(!out.ok && out.errors[0].contains("takes 1 argument"), "{:?}", out.errors);
 }
 
 #[test]
@@ -418,13 +319,7 @@ fn script_tool_library_verbs_roundtrip() {
     ));
     let _ = std::fs::remove_file(&camp);
     assert_eq!(out.result[0], json!(1), "{:?}", out.errors);
-    assert!(
-        out.result[1]
-            .as_str()
-            .is_some_and(|m| m.contains("nothing to import")),
-        "{:?}",
-        out.result
-    );
+    assert!(out.result[1].as_str().is_some_and(|m| m.contains("nothing to import")), "{:?}", out.result);
     // A fresh run imports it as one tool.
     let out = script::run(&format!("cam.importTools({})", json_str(&lib)));
     let _ = std::fs::remove_file(&lib);
@@ -487,29 +382,13 @@ fn cam_post_with_per_op_writes_standalone_files() {
     let world = fixture();
     let mut history = History::default();
     // Add Setup1 (which resolves Face1) and Setup2 with a second face op, then enable per_op.
-    history.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    history.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup2"),
-    );
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     history.execute(&world, stock.expect("Setup2 stock"));
-    let params = OpParams::Face {
-        floor_stock: 0.0,
+    let params = OpParams::Face { floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -525,14 +404,7 @@ fn cam_post_with_per_op_writes_standalone_files() {
     history.execute(&world, op2.expect("create Face2"));
     history.execute(
         &world,
-        SetPostOptions::new(
-            &world,
-            PostOptions {
-                per_op: true,
-                ..Default::default()
-            },
-        )
-        .expect("per_op"),
+        SetPostOptions::new(&world, PostOptions { per_op: true, ..Default::default() }).expect("per_op"),
     );
 
     let dir = std::env::temp_dir().join(format!("camcraft-script-perop-{}", std::process::id()));
@@ -548,56 +420,26 @@ fn cam_post_with_per_op_writes_standalone_files() {
         json_str(&nc)
     ));
     assert!(out.ok, "{:?}", out.errors);
-    assert!(
-        !nc.exists(),
-        "must not write combined file {}",
-        nc.display()
-    );
+    assert!(!nc.exists(), "must not write combined file {}", nc.display());
     let files = out.result["files"].as_array().expect("files array");
     assert_eq!(files.len(), 2, "{}", out.result);
     assert_eq!(out.result["ops"], json!(2), "{}", out.result);
     let p1 = PathBuf::from(files[0].as_str().expect("p1"));
     let p2 = PathBuf::from(files[1].as_str().expect("p2"));
-    assert!(
-        p1.ends_with("perop_01_Face1.nc") && p2.ends_with("perop_02_Face2.nc"),
-        "{files:?}"
-    );
+    assert!(p1.ends_with("perop_01_Face1.nc") && p2.ends_with("perop_02_Face2.nc"), "{files:?}");
     let t1 = std::fs::read_to_string(&p1).expect("read p1");
     let t2 = std::fs::read_to_string(&p2).expect("read p2");
-    assert!(
-        t1.contains("Face1") && !t1.contains("Face2") && t1.contains("M30"),
-        "{t1}"
-    );
-    assert!(
-        t2.contains("Face2") && !t2.contains("Face1") && t2.contains("M30"),
-        "{t2}"
-    );
-    assert_eq!(
-        out.result["operations"][0]["program"],
-        json!(t1),
-        "{}",
-        out.result
-    );
-    assert_eq!(
-        out.result["operations"][1]["program"],
-        json!(t2),
-        "{}",
-        out.result
-    );
+    assert!(t1.contains("Face1") && !t1.contains("Face2") && t1.contains("M30"), "{t1}");
+    assert!(t2.contains("Face2") && !t2.contains("Face1") && t2.contains("M30"), "{t2}");
+    assert_eq!(out.result["operations"][0]["program"], json!(t1), "{}", out.result);
+    assert_eq!(out.result["operations"][1]["program"], json!(t2), "{}", out.result);
 
     // Single-op per_op still writes <stem>_01_<op>.nc and populates files + program.
     let single_world = fixture();
     let mut sh = History::default();
     sh.execute(
         &single_world,
-        SetPostOptions::new(
-            &single_world,
-            PostOptions {
-                per_op: true,
-                ..Default::default()
-            },
-        )
-        .expect("per_op"),
+        SetPostOptions::new(&single_world, PostOptions { per_op: true, ..Default::default() }).expect("per_op"),
     );
     let single_camp = dir.join("single.camproj");
     project::save(&single_world, &single_camp).expect("save single");
@@ -608,18 +450,12 @@ fn cam_post_with_per_op_writes_standalone_files() {
         json_str(&single_nc)
     ));
     assert!(single_out.ok, "{:?}", single_out.errors);
-    assert!(
-        !single_nc.exists(),
-        "single-op per_op writes numbered per-op file"
-    );
+    assert!(!single_nc.exists(), "single-op per_op writes numbered per-op file");
     let sfiles = single_out.result["files"].as_array().expect("single files");
     assert_eq!(sfiles.len(), 1, "{}", single_out.result);
     let sp1 = PathBuf::from(sfiles[0].as_str().expect("sp1"));
     assert!(sp1.ends_with("single_01_Face1.nc"), "{sfiles:?}");
-    assert_eq!(
-        single_out.result["program"],
-        json!(std::fs::read_to_string(&sp1).expect("read sp1"))
-    );
+    assert_eq!(single_out.result["program"], json!(std::fs::read_to_string(&sp1).expect("read sp1")));
 
     // Directory target and trailing slash write inside that folder; empty or missing parent refuses.
     let folder = dir.join("out_folder");
@@ -630,32 +466,20 @@ fn cam_post_with_per_op_writes_standalone_files() {
         json_str(&folder)
     ));
     assert!(dir_out.ok, "{:?}", dir_out.errors);
-    assert!(
-        folder.join("program_01_Face1.nc").exists(),
-        "{:?}",
-        dir_out.result
-    );
+    assert!(folder.join("program_01_Face1.nc").exists(), "{:?}", dir_out.result);
 
     let empty_out = script::run(&format!(
         "cam.load({}); cam.generate(); cam.post({{ to: \"\" }})",
         json_str(&single_camp)
     ));
-    assert!(
-        !empty_out.ok && empty_out.errors[0].contains("\"to\""),
-        "{:?}",
-        empty_out.errors
-    );
+    assert!(!empty_out.ok && empty_out.errors[0].contains("\"to\""), "{:?}", empty_out.errors);
 
     let missing_out = script::run(&format!(
         "cam.load({}); cam.generate(); cam.post({{ to: {} }})",
         json_str(&single_camp),
         json_str(&dir.join("missing_sub").join("perop.nc"))
     ));
-    assert!(
-        !missing_out.ok && missing_out.errors[0].contains("not a folder"),
-        "{:?}",
-        missing_out.errors
-    );
+    assert!(!missing_out.ok && missing_out.errors[0].contains("not a folder"), "{:?}", missing_out.errors);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -681,20 +505,10 @@ fn cam_call_builds_headlessly_and_records_caught_refusals() {
     let out = script::run(&src);
     assert!(out.ok, "{:?}", out.errors);
     assert_eq!(out.result["ok"], json!(true), "{}", out.result);
-    assert!(
-        proj.is_file() && nc.is_file(),
-        "cam.call script writes project and NC"
-    );
+    assert!(proj.is_file() && nc.is_file(), "cam.call script writes project and NC");
 
-    let bad =
-        script::run("try { cam.call('no_such_tool', {}); } catch (e) { cam.log(e.message); }");
+    let bad = script::run("try { cam.call('no_such_tool', {}); } catch (e) { cam.log(e.message); }");
     assert!(!bad.ok, "caught cam.call refusal must still fail the run");
-    assert!(
-        bad.errors
-            .iter()
-            .any(|l| l.contains("unknown tool 'no_such_tool'")),
-        "{:?}",
-        bad.errors
-    );
+    assert!(bad.errors.iter().any(|l| l.contains("unknown tool 'no_such_tool'")), "{:?}", bad.errors);
     let _ = std::fs::remove_dir_all(&dir);
 }

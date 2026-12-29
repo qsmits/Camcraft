@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use camcraft_app::commands::{
     AlignPartToSetup, CreateModelGroup, CreateSetup, EditOperationLinks, GenerateOperation,
-    History, ImportModel, ModelGroupTransformPlan, MoveModel, MoveModelGroup, RotateModelGroup,
-    SetModelGroupMembers, SetStock, TagFixture,
+    History, ImportModel, ModelGroupTransformPlan, MoveModel, MoveModelGroup,
+    RotateModelGroup, SetModelGroupMembers, SetStock, TagFixture,
 };
 use camcraft_app::geometry::{Point3, Triangle, cube, quat_from_euler};
 use camcraft_app::model;
@@ -33,9 +33,7 @@ fn pose(world: &flecs_ecs::prelude::World, name: &str) -> Location {
 }
 
 fn near(a: [f64; 3], b: [f64; 3], tolerance: f64) -> bool {
-    a.iter()
-        .zip(b)
-        .all(|(left, right)| (left - right).abs() <= tolerance)
+    a.iter().zip(b).all(|(left, right)| (left - right).abs() <= tolerance)
 }
 
 fn document() -> (flecs_ecs::prelude::World, History, String) {
@@ -92,7 +90,10 @@ fn group_move_uses_one_setup_translation_and_roundtrips_exactly() {
         )
         .expect("turn left"),
     );
-    history.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
+    history.execute(
+        &world,
+        CreateSetup::new(&world, None, None).expect("setup"),
+    );
     history.execute(
         &world,
         AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("align"),
@@ -128,10 +129,7 @@ fn group_move_uses_one_setup_translation_and_roundtrips_exactly() {
     }
     assert!(history.undo(&world));
     assert_eq!([pose(&world, "Left"), pose(&world, "Right")], before);
-    assert!(
-        !history.is_dirty(),
-        "one undo restores the whole group move"
-    );
+    assert!(!history.is_dirty(), "one undo restores the whole group move");
     assert!(history.redo(&world));
     assert_eq!([pose(&world, "Left"), pose(&world, "Right")], after);
 }
@@ -147,7 +145,8 @@ fn group_rotation_uses_the_shared_bounds_centre_and_preserves_relative_pose() {
     );
     let before = [pose(&world, "Left"), pose(&world, "Right")];
     history.mark_clean();
-    let command = RotateModelGroup::new(&world, &key, None, 2, FRAC_PI_2).expect("rotate group");
+    let command =
+        RotateModelGroup::new(&world, &key, None, 2, FRAC_PI_2).expect("rotate group");
     history.execute(&world, command);
     let after = [pose(&world, "Left"), pose(&world, "Right")];
     assert!(near(
@@ -160,10 +159,7 @@ fn group_rotation_uses_the_shared_bounds_centre_and_preserves_relative_pose() {
         1e-9,
     ));
     for location in after {
-        assert!(
-            location.rot[2].abs() > 0.7,
-            "every member receives the same Z turn"
-        );
+        assert!(location.rot[2].abs() > 0.7, "every member receives the same Z turn");
     }
     assert!(history.undo(&world));
     assert_eq!([pose(&world, "Left"), pose(&world, "Right")], before);
@@ -189,8 +185,12 @@ fn stale_membership_and_any_invalid_member_refuse_before_a_write() {
 
     history.execute(
         &world,
-        SetModelGroupMembers::new(&world, &key, &["Left".to_owned(), "Right".to_owned()])
-            .expect("restore membership"),
+        SetModelGroupMembers::new(
+            &world,
+            &key,
+            &["Left".to_owned(), "Right".to_owned()],
+        )
+        .expect("restore membership"),
     );
     let bad = Triangle::new(
         point(f64::NAN, 0.0, 0.0),
@@ -225,7 +225,8 @@ fn stock_follow_and_fixture_warnings_match_each_inner_move() {
     );
     let stock = model::find_by_name(&world, STOCK_NAME).expect("stock");
     let stock_before = model::transform_of(&world, &stock);
-    let shared = MoveModelGroup::new(&world, &key, None, 0, 4.0).expect("shared stock stays fixed");
+    let shared =
+        MoveModelGroup::new(&world, &key, None, 0, 4.0).expect("shared stock stays fixed");
     assert_eq!(shared.following_stock().count(), 0);
     history.execute(&world, shared);
     assert_eq!(model::transform_of(&world, &stock), stock_before);
@@ -265,7 +266,8 @@ fn stock_follow_and_fixture_warnings_match_each_inner_move() {
         &world,
         TagFixture::new(&world, "Fixture", None).expect("fixture"),
     );
-    let warned = MoveModelGroup::new(&world, &key, None, 2, -3.0).expect("warning is not refusal");
+    let warned =
+        MoveModelGroup::new(&world, &key, None, 2, -3.0).expect("warning is not refusal");
     let warnings: Vec<String> = warned.warnings().map(str::to_owned).collect();
     assert!(
         warnings
@@ -317,36 +319,36 @@ fn one_group_move_makes_a_member_operation_stale_and_undo_clears_it() {
     );
     history.execute(
         &world,
-        CreateModelGroup::new(&world, None, &["part".to_owned(), "Other".to_owned()])
-            .expect("group"),
+        CreateModelGroup::new(
+            &world,
+            None,
+            &["part".to_owned(), "Other".to_owned()],
+        )
+        .expect("group"),
     );
     history.execute(
         &world,
-        EditOperationLinks::new(&world, "G1", None, Some(SrcRef::Entity("part".to_owned())))
-            .expect("source part"),
+        EditOperationLinks::new(
+            &world,
+            "G1",
+            None,
+            Some(SrcRef::Entity("part".to_owned())),
+        )
+        .expect("source part"),
     );
     history.execute(
         &world,
         GenerateOperation::new(&world, "G1").expect("generate"),
     );
     let operation = model::find_by_name(&world, "G1").expect("operation");
-    assert_eq!(
-        camcraft_app::operation::status_of(&world, &operation),
-        OpStatus::Ok
-    );
+    assert_eq!(camcraft_app::operation::status_of(&world, &operation), OpStatus::Ok);
     history.execute(
         &world,
         MoveModelGroup::new(&world, "ModelGroup1", None, 0, 6.0).expect("move"),
     );
-    assert_eq!(
-        camcraft_app::operation::status_of(&world, &operation),
-        OpStatus::Stale
-    );
+    assert_eq!(camcraft_app::operation::status_of(&world, &operation), OpStatus::Stale);
     history.undo(&world);
-    assert_eq!(
-        camcraft_app::operation::status_of(&world, &operation),
-        OpStatus::Ok
-    );
+    assert_eq!(camcraft_app::operation::status_of(&world, &operation), OpStatus::Ok);
 }
 
 /// #8412 for a group: each member carries the places of its own operations,
@@ -359,73 +361,39 @@ fn a_group_turn_carries_the_places_of_each_member_operation() {
 
     let (world, mut history, key) = document();
     let tool = "EM-0600-4FL";
-    history.execute(
-        &world,
-        AddTool::new(&world, tool, super::cat_tool(tool)).expect("tool"),
-    );
+    history.execute(&world, AddTool::new(&world, tool, super::cat_tool(tool)).expect("tool"));
     for (name, part, at) in [("CutL", "Left", (3.0, 4.0)), ("CutR", "Right", (25.0, 6.0))] {
         let mut params = seed_params(OpType::Circular.ordinal());
-        let OpParams::Circular { center, .. } = &mut params else {
-            panic!("circular")
-        };
+        let OpParams::Circular { center, .. } = &mut params else { panic!("circular") };
         *center = Point2::new(at.0, at.1);
         let src = SrcRef::Entity(part.to_owned());
-        history.execute(
-            &world,
-            CreateOperation::new(&world, name, tool, src, params).expect("operation"),
-        );
+        history.execute(&world, CreateOperation::new(&world, name, tool, src, params).expect("operation"));
     }
     let op = |name: &str| {
         let entity = model::find_by_name(&world, name).expect("operation");
         model::operation_of(&world, &entity).expect("parameters")
     };
     let is_at = |name: &str, x: f64, y: f64| {
-        let OpParams::Circular { center, .. } = op(name).params else {
-            panic!("circular")
-        };
-        assert!(
-            (center.x - x).abs() < 1e-9 && (center.y - y).abs() < 1e-9,
-            "{name}: {center:?}"
-        );
+        let OpParams::Circular { center, .. } = op(name).params else { panic!("circular") };
+        assert!((center.x - x).abs() < 1e-9 && (center.y - y).abs() < 1e-9, "{name}: {center:?}");
     };
     let before = (op("CutL"), op("CutR"));
     // A quarter turn about the shared centre (15, 5).
-    history.execute(
-        &world,
-        RotateModelGroup::new(&world, &key, None, 2, FRAC_PI_2).expect("turn"),
-    );
+    history.execute(&world, RotateModelGroup::new(&world, &key, None, 2, FRAC_PI_2).expect("turn"));
     is_at("CutL", 16.0, -7.0);
     is_at("CutR", 14.0, 15.0);
     let after = (op("CutL"), op("CutR"));
     assert!(history.undo(&world));
-    assert_eq!(
-        (op("CutL"), op("CutR")),
-        before,
-        "one undo puts both places back"
-    );
+    assert_eq!((op("CutL"), op("CutR")), before, "one undo puts both places back");
     assert!(history.redo(&world));
     assert_eq!((op("CutL"), op("CutR")), after);
     assert!(history.undo(&world));
 
-    let picks = ["Left", "Right"].map(|part| GeoSel {
-        entity: part.to_owned(),
-        feature: super::top_face(&world, part),
-    });
-    history.execute(
-        &world,
-        SetOperationGeometry::new(&world, "CutL", picks.to_vec()).expect("two parts"),
-    );
+    let picks = ["Left", "Right"]
+        .map(|part| GeoSel { entity: part.to_owned(), feature: super::top_face(&world, part) });
+    history.execute(&world, SetOperationGeometry::new(&world, "CutL", picks.to_vec()).expect("two parts"));
     let poses = [pose(&world, "Left"), pose(&world, "Right")];
-    let error = RotateModelGroup::new(&world, &key, None, 2, FRAC_PI_2)
-        .err()
-        .expect("places on two parts");
-    assert!(
-        error.to_string().contains("CutL") && error.to_string().contains("more than one part"),
-        "{error}"
-    );
-    assert_eq!(
-        [pose(&world, "Left"), pose(&world, "Right")],
-        poses,
-        "nothing is written"
-    );
+    let error = RotateModelGroup::new(&world, &key, None, 2, FRAC_PI_2).err().expect("places on two parts");
+    assert!(error.to_string().contains("CutL") && error.to_string().contains("more than one part"), "{error}");
+    assert_eq!([pose(&world, "Left"), pose(&world, "Right")], poses, "nothing is written");
 }

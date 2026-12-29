@@ -30,9 +30,7 @@ pub(super) fn settle(entities: &mut [EntityDto]) -> Vec<String> {
         } else {
             continue;
         };
-        let Some(name) = label.clone().filter(|l| *l != dto.name) else {
-            continue;
-        };
+        let Some(name) = label.clone().filter(|l| *l != dto.name) else { continue };
         if keys.contains(&name) || !shown.insert(name.clone()) {
             *label = None;
             notes.push(format!(

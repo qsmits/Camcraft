@@ -32,11 +32,7 @@ fn plate_with_slivers() -> Region {
 #[test]
 fn without_slivers_drops_near_zero_loops_and_keeps_the_real_ones() {
     let r = plate_with_slivers();
-    assert_eq!(
-        r.loops().len(),
-        4,
-        "the fixture has the plate, the hole and two slivers"
-    );
+    assert_eq!(r.loops().len(), 4, "the fixture has the plate, the hole and two slivers");
     let clean = r.without_slivers(1e-4);
     assert_eq!(clean.loops().len(), 2, "the plate and its real hole stay");
     for l in clean.loops() {
@@ -49,9 +45,7 @@ fn without_slivers_drops_near_zero_loops_and_keeps_the_real_ones() {
 
 #[test]
 fn without_slivers_changes_nothing_for_a_clean_region_or_a_bad_measure() {
-    let clean = rect(0.0, 0.0, 10.0, 10.0)
-        .difference(&rect(2.0, 2.0, 3.0, 3.0))
-        .expect("difference");
+    let clean = rect(0.0, 0.0, 10.0, 10.0).difference(&rect(2.0, 2.0, 3.0, 3.0)).expect("difference");
     assert_eq!(clean.without_slivers(1e-4), clean);
     let r = plate_with_slivers();
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {

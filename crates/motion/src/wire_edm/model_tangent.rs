@@ -13,7 +13,7 @@
 
 use crate::geo2d::Point2;
 
-use super::arc_span::{Span, add, cross, dist, dot, left, mul, sub, unit};
+use super::arc_span::{add, cross, dist, dot, left, mul, sub, unit, Span};
 use super::model_arcs::judge;
 
 /// How far (radians) an arc's end may stand off its straight neighbour's
@@ -22,32 +22,16 @@ pub const TANGENT_TOL: f64 = 1e-4;
 
 /// Make each arc of `spans` tangent to its straight neighbours (module
 /// head). `runs[i]` is the vertex run of `walk` that arc `i` stands on.
-pub(super) fn snap_tangents(
-    spans: &mut [Span],
-    runs: &[Option<(usize, usize)>],
-    walk: &[Point2],
-    bound: f64,
-) {
+pub(super) fn snap_tangents(spans: &mut [Span], runs: &[Option<(usize, usize)>], walk: &[Point2], bound: f64) {
     let n = spans.len();
     for i in 0..n {
-        let (
-            Span::Arc {
-                c, r, a, b, ccw, ..
-            },
-            Some((s, e)),
-        ) = (spans[i], runs.get(i).copied().flatten())
-        else {
-            continue;
-        };
+        let (Span::Arc { c, r, a, b, ccw, .. }, Some((s, e))) = (spans[i], runs.get(i).copied().flatten()) else { continue };
         let side = |t: Point2| if ccw { left(t) } else { mul(left(t), -1.0) };
         // The arc's tangent at a point, and a straight neighbour's
         // direction with the normal toward the arc's centre.
-        let tangent =
-            |q: Point2| unit(sub(q, c)).map(|u| if ccw { left(u) } else { mul(left(u), -1.0) });
+        let tangent = |q: Point2| unit(sub(q, c)).map(|u| if ccw { left(u) } else { mul(left(u), -1.0) });
         let along = |sp: Span, t: Option<Point2>| match (sp, t) {
-            (Span::Line { a: la, b: lb }, Some(t)) => unit(sub(lb, la))
-                .filter(|u| cross(*u, t).abs() <= TANGENT_TOL && dot(*u, t) > 0.0)
-                .map(side),
+            (Span::Line { a: la, b: lb }, Some(t)) => unit(sub(lb, la)).filter(|u| cross(*u, t).abs() <= TANGENT_TOL && dot(*u, t) > 0.0).map(side),
             _ => None,
         };
         let na = along(spans[(i + n - 1) % n], tangent(a));
@@ -79,14 +63,7 @@ pub(super) fn snap_tangents(
         }
         let Some(run) = walk.get(s..=e) else { continue };
         if let Some((sweep, _)) = judge(run, c2, r2, ccw, bound, false) {
-            spans[i] = Span::Arc {
-                c: c2,
-                r: r2,
-                a,
-                b,
-                ccw,
-                sweep,
-            };
+            spans[i] = Span::Arc { c: c2, r: r2, a, b, ccw, sweep };
         }
     }
 }

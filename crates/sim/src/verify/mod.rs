@@ -191,7 +191,9 @@
 //! in an arc. Warnings keep indexing *moves*; an arc is one move, so
 //! swapping chords for arcs never shifts an index.
 
+
 pub use crate::tools::ToolGeom;
+
 
 mod air;
 // #5747: the opening traverse from the tool-change position against each 'Do not touch' item.
@@ -201,11 +203,11 @@ mod avoid_poly;
 
 pub use avoid_approach::{ApproachLow, avoid_approach_low, avoid_approach_low_posed};
 pub use avoid_links::{AVOID_LINK_GAP, elevate_rapid_links};
+pub mod avoid;
+mod axis_door;
 mod arc_bulge;
 mod arc_wall;
 mod arc_wall_plane;
-pub mod avoid;
-mod axis_door;
 mod c_steel;
 mod chain_steel;
 pub mod clearance;
@@ -225,9 +227,9 @@ mod finish;
 pub use finish::{finish_ball_leave, rotary_ball_leave};
 // #7409: law (f) against the part grown by a rotary ball program's allowance.
 #[cfg(test)]
-mod finish3d_leave_tests;
-#[cfg(test)]
 mod finish_leave_tests;
+#[cfg(test)]
+mod finish3d_leave_tests;
 mod first_traverse;
 mod first_traverse_posed;
 // #3525: a cut deeper than the flute length, named by its cause.
@@ -247,24 +249,22 @@ mod nc_rapids;
 // #672: the plasma through-cut laws (cut order, kerf crossing, tip-up).
 pub mod plasma;
 // #534: the wire EDM 2.5D laws (kerf, threading, slug).
-mod posed_steel;
 pub mod wire;
+mod posed_steel;
 // #7520: the gouge read of a flat or bull-nose cutter on a leaning move.
 // #8197: the dip of that cutter's rim into the part.
-mod dive_proof;
 mod posed_dip;
 mod posed_erode;
 mod posed_gouge;
-mod prior;
-pub use dive_proof::{DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
+mod prior; mod dive_proof; pub use dive_proof::{DiveProof, Place, RawMetal, acquit_dives_by_proof, own_cut}; // #9581: a rapid down under cuts that are proved
 // #7469: law (d4)'s acquittal of a non-centre-cutting feed plunge.
-mod prior_bound;
 mod prior_center_cut;
+mod prior_bound;
 // #7112: a mark's depth re-read on the surface the program ahead left.
-mod body_bands;
-mod prior_leave;
 mod prior_mark;
 mod prior_traverse;
+mod prior_leave;
+mod body_bands;
 mod probe;
 // #3367: the tool meridian's atoms against `Cutter::atoms`.
 #[cfg(test)]
@@ -272,10 +272,7 @@ mod probe_meridian_tests;
 mod rapids;
 mod rapids_capsule;
 // #9001: the shank and the holder on a lateral rapid.
-mod rapid_shadow;
-mod rapid_stack;
-mod sliced_stock;
-pub use sliced_stock::{SlicedStock, outline_is_exact}; // #9360: metal that the outline misses
+mod rapid_shadow; mod rapid_stack; mod sliced_stock; pub use sliced_stock::{SlicedStock, outline_is_exact}; // #9360: metal that the outline misses
 // #9056: the shank and the holder on a leaning rapid.
 mod rapid_stack_lean;
 mod rapids_posed;
@@ -288,59 +285,59 @@ mod round_bar;
 pub use round_bar::RoundBar;
 mod reach;
 // #4696: the points law (c) reads along a straight move.
-#[cfg(test)]
-mod failed_slice_tests;
-#[cfg(test)]
-mod reach_letter_probe;
-#[cfg(test)]
-mod reach_letter_tests;
 mod reach_points;
 #[cfg(test)]
 mod reach_reference;
 #[cfg(test)]
 mod reach_tests;
+#[cfg(test)]
+mod reach_letter_tests;
+#[cfg(test)]
+mod reach_letter_probe;
+#[cfg(test)]
+mod failed_slice_tests;
 mod sample_grid;
 // #5625: one cut plane of samples at a time. The path's discs are indexed once.
-mod band_read;
 mod disc_index;
 #[cfg(test)]
 mod disc_index_tests;
+mod band_read;
 mod sample_batch;
 mod sample_close;
 // #4816: the one guard of the stock-solid acquittal.
-mod rest;
 mod solid_cap;
+mod rest;
 // #3831: the prismatic Z slabs a ramped path sections once.
 mod slab;
 #[cfg(test)]
 mod slab_tests;
 // #3615: the exact Y-slab point-location index over a cached slice.
-mod rotary;
 mod slice_index;
 #[cfg(test)]
 mod slice_refusal_tests;
+mod rotary;
 // #6716: the radial field the rotary law reads, and the spots it names.
-mod plunge_stock_top;
 mod rotary_field;
 mod rotary_geom;
-mod same_metal;
 pub(crate) mod seat;
-mod section;
 mod shaped_rest;
+mod section;
+mod same_metal;
 mod solid;
 mod solid_index;
 mod stack_span;
 mod stock_top;
+mod plunge_stock_top;
 mod stock_top_shell;
 mod sweep;
 // #5625: law (c3) over one plane's samples, merged after every plane.
 mod sweep_batch;
-mod swept;
-mod thread_bore;
-mod thread_opening;
 mod tilt_band;
 mod tilt_span;
 mod traverse_solids;
+mod swept;
+mod thread_bore;
+mod thread_opening;
 // #7461: the thread-wall grant is the cutting edge's on a cutting arc.
 #[cfg(test)]
 mod thread_wall_grant_tests;
@@ -350,11 +347,11 @@ mod turning_chain;
 // #9778: the path in the machine frame, a table turning under a tilting head.
 mod table_turn;
 mod types;
+mod warning;
 pub(crate) mod wall_sliver;
 mod wall_sliver_run;
 #[cfg(test)]
 mod wall_sliver_tests;
-mod warning;
 mod warning_text;
 // #6716: the moves a warning names and the display fold of a list.
 mod warning_fold;
@@ -367,100 +364,71 @@ mod undercut;
 // #3679: the feed plunge depth law (d3).
 mod plunge_depth;
 // #5681: law (d4), descents into thin stock the prism footprint misses.
-mod feed_there;
-mod plunge_there;
-mod thin_stock;
-pub use {
-    feed_there::{FeedsThere, feed_suspects, feeds_unproved},
-    plunge_there::{PlungesThere, StockThere, feeds_straight_down},
-    thin_stock::ThinStock,
-};
+mod thin_stock; mod plunge_there; mod feed_there;
+pub use {thin_stock::ThinStock, plunge_there::{PlungesThere, StockThere, feeds_straight_down}, feed_there::{FeedsThere, feed_suspects, feeds_unproved}};
 // #5447: the ramp limit law (d5).
 mod ramp_limit;
 mod upright;
 // The body length an upright ball reaches through (finish envelope, `scan_reach`).
 mod upright_reach;
 // #9000: law (c5), open stock under a band wider than the cutter.
-mod corner_relief;
 mod wide_reach;
 mod workholding;
+mod corner_relief;
 
 pub use corner_relief::CornerReliefZone;
 
-pub use air::cuts_no_material;
 pub use avoid::{AVOID_PAD, AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, avoid_hits, avoid_hits_named};
-pub use body_bands::{BODY_BANDS_CAP, BodyBands, NeckBands};
-pub use chain_steel::{STEP_MM, WorkHit, chain_work_hits};
+pub use excess::{band_growth, excess_floor, excess_floor_for, strict_floor, PROMISED_CHORD, WIDE_CHORD_LIMIT};
+pub use first_traverse::{box_top, first_traverse_low, first_traverse_low_swept, is_on_top, swept_top, SweptSteel, POSTED_ROUNDING, STEP_OVER_TOP};
+pub use first_traverse_posed::{first_traverse_low_posed, posed_top, PosedTurn, PosedWork};
+pub use live_traverse::{live_first_traverse, LiveHit, LiveSolids, LiveStart, LiveUnjudged};
+pub use nc_rapids::{PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection, simulate_and_check_rapids, simulate_stock_and_spindle};
+pub use entry_advice::{AdvisedEntry, entry_advice};
+pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
+pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 #[doc(hidden)]
-pub use contact::posed_contact;
-#[doc(hidden)]
-pub use crossing::{
-    crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all,
-};
-pub use crossing_joint::VERTEX_SNAP_SHARE;
+pub use crossing::{crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 #[doc(hidden)]
 pub use crossing_meet::DESCENT_DEPTH_TOL;
-pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
-pub use entry_advice::{AdvisedEntry, entry_advice};
-pub use excess::{
-    PROMISED_CHORD, WIDE_CHORD_LIMIT, band_growth, excess_floor, excess_floor_for, strict_floor,
-};
-pub use finish::verify_finish_envelope;
-pub use first_traverse::{
-    POSTED_ROUNDING, STEP_OVER_TOP, SweptSteel, box_top, first_traverse_low,
-    first_traverse_low_swept, is_on_top, swept_top,
-};
-pub use first_traverse_posed::{PosedTurn, PosedWork, first_traverse_low_posed, posed_top};
-pub use flute_reach::{flute_note, flute_reach};
-pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
-pub use kerf_stock_top::acquit_kerf_by_stock_top;
+pub use crossing_joint::VERTEX_SNAP_SHARE;
 pub use laws::CROSSING_TOUCH;
+pub use engine::{verify, verify_bodies, verify_bodies_with_prior};
+pub use finish::verify_finish_envelope;
+pub use flute_reach::{flute_note, flute_reach};
+pub use thread_bore::{CHORD_CREDIT, ThreadBore};
+pub use air::cuts_no_material;
+pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface};
+pub use prior_center_cut::{acquit_center_cut_by_prior, MissedZone};
+pub use prior_mark::acquit_marks_by_prior;
+pub use ramp_limit::acquit_ramp_by_prior;
+pub use undercut::acquit_undercut_by_prior;
+pub use prior_traverse::{acquit_traverses_by_prior, part_band_ceiling, prior_band_ceiling, prior_capsule_top, wide_bands, Traverse, WideBand};
+pub use rapid_stack::{closed_solids, rapid_hits, rapid_stack_hits, rapid_stack_suspects, rapid_stack_unproved, rapid_suspects, rapid_unproved, Reads, StandingStock};
+pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_suspects, turns_two_ways};
+pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
+pub use traverse_solids::acquit_traverses_by_solids;
+pub use stock_top::acquit_by_stock_top;
+pub use plunge_stock_top::acquit_plunge_by_stock_top;
+pub use kerf_stock_top::acquit_kerf_by_stock_top;
 pub use laws::{
     bands_vs_fixtures, bands_vs_fixtures_held, rapids_vs_fixtures, rapids_vs_fixtures_held,
     rapids_vs_fixtures_spindle,
 };
-pub use live_traverse::{LiveHit, LiveSolids, LiveStart, LiveUnjudged, live_first_traverse};
-pub use mesh_steel::{MeshSteel, SteelBand, mesh_refined, steel_stack};
-pub use nc_rapids::{
-    PlungeChain, PlungeFault, PlungeTool, RapidStockOut, StockRapidSection,
-    simulate_and_check_rapids, simulate_stock_and_spindle,
-};
-pub use plunge_stock_top::acquit_plunge_by_stock_top;
-pub use prior::{
-    acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, prior_material_top, prior_surface,
-};
-pub use prior_center_cut::{MissedZone, acquit_center_cut_by_prior};
-pub use prior_leave::{
-    FEED_NEAR, LEAVE_TOL, LeaveLaw, VERTICAL_TOL, convict_rapids_through_leave, is_vertical_rapid,
-    part_top_in_disc,
-};
-pub use prior_mark::acquit_marks_by_prior;
-pub use prior_traverse::{
-    Traverse, WideBand, acquit_traverses_by_prior, part_band_ceiling, prior_band_ceiling,
-    prior_capsule_top, wide_bands,
-};
-pub use probe::Cutter;
-pub use ramp_limit::acquit_ramp_by_prior;
-pub use rapid_stack::{
-    Reads, StandingStock, closed_solids, rapid_hits, rapid_stack_hits, rapid_stack_suspects,
-    rapid_stack_unproved, rapid_suspects, rapid_unproved,
-};
-pub use rapid_stack_lean::{leaning_stack_hits, leaning_stack_suspects, turns_two_ways};
-pub use rotary::{RotaryAxis, RotaryLaw, rotary_hits};
-pub use same_metal::SameMetal;
-pub use seat::{MARK_FLOOR, seat_skin, undersides};
-pub use solid::{
-    SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits,
-};
-pub use stock_top::acquit_by_stock_top;
-pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path};
-pub use thread_bore::{CHORD_CREDIT, ThreadBore};
-pub use traverse_solids::acquit_traverses_by_solids;
-pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
-pub use types::{FallbackCause, FixturePart, Mode, VerifyContext, Warning};
-pub use undercut::acquit_undercut_by_prior;
-pub use warning::{EnvelopeOver, EnvelopeUnjudgedWhy};
 pub use workholding::{
-    Workholding, bands_vs_workholding, bands_vs_workholding_held, rapids_vs_workholding,
-    rapids_vs_workholding_held, unstated_on_line,
+    bands_vs_workholding, bands_vs_workholding_held, rapids_vs_workholding,
+    rapids_vs_workholding_held, unstated_on_line, Workholding,
 };
+pub use body_bands::{BodyBands, NeckBands, BODY_BANDS_CAP};
+pub use probe::Cutter;
+pub use rotary::{rotary_hits, RotaryAxis, RotaryLaw};
+pub use table_turn::{HeadTilt, MachinePath, TablePose, machine_path};
+pub use turning_chain::{ChainLink, ChainSpan, TurningChain};
+pub use chain_steel::{chain_work_hits, WorkHit, STEP_MM};
+pub use hole_wall::{HoleAxis, WALL_SAG, hole_is_round};
+pub use seat::{seat_skin, undersides, MARK_FLOOR};
+pub use same_metal::SameMetal;
+pub use solid::{SolidLaw, solid_hits, solid_hits_relieved, solid_hits_threaded, solid_hits_walled, stack_hits};
+pub use mesh_steel::{mesh_refined, steel_stack, MeshSteel, SteelBand};
+#[doc(hidden)]
+pub use contact::posed_contact;

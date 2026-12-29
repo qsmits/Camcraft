@@ -51,17 +51,13 @@ fn submit<R: Send + 'static, T: Send + 'static>(
     let (tx, rx) = mpsc::channel();
     let slot = Arc::new(Mutex::new(Some(round)));
     let worker_slot = Arc::clone(&slot);
-    let spawned = std::thread::Builder::new()
-        .name("regenerate".into())
-        .spawn(move || {
-            let job = worker_slot.lock().ok().and_then(|mut s| s.take());
-            if let Some(job) = job {
-                let _ = tx.send(finish(job));
-            }
-        });
-    spawned
-        .map(|_| rx)
-        .map_err(|_| slot.lock().ok().and_then(|mut s| s.take()))
+    let spawned = std::thread::Builder::new().name("regenerate".into()).spawn(move || {
+        let job = worker_slot.lock().ok().and_then(|mut s| s.take());
+        if let Some(job) = job {
+            let _ = tx.send(finish(job));
+        }
+    });
+    spawned.map(|_| rx).map_err(|_| slot.lock().ok().and_then(|mut s| s.take()))
 }
 
 /// One status-strip scan shared by the shell. History identity changes on
@@ -80,11 +76,7 @@ impl State {
     pub(crate) fn refresh_generation_counts(&mut self) {
         use camcraft_app::{model, operation};
 
-        let key = (
-            self.history.identity(),
-            self.history.top_id(),
-            self.doc_version,
-        );
+        let key = (self.history.identity(), self.history.top_id(), self.doc_version);
         let counts = &mut self.gen_jobs.counts;
         if counts.seen == Some(key) {
             return;
@@ -102,9 +94,7 @@ impl State {
         }
         counts.seen = Some(key);
         #[cfg(test)]
-        {
-            counts.builds += 1;
-        }
+        { counts.builds += 1; }
     }
 
     /// The status bar's "Regenerate all stale": on the worker when
@@ -117,9 +107,7 @@ impl State {
     /// `spared` left alone (`RegenerateBatch::sparing`).
     pub(crate) fn regenerate_sparing(&mut self, spared: Vec<String>) {
         if !self.gen_jobs.background {
-            let command = RegenerateBatch::new(&self.world)
-                .sparing(spared)
-                .run_here(&self.world);
+            let command = RegenerateBatch::new(&self.world).sparing(spared).run_here(&self.world);
             self.land_regenerate_all(command);
             return;
         }
@@ -133,8 +121,7 @@ impl State {
         if self.gen_jobs.busy() {
             self.refuse(
                 ErrorScope::Operation,
-                "regenerate all not started: a generation is running - try again when it ends"
-                    .to_owned(),
+                "regenerate all not started: a generation is running - try again when it ends".to_owned(),
             );
             return false;
         }
@@ -154,18 +141,11 @@ impl State {
     #[cfg(test)]
     pub(crate) fn hold_batch_for_test(&mut self) -> (RegenerateRound, mpsc::Sender<FinishedRound>) {
         let mut batch = RegenerateBatch::new(&self.world);
-        let round = batch
-            .next_round(&self.world)
-            .expect("a Stale operation to regenerate");
+        let round = batch.next_round(&self.world).expect("a Stale operation to regenerate");
         let (tx, rx) = mpsc::channel();
         let label = round_label(round.names());
         let watch = Watch::first(&round.names().map(str::to_owned).collect::<Vec<_>>());
-        self.gen_jobs.batch = Some(BatchRun {
-            pending: Pending::Stale(batch, rx),
-            started: Instant::now(),
-            label,
-            watch,
-        });
+        self.gen_jobs.batch = Some(BatchRun { pending: Pending::Stale(batch, rx), started: Instant::now(), label, watch });
         (round, tx)
     }
 
@@ -181,21 +161,12 @@ impl State {
             };
             let label = round_label(round.names());
             let names: Vec<String> = round.names().map(str::to_owned).collect();
-            let watch = prev
-                .take()
-                .map_or_else(|| Watch::first(&names), |p| p.next(&names));
+            let watch = prev.take().map_or_else(|| Watch::first(&names), |p| p.next(&names));
             let (cancel, sinks) = watch.handles();
-            match submit(round, move |round: RegenerateRound| {
-                round.finish_watched(cancel, sinks)
-            }) {
+            match submit(round, move |round: RegenerateRound| round.finish_watched(cancel, sinks)) {
                 Ok(rx) => {
                     let pending = Pending::Stale(batch, rx);
-                    self.gen_jobs.batch = Some(BatchRun {
-                        pending,
-                        started,
-                        label,
-                        watch,
-                    });
+                    self.gen_jobs.batch = Some(BatchRun { pending, started, label, watch });
                     return;
                 }
                 Err(Some(round)) => {
@@ -212,18 +183,11 @@ impl State {
         while let Some(round) = batch.next_round(&self.world) {
             let label = round_label(round.names());
             // The program batch installs no flag and has no sinks (#6955 covers Regenerate stale / all).
-            let watch = prev
-                .take()
-                .map_or_else(|| Watch::first(&[]), |p| p.next(&[]));
+            let watch = prev.take().map_or_else(|| Watch::first(&[]), |p| p.next(&[]));
             match submit(round, ProgramRound::finish) {
                 Ok(rx) => {
                     let pending = Pending::Program(batch, rx, self.doc_version);
-                    self.gen_jobs.batch = Some(BatchRun {
-                        pending,
-                        started,
-                        label,
-                        watch,
-                    });
+                    self.gen_jobs.batch = Some(BatchRun { pending, started, label, watch });
                     return;
                 }
                 Err(Some(round)) => {
@@ -239,16 +203,13 @@ impl State {
     fn worker_failed(&mut self) {
         self.refuse(
             ErrorScope::Operation,
-            "regenerate all failed: the worker stopped without a result - nothing was written"
-                .to_owned(),
+            "regenerate all failed: the worker stopped without a result - nothing was written".to_owned(),
         );
     }
 
     /// Once a frame: land a finished round, then start the next one.
     pub(crate) fn poll_batch(&mut self) {
-        let Some(mut run) = self.gen_jobs.batch.take() else {
-            return;
-        };
+        let Some(mut run) = self.gen_jobs.batch.take() else { return };
         let started = run.started;
         let result = match &mut run.pending {
             Pending::Stale(batch, rx) => rx.try_recv().map(|round| {
@@ -285,17 +246,8 @@ impl State {
 
     fn land_program(&mut self, command: RegenerateProgram) {
         let n = command.regenerated();
-        let refused: Vec<_> = command
-            .refusals()
-            .iter()
-            .map(|(name, _)| name.as_str())
-            .collect();
-        let notice = (!refused.is_empty()).then(|| {
-            format!(
-                "Regeneration refused for {}. See Issues.",
-                refused.join(", ")
-            )
-        });
+        let refused: Vec<_> = command.refusals().iter().map(|(name, _)| name.as_str()).collect();
+        let notice = (!refused.is_empty()).then(|| format!("Regeneration refused for {}. See Issues.", refused.join(", ")));
         if !command.is_empty() {
             self.history.execute(&self.world, command);
             self.doc_version += 1;
@@ -317,18 +269,11 @@ impl State {
     /// Write the batch through the history as one undo step, or say why
     /// nothing was written.
     fn land_regenerate_all(&mut self, command: RegenerateAll) {
-        let skipped: Vec<String> = command
-            .skipped()
-            .iter()
-            .map(|(name, err)| format!("{name}: {err}"))
-            .collect();
+        let skipped: Vec<String> = command.skipped().iter().map(|(name, err)| format!("{name}: {err}")).collect();
         if command.is_empty() {
             match command.skipped().first() {
                 Some((name, err)) => {
-                    self.refuse(
-                        ErrorScope::Operation,
-                        format!("nothing regenerated - {name}: {err}"),
-                    );
+                    self.refuse(ErrorScope::Operation, format!("nothing regenerated - {name}: {err}"));
                 }
                 None => *self.status = "nothing is stale".to_owned(),
             }
@@ -340,11 +285,7 @@ impl State {
         *self.status = if skipped.is_empty() {
             format!("regenerated {n} operation(s)")
         } else {
-            format!(
-                "regenerated {n} operation(s); {} skipped - {}",
-                skipped.len(),
-                skipped.join("; ")
-            )
+            format!("regenerated {n} operation(s); {} skipped - {}", skipped.len(), skipped.join("; "))
         };
     }
 }

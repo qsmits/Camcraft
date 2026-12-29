@@ -67,30 +67,19 @@ pub const MAX_SCAN_BYTES: u64 = 32 * 1024 * 1024;
 ///   stay in `target/<profile>`, and there is no `.fingerprint` there.
 ///   The profile folder then holds `build/camcraft-post`, the unit folder
 ///   of this crate, which every exe that reads data files links.
-pub fn cargo_profile_dir<'a>(
-    exe_dir: &'a Path,
-    is_dir: &dyn Fn(&Path) -> bool,
-) -> Option<&'a Path> {
-    let name = |p: &Path| {
-        p.file_name()
-            .and_then(std::ffi::OsStr::to_str)
-            .map(str::to_owned)
-    };
+pub fn cargo_profile_dir<'a>(exe_dir: &'a Path, is_dir: &dyn Fn(&Path) -> bool) -> Option<&'a Path> {
+    let name = |p: &Path| p.file_name().and_then(std::ffi::OsStr::to_str).map(str::to_owned);
     let profile = match name(exe_dir).as_deref() {
         Some("deps" | "examples") => exe_dir.parent()?,
         Some("out") => {
             // out -> <hash> -> <pkg> -> build -> <profile>
             let build = exe_dir.parent()?.parent()?.parent()?;
-            if name(build).as_deref() == Some("build") {
-                build.parent()?
-            } else {
-                exe_dir
-            }
+            if name(build).as_deref() == Some("build") { build.parent()? } else { exe_dir }
         }
         _ => exe_dir,
     };
-    let in_tree = is_dir(&profile.join(".fingerprint"))
-        || is_dir(&profile.join("build").join(env!("CARGO_PKG_NAME")));
+    let in_tree =
+        is_dir(&profile.join(".fingerprint")) || is_dir(&profile.join("build").join(env!("CARGO_PKG_NAME")));
     in_tree.then_some(profile)
 }
 
@@ -98,19 +87,12 @@ pub fn cargo_profile_dir<'a>(
 /// precedence order (see the module doc). `is_dir` decides if the exe is
 /// in a cargo build tree, which alone allows the dev candidates.
 #[must_use]
-pub fn candidates(
-    kind: &str,
-    exe: Option<&Path>,
-    manifest: Option<&Path>,
-    is_dir: &dyn Fn(&Path) -> bool,
-) -> Vec<PathBuf> {
+pub fn candidates(kind: &str, exe: Option<&Path>, manifest: Option<&Path>, is_dir: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut out = Vec::with_capacity(4);
     let exe_dir = exe.and_then(Path::parent);
     if let Some(dir) = exe_dir {
         out.push(dir.join("assets").join(kind));
-        if dir
-            .file_name()
-            .is_some_and(|n| n == std::ffi::OsStr::new("MacOS"))
+        if dir.file_name().is_some_and(|n| n == std::ffi::OsStr::new("MacOS"))
             && let Some(contents) = dir.parent()
         {
             out.push(contents.join("Resources").join("assets").join(kind));
@@ -130,12 +112,7 @@ pub fn candidates(
 
 /// The first candidate `is_dir` accepts, or a sentence that names each
 /// place looked at.
-pub fn resolve(
-    kind: &str,
-    exe: Option<&Path>,
-    manifest: Option<&Path>,
-    is_dir: impl Fn(&Path) -> bool,
-) -> Result<PathBuf, String> {
+pub fn resolve(kind: &str, exe: Option<&Path>, manifest: Option<&Path>, is_dir: impl Fn(&Path) -> bool) -> Result<PathBuf, String> {
     let all = candidates(kind, exe, manifest, &is_dir);
     if let Some(dir) = all.iter().find(|p| is_dir(p)) {
         return Ok(dir.clone());
@@ -143,11 +120,7 @@ pub fn resolve(
     let looked: Vec<String> = all.iter().map(|p| p.display().to_string()).collect();
     Err(format!(
         "no {kind} folder found - the program needs its assets/{kind} directory beside the executable (looked in: {}). {COPY_HINT}",
-        if looked.is_empty() {
-            "nowhere: no executable path".to_owned()
-        } else {
-            looked.join(", ")
-        }
+        if looked.is_empty() { "nowhere: no executable path".to_owned() } else { looked.join(", ") }
     ))
 }
 
@@ -185,10 +158,7 @@ impl DataFiles {
     /// Files of `dir`, or the reason there is no directory.
     #[must_use]
     pub fn new(dir: Result<PathBuf, String>) -> Self {
-        Self {
-            dir,
-            cache: Mutex::new(HashMap::new()),
-        }
+        Self { dir, cache: Mutex::new(HashMap::new()) }
     }
 
     /// [`resolve`] wired to the running process: the real exe path (a
@@ -214,17 +184,11 @@ impl DataFiles {
     /// The text of `file`, read on first use and cached. The error names
     /// the file and the directory.
     pub fn read(&self, file: &str) -> Result<Arc<str>, String> {
-        let mut cache = self
-            .cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cache = self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(hit) = cache.get(file) {
             return hit.clone();
         }
-        let got = self
-            .dir()
-            .and_then(|dir| read_file(dir, file))
-            .map(Arc::from);
+        let got = self.dir().and_then(|dir| read_file(dir, file)).map(Arc::from);
         cache.insert(file.to_owned(), got.clone());
         got
     }
@@ -247,18 +211,12 @@ pub fn list_files(dir: &Path, ext: &str) -> Result<FileList, String> {
     let rd = std::fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
     let mut out = FileList::default();
     for path in rd.filter_map(Result::ok).map(|e| e.path()) {
-        if !path.is_file()
-            || !path
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case(ext))
-        {
+        if !path.is_file() || !path.extension().is_some_and(|x| x.eq_ignore_ascii_case(ext)) {
             continue;
         }
         match path.file_name().and_then(std::ffi::OsStr::to_str) {
             Some(name) => out.names.push(name.to_owned()),
-            None => out
-                .skipped
-                .push(format!("{}: the file name is not UTF-8", path.display())),
+            None => out.skipped.push(format!("{}: the file name is not UTF-8", path.display())),
         }
     }
     out.names.sort();
@@ -275,10 +233,7 @@ pub fn read_file(dir: &Path, file: &str) -> Result<String, String> {
     std::io::Read::read_to_end(&mut std::io::Read::take(f, MAX_BYTES + 1), &mut buf)
         .map_err(|e| format!("{}: read failed: {e}", where_()))?;
     if buf.len() as u64 > MAX_BYTES {
-        return Err(format!(
-            "{}: over the {MAX_BYTES}-byte limit - refused",
-            where_()
-        ));
+        return Err(format!("{}: over the {MAX_BYTES}-byte limit - refused", where_()));
     }
     let text = String::from_utf8(buf).map_err(|_| format!("{}: not UTF-8 text", where_()))?;
     Ok(text)
@@ -304,10 +259,7 @@ pub enum RegularFileReadError {
 ///
 /// # Errors
 /// Refuses non-regular files, files exceeding the limit, and I/O failures.
-pub fn read_bounded_regular_file(
-    path: &Path,
-    max_bytes: u64,
-) -> Result<Vec<u8>, RegularFileReadError> {
+pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, RegularFileReadError> {
     read_regular(path, max_bytes, FinalLink::Refuse)
 }
 
@@ -320,11 +272,7 @@ enum FinalLink {
     Follow,
 }
 
-fn read_regular(
-    path: &Path,
-    max_bytes: u64,
-    link: FinalLink,
-) -> Result<Vec<u8>, RegularFileReadError> {
+fn read_regular(path: &Path, max_bytes: u64, link: FinalLink) -> Result<Vec<u8>, RegularFileReadError> {
     let check = |metadata: Metadata| {
         if !metadata.is_file() {
             Err(RegularFileReadError::NotRegular)
@@ -339,8 +287,7 @@ fn read_regular(
     check(file.metadata()?)?;
 
     let mut bytes = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut bytes)?;
+    file.take(max_bytes.saturating_add(1)).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > max_bytes {
         return Err(RegularFileReadError::TooLarge);
     }
@@ -366,12 +313,7 @@ pub fn read_bounded_bytes(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
 /// Read a UTF-8 regular file up to `max_bytes`, refusing oversized or non-regular files by name.
 pub fn read_bounded_text(path: &Path, max_bytes: u64) -> io::Result<String> {
     let bytes = read_bounded_bytes(path, max_bytes)?;
-    String::from_utf8(bytes).map_err(|e| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("{}: {e}", path.display()),
-        )
-    })
+    String::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display())))
 }
 
 /// Refuse to write `len` bytes to `path` when the read limit of that file

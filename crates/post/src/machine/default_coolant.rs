@@ -33,14 +33,10 @@ pub(super) fn stated_default_coolant(
     };
     let refuse = |rule: String| Err((key.to_owned(), rule));
     let Some(word) = word.as_str() else {
-        return refuse(format!(
-            "must be a coolant name such as \"Off\" or \"Flood\", not {word}"
-        ));
+        return refuse(format!("must be a coolant name such as \"Off\" or \"Flood\", not {word}"));
     };
     let Some(mode) = CoolantMode::of_default_word(word) else {
-        return refuse(format!(
-            "\"{word}\" is not Off, Flood, Mist, Air or Through-tool"
-        ));
+        return refuse(format!("\"{word}\" is not Off, Flood, Mist, Air or Through-tool"));
     };
     if let Some(rule) = mode.uncoded_rule(coolants) {
         return refuse(rule);

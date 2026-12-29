@@ -46,8 +46,7 @@ pub(crate) fn row_builds() -> usize {
 /// The short words of a row ("42 %" or "busy"): the Browser row is narrow,
 /// and a longer word cuts the operation's name.
 fn word(p: &crate::gen_worker::GenProgress) -> String {
-    p.percent
-        .map_or_else(|| "busy".to_owned(), |pc| format!("{pc} %"))
+    p.percent.map_or_else(|| "busy".to_owned(), |pc| format!("{pc} %"))
 }
 
 impl State {
@@ -65,9 +64,7 @@ impl State {
                 out.insert(p.name, RowGen { word });
             }
         }
-        if let Some(r) = &jobs.running
-            && r.targets_live_operation(&self.world)
-        {
+        if let Some(r) = &jobs.running && r.targets_live_operation(&self.world) {
             let reading = r.job.progress().reading();
             let p = crate::gen_worker::GenProgress {
                 percent: reading.percent.map(|p| p.min(99)),
@@ -77,9 +74,7 @@ impl State {
             out.insert(r.name.clone(), RowGen { word: word(&p) });
         }
         for name in &jobs.queue {
-            out.entry(name.clone()).or_insert_with(|| RowGen {
-                word: "wait".to_owned(),
-            });
+            out.entry(name.clone()).or_insert_with(|| RowGen { word: "wait".to_owned() });
         }
         GenRows(out)
     }
@@ -91,33 +86,21 @@ impl State {
     /// operations that wait behind it. Returns whether anything was in work
     /// for `name`.
     pub(crate) fn cancel_generation_of(&mut self, name: &str) -> bool {
-        if self
-            .gen_jobs
-            .batch
-            .as_ref()
-            .is_some_and(|b| b.round_names().any(|n| n == name))
-        {
+        if self.gen_jobs.batch.as_ref().is_some_and(|b| b.round_names().any(|n| n == name)) {
             if let Some(run) = self.gen_jobs.batch.take() {
                 run.watch.cancel.store(true, Ordering::Relaxed);
             }
-            *self.status =
-                "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
+            *self.status = "regenerate all cancelled - nothing was written, the old toolpaths stay".to_owned();
             return true;
         }
-        if self
-            .gen_jobs
-            .running
-            .as_ref()
-            .is_some_and(|r| r.name == name)
-        {
+        if self.gen_jobs.running.as_ref().is_some_and(|r| r.name == name) {
             return self.gen_jobs.cancel_running().is_some_and(|n| {
                 *self.status = format!("generation of {n} cancelled - its old toolpath stays");
                 true
             });
         }
         if self.gen_jobs.unqueue(name) {
-            *self.status =
-                format!("generation of {name} taken out of the queue - its old toolpath stays");
+            *self.status = format!("generation of {name} taken out of the queue - its old toolpath stays");
             return true;
         }
         false

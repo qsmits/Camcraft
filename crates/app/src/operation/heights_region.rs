@@ -13,9 +13,7 @@ pub fn region_z(
     src: Option<&SrcRef>,
     params: &OpParams,
 ) -> Option<f64> {
-    let frame = OpFrame::new(setup.map(str::to_owned), params.tilt())
-        .checked_frame()
-        .ok()?;
+    let frame = OpFrame::new(setup.map(str::to_owned), params.tilt()).checked_frame().ok()?;
     let resolve = |h| fold_height(world, setup, src, frame.as_ref(), h);
     match params {
         OpParams::Face { top_z, cut_z, .. } => top_z

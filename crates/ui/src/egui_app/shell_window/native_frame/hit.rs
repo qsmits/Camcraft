@@ -23,10 +23,7 @@ pub(super) fn framed_dimensions(
     if width <= 0 || height <= 0 || left < 0 || right < 0 || bottom < 0 {
         return None;
     }
-    Some((
-        width.checked_add(left)?.checked_add(right)?,
-        height.checked_add(bottom)?,
-    ))
+    Some((width.checked_add(left)?.checked_add(right)?, height.checked_add(bottom)?))
 }
 
 pub(super) fn resize_hit(window: Rect, point: Pos2, edge: f32) -> Option<ResizeDirection> {

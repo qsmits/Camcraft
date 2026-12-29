@@ -33,10 +33,7 @@ pub(crate) fn vertex_world(state: &State, entity: &str, id: VertexId) -> Option<
 pub fn queue_origin_at_vertex(state: &mut State, entity: &str, id: VertexId) {
     let what = camcraft_app::pick::geo_label(
         &state.world,
-        &camcraft_app::operation::GeoSel {
-            entity: entity.to_owned(),
-            feature: FeatureSel::Vertex(id),
-        },
+        &camcraft_app::operation::GeoSel { entity: entity.to_owned(), feature: FeatureSel::Vertex(id) },
     );
     let Some(pos) = vertex_world(state, entity, id) else {
         *state.status = format!("{what} is no longer in the model");
@@ -82,10 +79,7 @@ pub fn queue_origin_at_face(state: &mut State, entity: &str, sel: FeatureSel, z_
     };
     let what = camcraft_app::pick::geo_label(
         &state.world,
-        &camcraft_app::operation::GeoSel {
-            entity: entity.to_owned(),
-            feature: sel,
-        },
+        &camcraft_app::operation::GeoSel { entity: entity.to_owned(), feature: sel },
     );
     *state.status = format!("WCS origin set on {what}");
     state.pending.push_back(CommandKind::SetWcs {
@@ -104,11 +98,9 @@ pub fn queue_origin_at_face(state: &mut State, entity: &str, sel: FeatureSel, z_
 pub fn wcs_321_checked(state: &State) -> Result<camcraft_app::pick::Alignment, String> {
     let aligned = camcraft_app::pick::align_321(&state.world, &state.op_ui.geo)?;
     let active = camcraft_app::setup::active(&state.world);
-    if let Some(why) = camcraft_app::setup_wcs_tilt::align_321_tilt_problem(
-        &state.world,
-        active.as_deref(),
-        aligned.z,
-    ) {
+    if let Some(why) =
+        camcraft_app::setup_wcs_tilt::align_321_tilt_problem(&state.world, active.as_deref(), aligned.z)
+    {
         return Err(why);
     }
     Ok(aligned)
@@ -162,12 +154,7 @@ pub(crate) fn vertex_marker(
     };
     let r = 0.008_f32; // of the image height
     let rx = r / (aspect.max(1e-3) as f32);
-    let pts = [
-        [c[0] + rx, c[1]],
-        [c[0], c[1] + r],
-        [c[0] - rx, c[1]],
-        [c[0], c[1] - r],
-    ];
+    let pts = [[c[0] + rx, c[1]], [c[0], c[1] + r], [c[0] - rx, c[1]], [c[0], c[1] - r]];
     for i in 0..4 {
         out.push((pts[i], pts[(i + 1) % 4]));
     }

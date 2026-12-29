@@ -27,9 +27,7 @@ use camcraft_app::tool_assembly as ta;
 
 use crate::egui_app::fields::numeric::{Field, add};
 use crate::egui_app::layout::{name_by_row, prop_row, text_row};
-use crate::state::{
-    ComponentAction, ComponentDraft, ErrorScope, State, draft_of, gauge_of, holder_entry,
-};
+use crate::state::{ComponentAction, ComponentDraft, ErrorScope, State, draft_of, gauge_of, holder_entry};
 
 /// #3643: the mesh body group (Body from file…).
 pub(crate) mod mesh;
@@ -44,24 +42,19 @@ pub(crate) const CODE: &str = "Insert code";
 pub(crate) const GAUGE: &str = "Holder gauge length (mm)";
 
 /// The component and geometry the draft describes, or why not.
-pub(crate) fn build(
-    d: &ComponentDraft,
-    row: &DocumentComponent,
-) -> Result<(ToolComponent, ComponentGeometry), String> {
+pub(crate) fn build(d: &ComponentDraft, row: &DocumentComponent) -> Result<(ToolComponent, ComponentGeometry), String> {
     let kind = match row.component.kind() {
         ComponentKind::CuttingItem(CuttingItem::Insert(_)) => {
-            let spec = InsertSpec::parse(d.code.trim())
-                .map_err(|e| format!("insert code '{}': {e}", d.code.trim()))?;
+            let spec = InsertSpec::parse(d.code.trim()).map_err(|e| format!("insert code '{}': {e}", d.code.trim()))?;
             ComponentKind::CuttingItem(CuttingItem::Insert(spec))
         }
         k => k.clone(),
     };
     let component = ToolComponent::new(&d.id, d.name.trim(), kind).map_err(|e| e.to_string())?;
     let geometry = match (d.gauge, holder_entry(row)) {
-        (Some(g), Some(entry)) if Some(g) != gauge_of(row) => row
-            .geometry
-            .regauged_holder(&entry, ADAPTIVE_PORT, g)
-            .map_err(|e| format!("gauge length {g} mm: {e}"))?,
+        (Some(g), Some(entry)) if Some(g) != gauge_of(row) => {
+            row.geometry.regauged_holder(&entry, ADAPTIVE_PORT, g).map_err(|e| format!("gauge length {g} mm: {e}"))?
+        }
         _ => row.geometry.clone(),
     };
     Ok((component, geometry))
@@ -86,19 +79,10 @@ pub(super) fn close(state: &mut State) {
 /// The open draft and its document row, from State's cache (a still frame
 /// reads no table). `None` when no component is open, or when it left the
 /// document.
-pub(super) fn current(
-    state: &mut State,
-) -> Option<(ComponentDraft, DocumentComponent, SyncStatus, Vec<String>)> {
-    let d = state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.component_edit.clone())?;
+pub(super) fn current(state: &mut State) -> Option<(ComponentDraft, DocumentComponent, SyncStatus, Vec<String>)> {
+    let d = state.tool_library.as_ref().and_then(|v| v.component_edit.clone())?;
     let derived = state.component_derived(None);
-    let (row, status, users) = derived
-        .rows
-        .iter()
-        .find(|(r, _, _)| r.component.id() == d.id)
-        .cloned()?;
+    let (row, status, users) = derived.rows.iter().find(|(r, _, _)| r.component.id() == d.id).cloned()?;
     // #4390: a command (an outline edit, a STEP import, an undo) made the
     // holder a form shape or took that away: read the draft again, so the
     // window shows the holder form or this editor as the row now needs.
@@ -140,11 +124,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     };
     let mut ask = None;
     // #4334: the way back and the name head the window (the frame).
-    ui.weak(format!(
-        "{} · {}",
-        super::components::kind_text(&row.component),
-        d.id
-    ));
+    ui.weak(format!("{} · {}", super::components::kind_text(&row.component), d.id));
     ui.separator();
     super::super::issues_card::tool_library_reasons::refusal_word(ui, state);
     if super::holder_form::outline::draw(ui, state, &row) {
@@ -152,10 +132,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     }
     // #6302: the rows stand on the kit row; the labels name their controls.
     text_row(ui, NAME, &mut d.name, "tool_library_component_name", 260.0);
-    if matches!(
-        row.component.kind(),
-        ComponentKind::CuttingItem(CuttingItem::Insert(_))
-    ) {
+    if matches!(row.component.kind(), ComponentKind::CuttingItem(CuttingItem::Insert(_))) {
         text_row(ui, CODE, &mut d.code, "tool_library_component_code", 160.0)
             .on_hover_text("the ISO 1832 designation, for example CCMT09T304");
     }
@@ -170,9 +147,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
     let (machine, tool) = super::components::sides(&row.component);
     prop_row(ui, "Machine side", |ui| ui.label(machine));
     prop_row(ui, "Tool side", |ui| ui.label(tool));
-    prop_row(ui, "Library", |ui| {
-        ui.label(super::components::status_text(&status))
-    });
+    prop_row(ui, "Library", |ui| ui.label(super::components::status_text(&status)));
     ui.add_space(4.0);
     ui.label(RichText::new("USED BY").small().weak());
     if users.is_empty() {

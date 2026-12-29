@@ -50,11 +50,7 @@ impl SampleGrid {
                 samples.push(*q);
             }
         }
-        let cell = if cell.is_finite() && cell > 0.0 {
-            cell
-        } else {
-            f64::NAN
-        };
+        let cell = if cell.is_finite() && cell > 0.0 { cell } else { f64::NAN };
         let mut buckets: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
         let mut always = Vec::new();
         for (k, q) in samples.iter().enumerate() {
@@ -63,12 +59,7 @@ impl SampleGrid {
                 _ => always.push(k),
             }
         }
-        Self {
-            samples,
-            cell,
-            buckets,
-            always,
-        }
+        Self { samples, cell, buckets, always }
     }
 
     /// The distinct samples (the sweep (c3) reads them all).
@@ -86,14 +77,8 @@ impl SampleGrid {
         // than that rounding, and the float division and floor are
         // monotone, so no such sample falls outside the cells read.
         let m = query_margin(rad, c.x, c.y);
-        let lo = (
-            cell_index(c.x - m, self.cell),
-            cell_index(c.y - m, self.cell),
-        );
-        let hi = (
-            cell_index(c.x + m, self.cell),
-            cell_index(c.y + m, self.cell),
-        );
+        let lo = (cell_index(c.x - m, self.cell), cell_index(c.y - m, self.cell));
+        let hi = (cell_index(c.x + m, self.cell), cell_index(c.y + m, self.cell));
         let (Some(x0), Some(y0), Some(x1), Some(y1)) = (lo.0, lo.1, hi.0, hi.1) else {
             out.extend(self.samples.iter());
             return;
@@ -123,11 +108,7 @@ pub(super) fn query_margin(rad: f64, x: f64, y: f64) -> f64 {
 pub(super) fn cell_index(v: f64, cell: f64) -> Option<i64> {
     let t = (v / cell).floor();
     // A NaN `t` fails the comparison and is not placed.
-    if t.abs() <= CELL_LIMIT {
-        Some(t as i64)
-    } else {
-        None
-    }
+    if t.abs() <= CELL_LIMIT { Some(t as i64) } else { None }
 }
 
 #[cfg(test)]
@@ -140,13 +121,7 @@ mod tests {
 
     #[test]
     fn repeats_are_kept_once_and_every_near_sample_is_found() {
-        let raw = vec![
-            p(0.0, 0.0),
-            p(0.0, 0.0),
-            p(5.0, 5.0),
-            p(9.99, 0.0),
-            p(100.0, 100.0),
-        ];
+        let raw = vec![p(0.0, 0.0), p(0.0, 0.0), p(5.0, 5.0), p(9.99, 0.0), p(100.0, 100.0)];
         let g = SampleGrid::new(&raw, 10.0);
         assert_eq!(g.samples().len(), 4);
         let mut out = Vec::new();
@@ -154,10 +129,7 @@ mod tests {
         for q in [p(0.0, 0.0), p(5.0, 5.0), p(9.99, 0.0)] {
             assert!(out.iter().any(|s| **s == q), "{q:?} must be a candidate");
         }
-        assert!(
-            !out.iter().any(|s| **s == p(100.0, 100.0)),
-            "a far cell is not read"
-        );
+        assert!(!out.iter().any(|s| **s == p(100.0, 100.0)), "a far cell is not read");
     }
 
     #[test]
@@ -166,11 +138,7 @@ mod tests {
         let g = SampleGrid::new(&raw, 1.0);
         let mut out = Vec::new();
         g.near(p(500.0, 500.0), 1.0, &mut out);
-        assert_eq!(
-            out.len(),
-            2,
-            "the NaN and the far-out sample are always asked"
-        );
+        assert_eq!(out.len(), 2, "the NaN and the far-out sample are always asked");
         g.near(p(f64::NAN, 0.0), 1.0, &mut out);
         assert_eq!(out.len(), 3, "a NaN query scans everything");
         g.near(p(0.0, 0.0), 1.0e6, &mut out);

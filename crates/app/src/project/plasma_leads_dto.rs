@@ -124,11 +124,7 @@ impl LeadKeys {
             style_out: self.lead_out_style.to_style(),
             corner_start: self.corner_start,
             edge_start: self.edge_start,
-            contours: self
-                .contour_leads
-                .iter()
-                .map(ContourLeadDto::to_lead)
-                .collect(),
+            contours: self.contour_leads.iter().map(ContourLeadDto::to_lead).collect(),
             order: self.cut_sequence.iter().map(|&n| n as usize).collect(),
         }
     }

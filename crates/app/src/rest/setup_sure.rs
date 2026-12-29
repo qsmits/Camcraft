@@ -25,12 +25,7 @@ impl PriorPlan {
     /// unknown, the raw stock.
     pub fn simulate_setup_sure(&self) -> Result<Dexel, String> {
         // The first place has the program ahead of an operation in no folder (#9212), and so its refusal.
-        if self
-            .copies
-            .first()
-            .and_then(|first| first.carried.last())
-            .is_some_and(|(_, own)| own.is_empty())
-        {
+        if self.copies.first().and_then(|first| first.carried.last()).is_some_and(|(_, own)| own.is_empty()) {
             return Err("no operation ahead in this setup cuts".into());
         }
         self.at_each_copy(super::highest::Reading::SetupSure)
@@ -43,14 +38,10 @@ impl PriorPlan {
         if own.is_empty() && !self.in_folder {
             return Err("no operation ahead in this setup cuts".into());
         }
-        let top = self
-            .entry_top
-            .ok_or("no bound of the uncut stock after the setup turns")?;
+        let top = self.entry_top.ok_or("no bound of the uncut stock after the setup turns")?;
         let held = match &self.source {
             stock_state::Source::Batch(held) => held.as_ref().clone(),
-            stock_state::Source::Chain(_) => {
-                return Err("a carried plan has no column chain".into());
-            }
+            stock_state::Source::Chain(_) => return Err("a carried plan has no column chain".into()),
         };
         let mut dex = box_on_lattice(held, self.carried.iter().map(|(t, _)| t), top)?;
         camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
@@ -63,18 +54,12 @@ impl PriorPlan {
 
 /// The lattice `held` stands on after `turns`, each column at `top`: the
 /// carried columns give only the lattice, never a height.
-pub(super) fn box_on_lattice<'a>(
-    mut held: Held,
-    turns: impl Iterator<Item = &'a CarryTurn>,
-    top: f64,
-) -> Result<Dexel, String> {
+pub(super) fn box_on_lattice<'a>(mut held: Held, turns: impl Iterator<Item = &'a CarryTurn>, top: f64) -> Result<Dexel, String> {
     for turn in turns {
         camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
         held = match held {
             Held::Carried(c) => Held::Carried(c.carry_through(turn)?),
-            Held::Plain(_) => {
-                return Err("a plain prior stock cannot be carried between setups".into());
-            }
+            Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
         };
     }
     let mut dex = held.into_tops()?;
@@ -89,10 +74,7 @@ pub(super) fn box_on_lattice<'a>(
 /// setup's frame) carried through `turns`: each turn maps the box's eight
 /// corners, and the box of the images holds the turned stock. `None`
 /// without a finite bound.
-pub(super) fn carried_top<'a>(
-    bound: Option<(Point3, Point3)>,
-    turns: impl Iterator<Item = &'a CarryTurn>,
-) -> Option<f64> {
+pub(super) fn carried_top<'a>(bound: Option<(Point3, Point3)>, turns: impl Iterator<Item = &'a CarryTurn>) -> Option<f64> {
     let (mut lo, mut hi) = bound?;
     // `min`/`max` drop a NaN: a corner that is not a number is no bound.
     let finite = |p: Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
@@ -100,16 +82,9 @@ pub(super) fn carried_top<'a>(
         return None;
     }
     for turn in turns {
-        let (mut l, mut h) = (
-            Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY),
-            Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
-        );
+        let (mut l, mut h) = (Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
         for i in 0..8 {
-            let c = Point3::new(
-                if i & 1 == 0 { lo.x } else { hi.x },
-                if i & 2 == 0 { lo.y } else { hi.y },
-                if i & 4 == 0 { lo.z } else { hi.z },
-            );
+            let c = Point3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z });
             let p = turn.apply(c);
             l = Point3::new(l.x.min(p.x), l.y.min(p.y), l.z.min(p.z));
             h = Point3::new(h.x.max(p.x), h.y.max(p.y), h.z.max(p.z));

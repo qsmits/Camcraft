@@ -28,16 +28,9 @@ pub(super) const ZERO_LEG: f64 = 1e-9;
 pub(super) fn clearance(ras: &Raster) -> Vec<f64> {
     let (nx, ny) = ras.dims();
     let big = 1e30;
-    let mut g: Vec<f64> = (0..nx * ny)
-        .map(|i| if ras.blocked(i) { 0.0 } else { big })
-        .collect();
+    let mut g: Vec<f64> = (0..nx * ny).map(|i| if ras.blocked(i) { 0.0 } else { big }).collect();
     let n = nx.max(ny);
-    let (mut f, mut d, mut v, mut z) = (
-        vec![0.0; n],
-        vec![0.0; n],
-        vec![0usize; n],
-        vec![0.0; n + 1],
-    );
+    let (mut f, mut d, mut v, mut z) = (vec![0.0; n], vec![0.0; n], vec![0usize; n], vec![0.0; n + 1]);
     for x in 0..nx {
         for y in 0..ny {
             f[y] = g[x + y * nx];
@@ -52,9 +45,7 @@ pub(super) fn clearance(ras: &Raster) -> Vec<f64> {
         edt_1d(&f[..nx], &mut d[..nx], &mut v, &mut z);
         g[y * nx..(y + 1) * nx].copy_from_slice(&d[..nx]);
     }
-    g.iter()
-        .map(|&q| if q >= 1e29 { f64::INFINITY } else { q })
-        .collect()
+    g.iter().map(|&q| if q >= 1e29 { f64::INFINITY } else { q }).collect()
 }
 
 /// The 1-D squared distance transform of `f` (lower envelope of
@@ -112,14 +103,9 @@ pub(super) fn route(
     let (nx, ny) = ras.dims();
     let need = (rad / ras.h + 0.75).powi(2);
     // Free: clear of stock and wall, and off the entry orbit's circle.
-    let off = |q: Point2| {
-        orbit.1 <= 1e-6 || ((q.x - orbit.0.x).hypot(q.y - orbit.0.y) - orbit.1).abs() > gap + ras.h
-    };
+    let off = |q: Point2| orbit.1 <= 1e-6 || ((q.x - orbit.0.x).hypot(q.y - orbit.0.y) - orbit.1).abs() > gap + ras.h;
     let free = |i: usize| clear.get(i).is_some_and(|&c| c >= need) && off(ras.center(i));
-    let (s, t) = (
-        door(ras, a, rad, &free, leg_ok)?,
-        door(ras, b, rad, &free, leg_ok)?,
-    );
+    let (s, t) = (door(ras, a, rad, &free, leg_ok)?, door(ras, b, rad, &free, leg_ok)?);
     let cells = astar(nx, ny, s, t, &free)?;
     let mut path: Vec<Point2> = vec![a];
     path.extend(cells.iter().map(|&i| ras.center(i)));
@@ -152,13 +138,7 @@ pub(super) fn route(
 /// The door of `p`: the nearest `free` cell within [`DOOR`] that a leg
 /// from `p` passing `leg_ok` reaches (the lower index on a tie); `None`
 /// where none does. `leg_ok` holds the law [`route`] names.
-fn door(
-    ras: &Raster,
-    p: Point2,
-    rad: f64,
-    free: &dyn Fn(usize) -> bool,
-    leg_ok: &dyn Fn(Point2, Point2) -> bool,
-) -> Option<usize> {
+fn door(ras: &Raster, p: Point2, rad: f64, free: &dyn Fn(usize) -> bool, leg_ok: &dyn Fn(Point2, Point2) -> bool) -> Option<usize> {
     let (nx, ny) = ras.dims();
     let (cx, cy) = ras.cell_of(p)?;
     // Every leg's capsule holds its start disc: where that disc holds
@@ -184,20 +164,12 @@ fn door(
     }
     // Tried nearest first, so the leg law reads no cell past the door.
     near.sort_by(|u, v| u.0.total_cmp(&v.0).then(u.1.cmp(&v.1)));
-    near.into_iter()
-        .find(|&(_, i)| leg_ok(p, ras.center(i)))
-        .map(|(_, i)| i)
+    near.into_iter().find(|&(_, i)| leg_ok(p, ras.center(i))).map(|(_, i)| i)
 }
 
 /// Shortest 8-connected path of free cells from `s` to `t` (both ends
 /// included), A* on the Euclidean metric; capped at one visit a cell.
-fn astar(
-    nx: usize,
-    ny: usize,
-    s: usize,
-    t: usize,
-    free: &dyn Fn(usize) -> bool,
-) -> Option<Vec<usize>> {
+fn astar(nx: usize, ny: usize, s: usize, t: usize, free: &dyn Fn(usize) -> bool) -> Option<Vec<usize>> {
     let n = nx * ny;
     let (tx, ty) = ((t % nx) as f64, (t / nx) as f64);
     let h = |i: usize| ((i % nx) as f64 - tx).hypot((i / nx) as f64 - ty);
@@ -224,16 +196,7 @@ fn astar(
             return None;
         }
         let (x, y) = ((i % nx) as isize, (i / nx) as isize);
-        for (dx, dy) in [
-            (1, 0),
-            (-1, 0),
-            (0, 1),
-            (0, -1),
-            (1, 1),
-            (1, -1),
-            (-1, 1),
-            (-1, -1),
-        ] {
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
             let (qx, qy) = (x + dx, y + dy);
             if qx < 0 || qy < 0 || qx >= nx as isize || qy >= ny as isize {
                 continue;
@@ -242,12 +205,7 @@ fn astar(
             if !free(q) {
                 continue;
             }
-            let ng = g[i]
-                + if dx != 0 && dy != 0 {
-                    std::f64::consts::SQRT_2
-                } else {
-                    1.0
-                };
+            let ng = g[i] + if dx != 0 && dy != 0 { std::f64::consts::SQRT_2 } else { 1.0 };
             if ng < g[q] {
                 g[q] = ng;
                 from[q] = i;
@@ -264,16 +222,11 @@ mod tests {
 
     #[test]
     fn the_distance_transform_is_the_brute_force_one() {
-        let f: Vec<f64> = (0..40)
-            .map(|i| if i % 13 == 3 || i == 37 { 0.0 } else { 1e30 })
-            .collect();
+        let f: Vec<f64> = (0..40).map(|i| if i % 13 == 3 || i == 37 { 0.0 } else { 1e30 }).collect();
         let (mut d, mut v, mut z) = (vec![0.0; 40], vec![0usize; 40], vec![0.0; 41]);
         edt_1d(&f, &mut d, &mut v, &mut z);
         for (q, &dq) in d.iter().enumerate() {
-            let brute = (0..40)
-                .filter(|&p| f[p] == 0.0)
-                .map(|p| (q as f64 - p as f64).powi(2))
-                .fold(f64::INFINITY, f64::min);
+            let brute = (0..40).filter(|&p| f[p] == 0.0).map(|p| (q as f64 - p as f64).powi(2)).fold(f64::INFINITY, f64::min);
             assert!((dq - brute).abs() < 1e-9, "cell {q}: {dq} vs {brute}");
         }
     }
@@ -281,21 +234,10 @@ mod tests {
     /// A 40 x 40 block of stock (cells `h`) with a channel cleared along
     /// y = 20, 10 mm wide.
     fn channel(h: f64) -> Raster {
-        let pts = vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(40.0, 0.0),
-            Point2::new(40.0, 40.0),
-            Point2::new(0.0, 40.0),
-        ];
-        let Ok(l) = crate::geo2d::Loop::new(pts) else {
-            panic!("loop")
-        };
-        let Ok(reach) = crate::geo2d::Region::new(vec![l]) else {
-            panic!("region")
-        };
-        let Ok(mut ras) = Raster::from_region(&reach, h, 5.0) else {
-            panic!("raster")
-        };
+        let pts = vec![Point2::new(0.0, 0.0), Point2::new(40.0, 0.0), Point2::new(40.0, 40.0), Point2::new(0.0, 40.0)];
+        let Ok(l) = crate::geo2d::Loop::new(pts) else { panic!("loop") };
+        let Ok(reach) = crate::geo2d::Region::new(vec![l]) else { panic!("region") };
+        let Ok(mut ras) = Raster::from_region(&reach, h, 5.0) else { panic!("raster") };
         ras.cut(Point2::new(5.0, 20.0), Point2::new(35.0, 20.0), 5.0);
         ras
     }
@@ -313,10 +255,7 @@ mod tests {
             (b.x - a.x).hypot(b.y - a.y) < ZERO_LEG || ras.capsule_clear(a, b, rad)
         };
         // The disc at (20, 29) reaches y = 26.95: stock past the channel.
-        assert_eq!(
-            door(&ras, Point2::new(20.0, 29.0), rad, &|_| true, &leg_ok),
-            None
-        );
+        assert_eq!(door(&ras, Point2::new(20.0, 29.0), rad, &|_| true, &leg_ok), None);
         assert_eq!(reads.get(), 0, "the leg law was read {} times", reads.get());
     }
 
@@ -328,23 +267,13 @@ mod tests {
         let rad = 2.95;
         let free = |i: usize| !i.is_multiple_of(3);
         // A stricter law than the capsule's: legs of 2 mm or more, eastward.
-        let leg_ok = |a: Point2, b: Point2| {
-            ras.capsule_clear(a, b, rad) && (b.x - a.x).hypot(b.y - a.y) >= 2.0 && b.x > a.x
-        };
+        let leg_ok = |a: Point2, b: Point2| ras.capsule_clear(a, b, rad) && (b.x - a.x).hypot(b.y - a.y) >= 2.0 && b.x > a.x;
         // The last point's disc reaches the channel wall: no door either way.
-        let cases = [
-            (20.0, 21.3, true),
-            (9.1, 18.7, true),
-            (30.0, 20.0, true),
-            (31.0, 21.6, true),
-            (31.0, 22.4, false),
-        ];
+        let cases = [(20.0, 21.3, true), (9.1, 18.7, true), (30.0, 20.0, true), (31.0, 21.6, true), (31.0, 22.4, false)];
         for (x, y, open) in cases {
             let p = Point2::new(x, y);
             let (nx, ny) = ras.dims();
-            let Some((cx, cy)) = ras.cell_of(p) else {
-                panic!("off the grid")
-            };
+            let Some((cx, cy)) = ras.cell_of(p) else { panic!("off the grid") };
             let reach = (DOOR / ras.h).ceil() as isize;
             let mut best: Option<(f64, usize)> = None;
             for dy in -reach..=reach {
@@ -355,25 +284,13 @@ mod tests {
                     }
                     let i = x as usize + y as usize * nx;
                     let d = ((dx * dx + dy * dy) as f64).sqrt();
-                    if free(i)
-                        && best.is_none_or(|b| d < b.0)
-                        && d * ras.h <= DOOR
-                        && leg_ok(p, ras.center(i))
-                    {
+                    if free(i) && best.is_none_or(|b| d < b.0) && d * ras.h <= DOOR && leg_ok(p, ras.center(i)) {
                         best = Some((d, i));
                     }
                 }
             }
-            assert_eq!(
-                best.is_some(),
-                open,
-                "door at {p:?}: the case is not the one named"
-            );
-            assert_eq!(
-                door(&ras, p, rad, &free, &leg_ok),
-                best.map(|b| b.1),
-                "door at {p:?}"
-            );
+            assert_eq!(best.is_some(), open, "door at {p:?}: the case is not the one named");
+            assert_eq!(door(&ras, p, rad, &free, &leg_ok), best.map(|b| b.1), "door at {p:?}");
         }
     }
 }

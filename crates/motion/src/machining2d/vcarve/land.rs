@@ -42,8 +42,7 @@ pub fn has_recess(region: &Region, facets: &[Triangle], top: f64) -> bool {
         return false;
     }
     let up: Vec<Seen> = facets.iter().filter_map(Seen::of).collect();
-    let land =
-        |s: &Seen| s.low >= top - LEVEL && s.high <= top + LEVEL && region.contains(s.centre());
+    let land = |s: &Seen| s.low >= top - LEVEL && s.high <= top + LEVEL && region.contains(s.centre());
     up.iter().any(land) && holes.iter().any(|hole| is_recess(hole.points(), &up, top))
 }
 
@@ -54,10 +53,7 @@ fn is_recess(ring: &[Point2], up: &[Seen], top: f64) -> bool {
     for s in up {
         let (over, under) = (s.high > top + LEVEL, s.low < top - LEVEL);
         // A facet that can change nothing is not measured.
-        if !(over || under && !floor)
-            || !s.meets(lo, hi)
-            || !triangle_overlaps_ring(&s.at, ring, EDGE)
-        {
+        if !(over || under && !floor) || !s.meets(lo, hi) || !triangle_overlaps_ring(&s.at, ring, EDGE) {
             continue;
         }
         if over {
@@ -82,11 +78,7 @@ impl Seen {
             return None;
         }
         let at = [t.a, t.b, t.c].map(|p| Point2::new(p.x, p.y));
-        Some(Seen {
-            at,
-            low: t.a.z.min(t.b.z).min(t.c.z),
-            high: t.a.z.max(t.b.z).max(t.c.z),
-        })
+        Some(Seen { at, low: t.a.z.min(t.b.z).min(t.c.z), high: t.a.z.max(t.b.z).max(t.c.z) })
     }
 
     fn centre(&self) -> Point2 {
@@ -119,12 +111,7 @@ mod tests {
 
     fn flat(region: &Region, z: f64) -> Vec<Triangle> {
         let at = |p: Point2| Point3::new(p.x, p.y, z);
-        region
-            .triangles()
-            .expect("triangles")
-            .into_iter()
-            .map(|[a, b, c]| Triangle::new(at(a), at(b), at(c)))
-            .collect()
+        region.triangles().expect("triangles").into_iter().map(|[a, b, c]| Triangle::new(at(a), at(b), at(c))).collect()
     }
 
     /// A 20 mm land at [`TOP`] with a 6 mm square in it at `z`.
@@ -140,15 +127,9 @@ mod tests {
         assert!(has_recess(&land, &with_square(TOP - 0.2), TOP), "engraved");
         assert!(!has_recess(&land, &with_square(TOP + 0.2), TOP), "raised");
         assert!(!has_recess(&land, &with_square(TOP), TOP), "level");
-        assert!(
-            !has_recess(&land, &with_square(TOP - 0.009), TOP),
-            "in the noise of the land"
-        );
+        assert!(!has_recess(&land, &with_square(TOP - 0.009), TOP), "in the noise of the land");
         assert!(!has_recess(&land, &flat(&land, TOP), TOP), "a through hole");
-        assert!(
-            !has_recess(&rings(&[10.0]), &with_square(TOP - 0.2), TOP),
-            "a region with no hole"
-        );
+        assert!(!has_recess(&rings(&[10.0]), &with_square(TOP - 0.2), TOP), "a region with no hole");
     }
 
     #[test]
@@ -165,9 +146,7 @@ mod tests {
     #[test]
     fn a_countersink_is_a_recess() {
         let mut f = flat(&rings(&[10.0, 3.0]), TOP);
-        let ring = |h: f64, z: f64| {
-            [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point3::new(x, y, z))
-        };
+        let ring = |h: f64, z: f64| [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point3::new(x, y, z));
         let (rim, bore) = (ring(3.0, TOP), ring(1.0, TOP - 2.0));
         for i in 0..4 {
             let j = (i + 1) % 4;
@@ -180,14 +159,8 @@ mod tests {
     #[test]
     fn a_land_that_is_not_at_top_is_not_judged() {
         let land = rings(&[10.0, 3.0]);
-        assert!(
-            !has_recess(&land, &with_square(TOP - 0.2), TOP + 1.0),
-            "Top over the land"
-        );
-        assert!(
-            !has_recess(&land, &with_square(TOP + 1.0), TOP + 1.0),
-            "Top at the raised square"
-        );
+        assert!(!has_recess(&land, &with_square(TOP - 0.2), TOP + 1.0), "Top over the land");
+        assert!(!has_recess(&land, &with_square(TOP + 1.0), TOP + 1.0), "Top at the raised square");
         assert!(!has_recess(&land, &with_square(TOP - 0.2), f64::NAN));
     }
 

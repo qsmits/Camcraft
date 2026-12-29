@@ -10,10 +10,10 @@ use crate::frame::PlanePoint;
 use crate::verdict::{Refusal, Stage};
 
 /// Refusal reason: a finish run without two points and a part, or whose parts do not run from its first point to its last.
-pub const BAD_FINISH_RUN: &str = "a finish run needs two points or more and parts (arcs or lines) that run from its first point to its last, each from the end of the one before";
+pub const BAD_FINISH_RUN: &str =
+    "a finish run needs two points or more and parts (arcs or lines) that run from its first point to its last, each from the end of the one before";
 /// Refusal reason: a line part in a finish run whose points are not all at one depth (#7800).
-pub const FINISH_LINE_NOT_FLAT: &str =
-    "a finish run with a line part must be flat: each of its points at one depth";
+pub const FINISH_LINE_NOT_FLAT: &str = "a finish run with a line part must be flat: each of its points at one depth";
 /// Refusal reason: finish runs that do not join: the lead in must end where the lap starts, and the lap where the lead out starts.
 pub const FINISH_RUNS_APART: &str = "the lead in of a finish lap must end where the lap starts, and the lap must end where the lead out starts";
 
@@ -54,22 +54,13 @@ impl FinishRun {
             return Err(bad());
         }
         let flat = first.depth();
-        if parts.iter().any(FitPart::is_line)
-            && pts
-                .iter()
-                .any(|p| (p.depth() - flat).abs() > crate::KERNEL_TOL)
-        {
+        if parts.iter().any(FitPart::is_line) && pts.iter().any(|p| (p.depth() - flat).abs() > crate::KERNEL_TOL) {
             return Err(Refusal::new(Stage::Finish, FINISH_LINE_NOT_FLAT));
         }
         let ends = |a: &FitPart| -> Result<(PlanePoint, PlanePoint), Refusal> {
             match *a {
-                FitPart::Arc(a) => Ok((
-                    PlanePoint::new(a.from(), a.start_depth())?,
-                    PlanePoint::new(a.to(), a.end_depth())?,
-                )),
-                FitPart::Line(from, to) => {
-                    Ok((PlanePoint::new(from, flat)?, PlanePoint::new(to, flat)?))
-                }
+                FitPart::Arc(a) => Ok((PlanePoint::new(a.from(), a.start_depth())?, PlanePoint::new(a.to(), a.end_depth())?)),
+                FitPart::Line(from, to) => Ok((PlanePoint::new(from, flat)?, PlanePoint::new(to, flat)?)),
             }
         };
         let (Some(p0), Some(p1)) = (parts.first(), parts.last()) else {
@@ -116,15 +107,7 @@ impl FinishStep {
     /// Refused ([`FINISH_RUNS_APART`]) when the runs do not join.
     pub fn new(lead_in: FinishRun, lap: FinishRun, lead_out: FinishRun) -> Result<Self, Refusal> {
         let ok = |a: &FinishRun, b: &FinishRun| matches!((a.last(), b.first()), (Some(x), Some(y)) if joins(x, y));
-        if ok(&lead_in, &lap) && ok(&lap, &lead_out) {
-            Ok(Self {
-                lead_in,
-                lap,
-                lead_out,
-            })
-        } else {
-            Err(Refusal::new(Stage::Finish, FINISH_RUNS_APART))
-        }
+        if ok(&lead_in, &lap) && ok(&lap, &lead_out) { Ok(Self { lead_in, lap, lead_out }) } else { Err(Refusal::new(Stage::Finish, FINISH_RUNS_APART)) }
     }
     #[must_use]
     pub fn lead_in(&self) -> &FinishRun {

@@ -24,29 +24,11 @@ fn the_stock_page_shows_the_room_around_the_model_and_the_block() {
     harness.state_mut().state.ui_target = UiTarget::Stock;
     harness.run();
     let rect = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect();
-    let order = [
-        "Size",
-        "Add sides",
-        "Add top",
-        "Add bottom",
-        "= 64.000 × 64.000 × 34.000 mm",
-        "Workpiece material",
-        "Position and rotation",
-    ];
+    let order = ["Size", "Add sides", "Add top", "Add bottom", "= 64.000 × 64.000 × 34.000 mm", "Workpiece material", "Position and rotation"];
     let tops: Vec<f32> = order.iter().map(|g| rect(&harness, g).top()).collect();
-    assert!(
-        tops.windows(2).all(|w| w[0] < w[1]),
-        "the page reads top to bottom: {tops:?}"
-    );
-    assert!(
-        harness.query_by_label("Apply").is_none() && harness.query_by_label("Length (X)").is_none()
-    );
-    super::fit_rule::reachable_at_min_window(
-        &mut harness,
-        "Stock page",
-        super::fit_rule::Room::Leaf(Tab::Properties),
-        &["Add sides", "Delete stock"],
-    );
+    assert!(tops.windows(2).all(|w| w[0] < w[1]), "the page reads top to bottom: {tops:?}");
+    assert!(harness.query_by_label("Apply").is_none() && harness.query_by_label("Length (X)").is_none());
+    super::fit_rule::reachable_at_min_window(&mut harness, "Stock page", super::fit_rule::Room::Leaf(Tab::Properties), &["Add sides", "Delete stock"]);
 }
 
 /// #1440 review: with no models, the from-model Source group still shows
@@ -62,17 +44,10 @@ fn the_stock_page_keeps_the_raw_stock_row_with_no_models() {
         st.ui_target = UiTarget::Stock;
     }
     harness.run();
+    assert!(harness.query_by_label("No models to take stock from.").is_some(), "no models");
     assert!(
         harness
-            .query_by_label("No models to take stock from.")
-            .is_some(),
-        "no models"
-    );
-    assert!(
-        harness
-            .query_by_label(
-                "Make the stock from a model to say whether its source is raw stock only."
-            )
+            .query_by_label("Make the stock from a model to say whether its source is raw stock only.")
             .is_some(),
         "the raw-stock row shows with no models"
     );

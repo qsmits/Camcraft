@@ -1,30 +1,28 @@
 //! Report capture completion regressions (#2745).
 //! Provenance: our own callback/channel and status tests; no device loss.
 use super::*;
-use crate::egui_app::test_harness::Harness;
 use crate::egui_app::{panes, report, theme};
+use crate::egui_app::test_harness::Harness;
 
 fn harness() -> Harness<'static, State> {
     let mut fonts_installed = false;
-    Harness::builder()
-        .with_size(egui::vec2(1200.0, 400.0))
-        .build_ui_state(
-            move |ui, state| {
-                if !fonts_installed {
-                    solidcraft_look::fonts::install(ui.ctx());
-                    fonts_installed = true;
-                }
-                report::window(ui.ctx(), state);
-                let pal = theme::current();
-                egui::Panel::bottom("status")
-                    .frame(egui::Frame::NONE)
-                    .exact_size(theme::status_h(&pal))
-                    .show(ui, |ui| {
-                        panes::status(ui, state, &pal, None);
-                    });
-            },
-            State::new(),
-        )
+    Harness::builder().with_size(egui::vec2(1200.0, 400.0)).build_ui_state(
+        move |ui, state| {
+            if !fonts_installed {
+                solidcraft_look::fonts::install(ui.ctx());
+                fonts_installed = true;
+            }
+            report::window(ui.ctx(), state);
+            let pal = theme::current();
+            egui::Panel::bottom("status")
+                .frame(egui::Frame::NONE)
+                .exact_size(theme::status_h(&pal))
+                .show(ui, |ui| {
+                    panes::status(ui, state, &pal, None);
+                });
+        },
+        State::new(),
+    )
 }
 
 fn report_request(ctx: &egui::Context) -> Request {
@@ -58,21 +56,18 @@ fn failed_readback_reaches_visible_status_without_copying_an_image() {
     );
     // #5955: the status shows as a kit toast over the view (pinned in
     // `tests/view_notices.rs`); this harness draws the strip only.
-    assert!(
-        !h.output()
-            .platform_output
-            .commands
-            .iter()
-            .any(|c| matches!(c, egui::OutputCommand::CopyImage(_)))
-    );
+    assert!(!h
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .any(|c| matches!(c, egui::OutputCommand::CopyImage(_))));
     assert!(!capture.busy());
 }
 
 #[test]
 fn cancelled_map_uses_the_real_callback_failure_path() {
-    let Some(gpu) =
-        crate::headless_gpu::test_gpu("report capture cancellation").expect("GPU policy")
-    else {
+    let Some(gpu) = crate::headless_gpu::test_gpu("report capture cancellation").expect("GPU policy") else {
         return;
     };
     let mut h = harness();
@@ -127,8 +122,7 @@ fn foreign_failure_preserves_status_and_closed_report_still_gets_its_failure() {
 
 #[test]
 fn success_answers_all_callbacks_and_a_waiting_request_recovers_after_failure() {
-    let Some(gpu) = crate::headless_gpu::test_gpu("report capture recovery").expect("GPU policy")
-    else {
+    let Some(gpu) = crate::headless_gpu::test_gpu("report capture recovery").expect("GPU policy") else {
         return;
     };
     let mut h = harness();
@@ -149,10 +143,7 @@ fn success_answers_all_callbacks_and_a_waiting_request_recovers_after_failure() 
     capture.want(report_request(&h.ctx), Instant::now());
     complete(&failed.tx, &failed.in_flight, failed.requests, None);
     capture.drain(h.state_mut());
-    assert!(
-        other_image.lock().is_none(),
-        "the waiting request has not been answered"
-    );
+    assert!(other_image.lock().is_none(), "the waiting request has not been answered");
     assert!(capture.busy(), "later requests survive the failed shot");
     assert!(capture.due(h.state_mut(), Instant::now()));
     let shot = capture
@@ -170,13 +161,12 @@ fn success_answers_all_callbacks_and_a_waiting_request_recovers_after_failure() 
         "the other requester got the same capture"
     );
     h.step();
-    assert!(
-        h.output()
-            .platform_output
-            .commands
-            .iter()
-            .any(|c| matches!(c, egui::OutputCommand::CopyImage(_)))
-    );
+    assert!(h
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .any(|c| matches!(c, egui::OutputCommand::CopyImage(_))));
     assert_eq!(
         h.state().status,
         "Screenshot: CamCraft copied the whole window to the clipboard"
@@ -186,8 +176,7 @@ fn success_answers_all_callbacks_and_a_waiting_request_recovers_after_failure() 
 
 #[test]
 fn timeout_discards_late_replies_without_releasing_a_fresh_shot() {
-    let Some(gpu) = crate::headless_gpu::test_gpu("report capture timeout").expect("GPU policy")
-    else {
+    let Some(gpu) = crate::headless_gpu::test_gpu("report capture timeout").expect("GPU policy") else {
         return;
     };
     let now = Instant::now();
@@ -196,9 +185,7 @@ fn timeout_discards_late_replies_without_releasing_a_fresh_shot() {
     let ctx = egui::Context::default();
     capture.want(
         Request {
-            callback: ScreenshotCallback::new(|_| {
-                panic!("an expired request must not be answered")
-            }),
+            callback: ScreenshotCallback::new(|_| panic!("an expired request must not be answered")),
             for_report: true,
         },
         now,
@@ -209,10 +196,7 @@ fn timeout_discards_late_replies_without_releasing_a_fresh_shot() {
     let later = capture.shot_since.expect("started") + CAPTURE_TIMEOUT + Duration::from_secs(1);
     assert!(!capture.due(&mut state, later));
     assert!(!capture.busy());
-    for image in [
-        None,
-        Some(Arc::new(ColorImage::filled([1, 1], Color32::RED))),
-    ] {
+    for image in [None, Some(Arc::new(ColorImage::filled([1, 1], Color32::RED)))] {
         capture.want(report_request(&ctx), later);
         let fresh = capture
             .begin(&gpu.device, [2, 2], wgpu::TextureFormat::Rgba8UnormSrgb)

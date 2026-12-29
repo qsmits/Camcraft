@@ -60,9 +60,7 @@ pub fn run(cli: &Path, work: &Path, case: &CatalogCase) -> Result<String, String
     }
     let got = lines(&String::from_utf8_lossy(&out.stderr));
     if got.trim().is_empty() {
-        return Err(format!(
-            "{id}: build.camscript failed with no refusal lines"
-        ));
+        return Err(format!("{id}: build.camscript failed with no refusal lines"));
     }
     Ok(got)
 }
@@ -70,7 +68,8 @@ pub fn run(cli: &Path, work: &Path, case: &CatalogCase) -> Result<String, String
 /// Compare the refusal lines of a rebuilt run with the committed file.
 pub fn check(case: &CatalogCase, got: &str) -> Result<(), String> {
     let path = case.dir.join(FILE);
-    let want = fs::read_to_string(&path).map_err(|e| format!("{}: read {FILE}: {e}", case.id()))?;
+    let want =
+        fs::read_to_string(&path).map_err(|e| format!("{}: read {FILE}: {e}", case.id()))?;
     if got != want {
         return Err(format!(
             "{}: refusal lines differ from committed {}\nwant:\n{want}got:\n{got}(run `cargo xtask catalog --case {}`)",

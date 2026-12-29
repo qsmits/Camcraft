@@ -147,12 +147,8 @@ pub fn electrode_tool(x: f64, y: f64, length: f64, pickup: f64) -> Tool {
 /// no section, or is not centred, makes a record its own door refuses.
 #[must_use]
 pub fn electrode_outline_tool(outline: &[[f64; 2]], length: f64, pickup: f64) -> Tool {
-    let (x, y) = crate::electrode_outline::bounds(outline)
-        .map_or((0.0, 0.0), |(lo, hi)| (hi[0] - lo[0], hi[1] - lo[1]));
-    Tool {
-        outline: outline.to_vec(),
-        ..electrode_tool(x, y, length, pickup)
-    }
+    let (x, y) = crate::electrode_outline::bounds(outline).map_or((0.0, 0.0), |(lo, hi)| (hi[0] - lo[0], hi[1] - lo[1]));
+    Tool { outline: outline.to_vec(), ..electrode_tool(x, y, length, pickup) }
 }
 
 #[cfg(test)]
@@ -168,39 +164,22 @@ mod tests {
         let need = 5.0_f64.hypot(15.0);
         let g = crate::undercut::fixture_geom(&t);
         assert!(g.radius + 1e-9 >= need, "flute radius {}", g.radius);
-        assert!(
-            g.shank_radius + 1e-9 >= need,
-            "stem radius {}",
-            g.shank_radius
-        );
+        assert!(g.shank_radius + 1e-9 >= need, "stem radius {}", g.shank_radius);
         // The record's own bands stay as stated: only the fixture stack grows.
         assert_eq!(t.geom().radius, 5.0);
-        assert_eq!(
-            (g.flute_len, g.shank_len),
-            (t.geom().flute_len, t.geom().shank_len)
-        );
+        assert_eq!((g.flute_len, g.shank_len), (t.geom().flute_len, t.geom().shank_len));
     }
 
     #[test]
     fn electrode_swept_radius_contains_the_outline() {
         // An L section: its far corners are (9, 7) and its mirror reach.
-        let l = [
-            [-9.0, -7.0],
-            [9.0, -7.0],
-            [9.0, 7.0],
-            [3.0, 7.0],
-            [3.0, -1.0],
-            [-9.0, -1.0],
-        ];
+        let l = [[-9.0, -7.0], [9.0, -7.0], [9.0, 7.0], [3.0, 7.0], [3.0, -1.0], [-9.0, -1.0]];
         let t = electrode_outline_tool(&l, 40.0, 15.0);
         assert!(t.is_sane(), "{:?}", t.torch_refusal());
         let g = crate::undercut::fixture_geom(&t);
         for [x, y] in l {
             let need = x.hypot(y);
-            assert!(
-                g.radius + 1e-9 >= need && g.shank_radius + 1e-9 >= need,
-                "corner ({x}, {y}): {g:?}"
-            );
+            assert!(g.radius + 1e-9 >= need && g.shank_radius + 1e-9 >= need, "corner ({x}, {y}): {g:?}");
         }
     }
 
@@ -211,29 +190,16 @@ mod tests {
         assert_eq!(e.torch_refusal(), None);
         assert_eq!(half_sizes(&e), (5.0, 3.0));
 
-        let spun = Tool {
-            rpm: 1000.0,
-            ..e.clone()
-        };
+        let spun = Tool { rpm: 1000.0, ..e.clone() };
         assert!(!spun.is_sane());
-        assert!(
-            spun.torch_refusal()
-                .is_some_and(|w| w.contains("rpm must be 0"))
-        );
+        assert!(spun.torch_refusal().is_some_and(|w| w.contains("rpm must be 0")));
 
-        let flat = Tool {
-            width: 0.0,
-            ..e.clone()
-        };
+        let flat = Tool { width: 0.0, ..e.clone() };
         assert!(!flat.is_sane());
         assert!(flat.torch_refusal().is_some_and(|w| w.contains("Y size")));
 
         let round = Tool { corner_r: 1.0, ..e };
         assert!(!round.is_sane());
-        assert!(
-            round
-                .torch_refusal()
-                .is_some_and(|w| w.contains("sharp-cornered"))
-        );
+        assert!(round.torch_refusal().is_some_and(|w| w.contains("sharp-cornered")));
     }
 }

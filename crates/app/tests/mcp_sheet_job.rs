@@ -14,7 +14,7 @@
 
 use camcraft_app::mcp::Server;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 const SHEET_MM: f64 = 60.0;
@@ -23,10 +23,7 @@ const INTO_SPOILBOARD_MM: f64 = 0.5;
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!(
-        "camcraft-mcp-sheet-job-{tag}-{}",
-        std::process::id()
-    ));
+    p.push(format!("camcraft-mcp-sheet-job-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p
@@ -35,20 +32,9 @@ fn tmp_dir(tag: &str) -> PathBuf {
 /// A `2x` by `2y` by `z` box as ASCII STL, centered in XY, z from 0.
 fn write_box_stl(path: &Path, (x, y, z): (f64, f64, f64)) {
     let v = |i: usize| -> [f64; 3] {
-        [
-            if i & 1 == 0 { -x } else { x },
-            if i & 2 == 0 { -y } else { y },
-            if i & 4 == 0 { 0.0 } else { z },
-        ]
+        [if i & 1 == 0 { -x } else { x }, if i & 2 == 0 { -y } else { y }, if i & 4 == 0 { 0.0 } else { z }]
     };
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     let mut s = String::from("solid box\n");
     for q in quads {
         for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
@@ -71,10 +57,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self {
-            server: Server::new(),
-            next: 1,
-        };
+        let mut c = Self { server: Server::new(), next: 1 };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -89,16 +72,9 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -122,14 +98,8 @@ impl Client {
     /// the same size) and check each generated op is ok.
     fn generate(&mut self) {
         let generated = self.ok("generate", json!({}));
-        let ops = generated["generated"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
-        assert!(
-            ops.iter().all(|o| o["status"] == json!("ok")),
-            "{generated}"
-        );
+        let ops = generated["generated"].as_array().cloned().unwrap_or_default();
+        assert!(ops.iter().all(|o| o["status"] == json!("ok")), "{generated}");
     }
 }
 
@@ -139,30 +109,21 @@ fn sheet_doc(dir: &Path, clearance: f64) -> Client {
     let part = dir.join("part.stl");
     write_box_stl(&part, (20.0, 20.0, THICK_MM));
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": part.display().to_string() }),
-    );
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": SHEET_MM, "dy": SHEET_MM, "dz": THICK_MM } }),
-    );
+    c.ok("import_model", json!({ "path": part.display().to_string() }));
+    c.ok("set_stock", json!({ "box": { "dx": SHEET_MM, "dy": SHEET_MM, "dz": THICK_MM } }));
     c.ok("add_setup", json!({}));
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok(
-        "add_operation",
-        json!({
-            "kind": "contour", "tool": "EM-0400-2FL", "name": "C1", "source": "part",
-            "params": {
-                "clearance_z": { "reference": "top_of_stock", "offset": clearance },
-                "retract_z": { "reference": "top_of_stock", "offset": 2.0 },
-                "top_z": { "reference": "top_of_stock", "offset": 0.0 },
-                "bottom_z": { "reference": "bottom_of_stock", "offset": -INTO_SPOILBOARD_MM },
-                // #6548: the rapids across between levels exist under the clearance link, not under Auto.
-                "links": { "level": "clearance" },
-            },
-        }),
-    );
+    c.ok("add_operation", json!({
+        "kind": "contour", "tool": "EM-0400-2FL", "name": "C1", "source": "part",
+        "params": {
+            "clearance_z": { "reference": "top_of_stock", "offset": clearance },
+            "retract_z": { "reference": "top_of_stock", "offset": 2.0 },
+            "top_z": { "reference": "top_of_stock", "offset": 0.0 },
+            "bottom_z": { "reference": "bottom_of_stock", "offset": -INTO_SPOILBOARD_MM },
+            // #6548: the rapids across between levels exist under the clearance link, not under Auto.
+            "links": { "level": "clearance" },
+        },
+    }));
     c
 }
 
@@ -188,33 +149,18 @@ fn one_set_sheet_job_places_stock_and_zero_and_one_undo_puts_them_back() {
     assert!(before["sheet_job"].is_null(), "{before}");
 
     // A larger sheet, Z zero on the top, XY zero front left (the default).
-    let set = c.ok(
-        "set_sheet_job",
-        json!({
-            "length": 100.0, "width": 80.0, "thickness": 12.0, "z_zero": "top", "allowance": 0.3,
-        }),
-    );
-    assert_eq!(
-        set["sheet_job"]["allowance"],
-        json!(0.3),
-        "the allowance is always stated: {set}"
-    );
+    let set = c.ok("set_sheet_job", json!({
+        "length": 100.0, "width": 80.0, "thickness": 12.0, "z_zero": "top", "allowance": 0.3,
+    }));
+    assert_eq!(set["sheet_job"]["allowance"], json!(0.3), "the allowance is always stated: {set}");
     assert_eq!(set["sheet_job"]["xy_zero"], json!("front_left"), "{set}");
     assert_eq!(set["sheet_job"]["clamp_clearance"], json!(0.0), "{set}");
     // The stock kept its XY centre (0, 0) and its bottom (Z 0).
-    assert_eq!(
-        set["wcs_origin"],
-        json!([-50.0, -40.0, 12.0]),
-        "front left, on the sheet top: {set}"
-    );
+    assert_eq!(set["wcs_origin"], json!([-50.0, -40.0, 12.0]), "front left, on the sheet top: {set}");
     let s = c.setup();
     assert_eq!(s["stock_bounds"]["min"], json!([-50.0, -40.0, 0.0]), "{s}");
     assert_eq!(s["stock_bounds"]["max"], json!([50.0, 40.0, 12.0]), "{s}");
-    assert_eq!(
-        s["sheet_job"]["thickness"],
-        json!(12.0),
-        "get_job shows the job: {s}"
-    );
+    assert_eq!(s["sheet_job"]["thickness"], json!(12.0), "get_job shows the job: {s}");
 
     // The spoilboard reading moves only Z zero; a corner word moves XY.
     let spoil = c.ok("set_sheet_job", json!({
@@ -228,20 +174,10 @@ fn one_set_sheet_job_places_stock_and_zero_and_one_undo_puts_them_back() {
     c.ok("undo", json!({}));
     let after = c.setup();
     assert!(after["sheet_job"].is_null(), "{after}");
-    assert_eq!(
-        after["stock_bounds"], before["stock_bounds"],
-        "one undo puts the stock back: {after}"
-    );
-    assert_eq!(
-        after["wcs"], before["wcs"],
-        "one undo puts the WCS back: {after}"
-    );
+    assert_eq!(after["stock_bounds"], before["stock_bounds"], "one undo puts the stock back: {after}");
+    assert_eq!(after["wcs"], before["wcs"], "one undo puts the WCS back: {after}");
     c.ok("redo", json!({}));
-    assert_eq!(
-        c.setup()["sheet_job"]["allowance"],
-        json!(0.3),
-        "redo replays it"
-    );
+    assert_eq!(c.setup()["sheet_job"]["allowance"], json!(0.3), "redo replays it");
 
     // Clearing drops only the record.
     let cleared = c.ok("set_sheet_job", json!({ "clear": true }));
@@ -259,48 +195,25 @@ fn a_through_cut_within_the_allowance_posts_from_the_stated_zero_and_past_it_is_
     c.ok("set_sheet_job", job("top", 1.0, 0.0));
     c.generate();
     let nc = dir.join("top.nc");
-    c.ok(
-        "post",
-        json!({ "post": "Fanuc", "output": nc.display().to_string() }),
-    );
+    c.ok("post", json!({ "post": "Fanuc", "output": nc.display().to_string() }));
     let text = std::fs::read_to_string(&nc).expect("posted");
-    assert!(
-        (lowest_z(&text) - -(THICK_MM + INTO_SPOILBOARD_MM)).abs() < 1e-6,
-        "lowest Z {}: {text}",
-        lowest_z(&text)
-    );
+    assert!((lowest_z(&text) - -(THICK_MM + INTO_SPOILBOARD_MM)).abs() < 1e-6, "lowest Z {}: {text}", lowest_z(&text));
 
     // Z zero on the spoilboard: the same cut posts at -0.5.
     c.ok("set_sheet_job", job("spoilboard", 1.0, 0.0));
     c.generate();
     let nc = dir.join("spoil.nc");
-    c.ok(
-        "post",
-        json!({ "post": "Fanuc", "output": nc.display().to_string() }),
-    );
+    c.ok("post", json!({ "post": "Fanuc", "output": nc.display().to_string() }));
     let text = std::fs::read_to_string(&nc).expect("posted");
-    assert!(
-        (lowest_z(&text) - -INTO_SPOILBOARD_MM).abs() < 1e-6,
-        "lowest Z {}: {text}",
-        lowest_z(&text)
-    );
+    assert!((lowest_z(&text) - -INTO_SPOILBOARD_MM).abs() < 1e-6, "lowest Z {}: {text}", lowest_z(&text));
 
     // An allowance smaller than the cut: refused by name, nothing written.
     c.ok("set_sheet_job", job("spoilboard", 0.2, 0.0));
     c.generate();
     let held = dir.join("held.nc");
-    let why = c.refused(
-        "post",
-        json!({ "post": "Fanuc", "output": held.display().to_string() }),
-    );
-    assert!(
-        why.contains("C1") && why.contains("through-cut allowance of 0.200 mm"),
-        "{why}"
-    );
-    assert!(
-        why.contains("Z-0.500"),
-        "the depth prints in program Z: {why}"
-    );
+    let why = c.refused("post", json!({ "post": "Fanuc", "output": held.display().to_string() }));
+    assert!(why.contains("C1") && why.contains("through-cut allowance of 0.200 mm"), "{why}");
+    assert!(why.contains("Z-0.500"), "the depth prints in program Z: {why}");
     assert!(!held.exists(), "a refused post writes no file");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -312,23 +225,14 @@ fn a_rapid_across_below_the_clamp_plane_is_refused_by_name() {
     let mut c = sheet_doc(&dir, 5.0);
     c.ok("set_sheet_job", job("top", 1.0, 8.0));
     c.generate();
-    let why = c.refused(
-        "post",
-        json!({ "post": "Fanuc", "output": dir.join("held.nc").display().to_string() }),
-    );
-    assert!(
-        why.contains("C1") && why.contains("below setup 'Setup1''s clamp plane Z8.000"),
-        "{why}"
-    );
+    let why = c.refused("post", json!({ "post": "Fanuc", "output": dir.join("held.nc").display().to_string() }));
+    assert!(why.contains("C1") && why.contains("below setup 'Setup1''s clamp plane Z8.000"), "{why}");
 
     // Rapids at 10 mm clear them.
     let mut c = sheet_doc(&dir, 10.0);
     c.ok("set_sheet_job", job("top", 1.0, 8.0));
     c.generate();
-    c.ok(
-        "post",
-        json!({ "post": "Fanuc", "output": dir.join("clear.nc").display().to_string() }),
-    );
+    c.ok("post", json!({ "post": "Fanuc", "output": dir.join("clear.nc").display().to_string() }));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -339,14 +243,8 @@ fn a_stock_or_zero_edited_after_the_checklist_holds_the_post() {
     c.ok("set_sheet_job", job("top", 1.0, 0.0));
     c.ok("set_wcs", json!({ "origin": [0.0, 0.0, 0.0] }));
     c.generate();
-    let why = c.refused(
-        "post",
-        json!({ "post": "Fanuc", "output": dir.join("held.nc").display().to_string() }),
-    );
-    assert!(
-        why.contains("Z zero is no longer at the sheet top"),
-        "{why}"
-    );
+    let why = c.refused("post", json!({ "post": "Fanuc", "output": dir.join("held.nc").display().to_string() }));
+    assert!(why.contains("Z zero is no longer at the sheet top"), "{why}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -356,34 +254,20 @@ fn the_sheet_job_survives_a_save_and_reload() {
     let mut c = sheet_doc(&dir, 5.0);
     c.ok("set_sheet_job", job("spoilboard", 0.4, 6.0));
     let proj = dir.join("job.camproj");
-    c.ok(
-        "save_project",
-        json!({ "path": proj.display().to_string() }),
-    );
+    c.ok("save_project", json!({ "path": proj.display().to_string() }));
     let mut d = Client::new();
-    d.ok(
-        "open_project",
-        json!({ "path": proj.display().to_string() }),
-    );
+    d.ok("open_project", json!({ "path": proj.display().to_string() }));
     let s = d.setup();
-    assert_eq!(
-        s["sheet_job"],
-        json!({
-            "length": SHEET_MM, "width": SHEET_MM, "thickness": THICK_MM, "z_zero": "spoilboard",
-            "xy_zero": "front_left", "allowance": 0.4, "clamp_clearance": 6.0,
-        }),
-        "{s}"
-    );
+    assert_eq!(s["sheet_job"], json!({
+        "length": SHEET_MM, "width": SHEET_MM, "thickness": THICK_MM, "z_zero": "spoilboard",
+        "xy_zero": "front_left", "allowance": 0.4, "clamp_clearance": 6.0,
+    }), "{s}");
 
     // A file whose allowance no command would accept is refused, never guessed.
     let text = std::fs::read_to_string(&proj).expect("saved");
     assert_eq!(text.matches("\"allowance\": 0.4").count(), 1, "{text}");
     let bad = dir.join("bad.camproj");
-    std::fs::write(
-        &bad,
-        text.replace("\"allowance\": 0.4", "\"allowance\": 50.0"),
-    )
-    .expect("write");
+    std::fs::write(&bad, text.replace("\"allowance\": 0.4", "\"allowance\": 50.0")).expect("write");
     let why = d.refused("open_project", json!({ "path": bad.display().to_string() }));
     assert!(why.contains("through-cut allowance of 50 mm"), "{why}");
     let _ = std::fs::remove_dir_all(&dir);
@@ -395,19 +279,10 @@ fn bad_answers_are_refused_with_the_commands_words() {
     let why = c.refused("set_sheet_job", job("top", 0.3, 0.0));
     assert!(why.contains("add a setup first"), "{why}");
     c.ok("add_setup", json!({}));
-    let why = c.refused(
-        "set_sheet_job",
-        json!({ "length": 100.0, "width": 80.0, "thickness": 12.0, "z_zero": "top" }),
-    );
+    let why = c.refused("set_sheet_job", json!({ "length": 100.0, "width": 80.0, "thickness": 12.0, "z_zero": "top" }));
     // #6877: the app's one allowance rule, the same words the UI shows.
-    assert!(
-        why.contains("\"allowance\""),
-        "the refusal names the argument: {why}"
-    );
-    assert!(
-        why.contains(camcraft_app::sheet_job::ALLOWANCE_UNSTATED),
-        "the allowance is never assumed: {why}"
-    );
+    assert!(why.contains("\"allowance\""), "the refusal names the argument: {why}");
+    assert!(why.contains(camcraft_app::sheet_job::ALLOWANCE_UNSTATED), "the allowance is never assumed: {why}");
     let why = c.refused("set_sheet_job", job("top", 6.0, 0.0));
     assert!(why.contains("at most 5 mm"), "{why}");
     let why = c.refused("set_sheet_job", job("middle", 0.3, 0.0));

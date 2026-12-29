@@ -63,18 +63,13 @@ pub struct ReviewedMember {
 /// The folder on `entity`, if it is one.
 #[must_use]
 pub fn pattern_of(world: &World, entity: &Entity) -> Option<PatternDef> {
-    entity
-        .entity_view(world)
-        .try_get::<&PatternDef>(Clone::clone)
+    entity.entity_view(world).try_get::<&PatternDef>(Clone::clone)
 }
 
 /// Is this named entity a pattern folder?
 #[must_use]
 pub fn is_pattern(world: &World, entity: &Entity) -> bool {
-    entity
-        .entity_view(world)
-        .try_get::<&PatternDef>(|_| ())
-        .is_some()
+    entity.entity_view(world).try_get::<&PatternDef>(|_| ()).is_some()
 }
 
 /// Every pattern folder, by key order.
@@ -89,18 +84,13 @@ pub fn folders(world: &World) -> Vec<(String, PatternDef)> {
 /// Every pattern folder's `(key, entity)`, by key order.
 #[must_use]
 pub fn folder_rows(world: &World) -> Vec<(String, Entity)> {
-    model::named_entities(world)
-        .into_iter()
-        .filter(|(_, e)| is_pattern(world, e))
-        .collect()
+    model::named_entities(world).into_iter().filter(|(_, e)| is_pattern(world, e)).collect()
 }
 
 /// The folder that holds operation `op`, if one does.
 #[must_use]
 pub fn folder_of_member(world: &World, op: &str) -> Option<(String, PatternDef)> {
-    folders(world)
-        .into_iter()
-        .find(|(_, p)| p.members.iter().any(|m| m == op))
+    folders(world).into_iter().find(|(_, p)| p.members.iter().any(|m| m == op))
 }
 
 /// How many copies the pattern makes (enabled or not).
@@ -116,22 +106,10 @@ pub fn copy_count(kind: &PatternKind) -> u32 {
 /// A grid numbers along `dir1` first, then the next row along `dir2`.
 #[must_use]
 pub fn offsets(kind: &PatternKind) -> Vec<[f64; 3]> {
-    let shift =
-        |d: &[f64; 3], s: f64, i: u32| [d[0] * s * f64::from(i), d[1] * s * f64::from(i), 0.0];
+    let shift = |d: &[f64; 3], s: f64, i: u32| [d[0] * s * f64::from(i), d[1] * s * f64::from(i), 0.0];
     match kind {
-        PatternKind::Linear {
-            dir,
-            count,
-            spacing,
-        } => (0..*count).map(|i| shift(dir, *spacing, i)).collect(),
-        PatternKind::Grid {
-            dir1,
-            count1,
-            spacing1,
-            dir2,
-            count2,
-            spacing2,
-        } => (0..*count2)
+        PatternKind::Linear { dir, count, spacing } => (0..*count).map(|i| shift(dir, *spacing, i)).collect(),
+        PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => (0..*count2)
             .flat_map(|j| {
                 (0..*count1).map(move |i| {
                     let a = shift(dir1, *spacing1, i);
@@ -174,9 +152,7 @@ fn unit_xy(dir: [f64; 3], what: &str) -> Result<[f64; 3], String> {
         return Err(format!("{what} must be finite"));
     }
     if dir[2].abs() > 1e-9 {
-        return Err(format!(
-            "{what} must lie in the XY plane (Z 0) - a pattern copies parts side by side"
-        ));
+        return Err(format!("{what} must lie in the XY plane (Z 0) - a pattern copies parts side by side"));
     }
     let len = dir[0].hypot(dir[1]);
     if len < 1e-9 {
@@ -190,9 +166,7 @@ fn checked_count(count: u32, spacing: f64, what: &str) -> Result<(), String> {
         return Err(format!("{what} count must be 1 to {MAX_COUNT}"));
     }
     if !spacing.is_finite() || spacing <= 0.0 || spacing > MAX_SPACING {
-        return Err(format!(
-            "{what} spacing must be a finite length above 0 and at most {MAX_SPACING} mm"
-        ));
+        return Err(format!("{what} spacing must be a finite length above 0 and at most {MAX_SPACING} mm"));
     }
     Ok(())
 }
@@ -201,46 +175,18 @@ fn checked_count(count: u32, spacing: f64, what: &str) -> Result<(), String> {
 /// checked. Refusals name the field.
 pub fn checked_kind(kind: &PatternKind) -> Result<PatternKind, String> {
     let out = match *kind {
-        PatternKind::Linear {
-            dir,
-            count,
-            spacing,
-        } => {
+        PatternKind::Linear { dir, count, spacing } => {
             checked_count(count, spacing, "the")?;
-            PatternKind::Linear {
-                dir: unit_xy(dir, "the direction")?,
-                count,
-                spacing,
-            }
+            PatternKind::Linear { dir: unit_xy(dir, "the direction")?, count, spacing }
         }
-        PatternKind::Grid {
-            dir1,
-            count1,
-            spacing1,
-            dir2,
-            count2,
-            spacing2,
-        } => {
+        PatternKind::Grid { dir1, count1, spacing1, dir2, count2, spacing2 } => {
             checked_count(count1, spacing1, "the first")?;
             checked_count(count2, spacing2, "the second")?;
-            let (d1, d2) = (
-                unit_xy(dir1, "the first direction")?,
-                unit_xy(dir2, "the second direction")?,
-            );
+            let (d1, d2) = (unit_xy(dir1, "the first direction")?, unit_xy(dir2, "the second direction")?);
             if (d1[0] * d2[1] - d1[1] * d2[0]).abs() < 1e-6 {
-                return Err(
-                    "the two grid directions must not be parallel - the copies would overlap"
-                        .into(),
-                );
+                return Err("the two grid directions must not be parallel - the copies would overlap".into());
             }
-            PatternKind::Grid {
-                dir1: d1,
-                count1,
-                spacing1,
-                dir2: d2,
-                count2,
-                spacing2,
-            }
+            PatternKind::Grid { dir1: d1, count1, spacing1, dir2: d2, count2, spacing2 }
         }
     };
     if copy_count(&out) > MAX_COPIES {
@@ -257,14 +203,10 @@ pub fn member_problem(world: &World, op: &str, entity: &Entity) -> Option<String
         return Some(format!("'{op}' is not an operation"));
     };
     if operation.params.kind().info().family() != Family::Mill {
-        return Some(format!(
-            "'{op}' is not milling work - only milling operations can be patterned"
-        ));
+        return Some(format!("'{op}' is not milling work - only milling operations can be patterned"));
     }
     if matches!(operation.params, OpParams::Probe { .. }) {
-        return Some(format!(
-            "'{op}' is a probe - its touch sets the work offset, so it cannot be copied"
-        ));
+        return Some(format!("'{op}' is a probe - its touch sets the work offset, so it cannot be copied"));
     }
     None
 }
@@ -280,17 +222,10 @@ pub fn gather(world: &World, rows: &[String], members: Option<(&str, &[String])>
     for row in rows {
         let list = match members {
             Some((key, list)) if key == row => Some(list.to_vec()),
-            _ => model::find_by_name(world, row)
-                .and_then(|e| pattern_of(world, &e))
-                .map(|p| p.members),
+            _ => model::find_by_name(world, row).and_then(|e| pattern_of(world, &e)).map(|p| p.members),
         };
         if let Some(list) = list {
-            held.insert(
-                row.clone(),
-                list.into_iter()
-                    .filter(|m| present.contains(m.as_str()))
-                    .collect(),
-            );
+            held.insert(row.clone(), list.into_iter().filter(|m| present.contains(m.as_str())).collect());
         }
     }
     let inside: HashSet<&str> = held.values().flatten().map(String::as_str).collect();

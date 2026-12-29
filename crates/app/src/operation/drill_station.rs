@@ -29,17 +29,10 @@ pub(super) struct Material {
     grow: f64,
 }
 
-pub(super) fn material(
-    part: &[Triangle],
-    stock: Option<&[Triangle]>,
-    (ox, oy): (f64, f64),
-    excess: f64,
-) -> Material {
+pub(super) fn material(part: &[Triangle], stock: Option<&[Triangle]>, (ox, oy): (f64, f64), excess: f64) -> Material {
     let shift = |p: Point3| Point3::new(p.x - ox, p.y - oy, p.z);
     let frame = |s: &[Triangle]| -> Vec<Triangle> {
-        s.iter()
-            .map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c)))
-            .collect()
+        s.iter().map(|t| Triangle::new(shift(t.a), shift(t.b), shift(t.c))).collect()
     };
     let (p, s) = (frame(part), stock.map(frame).unwrap_or_default());
     let raw = p
@@ -49,18 +42,10 @@ pub(super) fn material(
         .filter(|v| v.is_finite())
         .map(|v| v.x.hypot(v.y))
         .fold(0.0_f64, f64::max);
-    let grow = if p.is_empty() && s.is_empty() {
-        0.0
-    } else {
-        super::super::fidelity_law::band_growth(excess)
-    };
+    let grow = if p.is_empty() && s.is_empty() { 0.0 } else { super::super::fidelity_law::band_growth(excess) };
     let mut mesh = StockMesh::new(p);
     mesh.extend(StockMesh::new(s));
-    Material {
-        mesh,
-        raw: raw + grow,
-        grow,
-    }
+    Material { mesh, raw: raw + grow, grow }
 }
 
 /// A holder on one station: its pose `axis` (tip toward shank) a unit
@@ -69,13 +54,7 @@ pub(super) fn material(
 /// the bar). `Some((tube, face))`: the tube the holder (radius `hr`,
 /// face `reach` behind the tip) sweeps, and the outward coordinate of
 /// its face at its innermost. `None`: not an on-station move.
-pub(super) fn on_station(
-    from: Point3,
-    to: Point3,
-    axis: [f64; 3],
-    reach: f64,
-    hr: f64,
-) -> Option<(Tube, f64)> {
+pub(super) fn on_station(from: Point3, to: Point3, axis: [f64; 3], reach: f64, hr: f64) -> Option<(Tube, f64)> {
     let [x, y, z] = axis;
     let unit = |a: f64, b: f64| (a.abs() - 1.0).abs() <= 1e-9 && b.abs() <= 1e-9 && z.abs() <= 1e-9;
     let (a, out) = if unit(x, y) {
@@ -86,21 +65,12 @@ pub(super) fn on_station(
         return None;
     };
     let w = |p: Point3| if a == 0 { p.y } else { p.x };
-    let line = Line {
-        a,
-        out,
-        t: 0.5 * (w(from) + w(to)),
-        z: 0.5 * (from.z + to.z),
-    };
+    let line = Line { a, out, t: 0.5 * (w(from) + w(to)), z: 0.5 * (from.z + to.z) };
     let (du, dw) = ((line.u(to) - line.u(from)).abs(), (w(to) - w(from)).abs());
     if !(du <= TOL || dw <= TOL) {
         return None;
     }
-    let tube = Tube {
-        line,
-        hw: hr + 0.5 * dw,
-        hz: hr + 0.5 * (to.z - from.z).abs(),
-    };
+    let tube = Tube { line, hw: hr + 0.5 * dw, hz: hr + 0.5 * (to.z - from.z).abs() };
     Some((tube, line.u(from).min(line.u(to)) + reach))
 }
 

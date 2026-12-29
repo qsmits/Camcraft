@@ -61,10 +61,7 @@ impl<'a> IntoIterator for &'a SupSet {
 /// The candidate facets of one query point, in ascending original index.
 pub(super) enum Near<'a> {
     All(std::slice::Iter<'a, Sup>),
-    Cell {
-        sups: &'a [Sup],
-        idx: std::slice::Iter<'a, u32>,
-    },
+    Cell { sups: &'a [Sup], idx: std::slice::Iter<'a, u32> },
 }
 
 impl<'a> Iterator for Near<'a> {
@@ -131,11 +128,7 @@ impl SupSet {
     #[cfg(test)]
     pub(super) fn grid_dump(&self) -> Option<GridDump> {
         let g = self.grid.as_ref()?;
-        let lists = g
-            .start
-            .windows(2)
-            .map(|w| g.idx.get(w[0]..w[1]).unwrap_or(&[]).to_vec())
-            .collect();
+        let lists = g.start.windows(2).map(|w| g.idx.get(w[0]..w[1]).unwrap_or(&[]).to_vec()).collect();
         Some((g.x0, g.y0, g.s, g.nx, g.ny, lists))
     }
 
@@ -154,10 +147,7 @@ impl SupSet {
             return all();
         };
         match g.idx.get(a..b) {
-            Some(ix) => Near::Cell {
-                sups: &self.sups,
-                idx: ix.iter(),
-            },
+            Some(ix) => Near::Cell { sups: &self.sups, idx: ix.iter() },
             None => all(),
         }
     }
@@ -241,15 +231,7 @@ impl Grid {
                 _ => ok = false,
             }
         });
-        ok.then_some(Grid {
-            x0,
-            y0,
-            s,
-            nx,
-            ny,
-            start,
-            idx,
-        })
+        ok.then_some(Grid { x0, y0, s, nx, ny, start, idx })
     }
 }
 
@@ -279,9 +261,7 @@ fn extent(sups: &[Sup]) -> Option<(f64, f64, f64, f64)> {
         y1 = y1.max(s.ymax);
     }
     let e = (x0, y0, x1, y1);
-    let fin = [x0, y0, x1, y1, x1 - x0, y1 - y0]
-        .iter()
-        .all(|v| v.is_finite());
+    let fin = [x0, y0, x1, y1, x1 - x0, y1 - y0].iter().all(|v| v.is_finite());
     (fin && x0 <= x1 && y0 <= y1).then_some(e)
 }
 

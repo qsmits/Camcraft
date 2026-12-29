@@ -14,10 +14,10 @@ use crate::dxf::ZERO_LENGTH_SEGMENT;
 use crate::geo2d::{Loop, Point2};
 use crate::machining2d::GenError;
 use crate::sketch_data::SketchData;
-use crate::wire_edm::{ArcChain, WireLead, wire_contour_arcs_led};
+use crate::wire_edm::{wire_contour_arcs_led, ArcChain, WireLead};
 
-use super::wire_op::{WireCondition, wire_params};
-use super::wire_sketch::{SelectedWireChain, single_pass};
+use super::wire_op::{wire_params, WireCondition};
+use super::wire_sketch::{single_pass, SelectedWireChain};
 use super::{ResolvedHeights, WireContourOp, WireSide};
 
 /// The skipped DXF entities that are annotation, never geometry.
@@ -49,10 +49,7 @@ pub(super) fn annotations(data: &SketchData) -> Result<usize, String> {
         ignored = ignored.saturating_add(*n);
     }
     if ignored.saturating_add(points) != data.skipped_total() {
-        return Err(
-            "the DXF import skipped entities whose clearance from the wire cannot be checked"
-                .into(),
-        );
+        return Err("the DXF import skipped entities whose clearance from the wire cannot be checked".into());
     }
     Ok(ignored)
 }
@@ -62,23 +59,15 @@ pub(super) fn annotations(data: &SketchData) -> Result<usize, String> {
 pub(super) fn extremes(m: &Move) -> Vec<Point2> {
     let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
     let mut out = vec![a, b];
-    let Some(arc) = m.arc.filter(|a| a.plane.is_xy()) else {
-        return out;
-    };
+    let Some(arc) = m.arc.filter(|a| a.plane.is_xy()) else { return out };
     let c = arc.center;
-    let r = (a.x - c.x)
-        .hypot(a.y - c.y)
-        .max((b.x - c.x).hypot(b.y - c.y));
+    let r = (a.x - c.x).hypot(a.y - c.y).max((b.x - c.x).hypot(b.y - c.y));
     let turn = |q: Point2| {
         let t = (q.y - c.y).atan2(q.x - c.x) - (a.y - c.y).atan2(a.x - c.x);
         (if arc.ccw { t } else { -t }).rem_euclid(std::f64::consts::TAU)
     };
     let sweep = turn(b);
-    let sweep = if sweep > 0.0 {
-        sweep
-    } else {
-        std::f64::consts::TAU
-    };
+    let sweep = if sweep > 0.0 { sweep } else { std::f64::consts::TAU };
     for (dx, dy) in [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)] {
         let q = Point2::new(c.x + r * dx, c.y + r * dy);
         if turn(q) <= sweep {
@@ -182,9 +171,7 @@ impl SelectedWireChain {
         }
         let chain = self.arc_chain()?;
         let p = wire_params(op, cond, None, hs, None)?;
-        let lead = op
-            .lead_arc_radius
-            .map_or(WireLead::Straight, |radius| WireLead::Arc { radius });
+        let lead = op.lead_arc_radius.map_or(WireLead::Straight, |radius| WireLead::Arc { radius });
         wire_contour_arcs_led(&chain, &p, lead).map(Some)
     }
 

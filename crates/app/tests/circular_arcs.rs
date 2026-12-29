@@ -13,15 +13,13 @@
 mod pocket_support;
 
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
-use camcraft_app::operation::{KindInfo, OpParams, SrcRef, seed_params};
+use camcraft_app::operation::{seed_params, KindInfo, OpParams, SrcRef};
 use camcraft_app::project::{params_from_json, params_to_json};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -61,22 +59,11 @@ fn plate() -> Mesh {
 fn job() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("part", plate()));
-    let at = Location {
-        pos: Point3::new(-20.0, -20.0, 0.0),
-        ..Location::default()
-    };
-    let stock = StockShape::Box {
-        dx: 40.0,
-        dy: 40.0,
-        dz: 10.508,
-    };
+    let at = Location { pos: Point3::new(-20.0, -20.0, 0.0), ..Location::default() };
+    let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.508 };
     h.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
     (world, h)
 }
@@ -85,13 +72,8 @@ fn job() -> (World, History) {
 /// with `over` merged on top - the seeded Circular, patched as the MCP
 /// patches it.
 fn repro(over: &Value) -> OpParams {
-    let kind = KindInfo::ALL
-        .iter()
-        .position(|k| k.label == "Circular")
-        .expect("Circular kind");
-    let Value::Object(tagged) = params_to_json(&seed_params(kind)) else {
-        panic!("seed json")
-    };
+    let kind = KindInfo::ALL.iter().position(|k| k.label == "Circular").expect("Circular kind");
+    let Value::Object(tagged) = params_to_json(&seed_params(kind)) else { panic!("seed json") };
     let (key, mut fields) = tagged.into_iter().next().expect("one kind key");
     let base = json!({
         "center": [0.0, 0.0], "radius": 3.0, "stepover": 0.5,
@@ -111,14 +93,8 @@ fn repro(over: &Value) -> OpParams {
 fn run(over: &Value) -> (Toolpath, Vec<Warning>) {
     let (world, mut h) = job();
     let src = SrcRef::Entity("part".into());
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "c", TOOL, src, repro(over)).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "c").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "c", TOOL, src, repro(over)).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "c").expect("generate"));
     let e = model::find_by_name(&world, "c").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     (tp.path.clone(), tp.warnings.clone())
@@ -170,27 +146,15 @@ fn the_issue_table_posts_arcs_and_verifies_the_same() {
         if let Some(r) = over.get("radius") {
             // The past-the-wall rows gouge on a plunge too.
             let (_, w) = run(&json!({"radius": r, "entry": "plunge"}));
-            assert!(
-                w.iter().any(|w| matches!(w, Warning::Gouge { .. })),
-                "{label} (plunge): no gouge"
-            );
+            assert!(w.iter().any(|w| matches!(w, Warning::Gouge { .. })), "{label} (plunge): no gouge");
         }
         let (p, w) = run(&over);
         let c = count(&p);
-        println!(
-            "ROW | {label} | {} | {} rapids | {} arcs | {} warnings",
-            c.moves,
-            c.rapids,
-            c.arcs,
-            w.len()
-        );
+        println!("ROW | {label} | {} | {} rapids | {} arcs | {} warnings", c.moves, c.rapids, c.arcs, w.len());
         assert!(c.moves <= cap, "{label}: {} moves over {cap}", c.moves);
         // Every ring-level is two half-turn arcs at least.
         assert!(c.arcs >= 2 * 13, "{label}: {} arcs", c.arcs);
-        let gouges = w
-            .iter()
-            .filter(|w| matches!(w, Warning::Gouge { .. }))
-            .count();
+        let gouges = w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count();
         let outside = over.get("radius").is_some();
         assert_eq!(gouges > 0, outside, "{label}: {gouges} gouges");
         if !outside {

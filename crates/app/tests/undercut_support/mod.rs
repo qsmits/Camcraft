@@ -6,15 +6,12 @@
 #![allow(dead_code)]
 
 use camcraft_app::mcp::Server;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!(
-        "camcraft-mcp-undercut-{tag}-{}",
-        std::process::id()
-    ));
+    p.push(format!("camcraft-mcp-undercut-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
     std::fs::create_dir_all(&p).expect("temp dir");
     p
@@ -86,10 +83,7 @@ pub struct Client {
 
 impl Client {
     pub fn new() -> Self {
-        Self {
-            server: Server::new(),
-            next: 1,
-        }
+        Self { server: Server::new(), next: 1 }
     }
 
     pub fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
@@ -98,16 +92,9 @@ impl Client {
         let msg = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -196,18 +183,8 @@ pub fn write_dovetail_slot_stl(path: &Path) {
         [(w_top, 14.0), (20.0, 14.0), (20.0, 20.0), (w_top, 20.0)],
     ];
     for q in cap_quads {
-        quad([
-            [x0, q[0].0, q[0].1],
-            [x0, q[3].0, q[3].1],
-            [x0, q[2].0, q[2].1],
-            [x0, q[1].0, q[1].1],
-        ]);
-        quad([
-            [x1, q[0].0, q[0].1],
-            [x1, q[1].0, q[1].1],
-            [x1, q[2].0, q[2].1],
-            [x1, q[3].0, q[3].1],
-        ]);
+        quad([[x0, q[0].0, q[0].1], [x0, q[3].0, q[3].1], [x0, q[2].0, q[2].1], [x0, q[1].0, q[1].1]]);
+        quad([[x1, q[0].0, q[0].1], [x1, q[1].0, q[1].1], [x1, q[2].0, q[2].1], [x1, q[3].0, q[3].1]]);
     }
     s.push_str("endsolid dove_slot\n");
     std::fs::write(path, s).expect("write dovetail slot stl");

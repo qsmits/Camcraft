@@ -27,12 +27,7 @@ mod tests {
 
     fn contour(tabs: u32, blend: bool) -> OpParams {
         let mut p = seed_params(OpType::Contour.ordinal());
-        if let OpParams::Contour {
-            tab_count,
-            blend_turns,
-            ..
-        } = &mut p
-        {
+        if let OpParams::Contour { tab_count, blend_turns, .. } = &mut p {
             (*tab_count, *blend_turns) = (tabs, blend);
         }
         p
@@ -46,37 +41,15 @@ mod tests {
             h.finish()
         };
         let empty = std::hash::DefaultHasher::new().finish();
-        assert_ne!(
-            digest(&contour(2, true)),
-            empty,
-            "an old tabbed contour with blends reads stale"
-        );
-        assert_eq!(
-            digest(&contour(2, false)),
-            empty,
-            "a tabbed contour without blends keeps its stamp"
-        );
-        assert_eq!(
-            digest(&contour(0, true)),
-            empty,
-            "a contour without tabs keeps its stamp"
-        );
-        assert_eq!(
-            digest(&seed_params(OpType::Pocket.ordinal())),
-            empty,
-            "another kind keeps its stamp"
-        );
+        assert_ne!(digest(&contour(2, true)), empty, "an old tabbed contour with blends reads stale");
+        assert_eq!(digest(&contour(2, false)), empty, "a tabbed contour without blends keeps its stamp");
+        assert_eq!(digest(&contour(0, true)), empty, "a contour without tabs keeps its stamp");
+        assert_eq!(digest(&seed_params(OpType::Pocket.ordinal())), empty, "another kind keeps its stamp");
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_8471::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_8471::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

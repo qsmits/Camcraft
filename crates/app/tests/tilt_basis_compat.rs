@@ -4,7 +4,7 @@
 //!
 //! Gate map (M4.4): covers app::project, app::operation, app::posting, cl::frame.
 
-use camcraft_app::cl::{MoveKind, lattice};
+use camcraft_app::cl::{lattice, MoveKind};
 use camcraft_app::commands::{CreateSetup, GenerateOperation, History, SetSetupWcsFromPivot};
 use camcraft_app::geometry::Point3;
 use camcraft_app::operation::{self, OpStatus};
@@ -30,10 +30,7 @@ fn on_pivot(world: &World) {
     if camcraft_app::setup::names(world).is_empty() {
         let mut history = History::default();
         history.execute(world, CreateSetup::new(world, None, None).expect("setup"));
-        history.execute(
-            world,
-            SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0; 3])).expect("pivot"),
-        );
+        history.execute(world, SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0; 3])).expect("pivot"));
     }
 }
 
@@ -292,19 +289,11 @@ fn v65_tilt_steps_up(basis: Option<u8>) {
     let world = opened(OLD);
     let mut file: Value = serde_json::from_str(&project::save_text(&world).unwrap()).unwrap();
     file["version"] = 65.into();
-    let row = file["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .position(|e| e["name"] == NAME)
-        .unwrap();
-    let mut params = project::params_to_json(&operation::seed_params(
-        operation::OpType::Contour.ordinal(),
-    ));
+    let row = file["entities"].as_array().unwrap().iter()
+        .position(|e| e["name"] == NAME).unwrap();
+    let mut params = project::params_to_json(&operation::seed_params(operation::OpType::Contour.ordinal()));
     let mut tilt = serde_json::json!({ "a_deg": 30.0, "b_deg": 20.0, "origin": [0.0, 0.0, 0.0] });
-    if let Some(basis) = basis {
-        tilt["basis_version"] = basis.into();
-    }
+    if let Some(basis) = basis { tilt["basis_version"] = basis.into(); }
     params["contour"]["tilt"] = tilt;
     file["entities"][row]["operation"]["params"] = params;
     let expected_basis = basis.unwrap_or(0);
@@ -312,42 +301,19 @@ fn v65_tilt_steps_up(basis: Option<u8>) {
     let entity = model::find_by_name(&loaded, NAME).unwrap();
     let definition = model::operation_of(&loaded, &entity).unwrap();
     let tilt = definition.params.tilt().unwrap();
-    assert_eq!(
-        (tilt.basis_version, tilt.a_deg, tilt.b_deg),
-        (expected_basis, 30.0, 20.0)
-    );
+    assert_eq!((tilt.basis_version, tilt.a_deg, tilt.b_deg), (expected_basis, 30.0, 20.0));
     let point = tilt.frame().unwrap().to_world(Point3::new(7.0, 11.0, 13.0));
     let text = project::save_text(&loaded).unwrap();
     let saved: Value = serde_json::from_str(&text).unwrap();
     file["version"] = project::PROJECT_VERSION.into();
-    file["entities"][row]["operation"]["params"]["contour"]["tilt"]["basis_version"] =
-        expected_basis.into();
-    assert_eq!(
-        saved, file,
-        "only the version and an unstated legacy basis may change"
-    );
+    file["entities"][row]["operation"]["params"]["contour"]["tilt"]["basis_version"] = expected_basis.into();
+    assert_eq!(saved, file, "only the version and an unstated legacy basis may change");
     let reloaded = opened(&text);
     let entity = model::find_by_name(&reloaded, NAME).unwrap();
     let again = model::operation_of(&reloaded, &entity).unwrap();
-    assert_eq!(
-        again.params, definition.params,
-        "the entire contour definition survives"
-    );
-    assert_eq!(
-        again
-            .params
-            .tilt()
-            .unwrap()
-            .frame()
-            .unwrap()
-            .to_world(Point3::new(7.0, 11.0, 13.0)),
-        point
-    );
-    assert_eq!(
-        project::save_text(&reloaded).unwrap(),
-        text,
-        "the migrated file is byte-stable"
-    );
+    assert_eq!(again.params, definition.params, "the entire contour definition survives");
+    assert_eq!(again.params.tilt().unwrap().frame().unwrap().to_world(Point3::new(7.0, 11.0, 13.0)), point);
+    assert_eq!(project::save_text(&reloaded).unwrap(), text, "the migrated file is byte-stable");
 }
 
 #[test]

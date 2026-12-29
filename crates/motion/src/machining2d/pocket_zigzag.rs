@@ -3,12 +3,12 @@
 //! On the rotary wrap (#3168) a ring that wraps the seam skips the seam's
 //! two cover copies - one azimuth - and keeps one period per arc.
 
+use crate::cl::lattice;
+use crate::geo2d::{Point2, Region};
 use super::face::{GenError, band};
 use super::ring_chain::travel;
 use super::slots::chord_clears;
 use super::waterscan::scan_row;
-use crate::cl::lattice;
-use crate::geo2d::{Point2, Region};
 
 /// Rows followed by each rest area's closed boundary. A gap up to 0.01 mm
 /// prevents rounded scan endpoints crossing the closing ring; the ring
@@ -17,11 +17,7 @@ use crate::geo2d::{Point2, Region};
 /// on the 1 um lattice (the gap holds them inside): a helix entry snaps
 /// its turns there, and an off-lattice start made two levels' helices
 /// at one start read as crossing chords (#3021).
-pub(super) fn closed_zigzag_passes(
-    center: &Region,
-    step: f64,
-    climb: bool,
-) -> Result<Vec<Vec<Point2>>, GenError> {
+pub(super) fn closed_zigzag_passes(center: &Region, step: f64, climb: bool) -> Result<Vec<Vec<Point2>>, GenError> {
     ringed_passes(center, step, climb, None)
 }
 
@@ -49,11 +45,7 @@ pub(crate) fn ringed_passes(
     seam: Option<SeamWrap>,
 ) -> Result<Vec<Vec<Point2>>, GenError> {
     let rows = center.offset(-0.01_f64.min(step * 0.25))?;
-    let mut passes = if rows.is_empty() {
-        Vec::new()
-    } else {
-        zigzag_passes(&rows, step, climb)?
-    };
+    let mut passes = if rows.is_empty() { Vec::new() } else { zigzag_passes(&rows, step, climb)? };
     for p in passes.iter_mut().flatten() {
         *p = Point2::new(lattice(p.x), lattice(p.y));
     }
@@ -99,9 +91,8 @@ fn boundary_rings(points: &[Point2], climb: bool, seam: Option<SeamWrap>) -> Vec
     // its own extent (`one_period`); a shorter one closes - only a real
     // seam run may leave a pass open, for an open pass drops its closing
     // wall edge (PR #3496 review).
-    let has_seam_vertex = pts
-        .iter()
-        .any(|p| (p.x - sm.lo).abs() <= edge_tol || (p.x - sm.hi).abs() <= edge_tol);
+    let has_seam_vertex =
+        pts.iter().any(|p| (p.x - sm.lo).abs() <= edge_tol || (p.x - sm.hi).abs() <= edge_tol);
     if !has_seam_vertex && max - min < sm.period - span_tol {
         return closed_ring(pts);
     }
@@ -135,10 +126,7 @@ fn closed_ring(mut pts: Vec<Point2>) -> Vec<Vec<Point2>> {
 /// comes back whole and open; `boundary_rings` closes such a loop before
 /// this helper runs, and keeps that branch for a direct caller.
 fn seam_open_arcs(pts: &[Point2], a: f64, b: f64, tol: f64) -> Vec<Vec<Point2>> {
-    let flags: Vec<bool> = pts
-        .iter()
-        .map(|p| (p.x - a).abs() <= tol || (p.x - b).abs() <= tol)
-        .collect();
+    let flags: Vec<bool> = pts.iter().map(|p| (p.x - a).abs() <= tol || (p.x - b).abs() <= tol).collect();
     if !flags.iter().any(|&f| f) {
         return vec![pts.to_vec()];
     }
@@ -214,11 +202,7 @@ fn one_period(arc: &[Point2], period: f64) -> Option<Vec<Point2>> {
 /// the extremes kept: a row on the area's own boundary is the pass whose
 /// edge grazes the wall, and dropping it would leave the wall's last band
 /// standing.
-pub(super) fn zigzag_passes(
-    center: &Region,
-    stepover: f64,
-    climb: bool,
-) -> Result<Vec<Vec<Point2>>, GenError> {
+pub(super) fn zigzag_passes(center: &Region, stepover: f64, climb: bool) -> Result<Vec<Vec<Point2>>, GenError> {
     let (lo, hi) = match center.bounds() {
         Some(b) => b,
         None => return Err(GenError::Empty("empty pocket region".into())),
@@ -265,16 +249,7 @@ pub(super) fn zigzag_passes(
 /// loop's ring passes, exactly as the Zigzag level's planner takes them,
 /// with the seam's `(lo, hi, period, reach)`. Not a public API.
 #[doc(hidden)]
-pub fn boundary_rings_probe(
-    points: &[Point2],
-    climb: bool,
-    seam: Option<(f64, f64, f64, f64)>,
-) -> Vec<Vec<Point2>> {
-    let seam = seam.map(|(lo, hi, period, reach)| SeamWrap {
-        lo,
-        hi,
-        period,
-        reach,
-    });
+pub fn boundary_rings_probe(points: &[Point2], climb: bool, seam: Option<(f64, f64, f64, f64)>) -> Vec<Vec<Point2>> {
+    let seam = seam.map(|(lo, hi, period, reach)| SeamWrap { lo, hi, period, reach });
     boundary_rings(points, climb, seam)
 }

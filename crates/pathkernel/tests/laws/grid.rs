@@ -37,14 +37,7 @@ impl Grid {
         }
         let nx = ((hi.x - lo.x) / h).ceil() as usize + 1;
         let ny = ((hi.y - lo.y) / h).ceil() as usize + 1;
-        let mut g = Self {
-            x0: lo.x,
-            y0: lo.y,
-            h,
-            nx,
-            ny,
-            cells: Vec::with_capacity(nx * ny),
-        };
+        let mut g = Self { x0: lo.x, y0: lo.y, h, nx, ny, cells: Vec::with_capacity(nx * ny) };
         for j in 0..ny {
             for i in 0..nx {
                 let c = g.centre(i, j);
@@ -55,10 +48,7 @@ impl Grid {
     }
 
     fn centre(&self, i: usize, j: usize) -> Point2 {
-        Point2::new(
-            self.x0 + (i as f64 + 0.5) * self.h,
-            self.y0 + (j as f64 + 0.5) * self.h,
-        )
+        Point2::new(self.x0 + (i as f64 + 0.5) * self.h, self.y0 + (j as f64 + 0.5) * self.h)
     }
 
     /// The index and the centre of each cell whose centre is within `r` of `c`.
@@ -89,16 +79,8 @@ impl Grid {
     /// The share of the disc that holds material (cells off the grid are air).
     pub fn fill(&self, c: Point2, r: f64) -> f64 {
         let all = std::f64::consts::PI * r * r / (self.h * self.h);
-        let hit = self
-            .disc(c, r)
-            .iter()
-            .filter(|(k, _)| self.cells[*k])
-            .count();
-        if all > 0.0 {
-            (hit as f64 / all).min(1.0)
-        } else {
-            0.0
-        }
+        let hit = self.disc(c, r).iter().filter(|(k, _)| self.cells[*k]).count();
+        if all > 0.0 { (hit as f64 / all).min(1.0) } else { 0.0 }
     }
 
     /// True when the cell at `p` holds material (off the grid: air).
@@ -122,10 +104,7 @@ impl Grid {
             .filter(|deg| {
                 let t = f64::from(*deg).to_radians();
                 let (a, b) = (t.cos() * edge, t.sin() * edge);
-                self.material(Point2::new(
-                    c.x + a * d.x + b * n.x,
-                    c.y + a * d.y + b * n.y,
-                ))
+                self.material(Point2::new(c.x + a * d.x + b * n.x, c.y + a * d.y + b * n.y))
             })
             .count();
         let angle = (touch as f64).to_radians().min(std::f64::consts::PI);
@@ -192,8 +171,7 @@ const VERTICAL: f64 = 1e-6;
 /// descent that moved in the air and then plunged read as a ramp.
 pub fn descent_travel(d: &[PlanePoint]) -> Vec<f64> {
     let len = |w: &[PlanePoint]| dist(w[0].at(), w[1].at());
-    let vertical =
-        |w: &[PlanePoint]| len(w) <= VERTICAL && (w[0].depth() - w[1].depth()).abs() > VERTICAL;
+    let vertical = |w: &[PlanePoint]| len(w) <= VERTICAL && (w[0].depth() - w[1].depth()).abs() > VERTICAL;
     let mut out = vec![0.0; d.len()];
     let mut start = 0;
     for end in 1..=d.len() {
@@ -202,10 +180,7 @@ pub fn descent_travel(d: &[PlanePoint]) -> Vec<f64> {
         }
         let run = d[start..end].windows(2).map(len).fold(0.0, |a, b| a + b);
         // The first point of a later run is the foot of its vertical move.
-        out[start..end]
-            .iter_mut()
-            .skip(usize::from(start > 0))
-            .for_each(|t| *t = run);
+        out[start..end].iter_mut().skip(usize::from(start > 0)).for_each(|t| *t = run);
         start = end;
     }
     out
@@ -225,26 +200,11 @@ pub fn walk(plan: &Plan, stock: &Region, r: f64) -> Option<Walk> {
                 // first descent point is read too, so a plunge there gives
                 // that point no travel. The approach point's own value is
                 // dropped.
-                let path: Vec<PlanePoint> = e
-                    .approach()
-                    .last()
-                    .into_iter()
-                    .chain(e.descent())
-                    .copied()
-                    .collect();
+                let path: Vec<PlanePoint> = e.approach().last().into_iter().chain(e.descent()).copied().collect();
                 let travel = descent_travel(&path);
-                let travel = travel
-                    .get(usize::from(!e.approach().is_empty())..)
-                    .unwrap_or_default();
+                let travel = travel.get(usize::from(!e.approach().is_empty())..).unwrap_or_default();
                 for (p, &travel) in e.descent().iter().zip(travel) {
-                    let read = EntryRead {
-                        index: ne,
-                        at: p.at(),
-                        fill: g.fill(p.at(), r),
-                        into_material,
-                        kind: e.kind(),
-                        travel,
-                    };
+                    let read = EntryRead { index: ne, at: p.at(), fill: g.fill(p.at(), r), into_material, kind: e.kind(), travel };
                     w.entries.push(read);
                 }
                 for p in e.descent() {
@@ -254,11 +214,7 @@ pub fn walk(plan: &Plan, stock: &Region, r: f64) -> Option<Walk> {
             }
             Step::Cut(c) => {
                 for (p, d) in samples(&poly(c.curve()), r / 4.0) {
-                    w.cuts.push(CutRead {
-                        index: nc,
-                        at: p,
-                        load: g.engagement(p, d, r),
-                    });
+                    w.cuts.push(CutRead { index: nc, at: p, load: g.engagement(p, d, r) });
                     g.clear_disc(p, r);
                 }
                 nc += 1;

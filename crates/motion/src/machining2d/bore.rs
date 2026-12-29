@@ -76,11 +76,7 @@ pub fn bore_started_ranges(
 /// [`bore_started`] with the stock that stands over each hole (#9019, by
 /// hole index). Over the mouth it is the top that a rings hole's first
 /// entry starts above; the cut levels do not move. A helix ignores it.
-pub fn bore_carried(
-    p: &BoreParams,
-    pass_start: PassStart,
-    over: &[Option<f64>],
-) -> Result<Toolpath, GenError> {
+pub fn bore_carried(p: &BoreParams, pass_start: PassStart, over: &[Option<f64>]) -> Result<Toolpath, GenError> {
     Ok(bore_carried_inner(p, pass_start, over)?.0)
 }
 
@@ -129,16 +125,8 @@ fn bore_carried_inner(
         let cert = disk.as_ref().map(Cert::Region);
         // #871: a part-way refusal hands back the holes bored so far.
         let through = h.through.then_some(p.through_allowance);
-        let count = bore_ring_count(
-            h.radius,
-            p.tool_diameter,
-            p.corner_radius,
-            p.stock_to_leave,
-            through,
-        )
-        .ok_or_else(|| {
-            GenError::Invalid("bore radial plan exceeds its floor reach or ring budget".into())
-        })?;
+        let count = bore_ring_count(h.radius, p.tool_diameter, p.corner_radius, p.stock_to_leave, through)
+            .ok_or_else(|| GenError::Invalid("bore radial plan exceeds its floor reach or ring budget".into()))?;
         // #3756: the rings are the shared circle ring set (#3755): a
         // polygon of `tolerance`-budgeted chords - what the dives and the
         // links are placed on - whose cut rides the polygon's two exact
@@ -156,11 +144,7 @@ fn bore_carried_inner(
         }
         for (i, &k) in order.iter().enumerate() {
             let rho = rc * (k as f64 / count as f64);
-            let phase = if i.is_multiple_of(2) {
-                0
-            } else {
-                ring_chords(rho, p.tolerance) / 2
-            };
+            let phase = if i.is_multiple_of(2) { 0 } else { ring_chords(rho, p.tolerance) / 2 };
             let ring = ring_loop(h.xy, rho, p.climb, phase, p.tolerance);
             if i == 0 {
                 // #3360/#1556: the dive lands at the centre and the radial
@@ -213,31 +197,17 @@ fn bore_carried_inner(
             hole = hole.with_zig_legs(crate::links::MAX_BORE_ZIG_LEGS);
         }
         let over = over.get(at).copied().flatten().filter(|z| z.is_finite());
-        let hole = hole
-            .with_top(over.map_or(h.top_z, |z| z.max(h.top_z)))
-            .with_ring_links(Some(ring_links));
+        let hole = hole.with_top(over.map_or(h.top_z, |z| z.max(h.top_z))).with_ring_links(Some(ring_links));
 
         // The cross between holes is `run_level_walks`' own first-entry
         // law: it lifts to clearance, positions over the dive point,
         // and only then opens the ladder - the same motion the pocket
         // posts between its islands, so no second hop is added here.
-        run_level_walks(
-            &mut b,
-            &passes,
-            &zs,
-            &hole,
-            Some(&runs),
-            cert.as_ref(),
-            cert.as_ref(),
-        );
+        run_level_walks(&mut b, &passes, &zs, &hole, Some(&runs), cert.as_ref(), cert.as_ref());
         // Close this hole at the clearance plane so the next hole's
         // hop (or the path's end) starts from a safe Z.
         let cur = b.at();
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(cur.x, cur.y, p.clearance_z),
-            None,
-        );
+        b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
         ranges.push(start_idx..b.moves().len());
     }
 

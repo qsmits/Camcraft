@@ -141,11 +141,7 @@ fn cycle99_refuses_each_unsupported_or_unsafe_record_field() {
         "expected hand refusal with threadingMode=g33, got: {:?}",
         out_hand.warnings
     );
-    assert!(
-        !out_hand.program.contains("CYCLE99("),
-        "{}",
-        out_hand.program
-    );
+    assert!(!out_hand.program.contains("CYCLE99("), "{}", out_hand.program);
 
     // 7. InfeedAngle exceeds tool flank angle (70 deg => IANG=35 > 30)
     let mut r = base_thread();
@@ -210,9 +206,7 @@ fn cycle99_writes_iang_from_record_bounds_app_and_selects_vari() {
     let out_int = run(&mch, &thread_stream_with(int_depth), &opts);
     assert!(out_int.warnings.is_empty(), "{:?}", out_int.warnings);
     assert!(
-        out_int
-            .program
-            .contains("CYCLE99(0.000,18.160,-15.000,18.160,")
+        out_int.program.contains("CYCLE99(0.000,18.160,-15.000,18.160,")
             && out_int.program.contains(",300102,"),
         "expected internal DM=18.160 and VARI=300102:\n{}",
         out_int.program
@@ -291,12 +285,7 @@ fn assert_g17_brackets_all_z_moves(program: &str, label: &str) {
 fn centre_line_drill_and_tap_select_g17_before_first_z_move_and_g18_after_retract() {
     let mch = lathe_mch();
     let cases = [
-        (
-            "801t drill",
-            CycleKind::Drill,
-            0.0,
-            json!({"variant": "801t"}),
-        ),
+        ("801t drill", CycleKind::Drill, 0.0, json!({"variant": "801t"})),
         ("801t tap", CycleKind::Tap, 0.0, json!({"variant": "801t"})),
         (
             "808d useCycles=false drill",
@@ -310,36 +299,16 @@ fn centre_line_drill_and_tap_select_g17_before_first_z_move_and_g18_after_retrac
             0.0,
             json!({"variant": "808d", "useCycles": false}),
         ),
-        (
-            "808d CYCLE81",
-            CycleKind::Drill,
-            0.0,
-            json!({"variant": "808d"}),
-        ),
-        (
-            "808d CYCLE83",
-            CycleKind::Peck,
-            3.0,
-            json!({"variant": "808d"}),
-        ),
-        (
-            "808d CYCLE84",
-            CycleKind::Tap,
-            0.0,
-            json!({"variant": "808d"}),
-        ),
+        ("808d CYCLE81", CycleKind::Drill, 0.0, json!({"variant": "808d"})),
+        ("808d CYCLE83", CycleKind::Peck, 3.0, json!({"variant": "808d"})),
+        ("808d CYCLE84", CycleKind::Tap, 0.0, json!({"variant": "808d"})),
         (
             "808d CYCLE840",
             CycleKind::FloatingTap,
             0.0,
             json!({"variant": "808d"}),
         ),
-        (
-            "808d CYCLE85",
-            CycleKind::Ream,
-            0.0,
-            json!({"variant": "808d"}),
-        ),
+        ("808d CYCLE85", CycleKind::Ream, 0.0, json!({"variant": "808d"})),
     ];
     for (label, kind, peck, opts) in cases {
         let out = run(&mch, &hole_stream(kind, peck), &opts);

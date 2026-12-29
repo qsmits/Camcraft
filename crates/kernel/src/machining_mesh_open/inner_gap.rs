@@ -44,11 +44,7 @@ const STAGE: &str = "checking sheet gaps";
 #[must_use]
 pub fn reach_mm(tol_mm: f64) -> f64 {
     let four = 4.0 * tol_mm;
-    if four.is_finite() && four > MIN_REACH_MM {
-        four
-    } else {
-        MIN_REACH_MM
-    }
+    if four.is_finite() && four > MIN_REACH_MM { four } else { MIN_REACH_MM }
 }
 
 struct Side {
@@ -67,9 +63,7 @@ fn dot(p: P3, q: P3) -> f64 {
 
 /// Points in x, then y, then z order (`total_cmp`: no NaN panics).
 fn lexi(p: P3, q: P3) -> std::cmp::Ordering {
-    p[0].total_cmp(&q[0])
-        .then(p[1].total_cmp(&q[1]))
-        .then(p[2].total_cmp(&q[2]))
+    p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1])).then(p[2].total_cmp(&q[2]))
 }
 
 /// Every side used by exactly one triangle, with that triangle's face;
@@ -94,11 +88,7 @@ fn open_sides(mesh: &MachiningMesh) -> Vec<Side> {
         })
         .collect();
     // HashMap order is not stable: sort so the note is the same each run.
-    out.sort_by(|p, q| {
-        p.face
-            .cmp(&q.face)
-            .then(p.a.partial_cmp(&q.a).unwrap_or(std::cmp::Ordering::Equal))
-    });
+    out.sort_by(|p, q| p.face.cmp(&q.face).then(p.a.partial_cmp(&q.a).unwrap_or(std::cmp::Ordering::Equal)));
     out
 }
 
@@ -111,11 +101,7 @@ fn cell_of(p: P3, cell: f64) -> [i64; 3] {
 /// One note when the sheet has open sides inside it, or when it is too
 /// large to check; `None` when its open sides are all its own boundary.
 /// Refused only when `stop` fires.
-pub(super) fn inner_gap_note(
-    mesh: &MachiningMesh,
-    tol_mm: f64,
-    stop: &CancelToken,
-) -> Result<Option<String>, MeshRefusal> {
+pub(super) fn inner_gap_note(mesh: &MachiningMesh, tol_mm: f64, stop: &CancelToken) -> Result<Option<String>, MeshRefusal> {
     let reach = reach_mm(tol_mm);
     let sides = open_sides(mesh);
     if sides.len() < 2 {
@@ -126,20 +112,11 @@ pub(super) fn inner_gap_note(
     let samples = |s: &Side| -> usize {
         let len = dot(sub(s.b, s.a), sub(s.b, s.a)).sqrt();
         let n = (len / reach).ceil();
-        if n.is_finite() && n < MAX_GRID_ENTRIES as f64 {
-            (n as usize).max(1)
-        } else {
-            MAX_GRID_ENTRIES
-        }
+        if n.is_finite() && n < MAX_GRID_ENTRIES as f64 { (n as usize).max(1) } else { MAX_GRID_ENTRIES }
     };
-    let entries = sides.iter().fold(0usize, |acc, s| {
-        acc.saturating_add(samples(s).saturating_add(1))
-    });
+    let entries = sides.iter().fold(0usize, |acc, s| acc.saturating_add(samples(s).saturating_add(1)));
     if entries > MAX_GRID_ENTRIES {
-        let length: f64 = sides
-            .iter()
-            .map(|s| dot(sub(s.b, s.a), sub(s.b, s.a)).sqrt())
-            .sum();
+        let length: f64 = sides.iter().map(|s| dot(sub(s.b, s.a), sub(s.b, s.a)).sqrt()).sum();
         return Ok(Some(format!(
             "the free edges of the sheet were not checked for gaps between its faces: {length:.0} mm of free edge is too long for the check"
         )));
@@ -178,32 +155,20 @@ pub(super) fn inner_gap_note(
     for (i, a) in sides.iter().enumerate() {
         let da = sub(a.b, a.a);
         let la = dot(da, da).sqrt();
-        let m = [
-            a.a[0] + da[0] * 0.5,
-            a.a[1] + da[1] * 0.5,
-            a.a[2] + da[2] * 0.5,
-        ];
+        let m = [a.a[0] + da[0] * 0.5, a.a[1] + da[1] * 0.5, a.a[2] + da[2] * 0.5];
         let c = cell_of(m, reach);
         for dx in -2..=2_i64 {
             for dy in -2..=2_i64 {
                 for dz in -2..=2_i64 {
-                    let key = [
-                        c[0].saturating_add(dx),
-                        c[1].saturating_add(dy),
-                        c[2].saturating_add(dz),
-                    ];
+                    let key = [c[0].saturating_add(dx), c[1].saturating_add(dy), c[2].saturating_add(dz)];
                     let Some(list) = grid.get(&key) else { continue };
                     for &j in list {
-                        let Some(slot) = seen.get_mut(j as usize) else {
-                            continue;
-                        };
+                        let Some(slot) = seen.get_mut(j as usize) else { continue };
                         if *slot == i {
                             continue;
                         }
                         *slot = i;
-                        let Some(b) = sides.get(j as usize) else {
-                            continue;
-                        };
+                        let Some(b) = sides.get(j as usize) else { continue };
                         if b.face == a.face {
                             continue;
                         }
@@ -219,15 +184,10 @@ pub(super) fn inner_gap_note(
                         let foot = [b.a[0] + db[0] * t, b.a[1] + db[1] * t, b.a[2] + db[2] * t];
                         let off = sub(m, foot);
                         let dist = dot(off, off).sqrt();
-                        if dist.is_nan()
-                            || dist > reach
-                            || (dot(da, db).abs() / (la * lb)) < MIN_PARALLEL_COS
-                        {
+                        if dist.is_nan() || dist > reach || (dot(da, db).abs() / (la * lb)) < MIN_PARALLEL_COS {
                             continue;
                         }
-                        let (w, at) = pairs
-                            .entry((a.face.min(b.face), a.face.max(b.face)))
-                            .or_insert((0.0, m));
+                        let (w, at) = pairs.entry((a.face.min(b.face), a.face.max(b.face))).or_insert((0.0, m));
                         *w = w.max(dist);
                         if lexi(m, *at).is_lt() {
                             *at = m;
@@ -245,20 +205,10 @@ pub(super) fn inner_gap_note(
     let named: Vec<String> = order
         .into_iter()
         .take(MAX_PAIRS_NAMED)
-        .map(|((p, q), (w, _))| {
-            format!(
-                "face {} and face {} ({w:.3} mm apart)",
-                p.saturating_add(1),
-                q.saturating_add(1)
-            )
-        })
+        .map(|((p, q), (w, _))| format!("face {} and face {} ({w:.3} mm apart)", p.saturating_add(1), q.saturating_add(1)))
         .collect();
     let more = pairs.len().saturating_sub(MAX_PAIRS_NAMED);
-    let tail = if more > 0 {
-        format!(", and {more} more face pair(s)")
-    } else {
-        String::new()
-    };
+    let tail = if more > 0 { format!(", and {more} more face pair(s)") } else { String::new() };
     Ok(Some(format!(
         "open sides inside the sheet: the free edges of {}{tail} run side by side within {reach:.3} mm, not stitched (a crack in the mesh)",
         named.join(", ")

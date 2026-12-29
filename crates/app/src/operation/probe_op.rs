@@ -14,9 +14,9 @@
 use crate::cl::Toolpath;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
-use crate::probing::{ProbeDir, ProbeMode, ProbeParams, probe_cycle, rect_refusal};
+use crate::probing::{probe_cycle, rect_refusal, ProbeDir, ProbeMode, ProbeParams};
 use crate::tools::{Tool, ToolGeom, ToolKind};
-use crate::verify::{BodyBands, Cutter, SolidLaw, Warning, solid_hits};
+use crate::verify::{solid_hits, BodyBands, Cutter, SolidLaw, Warning};
 use camcraft_tools::holder_profile::{HolderBand, HolderStack};
 
 use super::types::OpParams;
@@ -48,19 +48,11 @@ pub fn search_advisory(path: &Toolpath, overtravel: f64) -> Option<Warning> {
         return None;
     }
     let at = path.probes.first().map_or(0, |t| t.index);
-    Some(Warning::ProbeSearch {
-        at,
-        mm: overtravel,
-        limit_mm: SEARCH_LIMIT_MM,
-    })
+    Some(Warning::ProbeSearch { at, mm: overtravel, limit_mm: SEARCH_LIMIT_MM })
 }
 
 /// The cycle's numbers from the op's, with the resolved safe plane.
-pub(super) fn probe_params(
-    params: &OpParams,
-    tool: &Tool,
-    clearance_z: f64,
-) -> Result<ProbeParams, GenError> {
+pub(super) fn probe_params(params: &OpParams, tool: &Tool, clearance_z: f64) -> Result<ProbeParams, GenError> {
     let OpParams::Probe {
         mode,
         dir,
@@ -89,14 +81,10 @@ pub(super) fn probe_params(
         )));
     }
     if !(tolerance.is_finite() && *tolerance > 0.0) {
-        return Err(GenError::Invalid(
-            "the probe tolerance must be positive".into(),
-        ));
+        return Err(GenError::Invalid("the probe tolerance must be positive".into()));
     }
     if set_wcs.is_some_and(|s| s > 5) {
-        return Err(GenError::Invalid(
-            "the work offset to set must be one of G54..G59".into(),
-        ));
+        return Err(GenError::Invalid("the work offset to set must be one of G54..G59".into()));
     }
     Ok(ProbeParams {
         mode: *mode,
@@ -125,18 +113,8 @@ pub(super) fn probe_params(
 /// or is no touch probe is the tool door's to name: the room is then
 /// judged for the back-off alone, which no ball can better. Open for
 /// every other kind and mode.
-pub fn rect_gate(
-    world: &flecs_ecs::prelude::World,
-    params: &OpParams,
-    tool: &str,
-) -> Result<(), String> {
-    let OpParams::Probe {
-        mode,
-        size,
-        backoff,
-        ..
-    } = params
-    else {
+pub fn rect_gate(world: &flecs_ecs::prelude::World, params: &OpParams, tool: &str) -> Result<(), String> {
+    let OpParams::Probe { mode, size, backoff, .. } = params else {
         return Ok(());
     };
     if !mode.is_rect() {
@@ -162,9 +140,7 @@ pub(super) fn generate_probe(
     let p = probe_params(params, tool, clearance_z)?;
     let path = probe_cycle(&p)?;
     let mut warns = stylus_hits_excess(&path, tool.diameter * 0.5, facets, excess);
-    warns.extend(stylus_reach_hits_excess(
-        &path, tool, stack, facets, &warns, excess,
-    ));
+    warns.extend(stylus_reach_hits_excess(&path, tool, stack, facets, &warns, excess));
     warns.extend(bore_touch_reach(&path, &p, facets, excess));
     warns.extend(search_advisory(&path, p.overtravel));
     Ok((path, warns))
@@ -196,12 +172,7 @@ pub fn stylus_slack(excess: f64) -> f64 {
 /// [`stylus_hits`] on a model `excess` coarser than promised (#1053):
 /// the slack gives the excess back ([`stylus_slack`]).
 #[must_use]
-pub fn stylus_hits_excess(
-    path: &Toolpath,
-    ball_r: f64,
-    facets: &[Triangle],
-    excess: f64,
-) -> Vec<Warning> {
+pub fn stylus_hits_excess(path: &Toolpath, ball_r: f64, facets: &[Triangle], excess: f64) -> Vec<Warning> {
     let floor = ball_r - stylus_slack(excess);
     let centre = |q: Point3| Point3::new(q.x, q.y, q.z + ball_r);
     path.moves
@@ -234,11 +205,7 @@ pub fn stylus_cutter(tool: &Tool, stack: Option<&HolderStack>) -> Cutter {
     let r = tool.diameter * 0.5;
     let g = tool.geom();
     let body_len = g.shank_len.max(0.0) + g.holder_len.max(0.0);
-    let body_r = if g.holder_len > 0.0 {
-        g.shank_radius.max(g.holder_radius)
-    } else {
-        g.shank_radius
-    };
+    let body_r = if g.holder_len > 0.0 { g.shank_radius.max(g.holder_radius) } else { g.shank_radius };
     let c = Cutter {
         radius: r,
         corner_r: r,
@@ -251,13 +218,9 @@ pub fn stylus_cutter(tool: &Tool, stack: Option<&HolderStack>) -> Cutter {
         body: None,
         neck: None,
         undercut: None,
-        pilot: None,
-        outline: None,
+        pilot: None, outline: None,
     };
-    Cutter {
-        body: stack.and_then(|s| stylus_body(&g, &c, s)),
-        ..c
-    }
+    Cutter { body: stack.and_then(|s| stylus_body(&g, &c, s)), ..c }
 }
 
 /// The stylus's bands above its stem (#842): the probe body over the
@@ -280,21 +243,10 @@ fn stylus_body(g: &ToolGeom, c: &Cutter, stack: &HolderStack) -> Option<BodyBand
     };
     let mut bands = Vec::with_capacity(stack.bands.len() + 1);
     if g.shank_len > 0.0 {
-        bands.push(HolderBand {
-            above: g.flute_len,
-            len: g.shank_len,
-            r: g.shank_radius,
-        });
+        bands.push(HolderBand { above: g.flute_len, len: g.shank_len, r: g.shank_radius });
     }
     bands.extend_from_slice(&stack.bands);
-    BodyBands::of(
-        &sg,
-        &HolderStack {
-            bands,
-            top: stack.top,
-            neck: Vec::new(),
-        },
-    )
+    BodyBands::of(&sg, &HolderStack { bands, top: stack.top, neck: Vec::new() })
 }
 
 /// The reach half of the protected-move law (#172): every move swept
@@ -330,21 +282,12 @@ pub fn stylus_reach_hits_excess(
     ball: &[Warning],
     excess: f64,
 ) -> Vec<Warning> {
-    let law = SolidLaw {
-        step: 0.5,
-        allow: stylus_slack(excess),
-        hole_walls: false,
-    };
-    let convicted = |at: usize| {
-        ball.iter()
-            .any(|w| matches!(*w, Warning::Gouge { at: b } if b == at))
-    };
+    let law = SolidLaw { step: 0.5, allow: stylus_slack(excess), hole_walls: false };
+    let convicted = |at: usize| ball.iter().any(|w| matches!(*w, Warning::Gouge { at: b } if b == at));
     solid_hits(path, facets, &stylus_cutter(tool, stack), &law)
         .into_iter()
         .filter(|w| match *w {
-            Warning::Gouge { at } | Warning::RapidInPart { at } | Warning::ShankHit { at, .. } => {
-                !convicted(at)
-            }
+            Warning::Gouge { at } | Warning::RapidInPart { at } | Warning::ShankHit { at, .. } => !convicted(at),
             _ => true,
         })
         .collect()
@@ -363,35 +306,25 @@ pub fn stylus_reach_hits_excess(
 /// so the excess joins the budget; `wall_mm` is the distance to the
 /// nearest surface the ray finds, `None` when the model has none.
 #[must_use]
-pub fn bore_touch_reach(
-    path: &Toolpath,
-    p: &ProbeParams,
-    facets: &[Triangle],
-    excess: f64,
-) -> Vec<Warning> {
+pub fn bore_touch_reach(path: &Toolpath, p: &ProbeParams, facets: &[Triangle], excess: f64) -> Vec<Warning> {
     if p.mode != ProbeMode::Bore {
         return Vec::new();
     }
     let origin = Point3::new(p.target.x, p.target.y, p.target.z - p.depth);
     let limit = p.radius + p.overtravel + excess;
-    [
-        ProbeDir::XPos,
-        ProbeDir::XNeg,
-        ProbeDir::YPos,
-        ProbeDir::YNeg,
-    ]
-    .into_iter()
-    .enumerate()
-    .filter_map(|(k, d)| {
-        let wall = ray_wall(origin, d.unit(), facets);
-        wall.is_none_or(|w| w > limit).then(|| Warning::ProbeReach {
-            at: path.probes.get(2 * k).map_or(0, |t| t.index),
-            touch: u32::try_from(k).unwrap_or(u32::MAX),
-            wall_mm: wall,
-            limit_mm: limit,
+    [ProbeDir::XPos, ProbeDir::XNeg, ProbeDir::YPos, ProbeDir::YNeg]
+        .into_iter()
+        .enumerate()
+        .filter_map(|(k, d)| {
+            let wall = ray_wall(origin, d.unit(), facets);
+            wall.is_none_or(|w| w > limit).then(|| Warning::ProbeReach {
+                at: path.probes.get(2 * k).map_or(0, |t| t.index),
+                touch: u32::try_from(k).unwrap_or(u32::MAX),
+                wall_mm: wall,
+                limit_mm: limit,
+            })
         })
-    })
-    .collect()
+        .collect()
 }
 
 /// The distance to the nearest facet a ray from `from` toward `dir`

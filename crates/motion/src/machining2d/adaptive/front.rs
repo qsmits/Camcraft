@@ -59,9 +59,7 @@ pub(super) fn rotate_to(ring: &[Point2], p: Point2) -> Vec<Point2> {
     if n == 0 {
         return ring.to_vec();
     }
-    let k = (0..n)
-        .min_by(|&i, &j| dist(ring[i], p).total_cmp(&dist(ring[j], p)))
-        .unwrap_or(0);
+    let k = (0..n).min_by(|&i, &j| dist(ring[i], p).total_cmp(&dist(ring[j], p))).unwrap_or(0);
     let mut out: Vec<Point2> = (0..=n).map(|j| ring[(k + j) % n]).collect();
     if let Some(l) = out.last_mut() {
         *l = ring[k];
@@ -72,33 +70,18 @@ pub(super) fn rotate_to(ring: &[Point2], p: Point2) -> Vec<Point2> {
 /// Unit direction from `a` to `b` (x-axis for a degenerate pair).
 pub(super) fn unit(a: Point2, b: Point2) -> Point2 {
     let l = dist(a, b);
-    if l <= 1e-12 {
-        Point2::new(1.0, 0.0)
-    } else {
-        Point2::new((b.x - a.x) / l, (b.y - a.y) / l)
-    }
+    if l <= 1e-12 { Point2::new(1.0, 0.0) } else { Point2::new((b.x - a.x) / l, (b.y - a.y) / l) }
 }
 
 /// Heading at the start / end of a polyline. (A micron-short end
 /// segment - a slice landing next to a vertex - says nothing about
 /// direction: the first point a hair away decides.)
 pub(super) fn head(pts: &[Point2]) -> Point2 {
-    let Some(&a) = pts.first() else {
-        return Point2::new(1.0, 0.0);
-    };
-    pts.iter()
-        .skip(1)
-        .find(|&&q| dist(a, q) > 1e-4)
-        .map_or(Point2::new(1.0, 0.0), |&q| unit(a, q))
+    let Some(&a) = pts.first() else { return Point2::new(1.0, 0.0) };
+    pts.iter().skip(1).find(|&&q| dist(a, q) > 1e-4).map_or(Point2::new(1.0, 0.0), |&q| unit(a, q))
 }
 
 pub(super) fn tail(pts: &[Point2]) -> Point2 {
-    let Some(&b) = pts.last() else {
-        return Point2::new(1.0, 0.0);
-    };
-    pts.iter()
-        .rev()
-        .skip(1)
-        .find(|&&q| dist(q, b) > 1e-4)
-        .map_or(Point2::new(1.0, 0.0), |&q| unit(q, b))
+    let Some(&b) = pts.last() else { return Point2::new(1.0, 0.0) };
+    pts.iter().rev().skip(1).find(|&&q| dist(q, b) > 1e-4).map_or(Point2::new(1.0, 0.0), |&q| unit(q, b))
 }

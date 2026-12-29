@@ -25,12 +25,7 @@ use crate::plunge_law::{self, Solid};
 /// (byte-identical: `run` is called once). Otherwise a path that plunges
 /// into `solid` is regenerated with the sloped entries forced on; if that path still plunges, the
 /// operation is refused by name.
-pub fn guard<F>(
-    center_cutting: bool,
-    solid: &Solid,
-    fp: &Finish3DParams,
-    run: F,
-) -> Result<Toolpath, GenError>
+pub fn guard<F>(center_cutting: bool, solid: &Solid, fp: &Finish3DParams, run: F) -> Result<Toolpath, GenError>
 where
     F: Fn(&Finish3DParams) -> Result<Toolpath, GenError>,
 {
@@ -98,32 +93,12 @@ where
         return Ok(path);
     }
     if fp.ramp && fp.entry_ramp {
-        plunge_law::audit_as(
-            &path,
-            false,
-            r,
-            solid,
-            ball,
-            &format!("{kind}'s entry descent"),
-        )?;
+        plunge_law::audit_as(&path, false, r, solid, ball, &format!("{kind}'s entry descent"))?;
         return Ok(path);
     }
-    let sloped = Finish3DParams {
-        ramp: true,
-        entry_ramp: true,
-        ..*fp
-    };
+    let sloped = Finish3DParams { ramp: true, entry_ramp: true, ..*fp };
     let mut path = checked_run(&sloped)?;
-    plunge_law::audit_as(
-        &path,
-        false,
-        r,
-        solid,
-        ball,
-        &format!("{kind}'s entry descent, even with ramped entries,"),
-    )?;
-    path.notes.push(format!(
-        "{NOT_CENTER_CUTTING} - {kind}'s entries ramp instead of plunging"
-    ));
+    plunge_law::audit_as(&path, false, r, solid, ball, &format!("{kind}'s entry descent, even with ramped entries,"))?;
+    path.notes.push(format!("{NOT_CENTER_CUTTING} - {kind}'s entries ramp instead of plunging"));
     Ok(path)
 }

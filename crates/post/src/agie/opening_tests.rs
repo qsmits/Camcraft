@@ -11,20 +11,12 @@ fn p(q: [f64; 2]) -> Point2 {
 }
 
 fn l(a: [f64; 2], b: [f64; 2]) -> InspectionSegment {
-    InspectionSegment {
-        start: p(a),
-        end: p(b),
-        arc: None,
-    }
+    InspectionSegment { start: p(a), end: p(b), arc: None }
 }
 
 /// An arc about `c` from `a` to `b`, turning `deg` degrees (negative: clockwise).
 fn a(c: [f64; 2], a: [f64; 2], b: [f64; 2], deg: f64) -> InspectionSegment {
-    InspectionSegment {
-        start: p(a),
-        end: p(b),
-        arc: Some((p(c), deg.to_radians())),
-    }
+    InspectionSegment { start: p(a), end: p(b), arc: Some((p(c), deg.to_radians())) }
 }
 
 /// The opening of examples/agie/reentrant-die.dxf with the lower tooth fillet
@@ -130,16 +122,10 @@ fn a_clockwise_drawing_posts_the_same_counter_clockwise_iso() {
 fn the_nearest_straight_wall_with_room_takes_the_entry() {
     // Near the left wall: the seam is its foot, and the cut goes down it first.
     let left = written(&job([-15., 0.]), &opening(1.)).unwrap();
-    assert!(
-        left.contains("N0001 G00 X-20.00000 Y0.00000 ;\r\nN0002 G01 X-20.00000 Y-10.00000 ;"),
-        "{left}"
-    );
+    assert!(left.contains("N0001 G00 X-20.00000 Y0.00000 ;\r\nN0002 G01 X-20.00000 Y-10.00000 ;"), "{left}");
     // 3 mm before the tooth tip, with exactly 3 mm of the tip on both sides.
     let tooth = written(&job([11., 0.]), &opening(1.)).unwrap();
-    assert!(
-        tooth.contains("N0001 G00 X14.00000 Y0.00000 ;\r\nN0002 G01 X14.00000 Y3.00000 ;"),
-        "{tooth}"
-    );
+    assert!(tooth.contains("N0001 G00 X14.00000 Y0.00000 ;\r\nN0002 G01 X14.00000 Y3.00000 ;"), "{tooth}");
 }
 
 #[test]
@@ -147,10 +133,7 @@ fn a_concave_arc_not_larger_than_the_rough_offset_is_refused_with_its_values() {
     for f in [0.2, 0.245] {
         let why = refusal(&job([0., -7.]), &opening(f));
         assert!(why.starts_with("Native arc offset rule"), "{why}");
-        assert!(
-            why.contains(&format!("radius {f:.5} mm")) && why.contains("offset 0.245 mm"),
-            "{why}"
-        );
+        assert!(why.contains(&format!("radius {f:.5} mm")) && why.contains("offset 0.245 mm"), "{why}");
     }
     // An R0.5 tooth fillet keeps 0.255 mm of radius on the rough pass.
     assert!(written(&job([0., -7.]), &opening(0.5)).is_ok());
@@ -163,27 +146,16 @@ fn unequal_arc_radii_on_the_grid_are_refused_with_both_radii() {
     walls[2] = l([20.00001, -10.], [20., -4.]);
     let why = refusal(&job([0., -7.]), &walls);
     assert!(why.starts_with("Native arc radius rule"), "{why}");
-    assert!(
-        why.contains("start radius 2.00000 mm and end radius 2.00001 mm"),
-        "{why}"
-    );
+    assert!(why.contains("start radius 2.00000 mm and end radius 2.00001 mm"), "{why}");
 }
 
 #[test]
 fn an_arc_without_a_common_tangent_is_refused_at_its_joint() {
     let mut walls = opening(1.);
     // The same tongue ends on a circle about X0 Y5: it meets the sides at an angle.
-    walls[13] = a(
-        [0., 5.],
-        [4., 4.],
-        [-4., 4.],
-        -(180. - 2. * (0.25f64).atan().to_degrees()),
-    );
+    walls[13] = a([0., 5.], [4., 4.], [-4., 4.], -(180. - 2. * (0.25f64).atan().to_degrees()));
     let why = refusal(&job([0., -7.]), &walls);
-    assert!(
-        why.starts_with("Native joint rule") && why.contains("X4.00000 Y4.00000"),
-        "{why}"
-    );
+    assert!(why.starts_with("Native joint rule") && why.contains("X4.00000 Y4.00000"), "{why}");
 }
 
 #[test]
@@ -191,14 +163,8 @@ fn a_sharp_inside_corner_of_the_plate_leaves_rest_and_is_refused() {
     let mut walls = opening(1.);
     walls.splice(10..13, [l([18., 12.], [4., 12.]), l([4., 12.], [4., 4.])]);
     let why = refusal(&job([0., -7.]), &walls);
-    assert!(
-        why.starts_with("Strict cover rule") && why.contains("X4.00000 Y12.00000"),
-        "{why}"
-    );
-    assert!(
-        why.contains("turns 90.000 degrees") && why.contains("leaves 0.1015 mm"),
-        "{why}"
-    );
+    assert!(why.starts_with("Strict cover rule") && why.contains("X4.00000 Y12.00000"), "{why}");
+    assert!(why.contains("turns 90.000 degrees") && why.contains("leaves 0.1015 mm"), "{why}");
 }
 
 #[test]
@@ -209,10 +175,7 @@ fn walls_closer_than_two_rough_passes_and_wire_are_refused() {
     walls[5] = l([5., -3.], [5., 3.]);
     walls[6] = l([5., 3.], [19., 3.]);
     let why = refusal(&job([0., -7.]), &walls);
-    assert!(
-        why.contains("are 1.09902 mm apart") && why.contains("more than 1.18297 mm"),
-        "{why}"
-    );
+    assert!(why.contains("are 1.09902 mm apart") && why.contains("more than 1.18297 mm"), "{why}");
 }
 
 #[test]
@@ -227,19 +190,10 @@ fn the_hole_lead_and_stock_must_clear_the_walls() {
         let error = refusal(&job(hole), &walls);
         assert!(error.contains(why), "{hole:?}: {error}");
     }
-    let tight = AgieJob {
-        stock_min: [-20.3, -30., -20.],
-        ..job([0., -7.])
-    };
+    let tight = AgieJob { stock_min: [-20.3, -30., -20.], ..job([0., -7.]) };
     assert!(refusal(&tight, &walls).contains("0.4 mm of stock beyond its walls"));
-    let thin = AgieJob {
-        stock_min: [-40., -30., -15.],
-        ..job([0., -7.])
-    };
+    let thin = AgieJob { stock_min: [-40., -30., -15.], ..job([0., -7.]) };
     assert!(refusal(&thin, &walls).contains("20 mm"));
-    let open = AgieJob {
-        side: AgieSide::Punch,
-        ..job([0., -7.])
-    };
+    let open = AgieJob { side: AgieSide::Punch, ..job([0., -7.]) };
     assert!(refusal(&open, &walls).contains("die only"));
 }

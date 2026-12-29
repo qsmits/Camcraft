@@ -15,8 +15,8 @@ use flecs_ecs::prelude::*;
 use crate::geometry::{Aabb, Point3};
 use crate::model;
 use crate::schema::Name;
-use crate::setup_rehold::Rehold;
 use crate::stock::StockShape;
+use crate::setup_rehold::Rehold;
 use crate::wcs_stock_anchor::{SAME_MM, WcsStockAnchor, counts, is_on};
 
 /// One anchored origin as it stood before the command.
@@ -52,9 +52,7 @@ impl OriginWatch {
     #[must_use]
     pub fn take(world: &World) -> Self {
         let mut named = Vec::new();
-        world.each_entity::<(&Name, &WcsStockAnchor)>(|_, (name, anchor)| {
-            named.push((name.0.clone(), anchor.clone()))
-        });
+        world.each_entity::<(&Name, &WcsStockAnchor)>(|_, (name, anchor)| named.push((name.0.clone(), anchor.clone())));
         named.sort_by(|a, b| a.0.cmp(&b.0));
         Self(
             named
@@ -63,13 +61,7 @@ impl OriginWatch {
                     let at = origin(world, &wcs)?;
                     let stock_box = model::stock_world_aabb_named(world, &anchor.stock);
                     let counted = counts(world, &wcs, &anchor, &Rehold::default());
-                    Some(Seen {
-                        wcs,
-                        anchor,
-                        at,
-                        stock_box,
-                        counted,
-                    })
+                    Some(Seen { wcs, anchor, at, stock_box, counted })
                 })
                 .collect(),
             world_id(world),
@@ -87,9 +79,7 @@ impl OriginWatch {
                     word: crate::wcs_stock_anchor::posted_word(world, &seen.wcs),
                     from: seen.at,
                     to,
-                    cylinder_corner: seen.anchor.cell[0] != 1
-                        && seen.anchor.cell[1] != 1
-                        && is_cylinder(world, &seen.anchor.stock),
+                    cylinder_corner: seen.anchor.cell[0] != 1 && seen.anchor.cell[1] != 1 && is_cylinder(world, &seen.anchor.stock),
                 })
             })
             .collect()
@@ -115,22 +105,10 @@ impl OriginWatch {
         };
         let moved = self.moved(world).into_iter().map(|m| {
             // A corner of a cylinder's bounds lies in the air.
-            let bounds = if m.cylinder_corner {
-                " (the corner of the cylinder's bounds)"
-            } else {
-                ""
-            };
-            format!(
-                "{} moved with the stock from {} to {}{bounds}",
-                m.word,
-                xyz(m.from),
-                xyz(m.to)
-            )
+            let bounds = if m.cylinder_corner { " (the corner of the cylinder's bounds)" } else { "" };
+            format!("{} moved with the stock from {} to {}{bounds}", m.word, xyz(m.from), xyz(m.to))
         });
-        let stayed = self
-            .stayed(world)
-            .into_iter()
-            .map(|w| format!("{w} stayed: moved off its point"));
+        let stayed = self.stayed(world).into_iter().map(|w| format!("{w} stayed: moved off its point"));
         moved.chain(stayed).collect()
     }
 
@@ -146,9 +124,7 @@ impl OriginWatch {
                     .is_some_and(|a| counts(world, &seen.wcs, &a, &Rehold::default()));
                 still
                     && now.is_some_and(|p| dist(seen.at, p) <= SAME_MM)
-                    && new.is_none_or(|b| {
-                        !is_on(&b, seen.anchor.cell, [seen.at.x, seen.at.y, seen.at.z])
-                    })
+                    && new.is_none_or(|b| !is_on(&b, seen.anchor.cell, [seen.at.x, seen.at.y, seen.at.z]))
             })
             .map(|(seen, _, _)| crate::wcs_stock_anchor::posted_word(world, &seen.wcs))
             .collect()
@@ -157,29 +133,18 @@ impl OriginWatch {
     /// (seen, origin now, stock box now) of each origin whose stock box
     /// changed, whose setup reads another stock than before, or that a turn
     /// carried with a carried stock (any placement there drops the anchor).
-    fn changed<'a>(
-        &'a self,
-        world: &'a World,
-    ) -> impl Iterator<Item = (&'a Seen, Option<Point3>, Option<Aabb>)> + 'a {
+    fn changed<'a>(&'a self, world: &'a World) -> impl Iterator<Item = (&'a Seen, Option<Point3>, Option<Aabb>)> + 'a {
         let same_document = self.1 == world_id(world);
-        self.0
-            .iter()
-            .filter(move |_| same_document)
-            .filter_map(move |seen| {
-                let new = model::stock_world_aabb_named(world, &seen.anchor.stock);
-                let still = model::find_by_name(world, &seen.wcs)
-                    .and_then(|e| crate::wcs_stock_anchor::of_entity(world, &e));
-                let now = origin(world, &seen.wcs);
-                let other = || {
-                    let gone = !seen.counted && now.is_some_and(|p| dist(seen.at, p) > SAME_MM);
-                    still.is_some_and(|a| {
-                        a.same_point(&seen.anchor)
-                            && (gone
-                                || counts(world, &seen.wcs, &a, &Rehold::default()) != seen.counted)
-                    })
-                };
-                (!same_box(seen.stock_box, new) || other()).then_some((seen, now, new))
-            })
+        self.0.iter().filter(move |_| same_document).filter_map(move |seen| {
+            let new = model::stock_world_aabb_named(world, &seen.anchor.stock);
+            let still = model::find_by_name(world, &seen.wcs).and_then(|e| crate::wcs_stock_anchor::of_entity(world, &e));
+            let now = origin(world, &seen.wcs);
+            let other = || {
+                let gone = !seen.counted && now.is_some_and(|p| dist(seen.at, p) > SAME_MM);
+                still.is_some_and(|a| a.same_point(&seen.anchor) && (gone || counts(world, &seen.wcs, &a, &Rehold::default()) != seen.counted))
+            };
+            (!same_box(seen.stock_box, new) || other()).then_some((seen, now, new))
+        })
     }
 }
 
@@ -193,10 +158,7 @@ fn origin(world: &World, wcs: &str) -> Option<Point3> {
 }
 
 fn dist(a: Point3, b: Point3) -> f64 {
-    (a.x - b.x)
-        .abs()
-        .max((a.y - b.y).abs())
-        .max((a.z - b.z).abs())
+    (a.x - b.x).abs().max((a.y - b.y).abs()).max((a.z - b.z).abs())
 }
 
 fn same_box(a: Option<Aabb>, b: Option<Aabb>) -> bool {

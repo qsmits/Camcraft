@@ -18,8 +18,8 @@
 //! own code over the module's single-pass generator. No vendor
 //! manual, condition table or CAM product behaviour was consulted.
 
-use super::{PATH_TOL, WireParams, cut_pass, invalid};
-use crate::cl::{Move, MoveKind, Toolpath};
+use super::{cut_pass, invalid, WireParams, PATH_TOL};
+use crate::cl::{MoveKind, Move, Toolpath};
 use crate::geo2d::{Loop, Point2};
 use crate::machining2d::GenError;
 
@@ -71,10 +71,7 @@ pub fn check_passes(rough: &WireParams, skims: &[WirePass]) -> Result<(), GenErr
     }
     for (i, s) in skims.iter().enumerate() {
         if s.condition.trim().is_empty() {
-            return Err(invalid(format!(
-                "skim {} names no EDM condition - every skim burns with a condition of its own",
-                i + 1
-            )));
+            return Err(invalid(format!("skim {} names no EDM condition - every skim burns with a condition of its own", i + 1)));
         }
         s.params(rough).door()?;
     }
@@ -125,12 +122,7 @@ pub fn check_passes(rough: &WireParams, skims: &[WirePass]) -> Result<(), GenErr
 ///
 /// # Errors
 /// [`check_passes`]'s refusals, then any pass's own.
-pub fn wire_passes(
-    loops: &[Loop],
-    chains: &[Vec<Point2>],
-    rough: &WireParams,
-    skims: &[WirePass],
-) -> Result<Toolpath, GenError> {
+pub fn wire_passes(loops: &[Loop], chains: &[Vec<Point2>], rough: &WireParams, skims: &[WirePass]) -> Result<Toolpath, GenError> {
     check_passes(rough, skims)?;
     let open = rough.side.is_open_side();
     let mut path = cut_pass(loops, chains, rough, false)?;
@@ -171,12 +163,8 @@ pub fn wire_passes(
         // it replaces the rough pass's note, which reads too large.
         if i + 1 == skims.len() {
             path.notes.retain(|n| !n.starts_with(super::SHARP_NOTE));
-            let left = pass
-                .notes
-                .into_iter()
-                .filter(|n| n.starts_with(super::SHARP_NOTE));
-            path.notes
-                .extend(left.map(|n| format!("{n} (after the last pass, skim {})", i + 1)));
+            let left = pass.notes.into_iter().filter(|n| n.starts_with(super::SHARP_NOTE));
+            path.notes.extend(left.map(|n| format!("{n} (after the last pass, skim {})", i + 1)));
         }
     }
     Ok(path)

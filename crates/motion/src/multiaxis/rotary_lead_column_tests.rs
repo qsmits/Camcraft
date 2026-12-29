@@ -32,33 +32,20 @@ fn the_column_leaves_no_stretch_unread_for_any_tool_or_link_height() {
                 for ball_top in [-5.0, 0.0, 0.5, 2.0, 7.0, 14.0, 60.0, 200.0] {
                     let c = tool(r, flute_len, r * 0.8);
                     let got = run_on(spans(r, s, &c, ball_top), ball_top.max(0.0) + r);
-                    assert!(
-                        uncovered(&got).is_empty(),
-                        "r {r} flute {flute_len} s {s} top {ball_top}: {got:?}"
-                    );
+                    assert!(uncovered(&got).is_empty(), "r {r} flute {flute_len} s {s} top {ball_top}: {got:?}");
                     let low = got.iter().map(|x| x.0.0).fold(f64::INFINITY, f64::min);
                     let high = got.iter().map(|x| x.0.1).fold(0.0, f64::max);
                     assert!(low <= 0.0, "the column starts at the centre: {got:?}");
                     let holder_top = c.flute_len + c.shank_len + c.holder_len - r;
-                    assert!(
-                        high >= holder_top.max(ball_top + r) - 1e-9,
-                        "it reaches the holder top and the hop: {got:?}"
-                    );
+                    assert!(high >= holder_top.max(ball_top + r) - 1e-9, "it reaches the holder top and the hop: {got:?}");
                     // The flute is read at its radius grown by s over all of
                     // its length, whatever the link height.
                     assert!(
-                        got.iter().any(|x| x.2 == "flute"
-                            && x.0.0 <= 0.0
-                            && x.0.1 >= flute_len - r - 1e-12
-                            && (x.1 - (r + s)).abs() < 1e-12),
+                        got.iter().any(|x| x.2 == "flute" && x.0.0 <= 0.0 && x.0.1 >= flute_len - r - 1e-12 && (x.1 - (r + s)).abs() < 1e-12),
                         "{got:?}"
                     );
                     // Every shank and holder band is grown by s too.
-                    assert!(
-                        got.iter()
-                            .any(|x| x.2 == "holder" && (x.1 - (10.0 + s)).abs() < 1e-12),
-                        "{got:?}"
-                    );
+                    assert!(got.iter().any(|x| x.2 == "holder" && (x.1 - (10.0 + s)).abs() < 1e-12), "{got:?}");
                 }
             }
         }
@@ -76,11 +63,7 @@ fn a_shank_band_that_does_not_read_leaves_no_gap_in_the_column() {
 
 #[test]
 fn a_stretch_no_band_covers_is_read_at_the_wider_neighbour() {
-    let raw = vec![
-        ((0.0, 2.0), 1.0, "flute"),
-        ((5.0, 9.0), 1.5, "shank"),
-        ((12.0, 20.0), 4.0, "holder"),
-    ];
+    let raw = vec![((0.0, 2.0), 1.0, "flute"), ((5.0, 9.0), 1.5, "shank"), ((12.0, 20.0), 4.0, "holder")];
     let got = closed(raw);
     assert!(uncovered(&got).is_empty(), "{got:?}");
     assert!(got.contains(&((2.0, 5.0), 1.5, "body")), "{got:?}");
@@ -105,26 +88,14 @@ fn a_stack_shorter_than_the_climb_to_the_hop_runs_on_at_its_top_radius() {
 
 fn plate(c: Point3, u: Point3, v: Point3) -> Vec<Triangle> {
     let at = |a: f64, b: f64| add(c, add(scale(u, a), scale(v, b)));
-    vec![
-        Triangle::new(at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0)),
-        Triangle::new(at(-1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0)),
-    ]
+    vec![Triangle::new(at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0)), Triangle::new(at(-1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0))]
 }
 
 fn boxes(f: &[Triangle]) -> Vec<[f64; 6]> {
-    let ext = |v: [f64; 3]| {
-        (
-            v.iter().copied().fold(f64::INFINITY, f64::min),
-            v.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        )
-    };
+    let ext = |v: [f64; 3]| (v.iter().copied().fold(f64::INFINITY, f64::min), v.iter().copied().fold(f64::NEG_INFINITY, f64::max));
     f.iter()
         .map(|t| {
-            let ((x0, x1), (y0, y1), (z0, z1)) = (
-                ext([t.a.x, t.b.x, t.c.x]),
-                ext([t.a.y, t.b.y, t.c.y]),
-                ext([t.a.z, t.b.z, t.c.z]),
-            );
+            let ((x0, x1), (y0, y1), (z0, z1)) = (ext([t.a.x, t.b.x, t.c.x]), ext([t.a.y, t.b.y, t.c.y]), ext([t.a.z, t.b.z, t.c.z]));
             [x0, y0, z0, x1, y1, z1]
         })
         .collect()
@@ -135,20 +106,8 @@ fn boxes(f: &[Triangle]) -> Vec<[f64; 6]> {
 fn read(chain: &[(Point3, [f64; 3])], join: Point3, facets: &[Triangle]) -> Result<(), Unproved> {
     let bx = boxes(facets);
     let c = tool(1.0, 20.0, 1.0);
-    let col = Column {
-        r: 1.0,
-        s: 0.0,
-        grown: 0.0,
-        cutter: &c,
-        tol: 0.01,
-        model: (facets, &bx),
-    };
-    col.read(
-        &|q| Some((q.y * q.y + q.z * q.z).sqrt()),
-        chain,
-        10.0,
-        Some(join),
-    )
+    let col = Column { r: 1.0, s: 0.0, grown: 0.0, cutter: &c, tol: 0.01, model: (facets, &bx) };
+    col.read(&|q| Some((q.y * q.y + q.z * q.z).sqrt()), chain, 10.0, Some(join))
 }
 
 /// The tool turns 60 degrees about its ball centre between two lead
@@ -157,17 +116,10 @@ fn read(chain: &[(Point3, [f64; 3])], join: Point3, facets: &[Triangle]) -> Resu
 #[test]
 fn a_plate_inside_the_fan_of_a_pose_blend_is_read() {
     let c = Point3::new(0.0, 10.0, 0.0);
-    let (half, far) = (
-        Point3::new(0.5, 0.75_f64.sqrt(), 0.0),
-        Point3::new(100.0, 10.0, 0.0),
-    );
+    let (half, far) = (Point3::new(0.5, 0.75_f64.sqrt(), 0.0), Point3::new(100.0, 10.0, 0.0));
     let chain = [(c, [0.0, 1.0, 0.0]), (c, [0.75_f64.sqrt(), 0.5, 0.0])];
     assert!(read(&chain, far, &[]).is_ok(), "no part, no refusal");
-    let hit = plate(
-        add(c, scale(half, 15.0)),
-        Point3::new(0.1 * half.y, -0.1 * half.x, 0.0),
-        Point3::new(0.0, 0.0, 0.1),
-    );
+    let hit = plate(add(c, scale(half, 15.0)), Point3::new(0.1 * half.y, -0.1 * half.x, 0.0), Point3::new(0.0, 0.0, 0.1));
     let (what, text) = read(&chain, far, &hit).expect_err("the fan sweeps the plate");
     assert_eq!(what, "flute", "{text}");
 }
@@ -179,86 +131,39 @@ fn a_plate_inside_the_fan_of_a_pose_blend_is_read() {
 #[test]
 fn a_plate_just_outside_the_fan_of_a_pose_blend_is_clear() {
     let c = Point3::new(0.0, 10.0, 0.0);
-    let (end, out, far) = (
-        Point3::new(0.75_f64.sqrt(), 0.5, 0.0),
-        Point3::new(0.5, -(0.75_f64.sqrt()), 0.0),
-        Point3::new(100.0, 10.0, 0.0),
-    );
+    let (end, out, far) = (Point3::new(0.75_f64.sqrt(), 0.5, 0.0), Point3::new(0.5, -(0.75_f64.sqrt()), 0.0), Point3::new(100.0, 10.0, 0.0));
     let chain = [(c, [0.0, 1.0, 0.0]), (c, [0.75_f64.sqrt(), 0.5, 0.0])];
-    let near = plate(
-        add(c, add(scale(end, 1.0), scale(out, 1.0065))),
-        scale(end, 0.05),
-        Point3::new(0.0, 0.0, 0.05),
-    );
+    let near = plate(add(c, add(scale(end, 1.0), scale(out, 1.0065))), scale(end, 0.05), Point3::new(0.0, 0.0, 0.05));
     read(&chain, far, &near).expect("0.0065 mm outside the flute's radius at the end pose");
-    let inside = plate(
-        add(c, add(scale(end, 1.0), scale(out, 0.99))),
-        scale(end, 0.05),
-        Point3::new(0.0, 0.0, 0.05),
-    );
-    assert!(
-        read(&chain, far, &inside).is_err(),
-        "inside the flute at the end pose"
-    );
+    let inside = plate(add(c, add(scale(end, 1.0), scale(out, 0.99))), scale(end, 0.05), Point3::new(0.0, 0.0, 0.05));
+    assert!(read(&chain, far, &inside).is_err(), "inside the flute at the end pose");
 }
 
 /// The step that ends on the pass's station may come as near to a facet
 /// as the station does, never nearer; any other facet keeps the radius.
 #[test]
 fn only_the_join_s_own_facet_is_let_nearer_than_the_radius() {
-    let (a, join, up) = (
-        Point3::new(-1.0, 10.0, 0.0),
-        Point3::new(0.0, 10.0, 0.0),
-        [0.0, 1.0, 0.0],
-    );
+    let (a, join, up) = (Point3::new(-1.0, 10.0, 0.0), Point3::new(0.0, 10.0, 0.0), [0.0, 1.0, 0.0]);
     let chain = [(a, up), (join, up)];
     // Beside the join and past it, 0.99 mm off: no nearer the step than the join.
-    let own = plate(
-        Point3::new(0.02, 10.5, 0.99),
-        Point3::new(0.02, 0.0, 0.0),
-        Point3::new(0.0, 0.4, 0.0),
-    );
+    let own = plate(Point3::new(0.02, 10.5, 0.99), Point3::new(0.02, 0.0, 0.0), Point3::new(0.0, 0.4, 0.0));
     read(&chain, join, &own).expect("the join's own facet is as near as the join");
-    let (what, _) = read(&chain, Point3::new(100.0, 10.0, 0.0), &own)
-        .expect_err("off the join it is not excused");
+    let (what, _) = read(&chain, Point3::new(100.0, 10.0, 0.0), &own).expect_err("off the join it is not excused");
     assert!(what == "flute" || what == "ball", "{what}");
     // Beside the middle of the step, 0.98 mm off: nearer than the join.
-    let other = plate(
-        Point3::new(-0.45, 10.5, 0.98),
-        Point3::new(0.02, 0.0, 0.0),
-        Point3::new(0.0, 0.4, 0.0),
-    );
-    assert!(
-        read(&chain, join, &other).is_err(),
-        "a facet the join stands clear of keeps the full radius"
-    );
+    let other = plate(Point3::new(-0.45, 10.5, 0.98), Point3::new(0.02, 0.0, 0.0), Point3::new(0.0, 0.4, 0.0));
+    assert!(read(&chain, join, &other).is_err(), "a facet the join stands clear of keeps the full radius");
 }
 
 /// A cutter of radius 1: a 20 mm flute, a 1 mm shank, then a holder of
 /// radius `holder` and length `len` 20 mm over the ball centre.
 fn stub(holder: f64, len: f64) -> Cutter {
-    Cutter {
-        shank_len: 1.0,
-        holder_radius: holder,
-        holder_len: len,
-        ..tool(1.0, 20.0, 1.0)
-    }
+    Cutter { shank_len: 1.0, holder_radius: holder, holder_len: len, ..tool(1.0, 20.0, 1.0) }
 }
 
-fn read_with(
-    c: &Cutter,
-    chain: &[(Point3, [f64; 3])],
-    facets: &[Triangle],
-) -> Result<(), Unproved> {
+fn read_with(c: &Cutter, chain: &[(Point3, [f64; 3])], facets: &[Triangle]) -> Result<(), Unproved> {
     let bx = boxes(facets);
-    let col = Column {
-        r: 1.0,
-        s: 0.0,
-        grown: 0.0,
-        cutter: c,
-        tol: 0.01,
-        model: (facets, &bx),
-    };
+    let col = Column { r: 1.0, s: 0.0, grown: 0.0, cutter: c, tol: 0.01, model: (facets, &bx) };
     col.read(&|q| Some((q.y * q.y + q.z * q.z).sqrt()), chain, 10.0, None)
 }
 
@@ -269,17 +174,9 @@ fn read_with(
 fn a_face_under_a_wide_holder_s_flat_foot_is_not_read_as_the_holder() {
     let (c, up) = (Point3::new(0.0, 10.0, 0.0), [0.0, 1.0, 0.0]);
     let chain = [(c, up), (Point3::new(0.5, 10.0, 0.0), up)];
-    let at = |h: f64| {
-        plate(
-            Point3::new(0.0, 10.0 + h, 10.0),
-            Point3::new(0.2, 0.0, 0.0),
-            Point3::new(0.0, 0.0, 0.2),
-        )
-    };
-    read_with(&stub(15.0, 20.0), &chain, &at(19.5))
-        .expect("0.3 mm under the foot, 8.8 mm off the shank");
-    let (what, _) = read_with(&stub(15.0, 20.0), &chain, &at(20.5))
-        .expect_err("0.3 mm over the foot, inside the holder");
+    let at = |h: f64| plate(Point3::new(0.0, 10.0 + h, 10.0), Point3::new(0.2, 0.0, 0.0), Point3::new(0.0, 0.0, 0.2));
+    read_with(&stub(15.0, 20.0), &chain, &at(19.5)).expect("0.3 mm under the foot, 8.8 mm off the shank");
+    let (what, _) = read_with(&stub(15.0, 20.0), &chain, &at(20.5)).expect_err("0.3 mm over the foot, inside the holder");
     assert_eq!(what, "holder");
 }
 
@@ -292,58 +189,18 @@ fn a_face_under_a_wide_holder_s_flat_foot_is_not_read_as_the_holder() {
 fn a_stock_to_leave_lowers_a_wide_holder_s_flat_foot() {
     let (c, up) = (Point3::new(0.0, 10.0, 0.0), [0.0, 1.0, 0.0]);
     let chain = [(c, up), (Point3::new(0.5, 10.0, 0.0), up)];
-    let face = plate(
-        Point3::new(0.0, 29.7, 10.0),
-        Point3::new(0.2, 0.0, 0.0),
-        Point3::new(0.0, 0.0, 0.2),
-    );
+    let face = plate(Point3::new(0.0, 29.7, 10.0), Point3::new(0.2, 0.0, 0.0), Point3::new(0.0, 0.0, 0.2));
     let bx = boxes(&face);
     let real = stub(15.0, 20.0);
-    let big = Cutter {
-        radius: 1.5,
-        corner_r: 1.5,
-        flute_len: 20.5,
-        shank_radius: 1.5,
-        holder_radius: 15.5,
-        ..real
-    };
+    let big = Cutter { radius: 1.5, corner_r: 1.5, flute_len: 20.5, shank_radius: 1.5, holder_radius: 15.5, ..real };
     let read = |c: &Cutter, (r, s, grown): (f64, f64, f64)| {
-        let col = Column {
-            r,
-            s,
-            grown,
-            cutter: c,
-            tol: 0.01,
-            model: (&face, &bx),
-        };
-        col.read(
-            &|q| Some((q.y * q.y + q.z * q.z).sqrt()),
-            &chain,
-            10.0,
-            None,
-        )
-        .map_err(|e| e.0)
+        let col = Column { r, s, grown, cutter: c, tol: 0.01, model: (&face, &bx) };
+        col.read(&|q| Some((q.y * q.y + q.z * q.z).sqrt()), &chain, 10.0, None).map_err(|e| e.0)
     };
-    assert_eq!(
-        read(&real, (1.0, 0.0, 0.0)),
-        Ok(()),
-        "with no leave the face is under the foot"
-    );
-    assert_eq!(
-        read(&real, (1.0, 0.5, 0.0)),
-        Err("holder"),
-        "s on the real tool"
-    );
-    assert_eq!(
-        read(&big, (1.5, 0.0, 0.5)),
-        Err("holder"),
-        "the grown tool's own leave"
-    );
-    assert_eq!(
-        read(&big, (1.5, 0.0, 0.0)),
-        Ok(()),
-        "the grown radii alone leave it unread"
-    );
+    assert_eq!(read(&real, (1.0, 0.0, 0.0)), Ok(()), "with no leave the face is under the foot");
+    assert_eq!(read(&real, (1.0, 0.5, 0.0)), Err("holder"), "s on the real tool");
+    assert_eq!(read(&big, (1.5, 0.0, 0.5)), Err("holder"), "the grown tool's own leave");
+    assert_eq!(read(&big, (1.5, 0.0, 0.0)), Ok(()), "the grown radii alone leave it unread");
 }
 
 /// The foot plane of a piece is lowered by the tilt of its rim as the
@@ -367,18 +224,9 @@ fn a_wide_holder_s_rim_is_read_as_its_pose_turns() {
 /// far from the sheet's own edges.
 #[test]
 fn a_facet_through_either_half_of_a_sheet_is_at_zero() {
-    let sq = [
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.0, 10.0, 0.0),
-        Point3::new(10.0, 10.0, 0.0),
-        Point3::new(10.0, 0.0, 0.0),
-    ];
+    let sq = [Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 10.0, 0.0), Point3::new(10.0, 10.0, 0.0), Point3::new(10.0, 0.0, 0.0)];
     for (x, y) in [(3.0, 7.0), (7.0, 3.0)] {
-        let needle = Triangle::new(
-            Point3::new(x, y, -1.0),
-            Point3::new(x + 0.1, y, 1.0),
-            Point3::new(x, y + 0.1, 1.0),
-        );
+        let needle = Triangle::new(Point3::new(x, y, -1.0), Point3::new(x + 0.1, y, 1.0), Point3::new(x, y + 0.1, 1.0));
         assert_eq!(sheet_to(&sq, &needle), 0.0, "at {x} {y}");
     }
 }
@@ -386,30 +234,12 @@ fn a_facet_through_either_half_of_a_sheet_is_at_zero() {
 /// Non-finite input fails closed.
 #[test]
 fn a_sheet_that_is_not_finite_reads_zero() {
-    let f = plate(
-        Point3::new(0.0, 0.0, 50.0),
-        Point3::new(1.0, 0.0, 0.0),
-        Point3::new(0.0, 1.0, 0.0),
-    );
+    let f = plate(Point3::new(0.0, 0.0, 50.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
     let bx = boxes(&f);
     let mut sq = [Point3::new(0.0, 0.0, 0.0); 4];
     sq[2] = Point3::new(f64::NAN, 0.0, 0.0);
     assert_eq!(short(&sq, (&f, &bx), 1.0, (None, None), None), Some(0.0));
-    let ok = [
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.0, 1.0, 0.0),
-        Point3::new(1.0, 1.0, 0.0),
-        Point3::new(1.0, 0.0, 0.0),
-    ];
-    assert_eq!(
-        short(
-            &ok,
-            (&f, &bx),
-            1.0,
-            (None, Some((Point3::new(0.0, 0.0, 1.0), f64::NAN))),
-            None
-        ),
-        Some(0.0)
-    );
+    let ok = [Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(1.0, 0.0, 0.0)];
+    assert_eq!(short(&ok, (&f, &bx), 1.0, (None, Some((Point3::new(0.0, 0.0, 1.0), f64::NAN))), None), Some(0.0));
     assert_eq!(short(&ok, (&f, &bx), 1.0, (None, None), None), None);
 }

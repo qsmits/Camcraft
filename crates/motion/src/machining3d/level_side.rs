@@ -13,15 +13,16 @@ use crate::entry::chord_hits_plan;
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::{
-    ARC_FIT_TOL, GenError, PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE,
-    PassStart, PocketStrategy, ProofTally, RINGS_FALLBACK, Seg, StartSide, area_left, chord_clears,
-    crossing_free, fit_arcs_sided, in_air, push_segs, uncounted_fallback,
+    ARC_FIT_TOL, GenError, PASS_START_NOTE, PASS_START_REST_NOTE, PASS_START_ZIGZAG_NOTE, PassStart, PocketStrategy,
+    ProofTally, RINGS_FALLBACK, Seg, StartSide, area_left, chord_clears, crossing_free, fit_arcs_sided, in_air,
+    push_segs, uncounted_fallback,
 };
 
 /// Said once per path where Adaptive plans its HSM levels with Inside or
 /// Outside: the HSM spiral grows out of its entry bore and has no ring
 /// order, so the choice is not used there.
-pub const PASS_START_ADAPTIVE_NOTE: &str = "Pass starts at: the Adaptive (HSM) plan spirals out of its entry bore and has no inside or outside order; the choice is used only by the ring strategies (Waterline, Offset rings)";
+pub const PASS_START_ADAPTIVE_NOTE: &str =
+    "Pass starts at: the Adaptive (HSM) plan spirals out of its entry bore and has no inside or outside order; the choice is used only by the ring strategies (Waterline, Offset rings)";
 
 /// The level's start side. Rows have no inside or outside, the rest
 /// pass walks its own crumbs, and the wrap's developed area ends at the
@@ -42,11 +43,7 @@ pub(super) fn start_side(
     } else if forced && p.strategy == PocketStrategy::Adaptive && !shell {
         b.note_once(PASS_START_ADAPTIVE_NOTE);
     }
-    let start = if rest || on_wrap {
-        PassStart::Auto
-    } else {
-        p.pass_start
-    };
+    let start = if rest || on_wrap { PassStart::Auto } else { p.pass_start };
     StartSide {
         start,
         stock: if forced { stock.cloned() } else { None },
@@ -66,15 +63,7 @@ pub(super) fn side_rings(
     z: f64,
 ) -> Result<Vec<Vec<Point2>>, GenError> {
     let r = p.tool_diameter * 0.5;
-    let (passes, notes) = super::super::machining2d::level_ring_plan_links(
-        center,
-        r,
-        p.tiling_step(),
-        p.climb,
-        strategy,
-        side,
-        &p.links,
-    )?;
+    let (passes, notes) = super::super::machining2d::level_ring_plan_links(center, r, p.tiling_step(), p.climb, strategy, side, &p.links)?;
     for n in notes {
         if n.contains(RINGS_FALLBACK) {
             b.note(format!("Z {z:.3}: {n}"));
@@ -103,15 +92,7 @@ pub(super) fn fallback_rings(
         return Ok(auto);
     }
     let r = p.tool_diameter * 0.5;
-    let (passes, notes) = super::super::machining2d::level_ring_plan_links(
-        center,
-        r,
-        p.tiling_step(),
-        p.climb,
-        PocketStrategy::OffsetRings,
-        side,
-        &p.links,
-    )?;
+    let (passes, notes) = super::super::machining2d::level_ring_plan_links(center, r, p.tiling_step(), p.climb, PocketStrategy::OffsetRings, side, &p.links)?;
     for n in notes {
         if n.contains(RINGS_FALLBACK) {
             b.note(format!("Z {z:.3}: {}", uncounted_fallback(n)));
@@ -142,16 +123,8 @@ pub(super) fn ring_level(
     let passes = side_rings(b, center, p, p.strategy, side, z)?;
     let r = p.tool_diameter * 0.5;
     let stock = stock.filter(|_| off_wrap && !rest);
-    let air_entry = stock.is_some_and(|s| {
-        passes
-            .first()
-            .and_then(|w| w.first())
-            .is_some_and(|&e| in_air(s, e, r))
-    });
-    Ok(LevelPlan {
-        air_entry,
-        ..LevelPlan::rings(passes, p.helix_radius)
-    })
+    let air_entry = stock.is_some_and(|s| passes.first().and_then(|w| w.first()).is_some_and(|&e| in_air(s, e, r)));
+    Ok(LevelPlan { air_entry, ..LevelPlan::rings(passes, p.helix_radius) })
 }
 
 /// #5440: a ring level's passes as arcs, the 2D rings' law (`pocket_emit`:
@@ -169,21 +142,9 @@ pub(super) fn ring_arcs(
     lead: impl Fn(&[Point2]) -> Option<Point2>,
 ) -> (Vec<Vec<Seg>>, Option<String>) {
     let mut proof = ProofTally::default();
-    let runs: Vec<Vec<Seg>> = passes
-        .iter()
-        .map(|w| fit_arcs_sided(w, ARC_FIT_TOL, area_left(center, w)))
-        .collect();
-    proof.arcs += runs
-        .iter()
-        .flatten()
-        .filter(|s| matches!(s, Seg::Arc { .. }))
-        .count();
-    let start = passes
-        .first()
-        .and_then(|w| w.first())
-        .map_or(Point3::new(0.0, 0.0, hop_z), |e| {
-            Point3::new(e.x, e.y, hop_z)
-        });
+    let runs: Vec<Vec<Seg>> = passes.iter().map(|w| fit_arcs_sided(w, ARC_FIT_TOL, area_left(center, w))).collect();
+    proof.arcs += runs.iter().flatten().filter(|s| matches!(s, Seg::Arc { .. })).count();
+    let start = passes.first().and_then(|w| w.first()).map_or(Point3::new(0.0, 0.0, hop_z), |e| Point3::new(e.x, e.y, hop_z));
     let (_, runs) = crossing_free(start, passes, runs, &mut proof, |bb, runs| {
         for (w, segs) in passes.iter().zip(runs) {
             let Some(&s) = w.first() else { continue };
@@ -234,14 +195,7 @@ pub(super) fn lead_in(stock: &Region, open: &Region, s: Point2, r: f64) -> Optio
 /// path of the level's `plan` or runs back along the pass's own leg into
 /// or out of that vertex: the cut would cross itself there (the
 /// verifier's Crossing law).
-pub(super) fn ring_lead(
-    stock: &Region,
-    open: &Region,
-    pass: &[Point2],
-    k: usize,
-    r: f64,
-    plan: &[Vec<Point2>],
-) -> Option<Point2> {
+pub(super) fn ring_lead(stock: &Region, open: &Region, pass: &[Point2], k: usize, r: f64, plan: &[Vec<Point2>]) -> Option<Point2> {
     let s = *pass.get(k)?;
     let a = lead_in(stock, open, s, r).filter(|&a| !chord_hits_plan(a, s, plan))?;
     let l = (a.x - s.x).hypot(a.y - s.y);
@@ -251,11 +205,7 @@ pub(super) fn ring_lead(
     let n = pass.len();
     let closed = n > 3 && (pass[0].x - pass[n - 1].x).hypot(pass[0].y - pass[n - 1].y) < 1e-9;
     let next = pass.get(k + 1).copied().or_else(|| closed.then(|| pass[1]));
-    let prev = if k > 0 {
-        Some(pass[k - 1])
-    } else {
-        closed.then(|| pass[n - 2])
-    };
+    let prev = if k > 0 { Some(pass[k - 1]) } else { closed.then(|| pass[n - 2]) };
     let back = |q: Point2| {
         let d = (q.x - s.x).hypot(q.y - s.y);
         d > 1e-9 && ((q.x - s.x) * (a.x - s.x) + (q.y - s.y) * (a.y - s.y)) / (d * l) > 0.999
@@ -277,23 +227,14 @@ const AIR_GAP: f64 = 0.5;
 /// vertex with a lead nearest that start, lead and all: the plan chose
 /// its start for the links, so it moves as little as it can. Rings keep
 /// their direction; open passes keep their start.
-pub(super) fn seat_in_air(
-    center: &Region,
-    passes: &mut [Vec<Point2>],
-    lead: impl Fn(&[Point2], usize) -> Option<f64>,
-) {
+pub(super) fn seat_in_air(center: &Region, passes: &mut [Vec<Point2>], lead: impl Fn(&[Point2], usize) -> Option<f64>) {
     for i in 0..passes.len() {
         let entered = i == 0 || {
             let (e, s) = (passes[i - 1].last().copied(), passes[i].first().copied());
-            e.zip(s).is_none_or(|(e, s)| {
-                !(chord_clears(center, e, s) && !chord_hits_plan(e, s, passes))
-            })
+            e.zip(s).is_none_or(|(e, s)| !(chord_clears(center, e, s) && !chord_hits_plan(e, s, passes)))
         };
         let w = &passes[i];
-        let closed = w.len() > 3
-            && w.first()
-                .zip(w.last())
-                .is_some_and(|(a, b)| (a.x - b.x).hypot(a.y - b.y) < 1e-9);
+        let closed = w.len() > 3 && w.first().zip(w.last()).is_some_and(|(a, b)| (a.x - b.x).hypot(a.y - b.y) < 1e-9);
         if !entered || !closed {
             continue;
         }
@@ -302,9 +243,7 @@ pub(super) fn seat_in_air(
         }
         let s = w[0];
         let cost = |k: usize| lead(w, k).map(|d| d + (w[k].x - s.x).hypot(w[k].y - s.y));
-        let best = (1..w.len() - 1)
-            .filter_map(|k| cost(k).map(|c| (k, c)))
-            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let best = (1..w.len() - 1).filter_map(|k| cost(k).map(|c| (k, c))).min_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((k, _)) = best {
             let mut t: Vec<Point2> = w[k..w.len() - 1].iter().chain(&w[..k]).copied().collect();
             t.push(t[0]);
@@ -338,18 +277,10 @@ fn nearest(pts: &[Point2], s: Point2) -> Option<Point2> {
             let (a, b) = (pts[i], pts[(i + 1) % n]);
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let l2 = dx * dx + dy * dy;
-            let t = if l2 > 0.0 {
-                (((s.x - a.x) * dx + (s.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let t = if l2 > 0.0 { (((s.x - a.x) * dx + (s.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
             Point2::new(a.x + dx * t, a.y + dy * t)
         })
-        .min_by(|p, q| {
-            (p.x - s.x)
-                .hypot(p.y - s.y)
-                .total_cmp(&(q.x - s.x).hypot(q.y - s.y))
-        })
+        .min_by(|p, q| (p.x - s.x).hypot(p.y - s.y).total_cmp(&(q.x - s.x).hypot(q.y - s.y)))
 }
 
 #[cfg(test)]

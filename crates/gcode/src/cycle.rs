@@ -12,7 +12,7 @@ use camcraft_geometry::geometry::Point3;
 
 use crate::block::DecodedBlock;
 use crate::block_codes::check_unused_words;
-use crate::cycle_expand::{Hole, Nose, expand_hole, moves_per_hole, peck_count};
+use crate::cycle_expand::{expand_hole, moves_per_hole, peck_count, Hole, Nose};
 use crate::domain::{check_len, check_point};
 use crate::interp::{Interpreter, check_move_budget};
 use crate::motion::dwell_to_seconds;
@@ -91,12 +91,9 @@ fn execute_cycle_block(
     let (r_z, machine_r) = match (input.r_mm, input.distance) {
         (Some(r), DistanceMode::Absolute) => (r, false),
         (Some(r), DistanceMode::Incremental) => (initial_z + r, machine_z),
-        (None, _) => prev.map(|a| (a.r_z, a.machine_r)).ok_or_else(|| {
-            invalid(
-                line,
-                format!("canned cycle {:?} requires R retract plane", input.kind),
-            )
-        })?,
+        (None, _) => prev
+            .map(|a| (a.r_z, a.machine_r))
+            .ok_or_else(|| invalid(line, format!("canned cycle {:?} requires R retract plane", input.kind)))?,
     };
     let r_z = check_len(line, "cycle R level", r_z)?;
     let (bottom_z, machine_bottom) = match (input.z_mm, input.distance) {
@@ -104,29 +101,18 @@ fn execute_cycle_block(
         (Some(z), DistanceMode::Incremental) => (r_z + z, machine_r),
         (None, _) => prev
             .map(|a| (a.bottom_z, a.machine_bottom))
-            .ok_or_else(|| {
-                invalid(
-                    line,
-                    format!("canned cycle {:?} requires Z depth", input.kind),
-                )
-            })?,
+            .ok_or_else(|| invalid(line, format!("canned cycle {:?} requires Z depth", input.kind)))?,
     };
     let bottom_z = check_len(line, "cycle Z depth", bottom_z)?;
     if bottom_z >= r_z {
-        return Err(invalid(
-            line,
-            format!("bottom Z ({bottom_z:.4}) must be below R plane ({r_z:.4})"),
-        ));
+        return Err(invalid(line, format!("bottom Z ({bottom_z:.4}) must be below R plane ({r_z:.4})")));
     }
 
     let peck_mm = resolve_peck(input, prev)?;
     let dwell_s = resolve_dwell(input, prev)?;
     let pecks = if is_peck(input.kind) {
         peck_count(r_z, bottom_z, peck_mm).ok_or_else(|| {
-            invalid(
-                line,
-                format!("peck increment Q ({peck_mm}) needs more than 4096 pecks per hole"),
-            )
+            invalid(line, format!("peck increment Q ({peck_mm}) needs more than 4096 pecks per hole"))
         })?
     } else {
         0
@@ -141,34 +127,17 @@ fn execute_cycle_block(
     }
     check_budget(total)?;
 
-    *active = Some(ActiveCycle {
-        kind: input.kind,
-        initial_z,
-        machine_z,
-        r_z,
-        bottom_z,
-        machine_r,
-        machine_bottom,
-        peck_mm,
-        dwell_s,
-    });
+    *active = Some(ActiveCycle { kind: input.kind, initial_z, machine_z, r_z, bottom_z, machine_r, machine_bottom, peck_mm, dwell_s });
 
     let (clear_z, clear) = match input.return_mode {
         CycleReturnMode::InitialZ if initial_z >= r_z => (initial_z, machine_z),
         _ => (r_z, machine_r),
     };
-    let nose = Nose {
-        r: machine_r,
-        bottom: machine_bottom,
-        clear,
-    };
+    let nose = Nose { r: machine_r, bottom: machine_bottom, clear };
     for _ in 0..input.repeat {
         let (hx, hy) = match input.distance {
             DistanceMode::Absolute => (input.x_mm.unwrap_or(cur.x), input.y_mm.unwrap_or(cur.y)),
-            DistanceMode::Incremental => (
-                cur.x + input.x_mm.unwrap_or(0.0),
-                cur.y + input.y_mm.unwrap_or(0.0),
-            ),
+            DistanceMode::Incremental => (cur.x + input.x_mm.unwrap_or(0.0), cur.y + input.y_mm.unwrap_or(0.0)),
         };
         check_point(line, "hole position", Point3::new(hx, hy, r_z))?;
         let hole = Hole {
@@ -194,10 +163,7 @@ fn resolve_peck(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f64
     let line = input.line;
     if !is_peck(input.kind) {
         if input.q_mm.is_some() {
-            return Err(invalid(
-                line,
-                format!("Q peck depth is not valid for {:?}", input.kind),
-            ));
+            return Err(invalid(line, format!("Q peck depth is not valid for {:?}", input.kind)));
         }
         return Ok(0.0);
     }
@@ -206,18 +172,10 @@ fn resolve_peck(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f64
         None => prev
             .filter(|a| is_peck(a.kind))
             .map(|a| a.peck_mm)
-            .ok_or_else(|| {
-                invalid(
-                    line,
-                    format!("peck cycle {:?} requires positive Q increment", input.kind),
-                )
-            })?,
+            .ok_or_else(|| invalid(line, format!("peck cycle {:?} requires positive Q increment", input.kind)))?,
     };
     if !q.is_finite() || q <= 0.0 {
-        return Err(invalid(
-            line,
-            format!("peck increment Q ({q}) must be positive"),
-        ));
+        return Err(invalid(line, format!("peck increment Q ({q}) must be positive")));
     }
     Ok(q)
 }
@@ -226,16 +184,11 @@ fn resolve_dwell(input: CycleBlockInput, prev: Option<ActiveCycle>) -> Result<f6
     let line = input.line;
     if !allows_dwell(input.kind, input.tap_dwell) {
         if input.p_sec.is_some() {
-            return Err(invalid(
-                line,
-                format!("P dwell is not valid for {:?}", input.kind),
-            ));
+            return Err(invalid(line, format!("P dwell is not valid for {:?}", input.kind)));
         }
         return Ok(0.0);
     }
-    let sticky = prev
-        .filter(|a| allows_dwell(a.kind, input.tap_dwell))
-        .map(|a| a.dwell_s);
+    let sticky = prev.filter(|a| allows_dwell(a.kind, input.tap_dwell)).map(|a| a.dwell_s);
     match input.p_sec {
         Some(v) => Ok(v),
         None if input.kind == CycleType::DwellDrill => {
@@ -261,11 +214,7 @@ fn tap_spindle(kind: CycleType) -> Option<SpindleDir> {
 /// and G74 p. 371). The refusal is named and visible: `G74` under `M3` or `G84` under `M4` never
 /// passes. A spindle that no word of the program has started (`M5`, or no spindle word yet)
 /// states no direction that the cycle could contradict, so it is not refused here.
-fn refuse_reversed_tap(
-    line: usize,
-    kind: CycleType,
-    spindle: SpindleDir,
-) -> Result<(), GcodeError> {
+fn refuse_reversed_tap(line: usize, kind: CycleType, spindle: SpindleDir) -> Result<(), GcodeError> {
     let (word, hand) = match kind {
         CycleType::TapLeft => ("G74", "left-hand"),
         CycleType::Tap => ("G84", "right-hand"),
@@ -282,9 +231,7 @@ fn refuse_reversed_tap(
     };
     Err(invalid(
         line,
-        format!(
-            "{word} ({hand} tap) with the spindle running {running}; this cycle turns it {asked}"
-        ),
+        format!("{word} ({hand} tap) with the spindle running {running}; this cycle turns it {asked}"),
     ))
 }
 
@@ -310,18 +257,10 @@ impl<'a> Interpreter<'a> {
         let feed = self.require_feed(line, "canned cycle")?;
         let repeat = b.l.unwrap_or(1);
         if repeat > 10_000 {
-            return Err(invalid(
-                line,
-                format!("cycle repeat count L{repeat} exceeds 10000"),
-            ));
+            return Err(invalid(line, format!("cycle repeat count L{repeat} exceeds 10000")));
         }
         let p_sec = match b.p {
-            Some(p) => Some(dwell_to_seconds(
-                line,
-                p,
-                b.p_has_point,
-                self.options.dialect.cycle_dwell_unit,
-            )?),
+            Some(p) => Some(dwell_to_seconds(line, p, b.p_has_point, self.options.dialect.cycle_dwell_unit)?),
             None => None,
         };
         let input = CycleBlockInput {
@@ -380,8 +319,7 @@ impl<'a> Interpreter<'a> {
         if budget.is_some() {
             // Charge the estimate even when the builder elides positioning moves.
             let emitted = self.current.move_lines.len() - before;
-            self.cycle_move_overhead = self
-                .cycle_move_overhead
+            self.cycle_move_overhead = self.cycle_move_overhead
                 .saturating_add(estimated_moves.saturating_sub(emitted));
         }
         Ok(())

@@ -34,8 +34,7 @@ pub(super) fn salt(world: &World, tool_name: &str, params: &OpParams, h: &mut im
     if skipped() || !matches!(params, OpParams::MultiAxisDeburr { .. }) {
         return;
     }
-    let body = crate::model::find_by_name(world, tool_name)
-        .and_then(|e| crate::tool_body::body_of(world, &e));
+    let body = crate::model::find_by_name(world, tool_name).and_then(|e| crate::tool_body::body_of(world, &e));
     if body.is_some_and(|b| b.profile().is_some()) {
         h.write(b"multiaxis-deburr-holder-outline-5637");
     }
@@ -46,7 +45,7 @@ mod tests {
     use super::*;
 
     use crate::commands::{AddTool, History, ImportModel, SetStock, SetToolBody};
-    use crate::geometry::{Point3, cube};
+    use crate::geometry::{cube, Point3};
     use crate::schema::Location;
     use crate::stock::StockShape;
     use crate::tools::catalog;
@@ -59,43 +58,13 @@ mod tests {
     fn stamps(holder: bool, multiaxis: bool) -> (u64, u64) {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 40.0, 15.0)),
-            ),
-        );
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 40.0,
-                    dy: 40.0,
-                    dz: 15.0,
-                },
-                Location::default(),
-            )
-            .expect("stock"),
-        );
-        let t = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "CM-0600-90")
-            .map(|(_, t)| t)
-            .expect("catalog");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 40.0, 15.0))));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 15.0 }, Location::default()).expect("stock"));
+        let t = catalog().into_iter().find(|(n, _)| *n == "CM-0600-90").map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, "CM", t).expect("tool"));
         if holder {
-            let points = vec![
-                SpunPoint::line(25.0, 0.0),
-                SpunPoint::line(25.0, 12.5),
-                SpunPoint::line(80.0, 12.5),
-                SpunPoint::line(80.0, 0.0),
-            ];
-            h.execute(
-                &world,
-                SetToolBody::spun(&world, "CM", Some(points)).expect("the holder fits"),
-            );
+            let points = vec![SpunPoint::line(25.0, 0.0), SpunPoint::line(25.0, 12.5), SpunPoint::line(80.0, 12.5), SpunPoint::line(80.0, 0.0)];
+            h.execute(&world, SetToolBody::spun(&world, "CM", Some(points)).expect("the holder fits"));
         }
         let c = Carried {
             feed: 400.0,
@@ -109,16 +78,10 @@ mod tests {
             retract: Height::fixed(50.0),
             tilt: None,
         };
-        let kind = if multiaxis {
-            OpType::MultiAxisDeburr
-        } else {
-            OpType::Deburr
-        };
+        let kind = if multiaxis { OpType::MultiAxisDeburr } else { OpType::Deburr };
         let params = (kind.info().seed)(&c);
         let src = SrcRef::Entity("part".into());
-        let now = current_stamp(&world, "CM", &src, &params, "M1", None)
-            .expect("the stamp digests")
-            .0;
+        let now = current_stamp(&world, "CM", &src, &params, "M1", None).expect("the stamp digests").0;
         SKIP.with(|s| s.set(true));
         let before = current_stamp(&world, "CM", &src, &params, "M1", None).map(|s| s.0);
         SKIP.with(|s| s.set(false));
@@ -128,10 +91,7 @@ mod tests {
     #[test]
     fn a_multiaxis_deburr_with_a_holder_body_saved_before_5637_reads_stale() {
         let (now, before) = stamps(true, true);
-        assert_ne!(
-            now, before,
-            "the planner sweeps the body's own outline now: an old cache is stale"
-        );
+        assert_ne!(now, before, "the planner sweeps the body's own outline now: an old cache is stale");
     }
 
     #[test]
@@ -139,9 +99,6 @@ mod tests {
         let (now, before) = stamps(false, true);
         assert_eq!(now, before, "no body: the plan is the same, no churn");
         let (now, before) = stamps(true, false);
-        assert_eq!(
-            now, before,
-            "the 3D Deburr does not sweep the body: no churn"
-        );
+        assert_eq!(now, before, "the 3D Deburr does not sweep the body: no churn");
     }
 }

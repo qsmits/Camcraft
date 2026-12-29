@@ -31,44 +31,22 @@ fn tool_open() -> State {
 fn the_coolant_row_shows_the_ops_choice_and_its_edit_undoes() {
     let mut harness = page(tool_open());
     harness.run();
-    assert!(
-        harness.query_by_label("Coolant").is_some(),
-        "the header grid carries the row"
-    );
+    assert!(harness.query_by_label("Coolant").is_some(), "the header grid carries the row");
     let row = harness.get_by_label("Coolant").rect();
-    let shows_flood = harness
-        .query_all_by(|n| n.role() == Role::ComboBox)
-        .any(|n| {
-            let c = n.rect().center().y;
-            c >= row.top() - 2.0 && c <= row.bottom() + 2.0 && n.value().as_deref() == Some("Flood")
-        });
-    assert!(
-        shows_flood,
-        "a new operation floods, as every post did before the row existed"
-    );
-    assert!(
-        harness.state().pending.is_empty(),
-        "drawing the row queues nothing"
-    );
+    let shows_flood = harness.query_all_by(|n| n.role() == Role::ComboBox).any(|n| {
+        let c = n.rect().center().y;
+        c >= row.top() - 2.0 && c <= row.bottom() + 2.0 && n.value().as_deref() == Some("Flood")
+    });
+    assert!(shows_flood, "a new operation floods, as every post did before the row existed");
+    assert!(harness.state().pending.is_empty(), "drawing the row queues nothing");
 
     let state = harness.state_mut();
-    state.pending.push_back(CommandKind::EditOperationCoolant {
-        name: "Op".into(),
-        coolant: CoolantMode::Mist,
-    });
+    state.pending.push_back(CommandKind::EditOperationCoolant { name: "Op".into(), coolant: CoolantMode::Mist });
     state.drain_actions();
-    assert_eq!(
-        coolant(state),
-        CoolantMode::Mist,
-        "the edit commits through its command"
-    );
+    assert_eq!(coolant(state), CoolantMode::Mist, "the edit commits through its command");
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
-    assert_eq!(
-        coolant(state),
-        CoolantMode::Flood,
-        "Ctrl+Z restores the previous coolant"
-    );
+    assert_eq!(coolant(state), CoolantMode::Flood, "Ctrl+Z restores the previous coolant");
     state.pending.push_back(CommandKind::Redo);
     state.drain_actions();
     assert_eq!(coolant(state), CoolantMode::Mist, "Ctrl+Y reapplies it");
@@ -92,16 +70,8 @@ fn picking_mist_in_the_coolant_dropdown_queues_the_edit_command() {
     harness.get_by_label("Mist").click();
     harness.run();
     // Flow slice 19: the coolant is an edit of the page, applied with the rest.
-    assert_eq!(
-        harness.state().op_ui.coolant,
-        CoolantMode::Mist,
-        "the pick is in the draft"
-    );
-    assert_eq!(
-        coolant(harness.state()),
-        CoolantMode::Flood,
-        "and not in the document yet"
-    );
+    assert_eq!(harness.state().op_ui.coolant, CoolantMode::Mist, "the pick is in the draft");
+    assert_eq!(coolant(harness.state()), CoolantMode::Flood, "and not in the document yet");
     harness.get_by_label("Apply").click();
     harness.run();
     let state = harness.state_mut();
@@ -113,11 +83,7 @@ fn picking_mist_in_the_coolant_dropdown_queues_the_edit_command() {
         "Apply queues its command"
     );
     state.drain_actions();
-    assert_eq!(
-        coolant(state),
-        CoolantMode::Mist,
-        "and commits through the history"
-    );
+    assert_eq!(coolant(state), CoolantMode::Mist, "and commits through the history");
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
     assert_eq!(coolant(state), CoolantMode::Flood, "one undo unit");

@@ -53,11 +53,7 @@ impl Touch {
         // #2325: the reach below is a `f64::max` fold, which drops a NaN.
         // A bracket with such a point would give a reach that is too
         // short, so it gives no touch at all.
-        if !fan
-            .iter()
-            .chain(hull)
-            .all(|p| p.x.is_finite() && p.y.is_finite())
-        {
+        if !fan.iter().chain(hull).all(|p| p.x.is_finite() && p.y.is_finite()) {
             return None;
         }
         let (from, to) = (*fan.first()?, *fan.last()?);
@@ -73,10 +69,7 @@ impl Touch {
             reach.is_finite().then_some((End { e, n, reach }, r))
         };
         let ((a, r0), (b, r1)) = (end(from)?, end(to)?);
-        Some(Touch {
-            ends: [a, b],
-            dr: (r0 - r1).abs(),
-        })
+        Some(Touch { ends: [a, b], dr: (r0 - r1).abs() })
     }
 
     /// The chord `a b` only touches the tangent at an end of the arc:
@@ -127,13 +120,10 @@ mod tests {
         // The bracket of a 0.5 mm corner arc from (0, 0.5) to (0.5, 0)
         // about (0.5, 0.5): tangent to the line y = 0 at its end.
         let c = Point2::new(0.5, 0.5);
-        let Some((fan, hull)) = bracket(Point2::new(0.0, 0.5), c, true, Point2::new(0.5, 0.0))
-        else {
+        let Some((fan, hull)) = bracket(Point2::new(0.0, 0.5), c, true, Point2::new(0.5, 0.0)) else {
             panic!("bracket")
         };
-        let Some(t) = Touch::of(center, &fan, &hull) else {
-            panic!("touch")
-        };
+        let Some(t) = Touch::of(center, &fan, &hull) else { panic!("touch") };
         t
     }
 
@@ -151,14 +141,8 @@ mod tests {
         assert!(on(-2e-5, 2e-5));
         // ...and a real slope through the arc is not.
         assert!(!on(-0.2, 0.2));
-        assert!(
-            !t.grazes(Point2::new(0.2, -1.0), Point2::new(0.2, 1.0)),
-            "a chord across the arc"
-        );
-        assert!(
-            !t.grazes(Point2::new(5.0, 0.0), Point2::new(9.0, 0.0)),
-            "beyond the reach: not measured"
-        );
+        assert!(!t.grazes(Point2::new(0.2, -1.0), Point2::new(0.2, 1.0)), "a chord across the arc");
+        assert!(!t.grazes(Point2::new(5.0, 0.0), Point2::new(9.0, 0.0)), "beyond the reach: not measured");
         assert!(!t.grazes(Point2::new(f64::NAN, 0.0), Point2::new(1.0, 0.0)));
     }
 
@@ -185,10 +169,7 @@ mod tests {
     fn a_chord_that_is_not_finite_is_never_a_touch() {
         let t = touch(Point2::new(0.5, 0.5));
         let (a, b) = (Point2::new(-20.0, 0.0), Point2::new(20.0, 0.0));
-        assert!(
-            t.grazes(a, b) && t.grazes(b, a),
-            "the finite chord is a touch"
-        );
+        assert!(t.grazes(a, b) && t.grazes(b, a), "the finite chord is a touch");
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             for (what, p, q) in [
                 ("a.x", Point2::new(bad, a.y), b),
@@ -222,18 +203,11 @@ mod tests {
     #[test]
     fn a_bracket_with_a_point_that_is_not_finite_has_no_touch() {
         let c = Point2::new(0.5, 0.5);
-        let Some((fan, hull)) = bracket(Point2::new(0.0, 0.5), c, true, Point2::new(0.5, 0.0))
-        else {
+        let Some((fan, hull)) = bracket(Point2::new(0.0, 0.5), c, true, Point2::new(0.5, 0.0)) else {
             panic!("bracket")
         };
-        assert!(
-            fan.len() > 2 && hull.len() > 2,
-            "the fixture has inner points"
-        );
-        assert!(
-            Touch::of(c, &fan, &hull).is_some(),
-            "the finite bracket has a touch"
-        );
+        assert!(fan.len() > 2 && hull.len() > 2, "the fixture has inner points");
+        assert!(Touch::of(c, &fan, &hull).is_some(), "the finite bracket has a touch");
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             for in_fan in [true, false] {
                 let len = if in_fan { fan.len() } else { hull.len() };
@@ -241,16 +215,8 @@ mod tests {
                     for x in [true, false] {
                         let (mut f, mut h) = (fan.clone(), hull.clone());
                         let p = if in_fan { &mut f[i] } else { &mut h[i] };
-                        *p = if x {
-                            Point2::new(bad, p.y)
-                        } else {
-                            Point2::new(p.x, bad)
-                        };
-                        let what = format!(
-                            "{} point {i}, {} = {bad}",
-                            if in_fan { "fan" } else { "hull" },
-                            if x { "x" } else { "y" }
-                        );
+                        *p = if x { Point2::new(bad, p.y) } else { Point2::new(p.x, bad) };
+                        let what = format!("{} point {i}, {} = {bad}", if in_fan { "fan" } else { "hull" }, if x { "x" } else { "y" });
                         assert!(Touch::of(c, &f, &h).is_none(), "{what}");
                     }
                 }

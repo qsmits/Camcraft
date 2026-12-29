@@ -48,11 +48,7 @@ impl VerifyContext<'_> {
     /// tool against the part itself stays the solid law's, tightened.
     #[must_use]
     pub fn loop_tol(&self, l: &Loop) -> f64 {
-        if self.is_rim(l) {
-            self.gouge_tol
-        } else {
-            self.tightened(self.gouge_tol)
-        }
+        if self.is_rim(l) { self.gouge_tol } else { self.tightened(self.gouge_tol) }
     }
 
     /// Whether `l` is one of the declared rims ([`VerifyContext::rims`]).
@@ -105,11 +101,7 @@ pub fn excess_floor_for(tol: f64, excess: f64, file_tolerance: bool) -> Option<f
     if !(left.is_finite() && left > 0.0) {
         return None;
     }
-    Some(if widened {
-        left.min(PROMISED_CHORD)
-    } else {
-        left
-    })
+    Some(if widened { left.min(PROMISED_CHORD) } else { left })
 }
 
 /// Unrecorded and budget-coarsened models keep the original strict law.
@@ -141,11 +133,7 @@ pub fn strict_floor(tol: f64, excess: f64) -> Option<f64> {
 /// widening of the gouge tolerance is never given to a band.
 #[must_use]
 pub fn band_growth(tol: f64, excess: f64) -> f64 {
-    if excess.is_finite() && excess > 0.0 && excess_floor_for(tol, excess, true).is_some() {
-        excess
-    } else {
-        0.0
-    }
+    if excess.is_finite() && excess > 0.0 && excess_floor_for(tol, excess, true).is_some() { excess } else { 0.0 }
 }
 
 /// Whether every vertex of `l` (eight at least, as every rim has) stands
@@ -157,7 +145,5 @@ pub(super) fn traces(l: &Loop, c: Point2, r: f64) -> bool {
     r.is_finite()
         && r > 0.0
         && pts.len() >= 8
-        && pts
-            .iter()
-            .all(|p| ((p.x - c.x).hypot(p.y - c.y) - r).abs() <= RIM_MATCH)
+        && pts.iter().all(|p| ((p.x - c.x).hypot(p.y - c.y) - r).abs() <= RIM_MATCH)
 }

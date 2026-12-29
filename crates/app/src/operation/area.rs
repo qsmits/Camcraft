@@ -25,25 +25,14 @@ use crate::units::{self, Unit};
 /// selection arm's rings - passes through here last. `None` is the
 /// identity controls (nothing resolved, nothing changed: every golden
 /// stays what it was); `Some` runs the `boundary` law.
-pub(super) fn apply_area_controls(
-    region: Region,
-    ctx: Option<&AreaCtx>,
-) -> Result<Region, GenError> {
+pub(super) fn apply_area_controls(region: Region, ctx: Option<&AreaCtx>) -> Result<Region, GenError> {
     Ok(apply_area_full(region, ctx)?.region)
 }
 
 /// The seam's full answer: the region plus Face's band constraints.
-pub(super) fn apply_area_full(
-    region: Region,
-    ctx: Option<&AreaCtx>,
-) -> Result<AreaApplied, GenError> {
+pub(super) fn apply_area_full(region: Region, ctx: Option<&AreaCtx>) -> Result<AreaApplied, GenError> {
     match ctx {
-        None => Ok(AreaApplied {
-            region,
-            forbidden: Vec::new(),
-            turn: 0.0,
-            include_only: false,
-        }),
+        None => Ok(AreaApplied { region, forbidden: Vec::new(), turn: 0.0, include_only: false }),
         Some(c) => {
             let own = boundary_include::finish_base(&region, c);
             let mut applied = boundary::resolve(region, c)?;
@@ -79,9 +68,7 @@ pub(super) fn pocket_region_on_part(
         enclosed = enclosed.union(&Region::new(vec![l.clone()])?)?;
     }
     if enclosed.is_empty() {
-        return Err(GenError::Empty(
-            "nothing in the selection bounds an area".into(),
-        ));
+        return Err(GenError::Empty("nothing in the selection bounds an area".into()));
     }
     let full = |z: f64| {
         format!(
@@ -91,9 +78,7 @@ pub(super) fn pocket_region_on_part(
     };
     match minus_standing(&enclosed, part, planes, full)? {
         Some(r) => Ok(r),
-        None => Ok(Some(Region::new(loops)?)
-            .filter(|r| (r.area() - enclosed.area()).abs() < ISLAND_AREA_MIN)
-            .unwrap_or(enclosed)),
+        None => Ok(Some(Region::new(loops)?).filter(|r| (r.area() - enclosed.area()).abs() < ISLAND_AREA_MIN).unwrap_or(enclosed)),
     }
 }
 
@@ -123,11 +108,7 @@ fn minus_standing(
     }
     // #2766: the two tessellations of a shared wall leave loops of about
     // 1e-8 mm2 in the difference. They are noise by the same measure.
-    Ok(Some(
-        enclosed
-            .difference(&standing)?
-            .without_slivers(ISLAND_AREA_MIN),
-    ))
+    Ok(Some(enclosed.difference(&standing)?.without_slivers(ISLAND_AREA_MIN)))
 }
 
 /// The pocket family on a WHOLE PART source (issue #12): the part is
@@ -148,29 +129,12 @@ pub(super) fn whole_model_pocket(
     frame: Option<&crate::cl::TiltedFrame>,
 ) -> Option<Result<Region, GenError>> {
     let (top, bottom, stepdown) = match params {
-        OpParams::Pocket {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Adaptive2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Offset2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        } => (*top_z, *bottom_z, *stepdown),
+        OpParams::Pocket { top_z, bottom_z, stepdown, .. }
+        | OpParams::Adaptive2D { top_z, bottom_z, stepdown, .. }
+        | OpParams::Offset2D { top_z, bottom_z, stepdown, .. } => (*top_z, *bottom_z, *stepdown),
         _ => return None,
     };
-    let SrcRef::Entity(name) = src else {
-        return None;
-    };
+    let SrcRef::Entity(name) = src else { return None };
     let stock_name = crate::setup::stock_entity_name(world, setup);
     if *name == stock_name {
         return None;
@@ -180,10 +144,7 @@ pub(super) fn whole_model_pocket(
         return None;
     }
     let t = fold_height(world, setup, Some(src), frame, top)?;
-    let b = super::floor_stock::shift_bottom(
-        params,
-        fold_height(world, setup, Some(src), frame, bottom)?,
-    )?;
+    let b = super::floor_stock::shift_bottom(params, fold_height(world, setup, Some(src), frame, bottom)?)?;
     let (part, part_top) = match material_of(world, setup, src) {
         Ok(m) => (m.facets, m.top),
         Err(e) => return Some(Err(e)),
@@ -194,12 +155,7 @@ pub(super) fn whole_model_pocket(
         Some(f) => (f.local_facets(&part), f.local_facets(&stock)),
         None => (part, stock),
     };
-    Some(around_part(
-        &part,
-        &stock,
-        &ladder_planes(t - oz, mt, b - oz, params.ladder_stepdown(t, b, stepdown)),
-        crate::units::of(world),
-    ))
+    Some(around_part(&part, &stock, &ladder_planes(t - oz, mt, b - oz, params.ladder_stepdown(t, b, stepdown)), crate::units::of(world)))
 }
 
 /// The pocket family on the STOCK as its source (#1554): the stock is the
@@ -218,24 +174,9 @@ pub(super) fn stock_pocket(
     frame: Option<&crate::cl::TiltedFrame>,
 ) -> Option<Result<Region, GenError>> {
     let (top, bottom, stepdown) = match params {
-        OpParams::Pocket {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Adaptive2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Offset2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        } => (*top_z, *bottom_z, *stepdown),
+        OpParams::Pocket { top_z, bottom_z, stepdown, .. }
+        | OpParams::Adaptive2D { top_z, bottom_z, stepdown, .. }
+        | OpParams::Offset2D { top_z, bottom_z, stepdown, .. } => (*top_z, *bottom_z, *stepdown),
         _ => return None,
     };
     if !matches!(src, SrcRef::Stock) {
@@ -250,10 +191,7 @@ pub(super) fn stock_pocket(
         return None;
     }
     let t = fold_height(world, setup, Some(src), frame, top)?;
-    let b = super::floor_stock::shift_bottom(
-        params,
-        fold_height(world, setup, Some(src), frame, bottom)?,
-    )?;
+    let b = super::floor_stock::shift_bottom(params, fold_height(world, setup, Some(src), frame, bottom)?)?;
     let oz = frame.map_or(0.0, |f| f.origin.z);
     let mt = stock_top(world, setup, &parts, f64::NEG_INFINITY, frame);
     let (parts, stock) = match frame {
@@ -282,17 +220,10 @@ pub(super) fn stock_pocket(
 /// [`whole_model_pocket`]'s pure law: the stock's silhouette minus the
 /// part standing at `planes`. A part that covers the whole stock at a
 /// plane leaves nothing to clear around it - refused by name.
-pub(super) fn around_part(
-    part: &[Triangle],
-    stock: &[Triangle],
-    planes: &[f64],
-    unit: Unit,
-) -> Result<Region, GenError> {
+pub(super) fn around_part(part: &[Triangle], stock: &[Triangle], planes: &[f64], unit: Unit) -> Result<Region, GenError> {
     let enclosed = slice::project(stock, FOOTPRINT_SAMPLES).map_err(from_slice)?;
     if enclosed.is_empty() {
-        return Err(GenError::Empty(
-            "the stock casts no outline to clear around the part".into(),
-        ));
+        return Err(GenError::Empty("the stock casts no outline to clear around the part".into()));
     }
     let full = |z: f64| {
         format!(
@@ -334,24 +265,12 @@ const SHADOW_AREA_MIN: f64 = 1e-6;
 /// the material top and never a plane). Degenerate spans and steps
 /// collapse to the one bottom plane; the generator refuses them by name
 /// later.
-pub(super) fn ladder_planes(
-    top: f64,
-    stock_top: Option<f64>,
-    bottom: f64,
-    stepdown: f64,
-) -> Vec<f64> {
-    crate::machining2d::cut_levels_under(top, stock_top, bottom, stepdown)
-        .unwrap_or_else(|_| vec![bottom])
+pub(super) fn ladder_planes(top: f64, stock_top: Option<f64>, bottom: f64, stepdown: f64) -> Vec<f64> {
+    crate::machining2d::cut_levels_under(top, stock_top, bottom, stepdown).unwrap_or_else(|_| vec![bottom])
 }
 
 /// The same stock cap generation reads, in the cutting frame.
-pub(super) fn stock_top(
-    world: &World,
-    setup: Option<&str>,
-    part: &[Triangle],
-    part_top: f64,
-    frame: Option<&crate::cl::TiltedFrame>,
-) -> Option<f64> {
+pub(super) fn stock_top(world: &World, setup: Option<&str>, part: &[Triangle], part_top: f64, frame: Option<&crate::cl::TiltedFrame>) -> Option<f64> {
     let stock = crate::setup_stock::effective_stock_aabb(world, setup).map(|b| (b.min, b.max));
     stock_top_in_frame(part, part_top, stock, frame)
 }
@@ -369,22 +288,14 @@ mod law {
         rev.rotate_left(2);
         assert_eq!(canon_ring(&ring), canon_ring(&rev));
         let other = [(0, 0), (5, 0), (4, 8), (7, 3), (-1, 4)];
-        assert_ne!(
-            canon_ring(&ring),
-            canon_ring(&other),
-            "a different ring is not a mirror"
-        );
+        assert_ne!(canon_ring(&ring), canon_ring(&other), "a different ring is not a mirror");
     }
 
     #[test]
     fn the_area_controls_seam_is_the_identity_today() {
         let r = Region::new(vec![
-            Loop::new(vec![
-                Point2::new(0.0, 0.0),
-                Point2::new(4.0, 0.0),
-                Point2::new(4.0, 3.0),
-            ])
-            .expect("loop"),
+            Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(4.0, 0.0), Point2::new(4.0, 3.0)])
+                .expect("loop"),
         ])
         .expect("region");
         let out = apply_area_controls(r.clone(), None).expect("identity");
@@ -399,23 +310,11 @@ mod law {
                 [min[2], max[2]][(i >> 2) & 1],
             )
         };
-        let quad = |a: usize, b: usize, c: usize, d: usize| {
-            [
-                Triangle::new(v(a), v(b), v(c)),
-                Triangle::new(v(a), v(c), v(d)),
-            ]
-        };
-        [
-            quad(4, 5, 7, 6),
-            quad(0, 2, 3, 1),
-            quad(0, 1, 5, 4),
-            quad(2, 6, 7, 3),
-            quad(1, 3, 7, 5),
-            quad(2, 0, 4, 6),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+        [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     #[test]
@@ -438,54 +337,24 @@ mod law {
         ])
         .expect("ring");
         let planes = ladder_planes(20.0, None, 0.0, 4.6);
-        assert!(
-            planes.iter().all(|&z| !(17.0..19.0).contains(&z)),
-            "{planes:?}"
-        );
-        let r = pocket_region_on_part(vec![ring.clone()], &part, &planes, Unit::Millimeters)
-            .expect("region");
-        assert!(
-            !r.contains(Point2::new(8.0, 0.0)),
-            "under the lip is part material"
-        );
-        assert!(
-            r.contains(Point2::new(0.0, 0.0)) && r.contains(Point2::new(5.5, 0.0)),
-            "the open pocket stays"
-        );
-        assert!(
-            (r.area() - 16.0 * 20.0).abs() < 1e-3,
-            "the square less the lip: {}",
-            r.area()
-        );
+        assert!(planes.iter().all(|&z| !(17.0..19.0).contains(&z)), "{planes:?}");
+        let r = pocket_region_on_part(vec![ring.clone()], &part, &planes, Unit::Millimeters).expect("region");
+        assert!(!r.contains(Point2::new(8.0, 0.0)), "under the lip is part material");
+        assert!(r.contains(Point2::new(0.0, 0.0)) && r.contains(Point2::new(5.5, 0.0)), "the open pocket stays");
+        assert!((r.area() - 16.0 * 20.0).abs() < 1e-3, "the square less the lip: {}", r.area());
         // No lip, no shadow inside: today's region, byte for byte.
         part.truncate(part.len() - 12);
-        let plain = pocket_region_on_part(vec![ring.clone()], &part, &planes, Unit::Millimeters)
-            .expect("region");
-        assert_eq!(
-            plain.loops(),
-            Region::new(vec![ring]).expect("region").loops()
-        );
+        let plain = pocket_region_on_part(vec![ring.clone()], &part, &planes, Unit::Millimeters).expect("region");
+        assert_eq!(plain.loops(), Region::new(vec![ring]).expect("region").loops());
     }
 
     #[test]
     fn ladder_planes_match_the_level_law_and_never_hang() {
         // #2004: Top Z is the material top - never a plane of its own.
-        assert_eq!(
-            ladder_planes(20.0, None, 0.0, 5.0),
-            vec![15.0, 10.0, 5.0, 0.0]
-        );
-        assert_eq!(
-            ladder_planes(20.0, None, 2.0, 5.0),
-            vec![15.0, 10.0, 5.0, 2.0]
-        );
+        assert_eq!(ladder_planes(20.0, None, 0.0, 5.0), vec![15.0, 10.0, 5.0, 0.0]);
+        assert_eq!(ladder_planes(20.0, None, 2.0, 5.0), vec![15.0, 10.0, 5.0, 2.0]);
         assert_eq!(ladder_planes(13.0, None, 0.0, 50.0), vec![0.0]);
-        for (t, b, s) in [
-            (20.0, 0.0, 5.0),
-            (20.0, 2.0, 5.0),
-            (13.0, 0.0, 50.0),
-            (20.0, 0.0, 4.6),
-            (1.0, 1.0, 5.0),
-        ] {
+        for (t, b, s) in [(20.0, 0.0, 5.0), (20.0, 2.0, 5.0), (13.0, 0.0, 50.0), (20.0, 0.0, 4.6), (1.0, 1.0, 5.0)] {
             let law = crate::machining2d::cut_levels(t, b, s).expect("walkable");
             assert_eq!(ladder_planes(t, None, b, s), law, "one law: {t} {b} {s}");
         }
@@ -494,10 +363,7 @@ mod law {
         assert_eq!(ladder_planes(f64::NAN, None, 0.0, 1.0), vec![0.0]);
         assert!(ladder_planes(1e9, None, 0.0, 1e-9).len() <= 100_001);
         // Stock over Top Z keeps the level at Top Z (the old ladder).
-        assert_eq!(
-            ladder_planes(10.0, Some(13.0), 0.0, 5.0),
-            vec![10.0, 5.0, 0.0]
-        );
+        assert_eq!(ladder_planes(10.0, Some(13.0), 0.0, 5.0), vec![10.0, 5.0, 0.0]);
         assert_eq!(ladder_planes(10.0, Some(10.0), 0.0, 5.0), vec![5.0, 0.0]);
     }
 }

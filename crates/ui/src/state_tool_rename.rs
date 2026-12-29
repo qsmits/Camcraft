@@ -57,10 +57,7 @@ impl State {
     /// Keep `text` as the typed new name of the open tool `name`.
     pub(crate) fn set_library_name_text(&mut self, name: &str, text: String) {
         if let Some(view) = self.tool_library.as_mut() {
-            view.rename = Some(RenameDraft {
-                tool: name.to_owned(),
-                text,
-            });
+            view.rename = Some(RenameDraft { tool: name.to_owned(), text });
         }
     }
 
@@ -103,22 +100,11 @@ impl State {
         for step in steps {
             // The machine can go in the frame of the click (`leave::unavailable`).
             match &step {
-                CommandKind::AddTool { tool, .. }
-                    if !crate::machine_modes::tool_kind_offered(&self.world, tool.kind) =>
-                {
-                    self.refuse(
-                        ErrorScope::Tool,
-                        format!(
-                            "tool not added: {}",
-                            crate::egui_app::tool_library_dialog::leave::UNAVAILABLE_TYPE
-                        ),
-                    );
+                CommandKind::AddTool { tool, .. } if !crate::machine_modes::tool_kind_offered(&self.world, tool.kind) => {
+                    self.refuse(ErrorScope::Tool, format!("tool not added: {}", crate::egui_app::tool_library_dialog::leave::UNAVAILABLE_TYPE));
                 }
-                CommandKind::SetToolHolder { name, entry, .. }
-                    if was.as_ref().is_some_and(|w| w.keeps_assumed(self, &step)) =>
-                {
-                    let command =
-                        camcraft_app::commands::SetToolBody::assumed(&self.world, name, entry);
+                CommandKind::SetToolHolder { name, entry, .. } if was.as_ref().is_some_and(|w| w.keeps_assumed(self, &step)) => {
+                    let command = camcraft_app::commands::SetToolBody::assumed(&self.world, name, entry);
                     self.land_tool_holder(name, entry, command);
                 }
                 _ => self.run_action(step),
@@ -149,12 +135,7 @@ impl State {
     fn read_library_form_again(&mut self, name: &str) {
         self.doc_version += 1;
         let now = self.doc_version;
-        if let Some(e) = self
-            .tool_library
-            .as_mut()
-            .and_then(|v| v.editor.as_mut())
-            .filter(|e| e.draft.name == name)
-        {
+        if let Some(e) = self.tool_library.as_mut().and_then(|v| v.editor.as_mut()).filter(|e| e.draft.name == name) {
             // An empty name never matches: the next draw reads the tool.
             e.synced = (String::new(), now);
         }
@@ -164,21 +145,11 @@ impl State {
     /// the next draw must not read them again.
     pub(super) fn keep_library_drafts(&mut self, name: &str, before: u64) {
         let now = self.doc_version;
-        let Some(view) = self.tool_library.as_mut() else {
-            return;
-        };
-        if let Some(e) = view
-            .editor
-            .as_mut()
-            .filter(|e| e.synced == (name.to_owned(), before))
-        {
+        let Some(view) = self.tool_library.as_mut() else { return };
+        if let Some(e) = view.editor.as_mut().filter(|e| e.synced == (name.to_owned(), before)) {
             e.synced.1 = now;
         }
-        if let Some(d) = view
-            .stack
-            .as_mut()
-            .filter(|d| d.tool == name && d.synced == before)
-        {
+        if let Some(d) = view.stack.as_mut().filter(|d| d.tool == name && d.synced == before) {
             d.synced = now;
         }
     }
@@ -186,25 +157,13 @@ impl State {
     /// The open tool has the name `new` now: its drafts and the way out that
     /// the user asked for stay, under that name.
     fn rename_library_drafts(&mut self, new: &str) {
-        let Some(view) = self.tool_library.as_mut() else {
-            return;
-        };
-        let Some(e) = view.editor.as_mut() else {
-            return;
-        };
+        let Some(view) = self.tool_library.as_mut() else { return };
+        let Some(e) = view.editor.as_mut() else { return };
         // The form as it was read, under the new name (it is a Debug text).
-        let (was, now) = (
-            format!("name: {:?}", e.draft.name),
-            format!("name: {new:?}"),
-        );
+        let (was, now) = (format!("name: {:?}", e.draft.name), format!("name: {new:?}"));
         e.applied = e.applied.take().map(|a| a.replacen(&was, &now, 1));
         let old = e.draft.name.clone();
-        for name in [
-            &mut e.draft.name,
-            &mut e.synced.0,
-            &mut e.holder.tool,
-            &mut e.body.tool,
-        ] {
+        for name in [&mut e.draft.name, &mut e.synced.0, &mut e.holder.tool, &mut e.body.tool] {
             new.clone_into(name);
         }
         if let Some(d) = view.stack.as_mut() {
@@ -216,16 +175,8 @@ impl State {
             view.shelf.document.reveal = Some(new.to_owned());
         }
         // Another name that was typed and not applied gives way to this one.
-        if let Some(r) = view
-            .rename
-            .take()
-            .filter(|r| ![new, old.as_str()].contains(&r.text.trim()))
-        {
-            *self.status = format!(
-                "{} - it replaced the typed name '{}'",
-                *self.status,
-                r.text.trim()
-            );
+        if let Some(r) = view.rename.take().filter(|r| ![new, old.as_str()].contains(&r.text.trim())) {
+            *self.status = format!("{} - it replaced the typed name '{}'", *self.status, r.text.trim());
         }
     }
 
@@ -244,11 +195,7 @@ impl State {
             _ => None,
         };
         ToolViews {
-            library: self
-                .tool_library
-                .as_ref()
-                .and_then(|v| v.open_tool())
-                .and_then(tool),
+            library: self.tool_library.as_ref().and_then(|v| v.open_tool()).and_then(tool),
             target,
             properties: tool(&self.tool_ui.name),
             shape: self.tool_shape_editor.as_deref().and_then(tool),
@@ -271,10 +218,7 @@ impl State {
             UiTarget::Tool(old) => Some(old.as_str()),
             _ => None,
         };
-        let library = renamed(
-            before.library,
-            self.tool_library.as_ref().and_then(|v| v.open_tool()),
-        );
+        let library = renamed(before.library, self.tool_library.as_ref().and_then(|v| v.open_tool()));
         let target = renamed(before.target, target);
         let properties = renamed(before.properties, Some(self.tool_ui.name.as_str()));
         let shape = renamed(before.shape, self.tool_shape_editor.as_deref());

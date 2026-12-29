@@ -56,9 +56,9 @@ mod exit;
 mod laws;
 mod model_arcs;
 mod model_tangent;
-mod open;
 mod pairing;
 mod preimage;
+mod open;
 mod ring;
 mod ruled;
 mod ruled_laws;
@@ -72,22 +72,17 @@ pub use arc_chain::{ArcChain, JOINT_TOL};
 pub use arc_cut::{wire_contour_arcs, wire_contour_arcs_led};
 pub use arc_lead::WireLead;
 pub use arc_span::Span as ArcSpan;
-pub use model_arcs::{
-    FIT_TOL as MODEL_ARC_FIT_TOL, MODEL_ARCS_NOTE, ModelArcs, model_arcs, wire_contour_facets,
-    wire_contour_model_arcs,
-};
-pub use skims::{WirePass, check_passes, wire_passes};
+pub use model_arcs::{model_arcs, wire_contour_facets, wire_contour_model_arcs, ModelArcs, FIT_TOL as MODEL_ARC_FIT_TOL, MODEL_ARCS_NOTE};
+pub use skims::{check_passes, wire_passes, WirePass};
 
-pub use ruled::{
-    SYNC_TOL, WirePairing, WireProfile, WireRuled, WireSync, WireWidening, wire_contour_ruled,
-};
-pub use tabs::{MAX_TABS, TabParams, cutoff_split, tab_narrower_than_wire};
+pub use ruled::{wire_contour_ruled, WirePairing, WireProfile, WireRuled, WireSync, WireWidening, SYNC_TOL};
+pub use tabs::{cutoff_split, tab_narrower_than_wire, TabParams, MAX_TABS};
 
-pub use taper::{WireCorner, WireTaper, wire_contour_tapered};
+pub use taper::{wire_contour_tapered, WireCorner, WireTaper};
 
-pub use burnout::{CORE_AREA_TOL, RING_STEP, clearance_door, wire_burnout};
 pub use comp::wire_comp_spans;
-pub use exit::{END_TIE, wire_contour_exit};
+pub use burnout::{clearance_door, wire_burnout, CORE_AREA_TOL, RING_STEP};
+pub use exit::{wire_contour_exit, END_TIE};
 pub use open::{CLEARANCE_MAX, EDGE_TOL};
 
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
@@ -224,32 +219,19 @@ impl WireParams {
             )));
         }
         if !(self.gap.is_finite() && self.gap >= 0.0) {
-            return Err(invalid(format!(
-                "the spark gap must be zero or more (the condition states {})",
-                self.gap
-            )));
+            return Err(invalid(format!("the spark gap must be zero or more (the condition states {})", self.gap)));
         }
         if !self.kerf_offset().is_finite() {
             return Err(invalid("the kerf offset is not a finite number".into()));
         }
         if !self.plane_z.is_finite() {
-            return Err(invalid(
-                "the programmed plane is not a finite height".into(),
-            ));
+            return Err(invalid("the programmed plane is not a finite height".into()));
         }
-        if self
-            .start
-            .is_some_and(|s| !(s.x.is_finite() && s.y.is_finite()))
-        {
-            return Err(invalid(
-                "the start hole's position is not a finite point".into(),
-            ));
+        if self.start.is_some_and(|s| !(s.x.is_finite() && s.y.is_finite())) {
+            return Err(invalid("the start hole's position is not a finite point".into()));
         }
         if !(self.overlap.is_finite() && self.overlap >= 0.0) {
-            return Err(invalid(format!(
-                "the closing overlap must be zero or more mm (it states {})",
-                self.overlap
-            )));
+            return Err(invalid(format!("the closing overlap must be zero or more mm (it states {})", self.overlap)));
         }
         Ok(())
     }
@@ -261,22 +243,13 @@ impl WireParams {
 ///
 /// # Errors
 /// Every refusal the module head lists, by name; none is a panic.
-pub fn wire_contour(
-    loops: &[Loop],
-    chains: &[Vec<Point2>],
-    p: &WireParams,
-) -> Result<Toolpath, GenError> {
+pub fn wire_contour(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams) -> Result<Toolpath, GenError> {
     cut_pass(loops, chains, p, false)
 }
 
 /// One pass round the profile at `p`'s offset, every law judged at
 /// that offset; `reverse` walks it clockwise (a skim's reversal, #538).
-pub(super) fn cut_pass(
-    loops: &[Loop],
-    chains: &[Vec<Point2>],
-    p: &WireParams,
-    reverse: bool,
-) -> Result<Toolpath, GenError> {
+pub(super) fn cut_pass(loops: &[Loop], chains: &[Vec<Point2>], p: &WireParams, reverse: bool) -> Result<Toolpath, GenError> {
     p.door()?;
     if !chains.is_empty() {
         if p.tabs.is_some() {
@@ -399,21 +372,13 @@ pub(super) fn cut_pass(
 /// The start hole must stand on the waste side, at least the kerf
 /// offset from the profile - inside the wire path for a die, outside
 /// it for a punch.
-fn start_side(
-    profile: &Region,
-    path_ring: &[Point2],
-    start: Point2,
-    p: &WireParams,
-) -> Result<(), GenError> {
+fn start_side(profile: &Region, path_ring: &[Point2], start: Point2, p: &WireParams) -> Result<(), GenError> {
     let k = p.kerf_offset();
     let inside_path = Region::new(vec![Loop::new(path_ring.to_vec())?])?.contains(start);
     let inside_profile = profile.contains(start);
     let why = match (p.side, inside_path, inside_profile) {
         (WireSide::Left | WireSide::Right | WireSide::Centre, _, _) => {
-            format!(
-                "the side is {} of travel - a closed profile states die or punch",
-                p.side.word()
-            )
+            format!("the side is {} of travel - a closed profile states die or punch", p.side.word())
         }
         (WireSide::Die, true, _) | (WireSide::Punch, false, _) => return Ok(()),
         (WireSide::Die, false, true) | (WireSide::Punch, true, false) => format!(
@@ -431,10 +396,7 @@ fn start_side(
             start.x, start.y
         ),
     };
-    Err(GenError::invalid_at(
-        format!("wire contour: {why}"),
-        Point3::new(start.x, start.y, p.plane_z),
-    ))
+    Err(GenError::invalid_at(format!("wire contour: {why}"), Point3::new(start.x, start.y, p.plane_z)))
 }
 
 /// What the path says of itself: the side, the offset and its two
@@ -445,11 +407,7 @@ fn notes(p: &WireParams, start: Point2, lead: f64) -> Vec<String> {
 
 /// [`notes`] for a pass walked either way round (#538).
 fn pass_notes(p: &WireParams, start: Point2, lead: f64, reverse: bool) -> Vec<String> {
-    let cond = if p.condition.is_empty() {
-        String::new()
-    } else {
-        format!(", condition {}", p.condition)
-    };
+    let cond = if p.condition.is_empty() { String::new() } else { format!(", condition {}", p.condition) };
     let mut said = vec![
         format!(
             "wire EDM: {} side - the wire runs {} the profile at {:.4} mm (wire radius {:.4} + spark gap {:.4}{cond}); kerf width {:.4} mm",

@@ -46,16 +46,8 @@ impl Unreached {
 
     /// The two causes with their counts and first places.
     fn causes(&self, tilt: &str, obs_list: &str) -> String {
-        let obs = if obs_list.is_empty() {
-            String::new()
-        } else {
-            format!(", or obstacle ({obs_list})")
-        };
-        let alone = if self.alone > 0 {
-            format!(", {} of them by the shank or holder alone", self.alone)
-        } else {
-            String::new()
-        };
+        let obs = if obs_list.is_empty() { String::new() } else { format!(", or obstacle ({obs_list})") };
+        let alone = if self.alone > 0 { format!(", {} of them by the shank or holder alone", self.alone) } else { String::new() };
         format!(
             "{} outside {tilt}, the rotary plane or the cone's flank{}; {} blocked by the shank or holder, cone, bottom window or entry/exit sweep{obs}{}{alone}",
             self.no_pose,
@@ -78,22 +70,9 @@ impl Unreached {
     /// The refusal of a ride where the filter kept edges and the pose
     /// search reached none of them. `picked` says the edges were picked
     /// by hand.
-    pub(super) fn nothing_reached(
-        &self,
-        picked: bool,
-        max_tilt_deg: f64,
-        obs_list: &str,
-    ) -> GenError {
-        let which = if picked {
-            "the picked edges"
-        } else {
-            "the exposed edges inside the programmed window"
-        };
-        let holder = if self.alone > 0 {
-            "check the holder and its projection, "
-        } else {
-            ""
-        };
+    pub(super) fn nothing_reached(&self, picked: bool, max_tilt_deg: f64, obs_list: &str) -> GenError {
+        let which = if picked { "the picked edges" } else { "the exposed edges inside the programmed window" };
+        let holder = if self.alone > 0 { "check the holder and its projection, " } else { "" };
         GenError::Empty(format!(
             "multi-axis deburr: no pose reaches {which} - {} edge segments are exposed and have no clear pose ({}); {holder}raise Max tilt, use Axis5, use a tool that reaches further from its holder, or break these edges in another setup",
             self.total(),
@@ -103,7 +82,5 @@ impl Unreached {
 }
 
 fn near(at: Option<Point3>) -> String {
-    at.map_or_else(String::new, |p| {
-        format!(", first near ({:.3}, {:.3}, {:.3})", p.x, p.y, p.z)
-    })
+    at.map_or_else(String::new, |p| format!(", first near ({:.3}, {:.3}, {:.3})", p.x, p.y, p.z))
 }

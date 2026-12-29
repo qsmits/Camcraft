@@ -10,10 +10,7 @@ impl State {
     /// offending values stay visible for correction (Prime Directive).
     pub fn sync_setup_ui(&mut self) {
         // An edit in progress is the user's: it lands first (`setup_commit`).
-        if self.ui_synced_doc == self.doc_version
-            || self.stock_ui.edit.is_some()
-            || self.wcs_ui.edited
-        {
+        if self.ui_synced_doc == self.doc_version || self.stock_ui.edit.is_some() || self.wcs_ui.edited {
             return;
         }
         self.ui_synced_doc = self.doc_version;
@@ -34,12 +31,7 @@ impl State {
                 // A Custom the user opened on this very turn stays Custom: the
                 // angle fields do not close under the hand.
                 let kept = self.stock_ui.axis == StockAxis::Custom
-                    && stock_axis_rot(StockAxis::Custom, self.stock_ui.angles_deg).is_some_and(
-                        |q| {
-                            1.0 - q.iter().zip(loc.rot).map(|(a, b)| a * b).sum::<f64>().abs()
-                                <= 1e-9
-                        },
-                    );
+                    && stock_axis_rot(StockAxis::Custom, self.stock_ui.angles_deg).is_some_and(|q| 1.0 - q.iter().zip(loc.rot).map(|(a, b)| a * b).sum::<f64>().abs() <= 1e-9);
                 if !kept {
                     (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
                 }
@@ -66,8 +58,9 @@ impl State {
             self.stock_ui.reset_stock();
         }
         self.sync_stock_room(active.as_deref(), &stock_name);
-        let placed = camcraft_app::setup::wcs_entity(&self.world, active.as_deref())
-            .and_then(|entity| model::transform_of(&self.world, &entity));
+        let placed =
+            camcraft_app::setup::wcs_entity(&self.world, active.as_deref())
+                .and_then(|entity| model::transform_of(&self.world, &entity));
         match placed {
             Some(loc) => {
                 self.wcs_ui.x = loc.pos.x;
@@ -148,9 +141,7 @@ impl State {
             self.mirror_left_page();
             return;
         }
-        match model::find_by_name(&self.world, &name)
-            .and_then(|e| model::operation_of(&self.world, &e))
-        {
+        match model::find_by_name(&self.world, &name).and_then(|e| model::operation_of(&self.world, &e)) {
             Some(op) => {
                 // A newly created entity cannot inherit an old draft. Undo of a
                 // delete has already restored its own draft and entity ID.
@@ -194,25 +185,14 @@ impl State {
 
     /// The list that "Detect holes" read. When a command before it moved the
     /// part, the list is of the old place: it is thrown away and read again.
-    pub(crate) fn land_detected_holes(
-        &mut self,
-        name: &str,
-        params: OpParams,
-        notes: &[String],
-        page: &OpUi,
-    ) {
+    pub(crate) fn land_detected_holes(&mut self, name: &str, params: OpParams, notes: &[String], page: &OpUi) {
         if self.picked_elsewhere(page) {
             self.page_to_the_part();
             self.detect_holes(name);
             return;
         }
         if self.other_source(page) {
-            self.refuse(
-                ErrorScope::Operation,
-                format!(
-                    "holes of {name} not stored: its Source changed - use \"Detect holes\" again"
-                ),
-            );
+            self.refuse(ErrorScope::Operation, format!("holes of {name} not stored: its Source changed - use \"Detect holes\" again"));
             return;
         }
         match EditOperationParams::new(&self.world, name, params) {
@@ -224,10 +204,7 @@ impl State {
                     format!("holes detected for {name}; {}", notes.join("; "))
                 };
             }
-            Err(err) => self.refuse(
-                ErrorScope::Operation,
-                format!("parameters not updated: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Operation, format!("parameters not updated: {err}")),
         }
     }
 
@@ -262,28 +239,14 @@ impl State {
             return;
         };
         let draft = name == self.op_ui.name;
-        let current = if draft {
-            &self.op_ui.params
-        } else {
-            &op.params
-        };
+        let current = if draft { &self.op_ui.params } else { &op.params };
         // The rule (which list, the turret's radial half, the refusals)
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.
-        let src = if draft {
-            self.op_ui.src()
-        } else {
-            op.src.clone()
-        };
-        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &src)
-        {
+        let src = if draft { self.op_ui.src() } else { op.src.clone() };
+        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &src) {
             Err(why) => self.refuse(ErrorScope::Operation, why),
-            Ok(operation::DetectedHoles {
-                params,
-                skipped,
-                undersize,
-                counterbores,
-            }) => {
+            Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 let page = self.picked_on(name, &op, &params);
                 if draft {
                     self.op_ui.queued_params(params.clone());
@@ -292,11 +255,7 @@ impl State {
                     page,
                     name: name.to_string(),
                     params,
-                    notes: skipped
-                        .into_iter()
-                        .chain(undersize)
-                        .chain(counterbores)
-                        .collect(),
+                    notes: skipped.into_iter().chain(undersize).chain(counterbores).collect(),
                 });
             }
         }

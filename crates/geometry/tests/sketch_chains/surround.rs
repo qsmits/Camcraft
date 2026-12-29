@@ -354,10 +354,7 @@ fn pieces_with_near_ends_are_one_outline_in_a_good_frame() {
         ]
     };
     for (gap, says) in [(0.6, vec!["island"]), (0.8, vec![])] {
-        let input = with(
-            with(plate(0.0), window(gap)),
-            [circle("island", 40.0, 40.0, 5.0)],
-        );
+        let input = with(with(plate(0.0), window(gap)), [circle("island", 40.0, 40.0, 5.0)]);
         assert_eq!(unsure(&input), says, "gap {gap}");
     }
 }

@@ -33,27 +33,17 @@ impl Planner<'_> {
         // the last ring onto the next front loop, measured on the stock
         // the revolutions before it really left.
         for _ in 0..MAX_ROUNDS {
-            let Some(prev) = rings.last().cloned() else {
-                break;
-            };
+            let Some(prev) = rings.last().cloned() else { break };
             let mut kept: Option<SpiralTrial> = None;
             for (i, f) in SPIRAL_STEPS.iter().enumerate() {
-                let room = loops::cleared_loops(
-                    &self.mat,
-                    s.r - self.width(*f),
-                    self.center,
-                    (s.climb, self.seg, s.smooth),
-                    (&self.ras, self.rim, 0.5 * self.bound, self.bite),
-                )?;
+                let room = loops::cleared_loops(&self.mat, s.r - self.width(*f), self.center, (s.climb, self.seg, s.smooth), (&self.ras, self.rim, 0.5 * self.bound, self.bite))?;
                 // The spiral lasts while the cleared area has ONE loop
                 // still facing material (crumbs under half a radius
                 // aside - the open rounds take those) and that loop is
                 // mostly cutting: once the walls carry most of it, the
                 // open rounds' return links fly less air.
                 let mut live = room.iter().filter(|l| l.front >= 0.5 * s.r);
-                let (Some(l), None) = (live.next(), live.next()) else {
-                    break;
-                };
+                let (Some(l), None) = (live.next(), live.next()) else { break };
                 if l.strong < SPIRAL_FRONT * l.total {
                     break;
                 }
@@ -66,9 +56,7 @@ impl Planner<'_> {
                     break;
                 }
             }
-            let Some((ring, rev, trial, w)) = kept else {
-                break;
-            };
+            let Some((ring, rev, trial, w)) = kept else { break };
             self.note_worst(w);
             self.ras = trial;
             self.take(&rev)?;

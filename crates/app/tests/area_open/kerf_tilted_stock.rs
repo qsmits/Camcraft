@@ -22,12 +22,7 @@ use camcraft_app::operation::Tilt;
 mod stepped_holder;
 use camcraft_app::verify::Warning;
 
-const A30B20: Tilt = Tilt {
-    basis_version: 1,
-    a_deg: 30.0,
-    b_deg: 20.0,
-    origin: [0.0; 3],
-};
+const A30B20: Tilt = Tilt { basis_version: 1, a_deg: 30.0, b_deg: 20.0, origin: [0.0; 3] };
 
 /// In the frame: the stock box -10..70 x -10..50 x -40..10, its top at
 /// local Z 10, and the catalog D10 with `flute` mm of flute. The stock's
@@ -40,47 +35,17 @@ fn stocked(flute: f64) -> World {
     let tr = m(0, 0) + m(1, 1) + m(2, 2);
     assert!(tr > 0.0, "a turn of less than 180 degrees: {tr}");
     let s = (tr + 1.0).sqrt() * 2.0;
-    let q = [
-        (m(2, 1) - m(1, 2)) / s,
-        (m(0, 2) - m(2, 0)) / s,
-        (m(1, 0) - m(0, 1)) / s,
-        0.25 * s,
-    ];
+    let q = [(m(2, 1) - m(1, 2)) / s, (m(0, 2) - m(2, 0)) / s, (m(1, 0) - m(0, 1)) / s, 0.25 * s];
     let c = Point3::new(70.0, -10.0, 10.0);
-    let (want, got) = (
-        f.to_world(c) - f.to_world(Point3::new(0.0, 0.0, 0.0)),
-        camcraft_app::geometry::quat_rotate_point(q, c),
-    );
-    assert!(
-        (want.x - got.x).abs() + (want.y - got.y).abs() + (want.z - got.z).abs() < 1e-9,
-        "the stock turn is the frame's: {want:?} vs {got:?}"
-    );
+    let (want, got) = (f.to_world(c) - f.to_world(Point3::new(0.0, 0.0, 0.0)), camcraft_app::geometry::quat_rotate_point(q, c));
+    assert!((want.x - got.x).abs() + (want.y - got.y).abs() + (want.z - got.z).abs() < 1e-9, "the stock turn is the frame's: {want:?} vs {got:?}");
     let world = new_world();
     let mut h = History::default();
-    let mut tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     tool.flute_len = flute;
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let loc = Location {
-        pos: f.to_world(Point3::new(30.0, 20.0, -40.0)),
-        rot: q,
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 80.0,
-                dy: 60.0,
-                dz: 50.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
+    let loc = Location { pos: f.to_world(Point3::new(30.0, 20.0, -40.0)), rot: q };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 50.0 }, loc).expect("stock"));
     world
 }
 
@@ -88,30 +53,15 @@ fn stocked(flute: f64) -> World {
 /// `bottom` in levels `step` apart.
 fn shank_hits(world: &World, bottom: f64, step: f64) -> Vec<Warning> {
     let mut p = pocket(10.0, bottom);
-    if let OpParams::Pocket {
-        tilt,
-        clearance_z,
-        retract_z,
-        stepdown,
-        ..
-    } = &mut p
-    {
+    if let OpParams::Pocket { tilt, clearance_z, retract_z, stepdown, .. } = &mut p {
         *tilt = Some(A30B20);
         *clearance_z = Height::fixed(70.0);
         *retract_z = Some(Height::fixed(60.0));
         *stepdown = step;
     }
-    let (path, warns) =
-        operation::generate(world, &op(SrcRef::Stock, p, AreaControls::default()), "")
-            .expect("the pocket generates");
-    assert!(
-        path.moves.iter().any(|m| m.kind == MoveKind::Feed),
-        "the pocket feeds"
-    );
-    warns
-        .into_iter()
-        .filter(|w| matches!(w, Warning::ShankHit { .. }))
-        .collect()
+    let (path, warns) = operation::generate(world, &op(SrcRef::Stock, p, AreaControls::default()), "").expect("the pocket generates");
+    assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed), "the pocket feeds");
+    warns.into_iter().filter(|w| matches!(w, Warning::ShankHit { .. })).collect()
 }
 
 /// The tip at the stock's own top, then 5 under it, on 22 mm of flute:
@@ -130,9 +80,5 @@ fn a_stock_pocket_on_a_compound_index_reads_the_turned_stock_not_its_world_box()
 #[test]
 fn a_shank_under_the_turned_stock_top_keeps_its_word_on_a_compound_index() {
     let hits = shank_hits(&stocked(3.0), 0.0, 10.0);
-    assert!(
-        hits.iter()
-            .any(|w| matches!(w, Warning::ShankHit { part: false, .. })),
-        "the shank in stock: {hits:?}"
-    );
+    assert!(hits.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. })), "the shank in stock: {hits:?}");
 }

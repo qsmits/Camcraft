@@ -8,11 +8,11 @@
 //! Provenance: our own tests.
 
 use camcraft_app::commands::History;
-use camcraft_app::mcp::{LiveGate, LiveOptions, Server, answer_live_with};
+use camcraft_app::mcp::{answer_live_with, LiveGate, LiveOptions, Server};
 use camcraft_app::project::refuse_read_only_save as refuse_save;
 use camcraft_app::world::new_world;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn tmp_dir(tag: &str) -> PathBuf {
@@ -28,11 +28,7 @@ fn call(server: &mut Server, name: &str, args: Value) -> (bool, Value) {
     let reply = server.handle(&msg).expect("a request gets a response");
     let result = &reply["result"];
     let is_err = result["isError"] == json!(true);
-    let body = if is_err {
-        result["content"][0]["text"].clone()
-    } else {
-        result["structuredContent"].clone()
-    };
+    let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
     (is_err, body)
 }
 
@@ -65,21 +61,11 @@ fn the_rule_refuses_only_the_opened_file_of_a_read_only_project() {
     let dir = tmp_dir("rule");
     let (path, _) = saved_project(&dir);
     let other = dir.join("other.camproj");
-    let why =
-        refuse_save(Some(path.as_path()), true, &path).expect_err("the opened file is refused");
+    let why = refuse_save(Some(path.as_path()), true, &path).expect_err("the opened file is refused");
     assert!(why.contains("is open read-only"), "{why}");
-    assert!(
-        refuse_save(Some(path.as_path()), false, &path).is_ok(),
-        "not read-only"
-    );
-    assert!(
-        refuse_save(Some(path.as_path()), true, &other).is_ok(),
-        "another file: Save As"
-    );
-    assert!(
-        refuse_save(None, true, &path).is_ok(),
-        "the document has no file"
-    );
+    assert!(refuse_save(Some(path.as_path()), false, &path).is_ok(), "not read-only");
+    assert!(refuse_save(Some(path.as_path()), true, &other).is_ok(), "another file: Save As");
+    assert!(refuse_save(None, true, &path).is_ok(), "the document has no file");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -88,22 +74,14 @@ fn a_read_only_project_refuses_a_save_over_its_file_and_keeps_it() {
     let dir = tmp_dir("refuse");
     let (path, before) = saved_project(&dir);
     let mut s = Server::new();
-    let opened = ok(
-        &mut s,
-        "open_project",
-        json!({ "path": path, "read_only": true }),
-    );
+    let opened = ok(&mut s, "open_project", json!({ "path": path, "read_only": true }));
     assert_eq!(opened["read_only"], json!(true), "{opened}");
     // A change is allowed in memory.
     ok(&mut s, "set_units", json!({ "unit": "inch" }));
     // The bare save, the same path, and another spelling of that path.
     std::fs::create_dir_all(dir.join("sub")).expect("sub folder");
     let other_spelling = dir.join("sub").join("..").join("job.camproj");
-    for args in [
-        json!({}),
-        json!({ "path": path }),
-        json!({ "path": other_spelling }),
-    ] {
+    for args in [json!({}), json!({ "path": path }), json!({ "path": other_spelling })] {
         let why = refused(&mut s, "save_project", args.clone());
         assert!(why.starts_with("save_project: "), "{args}: {why}");
         assert!(why.contains("is open read-only"), "{args}: {why}");
@@ -118,11 +96,7 @@ fn a_save_to_another_file_works_and_ends_read_only() {
     let (path, before) = saved_project(&dir);
     let copy = dir.join("copy.camproj");
     let mut s = Server::new();
-    ok(
-        &mut s,
-        "open_project",
-        json!({ "path": path, "read_only": true }),
-    );
+    ok(&mut s, "open_project", json!({ "path": path, "read_only": true }));
     ok(&mut s, "set_units", json!({ "unit": "inch" }));
     ok(&mut s, "save_project", json!({ "path": copy }));
     let inch = read(&copy);
@@ -139,16 +113,8 @@ fn a_plain_open_ends_read_only_and_a_bad_flag_changes_nothing() {
     let dir = tmp_dir("plain");
     let (path, _) = saved_project(&dir);
     let mut s = Server::new();
-    ok(
-        &mut s,
-        "open_project",
-        json!({ "path": path, "read_only": true }),
-    );
-    let why = refused(
-        &mut s,
-        "open_project",
-        json!({ "path": path, "read_only": "yes" }),
-    );
+    ok(&mut s, "open_project", json!({ "path": path, "read_only": true }));
+    let why = refused(&mut s, "open_project", json!({ "path": path, "read_only": "yes" }));
     assert!(why.contains("\"read_only\" must be true or false"), "{why}");
     refused(&mut s, "save_project", json!({}));
     let opened = ok(&mut s, "open_project", json!({ "path": path }));
@@ -172,12 +138,7 @@ fn a_script_save_after_a_read_only_open_is_refused() {
     let after = read(&path);
     let _ = std::fs::remove_dir_all(dir);
     assert!(why.contains("is open read-only"), "{why} / {errors:?}");
-    assert!(
-        errors
-            .iter()
-            .any(|e| e.starts_with("save: ") && e.contains("is open read-only")),
-        "{errors:?}"
-    );
+    assert!(errors.iter().any(|e| e.starts_with("save: ") && e.contains("is open read-only")), "{errors:?}");
     assert_eq!(after, before, "the file is unchanged");
 }
 
@@ -192,12 +153,7 @@ fn the_live_seam_refuses_an_approved_save_over_a_read_only_window_project() {
         let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": name, "arguments": args.clone() } })
         .to_string();
-        let options = LiveOptions {
-            gate: LiveGate::allow_once(name, args),
-            selection: None,
-            read_only,
-            doc_stamp: None,
-        };
+        let options = LiveOptions { gate: LiveGate::allow_once(name, args), selection: None, read_only, doc_stamp: None };
         let answer = answer_live_with(&world, &mut history, Some(path.as_path()), &line, &options);
         serde_json::from_str(&answer.reply.expect("a reply")).expect("json")
     };
@@ -211,14 +167,9 @@ fn the_live_seam_refuses_an_approved_save_over_a_read_only_window_project() {
     let _ = std::fs::remove_dir_all(dir);
     assert_eq!(changed["result"]["isError"], json!(false), "{changed}");
     assert_eq!(refused["result"]["isError"], json!(true), "{refused}");
-    let text = refused["result"]["content"][0]["text"]
-        .as_str()
-        .unwrap_or_default();
+    let text = refused["result"]["content"][0]["text"].as_str().unwrap_or_default();
     assert!(text.contains("is open read-only"), "{refused}");
     assert_eq!(kept, before, "the refused save wrote nothing");
     assert_eq!(saved["result"]["isError"], json!(false), "{saved}");
-    assert_ne!(
-        after, before,
-        "the save that was not refused wrote the change"
-    );
+    assert_ne!(after, before, "the save that was not refused wrote the change");
 }

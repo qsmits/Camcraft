@@ -44,10 +44,7 @@ pub(crate) fn planned_tool(tool: Tool, params: &OpParams) -> Tool {
     if !matches!(params, OpParams::Face { .. }) {
         return tool;
     }
-    Tool {
-        diameter: tool.swept_diameter(),
-        ..tool
-    }
+    Tool { diameter: tool.swept_diameter(), ..tool }
 }
 
 /// The bounds of the body that the earlier setups left for this Face. The
@@ -86,9 +83,7 @@ pub(super) fn entered_bounds(
             }
         },
     };
-    let Some((_, body)) = body else {
-        return (None, unread);
-    };
+    let Some((_, body)) = body else { return (None, unread) };
     match body.holding_bounds() {
         Some(bounds) => (Some(bounds), unread),
         None => {
@@ -130,17 +125,12 @@ fn box_bottom((lo, hi): Bounds, frame: Option<&TiltedFrame>) -> f64 {
 fn stock_bottom(stock: &FaceStock<'_>, frame: Option<&TiltedFrame>) -> Option<f64> {
     let aabb = stock.aabb?;
     let uncut = match frame {
-        Some(f) if !stock.facets.is_empty() => stock
-            .facets
-            .iter()
-            .flat_map(|t| [t.a, t.b, t.c])
-            .map(|p| f.z_local(p))
-            .fold(f64::INFINITY, f64::min),
+        Some(f) if !stock.facets.is_empty() => {
+            stock.facets.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| f.z_local(p)).fold(f64::INFINITY, f64::min)
+        }
         _ => box_bottom(aabb, frame),
     };
-    let low = stock
-        .entered
-        .map_or(uncut, |b| uncut.max(box_bottom(b, frame)));
+    let low = stock.entered.map_or(uncut, |b| uncut.max(box_bottom(b, frame)));
     low.is_finite().then_some(low)
 }
 
@@ -161,10 +151,7 @@ pub(super) fn floor_refusal(
     // The stock bottom gets it too: the text then states the two heights as
     // the field does (#8903).
     let Some(cut) = hs.bottom else { return Ok(()) };
-    let Some(low) = stock_bottom(stock, frame).map(|z| z + frame.map_or(0.0, |f| f.origin.z))
-    else {
-        return Ok(());
-    };
+    let Some(low) = stock_bottom(stock, frame).map(|z| z + frame.map_or(0.0, |f| f.origin.z)) else { return Ok(()) };
     if cut >= low - LEVEL_TOL {
         return Ok(());
     }

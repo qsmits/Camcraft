@@ -10,13 +10,13 @@
 
 use super::edit::find_op;
 use super::setup_tools::cmd_err;
-use super::tools::{Tool, opt_str, req_str};
+use super::tools::{opt_str, req_str, Tool};
 use crate::commands::EditOperationParams;
 use crate::model;
 use crate::operation::{self, HolePick, HolePickAction, OpParams};
 use crate::script::Env;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 #[path = "sheet_tab_tools.rs"]
 mod sheet_tab_tools;
@@ -54,15 +54,8 @@ fn s_pick() -> Value {
 }
 
 fn point(a: &Map<String, Value>) -> Result<[f64; 3], String> {
-    let v = a
-        .get("at")
-        .and_then(Value::as_array)
-        .filter(|v| v.len() == 3);
-    let n = |i: usize| {
-        v.and_then(|v| v.get(i))
-            .and_then(Value::as_f64)
-            .filter(|f| f.is_finite())
-    };
+    let v = a.get("at").and_then(Value::as_array).filter(|v| v.len() == 3);
+    let n = |i: usize| v.and_then(|v| v.get(i)).and_then(Value::as_f64).filter(|f| f.is_finite());
     match (n(0), n(1), n(2)) {
         (Some(x), Some(y), Some(z)) => Ok([x, y, z]),
         _ => Err("\"at\" must be [x, y, z], three finite numbers in mm".into()),
@@ -105,23 +98,12 @@ fn run(env: &mut Env, a: &Map<String, Value>, action: HolePickAction) -> Result<
     let key = find_op(env, req_str(a, "name")?)?;
     let at = point(a)?;
     let picked = opt_str(a, "model")?;
-    let e = model::find_by_name(env.session.world(), &key)
-        .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(env.session.world(), &e)
-        .ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     let pick = HolePick { picked, at, action };
-    let done = operation::pick_hole(
-        env.session.world(),
-        &key,
-        &op.params,
-        op.setup.as_deref(),
-        &op.src,
-        pick,
-    )?;
+    let done = operation::pick_hole(env.session.world(), &key, &op.params, op.setup.as_deref(), &op.src, pick)?;
     let count = match &done.params {
-        OpParams::Drill { holes, .. }
-        | OpParams::Bore { holes, .. }
-        | OpParams::Thread { holes, .. } => holes.len(),
+        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.len(),
         _ => 0,
     };
     let h = done.hole;

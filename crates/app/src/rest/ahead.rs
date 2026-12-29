@@ -82,12 +82,7 @@ pub(super) struct Ahead {
 /// `with_moves` clones each cutting predecessor's moves; the digest and
 /// the stale story pass `false` and read only the path signature stored
 /// with the cache (#109 review B1: `status_of` asks every frame).
-pub(super) fn ahead_of(
-    world: &World,
-    name: &str,
-    consumer_setup: Option<&str>,
-    with_moves: bool,
-) -> Vec<Ahead> {
+pub(super) fn ahead_of(world: &World, name: &str, consumer_setup: Option<&str>, with_moves: bool) -> Vec<Ahead> {
     let consumer = crate::setup::effective(world, consumer_setup);
     // another setup's cut is not this block's rest
     collect(world, name, with_moves, false, |s| *s == consumer)
@@ -109,24 +104,17 @@ pub(super) fn all_ahead_placed(world: &World, name: &str, with_moves: bool) -> V
 
 /// The walk both readings share: the program in order up to `name`,
 /// keeping the operations whose effective setup `keep` accepts.
-fn collect(
-    world: &World,
-    name: &str,
-    with_moves: bool,
-    include_off: bool,
-    keep: impl Fn(&Option<String>) -> bool,
-) -> Vec<Ahead> {
+fn collect(world: &World, name: &str, with_moves: bool, include_off: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
     let ops = crate::setup::operation_order(world);
-    let Some(self_ix) = ops.iter().position(|(n, _)| n == name) else {
+    let Some(self_ix) = ops
+        .iter()
+        .position(|(n, _)| n == name)
+    else {
         return Vec::new();
     };
     // #9101: a member of a pattern folder with copy 1 off is posted at the
     // other copies only. Its cached moves are at copy 1, so they prove no air.
-    let off = if include_off {
-        std::collections::HashSet::new()
-    } else {
-        crate::pattern_folder::off_their_place(world, Some(name))
-    };
+    let off = if include_off { std::collections::HashSet::new() } else { crate::pattern_folder::off_their_place(world, Some(name)) };
     let mut out = Vec::with_capacity(self_ix);
     for (n, e) in &ops[..self_ix] {
         let Some(op) = model::operation_of(world, e) else {
@@ -136,7 +124,8 @@ fn collect(
         if !keep(&setup) {
             continue;
         }
-        let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t));
+        let tool = model::find_by_name(world, &op.tool)
+            .and_then(|t| model::tool_of(world, &t));
         // The cached PATH is the truth for the digest: an edited op's
         // moved parameters are its OWN staleness, and its cache still
         // says exactly what the program would post today. Cutting
@@ -147,12 +136,7 @@ fn collect(
         // mask and no path signature: it is a never-cutting operation here.
         let credit = match &tool {
             Some(t) => credit::of(t, &op.params),
-            None => Some(credit::Credit {
-                radius: 0.0,
-                lift: 0.0,
-                flat_bottom: false,
-                corner: None,
-            }),
+            None => Some(credit::Credit { radius: 0.0, lift: 0.0, flat_bottom: false, corner: None }),
         };
         let lift = credit.map_or(0.0, |c| c.lift);
         let (cut, sig, moves) = if credit.is_none() || (!include_off && off.contains(n)) {
@@ -161,40 +145,21 @@ fn collect(
             e.entity_view(world)
                 .try_get::<&crate::schema::Toolpath>(|t| {
                     let cut = !t.path.moves.is_empty();
-                    (
-                        cut,
-                        t.path_sig(),
-                        if cut && with_moves {
-                            super::stock_state::copy_moves(&credit::raised(&t.path.moves, lift))
-                        } else {
-                            Vec::new()
-                        },
-                    )
+                    (cut, t.path_sig(), if cut && with_moves { super::stock_state::copy_moves(&credit::raised(&t.path.moves, lift)) } else { Vec::new() })
                 })
                 .unwrap_or((false, 0, Vec::new()))
         };
         let flat_bottom = credit.is_some_and(|c| c.flat_bottom);
-        let cone = tool
-            .as_ref()
-            .filter(|_| !flat_bottom)
-            .and_then(credit::point_cot);
+        let cone = tool.as_ref().filter(|_| !flat_bottom).and_then(credit::point_cot);
         let drill = cone.is_some()
-            && tool.as_ref().is_some_and(|t| {
-                matches!(
-                    t.kind,
-                    crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill
-                )
-            });
+            && tool.as_ref().is_some_and(|t| matches!(t.kind, crate::tools::ToolKind::Drill | crate::tools::ToolKind::SpotDrill));
         // #3371: a flat or ball tip sweeps its own atom. A tip the pair law
         // cannot state (a flat tip with a rounded corner) falls back to the
         // pointed cone on purpose: it lies inside the tool, so the rest grid
         // credits less removal (the inner bound, the safe side). The program
         // plan refuses that same tool by name (`stock_sim::taper_tip`), so no
         // verdict reads the cone in its place.
-        let tip_atom = tool
-            .as_ref()
-            .filter(|_| cone.is_some())
-            .and_then(|t| stock_sim::taper_tip(t).ok().flatten());
+        let tip_atom = tool.as_ref().filter(|_| cone.is_some()).and_then(|t| stock_sim::taper_tip(t).ok().flatten());
         out.push(Ahead {
             name: n.clone(),
             kind: op.params.kind(),
@@ -212,10 +177,7 @@ fn collect(
             // removal, the side `Tool::is_sane` keeps unreachable.
             corner: tip_atom
                 .map(|(_, c)| c)
-                .or_else(|| {
-                    tool.as_ref()
-                        .and_then(|t| stock_sim::bull_corner(t).ok().flatten())
-                })
+                .or_else(|| tool.as_ref().and_then(|t| stock_sim::bull_corner(t).ok().flatten()))
                 .or(credit.and_then(|c| c.corner)),
             tip: tool
                 .as_ref()
@@ -323,8 +285,8 @@ mod tests;
 
 #[path = "prior_cuts.rs"]
 mod prior_cuts;
+pub use prior_cuts::{prior_cuts, stepdown_digest, FACE_FLOOR_NOTE};
 pub(crate) use prior_cuts::posted;
-pub use prior_cuts::{FACE_FLOOR_NOTE, prior_cuts, stepdown_digest};
 
 /// #7774: the passes of earlier operations that the V2 path planner reads as
 /// the cleared material of a 2D Contour (`docs/decisions/7774-v2-contour.md`).
@@ -346,18 +308,11 @@ pub fn wall_passes(world: &World, name: &str, setup: Option<&str>, tool_r: f64) 
             .filter(|op| !op.suppressed)
             .and_then(|op| crate::model::find_by_name(world, &op.tool))
             .and_then(|t| crate::model::tool_of(world, &t))
-            .is_some_and(|t| {
-                t.kind == ToolKind::EndMill && (t.diameter * 0.5 - tool_r).abs() <= 1e-6
-            })
+            .is_some_and(|t| t.kind == ToolKind::EndMill && (t.diameter * 0.5 - tool_r).abs() <= 1e-6)
     };
     ahead
         .into_iter()
-        .filter(|a| {
-            a.cut && a.nose.is_none() && a.corner.is_none() && !a.ball && !a.drill && flat(&a.name)
-        })
-        .map(|a| WallPass {
-            moves: a.moves,
-            leave: a.leave,
-        })
+        .filter(|a| a.cut && a.nose.is_none() && a.corner.is_none() && !a.ball && !a.drill && flat(&a.name))
+        .map(|a| WallPass { moves: a.moves, leave: a.leave })
         .collect()
 }

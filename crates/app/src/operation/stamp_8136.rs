@@ -21,12 +21,7 @@ fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
 }
 
 /// Write the #8136 salt into `h` where [`applies`] holds.
-pub(in crate::operation) fn write(
-    world: &World,
-    tool_name: &str,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, tool_name, params) {
         h.write(b"waterline-stepover-reach-8136");
     }
@@ -59,11 +54,7 @@ mod tests {
 
     /// Whether the salt changes the stamp of `p` with the catalog `tool`.
     fn changes(tool: &str, p: &OpParams) -> bool {
-        let t = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == tool)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let t = crate::tools::catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog");
         changes_with(tool, &t, p)
     }
 
@@ -72,13 +63,7 @@ mod tests {
     fn changes_with(name: &str, t: &Tool, p: &OpParams) -> bool {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
         h.execute(&world, AddTool::new(&world, name, t.clone()).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let stamp = |before: bool| {
@@ -94,15 +79,9 @@ mod tests {
     fn a_wide_waterline_cache_saved_before_8136_reads_stale_and_no_other() {
         let rough = |kind: OpType, how: PocketStrategy, step: f64| {
             let mut p = seed_params(kind.ordinal());
-            if let OpParams::Pocket3D {
-                strategy, stepover, ..
-            }
-            | OpParams::RotaryOffset {
-                strategy, stepover, ..
-            }
-            | OpParams::MultiAxisRough {
-                strategy, stepover, ..
-            } = &mut p
+            if let OpParams::Pocket3D { strategy, stepover, .. }
+            | OpParams::RotaryOffset { strategy, stepover, .. }
+            | OpParams::MultiAxisRough { strategy, stepover, .. } = &mut p
             {
                 (*strategy, *stepover) = (how, step);
             }
@@ -115,18 +94,9 @@ mod tests {
             (OpType::RotaryOffset, "BN-0600", 1.8),
             (OpType::MultiAxisRough, "BN-0600", 1.8),
         ] {
-            assert!(
-                changes(tool, &rough(kind, PocketStrategy::Waterline, most + 0.01)),
-                "{kind:?}: stale"
-            );
-            assert!(
-                !changes(tool, &rough(kind, PocketStrategy::Waterline, most)),
-                "{kind:?} at the limit: kept"
-            );
-            assert!(
-                !changes(tool, &rough(kind, PocketStrategy::Zigzag, 4.0)),
-                "{kind:?} rows: kept"
-            );
+            assert!(changes(tool, &rough(kind, PocketStrategy::Waterline, most + 0.01)), "{kind:?}: stale");
+            assert!(!changes(tool, &rough(kind, PocketStrategy::Waterline, most)), "{kind:?} at the limit: kept");
+            assert!(!changes(tool, &rough(kind, PocketStrategy::Zigzag, 4.0)), "{kind:?} rows: kept");
         }
     }
 
@@ -157,49 +127,20 @@ mod tests {
             .find(|(n, _)| *n == "EM-0600-4FL")
             .map(|(_, t)| t)
             .expect("catalog");
-        let mill = Tool {
-            indexable: Some(facts),
-            diameter: 60.0,
-            corner_r: 0.8,
-            ..base
-        };
+        let mill = Tool { indexable: Some(facts), diameter: 60.0, corner_r: 0.8, ..base };
         let rough = |kind: OpType, how: PocketStrategy, step: f64| {
             let mut p = seed_params(kind.ordinal());
-            if let OpParams::Pocket3D {
-                strategy, stepover, ..
-            }
-            | OpParams::RotaryOffset {
-                strategy, stepover, ..
-            }
-            | OpParams::MultiAxisRough {
-                strategy, stepover, ..
-            } = &mut p
+            if let OpParams::Pocket3D { strategy, stepover, .. }
+            | OpParams::RotaryOffset { strategy, stepover, .. }
+            | OpParams::MultiAxisRough { strategy, stepover, .. } = &mut p
             {
                 (*strategy, *stepover) = (how, step);
             }
             p
         };
-        for kind in [
-            OpType::Pocket3D,
-            OpType::RotaryOffset,
-            OpType::MultiAxisRough,
-        ] {
-            assert!(
-                changes_with(
-                    "FM-0500-SEHT",
-                    &mill,
-                    &rough(kind, PocketStrategy::Waterline, 27.0)
-                ),
-                "{kind:?}: stale over the tip width"
-            );
-            assert!(
-                !changes_with(
-                    "FM-0500-SEHT",
-                    &mill,
-                    &rough(kind, PocketStrategy::Waterline, 24.0)
-                ),
-                "{kind:?} under the tip width: kept"
-            );
+        for kind in [OpType::Pocket3D, OpType::RotaryOffset, OpType::MultiAxisRough] {
+            assert!(changes_with("FM-0500-SEHT", &mill, &rough(kind, PocketStrategy::Waterline, 27.0)), "{kind:?}: stale over the tip width");
+            assert!(!changes_with("FM-0500-SEHT", &mill, &rough(kind, PocketStrategy::Waterline, 24.0)), "{kind:?} under the tip width: kept");
         }
     }
 }

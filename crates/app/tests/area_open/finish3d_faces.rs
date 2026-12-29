@@ -30,18 +30,8 @@ const LEN: f64 = 15.0;
 fn slotted_block() -> Mesh {
     // The profile, counter-clockwise seen from -Y (x right, z up).
     let prof: [(f64, f64); 12] = [
-        (-20.0, 0.0),
-        (-HALF, 0.0),
-        (HALF, 0.0),
-        (20.0, 0.0),
-        (20.0, FLOOR),
-        (20.0, TOP),
-        (HALF, TOP),
-        (HALF, FLOOR),
-        (-HALF, FLOOR),
-        (-HALF, TOP),
-        (-20.0, TOP),
-        (-20.0, FLOOR),
+        (-20.0, 0.0), (-HALF, 0.0), (HALF, 0.0), (20.0, 0.0), (20.0, FLOOR), (20.0, TOP),
+        (HALF, TOP), (HALF, FLOOR), (-HALF, FLOOR), (-HALF, TOP), (-20.0, TOP), (-20.0, FLOOR),
     ];
     let at = |(x, z): (f64, f64), y: f64| Point3::new(x, y, z);
     let mut f = Vec::new();
@@ -53,41 +43,17 @@ fn slotted_block() -> Mesh {
         let (p, q) = (prof[i], prof[(i + 1) % prof.len()]);
         quad(at(p, -LEN), at(p, LEN), at(q, LEN), at(q, -LEN));
     }
-    let rects = [
-        (-20.0, 0.0, -HALF, FLOOR),
-        (-HALF, 0.0, HALF, FLOOR),
-        (HALF, 0.0, 20.0, FLOOR),
-        (-20.0, FLOOR, -HALF, TOP),
-        (HALF, FLOOR, 20.0, TOP),
-    ];
+    let rects = [(-20.0, 0.0, -HALF, FLOOR), (-HALF, 0.0, HALF, FLOOR), (HALF, 0.0, 20.0, FLOOR), (-20.0, FLOOR, -HALF, TOP), (HALF, FLOOR, 20.0, TOP)];
     for (x0, z0, x1, z1) in rects {
-        quad(
-            at((x0, z0), -LEN),
-            at((x1, z0), -LEN),
-            at((x1, z1), -LEN),
-            at((x0, z1), -LEN),
-        );
-        quad(
-            at((x0, z1), LEN),
-            at((x1, z1), LEN),
-            at((x1, z0), LEN),
-            at((x0, z0), LEN),
-        );
+        quad(at((x0, z0), -LEN), at((x1, z0), -LEN), at((x1, z1), -LEN), at((x0, z1), -LEN));
+        quad(at((x0, z1), LEN), at((x1, z1), LEN), at((x1, z0), LEN), at((x0, z0), LEN));
     }
     Mesh::from_facets(f)
 }
 
 fn slot_world() -> World {
-    let world = world_with(
-        Some(ImportModel::from_mesh("part", slotted_block())),
-        0.0,
-        TOP,
-    );
-    let ball = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == BALL)
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let world = world_with(Some(ImportModel::from_mesh("part", slotted_block())), 0.0, TOP);
+    let ball = catalog().into_iter().find(|(n, _)| *n == BALL).map(|(_, t)| t).expect("catalog ball");
     History::default().execute(&world, AddTool::new(&world, BALL, ball).expect("tool"));
     world
 }
@@ -108,10 +74,7 @@ fn face_where(world: &World, on: impl Fn(&Point3) -> bool) -> GeoSel {
                 })
         })
         .expect("the face is in the model");
-    GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Face(face.id),
-    }
+    GeoSel { entity: "part".into(), feature: FeatureSel::Face(face.id) }
 }
 
 fn floor(world: &World) -> GeoSel {
@@ -131,8 +94,7 @@ fn finish(src: SrcRef) -> Operation {
         stepover: Some(0.5),
         tolerance: 0.05,
         // #4627: Auto - the quarter-of-cusp chord every pre-field file fit.
-        chord_tolerance: None,
-        stock_to_leave: 0.0,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: Height::fixed(40.0),
         retract_z: None,
         top_z: Height::fixed(TOP + 1.0),
@@ -171,83 +133,38 @@ fn finish3d_keeps_its_cut_within_a_tool_radius_of_the_picked_faces() {
     let world = slot_world();
     // The whole model: the path covers the block from side to side.
     let (whole, _) = run(&world, &finish(SrcRef::Entity("part".into()))).expect("the whole block");
-    assert!(
-        feeds(&whole).iter().any(|p| p.x.abs() > 15.0),
-        "the whole model is cut out to its sides"
-    );
+    assert!(feeds(&whole).iter().any(|p| p.x.abs() > 15.0), "the whole model is cut out to its sides");
 
     // The slot's three faces picked: every feed point keeps to them.
     let picks = vec![floor(&world), wall(&world, -HALF), wall(&world, HALF)];
-    let (path, _) =
-        run(&world, &finish(SrcRef::Selection(picks))).expect("the picked slot generates");
+    let (path, _) = run(&world, &finish(SrcRef::Selection(picks))).expect("the picked slot generates");
     let pts = feeds(&path);
     assert!(!pts.is_empty(), "the slot is cut");
     let worst = pts.iter().map(off_slot).fold(0.0, f64::max);
-    assert!(
-        worst <= BALL_R + EPS,
-        "a feed point stands {worst:.3} mm off the picked faces, past the tool radius {BALL_R}"
-    );
-    assert!(
-        pts.iter()
-            .any(|p| (p.z - FLOOR).abs() < 0.05 && p.x.abs() < 1.0),
-        "the ball reaches the picked floor"
-    );
-    assert!(
-        pts.iter().any(|p| p.y < -LEN + 1.0) && pts.iter().any(|p| p.y > LEN - 1.0),
-        "the slot is cut from end to end"
-    );
+    assert!(worst <= BALL_R + EPS, "a feed point stands {worst:.3} mm off the picked faces, past the tool radius {BALL_R}");
+    assert!(pts.iter().any(|p| (p.z - FLOOR).abs() < 0.05 && p.x.abs() < 1.0), "the ball reaches the picked floor");
+    assert!(pts.iter().any(|p| p.y < -LEN + 1.0) && pts.iter().any(|p| p.y > LEN - 1.0), "the slot is cut from end to end");
     // Every plunge lands over the picks too: nothing re-enters off them.
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Plunge) {
-        assert!(
-            off_slot(&m.to) <= BALL_R + EPS,
-            "a plunge at ({:.3}, {:.3}) is off the picked faces",
-            m.to.x,
-            m.to.y
-        );
+        assert!(off_slot(&m.to) <= BALL_R + EPS, "a plunge at ({:.3}, {:.3}) is off the picked faces", m.to.x, m.to.y);
     }
-    assert!(
-        !path.notes.iter().any(|n| n.contains("cannot limit")),
-        "a usable pick leaves no note: {:?}",
-        path.notes
-    );
+    assert!(!path.notes.iter().any(|n| n.contains("cannot limit")), "a usable pick leaves no note: {:?}", path.notes);
 }
 
 #[test]
 fn finish3d_names_a_pick_that_cannot_limit_the_path() {
     let world = slot_world();
     // One wall alone: the tool axis sees it edge-on, so it bounds no area.
-    let (path, _) = run(&world, &finish(SrcRef::Selection(vec![wall(&world, HALF)])))
-        .expect("the wall pick generates");
-    let note = path
-        .notes
-        .iter()
-        .find(|n| n.contains("cannot limit the path"))
-        .unwrap_or_else(|| panic!("the pick is named: {:?}", path.notes));
-    assert!(
-        note.starts_with("3D Finish machines the whole model"),
-        "{note}"
-    );
-    assert!(
-        feeds(&path).iter().any(|p| p.x.abs() > 15.0),
-        "the note tells the truth: the whole model is cut"
-    );
+    let (path, _) = run(&world, &finish(SrcRef::Selection(vec![wall(&world, HALF)]))).expect("the wall pick generates");
+    let note = path.notes.iter().find(|n| n.contains("cannot limit the path")).unwrap_or_else(|| panic!("the pick is named: {:?}", path.notes));
+    assert!(note.starts_with("3D Finish machines the whole model"), "{note}");
+    assert!(feeds(&path).iter().any(|p| p.x.abs() > 15.0), "the note tells the truth: the whole model is cut");
 
     // The floor with that wall: the floor limits the path, and no note lies.
-    let (path, _) = run(
-        &world,
-        &finish(SrcRef::Selection(vec![floor(&world), wall(&world, HALF)])),
-    )
-    .expect("floor and wall");
-    assert!(
-        !path.notes.iter().any(|n| n.contains("cannot limit")),
-        "{:?}",
-        path.notes
-    );
+    let (path, _) = run(&world, &finish(SrcRef::Selection(vec![floor(&world), wall(&world, HALF)]))).expect("floor and wall");
+    assert!(!path.notes.iter().any(|n| n.contains("cannot limit")), "{:?}", path.notes);
     let worst = feeds(&path).iter().map(off_slot).fold(0.0, f64::max);
-    assert!(
-        worst <= BALL_R + EPS,
-        "a feed point stands {worst:.3} mm off the picked floor"
-    );
+    assert!(worst <= BALL_R + EPS, "a feed point stands {worst:.3} mm off the picked floor");
 }
 
 // #8105: the clip of an area keeps the arcs of the rings on their circles.

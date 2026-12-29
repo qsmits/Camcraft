@@ -4,8 +4,8 @@
 //! and zigzag rows of published pocketing practice; no vendor material
 //! consulted.
 
-use crate::entry::dive_room;
 use crate::geo2d::{Point2, Region};
+use crate::entry::dive_room;
 
 use super::face::GenError;
 use super::pocket_strategy::PocketStrategy;
@@ -71,11 +71,7 @@ pub(super) fn non_sliver_center(region: &Region, erode: f64) -> Result<Region, G
 /// "pocket is narrower than the tool" predicate, for a door that warns
 /// before Generate (#3631). An empty region has no material to fit, so
 /// it fits.
-pub fn pocket_tool_fits(
-    region: &Region,
-    tool_diameter: f64,
-    stock_to_leave: f64,
-) -> Result<bool, GenError> {
+pub fn pocket_tool_fits(region: &Region, tool_diameter: f64, stock_to_leave: f64) -> Result<bool, GenError> {
     if region.is_empty() {
         return Ok(true);
     }
@@ -98,9 +94,7 @@ pub(super) fn narrow_piece_notes(region: &Region, erode: f64) -> Result<Vec<Stri
             continue;
         }
         if non_sliver_center(piece, erode)?.is_empty() {
-            let Some((lo, hi)) = piece.bounds() else {
-                continue;
-            };
+            let Some((lo, hi)) = piece.bounds() else { continue };
             let x = (lo.x + hi.x) * 0.5;
             let y = (lo.y + hi.y) * 0.5;
             missed.push(format!(
@@ -135,23 +129,12 @@ mod non_sliver_tests {
     /// starts of a multi-piece pocket do not move.
     #[test]
     fn a_multi_piece_center_without_slivers_is_the_plain_offset() {
-        let Ok(reg) = Region::new(vec![
-            rect(0.0, 0.0, 30.0, 30.0),
-            rect(50.0, 0.0, 61.0, 11.0),
-        ]) else {
+        let Ok(reg) = Region::new(vec![rect(0.0, 0.0, 30.0, 30.0), rect(50.0, 0.0, 61.0, 11.0)]) else {
             panic!("fixture region")
         };
-        let Ok(plain) = reg.offset(-5.0) else {
-            panic!("offset")
-        };
-        let Ok(kept) = non_sliver_center(&reg, 5.0) else {
-            panic!("non_sliver_center")
-        };
-        assert_eq!(
-            plain.loops().iter().filter(|l| l.is_ccw()).count(),
-            2,
-            "fixture must have two pieces"
-        );
+        let Ok(plain) = reg.offset(-5.0) else { panic!("offset") };
+        let Ok(kept) = non_sliver_center(&reg, 5.0) else { panic!("non_sliver_center") };
+        assert_eq!(plain.loops().iter().filter(|l| l.is_ccw()).count(), 2, "fixture must have two pieces");
         assert_eq!(kept, plain);
     }
 }

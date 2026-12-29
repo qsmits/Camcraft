@@ -7,57 +7,38 @@ use crate::tools::ToolKind;
 use crate::verify::{PlungeTool, StockRapidSection, Warning};
 
 use super::tools::NcTool;
-use super::{Section, checks};
+use super::{checks, Section};
 
 /// The flute length that a plunge must not pass, or `None` for a tool that
 /// opens or threads a hole: its cutting length does not limit the hole depth.
 fn flute(t: &NcTool) -> Option<f64> {
     match t.tool.kind {
-        ToolKind::EndMill
-        | ToolKind::BallNose
-        | ToolKind::BullNose
-        | ToolKind::Taper
-        | ToolKind::Drill
-        | ToolKind::SpotDrill => Some(t.installed.judged.flute_len),
+        ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper | ToolKind::Drill | ToolKind::SpotDrill => {
+            Some(t.installed.judged.flute_len)
+        }
         _ => None,
     }
 }
 
 /// The sections as the stock pass cuts and judges them.
-pub(super) fn stock_sections<'a>(
-    planned: &'a [Planned],
-    sections: &[Section<'_>],
-) -> Vec<StockRapidSection<'a>> {
+pub(super) fn stock_sections<'a>(planned: &'a [Planned], sections: &[Section<'_>]) -> Vec<StockRapidSection<'a>> {
     planned
         .iter()
         .zip(sections)
         .enumerate()
         .map(|(i, (p, s))| {
             let flute = flute(s.tool);
-            let continue_plunge =
-                i.checked_sub(1)
-                    .and_then(|k| sections.get(k))
-                    .is_some_and(|prev| {
-                        prev.src.tool_number == s.src.tool_number
-                            && prev.src.work_offset == s.src.work_offset
-                            && prev.src.work_origin == s.src.work_origin
-                            && prev.src.index_a == s.src.index_a
-                            && prev.frame == s.frame
-                    });
+            let continue_plunge = i.checked_sub(1).and_then(|k| sections.get(k)).is_some_and(|prev| {
+                prev.src.tool_number == s.src.tool_number
+                    && prev.src.work_offset == s.src.work_offset
+                    && prev.src.work_origin == s.src.work_origin
+                    && prev.src.index_a == s.src.index_a
+                    && prev.frame == s.frame
+            });
             StockRapidSection {
-                op: SimOp {
-                    moves: &p.moves,
-                    radius: p.radius,
-                    ball: p.ball,
-                    cone: p.cone,
-                    corner: p.corner,
-                },
+                op: SimOp { moves: &p.moves, radius: p.radius, ball: p.ball, cone: p.cone, corner: p.corner },
                 cutter: checks::judged_cutter(s.tool),
-                plunge: Some(PlungeTool {
-                    center_cutting: s.tool.tool.center_cutting,
-                    flute,
-                    center_only: flute.is_none(),
-                }),
+                plunge: Some(PlungeTool { center_cutting: s.tool.tool.center_cutting, flute, center_only: flute.is_none() }),
                 // The stopped-spindle watch is set by `spindle::judge` (#7966).
                 watch_spindle: false,
                 continue_plunge,
@@ -73,10 +54,7 @@ pub(super) fn notes(sections: &[Section<'_>]) -> Vec<String> {
     for t in sections.iter().map(|s| s.tool) {
         if flute(t).is_none() && !seen.contains(&t.number) {
             seen.push(t.number);
-            out.push(format!(
-                "T{} '{}' is a {} - its plunge depth is not judged against its flute length",
-                t.number, t.name, t.tool.kind
-            ));
+            out.push(format!("T{} '{}' is a {} - its plunge depth is not judged against its flute length", t.number, t.name, t.tool.kind));
         }
     }
     out

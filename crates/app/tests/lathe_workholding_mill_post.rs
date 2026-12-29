@@ -16,16 +16,16 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SetSetupWorkholdingRpm, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SetSetupWorkholdingRpm,
+    SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
-use camcraft_app::operation::{Height, KindInfo, OpParams, OpType, SrcRef, seed_params};
+use camcraft_app::operation::{seed_params, Height, KindInfo, OpParams, OpType, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -45,12 +45,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -94,37 +89,14 @@ fn doc(kind: &str, section: Section, rpm: f64) -> Result<World, String> {
 fn built(kind: &str, remount: Option<&str>, section: Section, rpm: f64) -> Result<World, String> {
     let world = new_world();
     let mut h = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -16.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 12.0,
-                height: 32.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.0, height: 32.0 }, at).expect("stock"));
     if let Some(m) = machine(kind) {
-        h.execute(
-            &world,
-            LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"),
-        );
+        h.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"));
     }
     h.execute(&world, ImportModel::from_mesh("bar", revolve(&BAR, 24)));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    h.execute(
-        &world,
-        SetSetupWorkholdingRpm::new(&world, "Setup1", Some(CHUCK)).expect("chuck limit"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, SetSetupWorkholdingRpm::new(&world, "Setup1", Some(CHUCK)).expect("chuck limit"));
     let (tool, params) = match section {
         Section::Work => (
             "TN-1600-0R8",
@@ -140,32 +112,18 @@ fn built(kind: &str, remount: Option<&str>, section: Section, rpm: f64) -> Resul
             },
         ),
         Section::Tool => {
-            let i = KindInfo::ALL
-                .iter()
-                .position(|k| k.ty == OpType::Face)
-                .expect("mill Face");
+            let i = KindInfo::ALL.iter().position(|k| k.ty == OpType::Face).expect("mill Face");
             ("EM-1000-4FL", seed_params(i))
         }
     };
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == tool)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
-    h.execute(
-        &world,
-        AddTool::new(&world, tool, Tool { rpm, ..t }).expect("tool"),
-    );
-    let create = CreateOperation::new(&world, "K", tool, SrcRef::Entity("bar".into()), params)
-        .map_err(|e| e.to_string())?;
+    let t = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog tool");
+    h.execute(&world, AddTool::new(&world, tool, Tool { rpm, ..t }).expect("tool"));
+    let create = CreateOperation::new(&world, "K", tool, SrcRef::Entity("bar".into()), params).map_err(|e| e.to_string())?;
     h.execute(&world, create);
     let generate = GenerateOperation::new(&world, "K").map_err(|e| e.to_string())?;
     h.execute(&world, generate);
     if let Some(k) = remount {
-        h.execute(
-            &world,
-            LoadMachine::new(&world, "bench.mch".into(), machine(k)).expect("remount"),
-        );
+        h.execute(&world, LoadMachine::new(&world, "bench.mch".into(), machine(k)).expect("remount"));
     }
     Ok(world)
 }
@@ -188,27 +146,18 @@ fn a_milling_section_on_a_plain_lathe_is_judged_by_the_chuck() {
     use camcraft_app::post::dialect::WorkVoice;
     use camcraft_app::setup_workholding::program_problems_by;
     let milling = |_: Option<&str>| WorkVoice::ToolSpindle;
-    let over =
-        built("mill", Some("lathe"), Section::Tool, 8000.0).expect("mill Face made on a mill");
+    let over = built("mill", Some("lathe"), Section::Tool, 8000.0).expect("mill Face made on a mill");
     let problems = program_problems_by(&over, &milling);
     assert!(
-        problems
-            .iter()
-            .any(|p| p.contains("K: turns the work at 8000 rpm (G97)") && p.contains("2000 rpm")),
+        problems.iter().any(|p| p.contains("K: turns the work at 8000 rpm (G97)") && p.contains("2000 rpm")),
         "a milling section on a plain lathe is judged at 8000 over a 2000 chuck: {problems:?}"
     );
     for (name, cps) in [("fanuc", FANUC), ("haas", HAAS)] {
         let why = post(&over, cps, name).err().unwrap_or_default();
-        assert!(
-            why.contains("a Face operation cannot run on its setup's"),
-            "{name}: the post refuses it first by family: {why}"
-        );
+        assert!(why.contains("a Face operation cannot run on its setup's"), "{name}: the post refuses it first by family: {why}");
     }
     let at = built("mill", Some("lathe"), Section::Tool, CHUCK).expect("mill Face made on a mill");
-    assert!(
-        program_problems_by(&at, &milling).is_empty(),
-        "exactly at the chuck limit is clean"
-    );
+    assert!(program_problems_by(&at, &milling).is_empty(), "exactly at the chuck limit is clean");
 }
 
 #[test]
@@ -221,29 +170,16 @@ fn a_mill_turn_facing_op_through_a_milling_post_is_refused_and_held_to_the_chuck
         let over = doc("mill-turn", Section::Work, 3000.0).expect("facing on a mill-turn");
         let why = post(&over, cps, name).err().unwrap_or_default();
         assert!(
-            why.contains("K: turns the work at 3000 rpm (G97)")
-                && why.contains("workholding maximum of 2000 rpm"),
+            why.contains("K: turns the work at 3000 rpm (G97)") && why.contains("workholding maximum of 2000 rpm"),
             "{name}: facing at 3000 under a 2000 chuck is refused by name: {why}"
         );
-        assert!(
-            why.contains("is not a turning post") && why.contains("(K)"),
-            "{name}: {why}"
-        );
+        assert!(why.contains("is not a turning post") && why.contains("(K)"), "{name}: {why}");
         let at = doc("mill-turn", Section::Work, CHUCK).expect("facing on a mill-turn");
         let why = post(&at, cps, name).expect_err("a turning section through a milling post");
-        assert!(
-            why.contains("is not a turning post") && why.contains("(K)"),
-            "{name}: refused by name: {why}"
-        );
-        assert!(
-            !why.contains("workholding maximum"),
-            "{name}: at the limit the chuck is not the reason: {why}"
-        );
+        assert!(why.contains("is not a turning post") && why.contains("(K)"), "{name}: refused by name: {why}");
+        assert!(!why.contains("workholding maximum"), "{name}: at the limit the chuck is not the reason: {why}");
         // Through the turning post the same section posts at the limit.
-        assert!(
-            post(&at, LATHE, name).is_ok(),
-            "{name}: a turning post serves it"
-        );
+        assert!(post(&at, LATHE, name).is_ok(), "{name}: a turning post serves it");
     }
 }
 
@@ -251,12 +187,8 @@ fn a_mill_turn_facing_op_through_a_milling_post_is_refused_and_held_to_the_chuck
 fn a_mill_turn_milling_section_through_a_milling_post_is_not_judged() {
     for (name, cps) in [("fanuc", FANUC), ("haas", HAAS)] {
         let w = doc("mill-turn", Section::Tool, 8000.0).expect("mill Face on a mill-turn");
-        let program = post(&w, cps, name)
-            .unwrap_or_else(|e| panic!("{name}: the milling section posts: {e}"));
-        assert!(
-            program.contains("S8000"),
-            "{name}: the tool spindle at the cutter's rpm: {program}"
-        );
+        let program = post(&w, cps, name).unwrap_or_else(|e| panic!("{name}: the milling section posts: {e}"));
+        assert!(program.contains("S8000"), "{name}: the tool spindle at the cutter's rpm: {program}");
     }
 }
 
@@ -290,86 +222,46 @@ fn every_machine_dialect_and_section_cell_gives_its_verdict() {
     let undeclared = LATHE.replacen("capabilities = 2;", "", 1);
     let mut rows = Vec::new();
     for kind in ["none", "mill", "mill-turn", "lathe"] {
-        for (dialect, cps) in [
-            ("turning", LATHE),
-            ("milling", FANUC),
-            ("undeclared", undeclared.as_str()),
-        ] {
+        for (dialect, cps) in [("turning", LATHE), ("milling", FANUC), ("undeclared", undeclared.as_str())] {
             for section in [Section::Work, Section::Tool] {
-                let rpm = if section == Section::Work {
-                    3000.0
-                } else {
-                    8000.0
-                };
+                let rpm = if section == Section::Work { 3000.0 } else { 8000.0 };
                 // The creation refusals: turning work on a mill, milling
                 // work on a lathe (the lathe door, #1190). Each is pinned
                 // by its message; every other cell must be created.
-                let refused = matches!(
-                    (kind, section),
-                    ("none" | "mill", Section::Work) | ("lathe", Section::Tool)
-                );
+                let refused = matches!((kind, section), ("none" | "mill", Section::Work) | ("lathe", Section::Tool));
                 let w = match doc(kind, section, rpm) {
                     Ok(w) => {
-                        assert!(
-                            !refused,
-                            "{kind} / {dialect} / {section:?}: must be refused at creation, was created"
-                        );
+                        assert!(!refused, "{kind} / {dialect} / {section:?}: must be refused at creation, was created");
                         w
                     }
                     Err(why) => {
-                        assert!(
-                            refused,
-                            "{kind} / {dialect} / {section:?}: refused but should be creatable: {why}"
-                        );
+                        assert!(refused, "{kind} / {dialect} / {section:?}: refused but should be creatable: {why}");
                         let (what, mount) = match section {
-                            Section::Work => (
-                                "a Facing operation is turning work",
-                                "mount a lathe (or a mill-turn) first",
-                            ),
-                            Section::Tool => (
-                                "a Face operation is milling work",
-                                "mount a mill (or a mill-turn) first",
-                            ),
+                            Section::Work => ("a Facing operation is turning work", "mount a lathe (or a mill-turn) first"),
+                            Section::Tool => ("a Face operation is milling work", "mount a mill (or a mill-turn) first"),
                         };
                         assert!(
                             why.contains(what) && why.contains(mount),
                             "{kind} / {dialect} / {section:?}: refused for another reason: {why}"
                         );
-                        rows.push(format!(
-                            "{kind:9} {dialect:10} {section:?}: REFUSED at creation: {why}"
-                        ));
+                        rows.push(format!("{kind:9} {dialect:10} {section:?}: REFUSED at creation: {why}"));
                         continue;
                     }
                 };
                 let got = post(&w, cps, &format!("{kind}-{dialect}-{section:?}"));
-                let by_limit = got
-                    .as_ref()
-                    .err()
-                    .is_some_and(|e| e.contains("workholding maximum"));
+                let by_limit = got.as_ref().err().is_some_and(|e| e.contains("workholding maximum"));
                 let want = judged(kind, dialect, section);
-                rows.push(format!(
-                    "{kind:9} {dialect:10} {section:?}: {}",
-                    if by_limit { "judged" } else { "not judged" }
-                ));
+                rows.push(format!("{kind:9} {dialect:10} {section:?}: {}", if by_limit { "judged" } else { "not judged" }));
                 assert_eq!(by_limit, want, "{kind} / {dialect} / {section:?}: {got:?}");
                 // What the undeclared cells on a chucked machine guard:
                 // the door's refusal, naming the missing manifest line.
                 if dialect == "undeclared" && (kind == "lathe" || kind == "mill-turn") {
                     let why = got.as_ref().err().map_or("", String::as_str);
-                    assert!(
-                        why.contains("no `capabilities` line"),
-                        "{kind} / {section:?}: the door refuses: {got:?}"
-                    );
-                    assert!(
-                        why.contains("`capabilities = 2;`"),
-                        "{kind} / {section:?}: names the fix: {why}"
-                    );
+                    assert!(why.contains("no `capabilities` line"), "{kind} / {section:?}: the door refuses: {got:?}");
+                    assert!(why.contains("`capabilities = 2;`"), "{kind} / {section:?}: names the fix: {why}");
                 }
                 if let Ok(program) = &got {
-                    assert!(
-                        !(section == Section::Work && program.contains("G97 S3000")),
-                        "work spindle over the chuck: {program}"
-                    );
+                    assert!(!(section == Section::Work && program.contains("G97 S3000")), "work spindle over the chuck: {program}");
                 }
             }
         }

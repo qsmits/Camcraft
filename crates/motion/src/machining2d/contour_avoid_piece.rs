@@ -14,13 +14,13 @@ use super::contour_avoid_stock::{Opened, stock_planes};
 use super::contour_entry::{Engage, crosses, flatten, say, seam_leads};
 use super::contour_link::{guard, ring_link};
 use super::contour_step::{Said, Step, engage_level};
-use super::face::GenError;
 use super::fillet::{Legal, fillet_corners};
 use super::fillet_tally::FilletTally;
 use super::lead_ext::extend_leads;
 use super::levels::{Cert, Motion};
 use super::ring::{Ring, dist};
 use super::tab_leads::{TAB_LEAD_BESIDE, TAB_LEAD_IN, TAB_LEAD_OUT};
+use super::face::GenError;
 
 /// Mutable cross-band emission state shared by single-band and whole-model avoid contours.
 pub(super) struct AvoidSink {
@@ -56,11 +56,7 @@ fn poly_closest(pts: &[Point2], q: Point2) -> Point2 {
         let (a, b) = (w[0], w[1]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let ll = dx * dx + dy * dy;
-        let t = if ll > 0.0 {
-            (((q.x - a.x) * dx + (q.y - a.y) * dy) / ll).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if ll > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / ll).clamp(0.0, 1.0) } else { 0.0 };
         let f = Point2::new(a.x + dx * t, a.y + dy * t);
         let d2 = (f.x - q.x).powi(2) + (f.y - q.y).powi(2);
         if d2 < best.0 {
@@ -83,9 +79,7 @@ pub(super) fn check_pick_clear(
         if ko_cut.contains(f) || ko_entry.contains(f) {
             return Err(GenError::Invalid(format!(
                 "start point ({:.3}, {:.3}) is blocked by protected 'Do not touch' {}",
-                q.x,
-                q.y,
-                avoid.names_list()
+                q.x, q.y, avoid.names_list()
             )));
         }
     }
@@ -94,9 +88,7 @@ pub(super) fn check_pick_clear(
         if ko_cut.contains(f) || ko_entry.contains(f) {
             return Err(GenError::Invalid(format!(
                 "exit point ({:.3}, {:.3}) is blocked by protected 'Do not touch' {}",
-                q.x,
-                q.y,
-                avoid.names_list()
+                q.x, q.y, avoid.names_list()
             )));
         }
     }
@@ -108,11 +100,7 @@ pub(super) fn rotate_clear_start(pts: Vec<Point2>, ko_entry: &Region) -> Option<
     if pts.len() < 3 || !ko_entry.contains(pts[0]) {
         return Some(pts);
     }
-    let open = if dist(pts[0], pts[pts.len() - 1]) <= 1e-9 {
-        &pts[..pts.len() - 1]
-    } else {
-        &pts[..]
-    };
+    let open = if dist(pts[0], pts[pts.len() - 1]) <= 1e-9 { &pts[..pts.len() - 1] } else { &pts[..] };
     let m = open.len();
     for i in 0..m {
         let a = open[i];
@@ -140,10 +128,7 @@ fn clipped_rapid_cap(p: &ContourParams, lead: &[Seg], inside: bool) -> Option<f6
         return None;
     }
     let top = p.entry_top();
-    p.links
-        .approach
-        .stock_top
-        .filter(|s| s.is_finite() && *s > top + 1e-9)
+    p.links.approach.stock_top.filter(|s| s.is_finite() && *s > top + 1e-9)
 }
 
 /// One planned window of a ring: the polyline, its walk, the lead-in
@@ -168,46 +153,24 @@ pub(super) fn plan_window_avoid(
     }
     let mut walk = safe_walk(&poly, p, legal_cut, ko_cut);
     if super::tab_round::each_cut(p) {
-        let (filleted, t) = fillet_corners(
-            &walk,
-            poly[0],
-            p.tool_diameter * 0.5,
-            p.tolerance,
-            legal_cut,
-        );
+        let (filleted, t) = fillet_corners(&walk, poly[0], p.tool_diameter * 0.5, p.tolerance, legal_cut);
         if segs_clear_of(poly[0], &filleted, ko_cut) {
             walk = filleted;
             sink.tally.add(t);
         }
     }
-    let (mut entry, mut lead, mut lead_off) =
-        seam_leads(&walk, &poly, p, legal_entry, &mut sink.lead_notes);
-    let ext = extend_leads(
-        entry,
-        lead,
-        lead_off,
-        &walk,
-        &poly,
-        p,
-        legal_entry,
-        &mut sink.lead_notes,
-    );
+    let (mut entry, mut lead, mut lead_off) = seam_leads(&walk, &poly, p, legal_entry, &mut sink.lead_notes);
+    let ext = extend_leads(entry, lead, lead_off, &walk, &poly, p, legal_entry, &mut sink.lead_notes);
     entry = ext.0;
     lead = ext.1;
     lead_off = ext.2;
-    if !segs_clear_of(entry, &lead, ko_cut)
-        || ko_entry.contains(entry)
-        || segs_cross_prior(entry, &lead, prior_z)
-    {
+    if !segs_clear_of(entry, &lead, ko_cut) || ko_entry.contains(entry) || segs_cross_prior(entry, &lead, prior_z) {
         lead.clear();
         entry = poly[0];
     }
     let end = poly[poly.len() - 1];
     let exit_end = flatten(end, &lead_off).last().copied().unwrap_or(end);
-    if !segs_clear_of(end, &lead_off, ko_cut)
-        || ko_entry.contains(exit_end)
-        || segs_cross_prior(end, &lead_off, prior_z)
-    {
+    if !segs_clear_of(end, &lead_off, ko_cut) || ko_entry.contains(exit_end) || segs_cross_prior(end, &lead_off, prior_z) {
         lead_off.clear();
     }
     Some((poly, walk, entry, lead, lead_off))
@@ -216,11 +179,7 @@ pub(super) fn plan_window_avoid(
 /// #8472: the open pieces of a tabbed level that an item trims: each cut
 /// between two tabs of the ring, less the keep-out. A piece of the bare ring
 /// has no tab, so it ran through all of them.
-pub(super) fn tabbed_pieces(
-    ring: &Ring,
-    keeps: &[(f64, f64)],
-    ko_cut: &Region,
-) -> Vec<Vec<Point2>> {
+pub(super) fn tabbed_pieces(ring: &Ring, keeps: &[(f64, f64)], ko_cut: &Region) -> Vec<Vec<Point2>> {
     let cut = |&(a, e): &(f64, f64)| {
         let poly = ring.arc_between(a, e);
         if poly.len() < 2 {
@@ -239,14 +198,7 @@ pub(super) fn tabbed_pieces(
 /// it starts and ends beside a tab or the item, where the levels above left
 /// the stock at its full height, and the tab fit did not measure a lead there.
 /// Only the second reason is true where no level of the ring is whole (#8600).
-fn piece_leads(
-    walk: &[Seg],
-    sub: &[Point2],
-    (tabbed, first_tabbed): (bool, bool),
-    p: &ContourParams,
-    legal: &Legal,
-    notes: &mut Vec<String>,
-) -> (Point2, Vec<Seg>, Vec<Seg>) {
+fn piece_leads(walk: &[Seg], sub: &[Point2], (tabbed, first_tabbed): (bool, bool), p: &ContourParams, legal: &Legal, notes: &mut Vec<String>) -> (Point2, Vec<Seg>, Vec<Seg>) {
     if tabbed {
         if p.lead != Lead::None && first_tabbed {
             say(notes, TAB_LEAD_BESIDE.into());
@@ -302,25 +254,14 @@ pub(super) fn push_open_piece(
     for sub in sub_pieces {
         let mut walk = safe_walk(&sub, p, legal_cut, ko_cut);
         if super::tab_round::each_cut(p) {
-            let (filleted, t) =
-                fillet_corners(&walk, sub[0], p.tool_diameter * 0.5, p.tolerance, legal_cut);
+            let (filleted, t) = fillet_corners(&walk, sub[0], p.tool_diameter * 0.5, p.tolerance, legal_cut);
             if segs_clear_of(sub[0], &filleted, ko_cut) {
                 walk = filleted;
                 sink.tally.add(t);
             }
         }
-        let (mut entry, mut lead, mut lead_off) = piece_leads(
-            &walk,
-            &sub,
-            (tabbed, first_tabbed),
-            p,
-            legal_entry,
-            &mut sink.lead_notes,
-        );
-        if !segs_clear_of(entry, &lead, ko_cut)
-            || ko_entry.contains(entry)
-            || segs_cross_prior(entry, &lead, prior_z)
-        {
+        let (mut entry, mut lead, mut lead_off) = piece_leads(&walk, &sub, (tabbed, first_tabbed), p, legal_entry, &mut sink.lead_notes);
+        if !segs_clear_of(entry, &lead, ko_cut) || ko_entry.contains(entry) || segs_cross_prior(entry, &lead, prior_z) {
             lead.clear();
             entry = sub[0];
         }
@@ -339,25 +280,14 @@ pub(super) fn push_open_piece(
         }
         let e2 = Point2::new(entry.x, entry.y);
         let here = vec![flatten(e2, &lead), flatten(end, &lead_off)];
-        let link_leads: Vec<Vec<Point2>> = std::mem::replace(last_leads, here.clone())
-            .into_iter()
-            .chain(here)
-            .collect();
+        let link_leads: Vec<Vec<Point2>> = std::mem::replace(last_leads, here.clone()).into_iter().chain(here).collect();
         let ap = &p.links.approach;
         let lf = ap.lead_feed(p.feed);
-        let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() {
-            z + ap.lead_height
-        } else {
-            z
-        };
+        let lead_top = if ap.lead_height > 0.0 && !lead.is_empty() { z + ap.lead_height } else { z };
         // #6254: a level transition applies only from one level down to the
         // next; the first level's pieces read the asked entry, as
         // `ring_entry` and the ring link of `emit_band_avoid` do.
-        let arm = if sink.first_entry || first_level {
-            p.entry
-        } else {
-            p.links.arm(p.entry)
-        };
+        let arm = if sink.first_entry || first_level { p.entry } else { p.links.arm(p.entry) };
         // #4131: a refused lead parks the dive on the wall. A tilted frame's
         // stock cap sits above the scalar entry top, so a rapid to that top
         // meets the part. Stop the rapid at the cap. A lead that fitted
@@ -367,35 +297,18 @@ pub(super) fn push_open_piece(
         if !sink.first_entry {
             // #8397: this piece can start, run or end where the levels above
             // left stock standing. It is then cut one stepdown at a time.
-            let paths = [
-                flatten(e2, &lead),
-                flatten(sub[0], &walk),
-                flatten(end, &lead_off),
-            ];
+            let paths = [flatten(e2, &lead), flatten(sub[0], &walk), flatten(end, &lead_off)];
             sink.opened.read(b.moves());
-            let (top, tool_r) = (
-                super::contour_arc_lane::stock_ceiling(p),
-                p.tool_diameter * 0.5,
-            );
-            let mut planes = stock_planes(
-                &sink.opened,
-                top,
-                p.stepdown,
-                tool_r,
-                &[&paths[0], &paths[1], &paths[2]],
-                z,
-            );
+            let (top, tool_r) = (super::contour_arc_lane::stock_ceiling(p), p.tool_diameter * 0.5);
+            let mut planes = stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&paths[0], &paths[1], &paths[2]], z);
             planes.pop();
             // A keep-down link feeds straight to the lead-in at depth: it
             // stays down only where that line is opened too.
             let at = Point2::new(b.at().x, b.at().y);
             if p.links.pass == Link::KeepDown
-                && (!planes.is_empty()
-                    || stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&[at, e2]], z).len()
-                        > 1)
+                && (!planes.is_empty() || stock_planes(&sink.opened, top, p.stepdown, tool_r, &[&[at, e2]], z).len() > 1)
             {
-                sink.lifted
-                    .lift("the link would have cut more than one stepdown deep", at, z);
+                sink.lifted.lift("the link would have cut more than one stepdown deep", at, z);
                 let mut c = p.clone();
                 c.links.pass = Link::Retract;
                 lifted = Some(c);
@@ -409,20 +322,7 @@ pub(super) fn push_open_piece(
             let p = lifted.as_ref().unwrap_or(p);
             for (i, pz) in planes.into_iter().enumerate() {
                 let cap = if i == 0 { rapid_cap } else { None };
-                ring_link(
-                    b,
-                    p,
-                    legal_cut,
-                    &[&band.plan, &link_leads, prior_z],
-                    e2,
-                    pz,
-                    hop_z,
-                    tabbed,
-                    &mut sink.lifted,
-                    false,
-                    Some(arm),
-                    cap,
-                );
+                ring_link(b, p, legal_cut, &[&band.plan, &link_leads, prior_z], e2, pz, hop_z, tabbed, &mut sink.lifted, false, Some(arm), cap);
                 push_segs(b, &lead, pz, lf);
                 push_segs(b, &walk, pz, p.feed);
                 push_segs(b, &lead_off, pz, p.feed);
@@ -431,35 +331,11 @@ pub(super) fn push_open_piece(
 
         if !sink.first_entry {
             let p = lifted.as_ref().unwrap_or(p);
-            let cut_dives = if dives.0.to_bits() == z.to_bits() {
-                dives.1.as_slice()
-            } else {
-                &[]
-            };
+            let cut_dives = if dives.0.to_bits() == z.to_bits() { dives.1.as_slice() } else { &[] };
             // #6254: the dive into a later piece names its stand-in for `arm`.
-            ring_link(
-                b,
-                p,
-                legal_cut,
-                &[&band.plan, cut_dives, &link_leads, prior_z],
-                e2,
-                z,
-                hop_z,
-                tabbed,
-                &mut sink.lifted,
-                false,
-                Some(arm),
-                rapid_cap,
-            );
+            ring_link(b, p, legal_cut, &[&band.plan, cut_dives, &link_leads, prior_z], e2, z, hop_z, tabbed, &mut sink.lifted, false, Some(arm), rapid_cap);
             if rapid_cap.is_none() && b.at().z > lead_top + 1e-9 {
-                guard(
-                    b,
-                    p,
-                    e2,
-                    lead_top,
-                    p.entry_top(),
-                    "the dive onto clipped contour",
-                );
+                guard(b, p, e2, lead_top, p.entry_top(), "the dive onto clipped contour");
                 super::axial_entry::plunge_contour(b, p, e2, lead_top, p.plunge_feed);
             }
         } else {
@@ -477,15 +353,7 @@ pub(super) fn push_open_piece(
             // The bore side's entry room is the centre region less the
             // keep-out, never the whole centre: an entry point outside that
             // room grazes at itself, as `emit_band_avoid` does for a ring.
-            let eng = Engage {
-                p,
-                center: center_avoid,
-                cert: cert_avoid,
-                plan: &band.plan,
-                m,
-                legal: legal_entry,
-                prior: &band.prior,
-            };
+            let eng = Engage { p, center: center_avoid, cert: cert_avoid, plan: &band.plan, m, legal: legal_entry, prior: &band.prior };
             let step = Step {
                 arm,
                 e2,

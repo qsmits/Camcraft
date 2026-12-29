@@ -17,9 +17,7 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{
-    ContourParams, Lead, Side, contour_whole_bodies, contour_whole_bodies_with_avoid,
-};
+use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour_whole_bodies, contour_whole_bodies_with_avoid};
 use camcraft_motion::path_picks::{PathPick, PathPicks};
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
@@ -36,10 +34,7 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Rect {
 }
 
 fn region(r: &Rect) -> Region {
-    Region::new(vec![
-        Loop::new(r.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap(),
-    ])
-    .unwrap()
+    Region::new(vec![Loop::new(r.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
 }
 
 fn walls(f: &mut Vec<Triangle>, r: &Rect, z0: f64, z1: f64) {
@@ -56,41 +51,17 @@ fn walls(f: &mut Vec<Triangle>, r: &Rect, z0: f64, z1: f64) {
 fn shoulder_part(upper: &Rect, lower: &Rect) -> Vec<Triangle> {
     let mut f = Vec::new();
     let p = |q: (f64, f64), z: f64| Point3::new(q.0, q.1, z);
-    f.push(Triangle::new(
-        p(upper[0], 0.0),
-        p(upper[1], 0.0),
-        p(upper[2], 0.0),
-    ));
-    f.push(Triangle::new(
-        p(upper[0], 0.0),
-        p(upper[2], 0.0),
-        p(upper[3], 0.0),
-    ));
+    f.push(Triangle::new(p(upper[0], 0.0), p(upper[1], 0.0), p(upper[2], 0.0)));
+    f.push(Triangle::new(p(upper[0], 0.0), p(upper[2], 0.0), p(upper[3], 0.0)));
     walls(&mut f, upper, SHOULDER, 0.0);
     for k in 0..4 {
         let n = (k + 1) % 4;
-        f.push(Triangle::new(
-            p(lower[k], SHOULDER),
-            p(lower[n], SHOULDER),
-            p(upper[n], SHOULDER),
-        ));
-        f.push(Triangle::new(
-            p(lower[k], SHOULDER),
-            p(upper[n], SHOULDER),
-            p(upper[k], SHOULDER),
-        ));
+        f.push(Triangle::new(p(lower[k], SHOULDER), p(lower[n], SHOULDER), p(upper[n], SHOULDER)));
+        f.push(Triangle::new(p(lower[k], SHOULDER), p(upper[n], SHOULDER), p(upper[k], SHOULDER)));
     }
     walls(&mut f, lower, BOTTOM, SHOULDER);
-    f.push(Triangle::new(
-        p(lower[0], BOTTOM),
-        p(lower[2], BOTTOM),
-        p(lower[1], BOTTOM),
-    ));
-    f.push(Triangle::new(
-        p(lower[0], BOTTOM),
-        p(lower[3], BOTTOM),
-        p(lower[2], BOTTOM),
-    ));
+    f.push(Triangle::new(p(lower[0], BOTTOM), p(lower[2], BOTTOM), p(lower[1], BOTTOM)));
+    f.push(Triangle::new(p(lower[0], BOTTOM), p(lower[3], BOTTOM), p(lower[2], BOTTOM)));
     f
 }
 
@@ -126,11 +97,7 @@ fn params(tab_height: f64) -> ContourParams {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let t = if ll > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if ll > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / ll).clamp(0.0, 1.0) } else { 0.0 };
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
@@ -165,12 +132,7 @@ fn tab_heights(t: &Toolpath, lower: &Rect) -> Vec<(Point2, f64)> {
     for k in 0..=400 {
         let f = f64::from(k) / 400.0;
         let (sx, sy) = (x0 + (x1 - x0) * f, y0 + (y1 - y0) * f);
-        for q in [
-            Point2::new(sx, y0 - R),
-            Point2::new(x1 + R, sy),
-            Point2::new(sx, y1 + R),
-            Point2::new(x0 - R, sy),
-        ] {
+        for q in [Point2::new(sx, y0 - R), Point2::new(x1 + R, sy), Point2::new(sx, y1 + R), Point2::new(x0 - R, sy)] {
             if near_at(&ps, q, BOTTOM) < R - 1e-6 {
                 continue;
             }
@@ -188,20 +150,9 @@ fn assert_full_tabs(upper: &Rect, lower: &Rect, tab_height: f64, p: &ContourPara
 
 fn assert_tabs(t: Toolpath, lower: &Rect, tab_height: f64) -> Toolpath {
     let hs = tab_heights(&t, lower);
-    assert!(
-        hs.len() >= 6,
-        "the holding ring has tab cores at the bottom: {hs:?}\n{:?}",
-        t.notes
-    );
-    let short: Vec<_> = hs
-        .iter()
-        .filter(|(_, h)| (h - tab_height).abs() > 1e-9)
-        .collect();
-    assert!(
-        short.is_empty(),
-        "tabs shorter than {tab_height}: {short:?}\nnotes {:?}",
-        t.notes
-    );
+    assert!(hs.len() >= 6, "the holding ring has tab cores at the bottom: {hs:?}\n{:?}", t.notes);
+    let short: Vec<_> = hs.iter().filter(|(_, h)| (h - tab_height).abs() > 1e-9).collect();
+    assert!(short.is_empty(), "tabs shorter than {tab_height}: {short:?}\nnotes {:?}", t.notes);
     t
 }
 
@@ -217,11 +168,7 @@ fn a_band_boundary_inside_the_tab_height_keeps_the_tab_height() {
     // through the plate ring's tab near (20, -4): that tab was 1 mm tall.
     let (u, l) = first();
     let t = assert_full_tabs(&u, &l, 2.5, &params(2.5));
-    assert!(
-        !t.notes.iter().any(|n| n.starts_with("tabs:")),
-        "the windows line up with no note: {:?}",
-        t.notes
-    );
+    assert!(!t.notes.iter().any(|n| n.starts_with("tabs:")), "the windows line up with no note: {:?}", t.notes);
 }
 
 /// #8995: the "Do not touch" emitter lines the tabs of the bands up too. The
@@ -231,50 +178,18 @@ fn a_do_not_touch_item_far_away_keeps_the_tab_height() {
     let (u, l) = first();
     let mut tris = Vec::new();
     walls(&mut tris, &rect(100.0, 0.0, 110.0, 10.0), BOTTOM, 0.0);
-    let tool = ToolGeom {
-        radius: R,
-        nose_radius: 0.0,
-        flute_len: 20.0,
-        shank_radius: R,
-        shank_len: 20.0,
-        holder_radius: 10.0,
-        holder_len: 20.0,
-    };
-    let avoid = AvoidSpec {
-        items: vec![AvoidItem {
-            label: "clamp".into(),
-            tris,
-            edges: vec![],
-        }],
-        cutter: Cutter::flat(&tool),
-        clearance: 1.0,
-    };
+    let tool = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 20.0, shank_radius: R, shank_len: 20.0, holder_radius: 10.0, holder_len: 20.0 };
+    let avoid = AvoidSpec { items: vec![AvoidItem { label: "clamp".into(), tris, edges: vec![] }], cutter: Cutter::flat(&tool), clearance: 1.0 };
     for lead in [Lead::None, Lead::Arc { radius: 2.0 }] {
-        let p = ContourParams {
-            lead,
-            ..params(2.5)
-        };
-        let (t, _) = contour_whole_bodies_with_avoid(
-            &region(&u),
-            &shoulder_part(&u, &l),
-            &[],
-            &p,
-            &avoid,
-            &mut Ok,
-        )
-        .unwrap();
+        let p = ContourParams { lead, ..params(2.5) };
+        let (t, _) = contour_whole_bodies_with_avoid(&region(&u), &shoulder_part(&u, &l), &[], &p, &avoid, &mut Ok).unwrap();
         assert_tabs(t, &l, 2.5);
     }
 }
 
 #[test]
 fn a_uniform_shoulder_inside_the_tab_height_keeps_the_tab_height() {
-    assert_full_tabs(
-        &rect(0.0, 0.0, 40.0, 20.0),
-        &rect(-1.0, -1.0, 41.0, 21.0),
-        2.5,
-        &params(2.5),
-    );
+    assert_full_tabs(&rect(0.0, 0.0, 40.0, 20.0), &rect(-1.0, -1.0, 41.0, 21.0), 2.5, &params(2.5));
 }
 
 #[test]
@@ -282,15 +197,7 @@ fn arc_leads_keep_off_the_tab_of_the_band_below() {
     // The lead arcs at the new keep ends swing toward the tab: they keep
     // off it too.
     let (u, l) = first();
-    assert_full_tabs(
-        &u,
-        &l,
-        2.5,
-        &ContourParams {
-            lead: Lead::Arc { radius: 2.0 },
-            ..params(2.5)
-        },
-    );
+    assert_full_tabs(&u, &l, 2.5, &ContourParams { lead: Lead::Arc { radius: 2.0 }, ..params(2.5) });
 }
 
 #[test]
@@ -298,11 +205,7 @@ fn a_shoulder_wider_than_the_tool_keeps_the_tab_height() {
     // The rings are a tool diameter and more apart: nothing to line up.
     let (u, l) = (rect(0.0, 0.0, 40.0, 20.0), rect(-7.0, -7.0, 47.0, 27.0));
     let t = assert_full_tabs(&u, &l, 2.5, &params(2.5));
-    assert!(
-        !t.notes.iter().any(|n| n.starts_with("tabs:")),
-        "{:?}",
-        t.notes
-    );
+    assert!(!t.notes.iter().any(|n| n.starts_with("tabs:")), "{:?}", t.notes);
 }
 
 #[test]
@@ -311,15 +214,7 @@ fn a_loop_that_cannot_keep_off_the_tabs_below_stands_whole_by_name() {
     // around the plate's tabs cover all of it. It cuts nothing at the
     // tabbed levels, says so, and the plate's tabs keep their height.
     let (u, l) = (rect(0.0, 0.0, 12.0, 12.0), rect(-1.0, -1.0, 13.0, 13.0));
-    let t = assert_full_tabs(
-        &u,
-        &l,
-        2.5,
-        &ContourParams {
-            tab_count: 4,
-            ..params(2.5)
-        },
-    );
+    let t = assert_full_tabs(&u, &l, 2.5, &ContourParams { tab_count: 4, ..params(2.5) });
     assert!(
         t.notes.iter().any(|n| n.starts_with("tabs: 4 tabs of 5.000 mm - every cut of this loop at the tabbed levels runs into the tab of the band below")),
         "{:?}",
@@ -331,24 +226,10 @@ fn a_loop_that_cannot_keep_off_the_tabs_below_stands_whole_by_name() {
 fn a_start_point_beside_a_tab_below_is_moved_by_name() {
     // The pick on the block's ring is beside the plate's tab near (20, -4).
     let (u, l) = first();
-    let pick = PathPicks {
-        start: vec![PathPick::xy(Point2::new(20.5, -3.0))],
-        exit: Vec::new(),
-        tabs: Vec::new(),
-    };
-    let t = assert_full_tabs(
-        &u,
-        &l,
-        2.5,
-        &ContourParams {
-            picks: pick,
-            ..params(2.5)
-        },
-    );
+    let pick = PathPicks { start: vec![PathPick::xy(Point2::new(20.5, -3.0))], exit: Vec::new(), tabs: Vec::new() };
+    let t = assert_full_tabs(&u, &l, 2.5, &ContourParams { picks: pick, ..params(2.5) });
     assert!(
-        t.notes.iter().any(|n| n.starts_with(
-            "tabs: the start point (20.500, -3.000) is beside a tab of the band below"
-        )),
+        t.notes.iter().any(|n| n.starts_with("tabs: the start point (20.500, -3.000) is beside a tab of the band below")),
         "{:?}",
         t.notes
     );

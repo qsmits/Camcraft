@@ -15,18 +15,12 @@ impl Job {
     /// The next setup, which takes what `before` leaves, and still has the
     /// unedited copy of the stock of `before`.
     fn carry(&mut self, name: &str, before: &str) {
-        self.h.execute(
-            &self.world,
-            CreateSetup::new(&self.world, Some(name), Some(before)).expect("setup"),
-        );
+        self.h.execute(&self.world, CreateSetup::new(&self.world, Some(name), Some(before)).expect("setup"));
         self.source(name, StockSource::FromPrevious);
     }
 
     fn source(&mut self, name: &str, source: StockSource) {
-        self.h.execute(
-            &self.world,
-            SetSetupStockSource::new(&self.world, name, source).expect("source"),
-        );
+        self.h.execute(&self.world, SetSetupStockSource::new(&self.world, name, source).expect("source"));
         assert_eq!(setup_stock::effective(&self.world, name), Some(source));
     }
 
@@ -37,10 +31,7 @@ impl Job {
 
     /// Turn the part over in `name`: Z of Setup1 is 5 - Z there.
     fn flip(&mut self, name: &str) {
-        self.h.execute(
-            &self.world,
-            AlignPartToSetup::preset(&self.world, name, AlignPreset::FlipX).expect("flip"),
-        );
+        self.h.execute(&self.world, AlignPartToSetup::preset(&self.world, name, AlignPreset::FlipX).expect("flip"));
     }
 
     #[track_caller]
@@ -69,19 +60,11 @@ fn carried(second: StockShape, face: Option<f64>, third: StockShape) -> Job {
 fn a_block_stated_over_a_carried_stock_holds_the_post() {
     for face in [None, Some(59.0)] {
         let mut j = carried(LARGE, face, SMALL);
-        let why = j
-            .post()
-            .expect_err("the block of Setup2 stands round the block of Setup3");
-        assert!(
-            why.contains("setup 'Setup2' takes the stock 'from previous' and states a block too"),
-            "{face:?}: {why}"
-        );
+        let why = j.post().expect_err("the block of Setup2 stands round the block of Setup3");
+        assert!(why.contains("setup 'Setup2' takes the stock 'from previous' and states a block too"), "{face:?}: {why}");
         let lines = j.lines();
         assert_eq!(lines.len(), 1, "{face:?}: {lines:?}");
-        assert!(
-            lines[0].contains("31 mm in +Z") && lines[0].contains("'Setup3'"),
-            "{lines:?}"
-        );
+        assert!(lines[0].contains("31 mm in +Z") && lines[0].contains("'Setup3'"), "{lines:?}");
 
         for (setup, shape) in [("Setup2", FIRST), ("Setup1", LARGE), ("Setup3", LARGE)] {
             j.state(setup, shape, 0.0);
@@ -139,13 +122,7 @@ fn a_carry_that_starts_after_the_stated_block_is_held() {
         j.carry("Setup4", "Setup3");
         j.drill("Setup4", "Drill4", 12.0);
         j.expect("Setup4 stands on Setup3", 1);
-        assert!(
-            ["'Setup2'", "'Setup3'", "'Setup4'"]
-                .iter()
-                .all(|s| j.lines()[0].contains(s)),
-            "{:?}",
-            j.lines()
-        );
+        assert!(["'Setup2'", "'Setup3'", "'Setup4'"].iter().all(|s| j.lines()[0].contains(s)), "{:?}", j.lines());
     }
 }
 
@@ -153,11 +130,7 @@ fn a_carry_that_starts_after_the_stated_block_is_held() {
 /// Setup1, and the stated block is before that setup, in it, or after it.
 #[test]
 fn a_block_stated_where_the_program_starts_is_read() {
-    for (what, stated, cuts) in [
-        ("before", "Setup2", "Setup3"),
-        ("in it", "Setup2", "Setup2"),
-        ("after", "Setup3", "Setup2"),
-    ] {
+    for (what, stated, cuts) in [("before", "Setup2", "Setup3"), ("in it", "Setup2", "Setup2"), ("after", "Setup3", "Setup2")] {
         let mut j = Job::new(FIRST);
         j.carry("Setup2", "Setup1");
         // Setup3 is made before the edit, so each other copy is a right one.
@@ -167,11 +140,7 @@ fn a_block_stated_where_the_program_starts_is_read() {
         j.own("Setup4", "Setup3", SMALL, 0.0);
         j.drill("Setup4", "Drill4", 12.0);
         j.expect(what, 1);
-        assert!(
-            j.lines()[0].contains(&format!("setup '{stated}' takes")),
-            "{what}: {:?}",
-            j.lines()
-        );
+        assert!(j.lines()[0].contains(&format!("setup '{stated}' takes")), "{what}: {:?}", j.lines());
         assert!(j.post().is_err(), "{what}");
     }
 }
@@ -189,13 +158,7 @@ fn a_carried_setup_that_states_a_clipped_top_again_is_held() {
         j.own("Setup4", "Setup3", last, 0.0);
         j.drill("Setup4", "Drill4", 12.0);
         j.expect("20 mm over the low block", lines);
-        assert!(
-            j.lines()
-                .iter()
-                .all(|l| l.contains("20 mm") && l.contains("'Setup3'")),
-            "{:?}",
-            j.lines()
-        );
+        assert!(j.lines().iter().all(|l| l.contains("20 mm") && l.contains("'Setup3'")), "{:?}", j.lines());
     }
 }
 
@@ -214,10 +177,7 @@ fn a_turned_carry_is_compared_in_its_own_hold() {
         };
         j.carry("Setup2", before);
         j.flip("Setup2");
-        assert_eq!(
-            setup_stock::effective(&j.world, "Setup2"),
-            Some(StockSource::FromPrevious)
-        );
+        assert_eq!(setup_stock::effective(&j.world, "Setup2"), Some(StockSource::FromPrevious));
         j.state("Setup2", stated, z);
         j
     };
@@ -234,10 +194,7 @@ fn a_turned_carry_is_compared_in_its_own_hold() {
 
     // A later setup in the hold of Setup1 has a new block.
     let mut j = turned(None, sized(90.0, 80.0, 30.0), -25.0);
-    j.h.execute(
-        &j.world,
-        CreateSetup::new(&j.world, Some("Setup3"), Some("Setup1")).expect("setup"),
-    );
+    j.h.execute(&j.world, CreateSetup::new(&j.world, Some("Setup3"), Some("Setup1")).expect("setup"));
     j.source("Setup3", StockSource::Own);
     j.state("Setup3", SMALL, 0.0);
     j.drill("Setup3", "Drill3", 12.0);
@@ -245,10 +202,7 @@ fn a_turned_carry_is_compared_in_its_own_hold() {
 
     // The top that the low block took away (Z10..Z30) is Z-25..Z-5 here: under
     // a later stock that covers the outline of the low block.
-    for (last, z, lines) in [
-        (sized(90.0, 90.0, 10.0), -5.0, 1),
-        (sized(90.0, 90.0, 30.0), -25.0, 0),
-    ] {
+    for (last, z, lines) in [(sized(90.0, 90.0, 10.0), -5.0, 1), (sized(90.0, 90.0, 30.0), -25.0, 0)] {
         let mut j = turned(Some(sized(80.0, 80.0, 10.0)), full.clone(), -25.0);
         j.own("Setup3", "Setup2", last, z);
         j.drill("Setup3", "Drill3", 5.0);

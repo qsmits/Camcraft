@@ -10,7 +10,7 @@ use crate::geo2d::Region;
 use crate::geometry::{Point3, Triangle};
 
 use super::contour_comp;
-use super::contour_params::{ContourParams, MAX_STOCK_TO_LEAVE_MM, Side, stock_to_leave_refusal};
+use super::contour_params::{stock_to_leave_refusal, ContourParams, Side, MAX_STOCK_TO_LEAVE_MM};
 use super::contour_region::{emit_planned, plan_ring_band};
 use super::contour_whole_fence::room;
 use super::face::{GenError, MAX_PASSES};
@@ -31,11 +31,7 @@ pub struct ContourFinish {
 
 impl ContourFinish {
     /// The values a newly enabled sequence starts from (#4204).
-    pub const DEFAULT: ContourFinish = ContourFinish {
-        allowance: 0.25,
-        passes: 1,
-        spring_passes: 0,
-    };
+    pub const DEFAULT: ContourFinish = ContourFinish { allowance: 0.25, passes: 1, spring_passes: 0 };
 
     /// Why this sequence cannot be used beside `stock_to_leave`, by field
     /// and value; `None` when it can.
@@ -43,14 +39,10 @@ impl ContourFinish {
     pub fn refusal(&self, stock_to_leave: f64) -> Option<String> {
         let a = self.allowance;
         if !a.is_finite() || a < 0.0 {
-            return Some(format!(
-                "finish allowance must be a finite value of 0 or more, not {a}"
-            ));
+            return Some(format!("finish allowance must be a finite value of 0 or more, not {a}"));
         }
         if !(stock_to_leave + a).is_finite() {
-            return Some(format!(
-                "stock to leave {stock_to_leave} plus finish allowance {a} is not a finite offset"
-            ));
+            return Some(format!("stock to leave {stock_to_leave} plus finish allowance {a} is not a finite offset"));
         }
         if let Some(why) = stock_to_leave_refusal(stock_to_leave) {
             return Some(why);
@@ -62,10 +54,7 @@ impl ContourFinish {
             ));
         }
         if !(1..=MAX_FINISH_PASSES).contains(&self.passes) {
-            return Some(format!(
-                "finishing passes must be 1 to {MAX_FINISH_PASSES}, not {}",
-                self.passes
-            ));
+            return Some(format!("finishing passes must be 1 to {MAX_FINISH_PASSES}, not {}", self.passes));
         }
         if self.spring_passes > MAX_CONTOUR_SPRING_PASSES {
             return Some(format!(
@@ -81,11 +70,8 @@ impl ContourFinish {
     #[must_use]
     pub fn work_refusal(&self, levels: usize) -> Option<String> {
         let bands = 1 + u64::from(self.passes) + u64::from(self.spring_passes);
-        let work = u64::try_from(levels)
-            .ok()
-            .and_then(|n| n.checked_mul(bands));
-        work.is_none_or(|n| n as f64 > MAX_PASSES)
-            .then(|| too_much(levels, bands))
+        let work = u64::try_from(levels).ok().and_then(|n| n.checked_mul(bands));
+        work.is_none_or(|n| n as f64 > MAX_PASSES).then(|| too_much(levels, bands))
     }
 }
 
@@ -93,9 +79,7 @@ impl ContourFinish {
 #[must_use]
 pub fn finish_feed_refusal(feed: Option<f64>) -> Option<String> {
     match feed {
-        Some(f) if !f.is_finite() || f <= 0.0 => Some(format!(
-            "finish feed must be a positive finite feed, not {f}"
-        )),
+        Some(f) if !f.is_finite() || f <= 0.0 => Some(format!("finish feed must be a positive finite feed, not {f}")),
         _ => None,
     }
 }
@@ -118,35 +102,19 @@ pub struct RadialBand {
 /// The radial bands in cut order: rough at `S + A`, finishing pass `i`
 /// at `S + A * ((N - i) / N)` with the last one exactly at `S`, then the
 /// spring passes at `S`.
-pub fn finish_schedule(
-    stock_to_leave: f64,
-    f: &ContourFinish,
-) -> Result<Vec<RadialBand>, GenError> {
+pub fn finish_schedule(stock_to_leave: f64, f: &ContourFinish) -> Result<Vec<RadialBand>, GenError> {
     if let Some(why) = f.refusal(stock_to_leave) {
         return Err(GenError::Invalid(why));
     }
     let s = stock_to_leave;
     let n = f.passes;
-    let mut out = vec![RadialBand {
-        kind: BandKind::Rough,
-        leave: s + f.allowance,
-    }];
+    let mut out = vec![RadialBand { kind: BandKind::Rough, leave: s + f.allowance }];
     for i in 1..=n {
         // Divide before the multiplication: (N - i) / N is at most 1.
-        let leave = if i == n {
-            s
-        } else {
-            s + f.allowance * (f64::from(n - i) / f64::from(n))
-        };
-        out.push(RadialBand {
-            kind: BandKind::Finish,
-            leave,
-        });
+        let leave = if i == n { s } else { s + f.allowance * (f64::from(n - i) / f64::from(n)) };
+        out.push(RadialBand { kind: BandKind::Finish, leave });
     }
-    out.extend((0..f.spring_passes).map(|_| RadialBand {
-        kind: BandKind::Spring,
-        leave: s,
-    }));
+    out.extend((0..f.spring_passes).map(|_| RadialBand { kind: BandKind::Spring, leave: s }));
     Ok(out)
 }
 
@@ -229,8 +197,8 @@ fn rings_and_runs(
         if band.kind != BandKind::Rough {
             bp.feed = finish_feed.unwrap_or(p.feed);
         }
-        let (pl, notes) = plan_ring_band(region, &bp, part_ref, p.stock_to_leave)
-            .map_err(|e| in_band(e, k + 1, count, band))?;
+        let (pl, notes) =
+            plan_ring_band(region, &bp, part_ref, p.stock_to_leave).map_err(|e| in_band(e, k + 1, count, band))?;
         planned.push(pl);
         said.push(notes);
         params.push(bp);
@@ -240,27 +208,17 @@ fn rings_and_runs(
         super::contour_part_gap::say_part_gaps(first, std::slice::from_ref(region), p);
     }
     let inside = p.side == Side::Inside;
-    let rooms = (0..count)
-        .map(|i| room(&planned, i, inside))
-        .collect::<Result<Vec<_>, _>>()?;
+    let rooms = (0..count).map(|i| room(&planned, i, inside)).collect::<Result<Vec<_>, _>>()?;
     let mut path = Toolpath::new(Vec::new());
-    for (k, ((mut pl, room), (notes, bp))) in planned
-        .into_iter()
-        .zip(rooms)
-        .zip(said.into_iter().zip(&params))
-        .enumerate()
-    {
+    for (k, ((mut pl, room), (notes, bp))) in planned.into_iter().zip(rooms).zip(said.into_iter().zip(&params)).enumerate() {
         pl.band.room = room;
         pl.band.prior.clone_from(&path.moves); // #7158: a later band's helix keeps off these
-        let next = emit_planned(&pl, bp, notes)
-            .map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
+        let next = emit_planned(&pl, bp, notes).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
         append_band(&mut path, next, p.clearance_z);
         if let Some(cut) = cut_runs.as_deref_mut() {
-            let runs = cut(bp)
-                .map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
+            let runs = cut(bp).map_err(|e| in_band(e, k + 1, count, &bands[k]).after_moves(&path.moves))?;
             if !runs.moves.iter().any(|m| m.kind == MoveKind::Feed) {
-                let why =
-                    GenError::Invalid("the open runs of the band have no cutting move".into());
+                let why = GenError::Invalid("the open runs of the band have no cutting move".into());
                 return Err(in_band(why, k + 1, count, &bands[k]));
             }
             append_band(&mut path, runs, p.clearance_z);
@@ -299,8 +257,7 @@ pub fn contour_finish_each(
         if band.kind != BandKind::Rough {
             bp.feed = finish_feed.unwrap_or(p.feed);
         }
-        let next =
-            cut_band(&bp).map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
+        let next = cut_band(&bp).map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
         if !next.moves.iter().any(|m| m.kind == MoveKind::Feed) {
             let why = GenError::Invalid("the band has no cutting move".into());
             return Err(in_band(why, k + 1, count, band));
@@ -311,9 +268,7 @@ pub fn contour_finish_each(
 }
 
 fn too_much(levels: usize, bands: u64) -> String {
-    format!(
-        "the finish sequence asks for {bands} radial bands of {levels} levels each, over the {MAX_PASSES} pass bound"
-    )
+    format!("the finish sequence asks for {bands} radial bands of {levels} levels each, over the {MAX_PASSES} pass bound")
 }
 
 /// The refusal of band `k` of `count`, said with its place and allowance.
@@ -323,20 +278,11 @@ pub(super) fn in_band(e: GenError, k: usize, count: usize, band: &RadialBand) ->
         BandKind::Finish => "finishing band",
         BandKind::Spring => "spring band",
     };
-    let say = |msg: String| {
-        format!(
-            "{what} {k} of {count} at {:.4} mm from the wall: {msg}",
-            band.leave
-        )
-    };
+    let say = |msg: String| format!("{what} {k} of {count} at {:.4} mm from the wall: {msg}", band.leave);
     match e {
         GenError::Invalid(m) | GenError::Empty(m) => GenError::Invalid(say(m)),
         GenError::At { msg, at } => GenError::At { msg: say(msg), at },
-        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted {
-            msg: say(msg),
-            at,
-            ghost,
-        },
+        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted { msg: say(msg), at, ghost },
         GenError::Geo(g) => GenError::Invalid(say(g.to_string())),
         other => other,
     }
@@ -349,17 +295,14 @@ pub(super) fn append_band(path: &mut Toolpath, mut next: Toolpath, clearance_z: 
         && last.z != clearance_z
     {
         let at_clearance = Point3::new(last.x, last.y, clearance_z);
-        path.moves
-            .push(Move::new(MoveKind::Rapid, last, at_clearance, None));
+        path.moves.push(Move::new(MoveKind::Rapid, last, at_clearance, None));
     }
     if let (Some(at), Some(first)) = (path.moves.last().map(|m| m.to), next.moves.first_mut()) {
-        if first.kind == MoveKind::Rapid && first.from.z == clearance_z && first.to.z == clearance_z
-        {
+        if first.kind == MoveKind::Rapid && first.from.z == clearance_z && first.to.z == clearance_z {
             first.from = at;
         } else if at != first.from {
             // A band starts at clearance. At the seed XY its first move can be the dive.
-            path.moves
-                .push(Move::new(MoveKind::Rapid, at, first.from, None));
+            path.moves.push(Move::new(MoveKind::Rapid, at, first.from, None));
         }
     }
     let base = path.moves.len();

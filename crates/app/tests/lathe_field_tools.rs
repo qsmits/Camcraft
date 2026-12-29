@@ -18,9 +18,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
 use camcraft_app::model;
@@ -45,12 +43,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -70,48 +63,23 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
 fn lathe_world(diameter: f64, (z_lo, z_hi): (f64, f64), tool: &str, bar: Mesh) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let shape = StockShape::Cylinder {
-        diameter,
-        height: z_hi - z_lo,
-    };
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, z_lo),
-        ..Location::default()
-    };
+    let shape = StockShape::Cylinder { diameter, height: z_hi - z_lo };
+    let at = Location { pos: Point3::new(0.0, 0.0, z_lo), ..Location::default() };
     history.execute(&world, SetStock::new(&world, shape, at).expect("bar stock"));
-    let mch = Machine {
-        model: "TestBench lathe".into(),
-        kind: Some("lathe".into()),
-        ..Default::default()
-    };
-    history.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(mch)).expect("lathe"),
-    );
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == tool)
-        .map(|(_, t)| t)
-        .expect("catalog entry");
+    let mch = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
+    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(mch)).expect("lathe"));
+    let t = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog entry");
     history.execute(&world, AddTool::new(&world, tool, t).expect("catalog tool"));
     history.execute(&world, ImportModel::from_mesh("bar", bar));
     (world, history)
 }
 
 fn generate(world: &World, history: &mut History, name: &str, tool: &str, params: OpParams) {
-    let op = CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params)
-        .expect("create");
+    let op = CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params).expect("create");
     history.execute(world, op);
-    history.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = model::find_by_name(world, name).expect("op exists");
-    assert_eq!(
-        camcraft_app::operation::status_of(world, &e),
-        OpStatus::Ok,
-        "{name} generated"
-    );
+    assert_eq!(camcraft_app::operation::status_of(world, &e), OpStatus::Ok, "{name} generated");
 }
 
 /// The threading suite's bar: wall r 6, a 60-degree V 1.2 deep every
@@ -155,26 +123,14 @@ fn a_generated_threading_op_refuses_the_field_by_name() {
     generate(&world, &mut history, "TH1", "TD-1732-60", p);
     let e = model::find_by_name(&world, "TH1").expect("op exists");
     let arcs = model::toolpath_of(&world, &e).map_or(0, |c| c.path.arc_count());
-    assert!(
-        arcs > 0,
-        "fixture: the threading kernel writes its passes as helical arcs"
-    );
+    assert!(arcs > 0, "fixture: the threading kernel writes its passes as helical arcs");
 
     let Err(err) = camcraft_app::stock_view::field_view_with(&world, TEXELS) else {
         panic!("a helical threading program must not be revolved into rings of cut crests");
     };
-    assert!(
-        err.contains("TH1") && err.contains(LATHE_THREAD_REFUSAL),
-        "named by op and law: {err}"
-    );
-    assert!(
-        !err.contains("skewed"),
-        "the plan names the program kind, not a chord: {err}"
-    );
-    assert!(
-        !err.contains(LATHE_HELIX_REFUSAL),
-        "a thread tool gets the thread refusal: {err}"
-    );
+    assert!(err.contains("TH1") && err.contains(LATHE_THREAD_REFUSAL), "named by op and law: {err}");
+    assert!(!err.contains("skewed"), "the plan names the program kind, not a chord: {err}");
+    assert!(!err.contains(LATHE_HELIX_REFUSAL), "a thread tool gets the thread refusal: {err}");
 }
 
 #[test]
@@ -206,24 +162,14 @@ fn a_generated_form_op_cuts_its_crown_on_the_field() {
         picks: Default::default(),
     };
     generate(&world, &mut history, "FM1", "FG-0600-04", p);
-    let view = camcraft_app::stock_view::field_view_with(&world, TEXELS)
-        .expect("the field eye cuts the form program");
+    let view = camcraft_app::stock_view::field_view_with(&world, TEXELS).expect("the field eye cuts the form program");
     // Air in the valley at every azimuth, steel beside the band and
     // below the crown's floor.
     for k in 0..8 {
         let th = TAU * f64::from(k) / 8.0;
         let at = |r: f64, z: f64| Point3::new(r * th.cos(), r * th.sin(), z);
-        assert!(
-            view.stock.distance(at(9.2, 10.0)) > 0.0,
-            "the valley is cut at azimuth {th:.2}"
-        );
-        assert!(
-            view.stock.distance(at(9.2, 0.0)) < 0.0,
-            "steel off the band at azimuth {th:.2}"
-        );
-        assert!(
-            view.stock.distance(at(7.0, 10.0)) < 0.0,
-            "steel under the crown at azimuth {th:.2}"
-        );
+        assert!(view.stock.distance(at(9.2, 10.0)) > 0.0, "the valley is cut at azimuth {th:.2}");
+        assert!(view.stock.distance(at(9.2, 0.0)) < 0.0, "steel off the band at azimuth {th:.2}");
+        assert!(view.stock.distance(at(7.0, 10.0)) < 0.0, "steel under the crown at azimuth {th:.2}");
     }
 }

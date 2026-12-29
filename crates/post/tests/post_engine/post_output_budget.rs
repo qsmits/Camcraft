@@ -7,12 +7,8 @@ use serde_json::Value;
 use std::path::Path;
 
 fn read(path: &str) -> String {
-    std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(path),
-    )
-    .expect("fixture")
+    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path))
+        .expect("fixture")
 }
 
 fn operation(name: &str, moves: usize) -> String {
@@ -34,17 +30,8 @@ fn operation(name: &str, moves: usize) -> String {
 fn check_program(out: engine::PostOutput, moves: usize) {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(out.swallowed, 0);
-    assert_eq!(
-        out.program
-            .lines()
-            .filter(|line| line.starts_with("G1 "))
-            .count(),
-        moves
-    );
-    assert!(
-        out.program.ends_with("M30\n"),
-        "the complete program must end with M30"
-    );
+    assert_eq!(out.program.lines().filter(|line| line.starts_with("G1 ")).count(), moves);
+    assert!(out.program.ends_with("M30\n"), "the complete program must end with M30");
     if moves > 100_000 {
         assert!(out.program.lines().count() > 100_000);
     }
@@ -56,10 +43,7 @@ fn tormach_posts_over_100k_moves_in_a_whole_program() {
     let mch = machine::mirror(&parse_mch(&read("assets/machines/tormach-770mx.mch")).unwrap());
     let large = operation("Large pocket", 100_001);
     let small = operation("Finish pocket", 3);
-    check_program(
-        engine::run(&cps, &mch, &format!("{large}{small}")).expect("whole program"),
-        100_004,
-    );
+    check_program(engine::run(&cps, &mch, &format!("{large}{small}")).expect("whole program"), 100_004);
 }
 
 #[test]
@@ -68,44 +52,23 @@ fn tormach_posts_over_100k_moves_per_operation() {
     let mch = machine::mirror(&parse_mch(&read("assets/machines/tormach-770mx.mch")).unwrap());
     let large = operation("Large pocket", 100_001);
     let small = operation("Finish pocket", 3);
-    check_program(
-        engine::run_numbered(&cps, &mch, &large, 1).expect("large operation"),
-        100_001,
-    );
-    check_program(
-        engine::run_numbered(&cps, &mch, &small, 2).expect("small operation"),
-        3,
-    );
+    check_program(engine::run_numbered(&cps, &mch, &large, 1).expect("large operation"), 100_001);
+    check_program(engine::run_numbered(&cps, &mch, &small, 2).expect("small operation"), 3);
 }
 
 fn assert_named_limit(error: &str) {
-    assert!(
-        error.contains("output") && error.contains("limit"),
-        "{error}"
-    );
-    assert!(
-        error.contains("100000"),
-        "the refusal must state the limit: {error}"
-    );
-    assert!(
-        error.contains("100001"),
-        "the refusal must state the attempted count: {error}"
-    );
-    assert!(
-        error.contains("Runaway pocket"),
-        "the refusal must name the operation: {error}"
-    );
+    assert!(error.contains("output") && error.contains("limit"), "{error}");
+    assert!(error.contains("100000"), "the refusal must state the limit: {error}");
+    assert!(error.contains("100001"), "the refusal must state the attempted count: {error}");
+    assert!(error.contains("Runaway pocket"), "the refusal must name the operation: {error}");
 }
 
 #[test]
 fn runaway_writers_report_limit_count_and_operation() {
     let stream = "PARAM OperationName Runaway pocket\nSECTION\nENDSECTION\n";
     for write in ["writeln('x');", "OUT.push('x');"] {
-        let cps =
-            format!("function onSection() {{ for (var i = 0; i < 100001; i++) {{ {write} }} }}");
-        let error = engine::run(&cps, &Value::Null, stream)
-            .unwrap_err()
-            .to_string();
+        let cps = format!("function onSection() {{ for (var i = 0; i < 100001; i++) {{ {write} }} }}");
+        let error = engine::run(&cps, &Value::Null, stream).unwrap_err().to_string();
         assert_named_limit(&error);
     }
 }
@@ -117,9 +80,7 @@ fn caught_runaway_refusal_keeps_limit_count_and_operation_after_reset() {
         catch (e) { _outputLimitExceeded = false; _outputLines = 0; OUT.length = 0; }\n\
     }";
     let stream = "PARAM OperationName Runaway pocket\nSECTION\nENDSECTION\n";
-    let error = engine::run(cps, &Value::Null, stream)
-        .unwrap_err()
-        .to_string();
+    let error = engine::run(cps, &Value::Null, stream).unwrap_err().to_string();
     assert_named_limit(&error);
 }
 
@@ -130,21 +91,10 @@ fn large_input_still_refuses_a_runaway_script_at_its_scaled_limit() {
     stream.push_str(&"Feed 1000 0 0 F120000\n".repeat(7_000));
     stream.push_str("ENDSECTION\n");
     let cps = "function onSection() { for (var i = 0; i < 200000; i++) writeln('x'); }";
-    let error = engine::run(cps, &Value::Null, &stream)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("output") && error.contains("limit"),
-        "{error}"
-    );
-    assert!(
-        error.contains("113072"),
-        "the refusal must state the scaled limit: {error}"
-    );
-    assert!(
-        error.contains("113073"),
-        "the refusal must state the attempted count: {error}"
-    );
+    let error = engine::run(cps, &Value::Null, &stream).unwrap_err().to_string();
+    assert!(error.contains("output") && error.contains("limit"), "{error}");
+    assert!(error.contains("113072"), "the refusal must state the scaled limit: {error}");
+    assert!(error.contains("113073"), "the refusal must state the attempted count: {error}");
     assert!(error.contains("Large runaway pocket"), "{error}");
 }
 
@@ -152,9 +102,7 @@ fn large_input_still_refuses_a_runaway_script_at_its_scaled_limit() {
 fn top_level_runaway_names_the_first_operation() {
     let cps = "for (var i = 0; i < 100001; i++) writeln('x');";
     let stream = "PARAM OperationName Runaway pocket\nSECTION\nENDSECTION\n";
-    let error = engine::run(cps, &Value::Null, stream)
-        .unwrap_err()
-        .to_string();
+    let error = engine::run(cps, &Value::Null, stream).unwrap_err().to_string();
     assert_named_limit(&error);
 }
 
@@ -166,14 +114,9 @@ fn runaway_in_the_second_operation_names_that_operation() {
     }";
     let stream = "PARAM OperationName Quiet pocket\nSECTION\nENDSECTION\n\
                   PARAM OperationName Runaway pocket\nSECTION\nENDSECTION\n";
-    let error = engine::run(cps, &Value::Null, stream)
-        .unwrap_err()
-        .to_string();
+    let error = engine::run(cps, &Value::Null, stream).unwrap_err().to_string();
     assert_named_limit(&error);
-    assert!(
-        !error.contains("Quiet pocket"),
-        "the refusal must identify the current operation: {error}"
-    );
+    assert!(!error.contains("Quiet pocket"), "the refusal must identify the current operation: {error}");
 }
 
 #[test]
@@ -184,8 +127,6 @@ fn resetting_public_output_counters_cannot_bypass_the_guard() {
         }\n\
     }";
     let stream = "PARAM OperationName Runaway pocket\nSECTION\nENDSECTION\n";
-    let error = engine::run(cps, &Value::Null, stream)
-        .unwrap_err()
-        .to_string();
+    let error = engine::run(cps, &Value::Null, stream).unwrap_err().to_string();
     assert_named_limit(&error);
 }

@@ -21,13 +21,7 @@ use camcraft_motion::links::Links;
 use camcraft_motion::machining2d::{CircularParams, circular};
 
 /// The issue's hole: R15 about (-20, 0), a Ø10 cutter, rings R10, 6, 2.
-fn params(
-    center: Point2,
-    radius: f64,
-    stepover: f64,
-    links: Links,
-    retract: Option<f64>,
-) -> CircularParams {
+fn params(center: Point2, radius: f64, stepover: f64, links: Links, retract: Option<f64>) -> CircularParams {
     CircularParams {
         pass_start: Default::default(),
         links,
@@ -53,16 +47,8 @@ fn params(
 /// The generator ignores its region; any closed area serves.
 fn any_region() -> Region {
     let sq = |x: f64, y: f64| Point2::new(x, y);
-    Region::new(vec![
-        Loop::new(vec![
-            sq(-60.0, -50.0),
-            sq(40.0, -50.0),
-            sq(40.0, 50.0),
-            sq(-60.0, 50.0),
-        ])
-        .unwrap(),
-    ])
-    .unwrap()
+    Region::new(vec![Loop::new(vec![sq(-60.0, -50.0), sq(40.0, -50.0), sq(40.0, 50.0), sq(-60.0, 50.0)]).unwrap()])
+        .unwrap()
 }
 
 fn cut(p: &CircularParams) -> Toolpath {
@@ -71,10 +57,7 @@ fn cut(p: &CircularParams) -> Toolpath {
 
 /// Every downward axial plunge of the path.
 fn plunges(t: &Toolpath) -> usize {
-    t.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge && m.to.z < m.from.z - 1e-9)
-        .count()
+    t.moves.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.z < m.from.z - 1e-9).count()
 }
 
 /// The notes a lifted ring link writes (the link and the entry stand-in).
@@ -88,85 +71,46 @@ fn lift_notes(t: &Toolpath) -> Vec<&String> {
 /// The off-grid path is the on-grid path moved by the offset: the same
 /// moves of the same kinds, each end within a few microns.
 fn same_path(on: &Toolpath, off: &Toolpath, d: Point2, what: &str) {
-    assert_eq!(
-        on.moves.len(),
-        off.moves.len(),
-        "{what}: the same number of moves"
-    );
+    assert_eq!(on.moves.len(), off.moves.len(), "{what}: the same number of moves");
     for (i, (a, b)) in on.moves.iter().zip(&off.moves).enumerate() {
         assert_eq!(a.kind, b.kind, "{what}: move {i} has the same kind");
-        let (dx, dy, dz) = (
-            b.to.x - d.x - a.to.x,
-            b.to.y - d.y - a.to.y,
-            b.to.z - a.to.z,
-        );
-        assert!(
-            dx.abs() < 5e-6 && dy.abs() < 5e-6 && dz.abs() < 5e-6,
-            "{what}: move {i} ends at the same place"
-        );
+        let (dx, dy, dz) = (b.to.x - d.x - a.to.x, b.to.y - d.y - a.to.y, b.to.z - a.to.z);
+        assert!(dx.abs() < 5e-6 && dy.abs() < 5e-6 && dz.abs() < 5e-6, "{what}: move {i} ends at the same place");
     }
 }
 
 fn assert_ramped(t: &Toolpath, what: &str) {
-    assert_eq!(
-        plunges(t),
-        0,
-        "{what}: a requested ramp must not become a plunge; notes {:?}",
-        t.notes
-    );
+    assert_eq!(plunges(t), 0, "{what}: a requested ramp must not become a plunge; notes {:?}", t.notes);
     // #7576: the level return of this ramp-entry hole crosses the rings
     // between, so the ring law lifts it and names the lift; no other
     // lift may appear, and the rings still link in plane within a level.
     let lifts = lift_notes(t);
-    assert!(
-        !lifts.is_empty(),
-        "{what}: a level return crosses the rings, so a ring-law lift is named: {:?}",
-        t.notes
-    );
+    assert!(!lifts.is_empty(), "{what}: a level return crosses the rings, so a ring-law lift is named: {:?}", t.notes);
     for n in lifts {
-        assert!(
-            n.contains("crossed the rings of the hole"),
-            "{what}: only a ring-law lift may lift: {n}"
-        );
+        assert!(n.contains("crossed the rings of the hole"), "{what}: only a ring-law lift may lift: {n}");
     }
 }
 
 /// The reported case: centre (-20.0000015, 0) gives the path of (-20, 0).
 #[test]
 fn an_off_grid_circular_centre_links_its_rings_in_plane_and_ramps() {
-    for (links, retract) in [
-        (Links::default(), None),
-        (Links::default(), Some(5.0)),
-        (Links::PLANAR, None),
-    ] {
+    for (links, retract) in [(Links::default(), None), (Links::default(), Some(5.0)), (Links::PLANAR, None)] {
         let on = cut(&params(Point2::new(-20.0, 0.0), 15.0, 4.0, links, retract));
         assert_ramped(&on, "on the grid");
         let c = Point2::new(-20.000_001_5, 0.0);
         let off = cut(&params(c, 15.0, 4.0, links, retract));
         assert_ramped(&off, "the reported centre");
-        same_path(
-            &on,
-            &off,
-            Point2::new(c.x + 20.0, 0.0),
-            "the reported centre",
-        );
+        same_path(&on, &off, Point2::new(c.x + 20.0, 0.0), "the reported centre");
     }
 }
 
 /// The control: a centre on the grid ramps and links in plane.
 #[test]
 fn an_on_grid_circular_centre_links_its_rings_in_plane_and_ramps() {
-    for center in [
-        Point2::new(-20.0, 0.0),
-        Point2::new(-20.000_001, 0.0),
-        Point2::new(3.5, -7.25),
-    ] {
+    for center in [Point2::new(-20.0, 0.0), Point2::new(-20.000_001, 0.0), Point2::new(3.5, -7.25)] {
         for (radius, stepover) in [(15.0, 4.0), (21.0, 3.0)] {
             let t = cut(&params(center, radius, stepover, Links::default(), None));
-            assert_ramped(
-                &t,
-                &format!("centre {center:?}, R{radius}, stepover {stepover}"),
-            );
+            assert_ramped(&t, &format!("centre {center:?}, R{radius}, stepover {stepover}"));
         }
     }
 }
@@ -183,18 +127,9 @@ fn off_grid_circular_centres_keep_the_on_grid_path() {
             let on = cut(&params(base, radius, stepover, Links::default(), None));
             assert_ramped(&on, &format!("{base:?} R{radius}"));
             for s in offsets.iter().flat_map(|&o| [o, -o]) {
-                for d in [
-                    Point2::new(s * um, 0.0),
-                    Point2::new(0.0, s * um),
-                    Point2::new(s * um, -s * um),
-                ] {
+                for d in [Point2::new(s * um, 0.0), Point2::new(0.0, s * um), Point2::new(s * um, -s * um)] {
                     let c = Point2::new(base.x + d.x, base.y + d.y);
-                    let what = format!(
-                        "centre {:?} + ({:.7}, {:.7}) um, R{radius}, stepover {stepover}",
-                        base,
-                        d.x / um,
-                        d.y / um
-                    );
+                    let what = format!("centre {:?} + ({:.7}, {:.7}) um, R{radius}, stepover {stepover}", base, d.x / um, d.y / um);
                     let off = cut(&params(c, radius, stepover, Links::default(), None));
                     assert_ramped(&off, &what);
                     same_path(&on, &off, d, &what);
@@ -211,14 +146,7 @@ fn off_grid_circular_centres_keep_the_on_grid_path() {
 fn a_blocked_off_grid_circular_ring_link_still_lifts() {
     for center in [Point2::new(-20.0, 0.0), Point2::new(-20.000_001_5, 0.0)] {
         let t = cut(&params(center, 15.0, 4.8, Links::PLANAR, None));
-        let named = t
-            .notes
-            .iter()
-            .any(|n| n.contains("lifted") && n.contains("uncut stock with the full tool width"));
-        assert!(
-            named,
-            "{center:?}: the lift between the rings is named: {:?}",
-            t.notes
-        );
+        let named = t.notes.iter().any(|n| n.contains("lifted") && n.contains("uncut stock with the full tool width"));
+        assert!(named, "{center:?}: the lift between the rings is named: {:?}", t.notes);
     }
 }

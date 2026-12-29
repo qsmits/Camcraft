@@ -53,22 +53,11 @@ pub(in crate::egui_app) fn ctx_of(name: &str) -> Option<&str> {
 fn submenu(state: &State, prefix: &str, label: &str, target: &TreeMenuTarget) -> Item {
     fn mark(prefix: &str, item: Item) -> Item {
         let children = item.children.into_iter().map(|c| mark(prefix, c)).collect();
-        Item {
-            id: format!("{prefix}{}", item.id),
-            children,
-            ..item
-        }
+        Item { id: format!("{prefix}{}", item.id), children, ..item }
     }
     // Its first row is a heading with the words of the submenu itself.
-    let rows = browser_menu::items_of(state, target)
-        .into_iter()
-        .skip_while(Item::is_heading);
-    Item::submenu(
-        prefix,
-        label,
-        "",
-        rows.map(|item| mark(prefix, item)).collect(),
-    )
+    let rows = browser_menu::items_of(state, target).into_iter().skip_while(Item::is_heading);
+    Item::submenu(prefix, label, "", rows.map(|item| mark(prefix, item)).collect())
 }
 
 pub(super) fn header(ui: &mut Ui, state: &mut State, ctx: Option<&str>, pal: &Tokens) {
@@ -76,16 +65,13 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, ctx: Option<&str>, pal: &To
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // The button is drawn first, so the title takes the cut.
             let resp = kit_button(ui, true, true, "\u{b7}\u{b7}\u{b7}");
-            resp.ctx
-                .accesskit_node_builder(resp.id, |b| b.set_label(MENU_NAME));
+            resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(MENU_NAME));
             let resp = resp.on_hover_text(MENU_NAME);
             if let Some(item) = solidcraft_ui_kit::Menu::button_items(&resp, &items(state, ctx)) {
                 pick(ui.ctx(), state, ctx, &item.id);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                if let Some(tex) = IconSet::from_ctx(ui.ctx())
-                    .and_then(|set| set.texture(Icon::Setup).map(egui::TextureHandle::id))
-                {
+                if let Some(tex) = IconSet::from_ctx(ui.ctx()).and_then(|set| set.texture(Icon::Setup).map(egui::TextureHandle::id)) {
                     ui.add(egui::Image::new((tex, egui::Vec2::splat(16.0))).tint(pal.text));
                 }
                 ui.add(Label::new(RichText::new(ctx.unwrap_or("Setup")).heading()).truncate());
@@ -93,10 +79,7 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, ctx: Option<&str>, pal: &To
                     // With a choice, the page says which setup it is.
                     let choice = setup::names(&state.world).len() > 1;
                     let active = choice && setup::active(&state.world).as_deref() == ctx;
-                    ui.label(
-                        RichText::new(if active { "Active setup" } else { "Setup" })
-                            .color(pal.text_dim),
-                    );
+                    ui.label(RichText::new(if active { "Active setup" } else { "Setup" }).color(pal.text_dim));
                 }
             });
         });
@@ -108,32 +91,14 @@ pub(super) fn header(ui: &mut Ui, state: &mut State, ctx: Option<&str>, pal: &To
 fn furniture(state: &State, ctx: Option<&str>) -> Vec<Item> {
     let w = &state.world;
     let eye = |id: &str, what: &str, name: String, hidden: &[String]| {
-        let verb = if hidden.contains(&name) {
-            "Show"
-        } else {
-            "Hide"
-        };
+        let verb = if hidden.contains(&name) { "Show" } else { "Hide" };
         Item::action(id, &format!("{verb} {what}"), "").on(model::find_by_name(w, &name).is_some())
     };
     vec![
-        eye(
-            EYE_STOCK,
-            "stock",
-            setup::stock_entity_name(w, ctx),
-            &state.hidden_stocks,
-        ),
-        eye(
-            EYE_ZERO,
-            "work zero",
-            setup::wcs_entity_name(w, ctx),
-            &state.hidden_offsets,
-        ),
+        eye(EYE_STOCK, "stock", setup::stock_entity_name(w, ctx), &state.hidden_stocks),
+        eye(EYE_ZERO, "work zero", setup::wcs_entity_name(w, ctx), &state.hidden_offsets),
         Item::sep(),
-        Item {
-            danger: true,
-            ..Item::action(DELETE_ZERO, "Delete work zero", "")
-        }
-        .on(setup::wcs_entity(w, ctx).is_some()),
+        Item { danger: true, ..Item::action(DELETE_ZERO, "Delete work zero", "") }.on(setup::wcs_entity(w, ctx).is_some()),
     ]
 }
 
@@ -146,78 +111,36 @@ pub(in crate::egui_app) fn items(state: &State, ctx: Option<&str>) -> Vec<Item> 
         out.push(Item::sep());
     }
     out.push(Item::action(NEW, "New setup", ""));
-    out.push(Item::action(
-        NEW_HERE,
-        "New setup with this stock and work zero",
-        "",
-    ));
+    out.push(Item::action(NEW_HERE, "New setup with this stock and work zero", ""));
     out.push(Item::action(GUIDE, super::super::guided_setup::ENTRY, ""));
     out.push(Item::sep());
     let stale = !crate::regenerate_actions::stale_of_setup(state, ctx).is_empty();
-    out.push(
-        Item::action(STALE, "Regenerate stale", "")
-            .off_because((!stale).then(|| "No stale operation in this setup".to_owned())),
-    );
+    out.push(Item::action(STALE, "Regenerate stale", "").off_because((!stale).then(|| "No stale operation in this setup".to_owned())));
     out.push(Item::sep());
     for (id, label, cmd) in PROGRAM {
         out.push(Item::action(id, label, "").on(super::super::panes::enabled(cmd, state)));
     }
-    out.push(
-        Item::action(SHEETS, "Export setup sheets\u{2026}", "").off_because(
-            state
-                .browser_refusal_of(&CommandKind::SetupSheetDialog)
-                .map(str::to_owned),
-        ),
-    );
+    out.push(Item::action(SHEETS, "Export setup sheets\u{2026}", "").off_because(state.browser_refusal_of(&CommandKind::SetupSheetDialog).map(str::to_owned)));
     out.push(Item::sep());
     out.push(Item::action(MACHINE, "Machine\u{2026}", ""));
     out.push(Item::action(POST_PROCESS, "Post process\u{2026}", ""));
-    out.push(submenu(
-        state,
-        PROGRAM_MENU,
-        "Add to the program",
-        &TreeMenuTarget::Operations,
-    ));
-    out.push(submenu(
-        state,
-        HOLDING_MENU,
-        "Workholding",
-        &TreeMenuTarget::Fixtures(ctx.unwrap_or_default().to_owned()),
-    ));
-    out.push(Item::submenu(
-        FURNITURE_MENU,
-        "Stock and work zero",
-        "",
-        furniture(state, ctx),
-    ));
+    out.push(submenu(state, PROGRAM_MENU, "Add to the program", &TreeMenuTarget::Operations));
+    out.push(submenu(state, HOLDING_MENU, "Workholding", &TreeMenuTarget::Fixtures(ctx.unwrap_or_default().to_owned())));
+    out.push(Item::submenu(FURNITURE_MENU, "Stock and work zero", "", furniture(state, ctx)));
     out.push(Item::sep());
     let why = match ctx {
         Some(name) => state.only_setup_refusal(name),
         None => Some("a document always has one setup".to_owned()),
     };
-    out.push(
-        Item {
-            danger: true,
-            ..Item::action(DELETE, "Delete setup", "")
-        }
-        .off_because(why),
-    );
+    out.push(Item { danger: true, ..Item::action(DELETE, "Delete setup", "") }.off_because(why));
     out
 }
 
 /// Run the picked item: each one is the command that the pages had before.
-pub(in crate::egui_app) fn pick(
-    egui: &egui::Context,
-    state: &mut State,
-    ctx: Option<&str>,
-    id: &str,
-) {
+pub(in crate::egui_app) fn pick(egui: &egui::Context, state: &mut State, ctx: Option<&str>, id: &str) {
     let name = ctx.unwrap_or_default();
     // These two menus work on the active setup, so this one becomes active first.
-    for (prefix, target) in [
-        (PROGRAM_MENU, TreeMenuTarget::Operations),
-        (HOLDING_MENU, TreeMenuTarget::Fixtures(name.to_owned())),
-    ] {
+    for (prefix, target) in [(PROGRAM_MENU, TreeMenuTarget::Operations), (HOLDING_MENU, TreeMenuTarget::Fixtures(name.to_owned()))] {
         if let Some(id) = id.strip_prefix(prefix) {
             super::super::browser_pane::focus(state, name);
             // The copy goes into this setup, not into the one it came from.
@@ -242,25 +165,17 @@ pub(in crate::egui_app) fn pick(
             let zero = setup::wcs_entity_name(&state.world, ctx);
             state.queue(CommandKind::DeleteByName(zero));
         }
-        ACTIVATE => state
-            .pending
-            .push_back(CommandKind::ActivateSetup(ctx.map(str::to_owned))),
-        NEW => state
-            .pending
-            .push_back(CommandKind::AddSetup { carry: false }),
+        ACTIVATE => state.pending.push_back(CommandKind::ActivateSetup(ctx.map(str::to_owned))),
+        NEW => state.pending.push_back(CommandKind::AddSetup { carry: false }),
         NEW_HERE => {
             // The copy is of the active setup, so this one becomes active first.
             super::super::browser_pane::focus(state, ctx.unwrap_or_default());
-            state
-                .pending
-                .push_back(CommandKind::AddSetup { carry: true });
+            state.pending.push_back(CommandKind::AddSetup { carry: true });
         }
         GUIDE => super::super::guided_setup::open(state),
         STALE => crate::regenerate_actions::regenerate_stale_of_setup(state, ctx),
         SHEETS => state.pending.push_back(CommandKind::SetupSheetDialog),
-        DELETE => state
-            .pending
-            .extend(ctx.map(|n| CommandKind::DeleteSetup(n.to_owned()))),
+        DELETE => state.pending.extend(ctx.map(|n| CommandKind::DeleteSetup(n.to_owned()))),
         _ => {
             if let Some((_, _, cmd)) = PROGRAM.into_iter().find(|(i, _, _)| *i == id) {
                 super::super::panes::run_cmd(cmd, state);

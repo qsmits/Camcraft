@@ -18,17 +18,12 @@ mod space;
 mod trace;
 mod trace_klartext;
 
-pub use check::{
-    Cancelled, CheckInput, Limits, OpContext, READBACK_TRAVERSE_END_Z, StockBox, check,
-};
+pub use check::{check, Cancelled, CheckInput, Limits, OpContext, StockBox, READBACK_TRAVERSE_END_Z};
 pub use compared::{Compared, PlanValue, Quantity};
-pub use flatten::{
-    CHORD_TOL_MM, MATCH_TOL_MM_INCH, MATCH_TOL_MM_METRIC, Unit, WINDOW, Z_EPS, match_tol, unit_word,
-};
+pub use flatten::{match_tol, unit_word, Unit, CHORD_TOL_MM, MATCH_TOL_MM_INCH, MATCH_TOL_MM_METRIC, WINDOW, Z_EPS};
 pub use plan::{
-    Envelope, ExpectedPlan, OpFacts, OpPlan, PlanCycle, PlanError, PlanFrame, PlanKind, PlanMove,
-    plan_op,
+    plan_op, Envelope, ExpectedPlan, OpFacts, OpPlan, PlanCycle, PlanError, PlanFrame, PlanKind, PlanMove,
 };
-pub use report::{Check, Finding, REPORT_CAP, Report, RuleId, Status};
-pub use rules_travel::{HALF_STEP_MM_INCH, HALF_STEP_MM_METRIC, half_step};
+pub use rules_travel::{half_step, HALF_STEP_MM_INCH, HALF_STEP_MM_METRIC};
+pub use report::{Check, Finding, Report, RuleId, Status, REPORT_CAP};
 pub use trace::machine_frame_words;

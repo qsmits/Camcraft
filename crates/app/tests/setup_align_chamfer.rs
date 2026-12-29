@@ -21,15 +21,10 @@
 //! (M4.4): every test here runs in seconds.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube, feature, transform_point};
 use camcraft_app::machining2d::Side;
-use camcraft_app::operation::{
-    self, FeatureSel, GeoSel, Height, HeightReference, OpParams, SrcRef,
-};
+use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -42,14 +37,7 @@ const TOOL: &str = "CM-0600-90";
 const TURN: [f64; 3] = [90.0, 0.0, 90.0];
 
 /// The L outline as modelled, counter-clockwise: arms of 30 and 20 mm.
-const L: [(f64, f64); 6] = [
-    (0.0, 0.0),
-    (30.0, 0.0),
-    (30.0, 8.0),
-    (10.0, 8.0),
-    (10.0, 20.0),
-    (0.0, 20.0),
-];
+const L: [(f64, f64); 6] = [(0.0, 0.0), (30.0, 0.0), (30.0, 8.0), (10.0, 8.0), (10.0, 20.0), (0.0, 20.0)];
 
 /// An L prism, z in [0, 10], as modelled.
 fn l_prism() -> Vec<Triangle> {
@@ -83,18 +71,9 @@ enum Case {
 fn stored_turn() -> Location {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(l_prism())),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    h.execute(
-        &world,
-        AlignPartToSetup::angles(&world, "Setup1", TURN).expect("turn"),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(l_prism())));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", TURN).expect("turn"));
     setup_align::stored(&world, "Setup1").expect("the turn is stored")
 }
 
@@ -107,44 +86,21 @@ fn document(case: Case) -> (World, History) {
         Case::Baked => {
             let a = stored_turn();
             let p = |q: Point3| transform_point(q, a.pos, a.rot);
-            l_prism()
-                .into_iter()
-                .map(|t| Triangle::new(p(t.a), p(t.b), p(t.c)))
-                .collect()
+            l_prism().into_iter().map(|t| Triangle::new(p(t.a), p(t.b), p(t.c))).collect()
         }
         Case::Turned | Case::Modelled => l_prism(),
     };
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(facets)),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("chamfer mill");
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(facets)));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("chamfer mill");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     if case == Case::Turned {
-        h.execute(
-            &world,
-            AlignPartToSetup::angles(&world, "Setup1", TURN).expect("turn about X and Z"),
-        );
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", TURN).expect("turn about X and Z"));
     }
     // The turned part is X [10, 20], Y [-5, 25], Z [-5, 15]; the part as
     // modelled is X [0, 30], Y [0, 20], Z [0, 10]. The box holds both.
-    let at = Location {
-        pos: Point3::new(15.0, 10.0, -6.0),
-        ..Default::default()
-    };
-    let stock = StockShape::Box {
-        dx: 44.0,
-        dy: 54.0,
-        dz: 21.0,
-    };
+    let at = Location { pos: Point3::new(15.0, 10.0, -6.0), ..Default::default() };
+    let stock = StockShape::Box { dx: 44.0, dy: 54.0, dz: 21.0 };
     h.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
     (world, h)
 }
@@ -177,13 +133,8 @@ fn top_edge_loop(world: &World) -> SrcRef {
     let part = model::find_by_name(world, "part").expect("part");
     let f = model::features_of(world, &part).expect("features");
     let pose = setup_align::pose_in(world, &part, Some("Setup1")).expect("pose");
-    let top = setup_align::part_aabb_in(world, Some("Setup1"))
-        .expect("bounds")
-        .max
-        .z;
-    let up = |p: &[f64; 3]| {
-        (transform_point(Point3::new(p[0], p[1], p[2]), pose.pos, pose.rot).z - top).abs() < 1e-6
-    };
+    let top = setup_align::part_aabb_in(world, Some("Setup1")).expect("bounds").max.z;
+    let up = |p: &[f64; 3]| (transform_point(Point3::new(p[0], p[1], p[2]), pose.pos, pose.rot).z - top).abs() < 1e-6;
     let edge = feature::chains(&f)
         .into_iter()
         .find(|c| {
@@ -191,16 +142,9 @@ fn top_edge_loop(world: &World) -> SrcRef {
             pts.len() >= 2 && pts.iter().all(up)
         })
         .expect("an edge on the top face");
-    let pick = GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Chain(edge.id),
-    };
-    let picks = operation::extend_to_loop_in(world, Some("Setup1"), &[pick])
-        .expect("the edge closes to a loop");
-    assert!(
-        picks.len() > 1,
-        "the loop holds more than the picked edge: {picks:?}"
-    );
+    let pick = GeoSel { entity: "part".into(), feature: FeatureSel::Chain(edge.id) };
+    let picks = operation::extend_to_loop_in(world, Some("Setup1"), &[pick]).expect("the edge closes to a loop");
+    assert!(picks.len() > 1, "the loop holds more than the picked edge: {picks:?}");
     SrcRef::Selection(picks)
 }
 
@@ -209,50 +153,27 @@ fn top_edge_loop(world: &World) -> SrcRef {
 fn generate_on(case: Case) -> Result<(Toolpath, String), String> {
     let (world, mut h) = document(case);
     let src = top_edge_loop(&world);
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Chamfer", TOOL, src, chamfer()).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Chamfer", TOOL, src, chamfer()).expect("create"));
     let cmd = GenerateOperation::new(&world, "Chamfer").map_err(|e| e.to_string())?;
     h.execute(&world, cmd);
     let entity = model::find_by_name(&world, "Chamfer").expect("op");
     let cached = model::toolpath_of(&world, &entity).ok_or_else(|| -> String {
-        format!(
-            "no path in the cache: {:?}",
-            operation::status_of(&world, &entity)
-        )
+        format!("no path in the cache: {:?}", operation::status_of(&world, &entity))
     })?;
     if case == Case::Modelled {
         return Ok((cached.path, String::new()));
     }
-    assert!(
-        !cached.path.moves.is_empty(),
-        "{case:?}: the cut contains moves"
-    );
-    assert!(
-        !cached.warnings.iter().any(|w| w.blocks_post()),
-        "{case:?}: unsafe path: {:?}",
-        cached.warnings
-    );
+    assert!(!cached.path.moves.is_empty(), "{case:?}: the cut contains moves");
+    assert!(!cached.warnings.iter().any(|w| w.blocks_post()), "{case:?}: unsafe path: {:?}", cached.warnings);
     let sim = camcraft_app::stock_sim::simulate_document(&world).expect("the part is judged");
-    assert_eq!(
-        sim.dev.gouge_cells, 0,
-        "{case:?}: gouge {} at {:?}",
-        sim.dev.max_gouge, sim.dev.max_gouge_at
-    );
-    let nc = posting::post_setup_unwritten(&world)
-        .expect("a clean path posts")
-        .program;
+    assert_eq!(sim.dev.gouge_cells, 0, "{case:?}: gouge {} at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
+    let nc = posting::post_setup_unwritten(&world).expect("a clean path posts").program;
     Ok((cached.path, nc))
 }
 
 /// The cutting moves (feed and plunge) below the top plane.
 fn cuts(path: &Toolpath, top: f64) -> Vec<Point3> {
-    path.moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.to.z < top - 1e-6)
-        .map(|m| m.to)
-        .collect()
+    path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.to.z < top - 1e-6).map(|m| m.to).collect()
 }
 
 /// #2283: the turned setup and the baked part cut the same chamfer ride
@@ -260,17 +181,12 @@ fn cuts(path: &Toolpath, top: f64) -> Vec<Point3> {
 /// setup frame; the part as modelled cuts another path.
 #[test]
 fn turned_chamfer_cuts_like_the_baked_part() {
-    let (turned, t_nc) =
-        generate_on(Case::Turned).unwrap_or_else(|e| panic!("2D Chamfer generates turned: {e}"));
-    let (baked, b_nc) =
-        generate_on(Case::Baked).unwrap_or_else(|e| panic!("2D Chamfer generates baked: {e}"));
+    let (turned, t_nc) = generate_on(Case::Turned).unwrap_or_else(|e| panic!("2D Chamfer generates turned: {e}"));
+    let (baked, b_nc) = generate_on(Case::Baked).unwrap_or_else(|e| panic!("2D Chamfer generates baked: {e}"));
     assert_eq!(turned.moves.len(), baked.moves.len(), "same move count");
     for (i, (a, b)) in turned.moves.iter().zip(&baked.moves).enumerate() {
         assert_eq!(a.kind, b.kind, "move {i} kind");
-        let d = (a.to.x - b.to.x)
-            .abs()
-            .max((a.to.y - b.to.y).abs())
-            .max((a.to.z - b.to.z).abs());
+        let d = (a.to.x - b.to.x).abs().max((a.to.y - b.to.y).abs()).max((a.to.z - b.to.z).abs());
         assert!(d < 1e-6, "move {i}: turned {:?} baked {:?}", a.to, b.to);
     }
     assert_eq!(t_nc, b_nc, "the same setup geometry posts the same program");
@@ -281,65 +197,27 @@ fn turned_chamfer_cuts_like_the_baked_part() {
     // no more than the cone's reach; the ride is centred on the square
     // and as wide in X as in Y.
     let pts = cuts(&turned, 15.0);
-    assert!(
-        !pts.is_empty(),
-        "the ride cuts below the top: {:?}",
-        turned.notes
-    );
+    assert!(!pts.is_empty(), "the ride cuts below the top: {:?}", turned.notes);
     for p in &pts {
-        assert!(
-            p.x > 10.0 - 3.0 - 1e-6 && p.x < 20.0 + 3.0 + 1e-6,
-            "cut X {p:?} off the turned face"
-        );
-        assert!(
-            p.y > -5.0 - 3.0 - 1e-6 && p.y < 5.0 + 3.0 + 1e-6,
-            "cut Y {p:?} off the turned face"
-        );
-        assert!(
-            p.z > 15.0 - 3.0 - 1e-6,
-            "cut Z {p:?} deeper than the cone reaches"
-        );
-        let inside =
-            p.x > 10.0 + 1e-6 && p.x < 20.0 - 1e-6 && p.y > -5.0 + 1e-6 && p.y < 5.0 - 1e-6;
-        let near = (p.x - 10.0)
-            .abs()
-            .min((p.x - 20.0).abs())
-            .min((p.y + 5.0).abs())
-            .min((p.y - 5.0).abs());
-        assert!(
-            !inside || near < 3.0,
-            "cut {p:?} stands far inside the face, not on its rim"
-        );
+        assert!(p.x > 10.0 - 3.0 - 1e-6 && p.x < 20.0 + 3.0 + 1e-6, "cut X {p:?} off the turned face");
+        assert!(p.y > -5.0 - 3.0 - 1e-6 && p.y < 5.0 + 3.0 + 1e-6, "cut Y {p:?} off the turned face");
+        assert!(p.z > 15.0 - 3.0 - 1e-6, "cut Z {p:?} deeper than the cone reaches");
+        let inside = p.x > 10.0 + 1e-6 && p.x < 20.0 - 1e-6 && p.y > -5.0 + 1e-6 && p.y < 5.0 - 1e-6;
+        let near = (p.x - 10.0).abs().min((p.x - 20.0).abs()).min((p.y + 5.0).abs()).min((p.y - 5.0).abs());
+        assert!(!inside || near < 3.0, "cut {p:?} stands far inside the face, not on its rim");
     }
     let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
     for p in &pts {
-        (lo[0], lo[1], hi[0], hi[1]) = (
-            lo[0].min(p.x),
-            lo[1].min(p.y),
-            hi[0].max(p.x),
-            hi[1].max(p.y),
-        );
+        (lo[0], lo[1], hi[0], hi[1]) = (lo[0].min(p.x), lo[1].min(p.y), hi[0].max(p.x), hi[1].max(p.y));
     }
-    assert!(
-        (0.5 * (lo[0] + hi[0]) - 15.0).abs() < 1e-3,
-        "ride centred on X 15: {lo:?} {hi:?}"
-    );
-    assert!(
-        (0.5 * (lo[1] + hi[1])).abs() < 1e-3,
-        "ride centred on Y 0: {lo:?} {hi:?}"
-    );
-    assert!(
-        ((hi[0] - lo[0]) - (hi[1] - lo[1])).abs() < 1e-3,
-        "a square ride: {lo:?} {hi:?}"
-    );
+    assert!((0.5 * (lo[0] + hi[0]) - 15.0).abs() < 1e-3, "ride centred on X 15: {lo:?} {hi:?}");
+    assert!((0.5 * (lo[1] + hi[1])).abs() < 1e-3, "ride centred on Y 0: {lo:?} {hi:?}");
+    assert!(((hi[0] - lo[0]) - (hi[1] - lo[1])).abs() < 1e-3, "a square ride: {lo:?} {hi:?}");
 
     // The model frame is another place: a generator that read it fails.
-    let (modelled, _) = generate_on(Case::Modelled)
-        .unwrap_or_else(|e| panic!("2D Chamfer generates as modelled: {e}"));
+    let (modelled, _) = generate_on(Case::Modelled).unwrap_or_else(|e| panic!("2D Chamfer generates as modelled: {e}"));
     let far = modelled.moves.len() != turned.moves.len()
-        || modelled.moves.iter().zip(&turned.moves).any(|(a, b)| {
-            (a.to.x - b.to.x).abs() + (a.to.y - b.to.y).abs() + (a.to.z - b.to.z).abs() > 1e-3
-        });
+        || modelled.moves.iter().zip(&turned.moves).any(|(a, b)| (a.to.x - b.to.x).abs() + (a.to.y - b.to.y).abs() + (a.to.z - b.to.z).abs() > 1e-3);
     assert!(far, "the turn must change the path");
 }
 
@@ -357,23 +235,13 @@ fn unaligned_chamfer_rides_the_modelled_top() {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     };
-    assert_eq!(
-        setup_align::generation_problem(&world, &op),
-        None,
-        "no alignment, no door"
-    );
-    let (path, _) = generate_on(Case::Modelled)
-        .unwrap_or_else(|e| panic!("2D Chamfer generates as modelled: {e}"));
+    assert_eq!(setup_align::generation_problem(&world, &op), None, "no alignment, no door");
+    let (path, _) = generate_on(Case::Modelled).unwrap_or_else(|e| panic!("2D Chamfer generates as modelled: {e}"));
     let pts = cuts(&path, 10.0);
     assert!(!pts.is_empty(), "the ride cuts below the L top");
-    assert!(
-        pts.iter()
-            .all(|p| p.z > 10.0 - 3.0 - 1e-6 && p.x > -3.0 - 1e-6 && p.x < 33.0 + 1e-6),
-        "{pts:?}"
-    );
+    assert!(pts.iter().all(|p| p.z > 10.0 - 3.0 - 1e-6 && p.x > -3.0 - 1e-6 && p.x < 33.0 + 1e-6), "{pts:?}");
 }
 
 /// #6536: a sharp box rotated 90 degrees in a setup alignment so a non-dyadic
@@ -386,33 +254,13 @@ fn rotated_sharp_box_with_non_dyadic_top_z_chamfers_without_partly_bevelled_refu
     let mut h = History::default();
     let m = cube(Point3::ZERO, Point3::new(10.1, 12.3, 17.3));
     h.execute(&world, ImportModel::from_mesh("box", m));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("chamfer mill");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("chamfer mill");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    let align = Location {
-        pos: Point3::ZERO,
-        rot: [-0.5, -0.5, -0.5, 0.5],
-    };
-    h.execute(
-        &world,
-        AlignPartToSetup::new(&world, "Setup1", Some(align)).expect("align"),
-    );
-    let at = Location {
-        pos: Point3::new(6.15, 8.65, -0.5),
-        ..Default::default()
-    };
-    let stock = StockShape::Box {
-        dx: 16.0,
-        dy: 21.0,
-        dz: 11.0,
-    };
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let align = Location { pos: Point3::ZERO, rot: [-0.5, -0.5, -0.5, 0.5] };
+    h.execute(&world, AlignPartToSetup::new(&world, "Setup1", Some(align)).expect("align"));
+    let at = Location { pos: Point3::new(6.15, 8.65, -0.5), ..Default::default() };
+    let stock = StockShape::Box { dx: 16.0, dy: 21.0, dz: 11.0 };
     h.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
 
     let params = OpParams::Chamfer2D {
@@ -430,44 +278,22 @@ fn rotated_sharp_box_with_non_dyadic_top_z_chamfers_without_partly_bevelled_refu
         tilt: None,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Chamf", TOOL, SrcRef::Entity("box".into()), params)
-            .expect("create"),
-    );
-    let cmd = GenerateOperation::new(&world, "Chamf")
-        .expect("sharp rotated box must generate without partly_bevelled refusal");
+    h.execute(&world, CreateOperation::new(&world, "Chamf", TOOL, SrcRef::Entity("box".into()), params).expect("create"));
+    let cmd = GenerateOperation::new(&world, "Chamf").expect("sharp rotated box must generate without partly_bevelled refusal");
     h.execute(&world, cmd);
     let entity = model::find_by_name(&world, "Chamf").expect("op");
     let cached = model::toolpath_of(&world, &entity).expect("toolpath");
-    assert!(
-        !cached.warnings.iter().any(|w| w.blocks_post()),
-        "blocking warnings: {:?}",
-        cached.warnings
-    );
-    let sim =
-        camcraft_app::stock_sim::simulate_document(&world).expect("stock sim judges the chamfer");
-    assert_eq!(
-        sim.dev.gouge_cells, 0,
-        "gouge {} at {:?}",
-        sim.dev.max_gouge, sim.dev.max_gouge_at
-    );
+    assert!(!cached.warnings.iter().any(|w| w.blocks_post()), "blocking warnings: {:?}", cached.warnings);
+    let sim = camcraft_app::stock_sim::simulate_document(&world).expect("stock sim judges the chamfer");
+    assert_eq!(sim.dev.gouge_cells, 0, "gouge {} at {:?}", sim.dev.max_gouge, sim.dev.max_gouge_at);
     let pts = cuts(&cached.path, 10.1);
     assert!(!pts.is_empty(), "chamfer cuts below top");
-    let (mut min_x, mut max_x, mut min_y, mut max_y) = (
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-    );
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
     for p in &pts {
         min_x = min_x.min(p.x);
         max_x = max_x.max(p.x);
         min_y = min_y.min(p.y);
         max_y = max_y.max(p.y);
     }
-    assert!(
-        max_x - min_x > 12.0 && max_y - min_y > 17.0,
-        "chamfer must cover all four edges: X[{min_x:.3},{max_x:.3}] Y[{min_y:.3},{max_y:.3}]"
-    );
+    assert!(max_x - min_x > 12.0 && max_y - min_y > 17.0, "chamfer must cover all four edges: X[{min_x:.3},{max_x:.3}] Y[{min_y:.3},{max_y:.3}]");
 }

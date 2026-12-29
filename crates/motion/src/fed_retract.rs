@@ -70,11 +70,7 @@ pub fn lift_up(b: &mut PathBuilder, target_z: f64, hz: f64, retract_feed: Option
             b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, hz), Some(feed));
             b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, target_z), None);
         } else {
-            b.push(
-                MoveKind::Feed,
-                Point3::new(cur.x, cur.y, target_z),
-                Some(feed),
-            );
+            b.push(MoveKind::Feed, Point3::new(cur.x, cur.y, target_z), Some(feed));
         }
     } else {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, target_z), None);
@@ -111,11 +107,7 @@ mod tests {
     #[test]
     fn unset_retract_feed_is_single_rapid() {
         let mut b = PathBuilder::new(Point3::new(10.0, 20.0, -2.5));
-        let a = Approach {
-            plunge_height: 1.0,
-            retract_feed: None,
-            ..Approach::DEFAULT
-        };
+        let a = Approach { plunge_height: 1.0, retract_feed: None, ..Approach::DEFAULT };
         lift_approach(&mut b, 5.0, 0.0, 5.0, &a);
         assert_eq!(b.moves().len(), 1);
         assert_eq!(b.moves()[0].kind, MoveKind::Rapid);
@@ -142,11 +134,7 @@ mod tests {
     #[test]
     fn positive_retract_feed_splits_at_switch_height() {
         let mut b = PathBuilder::new(Point3::new(10.0, 20.0, -2.5));
-        let a = Approach {
-            plunge_height: 1.0,
-            retract_feed: Some(2540.0),
-            ..Approach::DEFAULT
-        };
+        let a = Approach { plunge_height: 1.0, retract_feed: Some(2540.0), ..Approach::DEFAULT };
         lift_approach(&mut b, 5.0, 0.0, 5.0, &a);
         assert_eq!(b.moves().len(), 2);
         assert_eq!(b.moves()[0].kind, MoveKind::Feed);
@@ -180,15 +168,9 @@ mod tests {
 
     #[test]
     fn stated_feed_start_sets_switch_height() {
-        let a_mat = Approach {
-            feed_start: FeedStart::AboveMaterial(0.5),
-            ..Approach::DEFAULT
-        };
+        let a_mat = Approach { feed_start: FeedStart::AboveMaterial(0.5), ..Approach::DEFAULT };
         assert!((switch_z(&a_mat, -2.5, 5.0) - (-2.0)).abs() < 1e-9);
-        let a_abs = Approach {
-            feed_start: FeedStart::AbsoluteZ(1.5),
-            ..Approach::DEFAULT
-        };
+        let a_abs = Approach { feed_start: FeedStart::AbsoluteZ(1.5), ..Approach::DEFAULT };
         assert!((switch_z(&a_abs, -2.5, 5.0) - 1.5).abs() < 1e-9);
     }
 
@@ -215,23 +197,13 @@ mod tests {
 
     #[test]
     fn zero_plunge_height_uses_hop_z_as_switch_height() {
-        let a = Approach {
-            plunge_height: 0.0,
-            retract_feed: Some(2540.0),
-            ..Approach::DEFAULT
-        };
+        let a = Approach { plunge_height: 0.0, retract_feed: Some(2540.0), ..Approach::DEFAULT };
         assert!((switch_z(&a, 0.0, 5.0) - 5.0).abs() < 1e-9);
         let mut b = PathBuilder::new(Point3::new(0.0, 0.0, -2.5));
         lift_approach(&mut b, 10.0, 0.0, 5.0, &a);
         assert_eq!(b.moves().len(), 2);
-        assert_eq!(
-            (b.moves()[0].kind, b.moves()[0].to.z, b.moves()[0].feed),
-            (MoveKind::Feed, 5.0, Some(2540.0))
-        );
-        assert_eq!(
-            (b.moves()[1].kind, b.moves()[1].to.z),
-            (MoveKind::Rapid, 10.0)
-        );
+        assert_eq!((b.moves()[0].kind, b.moves()[0].to.z, b.moves()[0].feed), (MoveKind::Feed, 5.0, Some(2540.0)));
+        assert_eq!((b.moves()[1].kind, b.moves()[1].to.z), (MoveKind::Rapid, 10.0));
     }
 
     #[test]
@@ -240,10 +212,7 @@ mod tests {
         assert!(retract_feed_refusal(Some(2540.0)).is_none());
         for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 2.0e6] {
             let msg = retract_feed_refusal(Some(bad)).expect("invalid retract_feed must refuse");
-            assert!(
-                msg.contains("retract feed"),
-                "refusal must name retract feed: {msg}"
-            );
+            assert!(msg.contains("retract feed"), "refusal must name retract feed: {msg}");
         }
     }
 }

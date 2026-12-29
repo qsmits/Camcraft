@@ -47,10 +47,7 @@ pub(crate) fn paint(
     // segments, no feature resolution.
     let stroke = |segs: Vec<([f32; 2], [f32; 2])>, px: f32, rgb: [f32; 3]| {
         for (a, b) in &segs {
-            painter.line_segment(
-                [to_px(*a), to_px(*b)],
-                egui::Stroke::new(px + HALO_EXTRA_PX, halo),
-            );
+            painter.line_segment([to_px(*a), to_px(*b)], egui::Stroke::new(px + HALO_EXTRA_PX, halo));
         }
         for (a, b) in &segs {
             painter.line_segment([to_px(*a), to_px(*b)], egui::Stroke::new(px, ink(rgb)));
@@ -88,10 +85,7 @@ mod tests {
         const { assert!(HOVER_PX > SELECTED_PX, "hover reads as the stronger mark") };
         const { assert!(HALO_EXTRA_PX > 0.0 && HALO_ALPHA >= 128) };
         for light in [false, true] {
-            assert_ne!(
-                overlay_ink(Overlay::Pick, light),
-                overlay_ink(Overlay::Hover, light)
-            );
+            assert_ne!(overlay_ink(Overlay::Pick, light), overlay_ink(Overlay::Hover, light));
         }
     }
 }

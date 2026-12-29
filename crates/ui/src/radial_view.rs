@@ -93,12 +93,7 @@ impl RadiusHeight {
 /// The axis the open draft turns about, as its own kind judges it.
 fn axis(state: &State) -> Option<RadialView> {
     let setup = interact::shown_setup(state);
-    height_memo::radial_axis_of(
-        &state.world,
-        setup.as_deref(),
-        &state.op_ui.src(),
-        &state.op_ui.params,
-    )
+    height_memo::radial_axis_of(&state.world, setup.as_deref(), &state.op_ui.src(), &state.op_ui.params)
 }
 
 /// The radius heights of the open operation, in the panel's order: the
@@ -112,44 +107,18 @@ pub(crate) fn heights(state: &State) -> Vec<RadiusHeight> {
     if let Some((clearance, retract)) = operation::ball_center_fields(params) {
         let (setup, src) = (interact::shown_setup(state), state.op_ui.src());
         for (slot, h) in [Some(clearance), retract].into_iter().enumerate() {
-            let radius = h.and_then(|h| {
-                height_memo::height(&state.world, setup.as_deref(), Some(&src), None, h).ok()
-            });
-            out.extend(radius.map(|radius| RadiusHeight {
-                slot,
-                radius,
-                ball_center: true,
-            }));
+            let radius = h.and_then(|h| height_memo::height(&state.world, setup.as_deref(), Some(&src), None, h).ok());
+            out.extend(radius.map(|radius| RadiusHeight { slot, radius, ball_center: true }));
         }
-    } else if let Some(fields) =
-        operation::radial_fields(params).filter(|f| f.iter().any(Option::is_some))
+    } else if let Some(fields) = operation::radial_fields(params).filter(|f| f.iter().any(Option::is_some))
         && let Some(view) = axis(state)
     {
         for (slot, h) in fields.into_iter().enumerate() {
-            let radius = h.and_then(|h| {
-                operation::resolve_one(NAMES[slot], h, view.part_rho, view.stock_rho).ok()
-            });
-            out.extend(radius.map(|radius| RadiusHeight {
-                slot,
-                radius,
-                ball_center: false,
-            }));
+            let radius = h.and_then(|h| operation::resolve_one(NAMES[slot], h, view.part_rho, view.stock_rho).ok());
+            out.extend(radius.map(|radius| RadiusHeight { slot, radius, ball_center: false }));
         }
         // The links hop at the lower of the two (the generators' own `min`).
-        if let [
-            RadiusHeight {
-                slot: 0,
-                radius: clear,
-                ..
-            },
-            RadiusHeight {
-                slot: 1,
-                radius: hop,
-                ..
-            },
-            ..,
-        ] = &mut out[..]
-        {
+        if let [RadiusHeight { slot: 0, radius: clear, .. }, RadiusHeight { slot: 1, radius: hop, .. }, ..] = &mut out[..] {
             *hop = hop.min(*clear);
         }
     }
@@ -176,11 +145,7 @@ fn cylinders(state: &State) -> Vec<(RadiusHeight, Cylinder)> {
         dir: view.dir,
         span: (lo - pad, hi + pad),
     };
-    heights
-        .into_iter()
-        .filter(|h| h.radius > 0.0)
-        .map(|h| (h, about(h)))
-        .collect()
+    heights.into_iter().filter(|h| h.radius > 0.0).map(|h| (h, about(h))).collect()
 }
 
 /// What the scene draws: the lines go to the overlay, the fill to the

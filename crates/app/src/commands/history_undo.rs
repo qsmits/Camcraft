@@ -12,11 +12,7 @@ impl History {
     /// Check a contiguous undo before any step changes the document.
     #[must_use]
     pub fn undo_refusal(&self, steps: usize) -> Option<&'static str> {
-        self.done
-            .iter()
-            .rev()
-            .take(steps)
-            .find_map(|entry| entry.command.undo_refusal())
+        self.done.iter().rev().take(steps).find_map(|entry| entry.command.undo_refusal())
     }
 
     /// Attempt one inverse, leaving both stacks intact on refusal.
@@ -68,11 +64,7 @@ impl History {
             return false;
         };
         let start = frame.start_len.min(self.done.len());
-        if let Some(why) = self.done[start..]
-            .iter()
-            .rev()
-            .find_map(|entry| entry.command.undo_refusal())
-        {
+        if let Some(why) = self.done[start..].iter().rev().find_map(|entry| entry.command.undo_refusal()) {
             tracing::warn!(
                 why,
                 label = %frame.label,

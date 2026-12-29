@@ -45,10 +45,7 @@ fn chord_clear(f: &Region, lo: Point2, hi: Point2, a: Point2, b: Point2) -> bool
     if !(finite(a) && finite(b)) {
         return false;
     }
-    let (clo, chi) = (
-        Point2::new(a.x.min(b.x), a.y.min(b.y)),
-        Point2::new(a.x.max(b.x), a.y.max(b.y)),
-    );
+    let (clo, chi) = (Point2::new(a.x.min(b.x), a.y.min(b.y)), Point2::new(a.x.max(b.x), a.y.max(b.y)));
     if chi.x < lo.x || clo.x > hi.x || chi.y < lo.y || clo.y > hi.y {
         return true;
     }
@@ -66,11 +63,7 @@ fn chord_clear(f: &Region, lo: Point2, hi: Point2, a: Point2, b: Point2) -> bool
         let p = l.points();
         for i in 0..p.len() {
             let (ea, eb) = (p[i], p[(i + 1) % p.len()]);
-            if ea.x.max(eb.x) < clo.x
-                || ea.x.min(eb.x) > chi.x
-                || ea.y.max(eb.y) < clo.y
-                || ea.y.min(eb.y) > chi.y
-            {
+            if ea.x.max(eb.x) < clo.x || ea.x.min(eb.x) > chi.x || ea.y.max(eb.y) < clo.y || ea.y.min(eb.y) > chi.y {
                 continue;
             }
             let (ex, ey) = (eb.x - ea.x, eb.y - ea.y);
@@ -79,12 +72,7 @@ fn chord_clear(f: &Region, lo: Point2, hi: Point2, a: Point2, b: Point2) -> bool
             if den.abs() <= 1e-12 * len * ex.hypot(ey) {
                 // Parallel: a collinear edge splits the chord at its ends.
                 if (wx * dy - wy * dx).abs() <= 1e-9 * len {
-                    ts.extend(
-                        [ea, eb]
-                            .iter()
-                            .map(|q| ((q.x - a.x) * dx + (q.y - a.y) * dy) / dd)
-                            .filter(|t| *t > 0.0 && *t < 1.0),
-                    );
+                    ts.extend([ea, eb].iter().map(|q| ((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).filter(|t| *t > 0.0 && *t < 1.0));
                 }
                 continue;
             }
@@ -116,3 +104,4 @@ pub(super) fn run_clear(forbidden: Option<&Region>, run: &[Point2]) -> bool {
         _ => run.windows(2).all(|w| chord_clear(f, lo, hi, w[0], w[1])),
     }
 }
+

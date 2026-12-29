@@ -59,9 +59,7 @@ fn check_step(step: &str) -> Result<(), String> {
         return Err("cut-times needs a step name, for example \"cut list\"".into());
     }
     if step.contains('\t') || step.contains('\n') || step.contains('\r') || step.contains('|') {
-        return Err(format!(
-            "a step name is one line and has no tab or pipe, got '{step}'"
-        ));
+        return Err(format!("a step name is one line and has no tab or pipe, got '{step}'"));
     }
     Ok(())
 }
@@ -77,35 +75,18 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
         let mut fields = raw.split('\t');
         let (kind, step, at) = match (fields.next(), fields.next(), fields.next(), fields.next()) {
             (Some(k), Some(s), Some(t), None) => (k, s, t),
-            _ => {
-                return Err(format!(
-                    "record line {} is not `start|end<TAB>step<TAB>seconds`: {raw}",
-                    i + 1
-                ));
-            }
+            _ => return Err(format!("record line {} is not `start|end<TAB>step<TAB>seconds`: {raw}", i + 1)),
         };
         let kind = match kind {
             "start" => Kind::Start,
             "end" => Kind::End,
-            other => {
-                return Err(format!(
-                    "record line {}: '{other}' is not start or end",
-                    i + 1
-                ));
-            }
+            other => return Err(format!("record line {}: '{other}' is not start or end", i + 1)),
         };
         check_step(step).map_err(|e| format!("record line {}: {e}", i + 1))?;
-        let at: u64 = at.parse().map_err(|_| {
-            format!(
-                "record line {}: '{at}' is not a whole number of seconds",
-                i + 1
-            )
-        })?;
-        events.push(Event {
-            kind,
-            step: step.to_string(),
-            at,
-        });
+        let at: u64 = at
+            .parse()
+            .map_err(|_| format!("record line {}: '{at}' is not a whole number of seconds", i + 1))?;
+        events.push(Event { kind, step: step.to_string(), at });
     }
     Ok(events)
 }
@@ -134,16 +115,9 @@ pub fn spans(events: &[Event]) -> Result<(Vec<Span>, Vec<String>), String> {
                 Some(i) => {
                     let (step, start) = open.remove(i);
                     if e.at < start {
-                        return Err(format!(
-                            "step '{step}' ended before it started ({} < {start})",
-                            e.at
-                        ));
+                        return Err(format!("step '{step}' ended before it started ({} < {start})", e.at));
                     }
-                    closed.push(Span {
-                        step,
-                        start,
-                        end: e.at,
-                    });
+                    closed.push(Span { step, start, end: e.at });
                 }
                 None => return Err(format!("step '{}' ended without a start", e.step)),
             },
@@ -212,8 +186,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 
 /// The Markdown table for the release PR body: one row for each step, then the total.
 pub fn table(closed: &[Span], open: &[String]) -> String {
-    let mut out =
-        String::from("| Step | Start (UTC) | End (UTC) | Duration |\n|---|---|---|---|\n");
+    let mut out = String::from("| Step | Start (UTC) | End (UTC) | Duration |\n|---|---|---|---|\n");
     for s in closed {
         out.push_str(&format!(
             "| {} | {} | {} | {} |\n",
@@ -228,20 +201,10 @@ pub fn table(closed: &[Span], open: &[String]) -> String {
     }
     let wall = total(closed);
     let sum = step_sum(closed);
-    let open_note = if open.is_empty() {
-        ""
-    } else {
-        " (steps still open)"
-    };
-    out.push_str(&format!(
-        "| **Total** | | | **{}{open_note}** |\n",
-        fmt_duration(wall)
-    ));
+    let open_note = if open.is_empty() { "" } else { " (steps still open)" };
+    out.push_str(&format!("| **Total** | | | **{}{open_note}** |\n", fmt_duration(wall)));
     if sum != wall {
-        out.push_str(&format!(
-            "| **Step sum** | | | **{}** |\n",
-            fmt_duration(sum)
-        ));
+        out.push_str(&format!("| **Step sum** | | | **{}** |\n", fmt_duration(sum)));
     }
     out
 }
@@ -362,18 +325,10 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
         "start" | "end" => {
             let step = step.trim();
             check_step(step)?;
-            let kind = if cmd == "start" {
-                Kind::Start
-            } else {
-                Kind::End
-            };
+            let kind = if cmd == "start" { Kind::Start } else { Kind::End };
             let at = now()?;
             let mut events = read(&path)?;
-            events.push(Event {
-                kind,
-                step: step.to_string(),
-                at,
-            });
+            events.push(Event { kind, step: step.to_string(), at });
             spans(&events)?;
             append(&path, kind, step, at)?;
             println!("{cmd} '{step}' at {}", stamp(at));
@@ -397,8 +352,6 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
             }
             Ok(0)
         }
-        other => Err(format!(
-            "cut-times: '{other}' is not start, end, table or report"
-        )),
+        other => Err(format!("cut-times: '{other}' is not start, end, table or report")),
     }
 }

@@ -20,10 +20,7 @@ use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
-use camcraft_app::{
-    links::Links,
-    operation::{Height, OpParams, SrcRef, Tilt},
-};
+use camcraft_app::{links::Links, operation::{Height, OpParams, SrcRef, Tilt}};
 use flecs_ecs::prelude::World;
 use serde_json::Value;
 
@@ -91,11 +88,7 @@ fn make_face_world() -> World {
     let mut history = History::default();
     let stock_cmd = SetStock::new(
         &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
+        StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 },
         Location::default(),
     )
     .expect("box stock");
@@ -104,8 +97,7 @@ fn make_face_world() -> World {
     let params = OpParams::Face {
         floor_stock: 0.0,
         holes: FaceHoles::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 4.0,
         clearance_z: Height::fixed(25.0),
@@ -131,18 +123,11 @@ fn make_tilted_pocket_world() -> World {
     add_tool(&world, &mut history, "EM-0600-4FL");
     let block = cube(Point3::new(0.0, 0.0, -20.0), Point3::new(40.0, 30.0, -10.0));
     history.execute(&world, ImportModel::from_mesh("part", block));
-    let params = OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
+    let params = OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(),
         rest: None,
         blend_radius: None,
         links: Links::PLANAR,
-        tilt: Some(Tilt {
-            basis_version: 1,
-            a_deg: 0.0,
-            b_deg: 90.0,
-            origin: [0.0; 3],
-        }),
+        tilt: Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 90.0, origin: [0.0; 3] }),
         stepover: 6.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(70.0),
@@ -161,14 +146,8 @@ fn make_tilted_pocket_world() -> World {
         corner_relief: Default::default(),
         picks: Default::default(),
     };
-    let op = CreateOperation::new(
-        &world,
-        "Tilt32",
-        "EM-0600-4FL",
-        SrcRef::Entity("part".into()),
-        params,
-    )
-    .expect("create tilted pocket");
+    let op = CreateOperation::new(&world, "Tilt32", "EM-0600-4FL", SrcRef::Entity("part".into()), params)
+        .expect("create tilted pocket");
     history.execute(&world, op);
     let gen_cmd = GenerateOperation::new(&world, "Tilt32").expect("generate tilted pocket");
     history.execute(&world, gen_cmd);
@@ -182,9 +161,7 @@ fn make_parallel5d_world() -> World {
     history.execute(&world, ImportModel::from_mesh("hill", hill_mesh()));
     let stock_cmd = SetStock::new(
         &world,
-        StockShape::FromModel {
-            source: "hill".into(),
-        },
+        StockShape::FromModel { source: "hill".into() },
         Location::default(),
     )
     .expect("from-model stock");
@@ -205,14 +182,8 @@ fn make_parallel5d_world() -> World {
         shank_avoid: false,
         picks: Default::default(),
     };
-    let op = CreateOperation::new(
-        &world,
-        "Sim5X",
-        "BN-0600",
-        SrcRef::Entity("hill".into()),
-        params,
-    )
-    .expect("create contour5d");
+    let op = CreateOperation::new(&world, "Sim5X", "BN-0600", SrcRef::Entity("hill".into()), params)
+        .expect("create contour5d");
     history.execute(&world, op);
     let gen_cmd = GenerateOperation::new(&world, "Sim5X").expect("generate contour5d");
     history.execute(&world, gen_cmd);
@@ -240,10 +211,7 @@ fn three_axis_tilted_3_plus_2_and_simultaneous_5axis_emit_distinct_section_modes
     assert_eq!(face_mode.as_deref(), Some("3-axis"));
     assert_eq!(tilt_mode.as_deref(), Some("3+2 indexed"));
     assert_eq!(sim_mode.as_deref(), Some("simultaneous 5-axis"));
-    assert_ne!(
-        tilt_mode, sim_mode,
-        "3+2 indexed and simultaneous 5-axis must never share one mode"
-    );
+    assert_ne!(tilt_mode, sim_mode, "3+2 indexed and simultaneous 5-axis must never share one mode");
 
     // Round-trip through .cnc serialize/parse preserves PARAM SectionMode and passes section boundaries.
     for (_, recs) in [&face_streams[0], &tilt_streams[0], &sim_streams[0]] {
@@ -266,8 +234,7 @@ fn three_axis_tilted_3_plus_2_and_simultaneous_5axis_emit_distinct_section_modes
     let without_mode_text = cnc::serialize(&without_mode);
     let mch = posting::default_machine();
     let posted_with = post::post(&fanuc, &mch, &with_mode_text).expect("post with SectionMode");
-    let posted_without =
-        post::post(&fanuc, &mch, &without_mode_text).expect("post without SectionMode");
+    let posted_without = post::post(&fanuc, &mch, &without_mode_text).expect("post without SectionMode");
     assert_eq!(posted_with.program, posted_without.program);
 }
 

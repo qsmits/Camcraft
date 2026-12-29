@@ -84,9 +84,7 @@ pub(crate) fn bull_corner(tool: &crate::tools::Tool) -> Result<Option<f64>, Stri
     }
     let (c, r) = (tool.corner_r, tool.diameter * 0.5);
     if !(c.is_finite() && r.is_finite() && c >= 0.0 && r > 0.0) {
-        return Err(format!(
-            "bull nose carries no sane corner (corner radius {c}, radius {r})"
-        ));
+        return Err(format!("bull nose carries no sane corner (corner radius {c}, radius {r})"));
     }
     Ok((c > 0.0).then_some(c.min(r)))
 }
@@ -109,17 +107,10 @@ pub(crate) fn taper_tip(tool: &crate::tools::Tool) -> Result<Option<(bool, f64)>
             tool.tip_angle, tool.tip_diameter, tool.corner_r
         )
     })?;
-    let tip = TaperTip {
-        flat: g.r_flat,
-        corner: g.corner_r,
-        cot: 1.0 / g.tan_half,
-    };
+    let tip = TaperTip { flat: g.r_flat, corner: g.corner_r, cot: 1.0 / g.tan_half };
     match tip.parts() {
         Some((ball, _, Some(c))) => Ok(Some((ball, c))),
-        _ => Err(format!(
-            "the stock simulation does not cut a {form} tip with a {} mm corner radius yet (#3371)",
-            g.corner_r
-        )),
+        _ => Err(format!("the stock simulation does not cut a {form} tip with a {} mm corner radius yet (#3371)", g.corner_r)),
     }
 }
 
@@ -132,9 +123,7 @@ pub(crate) fn plan_program(world: &flecs_ecs::prelude::World) -> Result<Vec<Plan
 /// [`plan_program`] without the operations that a pattern folder cuts at its
 /// other copies only (#9101): what a setup takes over still has that material.
 /// The verdict keeps them in its plan, because it judges their gouges.
-pub(crate) fn plan_left_standing(
-    world: &flecs_ecs::prelude::World,
-) -> Result<Vec<Planned>, String> {
+pub(crate) fn plan_left_standing(world: &flecs_ecs::prelude::World) -> Result<Vec<Planned>, String> {
     let off = crate::pattern_folder::off_their_place(world, None);
     let mut planned = plan_program(world)?;
     planned.retain(|p| !off.contains(&p.name));
@@ -154,12 +143,7 @@ pub(crate) fn plan_program_until_ungenerated(
 
 /// The tools that the plan leaves out: they carve nothing in the column model.
 fn left_out(kind: crate::tools::ToolKind) -> bool {
-    matches!(
-        kind,
-        crate::tools::ToolKind::Probe
-            | crate::tools::ToolKind::Torch
-            | crate::tools::ToolKind::Wire
-    )
+    matches!(kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire)
 }
 
 /// What becomes of the material that an operation cuts, by the tests of [`plan_ops`].
@@ -177,20 +161,14 @@ pub(crate) fn cut_of(world: &flecs_ecs::prelude::World, op: &crate::schema::Oper
     if wire::skips(op) || waterjet::skips(op) {
         return Cut::NotCounted;
     }
-    match crate::model::find_by_name(world, &op.tool)
-        .and_then(|t| crate::model::tool_of(world, &t))
-        .map(|t| t.kind)
-    {
+    match crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t)).map(|t| t.kind) {
         Some(crate::tools::ToolKind::Probe) => Cut::Nothing,
         Some(kind) if left_out(kind) => Cut::NotCounted,
         _ => Cut::Counted,
     }
 }
 
-pub(crate) fn plan_ops(
-    world: &flecs_ecs::prelude::World,
-    ops: &[(String, flecs_ecs::prelude::Entity)],
-) -> Result<Vec<Planned>, String> {
+pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_ecs::prelude::Entity)]) -> Result<Vec<Planned>, String> {
     use crate::model;
 
     // Tools and cached paths, resolved once, in program order. The
@@ -205,8 +183,8 @@ pub(crate) fn plan_ops(
     // `tool_law::cutting_radius`).
     let mut planned: Vec<Planned> = Vec::with_capacity(ops.len());
     for (name, e) in ops {
-        let op =
-            model::operation_of(world, e).ok_or_else(|| format!("{name}: lost its operation"))?;
+        let op = model::operation_of(world, e)
+            .ok_or_else(|| format!("{name}: lost its operation"))?;
         if wire::skips(&op) || waterjet::skips(&op) {
             continue;
         }
@@ -238,8 +216,8 @@ pub(crate) fn plan_ops(
         if left_out(tool.kind) {
             continue;
         }
-        let cache =
-            model::toolpath_of(world, e).ok_or_else(|| format!("{name}: lost its toolpath"))?;
+        let cache = model::toolpath_of(world, e)
+            .ok_or_else(|| format!("{name}: lost its toolpath"))?;
         if let Some(why) = camcraft_tools::hole_kinds::simulation_refusal(&tool) {
             return Err(format!("{name}: tool {}: {why}", op.tool));
         }
@@ -249,11 +227,7 @@ pub(crate) fn plan_ops(
         let (cone, drill) = match tool.kind {
             crate::tools::ToolKind::Taper => {
                 let tan_half = (tool.tip_angle.to_radians() * 0.5).tan();
-                if tan_half.is_finite()
-                    && tan_half > 0.0
-                    && tool.tip_angle > 0.0
-                    && tool.tip_angle < 180.0
-                {
+                if tan_half.is_finite() && tan_half > 0.0 && tool.tip_angle > 0.0 && tool.tip_angle < 180.0 {
                     (Some(1.0 / tan_half), false)
                 } else {
                     return Err(format!(
@@ -267,11 +241,7 @@ pub(crate) fn plan_ops(
                     (None, false)
                 } else {
                     let tan_half = (tool.tip_angle.to_radians() * 0.5).tan();
-                    if tan_half.is_finite()
-                        && tan_half > 0.0
-                        && tool.tip_angle > 0.0
-                        && tool.tip_angle < 180.0
-                    {
+                    if tan_half.is_finite() && tan_half > 0.0 && tool.tip_angle > 0.0 && tool.tip_angle < 180.0 {
                         (Some(1.0 / tan_half), true)
                     } else {
                         return Err(format!(
@@ -305,22 +275,16 @@ pub(crate) fn plan_ops(
         // outline (#1152) - grown by the condition's spark gap; its
         // radius is the least half extent, which only the cell law reads.
         let electrode = match &op.params {
-            crate::operation::OpParams::SinkerBurn(sb)
-                if tool.kind == crate::tools::ToolKind::Electrode =>
-            {
-                let gap =
-                    crate::operation::sinker_op::condition_gap(world, op.setup.as_deref(), sb)
-                        .map_err(|e| format!("{name}: {e}"))?;
+            crate::operation::OpParams::SinkerBurn(sb) if tool.kind == crate::tools::ToolKind::Electrode => {
+                let gap = crate::operation::sinker_op::condition_gap(world, op.setup.as_deref(), sb)
+                    .map_err(|e| format!("{name}: {e}"))?;
                 Some(held::ElectrodeAtom::of(&tool, gap))
             }
             // #545: the side burn sweeps the same box atom along its
             // lateral move.
-            crate::operation::OpParams::SinkerSideBurn(sb)
-                if tool.kind == crate::tools::ToolKind::Electrode =>
-            {
-                let gap =
-                    crate::operation::sinker_side_op::side_gap(world, op.setup.as_deref(), sb)
-                        .map_err(|e| format!("{name}: {e}"))?;
+            crate::operation::OpParams::SinkerSideBurn(sb) if tool.kind == crate::tools::ToolKind::Electrode => {
+                let gap = crate::operation::sinker_side_op::side_gap(world, op.setup.as_deref(), sb)
+                    .map_err(|e| format!("{name}: {e}"))?;
                 Some(held::ElectrodeAtom::of(&tool, gap))
             }
             _ => None,
@@ -329,51 +293,28 @@ pub(crate) fn plan_ops(
             (Some(plan), _) => plan.feature(),
             (None, Some(e)) => e.half[0].min(e.half[1]),
             (None, None) => {
-                let r = crate::operation::thread_op::sim_radius(&tool, &op.params)
-                    .map_err(|e| format!("{name}: {e}"))?;
+                let r = crate::operation::thread_op::sim_radius(&tool, &op.params).map_err(|e| format!("{name}: {e}"))?;
                 // #6125: a tap drill paired with its thread sweeps inside the
                 // thread's minor band, as its verify reads it.
-                r - 0.5
-                    * crate::operation::tap_pair::paired_allowance(
-                        world,
-                        name,
-                        &op.tool,
-                        &op.params,
-                        op.setup.as_deref(),
-                    )
-                    .unwrap_or(0.0)
+                r - 0.5 * crate::operation::tap_pair::paired_allowance(world, name, &op.tool, &op.params, op.setup.as_deref()).unwrap_or(0.0)
             }
         };
         // #546: a wear-compensated burn is judged as the worn electrode burns it.
-        let moves = crate::operation::sinker_wear_op::judged(
-            world,
-            &op,
-            electrode.as_ref().map(|e| e.gap),
-            cache.path.moves,
-        )
-        .map_err(|e| format!("{name}: {e}"))?;
+        let moves = crate::operation::sinker_wear_op::judged(world, &op, electrode.as_ref().map(|e| e.gap), cache.path.moves)
+            .map_err(|e| format!("{name}: {e}"))?;
         // #1444: an undercut cutter's moves ride its own plan.
         let undercut = if camcraft_tools::undercut::is_kind(tool.kind) {
             let cutter = camcraft_tools::undercut::Undercut::of(&tool).ok_or_else(|| {
                 format!(
                     "{name}: {}",
-                    camcraft_tools::undercut::refusal(&tool)
-                        .unwrap_or_else(|| "its tool reads as no undercut cutter".into())
+                    camcraft_tools::undercut::refusal(&tool).unwrap_or_else(|| "its tool reads as no undercut cutter".into())
                 )
             })?;
-            Some(UndercutPlan {
-                cutter,
-                neck_len: tool.shank_len,
-                moves: moves.clone(),
-            })
+            Some(UndercutPlan { cutter, neck_len: tool.shank_len, moves: moves.clone() })
         } else {
             None
         };
-        let moves = if undercut.is_some() {
-            Vec::new()
-        } else {
-            moves
-        };
+        let moves = if undercut.is_some() { Vec::new() } else { moves };
         let corner_reliefs = crate::operation::corner_relief::zones_for_op(world, &op, name);
         let insert_bores = crate::operation::thread_op::insert_bores(&tool, &op.params);
         planned.push(Planned {
@@ -381,21 +322,12 @@ pub(crate) fn plan_ops(
             moves,
             // #529: only what the op itself declared, never wider. #2308:
             // and never a stock edge's bevel over a part.
-            breaks: if breaks::breaks_stock_edge(world, &op) {
-                Vec::new()
-            } else {
-                breaks::bounded(name, &op.params, cache.path.breaks)
-            },
+            breaks: if breaks::breaks_stock_edge(world, &op) { Vec::new() } else { breaks::bounded(name, &op.params, cache.path.breaks) },
             walled: matches!(op.params, crate::operation::OpParams::Chamfer2D { .. }),
             auto_edges: breaks::auto_edges(&op),
-            mark: crate::operation::mark_law::sim_mark_of(
-                world,
-                &op,
-                crate::operation::mark_law::cutter_depth_limit(&op.params, &tool),
-            ),
+            mark: crate::operation::mark_law::sim_mark_of(world, &op, crate::operation::mark_law::cutter_depth_limit(&op.params, &tool)),
             radius,
-            ball: tool.kind == crate::tools::ToolKind::BallNose
-                || tip.is_some_and(|(ball, _)| ball),
+            ball: tool.kind == crate::tools::ToolKind::BallNose || tip.is_some_and(|(ball, _)| ball),
             cone,
             corner,
             setup: op.setup,
@@ -429,9 +361,7 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
     let tip = face.moves.clone();
     for m in &mut face.moves {
         let [ax, ay, az] = m.axis.unwrap_or([0.0, 0.0, 1.0]);
-        let up = |p: crate::geometry::Point3| {
-            crate::geometry::Point3::new(p.x + len * ax, p.y + len * ay, p.z + len * az)
-        };
+        let up = |p: crate::geometry::Point3| crate::geometry::Point3::new(p.x + len * ax, p.y + len * ay, p.z + len * az);
         (m.from, m.to) = (up(m.from), up(m.to));
     }
     Planned {
@@ -458,7 +388,7 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
 
 #[path = "stock_sim_plan_placed.rs"]
 mod placed;
-pub(crate) use placed::{MOST_PLACED_COPIES, MOST_PLACED_MOVES, active_folder_of, plan_placed_ops};
+pub(crate) use placed::{active_folder_of, plan_placed_ops, MOST_PLACED_COPIES, MOST_PLACED_MOVES};
 
 #[cfg(test)]
 #[path = "stock_sim_plan_tests.rs"]

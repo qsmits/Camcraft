@@ -12,8 +12,8 @@
 //! converted once (x 25.4).
 
 pub use crate::thread_hand::ThreadHand;
-pub use crate::thread_table_fit::{Fit, Measured, fit};
-pub use crate::thread_table_un::{Drill, MM_PER_INCH, STD_UN, UnRow, UnSeries};
+pub use crate::thread_table_fit::{fit, Fit, Measured};
+pub use crate::thread_table_un::{Drill, UnRow, UnSeries, MM_PER_INCH, STD_UN};
 
 /// ISO 724: basic minor diameter D1 = D - `BASIC_MINOR_PER_PITCH` x P.
 pub const BASIC_MINOR_PER_PITCH: f64 = 1.0825;
@@ -63,11 +63,7 @@ const TD1_GRADE6: [(f64, f64); 24] = [
 /// the table's finest pitch.
 #[must_use]
 pub fn td1_6h(pitch: f64) -> Option<f64> {
-    TD1_GRADE6
-        .iter()
-        .rev()
-        .find(|(p, _)| *p <= pitch + 1e-9)
-        .map(|(_, t)| *t)
+    TD1_GRADE6.iter().rev().find(|(p, _)| *p <= pitch + 1e-9).map(|(_, t)| *t)
 }
 
 /// One row of the metric table (ISO 261 size, ISO 2306 tap drill).
@@ -84,12 +80,7 @@ pub struct MetricRow {
 }
 
 const fn m(name: &'static str, major: f64, pitch: f64, drill: f64) -> MetricRow {
-    MetricRow {
-        name,
-        major,
-        pitch,
-        drill,
-    }
+    MetricRow { name, major, pitch, drill }
 }
 
 /// The ISO 261 metric sizes: the coarse series first, then the fine pitches.
@@ -216,12 +207,7 @@ pub fn find_std(major: f64, pitch: f64) -> Option<StdName> {
         .iter()
         .find(|r| same(r.major, major) && same(r.pitch, pitch))
         .map(StdName::Metric)
-        .or_else(|| {
-            STD_UN
-                .iter()
-                .find(|r| same(r.major_mm(), major) && same(r.pitch_mm(), pitch))
-                .map(StdName::Un)
-        })
+        .or_else(|| STD_UN.iter().find(|r| same(r.major_mm(), major) && same(r.pitch_mm(), pitch)).map(StdName::Un))
 }
 
 /// A thread: its size in millimetres, its hand and, for a table row, the
@@ -242,40 +228,22 @@ impl ThreadSpec {
     /// The thread of a table row.
     #[must_use]
     pub fn standard(name: StdName, hand: ThreadHand) -> Self {
-        Self {
-            major_mm: name.major_mm(),
-            pitch_mm: name.pitch_mm(),
-            hand,
-            name: Some(name),
-        }
+        Self { major_mm: name.major_mm(), pitch_mm: name.pitch_mm(), hand, name: Some(name) }
     }
     /// A custom thread (no row).
     #[must_use]
     pub fn custom(major_mm: f64, pitch_mm: f64, hand: ThreadHand) -> Self {
-        Self {
-            major_mm,
-            pitch_mm,
-            hand,
-            name: None,
-        }
+        Self { major_mm, pitch_mm, hand, name: None }
     }
     /// The row this thread is: its name, or the row that its size equals.
     fn resolved(&self) -> Option<StdName> {
         self.name.or_else(|| find_std(self.major_mm, self.pitch_mm))
     }
     fn check(&self) -> Result<(), String> {
-        if self.major_mm.is_finite()
-            && self.pitch_mm.is_finite()
-            && self.major_mm > 0.0
-            && self.pitch_mm > 0.0
-            && self.pitch_mm < self.major_mm
-        {
+        if self.major_mm.is_finite() && self.pitch_mm.is_finite() && self.major_mm > 0.0 && self.pitch_mm > 0.0 && self.pitch_mm < self.major_mm {
             Ok(())
         } else {
-            Err(format!(
-                "thread {} x {} is not a size (the major and the pitch must be positive and the pitch under the major)",
-                self.major_mm, self.pitch_mm
-            ))
+            Err(format!("thread {} x {} is not a size (the major and the pitch must be positive and the pitch under the major)", self.major_mm, self.pitch_mm))
         }
     }
 }
@@ -287,11 +255,7 @@ pub fn basic_minor(spec: &ThreadSpec) -> f64 {
 }
 
 fn band_6h(major: f64, pitch: f64) -> Result<(f64, f64), String> {
-    let td1 = td1_6h(pitch).filter(|t| t.is_finite()).ok_or_else(|| {
-        format!(
-            "pitch {pitch} mm is under the finest pitch of the ISO 965-1 tolerance table (0.2 mm)"
-        )
-    })?;
+    let td1 = td1_6h(pitch).filter(|t| t.is_finite()).ok_or_else(|| format!("pitch {pitch} mm is under the finest pitch of the ISO 965-1 tolerance table (0.2 mm)"))?;
     let d1 = major - BASIC_MINOR_PER_PITCH * pitch;
     Ok((d1, d1 + td1))
 }
@@ -333,9 +297,7 @@ pub fn tap_drill(spec: &ThreadSpec) -> Result<f64, String> {
     spec.check()?;
     let p = spec.pitch_mm;
     if !(MIN_TAP_PITCH - EDGE..=MAX_TAP_PITCH + EDGE).contains(&p) {
-        return Err(format!(
-            "pitch {p} mm is outside the 0.2 to 6.0 mm range for which a tap drill is sized"
-        ));
+        return Err(format!("pitch {p} mm is outside the 0.2 to 6.0 mm range for which a tap drill is sized"));
     }
     let (lo, hi) = minor_band(spec)?;
     let drill = match spec.resolved() {
@@ -348,10 +310,7 @@ pub fn tap_drill(spec: &ThreadSpec) -> Result<f64, String> {
     if drill.is_finite() && drill >= lo - EDGE && drill <= hi + EDGE {
         Ok(drill)
     } else {
-        Err(format!(
-            "the tap drill {drill:.3} mm for {} x {p} lies outside the minor band {lo:.3} to {hi:.3} mm",
-            spec.major_mm
-        ))
+        Err(format!("the tap drill {drill:.3} mm for {} x {p} lies outside the minor band {lo:.3} to {hi:.3} mm", spec.major_mm))
     }
 }
 

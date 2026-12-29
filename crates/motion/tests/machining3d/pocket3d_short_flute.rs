@@ -34,14 +34,7 @@ fn cuboid(lo: (f64, f64, f64), hi: (f64, f64, f64)) -> Vec<Triangle> {
         )
     };
     // Each face's corners, counter-clockwise seen from outside.
-    let faces = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     let mut t = Vec::new();
     for [a, b, c, d] in faces {
         t.push(Triangle::new(p(a), p(b), p(c)));
@@ -104,17 +97,12 @@ fn params(flute: f64) -> Pocket3DParams {
 fn feeds_at(t: &Toolpath, z: f64) -> Vec<&camcraft_motion::cl::Move> {
     t.moves
         .iter()
-        .filter(|m| {
-            m.kind == MoveKind::Feed && (m.from.z - z).abs() < EPS && (m.to.z - z).abs() < EPS
-        })
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - z).abs() < EPS && (m.to.z - z).abs() < EPS)
         .collect()
 }
 
 fn skip_notes(t: &Toolpath) -> Vec<&String> {
-    t.notes
-        .iter()
-        .filter(|n| n.starts_with(SKIPPED_LEVELS))
-        .collect()
+    t.notes.iter().filter(|n| n.starts_with(SKIPPED_LEVELS)).collect()
 }
 
 #[test]
@@ -122,23 +110,11 @@ fn a_whole_ball_cuts_between_the_shelves_by_its_arc() {
     for flute in [f64::INFINITY, 20.0, 5.0] {
         let t = pocket3d(&shelves(), &footprint(), &params(flute)).expect("the ball fits the gap");
         let low = feeds_at(&t, 0.0);
-        assert!(
-            !low.is_empty(),
-            "flute {flute}: level Z0 cuts: {:?}",
-            t.notes
-        );
+        assert!(!low.is_empty(), "flute {flute}: level Z0 cuts: {:?}", t.notes);
         for m in low {
-            assert!(
-                m.to.x.abs() <= 0.637 + EPS,
-                "flute {flute}: centre {:?} keeps the ball off the shelf edge",
-                m.to
-            );
+            assert!(m.to.x.abs() <= 0.637 + EPS, "flute {flute}: centre {:?} keeps the ball off the shelf edge", m.to);
         }
-        assert!(
-            skip_notes(&t).is_empty(),
-            "flute {flute}: no level skipped: {:?}",
-            t.notes
-        );
+        assert!(skip_notes(&t).is_empty(), "flute {flute}: no level skipped: {:?}", t.notes);
     }
 }
 
@@ -147,36 +123,15 @@ fn a_ball_with_a_flute_under_its_radius_skips_the_level_its_body_cannot_enter() 
     // A flute of 0 has no arc at all: the body stands at the tip, which is the flat law.
     for flute in [1.0, 0.0] {
         let t = pocket3d(&shelves(), &footprint(), &params(flute)).expect("the upper levels cut");
-        assert!(
-            !feeds_at(&t, 1.5).is_empty(),
-            "flute {flute}: level Z1.5 is over the shelves and cuts: {:?}",
-            t.notes
-        );
+        assert!(!feeds_at(&t, 1.5).is_empty(), "flute {flute}: level Z1.5 is over the shelves and cuts: {:?}", t.notes);
         let low = feeds_at(&t, 0.0);
-        assert!(
-            low.is_empty(),
-            "flute {flute}: level Z0 puts the body (radius 5) into the shelves: {} moves",
-            low.len()
-        );
+        assert!(low.is_empty(), "flute {flute}: level Z0 puts the body (radius 5) into the shelves: {} moves", low.len());
         for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-            assert!(
-                m.to.z >= 1.5 - EPS,
-                "flute {flute}: no feed goes under Z1.5: {:?}",
-                m.to
-            );
+            assert!(m.to.z >= 1.5 - EPS, "flute {flute}: no feed goes under Z1.5: {:?}", m.to);
         }
         let notes = skip_notes(&t);
-        assert_eq!(
-            notes.len(),
-            1,
-            "flute {flute}: one note names the skipped level: {:?}",
-            t.notes
-        );
-        assert!(
-            notes[0].ends_with(": Z0"),
-            "flute {flute}: the note names Z0: {}",
-            notes[0]
-        );
+        assert_eq!(notes.len(), 1, "flute {flute}: one note names the skipped level: {:?}", t.notes);
+        assert!(notes[0].ends_with(": Z0"), "flute {flute}: the note names Z0: {}", notes[0]);
     }
 }
 
@@ -188,11 +143,7 @@ fn a_flute_just_over_the_shelves_lets_the_arc_pass_them() {
     let low = feeds_at(&t, 0.0);
     assert!(!low.is_empty(), "level Z0 cuts: {:?}", t.notes);
     for m in low {
-        assert!(
-            m.to.x.abs() <= 0.637 + EPS,
-            "centre {:?} keeps the ball off the shelf edge",
-            m.to
-        );
+        assert!(m.to.x.abs() <= 0.637 + EPS, "centre {:?} keeps the ball off the shelf edge", m.to);
     }
 }
 
@@ -213,38 +164,16 @@ fn a_short_flute_with_stock_to_leave_guards_from_flute_minus_leave() {
     // That band reads the shelves and takes the full guard (5.1 mm), which exceeds the 4 mm half-gap.
     // So level Z0 is skipped and named, and no non-rapid move goes below Z1.025 (shelf top plus leave).
     let facets = shelves_at(4.0, 0.905, 0.925);
-    let t =
-        pocket3d(&facets, &footprint(), &params_with(5.0, 1.0, 0.1)).expect("the upper levels cut");
-    assert!(
-        !feeds_at(&t, 1.5).is_empty(),
-        "level Z1.5 is over the shelves and cuts: {:?}",
-        t.notes
-    );
+    let t = pocket3d(&facets, &footprint(), &params_with(5.0, 1.0, 0.1)).expect("the upper levels cut");
+    assert!(!feeds_at(&t, 1.5).is_empty(), "level Z1.5 is over the shelves and cuts: {:?}", t.notes);
     let low = feeds_at(&t, 0.0);
-    assert!(
-        low.is_empty(),
-        "level Z0 puts the body plus leave into the shelves: {} moves",
-        low.len()
-    );
+    assert!(low.is_empty(), "level Z0 puts the body plus leave into the shelves: {} moves", low.len());
     for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        assert!(
-            m.to.z >= 1.025 - EPS,
-            "no move goes under shelf top plus leave: {:?}",
-            m.to
-        );
+        assert!(m.to.z >= 1.025 - EPS, "no move goes under shelf top plus leave: {:?}", m.to);
     }
     let notes = skip_notes(&t);
-    assert_eq!(
-        notes.len(),
-        1,
-        "one note names the skipped level: {:?}",
-        t.notes
-    );
-    assert!(
-        notes[0].ends_with(": Z0"),
-        "the note names Z0: {}",
-        notes[0]
-    );
+    assert_eq!(notes.len(), 1, "one note names the skipped level: {:?}", t.notes);
+    assert!(notes[0].ends_with(": Z0"), "the note names Z0: {}", notes[0]);
 }
 
 #[test]
@@ -256,59 +185,24 @@ fn a_bull_nose_with_a_short_flute_uses_its_arc_only_up_to_the_flute() {
     let facets = shelves_at(4.9, 0.55, 0.75);
     let room = 4.9 - (3.0 + (4.0f64 - 1.25 * 1.25).sqrt());
     for flute in [f64::INFINITY, 2.0, 1.0] {
-        let t = pocket3d(&facets, &footprint(), &params_with(2.0, flute, 0.0))
-            .expect("the bull-nose fits the gap");
+        let t = pocket3d(&facets, &footprint(), &params_with(2.0, flute, 0.0)).expect("the bull-nose fits the gap");
         let low = feeds_at(&t, 0.0);
-        assert!(
-            !low.is_empty(),
-            "flute {flute}: level Z0 cuts: {:?}",
-            t.notes
-        );
+        assert!(!low.is_empty(), "flute {flute}: level Z0 cuts: {:?}", t.notes);
         for m in low {
-            assert!(
-                m.to.x.abs() <= room + EPS,
-                "flute {flute}: centre {:?} keeps the bull-nose clear ({room})",
-                m.to
-            );
+            assert!(m.to.x.abs() <= room + EPS, "flute {flute}: centre {:?} keeps the bull-nose clear ({room})", m.to);
         }
-        assert!(
-            skip_notes(&t).is_empty(),
-            "flute {flute}: no level skipped: {:?}",
-            t.notes
-        );
+        assert!(skip_notes(&t).is_empty(), "flute {flute}: no level skipped: {:?}", t.notes);
     }
     for flute in [0.5, 0.0] {
-        let t = pocket3d(&facets, &footprint(), &params_with(2.0, flute, 0.0))
-            .expect("the upper levels cut");
-        assert!(
-            !feeds_at(&t, 1.5).is_empty(),
-            "flute {flute}: level Z1.5 cuts: {:?}",
-            t.notes
-        );
+        let t = pocket3d(&facets, &footprint(), &params_with(2.0, flute, 0.0)).expect("the upper levels cut");
+        assert!(!feeds_at(&t, 1.5).is_empty(), "flute {flute}: level Z1.5 cuts: {:?}", t.notes);
         let low = feeds_at(&t, 0.0);
-        assert!(
-            low.is_empty(),
-            "flute {flute}: level Z0 puts the body (radius 5) into the shelves: {} moves",
-            low.len()
-        );
+        assert!(low.is_empty(), "flute {flute}: level Z0 puts the body (radius 5) into the shelves: {} moves", low.len());
         for m in t.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-            assert!(
-                m.to.z >= 1.5 - EPS,
-                "flute {flute}: no feed goes under Z1.5: {:?}",
-                m.to
-            );
+            assert!(m.to.z >= 1.5 - EPS, "flute {flute}: no feed goes under Z1.5: {:?}", m.to);
         }
         let notes = skip_notes(&t);
-        assert_eq!(
-            notes.len(),
-            1,
-            "flute {flute}: one note names the skipped level: {:?}",
-            t.notes
-        );
-        assert!(
-            notes[0].ends_with(": Z0"),
-            "flute {flute}: the note names Z0: {}",
-            notes[0]
-        );
+        assert_eq!(notes.len(), 1, "flute {flute}: one note names the skipped level: {:?}", t.notes);
+        assert!(notes[0].ends_with(": Z0"), "flute {flute}: the note names Z0: {}", notes[0]);
     }
 }

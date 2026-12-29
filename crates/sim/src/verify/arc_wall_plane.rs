@@ -28,7 +28,7 @@
 
 use super::arc_bulge::ARC_PAD;
 use super::arc_wall::Trace;
-use crate::cl::{ArcMove, ArcPlane, MAX_ARC_CHORDS, Move};
+use crate::cl::{ArcMove, ArcPlane, Move, MAX_ARC_CHORDS};
 use crate::geo2d::Point2;
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -46,13 +46,7 @@ pub(super) fn trace(m: &Move, arc: ArcMove) -> Trace {
     let (u0, v0, w0) = pl.uvw(m.from);
     let (u1, v1, w1) = pl.uvw(m.to);
     let (ra, rb) = ((u0 - cu).hypot(v0 - cv), (u1 - cu).hypot(v1 - cv));
-    if !(cu.is_finite()
-        && cv.is_finite()
-        && ra.is_finite()
-        && rb.is_finite()
-        && w0.is_finite()
-        && w1.is_finite())
-    {
+    if !(cu.is_finite() && cv.is_finite() && ra.is_finite() && rb.is_finite() && w0.is_finite() && w1.is_finite()) {
         return Trace::Unread;
     }
     let from = Point2::new(m.from.x, m.from.y);
@@ -70,15 +64,7 @@ pub(super) fn trace(m: &Move, arc: ArcMove) -> Trace {
     // The sweep in ccw order: from `s` through `d` radians.
     let s = if arc.ccw { a0 } else { a1 };
     if w0 == w1 {
-        planar(
-            matches!(pl, ArcPlane::Xz),
-            (cu, cv),
-            (u0, v0, u1, v1),
-            w0,
-            s,
-            d,
-            r_hi,
-        )
+        planar(matches!(pl, ArcPlane::Xz), (cu, cv), (u0, v0, u1, v1), w0, s, d, r_hi)
     } else {
         helical(m, arc, (cu, cv), (a0, d), (w0, w1), (r_lo, r_hi))
     }
@@ -92,22 +78,10 @@ fn in_sweep(t: f64, s: f64, d: f64) -> bool {
 /// The planar footprint: one segment along the in-plane coordinate that
 /// is horizontal - `v` (X) for XZ, `u` (Y) for YZ - at the normal
 /// coordinate `w`.
-fn planar(
-    xz: bool,
-    (cu, cv): (f64, f64),
-    (u0, v0, u1, v1): (f64, f64, f64, f64),
-    w: f64,
-    s: f64,
-    d: f64,
-    r_hi: f64,
-) -> Trace {
+fn planar(xz: bool, (cu, cv): (f64, f64), (u0, v0, u1, v1): (f64, f64, f64, f64), w: f64, s: f64, d: f64, r_hi: f64) -> Trace {
     // XZ: (u, v, w) = (z, x, y), the horizontal is v = cv + r sin;
     // YZ: (u, v, w) = (y, z, x), the horizontal is u = cu + r cos.
-    let (c, e0, e1, hi_at, lo_at) = if xz {
-        (cv, v0, v1, FRAC_PI_2, -FRAC_PI_2)
-    } else {
-        (cu, u0, u1, 0.0, PI)
-    };
+    let (c, e0, e1, hi_at, lo_at) = if xz { (cv, v0, v1, FRAC_PI_2, -FRAC_PI_2) } else { (cu, u0, u1, 0.0, PI) };
     let mut lo = e0.min(e1);
     let mut hi = e0.max(e1);
     if in_sweep(hi_at, s, d) {
@@ -124,24 +98,13 @@ fn planar(
 }
 
 /// The helical footprint: a padded polyline (module doc).
-fn helical(
-    m: &Move,
-    arc: ArcMove,
-    (cu, cv): (f64, f64),
-    (a0, d): (f64, f64),
-    (w0, w1): (f64, f64),
-    (r_lo, r_hi): (f64, f64),
-) -> Trace {
+fn helical(m: &Move, arc: ArcMove, (cu, cv): (f64, f64), (a0, d): (f64, f64), (w0, w1): (f64, f64), (r_lo, r_hi): (f64, f64)) -> Trace {
     let pl = arc.plane;
     let r = r_hi - ARC_PAD; // the chord law's radius, max(ra, rb)
     // Sweep per piece for a sagitta of HELIX_SAG: r d^2 / 8 <= sag.
     let step = (8.0 * HELIX_SAG / r_hi).sqrt();
     let want = (d / step).ceil();
-    let n = if want.is_finite() && want >= 1.0 {
-        (want as usize).min(MAX_ARC_CHORDS)
-    } else {
-        1
-    };
+    let n = if want.is_finite() && want >= 1.0 { (want as usize).min(MAX_ARC_CHORDS) } else { 1 };
     let piece = d / n as f64;
     let pad = r_hi * piece * piece / 8.0 + (r_hi - r_lo);
     let at = |j: usize| {
@@ -170,14 +133,7 @@ mod tests {
     /// A vertical arc of radius `r` in `plane` about word-order centre
     /// `c`, from angle `t0` to `t1` (uv frame), the normal coordinate
     /// running `w0` to `w1`.
-    fn varc(
-        plane: ArcPlane,
-        c: (f64, f64),
-        r: f64,
-        (t0, t1): (f64, f64),
-        (w0, w1): (f64, f64),
-        ccw: bool,
-    ) -> Move {
+    fn varc(plane: ArcPlane, c: (f64, f64), r: f64, (t0, t1): (f64, f64), (w0, w1): (f64, f64), ccw: bool) -> Move {
         let cw = Point2::new(c.0, c.1);
         let (cu, cv) = plane.center_uv(cw);
         let at = |t: f64, w: f64| plane.point(cu + r * t.cos(), cv + r * t.sin(), w);
@@ -199,11 +155,7 @@ mod tests {
         let (mut lo, mut hi) = (0.0, 100.0);
         for _ in 0..60 {
             let mid = 0.5 * (lo + hi);
-            if t.near(p, q, mid) {
-                hi = mid
-            } else {
-                lo = mid
-            }
+            if t.near(p, q, mid) { hi = mid } else { lo = mid }
         }
         hi
     }
@@ -221,12 +173,7 @@ mod tests {
             (seed % 1_000_000) as f64 / 1_000_000.0
         };
         for plane in [ArcPlane::Xz, ArcPlane::Yz] {
-            for (ts, ccw) in [
-                ((0.3, 1.4), true),
-                ((2.0, 0.1), false),
-                ((-1.0, 3.5), true),
-                ((4.0, 0.5), true),
-            ] {
+            for (ts, ccw) in [((0.3, 1.4), true), ((2.0, 0.1), false), ((-1.0, 3.5), true), ((4.0, 0.5), true)] {
                 for ws in [(2.0, 2.0), (2.0, 5.0)] {
                     let m = varc(plane, (3.0, -2.0), 10.0, ts, ws, ccw);
                     let t = Trace::of(&m);
@@ -236,18 +183,9 @@ mod tests {
                         let p = Point2::new(-25.0 + 50.0 * rnd(), -25.0 + 50.0 * rnd());
                         let q = Point2::new(-25.0 + 50.0 * rnd(), -25.0 + 50.0 * rnd());
                         let read = dist(&t, p, q);
-                        let truth = pts
-                            .iter()
-                            .map(|&x| dist2_segs(x, x, p, q).sqrt())
-                            .fold(f64::INFINITY, f64::min);
-                        assert!(
-                            read <= truth + 1e-9,
-                            "{plane:?} {ws:?}: read {read} farther than truth {truth}"
-                        );
-                        assert!(
-                            truth - read < 0.01,
-                            "{plane:?} {ws:?}: read {read} vs truth {truth}"
-                        );
+                        let truth = pts.iter().map(|&x| dist2_segs(x, x, p, q).sqrt()).fold(f64::INFINITY, f64::min);
+                        assert!(read <= truth + 1e-9, "{plane:?} {ws:?}: read {read} farther than truth {truth}");
+                        assert!(truth - read < 0.01, "{plane:?} {ws:?}: read {read} vs truth {truth}");
                     }
                 }
             }
@@ -260,9 +198,7 @@ mod tests {
     fn a_planar_arc_reads_out_to_its_turn() {
         // XZ, (u, v) = (z, x): pi/2 is x's maximum, c.x + r.
         let m = varc(ArcPlane::Xz, (0.0, 0.0), 10.0, (1.0, 2.0), (3.0, 3.0), true);
-        let Trace::Seg(a, b) = Trace::of(&m) else {
-            panic!("a segment")
-        };
+        let Trace::Seg(a, b) = Trace::of(&m) else { panic!("a segment") };
         assert!((b.x - 10.0).abs() <= 2.0 * ARC_PAD && b.x >= 10.0, "{b:?}");
         assert!(a.y == 3.0 && b.y == 3.0);
     }
@@ -273,23 +209,13 @@ mod tests {
     #[test]
     fn degenerate_vertical_arcs_are_read_safely() {
         let p = Point3::new(1.0, 2.0, 3.0);
-        let zero = Move::new(MoveKind::Feed, p, p, Some(100.0)).with_arc_in(
-            Point2::new(1.0, 3.0),
-            true,
-            ArcPlane::Xz,
-        );
+        let zero = Move::new(MoveKind::Feed, p, p, Some(100.0)).with_arc_in(Point2::new(1.0, 3.0), true, ArcPlane::Xz);
         assert!(matches!(Trace::of(&zero), Trace::Seg(..)));
         let mut nan = zero;
-        nan.arc = Some(ArcMove::in_plane(
-            Point2::new(f64::NAN, 0.0),
-            true,
-            ArcPlane::Yz,
-        ));
+        nan.arc = Some(ArcMove::in_plane(Point2::new(f64::NAN, 0.0), true, ArcPlane::Yz));
         assert!(matches!(Trace::of(&nan), Trace::Unread));
         let huge = varc(ArcPlane::Yz, (0.0, 0.0), 1e9, (0.0, 3.0), (0.0, 1.0), true);
-        let Trace::Poly(pts, pad) = Trace::of(&huge) else {
-            panic!("a polyline")
-        };
+        let Trace::Poly(pts, pad) = Trace::of(&huge) else { panic!("a polyline") };
         assert!(pts.len() <= MAX_ARC_CHORDS + 1 && pad.is_finite());
     }
 }

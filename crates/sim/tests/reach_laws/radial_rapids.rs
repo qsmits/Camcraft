@@ -17,7 +17,7 @@
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
+use camcraft_sim::verify::{verify, Mode, ToolGeom, VerifyContext, Warning};
 
 /// Bar stock radius about the spindle (world Z), mm.
 const STOCK_R: f64 = 20.0;
@@ -54,13 +54,7 @@ fn judge_in(p: &Toolpath, mode: Mode) -> Vec<Warning> {
     judge_with(p, mode, &drill(), 30.0, 1e-3)
 }
 
-fn judge_with(
-    p: &Toolpath,
-    mode: Mode,
-    tool: &ToolGeom,
-    stock_top_z: f64,
-    z_tol: f64,
-) -> Vec<Warning> {
+fn judge_with(p: &Toolpath, mode: Mode, tool: &ToolGeom, stock_top_z: f64, z_tol: f64) -> Vec<Warning> {
     let stock = disc(STOCK_R);
     let cx = VerifyContext {
         region: &stock,
@@ -106,18 +100,7 @@ fn chain(start: (f64, f64, f64), steps: &[Step]) -> Toolpath {
             m
         })
         .collect();
-    Toolpath {
-        moves,
-        cycles: Vec::new(),
-        notes: Vec::new(),
-        comps: Vec::new(),
-        threads: Vec::new(),
-        probes: Vec::new(),
-        breaks: Vec::new(),
-        plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
-    }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 const R: MoveKind = MoveKind::Rapid;
@@ -168,17 +151,8 @@ fn the_column_reading_still_stands_for_a_mill_mode_twin() {
     let radial = judge(&two_stations(25.0));
     let area = judge_in(&two_stations(25.0), Mode::Area);
     assert!(!radial.is_empty(), "the radial reading lost its conviction");
-    assert!(
-        radial
-            .iter()
-            .all(|w| matches!(w, Warning::RapidInStock { .. })),
-        "{radial:?}"
-    );
-    assert!(
-        area.iter()
-            .any(|w| matches!(w, Warning::RapidInStock { .. })),
-        "{area:?}"
-    );
+    assert!(radial.iter().all(|w| matches!(w, Warning::RapidInStock { .. })), "{radial:?}");
+    assert!(area.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{area:?}");
 }
 
 #[test]
@@ -268,10 +242,7 @@ fn the_over_the_end_face_detour_is_clean_and_a_low_one_blocks() {
         )
     };
     let w = judge(&detour(35.0));
-    assert!(
-        w.is_empty(),
-        "the detour above the end face reported: {w:?}"
-    );
+    assert!(w.is_empty(), "the detour above the end face reported: {w:?}");
     // The same swing at Z 25 runs under the stock top, through the bar.
     let w = judge(&detour(25.0));
     assert_eq!(w, vec![Warning::RapidInStock { at: 4 }], "{w:?}");
@@ -292,14 +263,7 @@ fn a_rapid_down_a_drilled_hole_past_its_bottom_blocks() {
             (R, (30.0, 0.0, 0.0), None),
         ],
     ));
-    assert_eq!(
-        w,
-        vec![
-            Warning::RapidInStock { at: 3 },
-            Warning::RapidInStock { at: 4 }
-        ],
-        "{w:?}"
-    );
+    assert_eq!(w, vec![Warning::RapidInStock { at: 3 }, Warning::RapidInStock { at: 4 }], "{w:?}");
 }
 
 /// An upright drill sliding along Y with its axis at `x`, its tip
@@ -399,18 +363,8 @@ fn a_context_the_law_cannot_read_convicts_every_rapid() {
 fn a_rapid_on_a_pose_that_is_no_direction_convicts_itself() {
     // A stated zero axis cannot place the body: never read as upright.
     // The verify door (#1312) also refuses the axis itself by name.
-    let w = judge(&chain(
-        (30.0, 0.0, 0.0),
-        &[(R, (25.0, 0.0, 0.0), Some([0.0, 0.0, 0.0]))],
-    ));
-    assert_eq!(
-        w,
-        vec![
-            Warning::NonFinite { at: 0 },
-            Warning::RapidInStock { at: 0 }
-        ],
-        "{w:?}"
-    );
+    let w = judge(&chain((30.0, 0.0, 0.0), &[(R, (25.0, 0.0, 0.0), Some([0.0, 0.0, 0.0]))]));
+    assert_eq!(w, vec![Warning::NonFinite { at: 0 }, Warning::RapidInStock { at: 0 }], "{w:?}");
 }
 
 #[test]
@@ -418,27 +372,10 @@ fn a_zero_flute_reads_as_a_body_one_diameter_long() {
     // The tip slides past the bar at r 21 (its disc clear); the body
     // trails -X into the bar. A zero flute length is no bare tip: the
     // 4 mm minimum body reaches r 17 and convicts.
-    let p = chain(
-        (21.0, -30.0, 0.0),
-        &[(R, (21.0, 30.0, 0.0), Some([-1.0, 0.0, 0.0]))],
-    );
-    let tip_only = ToolGeom {
-        flute_len: 0.0,
-        ..drill()
-    };
-    for tool in [
-        tip_only,
-        ToolGeom {
-            flute_len: f64::NAN,
-            ..drill()
-        },
-    ] {
+    let p = chain((21.0, -30.0, 0.0), &[(R, (21.0, 30.0, 0.0), Some([-1.0, 0.0, 0.0]))]);
+    let tip_only = ToolGeom { flute_len: 0.0, ..drill() };
+    for tool in [tip_only, ToolGeom { flute_len: f64::NAN, ..drill() }] {
         let w = judge_with(&p, Mode::Radial, &tool, 30.0, 1e-3);
-        assert_eq!(
-            w,
-            vec![Warning::RapidInStock { at: 0 }],
-            "flute {}: {w:?}",
-            tool.flute_len
-        );
+        assert_eq!(w, vec![Warning::RapidInStock { at: 0 }], "flute {}: {w:?}", tool.flute_len);
     }
 }

@@ -58,12 +58,7 @@ fn shank_tool() -> ToolGeom {
     }
 }
 
-fn ctx<'a>(
-    region: &'a Region,
-    model: &'a [Triangle],
-    tool: &'a ToolGeom,
-    mode: Mode,
-) -> VerifyContext<'a> {
+fn ctx<'a>(region: &'a Region, model: &'a [Triangle], tool: &'a ToolGeom, mode: Mode) -> VerifyContext<'a> {
     VerifyContext {
         region,
         stock: Some(region),
@@ -84,25 +79,12 @@ fn non_gouging_pass_at_failed_plane_emits_one_refusal_instead_of_fake_gouge() {
     let tool = shank_tool();
     // Pass at Y=20 clears the boss (40..60) completely, on Z=5 where the open boss fails to slice.
     let path = Toolpath::new(vec![
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(10.0, 20.0, 5.0),
-            Point3::new(90.0, 20.0, 5.0),
-            Some(500.0),
-        ),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(10.0, 25.0, 4.0),
-            Point3::new(90.0, 25.0, 4.0),
-            Some(500.0),
-        ),
+        Move::new(MoveKind::Feed, Point3::new(10.0, 20.0, 5.0), Point3::new(90.0, 20.0, 5.0), Some(500.0)),
+        Move::new(MoveKind::Feed, Point3::new(10.0, 25.0, 4.0), Point3::new(90.0, 25.0, 4.0), Some(500.0)),
     ]);
 
     let closed = boss_model(false);
-    assert_eq!(
-        verify(&path, &ctx(&region, &closed, &tool, Mode::Area)),
-        Vec::new()
-    );
+    assert_eq!(verify(&path, &ctx(&region, &closed, &tool, Mode::Area)), Vec::new());
 
     let open = boss_model(true);
     let warns = verify(&path, &ctx(&region, &open, &tool, Mode::Area));
@@ -139,14 +121,7 @@ fn envelope_mode_with_failed_deepest_plane_refuses_instead_of_missing_shank_hit(
     cx_closed.finish_tol = Some(0.05);
     let closed_warns = verify(&path, &cx_closed);
     assert!(
-        closed_warns.iter().any(|w| matches!(
-            w,
-            Warning::ShankHit {
-                at: 0,
-                part: true,
-                ..
-            }
-        )),
+        closed_warns.iter().any(|w| matches!(w, Warning::ShankHit { at: 0, part: true, .. })),
         "closed model proves shank hit against boss: {closed_warns:?}"
     );
 
@@ -160,15 +135,9 @@ fn envelope_mode_with_failed_deepest_plane_refuses_instead_of_missing_shank_hit(
         .iter()
         .filter(|w| matches!(w, Warning::SectionUnjudged { .. }))
         .collect();
-    assert_eq!(
-        unjudged,
-        vec![&Warning::SectionUnjudged { at: 0, z_mm: 3.0 }],
-        "{open_warns:?}"
-    );
+    assert_eq!(unjudged, vec![&Warning::SectionUnjudged { at: 0, z_mm: 3.0 }], "{open_warns:?}");
     assert!(
-        !open_warns
-            .iter()
-            .any(|w| matches!(w, Warning::ShankHit { .. })),
+        !open_warns.iter().any(|w| matches!(w, Warning::ShankHit { .. })),
         "reach law stands down when plane slice fails: {open_warns:?}"
     );
 }
@@ -187,9 +156,5 @@ fn rapid_only_path_with_closed_or_open_model_does_not_slice_infinity() {
 
     let open = boss_model(true);
     let warns = verify(&path, &ctx(&region, &open, &tool, Mode::Area));
-    assert_eq!(
-        warns,
-        Vec::new(),
-        "high rapid above open model reads no slice: {warns:?}"
-    );
+    assert_eq!(warns, Vec::new(), "high rapid above open model reads no slice: {warns:?}");
 }

@@ -38,55 +38,28 @@ impl Grid {
             }
             segs.extend(pl.windows(2).map(|w| (w[0], w[1])));
         }
-        if segs.len() > u32::MAX as usize
-            || !segs
-                .iter()
-                .all(|(a, b)| crate::finite(&[a.x, a.y, b.x, b.y]))
-        {
+        if segs.len() > u32::MAX as usize || !segs.iter().all(|(a, b)| crate::finite(&[a.x, a.y, b.x, b.y])) {
             return None;
         }
-        let (mut x0, mut y0, mut x1, mut y1) = (
-            f64::INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NEG_INFINITY,
-        );
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         for (a, b) in &segs {
-            (x0, y0, x1, y1) = (
-                x0.min(a.x).min(b.x),
-                y0.min(a.y).min(b.y),
-                x1.max(a.x).max(b.x),
-                y1.max(a.y).max(b.y),
-            );
+            (x0, y0, x1, y1) = (x0.min(a.x).min(b.x), y0.min(a.y).min(b.y), x1.max(a.x).max(b.x), y1.max(a.y).max(b.y));
         }
         if segs.is_empty() {
             (x0, y0, x1, y1) = (0.0, 0.0, 0.0, 0.0);
         }
         let (w, d) = ((x1 - x0).max(0.0), (y1 - y0).max(0.0));
-        let h = cell
-            .max((w * d / MAX_CELLS).sqrt())
-            .max(((w + d) / MAX_CELLS).max(f64::MIN_POSITIVE));
+        let h = cell.max((w * d / MAX_CELLS).sqrt()).max(((w + d) / MAX_CELLS).max(f64::MIN_POSITIVE));
         let (nx, ny) = ((w / h).floor() + 1.0, (d / h).floor() + 1.0);
         if !(h.is_finite() && nx * ny <= 4.0 * MAX_CELLS) {
             return None;
         }
         let (nx, ny) = (nx as usize, ny as usize);
-        let mut grid = Self {
-            segs,
-            x0,
-            y0,
-            h,
-            nx,
-            ny,
-            cells: vec![Vec::new(); nx * ny],
-        };
+        let mut grid = Self { segs, x0, y0, h, nx, ny, cells: vec![Vec::new(); nx * ny] };
         let mut entries = 0_usize;
         for i in 0..grid.segs.len() {
             let (a, b) = grid.segs[i];
-            let ((ia, ja), (ib, jb)) = (
-                grid.cell_of(Point2::new(a.x.min(b.x), a.y.min(b.y))),
-                grid.cell_of(Point2::new(a.x.max(b.x), a.y.max(b.y))),
-            );
+            let ((ia, ja), (ib, jb)) = (grid.cell_of(Point2::new(a.x.min(b.x), a.y.min(b.y))), grid.cell_of(Point2::new(a.x.max(b.x), a.y.max(b.y))));
             entries = entries.saturating_add((ib - ia + 1).saturating_mul(jb - ja + 1));
             if entries > MAX_ENTRIES {
                 return None;
@@ -102,12 +75,8 @@ impl Grid {
 
     /// The cell of `p`, clamped to the grid.
     fn cell_of(&self, p: Point2) -> (usize, usize) {
-        let ix = ((p.x - self.x0) / self.h)
-            .floor()
-            .clamp(0.0, (self.nx - 1) as f64);
-        let iy = ((p.y - self.y0) / self.h)
-            .floor()
-            .clamp(0.0, (self.ny - 1) as f64);
+        let ix = ((p.x - self.x0) / self.h).floor().clamp(0.0, (self.nx - 1) as f64);
+        let iy = ((p.y - self.y0) / self.h).floor().clamp(0.0, (self.ny - 1) as f64);
         (ix as usize, iy as usize)
     }
 
@@ -119,14 +88,8 @@ impl Grid {
         let (ix, iy) = self.cell_of(q);
         // The distance from q to the grid box: a cell of ring m is at least
         // (m - 1) h plus that far from q.
-        let (bx, by) = (
-            self.x0 + self.h * self.nx as f64,
-            self.y0 + self.h * self.ny as f64,
-        );
-        let out = (self.x0 - q.x)
-            .max(q.x - bx)
-            .max(0.0)
-            .hypot((self.y0 - q.y).max(q.y - by).max(0.0));
+        let (bx, by) = (self.x0 + self.h * self.nx as f64, self.y0 + self.h * self.ny as f64);
+        let out = (self.x0 - q.x).max(q.x - bx).max(0.0).hypot((self.y0 - q.y).max(q.y - by).max(0.0));
         let mut best = f64::INFINITY;
         for m in 0..=self.nx.max(self.ny) {
             for (k, j) in self.ring(ix, iy, m) {
@@ -148,54 +111,26 @@ impl Grid {
         let (nx, ny) = (self.nx as isize, self.ny as isize);
         let (cx, cy, m) = (ix as isize, iy as isize, m as isize);
         let inside = move |&(k, j): &(isize, isize)| k >= 0 && j >= 0 && k < nx && j < ny;
-        let rows = (cx - m..=cx + m).flat_map(move |k| {
-            [(k, cy - m), (k, cy + m)]
-                .into_iter()
-                .take(if m == 0 { 1 } else { 2 })
-        });
+        let rows = (cx - m..=cx + m).flat_map(move |k| [(k, cy - m), (k, cy + m)].into_iter().take(if m == 0 { 1 } else { 2 }));
         let cols = (cy - m + 1..cy + m).flat_map(move |j| [(cx - m, j), (cx + m, j)]);
-        rows.chain(cols.filter(move |_| m > 0))
-            .filter(inside)
-            .map(|(k, j)| (k as usize, j as usize))
+        rows.chain(cols.filter(move |_| m > 0)).filter(inside).map(|(k, j)| (k as usize, j as usize))
     }
 
     /// The segments listed in the cells that the box of `a`-`b` grown by
     /// `r` meets (a segment can come more than one time).
-    pub(super) fn near(
-        &self,
-        a: Point2,
-        b: Point2,
-        r: f64,
-    ) -> impl Iterator<Item = (Point2, Point2)> + '_ {
+    pub(super) fn near(&self, a: Point2, b: Point2, r: f64) -> impl Iterator<Item = (Point2, Point2)> + '_ {
         let (i0, j0) = self.cell_of(Point2::new(a.x.min(b.x) - r, a.y.min(b.y) - r));
         let (i1, j1) = self.cell_of(Point2::new(a.x.max(b.x) + r, a.y.max(b.y) + r));
-        (j0..=j1).flat_map(move |j| {
-            (i0..=i1).flat_map(move |k| {
-                self.cells[j * self.nx + k]
-                    .iter()
-                    .map(move |&s| self.segs[s as usize])
-            })
-        })
+        (j0..=j1).flat_map(move |j| (i0..=i1).flat_map(move |k| self.cells[j * self.nx + k].iter().map(move |&s| self.segs[s as usize])))
     }
 }
 
 /// The exact distance between the segments `a`-`b` and `c`-`d`.
 pub(super) fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
-    let cross =
-        |o: Point2, p: Point2, q: Point2| (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
-    let (d1, d2, d3, d4) = (
-        cross(c, d, a),
-        cross(c, d, b),
-        cross(a, b, c),
-        cross(a, b, d),
-    );
-    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
-        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
-    {
+    let cross = |o: Point2, p: Point2, q: Point2| (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+    let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)) {
         return 0.0;
     }
-    seg_dist(a, c, d)
-        .min(seg_dist(b, c, d))
-        .min(seg_dist(c, a, b))
-        .min(seg_dist(d, a, b))
+    seg_dist(a, c, d).min(seg_dist(b, c, d)).min(seg_dist(c, a, b)).min(seg_dist(d, a, b))
 }

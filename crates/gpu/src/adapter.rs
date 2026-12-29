@@ -7,7 +7,7 @@
 //! Provenance: our own adapter policy over wgpu's public
 //! `RequestAdapterOptions` API.
 
-use crate::probe::{Compute, probe};
+use crate::probe::{probe, Compute};
 
 /// Which adapter the device came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,24 +59,10 @@ async fn try_kind(instance: &wgpu::Instance, kind: AdapterKind) -> Result<Headle
         .request_device(&wgpu::DeviceDescriptor::default())
         .await
         .map_err(|err| format!("{} device {name}: {err}", kind.label()))?;
-    let compute = probe(
-        info.backend,
-        &adapter.get_downlevel_capabilities(),
-        &device.limits(),
-    );
+    let compute = probe(info.backend, &adapter.get_downlevel_capabilities(), &device.limits());
     // Report the device that wgpu returned, not the kind that we requested.
-    eprintln!(
-        "GPU adapter: {} {name} (device type {:?})",
-        actual_kind(info.device_type),
-        info.device_type
-    );
-    Ok(HeadlessGpu {
-        device,
-        queue,
-        kind,
-        name,
-        compute,
-    })
+    eprintln!("GPU adapter: {} {name} (device type {:?})", actual_kind(info.device_type), info.device_type);
+    Ok(HeadlessGpu { device, queue, kind, name, compute })
 }
 
 /// Identity for the report only; this does not select an adapter or change fallback policy.
@@ -117,11 +103,7 @@ pub async fn device_async() -> Result<HeadlessGpu, String> {
 pub fn device_for_test(suite: &str) -> Result<Option<HeadlessGpu>, String> {
     match device() {
         Ok(gpu) => {
-            eprintln!(
-                "{suite}: rendering on the {} adapter {}",
-                gpu.kind.label(),
-                gpu.name
-            );
+            eprintln!("{suite}: rendering on the {} adapter {}", gpu.kind.label(), gpu.name);
             Ok(Some(gpu))
         }
         Err(err) => {
@@ -145,13 +127,7 @@ mod reporting_tests {
     #[test]
     fn actual_adapter_kind_does_not_claim_unproven_hardware() {
         use wgpu::DeviceType::*;
-        for (device, label) in [
-            (Cpu, "software"),
-            (IntegratedGpu, "hardware"),
-            (DiscreteGpu, "hardware"),
-            (VirtualGpu, "unknown"),
-            (Other, "unknown"),
-        ] {
+        for (device, label) in [(Cpu, "software"), (IntegratedGpu, "hardware"), (DiscreteGpu, "hardware"), (VirtualGpu, "unknown"), (Other, "unknown")] {
             assert_eq!(super::actual_kind(device), label);
         }
     }

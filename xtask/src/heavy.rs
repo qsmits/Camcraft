@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::heavy_files::{self, Seen};
 use crate::plan::{ALL_CRATES, HEAVY_CRATES, Plan, SHARED, heavy_steps_where};
+use crate::heavy_files::{self, Seen};
 use crate::{assets, fixture_inputs, quick, suites};
 
 /// For each crate dir, the crate dirs that a change in it reaches: itself and every crate that depends on
@@ -17,18 +17,12 @@ pub fn reach(root: &Path) -> Result<BTreeMap<String, BTreeSet<String>>, String> 
     let mut deps: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for &d in ALL_CRATES {
         let file = root.join("crates").join(d).join("Cargo.toml");
-        let text = std::fs::read_to_string(&file)
-            .map_err(|e| format!("gate heavy: cannot read {}: {e}", file.display()))?;
+        let text = std::fs::read_to_string(&file).map_err(|e| format!("gate heavy: cannot read {}: {e}", file.display()))?;
         let mine = deps.entry(d).or_default();
         for line in text.lines() {
             // A dependency key: `camcraft-<dir> = ...` or `camcraft-<dir>.workspace = true`.
-            let Some(rest) = line.trim_start().strip_prefix("camcraft-") else {
-                continue;
-            };
-            let name: String = rest
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
-                .collect();
+            let Some(rest) = line.trim_start().strip_prefix("camcraft-") else { continue };
+            let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
             if let Some(&dep) = ALL_CRATES.iter().find(|c| **c == name && **c != d) {
                 mine.insert(dep);
             }
@@ -86,20 +80,14 @@ pub fn reached(root: &Path, changed: &[String]) -> Result<Reached, String> {
     let (mut libs, mut whole, mut why) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::new());
     let mut maps = None;
     for f in changed {
-        let workspace = matches!(f.as_str(), "Cargo.toml" | "Cargo.lock")
-            || f.starts_with(".cargo/")
-            || f.starts_with("rust-toolchain");
+        let workspace = matches!(f.as_str(), "Cargo.toml" | "Cargo.lock") || f.starts_with(".cargo/") || f.starts_with("rust-toolchain");
         if workspace {
             for d in HEAVY_CRATES {
-                r.crates
-                    .entry((*d).to_string())
-                    .or_insert_with(|| format!("workspace file {f}"));
+                r.crates.entry((*d).to_string()).or_insert_with(|| format!("workspace file {f}"));
             }
             continue;
         }
-        let Some((d, rest)) = f.strip_prefix("crates/").and_then(|x| x.split_once('/')) else {
-            continue;
-        };
+        let Some((d, rest)) = f.strip_prefix("crates/").and_then(|x| x.split_once('/')) else { continue };
         if !ALL_CRATES.contains(&d) {
             continue;
         }
@@ -112,41 +100,25 @@ pub fn reached(root: &Path, changed: &[String]) -> Result<Reached, String> {
                 continue; // deleted flat suite: Cargo no longer has this target
             }
             let name = test.split('/').next().unwrap_or(test);
-            let name = if flat {
-                name.trim_end_matches(".rs")
-            } else {
-                name
-            };
+            let name = if flat { name.trim_end_matches(".rs") } else { name };
             if suites::entry(root, d, name).is_file() {
-                r.targets
-                    .entry(format!("{d}:{name}"))
-                    .or_insert_with(|| format!("suite changed ({f})"));
+                r.targets.entry(format!("{d}:{name}")).or_insert_with(|| format!("suite changed ({f})"));
             } else {
-                r.crates
-                    .entry(d.to_string())
-                    .or_insert_with(|| format!("shared test input {f}"));
+                r.crates.entry(d.to_string()).or_insert_with(|| format!("shared test input {f}"));
             }
         } else if rest.to_ascii_lowercase().ends_with(".md") {
             continue;
         } else {
-            let seen = rest
-                .strip_prefix("src/")
-                .map_or(Seen::Library, |s| heavy_files::seen_by(root, d, s));
+            let seen = rest.strip_prefix("src/").map_or(Seen::Library, |s| heavy_files::seen_by(root, d, s));
             match seen {
                 // #3560: cfg(test) code is not in the library that the other targets and crates link.
                 Seen::UnitTestsOnly(how) if is_heavy(d) => {
-                    r.targets
-                        .entry(format!("{d}:lib"))
-                        .or_insert(format!("{f} changed: {how}"));
+                    r.targets.entry(format!("{d}:lib")).or_insert(format!("{f} changed: {how}"));
                 }
                 // #3560: no other crate links a binary; its integration tests can run it (CARGO_BIN_EXE_*).
                 Seen::BinsOnly(how) if is_heavy(d) => {
-                    for label in
-                        std::iter::once("bins".to_string()).chain(crate::scan::binaries(root, d))
-                    {
-                        r.targets
-                            .entry(format!("{d}:{label}"))
-                            .or_insert_with(|| format!("{f} changed: {how}"));
+                    for label in std::iter::once("bins".to_string()).chain(crate::scan::binaries(root, d)) {
+                        r.targets.entry(format!("{d}:{label}")).or_insert_with(|| format!("{f} changed: {how}"));
                     }
                 }
                 Seen::UnitTestsOnly(_) | Seen::BinsOnly(_) => {}
@@ -155,18 +127,12 @@ pub fn reached(root: &Path, changed: &[String]) -> Result<Reached, String> {
                     // and the heavy binaries whose Gate map names it (the seam that quick uses).
                     if let Some(hits) = gate_map_reach(root, &mut maps, d, rest)? {
                         for (k, how) in hits {
-                            r.targets
-                                .entry(k)
-                                .or_insert_with(|| format!("{f} changed: {how}"));
+                            r.targets.entry(k).or_insert_with(|| format!("{f} changed: {how}"));
                         }
                         continue;
                     }
                     for c in reach.get(d).into_iter().flatten().filter(|c| is_heavy(c)) {
-                        let how = if c == d {
-                            format!("{f} changed")
-                        } else {
-                            format!("depends on {d} ({f} changed)")
-                        };
+                        let how = if c == d { format!("{f} changed") } else { format!("depends on {d} ({f} changed)") };
                         r.crates.entry(c.clone()).or_insert(how);
                     }
                 }
@@ -220,17 +186,9 @@ fn gate_map_reach(
         let (pick, use_sub) = quick::suites_naming(maps, md, m, sub)?;
         // A `#[path]` file has two names (its includer's and its own); one Gate map is enough, as in quick.
         named |= !pick.is_empty();
-        let name = if use_sub {
-            format!("{md}::{m}::{sub}")
-        } else {
-            format!("{md}::{m}")
-        };
-        for k in pick
-            .into_iter()
-            .filter(|k| k.split(':').next().is_some_and(is_heavy))
-        {
-            out.entry(k)
-                .or_insert_with(|| format!("the gate map names {name}"));
+        let name = if use_sub { format!("{md}::{m}::{sub}") } else { format!("{md}::{m}") };
+        for k in pick.into_iter().filter(|k| k.split(':').next().is_some_and(is_heavy)) {
+            out.entry(k).or_insert_with(|| format!("the gate map names {name}"));
         }
     }
     if !named {
@@ -238,10 +196,7 @@ fn gate_map_reach(
     }
     if is_heavy(d) {
         for label in ["lib", "bins", "doc"] {
-            out.insert(
-                format!("{d}:{label}"),
-                format!("the {label} target of {d} compiles it"),
-            );
+            out.insert(format!("{d}:{label}"), format!("the {label} target of {d} compiles it"));
         }
     }
     Ok(Some(out))
@@ -251,56 +206,27 @@ fn gate_map_reach(
 /// `--ignored` step for each reached target. No reached lane gives a plan with a note and no step.
 pub fn plan(root: &Path, changed: &[String]) -> Result<Plan, String> {
     let r = reached(root, changed)?;
-    let mut plan = Plan {
-        notes: Vec::new(),
-        steps: heavy_steps_where(root, &|d, label| r.keeps(d, label)),
-    };
-    plan.notes
-        .push("heavy plan (release --ignored lanes the diff reaches, #2568):".into());
+    let mut plan = Plan { notes: Vec::new(), steps: heavy_steps_where(root, &|d, label| r.keeps(d, label)) };
+    plan.notes.push("heavy plan (release --ignored lanes the diff reaches, #2568):".into());
     for (d, how) in &r.crates {
-        plan.notes
-            .push(format!("  {d} heavy: every target - {how}"));
+        plan.notes.push(format!("  {d} heavy: every target - {how}"));
     }
-    for (k, how) in r
-        .targets
-        .iter()
-        .filter(|(k, _)| !r.crates.contains_key(k.split(':').next().unwrap_or("")))
-    {
+    for (k, how) in r.targets.iter().filter(|(k, _)| !r.crates.contains_key(k.split(':').next().unwrap_or(""))) {
         let (d, label) = k.split_once(':').unwrap_or((k, ""));
-        let planned = plan
-            .steps
-            .iter()
-            .any(|s| s.name == format!("{d} heavy: {label}"));
-        let none = if planned {
-            ""
-        } else {
-            " [no #[ignore]d test: no step]"
-        };
-        plan.notes
-            .push(format!("  {d} heavy: {label} - {how}{none}"));
+        let planned = plan.steps.iter().any(|s| s.name == format!("{d} heavy: {label}"));
+        let none = if planned { "" } else { " [no #[ignore]d test: no step]" };
+        plan.notes.push(format!("  {d} heavy: {label} - {how}{none}"));
     }
     // #3560: each heavy target that the diff does not reach is named, so that a review says "not run".
-    let all: Vec<String> = heavy_steps_where(root, &|_, _| true)
-        .into_iter()
-        .skip(1)
-        .map(|s| s.name)
-        .collect();
+    let all: Vec<String> = heavy_steps_where(root, &|_, _| true).into_iter().skip(1).map(|s| s.name).collect();
     let reached = plan.steps.iter().skip(1).count();
-    let skipped: Vec<&String> = all
-        .iter()
-        .filter(|n| !plan.steps.iter().any(|s| &s.name == *n))
-        .collect();
+    let skipped: Vec<&String> = all.iter().filter(|n| !plan.steps.iter().any(|s| &s.name == *n)).collect();
     for n in &skipped {
-        plan.notes
-            .push(format!("  not run: {n} - the diff does not reach it"));
+        plan.notes.push(format!("  not run: {n} - the diff does not reach it"));
     }
-    plan.notes.push(format!(
-        "  heavy reach: {reached} step(s) reached, {} skipped (not run)",
-        skipped.len()
-    ));
+    plan.notes.push(format!("  heavy reach: {reached} step(s) reached, {} skipped (not run)", skipped.len()));
     if plan.steps.is_empty() {
-        plan.notes
-            .push("  the diff reaches no heavy lane: nothing to run".into());
+        plan.notes.push("  the diff reaches no heavy lane: nothing to run".into());
     }
     Ok(plan)
 }

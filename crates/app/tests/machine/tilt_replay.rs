@@ -22,10 +22,7 @@ fn the_tilthead_replay_turns_the_joint_angles_the_post_judges() {
     )
     .expect("read tilthead");
     let m = parse_mch(&head).expect("the tilthead parses");
-    let tr = Traverse::from_machine(&posting::machine_value_for(&(
-        "tilthead.mch".into(),
-        Some(m.clone()),
-    )));
+    let tr = Traverse::from_machine(&posting::machine_value_for(&("tilthead.mch".into(), Some(m.clone()))));
     assert!(tr.chain.has_pair(), "the tilthead states the A/B pair");
     // The pose letters [10, 20]: the joint angles the check judges for
     // the same pose on this machine - not the letters.
@@ -39,33 +36,16 @@ fn the_tilthead_replay_turns_the_joint_angles_the_post_judges() {
     // leg paces the block on the joint change.
     let feed = Move::new(
         MoveKind::Feed,
-        Point3 {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        Point3 {
-            x: 10.0,
-            y: 0.0,
-            z: 0.0,
-        },
+        Point3 { x: 0.0, y: 0.0, z: 0.0 },
+        Point3 { x: 10.0, y: 0.0, z: 0.0 },
         Some(6000.0),
     )
     .with_axis(angles_to_axis([10.0, 20.0, 0.0]).expect("a direction"));
     let tp = Toolpath::new(vec![feed]);
     let sc = sim::script([("F1", &tp)], &tr);
     let seg = &sc.segs[0];
-    assert_eq!(
-        seg.abc.1,
-        [10.0, 20.0, 0.0],
-        "the seg keeps the pose letters for the axis law"
-    );
-    assert_eq!(
-        seg.rot,
-        Some(([0.0; 3], judged)),
-        "the band shows the joint words: {:?}",
-        seg.rot
-    );
+    assert_eq!(seg.abc.1, [10.0, 20.0, 0.0], "the seg keeps the pose letters for the axis law");
+    assert_eq!(seg.rot, Some(([0.0; 3], judged)), "the band shows the joint words: {:?}", seg.rot);
     // The leg time divides the JOINT change at the cut rate 2000
     // deg/min - never the letters' 20 deg = 0.6 s.
     let want = 60.0 * judged[0].abs().max(judged[1].abs()) / 2000.0;

@@ -123,26 +123,15 @@ fn the_wrapped_catalog_rough_cuts_in_the_groove_and_refuses_with_its_old_levels(
         panic!("the committed Wrap rough cuts beside the model: {err:?}");
     }
     let rough = crate::model::find_by_name(&world, "Wrap rough").expect("Wrap rough");
-    let mut params = crate::model::operation_of(&world, &rough)
-        .expect("operation")
-        .params;
+    let mut params = crate::model::operation_of(&world, &rough).expect("operation").params;
     match &mut params {
-        OpParams::RotaryOffset {
-            stepdown,
-            stock_to_leave,
-            ..
-        } => {
-            assert_eq!(
-                (*stepdown, *stock_to_leave),
-                (0.25, 0.1),
-                "the case's levels"
-            );
+        OpParams::RotaryOffset { stepdown, stock_to_leave, .. } => {
+            assert_eq!((*stepdown, *stock_to_leave), (0.25, 0.1), "the case's levels");
             (*stepdown, *stock_to_leave) = (1.0, 0.3);
         }
         other => panic!("Wrap rough is a Rotary Offset, got {other:?}"),
     }
-    let edit =
-        crate::commands::EditOperationParams::new(&world, "Wrap rough", params).expect("edit");
+    let edit = crate::commands::EditOperationParams::new(&world, "Wrap rough", params).expect("edit");
     History::default().execute(&world, edit);
     let err = match crate::commands::GenerateOperation::new(&world, "Wrap rough") {
         Err(err) => err,

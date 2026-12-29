@@ -1,7 +1,7 @@
 //! Numeric domain (#3657 review 2): overflow after unit conversion, incremental addition or the arc radius square is refused by line; caller options are validated.
 //! Provenance: AGENTS.md Prime Directive (refuse, never emit changed geometry); IEEE 754 binary64 range.
 
-use camcraft_gcode::{GcodeError, MAX_ABS_MM, ParseOptions, ReferencePositions, WorkOffset};
+use camcraft_gcode::{GcodeError, ParseOptions, ReferencePositions, WorkOffset, MAX_ABS_MM};
 use camcraft_geometry::geometry::Point3;
 
 use crate::{parse_in_time, refusal};
@@ -32,15 +32,9 @@ fn incremental_sum_past_the_domain_refuses() {
 
 #[test]
 fn huge_arc_radius_refuses_instead_of_a_straight_move() {
-    let e = refusal(&format!(
-        "G21 G90\nG0 X0 Y0\nG2 X10. Y0 R{} F100\n",
-        huge(201)
-    ));
+    let e = refusal(&format!("G21 G90\nG0 X0 Y0\nG2 X10. Y0 R{} F100\n", huge(201)));
     assert!(out_of_range_on(&e, 3), "{e:?}");
-    let e = refusal(&format!(
-        "G21 G90 G90.1\nG0 X0 Y0\nG2 X10. Y0 I{} J0 F100\n",
-        huge(200)
-    ));
+    let e = refusal(&format!("G21 G90 G90.1\nG0 X0 Y0\nG2 X10. Y0 I{} J0 F100\n", huge(200)));
     assert!(out_of_range_on(&e, 3), "absolute centre: {e:?}");
 }
 
@@ -72,28 +66,13 @@ fn bad_caller_options_refuse_before_line_one() {
     bad.push(("dialect.chip_break_retract_mm", o));
     let mut refs = ReferencePositions::zero();
     refs.wcs_origins[WorkOffset::G57.index()] = Some(Point3::new(0.0, 1e300, 0.0));
-    bad.push((
-        "references.wcs_origins[3]",
-        ParseOptions {
-            references: refs,
-            ..Default::default()
-        },
-    ));
+    bad.push(("references.wcs_origins[3]", ParseOptions { references: refs, ..Default::default() }));
     let mut refs = ReferencePositions::zero();
     refs.g28 = Some(Point3::new(0.0, 0.0, f64::NEG_INFINITY));
-    bad.push((
-        "references.g28",
-        ParseOptions {
-            references: refs,
-            ..Default::default()
-        },
-    ));
+    bad.push(("references.g28", ParseOptions { references: refs, ..Default::default() }));
     for (want, opts) in bad {
         let e = parse_in_time("G21 G90\nG0 X1.\n", &opts).expect_err(want);
-        assert!(
-            matches!(&e, GcodeError::InvalidOptions { field, .. } if field == want),
-            "{want}: {e:?}"
-        );
+        assert!(matches!(&e, GcodeError::InvalidOptions { field, .. } if field == want), "{want}: {e:?}");
         assert_eq!(e.line(), 0);
     }
 }

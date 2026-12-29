@@ -17,9 +17,7 @@
 use super::common::solid_part::{P2, cap, rect, walls};
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly};
 use camcraft_app::geometry::{Mesh, Triangle};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::machining3d::Entry3D;
@@ -41,10 +39,7 @@ const BASE: f64 = 30.0;
 /// A boss of half width `boss` (from `step` up to `top`) on a base of half
 /// width `base` (Z 0..`step`), centred at the origin, one closed shell.
 fn stepped(base: f64, boss: f64, step: f64, top: f64) -> Mesh {
-    let (o, b): (Vec<P2>, Vec<P2>) = (
-        rect(-base, -base, base, base),
-        rect(-boss, -boss, boss, boss),
-    );
+    let (o, b): (Vec<P2>, Vec<P2>) = (rect(-base, -base, base, base), rect(-boss, -boss, boss, boss));
     let mut f: Vec<Triangle> = Vec::new();
     walls(&o, 0.0, step, true, &mut f);
     cap(&o, None, 0.0, false, &mut f);
@@ -90,55 +85,24 @@ fn contour_op() -> OpParams {
 fn generate(stock: Option<Mesh>) -> (Toolpath, Vec<Warning>) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", stepped(BASE, 10.0, 5.0, TOP)),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", stepped(BASE, 10.0, 5.0, TOP)));
     match stock {
         Some(casting) => {
             h.execute(&world, ImportModel::from_mesh("casting", casting));
-            let shape = StockShape::FromModel {
-                source: "casting".into(),
-            };
-            h.execute(
-                &world,
-                SetStock::new(&world, shape, Location::default()).expect("stock"),
-            );
-            h.execute(
-                &world,
-                SetStockSourceOnly::new(&world, true).expect("raw stock only"),
-            );
+            let shape = StockShape::FromModel { source: "casting".into() };
+            h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+            h.execute(&world, SetStockSourceOnly::new(&world, true).expect("raw stock only"));
         }
         None => {
-            let shape = StockShape::Box {
-                dx: 70.0,
-                dy: 70.0,
-                dz: TOP,
-            };
-            h.execute(
-                &world,
-                SetStock::new(&world, shape, Location::default()).expect("stock"),
-            );
+            let shape = StockShape::Box { dx: 70.0, dy: 70.0, dz: TOP };
+            h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
         }
     }
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let op = CreateOperation::new(
-        &world,
-        "C1",
-        TOOL,
-        SrcRef::Entity("part".into()),
-        contour_op(),
-    );
+    let op = CreateOperation::new(&world, "C1", TOOL, SrcRef::Entity("part".into()), contour_op());
     h.execute(&world, op.expect("create"));
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "C1").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
     let e = model::find_by_name(&world, "C1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     (tp.path.clone(), tp.warnings.clone())
@@ -167,12 +131,7 @@ fn the_base_ring_starts_where_a_near_net_casting_stands_in_its_reach() {
     // The casting's base stands to Z 7: the first level under it is Z 6,
     // one stepdown or less under the casting there. Over it only the
     // casting's boss stands, out of the base ring's reach.
-    assert_eq!(
-        base_ring_levels(&path),
-        vec![6.0, 3.0, 0.0],
-        "{:?}",
-        path.notes
-    );
+    assert_eq!(base_ring_levels(&path), vec![6.0, 3.0, 0.0], "{:?}", path.notes);
     // The plunge to Z 6 bites 1 mm into the casting's base: the depth law
     // re-reads it against the casting under the tool, not its Z 15 top.
     assert_eq!(warns, Vec::new());
@@ -181,11 +140,6 @@ fn the_base_ring_starts_where_a_near_net_casting_stands_in_its_reach() {
 #[test]
 fn a_box_stock_over_the_whole_part_keeps_the_base_ring_from_top_z() {
     let (path, warns) = generate(None);
-    assert_eq!(
-        base_ring_levels(&path),
-        vec![12.0, 9.0, 6.0, 3.0, 0.0],
-        "{:?}",
-        path.notes
-    );
+    assert_eq!(base_ring_levels(&path), vec![12.0, 9.0, 6.0, 3.0, 0.0], "{:?}", path.notes);
     assert_eq!(warns, Vec::new());
 }

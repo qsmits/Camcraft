@@ -38,11 +38,7 @@ pub(super) fn ask(state: &mut State) {
 }
 
 fn tools(n: usize) -> String {
-    if n == 1 {
-        "1 tool".to_owned()
-    } else {
-        format!("{n} tools")
-    }
+    if n == 1 { "1 tool".to_owned() } else { format!("{n} tools") }
 }
 
 /// The confirm's words.
@@ -52,45 +48,17 @@ pub(crate) fn confirm(n: usize) -> String {
 
 /// The question: a kit prompt over the window.
 pub(super) fn confirms(ctx: &egui::Context, state: &mut State) {
-    let Some(asked) = state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.shelf.unused.clone())
-    else {
-        return;
-    };
+    let Some(asked) = state.tool_library.as_ref().and_then(|v| v.shelf.unused.clone()) else { return };
     let ok = confirm(asked.len());
-    let labels = Labels {
-        ok: &ok,
-        left: None,
-        cancel: "Cancel",
-    };
+    let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::ToolLibraryToolDelete);
-    let answer = kit_prompt::ask(
-        ctx,
-        Id::unique("tool-library-unused-prompt"),
-        ("delete", "Remove unused tools", Tone::Danger),
-        &labels,
-        keys,
-        |ui| {
-            let mut list = asked
-                .iter()
-                .take(NAMED)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", ");
-            if asked.len() > NAMED {
-                list = format!("{list} and {} more", asked.len() - NAMED);
-            }
-            kit_prompt::message(
-                ui,
-                format!(
-                    "No operation uses {}: {list}. One undo brings them back.",
-                    tools(asked.len())
-                ),
-            );
-        },
-    );
+    let answer = kit_prompt::ask(ctx, Id::unique("tool-library-unused-prompt"), ("delete", "Remove unused tools", Tone::Danger), &labels, keys, |ui| {
+        let mut list = asked.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+        if asked.len() > NAMED {
+            list = format!("{list} and {} more", asked.len() - NAMED);
+        }
+        kit_prompt::message(ui, format!("No operation uses {}: {list}. One undo brings them back.", tools(asked.len())));
+    });
     let Some(answer) = answer else { return };
     if let Some(v) = state.tool_library.as_mut() {
         v.shelf.unused = None;

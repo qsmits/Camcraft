@@ -28,18 +28,11 @@ impl State {
     pub(super) fn ask_step_units(&mut self, path: PathBuf, as_fixture: Option<Option<String>>) {
         // #3659: a second file never replaces the question of the first; the
         // same file asks once (by path).
-        let known = self
-            .step_units_ask
-            .iter()
-            .chain(self.step_units_waiting.iter())
-            .any(|a| a.path == path);
+        let known = self.step_units_ask.iter().chain(self.step_units_waiting.iter()).any(|a| a.path == path);
         if known {
             return;
         }
-        *self.status = format!(
-            "{} states no length unit - choose the unit it was drawn in",
-            file_label(&path)
-        );
+        *self.status = format!("{} states no length unit - choose the unit it was drawn in", file_label(&path));
         let ask = StepUnitsAsk { path, as_fixture };
         if self.step_units_ask.is_none() {
             self.step_units_ask = Some(ask);
@@ -61,14 +54,9 @@ impl State {
     /// The answer to the question: import the file again in `unit`, or,
     /// with `None`, import nothing. Without a question it does nothing.
     pub(crate) fn resolve_step_units(&mut self, unit: Option<Unit>) {
-        let Some(ask) = self.step_units_ask.take() else {
-            return;
-        };
+        let Some(ask) = self.step_units_ask.take() else { return };
         let Some(unit) = unit else {
-            *self.status = format!(
-                "import of {} cancelled: the file states no length unit",
-                file_label(&ask.path)
-            );
+            *self.status = format!("import of {} cancelled: the file states no length unit", file_label(&ask.path));
             self.promote_step_units_question();
             return;
         };
@@ -81,9 +69,7 @@ impl State {
     /// start clears the choice: a unit chosen for one import never waits
     /// for a later import of the same file (#3166 review).
     pub(super) fn take_step_units(&mut self, path: &Path) -> Option<Unit> {
-        self.step_units_next
-            .take()
-            .and_then(|(p, unit)| (p == path).then_some(unit))
+        self.step_units_next.take().and_then(|(p, unit)| (p == path).then_some(unit))
     }
 }
 
@@ -97,26 +83,13 @@ mod worker_lost_tests {
     #[test]
     fn a_lost_import_worker_promotes_the_waiting_question() {
         let mut state = State::new();
-        state.step_units_waiting.push_back(StepUnitsAsk {
-            path: PathBuf::from("waiting.step"),
-            as_fixture: None,
-        });
+        state.step_units_waiting.push_back(StepUnitsAsk { path: PathBuf::from("waiting.step"), as_fixture: None });
         let (tx, rx) = std::sync::mpsc::channel();
         drop(tx);
         state.import.rx = Some(rx);
         state.poll_import();
         assert_eq!(*state.status, "import failed - see Issues");
-        assert!(
-            state
-                .import
-                .failure
-                .as_ref()
-                .is_some_and(|f| f.cause().contains("worker")),
-            "the reason is the Issues row"
-        );
-        assert_eq!(
-            state.step_units_ask.as_ref().map(|a| a.path.clone()),
-            Some(PathBuf::from("waiting.step"))
-        );
+        assert!(state.import.failure.as_ref().is_some_and(|f| f.cause().contains("worker")), "the reason is the Issues row");
+        assert_eq!(state.step_units_ask.as_ref().map(|a| a.path.clone()), Some(PathBuf::from("waiting.step")));
     }
 }

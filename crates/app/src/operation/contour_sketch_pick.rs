@@ -61,9 +61,7 @@ pub fn sketch_z_range_fresh(
             return Some(Err("the DXF profile is gone"));
         };
         let Some(pose) = crate::sketch::world_pose(world, &entity) else {
-            return Some(Err(
-                "the DXF profile has no stock to lie on - set up stock first",
-            ));
+            return Some(Err("the DXF profile has no stock to lie on - set up stock first"));
         };
         for chain in sketch.data.chains().all() {
             for p in chain.sample(0.1) {
@@ -164,9 +162,7 @@ pub(super) fn visit_src_chains(
             }
         }
         SrcRef::Stock => {
-            return Err(GenError::Invalid(
-                "stock source is not a DXF profile".into(),
-            ));
+            return Err(GenError::Invalid("stock source is not a DXF profile".into()));
         }
     }
     Ok(())
@@ -182,9 +178,7 @@ pub fn sketch_chain_infos_fresh(world: &World, src: &SrcRef) -> Vec<SketchChainI
     let mut infos = Vec::new();
     let mut auto = super::dxf_outline::AutoSides::default();
     let _ = visit_src_chains(world, src, |entity_name, _, chain, label| {
-        let sure = chain
-            .nesting()
-            .filter(|_| auto.unsure(world, entity_name, chain.id()).is_none());
+        let sure = chain.nesting().filter(|_| auto.unsure(world, entity_name, chain.id()).is_none());
         let auto_side = sure.and_then(|res| {
             res.as_ref().ok().map(|n| match n.role {
                 LoopRole::Outer => Side::Outside,
@@ -228,11 +222,10 @@ pub(super) fn collect_chains(
         // too, rather than assuming a micron grid covers huge translations.
         let coordinate_scale = chain.bounds().map_or(0.0, |(lo, hi)| {
             lo.x.abs().max(lo.y.abs()).max(hi.x.abs()).max(hi.y.abs())
-        }) + pose.pos.x.abs().max(pose.pos.y.abs()).max(pose.pos.z.abs())
-            + 1.0;
+        }) + pose.pos.x.abs().max(pose.pos.y.abs()).max(pose.pos.z.abs()) + 1.0;
         let arithmetic = 64.0 * f64::EPSILON;
-        let sample_error =
-            chain.chord_error(tolerance) * (1.0 + arithmetic) + arithmetic * coordinate_scale;
+        let sample_error = chain.chord_error(tolerance) * (1.0 + arithmetic)
+            + arithmetic * coordinate_scale;
         if (closed && pts.len() < 3) || (!closed && pts.len() < 2) {
             return Err(GenError::Invalid(format!(
                 "{label} has too few points to machine"
@@ -261,11 +254,7 @@ pub(super) fn collect_chains(
                 }
             }
             if open_side.is_none() && op_side != Side::Auto {
-                let word = if op_side == Side::Inside {
-                    "Inside"
-                } else {
-                    "Outside"
-                };
+                let word = if op_side == Side::Inside { "Inside" } else { "Outside" };
                 open_side_err = Some(format!(
                     "{label} is an open sketch chain - {word} side compensation is not allowed on open chains; choose Side 'Auto' or pick closed chains"
                 ));
@@ -287,17 +276,12 @@ pub(super) fn collect_chains(
         } else {
             natural_auto = true;
             if let Some(nest) = chain.nesting() {
-                let unsure = nest
-                    .is_ok()
-                    .then(|| auto.unsure(world, entity_name, chain_id))
-                    .flatten();
+                let unsure = nest.is_ok().then(|| auto.unsure(world, entity_name, chain_id)).flatten();
                 match (nest, unsure) {
                     // #9580: the nesting does not know an outline that is broken.
                     (Ok(_), Some(why)) => {
                         let way_out = super::dxf_outline::SIDE_WAY_OUT;
-                        auto_role_err = Some(format!(
-                            "{label}: cannot determine inside vs outside automatically ({why}) - {way_out}"
-                        ));
+                        auto_role_err = Some(format!("{label}: cannot determine inside vs outside automatically ({why}) - {way_out}"));
                     }
                     (Ok(n), None) => {
                         parent = n.parent;
@@ -350,19 +334,9 @@ pub(super) fn stamp_authored_direction(
     hash: &mut std::hash::DefaultHasher,
 ) {
     use std::hash::Hasher;
-    let super::OpParams::Contour {
-        chain_overrides,
-        climb,
-        ..
-    } = params
-    else {
-        return;
-    };
+    let super::OpParams::Contour { chain_overrides, climb, .. } = params else { return };
     stamp_drawn_centerlines(world, src, chain_overrides, *climb, hash);
-    if !chain_overrides
-        .iter()
-        .any(|row| matches!(row.side, Some(ChainSide::Left | ChainSide::Right)))
-    {
+    if !chain_overrides.iter().any(|row| matches!(row.side, Some(ChainSide::Left | ChainSide::Right))) {
         return;
     }
     // Scope the corrected side/room laws to operations using the new values,
@@ -373,9 +347,8 @@ pub(super) fn stamp_authored_direction(
     // Chain IDs round to 1e-6 mm, but a smaller redraw of any wall or path can
     // change a room verdict. Unset and closed neighbors count, so stamp each
     // source drawing as a whole, once.
-    let drawings: std::collections::BTreeSet<_> = crate::sketch_model::source_profiles(world, src)
-        .into_iter()
-        .collect();
+    let drawings: std::collections::BTreeSet<_> =
+        crate::sketch_model::source_profiles(world, src).into_iter().collect();
     for name in &drawings {
         if let Some((_, sketch)) = crate::sketch::find(world, name) {
             hash.write(b"open-chain-drawing-4717");
@@ -385,13 +358,10 @@ pub(super) fn stamp_authored_direction(
         }
     }
     let _ = visit_src_chains(world, src, |entity, _, chain, _| {
-        if !chain.is_closed()
-            && chain_overrides.iter().any(|row| {
-                row.entity == entity
-                    && row.chain == chain.id()
-                    && matches!(row.side, Some(ChainSide::Left | ChainSide::Right))
-            })
-        {
+        if !chain.is_closed() && chain_overrides.iter().any(|row| {
+            row.entity == entity && row.chain == chain.id()
+                && matches!(row.side, Some(ChainSide::Left | ChainSide::Right))
+        }) {
             hash.write(b"open-chain-authored-direction-4717");
             hash.write_usize(entity.len());
             hash.write(entity.as_bytes());
@@ -417,11 +387,8 @@ fn stamp_drawn_centerlines(
 ) {
     use std::hash::Hasher;
     let _ = visit_src_chains(world, src, |entity, _, chain, _| {
-        let sided = rows.iter().any(|row| {
-            row.entity == entity
-                && row.chain == chain.id()
-                && matches!(row.side, Some(ChainSide::Left | ChainSide::Right))
-        });
+        let sided = rows.iter().any(|row| row.entity == entity && row.chain == chain.id()
+            && matches!(row.side, Some(ChainSide::Left | ChainSide::Right)));
         if !chain.is_closed() && !sided && chain.authored_reversed() == climb {
             hash.write(b"open-centerline-drawn-5606");
             hash.write_usize(entity.len());

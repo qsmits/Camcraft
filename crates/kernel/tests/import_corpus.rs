@@ -216,7 +216,10 @@ fn corrupt_native_files_never_panic_or_hang() {
                 .unwrap_or_default();
             // Measured in place: the port's B-rep is no longer `Clone` at
             // the pinned commit (#916), and a measure leaves it as it was.
-            let bbox = imp.as_mut().ok().and_then(|i| k.measure(&mut i.brep).ok());
+            let bbox = imp
+                .as_mut()
+                .ok()
+                .and_then(|i| k.measure(&mut i.brep).ok());
             let mut imp = port_verdict(imp.map(|i| i.brep), &mut k);
             if !notes.is_empty() {
                 imp = format!("{imp} [{}]", notes.join("; "));

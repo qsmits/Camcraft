@@ -38,10 +38,7 @@ fn two_ops() -> ShellUi {
 /// The words on operation `name`'s row, from one Browser pass.
 fn live_of(st: &crate::state::State, name: &str) -> Option<String> {
     let (rows, leaves) = panes::browser_rows(st);
-    let ix = leaves
-        .iter()
-        .position(|l| matches!(l, Leaf::Op(n) if n == name))
-        .expect("a row for the operation");
+    let ix = leaves.iter().position(|l| matches!(l, Leaf::Op(n) if n == name)).expect("a row for the operation");
     rows[ix].live.clone()
 }
 
@@ -50,11 +47,7 @@ type Reply = mpsc::Sender<
 >;
 
 /// Contour1 runs with `total` announced steps and `done` of them done.
-fn run_contour(
-    st: &mut crate::state::State,
-    total: u64,
-    done: u64,
-) -> (std::sync::Arc<std::sync::atomic::AtomicBool>, Reply) {
+fn run_contour(st: &mut crate::state::State, total: u64, done: u64) -> (std::sync::Arc<std::sync::atomic::AtomicBool>, Reply) {
     let (tx, rx) = mpsc::channel();
     st.gen_jobs.run_with("Contour1", rx);
     let (flag, progress) = st.gen_jobs.running_handles().expect("a running job");
@@ -70,11 +63,7 @@ fn a_running_3d_job_shows_its_percent_on_its_row() {
     let mut sh = two_ops();
     let _job = run_contour(&mut sh.state, 4, 1);
     assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("25 %"));
-    assert_eq!(
-        live_of(&sh.state, "Contour2"),
-        None,
-        "an idle operation says nothing"
-    );
+    assert_eq!(live_of(&sh.state, "Contour2"), None, "an idle operation says nothing");
     // The percent grows with the job: a changed input shows at once.
     let (_, progress) = sh.state.gen_jobs.running_handles().expect("running");
     progress.add_steps(2);
@@ -94,11 +83,7 @@ fn a_queued_operation_says_that_it_waits() {
     let _job = run_contour(&mut sh.state, 0, 0);
     sh.state.gen_jobs.queue_for_test("Contour2");
     assert_eq!(live_of(&sh.state, "Contour2").as_deref(), Some("wait"));
-    assert_eq!(
-        live_of(&sh.state, "Contour1").as_deref(),
-        Some("busy"),
-        "the running one is not 'waiting'"
-    );
+    assert_eq!(live_of(&sh.state, "Contour1").as_deref(), Some("busy"), "the running one is not 'waiting'");
 }
 
 #[test]
@@ -107,20 +92,9 @@ fn cancel_on_a_row_stops_that_operation_and_keeps_the_queue() {
     let (flag, _tx) = run_contour(&mut sh.state, 4, 1);
     sh.state.gen_jobs.queue_for_test("Contour2");
     assert!(sh.state.cancel_generation_of("Contour1"));
-    assert!(
-        flag.load(Ordering::Relaxed),
-        "the running job's cancel flag is set"
-    );
-    assert_eq!(
-        sh.state.gen_jobs.queued(),
-        ["Contour2"],
-        "the rest of the queue is kept"
-    );
-    assert_eq!(
-        live_of(&sh.state, "Contour1"),
-        None,
-        "its row is quiet again"
-    );
+    assert!(flag.load(Ordering::Relaxed), "the running job's cancel flag is set");
+    assert_eq!(sh.state.gen_jobs.queued(), ["Contour2"], "the rest of the queue is kept");
+    assert_eq!(live_of(&sh.state, "Contour1"), None, "its row is quiet again");
 }
 
 #[test]
@@ -131,18 +105,14 @@ fn cancel_on_a_queued_row_takes_only_that_operation_out() {
     assert!(sh.state.cancel_generation_of("Contour2"));
     assert!(sh.state.gen_jobs.queued().is_empty());
     assert!(!flag.load(Ordering::Relaxed), "the running job goes on");
-    assert!(
-        !sh.state.cancel_generation_of("Contour2"),
-        "nothing is in work for it now"
-    );
+    assert!(!sh.state.cancel_generation_of("Contour2"), "nothing is in work for it now");
 }
 
 /// One row in the kit Browser with the live words, as the pane draws it.
 fn live_row() -> Harness<'static, (BrowserState, Vec<Act>)> {
     let rows = vec![tree_rows::Row {
         label: "Op".into(),
-        suffix: String::new(),
-        subtitle: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: tree_rows::Kind::Op,
         icon: None,
         state: Some(row_state(Word::Stale, "2D Contour")),
@@ -153,16 +123,13 @@ fn live_row() -> Harness<'static, (BrowserState, Vec<Act>)> {
         depth: 2,
     }];
     let leaves = vec![Leaf::Op("Op".into())];
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(248.0, 80.0))
-        .build_ui_state(
-            move |ui, (browser, acts): &mut (BrowserState, Vec<Act>)| {
-                let (_, next) =
-                    browser_kit::show(ui, browser, &rows, &leaves, &HashMap::new(), None);
-                acts.extend(next);
-            },
-            (BrowserState::default(), Vec::new()),
-        );
+    let mut h = Harness::builder().with_size(Vec2::new(248.0, 80.0)).build_ui_state(
+        move |ui, (browser, acts): &mut (BrowserState, Vec<Act>)| {
+            let (_, next) = browser_kit::show(ui, browser, &rows, &leaves, &HashMap::new(), None);
+            acts.extend(next);
+        },
+        (BrowserState::default(), Vec::new()),
+    );
     h.run_steps(2);
     h
 }
@@ -170,11 +137,7 @@ fn live_row() -> Harness<'static, (BrowserState, Vec<Act>)> {
 #[test]
 fn the_cancel_action_of_a_row_in_work_asks_to_cancel_that_row() {
     let mut h = live_row();
-    assert_eq!(
-        h.get_by_label("Browser: Op").value().as_deref(),
-        Some("25 %"),
-        "the words are the row's value"
-    );
+    assert_eq!(h.get_by_label("Browser: Op").value().as_deref(), Some("25 %"), "the words are the row's value");
     h.get_by_label("Browser: Op").hover();
     h.run_steps(3);
     h.get_by_label(&cancel_label("Op")).click();
@@ -189,22 +152,13 @@ fn one_snapshot_for_each_pass_and_none_when_idle() {
     let mut sh = two_ops();
     let before = crate::gen_worker::row_builds();
     let (rows, _) = panes::browser_rows(&sh.state);
-    assert!(
-        rows.iter()
-            .filter(|r| r.kind == tree_rows::Kind::Op)
-            .count()
-            >= 2
-    );
+    assert!(rows.iter().filter(|r| r.kind == tree_rows::Kind::Op).count() >= 2);
     assert_eq!(crate::gen_worker::row_builds(), before, "idle: no snapshot");
     let _job = run_contour(&mut sh.state, 4, 1);
     sh.state.gen_jobs.queue_for_test("Contour2");
     let before = crate::gen_worker::row_builds();
     let _ = panes::browser_rows(&sh.state);
-    assert_eq!(
-        crate::gen_worker::row_builds() - before,
-        1,
-        "one for the pass, not one for each row"
-    );
+    assert_eq!(crate::gen_worker::row_builds() - before, 1, "one for the pass, not one for each row");
 }
 
 /// A Regenerate round keeps its flag and one sink for each operation; the
@@ -214,55 +168,18 @@ fn a_batch_row_shows_its_own_sink_and_the_overlay_counts_the_round() {
     let mut sh = two_ops();
     stale_contour(&mut sh.state);
     let (_round, _tx) = sh.state.hold_batch_for_test();
-    let sink = sh
-        .state
-        .gen_jobs
-        .batch
-        .as_ref()
-        .and_then(|b| b.watch.sinks.first().map(|(_, s)| std::sync::Arc::clone(s)))
-        .expect("a sink");
+    let sink = sh.state.gen_jobs.batch.as_ref().and_then(|b| b.watch.sinks.first().map(|(_, s)| std::sync::Arc::clone(s))).expect("a sink");
     sink.add_total(4);
     sink.add_steps(2);
-    let name = sh
-        .state
-        .gen_jobs
-        .batch
-        .as_ref()
-        .and_then(|b| b.round_names().next().map(str::to_owned))
-        .expect("a name");
+    let name = sh.state.gen_jobs.batch.as_ref().and_then(|b| b.round_names().next().map(str::to_owned)).expect("a name");
     assert_eq!(live_of(&sh.state, &name).as_deref(), Some("50 %"));
-    let p = sh
-        .state
-        .generation_progress_of(&name)
-        .expect("the operation's own reading");
-    assert_eq!(
-        p.percent,
-        Some(50),
-        "the operation page and the Jobs tab read the sink too"
-    );
-    assert_eq!(
-        p.label, name,
-        "the operation's own reading, not the round's overlay label"
-    );
-    assert_eq!(
-        sh.state.generation_word(&name).as_deref(),
-        Some("Generating 50 %"),
-        "the operation page keeps its longer words"
-    );
+    let p = sh.state.generation_progress_of(&name).expect("the operation's own reading");
+    assert_eq!(p.percent, Some(50), "the operation page and the Jobs tab read the sink too");
+    assert_eq!(p.label, name, "the operation's own reading, not the round's overlay label");
+    assert_eq!(sh.state.generation_word(&name).as_deref(), Some("Generating 50 %"), "the operation page keeps its longer words");
     let overlay = sh.state.gen_progress().expect("the overlay");
-    assert!(
-        overlay.label.contains("0 finished, round 1"),
-        "{}",
-        overlay.label
-    );
-    assert!(
-        overlay_text(&GenProgress {
-            secs: 0.0,
-            ..overlay
-        })
-        .contains(" - 50 % - "),
-        "the one operation's percent"
-    );
+    assert!(overlay.label.contains("0 finished, round 1"), "{}", overlay.label);
+    assert!(overlay_text(&GenProgress { secs: 0.0, ..overlay }).contains(" - 50 % - "), "the one operation's percent");
 }
 
 /// Cancel on the row of a batch's operation cancels the batch: the shared
@@ -273,38 +190,15 @@ fn cancel_on_a_batch_row_sets_the_batch_flag_and_writes_nothing() {
     stale_contour(&mut sh.state);
     let before = sh.state.history.done_len();
     let (round, tx) = sh.state.hold_batch_for_test();
-    let flag = sh
-        .state
-        .gen_jobs
-        .batch
-        .as_ref()
-        .map(|b| std::sync::Arc::clone(&b.watch.cancel))
-        .expect("a flag");
-    let name = sh
-        .state
-        .gen_jobs
-        .batch
-        .as_ref()
-        .and_then(|b| b.round_names().next().map(str::to_owned))
-        .expect("a name");
+    let flag = sh.state.gen_jobs.batch.as_ref().map(|b| std::sync::Arc::clone(&b.watch.cancel)).expect("a flag");
+    let name = sh.state.gen_jobs.batch.as_ref().and_then(|b| b.round_names().next().map(str::to_owned)).expect("a name");
     assert!(sh.state.cancel_generation_of(&name));
-    assert!(
-        flag.load(Ordering::Relaxed),
-        "the batch's running jobs are told to stop"
-    );
+    assert!(flag.load(Ordering::Relaxed), "the batch's running jobs are told to stop");
     assert!(sh.state.gen_jobs.batch.is_none(), "the batch ends");
-    assert!(
-        sh.state.status.contains("regenerate all cancelled"),
-        "{}",
-        sh.state.status
-    );
+    assert!(sh.state.status.contains("regenerate all cancelled"), "{}", sh.state.status);
     let _ = tx.send(round.finish());
     sh.state.poll_generation();
-    assert_eq!(
-        sh.state.history.done_len(),
-        before,
-        "a cancelled batch writes no history entry"
-    );
+    assert_eq!(sh.state.history.done_len(), before, "a cancelled batch writes no history entry");
 }
 
 /// The overlay's Cancel sets the same flag (`abandon`).
@@ -313,13 +207,7 @@ fn the_overlay_cancel_sets_the_batch_flag() {
     let mut sh = two_ops();
     stale_contour(&mut sh.state);
     let _held = sh.state.hold_batch_for_test();
-    let flag = sh
-        .state
-        .gen_jobs
-        .batch
-        .as_ref()
-        .map(|b| std::sync::Arc::clone(&b.watch.cancel))
-        .expect("a flag");
+    let flag = sh.state.gen_jobs.batch.as_ref().map(|b| std::sync::Arc::clone(&b.watch.cancel)).expect("a flag");
     sh.state.cancel_generation();
     assert!(flag.load(Ordering::Relaxed));
 }
@@ -332,25 +220,10 @@ fn a_real_batch_counts_into_the_sinks_of_its_round() {
     sh.state.gen_jobs.background = true;
     stale_contour(&mut sh.state);
     sh.state.regenerate_all();
-    let sinks: Vec<_> = sh
-        .state
-        .gen_jobs
-        .batch
-        .as_ref()
-        .map(|b| {
-            b.watch
-                .sinks
-                .iter()
-                .map(|(_, s)| std::sync::Arc::clone(s))
-                .collect()
-        })
-        .expect("a batch");
+    let sinks: Vec<_> = sh.state.gen_jobs.batch.as_ref().map(|b| b.watch.sinks.iter().map(|(_, s)| std::sync::Arc::clone(s)).collect()).expect("a batch");
     assert!(!sinks.is_empty());
     sh.state.settle();
-    assert!(
-        sinks.iter().all(|s| s.reading().complete),
-        "the worker installed each sink"
-    );
+    assert!(sinks.iter().all(|s| s.reading().complete), "the worker installed each sink");
 }
 
 /// The next round keeps the flag and counts the earlier round's operations
@@ -362,10 +235,7 @@ fn the_next_round_keeps_the_flag_and_counts_the_finished_operations() {
     assert_eq!((first.completed, first.round), (0, 1));
     let next = first.next(&["c".to_owned()]);
     assert_eq!((next.completed, next.round), (2, 2));
-    assert!(
-        std::sync::Arc::ptr_eq(&flag, &next.cancel),
-        "one flag for the whole batch"
-    );
+    assert!(std::sync::Arc::ptr_eq(&flag, &next.cancel), "one flag for the whole batch");
     assert_eq!(next.sinks.len(), 1);
 }
 
@@ -380,19 +250,14 @@ fn cancel_on_a_batch_row_keeps_the_single_operations_queued_behind_it() {
     assert_eq!(live_of(&sh.state, "Contour2").as_deref(), Some("wait"));
     assert!(sh.state.cancel_generation_of("Contour1"));
     assert!(sh.state.gen_jobs.batch.is_none(), "the batch ends");
-    assert_eq!(
-        sh.state.gen_jobs.queued(),
-        ["Contour2"],
-        "the queue is kept"
-    );
+    assert_eq!(sh.state.gen_jobs.queued(), ["Contour2"], "the queue is kept");
 }
 
 fn rows_with_live(n: usize, live: Option<usize>) -> (Vec<tree_rows::Row>, Vec<Leaf>) {
     let rows = (0..n)
         .map(|ix| tree_rows::Row {
             label: format!("Op{ix}"),
-            suffix: String::new(),
-            subtitle: String::new(),
+            suffix: String::new(), subtitle: String::new(),
             kind: tree_rows::Kind::Op,
             icon: None,
             state: Some(row_state(Word::Stale, "2D Contour")),
@@ -416,18 +281,11 @@ fn only_a_row_in_work_gets_cancel_texts() {
     let before = cancel_pairs();
     let acts = RowActions::new(&idle, &keys);
     assert_eq!(cancel_pairs(), before, "an idle frame makes no Cancel text");
-    assert!(
-        acts.of(&idle).iter().all(Vec::is_empty),
-        "and no row has an action"
-    );
+    assert!(acts.of(&idle).iter().all(Vec::is_empty), "and no row has an action");
     let (busy, leaves) = rows_with_live(50, Some(7));
     let keys = browser_kit::keys(&busy, &leaves);
     let acts = RowActions::new(&busy, &keys);
-    assert_eq!(
-        cancel_pairs() - before,
-        1,
-        "one text for the one row in work, not one for each row"
-    );
+    assert_eq!(cancel_pairs() - before, 1, "one text for the one row in work, not one for each row");
     let all = acts.of(&busy);
     assert_eq!(all.iter().filter(|a| !a.is_empty()).count(), 1);
     assert_eq!(all[7][0].label, cancel_label("Op7"));
@@ -448,11 +306,7 @@ fn a_round_of_300_operations_searches_no_sink_by_name() {
     sh.state.gen_jobs.batch.as_mut().expect("a batch").watch = watch;
     let before = crate::gen_batch::sink_finds();
     let rows = sh.state.generation_rows();
-    assert_eq!(
-        crate::gen_batch::sink_finds(),
-        before,
-        "no search of the sinks by name"
-    );
+    assert_eq!(crate::gen_batch::sink_finds(), before, "no search of the sinks by name");
     assert_eq!(rows.of("Op299").map(|g| g.word.as_str()), Some("50 %"));
     assert_eq!(rows.of("Op0").map(|g| g.word.as_str()), Some("busy"));
     assert!(rows.of("Contour1").is_none());

@@ -32,11 +32,7 @@ use crate::geo2d::{Loop, Point2, Region};
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     (p.x - a.x - dx * t).hypot(p.y - a.y - dy * t)
 }
 
@@ -50,9 +46,7 @@ fn thin_loop(pts: &[Point2], tol: f64) -> Vec<Point2> {
     }
     let first = pts[0];
     let from_first = |i: usize| (pts[i].x - first.x).hypot(pts[i].y - first.y);
-    let far = (1..n)
-        .max_by(|&i, &j| from_first(i).total_cmp(&from_first(j)))
-        .unwrap_or(n / 2);
+    let far = (1..n).max_by(|&i, &j| from_first(i).total_cmp(&from_first(j))).unwrap_or(n / 2);
     // The loop as an open run that ends where it starts (index `n` is
     // the first vertex again), split at the far vertex.
     let at = |i: usize| pts[i % n];
@@ -80,12 +74,7 @@ fn thin_loop(pts: &[Point2], tol: f64) -> Vec<Point2> {
             runs.push((m, j));
         }
     }
-    let out: Vec<Point2> = pts
-        .iter()
-        .zip(&keep)
-        .filter(|(_, k)| **k)
-        .map(|(p, _)| *p)
-        .collect();
+    let out: Vec<Point2> = pts.iter().zip(&keep).filter(|(_, k)| **k).map(|(p, _)| *p).collect();
     if out.len() < 3 { pts.to_vec() } else { out }
 }
 
@@ -98,19 +87,11 @@ pub(super) fn within(r: &Region, tol: f64) -> Option<Region> {
         return None;
     }
     let before: usize = r.loops().iter().map(|l| l.points().len()).sum();
-    let thinned: Vec<Vec<Point2>> = r
-        .loops()
-        .iter()
-        .map(|l| thin_loop(l.points(), tol))
-        .collect();
+    let thinned: Vec<Vec<Point2>> = r.loops().iter().map(|l| thin_loop(l.points(), tol)).collect();
     if thinned.iter().map(Vec::len).sum::<usize>() >= before {
         return None;
     }
-    let loops: Vec<Loop> = thinned
-        .into_iter()
-        .map(Loop::new)
-        .collect::<Result<_, _>>()
-        .ok()?;
+    let loops: Vec<Loop> = thinned.into_iter().map(Loop::new).collect::<Result<_, _>>().ok()?;
     let out = Region::new(loops).ok()?;
     // Reject obvious component/hole changes. Normalization may still
     // reorder boundaries; final clipping in `open` enforces containment.

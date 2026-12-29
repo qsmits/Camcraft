@@ -23,13 +23,8 @@ pub struct SetSetupPostOptions {
 }
 
 impl SetSetupPostOptions {
-    pub fn new(
-        world: &World,
-        setup: &str,
-        next: Option<PostOptions>,
-    ) -> Result<Self, CommandError> {
-        let entity = model::find_by_name(world, setup)
-            .ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
+    pub fn new(world: &World, setup: &str, next: Option<PostOptions>) -> Result<Self, CommandError> {
+        let entity = model::find_by_name(world, setup).ok_or_else(|| CommandError::NotFound(setup.to_string()))?;
         let prev = entity
             .entity_view(world)
             .try_get::<&SetupDef>(|d| d.post_options)
@@ -40,11 +35,7 @@ impl SetSetupPostOptions {
                 Some(_) => format!("setup '{setup}' already has those post options"),
             }));
         }
-        Ok(Self {
-            setup: setup.to_owned(),
-            prev,
-            next,
-        })
+        Ok(Self { setup: setup.to_owned(), prev, next })
     }
 
     #[must_use]

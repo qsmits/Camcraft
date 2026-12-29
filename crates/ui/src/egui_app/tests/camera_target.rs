@@ -4,16 +4,12 @@
 //! the readings are equal and lie on the part, not at the envelope centre.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
+use camcraft_app::testkit;
 use super::*;
 use camcraft_app::machine::{self, AxisLimits, Machine};
-use camcraft_app::testkit;
 
 fn ax(name: &str, travel: (f64, f64)) -> AxisLimits {
-    AxisLimits {
-        name: name.into(),
-        travel: Some(travel),
-        ..AxisLimits::default()
-    }
+    AxisLimits { name: name.into(), travel: Some(travel), ..AxisLimits::default() }
 }
 
 /// A mill whose travel box is far from symmetric about the seed's block
@@ -21,11 +17,7 @@ fn ax(name: &str, travel: (f64, f64)) -> AxisLimits {
 fn mill() -> Machine {
     Machine {
         model: "Pivot mill".into(),
-        axes: vec![
-            ax("X", (-100.0, 1400.0)),
-            ax("Y", (-700.0, 400.0)),
-            ax("Z", (-500.0, 0.0)),
-        ],
+        axes: vec![ax("X", (-100.0, 1400.0)), ax("Y", (-700.0, 400.0)), ax("Z", (-500.0, 0.0))],
         ..Machine::default()
     }
 }
@@ -46,44 +38,29 @@ fn frame(state: &mut State) -> [f64; 3] {
 /// fitted margin), well away from the envelope centre.
 fn assert_on_part(t: [f64; 3], what: &str) {
     let inside = (0..3).all(|k| (-2.0..=[62.0, 62.0, 32.0][k]).contains(&t[k]));
-    assert!(
-        inside,
-        "{what}: the pivot {t:?} is not on the part and stock"
-    );
+    assert!(inside, "{what}: the pivot {t:?} is not on the part and stock");
 }
 
 #[test]
 fn frame_target_is_the_same_with_the_envelope_on_and_off() {
     let mut state = seeded_with_mill();
-    assert!(
-        machine::work_envelope(&state.world).is_ok(),
-        "the mill states its travel"
-    );
+    assert!(machine::work_envelope(&state.world).is_ok(), "the mill states its travel");
     state.show_work_envelope = false;
     let off = frame(&mut state);
     state.show_work_envelope = true;
-    assert!(
-        !crate::work_envelope::envelope_lines(&state).is_empty(),
-        "the envelope draws"
-    );
+    assert!(!crate::work_envelope::envelope_lines(&state).is_empty(), "the envelope draws");
     let on = frame(&mut state);
     assert_eq!(on, off, "the envelope moved the frame target");
     assert_on_part(on, "frame");
     let dist = state.cam.dist;
     state.show_work_envelope = false;
     frame(&mut state);
-    assert_eq!(
-        state.cam.dist, dist,
-        "the envelope changed the frame distance"
-    );
+    assert_eq!(state.cam.dist, dist, "the envelope changed the frame distance");
 }
 
 #[test]
 fn open_frames_the_part_with_the_envelope_on_and_off() {
-    let path = std::env::temp_dir().join(format!(
-        "camcraft-1997-pivot-{}.camproj",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("camcraft-1997-pivot-{}.camproj", std::process::id()));
     let mut fixture = seeded_with_mill();
     fixture.run(CommandKind::SaveProjectFile(path.clone()));
     assert!(fixture.status.starts_with("saved"), "{}", fixture.status);
@@ -98,26 +75,12 @@ fn open_frames_the_part_with_the_envelope_on_and_off() {
         state.run(CommandKind::OpenProjectFile(path.clone()));
         assert!(state.status.starts_with("opened"), "{}", state.status);
         let lines = crate::work_envelope::envelope_lines(&state);
-        assert_eq!(
-            lines.is_empty(),
-            !shown,
-            "the reopened mill's envelope draws only when shown"
-        );
+        assert_eq!(lines.is_empty(), !shown, "the reopened mill's envelope draws only when shown");
         let t = state.cam.target;
-        assert_on_part(
-            t,
-            if shown {
-                "open, envelope on"
-            } else {
-                "open, envelope off"
-            },
-        );
+        assert_on_part(t, if shown { "open, envelope on" } else { "open, envelope off" });
         readings.push((t, state.cam.dist));
     }
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        readings[0], readings[1],
-        "the envelope moved the open target"
-    );
+    assert_eq!(readings[0], readings[1], "the envelope moved the open target");
     assert_eq!(readings[0].0, framed, "open frames as the F key does");
 }

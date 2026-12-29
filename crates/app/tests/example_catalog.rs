@@ -19,24 +19,19 @@ mod support;
 use support::*;
 include!("example_catalog/case_probe_face.rs");
 
-#[path = "example_catalog/contract.rs"]
-mod contract;
-#[path = "example_catalog/klartext_readback.rs"]
-mod klartext_readback;
-#[path = "example_catalog/opened.rs"]
-mod opened;
+#[path = "example_catalog/contract.rs"] mod contract;
+#[path = "example_catalog/opened.rs"] mod opened;
 #[path = "example_catalog/refusal.rs"]
 mod refusal;
+#[path = "example_catalog/klartext_readback.rs"]
+mod klartext_readback;
 
 /// #2865: three original parts demonstrate the five additional turning kinds.
 #[test]
 fn turning_cases_cover_five_additional_kinds() {
     for (case, kinds) in [
         ("bushing", &["BORING", "FORM TURNING"][..]),
-        (
-            "contour-finishes",
-            &["CHAMFERING", "MULTI-PASS TURNING"][..],
-        ),
+        ("contour-finishes", &["CHAMFERING", "MULTI-PASS TURNING"][..]),
         ("taper-finish", &["TAPER TURNING"][..]),
     ] {
         let dir = repo(&format!("examples/catalog/turning/{case}"));
@@ -48,10 +43,7 @@ fn turning_cases_cover_five_additional_kinds() {
             .filter_map(|line| line.split(" - ").nth(1))
             .collect();
         assert_eq!(actual, kinds, "turning/{case} operation kinds");
-        assert!(
-            program.contains("G18"),
-            "turning/{case} states the ZX plane"
-        );
+        assert!(program.contains("G18"), "turning/{case} states the ZX plane");
         assert!(!program.lines().any(|line| word(line, 'Y').is_some()));
     }
 }
@@ -68,10 +60,7 @@ fn groove_part_off_case_has_two_named_test_results() {
     let listing = String::from_utf8_lossy(&output.stdout);
     for action in ["regenerates", "rebuilds"] {
         let name = format!("catalog_turning_groove_part_off::{action}: test");
-        assert!(
-            listing.lines().any(|line| line == name),
-            "missing case test {name}"
-        );
+        assert!(listing.lines().any(|line| line == name), "missing case test {name}");
     }
 }
 
@@ -93,35 +82,19 @@ mod catalog_multiaxis_indexed {
         let poses = [(90.0, 0.0), (-90.0, 0.0), (30.0, 30.0)];
         let posted = [(90.0, 0.0), (-90.0, 0.0), (33.69, 25.659)];
         for (((name, entity), (a, b)), (pa, pb)) in ops.iter().zip(poses).zip(posted) {
-            assert_eq!(
-                operation::status_of(&w, entity),
-                operation::OpStatus::Ok,
-                "{name} saved cache"
-            );
+            assert_eq!(operation::status_of(&w, entity), operation::OpStatus::Ok, "{name} saved cache");
             let op = model::operation_of(&w, entity).expect("pocket operation");
-            let OpParams::Pocket {
-                tilt: Some(tilt), ..
-            } = op.params
-            else {
+            let OpParams::Pocket { tilt: Some(tilt), .. } = op.params else {
                 panic!("{name} must be an indexed pocket");
             };
             assert_eq!((tilt.a_deg, tilt.b_deg), (a, b), "{name} orientation");
             let blocks = section(&program, name);
-            assert!(
-                blocks.iter().any(|l| word(l, 'A') == Some(pa)),
-                "{name} posts A{pa}"
-            );
-            assert!(
-                blocks.iter().any(|l| word(l, 'B') == Some(pb)),
-                "{name} posts B{pb}"
-            );
+            assert!(blocks.iter().any(|l| word(l, 'A') == Some(pa)), "{name} posts A{pa}");
+            assert!(blocks.iter().any(|l| word(l, 'B') == Some(pb)), "{name} posts B{pb}");
             assert!(blocks.iter().any(|l| l.starts_with("G01 ")), "{name} cuts");
         }
         let part = model::find_by_name(&w, "indexed").expect("embedded model");
-        assert!(
-            camcraft_app::model_source::of(&w, &part).is_none(),
-            "portable model"
-        );
+        assert!(camcraft_app::model_source::of(&w, &part).is_none(), "portable model");
     }
     #[test]
     fn regenerates() {
@@ -255,27 +228,13 @@ fn section<'a>(program: &'a str, op: &str) -> Vec<&'a str> {
 #[test]
 fn turning_cone_thread_case_posts_the_taper_and_the_thread() {
     let dir = repo("examples/catalog/turning/cone-thread");
-    let case = CatalogCase {
-        family: "turning".into(),
-        name: "cone-thread".into(),
-        dir: dir.clone(),
-    };
-    assert!(
-        dir.is_dir(),
-        "catalog case turning/cone-thread is missing: {}",
-        dir.display()
-    );
+    let case = CatalogCase { family: "turning".into(), name: "cone-thread".into(), dir: dir.clone() };
+    assert!(dir.is_dir(), "catalog case turning/cone-thread is missing: {}", dir.display());
     assert_case_layout(&case);
     let program = fs::read_to_string(dir.join("cone-thread.nc")).expect("read cone-thread.nc");
 
-    assert!(
-        program.contains("G18"),
-        "a lathe program states the ZX plane"
-    );
-    assert!(
-        !program.lines().any(|l| word(l, 'Y').is_some()),
-        "a 2-axis lathe program has no Y word"
-    );
+    assert!(program.contains("G18"), "a lathe program states the ZX plane");
+    assert!(!program.lines().any(|l| word(l, 'Y').is_some()), "a 2-axis lathe program has no Y word");
     let kinds: Vec<&str> = program
         .lines()
         .filter(|l| l.starts_with("(OPERATION: "))
@@ -283,14 +242,7 @@ fn turning_cone_thread_case_posts_the_taper_and_the_thread() {
         .collect();
     assert_eq!(
         kinds,
-        [
-            "FACING",
-            "PROFILE ROUGH",
-            "PROFILE FINISH",
-            "GROOVE FINISH",
-            "THREADING",
-            "PARTING"
-        ],
+        ["FACING", "PROFILE ROUGH", "PROFILE FINISH", "GROOVE FINISH", "THREADING", "PARTING"],
         "face, rough profile, finish profile, the neck, the thread, part-off - in this order"
     );
 
@@ -304,68 +256,32 @@ fn turning_cone_thread_case_posts_the_taper_and_the_thread() {
         .filter_map(|l| Some((word(l, 'X')?, word(l, 'Z')?)))
         .filter(|&(x, z)| x < 20.0 && (20.0..=58.5).contains(&z))
         .collect();
-    assert!(
-        cone.len() >= 2,
-        "the finish ride has no blocks on the cone: {finish:?}"
-    );
+    assert!(cone.len() >= 2, "the finish ride has no blocks on the cone: {finish:?}");
     let span = (cone[cone.len() - 1].1 - cone[0].1).abs(); // either way along the cone (#8351)
-    assert!(
-        span > 30.0,
-        "the cone blocks span {span} mm of the 40 mm taper: {cone:?}"
-    );
+    assert!(span > 30.0, "the cone blocks span {span} mm of the 40 mm taper: {cone:?}");
     for w in cone.windows(2) {
         let ((x0, z0), (x1, z1)) = (w[0], w[1]);
         let slope = (x1 - x0) / (z1 - z0);
-        assert!(
-            (slope + 0.25).abs() < 0.005,
-            "X{x0} Z{z0} to X{x1} Z{z1} is off the taper: {slope}"
-        );
-        assert!(
-            x0 < 20.0 && x1 > 10.0,
-            "X{x0} to X{x1} is outside the 20 to 10 mm cone"
-        );
+        assert!((slope + 0.25).abs() < 0.005, "X{x0} Z{z0} to X{x1} Z{z1} is off the taper: {slope}");
+        assert!(x0 < 20.0 && x1 > 10.0, "X{x0} to X{x1} is outside the 20 to 10 mm cone");
     }
 
     // The thread: G32 passes at the 1.5 mm lead, the last one at the
     // M10x1.5 root diameter, from the end face side down to the neck.
     let thread = section(&program, "Thread");
-    assert!(
-        thread
-            .iter()
-            .any(|l| l.starts_with("(T0303 ") && l.contains("THREADING INSERT")),
-        "{thread:?}"
-    );
-    assert!(
-        thread
-            .iter()
-            .any(|l| l.starts_with("G32 ") && l.ends_with("F1.5")),
-        "no G32 pass at lead 1.5: {thread:?}"
-    );
-    assert!(
-        thread.contains(&"G01 X8.16 Z77.4 F0.05"),
-        "the last pass enters at the 8.16 mm root: {thread:?}"
-    );
-    assert!(
-        thread.contains(&"G32 Z63.9 F1.5"),
-        "each pass ends at the neck, Z63.9: {thread:?}"
-    );
-    assert!(
-        !program.contains("G76"),
-        "this case posts G32 passes, not the G76 cycle"
-    );
+    assert!(thread.iter().any(|l| l.starts_with("(T0303 ") && l.contains("THREADING INSERT")), "{thread:?}");
+    assert!(thread.iter().any(|l| l.starts_with("G32 ") && l.ends_with("F1.5")), "no G32 pass at lead 1.5: {thread:?}");
+    assert!(thread.contains(&"G01 X8.16 Z77.4 F0.05"), "the last pass enters at the 8.16 mm root: {thread:?}");
+    assert!(thread.contains(&"G32 Z63.9 F1.5"), "each pass ends at the neck, Z63.9: {thread:?}");
+    assert!(!program.contains("G76"), "this case posts G32 passes, not the G76 cycle");
 
     // The neck and the part-off: the 3 mm blade, to X8 and to the axis.
     // The part-off plane is Z15, the end face of the part. The whole 3 mm
     // kerf is on the bar side (Z12 to Z15), so the orientation 2 blade
     // posts its low edge at Z12 (#3452).
-    assert!(
-        section(&program, "Neck").contains(&"G01 X8. Z60. F0.02"),
-        "the neck is 8 mm at Z60"
-    );
-    assert!(
-        section(&program, "Part off").contains(&"G01 X0. Z12. F0.02"),
-        "the part-off reaches the axis at the low edge Z12, its kerf Z12..15 below the part (#3452)"
-    );
+    assert!(section(&program, "Neck").contains(&"G01 X8. Z60. F0.02"), "the neck is 8 mm at Z60");
+    assert!(section(&program, "Part off").contains(&"G01 X0. Z12. F0.02"),
+        "the part-off reaches the axis at the low edge Z12, its kerf Z12..15 below the part (#3452)");
 }
 
 /// The G word and the Z word of each motion block of a posted program.
@@ -373,13 +289,8 @@ fn motion_blocks(nc: &str) -> Vec<(&str, f64)> {
     nc.lines()
         .filter_map(|line| {
             let mut words = line.split_whitespace();
-            let g = words
-                .next()
-                .filter(|w| matches!(*w, "G00" | "G01" | "G02" | "G03"))?;
-            let z = words
-                .find_map(|w| w.strip_prefix('Z'))?
-                .parse::<f64>()
-                .ok()?;
+            let g = words.next().filter(|w| matches!(*w, "G00" | "G01" | "G02" | "G03"))?;
+            let z = words.find_map(|w| w.strip_prefix('Z'))?.parse::<f64>().ok()?;
             Some((g, z))
         })
         .collect()
@@ -401,55 +312,27 @@ fn contour_tabs_case_posts_the_lead_moves_and_the_tab_lifts() {
     // the other way (G03).
     let lead_ins = |z: f64| blocks.iter().filter(|b| b.0 == "G03" && b.1 == z).count();
     assert_eq!(lead_ins(4.0), 1, "one lead-in arc on the whole ring at Z4");
-    assert_eq!(
-        lead_ins(2.0),
-        1,
-        "one lead-in arc on the whole ring at Z2, the tab top"
-    );
-    assert_eq!(
-        lead_ins(0.0),
-        1,
-        "one lead-in arc at Z0: the runs between the tabs are linked over them"
-    );
+    assert_eq!(lead_ins(2.0), 1, "one lead-in arc on the whole ring at Z2, the tab top");
+    assert_eq!(lead_ins(0.0), 1, "one lead-in arc at Z0: the runs between the tabs are linked over them");
 
     // A lift goes from a cut level to a height above the stock top (Z6).
     // The block before it is the end of the linear lead-out. #3678: a rise
     // after a G01 that went down is a peck retract, not a lift.
-    let rises: Vec<usize> = (2..blocks.len())
-        .filter(|&i| blocks[i - 1].1 <= 4.0 && blocks[i].1 > 6.0)
-        .collect();
+    let rises: Vec<usize> =
+        (2..blocks.len()).filter(|&i| blocks[i - 1].1 <= 4.0 && blocks[i].1 > 6.0).collect();
     let peck = |i: usize| blocks[i - 1].0 == "G01" && blocks[i - 2].1 > blocks[i - 1].1;
     let (pecks, lifts): (Vec<usize>, Vec<usize>) = rises.into_iter().partition(|&i| peck(i));
-    assert!(
-        pecks.is_empty(),
-        "no dive pecks: the Z0 runs after a tab come down on the ring"
-    );
+    assert!(pecks.is_empty(), "no dive pecks: the Z0 runs after a tab come down on the ring");
     assert_eq!(lifts.len(), 3, "each level ends with one lift");
     for &i in &lifts {
-        assert_eq!(
-            blocks[i - 1].0,
-            "G01",
-            "the block before lift {i} is the linear lead-out"
-        );
+        assert_eq!(blocks[i - 1].0, "G01", "the block before lift {i} is the linear lead-out");
     }
     // Over a tab: a G01 up from Z0 to Z2.05, G01 at Z2.05, a G01 down to Z0.
     let rides: Vec<usize> = (1..blocks.len().saturating_sub(2))
-        .filter(|&i| {
-            blocks[i - 1].1 == 0.0
-                && blocks[i] == ("G01", 2.05)
-                && blocks[i + 1] == ("G01", 2.05)
-                && blocks[i + 2] == ("G01", 0.0)
-        })
+        .filter(|&i| blocks[i - 1].1 == 0.0 && blocks[i] == ("G01", 2.05) && blocks[i + 1] == ("G01", 2.05) && blocks[i + 2] == ("G01", 0.0))
         .collect();
-    assert_eq!(
-        rides.len(),
-        3,
-        "the Z0 level rides over three tabs just above the tab top"
-    );
-    assert!(
-        !blocks.iter().any(|b| b.1 < 0.0),
-        "no block goes below the stock bottom (Z0)"
-    );
+    assert_eq!(rides.len(), 3, "the Z0 level rides over three tabs just above the tab top");
+    assert!(!blocks.iter().any(|b| b.1 < 0.0), "no block goes below the stock bottom (Z0)");
 }
 
 /// #2862: the hole-work example keeps the four hole operations and posts
@@ -457,71 +340,43 @@ fn contour_tabs_case_posts_the_lead_moves_and_the_tab_lifts() {
 #[test]
 fn hole_work_case_posts_drilling_cycles_and_thread_helix() {
     let dir = repo("examples/catalog/2d/hole-work");
-    let case = CatalogCase {
-        family: "2d".into(),
-        name: "hole-work".into(),
-        dir,
-    };
+    let case = CatalogCase { family: "2d".into(), name: "hole-work".into(), dir };
     assert_case_layout(&case);
     let nc = fs::read_to_string(case.dir.join("hole-work.nc")).expect("read hole-work.nc");
-    let kinds: Vec<_> = nc
-        .lines()
-        .filter(|line| line.starts_with("(OPERATION: "))
-        .filter_map(|line| line.split(" - ").nth(1))
-        .collect();
+    let kinds: Vec<_> = nc.lines().filter(|line| line.starts_with("(OPERATION: "))
+        .filter_map(|line| line.split(" - ").nth(1)).collect();
     assert_eq!(kinds, ["DRILL", "BORE", "CIRCULAR", "DRILL", "THREAD"]);
     let section = |name: &str| -> Vec<&str> {
         let header = format!("(OPERATION: {name} ");
-        nc.lines()
-            .skip_while(|line| !line.starts_with(&header))
-            .skip(1)
-            .take_while(|line| !line.starts_with("(OPERATION: "))
-            .collect()
+        nc.lines().skip_while(|line| !line.starts_with(&header)).skip(1)
+            .take_while(|line| !line.starts_with("(OPERATION: ")).collect()
     };
     let bolt = section("Bolt circle");
     for xy in ["X0. Y30.", "X30. Y0.", "X0. Y-30.", "X-30. Y0."] {
-        assert!(
-            bolt.iter()
-                .any(|line| line.starts_with(&format!("G81 {xy} Z-2.803 "))),
-            "missing bolt-circle drilling cycle at {xy}"
-        );
+        assert!(bolt.iter().any(|line| line.starts_with(&format!("G81 {xy} Z-2.803 "))),
+            "missing bolt-circle drilling cycle at {xy}");
     }
     for name in ["Bore", "Circular"] {
-        assert!(
-            section(name).iter().any(|line| line.starts_with("G03 ")),
-            "{name} must retain circular interpolation"
-        );
+        assert!(section(name).iter().any(|line| line.starts_with("G03 ")),
+            "{name} must retain circular interpolation");
     }
     assert!(section("Tap drill").contains(&"G81 X0. Y0. Z4. R20. F80."));
     let thread = section("Thread");
-    let helix: Vec<_> = thread
-        .iter()
-        .filter(|line| {
-            let words: Vec<_> = line.split_whitespace().collect();
-            matches!(words.first(), Some(&"G02" | &"G03"))
-                && ['X', 'Y', 'Z', 'I', 'J']
-                    .iter()
-                    .all(|address| words.iter().any(|word| word.starts_with(*address)))
-        })
-        .collect();
-    assert_eq!(
-        helix.len(),
-        12,
-        "three thread passes each have four helical blocks"
-    );
+    let helix: Vec<_> = thread.iter().filter(|line| {
+        let words: Vec<_> = line.split_whitespace().collect();
+        matches!(words.first(), Some(&"G02" | &"G03"))
+            && ['X', 'Y', 'Z', 'I', 'J'].iter().all(|address|
+                words.iter().any(|word| word.starts_with(*address)))
+    }).collect();
+    assert_eq!(helix.len(), 12, "three thread passes each have four helical blocks");
     let z = |line: &str| -> f64 {
-        line.split_whitespace()
-            .find_map(|word| word.strip_prefix('Z'))
-            .expect("helix Z")
-            .parse()
-            .expect("numeric helix Z")
+        line.split_whitespace().find_map(|word| word.strip_prefix('Z'))
+            .expect("helix Z").parse().expect("numeric helix Z")
     };
     for pass in helix.as_chunks::<4>().0 {
         assert_eq!(z(pass[0]), 8.313, "thread entry rises a quarter pitch");
         assert_eq!(z(pass[3]), 9.875, "thread exit rises another quarter pitch");
-        assert!(
-            (z(pass[2]) - z(pass[1]) - 0.625).abs() < 0.001,
-            "half a turn must rise half the 1.25 mm pitch"
-        );
+        assert!((z(pass[2]) - z(pass[1]) - 0.625).abs() < 0.001,
+            "half a turn must rise half the 1.25 mm pitch");
     }
 }

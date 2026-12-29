@@ -5,7 +5,7 @@ use crate::component_geometry::GeometryError;
 use crate::frame::FrameError;
 use crate::holder_profile::EnvelopeError;
 use crate::lathe_holder::LatheBodyError;
-use crate::mesh_file::{MAX_BODY_FACETS, MeshFileError};
+use crate::mesh_file::{MeshFileError, MAX_BODY_FACETS};
 
 /// Why a mesh body is refused.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,9 +54,7 @@ impl core::fmt::Display for MeshBodyError {
                  chord tried (#1041: a coarser mesh is not made yet) - export it again simpler, or as an STL"
             ),
             Self::EmptyFrameName => write!(f, "a coordinate system of the body needs a name"),
-            Self::Frame { name, err } => {
-                write!(f, "the coordinate system '{name}' is refused: {err}")
-            }
+            Self::Frame { name, err } => write!(f, "the coordinate system '{name}' is refused: {err}"),
             Self::NoMount { found } => write!(
                 f,
                 "the body has no mounting coordinate system (MCS or MCS_INSERT), so it cannot be placed: {found}"
@@ -84,10 +82,7 @@ impl core::fmt::Display for MeshBodyError {
                  mounting frame's +Z must point toward the machine"
             ),
             Self::Envelope(e) => write!(f, "the body is refused: {e}"),
-            Self::Outline => write!(
-                f,
-                "the body's envelope cannot be drawn as an outline that encloses it"
-            ),
+            Self::Outline => write!(f, "the body's envelope cannot be drawn as an outline that encloses it"),
             Self::Geometry(e) => write!(f, "{e}"),
             Self::Lathe(e) => write!(f, "the lathe body is refused: {e}"),
         }

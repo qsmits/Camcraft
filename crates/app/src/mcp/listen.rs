@@ -18,9 +18,9 @@
 
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -30,8 +30,8 @@ mod limits;
 use limits::SessionLimits;
 #[path = "listen_session.rs"]
 mod session;
+use session::{serve_client, End, QueuedClient, SessionArgs};
 use super::wire::{Listener, Stream};
-use session::{End, QueuedClient, SessionArgs, serve_client};
 
 /// How often a blocked wait looks at the stop flag: the bound on how
 /// long dropping an [`Inbox`] can take.
@@ -91,13 +91,7 @@ impl Request {
     #[must_use]
     pub fn pair(line: impl Into<String>) -> (Self, Receiver<Option<String>>) {
         let (reply, rx) = mpsc::channel();
-        (
-            Self {
-                line: line.into(),
-                reply,
-            },
-            rx,
-        )
+        (Self { line: line.into(), reply }, rx)
     }
 
     #[must_use]
@@ -154,35 +148,16 @@ impl Inbox {
         let thread = std::thread::Builder::new()
             .name("camcraft-mcp".into())
             .spawn(move || {
-                let limits = SessionLimits {
-                    idle,
-                    hello: HELLO_TIMEOUT,
-                    max_session: MAX_SESSION,
-                };
-                let args = SessionArgs {
-                    tx: &tx,
-                    stop: &flag,
-                    wake: &wake,
-                    token: None,
-                    limits,
-                };
+                let limits = SessionLimits { idle, hello: HELLO_TIMEOUT, max_session: MAX_SESSION };
+                let args = SessionArgs { tx: &tx, stop: &flag, wake: &wake, token: None, limits };
                 accept_loop(&Listener::Tcp(listener), &args);
             })?;
         if idle.is_zero() {
             tracing::info!("mcp: listening on {addr} (idle expiry disabled)");
         } else {
-            tracing::info!(
-                "mcp: listening on {addr} (an idle client is dropped after {}s)",
-                idle.as_secs()
-            );
+            tracing::info!("mcp: listening on {addr} (an idle client is dropped after {}s)", idle.as_secs());
         }
-        Ok(Self {
-            rx,
-            addr: Some(addr),
-            stop,
-            thread: Some(thread),
-            link: None,
-        })
+        Ok(Self { rx, addr: Some(addr), stop, thread: Some(thread), link: None })
     }
 
     /// Open the UI link (#3751) in the link folder `dir`: a local socket
@@ -196,12 +171,7 @@ impl Inbox {
     }
 
     /// [`Inbox::link`] with custom deadlines (#3873: tests use a short one).
-    pub fn link_with_timeouts(
-        dir: &Path,
-        wake: Wake,
-        idle: Duration,
-        hello_timeout: Duration,
-    ) -> std::io::Result<Self> {
+    pub fn link_with_timeouts(dir: &Path, wake: Wake, idle: Duration, hello_timeout: Duration) -> std::io::Result<Self> {
         let (listener, registration, token) = link::open(dir)?;
         listener.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
@@ -210,32 +180,12 @@ impl Inbox {
         let thread = std::thread::Builder::new()
             .name("camcraft-ui-link".into())
             .spawn(move || {
-                let limits = SessionLimits {
-                    idle,
-                    hello: hello_timeout,
-                    max_session: MAX_SESSION,
-                };
-                let args = SessionArgs {
-                    tx: &tx,
-                    stop: &flag,
-                    wake: &wake,
-                    token: Some(&token),
-                    limits,
-                };
+                let limits = SessionLimits { idle, hello: hello_timeout, max_session: MAX_SESSION };
+                let args = SessionArgs { tx: &tx, stop: &flag, wake: &wake, token: Some(&token), limits };
                 accept_loop(&listener, &args);
             })?;
-        tracing::info!(
-            "ui link: {} {} (camcraft-cli --ui)",
-            registration.entry().transport,
-            registration.entry().address
-        );
-        Ok(Self {
-            rx,
-            addr: None,
-            stop,
-            thread: Some(thread),
-            link: Some(registration),
-        })
+        tracing::info!("ui link: {} {} (camcraft-cli --ui)", registration.entry().transport, registration.entry().address);
+        Ok(Self { rx, addr: None, stop, thread: Some(thread), link: Some(registration) })
     }
 
     /// The UI link's discovery entry, when this inbox is one.
@@ -257,16 +207,7 @@ impl Inbox {
     #[must_use]
     pub fn channel() -> (Sender<Request>, Self) {
         let (tx, rx) = mpsc::channel();
-        (
-            tx,
-            Self {
-                rx,
-                addr: None,
-                stop: Arc::new(AtomicBool::new(false)),
-                thread: None,
-                link: None,
-            },
-        )
+        (tx, Self { rx, addr: None, stop: Arc::new(AtomicBool::new(false)), thread: None, link: None })
     }
 
     /// The next waiting request, never blocking.
@@ -299,37 +240,18 @@ fn accept_loop(listener: &Listener, args: &SessionArgs<'_>) {
     while !args.stop.load(Ordering::Relaxed) {
         let accepted = match waiting.take() {
             Some(next) => Ok(next),
-            None => listener
-                .accept()
-                .map(|(stream, peer)| QueuedClient::new(stream, peer)),
+            None => listener.accept().map(|(stream, peer)| QueuedClient::new(stream, peer)),
         };
         match accepted {
-            Ok(client) => match serve_client(
-                client.stream,
-                client.pre_read,
-                args,
-                Some(listener),
-                &mut waiting,
-            ) {
+            Ok(client) => match serve_client(client.stream, client.pre_read, args, Some(listener), &mut waiting) {
                 Ok(End::Closed) => tracing::info!("mcp: client {} left", client.peer),
                 Ok(End::Idle(after)) => {
-                    tracing::warn!(
-                        "mcp: client {} dropped: idle ({:.1}s)",
-                        client.peer,
-                        after.as_secs_f64()
-                    );
+                    tracing::warn!("mcp: client {} dropped: idle ({:.1}s)", client.peer, after.as_secs_f64());
                 }
                 Ok(End::Expired(after)) => {
-                    tracing::warn!(
-                        "mcp: client {} dropped: max session ({:.1}s)",
-                        client.peer,
-                        after.as_secs_f64()
-                    );
+                    tracing::warn!("mcp: client {} dropped: max session ({:.1}s)", client.peer, after.as_secs_f64());
                 }
-                Ok(End::Refused) => tracing::warn!(
-                    "mcp: client {} refused: no valid UI link token",
-                    client.peer
-                ),
+                Ok(End::Refused) => tracing::warn!("mcp: client {} refused: no valid UI link token", client.peer),
                 Err(e) => tracing::warn!("mcp: client {} dropped: {e}", client.peer),
             },
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(POLL),
@@ -341,6 +263,4 @@ fn accept_loop(listener: &Listener, args: &SessionArgs<'_>) {
     }
 }
 
-#[cfg(test)]
-#[path = "listen_tests.rs"]
-mod tests;
+#[cfg(test)] #[path = "listen_tests.rs"] mod tests;

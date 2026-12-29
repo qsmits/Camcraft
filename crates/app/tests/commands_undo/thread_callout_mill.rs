@@ -21,10 +21,7 @@ fn m8(params: Value) -> Job {
     job.replace();
     job.op("Drill", "DR-0680", "Open");
     job.op("Thread", "TM-0600-P125", "Mill");
-    job.ok(
-        "edit_operation",
-        json!({ "name": "Mill", "params": params }),
-    );
+    job.ok("edit_operation", json!({ "name": "Mill", "params": params }));
     job
 }
 
@@ -32,9 +29,7 @@ fn m8(params: Value) -> Job {
 fn refused(params: Value) -> bool {
     let mut job = m8(params.clone());
     let (failed, body) = job.call("generate", json!({}));
-    let row = body["generated"]
-        .as_array()
-        .and_then(|r| r.iter().find(|r| r["name"] == json!("Mill")).cloned());
+    let row = body["generated"].as_array().and_then(|r| r.iter().find(|r| r["name"] == json!("Mill")).cloned());
     let blocked = failed || row.is_none_or(|r| r["status"] != json!("ok"));
     let post = job.post("refused");
     assert_eq!(blocked, post.is_err(), "{params}: {body}");
@@ -56,14 +51,8 @@ fn the_post_judges_a_thread_on_the_stock_by_the_same_bore() {
     // The part is not the source: the post judges it again as a kept part.
     let mut job = Job::new();
     job.replace();
-    for (kind, tool, name) in [
-        ("Drill", "DR-0680", "Open"),
-        ("Thread", "TM-0600-P125", "Mill"),
-    ] {
-        job.ok(
-            "add_operation",
-            json!({ "kind": kind, "tool": tool, "source": "stock", "name": name }),
-        );
+    for (kind, tool, name) in [("Drill", "DR-0680", "Open"), ("Thread", "TM-0600-P125", "Mill")] {
+        job.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "stock", "name": name }));
         let r = if kind == "Drill" { 3.4 } else { M8.1 };
         job.ok("edit_operation", json!({ "name": name, "params": { "holes": hole(M8.0, 12.0, r), "break_through": 0.0 } }));
     }
@@ -74,10 +63,7 @@ fn the_post_judges_a_thread_on_the_stock_by_the_same_bore() {
 #[test]
 fn a_thread_that_does_not_fit_the_bore_of_its_callout_stays_refused() {
     let at = |x: f64, y: f64, r: f64| json!({ "break_through": 0.0, "holes": hole(x, y, r) });
-    assert!(
-        !refused(at(M8.0, 12.0, M8.1)),
-        "the control: the thread of the callout"
-    );
+    assert!(!refused(at(M8.0, 12.0, M8.1)), "the control: the thread of the callout");
     assert!(refused(at(M8.0, 12.0, 3.45)), "too wide for the bore");
     assert!(refused(at(M8.0 + 0.05, 12.0, M8.1)), "off the centre");
     assert!(refused(at(M8.0, 12.05, M8.1)), "off the centre");
@@ -92,15 +78,8 @@ fn a_wire_insert_on_a_replaced_thread_is_refused_by_name() {
     // The hole on the callout keeps the minor radius of M8x1.25, not the one of the tapped hole of an insert.
     let mut job = m8(json!({ "break_through": 0.0 }));
     let (failed, why) = job.call("edit_operation", json!({ "name": "Mill", "params": { "insert": { "nominal_diameter": 8.0, "pitch": 1.25 } } }));
-    assert!(
-        failed && why.to_string().contains("needs its STI minor between"),
-        "{why}"
-    );
-    assert_eq!(
-        job.generate("Mill")["status"],
-        json!("ok"),
-        "the operation stays as it was"
-    );
+    assert!(failed && why.to_string().contains("needs its STI minor between"), "{why}");
+    assert_eq!(job.generate("Mill")["status"], json!("ok"), "the operation stays as it was");
 }
 
 #[test]
@@ -112,11 +91,7 @@ fn a_wire_insert_that_passes_its_door_changes_no_program_on_a_replaced_thread() 
     job.ok("edit_operation", json!({ "name": "Mill", "params": { "insert": { "nominal_diameter": 6.5, "pitch": 1.25 } } }));
     assert_eq!(job.generate("Mill")["status"], json!("ok"));
     assert!(job.held().is_empty(), "{:?}", job.held());
-    assert_eq!(
-        job.post("insert").expect("the program posts"),
-        plain,
-        "the same program"
-    );
+    assert_eq!(job.post("insert").expect("the program posts"), plain, "the same program");
 }
 
 #[test]
@@ -125,35 +100,15 @@ fn the_thread_mills_of_both_replaced_holes_post() {
     let mut job = Job::new();
     job.replace_all();
     job.ok("add_tool", json!({ "catalog": "DR-0500" }));
-    job.ok(
-        "add_tool",
-        json!({ "catalog": "TM-0600-P125", "name": "TM-M6" }),
-    );
-    job.ok(
-        "edit_tool",
-        json!({ "name": "TM-M6", "patch": { "diameter": 4.0, "pitch": 1.0 } }),
-    );
-    for (kind, tool, name, (x, r)) in [
-        ("Drill", "DR-0680", "Open8", M8),
-        ("Drill", "DR-0500", "Open6", M6),
-        ("Thread", "TM-0600-P125", "Mill8", M8),
-        ("Thread", "TM-M6", "Mill6", M6),
-    ] {
-        job.ok(
-            "add_operation",
-            json!({ "kind": kind, "tool": tool, "source": "part", "name": name }),
-        );
-        job.ok(
-            "add_picked_hole",
-            json!({ "name": name, "at": [x + if r > 3.0 { 3.4 } else { 2.5 }, 12.0, 2.5] }),
-        );
+    job.ok("add_tool", json!({ "catalog": "TM-0600-P125", "name": "TM-M6" }));
+    job.ok("edit_tool", json!({ "name": "TM-M6", "patch": { "diameter": 4.0, "pitch": 1.0 } }));
+    for (kind, tool, name, (x, r)) in [("Drill", "DR-0680", "Open8", M8), ("Drill", "DR-0500", "Open6", M6), ("Thread", "TM-0600-P125", "Mill8", M8), ("Thread", "TM-M6", "Mill6", M6)] {
+        job.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": "part", "name": name }));
+        job.ok("add_picked_hole", json!({ "name": name, "at": [x + if r > 3.0 { 3.4 } else { 2.5 }, 12.0, 2.5] }));
     }
     let g = job.ok("generate", json!({}));
     let post = job.post("both");
-    assert!(
-        post.is_ok(),
-        "the threads of the plate post: {g} / {post:?}"
-    );
+    assert!(post.is_ok(), "the threads of the plate post: {g} / {post:?}");
 }
 
 /// The list of a thread has the minor radius of the callout, and the hole of the
@@ -165,16 +120,10 @@ fn the_part_as_the_new_source_of_a_thread_asks_nothing() {
     use camcraft_app::{model, operation::SrcRef};
     let mut job = m8(json!({ "break_through": 0.0, "holes": hole(M8.0, 12.0, M8.1) }));
     for to in [SrcRef::Stock, SrcRef::Entity("part".into())] {
-        let links =
-            EditOperationLinks::new(&job.world, "Mill", None, Some(to.clone())).expect("a source");
+        let links = EditOperationLinks::new(&job.world, "Mill", None, Some(to.clone())).expect("a source");
         job.h.execute(&job.world, links);
         let e = model::find_by_name(&job.world, "Mill").expect("the thread");
-        assert!(
-            model::operation_meta_of(&job.world, &e)
-                .needs_review
-                .is_empty(),
-            "{to:?}"
-        );
+        assert!(model::operation_meta_of(&job.world, &e).needs_review.is_empty(), "{to:?}");
     }
     assert_eq!(job.generate("Mill")["status"], json!("ok"));
     job.post("source").expect("the program posts");

@@ -34,10 +34,7 @@ thread_local! {
 
 #[cfg(test)]
 fn version() -> usize {
-    VERSION_OVERRIDE
-        .with(std::cell::Cell::get)
-        .unwrap_or(VERSION)
-        .min(VERSION)
+    VERSION_OVERRIDE.with(std::cell::Cell::get).unwrap_or(VERSION).min(VERSION)
 }
 
 #[cfg(not(test))]

@@ -18,7 +18,7 @@
 //!   boundary; a `Playback` only cuts, rewinds and lends its store
 //!   (the #2192 review: no store or stride logic in the document crate).
 
-use crate::play_keys::{KeyCost, Keyframes, MAX_KEYFRAMES, Precalc};
+use crate::play_keys::{KeyCost, Keyframes, Precalc, MAX_KEYFRAMES};
 
 /// A playback the calculation cuts: its moves, its playhead, its
 /// keyframe store and its cut. It holds no calculation logic.
@@ -42,22 +42,10 @@ pub trait Playback {
 /// Start the calculation: back to the uncut value, keyframes every
 /// `total / keys` moves (at least `min_stride`) within `budget` bytes
 /// from here on.
-pub fn begin<P: Playback + ?Sized>(
-    play: &mut P,
-    keys: usize,
-    min_stride: usize,
-    budget: usize,
-) -> Result<(), String> {
-    let uncut = play
-        .keys()
-        .floor(0)
-        .ok_or("playback lost its uncut stock")?
-        .1
-        .clone();
+pub fn begin<P: Playback + ?Sized>(play: &mut P, keys: usize, min_stride: usize, budget: usize) -> Result<(), String> {
+    let uncut = play.keys().floor(0).ok_or("playback lost its uncut stock")?.1.clone();
     let stride = play.total().div_ceil(keys.max(1)).max(min_stride.max(1));
-    play.keys_and_value()
-        .0
-        .restart(stride, keys.max(MAX_KEYFRAMES), budget);
+    play.keys_and_value().0.restart(stride, keys.max(MAX_KEYFRAMES), budget);
     play.rewind(uncut);
     Ok(())
 }
@@ -107,12 +95,7 @@ impl<P: Playback + ?Sized> PrecalcCut for Calc<'_, P> {
 
     fn ready(&self, secs: f64) -> Precalc {
         let k = self.play.keys();
-        Precalc::Ready {
-            keys: k.len(),
-            bytes: k.bytes(),
-            stride: k.stride(),
-            secs,
-        }
+        Precalc::Ready { keys: k.len(), bytes: k.bytes(), stride: k.stride(), secs }
     }
 }
 
@@ -157,28 +140,16 @@ pub trait PrecalcOwner {
 pub fn drive(cut: &mut impl PrecalcCut, owner: &impl PrecalcOwner) -> PrecalcEnd {
     let total = cut.total();
     if let Err(e) = cut.begin() {
-        owner.report(Precalc::Incomplete {
-            done: 0,
-            total,
-            why: e.clone(),
-        });
+        owner.report(Precalc::Incomplete { done: 0, total, why: e.clone() });
         return PrecalcEnd::Refused(e);
     }
     loop {
         if owner.stopped() {
-            owner.report(Precalc::Incomplete {
-                done: cut.done(),
-                total,
-                why: "stopped".into(),
-            });
+            owner.report(Precalc::Incomplete { done: cut.done(), total, why: "stopped".into() });
             return PrecalcEnd::Stopped;
         }
         if owner.cancelled() {
-            owner.report(Precalc::Incomplete {
-                done: cut.done(),
-                total,
-                why: "cancelled".into(),
-            });
+            owner.report(Precalc::Incomplete { done: cut.done(), total, why: "cancelled".into() });
             return PrecalcEnd::Play;
         }
         match cut.step() {
@@ -186,16 +157,9 @@ pub fn drive(cut: &mut impl PrecalcCut, owner: &impl PrecalcOwner) -> PrecalcEnd
                 owner.report(cut.ready(owner.elapsed()));
                 return PrecalcEnd::Play;
             }
-            Ok(false) => owner.report(Precalc::Running {
-                done: cut.done(),
-                total,
-            }),
+            Ok(false) => owner.report(Precalc::Running { done: cut.done(), total }),
             Err(e) => {
-                owner.report(Precalc::Incomplete {
-                    done: cut.done(),
-                    total,
-                    why: e.clone(),
-                });
+                owner.report(Precalc::Incomplete { done: cut.done(), total, why: e.clone() });
                 return PrecalcEnd::Refused(e);
             }
         }

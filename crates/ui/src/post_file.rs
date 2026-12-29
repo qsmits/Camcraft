@@ -77,11 +77,7 @@ pub fn dialog_target(state: &crate::state::State) -> PostTarget {
     let base = for_document(state);
     let ext = post_extension(state);
     let dir = state.post_last_dir.clone().or(base.dir);
-    let file_name = if let Some(name) = state
-        .post_last_name
-        .clone()
-        .filter(|n| !n.trim().is_empty())
-    {
+    let file_name = if let Some(name) = state.post_last_name.clone().filter(|n| !n.trim().is_empty()) {
         name
     } else if state.post_view.is_some() {
         base.file_name

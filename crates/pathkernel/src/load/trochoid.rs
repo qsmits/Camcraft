@@ -28,17 +28,16 @@ pub const NO_ROOM: &str = "no room for trochoidal loops here: this full-width st
 /// Over-limit reason: the loops read above the limit.
 pub const LOOPS_OVER: &str = "the trochoidal loops read above the load limit here";
 /// Over-limit reason: trochoidal control changes only full-width stretches.
-pub const NOT_MARKED: &str =
-    "trochoidal control changes only the full-width stretches: this cut stays above the load limit";
+pub const NOT_MARKED: &str = "trochoidal control changes only the full-width stretches: this cut stays above the load limit";
 /// Refusal reason: a loop point outside the cutter-centre area.
 pub const LOOP_LEAVES: &str = "a trochoidal loop leaves the cutter-centre area";
 /// Over-limit reason: the stretch is on a curve whose shape is data (a
 /// helix with its lead, an exact circle, a curve that changes its depth):
 /// flat loops would drop that data, so the curve stays (#4176).
-pub const SHAPE_KEPT: &str = "trochoidal loops are flat and have no circle: a helix, an exact circle or a curve that changes its depth keeps its shape, and this cut stays above the load limit";
+pub const SHAPE_KEPT: &str =
+    "trochoidal loops are flat and have no circle: a helix, an exact circle or a curve that changes its depth keeps its shape, and this cut stays above the load limit";
 /// Refusal reason: the loops of a stretch do not make a valid curve.
-pub const LOOPS_NOT_A_CURVE: &str =
-    "the trochoidal loops of this stretch do not make a valid curve";
+pub const LOOPS_NOT_A_CURVE: &str = "the trochoidal loops of this stretch do not make a valid curve";
 
 /// The points of one loop.
 const PER_LOOP: usize = 24;
@@ -71,10 +70,7 @@ fn room(center: &Region, q: Point2, n: Point2, most: f64) -> f64 {
 
 /// The places of a run at `n + 1` even steps along it, with directions.
 fn resample(line: &[Point2], n: usize) -> Vec<(Point2, Point2)> {
-    let seg: Vec<f64> = line
-        .windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-        .collect();
+    let seg: Vec<f64> = line.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).collect();
     let total: f64 = seg.iter().sum();
     let mut out = Vec::with_capacity(n + 1);
     let (mut j, mut acc) = (0usize, 0.0);
@@ -84,19 +80,9 @@ fn resample(line: &[Point2], n: usize) -> Vec<(Point2, Point2)> {
             acc += seg[j];
             j += 1;
         }
-        let (Some(a), Some(b), Some(&l)) = (line.get(j), line.get(j + 1), seg.get(j)) else {
-            break;
-        };
-        let t = if l > 0.0 {
-            ((s - acc) / l).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let d = if l > 0.0 {
-            Point2::new((b.x - a.x) / l, (b.y - a.y) / l)
-        } else {
-            Point2::new(1.0, 0.0)
-        };
+        let (Some(a), Some(b), Some(&l)) = (line.get(j), line.get(j + 1), seg.get(j)) else { break };
+        let t = if l > 0.0 { ((s - acc) / l).clamp(0.0, 1.0) } else { 0.0 };
+        let d = if l > 0.0 { Point2::new((b.x - a.x) / l, (b.y - a.y) / l) } else { Point2::new(1.0, 0.0) };
         out.push((Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)), d));
     }
     out
@@ -106,33 +92,14 @@ fn resample(line: &[Point2], n: usize) -> Vec<(Point2, Point2)> {
 /// and true when one of them has a radius. A loop is
 /// `q + rho n (1 - cos t) + rho d sin t`: it leaves the stretch and comes
 /// back to it; `rho` is the room on the side with more room (0 below `least`).
-fn loops(
-    center: &Region,
-    run: &[Point2],
-    pitch: f64,
-    (most, least): (f64, f64),
-) -> Result<(Vec<Point2>, bool), Refusal> {
-    let len: f64 = run
-        .windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-        .sum();
+fn loops(center: &Region, run: &[Point2], pitch: f64, (most, least): (f64, f64)) -> Result<(Vec<Point2>, bool), Refusal> {
+    let len: f64 = run.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     let n = ((len / pitch).ceil().max(1.0) as usize).min(MAX_LOOPS);
     let spine = resample(run, n * PER_LOOP);
     let left = |d: Point2| Point2::new(-d.y, d.x);
     let (mut out, mut made) = (Vec::with_capacity(spine.len()), false);
     for part in spine.get(..n * PER_LOOP).unwrap_or(&[]).chunks(PER_LOOP) {
-        let side = |sgn: f64| {
-            part.iter()
-                .map(|(q, d)| {
-                    room(
-                        center,
-                        *q,
-                        Point2::new(sgn * left(*d).x, sgn * left(*d).y),
-                        most,
-                    )
-                })
-                .fold(most, f64::min)
-        };
+        let side = |sgn: f64| part.iter().map(|(q, d)| room(center, *q, Point2::new(sgn * left(*d).x, sgn * left(*d).y), most)).fold(most, f64::min);
         let (a, b) = (side(1.0), side(-1.0));
         let (sgn, rho) = if a >= b { (1.0, a) } else { (-1.0, b) };
         let rho = if rho >= least { rho } else { 0.0 };
@@ -154,21 +121,9 @@ fn loops(
 
 /// Curve `c` with each stretch of `marks` replaced by loops, or `None`
 /// when no loop fits.
-fn change(
-    c: &Curve,
-    marks: &[&Mark],
-    center: &Region,
-    pitch: f64,
-    radii: (f64, f64),
-) -> Result<Option<Curve>, Refusal> {
-    let mut pts: Vec<Point2> = samples(c, pitch / PER_LOOP as f64)
-        .into_iter()
-        .map(|(q, _)| q)
-        .collect();
-    let mut on: Vec<bool> = pts
-        .iter()
-        .map(|q| marks.iter().any(|m| on_span(m, *q)))
-        .collect();
+fn change(c: &Curve, marks: &[&Mark], center: &Region, pitch: f64, radii: (f64, f64)) -> Result<Option<Curve>, Refusal> {
+    let mut pts: Vec<Point2> = samples(c, pitch / PER_LOOP as f64).into_iter().map(|(q, _)| q).collect();
+    let mut on: Vec<bool> = pts.iter().map(|q| marks.iter().any(|m| on_span(m, *q))).collect();
     if c.closed()
         && let Some(off) = on.iter().position(|b| !b)
     {
@@ -203,13 +158,7 @@ fn change(
         out.extend(run);
     }
     out.dedup_by(|a, b| crate::near(*a, *b));
-    if c.closed()
-        && out.len() > 1
-        && out
-            .first()
-            .zip(out.last())
-            .is_some_and(|(a, b)| crate::near(*a, *b))
-    {
+    if c.closed() && out.len() > 1 && out.first().zip(out.last()).is_some_and(|(a, b)| crate::near(*a, *b)) {
         out.pop();
     }
     if !any {
@@ -219,47 +168,25 @@ fn change(
     if c.closed()
         && let Some(s) = c.pts().first().map(PlanePoint::at)
     {
-        let k = out
-            .iter()
-            .enumerate()
-            .min_by(|a, b| {
-                (a.1.x - s.x)
-                    .hypot(a.1.y - s.y)
-                    .total_cmp(&(b.1.x - s.x).hypot(b.1.y - s.y))
-            })
-            .map_or(0, |(k, _)| k);
+        let k = out.iter().enumerate().min_by(|a, b| (a.1.x - s.x).hypot(a.1.y - s.y).total_cmp(&(b.1.x - s.x).hypot(b.1.y - s.y))).map_or(0, |(k, _)| k);
         out.rotate_left(k);
     }
     let z = c.pts().first().map_or(0.0, PlanePoint::depth);
-    let pp: Result<Vec<PlanePoint>, Refusal> =
-        out.into_iter().map(|q| PlanePoint::new(q, z)).collect();
+    let pp: Result<Vec<PlanePoint>, Refusal> = out.into_iter().map(|q| PlanePoint::new(q, z)).collect();
     // `keeps_shape` let only a flat curve without a circle or a lead here,
     // so the constructor of its family keeps all of its data.
-    c.with_points(pp?)
-        .map(Some)
-        .map_err(|_| Refusal::new(Stage::Load, LOOPS_NOT_A_CURVE))
+    c.with_points(pp?).map(Some).map_err(|_| Refusal::new(Stage::Load, LOOPS_NOT_A_CURVE))
 }
 
 /// True when the shape of `c` is data that flat loops cannot keep: the
 /// lead of a helix, an exact circle, or a depth that changes along it.
 fn keeps_shape(c: &Curve) -> bool {
     let z = c.pts().first().map_or(0.0, PlanePoint::depth);
-    c.lead().is_some()
-        || c.arc().is_some()
-        || c.pts()
-            .iter()
-            .any(|q| (q.depth() - z).abs() > crate::KERNEL_TOL)
+    c.lead().is_some() || c.arc().is_some() || c.pts().iter().any(|q| (q.depth() - z).abs() > crate::KERNEL_TOL)
 }
 
 /// Trochoidal control of the ordered set `s` with the stated `limit`.
-pub(crate) fn control(
-    s: &OrderedSet,
-    p: &PlanarRegion,
-    stock: &Stock,
-    t: &Trochoid,
-    limit: f64,
-    r: f64,
-) -> Result<Verdict<Controlled>, Refusal> {
+pub(crate) fn control(s: &OrderedSet, p: &PlanarRegion, stock: &Stock, t: &Trochoid, limit: f64, r: f64) -> Result<Verdict<Controlled>, Refusal> {
     // The loops advance no more than the stated engagement limit allows:
     // a smaller pitch than asked is said on the status line (#4407).
     let most = limit * 2.0 * r;
@@ -270,11 +197,7 @@ pub(crate) fn control(
     let mut changed = vec![false; curves.len()];
     let mut kept = vec![false; curves.len()];
     for (i, c) in s.curves().iter().enumerate() {
-        let mine: Vec<&Mark> = s
-            .marks()
-            .iter()
-            .filter(|m| m.curve() == i && m.kind() == MarkKind::FullWidth)
-            .collect();
+        let mine: Vec<&Mark> = s.marks().iter().filter(|m| m.curve() == i && m.kind() == MarkKind::FullWidth).collect();
         if mine.is_empty() {
             continue;
         }
@@ -288,20 +211,8 @@ pub(crate) fn control(
         }
     }
     let reads = read(stock, &curves, r);
-    let marks: Vec<Mark> = s
-        .marks()
-        .iter()
-        .filter(|m| {
-            !changed.get(m.curve()).copied().unwrap_or(false)
-                || matches!(m.span(), Span::Whole) && m.kind() != MarkKind::FullWidth
-        })
-        .cloned()
-        .collect();
-    let full = |rd: &Read| {
-        s.marks()
-            .iter()
-            .any(|m| m.curve() == rd.curve && m.kind() == MarkKind::FullWidth && on_span(m, rd.at))
-    };
+    let marks: Vec<Mark> = s.marks().iter().filter(|m| !changed.get(m.curve()).copied().unwrap_or(false) || matches!(m.span(), Span::Whole) && m.kind() != MarkKind::FullWidth).cloned().collect();
+    let full = |rd: &Read| s.marks().iter().any(|m| m.curve() == rd.curve && m.kind() == MarkKind::FullWidth && on_span(m, rd.at));
     let reason = |rd: &Read| -> &'static str {
         if changed.get(rd.curve).copied().unwrap_or(false) {
             LOOPS_OVER
@@ -313,40 +224,18 @@ pub(crate) fn control(
             NOT_MARKED
         }
     };
-    let out = Outcome {
-        curves: changed.iter().any(|b| *b).then(|| curves.clone()),
-        marks,
-        reads,
-    };
+    let out = Outcome { curves: changed.iter().any(|b| *b).then(|| curves.clone()), marks, reads };
     let v = finish(s, out, limit, "trochoidal", reason)?;
     if !limited {
         return Ok(v);
     }
-    let note = Note::new(
-        Stage::Load,
-        format!(
-            "load: the trochoidal pitch is limited to {pitch:.3} mm by the engagement limit, under the asked {:.3} mm",
-            t.pitch()
-        ),
-    )?;
+    let note = Note::new(Stage::Load, format!("load: the trochoidal pitch is limited to {pitch:.3} mm by the engagement limit, under the asked {:.3} mm", t.pitch()))?;
     Ok(match v {
-        Verdict::Done {
-            out,
-            fallbacks,
-            mut notes,
-        } => {
+        Verdict::Done { out, fallbacks, mut notes } => {
             notes.push(note);
-            Verdict::Done {
-                out,
-                fallbacks,
-                notes,
-            }
+            Verdict::Done { out, fallbacks, notes }
         }
-        Verdict::Incomplete {
-            out,
-            gaps,
-            mut notes,
-        } => {
+        Verdict::Incomplete { out, gaps, mut notes } => {
             notes.push(note);
             Verdict::Incomplete { out, gaps, notes }
         }
@@ -362,53 +251,34 @@ mod tests {
 
     /// A 10 mm by 4 mm area: a disc between its long walls has radius 2.
     fn strip() -> Result<Region, camcraft_geometry::geo2d::GeoError> {
-        let pts = vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(10.0, 0.0),
-            Point2::new(10.0, 4.0),
-            Point2::new(0.0, 4.0),
-        ];
+        let pts = vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), Point2::new(10.0, 4.0), Point2::new(0.0, 4.0)];
         Region::new(vec![Loop::new(pts)?])
     }
 
     #[test]
-    fn room_does_not_pass_a_wall_by_more_than_the_area_margin()
-    -> Result<(), camcraft_geometry::geo2d::GeoError> {
+    fn room_does_not_pass_a_wall_by_more_than_the_area_margin() -> Result<(), camcraft_geometry::geo2d::GeoError> {
         let area = strip()?;
-        let rho = room(
-            &area,
-            Point2::new(5.0, 0.0),
-            Point2::new(0.0, 1.0),
-            2.0 + 1e-5,
-        );
-        assert!(
-            rho <= 2.0 + KERNEL_TOL,
-            "room {rho} passes the wall of a 2 mm disc by more than KERNEL_TOL"
-        );
+        let rho = room(&area, Point2::new(5.0, 0.0), Point2::new(0.0, 1.0), 2.0 + 1e-5);
+        assert!(rho <= 2.0 + KERNEL_TOL, "room {rho} passes the wall of a 2 mm disc by more than KERNEL_TOL");
         Ok(())
     }
 
     #[test]
-    fn a_loop_that_room_accepts_is_not_refused_for_the_margin()
-    -> Result<(), camcraft_geometry::geo2d::GeoError> {
+    fn a_loop_that_room_accepts_is_not_refused_for_the_margin() -> Result<(), camcraft_geometry::geo2d::GeoError> {
         let area = strip()?;
         let run = [Point2::new(2.0, 0.0), Point2::new(8.0, 0.0)];
         // `most` a hair above the 2 mm of room: the old 1e-3 margin took it
         // and the loop left the area by 1.5 um.
-        let (pts, made) = loops(&area, &run, 1.0, (2.0005, 0.1))
-            .map_err(|_| camcraft_geometry::geo2d::GeoError::OutOfRange)?;
+        let (pts, made) = loops(&area, &run, 1.0, (2.0005, 0.1)).map_err(|_| camcraft_geometry::geo2d::GeoError::OutOfRange)?;
         assert!(made && !pts.is_empty(), "a loop was made");
         Ok(())
     }
 
     #[test]
-    fn a_loop_point_beyond_the_margin_is_refused_by_name()
-    -> Result<(), camcraft_geometry::geo2d::GeoError> {
+    fn a_loop_point_beyond_the_margin_is_refused_by_name() -> Result<(), camcraft_geometry::geo2d::GeoError> {
         let area = strip()?;
         let run = [Point2::new(2.0, -1e-4), Point2::new(8.0, -1e-4)];
-        let refused = loops(&area, &run, 1.0, (2.0, 0.1))
-            .err()
-            .map(|r| r.reason());
+        let refused = loops(&area, &run, 1.0, (2.0, 0.1)).err().map(|r| r.reason());
         assert_eq!(refused, Some(LOOP_LEAVES));
         Ok(())
     }

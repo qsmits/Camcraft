@@ -55,16 +55,9 @@ pub struct CreateSketchRecipe {
 impl CreateSketchRecipe {
     /// Check `recipe` and `place` and compile the outline now, for `setup`
     /// (`None`: the active setup).
-    pub fn new(
-        world: &World,
-        setup: Option<&str>,
-        recipe: SketchRecipe,
-        place: &RecipePlacement,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, setup: Option<&str>, recipe: SketchRecipe, place: &RecipePlacement) -> Result<Self, CommandError> {
         let setup = match setup {
-            Some(name) if !crate::setup::exists(world, name) => {
-                return Err(CommandError::NotFound(name.to_owned()));
-            }
+            Some(name) if !crate::setup::exists(world, name) => return Err(CommandError::NotFound(name.to_owned())),
             Some(name) => Some(name.to_owned()),
             None => crate::setup::active(world),
         };
@@ -73,22 +66,15 @@ impl CreateSketchRecipe {
             Ok(None) => {
                 return Err(CommandError::Invalid(format!(
                     "{} has no stock - make a stock first, then place the {} on it",
-                    setup
-                        .as_deref()
-                        .map_or_else(|| "the document".to_owned(), |s| format!("setup '{s}'")),
+                    setup.as_deref().map_or_else(|| "the document".to_owned(), |s| format!("setup '{s}'")),
                     recipe.shape()
                 )));
             }
             Err(why) => return Err(CommandError::Invalid(why.into())),
         }
-        let RecipePlacement {
-            x, y, angle_deg, ..
-        } = *place;
+        let RecipePlacement { x, y, angle_deg, .. } = *place;
         if !(x.is_finite() && y.is_finite() && angle_deg.is_finite()) {
-            return Err(CommandError::Invalid(format!(
-                "the {} placement must be finite",
-                recipe.shape()
-            )));
+            return Err(CommandError::Invalid(format!("the {} placement must be finite", recipe.shape())));
         }
         if x.abs() > sketch::MAX_OFFSET || y.abs() > sketch::MAX_OFFSET {
             return Err(CommandError::Invalid(format!(
@@ -97,22 +83,12 @@ impl CreateSketchRecipe {
                 sketch::MAX_OFFSET
             )));
         }
-        let data = recipe
-            .sketch()
-            .map_err(|e| CommandError::Invalid(e.to_string()))?;
+        let data = recipe.sketch().map_err(|e| CommandError::Invalid(e.to_string()))?;
         let name = recipe_name(world, recipe, place.name.as_deref())?;
         // One turn is every turn: keep the angle in (-180, 180], as `MoveSketch` does.
         let angle = 180.0 - (180.0 - angle_deg).rem_euclid(360.0);
-        let sketch = Sketch {
-            setup,
-            data: Arc::new(data),
-            recipe: Some(recipe),
-        };
-        Ok(CreateSketchRecipe {
-            name,
-            at: sketch::on_face(x, y, angle),
-            sketch,
-        })
+        let sketch = Sketch { setup, data: Arc::new(data), recipe: Some(recipe) };
+        Ok(CreateSketchRecipe { name, at: sketch::on_face(x, y, angle), sketch })
     }
 
     /// The name the profile lands under.
@@ -130,21 +106,11 @@ impl CreateSketchRecipe {
 
 /// A stated name must be free and must not be a setup-furniture name. The
 /// shape's own name is made unique (`Rectangle`, `Rectangle (2)`).
-fn recipe_name(
-    world: &World,
-    recipe: SketchRecipe,
-    stated: Option<&str>,
-) -> Result<String, CommandError> {
-    let reserved = |n: &str| {
-        n.eq_ignore_ascii_case(STOCK_NAME)
-            || LEGACY_WCS_NAMES.contains(&n)
-            || crate::setup::is_furniture_shape(n)
-    };
+fn recipe_name(world: &World, recipe: SketchRecipe, stated: Option<&str>) -> Result<String, CommandError> {
+    let reserved = |n: &str| n.eq_ignore_ascii_case(STOCK_NAME) || LEGACY_WCS_NAMES.contains(&n) || crate::setup::is_furniture_shape(n);
     if let Some(name) = stated {
         if name.trim().is_empty() || reserved(name) {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' is not a usable name for a profile"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' is not a usable name for a profile")));
         }
         if !model::name_is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
@@ -185,28 +151,16 @@ impl EditSketchRecipe {
     /// Give the recipe profile `name` the dimensions of `recipe`. The
     /// shape may change too (a rectangle may become an obround).
     pub fn new(world: &World, name: &str, recipe: SketchRecipe) -> Result<Self, CommandError> {
-        let entity = model::find_by_name(world, name)
-            .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        let prev = sketch::sketch_of(world, &entity)
-            .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a profile")))?;
+        let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let prev = sketch::sketch_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a profile")))?;
         if prev.recipe.is_none() {
             return Err(CommandError::Invalid(format!(
                 "'{name}' was not made from dimensions (it is a drawing or a text), so it has no recipe to edit"
             )));
         }
-        let data = recipe
-            .sketch()
-            .map_err(|e| CommandError::Invalid(e.to_string()))?;
-        let next = Sketch {
-            setup: prev.setup.clone(),
-            data: Arc::new(data),
-            recipe: Some(recipe),
-        };
-        Ok(EditSketchRecipe {
-            name: name.to_owned(),
-            prev,
-            next,
-        })
+        let data = recipe.sketch().map_err(|e| CommandError::Invalid(e.to_string()))?;
+        let next = Sketch { setup: prev.setup.clone(), data: Arc::new(data), recipe: Some(recipe) };
+        Ok(EditSketchRecipe { name: name.to_owned(), prev, next })
     }
 
     fn write(&self, world: &World, sketch: &Sketch) {
@@ -249,9 +203,7 @@ impl AddQuickOp {
         params: OpParams,
     ) -> Result<Self, CommandError> {
         if !matches!(params, OpParams::Contour { .. }) {
-            return Err(CommandError::Invalid(
-                "a quick op makes a 2D Contour; give 2D Contour parameters".to_owned(),
-            ));
+            return Err(CommandError::Invalid("a quick op makes a 2D Contour; give 2D Contour parameters".to_owned()));
         }
         if !crate::row_names::is_free(world, operation) {
             return Err(CommandError::NameConflict(operation.to_owned()));
@@ -264,11 +216,7 @@ impl AddQuickOp {
         let op = op?;
         let label = format!("Quick op: {} {name}", recipe.shape());
         let batch = BatchCommand::new(label, vec![Box::new(profile), Box::new(op)]);
-        Ok(AddQuickOp {
-            profile: name,
-            operation: operation.to_owned(),
-            batch,
-        })
+        Ok(AddQuickOp { profile: name, operation: operation.to_owned(), batch })
     }
 
     /// The profile's name.

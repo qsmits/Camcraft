@@ -77,17 +77,13 @@ pub(super) fn motions(path: &Toolpath) -> Vec<Option<Motion>> {
             let from = held;
             let to = m.axis.or(held);
             held = to;
-            let (Some(p0), Some(p1)) = (from, to) else {
-                return None;
-            };
+            let (Some(p0), Some(p1)) = (from, to) else { return None };
             if m.kind == MoveKind::Rapid || m.arc.is_some() {
                 return None;
             }
             let (a, b) = (bits(m.from), bits(m.to));
             let (u, v) = (p0.map(f64::to_bits), p1.map(f64::to_bits));
-            Some([
-                a[0], a[1], a[2], u[0], u[1], u[2], b[0], b[1], b[2], v[0], v[1], v[2],
-            ])
+            Some([a[0], a[1], a[2], u[0], u[1], u[2], b[0], b[1], b[2], v[0], v[1], v[2]])
         })
         .collect()
 }
@@ -98,9 +94,7 @@ pub(super) fn matched(trace: &Trace, path: &Toolpath, swept: &HashSet<Motion>) -
     let all = motions(path);
     let mut out: Retraced = HashMap::new();
     for (w, at) in trace.borrow().iter() {
-        let hit = at
-            .and_then(|i| all.get(i).copied().flatten())
-            .is_some_and(|k| swept.contains(&k));
+        let hit = at.and_then(|i| all.get(i).copied().flatten()).is_some_and(|k| swept.contains(&k));
         out.entry(*w).and_modify(|v| *v &= hit).or_insert(hit);
     }
     out.retain(|_, v| *v);

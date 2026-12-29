@@ -18,12 +18,7 @@ impl State {
                 self.history.execute(&self.world, cmd);
                 self.doc_version += 1;
                 self.land_on(UiTarget::Operation(name.clone()));
-                *self.status = format!(
-                    "{name}: faces Z{} down to Z{} in {} mm passes{held}",
-                    spec.top_z(),
-                    spec.final_z(),
-                    spec.stepdown()
-                );
+                *self.status = format!("{name}: faces Z{} down to Z{} in {} mm passes{held}", spec.top_z(), spec.final_z(), spec.stepdown());
             }
             Err(why) => self.refuse(ErrorScope::Setup, format!("face to size not added: {why}")),
         }

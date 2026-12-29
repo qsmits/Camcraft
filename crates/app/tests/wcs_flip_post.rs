@@ -66,9 +66,7 @@ fn mirrored(plain: &[Vec<(char, f64)>], flip: [bool; 2]) -> Vec<Vec<(char, f64)>
 }
 
 fn program(world: &World) -> String {
-    posting::post_setup_unwritten(world)
-        .unwrap_or_else(|e| panic!("must post: {e}"))
-        .program
+    posting::post_setup_unwritten(world).unwrap_or_else(|e| panic!("must post: {e}")).program
 }
 
 #[test]
@@ -78,93 +76,49 @@ fn a_flipped_x_or_y_posts_the_mirrored_program_and_clearing_it_posts_as_before()
     let plain = program(&world);
     let base = words(&plain);
     let arcs = |w: &[Vec<(char, f64)>], g: f64| w.iter().filter(|l| l.contains(&('G', g))).count();
-    assert!(
-        arcs(&base, 2.0) + arcs(&base, 3.0) > 0,
-        "the fixture posts arcs:\n{plain}"
-    );
-    assert!(
-        base.iter().flatten().any(|&(c, v)| c == 'X' && v != 0.0),
-        "and X words:\n{plain}"
-    );
+    assert!(arcs(&base, 2.0) + arcs(&base, 3.0) > 0, "the fixture posts arcs:\n{plain}");
+    assert!(base.iter().flatten().any(|&(c, v)| c == 'X' && v != 0.0), "and X words:\n{plain}");
     for (f, note) in [
         ([true, false, false], "(WCS X FLIPPED - PROGRAM MIRRORED)"),
         ([false, true, false], "(WCS Y FLIPPED - PROGRAM MIRRORED)"),
-        (
-            [true, true, false],
-            "(WCS X AND Y FLIPPED - PROGRAM MIRRORED)",
-        ),
+        ([true, true, false], "(WCS X AND Y FLIPPED - PROGRAM MIRRORED)"),
     ] {
         flip(&world, &mut h, None, f);
-        assert_eq!(
-            posting::verification_gate(&world),
-            Vec::<String>::new(),
-            "{f:?}: the flip is carried"
-        );
+        assert_eq!(posting::verification_gate(&world), Vec::<String>::new(), "{f:?}: the flip is carried");
         let got = program(&world);
-        assert!(
-            got.contains(note),
-            "{f:?}: the program names the flip:\n{got}"
-        );
-        assert_eq!(
-            words(&got),
-            mirrored(&base, [f[0], f[1]]),
-            "{f:?}: every word mirrors:\n{got}"
-        );
-        assert_ne!(
-            words(&got),
-            base,
-            "{f:?}: and the program is not the plain one"
-        );
+        assert!(got.contains(note), "{f:?}: the program names the flip:\n{got}");
+        assert_eq!(words(&got), mirrored(&base, [f[0], f[1]]), "{f:?}: every word mirrors:\n{got}");
+        assert_ne!(words(&got), base, "{f:?}: and the program is not the plain one");
     }
     flip(&world, &mut h, None, [false; 3]);
     let after = posting::stream_records(&world).expect("stream");
-    assert_eq!(
-        format!("{before:?}"),
-        format!("{after:?}"),
-        "the same program as before the flip"
-    );
+    assert_eq!(format!("{before:?}"), format!("{after:?}"), "the same program as before the flip");
     assert_eq!(program(&world), plain);
 }
 
 #[test]
 fn a_flipped_z_refuses_the_post_by_name() {
     let (world, mut h) = faced_block();
-    assert!(
-        posting::verification_gate(&world).is_empty(),
-        "the fixture posts"
-    );
+    assert!(posting::verification_gate(&world).is_empty(), "the fixture posts");
     flip(&world, &mut h, None, [false, false, true]);
     let gate = posting::verification_gate(&world);
     assert!(
-        gate.iter()
-            .any(|p| p.contains("the WCS (G54) has its Z axis flipped")
-                && p.contains("a flipped Z is not carried into the program yet")
-                && p.contains(
-                    "a preset length needs G44, a length touched off on that control needs G43"
-                )
-                && p.contains("(operations: Face1)")),
+        gate.iter().any(|p| p.contains("the WCS (G54) has its Z axis flipped")
+            && p.contains("a flipped Z is not carried into the program yet")
+            && p.contains("a preset length needs G44, a length touched off on that control needs G43")
+            && p.contains("(operations: Face1)")),
         "named refusal, got: {gate:?}"
     );
     let mut path = std::env::temp_dir();
     path.push(format!("camcraft-wcsflip-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    assert!(
-        posting::post_setup(&world, &path).is_err(),
-        "a flipped Z must not post"
-    );
+    assert!(posting::post_setup(&world, &path).is_err(), "a flipped Z must not post");
     assert!(!path.exists(), "a refusal leaves no file");
     flip(&world, &mut h, None, [true, true, true]);
     let gate = posting::verification_gate(&world);
-    assert!(
-        gate.iter()
-            .any(|p| p.contains("its X, Y and Z axes flipped")),
-        "{gate:?}"
-    );
+    assert!(gate.iter().any(|p| p.contains("its X, Y and Z axes flipped")), "{gate:?}");
     flip(&world, &mut h, None, [false; 3]);
-    assert!(
-        posting::verification_gate(&world).is_empty(),
-        "a cleared flip posts again"
-    );
+    assert!(posting::verification_gate(&world).is_empty(), "a cleared flip posts again");
 }
 
 #[test]
@@ -174,10 +128,7 @@ fn a_flipped_and_tilted_wcs_and_an_unverified_post_refuse_by_name() {
     let (world, mut h) = faced_block();
     flip(&world, &mut h, None, [true, false, false]);
     // #2475: each built-in mill post is verified; a lathe post is not.
-    h.execute(
-        &world,
-        SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("Fanuc Lathe"),
-    );
+    h.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("Fanuc Lathe"));
     let gate = posting::verification_gate(&world);
     assert!(
         gate.iter().any(|p| p.contains(
@@ -185,123 +136,52 @@ fn a_flipped_and_tilted_wcs_and_an_unverified_post_refuse_by_name() {
         )),
         "{gate:?}"
     );
-    assert!(
-        posting::post_setup_unwritten(&world).is_err(),
-        "an unverified post must not post a flipped WCS"
-    );
+    assert!(posting::post_setup_unwritten(&world).is_err(), "an unverified post must not post a flipped WCS");
     assert!(h.undo(&world));
-    assert!(
-        posting::verification_gate(&world).is_empty(),
-        "the builtin post carries the flip"
-    );
+    assert!(posting::verification_gate(&world).is_empty(), "the builtin post carries the flip");
 
     let tilt = camcraft_app::geometry::quat_from_euler(30f64.to_radians(), 0.0, 0.0);
-    let at = Location {
-        pos: camcraft_app::geometry::Point3::new(0.0, 0.0, 0.0),
-        rot: tilt,
-    };
+    let at = Location { pos: camcraft_app::geometry::Point3::new(0.0, 0.0, 0.0), rot: tilt };
     h.execute(&world, SetWcsOrigin::new(&world, at).expect("rotate G54"));
-    assert_eq!(
-        setup_wcs_flip::of_setup(&world, None),
-        [true, false, false],
-        "the flip rides the move"
-    );
+    assert_eq!(setup_wcs_flip::of_setup(&world, None), [true, false, false], "the flip rides the move");
     let gate = posting::verification_gate(&world);
     assert!(
         gate.iter().any(|p| p.contains("has its X axis flipped")
             && p.contains("only a finite Z rotation is supported with flipped axes")),
         "{gate:?}"
     );
-    assert!(
-        posting::post_setup_unwritten(&world).is_err(),
-        "a flipped and tilted WCS must not post"
-    );
+    assert!(posting::post_setup_unwritten(&world).is_err(), "a flipped and tilted WCS must not post");
 }
 
 #[test]
 fn generation_runs_in_a_flipped_setup_and_the_toolpath_does_not_change() {
     let (world, mut h) = faced_block();
     let op = model::find_by_name(&world, "Face1").expect("Face1");
-    let before = format!(
-        "{:?}",
-        model::toolpath_of(&world, &op)
-            .expect("toolpath")
-            .path
-            .moves
-    );
-    for f in [
-        [true, false, false],
-        [true, true, false],
-        [false, false, true],
-    ] {
+    let before = format!("{:?}", model::toolpath_of(&world, &op).expect("toolpath").path.moves);
+    for f in [[true, false, false], [true, true, false], [false, false, true]] {
         flip(&world, &mut h, None, f);
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "Face1")
-                .unwrap_or_else(|e| panic!("{f:?} generates: {e}")),
-        );
-        let after = format!(
-            "{:?}",
-            model::toolpath_of(&world, &op)
-                .expect("toolpath")
-                .path
-                .moves
-        );
-        assert_eq!(
-            before, after,
-            "{f:?}: the cut is the same; only the post mirrors"
-        );
+        h.execute(&world, GenerateOperation::new(&world, "Face1").unwrap_or_else(|e| panic!("{f:?} generates: {e}")));
+        let after = format!("{:?}", model::toolpath_of(&world, &op).expect("toolpath").path.moves);
+        assert_eq!(before, after, "{f:?}: the cut is the same; only the post mirrors");
     }
 }
 
 #[test]
 fn a_setups_flip_names_the_setup_and_leaves_the_other_setup_alone() {
     let (world, mut h) = faced_block();
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
     flip(&world, &mut h, Some("Setup2"), [false, false, true]);
     assert_eq!(setup_wcs_flip::of_setup(&world, Some("Setup1")), [false; 3]);
-    assert!(
-        posting::verification_gate(&world).is_empty(),
-        "no posted op runs in Setup2"
-    );
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    assert!(posting::verification_gate(&world).is_empty(), "no posted op runs in Setup2");
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("Setup2 stock"));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, face()).expect("Face2"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face2").expect("a flipped setup generates"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, face()).expect("Face2"));
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("a flipped setup generates"));
     let gate = posting::verification_gate(&world);
-    let hit = gate
-        .iter()
-        .find(|p| p.contains("flipped"))
-        .unwrap_or_else(|| panic!("named refusal, got {gate:?}"));
-    assert!(
-        hit.contains("setup 'Setup2': its WCS") && hit.contains("has its Z axis flipped"),
-        "{hit}"
-    );
-    assert!(
-        hit.contains("(operations: Face2)") && !hit.contains("Face1"),
-        "{hit}"
-    );
+    let hit = gate.iter().find(|p| p.contains("flipped")).unwrap_or_else(|| panic!("named refusal, got {gate:?}"));
+    assert!(hit.contains("setup 'Setup2': its WCS") && hit.contains("has its Z axis flipped"), "{hit}");
+    assert!(hit.contains("(operations: Face2)") && !hit.contains("Face1"), "{hit}");
 }
 
 #[test]
@@ -311,21 +191,9 @@ fn the_travel_check_reads_the_posted_sign_of_a_flipped_axis() {
     let machine = |x: (f64, f64)| Machine {
         model: "FlipMill".into(),
         axes: vec![
-            AxisLimits {
-                name: "X".into(),
-                travel: Some(x),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Y".into(),
-                travel: Some((-500.0, 500.0)),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Z".into(),
-                travel: Some((-500.0, 500.0)),
-                ..Default::default()
-            },
+            AxisLimits { name: "X".into(), travel: Some(x), ..Default::default() },
+            AxisLimits { name: "Y".into(), travel: Some((-500.0, 500.0)), ..Default::default() },
+            AxisLimits { name: "Z".into(), travel: Some((-500.0, 500.0)), ..Default::default() },
         ],
         ..Default::default()
     };
@@ -342,25 +210,12 @@ fn the_travel_check_reads_the_posted_sign_of_a_flipped_axis() {
     let (plus, minus) = (machine((0.0, 500.0)), machine((-500.0, 0.0)));
     let c = check_document(&world, &plus).expect("check");
     assert!(c.is_ok(), "plain fits the + stroke: {:?}", c.problems);
-    assert!(
-        !check_document(&world, &minus).expect("check").is_ok(),
-        "plain overruns the - stroke"
-    );
+    assert!(!check_document(&world, &minus).expect("check").is_ok(), "plain overruns the - stroke");
     flip(&world, &mut h, None, [true, false, false]);
     let c = check_document(&world, &plus).expect("check");
-    assert!(
-        c.problems
-            .iter()
-            .any(|p| p.contains("in X") && p.contains("reaches -")),
-        "{:?}",
-        c.problems
-    );
+    assert!(c.problems.iter().any(|p| p.contains("in X") && p.contains("reaches -")), "{:?}", c.problems);
     let c = check_document(&world, &minus).expect("check");
-    assert!(
-        c.is_ok(),
-        "the mirrored program fits the - stroke: {:?}",
-        c.problems
-    );
+    assert!(c.is_ok(), "the mirrored program fits the - stroke: {:?}", c.problems);
 }
 
 #[test]
@@ -370,34 +225,20 @@ fn the_setup_sheet_names_the_flipped_axes() {
     assert!(!plain.contains("flipped"), "{plain}");
     flip(&world, &mut h, None, [true, false, false]);
     let sheet = camcraft_app::setup_sheet::render(&world, None).expect("sheet");
-    assert!(
-        sheet.contains("X axis flipped - the program is mirrored on it"),
-        "{sheet}"
-    );
+    assert!(sheet.contains("X axis flipped - the program is mirrored on it"), "{sheet}");
     flip(&world, &mut h, None, [true, true, false]);
     let sheet = camcraft_app::setup_sheet::render(&world, None).expect("sheet");
-    assert!(
-        sheet.contains("X and Y axes flipped - the program is mirrored on them"),
-        "{sheet}"
-    );
+    assert!(sheet.contains("X and Y axes flipped - the program is mirrored on them"), "{sheet}");
 }
 
 #[test]
 fn the_work_envelope_mirrors_about_the_origin_on_a_flipped_axis() {
     use camcraft_app::machine::{self, AxisLimits, Machine, envelope::EnvelopeShape};
     let (world, mut h) = faced_block();
-    let ax = |name: &str, t: (f64, f64)| AxisLimits {
-        name: name.into(),
-        travel: Some(t),
-        ..Default::default()
-    };
+    let ax = |name: &str, t: (f64, f64)| AxisLimits { name: name.into(), travel: Some(t), ..Default::default() };
     let m = Machine {
         model: "FlipMill".into(),
-        axes: vec![
-            ax("X", (-100.0, 200.0)),
-            ax("Y", (-50.0, 80.0)),
-            ax("Z", (-30.0, 0.0)),
-        ],
+        axes: vec![ax("X", (-100.0, 200.0)), ax("Y", (-50.0, 80.0)), ax("Z", (-30.0, 0.0))],
         ..Default::default()
     };
     machine::set(&world, "flip.mch", Some(&m));
@@ -407,11 +248,7 @@ fn the_work_envelope_mirrors_about_the_origin_on_a_flipped_axis() {
     };
     assert_eq!(boxed(&world), ([-100.0, -50.0, -30.0], [200.0, 80.0, 0.0]));
     flip(&world, &mut h, None, [true, false, false]);
-    assert_eq!(
-        boxed(&world),
-        ([-200.0, -50.0, -30.0], [100.0, 80.0, 0.0]),
-        "X+ runs to the world's -X"
-    );
+    assert_eq!(boxed(&world), ([-200.0, -50.0, -30.0], [100.0, 80.0, 0.0]), "X+ runs to the world's -X");
     flip(&world, &mut h, None, [true, true, false]);
     assert_eq!(boxed(&world), ([-200.0, -80.0, -30.0], [100.0, 50.0, 0.0]));
 }
@@ -423,48 +260,22 @@ fn the_work_envelope_mirrors_about_the_origin_on_a_flipped_axis() {
 fn probing_in_a_flipped_setup_refuses_the_post_by_name() {
     let (world, mut h) = faced_block();
     add_probe(&world, &mut h);
-    assert!(
-        posting::verification_gate(&world).is_empty(),
-        "the fixture posts"
-    );
-    for (f, named) in [
-        ([true, false, false], "has its X axis flipped"),
-        ([true, true, false], "has its X and Y axes flipped"),
-    ] {
+    assert!(posting::verification_gate(&world).is_empty(), "the fixture posts");
+    for (f, named) in [([true, false, false], "has its X axis flipped"), ([true, true, false], "has its X and Y axes flipped")] {
         flip(&world, &mut h, None, f);
         let gate = posting::verification_gate(&world);
-        let hit = gate
-            .iter()
-            .find(|p| p.contains("probing"))
-            .unwrap_or_else(|| panic!("{f:?}: named refusal, got {gate:?}"));
-        assert!(
-            hit.contains(&format!(
-                "the WCS (G54) {named}; probing does not post in a flipped WCS"
-            )),
-            "{hit}"
-        );
-        assert!(
-            hit.contains("(operations: Probe1)") && !hit.contains("Face1"),
-            "{hit}"
-        );
-        assert!(
-            posting::post_setup_unwritten(&world).is_err(),
-            "{f:?}: a probe in a flipped setup must not post"
-        );
+        let hit = gate.iter().find(|p| p.contains("probing")).unwrap_or_else(|| panic!("{f:?}: named refusal, got {gate:?}"));
+        assert!(hit.contains(&format!("the WCS (G54) {named}; probing does not post in a flipped WCS")), "{hit}");
+        assert!(hit.contains("(operations: Probe1)") && !hit.contains("Face1"), "{hit}");
+        assert!(posting::post_setup_unwritten(&world).is_err(), "{f:?}: a probe in a flipped setup must not post");
     }
     let mut path = std::env::temp_dir();
     path.push(format!("camcraft-wcsflip-probe-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    assert!(
-        posting::post_setup(&world, &path).is_err(),
-        "a probe in a flipped setup must not post"
-    );
+    assert!(posting::post_setup(&world, &path).is_err(), "a probe in a flipped setup must not post");
     assert!(!path.exists(), "a refusal leaves no file");
     let refused = setup_wcs_flip::setup_post_problems(&world, None);
-    assert!(
-        refused.iter().any(|p| p.contains("probing does not post")),
-        "{refused:?}"
-    );
+    assert!(refused.iter().any(|p| p.contains("probing does not post")), "{refused:?}");
 }
 
 /// The same probe with no flip posts as before #1649: it sets G54, and a
@@ -474,11 +285,8 @@ fn probing_in_an_unflipped_setup_posts_unchanged() {
     let (world, mut h) = faced_block();
     add_probe(&world, &mut h);
     let before = program(&world);
-    assert!(
-        before.contains("G10 L2 P1"),
-        "the probe sets G54:
-{before}"
-    );
+    assert!(before.contains("G10 L2 P1"), "the probe sets G54:
+{before}");
     assert!(!before.contains("FLIPPED"), "{before}");
     flip(&world, &mut h, None, [true, false, false]);
     flip(&world, &mut h, None, [false; 3]);

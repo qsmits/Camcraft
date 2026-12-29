@@ -43,11 +43,7 @@ pub fn neck_bands(tool: &Tool, spun: &SpunProfile) -> Vec<HolderBand> {
     let (fl, top, sr) = (g.flute_len, g.flute_len + g.shank_len, g.shank_radius);
     let wide_neck = tool.kind == ToolKind::TSlot && Undercut::of(tool).is_some();
     let min_shank_len = if wide_neck { 0.0 } else { EPS };
-    if !([fl, top, sr].iter().all(|v| v.is_finite())
-        && fl >= 0.0
-        && top - fl > min_shank_len
-        && sr > 0.0)
-    {
+    if !([fl, top, sr].iter().all(|v| v.is_finite()) && fl >= 0.0 && top - fl > min_shank_len && sr > 0.0) {
         return Vec::new();
     }
     let mut out: Vec<HolderBand> = Vec::new();
@@ -64,40 +60,24 @@ pub fn neck_bands(tool: &Tool, spun: &SpunProfile) -> Vec<HolderBand> {
         // A span the drawn bands leave (the agreement slack at either
         // end) is judged at the stated shank.
         if lo > z + EPS {
-            out.push(HolderBand {
-                above: z,
-                len: lo - z,
-                r: sr,
-            });
+            out.push(HolderBand { above: z, len: lo - z, r: sr });
         }
         let lo = lo.max(z);
         if hi - lo > min_len {
             let r = if wide_neck { b.r } else { b.r.min(sr) };
-            out.push(HolderBand {
-                above: lo,
-                len: hi - lo,
-                r,
-            });
+            out.push(HolderBand { above: lo, len: hi - lo, r });
             z = hi;
         }
     }
     if top > z + EPS {
-        out.push(HolderBand {
-            above: z,
-            len: top - z,
-            r: sr,
-        });
+        out.push(HolderBand { above: z, len: top - z, r: sr });
     }
     // The last band ends exactly on the stickout the laws stack on.
     if let Some(last) = out.last_mut() {
         last.len = top - last.above;
     }
     let out = merge(out, MAX_BANDS);
-    if out.iter().all(|b| b.r == sr) {
-        Vec::new()
-    } else {
-        out
-    }
+    if out.iter().all(|b| b.r == sr) { Vec::new() } else { out }
 }
 
 /// The neck over `stored`'s shank span widened band-by-band by any
@@ -109,30 +89,19 @@ pub fn neck_bands(tool: &Tool, spun: &SpunProfile) -> Vec<HolderBand> {
 /// `[fl, top]` across the band edges of `neck` (or `stored`'s stated
 /// shank) and `body`, taking the wider radius on every sub-span.
 #[must_use]
-pub fn shank_with_body(
-    stored: &ToolGeom,
-    body: Option<&HolderProfile>,
-    neck: Vec<HolderBand>,
-) -> Vec<HolderBand> {
+pub fn shank_with_body(stored: &ToolGeom, body: Option<&HolderProfile>, neck: Vec<HolderBand>) -> Vec<HolderBand> {
     let Some(body) = body else { return neck };
-    let (fl, top, sr) = (
-        stored.flute_len,
-        stored.flute_len + stored.shank_len,
-        stored.shank_radius,
-    );
+    let (fl, top, sr) = (stored.flute_len, stored.flute_len + stored.shank_len, stored.shank_radius);
     if !([fl, top, sr].iter().all(|v| v.is_finite()) && fl >= 0.0 && top - fl > EPS && sr >= 0.0) {
         return neck;
     }
     let reach = |bands: &[HolderBand], lo: f64, hi: f64, drawn: bool| {
-        bands
-            .iter()
-            .filter(|b| {
-                // Keep any positive overlap with a wider drawn neck, even
-                // when a short band edge was omitted from the partition.
-                let slack = if drawn && b.r > sr { 0.0 } else { 1e-9 };
-                b.above < hi - slack && b.above + b.len > lo + slack
-            })
-            .fold(0.0_f64, |m, b| m.max(b.r))
+        bands.iter().filter(|b| {
+            // Keep any positive overlap with a wider drawn neck, even
+            // when a short band edge was omitted from the partition.
+            let slack = if drawn && b.r > sr { 0.0 } else { 1e-9 };
+            b.above < hi - slack && b.above + b.len > lo + slack
+        }).fold(0.0_f64, |m, b| m.max(b.r))
     };
     let max_body = reach(body.bands(), fl, top, false);
     if max_body <= 0.0 {
@@ -140,17 +109,9 @@ pub fn shank_with_body(
     }
     let judged_sr = sr.max(max_body);
     let base = if neck.is_empty() {
-        vec![HolderBand {
-            above: fl,
-            len: top - fl,
-            r: sr,
-        }]
+        vec![HolderBand { above: fl, len: top - fl, r: sr }]
     } else {
-        HolderStack {
-            neck: neck.clone(),
-            ..HolderStack::cylinder(stored)
-        }
-        .shank_bands(stored)
+        HolderStack { neck: neck.clone(), ..HolderStack::cylinder(stored) }.shank_bands(stored)
     };
     let mut cuts: Vec<f64> = Vec::with_capacity((base.len() + body.bands().len()) * 2);
     for b in base.iter().chain(body.bands().iter()) {
@@ -168,25 +129,14 @@ pub fn shank_with_body(
             continue;
         }
         let r = reach(&base, z, c, true).max(reach(body.bands(), z, c, false));
-        out.push(HolderBand {
-            above: z,
-            len: c - z,
-            r,
-        });
+        out.push(HolderBand { above: z, len: c - z, r });
         z = c;
     }
     let mut out = merge(out, MAX_BANDS);
     if let Some(last) = out.last_mut() {
         last.len = top - last.above;
     }
-    if out
-        .iter()
-        .all(|b| b.r >= judged_sr - 1e-12 && b.r <= judged_sr)
-    {
-        Vec::new()
-    } else {
-        out
-    }
+    if out.iter().all(|b| b.r >= judged_sr - 1e-12 && b.r <= judged_sr) { Vec::new() } else { out }
 }
 
 impl HolderStack {
@@ -206,11 +156,7 @@ impl HolderStack {
     /// it, with the body contribution bounded by the judged shank radius.
     #[must_use]
     pub fn shank_bands(&self, g: &ToolGeom) -> Vec<HolderBand> {
-        let cylinder = vec![HolderBand {
-            above: g.flute_len,
-            len: g.shank_len,
-            r: g.shank_radius,
-        }];
+        let cylinder = vec![HolderBand { above: g.flute_len, len: g.shank_len, r: g.shank_radius }];
         if self.neck.is_empty() {
             return cylinder;
         }
@@ -229,12 +175,7 @@ impl HolderStack {
         };
         let mut z = fl;
         for b in &self.neck {
-            let fits = ok(b.above)
-                && ok(b.len)
-                && ok(b.r)
-                && b.len > 0.0
-                && b.r <= limit
-                && (b.above - z).abs() <= EPS;
+            let fits = ok(b.above) && ok(b.len) && ok(b.r) && b.len > 0.0 && b.r <= limit && (b.above - z).abs() <= EPS;
             if !fits {
                 return cylinder;
             }
@@ -246,24 +187,14 @@ impl HolderStack {
         // A body band beside the shank (its foot below the stickout):
         // the neck there is never narrower than it.
         let beside = |lo: f64, hi: f64| {
-            self.bands
-                .iter()
-                .filter(|h| h.above < hi - 1e-9 && h.above + h.len > lo + 1e-9)
-                .fold(0.0_f64, |m, h| m.max(h.r))
+            self.bands.iter().filter(|h| h.above < hi - 1e-9 && h.above + h.len > lo + 1e-9).fold(0.0_f64, |m, h| m.max(h.r))
         };
         let bands: Vec<HolderBand> = self
             .neck
             .iter()
-            .map(|b| HolderBand {
-                r: b.r.min(cap).max(beside(b.above, b.above + b.len).min(sr)),
-                ..*b
-            })
+            .map(|b| HolderBand { r: b.r.min(cap).max(beside(b.above, b.above + b.len).min(sr)), ..*b })
             .collect();
-        if bands.iter().all(|b| b.r == sr) {
-            cylinder
-        } else {
-            bands
-        }
+        if bands.iter().all(|b| b.r == sr) { cylinder } else { bands }
     }
 }
 

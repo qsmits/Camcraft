@@ -5,7 +5,7 @@
 //! macros wrap the complete hook, including retracts and spindle commands.
 //! Repeated tools still reach the hook; the engine never interprets macro NC.
 
-use super::{PostError, js::Script};
+use super::{js::Script, PostError};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -39,18 +39,13 @@ impl Macros {
         )?;
         let text = value
             .as_string()
-            .ok_or_else(|| {
-                PostError::Refused("toolChangeMacros must contain before and after strings".into())
-            })?
+            .ok_or_else(|| PostError::Refused("toolChangeMacros must contain before and after strings".into()))?
             .to_std_string_escaped();
         let mut macros: Self = serde_json::from_str(&text)
             .map_err(|e| PostError::Refused(format!("toolChangeMacros: {e}")))?;
         for (field, text) in [("before", &mut macros.before), ("after", &mut macros.after)] {
             *text = text.replace("\r\n", "\n");
-            if text
-                .chars()
-                .any(|c| c.is_control() && c != '\n' && c != '\t')
-            {
+            if text.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
                 return Err(PostError::Refused(format!(
                     "toolChangeMacros.{field} contains a control character; use NC text with newlines, tabs or CRLF"
                 )));
@@ -61,21 +56,12 @@ impl Macros {
 
     /// `manual` (#7127): the tool is loaded by hand. The script gets it as
     /// the third argument, and the changer macros are not written around it.
-    pub(super) fn call(
-        &mut self,
-        script: &mut Script,
-        number: u32,
-        name: &str,
-        manual: bool,
-    ) -> Result<(), PostError> {
+    pub(super) fn call(&mut self, script: &mut Script, number: u32, name: &str, manual: bool) -> Result<(), PostError> {
         let changes = self.last_tool != Some(number) && !manual;
         if changes {
             Self::emit(script, &self.before)?;
         }
-        script.call(
-            "onToolChange",
-            &format!("{}, {}, {}", json!(number), json!(name), json!(manual)),
-        )?;
+        script.call("onToolChange", &format!("{}, {}, {}", json!(number), json!(name), json!(manual)))?;
         if changes {
             Self::emit(script, &self.after)?;
         }

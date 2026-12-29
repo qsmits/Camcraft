@@ -261,34 +261,20 @@ fn an_old_reader_refuses_the_unknown_model_group_kind() {
 }
 
 fn version(text: &str) -> u64 {
-    serde_json::from_str::<Value>(text).expect("json")["version"]
-        .as_u64()
-        .expect("version")
+    serde_json::from_str::<Value>(text).expect("json")["version"].as_u64().expect("version")
 }
 
 #[test]
 fn a_model_group_steps_the_file_version_and_a_plain_file_keeps_it() {
     let text = project::save_text(&group_world(false)).expect("save");
-    assert_eq!(
-        version(&text),
-        u64::from(project::MODEL_GROUP_PROJECT_VERSION),
-        "a group steps the file"
-    );
+    assert_eq!(version(&text), u64::from(project::MODEL_GROUP_PROJECT_VERSION), "a group steps the file");
     let back = new_world();
     project::open(&back, &text).expect("open");
-    assert_eq!(
-        project::save_text(&back).expect("save again"),
-        text,
-        "byte-identical round trip"
-    );
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
     let plain = new_world();
     let _ = model::spawn(&plain, "Only model");
     let plain = project::save_text(&plain).expect("save plain");
-    assert_eq!(
-        version(&plain),
-        u64::from(project::PROJECT_VERSION),
-        "no group, no step"
-    );
+    assert_eq!(version(&plain), u64::from(project::PROJECT_VERSION), "no group, no step");
 }
 
 #[test]

@@ -45,24 +45,16 @@ const ROW: [(Section, usize, &[OpType]); 11] = [
             OpType::SlotUndercut,
         ],
     ),
-    (
-        Section::Turning,
-        7,
-        &[
-            OpType::Facing,
-            OpType::ProfileRough,
-            OpType::ProfileFinish,
-            OpType::GrooveRough,
-            OpType::GrooveFinish,
-            OpType::Threading,
-            OpType::Part,
-        ],
-    ),
-    (
-        Section::Drilling,
-        3,
-        &[OpType::Drill, OpType::Bore, OpType::Thread],
-    ),
+    (Section::Turning, 7, &[
+        OpType::Facing,
+        OpType::ProfileRough,
+        OpType::ProfileFinish,
+        OpType::GrooveRough,
+        OpType::GrooveFinish,
+        OpType::Threading,
+        OpType::Part,
+    ]),
+    (Section::Drilling, 3, &[OpType::Drill, OpType::Bore, OpType::Thread]),
     (Section::Mill3D, 2, &[OpType::Pocket3D, OpType::Finish3D]),
     (Section::MultiAxis, 4, &[]),
     (Section::Probing, 1, &[]),
@@ -77,11 +69,7 @@ const ROW: [(Section, usize, &[OpType]); 11] = [
 /// stands with the hole work, where a machinist looks for it (flow v1 2.2).
 #[must_use]
 pub fn family_of(kind: OpType) -> Section {
-    if kind == OpType::Thread {
-        Section::Drilling
-    } else {
-        kind.info().section
-    }
+    if kind == OpType::Thread { Section::Drilling } else { kind.info().section }
 }
 
 /// The short word of a family (2D, 3D, Drill ...). The section's full name
@@ -101,26 +89,17 @@ pub fn section_word(s: Section) -> &'static str {
 /// kinds first (in pin order), then in order of use.
 #[must_use]
 pub fn kinds_of(s: Section, machine: Kind, pinned: &[usize]) -> Vec<usize> {
-    let order = ROW
-        .iter()
-        .find(|(at, ..)| *at == s)
-        .map_or(&[][..], |(_, _, order)| *order);
+    let order = ROW.iter().find(|(at, ..)| *at == s).map_or(&[][..], |(_, _, order)| *order);
     let mut kinds: Vec<(usize, usize)> = KindInfo::ALL
         .iter()
         .enumerate()
         .filter(|(_, k)| family_of(k.ty) == s && k.admits(machine))
-        .map(|(i, k)| {
-            (
-                order.iter().position(|t| *t == k.ty).unwrap_or(order.len()),
-                i,
-            )
-        })
+        .map(|(i, k)| (order.iter().position(|t| *t == k.ty).unwrap_or(order.len()), i))
         .collect();
     kinds.sort_unstable();
     let kinds: Vec<usize> = kinds.into_iter().map(|(_, i)| i).collect();
     let pins = pinned.iter().copied().filter(|i| kinds.contains(i));
-    pins.chain(kinds.iter().copied().filter(|i| !pinned.contains(i)))
-        .collect()
+    pins.chain(kinds.iter().copied().filter(|i| !pinned.contains(i))).collect()
 }
 
 /// The families of a setup on a machine of kind `machine`, left to right.
@@ -131,11 +110,7 @@ pub fn kinds_of(s: Section, machine: Kind, pinned: &[usize]) -> Vec<usize> {
 pub fn families(machine: Kind, turns: bool, pinned: &[usize]) -> Vec<Family> {
     ROW.iter()
         .filter(|(s, ..)| turns || *s != Section::MultiAxis)
-        .map(|(s, first, _)| Family {
-            section: *s,
-            kinds: kinds_of(*s, machine, pinned),
-            first: *first,
-        })
+        .map(|(s, first, _)| Family { section: *s, kinds: kinds_of(*s, machine, pinned), first: *first })
         .filter(|f| !f.kinds.is_empty())
         .collect()
 }
@@ -183,25 +158,16 @@ mod tests {
     use crate::machine_modes::MACHINE_MODES;
 
     fn words(machine: Kind, turns: bool) -> Vec<&'static str> {
-        families(machine, turns, &[])
-            .iter()
-            .map(|f| section_word(f.section))
-            .collect()
+        families(machine, turns, &[]).iter().map(|f| section_word(f.section)).collect()
     }
 
     #[test]
     fn the_machine_decides_the_families() {
         assert_eq!(words(Kind::Mill, false), ["2D", "Drill", "3D", "Probe"]);
-        assert_eq!(
-            words(Kind::Mill, true),
-            ["2D", "Drill", "3D", "Multi-axis", "Probe"]
-        );
+        assert_eq!(words(Kind::Mill, true), ["2D", "Drill", "3D", "Multi-axis", "Probe"]);
         assert_eq!(words(Kind::Lathe, true), ["Turning", "Drill"]);
         assert_eq!(words(Kind::WireEdm, false), ["Wire EDM"]);
-        assert_eq!(
-            words(Kind::MillTurn, true),
-            ["2D", "Turning", "Drill", "3D", "Multi-axis", "Probe"]
-        );
+        assert_eq!(words(Kind::MillTurn, true), ["2D", "Turning", "Drill", "3D", "Multi-axis", "Probe"]);
     }
 
     /// Every kind that a machine runs has exactly one place, and a kind that
@@ -209,18 +175,10 @@ mod tests {
     #[test]
     fn every_kind_of_a_machine_has_one_family() {
         for (machine, caption, _) in MACHINE_MODES {
-            let all: Vec<usize> = families(machine, true, &[])
-                .into_iter()
-                .flat_map(|f| f.kinds)
-                .collect();
+            let all: Vec<usize> = families(machine, true, &[]).into_iter().flat_map(|f| f.kinds).collect();
             for (i, k) in KindInfo::ALL.iter().enumerate() {
                 let homes = all.iter().filter(|n| **n == i).count();
-                assert_eq!(
-                    homes,
-                    usize::from(k.admits(machine)),
-                    "{caption}: {}",
-                    k.label
-                );
+                assert_eq!(homes, usize::from(k.admits(machine)), "{caption}: {}", k.label);
             }
         }
     }
@@ -228,25 +186,12 @@ mod tests {
     #[test]
     fn the_most_used_kinds_come_first_and_a_pin_goes_before_them() {
         let names = |pins: &[usize]| -> Vec<&'static str> {
-            kinds_of(Section::Mill2D, Kind::Mill, pins)
-                .into_iter()
-                .take(6)
-                .map(|i| KindInfo::ALL[i].caption)
-                .collect()
+            kinds_of(Section::Mill2D, Kind::Mill, pins).into_iter().take(6).map(|i| KindInfo::ALL[i].caption).collect()
         };
-        assert_eq!(
-            names(&[]),
-            ["Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer"]
-        );
+        assert_eq!(names(&[]), ["Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer"]);
         let engrave = OpType::Engrave as usize;
-        assert_eq!(
-            names(&[engrave]),
-            ["Engrave", "Face", "Contour", "Pocket", "Adaptive", "Slot"]
-        );
-        let drill: Vec<OpType> = kinds_of(Section::Drilling, Kind::Mill, &[])
-            .into_iter()
-            .map(|i| KindInfo::ALL[i].ty)
-            .collect();
+        assert_eq!(names(&[engrave]), ["Engrave", "Face", "Contour", "Pocket", "Adaptive", "Slot"]);
+        let drill: Vec<OpType> = kinds_of(Section::Drilling, Kind::Mill, &[]).into_iter().map(|i| KindInfo::ALL[i].ty).collect();
         assert_eq!(drill, [OpType::Drill, OpType::Bore, OpType::Thread]);
     }
 }

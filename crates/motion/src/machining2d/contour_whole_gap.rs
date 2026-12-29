@@ -56,13 +56,8 @@ pub(super) fn say_gap(
     for pair in walked.windows(2) {
         let [upper, lower] = pair else { continue };
         let reach = filled(upper)?.offset(p.stock_to_leave + p.tool_diameter)?;
-        let left = filled(lower)?
-            .difference(&reach)?
-            .difference(&cover)?
-            .offset(-NOISE_HALF_WIDTH)?;
-        let Some(at) = left.loops().iter().find_map(|l| l.points().first()) else {
-            continue;
-        };
+        let left = filled(lower)?.difference(&reach)?.difference(&cover)?.offset(-NOISE_HALF_WIDTH)?;
+        let Some(at) = left.loops().iter().find_map(|l| l.points().first()) else { continue };
         say(
             notes,
             format!(

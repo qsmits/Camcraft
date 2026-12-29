@@ -32,11 +32,7 @@ const T_EPS: f64 = 1e-12;
 /// its centre a radius out), less a radius around every forbidden zone
 /// (an exclude boundary, the far side of an open boundary), so the
 /// whole tool stays out of it.
-pub(super) fn centre_area(
-    area: &Region,
-    forbidden: &[(&'static str, Region)],
-    r: f64,
-) -> Result<Region, GenError> {
+pub(super) fn centre_area(area: &Region, forbidden: &[(&'static str, Region)], r: f64) -> Result<Region, GenError> {
     let mut c = area.offset(r)?;
     for (_, f) in forbidden {
         c = c.difference(&f.offset(r)?)?;
@@ -52,18 +48,10 @@ pub(super) fn centre_area(
 /// #4734: the centre area under picked faces - within a tool radius of
 /// their `footprint`, and inside `clip` (the area controls' centre area)
 /// when one exists. No footprint changes nothing.
-pub(super) fn within_picks(
-    clip: Option<Region>,
-    footprint: Option<&Region>,
-    r: f64,
-) -> Result<Option<Region>, GenError> {
-    let Some(footprint) = footprint else {
-        return Ok(clip);
-    };
+pub(super) fn within_picks(clip: Option<Region>, footprint: Option<&Region>, r: f64) -> Result<Option<Region>, GenError> {
+    let Some(footprint) = footprint else { return Ok(clip) };
     let reach = footprint.offset(r)?;
-    let Some(clip) = clip else {
-        return Ok(Some(reach));
-    };
+    let Some(clip) = clip else { return Ok(Some(reach)) };
     let both = clip.intersect(&reach)?;
     if both.area().abs() < AREA_EPS {
         return Err(GenError::Empty(
@@ -78,11 +66,7 @@ fn inside(allow: &Region, p: Point3) -> bool {
 }
 
 pub(super) fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
-    Point3::new(
-        a.x + (b.x - a.x) * t,
-        a.y + (b.y - a.y) * t,
-        a.z + (b.z - a.z) * t,
-    )
+    Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
 }
 
 /// The parameter on `ab` where it crosses `pq`, strictly inside both.
@@ -109,10 +93,7 @@ pub(super) struct Edges {
 impl Edges {
     pub(super) fn of(allow: &Region) -> Self {
         let mut segs = Vec::new();
-        let (mut lo, mut hi) = (
-            Point2::new(f64::INFINITY, f64::INFINITY),
-            Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
-        );
+        let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
         for l in allow.loops() {
             let pts = l.points();
             let n = pts.len();
@@ -149,15 +130,7 @@ impl Edges {
         ts.dedup_by(|x, y| (*x - *y).abs() < T_EPS);
         // A piece that reaches the move's own end takes that end to the bit: `a + (b - a) * 1` is not always `b`, and a
         // chain is read by its moves meeting exactly ([`runs`]).
-        let at = |t: f64| {
-            if t <= 0.0 {
-                a
-            } else if t >= 1.0 {
-                b
-            } else {
-                lerp(a, b, t)
-            }
-        };
+        let at = |t: f64| if t <= 0.0 { a } else if t >= 1.0 { b } else { lerp(a, b, t) };
         let mut out: Vec<(Point3, Point3)> = Vec::new();
         for w in ts.windows(2) {
             let (p, q) = (at(w[0]), at(w[1]));
@@ -186,40 +159,16 @@ fn link(out: &mut Vec<Move>, pos: Option<Point3>, p: Point3, clearance: f64, plu
         && s.z < over.z
     {
         let up = Point3::new(s.x, s.y, over.z);
-        out.push(Move {
-            rotary: None,
-            kind: MoveKind::Rapid,
-            from: s,
-            to: up,
-            feed: None,
-            arc: None,
-            axis: None,
-        });
+        out.push(Move { rotary: None, kind: MoveKind::Rapid, from: s, to: up, feed: None, arc: None, axis: None });
         cur = Some(up);
     }
     if let Some(c) = cur
         && c != over
     {
-        out.push(Move {
-            rotary: None,
-            kind: MoveKind::Rapid,
-            from: c,
-            to: over,
-            feed: None,
-            arc: None,
-            axis: None,
-        });
+        out.push(Move { rotary: None, kind: MoveKind::Rapid, from: c, to: over, feed: None, arc: None, axis: None });
     }
     if over != p {
-        out.push(Move {
-            rotary: None,
-            kind: MoveKind::Plunge,
-            from: over,
-            to: p,
-            feed: Some(plunge_feed),
-            arc: None,
-            axis: None,
-        });
+        out.push(Move { rotary: None, kind: MoveKind::Plunge, from: over, to: p, feed: Some(plunge_feed), arc: None, axis: None });
     }
 }
 
@@ -258,12 +207,7 @@ fn runs(path: &Toolpath, allow: &Region, tol: f64) -> Vec<Vec<Move>> {
 /// finite solid top `ramp_top` (the non-centre-cutting tool's retry),
 /// along `finish_entry::ramp_into` where it fits. A path left with no cut at all
 /// refuses by name.
-pub(super) fn clip_path(
-    path: Toolpath,
-    allow: &Region,
-    fp: &Finish3DParams,
-    ramp_top: f64,
-) -> Result<Toolpath, GenError> {
+pub(super) fn clip_path(path: Toolpath, allow: &Region, fp: &Finish3DParams, ramp_top: f64) -> Result<Toolpath, GenError> {
     let clearance = fp.clearance_z;
     let mut out: Vec<Move> = Vec::with_capacity(path.moves.len());
     let mut pos: Option<Point3> = None;
@@ -271,28 +215,13 @@ pub(super) fn clip_path(
     for run in runs(&path, allow, fp.tolerance) {
         let Some(first) = run.first() else { continue };
         let ramp = (fp.entry_ramp && ramp_top.is_finite())
-            .then(|| {
-                super::finish_entry::ramp_into(
-                    &run,
-                    ramp_top,
-                    fp.ramp_angle,
-                    fp.tolerance.min(crate::geo2d::ARC_TOL),
-                )
-            })
+            .then(|| super::finish_entry::ramp_into(&run, ramp_top, fp.ramp_angle, fp.tolerance.min(crate::geo2d::ARC_TOL)))
             .flatten();
         match ramp {
             Some(legs) => {
                 link(&mut out, pos, legs[0], clearance, fp.plunge_feed);
                 for w in legs.windows(2) {
-                    out.push(Move {
-                        rotary: None,
-                        kind: MoveKind::Feed,
-                        from: w[0],
-                        to: w[1],
-                        feed: Some(fp.plunge_feed),
-                        arc: None,
-                        axis: None,
-                    });
+                    out.push(Move { rotary: None, kind: MoveKind::Feed, from: w[0], to: w[1], feed: Some(fp.plunge_feed), arc: None, axis: None });
                 }
             }
             None => link(&mut out, pos, first.from, clearance, fp.plunge_feed),
@@ -303,35 +232,15 @@ pub(super) fn clip_path(
     }
     if kept == 0 {
         return Err(GenError::Empty(
-            "the Boundary settings leave none of the finishing path inside the area - relax them"
-                .into(),
+            "the Boundary settings leave none of the finishing path inside the area - relax them".into(),
         ));
     }
     if let Some(p) = pos
         && p.z < clearance
     {
-        out.push(Move {
-            rotary: None,
-            kind: MoveKind::Rapid,
-            from: p,
-            to: Point3::new(p.x, p.y, clearance),
-            feed: None,
-            arc: None,
-            axis: None,
-        });
+        out.push(Move { rotary: None, kind: MoveKind::Rapid, from: p, to: Point3::new(p.x, p.y, clearance), feed: None, arc: None, axis: None });
     }
-    Ok(Toolpath {
-        moves: out,
-        cycles: path.cycles,
-        notes: path.notes,
-        comps: path.comps,
-        threads: Vec::new(),
-        probes: path.probes,
-        breaks: path.breaks,
-        plasma: path.plasma,
-        skipped: path.skipped,
-        lost: path.lost,
-    })
+    Ok(Toolpath { moves: out, cycles: path.cycles, notes: path.notes, comps: path.comps, threads: Vec::new(), probes: path.probes, breaks: path.breaks, plasma: path.plasma, skipped: path.skipped, lost: path.lost })
 }
 
 #[cfg(test)]
@@ -340,13 +249,7 @@ mod law {
 
     fn square(h: f64) -> Region {
         Region::new(vec![
-            Loop::new(vec![
-                Point2::new(-h, -h),
-                Point2::new(h, -h),
-                Point2::new(h, h),
-                Point2::new(-h, h),
-            ])
-            .expect("loop"),
+            Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("loop"),
         ])
         .expect("region")
     }
@@ -391,29 +294,14 @@ mod law {
     #[test]
     fn a_row_through_the_area_keeps_its_inside_piece_and_relinks_through_clearance() {
         let allow = square(10.0);
-        let path = Toolpath::new(vec![
-            feed((-20.0, 0.0, 5.0), (20.0, 0.0, 5.0)),
-            feed((20.0, 0.0, 5.0), (20.0, 3.0, 5.0)),
-        ]);
+        let path = Toolpath::new(vec![feed((-20.0, 0.0, 5.0), (20.0, 0.0, 5.0)), feed((20.0, 0.0, 5.0), (20.0, 3.0, 5.0))]);
         let t = clip_path(path, &allow, &params(), f64::INFINITY).expect("clipped");
-        let feeds: Vec<&Move> = t
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .collect();
+        let feeds: Vec<&Move> = t.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
         assert_eq!(feeds.len(), 1, "{:?}", t.moves);
         assert!((feeds[0].from.x + 10.0).abs() < 1e-9 && (feeds[0].to.x - 10.0).abs() < 1e-9);
-        assert_eq!(
-            t.moves[0].kind,
-            MoveKind::Plunge,
-            "enters vertically from clearance"
-        );
+        assert_eq!(t.moves[0].kind, MoveKind::Plunge, "enters vertically from clearance");
         assert_eq!(t.moves[0].from.z, 30.0);
-        assert_eq!(
-            t.moves.last().map(|m| m.kind),
-            Some(MoveKind::Rapid),
-            "leaves to clearance"
-        );
+        assert_eq!(t.moves.last().map(|m| m.kind), Some(MoveKind::Rapid), "leaves to clearance");
     }
 
     /// Two moves wholly inside the area are one chain: the second starts on the first's own end. The clip once took a
@@ -423,26 +311,14 @@ mod law {
     #[test]
     fn moves_wholly_inside_stay_one_chain_to_the_bit() {
         let (a, b) = (Point3::new(1.1, 0.0, 5.0), Point3::new(0.3, 0.0, 5.0));
-        assert_ne!(
-            lerp(a, b, 1.0),
-            b,
-            "the case: the interpolated end is a bit off the move's own"
-        );
+        assert_ne!(lerp(a, b, 1.0), b, "the case: the interpolated end is a bit off the move's own");
         let allow = square(10.0);
-        let path = Toolpath::new(vec![
-            feed((1.1, 0.0, 5.0), (0.3, 0.0, 5.0)),
-            feed((0.3, 0.0, 5.0), (-2.0, 1.0, 5.0)),
-        ]);
+        let path = Toolpath::new(vec![feed((1.1, 0.0, 5.0), (0.3, 0.0, 5.0)), feed((0.3, 0.0, 5.0), (-2.0, 1.0, 5.0))]);
         let t = clip_path(path, &allow, &params(), f64::INFINITY).expect("clipped");
         let kinds: Vec<MoveKind> = t.moves.iter().map(|m| m.kind).collect();
         assert_eq!(
             kinds,
-            vec![
-                MoveKind::Plunge,
-                MoveKind::Feed,
-                MoveKind::Feed,
-                MoveKind::Rapid
-            ],
+            vec![MoveKind::Plunge, MoveKind::Feed, MoveKind::Feed, MoveKind::Rapid],
             "one way in, the two cuts, one way out: {:?}",
             t.moves
         );
@@ -453,9 +329,7 @@ mod law {
     fn a_path_wholly_outside_refuses_by_name() {
         let allow = square(10.0);
         let path = Toolpath::new(vec![feed((15.0, 15.0, 5.0), (20.0, 15.0, 5.0))]);
-        let err = clip_path(path, &allow, &params(), f64::INFINITY)
-            .expect_err("nothing inside")
-            .to_string();
+        let err = clip_path(path, &allow, &params(), f64::INFINITY).expect_err("nothing inside").to_string();
         assert!(err.contains("none of the finishing path"), "{err}");
     }
 
@@ -467,31 +341,14 @@ mod law {
     fn a_re_entry_under_the_solid_top_ramps_along_the_kept_row() {
         let allow = square(10.0);
         let path = Toolpath::new(vec![feed((-20.0, 0.0, 5.0), (20.0, 0.0, 5.0))]);
-        let fp = Finish3DParams {
-            entry_ramp: true,
-            ..params()
-        };
+        let fp = Finish3DParams { entry_ramp: true, ..params() };
         let t = clip_path(path, &allow, &fp, 7.0).expect("clipped");
         assert_eq!(t.moves[0].kind, MoveKind::Plunge, "{:?}", t.moves);
-        assert_eq!(
-            t.moves[0].to,
-            Point3::new(-8.0, 0.0, 7.0),
-            "the plunge lands on the top plane, in air"
-        );
+        assert_eq!(t.moves[0].to, Point3::new(-8.0, 0.0, 7.0), "the plunge lands on the top plane, in air");
         assert_eq!(t.moves[1].kind, MoveKind::Feed);
-        assert_eq!(
-            (t.moves[1].from, t.moves[1].to),
-            (Point3::new(-8.0, 0.0, 7.0), Point3::new(-10.0, 0.0, 5.0))
-        );
-        assert_eq!(
-            t.moves[1].feed,
-            Some(100.0),
-            "the ramp descends at the plunge feed"
-        );
-        assert_eq!(
-            (t.moves[2].from, t.moves[2].to),
-            (Point3::new(-10.0, 0.0, 5.0), Point3::new(10.0, 0.0, 5.0))
-        );
+        assert_eq!((t.moves[1].from, t.moves[1].to), (Point3::new(-8.0, 0.0, 7.0), Point3::new(-10.0, 0.0, 5.0)));
+        assert_eq!(t.moves[1].feed, Some(100.0), "the ramp descends at the plunge feed");
+        assert_eq!((t.moves[2].from, t.moves[2].to), (Point3::new(-10.0, 0.0, 5.0), Point3::new(10.0, 0.0, 5.0)));
     }
 
     /// The ramp walks the chain across several moves; a chain shorter
@@ -500,58 +357,22 @@ mod law {
     #[test]
     fn the_ramp_walks_the_chain_and_a_piece_too_small_keeps_the_plunge() {
         let allow = square(10.0);
-        let fp = Finish3DParams {
-            entry_ramp: true,
-            ..params()
-        };
-        let row = || {
-            Toolpath::new(vec![
-                feed((-20.0, 0.0, 5.0), (-9.0, 0.0, 5.0)),
-                feed((-9.0, 0.0, 5.0), (20.0, 0.0, 5.0)),
-            ])
-        };
+        let fp = Finish3DParams { entry_ramp: true, ..params() };
+        let row = || Toolpath::new(vec![feed((-20.0, 0.0, 5.0), (-9.0, 0.0, 5.0)), feed((-9.0, 0.0, 5.0), (20.0, 0.0, 5.0))]);
         let t = clip_path(row(), &allow, &fp, 10.0).expect("clipped");
-        let legs: Vec<&Move> = t
-            .moves
-            .iter()
-            .take_while(|m| m.kind != MoveKind::Feed || m.to.z < m.from.z)
-            .collect();
-        assert_eq!(
-            legs.len(),
-            3,
-            "a plunge and two ramp legs over the two chords: {:?}",
-            t.moves
-        );
-        let near = |p: Point3, x: f64, z: f64| {
-            (p.x - x).abs() < 1e-9 && p.y.abs() < 1e-9 && (p.z - z).abs() < 1e-9
-        };
-        assert!(
-            near(legs[1].from, -5.0, 10.0),
-            "the far point, lifted to the top: {:?}",
-            legs[1]
-        );
-        assert!(
-            near(legs[1].to, -9.0, 6.0),
-            "over the chain's vertex: {:?}",
-            legs[1]
-        );
+        let legs: Vec<&Move> = t.moves.iter().take_while(|m| m.kind != MoveKind::Feed || m.to.z < m.from.z).collect();
+        assert_eq!(legs.len(), 3, "a plunge and two ramp legs over the two chords: {:?}", t.moves);
+        let near = |p: Point3, x: f64, z: f64| (p.x - x).abs() < 1e-9 && p.y.abs() < 1e-9 && (p.z - z).abs() < 1e-9;
+        assert!(near(legs[1].from, -5.0, 10.0), "the far point, lifted to the top: {:?}", legs[1]);
+        assert!(near(legs[1].to, -9.0, 6.0), "over the chain's vertex: {:?}", legs[1]);
         assert_eq!(legs[2].to, Point3::new(-10.0, 0.0, 5.0));
         for (top, p) in [(30.0, fp), (10.0, params())] {
             let t = clip_path(row(), &allow, &p, top).expect("clipped");
             assert_eq!(t.moves[0].kind, MoveKind::Plunge);
-            assert_eq!(
-                t.moves[0].to,
-                Point3::new(-10.0, 0.0, 5.0),
-                "the plunge stands: {:?}",
-                t.moves
-            );
+            assert_eq!(t.moves[0].to, Point3::new(-10.0, 0.0, 5.0), "the plunge stands: {:?}", t.moves);
         }
         let t = clip_path(row(), &allow, &fp, f64::INFINITY).expect("clipped");
-        assert_eq!(
-            t.moves[0].to,
-            Point3::new(-10.0, 0.0, 5.0),
-            "a centre-cutting tool's plunge stands"
-        );
+        assert_eq!(t.moves[0].to, Point3::new(-10.0, 0.0, 5.0), "a centre-cutting tool's plunge stands");
     }
 
     /// A chain that rises above the ramp's line would be bitten; the
@@ -559,10 +380,7 @@ mod law {
     #[test]
     fn a_bump_in_the_chain_refuses_the_ramp() {
         let allow = square(10.0);
-        let fp = Finish3DParams {
-            entry_ramp: true,
-            ..params()
-        };
+        let fp = Finish3DParams { entry_ramp: true, ..params() };
         // Top 8 over a row at 5: the ramp line reaches 7 at the second
         // vertex, where the chain stands at 7.9.
         let path = Toolpath::new(vec![
@@ -577,8 +395,7 @@ mod law {
 
     #[test]
     fn the_centre_area_reaches_a_radius_past_the_area_and_a_radius_short_of_a_forbidden_zone() {
-        let c = centre_area(&square(10.0), &[("an exclude boundary", square(2.0))], 3.0)
-            .expect("centre area");
+        let c = centre_area(&square(10.0), &[("an exclude boundary", square(2.0))], 3.0).expect("centre area");
         assert!(c.contains(Point2::new(12.5, 0.0)) && !c.contains(Point2::new(13.5, 0.0)));
         assert!(!c.contains(Point2::new(4.5, 0.0)) && c.contains(Point2::new(5.5, 0.0)));
     }

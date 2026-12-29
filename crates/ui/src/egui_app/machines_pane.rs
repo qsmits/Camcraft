@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_app::machine::library::{self, MachineEntry, MachineSource};
-use camcraft_app::machine::{Kind, store};
+use camcraft_app::machine::{store, Kind};
 use camcraft_app::setup_mount::MachineUse;
 
 use super::library_view::Browse;
@@ -79,14 +79,8 @@ impl MachinesPane {
 
 /// The kinds "New..." offers, in the menu's order.
 pub(crate) const KINDS: [Kind; 8] = [
-    Kind::Mill,
-    Kind::Lathe,
-    Kind::MillTurn,
-    Kind::Plasma,
-    Kind::Waterjet,
-    Kind::Laser,
-    Kind::WireEdm,
-    Kind::SinkerEdm,
+    Kind::Mill, Kind::Lathe, Kind::MillTurn, Kind::Plasma,
+    Kind::Waterjet, Kind::Laser, Kind::WireEdm, Kind::SinkerEdm,
 ];
 
 /// A list row's words: name, then kind, axes and units - unique per
@@ -105,9 +99,7 @@ pub(crate) fn row_label(e: &MachineEntry) -> String {
 
 pub(super) fn session_suffix(source: &MachineSource) -> &'static str {
     match source {
-        MachineSource::File(path) if camcraft_app::session_files::has_machine(path) => {
-            " (this session)"
-        }
+        MachineSource::File(path) if camcraft_app::session_files::has_machine(path) => " (this session)",
         _ => "",
     }
 }
@@ -131,22 +123,14 @@ pub(crate) fn dialog_start(user_dir: Option<&Path>) -> Option<&Path> {
 /// The user machines folder, resolved once (`store::user_dir`) and kept
 /// on the pane; tests point it at a temp folder.
 pub(crate) fn user_dir(state: &mut State) -> Option<PathBuf> {
-    state
-        .machines_pane
-        .user_dir
-        .get_or_insert_with(store::user_dir)
-        .clone()
+    state.machines_pane.user_dir.get_or_insert_with(store::user_dir).clone()
 }
 
 /// The catalogue as the app lists it: the shipped machines, the user
 /// machines folder `dir`, the files that the user loaded from elsewhere
 /// (#9427) and the document's own.
 pub(crate) fn catalogue(state: &State, dir: Option<&Path>) -> Vec<MachineEntry> {
-    library::enumerate_known(
-        &state.world,
-        dir,
-        &state.session_prefs.library.machine_files,
-    )
+    library::enumerate_known(&state.world, dir, &state.session_prefs.library.machine_files)
 }
 
 /// The user loaded the machine file `path` (#9427): keep its path in the
@@ -183,10 +167,7 @@ pub(crate) fn refresh(state: &mut State) {
         let list = Arc::new(catalogue(state, dir.as_deref()));
         let p = &mut state.machines_pane;
         let old = p.list.take().or_else(|| p.last.take());
-        p.selected = p
-            .selected
-            .zip(old)
-            .and_then(|(i, old)| followed(&old, i, &list));
+        p.selected = p.selected.zip(old).and_then(|(i, old)| followed(&old, i, &list));
         p.set_list(list);
         p.listed_for.clone_from(&p.used.mounted);
         p.open_error = None;
@@ -199,19 +180,8 @@ pub(crate) fn refresh(state: &mut State) {
 /// (a user who had them under "Mine" still sees them under "Favourites");
 /// the preferences record that this ran, so an unstar later is respected.
 fn seed_stars(state: &mut State) {
-    let ids: Vec<String> = state
-        .machines_pane
-        .list
-        .iter()
-        .flat_map(|l| l.iter())
-        .filter(|e| matches!(e.source, library::MachineSource::File(_)))
-        .map(|e| e.source.mount_path())
-        .collect();
-    if state
-        .session_prefs
-        .library
-        .seed_machine_stars(ids.iter().map(String::as_str))
-    {
+    let ids: Vec<String> = state.machines_pane.list.iter().flat_map(|l| l.iter()).filter(|e| matches!(e.source, library::MachineSource::File(_))).map(|e| e.source.mount_path()).collect();
+    if state.session_prefs.library.seed_machine_stars(ids.iter().map(String::as_str)) {
         state.persist_prefs();
     }
 }
@@ -230,18 +200,10 @@ pub(crate) fn star_added(state: &mut State, id: &str) {
 /// is dropped when their number changed, for then it is not known which.
 fn followed(old: &[MachineEntry], i: usize, new: &[MachineEntry]) -> Option<usize> {
     let source = &old.get(i)?.source;
-    let places = |list: &[MachineEntry]| -> Vec<usize> {
-        (0..list.len())
-            .filter(|&n| list[n].source == *source)
-            .collect()
-    };
+    let places = |list: &[MachineEntry]| -> Vec<usize> { (0..list.len()).filter(|&n| list[n].source == *source).collect() };
     let (before, after) = (places(old), places(new));
     let nth = before.iter().position(|&n| n == i)?;
-    if before.len() == after.len() {
-        after.get(nth).copied()
-    } else {
-        None
-    }
+    if before.len() == after.len() { after.get(nth).copied() } else { None }
 }
 
 /// The one word the pane keeps for a machine file that did not open (#6300);

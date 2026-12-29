@@ -89,9 +89,7 @@ fn bore_with_open_sliver(sliver_lo: f64, sliver_hi: f64) -> (Vec<Triangle>, Vec<
 }
 
 fn far_avoid_spec() -> AvoidSpec {
-    let block = cube(Point3::new(80.0, 80.0, 0.0), Point3::new(90.0, 90.0, 15.0))
-        .facets
-        .to_vec();
+    let block = cube(Point3::new(80.0, 80.0, 0.0), Point3::new(90.0, 90.0, 15.0)).facets.to_vec();
     AvoidSpec {
         items: vec![AvoidItem {
             label: "distant fixture".into(),
@@ -135,12 +133,7 @@ fn assert_unreadable_refusal(err: &GenError, expected_z: &str) {
 
 #[test]
 fn whole_model_unreadable_section_refuses_without_solid_below_note() {
-    let mut facets = cube(
-        Point3::new(-15.0, -15.0, 0.0),
-        Point3::new(15.0, 15.0, 15.0),
-    )
-    .facets
-    .to_vec();
+    let mut facets = cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 15.0)).facets.to_vec();
     let first_end = facets.len();
     facets.push(Triangle::new(
         Point3::new(0.0, 0.0, 7.5),

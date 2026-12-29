@@ -12,20 +12,15 @@
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::FixtureDto;
 use super::vise_dto::ViseDto;
+use super::FixtureDto;
 use crate::accessory::Accessory;
 use crate::schema::FixtureDef;
 use crate::vise::ViseParams;
 
 /// Key `key` of fixture `model` as a `T`, or `None` with a note naming
 /// the fixture, the key and why.
-fn read<T: DeserializeOwned>(
-    v: Option<&Value>,
-    model: &str,
-    key: &str,
-    notes: &mut Vec<String>,
-) -> Option<T> {
+fn read<T: DeserializeOwned>(v: Option<&Value>, model: &str, key: &str, notes: &mut Vec<String>) -> Option<T> {
     match serde_json::from_value::<T>(v?.clone()) {
         Ok(t) => Some(t),
         Err(why) => {
@@ -36,20 +31,12 @@ fn read<T: DeserializeOwned>(
 }
 
 /// A law-checked value, or `None` with a note.
-fn lawful<T>(
-    t: Option<T>,
-    check: impl Fn(&T) -> Result<(), String>,
-    model: &str,
-    what: &str,
-    notes: &mut Vec<String>,
-) -> Option<T> {
+fn lawful<T>(t: Option<T>, check: impl Fn(&T) -> Result<(), String>, model: &str, what: &str, notes: &mut Vec<String>) -> Option<T> {
     let t = t?;
     match check(&t) {
         Ok(()) => Some(t),
         Err(why) => {
-            notes.push(format!(
-                "fixture '{model}': {what} parameters dropped on load, kept as plain steel: {why}"
-            ));
+            notes.push(format!("fixture '{model}': {what} parameters dropped on load, kept as plain steel: {why}"));
             None
         }
     }
@@ -59,9 +46,7 @@ fn lawful<T>(
 #[must_use]
 pub fn vise_value(p: &ViseParams) -> Option<Value> {
     serde_json::to_value(ViseDto::from_params(p))
-        .inspect_err(|why| {
-            tracing::warn!("vise key not saved, it would read back as plain steel: {why}")
-        })
+        .inspect_err(|why| tracing::warn!("vise key not saved, it would read back as plain steel: {why}"))
         .ok()
 }
 
@@ -69,9 +54,7 @@ pub fn vise_value(p: &ViseParams) -> Option<Value> {
 #[must_use]
 pub fn accessory_value(a: &Accessory) -> Option<Value> {
     serde_json::to_value(a)
-        .inspect_err(|why| {
-            tracing::warn!("accessory key not saved, it would read back as plain steel: {why}")
-        })
+        .inspect_err(|why| tracing::warn!("accessory key not saved, it would read back as plain steel: {why}"))
         .ok()
 }
 
@@ -79,11 +62,7 @@ pub fn accessory_value(a: &Accessory) -> Option<Value> {
 #[must_use]
 pub fn profile_value(p: &crate::fixture_profile::FixtureProfile) -> Option<Value> {
     serde_json::to_value(p)
-        .inspect_err(|why| {
-            tracing::warn!(
-                "fixture profile key not saved, it would read back as plain steel: {why}"
-            )
-        })
+        .inspect_err(|why| tracing::warn!("fixture profile key not saved, it would read back as plain steel: {why}"))
         .ok()
 }
 
@@ -93,13 +72,7 @@ pub fn profile_value(p: &crate::fixture_profile::FixtureProfile) -> Option<Value
 pub fn fixture_def(f: &FixtureDto, model: &str, notes: &mut Vec<String>) -> FixtureDef {
     let vise = read::<ViseDto>(f.vise.as_ref(), model, "vise", notes)
         .and_then(|d| lawful(Some(d.to_params()), |p| p.check(), model, "vise", notes));
-    let accessory = lawful(
-        read::<Accessory>(f.accessory.as_ref(), model, "accessory", notes),
-        Accessory::check,
-        model,
-        "accessory",
-        notes,
-    );
+    let accessory = lawful(read::<Accessory>(f.accessory.as_ref(), model, "accessory", notes), Accessory::check, model, "accessory", notes);
     let profile = lawful(
         read::<crate::fixture_profile::FixtureProfile>(f.profile.as_ref(), model, "profile", notes),
         crate::fixture_profile::FixtureProfile::check,
@@ -118,29 +91,8 @@ pub fn fixture_def(f: &FixtureDto, model: &str, notes: &mut Vec<String>) -> Fixt
             .ok()
     });
     // #8305: a word that does not read is no word: the post asks again.
-    let hangs = f.hangs.as_ref().and_then(|v| {
-        serde_json::from_value(v.clone())
-            .inspect_err(|why| tracing::warn!("fixture '{model}': hangs key not understood: {why}"))
-            .ok()
-    });
+    let hangs = f.hangs.as_ref().and_then(|v| serde_json::from_value(v.clone()).inspect_err(|why| tracing::warn!("fixture '{model}': hangs key not understood: {why}")).ok());
     // A record that does not read is no record: the vise stays where it is.
-    let fitted = f.fitted.as_ref().and_then(|v| {
-        serde_json::from_value(v.clone())
-            .inspect_err(|why| {
-                tracing::warn!("fixture '{model}': fitted key not understood: {why}")
-            })
-            .ok()
-    });
-    FixtureDef {
-        setup: f.setup.clone(),
-        fixed: f.fixed,
-        vise,
-        plate,
-        mod_jaw,
-        accessory,
-        profile,
-        gap_word,
-        hangs,
-        fitted,
-    }
+    let fitted = f.fitted.as_ref().and_then(|v| serde_json::from_value(v.clone()).inspect_err(|why| tracing::warn!("fixture '{model}': fitted key not understood: {why}")).ok());
+    FixtureDef { setup: f.setup.clone(), fixed: f.fixed, vise, plate, mod_jaw, accessory, profile, gap_word, hangs, fitted }
 }

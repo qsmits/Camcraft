@@ -30,15 +30,7 @@ pub(super) fn write(
             let entity = model::find_by_name(world, name)?;
             if let Some(sketch) = crate::sketch::sketch_of(world, &entity) {
                 let pose = crate::sketch::world_pose(world, &entity)?;
-                for v in [
-                    pose.pos.x,
-                    pose.pos.y,
-                    pose.pos.z,
-                    pose.rot[0],
-                    pose.rot[1],
-                    pose.rot[2],
-                    pose.rot[3],
-                ] {
+                for v in [pose.pos.x, pose.pos.y, pose.pos.z, pose.rot[0], pose.rot[1], pose.rot[2], pose.rot[3]] {
                     w(h, v);
                 }
                 write_sketch_digest(&sketch, h);
@@ -49,9 +41,7 @@ pub(super) fn write(
                 // #326: the pose in the setup's frame (as modelled: the
                 // document `Location`, the bytes every older stamp read).
                 let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
-                for v in [
-                    loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3],
-                ] {
+                for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
                     w(h, v);
                 }
                 // M3.1 A: the revision signature, not count + bounds. Facet
@@ -116,10 +106,14 @@ pub(super) fn write(
                             h.write_u64(sketch.data.primitive_signature());
                         }
                     } else {
-                        let loc =
-                            crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
+                        let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
                         for v in [
-                            loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2],
+                            loc.pos.x,
+                            loc.pos.y,
+                            loc.pos.z,
+                            loc.rot[0],
+                            loc.rot[1],
+                            loc.rot[2],
                             loc.rot[3],
                         ] {
                             w(h, v);
@@ -138,18 +132,13 @@ pub(super) fn write(
     // The stock-sourced term mirrors the reading itself
     // (`stamp_stock::write_stock_or_carried_source`), so the salt stays
     // off that source: its bytes already move for its own population.
-    if !matches!(src, SrcRef::Stock)
-        && super::super::stamp_stock::carried_heights_salt(world, setup)
-    {
+    if !matches!(src, SrcRef::Stock) && super::super::stamp_stock::carried_heights_salt(world, setup) {
         h.write(b"carried-heights-7859");
     }
     Some(())
 }
 
-pub(crate) fn write_sketch_digest(
-    sketch: &crate::schema::Sketch,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(crate) fn write_sketch_digest(sketch: &crate::schema::Sketch, h: &mut std::hash::DefaultHasher) {
     h.write(b"sketch-data");
     if let Some(s) = &sketch.setup {
         h.write_u8(1);

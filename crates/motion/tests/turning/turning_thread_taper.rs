@@ -15,11 +15,10 @@
 
 use camcraft_motion::cl::{MoveKind, ThreadHand, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::turning::{
-    MAX_TAPER, PIPE_TAPER, ThreadDips, ThreadInfeed, ThreadParams, thread_planned_in,
-    thread_warnings,
-};
 use camcraft_motion::verify::Warning;
+use camcraft_motion::turning::{
+    thread_planned_in, thread_warnings, ThreadDips, ThreadInfeed, ThreadParams, MAX_TAPER, PIPE_TAPER,
+};
 
 const TAU: f64 = std::f64::consts::TAU;
 const TOL: f64 = 0.05;
@@ -62,12 +61,7 @@ fn bar(taper: f64) -> Vec<Triangle> {
     for seg in m.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -99,10 +93,7 @@ fn params() -> ThreadParams {
 }
 
 fn plan(taper: f64) -> ThreadInfeed {
-    ThreadInfeed {
-        taper,
-        ..ThreadInfeed::default()
-    }
+    ThreadInfeed { taper, ..ThreadInfeed::default() }
 }
 
 fn run(model: &[Triangle], taper: f64) -> Toolpath {
@@ -110,10 +101,7 @@ fn run(model: &[Triangle], taper: f64) -> Toolpath {
 }
 
 fn refusal(model: &[Triangle], plan: &ThreadInfeed) -> String {
-    format!(
-        "{:?}",
-        thread_planned_in(model, &params(), plan, None).expect_err("refused")
-    )
+    format!("{:?}", thread_planned_in(model, &params(), plan, None).expect_err("refused"))
 }
 
 fn radius(p: Point3) -> f64 {
@@ -131,11 +119,7 @@ fn every_half_turn_of_a_pipe_taper_stands_its_depth_below_the_local_crest() {
     for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         if m.arc.is_none() {
             let want = crest(PIPE_TAPER, m.to.z) - depths[pass.min(2)];
-            assert!(
-                (radius(m.to) - want).abs() < 1e-6,
-                "plunge {pass}: {} vs {want}",
-                radius(m.to)
-            );
+            assert!((radius(m.to) - want).abs() < 1e-6, "plunge {pass}: {} vs {want}", radius(m.to));
             pass += 1;
             continue;
         }
@@ -143,34 +127,17 @@ fn every_half_turn_of_a_pipe_taper_stands_its_depth_below_the_local_crest() {
         let d = depths[(pass - 1).min(2)];
         for p in [m.from, m.to] {
             let want = crest(PIPE_TAPER, p.z) - d;
-            assert!(
-                (radius(p) - want).abs() < 1e-6,
-                "pass {pass} at z {}: {} vs {want}",
-                p.z,
-                radius(p)
-            );
+            assert!((radius(p) - want).abs() < 1e-6, "pass {pass} at z {}: {} vs {want}", p.z, radius(p));
         }
-        assert!(
-            (m.to.z - m.from.z + PITCH * 0.5).abs() < 1e-9,
-            "the lead is untouched: {m:?}"
-        );
+        assert!((m.to.z - m.from.z + PITCH * 0.5).abs() < 1e-9, "the lead is untouched: {m:?}");
         assert_eq!(ThreadHand::of_move(m), Some(ThreadHand::Right));
     }
     assert_eq!(pass, 3);
     assert_eq!(arcs, 3 * 8 * 2);
     // The finished root ends at the big end, z 8: 12 x 1/32 = 0.375 of
     // radius larger than where it entered at z 20.
-    let last = path
-        .moves
-        .iter()
-        .rev()
-        .find(|m| m.arc.is_some())
-        .expect("a half-turn");
-    assert!(
-        (radius(last.to) - (MAJOR - DEPTH)).abs() < 1e-6,
-        "the root at the big end: {}",
-        radius(last.to)
-    );
+    let last = path.moves.iter().rev().find(|m| m.arc.is_some()).expect("a half-turn");
+    assert!((radius(last.to) - (MAJOR - DEPTH)).abs() < 1e-6, "the root at the big end: {}", radius(last.to));
 }
 
 #[test]
@@ -180,14 +147,8 @@ fn the_record_states_the_taper_and_the_diameters_at_its_end() {
     let t = path.threads[0];
     assert!(t.is_sane(&path.moves), "{t:?}");
     assert_eq!(t.taper, PIPE_TAPER);
-    assert!(
-        (t.end.z - 8.0).abs() < 1e-9 && (t.start.z - 20.0).abs() < 1e-9,
-        "{t:?}"
-    );
-    assert!(
-        (t.minor_diameter - 2.0 * (MAJOR - DEPTH)).abs() < 1e-6,
-        "{t:?}"
-    );
+    assert!((t.end.z - 8.0).abs() < 1e-9 && (t.start.z - 20.0).abs() < 1e-9, "{t:?}");
+    assert!((t.minor_diameter - 2.0 * (MAJOR - DEPTH)).abs() < 1e-6, "{t:?}");
     assert!((t.major_diameter - 2.0 * MAJOR).abs() < 1e-6, "{t:?}");
     assert!((t.height - DEPTH).abs() < 1e-6, "{t:?}");
     // A straight thread's record states no taper.
@@ -200,18 +161,12 @@ fn the_verdict_judges_the_tapered_path_and_convicts_a_straight_one() {
     let model = bar(PIPE_TAPER);
     let tapered = run(&model, PIPE_TAPER);
     let warns = thread_warnings(&model, &tapered, 2.0 * half(), 60.0, TOL);
-    assert!(
-        warns.is_empty(),
-        "a flush tapered thread reported: {warns:?}"
-    );
+    assert!(warns.is_empty(), "a flush tapered thread reported: {warns:?}");
     // Cut straight, the passes hold the big end's depth over the whole
     // window: 12 x 1/32 = 0.375 too deep at the small end - a gouge.
     let straight = run(&model, 0.0);
     let warns = thread_warnings(&model, &straight, 2.0 * half(), 60.0, TOL);
-    assert!(
-        !warns.is_empty(),
-        "a straight thread on a taper was judged whole"
-    );
+    assert!(!warns.is_empty(), "a straight thread on a taper was judged whole");
 }
 
 #[test]
@@ -227,17 +182,11 @@ fn a_taper_on_a_straight_bar_never_stands_below_its_crest() {
     let warns = thread_warnings(&model, &path, 2.0 * half(), 60.0, TOL);
     assert!(!warns.is_empty(), "the shallow end goes unreported");
     for w in &warns {
-        assert!(
-            matches!(w, Warning::Envelope { gouge_mm, rest_mm, .. } if *gouge_mm == 0.0 && *rest_mm > TOL),
-            "{w:?}"
-        );
+        assert!(matches!(w, Warning::Envelope { gouge_mm, rest_mm, .. } if *gouge_mm == 0.0 && *rest_mm > TOL), "{w:?}");
     }
     assert!(thread_warnings(&model, &run(&model, 0.002), 2.0 * half(), 60.0, TOL).is_empty());
     for m in path.moves.iter().filter(|m| m.arc.is_some()) {
-        assert!(
-            radius(m.to) >= MAJOR - DEPTH - 1e-9,
-            "deeper than the root: {m:?}"
-        );
+        assert!(radius(m.to) >= MAJOR - DEPTH - 1e-9, "deeper than the root: {m:?}");
     }
 }
 
@@ -246,62 +195,34 @@ fn a_bad_taper_is_refused_by_name_never_clamped() {
     let model = bar(PIPE_TAPER);
     for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let why = refusal(&model, &plan(bad));
-        assert!(
-            why.contains("taper") && why.contains("not a number"),
-            "{why}"
-        );
+        assert!(why.contains("taper") && why.contains("not a number"), "{why}");
         assert!(!plan(bad).is_sane());
     }
     for steep in [MAX_TAPER, -MAX_TAPER, 2.5] {
         let why = refusal(&model, &plan(steep));
-        assert!(
-            why.contains("too steep") && why.contains("under 1"),
-            "{why}"
-        );
+        assert!(why.contains("too steep") && why.contains("under 1"), "{why}");
         assert!(!plan(steep).is_sane());
     }
     // Review 6430117984: a taper the stream's 6 decimals would write as
     // 0 (a straight thread) is refused, never posted straight.
     for tiny in [1e-7, -4e-7, 9.9e-7] {
         let why = refusal(&model, &plan(tiny));
-        assert!(
-            why.contains("too small") && why.contains("straight"),
-            "{tiny}: {why}"
-        );
+        assert!(why.contains("too small") && why.contains("straight"), "{tiny}: {why}");
         assert!(!plan(tiny).is_sane());
     }
     assert!(plan(1e-6).is_sane() && plan(-1e-6).is_sane());
-    let dips = ThreadInfeed {
-        dips: ThreadDips {
-            interval: 4.0,
-            height: 0.3,
-            length: 0.0,
-        },
-        ..plan(PIPE_TAPER)
-    };
+    let dips = ThreadInfeed { dips: ThreadDips { interval: 4.0, height: 0.3, length: 0.0 }, ..plan(PIPE_TAPER) };
     let why = refusal(&model, &dips);
-    assert!(
-        why.contains("chip-break dips") && why.contains("tapered"),
-        "{why}"
-    );
+    assert!(why.contains("chip-break dips") && why.contains("tapered"), "{why}");
     // A taper that lifts a pass above the rapids' clearance radius.
     let why = refusal(&bar(0.0), &plan(0.9));
     assert!(why.contains("clearance radius"), "{why}");
-    assert!(
-        plan(PIPE_TAPER).is_sane()
-            && plan(-PIPE_TAPER).is_sane()
-            && ThreadInfeed::default().taper == 0.0
-    );
+    assert!(plan(PIPE_TAPER).is_sane() && plan(-PIPE_TAPER).is_sane() && ThreadInfeed::default().taper == 0.0);
 }
 
 /// A smooth 1 in 16 cone over the whole window: no groove at all.
 fn smooth_cone(taper: f64) -> Vec<Triangle> {
-    let m = [
-        (0.0, -40.0),
-        (crest(taper, -40.0), -40.0),
-        (crest(taper, 70.0), 70.0),
-        (0.0, 70.0),
-    ];
+    let m = [(0.0, -40.0), (crest(taper, -40.0), -40.0), (crest(taper, 70.0), 70.0), (0.0, 70.0)];
     let v = |j: usize, r: f64, z: f64| {
         let th = TAU * j as f64 / 16.0;
         Point3::new(r * th.cos(), r * th.sin(), z)
@@ -310,12 +231,7 @@ fn smooth_cone(taper: f64) -> Vec<Triangle> {
     for seg in m.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {

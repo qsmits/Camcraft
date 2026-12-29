@@ -24,9 +24,9 @@ use crate::machining2d::GenError;
 
 use super::arc_chain::ArcChain;
 use super::arc_dist::{nearest, pt_span, span_span};
-use super::arc_span::{Span, cross, dist, dot, sub};
-use super::laws::{UncutRest, sharp_reach, uncovered};
-use super::{COVER_TOL, PATH_TOL, WireParams};
+use super::arc_span::{cross, dist, dot, sub, Span};
+use super::laws::{sharp_reach, uncovered, UncutRest};
+use super::{WireParams, COVER_TOL, PATH_TOL};
 
 /// The most points the cover law samples along the profile.
 const MAX_SAMPLES: f64 = 40_000.0;
@@ -50,17 +50,7 @@ pub(super) fn move_span(m: &Move) -> Option<(Span, f64)> {
     let t = cross(u, v).atan2(dot(u, v));
     let sweep = if arc.ccw { t } else { -t }.rem_euclid(TAU);
     let sweep = if sweep <= 0.0 { TAU } else { sweep };
-    Some((
-        Span::Arc {
-            c,
-            r: 0.5 * (ra + rb),
-            a,
-            b,
-            ccw: arc.ccw,
-            sweep,
-        },
-        0.5 * (ra - rb).abs(),
-    ))
+    Some((Span::Arc { c, r: 0.5 * (ra + rb), a, b, ccw: arc.ccw, sweep }, 0.5 * (ra - rb).abs()))
 }
 
 fn spans_of(path: &Toolpath) -> Result<Vec<(Span, f64)>, GenError> {
@@ -96,11 +86,7 @@ pub(super) fn kerf(path: &Toolpath, chain: &ArcChain, k: f64, z: f64) -> Result<
 /// The corner minimum: every point of the profile lies within the kerf
 /// offset (plus [`COVER_TOL`], or the stated sharp corners' reach) of
 /// the path. Returns the worst rest the sharp corners let pass.
-pub(super) fn cover(
-    path: &Toolpath,
-    chain: &ArcChain,
-    p: &WireParams,
-) -> Result<Option<UncutRest>, GenError> {
+pub(super) fn cover(path: &Toolpath, chain: &ArcChain, p: &WireParams) -> Result<Option<UncutRest>, GenError> {
     let k = p.kerf_offset();
     let moves = spans_of(path)?;
     let heal = sharp_reach(p);
@@ -112,10 +98,7 @@ pub(super) fn cover(
         let steps = (s.length() / step).ceil().clamp(2.0, 65_536.0) as u32;
         for j in 0..=steps {
             let q = s.point_at(f64::from(j) / f64::from(steps));
-            let d = moves
-                .iter()
-                .map(|(ms, dev)| pt_span(q, ms) + dev)
-                .fold(f64::INFINITY, f64::min);
+            let d = moves.iter().map(|(ms, dev)| pt_span(q, ms) + dev).fold(f64::INFINITY, f64::min);
             if d.is_nan() {
                 return Err(GenError::Invalid("wire contour: the profile's distance to the wire path is not a number - refused".into()));
             }
@@ -129,8 +112,5 @@ pub(super) fn cover(
     if let Some((d, q)) = over {
         return Err(uncovered(q, d, p, heal, p.sharp_corners));
     }
-    Ok(healed.map(|(d, q)| UncutRest {
-        depth: d - k,
-        at: Point3::new(q.x, q.y, p.plane_z),
-    }))
+    Ok(healed.map(|(d, q)| UncutRest { depth: d - k, at: Point3::new(q.x, q.y, p.plane_z) }))
 }

@@ -18,9 +18,7 @@
 use flecs_ecs::prelude::*;
 
 use camcraft_app::accessory::mesh::prism;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetStockSourceOnly};
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -52,24 +50,14 @@ fn flip(t: &Triangle) -> Triangle {
 /// A 60 x 60 casting, Z -10..20, cut down to Z 15 for y >= 12: stock that an
 /// earlier setup already took below the part along one side.
 fn stepped_casting() -> Mesh {
-    let profile = [
-        (-30.0, -10.0),
-        (30.0, -10.0),
-        (30.0, STEP_TOP),
-        (STEP_Y, STEP_TOP),
-        (STEP_Y, MOUTH),
-        (-30.0, MOUTH),
-    ];
+    let profile = [(-30.0, -10.0), (30.0, -10.0), (30.0, STEP_TOP), (STEP_Y, STEP_TOP), (STEP_Y, MOUTH), (-30.0, MOUTH)];
     Mesh::from_facets(prism(&profile, -30.0, 30.0).expect("casting prism"))
 }
 
 /// A 40 x 40 x [0, 20] block with a 20 x 20 blind hole from its top to Z 10.
 fn part() -> Mesh {
     let mut f = Vec::new();
-    let outer = cube(
-        Point3::new(-20.0, -20.0, 0.0),
-        Point3::new(20.0, 20.0, MOUTH),
-    );
+    let outer = cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, MOUTH));
     f.extend(outer.facets[4..12].iter().cloned());
     let o = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let i = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
@@ -78,10 +66,7 @@ fn part() -> Mesh {
         let n = (k + 1) % 4;
         quad(p(o[k]), p(o[n]), p(i[n]), p(i[k]), &mut f);
     }
-    let inner = cube(
-        Point3::new(-10.0, -10.0, FLOOR),
-        Point3::new(10.0, 10.0, MOUTH),
-    );
+    let inner = cube(Point3::new(-10.0, -10.0, FLOOR), Point3::new(10.0, 10.0, MOUTH));
     f.extend(inner.facets[4..12].iter().map(flip));
     f.extend(outer.facets[0..2].iter().cloned());
     f.extend(inner.facets[0..2].iter().map(flip));
@@ -107,27 +92,13 @@ fn bore(xy: Point2, radius: f64, floor: f64) -> OpParams {
         climb: true,
         tolerance: 0.01,
         picks: Default::default(),
-        holes: vec![Hole {
-            xy,
-            radius,
-            entry_z: MOUTH,
-            floor_z: floor,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![Hole { xy, radius, entry_z: MOUTH, floor_z: floor, through: false, stepped: false }],
     }
 }
 
 fn op(world: &World, h: &mut History, name: &str, params: OpParams) {
-    h.execute(
-        world,
-        CreateOperation::new(world, name, TOOL, SrcRef::Entity("part".into()), params)
-            .expect("create op"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate op"),
-    );
+    h.execute(world, CreateOperation::new(world, name, TOOL, SrcRef::Entity("part".into()), params).expect("create op"));
+    h.execute(world, GenerateOperation::new(world, name).expect("generate op"));
 }
 
 /// The stepped casting as the stock's source and the part, with `tool` in the
@@ -138,21 +109,11 @@ fn setup(acknowledge: bool, tool_name: &str) -> (World, History) {
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("casting", stepped_casting()));
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    let shape = StockShape::FromModel {
-        source: "casting".into(),
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, shape, Location::default()).expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == tool_name)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let shape = StockShape::FromModel { source: "casting".into() };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == tool_name).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, tool_name, tool).expect("tool"));
-    let mark =
-        SetStockSourceOnly::with_inherited_deficits(&world, true, acknowledge).expect("mark");
+    let mark = SetStockSourceOnly::with_inherited_deficits(&world, true, acknowledge).expect("mark");
     h.execute(&world, mark);
     (world, h)
 }
@@ -161,12 +122,7 @@ fn setup(acknowledge: bool, tool_name: &str) -> (World, History) {
 /// reaches the step.
 fn job(acknowledge: bool, extra: Option<OpParams>) -> World {
     let (world, mut h) = setup(acknowledge, TOOL);
-    op(
-        &world,
-        &mut h,
-        "Op1",
-        bore(Point2::new(0.0, 0.0), 8.0, FLOOR),
-    );
+    op(&world, &mut h, "Op1", bore(Point2::new(0.0, 0.0), 8.0, FLOOR));
     if let Some(params) = extra {
         op(&world, &mut h, "Op2", params);
     }
@@ -174,8 +130,7 @@ fn job(acknowledge: bool, extra: Option<OpParams>) -> World {
 }
 
 fn post(world: &World, tag: &str) -> Result<posting::Posted, String> {
-    let out =
-        std::env::temp_dir().join(format!("camcraft-incoming-{tag}-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!("camcraft-incoming-{tag}-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let posted = posting::post_setup(world, &out);
     let _ = std::fs::remove_file(&out);
@@ -187,22 +142,14 @@ fn located(line: &str) -> (f64, f64, f64) {
     let start = line.find(" at (").expect("a location") + 5;
     let end = start + line[start..].find(')').expect("closing parenthesis");
     let mut parts = line[start..end].split(", ");
-    let mut next = || {
-        parts
-            .next()
-            .expect("three values")
-            .trim_start_matches("z ")
-            .parse::<f64>()
-            .expect("a number")
-    };
+    let mut next = || parts.next().expect("three values").trim_start_matches("z ").parse::<f64>().expect("a number");
     (next(), next(), next())
 }
 
 #[test]
 fn without_the_acknowledgement_the_incoming_step_blocks_as_a_gouge() {
     let world = job(false, None);
-    let why =
-        post(&world, "plain").expect_err("stock under the part posted without the acknowledgement");
+    let why = post(&world, "plain").expect_err("stock under the part posted without the acknowledgement");
     assert!(why.contains("gouge"), "refused, but not as a gouge: {why}");
 }
 
@@ -210,35 +157,15 @@ fn without_the_acknowledgement_the_incoming_step_blocks_as_a_gouge() {
 fn acknowledged_the_unchanged_step_posts_with_a_located_note() {
     let world = job(true, None);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "the untouched step still blocks: {:?}",
-        report.problems
-    );
-    let note = report
-        .not_judged
-        .expect("the acknowledged deficits are said, never silent");
-    assert!(
-        note.starts_with("note: incoming stock 'casting' already has "),
-        "{note}"
-    );
+    assert!(report.problems.is_empty(), "the untouched step still blocks: {:?}", report.problems);
+    let note = report.not_judged.expect("the acknowledged deficits are said, never silent");
+    assert!(note.starts_with("note: incoming stock 'casting' already has "), "{note}");
     assert!(note.contains("worst 5.00 mm at ("), "{note}");
     let (x, y, z) = located(&note);
-    assert!(
-        (-20.0..=20.0).contains(&x) && (STEP_Y..=20.0).contains(&y),
-        "the worst cell is off the step: {note}"
-    );
-    assert!(
-        (z - STEP_TOP).abs() < 1e-6,
-        "the worst cell is not at the step's height: {note}"
-    );
-    let posted =
-        post(&world, "acknowledged").expect("a program that leaves the step alone was refused");
-    assert_eq!(
-        posted.not_judged.as_deref(),
-        Some(note.as_str()),
-        "the post reports the same note"
-    );
+    assert!((-20.0..=20.0).contains(&x) && (STEP_Y..=20.0).contains(&y), "the worst cell is off the step: {note}");
+    assert!((z - STEP_TOP).abs() < 1e-6, "the worst cell is not at the step's height: {note}");
+    let posted = post(&world, "acknowledged").expect("a program that leaves the step alone was refused");
+    assert_eq!(posted.not_judged.as_deref(), Some(note.as_str()), "the post reports the same note");
 }
 
 #[test]
@@ -250,10 +177,7 @@ fn acknowledged_a_cut_into_the_step_still_blocks() {
     assert!(why.contains("gouge"), "refused, but not as a gouge: {why}");
     let (x, y, z) = located(&why);
     let off_centre = x.hypot(y - 16.0);
-    assert!(
-        off_centre <= 4.5 + 0.5 && (z - 12.0).abs() < 1e-6,
-        "the gouge is not the bore's cut: {why}"
-    );
+    assert!(off_centre <= 4.5 + 0.5 && (z - 12.0).abs() < 1e-6, "the gouge is not the bore's cut: {why}");
 }
 
 /// The setup and one top-face probe touch on the part away from the step and
@@ -270,23 +194,11 @@ fn probe_job(acknowledge: bool) -> World {
 fn two_setup_probe_job(acknowledge: [bool; 2]) -> World {
     use camcraft_app::commands::{ActivateSetup, CreateSetup};
     let (world, mut h) = setup(false, "PRB-0400");
-    h.execute(
-        &world,
-        CreateSetup::new(&world, Some("Setup1"), None).expect("setup 1"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("setup 2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("setup 1"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("setup 2"));
     for (name, ack) in [("Setup1", acknowledge[0]), ("Setup2", acknowledge[1])] {
-        h.execute(
-            &world,
-            ActivateSetup::new(&world, Some(name)).expect("activate"),
-        );
-        h.execute(
-            &world,
-            SetStockSourceOnly::with_inherited_deficits(&world, true, ack).expect("mark"),
-        );
+        h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("activate"));
+        h.execute(&world, SetStockSourceOnly::with_inherited_deficits(&world, true, ack).expect("mark"));
     }
     add_probe(&world, &mut h);
     world
@@ -319,14 +231,8 @@ fn add_probe_named(world: &World, h: &mut History, name: &str) {
         tolerance: 0.5,
     };
     let src = SrcRef::Entity("part".into());
-    h.execute(
-        world,
-        CreateOperation::new(world, name, "PRB-0400", src, p).expect("probe op"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate probe"),
-    );
+    h.execute(world, CreateOperation::new(world, name, "PRB-0400", src, p).expect("probe op"));
+    h.execute(world, GenerateOperation::new(world, name).expect("generate probe"));
 }
 
 #[test]
@@ -336,19 +242,11 @@ fn an_idle_setups_acknowledgement_never_relieves_a_probe_program() {
     let world = two_setup_probe_job([true, false]);
     let report = posting::verification_report(&world);
     assert!(
-        !report
-            .not_judged
-            .clone()
-            .unwrap_or_default()
-            .contains("incoming stock"),
+        !report.not_judged.clone().unwrap_or_default().contains("incoming stock"),
         "the idle setup's acknowledgement relieved a probe in another: {report:?}"
     );
-    assert!(
-        report.problems.iter().any(|p| p.starts_with("gouge")),
-        "the deficits no longer block: {report:?}"
-    );
-    post(&world, "probe-idle-ack")
-        .expect_err("a probe program posted on another setup's acknowledgement");
+    assert!(report.problems.iter().any(|p| p.starts_with("gouge")), "the deficits no longer block: {report:?}");
+    post(&world, "probe-idle-ack").expect_err("a probe program posted on another setup's acknowledgement");
 }
 
 #[test]
@@ -358,26 +256,13 @@ fn a_probe_program_uses_its_own_setups_acknowledgement() {
     // deficit there is inherited.
     let world = two_setup_probe_job([false, true]);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "the executing setup's acknowledgement did not relieve its probe: {:?}",
-        report.problems
-    );
-    let note = report
-        .not_judged
-        .expect("the acknowledged deficits are said, never silent");
-    assert!(
-        note.starts_with("note: incoming stock 'casting' already has "),
-        "{note}"
-    );
+    assert!(report.problems.is_empty(), "the executing setup's acknowledgement did not relieve its probe: {:?}", report.problems);
+    let note = report.not_judged.expect("the acknowledged deficits are said, never silent");
+    assert!(note.starts_with("note: incoming stock 'casting' already has "), "{note}");
     assert!(note.contains("worst 5.00 mm at ("), "{note}");
     let (_, y, z) = located(&note);
-    assert!(
-        (STEP_Y..=20.0).contains(&y) && (z - STEP_TOP).abs() < 1e-6,
-        "the worst cell is not on the step: {note}"
-    );
-    post(&world, "probe-own-ack")
-        .expect("a probe program refused under its own setup's acknowledgement");
+    assert!((STEP_Y..=20.0).contains(&y) && (z - STEP_TOP).abs() < 1e-6, "the worst cell is not on the step: {note}");
+    post(&world, "probe-own-ack").expect("a probe program refused under its own setup's acknowledgement");
 }
 
 /// Two setups made fresh, setup one holding `one` (`None`: no stock at all)
@@ -390,38 +275,16 @@ fn probe_in_setup_two(one: Option<StockShape>, two: StockShape, acknowledge: [bo
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("casting", stepped_casting()));
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "PRB-0400")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    h.execute(
-        &world,
-        AddTool::new(&world, "PRB-0400", tool).expect("tool"),
-    );
-    for (name, stock, ack) in [
-        ("Setup1", one, acknowledge[0]),
-        ("Setup2", Some(two), acknowledge[1]),
-    ] {
-        h.execute(
-            &world,
-            CreateSetup::new(&world, Some(name), None).expect("setup"),
-        );
-        h.execute(
-            &world,
-            ActivateSetup::new(&world, Some(name)).expect("activate"),
-        );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "PRB-0400").map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, "PRB-0400", tool).expect("tool"));
+    for (name, stock, ack) in [("Setup1", one, acknowledge[0]), ("Setup2", Some(two), acknowledge[1])] {
+        h.execute(&world, CreateSetup::new(&world, Some(name), None).expect("setup"));
+        h.execute(&world, ActivateSetup::new(&world, Some(name)).expect("activate"));
         let Some(shape) = stock else { continue };
         let cast = matches!(shape, StockShape::FromModel { .. });
-        h.execute(
-            &world,
-            SetStock::new(&world, shape, Location::default()).expect("stock"),
-        );
+        h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
         if cast {
-            h.execute(
-                &world,
-                SetStockSourceOnly::with_inherited_deficits(&world, true, ack).expect("mark"),
-            );
+            h.execute(&world, SetStockSourceOnly::with_inherited_deficits(&world, true, ack).expect("mark"));
         }
     }
     add_probe(&world, &mut h);
@@ -429,18 +292,12 @@ fn probe_in_setup_two(one: Option<StockShape>, two: StockShape, acknowledge: [bo
 }
 
 fn casting() -> StockShape {
-    StockShape::FromModel {
-        source: "casting".into(),
-    }
+    StockShape::FromModel { source: "casting".into() }
 }
 
 /// A box over the whole part: no deficit anywhere.
 fn clean_box() -> StockShape {
-    StockShape::Box {
-        dx: 60.0,
-        dy: 60.0,
-        dz: 25.0,
-    }
+    StockShape::Box { dx: 60.0, dy: 60.0, dz: 25.0 }
 }
 
 #[test]
@@ -449,17 +306,9 @@ fn a_probe_program_on_clean_stock_posts_beside_an_idle_deficient_setup() {
     // is never machined, so it neither blocks nor earns a note.
     let world = probe_in_setup_two(Some(casting()), clean_box(), [false, false]);
     let report = posting::verification_report(&world);
+    assert!(report.problems.is_empty(), "an idle setup's stock blocked a probe on clean stock: {:?}", report.problems);
     assert!(
-        report.problems.is_empty(),
-        "an idle setup's stock blocked a probe on clean stock: {:?}",
-        report.problems
-    );
-    assert!(
-        !report
-            .not_judged
-            .clone()
-            .unwrap_or_default()
-            .contains("incoming stock"),
+        !report.not_judged.clone().unwrap_or_default().contains("incoming stock"),
         "a clean stock earned a deficit note: {report:?}"
     );
     post(&world, "probe-clean-own").expect("a probe program on clean stock was refused");
@@ -471,31 +320,14 @@ fn an_idle_setup_with_no_stock_leaves_the_probe_judged_on_its_own() {
     // acknowledged casting, so the post carries the located note.
     let world = probe_in_setup_two(None, casting(), [false, true]);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "the acknowledged casting still blocks: {:?}",
-        report.problems
-    );
-    let note = report
-        .not_judged
-        .expect("the acknowledged deficits are said, never silent");
-    assert!(
-        note.starts_with("note: incoming stock 'casting' already has "),
-        "{note}"
-    );
+    assert!(report.problems.is_empty(), "the acknowledged casting still blocks: {:?}", report.problems);
+    let note = report.not_judged.expect("the acknowledged deficits are said, never silent");
+    assert!(note.starts_with("note: incoming stock 'casting' already has "), "{note}");
     assert!(note.contains("worst 5.00 mm at ("), "{note}");
     let (_, y, z) = located(&note);
-    assert!(
-        (STEP_Y..=20.0).contains(&y) && (z - STEP_TOP).abs() < 1e-6,
-        "the worst cell is not on the step: {note}"
-    );
-    let posted =
-        post(&world, "probe-idle-none").expect("an acknowledged probe program was refused");
-    assert_eq!(
-        posted.not_judged.as_deref(),
-        Some(note.as_str()),
-        "the post reports the same note"
-    );
+    assert!((STEP_Y..=20.0).contains(&y) && (z - STEP_TOP).abs() < 1e-6, "the worst cell is not on the step: {note}");
+    let posted = post(&world, "probe-idle-none").expect("an acknowledged probe program was refused");
+    assert_eq!(posted.not_judged.as_deref(), Some(note.as_str()), "the post reports the same note");
 }
 
 #[test]
@@ -503,16 +335,14 @@ fn an_idle_clean_setup_never_hides_the_probes_own_deficits() {
     // Without the acknowledgement, setup two's deficient casting blocks as a
     // gouge however clean the idle setup one's box is.
     let world = probe_in_setup_two(Some(clean_box()), casting(), [false, false]);
-    let why = post(&world, "probe-idle-box")
-        .expect_err("a probe on deficient stock posted beside a clean idle setup");
+    let why = post(&world, "probe-idle-box").expect_err("a probe on deficient stock posted beside a clean idle setup");
     assert!(why.contains("gouge"), "refused, but not as a gouge: {why}");
 }
 
 #[test]
 fn a_probe_only_program_on_the_step_blocks_without_the_acknowledgement() {
     let world = probe_job(false);
-    let why = post(&world, "probe-plain")
-        .expect_err("stock under the part posted without the acknowledgement");
+    let why = post(&world, "probe-plain").expect_err("stock under the part posted without the acknowledgement");
     assert!(why.contains("gouge"), "refused, but not as a gouge: {why}");
 }
 
@@ -522,24 +352,12 @@ fn acknowledged_a_probe_only_program_posts_with_the_located_note() {
     // and lattice come from the walk's start, not from a planned op.
     let world = probe_job(true);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "the untouched step still blocks a probe-only program: {:?}",
-        report.problems
-    );
-    let note = report
-        .not_judged
-        .expect("the acknowledged deficits are said, never silent");
-    assert!(
-        note.starts_with("note: incoming stock 'casting' already has "),
-        "{note}"
-    );
+    assert!(report.problems.is_empty(), "the untouched step still blocks a probe-only program: {:?}", report.problems);
+    let note = report.not_judged.expect("the acknowledged deficits are said, never silent");
+    assert!(note.starts_with("note: incoming stock 'casting' already has "), "{note}");
     assert!(note.contains("worst 5.00 mm at ("), "{note}");
     let (_, y, z) = located(&note);
-    assert!(
-        (STEP_Y..=20.0).contains(&y) && (z - STEP_TOP).abs() < 1e-6,
-        "the worst cell is not on the step: {note}"
-    );
+    assert!((STEP_Y..=20.0).contains(&y) && (z - STEP_TOP).abs() < 1e-6, "the worst cell is not on the step: {note}");
     post(&world, "probe-acknowledged").expect("an acknowledged probe-only program was refused");
 }
 
@@ -558,33 +376,15 @@ fn torch_job_in(two_setups: bool, acknowledge: bool) -> World {
     const TORCH: &str = "PT-KERF-150";
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        camcraft_app::commands::LoadMachine::builtin(&world, "Tormach 1300PL")
-            .expect("plasma table"),
-    );
+    h.execute(&world, camcraft_app::commands::LoadMachine::builtin(&world, "Tormach 1300PL").expect("plasma table"));
     let plasma = camcraft_app::schema::PostRef::Named("Tormach PathPilot Plasma".into());
-    h.execute(
-        &world,
-        camcraft_app::commands::SelectPost::new(&world, plasma).expect("plasma post"),
-    );
+    h.execute(&world, camcraft_app::commands::SelectPost::new(&world, plasma).expect("plasma post"));
     h.execute(&world, ImportModel::from_mesh("casting", stepped_casting()));
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    let shape = StockShape::FromModel {
-        source: "casting".into(),
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, shape, Location::default()).expect("stock"),
-    );
-    h.execute(
-        &world,
-        AddTool::new(&world, TORCH, camcraft_app::tools::torch_tool(1.5)).expect("torch"),
-    );
-    h.execute(
-        &world,
-        SetStockSourceOnly::with_inherited_deficits(&world, true, acknowledge).expect("mark"),
-    );
+    let shape = StockShape::FromModel { source: "casting".into() };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    h.execute(&world, AddTool::new(&world, TORCH, camcraft_app::tools::torch_tool(1.5)).expect("torch"));
+    h.execute(&world, SetStockSourceOnly::with_inherited_deficits(&world, true, acknowledge).expect("mark"));
     let p = OpParams::PlasmaProfile(PlasmaOp {
         clearance_z: Height::fixed(40.0),
         top_z: Height::fixed(MOUTH),
@@ -608,53 +408,24 @@ fn torch_job_in(two_setups: bool, acknowledge: bool) -> World {
         chain_overrides: Vec::new(),
         finish: Default::default(),
     });
-    let setups: &[&str] = if two_setups {
-        &["Setup1", "Setup2"]
-    } else {
-        &[""]
-    };
+    let setups: &[&str] = if two_setups { &["Setup1", "Setup2"] } else { &[""] };
     if two_setups {
-        h.execute(
-            &world,
-            CreateSetup::new(&world, Some("Setup1"), None).expect("setup 1"),
-        );
-        h.execute(
-            &world,
-            CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("setup 2"),
-        );
+        h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("setup 1"));
+        h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("setup 2"));
         // The plasma post cannot stop for a re-clamp: run straight on.
         let between = camcraft_app::schema::BetweenSetups::Continue;
-        let options = camcraft_app::schema::PostOptions {
-            between_setups: between,
-            ..posting::post_options(&world)
-        };
-        h.execute(
-            &world,
-            camcraft_app::commands::SetPostOptions::new(&world, options).expect("between setups"),
-        );
+        let options = camcraft_app::schema::PostOptions { between_setups: between, ..posting::post_options(&world) };
+        h.execute(&world, camcraft_app::commands::SetPostOptions::new(&world, options).expect("between setups"));
     }
     for (k, setup) in setups.iter().enumerate() {
         if two_setups {
-            h.execute(
-                &world,
-                ActivateSetup::new(&world, Some(*setup)).expect("activate"),
-            );
-            h.execute(
-                &world,
-                SetStockSourceOnly::with_inherited_deficits(&world, true, acknowledge)
-                    .expect("mark"),
-            );
+            h.execute(&world, ActivateSetup::new(&world, Some(*setup)).expect("activate"));
+            h.execute(&world, SetStockSourceOnly::with_inherited_deficits(&world, true, acknowledge).expect("mark"));
         }
         let name = format!("Plasma{}", k + 1);
         let src = SrcRef::Entity("part".into());
-        h.execute(
-            &world,
-            CreateOperation::new(&world, &name, TORCH, src, p.clone()).expect("torch op"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, &name).expect("generate torch"),
-        );
+        h.execute(&world, CreateOperation::new(&world, &name, TORCH, src, p.clone()).expect("torch op"));
+        h.execute(&world, GenerateOperation::new(&world, &name).expect("generate torch"));
     }
     world
 }
@@ -666,23 +437,15 @@ fn acknowledged_a_torch_program_keeps_the_full_gate() {
     let world = torch_job();
     let report = posting::verification_report(&world);
     assert!(
-        !report
-            .not_judged
-            .clone()
-            .unwrap_or_default()
-            .contains("incoming stock"),
+        !report.not_judged.clone().unwrap_or_default().contains("incoming stock"),
         "a torch program was told its deficits are unchanged: {report:?}"
     );
-    assert!(
-        report.problems.iter().any(|p| p.starts_with("gouge")),
-        "the inherited deficits no longer block: {report:?}"
-    );
+    assert!(report.problems.iter().any(|p| p.starts_with("gouge")), "the inherited deficits no longer block: {report:?}");
 }
 
 /// Post to a fresh path; the refusal, and that no NC file was written.
 fn refused_with_no_file(world: &World, tag: &str) -> String {
-    let out =
-        std::env::temp_dir().join(format!("camcraft-incoming-{tag}-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!("camcraft-incoming-{tag}-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let why = posting::post_setup(world, &out).expect_err("the program posted");
     assert!(!out.exists(), "a refused post wrote {}", out.display());
@@ -697,17 +460,10 @@ fn a_probe_program_across_setups_the_sim_cannot_cross_refuses() {
     use camcraft_app::commands::ActivateSetup;
     let world = two_setup_probe_job([false, false]);
     let mut h = History::default();
-    h.execute(
-        &world,
-        ActivateSetup::new(&world, Some("Setup1")).expect("activate"),
-    );
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate"));
     add_probe_named(&world, &mut h, "Probe2");
     let why = refused_with_no_file(&world, "probe-both-setups");
-    assert!(
-        why.contains(posting::NOT_JUDGED)
-            && why.contains("do not verify the stock under probes or torches"),
-        "refused, but not for the stock: {why}"
-    );
+    assert!(why.contains(posting::NOT_JUDGED) && why.contains("do not verify the stock under probes or torches"), "refused, but not for the stock: {why}");
 }
 
 #[test]
@@ -716,8 +472,7 @@ fn a_torch_program_across_setups_the_sim_cannot_cross_refuses() {
         let world = torch_job_in(true, acknowledge);
         let why = refused_with_no_file(&world, &format!("torch-both-setups-{acknowledge}"));
         assert!(
-            why.contains(posting::NOT_JUDGED)
-                && why.contains("do not verify the stock under probes or torches"),
+            why.contains(posting::NOT_JUDGED) && why.contains("do not verify the stock under probes or torches"),
             "refused, but not for the stock (acknowledged {acknowledge}): {why}"
         );
     }
@@ -731,17 +486,9 @@ fn acknowledged_an_undercut_program_keeps_the_full_gate() {
     use camcraft_app::operation::SlotUndercutOp;
     use camcraft_app::tools::ToolKind;
     let (world, mut h) = setup(true, TOOL);
-    op(
-        &world,
-        &mut h,
-        "Op1",
-        bore(Point2::new(0.0, 0.0), 8.0, FLOOR),
-    );
+    op(&world, &mut h, "Op1", bore(Point2::new(0.0, 0.0), 8.0, FLOOR));
     let tslot = camcraft_app::undercut::cutter(ToolKind::TSlot, 8.0, 3.0, 4.0, 20.0, 0.0);
-    h.execute(
-        &world,
-        AddTool::new(&world, "TS-08", tslot).expect("t-slot cutter"),
-    );
+    h.execute(&world, AddTool::new(&world, "TS-08", tslot).expect("t-slot cutter"));
     let params = OpParams::SlotUndercut(SlotUndercutOp {
         a: Point2::new(25.0, -25.0),
         b: Point2::new(25.0, -5.0),
@@ -760,27 +507,14 @@ fn acknowledged_an_undercut_program_keeps_the_full_gate() {
         picks: Default::default(),
     });
     let src = SrcRef::Entity("part".into());
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Undercut1", "TS-08", src, params).expect("create undercut"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Undercut1").expect("generate undercut"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Undercut1", "TS-08", src, params).expect("create undercut"));
+    h.execute(&world, GenerateOperation::new(&world, "Undercut1").expect("generate undercut"));
     let report = posting::verification_report(&world);
     assert!(
-        !report
-            .not_judged
-            .clone()
-            .unwrap_or_default()
-            .contains("incoming stock"),
+        !report.not_judged.clone().unwrap_or_default().contains("incoming stock"),
         "an undercut program was told its deficits are unchanged: {report:?}"
     );
-    assert!(
-        report.problems.iter().any(|p| p.starts_with("gouge")),
-        "the inherited deficits no longer block: {report:?}"
-    );
+    assert!(report.problems.iter().any(|p| p.starts_with("gouge")), "the inherited deficits no longer block: {report:?}");
 }
 
 #[test]
@@ -788,48 +522,26 @@ fn the_acknowledgement_needs_the_mark() {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("casting", stepped_casting()));
-    let shape = StockShape::FromModel {
-        source: "casting".into(),
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, shape, Location::default()).expect("stock"),
-    );
-    let why = SetStockSourceOnly::with_inherited_deficits(&world, false, true)
-        .err()
-        .map(|e| e.to_string());
-    assert!(
-        why.is_some_and(|w| w.contains("requires marking")),
-        "acknowledged without the mark"
-    );
+    let shape = StockShape::FromModel { source: "casting".into() };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    let why = SetStockSourceOnly::with_inherited_deficits(&world, false, true).err().map(|e| e.to_string());
+    assert!(why.is_some_and(|w| w.contains("requires marking")), "acknowledged without the mark");
 }
 
 #[test]
 fn opening_the_project_clears_the_acknowledgement() {
     let world = job(true, None);
     assert!(posting::verification_report(&world).problems.is_empty());
-    let path = std::env::temp_dir().join(format!(
-        "camcraft-incoming-reopen-{}.camproj",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("camcraft-incoming-reopen-{}.camproj", std::process::id()));
     camcraft_app::project::save(&world, &path).expect("save");
     let loaded = new_world();
     camcraft_app::project::load(&loaded, &path).expect("load");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        camcraft_app::stock_source::raw_stock_only_of(&loaded, None),
-        Some(true)
-    );
+    assert_eq!(camcraft_app::stock_source::raw_stock_only_of(&loaded, None), Some(true));
     let report = posting::verification_report(&loaded);
     assert!(
         report.problems.iter().any(|p| p.starts_with("gouge")),
         "the acknowledgement survived opening the project: {report:?}"
     );
-    assert!(
-        !report
-            .not_judged
-            .unwrap_or_default()
-            .contains("incoming stock"),
-        "the note survived opening the project"
-    );
+    assert!(!report.not_judged.unwrap_or_default().contains("incoming stock"), "the note survived opening the project");
 }

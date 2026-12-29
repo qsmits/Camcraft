@@ -23,8 +23,7 @@ pub(super) fn shown_len(v: f64, u: Unit) -> String {
 /// geometry in the document.
 pub(super) fn part_size_lines(world: &World, u: Unit) -> Option<[String; 2]> {
     // #326: the part as the active setup holds it.
-    let b =
-        camcraft_app::stock_fit::part_bounds(world, camcraft_app::setup::active(world).as_deref())?;
+    let b = camcraft_app::stock_fit::part_bounds(world, camcraft_app::setup::active(world).as_deref())?;
     let (lo, hi) = (b.min, b.max);
     let s = |v: f64| shown_len(v, u);
     // Card grammar, section 4: a fact drops its trailing zeros, so the line fits.
@@ -61,29 +60,14 @@ mod tests {
     #[test]
     fn the_readout_names_the_models_size_and_extents() {
         let world = new_world();
-        assert!(
-            part_size_lines(&world, Unit::Millimeters).is_none(),
-            "no models, no readout"
-        );
+        assert!(part_size_lines(&world, Unit::Millimeters).is_none(), "no models, no readout");
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "block",
-                cube(Point3::new(-10.0, -5.0, 0.0), Point3::new(30.0, 15.0, 12.5)),
-            ),
-        );
+        h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(-10.0, -5.0, 0.0), Point3::new(30.0, 15.0, 12.5))));
         let [size, extents] = part_size_lines(&world, Unit::Millimeters).expect("a model");
         assert_eq!(size, "Models: 40 × 20 × 12.5 mm", "{size}");
-        assert_eq!(
-            extents, "X -10.000 .. 30.000   Y -5.000 .. 15.000   Z 0.000 .. 12.500",
-            "{extents}"
-        );
+        assert_eq!(extents, "X -10.000 .. 30.000   Y -5.000 .. 15.000   Z 0.000 .. 12.500", "{extents}");
         let [inch, _] = part_size_lines(&world, Unit::Inches).expect("a model");
-        assert!(
-            inch.starts_with("Models: 1.5748 × 0.7874 × 0.49213"),
-            "{inch}"
-        );
+        assert!(inch.starts_with("Models: 1.5748 × 0.7874 × 0.49213"), "{inch}");
     }
 
     /// The walk of 22 Dec: tessellation noise does not reach the screen; a
@@ -94,10 +78,7 @@ mod tests {
         assert_eq!(shown_len(63.999_2, Unit::Millimeters), "64.000");
         assert_eq!(shown_len(49.719_3, Unit::Millimeters), "49.720");
         assert_eq!(shown_len(12.5, Unit::Millimeters), "12.500");
-        assert_eq!(
-            shown_len(f64::NAN, Unit::Millimeters),
-            units::len(f64::NAN, Unit::Millimeters, 3)
-        );
+        assert_eq!(shown_len(f64::NAN, Unit::Millimeters), units::len(f64::NAN, Unit::Millimeters, 3));
     }
 
     /// #1538: a 5 in vise closed on the stock is workholding, not a
@@ -109,33 +90,13 @@ mod tests {
         use camcraft_app::stock::StockShape;
         let world = new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "block",
-                cube(Point3::new(2.5, 2.5, 4.0), Point3::new(52.5, 52.5, 10.0)),
-            ),
-        );
-        let stock = SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 55.0,
-                dy: 55.0,
-                dz: 11.0,
-            },
-            Location::default(),
-        );
+        h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(2.5, 2.5, 4.0), Point3::new(52.5, 52.5, 10.0))));
+        let stock = SetStock::new(&world, StockShape::Box { dx: 55.0, dy: 55.0, dz: 11.0 }, Location::default());
         h.execute(&world, stock.expect("stock"));
         let p = camcraft_app::vise::size("5 in").expect("5 in").half_open();
-        h.execute(
-            &world,
-            InsertVise::new(&world, &p, None, VisePlacement::FitStock).expect("vise"),
-        );
+        h.execute(&world, InsertVise::new(&world, &p, None, VisePlacement::FitStock).expect("vise"));
         let [size, extents] = part_size_lines(&world, Unit::Millimeters).expect("a part");
         assert_eq!(size, "Models: 50 × 50 × 6 mm", "{size}");
-        assert_eq!(
-            extents, "X 2.500 .. 52.500   Y 2.500 .. 52.500   Z 4.000 .. 10.000",
-            "{extents}"
-        );
+        assert_eq!(extents, "X 2.500 .. 52.500   Y 2.500 .. 52.500   Z 4.000 .. 10.000", "{extents}");
     }
 }

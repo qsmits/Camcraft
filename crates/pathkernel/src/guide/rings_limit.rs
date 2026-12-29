@@ -22,9 +22,7 @@ mod reading;
 #[cfg(test)]
 mod tests;
 
-use super::cover::{
-    ARC_SAG, GUARD_AREA, NOISE_AREA, Raw, check_step, geo, lowest, pieces, planar, uncovered,
-};
+use super::cover::{ARC_SAG, GUARD_AREA, NOISE_AREA, Raw, check_step, geo, lowest, pieces, planar, uncovered};
 use super::rings::{MAX_RINGS, TOO_MANY_RINGS};
 use crate::load::{LOAD_OVER, PLAN_TOL};
 use crate::region::KernelRegion;
@@ -33,15 +31,15 @@ use crate::{KERNEL_TOL, Point2, Region, finite, in_area};
 use reading::{Grid, read, sample_count};
 
 /// Refusal reason: a step or tolerance that is not valid.
-pub const BAD_RINGS_INPUT: &str = "the offset rings need a finite step above 0, a finite tolerance above 0 and at most the plan tolerance (0.05 mm), and an opening with a finite centre and a finite radius of 0 or more";
+pub const BAD_RINGS_INPUT: &str =
+    "the offset rings need a finite step above 0, a finite tolerance above 0 and at most the plan tolerance (0.05 mm), and an opening with a finite centre and a finite radius of 0 or more";
 /// Refusal reason: the first ring has no legal opening.
-pub const RINGS_NO_OPENING: &str = "the first ring has no cleared opening within the step: no helix opening or cleared column reaches it, and a full-width slot is not an opening";
+pub const RINGS_NO_OPENING: &str =
+    "the first ring has no cleared opening within the step: no helix opening or cleared column reaches it, and a full-width slot is not an opening";
 /// Refusal reason: the opening is not inside the tool-centre area.
-pub const OPENING_OUTSIDE: &str =
-    "the opening (the circle of the helix) is not inside the area that the tool centre can reach";
+pub const OPENING_OUTSIDE: &str = "the opening (the circle of the helix) is not inside the area that the tool centre can reach";
 /// Refusal reason: more points or cells than the planner makes.
-pub const RINGS_TOO_LONG: &str =
-    "the offset rings need more points than the planner makes (4000000)";
+pub const RINGS_TOO_LONG: &str = "the offset rings need more points than the planner makes (4000000)";
 
 /// The most points and grid cells of one plan (the work bound of the load stage reads).
 pub const MAX_RING_WORK: usize = 4_000_000;
@@ -145,10 +143,7 @@ impl LimitedRings {
     /// at the end), in the order of the cut: the cuts of the load stage.
     #[must_use]
     pub fn cuts(&self) -> Vec<Vec<Point2>> {
-        self.rings
-            .iter()
-            .map(|r| r.pts.iter().chain(r.pts.first()).copied().collect())
-            .collect()
+        self.rings.iter().map(|r| r.pts.iter().chain(r.pts.first()).copied().collect()).collect()
     }
 }
 
@@ -156,29 +151,19 @@ impl LimitedRings {
 /// [`RINGS_NO_OPENING`] (a first ring without a cleared opening within the
 /// step), [`LOAD_OVER`] (a ring with a part farther than the limit from what
 /// is cut before it), [`OPENING_OUTSIDE`], and the input and work bounds.
-pub fn rings_limit(
-    r: &KernelRegion,
-    opening: &Opening,
-    input: &RingsInput,
-) -> Result<Verdict<LimitedRings>, Refusal> {
+pub fn rings_limit(r: &KernelRegion, opening: &Opening, input: &RingsInput) -> Result<Verdict<LimitedRings>, Refusal> {
     let p = planar(r)?;
     let (rad, step) = (p.tool().radius(), input.step);
     check_step(step, rad)?;
     let center = p.center();
     opening_fits(center, opening, input.tol)?;
-    let reach = center
-        .bounds()
-        .map_or(0.0, |(lo, hi)| (hi.x - lo.x).hypot(hi.y - lo.y));
+    let reach = center.bounds().map_or(0.0, |(lo, hi)| (hi.x - lo.x).hypot(hi.y - lo.y));
     if (reach / step) > f64::from(MAX_RINGS) {
         return Err(Refusal::new(Stage::Guide, TOO_MANY_RINGS).fix("use a larger step"));
     }
     let levels = levels(center, step)?;
     let (cap, h) = (step * (1.0 + PLAN_TOL), step * PLAN_TOL / 2.0);
-    let total = levels
-        .iter()
-        .flatten()
-        .map(|l| sample_count(l, h))
-        .fold(0usize, usize::saturating_add);
+    let total = levels.iter().flatten().map(|l| sample_count(l, h)).fold(0usize, usize::saturating_add);
     if total > MAX_RING_WORK {
         return Err(Refusal::new(Stage::Guide, RINGS_TOO_LONG).fix("use a larger step"));
     }
@@ -186,14 +171,7 @@ pub fn rings_limit(
     let (mut worst, mut inside) = (0.0_f64, 0usize);
     for (k, level) in levels.iter().enumerate().rev() {
         let grid = match levels.get(k + 1) {
-            Some(deeper) => Some(
-                Grid::new(
-                    &deeper.iter().map(Vec::as_slice).collect::<Vec<_>>(),
-                    cap,
-                    MAX_RING_WORK,
-                )
-                .ok_or_else(too_long)?,
-            ),
+            Some(deeper) => Some(Grid::new(&deeper.iter().map(Vec::as_slice).collect::<Vec<_>>(), cap, MAX_RING_WORK).ok_or_else(too_long)?),
             None => None,
         };
         for ring in level {
@@ -204,33 +182,20 @@ pub fn rings_limit(
                         ring.first().copied().unwrap_or(opening.at),
                         "open the pocket with a helix within one step of the first ring, or let the planner take the next strategy (zigzag rows)",
                     ),
-                    _ => (
-                        rd.max_at,
-                        "use a smaller step, or let the planner take the next strategy",
-                    ),
+                    _ => (rd.max_at, "use a smaller step, or let the planner take the next strategy"),
                 };
                 return Err(Refusal::new(Stage::Guide, why).at(at).fix(fix));
             }
             worst = worst.max(rd.max);
             // Only the opening clears a ring that is not cut: never the tolerance.
-            if ring.iter().all(|q| {
-                (q.x - opening.at.x).hypot(q.y - opening.at.y) <= opening.radius + KERNEL_TOL
-            }) {
+            if ring.iter().all(|q| (q.x - opening.at.x).hypot(q.y - opening.at.y) <= opening.radius + KERNEL_TOL) {
                 inside += 1;
             } else {
-                kept.push(Ring {
-                    level: u32::try_from(k).unwrap_or(u32::MAX),
-                    pts: ring.clone(),
-                });
+                kept.push(Ring { level: u32::try_from(k).unwrap_or(u32::MAX), pts: ring.clone() });
             }
         }
     }
-    let out = LimitedRings {
-        opening: *opening,
-        rings: kept,
-        worst,
-        resolution: h / 2.0,
-    };
+    let out = LimitedRings { opening: *opening, rings: kept, worst, resolution: h / 2.0 };
     let mut notes = Vec::new();
     if inside > 0 {
         notes.push(Note::new(
@@ -266,17 +231,8 @@ fn too_long() -> Refusal {
 fn levels(center: &Region, step: f64) -> Result<Vec<Vec<Vec<Point2>>>, Refusal> {
     let mut out = Vec::new();
     for k in 0..=MAX_RINGS {
-        let area = if k == 0 {
-            center.clone()
-        } else {
-            geo(center.offset(-f64::from(k) * step))?
-        };
-        let loops: Vec<Vec<Point2>> = area
-            .loops()
-            .iter()
-            .map(|l| l.points().to_vec())
-            .filter(|pts| pts.len() >= 3)
-            .collect();
+        let area = if k == 0 { center.clone() } else { geo(center.offset(-f64::from(k) * step))? };
+        let loops: Vec<Vec<Point2>> = area.loops().iter().map(|l| l.points().to_vec()).filter(|pts| pts.len() >= 3).collect();
         if loops.is_empty() {
             return Ok(out);
         }
@@ -288,11 +244,7 @@ fn levels(center: &Region, step: f64) -> Result<Vec<Vec<Vec<Point2>>>, Refusal> 
 /// The circle of the opening on the grown tool-centre area, or [`OPENING_OUTSIDE`].
 pub(super) fn opening_fits(center: &Region, o: &Opening, tol: f64) -> Result<(), Refusal> {
     let room = geo(center.offset(tol))?;
-    let bad = |q: Point2| {
-        Refusal::new(Stage::Guide, OPENING_OUTSIDE)
-            .at(q)
-            .fix("pick S inside the area, with a helix that fits")
-    };
+    let bad = |q: Point2| Refusal::new(Stage::Guide, OPENING_OUTSIDE).at(q).fix("pick S inside the area, with a helix that fits");
     if !in_area(&room, o.at) {
         return Err(bad(o.at));
     }
@@ -319,22 +271,14 @@ fn circle(o: &Opening) -> Vec<Point2> {
 /// tool radius apart inside the circle of the helix, and a point at S (the
 /// stock within the tool radius of the circle, and the flat circle inside).
 pub(super) fn opening_cuts(o: &Opening, rad: f64) -> Vec<Raw> {
-    let mut out = vec![Raw {
-        pts: vec![o.at, Point2::new(o.at.x + 2.0 * KERNEL_TOL, o.at.y)],
-        closed: false,
-        k: 0,
-    }];
+    let mut out = vec![Raw { pts: vec![o.at, Point2::new(o.at.x + 2.0 * KERNEL_TOL, o.at.y)], closed: false, k: 0 }];
     let mut r = o.radius;
     while r > KERNEL_TOL && out.len() < 1000 {
         let pts = (0..OPENING_POINTS).map(|i| {
             let a = std::f64::consts::TAU * i as f64 / OPENING_POINTS as f64;
             Point2::new(o.at.x + r * a.cos(), o.at.y + r * a.sin())
         });
-        out.push(Raw {
-            pts: pts.collect(),
-            closed: true,
-            k: 0,
-        });
+        out.push(Raw { pts: pts.collect(), closed: true, k: 0 });
         r -= rad;
     }
     out
@@ -342,34 +286,14 @@ pub(super) fn opening_cuts(o: &Opening, rad: f64) -> Vec<Raw> {
 
 /// The verdict by the completeness guard of the other guides: what the tool
 /// discs along the rings and the opening circle leave uncut of the area.
-fn guard(
-    center: &Region,
-    out: LimitedRings,
-    mut notes: Vec<Note>,
-    rad: f64,
-    margin: f64,
-) -> Result<Verdict<LimitedRings>, Refusal> {
-    let mut cut: Vec<Raw> = out
-        .rings
-        .iter()
-        .map(|r| Raw {
-            pts: r.pts.clone(),
-            closed: true,
-            k: r.level,
-        })
-        .collect();
+fn guard(center: &Region, out: LimitedRings, mut notes: Vec<Note>, rad: f64, margin: f64) -> Result<Verdict<LimitedRings>, Refusal> {
+    let mut cut: Vec<Raw> = out.rings.iter().map(|r| Raw { pts: r.pts.clone(), closed: true, k: r.level }).collect();
     cut.extend(opening_cuts(&out.opening, rad));
     let left = uncovered(center, &cut, rad, margin)?;
-    let gaps: Vec<(Region, f64)> = pieces(&left)?
-        .into_iter()
-        .filter(|(_, a)| *a > NOISE_AREA)
-        .collect();
+    let gaps: Vec<(Region, f64)> = pieces(&left)?.into_iter().filter(|(_, a)| *a > NOISE_AREA).collect();
     let total: f64 = gaps.iter().map(|(_, a)| a).sum();
     if total > GUARD_AREA {
-        let list = gaps
-            .iter()
-            .map(|(g, a)| Gap::new(*a, lowest(g)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let list = gaps.iter().map(|(g, a)| Gap::new(*a, lowest(g))).collect::<Result<Vec<_>, _>>()?;
         let mut v = Verdict::incomplete(Stage::Guide, out, list)?;
         if let Verdict::Incomplete { notes: n, .. } = &mut v {
             n.append(&mut notes);
@@ -377,17 +301,7 @@ fn guard(
         return Ok(v);
     }
     if total > 0.0 {
-        notes.push(Note::new(
-            Stage::Guide,
-            format!(
-                "{} uncovered piece(s) of {total:.4} mm2 in all stay under the 0.1 mm2 guard",
-                gaps.len()
-            ),
-        )?);
+        notes.push(Note::new(Stage::Guide, format!("{} uncovered piece(s) of {total:.4} mm2 in all stay under the 0.1 mm2 guard", gaps.len()))?);
     }
-    Ok(Verdict::Done {
-        out,
-        fallbacks: Vec::new(),
-        notes,
-    })
+    Ok(Verdict::Done { out, fallbacks: Vec::new(), notes })
 }

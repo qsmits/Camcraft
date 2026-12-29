@@ -20,13 +20,7 @@ use camcraft_post::machine::RotarySignConvention;
 
 pub const TOL: f64 = 1e-9;
 
-pub fn rot(
-    letter: &str,
-    side: Side,
-    axis: [f64; 3],
-    point: [f64; 3],
-    travel: Option<(f64, f64)>,
-) -> RotarySpec {
+pub fn rot(letter: &str, side: Side, axis: [f64; 3], point: [f64; 3], travel: Option<(f64, f64)>) -> RotarySpec {
     RotarySpec {
         letter: letter.to_owned(),
         side,
@@ -72,13 +66,7 @@ pub fn chain(spec: &ChainSpec) -> RotaryChain {
 /// B about +Y (outer) carries C about +Z (inner), both on the table.
 pub fn bc_table() -> ChainSpec {
     spec(vec![
-        rot(
-            "B",
-            Side::Table,
-            [0.0, 1.0, 0.0],
-            [0.0; 3],
-            Some((-120.0, 120.0)),
-        ),
+        rot("B", Side::Table, [0.0, 1.0, 0.0], [0.0; 3], Some((-120.0, 120.0))),
         rot("C", Side::Table, [0.0, 0.0, 1.0], [0.0; 3], None),
     ])
 }

@@ -29,18 +29,14 @@ const OUTLINE_COVER: f64 = 0.995;
 
 /// Does a pick list name a DXF profile?
 fn picks_sketch(world: &World, items: &[GeoSel]) -> bool {
-    items
-        .iter()
-        .any(|g| crate::sketch::find(world, &g.entity).is_some())
+    items.iter().any(|g| crate::sketch::find(world, &g.entity).is_some())
 }
 
 /// True for a Slot or Trochoidal Slot whose picks are DXF sketch chains.
 #[must_use]
 pub(crate) fn is_sketch_slot(world: &World, src: &SrcRef, params: &OpParams) -> bool {
-    matches!(
-        params,
-        OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. }
-    ) && matches!(src, SrcRef::Selection(items) if picks_sketch(world, items))
+    matches!(params, OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. })
+        && matches!(src, SrcRef::Selection(items) if picks_sketch(world, items))
 }
 
 /// The slot room of sketch picks, in world XY; `None` when the picks
@@ -51,38 +47,20 @@ pub(super) fn bound_of(world: &World, items: &[GeoSel]) -> Option<Result<SlotBou
 
 fn bare(e: &GenError) -> String {
     let s = e.to_string();
-    s.strip_prefix("invalid machining parameters: ")
-        .map(str::to_owned)
-        .unwrap_or(s)
+    s.strip_prefix("invalid machining parameters: ").map(str::to_owned).unwrap_or(s)
 }
 
 fn resolve(world: &World, items: &[GeoSel]) -> Result<SlotBound, GenError> {
-    type Chain = (
-        String,
-        bool,
-        Vec<Point2>,
-        Result<Vec<CenterPiece>, GenError>,
-    );
+    type Chain = (String, bool, Vec<Point2>, Result<Vec<CenterPiece>, GenError>);
     let mut chains: Vec<Chain> = Vec::new();
-    visit_src_chains(
-        world,
-        &SrcRef::Selection(items.to_vec()),
-        |entity, pose, chain, label| {
-            let Some(pose) = pose else {
-                return Err(GenError::Invalid(format!(
-                    "DXF profile '{entity}' has no stock to lie on - set up stock first"
-                )));
-            };
-            let pieces = super::slot_sketch_path::pieces_of(pose, chain);
-            chains.push((
-                label,
-                chain.is_closed(),
-                transform_chain_pts(pose, &chain.sample(SAMPLE_TOL))?,
-                pieces,
-            ));
-            Ok(())
-        },
-    )?;
+    visit_src_chains(world, &SrcRef::Selection(items.to_vec()), |entity, pose, chain, label| {
+        let Some(pose) = pose else {
+            return Err(GenError::Invalid(format!("DXF profile '{entity}' has no stock to lie on - set up stock first")));
+        };
+        let pieces = super::slot_sketch_path::pieces_of(pose, chain);
+        chains.push((label, chain.is_closed(), transform_chain_pts(pose, &chain.sample(SAMPLE_TOL))?, pieces));
+        Ok(())
+    })?;
     let [(label, closed, pts, pieces)] = chains.as_slice() else {
         return Err(GenError::Invalid(format!(
             "a slot on a DXF profile cuts one chain, and this selection has {} chains - pick one closed slot outline or one open centerline for each operation",

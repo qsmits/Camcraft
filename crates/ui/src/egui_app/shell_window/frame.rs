@@ -9,7 +9,8 @@ use egui_wgpu::{Renderer, ScreenDescriptor};
 
 use super::super::shell::*;
 use super::super::{icons, report, ui_scale, view_pass, world};
-use super::{Shell, eye_boot, viewport_output};
+use super::{eye_boot, viewport_output, Shell};
+
 
 impl Shell {
     /// The eye that `eye_boot` built, once: taken into the shell, or refused by name.
@@ -20,6 +21,7 @@ impl Shell {
             None => {}
         }
     }
+
 
     fn draw(&mut self) {
         if self.failed || self.occluded {
@@ -44,8 +46,7 @@ impl Shell {
             self.window_title = title;
         }
         // #866: a modal file dialog's open time is the user's, not ours.
-        self.frame_watch
-            .excuse(crate::file_dialog::take_waited(), now());
+        self.frame_watch.excuse(crate::file_dialog::take_waited(), now());
         self.frame_watch.mark("commands", now());
         let scene = world::collect(&self.state);
 
@@ -94,8 +95,7 @@ impl Shell {
             winit_state.as_mut(),
             view.as_mut(),
             view_tex.as_ref().copied(),
-        )
-        else {
+        ) else {
             return;
         };
 
@@ -118,11 +118,7 @@ impl Shell {
 
         // Size the 3D target from last frame's layout, like the imgui shell:
         // the ground under the cards when the view lies in it (#5354).
-        let points = super::super::view_lens::target_points(
-            state.viewport_rect,
-            state.ground_rect,
-            *viewport_points,
-        );
+        let points = super::super::view_lens::target_points(state.viewport_rect, state.ground_rect, *viewport_points);
         let want = view_pass::target_extent(points, scale);
         if view_pass::fit_target(view, device, want) {
             // Rebind the SAME egui texture id to the recreated view.
@@ -160,17 +156,13 @@ impl Shell {
         });
         let post_landed = state.finish_post_frame();
         let win_px = window.inner_size();
-        *viewport_points = view_pass::viewport_after_layout(
-            size_before_layout,
-            *viewport_points,
-            (win_px.width, win_px.height),
-        );
+        *viewport_points =
+            view_pass::viewport_after_layout(size_before_layout, *viewport_points, (win_px.width, win_px.height));
         let egui_delay = full_output
             .viewport_output
             .get(&egui::ViewportId::ROOT)
             .map_or(std::time::Duration::MAX, |v| v.repaint_delay);
-        let delay =
-            view_pass::state_redraw_delay(state, egui_delay, followup_redraw || post_landed);
+        let delay = view_pass::state_redraw_delay(state, egui_delay, followup_redraw || post_landed);
         *next_repaint = delay.and_then(|d| now().checked_add(d));
         // #1696: the Report door asked egui for a window picture. Record
         // its callback; this same frame's egui pass is the subject, so the
@@ -203,7 +195,8 @@ impl Shell {
         let st = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(st)
             | wgpu::CurrentSurfaceTexture::Suboptimal(st) => st,
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Validation => {
+            wgpu::CurrentSurfaceTexture::Timeout
+            | wgpu::CurrentSurfaceTexture::Validation => {
                 *next_repaint = now().checked_add(std::time::Duration::from_millis(16));
                 return;
             }
@@ -220,9 +213,7 @@ impl Shell {
             }
         };
         frame_watch.mark("acquire", now());
-        let target = st
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
+        let target = st.texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         // Pass 1: the 3D offscreen target (shared with the browser shell).
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {

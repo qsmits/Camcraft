@@ -37,10 +37,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{dto_to_facets, facets_to_dto};
 use crate::schema::ToolBody;
+use camcraft_tools::spun::{SpunPoint, SpunProfile};
 use crate::tool_body::BodyFrame;
 use camcraft_tools::lathe_holder::LathePlacement;
 use camcraft_tools::lathe_insert_zone::InsertZone;
-use camcraft_tools::spun::{SpunPoint, SpunProfile};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ToolBodyDto {
@@ -63,11 +63,7 @@ pub struct ToolBodyDto {
     /// that predates the key cannot open such a file: the component row
     /// the pad comes from carries a `pad` key that its strict row reader
     /// refuses. A stated `null` is refused too, never read as no pad.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "stated_pad"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "stated_pad")]
     pub pad: Option<f64>,
     /// Placed facets, tool frame (milling: tip at the origin, axis +Z;
     /// lathe: tip at the origin, +x radial, +z along the spindle).
@@ -139,8 +135,7 @@ impl HolderRefDto {
             gauge_len: self.gauge_len,
             projection: self.projection,
         };
-        let mut body = crate::tool_body::build_library(&reference)
-            .map_err(|e| format!("tool '{tool}': {e}"))?;
+        let mut body = crate::tool_body::build_library(&reference).map_err(|e| format!("tool '{tool}': {e}"))?;
         body.machine_default = self.machine_default;
         Ok(body)
     }
@@ -160,11 +155,7 @@ pub fn body_to_dto(b: &ToolBody) -> (Option<HolderRefDto>, Option<ToolBodyDto>) 
 /// reference) or `body` (a custom one): the one reader of both, for the
 /// project loader and the tool library file. Both keys at once is no
 /// tool - the file refuses by name rather than choose one.
-pub fn stated_body(
-    holder: Option<&HolderRefDto>,
-    body: Option<&ToolBodyDto>,
-    tool: &str,
-) -> Result<Option<ToolBody>, String> {
+pub fn stated_body(holder: Option<&HolderRefDto>, body: Option<&ToolBodyDto>, tool: &str) -> Result<Option<ToolBody>, String> {
     match (holder, body) {
         (Some(_), Some(_)) => Err(format!(
             "tool '{tool}': it states both a library holder (\"holder\") and a body (\"body\") - a tool has one"
@@ -212,10 +203,7 @@ impl ToolBodyDto {
     #[must_use]
     pub fn from_body(b: &ToolBody) -> Self {
         let facets = facets_to_dto(&b.facets);
-        let spun = b
-            .spun
-            .as_ref()
-            .map(|s| s.points().iter().map(|p| [p.z, p.r, p.arc]).collect());
+        let spun = b.spun.as_ref().map(|s| s.points().iter().map(|p| [p.z, p.r, p.arc]).collect());
         let write_pieces = b.pieces.len() > 1 || b.pieces.iter().any(|p| !p.csys.is_empty());
         let pieces = if write_pieces {
             b.pieces
@@ -226,12 +214,7 @@ impl ToolBodyDto {
                     csys: p
                         .csys
                         .iter()
-                        .map(|c| BodyCsysDto {
-                            name: c.name.clone(),
-                            origin: c.origin,
-                            z: c.z,
-                            x: c.x,
-                        })
+                        .map(|c| BodyCsysDto { name: c.name.clone(), origin: c.origin, z: c.z, x: c.x })
                         .collect(),
                 })
                 .collect()
@@ -251,17 +234,11 @@ impl ToolBodyDto {
                 machine_default: b.machine_default,
                 pieces,
             },
-            BodyFrame::Lathe {
-                place, zone, pad, ..
-            } => Self {
+            BodyFrame::Lathe { place, zone, pad, .. } => Self {
                 source: b.source.clone(),
                 axis: None,
                 offset: None,
-                lathe: Some(LathePlacementDto {
-                    radial: place.radial,
-                    along: place.along,
-                    tip: place.tip,
-                }),
+                lathe: Some(LathePlacementDto { radial: place.radial, along: place.along, tip: place.tip }),
                 insert_zone: zone.map(|z| InsertZoneDto { lo: z.lo, hi: z.hi }),
                 pad: (*pad > 0.0).then_some(*pad),
                 facets,
@@ -286,13 +263,8 @@ impl ToolBodyDto {
                 let mut csys = Vec::with_capacity(p.csys.len());
                 for c in &p.csys {
                     csys.push(
-                        crate::tool_body_assembly::BodyCsys::new(
-                            c.name.clone(),
-                            c.origin,
-                            c.z,
-                            c.x,
-                        )
-                        .map_err(|e| format!("tool '{tool}': {e}"))?,
+                        crate::tool_body_assembly::BodyCsys::new(c.name.clone(), c.origin, c.z, c.x)
+                            .map_err(|e| format!("tool '{tool}': {e}"))?,
                     );
                 }
                 pieces.push(crate::tool_body_assembly::BodyPiece {
@@ -310,11 +282,7 @@ impl ToolBodyDto {
             // Pieces rebuild the judged body after attachment/removal. Require
             // the same ordered geometry that was validated above, not merely
             // the same number of facets, so a saved piece cannot shrink it.
-            if !pieces
-                .iter()
-                .flat_map(|p| p.facets.iter())
-                .eq(body.facets.iter())
-            {
+            if !pieces.iter().flat_map(|p| p.facets.iter()).eq(body.facets.iter()) {
                 return Err(format!(
                     "tool '{tool}': modular piece coordinates do not match combined body facets"
                 ));
@@ -326,26 +294,14 @@ impl ToolBodyDto {
 
     fn to_drawn_body(&self, tool: &str) -> Result<ToolBody, String> {
         if self.pad.is_some() && self.lathe.is_none() {
-            return Err(format!(
-                "tool '{tool}': a body pad (\"pad\") is part of a lathe body, not a spindle one"
-            ));
+            return Err(format!("tool '{tool}': a body pad (\"pad\") is part of a lathe body, not a spindle one"));
         }
         if let Some(pts) = &self.spun {
             if self.lathe.is_some() || self.insert_zone.is_some() {
-                return Err(format!(
-                    "tool '{tool}': a drawn holder profile is a spindle body, not a lathe one"
-                ));
+                return Err(format!("tool '{tool}': a drawn holder profile is a spindle body, not a lathe one"));
             }
-            let points = pts
-                .iter()
-                .map(|p| SpunPoint {
-                    z: p[0],
-                    r: p[1],
-                    arc: p[2],
-                })
-                .collect();
-            let spun = SpunProfile::new(points)
-                .map_err(|e| format!("tool '{tool}': holder profile: {e}"))?;
+            let points = pts.iter().map(|p| SpunPoint { z: p[0], r: p[1], arc: p[2] }).collect();
+            let spun = SpunProfile::new(points).map_err(|e| format!("tool '{tool}': holder profile: {e}"))?;
             return Ok(crate::tool_body::build_spun(spun));
         }
         let facets = dto_to_facets(self.facets.clone());
@@ -371,19 +327,7 @@ pub fn spun_to_dto(s: &SpunProfile) -> Vec<[f64; 3]> {
 
 /// A tool's drawn cutter from file, judged against `tool`'s numbers
 /// (`cutter_profile::check`); a refusal names the tool.
-pub fn cutter_from_dto(
-    tool: &crate::tools::Tool,
-    pts: &[[f64; 3]],
-    name: &str,
-) -> Result<SpunProfile, String> {
-    let points = pts
-        .iter()
-        .map(|p| SpunPoint {
-            z: p[0],
-            r: p[1],
-            arc: p[2],
-        })
-        .collect();
-    camcraft_tools::cutter_profile::check(tool, points)
-        .map_err(|e| format!("tool '{name}': cutter profile: {e}"))
+pub fn cutter_from_dto(tool: &crate::tools::Tool, pts: &[[f64; 3]], name: &str) -> Result<SpunProfile, String> {
+    let points = pts.iter().map(|p| SpunPoint { z: p[0], r: p[1], arc: p[2] }).collect();
+    camcraft_tools::cutter_profile::check(tool, points).map_err(|e| format!("tool '{name}': cutter profile: {e}"))
 }

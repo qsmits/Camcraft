@@ -344,9 +344,7 @@ pub enum KinematicsError {
         max: f64,
     },
     /// A rotary leaves its travel inside a move, although both ends may be inside (#4597).
-    #[error(
-        "move {move_index}: axis {axis} travel [{min}, {max}] deg exceeded inside the move (needs {needs:.3} deg)"
-    )]
+    #[error("move {move_index}: axis {axis} travel [{min}, {max}] deg exceeded inside the move (needs {needs:.3} deg)")]
     InteriorTravel {
         /// Index of the move.
         move_index: usize,
@@ -378,9 +376,7 @@ pub enum KinematicsError {
         allows_deg_min: f64,
     },
     /// The end of a move is on another branch than the continuous joint curve (#4597).
-    #[error(
-        "move {move_index}: axis {axis} changes branch ({from_deg:.3} -> {to_deg:.3} deg) inside a cut; add a retract or change the tool axis"
-    )]
+    #[error("move {move_index}: axis {axis} changes branch ({from_deg:.3} -> {to_deg:.3} deg) inside a cut; add a retract or change the tool axis")]
     BranchChange {
         /// Index of the move.
         move_index: usize,

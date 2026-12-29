@@ -71,22 +71,14 @@ impl Cache {
 /// (`None`: no envelope is drawn). Empty when the switch is off.
 #[must_use]
 pub(crate) fn lines(state: &State, shape: Option<EnvelopeShape>) -> Vec<[f32; 6]> {
-    let input = shape
-        .filter(|_| state.show_operator_side)
-        .and_then(|shape| {
-            let (_, mounted) = machine::of(&state.world);
-            Some((shape, OperatorSide::of(&mounted?)))
-        });
+    let input = shape.filter(|_| state.show_operator_side).and_then(|shape| {
+        let (_, mounted) = machine::of(&state.world);
+        Some((shape, OperatorSide::of(&mounted?)))
+    });
     // A poisoned lock only means a draw panicked mid-update: the cache is
     // display data, built again from its input.
-    let mut cache = state
-        .operator_side_cache
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    cache
-        .update(input)
-        .map(|m| m.lines.clone())
-        .unwrap_or_default()
+    let mut cache = state.operator_side_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    cache.update(input).map(|m| m.lines.clone()).unwrap_or_default()
 }
 
 /// The text of the arrow that the scene drew last, in viewport uv; `None`
@@ -96,10 +88,7 @@ pub(crate) fn label(state: &State, mvp: &[[f32; 4]; 4]) -> Option<([f32; 2], [f3
     if !(state.show_work_envelope && state.show_operator_side) {
         return None;
     }
-    let cache = state
-        .operator_side_cache
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let cache = state.operator_side_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let uv = project_uv(mvp, cache.marker.as_ref()?.label_at)?;
     Some((uv, ENVELOPE_RGB, LABEL.to_owned()))
 }
@@ -107,11 +96,7 @@ pub(crate) fn label(state: &State, mvp: &[[f32; 4]; 4]) -> Option<([f32; 2], [f3
 /// Arrows built for `state` so far.
 #[cfg(test)]
 pub(crate) fn builds(state: &State) -> u64 {
-    state
-        .operator_side_cache
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .builds
+    state.operator_side_cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner).builds
 }
 
 /// The arrow of one input: it starts at the middle of the lower edge of
@@ -123,17 +108,9 @@ fn build((shape, side): Input) -> Option<Marker> {
     // a mill box stands on the floor (-Z); the lathe view draws -X down.
     let (min, max, down) = match shape {
         EnvelopeShape::Box { min, max } => (min, max, 2),
-        EnvelopeShape::Cylinder {
-            cx,
-            cy,
-            radius,
-            z0,
-            z1,
-        } => (
-            [cx - radius, cy - radius, z0.min(z1)],
-            [cx + radius, cy + radius, z0.max(z1)],
-            usize::from(axis == 0),
-        ),
+        EnvelopeShape::Cylinder { cx, cy, radius, z0, z1 } => {
+            ([cx - radius, cy - radius, z0.min(z1)], [cx + radius, cy + radius, z0.max(z1)], usize::from(axis == 0))
+        },
     };
     if min.iter().chain(max.iter()).any(|v| !v.is_finite()) {
         return None;
@@ -164,8 +141,5 @@ fn build((shape, side): Input) -> Option<Marker> {
     for (a, b) in [(anchor, tip), (tip, left), (tip, right), (left, right)] {
         push_line(&mut lines, point(a), point(b), ENVELOPE_RGB);
     }
-    Some(Marker {
-        lines,
-        label_at: at(1.15, 0.0),
-    })
+    Some(Marker { lines, label_at: at(1.15, 0.0) })
 }

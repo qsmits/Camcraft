@@ -7,11 +7,11 @@
 //! command; no vendor material consulted.
 
 use super::setup_tools::{cmd_err, obj, opt_nums};
-use super::tools::{Tool, opt_str, req_str};
+use super::tools::{opt_str, req_str, Tool};
 use crate::commands::{InsertOutlineText, OutlineTextOptions};
-use crate::script::{Env, dxf};
+use crate::script::{dxf, Env};
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "insert_outline_text",
@@ -23,10 +23,7 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn insert_outline_text(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let num = |key: &str| match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v
-            .as_f64()
-            .map(Some)
-            .ok_or_else(|| format!("\"{key}\" must be a number, got {v}")),
+        Some(v) => v.as_f64().map(Some).ok_or_else(|| format!("\"{key}\" must be a number, got {v}")),
     };
     let [x, y] = opt_nums::<2>(a, "position")?.unwrap_or_default();
     let options = OutlineTextOptions {
@@ -39,12 +36,10 @@ fn insert_outline_text(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
         angle_deg: num("angle")?.unwrap_or(0.0),
         name: opt_str(a, "name")?.map(str::to_owned),
     };
-    let cmd = InsertOutlineText::new(env.session.world(), opt_str(a, "setup")?, &options)
-        .map_err(cmd_err)?;
+    let cmd = InsertOutlineText::new(env.session.world(), opt_str(a, "setup")?, &options).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     env.session.execute(cmd);
-    let mut out = dxf::profile_view(env.session.world(), &name)
-        .ok_or_else(|| format!("the text profile '{name}' did not land"))?;
+    let mut out = dxf::profile_view(env.session.world(), &name).ok_or_else(|| format!("the text profile '{name}' did not land"))?;
     out["text"] = json!(options.text);
     out["height"] = json!(options.height);
     let summary = format!(

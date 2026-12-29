@@ -10,17 +10,8 @@ use std::hash::Hasher;
 use super::*;
 
 /// Write the #6124 salt into `h` for the kinds and sources it reaches.
-pub(in crate::operation) fn write(
-    src: &SrcRef,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
-    if matches!(
-        params,
-        OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. }
-    ) && matches!(src, SrcRef::Entity(_))
-        && !skip_salt()
-    {
+pub(in crate::operation) fn write(src: &SrcRef, params: &OpParams, h: &mut std::hash::DefaultHasher) {
+    if matches!(params, OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. }) && matches!(src, SrcRef::Entity(_)) && !skip_salt() {
         h.write(b"wall-reach-6124");
     }
 }

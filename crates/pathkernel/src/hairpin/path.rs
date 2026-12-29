@@ -19,23 +19,14 @@ impl Run {
     /// The branch in the climb direction. Refused ([`HAIRPIN_DIRECTION`]) when its pieces do not all turn the same way.
     pub(super) fn new(b: &Branch) -> Result<Self, Refusal> {
         let pieces = b.pieces();
-        Self::from_arcs(
-            pieces
-                .iter()
-                .map(|p| Arc2::new(p.centre(), p.radius(), p.start(), p.sweep()))
-                .collect(),
-        )
+        Self::from_arcs(pieces.iter().map(|p| Arc2::new(p.centre(), p.radius(), p.start(), p.sweep())).collect())
     }
 
     /// The arcs of a branch in the climb direction. Refused ([`HAIRPIN_DIRECTION`]) when they do not all turn the same way.
     pub(super) fn from_arcs(mut arcs: Vec<Arc2>) -> Result<Self, Refusal> {
-        let (pos, neg) = (
-            arcs.iter().filter(|a| a.sweep > 0.0).count(),
-            arcs.iter().filter(|a| a.sweep < 0.0).count(),
-        );
+        let (pos, neg) = (arcs.iter().filter(|a| a.sweep > 0.0).count(), arcs.iter().filter(|a| a.sweep < 0.0).count());
         if pos > 0 && neg > 0 {
-            return Err(Refusal::new(Stage::Hairpin, HAIRPIN_DIRECTION)
-                .at(arcs.first().map_or(Point2::new(0.0, 0.0), |a| a.point(0.0))));
+            return Err(Refusal::new(Stage::Hairpin, HAIRPIN_DIRECTION).at(arcs.first().map_or(Point2::new(0.0, 0.0), |a| a.point(0.0))));
         }
         if neg > 0 {
             arcs = arcs.into_iter().rev().map(Arc2::reversed).collect();
@@ -59,25 +50,15 @@ impl Run {
     fn locate(&self, s: f64) -> Option<(usize, f64)> {
         let n = self.arcs.len();
         let s = s.clamp(0.0, self.total());
-        let i = self
-            .cum
-            .partition_point(|c| *c <= s)
-            .saturating_sub(1)
-            .min(n.checked_sub(1)?);
+        let i = self.cum.partition_point(|c| *c <= s).saturating_sub(1).min(n.checked_sub(1)?);
         let (a, c0) = (self.arcs.get(i)?, *self.cum.get(i)?);
-        let share = if a.len() > 0.0 {
-            (s - c0) / a.len()
-        } else {
-            0.0
-        };
+        let share = if a.len() > 0.0 { (s - c0) / a.len() } else { 0.0 };
         Some((i, a.start + share.clamp(0.0, 1.0) * a.sweep))
     }
 
     /// The radius of the front at the length `s`.
     pub(super) fn radius(&self, s: f64) -> Option<f64> {
-        self.locate(s)
-            .and_then(|(i, _)| self.arcs.get(i))
-            .map(|a| a.radius)
+        self.locate(s).and_then(|(i, _)| self.arcs.get(i)).map(|a| a.radius)
     }
 
     /// The point of the front `back` behind the front at the length `s`: the same centre, the radius `back` smaller. None where the radius would not stay above `least`.
@@ -111,12 +92,7 @@ impl Run {
                 return None;
             }
             let (t0, t1) = ((lo - c0) / len, (hi - c0) / len);
-            out.push(Arc2::new(
-                a.centre,
-                r,
-                a.start + t0 * a.sweep,
-                (t1 - t0) * a.sweep,
-            ));
+            out.push(Arc2::new(a.centre, r, a.start + t0 * a.sweep, (t1 - t0) * a.sweep));
         }
         Some(out)
     }
@@ -128,8 +104,7 @@ impl Run {
             if (dx.hypot(dy) - a.radius).abs() > tol || a.sweep == 0.0 {
                 continue;
             }
-            let t = ((dy.atan2(dx) - a.start) / a.sweep)
-                .rem_euclid(std::f64::consts::TAU / a.sweep.abs());
+            let t = ((dy.atan2(dx) - a.start) / a.sweep).rem_euclid(std::f64::consts::TAU / a.sweep.abs());
             if t <= 1.0 + tol / a.radius.max(tol) {
                 return Some(c0 + t.min(1.0) * a.len());
             }
@@ -154,11 +129,7 @@ mod tests {
 
     #[test]
     fn a_clockwise_run_is_turned_into_the_climb_direction() {
-        let r = Run::from_arcs(vec![
-            Arc2::new(Point2::new(0.0, 0.0), 10.0, 1.0, -0.5),
-            Arc2::new(Point2::new(0.0, 0.0), 10.0, 0.5, -0.5),
-        ])
-        .unwrap();
+        let r = Run::from_arcs(vec![Arc2::new(Point2::new(0.0, 0.0), 10.0, 1.0, -0.5), Arc2::new(Point2::new(0.0, 0.0), 10.0, 0.5, -0.5)]).unwrap();
         assert!(r.arcs.iter().all(|a| a.sweep > 0.0));
         assert!((r.arcs[0].start - 0.0).abs() < 1e-12 && (r.total() - 10.0).abs() < 1e-12);
     }

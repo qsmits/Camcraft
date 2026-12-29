@@ -43,20 +43,9 @@ fn write_stl(path: &Path, tris: &[[[f64; 3]; 3]]) {
 /// A 40 x 40 x 15 box, centred in XY, z from 0.
 fn write_box(path: &Path) {
     let v = |i: usize| -> [f64; 3] {
-        [
-            if i & 1 == 0 { -20.0 } else { 20.0 },
-            if i & 2 == 0 { -20.0 } else { 20.0 },
-            if i & 4 == 0 { 0.0 } else { 15.0 },
-        ]
+        [if i & 1 == 0 { -20.0 } else { 20.0 }, if i & 2 == 0 { -20.0 } else { 20.0 }, if i & 4 == 0 { 0.0 } else { 15.0 }]
     };
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     let tris: Vec<[[f64; 3]; 3]> = quads
         .iter()
         .flat_map(|q| [[v(q[0]), v(q[1]), v(q[2])], [v(q[0]), v(q[2]), v(q[3])]])
@@ -67,11 +56,7 @@ fn write_box(path: &Path) {
 /// A 20-dia, 10-high, 48-segment cylinder: its wall welds to one patch.
 fn write_bore(path: &Path) {
     let p = |q: camcraft_app::geometry::Point3| [q.x, q.y, q.z];
-    let tris: Vec<[[f64; 3]; 3]> = cylinder(20.0, 10.0, 48)
-        .facets
-        .iter()
-        .map(|t| [p(t.a), p(t.b), p(t.c)])
-        .collect();
+    let tris: Vec<[[f64; 3]; 3]> = cylinder(20.0, 10.0, 48).facets.iter().map(|t| [p(t.a), p(t.b), p(t.c)]).collect();
     write_stl(path, &tris);
 }
 
@@ -82,10 +67,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self {
-            server: Server::new(),
-            next: 1,
-        };
+        let mut c = Self { server: Server::new(), next: 1 };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -100,16 +82,9 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -138,14 +113,11 @@ struct Ids(Value);
 
 impl Ids {
     fn face(&self, min: [f64; 3], max: [f64; 3]) -> String {
-        self.find("faces", |f| {
-            f["bounds"]["min"] == json!(min) && f["bounds"]["max"] == json!(max)
-        })
+        self.find("faces", |f| f["bounds"]["min"] == json!(min) && f["bounds"]["max"] == json!(max))
     }
     fn edge(&self, a: [f64; 3], b: [f64; 3]) -> String {
         self.find("chains", |c| {
-            (c["start"] == json!(a) && c["end"] == json!(b))
-                || (c["start"] == json!(b) && c["end"] == json!(a))
+            (c["start"] == json!(a) && c["end"] == json!(b)) || (c["start"] == json!(b) && c["end"] == json!(a))
         })
     }
     fn vertex(&self, at: [f64; 3]) -> String {
@@ -175,10 +147,7 @@ fn sel(model: &str, id: &str) -> GeoSel {
         "patch" => FeatureSel::Patch(n),
         _ => FeatureSel::Vertex(n),
     };
-    GeoSel {
-        entity: model.into(),
-        feature,
-    }
+    GeoSel { entity: model.into(), feature }
 }
 
 fn role(word: &str) -> Role {
@@ -197,84 +166,41 @@ fn set_wcs_from_features_lands_on_the_guis_frame_as_one_undo_step() {
     write_box(&block);
     write_bore(&bore);
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": block.display().to_string() }),
-    );
-    c.ok(
-        "import_model",
-        json!({ "path": bore.display().to_string() }),
-    );
+    c.ok("import_model", json!({ "path": block.display().to_string() }));
+    c.ok("import_model", json!({ "path": bore.display().to_string() }));
     c.ok("add_setup", json!({}));
     let ids = Ids(c.ok("list_features", json!({ "model": "block" })));
-    let wall = c.ok(
-        "list_features",
-        json!({ "model": "bore", "kinds": ["patches"] }),
-    )["patches"]
+    let wall = c.ok("list_features", json!({ "model": "bore", "kinds": ["patches"] }))["patches"]
         .as_array()
-        .and_then(|ps| {
-            ps.iter()
-                .max_by_key(|p| p["faces"].as_array().map_or(0, Vec::len))
-        })
+        .and_then(|ps| ps.iter().max_by_key(|p| p["faces"].as_array().map_or(0, Vec::len)))
         .and_then(|p| p["id"].as_str())
         .expect("the bore's wall welds to a patch")
         .to_owned();
 
     let names: Vec<String> = c.request("tools/list", json!({}))["result"]["tools"]
         .as_array()
-        .map(|t| {
-            t.iter()
-                .filter_map(|t| t["name"].as_str().map(str::to_owned))
-                .collect()
-        })
+        .map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
-    assert!(
-        names.iter().any(|n| n == "set_wcs_from_features"),
-        "{names:?}"
-    );
+    assert!(names.iter().any(|n| n == "set_wcs_from_features"), "{names:?}");
 
     // The plain 3-2-1: top face Z, front edge X, its corner the origin.
     let plain = [
-        pick(
-            "block",
-            &ids.face([-20.0, -20.0, 15.0], [20.0, 20.0, 15.0]),
-            "z",
-        ),
-        pick(
-            "block",
-            &ids.edge([-20.0, -20.0, 15.0], [20.0, -20.0, 15.0]),
-            "x",
-        ),
+        pick("block", &ids.face([-20.0, -20.0, 15.0], [20.0, 20.0, 15.0]), "z"),
+        pick("block", &ids.edge([-20.0, -20.0, 15.0], [20.0, -20.0, 15.0]), "x"),
         pick("block", &ids.vertex([-20.0, -20.0, 15.0]), "origin"),
     ];
     // A turned frame (#937's Z-then-Y pair): the +X side's normal is Z,
     // its top edge Y, its near top corner the origin.
     let turned = [
-        pick(
-            "block",
-            &ids.face([20.0, -20.0, 0.0], [20.0, 20.0, 15.0]),
-            "z",
-        ),
-        pick(
-            "block",
-            &ids.edge([20.0, -20.0, 15.0], [20.0, 20.0, 15.0]),
-            "y",
-        ),
+        pick("block", &ids.face([20.0, -20.0, 0.0], [20.0, 20.0, 15.0]), "z"),
+        pick("block", &ids.edge([20.0, -20.0, 15.0], [20.0, 20.0, 15.0]), "y"),
         pick("block", &ids.vertex([20.0, -20.0, 15.0]), "origin"),
     ];
     // A curved wall for the origin: the bore's fitted centre, projected
     // onto the top face's plane.
     let walled = [
-        pick(
-            "block",
-            &ids.face([-20.0, -20.0, 15.0], [20.0, 20.0, 15.0]),
-            "z",
-        ),
-        pick(
-            "block",
-            &ids.edge([-20.0, -20.0, 15.0], [20.0, -20.0, 15.0]),
-            "x",
-        ),
+        pick("block", &ids.face([-20.0, -20.0, 15.0], [20.0, 20.0, 15.0]), "z"),
+        pick("block", &ids.edge([-20.0, -20.0, 15.0], [20.0, -20.0, 15.0]), "x"),
         pick("bore", &wall, "origin"),
     ];
 
@@ -291,26 +217,15 @@ fn set_wcs_from_features_lands_on_the_guis_frame_as_one_undo_step() {
             .iter()
             .map(|p| {
                 let (m, id, r) = (p["model"].as_str(), p["id"].as_str(), p["role"].as_str());
-                (
-                    sel(m.unwrap_or_default(), id.unwrap_or_default()),
-                    role(r.unwrap_or_default()),
-                )
+                (sel(m.unwrap_or_default(), id.unwrap_or_default()), role(r.unwrap_or_default()))
             })
             .collect();
         let law = align_roles(&world, &roles).expect("the GUI's law takes these picks");
-        let q = quat_from_euler(
-            law.roll_deg.to_radians(),
-            law.pitch_deg.to_radians(),
-            law.yaw_deg.to_radians(),
-        );
+        let q = quat_from_euler(law.roll_deg.to_radians(), law.pitch_deg.to_radians(), law.yaw_deg.to_radians());
 
         let out = c.ok("set_wcs_from_features", json!({ "picks": set }));
         assert_eq!(out["origin"], json!(law.pos), "origin is the law's: {out}");
-        assert_eq!(
-            out["rotation"],
-            json!(q),
-            "rotation is the GUI's quaternion: {out}"
-        );
+        assert_eq!(out["rotation"], json!(q), "rotation is the GUI's quaternion: {out}");
         assert_eq!(out["axes"]["z"], json!(law.z), "{out}");
         assert_eq!(c.wcs()["origin"], json!(law.pos), "get_job reads it back");
         placed.push(out);
@@ -318,38 +233,20 @@ fn set_wcs_from_features_lands_on_the_guis_frame_as_one_undo_step() {
 
     // The frames, spelled out.
     let near = |v: &Value, want: [f64; 3]| {
-        let got: Vec<f64> = v
-            .as_array()
-            .map(|a| a.iter().filter_map(Value::as_f64).collect())
-            .unwrap_or_default();
+        let got: Vec<f64> = v.as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
         got.len() == 3 && got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-9)
     };
     let p = &placed[0];
-    assert!(
-        near(&p["origin"], [-20.0, -20.0, 15.0]),
-        "identity at the corner: {p}"
-    );
-    assert!(
-        near(&p["axes"]["x"], [1.0, 0.0, 0.0]) && near(&p["axes"]["z"], [0.0, 0.0, 1.0]),
-        "{p}"
-    );
+    assert!(near(&p["origin"], [-20.0, -20.0, 15.0]), "identity at the corner: {p}");
+    assert!(near(&p["axes"]["x"], [1.0, 0.0, 0.0]) && near(&p["axes"]["z"], [0.0, 0.0, 1.0]), "{p}");
     // Z stays on the Z pick and Y on the Y pick; X closes the frame.
     let p = &placed[1];
     assert!(near(&p["origin"], [20.0, -20.0, 15.0]), "{p}");
-    assert!(
-        near(&p["axes"]["z"], [1.0, 0.0, 0.0]),
-        "Z is the side's outward normal: {p}"
-    );
-    assert!(
-        near(&p["axes"]["y"], [0.0, 1.0, 0.0]),
-        "Y runs along the picked edge, away from the origin: {p}"
-    );
+    assert!(near(&p["axes"]["z"], [1.0, 0.0, 0.0]), "Z is the side's outward normal: {p}");
+    assert!(near(&p["axes"]["y"], [0.0, 1.0, 0.0]), "Y runs along the picked edge, away from the origin: {p}");
     assert!(near(&p["axes"]["x"], [0.0, 0.0, -1.0]), "X = Y x Z: {p}");
     let p = &placed[2];
-    assert!(
-        near(&p["origin"], [0.0, 0.0, 15.0]),
-        "the bore's centre on the top face's plane: {p}"
-    );
+    assert!(near(&p["origin"], [0.0, 0.0, 15.0]), "the bore's centre on the top face's plane: {p}");
 
     // One History step each: undo goes back to the turned frame, redo
     // forward to the walled one.
@@ -365,10 +262,7 @@ fn bad_feature_picks_are_refused_by_name_and_place_nothing() {
     let block = dir.join("block.stl");
     write_box(&block);
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": block.display().to_string() }),
-    );
+    c.ok("import_model", json!({ "path": block.display().to_string() }));
     c.ok("add_setup", json!({}));
     c.ok("add_setup", json!({ "name": "Back" }));
     c.ok("activate_setup", json!({ "name": "Setup1" }));
@@ -381,54 +275,18 @@ fn bad_feature_picks_are_refused_by_name_and_place_nothing() {
     let go = |c: &mut Client, args: Value| c.refused("set_wcs_from_features", args);
     let cases: Vec<(Value, &str)> = vec![
         (json!({}), "\"picks\" is required"),
-        (
-            json!({ "picks": [pick("block", &top, "z")] }),
-            "two axes, plus an optional origin",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", &side, "z")] }),
-            "only one pick may set Z",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", &corner, "origin")] }),
-            "two axes",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", &corner, "x")] }),
-            "sets no axis",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", &front, "x"), pick("block", &front, "origin")] }),
-            "sets an axis",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", &upright, "x")] }),
-            "too near parallel",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", "face:0x0000000000000001", "x")] }),
-            "no longer in the model",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", &front, "w")] }),
-            "\"role\" must be",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("nope", &front, "x")] }),
-            "no model named 'nope'",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), { "model": "block", "id": front, "role": "x", "flip": true }] }),
-            "not \"flip\"",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", &front, "x")], "setup": "Back" }),
-            "not the active setup",
-        ),
-        (
-            json!({ "picks": [pick("block", &top, "z"), pick("block", &front, "x")], "rotation": [0, 0, 0, 1] }),
-            "unknown argument \"rotation\"",
-        ),
+        (json!({ "picks": [pick("block", &top, "z")] }), "two axes, plus an optional origin"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", &side, "z")] }), "only one pick may set Z"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", &corner, "origin")] }), "two axes"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", &corner, "x")] }), "sets no axis"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", &front, "x"), pick("block", &front, "origin")] }), "sets an axis"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", &upright, "x")] }), "too near parallel"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", "face:0x0000000000000001", "x")] }), "no longer in the model"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", &front, "w")] }), "\"role\" must be"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("nope", &front, "x")] }), "no model named 'nope'"),
+        (json!({ "picks": [pick("block", &top, "z"), { "model": "block", "id": front, "role": "x", "flip": true }] }), "not \"flip\""),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", &front, "x")], "setup": "Back" }), "not the active setup"),
+        (json!({ "picks": [pick("block", &top, "z"), pick("block", &front, "x")], "rotation": [0, 0, 0, 1] }), "unknown argument \"rotation\""),
     ];
     for (args, want) in cases {
         let msg = go(&mut c, args.clone());

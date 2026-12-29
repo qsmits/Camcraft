@@ -28,22 +28,10 @@ fn posted_trajectory_length_obeys_the_feed_even_for_coincident_world_endpoints()
                 m.y = 0.0;
                 m.z = radius;
             }
-            section(
-                &mut recs,
-                "STATIONARY WORLD",
-                vec![mv(MoveKind::Rapid, 0.0, [0.0, 0.0, radius], None), end],
-            );
-            let out = run_opts(
-                &mirrored(),
-                &cnc::serialize(&recs),
-                &json!({ "Units": units }),
-            );
+            section(&mut recs, "STATIONARY WORLD", vec![mv(MoveKind::Rapid, 0.0, [0.0, 0.0, radius], None), end]);
+            let out = run_opts(&mirrored(), &cnc::serialize(&recs), &json!({ "Units": units }));
             assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-            let mut xyz0 = [
-                0.0,
-                0.0,
-                (radius / unit_mm * places).round() / places * unit_mm,
-            ];
+            let mut xyz0 = [0.0, 0.0, (radius / unit_mm * places).round() / places * unit_mm];
             let mut a0 = 0.0_f64;
             let mut checked = 0;
             for line in out.program.lines() {
@@ -53,10 +41,7 @@ fn posted_trajectory_length_obeys_the_feed_even_for_coincident_world_endpoints()
                 }
                 let mut xyz1 = xyz0;
                 for (i, axis) in ['X', 'Y', 'Z'].iter().enumerate() {
-                    if let Some(v) = words
-                        .iter()
-                        .find_map(|w| w.strip_prefix(*axis).and_then(|s| s.parse::<f64>().ok()))
-                    {
+                    if let Some(v) = words.iter().find_map(|w| w.strip_prefix(*axis).and_then(|s| s.parse::<f64>().ok())) {
                         xyz1[i] = v * unit_mm;
                     }
                 }
@@ -68,22 +53,14 @@ fn posted_trajectory_length_obeys_the_feed_even_for_coincident_world_endpoints()
                     let u = f64::from(j) / 10_000.0;
                     let machine = std::array::from_fn(|i| xyz0[i] + (xyz1[i] - xyz0[i]) * u);
                     let part = world(a0 + (a1 - a0) * u, machine);
-                    length += part
-                        .iter()
-                        .zip(previous)
-                        .map(|(p, q)| (p - q).powi(2))
-                        .sum::<f64>()
-                        .sqrt();
+                    length += part.iter().zip(previous).map(|(p, q)| (p - q).powi(2)).sum::<f64>().sqrt();
                     previous = part;
                 }
                 assert!(
                     length / duration <= feed + 1e-9,
                     "{units}, A{angle}, radius {radius}: sampled {length} mm in {duration} min exceeds F{feed}: {line}"
                 );
-                assert!(
-                    (a1 - a0).abs() / duration <= A_RATE + 1e-9,
-                    "A rate: {line}"
-                );
+                assert!((a1 - a0).abs() / duration <= A_RATE + 1e-9, "A rate: {line}");
                 xyz0 = xyz1;
                 a0 = a1;
                 checked += 1;
@@ -101,16 +78,8 @@ fn a_turning_block_never_drives_x_y_z_past_the_machines_feed() {
     let mut xyz0 = [0.0, 0.0, 335.0];
     for l in held_turns(&out.program) {
         let xyz = [word(l, 'X'), word(l, 'Y'), word(l, 'Z')];
-        let speed = (0..3)
-            .map(|i| (xyz[i] - xyz0[i]).powi(2))
-            .sum::<f64>()
-            .sqrt()
-            * f_of(l);
-        assert!(
-            speed <= LINEAR_FEED + 1e-9,
-            "X Y Z at {speed} mm/min: {l}\n{}",
-            out.program
-        );
+        let speed = (0..3).map(|i| (xyz[i] - xyz0[i]).powi(2)).sum::<f64>().sqrt() * f_of(l);
+        assert!(speed <= LINEAR_FEED + 1e-9, "X Y Z at {speed} mm/min: {l}\n{}", out.program);
         xyz0 = xyz;
     }
 }
@@ -126,16 +95,9 @@ fn a_turning_move_holds_its_tolerance_in_the_words_it_prints() {
         let (xyz, a) = ([word(l, 'X'), word(l, 'Y'), word(l, 'Z')], tool_angle(l));
         for j in 0..=64 {
             let u = f64::from(j) / 64.0;
-            let q = world(
-                a0 + (a - a0) * u,
-                std::array::from_fn(|i| xyz0[i] + (xyz[i] - xyz0[i]) * u),
-            );
+            let q = world(a0 + (a - a0) * u, std::array::from_fn(|i| xyz0[i] + (xyz[i] - xyz0[i]) * u));
             let off = (q[0].powi(2) + q[1].powi(2) + (q[2] - 335.0).powi(2)).sqrt();
-            assert!(
-                off <= 0.005,
-                "the tip strays {off} mm at {u} of {l}\n{}",
-                out.program
-            );
+            assert!(off <= 0.005, "the tip strays {off} mm at {u} of {l}\n{}", out.program);
         }
         (xyz0, a0) = (xyz, a);
     }

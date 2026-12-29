@@ -37,9 +37,7 @@ pub(crate) fn fz_refusal(rpm: f64, flutes: Option<u32>) -> Option<&'static str> 
     if !flutes.is_some_and(|z| z > 0) {
         Some("A chip load needs a stated flute count (the Flutes row below the table).")
     } else if !(rpm > 0.0 && rpm.is_finite()) {
-        Some(
-            "A chip load needs a spindle rpm above zero (type the rpm or the surface speed first).",
-        )
+        Some("A chip load needs a spindle rpm above zero (type the rpm or the surface speed first).")
     } else {
         None
     }
@@ -81,27 +79,12 @@ pub(crate) fn feed_for(fz: f64, rpm: f64, flutes: Option<u32>) -> Result<f64, &'
 /// the Material column, the surface speed under Spindle rpm and the chip
 /// load under Feed. `line` (the derived text) is the hover text. The row's
 /// numbers are the stored ones; an edit sets the row's rpm or feed.
-pub(super) fn cells(
-    ui: &mut Ui,
-    row: &mut CuttingRow,
-    diameter: f64,
-    flutes: Option<u32>,
-    u: Unit,
-    line: &str,
-) {
+pub(super) fn cells(ui: &mut Ui, row: &mut CuttingRow, diameter: f64, flutes: Option<u32>, u: Unit, line: &str) {
     let label = material_label(row.material);
     weak(ui, "Vc and fz");
     let vc = surface_speed(diameter, row.rpm).unwrap_or_default();
-    if let Some(v) = field(
-        ui,
-        vc_display(vc, u),
-        vc_suffix(u),
-        0,
-        1.0,
-        vc_refusal(diameter),
-        &format!("{VC} ({label})"),
-        line,
-    ) && let Ok(n) = rpm_for(vc_metric(v, u), diameter)
+    if let Some(v) = field(ui, vc_display(vc, u), vc_suffix(u), 0, 1.0, vc_refusal(diameter), &format!("{VC} ({label})"), line)
+        && let Ok(n) = rpm_for(vc_metric(v, u), diameter)
     {
         row.rpm = n;
     }
@@ -110,16 +93,8 @@ pub(super) fn cells(
         Unit::Millimeters => (3, 0.001),
         Unit::Inches => (4, 0.0001),
     };
-    if let Some(v) = field(
-        ui,
-        fz_display(fz, u),
-        fz_suffix(u),
-        prec,
-        speed,
-        fz_refusal(row.rpm, flutes),
-        &format!("{FZ} ({label})"),
-        line,
-    ) && let Ok(f) = feed_for(fz_metric(v, u), row.rpm, flutes)
+    if let Some(v) = field(ui, fz_display(fz, u), fz_suffix(u), prec, speed, fz_refusal(row.rpm, flutes), &format!("{FZ} ({label})"), line)
+        && let Ok(f) = feed_for(fz_metric(v, u), row.rpm, flutes)
     {
         row.feed = f;
     }
@@ -128,30 +103,12 @@ pub(super) fn cells(
 /// A value field; disabled with `refusal` as its hover text when the
 /// value cannot be typed. Returns the new display value on a change.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn field(
-    ui: &mut Ui,
-    mut v: f64,
-    suffix: &str,
-    prec: usize,
-    speed: f64,
-    refusal: Option<&str>,
-    name: &str,
-    line: &str,
-) -> Option<f64> {
+pub(crate) fn field(ui: &mut Ui, mut v: f64, suffix: &str, prec: usize, speed: f64, refusal: Option<&str>, name: &str, line: &str) -> Option<f64> {
     use crate::egui_app::fields::numeric::{Field, add};
     // #5038: the seam's commit policy - focus without typing writes nothing.
     let size = crate::egui_app::layout::number_size(ui, 0.0);
-    let field = Field {
-        suffix,
-        decimals: Some(prec),
-        size,
-        ..Field::new(speed)
-    };
-    let r = ui
-        .add_enabled_ui(refusal.is_none(), |ui| {
-            add(ui, &mut v, 0.0..=f64::MAX, field)
-        })
-        .inner;
+    let field = Field { suffix, decimals: Some(prec), size, ..Field::new(speed) };
+    let r = ui.add_enabled_ui(refusal.is_none(), |ui| add(ui, &mut v, 0.0..=f64::MAX, field)).inner;
     let r = named(r, name);
     let r = match refusal {
         Some(why) => r.on_disabled_hover_text(why),
@@ -212,10 +169,7 @@ mod tests {
     #[test]
     fn a_vc_edit_sets_the_rpm_and_the_rpm_gives_the_vc_back() {
         let n = rpm_for(377.0, 10.0).unwrap_or_default();
-        assert!(
-            (n - 377_000.0 / (std::f64::consts::PI * 10.0)).abs() < 1e-9,
-            "{n}"
-        );
+        assert!((n - 377_000.0 / (std::f64::consts::PI * 10.0)).abs() < 1e-9, "{n}");
         let vc = surface_speed(10.0, n).unwrap_or_default();
         assert!((vc - 377.0).abs() < 1e-9, "{vc}");
     }

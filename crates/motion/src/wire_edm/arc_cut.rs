@@ -33,7 +33,7 @@
 
 use std::f64::consts::TAU;
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath, lattice};
+use crate::cl::{lattice, MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::{GeoError, Loop, Point2, Region};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -41,10 +41,10 @@ use crate::machining2d::GenError;
 use super::arc_chain::ArcChain;
 use super::arc_dist::{nearest, pt_span};
 use super::arc_laws;
-use super::arc_lead::{WireLead, arc_leads};
+use super::arc_lead::{arc_leads, WireLead};
 use super::arc_offset::parallel_walk;
-use super::arc_span::{Span, add, dist, mul, sub, unit};
-use super::{MIN_LEAD, WireParams, WireSide, laws};
+use super::arc_span::{dist, mul, sub, add, unit, Span};
+use super::{laws, WireParams, WireSide, MIN_LEAD};
 
 /// The least margin (mm) the path is moved out by: 1 nm. Under it the
 /// kerf law's own [`super::PATH_TOL`] (10 nm) holds the difference.
@@ -80,11 +80,7 @@ pub fn wire_contour_arcs(chain: &ArcChain, p: &WireParams) -> Result<Toolpath, G
 ///
 /// # Errors
 /// As [`wire_contour_arcs`], and each refusal of the arc lead by name.
-pub fn wire_contour_arcs_led(
-    chain: &ArcChain,
-    p: &WireParams,
-    lead: WireLead,
-) -> Result<Toolpath, GenError> {
+pub fn wire_contour_arcs_led(chain: &ArcChain, p: &WireParams, lead: WireLead) -> Result<Toolpath, GenError> {
     p.door()?;
     // #3216: a stated closing overlap rides the seam lap of the polygon
     // cut. The analytic line-and-arc path never cuts that ride (no
@@ -122,11 +118,7 @@ pub fn wire_contour_arcs_led(
     let shift = 0.5 * arc_gaps(&first.iter().copied().map(snapped).collect::<Vec<_>>());
     let margin = snap + chain.max_gap() + miss + shift;
     let margin = if margin > MARGIN_FLOOR { margin } else { 0.0 };
-    let walk = if margin > 0.0 {
-        parallel_walk(chain.spans(), sign * (k + margin), p.sharp_corners)?.0
-    } else {
-        first
-    };
+    let walk = if margin > 0.0 { parallel_walk(chain.spans(), sign * (k + margin), p.sharp_corners)?.0 } else { first };
     simple(&walk, k)?;
     let Some(start) = p.start else {
         return Err(invalid(format!(
@@ -138,8 +130,7 @@ pub fn wire_contour_arcs_led(
         )));
     };
     start_side(chain, start, p)?;
-    let (seam, at, centred) =
-        seam(&walk, start).ok_or_else(|| invalid("the wire path is empty".into()))?;
+    let (seam, at, centred) = seam(&walk, start).ok_or_else(|| invalid("the wire path is empty".into()))?;
     let lead_len = dist(start, at);
     if !(lead_len.is_finite() && lead_len > MIN_LEAD) {
         return Err(GenError::invalid_at(
@@ -150,25 +141,11 @@ pub fn wire_contour_arcs_led(
             at3(start, p.plane_z),
         ));
     }
-    let seq = stitch(
-        from_seam(&walk, seam, at)
-            .iter()
-            .flat_map(Span::halves)
-            .map(snapped)
-            .collect(),
-    );
+    let seq = stitch(from_seam(&walk, seam, at).iter().flat_map(Span::halves).map(snapped).collect());
     let z = p.plane_z;
     let leads = match lead {
         WireLead::Straight => None,
-        WireLead::Arc { radius } => Some(arc_leads(
-            start,
-            &seq,
-            p.side == WireSide::Die,
-            radius,
-            chain,
-            k,
-            z,
-        )?),
+        WireLead::Arc { radius } => Some(arc_leads(start, &seq, p.side == WireSide::Die, radius, chain, k, z)?),
     };
     let mut b = PathBuilder::new(at3(start, z));
     match &leads {
@@ -272,11 +249,7 @@ fn simple(walk: &[Span], k: f64) -> Result<(), GenError> {
 /// the profile.
 fn start_side(chain: &ArcChain, start: Point2, p: &WireParams) -> Result<(), GenError> {
     let k = p.kerf_offset();
-    let clear = chain
-        .spans()
-        .iter()
-        .map(|s| pt_span(start, s))
-        .fold(f64::INFINITY, f64::min);
+    let clear = chain.spans().iter().map(|s| pt_span(start, s)).fold(f64::INFINITY, f64::min);
     let inside = chain.contains(start)?;
     let why = if clear < k {
         format!(
@@ -298,24 +271,14 @@ fn start_side(chain: &ArcChain, start: Point2, p: &WireParams) -> Result<(), Gen
             ),
         }
     };
-    Err(GenError::invalid_at(
-        format!("wire contour: {why}"),
-        at3(start, p.plane_z),
-    ))
+    Err(GenError::invalid_at(format!("wire contour: {why}"), at3(start, p.plane_z)))
 }
 
 /// The seam: the index of the walk's span nearest `start`, the point on
 /// it, and whether `start` is the centre of that (circular) span. Equally
 /// near points go to the least counter-clockwise angle from +X.
 fn seam(walk: &[Span], start: Point2) -> Option<(usize, Point2, bool)> {
-    let near: Vec<(usize, f64, Point2)> = walk
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            let (d, q) = nearest(start, s);
-            (i, d, q)
-        })
-        .collect();
+    let near: Vec<(usize, f64, Point2)> = walk.iter().enumerate().map(|(i, s)| { let (d, q) = nearest(start, s); (i, d, q) }).collect();
     let best = near.iter().map(|n| n.1).fold(f64::INFINITY, f64::min);
     let angle = |q: Point2| (q.y - start.y).atan2(q.x - start.x).rem_euclid(TAU);
     let (i, _, q) = near
@@ -332,48 +295,20 @@ fn from_seam(walk: &[Span], i: usize, at: Point2) -> Vec<Span> {
     if let Span::Arc { c, r, ccw, .. } = s
         && s.full()
     {
-        return vec![Span::Arc {
-            c,
-            r,
-            a: at,
-            b: at,
-            ccw,
-            sweep: TAU,
-        }];
+        return vec![Span::Arc { c, r, a: at, b: at, ccw, sweep: TAU }];
     }
     let (before, after) = s.split(at);
     let n = walk.len();
-    after
-        .into_iter()
-        .chain((1..n).map(|j| walk[(i + j) % n]))
-        .chain(before)
-        .collect()
+    after.into_iter().chain((1..n).map(|j| walk[(i + j) % n])).chain(before).collect()
 }
 
 /// An arc moved onto its lattice centre: radius kept, ends taken along
 /// their radii from that centre.
 fn snapped(s: Span) -> Span {
-    let Span::Arc {
-        c,
-        r,
-        a,
-        b,
-        ccw,
-        sweep,
-    } = s
-    else {
-        return s;
-    };
+    let Span::Arc { c, r, a, b, ccw, sweep } = s else { return s };
     let c2 = on_lattice(c);
     let onto = |q: Point2| unit(sub(q, c2)).map_or(q, |u| add(c2, mul(u, r)));
-    Span::Arc {
-        c: c2,
-        r,
-        a: onto(a),
-        b: onto(b),
-        ccw,
-        sweep,
-    }
+    Span::Arc { c: c2, r, a: onto(a), b: onto(b), ccw, sweep }
 }
 
 /// The widest gap (mm) between the end of an arc and the start of the

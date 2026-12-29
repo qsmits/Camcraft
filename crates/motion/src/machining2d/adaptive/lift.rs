@@ -111,42 +111,18 @@ pub(super) struct Lifted {
 
 /// Split `walk` at its air stretches and re-order the pieces with lifted
 /// returns; `None` when there is nothing to lift (one piece).
-pub(super) fn lift(
-    walk: &[Point2],
-    ras0: &Raster,
-    center: &Region,
-    s: &LiftSpec,
-) -> Result<Option<Lifted>, GenError> {
-    let Some(&w0) = walk.first() else {
-        return Ok(None);
-    };
+pub(super) fn lift(walk: &[Point2], ras0: &Raster, center: &Region, s: &LiftSpec) -> Result<Option<Lifted>, GenError> {
+    let Some(&w0) = walk.first() else { return Ok(None) };
     let last = walk.len() - 1;
     let ease = s.laps.0.min(last);
     let fin = s.laps.1.clamp(ease, last);
     let grown = &walk[..=ease];
-    let mut pieces = split(
-        grown,
-        &ras0.clone().walk_marks(grown, (s.r, s.rim, s.step)),
-        (s.r, s.bite),
-        true,
-    );
+    let mut pieces = split(grown, &ras0.clone().walk_marks(grown, (s.r, s.rim, s.step)), (s.r, s.bite), true);
     if pieces.len() < 2 {
         return Ok(None);
     }
     coarsen(&mut pieces, &walk[ease..]);
-    let mut out = Lifted {
-        passes: Vec::new(),
-        joins: Vec::new(),
-        worst: (0.0, w0),
-        ras: ras0.clone(),
-        dropped: 0.0,
-        lift: 0.0,
-        hops: 0,
-        rides: 0,
-        highs: 0,
-        links: Vec::new(),
-        swept: Swept::new(s.r),
-    };
+    let mut out = Lifted { passes: Vec::new(), joins: Vec::new(), worst: (0.0, w0), ras: ras0.clone(), dropped: 0.0, lift: 0.0, hops: 0, rides: 0, highs: 0, links: Vec::new(), swept: Swept::new(s.r) };
     schedule(&mut out, pieces, center, s, true);
     if out.hops > HOP_CAP {
         return Ok(Some(out));
@@ -154,12 +130,7 @@ pub(super) fn lift(
     // The easing laps, split on the stock the pieces left; the last lap
     // whole (the walls left as the plan names them).
     let easing = &walk[ease..=fin];
-    let mut laps = split(
-        easing,
-        &out.ras.clone().walk_marks(easing, (s.r, s.rim, s.step)),
-        (s.r, s.bite),
-        false,
-    );
+    let mut laps = split(easing, &out.ras.clone().walk_marks(easing, (s.r, s.rim, s.step)), (s.r, s.bite), false);
     if fin < last {
         // Its lead: the last easing lap's own end (cut by then, so the
         // descent onto the last lap reads only what that lap left).
@@ -168,12 +139,7 @@ pub(super) fn lift(
             k -= 1;
         }
         let lead = densify(&walk[k..=fin], 0.25, false);
-        laps.push(Piece {
-            pts: walk[fin..].to_vec(),
-            lead,
-            tail: Vec::new(),
-            fine: None,
-        });
+        laps.push(Piece { pts: walk[fin..].to_vec(), lead, tail: Vec::new(), fine: None });
     }
     schedule(&mut out, laps, center, s, false);
     let kept: f64 = out.passes.iter().map(|p| len(p)).sum();
@@ -201,13 +167,7 @@ pub(super) fn ride(at: Point2, tail: &[Point2], p: &Piece) -> Option<Vec<Point2>
         return Some(tail[1..].to_vec());
     }
     let (&l0, _) = p.lead.split_first()?;
-    near(t1, l0).then(|| {
-        tail[1..]
-            .iter()
-            .chain(p.lead[1..].iter())
-            .copied()
-            .collect()
-    })
+    near(t1, l0).then(|| tail[1..].iter().chain(p.lead[1..].iter()).copied().collect())
 }
 
 /// Cut `pieces` onto `out` in their order law, nearest ready first, each
@@ -227,40 +187,17 @@ fn schedule(out: &mut Lifted, mut pieces: Vec<Piece>, center: &Region, s: &LiftS
         let mut ride_on: Option<Vec<Point2>> = None;
         let next = match at {
             Some(at) if !(entry && k == 0) => {
-                let mut ready: Vec<usize> = (0..pieces.len())
-                    .filter(|&j| !done[j] && deps[j].iter().all(|&i| done[i]))
-                    .collect();
-                ready.sort_by(|&a, &b| {
-                    dist(at, pieces[a].pts[0])
-                        .total_cmp(&dist(at, pieces[b].pts[0]))
-                        .then(a.cmp(&b))
-                });
+                let mut ready: Vec<usize> = (0..pieces.len()).filter(|&j| !done[j] && deps[j].iter().all(|&i| done[i])).collect();
+                ready.sort_by(|&a, &b| dist(at, pieces[a].pts[0]).total_cmp(&dist(at, pieces[b].pts[0])).then(a.cmp(&b)));
                 let Some(&first) = ready.first() else { break };
-                let law = LinkLaw {
-                    ras: &out.ras,
-                    center,
-                    links: &out.links,
-                    swept: &out.swept,
-                    r: s.r,
-                    rim: s.rim,
-                    step: s.step,
-                    bite: s.bite,
-                    orbit: s.orbit,
-                };
-                let mut pick = ready
-                    .iter()
-                    .take(TRIES)
-                    .find_map(|&j| law.find(at, &tail, &pieces[j], None).map(|r| (j, r)));
+                let law = LinkLaw { ras: &out.ras, center, links: &out.links, swept: &out.swept, r: s.r, rim: s.rim, step: s.step, bite: s.bite, orbit: s.orbit };
+                let mut pick = ready.iter().take(TRIES).find_map(|&j| law.find(at, &tail, &pieces[j], None).map(|r| (j, r)));
                 // Else the walk's own order: its next piece (always ready),
                 // ridden on to through the spiral's own air where it runs
                 // on from here, else reached over the retract plane or by
                 // a routed return.
                 let low = ready.iter().copied().min().unwrap_or(first);
-                let rode = if pick.is_none() {
-                    ride(at, &tail, &pieces[low]).map(|r| (low, r))
-                } else {
-                    None
-                };
+                let rode = if pick.is_none() { ride(at, &tail, &pieces[low]).map(|r| (low, r)) } else { None };
                 if pick.is_none() && rode.is_none() {
                     pick = law.high(&pieces[low]).map(|r| (low, r));
                     if pick.is_some() {
@@ -279,9 +216,7 @@ fn schedule(out: &mut Lifted, mut pieces: Vec<Piece>, center: &Region, s: &LiftS
                 }
                 if pick.is_none() && rode.is_none() {
                     let map = free_map(&out.ras);
-                    pick = law
-                        .find(at, &tail, &pieces[low], Some(&map))
-                        .map(|r| (low, r));
+                    pick = law.find(at, &tail, &pieces[low], Some(&map)).map(|r| (low, r));
                 }
                 let first = low;
                 match (pick, rode) {
@@ -355,22 +290,9 @@ impl Planner<'_> {
             // No closing lap was marked: the walk is posted whole.
             return Ok(None);
         }
-        let laps = (
-            self.laps_from.saturating_sub(1),
-            self.fin_from.saturating_sub(1),
-        );
-        let s = LiftSpec {
-            r: self.s.r,
-            rim: self.rim,
-            step: self.step,
-            bite: self.bite,
-            bound: self.bound,
-            laps,
-            orbit: (self.s.seed, self.s.helix_r),
-        };
-        let Some(l) = lift(&self.walk, ras0, self.center, &s)? else {
-            return Ok(None);
-        };
+        let laps = (self.laps_from.saturating_sub(1), self.fin_from.saturating_sub(1));
+        let s = LiftSpec { r: self.s.r, rim: self.rim, step: self.step, bite: self.bite, bound: self.bound, laps, orbit: (self.s.seed, self.s.helix_r) };
+        let Some(l) = lift(&self.walk, ras0, self.center, &s)? else { return Ok(None) };
         if l.hops > HOP_CAP {
             // Over the hop budget: posted as lifted so the pocket's budget
             // law names it and the Offset rings cut instead - never the
@@ -379,8 +301,7 @@ impl Planner<'_> {
         }
         let (worst, left) = (l.worst.0, l.ras.standing() as f64);
         let planned = self.ras.standing() as f64;
-        if !keeps(worst, self.worst.0, self.bound) || left > planned * (1.0 + CRUMBS) + CRUMB_CELLS
-        {
+        if !keeps(worst, self.worst.0, self.bound) || left > planned * (1.0 + CRUMBS) + CRUMB_CELLS {
             self.plan.notes.push(format!(
                 "adaptive: the microlift plan read {worst:.1} deg over the spiral's {:.1} and left {:.1} mm2 over {:.1} - the spiral is posted as planned",
                 self.worst.0.max(self.bound),
@@ -417,19 +338,11 @@ pub(crate) struct Travel {
 /// The travel of `passes` (reached by `joins`) walked in order from
 /// `ras0`, read by `(r, rim, step, bite)`: a segment reading over the
 /// bite is cut, the rest floor air.
-pub(super) fn travel(
-    ras0: &Raster,
-    passes: &[Vec<Point2>],
-    joins: &[Option<Return>],
-    (r, rim, step, bite): (f64, f64, f64, f64),
-) -> Travel {
+pub(super) fn travel(ras0: &Raster, passes: &[Vec<Point2>], joins: &[Option<Return>], (r, rim, step, bite): (f64, f64, f64, f64)) -> Travel {
     let mut ras = ras0.clone();
     let mut t = Travel::default();
     for (k, pass) in passes.iter().enumerate() {
-        if let (Some(Some(ret)), Some(from)) = (
-            joins.get(k),
-            k.checked_sub(1).and_then(|j| passes[j].last()),
-        ) {
+        if let (Some(Some(ret)), Some(from)) = (joins.get(k), k.checked_sub(1).and_then(|j| passes[j].last())) {
             let lg = legs(*from, ret);
             t.lift += lg.iter().map(|l| dist(l.0, l.1)).sum::<f64>();
             t.moves += lg.len();

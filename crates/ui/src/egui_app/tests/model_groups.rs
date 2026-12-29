@@ -3,8 +3,8 @@
 //! Provenance: CamCraft's own UI tests over the app's group commands.
 
 use crate::state::{
-    CommandKind, LayoutRequest, ModelGroupAction, ModelGroupPicker, Panel, State, TreeMenuTarget,
-    UiTarget,
+    CommandKind, LayoutRequest, ModelGroupAction, ModelGroupPicker, Panel, State,
+    TreeMenuTarget, UiTarget,
 };
 use camcraft_app::commands::{CreateModelGroup, ImportModel, TagFixture};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -58,13 +58,10 @@ fn model_rows(state: &State) -> Vec<(String, usize, Leaf)> {
 fn tree_click(label: &str) -> Vec<Act> {
     let rows = vec![tree_rows::Row {
         label: "Assembly".into(),
-        suffix: String::new(),
-        subtitle: String::new(),
+        suffix: String::new(), subtitle: String::new(),
         kind: tree_rows::Kind::ModelGroup(false),
         icon: None,
-        state: None,
-        live: None,
-        mark: None,
+        state: None, live: None, mark: None,
         selected: false,
         hidden: false,
         depth: 1,
@@ -74,8 +71,7 @@ fn tree_click(label: &str) -> Vec<Act> {
         .with_size(Vec2::new(320.0, 160.0))
         .build_ui_state(
             move |ui, (browser, acts): &mut (BrowserState, Vec<Act>)| {
-                let (_, next) =
-                    browser_kit::show(ui, browser, &rows, &leaves, &HashMap::new(), None);
+                let (_, next) = browser_kit::show(ui, browser, &rows, &leaves, &HashMap::new(), None);
                 acts.extend(next);
             },
             (BrowserState::default(), Vec::new()),
@@ -130,20 +126,12 @@ fn group_row_click_targets_only_group_and_disclosure_has_its_own_hit() {
     state.drain_actions();
     super::super::browser_pane::click(&mut state, Leaf::ModelGroup(key.clone()));
     assert_eq!(state.pane_target(), UiTarget::ModelGroup(key.clone()));
-    assert_eq!(
-        state.selected_names(),
-        [key.as_str()],
-        "a group click selects only the group entity"
-    );
+    assert_eq!(state.selected_names(), [key.as_str()], "a group click selects only the group entity");
     state.drain_actions();
     assert_eq!(state.selected_names(), vec![key]);
 
     let disclosure = tree_click("Expand model group Assembly");
-    assert_eq!(
-        disclosure,
-        vec![Act::Fold(0, true)],
-        "the arrow folds and does not click the row"
-    );
+    assert_eq!(disclosure, vec![Act::Fold(0, true)], "the arrow folds and does not click the row");
     let row = tree_click("Browser: Assembly");
     assert_eq!(row, vec![Act::Click(0)], "the row clicks and does not fold");
 }
@@ -155,12 +143,10 @@ fn create_then_rename_are_two_history_steps() {
     state
         .pending
         .push_back(CommandKind::Select(Some("A".into())));
-    state
-        .pending
-        .push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
-            label: None,
-            members: vec!["A".into()],
-        }));
+    state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
+        label: None,
+        members: vec!["A".into()],
+    }));
     state.drain_actions();
     assert_eq!(state.ui_target, UiTarget::ModelGroup("ModelGroup1".into()),);
     assert_eq!(
@@ -175,12 +161,10 @@ fn create_then_rename_are_two_history_steps() {
         "the generated group is the selected entity during rename"
     );
 
-    state
-        .pending
-        .push_back(CommandKind::ModelGroup(ModelGroupAction::Rename {
-            key: "ModelGroup1".into(),
-            label: "Assembly".into(),
-        }));
+    state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::Rename {
+        key: "ModelGroup1".into(),
+        label: "Assembly".into(),
+    }));
     state.drain_actions();
     assert_eq!(
         model_group::group_label(&state.world, "ModelGroup1").as_deref(),
@@ -307,9 +291,7 @@ fn menus_open_ordered_choosers_and_group_delete_keeps_models() {
 
     state
         .pending
-        .push_back(CommandKind::ModelGroup(ModelGroupAction::Delete(
-            key.clone(),
-        )));
+        .push_back(CommandKind::ModelGroup(ModelGroupAction::Delete(key.clone())));
     state.drain_actions();
     assert!(model_group::group_label(&state.world, &key).is_none());
     assert!(model::find_by_name(&state.world, "A").is_some());
@@ -350,18 +332,8 @@ fn paste_operation_names_skip_a_folder_label() {
     use camcraft_app::schema::{PatternKind, PatternOrder};
     let mut shell = ShellUi::seeded();
     let state = &mut shell.state;
-    let kind = PatternKind::Linear {
-        dir: [1.0, 0.0, 0.0],
-        count: 2,
-        spacing: 70.0,
-    };
-    let folder = CreatePatternFolder::new(
-        &state.world,
-        &kind,
-        PatternOrder::ByTool,
-        &["Contour1".to_owned()],
-    )
-    .expect("folder");
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 70.0 };
+    let folder = CreatePatternFolder::new(&state.world, &kind, PatternOrder::ByTool, &["Contour1".to_owned()]).expect("folder");
     let key = folder.name().to_owned();
     state.history.execute(&state.world, folder);
     let rename = RenameOperation::new(&state.world, &key, "Contour1 Copy").expect("folder label");
@@ -440,12 +412,7 @@ fn quick_add_names_past_taken_names_and_group_labels() {
                 params: crate::operations::quick_params(2),
             });
         }
-        sh.state.pending.push_back(CommandKind::ModelGroup(
-            crate::state::ModelGroupAction::Create {
-                label: Some("2D Pocket2".into()),
-                members: vec!["Block".into()],
-            },
-        ));
+        sh.state.pending.push_back(CommandKind::ModelGroup(crate::state::ModelGroupAction::Create { label: Some("2D Pocket2".into()), members: vec!["Block".into()] }));
     }
     harness.run_steps(2);
     crate::actions::add_operation(&mut harness.state_mut().state, 2);

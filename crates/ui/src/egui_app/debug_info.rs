@@ -23,11 +23,8 @@ pub(super) fn button(ui: &mut Ui, icons: Option<&IconSet>) -> Response {
         // ribbon cells do) so it reads on the light theme too.
         Some(tex) => {
             let ink = ui.visuals().text_color();
-            let glyph = Image::new(tex)
-                .fit_to_exact_size(Vec2::splat(16.0))
-                .tint(ink);
-            ui.add(Button::image(glyph).frame(false))
-                .on_hover_text("Debug info")
+            let glyph = Image::new(tex).fit_to_exact_size(Vec2::splat(16.0)).tint(ink);
+            ui.add(Button::image(glyph).frame(false)).on_hover_text("Debug info")
         }
         None => ui.small_button("Debug info"),
     };
@@ -54,79 +51,35 @@ pub(crate) fn shared_report(state: &State) -> String {
 
 fn report_with(state: &State, names_only: bool) -> String {
     let world = &state.world;
-    let shown = |p: &std::path::Path| {
-        if names_only {
-            file_name_only(p)
-        } else {
-            p.display().to_string()
-        }
-    };
-    let profile = if cfg!(debug_assertions) {
-        "debug"
-    } else {
-        "release"
-    };
+    let shown = |p: &std::path::Path| if names_only { file_name_only(p) } else { p.display().to_string() };
+    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
     let mut lines = vec![
         format!("CamCraft {} ({profile} build)", build_info::VERSION),
         format!("Build time: {}", build_info::BUILT_UTC),
         format!("Source commit: {}", build_info::SOURCE_SHA),
-        format!(
-            "Platform: {} {}",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        ),
-        format!(
-            "GPU: {}",
-            state.gpu_line.as_deref().unwrap_or("none (headless)")
-        ),
+        format!("Platform: {} {}", std::env::consts::OS, std::env::consts::ARCH),
+        format!("GPU: {}", state.gpu_line.as_deref().unwrap_or("none (headless)")),
         format!(
             "Project: {}",
-            state
-                .project_path
-                .as_deref()
-                .map_or_else(|| "unsaved".to_owned(), shown)
+            state.project_path.as_deref().map_or_else(|| "unsaved".to_owned(), shown)
         ),
         format!("Units: {}", units::of(world).label()),
     ];
     let (path, def) = machine::of(world);
     let kind = format!("{:?}", machine::kind_of(world));
-    let machine_file = if path.is_empty() {
-        "none".to_owned()
-    } else {
-        shown(std::path::Path::new(&path))
-    };
+    let machine_file = if path.is_empty() { "none".to_owned() } else { shown(std::path::Path::new(&path)) };
     lines.push(match def {
-        Some(m) => format!(
-            "Machine: {} ({kind}, from {machine_file})",
-            m.display_name()
-        ),
+        Some(m) => format!("Machine: {} ({kind}, from {machine_file})", m.display_name()),
         None => format!("Machine: none stated ({kind})"),
     });
     let entities = model::named_entities(world);
-    let models = entities
-        .iter()
-        .filter(|(_, e)| model::is_model(world, e))
-        .count();
-    let tools = entities
-        .iter()
-        .filter(|(_, e)| model::is_tool(world, e))
-        .count();
-    let ops: Vec<_> = entities
-        .iter()
-        .filter(|(_, e)| model::is_operation(world, e))
-        .collect();
+    let models = entities.iter().filter(|(_, e)| model::is_model(world, e)).count();
+    let tools = entities.iter().filter(|(_, e)| model::is_tool(world, e)).count();
+    let ops: Vec<_> = entities.iter().filter(|(_, e)| model::is_operation(world, e)).collect();
     // #6123: a current op the post refuses is not counted "ok"; the hold
     // comes from the per-change cache, one word per op per frame.
     let holds = &state.checks_cache.holds;
-    let words: Vec<&str> = ops
-        .iter()
-        .map(|(_, e)| {
-            operation::status_word(
-                operation::status_of(world, e),
-                &holds.get(world, e, state.doc_version),
-            )
-        })
-        .collect();
+    let words: Vec<&str> = ops.iter().map(|(_, e)| operation::status_word(operation::status_of(world, e), &holds.get(world, e, state.doc_version))).collect();
     let status = |s: &str| words.iter().filter(|w| **w == s).count();
     lines.push(format!(
         "Document: {} setup(s), {} model(s), {} tool(s), {} operation(s) ({} ok, {} post refused, {} stale, {} never generated, {} failed)",
@@ -140,11 +93,7 @@ fn report_with(state: &State, names_only: bool) -> String {
         status("never"),
         status("failed"),
     ));
-    lines.push(
-        state
-            .frame_rate
-            .report_line(camcraft_app::clock::Instant::now()),
-    );
+    lines.push(state.frame_rate.report_line(camcraft_app::clock::Instant::now()));
     // The shared form scrubs the paths of the status (`shared_report`).
     lines.push(format!("Status: {}", or_none(&state.status)));
     lines.join("\n")

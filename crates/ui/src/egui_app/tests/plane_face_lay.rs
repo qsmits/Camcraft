@@ -15,6 +15,7 @@
 use camcraft_app::geometry::{Point3, quat_rotate_point, transform_point};
 use egui_kittest::kittest::NodeT;
 
+
 use super::*;
 
 /// The seed block's (60 x 60 x 30) faces that a roll about X tilts, in
@@ -63,10 +64,7 @@ fn a_clicked_tilted_face_is_turned_flat_onto_g17_not_only_moved() {
             pitch_deg: 0.0,
             yaw_deg: 0.0,
         });
-        st.pending.push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+        st.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         st.pending.push_back(CommandKind::FrameAll);
         st.drain_actions();
     }
@@ -87,23 +85,14 @@ fn a_clicked_tilted_face_is_turned_flat_onto_g17_not_only_moved() {
         })
         .expect("four faces");
     let n0 = turned(before, face_n);
-    assert!(
-        n0[2].abs() > 0.1 && n0[2].abs() < 0.9,
-        "the face starts tilted: {n0:?}"
-    );
+    assert!(n0[2].abs() > 0.1 && n0[2].abs() < 0.9, "the face starts tilted: {n0:?}");
 
     // Arm the row by its own button, then click the tilted face.
     // #771: the face row sits behind the "Plane orientation" dropdown.
-    harness
-        .get_by(|n| {
-            n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Axes")
-        })
-        .scroll_to_me();
+    harness.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Axes")).scroll_to_me();
     harness.run_steps(4);
     harness
-        .get_by(|n| {
-            n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Axes")
-        })
+        .get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Axes"))
         .click();
     harness.run();
     super::menu_acts::click_off_ribbon(&mut harness, "Face");
@@ -112,39 +101,18 @@ fn a_clicked_tilted_face_is_turned_flat_onto_g17_not_only_moved() {
     harness.run_steps(4);
     harness.get_by_label("Pick a face").click();
     harness.run();
-    assert!(
-        harness.state().state.plane_pick.is_some(),
-        "the row is armed"
-    );
+    assert!(harness.state().state.plane_pick.is_some(), "the row is armed");
     let px = pixel(harness.state(), placed(before, face_c));
     click_viewport(&mut harness, px);
-    let picks = harness
-        .state()
-        .state
-        .plane_pick
-        .as_ref()
-        .map(|d| d.picks.clone())
-        .unwrap_or_default();
-    assert_eq!(
-        picks.len(),
-        1,
-        "one pick: {picks:?} ({})",
-        harness.state().state.status
-    );
-    let FeatureSel::Face(fid) = picks[0].feature else {
-        panic!("a face: {picks:?}")
-    };
+    let picks = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
+    assert_eq!(picks.len(), 1, "one pick: {picks:?} ({})", harness.state().state.status);
+    let FeatureSel::Face(fid) = picks[0].feature else { panic!("a face: {picks:?}") };
     let e = model::find_by_name(&harness.state().state.world, "Block").expect("Block");
     let f = model::features_of(&harness.state().state.world, &e).expect("features");
-    let face = f
-        .faces
-        .iter()
-        .find(|x| x.id == fid)
-        .expect("the picked face");
+    let face = f.faces.iter().find(|x| x.id == fid).expect("the picked face");
     let plane = (0..3).map(|k| face.normal[k] * face_c[k]).sum::<f64>();
     assert!(
-        (0..3).all(|k| (face.normal[k].abs() - face_n[k].abs()).abs() < 1e-9)
-            && (plane - face.offset).abs() < 1e-9,
+        (0..3).all(|k| (face.normal[k].abs() - face_n[k].abs()).abs() < 1e-9) && (plane - face.offset).abs() < 1e-9,
         "the clicked face, not an edge or another face: {picks:?}"
     );
 
@@ -164,11 +132,7 @@ fn a_clicked_tilted_face_is_turned_flat_onto_g17_not_only_moved() {
     // The row's own Apply, ON SCREEN at the window's size: it used to sit
     // after the picked face's long id, past the pane's right edge.
     let apply = harness.get_by_label("Apply face");
-    assert!(
-        screen.contains_rect(apply.rect()),
-        "Apply face is on screen: {:?} in {screen:?}",
-        apply.rect()
-    );
+    assert!(screen.contains_rect(apply.rect()), "Apply face is on screen: {:?} in {screen:?}", apply.rect());
     apply.click();
     harness.run_steps(3);
     let st = &harness.state().state;
@@ -176,10 +140,7 @@ fn a_clicked_tilted_face_is_turned_flat_onto_g17_not_only_moved() {
     let after = drawn(harness.state());
     let n = turned(after, face_n);
     let sin = (n[0] * n[0] + n[1] * n[1]).sqrt();
-    assert!(
-        n[2] < 0.0 && sin < 1e-9,
-        "the face is turned to face -Z, not left tilted: {n:?}"
-    );
+    assert!(n[2] < 0.0 && sin < 1e-9, "the face is turned to face -Z, not left tilted: {n:?}");
     let c = placed(after, face_c);
     assert!(c[2].abs() < 1e-9, "the face lies in Z 0: {c:?}");
     let tris = model::facets_of(&st.world, &e).expect("facets");
@@ -188,16 +149,10 @@ fn a_clicked_tilted_face_is_turned_flat_onto_g17_not_only_moved() {
         .flat_map(|t| [t.a, t.b, t.c])
         .map(|p| transform_point(p, after.pos, after.rot).z)
         .fold(f64::INFINITY, f64::min);
-    assert!(
-        low > -1e-9,
-        "the part stands above the plane: lowest z {low}"
-    );
+    assert!(low > -1e-9, "the part stands above the plane: lowest z {low}");
 
     // Undo puts it back exactly.
-    harness
-        .input_mut()
-        .events
-        .push(Event::ModifiersChanged(Modifiers::COMMAND));
+    harness.input_mut().events.push(Event::ModifiersChanged(Modifiers::COMMAND));
     harness.input_mut().events.push(Event::Key {
         key: Key::Z,
         physical_key: None,
@@ -206,9 +161,5 @@ fn a_clicked_tilted_face_is_turned_flat_onto_g17_not_only_moved() {
         modifiers: Modifiers::COMMAND,
     });
     harness.run_steps(2);
-    assert_eq!(
-        drawn(harness.state()),
-        before,
-        "Ctrl+Z restores the placement"
-    );
+    assert_eq!(drawn(harness.state()), before, "Ctrl+Z restores the placement");
 }

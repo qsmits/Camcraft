@@ -14,26 +14,16 @@ use crate::egui_app::issues_card::rows::{Level, collect};
 use crate::egui_app::issues_card::tool_library_reasons::{DRAFT_REFUSED, REFUSED, WARNING};
 /// Some row of the Issues card says `text` (the whole document's rows).
 pub(in crate::egui_app::tests) fn row_has(h: &H, text: &str) -> bool {
-    collect(&h.state().state)
-        .iter()
-        .any(|r| r.cause.contains(text))
+    collect(&h.state().state).iter().any(|r| r.cause.contains(text))
 }
 
 /// A page posted a reason that says `text` (the hover text of its word).
 pub(in crate::egui_app::tests) fn posted_has(h: &H, text: &str) -> bool {
-    h.state()
-        .state
-        .tool_library
-        .as_ref()
-        .is_some_and(|v| v.reasons.iter().any(|r| r.text.contains(text)))
+    h.state().state.tool_library.as_ref().is_some_and(|v| v.reasons.iter().any(|r| r.text.contains(text)))
 }
 
 fn reasons(h: &H) -> usize {
-    h.state()
-        .state
-        .tool_library
-        .as_ref()
-        .map_or(0, |v| v.reasons.len())
+    h.state().state.tool_library.as_ref().map_or(0, |v| v.reasons.len())
 }
 
 #[test]
@@ -41,22 +31,11 @@ fn a_refused_command_shows_one_word_and_its_reason_is_an_issues_row() {
     let mut h = window();
     pick(&mut h, "BT30 Weldon 12 mm");
     apply_holder(&mut h);
-    let err = h
-        .state()
-        .state
-        .error_for(crate::state::ErrorScope::Tool)
-        .unwrap_or_default()
-        .to_owned();
+    let err = h.state().state.error_for(crate::state::ErrorScope::Tool).unwrap_or_default().to_owned();
     assert!(err.contains("holder not set"), "{err}");
-    assert!(
-        shows(&h, REFUSED),
-        "the window says only that it was refused"
-    );
+    assert!(shows(&h, REFUSED), "the window says only that it was refused");
     assert!(!shows(&h, &err));
-    let hit = collect(&h.state().state)
-        .into_iter()
-        .find(|r| r.cause.contains(&err))
-        .expect("the reason is an Issues row");
+    let hit = collect(&h.state().state).into_iter().find(|r| r.cause.contains(&err)).expect("the reason is an Issues row");
     assert_eq!(hit.level, Level::Failed);
     assert!(hit.cause.starts_with("Tool library: "), "{}", hit.cause);
 }
@@ -70,11 +49,7 @@ fn a_pick_shows_the_word_but_adds_no_row_to_the_issues_card() {
     assert!(posted_has(&h, "does not fit"), "the page found the reason");
     assert!(shows(&h, DRAFT_REFUSED), "and shows only the word");
     assert!(!shows(&h, "does not fit"));
-    assert_eq!(
-        collect(&h.state().state).len(),
-        before,
-        "a picked entry is no issue of the document"
-    );
+    assert_eq!(collect(&h.state().state).len(), before, "a picked entry is no issue of the document");
     assert!(!row_has(&h, "does not fit"));
 }
 
@@ -82,14 +57,9 @@ fn a_pick_shows_the_word_but_adds_no_row_to_the_issues_card() {
 fn the_assembly_warnings_are_one_word_and_no_row() {
     let mut h = window();
     for machine in camcraft_app::machine::library::builtins() {
-        h.state_mut()
-            .state
-            .pending
-            .push_back(crate::state::CommandKind::LoadBuiltinMachine(machine.name));
+        h.state_mut().state.pending.push_back(crate::state::CommandKind::LoadBuiltinMachine(machine.name));
         h.run_steps(2);
-        if crate::egui_app::tool_library_dialog::holders::machine_taper(&h.state().state)
-            .is_some_and(|t| !t.eq_ignore_ascii_case("BT30"))
-        {
+        if crate::egui_app::tool_library_dialog::holders::machine_taper(&h.state().state).is_some_and(|t| !t.eq_ignore_ascii_case("BT30")) {
             break;
         }
     }
@@ -98,10 +68,7 @@ fn the_assembly_warnings_are_one_word_and_no_row() {
     assert!(shows(&h, WARNING), "one warning word");
     assert!(!shows(&h, "The spindle takes"));
     assert!(posted_has(&h, "The spindle takes"));
-    assert!(
-        !row_has(&h, "The spindle takes"),
-        "a draft note is no document row"
-    );
+    assert!(!row_has(&h, "The spindle takes"), "a draft note is no document row");
 }
 
 #[test]

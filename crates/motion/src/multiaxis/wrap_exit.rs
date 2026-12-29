@@ -39,12 +39,12 @@
 use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use crate::machining2d::{ARC_FIT_TOL, GenError};
+use crate::machining2d::{GenError, ARC_FIT_TOL};
 
 use super::axis::Axis;
 use super::retip::tip_of;
 use super::rotary_links;
-use super::tilt::{AxisControl, command_axis};
+use super::tilt::{command_axis, AxisControl};
 use crate::cl::normalize_axis;
 
 /// The most a developed arc's chord may turn from the last under an
@@ -104,11 +104,7 @@ pub(super) fn wrap_exit(
     let c0 = map(at);
     let d0 = c0 - ax.origin;
     let s0 = d0.dot(ax.dir);
-    let pose0 = normalize_axis([
-        d0.x - ax.dir.x * s0,
-        d0.y - ax.dir.y * s0,
-        d0.z - ax.dir.z * s0,
-    ]);
+    let pose0 = normalize_axis([d0.x - ax.dir.x * s0, d0.y - ax.dir.y * s0, d0.z - ax.dir.z * s0]);
     let t0 = tip_of(c0, pose0, r);
     let mut b = PathBuilder::new(t0);
     b.set_axis(pose0);
@@ -191,25 +187,14 @@ pub(super) fn wrap_exit(
                 trim_ends(&mut pts, a.center, a.ccw);
                 // Z rides the chord length (a helix's descent stays
                 // uniform along the travel; a planar arc keeps its z).
-                let len: Vec<f64> = pts
-                    .windows(2)
-                    .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-                    .collect();
+                let len: Vec<f64> = pts.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).collect();
                 let total: f64 = len.iter().sum();
                 let mut run = 0.0;
                 poly.push(mv.from);
                 for (i, q) in pts.iter().enumerate().skip(1) {
                     run += len.get(i - 1).copied().unwrap_or(0.0);
-                    let f = if total > 0.0 {
-                        (run / total).clamp(0.0, 1.0)
-                    } else {
-                        1.0
-                    };
-                    let z = if i + 1 == pts.len() {
-                        mv.to.z
-                    } else {
-                        mv.from.z + (mv.to.z - mv.from.z) * f
-                    };
+                    let f = if total > 0.0 { (run / total).clamp(0.0, 1.0) } else { 1.0 };
+                    let z = if i + 1 == pts.len() { mv.to.z } else { mv.from.z + (mv.to.z - mv.from.z) * f };
                     poly.push(Point3::new(q.x, q.y, z));
                 }
                 if pts.len() < 2 {
@@ -286,16 +271,10 @@ pub(super) fn wrap_exit(
 /// tolerance, tightened under `turn_cap` so no chord sweeps more than
 /// the cap (sagitta r(1 - cos(cap/2)) is a chord of exactly cap).
 fn arc_tol(from: Point3, o: Point2, turn_cap: Option<f64>) -> f64 {
-    let Some(cap) = turn_cap.filter(|c| c.is_finite() && *c > 0.0) else {
-        return ARC_FIT_TOL;
-    };
+    let Some(cap) = turn_cap.filter(|c| c.is_finite() && *c > 0.0) else { return ARC_FIT_TOL };
     let ra = (from.x - o.x).hypot(from.y - o.y);
     let t = ra * (1.0 - (0.5 * cap).cos());
-    if t.is_finite() && t > 0.0 {
-        t.min(ARC_FIT_TOL)
-    } else {
-        ARC_FIT_TOL
-    }
+    if t.is_finite() && t > 0.0 { t.min(ARC_FIT_TOL) } else { ARC_FIT_TOL }
 }
 
 /// The posted end chords of a capped arc are short: an end chord stands
@@ -321,11 +300,7 @@ fn trim_ends(pts: &mut Vec<Point2>, o: Point2, ccw: bool) {
     let dir = if ccw { 1.0 } else { -1.0 };
     let h_at = |p: Point2| {
         let ra = (p.x - o.x).hypot(p.y - o.y);
-        if ra.is_finite() && ra > 0.0 {
-            END_SWEEP_MM / ra
-        } else {
-            0.0
-        }
+        if ra.is_finite() && ra > 0.0 { END_SWEEP_MM / ra } else { 0.0 }
     };
     let (first, last) = (pts[0], pts[n - 1]);
     let (hs, he) = (h_at(first), h_at(last));

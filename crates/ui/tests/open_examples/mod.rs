@@ -6,8 +6,8 @@ use super::*;
 use crate::egui_app::test_harness::Harness;
 use egui::Vec2;
 use egui_kittest::kittest::{NodeT, Queryable};
-use std::cell::RefCell;
 use std::path::PathBuf;
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 // An override keeps fixtures local to their test thread during parallel UI suites.
@@ -27,10 +27,7 @@ impl Package {
     }
     fn absent() -> Self {
         let directory = std::env::temp_dir().join(format!(
-            "camcraft-open-examples-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
+            "camcraft-open-examples-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         assert!(!directory.exists(), "fixture path starts absent");
         DIRECTORY.with(|slot| *slot.borrow_mut() = Some(directory.clone()));
         Self(directory)
@@ -55,22 +52,17 @@ impl Drop for Package {
 /// list is open from the first frame.
 fn menu(state: State) -> Harness<'static, State> {
     use solidcraft_ui_kit::{Menu, MenuAnchor};
-    let mut harness = Harness::builder()
-        .with_size(Vec2::new(800.0, 600.0))
-        .build_ui_state(
-            |ui, state| {
-                let button =
-                    egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(100.0, 30.0));
-                let mut rows = Rows::default();
-                let mut items = project_items(&mut rows, state);
-                items.push(model_item(&mut rows, state));
-                let id = egui::Id::unique("example-menu");
-                let first = ui.ctx().cumulative_pass_nr() == 0;
-                let out = Menu::popup(ui.ctx(), id, MenuAnchor::Rect(button), &items, first);
-                rows.run(ui, state, &out);
-            },
-            state,
-        );
+    let mut harness = Harness::builder().with_size(Vec2::new(800.0, 600.0)).build_ui_state(
+        |ui, state| {
+            let button = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), Vec2::new(100.0, 30.0));
+            let mut rows = Rows::default();
+            let mut items = project_items(&mut rows, state);
+            items.push(model_item(&mut rows, state));
+            let id = egui::Id::unique("example-menu");
+            let first = ui.ctx().cumulative_pass_nr() == 0;
+            let out = Menu::popup(ui.ctx(), id, MenuAnchor::Rect(button), &items, first);
+            rows.run(ui, state, &out);
+        }, state);
     harness.run();
     harness
 }
@@ -80,14 +72,9 @@ fn open_example_entry_is_available_without_recent_projects() {
     let package = Package::new();
     package.project("2043-fixture.camproj");
     let harness = menu(State::new());
-    assert!(
-        harness.query_by_label("Open example").is_some(),
-        "File Open must offer Open example without a recent project"
-    );
-    assert!(
-        harness.state().pending.is_empty(),
-        "opening the menu must not queue a file dialog"
-    );
+    assert!(harness.query_by_label("Open example").is_some(),
+        "File Open must offer Open example without a recent project");
+    assert!(harness.state().pending.is_empty(), "opening the menu must not queue a file dialog");
 }
 
 #[test]
@@ -102,30 +89,18 @@ fn open_example_lists_only_direct_projects_in_name_order() {
     let mut harness = menu(State::new());
     harness.get_by_label("Open example").click();
     harness.run();
-    assert!(
-        harness.get_by_label("a-project.camproj").rect().top()
-            < harness.get_by_label("z-project.camproj").rect().top(),
-        "sort project names"
-    );
+    assert!(harness.get_by_label("a-project.camproj").rect().top()
+        < harness.get_by_label("z-project.camproj").rect().top(), "sort project names");
     for excluded in ["notes.txt", "folder.camproj", "nested.camproj"] {
-        assert!(
-            harness.query_by_label(excluded).is_none(),
-            "exclude {excluded}"
-        );
+        assert!(harness.query_by_label(excluded).is_none(), "exclude {excluded}");
     }
     harness.get_by_label("a-project.camproj").click();
     harness.run();
-    assert!(
-        matches!(harness.state().pending.front(),
+    assert!(matches!(harness.state().pending.front(),
         Some(CommandKind::OpenRecent(RecentKind::Project, path)) if path == &a),
-        "selection uses the existing project-open command"
-    );
+        "selection uses the existing project-open command");
     harness.state_mut().drain_actions();
-    assert_eq!(
-        harness.state().project_path.as_ref(),
-        Some(&a),
-        "the existing loader opens the selected project"
-    );
+    assert_eq!(harness.state().project_path.as_ref(), Some(&a), "the existing loader opens the selected project");
 }
 
 #[test]
@@ -133,10 +108,7 @@ fn open_example_selection_parks_the_unsaved_project_in_a_tab() {
     let package = Package::new();
     let project = package.project("guarded.camproj");
     let mut state = State::new();
-    state.run(CommandKind::CreateSetup {
-        name: Some("Unsaved".into()),
-        datum_from: None,
-    });
+    state.run(CommandKind::CreateSetup { name: Some("Unsaved".into()), datum_from: None });
     assert!(state.history.is_dirty(), "fixture contains unsaved work");
     let mut harness = menu(state);
     harness.get_by_label("Open example").click();
@@ -144,10 +116,7 @@ fn open_example_selection_parks_the_unsaved_project_in_a_tab() {
     harness.get_by_label("guarded.camproj").click();
     harness.run();
     harness.state_mut().drain_actions();
-    assert!(
-        harness.state().unsaved_prompt.is_none(),
-        "Open keeps the old work"
-    );
+    assert!(harness.state().unsaved_prompt.is_none(), "Open keeps the old work");
     assert_eq!(harness.state().project_path.as_ref(), Some(&project));
     assert_eq!(harness.state().document_count(), 2);
     assert!(
@@ -164,9 +133,7 @@ fn open_example_selection_parks_the_unsaved_project_in_a_tab() {
 fn open_example_is_hidden_without_the_installed_directory() {
     let _package = Package::absent();
     let mut state = State::new();
-    state
-        .recent
-        .add(RecentKind::Project, &PathBuf::from("missing.camproj"));
+    state.recent.add(RecentKind::Project, &PathBuf::from("missing.camproj"));
     let harness = menu(state);
     harness.get_by_label(OPEN_RECENT);
     assert!(harness.query_by_label("Open example").is_none());
@@ -178,9 +145,7 @@ fn open_example_is_hidden_in_the_browser() {
     package.project("available.camproj");
     let mut browser = State::new();
     browser.browser_build = true;
-    browser
-        .recent
-        .add(RecentKind::Project, &PathBuf::from("missing.camproj"));
+    browser.recent.add(RecentKind::Project, &PathBuf::from("missing.camproj"));
     let harness = menu(browser);
     assert!(harness.query_by_label("Open example").is_none());
     harness.get_by_label(IMPORT_RECENT);
@@ -191,13 +156,7 @@ fn open_example_empty_directory_has_a_clear_message() {
     let _package = Package::new();
     let mut harness = menu(State::new());
     // #5959: the kit's row is greyed, and its hover says why.
-    assert!(
-        harness
-            .get_by_label("Open example")
-            .accesskit_node()
-            .is_disabled(),
-        "the row is greyed"
-    );
+    assert!(harness.get_by_label("Open example").accesskit_node().is_disabled(), "the row is greyed");
     assert_eq!(NO_EXAMPLES, "No example projects");
     harness.get_by_label("Open example").click();
     harness.run();

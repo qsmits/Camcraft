@@ -23,8 +23,8 @@ use camcraft_post::machine::{MovingSide, PartKind, TreePart};
 use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::machine_model::{
-    Body, BodyKind, BodySource, JointKind, MachineModel, MachineSpec, PartSpec, SpindleSpec,
-    ToolStationSpec, TreeKind, TreeRow, TreeSide, TreeSpec, generate, spec_of_tree,
+    generate, spec_of_tree, Body, BodyKind, BodySource, JointKind, MachineModel, MachineSpec, PartSpec, SpindleSpec, ToolStationSpec, TreeKind,
+    TreeRow, TreeSide, TreeSpec,
 };
 
 use super::frames::span;
@@ -32,7 +32,7 @@ use super::gauge;
 use super::inputs::MachineFile;
 use super::program::Program;
 use super::report::{Frame, Position, Report};
-use super::sat::{Hull, boxes_overlap, is_convex, overlap};
+use super::sat::{boxes_overlap, is_convex, overlap, Hull};
 use super::urdf;
 
 const CHECK: &str = "machine model";
@@ -72,14 +72,8 @@ fn row(p: &TreePart) -> TreeRow<'_> {
             MovingSide::Table => TreeSide::Table,
         }),
         sign: p.direction.sign(),
-        spindle: p.spindle_body.map(|b| SpindleSpec {
-            diameter: b.diameter,
-            length: b.length,
-        }),
-        tool_station: p.tool_station.map(|t| ToolStationSpec {
-            max_tool_length: t.max_tool_length,
-            max_tool_diameter: t.max_tool_diameter,
-        }),
+        spindle: p.spindle_body.map(|b| SpindleSpec { diameter: b.diameter, length: b.length }),
+        tool_station: p.tool_station.map(|t| ToolStationSpec { max_tool_length: t.max_tool_length, max_tool_diameter: t.max_tool_diameter }),
     }
 }
 
@@ -113,15 +107,7 @@ impl Posable<'_> {
     /// The value of each joint of the model at machine position `at`.
     #[must_use]
     pub fn values(&self, at: [f64; 3]) -> Vec<(&str, f64)> {
-        self.keys
-            .iter()
-            .map(|(k, d)| {
-                (
-                    k.as_str(),
-                    d.map_or(0.0, |(i, sign)| at.get(i).copied().unwrap_or(0.0) * sign),
-                )
-            })
-            .collect()
+        self.keys.iter().map(|(k, d)| (k.as_str(), d.map_or(0.0, |(i, sign)| at.get(i).copied().unwrap_or(0.0) * sign))).collect()
     }
 
     /// Whether a program axis moves its part against the program (`"direction": -1`
@@ -130,21 +116,13 @@ impl Posable<'_> {
     /// frame it shows.
     #[must_use]
     pub fn inverted(&self) -> bool {
-        self.keys
-            .iter()
-            .any(|(_, d)| d.is_some_and(|(_, sign)| sign < 0.0))
+        self.keys.iter().any(|(_, d)| d.is_some_and(|(_, sign)| sign < 0.0))
     }
 
     /// This model, owning its bodies.
     #[must_use]
     pub fn into_owned(self) -> Posable<'static> {
-        Posable {
-            model: Cow::Owned(self.model.into_owned()),
-            head: self.head,
-            keys: self.keys,
-            source: self.source,
-            unmade: self.unmade,
-        }
+        Posable { model: Cow::Owned(self.model.into_owned()), head: self.head, keys: self.keys, source: self.source, unmade: self.unmade }
     }
 }
 
@@ -153,35 +131,16 @@ impl Posable<'_> {
 /// the check does not judge it, so it does not count as a body and a missing
 /// one gets no sentence.
 fn unmade(model: &MachineModel, spec: &MachineSpec, head: &[bool]) -> Vec<String> {
-    let steel = |part: usize| {
-        model
-            .bodies
-            .iter()
-            .any(|b| b.part == part && b.kind != BodyKind::ToolEnvelope)
-    };
+    let steel = |part: usize| model.bodies.iter().any(|b| b.part == part && b.kind != BodyKind::ToolEnvelope);
     let sentence = |(i, part): (usize, &PartSpec)| {
         let id = &part.id;
-        match (
-            part.spindle.is_some(),
-            head.get(i).copied().unwrap_or(false),
-        ) {
-            (true, _) => format!(
-                "part {id} has no spindle body: the spindle is not judged against the work side"
-            ),
-            (false, true) => {
-                format!("part {id} has no body: it is not judged against the work side")
-            }
-            (false, false) => {
-                format!("part {id} has no body: the spindle side is not judged against it")
-            }
+        match (part.spindle.is_some(), head.get(i).copied().unwrap_or(false)) {
+            (true, _) => format!("part {id} has no spindle body: the spindle is not judged against the work side"),
+            (false, true) => format!("part {id} has no body: it is not judged against the work side"),
+            (false, false) => format!("part {id} has no body: the spindle side is not judged against it"),
         }
     };
-    spec.parts
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| !steel(*i))
-        .map(sentence)
-        .collect()
+    spec.parts.iter().enumerate().filter(|(i, _)| !steel(*i)).map(sentence).collect()
 }
 
 /// The model of `m` that `check` judges on, or why there is none (the
@@ -200,31 +159,14 @@ pub fn posable(m: &MachineFile) -> Result<Posable<'_>, String> {
             let why = "the tool_link carries the table_link: the spindle side of the URDF model is not known";
             return Err(format!("{}: {why}", m.name));
         };
-        let keys: Keys = u
-            .letters
-            .iter()
-            .map(|l| (l.clone(), urdf::program_axis(l).map(|k| (k, 1.0))))
-            .collect();
+        let keys: Keys = u.letters.iter().map(|l| (l.clone(), urdf::program_axis(l).map(|k| (k, 1.0)))).collect();
         // A link with no shape is usual in a URDF file (a frame): no link is named.
-        return Ok(Posable {
-            model: Cow::Borrowed(&u.model),
-            head,
-            keys,
-            source: BodySource::Urdf,
-            unmade: Vec::new(),
-        });
+        return Ok(Posable { model: Cow::Borrowed(&u.model), head, keys, source: BodySource::Urdf, unmade: Vec::new() });
     }
     if m.tree.parts.is_empty() {
-        return Err(format!(
-            "{} states no part tree (kinematics.default.parts): no model is generated",
-            m.name
-        ));
+        return Err(format!("{} states no part tree (kinematics.default.parts): no model is generated", m.name));
     }
-    let TreeSpec {
-        spec,
-        drives,
-        head_side,
-    } = spec_of_tree(&rows(m)).map_err(|e| format!("{}: {e}", m.name))?;
+    let TreeSpec { spec, drives, head_side } = spec_of_tree(&rows(m)).map_err(|e| format!("{}: {e}", m.name))?;
     let model = generate(&spec)?;
     let missing = unmade(&model, &spec, &head_side);
     let keys: Keys = spec
@@ -234,13 +176,7 @@ pub fn posable(m: &MachineFile) -> Result<Posable<'_>, String> {
         .filter(|(part, _)| part.joint != JointKind::Fixed)
         .map(|(part, d)| (part.id.clone(), *d))
         .collect();
-    Ok(Posable {
-        model: Cow::Owned(model),
-        head: head_side,
-        keys,
-        source: BodySource::Generated,
-        unmade: missing,
-    })
+    Ok(Posable { model: Cow::Owned(model), head: head_side, keys, source: BodySource::Generated, unmade: missing })
 }
 
 /// Judge each section whose origin is given on the model of `m` ([`posable`]).
@@ -278,23 +214,12 @@ fn pose_at(p: &Posable, o: [f64; 3], w: Point3) -> Result<(Vec<Body>, [f64; 3]),
 /// The straight translation that takes body `x` to body `y` (the same
 /// body at two poses); `None` when it also turns.
 fn translation(x: &Body, y: &Body) -> Option<[f64; 3]> {
-    let corners = |b: &Body| {
-        b.triangles
-            .iter()
-            .flat_map(|t| [t.a, t.b, t.c])
-            .collect::<Vec<Point3>>()
-    };
+    let corners = |b: &Body| b.triangles.iter().flat_map(|t| [t.a, t.b, t.c]).collect::<Vec<Point3>>();
     let (cx, cy) = (corners(x), corners(y));
-    let (Some(p), Some(q)) = (cx.first(), cy.first()) else {
-        return Some([0.0; 3]);
-    };
+    let (Some(p), Some(q)) = (cx.first(), cy.first()) else { return Some([0.0; 3]) };
     let d = [q.x - p.x, q.y - p.y, q.z - p.z];
     let rigid = cx.len() == cy.len()
-        && cx.iter().zip(&cy).all(|(p, q)| {
-            (q.x - p.x - d[0]).abs() <= MOVE_DUST
-                && (q.y - p.y - d[1]).abs() <= MOVE_DUST
-                && (q.z - p.z - d[2]).abs() <= MOVE_DUST
-        });
+        && cx.iter().zip(&cy).all(|(p, q)| (q.x - p.x - d[0]).abs() <= MOVE_DUST && (q.y - p.y - d[1]).abs() <= MOVE_DUST && (q.z - p.z - d[2]).abs() <= MOVE_DUST);
     rigid.then_some(d)
 }
 
@@ -308,13 +233,10 @@ fn bulge(mv: &Move, a: Point3, b: Point3) -> f64 {
     let Some(arc) = &mv.arc else { return 0.0 };
     let pl = arc.plane;
     let (cu, cv) = pl.center_uv(arc.center);
-    let r = [mv.from, mv.to]
-        .iter()
-        .map(|p| {
-            let (u, v, _) = pl.uvw(*p);
-            (u - cu).hypot(v - cv)
-        })
-        .fold(0.0, f64::max);
+    let r = [mv.from, mv.to].iter().map(|p| {
+        let (u, v, _) = pl.uvw(*p);
+        (u - cu).hypot(v - cv)
+    }).fold(0.0, f64::max);
     let ((ua, va, _), (ub, vb, _)) = (pl.uvw(a), pl.uvw(b));
     let half = ((ub - ua).hypot(vb - va) / 2.0).min(r);
     let sagitta = r - (r * r - half * half).max(0.0).sqrt();
@@ -325,9 +247,7 @@ fn bulge(mv: &Move, a: Point3, b: Point3) -> f64 {
 /// along each chord of the move, against each work-side body. The first
 /// proved meeting wins; else the first meeting of convex hulls.
 fn judge_move(p: &Posable, convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Option<Hit>, String> {
-    let steel_of = |b: &Body, side: bool| {
-        p.head.get(b.part).copied().unwrap_or(!side) == side && b.kind != BodyKind::ToolEnvelope
-    };
+    let steel_of = |b: &Body, side: bool| p.head.get(b.part).copied().unwrap_or(!side) == side && b.kind != BodyKind::ToolEnvelope;
     let mut hull_hit = None;
     // The pose at the end of one chord is the pose at the start of the next.
     let mut last: Option<(Point3, Vec<Body>, [f64; 3])> = None;
@@ -347,14 +267,9 @@ fn judge_move(p: &Posable, convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Op
                 if !steel_of(y, false) || !matches!(y.kind, BodyKind::Block | BodyKind::Link) {
                     continue;
                 }
-                let (Some(hx), Some(hy)) = (&hulls[i], &hulls[j]) else {
-                    continue;
-                };
+                let (Some(hx), Some(hy)) = (&hulls[i], &hulls[j]) else { continue };
                 let (Some(dx), Some(dy)) = (translation(x, &pb[i]), translation(y, &pb[j])) else {
-                    return Err(
-                        "a body turns along the move: the sweep judges a straight translation only"
-                            .into(),
-                    );
+                    return Err("a body turns along the move: the sweep judges a straight translation only".into());
                 };
                 // The head-side body as seen from the work-side body.
                 let d = [dx[0] - dy[0], dx[1] - dy[1], dx[2] - dy[2]];
@@ -378,11 +293,7 @@ fn judge_move(p: &Posable, convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Op
                     let mid = 0.5 * (lo + hi);
                     if meets(mid) { hi = mid } else { lo = mid }
                 }
-                let at = [
-                    at_a[0] + (at_b[0] - at_a[0]) * hi,
-                    at_a[1] + (at_b[1] - at_a[1]) * hi,
-                    at_a[2] + (at_b[2] - at_a[2]) * hi,
-                ];
+                let at = [at_a[0] + (at_b[0] - at_a[0]) * hi, at_a[1] + (at_b[1] - at_a[1]) * hi, at_a[2] + (at_b[2] - at_a[2]) * hi];
                 return Ok(Some(Hit::Proved(i, j, at)));
             }
         }
@@ -394,46 +305,28 @@ fn judge_move(p: &Posable, convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Op
 /// Pose `model` along each judged move and report each first hit.
 fn sweep(program: &Program, m: &MachineFile, p: &Posable, report: &mut Report) {
     let (model, head, source) = (&*p.model, &p.head, p.source);
-    let steel = |b: &Body, side: bool| {
-        head.get(b.part).copied() == Some(side) && b.kind != BodyKind::ToolEnvelope
-    };
+    let steel = |b: &Body, side: bool| head.get(b.part).copied() == Some(side) && b.kind != BodyKind::ToolEnvelope;
     // #9517: the moves are judged on the bodies that the model has; a part with none is named.
     for what in &p.unmade {
         report.not_judged(CHECK, &format!("{}: {what}", m.name));
     }
-    if !model.bodies.iter().any(|b| steel(b, true)) || !model.bodies.iter().any(|b| steel(b, false))
-    {
+    if !model.bodies.iter().any(|b| steel(b, true)) || !model.bodies.iter().any(|b| steel(b, false)) {
         return report.not_judged(CHECK, &format!("{}: the model has no steel body on the spindle side or on the work side (see the notes)", m.name));
     }
-    let convex: Vec<bool> = model
-        .bodies
-        .iter()
-        .map(|b| is_convex(&b.triangles))
-        .collect();
+    let convex: Vec<bool> = model.bodies.iter().map(|b| is_convex(&b.triangles)).collect();
     let (mut judged, mut found, mut unproved) = (0usize, 0usize, 0usize);
     for s in &program.sections {
         // #5120: the posed machine model is #2592's; an indexed section is named, not judged.
         if s.index_a.is_some() {
             continue;
         }
-        let Some((first, last)) = span(&s.lines, &s.skip) else {
-            continue;
-        };
+        let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(o) = s.origin else {
-            report.not_judged(
-                CHECK,
-                &format!(
-                    "lines {first}-{last}: no machine position is given for G{} (--wcs)",
-                    53 + s.offset
-                ),
-            );
+            report.not_judged(CHECK, &format!("lines {first}-{last}: no machine position is given for G{} (--wcs)", 53 + s.offset));
             continue;
         };
         let Some(length) = s.lift() else {
-            report.not_judged(
-                CHECK,
-                &format!("lines {first}-{last}: {}", gauge::unknown(s.tool)),
-            );
+            report.not_judged(CHECK, &format!("lines {first}-{last}: {}", gauge::unknown(s.tool)));
             continue;
         };
         let o = [o[0], o[1], o[2] + length];
@@ -452,79 +345,37 @@ fn sweep(program: &Program, m: &MachineFile, p: &Posable, report: &mut Report) {
                     let (a, b) = (&model.bodies[i], &model.bodies[j]);
                     found += 1;
                     let what = match source {
-                        BodySource::Urdf => {
-                            format!("the body of link {} meets link {}", a.part_id, b.part_id)
-                        }
+                        BodySource::Urdf => format!("the body of link {} meets link {}", a.part_id, b.part_id),
                         BodySource::Generated => format!(
                             "the {} body of part {} meets part {}",
-                            if a.kind == BodyKind::Spindle {
-                                "spindle"
-                            } else {
-                                "slide"
-                            },
+                            if a.kind == BodyKind::Spindle { "spindle" } else { "slide" },
                             a.part_id,
                             b.part_id
                         ),
                     };
-                    let what = format!(
-                        "line {line}: {what} at machine X{:.3} Y{:.3} Z{:.3} ({})",
-                        at[0],
-                        at[1],
-                        at[2],
-                        source.judged_on()
-                    );
-                    report.fail_at(
-                        CHECK,
-                        &what,
-                        Position {
-                            x: at[0],
-                            y: at[1],
-                            z: at[2],
-                            frame: Frame::Machine,
-                        },
-                    );
+                    let what = format!("line {line}: {what} at machine X{:.3} Y{:.3} Z{:.3} ({})", at[0], at[1], at[2], source.judged_on());
+                    report.fail_at(CHECK, &what, Position { x: at[0], y: at[1], z: at[2], frame: Frame::Machine });
                 }
                 Some(Hit::Hull(i, j)) => {
                     unproved += 1;
                     if unproved <= UNPROVED_SHOWN {
                         let (a, b) = (&model.bodies[i].part_id, &model.bodies[j].part_id);
                         let what = match (convex[i], convex[j]) {
-                            (false, false) => format!(
-                                "links {a} and {b} are not convex and their convex hulls meet"
-                            ),
-                            (false, true) => {
-                                format!("link {a} is not convex and its convex hull meets link {b}")
-                            }
-                            _ => {
-                                format!("link {b} is not convex and its convex hull meets link {a}")
-                            }
+                            (false, false) => format!("links {a} and {b} are not convex and their convex hulls meet"),
+                            (false, true) => format!("link {a} is not convex and its convex hull meets link {b}"),
+                            _ => format!("link {b} is not convex and its convex hull meets link {a}"),
                         };
-                        report.not_judged(
-                            CHECK,
-                            &format!("line {line}: {what}: the contact is not judged"),
-                        );
+                        report.not_judged(CHECK, &format!("line {line}: {what}: the contact is not judged"));
                     }
                 }
             }
         }
     }
     if unproved > UNPROVED_SHOWN {
-        report.not_judged(
-            CHECK,
-            &format!(
-                "{} more moves: a convex hull meets and the contact is not judged",
-                unproved - UNPROVED_SHOWN
-            ),
-        );
+        report.not_judged(CHECK, &format!("{} more moves: a convex hull meets and the contact is not judged", unproved - UNPROVED_SHOWN));
     }
     // A pass says that the two sides are clear: it needs a body on each part.
     if judged > 0 && found == 0 && unproved == 0 && p.unmade.is_empty() {
-        report.pass(
-            CHECK,
-            &format!(
-                "{judged} moves: the spindle side clears the work side ({})",
-                source.judged_on()
-            ),
-        );
+        report.pass(CHECK, &format!("{judged} moves: the spindle side clears the work side ({})", source.judged_on()));
     }
 }

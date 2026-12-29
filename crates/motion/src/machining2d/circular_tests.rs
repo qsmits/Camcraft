@@ -2,13 +2,13 @@
 //! moved out of that file by #3109 to keep it under the 400-line law.
 //! Provenance: our own fixtures; no vendor material.
 
-use super::super::arcs::Seg;
-use super::super::levels::cut_levels;
-use super::circular_levels::{levels_from, ring_levels, under_top};
 use super::*;
+use super::circular_levels::{levels_from, ring_levels, under_top};
 use crate::cl::MoveKind;
 use crate::entry::Entry3D;
 use crate::links::Links;
+use super::super::arcs::Seg;
+use super::super::levels::cut_levels;
 
 /// #2004: the rim ring and a flat disk start a stepdown under Top Z;
 /// an inner vault ring keeps the previous ring's floor as its first
@@ -34,24 +34,13 @@ fn ring_chords_are_sized_by_the_tolerance() {
     for rho in [0.05, 0.5, 1.0, 3.0, 25.0, 100.0] {
         let n = ring_chords(rho, ARC_FIT_TOL);
         let sag = |n: usize| rho * (1.0 - (PI / n as f64).cos());
-        assert!(
-            sag(n) <= ARC_FIT_TOL,
-            "rho {rho}: {n} chords sag {}",
-            sag(n)
-        );
-        assert!(
-            n == 8 || sag(n / 2) > ARC_FIT_TOL,
-            "rho {rho}: {n} is not the fewest"
-        );
+        assert!(sag(n) <= ARC_FIT_TOL, "rho {rho}: {n} chords sag {}", sag(n));
+        assert!(n == 8 || sag(n / 2) > ARC_FIT_TOL, "rho {rho}: {n} is not the fewest");
         assert!(n.is_power_of_two() && RING_MAX_CHORDS.is_multiple_of(n));
         let ring = ring_loop(Point2::new(0.0, 0.0), rho, true, 0, ARC_FIT_TOL);
         assert_eq!(ring.len(), n + 1, "closed");
     }
-    assert_eq!(
-        ring_chords(1.0, ARC_FIT_TOL),
-        32,
-        "R1 (the issue's ring): 32, not 512"
-    );
+    assert_eq!(ring_chords(1.0, ARC_FIT_TOL), 32, "R1 (the issue's ring): 32, not 512");
     assert_eq!(ring_chords(f64::NAN, ARC_FIT_TOL), RING_MAX_CHORDS);
 }
 
@@ -67,10 +56,7 @@ fn a_phase_turns_the_ring_start_only() {
     assert_eq!(turned.first(), turned.last(), "closed");
     let same = |a: Point2, b: Point2| (a.x - b.x).hypot(a.y - b.y) < 1e-9;
     assert!(same(turned[0], base[n / 4]), "starts at vertex n/4");
-    assert!(
-        turned.iter().all(|&q| base.iter().any(|&p| same(p, q))),
-        "the same vertices"
-    );
+    assert!(turned.iter().all(|&q| base.iter().any(|&p| same(p, q))), "the same vertices");
 }
 
 /// #1558 review: ring ramps are the circular kernel's opt-in; every
@@ -90,11 +76,7 @@ fn a_sub_resolution_ring_walks_its_polygon() {
     let c = Point2::new(1.0, 2.0);
     for (rho, arcs) in [(0.004, false), (0.0005, false), (0.006, true), (1.0, true)] {
         let walk = ring_walk(c, &ring_loop(c, rho, true, 0, ARC_FIT_TOL), true);
-        assert_eq!(
-            walk.iter().all(|s| matches!(s, Seg::Arc { .. })),
-            arcs,
-            "rho {rho}"
-        );
+        assert_eq!(walk.iter().all(|s| matches!(s, Seg::Arc { .. })), arcs, "rho {rho}");
     }
 }
 
@@ -201,11 +183,7 @@ fn move_samples(m: &crate::cl::Move) -> Vec<(f64, f64, f64)> {
         .map(|i| {
             let t = i as f64 / N as f64;
             let a = a0 + sweep * t;
-            (
-                cx + radius * a.cos(),
-                cy + radius * a.sin(),
-                m.from.z + (m.to.z - m.from.z) * t,
-            )
+            (cx + radius * a.cos(), cy + radius * a.sin(), m.from.z + (m.to.z - m.from.z) * t)
         })
         .collect()
 }
@@ -241,29 +219,14 @@ fn vault_auto_feed_stays_within_one_stepdown() {
     for stepdown in [2.0_f64, 3.0, 4.0] {
         let p = CircularParams { stepdown, ..base };
         let bite = vault_auto_opening_bite(&p);
-        assert!(
-            bite <= stepdown + 1e-4,
-            "stepdown {stepdown}: opening bite {bite:.3} mm"
-        );
+        assert!(bite <= stepdown + 1e-4, "stepdown {stepdown}: opening bite {bite:.3} mm");
     }
-    for (entry, helix) in [
-        (Entry3D::Helix, 1.0),
-        (Entry3D::Helix, 4.0),
-        (Entry3D::Plunge, 1.0),
-        (Entry3D::Ramp, 1.0),
-    ] {
-        let p = CircularParams {
-            entry,
-            helix_radius: helix,
-            ..base
-        };
+    for (entry, helix) in [(Entry3D::Helix, 1.0), (Entry3D::Helix, 4.0), (Entry3D::Plunge, 1.0), (Entry3D::Ramp, 1.0)] {
+        let p = CircularParams { entry, helix_radius: helix, ..base };
         let path = match circular(&Region::empty(), &p) {
             Ok(path) => path,
             Err(e) => {
-                assert!(
-                    !e.to_string().is_empty(),
-                    "{entry:?} helix {helix}: a refusal names itself"
-                );
+                assert!(!e.to_string().is_empty(), "{entry:?} helix {helix}: a refusal names itself");
                 continue;
             }
         };
@@ -306,35 +269,18 @@ fn a_wide_helix_refuses_a_tool_that_does_not_cut_at_its_centre() {
         helix_radius: 2.0,
         links,
     };
-    let why = circular(&Region::empty(), &wide)
-        .expect_err("wide helix")
-        .to_string();
-    assert!(
-        why.contains("not centre-cutting"),
-        "the refusal names the tool: {why}"
-    );
-    assert!(
-        why.contains("wider than the stepover"),
-        "the refusal names the helix: {why}"
-    );
+    let why = circular(&Region::empty(), &wide).expect_err("wide helix").to_string();
+    assert!(why.contains("not centre-cutting"), "the refusal names the tool: {why}");
+    assert!(why.contains("wider than the stepover"), "the refusal names the helix: {why}");
 
-    let fit = CircularParams {
-        stepover: 4.0,
-        ..wide
-    };
-    let path =
-        circular(&Region::empty(), &fit).expect("a helix as wide as the stepover still fits");
+    let fit = CircularParams { stepover: 4.0, ..wide };
+    let path = circular(&Region::empty(), &fit).expect("a helix as wide as the stepover still fits");
     assert!(
-        path.moves
-            .iter()
-            .any(|m| m.arc.is_some() && (m.to.z - m.from.z).abs() > 1e-6),
+        path.moves.iter().any(|m| m.arc.is_some() && (m.to.z - m.from.z).abs() > 1e-6),
         "the fitting entry is a helix"
     );
     assert!(
-        !path
-            .notes
-            .iter()
-            .any(|n| n.contains("wider than the stepover")),
+        !path.notes.iter().any(|n| n.contains("wider than the stepover")),
         "a helix as wide as the stepover is not the wide plunge: {:?}",
         path.notes
     );

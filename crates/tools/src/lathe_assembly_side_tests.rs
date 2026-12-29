@@ -21,13 +21,7 @@ pub(crate) fn port(origin: [f64; 3], z: [f64; 3], x: [f64; 3]) -> ComponentGeome
 /// The KM32 head of the review probe: its seat 3 mm back toward the bar
 /// axis from its MCS.
 pub(crate) fn km_head() -> crate::component::ToolComponent {
-    made(
-        "KM32 head",
-        ComponentKind::ToolItem {
-            mcs: ConnectionCode::Km { size: 32 },
-            seats: seats(),
-        },
-    )
+    made("KM32 head", ComponentKind::ToolItem { mcs: ConnectionCode::Km { size: 32 }, seats: seats() })
 }
 
 /// Review BLOCKER probe of head 3a5e73f88: the VDI sleeve (stop 50 mm),
@@ -46,12 +40,7 @@ pub(crate) fn head_off_axis(deg: f64) -> Vec<LatheNode> {
     );
     bar.geometry = port([20.0, 0.0, -201.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     nodes[2].node.mount = crate::lathe_assembly_tests::on(3);
-    nodes.push(node(
-        km_head(),
-        seat_at([-3.0, 0.0, 0.0]),
-        crate::lathe_assembly_tests::on(1),
-        None,
-    ));
+    nodes.push(node(km_head(), seat_at([-3.0, 0.0, 0.0]), crate::lathe_assembly_tests::on(1), None));
     nodes.iter_mut().for_each(|n| n.body = None);
     nodes
 }
@@ -69,11 +58,7 @@ fn the_side_is_judged_from_the_bar_axis_not_from_the_head_origin() {
             "{e}"
         );
         let r = ok(&head_off_axis(0.0), AXIAL, q);
-        assert!(
-            near(r.placement.tip, [16.2, 0.0, -210.2]),
-            "{:?}",
-            r.placement.tip
-        );
+        assert!(near(r.placement.tip, [16.2, 0.0, -210.2]), "{:?}", r.placement.tip);
         assert_eq!(r.params.orientation, 3);
     }
 }
@@ -94,21 +79,10 @@ fn a_bar_across_the_spindle_on_a_round_shank_face_coupling_is_refused_by_name() 
                 csw: ConnectionCode::Km { size: 32 },
             },
         );
-        let bar = made(
-            "KM32 bar",
-            ComponentKind::ToolItem {
-                mcs: ConnectionCode::Km { size: 32 },
-                seats: seats(),
-            },
-        );
+        let bar = made("KM32 bar", ComponentKind::ToolItem { mcs: ConnectionCode::Km { size: 32 }, seats: seats() });
         vec![
             node(root, port([0.0, 0.0, -10.0], z, x), None, None),
-            node(
-                bar,
-                seat_at([17.0, 0.0, -201.0]),
-                crate::lathe_assembly_tests::on(0),
-                None,
-            ),
+            node(bar, seat_at([17.0, 0.0, -201.0]), crate::lathe_assembly_tests::on(0), None),
             node(
                 crate::lathe_assembly_tests::insert("CNMG120408"),
                 ComponentGeometry::default(),
@@ -125,11 +99,7 @@ fn a_bar_across_the_spindle_on_a_round_shank_face_coupling_is_refused_by_name() 
             "{e}"
         );
         let r = ok(&stack([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]), AXIAL, q);
-        assert!(
-            near(r.placement.tip, [16.2, 0.0, -210.2]),
-            "{:?}",
-            r.placement.tip
-        );
+        assert!(near(r.placement.tip, [16.2, 0.0, -210.2]), "{:?}", r.placement.tip);
     }
 }
 
@@ -166,9 +136,7 @@ struct Chain {
 }
 
 fn boxed(lo: [f64; 3], hi: [f64; 3]) -> Option<crate::lathe_assembly::LatheBody> {
-    Some(crate::lathe_assembly_tests::body(&[
-        crate::lathe_assembly_tests::bx(lo, hi),
-    ]))
+    Some(crate::lathe_assembly_tests::body(&[crate::lathe_assembly_tests::bx(lo, hi)]))
 }
 
 fn strip(mut nodes: Vec<LatheNode>, bodies: bool) -> Vec<LatheNode> {
@@ -180,19 +148,11 @@ fn strip(mut nodes: Vec<LatheNode>, bodies: bool) -> Vec<LatheNode> {
 
 /// A round bore `CSW` `depth` deep along +Z with its stop `stop` in.
 fn bore(depth: f64, stop: f64) -> ComponentGeometry {
-    port([0.0, 0.0, -depth], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0])
-        .with_stop("CSW", stop)
-        .unwrap_or_else(|e| panic!("{e}"))
+    port([0.0, 0.0, -depth], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]).with_stop("CSW", stop).unwrap_or_else(|e| panic!("{e}"))
 }
 
 fn round(name: &str, d: f64) -> crate::component::ToolComponent {
-    made(
-        name,
-        ComponentKind::ToolItem {
-            mcs: ConnectionCode::Cylindrical { d },
-            seats: seats(),
-        },
-    )
+    made(name, ComponentKind::ToolItem { mcs: ConnectionCode::Cylindrical { d }, seats: seats() })
 }
 
 fn adaptive(name: &str, d: f64, bore_d: f64) -> crate::component::ToolComponent {
@@ -206,10 +166,7 @@ fn adaptive(name: &str, d: f64, bore_d: f64) -> crate::component::ToolComponent 
 }
 
 fn turned(parent: usize, deg: f64) -> Option<crate::tool_assembly::Mount> {
-    crate::lathe_assembly_tests::on(parent).map(|m| crate::tool_assembly::Mount {
-        z_rot_deg: deg,
-        ..m
-    })
+    crate::lathe_assembly_tests::on(parent).map(|m| crate::tool_assembly::Mount { z_rot_deg: deg, ..m })
 }
 
 fn cnmg(parent: usize) -> LatheNode {
@@ -233,25 +190,16 @@ fn chain(which: &str, deg: f64, bodies: bool) -> Option<Chain> {
             mcs: ConnectionCode::Vdi { d: 40 },
             csw: ConnectionCode::Cylindrical { d: 25.0 },
         };
-        node(
-            made("VDI40 sleeve", k),
-            bore(60.0, 50.0),
-            None,
-            boxed([-30.0, -30.0, -60.0], [30.0, 30.0, 0.0]),
-        )
+        node(made("VDI40 sleeve", k), bore(60.0, 50.0), None, boxed([-30.0, -30.0, -60.0], [30.0, 30.0, 0.0]))
     };
     let out = match which {
         // The bar is the root: its seat frame is turned instead of a mount.
         "bar direct" => {
             let f = Frame::new([17.0 * c, 17.0 * s, -201.0], [0.0, 0.0, 1.0], [c, s, 0.0])
                 .unwrap_or_else(|e| panic!("{e}"));
-            let geo = ComponentGeometry::new(vec![("CSW1".into(), f)], None, None)
-                .unwrap_or_else(|e| panic!("{e}"));
+            let geo = ComponentGeometry::new(vec![("CSW1".into(), f)], None, None).unwrap_or_else(|e| panic!("{e}"));
             Chain {
-                nodes: vec![
-                    node(round("S25 bar", 25.0), geo, None, boxed(BAR25.0, BAR25.1)),
-                    cnmg(0),
-                ],
+                nodes: vec![node(round("S25 bar", 25.0), geo, None, boxed(BAR25.0, BAR25.1)), cnmg(0)],
                 bar: "S25 bar",
                 half: 12.5,
                 crp_z: -201.0,
@@ -260,12 +208,7 @@ fn chain(which: &str, deg: f64, bodies: bool) -> Option<Chain> {
         "bar in sleeve" => Chain {
             nodes: vec![
                 sleeve(),
-                node(
-                    round("S25 bar", 25.0),
-                    seat_at([17.0, 0.0, -201.0]),
-                    turned(0, deg),
-                    boxed(BAR25.0, BAR25.1),
-                ),
+                node(round("S25 bar", 25.0), seat_at([17.0, 0.0, -201.0]), turned(0, deg), boxed(BAR25.0, BAR25.1)),
                 cnmg(1),
             ],
             bar: "S25 bar",
@@ -275,11 +218,7 @@ fn chain(which: &str, deg: f64, bodies: bool) -> Option<Chain> {
         // Sleeve stop 50 (adapter MCS at -10), adapter bore 40 deep with
         // its stop 30 in (bar MCS at -20): the CRP at -221.
         "bar in adapter in sleeve" | "adapter turned in sleeve" => {
-            let (a, b) = if which == "bar in adapter in sleeve" {
-                (0.0, deg)
-            } else {
-                (deg, 0.0)
-            };
+            let (a, b) = if which == "bar in adapter in sleeve" { (0.0, deg) } else { (deg, 0.0) };
             Chain {
                 nodes: vec![
                     sleeve(),
@@ -289,12 +228,7 @@ fn chain(which: &str, deg: f64, bodies: bool) -> Option<Chain> {
                         turned(0, a),
                         boxed([-12.5, -12.5, -40.0], [12.5, 12.5, 0.0]),
                     ),
-                    node(
-                        round("S20 bar", 20.0),
-                        seat_at([17.0, 0.0, -201.0]),
-                        turned(1, b),
-                        boxed(BAR20.0, BAR20.1),
-                    ),
+                    node(round("S20 bar", 20.0), seat_at([17.0, 0.0, -201.0]), turned(1, b), boxed(BAR20.0, BAR20.1)),
                     cnmg(2),
                 ],
                 bar: "S20 bar",
@@ -310,30 +244,19 @@ fn chain(which: &str, deg: f64, bodies: bool) -> Option<Chain> {
                     None,
                     boxed([-16.0, -16.0, -40.0], [16.0, 16.0, 0.0]),
                 ),
-                node(
-                    round("S20 bar", 20.0),
-                    seat_at([17.0, 0.0, -201.0]),
-                    turned(0, deg),
-                    boxed(BAR20.0, BAR20.1),
-                ),
+                node(round("S20 bar", 20.0), seat_at([17.0, 0.0, -201.0]), turned(0, deg), boxed(BAR20.0, BAR20.1)),
                 cnmg(1),
             ],
             bar: "S20 bar",
             half: 10.0,
             crp_z: -211.0,
         },
-        "head off the bar axis" if !bodies => Chain {
-            nodes: head_off_axis(deg),
-            bar: "S25 bar",
-            half: 12.5,
-            crp_z: -211.0,
-        },
+        "head off the bar axis" if !bodies => {
+            Chain { nodes: head_off_axis(deg), bar: "S25 bar", half: 12.5, crp_z: -211.0 }
+        }
         _ => return None,
     };
-    Some(Chain {
-        nodes: strip(out.nodes, bodies),
-        ..out
-    })
+    Some(Chain { nodes: strip(out.nodes, bodies), ..out })
 }
 
 /// What the resolver must answer, by hand from the chain's geometry: the
@@ -397,56 +320,23 @@ fn the_sweep_of_chains_turns_and_orientations_matches_the_geometry() {
     for which in CHAINS {
         for bodies in [false, true] {
             for deg in [0.0, 90.0, 180.0, 270.0, -180.0] {
-                let Some(ch) = chain(which, deg, bodies) else {
-                    continue;
-                };
-                for stated in [
-                    None,
-                    Some(1),
-                    Some(2),
-                    Some(3),
-                    Some(4),
-                    Some(5),
-                    Some(6),
-                    Some(7),
-                    Some(8),
-                ] {
+                let Some(ch) = chain(which, deg, bodies) else { continue };
+                for stated in [None, Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), Some(7), Some(8)] {
                     let q = stated.unwrap_or(3); // a right-hand seat on a bar derives 3
                     let case = format!("{which}, {deg} deg, q {stated:?}, bodies {bodies}");
                     let got = crate::lathe_assembly::resolve_lathe(&ch.nodes, AXIAL, stated);
                     match (want(&ch, deg, q, bodies), got) {
                         (Want::Tip(t), Ok(r)) => {
-                            assert!(
-                                near(r.placement.tip, t),
-                                "{case}: tip {:?}, want {t:?}",
-                                r.placement.tip
-                            );
+                            assert!(near(r.placement.tip, t), "{case}: tip {:?}, want {t:?}", r.placement.tip);
                             assert_eq!(r.params.orientation, q, "{case}");
                         }
                         (Want::OffCentre, Err(LatheAssemblyError::OffCentre { ref name, off })) => {
-                            assert!(
-                                name == "CNMG120408" && (off.abs() - 17.0).abs() < 1e-6,
-                                "{case}: {name} {off}"
-                            );
+                            assert!(name == "CNMG120408" && (off.abs() - 17.0).abs() < 1e-6, "{case}: {name} {off}");
                         }
-                        (
-                            Want::PastEdge(axes),
-                            Err(LatheAssemblyError::BodyPastEdge { ref name, axis, .. }),
-                        ) => {
-                            assert!(
-                                name == ch.bar && axes.contains(&axis),
-                                "{case}: {name} {axis}, want {axes:?}"
-                            );
+                        (Want::PastEdge(axes), Err(LatheAssemblyError::BodyPastEdge { ref name, axis, .. })) => {
+                            assert!(name == ch.bar && axes.contains(&axis), "{case}: {name} {axis}, want {axes:?}");
                         }
-                        (
-                            Want::CutSide,
-                            Err(LatheAssemblyError::CutSide {
-                                ref name,
-                                ref bar,
-                                side,
-                                q: got_q,
-                            }),
-                        ) => {
+                        (Want::CutSide, Err(LatheAssemblyError::CutSide { ref name, ref bar, side, q: got_q })) => {
                             assert!(
                                 name == "CNMG120408" && bar == ch.bar && got_q == q,
                                 "{case}: {name} {bar} {got_q}"

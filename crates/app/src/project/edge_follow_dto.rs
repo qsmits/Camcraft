@@ -21,8 +21,7 @@ const _: () = assert!(
     EDGE_FOLLOW_PROJECT_VERSION > super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION
         && EDGE_FOLLOW_PROJECT_VERSION > super::floor_stock_version::FLOOR_STOCK_PROJECT_VERSION
         && EDGE_FOLLOW_PROJECT_VERSION > super::file::WCS_FROM_PIVOT_PROJECT_VERSION
-        && EDGE_FOLLOW_PROJECT_VERSION
-            > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION,
+        && EDGE_FOLLOW_PROJECT_VERSION > super::shared_geometry_dto::SHARED_GEOMETRY_PROJECT_VERSION,
     "the edge-follow step of #6509 must stand above every other conditional step"
 );
 // v100 is not the next ladder number. If PROJECT_VERSION moves, a v100
@@ -71,12 +70,7 @@ impl From<&EdgeFollow> for EdgeFollowDto {
             EdgeFollowSide::Outside => EdgeSideDto::Outside,
             EdgeFollowSide::Inside => EdgeSideDto::Inside,
         };
-        Self {
-            radial: e.radial,
-            depth: e.depth,
-            side,
-            keep: e.keep,
-        }
+        Self { radial: e.radial, depth: e.depth, side, keep: e.keep }
     }
 }
 
@@ -89,12 +83,7 @@ impl From<&EdgeFollowDto> for EdgeFollow {
             EdgeSideDto::Outside => EdgeFollowSide::Outside,
             EdgeSideDto::Inside => EdgeFollowSide::Inside,
         };
-        Self {
-            radial: d.radial,
-            depth: d.depth,
-            side,
-            keep: d.keep,
-        }
+        Self { radial: d.radial, depth: d.depth, side, keep: d.keep }
     }
 }
 
@@ -114,11 +103,7 @@ pub(super) const fn newest_above(geometry: u32) -> u32 {
     let floor = super::floor_stock_version::newest_above(geometry);
     let doc = super::wcs_pick::DOC_WORK_OFFSET_PROJECT_VERSION;
     let below = if doc > floor { doc } else { floor };
-    if EDGE_FOLLOW_PROJECT_VERSION > below {
-        EDGE_FOLLOW_PROJECT_VERSION
-    } else {
-        below
-    }
+    if EDGE_FOLLOW_PROJECT_VERSION > below { EDGE_FOLLOW_PROJECT_VERSION } else { below }
 }
 
 /// Read a file of a conditional step at the current project shape. The
@@ -127,9 +112,7 @@ pub(super) const fn newest_above(geometry: u32) -> u32 {
 /// other conditional steps, which the document work-offset (#6132) and
 /// floor-stock readers then take.
 pub(super) fn normalize_conditional_versions(file: &mut super::ProjectFile) {
-    if file.version == EDGE_FOLLOW_PROJECT_VERSION
-        && EDGE_FOLLOW_PROJECT_VERSION > super::PROJECT_VERSION
-    {
+    if file.version == EDGE_FOLLOW_PROJECT_VERSION && EDGE_FOLLOW_PROJECT_VERSION > super::PROJECT_VERSION {
         file.version = super::PROJECT_VERSION;
     }
     super::wcs_pick::normalize_conditional_versions(&mut file.version);

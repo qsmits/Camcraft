@@ -6,12 +6,10 @@ use std::time::{Duration, Instant};
 
 use camcraft_app::document_copy::Staged;
 use camcraft_app::posting;
-use camcraft_app::posting::job::{
-    CANCELLED, Checked, Inputs, PostRequest, Watch, check_with_inputs, publish,
-};
+use camcraft_app::posting::job::{check_with_inputs, publish, Checked, Inputs, PostRequest, Watch, CANCELLED};
 
 use super::catalog::case_file;
-use super::support::{Folder, open};
+use super::support::{open, Folder};
 
 /// A whole post with and without a watch, then one that is stopped at each
 /// tenth of its time: how long the worker runs on after the stop. The time is
@@ -20,33 +18,18 @@ use super::support::{Folder, open};
 #[test]
 #[ignore = "measurement probe (#7054 S5): run with --release -- --ignored --nocapture --test-threads=1"]
 fn probe_how_fast_a_stop_ends_a_long_post() {
-    for case in [
-        "2d/adaptive-pocket",
-        "multiaxis/wrapped",
-        "multiaxis/wrap-right-inch",
-        "3d/rough-finish",
-    ] {
+    for case in ["2d/adaptive-pocket", "multiaxis/wrapped", "multiaxis/wrap-right-inch", "3d/rough-finish"] {
         let live = open(&case_file(case));
         let dir = Folder::new("probe-stop");
         let request = PostRequest::Program(dir.0.join("job.nc"));
         let run = |stop: Option<Duration>| {
-            let (staged, inputs, watch) = (
-                Staged::of(&live).expect("stage"),
-                Inputs::capture(&live, &request),
-                Arc::new(Watch::default()),
-            );
+            let (staged, inputs, watch) = (Staged::of(&live).expect("stage"), Inputs::capture(&live, &request), Arc::new(Watch::default()));
             let (on, ask) = (Arc::clone(&watch), request.clone());
             let from = Instant::now();
-            let worker =
-                std::thread::spawn(move || check_with_inputs(staged, ask, None, inputs, on));
+            let worker = std::thread::spawn(move || check_with_inputs(staged, ask, None, inputs, on));
             let Some(after) = stop else {
                 let end = worker.join().expect("ends");
-                return (
-                    from.elapsed(),
-                    Duration::ZERO,
-                    watch.reading(),
-                    matches!(end, Checked::Passed(_)),
-                );
+                return (from.elapsed(), Duration::ZERO, watch.reading(), matches!(end, Checked::Passed(_)));
             };
             std::thread::sleep(after);
             let at = watch.reading();
@@ -73,22 +56,9 @@ fn probe_how_fast_a_stop_ends_a_long_post() {
         for tenth in 1..10 {
             let (_, took, at, early) = run(Some(whole * tenth / 10));
             stopped += usize::from(!early);
-            let end = if early {
-                "ended before the stop, files refused"
-            } else {
-                "ended after"
-            };
-            println!(
-                "STOP|{case}|at {tenth}0 %|{:?} {}/{} meter {:.2}|{end} {took:.1?}",
-                at.stage,
-                at.record,
-                at.records,
-                at.fraction()
-            );
+            let end = if early { "ended before the stop, files refused" } else { "ended after" };
+            println!("STOP|{case}|at {tenth}0 %|{:?} {}/{} meter {:.2}|{end} {took:.1?}", at.stage, at.record, at.records, at.fraction());
         }
-        assert!(
-            stopped > 0,
-            "{case}: no stop came during a post, so nothing was measured"
-        );
+        assert!(stopped > 0, "{case}: no stop came during a post, so nothing was measured");
     }
 }

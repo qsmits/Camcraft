@@ -127,16 +127,13 @@ pub(super) fn rapids_in_stock(
         let in_stock = |q: Point2| rest.in_stock(q) || round.is_some_and(|r| r.in_sliver(q));
         // #9335: `tip` is in the metal of the bar that the cuts before move `i` left.
         let in_bar = |q: Point2, tip: f64, i: usize| {
-            bar.and_then(|b| b.top_at(q))
-                .is_some_and(|top| tip < rest.surface_under(q, i, top) - cx.z_tol)
+            bar.and_then(|b| b.top_at(q)).is_some_and(|top| tip < rest.surface_under(q, i, top) - cx.z_tol)
         };
         let stock_top = bar.map_or(cx.stock_top_z, |b| b.top().max(cx.stock_top_z));
         let sliced = SlicedStock::of(cx);
         // #9360: for a point past the outline, metal between the tip at `tip` and `below`, less the cuts before move `i`.
         let past = |q: Point2, i: usize, tip: f64, below: f64| {
-            sliced
-                .as_ref()
-                .is_some_and(|s| s.metal(q, tip, rest.surface_before(q, i).min(below)))
+            sliced.as_ref().is_some_and(|s| s.metal(q, tip, rest.surface_before(q, i).min(below)))
         };
         for (i, m) in path.moves.iter().enumerate() {
             if m.kind != MoveKind::Rapid {
@@ -148,9 +145,7 @@ pub(super) fn rapids_in_stock(
             let d = cx.tool.radius - cx.tightened(cx.gouge_tol);
             let samples = |c: Point2| {
                 let on_bar = bar.into_iter().flat_map(move |b: RoundBar| b.toward(c, d));
-                footprint(c, d)
-                    .chain(round.into_iter().flat_map(move |r| r.toward(c, d)))
-                    .chain(on_bar)
+                footprint(c, d).chain(round.into_iter().flat_map(move |r| r.toward(c, d))).chain(on_bar)
             };
             if dx * dx + dy * dy <= cx.z_tol * cx.z_tol {
                 // Issue #96: do not judge an upward retract by a stock
@@ -163,19 +158,15 @@ pub(super) fn rapids_in_stock(
                 let down = m.to.z < m.from.z - cx.z_tol;
                 let under = |(q, rho): (Point2, f64)| {
                     let tip = m.to.z + cutter.lift_at(rho);
-                    let read = if in_stock(q) {
-                        tip < rest.surface_before(q, i) - cx.z_tol
-                    } else {
-                        past(q, i, tip, m.from.z)
-                    };
+                    let read = if in_stock(q) { tip < rest.surface_before(q, i) - cx.z_tol } else { past(q, i, tip, m.from.z) };
                     read || in_bar(q, tip, i)
                 };
                 let hit = down
                     && (samples(a).any(under)
                         || (!crate::stop::cut_short()
-                            && sliced.as_ref().is_some_and(|s| {
-                                s.uncut_in_capsule(rest, cutter, a, a, (m.to.z, m.from.z, d), i)
-                            })));
+                            && sliced
+                                .as_ref()
+                                .is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, a, (m.to.z, m.from.z, d), i))));
                 if hit {
                     warns.push(Warning::RapidInStock { at: i });
                 }
@@ -204,28 +195,19 @@ pub(super) fn rapids_in_stock(
             let marched = !above
                 && stations(a, b, d).is_none_or(|it| {
                     let ends = bar.into_iter().flat_map(|r| r.ends_on(a, b));
-                    it.chain(round.map(|r| r.nearest_on(a, b)))
-                        .chain(ends)
-                        .any(|c| {
-                            samples(c).any(|(q, rho)| {
-                                let tip = low + cutter.lift_at(rho);
-                                let read = if in_stock(q) {
-                                    tip < rest.surface_before(q, i)
-                                } else {
-                                    past(q, i, tip, f64::INFINITY)
-                                };
-                                read || in_bar(q, tip, i)
-                            })
+                    it.chain(round.map(|r| r.nearest_on(a, b))).chain(ends).any(|c| {
+                        samples(c).any(|(q, rho)| {
+                            let tip = low + cutter.lift_at(rho);
+                            let read = if in_stock(q) { tip < rest.surface_before(q, i) } else { past(q, i, tip, f64::INFINITY) };
+                            read || in_bar(q, tip, i)
                         })
+                    })
                 });
             let bad = marched
-                || (!above
-                    && super::rapids_capsule::uncut_in_capsule(rest, cutter, a, b, low, d, i))
+                || (!above && super::rapids_capsule::uncut_in_capsule(rest, cutter, a, b, low, d, i))
                 || (!above
                     && !crate::stop::cut_short()
-                    && sliced.as_ref().is_some_and(|s| {
-                        s.uncut_in_capsule(rest, cutter, a, b, (low, f64::INFINITY, d), i)
-                    }))
+                    && sliced.as_ref().is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, b, (low, f64::INFINITY, d), i)))
                 || (!crate::stop::cut_short() && rest.hidden_along(a, b, low, d, i));
             if rest.law_failed() || crate::stop::cut_short() {
                 return; // #9318: a read that the job's stop ended is no verdict
@@ -234,9 +216,7 @@ pub(super) fn rapids_in_stock(
                 continue;
             }
             let pose = poses.get(i).copied().unwrap_or((m.axis, m.axis));
-            if rapids_posed::leaning(pose)
-                && !rapids_posed::in_rest(m, i, pose, cx, rest, cutter, &mut part)
-            {
+            if rapids_posed::leaning(pose) && !rapids_posed::in_rest(m, i, pose, cx, rest, cutter, &mut part) {
                 continue; // the solid reading cleared what the column misread
             }
             if rest.law_failed() {

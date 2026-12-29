@@ -8,10 +8,10 @@
 use super::setup_tools::{cmd_err, obj};
 use super::tools::Tool;
 use crate::commands::SetSheetJob;
-use crate::script::{Env, fnum};
+use crate::script::{fnum, Env};
 use crate::sheet_job::{SheetCorner, SheetJob, SheetZero};
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[Tool {
     name: "set_sheet_job",
@@ -23,10 +23,7 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 fn num(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(n)) => n
-            .as_f64()
-            .map(Some)
-            .ok_or_else(|| format!("\"{key}\" {n} is not a number")),
+        Some(Value::Number(n)) => n.as_f64().map(Some).ok_or_else(|| format!("\"{key}\" {n} is not a number")),
         Some(other) => Err(format!("\"{key}\" must be a number in mm, got {other}")),
     }
 }
@@ -61,14 +58,8 @@ fn set_sheet_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
         SetSheetJob::clear(env.session.world()).map_err(cmd_err)?
     } else {
         let z_zero = match word(a, "z_zero")? {
-            None => {
-                return Err(
-                    "\"z_zero\" is required: \"top\" (the sheet's top face) or \"spoilboard\""
-                        .into(),
-                );
-            }
-            Some(w) => SheetZero::from_word(w)
-                .ok_or_else(|| format!("\"z_zero\" '{w}' is not \"top\" or \"spoilboard\""))?,
+            None => return Err("\"z_zero\" is required: \"top\" (the sheet's top face) or \"spoilboard\"".into()),
+            Some(w) => SheetZero::from_word(w).ok_or_else(|| format!("\"z_zero\" '{w}' is not \"top\" or \"spoilboard\""))?,
         };
         let xy_zero = match word(a, "xy_zero")? {
             None => SheetCorner::FrontLeft,
@@ -83,8 +74,7 @@ fn set_sheet_job(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String>
             z_zero,
             xy_zero,
             // #6877: the shared app rule - the allowance is never assumed.
-            allowance: crate::sheet_job::stated_allowance(num(a, "allowance")?)
-                .map_err(|e| format!("\"allowance\": {e}"))?,
+            allowance: crate::sheet_job::stated_allowance(num(a, "allowance")?).map_err(|e| format!("\"allowance\": {e}"))?,
             clamp_clearance: num(a, "clamp_clearance")?.unwrap_or(0.0),
         };
         SetSheetJob::new(env.session.world(), job).map_err(cmd_err)?

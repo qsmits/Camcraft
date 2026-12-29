@@ -26,20 +26,13 @@ pub(in crate::egui_app) enum Leave {
     ClickAway,
 }
 
-pub(in crate::egui_app) const LEAVES: [Leave; 4] =
-    [Leave::Tab, Leave::Enter, Leave::Escape, Leave::ClickAway];
+pub(in crate::egui_app) const LEAVES: [Leave; 4] = [Leave::Tab, Leave::Enter, Leave::Escape, Leave::ClickAway];
 
 /// Focus the `nth` spin button named `label`, then leave it by `leave`
 /// without a key typed into it. `away` names a widget off the field for
 /// `Leave::ClickAway`. The number the field reports to AccessKit keeps
 /// its bits.
-pub(in crate::egui_app) fn click_in_and_out<S>(
-    h: &mut Harness<'_, S>,
-    label: &str,
-    nth: usize,
-    leave: Leave,
-    away: &str,
-) {
+pub(in crate::egui_app) fn click_in_and_out<S>(h: &mut Harness<'_, S>, label: &str, nth: usize, leave: Leave, away: &str) {
     let field = |h: &Harness<'_, S>| {
         h.query_all_by_role_and_label(Role::SpinButton, label)
             .nth(nth)
@@ -47,10 +40,7 @@ pub(in crate::egui_app) fn click_in_and_out<S>(
             .is_focused()
     };
     let node = |h: &Harness<'_, S>, f: &dyn Fn(&egui_kittest::Node<'_>)| {
-        if let Some(n) = h
-            .query_all_by_role_and_label(Role::SpinButton, label)
-            .nth(nth)
-        {
+        if let Some(n) = h.query_all_by_role_and_label(Role::SpinButton, label).nth(nth) {
             f(&n);
         }
     };
@@ -83,35 +73,21 @@ pub(in crate::egui_app) fn click_in_and_out<S>(
     }
     h.run_steps(3);
     assert!(!field(h), "{label} {leave:?}: the field is left");
-    assert_eq!(
-        number(h),
-        before,
-        "{label} {leave:?}: the field's number keeps its bits"
-    );
+    assert_eq!(number(h), before, "{label} {leave:?}: the field's number keeps its bits");
 }
 
 /// Type `text` over the `nth` spin button named `label` and press Enter:
 /// the field then holds a value with more digits than it shows, so a
 /// field that parses its shown text again on focus loss would change it.
 /// The field's AccessKit number is the typed value afterwards.
-pub(in crate::egui_app) fn type_digits<S>(
-    h: &mut Harness<'_, S>,
-    label: &str,
-    nth: usize,
-    text: &str,
-) {
+pub(in crate::egui_app) fn type_digits<S>(h: &mut Harness<'_, S>, label: &str, nth: usize, text: &str) {
     let node = |h: &Harness<'_, S>, f: &dyn Fn(&egui_kittest::Node<'_>)| {
-        if let Some(n) = h
-            .query_all_by_role_and_label(Role::SpinButton, label)
-            .nth(nth)
-        {
+        if let Some(n) = h.query_all_by_role_and_label(Role::SpinButton, label).nth(nth) {
             f(&n);
         }
     };
     let focused = |h: &Harness<'_, S>| {
-        h.query_all_by_role_and_label(Role::SpinButton, label)
-            .nth(nth)
-            .is_some_and(|n| n.is_focused())
+        h.query_all_by_role_and_label(Role::SpinButton, label).nth(nth).is_some_and(|n| n.is_focused())
     };
     node(h, &|n| n.scroll_to_me());
     h.run_steps(3);
@@ -123,10 +99,7 @@ pub(in crate::egui_app) fn type_digits<S>(
         node(h, &|n| n.focus());
         h.run();
     }
-    assert!(
-        focused(h),
-        "{label}: the field takes the focus to be typed into"
-    );
+    assert!(focused(h), "{label}: the field takes the focus to be typed into");
     node(h, &|n| n.type_text(text));
     h.run_steps(2);
     h.key_press(Key::Enter);

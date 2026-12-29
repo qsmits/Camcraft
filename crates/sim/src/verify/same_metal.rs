@@ -22,10 +22,10 @@
 
 use super::midpose;
 use super::probe::{Atom, Cutter, Frame, Prof};
-use super::solid::{ARC_SAG, pieces};
+use super::solid::{pieces, ARC_SAG};
 use super::solid_index::SolidIndex;
 use super::upright::is_upright;
-use crate::cl::{Move, Toolpath, normalize_axis};
+use crate::cl::{normalize_axis, Move, Toolpath};
 use crate::geometry::{Point3, Triangle};
 use crate::stock_sim::dist_pt_tri;
 
@@ -58,44 +58,20 @@ impl Solid<'_> {
     /// The facets whose boxes meet the box of `q`, grown by `tol`.
     fn near(&mut self, q: &[V], tol: f64) -> Vec<Triangle> {
         let by = self.by;
-        let lo =
-            [0, 1, 2].map(|k| q.iter().map(|v| v[k]).fold(f64::INFINITY, f64::min) - tol + by[k]);
-        let hi = [0, 1, 2]
-            .map(|k| q.iter().map(|v| v[k]).fold(f64::NEG_INFINITY, f64::max) + tol + by[k]);
+        let lo = [0, 1, 2].map(|k| q.iter().map(|v| v[k]).fold(f64::INFINITY, f64::min) - tol + by[k]);
+        let hi = [0, 1, 2].map(|k| q.iter().map(|v| v[k]).fold(f64::NEG_INFINITY, f64::max) + tol + by[k]);
         let back = |p: Point3| Point3::new(p.x - by[0], p.y - by[1], p.z - by[2]);
         let found = self.index.near(lo, hi);
-        found
-            .into_iter()
-            .filter_map(|f| self.index.facet(f))
-            .map(|t| Triangle {
-                a: back(t.a),
-                b: back(t.b),
-                c: back(t.c),
-            })
-            .collect()
+        found.into_iter().filter_map(|f| self.index.facet(f)).map(|t| Triangle { a: back(t.a), b: back(t.b), c: back(t.c) }).collect()
     }
 
     /// Whether `p` is in the metal; `None` where each ray grazes an edge.
     /// Bodies that overlap read as one, for either sense of the facets.
     fn inside(&mut self, p: V) -> Option<bool> {
         let p = [0, 1, 2].map(|k| p[k] + self.by[k]);
-        [
-            (0.0, 0.0),
-            (1.37e-7, 0.71e-7),
-            (-0.93e-7, 1.73e-7),
-            (2.11e-7, -1.31e-7),
-        ]
-        .into_iter()
-        .find_map(|(dx, dy)| {
+        [(0.0, 0.0), (1.37e-7, 0.71e-7), (-0.93e-7, 1.73e-7), (2.11e-7, -1.31e-7)].into_iter().find_map(|(dx, dy)| {
             let column = self.index.column(p[0] + dx, p[1] + dy)?;
-            Some(
-                column
-                    .iter()
-                    .filter(|(z, _)| *z > p[2])
-                    .map(|(_, up)| if *up { 1 } else { -1 })
-                    .sum::<i32>()
-                    != 0,
-            )
+            Some(column.iter().filter(|(z, _)| *z > p[2]).map(|(_, up)| if *up { 1 } else { -1 }).sum::<i32>() != 0)
         })
     }
 }
@@ -111,46 +87,24 @@ pub struct SameMetal<'a> {
 impl<'a> SameMetal<'a> {
     /// `there` is the model that a copy can meet, `home` the metal at copy 1.
     /// `None` when a mesh, the tool or `tol` cannot be read.
-    pub fn new(
-        there: &'a [Triangle],
-        home: &'a [Triangle],
-        cutter: &Cutter,
-        tol: f64,
-    ) -> Option<Self> {
-        let solid = |f| {
-            Some(Solid {
-                index: SolidIndex::build(f)?,
-                by: [0.0; 3],
-            })
-        };
+    pub fn new(there: &'a [Triangle], home: &'a [Triangle], cutter: &Cutter, tol: f64) -> Option<Self> {
+        let solid = |f| Some(Solid { index: SolidIndex::build(f)?, by: [0.0; 3] });
         let atoms = cutter.atoms();
         (!atoms.is_empty() && tol.is_finite() && tol > 0.0).then_some(())?;
-        Some(Self {
-            there: solid(there)?,
-            home: solid(home)?,
-            atoms,
-            tol,
-        })
+        Some(Self { there: solid(there)?, home: solid(home)?, atoms, tol })
     }
 
     /// The moves of `path` that, moved by `by`, enter metal which is not there
     /// at the place of `path` itself. `None` when a move cannot be read.
     pub fn extra(&mut self, path: &Toolpath, by: [f64; 3]) -> Option<Vec<usize>> {
-        let whole = path
-            .moves
-            .iter()
-            .all(|m| m.from.is_finite() && m.to.is_finite())
-            && by.iter().all(|v| v.is_finite());
+        let whole = path.moves.iter().all(|m| m.from.is_finite() && m.to.is_finite()) && by.iter().all(|v| v.is_finite());
         whole.then_some(())?;
         self.there.by = by;
         let reach = self.atoms.iter().map(|a| a.z1).fold(0.0, f64::max);
         let poses = midpose::poses(path);
         let mut out = Vec::new();
         for (i, m) in path.moves.iter().enumerate() {
-            if swept(m, poses.get(i).copied(), reach)
-                .into_iter()
-                .any(|(a, b, axis, grow)| self.enters(a, b, axis, grow))
-            {
+            if swept(m, poses.get(i).copied(), reach).into_iter().any(|(a, b, axis, grow)| self.enters(a, b, axis, grow)) {
                 out.push(i);
             }
         }
@@ -163,13 +117,8 @@ impl<'a> SameMetal<'a> {
         let d = fr.local(b);
         let copy = Frame::new(Point3::new(a.x + by[0], a.y + by[1], a.z + by[2]), axis);
         (0..self.atoms.len()).any(|k| {
-            let Some(atom) = self.atoms.get(k).copied() else {
-                return true;
-            };
-            self.there
-                .index
-                .hits_lo(&copy, d, &[atom], tol, tol, grow, &[], &[], false, &[])
-                && self.differs(&fr, d, &atom, grow)
+            let Some(atom) = self.atoms.get(k).copied() else { return true };
+            self.there.index.hits_lo(&copy, d, &[atom], tol, tol, grow, &[], &[], false, &[]) && self.differs(&fr, d, &atom, grow)
         })
     }
 
@@ -180,49 +129,27 @@ impl<'a> SameMetal<'a> {
         let room = room(fr, d, atom, grow);
         let mut left = SPLITS;
         let there = clipped(self.there.near(&room, 0.0), &sides);
-        if !there
-            .into_iter()
-            .all(|q| lies(q, &mut self.home, true, tol, &mut left))
-        {
+        if !there.into_iter().all(|q| lies(q, &mut self.home, true, tol, &mut left)) {
             return true;
         }
         let home = clipped(self.home.near(&room, 0.0), &sides);
-        if !home
-            .into_iter()
-            .all(|q| lies(q, &mut self.there, false, tol, &mut left))
-        {
+        if !home.into_iter().all(|q| lies(q, &mut self.there, false, tol, &mut left)) {
             return true;
         }
-        let (o, s) = (
-            fr.up(0.5 * (atom.z0 + atom.z1)),
-            fr.end([0.5 * d[0], 0.5 * d[1], 0.5 * d[2]]),
-        );
+        let (o, s) = (fr.up(0.5 * (atom.z0 + atom.z1)), fr.end([0.5 * d[0], 0.5 * d[1], 0.5 * d[2]]));
         let p = [o.x + s.x, o.y + s.y, o.z + s.z];
-        self.there.inside(p) != Some(false)
-            && self.home.inside(p) != Some(true)
-            && !close(&self.home.near(&[p], tol), p, tol)
+        self.there.inside(p) != Some(false) && self.home.inside(p) != Some(true) && !close(&self.home.near(&[p], tol), p, tol)
     }
 }
 
 /// The pieces of a move: start, end, tool axis and how much wider the tool is
 /// read. A pose that turns is read at its end and at the poses between.
-fn swept(
-    m: &Move,
-    pose: Option<(midpose::Pose, midpose::Pose)>,
-    reach: f64,
-) -> Vec<(Point3, Point3, Option<V>, f64)> {
+fn swept(m: &Move, pose: Option<(midpose::Pose, midpose::Pose)>, reach: f64) -> Vec<(Point3, Point3, Option<V>, f64)> {
     let lean = |a: Option<V>| a.and_then(normalize_axis).filter(|a| !is_upright(a));
-    let mut out: Vec<_> = pieces(m, STEP)
-        .into_iter()
-        .map(|(a, b, grow)| (a, b, lean(m.axis), grow))
-        .collect();
+    let mut out: Vec<_> = pieces(m, STEP).into_iter().map(|(a, b, grow)| (a, b, lean(m.axis), grow)).collect();
     if let Some((a, b)) = pose.and_then(|(f, t)| midpose::change(f, t)) {
         let grow = if m.arc.is_some() { ARC_SAG } else { 0.0 };
-        out.extend(
-            midpose::intervals(m, a, b, reach, ARC_SAG)
-                .iter()
-                .map(|iv| (iv.p0, iv.p1, lean(Some(iv.am)), grow)),
-        );
+        out.extend(midpose::intervals(m, a, b, reach, ARC_SAG).iter().map(|iv| (iv.p0, iv.p1, lean(Some(iv.am)), grow)));
     }
     out
 }
@@ -236,13 +163,7 @@ fn room(fr: &Frame, d: V, atom: &Atom, grow: f64) -> Vec<V> {
         let e = fr.end([x, y, z]);
         [o.x + e.x, o.y + e.y, o.z + e.z]
     };
-    xs.into_iter()
-        .flat_map(|x| {
-            ys.into_iter()
-                .flat_map(move |y| zs.into_iter().map(move |z| (x, y, z)))
-        })
-        .map(|(x, y, z)| at(x, y, z))
-        .collect()
+    xs.into_iter().flat_map(|x| ys.into_iter().flat_map(move |y| zs.into_iter().map(move |z| (x, y, z)))).map(|(x, y, z)| at(x, y, z)).collect()
 }
 
 /// Support planes of the swept band. They hold all of it, less `tol` at its
@@ -253,18 +174,13 @@ fn sides(fr: &Frame, d: V, atom: &Atom, grow: f64, tol: f64) -> Vec<Side> {
         Prof::Flat(_) => Vec::new(),
         Prof::Cone { k, .. } | Prof::Frus { k, .. } => vec![(1.0, -k)],
         Prof::Dove { k, .. } => vec![(1.0, k)],
-        Prof::Bull { .. } | Prof::Zone { .. } | Prof::Ball(_) => [22.5_f64, 45.0, 67.5]
-            .iter()
-            .flat_map(|a| [-1.0, 1.0].map(|s| (a.to_radians().cos(), s * a.to_radians().sin())))
-            .collect(),
+        Prof::Bull { .. } | Prof::Zone { .. } | Prof::Ball(_) => [22.5_f64, 45.0, 67.5].iter().flat_map(|a| [-1.0, 1.0].map(|s| (a.to_radians().cos(), s * a.to_radians().sin()))).collect(),
     };
     let bands = 64;
     let height = |i: usize| atom.z0 + (atom.z1 - atom.z0) * i as f64 / bands as f64;
     let support = |n: V| {
         let out = n[0].hypot(n[1]);
-        let own = (0..bands)
-            .map(|i| (height(i), height(i + 1)))
-            .map(|(lo, hi)| (atom.rho_peak(lo, hi) + grow) * out + (n[2] * lo).max(n[2] * hi));
+        let own = (0..bands).map(|i| (height(i), height(i + 1))).map(|(lo, hi)| (atom.rho_peak(lo, hi) + grow) * out + (n[2] * lo).max(n[2] * hi));
         own.fold(f64::NEG_INFINITY, f64::max) + (n[0] * d[0] + n[1] * d[1] + n[2] * d[2]).max(0.0)
     };
     let o = fr.up(0.0);
@@ -272,10 +188,7 @@ fn sides(fr: &Frame, d: V, atom: &Atom, grow: f64, tol: f64) -> Vec<Side> {
         let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         let n = n.map(|v| v / len);
         let w = fr.end(n);
-        Side {
-            n: [w.x, w.y, w.z],
-            at: support(n) - less + w.x * o.x + w.y * o.y + w.z * o.z,
-        }
+        Side { n: [w.x, w.y, w.z], at: support(n) - less + w.x * o.x + w.y * o.y + w.z * o.z }
     };
     // The first direction is that of the move, so its two flanks are exact.
     let flat = d[0].hypot(d[1]);
@@ -348,11 +261,7 @@ fn close(facets: &[Triangle], p: V, tol: f64) -> bool {
 fn plane(t: &Triangle) -> Option<Side> {
     let [a, b, c] = corners(t);
     let (u, v) = (minus(b, a), minus(c, a));
-    let n = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     let len = dot(n, n).sqrt();
     let n = n.map(|v| v / len);
     (len > 1e-12 && n.iter().all(|v| v.is_finite())).then(|| Side { n, at: dot(n, a) })
@@ -368,10 +277,7 @@ fn lies(q: Vec<V>, solid: &mut Solid<'_>, metal: bool, tol: f64, left: &mut usiz
         }
         let near = solid.near(&q, tol);
         // The distance to a triangle is convex: its corners tell a polygon.
-        if near
-            .iter()
-            .any(|t| q.iter().all(|v| dist_pt_tri(point(*v), t) <= tol))
-        {
+        if near.iter().any(|t| q.iter().all(|v| dist_pt_tri(point(*v), t) <= tol)) {
             continue;
         }
         let mid = [0, 1, 2].map(|k| q.iter().map(|v| v[k]).sum::<f64>() / q.len() as f64);
@@ -380,34 +286,18 @@ fn lies(q: Vec<V>, solid: &mut Solid<'_>, metal: bool, tol: f64, left: &mut usiz
         }
         // A plane that `q` passes through: how far on its two sides, the less of them.
         let across = |s: &Side| {
-            let (lo, hi) = q
-                .iter()
-                .map(|v| dot(s.n, *v) - s.at)
-                .fold((0.0_f64, 0.0_f64), |(l, h), d| (l.min(d), h.max(d)));
+            let (lo, hi) = q.iter().map(|v| dot(s.n, *v) - s.at).fold((0.0_f64, 0.0_f64), |(l, h), d| (l.min(d), h.max(d)));
             let m = dot(s.n, mid) - s.at;
-            let stays = (lo >= -tol && hi <= tol)
-                || lo >= -ON
-                || hi <= ON
-                || (m > tol && lo >= -tol)
-                || (m < -tol && hi <= tol);
+            let stays = (lo >= -tol && hi <= tol) || lo >= -ON || hi <= ON || (m > tol && lo >= -tol) || (m < -tol && hi <= tol);
             (!stays).then_some((-lo).min(hi))
         };
-        let worst = near
-            .iter()
-            .filter_map(plane)
-            .filter_map(|s| Some((across(&s)?, s)))
-            .max_by(|a, b| a.0.total_cmp(&b.0));
+        let worst = near.iter().filter_map(plane).filter_map(|s| Some((across(&s)?, s))).max_by(|a, b| a.0.total_cmp(&b.0));
         let Some((_, s)) = worst else { continue };
-        let (from, wide) = q
-            .iter()
-            .map(|v| (*v, dot(minus(*v, mid), minus(*v, mid)).sqrt()))
-            .fold((mid, 0.0), |a, b| if b.1 > a.1 { b } else { a });
+        let (from, wide) = q.iter().map(|v| (*v, dot(minus(*v, mid), minus(*v, mid)).sqrt())).fold((mid, 0.0), |a, b| if b.1 > a.1 { b } else { a });
         if wide <= 0.5 * tol {
             continue;
         }
-        let Some(less) = left.checked_sub(1) else {
-            return false;
-        };
+        let Some(less) = left.checked_sub(1) else { return false };
         *left = less;
         let s = if near.len() > MANY {
             let n = minus(from, mid);

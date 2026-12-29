@@ -16,27 +16,19 @@ pub(super) fn check(file: &ProjectFile) -> Result<(), ProjectError> {
     let links: HashMap<&str, Option<&str>> = file
         .entities
         .iter()
-        .filter_map(|e| {
-            e.setup
-                .as_ref()
-                .map(|s| (e.name.as_str(), s.relative_to.as_deref()))
-        })
+        .filter_map(|e| e.setup.as_ref().map(|s| (e.name.as_str(), s.relative_to.as_deref())))
         .collect();
     for (&name, &to) in &links {
         let Some(to) = to else { continue };
         if !links.contains_key(to) {
-            return Err(corrupt(format!(
-                "setup '{name}' is placed relative to '{to}', which is not a setup"
-            )));
+            return Err(corrupt(format!("setup '{name}' is placed relative to '{to}', which is not a setup")));
         }
         // Walk up at most one step per setup: more is a loop.
         let mut at = Some(to);
         for _ in 0..links.len() {
             match at {
                 Some(n) if n == name => {
-                    return Err(corrupt(format!(
-                        "setup '{name}' is placed relative to itself through a loop of links"
-                    )));
+                    return Err(corrupt(format!("setup '{name}' is placed relative to itself through a loop of links")));
                 }
                 Some(n) => at = links.get(n).copied().flatten(),
                 None => break,

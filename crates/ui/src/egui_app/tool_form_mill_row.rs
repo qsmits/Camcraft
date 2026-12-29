@@ -54,20 +54,15 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State) {
         return;
     }
     let u = state.units();
-    let Some(mut form) = state.tool_ui.form.clone() else {
-        return;
-    };
+    let Some(mut form) = state.tool_ui.form.clone() else { return };
     // Index 0 is a drawn outline; 1.. are the presets.
     let mut labels = vec!["Drawn outline"];
     labels.extend(FormPreset::NAMES);
     let before = form.preset.map_or(0, |p| p.index() + 1);
     let mut sel = before;
-    prop_row_hint(
-        ui,
-        "Form preset",
-        "the router bit form the outline is written from",
-        |ui| combo(ui, "tool_form_preset", &mut sel, &labels),
-    );
+    prop_row_hint(ui, "Form preset", "the router bit form the outline is written from", |ui| {
+        combo(ui, "tool_form_preset", &mut sel, &labels)
+    });
     if sel != before {
         form.preset = sel.checked_sub(1).map(FormPreset::starter);
         if matches!(form.preset, Some(FormPreset::VGroove { .. })) {
@@ -83,23 +78,14 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State) {
             }
         }
     } else {
-        hint(
-            ui,
-            "a drawn outline: edit its points with the edit_tool MCP tool",
-        );
+        hint(ui, "a drawn outline: edit its points with the edit_tool MCP tool");
     }
     if !matches!(form.preset, Some(FormPreset::VGroove { .. })) {
-        prop_row_hint(
-            ui,
-            "Pilot length",
-            "the bearing's height at the tip; it guides and does not cut (0 = no pilot)",
-            |ui| num_row(ui, u, &mut form.pilot_len),
-        );
+        prop_row_hint(ui, "Pilot length", "the bearing's height at the tip; it guides and does not cut (0 = no pilot)", |ui| {
+            num_row(ui, u, &mut form.pilot_len)
+        });
     }
-    hint(
-        ui,
-        "the diameter and flute length follow the form; no operation cuts with a form mill yet",
-    );
+    hint(ui, "the diameter and flute length follow the form; no operation cuts with a form mill yet");
     if state.tool_ui.form.as_ref() != Some(&form) {
         state.tool_ui.form = Some(form);
         settle(&mut state.tool_ui);
@@ -111,10 +97,7 @@ mod tests {
     use super::*;
 
     fn form_draft(index: usize) -> ToolUi {
-        let mut d = ToolUi {
-            kind: 22,
-            ..ToolUi::default()
-        };
+        let mut d = ToolUi { kind: 22, ..ToolUi::default() };
         seed(&mut d);
         if let Some(f) = d.form.as_mut() {
             f.preset = Some(FormPreset::starter(index));
@@ -131,10 +114,7 @@ mod tests {
         for (i, name) in FormPreset::NAMES.iter().enumerate() {
             let tool = form_draft(i).to_tool();
             assert_eq!(tool.kind, ToolKind::FormMill);
-            assert_eq!(
-                tool.form.as_ref().and_then(|f| f.preset).map(|p| p.name()),
-                Some(*name)
-            );
+            assert_eq!(tool.form.as_ref().and_then(|f| f.preset).map(|p| p.name()), Some(*name));
             assert_eq!(tool.why_not_sane(), None, "{name}: {tool:?}");
         }
     }

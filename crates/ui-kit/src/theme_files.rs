@@ -33,10 +33,7 @@ use crate::contrast;
 use crate::theme::Tokens;
 
 mod kit;
-pub use kit::{
-    KIT_FORMAT, KitFileReader, KitTheme, from_kit, install_kit, kit_palette_of, kit_theme,
-    kit_themes,
-};
+pub use kit::{KIT_FORMAT, KitFileReader, KitTheme, from_kit, install_kit, kit_palette_of, kit_theme, kit_themes};
 mod names;
 pub use names::{COLOR_NAMES, GEOM_NAMES};
 mod overlay;
@@ -77,9 +74,7 @@ pub fn load(path: &Path) -> Result<Theme, String> {
     std::io::Read::read_to_end(&mut limited, &mut buf)
         .map_err(|e| format!("{origin}: read failed: {e}"))?;
     if buf.len() as u64 > MAX_BYTES {
-        return Err(format!(
-            "{origin}: over the {MAX_BYTES}-byte theme budget - refused whole"
-        ));
+        return Err(format!("{origin}: over the {MAX_BYTES}-byte theme budget - refused whole"));
     }
     let text = std::str::from_utf8(&buf).map_err(|_| format!("{origin}: not UTF-8 text"))?;
     parse_text(text, &origin)
@@ -100,10 +95,7 @@ pub fn discover(dir: &Path) -> (Vec<PathBuf>, Vec<String>) {
         match entry {
             Ok(e) => {
                 let p = e.path();
-                if p.is_file()
-                    && p.extension()
-                        .is_some_and(|x| x.eq_ignore_ascii_case("json"))
-                {
+                if p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json")) {
                     paths.push(p);
                 }
             }
@@ -146,8 +138,7 @@ impl Cache {
         }
         let loaded = Arc::new(load(path));
         if let Some(now) = stamp {
-            self.entries
-                .insert(path.to_path_buf(), (now, loaded.clone()));
+            self.entries.insert(path.to_path_buf(), (now, loaded.clone()));
         }
         loaded
     }
@@ -187,10 +178,7 @@ pub enum ThemeSource<'a> {
 ///   NAME with no silent fallback to dark (the `script_source` law
 ///   worn in theme clothes); the CALLER keeps the live tokens on
 ///   refusal, which is what makes the refusal safe to state once.
-pub fn resolve_source(
-    cache: &mut Cache,
-    source: ThemeSource<'_>,
-) -> Result<(Tokens, Vec<String>), String> {
+pub fn resolve_source(cache: &mut Cache, source: ThemeSource<'_>) -> Result<(Tokens, Vec<String>), String> {
     match source {
         ThemeSource::Dark => Ok((Tokens::DARK, Vec::new())),
         ThemeSource::Named(name) => match name {
@@ -198,9 +186,7 @@ pub fn resolve_source(
             "light" => Ok((Tokens::LIGHT, Vec::new())),
             other => match kit_theme(other) {
                 Some(k) => Ok((k.tokens, Vec::new())),
-                None => Err(format!(
-                    "built-in theme {other} is not one of dark, light or the kit's themes"
-                )),
+                None => Err(format!("built-in theme {other} is not one of dark, light or the kit's themes")),
             },
         },
         ThemeSource::File(path) => match &*cache.get(path) {
@@ -216,9 +202,7 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
     let root: Value =
         serde_json::from_str(text).map_err(|e| format!("{origin}: not valid JSON: {e}"))?;
     let Value::Object(top) = root else {
-        return Err(format!(
-            "{origin}: a theme file is one JSON object at the top level"
-        ));
+        return Err(format!("{origin}: a theme file is one JSON object at the top level"));
     };
     match top.get("format") {
         Some(Value::String(f)) if f == FORMAT => {}
@@ -230,33 +214,22 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
                 "{origin}: format \"{f}\" is not \"{FORMAT}\" - this build cannot read it, refused whole"
             ));
         }
-        _ => {
-            return Err(format!(
-                "{origin}: missing \"format\" (expected \"{FORMAT}\")"
-            ));
-        }
+        _ => return Err(format!("{origin}: missing \"format\" (expected \"{FORMAT}\")")),
     }
     let mut notes: Vec<String> = Vec::new();
     for key in top.keys() {
-        if !matches!(
-            key.as_str(),
-            "format" | "descriptor" | "base" | "colors" | "geometry"
-        ) {
+        if !matches!(key.as_str(), "format" | "descriptor" | "base" | "colors" | "geometry") {
             notes.push(format!(
                 "{origin}: unknown top-level key \"{key}\" ignored (reported, not silently dropped)"
             ));
         }
     }
     let Some(Value::Object(desc)) = top.get("descriptor") else {
-        return Err(format!(
-            "{origin}: missing \"descriptor\" - a theme that cannot name itself is not listed"
-        ));
+        return Err(format!("{origin}: missing \"descriptor\" - a theme that cannot name itself is not listed"));
     };
     for key in desc.keys() {
         if !matches!(key.as_str(), "name" | "creator" | "description") {
-            notes.push(format!(
-                "{origin}: unknown descriptor key \"{key}\" ignored"
-            ));
+            notes.push(format!("{origin}: unknown descriptor key \"{key}\" ignored"));
         }
     }
     let name = req_str(desc, "name", MAX_NAME_LEN, origin)?;
@@ -269,42 +242,23 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
         // both built-ins are base-able.
         Some(Value::String(b)) if b == "light" => Tokens::LIGHT,
         Some(Value::String(b)) => return Err(format!("{origin}: unknown theme base \"{b}\"")),
-        _ => {
-            return Err(format!(
-                "{origin}: missing \"base\" (\"dark\" or \"light\")"
-            ));
-        }
+        _ => return Err(format!("{origin}: missing \"base\" (\"dark\" or \"light\")")),
     };
-    let colors = read_map(
-        &top,
-        "colors",
-        COLOR_NAMES,
-        &mut notes,
-        origin,
-        &mut |k, v| match v {
-            Value::String(s) => parse_hex(s).ok_or_else(|| {
-                format!("{origin}: colors.{k} is not \"#rrggbb\"/\"#rrggbbaa\" (got \"{s}\")")
-            }),
-            Value::Array(_) => Err(format!(
-                "{origin}: colors.{k} carries a ramp array - not implemented in {FORMAT}"
-            )),
-            _ => Err(format!("{origin}: colors.{k} must be a colour string")),
+    let colors = read_map(&top, "colors", COLOR_NAMES, &mut notes, origin, &mut |k, v| match v {
+        Value::String(s) => parse_hex(s)
+            .ok_or_else(|| format!("{origin}: colors.{k} is not \"#rrggbb\"/\"#rrggbbaa\" (got \"{s}\")")),
+        Value::Array(_) => Err(format!(
+            "{origin}: colors.{k} carries a ramp array - not implemented in {FORMAT}"
+        )),
+        _ => Err(format!("{origin}: colors.{k} must be a colour string")),
+    })?;
+    let geom = read_map(&top, "geometry", GEOM_NAMES, &mut notes, origin, &mut |k, v| match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(x) if x.is_finite() => Ok(x),
+            _ => Err(format!("{origin}: geometry.{k} is not a finite number")),
         },
-    )?;
-    let geom = read_map(
-        &top,
-        "geometry",
-        GEOM_NAMES,
-        &mut notes,
-        origin,
-        &mut |k, v| match v {
-            Value::Number(n) => match n.as_f64() {
-                Some(x) if x.is_finite() => Ok(x),
-                _ => Err(format!("{origin}: geometry.{k} is not a finite number")),
-            },
-            _ => Err(format!("{origin}: geometry.{k} must be a number")),
-        },
-    )?;
+        _ => Err(format!("{origin}: geometry.{k} must be a number")),
+    })?;
     let mut tokens = apply_overlay(base, &colors, &geom);
     // M6.1 D, after the overlay and on the whole table: every accent
     // state the file left unspelled follows its accent (generated, not
@@ -312,19 +266,11 @@ pub fn parse_text(text: &str, origin: &str) -> Result<Theme, String> {
     // whose text cannot be read refuses here, naming its pair and its
     // ratio. Both built-in columns clear the gate by construction, so
     // a file that spells no colours lands exactly its base.
-    notes.extend(contrast::follow_states(&mut tokens, &base, &|k| {
-        colors.contains_key(k)
-    }));
+    notes.extend(contrast::follow_states(&mut tokens, &base, &|k| colors.contains_key(k)));
     if let Some(why) = contrast::readable(&tokens) {
         return Err(format!("{origin}: {why}"));
     }
-    Ok(Theme {
-        name,
-        creator,
-        description,
-        tokens,
-        notes,
-    })
+    Ok(Theme { name, creator, description, tokens, notes })
 }
 
 /// Walk one override map through the shared refusals (size cap, key
@@ -338,13 +284,9 @@ fn read_map<T>(
     origin: &str,
     check: &mut dyn FnMut(&str, &Value) -> Result<T, String>,
 ) -> Result<HashMap<String, T>, String> {
-    let Some(value) = top.get(field) else {
-        return Ok(HashMap::new());
-    };
+    let Some(value) = top.get(field) else { return Ok(HashMap::new()) };
     let Value::Object(map) = value else {
-        return Err(format!(
-            "{origin}: \"{field}\" must be an object of name -> value"
-        ));
+        return Err(format!("{origin}: \"{field}\" must be an object of name -> value"));
     };
     if map.len() > MAX_MAP_ENTRIES {
         return Err(format!(
@@ -352,18 +294,11 @@ fn read_map<T>(
             map.len()
         ));
     }
-    let other = if field == "colors" {
-        "geometry"
-    } else {
-        "colors"
-    };
+    let other = if field == "colors" { "geometry" } else { "colors" };
     let mut out = HashMap::with_capacity(map.len());
     for (k, v) in map {
         if k.len() > MAX_KEY_LEN {
-            return Err(format!(
-                "{origin}: {field} key of {} bytes, past the {MAX_KEY_LEN} cap",
-                k.len()
-            ));
+            return Err(format!("{origin}: {field} key of {} bytes, past the {MAX_KEY_LEN} cap", k.len()));
         }
         if !vocab.contains(&k.as_str()) {
             if field == "geometry" && names::RETIRED_GEOM_NAMES.contains(&k.as_str()) {
@@ -385,11 +320,7 @@ fn read_map<T>(
 }
 
 fn other_vocab(field: &str) -> &'static [&'static str] {
-    if field == "colors" {
-        GEOM_NAMES
-    } else {
-        COLOR_NAMES
-    }
+    if field == "colors" { GEOM_NAMES } else { COLOR_NAMES }
 }
 
 fn req_str(
@@ -433,12 +364,7 @@ fn parse_hex(s: &str) -> Option<Color32> {
     let pair = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
     match digits.len() {
         6 => Some(Color32::from_rgb(pair(0)?, pair(2)?, pair(4)?)),
-        8 => Some(Color32::from_rgba_unmultiplied(
-            pair(0)?,
-            pair(2)?,
-            pair(4)?,
-            pair(6)?,
-        )),
+        8 => Some(Color32::from_rgba_unmultiplied(pair(0)?, pair(2)?, pair(4)?, pair(6)?)),
         _ => None,
     }
 }

@@ -49,15 +49,13 @@ pub(super) fn section(ui: &mut Ui, state: &mut State) {
         super::layout::name_by_row(ui, response);
     });
     ui.horizontal(|ui| {
-        ui.label("Target CSYS")
-            .on_hover_text("blank = auto-mate MCS <-> CSW");
+        ui.label("Target CSYS").on_hover_text("blank = auto-mate MCS <-> CSW");
         ui.add(
             TextEdit::singleline(&mut state.tool_body_ui.assembly.target_csys)
                 .desired_width(64.0)
                 .hint_text("auto"),
         );
-        ui.label("Piece CSYS")
-            .on_hover_text("blank = auto-mate MCS <-> CSW");
+        ui.label("Piece CSYS").on_hover_text("blank = auto-mate MCS <-> CSW");
         ui.add(
             TextEdit::singleline(&mut state.tool_body_ui.assembly.piece_csys)
                 .desired_width(64.0)

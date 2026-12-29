@@ -52,11 +52,7 @@ fn add_scaled(a: V3, b: V3, k: f64) -> V3 {
 }
 
 fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn len(a: V3) -> f64 {
@@ -70,11 +66,7 @@ fn unit(a: V3) -> Option<V3> {
 }
 
 fn corners(t: &Triangle) -> [V3; 3] {
-    [
-        [t.a.x, t.a.y, t.a.z],
-        [t.b.x, t.b.y, t.b.z],
-        [t.c.x, t.c.y, t.c.z],
-    ]
+    [[t.a.x, t.a.y, t.a.z], [t.b.x, t.b.y, t.b.z], [t.c.x, t.c.y, t.c.z]]
 }
 
 /// The surface voxels of a body: a cell is set when a triangle goes through it.
@@ -102,15 +94,8 @@ impl Grid {
             return None;
         }
         let cell = long / GRID as f64;
-        let dims = std::array::from_fn(|k| {
-            (((hi[k] - lo[k]) / cell).floor() as usize + 1).clamp(1, GRID + 1)
-        });
-        Some(Grid {
-            min: lo,
-            cell,
-            dims,
-            set: vec![false; dims[0] * dims[1] * dims[2]],
-        })
+        let dims = std::array::from_fn(|k| (((hi[k] - lo[k]) / cell).floor() as usize + 1).clamp(1, GRID + 1));
+        Some(Grid { min: lo, cell, dims, set: vec![false; dims[0] * dims[1] * dims[2]] })
     }
 
     /// The index of the cell that holds `p`; `None` outside the grid.
@@ -137,11 +122,7 @@ impl Grid {
         let n = ((long / (self.cell * 0.5)).ceil() as usize).clamp(1, MAX_SPLIT);
         for i in 0..=n {
             for j in 0..=(n - i) {
-                let p = add_scaled(
-                    add_scaled(t[0], e1, i as f64 / n as f64),
-                    e2,
-                    j as f64 / n as f64,
-                );
+                let p = add_scaled(add_scaled(t[0], e1, i as f64 / n as f64), e2, j as f64 / n as f64);
                 if let Some(ix) = self.index(p)
                     && let Some(slot) = self.set.get_mut(ix)
                 {
@@ -152,9 +133,7 @@ impl Grid {
     }
 
     fn hit(&self, p: V3) -> bool {
-        self.index(p)
-            .and_then(|ix| self.set.get(ix).copied())
-            .unwrap_or(false)
+        self.index(p).and_then(|ix| self.set.get(ix).copied()).unwrap_or(false)
     }
 
     /// Where the rays of a vertex start: `lifted` (the vertex, lifted off
@@ -169,11 +148,7 @@ impl Grid {
         }
         let (mut away, mut first) = ([0.0; 3], None);
         for r in RAYS.iter().take(6) {
-            let along = unit(add_scaled(
-                add_scaled([0.0; 3], frame[0], r[0]),
-                frame[1],
-                r[1],
-            ))?;
+            let along = unit(add_scaled(add_scaled([0.0; 3], frame[0], r[0]), frame[1], r[1]))?;
             if !self.hit(add_scaled(lifted, along, 2.0 * self.cell)) {
                 away = add_scaled(away, along, 1.0);
                 first.get_or_insert(along);
@@ -217,14 +192,8 @@ pub fn vertex_occlusion(tris: &[Triangle]) -> Vec<f32> {
             continue;
         };
         // A tangent frame on the face: any axis that is not the normal.
-        let seed = if n[0].abs() < 0.9 {
-            [1.0, 0.0, 0.0]
-        } else {
-            [0.0, 1.0, 0.0]
-        };
-        let Some(u) = unit(cross(n, seed)) else {
-            continue;
-        };
+        let seed = if n[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+        let Some(u) = unit(cross(n, seed)) else { continue };
         let frame = [u, cross(n, u), n];
         for (corner, value) in p.iter().zip(values.iter_mut()) {
             let share = match grid.ray_origin(add_scaled(*corner, n, LIFT * grid.cell), &frame) {
@@ -244,22 +213,14 @@ mod tests {
     use super::{STRENGTH, vertex_occlusion};
 
     fn boxed(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
-        cube(
-            Point3::new(lo[0], lo[1], lo[2]),
-            Point3::new(hi[0], hi[1], hi[2]),
-        )
-        .facets
-        .to_vec()
+        cube(Point3::new(lo[0], lo[1], lo[2]), Point3::new(hi[0], hi[1], hi[2])).facets.to_vec()
     }
 
     #[test]
     fn a_convex_body_is_open_at_each_vertex() {
         let ao = vertex_occlusion(&boxed([0.0; 3], [30.0, 20.0, 10.0]));
         assert_eq!(ao.len(), 36);
-        assert!(
-            ao.iter().all(|v| *v == 1.0),
-            "a box has no corner that closes: {ao:?}"
-        );
+        assert!(ao.iter().all(|v| *v == 1.0), "a box has no corner that closes: {ao:?}");
     }
 
     #[test]
@@ -284,37 +245,21 @@ mod tests {
             }
         }
         assert!(!far.is_empty() && !at_wall.is_empty());
-        assert!(
-            far.iter().all(|v| *v == 1.0),
-            "the floor far from the wall is open: {far:?}"
-        );
-        assert!(
-            at_wall.iter().all(|v| *v < 0.95),
-            "the foot of the wall is in a corner: {at_wall:?}"
-        );
-        assert!(
-            ao.iter().all(|v| (1.0 - STRENGTH - 1e-6..=1.0).contains(v)),
-            "each value is in range"
-        );
+        assert!(far.iter().all(|v| *v == 1.0), "the floor far from the wall is open: {far:?}");
+        assert!(at_wall.iter().all(|v| *v < 0.95), "the foot of the wall is in a corner: {at_wall:?}");
+        assert!(ao.iter().all(|v| (1.0 - STRENGTH - 1e-6..=1.0).contains(v)), "each value is in range");
     }
 
     #[test]
     fn degenerate_input_reads_open_and_does_not_fail() {
         assert!(vertex_occlusion(&[]).is_empty());
         let p = Point3::new(1.0, 2.0, 3.0);
-        assert_eq!(
-            vertex_occlusion(&[Triangle::new(p, p, p)]),
-            [1.0; 3],
-            "no extent"
-        );
+        assert_eq!(vertex_occlusion(&[Triangle::new(p, p, p)]), [1.0; 3], "no extent");
         let nan = Point3::new(f64::NAN, 0.0, f64::INFINITY);
         let mut tris = boxed([0.0; 3], [10.0; 3]);
         tris.push(Triangle::new(nan, p, nan));
         let ao = vertex_occlusion(&tris);
         assert_eq!(ao.len(), tris.len() * 3);
-        assert!(
-            ao.iter().all(|v| v.is_finite()),
-            "a bad triangle poisons nothing"
-        );
+        assert!(ao.iter().all(|v| v.is_finite()), "a bad triangle poisons nothing");
     }
 }

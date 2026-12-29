@@ -26,11 +26,7 @@ pub fn rest_source_walks() -> u64 {
 /// removal that the column grid cannot read (#89). `prior_plan` and the names
 /// below call this one test, so the page never names an operation that the
 /// reading refuses.
-pub(super) fn turning_refusal<'a>(
-    world: &World,
-    setup: Option<&str>,
-    mut ops: impl Iterator<Item = &'a Ahead>,
-) -> Option<String> {
+pub(super) fn turning_refusal<'a>(world: &World, setup: Option<&str>, mut ops: impl Iterator<Item = &'a Ahead>) -> Option<String> {
     // #89: the grid credits an undercut or ID groove with everything above
     // it. Only nose-cut Facing proves its turn removes the whole column.
     let lathe = crate::machine::kind_of_setup(world, setup) == crate::machine::Kind::Lathe;

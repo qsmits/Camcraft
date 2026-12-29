@@ -42,11 +42,7 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 /// The circle through three points: (centre, unit normal, radius), or
@@ -62,22 +58,13 @@ pub fn circumcircle(p0: [f64; 3], p1: [f64; 3], p2: [f64; 3]) -> Option<([f64; 3
         return None;
     }
     let (aa, bb) = (dot(a, a), dot(b, b));
-    let w = [
-        aa * b[0] - bb * a[0],
-        aa * b[1] - bb * a[1],
-        aa * b[2] - bb * a[2],
-    ];
+    let w = [aa * b[0] - bb * a[0], aa * b[1] - bb * a[1], aa * b[2] - bb * a[2]];
     let off = cross(w, n);
-    let c = [
-        p0[0] + off[0] / (2.0 * nn),
-        p0[1] + off[1] / (2.0 * nn),
-        p0[2] + off[2] / (2.0 * nn),
-    ];
+    let c = [p0[0] + off[0] / (2.0 * nn), p0[1] + off[1] / (2.0 * nn), p0[2] + off[2] / (2.0 * nn)];
     let r = dot(sub(p0, c), sub(p0, c)).sqrt();
     let m = nn.sqrt();
     let unit = [n[0] / m, n[1] / m, n[2] / m];
-    (c.iter().chain(unit.iter()).all(|v| v.is_finite()) && r.is_finite() && r > 0.0)
-        .then_some((c, unit, r))
+    (c.iter().chain(unit.iter()).all(|v| v.is_finite()) && r.is_finite() && r > 0.0).then_some((c, unit, r))
 }
 
 /// Fit a circle to a walked run's vertices (`pts`, in walk order; a closed
@@ -91,11 +78,7 @@ pub fn fit_arc(pts: &[[f64; 3]], closed: bool, edges: Vec<u32>) -> Option<ArcCen
     }
     // Three well-spread samples: thirds of the run.
     let n = if closed { pts.len() - 1 } else { pts.len() };
-    let (i1, i2) = if closed {
-        (n / 3, 2 * n / 3)
-    } else {
-        (n / 2, n - 1)
-    };
+    let (i1, i2) = if closed { (n / 3, 2 * n / 3) } else { (n / 2, n - 1) };
     let (centre, normal, radius) = circumcircle(*pts.first()?, *pts.get(i1)?, *pts.get(i2)?)?;
     let tol = (radius * ARC_REL_TOL).max(ARC_ABS_TOL);
     let on_circle = pts.iter().all(|p| {
@@ -103,11 +86,5 @@ pub fn fit_arc(pts: &[[f64; 3]], closed: bool, edges: Vec<u32>) -> Option<ArcCen
         let r = dot(d, d).sqrt();
         (r - radius).abs() <= tol && dot(d, normal).abs() <= tol
     });
-    on_circle.then_some(ArcCentre {
-        centre,
-        normal,
-        radius,
-        closed,
-        edges,
-    })
+    on_circle.then_some(ArcCentre { centre, normal, radius, closed, edges })
 }

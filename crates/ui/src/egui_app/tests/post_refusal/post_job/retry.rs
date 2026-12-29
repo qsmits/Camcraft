@@ -26,16 +26,8 @@ fn a_post_after_cancel_waits_and_writes_its_own_program() {
     let program = fs::read_to_string(&retry).unwrap_or_else(|err| panic!("{}: {err}", st.status));
     assert!(program.contains("M30"));
     assert!(st.post_refusal.is_none());
-    assert!(
-        st.post_view
-            .as_ref()
-            .is_some_and(|view| view.path == retry && view.program == program)
-    );
-    assert!(
-        st.post_jobs
-            .ended()
-            .is_some_and(|(end, _)| end == PostEnd::Written)
-    );
+    assert!(st.post_view.as_ref().is_some_and(|view| view.path == retry && view.program == program));
+    assert!(st.post_jobs.ended().is_some_and(|(end, _)| end == PostEnd::Written));
 }
 
 #[test]
@@ -57,26 +49,15 @@ fn correcting_a_refused_post_reuses_the_dialog_and_clears_the_refusal() {
     st.settle();
     assert_old(&dir);
     let refused_version = st.post_refusal.as_ref().unwrap().doc_version;
-    assert!(
-        st.post_dialog
-            .as_ref()
-            .is_some_and(|dialog| dialog.error.is_some() && dialog.file_name == "part.nc")
-    );
+    assert!(st.post_dialog.as_ref().is_some_and(|dialog| dialog.error.is_some() && dialog.file_name == "part.nc"));
 
     make_the_seed_postable(&mut h);
     let st = &mut h.state_mut().state;
     assert!(st.doc_version > refused_version);
-    assert_eq!(
-        st.post_refusal.as_ref().map(|refusal| refusal.doc_version),
-        Some(refused_version)
-    );
+    assert_eq!(st.post_refusal.as_ref().map(|refusal| refusal.doc_version), Some(refused_version));
     st.pending.push_back(apply());
     st.settle();
-    assert!(
-        fs::read_to_string(dir.nc()).unwrap().contains("M30"),
-        "{}",
-        st.status
-    );
+    assert!(fs::read_to_string(dir.nc()).unwrap().contains("M30"), "{}", st.status);
     assert!(st.post_refusal.is_none() && st.post_dialog.is_none());
     assert_eq!(st.post_last_name.as_deref(), Some("part.nc"));
 }
@@ -97,21 +78,13 @@ fn an_external_post_edit_refuses_the_previous_result_and_can_be_retried() {
     let st = &mut h.state_mut().state;
     st.settle();
     let refusal = st.post_refusal.as_ref().unwrap();
-    assert!(
-        refusal.reason.contains("external.cps changed while"),
-        "{}",
-        refusal.reason
-    );
+    assert!(refusal.reason.contains("external.cps changed while"), "{}", refusal.reason);
     assert_eq!(fs::read_to_string(dir.nc()).unwrap(), "OLD");
 
     press(&mut h, &dir.nc());
     let st = &mut h.state_mut().state;
     st.settle();
-    assert!(
-        fs::read_to_string(dir.nc()).unwrap().contains("M30"),
-        "{}",
-        st.status
-    );
+    assert!(fs::read_to_string(dir.nc()).unwrap().contains("M30"), "{}", st.status);
     assert!(st.post_refusal.is_none());
 }
 
@@ -134,22 +107,14 @@ fn replacing_the_output_folder_refuses_the_previous_result_and_can_be_retried() 
     let st = &mut h.state_mut().state;
     st.settle();
     let refusal = st.post_refusal.as_ref().unwrap();
-    assert!(
-        refusal.reason.contains("selected changed while"),
-        "{}",
-        refusal.reason
-    );
+    assert!(refusal.reason.contains("selected changed while"), "{}", refusal.reason);
     assert_eq!(fs::read_to_string(&file).unwrap(), "OTHER");
     assert_eq!(fs::read_to_string(previous.join("part.nc")).unwrap(), "OLD");
 
     press(&mut h, &file);
     let st = &mut h.state_mut().state;
     st.settle();
-    assert!(
-        fs::read_to_string(&file).unwrap().contains("M30"),
-        "{}",
-        st.status
-    );
+    assert!(fs::read_to_string(&file).unwrap().contains("M30"), "{}", st.status);
     assert_eq!(fs::read_to_string(previous.join("part.nc")).unwrap(), "OLD");
     assert!(st.post_refusal.is_none());
 }
@@ -165,13 +130,7 @@ fn a_planner_choice_posts_in_the_window_and_says_why() {
     press(&mut h, &dir.nc());
     let st = &h.state().state;
     assert!(!st.post_jobs.busy());
-    assert!(
-        st.status.contains(
-            "the post ran in the window: the copy cannot hold the session value of PlannerChoice"
-        ),
-        "{}",
-        st.status
-    );
+    assert!(st.status.contains("the post ran in the window: the copy cannot hold the session value of PlannerChoice"), "{}", st.status);
     let program = fs::read_to_string(dir.nc()).unwrap_or_else(|err| panic!("{}: {err}", st.status));
     assert!(program.contains("M30"));
 }
@@ -182,34 +141,21 @@ fn a_pending_post_uses_the_planner_preference_without_a_redraw() {
     use camcraft_app::operation::planner_choice::planner_choice;
 
     for reopen in [false, true] {
-        let (mut h, dir) = (
-            postable(),
-            Folder::new(&format!("pending-planner-{reopen}")),
-        );
+        let (mut h, dir) = (postable(), Folder::new(&format!("pending-planner-{reopen}")));
         let ctx = h.ctx.clone();
         let st = &mut h.state_mut().state;
         assert!(Staged::of(&st.world).is_ok());
         st.debug_v2_paths = true;
         let project = dir.0.join("saved.camproj");
         if reopen {
-            fs::write(
-                &project,
-                camcraft_app::project::save_text(&st.world).unwrap(),
-            )
-            .unwrap();
+            fs::write(&project, camcraft_app::project::save_text(&st.world).unwrap()).unwrap();
             st.discard_confirmed = true;
-            st.pending
-                .push_back(CommandKind::OpenProjectFile(project.clone()));
+            st.pending.push_back(CommandKind::OpenProjectFile(project.clone()));
         }
         st.pending.push_back(CommandKind::PostProgramFile(dir.nc()));
         st.advance_post_without_draw_test(&ctx, &mut Vec::new());
 
-        assert_eq!(
-            st.project_path.as_ref(),
-            reopen.then_some(&project),
-            "reopen {reopen}: {}",
-            st.status
-        );
+        assert_eq!(st.project_path.as_ref(), reopen.then_some(&project), "reopen {reopen}: {}", st.status);
         assert!(planner_choice(&st.world), "reopen {reopen}: {}", st.status);
         assert!(!st.post_jobs.busy(), "reopen {reopen}: {}", st.status);
         let written = dir.nc().exists();
@@ -220,14 +166,8 @@ fn a_pending_post_uses_the_planner_preference_without_a_redraw() {
             }
             Err(reason) => {
                 assert!(!written, "reopen {reopen}: {}", st.status);
-                assert_eq!(
-                    st.post_refusal
-                        .as_ref()
-                        .map(|refusal| refusal.reason.as_str()),
-                    Some(reason.as_str()),
-                    "reopen {reopen}: {}",
-                    st.status
-                );
+                assert_eq!(st.post_refusal.as_ref().map(|refusal| refusal.reason.as_str()), Some(reason.as_str()),
+                    "reopen {reopen}: {}", st.status);
             }
         }
     }
@@ -247,12 +187,5 @@ fn changing_the_planner_refuses_a_waiting_window_post() {
     h.state_mut().state.settle();
     assert_stale(&h, &dir);
     assert!(!second.exists());
-    assert_eq!(
-        h.state()
-            .state
-            .post_refusal
-            .as_ref()
-            .map(|refusal| &refusal.path),
-        Some(&second)
-    );
+    assert_eq!(h.state().state.post_refusal.as_ref().map(|refusal| &refusal.path), Some(&second));
 }

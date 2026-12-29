@@ -52,61 +52,28 @@ fn s_restore() -> Value {
 fn ids(tool: &str, a: &Map<String, Value>) -> Result<Vec<u32>, String> {
     let bad = || format!("{tool}: \"threads\" must be a list of thread ids from list_threads");
     let list = a.get("threads").and_then(Value::as_array).ok_or_else(bad)?;
-    list.iter()
-        .map(|v| {
-            v.as_u64()
-                .and_then(|n| u32::try_from(n).ok())
-                .ok_or_else(bad)
-        })
-        .collect()
+    list.iter().map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(bad)).collect()
 }
 
 fn replace_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    run(
-        env,
-        a,
-        "replace_threads",
-        "replaced",
-        EditThreadCallouts::replace,
-    )
+    run(env, a, "replace_threads", "replaced", EditThreadCallouts::replace)
 }
 
 fn restore_threads(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    run(
-        env,
-        a,
-        "restore_threads",
-        "restored",
-        EditThreadCallouts::restore,
-    )
+    run(env, a, "restore_threads", "restored", EditThreadCallouts::restore)
 }
 
 type Edit = fn(&World, &str, &[u32]) -> Result<EditThreadCallouts, CommandError>;
 
-fn run(
-    env: &mut Env,
-    a: &Map<String, Value>,
-    tool: &str,
-    done: &str,
-    edit: Edit,
-) -> Result<Value, String> {
+fn run(env: &mut Env, a: &Map<String, Value>, tool: &str, done: &str, edit: Edit) -> Result<Value, String> {
     let name = req_str(a, "model")?;
     let ids = ids(tool, a)?;
     let cmd = edit(env.session.world(), name, &ids).map_err(cmd_err)?;
-    let changed: Vec<Value> = cmd
-        .changed()
-        .iter()
-        .map(|c| json!({ "id": c.id, "thread": c.label(), "tap_drill_mm": fnum(c.tap_drill_mm) }))
-        .collect();
+    let changed: Vec<Value> = cmd.changed().iter().map(|c| json!({ "id": c.id, "thread": c.label(), "tap_drill_mm": fnum(c.tap_drill_mm) })).collect();
     let (world, history) = env.session.parts();
     cmd.run(history, world);
-    let entity = model::find_by_name(env.session.world(), name)
-        .ok_or_else(|| format!("{tool}: no model named {name:?}"))?;
-    let mut out = super::thread_tools::readout(
-        env.session.world(),
-        name,
-        &modeled_threads::read(env.session.world(), &entity),
-    );
+    let entity = model::find_by_name(env.session.world(), name).ok_or_else(|| format!("{tool}: no model named {name:?}"))?;
+    let mut out = super::thread_tools::readout(env.session.world(), name, &modeled_threads::read(env.session.world(), &entity));
     out[done] = Value::Array(changed);
     out["note"] = json!(if done == "replaced" {
         "The model changed: each named thread is now a plain bore at its tap-drill size. An operation must cut the thread. Detect the holes of its operations and generate them again."

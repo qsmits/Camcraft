@@ -30,9 +30,9 @@ use crate::geometry::Point3;
 use crate::path_picks::PathPicks;
 
 use super::arcs::{ARC_FIT_TOL, fit_arcs_sided};
+use super::trace_picks::seat_closed_rings;
 use super::face::GenError;
 use super::levels::{Motion, run_level_walks};
-use super::trace_picks::seat_closed_rings;
 
 /// One chamfer ride's numbers. `top_z` is the plane the chamfer's wide
 /// end opens in (the picked edge's top); both the authored break depth
@@ -82,10 +82,14 @@ impl ChamferParams {
             return Err(GenError::Invalid("chamfer width must be positive".into()));
         }
         if !self.minimum_cone_radius.is_finite() {
-            return Err(GenError::Invalid("tip offset must be finite".into()));
+            return Err(GenError::Invalid(
+                "tip offset must be finite".into(),
+            ));
         }
         if self.minimum_cone_radius < 0.0 {
-            return Err(GenError::Invalid("tip offset must be non-negative".into()));
+            return Err(GenError::Invalid(
+                "tip offset must be non-negative".into(),
+            ));
         }
         if !(0.0..90.0).contains(&self.angle_deg) {
             return Err(GenError::Invalid(
@@ -96,16 +100,10 @@ impl ChamferParams {
             return Err(GenError::Invalid("feeds must be positive".into()));
         }
         if self.clearance_z < self.top_z {
-            return Err(GenError::invalid_field(
-                "clearance plane below the chamfer's top plane",
-                GenError::CLEARANCE_FIELD,
-            ));
+            return Err(GenError::invalid_field("clearance plane below the chamfer's top plane", GenError::CLEARANCE_FIELD));
         }
         if self.retract_z.is_some_and(|rz| rz < self.top_z) {
-            return Err(GenError::invalid_field(
-                "retract plane sits inside the material",
-                GenError::RETRACT_FIELD,
-            ));
+            return Err(GenError::invalid_field("retract plane sits inside the material", GenError::RETRACT_FIELD));
         }
         Ok(())
     }
@@ -135,7 +133,9 @@ impl ChamferParams {
     /// The virtual cone tip that the CL move carries.
     #[must_use]
     pub fn tip_z(&self) -> f64 {
-        self.top_z - (self.minimum_cone_radius + self.width) * self.angle_deg.to_radians().tan()
+        self.top_z
+            - (self.minimum_cone_radius + self.width)
+                * self.angle_deg.to_radians().tan()
     }
 }
 
@@ -183,9 +183,7 @@ pub fn chamfer_picked(
     loops.sort_by(|x, y| y.area().abs().total_cmp(&x.area().abs()));
     let z = p.tip_z();
     if !z.is_finite() {
-        return Err(GenError::Invalid(
-            "virtual cone tip left the finite horizon".into(),
-        ));
+        return Err(GenError::Invalid("virtual cone tip left the finite horizon".into()));
     }
     let mut original: Vec<Vec<Point2>> = Vec::with_capacity(loops.len());
     for l in &loops {
@@ -203,15 +201,9 @@ pub fn chamfer_picked(
     let mut break_edges: Vec<Vec<Point2>> = original.clone();
     let mut notes: Vec<String> = Vec::new();
     let passes = if !picks.is_empty() {
-        let rings = original
-            .iter()
-            .map(|pass| {
-                pass.iter()
-                    .take(pass.len().saturating_sub(1))
-                    .copied()
-                    .collect()
-            })
-            .collect();
+        let rings = original.iter().map(|pass| {
+            pass.iter().take(pass.len().saturating_sub(1)).copied().collect()
+        }).collect();
         seat_closed_rings(rings, picks, reach, "2D Chamfer", "chamfer")?
     } else if p.minimum_cone_radius == 0.0 {
         original.clone()
@@ -292,17 +284,12 @@ pub fn chamfer_picked(
     // generatrix meets the wall at exactly one depth.
     let motion = ride_motion(p);
     let fit_tolerance = tolerance.min(ARC_FIT_TOL);
-    let walks: Vec<_> = passes
-        .iter()
+    let walks: Vec<_> = passes.iter()
         .map(|pass| fit_arcs_sided(pass, fit_tolerance, Some(p.climb)))
         .collect();
     run_level_walks(&mut b, &passes, &[z], &motion, Some(&walks), None, None);
     let cur = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
 
     let mut path = b.finish();
     if !path.all_finite() {
@@ -317,10 +304,7 @@ pub fn chamfer_picked(
     path.breaks = break_edges
         .iter()
         .map(|pass| EdgeBreak {
-            edge: pass
-                .iter()
-                .map(|q| Point3::new(q.x, q.y, p.top_z))
-                .collect(),
+            edge: pass.iter().map(|q| Point3::new(q.x, q.y, p.top_z)).collect(),
             depth: p.break_depth(),
             slope,
             volume: None,
@@ -341,10 +325,7 @@ pub(super) fn ride_motion(p: &ChamferParams) -> Motion {
 /// at the loop's seam, so that one stretch is never split in two there.
 fn seam_joined(mut stretches: Vec<Vec<Point2>>) -> Vec<Vec<Point2>> {
     if stretches.len() >= 2 {
-        let joins = match (
-            stretches.last().and_then(|s| s.last()),
-            stretches[0].first(),
-        ) {
+        let joins = match (stretches.last().and_then(|s| s.last()), stretches[0].first()) {
             (Some(end), Some(start)) => (end.x - start.x).hypot(end.y - start.y) < 1e-9,
             _ => false,
         };
@@ -360,10 +341,7 @@ fn seam_joined(mut stretches: Vec<Vec<Point2>>) -> Vec<Vec<Point2>> {
 
 /// The note that names one skipped stretch of a selected boundary.
 fn skipped_note(offset: f64, lost: &[Point2]) -> String {
-    let length: f64 = lost
-        .windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-        .sum();
+    let length: f64 = lost.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     let (a, b) = match (lost.first(), lost.last()) {
         (Some(a), Some(b)) => (*a, *b),
         _ => (Point2::new(0.0, 0.0), Point2::new(0.0, 0.0)),

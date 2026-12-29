@@ -23,23 +23,14 @@ fn digest(text: &str) -> String {
 }
 
 fn operations(s: &State) -> Vec<String> {
-    let mut names: Vec<String> = model::named_entities(&s.world)
-        .into_iter()
-        .filter(|(_, e)| model::operation_of(&s.world, e).is_some())
-        .map(|(n, _)| n)
-        .collect();
+    let mut names: Vec<String> = model::named_entities(&s.world).into_iter().filter(|(_, e)| model::operation_of(&s.world, e).is_some()).map(|(n, _)| n).collect();
     names.sort();
     names
 }
 
 fn params(s: &State, name: &str) -> String {
-    let op = model::find_by_name(&s.world, name)
-        .and_then(|e| model::operation_of(&s.world, &e))
-        .expect("the operation");
-    format!(
-        "{} {:?} {:?} {:?} {:?}",
-        op.tool, op.spindle_rpm, op.coolant, op.area, op.params
-    )
+    let op = model::find_by_name(&s.world, name).and_then(|e| model::operation_of(&s.world, &e)).expect("the operation");
+    format!("{} {:?} {:?} {:?} {:?}", op.tool, op.spindle_rpm, op.coolant, op.area, op.params)
 }
 
 /// Every group of the page of `name`, one after the other. Gives what changed.
@@ -91,15 +82,8 @@ fn a_look_at_the_page_of_a_new_operation_changes_nothing() {
         crate::actions::add_operation(s, i);
         s.drain_actions();
         h.run_steps(2);
-        let Some(name) = operations(&h.state().state)
-            .into_iter()
-            .find(|n| !before.contains(n))
-        else {
-            println!(
-                "LOOK {} is not made here: {}",
-                info.label,
-                h.state().state.status
-            );
+        let Some(name) = operations(&h.state().state).into_iter().find(|n| !before.contains(n)) else {
+            println!("LOOK {} is not made here: {}", info.label, h.state().state.status);
             continue;
         };
         made += 1;
@@ -123,25 +107,18 @@ fn a_look_at_the_example_projects_changes_nothing() {
         }
     }
     let mut files = Vec::new();
-    projects(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples"),
-        &mut files,
-    );
+    projects(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples"), &mut files);
     files.sort();
     let mut changed = Vec::new();
     for file in &files {
-        let loaded = load_document_text(&std::fs::read_to_string(file).expect("a project"))
-            .expect("it loads");
+        let loaded = load_document_text(&std::fs::read_to_string(file).expect("a project")).expect("it loads");
         let mut h = shell_harness();
         h.run_steps(1);
         let s = &mut h.state_mut().state;
         s.machines_pane.user_dir = Some(None);
         s.adopt_loaded_document(loaded);
         h.run_steps(2);
-        println!(
-            "LOOK file {}",
-            file.file_name().unwrap_or_default().to_string_lossy()
-        );
+        println!("LOOK file {}", file.file_name().unwrap_or_default().to_string_lossy());
         for name in operations(&h.state().state) {
             changed.extend(look(&mut h, &name));
         }

@@ -10,13 +10,11 @@
 //! Gate map (M4.4): covers camcraft_motion::finishing3d, camcraft_motion::verify.
 
 use camcraft_motion::cl::{Move, MoveKind, Toolpath};
-use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, GapLink, contour, contour_from, waterline,
-};
+use camcraft_motion::finishing3d::{contour, contour_from, waterline, Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geo2d::Region;
-use camcraft_motion::geometry::{Point3, Triangle, slice};
+use camcraft_motion::geometry::{slice, Point3, Triangle};
 use camcraft_motion::machining2d::PassStart;
-use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
+use camcraft_motion::verify::{verify, Mode, ToolGeom, VerifyContext, Warning};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.1;
@@ -30,92 +28,22 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 /// The stepped pocket of `finish3d.rs`: a 24 x 24 block, top at 10,
 /// with a 12 x 12 pocket down to a floor at 5.
 fn step_pocket() -> Vec<Triangle> {
-    let quad = |p: [Point3; 4]| {
-        vec![
-            Triangle::new(p[0], p[1], p[2]),
-            Triangle::new(p[0], p[2], p[3]),
-        ]
-    };
+    let quad = |p: [Point3; 4]| vec![Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])];
     let (t, f) = (TOP, FLOOR);
     let mut facets = Vec::new();
-    facets.extend(quad([
-        p3(-12.0, -12.0, t),
-        p3(12.0, -12.0, t),
-        p3(12.0, -6.0, t),
-        p3(-12.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        p3(-12.0, 6.0, t),
-        p3(12.0, 6.0, t),
-        p3(12.0, 12.0, t),
-        p3(-12.0, 12.0, t),
-    ]));
-    facets.extend(quad([
-        p3(-12.0, -6.0, t),
-        p3(-6.0, -6.0, t),
-        p3(-6.0, 6.0, t),
-        p3(-12.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        p3(6.0, -6.0, t),
-        p3(12.0, -6.0, t),
-        p3(12.0, 6.0, t),
-        p3(6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        p3(6.0, -6.0, f),
-        p3(-6.0, -6.0, f),
-        p3(-6.0, -6.0, t),
-        p3(6.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        p3(6.0, 6.0, f),
-        p3(6.0, -6.0, f),
-        p3(6.0, -6.0, t),
-        p3(6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        p3(-6.0, 6.0, f),
-        p3(6.0, 6.0, f),
-        p3(6.0, 6.0, t),
-        p3(-6.0, 6.0, t),
-    ]));
-    facets.extend(quad([
-        p3(-6.0, -6.0, f),
-        p3(-6.0, 6.0, f),
-        p3(-6.0, 6.0, t),
-        p3(-6.0, -6.0, t),
-    ]));
-    facets.extend(quad([
-        p3(-6.0, -6.0, f),
-        p3(6.0, -6.0, f),
-        p3(6.0, 6.0, f),
-        p3(-6.0, 6.0, f),
-    ]));
-    facets.extend(quad([
-        p3(-12.0, -12.0, 0.0),
-        p3(12.0, -12.0, 0.0),
-        p3(12.0, -12.0, t),
-        p3(-12.0, -12.0, t),
-    ]));
-    facets.extend(quad([
-        p3(12.0, -12.0, 0.0),
-        p3(12.0, 12.0, 0.0),
-        p3(12.0, 12.0, t),
-        p3(12.0, -12.0, t),
-    ]));
-    facets.extend(quad([
-        p3(12.0, 12.0, 0.0),
-        p3(-12.0, 12.0, 0.0),
-        p3(-12.0, 12.0, t),
-        p3(12.0, 12.0, t),
-    ]));
-    facets.extend(quad([
-        p3(-12.0, 12.0, 0.0),
-        p3(-12.0, -12.0, 0.0),
-        p3(-12.0, -12.0, t),
-        p3(-12.0, 12.0, t),
-    ]));
+    facets.extend(quad([p3(-12.0, -12.0, t), p3(12.0, -12.0, t), p3(12.0, -6.0, t), p3(-12.0, -6.0, t)]));
+    facets.extend(quad([p3(-12.0, 6.0, t), p3(12.0, 6.0, t), p3(12.0, 12.0, t), p3(-12.0, 12.0, t)]));
+    facets.extend(quad([p3(-12.0, -6.0, t), p3(-6.0, -6.0, t), p3(-6.0, 6.0, t), p3(-12.0, 6.0, t)]));
+    facets.extend(quad([p3(6.0, -6.0, t), p3(12.0, -6.0, t), p3(12.0, 6.0, t), p3(6.0, 6.0, t)]));
+    facets.extend(quad([p3(6.0, -6.0, f), p3(-6.0, -6.0, f), p3(-6.0, -6.0, t), p3(6.0, -6.0, t)]));
+    facets.extend(quad([p3(6.0, 6.0, f), p3(6.0, -6.0, f), p3(6.0, -6.0, t), p3(6.0, 6.0, t)]));
+    facets.extend(quad([p3(-6.0, 6.0, f), p3(6.0, 6.0, f), p3(6.0, 6.0, t), p3(-6.0, 6.0, t)]));
+    facets.extend(quad([p3(-6.0, -6.0, f), p3(-6.0, 6.0, f), p3(-6.0, 6.0, t), p3(-6.0, -6.0, t)]));
+    facets.extend(quad([p3(-6.0, -6.0, f), p3(6.0, -6.0, f), p3(6.0, 6.0, f), p3(-6.0, 6.0, f)]));
+    facets.extend(quad([p3(-12.0, -12.0, 0.0), p3(12.0, -12.0, 0.0), p3(12.0, -12.0, t), p3(-12.0, -12.0, t)]));
+    facets.extend(quad([p3(12.0, -12.0, 0.0), p3(12.0, 12.0, 0.0), p3(12.0, 12.0, t), p3(12.0, -12.0, t)]));
+    facets.extend(quad([p3(12.0, 12.0, 0.0), p3(-12.0, 12.0, 0.0), p3(-12.0, 12.0, t), p3(12.0, 12.0, t)]));
+    facets.extend(quad([p3(-12.0, 12.0, 0.0), p3(-12.0, -12.0, 0.0), p3(-12.0, -12.0, t), p3(-12.0, 12.0, t)]));
     facets
 }
 
@@ -154,11 +82,7 @@ fn descents_at_run_end(t: &Toolpath) -> Vec<(Move, Move, Move)> {
     for i in 1..m.len().saturating_sub(1) {
         let (a, d) = (&m[i - 1], &m[i]);
         let same_xy = (a.to.x - d.to.x).hypot(a.to.y - d.to.y) < 1e-9;
-        if a.kind == MoveKind::Feed
-            && same_xy
-            && d.to.z < a.to.z - 1e-6
-            && m[i + 1].kind == MoveKind::Rapid
-        {
+        if a.kind == MoveKind::Feed && same_xy && d.to.z < a.to.z - 1e-6 && m[i + 1].kind == MoveKind::Rapid {
             out.push((*a, *d, m[i + 1]));
         }
     }
@@ -225,10 +149,7 @@ fn verify_at(facets: &[Triangle], t: &Toolpath, stock_top: f64) -> Vec<Warning> 
         spindle: None,
         ..Default::default()
     };
-    verify(t, &cx)
-        .into_iter()
-        .filter(|w| w.blocks_post())
-        .collect()
+    verify(t, &cx).into_iter().filter(|w| w.blocks_post()).collect()
 }
 
 /// The fault case: retract at 7, between the floor (5) and the top
@@ -241,10 +162,7 @@ fn a_retract_below_the_high_run_never_takes_the_tool_into_the_part() {
     let t = contour(&f, &params(Some(7.0))).expect("pocket contour");
     let downs = descents_at_run_end(&t);
     for (a, d, n) in &downs {
-        eprintln!(
-            "run end {:?} -> {:?} {:?} -> {:?} {:?}",
-            a.to, d.kind, d.to, n.kind, n.to
-        );
+        eprintln!("run end {:?} -> {:?} {:?} -> {:?} {:?}", a.to, d.kind, d.to, n.kind, n.to);
     }
     let through = rapids_through_block(&t);
     for (a, b) in &through {
@@ -252,11 +170,7 @@ fn a_retract_below_the_high_run_never_takes_the_tool_into_the_part() {
     }
     // The hop from the last top pass to the first floor pass: the move
     // after the run end at (7.352421, -7.352421, 10) (#3627's reading).
-    if let Some(i) = t.moves.iter().position(|m| {
-        m.kind == MoveKind::Feed
-            && (m.to.x - 7.352421).abs() < 1e-6
-            && (m.to.y + 7.352421).abs() < 1e-6
-    }) {
+    if let Some(i) = t.moves.iter().position(|m| m.kind == MoveKind::Feed && (m.to.x - 7.352421).abs() < 1e-6 && (m.to.y + 7.352421).abs() < 1e-6) {
         for m in t.moves.iter().skip(i).take(4) {
             eprintln!("hop: {:?} {:?}", m.kind, m.to);
         }
@@ -264,16 +178,10 @@ fn a_retract_below_the_high_run_never_takes_the_tool_into_the_part() {
     let blocking = verify_finish(&f, &t);
     assert_eq!(blocking, Vec::new(), "the verifier finds the hop");
     assert!(
-        downs
-            .iter()
-            .all(|(a, d, _)| a.to.z < TOP - 1e-6 || d.to.z >= TOP - 1e-6),
+        downs.iter().all(|(a, d, _)| a.to.z < TOP - 1e-6 || d.to.z >= TOP - 1e-6),
         "the hop takes the tool down at the end of a run on the top: {downs:?}"
     );
-    assert_eq!(
-        through,
-        Vec::new(),
-        "a rapid crosses the block below its top"
-    );
+    assert_eq!(through, Vec::new(), "a rapid crosses the block below its top");
 }
 
 /// The usual setup: no retract plane (the hop goes to clearance) and a
@@ -284,109 +192,33 @@ fn a_retract_above_the_part_hops_clean() {
     for rz in [None, Some(15.0)] {
         let t = contour(&f, &params(rz)).expect("pocket contour");
         assert!(
-            descents_at_run_end(&t)
-                .iter()
-                .all(|(a, d, _)| d.to.z >= a.to.z - 1e-6),
+            descents_at_run_end(&t).iter().all(|(a, d, _)| d.to.z >= a.to.z - 1e-6),
             "retract {rz:?}: a descent at a run end"
         );
         assert_eq!(rapids_through_block(&t), Vec::new(), "retract {rz:?}");
-        assert_eq!(
-            verify_finish(&f, &t),
-            Vec::new(),
-            "retract {rz:?}: the verifier agrees"
-        );
+        assert_eq!(verify_finish(&f, &t), Vec::new(), "retract {rz:?}: the verifier agrees");
     }
 }
 
 /// A convex part: a mesa, top at 10 over (-4..4)^2, on a base at 5 over
 /// (-12..12)^2, outer walls down to 0.
 fn mesa() -> Vec<Triangle> {
-    let quad = |p: [Point3; 4]| {
-        vec![
-            Triangle::new(p[0], p[1], p[2]),
-            Triangle::new(p[0], p[2], p[3]),
-        ]
-    };
+    let quad = |p: [Point3; 4]| vec![Triangle::new(p[0], p[1], p[2]), Triangle::new(p[0], p[2], p[3])];
     let (t, b) = (TOP, FLOOR);
     let mut f = Vec::new();
-    f.extend(quad([
-        p3(-4.0, -4.0, t),
-        p3(4.0, -4.0, t),
-        p3(4.0, 4.0, t),
-        p3(-4.0, 4.0, t),
-    ]));
-    f.extend(quad([
-        p3(-4.0, -4.0, b),
-        p3(4.0, -4.0, b),
-        p3(4.0, -4.0, t),
-        p3(-4.0, -4.0, t),
-    ]));
-    f.extend(quad([
-        p3(4.0, -4.0, b),
-        p3(4.0, 4.0, b),
-        p3(4.0, 4.0, t),
-        p3(4.0, -4.0, t),
-    ]));
-    f.extend(quad([
-        p3(4.0, 4.0, b),
-        p3(-4.0, 4.0, b),
-        p3(-4.0, 4.0, t),
-        p3(4.0, 4.0, t),
-    ]));
-    f.extend(quad([
-        p3(-4.0, 4.0, b),
-        p3(-4.0, -4.0, b),
-        p3(-4.0, -4.0, t),
-        p3(-4.0, 4.0, t),
-    ]));
-    f.extend(quad([
-        p3(-12.0, -12.0, b),
-        p3(12.0, -12.0, b),
-        p3(12.0, -4.0, b),
-        p3(-12.0, -4.0, b),
-    ]));
-    f.extend(quad([
-        p3(-12.0, 4.0, b),
-        p3(12.0, 4.0, b),
-        p3(12.0, 12.0, b),
-        p3(-12.0, 12.0, b),
-    ]));
-    f.extend(quad([
-        p3(-12.0, -4.0, b),
-        p3(-4.0, -4.0, b),
-        p3(-4.0, 4.0, b),
-        p3(-12.0, 4.0, b),
-    ]));
-    f.extend(quad([
-        p3(4.0, -4.0, b),
-        p3(12.0, -4.0, b),
-        p3(12.0, 4.0, b),
-        p3(4.0, 4.0, b),
-    ]));
-    f.extend(quad([
-        p3(-12.0, -12.0, 0.0),
-        p3(12.0, -12.0, 0.0),
-        p3(12.0, -12.0, b),
-        p3(-12.0, -12.0, b),
-    ]));
-    f.extend(quad([
-        p3(12.0, -12.0, 0.0),
-        p3(12.0, 12.0, 0.0),
-        p3(12.0, 12.0, b),
-        p3(12.0, -12.0, b),
-    ]));
-    f.extend(quad([
-        p3(12.0, 12.0, 0.0),
-        p3(-12.0, 12.0, 0.0),
-        p3(-12.0, 12.0, b),
-        p3(12.0, 12.0, b),
-    ]));
-    f.extend(quad([
-        p3(-12.0, 12.0, 0.0),
-        p3(-12.0, -12.0, 0.0),
-        p3(-12.0, -12.0, b),
-        p3(-12.0, 12.0, b),
-    ]));
+    f.extend(quad([p3(-4.0, -4.0, t), p3(4.0, -4.0, t), p3(4.0, 4.0, t), p3(-4.0, 4.0, t)]));
+    f.extend(quad([p3(-4.0, -4.0, b), p3(4.0, -4.0, b), p3(4.0, -4.0, t), p3(-4.0, -4.0, t)]));
+    f.extend(quad([p3(4.0, -4.0, b), p3(4.0, 4.0, b), p3(4.0, 4.0, t), p3(4.0, -4.0, t)]));
+    f.extend(quad([p3(4.0, 4.0, b), p3(-4.0, 4.0, b), p3(-4.0, 4.0, t), p3(4.0, 4.0, t)]));
+    f.extend(quad([p3(-4.0, 4.0, b), p3(-4.0, -4.0, b), p3(-4.0, -4.0, t), p3(-4.0, 4.0, t)]));
+    f.extend(quad([p3(-12.0, -12.0, b), p3(12.0, -12.0, b), p3(12.0, -4.0, b), p3(-12.0, -4.0, b)]));
+    f.extend(quad([p3(-12.0, 4.0, b), p3(12.0, 4.0, b), p3(12.0, 12.0, b), p3(-12.0, 12.0, b)]));
+    f.extend(quad([p3(-12.0, -4.0, b), p3(-4.0, -4.0, b), p3(-4.0, 4.0, b), p3(-12.0, 4.0, b)]));
+    f.extend(quad([p3(4.0, -4.0, b), p3(12.0, -4.0, b), p3(12.0, 4.0, b), p3(4.0, 4.0, b)]));
+    f.extend(quad([p3(-12.0, -12.0, 0.0), p3(12.0, -12.0, 0.0), p3(12.0, -12.0, b), p3(-12.0, -12.0, b)]));
+    f.extend(quad([p3(12.0, -12.0, 0.0), p3(12.0, 12.0, 0.0), p3(12.0, 12.0, b), p3(12.0, -12.0, b)]));
+    f.extend(quad([p3(12.0, 12.0, 0.0), p3(-12.0, 12.0, 0.0), p3(-12.0, 12.0, b), p3(12.0, 12.0, b)]));
+    f.extend(quad([p3(-12.0, 12.0, 0.0), p3(-12.0, -12.0, 0.0), p3(-12.0, -12.0, b), p3(-12.0, 12.0, b)]));
     f
 }
 
@@ -422,16 +254,10 @@ fn inside_first_on_a_convex_part_with_a_low_retract_never_digs_in() {
     let t = contour_from(&f, &params(Some(7.0)), PassStart::Inside).expect("mesa contour");
     let downs = descents_at_run_end(&t);
     assert!(
-        downs
-            .iter()
-            .all(|(a, d, _)| a.to.z < TOP - 1e-6 || d.to.z >= TOP - 1e-6),
+        downs.iter().all(|(a, d, _)| a.to.z < TOP - 1e-6 || d.to.z >= TOP - 1e-6),
         "the hop takes the tool down at the end of a run on the mesa top: {downs:?}"
     );
-    assert_eq!(
-        rapids_through_mesa(&t),
-        Vec::new(),
-        "a rapid crosses the mesa below its top"
-    );
+    assert_eq!(rapids_through_mesa(&t), Vec::new(), "a rapid crosses the mesa below its top");
     // No gouge. The verifier still holds the post for the hops between
     // the base passes at the retract plane (z 7): it reads the stock as
     // uncut up to its top (z 10), so a rapid below that is "in stock".
@@ -465,14 +291,7 @@ fn waterline_bosses() -> Vec<Triangle> {
             p3(xmax, ymax, TOP),
             p3(xmin, ymax, TOP),
         ];
-        for [a, b, c, d] in [
-            [0, 3, 2, 1],
-            [4, 5, 6, 7],
-            [0, 1, 5, 4],
-            [1, 2, 6, 5],
-            [2, 3, 7, 6],
-            [3, 0, 4, 7],
-        ] {
+        for [a, b, c, d] in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] {
             facets.push(Triangle::new(corners[a], corners[b], corners[c]));
             facets.push(Triangle::new(corners[a], corners[c], corners[d]));
         }
@@ -496,11 +315,7 @@ fn waterline_ring_hop_clears_the_boss_and_keeps_a_safe_retract() {
     let mut chords = Vec::new();
     for (retract, expected_z) in [(7.0, clearance), (13.0, 13.0)] {
         let path = waterline(&facets, &waterline_params(retract)).expect("two waterline rings");
-        assert_eq!(
-            verify_finish(&facets, &path),
-            Vec::new(),
-            "retract Z{retract}"
-        );
+        assert_eq!(verify_finish(&facets, &path), Vec::new(), "retract Z{retract}");
         let hops: Vec<_> = path
             .moves
             .iter()
@@ -521,11 +336,7 @@ fn waterline_keeps_a_low_hop_that_clears_the_model() {
     let baseline = waterline(&facets, &p).expect("two waterline rings");
     // This facet raises the model top above the retract plane without
     // reaching the ring level or the link between the bosses.
-    facets.push(Triangle::new(
-        p3(80.0, 80.0, 20.0),
-        p3(90.0, 80.0, 20.0),
-        p3(80.0, 90.0, 20.0),
-    ));
+    facets.push(Triangle::new(p3(80.0, 80.0, 20.0), p3(90.0, 80.0, 20.0), p3(80.0, 90.0, 20.0)));
     let path = waterline(&facets, &p).expect("two waterline rings below the distant facet");
     assert_eq!(path.moves, baseline.moves);
 }

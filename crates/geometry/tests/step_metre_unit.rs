@@ -19,8 +19,7 @@ const CHORD: f64 = 0.005;
 
 #[test]
 fn a_metre_step_meshes_at_the_cap_with_a_measured_deviation() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/sample_ap214.step");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/sample_ap214.step");
     let bytes = std::fs::read(path).expect("read");
     let read = step::parse(&bytes, BUDGET, CHORD).expect("the metre sample meshes");
     assert_eq!(read.chord_mm, CHORD, "meshed at the cap, not coarser");

@@ -39,10 +39,7 @@ fn named(at: Point2) -> String {
 /// does, for its own spot, and says so).
 fn room(center: &Region, p: &PocketParams, at: Point2) -> Result<EntryRoom, GenError> {
     if !(at.x.is_finite() && at.y.is_finite()) {
-        return Err(GenError::Invalid(format!(
-            "2D Adaptive: the {} is not a finite point - clear it or state a number",
-            named(at)
-        )));
+        return Err(GenError::Invalid(format!("2D Adaptive: the {} is not a finite point - clear it or state a number", named(at))));
     }
     let helix = match p.entry {
         Entry3D::Helix => true,
@@ -66,27 +63,15 @@ fn room(center: &Region, p: &PocketParams, at: Point2) -> Result<EntryRoom, GenE
         return Err(GenError::Invalid(format!(
             "2D Adaptive: the {} has {clear:.3} mm of room to the wall of the area that the tool centre can reach, and the {} needs {:.3} mm - pick where it fits, lower the helix radius or clear the start point",
             named(at),
-            if helix {
-                format!("helix of radius {hr:.3}")
-            } else {
-                "dive".to_owned()
-            },
+            if helix { format!("helix of radius {hr:.3}") } else { "dive".to_owned() },
             hr + ROOM_SLACK
         )));
     }
     let tess = triangle_about(at, hr + ROOM_SLACK)?;
     let spot = dive_room(&tess, if helix { hr + 1e-3 } else { 0.0 });
     match spot {
-        Some(s) if (s.x - at.x).hypot(s.y - at.y) <= SPOT_TOL => Ok(EntryRoom {
-            seed: s,
-            clear: clear - 1e-6,
-            helix_r: hr,
-            tess,
-        }),
-        _ => Err(GenError::Invalid(format!(
-            "2D Adaptive: the entry finds no room at the {} - pick another place or clear it",
-            named(at)
-        ))),
+        Some(s) if (s.x - at.x).hypot(s.y - at.y) <= SPOT_TOL => Ok(EntryRoom { seed: s, clear: clear - 1e-6, helix_r: hr, tess }),
+        _ => Err(GenError::Invalid(format!("2D Adaptive: the entry finds no room at the {} - pick another place or clear it", named(at)))),
     }
 }
 
@@ -98,13 +83,7 @@ fn room(center: &Region, p: &PocketParams, at: Point2) -> Result<EntryRoom, GenE
 /// # Errors
 /// The plan's own refusals, and a point that the entry or the plan cannot
 /// hold, by name.
-pub(super) fn passes_at(
-    center: &Region,
-    p: &PocketParams,
-    what: &str,
-    side: &StartSide,
-    at: Point2,
-) -> Result<Planned, GenError> {
+pub(super) fn passes_at(center: &Region, p: &PocketParams, what: &str, side: &StartSide, at: Point2) -> Result<Planned, GenError> {
     if side.start != PassStart::Auto {
         return Err(GenError::Invalid(format!(
             "2D Adaptive: the {} is read with Pass starts at Auto only - {} has its own start; change Pass starts at or clear the start point",
@@ -113,25 +92,10 @@ pub(super) fn passes_at(
         )));
     }
     let seat = room(center, p, at)?;
-    let (passes, notes, strategy, room, joins) = adaptive_ordered(
-        None,
-        center,
-        p,
-        what,
-        false,
-        None,
-        PassStart::Auto,
-        side.around_part,
-        Some(seat),
-    )?;
-    let held = room
-        .as_ref()
-        .is_some_and(|r| (r.seed.x - at.x).hypot(r.seed.y - at.y) <= SPOT_TOL);
+    let (passes, notes, strategy, room, joins) = adaptive_ordered(None, center, p, what, false, None, PassStart::Auto, side.around_part, Some(seat))?;
+    let held = room.as_ref().is_some_and(|r| (r.seed.x - at.x).hypot(r.seed.y - at.y) <= SPOT_TOL);
     if strategy != PocketStrategy::Adaptive || !held {
-        let why = notes
-            .iter()
-            .find(|n| n.contains(RINGS_FALLBACK))
-            .map_or("the plan does not start there".to_owned(), |n| n.clone());
+        let why = notes.iter().find(|n| n.contains(RINGS_FALLBACK)).map_or("the plan does not start there".to_owned(), |n| n.clone());
         return Err(GenError::Invalid(format!(
             "2D Adaptive: the {} cannot hold the HSM plan - {why}; pick another place, or clear the start point (a pick never changes what the plan cuts)",
             named(at)

@@ -14,16 +14,14 @@
 
 use camcraft_app::machine::parse_mch;
 use camcraft_app::post::{engine, machine};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::Path;
 
 /// One section: a rapid over the start, a plunge, one feed.
 const STREAM: &str = "PARAM SpindleSpeed 2000\nTOOL 1 T1\nSECTION\nRapid X 0 Y 0 Z 5000\nFeed X 1000 Y 0 Z -1000 F 500000\nENDSECTION\n";
 
 fn cps(post: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../assets/posts")
-        .join(format!("{post}.cps"));
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts").join(format!("{post}.cps"));
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{post}: {e}"))
 }
 
@@ -53,12 +51,7 @@ fn doors(length: &str) -> Vec<Value> {
 }
 
 fn is_motion(line: &str) -> bool {
-    line.split_whitespace().any(|w| {
-        matches!(
-            w,
-            "G0" | "G00" | "G1" | "G01" | "G2" | "G02" | "G3" | "G03" | "G28" | "G53"
-        )
-    })
+    line.split_whitespace().any(|w| matches!(w, "G0" | "G00" | "G1" | "G01" | "G2" | "G02" | "G3" | "G03" | "G28" | "G53"))
 }
 
 /// The unit word is written, before the first motion line, on no
@@ -68,21 +61,14 @@ fn states_unit(post: &str, word: &str) {
     for m in [vec![Value::Null], doors("mm"), doors("inch")].concat() {
         let out = engine::run(&cps(post), &m, STREAM).expect("posts");
         let p = &out.program;
-        let unit = p
-            .lines()
-            .position(|l| l.split_whitespace().any(|w| w == word));
+        let unit = p.lines().position(|l| l.split_whitespace().any(|w| w == word));
         let first_move = p.lines().position(is_motion);
         match (unit, first_move) {
-            (Some(u), Some(f)) => {
-                assert!(u < f, "{post}: `{word}` after the first motion line:\n{p}")
-            }
+            (Some(u), Some(f)) => assert!(u < f, "{post}: `{word}` after the first motion line:\n{p}"),
             _ => panic!("{post}: no `{word}` or no motion:\n{p}"),
         }
         for other in ["G20", "G70", "G700"] {
-            assert!(
-                !p.split_whitespace().any(|w| w == other),
-                "{post}: inch word `{other}`:\n{p}"
-            );
+            assert!(!p.split_whitespace().any(|w| w == other), "{post}: inch word `{other}`:\n{p}");
         }
     }
 }

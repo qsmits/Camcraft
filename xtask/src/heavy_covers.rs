@@ -18,9 +18,7 @@ pub struct Cover {
 /// Parses `<PR>:<sha>` (a `#` before the number is permitted). The sha is 7 to 40 hex digits.
 pub fn parse(v: &str) -> Result<Cover, String> {
     let bad = |why: &str| format!("--covers '{v}': {why} (the form is --covers <PR>:<head sha>)");
-    let (pr, sha) = v
-        .split_once(':')
-        .ok_or_else(|| bad("no ':' between the PR and the sha"))?;
+    let (pr, sha) = v.split_once(':').ok_or_else(|| bad("no ':' between the PR and the sha"))?;
     let pr: u32 = pr
         .trim_start_matches('#')
         .parse()
@@ -30,10 +28,7 @@ pub fn parse(v: &str) -> Result<Cover, String> {
     if !(7..=40).contains(&sha.len()) || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(bad("the sha is not 7 to 40 hex digits"));
     }
-    Ok(Cover {
-        pr,
-        sha: sha.to_ascii_lowercase(),
-    })
+    Ok(Cover { pr, sha: sha.to_ascii_lowercase() })
 }
 
 /// `git -C root <args>`: the exit code and the trimmed stdout, whatever the code.
@@ -44,10 +39,7 @@ fn git_status(root: &Path, args: &[&str]) -> Result<(i32, String), String> {
         .args(args)
         .output()
         .map_err(|e| format!("git {}: {e}", args.join(" ")))?;
-    Ok((
-        out.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&out.stdout).trim().to_string(),
-    ))
+    Ok((out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stdout).trim().to_string()))
 }
 
 /// The trial tree that a heavy run covers: each named head (full sha), the hash of `HEAD^{tree}`, and
@@ -66,20 +58,9 @@ pub struct Trial {
 pub fn check(root: &Path, covers: &[Cover], base: &str) -> Result<Trial, String> {
     let mut full = Vec::new();
     for c in covers {
-        let (code, sha) = git_status(
-            root,
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("{}^{{commit}}", c.sha),
-            ],
-        )?;
+        let (code, sha) = git_status(root, &["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", c.sha)])?;
         if code != 0 || sha.is_empty() {
-            return Err(format!(
-                "--covers #{} {}: no such commit in this repository (fetch the PR head first)",
-                c.pr, c.sha
-            ));
+            return Err(format!("--covers #{} {}: no such commit in this repository (fetch the PR head first)", c.pr, c.sha));
         }
         let (code, _) = git_status(root, &["merge-base", "--is-ancestor", &sha, "HEAD"])?;
         if code != 0 {
@@ -103,25 +84,14 @@ pub fn check(root: &Path, covers: &[Cover], base: &str) -> Result<Trial, String>
     }
     let (code, base_sha) = git_status(root, &["merge-base", base, "HEAD"])?;
     if code != 0 || base_sha.is_empty() {
-        return Err(format!(
-            "no merge base of HEAD with '{base}': the trial tree must be built on {base}"
-        ));
+        return Err(format!("no merge base of HEAD with '{base}': the trial tree must be built on {base}"));
     }
-    Ok(Trial {
-        covers: full,
-        tree,
-        base: base.to_string(),
-        base_sha,
-    })
+    Ok(Trial { covers: full, tree, base: base.to_string(), base_sha })
 }
 
 /// The header lines: one `covers: #<PR> <sha>` for each head, `tree: <hash>`, then `base: <ref> <sha>`.
 pub fn header(t: &Trial) -> Vec<String> {
-    let mut l: Vec<String> = t
-        .covers
-        .iter()
-        .map(|c| format!("covers: #{} {}", c.pr, c.sha))
-        .collect();
+    let mut l: Vec<String> = t.covers.iter().map(|c| format!("covers: #{} {}", c.pr, c.sha)).collect();
     l.push(format!("tree: {}", t.tree));
     l.push(format!("base: {} {}", t.base, t.base_sha));
     l
@@ -150,13 +120,7 @@ pub fn verdict(planned: usize, ran: usize, failed: usize, void: bool) -> &'stati
 pub type StepResult = (String, bool, u64, String);
 
 /// The text of `covers.txt`: the header, one line for each step (`lanes:`), the counts and the verdict.
-pub fn record(
-    t: &Trial,
-    planned: usize,
-    steps: &[StepResult],
-    wall_min: f64,
-    void: bool,
-) -> String {
+pub fn record(t: &Trial, planned: usize, steps: &[StepResult], wall_min: f64, void: bool) -> String {
     let mut s = header(t).join("\n");
     s.push_str("\nlanes:\n");
     if planned == 0 {
@@ -164,20 +128,14 @@ pub fn record(
     }
     for (name, ok, secs, note) in steps {
         let row = crate::exec::gpu_report::report_row(*ok, false, note);
-        let note = if note.is_empty() {
-            String::new()
-        } else {
-            format!("  {note}")
-        };
+        let note = if note.is_empty() { String::new() } else { format!("  {note}") };
         s.push_str(&format!("  {row:<4} {secs:>5}s  {name}{note}\n"));
     }
     let bad = steps.iter().filter(|s| !s.1).count();
     let ok = steps.len() - bad;
     // #3431: `ran` counts plan steps (a split step when each shard has a row); ok and failed count rows.
     let ran = crate::shard::whole_steps(steps.iter().map(|s| s.0.as_str()));
-    s.push_str(&format!(
-        "counts: {planned} planned, {ran} ran, {ok} ok, {bad} failed\n"
-    ));
+    s.push_str(&format!("counts: {planned} planned, {ran} ran, {ok} ok, {bad} failed\n"));
     s.push_str(&format!("wall: {wall_min:.1} min\n"));
     s.push_str(&format!("verdict: {}\n", verdict(planned, ran, bad, void)));
     s
@@ -194,25 +152,11 @@ pub fn write(run: &Run, t: &Trial, planned: usize) -> Result<Vec<String>, String
         }
         return Ok(lines);
     }
-    let steps: Vec<StepResult> = run
-        .done
-        .iter()
-        .map(|d| (d.name.clone(), d.ok, d.secs, d.note.clone()))
-        .collect();
-    let text = record(
-        t,
-        planned,
-        &steps,
-        run.clock.elapsed().as_secs_f64() / 60.0,
-        run.void.is_some(),
-    );
+    let steps: Vec<StepResult> = run.done.iter().map(|d| (d.name.clone(), d.ok, d.secs, d.note.clone())).collect();
+    let text = record(t, planned, &steps, run.clock.elapsed().as_secs_f64() / 60.0, run.void.is_some());
     let path = run.log_dir.join("covers.txt");
     std::fs::write(&path, &text).map_err(|e| format!("write {}: {e}", path.display()))?;
-    lines.extend(
-        text.lines()
-            .filter(|l| l.starts_with("counts:") || l.starts_with("verdict:"))
-            .map(String::from),
-    );
+    lines.extend(text.lines().filter(|l| l.starts_with("counts:") || l.starts_with("verdict:")).map(String::from));
     if planned == 0 {
         lines.push(NO_LANE.to_string());
     }

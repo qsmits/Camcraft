@@ -35,16 +35,10 @@ fn the_label_ends_after_a_successful_regenerate() {
     let mut h = contour();
     make_stale(&mut h);
     assert!(shown(&h));
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::GenerateOperation("Contour1".into()));
+    h.state_mut().state.pending.push_back(CommandKind::GenerateOperation("Contour1".into()));
     h.state_mut().state.settle();
     h.run_steps(3);
-    assert!(
-        !shown(&h),
-        "regenerated: the path is current, the label is gone"
-    );
+    assert!(!shown(&h), "regenerated: the path is current, the label is gone");
 }
 
 #[test]
@@ -63,19 +57,13 @@ fn the_label_stays_after_a_failed_regenerate() {
 #[test]
 fn the_label_is_a_state_word_and_the_action_only() {
     assert_eq!(CACHED_NOTE, "Cached path \u{b7} regenerate");
-    assert!(
-        !CACHED_NOTE.contains('.'),
-        "no reason sentence on the viewport"
-    );
+    assert!(!CACHED_NOTE.contains('.'), "no reason sentence on the viewport");
 }
 
 #[test]
 fn a_failed_first_run_with_no_cached_path_shows_no_label() {
     let mut h = contour();
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::ClearToolpath("Contour1".into()));
+    h.state_mut().state.pending.push_back(CommandKind::ClearToolpath("Contour1".into()));
     h.run_steps(3);
     let (tx, rx) = std::sync::mpsc::channel();
     h.state_mut().state.gen_jobs.run_with("Contour1", rx);
@@ -93,10 +81,7 @@ fn only_a_shown_path_is_asked_for_its_status_and_a_change_is_read_at_once() {
     let reads = || STATUS_READS.with(std::cell::Cell::get);
     let before = reads();
     h.run_steps(10);
-    assert!(
-        reads() - before >= 10,
-        "the selected path is read on each painted frame"
-    );
+    assert!(reads() - before >= 10, "the selected path is read on each painted frame");
     // A hidden path is not asked at all.
     h.state_mut().state.hidden_paths.push("Contour1".into());
     h.run_steps(2);

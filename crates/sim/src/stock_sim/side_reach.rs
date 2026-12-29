@@ -93,11 +93,7 @@ impl Side<'_> {
         for cut in &h.cuts {
             let r = cut.reach();
             // A cut that ends further in than each read leaves nothing out here.
-            let outermost = if self.sign > 0.0 {
-                r[2 * out + 1]
-            } else {
-                -r[2 * out]
-            };
+            let outermost = if self.sign > 0.0 { r[2 * out + 1] } else { -r[2 * out] };
             if outermost >= self.low {
                 self.flanks.extend(cut.flanks(at));
             }
@@ -114,25 +110,17 @@ impl Side<'_> {
             joined
         });
         // Below metal there is only metal where each cut is open to this side.
-        let open = h.cuts.iter().all(|c| c.open_to(out, self.sign))
-            && h.clips.iter().all(|c| c.frame.open_to(out, self.sign));
+        let open = h.cuts.iter().all(|c| c.open_to(out, self.sign)) && h.clips.iter().all(|c| c.frame.open_to(out, self.sign));
         if !open || h.mesh.is_some() || h.cylinder.is_some() || h.laid.is_some() {
-            let mut walls: Vec<f64> = h
-                .cuts
-                .iter()
-                .flat_map(|c| c.walls(out))
-                .map(|w| w * self.sign)
-                .collect();
+            let mut walls: Vec<f64> = h.cuts.iter().flat_map(|c| c.walls(out)).map(|w| w * self.sign).collect();
             walls.retain(|w| *w > self.low && *w < self.rim);
             walls.extend([self.low, self.rim]);
             walls.sort_by(f64::total_cmp);
             // A wall of metal thinner than the steps stands between two walls of the cuts.
             self.looks = walls.windows(2).map(|w| 0.5 * (w[0] + w[1])).collect();
             let steps = ((self.rim - self.low) / self.half).ceil().max(0.0) as usize;
-            self.looks
-                .extend((1..steps).map(|k| self.low + self.half * k as f64));
-            self.looks
-                .retain(|p| *p > self.low && *p < self.rim - INSIDE);
+            self.looks.extend((1..steps).map(|k| self.low + self.half * k as f64));
+            self.looks.retain(|p| *p > self.low && *p < self.rim - INSIDE);
             self.looks.sort_by(|a, b| b.total_cmp(a));
             self.looks.dedup_by(|b, a| *a - *b < Body::FILM);
         }
@@ -149,25 +137,15 @@ impl Side<'_> {
     /// Does metal stand `out` along the side, at the place `at`? A ray that cannot
     /// be read counts as metal.
     pub(super) fn has(&self, at: f64, out: f64) -> bool {
-        let (x, y) = if self.along_x {
-            (out * self.sign, at)
-        } else {
-            (at, out * self.sign)
-        };
-        self.history
-            .coarse_spans(x, y, SHORT, &self.work)
-            .map_or(true, |s| s.iter().any(|(lo, hi)| hi - lo > Body::FILM))
+        let (x, y) = if self.along_x { (out * self.sign, at) } else { (at, out * self.sign) };
+        self.history.coarse_spans(x, y, SHORT, &self.work).map_or(true, |s| s.iter().any(|(lo, hi)| hi - lo > Body::FILM))
     }
 
     /// The first air past the metal, between `metal` and `air`, to `close`.
     pub(super) fn between(&self, at: f64, (mut metal, mut air): (f64, f64), close: f64) -> f64 {
         while air - metal > close {
             let Some(mid) = middle(metal, air) else { break };
-            if self.has(at, mid) {
-                metal = mid
-            } else {
-                air = mid
-            }
+            if self.has(at, mid) { metal = mid } else { air = mid }
         }
         air
     }
@@ -176,10 +154,7 @@ impl Side<'_> {
     /// same steps from `low`, so a level face gives one number.
     fn settle(&self, at: f64, (metal, air): (f64, f64)) -> f64 {
         let place = |k: f64| self.low + k * self.step;
-        let (mut below, mut above) = (
-            ((metal - self.low) / self.step).floor(),
-            ((air - self.low) / self.step).ceil(),
-        );
+        let (mut below, mut above) = (((metal - self.low) / self.step).floor(), ((air - self.low) / self.step).ceil());
         while above - below > 1.0 {
             let mid = (0.5 * (below + above)).floor();
             if mid <= below || mid >= above {
@@ -229,15 +204,8 @@ impl Body {
     /// # Errors
     /// A line that both reads refuse, or that the exact read refuses with no work left: it
     /// counts as metal.
-    pub fn settled_spans_at(
-        &self,
-        x: f64,
-        y: f64,
-        left: &Cell<usize>,
-    ) -> Result<Vec<(f64, f64)>, String> {
-        let Some(history) = self.dex.history.as_ref().filter(|h| h.record) else {
-            return self.continuous_spans_at(x, y);
-        };
+    pub fn settled_spans_at(&self, x: f64, y: f64, left: &Cell<usize>) -> Result<Vec<(f64, f64)>, String> {
+        let Some(history) = self.dex.history.as_ref().filter(|h| h.record) else { return self.continuous_spans_at(x, y) };
         let work = Cell::new(0);
         let exact = history.coarse_spans(x, y, 0.0, &work);
         if exact.is_ok() || left.get() == 0 {
@@ -269,9 +237,7 @@ impl Body {
             lo = Point3::new(lo.x.min(c.x), lo.y.min(c.y), lo.z.min(self.floor_at(k)));
             hi = Point3::new(hi.x.max(c.x), hi.y.max(c.y), hi.z.max(d.top_at(k)));
         }
-        let finite = [b0.x, b0.y, b1.x, b1.y, lo.x, lo.y, hi.x, hi.y, d.cell]
-            .iter()
-            .all(|v| v.is_finite());
+        let finite = [b0.x, b0.y, b1.x, b1.y, lo.x, lo.y, hi.x, hi.y, d.cell].iter().all(|v| v.is_finite());
         if !finite || d.cell <= 0.0 || b1.x - b0.x <= 2.0 * INSIDE || b1.y - b0.y <= 2.0 * INSIDE {
             return None;
         }
@@ -285,37 +251,15 @@ impl Body {
             // Not past the other side of a thin blank: there is no metal to stand on.
             let other = if along_x { b0.x + b1.x } else { b0.y + b1.y } * sign - rim;
             let low = (inner - d.cell).max(other + INSIDE).min(inner);
-            let side = Side {
-                history,
-                along_x,
-                sign,
-                inner,
-                low,
-                rim,
-                half,
-                step,
-                flanks: Vec::new(),
-                caps: Caps::new(history, along_x, sign, (from, to), (b0.z, b1.z)),
-                work: Cell::new(0),
-                looks: Vec::new(),
-            }
-            .survey();
+            let side = Side { history, along_x, sign, inner, low, rim, half, step, flanks: Vec::new(), caps: Caps::new(history, along_x, sign, (from, to), (b0.z, b1.z)), work: Cell::new(0), looks: Vec::new() }.survey();
             let out = sign * side.reach((from + INSIDE, to - INSIDE));
             let (work, floors) = most.get();
             most.set((work.max(side.work.get()), floors.max(side.caps.read())));
             out
         };
         let sides = (
-            Point3::new(
-                side(true, -1.0, lo.x, b0.x),
-                side(false, -1.0, lo.y, b0.y),
-                lo.z,
-            ),
-            Point3::new(
-                side(true, 1.0, hi.x, b1.x),
-                side(false, 1.0, hi.y, b1.y),
-                hi.z,
-            ),
+            Point3::new(side(true, -1.0, lo.x, b0.x), side(false, -1.0, lo.y, b0.y), lo.z),
+            Point3::new(side(true, 1.0, hi.x, b1.x), side(false, 1.0, hi.y, b1.y), hi.z),
         );
         Some((sides, most.get()))
     }

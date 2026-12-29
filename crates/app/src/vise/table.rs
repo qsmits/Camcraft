@@ -109,21 +109,11 @@ pub const SIZES: &[ViseSize] = &[
     inch("5 in", 5.0, 1.5, 1.375, 7.0, 16.0, 6.25, 2.5, 2.0, 1.0),
     inch("6 in", 6.0, 1.75, 1.5, 9.0, 18.5, 7.5, 2.875, 2.25, 1.25),
     inch("8 in", 8.0, 2.0, 1.75, 8.25, 20.0, 9.5, 3.25, 2.5, 1.5),
-    mm(
-        "100 mm", 100.0, 32.0, 25.0, 110.0, 300.0, 125.0, 55.0, 35.0, 20.0,
-    ),
-    mm(
-        "125 mm", 125.0, 40.0, 30.0, 160.0, 360.0, 150.0, 65.0, 40.0, 25.0,
-    ),
-    mm(
-        "150 mm", 150.0, 45.0, 35.0, 200.0, 420.0, 180.0, 70.0, 45.0, 30.0,
-    ),
-    mm(
-        "160 mm", 160.0, 50.0, 38.0, 220.0, 450.0, 190.0, 75.0, 50.0, 30.0,
-    ),
-    mm(
-        "200 mm", 200.0, 62.0, 45.0, 260.0, 550.0, 240.0, 85.0, 60.0, 35.0,
-    ),
+    mm("100 mm", 100.0, 32.0, 25.0, 110.0, 300.0, 125.0, 55.0, 35.0, 20.0),
+    mm("125 mm", 125.0, 40.0, 30.0, 160.0, 360.0, 150.0, 65.0, 40.0, 25.0),
+    mm("150 mm", 150.0, 45.0, 35.0, 200.0, 420.0, 180.0, 70.0, 45.0, 30.0),
+    mm("160 mm", 160.0, 50.0, 38.0, 220.0, 450.0, 190.0, 75.0, 50.0, 30.0),
+    mm("200 mm", 200.0, 62.0, 45.0, 260.0, 550.0, 240.0, 85.0, 60.0, 35.0),
 ];
 
 /// Every built-in row: the standard table, then the 5-axis
@@ -143,15 +133,8 @@ pub fn preset(k: usize) -> Option<&'static ViseSize> {
 /// space-blind).
 #[must_use]
 pub fn size(label: &str) -> Option<&'static ViseSize> {
-    let squash = |s: &str| {
-        s.chars()
-            .filter(|c| !c.is_whitespace())
-            .collect::<String>()
-            .to_lowercase()
-    };
-    presets()
-        .find(|s| s.label == label)
-        .or_else(|| presets().find(|s| squash(s.label) == squash(label)))
+    let squash = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+    presets().find(|s| s.label == label).or_else(|| presets().find(|s| squash(s.label) == squash(label)))
 }
 
 impl ViseSize {

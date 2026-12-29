@@ -48,22 +48,15 @@ pub fn solids_touch(lo: Point3, hi: Point3, uses: &[EdgeUse]) -> bool {
     // Each body once each way.
     for u in uses {
         let mine = uses.iter().filter(|v| v.body == u.body);
-        let (f, b) = mine.fold((0_usize, 0_usize), |(f, b), v| {
-            if v.forward { (f + 1, b) } else { (f, b + 1) }
-        });
+        let (f, b) = mine.fold((0_usize, 0_usize), |(f, b), v| if v.forward { (f + 1, b) } else { (f, b + 1) });
         if f != 1 || b != 1 {
             return false;
         }
     }
-    let Some(angle) = angles(lo, hi, uses) else {
-        return false;
-    };
+    let Some(angle) = angles(lo, hi, uses) else { return false };
     // Each body has a wall on a wall of another body.
     let on = || uses.iter().map(|u| u.body).zip(angle.iter().copied());
-    on().all(|(b, _)| {
-        on().filter(|&(m, _)| m == b)
-            .any(|(_, a)| on().any(|(o, c)| o != b && same_angle(a, c)))
-    })
+    on().all(|(b, _)| on().filter(|&(m, _)| m == b).any(|(_, a)| on().any(|(o, c)| o != b && same_angle(a, c))))
 }
 
 fn same_angle(a: f64, b: f64) -> bool {
@@ -84,9 +77,7 @@ pub fn fragment_pairs(lo: Point3, hi: Point3, uses: &[EdgeUse]) -> Option<[(usiz
     }
     let f: Vec<_> = (0..4).filter(|&i| uses[i].forward).collect();
     let b: Vec<_> = (0..4).filter(|&i| !uses[i].forward).collect();
-    let ([f0, f1], [b0, b1]) = (f.as_slice(), b.as_slice()) else {
-        return None;
-    };
+    let ([f0, f1], [b0, b1]) = (f.as_slice(), b.as_slice()) else { return None };
     let angle = angles(lo, hi, uses)?;
     let count = |i: usize| uses.iter().filter(|u| u.body == uses[i].body).count();
     let allowed = |i: usize, j: usize| {
@@ -94,9 +85,7 @@ pub fn fragment_pairs(lo: Point3, hi: Point3, uses: &[EdgeUse]) -> Option<[(usiz
             && ((uses[i].body == uses[j].body && count(i) == 2) || (count(i) == 1 && count(j) == 1))
     };
     let candidates = [[(*f0, *b0), (*f1, *b1)], [(*f0, *b1), (*f1, *b0)]];
-    let mut valid = candidates
-        .into_iter()
-        .filter(|pairs| pairs.iter().all(|&(i, j)| allowed(i, j)));
+    let mut valid = candidates.into_iter().filter(|pairs| pairs.iter().all(|&(i, j)| allowed(i, j)));
     let pairs = valid.next()?;
     valid.next().is_none().then_some(pairs)
 }
@@ -115,11 +104,7 @@ fn angles(lo: Point3, hi: Point3, uses: &[EdgeUse]) -> Option<Vec<f64>> {
         r - Point3::new(d.x * along, d.y * along, d.z * along)
     };
     // Any unit vector square to the edge, then the right-hand third axis.
-    let seed = if d.x.abs() < 0.9 {
-        Point3::new(1.0, 0.0, 0.0)
-    } else {
-        Point3::new(0.0, 1.0, 0.0)
-    };
+    let seed = if d.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
     let s = off(seed);
     let l = s.dot(s).sqrt();
     let e1 = Point3::new(s.x / l, s.y / l, s.z / l);
@@ -138,37 +123,17 @@ mod tests {
     use super::*;
 
     fn u(body: usize, forward: bool, x: f64, y: f64) -> EdgeUse {
-        EdgeUse {
-            body,
-            forward,
-            apex: Point3::new(x, y, 0.5),
-        }
+        EdgeUse { body, forward, apex: Point3::new(x, y, 0.5) }
     }
 
-    const LO: Point3 = Point3 {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    const HI: Point3 = Point3 {
-        x: 0.0,
-        y: 0.0,
-        z: 1.0,
-    };
+    const LO: Point3 = Point3 { x: 0.0, y: 0.0, z: 0.0 };
+    const HI: Point3 = Point3 { x: 0.0, y: 0.0, z: 1.0 };
 
     #[test]
     fn contact_fragments_have_exactly_one_nonzero_wedge_matching() {
-        let uses = [
-            u(0, false, 1.0, 0.0),
-            u(1, true, 0.0, 1.0),
-            u(2, true, 1.0, 0.0),
-            u(3, false, 0.0, -1.0),
-        ];
+        let uses = [u(0, false, 1.0, 0.0), u(1, true, 0.0, 1.0), u(2, true, 1.0, 0.0), u(3, false, 0.0, -1.0)];
         let pairs = fragment_pairs(LO, HI, &uses).expect("one complete matching");
-        assert!(
-            pairs.contains(&(1, 0)) && pairs.contains(&(2, 3)),
-            "{pairs:?}"
-        );
+        assert!(pairs.contains(&(1, 0)) && pairs.contains(&(2, 3)), "{pairs:?}");
         let mut linked = uses;
         for (i, j) in pairs {
             linked[j].body = linked[i].body;
@@ -178,30 +143,14 @@ mod tests {
 
     #[test]
     fn ambiguous_faulty_or_degenerate_fragments_never_link() {
-        let line = [
-            u(0, false, 1.0, 0.0),
-            u(1, true, 0.0, 1.0),
-            u(2, false, -1.0, 0.0),
-            u(3, true, 0.0, -1.0),
-        ];
-        assert!(
-            fragment_pairs(LO, HI, &line).is_none(),
-            "two matchings for line-only contact"
-        );
-        let good = [
-            u(0, false, 1.0, 0.0),
-            u(1, true, 0.0, 1.0),
-            u(2, true, 1.0, 0.0),
-            u(3, false, 0.0, -1.0),
-        ];
+        let line = [u(0, false, 1.0, 0.0), u(1, true, 0.0, 1.0), u(2, false, -1.0, 0.0), u(3, true, 0.0, -1.0)];
+        assert!(fragment_pairs(LO, HI, &line).is_none(), "two matchings for line-only contact");
+        let good = [u(0, false, 1.0, 0.0), u(1, true, 0.0, 1.0), u(2, true, 1.0, 0.0), u(3, false, 0.0, -1.0)];
         assert!(fragment_pairs(LO, HI, &good[..3]).is_none(), "odd edge use");
         assert!(fragment_pairs(LO, LO, &good).is_none(), "zero edge");
         let mut bad = good;
         bad[0].forward = true;
-        assert!(
-            fragment_pairs(LO, HI, &bad).is_none(),
-            "unbalanced edge use"
-        );
+        assert!(fragment_pairs(LO, HI, &bad).is_none(), "unbalanced edge use");
         let mut bad = good;
         bad[3].apex = Point3::new(0.0, 0.0, 0.5);
         assert!(fragment_pairs(LO, HI, &bad).is_none(), "apex on edge line");
@@ -210,27 +159,16 @@ mod tests {
         assert!(fragment_pairs(LO, HI, &bad).is_none(), "non-finite apex");
         let mut bad = good;
         bad[0].body = 1;
-        assert!(
-            fragment_pairs(LO, HI, &bad).is_some(),
-            "keep an existing two-use body"
-        );
+        assert!(fragment_pairs(LO, HI, &bad).is_some(), "keep an existing two-use body");
         bad[2].body = 1;
-        assert!(
-            fragment_pairs(LO, HI, &bad).is_none(),
-            "a pinched three-use body cannot split"
-        );
+        assert!(fragment_pairs(LO, HI, &bad).is_none(), "a pinched three-use body cannot split");
     }
 
     /// Two boxes face to face (A in y > 0, B in y < 0, both x in 0..1):
     /// at the contact face's edge their walls y = 0 lie on one plane.
     #[test]
     fn solids_face_to_face_touch_at_the_contact_edge() {
-        let uses = [
-            u(0, false, 1.0, 0.0),
-            u(0, true, 0.0, 1.0),
-            u(1, true, 1.0, 0.0),
-            u(1, false, 0.0, -1.0),
-        ];
+        let uses = [u(0, false, 1.0, 0.0), u(0, true, 0.0, 1.0), u(1, true, 1.0, 0.0), u(1, false, 0.0, -1.0)];
         assert!(solids_touch(LO, HI, &uses));
     }
 
@@ -239,12 +177,7 @@ mod tests {
     /// walls on +y lie on one plane (the solids overlap there).
     #[test]
     fn overlapping_solids_with_one_wall_on_another_touch() {
-        let uses = [
-            u(0, true, 0.0, 1.0),
-            u(0, false, 0.0, -1.0),
-            u(1, true, 0.0, 2.0),
-            u(1, false, 1.0, 0.0),
-        ];
+        let uses = [u(0, true, 0.0, 1.0), u(0, false, 0.0, -1.0), u(1, true, 0.0, 2.0), u(1, false, 1.0, 0.0)];
         assert!(solids_touch(LO, HI, &uses));
     }
 
@@ -254,63 +187,20 @@ mod tests {
     /// edge, a plain edge.
     #[test]
     fn a_non_manifold_edge_never_passes() {
-        let three = [
-            u(0, false, 1.0, 0.0),
-            u(0, true, 0.0, 1.0),
-            u(1, true, 1.0, 0.0),
-        ];
+        let three = [u(0, false, 1.0, 0.0), u(0, true, 0.0, 1.0), u(1, true, 1.0, 0.0)];
         assert!(!solids_touch(LO, HI, &three), "odd count");
-        let unbalanced = [
-            u(0, false, 1.0, 0.0),
-            u(0, true, 0.0, 1.0),
-            u(1, true, 1.0, 0.0),
-            u(1, true, 0.0, -1.0),
-        ];
-        assert!(
-            !solids_touch(LO, HI, &unbalanced),
-            "three one way, one the other"
-        );
-        let pinched = [
-            u(0, false, 1.0, 0.0),
-            u(0, true, 0.0, 1.0),
-            u(0, true, 1.0, 0.0),
-            u(0, false, 0.0, -1.0),
-        ];
+        let unbalanced = [u(0, false, 1.0, 0.0), u(0, true, 0.0, 1.0), u(1, true, 1.0, 0.0), u(1, true, 0.0, -1.0)];
+        assert!(!solids_touch(LO, HI, &unbalanced), "three one way, one the other");
+        let pinched = [u(0, false, 1.0, 0.0), u(0, true, 0.0, 1.0), u(0, true, 1.0, 0.0), u(0, false, 0.0, -1.0)];
         assert!(!solids_touch(LO, HI, &pinched), "one shell meets itself");
-        let fin = [
-            u(0, false, 1.0, 0.0),
-            u(0, true, 0.0, 1.0),
-            u(1, true, -1.0, 0.0),
-            u(1, false, -1.0, 0.0),
-        ];
+        let fin = [u(0, false, 1.0, 0.0), u(0, true, 0.0, 1.0), u(1, true, -1.0, 0.0), u(1, false, -1.0, 0.0)];
         assert!(!solids_touch(LO, HI, &fin), "a fin is no wall on a wall");
-        let on_a_line = [
-            u(0, false, 1.0, 0.0),
-            u(0, true, 0.0, 1.0),
-            u(1, false, -1.0, 0.0),
-            u(1, true, 0.0, -1.0),
-        ];
-        assert!(
-            !solids_touch(LO, HI, &on_a_line),
-            "boxes that meet only along the edge"
-        );
-        let sliver = [
-            u(0, false, 1.0, 0.0),
-            u(0, true, 0.0, 1.0),
-            u(1, true, 1.0, 0.0),
-            u(1, false, 0.0, 0.0),
-        ];
+        let on_a_line = [u(0, false, 1.0, 0.0), u(0, true, 0.0, 1.0), u(1, false, -1.0, 0.0), u(1, true, 0.0, -1.0)];
+        assert!(!solids_touch(LO, HI, &on_a_line), "boxes that meet only along the edge");
+        let sliver = [u(0, false, 1.0, 0.0), u(0, true, 0.0, 1.0), u(1, true, 1.0, 0.0), u(1, false, 0.0, 0.0)];
         assert!(!solids_touch(LO, HI, &sliver), "apex on the edge line");
-        let face = [
-            u(0, false, 1.0, 0.0),
-            u(0, true, 0.0, 1.0),
-            u(1, true, 1.0, 0.0),
-            u(1, false, 0.0, -1.0),
-        ];
+        let face = [u(0, false, 1.0, 0.0), u(0, true, 0.0, 1.0), u(1, true, 1.0, 0.0), u(1, false, 0.0, -1.0)];
         assert!(!solids_touch(LO, LO, &face), "a zero edge");
-        assert!(
-            !solids_touch(LO, HI, &face[..2]),
-            "a plain edge is not this case"
-        );
+        assert!(!solids_touch(LO, HI, &face[..2]), "a plain edge is not this case");
     }
 }

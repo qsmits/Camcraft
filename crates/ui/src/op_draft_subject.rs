@@ -28,9 +28,7 @@ fn window(change: impl Fn(&mut State), subject_first: bool) -> Window {
     st.execute_edit(CreateSetup::new(&st.world, None, None).unwrap());
     st.drain_actions();
     open(&mut st, "Cut");
-    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else {
-        panic!("a drill")
-    };
+    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else { panic!("a drill") };
     holes.remove(0);
     st.drain_actions();
     change(&mut st);
@@ -42,13 +40,7 @@ fn window(change: impl Fn(&mut State), subject_first: bool) -> Window {
         st.page_to_the_part();
         st.follow_subject();
     }
-    (
-        st.target().clone(),
-        st.selected_names(),
-        places(&st.op_ui.params),
-        st.has_page_edits(),
-        st.status.to_string(),
-    )
+    (st.target().clone(), st.selected_names(), places(&st.op_ui.params), st.has_page_edits(), st.status.to_string())
 }
 
 fn undo(st: &mut State, n: usize) {
@@ -60,11 +52,7 @@ fn undo(st: &mut State, n: usize) {
 #[test]
 fn the_subject_and_the_places_come_in_any_order() {
     let turn = |st: &mut State| {
-        st.history.execute(
-            &st.world,
-            AlignPartToSetup::turn_by(&st.world, "Setup1", [0.0, 0.0, 180.0], TurnPivot::WcsOrigin)
-                .unwrap(),
-        );
+        st.history.execute(&st.world, AlignPartToSetup::turn_by(&st.world, "Setup1", [0.0, 0.0, 180.0], TurnPivot::WcsOrigin).unwrap());
     };
     // The operation is gone; another one has its name; its setup turns while the
     // other setup is the active one; and the same with another operation picked.
@@ -72,37 +60,21 @@ fn the_subject_and_the_places_come_in_any_order() {
     let another = |st: &mut State| {
         let op = live(st, "Cut");
         undo(st, 2);
-        st.history.execute(
-            &st.world,
-            CreateOperation::new(&st.world, "Cut", &op.tool, op.src, op.params).unwrap(),
-        );
+        st.history.execute(&st.world, CreateOperation::new(&st.world, "Cut", &op.tool, op.src, op.params).unwrap());
     };
     let elsewhere = |st: &mut State| {
         st.run(CommandKind::ActivateSetup(Some("Setup2".into())));
         turn(st);
     };
-    let all: [Change; 4] = [
-        ("turn", &turn),
-        ("gone", &gone),
-        ("another", &another),
-        ("elsewhere", &elsewhere),
-    ];
+    let all: [Change; 4] = [("turn", &turn), ("gone", &gone), ("another", &another), ("elsewhere", &elsewhere)];
     for (what, change) in all {
         let (one, two) = (window(change, true), window(change, false));
         assert_eq!(one, two, "{what}");
         if what == "turn" || what == "elsewhere" {
-            assert_eq!(
-                one.2,
-                [(-15.0, -3.0)],
-                "{what}: the hole goes with the part"
-            );
+            assert_eq!(one.2, [(-15.0, -3.0)], "{what}: the hole goes with the part");
         }
         if what == "another" {
-            assert_eq!(
-                one.0,
-                UiTarget::None,
-                "another operation with its name is another one"
-            );
+            assert_eq!(one.0, UiTarget::None, "another operation with its name is another one");
         }
     }
 }
@@ -113,35 +85,16 @@ fn the_subject_and_the_places_come_in_any_order() {
 fn the_end_of_a_frame_takes_the_subject_and_the_places_along() {
     let mut st = drill([(-15.0, -3.0), (15.0, 3.0)]);
     open(&mut st, "Cut");
-    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else {
-        panic!("a drill")
-    };
+    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else { panic!("a drill") };
     holes.remove(0);
     st.drain_actions();
-    super::turn_doors::agent(
-        &mut st,
-        "turn_part",
-        serde_json::json!({ "setup": "Setup1", "deg": [0.0, 0.0, 180.0] }),
-    );
+    super::turn_doors::agent(&mut st, "turn_part", serde_json::json!({ "setup": "Setup1", "deg": [0.0, 0.0, 180.0] }));
     assert_eq!(places(&st.op_ui.params), [(-15.0, -3.0)]);
     // The operation is gone and another one with its name is there, in one frame.
     let op = live(&st, "Cut");
     undo(&mut st, 2);
-    st.history.execute(
-        &st.world,
-        CreateOperation::new(
-            &st.world,
-            "Cut",
-            &op.tool,
-            SrcRef::Entity("Plate".into()),
-            op.params,
-        )
-        .unwrap(),
-    );
-    st.history.execute(
-        &st.world,
-        EditOperationLinks::new(&st.world, "Cut", None, Some(SrcRef::Stock)).unwrap(),
-    );
+    st.history.execute(&st.world, CreateOperation::new(&st.world, "Cut", &op.tool, SrcRef::Entity("Plate".into()), op.params).unwrap());
+    st.history.execute(&st.world, EditOperationLinks::new(&st.world, "Cut", None, Some(SrcRef::Stock)).unwrap());
     st.doc_version += 1;
     st.follow_the_document();
     assert_eq!(st.target(), &UiTarget::None);

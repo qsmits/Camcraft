@@ -23,36 +23,14 @@ type P = (f64, f64);
 
 /// The rides that the 2D Chamfer planned for the two circles, as posted
 /// (on the 1e-6 mm grid): the arc ends of each ring and its arc centre.
-const OUTER: ([P; 3], P) = (
-    [
-        (0.094713, -3.998879),
-        (-3.530472, 1.880364),
-        (3.371208, 2.152896),
-    ],
-    (-1e-6, 0.0),
-);
-const INNER: ([P; 3], P) = (
-    [
-        (2.111346, -1.996898),
-        (0.214962, 0.90202),
-        (3.673691, 1.094878),
-    ],
-    (2.0, 0.0),
-);
+const OUTER: ([P; 3], P) = ([(0.094713, -3.998879), (-3.530472, 1.880364), (3.371208, 2.152896)], (-1e-6, 0.0));
+const INNER: ([P; 3], P) = ([(2.111346, -1.996898), (0.214962, 0.90202), (3.673691, 1.094878)], (2.0, 0.0));
 
 /// A clockwise ring of three arcs, moved by `dx` along X.
 fn ring((ends, c): ([P; 3], P), dx: f64) -> Vec<Move> {
     let at = |p: P| Point3::new(p.0 + dx, p.1, Z);
     (0..3)
-        .map(|k| {
-            Move::new(
-                MoveKind::Feed,
-                at(ends[k]),
-                at(ends[(k + 1) % 3]),
-                Some(1200.0),
-            )
-            .with_arc(Point2::new(c.0 + dx, c.1), false)
-        })
+        .map(|k| Move::new(MoveKind::Feed, at(ends[k]), at(ends[(k + 1) % 3]), Some(1200.0)).with_arc(Point2::new(c.0 + dx, c.1), false))
         .collect()
 }
 
@@ -63,10 +41,7 @@ fn rings(outer: ([P; 3], P), inner: ([P; 3], P), dx: f64) -> Toolpath {
     let up = Point3::new(0.0, 0.0, 20.0);
     moves.push(Move::new(MoveKind::Rapid, up, up, None));
     moves.extend(ring(inner, dx));
-    Toolpath {
-        moves,
-        ..Toolpath::default()
-    }
+    Toolpath { moves, ..Toolpath::default() }
 }
 
 /// A circle's three arc ends, the first at the angle `phase`.
@@ -95,18 +70,11 @@ fn the_recorded_chamfer_rings_touch_and_do_not_warn() {
     let widest = radii(INNER).into_iter().fold(f64::MIN, f64::max);
     let narrowest = radii(OUTER).into_iter().fold(f64::MAX, f64::min);
     let overlap = centres + widest - narrowest;
-    assert!(
-        overlap.abs() < 2e-6,
-        "the rings touch to the posting grid: overlap {overlap:e} mm"
-    );
+    assert!(overlap.abs() < 2e-6, "the rings touch to the posting grid: overlap {overlap:e} mm");
 
     let t = rings(OUTER, INNER, 0.0);
     // The exact law reads the chords of the touch as a crossing.
-    assert_eq!(
-        crossed_pairs_all(&t, TOL),
-        vec![[2, 6]],
-        "the fixture is on its knife edge"
-    );
+    assert_eq!(crossed_pairs_all(&t, TOL), vec![[2, 6]], "the fixture is on its knife edge");
     assert_eq!(pairs(&t), Vec::<[usize; 2]>::new());
 }
 
@@ -130,10 +98,7 @@ fn no_joint_phase_hides_a_ring_two_reaches_through_the_other() {
             for j in 0..24 {
                 let (a, b) = (0.2 + f64::from(i) * 0.0677, 0.2 + f64::from(j) * 0.0783);
                 let t = rings(circle((0.0, 0.0), 4.0, a), circle((2.0, 0.0), 2.0, b), over);
-                assert!(
-                    !pairs(&t).is_empty(),
-                    "overlap {over} mm, phases {a} and {b}: hidden"
-                );
+                assert!(!pairs(&t).is_empty(), "overlap {over} mm, phases {a} and {b}: hidden");
             }
         }
     }

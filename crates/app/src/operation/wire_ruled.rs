@@ -22,13 +22,11 @@ use flecs_ecs::prelude::World;
 use crate::cl::Toolpath;
 use crate::geo2d::{Loop, Point2};
 use crate::geometry::feature::{self, LoopKind};
-use crate::geometry::{Point3, transform_point};
+use crate::geometry::{transform_point, Point3};
 use crate::machining2d::GenError;
 use crate::model;
 use crate::schema::Operation;
-use crate::wire_edm::{
-    WirePairing, WireParams, WireProfile, WireRuled, WireSide, WireSync, wire_contour_ruled,
-};
+use crate::wire_edm::{wire_contour_ruled, WirePairing, WireParams, WireProfile, WireRuled, WireSide, WireSync};
 
 use super::types::{FeatureSel, GeoSel, OpParams, WireContourOp, WireFourAxis, WirePairingRule};
 use super::wire_op::WireCondition;
@@ -60,12 +58,7 @@ fn invalid(why: String) -> GenError {
 /// The op's two profiles, read from the world: `None` for any op that
 /// is not a 4-axis wire cut.
 pub(super) fn picks_of(world: &World, op: &Operation) -> Option<Result<RuledPicks, GenError>> {
-    let OpParams::WireContour(WireContourOp {
-        four_axis: Some(_),
-        side,
-        ..
-    }) = &op.params
-    else {
+    let OpParams::WireContour(WireContourOp { four_axis: Some(_), side, .. }) = &op.params else {
         return None;
     };
     Some(match &op.src {
@@ -77,45 +70,22 @@ pub(super) fn picks_of(world: &World, op: &Operation) -> Option<Result<RuledPick
 }
 
 /// One pick as a flat profile.
-fn profile(
-    world: &World,
-    setup: Option<&str>,
-    side: WireSide,
-    g: &GeoSel,
-) -> Result<Picked, GenError> {
+fn profile(world: &World, setup: Option<&str>, side: WireSide, g: &GeoSel) -> Result<Picked, GenError> {
     let label = crate::pick::geo_label(world, g);
     let Some(entity) = model::find_by_name(world, &g.entity) else {
-        return Err(GenError::Invalid(format!(
-            "the selection names '{}', which is gone",
-            g.entity
-        )));
+        return Err(GenError::Invalid(format!("the selection names '{}', which is gone", g.entity)));
     };
     let Some(features) = model::features_of(world, &entity) else {
-        return Err(GenError::Invalid(format!(
-            "'{}' has no geometry to select from",
-            g.entity
-        )));
+        return Err(GenError::Invalid(format!("'{}' has no geometry to select from", g.entity)));
     };
     let loc = crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
     let place = |p: &[f64; 3]| transform_point(Point3::new(p[0], p[1], p[2]), loc.pos, loc.rot);
     let gone = || GenError::Invalid(format!("{label} is no longer in the model: re-pick it"));
     let (pts, closed): (Vec<Point3>, bool) = match g.feature {
         FeatureSel::Face(fid) => {
-            let f = features
-                .faces
-                .iter()
-                .find(|f| f.id == fid)
-                .ok_or_else(gone)?;
-            let rings: Vec<_> = f
-                .loops
-                .iter()
-                .filter(|l| !matches!(l.kind, LoopKind::Open))
-                .collect();
-            let holes: Vec<_> = rings
-                .iter()
-                .copied()
-                .filter(|l| matches!(l.kind, LoopKind::Hole))
-                .collect();
+            let f = features.faces.iter().find(|f| f.id == fid).ok_or_else(gone)?;
+            let rings: Vec<_> = f.loops.iter().filter(|l| !matches!(l.kind, LoopKind::Open)).collect();
+            let holes: Vec<_> = rings.iter().copied().filter(|l| matches!(l.kind, LoopKind::Hole)).collect();
             // #3209: a die's face carries the block's outer ring and the
             // opening; the die side cuts the opening. Any other count
             // names no one ring, and is refused.
@@ -129,25 +99,11 @@ fn profile(
                     )));
                 }
             };
-            (
-                ring.verts
-                    .iter()
-                    .filter_map(|&vi| features.verts.get(vi as usize))
-                    .map(place)
-                    .collect(),
-                true,
-            )
+            (ring.verts.iter().filter_map(|&vi| features.verts.get(vi as usize)).map(place).collect(), true)
         }
         FeatureSel::Chain(cid) => {
-            let c =
-                crate::pick::resolve_chain_of(world, &entity, &features, cid).ok_or_else(gone)?;
-            (
-                feature::chain_points(&features, &c)
-                    .iter()
-                    .map(place)
-                    .collect(),
-                c.closed,
-            )
+            let c = crate::pick::resolve_chain_of(world, &entity, &features, cid).ok_or_else(gone)?;
+            (feature::chain_points(&features, &c).iter().map(place).collect(), c.closed)
         }
         _ => {
             return Err(invalid(format!(
@@ -155,15 +111,9 @@ fn profile(
             )));
         }
     };
-    let (lo, hi) = pts
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
-            (a.min(p.z), b.max(p.z))
-        });
+    let (lo, hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.z), b.max(p.z)));
     if pts.is_empty() || !(lo.is_finite() && hi.is_finite()) {
-        return Err(invalid(format!(
-            "{label} has no points to read a profile from"
-        )));
+        return Err(invalid(format!("{label} has no points to read a profile from")));
     }
     if hi - lo > FLAT {
         return Err(invalid(format!(
@@ -173,19 +123,9 @@ fn profile(
     let xy: Vec<Point2> = pts.iter().map(|p| Point2::new(p.x, p.y)).collect();
     let z = (lo + hi) * 0.5;
     Ok(if closed {
-        Picked {
-            z,
-            loops: vec![
-                Loop::new(xy).map_err(|e| invalid(format!("{label} is not a usable ring: {e}")))?,
-            ],
-            chains: Vec::new(),
-        }
+        Picked { z, loops: vec![Loop::new(xy).map_err(|e| invalid(format!("{label} is not a usable ring: {e}")))?], chains: Vec::new() }
     } else {
-        Picked {
-            z,
-            loops: Vec::new(),
-            chains: vec![xy],
-        }
+        Picked { z, loops: Vec::new(), chains: vec![xy] }
     })
 }
 
@@ -194,29 +134,17 @@ fn profile(
 /// One run alone stays open: the generator refuses an open profile by
 /// name. Runs that do not close, or close into several rings, are
 /// refused here.
-fn plane_ring(
-    world: &World,
-    setup: Option<&str>,
-    items: &[GeoSel],
-    here: Vec<(usize, Picked)>,
-    z: f64,
-) -> Result<Picked, GenError> {
+fn plane_ring(world: &World, setup: Option<&str>, items: &[GeoSel], here: Vec<(usize, Picked)>, z: f64) -> Result<Picked, GenError> {
     if let [(_, one)] = here.as_slice() {
         return Ok(one.clone());
     }
-    let subset: Vec<GeoSel> = here
-        .iter()
-        .filter_map(|(i, _)| items.get(*i).cloned())
-        .collect();
+    let subset: Vec<GeoSel> = here.iter().filter_map(|(i, _)| items.get(*i).cloned()).collect();
     let n = subset.len();
-    let (rings, consumed) =
-        super::stitch_open_runs(world, setup, &subset, None, &Default::default())?;
+    let (rings, consumed) = super::stitch_open_runs(world, setup, &subset, None, &Default::default())?;
     match rings.as_slice() {
         [(_, ring, _)] if consumed.len() == n => Ok(Picked {
             z,
-            loops: vec![Loop::new(ring.clone()).map_err(|e| {
-                invalid(format!("the ring stitched at Z{z:.3} is not usable: {e}"))
-            })?],
+            loops: vec![Loop::new(ring.clone()).map_err(|e| invalid(format!("the ring stitched at Z{z:.3} is not usable: {e}")))?],
             chains: Vec::new(),
         }),
         [] | [_] => Err(invalid(format!(
@@ -229,20 +157,9 @@ fn plane_ring(
     }
 }
 
-fn read(
-    world: &World,
-    setup: Option<&str>,
-    side: WireSide,
-    items: &[GeoSel],
-) -> Result<RuledPicks, GenError> {
-    let picked = items
-        .iter()
-        .map(|g| profile(world, setup, side, g))
-        .collect::<Result<Vec<_>, _>>()?;
-    let (mut open, closed): (Vec<_>, Vec<_>) = picked
-        .into_iter()
-        .enumerate()
-        .partition(|(_, p)| !p.chains.is_empty());
+fn read(world: &World, setup: Option<&str>, side: WireSide, items: &[GeoSel]) -> Result<RuledPicks, GenError> {
+    let picked = items.iter().map(|g| profile(world, setup, side, g)).collect::<Result<Vec<_>, _>>()?;
+    let (mut open, closed): (Vec<_>, Vec<_>) = picked.into_iter().enumerate().partition(|(_, p)| !p.chains.is_empty());
     let mut found: Vec<Picked> = closed.into_iter().map(|(_, p)| p).collect();
     while let Some(z) = open.first().map(|(_, p)| p.z) {
         let (here, rest) = open.into_iter().partition(|(_, p)| (p.z - z).abs() <= FLAT);
@@ -275,9 +192,7 @@ pub(super) fn digest(f: &WireFourAxis, h: &mut std::hash::DefaultHasher) {
     h.write(&f.tolerance.to_bits().to_le_bytes());
     // #1170: the widening moves the wire. The verify tolerance does not:
     // the wire verify reads it at each post, never the stored path.
-    h.write_u8(u8::from(
-        f.widening == crate::wire_edm::WireWidening::Uniform,
-    ));
+    h.write_u8(u8::from(f.widening == crate::wire_edm::WireWidening::Uniform));
     h.write_usize(f.sync.len());
     for s in &f.sync {
         for q in [s.upper, s.lower] {
@@ -309,10 +224,7 @@ pub(super) fn generate(
         )));
     }
     let top = hs.top.unwrap_or(p.plane_z);
-    for (which, plane, word, at) in [
-        ("upper", "top", top, picks.upper.z),
-        ("lower", "bottom", p.plane_z, picks.lower.z),
-    ] {
+    for (which, plane, word, at) in [("upper", "top", top, picks.upper.z), ("lower", "bottom", p.plane_z, picks.lower.z)] {
         if (word - at).abs() > FLAT {
             return Err(invalid(format!(
                 "the {which} profile lies at Z{at:.3} and the workpiece's {plane} plane at Z{word:.3} - a 4-axis cut reads the {which} profile on the {plane} plane; set the plane to the profile's height"
@@ -322,17 +234,12 @@ pub(super) fn generate(
     let pt = |q: Option<[f64; 2]>| q.map(|[x, y]| Point2::new(x, y));
     let pairing = match four.pairing {
         WirePairingRule::ArcLength => WirePairing::ArcLength,
-        WirePairingRule::SyncPoints => WirePairing::SyncPoints(
-            four.sync
-                .iter()
-                .map(|s| WireSync {
-                    upper: pt(s.upper),
-                    lower: pt(s.lower),
-                })
-                .collect(),
-        ),
+        WirePairingRule::SyncPoints => {
+            WirePairing::SyncPoints(four.sync.iter().map(|s| WireSync { upper: pt(s.upper), lower: pt(s.lower) }).collect())
+        }
     };
-    let ruled = WireRuled {
+    let ruled =
+        WireRuled {
         top_z: top,
         pairing,
         tolerance: four.tolerance,
@@ -342,14 +249,8 @@ pub(super) fn generate(
         machine: cond.machine.clone(),
     };
     let (upper, lower) = (
-        WireProfile {
-            loops: &picks.upper.loops,
-            chains: &picks.upper.chains,
-        },
-        WireProfile {
-            loops: &picks.lower.loops,
-            chains: &picks.lower.chains,
-        },
+        WireProfile { loops: &picks.upper.loops, chains: &picks.upper.chains },
+        WireProfile { loops: &picks.lower.loops, chains: &picks.lower.chains },
     );
     let mut path = wire_contour_ruled(upper, lower, p, &ruled)?;
     if four.pairing == WirePairingRule::ArcLength && !four.sync.is_empty() {

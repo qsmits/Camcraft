@@ -9,7 +9,7 @@
 use std::sync::OnceLock;
 
 use crate::adapter::HeadlessGpu;
-use crate::cut::{CutGrid, CutInput, CutItem, cell_cut, check_base, cut_cpu, cut_cpu_onto, slot};
+use crate::cut::{cell_cut, check_base, cut_cpu, cut_cpu_onto, slot, CutGrid, CutInput, CutItem};
 use crate::cut_gpu::CutKernel;
 use crate::shared::shared_device;
 use crate::switch::log_fallback_once;
@@ -60,10 +60,7 @@ pub fn cut_or_cpu(input: &CutInput) -> Result<CutOutput, String> {
 /// [`cut_or_cpu`] on a given device and kernel (or on the reason that
 /// there is none): the GPU result when it passes the spot check, else
 /// the CPU law.
-pub fn cut_or_cpu_on(
-    gpu: Result<(&HeadlessGpu, &CutKernel), String>,
-    input: &CutInput,
-) -> Result<CutOutput, String> {
+pub fn cut_or_cpu_on(gpu: Result<(&HeadlessGpu, &CutKernel), String>, input: &CutInput) -> Result<CutOutput, String> {
     answer(gpu, input, None)
 }
 
@@ -94,11 +91,7 @@ pub fn cut_onto_or_cpu_on(
 
 /// The one fallback rule of both entries: `base` is `None` for a cut
 /// from the floor.
-fn answer(
-    gpu: Result<(&HeadlessGpu, &CutKernel), String>,
-    input: &CutInput,
-    base: Option<&[f32]>,
-) -> Result<CutOutput, String> {
+fn answer(gpu: Result<(&HeadlessGpu, &CutKernel), String>, input: &CutInput, base: Option<&[f32]>) -> Result<CutOutput, String> {
     let n = input.check()?;
     if let Some(base) = base {
         check_base(base, n)?;
@@ -122,12 +115,7 @@ fn answer(
         check_against(input, base, &values).inspect_err(|e| {
             let _ = OFF.set(format!("{e}; the GPU stock cut is off for this process"));
         })?;
-        Ok(CutOutput {
-            values,
-            path: CutPath::Gpu {
-                adapter: gpu.name.clone(),
-            },
-        })
+        Ok(CutOutput { values, path: CutPath::Gpu { adapter: gpu.name.clone() } })
     };
     match run() {
         Ok(out) => Ok(out),
@@ -137,10 +125,7 @@ fn answer(
                 None => cut_cpu(input)?,
                 Some(base) => cut_cpu_onto(input, base)?,
             };
-            Ok(CutOutput {
-                values,
-                path: CutPath::Cpu { reason },
-            })
+            Ok(CutOutput { values, path: CutPath::Cpu { reason } })
         }
     }
 }
@@ -162,19 +147,14 @@ pub fn spot_check_onto(input: &CutInput, base: &[f32], gpu: &[f32]) -> Result<()
 fn check_against(input: &CutInput, base: Option<&[f32]>, gpu: &[f32]) -> Result<(), String> {
     let n = input.check()?;
     if gpu.len() != n {
-        return Err(format!(
-            "stock cut kernel: the GPU gave {} texels, not {n}",
-            gpu.len()
-        ));
+        return Err(format!("stock cut kernel: the GPU gave {} texels, not {n}", gpu.len()));
     }
     if let Some(base) = base {
         check_base(base, n)?;
     }
     let g = &input.grid;
     for at in spot_probes(input)? {
-        let start = base
-            .and_then(|b| b.get(at).copied())
-            .unwrap_or(-4.0 * g.cap);
+        let start = base.and_then(|b| b.get(at).copied()).unwrap_or(-4.0 * g.cap);
         let (want, margin) = want_at(input, start, cell_of_slot(at, g.dims));
         let got = gpu.get(at).copied().unwrap_or(f32::NAN);
         let (w, h) = (want.max(-g.cap), got.max(-g.cap));
@@ -251,8 +231,7 @@ fn want_at(input: &CutInput, start: f32, at: [u32; 3]) -> (f32, f32) {
     let claims = || {
         input.items.iter().filter_map(move |item| {
             let l: [i64; 3] = std::array::from_fn(|a| i64::from(at[a]) - i64::from(item.base[a]));
-            let inside =
-                (0..3).all(|a| i64::from(item.lo[a]) <= l[a] && l[a] <= i64::from(item.hi[a]));
+            let inside = (0..3).all(|a| i64::from(item.lo[a]) <= l[a] && l[a] <= i64::from(item.hi[a]));
             if !inside {
                 return None;
             }
@@ -261,18 +240,12 @@ fn want_at(input: &CutInput, start: f32, at: [u32; 3]) -> (f32, f32) {
         })
     };
     let want = claims().fold(start, |w, (v, _)| w.max(v));
-    let margin = claims()
-        .filter(|(v, m)| want - v <= *m)
-        .fold(0.0f32, |acc, (_, m)| acc.max(m));
+    let margin = claims().filter(|(v, m)| want - v <= *m).fold(0.0f32, |acc, (_, m)| acc.max(m));
     (want, margin)
 }
 
 /// The absolute cell `[x, y, z]` of lattice slot `s`.
 fn cell_of_slot(s: usize, dims: [u32; 3]) -> [u32; 3] {
     let [dx, dy, _] = dims.map(|d| d as usize);
-    [
-        (s % dx) as u32,
-        ((s / dx) % dy) as u32,
-        (s / (dx * dy)) as u32,
-    ]
+    [(s % dx) as u32, ((s / dx) % dy) as u32, (s / (dx * dy)) as u32]
 }

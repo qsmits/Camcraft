@@ -5,7 +5,7 @@
 //! StereoLithography format description; this small reader is ours and
 //! exists for the CLI only - the app's importers stay in app.
 
-use camcraft_geometry::geometry::{Mesh, Point3, Triangle, repair};
+use camcraft_geometry::geometry::{repair, Mesh, Point3, Triangle};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
@@ -62,11 +62,7 @@ fn main() -> ExitCode {
     let Some(b) = mesh.bounds() else {
         return die(format!("{path}: no triangles"));
     };
-    let degenerate = mesh
-        .facets
-        .iter()
-        .filter(|t| t.normal() == Point3::ZERO)
-        .count();
+    let degenerate = mesh.facets.iter().filter(|t| t.normal() == Point3::ZERO).count();
     let open = repair::open_edge_count(&mesh);
     println!("file: {path}");
     println!("triangles: {}", mesh.len());
@@ -74,12 +70,7 @@ fn main() -> ExitCode {
         "bounds: X {:.4}..{:.4}  Y {:.4}..{:.4}  Z {:.4}..{:.4}",
         b.min.x, b.max.x, b.min.y, b.max.y, b.min.z, b.max.z
     );
-    println!(
-        "size: {:.4} x {:.4} x {:.4}",
-        b.max.x - b.min.x,
-        b.max.y - b.min.y,
-        b.max.z - b.min.z
-    );
+    println!("size: {:.4} x {:.4} x {:.4}", b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
     println!("degenerate facets: {degenerate}");
     println!("open edges: {open}");
     println!("closed: {}", open == 0);
@@ -100,8 +91,7 @@ fn read_stl(bytes: &[u8]) -> Result<Vec<Triangle>, String> {
             return read_binary(&bytes[84..], n);
         }
     }
-    let text = std::str::from_utf8(bytes)
-        .map_err(|_| "not a binary STL (size/count mismatch) and not UTF-8 text".to_string())?;
+    let text = std::str::from_utf8(bytes).map_err(|_| "not a binary STL (size/count mismatch) and not UTF-8 text".to_string())?;
     if !text.trim_start().starts_with("solid") {
         return Err("not a binary STL (size/count mismatch) and no ASCII `solid` header".into());
     }
@@ -123,10 +113,7 @@ fn read_binary(body: &[u8], n: usize) -> Result<Vec<Triangle>, String> {
     };
     let p = |c: &[u8; 50], o: usize| Point3::new(f(c, o), f(c, o + 4), f(c, o + 8));
     let (facets, _) = body.as_chunks::<50>();
-    Ok(facets
-        .iter()
-        .map(|c| Triangle::new(p(c, 12), p(c, 24), p(c, 36)))
-        .collect())
+    Ok(facets.iter().map(|c| Triangle::new(p(c, 12), p(c, 24), p(c, 36))).collect())
 }
 
 fn read_ascii(text: &str) -> Result<Vec<Triangle>, String> {
@@ -142,18 +129,13 @@ fn read_ascii(text: &str) -> Result<Vec<Triangle>, String> {
                 };
                 let mut c = [0.0f64; 3];
                 for (slot, s) in c.iter_mut().zip([x, y, z]) {
-                    *slot = s
-                        .parse::<f64>()
-                        .map_err(|_| format!("line {}: bad number {s:?}", i + 1))?;
+                    *slot = s.parse::<f64>().map_err(|_| format!("line {}: bad number {s:?}", i + 1))?;
                 }
                 verts.push(Point3::new(c[0], c[1], c[2]));
             }
             Some("endfacet") => {
                 let [a, b, c] = verts.as_slice() else {
-                    return Err(format!(
-                        "line {}: a facet needs exactly three vertices",
-                        i + 1
-                    ));
+                    return Err(format!("line {}: a facet needs exactly three vertices", i + 1));
                 };
                 out.push(Triangle::new(*a, *b, *c));
                 verts.clear();
@@ -177,8 +159,5 @@ fn log_init() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("CAMCRAFT_LOG")
         .or_else(|_| tracing_subscriber::EnvFilter::try_from_default_env())
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .try_init();
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
 }

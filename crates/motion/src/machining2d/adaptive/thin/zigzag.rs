@@ -53,10 +53,7 @@ impl State<'_> {
             let mut touches = false;
             for l in off.loops() {
                 let ring = densify(l.points(), self.seg.max(0.5), true);
-                if ring
-                    .iter()
-                    .any(|&p| comp_dom.contains(p) && !self.ras.disc_clear(p, r))
-                {
+                if ring.iter().any(|&p| comp_dom.contains(p) && !self.ras.disc_clear(p, r)) {
                     touches = true;
                     break;
                 }
@@ -79,31 +76,26 @@ impl State<'_> {
         let mut chain_sc = (1.0f64, 1.0f64);
         let mut committed = 0usize;
 
-        let flush_chain =
-            |st: &mut State<'_>, ch: &mut Vec<Point2>, sc: (f64, f64)| -> Result<usize, GenError> {
-                if ch.len() < 2 {
-                    ch.clear();
-                    return Ok(0);
+        let flush_chain = |st: &mut State<'_>, ch: &mut Vec<Point2>, sc: (f64, f64)| -> Result<usize, GenError> {
+            if ch.len() < 2 {
+                ch.clear();
+                return Ok(0);
+            }
+            let path = std::mem::take(ch);
+            for piece in st.kept.split(&path) {
+                if piece.len() >= 2 && first_crossing(std::slice::from_ref(&piece)).is_none() {
+                    st.erase_sweep(&piece)?;
+                    st.kept.add(&piece);
+                    st.passes.push(piece);
+                    st.pass_scales.push(sc);
+                    st.tail = Some(0);
                 }
-                let path = std::mem::take(ch);
-                for piece in st.kept.split(&path) {
-                    if piece.len() >= 2 && first_crossing(std::slice::from_ref(&piece)).is_none() {
-                        st.erase_sweep(&piece)?;
-                        st.kept.add(&piece);
-                        st.passes.push(piece);
-                        st.pass_scales.push(sc);
-                        st.tail = Some(0);
-                    }
-                }
-                Ok(1)
-            };
+            }
+            Ok(1)
+        };
 
         let mut cur_d = d_max + step_w;
-        let fracs: &[f64] = if target_is_convex {
-            &[1.0]
-        } else {
-            &[1.0, 0.60, 0.36, 0.22]
-        };
+        let fracs: &[f64] = if target_is_convex { &[1.0] } else { &[1.0, 0.60, 0.36, 0.22] };
         for _step in 0..(n_steps * 5 + 16) {
             crate::cancel::check_inner()?;
             if cur_d <= target_d + 1e-6 || self.tick_work(1) {
@@ -121,11 +113,7 @@ impl State<'_> {
                     target_part.offset(r + dk)?
                 } else {
                     let off_s = target_part.offset(r + dk + fillet_r)?.offset(-fillet_r)?;
-                    if off_s.is_empty() {
-                        target_part.offset(r + dk)?
-                    } else {
-                        off_s
-                    }
+                    if off_s.is_empty() { target_part.offset(r + dk)? } else { off_s }
                 };
                 if off.is_empty() {
                     continue;
@@ -133,10 +121,7 @@ impl State<'_> {
                 let mut runs: Vec<Vec<Point2>> = Vec::new();
                 for raw_loop in off.loops() {
                     let ring = conformal_ring(raw_loop, self.seg, self.s.climb);
-                    let bites: Vec<bool> = ring
-                        .iter()
-                        .map(|&p| comp_dom.contains(p) && !self.ras.disc_clear(p, r))
-                        .collect();
+                    let bites: Vec<bool> = ring.iter().map(|&p| comp_dom.contains(p) && !self.ras.disc_clear(p, r)).collect();
                     if !bites.iter().any(|&b| b) {
                         continue;
                     }
@@ -237,15 +222,8 @@ impl State<'_> {
                                 (cand.clone(), trial, wk)
                             } else {
                                 let mut pt_ras = self.ras.clone();
-                                let (pref, pwk) = safe_prefix(
-                                    &walk_seg,
-                                    &mut pt_ras,
-                                    self.read,
-                                    self.bound + 1e-9,
-                                );
-                                if pref.len() >= 3
-                                    && self.ras.standing().saturating_sub(pt_ras.standing()) >= 4
-                                {
+                                let (pref, pwk) = safe_prefix(&walk_seg, &mut pt_ras, self.read, self.bound + 1e-9);
+                                if pref.len() >= 3 && self.ras.standing().saturating_sub(pt_ras.standing()) >= 4 {
                                     (pref[1..].to_vec(), pt_ras, pwk)
                                 } else {
                                     continue;
@@ -293,9 +271,7 @@ impl State<'_> {
                     } else {
                         raw_piece
                     };
-                    if self.kept.crosses_any(&prep)
-                        || first_crossing(std::slice::from_ref(&prep)).is_some()
-                    {
+                    if self.kept.crosses_any(&prep) || first_crossing(std::slice::from_ref(&prep)).is_some() {
                         continue;
                     }
                     let mut trial = self.ras.clone();
@@ -305,11 +281,8 @@ impl State<'_> {
                         (prep, trial, wk)
                     } else {
                         let mut pt_ras = self.ras.clone();
-                        let (pref, pwk) =
-                            safe_prefix(&prep, &mut pt_ras, self.read, self.bound + 1e-9);
-                        if pref.len() >= 2
-                            && self.ras.standing().saturating_sub(pt_ras.standing()) >= 4
-                        {
+                        let (pref, pwk) = safe_prefix(&prep, &mut pt_ras, self.read, self.bound + 1e-9);
+                        if pref.len() >= 2 && self.ras.standing().saturating_sub(pt_ras.standing()) >= 4 {
                             (pref, pt_ras, pwk)
                         } else {
                             continue;

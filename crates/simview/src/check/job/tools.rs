@@ -6,8 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_sim::HolderBand;
 use camcraft_sim::sim_bundle::{BundleTool, BundleToolKind};
+use camcraft_sim::HolderBand;
 
 use super::super::args::ToolSpec;
 use super::super::cutter::{draws_cone, point_note};
@@ -19,11 +19,7 @@ const AGREE: f64 = 1e-6;
 const ASSUMED: &str = "assumed (machine default)";
 
 /// The T map of the job, with `shapes` and `notes` filled.
-pub(super) fn collect(
-    listed: &[BundleTool],
-    shapes: &mut Shapes,
-    notes: &mut Vec<String>,
-) -> Result<BTreeMap<u32, ToolSpec>, String> {
+pub(super) fn collect(listed: &[BundleTool], shapes: &mut Shapes, notes: &mut Vec<String>) -> Result<BTreeMap<u32, ToolSpec>, String> {
     let mut out = BTreeMap::new();
     for t in listed {
         let name = t.name.as_deref().unwrap_or("without a name");
@@ -31,51 +27,31 @@ pub(super) fn collect(
             .number
             .and_then(|n| u32::try_from(n).ok())
             .ok_or_else(|| format!("tools.json: the tool {name} has no tool number"))?;
-        let diameter = t
-            .dia_mm
-            .filter(|d| *d > 0.0)
-            .ok_or_else(|| format!("tools.json: T{n} states no diameter"))?;
+        let diameter = t.dia_mm.filter(|d| *d > 0.0).ok_or_else(|| format!("tools.json: T{n} states no diameter"))?;
         let r = 0.5 * diameter;
-        let corner = t.corner_radius_mm.ok_or_else(|| {
-            format!("tools.json: T{n} states no corner radius, so its cutter shape is not known")
-        })?;
+        let corner = t
+            .corner_radius_mm
+            .ok_or_else(|| format!("tools.json: T{n} states no corner radius, so its cutter shape is not known"))?;
         if corner > r + AGREE {
-            return Err(format!(
-                "tools.json: T{n} states a corner radius over half its diameter"
-            ));
+            return Err(format!("tools.json: T{n} states a corner radius over half its diameter"));
         }
         let ball = corner >= r - AGREE;
         // #7967: a drill cuts at its centre. The job states it of no other kind (a ball or an
         // end mill can have no centre edge), so the entry check names their plunge as not judged.
         let center_cut = matches!(t.kind, Some(BundleToolKind::Drill)).then_some(true);
         let bull = (!ball && corner > 0.0).then_some(corner);
-        let mut spec = ToolSpec {
-            diameter,
-            ball,
-            probe: false,
-            flute: None,
-            shank: None,
-            holder: None,
-            center_cut,
-            flat: false,
-            corner: bull,
-            point: None,
-        };
+        let mut spec = ToolSpec { diameter, ball, probe: false, flute: None, shank: None, holder: None, center_cut, flat: false, corner: bull, point: None };
         match (t.kind, t.tip_angle_deg) {
             (None, _) => shapes.untyped.push(n),
             (Some(BundleToolKind::Drill), Some(angle)) => {
                 // The loader holds the angle within 0 and 180 degrees.
                 spec.point = Some(angle);
                 if !draws_cone(diameter, angle) {
-                    return Err(format!(
-                        "tools.json: T{n} states a point angle of {angle} degrees, which draws no cone"
-                    ));
+                    return Err(format!("tools.json: T{n} states a point angle of {angle} degrees, which draws no cone"));
                 }
                 notes.push(point_note(n, angle));
             }
-            (Some(BundleToolKind::Drill), None) => {
-                return Err(format!("tools.json: the drill T{n} states no point angle"));
-            }
+            (Some(BundleToolKind::Drill), None) => return Err(format!("tools.json: the drill T{n} states no point angle")),
             _ => {}
         }
         match stack(t, &mut spec) {
@@ -102,33 +78,19 @@ pub(super) fn collect(
 /// Fill the flute, shank and holder of `spec`, and give the holder bands bottom-up and
 /// whether a segment is tapered. `spec.holder` is the envelope of the bands.
 fn stack(t: &BundleTool, spec: &mut ToolSpec) -> Result<(Vec<HolderBand>, bool), String> {
-    let flute = t
-        .flute_length_mm
-        .filter(|l| *l > 0.0)
-        .ok_or("the job states no flute length")?;
+    let flute = t.flute_length_mm.filter(|l| *l > 0.0).ok_or("the job states no flute length")?;
     spec.flute = Some(flute);
-    let stickout = t
-        .stickout_mm
-        .filter(|s| *s >= flute - AGREE)
-        .ok_or("the job states no stick-out at or over the flute")?;
+    let stickout = t.stickout_mm.filter(|s| *s >= flute - AGREE).ok_or("the job states no stick-out at or over the flute")?;
     let shank_len = stickout - flute;
     if shank_len > AGREE {
-        let d = t
-            .shank_dia_mm
-            .filter(|d| *d > 0.0)
-            .ok_or("the job states no shank diameter")?;
+        let d = t.shank_dia_mm.filter(|d| *d > 0.0).ok_or("the job states no shank diameter")?;
         spec.shank = Some((d, shank_len));
     }
-    let holder = t
-        .holder
-        .as_ref()
-        .filter(|h| !h.segments.is_empty())
-        .ok_or("the job states no holder")?;
+    let holder = t.holder.as_ref().filter(|h| !h.segments.is_empty()).ok_or("the job states no holder")?;
     let mut above = flute + spec.shank.map_or(0.0, |s| s.1);
     let (mut bands, mut widest, mut tapered) = (Vec::new(), 0.0_f64, false);
     for s in &holder.segments {
-        let (Some(len), Some(lower), Some(upper)) = (s.height_mm, s.dia_lower_mm, s.dia_upper_mm)
-        else {
+        let (Some(len), Some(lower), Some(upper)) = (s.height_mm, s.dia_lower_mm, s.dia_upper_mm) else {
             return Err("a holder segment of the job states no height or diameter".into());
         };
         if !(len > 0.0 && lower > 0.0 && upper > 0.0) {
@@ -137,11 +99,7 @@ fn stack(t: &BundleTool, spec: &mut ToolSpec) -> Result<(Vec<HolderBand>, bool),
         tapered |= (lower - upper).abs() > AGREE;
         let d = lower.max(upper);
         widest = widest.max(d);
-        bands.push(HolderBand {
-            above,
-            len,
-            r: 0.5 * d,
-        });
+        bands.push(HolderBand { above, len, r: 0.5 * d });
         above += len;
     }
     let height: f64 = bands.iter().map(|b| b.len).sum();
@@ -152,9 +110,7 @@ fn stack(t: &BundleTool, spec: &mut ToolSpec) -> Result<(Vec<HolderBand>, bool),
         || over(holder.overall_height_mm, height)
         || over(t.holder_length_mm, height)
     {
-        return Err(
-            "the holder segments of the job are smaller than the holder size that it states".into(),
-        );
+        return Err("the holder segments of the job are smaller than the holder size that it states".into());
     }
     spec.holder = Some((widest, height));
     Ok((bands, tapered))

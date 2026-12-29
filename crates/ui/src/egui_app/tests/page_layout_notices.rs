@@ -33,10 +33,7 @@ fn layout_window_post_refusal() {
         "OK",
     );
     // #6191: the dismiss and the message stay reachable at 1280 x 720.
-    let modal = h
-        .ctx
-        .memory(|m| m.area_rect(egui::Id::unique("post-refusal")))
-        .expect("modal area");
+    let modal = h.ctx.memory(|m| m.area_rect(egui::Id::unique("post-refusal"))).expect("modal area");
     super::fit_rule::assert_reachable(&mut h, "Post refused", modal, &["Refused move at X0"]);
 }
 
@@ -45,21 +42,16 @@ fn layout_window_import_failure() {
     // #5955: a failed import's notice, the kit's Confirm with OK.
     let _g = snapshot_guard();
     let mut h = shell_harness();
-    *h.state_mut().state.import_failure_mut() =
-        Some(super::super::import_failure::ImportFailure::new(
-            "bracket.step".to_owned(),
-            "the file has no solid".to_owned(),
-        ));
+    *h.state_mut().state.import_failure_mut() = Some(super::super::import_failure::ImportFailure::new(
+        "bracket.step".to_owned(),
+        "the file has no solid".to_owned(),
+    ));
     h.run_steps(3);
     assert_modal_layout(
         &h,
         "import-failure",
         "Import failed notice",
-        &[
-            "Import failed",
-            "bracket.step could not be imported. The document is unchanged.",
-            "the file has no solid",
-        ],
+        &["Import failed", "bracket.step could not be imported. The document is unchanged.", "the file has no solid"],
         "OK",
     );
 }

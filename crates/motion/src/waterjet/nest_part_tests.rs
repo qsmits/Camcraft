@@ -8,13 +8,7 @@ use super::*;
 use crate::cl::MoveKind;
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-    Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ])
-    .unwrap()
+    Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).unwrap()
 }
 
 fn params() -> WaterjetParams {
@@ -57,10 +51,7 @@ fn grid(gap: f64) -> Vec<Loop> {
 fn lit_points(path: &Toolpath, cut_z: f64) -> Vec<Point2> {
     path.moves
         .iter()
-        .filter(|m| {
-            m.kind == MoveKind::Feed
-                || (m.kind == MoveKind::Rapid && m.to.z == cut_z && m.from.z > cut_z)
-        })
+        .filter(|m| m.kind == MoveKind::Feed || (m.kind == MoveKind::Rapid && m.to.z == cut_z && m.from.z > cut_z))
         .map(|m| Point2::new(m.to.x, m.to.y))
         .collect()
 }
@@ -68,10 +59,7 @@ fn lit_points(path: &Toolpath, cut_z: f64) -> Vec<Point2> {
 /// The band that the jet centre must not enter: the parts, grown by the
 /// kerf radius less the tolerance.
 fn band(loops: &[Loop], p: &WaterjetParams) -> Region {
-    Region::new(loops.to_vec())
-        .unwrap()
-        .offset(p.kerf * 0.5 - KERF_TOL)
-        .unwrap()
+    Region::new(loops.to_vec()).unwrap().offset(p.kerf * 0.5 - KERF_TOL).unwrap()
 }
 
 #[test]
@@ -82,25 +70,10 @@ fn a_pierce_keeps_off_a_neighbour_part_with_no_part_silhouette() {
     let path = waterjet_profile(&loops, &[], &Region::empty(), &p).unwrap();
     let forbidden = band(&loops, &p);
     for q in lit_points(&path, p.cut_z) {
-        assert!(
-            !forbidden.contains(q),
-            "the jet is on at X{:.3} Y{:.3}, on a part",
-            q.x,
-            q.y
-        );
+        assert!(!forbidden.contains(q), "the jet is on at X{:.3} Y{:.3}, on a part", q.x, q.y);
     }
-    assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("read from the closed contours by nesting")),
-        "{:?}",
-        path.notes
-    );
-    assert!(
-        !path.notes.iter().any(|n| n.contains("kerf law not run")),
-        "{:?}",
-        path.notes
-    );
+    assert!(path.notes.iter().any(|n| n.contains("read from the closed contours by nesting")), "{:?}", path.notes);
+    assert!(!path.notes.iter().any(|n| n.contains("kerf law not run")), "{:?}", path.notes);
     // The given silhouette of the same rings gives the same moves.
     let given = waterjet_profile(&loops, &[], &Region::new(loops.clone()).unwrap(), &p).unwrap();
     assert_eq!(path.moves, given.moves);
@@ -110,19 +83,10 @@ fn a_pierce_keeps_off_a_neighbour_part_with_no_part_silhouette() {
 fn a_straight_lead_into_a_neighbour_part_is_refused_with_no_part_silhouette() {
     // Under control compensation the lead is straight and gets one try:
     // 10 mm across a 2 mm gap ends inside the neighbour.
-    let p = WaterjetParams {
-        control_comp: true,
-        lead_out: 1.0,
-        ..params()
-    };
-    let e = waterjet_profile(&grid(2.0), &[], &Region::empty(), &p)
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
+    let p = WaterjetParams { control_comp: true, lead_out: 1.0, ..params() };
+    let e = waterjet_profile(&grid(2.0), &[], &Region::empty(), &p).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("lead-in finds no room beside the part"), "{e}");
-    let given = waterjet_profile(&grid(2.0), &[], &Region::new(grid(2.0)).unwrap(), &p)
-        .err()
-        .map(|e| e.to_string());
+    let given = waterjet_profile(&grid(2.0), &[], &Region::new(grid(2.0)).unwrap(), &p).err().map(|e| e.to_string());
     assert_eq!(Some(e), given);
 }
 
@@ -130,18 +94,10 @@ fn a_straight_lead_into_a_neighbour_part_is_refused_with_no_part_silhouette() {
 fn a_kerf_that_reaches_a_neighbour_part_is_refused_with_no_part_silhouette() {
     // The parts stand 0.5 mm apart and the kerf is 1 mm wide: the cut of
     // one part removes 0.5 mm of the other.
-    let p = WaterjetParams {
-        lead_in: 0.0,
-        ..params()
-    };
-    let e = waterjet_profile(&grid(0.5), &[], &Region::empty(), &p)
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
+    let p = WaterjetParams { lead_in: 0.0, ..params() };
+    let e = waterjet_profile(&grid(0.5), &[], &Region::empty(), &p).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("would carry the kerf into the part"), "{e}");
-    let given = waterjet_profile(&grid(0.5), &[], &Region::new(grid(0.5)).unwrap(), &p)
-        .err()
-        .map(|e| e.to_string());
+    let given = waterjet_profile(&grid(0.5), &[], &Region::new(grid(0.5)).unwrap(), &p).err().map(|e| e.to_string());
     assert_eq!(Some(e), given);
 }
 
@@ -149,25 +105,12 @@ fn a_kerf_that_reaches_a_neighbour_part_is_refused_with_no_part_silhouette() {
 fn a_hole_and_an_island_are_read_by_parity_with_no_part_silhouette() {
     // A plate, a 40 x 40 hole in it, and a 10 x 10 island in the hole:
     // depth 0 and 2 are material, depth 1 is not.
-    let loops = vec![
-        rect(0.0, 0.0, 100.0, 100.0),
-        rect(30.0, 30.0, 70.0, 70.0),
-        rect(45.0, 45.0, 55.0, 55.0),
-    ];
-    let p = WaterjetParams {
-        lead_in: 4.0,
-        lead_out: 2.0,
-        ..params()
-    };
+    let loops = vec![rect(0.0, 0.0, 100.0, 100.0), rect(30.0, 30.0, 70.0, 70.0), rect(45.0, 45.0, 55.0, 55.0)];
+    let p = WaterjetParams { lead_in: 4.0, lead_out: 2.0, ..params() };
     let path = waterjet_profile(&loops, &[], &Region::empty(), &p).unwrap();
     let forbidden = band(&loops, &p);
     for q in lit_points(&path, p.cut_z) {
-        assert!(
-            !forbidden.contains(q),
-            "the jet is on at X{:.3} Y{:.3}, on the plate or the island",
-            q.x,
-            q.y
-        );
+        assert!(!forbidden.contains(q), "the jet is on at X{:.3} Y{:.3}, on the plate or the island", q.x, q.y);
     }
     let given = waterjet_profile(&loops, &[], &Region::new(loops.clone()).unwrap(), &p).unwrap();
     assert_eq!(path.moves, given.moves);
@@ -177,11 +120,5 @@ fn a_hole_and_an_island_are_read_by_parity_with_no_part_silhouette() {
 fn open_runs_alone_have_no_part_to_read() {
     let run = vec![Point2::new(0.0, 0.0), Point2::new(30.0, 0.0)];
     let path = waterjet_profile(&[], &[run], &Region::empty(), &params()).unwrap();
-    assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("no part silhouette to judge")),
-        "{:?}",
-        path.notes
-    );
+    assert!(path.notes.iter().any(|n| n.contains("no part silhouette to judge")), "{:?}", path.notes);
 }

@@ -10,15 +10,12 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, DxfOptions, GenerateOperation, History, ImportDxf, ImportModel,
-    SetStock,
+    AddTool, CreateOperation, DxfOptions, GenerateOperation, History, ImportDxf, ImportModel, SetStock,
 };
 use camcraft_app::geometry::sketch_chains::ChainId;
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
-use camcraft_app::operation::{
-    self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpStatus, OpType, SrcRef,
-};
+use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, HeightReference, OpParams, OpStatus, OpType, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::sketch;
@@ -42,30 +39,12 @@ fn sheet_with(tag: &str, dxf: &str) -> (World, History) {
     let dir = tmp_dir(tag);
     let world = new_world();
     let mut h = History::default();
-    let shape = StockShape::Box {
-        dx: 300.0,
-        dy: 240.0,
-        dz: TOP,
-    };
-    run(
-        &world,
-        &mut h,
-        SetStock::new(&world, shape, Location::default()),
-        "sheet stock",
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    let shape = StockShape::Box { dx: 300.0, dy: 240.0, dz: TOP };
+    run(&world, &mut h, SetStock::new(&world, shape, Location::default()), "sheet stock");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
     run(&world, &mut h, AddTool::new(&world, TOOL, tool), "tool");
     let path = write_dxf(&dir, "kept.dxf", dxf);
-    run(
-        &world,
-        &mut h,
-        ImportDxf::new(&world, None, &path, &DxfOptions::default()),
-        "import dxf",
-    );
+    run(&world, &mut h, ImportDxf::new(&world, None, &path, &DxfOptions::default()), "import dxf");
     (world, h)
 }
 
@@ -90,10 +69,7 @@ fn rect_chain(world: &World) -> ChainId {
 
 /// The source that picks the chain `chain` of the profile "kept".
 fn picked(chain: ChainId) -> SrcRef {
-    SrcRef::Selection(vec![GeoSel {
-        entity: "kept".into(),
-        feature: FeatureSel::SketchChain(chain),
-    }])
+    SrcRef::Selection(vec![GeoSel { entity: "kept".into(), feature: FeatureSel::SketchChain(chain) }])
 }
 
 /// A 2D Pocket from its seed. Heights come from the sheet top: clearance
@@ -101,14 +77,7 @@ fn picked(chain: ChainId) -> SrcRef {
 /// model heights that a DXF setup refuses.
 fn pocket() -> OpParams {
     let mut params = operation::seed_params(OpType::Pocket.ordinal());
-    if let OpParams::Pocket {
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Pocket { clearance_z, retract_z, top_z, bottom_z, .. } = &mut params {
         *clearance_z = Height::of(HeightReference::TopOfStock, 10.0);
         *retract_z = None;
         *top_z = Height::of(HeightReference::TopOfStock, 0.0);
@@ -119,12 +88,7 @@ fn pocket() -> OpParams {
 
 /// Create the pocket "P" over `src`.
 fn create_pocket(world: &World, h: &mut History, src: SrcRef) {
-    run(
-        world,
-        h,
-        CreateOperation::new(world, "P", TOOL, src, pocket()),
-        "create pocket",
-    );
+    run(world, h, CreateOperation::new(world, "P", TOOL, src, pocket()), "create pocket");
 }
 
 /// The XYZ of each feed move of the cached path of "P".
@@ -143,11 +107,7 @@ fn feed_points(world: &World) -> Vec<(f64, f64, f64)> {
 /// the tool radius, and reaches the floor (sheet top minus 3 mm).
 fn assert_clean_cut(world: &World) {
     let e = model::find_by_name(world, "P").expect("op");
-    assert_eq!(
-        operation::status_of(world, &e),
-        OpStatus::Ok,
-        "the pocket is Ok"
-    );
+    assert_eq!(operation::status_of(world, &e), OpStatus::Ok, "the pocket is Ok");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     let blocking: Vec<_> = tp.warnings.iter().filter(|w| w.blocks_post()).collect();
     assert!(blocking.is_empty(), "a clean generation: {blocking:?}");
@@ -156,25 +116,16 @@ fn assert_clean_cut(world: &World) {
     let slack = 1e-3;
     for (x, y, _) in &pts {
         assert!(
-            *x >= RADIUS - slack
-                && *x <= 60.0 - RADIUS + slack
-                && *y >= RADIUS - slack
-                && *y <= 40.0 - RADIUS + slack,
+            *x >= RADIUS - slack && *x <= 60.0 - RADIUS + slack && *y >= RADIUS - slack && *y <= 40.0 - RADIUS + slack,
             "a cut point outside the shrunk rectangle: ({x}, {y})"
         );
     }
     let floor = pts.iter().map(|p| p.2).fold(f64::INFINITY, f64::min);
-    assert!(
-        (floor - (TOP - 3.0)).abs() < 1e-6,
-        "the lowest cut is the floor: {floor}"
-    );
+    assert!((floor - (TOP - 3.0)).abs() < 1e-6, "the lowest cut is the floor: {floor}");
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft-1867-kept-{tag}-{}.nc",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft-1867-kept-{tag}-{}.nc", std::process::id()))
 }
 
 /// The post writes a program for the setup.
@@ -192,10 +143,7 @@ fn assert_refused_by_name(world: &World, tag: &str, op: &str, part: &str) {
     let _ = std::fs::remove_file(&out);
     let err = posting::post_setup(world, &out).expect_err("a cut into a kept part never posts");
     assert!(err.contains("post blocked"), "{tag}: {err}");
-    assert!(
-        err.contains(&format!("{op} now cuts part '{part}'")),
-        "{tag}: refused by name: {err}"
-    );
+    assert!(err.contains(&format!("{op} now cuts part '{part}'")), "{tag}: refused by name: {err}");
     assert!(err.contains("regenerate"), "{tag}: {err}");
     assert!(!out.exists(), "{tag}: blocked output is never written");
 }
@@ -204,37 +152,20 @@ fn assert_refused_by_name(world: &World, tag: &str, op: &str, part: &str) {
 fn a_kept_part_under_a_sketch_pocket_blocks_the_post() {
     let (world, mut h) = sheet_with("kept-under", &rect_dxf(0.0, 0.0, 60.0, 40.0));
     // A solid part under the picked rectangle, present before generation.
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(10.0, 10.0, 0.0), Point3::new(50.0, 30.0, TOP)),
-        ),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(10.0, 10.0, 0.0), Point3::new(50.0, 30.0, TOP))));
     create_pocket(&world, &mut h, picked(rect_chain(&world)));
-    run(
-        &world,
-        &mut h,
-        GenerateOperation::new(&world, "P"),
-        "generate pocket",
-    );
+    run(&world, &mut h, GenerateOperation::new(&world, "P"), "generate pocket");
     // Generation finds the cut into the part. It is a blocking warning on the op.
     let e = model::find_by_name(&world, "P").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
-    assert!(
-        tp.warnings.iter().any(|w| w.blocks_post()),
-        "generation finds the cut into the kept part"
-    );
+    assert!(tp.warnings.iter().any(|w| w.blocks_post()), "generation finds the cut into the kept part");
     // The post refuses, and names the op by its own warning.
     let out = nc("kept-under");
     let _ = std::fs::remove_file(&out);
     let err = posting::post_setup(&world, &out).expect_err("a cut into a kept part never posts");
     // The program simulation is the first judge that blocks this post.
     assert!(err.contains("post blocked"), "{err}");
-    assert!(
-        err.contains("gouge: program cuts below the model"),
-        "refused by the program sim: {err}"
-    );
+    assert!(err.contains("gouge: program cuts below the model"), "refused by the program sim: {err}");
     assert!(!out.exists(), "blocked output is never written");
 }
 
@@ -242,34 +173,16 @@ fn a_kept_part_under_a_sketch_pocket_blocks_the_post() {
 fn a_part_added_after_generation_is_a_gouge_and_blocks_the_post() {
     let (world, mut h) = sheet_with("kept-added", &rect_dxf(0.0, 0.0, 60.0, 40.0));
     create_pocket(&world, &mut h, picked(rect_chain(&world)));
-    run(
-        &world,
-        &mut h,
-        GenerateOperation::new(&world, "P"),
-        "generate pocket",
-    );
+    run(&world, &mut h, GenerateOperation::new(&world, "P"), "generate pocket");
     assert_clean_cut(&world);
     assert_posts(&world, "added-before");
     // The part lands under the pocket after generation. The pocket is not regenerated.
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(10.0, 10.0, 0.0), Point3::new(50.0, 30.0, TOP)),
-        ),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(10.0, 10.0, 0.0), Point3::new(50.0, 30.0, TOP))));
     let e = model::find_by_name(&world, "P").expect("op");
-    assert_eq!(
-        operation::status_of(&world, &e),
-        OpStatus::Ok,
-        "the added part does not stale the pocket"
-    );
+    assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "the added part does not stale the pocket");
     // The program sim finds the cut in the added part.
     let sim = simulate_document(&world).expect("the program sim judges the sheet");
-    assert!(
-        sim.dev.gouge_cells > 0,
-        "the sim finds the pocket in the added part"
-    );
+    assert!(sim.dev.gouge_cells > 0, "the sim finds the pocket in the added part");
     assert_refused_by_name(&world, "added", "P", "part");
 }
 
@@ -277,30 +190,12 @@ fn a_part_added_after_generation_is_a_gouge_and_blocks_the_post() {
 fn a_part_added_clear_of_the_sketch_pocket_still_posts() {
     let (world, mut h) = sheet_with("kept-clear", &rect_dxf(0.0, 0.0, 60.0, 40.0));
     create_pocket(&world, &mut h, picked(rect_chain(&world)));
-    run(
-        &world,
-        &mut h,
-        GenerateOperation::new(&world, "P"),
-        "generate pocket",
-    );
+    run(&world, &mut h, GenerateOperation::new(&world, "P"), "generate pocket");
     assert_clean_cut(&world);
     assert_posts(&world, "clear-before");
     // A part 40 mm clear of the rectangle, added after generation.
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(100.0, 100.0, 0.0),
-                Point3::new(120.0, 120.0, TOP),
-            ),
-        ),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(100.0, 100.0, 0.0), Point3::new(120.0, 120.0, TOP))));
     let e = model::find_by_name(&world, "P").expect("op");
-    assert_eq!(
-        operation::status_of(&world, &e),
-        OpStatus::Ok,
-        "the added part does not stale the pocket"
-    );
+    assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "the added part does not stale the pocket");
     assert_posts(&world, "clear-added");
 }

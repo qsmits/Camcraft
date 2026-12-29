@@ -22,20 +22,13 @@ pub fn clip_z(m: &mut Model, raw: Vec<([u32; 3], u32)>, z0: f64, z1: f64) -> (Ve
             let n = poly.len();
             for i in 0..n {
                 let (prev, cur) = (poly[(i + n - 1) % n], poly[i]);
-                let (pin, cin) = (
-                    keep(m.positions[prev as usize][2]),
-                    keep(m.positions[cur as usize][2]),
-                );
+                let (pin, cin) = (keep(m.positions[prev as usize][2]), keep(m.positions[cur as usize][2]));
                 if cin != pin {
                     let (a, b) = (prev.min(cur), prev.max(cur));
                     let v = *cache.entry((a, b, tag)).or_insert_with(|| {
                         let (pa, pb) = (m.positions[a as usize], m.positions[b as usize]);
                         let t = (plane - pa[2]) / (pb[2] - pa[2]);
-                        m.positions.push([
-                            pa[0] + t * (pb[0] - pa[0]),
-                            pa[1] + t * (pb[1] - pa[1]),
-                            plane,
-                        ]);
+                        m.positions.push([pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1]), plane]);
                         (m.positions.len() - 1) as u32
                     });
                     on[tag as usize].insert(v);
@@ -91,17 +84,9 @@ fn angle(m: &Model, v: u32) -> f64 {
 
 /// Push `t` wound so that its normal has the sign `up` in z.
 fn push_z(m: &mut Model, t: [u32; 3], face: u32, up: bool) {
-    let (a, b, c) = (
-        m.positions[t[0] as usize],
-        m.positions[t[1] as usize],
-        m.positions[t[2] as usize],
-    );
+    let (a, b, c) = (m.positions[t[0] as usize], m.positions[t[1] as usize], m.positions[t[2] as usize]);
     let nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    if (nz > 0.0) == up {
-        m.push(t, face)
-    } else {
-        m.push([t[0], t[2], t[1]], face)
-    }
+    if (nz > 0.0) == up { m.push(t, face) } else { m.push([t[0], t[2], t[1]], face) }
 }
 
 /// A ring of `segs` vertices at radius `r` and height `z`.
@@ -117,15 +102,7 @@ pub fn ring(m: &mut Model, r: f64, segs: usize, z: f64) -> Vec<u32> {
 
 /// The flat ring between the sorted `inner` loop and a new outer ring;
 /// returns the outer ring.
-pub fn annulus(
-    m: &mut Model,
-    inner: &[u32],
-    r: f64,
-    segs: usize,
-    z: f64,
-    face: u32,
-    up: bool,
-) -> Vec<u32> {
+pub fn annulus(m: &mut Model, inner: &[u32], r: f64, segs: usize, z: f64, face: u32, up: bool) -> Vec<u32> {
     let outer = ring(m, r, segs, z);
     let mut all: Vec<(f64, bool, u32)> = inner.iter().map(|&v| (angle(m, v), true, v)).collect();
     all.extend(outer.iter().map(|&v| (angle(m, v), false, v)));
@@ -158,11 +135,7 @@ pub fn outer_wall(m: &mut Model, lo: &[u32], hi: &[u32], face: u32) {
             let w = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
             let n3 = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2]];
             let (cx, cy) = (p[0][0] + p[1][0] + p[2][0], p[0][1] + p[1][1] + p[2][1]);
-            if n3[0] * cx + n3[1] * cy > 0.0 {
-                m.push(t, face)
-            } else {
-                m.push([t[0], t[2], t[1]], face)
-            }
+            if n3[0] * cx + n3[1] * cy > 0.0 { m.push(t, face) } else { m.push([t[0], t[2], t[1]], face) }
         }
     }
 }
@@ -172,13 +145,8 @@ pub fn volume(m: &Model) -> f64 {
     m.triangles
         .iter()
         .map(|t| {
-            let (a, b, c) = (
-                m.positions[t[0] as usize],
-                m.positions[t[1] as usize],
-                m.positions[t[2] as usize],
-            );
-            a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-                + a[2] * (b[0] * c[1] - b[1] * c[0])
+            let (a, b, c) = (m.positions[t[0] as usize], m.positions[t[1] as usize], m.positions[t[2] as usize]);
+            a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])
         })
         .sum::<f64>()
         / 6.0
@@ -186,20 +154,9 @@ pub fn volume(m: &Model) -> f64 {
 
 /// A closed surface of revolution about z of the closed `(r, z)` profile;
 /// segment i (from point i to point i + 1) is face `seg_face[i]`.
-pub fn revolve(
-    faces: Vec<super::FaceKind>,
-    profile: &[(f64, f64)],
-    seg_face: &[u32],
-    segs: usize,
-) -> Model {
-    let mut m = Model {
-        faces,
-        ..Model::default()
-    };
-    let rings: Vec<Vec<u32>> = profile
-        .iter()
-        .map(|&(r, z)| ring(&mut m, r, segs, z))
-        .collect();
+pub fn revolve(faces: Vec<super::FaceKind>, profile: &[(f64, f64)], seg_face: &[u32], segs: usize) -> Model {
+    let mut m = Model { faces, ..Model::default() };
+    let rings: Vec<Vec<u32>> = profile.iter().map(|&(r, z)| ring(&mut m, r, segs, z)).collect();
     for i in 0..profile.len() {
         let (a, b) = (&rings[i], &rings[(i + 1) % profile.len()]);
         for j in 0..segs {

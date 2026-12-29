@@ -93,11 +93,7 @@ impl History {
     }
 }
 
-fn commit_frame(
-    frame: GroupFrame,
-    done: &mut Vec<HistoryEntry>,
-    saved: &mut Option<usize>,
-) -> bool {
+fn commit_frame(frame: GroupFrame, done: &mut Vec<HistoryEntry>, saved: &mut Option<usize>) -> bool {
     if done.len() <= frame.start_len {
         return false;
     }
@@ -159,10 +155,7 @@ impl BatchCommand {
 
 impl Command for BatchCommand {
     fn undo_refusal(&self) -> Option<&'static str> {
-        self.commands
-            .iter()
-            .rev()
-            .find_map(|cmd| cmd.undo_refusal())
+        self.commands.iter().rev().find_map(|cmd| cmd.undo_refusal())
     }
 
     fn apply(&self, world: &World) {

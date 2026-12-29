@@ -123,11 +123,7 @@ impl Dexel {
                     Some(Tile::Cut(b)) => {
                         for iy in y_lo..y_hi {
                             for ix in x_lo..x_hi {
-                                consider(
-                                    &mut max,
-                                    &mut non_finite,
-                                    b[(iy % TILE) * TILE + ix % TILE],
-                                );
+                                consider(&mut max, &mut non_finite, b[(iy % TILE) * TILE + ix % TILE]);
                             }
                         }
                     }
@@ -213,9 +209,7 @@ impl Dexel {
     }
 
     fn shift_tiles(&mut self, dz: f64) {
-        if let Some(c) = &mut self.laid {
-            c.origin.z += dz;
-        }
+        if let Some(c) = &mut self.laid { c.origin.z += dz; }
         for t in &mut self.tiles {
             match t {
                 None => {}
@@ -280,10 +274,7 @@ impl Dexel {
     /// the caller translates `stock_z` itself, and they travel
     /// together - what the old whole-field loop did cell by cell.
     pub fn translate_finite(&mut self, dz: f64) {
-        self.history = self
-            .history
-            .as_deref()
-            .filter(|h| h.is_uncut())
+        self.history = self.history.as_deref().filter(|h| h.is_uncut())
             .cloned()
             .map(|mut h| {
                 if h.lo.z.is_finite() {
@@ -381,20 +372,8 @@ impl Dexel {
                     self.y0 + (tiy * TILE) as f64 * self.cell,
                 );
                 let (bx, by) = (ax + TILE as f64 * self.cell, ay + TILE as f64 * self.cell);
-                let near_x = if ax > 0.0 {
-                    ax
-                } else if bx < 0.0 {
-                    bx
-                } else {
-                    0.0
-                };
-                let near_y = if ay > 0.0 {
-                    ay
-                } else if by < 0.0 {
-                    by
-                } else {
-                    0.0
-                };
+                let near_x = if ax > 0.0 { ax } else if bx < 0.0 { bx } else { 0.0 };
+                let near_y = if ay > 0.0 { ay } else if by < 0.0 { by } else { 0.0 };
                 if near_x * near_x + near_y * near_y > r * r {
                     self.tiles[ti] = Some(Tile::Uniform(air));
                     continue; // wholly air: one number, not 4096

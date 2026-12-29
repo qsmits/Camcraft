@@ -27,8 +27,7 @@ use crate::{Point2, finite};
 use path::Run;
 
 /// Refusal reason: no turn-back of the list fits the stroke.
-pub const HAIRPIN_NO_ROOM: &str =
-    "no turn-back of the list fits this stroke: the passage is narrower than the smallest hairpin";
+pub const HAIRPIN_NO_ROOM: &str = "no turn-back of the list fits this stroke: the passage is narrower than the smallest hairpin";
 /// Refusal reason: a move of the stroke is ahead of its front.
 pub const HAIRPIN_AHEAD: &str = "a move of the hairpin stroke is ahead of its front (g above rho plus the tolerance): it would cut more than the step";
 /// Refusal reason: a move of the stroke leaves the clearing region.
@@ -38,8 +37,7 @@ pub const HAIRPIN_UNCUT: &str = "the hairpin stroke leaves too much of its front
 /// Refusal reason: a move of the stroke is farther than the depth limit from each path cut before it.
 pub const HAIRPIN_LOAD: &str = "a move of the hairpin stroke takes more new material than the depth limit: it is too far from each path that is cut before it";
 /// Refusal reason: the pieces of a branch do not all turn the same way.
-pub const HAIRPIN_DIRECTION: &str =
-    "the pieces of a front branch do not all turn the same way: no climb direction can be told";
+pub const HAIRPIN_DIRECTION: &str = "the pieces of a front branch do not all turn the same way: no climb direction can be told";
 /// Refusal reason: an input of the stage that is not valid.
 pub const BAD_HAIRPIN_INPUT: &str = "the hairpin stage needs a step and a tolerance that are positive finite numbers below 1e12 mm with the tolerance below the step, and an order that is the order of this field";
 
@@ -112,12 +110,7 @@ pub struct Arc2 {
 
 impl Arc2 {
     pub(crate) fn new(centre: Point2, radius: f64, start: f64, sweep: f64) -> Self {
-        Self {
-            centre,
-            radius,
-            start,
-            sweep,
-        }
+        Self { centre, radius, start, sweep }
     }
     #[must_use]
     pub fn centre(&self) -> Point2 {
@@ -144,19 +137,12 @@ impl Arc2 {
     #[must_use]
     pub fn point(&self, t: f64) -> Point2 {
         let a = self.start + t * self.sweep;
-        Point2::new(
-            self.centre.x + self.radius * a.cos(),
-            self.centre.y + self.radius * a.sin(),
-        )
+        Point2::new(self.centre.x + self.radius * a.cos(), self.centre.y + self.radius * a.sin())
     }
     /// The arc run backward.
     #[must_use]
     pub(crate) fn reversed(self) -> Self {
-        Self {
-            start: self.start + self.sweep,
-            sweep: -self.sweep,
-            ..self
-        }
+        Self { start: self.start + self.sweep, sweep: -self.sweep, ..self }
     }
 }
 
@@ -262,70 +248,34 @@ fn order_matches(field: &DistanceField, order: &BranchOrder) -> bool {
     let (ff, of) = (field.fronts(), order.fronts());
     ff.len() == of.len()
         && ff.iter().zip(of).all(|(f, o)| {
-            o.ranked().len() == f.branches().len()
-                && o.ranked().iter().all(|r| r.branch() < f.branches().len())
-                && (o.rho() - f.rho()).abs() <= 1e-9
+            o.ranked().len() == f.branches().len() && o.ranked().iter().all(|r| r.branch() < f.branches().len()) && (o.rho() - f.rho()).abs() <= 1e-9
         })
 }
 
 /// The hairpin stage (3h): pure in its inputs. One stroke for each branch of each front; the stroke of a front follows the stroke of the front before it where the biarc lands on it, so that its cut starts there. A shortened turn-back gives one note.
-pub fn hairpin(
-    r: &KernelRegion,
-    field: &DistanceField,
-    order: &BranchOrder,
-    input: &HairpinInput,
-) -> Result<Verdict<HairpinPlan>, Refusal> {
-    let p = r
-        .planar()
-        .ok_or_else(|| Refusal::new(Stage::Hairpin, BAD_HAIRPIN_INPUT))?;
+pub fn hairpin(r: &KernelRegion, field: &DistanceField, order: &BranchOrder, input: &HairpinInput) -> Result<Verdict<HairpinPlan>, Refusal> {
+    let p = r.planar().ok_or_else(|| Refusal::new(Stage::Hairpin, BAD_HAIRPIN_INPUT))?;
     if !order_matches(field, order) {
         return Err(Refusal::new(Stage::Hairpin, BAD_HAIRPIN_INPUT));
     }
-    let runs: Vec<Vec<Run>> = field
-        .fronts()
-        .iter()
-        .map(|f| {
-            f.branches()
-                .iter()
-                .map(Run::new)
-                .collect::<Result<Vec<_>, _>>()
-        })
-        .collect::<Result<_, _>>()?;
+    let runs: Vec<Vec<Run>> = field.fronts().iter().map(|f| f.branches().iter().map(Run::new).collect::<Result<Vec<_>, _>>()).collect::<Result<_, _>>()?;
     let ctx = fit::Ctx::new(p.center(), field, input);
-    let mut starts: std::collections::HashMap<(usize, usize), (f64, usize)> =
-        std::collections::HashMap::new();
+    let mut starts: std::collections::HashMap<(usize, usize), (f64, usize)> = std::collections::HashMap::new();
     let (mut strokes, mut notes): (Vec<Stroke>, Vec<Note>) = (Vec::new(), Vec::new());
     for (k, front) in field.fronts().iter().enumerate() {
-        let next = field
-            .fronts()
-            .get(k + 1)
-            .map(|f| (f.rho(), runs.get(k + 1).map_or(&[][..], Vec::as_slice)));
-        let Some(ranked) = order.fronts().get(k).map(|o| o.ranked()) else {
-            continue;
-        };
+        let next = field.fronts().get(k + 1).map(|f| (f.rho(), runs.get(k + 1).map_or(&[][..], Vec::as_slice)));
+        let Some(ranked) = order.fronts().get(k).map(|o| o.ranked()) else { continue };
         for (rank, rb) in ranked.iter().enumerate() {
             let j = rb.branch();
-            let Some(run) = runs.get(k).and_then(|v| v.get(j)) else {
-                continue;
-            };
-            let (s0, from) = starts
-                .remove(&(k, j))
-                .map_or((0.0, None), |(s, i)| (s, Some(i)));
-            let job = fit::Job {
-                run,
-                rho: front.rho(),
-                next,
-                s0,
-                front: k,
-            };
+            let Some(run) = runs.get(k).and_then(|v| v.get(j)) else { continue };
+            let (s0, from) = starts.remove(&(k, j)).map_or((0.0, None), |(s, i)| (s, Some(i)));
+            let job = fit::Job { run, rho: front.rho(), next, s0, front: k };
             let mut result = fit::stroke(&ctx, job, &strokes);
             // The biarc of the stroke before landed where this branch has no room left for a cut (the branches of the fronts change at the island): this stroke starts at the start of its branch, and the stroke before ends with its return.
             if let (Err(e), Some(i)) = (&result, from)
                 && [HAIRPIN_NO_ROOM, HAIRPIN_UNCUT, HAIRPIN_LOAD].contains(&e.reason())
             {
-                result = retry(&mut strokes, i, |before| {
-                    fit::stroke(&ctx, fit::Job { s0: 0.0, ..job }, before)
-                });
+                result = retry(&mut strokes, i, |before| fit::stroke(&ctx, fit::Job { s0: 0.0, ..job }, before));
                 if result.is_ok() {
                     notes.push(Note::new(
                         Stage::Hairpin,
@@ -356,19 +306,11 @@ pub fn hairpin(
             });
         }
     }
-    Ok(Verdict::Done {
-        out: HairpinPlan::checked(strokes, input)?,
-        fallbacks: Vec::new(),
-        notes,
-    })
+    Ok(Verdict::Done { out: HairpinPlan::checked(strokes, input)?, fallbacks: Vec::new(), notes })
 }
 
 /// The second fit of a stroke that follows the stroke `prev`. `fit` gets only the list without the biarc of `prev`: the strokes are borrowed here, so it cannot read the stored ones (#7990). When the fit passes, the list that it read is the list that stays; when it is refused, nothing changes.
-fn retry(
-    strokes: &mut Vec<Stroke>,
-    prev: usize,
-    fit: impl FnOnce(&[Stroke]) -> Result<fit::Done, Refusal>,
-) -> Result<fit::Done, Refusal> {
+fn retry(strokes: &mut Vec<Stroke>, prev: usize, fit: impl FnOnce(&[Stroke]) -> Result<fit::Done, Refusal>) -> Result<fit::Done, Refusal> {
     let mut view = strokes_for_retry(strokes, prev);
     let done = fit(&view)?;
     if let Some(stroke) = view.get_mut(prev) {
@@ -382,10 +324,7 @@ fn retry(
 fn strokes_for_retry(strokes: &[Stroke], prev: usize) -> Vec<Stroke> {
     let mut view = strokes.to_vec();
     if let Some(stroke) = view.get_mut(prev)
-        && stroke
-            .moves
-            .last()
-            .is_some_and(|m| m.kind == MoveKind::Biarc)
+        && stroke.moves.last().is_some_and(|m| m.kind == MoveKind::Biarc)
     {
         stroke.moves.pop();
     }

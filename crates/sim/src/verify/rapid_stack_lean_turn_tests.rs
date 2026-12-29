@@ -6,10 +6,7 @@ use super::*;
 /// A turn in place at `(0, 0, z)` from the axis `from` to the axis `to`.
 fn turn_at(z: f64, from: [f64; 3], to: [f64; 3]) -> Vec<Move> {
     let at = (0.0, 0.0, z);
-    vec![
-        go(MoveKind::Rapid, at, at, Some(from)),
-        go(MoveKind::Rapid, at, at, Some(to)),
-    ]
+    vec![go(MoveKind::Rapid, at, at, Some(from)), go(MoveKind::Rapid, at, at, Some(to))]
 }
 
 /// The unit axis at `deg` in B.
@@ -25,9 +22,7 @@ fn axis_b(deg: f64) -> [f64; 3] {
 #[test]
 fn a_half_turn_in_b_is_read_both_ways() {
     let t = tool(50.0);
-    let named = |z: f64, from: [f64; 3], to: [f64; 3]| {
-        alone(turn_at(z, from, to), &t, Mode::Envelope, None)
-    };
+    let named = |z: f64, from: [f64; 3], to: [f64; 3]| alone(turn_at(z, from, to), &t, Mode::Envelope, None);
     let (right, left) = ([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
     for z in [56.0, 60.0, 66.0] {
         assert_eq!(named(z, right, left), hit(1), "B90 to B-90 at Z{z}");
@@ -35,22 +30,10 @@ fn a_half_turn_in_b_is_read_both_ways() {
     }
     assert_eq!(named(80.0, right, left), vec![], "clear air each way");
     for e in [1e-9, -1e-9] {
-        assert_eq!(
-            named(56.0, [1.0, 0.0, e], [-1.0, 0.0, e]),
-            hit(1),
-            "an axis Z of {e}"
-        );
-        assert_eq!(
-            named(80.0, [1.0, 0.0, e], [-1.0, 0.0, e]),
-            vec![],
-            "an axis Z of {e} in clear air"
-        );
+        assert_eq!(named(56.0, [1.0, 0.0, e], [-1.0, 0.0, e]), hit(1), "an axis Z of {e}");
+        assert_eq!(named(80.0, [1.0, 0.0, e], [-1.0, 0.0, e]), vec![], "an axis Z of {e} in clear air");
     }
-    assert_eq!(
-        named(60.0, right, axis_b(-89.0)),
-        vec![],
-        "179 degrees: one way only, over the block"
-    );
+    assert_eq!(named(60.0, right, axis_b(-89.0)), vec![], "179 degrees: one way only, over the block");
 }
 
 /// #9729: B 0 to B 180 goes through B 90 or through B -90. A wall that stands on
@@ -59,12 +42,7 @@ fn a_half_turn_in_b_is_read_both_ways() {
 fn a_half_turn_from_the_upright_meets_a_wall_on_each_side() {
     let named = |cut: &dyn Fn(Point2) -> bool| {
         let prior = grid(cut);
-        alone(
-            turn_at(45.0, axis_b(0.0), [0.0, 0.0, -1.0]),
-            &tool(20.0),
-            Mode::Boundary,
-            Some(&prior),
-        )
+        alone(turn_at(45.0, axis_b(0.0), [0.0, 0.0, -1.0]), &tool(20.0), Mode::Boundary, Some(&prior))
     };
     assert_eq!(named(&|p| p.x < 25.0), hit(1), "a wall at +X");
     assert_eq!(named(&|p| p.x > -25.0), hit(1), "a wall at -X");
@@ -78,18 +56,9 @@ fn a_half_turn_from_the_upright_meets_a_wall_on_each_side() {
 fn a_wall_on_the_way_through_b0_is_named_too() {
     let named = |cut: &dyn Fn(Point2) -> bool| {
         let prior = grid(cut);
-        alone(
-            turn_at(45.0, axis_b(150.0), axis_b(-60.0)),
-            &tool(20.0),
-            Mode::Boundary,
-            Some(&prior),
-        )
+        alone(turn_at(45.0, axis_b(150.0), axis_b(-60.0)), &tool(20.0), Mode::Boundary, Some(&prior))
     };
-    assert_eq!(
-        named(&|p| p.x < 29.0),
-        hit(1),
-        "a wall on the way through B0"
-    );
+    assert_eq!(named(&|p| p.x < 29.0), hit(1), "a wall on the way through B0");
     assert_eq!(named(&|_| true), vec![], "no wall");
 }
 
@@ -104,9 +73,7 @@ fn axis_a(deg: f64) -> [f64; 3] {
 #[test]
 fn a_half_turn_about_x_is_read_both_ways() {
     let t = tool(50.0);
-    let named = |z: f64, from: [f64; 3], to: [f64; 3]| {
-        alone(turn_at(z, from, to), &t, Mode::Envelope, None)
-    };
+    let named = |z: f64, from: [f64; 3], to: [f64; 3]| alone(turn_at(z, from, to), &t, Mode::Envelope, None);
     // The last row is one bit under a Y of 1: its canonical A is 1.2e-6 degrees off 90.
     let bit = 1.0 - f64::EPSILON / 2.0;
     let rows = [
@@ -122,11 +89,7 @@ fn a_half_turn_about_x_is_read_both_ways() {
             for z in [56.0, 60.0, 66.0] {
                 assert_eq!(named(z, from, to), hit(1), "{from:?} to {to:?} at Z{z}");
             }
-            assert_eq!(
-                named(80.0, from, to),
-                vec![],
-                "{from:?} to {to:?} in clear air"
-            );
+            assert_eq!(named(80.0, from, to), vec![], "{from:?} to {to:?} in clear air");
         }
     }
 }
@@ -137,41 +100,16 @@ fn a_half_turn_about_x_is_read_both_ways() {
 fn a_turn_about_x_is_read_both_ways_from_the_half_turn_on() {
     let t = tool(50.0);
     let named = |z: f64, from: f64, to: f64| {
-        let about_x = alone(
-            turn_at(z, axis_a(from), axis_a(to)),
-            &t,
-            Mode::Envelope,
-            None,
-        );
-        assert_eq!(
-            about_x,
-            alone(
-                turn_at(z, axis_b(from), axis_b(to)),
-                &t,
-                Mode::Envelope,
-                None
-            ),
-            "{from} to {to} at Z{z}: as in B"
-        );
+        let about_x = alone(turn_at(z, axis_a(from), axis_a(to)), &t, Mode::Envelope, None);
+        assert_eq!(about_x, alone(turn_at(z, axis_b(from), axis_b(to)), &t, Mode::Envelope, None), "{from} to {to} at Z{z}: as in B");
         about_x
     };
-    for (from, to) in [
-        (-90.0, 90.0),
-        (90.0, -90.0),
-        (-90.0, 91.0),
-        (91.0, -90.0),
-        (-91.0, 91.0),
-        (-60.0, 121.0),
-    ] {
+    for (from, to) in [(-90.0, 90.0), (90.0, -90.0), (-90.0, 91.0), (91.0, -90.0), (-91.0, 91.0), (-60.0, 121.0)] {
         assert_eq!(named(62.0, from, to), hit(1), "{from} to {to}");
         assert_eq!(named(90.0, from, to), vec![], "{from} to {to} in clear air");
     }
     for (from, to) in [(-90.0, 89.0), (89.0, -90.0), (-89.5, 89.5)] {
-        assert_eq!(
-            named(62.0, from, to),
-            vec![],
-            "{from} to {to}: one way only"
-        );
+        assert_eq!(named(62.0, from, to), vec![], "{from} to {to}: one way only");
     }
 }
 
@@ -181,18 +119,9 @@ fn a_turn_about_x_is_read_both_ways_from_the_half_turn_on() {
 fn a_wall_on_the_way_over_the_tip_about_x_is_named_too() {
     let named = |cut: &dyn Fn(Point2) -> bool| {
         let prior = grid(cut);
-        alone(
-            turn_at(45.0, axis_a(150.0), axis_a(-60.0)),
-            &tool(20.0),
-            Mode::Boundary,
-            Some(&prior),
-        )
+        alone(turn_at(45.0, axis_a(150.0), axis_a(-60.0)), &tool(20.0), Mode::Boundary, Some(&prior))
     };
-    assert_eq!(
-        named(&|p| p.y > -29.0),
-        hit(1),
-        "a wall on the way through the upright"
-    );
+    assert_eq!(named(&|p| p.y > -29.0), hit(1), "a wall on the way through the upright");
     assert_eq!(named(&|_| true), vec![], "no wall");
 }
 
@@ -203,38 +132,16 @@ fn a_wall_on_the_way_over_the_tip_about_x_is_named_too() {
 #[test]
 fn a_half_turn_between_the_walls_of_an_stl_is_read_both_ways() {
     let t = tool(50.0);
-    let named = |z: f64, from: [f64; 3], to: [f64; 3]| {
-        alone(turn_at(z, from, to), &t, Mode::Envelope, None)
-    };
+    let named = |z: f64, from: [f64; 3], to: [f64; 3]| alone(turn_at(z, from, to), &t, Mode::Envelope, None);
     for off in [2.7e-6, 1e-4, 4.9e-4] {
         for z in [56.0, 60.0, 66.0] {
-            assert_eq!(
-                named(z, axis_b(90.0 - off), axis_b(off - 90.0)),
-                hit(1),
-                "B, {off} degrees off at Z{z}"
-            );
-            assert_eq!(
-                named(z, axis_a(90.0 - off), axis_a(off - 90.0)),
-                hit(1),
-                "about X, {off} degrees off at Z{z}"
-            );
+            assert_eq!(named(z, axis_b(90.0 - off), axis_b(off - 90.0)), hit(1), "B, {off} degrees off at Z{z}");
+            assert_eq!(named(z, axis_a(90.0 - off), axis_a(off - 90.0)), hit(1), "about X, {off} degrees off at Z{z}");
         }
-        assert_eq!(
-            named(80.0, axis_b(90.0 - off), axis_b(off - 90.0)),
-            vec![],
-            "{off} degrees off in clear air"
-        );
+        assert_eq!(named(80.0, axis_b(90.0 - off), axis_b(off - 90.0)), vec![], "{off} degrees off in clear air");
     }
-    assert_eq!(
-        named(60.0, axis_b(89.997), axis_b(-89.997)),
-        vec![],
-        "one way only"
-    );
-    assert_eq!(
-        named(60.0, axis_a(89.997), axis_a(-89.997)),
-        vec![],
-        "one way only about X"
-    );
+    assert_eq!(named(60.0, axis_b(89.997), axis_b(-89.997)), vec![], "one way only");
+    assert_eq!(named(60.0, axis_a(89.997), axis_a(-89.997)), vec![], "one way only about X");
 }
 
 /// #9729: the text of a finding asks [`turns_two_ways`], which reads the pose that is held
@@ -242,46 +149,17 @@ fn a_half_turn_between_the_walls_of_an_stl_is_read_both_ways() {
 #[test]
 fn a_rapid_that_can_turn_two_ways_is_told_from_the_others() {
     let at = |axis: Option<[f64; 3]>| go(MoveKind::Rapid, (0.0, 0.0, 60.0), (0.0, 0.0, 60.0), axis);
-    let feed = |axis: Option<[f64; 3]>| Move {
-        kind: MoveKind::Feed,
-        ..at(axis)
-    };
+    let feed = |axis: Option<[f64; 3]>| Move { kind: MoveKind::Feed, ..at(axis) };
     let two = |moves: Vec<Move>| {
         let n = moves.len();
         let path = Toolpath::new(moves);
-        (0..=n)
-            .filter(|i| turns_two_ways(&path, *i))
-            .collect::<Vec<_>>()
+        (0..=n).filter(|i| turns_two_ways(&path, *i)).collect::<Vec<_>>()
     };
     let (right, left) = (Some(axis_b(90.0)), Some(axis_b(-90.0)));
-    assert_eq!(
-        two(vec![at(right), at(None), at(left), at(None)]),
-        vec![2],
-        "the pose is held up to the turn"
-    );
-    assert_eq!(
-        two(vec![at(Some(axis_a(-90.0))), at(Some(axis_a(90.0)))]),
-        vec![1],
-        "about X"
-    );
-    assert_eq!(
-        two(vec![at(right), feed(left)]),
-        Vec::<usize>::new(),
-        "a feed"
-    );
-    assert_eq!(
-        two(vec![at(right), at(Some(axis_b(-89.0)))]),
-        Vec::<usize>::new(),
-        "179 degrees"
-    );
-    assert_eq!(
-        two(vec![at(None), at(right)]),
-        Vec::<usize>::new(),
-        "from the upright"
-    );
-    assert_eq!(
-        two(vec![at(right), at(Some([f64::NAN; 3]))]),
-        Vec::<usize>::new(),
-        "no direction"
-    );
+    assert_eq!(two(vec![at(right), at(None), at(left), at(None)]), vec![2], "the pose is held up to the turn");
+    assert_eq!(two(vec![at(Some(axis_a(-90.0))), at(Some(axis_a(90.0)))]), vec![1], "about X");
+    assert_eq!(two(vec![at(right), feed(left)]), Vec::<usize>::new(), "a feed");
+    assert_eq!(two(vec![at(right), at(Some(axis_b(-89.0)))]), Vec::<usize>::new(), "179 degrees");
+    assert_eq!(two(vec![at(None), at(right)]), Vec::<usize>::new(), "from the upright");
+    assert_eq!(two(vec![at(right), at(Some([f64::NAN; 3]))]), Vec::<usize>::new(), "no direction");
 }

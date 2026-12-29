@@ -36,14 +36,14 @@ use crate::tools::Tool;
 use crate::verify::AvoidSpec;
 
 use super::axis::{Axis, Datum, REL_TOL, data_of, report_of};
-use super::axis_stated::{Stated, canonical};
 use super::linalg::solve3;
+use super::axis_stated::{Stated, canonical};
 use super::radial::RadialHeights;
-use super::rotary_avoid::rotary_guided_avoiding;
 use super::rotary_flow_unwrap::{basis, mesh_radius};
+use super::rotary_avoid::rotary_guided_avoiding;
 use super::rotary_guided::{RotaryGuidedParams, rotary_guided};
-use super::rotary_guided_link::RotaryGuidedLinks;
 use super::rotary_leave::{check_leave, grown, grown_keepout, with_leave};
+use super::rotary_guided_link::RotaryGuidedLinks;
 use super::tilt::AxisControl;
 
 /// The kind's name in its refusals and notes.
@@ -121,10 +121,8 @@ pub fn rotary_parallel_wrap_avoiding(
     let guide = straight_guide(facets, ax, r)?;
     // The kernel's advice speaks of guides; this kind has none.
     let named = |m: String| {
-        m.replace(KERNEL, KIND).replace(
-            "; pick a guide that follows the flutes",
-            " - the radial passes cannot follow it there",
-        )
+        m.replace(KERNEL, KIND)
+            .replace("; pick a guide that follows the flutes", " - the radial passes cannot follow it there")
     };
     let path = match avoid {
         Some(a) => rotary_guided_avoiding(&[guide], (facets, ax), &gp, (c, Some(a))),
@@ -187,18 +185,11 @@ pub fn rotary_parallel_wrap_leave(
     }
     // The real ball's scallop ceiling and its default stepover: the cusp
     // is the real ball's, as at 0.
-    crate::finishing3d::scallop_ceiling(&Finish3DParams {
-        tool_diameter: tool.diameter,
-        ..*p
-    })?;
-    let stepover = p
-        .stepover
-        .or_else(|| default_stepover(tool.diameter * 0.5, p.tolerance));
+    crate::finishing3d::scallop_ceiling(&Finish3DParams { tool_diameter: tool.diameter, ..*p })?;
+    let stepover = p.stepover.or_else(|| default_stepover(tool.diameter * 0.5, p.tolerance));
     let q = Finish3DParams { stepover, ..*p };
     let (big, keep) = (grown(tool, s), avoid.map(|a| grown_keepout(a, s)));
-    with_leave(KIND, s, || {
-        rotary_parallel_wrap_avoiding(facets, stock, ax, &big, &q, radial, (c, keep.as_ref()))
-    })
+    with_leave(KIND, s, || rotary_parallel_wrap_avoiding(facets, stock, ax, &big, &q, radial, (c, keep.as_ref())))
 }
 
 /// A freeform part has no axis the fit can read, so a stated line off
@@ -211,20 +202,12 @@ pub fn rotary_parallel_wrap_leave(
 pub(super) fn off_centre_note(kind: &str, facets: &[Triangle], ax: &Axis) -> Option<String> {
     let (mut a_sum, mut s) = (0.0, Point3::new(0.0, 0.0, 0.0));
     for t in facets {
-        let a = 0.5
-            * (t.b - t.a)
-                .cross(t.c - t.a)
-                .dot((t.b - t.a).cross(t.c - t.a))
-                .sqrt();
+        let a = 0.5 * (t.b - t.a).cross(t.c - t.a).dot((t.b - t.a).cross(t.c - t.a)).sqrt();
         if !a.is_finite() {
             continue;
         }
         let w = a / 3.0;
-        s = Point3::new(
-            s.x + w * (t.a.x + t.b.x + t.c.x),
-            s.y + w * (t.a.y + t.b.y + t.c.y),
-            s.z + w * (t.a.z + t.b.z + t.c.z),
-        );
+        s = Point3::new(s.x + w * (t.a.x + t.b.x + t.c.x), s.y + w * (t.a.y + t.b.y + t.c.y), s.z + w * (t.a.z + t.b.z + t.c.z));
         a_sum += a;
     }
     if a_sum <= 0.0 {
@@ -254,13 +237,10 @@ pub(super) fn off_centre_note(kind: &str, facets: &[Triangle], ax: &Axis) -> Opt
 #[must_use]
 pub fn freeform_line(facets: &[Triangle], lines: &[Stated]) -> Option<Axis> {
     let (data, _, a_total) = data_of(facets);
-    if data.is_empty() || a_total <= 0.0 || matches!(report_of(&data, a_total), Ok(f) if f.trusted)
-    {
+    if data.is_empty() || a_total <= 0.0 || matches!(report_of(&data, a_total), Ok(f) if f.trusted) {
         return None;
     }
-    let line = lines
-        .iter()
-        .find_map(|(_, l)| canonical([l.dir.x, l.dir.y, l.dir.z], l.origin))?;
+    let line = lines.iter().find_map(|(_, l)| canonical([l.dir.x, l.dir.y, l.dir.z], l.origin))?;
     match point_of(&data) {
         Some((c, rho)) => {
             let w = c - line.origin;
@@ -316,9 +296,7 @@ fn straight_guide(facets: &[Triangle], ax: &Axis, r: f64) -> Result<Vec<Point3>,
         .flat_map(|t| [t.a, t.b, t.c])
         .map(|q| (q - ax.origin).dot(ax.dir))
         .filter(|s| s.is_finite())
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| {
-            (l.min(s), h.max(s))
-        });
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), s| (l.min(s), h.max(s)));
     if lo > hi {
         return Err(GenError::Empty(format!("{KIND} found no model to machine")));
     }
@@ -345,34 +323,18 @@ mod tests {
     fn the_straight_guide_holds_one_angle_off_the_part_over_the_whole_span() {
         // A unit tetra-ish triangle pair spanning x 2..5, radius <= 1.
         let t = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| {
-            Triangle::new(
-                Point3::new(a[0], a[1], a[2]),
-                Point3::new(b[0], b[1], b[2]),
-                Point3::new(c[0], c[1], c[2]),
-            )
+            Triangle::new(Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]), Point3::new(c[0], c[1], c[2]))
         };
-        let facets = vec![
-            t([2.0, 1.0, 0.0], [5.0, 0.0, 1.0], [3.0, -1.0, 0.0]),
-            t([2.0, 0.0, -1.0], [5.0, 1.0, 0.0], [4.0, 0.0, 1.0]),
-        ];
-        let ax = Axis {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            dir: Point3::new(1.0, 0.0, 0.0),
-        };
+        let facets = vec![t([2.0, 1.0, 0.0], [5.0, 0.0, 1.0], [3.0, -1.0, 0.0]), t([2.0, 0.0, -1.0], [5.0, 1.0, 0.0], [4.0, 0.0, 1.0])];
+        let ax = Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) };
         let g = straight_guide(&facets, &ax, 0.5).expect("a guide");
         assert_eq!(g.len(), 2);
         let (a, b) = (g[0], g[1]);
         // One angle: the two points differ along the axis only.
-        assert!(
-            (a.y - b.y).abs() < 1e-12 && (a.z - b.z).abs() < 1e-12,
-            "{a:?} {b:?}"
-        );
+        assert!((a.y - b.y).abs() < 1e-12 && (a.z - b.z).abs() < 1e-12, "{a:?} {b:?}");
         // Off the part: two ball radii past its largest radius.
         assert!((a.y.hypot(a.z) - (1.0 + 1.0)).abs() < 1e-9, "{a:?}");
         // The whole span, one ball radius past each end.
-        assert!(
-            (a.x - 1.5).abs() < 1e-12 && (b.x - 5.5).abs() < 1e-12,
-            "{a:?} {b:?}"
-        );
+        assert!((a.x - 1.5).abs() < 1e-12 && (b.x - 5.5).abs() < 1e-12, "{a:?} {b:?}");
     }
 }

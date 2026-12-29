@@ -45,18 +45,9 @@ const HARMLESS: &[&str] = &[
 
 /// The generator held a helix pitch: of the entry, of the way between levels.
 const HELD: &[(&str, (bool, bool))] = &[
-    (
-        "adaptive: helix pitch held at # mm (it was # mm for the entry, # mm for a level change) so that the lap after the helix stays inside the load cap",
-        (true, true),
-    ),
-    (
-        "adaptive: entry helix pitch held at # mm (it was # mm) so that the lap after the helix stays inside the load cap",
-        (true, false),
-    ),
-    (
-        "adaptive: level-change helix pitch held at # mm (it was # mm) so that the lap after the helix stays inside the load cap",
-        (false, true),
-    ),
+    ("adaptive: helix pitch held at # mm (it was # mm for the entry, # mm for a level change) so that the lap after the helix stays inside the load cap", (true, true)),
+    ("adaptive: entry helix pitch held at # mm (it was # mm) so that the lap after the helix stays inside the load cap", (true, false)),
+    ("adaptive: level-change helix pitch held at # mm (it was # mm) so that the lap after the helix stays inside the load cap", (false, true)),
 ];
 
 /// Which pitches `note` says that the generator held: (entry, between levels).
@@ -88,9 +79,7 @@ fn too_long_to_know(note: &str) -> bool {
 fn within_limits(note: &str) -> bool {
     note.split("measured ").skip(1).all(|part| {
         let measured = number_value(part);
-        let limit = part
-            .split_once("(limit ")
-            .and_then(|(_, after)| number_value(after));
+        let limit = part.split_once("(limit ").and_then(|(_, after)| number_value(after));
         match (measured, limit) {
             (Some(m), Some(l)) => m <= l + 1e-9,
             _ => true,
@@ -100,31 +89,21 @@ fn within_limits(note: &str) -> bool {
 
 /// The number that `text` starts with.
 fn number_value(text: &str) -> Option<f64> {
-    let end = text
-        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
-        .unwrap_or(text.len());
+    let end = text.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-')).unwrap_or(text.len());
     text[..end].parse().ok()
 }
 
 /// Does the whole of `note` fit the text `known`?
 fn fits(known: &str, note: &str) -> bool {
-    let Some(c) = known.chars().next() else {
-        return note.is_empty();
-    };
+    let Some(c) = known.chars().next() else { return note.is_empty() };
     let rest = &known[c.len_utf8()..];
     match c {
         '#' => number(note).is_some_and(|n| fits(rest, n)),
-        '@' => number(note)
-            .is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
-        '&' => side(note)
-            .is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
+        '@' => number(note).is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
+        '&' => side(note).is_some_and(|n| fits(rest, n) || n.strip_prefix(", ").is_some_and(|n| fits(known, n))),
         // A name stands at the start: try each place where it ends. No name goes
         // on after ": ", so "warning: " before it is not a part of it.
-        '~' => note
-            .char_indices()
-            .skip(1)
-            .take(NAME_LONGEST)
-            .any(|(i, _)| is_a_name(&note[..i]) && fits(rest, &note[i..])),
+        '~' => note.char_indices().skip(1).take(NAME_LONGEST).any(|(i, _)| is_a_name(&note[..i]) && fits(rest, &note[i..])),
         '[' => match wordings(rest) {
             Some((each, after)) => each.iter().any(|w| fits(&format!("{w}{after}"), note)),
             None => false,
@@ -149,9 +128,7 @@ fn number(note: &str) -> Option<&str> {
     if whole.len() == n.len() {
         return None;
     }
-    let Some(part) = whole.strip_prefix('.') else {
-        return Some(whole);
-    };
+    let Some(part) = whole.strip_prefix('.') else { return Some(whole) };
     let end = part.trim_start_matches(|c: char| c.is_ascii_digit());
     Some(if end.len() == part.len() { whole } else { end })
 }
@@ -217,22 +194,13 @@ mod tests {
     fn a_known_note_fits_whole_and_the_same_start_with_other_words_does_not() {
         for n in REAL {
             assert!(harmless(n), "{n}");
-            assert!(
-                !harmless(&format!("{n}; a wall stands uncut")),
-                "words after it: {n}"
-            );
+            assert!(!harmless(&format!("{n}; a wall stands uncut")), "words after it: {n}");
             assert!(!harmless(&format!("warning: {n}")), "words before it: {n}");
             let half: String = n.chars().take(n.chars().count() / 2).collect();
-            assert!(
-                !harmless(&format!("{half} nothing else is cut")),
-                "the same start: {n}"
-            );
+            assert!(!harmless(&format!("{half} nothing else is cut")), "the same start: {n}");
         }
         for t in HARMLESS {
-            assert!(
-                REAL.iter().any(|n| super::fits(t, n)),
-                "no sentence for {t}"
-            );
+            assert!(REAL.iter().any(|n| super::fits(t, n)), "no sentence for {t}");
         }
     }
 
@@ -240,31 +208,16 @@ mod tests {
     /// limit, a sentence in front of a tool name, and a very long list.
     #[test]
     fn the_numbers_of_a_known_note_hold_their_limits_and_the_name_is_a_name() {
-        assert!(!harmless(
-            "trochoidal slot: 12 loops of radius 2.000 mm a level at a 0.5000 mm step, measured 160.0 deg engagement (limit 70.0 deg)"
-        ));
-        assert!(!harmless(
-            "3D Adaptive (Trochoidal): 3 level(s) cut by 41 trochoidal loops, measured 91.0 deg engagement (limit 90.0 deg); 0 level(s) cut by the Spiral plan"
-        ));
+        assert!(!harmless("trochoidal slot: 12 loops of radius 2.000 mm a level at a 0.5000 mm step, measured 160.0 deg engagement (limit 70.0 deg)"));
+        assert!(!harmless("3D Adaptive (Trochoidal): 3 level(s) cut by 41 trochoidal loops, measured 91.0 deg engagement (limit 90.0 deg); 0 level(s) cut by the Spiral plan"));
         let flute = "has a flute length of 22.000 mm; this operation cuts 27.000 mm below the stock top; above the flutes, the shank or the holder goes into the cut and can rub or collide - use a tool with a flute length of at least 27.000 mm, or cut less deep";
         assert!(harmless(&format!("EM-1000-4FL {flute}")));
-        assert!(!harmless(&format!(
-            "STOP - clamp collision. EM-1000-4FL {flute}"
-        )));
-        assert!(
-            !harmless(&format!("Clamp collision. EM-1000-4FL {flute}")),
-            "a sentence in front is no part of a name"
-        );
-        assert!(!harmless(&format!(
-            "{} EM-1000-4FL {flute}",
-            "x".repeat(200)
-        )));
+        assert!(!harmless(&format!("STOP - clamp collision. EM-1000-4FL {flute}")));
+        assert!(!harmless(&format!("Clamp collision. EM-1000-4FL {flute}")), "a sentence in front is no part of a name");
+        assert!(!harmless(&format!("{} EM-1000-4FL {flute}", "x".repeat(200))));
         let sides: String = (1..4000).map(|i| format!(", Side {i}")).collect();
         let long = format!("Rotary Flow: the picked chains group into 4000 sides - Side A{sides}");
-        assert!(
-            !harmless(&long),
-            "a note over the length limit is not known, and no work is spent on it"
-        );
+        assert!(!harmless(&long), "a note over the length limit is not known, and no work is spent on it");
     }
 
     #[test]

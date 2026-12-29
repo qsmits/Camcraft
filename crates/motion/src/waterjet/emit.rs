@@ -17,13 +17,13 @@ use crate::sheet::nest::{self, Contour};
 use crate::sheet::picks::assign;
 use crate::sheet::ring::{dist, kerf_ring};
 use crate::sheet::rules::PathRules;
-use crate::sheet::rules_lay::{self, LayHow, PICK_REACH_KERFS, Planned};
+use crate::sheet::rules_lay::{self, LayHow, Planned, PICK_REACH_KERFS};
 use crate::sheet::tabs::{self, Gap};
 use crate::sheet::{Lit, Voice};
 
-use super::WaterjetParams;
 use super::plan::{self, Plan};
 use super::seat::{self, Ground, Seat};
+use super::WaterjetParams;
 
 fn invalid(v: Voice, why: String) -> GenError {
     v.invalid(why)
@@ -49,18 +49,10 @@ pub(super) fn cut(
     // #4802: with no silhouette the part is the closed contours by
     // nesting parity (the roles' own reading), so each lead and each lit
     // move is still judged. Only a cut of open runs alone has no part.
-    let nested = if part.is_empty() {
-        nest::part_by_nesting(cs)?
-    } else {
-        Region::empty()
-    };
+    let nested = if part.is_empty() { nest::part_by_nesting(cs)? } else { Region::empty() };
     let read_by_nesting = !nested.is_empty();
     let part = if part.is_empty() { &nested } else { part };
-    let forbidden = if part.is_empty() {
-        None
-    } else {
-        Some(part.offset((r - tol).max(0.0))?)
-    };
+    let forbidden = if part.is_empty() { None } else { Some(part.offset((r - tol).max(0.0))?) };
     // Cut-order ids: contour `order[pos]` is C{pos}.
     let label = |pos: usize| format!("contour C{pos}");
     let mut rings: Vec<Option<Vec<_>>> = vec![None; cs.len()];
@@ -83,10 +75,7 @@ pub(super) fn cut(
     // The bridge law must reach past the longest lead laid: an override,
     // or the straight lead of an edge start (#5107).
     let mut longest = p.lead_in.max(p.lead_out);
-    let ground = Ground {
-        forbidden: forbidden.as_ref(),
-        plate,
-    };
+    let ground = Ground { forbidden: forbidden.as_ref(), plate };
     for (pos, &k) in order.iter().enumerate() {
         let Some(c) = cs.get(k) else { continue };
         let here = label(pos);
@@ -97,32 +86,17 @@ pub(super) fn cut(
         if c.role == ContourRole::Inner && p.leads.edge_start {
             // #4586: no straight path from the plate edge reaches a hole
             // without a cut through the part around it.
-            return Err(invalid(
-                p.voice,
-                format!(
-                    "{here} is a hole - an edge start cannot reach it from the plate edge without a cut through the part; cut the holes in an operation that pierces, or clear the edge start"
-                ),
-            ));
+            return Err(invalid(p.voice, format!(
+                "{here} is a hole - an edge start cannot reach it from the plate edge without a cut through the part; cut the holes in an operation that pierces, or clear the edge start"
+            )));
         }
         let leads = seat::asked(p, k);
         longest = longest.max(leads.lead_in).max(leads.lead_out);
         let ask = asks.get(k).copied().unwrap_or_default();
-        let seat = Seat {
-            c,
-            ring,
-            p,
-            leads,
-            ask,
-            ground,
-            label: &here,
-        };
+        let seat = Seat { c, ring, p, leads, ask, ground, label: &here };
         let laid = match gaps.get(k).filter(|g| !g.is_empty()) {
             None => vec![seat.lay(&mut notes)?],
-            Some(g) => plan::tabbed(
-                &seat,
-                &tabs::stretches(ring, g, plan::ccw_of(c.role, p)),
-                &mut notes,
-            )?,
+            Some(g) => plan::tabbed(&seat, &tabs::stretches(ring, g, plan::ccw_of(c.role, p)), &mut notes)?,
         };
         for pl in laid {
             if p.leads.edge_start {
@@ -132,10 +106,7 @@ pub(super) fn cut(
         }
     }
     let Some((_, first)) = plans.first() else {
-        return Err(GenError::Empty(format!(
-            "{}: no contour to cut",
-            p.voice.who
-        )));
+        return Err(GenError::Empty(format!("{}: no contour to cut", p.voice.who)));
     };
     // #5052: the path rules split and mark each contour's lit pieces;
     // with no rule they come back as they are, at the plain feed.
@@ -153,11 +124,7 @@ pub(super) fn cut(
             detours: &pl.detours,
         })
         .collect();
-    let how = LayHow {
-        reach: PICK_REACH_KERFS * p.kerf,
-        voice: p.voice,
-        thc: false,
-    };
+    let how = LayHow { reach: PICK_REACH_KERFS * p.kerf, voice: p.voice, thc: false };
     let marked = rules_lay::lay(&planned, rules, how, &mut notes)?;
     let feed = Some(p.feed);
     let mut b = PathBuilder::new(Point3::new(first.pierce.x, first.pierce.y, p.clearance_z));
@@ -165,39 +132,21 @@ pub(super) fn cut(
     for ((pos, pl), pieces) in plans.iter().zip(&marked) {
         let c = &cs[order[*pos]];
         if b.at().z < p.clearance_z {
-            b.push(
-                MoveKind::Rapid,
-                Point3::new(b.at().x, b.at().y, p.clearance_z),
-                None,
-            );
+            b.push(MoveKind::Rapid, Point3::new(b.at().x, b.at().y, p.clearance_z), None);
         }
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(pl.pierce.x, pl.pierce.y, p.clearance_z),
-            None,
-        );
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(pl.pierce.x, pl.pierce.y, p.cut_z),
-            None,
-        );
+        b.push(MoveKind::Rapid, Point3::new(pl.pierce.x, pl.pierce.y, p.clearance_z), None);
+        b.push(MoveKind::Rapid, Point3::new(pl.pierce.x, pl.pierce.y, p.cut_z), None);
         let on = b.moves_len();
         for m in pieces {
             // The door refuses both; a mark that still carries one is
             // refused here, never dropped.
             if m.thc || !m.signals.is_empty() || m.dwell.is_some() {
-                return Err(invalid(
-                    p.voice,
-                    format!(
-                        "contour C{pos}: a THC lock, a signal or a dwell reached a cut that cannot voice it - refused"
-                    ),
-                ));
+                return Err(invalid(p.voice, format!("contour C{pos}: a THC lock, a signal or a dwell reached a cut that cannot voice it - refused")));
             }
             push_piece(&mut b, m.piece, p.cut_z, Some(p.feed * m.feed), p.linearize);
         }
         if b.moves_len() == on {
-            return Err(invalid(p.voice, format!("contour C{pos} lays down no cut"))
-                .with_ghost_moves(b.moves()));
+            return Err(invalid(p.voice, format!("contour C{pos} lays down no cut")).with_ghost_moves(b.moves()));
         }
         let off = b.moves_len() - 1;
         if let Some((side, prog)) = &pl.comp {
@@ -206,14 +155,7 @@ pub(super) fn cut(
                 push_piece(&mut pb, *q, p.cut_z, feed, p.linearize);
             }
             let programmed: Vec<Move> = pb.finish().moves;
-            let span = CompSpan {
-                side: *side,
-                radius: r,
-                wear: false,
-                first: on,
-                last: off,
-                programmed,
-            };
+            let span = CompSpan { side: *side, radius: r, wear: false, first: on, last: off, programmed };
             if !span.is_sane(b.moves()) {
                 return Err(invalid(p.voice, format!(
                     "contour C{pos}: the G41/G42 span does not chain onto its cut - cut it with the computer's offset"
@@ -222,32 +164,15 @@ pub(super) fn cut(
             }
             b.push_comp(span);
         }
-        let contour =
-            u32::try_from(*pos).map_err(|_| invalid(p.voice, "too many contours".into()))?;
-        lit.push(Lit {
-            contour,
-            role: c.role,
-            on,
-            off,
-        });
+        let contour = u32::try_from(*pos).map_err(|_| invalid(p.voice, "too many contours".into()))?;
+        lit.push(Lit { contour, role: c.role, on, off });
     }
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(b.at().x, b.at().y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(b.at().x, b.at().y, p.clearance_z), None);
     let mut path = b.finish();
-    let bridged = |pos: usize, q| {
-        order
-            .get(pos)
-            .and_then(|k| gaps.get(*k))
-            .is_some_and(|g| tabs::bridged(g, q))
-    };
-    cover_law(&path, &lit, cs, order, (p.kerf, tol), p.voice, &bridged)
-        .map_err(|e| e.with_ghost(&path))?;
+    let bridged = |pos: usize, q| order.get(pos).and_then(|k| gaps.get(*k)).is_some_and(|g| tabs::bridged(g, q));
+    cover_law(&path, &lit, cs, order, (p.kerf, tol), p.voice, &bridged).map_err(|e| e.with_ghost(&path))?;
     let reach = tabs::bridge_reach(p.kerf, longest, longest);
-    tabs::bridges_hold(&gaps, cs, order, &path, (r, tol, reach), p.voice)
-        .map_err(|e| e.with_ghost(&path))?;
+    tabs::bridges_hold(&gaps, cs, order, &path, (r, tol, reach), p.voice).map_err(|e| e.with_ghost(&path))?;
     if let Some(f) = &forbidden {
         kerf_law(&path, &lit, f, p.voice).map_err(|e| e.with_ghost(&path))?;
         if read_by_nesting {
@@ -257,10 +182,7 @@ pub(super) fn cut(
             ));
         }
     } else {
-        notes.push(format!(
-            "{}: no part silhouette to judge - roles read by nesting, the kerf law not run",
-            p.voice.short
-        ));
+        notes.push(format!("{}: no part silhouette to judge - roles read by nesting, the kerf law not run", p.voice.short));
     }
     path.notes.extend(head(cs, order, &gaps, plans.len(), p));
     path.notes.extend(notes);
@@ -268,28 +190,15 @@ pub(super) fn cut(
 }
 
 /// The path's head notes: what was cut, in what order, how.
-fn head(
-    cs: &[Contour],
-    order: &[usize],
-    gaps: &[Vec<Gap>],
-    pierces: usize,
-    p: &WaterjetParams,
-) -> Vec<String> {
-    let holes = order
-        .iter()
-        .filter(|&&k| cs.get(k).is_some_and(|c| c.role == ContourRole::Inner))
-        .count();
+fn head(cs: &[Contour], order: &[usize], gaps: &[Vec<Gap>], pierces: usize, p: &WaterjetParams) -> Vec<String> {
+    let holes = order.iter().filter(|&&k| cs.get(k).is_some_and(|c| c.role == ContourRole::Inner)).count();
     let tabs: usize = gaps.iter().map(Vec::len).sum();
     let mut out = vec![format!(
         "{}: {} contour(s) cut inner first ({holes} hole(s), {tabs} tab(s)), {pierces} pierce(s), kerf {:.3} mm {}",
         p.voice.short,
         order.len(),
         p.kerf,
-        if p.control_comp {
-            "compensated in the control (G41/G42)"
-        } else {
-            "offset in the computer"
-        }
+        if p.control_comp { "compensated in the control (G41/G42)" } else { "offset in the computer" }
     )];
     out.push(if p.reversed {
         format!("{}: cut direction REVERSED by the operation - outer contours counter-clockwise, holes clockwise", p.voice.short)
@@ -306,10 +215,7 @@ fn head(
         format!("{}: requested pierce time {:.2} s at each pierce", p.voice.short, p.pierce_time)
     });
     if p.lead_in == 0.0 {
-        out.push(format!(
-            "{}: zero lead-in can place a pierce on the kerf ring at the part edge",
-            p.voice.short
-        ));
+        out.push(format!("{}: zero lead-in can place a pierce on the kerf ring at the part edge", p.voice.short));
     }
     if p.leads.edge_start {
         // #5107: said, so no reader takes the edge start for a cut
@@ -328,10 +234,7 @@ fn head(
         ));
     }
     if let Some(t) = p.linearize {
-        out.push(format!(
-            "{}: arcs sent as chords within {t:.4} mm - the control reads no G2/G3",
-            p.voice.short
-        ));
+        out.push(format!("{}: arcs sent as chords within {t:.4} mm - the control reads no G2/G3", p.voice.short));
     }
     out
 }

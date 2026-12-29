@@ -28,8 +28,8 @@
 use flecs_ecs::prelude::World;
 
 use crate::model;
-use crate::post::Css;
 use crate::post::dialect::{self, ScriptVoice, WorkVoice};
+use crate::post::Css;
 use crate::setup;
 
 /// The highest limit a setup may state, rpm: past any lathe spindle, so
@@ -40,14 +40,10 @@ pub const MAX_STATED_RPM: f64 = 100_000.0;
 #[must_use]
 pub fn invalid(rpm: f64) -> Option<String> {
     if !rpm.is_finite() || rpm < 1.0 {
-        return Some(format!(
-            "a workholding maximum must be at least 1 rpm, got {rpm}"
-        ));
+        return Some(format!("a workholding maximum must be at least 1 rpm, got {rpm}"));
     }
     if rpm > MAX_STATED_RPM {
-        return Some(format!(
-            "a workholding maximum of {rpm} rpm is past any lathe spindle (at most {MAX_STATED_RPM})"
-        ));
+        return Some(format!("a workholding maximum of {rpm} rpm is past any lathe spindle (at most {MAX_STATED_RPM})"));
     }
     None
 }
@@ -58,9 +54,7 @@ pub fn invalid(rpm: f64) -> Option<String> {
 #[must_use]
 pub fn of(world: &World, declared: Option<&str>) -> Option<f64> {
     let name = setup::effective(world, declared)?;
-    setup::def_of(world, &name)?
-        .workholding_max_rpm
-        .filter(|r| invalid(*r).is_none())
+    setup::def_of(world, &name)?.workholding_max_rpm.filter(|r| invalid(*r).is_none())
 }
 
 /// The CSS ask with the workholding folded into its rpm ceiling: the
@@ -96,20 +90,14 @@ enum WorkSpeed {
     Not,
 }
 
-fn work_speed(
-    world: &World,
-    declared: Option<&str>,
-    voice: WorkVoice,
-    e: &flecs_ecs::prelude::Entity,
-) -> WorkSpeed {
+fn work_speed(world: &World, declared: Option<&str>, voice: WorkVoice, e: &flecs_ecs::prelude::Entity) -> WorkSpeed {
     use crate::lathe_voice::LatheVoice;
     use crate::machine::Kind;
     let section = crate::lathe_voice::voice_of(world, e);
     let kind = crate::machine::kind_of_setup(world, declared);
     // A lathe or mill-turn has a work spindle holding the chuck; a
     // part-in-spindle mill (#3406) holds the work in its own collet.
-    let chucked = matches!(kind, Kind::Lathe | Kind::MillTurn)
-        || crate::part_in_spindle::active(world, declared);
+    let chucked = matches!(kind, Kind::Lathe | Kind::MillTurn) || crate::part_in_spindle::active(world, declared);
     match (voice, section) {
         (_, None) => WorkSpeed::Not,
         // A C section turns the work on C; only a milling post on a
@@ -139,9 +127,7 @@ fn work_speed(
         // A plain lathe's one spindle holds the chuck, and the lathe
         // door does not fire for a milling script: every plain section
         // is judged there, as for an undeclared script.
-        (WorkVoice::ToolSpindle, Some(LatheVoice::Refused(_))) if kind == Kind::Lathe => {
-            WorkSpeed::Stated
-        }
+        (WorkVoice::ToolSpindle, Some(LatheVoice::Refused(_))) if kind == Kind::Lathe => WorkSpeed::Stated,
         // A milling section (a mill-turn's live milling on the tool
         // spindle) or any section on a mill: no chuck turns at that S.
         (WorkVoice::ToolSpindle, Some(_)) => WorkSpeed::Not,
@@ -164,11 +150,7 @@ pub fn mounted_voice(world: &World, declared: Option<&str>) -> ScriptVoice {
 /// decimal when whole rpm would print the two the same (2000.4 over 2000).
 fn shown(rpm: f64, limit: f64) -> (String, String) {
     let (a, b) = (format!("{rpm:.0}"), format!("{limit:.0}"));
-    if a == b {
-        (format!("{rpm:.1}"), format!("{limit:.1}"))
-    } else {
-        (a, b)
-    }
+    if a == b { (format!("{rpm:.1}"), format!("{limit:.1}")) } else { (a, b) }
 }
 
 /// The fastest the machine states its C axis turns, deg/min: the larger
@@ -176,15 +158,8 @@ fn shown(rpm: f64, limit: f64) -> (String, String) {
 /// caps a cut by the feed). `None` when the machine states neither.
 fn c_rate(world: &World, declared: Option<&str>) -> Option<f64> {
     let (_, machine) = crate::machine::of_setup(world, declared);
-    let c = machine?
-        .axes
-        .into_iter()
-        .find(|a| a.rotary && a.name.eq_ignore_ascii_case("C"))?;
-    [c.feed, c.rapid]
-        .into_iter()
-        .flatten()
-        .filter(|r| r.is_finite() && *r > 0.0)
-        .reduce(f64::max)
+    let c = machine?.axes.into_iter().find(|a| a.rotary && a.name.eq_ignore_ascii_case("C"))?;
+    [c.feed, c.rapid].into_iter().flatten().filter(|r| r.is_finite() && *r > 0.0).reduce(f64::max)
 }
 
 /// The program-level clause: every unsuppressed operation during which
@@ -217,10 +192,7 @@ pub fn mounted_voices(world: &World) -> impl Fn(Option<&str>) -> ScriptVoice + '
 /// `voice` from its declared setup context - what a post of an explicit
 /// script (every op through that script) or of per-setup scripts passes.
 #[must_use]
-pub fn program_problems_by(
-    world: &World,
-    voice: &dyn Fn(Option<&str>) -> WorkVoice,
-) -> Vec<String> {
+pub fn program_problems_by(world: &World, voice: &dyn Fn(Option<&str>) -> WorkVoice) -> Vec<String> {
     let mut out = Vec::new();
     for (name, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else {
@@ -254,9 +226,7 @@ pub fn program_problems_by(
                 }
             }
             WorkSpeed::Stated => {
-                let Some(tool) =
-                    model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))
-                else {
+                let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                     continue; // the tool gate names a missing tool
                 };
                 if !crate::posting::is_g97(&op, &tool) {
@@ -267,15 +237,9 @@ pub fn program_problems_by(
                     let label = model::operation_label(world, &name, &e);
                     let (r, h) = shown(rpm, hold);
                     let fix = if op.spindle_rpm.is_some() {
-                        format!(
-                            "lower the operation's spindle speed, lower tool {}'s rpm, or state the chuck's real rating",
-                            op.tool
-                        )
+                        format!("lower the operation's spindle speed, lower tool {}'s rpm, or state the chuck's real rating", op.tool)
                     } else {
-                        format!(
-                            "lower tool {}'s rpm or state the chuck's real rating",
-                            op.tool
-                        )
+                        format!("lower tool {}'s rpm or state the chuck's real rating", op.tool)
                     };
                     out.push(format!(
                         "{label}: turns the work at {r} rpm (G97), over setup '{}''s workholding maximum of {h} rpm - {fix}",

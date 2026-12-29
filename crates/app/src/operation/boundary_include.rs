@@ -30,22 +30,10 @@ pub const FINISH_INCLUDE_NOTE: &str = "the include boundary does not limit this 
 /// bull-nose `tool` gets no note, because generate refuses it inside area
 /// controls: there the include is the cause of a refusal.
 #[must_use]
-pub fn finish_include_note(
-    params: &OpParams,
-    area: &AreaControls,
-    tool: ToolKind,
-) -> Option<&'static str> {
-    let bare = AreaControls {
-        extra: Vec::new(),
-        ..area.clone()
-    } == AreaControls::default();
-    let includes =
-        !area.extra.is_empty() && area.extra.iter().all(|b| b.mode == BoundaryMode::Include);
-    (matches!(params, OpParams::Finish3D { .. })
-        && bare
-        && includes
-        && !finish3d_tool::is_shaped(tool))
-    .then_some(FINISH_INCLUDE_NOTE)
+pub fn finish_include_note(params: &OpParams, area: &AreaControls, tool: ToolKind) -> Option<&'static str> {
+    let bare = AreaControls { extra: Vec::new(), ..area.clone() } == AreaControls::default();
+    let includes = !area.extra.is_empty() && area.extra.iter().all(|b| b.mode == BoundaryMode::Include);
+    (matches!(params, OpParams::Finish3D { .. }) && bare && includes && !finish3d_tool::is_shaped(tool)).then_some(FINISH_INCLUDE_NOTE)
 }
 
 /// The include boundaries of `ctx`, united with `area` in order. On a
@@ -59,10 +47,7 @@ pub(super) fn apply_includes(mut area: Region, ctx: &AreaCtx) -> Result<Region, 
         if ctx.family == Family::Clearing && b.difference(&area)?.area().abs() < AREA_EPS {
             let inside = match earlier {
                 None => "the area the operation already machines".to_owned(),
-                Some(k) => format!(
-                    "the area already machined or added by include boundary {}",
-                    k + 1
-                ),
+                Some(k) => format!("the area already machined or added by include boundary {}", k + 1),
             };
             return Err(GenError::Invalid(format!(
                 "include boundary {} lies wholly inside {inside} and {INCLUDE_ADDS_NOTHING} - an include adds area and never limits it; to keep the cut inside that loop, set it as the Boundary on the side that holds the loop (Side B, side 'outside', when the loop holds less of the operation's area than its outside), or exclude what must stay uncut",
@@ -88,8 +73,6 @@ pub(super) fn finish_base(base: &Region, ctx: &AreaCtx) -> Option<Region> {
 /// it is the whole-model path, and the clip must not touch it (the clip
 /// chords the arcs that cross its outline, even where it removes no area).
 pub(super) fn takes_nothing(own: Option<&Region>, applied: &AreaApplied) -> Result<bool, GenError> {
-    let Some(own) = own.filter(|_| applied.forbidden.is_empty()) else {
-        return Ok(false);
-    };
+    let Some(own) = own.filter(|_| applied.forbidden.is_empty()) else { return Ok(false) };
     Ok(own.difference(&applied.region)?.area().abs() < AREA_EPS)
 }

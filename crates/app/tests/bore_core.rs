@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 
 use camcraft_app::mcp::Server;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 struct Client {
     server: Server,
@@ -22,10 +22,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        Self {
-            server: Server::new(),
-            next: 1,
-        }
+        Self { server: Server::new(), next: 1 }
     }
 
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
@@ -35,16 +32,9 @@ impl Client {
             "params": { "name": name, "arguments": args } });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -74,11 +64,7 @@ fn plate(radii: &[f64]) -> Vec<[P; 3]> {
         for t in [[a, b, c], [a, c, d]] {
             let u = [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]];
             let v = [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]];
-            let n = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
+            let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
             let dot = n[0] * want[0] + n[1] * want[1] + n[2] * want[2];
             tris.push(if dot >= 0.0 { t } else { [t[0], t[2], t[1]] });
         }
@@ -95,34 +81,14 @@ fn plate(radii: &[f64]) -> Vec<[P; 3]> {
         };
         for i in 0..N {
             let j = i + 1;
-            quad(
-                bp(i, TOP),
-                bp(j, TOP),
-                sq(j, TOP),
-                sq(i, TOP),
-                [0.0, 0.0, 1.0],
-            );
-            quad(
-                bp(i, 0.0),
-                bp(j, 0.0),
-                sq(j, 0.0),
-                sq(i, 0.0),
-                [0.0, 0.0, -1.0],
-            );
+            quad(bp(i, TOP), bp(j, TOP), sq(j, TOP), sq(i, TOP), [0.0, 0.0, 1.0]);
+            quad(bp(i, 0.0), bp(j, 0.0), sq(j, 0.0), sq(i, 0.0), [0.0, 0.0, -1.0]);
             let mid = ang(i) + std::f64::consts::PI / N as f64;
-            quad(
-                bp(i, TOP),
-                bp(j, TOP),
-                bp(j, 0.0),
-                bp(i, 0.0),
-                [-mid.cos(), -mid.sin(), 0.0],
-            );
+            quad(bp(i, TOP), bp(j, TOP), bp(j, 0.0), bp(i, 0.0), [-mid.cos(), -mid.sin(), 0.0]);
             // The outer wall, except where this cell meets its neighbour.
             let (a, b) = (sq(i, TOP), sq(j, TOP));
-            let shared_left =
-                k > 0 && (a[0] - (cx - H)).abs() < 1e-9 && (b[0] - (cx - H)).abs() < 1e-9;
-            let shared_right =
-                k + 1 < cells && (a[0] - (cx + H)).abs() < 1e-9 && (b[0] - (cx + H)).abs() < 1e-9;
+            let shared_left = k > 0 && (a[0] - (cx - H)).abs() < 1e-9 && (b[0] - (cx - H)).abs() < 1e-9;
+            let shared_right = k + 1 < cells && (a[0] - (cx + H)).abs() < 1e-9 && (b[0] - (cx + H)).abs() < 1e-9;
             if !(shared_left || shared_right) {
                 let out = [(a[0] + b[0]) * 0.5 - cx, (a[1] + b[1]) * 0.5, 0.0];
                 quad(a, b, sq(j, 0.0), sq(i, 0.0), out);
@@ -136,10 +102,7 @@ fn fixture_dir(tag: &str) -> PathBuf {
     // Reserve a fresh directory: a reused PID can name another runner user's leftovers.
     let mut attempt = 0_u64;
     loop {
-        let dir = std::env::temp_dir().join(format!(
-            "camcraft-bore-core-{tag}-{}-{attempt}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("camcraft-bore-core-{tag}-{}-{attempt}", std::process::id()));
         match std::fs::create_dir(&dir) {
             Ok(()) => return dir,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => attempt += 1,
@@ -169,8 +132,7 @@ fn bore_fixtures_preserve_existing_pid_paths_and_isolate_repeated_tags() {
     let mut attempt = 0_u64;
     let (tag, stale) = loop {
         let tag = format!("temp-isolation-{attempt}");
-        let stale =
-            std::env::temp_dir().join(format!("camcraft-bore-core-{tag}-{}", std::process::id()));
+        let stale = std::env::temp_dir().join(format!("camcraft-bore-core-{tag}-{}", std::process::id()));
         match std::fs::create_dir(&stale) {
             Ok(()) => break (tag, stale),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => attempt += 1,
@@ -181,22 +143,14 @@ fn bore_fixtures_preserve_existing_pid_paths_and_isolate_repeated_tags() {
     std::fs::write(&marker, "previous owner's fixture").expect("seed prior owner's data");
 
     let first = write_stl(&tag, &[SMALL_R]);
-    assert_eq!(
-        std::fs::read_to_string(&marker).expect("prior owner's data survives"),
-        "previous owner's fixture"
-    );
+    assert_eq!(std::fs::read_to_string(&marker).expect("prior owner's data survives"), "previous owner's fixture");
     let before = std::fs::read(&first).expect("first fixture");
     let second = write_stl(&tag, &[BIG_R]);
     assert_ne!(first, second, "each fixture must reserve its own directory");
-    assert_eq!(
-        std::fs::read(&first).expect("first fixture survives"),
-        before
-    );
+    assert_eq!(std::fs::read(&first).expect("first fixture survives"), before);
 
-    std::fs::remove_dir_all(first.parent().expect("fixture directory"))
-        .expect("clean first fixture");
-    std::fs::remove_dir_all(second.parent().expect("fixture directory"))
-        .expect("clean second fixture");
+    std::fs::remove_dir_all(first.parent().expect("fixture directory")).expect("clean first fixture");
+    std::fs::remove_dir_all(second.parent().expect("fixture directory")).expect("clean second fixture");
     std::fs::remove_dir_all(stale).expect("clean seeded directory");
 }
 
@@ -205,25 +159,16 @@ fn bore_fixtures_preserve_existing_pid_paths_and_isolate_repeated_tags() {
 fn setup(tag: &str, radii: &[f64]) -> Client {
     let stl = write_stl(tag, radii);
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": stl.display().to_string(), "name": "plate" }),
-    );
+    c.ok("import_model", json!({ "path": stl.display().to_string(), "name": "plate" }));
     c.ok("set_stock", json!({ "from_model": "plate" }));
-    c.ok(
-        "add_tool",
-        json!({ "catalog": "EM-0400-2FL", "name": "EM4" }),
-    );
+    c.ok("add_tool", json!({ "catalog": "EM-0400-2FL", "name": "EM4" }));
     c.ok("add_operation", json!({ "kind": "bore", "tool": "EM4", "source": "plate", "name": "B", "params": { "stepdown": 2.0, "stock_to_leave": 0.1 } }));
     c
 }
 
 fn holes(c: &mut Client) -> Vec<Value> {
     let job = c.ok("get_job", json!({}));
-    job["operations"][0]["params"]["bore"]["holes"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+    job["operations"][0]["params"]["bore"]["holes"].as_array().cloned().unwrap_or_default()
 }
 
 #[test]
@@ -245,10 +190,7 @@ fn detect_holes_with_only_a_wide_bore_keeps_it_and_leaves_drill_detection_unchan
     assert_eq!(got["holes"], json!(1), "{got}");
     assert_eq!(got["skipped"], json!([]), "{got}");
     c.ok("add_tool", json!({ "catalog": "DR-0400", "name": "DR4" }));
-    c.ok(
-        "add_operation",
-        json!({ "kind": "drill", "tool": "DR4", "source": "plate", "name": "D" }),
-    );
+    c.ok("add_operation", json!({ "kind": "drill", "tool": "DR4", "source": "plate", "name": "D" }));
     let got = c.ok("detect_holes", json!({ "name": "D" }));
     assert_eq!(got["holes"], json!(1), "{got}");
     assert_eq!(got["skipped"], json!([]), "{got}");
@@ -264,37 +206,24 @@ fn a_bore_op_accepts_a_wide_hole_entered_by_hand() {
     wide["radius"] = json!(BIG_R);
     wide["xy"] = json!([-50.0, 0.0]);
     list.push(wide);
-    c.ok(
-        "edit_operation",
-        json!({ "name": "B", "params": { "holes": list } }),
-    );
+    c.ok("edit_operation", json!({ "name": "B", "params": { "holes": list } }));
     assert_eq!(holes(&mut c).len(), 2);
     let g = c.ok("generate", json!({ "name": "B" }));
     assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
     let v = c.ok("verify", json!({}));
-    assert_eq!(
-        v["ok"],
-        json!(true),
-        "the hand-entered wide bore verifies: {v}"
-    );
+    assert_eq!(v["ok"], json!(true), "the hand-entered wide bore verifies: {v}");
 }
 
 #[test]
 fn a_wide_bull_nose_through_bore_detects_generates_and_verifies() {
     let stl = write_stl("bull", &[17.75, 8.0]);
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": stl.display().to_string(), "name": "plate" }),
-    );
+    c.ok("import_model", json!({ "path": stl.display().to_string(), "name": "plate" }));
     c.ok("set_stock", json!({ "from_model": "plate" }));
-    c.ok(
-        "add_tool",
-        json!({ "name": "BN12", "definition": {
+    c.ok("add_tool", json!({ "name": "BN12", "definition": {
         "kind": "bull_nose", "diameter": 12.0, "corner_r": 2.0, "flute_len": 30.0, "shank_d": 12.0,
         "shank_len": 40.0, "holder_d": 44.0, "holder_len": 35.0, "material_group": "general",
-        "rpm": 8000.0, "feed": 800.0 } }),
-    );
+        "rpm": 8000.0, "feed": 800.0 } }));
     c.ok("add_operation", json!({ "kind": "bore", "tool": "BN12", "source": "plate", "name": "B", "params": { "stepdown": 2.0 } }));
     let got = c.ok("detect_holes", json!({ "name": "B" }));
     assert_eq!(got["holes"], json!(2), "{got}");
@@ -313,50 +242,30 @@ fn an_edited_hole_floor_off_the_lattice_reopens_ok_and_posts_the_same() {
     let mut c = setup("reopen", &[SMALL_R]);
     c.ok("detect_holes", json!({ "name": "B" }));
     let typed: f64 = 0.190 * 25.4 - 0.040 * 25.4;
-    assert_ne!(
-        typed.to_bits(),
-        3.81f64.to_bits(),
-        "the probe must be off the lattice"
-    );
+    assert_ne!(typed.to_bits(), 3.81f64.to_bits(), "the probe must be off the lattice");
     let mut list = holes(&mut c);
     assert_eq!(list.len(), 1, "{list:?}");
     list[0]["floor_z"] = json!(typed);
     list[0]["through"] = json!(false);
-    c.ok(
-        "edit_operation",
-        json!({ "name": "B", "params": { "holes": list } }),
-    );
+    c.ok("edit_operation", json!({ "name": "B", "params": { "holes": list } }));
     let g = c.ok("generate", json!({ "name": "B" }));
     assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
 
     let dir = fixture_dir("reopen-output");
     let nc = |c: &mut Client, tag: &str| {
         let out = dir.join(format!("{tag}.nc"));
-        c.ok(
-            "post",
-            json!({ "output": out.display().to_string(), "post": "Fanuc" }),
-        );
+        c.ok("post", json!({ "output": out.display().to_string(), "post": "Fanuc" }));
         std::fs::read_to_string(&out).unwrap_or_default()
     };
     let before = nc(&mut c, "before");
     assert!(!before.is_empty(), "the bore posts");
 
     let proj = dir.join("p.camproj");
-    c.ok(
-        "save_project",
-        json!({ "path": proj.display().to_string() }),
-    );
+    c.ok("save_project", json!({ "path": proj.display().to_string() }));
     let mut fresh = Client::new();
-    fresh.ok(
-        "open_project",
-        json!({ "path": proj.display().to_string() }),
-    );
+    fresh.ok("open_project", json!({ "path": proj.display().to_string() }));
     let job = fresh.ok("get_job", json!({}));
-    assert_eq!(
-        job["operations"][0]["status"],
-        json!("ok"),
-        "saved Ok, reopened Ok: {job}"
-    );
+    assert_eq!(job["operations"][0]["status"], json!("ok"), "saved Ok, reopened Ok: {job}");
     let after = nc(&mut fresh, "after");
     assert_eq!(before, after, "the reopened job posts the program it saved");
     let _ = std::fs::remove_dir_all(&dir);
@@ -372,21 +281,10 @@ fn detect_holes_skips_a_hole_narrower_than_the_tool_with_a_smaller_tool_note() {
     assert_eq!(got["holes"], json!(1), "{got}");
     let kept = holes(&mut c);
     assert_eq!(kept.len(), 1, "{kept:?}");
-    assert!(
-        (kept[0]["xy"][0].as_f64().unwrap_or(0.0) + 50.0).abs() < 1e-6,
-        "the Ø6 hole stays: {kept:?}"
-    );
+    assert!((kept[0]["xy"][0].as_f64().unwrap_or(0.0) + 50.0).abs() < 1e-6, "the Ø6 hole stays: {kept:?}");
     let skipped = got["skipped"].as_array().cloned().unwrap_or_default();
     assert_eq!(skipped.len(), 1, "{got}");
     let note = skipped[0].as_str().unwrap_or("");
-    assert!(
-        note.contains(
-            "hole at (50.000, 0.000) was skipped: a 4.000 mm tool with 0.100 mm stock to leave"
-        ),
-        "{note}"
-    );
-    assert!(
-        note.contains("use a tool smaller than") && !note.contains("larger tool"),
-        "{note}"
-    );
+    assert!(note.contains("hole at (50.000, 0.000) was skipped: a 4.000 mm tool with 0.100 mm stock to leave"), "{note}");
+    assert!(note.contains("use a tool smaller than") && !note.contains("larger tool"), "{note}");
 }

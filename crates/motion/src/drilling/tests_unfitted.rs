@@ -3,19 +3,15 @@
 //! silence; fitted holes keep their centres bit for bit.
 //! Provenance: our own hole-recognition law (see `recognize.rs`).
 
+use crate::geometry::Triangle;
+use super::*;
 use super::recognize::FIT_TOL;
 use super::tests::{circle_cw, ring_walls};
-use super::unfitted::{NEAR_ROUND, Unfitted, analyze_noted};
-use super::*;
-use crate::geometry::Triangle;
+use super::unfitted::{analyze_noted, Unfitted, NEAR_ROUND};
 
 /// A 20x20x10 plate's outer walls plus `extra`.
 fn plate(extra: Vec<Triangle>) -> Vec<Triangle> {
-    let mut t = ring_walls(
-        &[(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)],
-        0.0,
-        10.0,
-    );
+    let mut t = ring_walls(&[(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)], 0.0, 10.0);
     t.extend(extra);
     t
 }
@@ -40,27 +36,15 @@ fn notes(t: &[Triangle]) -> Vec<Unfitted> {
 fn an_oval_hole_wall_is_named_not_stored() {
     let t = plate(ring_walls(&ellipse_cw(10.0, 10.0, 5.1, 5.0, 32), 0.0, 10.0));
     let ((axial, cross, rings), miss) = analyze_noted(&t);
-    assert!(
-        axial.is_empty() && cross.is_empty() && rings.is_empty(),
-        "{axial:?} {cross:?}"
-    );
+    assert!(axial.is_empty() && cross.is_empty() && rings.is_empty(), "{axial:?} {cross:?}");
     assert_eq!(miss.len(), 1, "{miss:?}");
     let m = miss[0];
     assert_eq!(m.axis, 2);
-    assert!(
-        (m.at.x - 10.0).abs() < 1e-6 && (m.at.y - 10.0).abs() < 1e-6,
-        "{m:?}"
-    );
+    assert!((m.at.x - 10.0).abs() < 1e-6 && (m.at.y - 10.0).abs() < 1e-6, "{m:?}");
     assert_eq!(m.at.z, 10.0);
-    assert!(
-        m.residual > FIT_TOL && m.residual < NEAR_ROUND * m.radius,
-        "{m:?}"
-    );
+    assert!(m.residual > FIT_TOL && m.residual < NEAR_ROUND * m.radius, "{m:?}");
     let note = m.note();
-    assert!(
-        note.starts_with("hole at X10.000 Y10.000 Z10.000 (axis Z, about D"),
-        "{note}"
-    );
+    assert!(note.starts_with("hole at X10.000 Y10.000 Z10.000 (axis Z, about D"), "{note}");
     assert!(note.contains("not fitted: wall residual"), "{note}");
     // The plain readers still store nothing for it.
     assert!(recognize(&t).is_empty() && recognize_cross(&t).is_empty());
@@ -79,26 +63,15 @@ fn a_few_segment_wall_with_one_bad_vertex_is_named() {
     let miss = notes(&t);
     assert_eq!(miss.len(), 1, "{miss:?}");
     assert_eq!(miss[0].at.z, 10.0);
-    assert!(
-        (miss[0].at.x - 6.0).abs() < 0.1 && (miss[0].at.y - 14.0).abs() < 0.1,
-        "{:?}",
-        miss[0]
-    );
+    assert!((miss[0].at.x - 6.0).abs() < 0.1 && (miss[0].at.y - 14.0).abs() < 0.1, "{:?}", miss[0]);
     assert!(miss[0].residual > FIT_TOL, "{:?}", miss[0]);
 }
 
 #[test]
 fn slots_bosses_and_flat_walls_stay_unnamed() {
-    assert!(
-        notes(&plate(Vec::new())).is_empty(),
-        "the plate's outer wall"
-    );
+    assert!(notes(&plate(Vec::new())).is_empty(), "the plate's outer wall");
     // An oval boss: its wall faces away, so it is no hole at all.
-    let mut boss = ring_walls(
-        &[(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)],
-        0.0,
-        2.0,
-    );
+    let mut boss = ring_walls(&[(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)], 0.0, 2.0);
     let mut oval: Vec<(f64, f64)> = ellipse_cw(0.0, 0.0, 5.1, 5.0, 32);
     oval.reverse(); // CCW = outward-facing
     boss.extend(ring_walls(&oval, 2.0, 8.0));
@@ -117,27 +90,14 @@ fn slots_bosses_and_flat_walls_stay_unnamed() {
     track.reverse(); // CW: the slot's walls face its own axis
     let slot = plate(ring_walls(&track, 0.0, 10.0));
     assert!(recognize(&slot).is_empty());
-    assert!(
-        notes(&slot).is_empty(),
-        "a slot is not a hole that missed its fit"
-    );
+    assert!(notes(&slot).is_empty(), "a slot is not a hole that missed its fit");
     // A 12 x 8 oval pocket: closed and facing in, but far from round
     // (residual over NEAR_ROUND x radius) - a pocket, not a missed hole.
     let pocket = plate(ring_walls(&ellipse_cw(10.0, 10.0, 6.0, 4.0, 48), 0.0, 10.0));
     assert!(recognize(&pocket).is_empty());
-    assert!(
-        notes(&pocket).is_empty(),
-        "an oval pocket is not a hole that missed its fit"
-    );
+    assert!(notes(&pocket).is_empty(), "an oval pocket is not a hole that missed its fit");
     // A round hole that fits is not named either.
-    assert!(
-        notes(&plate(ring_walls(
-            &circle_cw(10.0, 10.0, 2.0, 16),
-            0.0,
-            10.0
-        )))
-        .is_empty()
-    );
+    assert!(notes(&plate(ring_walls(&circle_cw(10.0, 10.0, 2.0, 16), 0.0, 10.0))).is_empty());
 }
 
 #[test]

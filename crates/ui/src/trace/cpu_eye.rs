@@ -22,7 +22,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use camcraft_app::stock_sim::{Preview, PreviewCamera, preview};
+use camcraft_app::stock_sim::{preview, Preview, PreviewCamera};
 use camcraft_app::stock_view::FieldView;
 
 use super::eye::Key;
@@ -104,10 +104,7 @@ impl CpuEye {
                 .spawn(move || run(&inner))
             {
                 Ok(handle) => Ok(CpuEye {
-                    mode: Mode::Threaded {
-                        shared,
-                        handle: Some(handle),
-                    },
+                    mode: Mode::Threaded { shared, handle: Some(handle) },
                 }),
                 Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
                     diag_warn!("cpu eye: threads unsupported ({e}); marching inline");
@@ -154,8 +151,9 @@ impl CpuEye {
                 g.job.as_ref().is_some_and(|j| same(j.key, &j.fv))
                     || g.running.as_ref().is_some_and(|(k, f)| same(*k, f))
             }),
-            Mode::Inline(inline) => lock(&inline.pending)
-                .is_some_and(|g| g.as_ref().is_some_and(|j| same(j.key, &j.fv))),
+            Mode::Inline(inline) => {
+                lock(&inline.pending).is_some_and(|g| g.as_ref().is_some_and(|j| same(j.key, &j.fv)))
+            }
         }
     }
 
@@ -198,13 +196,8 @@ impl CpuEye {
     pub fn wait_picture(&self, timeout: Duration) -> bool {
         match &self.mode {
             Mode::Threaded { shared, .. } => {
-                let Some(g) = lock(&shared.out) else {
-                    return false;
-                };
-                match shared
-                    .published
-                    .wait_timeout_while(g, timeout, |s| s.is_none())
-                {
+                let Some(g) = lock(&shared.out) else { return false };
+                match shared.published.wait_timeout_while(g, timeout, |s| s.is_none()) {
                     Ok((g, _)) => g.is_some(),
                     Err(_) => false,
                 }
@@ -217,9 +210,7 @@ impl CpuEye {
                     return false;
                 };
                 let pic = march_job(job);
-                let Some(mut g) = lock(&inline.out) else {
-                    return false;
-                };
+                let Some(mut g) = lock(&inline.out) else { return false };
                 *g = Some(pic);
                 true
             }
@@ -252,11 +243,7 @@ fn lost(handle: Option<&JoinHandle<()>>) -> Option<CpuPicture> {
 /// A lost worker's answer: an error under a key nobody shows, of no
 /// field at all.
 fn lost_picture(why: &str) -> CpuPicture {
-    CpuPicture {
-        key: Key::NONE,
-        fv: None,
-        frame: Err(why.into()),
-    }
+    CpuPicture { key: Key::NONE, fv: None, frame: Err(why.into()) }
 }
 
 /// March one job on the caller's thread; shared by the worker and inline mode.
@@ -269,11 +256,7 @@ fn march_job(job: CpuJob) -> CpuPicture {
         }
         None => Err("the field view holds no field to march".into()),
     };
-    CpuPicture {
-        key: job.key,
-        fv: Some(job.fv),
-        frame,
-    }
+    CpuPicture { key: job.key, fv: Some(job.fv), frame }
 }
 
 /// The next job, or `None` to stop; waits while there is none.
@@ -307,13 +290,12 @@ fn run(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use camcraft_app::geometry::{Point3, cube};
-    use camcraft_app::stock_sim::{Backend, DEV_TOL, FIELD_BAND, Stock};
+    use camcraft_app::geometry::{cube, Point3};
+    use camcraft_app::stock_sim::{Backend, Stock, DEV_TOL, FIELD_BAND};
 
     fn job() -> CpuJob {
         let f = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0));
-        let stock =
-            Stock::from_facets(Backend::Field { band: FIELD_BAND }, &f.facets, 0.5).expect("stock");
+        let stock = Stock::from_facets(Backend::Field { band: FIELD_BAND }, &f.facets, 0.5).expect("stock");
         let fv = Arc::new(FieldView {
             stock,
             target: None,
@@ -329,13 +311,7 @@ mod tests {
             0.5,
         )
         .expect("cam");
-        CpuJob {
-            fv,
-            cam,
-            w: 16,
-            h: 12,
-            key: Key::NONE,
-        }
+        CpuJob { fv, cam, w: 16, h: 12, key: Key::NONE }
     }
 
     #[test]
@@ -349,11 +325,7 @@ mod tests {
         assert!(eye.in_flight(Key::NONE, &fv));
         let pic = eye.take().expect("inline march returns a picture on take");
         assert!(!eye.is_pending());
-        assert!(
-            pic.frame.is_ok(),
-            "inline march succeeds: {:?}",
-            pic.frame.err()
-        );
+        assert!(pic.frame.is_ok(), "inline march succeeds: {:?}", pic.frame.err());
         let j2 = job();
         eye.request(j2);
         assert!(eye.wait_picture(Duration::from_millis(1)));

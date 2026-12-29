@@ -19,9 +19,7 @@ use crate::model;
 /// NC simulation (#5775).
 #[must_use]
 pub fn housing_of(machine: Option<&Machine>) -> Option<(f64, f64)> {
-    machine
-        .and_then(|m| m.spindle_d.zip(m.spindle_len))
-        .map(|(d, l)| (d * 0.5, l))
+    machine.and_then(|m| m.spindle_d.zip(m.spindle_len)).map(|(d, l)| (d * 0.5, l))
 }
 
 /// Whether the machine carries its tool in a milling spindle, whose
@@ -104,14 +102,7 @@ pub fn housing_not_judged(world: &World) -> Option<String> {
                 .filter(|(g, _, _)| *g == kind)
                 .map(|(_, label, names)| format!("{label} ({})", names.join(", ")))
                 .collect();
-            (!clauses.is_empty()).then(|| {
-                format!(
-                    "{}: {} - {}",
-                    kind.line(),
-                    clauses.join("; "),
-                    kind.judged()
-                )
-            })
+            (!clauses.is_empty()).then(|| format!("{}: {} - {}", kind.line(), clauses.join("; "), kind.judged()))
         })
         .collect();
     (!lines.is_empty()).then(|| lines.join("; "))
@@ -123,14 +114,10 @@ pub fn housing_not_judged(world: &World) -> Option<String> {
 /// over stale paths (the fixture walk then gives no verdict at all).
 #[must_use]
 pub fn housing_gaps(world: &World) -> Vec<(HousingGap, String, Vec<String>)> {
-    let Ok(ops) = crate::posting::program_ops(world) else {
-        return Vec::new();
-    };
+    let Ok(ops) = crate::posting::program_ops(world) else { return Vec::new() };
     let mut by_machine: Vec<(HousingGap, String, Vec<String>)> = Vec::new();
     for (name, e) in ops {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
+        let Some(op) = model::operation_of(world, &e) else { continue };
         if model::toolpath_of(world, &e).is_none() {
             continue;
         }
@@ -139,16 +126,10 @@ pub fn housing_gaps(world: &World) -> Vec<(HousingGap, String, Vec<String>)> {
             continue;
         }
         let (path, machine) = crate::machine::of_setup(world, op.setup.as_deref());
-        let Some(gap) = gap_of(machine.as_ref()) else {
-            continue;
-        };
+        let Some(gap) = gap_of(machine.as_ref()) else { continue };
         let label = match machine {
             Some(m) => {
-                let name = if m.model.is_empty() {
-                    path.to_string()
-                } else {
-                    m.model.clone()
-                };
+                let name = if m.model.is_empty() { path.to_string() } else { m.model.clone() };
                 // #7025: name the size the file leaves out, not both when one is stated.
                 let missing = match (m.spindle_d, m.spindle_len) {
                     (Some(_), None) => "length",
@@ -156,18 +137,13 @@ pub fn housing_gaps(world: &World) -> Vec<(HousingGap, String, Vec<String>)> {
                     _ => "diameter and length",
                 };
                 match gap {
-                    HousingGap::Body => {
-                        format!("machine '{name}' states no spindle body {missing}")
-                    }
+                    HousingGap::Body => format!("machine '{name}' states no spindle body {missing}"),
                     HousingGap::Head => format!("machine '{name}' states the spindle nose only"),
                 }
             }
             None => "no machine is mounted".to_owned(),
         };
-        match by_machine
-            .iter_mut()
-            .find(|(g, l, _)| *g == gap && *l == label)
-        {
+        match by_machine.iter_mut().find(|(g, l, _)| *g == gap && *l == label) {
             Some((_, _, names)) => names.push(name),
             None => by_machine.push((gap, label, vec![name])),
         }

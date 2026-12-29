@@ -26,19 +26,15 @@ use flecs_ecs::prelude::World;
 use common::gen_to_cltext;
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::machining2d::PocketStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
-use camcraft_app::operation::{
-    self, FeatureSel, GeoSel, Height, KindInfo, OpParams, OpStatus, OpType, SrcRef,
-};
+use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, KindInfo, OpParams, OpStatus, OpType, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 
 fn catalog_tool(name: &str) -> Tool {
@@ -85,16 +81,13 @@ fn job_on(tag: &str, params: OpParams, side: f64) -> (World, History, Toolpath) 
     add_tool(&world, &mut history, "EM-0800-4FL");
     history.execute(
         &world,
-        CreateOperation::new(&world, tag, "EM-0800-4FL", SrcRef::Stock, params).expect("create"),
+        CreateOperation::new(&world, tag, "EM-0800-4FL", SrcRef::Stock, params)
+            .expect("create"),
     );
     let cmd = GenerateOperation::new(&world, tag).expect("generate");
     history.execute(&world, cmd);
     let e = model::find_by_name(&world, tag).expect("op exists");
-    assert_eq!(
-        operation::status_of(&world, &e),
-        OpStatus::Ok,
-        "{tag} reads Stale against its own lone world"
-    );
+    assert_eq!(operation::status_of(&world, &e), OpStatus::Ok, "{tag} reads Stale against its own lone world");
     let path = model::toolpath_of(&world, &e).expect("cached").path;
     (world, history, path)
 }
@@ -116,10 +109,7 @@ fn text_hsm(params: OpParams, tag: &str) -> String {
 /// have, held equal so the ONLY differences are the kind tag and
 /// whatever the pin replaces.
 fn pocket(strategy: PocketStrategy, eng: f64) -> OpParams {
-    OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
-        rest: None,
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         stepover: 3.0,
@@ -146,8 +136,7 @@ fn pocket(strategy: PocketStrategy, eng: f64) -> OpParams {
 fn adaptive(eng: f64) -> OpParams {
     OpParams::Adaptive2D {
         rest: None,
-        blend_radius: None,
-        blend_turns: false,
+        blend_radius: None, blend_turns: false,
         links: camcraft_app::links::Links::PLANAR,
         stepover: 3.0,
         stock_to_leave: 0.0,
@@ -173,8 +162,7 @@ fn adaptive(eng: f64) -> OpParams {
 
 fn offset() -> OpParams {
     OpParams::Offset2D {
-        blend_radius: None,
-        blend_turns: false,
+        blend_radius: None, blend_turns: false,
         links: camcraft_app::links::Links::PLANAR,
         stepover: 3.0,
         stock_to_leave: 0.0,
@@ -203,10 +191,7 @@ fn adaptive_kind_is_the_pockets_engagement_ladder() {
     assert!(t.is_chained() && t.all_finite(), "a real engagement ladder");
     assert!(!t.moves.is_empty(), "and not an empty one");
     let pkt = pocket(PocketStrategy::Adaptive, 45.0);
-    assert!(
-        pkt.named_refusal().is_some(),
-        "Pocket + Adaptive is retired"
-    );
+    assert!(pkt.named_refusal().is_some(), "Pocket + Adaptive is retired");
 }
 
 #[test]
@@ -240,31 +225,15 @@ fn the_kind_tag_separates_the_twins_from_the_pocket() {
     let mut h = History::default();
     h.execute(
         &w,
-        SetStock::new(
-            &w,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("box stock"),
+        SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default())
+            .expect("box stock"),
     );
     add_tool(&w, &mut h, "EM-0800-4FL");
     let st = |p: &OpParams| operation::current_stamp(&w, "EM-0800-4FL", &src, p, "X", None);
     let pkt = pocket(PocketStrategy::OffsetRings, 45.0);
     let adp = adaptive(45.0);
-    assert_ne!(
-        st(&pkt),
-        st(&adp),
-        "the twins are a different row of the table"
-    );
-    assert_eq!(
-        st(&adp),
-        st(&adaptive(45.0)),
-        "the same numbers, the same digest"
-    );
+    assert_ne!(st(&pkt), st(&adp), "the twins are a different row of the table");
+    assert_eq!(st(&adp), st(&adaptive(45.0)), "the same numbers, the same digest");
     assert_ne!(st(&adp), st(&offset()), "the twins are different rows");
     // The engagement digest law: the value rides the Adaptive row
     // (it changes the path) - and cannot ride the Offset row, which
@@ -277,60 +246,20 @@ fn a_retype_carries_the_numbers_and_pins_the_ladder() {
     // Feed and geometry ride; the hidden choices are the kind's own.
     let p = pocket(PocketStrategy::Zigzag, 60.0);
     let re = operation::retype_params(&p, OpType::Adaptive2D.ordinal());
-    let OpParams::Adaptive2D {
-        feed,
-        stepover,
-        entry,
-        helix_radius,
-        optimal_load,
-        retract_z,
-        ..
-    } = &re
-    else {
+    let OpParams::Adaptive2D { feed, stepover, entry, helix_radius, optimal_load, retract_z, .. } = &re else {
         panic!("the Adaptive2D row seeds an Adaptive2D");
     };
-    assert_eq!(
-        (*feed, *stepover, *helix_radius),
-        (800.0, 3.0, 1.0),
-        "shared numbers ride"
-    );
-    assert_eq!(
-        (*entry, *optimal_load, retract_z.is_none()),
-        (
-            Entry3D::Helix,
-            camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
-            true
-        ),
-        "the ladder and its door seed at the catalog default (M11.3: new pocket-family ops helix in) - a Zigzag pocket's 60 was never in play"
-    );
+    assert_eq!((*feed, *stepover, *helix_radius), (800.0, 3.0, 1.0), "shared numbers ride");
+    assert_eq!((*entry, *optimal_load, retract_z.is_none()), (Entry3D::Helix, camcraft_app::load::DEFAULT_OPTIMAL_LOAD, true), "the ladder and its door seed at the catalog default (M11.3: new pocket-family ops helix in) - a Zigzag pocket's 60 was never in play");
     // The Offset row has no engagement field to carry INTO: the
     // pocket's 60 is dropped, not hidden - checked by the seed
     // compiling against the variant that has no such field, and by
     // the digest below ignoring what the name pins out of the shape.
-    assert!(matches!(
-        operation::retype_params(&p, OpType::Offset2D.ordinal()),
-        OpParams::Offset2D {
-            feed: 800.0,
-            stepover: 3.0,
-            ..
-        }
-    ));
+    assert!(matches!(operation::retype_params(&p, OpType::Offset2D.ordinal()), OpParams::Offset2D { feed: 800.0, stepover: 3.0, .. }));
     // And back: a twin retyped to Pocket lands on the pocket's
     // explicit-choice-free default (Auto), because no twin field
     // spells a strategy to carry.
-    assert!(matches!(
-        operation::retype_params(
-            &adaptive(45.0),
-            KindInfo::ALL
-                .iter()
-                .position(|r| r.ty == OpType::Pocket)
-                .expect("pocket row")
-        ),
-        OpParams::Pocket {
-            strategy: PocketStrategy::Auto,
-            ..
-        }
-    ));
+    assert!(matches!(operation::retype_params(&adaptive(45.0), KindInfo::ALL.iter().position(|r| r.ty == OpType::Pocket).expect("pocket row")), OpParams::Pocket { strategy: PocketStrategy::Auto, .. }));
 }
 
 #[test]
@@ -376,31 +305,21 @@ fn the_twins_inherit_the_closed_chain_law() {
             .expect("box chains are open runs");
         let op = Operation {
             tool: "EM-0600-4FL".into(),
-            src: SrcRef::Selection(vec![GeoSel {
-                entity: "part".to_owned(),
-                feature: open,
-            }]),
+            src: SrcRef::Selection(vec![GeoSel { entity: "part".to_owned(), feature: open }]),
             params: p,
             stamp: None,
             setup: None,
             area: Default::default(),
             coolant: Default::default(),
             after: Default::default(),
-            suppressed: false,
-            spindle_rpm: None,
+            suppressed: false, spindle_rpm: None,
         };
         let err = match operation::generate(&world, &op, "") {
-            Ok((path, _)) => panic!(
-                "{name} generated from an open run: {} moves",
-                path.moves.len()
-            ),
+            Ok((path, _)) => panic!("{name} generated from an open run: {} moves", path.moves.len()),
             Err(e) => e.to_string(),
         };
         assert!(err.contains("closed chain"), "{name}: {err}");
         assert!(err.contains("cannot end mid-edge"), "{name}: {err}");
-        assert!(
-            err.contains(name),
-            "the refusal names the kind the user picked: {err}"
-        );
+        assert!(err.contains(name), "the refusal names the kind the user picked: {err}");
     }
 }

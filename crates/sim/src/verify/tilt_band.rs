@@ -85,13 +85,7 @@ pub(super) fn lean(a: &[f64; 3], above: f64, r: f64, len: f64) -> Lean {
     let mid = above + len * 0.5;
     let spread = (len * 0.5) * (a[0] * a[0] + a[1] * a[1]).sqrt();
     let (za, zb) = (above * a[2], (above + len) * a[2]);
-    Lean {
-        off: (mid * a[0], mid * a[1]),
-        r: r + spread,
-        lo: za.min(zb),
-        hi: za.max(zb),
-        dip: rim_dip(a, r),
-    }
+    Lean { off: (mid * a[0], mid * a[1]), r: r + spread, lo: za.min(zb), hi: za.max(zb), dip: rim_dip(a, r) }
 }
 
 /// How the vertical line `(dx, dy)` off the tip meets the capped
@@ -102,14 +96,10 @@ pub(super) fn lean(a: &[f64; 3], above: f64, r: f64, len: f64) -> Lean {
 pub(super) enum LineMeet {
     Miss,
     /// Lowest point of the meeting, z relative to the tip.
-    Hit {
-        z_min: f64,
-    },
+    Hit { z_min: f64 },
     /// The axis is no direction. `over_mm` is how far the column may
     /// stand past the cylinder (the extra dip, or the extra radius).
-    Enclosure {
-        over_mm: f64,
-    },
+    Enclosure { over_mm: f64 },
 }
 
 /// The vertical line at `(dx, dy)` against the band `above..above+len`
@@ -119,13 +109,7 @@ pub(super) enum LineMeet {
 pub(super) fn line_meets(a: &[f64; 3], above: f64, r: f64, len: f64, dx: f64, dy: f64) -> LineMeet {
     let finite = |v: &[f64; 3]| v.iter().all(|c| c.is_finite());
     let over = enclosure_over_mm(a, r, len);
-    if !finite(a)
-        || !above.is_finite()
-        || !r.is_finite()
-        || !len.is_finite()
-        || !dx.is_finite()
-        || !dy.is_finite()
-    {
+    if !finite(a) || !above.is_finite() || !r.is_finite() || !len.is_finite() || !dx.is_finite() || !dy.is_finite() {
         return LineMeet::Enclosure { over_mm: over };
     }
     let alen = a[0].hypot(a[1]).hypot(a[2]);
@@ -181,11 +165,7 @@ fn enclosure_over_mm(a: &[f64; 3], r: f64, len: f64) -> f64 {
     let side = (len.abs() * 0.5) * rim_sine(a);
     let dip = rim_dip(a, r.abs());
     let over = side.max(dip);
-    if over.is_finite() {
-        over
-    } else {
-        r.abs().max(len.abs() * 0.5).max(0.0)
-    }
+    if over.is_finite() { over } else { r.abs().max(len.abs() * 0.5).max(0.0) }
 }
 
 #[cfg(test)]
@@ -196,10 +176,7 @@ mod tests {
     struct Rng(u64);
     impl Rng {
         fn next(&mut self) -> f64 {
-            self.0 = self
-                .0
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
+            self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
             ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
         }
         fn in_range(&mut self, lo: f64, hi: f64) -> f64 {
@@ -213,18 +190,8 @@ mod tests {
 
     /// Two unit vectors square to `a` and to each other.
     fn basis(a: [f64; 3]) -> ([f64; 3], [f64; 3]) {
-        let pick = if a[2].abs() < 0.9 {
-            [0.0, 0.0, 1.0]
-        } else {
-            [1.0, 0.0, 0.0]
-        };
-        let cross = |p: [f64; 3], q: [f64; 3]| {
-            [
-                p[1] * q[2] - p[2] * q[1],
-                p[2] * q[0] - p[0] * q[2],
-                p[0] * q[1] - p[1] * q[0],
-            ]
-        };
+        let pick = if a[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+        let cross = |p: [f64; 3], q: [f64; 3]| [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
         let unit = |v: [f64; 3]| {
             let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
             [v[0] / l, v[1] / l, v[2] / l]
@@ -250,18 +217,10 @@ mod tests {
                 _ => g.in_range(0.0, std::f64::consts::PI),
             };
             let a = axis(theta, g.in_range(0.0, std::f64::consts::TAU));
-            let (r, above, len) = (
-                g.in_range(0.01, 80.0),
-                g.in_range(0.0, 200.0),
-                g.in_range(0.01, 150.0),
-            );
+            let (r, above, len) = (g.in_range(0.01, 80.0), g.in_range(0.0, 200.0), g.in_range(0.01, 150.0));
             let col = lean(&a, above, r, len);
             let (u, v) = basis(a);
-            assert!(
-                col.dip <= r && col.dip >= r * theta.sin() - EPS,
-                "dip {} of r {r} at {theta}",
-                col.dip
-            );
+            assert!(col.dip <= r && col.dip >= r * theta.sin() - EPS, "dip {} of r {r} at {theta}", col.dip);
             let (mut z_min, mut z_max) = (f64::INFINITY, f64::NEG_INFINITY);
             for si in 0..=8 {
                 let s = above + len * f64::from(si) / 8.0;
@@ -276,23 +235,9 @@ mod tests {
                             s * a[2] + rho * (c * u[2] + sn * v[2]),
                         ];
                         let d = (p[0] - col.off.0).hypot(p[1] - col.off.1);
-                        assert!(
-                            d <= col.r + EPS,
-                            "case {case}: {d} outside the column radius {}",
-                            col.r
-                        );
-                        assert!(
-                            p[2] >= col.lo - col.dip - EPS,
-                            "case {case}: z {} under the bottom {}",
-                            p[2],
-                            col.lo - col.dip
-                        );
-                        assert!(
-                            p[2] <= col.hi + col.dip + EPS,
-                            "case {case}: z {} over the top {}",
-                            p[2],
-                            col.hi + col.dip
-                        );
+                        assert!(d <= col.r + EPS, "case {case}: {d} outside the column radius {}", col.r);
+                        assert!(p[2] >= col.lo - col.dip - EPS, "case {case}: z {} under the bottom {}", p[2], col.lo - col.dip);
+                        assert!(p[2] <= col.hi + col.dip + EPS, "case {case}: z {} over the top {}", p[2], col.hi + col.dip);
                         z_min = z_min.min(p[2]);
                         z_max = z_max.max(p[2]);
                     }
@@ -301,20 +246,11 @@ mod tests {
             // The exact lowest and highest rim points (straight down
             // the tilt): the planes are the band's own, no slack left.
             let low = col.lo - r * theta.sin();
-            assert!(
-                (col.lo - col.dip - low).abs() <= EPS && z_min >= low - EPS,
-                "case {case}"
-            );
+            assert!((col.lo - col.dip - low).abs() <= EPS && z_min >= low - EPS, "case {case}");
             // 48 rim stations stand within r·(1 - cos(π/48)) of it.
             let slack = r * (1.0 - (std::f64::consts::PI / 48.0).cos()) + EPS;
-            assert!(
-                z_min <= low + slack,
-                "case {case}: the bottom {low} is reached, sampled {z_min}"
-            );
-            assert!(
-                z_max >= col.hi + col.dip - slack,
-                "case {case}: the top is reached, sampled {z_max}"
-            );
+            assert!(z_min <= low + slack, "case {case}: the bottom {low} is reached, sampled {z_min}");
+            assert!(z_max >= col.hi + col.dip - slack, "case {case}: the top is reached, sampled {z_max}");
         }
     }
 
@@ -338,13 +274,7 @@ mod tests {
     /// axis off unit length never reads shallower than its true tilt.
     #[test]
     fn an_unreadable_axis_keeps_the_whole_radius_and_a_scaled_one_never_reads_shallow() {
-        for bad in [
-            [0.0, 0.0, 0.0],
-            [f64::NAN, 0.0, 1.0],
-            [0.0, f64::INFINITY, 1.0],
-            [0.0, 0.0, f64::NAN],
-            [1e200, 1e200, 1e200],
-        ] {
+        for bad in [[0.0, 0.0, 0.0], [f64::NAN, 0.0, 1.0], [0.0, f64::INFINITY, 1.0], [0.0, 0.0, f64::NAN], [1e200, 1e200, 1e200]] {
             assert_eq!(rim_dip(&bad, 5.0), 5.0, "{bad:?}");
         }
         let t = 0.2f64;
@@ -361,30 +291,18 @@ mod tests {
     #[test]
     fn a_vertical_line_meets_the_cylinder_and_misses_past_it() {
         let up = [0.0, 0.0, 1.0];
-        assert!(
-            matches!(line_meets(&up, 30.0, 20.0, 40.0, 0.0, 10.0), LineMeet::Hit { z_min } if (z_min - 30.0).abs() < 1e-9)
-        );
+        assert!(matches!(line_meets(&up, 30.0, 20.0, 40.0, 0.0, 10.0), LineMeet::Hit { z_min } if (z_min - 30.0).abs() < 1e-9));
         assert_eq!(line_meets(&up, 30.0, 20.0, 40.0, 0.0, 25.0), LineMeet::Miss);
         // 30 degrees toward -Y. The cylinder reaches about Y -52.32;
         // the column reaches Y -55. A line at -54 is in the column
         // and 1.6 mm clear of the cylinder.
         let a = [0.0, -0.5, 30f64.to_radians().cos()];
-        assert!(matches!(
-            line_meets(&a, 30.0, 20.0, 40.0, 0.0, -54.0),
-            LineMeet::Miss
-        ));
-        assert!(matches!(
-            line_meets(&a, 30.0, 20.0, 40.0, 0.0, -51.0),
-            LineMeet::Hit { .. }
-        ));
+        assert!(matches!(line_meets(&a, 30.0, 20.0, 40.0, 0.0, -54.0), LineMeet::Miss));
+        assert!(matches!(line_meets(&a, 30.0, 20.0, 40.0, 0.0, -51.0), LineMeet::Hit { .. }));
         let col = lean(&a, 30.0, 20.0, 40.0);
-        assert!(
-            -54.0 - col.off.1 < col.r,
-            "the clear line is inside the column"
-        );
+        assert!(-54.0 - col.off.1 < col.r, "the clear line is inside the column");
         for bad in [[0.0, 0.0, 0.0], [f64::NAN, 0.0, 1.0]] {
-            let LineMeet::Enclosure { over_mm } = line_meets(&bad, 30.0, 20.0, 40.0, 0.0, 0.0)
-            else {
+            let LineMeet::Enclosure { over_mm } = line_meets(&bad, 30.0, 20.0, 40.0, 0.0, 0.0) else {
                 panic!("unreadable axis must keep the enclosure: {bad:?}");
             };
             assert!(over_mm.is_finite() && over_mm > 0.0, "{bad:?} {over_mm}");
@@ -415,16 +333,8 @@ mod consumers {
     /// clamp. Monotone between: once struck, struck.
     #[test]
     fn the_fixture_band_column_dips_by_the_rim_and_strikes_only_when_it_reaches() {
-        let clamp = [FixtureBox {
-            min: Point3::new(6.0, -8.0, -10.0),
-            max: Point3::new(14.0, 8.0, 29.5),
-        }];
-        let m = Move::new(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(2.0, 0.0, 0.0),
-            Some(500.0),
-        );
+        let clamp = [FixtureBox { min: Point3::new(6.0, -8.0, -10.0), max: Point3::new(14.0, 8.0, 29.5) }];
+        let m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0), Some(500.0));
         let pcs = pieces(&m, 0.01, 0.0);
         let struck = |lean: Option<[f64; 3]>| band_struck(&pcs, lean, 30.0, 15.0, 30.0, &clamp);
         assert!(!struck(None), "upright, the holder stands over the clamp");

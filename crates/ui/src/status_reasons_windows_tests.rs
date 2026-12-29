@@ -14,19 +14,12 @@ use crate::egui_app::issues_card::rows::{self, Fix, IssueRow};
 use crate::state::{CommandKind, FixtureLibDialog, State};
 
 fn row_of(state: &State, area: &str) -> Option<IssueRow> {
-    rows::collect(state)
-        .into_iter()
-        .find(|r| matches!(&r.fix, Fix::Dismiss(id) if id.area() == Some(area)))
+    rows::collect(state).into_iter().find(|r| matches!(&r.fix, Fix::Dismiss(id) if id.area() == Some(area)))
 }
 
 /// The reason of `area` as the Issues store holds it.
 fn stored(state: &State, area: &str) -> String {
-    state
-        .issues_view
-        .reasons
-        .get(area)
-        .unwrap_or_default()
-        .to_owned()
+    state.issues_view.reasons.get(area).unwrap_or_default().to_owned()
 }
 
 fn library_dir(tag: &str) -> std::path::PathBuf {
@@ -37,12 +30,7 @@ fn library_dir(tag: &str) -> std::path::PathBuf {
 }
 
 fn insert(state: &mut State, rpy_deg: [f64; 3]) {
-    let k = CommandKind::InsertFixtureFromLibrary {
-        entry: "Missing".into(),
-        setup: None,
-        pos: [0.0; 3],
-        rpy_deg,
-    };
+    let k = CommandKind::InsertFixtureFromLibrary { entry: "Missing".into(), setup: None, pos: [0.0; 3], rpy_deg };
     state.pending.push_back(k);
     state.drain_actions();
 }
@@ -66,19 +54,12 @@ fn an_unreadable_fixture_library_is_a_word_in_the_dialog_and_a_row_in_the_card()
     let reason = stored(&state, "Fixture library");
     assert!(!reason.is_empty(), "the reason is in the Issues store");
     assert!(page.contains("see Issues"), "{page}");
-    assert!(
-        !page.contains(&reason) && !state.status.contains(&reason),
-        "{page} / {}",
-        *state.status
-    );
+    assert!(!page.contains(&reason) && !state.status.contains(&reason), "{page} / {}", *state.status);
     assert!(row_of(&state, "Fixture library").is_some_and(|r| r.cause.contains(&reason)));
     // The same area working again removes its row.
     std::fs::remove_file(&file).expect("remove the bad library");
     state.open_fixture_library_insert("Setup1".into());
-    assert!(
-        row_of(&state, "Fixture library").is_none(),
-        "a good read removes the row"
-    );
+    assert!(row_of(&state, "Fixture library").is_none(), "a good read removes the row");
     assert_eq!(insert_error(&state), None);
 }
 
@@ -92,10 +73,7 @@ fn a_refused_fixture_insert_is_a_word_in_the_dialog_and_a_row_in_the_card() {
     let page = insert_error(&state).expect("the dialog says a word");
     let reason = stored(&state, "Fixture library");
     assert!(reason.contains("Missing"), "{reason}");
-    assert!(
-        page.contains("see Issues") && !page.contains("Missing"),
-        "{page}"
-    );
+    assert!(page.contains("see Issues") && !page.contains("Missing"), "{page}");
     assert!(!state.status.contains("Missing"), "{}", *state.status);
     assert!(row_of(&state, "Fixture library").is_some());
     // The non-finite angle arm.
@@ -114,16 +92,11 @@ fn a_refused_fixture_save_is_a_word_in_the_dialog_and_a_row_in_the_card() {
     state.fixture_lib_dir = Some(blocker.join("inner"));
     state.open_fixture_library_save("Setup1".into());
     state.save_fixtures_to_library(false);
-    let Some(FixtureLibDialog::Save(d)) = state.fixture_lib.as_ref() else {
-        panic!("the dialog stays open")
-    };
+    let Some(FixtureLibDialog::Save(d)) = state.fixture_lib.as_ref() else { panic!("the dialog stays open") };
     let page = d.error.clone().expect("a word");
     let reason = stored(&state, "Fixture library");
     assert!(!reason.is_empty());
-    assert!(
-        page.contains("see Issues") && !page.contains(&reason),
-        "{page}"
-    );
+    assert!(page.contains("see Issues") && !page.contains(&reason), "{page}");
     assert!(!state.status.contains(&reason), "{}", *state.status);
 }
 
@@ -134,25 +107,12 @@ fn a_failed_preferences_write_is_a_word_on_the_bar_and_the_reason_is_in_the_card
     std::fs::write(&blocker, b"not a folder").expect("write the blocker");
     let mut state = State::new();
     state.load_prefs_from(blocker.join("prefs.json"));
-    state.pending.push_back(CommandKind::SelectColorVision(
-        camcraft_app::schema::ColorVision::Deutan,
-    ));
+    state.pending.push_back(CommandKind::SelectColorVision(camcraft_app::schema::ColorVision::Deutan));
     state.drain_actions();
     let why = state.prefs_save_failure.clone().expect("the write failed");
-    assert!(
-        state.status.contains("preferences not saved") && state.status.contains("see Issues"),
-        "{}",
-        *state.status
-    );
-    assert!(
-        !state.status.contains(&why),
-        "the bar must not repeat the reason: {}",
-        *state.status
-    );
-    let row = rows::collect(&state)
-        .into_iter()
-        .find(|r| r.fix == Fix::OpenSettings)
-        .expect("the card row");
+    assert!(state.status.contains("preferences not saved") && state.status.contains("see Issues"), "{}", *state.status);
+    assert!(!state.status.contains(&why), "the bar must not repeat the reason: {}", *state.status);
+    let row = rows::collect(&state).into_iter().find(|r| r.fix == Fix::OpenSettings).expect("the card row");
     assert!(row.cause.contains(&why), "{}", row.cause);
 }
 
@@ -168,19 +128,9 @@ fn a_failed_settings_write_is_a_word_in_the_window_and_a_row_in_the_card() {
     let result = state.write_held_prefs(true);
     let window = result.expect_err("the write is refused");
     let reason = stored(&state, "Settings write");
-    assert!(
-        reason.contains("preferences file cannot be written"),
-        "{reason}"
-    );
-    assert!(
-        window.contains("see Issues") && !window.contains("cannot be written"),
-        "{window}"
-    );
-    assert!(
-        !state.status.contains("cannot be written"),
-        "{}",
-        *state.status
-    );
+    assert!(reason.contains("preferences file cannot be written"), "{reason}");
+    assert!(window.contains("see Issues") && !window.contains("cannot be written"), "{window}");
+    assert!(!state.status.contains("cannot be written"), "{}", *state.status);
     assert!(row_of(&state, "Settings write").is_some());
     // The write lands: the row goes.
     state.prefs_store = Some(dir.join("good-prefs.json"));
@@ -192,54 +142,22 @@ fn a_failed_settings_write_is_a_word_in_the_window_and_a_row_in_the_card() {
 #[test]
 fn a_new_document_keeps_the_reasons_of_the_windows_of_slice_d() {
     let mut state = State::new();
-    for area in [
-        "Fixture library",
-        "Post settings",
-        "Settings write",
-        "Guided setup",
-        "Guided tool",
-        "Tips",
-        "AI provider",
-    ] {
+    for area in ["Fixture library", "Post settings", "Settings write", "Guided setup", "Guided tool", "Tips", "AI provider"] {
         state.fail(area, "failed", "why");
     }
     state.pending.push_back(CommandKind::NewDocument);
     state.drain_actions();
-    for area in [
-        "Fixture library",
-        "Post settings",
-        "Settings write",
-        "Guided setup",
-        "Guided tool",
-        "Tips",
-        "AI provider",
-    ] {
-        assert!(
-            row_of(&state, area).is_some(),
-            "{area} belongs to a window: a new document keeps it"
-        );
+    for area in ["Fixture library", "Post settings", "Settings write", "Guided setup", "Guided tool", "Tips", "AI provider"] {
+        assert!(row_of(&state, area).is_some(), "{area} belongs to a window: a new document keeps it");
     }
 }
 
 #[test]
 fn the_tool_refusal_row_exists_only_while_a_surface_shows_its_word() {
     let mut state = State::new();
-    state.refuse(
-        crate::state::ErrorScope::Tool,
-        "tool not updated: boom-6300".into(),
-    );
-    let row = |s: &State| {
-        rows::collect(s)
-            .into_iter()
-            .any(|r| r.fix == Fix::ToolLibrary("refusal".into()))
-    };
-    assert!(
-        !row(&state),
-        "no tool window and no tool page: no word, so no row"
-    );
+    state.refuse(crate::state::ErrorScope::Tool, "tool not updated: boom-6300".into());
+    let row = |s: &State| rows::collect(s).into_iter().any(|r| r.fix == Fix::ToolLibrary("refusal".into()));
+    assert!(!row(&state), "no tool window and no tool page: no word, so no row");
     state.open_tool_library();
-    assert!(
-        row(&state),
-        "the tool library shows the word: the row exists"
-    );
+    assert!(row(&state), "the tool library shows the word: the row exists");
 }

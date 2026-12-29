@@ -29,14 +29,14 @@ mod f0_carried_fixture_mesh_judged_post_files;
 mod f0_carried_fixture_mesh_judged_warning;
 #[path = "../carried_fixture_mesh_open_stock.rs"]
 mod f0_carried_fixture_mesh_open_stock;
+#[path = "../carried_fixture_shape.rs"]
+mod f0_carried_fixture_shape;
 #[path = "../carried_fixture_one_piece.rs"]
 mod f0_carried_fixture_one_piece;
 #[path = "../carried_fixture_open_clearance.rs"]
 mod f0_carried_fixture_open_clearance;
 #[path = "../carried_fixture_open_rib.rs"]
 mod f0_carried_fixture_open_rib;
-#[path = "../carried_fixture_shape.rs"]
-mod f0_carried_fixture_shape;
 #[path = "../carried_fixture_side_contact.rs"]
 mod f0_carried_fixture_side_contact;
 #[path = "../carried_fixture_side_exact.rs"]
@@ -131,10 +131,10 @@ mod f0_contour_plate_whole_model;
 mod f0_contour_start_point;
 #[path = "../contour_stock_run.rs"]
 mod f0_contour_stock_run;
-#[path = "../contour_tab_lift_last.rs"]
-mod f0_contour_tab_lift_last;
 #[path = "../contour_tab_positions.rs"]
 mod f0_contour_tab_positions;
+#[path = "../contour_tab_lift_last.rs"]
+mod f0_contour_tab_lift_last;
 #[path = "../contour_whole_step.rs"]
 mod f0_contour_whole_step;
 #[path = "../control_comp.rs"]

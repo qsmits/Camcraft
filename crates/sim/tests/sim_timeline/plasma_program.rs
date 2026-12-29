@@ -7,12 +7,10 @@
 //! Gate map (#672): covers sim::verify::plasma (program).
 //! Provenance: our own fixtures.
 
-use camcraft_sim::cl::{
-    ContourRole, MoveKind, PathBuilder, PlasmaCut as Record, Toolpath, TorchSpan,
-};
+use camcraft_sim::cl::{ContourRole, MoveKind, PathBuilder, PlasmaCut as Record, Toolpath, TorchSpan};
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::plasma::{CutRole, PlasmaFinding, PlasmaProgram, judge};
+use camcraft_sim::verify::plasma::{judge, CutRole, PlasmaFinding, PlasmaProgram};
 
 const Z: f64 = 0.0;
 const UP: f64 = 10.0;
@@ -23,13 +21,7 @@ fn at(x: f64, y: f64, z: f64) -> Point3 {
 
 /// One lit contour: a rapid to the pierce, the descent, the lit points
 /// (straight), and the span that says so.
-fn lit(
-    b: &mut PathBuilder,
-    contour: u32,
-    role: ContourRole,
-    parent: Option<u32>,
-    pts: &[(f64, f64)],
-) -> TorchSpan {
+fn lit(b: &mut PathBuilder, contour: u32, role: ContourRole, parent: Option<u32>, pts: &[(f64, f64)]) -> TorchSpan {
     let (px, py) = pts[0];
     b.push(MoveKind::Rapid, at(b.at().x, b.at().y, UP), None);
     b.push(MoveKind::Rapid, at(px, py, UP), None);
@@ -38,29 +30,12 @@ fn lit(
     for &(x, y) in &pts[1..] {
         b.push(MoveKind::Feed, at(x, y, Z), Some(2500.0));
     }
-    TorchSpan {
-        contour,
-        role,
-        parent,
-        on,
-        off: b.moves_len() - 1,
-        small: None,
-        tabbed: false,
-    }
+    TorchSpan { contour, role, parent, on, off: b.moves_len() - 1, small: None, tabbed: false }
 }
 
 /// One lit stretch of a contour held by tabs (#4585).
-fn held(
-    b: &mut PathBuilder,
-    contour: u32,
-    role: ContourRole,
-    parent: Option<u32>,
-    pts: &[(f64, f64)],
-) -> TorchSpan {
-    TorchSpan {
-        tabbed: true,
-        ..lit(b, contour, role, parent, pts)
-    }
+fn held(b: &mut PathBuilder, contour: u32, role: ContourRole, parent: Option<u32>, pts: &[(f64, f64)]) -> TorchSpan {
+    TorchSpan { tabbed: true, ..lit(b, contour, role, parent, pts) }
 }
 
 /// The square hole (40..60) with a lead-in from the centre and no
@@ -68,25 +43,9 @@ fn held(
 /// (0..100) with a lead-in and lead-out on the outside, pierced below the
 /// hole's end so the rapid between them runs straight outward from the
 /// hole's wall - never back over its slug (#814 review).
-const HOLE: &[(f64, f64)] = &[
-    (50.0, 50.0),
-    (50.0, 40.0),
-    (60.0, 40.0),
-    (60.0, 60.0),
-    (40.0, 60.0),
-    (40.0, 40.0),
-    (50.0, 40.0),
-];
-const OUTLINE: &[(f64, f64)] = &[
-    (50.0, -5.0),
-    (50.0, 0.0),
-    (100.0, 0.0),
-    (100.0, 100.0),
-    (0.0, 100.0),
-    (0.0, 0.0),
-    (50.0, 0.0),
-    (45.0, -5.0),
-];
+const HOLE: &[(f64, f64)] = &[(50.0, 50.0), (50.0, 40.0), (60.0, 40.0), (60.0, 60.0), (40.0, 60.0), (40.0, 40.0), (50.0, 40.0)];
+const OUTLINE: &[(f64, f64)] =
+    &[(50.0, -5.0), (50.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0), (0.0, 0.0), (50.0, 0.0), (45.0, -5.0)];
 
 fn plate(hole_first: bool) -> Toolpath {
     let mut b = PathBuilder::new(at(50.0, 50.0, UP));
@@ -100,11 +59,7 @@ fn plate(hole_first: bool) -> Toolpath {
     }
     b.push(MoveKind::Rapid, at(b.at().x, b.at().y, UP), None);
     let mut t = b.finish();
-    let rec = Record {
-        kerf: 1.5,
-        torches,
-        ..Record::default()
-    };
+    let rec = Record { kerf: 1.5, torches, ..Record::default() };
     assert!(rec.is_sane(&t.moves), "fixture: the spans sit on the moves");
     t.plasma = Some(rec);
     t
@@ -116,31 +71,13 @@ fn the_spans_become_cuts_and_the_travel_between_them_the_rapids() {
     let p = PlasmaProgram::from_toolpath(&t).expect("read");
     assert_eq!(p.kerf, 1.5);
     assert_eq!(p.cuts.len(), 2);
-    assert_eq!(
-        (
-            p.cuts[0].contour,
-            p.cuts[0].role,
-            p.cuts[0].parent,
-            p.cuts[0].small
-        ),
-        (0, CutRole::Inner, Some(1), false)
-    );
-    assert_eq!(
-        p.cuts[0].path.len(),
-        HOLE.len(),
-        "lead-in and ring, point for point"
-    );
+    assert_eq!((p.cuts[0].contour, p.cuts[0].role, p.cuts[0].parent, p.cuts[0].small), (0, CutRole::Inner, Some(1), false));
+    assert_eq!(p.cuts[0].path.len(), HOLE.len(), "lead-in and ring, point for point");
     assert_eq!(p.cuts[0].path[0], Point2::new(50.0, 50.0));
     // The ring between the two visits of the start (mid-edge, so five points).
     assert_eq!(p.cuts[0].ring().map(<[Point2]>::len), Some(5));
     assert_eq!(p.cuts[1].ring().map(<[Point2]>::len), Some(5));
-    assert_eq!(
-        p.rapids,
-        vec![
-            None,
-            Some((Point2::new(50.0, 40.0), Point2::new(50.0, -5.0)))
-        ]
-    );
+    assert_eq!(p.rapids, vec![None, Some((Point2::new(50.0, 40.0), Point2::new(50.0, -5.0)))]);
     assert_eq!(judge(&p), vec![], "hole first, outline after: clean");
 }
 
@@ -150,25 +87,9 @@ fn the_outline_cut_before_its_hole_is_refused_from_the_record() {
     let f = judge(&p);
     // The order refusal, and - since the pierce lands inside the freed
     // outline - the tip-up warning on the rapid into the hole.
-    assert_eq!(
-        f[0],
-        PlasmaFinding::CutOrder {
-            contour: 0,
-            enclosing: 1
-        }
-    );
+    assert_eq!(f[0], PlasmaFinding::CutOrder { contour: 0, enclosing: 1 });
     assert!(f[0].refuses());
-    assert!(
-        matches!(
-            f.get(1),
-            Some(PlasmaFinding::TipUp {
-                contour: 0,
-                freed: 1,
-                ..
-            })
-        ),
-        "{f:?}"
-    );
+    assert!(matches!(f.get(1), Some(PlasmaFinding::TipUp { contour: 0, freed: 1, .. })), "{f:?}");
     assert_eq!(f.len(), 2);
 }
 
@@ -178,44 +99,16 @@ fn lit_arcs_are_chorded_into_the_cut() {
     b.push(MoveKind::Rapid, at(50.0, 50.0, Z), None);
     let on = b.moves_len();
     b.push(MoveKind::Feed, at(50.0, 40.0, Z), Some(2500.0));
-    b.push_arc(
-        MoveKind::Feed,
-        at(50.0, 60.0, Z),
-        Some(2500.0),
-        Point2::new(50.0, 50.0),
-        true,
-    );
-    b.push_arc(
-        MoveKind::Feed,
-        at(50.0, 40.0, Z),
-        Some(2500.0),
-        Point2::new(50.0, 50.0),
-        true,
-    );
-    let hole = TorchSpan {
-        contour: 0,
-        role: ContourRole::Inner,
-        parent: Some(1),
-        on,
-        off: b.moves_len() - 1,
-        small: Some(0.65),
-        tabbed: false,
-    };
+    b.push_arc(MoveKind::Feed, at(50.0, 60.0, Z), Some(2500.0), Point2::new(50.0, 50.0), true);
+    b.push_arc(MoveKind::Feed, at(50.0, 40.0, Z), Some(2500.0), Point2::new(50.0, 50.0), true);
+    let hole = TorchSpan { contour: 0, role: ContourRole::Inner, parent: Some(1), on, off: b.moves_len() - 1, small: Some(0.65), tabbed: false };
     let outline = lit(&mut b, 1, ContourRole::Outer, None, OUTLINE);
     let mut t = b.finish();
-    t.plasma = Some(Record {
-        kerf: 1.5,
-        torches: vec![hole, outline],
-        ..Record::default()
-    });
+    t.plasma = Some(Record { kerf: 1.5, torches: vec![hole, outline], ..Record::default() });
     let p = PlasmaProgram::from_toolpath(&t).expect("read");
     let ring = p.cuts[0].ring().expect("a chorded circle closes");
     assert!(ring.len() > 8, "{} chord points", ring.len());
-    assert!(
-        ring.iter()
-            .all(|q| ((q.x - 50.0).hypot(q.y - 50.0) - 10.0).abs() < 0.02),
-        "on the Ø20 circle"
-    );
+    assert!(ring.iter().all(|q| ((q.x - 50.0).hypot(q.y - 50.0) - 10.0).abs() < 0.02), "on the Ø20 circle");
     assert!(p.cuts[0].small);
     assert_eq!(judge(&p), vec![]);
 }
@@ -224,49 +117,15 @@ fn lit_arcs_are_chorded_into_the_cut() {
 fn a_rapid_over_a_part_already_freed_is_read_and_warned() {
     // Part A (0..50) ends its lead-out at the far left; the rapid to
     // part B at x 120 then crosses A's whole width.
-    let a: &[(f64, f64)] = &[
-        (-5.0, 25.0),
-        (0.0, 25.0),
-        (0.0, 0.0),
-        (50.0, 0.0),
-        (50.0, 50.0),
-        (0.0, 50.0),
-        (0.0, 25.0),
-        (-5.0, 30.0),
-    ];
-    let b: &[(f64, f64)] = &[
-        (115.0, 10.0),
-        (120.0, 10.0),
-        (120.0, 0.0),
-        (150.0, 0.0),
-        (150.0, 30.0),
-        (120.0, 30.0),
-        (120.0, 10.0),
-    ];
+    let a: &[(f64, f64)] = &[(-5.0, 25.0), (0.0, 25.0), (0.0, 0.0), (50.0, 0.0), (50.0, 50.0), (0.0, 50.0), (0.0, 25.0), (-5.0, 30.0)];
+    let b: &[(f64, f64)] = &[(115.0, 10.0), (120.0, 10.0), (120.0, 0.0), (150.0, 0.0), (150.0, 30.0), (120.0, 30.0), (120.0, 10.0)];
     let mut pb = PathBuilder::new(at(-5.0, 25.0, UP));
-    let torches = vec![
-        lit(&mut pb, 0, ContourRole::Outer, None, a),
-        lit(&mut pb, 1, ContourRole::Outer, None, b),
-    ];
+    let torches = vec![lit(&mut pb, 0, ContourRole::Outer, None, a), lit(&mut pb, 1, ContourRole::Outer, None, b)];
     let mut t = pb.finish();
-    t.plasma = Some(Record {
-        kerf: 1.5,
-        torches,
-        ..Record::default()
-    });
+    t.plasma = Some(Record { kerf: 1.5, torches, ..Record::default() });
     let p = PlasmaProgram::from_toolpath(&t).expect("read");
     let f = judge(&p);
-    assert!(
-        matches!(
-            f.as_slice(),
-            [PlasmaFinding::TipUp {
-                contour: 1,
-                freed: 0,
-                ..
-            }]
-        ),
-        "{f:?}"
-    );
+    assert!(matches!(f.as_slice(), [PlasmaFinding::TipUp { contour: 1, freed: 0, .. }]), "{f:?}");
     assert!(!f[0].refuses());
 }
 
@@ -292,33 +151,9 @@ fn a_path_without_the_record_or_with_one_off_its_moves_is_refused() {
 /// right one - three tip-ups, each naming its hole.
 #[test]
 fn a_rapid_over_a_freed_hole_slug_is_read_and_warned() {
-    let right: &[(f64, f64)] = &[
-        (70.0, 50.0),
-        (70.0, 40.0),
-        (80.0, 40.0),
-        (80.0, 60.0),
-        (60.0, 60.0),
-        (60.0, 40.0),
-        (70.0, 40.0),
-    ];
-    let left: &[(f64, f64)] = &[
-        (30.0, 50.0),
-        (30.0, 40.0),
-        (40.0, 40.0),
-        (40.0, 60.0),
-        (20.0, 60.0),
-        (20.0, 40.0),
-        (30.0, 40.0),
-    ];
-    let outline: &[(f64, f64)] = &[
-        (105.0, 50.0),
-        (100.0, 50.0),
-        (100.0, 100.0),
-        (0.0, 100.0),
-        (0.0, 0.0),
-        (100.0, 0.0),
-        (100.0, 50.0),
-    ];
+    let right: &[(f64, f64)] = &[(70.0, 50.0), (70.0, 40.0), (80.0, 40.0), (80.0, 60.0), (60.0, 60.0), (60.0, 40.0), (70.0, 40.0)];
+    let left: &[(f64, f64)] = &[(30.0, 50.0), (30.0, 40.0), (40.0, 40.0), (40.0, 60.0), (20.0, 60.0), (20.0, 40.0), (30.0, 40.0)];
+    let outline: &[(f64, f64)] = &[(105.0, 50.0), (100.0, 50.0), (100.0, 100.0), (0.0, 100.0), (0.0, 0.0), (100.0, 0.0), (100.0, 50.0)];
     let mut b = PathBuilder::new(at(70.0, 50.0, UP));
     let torches = vec![
         lit(&mut b, 1, ContourRole::Inner, Some(3), right),
@@ -326,18 +161,11 @@ fn a_rapid_over_a_freed_hole_slug_is_read_and_warned() {
         lit(&mut b, 3, ContourRole::Outer, None, outline),
     ];
     let mut t = b.finish();
-    t.plasma = Some(Record {
-        kerf: 1.5,
-        torches,
-        ..Record::default()
-    });
+    t.plasma = Some(Record { kerf: 1.5, torches, ..Record::default() });
     let p = PlasmaProgram::from_toolpath(&t).expect("read");
     // The rapid into the outline: (30, 40) on the left hole's edge to
     // (105, 50) - across the material, then over the right hole's slug.
-    assert_eq!(
-        p.rapids[2],
-        Some((Point2::new(30.0, 40.0), Point2::new(105.0, 50.0)))
-    );
+    assert_eq!(p.rapids[2], Some((Point2::new(30.0, 40.0), Point2::new(105.0, 50.0))));
     let f = judge(&p);
     assert!(
         matches!(f.as_slice(), [
@@ -347,10 +175,7 @@ fn a_rapid_over_a_freed_hole_slug_is_read_and_warned() {
         ] if a.x > 60.0 && a.x < 80.0 && b.x > 60.0 && b.x < 80.0 && c.x > 20.0 && c.x < 40.0),
         "{f:?}"
     );
-    assert!(
-        f.iter().all(|x| !x.refuses()),
-        "warnings, as the part's tip-up is"
-    );
+    assert!(f.iter().all(|x| !x.refuses()), "warnings, as the part's tip-up is");
     assert!(f[1].to_string().contains("slug of hole C1"), "{}", f[1]);
     assert!(f[2].to_string().contains("slug of hole C2"), "{}", f[2]);
 }
@@ -358,21 +183,8 @@ fn a_rapid_over_a_freed_hole_slug_is_read_and_warned() {
 /// #4585: the outline held by two tabs - two stretches, each with a
 /// straight lead-in and lead-out below or above the plate, the torch
 /// out over the tabs at x 0 and x 100.
-const LOWER: &[(f64, f64)] = &[
-    (3.0, -5.0),
-    (3.0, 0.0),
-    (100.0, 0.0),
-    (100.0, 47.0),
-    (105.0, 47.0),
-];
-const UPPER: &[(f64, f64)] = &[
-    (105.0, 53.0),
-    (100.0, 53.0),
-    (100.0, 100.0),
-    (0.0, 100.0),
-    (0.0, 3.0),
-    (-5.0, 3.0),
-];
+const LOWER: &[(f64, f64)] = &[(3.0, -5.0), (3.0, 0.0), (100.0, 0.0), (100.0, 47.0), (105.0, 47.0)];
+const UPPER: &[(f64, f64)] = &[(105.0, 53.0), (100.0, 53.0), (100.0, 100.0), (0.0, 100.0), (0.0, 3.0), (-5.0, 3.0)];
 
 fn tabbed_plate() -> Toolpath {
     let mut b = PathBuilder::new(at(50.0, 50.0, UP));
@@ -383,15 +195,8 @@ fn tabbed_plate() -> Toolpath {
     ];
     b.push(MoveKind::Rapid, at(b.at().x, b.at().y, UP), None);
     let mut t = b.finish();
-    let rec = Record {
-        kerf: 1.5,
-        torches,
-        ..Record::default()
-    };
-    assert!(
-        rec.is_sane(&t.moves),
-        "fixture: two stretches of one contour are a sane record"
-    );
+    let rec = Record { kerf: 1.5, torches, ..Record::default() };
+    assert!(rec.is_sane(&t.moves), "fixture: two stretches of one contour are a sane record");
     t.plasma = Some(rec);
     t
 }
@@ -399,35 +204,16 @@ fn tabbed_plate() -> Toolpath {
 #[test]
 fn the_stretches_of_a_tabbed_contour_become_one_cut_that_is_not_cut_free() {
     let p = PlasmaProgram::from_toolpath(&tabbed_plate()).expect("read");
-    assert_eq!(
-        p.cuts.len(),
-        2,
-        "the hole, and the outline's two stretches as one cut"
-    );
+    assert_eq!(p.cuts.len(), 2, "the hole, and the outline's two stretches as one cut");
     assert_eq!(p.rapids.len(), 2);
     let outline = &p.cuts[1];
-    assert_eq!(
-        (
-            outline.contour,
-            outline.role,
-            outline.parent,
-            outline.tabbed
-        ),
-        (1, CutRole::Outer, None, true)
-    );
+    assert_eq!((outline.contour, outline.role, outline.parent, outline.tabbed), (1, CutRole::Outer, None, true));
     assert!(!p.cuts[0].tabbed);
     // Every stretch point, then back to the first: the ring the laws read.
     assert_eq!(outline.path.len(), LOWER.len() + UPPER.len() + 1);
-    assert_eq!(
-        outline.ring().map(<[Point2]>::len),
-        Some(LOWER.len() + UPPER.len())
-    );
+    assert_eq!(outline.ring().map(<[Point2]>::len), Some(LOWER.len() + UPPER.len()));
     // The hole names the outline as its parent, and the rings agree.
-    assert_eq!(
-        judge(&p),
-        vec![],
-        "a tabbed outline around its hole is clean"
-    );
+    assert_eq!(judge(&p), vec![], "a tabbed outline around its hole is clean");
     // A later cut reached over the tabbed plate: no tip-up, the tabs hold it.
     let mut q = p.clone();
     q.cuts.push(camcraft_sim::verify::plasma::PlasmaCut {
@@ -436,23 +222,10 @@ fn the_stretches_of_a_tabbed_contour_become_one_cut_that_is_not_cut_free() {
         parent: None,
         small: false,
         tabbed: false,
-        path: vec![
-            Point2::new(200.0, 0.0),
-            Point2::new(230.0, 0.0),
-            Point2::new(230.0, 30.0),
-            Point2::new(200.0, 30.0),
-            Point2::new(200.0, 0.0),
-        ],
+        path: vec![Point2::new(200.0, 0.0), Point2::new(230.0, 0.0), Point2::new(230.0, 30.0), Point2::new(200.0, 30.0), Point2::new(200.0, 0.0)],
     });
-    q.rapids
-        .push(Some((Point2::new(-5.0, 3.0), Point2::new(200.0, 0.0))));
-    assert!(
-        !judge(&q)
-            .iter()
-            .any(|f| matches!(f, PlasmaFinding::TipUp { freed: 1, .. })),
-        "{:?}",
-        judge(&q)
-    );
+    q.rapids.push(Some((Point2::new(-5.0, 3.0), Point2::new(200.0, 0.0))));
+    assert!(!judge(&q).iter().any(|f| matches!(f, PlasmaFinding::TipUp { freed: 1, .. })), "{:?}", judge(&q));
 }
 
 #[test]
@@ -462,12 +235,7 @@ fn a_repeated_contour_id_that_is_not_the_next_stretch_is_not_a_sane_record() {
         let torches = spans(&mut b);
         b.push(MoveKind::Rapid, at(b.at().x, b.at().y, UP), None);
         let t = b.finish();
-        Record {
-            kerf: 1.5,
-            torches,
-            ..Record::default()
-        }
-        .is_sane(&t.moves)
+        Record { kerf: 1.5, torches, ..Record::default() }.is_sane(&t.moves)
     };
     // The same id again after another contour: refused.
     assert!(!build(&|b| vec![
@@ -476,32 +244,17 @@ fn a_repeated_contour_id_that_is_not_the_next_stretch_is_not_a_sane_record() {
         held(b, 1, ContourRole::Outer, None, UPPER),
     ]));
     // The same id with another role, or as an open run: refused.
-    assert!(!build(&|b| vec![
-        held(b, 1, ContourRole::Outer, None, LOWER),
-        held(b, 1, ContourRole::Inner, None, UPPER)
-    ]));
-    assert!(!build(&|b| vec![
-        held(b, 1, ContourRole::Open, None, LOWER),
-        held(b, 1, ContourRole::Open, None, UPPER)
-    ]));
+    assert!(!build(&|b| vec![held(b, 1, ContourRole::Outer, None, LOWER), held(b, 1, ContourRole::Inner, None, UPPER)]));
+    assert!(!build(&|b| vec![held(b, 1, ContourRole::Open, None, LOWER), held(b, 1, ContourRole::Open, None, UPPER)]));
     // The same id without the tab mark: refused.
-    assert!(!build(&|b| vec![
-        lit(b, 1, ContourRole::Outer, None, LOWER),
-        lit(b, 1, ContourRole::Outer, None, UPPER)
-    ]));
+    assert!(!build(&|b| vec![lit(b, 1, ContourRole::Outer, None, LOWER), lit(b, 1, ContourRole::Outer, None, UPPER)]));
     // A small hole is never tabbed.
     assert!(!build(&|b| {
-        let mut v = vec![
-            held(b, 1, ContourRole::Outer, None, LOWER),
-            held(b, 1, ContourRole::Outer, None, UPPER),
-        ];
+        let mut v = vec![held(b, 1, ContourRole::Outer, None, LOWER), held(b, 1, ContourRole::Outer, None, UPPER)];
         v[1].small = Some(0.65);
         v
     }));
-    assert!(build(&|b| vec![
-        held(b, 1, ContourRole::Outer, None, LOWER),
-        held(b, 1, ContourRole::Outer, None, UPPER)
-    ]));
+    assert!(build(&|b| vec![held(b, 1, ContourRole::Outer, None, LOWER), held(b, 1, ContourRole::Outer, None, UPPER)]));
 }
 
 /// #4585 review: one tab leaves one stretch. The outline (0..100) held
@@ -509,34 +262,16 @@ fn a_repeated_contour_id_that_is_not_the_next_stretch_is_not_a_sane_record() {
 /// (0, 3). The tab mark makes it a held cut that closes on its first
 /// point; the same span without the mark is an outline that never
 /// closes, and the shape law still refuses it.
-const ONE_STRETCH: &[(f64, f64)] = &[
-    (3.0, -5.0),
-    (3.0, 0.0),
-    (100.0, 0.0),
-    (100.0, 100.0),
-    (0.0, 100.0),
-    (0.0, 3.0),
-    (-5.0, 3.0),
-];
+const ONE_STRETCH: &[(f64, f64)] = &[(3.0, -5.0), (3.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0), (0.0, 3.0), (-5.0, 3.0)];
 
 fn one_tab_plate(mark: bool) -> Toolpath {
     let mut b = PathBuilder::new(at(50.0, 50.0, UP));
     let outline = if mark { held } else { lit };
-    let torches = vec![
-        lit(&mut b, 0, ContourRole::Inner, Some(1), HOLE),
-        outline(&mut b, 1, ContourRole::Outer, None, ONE_STRETCH),
-    ];
+    let torches = vec![lit(&mut b, 0, ContourRole::Inner, Some(1), HOLE), outline(&mut b, 1, ContourRole::Outer, None, ONE_STRETCH)];
     b.push(MoveKind::Rapid, at(b.at().x, b.at().y, UP), None);
     let mut t = b.finish();
-    let rec = Record {
-        kerf: 1.5,
-        torches,
-        ..Record::default()
-    };
-    assert!(
-        rec.is_sane(&t.moves),
-        "fixture: one stretch is a sane record"
-    );
+    let rec = Record { kerf: 1.5, torches, ..Record::default() };
+    assert!(rec.is_sane(&t.moves), "fixture: one stretch is a sane record");
     t.plasma = Some(rec);
     t
 }
@@ -546,29 +281,14 @@ fn an_outline_held_by_one_tab_is_one_closed_cut_and_judged_clean() {
     let p = PlasmaProgram::from_toolpath(&one_tab_plate(true)).expect("read");
     assert_eq!(p.cuts.len(), 2);
     let outline = &p.cuts[1];
-    assert_eq!(
-        (outline.contour, outline.role, outline.tabbed),
-        (1, CutRole::Outer, true)
-    );
-    assert_eq!(
-        outline.path.len(),
-        ONE_STRETCH.len() + 1,
-        "the stretch, then back to its first point"
-    );
+    assert_eq!((outline.contour, outline.role, outline.tabbed), (1, CutRole::Outer, true));
+    assert_eq!(outline.path.len(), ONE_STRETCH.len() + 1, "the stretch, then back to its first point");
     assert_eq!(outline.ring().map(<[Point2]>::len), Some(ONE_STRETCH.len()));
-    assert_eq!(
-        judge(&p),
-        vec![],
-        "a one-tab outline around its hole is clean"
-    );
+    assert_eq!(judge(&p), vec![], "a one-tab outline around its hole is clean");
     // Without the mark the same span is an outline that never closes.
     let open = PlasmaProgram::from_toolpath(&one_tab_plate(false)).expect("read");
     assert!(!open.cuts[1].tabbed);
-    assert!(
-        judge(&open).iter().any(PlasmaFinding::refuses),
-        "{:?}",
-        judge(&open)
-    );
+    assert!(judge(&open).iter().any(PlasmaFinding::refuses), "{:?}", judge(&open));
 }
 
 #[test]
@@ -577,22 +297,11 @@ fn standalone_inner_hole_without_parent_is_clean_when_nothing_encloses_it() {
     let torches = vec![lit(&mut b, 0, ContourRole::Inner, None, HOLE)];
     b.push(MoveKind::Rapid, at(b.at().x, b.at().y, UP), None);
     let mut t = b.finish();
-    let rec = Record {
-        kerf: 1.5,
-        torches,
-        ..Record::default()
-    };
-    assert!(
-        rec.is_sane(&t.moves),
-        "fixture: standalone inner hole record is sane"
-    );
+    let rec = Record { kerf: 1.5, torches, ..Record::default() };
+    assert!(rec.is_sane(&t.moves), "fixture: standalone inner hole record is sane");
     t.plasma = Some(rec);
     let p = PlasmaProgram::from_toolpath(&t).expect("read");
-    assert_eq!(
-        judge(&p),
-        vec![],
-        "standalone inner hole has no enclosing contour"
-    );
+    assert_eq!(judge(&p), vec![], "standalone inner hole has no enclosing contour");
 
     // When an enclosing outline IS cut in the same program, omitting `parent` stays malformed.
     let mut b2 = PathBuilder::new(at(50.0, 50.0, UP));
@@ -602,21 +311,12 @@ fn standalone_inner_hole_without_parent_is_clean_when_nothing_encloses_it() {
     ];
     b2.push(MoveKind::Rapid, at(b2.at().x, b2.at().y, UP), None);
     let mut t2 = b2.finish();
-    let rec2 = Record {
-        kerf: 1.5,
-        torches: torches2,
-        ..Record::default()
-    };
-    assert!(
-        rec2.is_sane(&t2.moves),
-        "fixture: enclosed hole record is sane"
-    );
+    let rec2 = Record { kerf: 1.5, torches: torches2, ..Record::default() };
+    assert!(rec2.is_sane(&t2.moves), "fixture: enclosed hole record is sane");
     t2.plasma = Some(rec2);
     let p2 = PlasmaProgram::from_toolpath(&t2).expect("read");
     assert!(
-        judge(&p2).iter().any(
-            |f| matches!(f, PlasmaFinding::Malformed(msg) if msg.contains("lies inside contour 1"))
-        ),
+        judge(&p2).iter().any(|f| matches!(f, PlasmaFinding::Malformed(msg) if msg.contains("lies inside contour 1"))),
         "{:?}",
         judge(&p2)
     );

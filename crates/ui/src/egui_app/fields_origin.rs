@@ -48,22 +48,14 @@ pub(in crate::egui_app) fn kept<R>(
     let was = ui.data(|d| d.get_temp::<First>(key));
     let mut first = was
         .filter(|f| f.frame == frame && f.owner == owner && (*v == f.stored || *v == f.written))
-        .unwrap_or(First {
-            stored: *v,
-            written: *v,
-            frame,
-            owner,
-        });
+        .unwrap_or(First { stored: *v, written: *v, frame, owner });
     let before = *v;
     super::numeric::forget_typed_number(ui);
     let out = draw(ui, v);
     if *v != first.stored && shown(*v) == shown(first.stored) {
         // Compared as numbers: "1.0" typed over "1.00" is the shown number.
         let shown_number = solidcraft_ui_kit::parse_number(&shown(first.stored));
-        if super::numeric::typed_number(ui)
-            .zip(shown_number)
-            .is_some_and(|(typed, shown)| typed != shown)
-        {
+        if super::numeric::typed_number(ui).zip(shown_number).is_some_and(|(typed, shown)| typed != shown) {
             first.stored = *v;
         } else if *v != before {
             *v = first.stored;
@@ -84,14 +76,7 @@ mod tests {
     fn draw(ctx: &egui::Context, v: &mut f64, frame: u64, typed: Option<f64>) {
         // The textures delta must be taken (egui panics when it is dropped).
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            kept(
-                ui,
-                v,
-                Slot::Height,
-                frame,
-                |v| format!("{v:.1}"),
-                |_, v| *v = typed.unwrap_or(*v),
-            );
+            kept(ui, v, Slot::Height, frame, |v| format!("{v:.1}"), |_, v| *v = typed.unwrap_or(*v));
         });
         out.textures_delta.clear();
     }
@@ -129,14 +114,7 @@ mod tests {
         for n in 0..50 {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 super::super::owner::owned(ui, &format!("operation {n}"), "operation", |ui| {
-                    kept(
-                        ui,
-                        &mut v,
-                        Slot::Height,
-                        1,
-                        |v| format!("{v:.1}"),
-                        |_, v| *v = if n == 0 { 25.4 } else { *v },
-                    );
+                    kept(ui, &mut v, Slot::Height, 1, |v| format!("{v:.1}"), |_, v| *v = if n == 0 { 25.4 } else { *v });
                 });
             });
             out.textures_delta.clear();
@@ -152,14 +130,7 @@ mod tests {
         let pass = |owner: &str, v: &mut f64, typed: Option<f64>| {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 super::super::owner::owned(ui, owner, owner, |ui| {
-                    kept(
-                        ui,
-                        v,
-                        Slot::Height,
-                        1,
-                        |v| format!("{v:.1}"),
-                        |_, v| *v = typed.unwrap_or(*v),
-                    );
+                    kept(ui, v, Slot::Height, 1, |v| format!("{v:.1}"), |_, v| *v = typed.unwrap_or(*v));
                 });
             });
             out.textures_delta.clear();
@@ -171,10 +142,7 @@ mod tests {
         let mut p2 = 1.0;
         pass("P2", &mut p2, None);
         pass("P2", &mut p2, Some(12.7));
-        assert_eq!(
-            p2, 12.7,
-            "the number that was typed in P2, not the stored number of P1"
-        );
+        assert_eq!(p2, 12.7, "the number that was typed in P2, not the stored number of P1");
     }
 
     /// The owner moves the ids of the number fields only: a group, a scroll
@@ -187,18 +155,11 @@ mod tests {
         for owner in ["P1", "P2"] {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 super::super::owner::owned(ui, owner, owner, |ui| {
-                    seen.push((
-                        ui.scope_id(),
-                        ui.next_auto_id(),
-                        ui.make_persistent_id(("camcraft.group", "Levels")),
-                    ));
+                    seen.push((ui.scope_id(), ui.next_auto_id(), ui.make_persistent_id(("camcraft.group", "Levels"))));
                 });
             });
             out.textures_delta.clear();
         }
-        assert_eq!(
-            seen[0], seen[1],
-            "the same ids on the page of every operation"
-        );
+        assert_eq!(seen[0], seen[1], "the same ids on the page of every operation");
     }
 }

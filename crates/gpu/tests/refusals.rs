@@ -3,18 +3,10 @@
 //! path. No GPU needed. Gate map: covers camcraft_gpu::binning,
 //! camcraft_gpu::probe, camcraft_gpu::switch. Our own tests.
 
-use camcraft_gpu::{
-    COMPUTE_ENV, Compute, GridSpec, bin_twin, compute_switch, pad_boxes, plan, probe,
-};
+use camcraft_gpu::{bin_twin, compute_switch, pad_boxes, plan, probe, Compute, GridSpec, COMPUTE_ENV};
 
 fn spec() -> GridSpec {
-    GridSpec {
-        x0: 0.0,
-        y0: 0.0,
-        s: 1.0,
-        nx: 4,
-        ny: 4,
-    }
+    GridSpec { x0: 0.0, y0: 0.0, s: 1.0, nx: 4, ny: 4 }
 }
 
 fn roomy() -> Compute {
@@ -28,69 +20,29 @@ fn roomy() -> Compute {
 
 #[test]
 fn non_finite_boxes_and_specs_are_refused_by_name() {
-    let err = pad_boxes(&[[0.0, f64::NAN, 1.0, 1.0]], &spec())
-        .err()
-        .unwrap_or_default();
-    assert!(
-        err.contains("facet box 0") && err.contains("not finite"),
-        "{err}"
-    );
-    for bad in [
-        GridSpec { s: 0.0, ..spec() },
-        GridSpec {
-            s: f64::INFINITY,
-            ..spec()
-        },
-        GridSpec {
-            x0: f64::NAN,
-            ..spec()
-        },
-    ] {
-        let err = pad_boxes(&[[0.0, 0.0, 1.0, 1.0]], &bad)
-            .err()
-            .unwrap_or_default();
+    let err = pad_boxes(&[[0.0, f64::NAN, 1.0, 1.0]], &spec()).err().unwrap_or_default();
+    assert!(err.contains("facet box 0") && err.contains("not finite"), "{err}");
+    for bad in [GridSpec { s: 0.0, ..spec() }, GridSpec { s: f64::INFINITY, ..spec() }, GridSpec { x0: f64::NAN, ..spec() }] {
+        let err = pad_boxes(&[[0.0, 0.0, 1.0, 1.0]], &bad).err().unwrap_or_default();
         assert!(err.contains("cell size"), "{bad:?}: {err}");
     }
-    let err = pad_boxes(&[], &GridSpec { nx: 0, ..spec() })
-        .err()
-        .unwrap_or_default();
+    let err = pad_boxes(&[], &GridSpec { nx: 0, ..spec() }).err().unwrap_or_default();
     assert!(err.contains("each axis"), "{err}");
-    let err = pad_boxes(
-        &[],
-        &GridSpec {
-            s: 1.0e-300,
-            ..spec()
-        },
-    )
-    .err()
-    .unwrap_or_default();
+    let err = pad_boxes(&[], &GridSpec { s: 1.0e-300, ..spec() }).err().unwrap_or_default();
     assert!(err.contains("f32"), "{err}");
-    let err = pad_boxes(&[[0.0, 0.0, 1.0e13, 1.0]], &spec())
-        .err()
-        .unwrap_or_default();
+    let err = pad_boxes(&[[0.0, 0.0, 1.0e13, 1.0]], &spec()).err().unwrap_or_default();
     assert!(err.contains("f32 range"), "{err}");
 }
 
 #[test]
 fn a_plan_past_the_device_limits_is_refused_by_name() {
-    let boxes: Vec<[f64; 4]> = (0..100)
-        .map(|i| [0.0, 0.0, 3.0, f64::from(i % 4)])
-        .collect();
+    let boxes: Vec<[f64; 4]> = (0..100).map(|i| [0.0, 0.0, 3.0, f64::from(i % 4)]).collect();
     let p = pad_boxes(&boxes, &spec()).expect("pads");
     assert!(plan(&p, &roomy()).is_ok());
-    let small = Compute {
-        max_storage_buffer_binding_size: 64,
-        ..roomy()
-    };
+    let small = Compute { max_storage_buffer_binding_size: 64, ..roomy() };
     let err = plan(&p, &small).err().unwrap_or_default();
-    assert!(
-        err.contains("facet box buffer") && err.contains("device limit"),
-        "{err}"
-    );
-    let one = Compute {
-        max_compute_workgroups_per_dimension: 1,
-        ..roomy()
-    };
+    assert!(err.contains("facet box buffer") && err.contains("device limit"), "{err}");
+    let one = Compute { max_compute_workgroups_per_dimension: 1, ..roomy() };
     let err = plan(&p, &one).err().unwrap_or_default();
     assert!(err.contains("workgroups"), "{err}");
 }
@@ -115,29 +67,14 @@ fn no_compute_and_the_off_switch_are_named() {
 }
 
 fn wgpu_caps_without_compute() -> (wgpu::Backend, wgpu::DownlevelCapabilities, wgpu::Limits) {
-    let caps = wgpu::DownlevelCapabilities {
-        flags: wgpu::DownlevelFlags::empty(),
-        ..Default::default()
-    };
-    (
-        wgpu::Backend::Gl,
-        caps,
-        wgpu::Limits::downlevel_webgl2_defaults(),
-    )
+    let caps = wgpu::DownlevelCapabilities { flags: wgpu::DownlevelFlags::empty(), ..Default::default() };
+    (wgpu::Backend::Gl, caps, wgpu::Limits::downlevel_webgl2_defaults())
 }
 
 #[test]
 fn host_budget_refuses_large_empty_and_nonempty_grids_before_allocation() {
     for boxes in [vec![], vec![[0.0, 0.0, 0.0, 0.0]]] {
-        let p = pad_boxes(
-            &boxes,
-            &GridSpec {
-                nx: 65536,
-                ny: 65535,
-                ..spec()
-            },
-        )
-        .expect("pads");
+        let p = pad_boxes(&boxes, &GridSpec { nx: 65536, ny: 65535, ..spec() }).expect("pads");
         let err = plan(&p, &roomy()).expect_err("host budget must refuse");
         assert!(err.contains("host memory budget"), "{err}");
         let err = bin_twin(&p).expect_err("twin must refuse before allocating cells");

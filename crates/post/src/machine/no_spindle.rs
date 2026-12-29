@@ -25,26 +25,16 @@ pub(super) fn head_refusals(v: &Value, r: &NoSpindle) -> (Vec<(String, String)>,
     let mut out = Vec::new();
     let mut heads = Vec::new();
     let mut rotaries = Vec::new();
-    walk(
-        v.pointer("/kinematics/default/parts"),
-        &mut heads,
-        &mut rotaries,
-    );
+    walk(v.pointer("/kinematics/default/parts"), &mut heads, &mut rotaries);
     for head in heads {
         if let Some(sp) = head.get("spindle").filter(|s| !s.is_null()) {
             match sp.as_object().filter(|o| !o.is_empty()) {
-                Some(o) => out.extend(
-                    o.keys()
-                        .map(|k| (format!("spindle.{k}"), r.spindle.to_owned())),
-                ),
+                Some(o) => out.extend(o.keys().map(|k| (format!("spindle.{k}"), r.spindle.to_owned()))),
                 None => out.push(("spindle".to_owned(), r.spindle.to_owned())),
             }
         }
         let ts = head.get("tool_station");
-        if ts
-            .and_then(|t| t.get("live_tool"))
-            .is_some_and(|l| !l.is_null())
-        {
+        if ts.and_then(|t| t.get("live_tool")).is_some_and(|l| !l.is_null()) {
             out.push(("live_tool".to_owned(), r.live_tool.to_owned()));
         }
         if states_list(ts.and_then(|t| t.get("coolants"))) {
@@ -64,9 +54,7 @@ fn states_list(v: Option<&Value>) -> bool {
 
 /// The head parts and the rotary axis names, depth-first.
 fn walk<'a>(parts: Option<&'a Value>, heads: &mut Vec<&'a Value>, rotaries: &mut Vec<String>) {
-    let Some(arr) = parts.and_then(Value::as_array) else {
-        return;
-    };
+    let Some(arr) = parts.and_then(Value::as_array) else { return };
     for p in arr {
         match p.get("type").and_then(Value::as_str) {
             Some("head") => heads.push(p),
@@ -94,10 +82,7 @@ pub(super) fn xy_gantry_refusals(v: &Value, kind: &str, r: &NoSpindle) -> Vec<(S
     }
     for name in ["X", "Y"] {
         if !has_linear(v.pointer("/kinematics/default/parts"), name) {
-            out.push((
-                format!("{name} axis"),
-                format!("required for a {kind} machine"),
-            ));
+            out.push((format!("{name} axis"), format!("required for a {kind} machine")));
         }
     }
     out
@@ -105,36 +90,24 @@ pub(super) fn xy_gantry_refusals(v: &Value, kind: &str, r: &NoSpindle) -> Vec<(S
 
 /// Whether the parts tree has a linear axis of this name.
 fn has_linear(parts: Option<&Value>, name: &str) -> bool {
-    parts.and_then(Value::as_array).is_some_and(|parts| {
-        parts.iter().any(|p| {
-            (p.get("type").and_then(Value::as_str) == Some("linear")
-                && p.get("name")
-                    .or_else(|| p.get("id"))
-                    .and_then(Value::as_str)
-                    .is_some_and(|n| n.eq_ignore_ascii_case(name)))
-                || has_linear(p.get("parts"), name)
-        })
-    })
+    parts.and_then(Value::as_array).is_some_and(|parts| parts.iter().any(|p| {
+        (p.get("type").and_then(Value::as_str) == Some("linear")
+            && p.get("name").or_else(|| p.get("id")).and_then(Value::as_str)
+                .is_some_and(|n| n.eq_ignore_ascii_case(name)))
+            || has_linear(p.get("parts"), name)
+    }))
 }
 
 impl Machine {
     /// The loaded-project form of [`xy_gantry_refusals`]: no spindle, no
     /// live tool, no coolant and no rotary axis, with X and Y linear.
     pub(super) fn xy_gantry_sane(&self) -> bool {
-        self.spindle_min.is_none()
-            && self.spindle_max.is_none()
-            && self.spindle_power.is_none()
-            && self.spindle_ranges.is_empty()
-            && self.rigid_tapping.is_none()
-            && self.spindles.is_none()
-            && self.spindle_d.is_none()
-            && self.spindle_len.is_none()
-            && !self.spindle_nose_only
-            && self.live_tool.is_none()
-            && self.coolants.is_empty()
+        self.spindle_min.is_none() && self.spindle_max.is_none()
+            && self.spindle_power.is_none() && self.spindle_ranges.is_empty()
+            && self.rigid_tapping.is_none() && self.spindles.is_none()
+            && self.spindle_d.is_none() && self.spindle_len.is_none() && !self.spindle_nose_only
+            && self.live_tool.is_none() && self.coolants.is_empty()
             && self.axes.iter().all(|a| !a.rotary)
-            && [0, 1]
-                .iter()
-                .all(|&k| self.axis(k).is_some_and(|a| !a.rotary))
+            && [0, 1].iter().all(|&k| self.axis(k).is_some_and(|a| !a.rotary))
     }
 }

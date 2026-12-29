@@ -61,9 +61,7 @@ pub(super) fn snapshot(world: &World, copies: &[Entity]) -> Vec<StockCopy> {
             model::name_of(world, stock).map(|name| StockCopy {
                 name,
                 tris: model::facets_of(world, stock),
-                revision: stock
-                    .entity_view(world)
-                    .try_get::<&Revision>(|revision| *revision),
+                revision: stock.entity_view(world).try_get::<&Revision>(|revision| *revision),
                 coarse_mm: crate::model_fidelity::chord_of(world, stock),
                 file_tolerance: crate::model_fidelity::file_tolerance_of(world, stock),
                 cause: crate::model_fidelity::cause_of(world, stock),
@@ -89,20 +87,12 @@ impl UpdateModel {
                     stock.entity_view(world).remove(world.component::<Facets>());
                 }
             }
-            crate::model_fidelity::set_with_reason(
-                world,
-                &stock,
-                saved.coarse_mm,
-                saved.file_tolerance,
-                saved.cause,
-            );
+            crate::model_fidelity::set_with_reason(world, &stock, saved.coarse_mm, saved.file_tolerance, saved.cause);
             crate::mesh_open::set(world, &stock, saved.hole.as_deref());
             match saved.revision {
                 Some(revision) => model::set_rev(world, &stock, revision.0),
                 None => {
-                    stock
-                        .entity_view(world)
-                        .remove(world.component::<Revision>());
+                    stock.entity_view(world).remove(world.component::<Revision>());
                 }
             }
         }

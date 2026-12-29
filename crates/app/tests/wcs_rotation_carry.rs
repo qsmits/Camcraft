@@ -39,8 +39,7 @@ fn face_params(stepover: f64, cut_z: f64, clear_z: f64) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover,
         clearance_z: Height::fixed(clear_z),
@@ -66,10 +65,7 @@ fn box_world(dx: f64, dy: f64, dz: f64) -> (World, History) {
         .find(|(n, _)| *n == "EM-0400-2FL")
         .map(|(_, t)| t)
         .expect("catalog tool");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"));
     (world, h)
 }
 
@@ -125,10 +121,7 @@ fn face_passes_and_bake_post_follow_90_deg_z_rotated_wcs() {
     let b = model::stock_world_aabb_for(&world, None).expect("stock box");
     let origin = Point3::new(b.min.x, b.min.y, b.max.z);
     let rot = quat_from_euler(0.0, 0.0, 90f64.to_radians());
-    h.execute(
-        &world,
-        SetWcsOrigin::new(&world, Location { pos: origin, rot }).expect("place G54"),
-    );
+    h.execute(&world, SetWcsOrigin::new(&world, Location { pos: origin, rot }).expect("place G54"));
     h.execute(
         &world,
         CreateOperation::new(
@@ -140,10 +133,7 @@ fn face_passes_and_bake_post_follow_90_deg_z_rotated_wcs() {
         )
         .expect("create op"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
 
     let op_e = model::find_by_name(&world, "Face1").expect("Face1");
     let cache = model::toolpath_of(&world, &op_e).expect("toolpath");
@@ -164,23 +154,14 @@ fn face_passes_and_bake_post_follow_90_deg_z_rotated_wcs() {
     }
 
     let path = tmp_nc("yaw90");
-    let posted =
-        posting::post_setup(&world, &path).expect("Z-rotated WCS must post in default Bake mode");
+    let posted = posting::post_setup(&world, &path).expect("Z-rotated WCS must post in default Bake mode");
     let _ = std::fs::remove_file(&path);
-    assert!(
-        !posted.program.contains("G68"),
-        "default Bake mode must not emit G68:\n{}",
-        posted.program
-    );
+    assert!(!posted.program.contains("G68"), "default Bake mode must not emit G68:\n{}", posted.program);
 
     // In default Bake mode (translation-only G54), G-code bakes the 90-deg WCS-aligned
     // passes into Setup/Table X/Y coordinates (sweeping along Y) covering the stock box.
     let pts = parse_xy_moves(&posted.program);
-    assert!(
-        !pts.is_empty(),
-        "expected posted XY feed moves:\n{}",
-        posted.program
-    );
+    assert!(!pts.is_empty(), "expected posted XY feed moves:\n{}", posted.program);
     let mut y_spans = 0usize;
     let mut prev: Option<(f64, f64)> = None;
     for (ox, oy) in pts {
@@ -188,10 +169,7 @@ fn face_passes_and_bake_post_follow_90_deg_z_rotated_wcs() {
             let sx = origin.x + xt;
             let sy = origin.y + yt;
             assert!(
-                sx >= b.min.x - 5.0
-                    && sx <= b.max.x + 5.0
-                    && sy >= b.min.y - 5.0
-                    && sy <= b.max.y + 5.0,
+                sx >= b.min.x - 5.0 && sx <= b.max.x + 5.0 && sy >= b.min.y - 5.0 && sy <= b.max.y + 5.0,
                 "baked table move ({xt}, {yt}) -> Setup ({sx}, {sy}) outside stock {b:?}"
             );
             if let Some((px, py)) = prev
@@ -203,11 +181,7 @@ fn face_passes_and_bake_post_follow_90_deg_z_rotated_wcs() {
             prev = Some((xt, yt));
         }
     }
-    assert!(
-        y_spans > 0,
-        "baked 90-deg WCS facing sweeps must move along table Y:\n{}",
-        posted.program
-    );
+    assert!(y_spans > 0, "baked 90-deg WCS facing sweeps must move along table Y:\n{}", posted.program);
 }
 
 #[test]
@@ -218,14 +192,7 @@ fn face_passes_and_bake_post_align_to_30_deg_yaw() {
     let yaw = 30f64.to_radians();
     h.execute(
         &world,
-        SetWcsOrigin::new(
-            &world,
-            Location {
-                pos: origin,
-                rot: quat_from_euler(0.0, 0.0, yaw),
-            },
-        )
-        .expect("G54"),
+        SetWcsOrigin::new(&world, Location { pos: origin, rot: quat_from_euler(0.0, 0.0, yaw) }).expect("G54"),
     );
     h.execute(
         &world,
@@ -238,10 +205,7 @@ fn face_passes_and_bake_post_align_to_30_deg_yaw() {
         )
         .expect("create"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
 
     let op_e = model::find_by_name(&world, "Face1").expect("Face1");
     let cache = model::toolpath_of(&world, &op_e).expect("toolpath");
@@ -300,14 +264,7 @@ fn changing_wcs_yaw_marks_generated_op_stale() {
     let origin = Point3::new(0.0, 0.0, b.max.z);
     h.execute(
         &world,
-        SetWcsOrigin::new(
-            &world,
-            Location {
-                pos: origin,
-                rot: IDENTITY_Q,
-            },
-        )
-        .expect("square"),
+        SetWcsOrigin::new(&world, Location { pos: origin, rot: IDENTITY_Q }).expect("square"),
     );
     h.execute(
         &world,
@@ -320,10 +277,7 @@ fn changing_wcs_yaw_marks_generated_op_stale() {
         )
         .expect("create"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     let op_e = model::find_by_name(&world, "Face1").expect("Face1");
     assert_eq!(operation::status_of(&world, &op_e), OpStatus::Ok);
 
@@ -331,10 +285,7 @@ fn changing_wcs_yaw_marks_generated_op_stale() {
         &world,
         SetWcsOrigin::new(
             &world,
-            Location {
-                pos: origin,
-                rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()),
-            },
+            Location { pos: origin, rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()) },
         )
         .expect("rotate yaw"),
     );
@@ -349,46 +300,24 @@ fn changing_wcs_yaw_marks_generated_op_stale() {
 fn machine_travel_limits_check_physical_table_coordinates_under_rotated_wcs() {
     let (world, mut h) = box_world(240.0, 40.0, 20.0);
     let b = model::stock_world_aabb_for(&world, None).expect("stock");
-    let center = Point3::new(
-        (b.min.x + b.max.x) * 0.5,
-        (b.min.y + b.max.y) * 0.5,
-        b.max.z,
-    );
+    let center = Point3::new((b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5, b.max.z);
     let m = Machine {
         model: "AsymmetricMill".into(),
         vendor: "Test".into(),
         axes: vec![
-            AxisLimits {
-                name: "X".into(),
-                travel: Some((-250.0, 250.0)),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Y".into(),
-                travel: Some((-80.0, 80.0)),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Z".into(),
-                travel: Some((-200.0, 200.0)),
-                ..Default::default()
-            },
+            AxisLimits { name: "X".into(), travel: Some((-250.0, 250.0)), ..Default::default() },
+            AxisLimits { name: "Y".into(), travel: Some((-80.0, 80.0)), ..Default::default() },
+            AxisLimits { name: "Z".into(), travel: Some((-200.0, 200.0)), ..Default::default() },
         ],
         spindles: Some(1),
         ..Default::default()
     };
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "asym".into(), Some(m.clone())).expect("machine"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "asym".into(), Some(m.clone())).expect("machine"));
     h.execute(
         &world,
         SetWcsOrigin::new(
             &world,
-            Location {
-                pos: center,
-                rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()),
-            },
+            Location { pos: center, rot: quat_from_euler(0.0, 0.0, 90f64.to_radians()) },
         )
         .expect("yaw 90"),
     );
@@ -403,15 +332,9 @@ fn machine_travel_limits_check_physical_table_coordinates_under_rotated_wcs() {
         )
         .expect("create"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("gen"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("gen"));
     assert!(
-        check_document(&world, &m)
-            .expect("check")
-            .problems
-            .is_empty(),
+        check_document(&world, &m).expect("check").problems.is_empty(),
         "90-deg WCS turns pass orientation without turning table stock; physical X=+-120 Y=+-20 stays inside X=+-250 Y=+-80"
     );
 
@@ -427,15 +350,10 @@ fn machine_travel_limits_check_physical_table_coordinates_under_rotated_wcs() {
         )
         .expect("shift origin"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("regen"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("regen"));
     let chk = check_document(&world, &m).expect("check");
     assert!(
-        chk.problems
-            .iter()
-            .any(|p| p.contains("in X") && p.contains("stroke")),
+        chk.problems.iter().any(|p| p.contains("in X") && p.contains("stroke")),
         "shifted origin + 240mm bar exceeds X stroke in table coordinates: {chk:?}"
     );
 }
@@ -443,10 +361,7 @@ fn machine_travel_limits_check_physical_table_coordinates_under_rotated_wcs() {
 #[test]
 fn setup_sheet_states_z_rotation_without_refusing_while_tilt_still_refuses() {
     let (world, mut h) = box_world(40.0, 40.0, 20.0);
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     h.execute(
         &world,
         SetWcsOrigin::new(

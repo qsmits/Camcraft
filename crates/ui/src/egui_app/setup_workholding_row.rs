@@ -19,10 +19,7 @@ pub(crate) const ROW_LABEL: &str = "    Workholding max rpm";
 /// Whether the row is drawn for `name`: a turning setup, or one that
 /// already states a limit.
 pub(super) fn shown(state: &State, name: &str) -> bool {
-    let turns = matches!(
-        setup_mount::kind_of_setup(&state.world, Some(name)),
-        Kind::Lathe | Kind::MillTurn
-    );
+    let turns = matches!(setup_mount::kind_of_setup(&state.world, Some(name)), Kind::Lathe | Kind::MillTurn);
     turns || setup_workholding::of(&state.world, Some(name)).is_some()
 }
 
@@ -33,8 +30,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     }
     let held = setup_workholding::of(&state.world, Some(name));
     let id = ui.scope_id().with(("setup_workholding_draft", name));
-    let mut draft: f64 =
-        ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held.unwrap_or(2000.0)));
+    let mut draft: f64 = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || held.unwrap_or(2000.0)));
     let mut queued: Option<Option<f64>> = None;
     ui.horizontal(|ui| {
         // #1119: the row's label is the field's accessible name.
@@ -58,18 +54,10 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
             queued = Some(None);
         }
     });
-    let words = held.map_or_else(
-        || "No workholding limit stated".to_owned(),
-        |r| format!("Stated: {r:.0} rpm"),
-    );
+    let words = held.map_or_else(|| "No workholding limit stated".to_owned(), |r| format!("Stated: {r:.0} rpm"));
     ui.label(egui::RichText::new(format!("      {words}")).weak());
     if let Some(max_rpm) = queued {
-        state
-            .pending
-            .push_back(CommandKind::SetSetupWorkholdingRpm {
-                setup: name.to_owned(),
-                max_rpm,
-            });
+        state.pending.push_back(CommandKind::SetSetupWorkholdingRpm { setup: name.to_owned(), max_rpm });
     }
     ui.data_mut(|d| d.insert_temp(id, draft));
 }

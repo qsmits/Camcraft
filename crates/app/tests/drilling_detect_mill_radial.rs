@@ -16,13 +16,13 @@
 /// #6780: a bottom-opening 118° blind bore in a 4-corner rectangular plate.
 #[path = "drilling_detect_mill_radial/bottom_bore.rs"]
 mod bottom_bore;
-/// #7027: generate the public plate's flipped counterbores and judge them.
-#[path = "drilling_detect_mill_radial/plate_bore.rs"]
-mod plate_bore;
+mod punched_bar;
 /// #6535: counterbores on a flipped setup.
 #[path = "drilling_detect_mill_radial/plate_flip.rs"]
 mod plate_flip;
-mod punched_bar;
+/// #7027: generate the public plate's flipped counterbores and judge them.
+#[path = "drilling_detect_mill_radial/plate_bore.rs"]
+mod plate_bore;
 /// #3555: the same detection in a rotated (aligned) setup on a mill.
 #[path = "drilling_detect_mill_radial/setup.rs"]
 mod setup;
@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use camcraft_app::drilling::CrossHole;
 use camcraft_app::geometry::Point3;
 use camcraft_app::mcp::Server;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 struct Client {
     server: Server,
@@ -47,16 +47,9 @@ impl Client {
             "params": { "name": name, "arguments": args } });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -84,11 +77,7 @@ fn plate(cells: usize) -> Vec<[P; 3]> {
         for t in [[a, b, c], [a, c, d]] {
             let u = [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]];
             let v = [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]];
-            let n = [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ];
+            let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
             let dot = n[0] * want[0] + n[1] * want[1] + n[2] * want[2];
             tris.push(if dot >= 0.0 { t } else { [t[0], t[2], t[1]] });
         }
@@ -105,33 +94,13 @@ fn plate(cells: usize) -> Vec<[P; 3]> {
         };
         for i in 0..N {
             let j = i + 1;
-            quad(
-                bp(i, TOP),
-                bp(j, TOP),
-                sq(j, TOP),
-                sq(i, TOP),
-                [0.0, 0.0, 1.0],
-            );
-            quad(
-                bp(i, 0.0),
-                bp(j, 0.0),
-                sq(j, 0.0),
-                sq(i, 0.0),
-                [0.0, 0.0, -1.0],
-            );
+            quad(bp(i, TOP), bp(j, TOP), sq(j, TOP), sq(i, TOP), [0.0, 0.0, 1.0]);
+            quad(bp(i, 0.0), bp(j, 0.0), sq(j, 0.0), sq(i, 0.0), [0.0, 0.0, -1.0]);
             let mid = ang(i) + std::f64::consts::PI / N as f64;
-            quad(
-                bp(i, TOP),
-                bp(j, TOP),
-                bp(j, 0.0),
-                bp(i, 0.0),
-                [-mid.cos(), -mid.sin(), 0.0],
-            );
+            quad(bp(i, TOP), bp(j, TOP), bp(j, 0.0), bp(i, 0.0), [-mid.cos(), -mid.sin(), 0.0]);
             let (a, b) = (sq(i, TOP), sq(j, TOP));
-            let shared_left =
-                k > 0 && (a[0] - (cx - H)).abs() < 1e-9 && (b[0] - (cx - H)).abs() < 1e-9;
-            let shared_right =
-                k + 1 < cells && (a[0] - (cx + H)).abs() < 1e-9 && (b[0] - (cx + H)).abs() < 1e-9;
+            let shared_left = k > 0 && (a[0] - (cx - H)).abs() < 1e-9 && (b[0] - (cx - H)).abs() < 1e-9;
+            let shared_right = k + 1 < cells && (a[0] - (cx + H)).abs() < 1e-9 && (b[0] - (cx + H)).abs() < 1e-9;
             if !(shared_left || shared_right) {
                 let out = [(a[0] + b[0]) * 0.5 - cx, (a[1] + b[1]) * 0.5, 0.0];
                 quad(a, b, sq(j, 0.0), sq(i, 0.0), out);
@@ -154,13 +123,7 @@ fn bar() -> Vec<[P; 3]> {
     punched_bar::punched_bar(25.0, -40.0, 20.0, &[hole])
         .facets
         .iter()
-        .map(|t| {
-            [
-                [t.a.x, t.a.y, t.a.z],
-                [t.b.x, t.b.y, t.b.z],
-                [t.c.x, t.c.y, t.c.z],
-            ]
-        })
+        .map(|t| [[t.a.x, t.a.y, t.a.z], [t.b.x, t.b.y, t.b.z], [t.c.x, t.c.y, t.c.z]])
         .collect()
 }
 
@@ -184,27 +147,15 @@ fn write_stl(dir: &Path, name: &str, tris: &[[P; 3]]) -> PathBuf {
 /// `detect_holes`, whose answer is returned.
 fn detect(tag: &str, tris: &[[P; 3]]) -> (Client, bool, Value) {
     let mut dir = std::env::temp_dir();
-    dir.push(format!(
-        "camcraft-detect-mill-radial-{tag}-{}",
-        std::process::id()
-    ));
+    dir.push(format!("camcraft-detect-mill-radial-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     let stl = write_stl(&dir, "part", tris);
-    let mut c = Client {
-        server: Server::new(),
-        next: 1,
-    };
-    c.ok(
-        "import_model",
-        json!({ "path": stl.display().to_string(), "name": "part" }),
-    );
+    let mut c = Client { server: Server::new(), next: 1 };
+    c.ok("import_model", json!({ "path": stl.display().to_string(), "name": "part" }));
     c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "catalog": "DR-0600" }));
-    c.ok(
-        "add_operation",
-        json!({ "kind": "drill", "tool": "DR-0600", "source": "part", "name": "D" }),
-    );
+    c.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0600", "source": "part", "name": "D" }));
     let (err, got) = c.call("detect_holes", json!({ "name": "D" }));
     (c, err, got)
 }
@@ -216,18 +167,11 @@ fn a_mill_skips_radial_holes_by_name_and_the_z_holes_generate() {
     let (mut c, err, got) = detect("mixed", &tris);
     assert!(!err, "detect_holes refused: {got}");
     assert_eq!(got["holes"], json!(2), "the two Z holes stay: {got}");
-    assert_eq!(
-        got["radial_holes"],
-        json!(0),
-        "a mill has no turret for cross holes: {got}"
-    );
+    assert_eq!(got["radial_holes"], json!(0), "a mill has no turret for cross holes: {got}");
     let skipped = got["skipped"].as_array().expect("skipped list");
     assert_eq!(skipped.len(), 1, "the radial hole is named: {got}");
     let note = skipped[0].as_str().unwrap_or_default();
-    assert!(
-        note.contains("radial") && note.contains("6.000 mm"),
-        "{note}"
-    );
+    assert!(note.contains("radial") && note.contains("6.000 mm"), "{note}");
     let g = c.ok("generate", json!({ "name": "D" }));
     assert_eq!(g["generated"][0]["status"], json!("ok"), "{g}");
 }

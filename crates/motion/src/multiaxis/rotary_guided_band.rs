@@ -41,19 +41,13 @@ pub(super) struct Span {
 
 impl Span {
     /// The whole turn: the #6461 family.
-    pub(super) const TURN: Span = Span {
-        from: 0.0,
-        to: TAU,
-        closed: true,
-    };
+    pub(super) const TURN: Span = Span { from: 0.0, to: TAU, closed: true };
 
     /// The offset gap after each pass (closed: the last to the first
     /// one turn on; open: none after the last).
     pub(super) fn gaps(&self, offs: &[f64]) -> Vec<f64> {
         let n = offs.len() - usize::from(!self.closed);
-        (0..n)
-            .map(|k| offs.get(k + 1).copied().unwrap_or(self.from + TAU) - offs[k])
-            .collect()
+        (0..n).map(|k| offs.get(k + 1).copied().unwrap_or(self.from + TAU) - offs[k]).collect()
     }
 
     /// The even offset step of `n` passes over the span.
@@ -81,15 +75,7 @@ pub(super) struct Tally {
 
 impl Tally {
     pub(super) fn new() -> Self {
-        Tally {
-            lo: f64::INFINITY,
-            hi: f64::NEG_INFINITY,
-            above: 0,
-            below: 0,
-            reentries: 0,
-            brief: 0,
-            passes: 0,
-        }
+        Tally { lo: f64::INFINITY, hi: f64::NEG_INFINITY, above: 0, below: 0, reentries: 0, brief: 0, passes: 0 }
     }
 }
 
@@ -105,11 +91,7 @@ pub(super) struct Band {
 impl Band {
     /// No containment: the whole turn, no radial limit.
     #[cfg(test)]
-    pub(super) const NONE: Band = Band {
-        span: Span::TURN,
-        angular: None,
-        radial: None,
-    };
+    pub(super) const NONE: Band = Band { span: Span::TURN, angular: None, radial: None };
 
     /// The stated bands, refused by name when one is empty or an
     /// angular band covers a whole turn.
@@ -128,11 +110,7 @@ impl Band {
                      leave the band unset to finish the whole turn"
                 )));
             }
-            span = Span {
-                from: a.to_radians(),
-                to: b.to_radians(),
-                closed: false,
-            };
+            span = Span { from: a.to_radians(), to: b.to_radians(), closed: false };
         }
         if let Some((lo, hi)) = p.radial_band
             && !(lo.is_finite() && hi.is_finite() && lo >= 0.0 && lo < hi)
@@ -142,11 +120,7 @@ impl Band {
                  radius of 0 or more and an outer one above it"
             )));
         }
-        Ok(Band {
-            span,
-            angular: p.angular_band,
-            radial: p.radial_band,
-        })
+        Ok(Band { span, angular: p.angular_band, radial: p.radial_band })
     }
 
     /// Refuses a radial band that starts above `rho_max` plus twice the
@@ -169,13 +143,7 @@ impl Band {
     /// its least radius and every band edge is found on the two
     /// monotone halves - a chord that sags below `r_lo` between two
     /// kept ends is cut there too.
-    pub(super) fn clip(
-        &self,
-        f: &Field<'_>,
-        runs: Vec<Vec<Point3>>,
-        tol: f64,
-        t: &mut Tally,
-    ) -> Vec<Vec<Point3>> {
+    pub(super) fn clip(&self, f: &Field<'_>, runs: Vec<Vec<Point3>>, tol: f64, t: &mut Tally) -> Vec<Vec<Point3>> {
         for &c in runs.iter().flatten() {
             let r = f.rho(c);
             (t.lo, t.hi) = (t.lo.min(r), t.hi.max(r));
@@ -185,23 +153,14 @@ impl Band {
         };
         let side = |q: Point3| {
             let r = f.rho(q);
-            if r < lo {
-                -1i8
-            } else if r > hi {
-                1
-            } else {
-                0
-            }
+            if r < lo { -1i8 } else if r > hi { 1 } else { 0 }
         };
         let mut out = Vec::new();
         for run in &runs {
             let (mut cur, mut kept, mut was) = (Vec::new(), 0usize, None::<i8>);
             let mut flush = |cur: &mut Vec<Point3>, out: &mut Vec<Vec<Point3>>, t: &mut Tally| {
                 let piece = std::mem::take(cur);
-                let len: f64 = piece
-                    .windows(2)
-                    .map(|w| (w[1] - w[0]).dot(w[1] - w[0]).sqrt())
-                    .sum();
+                let len: f64 = piece.windows(2).map(|w| (w[1] - w[0]).dot(w[1] - w[0]).sqrt()).sum();
                 if piece.len() < 2 || len <= tol {
                     t.brief += usize::from(!piece.is_empty());
                     return;
@@ -213,15 +172,7 @@ impl Band {
             for w in run.windows(2) {
                 let (a, b) = (w[0], w[1]);
                 // The chord's own ends stay bit for bit.
-                let at = |s: f64| {
-                    if s == 0.0 {
-                        a
-                    } else if s == 1.0 {
-                        b
-                    } else {
-                        lerp(a, b, s)
-                    }
-                };
+                let at = |s: f64| if s == 0.0 { a } else if s == 1.0 { b } else { lerp(a, b, s) };
                 let mut ts = vec![0.0, 1.0];
                 let m = least(f, a, b);
                 for (p0, p1) in [(0.0, m), (m, 1.0)] {
@@ -266,17 +217,13 @@ impl Band {
     /// end link blends the offsets of two passes inside it, and the
     /// loop never links the last pass to the first).
     pub(super) fn holds(&self, f: &Field<'_>, cs: &[Point3]) -> Result<(), String> {
-        let Some((lo, hi)) = self.radial else {
-            return Ok(());
-        };
+        let Some((lo, hi)) = self.radial else { return Ok(()) };
         let mut t = Tally::new();
         let _ = self.clip(f, vec![cs.to_vec()], 0.0, &mut t);
         if t.above + t.below == 0 {
             Ok(())
         } else {
-            Err(format!(
-                "the link leaves the radial band {lo:.3} to {hi:.3} mm"
-            ))
+            Err(format!("the link leaves the radial band {lo:.3} to {hi:.3} mm"))
         }
     }
 

@@ -27,24 +27,21 @@ const ROW: &str = "row-ext-Parallel block";
 
 fn dialog(kind: ProfileKindChoice) -> H {
     let mut st = State::new();
-    st.pending
-        .push_back(CommandKind::ProfileFixtureDialog(String::new()));
+    st.pending.push_back(CommandKind::ProfileFixtureDialog(String::new()));
     // The kit's fonts take effect from the second frame.
     let mut themed = false;
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1280.0, 720.0))
-        .build_ui_state(
-            move |ui, st: &mut State| {
-                if !themed {
-                    theme::apply(ui.ctx());
-                    themed = true;
-                    return;
-                }
-                st.drain_actions();
-                crate::egui_app::fixture_library_dialog::window(ui.ctx(), st);
-            },
-            st,
-        );
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(
+        move |ui, st: &mut State| {
+            if !themed {
+                theme::apply(ui.ctx());
+                themed = true;
+                return;
+            }
+            st.drain_actions();
+            crate::egui_app::fixture_library_dialog::window(ui.ctx(), st);
+        },
+        st,
+    );
     h.run();
     with_mut(&mut h, |d| {
         d.kind = kind;
@@ -78,9 +75,7 @@ fn error(h: &H) -> String {
 
 fn placed(h: &H) -> Option<FixtureProfile> {
     let st = h.state();
-    model::find_by_name(&st.world, "Jig")
-        .and_then(|e| fixture::def_of(&st.world, &e))
-        .and_then(|d| d.profile)
+    model::find_by_name(&st.world, "Jig").and_then(|e| fixture::def_of(&st.world, &e)).and_then(|d| d.profile)
 }
 
 /// The kit's accessible name of a cell: "{column}, {row}".
@@ -94,8 +89,7 @@ fn start_typing(h: &mut H, id: &str, head: &str, k: usize, col: usize, text: &st
     let ctx = h.ctx.clone();
     points::open_cell(&ctx, id, k, col, String::new());
     h.run_steps(2);
-    h.get_by_role_and_label(Role::TextInput, &cell(head, k))
-        .type_text(text);
+    h.get_by_role_and_label(Role::TextInput, &cell(head, k)).type_text(text);
     h.run_steps(1);
 }
 
@@ -116,22 +110,13 @@ fn a_value_typed_into_a_vertex_cell_lands_in_the_draft_and_bad_text_is_refused_b
     type_into(&mut h, SPUN, "R", 2, 2, "17.5");
     want[1].r = 17.5;
     assert_eq!(spun(&h), want, "the typed radius lands in the draft");
-    assert!(
-        h.state().pending.is_empty() && placed(&h).is_none(),
-        "a typed value is no command; Insert is"
-    );
+    assert!(h.state().pending.is_empty() && placed(&h).is_none(), "a typed value is no command; Insert is");
     type_into(&mut h, SPUN, "Z", 2, 1, "abc");
-    assert!(
-        shows(&h, "Point 2 z: \"abc\" is not a length in mm"),
-        "the refusal names the cell"
-    );
+    assert!(shows(&h, "Point 2 z: \"abc\" is not a length in mm"), "the refusal names the cell");
     assert_eq!(spun(&h), want, "a refused value changes nothing");
     // One step past main's range (any finite number) is refused by name.
     type_into(&mut h, SPUN, "Bulge", 3, 3, "1e309");
-    assert!(
-        shows(&h, "Point 3 bulge must be a finite number"),
-        "a number past the largest is refused by name"
-    );
+    assert!(shows(&h, "Point 3 bulge must be a finite number"), "a number past the largest is refused by name");
     assert_eq!(spun(&h), want, "and changes nothing");
     type_into(&mut h, SPUN, "Bulge", 3, 3, "0.5");
     want[2].bulge = 0.5;
@@ -141,16 +126,9 @@ fn a_value_typed_into_a_vertex_cell_lands_in_the_draft_and_bad_text_is_refused_b
     let mut want = read(&h, |d| d.extrude_points.clone());
     type_into(&mut h, EXT, "V", 3, 2, "22");
     want[2].v = 22.0;
-    assert_eq!(
-        read(&h, |d| d.extrude_points.clone()),
-        want,
-        "the typed V lands in the draft"
-    );
+    assert_eq!(read(&h, |d| d.extrude_points.clone()), want, "the typed V lands in the draft");
     type_into(&mut h, EXT, "U", 2, 1, "1e309");
-    assert!(
-        shows(&h, "Point 2 u must be a finite length in mm"),
-        "refused by the column's name"
-    );
+    assert!(shows(&h, "Point 2 u must be a finite length in mm"), "refused by the column's name");
     assert_eq!(read(&h, |d| d.extrude_points.clone()), want);
 }
 
@@ -160,11 +138,7 @@ fn insert_takes_a_value_still_being_typed_or_refuses_it_by_name() {
     start_typing(&mut h, SPUN, "R", 2, 2, "abc");
     h.get_by_label("Insert").click();
     h.run_steps(3);
-    assert!(
-        error(&h).contains("profile not inserted") && error(&h).contains("Point 2 r"),
-        "{}",
-        error(&h)
-    );
+    assert!(error(&h).contains("profile not inserted") && error(&h).contains("Point 2 r"), "{}", error(&h));
     assert!(placed(&h).is_none(), "a refused value lands nothing");
     type_into(&mut h, SPUN, "R", 3, 2, "25");
     start_typing(&mut h, SPUN, "R", 2, 2, "25");
@@ -173,11 +147,7 @@ fn insert_takes_a_value_still_being_typed_or_refuses_it_by_name() {
     let Some(FixtureProfile::Spun { points }) = placed(&h) else {
         panic!("the fixture was inserted: {}", error(&h));
     };
-    assert_eq!(
-        (points[1].r, points[2].r),
-        (25.0, 25.0),
-        "the value being typed lands with Insert"
-    );
+    assert_eq!((points[1].r, points[2].r), (25.0, 25.0), "the value being typed lands with Insert");
 }
 
 #[test]
@@ -213,34 +183,19 @@ fn an_open_cell_never_lands_its_text_on_a_replaced_draft() {
     let Some(FixtureProfile::Spun { points }) = placed(&h) else {
         panic!("the new draft landed: {}", error(&h));
     };
-    assert_eq!(
-        (points[1].r, points[2].r),
-        (25.0, 25.0),
-        "the text typed for the old draft is dropped"
-    );
+    assert_eq!((points[1].r, points[2].r), (25.0, 25.0), "the text typed for the old draft is dropped");
 }
 
 #[test]
 fn a_refusal_of_a_replaced_draft_is_dropped_and_never_blocks_insert() {
     let mut h = dialog(ProfileKindChoice::Spun);
     type_into(&mut h, SPUN, "Z", 2, 1, "abc");
-    assert!(
-        points::refused(&h.ctx, SPUN).is_some(),
-        "the refusal stands"
-    );
+    assert!(points::refused(&h.ctx, SPUN).is_some(), "the refusal stands");
     replace_draft(&mut h);
-    assert_eq!(
-        points::refused(&h.ctx, SPUN),
-        None,
-        "a new draft drops the old reason"
-    );
+    assert_eq!(points::refused(&h.ctx, SPUN), None, "a new draft drops the old reason");
     h.get_by_label("Insert").click();
     h.run_steps(3);
-    assert!(
-        placed(&h).is_some(),
-        "Insert is not blocked by the old reason: {}",
-        error(&h)
-    );
+    assert!(placed(&h).is_some(), "Insert is not blocked by the old reason: {}", error(&h));
 }
 
 #[test]
@@ -249,29 +204,15 @@ fn the_bin_removes_a_vertex_and_is_greyed_at_the_least_number() {
     assert_eq!(read(&h, |d| d.extrude_points.len()), 4);
     h.get_by_label(&points::remove_label(2)).click();
     h.run_steps(2);
-    assert_eq!(
-        read(&h, |d| d.extrude_points.len()),
-        3,
-        "the bin removes the vertex"
-    );
-    assert!(
-        h.get_by_label(&points::remove_label(1))
-            .accesskit_node()
-            .is_disabled(),
-        "a closed profile keeps three"
-    );
+    assert_eq!(read(&h, |d| d.extrude_points.len()), 3, "the bin removes the vertex");
+    assert!(h.get_by_label(&points::remove_label(1)).accesskit_node().is_disabled(), "a closed profile keeps three");
     let mut h = dialog(ProfileKindChoice::Spun);
     for _ in 0..2 {
         h.get_by_label(&points::remove_label(1)).click();
         h.run_steps(5);
     }
     assert_eq!(spun(&h).len(), 2);
-    assert!(
-        h.get_by_label(&points::remove_label(1))
-            .accesskit_node()
-            .is_disabled(),
-        "a half-profile keeps two"
-    );
+    assert!(h.get_by_label(&points::remove_label(1)).accesskit_node().is_disabled(), "a half-profile keeps two");
 }
 
 #[test]
@@ -280,25 +221,16 @@ fn the_registry_never_outgrows_the_grids_on_screen_and_a_reopened_dialog_starts_
     assert_eq!(points::registry_len(&h.ctx), 1);
     with_mut(&mut h, |d| d.kind = ProfileKindChoice::Spun);
     h.run_steps(4);
-    assert_eq!(
-        points::registry_len(&h.ctx),
-        1,
-        "the grid that is no longer drawn is dropped"
-    );
+    assert_eq!(points::registry_len(&h.ctx), 1, "the grid that is no longer drawn is dropped");
     start_typing(&mut h, SPUN, "R", 2, 2, "9");
     assert!(Grid::editing(&h.ctx, points::state(SPUN)).is_some());
     h.state_mut().fixture_lib = None;
     h.run_steps(4);
-    h.state_mut()
-        .pending
-        .push_back(CommandKind::ProfileFixtureDialog(String::new()));
+    h.state_mut().pending.push_back(CommandKind::ProfileFixtureDialog(String::new()));
     h.run_steps(3);
     with_mut(&mut h, |d| d.kind = ProfileKindChoice::Spun);
     h.run_steps(3);
-    assert!(
-        Grid::editing(&h.ctx, points::state(SPUN)).is_none(),
-        "the open cell did not survive the close"
-    );
+    assert!(Grid::editing(&h.ctx, points::state(SPUN)).is_none(), "the open cell did not survive the close");
     assert_eq!(points::registry_len(&h.ctx), 1);
 }
 
@@ -309,72 +241,45 @@ fn the_dialog_actions_are_reachable_at_the_minimum_window() {
         h.set_size(Vec2::new(1280.0, 720.0));
         h.run_steps(3);
         let room = h.ctx.content_rect();
-        super::super::fit_rule::assert_reachable(
-            &mut h,
-            "fixture profile dialog",
-            room,
-            &["Insert", "Cancel", "Add point"],
-        );
+        super::super::fit_rule::assert_reachable(&mut h, "fixture profile dialog", room, &["Insert", "Cancel", "Add point"]);
     }
 }
 
 fn row_harness() -> H {
     let mut st = State::new();
     let profile = FixtureProfile::Extruded {
-        points: vec![
-            ProfilePoint::line(0.0, 0.0),
-            ProfilePoint::line(50.0, 0.0),
-            ProfilePoint::line(50.0, 25.0),
-            ProfilePoint::line(0.0, 25.0),
-        ],
+        points: vec![ProfilePoint::line(0.0, 0.0), ProfilePoint::line(50.0, 0.0), ProfilePoint::line(50.0, 25.0), ProfilePoint::line(0.0, 25.0)],
         axis: ExtrudeAxis::Z,
         depth: 15.0,
     };
-    st.pending.push_back(CommandKind::InsertProfileFixture {
-        setup: None,
-        name: "Parallel block".into(),
-        profile,
-        pos: [0.0; 3],
-        yaw_deg: 0.0,
-    });
+    st.pending.push_back(CommandKind::InsertProfileFixture { setup: None, name: "Parallel block".into(), profile, pos: [0.0; 3], yaw_deg: 0.0 });
     let mut themed = false;
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1280.0, 720.0))
-        .build_ui_state(
-            move |ui, st: &mut State| {
-                if !themed {
-                    theme::apply(ui.ctx());
-                    themed = true;
-                    return;
-                }
-                st.drain_actions();
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    crate::egui_app::fixtures_page::fixtures_section(ui, st, None)
-                });
-            },
-            st,
-        );
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(
+        move |ui, st: &mut State| {
+            if !themed {
+                theme::apply(ui.ctx());
+                themed = true;
+                return;
+            }
+            st.drain_actions();
+            egui::ScrollArea::vertical().show(ui, |ui| crate::egui_app::fixtures_page::fixtures_section(ui, st, None));
+        },
+        st,
+    );
     h.run_steps(3);
     h
 }
 
 fn row_points(h: &H) -> Vec<ProfilePoint> {
     let st = h.state();
-    match model::find_by_name(&st.world, "Parallel block")
-        .and_then(|e| fixture::def_of(&st.world, &e))
-        .and_then(|d| d.profile)
-    {
+    match model::find_by_name(&st.world, "Parallel block").and_then(|e| fixture::def_of(&st.world, &e)).and_then(|d| d.profile) {
         Some(FixtureProfile::Extruded { points, .. }) => points,
         _ => panic!("the placed fixture has an extruded profile"),
     }
 }
 
 fn row_error(h: &H) -> String {
-    h.state()
-        .profile_edits
-        .get("Parallel block")
-        .and_then(|d| d.error.clone())
-        .unwrap_or_default()
+    h.state().profile_edits.get("Parallel block").and_then(|d| d.error.clone()).unwrap_or_default()
 }
 
 #[test]
@@ -384,23 +289,14 @@ fn apply_profile_of_a_placed_row_takes_a_value_still_being_typed_or_refuses_it_b
     start_typing(&mut h, ROW, "U", 2, 1, "abc");
     h.get_by_label("Apply profile").click();
     h.run_steps(3);
-    assert!(
-        row_error(&h).contains("profile not changed") && row_error(&h).contains("Point 2 u"),
-        "{}",
-        row_error(&h)
-    );
+    assert!(row_error(&h).contains("profile not changed") && row_error(&h).contains("Point 2 u"), "{}", row_error(&h));
     assert_eq!(row_points(&h), before, "a refused value lands nothing");
     type_into(&mut h, ROW, "V", 3, 2, "30");
     start_typing(&mut h, ROW, "V", 4, 2, "30");
     h.get_by_label("Apply profile").click();
     h.run_steps(3);
     let landed = row_points(&h);
-    assert_eq!(
-        (landed[2].v, landed[3].v),
-        (30.0, 30.0),
-        "the value being typed lands with Apply profile: {}",
-        row_error(&h)
-    );
+    assert_eq!((landed[2].v, landed[3].v), (30.0, 30.0), "the value being typed lands with Apply profile: {}", row_error(&h));
     assert_eq!(points::registry_len(&h.ctx), 1);
 }
 
@@ -408,19 +304,11 @@ fn apply_profile_of_a_placed_row_takes_a_value_still_being_typed_or_refuses_it_b
 fn the_row_actions_are_reachable_at_the_minimum_window() {
     let mut h = row_harness();
     let room = h.ctx.content_rect();
-    super::super::fit_rule::assert_reachable(
-        &mut h,
-        "fixture profile row",
-        room,
-        &["Apply profile", "Reset", "Add point"],
-    );
+    super::super::fit_rule::assert_reachable(&mut h, "fixture profile row", room, &["Apply profile", "Reset", "Add point"]);
 }
 
 fn builds() -> (usize, usize) {
-    (
-        points::DRAFT_REWRITES.with(|c| c.get()),
-        points::ID_BUILDS.with(|c| c.get()),
-    )
+    (points::DRAFT_REWRITES.with(|c| c.get()), points::ID_BUILDS.with(|c| c.get()))
 }
 
 #[test]
@@ -429,11 +317,7 @@ fn idle_frames_of_the_dialog_build_nothing_and_an_edit_builds_once() {
     h.run_steps(3);
     let idle = builds();
     h.run_steps(30);
-    assert_eq!(
-        builds(),
-        idle,
-        "30 idle frames: no draft rewrite, no id build"
-    );
+    assert_eq!(builds(), idle, "30 idle frames: no draft rewrite, no id build");
     type_into(&mut h, SPUN, "R", 2, 2, "17.5");
     h.run_steps(3);
     let after = builds();
@@ -448,11 +332,7 @@ fn idle_frames_of_a_profile_row_build_no_id_and_no_draft() {
     h.run_steps(3);
     let idle = builds();
     h.run_steps(30);
-    assert_eq!(
-        builds(),
-        idle,
-        "30 idle frames of the row: the id text is built once"
-    );
+    assert_eq!(builds(), idle, "30 idle frames of the row: the id text is built once");
     assert_eq!(&*points::row_id(&h.ctx, "row-ext", "Parallel block"), ROW);
     assert_eq!(builds(), idle, "asking again builds nothing");
 }

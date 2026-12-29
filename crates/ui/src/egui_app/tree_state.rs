@@ -4,6 +4,7 @@
 //! (`browser_kit`, #5952).
 //! Provenance: our own words over the one operation state.
 
+
 /// How much the state weighs. The word carries the meaning, so the mark is
 /// never the only cue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,14 +62,6 @@ pub(crate) fn row_tone(word: crate::operation_state::Word) -> Tone {
 /// card only (owner, 7 Dec; #5887).
 pub(crate) fn row_state(word: crate::operation_state::Word, kind: &str) -> RowState {
     use crate::operation_state::Word;
-    let own = matches!(
-        word,
-        Word::Never | Word::UpToDate | Word::Stale | Word::Suppressed
-    );
-    RowState {
-        word: word.text(),
-        tone: row_tone(word),
-        glyph: own.then(|| row_state_glyph(word)),
-        hover: kind.to_owned(),
-    }
+    let own = matches!(word, Word::Never | Word::UpToDate | Word::Stale | Word::Suppressed);
+    RowState { word: word.text(), tone: row_tone(word), glyph: own.then(|| row_state_glyph(word)), hover: kind.to_owned() }
 }

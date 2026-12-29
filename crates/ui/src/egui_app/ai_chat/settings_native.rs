@@ -4,8 +4,8 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use camcraft_app::ai::http::{Client, Timeouts, probe_ollama, send_chat};
-use camcraft_app::ai::models::{ModelRow, list_cloud, list_ollama};
 use camcraft_app::ai::wire::{ChatMessage, ChatRequest};
+use camcraft_app::ai::models::{ModelRow, list_cloud, list_ollama};
 use camcraft_app::ai::{ApiKey, Endpoint, KeySource, ProviderEndpoint, by_id, keychain, secret};
 
 use super::settings::{SettingsAction, SettingsBackend, SettingsRequest};

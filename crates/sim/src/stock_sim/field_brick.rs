@@ -34,7 +34,7 @@
 //!   exactly; the writes go through `claim_record` and `up_record` as
 //!   before, only for a value that changes.
 
-use super::field::{BRICK, BRICK3, SdfField, brick_of, center_of, in_brick};
+use super::field::{brick_of, center_of, in_brick, SdfField, BRICK, BRICK3};
 use super::field_cut::Sweep;
 use super::field_ray;
 
@@ -75,17 +75,8 @@ impl SdfField {
             self.cost.stats.bricks_skipped += 1;
             return;
         };
-        let lo = [
-            bk[0].saturating_mul(BRICK),
-            bk[1].saturating_mul(BRICK),
-            bk[2].saturating_mul(BRICK),
-        ];
-        let span = |a: usize| {
-            (
-                lo[a].max(w[a].0),
-                lo[a].saturating_add(BRICK - 1).min(w[a].1),
-            )
-        };
+        let lo = [bk[0].saturating_mul(BRICK), bk[1].saturating_mul(BRICK), bk[2].saturating_mul(BRICK)];
+        let span = |a: usize| (lo[a].max(w[a].0), lo[a].saturating_add(BRICK - 1).min(w[a].1));
         let span = [span(0), span(1), span(2)];
         if span.iter().any(|s| s.0 > s.1) {
             self.cost.stats.bricks_skipped += 1;
@@ -97,10 +88,7 @@ impl SdfField {
             return;
         }
         self.cost.stats.bricks_touched += 1;
-        let mut snap = Snap {
-            cut: [f64::NAN; BRICK3],
-            up: [f64::NAN; BRICK3],
-        };
+        let mut snap = Snap { cut: [f64::NAN; BRICK3], up: [f64::NAN; BRICK3] };
         if let Some(b) = self.cuts.get(&bk) {
             snap.cut = **b;
         }
@@ -120,16 +108,7 @@ impl SdfField {
     /// Walk one judged block: skip it, fill it, split it, or run the
     /// per-cell law over its cells inside `span`.
     #[allow(clippy::too_many_arguments)]
-    fn cut_block(
-        &mut self,
-        ax: [f64; 3],
-        sw: &Sweep,
-        lo: [i32; 3],
-        s: i32,
-        span: Span,
-        meet: Meet,
-        snap: &Snap,
-    ) {
+    fn cut_block(&mut self, ax: [f64; 3], sw: &Sweep, lo: [i32; 3], s: i32, span: Span, meet: Meet, snap: &Snap) {
         match meet {
             Meet::Clear => {}
             Meet::Mixed if s > 2 => {
@@ -137,14 +116,8 @@ impl SdfField {
                 for oz in 0..2 {
                     for oy in 0..2 {
                         for ox in 0..2 {
-                            let c = [
-                                lo[0].saturating_add(ox * h),
-                                lo[1].saturating_add(oy * h),
-                                lo[2].saturating_add(oz * h),
-                            ];
-                            if (0..3)
-                                .any(|a| c[a] > span[a].1 || c[a].saturating_add(h - 1) < span[a].0)
-                            {
+                            let c = [lo[0].saturating_add(ox * h), lo[1].saturating_add(oy * h), lo[2].saturating_add(oz * h)];
+                            if (0..3).any(|a| c[a] > span[a].1 || c[a].saturating_add(h - 1) < span[a].0) {
                                 continue; // outside the sweep's window
                             }
                             let m = self.block_meet(ax, sw, c, h);
@@ -153,32 +126,17 @@ impl SdfField {
                     }
                 }
             }
-            Meet::Deep | Meet::Mixed => {
-                self.cut_cells(ax, sw, (lo, s), span, matches!(meet, Meet::Deep), snap)
-            }
+            Meet::Deep | Meet::Mixed => self.cut_cells(ax, sw, (lo, s), span, matches!(meet, Meet::Deep), snap),
         }
     }
 
     /// The per-cell law over the cells of the block at `lo` inside
     /// `span` (`block`: its low corner and side); `deep`: every one is
     /// clamped to `cap` with entry 0.
-    fn cut_cells(
-        &mut self,
-        ax: [f64; 3],
-        sw: &Sweep,
-        block: ([i32; 3], i32),
-        span: Span,
-        deep: bool,
-        snap: &Snap,
-    ) {
+    fn cut_cells(&mut self, ax: [f64; 3], sw: &Sweep, block: ([i32; 3], i32), span: Span, deep: bool, snap: &Snap) {
         let (lo, s) = block;
         let cell = self.cell;
-        let r = |a: usize| {
-            (
-                lo[a].max(span[a].0),
-                lo[a].saturating_add(s - 1).min(span[a].1),
-            )
-        };
+        let r = |a: usize| (lo[a].max(span[a].0), lo[a].saturating_add(s - 1).min(span[a].1));
         let (si, sj, sk) = (r(0), r(1), r(2));
         for k in sk.0..=sk.1 {
             for j in sj.0..=sj.1 {
@@ -191,8 +149,7 @@ impl SdfField {
                     let (v, u) = if deep {
                         (self.cap, 0.0)
                     } else {
-                        let q =
-                            Point3::new(center_of(i, cell), center_of(j, cell), center_of(k, cell));
+                        let q = Point3::new(center_of(i, cell), center_of(j, cell), center_of(k, cell));
                         match self.claim(ax, sw, q, up) {
                             Some(vu) => vu,
                             None => continue,
@@ -232,9 +189,7 @@ impl SdfField {
         // the search (the module law): NaN records nothing.
         let u = if phi < 0.0 {
             0.0
-        } else if phi - sw.residual() > self.cell
-            || entry_cannot_lower(up, phi, sw.residual(), self.cell)
-        {
+        } else if phi - sw.residual() > self.cell || entry_cannot_lower(up, phi, sw.residual(), self.cell) {
             f64::NAN
         } else {
             self.cost.stats.entry_searches += 1;
@@ -248,10 +203,7 @@ impl SdfField {
         let cap = self.cap;
         // Read first: a visit that changes nothing takes no writable
         // slot, so it copies no brick that a keyframe shares (#2194).
-        let cur = self
-            .cuts
-            .get(&brick_of(key))
-            .map_or(f64::NAN, |b| b[in_brick(key)]);
+        let cur = self.cuts.get(&brick_of(key)).map_or(f64::NAN, |b| b[in_brick(key)]);
         if cur.is_nan() || v > cur {
             let was_full = cur >= cap;
             *self.cut_mut(key) = v;
@@ -296,17 +248,8 @@ impl SdfField {
         let Some(w) = self.clipped(sw.window(self.cell, self.cap, ax)) else {
             return;
         };
-        let lo = [
-            bk[0].saturating_mul(BRICK),
-            bk[1].saturating_mul(BRICK),
-            bk[2].saturating_mul(BRICK),
-        ];
-        let span = |a: usize| {
-            (
-                lo[a].max(w[a].0),
-                lo[a].saturating_add(BRICK - 1).min(w[a].1),
-            )
-        };
+        let lo = [bk[0].saturating_mul(BRICK), bk[1].saturating_mul(BRICK), bk[2].saturating_mul(BRICK)];
+        let span = |a: usize| (lo[a].max(w[a].0), lo[a].saturating_add(BRICK - 1).min(w[a].1));
         let (si, sj, sk) = (span(0), span(1), span(2));
         let meet = self.block_meet(ax, sw, lo, BRICK);
         if matches!(meet, Meet::Clear) || si.0 > si.1 || sj.0 > sj.1 || sk.0 > sk.1 {
@@ -323,8 +266,7 @@ impl SdfField {
                     let (v, u) = if matches!(meet, Meet::Deep) {
                         (self.cap, 0.0)
                     } else {
-                        let q =
-                            Point3::new(center_of(i, cell), center_of(j, cell), center_of(k, cell));
+                        let q = Point3::new(center_of(i, cell), center_of(j, cell), center_of(k, cell));
                         if sw.stadium(q) >= self.cap {
                             continue;
                         }

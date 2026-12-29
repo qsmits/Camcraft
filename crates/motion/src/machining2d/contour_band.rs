@@ -67,15 +67,5 @@ pub(super) fn prepare_band(region: &Region, p: &ContourParams) -> Result<Prepare
             v
         })
         .collect();
-    Ok(PreparedBand {
-        center,
-        leave: p.stock_to_leave,
-        prog,
-        loops,
-        plan,
-        room: None,
-        below: Vec::new(),
-        above: Vec::new(),
-        prior: Vec::new(),
-    })
+    Ok(PreparedBand { center, leave: p.stock_to_leave, prog, loops, plan, room: None, below: Vec::new(), above: Vec::new(), prior: Vec::new() })
 }

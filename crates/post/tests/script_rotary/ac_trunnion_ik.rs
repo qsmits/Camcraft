@@ -7,8 +7,8 @@
 
 use camcraft_post::cl::MoveKind;
 use camcraft_post::kinematics::{
-    AcSolver, AcTrunnionConfig, PartPose, PathMove, PathOptions, RotaryAxisConfig,
-    RotarySignConvention, SectionBoundary, forward_machine, forward_part, solve_path,
+    forward_machine, forward_part, solve_path, AcSolver, AcTrunnionConfig, PartPose, PathMove,
+    PathOptions, RotaryAxisConfig, RotarySignConvention, SectionBoundary,
 };
 
 fn standard_ac_trunnion() -> AcTrunnionConfig {
@@ -42,15 +42,9 @@ fn standard_ac_trunnion() -> AcTrunnionConfig {
     }
 }
 
-fn norm3(v: [f64; 3]) -> f64 {
-    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
-}
-fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
+fn norm3(v: [f64; 3]) -> f64 { (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() }
+fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
 fn unit3(v: [f64; 3]) -> [f64; 3] {
     let n = norm3(v);
     [v[0] / n, v[1] / n, v[2] / n]
@@ -60,9 +54,7 @@ fn axis_from_deg(tilt_deg: f64, azim_deg: f64) -> [f64; 3] {
     let (sa, ca) = azim_deg.to_radians().sin_cos();
     unit3([st * ca, st * sa, ct])
 }
-fn pose(tip: [f64; 3], axis: [f64; 3]) -> PartPose {
-    PartPose { tip, axis }
-}
+fn pose(tip: [f64; 3], axis: [f64; 3]) -> PartPose { PartPose { tip, axis } }
 
 #[test]
 fn round_trip_fk_ik_with_nonzero_offsets_within_micron() {
@@ -93,9 +85,8 @@ fn round_trip_fk_ik_with_nonzero_offsets_within_micron() {
                     let mach = solver
                         .solve_pose(part, SectionBoundary::Continuous)
                         .expect("pose should be reachable");
-                    let (fwd_mach, spindle_dir) =
-                        forward_machine(&cfg, part, mach.a_deg, mach.c_deg)
-                            .expect("forward_machine");
+                    let (fwd_mach, spindle_dir) = forward_machine(&cfg, part, mach.a_deg, mach.c_deg)
+                        .expect("forward_machine");
                     assert!(
                         norm3(sub3(fwd_mach.xyz, mach.xyz)) <= 1e-6,
                         "forward_machine xyz mismatch: {fwd_mach:?} vs {mach:?}"
@@ -128,31 +119,18 @@ fn asymmetric_a_limits_select_reachable_branch_and_refuse_unreachable() {
     let mut solver = AcSolver::new(&cfg).expect("valid config");
 
     let pose_ok = solver
-        .solve_pose(
-            pose([10.0, 5.0, 2.0], axis_from_deg(45.0, 0.0)),
-            SectionBoundary::Continuous,
-        )
+        .solve_pose(pose([10.0, 5.0, 2.0], axis_from_deg(45.0, 0.0)), SectionBoundary::Continuous)
         .expect("(-45, C) branch should be chosen");
-    assert!(
-        (pose_ok.a_deg - (-45.0)).abs() < 1e-6,
-        "expected A=-45, got {}",
-        pose_ok.a_deg
-    );
+    assert!((pose_ok.a_deg - (-45.0)).abs() < 1e-6, "expected A=-45, got {}", pose_ok.a_deg);
     let rt = forward_part(&cfg, pose_ok).expect("round trip");
     assert!(norm3(sub3(rt.tip, [10.0, 5.0, 2.0])) <= 0.001);
 
     // 120 deg tilt: neither +120 nor -120 fits in (-110, 30) -> named refusal.
     let err = solver
-        .solve_pose(
-            pose([0.0, 0.0, 0.0], axis_from_deg(120.0, 45.0)),
-            SectionBoundary::Continuous,
-        )
+        .solve_pose(pose([0.0, 0.0, 0.0], axis_from_deg(120.0, 45.0)), SectionBoundary::Continuous)
         .expect_err("120 deg tilt must refuse");
     let msg = err.to_string();
-    assert!(
-        msg.contains("A") && msg.contains("-110") && msg.contains("30"),
-        "got: {msg}"
-    );
+    assert!(msg.contains("A") && msg.contains("-110") && msg.contains("30"), "got: {msg}");
 }
 
 #[test]
@@ -161,31 +139,17 @@ fn pole_near_zero_holds_previous_modal_c_instead_of_snapping_to_zero() {
     let mut solver = AcSolver::new(&cfg).expect("valid config");
 
     let first = solver
-        .solve_pose(
-            pose([5.0, 0.0, 0.0], axis_from_deg(15.0, 42.0)),
-            SectionBoundary::Continuous,
-        )
+        .solve_pose(pose([5.0, 0.0, 0.0], axis_from_deg(15.0, 42.0)), SectionBoundary::Continuous)
         .expect("first tilted pose");
     let held_c = first.c_deg;
     assert!(held_c.abs() > 10.0, "precondition: non-zero C ({held_c})");
 
     for pole_axis in [[0.0, 0.0, 1.0], unit3([1e-8, -2e-8, 1.0])] {
         let pole = solver
-            .solve_pose(
-                pose([5.0, 0.0, 0.0], pole_axis),
-                SectionBoundary::Continuous,
-            )
+            .solve_pose(pose([5.0, 0.0, 0.0], pole_axis), SectionBoundary::Continuous)
             .expect("pole pose");
-        assert!(
-            pole.a_deg.abs() < 1e-4,
-            "expected A near 0 at pole, got {}",
-            pole.a_deg
-        );
-        assert!(
-            (pole.c_deg - held_c).abs() < 1e-9,
-            "expected modal {held_c}, got {}",
-            pole.c_deg
-        );
+        assert!(pole.a_deg.abs() < 1e-4, "expected A near 0 at pole, got {}", pole.a_deg);
+        assert!((pole.c_deg - held_c).abs() < 1e-9, "expected modal {held_c}, got {}", pole.c_deg);
     }
 }
 
@@ -361,11 +325,8 @@ fn subdivides_linear_moves_beyond_chord_tolerance_for_tip_accuracy() {
             ];
             let a_deg = seg.from.a_deg + (seg.to.a_deg - seg.from.a_deg) * s;
             let c_deg = seg.from.c_deg + (seg.to.c_deg - seg.from.c_deg) * s;
-            let actual = forward_part(
-                &cfg,
-                camcraft_post::kinematics::MachinePose { xyz, a_deg, c_deg },
-            )
-            .expect("forward_part on midpoint");
+            let actual = forward_part(&cfg, camcraft_post::kinematics::MachinePose { xyz, a_deg, c_deg })
+                .expect("forward_part on midpoint");
             let desired_tip = [
                 seg.tip_from[0] + (seg.tip_to[0] - seg.tip_from[0]) * s,
                 seg.tip_from[1] + (seg.tip_to[1] - seg.tip_from[1]) * s,

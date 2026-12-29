@@ -229,16 +229,8 @@ fn the_stage_c_patterns_generate_through_the_operation_layer() {
             "{name} must seat and cut"
         );
     };
-    op(
-        "FR",
-        "plateau",
-        ask(FinishPattern::Ramp, false, false, 5.0, 0.0),
-    );
-    op(
-        "FQ",
-        "plateau",
-        ask(FinishPattern::Parallel, true, true, 5.0, 0.0),
-    );
+    op("FR", "plateau", ask(FinishPattern::Ramp, false, false, 5.0, 0.0));
+    op("FQ", "plateau", ask(FinishPattern::Parallel, true, true, 5.0, 0.0));
     op(
         "FP",
         "plateau",

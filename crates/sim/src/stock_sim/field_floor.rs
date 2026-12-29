@@ -47,9 +47,9 @@
 //! solid along its axis (elementary set geometry); our own design (#637
 //! research comments).
 
-use super::field::{SdfField, cell_of, center_of};
-use super::march::{Read, march, world};
-use super::march_up::{ReadUp, march_up};
+use super::field::{cell_of, center_of, SdfField};
+use super::march::{march, world, Read};
+use super::march_up::{march_up, ReadUp};
 
 /// One column's floor read.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,9 +139,7 @@ impl SdfField {
                 // The two marches read the same centres: a floor the
                 // ascent cannot find under a top the descent found
                 // breaks the parity promise and is no verdict.
-                ReadUp::Floor(_) | ReadUp::NoMaterial | ReadUp::Unreadable => {
-                    return ColumnSpan::Unreadable;
-                }
+                ReadUp::Floor(_) | ReadUp::NoMaterial | ReadUp::Unreadable => return ColumnSpan::Unreadable,
             }
         };
         if top >= floor {
@@ -160,19 +158,11 @@ impl SdfField {
     /// conservatively: a tool that passed close without reaching the
     /// floor counts too, the safe direction.
     fn cut_near(&self, x: f64, y: f64, floor: f64) -> bool {
-        let (ix, iy, iz) = (
-            cell_of(x, self.cell),
-            cell_of(y, self.cell),
-            cell_of(floor, self.cell),
-        );
+        let (ix, iy, iz) = (cell_of(x, self.cell), cell_of(y, self.cell), cell_of(floor, self.cell));
         for dz in -1..=1 {
             for dy in -1..=1 {
                 for dx in -1..=1 {
-                    let key = [
-                        ix.saturating_add(dx),
-                        iy.saturating_add(dy),
-                        iz.saturating_add(dz),
-                    ];
+                    let key = [ix.saturating_add(dx), iy.saturating_add(dy), iz.saturating_add(dz)];
                     if self.cut_at(key) > -self.cell {
                         return true;
                     }
@@ -214,10 +204,7 @@ impl SdfField {
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for k in k0..k1 {
             let (c, cn) = (center_of(k, cell), center_of(k.saturating_add(1), cell));
-            let (u, d) = (
-                self.up_at([ix, iy, k]),
-                self.down_at([ix, iy, k.saturating_add(1)]),
-            );
+            let (u, d) = (self.up_at([ix, iy, k]), self.down_at([ix, iy, k.saturating_add(1)]));
             // A centre proven inside a cut is that cut's whole half-line.
             if u == 0.0 || d == 0.0 {
                 continue;
@@ -247,10 +234,7 @@ impl SdfField {
             };
             // Both ends from the shell between two claimed centres: the
             // tool passed, and what it left here has no record - refused.
-            if entry_up.is_none()
-                && entry_down.is_none()
-                && (claimed(k) || claimed(k.saturating_add(1)))
-            {
+            if entry_up.is_none() && entry_down.is_none() && (claimed(k) || claimed(k.saturating_add(1))) {
                 return ColumnSpan::Unreadable;
             }
             if !(pair_lo.is_finite() && pair_hi.is_finite()) {

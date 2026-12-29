@@ -75,44 +75,23 @@ fn deleting_an_earlier_tool_keeps_remaining_posted_t_and_h_words() {
         &world,
         DeleteTool::new(&world, "AA-UNUSED").expect("delete AA-UNUSED"),
     );
-    assert_eq!(
-        posted_tools(&world).expect("posts after delete"),
-        before_tools
-    );
+    assert_eq!(posted_tools(&world).expect("posts after delete"), before_tools);
     assert_eq!(post_nc(&world, "after_delete"), before_nc);
 
     // Undo restores the deleted tool without shifting the others either.
     assert!(h.undo(&world));
-    assert_eq!(
-        posted_tools(&world).expect("posts after undo"),
-        before_tools
-    );
+    assert_eq!(posted_tools(&world).expect("posts after undo"), before_tools);
     assert_eq!(post_nc(&world, "after_undo"), before_nc);
 
     // Also delete a tool added before EM-0600-4FL (in a single-op program
     // on EM-0600-4FL) and verify EM-0600-4FL keeps T2.
     let (w2, mut h2) = two_tool_job();
     let em6_before = tool_numbers::number_of(&w2, "EM-0600-4FL").expect("EM-0600-4FL number");
-    h2.execute(
-        &w2,
-        camcraft_app::commands::DeleteOperation::new(&w2, "Face1").expect("del Face1"),
-    );
-    h2.execute(
-        &w2,
-        DeleteTool::new(&w2, "EM-0400-2FL").expect("del EM-0400-2FL"),
-    );
-    h2.execute(
-        &w2,
-        camcraft_app::commands::GenerateOperation::new(&w2, "Face2").expect("regen Face2"),
-    );
-    assert_eq!(
-        tool_numbers::number_of(&w2, "EM-0600-4FL"),
-        Some(em6_before)
-    );
-    assert_eq!(
-        posted_tools(&w2).expect("posts remaining"),
-        vec![(em6_before, "EM-0600-4FL".to_owned())]
-    );
+    h2.execute(&w2, camcraft_app::commands::DeleteOperation::new(&w2, "Face1").expect("del Face1"));
+    h2.execute(&w2, DeleteTool::new(&w2, "EM-0400-2FL").expect("del EM-0400-2FL"));
+    h2.execute(&w2, camcraft_app::commands::GenerateOperation::new(&w2, "Face2").expect("regen Face2"));
+    assert_eq!(tool_numbers::number_of(&w2, "EM-0600-4FL"), Some(em6_before));
+    assert_eq!(posted_tools(&w2).expect("posts remaining"), vec![(em6_before, "EM-0600-4FL".to_owned())]);
 }
 
 #[test]
@@ -148,24 +127,12 @@ fn legacy_unnumbered_project_keeps_posted_numbers_after_add_and_delete() {
         &world,
         DeleteTool::new(&world, "AA-FIRST").expect("delete AA-FIRST"),
     );
-    assert_eq!(
-        posted_tools(&world).expect("posts after delete"),
-        before_tools
-    );
+    assert_eq!(posted_tools(&world).expect("posts after delete"), before_tools);
     assert_eq!(post_nc(&world, "legacy_after_delete"), before_nc);
 
-    h.execute(
-        &world,
-        camcraft_app::commands::DeleteOperation::new(&world, "Face1").expect("del Face1"),
-    );
-    h.execute(
-        &world,
-        DeleteTool::new(&world, "EM-0400-2FL").expect("del EM-0400-2FL"),
-    );
-    h.execute(
-        &world,
-        camcraft_app::commands::GenerateOperation::new(&world, "Face2").expect("regen Face2"),
-    );
+    h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Face1").expect("del Face1"));
+    h.execute(&world, DeleteTool::new(&world, "EM-0400-2FL").expect("del EM-0400-2FL"));
+    h.execute(&world, camcraft_app::commands::GenerateOperation::new(&world, "Face2").expect("regen Face2"));
     assert_eq!(
         posted_tools(&world).expect("posts after deleting first legacy tool"),
         vec![before_tools[1].clone()]
@@ -181,10 +148,7 @@ fn importing_earlier_sorting_tool_keeps_existing_numbers() {
     let lib = vec![LibraryTool::bare("AA-IMPORTED", tool("EM-0800-4FL"))];
     h.execute(&world, ImportTools::new(&world, lib).expect("import"));
 
-    assert_eq!(
-        posted_tools(&world).expect("posts after import"),
-        before_tools
-    );
+    assert_eq!(posted_tools(&world).expect("posts after import"), before_tools);
     assert_eq!(post_nc(&world, "after_import"), before_nc);
     let imported = tool_numbers::number_of(&world, "AA-IMPORTED").expect("imported tool number");
     assert_eq!(number(&world, "AA-IMPORTED"), Some(imported));
@@ -213,10 +177,7 @@ fn legacy_text(world: &World, keep: &[&str]) -> String {
 fn put_first(text: &str, name: &str) -> String {
     let mut json: serde_json::Value = serde_json::from_str(text).expect("parse json");
     let list = json["entities"].as_array_mut().expect("entities");
-    let at = list
-        .iter()
-        .position(|e| e["name"] == name)
-        .expect("the entity is in the file");
+    let at = list.iter().position(|e| e["name"] == name).expect("the entity is in the file");
     let e = list.remove(at);
     list.insert(0, e);
     json.to_string()
@@ -251,11 +212,7 @@ fn a_legacy_project_numbers_by_name_order_not_by_document_order() {
     let world = new_world();
     project::open(&world, &text).expect("load unnumbered legacy project");
     assert_eq!(number(&world, "EM-0400-2FL"), Some(1), "first by name");
-    assert_eq!(
-        number(&world, "EM-0600-4FL"),
-        Some(2),
-        "second by name, though added first"
-    );
+    assert_eq!(number(&world, "EM-0600-4FL"), Some(2), "second by name, though added first");
     assert_eq!(
         posted_tools(&world).expect("posts legacy"),
         vec![(1, "EM-0400-2FL".to_owned()), (2, "EM-0600-4FL".to_owned())]
@@ -271,40 +228,20 @@ fn a_legacy_project_mixing_numbered_and_unnumbered_tools_keeps_both() {
     // its place in the name-sorted list of ALL tools: AA-SPARE 1, EM-0400
     // (place 2, but it keeps 7), EM-0600 3.
     let (seed, mut h) = two_tool_job();
-    h.execute(
-        &seed,
-        AddTool::new(&seed, "AA-SPARE", tool("EM-0600-4FL")).expect("add AA-SPARE"),
-    );
+    h.execute(&seed, AddTool::new(&seed, "AA-SPARE", tool("EM-0600-4FL")).expect("add AA-SPARE"));
     set(&seed, &mut h, "EM-0400-2FL", Some(7));
     let text = legacy_text(&seed, &["EM-0400-2FL"]);
     let world = new_world();
     project::open(&world, &text).expect("load mixed legacy project");
     assert_eq!(number(&world, "AA-SPARE"), Some(1));
-    assert_eq!(
-        number(&world, "EM-0400-2FL"),
-        Some(7),
-        "a carried number is kept"
-    );
-    assert_eq!(
-        number(&world, "EM-0600-4FL"),
-        Some(3),
-        "its place among all three tools by name"
-    );
+    assert_eq!(number(&world, "EM-0400-2FL"), Some(7), "a carried number is kept");
+    assert_eq!(number(&world, "EM-0600-4FL"), Some(3), "its place among all three tools by name");
     let before = posted_tools(&world).expect("posts mixed legacy");
-    assert_eq!(
-        before,
-        vec![(7, "EM-0400-2FL".to_owned()), (3, "EM-0600-4FL".to_owned())]
-    );
+    assert_eq!(before, vec![(7, "EM-0400-2FL".to_owned()), (3, "EM-0600-4FL".to_owned())]);
     // The frozen numbers hold when a tool that sorts first comes and goes.
     let mut h = History::default();
-    h.execute(
-        &world,
-        AddTool::new(&world, "AA-FIRST", tool("EM-0600-4FL")).expect("add AA-FIRST"),
-    );
+    h.execute(&world, AddTool::new(&world, "AA-FIRST", tool("EM-0600-4FL")).expect("add AA-FIRST"));
     assert_eq!(posted_tools(&world).expect("posts after add"), before);
-    h.execute(
-        &world,
-        DeleteTool::new(&world, "AA-SPARE").expect("delete AA-SPARE"),
-    );
+    h.execute(&world, DeleteTool::new(&world, "AA-SPARE").expect("delete AA-SPARE"));
     assert_eq!(posted_tools(&world).expect("posts after delete"), before);
 }

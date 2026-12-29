@@ -29,11 +29,7 @@ pub(super) fn fit_loops(
     p: &ContourParams,
     legal: &Legal,
 ) -> HashMap<usize, TabFit> {
-    if p.tab_count == 0
-        || p.tab_height.is_nan()
-        || p.tab_height <= 0.0
-        || levels.iter().all(Vec::is_empty)
-    {
+    if p.tab_count == 0 || p.tab_height.is_nan() || p.tab_height <= 0.0 || levels.iter().all(Vec::is_empty) {
         return HashMap::new();
     }
     let mut scratch = Vec::new();
@@ -41,19 +37,12 @@ pub(super) fn fit_loops(
         .iter()
         .enumerate()
         .map(|(li, l)| {
-            let (pts, _) = super::tab_round::ring(
-                walked(l.points(), p.climb == legal.inside, legal.inside),
-                p,
-                legal,
-            );
+            let (pts, _) = super::tab_round::ring(walked(l.points(), p.climb == legal.inside, legal.inside), p, legal);
             let picked = pick.filter(|&(pi, _)| pi == li).map(|(_, q)| q);
             Ring::new(seat(pts, picked, true, false, p, legal, &mut scratch))
         })
         .collect();
-    fit_band(&rings, levels, pick.map(|(pi, _)| pi), p, legal)
-        .into_iter()
-        .enumerate()
-        .collect()
+    fit_band(&rings, levels, pick.map(|(pi, _)| pi), p, legal).into_iter().enumerate().collect()
 }
 
 /// #3453: an untabbed level of a tabbed loop starts where the first cut of
@@ -61,11 +50,7 @@ pub(super) fn fit_loops(
 /// and its fit), so that the tabbed level enters where each level above
 /// cut its lead-in - not one stepdown below the stock top in sheet that no
 /// level cut. `seated`, the untabbed start, when the loop has no tab fit.
-pub(super) fn level_start(
-    seated: Vec<Point2>,
-    raw: Vec<Point2>,
-    fit: Option<&TabFit>,
-) -> Vec<Point2> {
+pub(super) fn level_start(seated: Vec<Point2>, raw: Vec<Point2>, fit: Option<&TabFit>) -> Vec<Point2> {
     let Some(&(k0, _)) = fit.and_then(|f| f.keeps.first()) else {
         return seated;
     };
@@ -86,24 +71,12 @@ pub(super) fn level_start(
 /// from that level up to the tab top, and a tab stands over that whole
 /// height. A ring that stops on a shelf above the tabs cuts nothing beside
 /// them.
-fn fit_band(
-    rings: &[Ring],
-    levels: &[Vec<u64>],
-    picked: Option<usize>,
-    p: &ContourParams,
-    legal: &Legal,
-) -> Vec<TabFit> {
+fn fit_band(rings: &[Ring], levels: &[Vec<u64>], picked: Option<usize>, p: &ContourParams, legal: &Legal) -> Vec<TabFit> {
     let mut fits: Vec<TabFit> = super::contour_tab_at::fit_rings(rings, picked, p, legal); // #7882: or the stated positions
     let need = tab_window(p.tab_width, p.tool_diameter);
     let d = need - p.tab_width;
-    let cuts: Vec<Vec<((f64, f64), Cut)>> = rings
-        .iter()
-        .zip(&fits)
-        .map(|(r, f)| ring_cuts(r, &f.keeps, p, legal))
-        .collect();
-    let shares: Vec<bool> = (0..rings.len())
-        .map(|k| levels.get(k).is_some_and(|z| !z.is_empty()))
-        .collect();
+    let cuts: Vec<Vec<((f64, f64), Cut)>> = rings.iter().zip(&fits).map(|(r, f)| ring_cuts(r, &f.keeps, p, legal)).collect();
+    let shares: Vec<bool> = (0..rings.len()).map(|k| levels.get(k).is_some_and(|z| !z.is_empty())).collect();
     for (i, ring) in rings.iter().enumerate() {
         if !shares[i] {
             continue;
@@ -133,11 +106,7 @@ fn fit_band(
         // The narrowest material beside a tab: the strip (`gap - d`), or
         // the way out past the leads when that is narrower.
         let (room, room_at) = ends.unwrap_or((f64::INFINITY, at));
-        let (thin, thin_at) = if room < gap - d {
-            (room, room_at)
-        } else {
-            (gap - d, at)
-        };
+        let (thin, thin_at) = if room < gap - d { (room, room_at) } else { (gap - d, at) };
         if gap < d - SLACK {
             fits[i] = held(
                 p,
@@ -168,18 +137,9 @@ fn fit_band(
 }
 
 /// The flattened cuts of a ring's keeps, in ring order.
-fn ring_cuts(
-    ring: &Ring,
-    keeps: &[(f64, f64)],
-    p: &ContourParams,
-    legal: &Legal,
-) -> Vec<((f64, f64), Cut)> {
+fn ring_cuts(ring: &Ring, keeps: &[(f64, f64)], p: &ContourParams, legal: &Legal) -> Vec<((f64, f64), Cut)> {
     let mut cuts = tab_cuts(ring, keeps, p, legal);
-    cuts.sort_by(|x, y| {
-        x.0.0
-            .rem_euclid(ring.len)
-            .total_cmp(&y.0.0.rem_euclid(ring.len))
-    });
+    cuts.sort_by(|x, y| x.0.0.rem_euclid(ring.len).total_cmp(&y.0.0.rem_euclid(ring.len)));
     cuts
 }
 
@@ -193,15 +153,7 @@ fn ring_cuts(
 /// against the tab's core (`tab_kerf`, second review of #2705): a run
 /// beside the tab that does not come nearer is not a departure. That read
 /// counts only when it cuts into the tab (under `d`, the tool diameter).
-fn nearest_other(
-    cuts: &[Vec<((f64, f64), Cut)>],
-    shares: &[bool],
-    i: usize,
-    j: usize,
-    line: &[Point2],
-    need: f64,
-    d: f64,
-) -> f64 {
+fn nearest_other(cuts: &[Vec<((f64, f64), Cut)>], shares: &[bool], i: usize, j: usize, line: &[Point2], need: f64, d: f64) -> f64 {
     let m = cuts[i].len();
     let mut best = f64::INFINITY;
     for (ri, ring) in cuts.iter().enumerate() {
@@ -212,10 +164,7 @@ fn nearest_other(
             let before = ri == i && ci == j;
             let after = ri == i && ci == (j + 1) % m;
             if !(before || after) {
-                best = best
-                    .min(near(line, &c.lead_in, need))
-                    .min(near(line, &c.walk, need))
-                    .min(near(line, &c.lead_out, need));
+                best = best.min(near(line, &c.lead_in, need)).min(near(line, &c.walk, need)).min(near(line, &c.lead_out, need));
                 continue;
             }
             let beside: Vec<Point2> = match (before, after) {
@@ -270,14 +219,7 @@ fn nearest_other(
 /// the tab's width or more (infinite); so does a ring with no leads.
 /// The other cuts are those `nearest_other` reads in full: every cut of a
 /// ring that `shares` a tabbed level, less the two cuts beside the tab.
-fn lead_room(
-    cuts: &[Vec<((f64, f64), Cut)>],
-    shares: &[bool],
-    i: usize,
-    j: usize,
-    need: f64,
-    d: f64,
-) -> f64 {
+fn lead_room(cuts: &[Vec<((f64, f64), Cut)>], shares: &[bool], i: usize, j: usize, need: f64, d: f64) -> f64 {
     let m = cuts[i].len();
     let (before, after) = (j, (j + 1) % m);
     let gap = |lead: &[Point2]| {
@@ -290,10 +232,7 @@ fn lead_room(
                 if ri == i && (ci == before || ci == after) {
                     continue;
                 }
-                best = best
-                    .min(near(lead, &c.lead_in, need))
-                    .min(near(lead, &c.walk, need))
-                    .min(near(lead, &c.lead_out, need));
+                best = best.min(near(lead, &c.lead_in, need)).min(near(lead, &c.walk, need)).min(near(lead, &c.lead_out, need));
             }
         }
         best - d
@@ -310,17 +249,10 @@ fn lead_room(
 /// turns: only the exit whose distance from the line keeps growing is
 /// dropped.
 fn departed(walk: &[Point2], line: &[Point2], reach: f64, need: f64) -> Vec<Point2> {
-    let off = |q: Point2| {
-        line.windows(2)
-            .map(|w| pt_seg(q, w[0], w[1]))
-            .fold(f64::INFINITY, f64::min)
-    };
+    let off = |q: Point2| line.windows(2).map(|w| pt_seg(q, w[0], w[1])).fold(f64::INFINITY, f64::min);
     // The nearest approach of a piece to the line; NaN reads as a touch.
     let low = |a: Point2, b: Point2| {
-        line.windows(2)
-            .map(|w| seg_seg(w[0], w[1], a, b))
-            .map(|s| if s.is_nan() { 0.0 } else { s })
-            .fold(f64::INFINITY, f64::min)
+        line.windows(2).map(|w| seg_seg(w[0], w[1], a, b)).map(|s| if s.is_nan() { 0.0 } else { s }).fold(f64::INFINITY, f64::min)
     };
     let mut run = 0.0;
     let mut peak = walk.first().map_or(0.0, |&q| off(q));
@@ -332,28 +264,15 @@ fn departed(walk: &[Point2], line: &[Point2], reach: f64, need: f64) -> Vec<Poin
         }
         if run + len > reach && off(w[1]) >= need {
             // The walk leaves on this piece: bisect for the point.
-            let t0 = if len > 0.0 {
-                ((reach - run) / len).clamp(0.0, 1.0)
-            } else {
-                1.0
-            };
-            let at = |t: f64| {
-                Point2::new(
-                    w[0].x + (w[1].x - w[0].x) * t,
-                    w[0].y + (w[1].y - w[0].y) * t,
-                )
-            };
+            let t0 = if len > 0.0 { ((reach - run) / len).clamp(0.0, 1.0) } else { 1.0 };
+            let at = |t: f64| Point2::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t);
             let (mut lo, mut hi) = (t0, 1.0);
             if off(at(lo)) >= need {
                 hi = lo;
             }
             for _ in 0..32 {
                 let mid = 0.5 * (lo + hi);
-                if off(at(mid)) >= need {
-                    hi = mid
-                } else {
-                    lo = mid
-                }
+                if off(at(mid)) >= need { hi = mid } else { lo = mid }
             }
             let mut out = vec![at(hi)];
             out.extend_from_slice(&walk[k + 1..]);
@@ -368,19 +287,9 @@ fn departed(walk: &[Point2], line: &[Point2], reach: f64, need: f64) -> Vec<Poin
 /// The smallest distance from `line` to the polyline `pts`, read only
 /// where it can be under `need` (a box test first: a long ring stays cheap).
 fn near(line: &[Point2], pts: &[Point2], need: f64) -> f64 {
-    let (mut x0, mut y0, mut x1, mut y1) = (
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    );
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for q in line {
-        (x0, y0, x1, y1) = (
-            x0.min(q.x - need),
-            y0.min(q.y - need),
-            x1.max(q.x + need),
-            y1.max(q.y + need),
-        );
+        (x0, y0, x1, y1) = (x0.min(q.x - need), y0.min(q.y - need), x1.max(q.x + need), y1.max(q.y + need));
     }
     let mut best = f64::INFINITY;
     let mut piece = |a: Point2, b: Point2| {

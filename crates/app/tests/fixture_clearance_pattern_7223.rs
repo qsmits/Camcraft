@@ -28,26 +28,15 @@ fn build_patterned_face(count: u32) -> (World, History) {
     let mut h = History::default();
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 30.0,
-                dy: 30.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("box stock"),
+        SetStock::new(&world, StockShape::Box { dx: 30.0, dy: 30.0, dz: 20.0 }, Default::default())
+            .expect("box stock"),
     );
     let tool = tool_catalog()
         .into_iter()
         .find(|(n, _)| *n == "EM-1000-4FL")
         .map(|(_, t)| t)
         .expect("EM-1000-4FL in catalog");
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-1000-4FL", tool).expect("add tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "EM-1000-4FL", tool).expect("add tool"));
 
     let params = OpParams::Face {
         floor_stock: 0.0,
@@ -65,30 +54,17 @@ fn build_patterned_face(count: u32) -> (World, History) {
         climb: true,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", "EM-1000-4FL", SrcRef::Stock, params).expect("Face1"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("gen Face1"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-1000-4FL", SrcRef::Stock, params).expect("Face1"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("gen Face1"));
 
-    let kind = PatternKind::Linear {
-        dir: [1.0, 0.0, 0.0],
-        count,
-        spacing: 40.0,
-    };
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count, spacing: 40.0 };
     h.execute(
         &world,
         CreatePatternFolder::new(&world, &kind, PatternOrder::ByTool, &["Face1".to_owned()])
             .expect("Pattern1"),
     );
     // #9281: a member is judged at each copy, so it is made again after the folder.
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("again"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("again"));
     (world, h)
 }
 
@@ -97,10 +73,7 @@ fn spawn_block_fixture(world: &World, h: &mut History, lo: Point3, hi: Point3) {
     let tri = Triangle::new(lo, hi, Point3::new(lo.x, hi.y, hi.z));
     model::set_facets(world, &block, vec![tri].into());
     model::set_rev(world, &block, 1);
-    h.execute(
-        world,
-        TagFixture::new(world, "Block", None).expect("tag Block"),
-    );
+    h.execute(world, TagFixture::new(world, "Block", None).expect("tag Block"));
 }
 
 #[test]
@@ -116,27 +89,14 @@ fn pattern_copy_striking_fixture_reports_collision_until_disabled() {
 
     let gate = posting::verification_gate(&world);
     assert!(
-        gate.iter()
-            .any(|p| p.contains("Face1 copy 2 (Pattern1)") && p.contains("Block")),
+        gate.iter().any(|p| p.contains("Face1 copy 2 (Pattern1)") && p.contains("Block")),
         "post gate must block copy 2: {gate:?}"
     );
 
     let rep = fixture_clearance::for_setup(&world, None);
-    assert_eq!(
-        rep.status,
-        ClearanceStatus::Collision,
-        "copy 2 strike must report Collision"
-    );
-    let copy1 = rep
-        .operations
-        .iter()
-        .find(|o| o.name == "Face1")
-        .expect("Face1");
-    let copy1_block = copy1
-        .entries
-        .iter()
-        .find(|e| e.fixture == "Block")
-        .expect("copy 1 Block");
+    assert_eq!(rep.status, ClearanceStatus::Collision, "copy 2 strike must report Collision");
+    let copy1 = rep.operations.iter().find(|o| o.name == "Face1").expect("Face1");
+    let copy1_block = copy1.entries.iter().find(|e| e.fixture == "Block").expect("copy 1 Block");
     assert!(!copy1_block.collision && copy1_block.clearance.min_distance_mm > 0.0);
 
     let copy2 = rep
@@ -145,11 +105,7 @@ fn pattern_copy_striking_fixture_reports_collision_until_disabled() {
         .find(|o| o.name == "Face1 copy 2 (Pattern1)")
         .expect("Face1 copy 2 (Pattern1) report row");
     assert!(copy2.checked);
-    let copy2_block = copy2
-        .entries
-        .iter()
-        .find(|e| e.fixture == "Block")
-        .expect("copy 2 Block");
+    let copy2_block = copy2.entries.iter().find(|e| e.fixture == "Block").expect("copy 2 Block");
     assert!(copy2_block.collision);
     assert!(
         copy2_block.clearance.min_distance_mm < 0.0,
@@ -158,29 +114,13 @@ fn pattern_copy_striking_fixture_reports_collision_until_disabled() {
     );
 
     // Disabling copy 2 clears both the post gate and the clearance report.
-    h.execute(
-        &world,
-        SetPatternInstanceEnabled::new(&world, "Pattern1", 2, false).expect("copy 2 off"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("again"),
-    );
-    assert!(
-        posting::verification_gate(&world).is_empty(),
-        "copy 2 disabled: gate must pass"
-    );
+    h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", 2, false).expect("copy 2 off"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("again"));
+    assert!(posting::verification_gate(&world).is_empty(), "copy 2 disabled: gate must pass");
     let rep_off = fixture_clearance::for_setup(&world, None);
-    assert_eq!(
-        rep_off.status,
-        ClearanceStatus::Pass,
-        "copy 2 disabled: clearance must pass: {rep_off:?}"
-    );
+    assert_eq!(rep_off.status, ClearanceStatus::Pass, "copy 2 disabled: clearance must pass: {rep_off:?}");
     assert!(
-        !rep_off
-            .operations
-            .iter()
-            .any(|o| o.name == "Face1 copy 2 (Pattern1)"),
+        !rep_off.operations.iter().any(|o| o.name == "Face1 copy 2 (Pattern1)"),
         "disabled copy 2 must not be judged"
     );
 }
@@ -203,29 +143,13 @@ fn pattern_copy_below_threshold_emits_warning_naming_copy() {
     let w = &rep.warnings[0];
     assert_eq!(w.op_name, "Face1 copy 2 (Pattern1)");
     assert_eq!(w.fixture, "Block");
-    assert!(
-        (w.distance_mm - 0.300).abs() < 0.01,
-        "got {:.4} mm",
-        w.distance_mm
-    );
-    assert!(
-        w.message.contains("Face1 copy 2 (Pattern1)"),
-        "{}",
-        w.message
-    );
+    assert!((w.distance_mm - 0.300).abs() < 0.01, "got {:.4} mm", w.distance_mm);
+    assert!(w.message.contains("Face1 copy 2 (Pattern1)"), "{}", w.message);
 
-    let posted =
-        posting::post_setup_unwritten(&world).expect("positive clearance posts with warning");
+    let posted = posting::post_setup_unwritten(&world).expect("positive clearance posts with warning");
+    assert!(posted.warning_kinds.contains(&PostWarningKind::FixtureClearance));
     assert!(
-        posted
-            .warning_kinds
-            .contains(&PostWarningKind::FixtureClearance)
-    );
-    assert!(
-        posted
-            .warnings
-            .iter()
-            .any(|msg| msg.contains("Face1 copy 2 (Pattern1)") && msg.contains("0.300 mm")),
+        posted.warnings.iter().any(|msg| msg.contains("Face1 copy 2 (Pattern1)") && msg.contains("0.300 mm")),
         "{:?}",
         posted.warnings
     );
@@ -249,15 +173,11 @@ fn refused_pattern_folder_marks_clearance_not_checked_never_pass() {
     );
 
     // Flipping the setup WCS causes the pattern folder to be refused at post.
-    h.execute(
-        &world,
-        SetWcsFlip::for_setup(&world, None, [true, false, false]).expect("flip WCS"),
-    );
+    h.execute(&world, SetWcsFlip::for_setup(&world, None, [true, false, false]).expect("flip WCS"));
 
     let gate = posting::verification_gate(&world);
     assert!(
-        gate.iter()
-            .any(|p| p.contains("Pattern1") && p.contains("turned or flipped")),
+        gate.iter().any(|p| p.contains("Pattern1") && p.contains("turned or flipped")),
         "post gate must refuse pattern folder on flipped WCS: {gate:?}"
     );
     assert!(
@@ -288,22 +208,10 @@ fn closed_box_tris(lo: Point3, hi: Point3) -> Vec<Triangle> {
             if i & 4 == 0 { lo.z } else { hi.z },
         )
     };
-    [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ]
-    .iter()
-    .flat_map(|q| {
-        [
-            Triangle::new(c(q[0]), c(q[1]), c(q[2])),
-            Triangle::new(c(q[0]), c(q[2]), c(q[3])),
-        ]
-    })
-    .collect()
+    [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]
+        .iter()
+        .flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))])
+        .collect()
 }
 
 /// Build a 2.0 mm tolerance finish contour (1.0 mm smoothing deviation when
@@ -319,38 +227,20 @@ fn contour_beside_clamp_smoothing(gap: f64, smooth: bool, closed_mesh: bool) -> 
     let world = new_world();
     let mut h = History::default();
     // 4 mm of stock round the plate: the clamp stands beside it.
-    let round = Location {
-        pos: Point3::new(20.0, 15.0, 0.0),
-        ..Default::default()
-    };
+    let round = Location { pos: Point3::new(20.0, 15.0, 0.0), ..Default::default() };
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 48.0,
-                dy: 38.0,
-                dz: 1.0,
-            },
-            round,
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 38.0, dz: 1.0 }, round).expect("stock"),
     );
     let tool = tool_catalog()
         .into_iter()
         .find(|(n, _)| *n == "EM-0600-4FL")
         .map(|(_, t)| t)
         .expect("EM-0600-4FL");
+    h.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
     h.execute(
         &world,
-        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "plate",
-            solid(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 1.0)),
-        ),
+        ImportModel::from_mesh("plate", solid(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 30.0, 1.0))),
     );
     let op = OpParams::Contour {
         tilt: None,
@@ -382,19 +272,10 @@ fn contour_beside_clamp_smoothing(gap: f64, smooth: bool, closed_mesh: bool) -> 
     };
     h.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Contour1",
-            "EM-0600-4FL",
-            SrcRef::Entity("plate".into()),
-            op,
-        )
-        .expect("Contour1"),
+        CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("plate".into()), op)
+            .expect("Contour1"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Contour1").expect("gen Contour1"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("gen Contour1"));
     let e = model::find_by_name(&world, "Contour1").expect("op");
     let path = model::toolpath_of(&world, &e).expect("generated").path;
     let edge = path
@@ -414,19 +295,10 @@ fn contour_beside_clamp_smoothing(gap: f64, smooth: bool, closed_mesh: bool) -> 
     };
     model::set_facets(&world, &clamp, tris.into());
     model::set_rev(&world, &clamp, 1);
-    h.execute(
-        &world,
-        TagFixture::new(&world, "Clamp", None).expect("tag Clamp"),
-    );
+    h.execute(&world, TagFixture::new(&world, "Clamp", None).expect("tag Clamp"));
     if smooth {
-        let on = PostOptions {
-            smoothing: true,
-            ..posting::post_options(&world)
-        };
-        h.execute(
-            &world,
-            SetPostOptions::new(&world, on).expect("smoothing on"),
-        );
+        let on = PostOptions { smoothing: true, ..posting::post_options(&world) };
+        h.execute(&world, SetPostOptions::new(&world, on).expect("smoothing on"));
     }
     world
 }
@@ -438,25 +310,13 @@ fn smoothing_deviation_inside_clamp_gap_reports_collision_and_clears_when_off() 
     let smooth_world = contour_beside_clamp_smoothing(0.7, true, true);
     let gate = posting::verification_gate(&smooth_world);
     assert!(
-        gate.iter()
-            .any(|p| p.contains("Contour1") && p.contains("Clamp")),
+        gate.iter().any(|p| p.contains("Contour1") && p.contains("Clamp")),
         "post gate must block clamp inside smoothing deviation: {gate:?}"
     );
     let rep = fixture_clearance::for_setup(&smooth_world, None);
-    assert_eq!(
-        rep.status,
-        ClearanceStatus::Collision,
-        "smoothing on must report Collision: {rep:?}"
-    );
-    let clamp = rep.operations[0]
-        .entries
-        .iter()
-        .find(|e| e.fixture == "Clamp")
-        .expect("Clamp entry");
-    assert!(
-        clamp.clearance.used_mesh && clamp.collision && clamp.clearance.min_distance_mm < 0.0,
-        "{clamp:?}"
-    );
+    assert_eq!(rep.status, ClearanceStatus::Collision, "smoothing on must report Collision: {rep:?}");
+    let clamp = rep.operations[0].entries.iter().find(|e| e.fixture == "Clamp").expect("Clamp entry");
+    assert!(clamp.clearance.used_mesh && clamp.collision && clamp.clearance.min_distance_mm < 0.0, "{clamp:?}");
     assert!(
         (clamp.clearance.min_distance_mm + 0.3).abs() < 0.02,
         "expected ~-0.3 mm with 1.0 mm deviation on 0.7 mm gap, got {:.4} mm",
@@ -464,29 +324,14 @@ fn smoothing_deviation_inside_clamp_gap_reports_collision_and_clears_when_off() 
     );
     // Even with threshold = 0.0, collision still reports Collision, never Pass.
     let rep_zero = fixture_clearance::for_setup_with_threshold(&smooth_world, None, 0.0);
-    assert_eq!(
-        rep_zero.status,
-        ClearanceStatus::Collision,
-        "threshold 0 must still report Collision"
-    );
+    assert_eq!(rep_zero.status, ClearanceStatus::Collision, "threshold 0 must still report Collision");
 
     // With smoothing off on the same 0.7 mm gap (> 0.5 mm threshold), gate and report Pass.
     let off_world = contour_beside_clamp_smoothing(0.7, false, true);
-    assert!(
-        posting::verification_gate(&off_world).is_empty(),
-        "smoothing off: gate must be clear"
-    );
+    assert!(posting::verification_gate(&off_world).is_empty(), "smoothing off: gate must be clear");
     let rep_off = fixture_clearance::for_setup(&off_world, None);
-    assert_eq!(
-        rep_off.status,
-        ClearanceStatus::Pass,
-        "smoothing off must report Pass: {rep_off:?}"
-    );
-    let clamp_off = rep_off.operations[0]
-        .entries
-        .iter()
-        .find(|e| e.fixture == "Clamp")
-        .expect("Clamp");
+    assert_eq!(rep_off.status, ClearanceStatus::Pass, "smoothing off must report Pass: {rep_off:?}");
+    let clamp_off = rep_off.operations[0].entries.iter().find(|e| e.fixture == "Clamp").expect("Clamp");
     assert!(
         (clamp_off.clearance.min_distance_mm - 0.7).abs() < 0.02,
         "expected ~0.7 mm with smoothing off, got {:.4} mm",
@@ -499,45 +344,19 @@ fn smoothing_deviation_on_unmeshed_box_fixture_reports_collision_and_clears_when
     let smooth_world = contour_beside_clamp_smoothing(0.7, true, false);
     let gate = posting::verification_gate(&smooth_world);
     assert!(
-        gate.iter()
-            .any(|p| p.contains("Contour1") && p.contains("Clamp")),
+        gate.iter().any(|p| p.contains("Contour1") && p.contains("Clamp")),
         "post gate must block unmeshed box inside smoothing deviation: {gate:?}"
     );
     let rep = fixture_clearance::for_setup(&smooth_world, None);
-    assert_eq!(
-        rep.status,
-        ClearanceStatus::Collision,
-        "unmeshed box smoothing on must collide: {rep:?}"
-    );
-    let clamp = rep.operations[0]
-        .entries
-        .iter()
-        .find(|e| e.fixture == "Clamp")
-        .expect("Clamp entry");
-    assert!(
-        !clamp.clearance.used_mesh,
-        "open mesh fixture must fall back to collision box"
-    );
-    assert!(
-        clamp.collision && (clamp.clearance.min_distance_mm + 0.3).abs() < 0.02,
-        "{clamp:?}"
-    );
+    assert_eq!(rep.status, ClearanceStatus::Collision, "unmeshed box smoothing on must collide: {rep:?}");
+    let clamp = rep.operations[0].entries.iter().find(|e| e.fixture == "Clamp").expect("Clamp entry");
+    assert!(!clamp.clearance.used_mesh, "open mesh fixture must fall back to collision box");
+    assert!(clamp.collision && (clamp.clearance.min_distance_mm + 0.3).abs() < 0.02, "{clamp:?}");
     let rep_zero = fixture_clearance::for_setup_with_threshold(&smooth_world, None, 0.0);
-    assert_eq!(
-        rep_zero.status,
-        ClearanceStatus::Collision,
-        "threshold 0 must still report Collision"
-    );
+    assert_eq!(rep_zero.status, ClearanceStatus::Collision, "threshold 0 must still report Collision");
 
     let off_world = contour_beside_clamp_smoothing(0.7, false, false);
-    assert!(
-        posting::verification_gate(&off_world).is_empty(),
-        "smoothing off: gate must be clear"
-    );
+    assert!(posting::verification_gate(&off_world).is_empty(), "smoothing off: gate must be clear");
     let rep_off = fixture_clearance::for_setup(&off_world, None);
-    assert_eq!(
-        rep_off.status,
-        ClearanceStatus::Pass,
-        "unmeshed box smoothing off must pass: {rep_off:?}"
-    );
+    assert_eq!(rep_off.status, ClearanceStatus::Pass, "unmeshed box smoothing off must pass: {rep_off:?}");
 }

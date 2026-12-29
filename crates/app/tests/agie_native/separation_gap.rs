@@ -4,10 +4,7 @@ use super::super::*;
 
 fn choose(world: &World, mm: f64) {
     let post = PostRef::Named(agie::POST.into());
-    History::default().execute(
-        world,
-        SetPostScriptOptions::for_post(world, &post, separation(mm)).unwrap(),
-    );
+    History::default().execute(world, SetPostScriptOptions::for_post(world, &post, separation(mm)).unwrap());
 }
 
 #[test]
@@ -38,9 +35,5 @@ fn another_post_has_no_such_requirement() {
     let world = punch(20.0, [0.0, 0.0, 20.0], [-30.0, 0.0]);
     assert!(agie::separation_gap(&world).is_some());
     History::default().execute(&world, SelectPost::new(&world, PostRef::Builtin).unwrap());
-    assert_eq!(
-        agie::separation_gap(&world),
-        None,
-        "the Classic 2S post is not the post in force"
-    );
+    assert_eq!(agie::separation_gap(&world), None, "the Classic 2S post is not the post in force");
 }

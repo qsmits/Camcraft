@@ -43,30 +43,15 @@ fn a_non_finite_angle_in_the_alignment_is_refused_and_places_nothing() {
                 _ => a.yaw_deg = bad,
             }
             let err = wcs_location(&a).expect_err("a non-finite angle is refused");
-            assert!(
-                err.contains(VERB) && err.contains(LAW),
-                "axis {at} {bad}: {err}"
-            );
+            assert!(err.contains(VERB) && err.contains(LAW), "axis {at} {bad}: {err}");
         }
     }
 }
 
 #[test]
 fn a_finite_alignment_is_the_guis_own_quaternion() {
-    let a = Alignment {
-        roll_deg: 30.0,
-        pitch_deg: -15.0,
-        yaw_deg: 90.0,
-        ..upright()
-    };
+    let a = Alignment { roll_deg: 30.0, pitch_deg: -15.0, yaw_deg: 90.0, ..upright() };
     let loc = wcs_location(&a).expect("finite angles");
-    assert_eq!(
-        loc.rot,
-        from_euler_degrees([30.0, -15.0, 90.0]).expect("finite")
-    );
-    assert_eq!(
-        [loc.pos.x, loc.pos.y, loc.pos.z],
-        [1.0, 2.0, 3.0],
-        "the law's position rides through"
-    );
+    assert_eq!(loc.rot, from_euler_degrees([30.0, -15.0, 90.0]).expect("finite"));
+    assert_eq!([loc.pos.x, loc.pos.y, loc.pos.z], [1.0, 2.0, 3.0], "the law's position rides through");
 }

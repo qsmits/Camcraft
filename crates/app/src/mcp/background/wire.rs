@@ -2,7 +2,7 @@
 //! the id of a tool call, and `notifications/cancelled`; the cancellation form is the public MCP
 //! specification's (revision 2025-06-18).
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 /// What a background `generate` runs.
 pub(super) enum Call {
@@ -18,10 +18,7 @@ fn wants_program(msg: &Value) -> bool {
     let Some(Value::Object(a)) = msg.get("params").and_then(|p| p.get("arguments")) else {
         return false;
     };
-    let only_all = |a: &Map<String, Value>| {
-        a.iter()
-            .all(|(k, v)| k == "all" || (k == "name" && v.is_null()))
-    };
+    let only_all = |a: &Map<String, Value>| a.iter().all(|(k, v)| k == "all" || (k == "name" && v.is_null()));
     a.get("all") == Some(&Value::Bool(true)) && only_all(a)
 }
 
@@ -47,10 +44,7 @@ pub(super) fn generate_call(msg: &Value) -> Option<(Value, Call)> {
         return Some((id, Call::Program));
     }
     // #6837: `all: false` or `all: null` is the generate of before `all`.
-    let args = msg
-        .get("params")
-        .and_then(|p| p.get("arguments"))
-        .map(without_plain_all);
+    let args = msg.get("params").and_then(|p| p.get("arguments")).map(without_plain_all);
     let names = match args.as_ref() {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Object(a)) if a.is_empty() => Vec::new(),
@@ -71,18 +65,12 @@ pub(super) fn tool_call_id(msg: &Value, name: &str) -> Option<Value> {
     let id_ok = !id.is_null();
     let call = msg.get("jsonrpc") == Some(&json!("2.0"))
         && msg.get("method").and_then(Value::as_str) == Some("tools/call")
-        && msg
-            .get("params")
-            .and_then(|p| p.get("name"))
-            .and_then(Value::as_str)
-            == Some(name);
+        && msg.get("params").and_then(|p| p.get("name")).and_then(Value::as_str) == Some(name);
     (id_ok && call).then(|| id.clone())
 }
 
 /// The `requestId` of a `notifications/cancelled` notification.
 pub(super) fn cancelled_request(msg: &Value) -> Option<Value> {
-    let note = msg.get("id").is_none()
-        && msg.get("method").and_then(Value::as_str) == Some("notifications/cancelled");
-    note.then(|| msg.get("params").and_then(|p| p.get("requestId")).cloned())
-        .flatten()
+    let note = msg.get("id").is_none() && msg.get("method").and_then(Value::as_str) == Some("notifications/cancelled");
+    note.then(|| msg.get("params").and_then(|p| p.get("requestId")).cloned()).flatten()
 }

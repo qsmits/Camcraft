@@ -2,8 +2,8 @@
 //! while the circle is within the curve tolerance (#1865 review, optional items).
 //! Provenance: hand-built records from the public DXF group codes.
 
-use camcraft_geometry::drawing::Entity2D as Primitive;
 use camcraft_geometry::dxf::{CURVE_TOLERANCE_MM, parse};
+use camcraft_geometry::drawing::Entity2D as Primitive;
 use std::time::{Duration, Instant};
 
 fn mm(entity: &str) -> String {
@@ -40,9 +40,7 @@ fn a_long_non_rational_spline_reads_in_linear_time() {
 }
 
 fn ellipse(radius: f64, ratio: &str) -> String {
-    format!(
-        "0\nELLIPSE\n8\n0\n10\n0\n20\n0\n11\n{radius}\n21\n0\n40\n{ratio}\n41\n0\n42\n6.283185307179586\n"
-    )
+    format!("0\nELLIPSE\n8\n0\n10\n0\n20\n0\n11\n{radius}\n21\n0\n40\n{ratio}\n41\n0\n42\n6.283185307179586\n")
 }
 
 fn is_circle(p: &Primitive) -> bool {

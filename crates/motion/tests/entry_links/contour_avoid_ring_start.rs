@@ -25,14 +25,14 @@ use camcraft_motion::path_picks::PathPicks;
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AvoidItem, AvoidSpec, Cutter};
 
-#[path = "contour_avoid_ring_start/helix_link.rs"]
-mod helix_link;
-#[path = "contour_avoid_ring_start/helix_next_level.rs"]
-mod helix_next_level;
 #[path = "contour_avoid_ring_start/helix_transition.rs"]
 mod helix_transition;
 #[path = "contour_avoid_ring_start/lead_height.rs"]
 mod lead_height;
+#[path = "contour_avoid_ring_start/helix_link.rs"]
+mod helix_link;
+#[path = "contour_avoid_ring_start/helix_next_level.rs"]
+mod helix_next_level;
 #[path = "contour_avoid_ring_start/perpendicular_lead.rs"]
 mod perpendicular_lead;
 
@@ -52,10 +52,7 @@ pub(super) fn square(h: f64) -> Region {
 }
 
 pub(super) fn params(entry: Entry3D, lead: Lead, level: Link) -> ContourParams {
-    let mut links = Links {
-        level,
-        ..Links::PLANAR
-    };
+    let mut links = Links { level, ..Links::PLANAR };
     links.approach.center_cutting = true;
     links.approach.plunge_height = 1.0;
     ContourParams {
@@ -87,28 +84,9 @@ pub(super) fn params(entry: Entry3D, lead: Lead, level: Link) -> ContourParams {
 }
 
 fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| {
-        Point3::new(
-            [min[0], max[0]][i & 1],
-            [min[1], max[1]][(i >> 1) & 1],
-            [min[2], max[2]][(i >> 2) & 1],
-        )
-    };
-    let quad = |a, b, c, d| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
-    [
-        quad(4, 5, 7, 6),
-        quad(0, 2, 3, 1),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(1, 3, 7, 5),
-        quad(2, 0, 4, 6),
-    ]
-    .concat()
+    let v = |i: usize| Point3::new([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let quad = |a, b, c, d| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)].concat()
 }
 
 /// A 4 x 4 mm box at `(x, y)` (its low corner) from Z-30 up to `top`,
@@ -147,10 +125,7 @@ struct Grid {
 impl Grid {
     fn new(top: f64) -> Self {
         let n = ((2.0 * HALF) / CELL) as usize;
-        Self {
-            n,
-            h: vec![top; n * n],
-        }
+        Self { n, h: vec![top; n * n] }
     }
 
     fn under(&self, x: f64, y: f64, r: f64) -> Vec<usize> {
@@ -179,11 +154,7 @@ fn samples(m: &Move) -> Vec<Point3> {
         let n = ((b.x - a.x).hypot(b.y - a.y) / CELL).ceil().max(1.0) as usize;
         for k in 0..=n {
             let t = k as f64 / n as f64;
-            out.push(Point3::new(
-                a.x + t * (b.x - a.x),
-                a.y + t * (b.y - a.y),
-                a.z + t * (b.z - a.z),
-            ));
+            out.push(Point3::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)));
         }
     }
     out
@@ -202,11 +173,8 @@ pub(super) fn deepest_in(t: &Toolpath, top: f64, r: f64, since: usize) -> [(f64,
     let mut worst = [(0.0_f64, 0usize); 2];
     for (k, m) in t.moves.iter().enumerate() {
         let w = &mut worst[usize::from(m.kind == MoveKind::Rapid)];
-        let cuts: Vec<(Vec<usize>, f64)> = samples(m)
-            .iter()
-            .filter(|q| q.z < top)
-            .map(|q| (grid.under(q.x, q.y, r), q.z))
-            .collect();
+        let cuts: Vec<(Vec<usize>, f64)> =
+            samples(m).iter().filter(|q| q.z < top).map(|q| (grid.under(q.x, q.y, r), q.z)).collect();
         for (cells, z) in cuts.iter().filter(|_| k >= since) {
             for &c in cells {
                 if grid.h[c] - z > w.0 {
@@ -226,12 +194,7 @@ pub(super) fn deepest_in(t: &Toolpath, top: f64, r: f64, since: usize) -> [(f64,
 /// A rapid in stock, or a feed deeper than `limit`.
 fn fault(t: &Toolpath, limit: f64) -> Option<String> {
     let [(feed, i), (rapid, j)] = deepest(t);
-    let at = |k: usize| {
-        format!(
-            "move {k} ({:?}) {:?} -> {:?}",
-            t.moves[k].kind, t.moves[k].from, t.moves[k].to
-        )
-    };
+    let at = |k: usize| format!("move {k} ({:?}) {:?} -> {:?}", t.moves[k].kind, t.moves[k].from, t.moves[k].to);
     if rapid > EPS {
         return Some(format!("{} meets {rapid:.3} mm of stock", at(j)));
     }
@@ -239,10 +202,7 @@ fn fault(t: &Toolpath, limit: f64) -> Option<String> {
 }
 
 fn assert_safe(t: &Toolpath, limit: f64, what: &str) {
-    assert!(
-        t.is_chained() && t.all_finite(),
-        "{what}: the motion is kept"
-    );
+    assert!(t.is_chained() && t.all_finite(), "{what}: the motion is kept");
     if let Some(why) = fault(t, limit) {
         panic!("{what}: {why}");
     }
@@ -258,14 +218,12 @@ fn a_ring_that_starts_at_a_new_place_meets_no_stock_in_a_rapid_and_one_stepdown_
             // (Keep down has no such arc until the item moves the start.)
             let limit = match entry {
                 Entry3D::Arc => {
-                    let free = contour(&square(20.0), &params(entry, LEAD, Link::Clearance))
-                        .expect("no item");
+                    let free = contour(&square(20.0), &params(entry, LEAD, Link::Clearance)).expect("no item");
                     STEP.max(deepest(&free)[0].0)
                 }
                 _ => STEP,
             };
-            let t =
-                contour_avoid(&square(20.0), &p, &issue_item()).expect("the input of issue #8529");
+            let t = contour_avoid(&square(20.0), &p, &issue_item()).expect("the input of issue #8529");
             assert_safe(&t, limit, &format!("{entry:?}, {level:?}"));
         }
     }
@@ -276,22 +234,11 @@ fn a_ring_that_starts_at_a_new_place_meets_no_stock_in_a_rapid_and_one_stepdown_
 #[test]
 fn a_helix_that_goes_down_at_a_new_place_is_stepped_down_there() {
     for lead_height in [0.0, 2.0] {
-        let mut p = params(
-            Entry3D::Helix,
-            Lead::Linear { length: 3.0 },
-            Link::Clearance,
-        );
+        let mut p = params(Entry3D::Helix, Lead::Linear { length: 3.0 }, Link::Clearance);
         p.links.approach.lead_height = lead_height;
-        let t = contour_avoid(&square(20.0), &p, &item(-5.0, -13.0, -5.0))
-            .expect("the helix with a straight lead");
+        let t = contour_avoid(&square(20.0), &p, &item(-5.0, -13.0, -5.0)).expect("the helix with a straight lead");
         assert_safe(&t, STEP, &format!("lead height {lead_height}"));
-        assert!(
-            t.notes
-                .iter()
-                .any(|n| n.contains("the helix onto Z -8.000")),
-            "the note names the level: {:?}",
-            t.notes
-        );
+        assert!(t.notes.iter().any(|n| n.contains("the helix onto Z -8.000")), "the note names the level: {:?}", t.notes);
     }
 }
 
@@ -325,11 +272,7 @@ fn a_lead_in_alone_over_stock_is_stepped_down_to() {
 /// the box at any place it has no rapid in stock, or it is refused by name.
 #[test]
 fn a_compensated_ring_has_no_rapid_in_stock_or_is_refused_by_name() {
-    let mut p = params(
-        Entry3D::Plunge,
-        Lead::Perpendicular { length: 5.0 },
-        Link::Clearance,
-    );
+    let mut p = params(Entry3D::Plunge, Lead::Perpendicular { length: 5.0 }, Link::Clearance);
     p.links.approach.compensation = Compensation::Control;
     let (mut safe, mut refused) = (0, 0);
     for (x, y) in places() {
@@ -339,10 +282,7 @@ fn a_compensated_ring_has_no_rapid_in_stock_or_is_refused_by_name() {
                 safe += 1;
             }
             Err(e) => {
-                assert!(
-                    e.to_string().contains("control compensation"),
-                    "({x}, {y}): {e}"
-                );
+                assert!(e.to_string().contains("control compensation"), "({x}, {y}): {e}");
                 refused += 1;
             }
         }
@@ -367,22 +307,14 @@ fn a_ring_that_keeps_its_start_gets_no_extra_pass() {
         let tall = contour_avoid(&square(20.0), &p, &item(-8.0, -13.0, 20.0)).expect("a tall item");
         for t in [&free, &tall] {
             assert_safe(t, STEP, &format!("{entry:?}, the start stays"));
-            assert!(
-                feed_at(t, -4.0) < 1.2 * feed_at(t, -8.0),
-                "{entry:?}: Z-4 is cut two times"
-            );
+            assert!(feed_at(t, -4.0) < 1.2 * feed_at(t, -8.0), "{entry:?}: Z-4 is cut two times");
         }
     }
 }
 
 /// 169 places of the box over the pocket, the issue's own among them.
 fn places() -> impl Iterator<Item = (f64, f64)> {
-    (0..169).map(|k| {
-        (
-            -20.0 + 3.0 * f64::from(k / 13),
-            -19.0 + 3.0 * f64::from(k % 13),
-        )
-    })
+    (0..169).map(|k| (-20.0 + 3.0 * f64::from(k / 13), -19.0 + 3.0 * f64::from(k % 13)))
 }
 
 /// The faults of `entry` with the box at each place.
@@ -404,13 +336,7 @@ fn assert_no_rapid_in_stock(lead: Lead) {
         (Entry3D::Plunge, Link::Clearance, STEP),
     ];
     std::thread::scope(|s| {
-        let runs = cases.map(|(entry, level, limit)| {
-            (
-                entry,
-                level,
-                s.spawn(move || sweep(entry, lead, level, limit)),
-            )
-        });
+        let runs = cases.map(|(entry, level, limit)| (entry, level, s.spawn(move || sweep(entry, lead, level, limit))));
         for (entry, level, run) in runs {
             let bad = run.join().expect("the sweep ran");
             assert!(bad.is_empty(), "{entry:?}, {lead:?}, {level:?}: {bad:?}");
@@ -442,20 +368,13 @@ fn an_item_anywhere_never_puts_a_rapid_in_stock_with_a_perpendicular_lead() {
 /// place, with a perpendicular lead and an overlap. No entry here is refused.
 #[test]
 fn the_plunge_in_place_of_a_ramp_cuts_one_stepdown_beside_a_box_at_any_place() {
-    let mut p = params(
-        Entry3D::Ramp,
-        Lead::Perpendicular { length: 5.0 },
-        Link::Clearance,
-    );
+    let mut p = params(Entry3D::Ramp, Lead::Perpendicular { length: 5.0 }, Link::Clearance);
     p.links.approach.overlap = 3.0;
     let bad: Vec<String> = places()
         .chain([(-13.0, -13.0)])
         .filter_map(|(x, y)| {
-            let t =
-                contour_avoid(&square(20.0), &p, &item(x, y, -5.0)).expect("a path at each place");
-            refusal(&t)
-                .or_else(|| fault(&t, STEP))
-                .map(|why| format!("({x}, {y}): {why}"))
+            let t = contour_avoid(&square(20.0), &p, &item(x, y, -5.0)).expect("a path at each place");
+            refusal(&t).or_else(|| fault(&t, STEP)).map(|why| format!("({x}, {y}): {why}"))
         })
         .collect();
     assert!(bad.is_empty(), "{} places\n{}", bad.len(), bad.join("\n"));

@@ -30,13 +30,7 @@ const WIN: (f64, f64, f64, f64) = (12.0, 9.0, 28.0, 21.0);
 fn window_block() -> Mesh {
     let mut f: Vec<Triangle> = Vec::new();
     let w = rect(WIN.0, WIN.1, WIN.2, WIN.3);
-    plate(
-        &rect(0.0, 0.0, 40.0, 30.0),
-        Some((&w[..], 0.0)),
-        0.0,
-        16.0,
-        &mut f,
-    );
+    plate(&rect(0.0, 0.0, 40.0, 30.0), Some((&w[..], 0.0)), 0.0, 16.0, &mut f);
     plate(&rect(0.0, -5.0, 8.0, 35.0), None, 16.0, 20.0, &mut f);
     Mesh::from_facets(f)
 }
@@ -46,21 +40,12 @@ fn generate(params: OpParams) -> Result<camcraft_app::schema::Toolpath, String> 
     let world = new_world();
     let mut history = History::default();
     add_tool(&world, &mut history, "BN-0600");
-    history.execute(
-        &world,
-        ImportModel::from_mesh("window_block", window_block()),
-    );
+    history.execute(&world, ImportModel::from_mesh("window_block", window_block()));
     model_stock(&world, &mut history, "window_block");
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "C5W",
-            "BN-0600",
-            SrcRef::Entity("window_block".into()),
-            params,
-        )
-        .expect("create"),
+        CreateOperation::new(&world, "C5W", "BN-0600", SrcRef::Entity("window_block".into()), params)
+            .expect("create"),
     );
     match GenerateOperation::new(&world, "C5W") {
         Err(e) => Err(format!("{e}")),
@@ -87,12 +72,7 @@ fn cuts_inside(t: &camcraft_app::schema::Toolpath) -> usize {
         .filter(|m| {
             let a = m.axis.unwrap_or([0.0, 0.0, 1.0]);
             let c = [m.to.x + r * a[0], m.to.y + r * a[1], m.to.z + r * a[2]];
-            c[0] > WIN.0
-                && c[0] < WIN.2
-                && c[1] > WIN.1
-                && c[1] < WIN.3
-                && c[2] > 0.0
-                && c[2] < 16.0
+            c[0] > WIN.0 && c[0] < WIN.2 && c[1] > WIN.1 && c[1] < WIN.3 && c[2] > 0.0 && c[2] < 16.0
         })
         .count()
 }
@@ -107,11 +87,7 @@ fn contour5d_band_inside_a_through_window_cuts_the_walls_or_refuses_by_name() {
             assert!(
                 inside > 0,
                 "#5643: the op answered ok with 0 of {} cutting moves inside the window",
-                t.path
-                    .moves
-                    .iter()
-                    .filter(|m| m.kind != MoveKind::Rapid)
-                    .count()
+                t.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count()
             );
         }
         Err(why) => assert!(

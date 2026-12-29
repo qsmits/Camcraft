@@ -24,13 +24,8 @@ pub(super) fn chains(fronts: Vec<Vec<Vec<Point2>>>, reach: f64) -> Vec<Vec<Vec<P
     for runs in fronts {
         let mut taken = vec![false; out.len()];
         for run in runs {
-            let (Some(&a), Some(&b)) = (run.first(), run.last()) else {
-                continue;
-            };
-            let near = |c: &Vec<Vec<Point2>>| {
-                c.last()
-                    .and_then(|l| Some(dist(*l.first()?, a).max(dist(*l.last()?, b))))
-            };
+            let (Some(&a), Some(&b)) = (run.first(), run.last()) else { continue };
+            let near = |c: &Vec<Vec<Point2>>| c.last().and_then(|l| Some(dist(*l.first()?, a).max(dist(*l.last()?, b))));
             let best = out
                 .iter()
                 .enumerate()
@@ -58,39 +53,19 @@ pub(super) fn chains(fronts: Vec<Vec<Vec<Point2>>>, reach: f64) -> Vec<Vec<Vec<P
 /// leaves `center`, crosses a kept pass or reads over `limit` (degrees of
 /// rim) on the stock `ras`: the next run is then reached by the joins.
 /// The link holds neither end point.
-pub(super) fn link(
-    ras: &Raster,
-    kept: &Kept,
-    center: &Region,
-    prev: &[Point2],
-    to: Point2,
-    (r, rim, limit): (f64, f64, f64),
-) -> Option<Vec<Point2>> {
+pub(super) fn link(ras: &Raster, kept: &Kept, center: &Region, prev: &[Point2], to: Point2, (r, rim, limit): (f64, f64, f64)) -> Option<Vec<Point2>> {
     let &from = prev.first()?;
     let chord = chord(ras, kept, center, from, to, (r, rim, limit))?;
     let back = prev.iter().rev().skip(1);
     let mut out: Vec<Point2> = back.copied().collect();
-    out.extend(
-        chord
-            .iter()
-            .skip(1)
-            .take(chord.len().saturating_sub(2))
-            .copied(),
-    );
+    out.extend(chord.iter().skip(1).take(chord.len().saturating_sub(2)).copied());
     Some(out)
 }
 
 /// The straight feed chord `from` -> `to` in the material plane, both
 /// ends held, or `None` where it leaves `center`, crosses a kept pass or
 /// reads over `limit` (degrees of rim) on the stock `ras`.
-pub(super) fn chord(
-    ras: &Raster,
-    kept: &Kept,
-    center: &Region,
-    from: Point2,
-    to: Point2,
-    (r, rim, limit): (f64, f64, f64),
-) -> Option<Vec<Point2>> {
+pub(super) fn chord(ras: &Raster, kept: &Kept, center: &Region, from: Point2, to: Point2, (r, rim, limit): (f64, f64, f64)) -> Option<Vec<Point2>> {
     if !(center.contains(to) && chord_clears(center, from, to)) {
         return None;
     }
@@ -102,9 +77,7 @@ pub(super) fn chord(
 /// starts and ends one sample in air).
 pub(super) fn grow_marks(m: &[bool]) -> Vec<bool> {
     let n = m.len();
-    (0..n)
-        .map(|i| m[i] || (i > 0 && m[i - 1]) || (i + 1 < n && m[i + 1]))
-        .collect()
+    (0..n).map(|i| m[i] || (i > 0 && m[i - 1]) || (i + 1 < n && m[i + 1])).collect()
 }
 
 /// The runs of a closed walk (first point repeated) where `inside` holds.
@@ -147,12 +120,7 @@ pub(super) fn onto(prev: &[Point2], p0: Point2, n: Point2, max: f64) -> Option<u
         let (dx, dy) = (a.x - p0.x, a.y - p0.y);
         let t = (dx * ey - dy * ex) / den;
         let u = (dx * n.y - dy * n.x) / den;
-        if t.is_finite()
-            && t > 1e-9
-            && t <= max
-            && (0.0..=1.0).contains(&u)
-            && best.is_none_or(|(bt, _)| t < bt)
-        {
+        if t.is_finite() && t > 1e-9 && t <= max && (0.0..=1.0).contains(&u) && best.is_none_or(|(bt, _)| t < bt) {
             best = Some((t, if u < 0.5 { i } else { i + 1 }));
         }
     }
@@ -164,8 +132,5 @@ pub(super) fn onto(prev: &[Point2], p0: Point2, n: Point2, max: f64) -> Option<u
 /// How deep the disc at `p` stands in the stock (mm, to a fiftieth of
 /// the radius): `r` less the widest clear disc there.
 pub(super) fn plunge_depth(ras: &Raster, p: Point2, r: f64) -> f64 {
-    (0..=50)
-        .map(|k| r * (1.0 - k as f64 / 50.0))
-        .find(|&rho| ras.disc_clear(p, rho))
-        .map_or(r, |rho| r - rho)
+    (0..=50).map(|k| r * (1.0 - k as f64 / 50.0)).find(|&rho| ras.disc_clear(p, rho)).map_or(r, |rho| r - rho)
 }

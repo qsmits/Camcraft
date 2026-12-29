@@ -19,11 +19,7 @@ use super::{EPS, deepest_in, item, params, square};
 
 /// Helix entry at plunge height 5 with a Linear lead, `levels` stepdowns.
 fn helix(step: f64, levels: f64, radius: f64) -> ContourParams {
-    let mut p = params(
-        Entry3D::Helix,
-        Lead::Linear { length: 3.0 },
-        Link::Clearance,
-    );
+    let mut p = params(Entry3D::Helix, Lead::Linear { length: 3.0 }, Link::Clearance);
     p.links.approach.plunge_height = 5.0;
     p.helix_radius = radius;
     p.stepdown = step;
@@ -44,12 +40,7 @@ fn fault(t: &Toolpath, p: &ContourParams, top: f64) -> Option<String> {
 
 /// Every row, so that a red run names each deep one.
 fn assert_none(faults: Vec<String>) {
-    assert!(
-        faults.is_empty(),
-        "{} deep rows:\n{}",
-        faults.len(),
-        faults.join("\n")
-    );
+    assert!(faults.is_empty(), "{} deep rows:\n{}", faults.len(), faults.join("\n"));
 }
 
 /// The job of the issue: 4 mm of stock over Top Z that only `stock_top` states.
@@ -62,9 +53,7 @@ fn stock_that_only_stock_top_states_leaves_the_second_helix_within_one_stepdown(
             p.links.transition = transition;
             p.links.approach.stock_top = Some(4.0);
             let t = contour(&square(20.0), &p).expect("the input of issue #9163");
-            faults.extend(
-                fault(&t, &p, 4.0).map(|w| format!("radius {radius}, {transition:?}: {w}")),
-            );
+            faults.extend(fault(&t, &p, 4.0).map(|w| format!("radius {radius}, {transition:?}: {w}")));
         }
     }
     assert_none(faults);
@@ -94,8 +83,7 @@ fn stock_with_a_stated_top_leaves_the_second_helix_within_one_stepdown() {
             p.links.approach.stock_top = Some(top);
             p.links.approach.material_top = Some(top);
             let t = contour(&square(20.0), &p).expect("carried stock with a stated top");
-            faults
-                .extend(fault(&t, &p, top).map(|w| format!("stock +{top}, radius {radius}: {w}")));
+            faults.extend(fault(&t, &p, top).map(|w| format!("stock +{top}, radius {radius}: {w}")));
         }
     }
     assert_none(faults);
@@ -105,24 +93,14 @@ fn stock_with_a_stated_top_leaves_the_second_helix_within_one_stepdown() {
 #[test]
 fn a_transition_pitch_leaves_the_second_helix_within_one_stepdown() {
     let mut faults = Vec::new();
-    for (step, radius, pitch) in [
-        (3.0, 4.0, 4.0),
-        (2.0, 3.5, 4.0),
-        (4.0, 4.5, 5.0),
-        (4.0, 4.5, 9.0),
-        (4.0, 4.5, 3.0),
-    ] {
+    for (step, radius, pitch) in [(3.0, 4.0, 4.0), (2.0, 3.5, 4.0), (4.0, 4.5, 5.0), (4.0, 4.5, 9.0), (4.0, 4.5, 3.0)] {
         for level in [Link::Clearance, Link::Retract] {
             let mut p = helix(step, 3.0, radius);
             p.links.level = level;
             p.links.transition = Some(Entry3D::Helix);
             p.links.helix_pitch = pitch;
             let t = contour(&square(20.0), &p).expect("a transition with its own pitch");
-            faults.extend(
-                fault(&t, &p, 0.0).map(|w| {
-                    format!("step {step}, radius {radius}, pitch {pitch}, {level:?}: {w}")
-                }),
-            );
+            faults.extend(fault(&t, &p, 0.0).map(|w| format!("step {step}, radius {radius}, pitch {pitch}, {level:?}: {w}")));
         }
     }
     assert_none(faults);
@@ -133,20 +111,13 @@ fn a_transition_pitch_leaves_the_second_helix_within_one_stepdown() {
 #[test]
 fn an_item_leaves_the_second_helix_within_one_stepdown() {
     let mut faults = Vec::new();
-    for (step, radius, pitch, top) in [
-        (4.0, 3.0, 0.0, 4.0),
-        (4.0, 4.0, 0.0, 4.0),
-        (2.0, 3.5, 4.0, 0.0),
-    ] {
+    for (step, radius, pitch, top) in [(4.0, 3.0, 0.0, 4.0), (4.0, 4.0, 0.0, 4.0), (2.0, 3.5, 4.0, 0.0)] {
         let mut p = helix(step, 3.0, radius);
         p.links.transition = Some(Entry3D::Helix);
         p.links.helix_pitch = pitch;
         p.links.approach.stock_top = (top > 0.0).then_some(top);
-        let t =
-            contour_avoid(&square(20.0), &p, &item(4.0, 6.0, -1.0)).expect("an item in the core");
-        faults.extend(
-            fault(&t, &p, top).map(|w| format!("step {step}, radius {radius}, pitch {pitch}: {w}")),
-        );
+        let t = contour_avoid(&square(20.0), &p, &item(4.0, 6.0, -1.0)).expect("an item in the core");
+        faults.extend(fault(&t, &p, top).map(|w| format!("step {step}, radius {radius}, pitch {pitch}: {w}")));
     }
     assert_none(faults);
 }
@@ -159,12 +130,7 @@ fn a_helix_that_cuts_one_stepdown_keeps_its_turns() {
     p.links.transition = Some(Entry3D::Helix);
     p.links.helix_pitch = 9.0;
     let t = contour(&square(20.0), &p).expect("one turn on each level");
-    let drops: Vec<f64> = t
-        .moves
-        .iter()
-        .filter(|m| m.arc.is_some() && m.to.z < m.from.z)
-        .map(|m| m.from.z - m.to.z)
-        .collect();
+    let drops: Vec<f64> = t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z).map(|m| m.from.z - m.to.z).collect();
     assert_eq!(drops, vec![4.5; 6], "three levels of one turn");
     assert_eq!(fault(&t, &p, 0.0), None);
 }
@@ -172,8 +138,7 @@ fn a_helix_that_cuts_one_stepdown_keeps_its_turns() {
 /// A square of half side `h`, turned by `deg` degrees.
 fn turned(h: f64, deg: f64) -> Region {
     let (sn, cs) = deg.to_radians().sin_cos();
-    let points = [(-h, -h), (h, -h), (h, h), (-h, h)]
-        .map(|(x, y)| Point2::new(x * cs - y * sn, x * sn + y * cs));
+    let points = [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point2::new(x * cs - y * sn, x * sn + y * cs));
     Region::new(vec![Loop::new(points.to_vec()).unwrap()]).unwrap()
 }
 
@@ -182,8 +147,7 @@ fn open_turn(t: &Toolpath) -> Option<String> {
     let falls = |m: &camcraft_motion::cl::Move| m.arc.is_some() && m.to.z < m.from.z;
     let turns = t.moves.windows(2).filter(|w| falls(&w[0]) && falls(&w[1]));
     let mut open = turns.filter(|w| (w[0].from.x, w[0].from.y) != (w[1].to.x, w[1].to.y));
-    open.next()
-        .map(|w| format!("a turn from {:?} ends on {:?}", w[0].from, w[1].to))
+    open.next().map(|w| format!("a turn from {:?} ends on {:?}", w[0].from, w[1].to))
 }
 
 /// #9213: the helix of the next level goes down on the same circle, so it does
@@ -194,18 +158,9 @@ fn open_turn(t: &Toolpath) -> Option<String> {
 fn a_turned_hole_leaves_the_second_helix_within_one_stepdown() {
     let mut faults = Vec::new();
     for deg in [17.3, 33.7, 41.9, 63.1] {
-        for lead in [
-            Lead::Linear { length: 3.0 },
-            Lead::Arc { radius: 2.0 },
-            Lead::None,
-        ] {
+        for lead in [Lead::Linear { length: 3.0 }, Lead::Arc { radius: 2.0 }, Lead::None] {
             for radius in [2.5, 3.0, 3.5, 4.0] {
-                for (step, pitch, top) in [
-                    (2.0, 4.0, 0.0),
-                    (3.0, 4.0, 0.0),
-                    (4.0, 0.0, 3.0),
-                    (4.0, 0.0, 4.0),
-                ] {
+                for (step, pitch, top) in [(2.0, 4.0, 0.0), (3.0, 4.0, 0.0), (4.0, 0.0, 3.0), (4.0, 0.0, 4.0)] {
                     let mut p = helix(step, 3.0, radius);
                     p.lead = lead;
                     p.links.transition = Some(Entry3D::Helix);

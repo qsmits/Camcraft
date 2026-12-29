@@ -25,9 +25,7 @@ const DOORS: [(&str, Role); 5] = [
 ];
 
 fn door<'a>(h: &'a H, label: &'a str, role: Role) -> egui_kittest::Node<'a> {
-    h.query_all_by_role_and_label(role, label)
-        .next()
-        .unwrap_or_else(|| panic!("no {label}"))
+    h.query_all_by_role_and_label(role, label).next().unwrap_or_else(|| panic!("no {label}"))
 }
 
 /// The number is in the document in one step, or the page says that it was not
@@ -35,17 +33,9 @@ fn door<'a>(h: &'a H, label: &'a str, role: Role) -> egui_kittest::Node<'a> {
 fn kept(h: &H, steps: usize, case: &str) {
     let done = h.state().state.history.done_len();
     // Simulate also regenerates the paths of the setup: more steps, one for the number.
-    let applied = if case == "Simulate" {
-        done > steps
-    } else {
-        done == steps + 1
-    };
+    let applied = if case == "Simulate" { done > steps } else { done == steps + 1 };
     let said = status(h).contains(LEFT);
-    assert!(
-        applied || said,
-        "{case}: lost without a word: {}",
-        status(h)
-    );
+    assert!(applied || said, "{case}: lost without a word: {}", status(h));
 }
 
 /// While the number is typed, a press by a screen reader waits for the field.
@@ -57,16 +47,8 @@ fn every_door_of_the_setup_page_waits_for_the_typed_number() {
         let steps = h.state().state.history.done_len();
         door(&h, label, role).click_accesskit();
         h.run_steps(1);
-        assert_eq!(
-            crate::egui_app::fields::typed_first::forget_held(&h.ctx),
-            1,
-            "{label}: the press waits for the field"
-        );
-        assert_eq!(
-            h.state().state.history.done_len(),
-            steps,
-            "{label}: nothing ran in the frame of the press"
-        );
+        assert_eq!(crate::egui_app::fields::typed_first::forget_held(&h.ctx), 1, "{label}: the press waits for the field");
+        assert_eq!(h.state().state.history.done_len(), steps, "{label}: nothing ran in the frame of the press");
     }
 }
 
@@ -85,15 +67,8 @@ fn a_number_typed_on_the_setup_page_is_kept_or_named_at_every_door() {
 /// A press and its release in one frame, on a group header.
 fn one_frame(h: &mut H) {
     let at = door(h, "Stock group", Role::Button).rect().center();
-    let button = |pressed| egui::Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
-    h.input_mut()
-        .events
-        .extend([egui::Event::PointerMoved(at), button(true), button(false)]);
+    let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.input_mut().events.extend([egui::Event::PointerMoved(at), button(true), button(false)]);
 }
 
 #[test]
@@ -102,16 +77,8 @@ fn a_press_and_release_in_one_frame_on_a_header_waits_for_the_number() {
     let steps = h.state().state.history.done_len();
     one_frame(&mut h);
     h.run_steps(1);
-    assert_eq!(
-        crate::egui_app::fields::typed_first::forget_held(&h.ctx),
-        2,
-        "the press and its release wait"
-    );
-    assert_eq!(
-        h.state().state.history.done_len(),
-        steps,
-        "nothing ran in the frame of the press"
-    );
+    assert_eq!(crate::egui_app::fields::typed_first::forget_held(&h.ctx), 2, "the press and its release wait");
+    assert_eq!(h.state().state.history.done_len(), steps, "nothing ran in the frame of the press");
 }
 
 #[test]
@@ -138,9 +105,7 @@ fn every_field_of_the_setup_page_is_registered_while_it_has_the_caret() {
     let mut wrong = Vec::new();
     for i in 0..count {
         let all = fields(&h, false);
-        let Some((rect, label, _)) = all.get(i).cloned() else {
-            break;
-        };
+        let Some((rect, label, _)) = all.get(i).cloned() else { break };
         press(&mut h, rect.center());
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
         h.run_steps(1);

@@ -27,9 +27,7 @@ pub(super) fn heights_gate(
         return Err(CommandError::Invalid(why));
     }
     if !operation::depth_sane(world, setup, Some(src), params) {
-        return Err(CommandError::Invalid(downward_refusal(
-            world, setup, src, params,
-        )));
+        return Err(CommandError::Invalid(downward_refusal(world, setup, src, params)));
     }
     if let Some(why) = operation::microlift_sane(world, setup, Some(src), params) {
         return Err(CommandError::Invalid(why));
@@ -128,9 +126,6 @@ mod tests {
         assert!(msg.contains("Top Z"), "{msg}");
         assert!(msg.contains("Cut Z"), "{msg}");
         assert!(msg.contains("-0.600") && msg.contains("-0.500"), "{msg}");
-        assert!(
-            msg.contains("Raise Top Z") || msg.contains("lower Cut Z"),
-            "{msg}"
-        );
+        assert!(msg.contains("Raise Top Z") || msg.contains("lower Cut Z"), "{msg}");
     }
 }

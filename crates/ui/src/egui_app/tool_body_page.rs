@@ -13,13 +13,13 @@
 
 use egui::{ComboBox, Sense, Shape, Stroke, Ui, Vec2};
 
-use camcraft_app::tool_body;
 use camcraft_app::tool_body_view::{self, AXIS_CHOICES};
+use camcraft_app::tool_body;
 use camcraft_app::units::{self, Unit};
 
 use super::fields::num_row;
 use super::layout::prop_row_hint;
-use super::tool_model_view::{self as model_view, View, tool_ground};
+use super::tool_model_view::{self as model_view, tool_ground, View};
 use crate::state::{BodyPickMode, State};
 
 /// The preview's side, logical px.
@@ -53,12 +53,7 @@ pub(super) fn envelope(state: &mut State) -> Option<Vec<(f64, f64, f64)>> {
 
 /// The section, the editor's third column beside the profile preview. A new (unsaved) tool
 /// takes no body until it exists - the command names an existing tool.
-pub(super) fn body_section(
-    ui: &mut Ui,
-    state: &mut State,
-    (exists, own_apply): (bool, bool),
-    u: Unit,
-) {
+pub(super) fn body_section(ui: &mut Ui, state: &mut State, (exists, own_apply): (bool, bool), u: Unit) {
     ui.strong("Tool body");
     if !exists {
         ui.label("Add the tool first, then import its holder or assembly.");
@@ -71,9 +66,7 @@ pub(super) fn body_section(
     ui.label(match (&landed, has_draft) {
         (Some(src), _) if *src == draft_src => format!("In use: {src}"),
         (_, true) => format!("Ready to apply: {draft_src} (not applied yet)"),
-        _ if state.tool_body_ui.lathe.is_some() => {
-            "In use: no body (the holder is not checked for collisions)".to_owned()
-        }
+        _ if state.tool_body_ui.lathe.is_some() => "In use: no body (the holder is not checked for collisions)".to_owned(),
         _ => "In use: the holder cylinder from the dimensions".to_owned(),
     });
     // #361: a boring bar chooses its frame; a lathe steel's is the
@@ -110,24 +103,13 @@ pub(super) fn body_section(
     }
     let old_axis = state.tool_body_ui.axis;
     let old_offset = state.tool_body_ui.offset;
-    prop_row_hint(
-        ui,
-        "Tool axis",
-        "model direction from the tip toward the spindle",
-        |ui| {
-            axis_combo(ui, &mut state.tool_body_ui.axis);
-        },
-    );
-    prop_row_hint(
-        ui,
-        "Tip offset",
-        "height of the model origin above the tool tip",
-        |ui| {
-            num_row(ui, u, &mut state.tool_body_ui.offset);
-        },
-    );
-    if state.tool_body_ui.axis != old_axis || (state.tool_body_ui.offset - old_offset).abs() > 1e-9
-    {
+    prop_row_hint(ui, "Tool axis", "model direction from the tip toward the spindle", |ui| {
+        axis_combo(ui, &mut state.tool_body_ui.axis);
+    });
+    prop_row_hint(ui, "Tip offset", "height of the model origin above the tool tip", |ui| {
+        num_row(ui, u, &mut state.tool_body_ui.offset);
+    });
+    if state.tool_body_ui.axis != old_axis || (state.tool_body_ui.offset - old_offset).abs() > 1e-9 {
         state.tool_body_ui.align_note = None;
     }
     if let Some(ref note) = state.tool_body_ui.align_note {
@@ -139,29 +121,15 @@ pub(super) fn body_section(
             .on_hover_text("click the body in the preview: the nearest corner becomes the tool tip")
             .clicked()
         {
-            state.tool_body_ui.pick = if pick == BodyPickMode::Tip {
-                BodyPickMode::Off
-            } else {
-                BodyPickMode::Tip
-            };
+            state.tool_body_ui.pick = if pick == BodyPickMode::Tip { BodyPickMode::Off } else { BodyPickMode::Tip };
         }
         if super::pick_button::pick_button(ui, pick == BodyPickMode::Axis, "Pick axis")
-            .on_hover_text(
-                "click a face that looks toward the spindle: its normal becomes the tool axis",
-            )
+            .on_hover_text("click a face that looks toward the spindle: its normal becomes the tool axis")
             .clicked()
         {
-            state.tool_body_ui.pick = if pick == BodyPickMode::Axis {
-                BodyPickMode::Off
-            } else {
-                BodyPickMode::Axis
-            };
+            state.tool_body_ui.pick = if pick == BodyPickMode::Axis { BodyPickMode::Off } else { BodyPickMode::Axis };
         }
-        if ui
-            .button("Fit")
-            .on_hover_text("reset the preview's orbit and zoom (or double-click it)")
-            .clicked()
-        {
+        if ui.button("Fit").on_hover_text("reset the preview's orbit and zoom (or double-click it)").clicked() {
             state.fit_body_preview();
         }
     });
@@ -183,12 +151,7 @@ pub(super) fn body_section(
         ui.label(note);
     }
     // In the tool library's editor the footer's one Apply lands it (#8275).
-    if own_apply
-        && ui
-            .button("Apply body")
-            .on_hover_text("attach the body with this placement (one undo step)")
-            .clicked()
-    {
+    if own_apply && ui.button("Apply body").on_hover_text("attach the body with this placement (one undo step)").clicked() {
         state.queue_apply_tool_body();
     }
     if ui
@@ -203,22 +166,15 @@ pub(super) fn body_section(
 }
 
 fn axis_combo(ui: &mut Ui, axis: &mut [f64; 3]) {
-    let text = tool_body_view::axis_label(*axis).map_or_else(
-        || format!("picked ({:.2}, {:.2}, {:.2})", axis[0], axis[1], axis[2]),
-        str::to_owned,
-    );
-    let axis_picker = ComboBox::from_id_salt("tool_body_axis")
-        .selected_text(text)
-        .show_ui(ui, |ui| {
-            for (name, d) in AXIS_CHOICES {
-                if ui
-                    .selectable_label(tool_body_view::axis_label(*axis) == Some(name), name)
-                    .clicked()
-                {
-                    *axis = d;
-                }
+    let text = tool_body_view::axis_label(*axis)
+        .map_or_else(|| format!("picked ({:.2}, {:.2}, {:.2})", axis[0], axis[1], axis[2]), str::to_owned);
+    let axis_picker = ComboBox::from_id_salt("tool_body_axis").selected_text(text).show_ui(ui, |ui| {
+        for (name, d) in AXIS_CHOICES {
+            if ui.selectable_label(tool_body_view::axis_label(*axis) == Some(name), name).clicked() {
+                *axis = d;
             }
-        });
+        }
+    });
     super::layout::name_by_row(ui, axis_picker.response);
 }
 
@@ -249,17 +205,10 @@ fn preview_3d(ui: &mut Ui, state: &mut State) {
     } else if let Some(a) = model_view::norm(d.axis) {
         let tip = [-d.offset * a[0], -d.offset * a[1], -d.offset * a[2]];
         let top = [0, 1, 2].map(|i| tip[i] + a[i] * view.reach * 2.0);
-        painter.line_segment(
-            [view.screen(tip), view.screen(top)],
-            Stroke::new(1.5, pal.mount_axis),
-        );
+        painter.line_segment([view.screen(tip), view.screen(top)], Stroke::new(1.5, pal.mount_axis));
         painter.circle_filled(view.screen(tip), 4.0, pal.mount_tip);
     }
-    painter.circle_stroke(
-        view.screen([0.0; 3]),
-        3.0,
-        Stroke::new(1.0, pal.mount_origin),
-    );
+    painter.circle_stroke(view.screen([0.0; 3]), 3.0, Stroke::new(1.0, pal.mount_origin));
     let mode = d.pick;
     if mode != BodyPickMode::Off {
         painter.text(

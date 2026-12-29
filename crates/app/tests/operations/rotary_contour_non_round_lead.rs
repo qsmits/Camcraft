@@ -37,43 +37,22 @@ fn led(mesh: Vec<Triangle>) -> World {
     if let OpParams::RotaryContour { pass_lead, .. } = &mut p {
         *pass_lead = RotaryLead::Tangential { radius: 2.0 };
     }
-    History::default().execute(
-        &world,
-        EditOperationParams::new(&world, "RC", p).expect("edit"),
-    );
+    History::default().execute(&world, EditOperationParams::new(&world, "RC", p).expect("edit"));
     world
 }
 
 /// The lead summary's lead-in count.
 fn lead_ins(path: &Toolpath) -> usize {
-    let n = path
-        .notes
-        .iter()
-        .find(|n| n.contains("tangential leads of 2.000 mm"))
-        .expect("the lead summary");
-    n.split(" - ")
-        .nth(1)
-        .and_then(|t| t.split(' ').next())
-        .and_then(|v| v.parse().ok())
-        .expect("a count")
+    let n = path.notes.iter().find(|n| n.contains("tangential leads of 2.000 mm")).expect("the lead summary");
+    n.split(" - ").nth(1).and_then(|t| t.split(' ').next()).and_then(|v| v.parse().ok()).expect("a count")
 }
 
 #[test]
 fn the_ring_leads_keep_the_ball_off_the_part() {
     for (name, mesh) in [("ellipse", ellipse()), ("cam", cam())] {
         let path = generate(&led(mesh.clone())).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(
-            path.notes
-                .iter()
-                .any(|n| n.contains("not a shape of revolution")),
-            "{name}: the rings: {:?}",
-            path.notes
-        );
-        assert!(
-            lead_ins(&path) > 0,
-            "{name}: leads are written: {:?}",
-            path.notes
-        );
+        assert!(path.notes.iter().any(|n| n.contains("not a shape of revolution")), "{name}: the rings: {:?}", path.notes);
+        assert!(lead_ins(&path) > 0, "{name}: leads are written: {:?}", path.notes);
         let solid = Mesh::from_facets(mesh.clone());
         let mut prev: Option<Point3> = None;
         for m in &path.moves {
@@ -82,18 +61,10 @@ fn the_ring_leads_keep_the_ball_off_the_part() {
                 let p = prev.unwrap_or(c);
                 for k in 0..=8 {
                     let t = f64::from(k) / 8.0;
-                    let q = Point3::new(
-                        p.x + (c.x - p.x) * t,
-                        p.y + (c.y - p.y) * t,
-                        p.z + (c.z - p.z) * t,
-                    );
+                    let q = Point3::new(p.x + (c.x - p.x) * t, p.y + (c.y - p.y) * t, p.z + (c.z - p.z) * t);
                     let n = nearest_point(&solid, q);
-                    let d =
-                        ((q.x - n.x).powi(2) + (q.y - n.y).powi(2) + (q.z - n.z).powi(2)).sqrt();
-                    assert!(
-                        d >= R - 1e-6,
-                        "{name}: a swept ball centre {d:.6} mm off the part, inside R, at {q:?}"
-                    );
+                    let d = ((q.x - n.x).powi(2) + (q.y - n.y).powi(2) + (q.z - n.z).powi(2)).sqrt();
+                    assert!(d >= R - 1e-6, "{name}: a swept ball centre {d:.6} mm off the part, inside R, at {q:?}");
                 }
             }
             prev = Some(c);
@@ -104,9 +75,5 @@ fn the_ring_leads_keep_the_ball_off_the_part() {
 #[test]
 fn the_rings_with_the_lead_off_keep_their_program() {
     let off = generate(&world_of(ellipse())).expect("off");
-    assert!(
-        off.notes.iter().all(|n| !n.contains("tangential leads")),
-        "{:?}",
-        off.notes
-    );
+    assert!(off.notes.iter().all(|n| !n.contains("tangential leads")), "{:?}", off.notes);
 }

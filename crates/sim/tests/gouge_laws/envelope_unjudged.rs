@@ -13,9 +13,7 @@
 use camcraft_sim::cl::{ArcMove, Move, MoveKind, Toolpath};
 use camcraft_sim::geo2d::{Loop, Point2, Region};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::verify::{
-    Cutter, EnvelopeOver, EnvelopeUnjudgedWhy, Mode, ToolGeom, VerifyContext, Warning, verify,
-};
+use camcraft_sim::verify::{verify, Cutter, EnvelopeOver, EnvelopeUnjudgedWhy, Mode, ToolGeom, VerifyContext, Warning};
 
 const R: f64 = 3.0;
 const TOL: f64 = 0.05;
@@ -56,47 +54,18 @@ fn finish_path(d: f64, rows: usize, len: f64) -> Toolpath {
     let mut moves = vec![
         Move::new(MoveKind::Rapid, start, start, None),
         Move::new(MoveKind::Rapid, start, Point3::new(-10.0, -10.0, 2.0), None),
-        Move::new(
-            MoveKind::Plunge,
-            Point3::new(-10.0, -10.0, 2.0),
-            Point3::new(-10.0, -10.0, -d),
-            Some(300.0),
-        ),
+        Move::new(MoveKind::Plunge, Point3::new(-10.0, -10.0, 2.0), Point3::new(-10.0, -10.0, -d), Some(300.0)),
     ];
     let mut x = -10.0;
     for _ in 0..rows {
-        moves.push(Move::new(
-            MoveKind::Feed,
-            Point3::new(x, -10.0, -d),
-            Point3::new(x + len, -10.0, -d),
-            Some(1200.0),
-        ));
+        moves.push(Move::new(MoveKind::Feed, Point3::new(x, -10.0, -d), Point3::new(x + len, -10.0, -d), Some(1200.0)));
         x += len;
     }
-    Toolpath {
-        moves,
-        cycles: Vec::new(),
-        notes: Vec::new(),
-        comps: Vec::new(),
-        threads: Vec::new(),
-        probes: Vec::new(),
-        breaks: Vec::new(),
-        plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
-    }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 fn ball() -> ToolGeom {
-    ToolGeom {
-        radius: R,
-        nose_radius: 0.0,
-        flute_len: 15.0,
-        shank_radius: R,
-        shank_len: 40.0,
-        holder_radius: 22.0,
-        holder_len: 35.0,
-    }
+    ToolGeom { radius: R, nose_radius: 0.0, flute_len: 15.0, shank_radius: R, shank_len: 40.0, holder_radius: 22.0, holder_len: 35.0 }
 }
 
 fn judge(path: &Toolpath, model: Option<&[Triangle]>, finish_tol: Option<f64>) -> Vec<Warning> {
@@ -143,9 +112,7 @@ fn judge_in(
 /// first cut, holds the post, and never reads as a gouge.
 fn unjudged(warns: &[Warning]) -> EnvelopeUnjudgedWhy {
     assert!(
-        !warns
-            .iter()
-            .any(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. })),
+        !warns.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. })),
         "nothing was measured, so nothing may read as a gouge: {warns:?}"
     );
     let found: Vec<_> = warns
@@ -161,10 +128,7 @@ fn unjudged(warns: &[Warning]) -> EnvelopeUnjudgedWhy {
     assert_eq!(at, 2, "reported at the first cutting move");
     assert!(w.blocks_post(), "an unjudged envelope holds the post");
     let text = w.to_string();
-    assert!(
-        text.starts_with("finish envelope NOT JUDGED from move 2: "),
-        "{text}"
-    );
+    assert!(text.starts_with("finish envelope NOT JUDGED from move 2: "), "{text}");
     assert!(!text.contains("cuts past"), "{text}");
     why
 }
@@ -186,17 +150,9 @@ fn no_tolerance_reads_not_judged_not_a_gouge() {
 fn a_refused_scan_reads_not_judged_not_a_gouge() {
     // A non-finite tolerance is one input the scan refuses.
     let facets = plate(2);
-    let warns = judge(
-        &finish_path(0.0, 4, 2.0),
-        Some(&facets),
-        Some(f64::INFINITY),
-    );
+    let warns = judge(&finish_path(0.0, 4, 2.0), Some(&facets), Some(f64::INFINITY));
     assert_eq!(unjudged(&warns), EnvelopeUnjudgedWhy::ScanRefused);
-    let text = Warning::EnvelopeUnjudged {
-        at: 2,
-        why: EnvelopeUnjudgedWhy::ScanRefused,
-    }
-    .to_string();
+    let text = Warning::EnvelopeUnjudged { at: 2, why: EnvelopeUnjudgedWhy::ScanRefused }.to_string();
     assert!(text.contains("envelope scan refused"), "{text}");
 }
 
@@ -205,10 +161,7 @@ fn a_judged_path_that_touches_reads_nothing() {
     let facets = plate(2);
     let warns = judge(&finish_path(0.0, 4, 2.0), Some(&facets), Some(TOL));
     assert!(
-        !warns.iter().any(|w| matches!(
-            w,
-            Warning::Gouge { .. } | Warning::Envelope { .. } | Warning::EnvelopeUnjudged { .. }
-        )),
+        !warns.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. } | Warning::EnvelopeUnjudged { .. })),
         "a ball riding the face is judged clean: {warns:?}"
     );
 }
@@ -222,34 +175,14 @@ fn a_measured_gouge_still_reads_as_a_gouge() {
         Warning::Envelope { gouge_mm, .. } => Some(*gouge_mm),
         _ => None,
     });
-    assert!(
-        gouge.is_some_and(|g| (g - 0.3).abs() < 1e-6),
-        "the 0.3 mm gouge is measured: {warns:?}"
-    );
-    assert!(
-        !warns
-            .iter()
-            .any(|w| matches!(w, Warning::EnvelopeUnjudged { .. })),
-        "{warns:?}"
-    );
+    assert!(gouge.is_some_and(|g| (g - 0.3).abs() < 1e-6), "the 0.3 mm gouge is measured: {warns:?}");
+    assert!(!warns.iter().any(|w| matches!(w, Warning::EnvelopeUnjudged { .. })), "{warns:?}");
     // #7088: a gouge over its gate keeps the text that leads with the
     // gouge at the move nearest it.
     let env = warns.iter().find(|w| matches!(w, Warning::Envelope { .. }));
-    assert!(
-        matches!(
-            env,
-            Some(Warning::Envelope {
-                over: Some(EnvelopeOver::Gouge),
-                ..
-            })
-        ),
-        "{warns:?}"
-    );
+    assert!(matches!(env, Some(Warning::Envelope { over: Some(EnvelopeOver::Gouge), .. })), "{warns:?}");
     let text = env.map(ToString::to_string).unwrap_or_default();
-    assert!(
-        text.starts_with("finish envelope near move ") && text.contains("0.3000 mm gouge"),
-        "{text}"
-    );
+    assert!(text.starts_with("finish envelope near move ") && text.contains("0.3000 mm gouge"), "{text}");
 }
 
 #[test]
@@ -264,23 +197,12 @@ fn an_envelope_with_only_rest_over_its_gate_leads_with_the_rest() {
         over: Some(EnvelopeOver::Rest { x: 12.5, y: -3.25 }),
     };
     let text = rest.to_string();
-    assert_eq!(
-        text,
-        "finish envelope: 6.5521 mm rest left at X12.500 Y-3.250 (gouge 0.0157 mm, inside tolerance)"
-    );
+    assert_eq!(text, "finish envelope: 6.5521 mm rest left at X12.500 Y-3.250 (gouge 0.0157 mm, inside tolerance)");
     assert!(!text.contains("move"), "{text}");
     // Both over, and a cache saved before #7088: the gouge text stands.
     for over in [Some(EnvelopeOver::Gouge), None] {
-        let w = Warning::Envelope {
-            at: 9,
-            gouge_mm: 0.8,
-            rest_mm: 0.0092,
-            over,
-        };
-        assert_eq!(
-            w.to_string(),
-            "finish envelope near move 9: 0.8000 mm gouge, 0.0092 mm rest"
-        );
+        let w = Warning::Envelope { at: 9, gouge_mm: 0.8, rest_mm: 0.0092, over };
+        assert_eq!(w.to_string(), "finish envelope near move 9: 0.8000 mm gouge, 0.0092 mm rest");
     }
 }
 
@@ -294,16 +216,10 @@ fn a_dense_plate_under_many_feeds_is_judged() {
     let facets = plate(600);
     let started = std::time::Instant::now();
     let warns = judge(&finish_path(0.0, 4000, 0.005), Some(&facets), Some(TOL));
-    eprintln!(
-        "720k-facet plate judged in {:.2} s",
-        started.elapsed().as_secs_f64()
-    );
+    eprintln!("720k-facet plate judged in {:.2} s", started.elapsed().as_secs_f64());
     eprintln!("verdicts: {warns:?}");
     assert!(
-        !warns.iter().any(|w| matches!(
-            w,
-            Warning::Gouge { .. } | Warning::Envelope { .. } | Warning::EnvelopeUnjudged { .. }
-        )),
+        !warns.iter().any(|w| matches!(w, Warning::Gouge { .. } | Warning::Envelope { .. } | Warning::EnvelopeUnjudged { .. })),
         "the dense plate is judged clean: {warns:?}"
     );
 }
@@ -313,10 +229,7 @@ fn flat(tool: &ToolGeom) -> Option<Cutter> {
 }
 
 fn bull_nose(tool: &ToolGeom) -> Option<Cutter> {
-    Some(Cutter {
-        corner_r: 1.0,
-        ..Cutter::flat(tool)
-    })
+    Some(Cutter { corner_r: 1.0, ..Cutter::flat(tool) })
 }
 
 #[test]
@@ -341,22 +254,12 @@ fn a_flat_or_bull_nose_arc_move_reads_not_judged_at_the_arc() {
     let facets = plate(2);
     for cutter in [flat, bull_nose] {
         let warns = judge_with(&path, Some(&facets), Some(TOL), cutter);
-        assert!(
-            !warns.iter().any(|w| matches!(w, Warning::Gouge { .. })),
-            "{warns:?}"
-        );
+        assert!(!warns.iter().any(|w| matches!(w, Warning::Gouge { .. })), "{warns:?}");
         let found: Vec<_> = warns
             .iter()
             .filter(|w| matches!(w, Warning::EnvelopeUnjudged { .. }))
             .collect();
-        assert_eq!(
-            found,
-            [&Warning::EnvelopeUnjudged {
-                at: 3,
-                why: EnvelopeUnjudgedWhy::Unjudgeable
-            }],
-            "{warns:?}"
-        );
+        assert_eq!(found, [&Warning::EnvelopeUnjudged { at: 3, why: EnvelopeUnjudgedWhy::Unjudgeable }], "{warns:?}");
         assert!(found[0].blocks_post());
     }
 }
@@ -366,16 +269,8 @@ fn a_flat_or_bull_nose_measured_gouge_still_reads_as_a_gouge() {
     let facets = plate(2);
     for cutter in [flat, bull_nose] {
         let warns = judge_with(&finish_path(0.3, 4, 2.0), Some(&facets), Some(TOL), cutter);
-        assert!(
-            warns.iter().any(|w| matches!(w, Warning::Gouge { at: 2 })),
-            "{warns:?}"
-        );
-        assert!(
-            !warns
-                .iter()
-                .any(|w| matches!(w, Warning::EnvelopeUnjudged { .. })),
-            "{warns:?}"
-        );
+        assert!(warns.iter().any(|w| matches!(w, Warning::Gouge { at: 2 })), "{warns:?}");
+        assert!(!warns.iter().any(|w| matches!(w, Warning::EnvelopeUnjudged { .. })), "{warns:?}");
     }
 }
 
@@ -385,10 +280,7 @@ fn every_reason_has_its_exact_text_and_never_claims_a_clean_scan() {
     let tail = " - gouge and rest are unknown";
     for (why, reason) in [
         (EnvelopeUnjudgedWhy::NoModel, "no model to measure against"),
-        (
-            EnvelopeUnjudgedWhy::NoTolerance,
-            "the operation states no finish tolerance",
-        ),
+        (EnvelopeUnjudgedWhy::NoTolerance, "the operation states no finish tolerance"),
         (
             EnvelopeUnjudgedWhy::ScanRefused,
             "the envelope scan refused (a model too dense for its budget, or a non-finite input)",
@@ -398,10 +290,7 @@ fn every_reason_has_its_exact_text_and_never_claims_a_clean_scan() {
             "a move or cutter shape that the law cannot measure (an arc, a tilted move)",
         ),
     ] {
-        assert_eq!(
-            text(why),
-            format!("finish envelope NOT JUDGED from move 5: {reason}{tail}")
-        );
+        assert_eq!(text(why), format!("finish envelope NOT JUDGED from move 5: {reason}{tail}"));
     }
 }
 
@@ -414,29 +303,15 @@ fn every_reason_has_its_exact_text_and_never_claims_a_clean_scan() {
 fn an_outline_cutter_is_not_judged_as_a_flat_end() {
     use camcraft_tools::taper::TaperTip;
     use camcraft_tools::tools::{Tool, ToolKind};
-    let t = Tool {
-        tip_form: TaperTip::Flat,
-        tip_diameter: 2.0,
-        ..camcraft_tools::undercut::cutter(ToolKind::Taper, 2.0 * R, 15.0, 2.0 * R, 40.0, 30.0)
-    };
+    let t = Tool { tip_form: TaperTip::Flat, tip_diameter: 2.0, ..camcraft_tools::undercut::cutter(ToolKind::Taper, 2.0 * R, 15.0, 2.0 * R, 40.0, 30.0) };
     let facets = plate(2);
     // Rotary mode too: since #7523 it sweeps a flat or bull-nose cutter.
     for mode in [Mode::Envelope, Mode::Rotary] {
-        let warns = judge_in(
-            mode,
-            &finish_path(0.0, 4, 2.0),
-            Some(&facets),
-            Some(TOL),
-            |_| {
-                let c = Cutter::of(&t);
-                assert!(c.outline.is_some(), "the taper reads its outline");
-                Some(c)
-            },
-        );
-        assert_eq!(
-            unjudged(&warns),
-            EnvelopeUnjudgedWhy::Unjudgeable,
-            "{mode:?}"
-        );
+        let warns = judge_in(mode, &finish_path(0.0, 4, 2.0), Some(&facets), Some(TOL), |_| {
+            let c = Cutter::of(&t);
+            assert!(c.outline.is_some(), "the taper reads its outline");
+            Some(c)
+        });
+        assert_eq!(unjudged(&warns), EnvelopeUnjudgedWhy::Unjudgeable, "{mode:?}");
     }
 }

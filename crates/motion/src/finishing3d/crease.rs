@@ -7,10 +7,10 @@
 
 use crate::geometry::{Point3, Triangle};
 
+use super::params::{above_ceiling, below_floor, Finish3DParams};
 use super::grid::SupSet;
-use super::params::{Finish3DParams, above_ceiling, below_floor};
 use super::seg_dist::seg_tri;
-use super::support::dist2_pt_tri;
+use super::support::{dist2_pt_tri};
 
 /// The model's float skin: welded vertices agree to this. The weld
 /// scale every chain in this module family keys on - lifted from the
@@ -83,14 +83,7 @@ pub(super) fn near(p: Point3, q: Point3) -> bool {
 /// Is this center a READING of the corner, inside the programmed
 /// window? Clear of every facet, resting on the solid at exactly r,
 /// and both contact feet standing on real facets.
-pub(super) fn rests(
-    c: Point3,
-    na: Point3,
-    nb: Point3,
-    p: &Finish3DParams,
-    r: f64,
-    sups: &SupSet,
-) -> bool {
+pub(super) fn rests(c: Point3, na: Point3, nb: Point3, p: &Finish3DParams, r: f64, sups: &SupSet) -> bool {
     if !c.is_finite() {
         return false;
     }
@@ -206,10 +199,7 @@ pub(super) fn shrink(
         a = i + 1;
     }
     let (a, b) = best?;
-    Some((
-        if a == 0 { p0 } else { at(a) },
-        if b == n { p1 } else { at(b) },
-    ))
+    Some((if a == 0 { p0 } else { at(a) }, if b == n { p1 } else { at(b) }))
 }
 
 /// Weld segments into polylines and closed loops. Deterministic:
@@ -283,9 +273,7 @@ pub(crate) fn chain(segs: &[Seg]) -> Vec<Vec<Point3>> {
                         pick = Some((i, flipped, false));
                     }
                 }
-                let Some((i, flipped, closing)) = pick else {
-                    break;
-                };
+                let Some((i, flipped, closing)) = pick else { break };
                 used[i] = true;
                 let (far, fk) = if flipped {
                     (segs[i].c0, segs[i].k0)

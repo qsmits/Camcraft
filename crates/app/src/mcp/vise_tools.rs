@@ -11,10 +11,7 @@
 
 use super::setup_tools::{cmd_err, loc_view, obj, opt_nums, point, setup_or_active};
 use super::tools::{Tool, req_str};
-use crate::commands::{
-    Command, ConfirmHang, InsertVise, SeatFixture, SetVise, VisePlacement, vise_raise::RaiseInVise,
-    vise_turn_place::TurnAndPlace,
-};
+use crate::commands::{Command, ConfirmHang, InsertVise, SeatFixture, SetVise, VisePlacement, vise_raise::RaiseInVise, vise_turn_place::TurnAndPlace};
 use crate::fixture;
 use crate::geometry::IDENTITY_Q;
 use crate::model;
@@ -25,62 +22,26 @@ use crate::vise::{self, ViseParams, ViseStyle};
 use serde_json::{Map, Value, json};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool {
-        name: "add_builtin_vise",
-        description: "Place a built-in generic milling vise (size table: 3-8 in, 100-200 mm jaw widths, and the 5-axis self-centering 52/75/80/125 mm rows) as a fixture of a setup - the active one by default. Either fit it to the setup's stock - in a setup that takes over the machined stock, to that stock, refused by name when it is out of date - (optional turn_deg: 0, 90, 180 or 270 degrees about Z, default 0; standard: fixed jaw on the stock's +Y side at 0 deg, -X at 90 deg, -Y at 180 deg, +X at 270 deg, centred along the jaws, floor under the stock, jaws opened to the clamped width; self-centering: centred on the stock in X and Y, jaws closed to the clamped width within the clamping range; with a grip step - dimensions grip_depth/grip_width, not beside the lip_height/lip_depth dovetail - the stock sits on the step's ledge grip_depth below the jaw top, the frame origin is that ledge and the vise floor sits jaw_height - grip_depth lower) or place its frame (standard: origin = the fixed jaw's clamping face, centred, at the floor, jaws open toward -Y; self-centering: origin = the centre between the jaws at the floor, or at the ledge with a grip step) at a position/rotation with an opening. Optional dimension overrides in mm. One undoable step; nonsense dimensions are refused by name.",
-        schema: s_add,
-        run: add_builtin_vise,
-    },
-    Tool {
-        name: "seat_fixture",
-        description: "Answer a finding of verify on a fixture that does not stand at the stock of its setup: the machined stock which the setup takes over from the setup before it, or its own stock when that changed after the fixture was placed. Without hangs: seat the built-in vise (with the parallels in it), the lathe chuck, or the fixture plate with its mod vise at that stock - it goes up or down to the lowest face and the jaws close on the real width. What the vise stands on or is bolted to goes up or down with it; when that must stay (it is at the stock too, it would come into another fixture, the lift is too large, or the machine states no table to go down to), the vise goes alone and left_behind says why and which gap is left. moved names each fixture that changed. With hangs: true: confirm that the part hangs in the jaws at the height that the document shows, with a gap under it (parallels taken out); it covers the height only, never a jaw that does not touch, and it ends when the stock, the jaws, the parallels or the pose change. One undoable step; refused by name when there is nothing to answer or that stock is not known.",
-        schema: s_seat,
-        run: seat_fixture,
-    },
-    Tool {
-        name: "set_vise",
-        description: "Change a placed built-in vise: its jaw opening in mm, or from_stock to open the jaws to the setup's stock as the vise stands, and/or dimension overrides in mm. Or above: raise the stock on parallels in it. The mesh is regenerated; one undoable step.",
-        schema: s_set,
-        run: set_vise,
-    },
+    Tool { name: "add_builtin_vise", description: "Place a built-in generic milling vise (size table: 3-8 in, 100-200 mm jaw widths, and the 5-axis self-centering 52/75/80/125 mm rows) as a fixture of a setup - the active one by default. Either fit it to the setup's stock - in a setup that takes over the machined stock, to that stock, refused by name when it is out of date - (optional turn_deg: 0, 90, 180 or 270 degrees about Z, default 0; standard: fixed jaw on the stock's +Y side at 0 deg, -X at 90 deg, -Y at 180 deg, +X at 270 deg, centred along the jaws, floor under the stock, jaws opened to the clamped width; self-centering: centred on the stock in X and Y, jaws closed to the clamped width within the clamping range; with a grip step - dimensions grip_depth/grip_width, not beside the lip_height/lip_depth dovetail - the stock sits on the step's ledge grip_depth below the jaw top, the frame origin is that ledge and the vise floor sits jaw_height - grip_depth lower) or place its frame (standard: origin = the fixed jaw's clamping face, centred, at the floor, jaws open toward -Y; self-centering: origin = the centre between the jaws at the floor, or at the ledge with a grip step) at a position/rotation with an opening. Optional dimension overrides in mm. One undoable step; nonsense dimensions are refused by name.", schema: s_add, run: add_builtin_vise },
+    Tool { name: "seat_fixture", description: "Answer a finding of verify on a fixture that does not stand at the stock of its setup: the machined stock which the setup takes over from the setup before it, or its own stock when that changed after the fixture was placed. Without hangs: seat the built-in vise (with the parallels in it), the lathe chuck, or the fixture plate with its mod vise at that stock - it goes up or down to the lowest face and the jaws close on the real width. What the vise stands on or is bolted to goes up or down with it; when that must stay (it is at the stock too, it would come into another fixture, the lift is too large, or the machine states no table to go down to), the vise goes alone and left_behind says why and which gap is left. moved names each fixture that changed. With hangs: true: confirm that the part hangs in the jaws at the height that the document shows, with a gap under it (parallels taken out); it covers the height only, never a jaw that does not touch, and it ends when the stock, the jaws, the parallels or the pose change. One undoable step; refused by name when there is nothing to answer or that stock is not known.", schema: s_seat, run: seat_fixture },
+    Tool { name: "set_vise", description: "Change a placed built-in vise: its jaw opening in mm, or from_stock to open the jaws to the setup's stock as the vise stands, and/or dimension overrides in mm. Or above: raise the stock on parallels in it. The mesh is regenerated; one undoable step.", schema: s_set, run: set_vise },
 ];
 
 const DIMS: [&str; 15] = [
-    "jaw_width",
-    "jaw_height",
-    "jaw_thickness",
-    "jaw_body_depth",
-    "max_opening",
-    "length",
-    "width",
-    "base_height",
-    "housing_length",
-    "housing_height",
-    "min_opening",
-    "lip_height",
-    "lip_depth",
-    "grip_depth",
-    "grip_width",
+    "jaw_width", "jaw_height", "jaw_thickness", "jaw_body_depth", "max_opening", "length", "width", "base_height", "housing_length",
+    "housing_height", "min_opening", "lip_height", "lip_depth", "grip_depth", "grip_width",
 ];
 
 /// `p` with every dimension `dims` names replaced.
 fn with_dims(mut p: ViseParams, a: &Map<String, Value>) -> Result<ViseParams, String> {
-    let Some(d) = a.get("dimensions") else {
-        return Ok(p);
-    };
-    let d = d
-        .as_object()
-        .ok_or("\"dimensions\" must be an object of mm lengths")?;
+    let Some(d) = a.get("dimensions") else { return Ok(p) };
+    let d = d.as_object().ok_or("\"dimensions\" must be an object of mm lengths")?;
     for (k, v) in d {
-        let v = v
-            .as_f64()
-            .ok_or_else(|| format!("dimension \"{k}\" must be a number of mm"))?;
+        let v = v.as_f64().ok_or_else(|| format!("dimension \"{k}\" must be a number of mm"))?;
         let slot = match k.as_str() {
             "min_opening" | "lip_height" | "lip_depth" | "grip_depth" | "grip_width" => {
                 let ViseStyle::SelfCentering(sc) = &mut p.style else {
-                    return Err(format!(
-                        "dimension \"{k}\" is a self-centering vise's; this one is a standard vise"
-                    ));
+                    return Err(format!("dimension \"{k}\" is a self-centering vise's; this one is a standard vise"));
                 };
                 match k.as_str() {
                     "min_opening" => &mut sc.min_opening,
@@ -100,12 +61,7 @@ fn with_dims(mut p: ViseParams, a: &Map<String, Value>) -> Result<ViseParams, St
             "base_height" => &mut p.base_height,
             "housing_length" => &mut p.housing_length,
             "housing_height" => &mut p.housing_height,
-            other => {
-                return Err(format!(
-                    "unknown vise dimension \"{other}\" (one of {})",
-                    DIMS.join(", ")
-                ));
-            }
+            other => return Err(format!("unknown vise dimension \"{other}\" (one of {})", DIMS.join(", "))),
         };
         *slot = v;
     }
@@ -115,10 +71,7 @@ fn with_dims(mut p: ViseParams, a: &Map<String, Value>) -> Result<ViseParams, St
 fn opt_f64(a: &Map<String, Value>, key: &str) -> Result<Option<f64>, String> {
     match a.get(key) {
         None | Some(Value::Null) => Ok(None),
-        Some(v) => v
-            .as_f64()
-            .map(Some)
-            .ok_or_else(|| format!("\"{key}\" must be a number")),
+        Some(v) => v.as_f64().map(Some).ok_or_else(|| format!("\"{key}\" must be a number")),
     }
 }
 
@@ -172,30 +125,16 @@ fn add_builtin_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
     } else {
         let pos = opt_nums::<3>(a, "position")?.unwrap_or([0.0; 3]);
         let rot = opt_nums::<4>(a, "rotation")?.unwrap_or(IDENTITY_Q);
-        VisePlacement::At(Location {
-            pos: point(pos),
-            rot,
-        })
+        VisePlacement::At(Location { pos: point(pos), rot })
     };
     if matches!(a.get("turn_part"), Some(Value::Bool(true))) {
-        let setup = target
-            .filter(|_| fit)
-            .ok_or("\"turn_part\" needs a declared setup and \"fit_to_stock\": true")?;
-        let cmd = TurnAndPlace::new(
-            env.session.world(),
-            &setup,
-            &params,
-            turn_deg.unwrap_or(0.0),
-        )
-        .map_err(cmd_err)?;
+        let setup = target.filter(|_| fit).ok_or("\"turn_part\" needs a declared setup and \"fit_to_stock\": true")?;
+        let cmd = TurnAndPlace::new(env.session.world(), &setup, &params, turn_deg.unwrap_or(0.0)).map_err(cmd_err)?;
         let (new, moved) = (cmd.vise().to_owned(), cmd.moved().to_vec());
         edit(env, cmd);
-        return Ok(
-            json!({ "fixture": new, "setup": setup, "part_turned_deg": 90, "moved": moved, "below_the_table": below(env, Some(&setup)) }),
-        );
+        return Ok(json!({ "fixture": new, "setup": setup, "part_turned_deg": 90, "moved": moved, "below_the_table": below(env, Some(&setup)) }));
     }
-    let cmd = InsertVise::new(env.session.world(), &params, target.as_deref(), placement)
-        .map_err(cmd_err)?;
+    let cmd = InsertVise::new(env.session.world(), &params, target.as_deref(), placement).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
     let view = cmd.params().map(params_view);
     let loc = cmd.location();
@@ -225,21 +164,13 @@ fn set_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     }
     if let Some(above) = opt_f64(a, "above")? {
         if from_stock || opening.is_some() || a.contains_key("dimensions") {
-            return Err(
-                "\"above\" stands alone: it raises the stock on parallels and closes nothing"
-                    .into(),
-            );
+            return Err("\"above\" stands alone: it raises the stock on parallels and closes nothing".into());
         }
-        let setup = model::find_by_name(env.session.world(), name)
-            .and_then(|e| fixture::def_of(env.session.world(), &e))
-            .and_then(|d| d.setup);
-        let cmd = RaiseInVise::new(env.session.world(), setup.as_deref(), name, above)
-            .map_err(cmd_err)?;
+        let setup = model::find_by_name(env.session.world(), name).and_then(|e| fixture::def_of(env.session.world(), &e)).and_then(|d| d.setup);
+        let cmd = RaiseInVise::new(env.session.world(), setup.as_deref(), name, above).map_err(cmd_err)?;
         let (height, moved) = (cmd.height().map(fnum), cmd.moved().to_vec());
         edit(env, cmd);
-        return Ok(
-            json!({ "fixture": name, "above": fnum(above), "parallels": height, "moved": moved, "below_the_table": below(env, setup.as_deref()) }),
-        );
+        return Ok(json!({ "fixture": name, "above": fnum(above), "parallels": height, "moved": moved, "below_the_table": below(env, setup.as_deref()) }));
     }
     let params = with_dims(current, a)?;
     let params = match opening {
@@ -265,24 +196,15 @@ fn seat_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
         return Ok(json!({ "fixture": name, "hangs": true }));
     }
     let cmd = SeatFixture::new(env.session.world(), name).map_err(cmd_err)?;
-    let (f, moved, left) = (
-        cmd.finding().clone(),
-        cmd.moved().to_vec(),
-        cmd.left().map(str::to_owned),
-    );
+    let (f, moved, left) = (cmd.finding().clone(), cmd.moved().to_vec(), cmd.left().map(str::to_owned));
     edit(env, cmd);
     let grip = f.opening.map(|(_, to)| fnum(to));
-    Ok(
-        json!({ "fixture": name, "setup": f.setup, "up": fnum(f.up), "grip": grip, "change": f.change(), "moved": moved, "left_behind": left }),
-    )
+    Ok(json!({ "fixture": name, "setup": f.setup, "up": fnum(f.up), "grip": grip, "change": f.change(), "moved": moved, "left_behind": left }))
 }
 
 /// The fixtures that end below the machine table, each with how far.
 pub(super) fn below(env: &Env, setup: Option<&str>) -> Vec<Value> {
-    fixture::below_the_table(env.session.world(), setup)
-        .into_iter()
-        .map(|(n, by)| json!({ "fixture": n, "by": fnum(by) }))
-        .collect()
+    fixture::below_the_table(env.session.world(), setup).into_iter().map(|(n, by)| json!({ "fixture": n, "by": fnum(by) })).collect()
 }
 
 fn s_seat() -> Value {
@@ -296,15 +218,8 @@ fn s_seat() -> Value {
 }
 
 fn dims_schema() -> Value {
-    let props: Map<String, Value> = DIMS
-        .iter()
-        .map(|d| {
-            (
-                (*d).to_owned(),
-                json!({ "type": "number", "description": "mm" }),
-            )
-        })
-        .collect();
+    let props: Map<String, Value> =
+        DIMS.iter().map(|d| ((*d).to_owned(), json!({ "type": "number", "description": "mm" }))).collect();
     json!({ "type": "object", "properties": props, "additionalProperties": false,
         "description": "Override the size's dimensions (mm)." })
 }

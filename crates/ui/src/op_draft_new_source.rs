@@ -29,11 +29,7 @@ pub(super) fn plate(centres: [XY; 2], off: XY) -> Mesh {
     for ((x, y), cell) in centres.into_iter().zip([-15.0, 15.0]) {
         let wall = |i: i32, z| {
             let angle = std::f64::consts::PI * (f64::from(i % 12) / 6.0 - 0.25);
-            Point3::new(
-                off.0 + x + 4.0 * angle.cos(),
-                off.1 + y + 4.0 * angle.sin(),
-                z,
-            )
+            Point3::new(off.0 + x + 4.0 * angle.cos(), off.1 + y + 4.0 * angle.sin(), z)
         };
         let rim = |i: i32, z| {
             let t = -15.0 + 10.0 * f64::from(i % 3);
@@ -66,104 +62,40 @@ pub(super) fn job(kind: OpType, b: Mesh) -> State {
     let mut st = State::new();
     let w = &st.world;
     let h = &mut st.history;
-    let solid = |y: f64| {
-        Mesh::from_facets(
-            cube(
-                Point3::new(-30.0, y - 15.0, -5.0),
-                Point3::new(30.0, y + 15.0, 2.0),
-            )
-            .facets
-            .to_vec(),
-        )
-    };
-    let (a, b) = if kind == OpType::Drill {
-        (plate(A, (0.0, 0.0)), b)
-    } else {
-        (solid(0.0), solid(40.0))
-    };
+    let solid = |y: f64| Mesh::from_facets(cube(Point3::new(-30.0, y - 15.0, -5.0), Point3::new(30.0, y + 15.0, 2.0)).facets.to_vec());
+    let (a, b) = if kind == OpType::Drill { (plate(A, (0.0, 0.0)), b) } else { (solid(0.0), solid(40.0)) };
     h.execute(w, ImportModel::from_mesh("A", a));
     h.execute(w, ImportModel::from_mesh("B", b));
     h.execute(w, CreateSetup::new(w, None, None).unwrap());
-    let stock = StockShape::Box {
-        dx: 200.0,
-        dy: 200.0,
-        dz: 10.0,
-    };
-    h.execute(
-        w,
-        SetStock::new(
-            w,
-            stock,
-            Location {
-                pos: Point3::new(0.0, 0.0, -5.0),
-                ..Default::default()
-            },
-        )
-        .unwrap(),
-    );
+    let stock = StockShape::Box { dx: 200.0, dy: 200.0, dz: 10.0 };
+    h.execute(w, SetStock::new(w, stock, Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() }).unwrap());
     for name in ["DR-0600", "EM-0600-4FL"] {
-        let tool = camcraft_app::tools::catalog()
-            .into_iter()
-            .find(|(t, _)| *t == name)
-            .unwrap()
-            .1;
+        let tool = camcraft_app::tools::catalog().into_iter().find(|(t, _)| *t == name).unwrap().1;
         h.execute(w, AddTool::new(w, name, tool).unwrap());
     }
     st.run(CommandKind::ActivateSetup(Some("Setup1".into())));
     let src = SrcRef::Entity("A".into());
     let mut params = operation::seed_params(kind.ordinal());
-    let tool = if kind == OpType::Drill {
-        "DR-0600"
-    } else {
-        "EM-0600-4FL"
-    };
-    let cutter = model::find_by_name(&st.world, tool)
-        .and_then(|e| model::tool_of(&st.world, &e))
-        .unwrap();
+    let tool = if kind == OpType::Drill { "DR-0600" } else { "EM-0600-4FL" };
+    let cutter = model::find_by_name(&st.world, tool).and_then(|e| model::tool_of(&st.world, &e)).unwrap();
     operation::seed_for_tool(&st.world, &mut params, &cutter);
     match &mut params {
-        OpParams::Drill {
-            holes,
-            top_z,
-            bottom_z,
-            clearance_z,
-            ..
-        } => {
+        OpParams::Drill { holes, top_z, bottom_z, clearance_z, .. } => {
             *holes = operation::holes_of(&st.world, Some("Setup1"), &src).unwrap();
             holes.sort_by(|a, b| a.xy.x.total_cmp(&b.xy.x));
             (*top_z, *bottom_z, *clearance_z) = (Height::fixed(5.0), None, Height::fixed(25.0));
         }
-        OpParams::Slot {
-            a,
-            b,
-            width,
-            top_z,
-            bottom_z,
-            clearance_z,
-            ..
-        } => {
+        OpParams::Slot { a, b, width, top_z, bottom_z, clearance_z, .. } => {
             (*a, *b, *width) = (Point2::new(-10.0, 6.0), Point2::new(10.0, 6.0), 10.0);
-            (*top_z, *bottom_z, *clearance_z) =
-                (Height::fixed(5.0), Height::fixed(3.0), Height::fixed(25.0));
+            (*top_z, *bottom_z, *clearance_z) = (Height::fixed(5.0), Height::fixed(3.0), Height::fixed(25.0));
         }
-        OpParams::Contour {
-            lead,
-            top_z,
-            bottom_z,
-            clearance_z,
-            ..
-        } => {
+        OpParams::Contour { lead, top_z, bottom_z, clearance_z, .. } => {
             *lead = Lead::None;
-            (*top_z, *bottom_z, *clearance_z) =
-                (Height::fixed(5.0), Height::fixed(3.0), Height::fixed(25.0));
+            (*top_z, *bottom_z, *clearance_z) = (Height::fixed(5.0), Height::fixed(3.0), Height::fixed(25.0));
         }
         other => panic!("{other:?}"),
     }
-    let src = if kind == OpType::Contour {
-        edges(&st, "A")
-    } else {
-        src
-    };
+    let src = if kind == OpType::Contour { edges(&st, "A") } else { src };
     let made = CreateOperation::new(&st.world, "Cut", tool, src, params).unwrap();
     st.execute_edit(made);
     open(&mut st, "Cut");
@@ -174,20 +106,9 @@ pub(super) fn job(kind: OpType, b: Mesh) -> State {
 fn edges(st: &State, name: &str) -> SrcRef {
     let e = model::find_by_name(&st.world, name).unwrap();
     let f = model::features_of(&st.world, &e).unwrap();
-    SrcRef::Selection(
-        feature::chains(&f)
-            .into_iter()
-            .filter(|c| {
-                feature::chain_points(&f, c)
-                    .iter()
-                    .all(|p| (p[2] - 2.0).abs() < 1e-9)
-            })
-            .map(|c| GeoSel {
-                entity: name.into(),
-                feature: FeatureSel::Chain(c.id),
-            })
-            .collect(),
-    )
+    SrcRef::Selection(feature::chains(&f).into_iter()
+        .filter(|c| feature::chain_points(&f, c).iter().all(|p| (p[2] - 2.0).abs() < 1e-9))
+        .map(|c| GeoSel { entity: name.into(), feature: FeatureSel::Chain(c.id) }).collect())
 }
 
 pub(super) fn agent(st: &mut State, name: &str, args: serde_json::Value) -> bool {
@@ -197,8 +118,7 @@ pub(super) fn agent(st: &mut State, name: &str, args: serde_json::Value) -> bool
     let (req, rx) = mcp::Request::pair(line);
     tx.send(req).unwrap();
     st.drain_actions();
-    let v: serde_json::Value =
-        serde_json::from_str(&rx.try_recv().expect("answered").expect("line")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&rx.try_recv().expect("answered").expect("line")).unwrap();
     v["result"]["isError"] == serde_json::json!(false)
 }
 
@@ -212,16 +132,9 @@ pub(super) fn frames(st: &mut State, n: usize) {
 pub(super) fn places(p: &OpParams) -> Vec<XY> {
     let round = |v: f64| (v * 1000.0).round() / 1000.0;
     match p {
-        OpParams::Drill { holes, .. } => holes
-            .iter()
-            .map(|h| (round(h.xy.x), round(h.xy.y)))
-            .collect(),
+        OpParams::Drill { holes, .. } => holes.iter().map(|h| (round(h.xy.x), round(h.xy.y))).collect(),
         OpParams::Slot { a, b, .. } => vec![(round(a.x), round(a.y)), (round(b.x), round(b.y))],
-        OpParams::Contour { picks, .. } => picks
-            .start
-            .iter()
-            .map(|s| (round(s.xy.x), round(s.xy.y)))
-            .collect(),
+        OpParams::Contour { picks, .. } => picks.start.iter().map(|s| (round(s.xy.x), round(s.xy.y))).collect(),
         other => panic!("{other:?}"),
     }
 }
@@ -236,14 +149,9 @@ pub(super) fn post(st: &mut State) -> String {
             format!("STOP {}", e.chars().take(160).collect::<String>())
         }
         Ok(p) => {
-            let (mut x, mut y, mut z, mut cycle, mut above) =
-                (None::<f64>, None::<f64>, 99.0, false, true);
+            let (mut x, mut y, mut z, mut cycle, mut above) = (None::<f64>, None::<f64>, 99.0, false, true);
             let mut out: Vec<XY> = Vec::new();
-            for line in p
-                .program
-                .lines()
-                .filter(|l| !l.starts_with('(') && !l.contains("G28") && !l.contains("G53"))
-            {
+            for line in p.program.lines().filter(|l| !l.starts_with('(') && !l.contains("G28") && !l.contains("G53")) {
                 for w in line.split_whitespace() {
                     match (w.split_at(1), w) {
                         (_, "G73" | "G81" | "G82" | "G83") => cycle = true,
@@ -267,17 +175,14 @@ pub(super) fn post(st: &mut State) -> String {
 }
 
 pub(super) fn note(st: &State) -> Vec<String> {
-    model::operation_meta_of(&st.world, &model::find_by_name(&st.world, "Cut").unwrap())
-        .needs_review
+    model::operation_meta_of(&st.world, &model::find_by_name(&st.world, "Cut").unwrap()).needs_review
 }
 
 pub(super) fn edit(kind: OpType, p: &mut OpParams) {
     match (kind, p) {
         (OpType::Drill, OpParams::Drill { holes, .. }) => drop(holes.remove(0)),
         (OpType::Slot, OpParams::Slot { b, .. }) => *b = Point2::new(20.0, 6.0),
-        (OpType::Contour, OpParams::Contour { picks, .. }) => {
-            picks.start = vec![PathPick::xy(Point2::new(30.0, 0.0))]
-        }
+        (OpType::Contour, OpParams::Contour { picks, .. }) => picks.start = vec![PathPick::xy(Point2::new(30.0, 0.0))],
         _ => panic!("{kind:?}"),
     }
 }
@@ -292,18 +197,8 @@ struct End {
 }
 
 const TURNS: [&str; 12] = [
-    "none",
-    "A before",
-    "B before",
-    "A between",
-    "B between",
-    "A after",
-    "B after",
-    "turn before",
-    "turn between",
-    "undo of an earlier move of B between",
-    "B and its undo between",
-    "turn and its undo between",
+    "none", "A before", "B before", "A between", "B between", "A after", "B after", "turn before", "turn between",
+    "undo of an earlier move of B between", "B and its undo between", "turn and its undo between",
 ];
 
 /// Edit the page on plate A, take plate B as the Source, wait `n` frames, Apply
@@ -312,11 +207,7 @@ const TURNS: [&str; 12] = [
 fn case(kind: OpType, b: Mesh, pending: bool, turn: &str, n: usize) -> End {
     let mut st = job(kind, b);
     if turn.starts_with("undo") {
-        assert!(agent(
-            &mut st,
-            "move_model",
-            serde_json::json!({ "name": "B", "position": [0.0, 40.0, 0.0] })
-        ));
+        assert!(agent(&mut st, "move_model", serde_json::json!({ "name": "B", "position": [0.0, 40.0, 0.0] })));
         st.sync_ops_ui();
     }
     let go = |st: &mut State| {
@@ -324,16 +215,8 @@ fn case(kind: OpType, b: Mesh, pending: bool, turn: &str, n: usize) -> End {
             return st.run(CommandKind::Undo);
         }
         let ok = match &turn[..1] {
-            "t" => agent(
-                st,
-                "turn_part",
-                serde_json::json!({ "setup": "Setup1", "deg": [0.0, 0.0, 180.0] }),
-            ),
-            body => agent(
-                st,
-                "move_model",
-                serde_json::json!({ "name": body, "position": [10.0, 0.0, 0.0] }),
-            ),
+            "t" => agent(st, "turn_part", serde_json::json!({ "setup": "Setup1", "deg": [0.0, 0.0, 180.0] })),
+            body => agent(st, "move_model", serde_json::json!({ "name": body, "position": [10.0, 0.0, 0.0] })),
         };
         assert!(ok, "{turn}");
         if turn.contains("its undo") {
@@ -347,11 +230,7 @@ fn case(kind: OpType, b: Mesh, pending: bool, turn: &str, n: usize) -> End {
         go(&mut st);
         st.sync_ops_ui();
     }
-    let to = if kind == OpType::Contour {
-        edges(&st, "B")
-    } else {
-        SrcRef::Entity("B".into())
-    };
+    let to = if kind == OpType::Contour { edges(&st, "B") } else { SrcRef::Entity("B".into()) };
     st.op_ui.set_src(&to);
     if turn.ends_with("between") {
         go(&mut st);
@@ -367,26 +246,14 @@ fn case(kind: OpType, b: Mesh, pending: bool, turn: &str, n: usize) -> End {
     frames(&mut st, 2);
     let op = live(&st, "Cut");
     assert_eq!(op.src, to, "{turn}");
-    assert!(
-        !st.has_page_edits() && places(&st.op_ui.params) == places(&op.params),
-        "{turn}: the page shows what is stored"
-    );
-    End {
-        at: places(&op.params),
-        waits: note(&st).iter().any(|s| s == ELSEWHERE),
-        program: post(&mut st),
-        said,
-    }
+    assert!(!st.has_page_edits() && places(&st.op_ui.params) == places(&op.params), "{turn}: the page shows what is stored");
+    End { at: places(&op.params), waits: note(&st).iter().any(|s| s == ELSEWHERE), program: post(&mut st), said }
 }
 
 /// The same result for 0, 1 and 5 frames between the Source and Apply.
 fn each_frame(kind: OpType, b: &dyn Fn() -> Mesh, pending: bool, turn: &str) -> End {
     let [now, one, five] = [0, 1, 5].map(|n| case(kind, b(), pending, turn, n));
-    assert_eq!(
-        (&now, &now),
-        (&one, &five),
-        "{kind:?} {turn}: the frames count"
-    );
+    assert_eq!((&now, &now), (&one, &five), "{kind:?} {turn}: the frames count");
     now
 }
 
@@ -406,18 +273,11 @@ fn a_list_that_is_not_on_the_new_source_waits() {
         };
         assert!(end.program.starts_with("STOP"), "{turn}: {end:?}");
         assert_eq!(end.at, [want], "{turn}");
-        assert!(
-            end.waits && (end.said || turn.ends_with("after")),
-            "{turn}: {end:?}"
-        );
+        assert!(end.waits && (end.said || turn.ends_with("after")), "{turn}: {end:?}");
     }
     // The stored list of plate A is not on plate B either.
     let end = each_frame(OpType::Drill, &away, false, "none");
-    assert_eq!(
-        (end.at.len(), end.waits, end.said),
-        (2, true, true),
-        "{end:?}"
-    );
+    assert_eq!((end.at.len(), end.waits, end.said), (2, true, true), "{end:?}");
     assert!(end.program.starts_with("STOP"), "{end:?}");
 }
 
@@ -426,11 +286,7 @@ fn a_list_that_is_not_on_the_new_source_waits() {
 fn a_list_that_is_on_the_new_source_too_stays_and_goes_with_it() {
     let same = || plate([(-10.0, 0.0), (15.0, 3.0)], (0.0, 0.0));
     let end = each_frame(OpType::Drill, &same, true, "none");
-    assert_eq!(
-        (end.at.clone(), end.waits, end.said),
-        (vec![(15.0, 3.0)], false, false),
-        "{end:?}"
-    );
+    assert_eq!((end.at.clone(), end.waits, end.said), (vec![(15.0, 3.0)], false, false), "{end:?}");
     assert_eq!(end.program, "POST [(15.0, 3.0)]");
     // The list is of plate A until Apply, so plate B takes it along only after it.
     for (turn, x, waits) in [("B between", 15.0, true), ("B after", 25.0, false)] {
@@ -451,17 +307,11 @@ fn holes_that_are_picked_on_the_new_source_stay() {
         st.op_ui.set_src(&to);
         frames(&mut st, n);
         let found = operation::holes_of(&st.world, Some("Setup1"), &to).unwrap();
-        let OpParams::Drill { holes, .. } = &mut st.op_ui.params else {
-            panic!("a drill")
-        };
+        let OpParams::Drill { holes, .. } = &mut st.op_ui.params else { panic!("a drill") };
         *holes = found.into_iter().filter(|h| h.xy.x > 0.0).collect();
         st.apply_operation_params("Cut");
         frames(&mut st, 1);
-        assert_eq!(
-            (places(&live(&st, "Cut").params), note(&st)),
-            (vec![(15.0, 43.0)], Vec::new()),
-            "{n}"
-        );
+        assert_eq!((places(&live(&st, "Cut").params), note(&st)), (vec![(15.0, 43.0)], Vec::new()), "{n}");
         assert_eq!(post(&mut st), "POST [(15.0, 43.0)]", "{n}");
     }
 }
@@ -472,28 +322,10 @@ fn holes_that_are_picked_on_the_new_source_stay() {
 #[test]
 fn the_ends_of_a_slot_stay_as_the_page_shows_them() {
     let away = || plate(A, (0.0, 40.0));
-    for (turn, x) in [
-        ("none", 0.0),
-        ("A before", 10.0),
-        ("B before", 0.0),
-        ("A between", 10.0),
-        ("B between", 0.0),
-        ("undo of an earlier move of B between", 0.0),
-        ("B and its undo between", 0.0),
-        ("A after", 0.0),
-        ("B after", 10.0),
-    ] {
+    for (turn, x) in [("none", 0.0), ("A before", 10.0), ("B before", 0.0), ("A between", 10.0), ("B between", 0.0), ("undo of an earlier move of B between", 0.0), ("B and its undo between", 0.0), ("A after", 0.0), ("B after", 10.0)] {
         let end = each_frame(OpType::Slot, &away, true, turn);
-        assert_eq!(
-            (end.at, end.waits),
-            (vec![(x - 10.0, 6.0), (x + 20.0, 6.0)], false),
-            "{turn}"
-        );
-        assert_eq!(
-            end.program,
-            format!("POST [({:?}, 4.0)]", x - 10.0),
-            "{turn}"
-        );
+        assert_eq!((end.at, end.waits), (vec![(x - 10.0, 6.0), (x + 20.0, 6.0)], false), "{turn}");
+        assert_eq!(end.program, format!("POST [({:?}, 4.0)]", x - 10.0), "{turn}");
     }
 }
 
@@ -504,11 +336,7 @@ fn a_start_that_is_not_on_the_new_source_is_refused() {
     let away = || plate(A, (0.0, 40.0));
     for turn in TURNS {
         let end = each_frame(OpType::Contour, &away, true, turn);
-        assert!(
-            end.program
-                .starts_with("STOP Cut: its last generation failed"),
-            "{turn}: {end:?}"
-        );
+        assert!(end.program.starts_with("STOP Cut: its last generation failed"), "{turn}: {end:?}");
     }
 }
 
@@ -518,13 +346,7 @@ fn a_source_of_an_agent_makes_the_post_wait_too() {
     let mut st = job(OpType::Drill, plate(A, (0.0, 40.0)));
     edit(OpType::Drill, &mut st.op_ui.params);
     st.page_before_commands();
-    let cmd = camcraft_app::commands::EditOperationLinks::new(
-        &st.world,
-        "Cut",
-        None,
-        Some(SrcRef::Entity("B".into())),
-    )
-    .unwrap();
+    let cmd = camcraft_app::commands::EditOperationLinks::new(&st.world, "Cut", None, Some(SrcRef::Entity("B".into()))).unwrap();
     st.execute_edit(cmd);
     st.page_to_the_part();
     assert!(note(&st).iter().any(|s| s == ELSEWHERE));
@@ -533,32 +355,16 @@ fn a_source_of_an_agent_makes_the_post_wait_too() {
     frames(&mut st, 1);
     // The list of the page is of plate A: it does not land on plate B, and says so.
     assert_eq!(places(&live(&st, "Cut").params), A);
-    assert!(
-        [Lost::NOTES[0], ELSEWHERE]
-            .iter()
-            .all(|n| note(&st).iter().any(|s| s == n)),
-        "{:?}",
-        note(&st)
-    );
+    assert!([Lost::NOTES[0], ELSEWHERE].iter().all(|n| note(&st).iter().any(|s| s == n)), "{:?}", note(&st));
     assert!(post(&mut st).starts_with("STOP"));
     // The edges of plate B by the tool of the agent, on a slot.
     let mut st = job(OpType::Contour, plate(A, (0.0, 40.0)));
     edit(OpType::Contour, &mut st.op_ui.params);
-    let SrcRef::Selection(items) = edges(&st, "B") else {
-        panic!("edges")
-    };
+    let SrcRef::Selection(items) = edges(&st, "B") else { panic!("edges") };
     let picks: Vec<_> = items.iter().map(|g| serde_json::json!({ "model": "B", "id": match &g.feature { FeatureSel::Chain(c) => format!("chain:{c:#018x}"), other => panic!("{other:?}") } })).collect();
-    assert!(agent(
-        &mut st,
-        "set_operation_geometry",
-        serde_json::json!({ "operation": "Cut", "picks": picks })
-    ));
+    assert!(agent(&mut st, "set_operation_geometry", serde_json::json!({ "operation": "Cut", "picks": picks })));
     frames(&mut st, 1);
     st.apply_operation_params("Cut");
     frames(&mut st, 1);
-    assert!(
-        post(&mut st).starts_with("STOP") && note(&st) == [Lost::NOTES[1]],
-        "{:?}",
-        note(&st)
-    );
+    assert!(post(&mut st).starts_with("STOP") && note(&st) == [Lost::NOTES[1]], "{:?}", note(&st));
 }

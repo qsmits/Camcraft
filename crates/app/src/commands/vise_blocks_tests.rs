@@ -7,17 +7,7 @@ use crate::commands::{ConfirmHang, TagFixture};
 
 /// A block 10 long and 10 high.
 fn block(j: &mut Job, width: f64, to: Location) -> String {
-    let cmd = InsertAccessory::new(
-        &j.w,
-        &Accessory::Block {
-            length: 10.0,
-            width,
-            height: 10.0,
-        },
-        j.setup,
-        AccessoryPlacement::At(to),
-    )
-    .expect("a block");
+    let cmd = InsertAccessory::new(&j.w, &Accessory::Block { length: 10.0, width, height: 10.0 }, j.setup, AccessoryPlacement::At(to)).expect("a block");
     let name = cmd.name().to_owned();
     j.h.execute(&j.w, cmd);
     name
@@ -26,20 +16,11 @@ fn block(j: &mut Job, width: f64, to: Location) -> String {
 /// The steps that would take the block along, or bring a second thing in, stop at it.
 fn stops(j: &Job, v: &str, name: &str, words: &str) {
     let was = j.file();
-    for why in [
-        RaiseInVise::new(&j.w, j.setup, v, 5.0)
-            .err()
-            .map(|e| e.to_string()),
-        j.turn([0.0, 0.0, 180.0]).err(),
-    ] {
+    for why in [RaiseInVise::new(&j.w, j.setup, v, 5.0).err().map(|e| e.to_string()), j.turn([0.0, 0.0, 180.0]).err()] {
         let why = why.expect("refused");
         assert!(why.contains(&format!("'{name}' {words}")), "{why}");
     }
-    assert!(
-        StockInVise::new(&j.w, j.setup, j.block(100.0, 70.0))
-            .moved()
-            .is_empty()
-    );
+    assert!(StockInVise::new(&j.w, j.setup, j.block(100.0, 70.0)).moved().is_empty());
     assert_eq!(j.file(), was);
 }
 
@@ -49,25 +30,11 @@ fn stops(j: &Job, v: &str, name: &str, words: &str) {
 fn a_stop_beside_the_stock_carries_nothing() {
     for tilt in [0.0, 0.2] {
         let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
-        let stop = block(
-            &mut j,
-            10.0,
-            Location {
-                rot: quat_from_axis_angle(0, tilt),
-                ..at(65.0, 0.0, 5.0 * tilt)
-            },
-        );
+        let stop = block(&mut j, 10.0, Location { rot: quat_from_axis_angle(0, tilt), ..at(65.0, 0.0, 5.0 * tilt) });
         let v = j.vise(&listed("125 mm"), VisePlacement::FitStock);
         let f = j.fact(&v);
-        assert!(
-            f.steel == [stop.clone()] && f.sunk.is_empty(),
-            "{tilt}: {f:?}"
-        );
-        assert_eq!(
-            f.sound().map(|s| s.on.clone()),
-            Some(On::Floor),
-            "{tilt}: {f:?}"
-        );
+        assert!(f.steel == [stop.clone()] && f.sunk.is_empty(), "{tilt}: {f:?}");
+        assert_eq!(f.sound().map(|s| s.on.clone()), Some(On::Floor), "{tilt}: {f:?}");
         stops(&j, &v, &stop, "stands in");
     }
 }
@@ -82,32 +49,20 @@ fn a_part_that_hangs_does_not_lie_on_the_stop_beside_it() {
     block(&mut j, 10.0, at(65.0, 0.0, -10.0));
     j.h.execute(&j.w, ConfirmHang::new(&j.w, &v).expect("the word"));
     let f = j.fact(&v);
-    assert!(
-        f.found.is_empty() && f.seat.as_ref().map(|s| &s.on) == Some(&On::Hangs),
-        "{f:?}"
-    );
+    assert!(f.found.is_empty() && f.seat.as_ref().map(|s| &s.on) == Some(&On::Hangs), "{f:?}");
 }
 
 /// A block beside the stock that reaches into the fixed jaw, or into the bed: the jaws cannot
 /// close there. The check does not judge it, and no line says that the hold is right.
 #[test]
 fn no_good_word_with_a_block_in_the_steel_of_the_vise() {
-    for (what, width, to) in [
-        ("a jaw", 40.0, at(65.0, 45.0, 0.0)),
-        ("the bed", 10.0, at(65.0, 0.0, -5.0)),
-    ] {
+    for (what, width, to) in [("a jaw", 40.0, at(65.0, 45.0, 0.0)), ("the bed", 10.0, at(65.0, 0.0, -5.0))] {
         let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
         let name = block(&mut j, width, to);
         let v = j.vise(&listed("125 mm"), VisePlacement::FitStock);
         let f = j.fact(&v);
-        assert!(
-            f.placed && f.seat.is_some() && f.found.is_empty(),
-            "{what}: the input state: {f:?}"
-        );
-        assert!(
-            f.sunk == [name.clone()] && f.sound().is_none(),
-            "{what}: {f:?}"
-        );
+        assert!(f.placed && f.seat.is_some() && f.found.is_empty(), "{what}: the input state: {f:?}");
+        assert!(f.sunk == [name.clone()] && f.sound().is_none(), "{what}: {f:?}");
         stops(&j, &v, &name, "stands in");
     }
 }
@@ -120,14 +75,8 @@ fn no_good_word_beside_a_block_in_the_stock() {
     let side = block(&mut j, 40.0, at(0.0, 45.0, 0.0));
     let v = j.vise(&listed("125 mm"), VisePlacement::FitStock);
     let f = j.fact(&v);
-    assert!(
-        f.placed && f.seat.is_some() && f.steel == [side.clone()],
-        "the input state: {f:?}"
-    );
-    assert!(
-        !f.found.is_empty() && f.found.iter().all(|s| s.fixture == side) && f.sound().is_none(),
-        "{f:?}"
-    );
+    assert!(f.placed && f.seat.is_some() && f.steel == [side.clone()], "the input state: {f:?}");
+    assert!(!f.found.is_empty() && f.found.iter().all(|s| s.fixture == side) && f.sound().is_none(), "{f:?}");
 }
 
 /// "Put the part in the vise" lifts a vise that is 4 mm too low. A stop that stands where the
@@ -142,27 +91,12 @@ fn a_seat_does_not_go_up_into_a_stop() {
         let was = j.file();
         match SeatFixture::new(&j.w, &v) {
             Ok(seat) => {
-                assert!(
-                    goes && seat.moved() == [v.clone()],
-                    "{z}: {:?}",
-                    seat.moved()
-                );
+                assert!(goes && seat.moved() == [v.clone()], "{z}: {:?}", seat.moved());
                 j.h.execute(&j.w, seat);
-                assert_eq!(
-                    j.fact(&v).sound().map(|s| s.on.clone()),
-                    Some(On::Floor),
-                    "{:?}",
-                    j.fact(&v)
-                );
+                assert_eq!(j.fact(&v).sound().map(|s| s.on.clone()), Some(On::Floor), "{:?}", j.fact(&v));
             }
             Err(why) => {
-                assert!(
-                    !goes
-                        && why
-                            .to_string()
-                            .contains(&format!("in the space of '{stop}'")),
-                    "{z}: {why}"
-                );
+                assert!(!goes && why.to_string().contains(&format!("in the space of '{stop}'")), "{z}: {why}");
                 assert_eq!(j.file(), was);
             }
         }
@@ -177,37 +111,16 @@ fn a_raise_does_not_come_down_over_a_stop_in_the_bed() {
         let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
         let v = j.vise(&listed("125 mm"), VisePlacement::FitStock);
         let stop = if of_a_file {
-            j.h.execute(
-                &j.w,
-                ImportModel::from_mesh(
-                    "Stop",
-                    cube(Point3::new(60.0, -5.0, -14.0), Point3::new(70.0, 5.0, -4.0)),
-                ),
-            );
-            j.h.execute(
-                &j.w,
-                TagFixture::new(&j.w, "Stop", j.setup).expect("a fixture"),
-            );
+            j.h.execute(&j.w, ImportModel::from_mesh("Stop", cube(Point3::new(60.0, -5.0, -14.0), Point3::new(70.0, 5.0, -4.0))));
+            j.h.execute(&j.w, TagFixture::new(&j.w, "Stop", j.setup).expect("a fixture"));
             "Stop".to_owned()
         } else {
             block(&mut j, 10.0, at(65.0, 0.0, -14.0))
         };
-        assert!(
-            j.fact(&v).steel.is_empty() && Fit::stands(&j.w, &v),
-            "the input state: {:?}",
-            j.fact(&v)
-        );
+        assert!(j.fact(&v).steel.is_empty() && Fit::stands(&j.w, &v), "the input state: {:?}", j.fact(&v));
         let was = j.file();
-        let why = RaiseInVise::new(&j.w, j.setup, &v, 5.0)
-            .err()
-            .expect("over the stop")
-            .to_string();
-        assert!(
-            why.contains(&format!(
-                "'{stop}' would then stand between the jaws of '{v}'"
-            )),
-            "{why}"
-        );
+        let why = RaiseInVise::new(&j.w, j.setup, &v, 5.0).err().expect("over the stop").to_string();
+        assert!(why.contains(&format!("'{stop}' would then stand between the jaws of '{v}'")), "{why}");
         assert_eq!(j.file(), was);
     }
 }

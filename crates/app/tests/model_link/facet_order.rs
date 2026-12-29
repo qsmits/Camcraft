@@ -72,16 +72,9 @@ fn turned_round(width: f64) -> Vec<camcraft_app::geometry::Triangle> {
 fn the_same_triangles_in_another_order_get_their_own_face_map() {
     let first = block(37.0).facets.to_vec();
     let second = turned_round(37.0);
-    assert_eq!(
-        feature::digest_of(&first),
-        feature::digest_of(&second),
-        "the same content, in another order"
-    );
+    assert_eq!(feature::digest_of(&first), feature::digest_of(&second), "the same content, in another order");
     for tris in [&first, &second, &first] {
-        let (kept, fresh) = (
-            model::features_of_local(tris),
-            feature::features_of_facets(tris),
-        );
+        let (kept, fresh) = (model::features_of_local(tris), feature::features_of_facets(tris));
         assert_eq!(kept.facet_face, fresh.facet_face, "facet to face");
         assert_eq!(kept.facet_patch, fresh.facet_patch, "facet to surface");
         for (k, f) in kept.faces.iter().zip(&fresh.faces) {
@@ -90,11 +83,7 @@ fn the_same_triangles_in_another_order_get_their_own_face_map() {
     }
     // The ids stay free of the order: a stored pick still names its face.
     let ids = |t: &[_]| {
-        let mut v: Vec<_> = model::features_of_local(t)
-            .faces
-            .iter()
-            .map(|f| f.id)
-            .collect();
+        let mut v: Vec<_> = model::features_of_local(t).faces.iter().map(|f| f.id).collect();
         v.sort_unstable();
         v
     };
@@ -111,21 +100,13 @@ fn the_pick_graph_belongs_to_the_facet_order_of_its_mesh() {
     // A click names the face at the facet that it hit: that facet must lie
     // in the plane of the face, and so must each facet of its welded face.
     let off = |f: &feature::Face, t: usize| {
-        [second[t].a, second[t].b, second[t].c].iter().any(|p| {
-            (f.normal[0] * p.x + f.normal[1] * p.y + f.normal[2] * p.z - f.offset).abs() > 1e-9
-        })
+        [second[t].a, second[t].b, second[t].c].iter().any(|p| (f.normal[0] * p.x + f.normal[1] * p.y + f.normal[2] * p.z - f.offset).abs() > 1e-9)
     };
     for t in 0..second.len() {
         let face = &g.features.faces[g.features.facet_face[t] as usize];
-        assert!(
-            !off(face, t),
-            "facet {t} is given to a face of another plane"
-        );
+        assert!(!off(face, t), "facet {t} is given to a face of another plane");
         for u in (0..second.len()).filter(|u| g.face_of_facet[*u] == g.face_of_facet[t]) {
-            assert!(
-                !off(face, u),
-                "facets {t} and {u} are welded, and lie in two planes"
-            );
+            assert!(!off(face, u), "facets {t} and {u} are welded, and lie in two planes");
         }
     }
 }

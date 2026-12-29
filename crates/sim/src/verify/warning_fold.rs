@@ -278,73 +278,29 @@ mod tests {
         // one line naming the spot and the cause, with the group's size
         // spelled after it - not a wall of bare lines.
         let w = [
-            Warning::ShankHit {
-                at: 4,
-                part: false,
-                point: Some([1.0, 2.0, 3.0]),
-                short_mm: 0.132,
-            },
-            Warning::ShankHit {
-                at: 5,
-                part: false,
-                point: Some([1.1, 2.0, 3.0]),
-                short_mm: 0.140,
-            },
-            Warning::ShankHit {
-                at: 6,
-                part: false,
-                point: Some([1.2, 2.0, 3.0]),
-                short_mm: 0.150,
-            },
+            Warning::ShankHit { at: 4, part: false, point: Some([1.0, 2.0, 3.0]), short_mm: 0.132 },
+            Warning::ShankHit { at: 5, part: false, point: Some([1.1, 2.0, 3.0]), short_mm: 0.140 },
+            Warning::ShankHit { at: 6, part: false, point: Some([1.2, 2.0, 3.0]), short_mm: 0.150 },
         ];
         let located = fold_warnings_located(&w);
         assert_eq!(located.len(), 1, "{located:?}");
         assert_eq!(located[0].1, Some(4));
         let line = &located[0].0;
-        assert!(
-            line.contains("move 4") && line.contains("X1.000 Y2.000 Z3.000"),
-            "{line}"
-        );
-        assert!(
-            line.contains("0.132 mm short of the standing stock")
-                && line.contains("repeated on 2 more moves (to 6)"),
-            "{line}"
-        );
+        assert!(line.contains("move 4") && line.contains("X1.000 Y2.000 Z3.000"), "{line}");
+        assert!(line.contains("0.132 mm short of the standing stock") && line.contains("repeated on 2 more moves (to 6)"), "{line}");
     }
 
     #[test]
     fn beyond_reach_keeps_its_own_display_group() {
         let w = [
-            Warning::EnvelopeUnjudged {
-                at: 1,
-                why: crate::verify::EnvelopeUnjudgedWhy::NoModel,
-            },
-            Warning::BeyondReach {
-                at: 2,
-                mm: 6.0,
-                x: 1.0,
-                y: 2.0,
-            },
-            Warning::ProbeReach {
-                at: 3,
-                touch: 1,
-                wall_mm: None,
-                limit_mm: 5.0,
-            },
+            Warning::EnvelopeUnjudged { at: 1, why: crate::verify::EnvelopeUnjudgedWhy::NoModel },
+            Warning::BeyondReach { at: 2, mm: 6.0, x: 1.0, y: 2.0 },
+            Warning::ProbeReach { at: 3, touch: 1, wall_mm: None, limit_mm: 5.0 },
             Warning::SectionUnjudged { at: 4, z_mm: 0.0 },
-            Warning::BeyondReach {
-                at: 5,
-                mm: 7.0,
-                x: 2.0,
-                y: 3.0,
-            },
+            Warning::BeyondReach { at: 5, mm: 7.0, x: 2.0, y: 3.0 },
         ];
         let located = fold_warnings_located(&w);
         assert_eq!(located.len(), 4, "{located:?}");
-        assert!(
-            located[1].0.contains("an upright ball cannot reach")
-                && located[1].0.contains("repeated on 1 more move (to 5)"),
-            "{located:?}"
-        );
+        assert!(located[1].0.contains("an upright ball cannot reach") && located[1].0.contains("repeated on 1 more move (to 5)"), "{located:?}");
     }
 }

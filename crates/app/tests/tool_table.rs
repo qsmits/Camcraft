@@ -31,10 +31,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        Self {
-            server: Server::new(),
-            next: 1,
-        }
+        Self { server: Server::new(), next: 1 }
     }
 
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
@@ -148,17 +145,10 @@ fn pathpilot_csv_imports_with_numbers_diameters_undo_and_roundtrips() {
 
     let job = c.ok("get_job", json!({}));
     let tools = job["tools"].as_array().expect("tools");
-    assert_eq!(
-        tools.len(),
-        2,
-        "empty slots and unconfigured probe marker skipped: {job}"
-    );
+    assert_eq!(tools.len(), 2, "empty slots and unconfigured probe marker skipped: {job}");
 
     let t1 = tools.iter().find(|t| t["number"] == json!(1)).expect("T1");
-    assert_eq!(
-        t1["name"],
-        json!("endmill [1/8] 2FL R:0.000 loc:0.375 carbide dia:0.125 [37368]")
-    );
+    assert_eq!(t1["name"], json!("endmill [1/8] 2FL R:0.000 loc:0.375 carbide dia:0.125 [37368]"));
     let d1 = t1["definition"]["diameter"].as_f64().expect("d1");
     assert!((d1 - 0.125 * 25.4).abs() < 1e-6, "T1 diameter {d1}");
     let fl1 = t1["definition"]["flute_len"].as_f64().expect("fl1");
@@ -167,10 +157,7 @@ fn pathpilot_csv_imports_with_numbers_diameters_undo_and_roundtrips() {
     assert_eq!(t1["definition"]["tool_material"], json!("carbide"));
     assert_eq!(t1["definition"]["part_number"], json!("37368"));
 
-    let t10 = tools
-        .iter()
-        .find(|t| t["number"] == json!(10))
-        .expect("T10");
+    let t10 = tools.iter().find(|t| t["number"] == json!(10)).expect("T10");
     assert_eq!(t10["definition"]["kind"], json!("drill"));
     assert!((t10["definition"]["diameter"].as_f64().unwrap() - 0.5 * 25.4).abs() < 1e-6);
 
@@ -182,33 +169,13 @@ fn pathpilot_csv_imports_with_numbers_diameters_undo_and_roundtrips() {
     assert_eq!(exp["tools"], json!(2));
     let written = std::fs::read_to_string(&out_csv).expect("read exported csv");
     let lines: Vec<&str> = written.lines().collect();
-    assert!(
-        lines[0].starts_with("Mill Tool Table,")
-            && lines[0].ends_with(",This must be the first row - do not edit"),
-        "{}",
-        lines[0]
-    );
-    assert_eq!(
-        lines[1],
-        "Tool number,Description,Z offset,Diameter,Z offset wear,Diameter wear,Max RPM"
-    );
+    assert!(lines[0].starts_with("Mill Tool Table,") && lines[0].ends_with(",This must be the first row - do not edit"), "{}", lines[0]);
+    assert_eq!(lines[1], "Tool number,Description,Z offset,Diameter,Z offset wear,Diameter wear,Max RPM");
 
     c.ok("undo", json!({}));
-    assert!(
-        c.ok("get_job", json!({}))["tools"]
-            .as_array()
-            .unwrap()
-            .is_empty(),
-        "one undo clears import"
-    );
+    assert!(c.ok("get_job", json!({}))["tools"].as_array().unwrap().is_empty(), "one undo clears import");
     c.ok("redo", json!({}));
-    assert_eq!(
-        c.ok("get_job", json!({}))["tools"]
-            .as_array()
-            .unwrap()
-            .len(),
-        2
-    );
+    assert_eq!(c.ok("get_job", json!({}))["tools"].as_array().unwrap().len(), 2);
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -233,34 +200,23 @@ fn pathpilot_thread_mill_row_imports_with_the_pitch_unset() {
     let tools = job["tools"].as_array().expect("tools");
     assert_eq!(tools.len(), 2, "both rows import: {job}");
 
-    let tm = tools
-        .iter()
-        .find(|t| t["number"] == json!(20))
-        .expect("T20");
+    let tm = tools.iter().find(|t| t["number"] == json!(20)).expect("T20");
     assert_eq!(tm["definition"]["kind"], json!("thread_mill_single"));
     let d = tm["definition"]["diameter"].as_f64().expect("diameter");
     assert!((d - 0.388 * 25.4).abs() < 1e-6, "T20 diameter {d}");
-    assert_eq!(
-        tm["definition"]["pitch"],
-        json!(0.0),
-        "the pitch stays unset"
-    );
+    assert_eq!(tm["definition"]["pitch"], json!(0.0), "the pitch stays unset");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn hurco_tcm_imports_with_numbers_kinds_diameters_gauge_lengths_and_exports_without_control_state()
-{
+fn hurco_tcm_imports_with_numbers_kinds_diameters_gauge_lengths_and_exports_without_control_state() {
     let dir = tmp_dir("hurco");
     let tcm = dir.join("atc_mtc.TCM");
     std::fs::write(&tcm, HURCO_SAMPLE).expect("write tcm");
 
     let mut c = Client::new();
-    let imp = c.ok(
-        "import_tool_library",
-        json!({ "path": tcm.display().to_string() }),
-    );
+    let imp = c.ok("import_tool_library", json!({ "path": tcm.display().to_string() }));
     assert_eq!(imp["added"].as_array().map(Vec::len), Some(3), "{imp}");
 
     let job = c.ok("get_job", json!({}));
@@ -278,49 +234,25 @@ fn hurco_tcm_imports_with_numbers_kinds_diameters_gauge_lengths_and_exports_with
     assert_eq!(t7["definition"]["diameter"], json!(6.0));
     assert_eq!(t7["definition"]["holder_len"], json!(98.25));
 
-    let t99 = tools
-        .iter()
-        .find(|t| t["number"] == json!(99))
-        .expect("T99");
+    let t99 = tools.iter().find(|t| t["number"] == json!(99)).expect("T99");
     assert_eq!(t99["definition"]["kind"], json!("probe"));
     assert_eq!(t99["definition"]["diameter"], json!(4.0));
 
     let out_tcm = dir.join("winmax_export.TCM");
-    c.ok(
-        "export_tool_library",
-        json!({ "path": out_tcm.display().to_string() }),
-    );
+    c.ok("export_tool_library", json!({ "path": out_tcm.display().to_string() }));
     let bytes = std::fs::read(&out_tcm).expect("read tcm");
     assert!(bytes.starts_with(b"\xEF\xBB\xBF"), "UTF-8 BOM required");
     let text = std::str::from_utf8(&bytes[3..]).expect("utf8");
     assert!(text.contains("\r\n"), "CRLF required");
     assert!(text.contains("<Hurco_Document Version=\"1.1\">"));
-    assert!(
-        text.contains("<AbsoluteGaugeLength>115.5</AbsoluteGaugeLength>")
-            || text.contains("<AbsoluteGaugeLength>115.5000</AbsoluteGaugeLength>")
-    );
-    for control_field in [
-        "<UsedTime>",
-        "<Flags>",
-        "<GeometryFlags>",
-        "<ImportZeroCal>",
-    ] {
-        assert!(
-            !text.contains(control_field),
-            "must not overwrite control state {control_field}"
-        );
+    assert!(text.contains("<AbsoluteGaugeLength>115.5</AbsoluteGaugeLength>") || text.contains("<AbsoluteGaugeLength>115.5000</AbsoluteGaugeLength>"));
+    for control_field in ["<UsedTime>", "<Flags>", "<GeometryFlags>", "<ImportZeroCal>"] {
+        assert!(!text.contains(control_field), "must not overwrite control state {control_field}");
     }
 
     let mut dst = Client::new();
-    dst.ok(
-        "import_tool_library",
-        json!({ "path": out_tcm.display().to_string() }),
-    );
-    assert_eq!(
-        dst.ok("get_job", json!({}))["tools"],
-        job["tools"],
-        "TCM round-trips cleanly"
-    );
+    dst.ok("import_tool_library", json!({ "path": out_tcm.display().to_string() }));
+    assert_eq!(dst.ok("get_job", json!({}))["tools"], job["tools"], "TCM round-trips cleanly");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -338,21 +270,10 @@ fn unsupported_hurco_tool_type_and_bad_pathpilot_rows_are_refused_by_name() {
     .expect("write");
 
     let mut c = Client::new();
-    let msg = c.refused(
-        "import_tool_library",
-        json!({ "path": keyseat.display().to_string() }),
-    );
+    let msg = c.refused("import_tool_library", json!({ "path": keyseat.display().to_string() }));
     assert!(msg.contains("T8 KEYSEAT"), "must name tool: {msg}");
-    assert!(
-        msg.to_lowercase().contains("keyseat"),
-        "must name Hurco tool type: {msg}"
-    );
-    assert!(
-        c.ok("get_job", json!({}))["tools"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
+    assert!(msg.to_lowercase().contains("keyseat"), "must name Hurco tool type: {msg}");
+    assert!(c.ok("get_job", json!({}))["tools"].as_array().unwrap().is_empty());
 
     let bad_csv = dir.join("bad.csv");
     std::fs::write(
@@ -362,14 +283,8 @@ fn unsupported_hurco_tool_type_and_bad_pathpilot_rows_are_refused_by_name() {
          5,Broken Cutter,0.0,not_a_number,0.0,0.0,0.0\n",
     )
     .expect("write");
-    let msg = c.refused(
-        "import_tool_library",
-        json!({ "path": bad_csv.display().to_string() }),
-    );
-    assert!(
-        msg.contains("Broken Cutter") || msg.contains("T5"),
-        "must name bad row: {msg}"
-    );
+    let msg = c.refused("import_tool_library", json!({ "path": bad_csv.display().to_string() }));
+    assert!(msg.contains("Broken Cutter") || msg.contains("T5"), "must name bad row: {msg}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -431,12 +346,7 @@ fn script_verbs_roundtrip_pathpilot_csv_and_hurco_tcm() {
     assert!(out.ok, "{:?}", out.errors);
     assert_eq!(out.result["imp"]["format"], json!("pathpilot"));
     assert_eq!(out.result["imp"]["added"].as_array().map(Vec::len), Some(2));
-    let mut keys: Vec<&str> = out.result["exp"]
-        .as_object()
-        .expect("exportTools object")
-        .keys()
-        .map(String::as_str)
-        .collect();
+    let mut keys: Vec<&str> = out.result["exp"].as_object().expect("exportTools object").keys().map(String::as_str).collect();
     keys.sort_unstable();
     assert_eq!(keys, ["format", "path", "tools"]);
     assert_eq!(out.result["exp"]["format"], json!("hurco"));
@@ -453,26 +363,14 @@ fn hurco_export_refuses_catalog_wider_holder_and_positive_nose_radius_bore() {
 
     let mut c1 = Client::new();
     c1.ok("add_tool", json!({ "catalog": "EM-0200-2FL" }));
-    let err = c1.refused(
-        "export_tool_library",
-        json!({ "path": out_tcm.display().to_string() }),
-    );
-    assert!(
-        err.contains("EM-0200-2FL") && err.contains("holder diameter"),
-        "{err}"
-    );
+    let err = c1.refused("export_tool_library", json!({ "path": out_tcm.display().to_string() }));
+    assert!(err.contains("EM-0200-2FL") && err.contains("holder diameter"), "{err}");
     assert!(!out_tcm.exists(), "refused export must not write file");
 
     let mut c2 = Client::new();
     c2.ok("add_tool", json!({ "catalog": "BR-1000" }));
-    let err = c2.refused(
-        "export_tool_library",
-        json!({ "path": out_tcm.display().to_string() }),
-    );
-    assert!(
-        err.contains("BR-1000") && err.contains("nose radius"),
-        "{err}"
-    );
+    let err = c2.refused("export_tool_library", json!({ "path": out_tcm.display().to_string() }));
+    assert!(err.contains("BR-1000") && err.contains("nose radius"), "{err}");
     assert!(!out_tcm.exists(), "refused export must not write file");
 
     let in_tcm = dir.join("in.TCM");
@@ -485,22 +383,10 @@ fn hurco_export_refuses_catalog_wider_holder_and_positive_nose_radius_bore() {
     )
     .expect("write");
     let mut c3 = Client::new();
-    c3.ok(
-        "import_tool_library",
-        json!({ "path": in_tcm.display().to_string() }),
-    );
-    c3.ok(
-        "set_tool_holder",
-        json!({ "tool": "6MM BALL", "library": "BT30 ER20" }),
-    );
-    let err = c3.refused(
-        "export_tool_library",
-        json!({ "path": out_tcm.display().to_string() }),
-    );
-    assert!(
-        err.contains("6MM BALL") && err.contains("holder diameter"),
-        "{err}"
-    );
+    c3.ok("import_tool_library", json!({ "path": in_tcm.display().to_string() }));
+    c3.ok("set_tool_holder", json!({ "tool": "6MM BALL", "library": "BT30 ER20" }));
+    let err = c3.refused("export_tool_library", json!({ "path": out_tcm.display().to_string() }));
+    assert!(err.contains("6MM BALL") && err.contains("holder diameter"), "{err}");
     assert!(!out_tcm.exists(), "refused export must not write file");
 
     let _ = std::fs::remove_dir_all(&dir);

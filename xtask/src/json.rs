@@ -47,10 +47,7 @@ const MAX_DEPTH: usize = 64;
 
 /// The one JSON value of `text` (white space around it is permitted); `None` when it is not valid JSON.
 pub fn parse(text: &str) -> Option<Json> {
-    let mut p = Reader {
-        b: text.as_bytes(),
-        i: 0,
-    };
+    let mut p = Reader { b: text.as_bytes(), i: 0 };
     let v = p.value(0)?;
     p.space();
     (p.i == p.b.len()).then_some(v)
@@ -123,17 +120,11 @@ impl Reader<'_> {
 
     fn number(&mut self) -> Option<Json> {
         let start = self.i;
-        while matches!(
-            self.b.get(self.i),
-            Some(b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')
-        ) {
+        while matches!(self.b.get(self.i), Some(b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')) {
             self.i += 1;
         }
         let text = std::str::from_utf8(self.b.get(start..self.i)?).ok()?;
-        text.parse::<f64>()
-            .ok()
-            .filter(|n| n.is_finite())
-            .map(Json::Num)
+        text.parse::<f64>().ok().filter(|n| n.is_finite()).map(Json::Num)
     }
 
     fn hex4(&mut self) -> Option<u32> {
@@ -165,13 +156,12 @@ impl Reader<'_> {
                         b'u' => {
                             let hi = self.hex4()?;
                             // A high surrogate takes the low surrogate after it; a lone one becomes U+FFFD.
-                            let code =
-                                if (0xD800..0xDC00).contains(&hi) && self.eat("\\u").is_some() {
-                                    let lo = self.hex4()?;
-                                    0x10000 + ((hi - 0xD800) << 10) + lo.checked_sub(0xDC00)?
-                                } else {
-                                    hi
-                                };
+                            let code = if (0xD800..0xDC00).contains(&hi) && self.eat("\\u").is_some() {
+                                let lo = self.hex4()?;
+                                0x10000 + ((hi - 0xD800) << 10) + lo.checked_sub(0xDC00)?
+                            } else {
+                                hi
+                            };
                             char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
                         }
                         _ => return None,

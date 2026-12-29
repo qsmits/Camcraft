@@ -22,8 +22,7 @@ fn edt_1d(f: &[f64], out: &mut [f64], v: &mut [usize], z: &mut [f64]) {
         }
         loop {
             let r = v[k];
-            let s =
-                ((fq + (q * q) as f64) - (f[r] + (r * r) as f64)) / (2.0 * (q as f64 - r as f64));
+            let s = ((fq + (q * q) as f64) - (f[r] + (r * r) as f64)) / (2.0 * (q as f64 - r as f64));
             if s <= z[k] {
                 if k == 0 {
                     v[0] = q;
@@ -60,17 +59,12 @@ pub(super) fn edt_2d(mask: &[bool], nx: usize, ny: usize, h: f64, pad_false: boo
         return Vec::new();
     }
     let big = 1e30f64;
-    let (px, py) = if pad_false {
-        (nx + 2, ny + 2)
-    } else {
-        (nx, ny)
-    };
+    let (px, py) = if pad_false { (nx + 2, ny + 2) } else { (nx, ny) };
     let mut g = vec![big; px * py];
     if pad_false {
         for iy in 0..py {
             for ix in 0..px {
-                let inside =
-                    ix >= 1 && ix <= nx && iy >= 1 && iy <= ny && mask[(ix - 1) + (iy - 1) * nx];
+                let inside = ix >= 1 && ix <= nx && iy >= 1 && iy <= ny && mask[(ix - 1) + (iy - 1) * nx];
                 if !inside {
                     g[ix + iy * px] = 0.0;
                 }
@@ -92,24 +86,14 @@ pub(super) fn edt_2d(mask: &[bool], nx: usize, ny: usize, h: f64, pad_false: boo
     for iy in 0..py {
         let row = iy * px;
         f_buf[..px].copy_from_slice(&g[row..row + px]);
-        edt_1d(
-            &f_buf[..px],
-            &mut o_buf[..px],
-            &mut v_buf[..px],
-            &mut z_buf[..=px],
-        );
+        edt_1d(&f_buf[..px], &mut o_buf[..px], &mut v_buf[..px], &mut z_buf[..=px]);
         g[row..row + px].copy_from_slice(&o_buf[..px]);
     }
     for ix in 0..px {
         for iy in 0..py {
             f_buf[iy] = g[ix + iy * px];
         }
-        edt_1d(
-            &f_buf[..py],
-            &mut o_buf[..py],
-            &mut v_buf[..py],
-            &mut z_buf[..=py],
-        );
+        edt_1d(&f_buf[..py], &mut o_buf[..py], &mut v_buf[..py], &mut z_buf[..=py]);
         for iy in 0..py {
             g[ix + iy * px] = o_buf[iy];
         }
@@ -126,11 +110,7 @@ pub(super) fn edt_2d(mask: &[bool], nx: usize, ny: usize, h: f64, pad_false: boo
     } else {
         for i in 0..nx * ny {
             let d2 = g[i];
-            res[i] = if d2 < 0.5 * big {
-                d2.sqrt() * h
-            } else {
-                f64::INFINITY
-            };
+            res[i] = if d2 < 0.5 * big { d2.sqrt() * h } else { f64::INFINITY };
         }
     }
     res
@@ -322,13 +302,7 @@ fn thin_ridges(mask: &[bool], w: usize, ht: usize) -> Vec<bool> {
 /// component's EDT `distance` (`w x ht`). Endpoints are pruned by
 /// `ceil(diameter / (2 * h))` steps so convex corners are never misclassified
 /// as thin ribs.
-pub(super) fn pruned_medial_ridge(
-    distance: &[f64],
-    w: usize,
-    ht: usize,
-    diameter: f64,
-    h: f64,
-) -> (Vec<bool>, f64) {
+pub(super) fn pruned_medial_ridge(distance: &[f64], w: usize, ht: usize, diameter: f64, h: f64) -> (Vec<bool>, f64) {
     let mut ridge = vec![false; w * ht];
     let mut max_d = 0.0f64;
     for y in 0..ht {
@@ -366,12 +340,7 @@ pub(super) fn pruned_medial_ridge(
                             continue;
                         }
                         let (nx, ny) = (x as isize + dx, y as isize + dy);
-                        if nx >= 0
-                            && ny >= 0
-                            && (nx as usize) < w
-                            && (ny as usize) < ht
-                            && ridge[nx as usize + ny as usize * w]
-                        {
+                        if nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < ht && ridge[nx as usize + ny as usize * w] {
                             nb += 1;
                         }
                     }
@@ -394,10 +363,6 @@ pub(super) fn pruned_medial_ridge(
             min_ridge = distance[i];
         }
     }
-    let d_eff = if min_ridge.is_finite() {
-        min_ridge
-    } else {
-        max_d
-    };
+    let d_eff = if min_ridge.is_finite() { min_ridge } else { max_d };
     (ridge, h.max(2.0 * d_eff - h))
 }

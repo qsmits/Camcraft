@@ -209,16 +209,12 @@ fn shallow_edge_supports_do_not_leak_endpoints_and_preserve_mirror_symmetry() {
     assert_eq!(hull_pos.len(), hull_neg.len());
     // Endpoint tangency leak produced ~(0.096757, 10.828619) near x = 0.097.
     assert!(
-        hull_pos
-            .iter()
-            .all(|p| !((p.x - 0.096757).abs() < 1e-3 && (p.y - 10.828619).abs() < 1e-3)),
+        hull_pos.iter().all(|p| !((p.x - 0.096757).abs() < 1e-3 && (p.y - 10.828619).abs() < 1e-3)),
         "endpoint t=0/1 must not leak into shallow-edge samples: {hull_pos:?}"
     );
     for p in &hull_pos {
         assert!(
-            hull_neg
-                .iter()
-                .any(|q| (q.x + p.x).abs() < 1e-9 && (q.y - p.y).abs() < 1e-9),
+            hull_neg.iter().any(|q| (q.x + p.x).abs() < 1e-9 && (q.y - p.y).abs() < 1e-9),
             "mirrored facet must produce mirrored hull vertex for {p:?} in {hull_neg:?}"
         );
     }
@@ -239,8 +235,7 @@ fn shallow_edge_supports_do_not_leak_endpoints_and_preserve_mirror_symmetry() {
     assert_eq!(sp.len(), sn.len());
     for p in &sp {
         assert!(
-            sn.iter()
-                .any(|q| (q.x + p.x).abs() < 1e-9 && (q.y - p.y).abs() < 1e-9),
+            sn.iter().any(|q| (q.x + p.x).abs() < 1e-9 && (q.y - p.y).abs() < 1e-9),
             "interior shallow samples must be symmetric for {p:?} in {sn:?}"
         );
     }

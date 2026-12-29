@@ -51,20 +51,20 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
-use super::PostError;
 use super::cnc::{MoveRec, Record};
 use super::js::Script;
 use super::js_host::is_true;
 use super::section_mode::read_section_mode;
-use super::trunnion_config::{TrunnionOverrides, ac_trunnion, machine_of};
-use super::trunnion_frame::{Frame, frame_of};
+use super::trunnion_frame::{frame_of, Frame};
+use super::trunnion_config::{ac_trunnion, machine_of, TrunnionOverrides};
 use super::wcs_rotate::chunk_bounds;
+use super::PostError;
 use crate::cl::angles_to_axis;
 use crate::kinematics::{
-    AcTrunnionConfig, G93Decision, G93Options, MachinePose, PathMove, PathOptions, SolvedMove,
-    forward_part, solve_path_platter, solve_path_wound,
+    forward_part, solve_path_platter, solve_path_wound, AcTrunnionConfig, G93Decision, G93Options,
+    MachinePose, PathMove, PathOptions, SolvedMove,
 };
 use crate::machine::Machine;
 
@@ -97,19 +97,14 @@ pub(crate) fn declared(script: &mut Script) -> Result<bool, PostError> {
 
 /// Run the pass. Returns the records, their extra properties and, for each, the index of the record of `records` it
 /// came from; the last two are empty when the pass does not run.
-pub fn apply(
-    records: Vec<Record>,
-    mch: &Value,
-    script: &mut Script,
-) -> Result<(Vec<Record>, Extra, Vec<usize>), PostError> {
+pub fn apply(records: Vec<Record>, mch: &Value, script: &mut Script) -> Result<(Vec<Record>, Extra, Vec<usize>), PostError> {
     if mch.pointer("/controller/rtcp") != Some(&Value::Bool(false)) {
         return Ok((records, Vec::new(), Vec::new()));
     }
     let spans = chunk_bounds(&records);
     let mut simultaneous = Vec::with_capacity(spans.len());
     for &(a, b) in &spans {
-        let mode = read_section_mode(records.get(a..b).unwrap_or(&[]))
-            .map_err(|e| PostError::Refused(e.to_string()))?;
+        let mode = read_section_mode(records.get(a..b).unwrap_or(&[])).map_err(|e| PostError::Refused(e.to_string()))?;
         simultaneous.push(mode.is_some_and(|m| m.is_simultaneous()));
     }
     if !simultaneous.iter().any(|s| *s) {
@@ -122,10 +117,7 @@ pub fn apply(
     let src = format!("typeof {INDEX_AT_START} !== 'undefined' && {INDEX_AT_START} === true");
     let index_at_start = is_true(&script.eval_src(&src)?);
     let src = format!("typeof {TIMED_TURNS} !== 'undefined' && {TIMED_TURNS} === true");
-    let g93 = G93Options {
-        time_turning_rapids: is_true(&script.eval_src(&src)?),
-        ..G93Options::default()
-    };
+    let g93 = G93Options { time_turning_rapids: is_true(&script.eval_src(&src)?), ..G93Options::default() };
     let mut out = Vec::with_capacity(records.len());
     let mut extra = Vec::with_capacity(records.len());
     let mut came = Vec::with_capacity(records.len());
@@ -135,17 +127,7 @@ pub fn apply(
         let chunk = records.get(a..b).unwrap_or(&[]);
         let frame = frame_of(chunk, &mut origin)?;
         let end = if sim {
-            section(
-                chunk,
-                &frame,
-                &machine,
-                start,
-                index_at_start,
-                &g93,
-                &mut out,
-                &mut extra,
-                (a, &mut came),
-            )?
+            section(chunk, &frame, &machine, start, index_at_start, &g93, &mut out, &mut extra, (a, &mut came))?
         } else {
             out.extend(chunk.iter().cloned());
             extra.resize(out.len(), None);
@@ -161,10 +143,7 @@ pub fn apply(
 /// subdivided as a feed is: else the tip leaves the stated line during
 /// the block. The fixture track solves with them too (`kinematics::turning_chain`).
 pub(crate) fn pass_options() -> PathOptions {
-    PathOptions {
-        subdivide_rapids: true,
-        ..PathOptions::default()
-    }
+    PathOptions { subdivide_rapids: true, ..PathOptions::default() }
 }
 
 /// Where the machine is when a section starts.
@@ -177,11 +156,7 @@ enum Start {
     /// The last move of a section that the pass left alone: the tool tip
     /// in the part's own frame (see [`Frame`]), the stated rotary angles
     /// (absent angles mean zero) and whether its setup turns the part.
-    Stream {
-        tip: [f64; 3],
-        abc: [f64; 3],
-        turned: bool,
-    },
+    Stream { tip: [f64; 3], abc: [f64; 3], turned: bool },
 }
 
 /// The last move of a section that the pass posts unchanged.
@@ -199,35 +174,22 @@ fn stream_end(chunk: &[Record], frame: &Frame) -> Option<Start> {
 type Pose = ([f64; 3], [f64; 3]);
 
 /// The solver seed and the part pose of `start` for this section's `cfg`.
-fn entry(
-    start: Option<Start>,
-    cfg: &AcTrunnionConfig,
-) -> Result<(Option<MachinePose>, Option<Pose>), String> {
+fn entry(start: Option<Start>, cfg: &AcTrunnionConfig) -> Result<(Option<MachinePose>, Option<Pose>), String> {
     match start {
         None => Ok((None, None)),
         Some(Start::Solved { abs, a, c }) => {
-            let m = MachinePose {
-                xyz: [0, 1, 2].map(|k| abs[k] - cfg.work_datum[k]),
-                a_deg: a,
-                c_deg: c,
-            };
+            let m = MachinePose { xyz: [0, 1, 2].map(|k| abs[k] - cfg.work_datum[k]), a_deg: a, c_deg: c };
             let p = forward_part(cfg, m).map_err(|e| e.to_string())?;
             Ok((Some(m), Some((p.tip, p.axis))))
         }
         // A vertical tool axis alone does not establish the table's C, and
         // a setup that turns the part stands the table where the post put it.
-        Some(Start::Stream {
-            tip,
-            abc,
-            turned: false,
-        }) if abc == [0.0; 3] => Ok((None, Some((tip, [0.0, 0.0, 1.0])))),
+        Some(Start::Stream { tip, abc, turned: false }) if abc == [0.0; 3] => {
+            Ok((None, Some((tip, [0.0, 0.0, 1.0]))))
+        }
         Some(Start::Stream { tip, abc, turned }) => Err(format!(
             "the section starts after a rotated move (tip {tip:?}, rotary angles {abc:?}{}) of a section that the non-RTCP AC trunnion pass did not solve; the machine pose there is not known - end that section unturned with A, B and C all zero, or post with RTCP",
-            if turned {
-                ", in a setup that turns the part"
-            } else {
-                ""
-            }
+            if turned { ", in a setup that turns the part" } else { "" }
         )),
     }
 }
@@ -246,18 +208,8 @@ pub fn extend(p: &mut BTreeMap<String, Value>, extra: &Extra, i: usize) {
 /// sufficient. An axis that states no travel is not checked.
 fn within_travel(machine: &Machine, solved: &[SolvedMove], platter: &str) -> Result<(), String> {
     const TOL: f64 = 1e-6;
-    let travel = ["X", "Y", "Z"].map(|n| {
-        machine
-            .axes
-            .iter()
-            .find(|a| !a.rotary && a.name == n)
-            .and_then(|a| a.travel)
-    });
-    let poses = solved
-        .first()
-        .map(|s| &s.from)
-        .into_iter()
-        .chain(solved.iter().map(|s| &s.to));
+    let travel = ["X", "Y", "Z"].map(|n| machine.axes.iter().find(|a| !a.rotary && a.name == n).and_then(|a| a.travel));
+    let poses = solved.first().map(|s| &s.from).into_iter().chain(solved.iter().map(|s| &s.to));
     for (n, pose) in poses.enumerate() {
         for (k, name) in ["X", "Y", "Z"].iter().enumerate() {
             let Some((lo, hi)) = travel[k] else { continue };
@@ -281,13 +233,7 @@ fn within_travel(machine: &Machine, solved: &[SolvedMove], platter: &str) -> Res
 /// does not lie along the spindle at A's zero.
 fn stated_platter(cfg: &AcTrunnionConfig, axis: [f64; 3], abc: [f64; 3]) -> Option<f64> {
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let cross = |a: [f64; 3], b: [f64; 3]| {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
-    };
+    let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     let unit = |v: [f64; 3]| v.map(|x| x / dot(v, v).sqrt());
     let k = unit(cfg.c.axis);
     let off = |v: [f64; 3]| dot(cross(k, v), cross(k, v)).sqrt();
@@ -319,8 +265,7 @@ fn stated_platter(cfg: &AcTrunnionConfig, axis: [f64; 3], abc: [f64; 3]) -> Opti
 /// from one to the other is not posted. The fixture track reads it too
 /// (`kinematics::turning_chain`).
 pub(crate) fn same_pose(a: ([f64; 3], [f64; 3]), b: ([f64; 3], [f64; 3])) -> bool {
-    let near =
-        |p: [f64; 3], q: [f64; 3], tol: f64| p.iter().zip(q).all(|(x, y)| (x - y).abs() <= tol);
+    let near = |p: [f64; 3], q: [f64; 3], tol: f64| p.iter().zip(q).all(|(x, y)| (x - y).abs() <= tol);
     near(a.0, b.0, 1e-9) && near(a.1, b.1, 1e-12)
 }
 
@@ -329,11 +274,9 @@ fn foreign(r: &Record) -> Option<&'static str> {
     Some(match r {
         Record::Cycle(_) => "a canned cycle",
         Record::Comp { side: Some(_), .. } => "cutter compensation",
-        Record::Touch(_)
-        | Record::Found(_)
-        | Record::Retreat(_)
-        | Record::Guard(_)
-        | Record::Probe { .. } => "a probing record",
+        Record::Touch(_) | Record::Found(_) | Record::Retreat(_) | Record::Guard(_) | Record::Probe { .. } => {
+            "a probing record"
+        }
         Record::Thread(_) => "a threading record",
         Record::Plasma(_) | Record::Torch(_) => "a torch record",
         Record::Waterjet(_) | Record::Jet(_) => "a jet record",
@@ -384,9 +327,7 @@ fn section(
     };
     let mut path = Vec::new();
     // A section whose letters state a C other than zero states its platter in C.
-    let by_c = chunk
-        .iter()
-        .any(|r| matches!(r, Record::Move(m) if m.abc.is_some_and(|abc| abc[2] != 0.0)));
+    let by_c = chunk.iter().any(|r| matches!(r, Record::Move(m) if m.abc.is_some_and(|abc| abc[2] != 0.0)));
     let (mut platter, mut prev_turn) = (Vec::new(), None);
     // For each record of the chunk: the index of its path move, if any.
     let mut slot = vec![None; chunk.len()];
@@ -402,10 +343,7 @@ fn section(
         let axis = angles_to_axis(m.abc.unwrap_or([0.0; 3]))
             .ok_or_else(|| refuse(format!("move {ordinal} states a non-finite tool axis")))?;
         let now = (frame.tip([m.x, m.y, m.z]), frame.axis(axis));
-        let turn = m
-            .abc
-            .filter(|_| by_c)
-            .and_then(|abc| stated_platter(&cfg, now.1, abc));
+        let turn = m.abc.filter(|_| by_c).and_then(|abc| stated_platter(&cfg, now.1, abc));
         if turn.is_some() && frame.turned() {
             return Err(refuse(format!(
                 "move {ordinal} states C at the platter's pole in a setup that turns the part; the pass reads a stated platter only in an unturned setup"
@@ -454,9 +392,7 @@ fn section(
             continue;
         };
         // A zero-motion duplicate has no path move: it is not posted.
-        let Some(j) = slot.get(k).copied().flatten() else {
-            continue;
-        };
+        let Some(j) = slot.get(k).copied().flatten() else { continue };
         while let Some((seg, (_, decision))) = segs.next_if(|(s, _)| s.source_index == j) {
             let f = match decision {
                 G93Decision::Feed(t) => json!(t.f_inv_min),

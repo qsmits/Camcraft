@@ -18,10 +18,7 @@ fn block_with_boss() -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     let mut f = Vec::new();
-    let block = cube(
-        Point3::new(-15.0, -15.0, 0.0),
-        Point3::new(15.0, 15.0, 10.0),
-    );
+    let block = cube(Point3::new(-15.0, -15.0, 0.0), Point3::new(15.0, 15.0, 10.0));
     f.extend(block.facets[0..2].iter().cloned()); // bottom
     f.extend(block.facets[4..12].iter().cloned()); // walls
     let (o, i) = (15.0, 6.0);
@@ -41,20 +38,9 @@ fn world(mesh: Mesh, side: f64) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", mesh));
-    let stock = StockShape::Box {
-        dx: side,
-        dy: side,
-        dz: 20.0,
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, stock, Location::default()).expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let stock = StockShape::Box { dx: side, dy: side, dz: 20.0 };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     world
 }
@@ -75,14 +61,9 @@ fn to_square(x: f64, y: f64, h: f64) -> f64 {
 fn clears_around_the_part(kind: OpParams, label: &str, clear: f64) {
     let world = world(block_with_boss(), 50.0);
     let o = op(SrcRef::Entity("part".into()), kind, AreaControls::default());
-    let (path, warns) = operation::generate(&world, &o, "")
-        .unwrap_or_else(|e| panic!("{label}: whole-part source generates: {e}"));
+    let (path, warns) = operation::generate(&world, &o, "").unwrap_or_else(|e| panic!("{label}: whole-part source generates: {e}"));
     let areas = camcraft_app::machining2d::rings_fallbacks(&path.notes);
-    assert_eq!(
-        warns.len(),
-        usize::from(areas > 0),
-        "{label}: only the fallback is reported: {warns:?}"
-    );
+    assert_eq!(warns.len(), usize::from(areas > 0), "{label}: only the fallback is reported: {warns:?}");
     assert!(warns.iter().all(|w| {
         matches!(w, camcraft_app::verify::Warning::StrategyFallback { areas: n, .. } if *n == areas)
             && !w.blocks_post()
@@ -109,22 +90,13 @@ fn clears_around_the_part(kind: OpParams, label: &str, clear: f64) {
             let d = to_square(q.x, q.y, half);
             // The offset corners are chorded arcs: a few microns of
             // sag, far below any cut into the part.
-            assert!(
-                d >= clear,
-                "{label}: feed at ({:.3}, {:.3}, {:.3}) is {d:.3} from the part section (R {R})",
-                q.x,
-                q.y,
-                q.z
-            );
+            assert!(d >= clear, "{label}: feed at ({:.3}, {:.3}, {:.3}) is {d:.3} from the part section (R {R})", q.x, q.y, q.z);
             if q.z < 10.0 - EPS && d > R + 1.0 {
                 outside += 1;
             }
         }
     }
-    assert!(
-        outside > 0,
-        "{label}: the stock around the block is cleared"
-    );
+    assert!(outside > 0, "{label}: the stock around the block is cleared");
 }
 
 #[test]
@@ -142,15 +114,7 @@ const LOAD: f64 = 0.4;
 
 fn adaptive_at(load: f64) -> OpParams {
     let mut p = operation::retype_params(&pocket(20.0, 5.0), OpType::Adaptive2D as usize);
-    if let OpParams::Adaptive2D {
-        top_z,
-        bottom_z,
-        stepdown,
-        stepover,
-        optimal_load,
-        ..
-    } = &mut p
-    {
+    if let OpParams::Adaptive2D { top_z, bottom_z, stepdown, stepover, optimal_load, .. } = &mut p {
         *top_z = Height::fixed(20.0);
         *bottom_z = Height::fixed(5.0);
         *stepdown = 5.0;
@@ -186,27 +150,13 @@ fn a_whole_part_adaptive_keeps_the_full_tool_radius_off_the_part() {
 #[test]
 #[ignore = "heavy lane (release): the HSM plan at the default load takes about 130 s in debug (issue #1716)"]
 fn a_whole_part_adaptive_at_the_default_load_keeps_the_full_tool_radius_off_the_part() {
-    clears_around_the_part(
-        adaptive_at(camcraft_app::load::DEFAULT_OPTIMAL_LOAD),
-        "2D Adaptive (default load)",
-        R - CHORD,
-    );
+    clears_around_the_part(adaptive_at(camcraft_app::load::DEFAULT_OPTIMAL_LOAD), "2D Adaptive (default load)", R - CHORD);
 }
 
 #[test]
 fn a_whole_part_pocket_whose_part_fills_the_stock_is_refused_by_name() {
-    let world = world(
-        cube(
-            Point3::new(-25.0, -25.0, 0.0),
-            Point3::new(25.0, 25.0, 20.0),
-        ),
-        50.0,
-    );
-    let o = op(
-        SrcRef::Entity("part".into()),
-        pocket(20.0, 5.0),
-        AreaControls::default(),
-    );
+    let world = world(cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 20.0)), 50.0);
+    let o = op(SrcRef::Entity("part".into()), pocket(20.0, 5.0), AreaControls::default());
     let err = run(&world, &o).expect_err("a part filling the stock leaves nothing to clear");
     assert!(err.contains("clears the stock around the part"), "{err}");
 }
@@ -221,27 +171,11 @@ fn a_feed_chorded_across_the_parts_corner_reads_a_gouge() {
     use camcraft_app::cl::Move;
     use camcraft_app::geo2d::{Loop, Point2, Region};
     use camcraft_app::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
-    let sq = |h: f64| {
-        Loop::new(vec![
-            Point2::new(-h, -h),
-            Point2::new(h, -h),
-            Point2::new(h, h),
-            Point2::new(-h, h),
-        ])
-        .expect("loop")
-    };
+    let sq = |h: f64| Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("loop");
     // The part section as an island, the stock far off: only the
     // corner can convict.
     let region = Region::new(vec![sq(100.0), sq(15.0)]).expect("region");
-    let tool = ToolGeom {
-        radius: R,
-        nose_radius: 0.0,
-        flute_len: 40.0,
-        shank_radius: R,
-        shank_len: 40.0,
-        holder_radius: 20.0,
-        holder_len: 60.0,
-    };
+    let tool = ToolGeom { radius: R, nose_radius: 0.0, flute_len: 40.0, shank_radius: R, shank_len: 40.0, holder_radius: 20.0, holder_len: 60.0 };
     let cx = VerifyContext {
         region: &region,
         stock: None,
@@ -260,79 +194,36 @@ fn a_feed_chorded_across_the_parts_corner_reads_a_gouge() {
         ..Default::default()
     };
     let gouges = |t: &Toolpath| -> Vec<usize> {
-        verify(t, &cx)
-            .into_iter()
-            .filter_map(|w| {
-                if let Warning::Gouge { at } = w {
-                    Some(at)
-                } else {
-                    None
-                }
-            })
-            .collect()
+        verify(t, &cx).into_iter().filter_map(|w| if let Warning::Gouge { at } = w { Some(at) } else { None }).collect()
     };
     let p = |x: f64, y: f64| Point3::new(x, y, 5.0);
     let feed = |a: Point3, b: Point3| Move::new(MoveKind::Feed, a, b, Some(500.0));
     let corner = Point2::new(-15.0, 15.0);
-    let around = |mid: Move| {
-        Toolpath::new(vec![
-            feed(p(-20.0, 0.0), mid.from),
-            mid,
-            feed(mid.to, p(0.0, 20.0)),
-        ])
-    };
+    let around = |mid: Move| Toolpath::new(vec![feed(p(-20.0, 0.0), mid.from), mid, feed(mid.to, p(0.0, 20.0))]);
     let arc = feed(p(-20.0, 15.0), p(-15.0, 20.0)).with_arc(corner, false);
-    assert_eq!(
-        gouges(&around(arc)),
-        Vec::<usize>::new(),
-        "the G2 at R about the corner is the tangency law"
-    );
+    assert_eq!(gouges(&around(arc)), Vec::<usize>::new(), "the G2 at R about the corner is the tangency law");
     let chord = feed(p(-20.0, 15.0), p(-15.0, 20.0));
-    assert_eq!(
-        gouges(&around(chord)),
-        vec![1],
-        "the arc's chord cuts 1.46 mm into the corner"
-    );
+    assert_eq!(gouges(&around(chord)), vec![1], "the arc's chord cuts 1.46 mm into the corner");
     // y - x = 30 + 4.70 sqrt 2: tangent to the 4.70 circle, ends on the
     // R lines past the corner.
     let c = 4.70 * std::f64::consts::SQRT_2 - 5.0;
     let shallow = feed(p(-20.0, 15.0 + c), p(-15.0 - c, 20.0));
-    assert_eq!(
-        gouges(&around(shallow)),
-        vec![1],
-        "a 0.30 mm intrusion mid-move convicts"
-    );
+    assert_eq!(gouges(&around(shallow)), vec![1], "a 0.30 mm intrusion mid-move convicts");
 
     // The generated path itself: clean, and with its corner G2 swapped
     // for the straight chord, convicted at exactly that move.
     let world = world(block_with_boss(), 50.0);
-    let o = op(
-        SrcRef::Entity("part".into()),
-        adaptive(),
-        AreaControls::default(),
-    );
+    let o = op(SrcRef::Entity("part".into()), adaptive(), AreaControls::default());
     let (path, _) = run(&world, &o).expect("generates");
-    assert_eq!(
-        gouges(&path),
-        Vec::<usize>::new(),
-        "the generated path keeps R off the part"
-    );
+    assert_eq!(gouges(&path), Vec::<usize>::new(), "the generated path keeps R off the part");
     let at = path
         .moves
         .iter()
-        .position(|m| {
-            m.arc
-                .is_some_and(|a| (a.center.x - corner.x).hypot(a.center.y - corner.y) < 1e-6)
-                && m.from.z < 10.0 - EPS
-        })
+        .position(|m| m.arc.is_some_and(|a| (a.center.x - corner.x).hypot(a.center.y - corner.y) < 1e-6) && m.from.z < 10.0 - EPS)
         .expect("the generated path rounds the block corner on a G2");
     let mut cut = path.clone();
     if let Some(m) = cut.moves.get_mut(at) {
         m.arc = None;
     }
-    assert_eq!(
-        gouges(&cut),
-        vec![at],
-        "the corner chorded straight convicts at its move"
-    );
+    assert_eq!(gouges(&cut), vec![at], "the corner chorded straight convicts at its move");
 }

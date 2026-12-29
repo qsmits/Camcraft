@@ -19,8 +19,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
-    LoadMachine, SetStock,
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
@@ -45,12 +44,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -85,37 +79,13 @@ fn threaded() -> Mesh {
 fn thread_world() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -16.0),
-        ..Location::default()
-    };
-    let cmd = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 12.0,
-            height: 56.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    let cmd = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 56.0 }, at);
     history.execute(&world, cmd.expect("bar stock"));
-    let lathe = Machine {
-        model: "TestBench lathe".into(),
-        kind: Some("lathe".into()),
-        ..Default::default()
-    };
-    history.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "TD-1732-60")
-        .map(|(_, t)| t)
-        .expect("insert");
-    history.execute(
-        &world,
-        AddTool::new(&world, "TD-1732-60", tool).expect("tool"),
-    );
+    let lathe = Machine { model: "TestBench lathe".into(), kind: Some("lathe".into()), ..Default::default() };
+    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "TD-1732-60").map(|(_, t)| t).expect("insert");
+    history.execute(&world, AddTool::new(&world, "TD-1732-60", tool).expect("tool"));
     history.execute(&world, ImportModel::from_mesh("bar", threaded()));
     (world, history)
 }
@@ -139,26 +109,13 @@ fn params(plan: ThreadInfeed) -> OpParams {
 }
 
 fn flank(angle: f64) -> ThreadInfeed {
-    ThreadInfeed {
-        method: InfeedMethod::Flank,
-        flank_angle: angle,
-        ..ThreadInfeed::default()
-    }
+    ThreadInfeed { method: InfeedMethod::Flank, flank_angle: angle, ..ThreadInfeed::default() }
 }
 
 fn create(world: &World, history: &mut History, name: &str, plan: ThreadInfeed) {
-    let cmd = CreateOperation::new(
-        world,
-        name,
-        "TD-1732-60",
-        SrcRef::Entity("bar".into()),
-        params(plan),
-    );
+    let cmd = CreateOperation::new(world, name, "TD-1732-60", SrcRef::Entity("bar".into()), params(plan));
     history.execute(world, cmd.expect("create"));
-    history.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
 }
 
 fn status(world: &World, name: &str) -> OpStatus {
@@ -185,20 +142,9 @@ fn a_flank_constant_area_plan_runs_clean_in_the_document() {
     let c = cache(&world, "TH1");
     assert_eq!(status(&world, "TH1"), OpStatus::Ok, "{:?}", c.warnings);
     assert!(c.warnings.is_empty(), "{:?}", c.warnings);
-    let t = c
-        .path
-        .threads
-        .first()
-        .copied()
-        .expect("a flank plan carries its record");
-    assert!(
-        (t.infeed_angle - 55.0).abs() < 1e-9 && t.spring_passes == 1,
-        "{t:?}"
-    );
-    assert!(
-        (t.min_depth - 0.1).abs() < 1e-9 && (t.first_depth - 0.4).abs() < 1e-9,
-        "{t:?}"
-    );
+    let t = c.path.threads.first().copied().expect("a flank plan carries its record");
+    assert!((t.infeed_angle - 55.0).abs() < 1e-9 && t.spring_passes == 1, "{t:?}");
+    assert!((t.min_depth - 0.1).abs() < 1e-9 && (t.first_depth - 0.4).abs() < 1e-9, "{t:?}");
 }
 
 #[test]
@@ -207,36 +153,14 @@ fn a_plan_the_insert_cannot_cut_is_refused_at_the_door_by_name() {
     let bad: [(ThreadInfeed, &str); 4] = [
         (flank(35.0), "half-angle"),
         (
-            ThreadInfeed {
-                schedule: DepthSchedule::ConstantArea,
-                min_depth: 0.6,
-                ..ThreadInfeed::default()
-            },
+            ThreadInfeed { schedule: DepthSchedule::ConstantArea, min_depth: 0.6, ..ThreadInfeed::default() },
             "first-pass depth",
         ),
-        (
-            ThreadInfeed {
-                finish_allowance: DEPTH,
-                ..ThreadInfeed::default()
-            },
-            "finish allowance",
-        ),
-        (
-            ThreadInfeed {
-                spring_passes: 120,
-                ..ThreadInfeed::default()
-            },
-            "spring passes",
-        ),
+        (ThreadInfeed { finish_allowance: DEPTH, ..ThreadInfeed::default() }, "finish allowance"),
+        (ThreadInfeed { spring_passes: 120, ..ThreadInfeed::default() }, "spring passes"),
     ];
     for (plan, why) in bad {
-        let Err(err) = CreateOperation::new(
-            &world,
-            "TX",
-            "TD-1732-60",
-            SrcRef::Entity("bar".into()),
-            params(plan),
-        ) else {
+        let Err(err) = CreateOperation::new(&world, "TX", "TD-1732-60", SrcRef::Entity("bar".into()), params(plan)) else {
             panic!("{why}: created");
         };
         assert!(err.to_string().contains(why), "{why}: {err}");
@@ -256,40 +180,18 @@ fn a_plan_edit_rides_the_history_both_ways() {
     let before = cache(&world, "TH1").path;
     let cmd = EditOperationParams::new(&world, "TH1", params(flank(29.5))).expect("a legal plan");
     history.execute(&world, cmd);
-    assert_eq!(
-        status(&world, "TH1"),
-        OpStatus::Stale,
-        "the cached passes are the radial plan's"
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "TH1").expect("regenerate"),
-    );
+    assert_eq!(status(&world, "TH1"), OpStatus::Stale, "the cached passes are the radial plan's");
+    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("regenerate"));
     assert_eq!(status(&world, "TH1"), OpStatus::Ok);
-    assert_ne!(
-        cache(&world, "TH1").path.moves,
-        before.moves,
-        "the flank plan moved the passes"
-    );
-    assert!(
-        history.undo(&world) && history.undo(&world),
-        "undo generate and edit"
-    );
+    assert_ne!(cache(&world, "TH1").path.moves, before.moves, "the flank plan moved the passes");
+    assert!(history.undo(&world) && history.undo(&world), "undo generate and edit");
     let e = model::find_by_name(&world, "TH1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Threading { infeed_plan, .. } = &o.params else {
-        unreachable!()
-    };
-    assert_eq!(
-        *infeed_plan,
-        ThreadInfeed::default(),
-        "the radial plan is back"
-    );
+    let OpParams::Threading { infeed_plan, .. } = &o.params else { unreachable!() };
+    assert_eq!(*infeed_plan, ThreadInfeed::default(), "the radial plan is back");
     assert!(history.redo(&world));
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Threading { infeed_plan, .. } = &o.params else {
-        unreachable!()
-    };
+    let OpParams::Threading { infeed_plan, .. } = &o.params else { unreachable!() };
     assert_eq!(*infeed_plan, flank(29.5));
 }
 
@@ -302,10 +204,7 @@ fn the_plan_rides_the_project_file_and_a_default_one_is_absent() {
     camcraft_app::project::save(&world, &a).expect("saved");
     let text = std::fs::read_to_string(&a).expect("read");
     let _ = std::fs::remove_file(&a);
-    assert!(
-        !text.contains("infeed_plan"),
-        "a default plan writes no key"
-    );
+    assert!(!text.contains("infeed_plan"), "a default plan writes no key");
     let plan = ThreadInfeed {
         method: InfeedMethod::Alternating,
         flank_angle: 29.0,
@@ -321,36 +220,21 @@ fn the_plan_rides_the_project_file_and_a_default_one_is_absent() {
     create(&world, &mut history, "TH1", plan);
     // Fresh before the save, so a Stale after the load can only be the
     // round trip (NeoTech's 2026-11-13 refresh saw one; not reproduced).
-    assert_eq!(
-        status(&world, "TH1"),
-        OpStatus::Ok,
-        "TH1: fresh before the save"
-    );
+    assert_eq!(status(&world, "TH1"), OpStatus::Ok, "TH1: fresh before the save");
     let b = dir.join(format!("camcraft-infeed-b-{}.json", std::process::id()));
     camcraft_app::project::save(&world, &b).expect("saved");
     let text = std::fs::read_to_string(&b).expect("read");
-    assert_eq!(
-        text.matches("repeat_each_depth").count(),
-        2,
-        "the plan and its record carry the flag, nothing else"
-    );
+    assert_eq!(text.matches("repeat_each_depth").count(), 2, "the plan and its record carry the flag, nothing else");
     let other = new_world();
     camcraft_app::project::load(&other, &b).expect("loaded");
     let _ = std::fs::remove_file(&b);
     for (name, want) in [("TH0", ThreadInfeed::default()), ("TH1", plan)] {
         let e = model::find_by_name(&other, name).expect("op");
         let o = model::operation_of(&other, &e).expect("operation");
-        let OpParams::Threading { infeed_plan, .. } = &o.params else {
-            unreachable!()
-        };
+        let OpParams::Threading { infeed_plan, .. } = &o.params else { unreachable!() };
         assert_eq!(*infeed_plan, want, "{name}");
-        let saved = model::find_by_name(&world, name)
-            .and_then(|e| model::operation_of(&world, &e))
-            .expect("saved op");
-        assert_eq!(
-            o.stamp, saved.stamp,
-            "{name}: the stored stamp survives the round trip"
-        );
+        let saved = model::find_by_name(&world, name).and_then(|e| model::operation_of(&world, &e)).expect("saved op");
+        assert_eq!(o.stamp, saved.stamp, "{name}: the stored stamp survives the round trip");
         // TH0's contribution to TH1's program-ahead digest: equal before
         // the save and after the load. It moves only when TH0's cached
         // path lands off the 1 um lattice the save snaps to (a main
@@ -362,34 +246,21 @@ fn the_plan_rides_the_project_file_and_a_default_one_is_absent() {
             "{name}: the program ahead digests as before the save"
         );
         let now = camcraft_app::operation::op_stamp(&other, &o, name);
-        assert_eq!(
-            now,
-            camcraft_app::operation::op_stamp(&world, &saved, name),
-            "{name}: the loaded inputs digest as before"
-        );
-        assert_eq!(
-            status(&other, name),
-            OpStatus::Ok,
-            "{name}: the loaded cache matches its plan"
-        );
+        assert_eq!(now, camcraft_app::operation::op_stamp(&world, &saved, name), "{name}: the loaded inputs digest as before");
+        assert_eq!(status(&other, name), OpStatus::Ok, "{name}: the loaded cache matches its plan");
     }
 }
 
 fn plan_of(world: &World, name: &str) -> ThreadInfeed {
     let e = model::find_by_name(world, name).expect("op");
     let o = model::operation_of(world, &e).expect("operation");
-    let OpParams::Threading { infeed_plan, .. } = &o.params else {
-        unreachable!()
-    };
+    let OpParams::Threading { infeed_plan, .. } = &o.params else { unreachable!() };
     *infeed_plan
 }
 
 fn plunge_count(world: &World, name: &str) -> usize {
     let path = cache(world, name).path;
-    path.moves
-        .iter()
-        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.arc.is_none())
-        .count()
+    path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed && m.arc.is_none()).count()
 }
 
 #[test]
@@ -397,44 +268,15 @@ fn the_repeat_toggle_rides_the_history_both_ways() {
     let (world, mut history) = thread_world();
     create(&world, &mut history, "TH1", ThreadInfeed::default());
     assert_eq!(plunge_count(&world, "TH1"), 3, "0.4, 0.8, 1.2");
-    let on = ThreadInfeed {
-        repeat_each_depth: true,
-        ..ThreadInfeed::default()
-    };
-    history.execute(
-        &world,
-        EditOperationParams::new(&world, "TH1", params(on)).expect("a legal plan"),
-    );
-    assert_eq!(
-        status(&world, "TH1"),
-        OpStatus::Stale,
-        "the cached passes cut each depth once"
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "TH1").expect("regenerate"),
-    );
-    assert_eq!(
-        status(&world, "TH1"),
-        OpStatus::Ok,
-        "{:?}",
-        cache(&world, "TH1").warnings
-    );
+    let on = ThreadInfeed { repeat_each_depth: true, ..ThreadInfeed::default() };
+    history.execute(&world, EditOperationParams::new(&world, "TH1", params(on)).expect("a legal plan"));
+    assert_eq!(status(&world, "TH1"), OpStatus::Stale, "the cached passes cut each depth once");
+    history.execute(&world, GenerateOperation::new(&world, "TH1").expect("regenerate"));
+    assert_eq!(status(&world, "TH1"), OpStatus::Ok, "{:?}", cache(&world, "TH1").warnings);
     assert!(cache(&world, "TH1").warnings.is_empty());
-    assert_eq!(
-        plunge_count(&world, "TH1"),
-        5,
-        "0.4 twice, 0.8 twice, the root once"
-    );
-    assert!(
-        history.undo(&world) && history.undo(&world),
-        "undo generate and edit"
-    );
-    assert_eq!(
-        plan_of(&world, "TH1"),
-        ThreadInfeed::default(),
-        "the repeat is off again"
-    );
+    assert_eq!(plunge_count(&world, "TH1"), 5, "0.4 twice, 0.8 twice, the root once");
+    assert!(history.undo(&world) && history.undo(&world), "undo generate and edit");
+    assert_eq!(plan_of(&world, "TH1"), ThreadInfeed::default(), "the repeat is off again");
     assert!(history.redo(&world));
     assert_eq!(plan_of(&world, "TH1"), on);
 }
@@ -445,10 +287,7 @@ fn a_two_start_thread_runs_clean_carries_two_records_and_rides_the_file() {
     // Start 0 enters at 14 and returns at 10; start 1 enters at 12 and
     // returns at 8. Each start has its own cycle record at the lead.
     let (world, mut history) = thread_world();
-    let plan = ThreadInfeed {
-        starts: 2,
-        ..ThreadInfeed::default()
-    };
+    let plan = ThreadInfeed { starts: 2, ..ThreadInfeed::default() };
     create(&world, &mut history, "TH2", plan);
     let c = cache(&world, "TH2");
     assert_eq!(status(&world, "TH2"), OpStatus::Ok, "{:?}", c.warnings);
@@ -457,56 +296,30 @@ fn a_two_start_thread_runs_clean_carries_two_records_and_rides_the_file() {
     assert_eq!(recs.len(), 2, "one record a start: {:?}", c.path.notes);
     for (t, (z0, z1)) in recs.iter().zip([(14.0, 10.0), (12.0, 8.0)]) {
         assert!((t.lead - 4.0).abs() < 1e-12, "{t:?}");
-        assert!(
-            (t.start.z - z0).abs() < 1e-9 && (t.end.z - z1).abs() < 1e-9,
-            "{t:?}"
-        );
+        assert!((t.start.z - z0).abs() < 1e-9 && (t.end.z - z1).abs() < 1e-9, "{t:?}");
     }
     for m in c.path.moves.iter().filter(|m| m.arc.is_some()) {
-        assert!(
-            (m.to.z - m.from.z + 2.0).abs() < 1e-9,
-            "half a 4.0 lead per half-turn: {m:?}"
-        );
+        assert!((m.to.z - m.from.z + 2.0).abs() < 1e-9, "half a 4.0 lead per half-turn: {m:?}");
     }
     let file = std::env::temp_dir().join(format!("camcraft-starts-{}.json", std::process::id()));
     camcraft_app::project::save(&world, &file).expect("saved");
     let text = std::fs::read_to_string(&file).expect("read");
-    assert!(
-        text.contains("\"starts\": 2") || text.contains("\"starts\":2"),
-        "the plan writes its start count"
-    );
+    assert!(text.contains("\"starts\": 2") || text.contains("\"starts\":2"), "the plan writes its start count");
     let other = new_world();
     camcraft_app::project::load(&other, &file).expect("loaded");
     let _ = std::fs::remove_file(&file);
     assert_eq!(plan_of(&other, "TH2"), plan);
-    assert_eq!(
-        status(&other, "TH2"),
-        OpStatus::Ok,
-        "the loaded cache matches its plan"
-    );
+    assert_eq!(status(&other, "TH2"), OpStatus::Ok, "the loaded cache matches its plan");
     // An edit back to one start goes Stale, and undo restores the two.
-    let one =
-        EditOperationParams::new(&world, "TH2", params(ThreadInfeed::default())).expect("edit");
+    let one = EditOperationParams::new(&world, "TH2", params(ThreadInfeed::default())).expect("edit");
     history.execute(&world, one);
     assert_eq!(status(&world, "TH2"), OpStatus::Stale);
     history.undo(&world);
     assert_eq!(plan_of(&world, "TH2"), plan);
     // The door names the start count.
     for (n, want) in [(0, "0 starts"), (9, "9 starts")] {
-        let bad = ThreadInfeed {
-            starts: n,
-            ..ThreadInfeed::default()
-        };
-        let err = CreateOperation::new(
-            &world,
-            "TH3",
-            "TD-1732-60",
-            SrcRef::Entity("bar".into()),
-            params(bad),
-        );
-        assert!(
-            err.is_err_and(|e| e.to_string().contains(want)),
-            "{n} starts must be refused by name"
-        );
+        let bad = ThreadInfeed { starts: n, ..ThreadInfeed::default() };
+        let err = CreateOperation::new(&world, "TH3", "TD-1732-60", SrcRef::Entity("bar".into()), params(bad));
+        assert!(err.is_err_and(|e| e.to_string().contains(want)), "{n} starts must be refused by name");
     }
 }

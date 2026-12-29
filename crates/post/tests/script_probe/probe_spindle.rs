@@ -13,26 +13,15 @@
 
 use camcraft_post::cl::{MoveKind, PathBuilder, Toolpath};
 use camcraft_post::geometry::Point3;
-use camcraft_post::post::{Dump, cnc, dump, engine};
+use camcraft_post::post::{cnc, dump, engine, Dump};
 use std::path::Path;
 
 /// Every built-in mill post (the lathe post probes nothing).
-const MILL_POSTS: &[&str] = &[
-    "fanuc",
-    "haas",
-    "tormach",
-    "sinumerik",
-    "heidenhain",
-    "mazak",
-];
+const MILL_POSTS: &[&str] = &["fanuc", "haas", "tormach", "sinumerik", "heidenhain", "mazak"];
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel);
-    std::fs::read_to_string(&p)
-        .unwrap_or_else(|e| panic!("{rel}: {e}"))
-        .replace("\r\n", "\n")
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
 }
 
 /// A plain descent and one feed: enough for a preamble to open.
@@ -60,9 +49,7 @@ fn post(stem: &str, rpm: f64) -> String {
     let mch: serde_json::Value =
         serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
     let cps = read(&format!("assets/posts/{stem}.cps"));
-    engine::run(&cps, &mch, &stream)
-        .unwrap_or_else(|e| panic!("{stem}: must post: {e}"))
-        .program
+    engine::run(&cps, &mch, &stream).unwrap_or_else(|e| panic!("{stem}: must post: {e}")).program
 }
 
 /// The words that start or speed a spindle, wherever they sit in a block.
@@ -75,9 +62,7 @@ fn spindle_words(program: &str) -> Vec<String> {
         .map(|w| w.trim_end_matches('*'))
         .filter(|w| {
             matches!(*w, "M3" | "M03")
-                || (w.len() > 1
-                    && w.starts_with('S')
-                    && w[1..].chars().all(|c| c.is_ascii_digit() || c == '.'))
+                || (w.len() > 1 && w.starts_with('S') && w[1..].chars().all(|c| c.is_ascii_digit() || c == '.'))
         })
         .map(str::to_string)
         .collect()
@@ -88,10 +73,7 @@ fn a_section_with_no_spindle_speed_starts_no_spindle_on_any_mill_post() {
     for stem in MILL_POSTS {
         let out = post(stem, 0.0);
         let words = spindle_words(&out);
-        assert!(
-            words.is_empty(),
-            "{stem}: a probe section posts {words:?}:\n{out}"
-        );
+        assert!(words.is_empty(), "{stem}: a probe section posts {words:?}:\n{out}");
     }
 }
 
@@ -100,10 +82,7 @@ fn a_cutting_section_still_starts_its_spindle_on_every_mill_post() {
     for stem in MILL_POSTS {
         let out = post(stem, 8000.0);
         let words = spindle_words(&out);
-        assert!(
-            words.iter().any(|w| w.starts_with('S')),
-            "{stem}: no S word in {words:?}:\n{out}"
-        );
+        assert!(words.iter().any(|w| w.starts_with('S')), "{stem}: no S word in {words:?}:\n{out}");
         assert!(
             words.iter().any(|w| matches!(w.as_str(), "M3" | "M03")),
             "{stem}: no spindle start in {words:?}:\n{out}"

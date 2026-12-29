@@ -34,32 +34,14 @@ pub enum HolePattern {
     Points(Vec<Point2>),
     /// `count` holes from `start`, `pitch` apart, along a line at
     /// `angle_deg` from +X.
-    Line {
-        start: Point2,
-        pitch: f64,
-        count: u32,
-        angle_deg: f64,
-    },
+    Line { start: Point2, pitch: f64, count: u32, angle_deg: f64 },
     /// `count_x` by `count_y` holes from `start`: rows along the grid's
     /// X (`pitch_x` apart), stepped `pitch_y` along its Y, the grid
     /// turned `angle_deg` about `start`. The holes run along X first.
-    Grid {
-        start: Point2,
-        pitch_x: f64,
-        pitch_y: f64,
-        count_x: u32,
-        count_y: u32,
-        angle_deg: f64,
-    },
+    Grid { start: Point2, pitch_x: f64, pitch_y: f64, count_x: u32, count_y: u32, angle_deg: f64 },
     /// `count` holes on a circle of `diameter` round `center`, the first
     /// at `start_deg` from +X, counter-clockwise for positive angles.
-    BoltCircle {
-        center: Point2,
-        diameter: f64,
-        count: u32,
-        start_deg: f64,
-        spacing: CircleSpacing,
-    },
+    BoltCircle { center: Point2, diameter: f64, count: u32, start_deg: f64, spacing: CircleSpacing },
 }
 
 fn finite(v: f64, name: &str) -> Result<f64, String> {
@@ -82,9 +64,7 @@ fn finite_point(p: Point2, name: &str) -> Result<Point2, String> {
 fn pitch(v: f64, count: u32, name: &str) -> Result<f64, String> {
     let v = finite(v, name)?;
     if count > 1 && v <= 0.0 {
-        return Err(format!(
-            "the {name} must be more than 0 mm for {count} holes (it is {v})"
-        ));
+        return Err(format!("the {name} must be more than 0 mm for {count} holes (it is {v})"));
     }
     Ok(v)
 }
@@ -122,41 +102,24 @@ impl HolePattern {
     pub fn points(&self) -> Result<Vec<Point2>, String> {
         match self {
             Self::Points(pts) => points(pts),
-            Self::Line {
-                start,
-                pitch: p,
-                count: n,
-                angle_deg,
-            } => {
+            Self::Line { start, pitch: p, count: n, angle_deg } => {
                 let start = finite_point(*start, "line start")?;
                 let p = pitch(*p, *n, "line pitch")?;
                 let n = count(*n, "line count")?;
                 let a = finite(*angle_deg, "line angle")?.to_radians();
                 let (dx, dy) = (a.cos(), a.sin());
-                Ok((0..n)
-                    .map(|i| {
-                        let d = p * i as f64;
-                        at(start.x + d * dx, start.y + d * dy)
-                    })
-                    .collect())
+                Ok((0..n).map(|i| {
+                    let d = p * i as f64;
+                    at(start.x + d * dx, start.y + d * dy)
+                }).collect())
             }
-            Self::Grid {
-                start,
-                pitch_x,
-                pitch_y,
-                count_x,
-                count_y,
-                angle_deg,
-            } => {
+            Self::Grid { start, pitch_x, pitch_y, count_x, count_y, angle_deg } => {
                 let start = finite_point(*start, "grid start")?;
                 let nx = count(*count_x, "grid count_x")?;
                 let ny = count(*count_y, "grid count_y")?;
-                let total = nx
-                    .checked_mul(ny)
-                    .filter(|t| *t <= MAX_HOLES)
-                    .ok_or_else(|| {
-                        format!("the grid of {nx} by {ny} makes more than {MAX_HOLES} holes")
-                    })?;
+                let total = nx.checked_mul(ny).filter(|t| *t <= MAX_HOLES).ok_or_else(|| {
+                    format!("the grid of {nx} by {ny} makes more than {MAX_HOLES} holes")
+                })?;
                 let px = pitch(*pitch_x, *count_x, "grid pitch_x")?;
                 let py = pitch(*pitch_y, *count_y, "grid pitch_y")?;
                 let a = finite(*angle_deg, "grid angle")?.to_radians();
@@ -170,13 +133,9 @@ impl HolePattern {
                 }
                 Ok(out)
             }
-            Self::BoltCircle {
-                center,
-                diameter,
-                count: n,
-                start_deg,
-                spacing,
-            } => bolt_circle(*center, *diameter, *n, *start_deg, *spacing),
+            Self::BoltCircle { center, diameter, count: n, start_deg, spacing } => {
+                bolt_circle(*center, *diameter, *n, *start_deg, *spacing)
+            }
         }
     }
 }
@@ -192,33 +151,18 @@ fn points(pts: &[Point2]) -> Result<Vec<Point2>, String> {
         finite_point(*p, &format!("point {}", i + 1))?;
     }
     for (i, p) in pts.iter().enumerate() {
-        if let Some(j) = pts[i + 1..]
-            .iter()
-            .position(|q| (q.x - p.x).hypot(q.y - p.y) < SAME_PLACE)
-        {
-            return Err(format!(
-                "points {} and {} are the same place",
-                i + 1,
-                i + j + 2
-            ));
+        if let Some(j) = pts[i + 1..].iter().position(|q| (q.x - p.x).hypot(q.y - p.y) < SAME_PLACE) {
+            return Err(format!("points {} and {} are the same place", i + 1, i + j + 2));
         }
     }
     Ok(pts.iter().map(|p| at(p.x, p.y)).collect())
 }
 
-fn bolt_circle(
-    center: Point2,
-    diameter: f64,
-    n: u32,
-    start_deg: f64,
-    spacing: CircleSpacing,
-) -> Result<Vec<Point2>, String> {
+fn bolt_circle(center: Point2, diameter: f64, n: u32, start_deg: f64, spacing: CircleSpacing) -> Result<Vec<Point2>, String> {
     let center = finite_point(center, "circle center")?;
     let d = finite(diameter, "circle diameter")?;
     if d <= 0.0 {
-        return Err(format!(
-            "the circle diameter must be more than 0 mm (it is {d})"
-        ));
+        return Err(format!("the circle diameter must be more than 0 mm (it is {d})"));
     }
     let count_n = count(n, "circle count")?;
     let start = finite(start_deg, "circle start angle")?;

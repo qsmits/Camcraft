@@ -20,7 +20,7 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{PocketParams, PocketStrategy, pocket};
+use camcraft_motion::machining2d::{pocket, PocketParams, PocketStrategy};
 
 const TOOL_R: f64 = 4.0;
 /// The side of the cutter-center square: the pocket is this much wider
@@ -66,13 +66,7 @@ fn crossed_corners(t: &Toolpath) -> usize {
     t.notes
         .iter()
         .filter(|n| n.contains("an arc there would cross another feed"))
-        .filter_map(|n| {
-            n.strip_prefix("turn blends: ")?
-                .split(' ')
-                .next()?
-                .parse::<usize>()
-                .ok()
-        })
+        .filter_map(|n| n.strip_prefix("turn blends: ")?.split(' ').next()?.parse::<usize>().ok())
         .sum()
 }
 
@@ -85,24 +79,14 @@ fn ring_corner_arcs(t: &Toolpath) -> usize {
     t.moves
         .iter()
         .filter_map(|m| m.arc.map(|a| (m, a)))
-        .filter(|(m, a)| {
-            seat(a.center.x)
-                && seat(a.center.y)
-                && ((m.from.x - a.center.x).hypot(m.from.y - a.center.y) - RHO).abs() < 1e-6
-        })
+        .filter(|(m, a)| seat(a.center.x) && seat(a.center.y) && ((m.from.x - a.center.x).hypot(m.from.y - a.center.y) - RHO).abs() < 1e-6)
         .count()
 }
 
 /// How far inside the ring's bottom side (y = 4) the lowest row runs.
 fn first_row_gap(t: &Toolpath) -> f64 {
-    let rows = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && m.from.y == m.to.y && m.from.x != m.to.x);
-    let lowest = rows
-        .map(|m| m.from.y)
-        .filter(|y| *y > TOOL_R)
-        .fold(f64::INFINITY, f64::min);
+    let rows = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.y == m.to.y && m.from.x != m.to.x);
+    let lowest = rows.map(|m| m.from.y).filter(|y| *y > TOOL_R).fold(f64::INFINITY, f64::min);
     lowest - TOOL_R
 }
 
@@ -119,23 +103,12 @@ fn a_row_inside_the_end_tangent_of_a_corner_arc_keeps_the_corner_sharp() {
     // the second one stands over the arc (4 gaps on: clear of the chord
     // of a 0.01 mm arc, which ends 0.01 mm up the other side).
     let d = first_row_gap(&t);
-    assert!(
-        (d - gap).abs() < 1e-9,
-        "the first row runs {d} mm inside the ring, not {gap}"
-    );
-    assert!(
-        5.0 * gap < RHO && RHO < 6.0 * gap,
-        "only the first row reaches the arc"
-    );
+    assert!((d - gap).abs() < 1e-9, "the first row runs {d} mm inside the ring, not {gap}");
+    assert!(5.0 * gap < RHO && RHO < 6.0 * gap, "only the first row reaches the arc");
     // The seam corner never rounds; the other three would, and each one
     // is refused for the row inside its tangent.
     assert_eq!(crossed_corners(&t), 3, "{:?}", t.notes);
-    assert_eq!(
-        ring_corner_arcs(&t),
-        0,
-        "a corner arc was posted over a row: {:?}",
-        t.notes
-    );
+    assert_eq!(ring_corner_arcs(&t), 0, "a corner arc was posted over a row: {:?}", t.notes);
     for tol in [0.01, 0.0005] {
         let crossed = camcraft_motion::verify::crossed_pairs(&t, tol);
         assert!(crossed.is_empty(), "tol={tol}: crossed {crossed:?}");
@@ -152,10 +125,7 @@ fn a_row_clear_of_the_corner_arc_lets_the_corner_round() {
     let t = pocket(&region, &params(0.1, true)).unwrap();
     assert!(t.is_chained() && t.all_finite());
     let d = first_row_gap(&t);
-    assert!(
-        (d - RHO).abs() < 1e-9,
-        "the first row runs {d} mm inside the ring"
-    );
+    assert!((d - RHO).abs() < 1e-9, "the first row runs {d} mm inside the ring");
     assert_eq!(crossed_corners(&t), 0, "{:?}", t.notes);
     assert_eq!(ring_corner_arcs(&t), 3, "{:?}", t.notes);
     assert!(camcraft_motion::verify::crossed_pairs(&t, 0.0005).is_empty());

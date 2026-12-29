@@ -6,23 +6,14 @@
 
 /// Whether `fonts` bind each of the kit's weight families to a face.
 pub(crate) fn weights_bound(fonts: &egui::FontDefinitions) -> bool {
-    solidcraft_ui_kit::type_face::sans_families()
-        .iter()
-        .all(|family| {
-            fonts
-                .families
-                .get(family)
-                .is_some_and(|faces| !faces.is_empty())
-        })
+    solidcraft_ui_kit::type_face::sans_families().iter().all(|family| fonts.families.get(family).is_some_and(|faces| !faces.is_empty()))
 }
 
 /// `fonts` with the kit's weight families bound to the regular faces where
 /// they are absent or empty (an empty list binds nothing). Refused by name
 /// when no regular face exists to bind them to: the card titles could not
 /// draw, so the cards are not drawn and the status line says why.
-pub(crate) fn bind_weights(
-    mut fonts: egui::FontDefinitions,
-) -> Result<egui::FontDefinitions, String> {
+pub(crate) fn bind_weights(mut fonts: egui::FontDefinitions) -> Result<egui::FontDefinitions, String> {
     for family in solidcraft_ui_kit::type_face::sans_families() {
         if fonts.families.get(&family).is_some_and(Vec::is_empty) {
             fonts.families.remove(&family);
@@ -32,8 +23,6 @@ pub(crate) fn bind_weights(
     if weights_bound(&fonts) {
         Ok(fonts)
     } else {
-        Err(String::from(
-            "the panel cards are not drawn: the interface font has no regular face to draw their titles",
-        ))
+        Err(String::from("the panel cards are not drawn: the interface font has no regular face to draw their titles"))
     }
 }

@@ -35,10 +35,7 @@ pub struct FaceOrigin {
 /// Non-finite or zero-area facets carry no weight; `None` when nothing
 /// with area is left (never a NaN, never a guess at the origin).
 #[must_use]
-pub fn facets_centroid(
-    tris: &[Triangle],
-    which: impl IntoIterator<Item = usize>,
-) -> Option<[f64; 3]> {
+pub fn facets_centroid(tris: &[Triangle], which: impl IntoIterator<Item = usize>) -> Option<[f64; 3]> {
     let mut sum = [0.0_f64; 3];
     let mut total = 0.0_f64;
     for i in which {
@@ -66,11 +63,7 @@ pub fn facets_centroid(
 /// The origin targets of a picked face or welded wall of the named
 /// entity, through its placement. Err is a reason the user can act on:
 /// points and edges are not faces, and a stale pick says re-pick.
-pub fn face_origin(
-    world: &World,
-    entity: &str,
-    sel: FeatureSel,
-) -> Result<FaceOrigin, &'static str> {
+pub fn face_origin(world: &World, entity: &str, sel: FeatureSel) -> Result<FaceOrigin, &'static str> {
     let gone = "the picked face is no longer in the model - re-pick it";
     let e = model::find_by_name(world, entity).ok_or("the picked entity is gone - re-pick it")?;
     let features = model::features_of(world, &e).ok_or("the picked entity carries no geometry")?;
@@ -83,10 +76,7 @@ pub fn face_origin(
             if f.kind != feature::FaceKind::Planar {
                 return Err("the picked face has no usable plane");
             }
-            (
-                f.facets.iter().map(|&i| i as usize).collect(),
-                Some(f.normal),
-            )
+            (f.facets.iter().map(|&i| i as usize).collect(), Some(f.normal))
         }
         FeatureSel::Patch(pid) => {
             // #2247: memoized per feature set - the chips ask on each frame.
@@ -115,14 +105,9 @@ pub fn face_origin(
     let plane_z = normal.and_then(|n| {
         let wn = quat_rotate_point(loc.rot, Point3::new(n[0], n[1], n[2]));
         let len = wn.dot(wn).sqrt();
-        let horizontal = len.is_finite()
-            && len > 0.0
-            && (wn.z / len).abs() >= HORIZONTAL_TOL_DEG.to_radians().cos();
+        let horizontal =
+            len.is_finite() && len > 0.0 && (wn.z / len).abs() >= HORIZONTAL_TOL_DEG.to_radians().cos();
         horizontal.then_some(centroid[2])
     });
-    Ok(FaceOrigin {
-        centroid,
-        planar: normal.is_some(),
-        plane_z,
-    })
+    Ok(FaceOrigin { centroid, planar: normal.is_some(), plane_z })
 }

@@ -14,25 +14,16 @@ use crate::machining2d::{CornerRelief, StartSide, pocket_started, pocket_started
 const R: f64 = 5.0;
 
 fn square(s: f64, ccw: bool) -> Loop {
-    let mut pts = vec![
-        Point2::new(-s, -s),
-        Point2::new(s, -s),
-        Point2::new(s, s),
-        Point2::new(-s, s),
-    ];
+    let mut pts = vec![Point2::new(-s, -s), Point2::new(s, -s), Point2::new(s, s), Point2::new(-s, s)];
     if !ccw {
         pts.reverse();
     }
-    let Ok(l) = Loop::new(pts) else {
-        panic!("loop")
-    };
+    let Ok(l) = Loop::new(pts) else { panic!("loop") };
     l
 }
 
 fn reg(loops: Vec<Loop>) -> Region {
-    let Ok(r) = Region::new(loops) else {
-        panic!("region")
-    };
+    let Ok(r) = Region::new(loops) else { panic!("region") };
     r
 }
 
@@ -69,11 +60,7 @@ fn stock() -> Region {
 }
 
 fn cut(region: &Region, start: PassStart, stock: Option<&Region>) -> Toolpath {
-    let side = StartSide {
-        start,
-        stock: stock.cloned(),
-        around_part: false,
-    };
+    let side = StartSide { start, stock: stock.cloned(), around_part: false };
     match pocket_started_on(region, &params(), &[], &CornerRelief::default(), &side) {
         Ok(t) => t,
         Err(e) => panic!("{start:?}: {e}"),
@@ -82,13 +69,8 @@ fn cut(region: &Region, start: PassStart, stock: Option<&Region>) -> Toolpath {
 
 /// Where the first planar feed ends and where the last one ends.
 fn first_last(t: &Toolpath) -> (Point3, Point3) {
-    let mut planar = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9);
-    let Some(first) = planar.next().map(|m| m.to) else {
-        panic!("no planar feed")
-    };
+    let mut planar = t.moves.iter().filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9);
+    let Some(first) = planar.next().map(|m| m.to) else { panic!("no planar feed") };
     (first, planar.next_back().map_or(first, |m| m.to))
 }
 
@@ -101,41 +83,19 @@ fn outside(p: Point3, s: f64) -> f64 {
 #[test]
 fn outside_cuts_the_band_from_the_air_and_ends_on_the_part_wall() {
     let t = cut(&band(), PassStart::Outside, Some(&stock()));
-    assert!(
-        t.notes.iter().any(|n| n.contains("air plan")),
-        "the air plan cut it: {:?}",
-        t.notes
-    );
+    assert!(t.notes.iter().any(|n| n.contains("air plan")), "the air plan cut it: {:?}", t.notes);
     let (first, last) = first_last(&t);
-    assert!(
-        outside(first, 35.0) >= R,
-        "the first pass starts in the stock: {first:?}"
-    );
-    assert!(
-        (outside(last, 15.0) - R).abs() < 0.05,
-        "the level ends off the part wall: {last:?}"
-    );
+    assert!(outside(first, 35.0) >= R, "the first pass starts in the stock: {first:?}");
+    assert!((outside(last, 15.0) - R).abs() < 0.05, "the level ends off the part wall: {last:?}");
 }
 
 #[test]
 fn outside_without_a_stock_outline_rides_the_rings_from_the_outer_edge_said() {
     let t = cut(&band(), PassStart::Outside, None);
-    assert!(
-        t.notes
-            .iter()
-            .any(|n| n.contains("Pass starts at Outside") && n.contains("no stock outline")),
-        "{:?}",
-        t.notes
-    );
+    assert!(t.notes.iter().any(|n| n.contains("Pass starts at Outside") && n.contains("no stock outline")), "{:?}", t.notes);
     let (first, last) = first_last(&t);
-    assert!(
-        (first.x.abs().max(first.y.abs()) - (48.0 - R)).abs() < 0.05,
-        "the first ring is off the outer edge: {first:?}"
-    );
-    assert!(
-        (outside(last, 15.0) - R).abs() < 0.05,
-        "the level ends off the part wall: {last:?}"
-    );
+    assert!((first.x.abs().max(first.y.abs()) - (48.0 - R)).abs() < 0.05, "the first ring is off the outer edge: {first:?}");
+    assert!((outside(last, 15.0) - R).abs() < 0.05, "the level ends off the part wall: {last:?}");
 }
 
 /// A closed pocket inside the stock has no air side: the growth spiral
@@ -144,60 +104,26 @@ fn outside_without_a_stock_outline_rides_the_rings_from_the_outer_edge_said() {
 fn outside_on_a_closed_pocket_rides_the_rings_from_its_wall_said() {
     let pocket = reg(vec![square(30.0, true)]);
     let t = cut(&pocket, PassStart::Outside, Some(&stock()));
-    assert!(
-        t.notes
-            .iter()
-            .any(|n| n.contains("Pass starts at Outside") && n.contains("in the air")),
-        "{:?}",
-        t.notes
-    );
+    assert!(t.notes.iter().any(|n| n.contains("Pass starts at Outside") && n.contains("in the air")), "{:?}", t.notes);
     let (first, _) = first_last(&t);
-    assert!(
-        (first.x.abs().max(first.y.abs()) - (30.0 - R)).abs() < 0.05,
-        "the first ring is off the pocket wall: {first:?}"
-    );
+    assert!((first.x.abs().max(first.y.abs()) - (30.0 - R)).abs() < 0.05, "the first ring is off the pocket wall: {first:?}");
 }
 
 #[test]
 fn inside_with_holes_starts_on_the_part_wall_said() {
     let t = cut(&band(), PassStart::Inside, Some(&stock()));
-    assert!(
-        t.notes
-            .iter()
-            .any(|n| n.contains("Pass starts at Inside") && n.contains("hole wall")),
-        "{:?}",
-        t.notes
-    );
+    assert!(t.notes.iter().any(|n| n.contains("Pass starts at Inside") && n.contains("hole wall")), "{:?}", t.notes);
     let (first, _) = first_last(&t);
-    assert!(
-        (outside(first, 15.0) - R).abs() < 0.05,
-        "the first ring is off the part wall: {first:?}"
-    );
+    assert!((outside(first, 15.0) - R).abs() < 0.05, "the first ring is off the part wall: {first:?}");
 }
 
 #[test]
 fn inside_without_holes_is_the_growth_plan_and_auto_ignores_the_stock() {
     let pocket = reg(vec![square(30.0, true)]);
     let auto = cut(&pocket, PassStart::Auto, None);
-    assert_eq!(
-        cut(&pocket, PassStart::Inside, Some(&stock())),
-        auto,
-        "Inside on a pocket is the growth plan"
-    );
-    let Ok(old) = pocket_started(
-        &band(),
-        &params(),
-        &[],
-        &CornerRelief::default(),
-        PassStart::Auto,
-    ) else {
-        panic!("auto")
-    };
-    assert_eq!(
-        cut(&band(), PassStart::Auto, Some(&stock())),
-        old,
-        "Auto reads no stock outline"
-    );
+    assert_eq!(cut(&pocket, PassStart::Inside, Some(&stock())), auto, "Inside on a pocket is the growth plan");
+    let Ok(old) = pocket_started(&band(), &params(), &[], &CornerRelief::default(), PassStart::Auto) else { panic!("auto") };
+    assert_eq!(cut(&band(), PassStart::Auto, Some(&stock())), old, "Auto reads no stock outline");
 }
 
 /// #3570 item 4: Auto on the Adaptive plan reads neither the stock
@@ -208,30 +134,11 @@ fn inside_without_holes_is_the_growth_plan_and_auto_ignores_the_stock() {
 /// before #3355), byte for byte. (No stock and no part is that plan.)
 #[test]
 fn auto_reads_neither_the_stock_nor_the_side() {
-    let Ok(old) = pocket_started(
-        &band(),
-        &params(),
-        &[],
-        &CornerRelief::default(),
-        PassStart::Auto,
-    ) else {
-        panic!("auto")
-    };
+    let Ok(old) = pocket_started(&band(), &params(), &[], &CornerRelief::default(), PassStart::Auto) else { panic!("auto") };
     for (stock, around_part) in [(Some(stock()), false), (Some(stock()), true), (None, true)] {
-        let side = StartSide {
-            start: PassStart::Auto,
-            stock: stock.clone(),
-            around_part,
-        };
-        let Ok(t) = pocket_started_on(&band(), &params(), &[], &CornerRelief::default(), &side)
-        else {
-            panic!("{side:?}")
-        };
-        assert!(
-            t == old,
-            "Auto read the side: stock {}, around_part {around_part}",
-            stock.is_some()
-        );
+        let side = StartSide { start: PassStart::Auto, stock: stock.clone(), around_part };
+        let Ok(t) = pocket_started_on(&band(), &params(), &[], &CornerRelief::default(), &side) else { panic!("{side:?}") };
+        assert!(t == old, "Auto read the side: stock {}, around_part {around_part}", stock.is_some());
     }
 }
 
@@ -244,53 +151,20 @@ fn auto_reads_neither_the_stock_nor_the_side() {
 fn an_adaptive_ring_fallback_with_a_guard_fallback_counts_one_area() {
     use crate::machining2d::{pass_start_fallbacks, rings_fallbacks};
     let side = StartSide::from(PassStart::Outside);
-    let adaptive = format!(
-        "adaptive: Pass starts at Outside - the HSM plan failed{RINGS_FALLBACK}this pocket in that order instead"
-    );
+    let adaptive = format!("adaptive: Pass starts at Outside - the HSM plan failed{RINGS_FALLBACK}this pocket in that order instead");
     let wall = side.wall_first_note().unwrap_or_default();
-    let notes = area_notes(
-        adaptive.clone(),
-        vec![wall.clone(), side.fallback_note(3.2)],
-    );
+    let notes = area_notes(adaptive.clone(), vec![wall.clone(), side.fallback_note(3.2)]);
     assert_eq!(rings_fallbacks(&notes), 1, "{notes:?}");
-    assert_eq!(
-        pass_start_fallbacks(&notes),
-        0,
-        "the Adaptive plan fell back, so the warning names it: {notes:?}"
-    );
-    assert!(
-        notes[0].ends_with(&format!(
-            "{RINGS_FALLBACK}this pocket in the Auto order instead"
-        )),
-        "{notes:?}"
-    );
-    assert!(
-        notes[1] == wall && notes[2].contains("3.2 mm2") && notes[2].ends_with("the Auto order"),
-        "{notes:?}"
-    );
-    assert_eq!(
-        area_notes(adaptive.clone(), vec![wall.clone()]),
-        vec![adaptive, wall],
-        "no guard fallback: the notes do not change"
-    );
+    assert_eq!(pass_start_fallbacks(&notes), 0, "the Adaptive plan fell back, so the warning names it: {notes:?}");
+    assert!(notes[0].ends_with(&format!("{RINGS_FALLBACK}this pocket in the Auto order instead")), "{notes:?}");
+    assert!(notes[1] == wall && notes[2].contains("3.2 mm2") && notes[2].ends_with("the Auto order"), "{notes:?}");
+    assert_eq!(area_notes(adaptive.clone(), vec![wall.clone()]), vec![adaptive, wall], "no guard fallback: the notes do not change");
 }
 
 #[test]
 fn trochoidal_refuses_a_forced_start_by_name() {
-    assert_eq!(
-        trochoidal_pass_start_refusal(AdaptiveMethod::Spiral, PassStart::Outside),
-        None
-    );
-    assert_eq!(
-        trochoidal_pass_start_refusal(AdaptiveMethod::Trochoidal, PassStart::Auto),
-        None
-    );
-    let Some(why) = trochoidal_pass_start_refusal(AdaptiveMethod::Trochoidal, PassStart::Inside)
-    else {
-        panic!("refused")
-    };
-    assert!(
-        why.contains("Pass starts at Inside") && why.contains("Trochoidal"),
-        "{why}"
-    );
+    assert_eq!(trochoidal_pass_start_refusal(AdaptiveMethod::Spiral, PassStart::Outside), None);
+    assert_eq!(trochoidal_pass_start_refusal(AdaptiveMethod::Trochoidal, PassStart::Auto), None);
+    let Some(why) = trochoidal_pass_start_refusal(AdaptiveMethod::Trochoidal, PassStart::Inside) else { panic!("refused") };
+    assert!(why.contains("Pass starts at Inside") && why.contains("Trochoidal"), "{why}");
 }

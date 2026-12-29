@@ -128,32 +128,16 @@ pub fn tip(t: &Tool) -> Option<Tip> {
                 return None;
             }
             let r_flat = r0 - cr * (1.0 - s) / c;
-            Tip {
-                r_flat,
-                corner_r: cr,
-                r_t: r_flat + cr * c,
-                z_t: cr * (1.0 - s),
-                r0,
-                tan_half,
-            }
+            Tip { r_flat, corner_r: cr, r_t: r_flat + cr * c, z_t: cr * (1.0 - s), r0, tan_half }
         }
         TaperTip::Ball => {
             if cr <= 0.0 {
                 return None;
             }
-            Tip {
-                r_flat: 0.0,
-                corner_r: cr,
-                r_t: cr * c,
-                z_t: cr * (1.0 - s),
-                r0: cr * (1.0 - s) / c,
-                tan_half,
-            }
+            Tip { r_flat: 0.0, corner_r: cr, r_t: cr * c, z_t: cr * (1.0 - s), r0: cr * (1.0 - s) / c, tan_half }
         }
     };
-    let finite = [g.r_flat, g.r_t, g.z_t, g.r0, g.tan_half]
-        .iter()
-        .all(|v| v.is_finite());
+    let finite = [g.r_flat, g.r_t, g.z_t, g.r0, g.tan_half].iter().all(|v| v.is_finite());
     (finite && g.r_flat >= 0.0 && g.tan_half > 0.0).then_some(g)
 }
 

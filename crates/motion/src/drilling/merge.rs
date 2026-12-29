@@ -1,10 +1,10 @@
 //! Provenance: original axial-span merging of fitted cylindrical walls, for #2601 and #5186.
 
 use super::chain::split;
-use super::counterbore::{Counterbore, Wide, wider};
 use super::cylinder::{cmp64, hypot};
+use super::counterbore::{wider, Counterbore, Wide};
 use super::hole::{CrossHole, Hole};
-use super::recognize::{FIT_TOL, Found, MERGE_DXY};
+use super::recognize::{Found, FIT_TOL, MERGE_DXY};
 use crate::cl::lattice;
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
@@ -191,11 +191,7 @@ fn merge_z(holes: Vec<Hole>, mesh_min_z: f64) -> Vec<(Hole, (bool, bool), Option
             }
         }
         let ring = (wide.radius - h.radius > FIT_TOL).then_some(wide);
-        merged.push((
-            h,
-            runs.air.get(run).copied().unwrap_or((false, false)),
-            ring,
-        ));
+        merged.push((h, runs.air.get(run).copied().unwrap_or((false, false)), ring));
     }
     merged.sort_by(|(a, _, _), (b, _, _)| {
         cmp64(a.xy.y, b.xy.y)

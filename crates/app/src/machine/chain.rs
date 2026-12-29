@@ -11,7 +11,7 @@
 //! Every edit works on the file's JSON in place, so a key the editor
 //! does not know is kept. A refused edit changes nothing.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::fields;
 use super::validate::axis_parts;
@@ -36,9 +36,7 @@ pub enum Place {
 /// the new part's JSON pointer.
 pub fn add_linear(v: &mut Value, place: Place, name: &str) -> Result<String, String> {
     if !LINEAR_NAMES.contains(&name) {
-        return Err(format!(
-            "axis {name}: a linear axis is named X, Y, Z, U, V or W"
-        ));
+        return Err(format!("axis {name}: a linear axis is named X, Y, Z, U, V or W"));
     }
     let part = json!({ "id": free_id(v, name), "name": name, "type": "linear" });
     insert(v, place, name, part)
@@ -46,12 +44,7 @@ pub fn add_linear(v: &mut Value, place: Place, name: &str) -> Result<String, Str
 
 /// Add a rotary axis part named `name` (A, B or C) that turns about
 /// `axis`. Returns the new part's JSON pointer.
-pub fn add_rotary(
-    v: &mut Value,
-    place: Place,
-    name: &str,
-    axis: [f64; 3],
-) -> Result<String, String> {
+pub fn add_rotary(v: &mut Value, place: Place, name: &str, axis: [f64; 3]) -> Result<String, String> {
     if !ROTARY_NAMES.contains(&name) {
         return Err(format!("axis {name}: a rotary is named A, B or C"));
     }
@@ -68,8 +61,7 @@ pub fn remove(v: &mut Value, pointer: &str) -> Result<(), String> {
     let not_one = || format!("{pointer}: not an axis part");
     let (list, index) = pointer.rsplit_once('/').ok_or_else(not_one)?;
     let index: usize = index.parse().map_err(|_| not_one())?;
-    let in_tree =
-        list == ROOT || (list.starts_with(&format!("{ROOT}/")) && list.ends_with("/parts"));
+    let in_tree = list == ROOT || (list.starts_with(&format!("{ROOT}/")) && list.ends_with("/parts"));
     if !in_tree {
         return Err(not_one());
     }
@@ -77,9 +69,7 @@ pub fn remove(v: &mut Value, pointer: &str) -> Result<(), String> {
         Some(p) if is_axis(p) => p.get("name").and_then(Value::as_str).map(str::to_owned),
         _ => return Err(not_one()),
     };
-    let Some(Value::Array(a)) = v.pointer_mut(list) else {
-        return Err(not_one());
-    };
+    let Some(Value::Array(a)) = v.pointer_mut(list) else { return Err(not_one()) };
     let mut gone = a.remove(index);
     let carried = match gone.get_mut("parts").map(Value::take) {
         Some(Value::Array(c)) => c,
@@ -113,36 +103,17 @@ pub enum Step {
 /// axis is now.
 pub fn move_axis(v: &mut Value, pointer: &str, step: Step) -> Result<String, String> {
     let rows = axis_pointers(v);
-    let i = rows
-        .iter()
-        .position(|p| p == pointer)
-        .ok_or_else(|| format!("{pointer}: not an axis part"))?;
-    let name = v
-        .pointer(pointer)
-        .and_then(|p| p.get("name"))
-        .and_then(Value::as_str)
-        .unwrap_or(pointer);
+    let i = rows.iter().position(|p| p == pointer).ok_or_else(|| format!("{pointer}: not an axis part"))?;
+    let name = v.pointer(pointer).and_then(|p| p.get("name")).and_then(Value::as_str).unwrap_or(pointer);
     let j = match step {
-        Step::Up => i
-            .checked_sub(1)
-            .ok_or_else(|| format!("axis {name}: already first in the chain"))?,
-        Step::Down => Some(i + 1)
-            .filter(|j| *j < rows.len())
-            .ok_or_else(|| format!("axis {name}: already last in the chain"))?,
+        Step::Up => i.checked_sub(1).ok_or_else(|| format!("axis {name}: already first in the chain"))?,
+        Step::Down => Some(i + 1).filter(|j| *j < rows.len()).ok_or_else(|| format!("axis {name}: already last in the chain"))?,
     };
     // A rotary in a linear's slot describes another machine (an A riding
     // on Y); a move only reorders axes of one kind (#2756, Q2).
-    let kind = |at: &str| {
-        v.pointer(at)
-            .and_then(|p| p.get("type"))
-            .and_then(Value::as_str)
-    };
+    let kind = |at: &str| v.pointer(at).and_then(|p| p.get("type")).and_then(Value::as_str);
     if kind(&rows[i]) != kind(&rows[j]) {
-        let what = if kind(&rows[i]) == Some("rotary") {
-            "rotary"
-        } else {
-            "linear"
-        };
+        let what = if kind(&rows[i]) == Some("rotary") { "rotary" } else { "linear" };
         return Err(format!(
             "axis {name}: a {what} trades places only with a {what}; to put it elsewhere, remove it and add it again"
         ));
@@ -167,8 +138,7 @@ pub fn move_axis(v: &mut Value, pointer: &str, step: Step) -> Result<String, Str
         return Err(format!("{pointer}: not an axis part"));
     };
     for (at, x) in [(first, new_first), (second, new_second)] {
-        *v.pointer_mut(at)
-            .ok_or_else(|| format!("{at}: not an axis part"))? = x;
+        *v.pointer_mut(at).ok_or_else(|| format!("{at}: not an axis part"))? = x;
     }
     Ok(rows[j].clone())
 }
@@ -217,10 +187,7 @@ impl AxisRow {
             return None;
         }
         let about = ["X", "Y", "Z"][ROTARY_NAMES.iter().position(|n| *n == want)?];
-        Some(format!(
-            "{} turns about {about}: by RS-274 an axis about {about} is {want}",
-            self.name
-        ))
+        Some(format!("{} turns about {about}: by RS-274 an axis about {about} is {want}", self.name))
     }
 
     /// The note a rotary row shows when it states `offset` but no rotary
@@ -251,13 +218,9 @@ pub fn suggested_letter(axis: [f64; 3]) -> Option<&'static str> {
 pub fn set_reversed(v: &mut Value, pointer: &str, reversed: bool) -> Result<(), String> {
     let (name, rotary) = axis_at(v, pointer)?;
     if rotary {
-        return Err(format!(
-            "axis {name}: a rotary is not reversed; turn its axis instead"
-        ));
+        return Err(format!("axis {name}: a rotary is not reversed; turn its axis instead"));
     }
-    let Some(Value::Object(o)) = v.pointer_mut(pointer) else {
-        return Err(format!("{pointer}: not an axis part"));
-    };
+    let Some(Value::Object(o)) = v.pointer_mut(pointer) else { return Err(format!("{pointer}: not an axis part")) };
     if reversed {
         o.insert("direction".to_owned(), json!(-1));
     } else {
@@ -279,26 +242,14 @@ pub fn set_axis(v: &mut Value, pointer: &str, axis: [f64; 3]) -> Result<(), Stri
 
 /// The letter and kind of the axis part at `pointer`.
 fn axis_at(v: &Value, pointer: &str) -> Result<(String, bool), String> {
-    let p = v
-        .pointer(pointer)
-        .filter(|p| is_axis(p))
-        .ok_or_else(|| format!("{pointer}: not an axis part"))?;
-    let name = p
-        .get("name")
-        .and_then(Value::as_str)
-        .or_else(|| p.get("id").and_then(Value::as_str))
-        .unwrap_or(pointer);
-    Ok((
-        name.to_owned(),
-        p.get("type").and_then(Value::as_str) == Some("rotary"),
-    ))
+    let p = v.pointer(pointer).filter(|p| is_axis(p)).ok_or_else(|| format!("{pointer}: not an axis part"))?;
+    let name = p.get("name").and_then(Value::as_str).or_else(|| p.get("id").and_then(Value::as_str)).unwrap_or(pointer);
+    Ok((name.to_owned(), p.get("type").and_then(Value::as_str) == Some("rotary")))
 }
 
 fn check_direction(name: &str, axis: [f64; 3]) -> Result<(), String> {
     if !axis.iter().all(|x| x.is_finite()) {
-        return Err(format!(
-            "axis {name}: the axis direction must be three finite numbers"
-        ));
+        return Err(format!("axis {name}: the axis direction must be three finite numbers"));
     }
     if axis.iter().all(|x| *x == 0.0) {
         return Err(format!("axis {name}: the axis direction is zero"));
@@ -313,11 +264,7 @@ pub fn rows(v: &Value) -> Vec<AxisRow> {
         .into_iter()
         .filter_map(|pointer| {
             let p = v.pointer(&pointer)?;
-            let name = p
-                .get("name")
-                .and_then(Value::as_str)
-                .or_else(|| p.get("id").and_then(Value::as_str))?
-                .to_owned();
+            let name = p.get("name").and_then(Value::as_str).or_else(|| p.get("id").and_then(Value::as_str))?.to_owned();
             let rotary = p.get("type").and_then(Value::as_str) == Some("rotary");
             let carries_head = first_of_type(v, &format!("{pointer}/parts"), "head").is_some();
             let reversed = !rotary && p.get("direction").and_then(Value::as_f64) == Some(-1.0);
@@ -329,16 +276,7 @@ pub fn rows(v: &Value) -> Vec<AxisRow> {
                 .and_then(|d| <[f64; 3]>::try_from(d).ok())
                 .filter(|d| d.iter().all(|x| x.is_finite()));
             let states_offset = p.get("offset").is_some_and(|o| !o.is_null());
-            Some(AxisRow {
-                pointer,
-                name,
-                rotary,
-                carries_head,
-                reversed,
-                axis,
-                parent: None,
-                states_offset,
-            })
+            Some(AxisRow { pointer, name, rotary, carries_head, reversed, axis, parent: None, states_offset })
         })
         .collect();
     // Depth-first, a rotary's parent is the last rotary row before it
@@ -360,9 +298,7 @@ pub fn rows(v: &Value) -> Vec<AxisRow> {
 /// Every axis part's pointer, depth-first: the editor's rows.
 fn axis_pointers(v: &Value) -> Vec<String> {
     fn walk(v: &Value, at: &str, out: &mut Vec<String>) {
-        let Some(arr) = v.pointer(at).and_then(Value::as_array) else {
-            return;
-        };
+        let Some(arr) = v.pointer(at).and_then(Value::as_array) else { return };
         for (i, p) in arr.iter().enumerate() {
             let here = format!("{at}/{i}");
             if is_axis(p) {
@@ -377,32 +313,21 @@ fn axis_pointers(v: &Value) -> Vec<String> {
 }
 
 fn is_axis(p: &Value) -> bool {
-    matches!(
-        p.get("type").and_then(Value::as_str),
-        Some("linear" | "rotary")
-    )
+    matches!(p.get("type").and_then(Value::as_str), Some("linear" | "rotary"))
 }
 
 fn insert(v: &mut Value, place: Place, name: &str, mut part: Value) -> Result<String, String> {
-    if axis_parts(v)
-        .iter()
-        .any(|(n, _, _)| n.eq_ignore_ascii_case(name))
-    {
-        return Err(format!(
-            "axis {name}: the machine already has an axis {name}"
-        ));
+    if axis_parts(v).iter().any(|(n, _, _)| n.eq_ignore_ascii_case(name)) {
+        return Err(format!("axis {name}: the machine already has an axis {name}"));
     }
     match place {
         Place::OnTable => {
-            let table = first_of_type(v, ROOT, "table")
-                .ok_or("this machine has no table part to carry an axis")?;
+            let table = first_of_type(v, ROOT, "table").ok_or("this machine has no table part to carry an axis")?;
             let list = format!("{table}/parts");
             if !v.pointer(&list).is_some_and(Value::is_array) {
                 put(v, &table, "parts", json!([]))?;
             }
-            let Some(Value::Array(a)) = v.pointer_mut(&list) else {
-                return Err(format!("{list}: not a part list"));
-            };
+            let Some(Value::Array(a)) = v.pointer_mut(&list) else { return Err(format!("{list}: not a part list")) };
             let at = a
                 .iter()
                 .position(|p| p.get("type").and_then(Value::as_str) == Some("head"))
@@ -411,13 +336,8 @@ fn insert(v: &mut Value, place: Place, name: &str, mut part: Value) -> Result<St
             Ok(format!("{list}/{at}"))
         }
         Place::CarriesHead => {
-            let head = fields::heads(v)
-                .into_iter()
-                .next()
-                .ok_or("this machine has no head for an axis to carry")?;
-            let slot = v
-                .pointer_mut(&head)
-                .ok_or_else(|| format!("{head}: no head part"))?;
+            let head = fields::heads(v).into_iter().next().ok_or("this machine has no head for an axis to carry")?;
+            let slot = v.pointer_mut(&head).ok_or_else(|| format!("{head}: no head part"))?;
             let head_part = slot.take();
             part["parts"] = json!([head_part]);
             *slot = part;
@@ -463,9 +383,7 @@ fn free_id(v: &Value, name: &str) -> String {
 }
 
 fn collect_ids(parts: Option<&Value>, out: &mut Vec<String>) {
-    let Some(arr) = parts.and_then(Value::as_array) else {
-        return;
-    };
+    let Some(arr) = parts.and_then(Value::as_array) else { return };
     for p in arr {
         if let Some(id) = p.get("id").and_then(Value::as_str) {
             out.push(id.to_owned());

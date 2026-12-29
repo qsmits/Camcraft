@@ -27,13 +27,7 @@ use camcraft_sim::verify::{Mode, ToolGeom, acquit_kerf_by_stock_top, verify};
 /// A rapid down to the start of an arc about `c`, radius `r`, then the arc: from the angle `a0`
 /// over `sweep` degrees (counter-clockwise when positive), the tip going from `z0` to `z1`. The arc
 /// is one move (`n` = 0) or `n` straight chords of equal sweep.
-fn turn(
-    c: (f64, f64),
-    r: f64,
-    (a0, sweep): (f64, f64),
-    (z0, z1): (f64, f64),
-    n: usize,
-) -> Vec<Move> {
+fn turn(c: (f64, f64), r: f64, (a0, sweep): (f64, f64), (z0, z1): (f64, f64), n: usize) -> Vec<Move> {
     let at = |f: f64| {
         let t = (a0 + sweep * f).to_radians();
         (c.0 + r * t.cos(), c.1 + r * t.sin(), z0 + (z1 - z0) * f)
@@ -43,13 +37,7 @@ fn turn(
     if n == 0 {
         m.push(mv(MoveKind::Feed, at(0.0), at(1.0)).with_arc(Point2::new(c.0, c.1), sweep > 0.0));
     } else {
-        m.extend((0..n).map(|k| {
-            mv(
-                MoveKind::Feed,
-                at(k as f64 / n as f64),
-                at((k + 1) as f64 / n as f64),
-            )
-        }));
+        m.extend((0..n).map(|k| mv(MoveKind::Feed, at(k as f64 / n as f64), at((k + 1) as f64 / n as f64))));
     }
     m
 }
@@ -62,15 +50,8 @@ fn hits(moves: &[Move], tool: &ToolGeom) -> Vec<usize> {
 /// A hole cut all the way down at (25, 0), to Z 15, then a half-turn of radius 25 about the
 /// block's middle from its bottom, the tip ending at `z1`: one arc, or `n` chords.
 fn from_a_hole(z1: f64, n: usize) -> Vec<Move> {
-    let mut m = vec![
-        mv(MoveKind::Rapid, (25.0, 0.0, 50.0), (25.0, 0.0, 45.0)),
-        mv(MoveKind::Plunge, (25.0, 0.0, 45.0), (25.0, 0.0, 15.0)),
-    ];
-    m.extend(
-        turn((0.0, 0.0), 25.0, (0.0, 180.0), (15.0, z1), n)
-            .into_iter()
-            .skip(1),
-    );
+    let mut m = vec![mv(MoveKind::Rapid, (25.0, 0.0, 50.0), (25.0, 0.0, 45.0)), mv(MoveKind::Plunge, (25.0, 0.0, 45.0), (25.0, 0.0, 15.0))];
+    m.extend(turn((0.0, 0.0), 25.0, (0.0, 180.0), (15.0, z1), n).into_iter().skip(1));
     m
 }
 
@@ -80,10 +61,7 @@ fn a_rising_helix_out_of_a_deep_hole_puts_the_shank_in_stock() {
     // the climb run under 10 mm of solid stock on 15 mm of flute.
     assert_eq!(hits(&from_a_hole(TOP, 0), &mill(15.0, 5.0)), vec![2]);
     // With 25 mm of flute it is clear.
-    assert_eq!(
-        hits(&from_a_hole(TOP, 0), &mill(25.0, 5.0)),
-        Vec::<usize>::new()
-    );
+    assert_eq!(hits(&from_a_hole(TOP, 0), &mill(25.0, 5.0)), Vec::<usize>::new());
 }
 
 #[test]
@@ -91,14 +69,8 @@ fn the_same_rising_helix_as_straight_chords_is_named_where_the_arc_is() {
     let chords = hits(&from_a_hole(TOP, 128), &mill(15.0, 5.0));
     // The chords that run under Z 25, the top less the flutes: from the first one on.
     assert_eq!(chords.first(), Some(&2), "{chords:?}");
-    assert!(
-        chords.len() > 40 && chords.iter().all(|&i| i < 2 + 52),
-        "{chords:?}"
-    );
-    assert_eq!(
-        hits(&from_a_hole(TOP, 128), &mill(25.0, 5.0)),
-        Vec::<usize>::new()
-    );
+    assert!(chords.len() > 40 && chords.iter().all(|&i| i < 2 + 52), "{chords:?}");
+    assert_eq!(hits(&from_a_hole(TOP, 128), &mill(25.0, 5.0)), Vec::<usize>::new());
 }
 
 #[test]
@@ -110,8 +82,7 @@ fn a_rising_semicircle_that_ends_under_the_top_keeps_its_early_shank_hit() {
         let moves = [
             mv(MoveKind::Rapid, (10.0, 0.0, 50.0), (10.0, 0.0, 45.0)),
             mv(MoveKind::Plunge, (10.0, 0.0, 45.0), (10.0, 0.0, 15.0)),
-            mv(MoveKind::Feed, (10.0, 0.0, 15.0), (-10.0, 0.0, end))
-                .with_arc(Point2::new(0.0, 0.0), true),
+            mv(MoveKind::Feed, (10.0, 0.0, 15.0), (-10.0, 0.0, end)).with_arc(Point2::new(0.0, 0.0), true),
         ];
         hits(&moves, &mill(15.0, 5.0))
     };
@@ -156,10 +127,7 @@ fn a_level_arc_reads_as_a_level_pass() {
     // The hole, then a level half-turn at its bottom, 25 under the top: named on 15 mm of flute,
     // clear on 25.
     assert_eq!(hits(&from_a_hole(15.0, 0), &mill(15.0, 5.0)), vec![2]);
-    assert_eq!(
-        hits(&from_a_hole(15.0, 0), &mill(25.0, 5.0)),
-        Vec::<usize>::new()
-    );
+    assert_eq!(hits(&from_a_hole(15.0, 0), &mill(25.0, 5.0)), Vec::<usize>::new());
 }
 
 #[test]
@@ -177,15 +145,8 @@ fn a_rising_helix_whose_holder_starts_under_the_walls_top_keeps_the_hit() {
         at.sort_unstable();
         at
     };
-    let mut moves = vec![
-        mv(MoveKind::Rapid, (5.0, 0.0, 45.0), (5.0, 0.0, 10.0)),
-        mv(MoveKind::Plunge, (5.0, 0.0, 10.0), (5.0, 0.0, 7.0)),
-    ];
-    moves.extend(
-        turn((0.0, 0.0), 5.0, (0.0, 180.0), (7.0, 9.5), 0)
-            .into_iter()
-            .skip(1),
-    );
+    let mut moves = vec![mv(MoveKind::Rapid, (5.0, 0.0, 45.0), (5.0, 0.0, 10.0)), mv(MoveKind::Plunge, (5.0, 0.0, 10.0), (5.0, 0.0, 7.0))];
+    moves.extend(turn((0.0, 0.0), 5.0, (0.0, 180.0), (7.0, 9.5), 0).into_iter().skip(1));
     let solids: [&[Triangle]; 2] = [&slab(8.0), &tray(true)];
     let (before, after) = over_the_tray(moves, &short(4.5, 3.0), 0.0, |p, cx| {
         let mut w = verify(p, cx);

@@ -20,26 +20,14 @@ use crate::state::SetupPage;
 /// The page with the control of `pick`, and the thing that the pick is for.
 fn page_of(pick: Collector) -> (UiTarget, &'static str) {
     match pick {
-        Collector::Axis
-        | Collector::Plane
-        | Collector::Points
-        | Collector::Cylinder
-        | Collector::Origin
-        | Collector::Wcs
-        | Collector::WcsAnchor
-        | Collector::WcsCircle => (UiTarget::Wcs, "Setup1"),
-        Collector::Locate => (
-            UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures),
-            "boss",
-        ),
+        Collector::Axis | Collector::Plane | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::Wcs | Collector::WcsAnchor | Collector::WcsCircle => (UiTarget::Wcs, "Setup1"),
+        Collector::Locate => (UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures), "boss"),
         Collector::ModelAlign => (UiTarget::Model("Block".into()), "Block"),
         Collector::Text => (UiTarget::Stock, "Stock"),
         Collector::HolePick => (op("Drill1"), "Drill1"),
         Collector::SheetTabs => (op("Plasma1"), "Plasma1"),
         Collector::WireSync => (op("Wire1"), "Wire1"),
-        Collector::TiltFace | Collector::StartExit | Collector::Boundary | Collector::Measure => {
-            (op("Contour1"), "Contour1")
-        }
+        Collector::TiltFace | Collector::StartExit | Collector::Boundary | Collector::Measure => (op("Contour1"), "Contour1"),
     }
 }
 
@@ -71,27 +59,11 @@ fn press(h: &mut H, label: &str) {
     h.run_steps(3);
 }
 
-fn add_op(
-    s: &mut State,
-    name: &str,
-    kind: OpType,
-    tool: (&str, camcraft_app::tools::Tool),
-    edit: impl FnOnce(&mut OpParams),
-) {
-    s.history.execute(
-        &s.world,
-        AddTool::new(&s.world, tool.0, tool.1).expect("tool"),
-    );
+fn add_op(s: &mut State, name: &str, kind: OpType, tool: (&str, camcraft_app::tools::Tool), edit: impl FnOnce(&mut OpParams)) {
+    s.history.execute(&s.world, AddTool::new(&s.world, tool.0, tool.1).expect("tool"));
     let mut params = crate::operations::quick_params(kind.ordinal());
     edit(&mut params);
-    let create = CreateOperation::new(
-        &s.world,
-        name,
-        tool.0,
-        SrcRef::Entity("Block".into()),
-        params,
-    )
-    .expect(name);
+    let create = CreateOperation::new(&s.world, name, tool.0, SrcRef::Entity("Block".into()), params).expect(name);
     s.history.execute(&s.world, create);
     s.doc_version += 1;
 }
@@ -102,90 +74,39 @@ fn stage(pick: Collector) -> H {
     let s = st(&mut h);
     match pick {
         Collector::HolePick => {
-            let drill = camcraft_app::tools::catalog()
-                .into_iter()
-                .find(|(n, _)| *n == "DR-0600")
-                .expect("a drill")
-                .1;
+            let drill = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").expect("a drill").1;
             add_op(s, "Drill1", OpType::Drill, ("DR-0600", drill), |_| {});
         }
         Collector::SheetTabs => {
-            let table = camcraft_app::machine::parse_mch(include_str!(
-                "../../../../../assets/machines/tormach-1300pl.mch"
-            ))
-            .expect("the plasma table");
-            s.pending.push_back(CommandKind::EditMachineApply {
-                path: "plasma.mch".into(),
-                machine: Box::new(table),
-            });
+            let table = camcraft_app::machine::parse_mch(include_str!("../../../../../assets/machines/tormach-1300pl.mch")).expect("the plasma table");
+            s.pending.push_back(CommandKind::EditMachineApply { path: "plasma.mch".into(), machine: Box::new(table) });
             s.drain_actions();
-            add_op(
-                s,
-                "Plasma1",
-                OpType::PlasmaProfile,
-                ("Torch", camcraft_app::tools::torch_tool(1.5)),
-                |p| {
-                    let OpParams::PlasmaProfile(op) = p else {
-                        panic!("a plasma profile")
-                    };
-                    (op.clearance_z, op.top_z, op.bottom_z) =
-                        (Height::fixed(55.0), Height::fixed(30.0), Height::fixed(0.0));
-                    op.tabs = Some(JetTabsOp {
-                        width: 2.0,
-                        auto: Some(AutoTabs::Count(4)),
-                        ..JetTabsOp::default()
-                    });
-                },
-            );
+            add_op(s, "Plasma1", OpType::PlasmaProfile, ("Torch", camcraft_app::tools::torch_tool(1.5)), |p| {
+            let OpParams::PlasmaProfile(op) = p else { panic!("a plasma profile") };
+            (op.clearance_z, op.top_z, op.bottom_z) = (Height::fixed(55.0), Height::fixed(30.0), Height::fixed(0.0));
+            op.tabs = Some(JetTabsOp { width: 2.0, auto: Some(AutoTabs::Count(4)), ..JetTabsOp::default() });
+            });
         }
         Collector::TiltFace => {
-            let tilt = camcraft_app::operation::Tilt {
-                basis_version: 1,
-                a_deg: 0.0,
-                b_deg: 15.0,
-                origin: [30.0, 30.0, 30.0],
-            };
+            let tilt = camcraft_app::operation::Tilt { basis_version: 1, a_deg: 0.0, b_deg: 15.0, origin: [30.0, 30.0, 30.0] };
             *s.op_ui.params.tilt_slot().expect("a contour can be tilted") = Some(tilt);
             s.apply_operation_params("Contour1");
         }
         Collector::Locate => {
-            s.history.execute(
-                &s.world,
-                ImportModel::from_mesh("boss", cylinder(20.0, 30.0, 48)),
-            );
+            s.history.execute(&s.world, ImportModel::from_mesh("boss", cylinder(20.0, 30.0, 48)));
             s.doc_version += 1;
-            s.pending.push_back(CommandKind::TagFixture {
-                name: "boss".into(),
-                setup: Some("Setup1".into()),
-            });
+            s.pending.push_back(CommandKind::TagFixture { name: "boss".into(), setup: Some("Setup1".into()) });
         }
         Collector::WireSync => {
-            let machine = camcraft_app::machine::parse_mch(include_str!(
-                "../../../../app/tests/edm/wire-iso-fixture.mch"
-            ))
-            .expect("the fixture");
-            s.pending.push_back(CommandKind::EditMachineApply {
-                path: "wire-test.mch".into(),
-                machine: Box::new(machine),
-            });
-            s.pending.push_back(CommandKind::AddTool {
-                name: "EDM-W025".into(),
-                tool: camcraft_app::wire_tools::wire_tool(0.25),
-            });
+            let machine = camcraft_app::machine::parse_mch(include_str!("../../../../app/tests/edm/wire-iso-fixture.mch")).expect("the fixture");
+            s.pending.push_back(CommandKind::EditMachineApply { path: "wire-test.mch".into(), machine: Box::new(machine) });
+            s.pending.push_back(CommandKind::AddTool { name: "EDM-W025".into(), tool: camcraft_app::wire_tools::wire_tool(0.25) });
             s.drain_actions();
-            let kind = camcraft_app::operation::KindInfo::ALL
-                .iter()
-                .position(|k| k.label == "Wire Contour")
-                .expect("wire kind");
+            let kind = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Wire Contour").expect("wire kind");
             let tool = "EDM-W025".to_owned();
             let mut params = crate::operations::quick_params(kind);
             camcraft_app::operation::seed_condition(&s.world, &tool, &mut params);
-            s.pending.push_back(CommandKind::CreateOperation {
-                name: "Wire1".into(),
-                tool,
-                src: SrcRef::Entity("Block".into()),
-                params,
-            });
+            s.pending.push_back(CommandKind::CreateOperation { name: "Wire1".into(), tool, src: SrcRef::Entity("Block".into()), params });
         }
         _ => {}
     }
@@ -199,18 +120,10 @@ fn stage(pick: Collector) -> H {
         Collector::Boundary if !h.state().state.boundary_view.shown => press(&mut h, "Boundary"),
         Collector::WireSync => {
             press(&mut h, "4-axis (upper and lower profiles)");
-            h.get_by_role_and_label(Role::Label, "Pairing")
-                .scroll_to_me();
+            h.get_by_role_and_label(Role::Label, "Pairing").scroll_to_me();
             h.run_steps(3);
-            let row = h
-                .get_by_role_and_label(Role::Label, "Pairing")
-                .rect()
-                .center()
-                .y;
-            h.query_all_by_role(Role::ComboBox)
-                .find(|n| (n.rect().center().y - row).abs() < 12.0)
-                .expect("the row")
-                .click();
+            let row = h.get_by_role_and_label(Role::Label, "Pairing").rect().center().y;
+            h.query_all_by_role(Role::ComboBox).find(|n| (n.rect().center().y - row).abs() < 12.0).expect("the row").click();
             h.run_steps(3);
             press(&mut h, "By sync points");
         }
@@ -260,11 +173,7 @@ fn arm(h: &mut H, pick: Collector, found: &mut Found) {
     }
     // Far more than the one frame of grace: only its control keeps it alive.
     h.run_steps(5);
-    found.want(
-        pick.armed(&h.state().state),
-        h,
-        &format!("{pick:?}: its page draws its control, which says so"),
-    );
+    found.want(pick.armed(&h.state().state), h, &format!("{pick:?}: its page draws its control, which says so"));
 }
 
 fn none_armed(h: &H) -> bool {
@@ -274,20 +183,12 @@ fn none_armed(h: &H) -> bool {
 
 const DOORS: [Way; 7] = [
     ("another operation", |h| open(h, op("Contour2"))),
-    ("the page of a tool", |h| {
-        open(h, UiTarget::Tool("EM-0600-4FL".into()))
-    }),
+    ("the page of a tool", |h| open(h, UiTarget::Tool("EM-0600-4FL".into()))),
     ("Close", |h| st(h).close_property_editor()),
     ("the start page", |h| crate::egui_app::home::open(st(h))),
-    ("Properties closed", |h| {
-        super::super::super::menu_acts::pick_panel(h, "Properties")
-    }),
-    ("AI Chat in front", |h| {
-        super::super::super::menu_acts::pick_panel(h, "AI Chat")
-    }),
-    ("a new document", |h| {
-        st(h).pending.push_back(CommandKind::NewDocument)
-    }),
+    ("Properties closed", |h| super::super::super::menu_acts::pick_panel(h, "Properties")),
+    ("AI Chat in front", |h| super::super::super::menu_acts::pick_panel(h, "AI Chat")),
+    ("a new document", |h| st(h).pending.push_back(CommandKind::NewDocument)),
 ];
 
 /// Every pick over every door that takes its control off the screen.
@@ -304,41 +205,23 @@ fn every_pick_ends_with_its_control() {
             h.run_steps(3);
             if pick == Collector::Locate && what == "Close" {
                 // Close goes to the page of the setup, and that one has the form too.
-                let form = h.query_by_label("Workholding group").is_some()
-                    && h.state()
-                        .state
-                        .setup_groups
-                        .is_open(crate::setup_groups::HomeGroup::Workholding);
-                found.want(
-                    form && pick.armed(&h.state().state),
-                    &h,
-                    "Locate goes on: its form is still there",
-                );
+                let form = h.query_by_label("Workholding group").is_some() && h.state().state.setup_groups.is_open(crate::setup_groups::HomeGroup::Workholding);
+                found.want(form && pick.armed(&h.state().state), &h, "Locate goes on: its form is still there");
                 continue;
             }
             found.want(none_armed(&h), &h, &format!("{pick:?} after {what}"));
             if h.state().state.document_id() != tab {
-                st(&mut h)
-                    .pending
-                    .push_back(CommandKind::ActivateDocument(tab));
+                st(&mut h).pending.push_back(CommandKind::ActivateDocument(tab));
                 h.run_steps(3);
                 assert_eq!(h.state().state.document_id(), tab);
-                found.want(
-                    none_armed(&h),
-                    &h,
-                    &format!("{pick:?} back on its tab after {what}"),
-                );
+                found.want(none_armed(&h), &h, &format!("{pick:?} back on its tab after {what}"));
             }
         }
         if let Some((kind, _, other)) = groups_of(pick) {
             let mut h = stage(pick);
             arm(&mut h, pick, &mut found);
             show_group(&mut h, kind, other);
-            found.want(
-                none_armed(&h),
-                &h,
-                &format!("{pick:?} behind another group of its page"),
-            );
+            found.want(none_armed(&h), &h, &format!("{pick:?} behind another group of its page"));
         }
     }
     found.none();
@@ -354,16 +237,10 @@ fn a_pick_does_not_outlive_its_thing() {
         let (_, thing) = page_of(pick);
         let mut h = stage(pick);
         arm(&mut h, pick, &mut found);
-        st(&mut h)
-            .pending
-            .push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
+        st(&mut h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
         h.run_steps(3);
         if matches!(page_of(pick).0, UiTarget::Wcs | UiTarget::Stock) {
-            found.want(
-                none_armed(&h),
-                &h,
-                &format!("{pick:?}: the page is of the setup that is active"),
-            );
+            found.want(none_armed(&h), &h, &format!("{pick:?}: the page is of the setup that is active"));
         }
         if thing == "Stock" {
             continue;
@@ -372,38 +249,20 @@ fn a_pick_does_not_outlive_its_thing() {
         if matches!(thing, "Setup1" | "Block") {
             // A setup or a model that an operation uses is not deleted.
             for name in ["Contour1", "Contour2"] {
-                st(&mut h)
-                    .pending
-                    .push_back(CommandKind::DeleteByName(name.into()));
+                st(&mut h).pending.push_back(CommandKind::DeleteByName(name.into()));
             }
             h.run_steps(3);
         }
         arm(&mut h, pick, &mut found);
-        let delete = if thing == "Setup1" {
-            CommandKind::DeleteSetup(thing.into())
-        } else {
-            CommandKind::DeleteByName(thing.into())
-        };
+        let delete = if thing == "Setup1" { CommandKind::DeleteSetup(thing.into()) } else { CommandKind::DeleteByName(thing.into()) };
         let steps = h.state().state.history.done_len();
         st(&mut h).pending.push_back(delete);
         h.run_steps(4);
-        found.want(
-            h.state().state.history.done_len() == steps + 1,
-            &h,
-            &format!("{pick:?}: {thing} is deleted"),
-        );
-        found.want(
-            none_armed(&h),
-            &h,
-            &format!("{pick:?} after its {thing} is deleted"),
-        );
+        found.want(h.state().state.history.done_len() == steps + 1, &h, &format!("{pick:?}: {thing} is deleted"));
+        found.want(none_armed(&h), &h, &format!("{pick:?} after its {thing} is deleted"));
         st(&mut h).pending.push_back(CommandKind::Undo);
         h.run_steps(4);
-        found.want(
-            none_armed(&h),
-            &h,
-            &format!("{pick:?} after the undo of the delete"),
-        );
+        found.want(none_armed(&h), &h, &format!("{pick:?} after the undo of the delete"));
     }
     found.none();
 }
@@ -414,32 +273,16 @@ fn a_pick_does_not_outlive_its_thing() {
 fn a_pick_stays_while_its_control_is_drawn() {
     let acts: [Way; 6] = [
         ("time", |h| h.run_steps(10)),
-        ("another look", |h| {
-            st(h).pending.push_back(CommandKind::FrameAll)
-        }),
+        ("another look", |h| st(h).pending.push_back(CommandKind::FrameAll)),
         ("undo", |h| st(h).pending.push_back(CommandKind::Undo)),
         ("redo", |h| st(h).pending.push_back(CommandKind::Redo)),
-        ("Generate", |h| {
-            st(h)
-                .pending
-                .push_back(CommandKind::GenerateOperation("Contour2".into()))
-        }),
-        ("a new label", |h| {
-            st(h).pending.push_back(CommandKind::RenameOperation {
-                name: "Contour1".into(),
-                label: "Rough".into(),
-            })
-        }),
+        ("Generate", |h| st(h).pending.push_back(CommandKind::GenerateOperation("Contour2".into()))),
+        ("a new label", |h| st(h).pending.push_back(CommandKind::RenameOperation { name: "Contour1".into(), label: "Rough".into() })),
     ];
     let mut found = Found::default();
     for pick in ALL.into_iter().filter(|c| c.of_a_page()) {
         let mut h = stage(pick);
-        st(&mut h).pending.push_back(CommandKind::SetWcs {
-            pos: [3.0, 0.0, 30.0],
-            roll_deg: 0.0,
-            pitch_deg: 0.0,
-            yaw_deg: 0.0,
-        });
+        st(&mut h).pending.push_back(CommandKind::SetWcs { pos: [3.0, 0.0, 30.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
         h.run_steps(3);
         arm(&mut h, pick, &mut found);
         for (what, act) in acts {
@@ -447,25 +290,14 @@ fn a_pick_stays_while_its_control_is_drawn() {
             h.run_steps(3);
             // The page reads an operation again after an undo, a redo and a step,
             // and its start or exit pick stops with that (`op_draft`).
-            if pick == Collector::StartExit
-                && !pick.armed(&h.state().state)
-                && !matches!(what, "time" | "another look")
-            {
+            if pick == Collector::StartExit && !pick.armed(&h.state().state) && !matches!(what, "time" | "another look") {
                 arm(&mut h, pick, &mut found);
             }
-            found.want(
-                pick.armed(&h.state().state),
-                &h,
-                &format!("{pick:?} after {what}"),
-            );
+            found.want(pick.armed(&h.state().state), &h, &format!("{pick:?} after {what}"));
         }
         let page = h.state().state.pane_target();
         open(&mut h, page);
-        found.want(
-            pick.armed(&h.state().state),
-            &h,
-            &format!("{pick:?} on the same page again"),
-        );
+        found.want(pick.armed(&h.state().state), &h, &format!("{pick:?} on the same page again"));
     }
     found.none();
 }
@@ -484,22 +316,11 @@ fn a_pick_of_a_left_operation_says_that_it_ended() {
             st(&mut h).apply_operation_params(name);
             h.run_steps(4);
             arm(&mut h, pick, &mut found);
-            st(&mut h).hover_mesh = Some(camcraft_app::geometry::Triangle::new(
-                Point3::ZERO,
-                Point3::ZERO,
-                Point3::ZERO,
-            ));
+            st(&mut h).hover_mesh = Some(camcraft_app::geometry::Triangle::new(Point3::ZERO, Point3::ZERO, Point3::ZERO));
             open(&mut h, target.clone());
             let s = &h.state().state;
-            let want = format!(
-                "The pick of {} ended: its page does not draw its button now.",
-                pick.noun()
-            );
-            found.want(
-                none_armed(&h) && s.hover_mesh.is_none() && s.status == want,
-                &h,
-                &format!("{pick:?} left for {target:?}"),
-            );
+            let want = format!("The pick of {} ended: its page does not draw its button now.", pick.noun());
+            found.want(none_armed(&h) && s.hover_mesh.is_none() && s.status == want, &h, &format!("{pick:?} left for {target:?}"));
         }
     }
     found.none();
@@ -537,11 +358,7 @@ fn measure_goes_along_and_an_ended_pick_leaves_no_highlight() {
     let mut s = State::new();
     crate::actions::target(&mut s, UiTarget::Wcs);
     Collector::WcsCircle.arm_as_its_button(&mut s);
-    s.hover_mesh = Some(camcraft_app::geometry::Triangle::new(
-        Point3::ZERO,
-        Point3::ZERO,
-        Point3::ZERO,
-    ));
+    s.hover_mesh = Some(camcraft_app::geometry::Triangle::new(Point3::ZERO, Point3::ZERO, Point3::ZERO));
     // The shell asks this before the dock, so before the view takes a click.
     crate::axis_pick::disarm_all(&mut s);
     assert!(!Collector::WcsCircle.armed(&s) && s.hover_mesh.is_none());
@@ -552,28 +369,15 @@ fn measure_goes_along_and_an_ended_pick_leaves_no_highlight() {
 #[test]
 fn three_points_of_an_inactive_setup_start_after_its_activate_button() {
     let mut h = job();
-    open(
-        &mut h,
-        UiTarget::SetupNode("Setup2".into(), SetupPage::Settings),
-    );
+    open(&mut h, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     let s = st(&mut h);
     s.hidden_paths.push("Contour1".into());
     s.pending.push_back(CommandKind::FrameAll);
     h.run_steps(3);
-    assert_eq!(
-        setup::active(&h.state().state.world).as_deref(),
-        Some("Setup1"),
-        "the input state"
-    );
-    assert!(
-        h.query_by_label("Axes").is_none(),
-        "no way to turn a setup that is not active"
-    );
+    assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup1"), "the input state");
+    assert!(h.query_by_label("Axes").is_none(), "no way to turn a setup that is not active");
     press(&mut h, "Activate Setup2");
-    assert_eq!(
-        setup::active(&h.state().state.world).as_deref(),
-        Some("Setup2")
-    );
+    assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
     open(&mut h, UiTarget::Wcs);
     press(&mut h, "Advanced: Work zero");
     choose(&mut h, "Axes", "Points");
@@ -585,10 +389,7 @@ fn three_points_of_an_inactive_setup_start_after_its_activate_button() {
         interact::pick_at(st(h), at, Mods::default());
         h.run_steps(3);
     };
-    for (n, at) in [[0.0, 0.0, 30.0], [60.0, 0.0, 30.0], [60.0, 60.0, 30.0]]
-        .into_iter()
-        .enumerate()
-    {
+    for (n, at) in [[0.0, 0.0, 30.0], [60.0, 0.0, 30.0], [60.0, 60.0, 30.0]].into_iter().enumerate() {
         click(&mut h, at);
         assert_eq!(count(&h), Some(n + 1), "{}", h.state().state.status);
     }

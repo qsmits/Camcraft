@@ -5,14 +5,13 @@
 
 use std::hash::Hasher;
 
-use super::rest_op::REST_ADAPTIVE_CORNER_RELIEF;
 use crate::geo2d::Point2;
 use crate::machining2d::{
-    CornerRelief, CornerReliefChoice, CornerReliefKind, CornerReliefOverride, PocketStrategy,
-    RestParams, RestSource,
+    CornerRelief, CornerReliefChoice, CornerReliefKind, CornerReliefOverride, PocketStrategy, RestParams, RestSource,
 };
 use crate::machining3d::Entry3D;
 use crate::operation::{Height, OpParams};
+use super::rest_op::REST_ADAPTIVE_CORNER_RELIEF;
 
 fn pocket(rest: Option<RestParams>) -> OpParams {
     OpParams::Pocket {
@@ -42,13 +41,8 @@ fn pocket(rest: Option<RestParams>) -> OpParams {
     }
 }
 
-const PREV: RestParams = RestParams {
-    source: RestSource::EnteredTool,
-    previous_tool_diameter: 12.0,
-    previous_corner_radius: 0.0,
-    previous_stock_to_leave: 0.0,
-    allowance: 0.0,
-};
+const PREV: RestParams =
+    RestParams { source: RestSource::EnteredTool, previous_tool_diameter: 12.0, previous_corner_radius: 0.0, previous_stock_to_leave: 0.0, allowance: 0.0 };
 
 #[test]
 fn the_rest_group_moves_the_stamp() {
@@ -60,38 +54,16 @@ fn the_rest_group_moves_the_stamp() {
     };
     let off = digest(&pocket(None));
     let on = digest(&pocket(Some(PREV)));
-    assert_ne!(
-        off, on,
-        "rest machining on must not share the plain pocket's stamp"
-    );
+    assert_ne!(off, on, "rest machining on must not share the plain pocket's stamp");
     for other in [
-        RestParams {
-            previous_tool_diameter: 10.0,
-            ..PREV
-        },
-        RestParams {
-            previous_corner_radius: 1.0,
-            ..PREV
-        },
-        RestParams {
-            previous_stock_to_leave: 0.2,
-            ..PREV
-        },
-        RestParams {
-            allowance: 0.1,
-            ..PREV
-        },
+        RestParams { previous_tool_diameter: 10.0, ..PREV },
+        RestParams { previous_corner_radius: 1.0, ..PREV },
+        RestParams { previous_stock_to_leave: 0.2, ..PREV },
+        RestParams { allowance: 0.1, ..PREV },
         // #2033: the mode is an input - the two modes never share a path.
-        RestParams {
-            source: RestSource::PreviousOperations,
-            ..PREV
-        },
+        RestParams { source: RestSource::PreviousOperations, ..PREV },
     ] {
-        assert_ne!(
-            on,
-            digest(&pocket(Some(other))),
-            "{other:?} must move the stamp"
-        );
+        assert_ne!(on, digest(&pocket(Some(other))), "{other:?} must move the stamp");
     }
     assert_eq!(on, digest(&pocket(Some(PREV))), "the stamp is a function");
 }
@@ -124,11 +96,7 @@ fn adaptive(rest: Option<RestParams>) -> OpParams {
     }
 }
 
-const FROM_OPS: RestParams = RestParams {
-    source: RestSource::PreviousOperations,
-    previous_tool_diameter: 0.0,
-    ..PREV
-};
+const FROM_OPS: RestParams = RestParams { source: RestSource::PreviousOperations, previous_tool_diameter: 0.0, ..PREV };
 
 /// #1446: the 2D Adaptive's rest group in the stamp - no byte when off,
 /// and the allowance moves it.
@@ -142,23 +110,9 @@ fn the_adaptive_rest_group_moves_the_stamp() {
     };
     let off = digest(&adaptive(None));
     let on = digest(&adaptive(Some(FROM_OPS)));
-    assert_ne!(
-        off, on,
-        "rest machining on must not share the plain 2D Adaptive's stamp"
-    );
-    assert_ne!(
-        on,
-        digest(&adaptive(Some(RestParams {
-            allowance: 0.1,
-            ..FROM_OPS
-        }))),
-        "the allowance must move the stamp"
-    );
-    assert_eq!(
-        on,
-        digest(&adaptive(Some(FROM_OPS))),
-        "the stamp is a function"
-    );
+    assert_ne!(off, on, "rest machining on must not share the plain 2D Adaptive's stamp");
+    assert_ne!(on, digest(&adaptive(Some(RestParams { allowance: 0.1, ..FROM_OPS }))), "the allowance must move the stamp");
+    assert_eq!(on, digest(&adaptive(Some(FROM_OPS))), "the stamp is a function");
 }
 
 /// #1446: the door needs no tool to refuse a bad rest value on a 2D Adaptive.
@@ -166,15 +120,9 @@ fn the_adaptive_rest_group_moves_the_stamp() {
 fn the_adaptive_rest_group_refuses_bad_values_without_a_tool() {
     assert_eq!(adaptive(Some(FROM_OPS)).named_refusal(), None);
     for bad in [-0.1, f64::NAN] {
-        let p = adaptive(Some(RestParams {
-            allowance: bad,
-            ..FROM_OPS
-        }));
+        let p = adaptive(Some(RestParams { allowance: bad, ..FROM_OPS }));
         let why = p.named_refusal().unwrap_or_default();
-        assert!(
-            why.contains("rest allowance") || why.contains("must be finite"),
-            "{bad}: {why}"
-        );
+        assert!(why.contains("rest allowance") || why.contains("must be finite"), "{bad}: {why}");
         assert!(!p.is_sane(), "{bad}");
     }
 }
@@ -183,15 +131,9 @@ fn the_adaptive_rest_group_refuses_bad_values_without_a_tool() {
 /// is refused by name at the door, and remains legal when rest is off.
 #[test]
 fn the_adaptive_rest_group_refuses_corner_relief() {
-    let dogbone = CornerRelief {
-        kind: CornerReliefKind::Dogbone,
-        ..Default::default()
-    };
+    let dogbone = CornerRelief { kind: CornerReliefKind::Dogbone, ..Default::default() };
     let ov_only = CornerRelief {
-        overrides: vec![CornerReliefOverride {
-            at: Point2::new(1.0, 2.0),
-            choice: CornerReliefChoice::Dogbone,
-        }],
+        overrides: vec![CornerReliefOverride { at: Point2::new(1.0, 2.0), choice: CornerReliefChoice::Dogbone }],
         ..Default::default()
     };
     for relief in [dogbone.clone(), ov_only] {
@@ -200,10 +142,7 @@ fn the_adaptive_rest_group_refuses_corner_relief() {
             *corner_relief = relief;
         }
         let why = p.named_refusal().unwrap_or_default();
-        assert!(
-            why.contains(REST_ADAPTIVE_CORNER_RELIEF),
-            "expected '{REST_ADAPTIVE_CORNER_RELIEF}', got: {why}"
-        );
+        assert!(why.contains(REST_ADAPTIVE_CORNER_RELIEF), "expected '{REST_ADAPTIVE_CORNER_RELIEF}', got: {why}");
         assert!(!p.is_sane());
     }
     let mut off = adaptive(None);
@@ -242,15 +181,10 @@ fn pass_start_moves_the_pocket_stamp_only_off_auto() {
 fn pass_start_moves_the_pocket3d_stamp_only_off_auto() {
     use crate::machining2d::PassStart;
     let world = crate::world::new_world();
-    let base = crate::operation::retype_params(
-        &pocket(None),
-        crate::operation::OpType::Pocket3D.ordinal(),
-    );
+    let base = crate::operation::retype_params(&pocket(None), crate::operation::OpType::Pocket3D.ordinal());
     let digest = |s: PassStart| {
         let mut p = base.clone();
-        let OpParams::Pocket3D { pass_start, .. } = &mut p else {
-            panic!("not a 3D Pocket: {p:?}")
-        };
+        let OpParams::Pocket3D { pass_start, .. } = &mut p else { panic!("not a 3D Pocket: {p:?}") };
         *pass_start = s;
         let mut h = std::hash::DefaultHasher::new();
         p.stamp_with(&world, None, None, &mut h);

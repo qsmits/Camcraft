@@ -24,34 +24,17 @@ fn the_bound_comes_close_to_the_gap_and_never_under_it() {
             || false,
         );
         let got = got.expect("proved at 0.01 mm");
-        assert!(
-            got >= truth && got <= truth + 2.0 * FINE_MM,
-            "gap {truth}: {got}"
-        );
-        assert!(
-            asked.get() <= 2 + HALVINGS,
-            "gap {truth}: {} questions",
-            asked.get()
-        );
+        assert!(got >= truth && got <= truth + 2.0 * FINE_MM, "gap {truth}: {got}");
+        assert!(asked.get() <= 2 + HALVINGS, "gap {truth}: {} questions", asked.get());
     }
 }
 
 #[test]
 fn a_refused_shorter_distance_keeps_the_first_bound() {
     // Only the first question is answered: its bound stands as it is.
-    assert_eq!(
-        tightest(|d| (d >= 0.01).then_some(0.008_9), 0.01, || false),
-        Some(0.008_9)
-    );
+    assert_eq!(tightest(|d| (d >= 0.01).then_some(0.008_9), 0.01, || false), Some(0.008_9));
     // A looser later answer does not replace it.
-    assert_eq!(
-        tightest(
-            |d| Some(if d >= 0.01 { 0.002 } else { 0.005 }),
-            0.01,
-            || false
-        ),
-        Some(0.002)
-    );
+    assert_eq!(tightest(|d| Some(if d >= 0.01 { 0.002 } else { 0.005 }), 0.01, || false), Some(0.002));
     // Not proved at the tolerance: not measured, whatever a later answer is.
     assert_eq!(tightest(|d| (d < 0.01).then_some(d), 0.01, || false), None);
     // A stop leaves a proved bound.
@@ -80,30 +63,17 @@ fn an_arc_past_the_ends_of_its_curve_is_seen() {
 /// one: that says nothing of the gap, so the edge is not measured.
 #[test]
 fn a_use_without_a_trim_is_not_measured_and_not_counted_as_zero() {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
     let bytes = std::fs::read(path).expect("the box");
     let stop = solidcore::kernel::CancelToken::new();
-    let read = crate::solidcore_step::import_step(
-        &mut crate::solidcore_impl::SolidcoreKernel::default(),
-        &bytes,
-        &stop,
-    )
-    .expect("the box reads");
+    let read = crate::solidcore_step::import_step(&mut crate::solidcore_impl::SolidcoreKernel::default(), &bytes, &stop).expect("the box reads");
     let record = &read.solids[0].record;
     let mut k = Kernel::default();
     let (mut b, order) = solidcore_convert::brep::to_kernel(&mut k, record, true).expect("a body");
     let (e, id) = (&record.edges[0], order.edges[0]);
     let view = edge_kind(record, e);
     assert!(matches!(view, EdgeKind::Line { .. }));
-    let held: Vec<_> = b
-        .edge(id)
-        .expect("edge")
-        .edgeuses
-        .iter()
-        .copied()
-        .filter(|u| b.edgeuse(*u).expect("use").uv_trim_curve.is_some())
-        .collect();
+    let held: Vec<_> = b.edge(id).expect("edge").edgeuses.iter().copied().filter(|u| b.edgeuse(*u).expect("use").uv_trim_curve.is_some()).collect();
     assert_eq!(held.len(), 2, "one trim for each of the two faces");
     assert!(own_part(&k, &b, id, record, e, &view).is_some());
     // One face of two without a trim, then none with one.

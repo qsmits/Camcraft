@@ -46,13 +46,7 @@ fn add_button(ui: &mut Ui, state: &mut State) {
         "a row for one more work material, from the tool's own rpm and feed",
         "each work material has its row",
     );
-    let items = || {
-        offers
-            .iter()
-            .enumerate()
-            .map(|(k, m)| Item::action(&k.to_string(), m.label(), ""))
-            .collect::<Vec<_>>()
-    };
+    let items = || offers.iter().enumerate().map(|(k, m)| Item::action(&k.to_string(), m.label(), "")).collect::<Vec<_>>();
     if let Some(m) = picked(&r, items).and_then(|k| offers.get(k))
         && add_material(&mut state.tool_ui, *m)
     {
@@ -62,12 +56,7 @@ fn add_button(ui: &mut Ui, state: &mut State) {
 
 /// A menu button of the row: greyed with `off` on hover while it cannot act.
 fn trigger(ui: &mut Ui, label: &str, live: bool, tip: &str, off: &str) -> egui::Response {
-    ui.add_enabled_ui(live, |ui| {
-        button(ui, label)
-            .on_hover_text(tip)
-            .on_disabled_hover_text(off)
-    })
-    .inner
+    ui.add_enabled_ui(live, |ui| button(ui, label).on_hover_text(tip).on_disabled_hover_text(off)).inner
 }
 
 /// The menu of `r` on SolidCraft's kit menu (#5959): the index of the
@@ -82,14 +71,8 @@ fn picked(r: &egui::Response, items: impl FnOnce() -> Vec<Item>) -> Option<usize
 /// The materials Suggest offers: the stock material first, then each one
 /// that a plain row of the draft names.
 #[must_use]
-pub(crate) fn suggest_offers(
-    rows: &[CuttingRow],
-    stock: Option<WorkMaterial>,
-) -> Vec<WorkMaterial> {
-    let named = rows
-        .iter()
-        .filter(|r| !r.is_recipe())
-        .filter_map(|r| r.material);
+pub(crate) fn suggest_offers(rows: &[CuttingRow], stock: Option<WorkMaterial>) -> Vec<WorkMaterial> {
+    let named = rows.iter().filter(|r| !r.is_recipe()).filter_map(|r| r.material);
     let mut v: Vec<WorkMaterial> = stock.into_iter().chain(named).collect();
     let mut seen = Vec::with_capacity(v.len());
     v.retain(|m| {
@@ -105,9 +88,7 @@ pub(crate) fn suggest_offers(
 fn suggest_button(ui: &mut Ui, state: &mut State, stock: Option<WorkMaterial>) {
     let offers = suggest_offers(&state.tool_ui.cutting, stock);
     let why = suggest_refusal(&state.tool_ui).or_else(|| {
-        offers
-            .is_empty()
-            .then(|| "add a material row, or state the stock material, first".to_owned())
+        offers.is_empty().then(|| "add a material row, or state the stock material, first".to_owned())
     });
     let r = trigger(
         ui,
@@ -121,11 +102,7 @@ fn suggest_button(ui: &mut Ui, state: &mut State, stock: Option<WorkMaterial>) {
             .iter()
             .enumerate()
             .map(|(k, m)| {
-                let text = if Some(*m) == stock {
-                    format!("{} {}", super::recipes_tab::STAR, m.label())
-                } else {
-                    m.label().to_owned()
-                };
+                let text = if Some(*m) == stock { format!("{} {}", super::recipes_tab::STAR, m.label()) } else { m.label().to_owned() };
                 Item::action(&k.to_string(), &text, "")
             })
             .collect()
@@ -138,10 +115,7 @@ fn suggest_button(ui: &mut Ui, state: &mut State, stock: Option<WorkMaterial>) {
     // mounted machine, or the default machine file with none mounted.
     let (machine, _default) = camcraft_app::cutting_limits::judged_machine(&state.world, None);
     *state.status = match suggest(&mut state.tool_ui, m, machine.as_ref()) {
-        Ok(()) => format!(
-            "{} row suggested (rpm and feed set) - Apply writes it to the tool",
-            m.label()
-        ),
+        Ok(()) => format!("{} row suggested (rpm and feed set) - Apply writes it to the tool", m.label()),
         Err(why) => format!("No suggestion: {why}"),
     };
 }
@@ -150,18 +124,8 @@ fn suggest_button(ui: &mut Ui, state: &mut State, stock: Option<WorkMaterial>) {
 /// rows of a tool are read only while the menu is open.
 fn copy_button(ui: &mut Ui, state: &mut State) {
     let me = state.tool_ui.name.clone();
-    let others: Vec<String> = state
-        .tool_names()
-        .into_iter()
-        .filter(|n| *n != me)
-        .collect();
-    let r = trigger(
-        ui,
-        COPY,
-        !others.is_empty(),
-        "copy another tool's material rows into this draft",
-        "no other tool is in the document",
-    );
+    let others: Vec<String> = state.tool_names().into_iter().filter(|n| *n != me).collect();
+    let r = trigger(ui, COPY, !others.is_empty(), "copy another tool's material rows into this draft", "no other tool is in the document");
     if !r.clicked() && !Menu::response_is_open(&r) {
         return;
     }
@@ -178,17 +142,11 @@ fn copy_button(ui: &mut Ui, state: &mut State) {
         .iter()
         .zip(&rows)
         .enumerate()
-        .map(|(k, (n, rows))| {
-            Item::action(&k.to_string(), n, "").off_because(
-                rows.is_empty()
-                    .then(|| format!("tool {n} has no material rows")),
-            )
-        })
+        .map(|(k, (n, rows))| Item::action(&k.to_string(), n, "").off_because(rows.is_empty().then(|| format!("tool {n} has no material rows"))))
         .collect();
     let pick = shelf_popup::button_items(&r, &items).and_then(|item| item.id.parse::<usize>().ok());
     if let Some((n, rows)) = pick.and_then(|k| others.get(k).zip(rows.get(k))) {
         let count = copy_rows(&mut state.tool_ui, rows);
-        *state.status =
-            format!("{count} rows copied from tool {n} - Apply writes them to the tool");
+        *state.status = format!("{count} rows copied from tool {n} - Apply writes them to the tool");
     }
 }

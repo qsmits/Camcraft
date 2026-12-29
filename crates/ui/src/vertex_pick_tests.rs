@@ -15,10 +15,7 @@ use crate::state::State;
 use crate::viewport::{Camera, ProjectionMode};
 
 const CENTER: [f32; 2] = [200.0, 200.0];
-const POINTS: Ask = Ask {
-    kinds: PickKinds::POINTS,
-    unit: EdgeUnit::Chain,
-};
+const POINTS: Ask = Ask { kinds: PickKinds::POINTS, unit: EdgeUnit::Chain };
 
 /// Looking from +X+Y+Z at the origin: (10,10,10) faces the eye and
 /// (-10,-10,-10) sits straight behind it.
@@ -37,19 +34,10 @@ fn cube_state(projection: ProjectionMode) -> State {
     let mut state = State::new();
     state.history.execute(
         &state.world,
-        ImportModel::from_mesh(
-            "c",
-            cube(
-                Point3::new(-10.0, -10.0, -10.0),
-                Point3::new(10.0, 10.0, 10.0),
-            ),
-        ),
+        ImportModel::from_mesh("c", cube(Point3::new(-10.0, -10.0, -10.0), Point3::new(10.0, 10.0, 10.0))),
     );
     state.viewport_rect = ([0.0, 0.0], [400.0, 400.0]);
-    state.cam = Camera {
-        projection,
-        ..diagonal_cam()
-    };
+    state.cam = Camera { projection, ..diagonal_cam() };
     state
 }
 
@@ -76,18 +64,11 @@ fn back_corner_is_never_picked(mut state: State) {
     state.cam.yaw += 0.25;
     let back = [-10.0, -10.0, -10.0];
     let at = px(&state, back);
-    assert!(
-        point_at(&state, at).is_none_or(|w| !near(w, back)),
-        "a corner behind the part is never picked"
-    );
+    assert!(point_at(&state, at).is_none_or(|w| !near(w, back)), "a corner behind the part is never picked");
     let mut q = query_at(&state, at, POINTS).expect("a query");
     q.through = true;
-    let through =
-        pick::pick_feature(&state.world, &q, |_| false).expect("pick-through finds a corner");
-    assert!(
-        near(through.at, back),
-        "proof the view pick refused on depth, not distance: {through:?}"
-    );
+    let through = pick::pick_feature(&state.world, &q, |_| false).expect("pick-through finds a corner");
+    assert!(near(through.at, back), "proof the view pick refused on depth, not distance: {through:?}");
 }
 
 #[test]
@@ -139,35 +120,18 @@ fn only_the_point_takers_that_read_a_centre_ask_for_centres() {
     use camcraft_app::pick::InPlaneAxis;
 
     let mut state = cube_state(ProjectionMode::Perspective);
-    for mode in [
-        GeoPick::Vertex,
-        GeoPick::Edge,
-        GeoPick::Face,
-        GeoPick::Model,
-    ] {
+    for mode in [GeoPick::Vertex, GeoPick::Edge, GeoPick::Face, GeoPick::Model] {
         state.geo_pick = mode;
-        assert!(
-            !ask(&state, Mods::default()).kinds.centres,
-            "{mode:?}: the pick mode alone never asks"
-        );
+        assert!(!ask(&state, Mods::default()).kinds.centres, "{mode:?}: the pick mode alone never asks");
     }
     crate::points_pick::arm(&mut state, "Setup1");
     let k = ask(&state, Mods::default()).kinds;
-    assert!(
-        k.points && k.centres && !k.edges,
-        "three points opt in: {k:?}"
-    );
+    assert!(k.points && k.centres && !k.edges, "three points opt in: {k:?}");
     crate::points_pick::disarm(&mut state);
     crate::axis_pick::set_by(&mut state, "Setup1", InPlaneAxis::Y, AxisBy::Points);
     let k = ask(&state, Mods::default()).kinds;
-    assert!(
-        k.points && k.centres,
-        "an axis by two points opts in: {k:?}"
-    );
+    assert!(k.points && k.centres, "an axis by two points opts in: {k:?}");
     crate::axis_pick::set_by(&mut state, "Setup1", InPlaneAxis::Y, AxisBy::Edge);
     let k = ask(&state, Mods::default()).kinds;
-    assert!(
-        k.edges && !k.centres,
-        "an axis by edge never snaps to a centre: {k:?}"
-    );
+    assert!(k.edges && !k.centres, "an axis by edge never snaps to a centre: {k:?}");
 }

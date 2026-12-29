@@ -32,19 +32,11 @@ const CHECK: &str = "machine limits";
 /// The name and the whole length of the tool of a section ([`gauge`]). A
 /// length that is not known is NaN.
 fn tool_length(tool: Option<u32>, tools: &BTreeMap<u32, ToolSpec>) -> (String, f64) {
-    (
-        gauge::name(tool),
-        gauge::length(tool, tools).unwrap_or(f64::NAN),
-    )
+    (gauge::name(tool), gauge::length(tool, tools).unwrap_or(f64::NAN))
 }
 
 /// Judge each move that the run knows against `m`; `tools` is the T map.
-pub fn check(
-    program: &Program,
-    m: Option<&MachineFile>,
-    tools: &BTreeMap<u32, ToolSpec>,
-    report: &mut Report,
-) {
+pub fn check(program: &Program, m: Option<&MachineFile>, tools: &BTreeMap<u32, ToolSpec>, report: &mut Report) {
     let Some(m) = m else {
         return report.not_judged(CHECK, "no machine file is given (--machine)");
     };
@@ -55,14 +47,7 @@ pub fn check(
         .map(|(_, l)| *l)
         .collect();
     if !unstated.is_empty() {
-        report.not_judged(
-            CHECK,
-            &format!(
-                "{} states no stroke for {}: travel is not judged on it",
-                m.name,
-                unstated.join(", ")
-            ),
-        );
+        report.not_judged(CHECK, &format!("{} states no stroke for {}: travel is not judged on it", m.name, unstated.join(", ")));
     }
     // #9060: `travel` is a limit of the tip, so it does not say whether the slide gets there.
     let stated = gauge::stated_lines(program);
@@ -82,32 +67,18 @@ pub fn check(
             }
             let mut c = MachineCheck::default();
             // #5120: an indexed move is turned back to its program words.
-            let path = Toolpath::new(vec![if s.index_a.is_some() {
-                unturned(mv)
-            } else {
-                *mv
-            }]);
+            let path = Toolpath::new(vec![if s.index_a.is_some() { unturned(mv) } else { *mv }]);
             // The NC moves are program coordinates already: the origin is zero.
-            c.check_path(
-                &m.machine,
-                Some(SourceLocation::NcLine(*line)),
-                &path,
-                [0.0; 3],
-                [false; 3],
-                true,
-            );
+            c.check_path(&m.machine, Some(SourceLocation::NcLine(*line)), &path, [0.0; 3], [false; 3], true);
             for p in &c.problems {
                 found += 1;
                 report.fail(CHECK, &p.replacen(": move 0 ", ": the move ", 1));
             }
             judged += 1;
-            let at = frames
-                .iter()
-                .position(|f| f.0 == s.offset && f.1 == s.origin)
-                .unwrap_or_else(|| {
-                    frames.push((s.offset, s.origin, *line, Extent::new()));
-                    frames.len() - 1
-                });
+            let at = frames.iter().position(|f| f.0 == s.offset && f.1 == s.origin).unwrap_or_else(|| {
+                frames.push((s.offset, s.origin, *line, Extent::new()));
+                frames.len() - 1
+            });
             if let Some(f) = frames.get_mut(at) {
                 // #5903: the Z slide reaches the gauge line, tip plus the
                 // tool's whole length from the T map; a length that the map
@@ -131,11 +102,7 @@ pub fn check(
         }
     }
     if judged > 0 && found == 0 {
-        let what = if unstated.is_empty() {
-            "each move is inside the strokes and feed ceilings"
-        } else {
-            "each move is inside the stated strokes and feed ceilings"
-        };
+        let what = if unstated.is_empty() { "each move is inside the strokes and feed ceilings" } else { "each move is inside the stated strokes and feed ceilings" };
         report.pass(CHECK, &format!("{judged} moves: {what} of {}", m.name));
     }
 }
@@ -145,18 +112,7 @@ mod tests {
     use super::*;
 
     fn spec(flute: Option<f64>, shank: Option<(f64, f64)>, holder: Option<(f64, f64)>) -> ToolSpec {
-        ToolSpec {
-            diameter: 6.0,
-            ball: false,
-            probe: false,
-            flute,
-            shank,
-            holder,
-            center_cut: None,
-            flat: false,
-            corner: None,
-            point: None,
-        }
+        ToolSpec { diameter: 6.0, ball: false, probe: false, flute, shank, holder, center_cut: None, flat: false, corner: None, point: None }
     }
 
     #[test]

@@ -29,19 +29,12 @@ pub fn resize_square(src: &Pixmap, px: u32) -> Result<Pixmap, String> {
         return Err("empty image or size".into());
     }
     let s = w.max(h);
-    let bg: [u8; 4] = src
-        .data()
-        .get(0..4)
-        .and_then(|c| c.try_into().ok())
-        .ok_or("short pixel data")?;
+    let bg: [u8; 4] = src.data().get(0..4).and_then(|c| c.try_into().ok()).ok_or("short pixel data")?;
     let (ox, oy) = ((s - w) / 2, (s - h) / 2);
     let at = |x: usize, y: usize| -> [u8; 4] {
         if x >= ox && x < ox + w && y >= oy && y < oy + h {
             let o = ((y - oy) * w + (x - ox)) * 4;
-            src.data()
-                .get(o..o + 4)
-                .and_then(|c| c.try_into().ok())
-                .unwrap_or(bg)
+            src.data().get(o..o + 4).and_then(|c| c.try_into().ok()).unwrap_or(bg)
         } else {
             bg
         }
@@ -96,9 +89,7 @@ pub fn generate(root: &Path) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     let mut files = Vec::new();
     let mut ico_in = Vec::new();
     for px in SIZES {
-        let png = resize_square(&src, px)?
-            .encode_png()
-            .map_err(|e| e.to_string())?;
+        let png = resize_square(&src, px)?.encode_png().map_err(|e| e.to_string())?;
         if ICO_SIZES.contains(&px) {
             ico_in.push((px, png.clone()));
         }
@@ -117,22 +108,13 @@ pub fn run(root: &Path, args: &[String]) -> Result<i32, String> {
             for (p, b) in &files {
                 std::fs::write(p, b).map_err(|e| format!("{}: {e}", p.display()))?;
             }
-            println!(
-                "logo: wrote {} file(s) under assets/logo/icons/",
-                files.len()
-            );
+            println!("logo: wrote {} file(s) under assets/logo/icons/", files.len());
             Ok(0)
         }
         Some("--check") => {
-            let bad: Vec<_> = files
-                .iter()
-                .filter(|(p, b)| std::fs::read(p).ok().as_deref() != Some(b.as_slice()))
-                .collect();
+            let bad: Vec<_> = files.iter().filter(|(p, b)| std::fs::read(p).ok().as_deref() != Some(b.as_slice())).collect();
             for (p, _) in &bad {
-                println!(
-                    "{}: missing or out of step - run `cargo xtask logo`",
-                    p.display()
-                );
+                println!("{}: missing or out of step - run `cargo xtask logo`", p.display());
             }
             println!("logo: {} breach(es)", bad.len());
             Ok(i32::from(!bad.is_empty()))

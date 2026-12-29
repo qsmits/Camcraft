@@ -41,11 +41,8 @@ const OVAL: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSE
 /// A start pick at a world point (#3339 moved `start` into `picks`).
 pub(super) fn start_at(p: [f64; 2]) -> camcraft_app::path_picks::PathPicks {
     camcraft_app::path_picks::PathPicks {
-        start: vec![camcraft_app::path_picks::PathPick::xy(
-            camcraft_app::geo2d::Point2::new(p[0], p[1]),
-        )],
-        exit: Vec::new(),
-        tabs: Vec::new(),
+        start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(p[0], p[1]))],
+        exit: Vec::new(), tabs: Vec::new(),
     }
 }
 
@@ -59,21 +56,11 @@ pub(super) fn to_world(world: &World, x: f64, y: f64) -> [f64; 2] {
 
 /// `dxf` placed and picked as `document` does, on `machine`, cut on
 /// `side` from the drawing point `hole` under `condition`.
-pub(super) fn doc(
-    dxf: &str,
-    machine: &str,
-    condition: &str,
-    side: WireSide,
-    hole: (f64, f64),
-    sharp: bool,
-) -> World {
+pub(super) fn doc(dxf: &str, machine: &str, condition: &str, side: WireSide, hole: (f64, f64), sharp: bool) -> World {
     let (world, mut h) = document(dxf);
     if machine != FIXTURE {
         let m = machine::parse_mch(machine).expect("machine");
-        h.execute(
-            &world,
-            LoadMachine::new(&world, "wire.mch".into(), Some(m)).expect("mount"),
-        );
+        h.execute(&world, LoadMachine::new(&world, "wire.mch".into(), Some(m)).expect("mount"));
     }
     let op = WireContourOp {
         condition: condition.into(),
@@ -82,10 +69,7 @@ pub(super) fn doc(
         sharp_corners: sharp,
         ..wire_op()
     };
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Cut", OpParams::WireContour(op)).expect("edit"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "Cut", OpParams::WireContour(op)).expect("edit"));
     world
 }
 
@@ -94,30 +78,17 @@ fn generated(world: &World) -> camcraft_app::cl::Toolpath {
     let mut h = History::default();
     h.execute(world, cmd);
     let e = model::find_by_name(world, "Cut").expect("operation");
-    let verdict = operation::wire_verify::wire_verdict(world, &e)
-        .expect("wire")
-        .expect("verifiable");
-    assert!(
-        verdict.findings.is_empty() && verdict.captured && verdict.slugs.len() == 1,
-        "{verdict:?}"
-    );
+    let verdict = operation::wire_verify::wire_verdict(world, &e).expect("wire").expect("verifiable");
+    assert!(verdict.findings.is_empty() && verdict.captured && verdict.slugs.len() == 1, "{verdict:?}");
     model::toolpath_of(world, &e).expect("cache").path.clone()
 }
 
 /// The program `post` writes for `world`.
 fn posted(world: &World, post: &str, tag: &str) -> String {
-    let file = std::env::temp_dir().join(format!(
-        "camcraft-dxf-arcs-{}-{}.nc",
-        std::process::id(),
-        tag.replace('/', "-")
-    ));
-    let nc = posting::post_script(
-        world,
-        &file,
-        posting::builtin_post_text(post).expect("post"),
-    )
-    .unwrap_or_else(|e| panic!("{post} posts: {e}"))
-    .program;
+    let file = std::env::temp_dir().join(format!("camcraft-dxf-arcs-{}-{}.nc", std::process::id(), tag.replace('/', "-")));
+    let nc = posting::post_script(world, &file, posting::builtin_post_text(post).expect("post"))
+        .unwrap_or_else(|e| panic!("{post} posts: {e}"))
+        .program;
     let _ = std::fs::remove_file(file);
     nc
 }
@@ -135,14 +106,7 @@ pub(super) fn golden(world: &World, post: &str, golden: &str) -> String {
 }
 
 pub(super) fn arc_blocks(nc: &str) -> Vec<&str> {
-    nc.lines()
-        .filter(|l| {
-            l.starts_with("G2 ")
-                || l.starts_with("G3 ")
-                || l.starts_with("G02")
-                || l.starts_with("G03")
-        })
-        .collect()
+    nc.lines().filter(|l| l.starts_with("G2 ") || l.starts_with("G3 ") || l.starts_with("G02") || l.starts_with("G03")).collect()
 }
 
 #[test]
@@ -150,26 +114,13 @@ fn die_circle_cuts_two_half_arcs_from_its_centre_and_posts_g3_with_ij() {
     let world = doc(DIE, FIXTURE, "C110", WireSide::Die, (0.0, 0.0), false);
     let path = generated(&world);
     assert_eq!(path.arc_count(), 2, "{:?}", path.moves);
-    assert!(
-        path.notes.iter().any(|n| n.contains("towards +X")),
-        "{:?}",
-        path.notes
-    );
-    assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("2 TEXT, MTEXT or DIMENSION entities")),
-        "{:?}",
-        path.notes
-    );
+    assert!(path.notes.iter().any(|n| n.contains("towards +X")), "{:?}", path.notes);
+    assert!(path.notes.iter().any(|n| n.contains("2 TEXT, MTEXT or DIMENSION entities")), "{:?}", path.notes);
     // The arcs stand on the kerf circle about the drawn centre.
     let c = to_world(&world, 0.0, 0.0);
     for m in path.moves.iter().filter(|m| m.arc.is_some()) {
         let a = m.arc.expect("arc");
-        assert!(
-            (a.center.x - c[0]).abs() < 1e-9 && (a.center.y - c[1]).abs() < 1e-9,
-            "{a:?}"
-        );
+        assert!((a.center.x - c[0]).abs() < 1e-9 && (a.center.y - c[1]).abs() < 1e-9, "{a:?}");
         let r = (m.to.x - c[0]).hypot(m.to.y - c[1]);
         assert!((r - (5.0 - 0.165)).abs() < 1e-9, "{r}");
     }
@@ -177,11 +128,7 @@ fn die_circle_cuts_two_half_arcs_from_its_centre_and_posts_g3_with_ij() {
     let arcs = arc_blocks(&nc);
     assert_eq!(arcs.len(), 2, "{nc}");
     // Each half arc turns counter-clockwise about the centre: I = -4.835 or +4.835.
-    assert!(
-        arcs.iter()
-            .all(|l| l.starts_with("G3") && (l.contains("I-4.835") || l.contains("I4.835"))),
-        "{arcs:?}"
-    );
+    assert!(arcs.iter().all(|l| l.starts_with("G3") && (l.contains("I-4.835") || l.contains("I4.835"))), "{arcs:?}");
     let nc = golden(&world, SODICK, "sodick-wire/wire_dxf_die_circle.nc");
     assert_eq!(arc_blocks(&nc).len(), 2, "{nc}");
     let gedm = doc(DIE, GEDM_FIXTURE, "R1", WireSide::Die, (0.0, 0.0), false);
@@ -196,28 +143,12 @@ fn line_and_arc_punch_pivots_its_corners_and_posts_its_goldens() {
     let path = generated(&world);
     // The fillet, and a pivot about each of the four sharp outside corners.
     assert_eq!(path.arc_count(), 5, "{:?}", path.moves);
-    assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("sharp inside corners stated")),
-        "{:?}",
-        path.notes
-    );
-    for (post, file) in [
-        (ISO, "wire-iso/wire_dxf_punch_fillet.nc"),
-        (SODICK, "sodick-wire/wire_dxf_punch_fillet.nc"),
-    ] {
+    assert!(path.notes.iter().any(|n| n.contains("sharp inside corners stated")), "{:?}", path.notes);
+    for (post, file) in [(ISO, "wire-iso/wire_dxf_punch_fillet.nc"), (SODICK, "sodick-wire/wire_dxf_punch_fillet.nc")] {
         let nc = golden(&world, post, file);
         assert_eq!(arc_blocks(&nc).len(), 5, "{nc}");
     }
-    let gedm = doc(
-        PUNCH,
-        GEDM_FIXTURE,
-        "R1",
-        WireSide::Punch,
-        (20.0, 0.0),
-        true,
-    );
+    let gedm = doc(PUNCH, GEDM_FIXTURE, "R1", WireSide::Punch, (20.0, 0.0), true);
     generated(&gedm);
     let nc = golden(&gedm, GEDM, "g-edm/wire_dxf_punch_fillet.nc");
     assert_eq!(arc_blocks(&nc).len(), 5, "{nc}");
@@ -247,16 +178,9 @@ fn closed_spline_die_cuts_as_tangent_arcs_and_posts_its_golden() {
 #[test]
 fn arcs_stay_refused_for_taper_and_a_hatch_still_blocks_the_cut() {
     let world = doc(DIE, FIXTURE, "C110", WireSide::Die, (0.0, 0.0), false);
-    let tapered = WireContourOp {
-        picks: start_at(to_world(&world, 0.0, 0.0)),
-        taper_deg: 1.0,
-        ..wire_op()
-    };
+    let tapered = WireContourOp { picks: start_at(to_world(&world, 0.0, 0.0)), taper_deg: 1.0, ..wire_op() };
     let mut h = History::default();
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Cut", OpParams::WireContour(tapered)).expect("taper"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "Cut", OpParams::WireContour(tapered)).expect("taper"));
     let why = refusal(&world);
     assert!(why.contains("single vertical pass"), "{why}");
     let hatch = DIE.replace("0\nENDSEC\n0\nEOF", "0\nHATCH\n8\nnotes\n0\nENDSEC\n0\nEOF");
@@ -265,30 +189,14 @@ fn arcs_stay_refused_for_taper_and_a_hatch_still_blocks_the_cut() {
     assert!(why.contains("skipped 1 HATCH entity"), "{why}");
     // #1865: a block reference is expanded, so one to a block that is not defined stops
     // the import by name.
-    let insert = DIE.replace(
-        "0\nENDSEC\n0\nEOF",
-        "0\nINSERT\n8\nnotes\n2\nBOLT\n10\n30\n20\n0\n0\nENDSEC\n0\nEOF",
-    );
+    let insert = DIE.replace("0\nENDSEC\n0\nEOF", "0\nINSERT\n8\nnotes\n2\nBOLT\n10\n30\n20\n0\n0\nENDSEC\n0\nEOF");
     let world = new_world();
-    let stock = StockShape::Box {
-        dx: 100.0,
-        dy: 100.0,
-        dz: 12.0,
-    };
-    History::default().execute(
-        &world,
-        SetStock::new(&world, stock, Location::default()).expect("stock"),
-    );
-    let why = ImportDxf::from_bytes(
-        &world,
-        None,
-        "drawing.dxf",
-        insert.as_bytes(),
-        &DxfOptions::default(),
-    )
-    .err()
-    .expect("refused")
-    .to_string();
+    let stock = StockShape::Box { dx: 100.0, dy: 100.0, dz: 12.0 };
+    History::default().execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
+    let why = ImportDxf::from_bytes(&world, None, "drawing.dxf", insert.as_bytes(), &DxfOptions::default())
+        .err()
+        .expect("refused")
+        .to_string();
     assert!(why.contains("INSERT BOLT: block is not defined"), "{why}");
 }
 
@@ -307,30 +215,19 @@ const DIE_BLOCK: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n
 fn an_inserted_block_cuts_and_posts_like_the_same_top_level_circle() {
     let world = doc(DIE_BLOCK, FIXTURE, "C110", WireSide::Die, (0.0, 0.0), false);
     let (_, drawing) = sketch::find(&world, "drawing").expect("drawing");
-    assert_eq!(
-        drawing.data.chains().closed.len(),
-        1,
-        "one closed chain on the outline layer"
-    );
+    assert_eq!(drawing.data.chains().closed.len(), 1, "one closed chain on the outline layer");
     let path = generated(&world);
     assert_eq!(path.arc_count(), 2, "{:?}", path.moves);
     let nc = posted(&world, ISO, "die-block");
     assert!(arc_blocks(&nc).iter().all(|l| l.starts_with("G3")), "{nc}");
-    let want = std::fs::read_to_string("tests/golden/nc/wire-iso/wire_dxf_die_circle.nc")
-        .expect("golden present");
-    assert_eq!(
-        nc, want,
-        "the inserted circle posts the top-level circle's program"
-    );
+    let want = std::fs::read_to_string("tests/golden/nc/wire-iso/wire_dxf_die_circle.nc").expect("golden present");
+    assert_eq!(nc, want, "the inserted circle posts the top-level circle's program");
 }
 
 /// The X and Y words of `line`, with the modal values of `at` where a word
 /// is not written.
 fn xy_of(line: &str, at: (f64, f64)) -> (f64, f64) {
-    let word = |c: char| {
-        line.split_whitespace()
-            .find_map(|w| w.strip_prefix(c).and_then(|v| v.parse::<f64>().ok()))
-    };
+    let word = |c: char| line.split_whitespace().find_map(|w| w.strip_prefix(c).and_then(|v| v.parse::<f64>().ok()));
     (word('X').unwrap_or(at.0), word('Y').unwrap_or(at.1))
 }
 
@@ -338,42 +235,18 @@ fn xy_of(line: &str, at: (f64, f64)) -> (f64, f64) {
 fn tangent_arcs_post_arc_to_arc_with_no_block_that_stands_still() {
     let world = doc(OVAL, FIXTURE, "C110", WireSide::Die, (0.0, 0.0), false);
     let path = generated(&world);
-    assert_eq!(
-        path.arc_count(),
-        5,
-        "four arcs, the seam's arc in two parts: {:?}",
-        path.moves
-    );
+    assert_eq!(path.arc_count(), 5, "four arcs, the seam's arc in two parts: {:?}", path.moves);
     let nc = posted(&world, ISO, "oval");
-    let blocks: Vec<&str> = nc
-        .lines()
-        .filter(|l| {
-            ["G0 ", "G1 ", "G2 ", "G3 "]
-                .iter()
-                .any(|g| l.starts_with(g))
-        })
-        .collect();
-    let first = blocks
-        .iter()
-        .position(|l| l.starts_with("G3"))
-        .expect("an arc block");
-    let last = blocks
-        .iter()
-        .rposition(|l| l.starts_with("G3"))
-        .expect("an arc block");
+    let blocks: Vec<&str> = nc.lines().filter(|l| ["G0 ", "G1 ", "G2 ", "G3 "].iter().any(|g| l.starts_with(g))).collect();
+    let first = blocks.iter().position(|l| l.starts_with("G3")).expect("an arc block");
+    let last = blocks.iter().rposition(|l| l.starts_with("G3")).expect("an arc block");
     assert_eq!(last - first + 1, 5, "no block between two arcs: {nc}");
-    assert!(
-        blocks[first..=last].iter().all(|l| l.starts_with("G3")),
-        "{nc}"
-    );
+    assert!(blocks[first..=last].iter().all(|l| l.starts_with("G3")), "{nc}");
     // Every motion block moves the wire.
     let mut at = xy_of(blocks[0], (f64::NAN, f64::NAN));
     for l in &blocks[1..] {
         let to = xy_of(l, at);
-        assert!(
-            (to.0 - at.0).hypot(to.1 - at.1) > 1e-6,
-            "a block with no motion: {l}\n{nc}"
-        );
+        assert!((to.0 - at.0).hypot(to.1 - at.1) > 1e-6, "a block with no motion: {l}\n{nc}");
         at = to;
     }
 }
@@ -382,20 +255,12 @@ fn tangent_arcs_post_arc_to_arc_with_no_block_that_stands_still() {
 /// layer this suite picks: R2 and R1 fillets, a tooth with sharp tips and a
 /// tongue with an R4 round tip about the drawing point X0 Y4.
 fn reentrant() -> String {
-    include_str!("../../../../examples/agie/reentrant-die.dxf")
-        .replace("\n8\nprofile\n", "\n8\noutline\n")
+    include_str!("../../../../examples/agie/reentrant-die.dxf").replace("\n8\nprofile\n", "\n8\noutline\n")
 }
 
 #[test]
 fn a_reentrant_die_of_lines_and_arcs_passes_the_laws_and_a_2um_gouge_does_not() {
-    let world = doc(
-        &reentrant(),
-        FIXTURE,
-        "C110",
-        WireSide::Die,
-        (0.0, -7.0),
-        false,
-    );
+    let world = doc(&reentrant(), FIXTURE, "C110", WireSide::Die, (0.0, -7.0), false);
     // The laws accept the generated cut: no finding, captured, one slug.
     let path = generated(&world);
     // The tongue tip, offset outward about its centre on the waste side.
@@ -403,10 +268,7 @@ fn a_reentrant_die_of_lines_and_arcs_passes_the_laws_and_a_2um_gouge_does_not() 
     let tip = path
         .moves
         .iter()
-        .position(|m| {
-            m.arc
-                .is_some_and(|a| (a.center.x - c[0]).hypot(a.center.y - c[1]) < 1e-9)
-        })
+        .position(|m| m.arc.is_some_and(|a| (a.center.x - c[0]).hypot(a.center.y - c[1]) < 1e-9))
         .expect("the tongue tip arc");
     let r = (path.moves[tip].to.x - c[0]).hypot(path.moves[tip].to.y - c[1]);
     assert!((r - (4.0 + 0.165)).abs() < 1e-9, "{r}");
@@ -424,11 +286,8 @@ fn a_reentrant_die_of_lines_and_arcs_passes_the_laws_and_a_2um_gouge_does_not() 
     gouged.moves[tip - 1].to = from;
     gouged.moves[tip + 1].from = to;
     let e = model::find_by_name(&world, "Cut").expect("operation");
-    e.entity_view(&world)
-        .set(camcraft_app::schema::Toolpath::new(gouged, Vec::new()));
-    let verdict = operation::wire_verify::wire_verdict(&world, &e)
-        .expect("wire")
-        .expect("verifiable");
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(gouged, Vec::new()));
+    let verdict = operation::wire_verify::wire_verdict(&world, &e).expect("wire").expect("verifiable");
     assert!(
         verdict.findings.iter().any(|f| matches!(f, camcraft_app::verify::wire::WireFinding::Gouge { move_no, .. } if (tip..=tip + 2).contains(move_no))),
         "{verdict:?}"
@@ -440,27 +299,11 @@ fn a_punch_with_a_repeated_vertex_cuts_as_the_punch_does() {
     // #5610: the punch with its (0, 0) corner written twice now reads, and the wire cuts it as
     // the punch: a repeated vertex is no geometry the wire must clear, and no annotation.
     assert_eq!(PUNCH.matches("10\n0\n20\n0\n").count(), 1);
-    let repeated = PUNCH.replacen("90\n7\n", "90\n8\n", 1).replacen(
-        "10\n0\n20\n0\n",
-        "10\n0\n20\n0\n10\n0\n20\n0\n",
-        1,
-    );
-    let punch = generated(&doc(
-        PUNCH,
-        FIXTURE,
-        "C110",
-        WireSide::Punch,
-        (20.0, 0.0),
-        true,
-    ));
-    let again = generated(&doc(
-        &repeated,
-        FIXTURE,
-        "C110",
-        WireSide::Punch,
-        (20.0, 0.0),
-        true,
-    ));
+    let repeated = PUNCH
+        .replacen("90\n7\n", "90\n8\n", 1)
+        .replacen("10\n0\n20\n0\n", "10\n0\n20\n0\n10\n0\n20\n0\n", 1);
+    let punch = generated(&doc(PUNCH, FIXTURE, "C110", WireSide::Punch, (20.0, 0.0), true));
+    let again = generated(&doc(&repeated, FIXTURE, "C110", WireSide::Punch, (20.0, 0.0), true));
     assert_eq!(again.moves, punch.moves);
     assert_eq!(again.notes, punch.notes);
 }

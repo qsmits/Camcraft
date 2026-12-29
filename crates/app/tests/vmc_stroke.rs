@@ -53,8 +53,7 @@ fn contour(clearance: f64) -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -68,49 +67,18 @@ fn contour(clearance: f64) -> OpParams {
 fn plate_on(machine: &str, clearance: f64) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, machine).expect("built-in machine"),
-    );
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 100.0,
-            dy: 100.0,
-            dz: 1.0,
-        },
-        Default::default(),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, machine).expect("built-in machine"));
+    let stock = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 1.0 }, Default::default());
     h.execute(&world, stock.expect("plate stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("plate", cube(Point3::ZERO, Point3::new(40.0, 30.0, 1.0))),
-    );
-    let op = CreateOperation::new(
-        &world,
-        "2D Contour1",
-        TOOL,
-        SrcRef::Entity("plate".into()),
-        contour(clearance),
-    );
+    h.execute(&world, ImportModel::from_mesh("plate", cube(Point3::ZERO, Point3::new(40.0, 30.0, 1.0))));
+    let op = CreateOperation::new(&world, "2D Contour1", TOOL, SrcRef::Entity("plate".into()), contour(clearance));
     h.execute(&world, op.expect("create contour"));
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "2D Contour1").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "2D Contour1").expect("generate"));
     let e = model::find_by_name(&world, "2D Contour1").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("cache");
-    assert!(
-        cache.warnings.is_empty(),
-        "the fixture generates silent: {:?}",
-        cache.warnings
-    );
+    assert!(cache.warnings.is_empty(), "the fixture generates silent: {:?}", cache.warnings);
     world
 }
 
@@ -125,11 +93,7 @@ const DNM: &str = "Doosan DNM 5700";
 
 fn mounted_as(world: &World, name: &str) -> machine::Machine {
     let (path, m) = machine::of(world);
-    assert_eq!(
-        path,
-        posting::builtin_path(name),
-        "the built-in is the document machine"
-    );
+    assert_eq!(path, posting::builtin_path(name), "the built-in is the document machine");
     m.expect("the built-in machine is mounted")
 }
 
@@ -141,33 +105,17 @@ fn mounted(world: &World) -> machine::Machine {
 fn a_plate_contour_on_the_built_in_vmc_passes_the_stroke_and_posts() {
     let world = plate_on_the_vmc(26.0);
     let m = mounted(&world);
-    let z = m
-        .axis(2)
-        .and_then(|a| a.travel)
-        .expect("the VMC states a Z stroke");
-    assert_eq!(
-        z,
-        (-500.0, 500.0),
-        "the 500 mm column, full stroke each way"
-    );
+    let z = m.axis(2).and_then(|a| a.travel).expect("the VMC states a Z stroke");
+    assert_eq!(z, (-500.0, 500.0), "the 500 mm column, full stroke each way");
     let c = check_document(&world, &m).expect("a fresh program checks");
-    assert!(
-        c.is_ok(),
-        "rapid at Z 26, cuts at Z 0..1 - inside any VMC: {:?}",
-        c.problems
-    );
+    assert!(c.is_ok(), "rapid at Z 26, cuts at Z 0..1 - inside any VMC: {:?}", c.problems);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "the gate is clean: {:?}",
-        report.problems
-    );
+    assert!(report.problems.is_empty(), "the gate is clean: {:?}", report.problems);
 
     let path = std::env::temp_dir().join(format!("camcraft_vmc_stroke_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
-    let posted =
-        posted.unwrap_or_else(|e| panic!("the built-in VMC must post a plate contour: {e}"));
+    let posted = posted.unwrap_or_else(|e| panic!("the built-in VMC must post a plate contour: {e}"));
     assert!(!posted.program.is_empty());
 }
 
@@ -185,21 +133,10 @@ fn a_clearance_past_the_vmc_column_still_refuses_by_name() {
         "{:?}",
         c.problems
     );
-    assert!(
-        !c.problems
-            .iter()
-            .any(|p| p.contains(" in X") || p.contains(" in Y")),
-        "{:?}",
-        c.problems
-    );
+    assert!(!c.problems.iter().any(|p| p.contains(" in X") || p.contains(" in Y")), "{:?}", c.problems);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.iter().any(|p| p.contains("the stroke is")),
-        "the over-travel blocks the post: {:?}",
-        report.problems
-    );
-    let path =
-        std::env::temp_dir().join(format!("camcraft_vmc_overtravel_{}.nc", std::process::id()));
+    assert!(report.problems.iter().any(|p| p.contains("the stroke is")), "the over-travel blocks the post: {:?}", report.problems);
+    let path = std::env::temp_dir().join(format!("camcraft_vmc_overtravel_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
     assert!(posted.is_err(), "an over-travel never posts");
@@ -216,29 +153,16 @@ fn a_plate_contour_on_the_built_in_dnm_passes_the_stroke_and_posts() {
     assert_eq!(band(1), Some((-570.0, 570.0)), "Y");
     assert_eq!(band(2), Some((-510.0, 510.0)), "Z");
     let c = check_document(&world, &m).expect("a fresh program checks");
-    assert!(
-        c.is_ok(),
-        "rapid at Z 26, cuts at Z 0..1 - inside the DNM: {:?}",
-        c.problems
-    );
+    assert!(c.is_ok(), "rapid at Z 26, cuts at Z 0..1 - inside the DNM: {:?}", c.problems);
     // #1433: the plain DNM states no A, so the index-swing law has
     // nothing to judge and the gate is clean: the plate posts.
-    assert!(
-        m.axes.iter().all(|a| !a.rotary),
-        "the plain DNM 5700 is 3-axis: {:?}",
-        m.axes
-    );
+    assert!(m.axes.iter().all(|a| !a.rotary), "the plain DNM 5700 is 3-axis: {:?}", m.axes);
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.is_empty(),
-        "the gate is clean: {:?}",
-        report.problems
-    );
+    assert!(report.problems.is_empty(), "the gate is clean: {:?}", report.problems);
     let path = std::env::temp_dir().join(format!("camcraft_dnm_stroke_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
-    let posted =
-        posted.unwrap_or_else(|e| panic!("the built-in DNM 5700 must post a plate contour: {e}"));
+    let posted = posted.unwrap_or_else(|e| panic!("the built-in DNM 5700 must post a plate contour: {e}"));
     assert!(!posted.program.is_empty());
 }
 
@@ -251,15 +175,8 @@ const DNM_ROTARY: &str = "Doosan DNM 5700 + rotary table";
 fn the_dnm_rotary_variant_still_refuses_an_unjudgeable_index_by_name() {
     let world = plate_on(DNM_ROTARY, 26.0);
     let m = mounted_as(&world, DNM_ROTARY);
-    let a = m
-        .axes
-        .iter()
-        .find(|a| a.rotary)
-        .expect("the rotary variant states its A");
-    assert!(
-        a.nose_to_axis.is_none(),
-        "no figure is invented for the A table: {a:?}"
-    );
+    let a = m.axes.iter().find(|a| a.rotary).expect("the rotary variant states its A");
+    assert!(a.nose_to_axis.is_none(), "no figure is invented for the A table: {a:?}");
     let c = check_document(&world, &m).expect("a fresh program checks");
     assert!(c.is_ok(), "the stroke is the plain DNM's: {:?}", c.problems);
     let report = posting::verification_report(&world);
@@ -288,8 +205,7 @@ fn a_clearance_past_the_dnm_column_still_refuses_by_name() {
         "{:?}",
         c.problems
     );
-    let path =
-        std::env::temp_dir().join(format!("camcraft_dnm_overtravel_{}.nc", std::process::id()));
+    let path = std::env::temp_dir().join(format!("camcraft_dnm_overtravel_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &path);
     let _ = std::fs::remove_file(&path);
     assert!(posted.is_err(), "an over-travel never posts");

@@ -6,8 +6,8 @@
 //!
 //! Gate map: `cargo test -p camcraft-ui stock_corner_cache::words_tests`.
 
-use camcraft_app::commands::SetStock;
 use camcraft_app::commands::setup::guide::{SetupGuideBlock, SetupGuideDraft};
+use camcraft_app::commands::SetStock;
 use camcraft_app::geometry::Point3;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -21,17 +21,12 @@ fn block_100() -> State {
         name: Some("S1".into()),
         block: Some(SetupGuideBlock {
             size: [100.0, 60.0, 20.0],
-            location: Location {
-                pos: Point3::new(50.0, 30.0, 0.0),
-                ..Location::default()
-            },
+            location: Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() },
         }),
         origin: Some(Point3::new(0.0, 0.0, 20.0)),
         ..Default::default()
     };
-    draft
-        .finish(&state.world, &mut state.history)
-        .expect("guide");
+    draft.finish(&state.world, &mut state.history).expect("guide");
     state
 }
 
@@ -50,15 +45,8 @@ fn a_replaced_stock_changes_the_cached_origin_words() {
         &state.world,
         SetStock::new(
             &state.world,
-            StockShape::Box {
-                dx: 80.0,
-                dy: 40.0,
-                dz: 12.0,
-            },
-            Location {
-                pos: Point3::new(50.0, 30.0, 0.0),
-                ..Location::default()
-            },
+            StockShape::Box { dx: 80.0, dy: 40.0, dz: 12.0 },
+            Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() },
         )
         .expect("stock"),
     );
@@ -67,29 +55,16 @@ fn a_replaced_stock_changes_the_cached_origin_words() {
     let _ = super::read(&state, None);
     let after = super::origin_words(&state, None, u, &len);
     let fresh = camcraft_app::setup_origin::origin_words(&state.world, None, &len);
-    assert_eq!(
-        after, fresh,
-        "the cached words are the words of the new stock"
-    );
-    assert_ne!(
-        after, before,
-        "the stock top moved below the work zero, so the words changed"
-    );
+    assert_eq!(after, fresh, "the cached words are the words of the new stock");
+    assert_ne!(after, before, "the stock top moved below the work zero, so the words changed");
     // This order (no read() call) pins the stamp check; the read()-first order
     // above pins the `.clear()`.
     state.history.execute(
         &state.world,
         SetStock::new(
             &state.world,
-            StockShape::Box {
-                dx: 100.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location {
-                pos: Point3::new(50.0, 30.0, 0.0),
-                ..Location::default()
-            },
+            StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 },
+            Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() },
         )
         .expect("stock"),
     );

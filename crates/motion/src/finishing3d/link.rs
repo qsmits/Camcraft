@@ -54,14 +54,7 @@ impl LinkLaw<'_> {
     fn clear(&self, c: Point3) -> bool {
         self.limit.is_finite()
             && self.limit > 0.0
-            && column_clear(
-                c.x,
-                c.y,
-                c.z,
-                self.clearance_z + self.r,
-                self.limit,
-                self.sups,
-            )
+            && column_clear(c.x, c.y, c.z, self.clearance_z + self.r, self.limit, self.sups)
     }
 
     /// The point nearest to `blocked` on the leg `blocked -> open`
@@ -83,7 +76,11 @@ impl LinkLaw<'_> {
                 lo = mid;
             }
         }
-        if hi < 1.0 { at(hi) } else { open }
+        if hi < 1.0 {
+            at(hi)
+        } else {
+            open
+        }
     }
 
     /// Trim `run` (ball centers) to the stretch whose two ends have a
@@ -118,11 +115,7 @@ impl LinkLaw<'_> {
     pub(super) fn lift(&self, b: &mut PathBuilder) {
         let cur = b.at();
         if cur.z != self.clearance_z {
-            b.push(
-                MoveKind::Rapid,
-                Point3::new(cur.x, cur.y, self.clearance_z),
-                None,
-            );
+            b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, self.clearance_z), None);
         }
     }
 
@@ -130,26 +123,12 @@ impl LinkLaw<'_> {
     /// clearance plane, plunge down the column, feed along the centers.
     /// Moves speak TIPS (the center lowered by `r`).
     pub(super) fn ride(&self, b: &mut PathBuilder, run: &Certified, plunge_feed: f64, feed: f64) {
-        let Some((&c0, rest)) = run.pts.split_first() else {
-            return;
-        };
+        let Some((&c0, rest)) = run.pts.split_first() else { return };
         self.lift(b);
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(c0.x, c0.y, self.clearance_z),
-            None,
-        );
-        b.push(
-            MoveKind::Plunge,
-            Point3::new(c0.x, c0.y, c0.z - self.r),
-            Some(plunge_feed),
-        );
+        b.push(MoveKind::Rapid, Point3::new(c0.x, c0.y, self.clearance_z), None);
+        b.push(MoveKind::Plunge, Point3::new(c0.x, c0.y, c0.z - self.r), Some(plunge_feed));
         for &c in rest {
-            b.push(
-                MoveKind::Feed,
-                Point3::new(c.x, c.y, c.z - self.r),
-                Some(feed),
-            );
+            b.push(MoveKind::Feed, Point3::new(c.x, c.y, c.z - self.r), Some(feed));
         }
     }
 }
@@ -189,15 +168,7 @@ mod lost_note_tests {
         let path = b.finish();
         assert_eq!(path.notes.len(), 2, "{:?}", path.notes);
         assert_eq!(path.lost, path.notes, "both notes leave a stretch uncut");
-        assert!(
-            path.notes[0].starts_with("pencil: 2 run ends moved"),
-            "{:?}",
-            path.notes
-        );
-        assert!(
-            path.notes[1].starts_with("geodesic: 3 contour points refused"),
-            "{:?}",
-            path.notes
-        );
+        assert!(path.notes[0].starts_with("pencil: 2 run ends moved"), "{:?}", path.notes);
+        assert!(path.notes[1].starts_with("geodesic: 3 contour points refused"), "{:?}", path.notes);
     }
 }

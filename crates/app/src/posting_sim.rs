@@ -88,11 +88,7 @@ fn sim_clause_named(world: &World) -> (SimClause, Vec<String>) {
     let (mut clause, ops) = judge_clause(world);
     // #1168: a verdict the field engine judged says so, never silently.
     // #874, #5435: and a verdict read on stock turned onto a new tool axis.
-    let notes = [
-        crate::stock_source::void_note(world),
-        crate::stock_sim::carry_engine_note(),
-        crate::stock_sim::carry::side_on_note(world),
-    ];
+    let notes = [crate::stock_source::void_note(world), crate::stock_sim::carry_engine_note(), crate::stock_sim::carry::side_on_note(world)];
     for note in notes.into_iter().flatten() {
         clause.not_judged = Some(match clause.not_judged.take() {
             Some(line) => format!("{line}; note: {note}"),
@@ -105,10 +101,7 @@ fn sim_clause_named(world: &World) -> (SimClause, Vec<String>) {
 /// The gate's use of [`sim_clause_named`]: pushes the clause's problem onto
 /// `problems` and gives the clause (its problem moved out) with the op keys
 /// that problem names, paired with its index in `problems` (#4812).
-pub(crate) fn push_sim_clause(
-    world: &World,
-    problems: &mut Vec<String>,
-) -> (SimClause, Vec<(usize, Vec<String>)>) {
+pub(crate) fn push_sim_clause(world: &World, problems: &mut Vec<String>) -> (SimClause, Vec<(usize, Vec<String>)>) {
     let (mut clause, ops) = sim_clause_named(world);
     let mut named = Vec::new();
     if let Some(problem) = clause.problem.take() {
@@ -124,13 +117,7 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
     // #1094: a stock source marked raw stock only, with no other model,
     // leaves nothing judged as the part - refused by name, never passed.
     if let Some(why) = crate::stock_source::nothing_judged(world) {
-        return (
-            SimClause {
-                problem: Some(why),
-                ..SimClause::default()
-            },
-            Vec::new(),
-        );
+        return (SimClause { problem: Some(why), ..SimClause::default() }, Vec::new());
     }
     match crate::stock_sim::simulate_for_post(world) {
         Ok((dev, inherited, gouge, unrefined)) if dev.gouge_cells > 0 => {
@@ -144,11 +131,7 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
                 None => (dev.max_gouge, dev.max_gouge_at),
             };
             let column = if dev.max_gouge > worst + 0.005 {
-                format!(
-                    " (a column cut {} {} below the model top)",
-                    crate::units::len(dev.max_gouge, u, 2),
-                    u.suffix()
-                )
+                format!(" (a column cut {} {} below the model top)", crate::units::len(dev.max_gouge, u, 2), u.suffix())
             } else {
                 String::new()
             };
@@ -182,11 +165,7 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
             } else {
                 (None, None)
             };
-            let detail: String = [other, names]
-                .into_iter()
-                .flatten()
-                .map(|why| format!(" - {why}"))
-                .collect();
+            let detail: String = [other, names].into_iter().flatten().map(|why| format!(" - {why}")).collect();
             let clause = SimClause {
                 problem: Some(format!(
                     "gouge: program cuts below the model in {} cell(s), worst {} {} into the part{at}{column}{}{detail}",
@@ -197,10 +176,7 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
                 )),
                 // #2846: a wall refinement that could not run is said
                 // beside the gouge, which blocks on its own.
-                not_judged: joined(
-                    inherited,
-                    unrefined.map(|r| format!("note: {}", unrefined_line(&r))),
-                ),
+                not_judged: joined(inherited, unrefined.map(|r| format!("note: {}", unrefined_line(&r)))),
                 operation,
             };
             (clause, ops)
@@ -232,11 +208,7 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
             // out; the line names the check that did not run.
             (
                 SimClause {
-                    problem: if uncovered(world).is_none() {
-                        kept_moved(world)
-                    } else {
-                        None
-                    },
+                    problem: if uncovered(world).is_none() { kept_moved(world) } else { None },
                     not_judged: with_no_part(world, inherited),
                     operation: None,
                 },
@@ -245,13 +217,9 @@ fn judge_clause(world: &World) -> (SimClause, Vec<String>) {
         }
         // #7054: a stopped walk judged nothing. It blocks: read as a
         // program that the sim cannot model, it would post with a note.
-        Err(_) if camcraft_post::watch::stopped() => (
-            SimClause {
-                problem: Some(camcraft_post::watch::STOPPED.to_owned()),
-                ..SimClause::default()
-            },
-            Vec::new(),
-        ),
+        Err(_) if camcraft_post::watch::stopped() => {
+            (SimClause { problem: Some(camcraft_post::watch::STOPPED.to_owned()), ..SimClause::default() }, Vec::new())
+        }
         Err(reason) => {
             // #8772: a tilted, rotary, turning or wire program the column
             // engine cannot judge still has no part. The sim's own line
@@ -278,11 +246,7 @@ fn unrefined_line(refusal: &str) -> String {
 /// #8772: no judged part. The sentence is added beside whatever the sim
 /// already said. A part leaves the line unchanged.
 fn with_no_part(world: &World, line: Option<String>) -> Option<String> {
-    if crate::stock_source::has_judged_part(world) {
-        line
-    } else {
-        joined(line, Some(NO_PART.to_owned()))
-    }
+    if crate::stock_source::has_judged_part(world) { line } else { joined(line, Some(NO_PART.to_owned())) }
 }
 
 /// Two visible lines as one, in order.
@@ -320,11 +284,7 @@ fn not_judged_problem(world: &World, line: &str) -> Option<String> {
 fn uncovered(world: &World) -> Option<String> {
     let ops = match crate::posting::program_ops(world) {
         Ok(ops) => ops,
-        Err(e) => {
-            return Some(format!(
-                "no operation's generator verdict can be read ({e})"
-            ));
-        }
+        Err(e) => return Some(format!("no operation's generator verdict can be read ({e})")),
     };
     for (name, e) in &ops {
         let Some(op) = model::operation_of(world, e) else {
@@ -371,17 +331,9 @@ fn stock_edge_named(world: &World) -> Option<String> {
     let ops = crate::posting::program_ops(world).ok()?;
     ops.iter().find_map(|(name, e)| {
         let tp = model::toolpath_of(world, e)?;
-        let w = tp.warnings.iter().find(|w| {
-            matches!(
-                w,
-                Warning::StockChamferGouge { .. } | Warning::StockDeburrGouge { .. }
-            )
-        })?;
+        let w = tp.warnings.iter().find(|w| matches!(w, Warning::StockChamferGouge { .. } | Warning::StockDeburrGouge { .. }))?;
         let op = model::operation_of(world, e)?;
-        Some(
-            operation::kept_rejudge::stock_edge_problem(world, name, &op, &tp.path)
-                .unwrap_or_else(|| format!("{name}: {w}")),
-        )
+        Some(operation::kept_rejudge::stock_edge_problem(world, name, &op, &tp.path).unwrap_or_else(|| format!("{name}: {w}")))
     })
 }
 
@@ -395,17 +347,11 @@ fn cuts_nothing_across_setups(world: &flecs_ecs::prelude::World) -> bool {
     if !crate::stock_sim::plan_program(world).is_ok_and(|planned| planned.is_empty()) {
         return false;
     }
-    let Ok(ops) = crate::posting::program_ops(world) else {
-        return false;
-    };
-    if ops.iter().any(|(_, e)| {
-        crate::model::operation_of(world, e).is_some_and(|op| crate::stock_sim::wire::skips(&op))
-    }) {
+    let Ok(ops) = crate::posting::program_ops(world) else { return false };
+    if ops.iter().any(|(_, e)| crate::model::operation_of(world, e).is_some_and(|op| crate::stock_sim::wire::skips(&op))) {
         return false;
     }
-    let setups: std::collections::BTreeSet<_> = ops
-        .iter()
-        .map(|(_, e)| crate::program_entry::effective_setup(world, e))
-        .collect();
+    let setups: std::collections::BTreeSet<_> =
+        ops.iter().map(|(_, e)| crate::program_entry::effective_setup(world, e)).collect();
     setups.len() > 1
 }

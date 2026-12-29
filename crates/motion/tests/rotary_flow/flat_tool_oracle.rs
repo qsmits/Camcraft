@@ -77,11 +77,7 @@ fn len(a: Point3) -> f64 {
 }
 
 fn lerp(a: Point3, b: Point3, u: f64) -> Point3 {
-    Point3::new(
-        a.x + (b.x - a.x) * u,
-        a.y + (b.y - a.y) * u,
-        a.z + (b.z - a.z) * u,
-    )
+    Point3::new(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u)
 }
 
 /// The signed depth of `(q, z)` (lateral, axial; tip at the origin)
@@ -106,20 +102,11 @@ struct Frame {
 
 impl Frame {
     fn new(tip: Point3, a: Point3) -> Self {
-        let pick = if a.x.abs() < 0.9 {
-            Point3::new(1.0, 0.0, 0.0)
-        } else {
-            Point3::new(0.0, 1.0, 0.0)
-        };
+        let pick = if a.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
         let k = pick.dot(a);
         let e1 = Point3::new(pick.x - a.x * k, pick.y - a.y * k, pick.z - a.z * k);
         let e1 = Point3::new(e1.x / len(e1), e1.y / len(e1), e1.z / len(e1));
-        Frame {
-            tip,
-            a,
-            e1,
-            e2: a.cross(e1),
-        }
+        Frame { tip, a, e1, e2: a.cross(e1) }
     }
 
     /// (x, y, z) of `p`: across, across, along.
@@ -140,44 +127,25 @@ impl Cut {
     fn depth(&self, (x, y, z): (f64, f64, f64)) -> f64 {
         let q = x.hypot(y);
         let (b, n) = self.bodies();
-        b[..n]
-            .iter()
-            .map(|&(f, c, z0, _)| body(q, z, (f, c, z0)))
-            .fold(f64::NEG_INFINITY, f64::max)
+        b[..n].iter().map(|&(f, c, z0, _)| body(q, z, (f, c, z0))).fold(f64::NEG_INFINITY, f64::max)
     }
 
     /// The deepest point of the facet `v` (tool frame) read over `best`,
     /// by the bound and the split.
     fn facet(&self, v: [(f64, f64, f64); 3], d: [f64; 3], best: &mut f64, level: u32) {
-        let edge = [(0, 1), (1, 2), (2, 0)]
-            .iter()
-            .map(|&(i, j)| {
-                ((v[i].0 - v[j].0).powi(2) + (v[i].1 - v[j].1).powi(2) + (v[i].2 - v[j].2).powi(2))
-                    .sqrt()
-            })
-            .fold(0.0, f64::max);
+        let edge = [(0, 1), (1, 2), (2, 0)].iter().map(|&(i, j)| ((v[i].0 - v[j].0).powi(2) + (v[i].1 - v[j].1).powi(2) + (v[i].2 - v[j].2).powi(2)).sqrt()).fold(0.0, f64::max);
         let top = v.iter().map(|p| p.2).fold(f64::NEG_INFINITY, f64::max);
         let near = lateral(v);
         let lip = d.iter().copied().fold(f64::NEG_INFINITY, f64::max) + edge;
         let (b, n) = self.bodies();
-        let bound = b[..n]
-            .iter()
-            .map(|&(_, _, z0, rho)| (top - z0).min(rho - near))
-            .fold(f64::NEG_INFINITY, f64::max)
-            .min(lip);
+        let bound = b[..n].iter().map(|&(_, _, z0, rho)| (top - z0).min(rho - near)).fold(f64::NEG_INFINITY, f64::max).min(lip);
         if bound <= best.max(FLOOR) + DUST {
             return;
         }
         if edge < EDGE || level > 40 {
             return;
         }
-        let mid = |i: usize, j: usize| {
-            (
-                (v[i].0 + v[j].0) * 0.5,
-                (v[i].1 + v[j].1) * 0.5,
-                (v[i].2 + v[j].2) * 0.5,
-            )
-        };
+        let mid = |i: usize, j: usize| ((v[i].0 + v[j].0) * 0.5, (v[i].1 + v[j].1) * 0.5, (v[i].2 + v[j].2) * 0.5);
         let (m01, m12, m20) = (mid(0, 1), mid(1, 2), mid(2, 0));
         let (d01, d12, d20) = (self.depth(m01), self.depth(m12), self.depth(m20));
         *best = best.max(d01).max(d12).max(d20);
@@ -218,11 +186,7 @@ fn lateral(v: [(f64, f64, f64); 3]) -> f64 {
     let seg = |a: (f64, f64), b: (f64, f64)| {
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
         let l = dx * dx + dy * dy;
-        let u = if l > 0.0 {
-            (-(a.0 * dx + a.1 * dy) / l).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let u = if l > 0.0 { (-(a.0 * dx + a.1 * dy) / l).clamp(0.0, 1.0) } else { 0.0 };
         (a.0 + dx * u).hypot(a.1 + dy * u)
     };
     seg(p[0], p[1]).min(seg(p[1], p[2])).min(seg(p[2], p[0]))
@@ -240,31 +204,14 @@ fn blend(a0: Point3, a1: Point3, u: f64) -> Point3 {
 pub fn read(path: &Toolpath, facets: &[Triangle], cut: &Cut, step: f64) -> Reading {
     let boxes: Vec<[f64; 6]> = facets
         .iter()
-        .map(|t| {
-            [
-                t.a.x.min(t.b.x).min(t.c.x),
-                t.a.y.min(t.b.y).min(t.c.y),
-                t.a.z.min(t.b.z).min(t.c.z),
-                t.a.x.max(t.b.x).max(t.c.x),
-                t.a.y.max(t.b.y).max(t.c.y),
-                t.a.z.max(t.b.z).max(t.c.z),
-            ]
-        })
+        .map(|t| [t.a.x.min(t.b.x).min(t.c.x), t.a.y.min(t.b.y).min(t.c.y), t.a.z.min(t.b.z).min(t.c.z), t.a.x.max(t.b.x).max(t.c.x), t.a.y.max(t.b.y).max(t.c.y), t.a.z.max(t.b.z).max(t.c.z)])
         .collect();
-    let span = boxes.iter().fold(0.0f64, |m, b| {
-        m.max(b[3] - b[0]).max(b[4] - b[1]).max(b[5] - b[2])
-    });
+    let span = boxes.iter().fold(0.0f64, |m, b| m.max(b[3] - b[0]).max(b[4] - b[1]).max(b[5] - b[2]));
     let wide = cut.r.max(cut.shank_r);
     let read_move = |i: usize| {
         let m = &path.moves[i];
-        let to = m
-            .axis
-            .map(|a| Point3::new(a[0], a[1], a[2]))
-            .expect("a posed program");
-        let from = i
-            .checked_sub(1)
-            .and_then(|k| path.moves[k].axis)
-            .map_or(to, |a| Point3::new(a[0], a[1], a[2]));
+        let to = m.axis.map(|a| Point3::new(a[0], a[1], a[2])).expect("a posed program");
+        let from = i.checked_sub(1).and_then(|k| path.moves[k].axis).map_or(to, |a| Point3::new(a[0], a[1], a[2]));
         // The facets the cutter can reach over the move: its column up
         // the part's whole span from either end.
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -277,39 +224,17 @@ pub fn read(path: &Toolpath, facets: &[Triangle], cut: &Cut, step: f64) -> Readi
                 }
             }
         }
-        let near: Vec<Triangle> = facets
-            .iter()
-            .zip(&boxes)
-            .filter(|(_, b)| (0..3).all(|k| b[k] <= hi[k] && b[k + 3] >= lo[k]))
-            .map(|(t, _)| *t)
-            .collect();
+        let near: Vec<Triangle> = facets.iter().zip(&boxes).filter(|(_, b)| (0..3).all(|k| b[k] <= hi[k] && b[k + 3] >= lo[k])).map(|(t, _)| *t).collect();
         if near.is_empty() {
             return AIR;
         }
-        let lever = near
-            .iter()
-            .flat_map(|t| [t.a, t.b, t.c])
-            .map(|v| len(sub(v, m.from)).max(len(sub(v, m.to))))
-            .fold(0.0, f64::max);
+        let lever = near.iter().flat_map(|t| [t.a, t.b, t.c]).map(|v| len(sub(v, m.from)).max(len(sub(v, m.to)))).fold(0.0, f64::max);
         let turn = from.dot(to).clamp(-1.0, 1.0).acos();
-        let n = ((len(sub(m.to, m.from)) + lever * turn) / step)
-            .ceil()
-            .clamp(1.0, 1e6) as usize;
-        (0..=n)
-            .map(|k| k as f64 / n as f64)
-            .map(|u| cut.deepest_at(lerp(m.from, m.to, u), blend(from, to, u), &near))
-            .fold(AIR, f64::max)
+        let n = ((len(sub(m.to, m.from)) + lever * turn) / step).ceil().clamp(1.0, 1e6) as usize;
+        (0..=n).map(|k| k as f64 / n as f64).map(|u| cut.deepest_at(lerp(m.from, m.to, u), blend(from, to, u), &near)).fold(AIR, f64::max)
     };
-    let depths: Vec<f64> = (0..path.moves.len())
-        .into_par_iter()
-        .map(read_move)
-        .collect();
-    let mut out = Reading {
-        cut: AIR,
-        rapid: AIR,
-        at: 0,
-        touching: 0,
-    };
+    let depths: Vec<f64> = (0..path.moves.len()).into_par_iter().map(read_move).collect();
+    let mut out = Reading { cut: AIR, rapid: AIR, at: 0, touching: 0 };
     for (i, (m, deepest)) in path.moves.iter().zip(depths).enumerate() {
         if m.kind == MoveKind::Rapid {
             out.rapid = out.rapid.max(deepest);

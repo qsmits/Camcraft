@@ -74,8 +74,8 @@ use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::geo2d::Point2;
 use crate::stock_sim::{Body, ScanWork, boundary_box_penetration, boundary_box_penetration_within};
 
+pub use crate::fixture_carried_mesh::{mesh_penetration, MESH_VISIT_BUDGET};
 pub(crate) use crate::fixture_carried_mesh::mesh_penetration_within;
-pub use crate::fixture_carried_mesh::{MESH_VISIT_BUDGET, mesh_penetration};
 
 /// The phrase every carried-workholding refusal carries.
 pub const FIXTURE_IN_CARRIED: &str = "stands inside the stock carried from";
@@ -212,10 +212,7 @@ fn box_columns(body: &Body, b: &FixtureBox) -> Option<f64> {
 
 /// Material `lo..hi` overlapped by `spans`, in millimetres.
 pub(crate) fn overlap(spans: &[(f64, f64)], lo: f64, hi: f64) -> f64 {
-    spans
-        .iter()
-        .map(|&(a, b)| (b.min(hi) - a.max(lo)).max(0.0))
-        .sum()
+    spans.iter().map(|&(a, b)| (b.min(hi) - a.max(lo)).max(0.0)).sum()
 }
 
 mod gate;

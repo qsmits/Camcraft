@@ -47,9 +47,7 @@ const Z_COS: f64 = 0.999;
 /// turns about anything but Z.
 fn spindle_line(facets: &[Triangle]) -> Result<axis::Axis, GenError> {
     let ax = axis::fit(facets).map_err(|e| {
-        GenError::Invalid(format!(
-            "axial drilling needs a turned part on the spindle: {e}"
-        ))
+        GenError::Invalid(format!("axial drilling needs a turned part on the spindle: {e}"))
     })?;
     if ax.dir.z.abs() < Z_COS {
         return Err(GenError::Invalid(format!(
@@ -90,9 +88,7 @@ pub fn axial_doors(
         .flat_map(|t| [t.a.z, t.b.z, t.c.z])
         .fold(f64::INFINITY, f64::min);
     if !bar_end.is_finite() {
-        return Err(GenError::Invalid(
-            "the bar has no far end to measure a hole against".into(),
-        ));
+        return Err(GenError::Invalid("the bar has no far end to measure a hole against".into()));
     }
     for h in holes {
         // #677: the spot each refusal below marks - the hole's mouth,
@@ -143,13 +139,7 @@ pub fn axial_doors(
 /// than `tol`. A model the recognition
 /// cannot read reports as a gouge at the first cut - a judge that
 /// cannot measure never reports silence.
-pub fn axial_warnings(
-    facets: &[Triangle],
-    path: &Toolpath,
-    tool_d: f64,
-    tol: f64,
-    through_clear: f64,
-) -> Vec<Warning> {
+pub fn axial_warnings(facets: &[Triangle], path: &Toolpath, tool_d: f64, tol: f64, through_clear: f64) -> Vec<Warning> {
     let first_cut = || Warning::Gouge {
         at: path
             .moves
@@ -180,12 +170,7 @@ pub fn axial_warnings(
         // the floor. #4757: a through hole that stops above its far face
         // (a depth override) has rest too.
         if c.kind != CycleKind::Spot && c.bottom_z > h.floor_z + tol {
-            warns.push(Warning::Envelope {
-                at,
-                gouge_mm: 0.0,
-                rest_mm: c.bottom_z - h.floor_z,
-                over: None,
-            });
+            warns.push(Warning::Envelope { at, gouge_mm: 0.0, rest_mm: c.bottom_z - h.floor_z, over: None });
         }
     }
     warns

@@ -18,17 +18,9 @@ use super::two_bodies::{go, lay, two};
 use crate::state::State;
 
 fn holes(st: &mut State, at: &[(f64, f64)]) {
-    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else {
-        panic!("a drill")
-    };
+    let OpParams::Drill { holes, .. } = &mut st.op_ui.params else { panic!("a drill") };
     let one = holes[0];
-    *holes = at
-        .iter()
-        .map(|(x, y)| camcraft_app::drilling::Hole {
-            xy: Point2::new(*x, *y),
-            ..one
-        })
-        .collect();
+    *holes = at.iter().map(|(x, y)| camcraft_app::drilling::Hole { xy: Point2::new(*x, *y), ..one }).collect();
     frames(st, 1);
 }
 
@@ -47,21 +39,9 @@ fn dropped(st: &State) -> bool {
 #[test]
 fn a_stock_from_another_model_at_the_same_pose_waits() {
     for applied in [true, false] {
-        let mut st = job(
-            OpType::Drill,
-            plate([(-15.0, -3.0), (10.0, 0.0)], (0.0, 0.0)),
-        );
+        let mut st = job(OpType::Drill, plate([(-15.0, -3.0), (10.0, 0.0)], (0.0, 0.0)));
         let made = |st: &mut State, name: &str| {
-            st.execute_edit(
-                SetStock::new(
-                    &st.world,
-                    StockShape::FromModel {
-                        source: name.into(),
-                    },
-                    Location::default(),
-                )
-                .unwrap(),
-            );
+            st.execute_edit(SetStock::new(&st.world, StockShape::FromModel { source: name.into() }, Location::default()).unwrap());
             frames(st, 1);
         };
         made(&mut st, "A");
@@ -110,13 +90,7 @@ fn a_hole_is_lost_with_its_plate() {
         holes(&mut st, &[(15.0, 3.0)]);
         st.execute_edit(DeleteEntity::unreferenced(&st.world, gone).unwrap());
         apply(&mut st);
-        assert_eq!(
-            dropped(&st),
-            !stays,
-            "{gone}: {:?} {}",
-            note(&st),
-            *st.status
-        );
+        assert_eq!(dropped(&st), !stays, "{gone}: {:?} {}", note(&st), *st.status);
         let nc = post(&mut st);
         if stays {
             assert_eq!(places(&live(&st, "Cut").params), [(15.0, 3.0)], "{nc}");
@@ -136,19 +110,10 @@ fn a_list_over_two_plates_turns_with_the_setup() {
     frames(&mut st, 1);
     holes(&mut st, &[(15.0, 3.0), (15.0, 43.0)]);
     let before = places(&st.op_ui.params);
-    agent(
-        &mut st,
-        "turn_part",
-        serde_json::json!({ "setup": "Setup1", "deg": [0.0, 0.0, 180.0] }),
-    );
+    agent(&mut st, "turn_part", serde_json::json!({ "setup": "Setup1", "deg": [0.0, 0.0, 180.0] }));
     frames(&mut st, 1);
     let after = places(&st.op_ui.params);
-    assert_eq!(
-        (after.len(), after[0].1 - after[1].1),
-        (2, before[1].1 - before[0].1),
-        "{after:?} {}",
-        *st.status
-    );
+    assert_eq!((after.len(), after[0].1 - after[1].1), (2, before[1].1 - before[0].1), "{after:?} {}", *st.status);
     apply(&mut st);
     assert!(!dropped(&st), "{:?}", note(&st));
 
@@ -158,11 +123,7 @@ fn a_list_over_two_plates_turns_with_the_setup() {
     holes(&mut st, &[]);
     go(&mut st, "A", lay((4.0, 0.0), 0));
     frames(&mut st, 1);
-    assert!(
-        !st.status.contains("could not follow") && places(&st.op_ui.params).is_empty(),
-        "{}",
-        *st.status
-    );
+    assert!(!st.status.contains("could not follow") && places(&st.op_ui.params).is_empty(), "{}", *st.status);
 }
 
 /// A slot in the middle of a block, farther from each edge than Generate takes a
@@ -170,25 +131,11 @@ fn a_list_over_two_plates_turns_with_the_setup() {
 #[test]
 fn a_slot_inside_a_block_lies_on_it() {
     let mut st = two(OpType::Slot);
-    let OpParams::Slot { a, b, .. } = &mut st.op_ui.params else {
-        panic!("a slot")
-    };
+    let OpParams::Slot { a, b, .. } = &mut st.op_ui.params else { panic!("a slot") };
     (*a, *b) = (Point2::new(-10.0, 0.0), Point2::new(10.0, 0.0));
     frames(&mut st, 1);
-    st.execute_edit(
-        EditOperationLinks::new(&st.world, "Cut", None, Some(SrcRef::Entity("Plate".into())))
-            .unwrap(),
-    );
+    st.execute_edit(EditOperationLinks::new(&st.world, "Cut", None, Some(SrcRef::Entity("Plate".into()))).unwrap());
     apply(&mut st);
-    assert_eq!(
-        places(&live(&st, "Cut").params),
-        [(-10.0, 0.0), (10.0, 0.0)],
-        "{}",
-        *st.status
-    );
-    assert!(
-        !note(&st).iter().any(|n| Lost::NOTES.contains(&n.as_str())),
-        "{:?}",
-        note(&st)
-    );
+    assert_eq!(places(&live(&st, "Cut").params), [(-10.0, 0.0), (10.0, 0.0)], "{}", *st.status);
+    assert!(!note(&st).iter().any(|n| Lost::NOTES.contains(&n.as_str())), "{:?}", note(&st));
 }

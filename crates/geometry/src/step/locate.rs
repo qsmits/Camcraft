@@ -62,9 +62,7 @@ fn scan(text: &str, line: usize) -> Spot {
                 }
             }
             None if c == '\'' => spot.open = Some(("string", at)),
-            None if c == '/' && chars.next_if_eq(&'*').is_some() => {
-                spot.open = Some(("comment", at))
-            }
+            None if c == '/' && chars.next_if_eq(&'*').is_some() => spot.open = Some(("comment", at)),
             None if c == '#' && fresh => {
                 let mut id = String::new();
                 while let Some(d) = chars.next_if(char::is_ascii_digit) {

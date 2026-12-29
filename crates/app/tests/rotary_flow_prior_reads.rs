@@ -19,47 +19,32 @@
 mod common;
 
 use camcraft_app::cl::{Move, MoveKind};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, ReshapeTool, SetStock,
-};
-use camcraft_app::geometry::{Mesh, Point3, cube, quat_from_axis_angle};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, ReshapeTool, SetStock};
+use camcraft_app::geometry::{cube, quat_from_axis_angle, Mesh, Point3};
 use camcraft_app::links::{Approach, Compensation, Links};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::schema::{Location, Toolpath};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, ToolKind, catalog};
-use common::rotary_bar::{Kind, band_picks, laid_at, params};
+use camcraft_app::tools::{catalog, Tool, ToolKind};
+use common::rotary_bar::{band_picks, laid_at, params, Kind};
 use flecs_ecs::prelude::World;
 
 fn end_mill(d: f64) -> Tool {
     let fits = |t: &Tool| t.kind == ToolKind::EndMill && (t.diameter - d).abs() < 1e-9;
-    catalog()
-        .into_iter()
-        .map(|(_, t)| t)
-        .find(fits)
-        .expect("a catalog end mill")
+    catalog().into_iter().map(|(_, t)| t).find(fits).expect("a catalog end mill")
 }
 
 fn ball() -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball")
+    catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball")
 }
 
 fn face(side: bool) -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        tilt: side.then_some(Tilt {
-            basis_version: 1,
-            a_deg: 90.0,
-            b_deg: 0.0,
-            origin: [0.0; 3],
-        }),
+        tilt: side.then_some(Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] }),
         blend_turns: false,
         blend_radius: None,
         stepover: 4.0,
@@ -76,19 +61,8 @@ fn face(side: bool) -> OpParams {
 
 fn offset(leave: f64) -> OpParams {
     let mut p = params(Kind::Offset);
-    let OpParams::RotaryOffset {
-        stock_to_leave,
-        top_z,
-        bottom_z,
-        stepdown,
-        stepover,
-        ..
-    } = &mut p
-    else {
-        unreachable!("Rotary Offset")
-    };
-    (*stock_to_leave, *top_z, *bottom_z, *stepdown, *stepover) =
-        (leave, Height::fixed(16.0), Height::fixed(2.0), 1.0, 2.0);
+    let OpParams::RotaryOffset { stock_to_leave, top_z, bottom_z, stepdown, stepover, .. } = &mut p else { unreachable!("Rotary Offset") };
+    (*stock_to_leave, *top_z, *bottom_z, *stepdown, *stepover) = (leave, Height::fixed(16.0), Height::fixed(2.0), 1.0, 2.0);
     p
 }
 
@@ -116,13 +90,7 @@ fn contour(compensation: Compensation) -> OpParams {
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links {
-            approach: Approach {
-                compensation,
-                ..Approach::DEFAULT
-            },
-            ..Links::PLANAR
-        },
+        links: Links { approach: Approach { compensation, ..Approach::DEFAULT }, ..Links::PLANAR },
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
@@ -132,9 +100,7 @@ fn contour(compensation: Compensation) -> OpParams {
 
 fn flow() -> OpParams {
     let mut p = params(Kind::Flow);
-    let OpParams::RotaryFlow { stepdown, .. } = &mut p else {
-        unreachable!("Rotary Flow")
-    };
+    let OpParams::RotaryFlow { stepdown, .. } = &mut p else { unreachable!("Rotary Flow") };
     *stepdown = Some(1.0);
     p
 }
@@ -143,57 +109,22 @@ fn flow() -> OpParams {
 fn document(tool: Tool, src: SrcRef, rough: OpParams) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        AddTool::new(&world, "BN-0600", ball()).expect("ball"),
-    );
+    h.execute(&world, AddTool::new(&world, "BN-0600", ball()).expect("ball"));
     let rough_tool = if tool == ball() { "BN-0600" } else { "MILL" };
     if rough_tool == "MILL" {
-        h.execute(
-            &world,
-            AddTool::new(&world, "MILL", tool).expect("rough tool"),
-        );
+        h.execute(&world, AddTool::new(&world, "MILL", tool).expect("rough tool"));
     }
-    let loc = Location {
-        pos: Point3::new(2.0, 0.0, 0.0),
-        rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 18.0,
-                height: 14.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(laid_at(72))),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("box", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "ROUGH", rough_tool, src, rough).expect("rough"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "BN-0600", band_picks(&world), flow()).expect("flow"),
-    );
+    let loc = Location { pos: Point3::new(2.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 18.0, height: 14.0 }, loc).expect("stock"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid_at(72))));
+    h.execute(&world, ImportModel::from_mesh("box", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
+    h.execute(&world, CreateOperation::new(&world, "ROUGH", rough_tool, src, rough).expect("rough"));
+    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", band_picks(&world), flow()).expect("flow"));
     world
 }
 
 fn generate(world: &World, name: &str) {
-    History::default().execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    History::default().execute(world, GenerateOperation::new(world, name).expect("generate"));
     assert_eq!(status(world, name), OpStatus::Ok, "{name} generates fresh");
 }
 
@@ -213,20 +144,11 @@ fn status(world: &World, name: &str) -> OpStatus {
 }
 
 fn cache(world: &World, name: &str) -> Toolpath {
-    model::find_by_name(world, name)
-        .and_then(|e| model::toolpath_of(world, &e))
-        .expect("cached")
+    model::find_by_name(world, name).and_then(|e| model::toolpath_of(world, &e)).expect("cached")
 }
 
 fn skipped(world: &World) -> usize {
-    let count = |n: &String| {
-        n.split(" skipped ")
-            .nth(1)?
-            .split(' ')
-            .next()?
-            .parse::<usize>()
-            .ok()
-    };
+    let count = |n: &String| n.split(" skipped ").nth(1)?.split(' ').next()?.parse::<usize>().ok();
     cache(world, "OP").path.notes.iter().filter_map(count).sum()
 }
 
@@ -247,69 +169,31 @@ fn is_alone(tag: &str, world: &World) {
 
 fn reads(tag: &str, world: &World) {
     let alone = skipped(&alone());
-    assert!(
-        skipped(world) > alone + 20,
-        "{tag}: {} skipped, {alone} alone",
-        skipped(world)
-    );
+    assert!(skipped(world) > alone + 20, "{tag}: {} skipped, {alone} alone", skipped(world));
 }
 
 #[test]
 fn a_real_rotary_offset_ahead_is_read_and_no_stock_it_left_is_skipped() {
     let alone = alone();
-    let blocking = |w: &World| {
-        cache(w, "OP")
-            .warnings
-            .iter()
-            .filter(|x| x.blocks_post())
-            .count()
-    };
+    let blocking = |w: &World| cache(w, "OP").warnings.iter().filter(|x| x.blocks_post()).count();
     for leave in [0.5, 0.0] {
         let world = both(ball(), SrcRef::Entity("bar".into()), offset(leave));
         reads(&format!("leave {leave}"), &world);
-        assert!(
-            blocking(&world) <= blocking(&alone),
-            "leave {leave}: {:?}",
-            cache(&world, "OP").warnings
-        );
-        let missed = stock::missed(
-            &cache(&world, "ROUGH").path.moves,
-            &cache(&world, "OP").path.moves,
-            &cache(&alone, "OP").path.moves,
-            &ball(),
-        );
-        assert_eq!(
-            missed, 0,
-            "leave {leave}: points of stock the stepdown cuts alone and now leaves"
-        );
+        assert!(blocking(&world) <= blocking(&alone), "leave {leave}: {:?}", cache(&world, "OP").warnings);
+        let missed = stock::missed(&cache(&world, "ROUGH").path.moves, &cache(&world, "OP").path.moves, &cache(&alone, "OP").path.moves, &ball());
+        assert_eq!(missed, 0, "leave {leave}: points of stock the stepdown cuts alone and now leaves");
     }
 }
 
 #[test]
 fn a_contour_compensated_in_the_control_is_not_read() {
-    let world = both(
-        end_mill(6.0),
-        SrcRef::Entity("box".into()),
-        contour(Compensation::Computer),
-    );
+    let world = both(end_mill(6.0), SrcRef::Entity("box".into()), contour(Compensation::Computer));
     assert!(cache(&world, "ROUGH").path.comps.is_empty());
     // A groove: it lowers cells, though no whole move of a level is air.
     let notes = cache(&world, "OP").path.notes;
-    assert!(
-        notes
-            .iter()
-            .any(|n| n.contains("skips the air that 1 earlier operation(s)")),
-        "in computer: {notes:?}"
-    );
-    let world = both(
-        end_mill(6.0),
-        SrcRef::Entity("box".into()),
-        contour(Compensation::Control),
-    );
-    assert!(
-        !cache(&world, "ROUGH").path.comps.is_empty(),
-        "the control moves the wall"
-    );
+    assert!(notes.iter().any(|n| n.contains("skips the air that 1 earlier operation(s)")), "in computer: {notes:?}");
+    let world = both(end_mill(6.0), SrcRef::Entity("box".into()), contour(Compensation::Control));
+    assert!(!cache(&world, "ROUGH").path.comps.is_empty(), "the control moves the wall");
     is_alone("in control", &world);
 }
 
@@ -327,10 +211,7 @@ fn an_indexable_end_mill_is_not_read() {
         occupied_seats: 2,
         engaged_edges_per_insert: 1,
     };
-    let world = face_ahead(Tool {
-        indexable: Some(facts),
-        ..end_mill(10.0)
-    });
+    let world = face_ahead(Tool { indexable: Some(facts), ..end_mill(10.0) });
     is_alone("indexable", &world);
 }
 
@@ -338,28 +219,11 @@ fn an_indexable_end_mill_is_not_read() {
 fn an_end_mill_corner_edited_to_the_same_path_makes_the_stepdown_stale() {
     let world = face_ahead(end_mill(10.0));
     let sig = cache(&world, "ROUGH").path_sig();
-    let reshape = ReshapeTool::new(
-        &world,
-        "MILL",
-        Tool {
-            corner_r: 1.0,
-            ..end_mill(10.0)
-        },
-        None,
-    )
-    .expect("reshape");
+    let reshape = ReshapeTool::new(&world, "MILL", Tool { corner_r: 1.0, ..end_mill(10.0) }, None).expect("reshape");
     History::default().execute(&world, reshape);
     generate(&world, "ROUGH");
-    assert_eq!(
-        cache(&world, "ROUGH").path_sig(),
-        sig,
-        "the Face cuts the same path"
-    );
-    assert_eq!(
-        status(&world, "OP"),
-        OpStatus::Stale,
-        "the corner it is read with is not"
-    );
+    assert_eq!(cache(&world, "ROUGH").path_sig(), sig, "the Face cuts the same path");
+    assert_eq!(status(&world, "OP"), OpStatus::Stale, "the corner it is read with is not");
 }
 
 #[test]
@@ -380,23 +244,18 @@ fn another_pose_on_the_same_tips_makes_the_stepdown_stale() {
     let with_c = |c: f64| {
         let mut path = was.path.clone();
         path.moves.iter_mut().for_each(|m| m.rotary = Some(c));
-        e.entity_view(&world)
-            .set(Toolpath::new(path, was.warnings.clone()));
+        e.entity_view(&world).set(Toolpath::new(path, was.warnings.clone()));
     };
     with_c(0.0);
     generate(&world, "OP");
     with_c(10.0);
-    assert_eq!(
-        status(&world, "OP"),
-        OpStatus::Stale,
-        "the C angle is not the same"
-    );
+    assert_eq!(status(&world, "OP"), OpStatus::Stale, "the C angle is not the same");
 }
 
-#[path = "rotary_flow_prior_reads/at_post.rs"]
-mod at_post;
 #[path = "rotary_flow_prior_reads/posted.rs"]
 mod posted;
+#[path = "rotary_flow_prior_reads/at_post.rs"]
+mod at_post;
 
 /// The independent check: points of the blank, judged by the real tool
 /// along the real moves (no margin, no cells).
@@ -409,20 +268,12 @@ mod stock {
 
     /// Signed distance of `p` from the cutting part of `t` at `tip`, pose `n`.
     fn sd(t: &Tool, p: Point3, tip: Point3, n: Point3) -> f64 {
-        let (r, c) = (
-            0.5 * t.diameter,
-            if t.kind == ToolKind::BallNose {
-                0.5 * t.diameter
-            } else {
-                t.corner_r
-            },
-        );
+        let (r, c) = (0.5 * t.diameter, if t.kind == ToolKind::BallNose { 0.5 * t.diameter } else { t.corner_r });
         let w = sub(p, tip);
         let h = w.dot(n);
         let q = Point3::new(w.x - n.x * h, w.y - n.y * h, w.z - n.z * h);
         let (a, b) = (q.dot(q).sqrt() - (r - c), c - h);
-        ((a.max(0.0).powi(2) + b.max(0.0).powi(2)).sqrt() + a.max(b).min(0.0) - c)
-            .max(h - t.flute_len)
+        ((a.max(0.0).powi(2) + b.max(0.0).powi(2)).sqrt() + a.max(b).min(0.0) - c).max(h - t.flute_len)
     }
 
     /// Whether a feed of `moves` passes the tool within `grow` of `p`.
@@ -432,9 +283,7 @@ mod stock {
         moves.iter().any(|m| {
             let (n0, n1) = (held, m.axis.or(held));
             held = n1;
-            let (Some(n0), Some(n1)) = (n0.or(n1), n1) else {
-                return false;
-            };
+            let (Some(n0), Some(n1)) = (n0.or(n1), n1) else { return false };
             if m.kind == MoveKind::Rapid {
                 return false;
             }
@@ -443,21 +292,11 @@ mod stock {
                 return sd(t, p, m.from, v(n0)) <= grow || sd(t, p, m.to, v(n1)) <= grow;
             }
             m.segments3(1e-3).into_iter().any(|(a, b)| {
-                let at = |s: f64| {
-                    Point3::new(
-                        a.x + (b.x - a.x) * s,
-                        a.y + (b.y - a.y) * s,
-                        a.z + (b.z - a.z) * s,
-                    )
-                };
+                let at = |s: f64| Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s);
                 let (mut lo, mut hi) = (0.0, 1.0);
                 for _ in 0..35 {
                     let (x, y) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-                    if sd(t, p, at(x), v(n1)) < sd(t, p, at(y), v(n1)) {
-                        hi = y
-                    } else {
-                        lo = x
-                    }
+                    if sd(t, p, at(x), v(n1)) < sd(t, p, at(y), v(n1)) { hi = y } else { lo = x }
                 }
                 sd(t, p, at(lo), v(n1)) <= grow
             })
@@ -472,17 +311,9 @@ mod stock {
         for i in 0..17 {
             for j in -11..=11 {
                 for k in -11..=11 {
-                    let p = Point3::new(
-                        2.05 + f64::from(i) * s,
-                        f64::from(j) * s + 0.011,
-                        f64::from(k) * s + 0.017,
-                    );
+                    let p = Point3::new(2.05 + f64::from(i) * s, f64::from(j) * s + 0.011, f64::from(k) * s + 0.017);
                     let inside = p.x < 15.98 && p.y.hypot(p.z) < 8.98;
-                    if inside
-                        && !cut(rough, t, p, 0.0)
-                        && cut(alone, t, p, -0.03)
-                        && !cut(after, t, p, 0.02)
-                    {
+                    if inside && !cut(rough, t, p, 0.0) && cut(alone, t, p, -0.03) && !cut(after, t, p, 0.02) {
                         missed += 1;
                     }
                 }

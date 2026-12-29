@@ -30,21 +30,11 @@ pub struct ChainRegion {
 impl ChainRegion {
     /// Refused for a keep-out area that is not finite. The selection is
     /// already checked (no crossing, no repeated point).
-    pub fn new(
-        plane: WorkPlane,
-        sel: &Selection,
-        keep_out: Region,
-        tool: ToolShape,
-    ) -> Result<Self, Refusal> {
+    pub fn new(plane: WorkPlane, sel: &Selection, keep_out: Region, tool: ToolShape) -> Result<Self, Refusal> {
         if !region_finite(&keep_out) {
             return Err(Refusal::new(Stage::Region, KEEP_OUT_NOT_FINITE));
         }
-        Ok(Self {
-            plane,
-            chains: sel.chains().to_vec(),
-            keep_out,
-            tool,
-        })
+        Ok(Self { plane, chains: sel.chains().to_vec(), keep_out, tool })
     }
     #[must_use]
     pub fn plane(&self) -> WorkPlane {
@@ -67,11 +57,6 @@ impl ChainRegion {
 
 /// The region of a trace: the chains of `sel` as they are. A pure function
 /// of its inputs; it takes no material side and no start side (laws 2, 3).
-pub fn chain_region(
-    sel: &Selection,
-    plane: WorkPlane,
-    tool: ToolShape,
-    keep_out: Region,
-) -> Result<KernelRegion, Refusal> {
+pub fn chain_region(sel: &Selection, plane: WorkPlane, tool: ToolShape, keep_out: Region) -> Result<KernelRegion, Refusal> {
     ChainRegion::new(plane, sel, keep_out, tool).map(KernelRegion::Chains)
 }

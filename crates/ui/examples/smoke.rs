@@ -12,36 +12,19 @@ fn count(state: &State) -> usize {
 fn main() {
     let mut ok = true;
     let mut check = |label: &str, cond: bool, state: &State| {
-        println!(
-            "{} {} (status: {})",
-            if cond { "PASS" } else { "FAIL" },
-            label,
-            state.status
-        );
-        if !cond {
-            ok = false;
-        }
+        println!("{} {} (status: {})", if cond { "PASS" } else { "FAIL" }, label, state.status);
+        if !cond { ok = false; }
     };
 
     let mut state = State::new();
     check("starts empty", count(&state) == 0, &state);
 
-    state
-        .pending
-        .push_back(CommandKind::ImportFile(PathBuf::from(
-            "testdata/models/cube.stl",
-        )));
-    state
-        .pending
-        .push_back(CommandKind::ImportFile(PathBuf::from(
-            "testdata/models/box.obj",
-        )));
+    state.pending.push_back(CommandKind::ImportFile(PathBuf::from("testdata/models/cube.stl")));
+    state.pending.push_back(CommandKind::ImportFile(PathBuf::from("testdata/models/box.obj")));
     state.settle();
     check("two imports land", count(&state) == 2, &state);
 
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("cube".into())));
+    state.pending.push_back(CommandKind::Select(Some("cube".into())));
     state.settle();
     check("select cube", state.has_selection(), &state);
 
@@ -58,53 +41,29 @@ fn main() {
     check("redo delete", count(&state) == 1, &state);
 
     state.pending.push_back(CommandKind::Undo);
-    state
-        .pending
-        .push_back(CommandKind::ImportFile(PathBuf::from(
-            "testdata/models/garbage.stl",
-        )));
+    state.pending.push_back(CommandKind::ImportFile(PathBuf::from("testdata/models/garbage.stl")));
     state.settle();
-    check(
-        "corrupt import refused, world intact",
-        count(&state) == 2,
-        &state,
-    );
+    check("corrupt import refused, world intact", count(&state) == 2, &state);
 
     let tmp = std::env::temp_dir().join("camcraft-smoke.camproj");
-    state
-        .pending
-        .push_back(CommandKind::SaveProjectFile(tmp.clone()));
+    state.pending.push_back(CommandKind::SaveProjectFile(tmp.clone()));
     state.settle();
     check("save", state.status.starts_with("saved"), &state);
 
     let mut reopened = State::new();
-    reopened
-        .pending
-        .push_back(CommandKind::OpenProjectFile(tmp.clone()));
+    reopened.pending.push_back(CommandKind::OpenProjectFile(tmp.clone()));
     reopened.settle();
-    check(
-        "reopen matches",
-        count(&reopened) == count(&state),
-        &reopened,
-    );
+    check("reopen matches", count(&reopened) == count(&state), &reopened);
 
     // Byte-stability: load -> save must reproduce the file exactly.
     let first = std::fs::read(&tmp).unwrap_or_default();
     let mut saver = State::new();
-    saver
-        .pending
-        .push_back(CommandKind::OpenProjectFile(tmp.clone()));
+    saver.pending.push_back(CommandKind::OpenProjectFile(tmp.clone()));
     saver.settle();
     let again = std::env::temp_dir().join("camcraft-smoke-resave.camproj");
-    saver
-        .pending
-        .push_back(CommandKind::SaveProjectFile(again.clone()));
+    saver.pending.push_back(CommandKind::SaveProjectFile(again.clone()));
     saver.settle();
-    check(
-        "save is byte-stable",
-        first == std::fs::read(&again).unwrap_or_default(),
-        &saver,
-    );
+    check("save is byte-stable", first == std::fs::read(&again).unwrap_or_default(), &saver);
 
     let _ = std::fs::remove_file(&tmp);
     let _ = std::fs::remove_file(&again);

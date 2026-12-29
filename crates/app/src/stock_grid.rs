@@ -14,14 +14,7 @@ use crate::stock_sim::{Dexel, auto_cell};
 pub(crate) fn resolved_stock(
     world: &flecs_ecs::prelude::World,
     setup: Option<&str>,
-) -> Result<
-    (
-        flecs_ecs::prelude::Entity,
-        crate::stock::StockShape,
-        crate::schema::Location,
-    ),
-    String,
-> {
+) -> Result<(flecs_ecs::prelude::Entity, crate::stock::StockShape, crate::schema::Location), String> {
     use crate::geometry::transform_point;
     use crate::model;
     use crate::stock::StockShape;
@@ -44,10 +37,7 @@ pub(crate) fn resolved_stock(
         let stock_e = model::find_by_name(world, &stock_name).ok_or_else(|| {
             format!("no stock '{stock_name}' - the program sim judges material, not air")
         })?;
-        (
-            stock_e,
-            model::transform_of(world, &stock_e).unwrap_or_default(),
-        )
+        (stock_e, model::transform_of(world, &stock_e).unwrap_or_default())
     };
     let shape = model::stock_def_of(world, &stock_e).ok_or("the stock entity lost its shape")?;
     // Copy the bounds before the match. A guard that moves `carried` cannot
@@ -94,11 +84,7 @@ fn holding_box(aabb: crate::geometry::Aabb) -> (crate::stock::StockShape, crate:
     (
         StockShape::Box { dx, dy, dz },
         Location {
-            pos: Point3::new(
-                (aabb.min.x + aabb.max.x) * 0.5,
-                (aabb.min.y + aabb.max.y) * 0.5,
-                aabb.min.z,
-            ),
+            pos: Point3::new((aabb.min.x + aabb.max.x) * 0.5, (aabb.min.y + aabb.max.y) * 0.5, aabb.min.z),
             rot: crate::geometry::IDENTITY_Q,
         },
     )
@@ -143,11 +129,7 @@ pub fn stock_grid(
 
     // #8681: one resolution for the grid, the bounds and the carried body.
     let (stock_e, shape, loc) = resolved_stock(world, setup)?;
-    let axis = transform_point(
-        crate::geometry::Point3::new(0.0, 0.0, 1.0),
-        crate::geometry::Point3::ZERO,
-        loc.rot,
-    );
+    let axis = transform_point(crate::geometry::Point3::new(0.0, 0.0, 1.0), crate::geometry::Point3::ZERO, loc.rot);
     let laid = matches!(shape, StockShape::Cylinder { .. }) && axis.z.abs() < 0.5;
     let along_x = axis.x.abs() > 0.5;
     let stock_facets: Vec<Triangle> = match &shape {
@@ -157,20 +139,12 @@ pub fn stock_grid(
     let (span_x, span_y) = match &shape {
         StockShape::Box { dx, dy, .. } => (*dx, *dy),
         StockShape::Cylinder { diameter, height } if laid => {
-            if along_x {
-                (*height, *diameter)
-            } else {
-                (*diameter, *height)
-            }
+            if along_x { (*height, *diameter) } else { (*diameter, *height) }
         }
         StockShape::Cylinder { diameter, .. } => (*diameter, *diameter),
         StockShape::FromModel { .. } => {
-            let (mut x0, mut x1, mut y0, mut y1) = (
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-            );
+            let (mut x0, mut x1, mut y0, mut y1) =
+                (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
             for t in &stock_facets {
                 for v in [t.a, t.b, t.c] {
                     x0 = x0.min(v.x);
@@ -197,16 +171,11 @@ pub fn stock_grid(
     let cell = auto_cell(sizing_r, span_x, span_y);
     let dex = match &shape {
         StockShape::Cylinder { diameter, height } if laid => {
-            let mut d = Dexel::laid_cylinder(*diameter, *height, along_x, cell)
-                .map_err(|e| e.to_string())?;
+            let mut d = Dexel::laid_cylinder(*diameter, *height, along_x, cell).map_err(|e| e.to_string())?;
             // The builder starts at the lower end of the horizontal axis.
             let mut pos = loc.pos;
-            if along_x && axis.x < 0.0 {
-                pos.x -= height;
-            }
-            if !along_x && axis.y < 0.0 {
-                pos.y -= height;
-            }
+            if along_x && axis.x < 0.0 { pos.x -= height; }
+            if !along_x && axis.y < 0.0 { pos.y -= height; }
             d.translate_origin(pos.x, pos.y, pos.z);
             d
         }
@@ -242,37 +211,22 @@ pub fn stock_bounds(
     let (stock_e, shape, loc) = resolved_stock(world, setup).ok()?;
     let p = loc.pos;
     let (lo, hi) = match &shape {
-        StockShape::Box { dx, dy, dz } => (
-            Point3::new(p.x - dx * 0.5, p.y - dy * 0.5, p.z),
-            Point3::new(p.x + dx * 0.5, p.y + dy * 0.5, p.z + dz),
-        ),
+        StockShape::Box { dx, dy, dz } => (Point3::new(p.x - dx * 0.5, p.y - dy * 0.5, p.z), Point3::new(p.x + dx * 0.5, p.y + dy * 0.5, p.z + dz)),
         StockShape::Cylinder { diameter, height } => {
             let axis = transform_point(Point3::new(0.0, 0.0, 1.0), Point3::ZERO, loc.rot);
             if axis.z.abs() < 0.5 {
                 let s = diameter.max(*height);
-                (
-                    Point3::new(p.x - s, p.y - s, p.z - s),
-                    Point3::new(p.x + s, p.y + s, p.z + s),
-                )
+                (Point3::new(p.x - s, p.y - s, p.z - s), Point3::new(p.x + s, p.y + s, p.z + s))
             } else {
                 let r = diameter * 0.5;
-                (
-                    Point3::new(p.x - r, p.y - r, p.z),
-                    Point3::new(p.x + r, p.y + r, p.z + height),
-                )
+                (Point3::new(p.x - r, p.y - r, p.z), Point3::new(p.x + r, p.y + r, p.z + height))
             }
         }
         StockShape::FromModel { .. } => {
-            let mut b = (
-                Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY),
-                Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
-            );
+            let mut b = (Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
             for t in placed_facets(world, &stock_e, &loc) {
                 for v in [t.a, t.b, t.c] {
-                    b = (
-                        Point3::new(b.0.x.min(v.x), b.0.y.min(v.y), b.0.z.min(v.z)),
-                        Point3::new(b.1.x.max(v.x), b.1.y.max(v.y), b.1.z.max(v.z)),
-                    );
+                    b = (Point3::new(b.0.x.min(v.x), b.0.y.min(v.y), b.0.z.min(v.z)), Point3::new(b.1.x.max(v.x), b.1.y.max(v.y), b.1.z.max(v.z)));
                 }
             }
             b
@@ -294,21 +248,10 @@ pub fn stock_box_xy(
     let StockShape::Box { dx, dy, .. } = shape else {
         return None;
     };
-    if !(dx.is_finite()
-        && dy.is_finite()
-        && dx > 0.0
-        && dy > 0.0
-        && loc.pos.x.is_finite()
-        && loc.pos.y.is_finite())
-    {
+    if !(dx.is_finite() && dy.is_finite() && dx > 0.0 && dy > 0.0 && loc.pos.x.is_finite() && loc.pos.y.is_finite()) {
         return None;
     }
-    Some((
-        loc.pos.x - dx * 0.5,
-        loc.pos.x + dx * 0.5,
-        loc.pos.y - dy * 0.5,
-        loc.pos.y + dy * 0.5,
-    ))
+    Some((loc.pos.x - dx * 0.5, loc.pos.x + dx * 0.5, loc.pos.y - dy * 0.5, loc.pos.y + dy * 0.5))
 }
 
 #[cfg(test)]

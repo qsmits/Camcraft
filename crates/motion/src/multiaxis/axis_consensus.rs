@@ -35,10 +35,8 @@
 
 use crate::geometry::Point3;
 
-use super::axis::{Axis, Datum, REL_TOL, judge_at, line};
-use super::axis_robust::{
-    Fit, MAD_SIGMA, MIN_KEPT, MIN_KEPT_SHARE, answering, inliers, median_miss, reweigh,
-};
+use super::axis::{judge_at, line, Axis, Datum, REL_TOL};
+use super::axis_robust::{answering, inliers, median_miss, reweigh, Fit, MAD_SIGMA, MIN_KEPT, MIN_KEPT_SHARE};
 
 /// The share of the answering (non-pole) area that must meet the
 /// consensus line: three quarters. A turned part whose keyways, flats
@@ -103,11 +101,7 @@ fn consensus(data: &[Datum], u: Point3, a_total: f64) -> Option<(f64, Axis, Axis
             .iter()
             .zip(&next)
             .filter(|(_, k)| **k)
-            .map(|(d, _)| Datum {
-                n: d.n,
-                p: d.p,
-                a: d.a,
-            })
+            .map(|(d, _)| Datum { n: d.n, p: d.p, a: d.a })
             .collect();
         let a_kept: f64 = kept.iter().map(|d| d.a).sum();
         let moved = line(&kept, ax.dir, a_kept)?.0;

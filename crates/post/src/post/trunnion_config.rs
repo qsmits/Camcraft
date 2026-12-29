@@ -16,10 +16,10 @@
 use serde_json::Value;
 
 use crate::kinematics::{
-    AcTrunnionConfig, AxisSpeedLimits, RotaryAxisConfig, RotarySignConvention as IkSign,
-    validate_trunnion,
+    validate_trunnion, AcTrunnionConfig, AxisSpeedLimits, RotaryAxisConfig,
+    RotarySignConvention as IkSign,
 };
-use crate::machine::{AxisLimits, Machine, RotarySignConvention, parse_mch};
+use crate::machine::{parse_mch, AxisLimits, Machine, RotarySignConvention};
 
 /// `PARAM` that moves the A pivot for one setup (mm, machine coordinates).
 pub const A_PIVOT_PARAM: &str = "TrunnionAPivot";
@@ -50,9 +50,7 @@ impl TrunnionOverrides {
             _ => return Ok(false),
         };
         *slot = Some(vec3(value).ok_or_else(|| {
-            format!(
-                "stream parameter {name} must be three finite numbers in mm (X Y Z), got {value}"
-            )
+            format!("stream parameter {name} must be three finite numbers in mm (X Y Z), got {value}")
         })?);
         Ok(true)
     }
@@ -86,10 +84,7 @@ const fn ik_sign(s: RotarySignConvention) -> IkSign {
 
 fn rotary(model: &str, a: &AxisLimits) -> Result<RotaryAxisConfig, String> {
     let axis = a.axis.ok_or_else(|| {
-        format!(
-            "machine {model}: rotary {} states no axis vector, which the AC trunnion solver needs",
-            a.name
-        )
+        format!("machine {model}: rotary {} states no axis vector, which the AC trunnion solver needs", a.name)
     })?;
     Ok(RotaryAxisConfig {
         name: a.name.clone(),
@@ -102,15 +97,8 @@ fn rotary(model: &str, a: &AxisLimits) -> Result<RotaryAxisConfig, String> {
 }
 
 /// The AC trunnion solver geometry and the axis speed limits of `m`.
-pub fn ac_trunnion(
-    m: &Machine,
-    ov: &TrunnionOverrides,
-) -> Result<(AcTrunnionConfig, AxisSpeedLimits), String> {
-    let model = if m.model.is_empty() {
-        "(unnamed)"
-    } else {
-        m.model.as_str()
-    };
+pub fn ac_trunnion(m: &Machine, ov: &TrunnionOverrides) -> Result<(AcTrunnionConfig, AxisSpeedLimits), String> {
+    let model = if m.model.is_empty() { "(unnamed)" } else { m.model.as_str() };
     let rots = m.rotary_axes();
     let names: Vec<&str> = rots.iter().map(|a| a.name.as_str()).collect();
     let (Some(a), Some(c), 2) = (
@@ -129,10 +117,7 @@ pub fn ac_trunnion(
         ));
     }
     if let Some(head) = [a, c].into_iter().find(|r| r.turns_part == Some(false)) {
-        return Err(format!(
-            "machine {model}: rotary {} turns the head, not the table",
-            head.name
-        ));
+        return Err(format!("machine {model}: rotary {} turns the head, not the table", head.name));
     }
     let a_pivot = ov.a_pivot.or(a.pivot).ok_or_else(|| {
         format!(
@@ -142,11 +127,7 @@ pub fn ac_trunnion(
     let c_offset = c.offset.ok_or_else(|| {
         format!("machine {model}: rotary {p} states no offset (from the A pivot to the {p} centre at home)")
     })?;
-    let centre = [
-        a_pivot[0] + c_offset[0],
-        a_pivot[1] + c_offset[1],
-        a_pivot[2] + c_offset[2],
-    ];
+    let centre = [a_pivot[0] + c_offset[0], a_pivot[1] + c_offset[1], a_pivot[2] + c_offset[2]];
     let cfg = AcTrunnionConfig {
         a: rotary(model, a)?,
         c: rotary(model, c)?,
@@ -173,23 +154,12 @@ pub fn machine_of(mch: &Value) -> Result<Machine, String> {
         return parse_mch(&mch.to_string());
     }
     let mut m = Machine {
-        model: mch
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned(),
-        sign_convention: mch
-            .get("signConvention")
-            .and_then(Value::as_str)
-            .and_then(RotarySignConvention::from_word),
+        model: mch.get("name").and_then(Value::as_str).unwrap_or("").to_owned(),
+        sign_convention: mch.get("signConvention").and_then(Value::as_str).and_then(RotarySignConvention::from_word),
         controller_rtcp: mch.pointer("/controller/rtcp").and_then(Value::as_bool),
         ..Machine::default()
     };
-    let list = |key: &str| {
-        mch.pointer(&format!("/kinematics/static/{key}"))
-            .and_then(Value::as_array)
-            .cloned()
-    };
+    let list = |key: &str| mch.pointer(&format!("/kinematics/static/{key}")).and_then(Value::as_array).cloned();
     for (rotary, entries) in [(false, list("axes")), (true, list("rotaries"))] {
         for e in entries.unwrap_or_default() {
             m.axes.push(mirror_axis(&e, rotary));
@@ -200,19 +170,12 @@ pub fn machine_of(mch: &Value) -> Result<Machine, String> {
 
 fn mirror_axis(e: &Value, rotary: bool) -> AxisLimits {
     let v3 = |k: &str| e.get(k).and_then(vec3);
-    let travel = e
-        .get("travel")
-        .and_then(Value::as_array)
-        .and_then(|t| match t.as_slice() {
-            [lo, hi] => Some((lo.as_f64()?, hi.as_f64()?)),
-            _ => None,
-        });
+    let travel = e.get("travel").and_then(Value::as_array).and_then(|t| match t.as_slice() {
+        [lo, hi] => Some((lo.as_f64()?, hi.as_f64()?)),
+        _ => None,
+    });
     AxisLimits {
-        name: e
-            .get("letter")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned(),
+        name: e.get("letter").and_then(Value::as_str).unwrap_or("").to_owned(),
         rotary,
         feed: e.pointer("/speeds/normal").and_then(Value::as_f64),
         travel,
@@ -222,10 +185,7 @@ fn mirror_axis(e: &Value, rotary: bool) -> AxisLimits {
         offset: v3("offset"),
         zero_offset: e.get("zeroOffset").and_then(Value::as_f64),
         rollover: e.get("rollover").and_then(Value::as_bool),
-        sign_convention: e
-            .get("signConvention")
-            .and_then(Value::as_str)
-            .and_then(RotarySignConvention::from_word),
+        sign_convention: e.get("signConvention").and_then(Value::as_str).and_then(RotarySignConvention::from_word),
         turns_part: e.get("turnsPart").and_then(Value::as_bool),
         ..AxisLimits::default()
     }

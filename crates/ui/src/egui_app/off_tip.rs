@@ -45,8 +45,7 @@ pub(crate) const TILT_STAYS: &str = "the tool lead and side tilt stay in the pro
 /// Under Off while a turned-off value is kept aside.
 pub(crate) const KEPT: &str = "the values you turned off are kept while this page is open: pick their method again to get them back";
 /// Rotary Guided: why Tilt cannot be picked.
-pub(crate) const GUIDED_NO_TILT: &str =
-    "no Tilt on Rotary Guided yet: a stated lead or side tilt is refused at generate";
+pub(crate) const GUIDED_NO_TILT: &str = "no Tilt on Rotary Guided yet: a stated lead or side tilt is refused at generate";
 
 /// The method the page shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,11 +134,7 @@ pub(crate) fn pick(to: Method, v: &mut Values, a: &mut Aside) {
             if v.shifted() {
                 a.shift = Some(v.shift);
             }
-            *v = Values {
-                lead: 0.0,
-                lag: 0.0,
-                shift: 0.0,
-            };
+            *v = Values { lead: 0.0, lag: 0.0, shift: 0.0 };
             a.pick = None;
         }
         Method::Tilt => {
@@ -206,19 +201,8 @@ fn recall(ui: &Ui, v: Values) -> Aside {
 }
 
 fn keep(ui: &Ui, v: Values, aside: Aside) {
-    let op: String = ui
-        .data(|d| d.get_temp(egui::Id::unique(OP_KEY)))
-        .unwrap_or_default();
-    ui.data_mut(|d| {
-        d.insert_temp(
-            slot_id(),
-            Slot {
-                op,
-                left: Some((v.lead, v.lag, v.shift)),
-                aside,
-            },
-        )
-    });
+    let op: String = ui.data(|d| d.get_temp(egui::Id::unique(OP_KEY))).unwrap_or_default();
+    ui.data_mut(|d| d.insert_temp(slot_id(), Slot { op, left: Some((v.lead, v.lag, v.shift)), aside }));
 }
 
 /// The drop-down row. `tilt_reason` disables Tilt with its reason
@@ -250,32 +234,18 @@ fn choice_row(ui: &mut Ui, id: &str, now: Method, tilt_reason: Option<&str>) -> 
 /// The lead and side tilt rows (and Rotary Flow's max tilt).
 fn tilt_rows(ui: &mut Ui, lead: &mut f64, lag: &mut f64, max_tilt: Option<&mut f64>) {
     prop_row(ui, LEAD, |ui| num_unit(ui, lead, "°"));
-    hint(
-        ui,
-        "a tool angle, not the lead-in/out arc: lean with the feed, off the radial from the axis - tips the shank away from the wall ahead of the cut. On a one-rotary (4-axis) table the lead turns the tool about the rotary only, to the side the pass turns; a pass that runs along the axis, or turns both ways, is refused. A negative lead leans the tool back, trailing the cut",
-    );
+    hint(ui, "a tool angle, not the lead-in/out arc: lean with the feed, off the radial from the axis - tips the shank away from the wall ahead of the cut. On a one-rotary (4-axis) table the lead turns the tool about the rotary only, to the side the pass turns; a pass that runs along the axis, or turns both ways, is refused. A negative lead leans the tool back, trailing the cut");
     prop_row(ui, SIDE_TILT, |ui| num_unit(ui, lag, "°"));
-    hint(
-        ui,
-        &format!(
-            "a tool angle: lean across the feed, off the radial - clears the wall the tool has just cut. {SIDE_TILT_SIGN} It tilts toward the rotary axis, so a one-rotary machine (a 4-axis table, or a mill-turn's C) cannot reach it: generate refuses it by name there"
-        ),
-    );
+    hint(ui, &format!("a tool angle: lean across the feed, off the radial - clears the wall the tool has just cut. {SIDE_TILT_SIGN} It tilts toward the rotary axis, so a one-rotary machine (a 4-axis table, or a mill-turn's C) cannot reach it: generate refuses it by name there"));
     if let Some(max_tilt) = max_tilt {
         prop_row(ui, MAX_TILT, |ui| num_unit(ui, max_tilt, "°"));
-        hint(
-            ui,
-            "the cone the spindle may open from the radial: a lead or side tilt past it folds onto the cone's edge. It limits the tilt only",
-        );
+        hint(ui, "the cone the spindle may open from the radial: a lead or side tilt past it folds onto the cone's edge. It limits the tilt only");
     }
 }
 
 fn shift_row(ui: &mut Ui, u: Unit, shift: &mut f64) {
     prop_row(ui, "Lateral shift", |ui| num(ui, u, shift));
-    hint(
-        ui,
-        "+ is the front (machine -Y, on an A axis about +X), - the back; the heights stay the radial component",
-    );
+    hint(ui, "+ is the front (machine -Y, on an A axis about +X), - the back; the heights stay the radial component");
 }
 
 /// The values of one page, borrowed from its params.
@@ -290,17 +260,8 @@ pub(super) struct Rows<'a> {
 /// The choice, its line, and the chosen method's rows. `tilt_reason`
 /// holds Tilt off on a kind that has none (Rotary Guided).
 pub(super) fn rows(ui: &mut Ui, u: Unit, id: &str, r: Rows<'_>, tilt_reason: Option<&str>) {
-    let Rows {
-        lead,
-        lag,
-        max_tilt,
-        shift,
-    } = r;
-    let mut v = Values {
-        lead: *lead,
-        lag: *lag,
-        shift: *shift,
-    };
+    let Rows { lead, lag, max_tilt, shift } = r;
+    let mut v = Values { lead: *lead, lag: *lag, shift: *shift };
     let mut aside = recall(ui, v);
     if let Some(to) = choice_row(ui, id, shown(v, &aside), tilt_reason) {
         pick(to, &mut v, &mut aside);

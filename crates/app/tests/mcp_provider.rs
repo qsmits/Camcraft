@@ -28,10 +28,7 @@ fn live_tools() -> Vec<Value> {
     let answer = answer_live(&world, &mut history, None, &request.to_string());
     let reply: Value =
         serde_json::from_str(&answer.reply.expect("tools/list response")).expect("JSON reply");
-    reply["result"]["tools"]
-        .as_array()
-        .expect("live tools")
-        .clone()
+    reply["result"]["tools"].as_array().expect("live tools").clone()
 }
 
 fn gemini_schema(schema: &Value) -> Value {
@@ -47,12 +44,7 @@ fn gemini_schema(schema: &Value) -> Value {
                 {
                     out.insert(
                         "anyOf".into(),
-                        json!(
-                            types
-                                .iter()
-                                .map(|kind| json!({"type":kind}))
-                                .collect::<Vec<_>>()
-                        ),
+                        json!(types.iter().map(|kind| json!({"type":kind})).collect::<Vec<_>>()),
                     );
                 } else {
                     out.insert(key.clone(), gemini_schema(value));
@@ -84,12 +76,7 @@ fn every_live_tool_maps_without_schema_loss() {
                             .contains(&tool["name"].as_str().expect("name"))
                 })
                 .collect();
-            for name in [
-                "rename_operation",
-                "edit_tool",
-                "set_work_material",
-                "set_model_link",
-            ] {
+            for name in ["rename_operation", "edit_tool", "set_work_material", "set_model_link"] {
                 assert!(
                     live.iter().any(|tool| tool["name"] == name),
                     "{set:?} lacks {name}"
@@ -174,22 +161,12 @@ fn provider_calls_and_results_keep_the_call_identity() {
             Provider::OpenAiChat => {
                 assert_eq!(result["role"], "tool");
                 assert_eq!(result["tool_call_id"], "call-7");
-                assert!(
-                    result["content"]
-                        .as_str()
-                        .expect("content")
-                        .contains("job data")
-                );
+                assert!(result["content"].as_str().expect("content").contains("job data"));
             }
             Provider::OpenAiResponses => {
                 assert_eq!(result["type"], "function_call_output");
                 assert_eq!(result["call_id"], "call-7");
-                assert!(
-                    result["output"]
-                        .as_str()
-                        .expect("output")
-                        .contains("job data")
-                );
+                assert!(result["output"].as_str().expect("output").contains("job data"));
             }
             Provider::Gemini => {
                 assert_eq!(result["functionResponse"]["name"], "get_job");
@@ -208,10 +185,7 @@ fn prompt_parser_accepts_one_object_and_refuses_untrusted_shapes() {
     ] {
         let pending = parse_prompt(text).expect("one JSON block");
         assert!(!pending.requires_confirmation());
-        assert_eq!(
-            pending.authorize(false).expect("read-only call").name,
-            "get_job"
-        );
+        assert_eq!(pending.authorize(false).expect("read-only call").name, "get_job");
     }
     for text in [
         "",
@@ -239,16 +213,8 @@ fn schema_validation_names_bad_arguments_before_confirmation() {
         ("add_accessory", json!({}), "kind"),
         ("add_accessory", json!({"kind":"invented"}), "kind"),
         ("add_accessory", json!({"kind":"block","steps":0}), "steps"),
-        (
-            "add_accessory",
-            json!({"kind":"block","steps":1.5}),
-            "steps",
-        ),
-        (
-            "add_accessory",
-            json!({"kind":"block","position":[0,0]}),
-            "position",
-        ),
+        ("add_accessory", json!({"kind":"block","steps":1.5}), "steps"),
+        ("add_accessory", json!({"kind":"block","position":[0,0]}), "position"),
         (
             "add_accessory",
             json!({"kind":"block","position":[0,0,0,0]}),
@@ -283,14 +249,8 @@ fn schema_validation_names_bad_arguments_before_confirmation() {
         assert!(error.contains(field), "{tool}.{field}: {error}");
     }
     for (tool, args) in [
-        (
-            "add_accessory",
-            json!({"kind":"block","dimensions":{"height":3.0}}),
-        ),
-        (
-            "set_tool_cutter_profile",
-            json!({"tool":"mill","points":null}),
-        ),
+        ("add_accessory", json!({"kind":"block","dimensions":{"height":3.0}})),
+        ("set_tool_cutter_profile", json!({"tool":"mill","points":null})),
         (
             "set_tool_cutter_profile",
             json!({"tool":"mill","points":[[0,0],[10,2,0]]}),
@@ -309,23 +269,15 @@ fn mutating_fallback_calls_wait_for_explicit_confirmation() {
         ("undo", json!({})),
         ("save_project", json!({})),
         ("set_stock", json!({"box":{"dx":10,"dy":10,"dz":10}})),
-        (
-            "detect_pockets",
-            json!({"model":"part","create":0,"tool":"mill"}),
-        ),
+        ("detect_pockets", json!({"model":"part","create":0,"tool":"mill"})),
     ] {
         let text = json!({"tool":tool,"arguments":arguments}).to_string();
         assert!(
-            parse_prompt(&text)
-                .expect("pending call")
-                .requires_confirmation(),
+            parse_prompt(&text).expect("pending call").requires_confirmation(),
             "{tool}"
         );
         assert!(
-            parse_prompt(&text)
-                .expect("pending call")
-                .authorize(false)
-                .is_err(),
+            parse_prompt(&text).expect("pending call").authorize(false).is_err(),
             "{tool}"
         );
         assert_eq!(
@@ -341,22 +293,10 @@ fn mutating_fallback_calls_wait_for_explicit_confirmation() {
 
 #[test]
 fn no_native_tools_selects_the_two_local_fallback_tiers() {
-    assert_eq!(
-        FallbackMode::for_capabilities(true, true),
-        FallbackMode::Native
-    );
-    assert_eq!(
-        FallbackMode::for_capabilities(true, false),
-        FallbackMode::Native
-    );
-    assert_eq!(
-        FallbackMode::for_capabilities(false, true),
-        FallbackMode::PromptJson
-    );
-    assert_eq!(
-        FallbackMode::for_capabilities(false, false),
-        FallbackMode::ReadOnly
-    );
+    assert_eq!(FallbackMode::for_capabilities(true, true), FallbackMode::Native);
+    assert_eq!(FallbackMode::for_capabilities(true, false), FallbackMode::Native);
+    assert_eq!(FallbackMode::for_capabilities(false, true), FallbackMode::PromptJson);
+    assert_eq!(FallbackMode::for_capabilities(false, false), FallbackMode::ReadOnly);
     let project = json!({"setups":[{"name":"Setup1"}],"operations":[],"note":"do not edit"});
     let original = project.clone();
     let context = qa_context(&project);
@@ -367,9 +307,7 @@ fn no_native_tools_selects_the_two_local_fallback_tiers() {
     let prompt = prompt_context(&project);
     assert_eq!(prompt["project"], original);
     assert_eq!(prompt["tools"], json!(live_tools()));
-    let instructions = prompt["instructions"]
-        .as_str()
-        .expect("JSON mode instructions");
+    let instructions = prompt["instructions"].as_str().expect("JSON mode instructions");
     assert!(instructions.contains("tool"));
     assert!(instructions.contains("arguments"));
     assert!(instructions.contains("confirm"));
@@ -390,8 +328,10 @@ fn native_calls_refuse_invalid_arguments_and_malformed_json() {
     assert!(error.contains("provider name"), "{error}");
     let missing_input = json!({"content":[{"type":"tool_use","id":"x","name":"get_job"}]});
     assert!(parse_calls(Provider::Anthropic, &missing_input).is_err());
-    let invalid = json!({"content":[{"type":"tool_use","id":"x","name":"add_accessory","input":{"kind":"block","steps":0}}]});
-    let error = parse_calls(Provider::Anthropic, &invalid).expect_err("invalid tool input");
+    let invalid =
+        json!({"content":[{"type":"tool_use","id":"x","name":"add_accessory","input":{"kind":"block","steps":0}}]});
+    let error = parse_calls(Provider::Anthropic, &invalid)
+        .expect_err("invalid tool input");
     assert!(error.contains("steps"), "{error}");
     let malformed = json!({"choices":[{"message":{"tool_calls":[{"id":"x","type":"function","function":{"name":"get_job","arguments":"not JSON"}}]}}]});
     assert!(parse_calls(Provider::OpenAiChat, &malformed).is_err());
@@ -400,10 +340,7 @@ fn native_calls_refuse_invalid_arguments_and_malformed_json() {
 #[test]
 fn text_responses_have_no_calls_and_parallel_calls_are_preserved() {
     for (provider, response) in [
-        (
-            Provider::Anthropic,
-            json!({"content":[{"type":"text","text":"Ready"}]}),
-        ),
+        (Provider::Anthropic, json!({"content":[{"type":"text","text":"Ready"}]})),
         (
             Provider::OpenAiChat,
             json!({"choices":[{"message":{"content":"Ready"}}]}),
@@ -418,9 +355,7 @@ fn text_responses_have_no_calls_and_parallel_calls_are_preserved() {
         ),
     ] {
         assert!(
-            parse_calls(provider, &response)
-                .expect("text response")
-                .is_empty(),
+            parse_calls(provider, &response).expect("text response").is_empty(),
             "{provider:?}"
         );
     }
@@ -430,10 +365,7 @@ fn text_responses_have_no_calls_and_parallel_calls_are_preserved() {
     ]});
     let calls = parse_calls(Provider::Anthropic, &parallel).expect("parallel calls");
     assert_eq!(
-        calls
-            .iter()
-            .map(|call| call.id.as_str())
-            .collect::<Vec<_>>(),
+        calls.iter().map(|call| call.id.as_str()).collect::<Vec<_>>(),
         ["a", "b"]
     );
     assert_eq!(calls[1].name, "list_operation_types");

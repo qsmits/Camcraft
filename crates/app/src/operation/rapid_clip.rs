@@ -22,41 +22,16 @@ pub(super) struct ClippedBlocks {
 }
 
 impl ClippedBlocks {
-    pub(super) const NONE: Self = Self {
-        proof: Some(Vec::new()),
-        start: None,
-        unread: false,
-        error: 0.0,
-        stretch: 1.0,
-    };
+    pub(super) const NONE: Self = Self { proof: Some(Vec::new()), start: None, unread: false, error: 0.0, stretch: 1.0 };
 
     pub(super) fn of(world: &World, behind: &crate::rest::BehindClip) -> Self {
-        let mut out = Self {
-            stretch: behind.stretch(),
-            ..Self::NONE
-        };
+        let mut out = Self { stretch: behind.stretch(), ..Self::NONE };
         let (blocks, start) = behind.solids(world);
         for (i, (setup, solid)) in blocks.into_iter().enumerate() {
-            let known = super::contour_stock::allowance(world, Some(&setup)).filter(|_| {
-                solid
-                    .as_ref()
-                    .is_some_and(|s| crate::verify::closed_solids(std::slice::from_ref(s)))
-            });
+            let known = super::contour_stock::allowance(world, Some(&setup)).filter(|_| solid.as_ref().is_some_and(|s| crate::verify::closed_solids(std::slice::from_ref(s))));
             // A mesh of unknown fidelity, or one that is no closed shell, bounds nothing: the box round it does.
-            let solid = if known.is_some() {
-                solid
-            } else {
-                solid.and_then(|s| box_round(&s))
-            };
-            let Some(solid) = solid else {
-                return Self {
-                    proof: None,
-                    start: None,
-                    unread: true,
-                    error: 0.0,
-                    ..out
-                };
-            };
+            let solid = if known.is_some() { solid } else { solid.and_then(|s| box_round(&s)) };
+            let Some(solid) = solid else { return Self { proof: None, start: None, unread: true, error: 0.0, ..out } };
             if start == Some(i) {
                 (out.start, out.error) = (Some(solid.clone()), known.unwrap_or(0.0));
             }
@@ -71,10 +46,7 @@ impl ClippedBlocks {
     /// The same in the frame of a 3+2 plane.
     pub(super) fn in_plane(&self, frame: &crate::cl::TiltedFrame) -> Self {
         Self {
-            proof: self
-                .proof
-                .as_ref()
-                .map(|all| all.iter().map(|s| frame.local_facets(s)).collect()),
+            proof: self.proof.as_ref().map(|all| all.iter().map(|s| frame.local_facets(s)).collect()),
             start: self.start.as_ref().map(|s| frame.local_facets(s)),
             ..*self
         }
@@ -82,9 +54,7 @@ impl ClippedBlocks {
 
     /// Each block has a point in common with itself moved by `v`, also when each pitch in `v` was rounded down (#9402).
     pub(super) fn shared(&self, v: [f64; 3]) -> bool {
-        self.proof
-            .as_ref()
-            .is_some_and(|all| all.iter().all(|s| share_a_point(s, s, v, self.stretch)))
+        self.proof.as_ref().is_some_and(|all| all.iter().all(|s| share_a_point(s, s, v, self.stretch)))
     }
 
     /// The place `at` is on the first block that stands, also where the setup declares a narrower one.
@@ -97,19 +67,11 @@ impl ClippedBlocks {
     /// # Errors
     /// It cannot be read.
     pub(super) fn standing(&self) -> Result<Option<&[Triangle]>, ()> {
-        if self.unread {
-            Err(())
-        } else {
-            Ok(self.start.as_deref())
-        }
+        if self.unread { Err(()) } else { Ok(self.start.as_deref()) }
     }
 
     /// The highest point of that block.
     pub(super) fn top(&self) -> f64 {
-        self.start
-            .iter()
-            .flatten()
-            .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-            .fold(f64::NEG_INFINITY, f64::max)
+        self.start.iter().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max)
     }
 }

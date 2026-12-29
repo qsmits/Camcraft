@@ -10,15 +10,11 @@ use crate::setup_align::{compose, inverse};
 pub(in crate::commands) type Ride = Result<Location, &'static str>;
 
 /// The [`Ride`] from the face before to the face after.
-pub(in crate::commands) fn ride(
-    before: Result<Location, &'static str>,
-    after: Result<Location, &'static str>,
-) -> Ride {
+pub(in crate::commands) fn ride(before: Result<Location, &'static str>, after: Result<Location, &'static str>) -> Ride {
     Ok(compose(after?, inverse(before?)))
 }
 
-pub(super) const NO_FACE: &str =
-    "clear its places before this move: the stock has no flat top face for its DXF profile";
+pub(super) const NO_FACE: &str = "clear its places before this move: the stock has no flat top face for its DXF profile";
 
 pub(super) fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'static str> {
     match ride {

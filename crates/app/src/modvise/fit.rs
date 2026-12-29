@@ -62,21 +62,14 @@ fn axes(k: i64) -> ((f64, f64), (f64, f64)) {
 fn hole_at(g: &Grid, x: f64, y: f64) -> Result<String, String> {
     let c = ((x - g.x0) / g.pitch_x).round();
     let r = ((y - g.y0) / g.pitch_y).round();
-    if !(c.is_finite() && r.is_finite())
-        || c < 0.0
-        || r < 0.0
-        || c >= f64::from(g.cols)
-        || r >= f64::from(g.rows)
-    {
+    if !(c.is_finite() && r.is_finite()) || c < 0.0 || r < 0.0 || c >= f64::from(g.cols) || r >= f64::from(g.rows) {
         return Err(format!("it is off the grid ({})", g.extent()));
     }
     let (nx, ny) = g.node(r as u32, c as u32);
     let name = location_name(r as u32, c as u32);
     let off = (x - nx).hypot(y - ny);
     if off > ON_NODE {
-        return Err(format!(
-            "it lands {off:.3} mm from the nearest hole {name}, between holes"
-        ));
+        return Err(format!("it lands {off:.3} mm from the nearest hole {name}, between holes"));
     }
     g.locate(&name)?;
     Ok(name)
@@ -84,37 +77,17 @@ fn hole_at(g: &Grid, x: f64, y: f64) -> Result<String, String> {
 
 /// Every bolt of `b` (anchor at `o`, turned to `d`/`e`) on a hole of the
 /// grid, and every pin on a dowel bore.
-fn footprint(
-    plate: &PlateDef,
-    b: &JawParams,
-    o: (f64, f64),
-    d: (f64, f64),
-    e: (f64, f64),
-) -> Result<(), String> {
+fn footprint(plate: &PlateDef, b: &JawParams, o: (f64, f64), d: (f64, f64), e: (f64, f64)) -> Result<(), String> {
     let at = |p: &[f64; 2]| (o.0 + p[0] * e.0 + p[1] * d.0, o.1 + p[0] * e.1 + p[1] * d.1);
     for p in &b.bolts {
         let (x, y) = at(p);
-        hole_at(&plate.holes, x, y).map_err(|e| {
-            format!(
-                "the {} bolt at [{:.3}, {:.3}] mm: {e}",
-                b.what(),
-                p[0],
-                p[1]
-            )
-        })?;
+        hole_at(&plate.holes, x, y).map_err(|e| format!("the {} bolt at [{:.3}, {:.3}] mm: {e}", b.what(), p[0], p[1]))?;
     }
     if !b.pins.is_empty() {
-        let dowels = plate.dowels.as_ref().ok_or_else(|| {
-            format!(
-                "the {} has locating pins, but the plate has no dowel bores",
-                b.what()
-            )
-        })?;
+        let dowels = plate.dowels.as_ref().ok_or_else(|| format!("the {} has locating pins, but the plate has no dowel bores", b.what()))?;
         for p in &b.pins {
             let (x, y) = at(p);
-            hole_at(dowels, x, y).map_err(|e| {
-                format!("the {} pin at [{:.3}, {:.3}] mm: {e}", b.what(), p[0], p[1])
-            })?;
+            hole_at(dowels, x, y).map_err(|e| format!("the {} pin at [{:.3}, {:.3}] mm: {e}", b.what(), p[0], p[1]))?;
         }
     }
     Ok(())
@@ -132,17 +105,9 @@ fn quarter(yaw_deg: f64) -> Option<i64> {
 /// footprint law a figure edit of a placed block (`SetModJaw`, #832)
 /// re-runs where the block stands. Refused by name.
 pub fn footprint_at(plate: &PlateDef, b: &JawParams, at: &str, yaw_deg: f64) -> Result<(), String> {
-    let k = quarter(yaw_deg).ok_or_else(|| {
-        format!(
-            "the {} stands off a quarter turn ({yaw_deg} degrees)",
-            b.what()
-        )
-    })?;
+    let k = quarter(yaw_deg).ok_or_else(|| format!("the {} stands off a quarter turn ({yaw_deg} degrees)", b.what()))?;
     let (d, e) = axes(k);
-    let o = plate
-        .holes
-        .locate(at)
-        .map_err(|e| format!("the {}: {e}", b.what()))?;
+    let o = plate.holes.locate(at).map_err(|e| format!("the {}: {e}", b.what()))?;
     footprint(plate, b, o, d, e)
 }
 
@@ -182,26 +147,15 @@ pub fn fit_pair(
     let k = quarter(yaw_deg)
         .ok_or_else(|| format!("a mod vise pair runs along a grid row or column: turn it 0, 90, 180 or 270 degrees (got {yaw_deg})"))?;
     let (d, e) = axes(k);
-    let (along_pitch, across_pitch) = if k.rem_euclid(2) == 0 {
-        (plate.holes.pitch_y, plate.holes.pitch_x)
-    } else {
-        (plate.holes.pitch_x, plate.holes.pitch_y)
-    };
-    let o = plate
-        .holes
-        .locate(at)
-        .map_err(|e| format!("the fixed jaw block: {e}"))?;
+    let (along_pitch, across_pitch) = if k.rem_euclid(2) == 0 { (plate.holes.pitch_y, plate.holes.pitch_x) } else { (plate.holes.pitch_x, plate.holes.pitch_y) };
+    let o = plate.holes.locate(at).map_err(|e| format!("the fixed jaw block: {e}"))?;
     let fixed_at = hole_at(&plate.holes, o.0, o.1)?;
     footprint(plate, fixed, o, d, e)?;
 
     // The stock in (t along d, u across e, z) from the fixed anchor.
     let pts = corners(plate_pose, stock);
     let rel = |p: &Point3| (p.x - o.0, p.y - o.1);
-    let span = |f: &dyn Fn(&Point3) -> f64| {
-        pts.iter()
-            .map(f)
-            .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
-    };
+    let span = |f: &dyn Fn(&Point3) -> f64| pts.iter().map(f).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
     let (t_near, t_far) = span(&|p| {
         let (x, y) = rel(p);
         x * d.0 + y * d.1
@@ -211,11 +165,7 @@ pub fn fit_pair(
         x * e.0 + y * e.1
     });
     let (z_lo, _) = span(&|p| p.z);
-    if ![t_near, t_far, u_lo, u_hi, z_lo]
-        .iter()
-        .all(|v| v.is_finite())
-        || t_far - t_near <= 0.0
-    {
+    if ![t_near, t_far, u_lo, u_hi, z_lo].iter().all(|v| v.is_finite()) || t_far - t_near <= 0.0 {
         return Err("the stock has no depth to clamp".into());
     }
     let t_fixed = fixed.face_y();
@@ -228,24 +178,16 @@ pub fn fit_pair(
     }
     let top = plate.top_z;
     if z_lo < top - TOL {
-        return Err(format!(
-            "the stock reaches {:.3} mm below the plate top - it must sit on the plate",
-            top - z_lo
-        ));
+        return Err(format!("the stock reaches {:.3} mm below the plate top - it must sit on the plate", top - z_lo));
     }
     let grip = fixed.jaw_height.min(adjustable.jaw_height);
     if z_lo >= top + grip - TOL {
-        return Err(format!(
-            "the stock sits {:.3} mm above the plate, over the jaws ({grip:.3} mm tall)",
-            z_lo - top
-        ));
+        return Err(format!("the stock sits {:.3} mm above the plate, over the jaws ({grip:.3} mm tall)", z_lo - top));
     }
     let between = |centre: f64, width: f64, what: &str| {
         let (a, b) = (centre - 0.5 * width, centre + 0.5 * width);
         if u_hi <= a + TOL || u_lo >= b - TOL {
-            Err(format!(
-                "the stock is beside the {what}, not between the jaws"
-            ))
+            Err(format!("the stock is beside the {what}, not between the jaws"))
         } else {
             Ok(())
         }
@@ -259,11 +201,7 @@ pub fn fit_pair(
         return Err("the jaw blocks' bolt patterns do not fit this grid's pitch".into());
     }
     let lat = shift * across_pitch;
-    between(
-        lat - adjustable.centre_x(),
-        adjustable.jaw_width,
-        &adjustable.what(),
-    )?;
+    between(lat - adjustable.centre_x(), adjustable.jaw_width, &adjustable.what())?;
 
     // Along: the nearest hole that clears the stock.
     let limit = u64::from(plate.holes.rows.max(plate.holes.cols)).saturating_add(1);
@@ -277,14 +215,10 @@ pub fn fit_pair(
         }
     }
     let Some((t_a, gap)) = pick else {
-        return Err(format!(
-            "the grid ends before a hole past the stock along the line of {fixed_at} - no place for the adjustable jaw block"
-        ));
+        return Err(format!("the grid ends before a hole past the stock along the line of {fixed_at} - no place for the adjustable jaw block"));
     };
     let oa = (o.0 + t_a * d.0 + lat * e.0, o.1 + t_a * d.1 + lat * e.1);
-    let adjustable_at = hole_at(&plate.holes, oa.0, oa.1).map_err(|e| {
-        format!("the adjustable jaw block's place {t_a:.3} mm from {fixed_at}: {e}")
-    })?;
+    let adjustable_at = hole_at(&plate.holes, oa.0, oa.1).map_err(|e| format!("the adjustable jaw block's place {t_a:.3} mm from {fixed_at}: {e}"))?;
     if gap > adjustable.slot_travel + TOL {
         return Err(format!(
             "the stock is out of reach: from {adjustable_at}, the nearest hole clear of it, the adjustable jaw block must slide {gap:.3} mm; its slots travel {:.3} mm",

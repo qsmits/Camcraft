@@ -24,18 +24,9 @@ fn finish3d_scope_salt_covers_finish3d_only() {
     let mut h = History::default();
     h.execute(
         &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-10.0, -10.0, 0.0),
-                Point3::new(10.0, 10.0, 10.0),
-            ),
-        ),
+        ImportModel::from_mesh("part", cube(Point3::new(-10.0, -10.0, 0.0), Point3::new(10.0, 10.0, 10.0))),
     );
-    h.execute(
-        &world,
-        AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"),
-    );
+    h.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
     let src = SrcRef::Entity("part".into());
     for (ty, expect) in [
         (T::Finish3D, true),

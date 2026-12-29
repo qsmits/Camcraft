@@ -17,30 +17,22 @@ const LAST_JOINT: &str = "<joint name=\"tip_mount\"";
 
 #[test]
 fn a_duplicate_link_name_refuses_by_name() {
-    Case::new()
-        .text("<link name=\"tip\">", "<link name=\"slide\">")
-        .refuses(&["link slide", "two <link>"]);
+    Case::new().text("<link name=\"tip\">", "<link name=\"slide\">").refuses(&["link slide", "two <link>"]);
 }
 
 #[test]
 fn a_duplicate_joint_name_refuses_by_name() {
-    Case::new()
-        .text("name=\"tip_mount\"", "name=\"a_turn\"")
-        .refuses(&["joint a_turn", "two <joint>"]);
+    Case::new().text("name=\"tip_mount\"", "name=\"a_turn\"").refuses(&["joint a_turn", "two <joint>"]);
 }
 
 #[test]
 fn an_unknown_link_reference_refuses_by_joint_and_link() {
-    Case::new()
-        .text("<parent link=\"arm\"/>", "<parent link=\"nowhere\"/>")
-        .refuses(&["joint tip_mount", "nowhere", "not a <link>"]);
+    Case::new().text("<parent link=\"arm\"/>", "<parent link=\"nowhere\"/>").refuses(&["joint tip_mount", "nowhere", "not a <link>"]);
 }
 
 #[test]
 fn a_self_parent_joint_refuses_by_joint_and_link() {
-    Case::new()
-        .text("<parent link=\"arm\"/>", "<parent link=\"tip\"/>")
-        .refuses(&["joint tip_mount", "link tip", "own parent"]);
+    Case::new().text("<parent link=\"arm\"/>", "<parent link=\"tip\"/>").refuses(&["joint tip_mount", "link tip", "own parent"]);
 }
 
 #[test]
@@ -56,49 +48,34 @@ fn a_cycle_refuses_as_a_closed_kinematic_chain() {
     let ring = "<link name=\"p\"/><link name=\"q\"/>\
         <joint name=\"pq\" type=\"fixed\"><parent link=\"p\"/><child link=\"q\"/></joint>\
         <joint name=\"qp\" type=\"fixed\"><parent link=\"q\"/><child link=\"p\"/></joint>\n  ";
-    Case::new()
-        .text(LAST_JOINT, &format!("{ring}{LAST_JOINT}"))
-        .refuses(&["link p", "closed kinematic chain"]);
+    Case::new().text(LAST_JOINT, &format!("{ring}{LAST_JOINT}")).refuses(&["link p", "closed kinematic chain"]);
 }
 
 #[test]
 fn zero_root_links_refuse() {
     let back = "<joint name=\"back\" type=\"fixed\"><parent link=\"tip\"/><child link=\"base\"/></joint>\n  ";
-    Case::new()
-        .text(LAST_JOINT, &format!("{back}{LAST_JOINT}"))
-        .refuses(&["no root link", "closed kinematic chain"]);
+    Case::new().text(LAST_JOINT, &format!("{back}{LAST_JOINT}")).refuses(&["no root link", "closed kinematic chain"]);
 }
 
 #[test]
 fn several_root_links_refuse_by_name() {
-    Case::new()
-        .text(
-            LAST_JOINT,
-            &format!("<link name=\"stray\"/>\n  {LAST_JOINT}"),
-        )
-        .refuses(&["2 root links", "base", "stray"]);
+    Case::new().text(LAST_JOINT, &format!("<link name=\"stray\"/>\n  {LAST_JOINT}")).refuses(&["2 root links", "base", "stray"]);
 }
 
 #[test]
 fn a_file_with_no_link_refuses() {
     let mut case = Case::new();
     case.spec.axes.clear();
-    case.spec.source =
-        camcraft_sim::machine_model::urdf::UrdfSource::Text("<robot name=\"empty\"/>".into());
+    case.spec.source = camcraft_sim::machine_model::urdf::UrdfSource::Text("<robot name=\"empty\"/>".into());
     case.refuses(&["no <link>"]);
 }
 
 #[test]
 fn more_than_max_parts_links_refuse() {
-    let crowd: String = (0..MAX_PARTS)
-        .map(|i| format!("<link name=\"e{i}\"/>"))
-        .collect();
+    let crowd: String = (0..MAX_PARTS).map(|i| format!("<link name=\"e{i}\"/>")).collect();
     Case::new()
         .text(LAST_JOINT, &format!("{crowd}{LAST_JOINT}"))
-        .refuses(&[
-            &format!("{} links", MAX_PARTS + 4),
-            &format!("over {MAX_PARTS}"),
-        ]);
+        .refuses(&[&format!("{} links", MAX_PARTS + 4), &format!("over {MAX_PARTS}")]);
 }
 
 #[test]

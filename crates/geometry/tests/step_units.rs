@@ -16,9 +16,7 @@ const HEADER: &str = "HEADER;\nFILE_DESCRIPTION( ( '' ), '2;1' );\n\
 
 /// The units of a file whose DATA section is `data`.
 fn units(data: &str) -> Result<Option<f64>, String> {
-    length_unit_mm(&format!(
-        "ISO-10303-21;\n{HEADER}\nDATA;\n{data}\nENDSEC;\nEND-ISO-10303-21;\n"
-    ))
+    length_unit_mm(&format!("ISO-10303-21;\n{HEADER}\nDATA;\n{data}\nENDSEC;\nEND-ISO-10303-21;\n"))
 }
 
 /// The angle and solid-angle units every exporter writes beside the
@@ -101,17 +99,12 @@ fn a_length_unit_that_no_context_states_is_refused_by_name() {
     );
     let got = units(&data);
     assert!(
-        got.as_ref().is_err_and(
-            |e| e.contains("length unit #72") && e.contains("GLOBAL_UNIT_ASSIGNED_CONTEXT")
-        ),
+        got.as_ref().is_err_and(|e| e.contains("length unit #72") && e.contains("GLOBAL_UNIT_ASSIGNED_CONTEXT")),
         "{got:?}"
     );
     // A metre SI unit without its LENGTH_UNIT part is a length unit too.
     let bare = units("#72 = ( NAMED_UNIT( * ) SI_UNIT( $, .METRE. ) );");
-    assert!(
-        bare.as_ref().is_err_and(|e| e.contains("length unit #72")),
-        "{bare:?}"
-    );
+    assert!(bare.as_ref().is_err_and(|e| e.contains("length unit #72")), "{bare:?}");
     // A degree is a conversion-based unit of an angle, not of a length.
     let degree = format!(
         "{ANGLES}\n#75 = ( CONVERSION_BASED_UNIT( 'DEGREE', #76 ) NAMED_UNIT( * ) PLANE_ANGLE_UNIT( ) );\n\
@@ -130,9 +123,5 @@ fn a_unit_that_converts_to_itself_is_refused_at_the_chain_cap() {
         context(72)
     );
     let got = units(&data);
-    assert!(
-        got.as_ref()
-            .is_err_and(|e| e.contains("chains through more than")),
-        "{got:?}"
-    );
+    assert!(got.as_ref().is_err_and(|e| e.contains("chains through more than")), "{got:?}");
 }

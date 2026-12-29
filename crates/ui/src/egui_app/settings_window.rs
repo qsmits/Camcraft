@@ -81,15 +81,8 @@ pub enum Section {
 impl Section {
     #[cfg(test)]
     pub(crate) const ALL: [Section; 9] = [
-        Section::Appearance,
-        Section::Graphics,
-        Section::Device,
-        Section::Tools,
-        Section::Ai,
-        Section::Toolbar,
-        Section::Navigation,
-        Section::Updates,
-        Section::About,
+        Section::Appearance, Section::Graphics, Section::Device, Section::Tools, Section::Ai, Section::Toolbar,
+        Section::Navigation, Section::Updates, Section::About,
     ];
 
     /// The section's name in the list.
@@ -158,12 +151,8 @@ pub(crate) fn line_label(w: camcraft_app::view::LineWidth) -> String {
 
 /// Why an anti-aliasing choice cannot be picked on this device, if it cannot.
 pub(crate) fn antialias_refusal(state: &State, a: Antialias) -> Option<String> {
-    (!state.samples_offered.contains(&a.samples())).then(|| {
-        format!(
-            "This graphics device does not offer {} anti-aliasing.",
-            a.word()
-        )
-    })
+    (!state.samples_offered.contains(&a.samples()))
+        .then(|| format!("This graphics device does not offer {} anti-aliasing.", a.word()))
 }
 
 /// The adapter and the backend from the startup GPU line (`gpu: adapter
@@ -184,11 +173,7 @@ pub(crate) fn samples_line(offered: &[u32]) -> String {
     if offered.is_empty() {
         return "None".to_owned();
     }
-    offered
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(", ")
+    offered.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")
 }
 
 /// Draw the window while it is open: the kit's Preferences window, with
@@ -227,12 +212,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
 }
 
 /// One page of the list: the section's name and its drawing.
-const fn page(
-    section: Section,
-    icon: &'static str,
-    draw: Draw,
-    defaults: fn(&mut State),
-) -> Page<State> {
+const fn page(section: Section, icon: &'static str, draw: Draw, defaults: fn(&mut State)) -> Page<State> {
     Page::Host(HostPage {
         icon: Icon::Kit(icon),
         label: section.label(),
@@ -249,71 +229,26 @@ type Draw = fn(&mut Ui, &mut State);
 /// The pages, in `Section` order. A page icon the CamCraft icon set does
 /// not hold yet paints nothing.
 const PAGES: &[Page<State>] = &[
-    page(
-        Section::Appearance,
-        "prefs_appearance",
-        |ui, s| settings_page(ui, |ui| appearance(ui, s)),
-        appearance_defaults,
-    ),
-    page(
-        Section::Graphics,
-        "prefs_graphics",
-        |ui, s| settings_page(ui, |ui| graphics::page(ui, s)),
-        graphics::defaults,
-    ),
-    page(
-        Section::Device,
-        "prefs_device",
-        |ui, s| settings_page(ui, |ui| graphics::device(ui, s)),
-        |_| {},
-    ),
-    page(
-        Section::Tools,
-        "prefs_tools",
-        |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)),
-        |s| {
-            s.set_import_tool_holders(true);
-            super::settings_moved::set_regenerate_linked(s, false);
-            super::settings_planner::set_debug_v2_paths(s, false);
-            super::settings_planner::set_debug_op_graph(s, false);
-        },
-    ),
-    page(
-        Section::Ai,
-        "prefs_ai",
-        |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)),
-        |s| {
-            super::settings_moved::set_offline_only(s, false);
-        },
-    ),
-    page(
-        Section::Toolbar,
-        "prefs_toolbar",
-        |ui, s| settings_page(ui, |ui| super::settings_toolbar::draw(ui, s)),
-        |s| {
-            super::viewport_toolbar::reset(s);
-        },
-    ),
-    page(
-        Section::Navigation,
-        "prefs_navigation",
-        super::settings_navigation::page,
-        super::settings_navigation::defaults,
-    ),
-    page(
-        Section::Updates,
-        "prefs_updates",
-        |ui, s| settings_page(ui, |ui| updates(ui, s)),
-        |s| {
-            set_check_for_updates(s, true);
-        },
-    ),
-    page(
-        Section::About,
-        "prefs_about",
-        |ui, _| super::settings_about::draw(ui),
-        |_| {},
-    ),
+    page(Section::Appearance, "prefs_appearance", |ui, s| settings_page(ui, |ui| appearance(ui, s)), appearance_defaults),
+    page(Section::Graphics, "prefs_graphics", |ui, s| settings_page(ui, |ui| graphics::page(ui, s)), graphics::defaults),
+    page(Section::Device, "prefs_device", |ui, s| settings_page(ui, |ui| graphics::device(ui, s)), |_| {}),
+    page(Section::Tools, "prefs_tools", |ui, s| settings_page(ui, |ui| super::settings_moved::tools(ui, s)), |s| {
+        s.set_import_tool_holders(true);
+        super::settings_moved::set_regenerate_linked(s, false);
+        super::settings_planner::set_debug_v2_paths(s, false);
+        super::settings_planner::set_debug_op_graph(s, false);
+    }),
+    page(Section::Ai, "prefs_ai", |ui, s| settings_page(ui, |ui| super::settings_moved::ai(ui, s)), |s| {
+        super::settings_moved::set_offline_only(s, false);
+    }),
+    page(Section::Toolbar, "prefs_toolbar", |ui, s| settings_page(ui, |ui| super::settings_toolbar::draw(ui, s)), |s| {
+        super::viewport_toolbar::reset(s);
+    }),
+    page(Section::Navigation, "prefs_navigation", super::settings_navigation::page, super::settings_navigation::defaults),
+    page(Section::Updates, "prefs_updates", |ui, s| settings_page(ui, |ui| updates(ui, s)), |s| {
+        set_check_for_updates(s, true);
+    }),
+    page(Section::About, "prefs_about", |ui, _| super::settings_about::draw(ui), |_| {}),
 ];
 
 /// Theme and colour vision. A pick runs the same `SelectTheme` /
@@ -332,15 +267,8 @@ fn appearance(ui: &mut Ui, state: &mut State) {
             let r = layout::kit_menu(ui, "settings-theme", &selected, DROP_W, |ui| {
                 for (k, (label, cmd)) in options.iter().enumerate() {
                     let current = matches!(cmd, CommandKind::SelectTheme(r) if *r == theme);
-                    let why = if state.browser_build {
-                        crate::browser_files::refusal(cmd, false)
-                    } else {
-                        None
-                    };
-                    let r = ui.add_enabled(
-                        why.is_none(),
-                        egui::Button::selectable(current, label.as_str()),
-                    );
+                    let why = if state.browser_build { crate::browser_files::refusal(cmd, false) } else { None };
+                    let r = ui.add_enabled(why.is_none(), egui::Button::selectable(current, label.as_str()));
                     let r = match why {
                         Some(why) => r.on_disabled_hover_text(why),
                         None => r,
@@ -356,10 +284,8 @@ fn appearance(ui: &mut Ui, state: &mut State) {
     let help = "Remap the colours for a colour-vision deficiency.";
     row(ui, COLOR_VISION, Some(help), |ui| {
         layout::prop_row_hint(ui, COLOR_VISION, help, |ui| {
-            let rows: Vec<(ColorVision, String, Option<&str>)> = ColorVision::ALL
-                .into_iter()
-                .map(|m| (m, m.label().to_owned(), None))
-                .collect();
+            let rows: Vec<(ColorVision, String, Option<&str>)> =
+                ColorVision::ALL.into_iter().map(|m| (m, m.label().to_owned(), None)).collect();
             let mut mode = vision;
             let r = layout::kit_choice(ui, "settings-vision", &mut mode, &rows, DROP_W);
             if mode != vision {
@@ -389,10 +315,8 @@ fn language_row(ui: &mut Ui, state: &mut State) {
     row(ui, LANGUAGE, Some(help), |ui| {
         layout::prop_row_hint(ui, LANGUAGE, help, |ui| {
             let current = camcraft_i18n::lang();
-            let rows: Vec<(camcraft_i18n::Lang, String, Option<&str>)> = camcraft_i18n::Lang::ALL
-                .into_iter()
-                .map(|l| (l, l.native_name().to_owned(), None))
-                .collect();
+            let rows: Vec<(camcraft_i18n::Lang, String, Option<&str>)> =
+                camcraft_i18n::Lang::ALL.into_iter().map(|l| (l, l.native_name().to_owned(), None)).collect();
             let mut pick = current;
             let r = layout::kit_choice(ui, "settings-language", &mut pick, &rows, DROP_W);
             if pick != current {
@@ -429,9 +353,7 @@ fn appearance_defaults(state: &mut State) {
 fn reopen_last_project_row(ui: &mut Ui, state: &mut State) {
     let mut on = state.reopen_last_project;
     let changed = solidcraft_ui_kit::checkbox(ui, REOPEN_LAST_PROJECT, &mut on)
-        .on_hover_text(
-            "Reopen the project that was open at the last clean quit when starting without a file",
-        )
+        .on_hover_text("Reopen the project that was open at the last clean quit when starting without a file")
         .changed();
     if changed {
         state.reopen_last_project = on;
@@ -461,10 +383,8 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
     let hint = ui_scale_hint();
     row(ui, UI_SCALE, Some(hint), |ui| {
         layout::prop_row_hint(ui, UI_SCALE, hint, |ui| {
-            let rows: Vec<(UiScale, String, Option<&str>)> = UiScale::ALL
-                .into_iter()
-                .map(|s| (s, s.word().to_owned(), None))
-                .collect();
+            let rows: Vec<(UiScale, String, Option<&str>)> =
+                UiScale::ALL.into_iter().map(|s| (s, s.word().to_owned(), None)).collect();
             let mut pick = state.ui_scale;
             let r = layout::kit_choice(ui, "settings-ui-scale", &mut pick, &rows, DROP_W);
             if pick != state.ui_scale {
@@ -482,9 +402,7 @@ fn ui_scale_row(ui: &mut Ui, state: &mut State) {
 fn updates(ui: &mut Ui, state: &mut State) {
     let help = "Check GitHub for new releases once per day on startup";
     let mut on = state.check_for_updates;
-    let changed = solidcraft_ui_kit::checkbox(ui, CHECK_FOR_UPDATES, &mut on)
-        .on_hover_text(help)
-        .changed();
+    let changed = solidcraft_ui_kit::checkbox(ui, CHECK_FOR_UPDATES, &mut on).on_hover_text(help).changed();
     if changed {
         set_check_for_updates(state, on);
     }
@@ -510,9 +428,7 @@ mod tests {
             Some(("Test GPU".to_owned(), "Metal".to_owned()))
         );
         assert_eq!(
-            device_of(Some(
-                "gpu: adapter \"Soft\" via GL — gl path: conservative feature set"
-            )),
+            device_of(Some("gpu: adapter \"Soft\" via GL — gl path: conservative feature set")),
             Some(("Soft".to_owned(), "GL".to_owned()))
         );
         assert_eq!(device_of(None), None);

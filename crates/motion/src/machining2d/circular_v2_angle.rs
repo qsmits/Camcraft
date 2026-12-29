@@ -24,12 +24,10 @@ pub(super) fn shown(links: &Links, entry: Entry3D) -> Links {
     let (mut l, d) = (*links, Approach::DEFAULT);
     let a = &mut l.approach;
     if entry != Entry3D::Ramp {
-        (a.ramp_angle, a.ramp_max_len, a.ramp_to_depth) =
-            (d.ramp_angle, d.ramp_max_len, d.ramp_to_depth);
+        (a.ramp_angle, a.ramp_max_len, a.ramp_to_depth) = (d.ramp_angle, d.ramp_max_len, d.ramp_to_depth);
     }
     if entry != Entry3D::Helix {
-        (a.helix_min_radius, a.helix_pitch, a.helix_angle, a.helix_cw) =
-            (d.helix_min_radius, d.helix_pitch, d.helix_angle, d.helix_cw);
+        (a.helix_min_radius, a.helix_pitch, a.helix_angle, a.helix_cw) = (d.helix_min_radius, d.helix_pitch, d.helix_angle, d.helix_cw);
     }
     if entry != Entry3D::Arc {
         (a.arc_radius, a.arc_sweep) = (d.arc_radius, d.arc_sweep);
@@ -57,48 +55,30 @@ pub(super) fn steepest(max_ramp: Option<f64>) -> (f64, bool) {
 /// A typed angle over the limit of both strategies, refused by name.
 pub(super) fn supported(links: &Links) -> Result<(), GenError> {
     match typed(links) {
-        Some(deg) if !(deg > 0.0 && deg <= MAX_HELIX_ANGLE_DEG + 1e-9) => Err(refuse(&format!(
-            "cannot enter by a helix of {deg:.1} degrees: set Helix angle over 0 and up to {MAX_HELIX_ANGLE_DEG:.0} degrees"
-        ))),
+        Some(deg) if !(deg > 0.0 && deg <= MAX_HELIX_ANGLE_DEG + 1e-9) => {
+            Err(refuse(&format!("cannot enter by a helix of {deg:.1} degrees: set Helix angle over 0 and up to {MAX_HELIX_ANGLE_DEG:.0} degrees")))
+        }
         _ => Ok(()),
     }
 }
 
 /// The angle of the entry helix and the reason for it. A typed one is taken as it is, or refused; the one of the rule
 /// goes down to the limit of the tool.
-pub(super) fn entry(
-    p: &CircularParams,
-    way: Way,
-    max_ramp: Option<f64>,
-) -> Result<(f64, &'static str), GenError> {
+pub(super) fn entry(p: &CircularParams, way: Way, max_ramp: Option<f64>) -> Result<(f64, &'static str), GenError> {
     let (most, stated) = steepest(max_ramp);
     if most <= 0.0 {
-        return Err(refuse(
-            "cannot enter by a helix: the maker of this tool allows no ramp. Use Plunge, or another tool",
-        ));
+        return Err(refuse("cannot enter by a helix: the maker of this tool allows no ramp. Use Plunge, or another tool"));
     }
     match typed(&shown(&p.links, p.entry)) {
-        Some(deg) if deg > most + 1e-9 => Err(refuse(&format!(
-            "cannot enter by a helix of {deg:.1} degrees: the maker of this tool allows {most:.1}. Set Helix angle to that or less"
-        ))),
+        Some(deg) if deg > most + 1e-9 => Err(refuse(&format!("cannot enter by a helix of {deg:.1} degrees: the maker of this tool allows {most:.1}. Set Helix angle to that or less"))),
         Some(deg) => Ok((deg, "as typed in Helix angle")),
         None => {
             let (rule, why) = match way {
-                Way::Helix(_) if p.links.approach.center_cutting => (
-                    CENTRE_CUTTING,
-                    "the rule for a tool that cuts at its centre",
-                ),
-                Way::Helix(_) => (
-                    DEFAULT_RAMP_ANGLE,
-                    "the rule for a tool that does not cut at its centre",
-                ),
+                Way::Helix(_) if p.links.approach.center_cutting => (CENTRE_CUTTING, "the rule for a tool that cuts at its centre"),
+                Way::Helix(_) => (DEFAULT_RAMP_ANGLE, "the rule for a tool that does not cut at its centre"),
                 _ => (DEFAULT_RAMP_ANGLE, "the default"),
             };
-            Ok(if stated && most < rule {
-                (most, "the limit that the maker of the tool states")
-            } else {
-                (rule, why)
-            })
+            Ok(if stated && most < rule { (most, "the limit that the maker of the tool states") } else { (rule, why) })
         }
     }
 }
@@ -106,12 +86,7 @@ pub(super) fn entry(
 /// `deg`, or a little flatter where the helix of a level would start over the clearance plane: whole half turns end on the
 /// floor, so it starts up to half a pitch higher than [`HELIX_AIR`] over the material. `levels` holds the floor of each
 /// level and the height that it must start over.
-pub(super) fn under_clearance(
-    deg: f64,
-    radius: f64,
-    levels: impl Iterator<Item = (f64, f64)> + Clone,
-    clearance: f64,
-) -> f64 {
+pub(super) fn under_clearance(deg: f64, radius: f64, levels: impl Iterator<Item = (f64, f64)> + Clone, clearance: f64) -> f64 {
     let mut deg = deg;
     let round = std::f64::consts::PI * radius;
     for _ in 0..64 {
@@ -140,11 +115,7 @@ mod tests {
                 let got = under_clearance(deg, 3.0, std::iter::once((0.0, depth)), depth);
                 let half = std::f64::consts::PI * 3.0 * got.to_radians().tan();
                 let start = half_turns(depth, half) * half;
-                assert!(
-                    got <= deg && start >= depth - 1e-9 && start <= depth + 1.5e-7,
-                    "{depth} mm at {deg}: {got}, {:e} over the plane",
-                    start - depth
-                );
+                assert!(got <= deg && start >= depth - 1e-9 && start <= depth + 1.5e-7, "{depth} mm at {deg}: {got}, {:e} over the plane", start - depth);
             }
         }
     }

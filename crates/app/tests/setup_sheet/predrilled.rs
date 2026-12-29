@@ -12,8 +12,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
-    SetStock,
+    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
@@ -54,10 +53,7 @@ fn ring(outer: f64, inner: f64, z: f64, f: &mut Vec<Triangle>) {
 /// A 40 x 40 x [-10, 20] block with the closed pocket and its relief.
 fn block() -> Mesh {
     let mut f = Vec::new();
-    let outer = cube(
-        Point3::new(-20.0, -20.0, -10.0),
-        Point3::new(20.0, 20.0, TOP),
-    );
+    let outer = cube(Point3::new(-20.0, -20.0, -10.0), Point3::new(20.0, 20.0, TOP));
     f.extend(outer.facets[4..12].iter().cloned());
     f.extend(outer.facets[0..2].iter().cloned());
     let walls = |lo: f64, hi: f64, half: f64, f: &mut Vec<Triangle>| {
@@ -69,10 +65,7 @@ fn block() -> Mesh {
     walls(FLOOR, TOP, 10.0, &mut f);
     ring(10.0, relief, FLOOR, &mut f);
     walls(RELIEF_FLOOR, FLOOR, relief, &mut f);
-    let c = cube(
-        Point3::new(-relief, -relief, RELIEF_FLOOR),
-        Point3::new(relief, relief, RELIEF_FLOOR + 1.0),
-    );
+    let c = cube(Point3::new(-relief, -relief, RELIEF_FLOOR), Point3::new(relief, relief, RELIEF_FLOOR + 1.0));
     f.extend(c.facets[0..2].iter().map(flip));
     Mesh::from_facets(f)
 }
@@ -81,42 +74,17 @@ fn world() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("block", block()));
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -10.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 30.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -10.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 30.0 }, at).expect("stock"));
     for name in ["DR-0400", "DR-0600", "EM-0400-2FL"] {
-        h.execute(
-            &world,
-            AddTool::new(&world, name, super::catalog_tool(name)).expect("tool"),
-        );
+        h.execute(&world, AddTool::new(&world, name, super::catalog_tool(name)).expect("tool"));
     }
     (world, h)
 }
 
 /// One hole at the pocket's centre, tip at `tip`.
 fn drill(tip: f64, radius: f64) -> OpParams {
-    let hole = Hole {
-        xy: Point2::new(0.0, 0.0),
-        radius,
-        entry_z: TOP,
-        floor_z: tip,
-        through: false,
-        stepped: false,
-    };
+    let hole = Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: TOP, floor_z: tip, through: false, stepped: false };
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -131,8 +99,7 @@ fn drill(tip: f64, radius: f64) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -158,28 +125,16 @@ fn pocket(predrilled: bool) -> OpParams {
         optimal_load: camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
         blend_turns: false,
         tilt: None,
-        links: Links {
-            approach: Approach {
-                predrilled,
-                ..Approach::DEFAULT
-            },
-            ..Links::PLANAR
-        },
+        links: Links { approach: Approach { predrilled, ..Approach::DEFAULT }, ..Links::PLANAR },
         corner_relief: Default::default(),
         picks: Default::default(),
     }
 }
 
 fn create(world: &World, h: &mut History, name: &str, tool: &str, p: OpParams, generate: bool) {
-    h.execute(
-        world,
-        CreateOperation::new(world, name, tool, SrcRef::Entity("block".into()), p).expect("create"),
-    );
+    h.execute(world, CreateOperation::new(world, name, tool, SrcRef::Entity("block".into()), p).expect("create"));
     if generate {
-        h.execute(
-            world,
-            GenerateOperation::new(world, name).expect("generate"),
-        );
+        h.execute(world, GenerateOperation::new(world, name).expect("generate"));
     }
 }
 
@@ -188,24 +143,10 @@ fn sheet(drill_op: (f64, f64, &str), predrilled: bool, generate_pocket: bool) ->
     let (world, mut h) = world();
     let (tip, r, tool) = drill_op;
     create(&world, &mut h, "D1", tool, drill(tip, r), true);
-    create(
-        &world,
-        &mut h,
-        "P1",
-        "EM-0400-2FL",
-        pocket(predrilled),
-        generate_pocket,
-    );
+    create(&world, &mut h, "P1", "EM-0400-2FL", pocket(predrilled), generate_pocket);
     let text = setup_sheet::render(&world, None).expect("sheet");
-    assert_eq!(
-        text,
-        setup_sheet::render(&world, None).expect("sheet"),
-        "the sheet is deterministic"
-    );
-    assert!(
-        super::plain_floats_only(&text),
-        "no scientific notation:\n{text}"
-    );
+    assert_eq!(text, setup_sheet::render(&world, None).expect("sheet"), "the sheet is deterministic");
+    assert!(super::plain_floats_only(&text), "no scientific notation:\n{text}");
     text
 }
 
@@ -234,19 +175,13 @@ fn a_pocket_down_a_drilled_hole_tells_the_operator_to_drill_it_first() {
     );
     // The drill's own row comes before the pocket's row: program order.
     let at = |s: &str| text.find(s).unwrap_or(usize::MAX);
-    assert!(
-        at(" D1 ") < at(" P1 ") && at(" P1 ") < at("PRE-DRILLED ENTRY"),
-        "{text}"
-    );
+    assert!(at(" D1 ") < at(" P1 ") && at(" P1 ") < at("PRE-DRILLED ENTRY"), "{text}");
 }
 
 #[test]
 fn a_pocket_without_the_flag_prints_no_pre_drilled_line() {
     let text = sheet((5.0, 3.0, "DR-0600"), false, true);
-    assert!(
-        !text.contains("PRE-DRILLED") && !text.contains("entry "),
-        "{text}"
-    );
+    assert!(!text.contains("PRE-DRILLED") && !text.contains("entry "), "{text}");
 }
 
 #[test]
@@ -257,9 +192,7 @@ fn a_hole_the_tool_does_not_fit_gives_no_entry_position() {
     let text = sheet((10.0, 2.0, "DR-0400"), true, true);
     assert_eq!(
         under_pocket(&text),
-        vec![
-            "      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled hole - the entry of the operation stands"
-        ],
+        vec!["      PRE-DRILLED ENTRY: asked, but the toolpath goes down no drilled hole - the entry of the operation stands"],
         "{text}"
     );
 }
@@ -285,21 +218,11 @@ fn a_suppressed_drill_says_it_is_suppressed_and_not_in_the_program() {
     let (world, mut h) = world();
     create(&world, &mut h, "D1", "DR-0600", drill(5.0, 3.0), true);
     create(&world, &mut h, "P1", "EM-0400-2FL", pocket(true), true);
-    h.execute(
-        &world,
-        EditOperationParams::with_suppressed(&world, "D1", true).expect("suppress D1"),
-    );
+    h.execute(&world, EditOperationParams::with_suppressed(&world, "D1", true).expect("suppress D1"));
 
     let text = setup_sheet::render(&world, None).expect("sheet");
-    assert_eq!(
-        text,
-        setup_sheet::render(&world, None).expect("sheet"),
-        "the sheet is deterministic"
-    );
-    assert!(
-        super::plain_floats_only(&text),
-        "no scientific notation:\n{text}"
-    );
+    assert_eq!(text, setup_sheet::render(&world, None).expect("sheet"), "the sheet is deterministic");
+    assert!(super::plain_floats_only(&text), "no scientific notation:\n{text}");
     assert_eq!(
         under_pocket(&text),
         vec![
@@ -329,9 +252,7 @@ fn with_two_drills_at_one_place_the_entry_line_names_the_active_one() {
             under_pocket(&text),
             vec![
                 "      PRE-DRILLED ENTRY: drill these holes before this operation runs - the tool plunges down them",
-                &format!(
-                    "      entry  1  X 0.000  Y 0.000  to Z 12.000  hole D 6.000 by {active} (DR-0600)"
-                ),
+                &format!("      entry  1  X 0.000  Y 0.000  to Z 12.000  hole D 6.000 by {active} (DR-0600)"),
             ],
             "suppressed={suppressed} active={active}:\n{text}"
         );

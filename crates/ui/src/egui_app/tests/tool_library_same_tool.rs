@@ -37,13 +37,7 @@ const WAYS: [Way; 4] = [
     ("List", |h| click_window_button(h, BACK)),
     ("the cross", close_window),
     ("another tool", |h| {
-        let other = h
-            .state()
-            .state
-            .tool_names()
-            .into_iter()
-            .find(|n| n != TOOL)
-            .expect("a second tool");
+        let other = h.state().state.tool_names().into_iter().find(|n| n != TOOL).expect("a second tool");
         crate::egui_app::tool_summary::open_numbers(&mut h.state_mut().state, &other, None);
         h.run_steps(3);
     }),
@@ -61,26 +55,14 @@ fn a_text_that_gives_the_same_tool_stops_no_way_out() {
             let (done, stored) = (h.state().state.history.done_len(), tool(&h, TOOL));
             way(&mut h);
             let st = &h.state().state;
-            let out = if *name == "Apply" {
-                st.unapplied_drafts().is_empty()
-            } else {
-                open_tool(&h).as_deref() != Some(TOOL)
-            };
+            let out = if *name == "Apply" { st.unapplied_drafts().is_empty() } else { open_tool(&h).as_deref() != Some(TOOL) };
             let same = st.history.done_len() == done && tool(&h, TOOL) == stored;
-            lines.push(format!(
-                "{text} | {name} | {} | {} | {}",
-                if out { "out" } else { "STAYS" },
-                if same { "nothing written" } else { "WRITTEN" },
-                *st.status
-            ));
+            lines.push(format!("{text} | {name} | {} | {} | {}", if out { "out" } else { "STAYS" }, if same { "nothing written" } else { "WRITTEN" }, *st.status));
         }
     }
     let table = lines.join("\n");
     println!("{table}");
-    assert!(
-        !table.contains("STAYS") && !table.contains("WRITTEN") && !table.contains("speed"),
-        "\n{table}"
-    );
+    assert!(!table.contains("STAYS") && !table.contains("WRITTEN") && !table.contains("speed"), "\n{table}");
 }
 
 /// After Apply the form shows the number as the tool has it.
@@ -90,10 +72,7 @@ fn an_apply_of_the_same_tool_reads_the_form_again() {
     draft(&mut h).helix_deg = "30.0".into();
     h.run_steps(2);
     click_window_button(&mut h, APPLY);
-    assert_eq!(
-        (draft(&mut h).helix_deg.clone(), open_tool(&h)),
-        ("30".to_owned(), Some(TOOL.to_owned()))
-    );
+    assert_eq!((draft(&mut h).helix_deg.clone(), open_tool(&h)), ("30".to_owned(), Some(TOOL.to_owned())));
 }
 
 /// The same text beside a number that is refused: the editor stays on each
@@ -109,19 +88,8 @@ fn a_refused_edit_beside_the_same_text_keeps_the_editor() {
             way(&mut h);
             assert_eq!(open_tool(&h).as_deref(), Some(TOOL), "{name}");
             let typed = draft(&mut h).clone();
-            assert_eq!(
-                (typed.helix_deg.as_str(), typed.diameter),
-                ("30.0", 0.0),
-                "{name}: the typed values"
-            );
-            assert!(
-                h.state()
-                    .state
-                    .error_for(ErrorScope::Tool)
-                    .is_some_and(|w| w.contains("diameter 0")),
-                "{name}: {}",
-                *h.state().state.status
-            );
+            assert_eq!((typed.helix_deg.as_str(), typed.diameter), ("30.0", 0.0), "{name}: the typed values");
+            assert!(h.state().state.error_for(ErrorScope::Tool).is_some_and(|w| w.contains("diameter 0")), "{name}: {}", *h.state().state.status);
         }
     }
 }

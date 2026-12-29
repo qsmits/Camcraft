@@ -17,11 +17,11 @@
 //! (tormach.cps), app::operation (tilted Slot, Rotary Parallel), app::project.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SelectPost, SetSetupWcsFromPivot, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
+    SetSetupWcsFromPivot, SetStock,
 };
-use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
+use camcraft_app::geo2d::Point2;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{Height, OpParams, SrcRef, Tilt};
 use camcraft_app::schema::{Location, PostRef};
@@ -102,9 +102,7 @@ fn flat(tilt: Option<Tilt>) -> OpParams {
         plunge_feed: 4.0 * IN,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt,
         extend_start: 0.0,
@@ -133,9 +131,7 @@ fn cross() -> OpParams {
         plunge_feed: 2.0 * IN,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 0.5,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 0.5, blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt: None,
         extend_start: 0.0,
@@ -155,111 +151,33 @@ fn build() -> World {
 fn build_with(pivot: bool) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ok(
-            LoadMachine::builtin(&world, "Tormach 770MX + microARC 4"),
-            "machine",
-        ),
-    );
+    h.execute(&world, ok(LoadMachine::builtin(&world, "Tormach 770MX + microARC 4"), "machine"));
     // #902: the inch program these numbers read is an inch document's.
-    h.execute(
-        &world,
-        ok(
-            camcraft_app::commands::SetUnits::new(&world, camcraft_app::units::Unit::Inches),
-            "inch document",
-        ),
-    );
-    h.execute(
-        &world,
-        ok(
-            SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())),
-            "post",
-        ),
-    );
+    h.execute(&world, ok(camcraft_app::commands::SetUnits::new(&world, camcraft_app::units::Unit::Inches), "inch document"));
+    h.execute(&world, ok(SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())), "post"));
     // The bar's bounding box as stock: tangent to the round bar on the
     // four faces the job cuts, so every cut starts at the real surface.
     let stock = SetStock::new(
         &world,
-        StockShape::Box {
-            dx: STICK,
-            dy: 2.0 * R,
-            dz: 2.0 * R,
-        },
-        Location {
-            pos: Point3::new(-STICK / 2.0, 0.0, -R),
-            ..Location::default()
-        },
+        StockShape::Box { dx: STICK, dy: 2.0 * R, dz: 2.0 * R },
+        Location { pos: Point3::new(-STICK / 2.0, 0.0, -R), ..Location::default() },
     );
     h.execute(&world, ok(stock, "stock"));
     // #5455: G54 Y0 Z0 is on the A centerline, so the WCS origin is on the pivot.
     if pivot {
         h.execute(&world, ok(CreateSetup::new(&world, None, None), "setup"));
-        h.execute(
-            &world,
-            ok(
-                SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])),
-                "pivot",
-            ),
-        );
+        h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])), "pivot"));
     }
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar core", prism(0.340 * IN)),
-    );
-    h.execute(
-        &world,
-        ok(
-            AddTool::new(
-                &world,
-                "EM 1/4 3FL",
-                tool("EM-0600-4FL", 0.25, 6000.0, 15.0 * IN),
-            ),
-            "T1",
-        ),
-    );
-    h.execute(
-        &world,
-        ok(
-            AddTool::new(
-                &world,
-                "EM 1/8 2FL",
-                tool("EM-0300-2FL", 0.125, 8000.0, 8.0 * IN),
-            ),
-            "T2",
-        ),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar core", prism(0.340 * IN)));
+    h.execute(&world, ok(AddTool::new(&world, "EM 1/4 3FL", tool("EM-0600-4FL", 0.25, 6000.0, 15.0 * IN)), "T1"));
+    h.execute(&world, ok(AddTool::new(&world, "EM 1/8 2FL", tool("EM-0300-2FL", 0.125, 8000.0, 8.0 * IN)), "T2"));
     let ops: [(&str, &str, OpParams); 3] = [
-        (
-            "FLAT A-90",
-            "EM 1/4 3FL",
-            flat(Some(Tilt {
-                basis_version: 1,
-                a_deg: -90.0,
-                b_deg: 0.0,
-                origin: [0.0; 3],
-            })),
-        ),
-        (
-            "FLAT A90",
-            "EM 1/4 3FL",
-            flat(Some(Tilt {
-                basis_version: 1,
-                a_deg: 90.0,
-                b_deg: 0.0,
-                origin: [0.0; 3],
-            })),
-        ),
+        ("FLAT A-90", "EM 1/4 3FL", flat(Some(Tilt { basis_version: 1, a_deg: -90.0, b_deg: 0.0, origin: [0.0; 3] }))),
+        ("FLAT A90", "EM 1/4 3FL", flat(Some(Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] }))),
         ("CROSS SLOT A0", "EM 1/8 2FL", cross()),
     ];
     for (name, t, p) in ops {
-        h.execute(
-            &world,
-            ok(
-                CreateOperation::new(&world, name, t, SrcRef::Stock, p),
-                name,
-            ),
-        );
+        h.execute(&world, ok(CreateOperation::new(&world, name, t, SrcRef::Stock, p), name));
         h.execute(&world, ok(GenerateOperation::new(&world, name), name));
     }
     world
@@ -280,40 +198,23 @@ fn the_microarc_test_part_posts_its_indexed_program() {
             .expect("save the kit project");
     } else {
         let want = std::fs::read_to_string(&golden).expect("the kit program");
-        assert_eq!(
-            nc,
-            want,
-            "{} is stale; regenerate with WRITE_GOLDEN=1",
-            golden.display()
-        );
+        assert_eq!(nc, want, "{} is stale; regenerate with WRITE_GOLDEN=1", golden.display());
         // The kit's project is this same document, saved by the app.
         let proj = std::fs::read_to_string(repo(&format!("{KIT}/microarc_test_part.camproj")))
             .expect("the kit project");
-        for name in [
-            "Tormach 770MX + microARC 4",
-            "FLAT A-90",
-            "FLAT A90",
-            "CROSS SLOT A0",
-        ] {
+        for name in ["Tormach 770MX + microARC 4", "FLAT A-90", "FLAT A90", "CROSS SLOT A0"] {
             assert!(proj.contains(name), "the kit project names {name}");
         }
     }
     // Three indexes, in order, each alone after Z goes up.
     let lines: Vec<&str> = nc.lines().collect();
-    let idx: Vec<&str> = lines
-        .iter()
-        .copied()
-        .filter(|l| l.starts_with("G0 A"))
-        .collect();
+    let idx: Vec<&str> = lines.iter().copied().filter(|l| l.starts_with("G0 A")).collect();
     assert_eq!(idx, ["G0 A-90", "G0 A90", "G0 A0"], "{nc}");
     for (i, l) in lines.iter().enumerate() {
         if l.starts_with("G0 A") {
             assert_eq!(lines[i - 1], "G53 G0 Z0", "{nc}");
         }
-        assert!(
-            !(l.starts_with("G1") && l.contains(" A")),
-            "no A on a cut: {l}"
-        );
+        assert!(!(l.starts_with("G1") && l.contains(" A")), "no A on a cut: {l}");
     }
     // Every cut stays within 0.021" of the bar's skin (Z is the radius
     // after each index) and inside the 1.5" stick-out.
@@ -375,25 +276,11 @@ fn wrap_world_with(pivot: bool) -> World {
     for (name, number) in [("BN 1/8", 1), ("EM 1/4 3FL", 2), ("EM 1/8 2FL", 3)] {
         let entity = camcraft_app::model::find_by_name(&world, name).expect("fixture tool");
         let tool = camcraft_app::model::tool_of(&world, &entity).expect("tool definition");
-        entity
-            .entity_view(&world)
-            .set(camcraft_app::schema::ToolDef {
-                tool,
-                number: Some(number),
-            });
+        entity.entity_view(&world).set(camcraft_app::schema::ToolDef { tool, number: Some(number) });
     }
-    let created = CreateOperation::new(
-        &world,
-        "WRAP",
-        "BN 1/8",
-        SrcRef::Entity("bar core".into()),
-        wrap,
-    );
+    let created = CreateOperation::new(&world, "WRAP", "BN 1/8", SrcRef::Entity("bar core".into()), wrap);
     h.execute(&world, created.expect("create the wrap op"));
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "WRAP").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "WRAP").expect("generate"));
     world
 }
 
@@ -421,33 +308,21 @@ fn compare_wrap_golden(actual: &str, expected: &str) -> Result<(), String> {
     for (line, (got, want)) in actual.iter().zip(&expected).enumerate() {
         let got: Vec<_> = got.split(' ').collect();
         let want: Vec<_> = want.split(' ').collect();
-        if got.contains(&"G93") {
-            g93 = true;
-        }
-        if got.contains(&"G94") {
-            g93 = false;
-        }
-        let turning_motion =
-            (got.contains(&"G0") || got.contains(&"G1")) && got.iter().any(|w| w.starts_with('A'));
+        if got.contains(&"G93") { g93 = true; }
+        if got.contains(&"G94") { g93 = false; }
+        let turning_motion = (got.contains(&"G0") || got.contains(&"G1")) && got.iter().any(|w| w.starts_with('A'));
         let turning_feed = g93 && got.contains(&"G1") && turning_motion;
         if got.len() != want.len() {
             return Err(format!("line {} word count differs", line + 1));
         }
         for (got, want) in got.iter().zip(&want) {
-            if got == want {
-                continue;
-            }
+            if got == want { continue; }
             let tolerance = if turning_motion && got.starts_with('A') && want.starts_with('A') {
                 0.001
             } else if turning_feed && got.starts_with('F') && want.starts_with('F') {
                 match (num(got), num(want)) {
                     (Some(a), Some(b)) if a > 0.0 && b > 0.0 => 0.002 * a.min(b),
-                    _ => {
-                        return Err(format!(
-                            "line {}: invalid G93 feed {got} or {want}",
-                            line + 1
-                        ));
-                    }
+                    _ => return Err(format!("line {}: invalid G93 feed {got} or {want}", line + 1)),
                 }
             } else {
                 return Err(format!("line {}: {got} != {want}", line + 1));
@@ -455,10 +330,7 @@ fn compare_wrap_golden(actual: &str, expected: &str) -> Result<(), String> {
             if !matches!((num(got), num(want)), (Some(a), Some(b))
                 if a.is_finite() && b.is_finite() && (a - b).abs() <= tolerance + 1e-10)
             {
-                return Err(format!(
-                    "line {}: {got} != {want} (allowance {tolerance})",
-                    line + 1
-                ));
+                return Err(format!("line {}: {got} != {want} (allowance {tolerance})", line + 1));
             }
         }
     }
@@ -468,10 +340,7 @@ fn compare_wrap_golden(actual: &str, expected: &str) -> Result<(), String> {
 #[test]
 fn wrapped_fixture_keeps_golden_tool_numbers() {
     let world = wrap_world();
-    let out = std::env::temp_dir().join(format!(
-        "camcraft_microarc_numbers_{}.nc",
-        std::process::id()
-    ));
+    let out = std::env::temp_dir().join(format!("camcraft_microarc_numbers_{}.nc", std::process::id()));
     let posted = camcraft_app::posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);
     let nc = posted.expect("the wrapped fixture must post").program;
@@ -479,52 +348,31 @@ fn wrapped_fixture_keeps_golden_tool_numbers() {
     // Pin comments, tool changes and length offsets independently of the
     // platform-dependent motion-line count tracked by #2483.
     let table = |program: &str| -> Vec<String> {
-        program
-            .lines()
-            .filter(|line| {
-                line.starts_with("(T") && line.as_bytes().get(2).is_some_and(u8::is_ascii_digit)
-                    || line.starts_with('T')
-                    || line
-                        .split_whitespace()
-                        .any(|word| word.starts_with('H') && word[1..].parse::<u32>().is_ok())
-            })
-            .map(str::to_owned)
-            .collect()
+        program.lines().filter(|line| {
+            line.starts_with("(T") && line.as_bytes().get(2).is_some_and(u8::is_ascii_digit)
+                || line.starts_with('T')
+                || line.split_whitespace().any(|word| word.starts_with('H') && word[1..].parse::<u32>().is_ok())
+        }).map(str::to_owned).collect()
     };
-    assert_eq!(
-        table(&nc),
-        table(&want),
-        "the wrapped fixture must retain its golden T/H table"
-    );
+    assert_eq!(table(&nc), table(&want), "the wrapped fixture must retain its golden T/H table");
 }
 
 #[test]
 fn a_wrapped_op_on_the_test_part_posts_wrapped_a() {
     let world = wrap_world();
-    let out =
-        std::env::temp_dir().join(format!("camcraft_microarc_wrap_{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!("camcraft_microarc_wrap_{}.nc", std::process::id()));
     let posted = camcraft_app::posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);
-    let nc = posted
-        .unwrap_or_else(|e| panic!("the wrapped op must post: {e}"))
-        .program;
+    let nc = posted.unwrap_or_else(|e| panic!("the wrapped op must post: {e}")).program;
     let golden = repo(WRAP_GOLDEN);
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(&golden, &nc).expect("write the wrap golden");
     } else {
         let want = std::fs::read_to_string(&golden).expect("the wrap golden");
-        compare_wrap_golden(&nc, &want).unwrap_or_else(|why| {
-            panic!(
-                "{}: {why}; regenerate intentional changes with WRITE_GOLDEN=1",
-                golden.display()
-            )
-        });
+        compare_wrap_golden(&nc, &want).unwrap_or_else(|why| panic!("{}: {why}; regenerate intentional changes with WRITE_GOLDEN=1", golden.display()));
     }
     let lines: Vec<&str> = nc.lines().collect();
-    let wrap = lines
-        .iter()
-        .position(|l| l.contains("OPERATION: WRAP"))
-        .expect("the WRAP section");
+    let wrap = lines.iter().position(|l| l.contains("OPERATION: WRAP")).expect("the WRAP section");
     let body = &lines[wrap..];
     // A counts on: consecutive A words never jump the long way round.
     let mut last: Option<f64> = None;
@@ -543,27 +391,15 @@ fn a_wrapped_op_on_the_test_part_posts_wrapped_a() {
             assert!((a - p).abs() <= 180.0, "A unwrapped: {p} -> {a} at {l}");
         }
         if g93 && let (Some(previous), Some(a)) = (last, a) {
-            let feed = ws
-                .iter()
-                .find(|w| w.starts_with('F'))
-                .and_then(|w| num(w))
-                .expect("G93 F");
-            assert!(
-                feed > 0.0 && feed * (a - previous).abs() <= 360.0 + 1e-9,
-                "A rate: {l}"
-            );
+            let feed = ws.iter().find(|w| w.starts_with('F')).and_then(|w| num(w)).expect("G93 F");
+            assert!(feed > 0.0 && feed * (a - previous).abs() <= 360.0 + 1e-9, "A rate: {l}");
         }
         if a.is_some() {
             last = a;
         }
         if ws[0] == "G1" || ws.get(1) == Some(&"G1") {
-            assert!(
-                ws.iter().any(|w| w.starts_with('F')),
-                "every feed carries F: {l}"
-            );
-            let xyz = ws
-                .iter()
-                .any(|w| w.starts_with('X') || w.starts_with('Y') || w.starts_with('Z'));
+            assert!(ws.iter().any(|w| w.starts_with('F')), "every feed carries F: {l}");
+            let xyz = ws.iter().any(|w| w.starts_with('X') || w.starts_with('Y') || w.starts_with('Z'));
             if a.is_some() && xyz {
                 assert!(g93, "a turning XYZ feed is in G93: {l}");
                 turned_feeds += 1;

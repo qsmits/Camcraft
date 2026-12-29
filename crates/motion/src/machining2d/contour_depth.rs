@@ -19,27 +19,27 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 
+#[path = "contour_exterior.rs"]
+mod exterior;
+#[path = "contour_depth_law.rs"]
+mod law;
+#[path = "contour_depth_planes.rs"]
+mod planes;
+#[path = "contour_depth_spans.rs"]
+mod spans;
+#[path = "contour_section_index.rs"]
+mod section_index;
+#[path = "contour_shadow.rs"]
+mod shadow;
 #[cfg(test)]
 #[path = "contour_depth_budget_tests.rs"]
 mod budget_tests;
 #[cfg(test)]
 #[path = "contour_depth_cancel_tests.rs"]
 mod cancel_tests;
-#[path = "contour_exterior.rs"]
-mod exterior;
 #[cfg(test)]
 #[path = "contour_depth_identity_tests.rs"]
 mod identity_tests;
-#[path = "contour_depth_law.rs"]
-mod law;
-#[path = "contour_depth_planes.rs"]
-mod planes;
-#[path = "contour_section_index.rs"]
-mod section_index;
-#[path = "contour_shadow.rs"]
-mod shadow;
-#[path = "contour_depth_spans.rs"]
-mod spans;
 #[cfg(test)]
 #[path = "contour_depth_touching_tests.rs"]
 mod touching_tests;
@@ -88,18 +88,12 @@ pub(super) struct Ladder {
 impl Ladder {
     /// Every ring at every level - the flat-region law, byte for byte.
     pub(super) fn uniform(zs: &[f64], rings: usize) -> Self {
-        Ladder {
-            zs: zs.to_vec(),
-            per_ring: vec![zs.to_vec(); rings],
-            unread: vec![None; rings],
-        }
+        Ladder { zs: zs.to_vec(), per_ring: vec![zs.to_vec(); rings], unread: vec![None; rings] }
     }
 
     /// Whether ring `li` is cut at level `z`.
     pub(super) fn walks(&self, li: usize, z: f64) -> bool {
-        self.per_ring
-            .get(li)
-            .is_some_and(|v| v.iter().any(|q| q.to_bits() == z.to_bits()))
+        self.per_ring.get(li).is_some_and(|v| v.iter().any(|q| q.to_bits() == z.to_bits()))
     }
 
     /// Ring `li`'s own levels (descending).
@@ -125,10 +119,7 @@ fn samples(ring: &[Point2]) -> Vec<Point2> {
     let mut v = Vec::with_capacity(ring.len() * 2);
     for w in ring.windows(2) {
         v.push(w[0]);
-        v.push(Point2::new(
-            (w[0].x + w[1].x) * 0.5,
-            (w[0].y + w[1].y) * 0.5,
-        ));
+        v.push(Point2::new((w[0].x + w[1].x) * 0.5, (w[0].y + w[1].y) * 0.5));
     }
     if let Some(&l) = ring.last() {
         v.push(l);
@@ -231,18 +222,7 @@ pub(super) fn ladder(
 ) -> Result<Ladder, GenError> {
     // A whole-model ring clear of the part's XY hull still reads its planes (an unreadable
     // plane refuses, #3518), but needs no clearance test at them (#6534).
-    ladder_in(
-        rings,
-        facets,
-        bodies,
-        zs,
-        top,
-        r,
-        leave,
-        notes,
-        exterior::bound(facets),
-        true,
-    )
+    ladder_in(rings, facets, bodies, zs, top, r, leave, notes, exterior::bound(facets), true)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -267,9 +247,7 @@ fn ladder_in(
         // The full XY hull contains every section and overhead shadow.
         // A cutter clear of it stays clear at every height, even when an
         // unrelated interior hole cannot be sectioned at a vertex plane.
-        let proven = hull
-            .as_ref()
-            .is_some_and(|h| exterior::clear(h, ring, need));
+        let proven = hull.as_ref().is_some_and(|h| exterior::clear(h, ring, need));
         if proven && !whole {
             per_ring.push(zs.to_vec());
             unread.push(None);
@@ -292,9 +270,7 @@ fn ladder_in(
                 Err(reason) => Err(reason),
                 Ok(_) => {
                     let ceiling = (!mine.is_empty()).then_some(above);
-                    floor_search(
-                        &mut sec, &pts, &heights, ceiling, z_bad, top, leave, need, proven,
-                    )?
+                    floor_search(&mut sec, &pts, &heights, ceiling, z_bad, top, leave, need, proven)?
                 }
             };
 
@@ -305,9 +281,7 @@ fn ladder_in(
                     notes.push(format!(
                         "depth: the ring at ({:.3}, {:.3}) stopped above Z {z_bad:.3} - the part \
                          cannot be sectioned there; levels below skipped ({}): {reason}",
-                        at.x,
-                        at.y,
-                        skipped.join(", ")
+                        at.x, at.y, skipped.join(", ")
                     ));
                     why = Some(reason);
                 }
@@ -339,11 +313,7 @@ fn ladder_in(
     all.dedup_by(|a, b| a.to_bits() == b.to_bits());
     // A cancel during the last plane read is not followed by a check in the loops.
     crate::cancel::check_inner()?;
-    Ok(Ladder {
-        zs: all,
-        per_ring,
-        unread,
-    })
+    Ok(Ladder { zs: all, per_ring, unread })
 }
 
 /// After a material stop at `z_bad`, walk down from `ceiling` (the last

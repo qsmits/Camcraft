@@ -11,11 +11,7 @@ use camcraft_app::operation::{OpType, seed_params};
 /// refused whole.
 const KINDS: [OpType; 3] = [OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D];
 
-fn relief_recipe(
-    kind: OpType,
-    global: CornerReliefKind,
-    overrides: Vec<CornerReliefOverride>,
-) -> CutRecipe {
+fn relief_recipe(kind: OpType, global: CornerReliefKind, overrides: Vec<CornerReliefOverride>) -> CutRecipe {
     let mut params = seed_params(kind.ordinal());
     match &mut params {
         OpParams::Pocket { corner_relief, .. }
@@ -31,8 +27,7 @@ fn relief_recipe(
         tool: TOOL.into(),
         material: None,
         params,
-        spindle_rpm: None,
-        open_feeds: Default::default(),
+        spindle_rpm: None, open_feeds: Default::default(),
     }
 }
 
@@ -49,10 +44,7 @@ fn cut_recipe_refuses_saved_corner_relief_overrides_by_name() {
             .err()
             .unwrap_or_else(|| panic!("{kind:?}: override refused"))
             .to_string();
-        assert!(
-            err.contains("Corner recipe") && err.contains("saved geometry"),
-            "{kind:?}: {err}"
-        );
+        assert!(err.contains("Corner recipe") && err.contains("saved geometry"), "{kind:?}: {err}");
         assert!(model::find_by_name(&world, "New").is_none(), "{kind:?}");
     }
 }
@@ -67,34 +59,21 @@ fn cut_recipe_applies_global_corner_relief_without_overrides() {
         history.execute(&world, cmd);
         let e = model::find_by_name(&world, "New").unwrap_or_else(|| panic!("{kind:?}: op made"));
         let op = model::operation_of(&world, &e).expect("operation");
-        assert_eq!(
-            op.params, recipe.params,
-            "{kind:?}: the global relief setting is kept"
-        );
+        assert_eq!(op.params, recipe.params, "{kind:?}: the global relief setting is kept");
     }
 }
 
 fn library(tag: &str) -> (std::path::PathBuf, String) {
-    let dir = std::env::temp_dir().join(format!(
-        "camcraft-recipe-relief-{tag}-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("camcraft-recipe-relief-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    let lib = dir
-        .join("recipes.camrecipes")
-        .to_string_lossy()
-        .into_owned();
+    let lib = dir.join("recipes.camrecipes").to_string_lossy().into_owned();
     (dir, lib)
 }
 
 /// A pocket on 40 x 40 stock with `relief`, saved as "Corner recipe";
 /// then the stock grows to 60 x 60.
 fn saved_pocket_on_new_stock(server: &mut Server, relief: Value, lib: &str) {
-    ok(
-        server,
-        "set_stock",
-        json!({"box": {"dx": 40.0, "dy": 40.0, "dz": 10.0}}),
-    );
+    ok(server, "set_stock", json!({"box": {"dx": 40.0, "dy": 40.0, "dz": 10.0}}));
     ok(server, "add_tool", json!({"catalog": TOOL}));
     // Fixed heights: the job has no model for the default references.
     let heights = json!({"top_z": 10.0, "bottom_z": 8.0, "stepdown": 2.0});
@@ -103,21 +82,13 @@ fn saved_pocket_on_new_stock(server: &mut Server, relief: Value, lib: &str) {
         "add_operation",
         json!({"kind": "Pocket", "tool": TOOL, "name": "P", "params": heights}),
     );
-    ok(
-        server,
-        "edit_operation",
-        json!({"name": "P", "params": {"corner_relief": relief}}),
-    );
+    ok(server, "edit_operation", json!({"name": "P", "params": {"corner_relief": relief}}));
     ok(
         server,
         "save_cut_recipe",
         json!({"operation": "P", "name": "Corner recipe", "library": lib}),
     );
-    ok(
-        server,
-        "set_stock",
-        json!({"box": {"dx": 60.0, "dy": 60.0, "dz": 10.0}}),
-    );
+    ok(server, "set_stock", json!({"box": {"dx": 60.0, "dy": 60.0, "dz": 10.0}}));
 }
 
 fn has_op(server: &mut Server, name: &str) -> bool {
@@ -142,14 +113,8 @@ fn cut_recipe_mcp_refuses_saved_corner_relief_overrides() {
     );
     assert_eq!(refused["isError"], json!(true), "{refused}");
     let text = refused["content"][0]["text"].as_str().expect("error text");
-    assert!(
-        text.contains("Corner recipe") && text.contains("saved geometry"),
-        "{text}"
-    );
-    assert!(
-        !has_op(&mut server, "New"),
-        "a refused recipe makes no operation"
-    );
+    assert!(text.contains("Corner recipe") && text.contains("saved geometry"), "{text}");
+    assert!(!has_op(&mut server, "New"), "a refused recipe makes no operation");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -167,15 +132,8 @@ fn cut_recipe_mcp_applies_global_corner_relief() {
     ok(&mut server, "generate", json!({"name": "New"}));
     let job = ok(&mut server, "get_job", json!({}));
     let ops = job["operations"].as_array().expect("operations");
-    let new = ops
-        .iter()
-        .find(|op| op["name"] == json!("New"))
-        .expect("New in the job");
-    assert_eq!(
-        new["params"]["pocket"]["corner_relief"]["kind"],
-        json!("dogbone"),
-        "{new}"
-    );
+    let new = ops.iter().find(|op| op["name"] == json!("New")).expect("New in the job");
+    assert_eq!(new["params"]["pocket"]["corner_relief"]["kind"], json!("dogbone"), "{new}");
     assert_eq!(new["status"], json!("ok"), "New generated: {new}");
     let _ = std::fs::remove_dir_all(&dir);
 }

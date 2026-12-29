@@ -10,8 +10,8 @@ use crate::cl::ContourRole;
 use crate::geo2d::{Loop, Point2, Region};
 use crate::machining2d::GenError;
 
-use super::Voice;
 use super::nest::Contour;
+use super::Voice;
 
 pub fn dist(a: Point2, b: Point2) -> f64 {
     (b.x - a.x).hypot(b.y - a.y)
@@ -55,11 +55,7 @@ pub fn nearest(ring: &[Point2], p: Point2) -> (usize, Point2) {
         let (a, b) = (ring[i], ring[(i + 1) % n]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let dd = dx * dx + dy * dy;
-        let t = if dd > 0.0 {
-            (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
         let f = Point2::new(a.x + t * dx, a.y + t * dy);
         let d = dist(f, p);
         if d < best.2 {
@@ -123,10 +119,7 @@ pub fn along(walk: &[Point2], len: f64) -> Vec<Point2> {
             left -= l;
         } else {
             let t = left / l;
-            out.push(Point2::new(
-                w[0].x + (w[1].x - w[0].x) * t,
-                w[0].y + (w[1].y - w[0].y) * t,
-            ));
+            out.push(Point2::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t));
             left = 0.0;
         }
     }
@@ -158,9 +151,6 @@ pub fn centroid(ring: &[Point2]) -> Point2 {
         Point2::new(cx / (3.0 * a), cy / (3.0 * a))
     } else {
         let m = n.max(1) as f64;
-        Point2::new(
-            ring.iter().map(|p| p.x).sum::<f64>() / m,
-            ring.iter().map(|p| p.y).sum::<f64>() / m,
-        )
+        Point2::new(ring.iter().map(|p| p.x).sum::<f64>() / m, ring.iter().map(|p| p.y).sum::<f64>() / m)
     }
 }

@@ -16,16 +16,8 @@ fn the_radial_retract_seed_sits_below_the_radial_clearance_seed() {
     for kind in [20usize, 21] {
         let seeded = operation::retype_params(&params(Kind::Contour, 25.0), kind);
         let (cl, re) = match seeded {
-            OpParams::RotaryContour {
-                clearance_r,
-                retract_r,
-                ..
-            }
-            | OpParams::RotaryParallel {
-                clearance_r,
-                retract_r,
-                ..
-            } => (
+            OpParams::RotaryContour { clearance_r, retract_r, .. }
+            | OpParams::RotaryParallel { clearance_r, retract_r, .. } => (
                 clearance_r.expect("a seeded clearance radius"),
                 retract_r.expect("a seeded retract radius"),
             ),
@@ -33,10 +25,7 @@ fn the_radial_retract_seed_sits_below_the_radial_clearance_seed() {
         };
         assert_eq!(cl.source, RadialSource::StockOd);
         assert_eq!(re.source, RadialSource::StockOd);
-        assert!(
-            re.offset < cl.offset,
-            "the seeded hop must sit below clearance: {re:?} vs {cl:?}"
-        );
+        assert!(re.offset < cl.offset, "the seeded hop must sit below clearance: {re:?} vs {cl:?}");
     }
 }
 
@@ -47,12 +36,7 @@ fn the_radial_retract_seed_sits_below_the_radial_clearance_seed() {
 fn a_retract_above_clearance_is_refused_by_name() {
     let world = bar_with_contour([None, None, None, None]);
     let mut p = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour {
-        clearance_r,
-        retract_r,
-        ..
-    } = &mut p
-    {
+    if let OpParams::RotaryContour { clearance_r, retract_r, .. } = &mut p {
         *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
         *retract_r = Some(RadialHeight::of(RadialSource::StockOd, 10.0));
     }
@@ -60,8 +44,5 @@ fn a_retract_above_clearance_is_refused_by_name() {
         .map(|_| ())
         .expect_err("a retract above clearance must refuse the command");
     let msg = e.to_string();
-    assert!(
-        msg.contains("Retract radius") && msg.contains("clamped"),
-        "{msg}"
-    );
+    assert!(msg.contains("Retract radius") && msg.contains("clamped"), "{msg}");
 }

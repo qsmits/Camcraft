@@ -100,11 +100,7 @@ pub(crate) fn closest_pt_tri(p: Point3, t: &[Point3; 3]) -> Point3 {
         Point3::new(a.x + acx * w, a.y + acy * w, a.z + acz * w)
     } else if va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0 {
         let w = (d4 - d3) / ((d4 - d3) + (d5 - d6)).max(1e-300);
-        Point3::new(
-            b.x + (c.x - b.x) * w,
-            b.y + (c.y - b.y) * w,
-            b.z + (c.z - b.z) * w,
-        )
+        Point3::new(b.x + (c.x - b.x) * w, b.y + (c.y - b.y) * w, b.z + (c.z - b.z) * w)
     } else {
         let denom = (va + vb + vc).max(1e-300);
         let (v, w) = (vb / denom, vc / denom);
@@ -165,14 +161,7 @@ pub(super) fn ball_clear(c: Point3, sups: &SupSet, r: f64) -> bool {
 /// read off a tessellated ring boundary sits a chord-sag inside the
 /// true locus and belongs to `r - tol`, the same debt `leg_clears`
 /// states.
-pub(super) fn column_clear(
-    x: f64,
-    y: f64,
-    cz: f64,
-    top_cz: f64,
-    limit: f64,
-    sups: &SupSet,
-) -> bool {
+pub(super) fn column_clear(x: f64, y: f64, cz: f64, top_cz: f64, limit: f64, sups: &SupSet) -> bool {
     use crate::stock_sim::dist_seg_tri;
     let (hi, lo) = (top_cz.max(cz), top_cz.min(cz));
     let (a, b) = (Point3::new(x, y, hi), Point3::new(x, y, lo));
@@ -195,22 +184,14 @@ pub(super) fn column_clear(
 /// `shallow_footprint`'s `mz` spends globally, asked at one point.
 /// A chord across the support could miss where a tessellated ring
 /// crest answers None; the facet plane does not miss.
-pub(super) fn support_grad(
-    q: Point2,
-    u: Point2,
-    r: f64,
-    floor_tip: f64,
-    sups: &SupSet,
-) -> Option<(f64, f64)> {
+pub(super) fn support_grad(q: Point2, u: Point2, r: f64, floor_tip: f64, sups: &SupSet) -> Option<(f64, f64)> {
     let (x, y) = (q.x, q.y);
     let mut best: Option<(f64, f64)> = None;
     for s in sups.near(x, y) {
         if !s.shallow || x < s.xmin || x > s.xmax || y < s.ymin || y > s.ymax {
             continue;
         }
-        let Some(cz) = tangent_z_folded(s, x, y, r) else {
-            continue;
-        };
+        let Some(cz) = tangent_z_folded(s, x, y, r) else { continue };
         if cz - r < floor_tip - TOUCH_EPS {
             continue;
         }
@@ -392,9 +373,7 @@ pub(super) fn support_at(x: f64, y: f64, r: f64, floor_tip: f64, sups: &SupSet) 
         if !s.shallow || x < s.xmin || x > s.xmax || y < s.ymin || y > s.ymax {
             continue;
         }
-        let Some(cz) = tangent_z(s, x, y, r) else {
-            continue;
-        };
+        let Some(cz) = tangent_z(s, x, y, r) else { continue };
         if cz - r < floor_tip - TOUCH_EPS {
             continue;
         }
@@ -407,7 +386,5 @@ pub(super) fn support_at(x: f64, y: f64, r: f64, floor_tip: f64, sups: &SupSet) 
     }
     // The convex folds' edge contacts (#36): where the strict tangency
     // leaves its `r·|Δm|` annulus the ball rests on the shared edge.
-    fold_best(sups, x, y, r, floor_tip, (1.0, 0.0), best)
-        .map(|e| e.0)
-        .or(best)
+    fold_best(sups, x, y, r, floor_tip, (1.0, 0.0), best).map(|e| e.0).or(best)
 }

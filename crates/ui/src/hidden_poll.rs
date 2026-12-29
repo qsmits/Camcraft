@@ -35,9 +35,5 @@ pub(crate) fn wake(state: &mut State, now: Instant) -> Option<Instant> {
         return None;
     }
     state.poll_workers();
-    if busy(state) {
-        now.checked_add(INTERVAL)
-    } else {
-        None
-    }
+    if busy(state) { now.checked_add(INTERVAL) } else { None }
 }

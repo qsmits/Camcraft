@@ -13,8 +13,8 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError, UpdateModel};
 use crate::geo2d::GeoError;
-use crate::geometry::Mesh;
 use crate::geometry::repair::{self, RepairReport};
+use crate::geometry::Mesh;
 use crate::model;
 
 pub struct RepairModel {
@@ -49,14 +49,10 @@ impl RepairModel {
         }
         // #6374: a repair of a bore would cut it loose from the modeled thread that a restore puts back.
         if crate::modeled_threads::raw(world, &entity).is_some_and(|t| t.replaced.is_some()) {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' has replaced modeled threads: restore them before a repair"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' has replaced modeled threads: restore them before a repair")));
         }
         let Some(facets) = model::facets_of(world, &entity) else {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' has no geometry to repair"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' has no geometry to repair")));
         };
         if !weld_tol.is_finite() || weld_tol < 0.0 {
             return Err(CommandError::Invalid(format!(

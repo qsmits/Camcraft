@@ -25,45 +25,22 @@ fn floor_stock_project_version_is_conditional_and_round_trips() {
         for allowance in [0.0, -0.0, 0.5, -0.5] {
             let world = new_world();
             let mut history = History::default();
-            let stock = StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 10.0,
-            };
+            let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 };
             history.execute(
                 &world,
                 SetStock::new(&world, stock, Location::default()).expect("stock"),
             );
-            history.execute(
-                &world,
-                AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"),
-            );
+            history.execute(&world, AddTool::new(&world, TOOL, catalog_tool(TOOL)).expect("tool"));
             let mut params = operation::seed_params(kind.ordinal());
             match &mut params {
-                OpParams::Face {
-                    floor_stock,
-                    cut_z,
-                    top_z,
-                    stepdown,
-                    ..
-                } => {
+                OpParams::Face { floor_stock, cut_z, top_z, stepdown, .. } => {
                     *floor_stock = allowance;
                     *cut_z = Height::fixed(5.0);
                     *top_z = Some(Height::fixed(10.0));
                     *stepdown = Some(2.0);
                 }
-                OpParams::Contour {
-                    floor_stock,
-                    bottom_z,
-                    top_z,
-                    ..
-                }
-                | OpParams::Pocket {
-                    floor_stock,
-                    bottom_z,
-                    top_z,
-                    ..
-                } => {
+                OpParams::Contour { floor_stock, bottom_z, top_z, .. }
+                | OpParams::Pocket { floor_stock, bottom_z, top_z, .. } => {
                     *floor_stock = allowance;
                     *bottom_z = Height::fixed(5.0);
                     *top_z = Height::fixed(10.0);
@@ -72,8 +49,7 @@ fn floor_stock_project_version_is_conditional_and_round_trips() {
             }
             history.execute(
                 &world,
-                CreateOperation::new(&world, "Cut", TOOL, SrcRef::Stock, params)
-                    .expect("operation"),
+                CreateOperation::new(&world, "Cut", TOOL, SrcRef::Stock, params).expect("operation"),
             );
             let version = if allowance == 0.0 {
                 project::PROJECT_VERSION

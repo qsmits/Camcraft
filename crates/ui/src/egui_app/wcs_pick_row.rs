@@ -27,14 +27,11 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
                 let armed = draft.is_some_and(|d| d.picking && d.role == role);
                 let picked = draft.and_then(|d| d.picks.iter().find(|(_, r)| *r == role));
                 let name = picked.map(|(g, _)| camcraft_app::pick::geo_label(&state.world, g));
-                if super::pick_button::collect_button(
-                    ui,
-                    crate::pick_collectors::Collector::Wcs,
-                    armed,
-                    pick_label,
-                )
-                .on_hover_text("Pick a face, edge, corner or wall in the viewport for this row.")
-                .clicked()
+                if super::pick_button::collect_button(ui, crate::pick_collectors::Collector::Wcs, armed, pick_label)
+                    .on_hover_text(
+                        "Pick a face, edge, corner or wall in the viewport for this row.",
+                    )
+                    .clicked()
                 {
                     crate::wcs_pick::arm(state, setup);
                     if let Some(d) = state.wcs_pick.as_mut() {

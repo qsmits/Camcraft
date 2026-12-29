@@ -29,12 +29,7 @@ use crate::geometry::{Point3, Triangle};
 /// is the verdict's own lattice (the tops `dev` was read from) and
 /// `facets` the part it judged; a lattice that does not match `dev`
 /// credits nothing - the verdict then stands as it was, never looser.
-pub fn credit_breaks(
-    dev: &mut Deviation,
-    dex: &Dexel,
-    facets: &[Triangle],
-    breaks: &[EdgeBreak],
-) -> usize {
+pub fn credit_breaks(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], breaks: &[EdgeBreak]) -> usize {
     let breaks: Vec<&EdgeBreak> = breaks.iter().filter(|b| b.is_sane()).collect();
     if breaks.is_empty() {
         return 0;
@@ -48,9 +43,7 @@ pub fn credit_breaks(
                     b.floor_below(c.x, c.y, p)
                 } else {
                     // Preserve the legacy cone's surface tolerance.
-                    b.floor_at(c.x, c.y)
-                        .filter(|&(_, edge_z)| p <= edge_z + tol)
-                        .map(|(f, _)| f)
+                    b.floor_at(c.x, c.y).filter(|&(_, edge_z)| p <= edge_z + tol).map(|(f, _)| f)
                 }
             })
             .fold(f64::INFINITY, f64::min)
@@ -75,11 +68,7 @@ pub(super) fn credit_floors(
     if dev.gouge_cells == 0 {
         return 0;
     }
-    if dev.cells_x != dex.nx
-        || dev.cells_y != dex.ny
-        || dev.cell != dex.cell
-        || dev.dev.len() != dex.nx * dex.ny
-    {
+    if dev.cells_x != dex.nx || dev.cells_y != dex.ny || dev.cell != dex.cell || dev.dev.len() != dex.nx * dex.ny {
         return 0;
     }
     let tol = dev.tol;

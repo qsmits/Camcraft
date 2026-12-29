@@ -42,9 +42,7 @@ fn applies(params: &OpParams) -> bool {
         OpParams::Adaptive2D { method, rest, .. } => {
             matches!(method, AdaptiveMethod::Spiral) && rest.is_none()
         }
-        OpParams::Pocket3D {
-            strategy, shell, ..
-        } => *strategy == PocketStrategy::Adaptive && !*shell,
+        OpParams::Pocket3D { strategy, shell, .. } => *strategy == PocketStrategy::Adaptive && !*shell,
         OpParams::MultiAxisRough { strategy, .. } | OpParams::RotaryOffset { strategy, .. } => {
             *strategy == PocketStrategy::Adaptive
         }
@@ -78,9 +76,7 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{
-        AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-    };
+    use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
     use crate::geometry::{Point3, cube};
     use crate::machining2d::{RestParams, RestSource};
     use crate::operation::{OpStatus, OpType, SrcRef, current_stamp, seed_params, status_of};
@@ -100,40 +96,17 @@ mod tests {
     fn world(params: &OpParams) -> (flecs_ecs::prelude::World, History) {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(
-                    Point3::new(-30.0, -30.0, 0.0),
-                    Point3::new(30.0, 30.0, 20.0),
-                ),
-            ),
-        );
-        let stock = StockShape::Box {
-            dx: 90.0,
-            dy: 90.0,
-            dz: 20.0,
-        };
-        h.execute(
-            &world,
-            SetStock::new(&world, stock, Default::default()).expect("stock"),
-        );
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
+        let stock = StockShape::Box { dx: 90.0, dy: 90.0, dz: 20.0 };
+        h.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
         let tool = match params.kind() {
             OpType::MultiAxisRough | OpType::RotaryOffset => BALL,
             _ => TOOL,
         };
-        let def = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == tool)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let def = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, tool, def).expect("tool"));
         let src = SrcRef::Entity("part".into());
-        h.execute(
-            &world,
-            CreateOperation::new(&world, "A1", tool, src, params.clone()).expect("create"),
-        );
+        h.execute(&world, CreateOperation::new(&world, "A1", tool, src, params.clone()).expect("create"));
         (world, h)
     }
 
@@ -141,18 +114,7 @@ mod tests {
     fn stamps(world: &flecs_ecs::prelude::World) -> (u64, u64) {
         let e = crate::model::find_by_name(world, "A1").expect("A1");
         let op = crate::model::operation_of(world, &e).expect("operation");
-        let read = || {
-            current_stamp(
-                world,
-                &op.tool,
-                &op.src,
-                &op.params,
-                "A1",
-                op.setup.as_deref(),
-            )
-            .expect("stamp")
-            .0
-        };
+        let read = || current_stamp(world, &op.tool, &op.src, &op.params, "A1", op.setup.as_deref()).expect("stamp").0;
         let now = read();
         SKIP_ADAPTIVE_CHANNEL_SALT.with(|c| c.set(true));
         let before = read();
@@ -183,10 +145,7 @@ mod tests {
             *method = AdaptiveMethod::Trochoidal;
         }
         let (now, before) = stamps(&world(&p).0);
-        assert_eq!(
-            now, before,
-            "2D Adaptive Trochoidal: never calls the planner, kept"
-        );
+        assert_eq!(now, before, "2D Adaptive Trochoidal: never calls the planner, kept");
         // Rest machining plans with `rest_adaptive_previous`: kept too.
         let mut p = seed_params(OpType::Adaptive2D.ordinal());
         if let OpParams::Adaptive2D { rest, .. } = &mut p {
@@ -199,16 +158,9 @@ mod tests {
             });
         }
         let (now, before) = stamps(&world(&p).0);
-        assert_eq!(
-            now, before,
-            "2D Adaptive with rest: never calls the planner, kept"
-        );
+        assert_eq!(now, before, "2D Adaptive with rest: never calls the planner, kept");
         // The planner kinds move under the Adaptive strategy only.
-        for kind in [
-            OpType::Pocket3D,
-            OpType::MultiAxisRough,
-            OpType::RotaryOffset,
-        ] {
+        for kind in [OpType::Pocket3D, OpType::MultiAxisRough, OpType::RotaryOffset] {
             let mut p = seed_params(kind.ordinal());
             set_strategy(&mut p, PocketStrategy::Adaptive);
             let (now, before) = stamps(&world(&p).0);
@@ -216,10 +168,7 @@ mod tests {
             let mut p = seed_params(kind.ordinal());
             set_strategy(&mut p, PocketStrategy::OffsetRings);
             let (now, before) = stamps(&world(&p).0);
-            assert_eq!(
-                now, before,
-                "{kind:?} OffsetRings: never calls the planner, kept"
-            );
+            assert_eq!(now, before, "{kind:?} OffsetRings: never calls the planner, kept");
         }
         // A Pocket3D level with the shell on returns its rings before
         // the planner: its stamp is kept.
@@ -229,10 +178,7 @@ mod tests {
             *shell = true;
         }
         let (now, before) = stamps(&world(&p).0);
-        assert_eq!(
-            now, before,
-            "Pocket3D Adaptive with the shell on: rings before the planner, kept"
-        );
+        assert_eq!(now, before, "Pocket3D Adaptive with the shell on: rings before the planner, kept");
         // A kind that never reaches the planner keeps its stamp. A 2D
         // Pocket is one now: #1517 retired its Adaptive strategy (the
         // create door refuses the combination, and a document saved
@@ -260,21 +206,13 @@ mod tests {
         // (the plan #8625's channel budget no longer chooses) reads Stale
         // once, and the post refuses it until the op is generated again.
         let (world, mut h) = world(&seed_params(OpType::Adaptive2D.ordinal()));
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "A1").expect("generate"),
-        );
+        h.execute(&world, GenerateOperation::new(&world, "A1").expect("generate"));
         let (now, before) = stamps(&world);
-        let path =
-            std::env::temp_dir().join(format!("camcraft-8692-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!("camcraft-8692-{}.camproj", std::process::id()));
         crate::project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read");
         let stamp = format!("\"stamp\": {now}");
-        assert_eq!(
-            text.matches(&stamp).count(),
-            1,
-            "the file holds the stamp one time"
-        );
+        assert_eq!(text.matches(&stamp).count(), 1, "the file holds the stamp one time");
         let status = |text: &str| {
             std::fs::write(&path, text).expect("write");
             let back = crate::world::new_world();
@@ -282,17 +220,11 @@ mod tests {
             let e = crate::model::find_by_name(&back, "A1").expect("A1");
             (status_of(&back, &e), back)
         };
-        assert_ne!(
-            status(&text).0,
-            OpStatus::Stale,
-            "control: a cache of this build is current"
-        );
+        assert_ne!(status(&text).0, OpStatus::Stale, "control: a cache of this build is current");
         let (old, back) = status(&text.replace(&stamp, &format!("\"stamp\": {before}")));
         let _ = std::fs::remove_file(&path);
         assert_eq!(old, OpStatus::Stale);
-        let err = crate::posting::post_setup_unwritten(&back)
-            .map(|_| ())
-            .expect_err("a stale path does not post");
+        let err = crate::posting::post_setup_unwritten(&back).map(|_| ()).expect_err("a stale path does not post");
         assert!(err.contains("A1: inputs moved since generation"), "{err}");
     }
 }

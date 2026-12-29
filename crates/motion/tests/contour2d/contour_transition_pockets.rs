@@ -18,12 +18,7 @@ use super::contour_transition_core::{params, seg_dist};
 const HALF: f64 = 20.0;
 
 fn square(cx: f64, half: f64, hole: bool) -> Vec<Point2> {
-    let mut v = vec![
-        (cx - half, -half),
-        (cx + half, -half),
-        (cx + half, half),
-        (cx - half, half),
-    ];
+    let mut v = vec![(cx - half, -half), (cx + half, -half), (cx + half, half), (cx - half, half)];
     if hole {
         v.reverse();
     }
@@ -31,13 +26,7 @@ fn square(cx: f64, half: f64, hole: bool) -> Vec<Point2> {
 }
 
 fn region(loops: &[Vec<Point2>]) -> Region {
-    Region::new(
-        loops
-            .iter()
-            .map(|l| Loop::new(l.clone()).expect("loop"))
-            .collect(),
-    )
-    .expect("region")
+    Region::new(loops.iter().map(|l| Loop::new(l.clone()).expect("loop")).collect()).expect("region")
 }
 
 /// Is `q` in the material-free area of `loops` (even-odd)?
@@ -59,12 +48,7 @@ fn inside(loops: &[Vec<Point2>], q: Point2) -> bool {
 /// pocket counts its whole distance plus the radius.
 fn wall_cut(tp: &Toolpath, loops: &[Vec<Point2>], r: f64) -> (f64, String) {
     let mut worst = (0.0_f64, String::new());
-    for (i, m) in tp
-        .moves
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.kind != MoveKind::Rapid)
-    {
+    for (i, m) in tp.moves.iter().enumerate().filter(|(_, m)| m.kind != MoveKind::Rapid) {
         for (a, b) in m.segments3(0.005) {
             let n = ((b.x - a.x).hypot(b.y - a.y) / 0.2).ceil().max(1.0) as usize;
             for k in 0..=n {
@@ -72,16 +56,11 @@ fn wall_cut(tp: &Toolpath, loops: &[Vec<Point2>], r: f64) -> (f64, String) {
                 let q = Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
                 let wall = loops
                     .iter()
-                    .flat_map(|l| {
-                        (0..l.len()).map(move |i| seg_dist(l[i], l[(i + 1) % l.len()], q))
-                    })
+                    .flat_map(|l| (0..l.len()).map(move |i| seg_dist(l[i], l[(i + 1) % l.len()], q)))
                     .fold(f64::INFINITY, f64::min);
                 let cut = if inside(loops, q) { r - wall } else { r + wall };
                 if cut > worst.0 {
-                    worst = (
-                        cut,
-                        format!("move {i} ({:?} {:?} -> {:?})", m.kind, m.from, m.to),
-                    );
+                    worst = (cut, format!("move {i} ({:?} {:?} -> {:?})", m.kind, m.from, m.to));
                 }
             }
         }
@@ -103,15 +82,9 @@ fn check(name: &str, loops: &[Vec<Point2>], reached: impl Fn(Point2) -> bool) {
                     let tp = contour(&region, &p).unwrap_or_else(|e| panic!("{row}: {e}"));
                     for z in [32.5, 28.5] {
                         let on = |m: &&camcraft_motion::cl::Move| {
-                            m.kind == MoveKind::Feed
-                                && (m.from.z - z).abs() < 1e-6
-                                && (m.to.z - z).abs() < 1e-6
-                                && reached(Point2::new(m.to.x, m.to.y))
+                            m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6 && reached(Point2::new(m.to.x, m.to.y))
                         };
-                        assert!(
-                            tp.moves.iter().any(|m| on(&m)),
-                            "{row}: the second ring is not cut at Z {z}"
-                        );
+                        assert!(tp.moves.iter().any(|m| on(&m)), "{row}: the second ring is not cut at Z {z}");
                     }
                     let (cut, at) = wall_cut(&tp, loops, p.tool_diameter / 2.0);
                     assert!(cut <= 0.02, "{row}: {at} cuts {cut:.3} mm into a wall");
@@ -126,11 +99,7 @@ fn a_ramp_transition_never_feeds_through_the_wall_between_two_pockets() {
     // Two 40 mm square pockets with a 10 mm wall between them.
     let loops = [square(-25.0, HALF, false), square(25.0, HALF, false)];
     let (mut left, mut right) = (false, false);
-    let tp = contour(
-        &region(&loops),
-        &params(Entry3D::Helix, 15.0, 2.0, Link::KeepDown),
-    )
-    .expect("two pockets");
+    let tp = contour(&region(&loops), &params(Entry3D::Helix, 15.0, 2.0, Link::KeepDown)).expect("two pockets");
     for m in tp.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
         left |= m.to.x < 0.0;
         right |= m.to.x > 0.0;

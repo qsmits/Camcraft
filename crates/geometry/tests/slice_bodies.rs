@@ -10,15 +10,13 @@
 
 use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::geometry::slice::{self, SliceError};
-use camcraft_geometry::geometry::{Point3, Triangle, cube};
+use camcraft_geometry::geometry::{cube, Point3, Triangle};
 
 #[path = "slice_bodies/near_contact.rs"]
 mod near_contact; // #8062
 
 fn boxed(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Vec<Triangle> {
-    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1))
-        .facets
-        .to_vec()
+    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec()
 }
 
 fn inverted(f: &[Triangle]) -> Vec<Triangle> {
@@ -55,14 +53,8 @@ fn solids_touching_along_a_face_slice_as_one_outline() {
     f.extend(boxed(10.0, 0.0, 1.0, 20.0, 10.0, 4.0));
     let r = slice::slice(&f, 2.0).expect("the union sections");
     assert!(close(r.area(), 200.0), "{}", r.area());
-    assert!(
-        r.contains(Point2::new(10.0, 5.0)),
-        "the shared wall is interior"
-    );
-    assert!(close(
-        slice::project(&f, 8).expect("projects").area(),
-        200.0
-    ));
+    assert!(r.contains(Point2::new(10.0, 5.0)), "the shared wall is interior");
+    assert!(close(slice::project(&f, 8).expect("projects").area(), 200.0));
 }
 
 /// All four boundary edges of each contact face are shared by four facets.
@@ -72,10 +64,7 @@ fn solids_sharing_a_whole_face_slice_as_one_outline() {
     f.extend(boxed(10.0, 0.0, 0.0, 20.0, 10.0, 5.0));
     let r = slice::slice(&f, 2.5).expect("the whole contact face belongs to its solids");
     assert!(close(r.area(), 200.0), "{}", r.area());
-    assert!(
-        r.contains(Point2::new(10.0, 5.0)),
-        "the contact wall is interior"
-    );
+    assert!(r.contains(Point2::new(10.0, 5.0)), "the contact wall is interior");
 }
 
 /// Real non-manifold geometry: two blocks WELDED along a vertical edge
@@ -88,14 +77,8 @@ fn solids_welded_along_a_shared_edge_are_still_refused() {
     let e = slice::slice(&f, 2.5);
     assert!(non_manifold(e.clone()), "{e:?}");
     let msg = e.err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(
-        msg.contains("non-manifold") && msg.contains("repair the mesh"),
-        "{msg}"
-    );
-    assert!(
-        !msg.contains("chords meet"),
-        "the old wording is gone: {msg}"
-    );
+    assert!(msg.contains("non-manifold") && msg.contains("repair the mesh"), "{msg}");
+    assert!(!msg.contains("chords meet"), "the old wording is gone: {msg}");
 }
 
 /// A cavity is an inward shell: sliced on its own it reads as material,
@@ -108,11 +91,7 @@ fn a_soup_with_an_inward_cavity_shell_is_refused_not_filled() {
     // A third block touching the first along its corner line (collinear
     // vertical edges, different ends: not welded) makes the plane 4-way.
     f.extend(boxed(30.0, 30.0, 1.0, 40.0, 40.0, 4.0));
-    assert!(
-        non_manifold(slice::slice(&f, 2.5)),
-        "{:?}",
-        slice::slice(&f, 2.5).map(|r| r.area())
-    );
+    assert!(non_manifold(slice::slice(&f, 2.5)), "{:?}", slice::slice(&f, 2.5).map(|r| r.area()));
     // Without the third block the cavity slices as it always did.
     let plain = slice::slice(&f[..24], 2.5).expect("box with cavity");
     assert!(close(plain.area(), 800.0), "{}", plain.area());

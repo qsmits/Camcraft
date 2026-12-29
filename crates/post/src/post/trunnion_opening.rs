@@ -15,23 +15,10 @@ use serde_json::Value;
 /// The records a section is solved from - `positioned` when the post indexes to the section, else `None` (the chunk
 /// as it is) - and, for each of them, the index from `base` of the stream record it came from. The positioning
 /// rapid stands for the move it goes before.
-pub(super) fn opening(
-    chunk: &[Record],
-    index_at_start: bool,
-    base: usize,
-) -> (Option<Vec<Record>>, impl Fn(usize) -> usize) {
-    let opened = if index_at_start {
-        positioned(chunk)
-    } else {
-        None
-    };
-    let first = opened
-        .as_deref()
-        .and_then(|c| c.iter().position(|r| matches!(r, Record::Move(_))));
-    (opened, move |k: usize| {
-        base.saturating_add(k)
-            .saturating_sub(usize::from(first.is_some_and(|f| k > f)))
-    })
+pub(super) fn opening(chunk: &[Record], index_at_start: bool, base: usize) -> (Option<Vec<Record>>, impl Fn(usize) -> usize) {
+    let opened = if index_at_start { positioned(chunk) } else { None };
+    let first = opened.as_deref().and_then(|c| c.iter().position(|r| matches!(r, Record::Move(_))));
+    (opened, move |k: usize| base.saturating_add(k).saturating_sub(usize::from(first.is_some_and(|f| k > f))))
 }
 
 /// `chunk` with a positioning rapid before its first move, when that move is a cut and the stream states a start
@@ -45,10 +32,7 @@ pub(super) fn positioned(chunk: &[Record]) -> Option<Vec<Record>> {
     if m.kind == MoveKind::Rapid || m.center.is_some() {
         return None;
     }
-    let real = |v: &Value| {
-        v.as_f64()
-            .or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()))
-    };
+    let real = |v: &Value| v.as_f64().or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()));
     let stated = |n: &str| {
         chunk[..k].iter().rev().find_map(|r| match r {
             Record::Param { name, value } if name == n => real(value),
@@ -59,20 +43,6 @@ pub(super) fn positioned(chunk: &[Record]) -> Option<Vec<Record>> {
     if (at[0] - m.x).abs() <= 1e-9 && (at[1] - m.y).abs() <= 1e-9 && (at[2] - m.z).abs() <= 1e-9 {
         return None;
     }
-    let lead = MoveRec {
-        kind: MoveKind::Rapid,
-        x: at[0],
-        y: at[1],
-        z: at[2],
-        feed: None,
-        ..m.clone()
-    };
-    Some(
-        chunk[..k]
-            .iter()
-            .cloned()
-            .chain([Record::Move(lead)])
-            .chain(chunk[k..].iter().cloned())
-            .collect(),
-    )
+    let lead = MoveRec { kind: MoveKind::Rapid, x: at[0], y: at[1], z: at[2], feed: None, ..m.clone() };
+    Some(chunk[..k].iter().cloned().chain([Record::Move(lead)]).chain(chunk[k..].iter().cloned()).collect())
 }

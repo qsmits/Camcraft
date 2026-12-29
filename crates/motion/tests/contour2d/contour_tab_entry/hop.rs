@@ -97,16 +97,10 @@ fn tab_rides_hold_the_tab_top_and_keep_dive_depth_within_stepdown() {
         assert_no_upward_plunge(&path);
         let tabbed_rises: Vec<f64> = rises(&path)
             .into_iter()
-            .filter(|&(from_z, _)| {
-                (from_z - -18.0).abs() < 1e-9 || (from_z - p.bottom_z).abs() < 1e-9
-            })
+            .filter(|&(from_z, _)| (from_z - -18.0).abs() < 1e-9 || (from_z - p.bottom_z).abs() < 1e-9)
             .map(|(_, to_z)| to_z)
             .collect();
-        assert_eq!(
-            tabbed_rises,
-            vec![tab_top; 6],
-            "{lead:?}: unexpected tab rides {tabbed_rises:?}"
-        );
+        assert_eq!(tabbed_rises, vec![tab_top; 6], "{lead:?}: unexpected tab rides {tabbed_rises:?}");
         for d in descents(&path) {
             assert!(
                 d.to_z >= d.floor_disc - STEP - 1e-6,

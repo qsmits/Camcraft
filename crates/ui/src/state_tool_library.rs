@@ -22,21 +22,11 @@ impl State {
     pub(crate) fn export_tool_library_dialog(&mut self) {
         if self.browser_build {
             let name = format!("tools.{EXTENSION}");
-            let offered = tool_table::export_for_path(
-                &self.world,
-                Path::new(&name),
-                Some(ToolTableFormat::CamTools),
-                None,
-            )
-            .and_then(|out| {
-                crate::browser_files::offer(&name, out.text.as_bytes(), "application/json")
-            });
+            let offered = tool_table::export_for_path(&self.world, Path::new(&name), Some(ToolTableFormat::CamTools), None)
+                .and_then(|out| crate::browser_files::offer(&name, out.text.as_bytes(), "application/json"));
             match offered {
                 Ok(()) => *self.status = format!("tool library saved as {name} (downloaded)"),
-                Err(err) => self.refuse(
-                    ErrorScope::Tool,
-                    format!("tool library not exported: {err}"),
-                ),
+                Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not exported: {err}")),
             }
             return;
         }
@@ -81,39 +71,34 @@ impl State {
         // The same app function as `cam.exportTools` and MCP (#6890).
         // #8116: a tool whose holder states no gauge length refuses a
         // Hurco export, and the refusal names it on this status line.
-        let written = tool_table::export_for_path(&self.world, path, None, None).and_then(|out| {
-            let limit = camcraft_app::data_dir::MAX_LIBRARY_BYTES;
-            camcraft_app::data_dir::check_written_size(path, out.text.len(), limit)
-                .and_then(|()| std::fs::write(path, &out.text))
-                .map_err(|e| e.to_string())
-        });
+        let written = tool_table::export_for_path(&self.world, path, None, None)
+            .and_then(|out| {
+                let limit = camcraft_app::data_dir::MAX_LIBRARY_BYTES;
+                camcraft_app::data_dir::check_written_size(path, out.text.len(), limit)
+                    .and_then(|()| std::fs::write(path, &out.text))
+                    .map_err(|e| e.to_string())
+            });
         match written {
             Ok(()) => *self.status = format!("tool library written to {}", path.display()),
-            Err(err) => self.refuse(
-                ErrorScope::Tool,
-                format!("tool library not exported: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not exported: {err}")),
         }
     }
 
     pub(crate) fn import_tool_library_from(&mut self, path: &Path) {
-        let planned = camcraft_app::data_dir::read_bounded_text(
-            path,
-            camcraft_app::data_dir::MAX_LIBRARY_BYTES,
-        )
-        .map_err(|e| e.to_string())
-        .and_then(|text| tool_table::parse_import_for(&self.world, &text, path, None, None))
-        .and_then(|(_, lib)| {
-            ImportTools::with_number_options(
-                &self.world,
-                lib,
-                self.tool_import_mode,
-                self.import_tool_holders,
-                self.keep_tool_numbers,
-                false,
-            )
+        let planned = camcraft_app::data_dir::read_bounded_text(path, camcraft_app::data_dir::MAX_LIBRARY_BYTES)
             .map_err(|e| e.to_string())
-        });
+            .and_then(|text| tool_table::parse_import_for(&self.world, &text, path, None, None))
+            .and_then(|(_, lib)| {
+                ImportTools::with_number_options(
+                    &self.world,
+                    lib,
+                    self.tool_import_mode,
+                    self.import_tool_holders,
+                    self.keep_tool_numbers,
+                    false,
+                )
+                .map_err(|e| e.to_string())
+            });
         match planned {
             Ok(command) => {
                 let summary = command.report().summary();
@@ -121,10 +106,7 @@ impl State {
                 self.doc_version += 1;
                 *self.status = summary;
             }
-            Err(err) => self.refuse(
-                ErrorScope::Tool,
-                format!("tool library not imported: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Tool, format!("tool library not imported: {err}")),
         }
     }
 }

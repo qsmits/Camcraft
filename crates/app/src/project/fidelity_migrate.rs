@@ -36,11 +36,7 @@ pub(super) fn settle(entities: &mut [EntityDto], from: u32) -> Vec<String> {
         };
         if mesh && dto.coarse_mm.is_none() && !dto.fidelity_unknown {
             dto.fidelity_unknown = true;
-            notes.push(format!(
-                "'{}': {}",
-                dto.name,
-                crate::model_fidelity::UNKNOWN_NOTE
-            ));
+            notes.push(format!("'{}': {}", dto.name, crate::model_fidelity::UNKNOWN_NOTE));
         }
     }
     notes

@@ -37,9 +37,7 @@ struct Scan {
 fn bend(a: &Row, m: &Row, b: &Row) -> (f64, f64) {
     let (mut off, mut far) = (0.0f64, 0.0f64);
     for ((p, q), c) in a.iter().zip(m).zip(b) {
-        let (Some(p), Some(q), Some(c)) = (*p, *q, *c) else {
-            continue;
-        };
+        let (Some(p), Some(q), Some(c)) = (*p, *q, *c) else { continue };
         let d = c - p;
         let mid = Point3::new(p.x + 0.5 * d.x, p.y + 0.5 * d.y, p.z + 0.5 * d.z);
         let e = q - mid;
@@ -59,23 +57,10 @@ fn bend(a: &Row, m: &Row, b: &Row) -> (f64, f64) {
 /// no offset inside a taken span stands farther from pass `a` than
 /// its farther end plus about that margin: the scan never steps past
 /// a crossing wider than that.
-fn scan(
-    f: &Field<'_>,
-    a: &Row,
-    th: f64,
-    rest: f64,
-    step: f64,
-    reach: f64,
-    settle: bool,
-) -> Result<Scan, GenError> {
+fn scan(f: &Field<'_>, a: &Row, th: f64, rest: f64, step: f64, reach: f64, settle: bool) -> Result<Scan, GenError> {
     let res = SCAN * step;
     let (wide, fine) = ((res / reach).max(1e-12), (f.margin / reach).max(1e-12));
-    let mut out = Scan {
-        lo: 0.0,
-        glo: 0.0,
-        lo_row: a.clone(),
-        hi: None,
-    };
+    let mut out = Scan { lo: 0.0, glo: 0.0, lo_row: a.clone(), hi: None };
     let mut h = wide;
     loop {
         let mut x = (out.lo + h).min(rest);
@@ -115,10 +100,7 @@ pub(super) fn holds(f: &Field<'_>, a: &Row, th: f64, dx: f64, step: f64) -> Resu
 
 /// The largest centre turn radius of a row (at least the ball radius).
 pub(super) fn reach_of(f: &Field<'_>, a: &Row) -> f64 {
-    a.iter()
-        .flatten()
-        .map(|&c| turn_radius(f.basis, f.rho(c)))
-        .fold(f.r, f64::max)
+    a.iter().flatten().map(|&c| turn_radius(f.basis, f.rho(c))).fold(f.r, f64::max)
 }
 
 /// The largest offset step from pass `a` (at `th`) whose centres keep
@@ -127,20 +109,8 @@ pub(super) fn reach_of(f: &Field<'_>, a: &Row) -> f64 {
 /// ([`scan`]) walks out until it meets one, and a safeguarded secant
 /// search then refines inside that bracket only. Its answer is always
 /// a step whose gap was measured within `step`.
-pub(super) fn advance(
-    f: &Field<'_>,
-    a: &Row,
-    th: f64,
-    rest: f64,
-    step: f64,
-    reach: f64,
-) -> Result<(f64, Row), GenError> {
-    let Scan {
-        mut lo,
-        mut glo,
-        mut lo_row,
-        hi,
-    } = scan(f, a, th, rest, step, reach, true)?;
+pub(super) fn advance(f: &Field<'_>, a: &Row, th: f64, rest: f64, step: f64, reach: f64) -> Result<(f64, Row), GenError> {
+    let Scan { mut lo, mut glo, mut lo_row, hi } = scan(f, a, th, rest, step, reach, true)?;
     let Some((mut h, mut gh)) = hi else {
         return Ok((lo, lo_row));
     };

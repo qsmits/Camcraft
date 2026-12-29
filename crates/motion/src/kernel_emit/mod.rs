@@ -55,43 +55,36 @@ use camcraft_pathkernel::plan::{Plan, Step};
 use pen::Pen;
 
 /// Refusal reason: heights that are not finite, or a clearance under the stock top.
-pub const BAD_HEIGHTS: &str =
-    "the converter needs a finite stock top and a finite clearance height at or above it";
+pub const BAD_HEIGHTS: &str = "the converter needs a finite stock top and a finite clearance height at or above it";
 /// Refusal reason: a feed rate that is not a positive finite number.
-pub const BAD_FEEDS: &str =
-    "the converter needs a positive finite cut feed, plunge feed and ramp feed";
+pub const BAD_FEEDS: &str = "the converter needs a positive finite cut feed, plunge feed and ramp feed";
 /// Refusal reason: a work plane other than the setup's XY plane.
-pub const NOT_SETUP_XY: &str = "the converter emits only plans in the setup's XY plane with the tool along +Z (a tilted or lathe plane is not supported yet)";
+pub const NOT_SETUP_XY: &str =
+    "the converter emits only plans in the setup's XY plane with the tool along +Z (a tilted or lathe plane is not supported yet)";
 /// Refusal reason: a cut with a tool axis other than the plane normal.
-pub const AXIS_NOT_NORMAL: &str =
-    "the converter emits only cuts with the tool along the plane normal";
+pub const AXIS_NOT_NORMAL: &str = "the converter emits only cuts with the tool along the plane normal";
 /// Refusal reason: a step kind that this converter does not know.
 pub const UNKNOWN_STEP: &str = "the plan has a step kind that the converter cannot emit";
 /// Refusal reason: an entry while the tool is not at the clearance height.
 pub const ENTRY_NOT_CLEAR: &str = "an entry must start with the tool at the clearance height";
 /// Refusal reason: an entry with an approach point under the stock top.
-pub const APPROACH_IN_MATERIAL: &str =
-    "the approach of an entry must stay at or above the stock top";
+pub const APPROACH_IN_MATERIAL: &str = "the approach of an entry must stay at or above the stock top";
 /// Refusal reason: a cut, a link or an exit that does not start where the tool stands.
 pub const STEP_OFF_TOOL: &str = "a cut, a link or a lead-out must start where the tool stands: the move between them is not proved";
 /// Refusal reason: a cut, a link or an exit while the tool is not at depth.
-pub const STEP_NOT_DOWN: &str =
-    "a cut, a link or an exit must follow an entry, a cut or a stay-down link";
+pub const STEP_NOT_DOWN: &str = "a cut, a link or an exit must follow an entry, a cut or a stay-down link";
 /// Refusal reason: a plan that does not end with the tool clear.
 pub const ENDS_DOWN: &str = "a plan must end with the tool at the clearance height";
 /// Refusal reason: a cut with a circle whose points are not on that circle at one depth.
-pub const ARC_OFF_CIRCLE: &str =
-    "a cut with an exact circle must have its points on that circle, at one depth";
+pub const ARC_OFF_CIRCLE: &str = "a cut with an exact circle must have its points on that circle, at one depth";
 /// Refusal reason: a cut with a circle whose points do not turn one way round it.
 pub const ARC_NOT_MONOTONE: &str = "a cut with an exact circle must turn one way round its centre";
 /// Refusal reason: a cut with a circle whose chords are all shorter than
 /// the tolerance, so there is no arc to emit (#4407: not a turn fault).
-pub const ARC_EMPTY: &str =
-    "a cut with an exact circle has no chord above the tolerance: there is no arc to emit";
+pub const ARC_EMPTY: &str = "a cut with an exact circle has no chord above the tolerance: there is no arc to emit";
 /// Refusal reason: an exit whose retract is under the clearance height
 /// (#4407: the converter does not raise it in silence).
-pub const EXIT_UNDER_CLEARANCE: &str =
-    "the retract of an exit must be at or above the clearance height";
+pub const EXIT_UNDER_CLEARANCE: &str = "the retract of an exit must be at or above the clearance height";
 /// Refusal reason: a cut that gave no move.
 pub const CUT_DROPPED: &str = "a cut gave no move: the converter never drops a cut";
 /// Refusal reason: a point that is not a finite number after the mapping to XYZ.
@@ -114,8 +107,7 @@ pub const FINISH_ARC_CHORD: &str = "an arc of the finish lap would be written as
 /// Refusal reason: a line part of a finish lap (#7800) whose proved points
 /// do not lie on it within the fit tolerance, or that ends on no point of
 /// its run.
-pub const FINISH_LINE_FIT: &str =
-    "a line of the finish lap does not run along the proved moves it replaces within 0.005 mm";
+pub const FINISH_LINE_FIT: &str = "a line of the finish lap does not run along the proved moves it replaces within 0.005 mm";
 
 /// The heights that the converter reads, in setup Z: the clearance height
 /// (the plane of each lateral rapid and of each lift) and the stock top.
@@ -193,18 +185,10 @@ pub struct EmitRefusal {
 
 impl EmitRefusal {
     fn new(reason: &'static str) -> Self {
-        Self {
-            reason,
-            level: None,
-            step: None,
-        }
+        Self { reason, level: None, step: None }
     }
     fn at(self, level: usize, step: Option<usize>) -> Self {
-        Self {
-            level: Some(level),
-            step,
-            ..self
-        }
+        Self { level: Some(level), step, ..self }
     }
     /// The named reason (one of the constants of this module).
     #[must_use]
@@ -256,12 +240,7 @@ pub struct Emitted {
 }
 
 /// The toolpath of one level's plan. See [`emit_levels`].
-pub fn emit_plan(
-    plan: &Plan,
-    plane: WorkPlane,
-    h: EmitHeights,
-    f: EmitFeeds,
-) -> Result<Emitted, EmitRefusal> {
+pub fn emit_plan(plan: &Plan, plane: WorkPlane, h: EmitHeights, f: EmitFeeds) -> Result<Emitted, EmitRefusal> {
     emit_levels(&[LevelPlan { plan, plane }], h, f)
 }
 
@@ -270,11 +249,7 @@ pub fn emit_plan(
 /// Each plan starts with its own entry and ends with its own exit, so the
 /// move from one level to the next is the exit of the one and the entry of
 /// the next, through the clearance height.
-pub fn emit_levels(
-    levels: &[LevelPlan<'_>],
-    h: EmitHeights,
-    f: EmitFeeds,
-) -> Result<Emitted, EmitRefusal> {
+pub fn emit_levels(levels: &[LevelPlan<'_>], h: EmitHeights, f: EmitFeeds) -> Result<Emitted, EmitRefusal> {
     let mut pen = Pen::new(h, f);
     for (li, level) in levels.iter().enumerate() {
         pen.set_plane(level.plane).map_err(|e| e.at(li, None))?;

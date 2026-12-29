@@ -49,17 +49,10 @@ fn assert_default(h: &Harness<'static, ShellUi>, text: &str) {
         (toggle.rect().center().y - row.rect().center().y).abs() < 3.0,
         "the checkbox belongs to this row"
     );
-    let said = toggle
-        .accesskit_node()
-        .description()
-        .unwrap_or_default()
-        .to_string();
+    let said = toggle.accesskit_node().description().unwrap_or_default().to_string();
     assert_eq!(said, text, "the derived default is on the row");
     let painted = super::painted(h);
-    assert!(
-        painted.iter().any(|(t, _)| t.contains(text)),
-        "the derived default is painted: {text}"
-    );
+    assert!(painted.iter().any(|(t, _)| t.contains(text)), "the derived default is painted: {text}");
     assert_eq!(run(&h.state().state.op_ui.params), None);
 }
 

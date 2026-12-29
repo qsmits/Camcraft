@@ -16,15 +16,9 @@ fn every_ribbon_cell_of_every_workspace_wears_a_glyph() {
         (camcraft_app::machine::Kind::MillTurn, "Mill-turn"),
     ] {
         let mut state = State::new();
-        state
-            .pending
-            .push_back(CommandKind::LoadBuiltinMachine(machine.into()));
+        state.pending.push_back(CommandKind::LoadBuiltinMachine(machine.into()));
         state.drain_actions();
-        assert_eq!(
-            camcraft_app::machine::kind_of(&state.world),
-            kind,
-            "{machine} mounted"
-        );
+        assert_eq!(camcraft_app::machine::kind_of(&state.world), kind, "{machine} mounted");
         for group in ribbon_plan(kind, &[]) {
             for cell in group.cells {
                 if matches!(cell, Cmd::View | Cmd::Theme) {

@@ -21,23 +21,13 @@ fn gate_summary_reports_preserved_unit_inputs() {
         .current_dir(workspace_root())
         .args(["gate", "quick", "--base", "HEAD", "--dry-run"])
         .env("CARGO_BUILD_TARGET", "aarch64-unknown-linux-gnu")
-        .env(
-            "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS",
-            "-Ctarget-cpu=generic",
-        )
-        .output()
-        .expect("run dry gate without compiling the selected target");
+        .env("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS", "-Ctarget-cpu=generic")
+        .output().expect("run dry gate without compiling the selected target");
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
-    let summary = stdout
-        .split("== gate summary")
-        .nth(1)
-        .expect("gate summary");
+    let summary = stdout.split("== gate summary").nth(1).expect("gate summary");
     assert!(summary.contains("note: CARGO_BUILD_TARGET"), "{stdout}");
-    assert!(
-        summary.contains("note: CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS"),
-        "{stdout}"
-    );
+    assert!(summary.contains("note: CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS"), "{stdout}");
 }
 
 #[test]
@@ -105,22 +95,12 @@ fn guide_markdown_relative_urls_and_demo_projects_are_valid() {
         let path = root.join("examples").join(demo);
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("missing demo {}: {e}", path.display()));
-        assert!(
-            text.contains("\"version\""),
-            "{} lacks project JSON structure",
-            path.display()
-        );
+        assert!(text.contains("\"version\""), "{} lacks project JSON structure", path.display());
     }
 
     let pages = [
-        (
-            "site/content/guide/set-up/setups.md",
-            vec!["setup-overview.png"],
-        ),
-        (
-            "site/content/guide/set-up/workholding.md",
-            vec!["workholding-vise-toolpath.png"],
-        ),
+        ("site/content/guide/set-up/setups.md", vec!["setup-overview.png"]),
+        ("site/content/guide/set-up/workholding.md", vec!["workholding-vise-toolpath.png"]),
         (
             "site/content/guide/operations/operations-2d.md",
             vec![
@@ -137,19 +117,13 @@ fn guide_markdown_relative_urls_and_demo_projects_are_valid() {
             "site/content/guide/operations/operations-3d.md",
             vec!["op-3d-pocket-roughing.png", "op-3d-finish-parallel.png"],
         ),
-        (
-            "site/content/guide/multi-axis/operations-multiaxis.md",
-            vec!["op-multiaxis-swarf.png"],
-        ),
-        (
-            "site/content/guide/multi-axis/indexed.md",
-            vec!["op-indexed-3plus2.png"],
-        ),
+        ("site/content/guide/multi-axis/operations-multiaxis.md", vec!["op-multiaxis-swarf.png"]),
+        ("site/content/guide/multi-axis/indexed.md", vec!["op-indexed-3plus2.png"]),
     ];
 
     for (rel, files) in pages {
-        let md =
-            std::fs::read_to_string(root.join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        let md = std::fs::read_to_string(root.join(rel))
+            .unwrap_or_else(|e| panic!("read {rel}: {e}"));
         for file in files {
             let url = format!("../../../images/guide/{file})");
             assert!(md.contains(&url), "{rel} must use relative Zola path {url}");
@@ -157,12 +131,6 @@ fn guide_markdown_relative_urls_and_demo_projects_are_valid() {
     }
 
     let css = std::fs::read_to_string(root.join("site/static/style.css")).expect("style.css");
-    assert!(
-        css.contains(".guide-content img"),
-        "style.css must style guide screenshots"
-    );
-    assert!(
-        css.contains(".guide-pair"),
-        "style.css must lay out before/after pairs"
-    );
+    assert!(css.contains(".guide-content img"), "style.css must style guide screenshots");
+    assert!(css.contains(".guide-pair"), "style.css must lay out before/after pairs");
 }

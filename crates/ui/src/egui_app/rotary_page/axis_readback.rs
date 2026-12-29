@@ -6,11 +6,7 @@
 
 use super::*;
 
-pub(in crate::egui_app) fn axis_readback(
-    ui: &mut Ui,
-    unit: Unit,
-    axis: Option<camcraft_app::rotary_stated::ResolvedAxis>,
-) {
+pub(in crate::egui_app) fn axis_readback(ui: &mut Ui, unit: Unit, axis: Option<camcraft_app::rotary_stated::ResolvedAxis>) {
     use super::super::layout::readout;
     use camcraft_app::rotary_stated::AxisSource;
 

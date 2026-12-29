@@ -3,10 +3,7 @@
 //! material, so it has no colour that means good or bad.
 //! Provenance: our own layout over egui's painter and widgets.
 
-use egui::{
-    Color32, ColorImage, Key, PointerButton, Rect, Role, Sense, Shape, Stroke, StrokeKind,
-    TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
-};
+use egui::{Color32, ColorImage, Key, PointerButton, Rect, Role, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2};
 
 use super::{Kind, ink, look, weak};
 use camcraft_sim::machine_model::BodySource;
@@ -51,25 +48,16 @@ impl Scene {
 /// of the height.
 pub(super) fn refused(ui: &mut Ui, why: &str) {
     let most = 0.5 * ui.available_height();
-    egui::ScrollArea::vertical()
-        .id_salt("sim-refusal")
-        .max_height(most)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.strong("No 3D playback of this program");
-            ui.label(why);
-            ui.colored_label(
-                weak(ui.visuals()),
-                "The findings and the result above do not change.",
-            );
-        });
+    egui::ScrollArea::vertical().id_salt("sim-refusal").max_height(most).auto_shrink([false, true]).show(ui, |ui| {
+        ui.strong("No 3D playback of this program");
+        ui.label(why);
+        ui.colored_label(weak(ui.visuals()), "The findings and the result above do not change.");
+    });
     ui.separator();
 }
 
 pub(super) fn show(ui: &mut Ui, model: &mut Model, scene: &mut Scene) {
-    let Some(playback) = model.playback_mut() else {
-        return;
-    };
+    let Some(playback) = model.playback_mut() else { return };
     if playback.transport.playing() {
         let dt = ui.input(|i| i.stable_dt).min(0.1);
         playback.transport.advance(f64::from(dt));
@@ -80,8 +68,7 @@ pub(super) fn show(ui: &mut Ui, model: &mut Model, scene: &mut Scene) {
     // Over the picture, so that the keyboard user sees where the keys go.
     if pane.has_focus() {
         let stroke = Stroke::new(2.0, ui.visuals().text_color());
-        ui.painter()
-            .rect_stroke(pane.rect, 0.0, stroke, StrokeKind::Inside);
+        ui.painter().rect_stroke(pane.rect, 0.0, stroke, StrokeKind::Inside);
     }
 }
 
@@ -91,11 +78,7 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
     ui.horizontal_wrapped(|ui| {
         let playing = playback.transport.playing();
         if ui.button(if playing { "Pause" } else { "Play" }).clicked() {
-            if playing {
-                playback.transport.pause()
-            } else {
-                playback.transport.play()
-            }
+            if playing { playback.transport.pause() } else { playback.transport.play() }
             by_hand = true;
         }
         if ui.button("Step back").clicked() {
@@ -108,11 +91,7 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
         }
         let mut position = playback.transport.position();
         let slider = egui::Slider::new(&mut position, 0.0..=total as f64).show_value(false);
-        if ui
-            .add(slider)
-            .on_hover_text("Scrub through the moves")
-            .changed()
-        {
+        if ui.add(slider).on_hover_text("Scrub through the moves").changed() {
             playback.transport.scrub(position);
             by_hand = true;
         }
@@ -128,18 +107,12 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
     ui.horizontal_wrapped(|ui| {
         ui.label("Speed");
         for factor in FACTORS {
-            if ui
-                .selectable_label(playback.transport.factor() == factor, format!("x{factor}"))
-                .clicked()
-            {
+            if ui.selectable_label(playback.transport.factor() == factor, format!("x{factor}")).clicked() {
                 playback.transport.set_factor(factor);
             }
         }
         let rate = SPEED * f64::from(playback.transport.factor());
-        ui.colored_label(
-            weak(ui.visuals()),
-            format!("{rate} mm of path a second, not machine time"),
-        );
+        ui.colored_label(weak(ui.visuals()), format!("{rate} mm of path a second, not machine time"));
     });
     if by_hand {
         playback.clear_note();
@@ -159,32 +132,18 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
     }
     let cell = playback.cell();
     let coarse = playback.tool_at(at, 0.0).is_some_and(|t| t.radius < cell);
-    let coarse = if coarse {
-        ", coarser than the tool"
-    } else {
-        ""
-    };
+    let coarse = if coarse { ", coarser than the tool" } else { "" };
     ui.colored_label(weak(ui.visuals()), format!("Material only, not a check. Cells of {cell:.2} mm{coarse}. The tool shows through the stock."));
     let machine = match playback.machine() {
         Ok(rig) => {
-            let source = if rig.source() == BodySource::Urdf {
-                "URDF"
-            } else {
-                "generated"
-            };
-            format!(
-                "Machine {}: its {source} model at the playhead, as edges. The machine model check judges it, not the picture.",
-                rig.name()
-            )
+            let source = if rig.source() == BodySource::Urdf { "URDF" } else { "generated" };
+            format!("Machine {}: its {source} model at the playhead, as edges. The machine model check judges it, not the picture.", rig.name())
         }
         Err(why) => format!("The machine is not drawn: {why}"),
     };
     ui.colored_label(weak(ui.visuals()), machine);
     if playback.at_most_a_cell_thick() {
-        ui.colored_label(
-            ink(ui.visuals(), Kind::NotJudged),
-            "The stock is not thicker than a cell: the picture can be empty.",
-        );
+        ui.colored_label(ink(ui.visuals(), Kind::NotJudged), "The stock is not thicker than a cell: the picture can be empty.");
     }
 }
 
@@ -192,10 +151,7 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
 fn frame_of(size: egui::Vec2, moving: bool) -> (u32, u32) {
     let fit = (PIXELS / (size.x * size.y).max(1.0)).sqrt().min(1.0);
     let scale = if moving { fit * MOVING } else { fit };
-    (
-        (size.x * scale).max(1.0) as u32,
-        (size.y * scale).max(1.0) as u32,
-    )
+    ((size.x * scale).max(1.0) as u32, (size.y * scale).max(1.0) as u32)
 }
 
 fn image(picture: &Picture) -> ColorImage {
@@ -206,10 +162,7 @@ fn image(picture: &Picture) -> ColorImage {
             Color32::from_rgb(light, light, light.saturating_add(8))
         }
     };
-    ColorImage::new(
-        [picture.w as usize, picture.h as usize],
-        picture.shade.iter().map(grey).collect(),
-    )
+    ColorImage::new([picture.w as usize, picture.h as usize], picture.shade.iter().map(grey).collect())
 }
 
 fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
@@ -221,11 +174,7 @@ fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
     if response.dragged_by(PointerButton::Primary) && !ui.input(|i| i.modifiers.shift) {
         camera.orbit(-0.01 * f64::from(drag.x), 0.01 * f64::from(drag.y));
     } else if response.dragged() {
-        camera.pan(
-            f64::from(drag.x),
-            f64::from(drag.y),
-            f64::from(response.rect.height()),
-        );
+        camera.pan(f64::from(drag.x), f64::from(drag.y), f64::from(response.rect.height()));
     }
     if response.hovered() {
         let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
@@ -233,19 +182,10 @@ fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
     }
     if response.has_focus() {
         // Else egui moves the focus away on an arrow key. Tab still leaves.
-        let arrows = egui::EventFilter {
-            horizontal_arrows: true,
-            vertical_arrows: true,
-            ..Default::default()
-        };
+        let arrows = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
         ui.memory_mut(|m| m.set_focus_lock_filter(response.id, arrows));
         let pressed = |key| ui.input(|i| i.key_pressed(key));
-        for (key, azimuth, elevation) in [
-            (Key::ArrowLeft, -0.1, 0.0),
-            (Key::ArrowRight, 0.1, 0.0),
-            (Key::ArrowUp, 0.0, 0.1),
-            (Key::ArrowDown, 0.0, -0.1),
-        ] {
+        for (key, azimuth, elevation) in [(Key::ArrowLeft, -0.1, 0.0), (Key::ArrowRight, 0.1, 0.0), (Key::ArrowUp, 0.0, 0.1), (Key::ArrowDown, 0.0, -0.1)] {
             if pressed(key) {
                 camera.orbit(azimuth, elevation);
             }
@@ -255,20 +195,13 @@ fn steer(ui: &Ui, response: &egui::Response, camera: &mut Camera) {
 
 fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Response {
     let (rect, _) = ui.allocate_exact_size(ui.available_size().max(vec2(1.0, 1.0)), Sense::hover());
-    let response = ui.interact(
-        rect,
-        egui::Id::unique("sim-picture"),
-        Sense::click_and_drag(),
-    );
+    let response = ui.interact(rect, egui::Id::unique("sim-picture"), Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "3D picture of the stock"));
     let visuals = ui.visuals().clone();
-    ui.painter()
-        .rect_filled(rect, 0.0, look::view_ground(&visuals));
+    ui.painter().rect_filled(rect, 0.0, look::view_ground(&visuals));
     let engine = scene.engine.get_or_insert_with(|| Engine::spawn(playback));
     let (lo, hi) = playback.view_bounds();
-    let camera = scene
-        .camera
-        .get_or_insert_with(|| Camera::fit(lo, hi, f64::from(rect.width() / rect.height())));
+    let camera = scene.camera.get_or_insert_with(|| Camera::fit(lo, hi, f64::from(rect.width() / rect.height())));
     steer(ui, &response, camera);
     let camera = *camera;
     let now = ui.input(|i| i.time);
@@ -277,14 +210,10 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
     if scene.seen.replace(state).is_some_and(|last| last != state) {
         scene.moved = now;
     }
-    let moving = playback.transport.playing()
-        || response.dragged()
-        || (scene.moved > 0.0 && now - scene.moved < SETTLE);
+    let moving = playback.transport.playing() || response.dragged() || (scene.moved > 0.0 && now - scene.moved < SETTLE);
     let (w, h) = frame_of(rect.size(), moving);
     let driven = match engine {
-        Ok(engine) => engine
-            .drive(at, frac, camera, w, h)
-            .map(|new| (engine, new)),
+        Ok(engine) => engine.drive(at, frac, camera, w, h).map(|new| (engine, new)),
         Err(why) => Err(why.clone()),
     };
     let (engine, new) = match driven {
@@ -299,20 +228,13 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
         }
     };
     if moving || engine.busy() {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(30));
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(30));
     }
     if let Some(picture) = engine.picture() {
         if new {
             match &mut scene.texture {
                 Some(texture) => texture.set(image(picture), TextureOptions::LINEAR),
-                None => {
-                    scene.texture = Some(ui.ctx().load_texture(
-                        "sim-picture",
-                        image(picture),
-                        TextureOptions::LINEAR,
-                    ))
-                }
+                None => scene.texture = Some(ui.ctx().load_texture("sim-picture", image(picture), TextureOptions::LINEAR)),
             }
         }
         draw(ui, rect, playback, picture, scene.texture.as_ref());
@@ -320,13 +242,7 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
             machine(ui, rect, playback, picture);
         }
     } else {
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            "Drawing the stock...",
-            egui::TextStyle::Body.resolve(ui.style()),
-            visuals.text_color(),
-        );
+        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Drawing the stock...", egui::TextStyle::Body.resolve(ui.style()), visuals.text_color());
     }
     response
 }
@@ -342,13 +258,7 @@ fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
         Err(why) => {
             let font = egui::TextStyle::Small.resolve(ui.style());
             let at = rect.left_bottom() + vec2(4.0, -4.0);
-            painter.text(
-                at,
-                egui::Align2::LEFT_BOTTOM,
-                format!("The machine does not pose here: {why}"),
-                font,
-                ui.visuals().text_color(),
-            );
+            painter.text(at, egui::Align2::LEFT_BOTTOM, format!("The machine does not pose here: {why}"), font, ui.visuals().text_color());
             return;
         }
     };
@@ -356,12 +266,7 @@ fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
     let place = |(x, y): (f64, f64)| shown.min + vec2(x as f32, y as f32);
     let lines: Vec<_> = edges
         .iter()
-        .filter_map(|e| {
-            picture
-                .camera
-                .project_line([e.from, e.to], w, h)
-                .map(|[a, b]| (place(a), place(b), e.head))
-        })
+        .filter_map(|e| picture.camera.project_line([e.from, e.to], w, h).map(|[a, b]| (place(a), place(b), e.head)))
         .collect();
     for (a, b, _) in &lines {
         painter.line_segment([*a, *b], Stroke::new(2.0, Color32::from_black_alpha(140)));
@@ -375,66 +280,30 @@ fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
 /// Where a picture is shown in `rect`: fitted, its aspect kept.
 fn fitted(rect: Rect, picture: &Picture) -> Rect {
     let size = vec2(picture.w as f32, picture.h as f32);
-    Rect::from_center_size(
-        rect.center(),
-        size * (rect.width() / size.x).min(rect.height() / size.y),
-    )
+    Rect::from_center_size(rect.center(), size * (rect.width() / size.x).min(rect.height() / size.y))
 }
 
 /// The picture, fitted in `rect`, and the tool from the picture's own eye.
-fn draw(
-    ui: &Ui,
-    rect: Rect,
-    playback: &Playback,
-    picture: &Picture,
-    texture: Option<&TextureHandle>,
-) {
+fn draw(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture, texture: Option<&TextureHandle>) {
     let shown = fitted(rect, picture);
     let painter = ui.painter_at(rect);
     if let Some(texture) = texture {
-        painter.image(
-            texture.id(),
-            shown,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
+        painter.image(texture.id(), shown, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
     }
-    let holes = (picture.unresolved > 0)
-        .then(|| format!("{} pixels could not be drawn", picture.unresolved));
+    let holes = (picture.unresolved > 0).then(|| format!("{} pixels could not be drawn", picture.unresolved));
     let font = egui::TextStyle::Small.resolve(ui.style());
-    for (row, text) in playback
-        .behind(picture.at)
-        .into_iter()
-        .chain(holes)
-        .enumerate()
-    {
+    for (row, text) in playback.behind(picture.at).into_iter().chain(holes).enumerate() {
         let at = rect.left_top() + vec2(4.0, 4.0 + 16.0 * row as f32);
-        painter.text(
-            at,
-            egui::Align2::LEFT_TOP,
-            text,
-            font.clone(),
-            ui.visuals().text_color(),
-        );
+        painter.text(at, egui::Align2::LEFT_TOP, text, font.clone(), ui.visuals().text_color());
     }
-    let Some(tool) = playback.tool_at(picture.at, picture.frac) else {
-        return;
-    };
+    let Some(tool) = playback.tool_at(picture.at, picture.frac) else { return };
     let (w, h) = (f64::from(shown.width()), f64::from(shown.height()));
     // Dark under light, so that the lines read on any ground.
-    for stroke in [
-        Stroke::new(3.0, Color32::BLACK),
-        Stroke::new(1.0, Color32::WHITE),
-    ] {
+    for stroke in [Stroke::new(3.0, Color32::BLACK), Stroke::new(1.0, Color32::WHITE)] {
         for line in tool.outline(&picture.camera) {
             let points: Option<Vec<_>> = line
                 .iter()
-                .map(|p| {
-                    picture
-                        .camera
-                        .project(*p, w, h)
-                        .map(|(x, y)| shown.min + vec2(x as f32, y as f32))
-                })
+                .map(|p| picture.camera.project(*p, w, h).map(|(x, y)| shown.min + vec2(x as f32, y as f32)))
                 .collect();
             if let Some(points) = points {
                 painter.add(Shape::line(points, stroke));

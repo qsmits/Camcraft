@@ -39,29 +39,16 @@ pub(super) fn shows(world: &World, a: &Ahead) -> bool {
     let posted = || {
         let e = crate::model::find_by_name(world, &a.name)?;
         crate::model::operation_of(world, &e).filter(|op| !op.suppressed)?;
-        e.entity_view(world)
-            .try_get::<&crate::schema::Toolpath>(|t| !t.path.moves.is_empty())
+        e.entity_view(world).try_get::<&crate::schema::Toolpath>(|t| !t.path.moves.is_empty())
     };
     a.cut || posted().unwrap_or(false)
 }
 
 /// Where the operations ahead of the other folders are, in the frame of the operation: those that `takes` accepts. With each place,
 /// is it one of the first setup? No part is narrower there than the uncut block.
-pub(super) fn cut_ahead(
-    p: &Placing,
-    chain: &Chain,
-    turns: &[Vec<CarryTurn>],
-    takes: impl Fn(&Ahead) -> bool,
-) -> Vec<(V, bool)> {
-    let ops = chain
-        .segments
-        .iter()
-        .zip(turns)
-        .enumerate()
-        .flat_map(|(i, (s, t))| s.ops.iter().map(move |a| (a, t, i == 0)));
-    ops.filter(|(a, ..)| takes(a) && !p.with(a))
-        .flat_map(|(a, t, first)| p.places(a).into_iter().map(move |v| (turned(t, v), first)))
-        .collect()
+pub(super) fn cut_ahead(p: &Placing, chain: &Chain, turns: &[Vec<CarryTurn>], takes: impl Fn(&Ahead) -> bool) -> Vec<(V, bool)> {
+    let ops = chain.segments.iter().zip(turns).enumerate().flat_map(|(i, (s, t))| s.ops.iter().map(move |a| (a, t, i == 0)));
+    ops.filter(|(a, ..)| takes(a) && !p.with(a)).flat_map(|(a, t, first)| p.places(a).into_iter().map(move |v| (turned(t, v), first))).collect()
 }
 
 /// The places of [`cut_ahead`] and of [`shown_outside`] where `name` is not cut itself, each with what proves that it is on the first
@@ -70,11 +57,7 @@ pub(super) fn cut_ahead(
 ///
 /// # Errors
 /// As [`chain_of`].
-pub(crate) fn blocks_of_others_at(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-) -> Result<Vec<(V, Proof)>, String> {
+pub(crate) fn blocks_of_others_at(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<(V, Proof)>, String> {
     blocks_at(world, name, setup, false)
 }
 
@@ -83,21 +66,12 @@ pub(crate) fn blocks_of_others_at(
 ///
 /// # Errors
 /// As [`chain_of`].
-pub(crate) fn blocks_past_the_first(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-) -> Result<Vec<(V, Proof)>, String> {
+pub(crate) fn blocks_past_the_first(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<(V, Proof)>, String> {
     blocks_at(world, name, setup, true)
 }
 
 /// `own`: with the other copies of `name`.
-fn blocks_at(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-    own: bool,
-) -> Result<Vec<(V, Proof)>, String> {
+fn blocks_at(world: &World, name: &str, setup: Option<&str>, own: bool) -> Result<Vec<(V, Proof)>, String> {
     let p = Placing::of_each(world, name);
     if p.no_others() && !(own && p.own.iter().any(|(_, c)| !near(*c, [0.0; 3]))) {
         return Ok(Vec::new());
@@ -113,68 +87,31 @@ fn blocks_at(
     let (outside, on_own_box) = outside(world, &p, name, &chain, own);
     let ahead = ahead.into_iter().map(|(v, first)| (v, proof(first)));
     let outside = outside.into_iter().map(|v| (v, proof(!chain.crosses())));
-    let on_own_box = on_own_box
-        .into_iter()
-        .filter(|_| cut_behind)
-        .map(|v| (v, Proof::OwnBox));
-    Ok(elsewhere(
-        &p,
-        ahead.chain(outside).chain(on_own_box).collect(),
-        own,
-    ))
+    let on_own_box = on_own_box.into_iter().filter(|_| cut_behind).map(|v| (v, Proof::OwnBox));
+    Ok(elsewhere(&p, ahead.chain(outside).chain(on_own_box).collect(), own))
 }
 
 /// The box of the stock of `own`, where that setup has a box of its own: x0, x1, y0, y1, and z0, z1 with a second axis of no meaning.
 fn own_box(world: &World, own: Option<&str>, chain: &Chain) -> Option<(Rect, Rect)> {
-    let own = Some(own)
-        .filter(|s| !chain.crosses() && !crate::setup_stock::uses_carried_stock(world, *s))?;
+    let own = Some(own).filter(|s| !chain.crosses() && !crate::setup_stock::uses_carried_stock(world, *s))?;
     crate::stock_sim::stock_box_xy(world, own)?;
-    crate::stock_sim::stock_bounds(world, own)
-        .map(|(lo, hi)| ([lo.x, hi.x, lo.y, hi.y], [lo.z, hi.z, 0.0, 1.0]))
+    crate::stock_sim::stock_bounds(world, own).map(|(lo, hi)| ([lo.x, hi.x, lo.y, hi.y], [lo.z, hi.z, 0.0, 1.0]))
 }
 
 /// For the stamp: can a path that was made before #9402 have a verdict that took two blocks for one? So it is where two places are
 /// a rounding step nearer than the block is wide: the one of the setup's own, or one that stands there from an earlier setup (#9445).
 /// For a stock that is no box of the setup's own there is no proof, and it can.
-pub(super) fn a_step_under_the_width(
-    world: &World,
-    p: &Placing,
-    name: &str,
-    setup: Option<&str>,
-    chain: &Chain,
-) -> bool {
-    let Some((block, _)) = own_box(
-        world,
-        crate::setup::effective(world, setup).as_deref(),
-        chain,
-    ) else {
-        return true;
-    };
+pub(super) fn a_step_under_the_width(world: &World, p: &Placing, name: &str, setup: Option<&str>, chain: &Chain) -> bool {
+    let Some((block, _)) = own_box(world, crate::setup::effective(world, setup).as_deref(), chain) else { return true };
     let behind = super::BehindClip::of(world, name, setup);
     let short = |v: V| a_step_short(v, block, p.stretch) || behind.a_step_short(v);
-    let own: Vec<V> = std::iter::once([0.0; 3])
-        .chain(p.own.iter().map(|(_, c)| *c))
-        .collect();
+    let own: Vec<V> = std::iter::once([0.0; 3]).chain(p.own.iter().map(|(_, c)| *c)).collect();
     // More copies than that are not read one by one, and what is not read is held. Copy 1 does not count when it is off.
-    let read = if p.own.len() - usize::from(p.first_off) > MOST_COPIES {
-        &[]
-    } else {
-        own.as_slice()
-    };
-    let ahead = cut_ahead(p, chain, &turns_after(chain), |a| shows(world, a))
-        .into_iter()
-        .map(|(v, _)| v);
-    let shown = ahead
-        .chain(shown_outside(world, p, name, chain))
-        .map(|v| (v, Proof::Part))
-        .collect();
-    elsewhere(p, shown, false)
-        .into_iter()
-        .any(|(v, _)| short(v))
-        || read
-            .iter()
-            .enumerate()
-            .any(|(i, a)| read[..i].iter().any(|b| short(sub(*a, *b))))
+    let read = if p.own.len() - usize::from(p.first_off) > MOST_COPIES { &[] } else { own.as_slice() };
+    let ahead = cut_ahead(p, chain, &turns_after(chain), |a| shows(world, a)).into_iter().map(|(v, _)| v);
+    let shown = ahead.chain(shown_outside(world, p, name, chain)).map(|v| (v, Proof::Part)).collect();
+    elsewhere(p, shown, false).into_iter().any(|(v, _)| short(v))
+        || read.iter().enumerate().any(|(i, a)| read[..i].iter().any(|b| short(sub(*a, *b))))
 }
 
 /// The places of the other folders that the chain does not have, where `name` is not cut itself, in the frame of `name`: of the
@@ -191,35 +128,16 @@ pub(super) fn shown_outside(world: &World, p: &Placing, name: &str, chain: &Chai
         return Vec::new();
     }
     let places = outside(world, p, name, chain, false).0;
-    elsewhere(
-        p,
-        places.into_iter().map(|v| (v, Proof::Part)).collect(),
-        false,
-    )
-    .into_iter()
-    .map(|(v, _)| v)
-    .collect()
+    elsewhere(p, places.into_iter().map(|v| (v, Proof::Part)).collect(), false).into_iter().map(|(v, _)| v).collect()
 }
 
 /// The places of [`shown_outside`], and the ones that it leaves out because they are on the box of the setup's own. Each one as it is
 /// shown, also twice and also where `name` is cut itself. `with_own`: with the copies of `name`, which need the same proof.
-fn outside(
-    world: &World,
-    p: &Placing,
-    name: &str,
-    chain: &Chain,
-    with_own: bool,
-) -> (Vec<V>, Vec<V>) {
+fn outside(world: &World, p: &Placing, name: &str, chain: &Chain, with_own: bool) -> (Vec<V>, Vec<V>) {
     let none = (Vec::new(), Vec::new());
     let order = crate::setup::operation_order(world);
-    let setup_of =
-        |op: &crate::schema::Operation| crate::setup::effective(world, op.setup.as_deref());
-    let Some((at, op)) = order
-        .iter()
-        .enumerate()
-        .find(|(_, (n, _))| n == name)
-        .and_then(|(i, (_, e))| Some((i, crate::model::operation_of(world, e)?)))
-    else {
+    let setup_of = |op: &crate::schema::Operation| crate::setup::effective(world, op.setup.as_deref());
+    let Some((at, op)) = order.iter().enumerate().find(|(_, (n, _))| n == name).and_then(|(i, (_, e))| Some((i, crate::model::operation_of(world, e)?))) else {
         return none;
     };
     let own = setup_of(&op);
@@ -231,58 +149,26 @@ fn outside(
     let mut way = (own.clone(), Some(Vec::new()));
     for (i, (n, e)) in order.iter().enumerate().filter(|(i, _)| *i != at) {
         let shifts = p.places_in_others(n);
-        let Some(op) =
-            crate::model::operation_of(world, e).filter(|op| !op.suppressed && !shifts.is_empty())
-        else {
-            continue;
-        };
+        let Some(op) = crate::model::operation_of(world, e).filter(|op| !op.suppressed && !shifts.is_empty()) else { continue };
         let (setup, later) = (setup_of(&op), i > at);
         // The chain has the operations ahead from its first setup on.
-        if !later
-            && number(setup.as_deref())
-                .zip(start)
-                .is_none_or(|(setup, start)| setup >= start)
-        {
+        if !later && number(setup.as_deref()).zip(start).is_none_or(|(setup, start)| setup >= start) {
             continue;
         }
         if way.0 != setup {
-            let (from, to) = if later {
-                (&own, &setup)
-            } else {
-                (&setup, &own)
-            };
-            way = (
-                setup.clone(),
-                stays_on(world, from.as_deref(), to.as_deref()),
-            );
+            let (from, to) = if later { (&own, &setup) } else { (&setup, &own) };
+            way = (setup.clone(), stays_on(world, from.as_deref(), to.as_deref()));
         }
         if let Some(turns) = &way.1 {
-            let here = |v: V| {
-                if later {
-                    back(turns, v)
-                } else {
-                    turned(turns, v)
-                }
-            };
-            places.extend(shifts.iter().map(|v| {
-                if turns.is_empty() {
-                    *v
-                } else {
-                    here(*v).map(level)
-                }
-            }));
+            let here = |v: V| if later { back(turns, v) } else { turned(turns, v) };
+            places.extend(shifts.iter().map(|v| if turns.is_empty() { *v } else { here(*v).map(level) }));
         }
     }
     let plate = own_box(world, own.as_deref(), chain);
     // Two boxes that are not one stand at least one box apart along an axis. A turned setup can have its copies along Z of this one, and a
     // pitch can be the height of the block, rounded (#9402).
     let behind = super::BehindClip::of(world, name, own.as_deref());
-    let on_the_first = |v: &V| {
-        behind.one_block(*v)
-            && plate.is_some_and(|(xy, z)| {
-                in_one_block(*v, xy, p.stretch) && in_one_block([v[2], 0.0, 0.0], z, p.stretch)
-            })
-    };
+    let on_the_first = |v: &V| behind.one_block(*v) && plate.is_some_and(|(xy, z)| in_one_block(*v, xy, p.stretch) && in_one_block([v[2], 0.0, 0.0], z, p.stretch));
     let (on_own_box, places) = places.into_iter().partition(on_the_first);
     (places, on_own_box)
 }
@@ -292,35 +178,17 @@ fn outside(
 ///
 /// The way of the program sim is one step where that gives the same stock ([`crate::stock_sim::route`]). For a setup that is turned back
 /// into the hold of `from` that step is a clip, and the stock goes there from setup to setup. So each of the two ways shows the block.
-pub(super) fn stays_on(
-    world: &World,
-    from: Option<&str>,
-    to: Option<&str>,
-) -> Option<Vec<CarryTurn>> {
-    turns_through(
-        world,
-        from,
-        &crate::stock_sim::route::route(world, from, to),
-    )
-    .or_else(|| {
+pub(super) fn stays_on(world: &World, from: Option<&str>, to: Option<&str>) -> Option<Vec<CarryTurn>> {
+    turns_through(world, from, &crate::stock_sim::route::route(world, from, to)).or_else(|| {
         let names = crate::setup::names(world);
         let at = |setup: Option<&str>| names.iter().position(|n| Some(n.as_str()) == setup);
-        let way: Vec<_> = names
-            .get(at(from)? + 1..=at(to)?)?
-            .iter()
-            .cloned()
-            .map(Some)
-            .collect();
+        let way: Vec<_> = names.get(at(from)? + 1..=at(to)?)?.iter().cloned().map(Some).collect();
         turns_through(world, from, &way)
     })
 }
 
 /// The turns into the setups of `way`, from `own` on. None if the stock does not stay on the table in one of them.
-fn turns_through(
-    world: &World,
-    own: Option<&str>,
-    way: &[Option<String>],
-) -> Option<Vec<CarryTurn>> {
+fn turns_through(world: &World, own: Option<&str>, way: &[Option<String>]) -> Option<Vec<CarryTurn>> {
     let from = std::iter::once(own).chain(way.iter().map(Option::as_deref));
     let mut turns = Vec::new();
     for (from, to) in from.zip(way) {
@@ -337,17 +205,12 @@ fn turns_through(
 
 /// A turn leaves float noise where the shift has no part along an axis, and a place on the level of the first one must be on it.
 pub(super) fn level(v: f64) -> f64 {
-    if near([v, 0.0, 0.0], [0.0; 3]) {
-        0.0
-    } else {
-        v
-    }
+    if near([v, 0.0, 0.0], [0.0; 3]) { 0.0 } else { v }
 }
 
 /// Each of `places` one time, less the first one and, without `own`, less the ones where the operation itself is cut.
 fn elsewhere(p: &Placing, mut places: Vec<(V, Proof)>, own: bool) -> Vec<(V, Proof)> {
-    places
-        .retain(|(v, _)| !near(*v, [0.0; 3]) && (own || !p.own.iter().any(|(_, c)| near(*c, *v))));
+    places.retain(|(v, _)| !near(*v, [0.0; 3]) && (own || !p.own.iter().any(|(_, c)| near(*c, *v))));
     one_each(places)
 }
 
@@ -358,11 +221,7 @@ fn one_each(mut places: Vec<(V, Proof)>) -> Vec<(V, Proof)> {
     places.dedup_by(|a, b| {
         let same = near(a.0, b.0);
         if same {
-            b.1 = if a.1 == b.1 {
-                a.1
-            } else {
-                a.1.min(b.1).max(Proof::Part)
-            };
+            b.1 = if a.1 == b.1 { a.1 } else { a.1.min(b.1).max(Proof::Part) };
         }
         same
     });
@@ -373,16 +232,8 @@ fn one_each(mut places: Vec<(V, Proof)>) -> Vec<(V, Proof)> {
 ///
 /// # Errors
 /// As [`chain_of`].
-pub(crate) fn places_of_others(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-) -> Result<Vec<V>, String> {
-    Ok(blocks_of_others_at(world, name, setup)?
-        .into_iter()
-        .filter(|(_, proof)| *proof != Proof::OwnBox)
-        .map(|(v, _)| v)
-        .collect())
+pub(crate) fn places_of_others(world: &World, name: &str, setup: Option<&str>) -> Result<Vec<V>, String> {
+    Ok(blocks_of_others_at(world, name, setup)?.into_iter().filter(|(_, proof)| *proof != Proof::OwnBox).map(|(v, _)| v).collect())
 }
 
 #[cfg(test)]

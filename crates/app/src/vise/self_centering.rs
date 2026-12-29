@@ -59,11 +59,7 @@ impl SelfCentering {
     /// step's ledge, or 0 (on the floor) when there is no step.
     #[must_use]
     pub fn seat(&self, jaw_height: f64) -> f64 {
-        if self.has_grip() {
-            jaw_height - self.grip_depth
-        } else {
-            0.0
-        }
+        if self.has_grip() { jaw_height - self.grip_depth } else { 0.0 }
     }
 }
 
@@ -116,54 +112,10 @@ const fn sc(
 /// range (min, max), overall length, overall width, body height (table to
 /// floor). Typical values; see the decision file for the sources.
 pub const SIZES: &[ViseSize] = &[
-    sc(
-        "52 mm self-centering",
-        52.0,
-        10.0,
-        8.0,
-        15.0,
-        3.5,
-        38.5,
-        75.0,
-        52.0,
-        28.0,
-    ),
-    sc(
-        "75 mm self-centering",
-        75.0,
-        12.0,
-        12.0,
-        25.0,
-        0.0,
-        40.0,
-        100.0,
-        75.0,
-        44.0,
-    ),
-    sc(
-        "80 mm self-centering",
-        80.0,
-        15.0,
-        12.0,
-        25.0,
-        0.0,
-        127.0,
-        182.0,
-        80.0,
-        50.0,
-    ),
-    sc(
-        "125 mm self-centering",
-        125.0,
-        20.0,
-        15.0,
-        25.0,
-        0.0,
-        208.0,
-        260.0,
-        125.0,
-        69.0,
-    ),
+    sc("52 mm self-centering", 52.0, 10.0, 8.0, 15.0, 3.5, 38.5, 75.0, 52.0, 28.0),
+    sc("75 mm self-centering", 75.0, 12.0, 12.0, 25.0, 0.0, 40.0, 100.0, 75.0, 44.0),
+    sc("80 mm self-centering", 80.0, 15.0, 12.0, 25.0, 0.0, 127.0, 182.0, 80.0, 50.0),
+    sc("125 mm self-centering", 125.0, 20.0, 15.0, 25.0, 0.0, 208.0, 260.0, 125.0, 69.0),
 ];
 
 /// The self-centering vise law; refusals name the dimension.
@@ -302,16 +254,8 @@ fn check_grip(p: &ViseParams, sc: &SelfCentering) -> Result<(), String> {
 #[must_use]
 pub fn profile(p: &ViseParams, sc: &SelfCentering) -> Vec<(f64, f64)> {
     let half_len = 0.5 * p.length;
-    let face = if p.opening * 0.5 < SNAP {
-        0.0
-    } else {
-        0.5 * p.opening
-    };
-    let back = if half_len - (face + p.jaw_body_depth) < SNAP {
-        half_len
-    } else {
-        face + p.jaw_body_depth
-    };
+    let face = if p.opening * 0.5 < SNAP { 0.0 } else { 0.5 * p.opening };
+    let back = if half_len - (face + p.jaw_body_depth) < SNAP { half_len } else { face + p.jaw_body_depth };
     let jh = p.jaw_height;
     // The +y jaw, walked from its back foot up, over and down its face.
     let mut jaw = vec![(back, 0.0), (back, jh)];
@@ -402,21 +346,12 @@ fn in_range(p: &ViseParams, sc: &SelfCentering, across: f64) -> Result<(), Strin
     if !across.is_finite() || across <= 0.0 {
         return Err("the stock has no width to clamp".into());
     }
-    let range = format!(
-        "the {} vise clamps {:.3}-{:.3} mm",
-        p.base_name(),
-        sc.min_opening,
-        p.max_opening
-    );
+    let range = format!("the {} vise clamps {:.3}-{:.3} mm", p.base_name(), sc.min_opening, p.max_opening);
     if across > p.max_opening {
-        return Err(format!(
-            "the stock is {across:.3} mm across the jaws, wider than its clamping range: {range}"
-        ));
+        return Err(format!("the stock is {across:.3} mm across the jaws, wider than its clamping range: {range}"));
     }
     if across < sc.min_opening {
-        return Err(format!(
-            "the stock is {across:.3} mm across the jaws, narrower than its clamping range: {range}"
-        ));
+        return Err(format!("the stock is {across:.3} mm across the jaws, narrower than its clamping range: {range}"));
     }
     Ok(())
 }
@@ -424,39 +359,20 @@ fn in_range(p: &ViseParams, sc: &SelfCentering, across: f64) -> Result<(), Strin
 /// Fit at identity rotation to stock box `stock`: the vise centred on the
 /// stock in x and y, the seat under it (the floor, or a grip step's
 /// ledge with the floor that much lower), the jaws closed to its y extent.
-pub fn fit_to_stock(
-    p: &ViseParams,
-    sc: &SelfCentering,
-    stock: &Aabb,
-) -> Result<(ViseParams, Location), String> {
+pub fn fit_to_stock(p: &ViseParams, sc: &SelfCentering, stock: &Aabb) -> Result<(ViseParams, Location), String> {
     let across = stock.max.y - stock.min.y;
     in_range(p, sc, across)?;
     let fitted = p.with_opening(across);
     fitted.check()?;
-    let pos = Point3::new(
-        0.5 * (stock.min.x + stock.max.x),
-        0.5 * (stock.min.y + stock.max.y),
-        stock.min.z,
-    );
-    Ok((
-        fitted,
-        Location {
-            pos,
-            rot: IDENTITY_Q,
-        },
-    ))
+    let pos = Point3::new(0.5 * (stock.min.x + stock.max.x), 0.5 * (stock.min.y + stock.max.y), stock.min.z);
+    Ok((fitted, Location { pos, rot: IDENTITY_Q }))
 }
 
 /// The opening that closes the jaws on stock box `stock` for the vise at
 /// `pose`, measured along its screw. Both jaws close on the centre, so a
 /// stock off that centre is refused by name - drawing the jaws at its far
 /// side would leave the near jaw's steel short of where it really stops.
-pub fn opening_from_stock(
-    p: &ViseParams,
-    sc: &SelfCentering,
-    pose: &Location,
-    stock: &Aabb,
-) -> Result<f64, String> {
+pub fn opening_from_stock(p: &ViseParams, sc: &SelfCentering, pose: &Location, stock: &Aabb) -> Result<f64, String> {
     let inv = quat_conjugate(pose.rot);
     let (mut lo, mut hi) = (f64::MAX, f64::MIN);
     for k in 0..8 {
@@ -465,10 +381,7 @@ pub fn opening_from_stock(
             if k & 2 == 0 { stock.min.y } else { stock.max.y },
             if k & 4 == 0 { stock.min.z } else { stock.max.z },
         );
-        let local = quat_rotate_point(
-            inv,
-            Point3::new(c.x - pose.pos.x, c.y - pose.pos.y, c.z - pose.pos.z),
-        );
+        let local = quat_rotate_point(inv, Point3::new(c.x - pose.pos.x, c.y - pose.pos.y, c.z - pose.pos.z));
         lo = lo.min(local.y);
         hi = hi.max(local.y);
     }

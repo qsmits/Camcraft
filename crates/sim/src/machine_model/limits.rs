@@ -11,7 +11,7 @@
 use std::fmt;
 
 use super::urdf::AxisKind;
-use super::{MachineModel, pose};
+use super::{pose, MachineModel};
 
 /// A joint value at most this far past a stop is not past it (mm or
 /// degrees): float dust of the unit conversion.
@@ -50,11 +50,7 @@ pub struct LimitFinding {
 pub(super) fn shown(v: f64) -> String {
     let s = format!("{v:.6}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s == "-0" {
-        "0".to_owned()
-    } else {
-        s.to_owned()
-    }
+    if s == "-0" { "0".to_owned() } else { s.to_owned() }
 }
 
 fn unit(kind: AxisKind) -> &'static str {
@@ -93,9 +89,7 @@ impl MachineModel {
         let stated = pose::joint_values(&self.links, &self.drives, values)?;
         let mut out = Vec::new();
         for lim in &self.limits {
-            let Some(Some(q)) = stated.get(lim.part).copied() else {
-                continue;
-            };
+            let Some(Some(q)) = stated.get(lim.part).copied() else { continue };
             if q < lim.lower - STOP_DUST || q > lim.upper + STOP_DUST {
                 out.push(LimitFinding {
                     axis: lim.axis.clone(),

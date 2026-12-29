@@ -23,10 +23,7 @@ fn def(base: &str, patch: Value) -> Value {
 }
 
 fn spot() -> Value {
-    def(
-        "DR-0600",
-        json!({ "kind": "spot_drill", "tip_angle": 90.0, "flute_len": 12.0 }),
-    )
+    def("DR-0600", json!({ "kind": "spot_drill", "tip_angle": 90.0, "flute_len": 12.0 }))
 }
 
 fn center() -> Value {
@@ -37,23 +34,14 @@ fn center() -> Value {
 }
 
 fn library(version: u64, tools: &[(&str, Value)]) -> String {
-    let tools: Vec<Value> = tools
-        .iter()
-        .map(|(n, d)| json!({ "name": n, "definition": d }))
-        .collect();
-    json!({ "format": "camcraft-tools", "version": version, "units": "mm", "tools": tools })
-        .to_string()
+    let tools: Vec<Value> = tools.iter().map(|(n, d)| json!({ "name": n, "definition": d })).collect();
+    json!({ "format": "camcraft-tools", "version": version, "units": "mm", "tools": tools }).to_string()
 }
 
 #[test]
 fn a_spot_drill_and_a_center_drill_save_and_reload_in_a_library_and_a_project() {
     let (w, mut h) = world_with(&[]);
-    import(
-        &w,
-        &mut h,
-        &library(10, &[("SD", spot()), ("CD", center())]),
-    )
-    .expect("a version 10 library is read");
+    import(&w, &mut h, &library(10, &[("SD", spot()), ("CD", center())])).expect("a version 10 library is read");
     let sd = tool_named(&w, "SD").expect("the spot drill landed");
     assert_eq!(sd.kind.to_string(), "spot drill");
     assert_eq!(sd.tip_angle, 90.0);
@@ -63,11 +51,7 @@ fn a_spot_drill_and_a_center_drill_save_and_reload_in_a_library_and_a_project() 
 
     let out = export_tool_library(&w).expect("export");
     let doc: Value = serde_json::from_str(&out).expect("json");
-    assert_eq!(
-        doc["version"],
-        json!(10),
-        "a library with a spot kind says version 10"
-    );
+    assert_eq!(doc["version"], json!(10), "a library with a spot kind says version 10");
     let back = parse_tool_library(&out).expect("the export reads back");
     let named = |n: &str| back.iter().find(|t| t.name == n).map(|t| t.tool.clone());
     assert_eq!(named("SD"), Some(sd.clone()));
@@ -88,70 +72,26 @@ fn a_library_without_the_spot_kinds_keeps_its_older_version_and_an_older_file_lo
     let (w, _) = world_with(&tools);
     let out = export_tool_library(&w).expect("export");
     let doc: Value = serde_json::from_str(&out).expect("json");
-    assert_eq!(
-        doc["version"],
-        json!(1),
-        "no spot kind: the older number stays"
-    );
-    assert_eq!(
-        parse_tool_library(&out)
-            .expect("an older library loads")
-            .len(),
-        2
-    );
+    assert_eq!(doc["version"], json!(1), "no spot kind: the older number stays");
+    assert_eq!(parse_tool_library(&out).expect("an older library loads").len(), 2);
     // The newest older number still reads.
     let nine = library(9, &[("DR", def("DR-0600", json!({})))]);
-    assert_eq!(
-        parse_tool_library(&nine)
-            .expect("a version 9 library loads")
-            .len(),
-        1
-    );
+    assert_eq!(parse_tool_library(&nine).expect("a version 9 library loads").len(), 1);
 }
 
 #[test]
 fn the_spot_kinds_refuse_numbers_that_make_no_tool_by_name() {
     let cases = [
-        (
-            def("DR-0600", json!({ "kind": "spot_drill", "tip_angle": 0.0 })),
-            "point angle",
-        ),
-        (
-            def(
-                "DR-0600",
-                json!({ "kind": "spot_drill", "tip_angle": 180.0 }),
-            ),
-            "tip angle",
-        ),
-        (
-            def(
-                "DR-0600",
-                json!({ "kind": "center_drill", "tip_angle": 60.0, "tip_diameter": 0.0, "width": 3.0 }),
-            ),
-            "pilot diameter",
-        ),
-        (
-            def(
-                "DR-0600",
-                json!({ "kind": "center_drill", "tip_angle": 60.0, "tip_diameter": 2.0, "width": 0.0 }),
-            ),
-            "pilot length",
-        ),
-        (
-            def(
-                "DR-0600",
-                json!({ "kind": "center_drill", "tip_angle": 0.0, "tip_diameter": 2.0, "width": 3.0 }),
-            ),
-            "cone angle",
-        ),
+        (def("DR-0600", json!({ "kind": "spot_drill", "tip_angle": 0.0 })), "point angle"),
+        (def("DR-0600", json!({ "kind": "spot_drill", "tip_angle": 180.0 })), "tip angle"),
+        (def("DR-0600", json!({ "kind": "center_drill", "tip_angle": 60.0, "tip_diameter": 0.0, "width": 3.0 })), "pilot diameter"),
+        (def("DR-0600", json!({ "kind": "center_drill", "tip_angle": 60.0, "tip_diameter": 2.0, "width": 0.0 })), "pilot length"),
+        (def("DR-0600", json!({ "kind": "center_drill", "tip_angle": 0.0, "tip_diameter": 2.0, "width": 3.0 })), "cone angle"),
     ];
     for (d, word) in cases {
         let (w, mut h) = world_with(&[]);
         let err = import(&w, &mut h, &library(10, &[("T", d.clone())])).expect_err("refused");
-        assert!(
-            err.contains(word),
-            "{d}: the refusal names the {word}: {err}"
-        );
+        assert!(err.contains(word), "{d}: the refusal names the {word}: {err}");
         assert!(tool_names(&w).is_empty(), "nothing landed");
     }
 }
@@ -172,37 +112,21 @@ fn spot_to_rides_the_project_file_and_the_older_cycle_words_still_read() {
         plunge_feed: 50.0,
         holes: vec![],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     };
     let j = project::params_to_json(&p);
-    assert_eq!(
-        j["drill"]["cycle"],
-        json!({ "spot_to": { "mouth": 6.35 } }),
-        "{j}"
-    );
+    assert_eq!(j["drill"]["cycle"], json!({ "spot_to": { "mouth": 6.35 } }), "{j}");
     let back = project::params_from_json(&j).expect("reads back");
     assert_eq!(back, p);
     // An older file's words keep their meaning.
-    for (word, want) in [
-        ("spot", CycleChoice::Spot),
-        ("auto", CycleChoice::Auto),
-        ("deep", CycleChoice::Deep),
-    ] {
+    for (word, want) in [("spot", CycleChoice::Spot), ("auto", CycleChoice::Auto), ("deep", CycleChoice::Deep)] {
         let mut old = j.clone();
         old["drill"]["cycle"] = json!(word);
         let read = project::params_from_json(&old).expect("an older cycle word reads");
-        assert!(
-            matches!(&read, camcraft_app::operation::OpParams::Drill { cycle, .. } if *cycle == want),
-            "{word}"
-        );
+        assert!(matches!(&read, camcraft_app::operation::OpParams::Drill { cycle, .. } if *cycle == want), "{word}");
     }
     if let camcraft_app::operation::OpParams::Drill { cycle, .. } = &mut p {
         *cycle = CycleChoice::Spot;
     }
-    assert_eq!(
-        project::params_to_json(&p)["drill"]["cycle"],
-        json!("spot"),
-        "a plain spot writes as before"
-    );
+    assert_eq!(project::params_to_json(&p)["drill"]["cycle"], json!("spot"), "a plain spot writes as before");
 }

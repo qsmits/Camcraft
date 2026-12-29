@@ -62,13 +62,7 @@ fn step_files_in(dir: &str) -> Vec<String> {
                     let l = n.to_ascii_lowercase();
                     l.ends_with(".step") || l.ends_with(".stp")
                 })
-                .map(|n| {
-                    if dir.is_empty() {
-                        n
-                    } else {
-                        format!("{dir}/{n}")
-                    }
-                })
+                .map(|n| if dir.is_empty() { n } else { format!("{dir}/{n}") })
                 .collect()
         })
         .unwrap_or_default()
@@ -128,25 +122,14 @@ fn read_one(file: &str, unit: f64, truck: &Truck) -> Reading {
             if let Some(w) = whole(r) {
                 println!(
                     "  solidcore  solids={} V={:.6} A={:.6} box={:?}..{:?} gap={:.2e} units={:?} ({t_sc:.1?})",
-                    w.solids,
-                    w.measure.volume,
-                    w.area,
-                    w.measure.min,
-                    w.measure.max,
-                    w.gap,
+                    w.solids, w.measure.volume, w.area, w.measure.min, w.measure.max, w.gap,
                     r.length_units_mm
                 );
             } else {
-                println!(
-                    "  solidcore  no solid, units={:?} ({t_sc:.1?})",
-                    r.length_units_mm
-                );
+                println!("  solidcore  no solid, units={:?} ({t_sc:.1?})", r.length_units_mm);
             }
             for f in &r.refused {
-                println!(
-                    "  solidcore  refused #{} at {}: {}",
-                    f.item, f.stage, f.reason
-                );
+                println!("  solidcore  refused #{} at {}: {}", f.item, f.stage, f.reason);
             }
             for n in r.notes.iter().chain(r.solids.iter().flat_map(|s| &s.notes)) {
                 println!("  solidcore  note: {n}");
@@ -172,14 +155,8 @@ fn read_one(file: &str, unit: f64, truck: &Truck) -> Reading {
         Err(e) => println!("  sc-tess    Err {e}"),
         Ok(m) => println!(
             "  sc-tess    V={:.6} A={:.6} box={:?}..{:?} tris={} open={} left out={:?} over tolerance={} ({t_tess:.1?})",
-            m.mesh.volume,
-            m.mesh.area,
-            m.mesh.min,
-            m.mesh.max,
-            m.mesh.triangles,
-            m.mesh.open_edges,
-            m.refused_faces,
-            m.over_tolerance
+            m.mesh.volume, m.mesh.area, m.mesh.min, m.mesh.max, m.mesh.triangles,
+            m.mesh.open_edges, m.refused_faces, m.over_tolerance
         ),
     }
     let reading = Reading {
@@ -187,10 +164,7 @@ fn read_one(file: &str, unit: f64, truck: &Truck) -> Reading {
         import: import_verdict(unit, &sc, truck),
         mesh: mesh_verdict(&sc, truck, &tess),
     };
-    println!(
-        "  verdict    import: {} | mesh: {}",
-        reading.import, reading.mesh
-    );
+    println!("  verdict    import: {} | mesh: {}", reading.import, reading.mesh);
     reading
 }
 
@@ -270,32 +244,15 @@ per_file! {
 #[test]
 fn step_files_agree_or_refuse_by_name() {
     let files = step_files();
-    assert!(
-        !files.is_empty(),
-        "no STEP fixtures under {:?}",
-        models_dir()
-    );
+    assert!(!files.is_empty(), "no STEP fixtures under {:?}", models_dir());
     let pinned: Vec<&str> = ROWS.iter().map(|r| r.file).collect();
-    assert_eq!(
-        files, pinned,
-        "a fixture has no row, or a row has no fixture - re-triage"
-    );
-    assert_eq!(
-        TESTED,
-        pinned.as_slice(),
-        "every row needs its own test in per_file!"
-    );
+    assert_eq!(files, pinned, "a fixture has no row, or a row has no fixture - re-triage");
+    assert_eq!(TESTED, pinned.as_slice(), "every row needs its own test in per_file!");
     // A new subdirectory of STEP fixtures is read here or named as another bench's.
     for d in step_dirs() {
-        assert!(
-            BENCH_DIRS.contains(&d.as_str()) || OTHER_BENCH_DIRS.contains(&d.as_str()),
-            "testdata/models/{d} holds STEP files that no bench pins"
-        );
+        assert!(BENCH_DIRS.contains(&d.as_str()) || OTHER_BENCH_DIRS.contains(&d.as_str()), "testdata/models/{d} holds STEP files that no bench pins");
     }
-    assert!(
-        files.iter().any(|f| f.starts_with("edm/")),
-        "the EDM test parts are in the bench"
-    );
+    assert!(files.iter().any(|f| f.starts_with("edm/")), "the EDM test parts are in the bench");
 }
 
 /// The recorded truck side (#2790) keeps its shape and the findings that
@@ -310,19 +267,13 @@ fn recorded_truck_readings_keep_their_findings() {
     let truck = |file: &str| ROWS.iter().find(|r| r.file == file).map(|r| &r.truck);
     match truck("bspline_discontinuous.step") {
         Some(Truck::Refused(e)) => {
-            assert!(
-                e.contains("B-spline surface) not meshed: its subdivision did not converge"),
-                "{e}"
-            );
+            assert!(e.contains("B-spline surface) not meshed: its subdivision did not converge"), "{e}");
         }
         _ => panic!("bspline_discontinuous.step: the runaway face is not a recorded refusal"),
     }
     for file in ["short_units_inch.step", "short_units_metre.step"] {
         assert!(
-            matches!(
-                truck(file),
-                Some(Truck::Refused("a shell's mesh is not finite"))
-            ),
+            matches!(truck(file), Some(Truck::Refused("a shell's mesh is not finite"))),
             "{file}: the recorded short-name refusal changed"
         );
     }
@@ -344,8 +295,7 @@ fn recorded_truck_readings_keep_their_findings() {
         match &row.truck {
             Truck::Refused(e) => assert!(!e.is_empty(), "{}: a refusal with no reason", row.file),
             Truck::NotRecorded => assert!(
-                row.import.starts_with("no truck reading")
-                    || row.import.starts_with("solidcore refuses"),
+                row.import.starts_with("no truck reading") || row.import.starts_with("solidcore refuses"),
                 "{}: a fixture with no truck reading has a truck verdict",
                 row.file
             ),
@@ -358,21 +308,9 @@ fn recorded_truck_readings_keep_their_findings() {
                 chord_mm,
                 ..
             } => {
-                let finite = [*volume, *area, *chord_mm]
-                    .iter()
-                    .chain(min)
-                    .chain(max)
-                    .all(|v| v.is_finite());
-                assert!(
-                    finite && *shells > 0,
-                    "{}: a recorded mesh that is not finite",
-                    row.file
-                );
-                assert!(
-                    (0..3).all(|i| min[i] <= max[i]),
-                    "{}: a recorded box inside out",
-                    row.file
-                );
+                let finite = [*volume, *area, *chord_mm].iter().chain(min).chain(max).all(|v| v.is_finite());
+                assert!(finite && *shells > 0, "{}: a recorded mesh that is not finite", row.file);
+                assert!((0..3).all(|i| min[i] <= max[i]), "{}: a recorded box inside out", row.file);
                 assert!(
                     *chord_mm > 0.0 && *chord_mm <= 2.0 * CHORD_MM,
                     "{}: a recorded chord of {chord_mm} mm",

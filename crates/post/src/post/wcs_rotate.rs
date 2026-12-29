@@ -16,9 +16,9 @@ fn rotate_xy(x: f64, y: f64, ox: f64, oy: f64, s_y: f64, c_y: f64) -> (f64, f64)
 }
 
 pub(super) fn read_finite(v: &Value, name: &str) -> Result<f64, PostError> {
-    v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
-        PostError::Refused(format!("stream parameter {name} must be a finite number"))
-    })
+    v.as_f64()
+        .filter(|x| x.is_finite())
+        .ok_or_else(|| PostError::Refused(format!("stream parameter {name} must be a finite number")))
 }
 
 pub(super) fn chunk_bounds(records: &[Record]) -> Vec<(usize, usize)> {
@@ -51,8 +51,7 @@ fn check_section_supported(chunk: &[Record]) -> Result<(), PostError> {
             }
             Record::Param { name, .. } if name == "EdmCondition" || name == "SinkerCondition" => {
                 return Err(PostError::Refused(
-                    "EDM on a rotated work offset is not supported yet - use an unrotated setup"
-                        .into(),
+                    "EDM on a rotated work offset is not supported yet - use an unrotated setup".into(),
                 ));
             }
             Record::Param { name, .. } if name == "LiveTool" => {
@@ -67,8 +66,7 @@ fn check_section_supported(chunk: &[Record]) -> Result<(), PostError> {
             }
             Record::Move(m) if m.center.is_some() && !m.plane.is_xy() => {
                 return Err(PostError::Refused(
-                    "an XZ/YZ (G18/G19) arc inside a rotated work offset cannot rotate in XY"
-                        .into(),
+                    "an XZ/YZ (G18/G19) arc inside a rotated work offset cannot rotate in XY".into(),
                 ));
             }
             _ => {}
@@ -80,10 +78,7 @@ fn check_section_supported(chunk: &[Record]) -> Result<(), PostError> {
 fn check_control_capabilities(mch: &Value, s: &Script) -> Result<(), PostError> {
     let mch_ok = mch.get("coordinateRotation").and_then(Value::as_bool) == Some(true);
     if !mch_ok {
-        let model = mch
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or("mounted machine");
+        let model = mch.get("name").and_then(Value::as_str).unwrap_or("mounted machine");
         return Err(PostError::Refused(format!(
             "WcsRotation Control (G68 / ROT) requires controller.coordinate_rotation: true in '{model}' - choose Bake into XY or declare coordinate_rotation in the machine file"
         )));
@@ -107,14 +102,14 @@ fn check_control_capabilities(mch: &Value, s: &Script) -> Result<(), PostError> 
 
 fn parse_mode(param_mode: Option<&Value>, options: &Value) -> Result<bool, PostError> {
     let word = match param_mode {
-        Some(v) => v.as_str().ok_or_else(|| {
-            PostError::Refused(format!("WcsRotationMode must be a string, got {v}"))
-        })?,
+        Some(v) => v
+            .as_str()
+            .ok_or_else(|| PostError::Refused(format!("WcsRotationMode must be a string, got {v}")))?,
         None => match options.get("WcsRotation") {
             None | Some(Value::Null) => return Ok(false),
-            Some(v) => v.as_str().ok_or_else(|| {
-                PostError::Refused(format!("WcsRotation option must be a string, got {v}"))
-            })?,
+            Some(v) => v
+                .as_str()
+                .ok_or_else(|| PostError::Refused(format!("WcsRotation option must be a string, got {v}")))?,
         },
     };
     match word {
@@ -131,12 +126,7 @@ fn parse_mode(param_mode: Option<&Value>, options: &Value) -> Result<bool, PostE
 /// (`p' = O + Rz(-yaw) * (p - O)`), keeping record count and indices intact
 /// for `viewer_map`. Bake mode checks safety and keeps Setup/Table coordinates
 /// untouched so a translation-only control drives the same physical table path.
-pub fn apply(
-    mut records: Vec<Record>,
-    mch: &Value,
-    s: &Script,
-    options: &Value,
-) -> Result<Vec<Record>, PostError> {
+pub fn apply(mut records: Vec<Record>, mch: &Value, s: &Script, options: &Value) -> Result<Vec<Record>, PostError> {
     let mut org_x = 0.0_f64;
     let mut org_y = 0.0_f64;
     let spans = chunk_bounds(&records);
@@ -179,18 +169,11 @@ pub fn apply(
         check_control_capabilities(mch, s)?;
 
         let (s_y, c_y) = rad.sin_cos();
-        let rot_start = start_x
-            .zip(start_y)
-            .map(|(x, y)| rotate_xy(x, y, org_x, org_y, s_y, c_y));
+        let rot_start = start_x.zip(start_y).map(|(x, y)| rotate_xy(x, y, org_x, org_y, s_y, c_y));
         let rot_stock = match stock {
             [Some(l), Some(r), Some(f), Some(b)] => {
                 let corners = [(l, f), (r, f), (r, b), (l, b)];
-                let (mut lx, mut rx, mut fy, mut by) = (
-                    f64::INFINITY,
-                    f64::NEG_INFINITY,
-                    f64::INFINITY,
-                    f64::NEG_INFINITY,
-                );
+                let (mut lx, mut rx, mut fy, mut by) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
                 for (cx, cy) in corners {
                     let (ux, uy) = rotate_xy(cx, cy, org_x, org_y, s_y, c_y);
                     lx = lx.min(ux);

@@ -5,21 +5,15 @@
 //! design record `docs/decisions/7786-v2-pocket.md`; offset rings after
 //! Held, On the Computational Geometry of Pocket Machining (1991).
 
-use camcraft_pathkernel::entry::{
-    ArcChoice, Area, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice,
-};
+use camcraft_pathkernel::entry::{ArcChoice, Area, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice};
 use camcraft_pathkernel::finish::{LeadIn, LeadKind};
 use camcraft_pathkernel::fit::FIT_TOL;
 use camcraft_pathkernel::guide::{Curve, Family};
 use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, LinkTally};
 use camcraft_pathkernel::plan::{Cut, Plan, Step};
-use camcraft_pathkernel::recipe_pocket::{
-    Fill, PocketKind, PocketPlan, PocketRecipe, pocket_recipe,
-};
+use camcraft_pathkernel::recipe_pocket::{Fill, PocketKind, PocketPlan, PocketRecipe, pocket_recipe};
 use camcraft_pathkernel::recipe_spiral::{LapParts, SpiralLeads};
-use camcraft_pathkernel::{
-    Bounds, KernelRegion, Loop, MaterialSide, PlannerEngine, ToolShape, Verdict, WorkPlane, region,
-};
+use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, PlannerEngine, ToolShape, Verdict, WorkPlane, region};
 
 use super::arcs::ARC_FIT_TOL;
 use super::corner_relief::CornerRelief;
@@ -83,9 +77,7 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
         return Err(refuse("does not plan corner relief yet"));
     }
     if links.helix_pitch != 0.0 {
-        return Err(refuse(
-            "does not plan a helix pitch yet: set it to 0 and use the ramp angle",
-        ));
+        return Err(refuse("does not plan a helix pitch yet: set it to 0 and use the ramp angle"));
     }
     supported_approach(links).map_err(refuse)?;
     links::supported(links).map_err(refuse)
@@ -95,10 +87,7 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
 /// and the strategies with no recipe. The heights and the tool do not count.
 #[must_use]
 pub fn pocket_v2_settings(p: &PocketParams, corner_relief: &CornerRelief) -> bool {
-    !matches!(
-        p.strategy,
-        PocketStrategy::Zigzag | PocketStrategy::Adaptive
-    ) && supported(p, corner_relief).is_ok()
+    !matches!(p.strategy, PocketStrategy::Zigzag | PocketStrategy::Adaptive) && supported(p, corner_relief).is_ok()
 }
 
 fn refuse(what: &str) -> GenError {
@@ -118,22 +107,10 @@ fn kind_of(p: &PocketParams, walls: &Region) -> Result<PocketKind, GenError> {
         PocketStrategy::Zigzag => Err(rows()),
         PocketStrategy::Adaptive => Err(refuse("does not plan the Adaptive strategy")),
         PocketStrategy::Auto => {
-            let outer = walls
-                .loops()
-                .iter()
-                .max_by(|a, b| a.area().abs().total_cmp(&b.area().abs()))
-                .map(|l| l.points())
-                .unwrap_or(&[]);
-            match p
-                .strategy
-                .resolve(outer, p.stepover, p.tool_diameter, ARC_FIT_TOL)
-            {
-                PocketStrategy::Waterline | PocketStrategy::OffsetRings => {
-                    Ok(PocketKind::Waterline)
-                }
-                _ => Err(refuse(
-                    "does not plan Zigzag rows yet, and Auto picks Zigzag for this outline: they have no finish lap",
-                )),
+            let outer = walls.loops().iter().max_by(|a, b| a.area().abs().total_cmp(&b.area().abs())).map(|l| l.points()).unwrap_or(&[]);
+            match p.strategy.resolve(outer, p.stepover, p.tool_diameter, ARC_FIT_TOL) {
+                PocketStrategy::Waterline | PocketStrategy::OffsetRings => Ok(PocketKind::Waterline),
+                _ => Err(refuse("does not plan Zigzag rows yet, and Auto picks Zigzag for this outline: they have no finish lap")),
             }
         }
     }
@@ -143,16 +120,8 @@ fn kind_of(p: &PocketParams, walls: &Region) -> Result<PocketKind, GenError> {
 /// plan is refused: no pocket is cut in part.
 fn done(v: Verdict<PocketPlan>) -> Result<(PocketPlan, Vec<String>), GenError> {
     match v {
-        Verdict::Done {
-            out,
-            fallbacks,
-            notes,
-        } if fallbacks.is_empty() => {
-            Ok((out, notes.iter().map(|n| n.text().to_string()).collect()))
-        }
-        Verdict::Done { .. } | Verdict::Incomplete { .. } => Err(refuse(
-            "could plan only part of the pocket, or only by a fallback",
-        )),
+        Verdict::Done { out, fallbacks, notes } if fallbacks.is_empty() => Ok((out, notes.iter().map(|n| n.text().to_string()).collect())),
+        Verdict::Done { .. } | Verdict::Incomplete { .. } => Err(refuse("could plan only part of the pocket, or only by a fallback")),
         Verdict::Refused(r) => Err(refuse(&format!("is refused: {r}"))),
     }
 }
@@ -161,22 +130,14 @@ fn done(v: Verdict<PocketPlan>) -> Result<(PocketPlan, Vec<String>), GenError> {
 /// cut, entered where the link to it is shortest.
 fn started_at(pts: &[Point2], from: Point2) -> Vec<Point2> {
     let far = |q: &Point2| (q.x - from.x).hypot(q.y - from.y);
-    let first = (0..pts.len())
-        .min_by(|&a, &b| far(&pts[a]).total_cmp(&far(&pts[b])))
-        .unwrap_or(0);
+    let first = (0..pts.len()).min_by(|&a, &b| far(&pts[a]).total_cmp(&far(&pts[b]))).unwrap_or(0);
     pts[first..].iter().chain(&pts[..first]).copied().collect()
 }
 
 /// The steps of one level: the helix, each ring from the inside out joined
 /// by a stay-down link that the link stage proves, then each finish lap from
 /// a plunge in the area that the rings cleared.
-fn steps(
-    plan: &PocketPlan,
-    clearing: &KernelRegion,
-    heights: Heights,
-    choice: &EntryChoice,
-    tool: ToolShape,
-) -> Result<Plan, GenError> {
+fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &EntryChoice, tool: ToolShape) -> Result<Plan, GenError> {
     let (Fill::Rings(rings), Some(finish)) = (&plan.fill, &plan.finish) else {
         return Err(refuse("has no finish lap for this pocket"));
     };
@@ -190,22 +151,12 @@ fn steps(
     let (centre, radius) = (circle.centre(), circle.radius());
     let around = (0..64)
         .map(|i| {
-            let a = (at.y - centre.y).atan2(at.x - centre.x)
-                + std::f64::consts::TAU * f64::from(i) / 64.0;
+            let a = (at.y - centre.y).atan2(at.x - centre.x) + std::f64::consts::TAU * f64::from(i) / 64.0;
             Point2::new(centre.x + radius * a.cos(), centre.y + radius * a.sin())
         })
         .collect::<Vec<_>>();
     let closed = |pts: &[Point2], level: u32| -> Result<Cut, GenError> {
-        geometry(Cut::new(
-            geometry(Curve::new(
-                flat(V2_POCKET, pts)?,
-                None,
-                true,
-                level,
-                Family::Ring,
-            ))?,
-            None,
-        ))
+        geometry(Cut::new(geometry(Curve::new(flat(V2_POCKET, pts)?, None, true, level, Family::Ring))?, None))
     };
     let mut cuts = vec![closed(&around, 0)?];
     for ring in rings.rings() {
@@ -219,58 +170,31 @@ fn steps(
     let (mut tally, mut stays) = (LinkTally::default(), Vec::<Vec<Point2>>::new());
     for i in 1..cuts.len() {
         let level = Level::new(&cuts[..i], &cuts[i..]).with_links(&stays);
-        let hop = LinkStage.link(
-            &cuts[i - 1],
-            &cuts[i],
-            clearing,
-            level,
-            LinkPolicy::StayWhereProved,
-            &mut tally,
-        );
+        let hop = LinkStage.link(&cuts[i - 1], &cuts[i], clearing, level, LinkPolicy::StayWhereProved, &mut tally);
         match &hop {
             Hop::Stay(path) => stays.push(path.points()),
-            Hop::Lift(why) => {
-                return Err(refuse(&format!(
-                    "does not plan a lift between two rings yet ({})",
-                    why.get()
-                )));
-            }
+            Hop::Lift(why) => return Err(refuse(&format!("does not plan a lift between two rings yet ({})", why.get()))),
         }
         steps.push(Step::Link(hop));
         steps.push(Step::Cut(cuts[i].clone()));
     }
     steps.push(Step::Exit(exit()?));
-    let outlines = rings
-        .rings()
-        .iter()
-        .filter(|r| r.level() == 0)
-        .map(|r| geometry(Loop::new(r.pts().to_vec())))
-        .collect::<Result<Vec<_>, _>>()?;
+    let outlines = rings.rings().iter().filter(|r| r.level() == 0).map(|r| geometry(Loop::new(r.pts().to_vec()))).collect::<Result<Vec<_>, _>>()?;
     let cleared = geometry(Area::new(geometry(Region::new(outlines))?))?;
     let laps: Vec<LapParts> = plan.arcs.iter().cloned().map(LapParts::from).collect();
-    finish_steps(
-        V2_POCKET, &mut steps, finish, &laps, &cleared, heights, choice, tool,
-    )?;
+    finish_steps(V2_POCKET, &mut steps, finish, &laps, &cleared, heights, choice, tool)?;
     geometry(Plan::new(steps))
 }
 
 /// The V2 path of a 2D Pocket of `walls`: each pocket outline is a piece
 /// with its own entry (#7791). The top of the stock must not stand above Top
 /// of Part: the caller checks it.
-pub fn pocket_v2(
-    p: &PocketParams,
-    walls: &Region,
-    corner_relief: &CornerRelief,
-) -> Result<Toolpath, GenError> {
+pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief) -> Result<Toolpath, GenError> {
     p.validate()?;
     supported(p, corner_relief)?;
     let mut paths = Vec::new();
     for piece in pieces::of(walls)? {
-        paths.push(if piece.loops().len() > 1 {
-            with_islands(p, &piece)?
-        } else {
-            one_pocket(p, &piece)?
-        });
+        paths.push(if piece.loops().len() > 1 { with_islands(p, &piece)? } else { one_pocket(p, &piece)? });
     }
     pieces::joined(paths, p.clearance_z)
 }
@@ -286,9 +210,7 @@ fn with_islands(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> 
     let left = geometry(walls.offset(-p.stock_to_leave))?;
     let outer = left.loops().iter().filter(|l| l.area() > 0.0).count();
     if outer != 1 || left.loops().len() != walls.loops().len() {
-        return Err(refuse(
-            "does not plan a pocket where the stock to leave closes a passage between an island and a wall: lower the stock to leave",
-        ));
+        return Err(refuse("does not plan a pocket where the stock to leave closes a passage between an island and a wall: lower the stock to leave"));
     }
     islands::pocket(p, &left)
 }
@@ -306,14 +228,10 @@ fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
     let walls = if p.stock_to_leave > 0.0 {
         left = geometry(walls.offset(-p.stock_to_leave))?;
         if left.loops().is_empty() {
-            return Err(refuse(
-                "leaves no room to cut: the stock to leave fills the pocket",
-            ));
+            return Err(refuse("leaves no room to cut: the stock to leave fills the pocket"));
         }
         if one_outline(&left).is_err() {
-            return Err(refuse(
-                "does not plan a pocket that the stock to leave splits: lower the stock to leave",
-            ));
+            return Err(refuse("does not plan a pocket that the stock to leave splits: lower the stock to leave"));
         }
         &left
     } else {
@@ -324,10 +242,7 @@ fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
     let selection = geometry(selection_of_area(walls))?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, p.top_z - p.bottom_z + r))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), p.top_z, p.bottom_z))?;
-    let material = geometry(MaterialChoice::new(
-        p.links.ramp_angle,
-        Some(p.helix_radius),
-    ))?;
+    let material = geometry(MaterialChoice::new(p.links.ramp_angle, Some(p.helix_radius)))?;
     let choice = geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?.with_material(material);
     let lead = geometry(LeadIn::new(LeadKind::Arc, r, std::f64::consts::FRAC_PI_2))?;
     let air = HELIX_AIR.min(p.clearance_z - p.top_z);
@@ -354,56 +269,29 @@ fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
             start: 0.0,
             tol: PLAN_TOLERANCE,
             entry: &choice,
-            entry_stage: geometry(EntryStage::new(
-                heights,
-                geometry(ArcChoice::new(r, 90.0))?,
-                FIT_TOL,
-            ))?,
+            entry_stage: geometry(EntryStage::new(heights, geometry(ArcChoice::new(r, 90.0))?, FIT_TOL))?,
             stock: &Solid,
-            leads: SpiralLeads {
-                lead_in: lead,
-                out_radius: r,
-                lift: 0.0,
-                overlap: 0.0,
-            },
+            leads: SpiralLeads { lead_in: lead, out_radius: r, lift: 0.0, overlap: 0.0 },
             link: LinkPolicy::StayWhereProved,
         };
         let (plan, said) = match pocket_recipe(&recipe) {
             Ok(v) => done(v)?,
             Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", e.text()))),
         };
-        notes.extend(
-            said.into_iter()
-                .filter(|n| !notes.contains(n))
-                .collect::<Vec<_>>(),
-        );
-        let clearing = geometry(region(
-            &selection,
-            MaterialSide::Inside,
-            &bounds,
-            plane,
-            tool,
-            V2_FINISH_ALLOWANCE,
-        ))?;
+        notes.extend(said.into_iter().filter(|n| !notes.contains(n)).collect::<Vec<_>>());
+        let clearing = geometry(region(&selection, MaterialSide::Inside, &bounds, plane, tool, V2_FINISH_ALLOWANCE))?;
         levels.push((steps(&plan, &clearing, heights, &choice, tool)?, plane));
     }
     if levels.is_empty() {
         return Err(GenError::Empty("the pocket has no level".into()));
     }
-    let plans: Vec<LevelPlan<'_>> = levels
-        .iter()
-        .map(|(plan, plane)| LevelPlan {
-            plan,
-            plane: *plane,
-        })
-        .collect();
+    let plans: Vec<LevelPlan<'_>> = levels.iter().map(|(plan, plane)| LevelPlan { plan, plane: *plane }).collect();
     let emit_h = geometry(EmitHeights::new(p.clearance_z, p.top_z))?;
     let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
     let mut path = links::relink(geometry(emit_levels(&plans, emit_h, feeds))?.path, p)?;
     path.notes.extend(notes);
     if flattest < typed {
-        path.notes
-            .push(helix_start::lowered(V2_POCKET, typed, flattest));
+        path.notes.push(helix_start::lowered(V2_POCKET, typed, flattest));
     }
     Ok(path)
 }
@@ -411,9 +299,7 @@ fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
 /// Refuses walls of more than one outline, or of an island, by name.
 fn one_outline(walls: &Region) -> Result<(), GenError> {
     if walls.loops().iter().filter(|l| l.area() > 0.0).count() != 1 {
-        return Err(refuse(
-            "plans one pocket outline at a time: pick one pocket",
-        ));
+        return Err(refuse("plans one pocket outline at a time: pick one pocket"));
     }
     if walls.loops().len() != 1 {
         return Err(refuse("does not plan islands yet"));
@@ -433,11 +319,11 @@ mod links;
 mod pieces;
 
 #[cfg(test)]
-#[path = "pocket_v2_islands_tests.rs"]
-mod islands_tests;
+#[path = "pocket_v2_tests.rs"]
+mod tests;
 #[cfg(test)]
 #[path = "pocket_v2_pieces_tests.rs"]
 mod pieces_tests;
 #[cfg(test)]
-#[path = "pocket_v2_tests.rs"]
-mod tests;
+#[path = "pocket_v2_islands_tests.rs"]
+mod islands_tests;

@@ -279,8 +279,8 @@ fn discovers_seed_case_and_rejects_missing_layout_files() {
     assert_eq!(cases.len(), 1);
     catalog::validate_layout(&cases[0], false).expect("seed layout pre-outputs valid");
 
-    let err =
-        catalog::select_cases(root, Some("2d/no-such-case")).expect_err("unknown case must refuse");
+    let err = catalog::select_cases(root, Some("2d/no-such-case"))
+        .expect_err("unknown case must refuse");
     assert!(err.contains("no-such-case"), "got: {err}");
 
     let tmp = TempDir::new("layout");
@@ -326,9 +326,8 @@ fn screenshots_branch_guards_and_orphan_commit_stay_off_main() {
         assert!(!err.is_empty(), "expected message for {bad}");
     }
 
-    let err =
-        catalog_media::ensure_outside_tree(&tmp.0, &tmp.0.join("docs/imgs"), "--screenshots-out")
-            .expect_err("path inside repo must refuse");
+    let err = catalog_media::ensure_outside_tree(&tmp.0, &tmp.0.join("docs/imgs"), "--screenshots-out")
+        .expect_err("path inside repo must refuse");
     assert!(err.contains("outside"), "got: {err}");
 
     let png_src = TempDir::new("png");
@@ -359,8 +358,11 @@ fn screenshots_branch_guards_and_orphan_commit_stay_off_main() {
 
 #[test]
 fn pdf_command_builders_and_quick_gate_catalog_mapping() {
-    let p_args =
-        catalog_pdf::pdf_pandoc_args(Path::new("README.md"), Path::new("out.html"), "first-part");
+    let p_args = catalog_pdf::pdf_pandoc_args(
+        Path::new("README.md"),
+        Path::new("out.html"),
+        "first-part",
+    );
     assert!(p_args.contains(&"--standalone".to_owned()));
     assert!(p_args.contains(&"title=first-part".to_owned()));
 

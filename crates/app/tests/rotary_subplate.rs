@@ -18,12 +18,12 @@
 #[path = "common/moved_fixture.rs"]
 mod moved_fixture;
 use camcraft_app::accessory::{Accessory, subplate};
-use camcraft_app::commands::AccessoryPlacement;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, InsertAccessory,
-    InsertPlate, LoadMachine, PlaceOnPlate, PlatePlacement, SelectPost, SetAccessory,
-    SetFixtureFixed, SetSetupNoseToAxis, SetSetupWcsFromPivot, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, InsertAccessory, InsertPlate, LoadMachine,
+    PlaceOnPlate, PlatePlacement, SelectPost, SetAccessory, SetFixtureFixed, SetSetupNoseToAxis, SetSetupWcsFromPivot,
+    SetStock,
 };
+use camcraft_app::commands::AccessoryPlacement;
 use camcraft_app::fixture;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{IDENTITY_Q, Point3};
@@ -52,8 +52,7 @@ fn ok<T, E: std::fmt::Debug>(r: Result<T, E>, what: &str) -> T {
 }
 
 fn arc4() -> Machine {
-    let text =
-        camcraft_app::posting::builtin_machine_text("Tormach 770MX + microARC 4").expect("shipped");
+    let text = camcraft_app::posting::builtin_machine_text("Tormach 770MX + microARC 4").expect("shipped");
     parse_mch(text).expect("parses")
 }
 
@@ -62,38 +61,15 @@ fn arc4() -> Machine {
 fn doc(len: f64) -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ok(
-            LoadMachine::new(&world, "test".into(), Some(arc4())),
-            "machine",
-        ),
-    );
-    h.execute(
-        &world,
-        ok(
-            SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())),
-            "post",
-        ),
-    );
+    h.execute(&world, ok(LoadMachine::new(&world, "test".into(), Some(arc4())), "machine"));
+    h.execute(&world, ok(SelectPost::new(&world, PostRef::Named("Tormach PathPilot".into())), "post"));
     let stock = SetStock::new(
         &world,
-        StockShape::Box {
-            dx: STICK,
-            dy: 2.0 * R,
-            dz: 2.0 * R,
-        },
-        Location {
-            pos: Point3::new(-STICK / 2.0, 0.0, -R),
-            ..Location::default()
-        },
+        StockShape::Box { dx: STICK, dy: 2.0 * R, dz: 2.0 * R },
+        Location { pos: Point3::new(-STICK / 2.0, 0.0, -R), ..Location::default() },
     );
     h.execute(&world, ok(stock, "stock"));
-    let mut t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0600-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
     t.diameter = 0.25 * IN;
     t.shank_d = t.diameter;
     t.rpm = 6000.0;
@@ -115,69 +91,35 @@ fn doc(len: f64) -> (World, History) {
         plunge_feed: 4.0 * IN,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
-        tilt: Some(Tilt {
-            basis_version: 1,
-            a_deg: 90.0,
-            b_deg: 0.0,
-            origin: [0.0; 3],
-        }),
+        tilt: Some(Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] }),
         extend_start: 0.0,
         extend_end: 0.0,
         floor_radius: 0.0,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        ok(
-            CreateOperation::new(&world, "FLAT", "EM 1/4", SrcRef::Stock, flat),
-            "op",
-        ),
-    );
-    h.execute(
-        &world,
-        ok(GenerateOperation::new(&world, "FLAT"), "generate"),
-    );
-    h.execute(
-        &world,
-        ok(CreateSetup::new(&world, Some("Setup1"), None), "setup"),
-    );
+    h.execute(&world, ok(CreateOperation::new(&world, "FLAT", "EM 1/4", SrcRef::Stock, flat), "op"));
+    h.execute(&world, ok(GenerateOperation::new(&world, "FLAT"), "generate"));
+    h.execute(&world, ok(CreateSetup::new(&world, Some("Setup1"), None), "setup"));
     // #5455: the bar is centred on the A line, so the WCS origin is on the
     // pivot; a plate under the rotary raises the line and the bar together.
-    h.execute(
-        &world,
-        ok(
-            SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])),
-            "pivot",
-        ),
-    );
+    h.execute(&world, ok(SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])), "pivot"));
     (world, h)
 }
 
 /// The top of the machine's table (its Z-travel minimum), where a plate
 /// or a lone subplate stands (#821 review: the rise is read from there).
 fn table_top(world: &World) -> f64 {
-    fixture::table_box(world, None)
-        .expect("the microARC machine states a table")
-        .max
-        .z
+    fixture::table_box(world, None).expect("the microARC machine states a table").max.z
 }
 
 /// A fixed 300 x 300 mm dowel plate on the table, well under the bar
 /// (its frame's origin on its top face); its name.
 fn plate(world: &World, h: &mut History) -> String {
     let p = plate::preset("300 x 300 mm").expect("preset").params();
-    let at = Location {
-        pos: Point3::new(-150.0, -150.0, table_top(world) + PLATE_T),
-        rot: IDENTITY_Q,
-    };
-    let cmd = ok(
-        InsertPlate::new(world, &p, None, PlatePlacement::At(at)),
-        "plate",
-    );
+    let at = Location { pos: Point3::new(-150.0, -150.0, table_top(world) + PLATE_T), rot: IDENTITY_Q };
+    let cmd = ok(InsertPlate::new(world, &p, None, PlatePlacement::At(at)), "plate");
     let name = cmd.name().to_owned();
     h.execute(world, cmd);
     h.execute(world, ok(SetFixtureFixed::new(world, &name, true), "fixed"));
@@ -186,29 +128,13 @@ fn plate(world: &World, h: &mut History) -> String {
 
 /// The generic subplate with its bores 100 mm apart (the plate's C2-C4).
 fn subplate_params(thickness: f64) -> Accessory {
-    ok(
-        subplate::generic()
-            .with_dim("bore_spacing", 100.0)
-            .and_then(|a| a.with_dim("thickness", thickness)),
-        "dims",
-    )
+    ok(subplate::generic().with_dim("bore_spacing", 100.0).and_then(|a| a.with_dim("thickness", thickness)), "dims")
 }
 
 /// The subplate standing on the bare table (the T-slots).
 fn add_subplate(world: &World, h: &mut History, thickness: f64) -> String {
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, table_top(world)),
-        rot: IDENTITY_Q,
-    };
-    let cmd = ok(
-        InsertAccessory::new(
-            world,
-            &subplate_params(thickness),
-            None,
-            AccessoryPlacement::At(at),
-        ),
-        "subplate",
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, table_top(world)), rot: IDENTITY_Q };
+    let cmd = ok(InsertAccessory::new(world, &subplate_params(thickness), None, AccessoryPlacement::At(at)), "subplate");
     let name = cmd.name().to_owned();
     h.execute(world, cmd);
     name
@@ -221,11 +147,7 @@ fn on_dowels(a: &str, b: &str) -> MountAt {
 fn swing_lines(world: &World) -> Vec<String> {
     verification_gate(world)
         .into_iter()
-        .filter(|p| {
-            p.contains("index turns the work")
-                || p.contains("nose_to_axis")
-                || p.contains("index swing")
-        })
+        .filter(|p| p.contains("index turns the work") || p.contains("nose_to_axis") || p.contains("index swing"))
         .collect()
 }
 
@@ -238,76 +160,30 @@ fn a_subplate_lands_fixed_and_seats_on_a_dowel_pair_by_its_pins() {
     let (world, mut h) = doc(3.0 * IN);
     let p = plate(&world, &mut h);
     let s = add_subplate(&world, &mut h, SUB_T);
-    let def = |n: &str| {
-        model::find_by_name(&world, n)
-            .and_then(|e| fixture::def_of(&world, &e))
-            .expect(n)
-    };
+    let def = |n: &str| model::find_by_name(&world, n).and_then(|e| fixture::def_of(&world, &e)).expect(n);
     assert!(def(&s).fixed, "a rotary subplate never turns with the work");
-    let place = ok(
-        PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0),
-        "pins fit",
-    );
+    let place = ok(PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0), "pins fit");
     // C2 is (75, 125) on the plate's top face; the underside stands on it.
     let at = place.location().pos;
     let top = table_top(&world) + PLATE_T;
-    assert!(
-        (at.x - -75.0).abs() < 1e-9 && (at.y - -25.0).abs() < 1e-9 && (at.z - top).abs() < 1e-9,
-        "{at:?}"
-    );
+    assert!((at.x - -75.0).abs() < 1e-9 && (at.y - -25.0).abs() < 1e-9 && (at.z - top).abs() < 1e-9, "{at:?}");
     h.execute(&world, place);
-    let hole = PlaceOnPlate::new(&world, &s, &p, MountAt::Hole("C3".into()), 0.0)
-        .err()
-        .expect("a hole is no pin pair");
-    assert!(
-        hole.to_string()
-            .contains("located by its two pin bores - place it on a dowel pair"),
-        "{hole}"
-    );
-    let short = PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C3"), 0.0)
-        .err()
-        .expect("50 mm is not 100 mm");
-    assert!(
-        short
-            .to_string()
-            .contains("pin bores 100.000 mm apart, but dowels C2-C3"),
-        "{short}"
-    );
+    let hole = PlaceOnPlate::new(&world, &s, &p, MountAt::Hole("C3".into()), 0.0).err().expect("a hole is no pin pair");
+    assert!(hole.to_string().contains("located by its two pin bores - place it on a dowel pair"), "{hole}");
+    let short = PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C3"), 0.0).err().expect("50 mm is not 100 mm");
+    assert!(short.to_string().contains("pin bores 100.000 mm apart, but dowels C2-C3"), "{short}");
     assert!(short.to_string().contains("are 50.000 mm apart"), "{short}");
     // Resizing the placed subplate keeps the pin law; its thickness may change.
-    let wide = SetAccessory::new(
-        &world,
-        &s,
-        subplate_params(SUB_T)
-            .with_dim("bore_spacing", 120.0)
-            .expect("dim"),
-    );
-    assert!(
-        wide.err()
-            .expect("pins no longer fit")
-            .to_string()
-            .contains("120.000 mm apart")
-    );
-    h.execute(
-        &world,
-        ok(
-            SetAccessory::new(&world, &s, subplate_params(25.0)),
-            "thicker",
-        ),
-    );
+    let wide = SetAccessory::new(&world, &s, subplate_params(SUB_T).with_dim("bore_spacing", 120.0).expect("dim"));
+    assert!(wide.err().expect("pins no longer fit").to_string().contains("120.000 mm apart"));
+    h.execute(&world, ok(SetAccessory::new(&world, &s, subplate_params(25.0)), "thicker"));
     match rotary_stack::rise(&world, None) {
         Rise::Stack(st) => assert!((st.thickness - (25.0 + PLATE_T)).abs() < 1e-9, "{st:?}"),
         other => panic!("{other:?}"),
     }
     // Bores off the plate are refused at creation.
-    let off = subplate::generic()
-        .with_dim("bore_x", 1.0)
-        .expect("dim")
-        .check();
-    assert!(
-        off.expect_err("over the edge")
-            .contains("first bore from the -X end")
-    );
+    let off = subplate::generic().with_dim("bore_x", 1.0).expect("dim").check();
+    assert!(off.expect_err("over the edge").contains("first bore from the -X end"));
 }
 
 #[test]
@@ -316,69 +192,28 @@ fn the_same_program_clears_on_the_table_and_is_refused_on_the_stack() {
     let len = NOSE - bar_swept() - MARGIN_MM - 20.0;
     let (world, mut h) = doc(len);
     let p = plate(&world, &mut h);
-    assert!(
-        swing_lines(&world).is_empty(),
-        "a plate alone raises nothing: {:?}",
-        verification_gate(&world)
-    );
+    assert!(swing_lines(&world).is_empty(), "a plate alone raises nothing: {:?}", verification_gate(&world));
     let s = add_subplate(&world, &mut h, SUB_T);
-    h.execute(
-        &world,
-        ok(
-            PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0),
-            "place",
-        ),
-    );
+    h.execute(&world, ok(PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0), "place"));
     moved_fixture::confirm(&world, &mut h, "FLAT");
     // The 39.05 mm stack eats the 20 mm: refused, naming the stack.
     let lines = swing_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
     let l = &lines[0];
     let clearance = 20.0 + MARGIN_MM - (SUB_T + PLATE_T);
-    assert!(
-        l.starts_with("FLAT: the A90.000 index turns the work"),
-        "{l}"
-    );
-    assert!(
-        l.contains(&format!("a clearance of {clearance:.3} mm")),
-        "{l}"
-    );
-    assert!(
-        l.contains(&format!(
-            "less the {:.3} mm stack under the rotary: '{s}' 19.050 mm on '{p}' 20.000 mm",
-            SUB_T + PLATE_T
-        )),
-        "{l}"
-    );
+    assert!(l.starts_with("FLAT: the A90.000 index turns the work"), "{l}");
+    assert!(l.contains(&format!("a clearance of {clearance:.3} mm")), "{l}");
+    assert!(l.contains(&format!("less the {:.3} mm stack under the rotary: '{s}' 19.050 mm on '{p}' 20.000 mm", SUB_T + PLATE_T)), "{l}");
     let out = std::env::temp_dir().join(format!("camcraft_821_stack_{}.nc", std::process::id()));
-    let err = camcraft_app::posting::post_setup(&world, &out)
-        .expect_err("never posted on the raised line");
+    let err = camcraft_app::posting::post_setup(&world, &out).expect_err("never posted on the raised line");
     assert!(err.contains("stack under the rotary"), "{err}");
     assert!(!out.exists());
     // Undo the placement: the subplate stands alone on the T-slots - its
     // own 19.05 mm leaves 5.95 mm over the bar, inside the margin's 5.
-    assert!(
-        h.undo(&world) && h.undo(&world),
-        "the review, then the placement"
-    );
-    assert!(
-        verification_gate(&world)
-            .iter()
-            .all(|p| !p.contains("needs review")),
-        "no review waits, so the swing is judged"
-    );
-    assert!(
-        swing_lines(&world).is_empty(),
-        "{:?}",
-        verification_gate(&world)
-    );
-    assert_eq!(
-        rotary_stack::rise(&world, None),
-        Rise::Stack(rotary_stack::Stack {
-            thickness: SUB_T,
-            layers: vec![(s, SUB_T)]
-        })
-    );
+    assert!(h.undo(&world) && h.undo(&world), "the review, then the placement");
+    assert!(verification_gate(&world).iter().all(|p| !p.contains("needs review")), "no review waits, so the swing is judged");
+    assert!(swing_lines(&world).is_empty(), "{:?}", verification_gate(&world));
+    assert_eq!(rotary_stack::rise(&world, None), Rise::Stack(rotary_stack::Stack { thickness: SUB_T, layers: vec![(s, SUB_T)] }));
 }
 
 #[test]
@@ -386,19 +221,9 @@ fn a_stack_of_unknown_thickness_is_refused_by_name() {
     let (world, mut h) = doc(3.0 * IN);
     let p = plate(&world, &mut h);
     let s = add_subplate(&world, &mut h, SUB_T);
-    h.execute(
-        &world,
-        ok(
-            PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0),
-            "place",
-        ),
-    );
+    h.execute(&world, ok(PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0), "place"));
     moved_fixture::confirm(&world, &mut h, "FLAT");
-    assert!(
-        swing_lines(&world).is_empty(),
-        "the short tool clears the stack: {:?}",
-        verification_gate(&world)
-    );
+    assert!(swing_lines(&world).is_empty(), "the short tool clears the stack: {:?}", verification_gate(&world));
     // The plate as an imported plate reads it: its grid, no figures.
     let e = model::find_by_name(&world, &p).expect("plate");
     let mut d = fixture::def_of(&world, &e).expect("def");
@@ -409,26 +234,11 @@ fn a_stack_of_unknown_thickness_is_refused_by_name() {
     let lines = swing_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
     let l = &lines[0];
-    assert!(
-        l.starts_with(&format!(
-            "FLAT: rotary subplate '{s}' stands on '{p}', a plate whose thickness is not stated"
-        )),
-        "{l}"
-    );
+    assert!(l.starts_with(&format!("FLAT: rotary subplate '{s}' stands on '{p}', a plate whose thickness is not stated")), "{l}");
     assert!(l.contains("the A90.000 index swing is not judged"), "{l}");
     // A measured figure for the setup wins: judged again.
-    h.execute(
-        &world,
-        ok(
-            SetSetupNoseToAxis::new(&world, "Setup1", Some(NOSE - 40.0)),
-            "stated",
-        ),
-    );
-    assert!(
-        swing_lines(&world).is_empty(),
-        "{:?}",
-        verification_gate(&world)
-    );
+    h.execute(&world, ok(SetSetupNoseToAxis::new(&world, "Setup1", Some(NOSE - 40.0)), "stated"));
+    assert!(swing_lines(&world).is_empty(), "{:?}", verification_gate(&world));
 }
 
 #[test]
@@ -437,16 +247,8 @@ fn an_effective_nose_at_or_under_zero_is_refused_by_name() {
     let _ = add_subplate(&world, &mut h, NOSE + 1.0);
     let lines = swing_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(
-        lines[0].starts_with("FLAT: the effective nose_to_axis is -1.000 mm"),
-        "{}",
-        lines[0]
-    );
-    assert!(
-        lines[0].contains("index swing is not judged"),
-        "{}",
-        lines[0]
-    );
+    assert!(lines[0].starts_with("FLAT: the effective nose_to_axis is -1.000 mm"), "{}", lines[0]);
+    assert!(lines[0].contains("index swing is not judged"), "{}", lines[0]);
 }
 
 #[test]
@@ -454,37 +256,15 @@ fn the_setup_s_stated_nose_wins_and_is_an_undoable_command() {
     let len = NOSE - bar_swept() - MARGIN_MM - 20.0;
     let (world, mut h) = doc(len);
     for bad in [0.0, -3.0, f64::NAN, f64::INFINITY, 6000.0] {
-        assert!(
-            SetSetupNoseToAxis::new(&world, "Setup1", Some(bad)).is_err(),
-            "{bad} refused"
-        );
+        assert!(SetSetupNoseToAxis::new(&world, "Setup1", Some(bad)).is_err(), "{bad} refused");
     }
-    assert!(
-        SetSetupNoseToAxis::new(&world, "Setup1", None).is_err(),
-        "no change refused"
-    );
-    assert!(
-        SetSetupNoseToAxis::new(&world, "Nope", Some(200.0)).is_err(),
-        "unknown setup refused"
-    );
+    assert!(SetSetupNoseToAxis::new(&world, "Setup1", None).is_err(), "no change refused");
+    assert!(SetSetupNoseToAxis::new(&world, "Nope", Some(200.0)).is_err(), "unknown setup refused");
     // 30 mm less than the table figure, measured: tighter, refused.
-    h.execute(
-        &world,
-        ok(
-            SetSetupNoseToAxis::new(&world, "Setup1", Some(NOSE - 30.0)),
-            "stated",
-        ),
-    );
+    h.execute(&world, ok(SetSetupNoseToAxis::new(&world, "Setup1", Some(NOSE - 30.0)), "stated"));
     let lines = swing_lines(&world);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(
-        lines[0].contains(&format!(
-            "(the setup's stated nose_to_axis {:.3} mm)",
-            NOSE - 30.0
-        )),
-        "{}",
-        lines[0]
-    );
+    assert!(lines[0].contains(&format!("(the setup's stated nose_to_axis {:.3} mm)", NOSE - 30.0)), "{}", lines[0]);
     assert!(h.undo(&world));
     assert_eq!(rotary_stack::stated(&world, None), None);
     assert!(swing_lines(&world).is_empty());
@@ -513,53 +293,21 @@ fn the_subplate_and_the_stated_nose_survive_a_save_and_old_files_load_unchanged(
     let (world, mut h) = doc(3.0 * IN);
     let p = plate(&world, &mut h);
     let s = add_subplate(&world, &mut h, SUB_T);
-    h.execute(
-        &world,
-        ok(
-            PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0),
-            "place",
-        ),
-    );
-    h.execute(
-        &world,
-        ok(
-            SetSetupNoseToAxis::new(&world, "Setup1", Some(250.5)),
-            "stated",
-        ),
-    );
-    let text = ok(
-        serde_json::to_string_pretty(&camcraft_app::project::collect(&world)),
-        "save",
-    );
-    assert!(
-        text.contains("\"rotary_subplate\"") && text.contains("\"nose_to_axis\": 250.5"),
-        "{text}"
-    );
+    h.execute(&world, ok(PlaceOnPlate::new(&world, &s, &p, on_dowels("C2", "C4"), 0.0), "place"));
+    h.execute(&world, ok(SetSetupNoseToAxis::new(&world, "Setup1", Some(250.5)), "stated"));
+    let text = ok(serde_json::to_string_pretty(&camcraft_app::project::collect(&world)), "save");
+    assert!(text.contains("\"rotary_subplate\"") && text.contains("\"nose_to_axis\": 250.5"), "{text}");
     let back = camcraft_app::world::new_world();
     ok(camcraft_app::project::open_noted(&back, &text), "opens");
-    let def = |w: &World| {
-        model::find_by_name(w, &s)
-            .and_then(|e| fixture::def_of(w, &e))
-            .expect("subplate")
-    };
-    assert_eq!(
-        def(&back),
-        def(&world),
-        "the subplate, its place and its fixed flag reload"
-    );
+    let def = |w: &World| model::find_by_name(w, &s).and_then(|e| fixture::def_of(w, &e)).expect("subplate");
+    assert_eq!(def(&back), def(&world), "the subplate, its place and its fixed flag reload");
     assert_eq!(rotary_stack::stated(&back, None), Some(250.5));
-    assert_eq!(
-        rotary_stack::rise(&back, None),
-        rotary_stack::rise(&world, None)
-    );
+    assert_eq!(rotary_stack::rise(&back, None), rotary_stack::rise(&world, None));
     // A file from before #821: no setup key, the subplate gone - loads as no stack.
     let mut j: serde_json::Value = ok(serde_json::from_str(&text), "json");
     strip(&mut j);
     let old = camcraft_app::world::new_world();
-    ok(
-        camcraft_app::project::open_noted(&old, &j.to_string()),
-        "opens",
-    );
+    ok(camcraft_app::project::open_noted(&old, &j.to_string()), "opens");
     assert_eq!(rotary_stack::stated(&old, None), None);
     assert_eq!(rotary_stack::rise(&old, None), Rise::Table);
 }

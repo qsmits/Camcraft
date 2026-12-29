@@ -27,47 +27,20 @@ use camcraft_app::geo2d::Point2;
 use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 use camcraft_motion::approach::{CENTER_CUT_REFUSAL, NOT_CENTER_CUTTING};
-use camcraft_motion::plunge_law::{Solid, first_solid_plunge};
+use camcraft_motion::plunge_law::{first_solid_plunge, Solid};
 
 /// A solid 60 x 60 x 20 block (nothing drilled) and an 8 mm end mill
 /// twice: "CC" as catalogued, "NC" the same body not centre-cutting.
 fn world() -> World {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0800-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry");
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("catalog entry");
     h.execute(&world, AddTool::new(&world, "CC", t.clone()).expect("tool"));
-    h.execute(
-        &world,
-        AddTool::new(
-            &world,
-            "NC",
-            Tool {
-                center_cutting: false,
-                ..t
-            },
-        )
-        .expect("tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "NC", Tool { center_cutting: false, ..t }).expect("tool"));
     world
 }
 
@@ -88,14 +61,7 @@ fn bore(radius: f64) -> OpParams {
         plunge_feed: 150.0,
         climb: true,
         tolerance: 0.01,
-        holes: vec![Hole {
-            xy: Point2::new(15.0, 15.0),
-            radius,
-            entry_z: 20.0,
-            floor_z: 5.0,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![Hole { xy: Point2::new(15.0, 15.0), radius, entry_z: 20.0, floor_z: 5.0, through: false, stepped: false }],
         picks: Default::default(),
     }
 }
@@ -110,20 +76,14 @@ fn generate(world: &World, tool: &str, params: OpParams) -> Result<Toolpath, Str
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     };
-    operation::generate(world, &op, "B")
-        .map(|(p, _)| p)
-        .map_err(|e| e.to_string())
+    operation::generate(world, &op, "B").map(|(p, _)| p).map_err(|e| e.to_string())
 }
 
 /// The block's solid: everything under its top, no footprint (the
 /// whole hole is undrilled stock).
-const SOLID: Solid = Solid {
-    top: 20.0,
-    footprint: None,
-};
+const SOLID: Solid = Solid { top: 20.0, footprint: None };
 
 #[test]
 fn a_cutter_that_is_not_centre_cutting_ramps_into_an_undrilled_bore_never_plunges() {
@@ -131,15 +91,9 @@ fn a_cutter_that_is_not_centre_cutting_ramps_into_an_undrilled_bore_never_plunge
     let path = generate(&world, "NC", bore(10.0)).expect("the ramp stands in for the plunge");
     assert!(path.all_finite());
     // The after-the-fact audit finds no axial descent onto an uncut column.
-    assert_eq!(
-        first_solid_plunge(&path, 4.0, &SOLID),
-        None,
-        "an axial plunge into solid stock"
-    );
+    assert_eq!(first_solid_plunge(&path, 4.0, &SOLID), None, "an axial plunge into solid stock");
     assert!(
-        path.notes
-            .iter()
-            .any(|n| n.starts_with(NOT_CENTER_CUTTING) && n.contains("ramp along the first cut")),
+        path.notes.iter().any(|n| n.starts_with(NOT_CENTER_CUTTING) && n.contains("ramp along the first cut")),
         "the substitution is named: {:?}",
         path.notes
     );
@@ -150,26 +104,11 @@ fn a_cutter_that_is_not_centre_cutting_ramps_into_an_undrilled_bore_never_plunge
     // substitution (the law fired and rewrote the descent), and the
     // centre-cutting test below still convicts a real axial dive, so the
     // audit is not blind.
-    let plunges = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .count();
-    assert_eq!(
-        plunges, 0,
-        "the NC ride ramps every descent: no plunge stands"
-    );
+    let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    assert_eq!(plunges, 0, "the NC ride ramps every descent: no plunge stands");
     // The ride still reaches the floor of the hole.
-    let low = path
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| m.to.z)
-        .fold(f64::INFINITY, f64::min);
-    assert!(
-        (low - 5.0).abs() < 1e-6,
-        "the ride bottoms at the floor: {low}"
-    );
+    let low = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    assert!((low - 5.0).abs() < 1e-6, "the ride bottoms at the floor: {low}");
 }
 
 #[test]
@@ -179,15 +118,8 @@ fn a_centre_cutting_cutter_keeps_its_axial_plunge() {
     // The same audit convicts the centre-cutting path - it plunges on the
     // hole's axis, which its centre teeth may - so the NC pass above is
     // the law's work, not a blind audit.
-    assert!(
-        first_solid_plunge(&path, 4.0, &SOLID).is_some(),
-        "the centre-cutting ride dives on the axis"
-    );
-    assert!(
-        !path.notes.iter().any(|n| n.starts_with(NOT_CENTER_CUTTING)),
-        "{:?}",
-        path.notes
-    );
+    assert!(first_solid_plunge(&path, 4.0, &SOLID).is_some(), "the centre-cutting ride dives on the axis");
+    assert!(!path.notes.iter().any(|n| n.starts_with(NOT_CENTER_CUTTING)), "{:?}", path.notes);
 }
 
 #[test]
@@ -196,10 +128,7 @@ fn an_undrilled_hole_too_tight_for_a_ramp_or_helix_is_refused_by_name() {
     // An 8 mm cutter in a 9 mm hole: the centre disk is 0.5 mm, no helix
     // fits and the radial sweep is too short to ramp the 5 mm rung.
     let msg = generate(&world, "NC", bore(4.5)).err().unwrap_or_default();
-    assert!(
-        msg.contains(CENTER_CUT_REFUSAL),
-        "refused by the centre-cutting law: {msg}"
-    );
+    assert!(msg.contains(CENTER_CUT_REFUSAL), "refused by the centre-cutting law: {msg}");
     // The centre-cutting cutter bores the same hole.
     assert!(generate(&world, "CC", bore(4.5)).is_ok());
 }
@@ -215,34 +144,17 @@ fn an_edited_hole_floor_off_the_lattice_stays_ok_through_save_and_load() {
 
     let world = world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "B", "CC", SrcRef::Stock, bore(8.0)).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "B", "CC", SrcRef::Stock, bore(8.0)).expect("create"));
     let typed: f64 = 0.190 * 25.4 - 0.040 * 25.4;
-    assert_ne!(
-        typed.to_bits(),
-        3.81f64.to_bits(),
-        "the probe must be off the lattice"
-    );
+    assert_ne!(typed.to_bits(), 3.81f64.to_bits(), "the probe must be off the lattice");
     let mut edited = bore(8.0);
     if let OpParams::Bore { holes, .. } = &mut edited {
         holes[0].floor_z = typed;
     }
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "B", edited).expect("edit"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "B").expect("generate"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "B", edited).expect("edit"));
+    h.execute(&world, GenerateOperation::new(&world, "B").expect("generate"));
     let op = model::find_by_name(&world, "B").expect("op");
-    assert_eq!(
-        operation::status_of(&world, &op),
-        OpStatus::Ok,
-        "generated Ok"
-    );
+    assert_eq!(operation::status_of(&world, &op), OpStatus::Ok, "generated Ok");
 
     let path = std::env::temp_dir().join(format!("camcraft_f1560_{}.camproj", std::process::id()));
     project::save(&world, &path).expect("save");
@@ -251,24 +163,14 @@ fn an_edited_hole_floor_off_the_lattice_stays_ok_through_save_and_load() {
     let _ = std::fs::remove_file(&path);
     loaded.expect("load");
     let op2 = model::find_by_name(&world2, "B").expect("loaded op");
-    assert_eq!(
-        operation::status_of(&world2, &op2),
-        OpStatus::Ok,
-        "saved Ok, loaded Ok - not Stale"
-    );
+    assert_eq!(operation::status_of(&world2, &op2), OpStatus::Ok, "saved Ok, loaded Ok - not Stale");
 }
 
 /// The same bore with a chosen `entry` and both approach angles at `deg`
 /// (the links' `ramp_angle` and `helix_angle`: the cap on every descent).
 fn bore_entering(radius: f64, entry: camcraft_app::machining3d::Entry3D, deg: f64) -> OpParams {
     let mut p = bore(radius);
-    if let OpParams::Bore {
-        links,
-        entry: e,
-        stepdown,
-        ..
-    } = &mut p
-    {
+    if let OpParams::Bore { links, entry: e, stepdown, .. } = &mut p {
         *stepdown = 1.0;
         links.approach.ramp_angle = deg;
         links.approach.helix_angle = deg;
@@ -281,23 +183,8 @@ fn bore_entering(radius: f64, entry: camcraft_app::machining3d::Entry3D, deg: f6
 fn world_with_eighth_inch() -> World {
     let world = world();
     let mut h = History::default();
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0800-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry");
-    h.execute(
-        &world,
-        AddTool::new(
-            &world,
-            "EIGHTH",
-            Tool {
-                diameter: 3.175,
-                ..t
-            },
-        )
-        .expect("tool"),
-    );
+    let t = catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("catalog entry");
+    h.execute(&world, AddTool::new(&world, "EIGHTH", Tool { diameter: 3.175, ..t }).expect("tool"));
     world
 }
 
@@ -313,15 +200,9 @@ fn steepest_and_axial(path: &Toolpath) -> (f64, usize) {
         let xy = match m.arc {
             None => (m.to.x - m.from.x).hypot(m.to.y - m.from.y),
             Some(a) => {
-                let ang =
-                    |p: camcraft_app::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
-                let d = if a.ccw {
-                    ang(m.to) - ang(m.from)
-                } else {
-                    ang(m.from) - ang(m.to)
-                };
-                (m.from.x - a.center.x).hypot(m.from.y - a.center.y)
-                    * d.rem_euclid(std::f64::consts::TAU)
+                let ang = |p: camcraft_app::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
+                let d = if a.ccw { ang(m.to) - ang(m.from) } else { ang(m.from) - ang(m.to) };
+                (m.from.x - a.center.x).hypot(m.from.y - a.center.y) * d.rem_euclid(std::f64::consts::TAU)
             }
         };
         if xy <= 1e-9 {
@@ -342,35 +223,16 @@ fn a_bore_entry_ramp_or_helix_caps_the_descent_on_a_hole_barely_wider_than_the_t
     use camcraft_app::machining3d::Entry3D;
     let world = world_with_eighth_inch();
     for radius in [1.6, 1.75, 3.0] {
-        let (_, plunge_axial) = steepest_and_axial(
-            &generate(
-                &world,
-                "EIGHTH",
-                bore_entering(radius, Entry3D::Plunge, 5.0),
-            )
-            .expect("plunge bore"),
-        );
+        let (_, plunge_axial) = steepest_and_axial(&generate(&world, "EIGHTH", bore_entering(radius, Entry3D::Plunge, 5.0)).expect("plunge bore"));
         assert!(plunge_axial > 0, "R{radius}: the default entry plunges");
         for entry in [Entry3D::Ramp, Entry3D::Helix] {
-            let path =
-                generate(&world, "EIGHTH", bore_entering(radius, entry, 5.0)).expect("entry bore");
+            let path = generate(&world, "EIGHTH", bore_entering(radius, entry, 5.0)).expect("entry bore");
             let (worst, axial) = steepest_and_axial(&path);
-            assert!(
-                worst <= 5.0 + 1e-3,
-                "R{radius} {entry:?}: a {worst:.3} deg descent"
-            );
+            assert!(worst <= 5.0 + 1e-3, "R{radius} {entry:?}: a {worst:.3} deg descent");
             // 15 mm deep at 1 mm a level: the one axial move of each level is the
             // re-plunge down the column its ring just cut, and the note names it.
-            assert!(
-                axial <= 15,
-                "R{radius} {entry:?}: {axial} axial descents: {:?}",
-                path.notes
-            );
-            assert!(
-                path.notes.iter().all(|n| !n.contains("axial dive")),
-                "R{radius} {entry:?}: an axial dive on the floor: {:?}",
-                path.notes
-            );
+            assert!(axial <= 15, "R{radius} {entry:?}: {axial} axial descents: {:?}", path.notes);
+            assert!(path.notes.iter().all(|n| !n.contains("axial dive")), "R{radius} {entry:?}: an axial dive on the floor: {:?}", path.notes);
         }
     }
 }
@@ -379,13 +241,7 @@ fn a_bore_entry_ramp_or_helix_caps_the_descent_on_a_hole_barely_wider_than_the_t
 #[test]
 fn a_bore_refuses_the_arc_entry_by_name() {
     let world = world_with_eighth_inch();
-    let err = generate(
-        &world,
-        "EIGHTH",
-        bore_entering(3.0, camcraft_app::machining3d::Entry3D::Arc, 5.0),
-    )
-    .err()
-    .unwrap_or_default();
+    let err = generate(&world, "EIGHTH", bore_entering(3.0, camcraft_app::machining3d::Entry3D::Arc, 5.0)).err().unwrap_or_default();
     assert!(err.contains("plunge, ramp or helix"), "{err}");
 }
 
@@ -402,66 +258,17 @@ fn the_command_doors_refuse_a_bore_arc_entry_by_name() {
         Ok(_) => String::new(),
         Err(e) => e.to_string(),
     };
-    let created = said(
-        CreateOperation::new(
-            &world,
-            "B",
-            "CC",
-            SrcRef::Stock,
-            bore_entering(8.0, Entry3D::Arc, 4.0),
-        )
-        .map(|_| ()),
-    );
-    assert!(
-        created.contains("plunge, ramp or helix"),
-        "create: {created}"
-    );
-    assert!(
-        model::find_by_name(&world, "B").is_none(),
-        "a refused create adds nothing"
-    );
+    let created = said(CreateOperation::new(&world, "B", "CC", SrcRef::Stock, bore_entering(8.0, Entry3D::Arc, 4.0)).map(|_| ()));
+    assert!(created.contains("plunge, ramp or helix"), "create: {created}");
+    assert!(model::find_by_name(&world, "B").is_none(), "a refused create adds nothing");
 
     let mut h = History::default();
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "B",
-            "CC",
-            SrcRef::Stock,
-            bore_entering(8.0, Entry3D::Helix, 4.0),
-        )
-        .expect("helix is offered"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "R",
-            "CC",
-            SrcRef::Stock,
-            bore_entering(8.0, Entry3D::Ramp, 4.0),
-        )
-        .expect("ramp is offered"),
-    );
-    let edited = said(
-        EditOperationParams::new(&world, "B", bore_entering(8.0, Entry3D::Arc, 4.0)).map(|_| ()),
-    );
+    h.execute(&world, CreateOperation::new(&world, "B", "CC", SrcRef::Stock, bore_entering(8.0, Entry3D::Helix, 4.0)).expect("helix is offered"));
+    h.execute(&world, CreateOperation::new(&world, "R", "CC", SrcRef::Stock, bore_entering(8.0, Entry3D::Ramp, 4.0)).expect("ramp is offered"));
+    let edited = said(EditOperationParams::new(&world, "B", bore_entering(8.0, Entry3D::Arc, 4.0)).map(|_| ()));
     assert!(edited.contains("plunge, ramp or helix"), "edit: {edited}");
-    let op = model::find_by_name(&world, "B")
-        .and_then(|e| model::operation_of(&world, &e))
-        .expect("op");
-    assert!(
-        matches!(
-            op.params,
-            OpParams::Bore {
-                entry: Entry3D::Helix,
-                ..
-            }
-        ),
-        "the stored entry is unchanged: {:?}",
-        op.params
-    );
+    let op = model::find_by_name(&world, "B").and_then(|e| model::operation_of(&world, &e)).expect("op");
+    assert!(matches!(op.params, OpParams::Bore { entry: Entry3D::Helix, .. }), "the stored entry is unchanged: {:?}", op.params);
 }
 
 /// The entry is file data: a Helix bore saves and loads as a Helix bore, and
@@ -473,22 +280,8 @@ fn a_bore_entry_round_trips_and_the_default_is_not_written() {
     let write = |entry| {
         let world = world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            CreateOperation::new(
-                &world,
-                "B",
-                "CC",
-                SrcRef::Stock,
-                bore_entering(8.0, entry, 4.0),
-            )
-            .expect("create"),
-        );
-        let path = std::env::temp_dir().join(format!(
-            "camcraft_bore_entry_{}_{:?}.camproj",
-            std::process::id(),
-            entry
-        ));
+        h.execute(&world, CreateOperation::new(&world, "B", "CC", SrcRef::Stock, bore_entering(8.0, entry, 4.0)).expect("create"));
+        let path = std::env::temp_dir().join(format!("camcraft_bore_entry_{}_{:?}.camproj", std::process::id(), entry));
         project::save(&world, &path).expect("save");
         let text = std::fs::read_to_string(&path).expect("read");
         let world2 = new_world();
@@ -500,30 +293,9 @@ fn a_bore_entry_round_trips_and_the_default_is_not_written() {
     };
     use camcraft_app::machining3d::Entry3D;
     let (helix_text, helix) = write(Entry3D::Helix);
-    assert!(
-        helix_text.contains("\"entry\": \"helix\"") || helix_text.contains("\"entry\":\"helix\""),
-        "the helix word is written"
-    );
-    assert!(
-        matches!(
-            helix,
-            Some(OpParams::Bore {
-                entry: Entry3D::Helix,
-                ..
-            })
-        ),
-        "{helix:?}"
-    );
+    assert!(helix_text.contains("\"entry\": \"helix\"") || helix_text.contains("\"entry\":\"helix\""), "the helix word is written");
+    assert!(matches!(helix, Some(OpParams::Bore { entry: Entry3D::Helix, .. })), "{helix:?}");
     let (plunge_text, plunge) = write(Entry3D::Plunge);
-    assert!(
-        !plunge_text.contains("\"entry\""),
-        "the default is not written"
-    );
-    assert!(matches!(
-        plunge,
-        Some(OpParams::Bore {
-            entry: Entry3D::Plunge,
-            ..
-        })
-    ));
+    assert!(!plunge_text.contains("\"entry\""), "the default is not written");
+    assert!(matches!(plunge, Some(OpParams::Bore { entry: Entry3D::Plunge, .. })));
 }

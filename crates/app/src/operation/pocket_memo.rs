@@ -90,13 +90,7 @@ pub(super) fn pocket_region_memo(
             if m.len() >= CAP {
                 m.remove(0);
             }
-            m.push(Entry {
-                loops: key,
-                part: part.into(),
-                planes: planes.to_vec(),
-                unit,
-                answer,
-            });
+            m.push(Entry { loops: key, part: part.into(), planes: planes.to_vec(), unit, answer });
         });
     }
     result
@@ -114,75 +108,38 @@ mod law {
     use crate::geometry::{Point3, cube};
 
     fn ring(h: f64) -> Loop {
-        Loop::new(vec![
-            Point2::new(-h, -h),
-            Point2::new(h, -h),
-            Point2::new(h, h),
-            Point2::new(-h, h),
-        ])
-        .expect("ring")
+        Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("ring")
     }
 
     #[test]
     fn a_hit_is_the_fresh_answer_and_any_changed_input_slices_again() {
         // A 4x4 boss standing in a 20x20 pick: an island at every plane.
-        let part: Vec<Triangle> = cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(2.0, 2.0, 10.0))
-            .facets
-            .to_vec();
+        let part: Vec<Triangle> = cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(2.0, 2.0, 10.0)).facets.to_vec();
         let planes = [10.0, 5.0, 0.0];
-        let fresh = pocket_region_on_part(vec![ring(10.0)], &part, &planes, Unit::Millimeters)
-            .expect("region");
+        let fresh = pocket_region_on_part(vec![ring(10.0)], &part, &planes, Unit::Millimeters).expect("region");
         let n = pocket_slices();
-        let a = pocket_region_memo(vec![ring(10.0)], &part, &planes, Unit::Millimeters)
-            .expect("region");
-        let b = pocket_region_memo(vec![ring(10.0)], &part, &planes, Unit::Millimeters)
-            .expect("region");
+        let a = pocket_region_memo(vec![ring(10.0)], &part, &planes, Unit::Millimeters).expect("region");
+        let b = pocket_region_memo(vec![ring(10.0)], &part, &planes, Unit::Millimeters).expect("region");
         assert_eq!(a, fresh, "the memo says what the fresh slice says");
         assert_eq!(b, fresh);
         assert_eq!(pocket_slices() - n, 1, "the second ask is a hit");
 
         // A moved part (a landing), another pick, another plane: each slices.
-        let moved: Vec<Triangle> = cube(Point3::new(-3.0, -2.0, 0.0), Point3::new(2.0, 2.0, 10.0))
-            .facets
-            .to_vec();
+        let moved: Vec<Triangle> = cube(Point3::new(-3.0, -2.0, 0.0), Point3::new(2.0, 2.0, 10.0)).facets.to_vec();
         let n = pocket_slices();
-        let c = pocket_region_memo(vec![ring(10.0)], &moved, &planes, Unit::Millimeters)
-            .expect("region");
-        assert_eq!(
-            c,
-            pocket_region_on_part(vec![ring(10.0)], &moved, &planes, Unit::Millimeters)
-                .expect("region")
-        );
+        let c = pocket_region_memo(vec![ring(10.0)], &moved, &planes, Unit::Millimeters).expect("region");
+        assert_eq!(c, pocket_region_on_part(vec![ring(10.0)], &moved, &planes, Unit::Millimeters).expect("region"));
         assert_ne!(c, fresh, "the moved boss moves the region");
         let _ = pocket_region_memo(vec![ring(9.0)], &part, &planes, Unit::Millimeters);
         let _ = pocket_region_memo(vec![ring(10.0)], &part, &[10.0, 0.0], Unit::Millimeters);
-        assert_eq!(
-            pocket_slices() - n,
-            3,
-            "no changed input reads a kept answer"
-        );
+        assert_eq!(pocket_slices() - n, 3, "no changed input reads a kept answer");
 
         // A refusal is kept by its words and said again on a hit.
         let n = pocket_slices();
         let full = |r: Result<Region, GenError>| r.err().map(|e| e.to_string());
-        let first = full(pocket_region_memo(
-            vec![ring(1.0)],
-            &part,
-            &planes,
-            Unit::Millimeters,
-        ));
-        let again = full(pocket_region_memo(
-            vec![ring(1.0)],
-            &part,
-            &planes,
-            Unit::Millimeters,
-        ));
-        assert!(
-            first
-                .as_deref()
-                .is_some_and(|m| m.contains("fills the whole selection")),
-            "{first:?}"
-        );
+        let first = full(pocket_region_memo(vec![ring(1.0)], &part, &planes, Unit::Millimeters));
+        let again = full(pocket_region_memo(vec![ring(1.0)], &part, &planes, Unit::Millimeters));
+        assert!(first.as_deref().is_some_and(|m| m.contains("fills the whole selection")), "{first:?}");
         assert_eq!(first, again);
         assert_eq!(pocket_slices() - n, 1);
     }

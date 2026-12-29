@@ -26,42 +26,21 @@ fn a_protected_top_face_stays_the_top_face_after_an_import_in_another_order() {
     h.execute(&world, ImportModel::from_mesh("part", block()));
     let e = model::find_by_name(&world, "part").expect("the part");
     let top = {
-        let (f, tris) = (
-            model::features_of(&world, &e).expect("features"),
-            model::facets_of(&world, &e).expect("facets"),
-        );
+        let (f, tris) = (model::features_of(&world, &e).expect("features"), model::facets_of(&world, &e).expect("facets"));
         let t = tris.iter().position(on_top).expect("a top facet");
         f.faces[f.facet_face[t] as usize].id
     };
-    let protect = |feature| DoNotTouch {
-        clearance: 1.0,
-        picks: vec![GeoSel {
-            entity: "part".into(),
-            feature,
-        }],
-    };
+    let protect = |feature| DoNotTouch { clearance: 1.0, picks: vec![GeoSel { entity: "part".into(), feature }] };
     let check = |when: &str| {
-        let items = collect_items(&world, None, &protect(FeatureSel::Face(top)), None)
-            .expect("the face is there");
+        let items = collect_items(&world, None, &protect(FeatureSel::Face(top)), None).expect("the face is there");
         let tris: Vec<&Triangle> = items.iter().flat_map(|i| &i.tris).collect();
         assert_eq!(tris.len(), 2, "{when}: the two facets of the top");
-        assert!(
-            tris.iter().all(|t| on_top(t)),
-            "{when}: other facets are protected than the picked face: {tris:?}"
-        );
+        assert!(tris.iter().all(|t| on_top(t)), "{when}: other facets are protected than the picked face: {tris:?}");
     };
     check("as imported");
     let mut turned = block().facets.to_vec();
     turned.reverse();
-    let again = UpdateModel::new(
-        &world,
-        "part",
-        Mesh {
-            facets: turned.into(),
-            ..block()
-        },
-    )
-    .expect("an update");
+    let again = UpdateModel::new(&world, "part", Mesh { facets: turned.into(), ..block() }).expect("an update");
     h.execute(&world, again);
     check("imported again, in another order");
 }

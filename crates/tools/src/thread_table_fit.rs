@@ -8,7 +8,7 @@
 //! every value is in millimetres.
 
 use crate::thread_hand::ThreadHand;
-use crate::thread_table::{STD_METRIC, STD_UN, StdName, ThreadSpec};
+use crate::thread_table::{StdName, ThreadSpec, STD_METRIC, STD_UN};
 
 /// Pitch window, mm, for a fit of [`LONG_FIT_TURNS`] full turns or more.
 pub const PITCH_WINDOW_LONG: f64 = 0.004;
@@ -54,11 +54,7 @@ pub enum Fit {
 }
 
 fn holds(m: &Measured, n: StdName) -> bool {
-    let pitch_window = if m.turns >= LONG_FIT_TURNS {
-        PITCH_WINDOW_LONG
-    } else {
-        PITCH_WINDOW_SHORT
-    };
+    let pitch_window = if m.turns >= LONG_FIT_TURNS { PITCH_WINDOW_LONG } else { PITCH_WINDOW_SHORT };
     let (d, p) = (n.major_mm(), n.pitch_mm());
     let Ok((lo, hi)) = n.band() else { return false };
     (m.pitch_mm - p).abs() <= pitch_window
@@ -71,19 +67,10 @@ fn holds(m: &Measured, n: StdName) -> bool {
 /// Matches `m` to the metric and inch tables as one candidate list.
 #[must_use]
 pub fn fit(m: &Measured) -> Fit {
-    if ![m.pitch_mm, m.major_mm, m.minor_mm, m.turns]
-        .iter()
-        .all(|v| v.is_finite())
-        || m.pitch_mm <= 0.0
-    {
+    if ![m.pitch_mm, m.major_mm, m.minor_mm, m.turns].iter().all(|v| v.is_finite()) || m.pitch_mm <= 0.0 {
         return Fit::NoStandard;
     }
-    let found: Vec<StdName> = STD_METRIC
-        .iter()
-        .map(StdName::Metric)
-        .chain(STD_UN.iter().map(StdName::Un))
-        .filter(|n| holds(m, *n))
-        .collect();
+    let found: Vec<StdName> = STD_METRIC.iter().map(StdName::Metric).chain(STD_UN.iter().map(StdName::Un)).filter(|n| holds(m, *n)).collect();
     match found.as_slice() {
         [] => Fit::NoStandard,
         [one] if m.hand.is_right() => Fit::Recognized(ThreadSpec::standard(*one, m.hand)),

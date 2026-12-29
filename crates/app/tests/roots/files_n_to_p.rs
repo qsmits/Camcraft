@@ -34,8 +34,6 @@ mod f0_parallels_in_soft_jaw;
 mod f0_parallels_in_vise;
 #[path = "../part_off_saved_before_3452.rs"]
 mod f0_part_off_saved_before_3452;
-#[path = "../pattern_ahead.rs"]
-mod f0_pattern_ahead;
 #[path = "../per_op_files.rs"]
 mod f0_per_op_files;
 #[path = "../per_op_script_options.rs"]
@@ -110,6 +108,8 @@ mod f0_post_serves_plasma;
 mod f0_post_source;
 #[path = "../post_spindle_rule_all.rs"]
 mod f0_post_spindle_rule_all;
+#[path = "../pattern_ahead.rs"]
+mod f0_pattern_ahead;
 #[path = "../post_unit_word.rs"]
 mod f0_post_unit_word;
 #[path = "../posting.rs"]

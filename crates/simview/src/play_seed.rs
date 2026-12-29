@@ -27,7 +27,7 @@ use camcraft_sim::stock_sim::auto_cell;
 
 use crate::check::args::Args;
 use crate::check::frames::{shift, shifted, span};
-use crate::check::{Inputs, read_inputs};
+use crate::check::{read_inputs, Inputs};
 use crate::playback::Rig;
 
 /// A program ready to play: the inputs of `FieldPlay::from_seed` and the
@@ -79,22 +79,10 @@ fn cuboid(lo: Point3, hi: Point3) -> Vec<Triangle> {
             if i & 4 == 0 { lo.z } else { hi.z },
         )
     };
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     quads
         .iter()
-        .flat_map(|q| {
-            [
-                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
-                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
-            ]
-        })
+        .flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))])
         .collect()
 }
 
@@ -104,20 +92,12 @@ fn cuboid(lo: Point3, hi: Point3) -> Vec<Triangle> {
 /// The bad input of [`read_inputs`], and each move the seed cannot place,
 /// named by its NC lines.
 pub fn seed(a: &Args) -> Result<PlaySeed, String> {
-    let Inputs {
-        program,
-        job,
-        machine,
-        ..
-    } = read_inputs(a)?;
+    let Inputs { program, job, machine, .. } = read_inputs(a)?;
     let name = &a.program;
     // A sim job (#2588) gives the stock and the tools; a seed never plays the empty box.
     let (tools, stock_box) = match &job {
         None => (&a.tools, a.stock),
-        Some(j) => (
-            &j.tools,
-            j.play_box().map_err(|why| format!("{name}: {why}"))?,
-        ),
+        Some(j) => (&j.tools, j.play_box().map_err(|why| format!("{name}: {why}"))?),
     };
     let skipped = program.skipped_lines();
     if !skipped.is_empty() {
@@ -128,12 +108,9 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         ));
     }
     let base = program.sections.first().map(|s| (s.offset, s.origin));
-    let (mut ops, mut lines, mut lengths, mut index_a) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut ops, mut lines, mut lengths, mut index_a) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for s in &program.sections {
-        let Some((first, last)) = span(&s.lines, &s.skip) else {
-            continue;
-        };
+        let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
             return Err(format!(
                 "{name}: lines {first}-{last} (G{}): the machine positions of this work offset and the stock's are not both given (--wcs)",
@@ -151,16 +128,10 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
             ));
         }
         let Some(n) = s.tool else {
-            return Err(format!(
-                "{name}: lines {first}-{last}: no tool is loaded (no T word before them)"
-            ));
+            return Err(format!("{name}: lines {first}-{last}: no tool is loaded (no T word before them)"));
         };
         // `read_inputs` refused each T that `--tools` or the job does not state.
-        let Some(tool) = tools.get(&n) else {
-            return Err(format!(
-                "{name}: line {first}: the size of T{n} is not stated"
-            ));
-        };
+        let Some(tool) = tools.get(&n) else { return Err(format!("{name}: line {first}: the size of T{n} is not stated")) };
         ops.push(PlayOpPlan {
             name: format!("T{n} (line {first})"),
             moves: s.moves.iter().map(|mv| shifted(mv, d)).collect(),
@@ -192,15 +163,6 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         rest: Vec::new(),
         clock: monotonic,
     };
-    let machine = Rig::new(
-        machine.as_ref(),
-        program.sections.first().and_then(|s| s.origin),
-    );
-    Ok(PlaySeed {
-        inputs,
-        lines,
-        lengths,
-        index_a,
-        machine,
-    })
+    let machine = Rig::new(machine.as_ref(), program.sections.first().and_then(|s| s.origin));
+    Ok(PlaySeed { inputs, lines, lengths, index_a, machine })
 }

@@ -17,49 +17,18 @@ pub(in crate::egui_app) const DELETE_ID: &str = "cut-recipe-delete-prompt";
 
 pub(super) fn replace(ctx: &Context, state: &State, name: &str) -> Option<Action> {
     let ok = kit_prompt::named("Replace", &[name.to_owned()]);
-    let labels = Labels {
-        ok: &ok,
-        left: None,
-        cancel: "Cancel",
-    };
+    let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::CutRecipe);
-    kit_prompt::ask(
-        ctx,
-        Id::unique(REPLACE_ID),
-        (
-            "status_warning",
-            "Replace in the recipe library",
-            Tone::Warning,
-        ),
-        &labels,
-        keys,
-        |ui| {
-            kit_prompt::message(ui, format!("Replace '{name}' in the recipe library?"));
-        },
-    )
+    kit_prompt::ask(ctx, Id::unique(REPLACE_ID), ("status_warning", "Replace in the recipe library", Tone::Warning), &labels, keys, |ui| {
+        kit_prompt::message(ui, format!("Replace '{name}' in the recipe library?"));
+    })
 }
 
 pub(super) fn delete(ctx: &Context, state: &State, name: &str) -> Option<Action> {
     let ok = kit_prompt::named("Delete", &[name.to_owned()]);
-    let labels = Labels {
-        ok: &ok,
-        left: None,
-        cancel: "Cancel",
-    };
+    let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::CutRecipe);
-    kit_prompt::ask(
-        ctx,
-        Id::unique(DELETE_ID),
-        ("delete", "Delete from the recipe library", Tone::Danger),
-        &labels,
-        keys,
-        |ui| {
-            kit_prompt::message(
-                ui,
-                format!(
-                    "Delete '{name}' from the recipe library? This edits the file and cannot be undone."
-                ),
-            );
-        },
-    )
+    kit_prompt::ask(ctx, Id::unique(DELETE_ID), ("delete", "Delete from the recipe library", Tone::Danger), &labels, keys, |ui| {
+        kit_prompt::message(ui, format!("Delete '{name}' from the recipe library? This edits the file and cannot be undone."));
+    })
 }

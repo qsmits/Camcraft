@@ -17,10 +17,10 @@ mod axis_top_traverse;
 #[path = "klartext_builtin/readback.rs"]
 mod readback;
 
-#[path = "klartext_builtin/combined_setups.rs"]
-mod combined_setups;
 #[path = "klartext_builtin/flipped_setup.rs"]
 mod flipped_setup;
+#[path = "klartext_builtin/combined_setups.rs"]
+mod combined_setups;
 #[path = "klartext_builtin/program_name.rs"]
 mod program_name;
 #[path = "klartext_builtin/split_names.rs"]
@@ -181,7 +181,8 @@ fn changing_controller_or_tool_procedure_keeps_the_previous_nc_file() {
             &world,
             SetSetupMachine::new(&world, "Setup1", mount).unwrap(),
         );
-        let why = posting::post_setup(&world, &destination).expect_err("unsupported installation");
+        let why = posting::post_setup(&world, &destination)
+            .expect_err("unsupported installation");
         assert!(why.contains(diagnostic), "{why}");
         assert_eq!(std::fs::read_to_string(&destination).unwrap(), accepted);
     }
@@ -210,10 +211,7 @@ fn an_old_project_picomax_refuses_until_the_library_machine_is_loaded_again() {
     let world = generated_contour_and_face();
     let nc = posting::post_setup_unwritten(&world).unwrap().program;
     let mut saved = serde_json::to_value(project::collect(&world)).unwrap();
-    assert!(
-        strip_key(&mut saved, "manual_change_verified") >= 1,
-        "{saved}"
-    );
+    assert!(strip_key(&mut saved, "manual_change_verified") >= 1, "{saved}");
 
     let old = new_world();
     project::open_noted(&old, &saved.to_string()).expect("an old project opens");
@@ -230,10 +228,7 @@ fn an_old_project_picomax_refuses_until_the_library_machine_is_loaded_again() {
     }
 
     let mut history = History::default();
-    history.execute(
-        &old,
-        SetSetupMachine::builtin(&old, "Setup1", MILL).unwrap(),
-    );
+    history.execute(&old, SetSetupMachine::builtin(&old, "Setup1", MILL).unwrap());
     assert_eq!(posting::post_setup_unwritten(&old).unwrap().program, nc);
 }
 

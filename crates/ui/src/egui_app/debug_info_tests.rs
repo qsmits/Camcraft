@@ -9,18 +9,11 @@ use crate::state::State;
 fn the_report_names_build_platform_gpu_and_document() {
     let state = State::new();
     let text = debug_info::report(&state);
-    assert!(
-        text.starts_with(&format!("CamCraft {}", env!("CARGO_PKG_VERSION"))),
-        "{text}"
-    );
+    assert!(text.starts_with(&format!("CamCraft {}", env!("CARGO_PKG_VERSION"))), "{text}");
     for want in [
         format!("Build time: {}", crate::build_info::BUILT_UTC),
         format!("Source commit: {}", crate::build_info::SOURCE_SHA),
-        format!(
-            "Platform: {} {}",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        ),
+        format!("Platform: {} {}", std::env::consts::OS, std::env::consts::ARCH),
         "GPU: none (headless)".to_owned(),
         "Project: unsaved".to_owned(),
         "Units: ".to_owned(),
@@ -46,14 +39,9 @@ fn the_report_gives_the_frame_rate_value_then_idle_when_stale() {
         let _ = state.frame_rate.frame(t);
     }
     let line = state.frame_rate.report_line(t);
-    assert!(
-        line.starts_with("Frame rate: 62 fps (16.0 ms per frame)"),
-        "{line}"
-    );
+    assert!(line.starts_with("Frame rate: 62 fps (16.0 ms per frame)"), "{line}");
     // Two seconds with no frame: stale, so idle again.
-    let later = state
-        .frame_rate
-        .report_line(t + std::time::Duration::from_secs(2));
+    let later = state.frame_rate.report_line(t + std::time::Duration::from_secs(2));
     assert!(later.contains("idle"), "{later}");
 }
 
@@ -63,18 +51,10 @@ fn the_report_gives_the_frame_rate_value_then_idle_when_stale() {
 fn the_report_shows_the_machine_vendor_once() {
     use crate::state::CommandKind;
     let mut state = State::new();
-    state.pending.push_back(CommandKind::LoadBuiltinMachine(
-        "Fehlmann Picomax 55 (iTNC 530)".into(),
-    ));
+    state.pending.push_back(CommandKind::LoadBuiltinMachine("Fehlmann Picomax 55 (iTNC 530)".into()));
     state.drain_actions();
     let text = debug_info::report(&state);
-    let line = text
-        .lines()
-        .find(|l| l.starts_with("Machine: "))
-        .expect("machine line");
-    assert!(
-        line.starts_with("Machine: Fehlmann Picomax 55 (iTNC 530) ("),
-        "{line}"
-    );
+    let line = text.lines().find(|l| l.starts_with("Machine: ")).expect("machine line");
+    assert!(line.starts_with("Machine: Fehlmann Picomax 55 (iTNC 530) ("), "{line}");
     assert!(!line.contains("Fehlmann Fehlmann"), "{line}");
 }

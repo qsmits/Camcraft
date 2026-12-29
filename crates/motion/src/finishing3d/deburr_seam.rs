@@ -56,11 +56,7 @@ impl ChainSeam {
     /// exit. A pick with a Z is measured in 3D, one without in XY.
     #[must_use]
     pub fn of(picks: &PathPicks, tool_diameter: f64) -> Self {
-        Self {
-            start: picks.first(PickRole::Start),
-            exit: picks.first(PickRole::Exit),
-            tool_diameter,
-        }
+        Self { start: picks.first(PickRole::Start), exit: picks.first(PickRole::Exit), tool_diameter }
     }
 
     /// No pick of either role.
@@ -82,12 +78,7 @@ fn reach(tool_diameter: f64) -> f64 {
 /// "start point (x, y)" or "start point (x, y, z)", the refusals' lead.
 fn named(role: PickRole, q: PathPick) -> String {
     match q.z {
-        Some(z) => format!(
-            "{} point ({:.3}, {:.3}, {z:.3})",
-            role.word(),
-            q.xy.x,
-            q.xy.y
-        ),
+        Some(z) => format!("{} point ({:.3}, {:.3}, {z:.3})", role.word(), q.xy.x, q.xy.y),
         None => format!("{} point ({:.3}, {:.3})", role.word(), q.xy.x, q.xy.y),
     }
 }
@@ -111,16 +102,8 @@ fn nearest(run: &[Point3], q: PathPick) -> Option<(usize, f64, Point3, f64)> {
         let dz = if q.z.is_some() { b.z - a.z } else { 0.0 };
         let (px, py, pz) = (q.xy.x - a.x, q.xy.y - a.y, q.z.map_or(0.0, |z| z - a.z));
         let dd = dx * dx + dy * dy + dz * dz;
-        let t = if dd > 0.0 {
-            ((px * dx + py * dy + pz * dz) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let f = Point3::new(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t,
-        );
+        let t = if dd > 0.0 { ((px * dx + py * dy + pz * dz) / dd).clamp(0.0, 1.0) } else { 0.0 };
+        let f = Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
         let d = dist(q, f);
         if d.is_finite() && best.is_none_or(|b| d < b.3) {
             best = Some((i, t, f, d));
@@ -132,9 +115,7 @@ fn nearest(run: &[Point3], q: PathPick) -> Option<(usize, f64, Point3, f64)> {
 /// Drops each point that repeats its predecessor (a foot that lands on
 /// a vertex), so no zero-length move is cut.
 fn dedupe(pts: &mut Vec<Point3>) {
-    pts.dedup_by(|b, a| {
-        (a.x - b.x).abs() <= 1e-12 && (a.y - b.y).abs() <= 1e-12 && (a.z - b.z).abs() <= 1e-12
-    });
+    pts.dedup_by(|b, a| (a.x - b.x).abs() <= 1e-12 && (a.y - b.y).abs() <= 1e-12 && (a.z - b.z).abs() <= 1e-12);
 }
 
 /// Where a pick lands: the chain, and the closest point on it.
@@ -148,27 +129,12 @@ struct Landing {
 
 /// The chain nearest the pick of `role`, or the by-name refusal of a
 /// pick beyond its reach.
-fn land(
-    runs: &[Run],
-    q: PathPick,
-    role: PickRole,
-    tool_diameter: f64,
-) -> Result<Landing, GenError> {
+fn land(runs: &[Run], q: PathPick, role: PickRole, tool_diameter: f64) -> Result<Landing, GenError> {
     let mut best: Option<(Landing, f64)> = None;
     for (k, (run, _)) in runs.iter().enumerate() {
-        let Some((seg, t, foot, d)) = nearest(run, q) else {
-            continue;
-        };
+        let Some((seg, t, foot, d)) = nearest(run, q) else { continue };
         if best.as_ref().is_none_or(|b| d < b.1) {
-            best = Some((
-                Landing {
-                    run: k,
-                    seg,
-                    t,
-                    foot,
-                },
-                d,
-            ));
+            best = Some((Landing { run: k, seg, t, foot }, d));
         }
     }
     let lim = reach(tool_diameter);
@@ -226,35 +192,20 @@ impl ChainSeam {
     /// with no pick (the automatic order). `closed[k]` says that run `k`
     /// closes on itself. `facets` and `clearance_z` judge the columns of
     /// each moved chain end. Refused by name, before any motion.
-    pub(super) fn order(
-        &self,
-        runs: &[Run],
-        closed: &[bool],
-        facets: &[Triangle],
-        clearance_z: f64,
-    ) -> Result<Option<Vec<Run>>, GenError> {
+    pub(super) fn order(&self, runs: &[Run], closed: &[bool], facets: &[Triangle], clearance_z: f64) -> Result<Option<Vec<Run>>, GenError> {
         if self.is_empty() {
             return Ok(None);
         }
         let d = self.tool_diameter;
         if !(d.is_finite() && d > 0.0) {
-            return Err(GenError::Invalid(format!(
-                "Deburr start and exit points need a positive tool diameter, not {d}"
-            )));
+            return Err(GenError::Invalid(format!("Deburr start and exit points need a positive tool diameter, not {d}")));
         }
-        let s = self
-            .start
-            .map(|q| land(runs, q, PickRole::Start, d).map(|l| (q, l)))
-            .transpose()?;
-        let e = self
-            .exit
-            .map(|q| land(runs, q, PickRole::Exit, d).map(|l| (q, l)))
-            .transpose()?;
+        let s = self.start.map(|q| land(runs, q, PickRole::Start, d).map(|l| (q, l))).transpose()?;
+        let e = self.exit.map(|q| land(runs, q, PickRole::Exit, d).map(|l| (q, l))).transpose()?;
         let mut out: Vec<Run> = runs.to_vec();
         // The pick that answers for each moved end of each chain:
         // (plunge, retract).
-        let mut owner: Vec<Option<(PathPick, PickRole, PathPick, PickRole)>> =
-            vec![None; runs.len()];
+        let mut owner: Vec<Option<(PathPick, PickRole, PathPick, PickRole)>> = vec![None; runs.len()];
         let is_closed = |k: usize| closed.get(k).copied().unwrap_or(false) && runs[k].0.len() >= 3;
         match (s, e) {
             (Some((sq, sl)), Some((eq, el))) if sl.run == el.run => {
@@ -263,11 +214,7 @@ impl ChainSeam {
                 // One chain cannot be cut first and last while other
                 // chains are cut between: the operation would end on
                 // another chain, a silently moved exit (#4168 review).
-                let others = runs
-                    .iter()
-                    .enumerate()
-                    .filter(|(j, (r, _))| *j != k && r.len() >= 2)
-                    .count();
+                let others = runs.iter().enumerate().filter(|(j, (r, _))| *j != k && r.len() >= 2).count();
                 if others > 0 {
                     return Err(GenError::Invalid(format!(
                         "{}: the start point and the exit point pick one edge chain, but the Deburr cuts {others} other \
@@ -350,25 +297,11 @@ fn columns(
         _ => a.is_none() && b.is_none(),
     };
     for (k, (run, _)) in out.iter().enumerate() {
-        let Some((sq, sr, eq, er)) = owner.get(k).copied().flatten() else {
-            continue;
-        };
+        let Some((sq, sr, eq, er)) = owner.get(k).copied().flatten() else { continue };
         let was = &auto[k].0;
         let ends = [
-            (
-                run.first(),
-                !same(run.first(), was.first()),
-                sq,
-                sr,
-                "plunge column to",
-            ),
-            (
-                run.last(),
-                !same(run.last(), was.last()),
-                eq,
-                er,
-                "retract column from",
-            ),
+            (run.first(), !same(run.first(), was.first()), sq, sr, "plunge column to"),
+            (run.last(), !same(run.last(), was.last()), eq, er, "retract column from"),
         ];
         for (p, moved, q, role, what) in ends {
             let Some(&p) = p else { continue };

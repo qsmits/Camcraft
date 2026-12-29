@@ -36,10 +36,8 @@ fn a_machine_with_no_a_rate_is_refused_by_name() {
     m["kinematics"]["static"]["rotaries"][0]["speeds"] = json!({});
     let out = run(&m, &wrap_stream(361.0));
     assert!(
-        out.warnings.iter().any(
-            |w| w.contains("simultaneous 4-axis motion in operation WRAP")
-                && w.contains("states no A feed rate")
-        ),
+        out.warnings.iter().any(|w| w.contains("simultaneous 4-axis motion in operation WRAP")
+            && w.contains("states no A feed rate")),
         "{:?}",
         out.warnings
     );
@@ -76,18 +74,12 @@ fn an_arc_that_turns_a_is_refused_by_name() {
 fn cutter_compensation_on_a_move_that_turns_a_is_refused_by_name() {
     let mut recs = head();
     let mut w = approach();
-    w.push(cnc::Record::Comp {
-        side: Some(CompSide::Left),
-        radius_mm: 3.0,
-        wear: false,
-    });
+    w.push(cnc::Record::Comp { side: Some(CompSide::Left), radius_mm: 3.0, wear: false });
     w.push(mv(MoveKind::Feed, 30.0, [10.0, 0.0, 0.0], Some(600.0)));
     section(&mut recs, "COMP", w);
     let out = run(&mirrored(), &cnc::serialize(&recs));
     assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("cutter compensation on a move that turns A in operation COMP")),
+        out.warnings.iter().any(|w| w.contains("cutter compensation on a move that turns A in operation COMP")),
         "{:?}",
         out.warnings
     );

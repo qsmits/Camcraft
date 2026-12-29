@@ -75,9 +75,7 @@ struct Reads {
 impl Reads {
     fn of(world: &World, setup: Option<&str>, src: &SrcRef) -> Self {
         let effective = crate::setup::effective(world, setup);
-        let def = effective
-            .as_deref()
-            .and_then(|s| crate::setup::def_of(world, s));
+        let def = effective.as_deref().and_then(|s| crate::setup::def_of(world, s));
         let mut names: Vec<&str> = Vec::new();
         match src {
             SrcRef::Stock => {}
@@ -94,8 +92,8 @@ impl Reads {
         if !names.contains(&stock.as_str()) {
             names.push(&stock);
         }
-        let stock_def =
-            crate::setup::stock_entity(world, setup).and_then(|e| model::stock_def_of(world, &e));
+        let stock_def = crate::setup::stock_entity(world, setup)
+            .and_then(|e| model::stock_def_of(world, &e));
         let bodies = names
             .into_iter()
             .map(|name| {
@@ -104,9 +102,7 @@ impl Reads {
                 Body {
                     name: name.to_owned(),
                     entity,
-                    tris: entity
-                        .and_then(|e| model::facets_of(world, &e))
-                        .map(|t| Tris(Arc::downgrade(&t))),
+                    tris: entity.and_then(|e| model::facets_of(world, &e)).map(|t| Tris(Arc::downgrade(&t))),
                     sketch: sk.as_ref().map(|s| SketchRef(Arc::downgrade(&s.data))),
                     sketch_setup: sk.and_then(|s| s.setup),
                     pose: entity.and_then(|e| model::transform_of(world, &e)),
@@ -119,8 +115,7 @@ impl Reads {
             def,
             stock_def,
             kind: crate::setup_mount::kind_of_setup(world, setup),
-            wcs: crate::setup::wcs_entity(world, setup)
-                .and_then(|e| model::transform_of(world, &e)),
+            wcs: crate::setup::wcs_entity(world, setup).and_then(|e| model::transform_of(world, &e)),
             wcs_word: crate::setup::wcs_name(world, setup),
             unit: crate::units::of(world),
             bodies,
@@ -143,41 +138,18 @@ pub(super) struct Answer {
 impl Answer {
     /// One real walk - what every miss runs, and what the pins compare a
     /// hit against.
-    pub(super) fn fresh(
-        world: &World,
-        setup: Option<&str>,
-        src: &SrcRef,
-        params: &OpParams,
-    ) -> Self {
+    pub(super) fn fresh(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Self {
         if super::wire_sketch::selected(src, params) {
             return match super::wire_sketch::pick(world, src) {
-                Ok((name, chain)) => Self {
-                    notes: vec![format!(
-                        "Selected DXF chain {} on layer '{}' of '{name}'",
-                        chain.id, chain.layer
-                    )],
-                    refusal: None,
-                    inside: None,
-                },
-                Err(why) => Self {
-                    notes: Vec::new(),
-                    refusal: Some(why),
-                    inside: None,
-                },
+                Ok((name, chain)) => Self { notes: vec![format!("Selected DXF chain {} on layer '{}' of '{name}'", chain.id, chain.layer)], refusal: None, inside: None },
+                Err(why) => Self { notes: Vec::new(), refusal: Some(why), inside: None },
             };
         }
         let sketch_chamfer = super::chamfer_sketch::is_sketch_chamfer(world, src, params);
         let sketch_plasma = super::plasma_sketch::is_sketch_plasma(world, src, params);
-        if sketch_chamfer
-            || sketch_plasma
-            || super::contour_sketch::is_sketch_contour(world, src, params)
-        {
+        if sketch_chamfer || sketch_plasma || super::contour_sketch::is_sketch_contour(world, src, params) {
             if let Some(why) = crate::sketch_model::source_problem(world, setup, src, params) {
-                return Self {
-                    notes: Vec::new(),
-                    refusal: Some(why),
-                    inside: None,
-                };
+                return Self { notes: Vec::new(), refusal: Some(why), inside: None };
             }
             let (notes, refusal, inside) = if sketch_chamfer {
                 super::chamfer_sketch::account(world, src, params)
@@ -186,55 +158,27 @@ impl Answer {
             } else {
                 super::contour_sketch::account(world, src, params)
             };
-            return Self {
-                notes,
-                refusal,
-                inside,
-            };
+            return Self { notes, refusal, inside };
         }
         // #9574: the picks of a laser cut on a drawing. A whole profile has no picks to account for.
-        if matches!(src, SrcRef::Selection(_))
-            && super::laser_sketch::is_sketch_laser(world, src, params)
-        {
+        if matches!(src, SrcRef::Selection(_)) && super::laser_sketch::is_sketch_laser(world, src, params) {
             if let Some(why) = crate::sketch_model::source_problem(world, setup, src, params) {
-                return Self {
-                    notes: Vec::new(),
-                    refusal: Some(why),
-                    inside: None,
-                };
+                return Self { notes: Vec::new(), refusal: Some(why), inside: None };
             }
             let (notes, refusal) = super::laser_sketch::account(world, src);
-            return Self {
-                notes,
-                refusal,
-                inside: None,
-            };
+            return Self { notes, refusal, inside: None };
         }
         // #1867: only picked chains are judged here. Generate refuses a whole profile.
-        if matches!(src, SrcRef::Selection(_))
-            && super::area_sketch::is_sketch_area(world, src, params)
-        {
+        if matches!(src, SrcRef::Selection(_)) && super::area_sketch::is_sketch_area(world, src, params) {
             if let Some(why) = crate::sketch_model::source_problem(world, setup, src, params) {
-                return Self {
-                    notes: Vec::new(),
-                    refusal: Some(why),
-                    inside: None,
-                };
+                return Self { notes: Vec::new(), refusal: Some(why), inside: None };
             }
             let (notes, refusal, inside) = super::area_sketch::account(world, src, params);
-            return Self {
-                notes,
-                refusal,
-                inside,
-            };
+            return Self { notes, refusal, inside };
         }
         let items = match src {
             SrcRef::Stock | SrcRef::Entity(_) => {
-                return Self {
-                    notes: Vec::new(),
-                    refusal: None,
-                    inside: Some(false),
-                };
+                return Self { notes: Vec::new(), refusal: None, inside: Some(false) };
             }
             SrcRef::Selection(items) => items.as_slice(),
         };
@@ -248,17 +192,9 @@ impl Answer {
                     // No verdict to quote: generation refuses it by name.
                     machining2d::AutoSide::Undecided(_) => None,
                 };
-                Self {
-                    notes,
-                    refusal: None,
-                    inside,
-                }
+                Self { notes, refusal: None, inside }
             }
-            Err(err) => Self {
-                notes,
-                refusal: super::picks::door_refusal(params, err),
-                inside: None,
-            },
+            Err(err) => Self { notes, refusal: super::picks::door_refusal(params, err), inside: None },
         }
     }
 }
@@ -279,12 +215,7 @@ thread_local! {
 }
 
 /// [`Answer::fresh`], memoized by its full input.
-pub(super) fn answer(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-    params: &OpParams,
-) -> Answer {
+pub(super) fn answer(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Answer {
     let reads = Reads::of(world, setup, src);
     let hit = MEMO.with(|m| {
         let mut m = m.borrow_mut();
@@ -328,12 +259,7 @@ pub fn selection_walks() -> u64 {
 /// that prove a hit equals a fresh walk; generation never needs it (it
 /// reads the side from its own walk in `job`).
 #[must_use]
-pub fn contour_auto_side_fresh(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-    params: &OpParams,
-) -> Option<bool> {
+pub fn contour_auto_side_fresh(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<bool> {
     if super::contour_sketch::is_sketch_contour(world, src, params)
         || super::chamfer_sketch::is_sketch_chamfer(world, src, params)
         || super::plasma_sketch::is_sketch_plasma(world, src, params)
@@ -348,12 +274,7 @@ pub fn contour_auto_side_fresh(
 
 /// [`selection_account`] without the memo: one real walk, for the pins.
 #[must_use]
-pub fn selection_account_fresh(
-    world: &World,
-    setup: Option<&str>,
-    items: &[GeoSel],
-    params: &OpParams,
-) -> (Vec<String>, Option<String>) {
+pub fn selection_account_fresh(world: &World, setup: Option<&str>, items: &[GeoSel], params: &OpParams) -> (Vec<String>, Option<String>) {
     if let Some(account) = super::probe_account(world, setup, items, params) {
         return account;
     }
@@ -373,19 +294,10 @@ mod tests {
     #[test]
     fn contour_auto_side_routes_whole_sketch_through_selection_memo() {
         let world = new_world();
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 200.0,
-                dy: 200.0,
-                dz: 10.0,
-            },
-            Location::default(),
-        )
-        .expect("stock")
-        .apply(&world);
-        let dxf =
-            b"0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
+        SetStock::new(&world, StockShape::Box { dx: 200.0, dy: 200.0, dz: 10.0 }, Location::default())
+            .expect("stock")
+            .apply(&world);
+        let dxf = b"0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
                     0\nCIRCLE\n8\ncut\n10\n20\n20\n20\n40\n10\n\
                     0\nENDSEC\n0\nEOF\n";
         ImportDxf::from_bytes(&world, None, "ring.dxf", dxf, &DxfOptions::default())
@@ -404,10 +316,7 @@ mod tests {
         // Changing a per-chain override misses once and matches fresh.
         let (_, sk) = crate::sketch::find(&world, "ring").expect("ring");
         let cid = sk.data.chains().all().next().expect("chain").id();
-        if let OpParams::Contour {
-            chain_overrides, ..
-        } = &mut params
-        {
+        if let OpParams::Contour { chain_overrides, .. } = &mut params {
             chain_overrides.push(ChainOverride {
                 entity: "ring".into(),
                 chain: cid,
@@ -423,14 +332,8 @@ mod tests {
 
         // Non-sketch stock entity still answers without walking.
         let b2 = selection_walks();
-        assert_eq!(
-            contour_auto_side(&world, None, &SrcRef::Stock, &params),
-            Some(false)
-        );
-        assert_eq!(
-            contour_auto_side_fresh(&world, None, &SrcRef::Stock, &params),
-            Some(false)
-        );
+        assert_eq!(contour_auto_side(&world, None, &SrcRef::Stock, &params), Some(false));
+        assert_eq!(contour_auto_side_fresh(&world, None, &SrcRef::Stock, &params), Some(false));
         assert_eq!(selection_walks(), b2);
     }
 }

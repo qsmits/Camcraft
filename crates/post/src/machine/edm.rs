@@ -17,10 +17,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::def::{Kind, Machine, kind};
-use super::no_spindle::{NoSpindle, head_refusals};
+use super::def::{kind, Kind, Machine};
+use super::no_spindle::{head_refusals, NoSpindle};
 
-pub use super::edm_conditions::{CONDITION_ROLES, Condition, ConditionField};
+pub use super::edm_conditions::{Condition, ConditionField, CONDITION_ROLES};
 
 /// The orbit pattern geometries CamCraft can generate (#290 D6). A
 /// machine lists which it offers; the word is the control's.
@@ -146,24 +146,13 @@ impl Edm {
                 (Some(lo), Some(hi)) => hi > lo,
                 _ => true,
             }
-            && self
-                .max_taper_deg
-                .is_none_or(|a| a.is_finite() && a > 0.0 && a < 90.0)
-            && self
-                .wire_diameters
-                .iter()
-                .all(|d| d.is_finite() && *d > 0.0)
+            && self.max_taper_deg.is_none_or(|a| a.is_finite() && a > 0.0 && a < 90.0)
+            && self.wire_diameters.iter().all(|d| d.is_finite() && *d > 0.0)
             && pos(self.max_orbit_radius)
             && self.pickup.as_ref().is_none_or(|p| !p.trim().is_empty())
-            && self
-                .orbits
-                .iter()
-                .all(|o| ORBIT_KINDS.contains(&o.kind.as_str()) && !o.word.trim().is_empty())
+            && self.orbits.iter().all(|o| ORBIT_KINDS.contains(&o.kind.as_str()) && !o.word.trim().is_empty())
             && (self.skim_flushing.is_none() || self.flushing.is_some())
-            && self
-                .example_values
-                .iter()
-                .all(|v| EXAMPLE_VALUES.contains(&v.as_str()))
+            && self.example_values.iter().all(|v| EXAMPLE_VALUES.contains(&v.as_str()))
             && self.conditions_sane()
     }
 
@@ -185,19 +174,11 @@ impl Edm {
         let sinker = !self.orbits.is_empty()
             || self.max_orbit_radius.is_some()
             || self.pickup.is_some()
-            || self
-                .conditions
-                .iter()
-                .any(|c| c.undersize.is_some() || c.wear.is_some());
+            || self.conditions.iter().any(|c| c.undersize.is_some() || c.wear.is_some());
         match k {
             Kind::WireEdm => !sinker,
             Kind::SinkerEdm => !wire,
-            Kind::Mill
-            | Kind::Lathe
-            | Kind::MillTurn
-            | Kind::Plasma
-            | Kind::Waterjet
-            | Kind::Laser => false,
+            Kind::Mill | Kind::Lathe | Kind::MillTurn | Kind::Plasma | Kind::Waterjet | Kind::Laser => false,
         }
     }
 }
@@ -257,11 +238,7 @@ fn keys_fit(o: &serde_json::Map<String, Value>, k: Kind) -> Result<(), String> {
                 k.word()
             ));
         }
-        return Err(format!(
-            "machine file: edm.{key} is not an edm key ({}, {})",
-            own.join(", "),
-            COMMON_KEYS.join(", ")
-        ));
+        return Err(format!("machine file: edm.{key} is not an edm key ({}, {})", own.join(", "), COMMON_KEYS.join(", ")));
     }
     Ok(())
 }
@@ -283,10 +260,7 @@ pub(super) fn parse_edm(v: Option<&Value>, f: f64, k: Option<Kind>) -> Result<Op
         return Ok(None);
     };
     let Some(k) = k.filter(|k| matches!(k, Kind::WireEdm | Kind::SinkerEdm)) else {
-        return Err(
-            "machine file: edm: only a wire_edm or sinker_edm machine states an edm section"
-                .to_owned(),
-        );
+        return Err("machine file: edm: only a wire_edm or sinker_edm machine states an edm section".to_owned());
     };
     let Some(o) = v.as_object() else {
         return Err("machine file: edm must be an object".to_owned());
@@ -307,16 +281,12 @@ pub(super) fn parse_edm(v: Option<&Value>, f: f64, k: Option<Kind>) -> Result<Op
     if let Some(a) = e.max_taper_deg
         && !(a > 0.0 && a < 90.0)
     {
-        return Err(format!(
-            "machine file: edm.max_taper_deg must be between 0 and 90 degrees, not {a}"
-        ));
+        return Err(format!("machine file: edm.max_taper_deg must be between 0 and 90 degrees, not {a}"));
     }
     if let Some(r) = e.max_orbit_radius
         && r <= 0.0
     {
-        return Err(format!(
-            "machine file: edm.max_orbit_radius must be positive, not {r}"
-        ));
+        return Err(format!("machine file: edm.max_orbit_radius must be positive, not {r}"));
     }
     match v.get("wire_diameters") {
         None | Some(Value::Null) => {}
@@ -324,30 +294,17 @@ pub(super) fn parse_edm(v: Option<&Value>, f: f64, k: Option<Kind>) -> Result<Op
             for d in ds {
                 match d.as_f64().map(|n| n * f) {
                     Some(n) if n.is_finite() && n > 0.0 => e.wire_diameters.push(n),
-                    _ => {
-                        return Err(format!(
-                            "machine file: edm.wire_diameters holds {d}, not a positive number"
-                        ));
-                    }
+                    _ => return Err(format!("machine file: edm.wire_diameters holds {d}, not a positive number")),
                 }
             }
         }
-        Some(x) => {
-            return Err(format!(
-                "machine file: edm.wire_diameters must be a list, not {x}"
-            ));
-        }
+        Some(x) => return Err(format!("machine file: edm.wire_diameters must be a list, not {x}")),
     }
-    e.conditions =
-        super::edm_conditions::parse_conditions(v.get("conditions"), f, k, &e.wire_diameters)?;
+    e.conditions = super::edm_conditions::parse_conditions(v.get("conditions"), f, k, &e.wire_diameters)?;
     match v.get("awt") {
         None | Some(Value::Null) => {}
         Some(Value::Bool(b)) => e.awt = Some(*b),
-        Some(x) => {
-            return Err(format!(
-                "machine file: edm.awt must be true or false, not {x}"
-            ));
-        }
+        Some(x) => return Err(format!("machine file: edm.awt must be true or false, not {x}")),
     }
     match v.get("example_values") {
         None | Some(Value::Null) => {}
@@ -359,20 +316,11 @@ pub(super) fn parse_edm(v: Option<&Value>, f: f64, k: Option<Kind>) -> Result<Op
                             e.example_values.push(n.to_owned());
                         }
                     }
-                    _ => {
-                        return Err(format!(
-                            "machine file: edm.example_values holds {x}, not one of {}",
-                            EXAMPLE_VALUES.join(", ")
-                        ));
-                    }
+                    _ => return Err(format!("machine file: edm.example_values holds {x}, not one of {}", EXAMPLE_VALUES.join(", "))),
                 }
             }
         }
-        Some(x) => {
-            return Err(format!(
-                "machine file: edm.example_values must be a list, not {x}"
-            ));
-        }
+        Some(x) => return Err(format!("machine file: edm.example_values must be a list, not {x}")),
     }
     match v.get("pickup") {
         None | Some(Value::Null) => {}
@@ -396,31 +344,18 @@ pub(super) fn parse_edm(v: Option<&Value>, f: f64, k: Option<Kind>) -> Result<Op
 
 /// One `orbits` entry: an object of `kind` and `word`, nothing else.
 fn orbit(o: &Value) -> Result<OrbitWord, String> {
-    if let Some(key) = o
-        .as_object()
-        .and_then(|m| m.keys().find(|k| !ORBIT_KEYS.contains(&k.as_str())))
-    {
-        return Err(format!(
-            "machine file: edm.orbits: {key} is not an orbit key (kind, word)"
-        ));
+    if let Some(key) = o.as_object().and_then(|m| m.keys().find(|k| !ORBIT_KEYS.contains(&k.as_str()))) {
+        return Err(format!("machine file: edm.orbits: {key} is not an orbit key (kind, word)"));
     }
     let kind = o.get("kind").and_then(Value::as_str).unwrap_or_default();
     let word = o.get("word").and_then(Value::as_str).unwrap_or_default();
     if !ORBIT_KINDS.contains(&kind) {
-        return Err(format!(
-            "machine file: edm orbit kind {kind:?} is not one of {}",
-            ORBIT_KINDS.join(", ")
-        ));
+        return Err(format!("machine file: edm orbit kind {kind:?} is not one of {}", ORBIT_KINDS.join(", ")));
     }
     if word.trim().is_empty() {
-        return Err(format!(
-            "machine file: edm orbit {kind} states no control word"
-        ));
+        return Err(format!("machine file: edm orbit {kind} states no control word"));
     }
-    Ok(OrbitWord {
-        kind: kind.to_owned(),
-        word: word.to_owned(),
-    })
+    Ok(OrbitWord { kind: kind.to_owned(), word: word.to_owned() })
 }
 
 #[cfg(test)]

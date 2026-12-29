@@ -27,17 +27,11 @@ fn axial_params<'a>(tool: &'a Tool, holes: &'a [Hole], cycle: CycleChoice) -> Cy
         feed: 300.0,
         plunge_feed: 100.0,
         tool,
-        holes,
-        deep: None,
+        holes, deep: None,
     }
 }
 
-fn cross_params<'a>(
-    tool: &'a Tool,
-    holes: &'a [CrossHole],
-    stock_r: f64,
-    r_d: f64,
-) -> CrossParams<'a> {
+fn cross_params<'a>(tool: &'a Tool, holes: &'a [CrossHole], stock_r: f64, r_d: f64) -> CrossParams<'a> {
     CrossParams {
         clearance_d: 2.0,
         r_d,
@@ -95,12 +89,7 @@ fn non_finite_drill_and_cross_params_refuse() {
         through: false,
         stepped: false,
     }];
-    for cycle in [
-        CycleChoice::Drill,
-        CycleChoice::Peck,
-        CycleChoice::Deep,
-        CycleChoice::Auto,
-    ] {
+    for cycle in [CycleChoice::Drill, CycleChoice::Peck, CycleChoice::Deep, CycleChoice::Auto] {
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut p = axial_params(&tool, &holes, cycle);
             p.bottom_z = Some(bad);
@@ -124,12 +113,7 @@ fn non_finite_drill_and_cross_params_refuse() {
         floor_d: -10.0,
         through: false,
     }];
-    for cycle in [
-        CycleChoice::Drill,
-        CycleChoice::Peck,
-        CycleChoice::Deep,
-        CycleChoice::Auto,
-    ] {
+    for cycle in [CycleChoice::Drill, CycleChoice::Peck, CycleChoice::Deep, CycleChoice::Auto] {
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut p = cross_params(&tool, &xholes, 15.0, 1.0);
             p.cycle = cycle;
@@ -164,10 +148,7 @@ fn audit_f5_entry_rapid_inside_stock_refused() {
     }];
     let p = cross_params(&tool, &holes, 25.0, 1.0);
     let err = cross_drill(&p).expect_err("entry rapid at x=16 inside stock_r=25 must refuse");
-    assert!(
-        matches!(err, GenError::At { .. }),
-        "expected located refusal, got {err:?}"
-    );
+    assert!(matches!(err, GenError::At { .. }), "expected located refusal, got {err:?}");
 
     // An off-centre hole whose drill rim clips stock_r on entry also refuses.
     let off = [CrossHole {

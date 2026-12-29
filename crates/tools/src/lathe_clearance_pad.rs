@@ -44,10 +44,6 @@ impl LatheClearance {
             })
             .collect();
         let h = self.step * n as f64;
-        Self {
-            z0: self.z0 - d,
-            step: (h + 2.0 * d) / n as f64,
-            bands,
-        }
+        Self { z0: self.z0 - d, step: (h + 2.0 * d) / n as f64, bands }
     }
 }

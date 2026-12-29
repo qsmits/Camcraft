@@ -16,16 +16,16 @@ mod features_sketch;
 use super::pick::{feature_id, req_model};
 use super::tools::req_str;
 use crate::geometry::feature::{self, FaceKind, Features, LoopKind};
-use crate::geometry::{Point3, transform_point};
+use crate::geometry::{transform_point, Point3};
 use crate::model;
 use crate::operation::{FeatureSel, GeoSel};
 use crate::pick::align::outward_normal;
 use crate::pick::{FeatureGraph, feature_chains, feature_graph_shared_in, source_partition};
 use crate::schema::Location;
-use crate::script::{Env, fnum};
+use crate::script::{fnum, Env};
 
 use flecs_ecs::prelude::World;
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
 /// Rows per feature kind unless `limit` says otherwise: enough for any
@@ -95,12 +95,7 @@ fn edge_chains(g: &FeatureGraph) -> HashMap<(u32, u32), u64> {
     out
 }
 
-fn loop_view(
-    lp: &feature::Loop,
-    by_edge: &HashMap<(u32, u32), u64>,
-    loc: &Location,
-    f: &Features,
-) -> Value {
+fn loop_view(lp: &feature::Loop, by_edge: &HashMap<(u32, u32), u64>, loc: &Location, f: &Features) -> Value {
     let closed = !matches!(lp.kind, LoopKind::Open);
     let n = lp.verts.len();
     let spans = if closed { n } else { n.saturating_sub(1) };
@@ -117,10 +112,7 @@ fn loop_view(
             None => complete = false,
         }
     }
-    let chains: Vec<String> = ids
-        .into_iter()
-        .map(|id| feature_id(&FeatureSel::Chain(id)))
-        .collect();
+    let chains: Vec<String> = ids.into_iter().map(|id| feature_id(&FeatureSel::Chain(id))).collect();
     json!({
         "kind": match lp.kind { LoopKind::Outer => "outer", LoopKind::Hole => "hole", LoopKind::Open => "open" },
         "vertices": n,
@@ -140,16 +132,10 @@ fn loop_view(
 /// says so: `Err` carries the reason. The row never guesses a side, and a
 /// listing does not fail on one face.
 fn outward(w: &World, model: &str, fa: &feature::Face) -> Result<[f64; 3], String> {
-    let sel = GeoSel {
-        entity: model.to_owned(),
-        feature: FeatureSel::Face(fa.id),
-    };
+    let sel = GeoSel { entity: model.to_owned(), feature: FeatureSel::Face(fa.id) };
     match outward_normal(w, &sel, model::transform_of) {
         Ok(Some(n)) => Ok(n),
-        Ok(None) => Err(format!(
-            "{} is not a flat face",
-            crate::pick::geo_label(w, &sel)
-        )),
+        Ok(None) => Err(format!("{} is not a flat face", crate::pick::geo_label(w, &sel))),
         Err(why) => Err(why),
     }
 }
@@ -168,19 +154,12 @@ fn faces_view(
     let mut patch_of: HashMap<u64, u64> = HashMap::new();
     // A strip names its tangent band (the long-standing meaning), so the
     // bands go in last and win over the single curved faces (#5890).
-    for p in feature::face_patches(f)
-        .into_iter()
-        .chain(feature::tangent_patches(f))
-    {
+    for p in feature::face_patches(f).into_iter().chain(feature::tangent_patches(f)) {
         for fid in p.faces {
             patch_of.insert(fid, p.id);
         }
     }
-    let planar: Vec<&feature::Face> = f
-        .faces
-        .iter()
-        .filter(|fa| matches!(fa.kind, FaceKind::Planar))
-        .collect();
+    let planar: Vec<&feature::Face> = f.faces.iter().filter(|fa| matches!(fa.kind, FaceKind::Planar)).collect();
     let rows = planar
         .iter()
         .take(limit)
@@ -217,8 +196,7 @@ fn chains_view(
 ) -> (Vec<Value>, usize) {
     let f = &*g.features;
     let all = feature_chains(g);
-    let mut sources =
-        features_brep::Sources::new(table, camcraft_geometry::brep_edge_match::WORK_MAX);
+    let mut sources = features_brep::Sources::new(table, camcraft_geometry::brep_edge_match::WORK_MAX);
     let rows = all
         .iter()
         .take(limit)
@@ -268,11 +246,7 @@ fn patches_view(
         .iter()
         .take(limit)
         .map(|p| {
-            let faces: Vec<String> = p
-                .faces
-                .iter()
-                .map(|id| feature_id(&FeatureSel::Face(*id)))
-                .collect();
+            let faces: Vec<String> = p.faces.iter().map(|id| feature_id(&FeatureSel::Face(*id))).collect();
             json!({
                 "id": feature_id(&FeatureSel::Patch(p.id)),
                 "name": crate::pick::label_in_table(names, name, &FeatureSel::Patch(p.id)),
@@ -305,10 +279,7 @@ fn vertices_view(
     (all.into_iter().take(limit).collect(), total)
 }
 
-fn wanted_kinds(
-    a: &Map<String, Value>,
-    default: &[&'static str],
-) -> Result<Vec<&'static str>, String> {
+fn wanted_kinds(a: &Map<String, Value>, default: &[&'static str]) -> Result<Vec<&'static str>, String> {
     match a.get("kinds") {
         None | Some(Value::Null) => Ok(default.to_vec()),
         Some(Value::Array(items)) => items
@@ -316,9 +287,7 @@ fn wanted_kinds(
             .map(|v| {
                 v.as_str()
                     .and_then(|s| ALL_KINDS.iter().find(|k| **k == s).copied())
-                    .ok_or_else(|| {
-                        format!("\"kinds\" entries are {}; got {v}", ALL_KINDS.join(", "))
-                    })
+                    .ok_or_else(|| format!("\"kinds\" entries are {}; got {v}", ALL_KINDS.join(", ")))
             })
             .collect(),
         Some(other) => Err(format!("\"kinds\" must be an array, got {other}")),
@@ -332,9 +301,7 @@ fn limit_of(a: &Map<String, Value>) -> Result<usize, String> {
             .as_u64()
             .filter(|n| (1..=MAX_LIMIT as u64).contains(n))
             .map(|n| n as usize)
-            .ok_or_else(|| {
-                format!("\"limit\" must be a whole number from 1 to {MAX_LIMIT}, got {v}")
-            }),
+            .ok_or_else(|| format!("\"limit\" must be a whole number from 1 to {MAX_LIMIT}, got {v}")),
     }
 }
 
@@ -358,8 +325,7 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         Some(e) if model::is_stock(w, &e) => e,
         _ => req_model(env, name)?,
     };
-    let tris =
-        model::facets_of(w, &e).ok_or_else(|| format!("'{name}' has no geometry to pick from"))?;
+    let tris = model::facets_of(w, &e).ok_or_else(|| format!("'{name}' has no geometry to pick from"))?;
     let g = feature_graph_shared_in(&tris, source_partition(w, &e).as_ref());
     let names = crate::pick::feature_names_of(w, &e);
     let f = &*g.features;
@@ -382,11 +348,7 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         if k == "chains" {
             out["chains_edge_source"] = features_brep::tally(&rows);
         }
-        let rows = if compact {
-            super::compact::compact_rows(k, rows)
-        } else {
-            rows
-        };
+        let rows = if compact { super::compact::compact_rows(k, rows) } else { rows };
         let rows = source.annotate(k, rows);
         out[k] = Value::Array(rows);
         out[format!("{k}_total")] = json!(total);
@@ -396,9 +358,7 @@ pub(super) fn list_features(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     // a curved face of the model is one entry for each of its facets. Say
     // so, and give the facet count and the smooth-face count beside it.
     out["facets_total"] = json!(tris.len());
-    out["faces_basis"] = json!(
-        "mesh planes: a flat region counts once, a curved face once per facet; patches_total counts smooth faces"
-    );
+    out["faces_basis"] = json!("mesh planes: a flat region counts once, a curved face once per facet; patches_total counts smooth faces");
     if compact {
         out["compact"] = json!(true);
     }

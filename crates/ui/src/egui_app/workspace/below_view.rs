@@ -12,10 +12,8 @@
 //! Provenance: our own code over the public API of the panel-layout crate;
 //! no HSMWorks material involved.
 
-use egui::{Rect, pos2, vec2};
-use solidcraft_panel_layout::{
-    Destination, InstanceId, Layout, Mutation, Point, Section, SectionId, SectionLocation, Size,
-};
+use egui::{pos2, vec2, Rect};
+use solidcraft_panel_layout::{Destination, InstanceId, Layout, Mutation, Point, Section, SectionId, SectionLocation, Size};
 
 use super::cards::CARD_GAP;
 use super::engine::{self, Engine, MIN_HEIGHT, MIN_WIDTH};
@@ -31,10 +29,7 @@ pub(crate) const SNAP: f32 = 48.0;
 pub(crate) const SHARE: f32 = 1.0 / 3.0;
 /// A new card's size before the first pin places it; a card at exactly
 /// this size that no pin placed yet is new, and takes `SHARE` of the view.
-pub(super) const SEED: Size = Size {
-    width: 600.0,
-    height: 240.0,
-};
+pub(super) const SEED: Size = Size { width: 600.0, height: 240.0 };
 /// Two rects within this distance are one.
 const SAME: f32 = 0.5;
 
@@ -60,8 +55,7 @@ fn same(a: Rect, b: Rect) -> bool {
 fn float_rect(s: &Section) -> Option<Rect> {
     match &s.location {
         SectionLocation::Floating { origin } => {
-            let r =
-                Rect::from_min_size(pos2(origin.x, origin.y), vec2(s.size.width, s.size.height));
+            let r = Rect::from_min_size(pos2(origin.x, origin.y), vec2(s.size.width, s.size.height));
             r.is_finite().then_some(r)
         }
         _ => None,
@@ -87,27 +81,17 @@ pub(crate) fn zone_rect(room: Rect, wanted: f32) -> Option<Rect> {
     if !room.is_finite() || !room.is_positive() {
         return None;
     }
-    let wanted = if wanted.is_finite() {
-        wanted
-    } else {
-        MIN_HEIGHT
-    };
+    let wanted = if wanted.is_finite() { wanted } else { MIN_HEIGHT };
     let most = (room.height() - VIEW_MIN_HEIGHT - CARD_GAP).max(MIN_HEIGHT);
     let height = wanted.clamp(MIN_HEIGHT, most);
-    Some(Rect::from_min_size(
-        pos2(room.min.x, room.max.y - height),
-        vec2(room.width().max(MIN_WIDTH), height),
-    ))
+    Some(Rect::from_min_size(pos2(room.min.x, room.max.y - height), vec2(room.width().max(MIN_WIDTH), height)))
 }
 
 /// Whether a floating card at `card` lies on the bottom of the view's
 /// `room`: its lower edge within `SNAP` of the room's lower edge (or under
 /// it), its middle over the room.
 pub(crate) fn on_band(room: Rect, card: Rect) -> bool {
-    room.is_finite()
-        && card.is_finite()
-        && card.bottom() >= room.bottom() - SNAP
-        && room.x_range().contains(card.center().x)
+    room.is_finite() && card.is_finite() && card.bottom() >= room.bottom() - SNAP && room.x_range().contains(card.center().x)
 }
 
 fn section_id(name: &str) -> Result<SectionId, String> {
@@ -126,35 +110,16 @@ fn regroup(layout: &Layout, s: &Section, into: &str, rect: Rect) -> Result<Vec<M
             Destination::NewSection {
                 section: target.clone(),
                 // The last place; a one-tab section leaves the list first.
-                index: layout
-                    .sections
-                    .len()
-                    .saturating_sub(usize::from(s.tabs.len() == 1)),
-                location: SectionLocation::Floating {
-                    origin: Point {
-                        x: rect.min.x,
-                        y: rect.min.y,
-                    },
-                },
-                size: Size {
-                    width: rect.width(),
-                    height: rect.height(),
-                },
+                index: layout.sections.len().saturating_sub(usize::from(s.tabs.len() == 1)),
+                location: SectionLocation::Floating { origin: Point { x: rect.min.x, y: rect.min.y } },
+                size: Size { width: rect.width(), height: rect.height() },
             }
         } else {
-            Destination::JoinTab {
-                section: target.clone(),
-                index,
-            }
+            Destination::JoinTab { section: target.clone(), index }
         };
-        steps.push(Mutation::Move {
-            instance: instance.clone(),
-            destination,
-        });
+        steps.push(Mutation::Move { instance: instance.clone(), destination });
     }
-    steps.push(Mutation::Activate {
-        instance: s.active.clone(),
-    });
+    steps.push(Mutation::Activate { instance: s.active.clone() });
     Ok(steps)
 }
 
@@ -162,28 +127,18 @@ fn regroup(layout: &Layout, s: &Section, into: &str, rect: Rect) -> Result<Vec<M
 /// is there already).
 pub(super) fn open(engine: &mut Engine, tab: &Tab) -> Result<(), String> {
     let kind = engine::kind_of(tab).ok_or_else(|| format!("{} is not a panel", tab.title()))?;
-    let instance: InstanceId =
-        engine::instance_of(tab).ok_or_else(|| format!("{} is not a panel", tab.title()))?;
+    let instance: InstanceId = engine::instance_of(tab).ok_or_else(|| format!("{} is not a panel", tab.title()))?;
     let layout = engine.layout();
     let destination = match anchored(layout) {
-        Some(s) => Destination::JoinTab {
-            section: s.id.clone(),
-            index: s.tabs.len(),
-        },
+        Some(s) => Destination::JoinTab { section: s.id.clone(), index: s.tabs.len() },
         None => Destination::NewSection {
             section: section_id(SECTION)?,
             index: layout.sections.len(),
-            location: SectionLocation::Floating {
-                origin: Point { x: 0.0, y: 0.0 },
-            },
+            location: SectionLocation::Floating { origin: Point { x: 0.0, y: 0.0 } },
             size: SEED,
         },
     };
-    engine.apply(vec![Mutation::Open {
-        kind,
-        instance,
-        destination: Some(destination),
-    }])
+    engine.apply(vec![Mutation::Open { kind, instance, destination: Some(destination) }])
 }
 
 impl BelowView {
@@ -195,9 +150,7 @@ impl BelowView {
     /// Note this frame's workspace `area`. Returns whether the last frame
     /// had the same size: only then is a change of the layout the user's.
     pub(super) fn steady(&mut self, area: Rect) -> bool {
-        let steady = self
-            .area
-            .is_some_and(|a| (a.size() - area.size()).length() <= SAME);
+        let steady = self.area.is_some_and(|a| (a.size() - area.size()).length() <= SAME);
         self.area = Some(area);
         steady
     }
@@ -218,25 +171,10 @@ impl BelowView {
     /// into the zone, let a dragged-away card float, and pin the zone's card
     /// under the view's `room`. Returns whether the layout changed (the
     /// caller prepares the cards again).
-    pub(super) fn step(
-        &mut self,
-        engine: &mut Engine,
-        room: Rect,
-        steady: bool,
-    ) -> Result<bool, String> {
-        let mut changed = if steady {
-            self.snap(engine, room)?
-        } else {
-            false
-        };
+    pub(super) fn step(&mut self, engine: &mut Engine, room: Rect, steady: bool) -> Result<bool, String> {
+        let mut changed = if steady { self.snap(engine, room)? } else { false };
         changed |= self.pin(engine, room)?;
-        self.floats = engine
-            .layout()
-            .sections
-            .iter()
-            .filter(|s| !is_below(s))
-            .filter_map(|s| Some((s.id.clone(), float_rect(s)?)))
-            .collect();
+        self.floats = engine.layout().sections.iter().filter(|s| !is_below(s)).filter_map(|s| Some((s.id.clone(), float_rect(s)?))).collect();
         Ok(changed)
     }
 
@@ -244,14 +182,8 @@ impl BelowView {
     fn snap(&mut self, engine: &mut Engine, room: Rect) -> Result<bool, String> {
         let layout = engine.layout();
         let moved = layout.sections.iter().filter(|s| !is_below(s)).find(|s| {
-            let Some(now) = float_rect(s) else {
-                return false;
-            };
-            let before = self
-                .floats
-                .iter()
-                .find(|(id, _)| *id == s.id)
-                .map(|(_, r)| *r);
+            let Some(now) = float_rect(s) else { return false };
+            let before = self.floats.iter().find(|(id, _)| *id == s.id).map(|(_, r)| *r);
             before.is_some_and(|b| !same(b, now)) && on_band(room, now)
         });
         let Some(s) = moved else { return Ok(false) };
@@ -270,9 +202,7 @@ impl BelowView {
             self.pinned = None;
             return Ok(false);
         };
-        let Some(now) = float_rect(s) else {
-            return Ok(false);
-        };
+        let Some(now) = float_rect(s) else { return Ok(false) };
         let folded = s.collapsed;
         if let Some(pinned) = self.pinned
             && !same(now, pinned)
@@ -286,22 +216,13 @@ impl BelowView {
             return Ok(true);
         }
         let fresh = self.pinned.is_none() && s.size == SEED;
-        let wanted = if fresh {
-            room.height() * SHARE
-        } else {
-            now.height()
-        };
-        let Some(mut target) = zone_rect(room, wanted) else {
-            return Ok(false);
-        };
+        let wanted = if fresh { room.height() * SHARE } else { now.height() };
+        let Some(mut target) = zone_rect(room, wanted) else { return Ok(false) };
         if folded {
             // A folded card is its header: keep it on the view's lower edge,
             // at its open size, so it unfolds upward.
             let header = Engine::header_height().max(0.0);
-            target = Rect::from_min_size(
-                pos2(target.min.x, room.max.y - header),
-                vec2(target.width(), now.height()),
-            );
+            target = Rect::from_min_size(pos2(target.min.x, room.max.y - header), vec2(target.width(), now.height()));
         }
         if same(now, target) {
             self.pinned = Some(now);
@@ -309,14 +230,8 @@ impl BelowView {
         }
         engine.apply(vec![Mutation::SetFloatingRect {
             section: s.id.clone(),
-            origin: Point {
-                x: target.min.x,
-                y: target.min.y,
-            },
-            size: Size {
-                width: target.width(),
-                height: target.height(),
-            },
+            origin: Point { x: target.min.x, y: target.min.y },
+            size: Size { width: target.width(), height: target.height() },
         }])?;
         self.pinned = anchored(engine.layout()).and_then(float_rect);
         Ok(true)

@@ -3,9 +3,9 @@
 //! Provenance: our own rules, on the waterjet doors (#1881) and general
 //! laser-cutting practice (the beam cuts in X/Y; nothing turns).
 
-use super::no_spindle::{NoSpindle, xy_gantry_refusals};
-use super::{Kind, Machine, kind};
 use serde_json::Value;
+use super::{kind, Kind, Machine};
+use super::no_spindle::{xy_gantry_refusals, NoSpindle};
 
 /// File-form refusals, shared by the parser and the editor validator.
 #[must_use]
@@ -22,9 +22,7 @@ impl Machine {
     /// The same rules for machines loaded from a saved project.
     #[must_use]
     pub fn laser_sane(&self) -> bool {
-        if kind(Some(self)) != Kind::Laser {
-            return true;
-        }
+        if kind(Some(self)) != Kind::Laser { return true; }
         self.xy_gantry_sane()
     }
 }

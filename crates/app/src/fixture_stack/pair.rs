@@ -57,11 +57,7 @@ fn least(old: &mut Option<f64>, gap: f64) {
 /// Reads `up` over `low`; `None` when the budget is spent.
 pub(super) fn read(up: &Steel, low: &Steel, pairs: &mut usize) -> Option<Pair> {
     let mut out = Pair::default();
-    let highest = up
-        .down
-        .iter()
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-        .fold(up.solid.min.z, f64::max);
+    let highest = up.down.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(up.solid.min.z, f64::max);
     if !over(&up.solid, &low.solid) || low.solid.min.z >= highest + CONTACT_TOL {
         return Some(out);
     }
@@ -73,9 +69,7 @@ pub(super) fn read(up: &Steel, low: &Steel, pairs: &mut usize) -> Option<Pair> {
         *pairs = pairs.checked_sub(down.len())?;
         let top = Face::new(t);
         for d in &down {
-            let Some((gap, most)) = d.heights_over(&top) else {
-                continue;
-            };
+            let Some((gap, most)) = d.heights_over(&top) else { continue };
             let is_level = d.steep() <= LEVEL;
             if gap < -CONTACT_TOL {
                 out.into = true;
@@ -89,17 +83,11 @@ pub(super) fn read(up: &Steel, low: &Steel, pairs: &mut usize) -> Option<Pair> {
                     &mut slope
                 };
                 least(to, gap);
-                if is_level
-                    && top.steep() <= LEVEL
-                    && !steps.iter().any(|s| (s - gap).abs() <= CONTACT_TOL)
-                {
+                if is_level && top.steep() <= LEVEL && !steps.iter().any(|s| (s - gap).abs() <= CONTACT_TOL) {
                     steps.push(gap);
                 }
             } else if is_level && top.steep() <= LEVEL {
-                return Some(Pair {
-                    seat: true,
-                    ..Pair::default()
-                });
+                return Some(Pair { seat: true, ..Pair::default() });
             } else {
                 out.into = true;
                 line = true;

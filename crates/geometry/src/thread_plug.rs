@@ -88,10 +88,7 @@ pub struct PlugOptions {
 
 impl Default for PlugOptions {
     fn default() -> Self {
-        PlugOptions {
-            chord_mm: PLUG_DEFAULT_CHORD_MM,
-            max_face_vertices: PLUG_MAX_FACE_VERTICES,
-        }
+        PlugOptions { chord_mm: PLUG_DEFAULT_CHORD_MM, max_face_vertices: PLUG_MAX_FACE_VERTICES }
     }
 }
 
@@ -201,10 +198,7 @@ impl std::fmt::Display for PlugCause {
             PostBounds => write!(f, "replacement failed its check: bounds"),
             PostCrossing => write!(f, "the bore would cross another face of the model"),
             PostVolume { expected, got } => {
-                write!(
-                    f,
-                    "replacement failed its check: volume change {got:.4} mm3, expected {expected:.4} mm3"
-                )
+                write!(f, "replacement failed its check: volume change {got:.4} mm3, expected {expected:.4} mm3")
             }
         }
     }
@@ -220,16 +214,10 @@ pub struct PlugError {
 
 impl PlugError {
     pub(crate) fn of(thread: u32, cause: PlugCause) -> Self {
-        PlugError {
-            thread: Some(thread),
-            cause,
-        }
+        PlugError { thread: Some(thread), cause }
     }
     pub(crate) fn all(cause: PlugCause) -> Self {
-        PlugError {
-            thread: None,
-            cause,
-        }
+        PlugError { thread: None, cause }
     }
 }
 
@@ -250,21 +238,13 @@ pub fn bore_segments(r: f64, chord_mm: f64) -> Option<usize> {
         return Some(PLUG_MAX_SEGMENTS);
     }
     let n = (std::f64::consts::PI / c).ceil();
-    let n = if n.is_finite() {
-        n.min(PLUG_MAX_SEGMENTS as f64) as usize
-    } else {
-        PLUG_MAX_SEGMENTS
-    };
+    let n = if n.is_finite() { n.min(PLUG_MAX_SEGMENTS as f64) as usize } else { PLUG_MAX_SEGMENTS };
     Some(n.clamp(PLUG_MIN_SEGMENTS, PLUG_MAX_SEGMENTS))
 }
 
 /// Plug `threads` in `original`. An empty set gives the original facets,
 /// bit for bit. On a refusal nothing is returned but the cause.
-pub fn plug(
-    original: &[Triangle],
-    threads: &[PlugThread],
-    opts: PlugOptions,
-) -> Result<Plugged, PlugError> {
+pub fn plug(original: &[Triangle], threads: &[PlugThread], opts: PlugOptions) -> Result<Plugged, PlugError> {
     if threads.is_empty() {
         return Ok(Plugged {
             facets: original.to_vec(),
@@ -284,12 +264,7 @@ pub fn plug(
 /// Run the post-conditions of `plug` on a result: closed, no vertex inside
 /// a bore, kept facets bit-identical, bounds held, volume in its window, and no
 /// new facet through another face.
-pub fn verify(
-    original: &[Triangle],
-    threads: &[PlugThread],
-    plugged: &Plugged,
-    opts: PlugOptions,
-) -> Result<(), PlugError> {
+pub fn verify(original: &[Triangle], threads: &[PlugThread], plugged: &Plugged, opts: PlugOptions) -> Result<(), PlugError> {
     let mut set: Vec<&PlugThread> = threads.iter().collect();
     set.sort_by_key(|t| t.id);
     let set = loops::validate(original, &set, opts)?;

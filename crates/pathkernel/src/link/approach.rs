@@ -32,13 +32,7 @@ const AREA_TOL: f64 = 2.0 * ROOM_TOL;
 /// whose last stretch is an approach from the air; `None` when `to` is not
 /// an open piece that starts on the stock edge, or when no approach and no
 /// way out to it is proved.
-pub(super) fn from_air(
-    proof: &mut Proof<'_>,
-    from: &Cut,
-    to: &Cut,
-    a: Point2,
-    b: Point2,
-) -> Option<Vec<Point2>> {
+pub(super) fn from_air(proof: &mut Proof<'_>, from: &Cut, to: &Cut, a: Point2, b: Point2) -> Option<Vec<Point2>> {
     let (p, r) = (proof.region(), proof.radius());
     if to.curve().closed() || p.air().is_empty() || to_loops(b, p.stock_edge()) > ROOM_TOL {
         return None;
@@ -84,20 +78,12 @@ pub(super) fn approach(proof: &Proof<'_>, to: &Cut, door: Point2, b: Point2) -> 
     let keep = p.keep_out();
     let clear = |q: Point2| keep.is_empty() || (!in_area(keep, q) && to_loops(q, keep.loops()) > r);
     let center = p.center();
-    let outside_center =
-        |q: Point2| near(q, b) || !center.contains(q) || to_loops(q, center.loops()) <= ROOM_TOL;
+    let outside_center = |q: Point2| near(q, b) || !center.contains(q) || to_loops(q, center.loops()) <= ROOM_TOL;
     let pts = proof.samples(door, b);
-    if !in_area(p.air(), door)
-        || !pts
-            .iter()
-            .all(|&q| (in_area(p.air(), q) || proof.in_band(q)) && clear(q) && outside_center(q))
-    {
+    if !in_area(p.air(), door) || !pts.iter().all(|&q| (in_area(p.air(), q) || proof.in_band(q)) && clear(q) && outside_center(q)) {
         return false;
     }
-    if !proof
-        .legal()
-        .is_some_and(|l| matches!(l.holds_path(&[door, b]), Ok(true)))
-    {
+    if !proof.legal().is_some_and(|l| matches!(l.holds_path(&[door, b]), Ok(true))) {
         return false;
     }
     if proof.crossing(door, b, None).is_err() {
@@ -109,10 +95,7 @@ pub(super) fn approach(proof: &Proof<'_>, to: &Cut, door: Point2, b: Point2) -> 
     if on.is_empty() {
         return false;
     }
-    let Some(outside) = proof
-        .outside
-        .get_or_init(|| p.air().offset(r + AREA_TOL).ok())
-    else {
+    let Some(outside) = proof.outside.get_or_init(|| p.air().offset(r + AREA_TOL).ok()) else {
         return false;
     };
     let off_curve = Region::sweep(&[vec![door, b]], r)

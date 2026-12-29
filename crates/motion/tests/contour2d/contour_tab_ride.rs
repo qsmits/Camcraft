@@ -33,12 +33,7 @@ const EPS: f64 = 1e-6;
 fn boss() -> Region {
     let (hx, hy, r) = (45.72, 33.02, 6.35);
     let mut pts = Vec::new();
-    let corners = [
-        (hx - r, hy - r, 0.0),
-        (-(hx - r), hy - r, FRAC_PI_2),
-        (-(hx - r), -(hy - r), PI),
-        (hx - r, -(hy - r), 3.0 * FRAC_PI_2),
-    ];
+    let corners = [(hx - r, hy - r, 0.0), (-(hx - r), hy - r, FRAC_PI_2), (-(hx - r), -(hy - r), PI), (hx - r, -(hy - r), 3.0 * FRAC_PI_2)];
     for (cx, cy, a0) in corners {
         for i in 0..=16 {
             let a = a0 + FRAC_PI_2 * (i as f64 / 16.0);
@@ -78,11 +73,7 @@ fn params(lead: Lead) -> ContourParams {
 }
 
 fn leads() -> [Lead; 3] {
-    [
-        Lead::None,
-        Lead::Arc { radius: 3.175 },
-        Lead::Linear { length: 3.175 },
-    ]
+    [Lead::None, Lead::Arc { radius: 3.175 }, Lead::Linear { length: 3.175 }]
 }
 
 fn generate(lead: Lead) -> Toolpath {
@@ -91,16 +82,8 @@ fn generate(lead: Lead) -> Toolpath {
 
 /// The moves from the first arrival at the floor to the last move on it.
 fn floor_span(t: &Toolpath) -> &[Move] {
-    let first = t
-        .moves
-        .iter()
-        .position(|m| (m.to.z - BOTTOM).abs() < EPS)
-        .expect("the path reaches the floor");
-    let last = t
-        .moves
-        .iter()
-        .rposition(|m| (m.from.z - BOTTOM).abs() < EPS && (m.to.z - BOTTOM).abs() < EPS)
-        .expect("the floor is cut");
+    let first = t.moves.iter().position(|m| (m.to.z - BOTTOM).abs() < EPS).expect("the path reaches the floor");
+    let last = t.moves.iter().rposition(|m| (m.from.z - BOTTOM).abs() < EPS && (m.to.z - BOTTOM).abs() < EPS).expect("the floor is cut");
     &t.moves[first..=last]
 }
 
@@ -127,39 +110,23 @@ fn the_tabbed_level_comes_down_once_after_each_tab() {
     // the level's lead-in and lead-out. No lead-in and pecks for each tab.
     for lead in leads() {
         let t = generate(lead);
-        let downs = floor_span(&t)
-            .iter()
-            .filter(|m| m.to.z < m.from.z - EPS)
-            .count();
-        assert_eq!(
-            downs, 2,
-            "{lead:?}: the entry and one descent after the ridden tab"
-        );
+        let downs = floor_span(&t).iter().filter(|m| m.to.z < m.from.z - EPS).count();
+        assert_eq!(downs, 2, "{lead:?}: the entry and one descent after the ridden tab");
     }
 }
 
 /// The distance from `q` to the moves that ride over a tab on the floor
 /// pass.
 fn to_ride(t: &Toolpath, q: Point2) -> f64 {
-    let at_top = |m: &&Move| {
-        m.kind == MoveKind::Feed && (m.from.z - RIDE).abs() < EPS && (m.to.z - RIDE).abs() < EPS
-    };
-    let segs = floor_span(t)
-        .iter()
-        .filter(at_top)
-        .flat_map(|m| m.segments3(0.01));
-    segs.map(|(a, b)| seg_dist(q, Point2::new(a.x, a.y), Point2::new(b.x, b.y)))
-        .fold(f64::INFINITY, f64::min)
+    let at_top = |m: &&Move| m.kind == MoveKind::Feed && (m.from.z - RIDE).abs() < EPS && (m.to.z - RIDE).abs() < EPS;
+    let segs = floor_span(t).iter().filter(at_top).flat_map(|m| m.segments3(0.01));
+    segs.map(|(a, b)| seg_dist(q, Point2::new(a.x, a.y), Point2::new(b.x, b.y))).fold(f64::INFINITY, f64::min)
 }
 
 fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ll = dx * dx + dy * dy;
-    let s = if ll > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / ll).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let s = if ll > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / ll).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - (a.x + s * dx)).hypot(q.y - (a.y + s * dy))
 }
 
@@ -178,22 +145,11 @@ fn each_tab_is_at_least_the_asked_width_and_a_ridden_one_is_that_width() {
         let ridden: Vec<_> = necks.iter().filter(|n| to_ride(&t, n.at) <= D).collect();
         assert_eq!(ridden.len(), 1, "{lead:?}: one ridden tab, got {necks:?}");
         for n in &necks {
-            assert!(
-                n.width >= W - 0.3,
-                "{lead:?}: the tab at ({:.2}, {:.2}) is {:.2} mm, asked {W}",
-                n.at.x,
-                n.at.y,
-                n.width
-            );
+            assert!(n.width >= W - 0.3, "{lead:?}: the tab at ({:.2}, {:.2}) is {:.2} mm, asked {W}", n.at.x, n.at.y, n.width);
         }
         for n in ridden {
-            assert!(
-                n.width <= W + 0.5,
-                "{lead:?}: the ridden tab at ({:.2}, {:.2}) is {:.2} mm, asked {W}",
-                n.at.x,
-                n.at.y,
-                n.width
-            );
+            assert!(n.width <= W + 0.5, "{lead:?}: the ridden tab at ({:.2}, {:.2}) is {:.2} mm, asked {W}", n.at.x, n.at.y, n.width);
         }
     }
 }
+

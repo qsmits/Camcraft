@@ -9,19 +9,14 @@
 //! the low edge).
 
 use camcraft_pathkernel::entry::Area;
-use camcraft_pathkernel::guide::{
-    Curve, Family, GuideChoice, GuidePlanner, GuideSet, RowPlanner, RowsChoice,
-};
+use camcraft_pathkernel::guide::{Curve, Family, GuideChoice, GuidePlanner, GuideSet, RowPlanner, RowsChoice};
 use camcraft_pathkernel::order::{OrderedSet, StartSide};
 use camcraft_pathkernel::plan::Cut;
-use camcraft_pathkernel::{
-    KernelRegion, Loop, MaterialSide, PlanarRegion, PlanePoint, Region, ToolShape, Verdict,
-    WorkPlane,
-};
+use camcraft_pathkernel::{KernelRegion, Loop, MaterialSide, PlanarRegion, PlanePoint, Region, ToolShape, Verdict, WorkPlane};
 
-use crate::geo2d::Point2;
 use crate::machining2d::face::GenError;
 use crate::machining2d::v2_shared::{named, refused};
+use crate::geo2d::Point2;
 
 /// The air (mm) that the first and the last point of a row keep from the stock.
 pub(super) const AIR_MARGIN: f64 = 1.0;
@@ -54,12 +49,7 @@ impl Layout {
     /// hangs over the low edge, so it takes one pitch and not the whole disc.
     pub(super) fn centres(&self) -> [f64; 4] {
         let [x0, y0, x1, y1] = self.stock;
-        [
-            x0 - self.r - self.g,
-            y0 + self.pitch - self.r,
-            x1 + self.r + self.g,
-            y1 - self.f,
-        ]
+        [x0 - self.r - self.g, y0 + self.pitch - self.r, x1 + self.r + self.g, y1 - self.f]
     }
 
     /// The `(y, x_from, x_to)` of each row of `cuts`, in the order cut.
@@ -76,65 +66,29 @@ impl Layout {
 /// The rows for the stock `stock`, a tool of swept diameter `d` and flat
 /// width `flat`, and the stepover `step`. The step is held to the flat here,
 /// and the pitch is the most even one that fits.
-pub(super) fn layout(
-    lead: &str,
-    stock: [f64; 4],
-    d: f64,
-    flat: f64,
-    step: f64,
-) -> Result<Layout, GenError> {
+pub(super) fn layout(lead: &str, stock: [f64; 4], d: f64, flat: f64, step: f64) -> Result<Layout, GenError> {
     let [x0, y0, x1, y1] = stock;
     let (w, l) = (y1 - y0, x1 - x0);
     if !(stock.iter().all(|v| v.is_finite()) && w > 1e-6 && l > 1e-6) {
-        return Err(refused(
-            lead,
-            "needs a stock with a width and a length: the area to face has no width",
-        ));
+        return Err(refused(lead, "needs a stock with a width and a length: the area to face has no width"));
     }
     if !(flat.is_finite() && flat > 0.0 && d.is_finite() && d >= flat - 1e-9) {
-        return Err(refused(
-            lead,
-            "needs a flat end mill or a face mill with a known flat cutting width",
-        ));
+        return Err(refused(lead, "needs a flat end mill or a face mill with a known flat cutting width"));
     }
     if step > flat + 1e-9 {
-        return Err(refused(
-            lead,
-            &format!(
-                "stepover {step:.3} mm exceeds the flat cutting width {flat:.3} mm of this tool"
-            ),
-        ));
+        return Err(refused(lead, &format!("stepover {step:.3} mm exceeds the flat cutting width {flat:.3} mm of this tool")));
     }
     let (r, f) = (0.5 * d, 0.5 * flat);
     let delta = r - f;
     let rows = ((w + delta) / step - 1e-9).ceil().max(2.0);
     if !(rows.is_finite() && rows <= 100_000.0) {
-        return Err(refused(
-            lead,
-            "needs more rows than it plans (100000): use a larger stepover",
-        ));
+        return Err(refused(lead, "needs more rows than it plans (100000): use a larger stepover"));
     }
-    Ok(Layout {
-        stock,
-        r,
-        f,
-        g: AIR_MARGIN.min(r),
-        n: rows as usize,
-        pitch: (w + delta) / rows,
-        step,
-    })
+    Ok(Layout { stock, r, f, g: AIR_MARGIN.min(r), n: rows as usize, pitch: (w + delta) / rows, step })
 }
 
 fn rect_loop(lead: &str, [x0, y0, x1, y1]: [f64; 4]) -> Result<Loop, GenError> {
-    named(
-        lead,
-        Loop::new(vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ]),
-    )
+    named(lead, Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]))
 }
 
 /// The air beside the stock ends: tool-centre places whose disc keeps half the
@@ -152,130 +106,57 @@ pub(super) fn air(lead: &str, l: &Layout) -> Result<Area, GenError> {
 
 /// The kernel region of the rows: the rectangle of the tool centres, its
 /// loop as the stock edge, the air beside the stock ends, no keep-out.
-pub(super) fn region(
-    lead: &str,
-    l: &Layout,
-    plane: WorkPlane,
-    tool: ToolShape,
-    air: &Area,
-) -> Result<KernelRegion, GenError> {
+pub(super) fn region(lead: &str, l: &Layout, plane: WorkPlane, tool: ToolShape, air: &Area) -> Result<KernelRegion, GenError> {
     let ring = rect_loop(lead, l.centres())?;
     let centre = named(lead, Region::new(vec![ring.clone()]))?;
-    let p = PlanarRegion::new(
-        plane,
-        centre,
-        MaterialSide::Inside,
-        Vec::new(),
-        vec![ring],
-        air.region().clone(),
-        Region::empty(),
-        tool,
-    );
+    let p = PlanarRegion::new(plane, centre, MaterialSide::Inside, Vec::new(), vec![ring], air.region().clone(), Region::empty(), tool);
     Ok(KernelRegion::Planar(named(lead, p)?))
 }
 
 /// The rows of `region`, ordered low to high, the first one in the direction
 /// `climb` gives and each next one the other way (zigzag). The curves are the
 /// guide's own, each only turned; the order set checks that.
-pub(super) fn cuts(
-    lead: &str,
-    l: &Layout,
-    region: &KernelRegion,
-    climb: bool,
-) -> Result<Vec<Cut>, GenError> {
-    let choice = named(
-        lead,
-        RowsChoice::new(0.0, l.pitch * (1.0 + PITCH_SLACK), false),
-    )?;
-    let guide = match named(
-        lead,
-        RowPlanner.guide(region, &GuideChoice::Rows(choice), GUIDE_TOL),
-    )? {
+pub(super) fn cuts(lead: &str, l: &Layout, region: &KernelRegion, climb: bool) -> Result<Vec<Cut>, GenError> {
+    let choice = named(lead, RowsChoice::new(0.0, l.pitch * (1.0 + PITCH_SLACK), false))?;
+    let guide = match named(lead, RowPlanner.guide(region, &GuideChoice::Rows(choice), GUIDE_TOL))? {
         Verdict::Done { out, fallbacks, .. } if fallbacks.is_empty() => out,
-        Verdict::Done { .. } | Verdict::Incomplete { .. } => {
-            return Err(refused(
-                lead,
-                "could plan only part of the rows, or only by a fallback",
-            ));
-        }
+        Verdict::Done { .. } | Verdict::Incomplete { .. } => return Err(refused(lead, "could plan only part of the rows, or only by a fallback")),
         Verdict::Refused(r) => return Err(refused(lead, &format!("is refused: {r}"))),
     };
     let mut curves: Vec<Curve> = Vec::new();
     for (i, c) in guide.curves().iter().enumerate() {
         let pts = c.pts();
         let (a, b) = (pts.first(), pts.last());
-        let (Some(a), Some(b)) = (a, b) else {
-            return Err(refused(lead, "found a row with no point"));
-        };
-        if pts.len() != 2
-            || (a.at().y - b.at().y).abs() > 1e-9
-            || c.family() != Family::Row
-            || c.closed()
-        {
-            return Err(refused(
-                lead,
-                "found a row that is not one straight piece along X",
-            ));
+        let (Some(a), Some(b)) = (a, b) else { return Err(refused(lead, "found a row with no point")) };
+        if pts.len() != 2 || (a.at().y - b.at().y).abs() > 1e-9 || c.family() != Family::Row || c.closed() {
+            return Err(refused(lead, "found a row that is not one straight piece along X"));
         }
         let to_plus = (i % 2 == 0) == climb;
         let mut run: Vec<PlanePoint> = pts.to_vec();
         if (a.at().x < b.at().x) != to_plus {
             run.reverse();
         }
-        curves.push(named(
-            lead,
-            Curve::new(run, None, false, c.k(), Family::Row),
-        )?);
+        curves.push(named(lead, Curve::new(run, None, false, c.k(), Family::Row))?);
     }
     check_rows(lead, l, &guide, &curves)?;
-    curves
-        .into_iter()
-        .map(|c| named(lead, Cut::new(c, None)))
-        .collect()
+    curves.into_iter().map(|c| named(lead, Cut::new(c, None))).collect()
 }
 
 /// The rows must be `n` in number, one pitch apart, from the first to the
 /// last centre line, and be the guide's curves, only turned.
 fn check_rows(lead: &str, l: &Layout, guide: &GuideSet, curves: &[Curve]) -> Result<(), GenError> {
     let [_, v_lo, _, v_hi] = l.centres();
-    let ys: Vec<f64> = curves
-        .iter()
-        .filter_map(|c| c.pts().first())
-        .map(|p| p.at().y)
-        .collect();
-    let even = ys.windows(2).all(|w| {
-        (w[1] - w[0] - l.pitch).abs() < 2.0 * LATTICE_TOL && w[1] - w[0] <= 2.0 * l.f + 1e-9
-    });
-    let ends = ys.first().is_some_and(|y| (y - v_lo).abs() < LATTICE_TOL)
-        && ys.last().is_some_and(|y| (y - v_hi).abs() < LATTICE_TOL);
+    let ys: Vec<f64> = curves.iter().filter_map(|c| c.pts().first()).map(|p| p.at().y).collect();
+    let even = ys.windows(2).all(|w| (w[1] - w[0] - l.pitch).abs() < 2.0 * LATTICE_TOL && w[1] - w[0] <= 2.0 * l.f + 1e-9);
+    let ends = ys.first().is_some_and(|y| (y - v_lo).abs() < LATTICE_TOL) && ys.last().is_some_and(|y| (y - v_hi).abs() < LATTICE_TOL);
     if l.pitch > l.step + 1e-9 || l.pitch > 2.0 * l.f + 1e-9 {
-        return Err(refused(
-            lead,
-            "found rows that are farther apart than the stepover or the flat",
-        ));
+        return Err(refused(lead, "found rows that are farther apart than the stepover or the flat"));
     }
     if ys.len() != l.n || !even || !ends {
-        return Err(refused(
-            lead,
-            &format!(
-                "found rows that are not evenly spread over the stock ({} rows for {}, pitch {:.4}, first Y{:.4} for Y{v_lo:.4}, last Y{:.4} for Y{v_hi:.4})",
-                ys.len(),
-                l.n,
-                l.pitch,
-                ys.first().copied().unwrap_or(f64::NAN),
-                ys.last().copied().unwrap_or(f64::NAN)
-            ),
-        ));
+        return Err(refused(lead, &format!("found rows that are not evenly spread over the stock ({} rows for {}, pitch {:.4}, first Y{:.4} for Y{v_lo:.4}, last Y{:.4} for Y{v_hi:.4})", ys.len(), l.n, l.pitch, ys.first().copied().unwrap_or(f64::NAN), ys.last().copied().unwrap_or(f64::NAN))));
     }
-    let start = curves
-        .first()
-        .and_then(|c| c.pts().first())
-        .map_or(Point2::new(0.0, 0.0), PlanePoint::at);
-    named(
-        lead,
-        OrderedSet::new(guide, curves.to_vec(), start, StartSide::Outside),
-    )
-    .map(|_| ())
+    let start = curves.first().and_then(|c| c.pts().first()).map_or(Point2::new(0.0, 0.0), PlanePoint::at);
+    named(lead, OrderedSet::new(guide, curves.to_vec(), start, StartSide::Outside)).map(|_| ())
 }
 
 /// The first obstacle that the assembly can touch along the rows, as text; `None` when all keep clear. The reach is
@@ -283,27 +164,10 @@ fn check_rows(lead: &str, l: &Layout, guide: &GuideSet, curves: &[Curve]) -> Res
 /// it is. An obstacle reaches the bands whose lowest point at the lowest cut is under its top: the cutter, then the
 /// shank and the holder, each with its own radius. Exact contact counts as touching. Nothing is dropped for lying
 /// inside the stock rectangle: a part or a fixture standing there is read as it is.
-pub(super) fn obstacle_in_reach<'a>(
-    l: &Layout,
-    cuts: &[Cut],
-    obstacles: &[super::Obstacle],
-    bands: impl Iterator<Item = &'a super::Band> + Clone,
-    lowest: f64,
-) -> Option<String> {
-    let pts: Vec<_> = cuts
-        .iter()
-        .flat_map(|c| c.curve().pts().iter().map(|q| q.at()))
-        .collect();
-    let (u_lo, u_hi) = pts
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| {
-            (a.min(q.x), b.max(q.x))
-        });
-    let (v_lo, v_hi) = pts
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| {
-            (a.min(q.y), b.max(q.y))
-        });
+pub(super) fn obstacle_in_reach<'a>(l: &Layout, cuts: &[Cut], obstacles: &[super::Obstacle], bands: impl Iterator<Item = &'a super::Band> + Clone, lowest: f64) -> Option<String> {
+    let pts: Vec<_> = cuts.iter().flat_map(|c| c.curve().pts().iter().map(|q| q.at())).collect();
+    let (u_lo, u_hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.x), b.max(q.x)));
+    let (v_lo, v_hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.y), b.max(q.y)));
     let [sx0, sy0, sx1, sy1] = l.stock;
     obstacles.iter().find_map(|o| {
         let [x0, y0, z0, x1, y1, z1] = o.bx;

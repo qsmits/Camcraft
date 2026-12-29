@@ -110,7 +110,10 @@ pub fn effective_seats<'a>(
     let mut seats = Vec::with_capacity(seat_labels.len());
     for (label, fit_port) in seat_labels {
         let Some(insert) = assignment.insert_for(&label) else {
-            return Err(MillingError::IncompleteSeat { name, port: label });
+            return Err(MillingError::IncompleteSeat {
+                name,
+                port: label,
+            });
         };
         check_insert_fit(body, fit_port, insert)?;
         seats.push((label, insert));

@@ -9,9 +9,7 @@ use std::sync::Arc;
 
 use camcraft_app::geometry::{Point3, transform_point};
 
-use crate::interact::{
-    MAX_OVERLAY_VERTICES, WORLD_DIM, anchor_points, axes, ftoz, gizmo_len, gizmos,
-};
+use crate::interact::{MAX_OVERLAY_VERTICES, WORLD_DIM, anchor_points, axes, ftoz, gizmo_len, gizmos};
 use crate::state::State;
 
 enum Lines {
@@ -35,8 +33,7 @@ impl Part {
             Lines::Vec(v) => v,
             Lines::Slice(s) => s,
         };
-        all.get(self.start..self.start.saturating_add(self.used))
-            .unwrap_or(&[])
+        all.get(self.start..self.start.saturating_add(self.used)).unwrap_or(&[])
     }
 }
 
@@ -79,12 +76,7 @@ impl Overlay {
 
     fn push(&mut self, lines: Lines, start: usize, used: usize, shared: bool) {
         if used > 0 {
-            self.parts.push(Part {
-                lines,
-                start,
-                used,
-                shared,
-            });
+            self.parts.push(Part { lines, start, used, shared });
         }
     }
 
@@ -172,9 +164,7 @@ impl Overlay {
 pub(crate) fn scene_overlay(state: &State, arrows: &mut Overlay, marks: &mut Overlay) -> Overlay {
     use crate::frame_cost::time;
     let mut out = Overlay::default();
-    out.own(time("scene/overlay.grid", || {
-        crate::interact::ground_grid_lines(state)
-    }));
+    out.own(time("scene/overlay.grid", || crate::interact::ground_grid_lines(state)));
     let lines = crate::interact::overlay_parts(state, arrows, marks);
     time("scene/overlay.join", || {
         out.append(lines);
@@ -185,9 +175,7 @@ pub(crate) fn scene_overlay(state: &State, arrows: &mut Overlay, marks: &mut Ove
 /// The overlay without the grid as one list, as the tests read it.
 #[cfg(test)]
 pub(crate) fn collect_overlay(state: &State) -> Vec<[f32; 6]> {
-    crate::interact::overlay_parts(state, &mut Overlay::default(), &mut Overlay::default())
-        .capped()
-        .flat()
+    crate::interact::overlay_parts(state, &mut Overlay::default(), &mut Overlay::default()).capped().flat()
 }
 
 /// The lines before the paths: the gizmos, then the anchor crosses.

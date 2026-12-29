@@ -8,12 +8,10 @@
 use std::path::{Path, PathBuf};
 
 use camcraft_app::geometry::import::{self, Format, ImportError, MAX_FACETS};
-use camcraft_app::geometry::{Mesh, Point3, cube};
+use camcraft_app::geometry::{cube, Mesh, Point3};
 
 fn testdata(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(name)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
 }
 
 /// All facets must face away from the mesh center (imported winding sanity).
@@ -48,11 +46,7 @@ fn ascii_stl_cube() {
 #[test]
 fn obj_cube_matches_primitive() {
     let m = import::load_model(&testdata("box.obj")).expect("box.obj must import");
-    assert_eq!(
-        m,
-        cube_reference(),
-        "quads must fan-triangulate like cube()"
-    );
+    assert_eq!(m, cube_reference(), "quads must fan-triangulate like cube()");
     assert_outward(&m);
 }
 
@@ -96,14 +90,8 @@ fn obj_quads_sharing_edge() {
 
 #[test]
 fn empty_is_not_a_mesh() {
-    assert!(matches!(
-        import::parse_model(b"", Format::Stl),
-        Err(ImportError::Empty)
-    ));
-    assert!(matches!(
-        import::parse_model(b"", Format::Obj),
-        Err(ImportError::Empty)
-    ));
+    assert!(matches!(import::parse_model(b"", Format::Stl), Err(ImportError::Empty)));
+    assert!(matches!(import::parse_model(b"", Format::Obj), Err(ImportError::Empty)));
 }
 
 #[test]
@@ -166,13 +154,9 @@ fn binary_garbage_never_panics() {
     // any random bytes must return Err, this loop is a smoke fuzz
     for seed in 0..64u64 {
         let mut data = Vec::new();
-        let mut x = seed
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+        let mut x = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         for _ in 0..96 {
-            x = x
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             data.push((x >> 33) as u8);
         }
         let _ = import::parse_model(&data, Format::Stl);
@@ -198,10 +182,7 @@ fn step_box_matches_primitive_corner_set() {
     assert!(b.max.x == 1.0 && b.max.y == 1.0 && b.max.z == 1.0, "{b:?}");
     for t in m.facets.iter() {
         let n = t.normal();
-        assert!(
-            n.x != 0.0 || n.y != 0.0 || n.z != 0.0,
-            "degenerate facet leaked: {t:?}"
-        );
+        assert!(n.x != 0.0 || n.y != 0.0 || n.z != 0.0, "degenerate facet leaked: {t:?}");
     }
 }
 
@@ -210,11 +191,7 @@ fn step_box_matches_primitive_corner_set() {
 #[test]
 fn step_real_world_file_imports() {
     let m = import::load_model(&testdata("sample_ap214.step")).expect("must import");
-    assert!(
-        m.len() > 100,
-        "faceted part should tessellate to >100 facets, got {}",
-        m.len()
-    );
+    assert!(m.len() > 100, "faceted part should tessellate to >100 facets, got {}", m.len());
     let b = m.bounds().expect("bounds");
     assert!(b.min.x.is_finite() && b.max.z.is_finite());
 }
@@ -289,13 +266,9 @@ fn step_binary_garbage_never_panics() {
     // deterministic smoke-fuzz over the STEP parser
     for seed in 0..32u64 {
         let mut data = b"ISO-10303-21;DATA;".to_vec();
-        let mut x = seed
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+        let mut x = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         for _ in 0..256 {
-            x = x
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             data.push((x >> 33) as u8);
         }
         let _ = import::parse_model(&data, Format::Step);
@@ -317,31 +290,12 @@ fn the_facade_wraps_the_geometry_mesh_readers() {
     assert_eq!(MAX_FACETS, mesh_read::MAX_FACETS);
     assert_eq!(import::MAX_VERTICES, mesh_read::MAX_VERTICES);
     let io = || std::io::Error::other("disk");
-    assert!(matches!(
-        ImportError::from(MeshReadError::Io(io())),
-        ImportError::Io(_)
-    ));
-    assert!(matches!(
-        ImportError::from(MeshReadError::Empty),
-        ImportError::Empty
-    ));
-    assert!(matches!(
-        ImportError::from(MeshReadError::TooLarge),
-        ImportError::TooLarge
-    ));
-    assert!(
-        matches!(ImportError::from(MeshReadError::Stl("s".into())), ImportError::Stl(r) if r == "s")
-    );
-    assert!(
-        matches!(ImportError::from(MeshReadError::Obj("o".into())), ImportError::Obj(r) if r == "o")
-    );
-    for error in [
-        MeshReadError::Io(io()),
-        MeshReadError::Empty,
-        MeshReadError::TooLarge,
-        MeshReadError::Stl("s".into()),
-        MeshReadError::Obj("o".into()),
-    ] {
+    assert!(matches!(ImportError::from(MeshReadError::Io(io())), ImportError::Io(_)));
+    assert!(matches!(ImportError::from(MeshReadError::Empty), ImportError::Empty));
+    assert!(matches!(ImportError::from(MeshReadError::TooLarge), ImportError::TooLarge));
+    assert!(matches!(ImportError::from(MeshReadError::Stl("s".into())), ImportError::Stl(r) if r == "s"));
+    assert!(matches!(ImportError::from(MeshReadError::Obj("o".into())), ImportError::Obj(r) if r == "o"));
+    for error in [MeshReadError::Io(io()), MeshReadError::Empty, MeshReadError::TooLarge, MeshReadError::Stl("s".into()), MeshReadError::Obj("o".into())] {
         let text = error.to_string();
         assert_eq!(ImportError::from(error).to_string(), text);
     }
@@ -394,19 +348,10 @@ fn step_err(text: &str) -> String {
 fn step_parse_error_names_the_bad_entity_and_line() {
     let path = testdata("bad_entity_mid_data.step");
     let text = std::fs::read_to_string(&path).unwrap_or_default();
-    let want = text
-        .lines()
-        .position(|l| l.starts_with("#9 ="))
-        .map_or(0, |i| i + 1);
-    let err = import::load_model(&path)
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
+    let want = text.lines().position(|l| l.starts_with("#9 =")).map_or(0, |i| i + 1);
+    let err = import::load_model(&path).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(err.contains("entity #9"), "{err}");
-    assert!(
-        err.contains(&format!("line {want}")),
-        "want line {want}: {err}"
-    );
+    assert!(err.contains(&format!("line {want}")), "want line {want}: {err}");
 }
 
 /// #912: a bad entity spanning lines, after strings and comments that hold
@@ -422,15 +367,9 @@ fn step_parse_error_line_survives_strings_and_comments() {
 /// clean refusals naming what is wrong.
 #[test]
 fn step_parse_error_unterminated_and_no_data() {
-    let s = step_err(
-        "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1 = A('open);\n#2 = B();\nENDSEC;\nEND-ISO-10303-21;\n",
-    );
-    assert!(
-        s.contains("string") && s.contains("line 5") && s.contains("#1"),
-        "{s}"
-    );
-    let c =
-        step_err("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1 = A();\n/* never closed\n#2 = B();\n");
+    let s = step_err("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1 = A('open);\n#2 = B();\nENDSEC;\nEND-ISO-10303-21;\n");
+    assert!(s.contains("string") && s.contains("line 5") && s.contains("#1"), "{s}");
+    let c = step_err("ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1 = A();\n/* never closed\n#2 = B();\n");
     assert!(c.contains("comment") && c.contains("line 6"), "{c}");
     let n = step_err("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('X'));\nENDSEC;\nEND-ISO-10303-21;\n");
     assert!(n.contains("DATA"), "{n}");

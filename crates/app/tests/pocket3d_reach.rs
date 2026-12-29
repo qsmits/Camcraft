@@ -25,11 +25,7 @@ fn cavity() -> Mesh {
     let mut facets = outer.facets[0..2].to_vec();
     facets.extend_from_slice(&outer.facets[4..12]);
     facets.extend_from_slice(&floor.facets[2..4]);
-    facets.extend(
-        inner.facets[4..12]
-            .iter()
-            .map(|t| Triangle::new(t.a, t.c, t.b)),
-    );
+    facets.extend(inner.facets[4..12].iter().map(|t| Triangle::new(t.a, t.c, t.b)));
     let outer = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)];
     let inner = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     for k in 0..4 {
@@ -42,33 +38,14 @@ fn cavity() -> Mesh {
 }
 
 fn tool() -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0600-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog tool")
+    catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog tool")
 }
 
-fn generate(
-    tool: Tool,
-    bottom: f64,
-) -> Result<(Toolpath, Vec<camcraft_app::verify::Warning>), String> {
+fn generate(tool: Tool, bottom: f64) -> Result<(Toolpath, Vec<camcraft_app::verify::Warning>), String> {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("cavity", cavity()));
-    history.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 40.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 40.0 }, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, NAME, tool).expect("tool"));
     let params = OpParams::Pocket3D {
         pass_start: Default::default(),
@@ -93,29 +70,17 @@ fn generate(
         method: camcraft_app::machining2d::AdaptiveMethod::Spiral,
         picks: Default::default(),
     };
-    let mut operation = op(
-        SrcRef::Entity("cavity".into()),
-        params,
-        AreaControls::default(),
-    );
+    let mut operation = op(SrcRef::Entity("cavity".into()), params, AreaControls::default());
     operation.tool = NAME.into();
     operation::generate(&world, &operation, "R1").map_err(|e| e.to_string())
 }
 
 fn refusal(tool: Tool, band: &str) {
     let error = generate(tool, 10.0)
-        .map(|(path, warnings)| {
-            format!("{} moves and {} warnings", path.moves.len(), warnings.len())
-        })
+        .map(|(path, warnings)| format!("{} moves and {} warnings", path.moves.len(), warnings.len()))
         .expect_err("the unreachable cavity must refuse before returning a path");
-    assert!(
-        error.contains("3D Pocket") && error.contains(band),
-        "name the operation and obstruction: {error}"
-    );
-    assert!(
-        error.contains("Bottom") && error.contains(NAME),
-        "name the tool and remedy: {error}"
-    );
+    assert!(error.contains("3D Pocket") && error.contains(band), "name the operation and obstruction: {error}");
+    assert!(error.contains("Bottom") && error.contains(NAME), "name the tool and remedy: {error}");
 }
 
 #[test]
@@ -125,79 +90,37 @@ fn a_closed_cavity_refuses_the_wider_shank_by_name() {
 
 #[test]
 fn a_closed_cavity_refuses_the_holder_with_a_flute_width_shank() {
-    refusal(
-        Tool {
-            shank_d: 6.0,
-            shank_len: 10.0,
-            ..tool()
-        },
-        "holder",
-    );
+    refusal(Tool { shank_d: 6.0, shank_len: 10.0, ..tool() }, "holder");
 }
 
 #[test]
 fn a_shallower_bottom_keeps_the_wider_shank_above_the_wall() {
     let (path, warnings) = generate(tool(), 30.0).expect("10 mm depth is within the 15 mm flutes");
     assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed));
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the shallow cut verifies clean: {warnings:?}"
-    );
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the shallow cut verifies clean: {warnings:?}");
 }
 
 #[test]
 fn longer_flutes_reach_the_closed_cavity_floor() {
-    let (path, warnings) = generate(
-        Tool {
-            flute_len: 35.0,
-            ..tool()
-        },
-        10.0,
-    )
-    .expect("flutes reach the 30 mm cavity");
-    assert!(
-        path.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && (m.to.z - 10.0).abs() < 1e-6)
-    );
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the reaching tool verifies clean: {warnings:?}"
-    );
+    let (path, warnings) = generate(Tool { flute_len: 35.0, ..tool() }, 10.0).expect("flutes reach the 30 mm cavity");
+    assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed && (m.to.z - 10.0).abs() < 1e-6));
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the reaching tool verifies clean: {warnings:?}");
 }
 
 #[test]
 fn a_wider_shank_touching_the_wall_top_is_refused() {
     let error = generate(tool(), 25.0)
-        .map(|(path, warnings)| {
-            format!("{} moves and {} warnings", path.moves.len(), warnings.len())
-        })
+        .map(|(path, warnings)| format!("{} moves and {} warnings", path.moves.len(), warnings.len()))
         .expect_err("the wider shank touches the top at exactly the flute length");
-    assert!(
-        error.contains("shank") && error.contains("Bottom"),
-        "{error}"
-    );
+    assert!(error.contains("shank") && error.contains("Bottom"), "{error}");
     let (_, warnings) = generate(tool(), 25.001).expect("a positive gap clears the wall top");
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the gap verifies clean: {warnings:?}"
-    );
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the gap verifies clean: {warnings:?}");
 }
 
 #[test]
 fn a_flute_width_shank_can_extend_below_the_wall_top() {
-    let (_, warnings) = generate(
-        Tool {
-            shank_d: 6.0,
-            ..tool()
-        },
-        10.0,
-    )
-    .expect("the equal-width shank fits and the holder stays above the wall");
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the flute-width shank verifies clean: {warnings:?}"
-    );
+    let (_, warnings) = generate(Tool { shank_d: 6.0, ..tool() }, 10.0).expect("the equal-width shank fits and the holder stays above the wall");
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the flute-width shank verifies clean: {warnings:?}");
 }
 
 /// The #4739 block: a through slot along Y, half width 3.1, a half-cylinder floor about the axis
@@ -245,11 +168,7 @@ fn slot_block() -> Mesh {
 
 /// The catalog's 6 mm ball.
 fn ball() -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball")
+    catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball")
 }
 
 /// A 3D Pocket of the slot block with `ball`, from Z20 down to Z14.1 in steps of 1.5.
@@ -257,19 +176,7 @@ fn slot_pocket(ball: Tool) -> (Toolpath, Vec<camcraft_app::verify::Warning>) {
     let world = new_world();
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("slot", slot_block()));
-    history.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 30.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
+    history.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 30.0, dz: 20.0 }, Location::default()).expect("stock"));
     history.execute(&world, AddTool::new(&world, "ball-6", ball).expect("tool"));
     let params = OpParams::Pocket3D {
         pass_start: Default::default(),
@@ -294,11 +201,7 @@ fn slot_pocket(ball: Tool) -> (Toolpath, Vec<camcraft_app::verify::Warning>) {
         method: camcraft_app::machining2d::AdaptiveMethod::Spiral,
         picks: Default::default(),
     };
-    let mut operation = op(
-        SrcRef::Entity("slot".into()),
-        params,
-        AreaControls::default(),
-    );
+    let mut operation = op(SrcRef::Entity("slot".into()), params, AreaControls::default());
     operation.tool = "ball-6".into();
     operation::generate(&world, &operation, "R1").expect("the ball fits the slot")
 }
@@ -315,22 +218,11 @@ fn a_ball_reaches_the_round_floor_of_a_slot_a_little_wider_than_itself() {
     // the axis. So the tip reaches Z14.1 with the centre on the axis. A flat 6 mm end stops at
     // Z17: the section at Z15.5 is only 2 x sqrt(3.1^2 - 1.6^2) = 5.31 mm wide.
     let (path, warnings) = slot_pocket(ball());
-    assert!(
-        !warnings.iter().any(|w| w.blocks_post()),
-        "the ball path verifies clean: {warnings:?}"
-    );
+    assert!(!warnings.iter().any(|w| w.blocks_post()), "the ball path verifies clean: {warnings:?}");
     for m in path.moves.iter().filter(in_slot) {
-        assert!(
-            m.to.x.abs() <= 0.1 + 1e-6,
-            "centre {:?} is within 0.1 of the slot axis",
-            m.to
-        );
+        assert!(m.to.x.abs() <= 0.1 + 1e-6, "centre {:?} is within 0.1 of the slot axis", m.to);
     }
-    let floor = path
-        .moves
-        .iter()
-        .filter(in_slot)
-        .any(|m| m.kind == MoveKind::Feed && (m.to.z - 14.1).abs() < 1e-6);
+    let floor = path.moves.iter().filter(in_slot).any(|m| m.kind == MoveKind::Feed && (m.to.z - 14.1).abs() < 1e-6);
     assert!(floor, "the ball cuts the slot at Z14.1: {:?}", path.notes);
 }
 
@@ -346,33 +238,15 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
     // #5448: the arc cuts only 2 x sqrt(3^2 - 2^2) = 4.47 mm wide at its 1 mm flute top, so the
     // stock between that and the 6 mm body stays at every level and the body meets it: the shank
     // law holds those moves, and nothing else blocks.
-    let (path, warnings) = slot_pocket(Tool {
-        flute_len: 1.0,
-        shank_d: 6.0,
-        ..ball()
-    });
+    let (path, warnings) = slot_pocket(Tool { flute_len: 1.0, shank_d: 6.0, ..ball() });
     let blocking: Vec<_> = warnings.iter().filter(|w| w.blocks_post()).collect();
+    assert!(!blocking.is_empty(), "the body meets the stock its arc leaves: {warnings:?}");
     assert!(
-        !blocking.is_empty(),
-        "the body meets the stock its arc leaves: {warnings:?}"
-    );
-    assert!(
-        blocking
-            .iter()
-            .all(|w| matches!(w, camcraft_app::verify::Warning::ShankHit { .. })),
+        blocking.iter().all(|w| matches!(w, camcraft_app::verify::Warning::ShankHit { .. })),
         "only the body's rub blocks: {warnings:?}"
     );
-    let cut = |z: f64| {
-        path.moves
-            .iter()
-            .filter(in_slot)
-            .any(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6)
-    };
-    assert!(
-        cut(15.5),
-        "the short ball cuts the slot at Z15.5: {:?}",
-        path.notes
-    );
+    let cut = |z: f64| path.moves.iter().filter(in_slot).any(|m| m.kind == MoveKind::Feed && (m.to.z - z).abs() < 1e-6);
+    assert!(cut(15.5), "the short ball cuts the slot at Z15.5: {:?}", path.notes);
     let z15_5_bound = (3.1f64 * 3.1 - 0.6 * 0.6).sqrt() - 3.0;
     for m in path.moves.iter().filter(in_slot) {
         assert!(m.to.z >= 15.5 - 1e-6, "no move under Z15.5: {:?}", m.to);
@@ -384,14 +258,8 @@ fn a_ball_with_a_flute_under_its_radius_stops_where_its_body_meets_the_round_flo
             );
         }
     }
-    let named = path.notes.iter().any(|n| {
-        n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) && n.ends_with(": Z14.1")
-    });
-    assert!(
-        named,
-        "the note names the skipped level Z14.1: {:?}",
-        path.notes
-    );
+    let named = path.notes.iter().any(|n| n.starts_with(camcraft_app::machining3d::SKIPPED_LEVELS) && n.ends_with(": Z14.1"));
+    assert!(named, "the note names the skipped level Z14.1: {:?}", path.notes);
 }
 
 /// The box one Face covers: x0, x1, y0, y1.
@@ -410,37 +278,14 @@ fn faced_reach_world_custom(
     // 40 x 40 x 12 mm part inside a 44 x stock_dy x 13 mm stock (1 mm top allowance).
     history.execute(
         &world,
-        ImportModel::from_mesh(
-            "block",
-            cube(
-                Point3::new(-20.0, -20.0, 0.0),
-                Point3::new(20.0, 20.0, 12.0),
-            ),
-        ),
+        ImportModel::from_mesh("block", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 12.0))),
     );
     history.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 44.0,
-                dy: stock_dy,
-                dz: 13.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 44.0, dy: stock_dy, dz: 13.0 }, Location::default()).expect("stock"),
     );
-    let facer = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-1200-2FL")
-        .map(|(_, t)| t)
-        .expect("facer");
-    let em3 = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0300-2FL")
-        .map(|(_, t)| t)
-        .expect("em3");
+    let facer = catalog().into_iter().find(|(n, _)| *n == "EM-1200-2FL").map(|(_, t)| t).expect("facer");
+    let em3 = catalog().into_iter().find(|(n, _)| *n == "EM-0300-2FL").map(|(_, t)| t).expect("em3");
     history.execute(&world, AddTool::new(&world, "facer", facer).expect("facer"));
     history.execute(&world, AddTool::new(&world, NAME, em3).expect("em3"));
     if let Some(z) = face_cut_z {
@@ -473,14 +318,8 @@ fn faced_reach_world_custom(
         }
         for (i, src) in sources.into_iter().enumerate() {
             let name = format!("Face_Top{i}");
-            history.execute(
-                &world,
-                CreateOperation::new(&world, &name, "facer", src, f.clone()).expect("create"),
-            );
-            history.execute(
-                &world,
-                GenerateOperation::new(&world, &name).expect("gen face"),
-            );
+            history.execute(&world, CreateOperation::new(&world, &name, "facer", src, f.clone()).expect("create"));
+            history.execute(&world, GenerateOperation::new(&world, &name).expect("gen face"));
         }
     }
     let p3d = OpParams::Pocket3D {
@@ -506,14 +345,7 @@ fn faced_reach_world_custom(
         method: camcraft_app::machining2d::AdaptiveMethod::Spiral,
         picks: Default::default(),
     };
-    let cmd = CreateOperation::new(
-        &world,
-        "Pocket3D_0300",
-        NAME,
-        SrcRef::Entity("block".into()),
-        p3d,
-    )
-    .expect("create p3d");
+    let cmd = CreateOperation::new(&world, "Pocket3D_0300", NAME, SrcRef::Entity("block".into()), p3d).expect("create p3d");
     history.execute(&world, cmd);
     (world, history)
 }
@@ -528,14 +360,8 @@ fn a_faced_stock_allowance_credits_reach_for_a_wider_shank() {
         let operation = model::operation_of(&world, &e).expect("operation");
         let (path, warnings) = operation::generate(&world, &operation, "Pocket3D_0300")
             .expect("8.5 mm below the faced top clears the 9.0 mm flutes");
-        assert!(
-            path.moves.iter().any(|m| m.kind == MoveKind::Feed),
-            "pocket cuts after face (dy={dy})"
-        );
-        assert!(
-            !warnings.iter().any(|w| w.blocks_post()),
-            "faced reach verifies clean (dy={dy}): {warnings:?}"
-        );
+        assert!(path.moves.iter().any(|m| m.kind == MoveKind::Feed), "pocket cuts after face (dy={dy})");
+        assert!(!warnings.iter().any(|w| w.blocks_post()), "faced reach verifies clean (dy={dy}): {warnings:?}");
     }
 }
 
@@ -549,10 +375,7 @@ fn unfaced_shallow_and_tall_part_still_refuse_a_wider_shank() {
             .map(|(p, w)| format!("{} moves, {} warns", p.moves.len(), w.len()))
             .map_err(|e| e.to_string())
             .expect_err("unfaced or shallow-faced allowance leaves depth >= 9.0 mm");
-        assert!(
-            err.contains("3D Pocket") && err.contains("shank") && err.contains(NAME),
-            "{err}"
-        );
+        assert!(err.contains("3D Pocket") && err.contains("shank") && err.contains(NAME), "{err}");
     }
     // Part itself deeper than flute length (bottom Z2.5 -> 9.5 mm below faced Z12.0):
     // still refuses, and reports the faced 9.500 mm depth rather than raw 10.500 mm.
@@ -563,15 +386,9 @@ fn unfaced_shallow_and_tall_part_still_refuse_a_wider_shank() {
         .map(|(p, w)| format!("{} moves, {} warns", p.moves.len(), w.len()))
         .map_err(|e| e.to_string())
         .expect_err("tall part deeper than flute must still refuse");
-    assert!(
-        err.contains("9.500 mm") && err.contains("shank"),
-        "faced guidance: {err}"
-    );
+    assert!(err.contains("9.500 mm") && err.contains("shank"), "faced guidance: {err}");
     // The proved facing leaves the part as the only obstacle, so the path judge (#5628) names the touch.
-    assert!(
-        err.contains("touches the part"),
-        "the path judge answers after the credit: {err}"
-    );
+    assert!(err.contains("touches the part"), "the path judge answers after the credit: {err}");
 }
 
 #[test]
@@ -579,11 +396,7 @@ fn partial_gapped_and_edge_sliver_faces_do_not_credit_reach() {
     let cases: [(&str, &[FaceBox], f64); 3] = [
         ("partial", &[(-22.0, -8.0, -22.0, 22.0)], 44.0),
         // Two Faces, a 0.4 mm ridge left between them.
-        (
-            "gapped ridge",
-            &[(-22.0, 22.0, -22.0, -0.2), (-22.0, 22.0, 0.2, 22.0)],
-            44.0,
-        ),
+        ("gapped ridge", &[(-22.0, 22.0, -22.0, -0.2), (-22.0, 22.0, 0.2, 22.0)], 44.0),
         // Overhang box dy=44.1 ([-22.05, +22.05]): sub-cell 0.10 mm sliver left at +Y edge.
         ("edge sliver", &[(-22.0, 22.0, -22.05, 21.95)], 44.1),
     ];

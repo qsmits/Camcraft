@@ -71,9 +71,7 @@ const MIN_CLEARANCE_ALONG: f64 = STANDOFF - 0.01;
 const STEP: f64 = 1.0;
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
 }
 
 type M3 = [[f64; 3]; 3];
@@ -136,15 +134,7 @@ fn path() -> Vec<(f64, f64)> {
 
 fn word(p: [f64; 3], abc: [f64; 3]) -> String {
     let m = |v: f64| (v * 1000.0).round() as i64;
-    format!(
-        "X {} Y {} Z {} A {} B {} C {}",
-        m(p[0]),
-        m(p[1]),
-        m(p[2]),
-        m(abc[0]),
-        m(abc[1]),
-        m(abc[2])
-    )
+    format!("X {} Y {} Z {} A {} B {} C {}", m(p[0]), m(p[1]), m(p[2]), m(abc[0]), m(abc[1]), m(abc[2]))
 }
 
 /// The stream: the tool tip in the part's frame (the ball's centre, and the
@@ -152,15 +142,10 @@ fn word(p: [f64; 3], abc: [f64; 3]) -> String {
 fn stream() -> String {
     let pose = |a: f64, b: f64| {
         let n = axis_at(a, b);
-        let tip = add(
-            BALL_CENTRE,
-            n.map(|v| v * (BALL_RADIUS + STANDOFF + BELOW_GAUGE_LINE)),
-        );
+        let tip = add(BALL_CENTRE, n.map(|v| v * (BALL_RADIUS + STANDOFF + BELOW_GAUGE_LINE)));
         word(tip, axis_to_angles(n))
     };
-    let mut s = String::from(
-        "; HSMW-CNC v1\nPARAM WorkOffset 1\nPARAM OperationName AIRCUT\nPARAM SectionMode simultaneous 5-axis\nSECTION AIR\n",
-    );
+    let mut s = String::from("; HSMW-CNC v1\nPARAM WorkOffset 1\nPARAM OperationName AIRCUT\nPARAM SectionMode simultaneous 5-axis\nSECTION AIR\n");
     s.push_str(&format!("Rapid {}\n", pose(0.0, 0.0)));
     for (a, b) in path() {
         s.push_str(&format!("Feed {} F 500000\n", pose(a, b)));
@@ -170,67 +155,36 @@ fn stream() -> String {
 }
 
 fn post() -> engine::PostOutput {
-    let text = std::fs::read_to_string(repo(
-        "docs/tester-kits/haas-classic-tr210-airtest/haas-vf5-tr210-classic.mch",
-    ))
-    .unwrap_or_else(|e| panic!("kit machine: {e}"));
-    let m =
-        machine::mirror(&parse_mch(&text).unwrap_or_else(|e| panic!("kit machine parses: {e}")));
+    let text = std::fs::read_to_string(repo("docs/tester-kits/haas-classic-tr210-airtest/haas-vf5-tr210-classic.mch"))
+        .unwrap_or_else(|e| panic!("kit machine: {e}"));
+    let m = machine::mirror(&parse_mch(&text).unwrap_or_else(|e| panic!("kit machine parses: {e}")));
     let haas = std::fs::read_to_string(repo("assets/posts/haas.cps")).expect("haas.cps");
-    engine::run_with(
-        &haas,
-        &m,
-        &stream(),
-        &json!({ "Units": "mm", "airTest": true, "rotaryBrake": true }),
-    )
-    .unwrap_or_else(|e| panic!("the kit posts: {e}"))
+    engine::run_with(&haas, &m, &stream(), &json!({ "Units": "mm", "airTest": true, "rotaryBrake": true }))
+        .unwrap_or_else(|e| panic!("the kit posts: {e}"))
 }
 
 /// The G1 blocks that carry X Y Z A B: [x, y, z, a, b].
 fn poses(program: &str) -> Vec<[f64; 5]> {
     let val = |ws: &[&str], c: char| -> Option<f64> {
-        ws.iter()
-            .find(|w| w.starts_with(c))
-            .and_then(|w| w[1..].parse().ok())
+        ws.iter().find(|w| w.starts_with(c)).and_then(|w| w[1..].parse().ok())
     };
     program
         .lines()
-        .map(|l| {
-            l.split('(')
-                .next()
-                .unwrap_or("")
-                .split_whitespace()
-                .collect::<Vec<_>>()
-        })
+        .map(|l| l.split('(').next().unwrap_or("").split_whitespace().collect::<Vec<_>>())
         .filter(|ws| ws.iter().any(|w| *w == "G1" || *w == "G0"))
-        .filter_map(|ws| {
-            Some([
-                val(&ws, 'X')?,
-                val(&ws, 'Y')?,
-                val(&ws, 'Z')?,
-                val(&ws, 'A')?,
-                val(&ws, 'B')?,
-            ])
-        })
+        .filter_map(|ws| Some([val(&ws, 'X')?, val(&ws, 'Y')?, val(&ws, 'Z')?, val(&ws, 'A')?, val(&ws, 'B')?]))
         .collect()
 }
 
 /// The tool tip that the kit wants with the table at (`a`, `b`): straight
 /// above the ball's centre by the radius and the standoff.
 fn want_at(a: f64, b: f64) -> [f64; 3] {
-    add(
-        centre_at(a, b),
-        [0.0, 0.0, BALL_RADIUS + STANDOFF + BELOW_GAUGE_LINE],
-    )
+    add(centre_at(a, b), [0.0, 0.0, BALL_RADIUS + STANDOFF + BELOW_GAUGE_LINE])
 }
 
 /// How far the tool tip stands from the point that the kit wants.
 fn miss(p: [f64; 5]) -> f64 {
-    sub([p[0], p[1], p[2]], want_at(p[3], p[4]))
-        .iter()
-        .map(|d| d * d)
-        .sum::<f64>()
-        .sqrt()
+    sub([p[0], p[1], p[2]], want_at(p[3], p[4])).iter().map(|d| d * d).sum::<f64>().sqrt()
 }
 
 /// The true clearance from the tool end (a flat face square to Z, of radius
@@ -259,9 +213,7 @@ fn least_clearance(p: &[[f64; 5]]) -> (f64, f64) {
     for w in p.windows(2) {
         for k in 1..16 {
             let t = f64::from(k) / 16.0;
-            along = along.min(both(
-                [0, 1, 2, 3, 4].map(|i| w[0][i] + (w[1][i] - w[0][i]) * t),
-            ));
+            along = along.min(both([0, 1, 2, 3, 4].map(|i| w[0][i] + (w[1][i] - w[0][i]) * t)));
         }
     }
     (ends, along)
@@ -272,12 +224,7 @@ fn the_kit_holds_the_standoff_at_each_block_end_and_in_each_block() {
     let out = post();
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let p = poses(&out.program);
-    assert!(
-        p.len() >= path().len(),
-        "{} poses for {} path points",
-        p.len(),
-        path().len()
-    );
+    assert!(p.len() >= path().len(), "{} poses for {} path points", p.len(), path().len());
     // The words are written to 0.001 mm and 0.001 degree.
     let ends = p.iter().map(|q| miss(*q)).fold(0.0, f64::max);
     assert!(ends < 0.003, "a block end is {ends} mm off the standoff");
@@ -294,14 +241,8 @@ fn the_kit_holds_the_standoff_at_each_block_end_and_in_each_block() {
 fn the_tool_end_clears_the_whole_ball_by_the_standoff() {
     let p = poses(&post().program);
     let (ends, along) = least_clearance(&p);
-    assert!(
-        ends >= MIN_CLEARANCE_END,
-        "a block end clears the ball by {ends} mm"
-    );
-    assert!(
-        along >= MIN_CLEARANCE_ALONG,
-        "a block clears the ball by {along} mm"
-    );
+    assert!(ends >= MIN_CLEARANCE_END, "a block end clears the ball by {ends} mm");
+    assert!(along >= MIN_CLEARANCE_ALONG, "a block clears the ball by {along} mm");
 }
 
 #[test]
@@ -312,17 +253,11 @@ fn the_clearance_check_fails_a_gap_held_over_the_top_point() {
     let first: Vec<[f64; 5]> = [(0.0, 0.0), (45.0, 30.0), (89.0, 90.0)]
         .iter()
         .map(|&(a, b)| {
-            let top = add(
-                centre_at(a, b),
-                apply(rx(a), apply(rz(-b), [0.0, 0.0, BALL_RADIUS])),
-            );
+            let top = add(centre_at(a, b), apply(rx(a), apply(rz(-b), [0.0, 0.0, BALL_RADIUS])));
             [top[0], top[1], top[2] + STANDOFF + BELOW_GAUGE_LINE, a, b]
         })
         .collect();
-    assert!(
-        clearance(first[0], 0.0) > MIN_CLEARANCE_END,
-        "at A0 B0 the old gap was right"
-    );
+    assert!(clearance(first[0], 0.0) > MIN_CLEARANCE_END, "at A0 B0 the old gap was right");
     let (ends, _) = least_clearance(&first);
     assert!(ends < 0.1, "the old program reads as {ends} mm clear");
 }
@@ -333,17 +268,11 @@ fn no_block_turns_a_or_b_by_more_than_the_step_and_g93_is_left() {
     let p = poses(&out.program);
     for w in p.windows(2) {
         let (da, db) = ((w[1][3] - w[0][3]).abs(), (w[1][4] - w[0][4]).abs());
-        assert!(
-            da <= STEP + 2e-3 && db <= STEP + 2e-3,
-            "a block turns A {da} and B {db}"
-        );
+        assert!(da <= STEP + 2e-3 && db <= STEP + 2e-3, "a block turns A {da} and B {db}");
     }
     let lines: Vec<&str> = out.program.lines().collect();
     let last_g1 = lines.iter().rposition(|l| l.contains("G1")).expect("a G1");
-    let g94 = lines
-        .iter()
-        .rposition(|l| l.split_whitespace().any(|w| w == "G94"))
-        .expect("G94");
+    let g94 = lines.iter().rposition(|l| l.split_whitespace().any(|w| w == "G94")).expect("G94");
     assert!(g94 > last_g1, "G93 is left on:\n{}", out.program);
 }
 
@@ -363,27 +292,12 @@ fn the_check_sees_a_wrong_direction_of_a_or_b() {
     // The same words, read with +A or +B turned the other way, miss by
     // millimetres: the standoff check is not blind to the unproven signs.
     let p = poses(&post().program);
-    let tilted = p
-        .iter()
-        .find(|q| q[3] > 60.0 && q[4] > 20.0)
-        .expect("a tilted pose");
+    let tilted = p.iter().find(|q| q[3] > 60.0 && q[4] > 20.0).expect("a tilted pose");
     assert!(miss(*tilted) < 0.003);
     let wrong = |a: f64, b: f64| {
         let want = want_at(a, b);
-        sub([tilted[0], tilted[1], tilted[2]], want)
-            .iter()
-            .map(|d| d * d)
-            .sum::<f64>()
-            .sqrt()
+        sub([tilted[0], tilted[1], tilted[2]], want).iter().map(|d| d * d).sum::<f64>().sqrt()
     };
-    assert!(
-        wrong(-tilted[3], tilted[4]) > 5.0,
-        "a reversed A reads as {} mm",
-        wrong(-tilted[3], tilted[4])
-    );
-    assert!(
-        wrong(tilted[3], -tilted[4]) > 5.0,
-        "a reversed B reads as {} mm",
-        wrong(tilted[3], -tilted[4])
-    );
+    assert!(wrong(-tilted[3], tilted[4]) > 5.0, "a reversed A reads as {} mm", wrong(-tilted[3], tilted[4]));
+    assert!(wrong(tilted[3], -tilted[4]) > 5.0, "a reversed B reads as {} mm", wrong(tilted[3], -tilted[4]));
 }

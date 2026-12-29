@@ -36,54 +36,27 @@ fn open_on(source: ToolSource) -> H {
 
 /// The name of the search box of the page that the window shows.
 fn box_name(h: &H) -> &'static str {
-    let components = h
-        .state()
-        .state
-        .tool_library
-        .as_ref()
-        .is_some_and(|v| v.source == ToolSource::Library);
-    if components {
-        components::SEARCH
-    } else {
-        SEARCH
-    }
+    let components = h.state().state.tool_library.as_ref().is_some_and(|v| v.source == ToolSource::Library);
+    if components { components::SEARCH } else { SEARCH }
 }
 
 /// Type `text` into the search box in place of what it holds.
 fn search(h: &mut H, text: &str) {
     let name = box_name(h);
-    library_window(h)
-        .get_by_role_and_label(Role::TextInput, name)
-        .click();
+    library_window(h).get_by_role_and_label(Role::TextInput, name).click();
     h.run();
-    h.input_mut().events.push(Event::Key {
-        key: Key::A,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Modifiers::COMMAND,
-    });
+    h.input_mut().events.push(Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
     h.run();
-    library_window(h)
-        .get_by_role_and_label(Role::TextInput, name)
-        .type_text(text);
+    library_window(h).get_by_role_and_label(Role::TextInput, name).type_text(text);
     h.run_steps(3);
 }
 
 /// Esc in the focused search box.
 fn escape(h: &mut H) {
     let name = box_name(h);
-    library_window(h)
-        .get_by_role_and_label(Role::TextInput, name)
-        .click();
+    library_window(h).get_by_role_and_label(Role::TextInput, name).click();
     h.run();
-    h.input_mut().events.push(Event::Key {
-        key: Key::Escape,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Modifiers::NONE,
-    });
+    h.input_mut().events.push(Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
     h.run_steps(3);
 }
 
@@ -109,54 +82,27 @@ fn the_search_holds_between_the_pages() {
     let mut h = open_on(ToolSource::Catalog);
     search(&mut h, "ball");
     super::tool_library_editor::click_window_button(&mut h, "This document");
-    assert_eq!(
-        h.state().state.tool_search,
-        "ball",
-        "one search for the pages"
-    );
-    assert_eq!(
-        h.state().state.tool_library.as_ref().map(|v| v.source),
-        Some(ToolSource::Document)
-    );
+    assert_eq!(h.state().state.tool_search, "ball", "one search for the pages");
+    assert_eq!(h.state().state.tool_library.as_ref().map(|v| v.source), Some(ToolSource::Document));
     quiet(&h);
 }
 
 #[test]
 fn catalog_search_by_one_term_two_terms_a_diameter_no_match_and_esc() {
     let mut h = open_on(ToolSource::Catalog);
-    let total = h
-        .state_mut()
-        .state
-        .tool_hits(ToolSource::Catalog, "")
-        .rows
-        .len();
+    let total = h.state_mut().state.tool_hits(ToolSource::Catalog, "").rows.len();
     fits(&mut h, false);
-    assert!(
-        has(&h, &format!("{total} tools")),
-        "the count shows all {total} tools"
-    );
+    assert!(has(&h, &format!("{total} tools")), "the count shows all {total} tools");
     search(&mut h, "ball");
-    assert!(
-        has(&h, "BN-0600") && has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"),
-        "one term: the type"
-    );
+    assert!(has(&h, "BN-0600") && has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"), "one term: the type");
     search(&mut h, "6 ball");
-    assert!(
-        has(&h, "BN-0600") && !has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"),
-        "two terms combine"
-    );
+    assert!(has(&h, "BN-0600") && !has(&h, "BN-1000") && !has(&h, "EM-0600-4FL"), "two terms combine");
     search(&mut h, "6 mm ball");
-    assert!(
-        has(&h, "BN-0600") && !has(&h, "BN-1000"),
-        "a size with its unit, as it is said"
-    );
+    assert!(has(&h, "BN-0600") && !has(&h, "BN-1000"), "a size with its unit, as it is said");
     search(&mut h, "Ø10");
     assert!(has(&h, "BN-1000") && !has(&h, "BN-0600"), "a diameter");
     search(&mut h, "no such tool");
-    assert!(
-        has(&h, NO_MATCH) && has(&h, &format!("0 of {total} tools")),
-        "no match: the text and 0 of {total}"
-    );
+    assert!(has(&h, NO_MATCH) && has(&h, &format!("0 of {total} tools")), "no match: the text and 0 of {total}");
     escape(&mut h);
     assert!(h.state().state.tool_search.is_empty(), "Esc clears the box");
     assert!(has(&h, &format!("{total} tools")));
@@ -172,13 +118,7 @@ fn document_search_by_name_type_diameter_part_number_no_match_and_esc() {
     let mut tool = super::tool_library_editor::tool(&h, &name);
     // #898: a part number on the tool; the list reads it after the command.
     tool.catalog.part_number = Some("PN-4711-X".into());
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::ChangeTool {
-            name: name.clone(),
-            tool: tool.clone(),
-        });
+    h.state_mut().state.pending.push_back(CommandKind::ChangeTool { name: name.clone(), tool: tool.clone() });
     h.run_steps(3);
     let u = h.state().state.units();
     let d = crate::egui_app::tool_library_dialog::shelf_rows::size(tool.diameter, u);
@@ -186,22 +126,13 @@ fn document_search_by_name_type_diameter_part_number_no_match_and_esc() {
     search(&mut h, &name.to_lowercase());
     assert!(has(&h, &name), "one term: the name");
     search(&mut h, &format!("{d} {kind}"));
-    assert!(
-        has(&h, &name),
-        "two terms: the diameter {d} and the type {kind}"
-    );
+    assert!(has(&h, &name), "two terms: the diameter {d} and the type {kind}");
     search(&mut h, "pn-4711");
     assert!(has(&h, &name), "the part number");
     search(&mut h, &format!("{name} 987.5"));
-    assert!(
-        has(&h, NO_MATCH) && !has(&h, &name),
-        "a second term that does not match"
-    );
+    assert!(has(&h, NO_MATCH) && !has(&h, &name), "a second term that does not match");
     escape(&mut h);
-    assert!(
-        has(&h, &name) && h.state().state.tool_search.is_empty(),
-        "Esc clears the box"
-    );
+    assert!(has(&h, &name) && h.state().state.tool_search.is_empty(), "Esc clears the box");
     quiet(&h);
 }
 
@@ -209,38 +140,20 @@ fn document_search_by_name_type_diameter_part_number_no_match_and_esc() {
 fn my_library_search_by_name_two_terms_no_match_and_esc() {
     let mut h = open_on(ToolSource::Library);
     let lib = h.state_mut().state.component_library();
-    let Some((name, kind)) = lib.all.first().map(|c| {
-        (
-            c.component.name().to_owned(),
-            components::kind_text(&c.component).to_lowercase(),
-        )
-    }) else {
+    let Some((name, kind)) = lib.all.first().map(|c| (c.component.name().to_owned(), components::kind_text(&c.component).to_lowercase())) else {
         panic!("the built-in component library is not empty");
     };
     let total = lib.all.len();
-    assert!(
-        has(&h, &components::count_text(total, total)),
-        "the count shows all {total} components"
-    );
-    let word = name
-        .split_whitespace()
-        .next()
-        .unwrap_or_default()
-        .to_lowercase();
+    assert!(has(&h, &components::count_text(total, total)), "the count shows all {total} components");
+    let word = name.split_whitespace().next().unwrap_or_default().to_lowercase();
     search(&mut h, &word);
     assert!(has(&h, &name), "one term: the name");
     search(&mut h, &format!("{word} {kind}"));
     assert!(has(&h, &name), "two terms: the name and the kind");
     search(&mut h, "no such component");
-    assert!(
-        has(&h, &components::count_text(0, total)) && has(&h, "No component matches the filters."),
-        "no match: 0 of {total}"
-    );
+    assert!(has(&h, &components::count_text(0, total)) && has(&h, "No component matches the filters."), "no match: 0 of {total}");
     escape(&mut h);
-    assert!(
-        has(&h, &name) && has(&h, &components::count_text(total, total)),
-        "Esc clears the box"
-    );
+    assert!(has(&h, &name) && has(&h, &components::count_text(total, total)), "Esc clears the box");
     quiet(&h);
 }
 
@@ -263,34 +176,20 @@ fn a_still_frame_builds_no_hits_and_a_change_builds_once() {
     h.run_steps(2);
     let b = h.state().state.tool_list.builds();
     h.run_steps(3);
-    assert_eq!(
-        h.state().state.tool_list.builds(),
-        b,
-        "a still frame reads and builds nothing"
-    );
+    assert_eq!(h.state().state.tool_list.builds(), b, "a still frame reads and builds nothing");
     h.state_mut().state.tool_search = "zz".into();
     h.run_steps(3);
     let b1 = h.state().state.tool_list.builds();
-    assert_eq!(
-        (b1.reads, b1.hits),
-        (b.reads, b.hits + 1),
-        "a new text builds the hits once, without a read"
-    );
+    assert_eq!((b1.reads, b1.hits), (b.reads, b.hits + 1), "a new text builds the hits once, without a read");
     let Some(name) = h.state().state.tool_names().into_iter().next() else {
         panic!("the seeded document has a tool");
     };
     let mut tool = super::tool_library_editor::tool(&h, &name);
     tool.diameter += 1.0;
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::ChangeTool { name, tool });
+    h.state_mut().state.pending.push_back(CommandKind::ChangeTool { name, tool });
     h.run_steps(3);
     let b2 = h.state().state.tool_list.builds();
-    assert!(
-        b2.reads > b1.reads && b2.hits == b1.hits + 1,
-        "a changed tool reads and builds once: {b1:?} -> {b2:?}"
-    );
+    assert!(b2.reads > b1.reads && b2.hits == b1.hits + 1, "a changed tool reads and builds once: {b1:?} -> {b2:?}");
     h.run_steps(3);
     assert_eq!(h.state().state.tool_list.builds(), b2, "and then holds");
 }
@@ -306,10 +205,7 @@ fn the_name_head_sorts_the_rows_and_lands_no_command() {
     };
     // A second tool whose name sorts first.
     let tool = super::tool_library_editor::tool(&h, &seeded);
-    h.state_mut().state.pending.push_back(CommandKind::AddTool {
-        name: "AA-sort".into(),
-        tool,
-    });
+    h.state_mut().state.pending.push_back(CommandKind::AddTool { name: "AA-sort".into(), tool });
     h.run_steps(3);
     let listed = h.state().state.tool_names();
     assert!(listed.len() >= 2, "the document has two tools: {listed:?}");
@@ -323,10 +219,7 @@ fn the_name_head_sorts_the_rows_and_lands_no_command() {
         let mut at: Vec<(f32, String)> = listed
             .iter()
             .map(|n| {
-                let top = library_window(h)
-                    .query_all_by_role_and_label(Role::Button, n)
-                    .next()
-                    .map_or(f32::MAX, |node| node.rect().top());
+                let top = library_window(h).query_all_by_role_and_label(Role::Button, n).next().map_or(f32::MAX, |node| node.rect().top());
                 (top, n.clone())
             })
             .collect();
@@ -337,10 +230,7 @@ fn the_name_head_sorts_the_rows_and_lands_no_command() {
     az.sort_by(|a, b| solidcraft_ui_kit::natural_cmp(a, b).then_with(|| a.cmp(b)));
     let za: Vec<String> = az.iter().rev().cloned().collect();
     let click_name = |h: &mut H| {
-        let Some(head) = library_window(h)
-            .query_all_by_role_and_label(Role::Button, "Name")
-            .next()
-        else {
+        let Some(head) = library_window(h).query_all_by_role_and_label(Role::Button, "Name").next() else {
             panic!("the Name head is a sort button");
         };
         head.click();
@@ -353,30 +243,18 @@ fn the_name_head_sorts_the_rows_and_lands_no_command() {
     assert_eq!(order(&h), za, "two clicks: Z to A");
     click_name(&mut h);
     assert_eq!(order(&h), first, "three clicks: the listed order");
-    assert_eq!(
-        h.state().state.history.done_len(),
-        done,
-        "the sort lands no command"
-    );
+    assert_eq!(h.state().state.history.done_len(), done, "the sort lands no command");
     quiet(&h);
 }
 
 /// The row of tool `name`: the kit's row button.
 fn row<'t>(h: &'t H, name: &'t str) -> egui_kittest::Node<'t> {
-    library_window(h)
-        .query_all_by_role_and_label(Role::Button, name)
-        .next()
-        .unwrap_or_else(|| panic!("the list has the row {name}"))
+    library_window(h).query_all_by_role_and_label(Role::Button, name).next().unwrap_or_else(|| panic!("the list has the row {name}"))
 }
 
 /// The tool open in the window's editor, if any.
 fn editing(h: &H) -> Option<String> {
-    h.state()
-        .state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.editor.as_ref())
-        .map(|e| e.draft.name.clone())
+    h.state().state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| e.draft.name.clone())
 }
 
 /// Flow v2 slice 34a: the whole row reacts. A click selects the tool, a
@@ -385,10 +263,7 @@ fn editing(h: &H) -> Option<String> {
 #[test]
 fn a_click_selects_a_document_row_and_enter_or_a_double_click_opens_it() {
     // Short frames: two presses in 0.3 s are a double click.
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1366.0, 768.0))
-        .with_step_dt(1.0 / 60.0)
-        .build_ui_state(frame, ShellUi::seeded());
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 768.0)).with_step_dt(1.0 / 60.0).build_ui_state(frame, ShellUi::seeded());
     h.run_steps(2);
     h.state_mut().state.open_tool_library();
     h.run_steps(4);
@@ -396,53 +271,26 @@ fn a_click_selects_a_document_row_and_enter_or_a_double_click_opens_it() {
         panic!("the seeded document has a tool");
     };
     let done = h.state().state.history.done_len();
-    let selected = |h: &H| {
-        h.state()
-            .state
-            .tool_library
-            .as_ref()
-            .and_then(|v| v.shelf.document.selected.clone())
-    };
+    let selected = |h: &H| h.state().state.tool_library.as_ref().and_then(|v| v.shelf.document.selected.clone());
     // The far end of the row, not its name.
     let at = row(&h, &name).rect();
     super::machines_pane::click_steps(&mut h, egui::pos2(at.right() - 6.0, at.center().y));
-    assert_eq!(
-        (selected(&h).as_deref(), editing(&h)),
-        (Some(name.as_str()), None),
-        "a click anywhere on the row selects it"
-    );
+    assert_eq!((selected(&h).as_deref(), editing(&h)), (Some(name.as_str()), None), "a click anywhere on the row selects it");
     row(&h, &name).focus();
     h.run_steps(2);
     h.key_press(Key::Enter);
     h.run_steps(3);
-    assert_eq!(
-        editing(&h).as_deref(),
-        Some(name.as_str()),
-        "Enter on the selected row opens {name}"
-    );
+    assert_eq!(editing(&h).as_deref(), Some(name.as_str()), "Enter on the selected row opens {name}");
     h.state_mut().state.close_tool_in_library();
     h.run_steps(60);
     let at = row(&h, &name).rect().center();
     for pressed in [true, false, true, false] {
-        h.input_mut().events.push(Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        });
+        h.input_mut().events.push(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
         h.run_steps(1);
     }
     h.run_steps(3);
-    assert_eq!(
-        editing(&h).as_deref(),
-        Some(name.as_str()),
-        "a double click opens {name}"
-    );
-    assert_eq!(
-        h.state().state.history.done_len(),
-        done,
-        "opening the editor lands no command"
-    );
+    assert_eq!(editing(&h).as_deref(), Some(name.as_str()), "a double click opens {name}");
+    assert_eq!(h.state().state.history.done_len(), done, "opening the editor lands no command");
     quiet(&h);
 }
 
@@ -453,28 +301,17 @@ fn a_click_selects_a_document_row_and_enter_or_a_double_click_opens_it() {
 fn a_focused_row_below_the_fold_scrolls_into_view() {
     let mut h = open_on(ToolSource::Catalog);
     let view = h.state().state.tool_list.shelf.view();
-    let Some(name) = view
-        .groups
-        .first()
-        .and_then(|g| g.rows.last())
-        .map(|r| r.name.clone())
-    else {
+    let Some(name) = view.groups.first().and_then(|g| g.rows.last()).map(|r| r.name.clone()) else {
         panic!("the library lists tools");
     };
     let win = library_window(&h).rect();
     let before = row(&h, &name).rect();
-    assert!(
-        !win.contains(before.center()),
-        "the last row {name} starts below the fold: {before:?} in {win:?}"
-    );
+    assert!(!win.contains(before.center()), "the last row {name} starts below the fold: {before:?} in {win:?}");
     row(&h, &name).focus();
     h.run_steps(4);
     assert!(row(&h, &name).is_focused(), "the row has the keyboard");
     let after = row(&h, &name).rect();
-    assert!(
-        win.contains(after.center()),
-        "the focused row {name} scrolled into view: {after:?} in {win:?}"
-    );
+    assert!(win.contains(after.center()), "the focused row {name} scrolled into view: {after:?} in {win:?}");
     quiet(&h);
 }
 
@@ -484,39 +321,18 @@ fn a_focused_row_below_the_fold_scrolls_into_view() {
 #[test]
 fn the_catalog_add_button_holds_the_speed_to_the_machine_and_says_so() {
     const TOOL: &str = "EM-0300-2FL";
-    let catalog_rpm = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map_or(0.0, |(_, t)| t.rpm);
-    assert!(
-        catalog_rpm > 10000.0,
-        "the catalog tool starts above the limit: {catalog_rpm}"
-    );
+    let catalog_rpm = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map_or(0.0, |(_, t)| t.rpm);
+    assert!(catalog_rpm > 10000.0, "the catalog tool starts above the limit: {catalog_rpm}");
     let mut h = open_on(ToolSource::Catalog);
-    h.state_mut()
-        .state
-        .pending
-        .push_back(crate::state::CommandKind::LoadBuiltinMachine(
-            "Tormach 770MX (ML)".into(),
-        ));
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::LoadBuiltinMachine("Tormach 770MX (ML)".into()));
     h.state_mut().state.tool_search = TOOL.to_owned();
     h.run_steps(3);
     row(&h, TOOL).click();
     h.run_steps(3);
-    library_window(&h)
-        .get_by_role_and_label(
-            Role::Button,
-            crate::egui_app::tool_library_dialog::list::ADD,
-        )
-        .click();
+    library_window(&h).get_by_role_and_label(Role::Button, crate::egui_app::tool_library_dialog::list::ADD).click();
     h.run_steps(3);
     let st = &h.state().state;
-    assert!(
-        st.status.contains("catalog speed 15000 rpm held to the")
-            && !st.status.contains("will be held"),
-        "{}",
-        st.status
-    );
+    assert!(st.status.contains("catalog speed 15000 rpm held to the") && !st.status.contains("will be held"), "{}", st.status);
     let tool = super::tool_library_editor::tool(&h, TOOL);
     assert_eq!((tool.rpm, tool.feed), (10000.0, 600.0));
 }

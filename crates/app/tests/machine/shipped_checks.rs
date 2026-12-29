@@ -35,9 +35,7 @@ const AXES: [&str; 3] = ["X", "Y", "Z"];
 const TOOL_LENGTH: f64 = 50.0;
 
 fn centre(m: &Machine, k: usize) -> f64 {
-    m.axis(k)
-        .and_then(|a| a.travel)
-        .map_or(0.0, |(lo, hi)| 0.5 * (lo + hi))
+    m.axis(k).and_then(|a| a.travel).map_or(0.0, |(lo, hi)| 0.5 * (lo + hi))
 }
 
 fn at(m: &Machine, k: usize, v: f64) -> Point3 {
@@ -54,23 +52,13 @@ fn line(a: Point3, b: Point3) -> Move {
 /// 1 mm inside `top`, 1.5 mm to each side on the other axis of the plane.
 fn arc(m: &Machine, k: usize, top: f64) -> Move {
     let c = top - 0.5 - 1.0;
-    let (side, plane) = if k == 0 {
-        (1, ArcPlane::Xy)
-    } else if k == 1 {
-        (0, ArcPlane::Xy)
-    } else {
-        (0, ArcPlane::Xz)
-    };
+    let (side, plane) = if k == 0 { (1, ArcPlane::Xy) } else if k == 1 { (0, ArcPlane::Xy) } else { (0, ArcPlane::Xz) };
     let mut a = at(m, k, c);
     let mut b = a;
     let s = centre(m, side);
     // XY: -90 to 90 degrees about +X, or 0 to 180 about +Y; XZ (u = Z,
     // v = X): -90 to 90 degrees about +Z. All counter-clockwise.
-    let (from, to) = if k == 1 {
-        (s + 1.5, s - 1.5)
-    } else {
-        (s - 1.5, s + 1.5)
-    };
+    let (from, to) = if k == 1 { (s + 1.5, s - 1.5) } else { (s - 1.5, s + 1.5) };
     if side == 0 {
         a.x = from;
         b.x = to;
@@ -84,19 +72,13 @@ fn arc(m: &Machine, k: usize, top: f64) -> Move {
         _ if k == 0 => Point2::new(c, s),
         _ => Point2::new(s, c),
     };
-    mv.arc = Some(ArcMove {
-        center,
-        ccw: true,
-        plane,
-    });
+    mv.arc = Some(ArcMove { center, ccw: true, plane });
     mv
 }
 
 /// A finding with its fixed words shortened (see the module note).
 fn short(text: &str) -> String {
-    text.replace(PRESET, "<preset>")
-        .replace("program: move 0 reaches ", "reaches ")
-        .replace("set-up: ", "")
+    text.replace(PRESET, "<preset>").replace("program: move 0 reaches ", "reaches ").replace("set-up: ", "")
 }
 
 /// The problems and notes of one probe program, as one bracketed text.
@@ -107,25 +89,14 @@ fn judged(m: &Machine, k: usize, moves: Vec<Move>) -> String {
     let mut e = Extent::new();
     e.add_path(&path, "T1", TOOL_LENGTH);
     c.check_span(m, "set-up", &e);
-    let quiet = |n: &String| {
-        AXES.iter()
-            .enumerate()
-            .any(|(j, a)| j != k && n.starts_with(&format!("set-up: {a} spans 0.000 of the ")))
-    };
-    let notes: Vec<String> = c
-        .notes
-        .iter()
-        .filter(|n| !quiet(n))
-        .map(|n| short(n))
-        .collect();
+    let quiet = |n: &String| AXES.iter().enumerate().any(|(j, a)| j != k && n.starts_with(&format!("set-up: {a} spans 0.000 of the ")));
+    let notes: Vec<String> = c.notes.iter().filter(|n| !quiet(n)).map(|n| short(n)).collect();
     let problems: Vec<String> = c.problems.iter().map(|p| short(p)).collect();
     format!("[P: {} | N: {}]", problems.join("; "), notes.join("; "))
 }
 
 fn axis_row(m: &Machine, k: usize) -> String {
-    let Some(ax) = m.axis(k) else {
-        return format!("{}: no axis", AXES[k]);
-    };
+    let Some(ax) = m.axis(k) else { return format!("{}: no axis", AXES[k]) };
     let base = ax.stroke.unwrap_or(500.0);
     let (lo, hi) = ax.travel.unwrap_or((-base, base));
     let reach = ax.stroke.or(ax.travel.map(|(l, h)| h - l)).unwrap_or(100.0);
@@ -141,10 +112,7 @@ fn axis_row(m: &Machine, k: usize) -> String {
         ("over", span(reach + 1e-4)),
         ("arc", vec![arc(m, k, hi + 0.5)]),
     ];
-    let cells: Vec<String> = probes
-        .into_iter()
-        .map(|(n, mv)| format!("{n} {}", judged(m, k, mv)))
-        .collect();
+    let cells: Vec<String> = probes.into_iter().map(|(n, mv)| format!("{n} {}", judged(m, k, mv))).collect();
     format!("{}: {}", AXES[k], cells.join(" "))
 }
 
@@ -159,11 +127,7 @@ fn actual() -> Vec<String> {
     files.sort();
     let mut rows = Vec::new();
     for f in files {
-        let name = f
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .expect("a file name")
-            .to_owned();
+        let name = f.file_stem().and_then(|s| s.to_str()).expect("a file name").to_owned();
         let text = std::fs::read_to_string(&f).expect("a readable file");
         match parse_mch(&text) {
             Ok(m) => rows.extend((0..3).map(|k| format!("{name} {}", axis_row(&m, k)))),
@@ -174,11 +138,7 @@ fn actual() -> Vec<String> {
 }
 
 fn expected() -> Vec<&'static str> {
-    EXPECTED
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect()
+    EXPECTED.lines().map(str::trim).filter(|l| !l.is_empty()).collect()
 }
 
 #[test]
@@ -188,51 +148,24 @@ fn every_shipped_machine_file_keeps_its_position_and_span_check_results() {
         .iter()
         .filter(|g| !want.contains(&g.as_str()))
         .map(|g| format!("now:  {g}"))
-        .chain(
-            want.iter()
-                .filter(|w| !got.iter().any(|g| g == *w))
-                .map(|w| format!("was:  {w}")),
-        )
+        .chain(want.iter().filter(|w| !got.iter().any(|g| g == *w)).map(|w| format!("was:  {w}")))
         .collect();
-    assert!(
-        changed.is_empty(),
-        "{} rows changed (edit the table by hand, say why in the PR):\n{}",
-        changed.len(),
-        changed.join("\n")
-    );
+    assert!(changed.is_empty(), "{} rows changed (edit the table by hand, say why in the PR):\n{}", changed.len(), changed.join("\n"));
     assert_eq!(got.len(), want.len(), "one row per file and axis");
 }
 
 fn row(file: &str, axis: &str) -> String {
     let head = format!("{file} {axis}: ");
-    actual()
-        .into_iter()
-        .find(|r| r.starts_with(&head))
-        .unwrap_or_else(|| panic!("no row {head}"))
+    actual().into_iter().find(|r| r.starts_with(&head)).unwrap_or_else(|| panic!("no row {head}"))
 }
 
 #[test]
 fn the_sodick_files_judge_their_band_and_their_stroke_by_name() {
     for (file, x) in [("sodick-alc400g", 400.0), ("sodick-aq600l", 600.0)] {
         let r = row(file, "X");
-        assert!(
-            r.contains(&format!(
-                "hi [P: reaches {:.3} in X, the stroke is -{x:.3}..{x:.3}",
-                x + 0.5
-            )),
-            "{r}"
-        );
-        assert!(
-            r.contains(&format!(
-                "over [P: the program spans {:.3} mm in X, the slide is {x:.3} mm long",
-                x + 1e-4
-            )),
-            "{r}"
-        );
-        assert!(
-            r.contains("at [P:  | N: X spans"),
-            "a span of the whole stroke fits: {r}"
-        );
+        assert!(r.contains(&format!("hi [P: reaches {:.3} in X, the stroke is -{x:.3}..{x:.3}", x + 0.5)), "{r}");
+        assert!(r.contains(&format!("over [P: the program spans {:.3} mm in X, the slide is {x:.3} mm long", x + 1e-4)), "{r}");
+        assert!(r.contains("at [P:  | N: X spans"), "a span of the whole stroke fits: {r}");
     }
 }
 
@@ -240,17 +173,8 @@ fn the_sodick_files_judge_their_band_and_their_stroke_by_name() {
 fn the_agiecut_has_a_stroke_and_no_band_so_no_position_is_refused() {
     for (axis, stroke) in [("X", 350.0), ("Y", 250.0)] {
         let r = row("agiecut-classic-2s", axis);
-        assert!(
-            r.contains("lo [P:  |") && r.contains("hi [P:  |") && r.contains("arc [P:  |"),
-            "{r}"
-        );
-        assert!(
-            r.contains(&format!("the slide is {stroke:.3} mm long")),
-            "{r}"
-        );
-        assert!(
-            !r.contains("the stroke is"),
-            "no band, no position finding: {r}"
-        );
+        assert!(r.contains("lo [P:  |") && r.contains("hi [P:  |") && r.contains("arc [P:  |"), "{r}");
+        assert!(r.contains(&format!("the slide is {stroke:.3} mm long")), "{r}");
+        assert!(!r.contains("the stroke is"), "no band, no position finding: {r}");
     }
 }

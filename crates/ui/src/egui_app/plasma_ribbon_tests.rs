@@ -11,99 +11,55 @@ use camcraft_app::machine::Kind;
 use camcraft_app::operation::{OpType, Section};
 
 fn sections(kind: Kind) -> Vec<Section> {
-    ribbon_plan(kind, &[])
-        .into_iter()
-        .filter_map(|g| g.section)
-        .collect()
+    ribbon_plan(kind, &[]).into_iter().filter_map(|g| g.section).collect()
 }
 
 fn mounted(machine: &str, kind: Kind) -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: camcraft_app::stock::StockShape::Box {
-            dx: 40.0,
-            dy: 40.0,
-            dz: 6.0,
-        },
+        shape: camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 6.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
-    state
-        .pending
-        .push_back(CommandKind::LoadBuiltinMachine(machine.into()));
+    state.pending.push_back(CommandKind::LoadBuiltinMachine(machine.into()));
     state.pending.push_back(CommandKind::AddTool {
         name: "PT-KERF-150".into(),
         tool: camcraft_app::tools::torch_tool(1.5),
     });
     state.drain_actions();
-    assert_eq!(
-        camcraft_app::machine::kind_of(&state.world),
-        kind,
-        "{machine} mounted"
-    );
+    assert_eq!(camcraft_app::machine::kind_of(&state.world), kind, "{machine} mounted");
     state
 }
 
 #[test]
 fn the_plasma_profile_shows_on_a_plasma_tables_ribbon_only() {
     let plasma = OpType::PlasmaProfile.ordinal();
-    assert_eq!(
-        sections(Kind::Plasma),
-        vec![Section::Plasma],
-        "a plasma table shows its own section alone"
-    );
+    assert_eq!(sections(Kind::Plasma), vec![Section::Plasma], "a plasma table shows its own section alone");
     // #4587: the Center Punch stands behind the profile in the section.
     let punch = OpType::CenterPunch.ordinal();
     assert_eq!(Section::Plasma.kinds_for(Kind::Plasma), vec![plasma, punch]);
-    assert!(
-        panes::enabled(Cmd::Create(punch), &mounted("Tormach 1300PL", Kind::Plasma)),
-        "the center punch cell is lit on the 1300PL"
-    );
+    assert!(panes::enabled(Cmd::Create(punch), &mounted("Tormach 1300PL", Kind::Plasma)), "the center punch cell is lit on the 1300PL");
     for kind in [Kind::Mill, Kind::Lathe, Kind::MillTurn] {
-        assert!(
-            !sections(kind).contains(&Section::Plasma),
-            "{kind:?} shows no plasma section"
-        );
-        assert!(
-            ribbon_plan(kind, &[plasma])
-                .iter()
-                .all(|g| !g.cells.contains(&Cmd::Create(plasma))),
-            "{kind:?}: a plasma pin stands nowhere"
-        );
+        assert!(!sections(kind).contains(&Section::Plasma), "{kind:?} shows no plasma section");
+        assert!(ribbon_plan(kind, &[plasma]).iter().all(|g| !g.cells.contains(&Cmd::Create(plasma))), "{kind:?}: a plasma pin stands nowhere");
     }
 
     let state = mounted("Tormach 1300PL", Kind::Plasma);
-    assert!(
-        panes::enabled(Cmd::Create(plasma), &state),
-        "the plasma cell is lit on the 1300PL"
-    );
-    assert!(
-        !panes::enabled(Cmd::Create(OpType::Contour.ordinal()), &state),
-        "no milling on a plasma table"
-    );
+    assert!(panes::enabled(Cmd::Create(plasma), &state), "the plasma cell is lit on the 1300PL");
+    assert!(!panes::enabled(Cmd::Create(OpType::Contour.ordinal()), &state), "no milling on a plasma table");
     assert!(icon_of(Cmd::Create(plasma)).is_some());
     for group in ribbon_plan(Kind::Plasma, &[]) {
         for cell in group.cells {
             if !matches!(cell, Cmd::View | Cmd::Theme) {
-                assert!(
-                    icon_of(cell).is_some(),
-                    "{cell:?} in '{}' has no glyph",
-                    group.title
-                );
+                assert!(icon_of(cell).is_some(), "{cell:?} in '{}' has no glyph", group.title);
             }
         }
     }
 
     let mill = mounted("VMC 3-axis", Kind::Mill);
-    assert!(
-        !panes::enabled(Cmd::Create(plasma), &mill),
-        "a mill strikes no arc"
-    );
+    assert!(!panes::enabled(Cmd::Create(plasma), &mill), "a mill strikes no arc");
     let tip = panes::tip_of(Cmd::Create(plasma), &mill);
-    assert!(
-        tip.contains("plasma table") && !tip.contains("mill-turn"),
-        "{tip}"
-    );
+    assert!(tip.contains("plasma table") && !tip.contains("mill-turn"), "{tip}");
 }
 
 /// The tool editor's draft speaks the torch (#670): its kind index

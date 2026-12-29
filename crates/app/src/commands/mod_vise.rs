@@ -40,43 +40,20 @@ fn block(
 ) -> Result<InsertFixture, CommandError> {
     let def = plate_of(world, plate)?;
     let (plate_at, plate_mesh) = model::find_by_name(world, plate)
-        .map(|e| {
-            (
-                model::transform_of(world, &e).unwrap_or_default(),
-                model::facets_of(world, &e)
-                    .map(|f| f.to_vec())
-                    .unwrap_or_default(),
-            )
-        })
+        .map(|e| (model::transform_of(world, &e).unwrap_or_default(), model::facets_of(world, &e).map(|f| f.to_vec()).unwrap_or_default()))
         .ok_or_else(|| CommandError::NotFound(plate.to_owned()))?;
     let facets = params.mesh().map_err(CommandError::Invalid)?;
-    let m = PlateMount {
-        plate: plate.to_owned(),
-        at: MountAt::Hole(at.to_owned()),
-        yaw_deg,
-    };
-    let pose = seat(
-        &def,
-        &plate_mesh,
-        plate_at,
-        &params.base_name(),
-        &facets,
-        &m,
-    )?;
+    let m = PlateMount { plate: plate.to_owned(), at: MountAt::Hole(at.to_owned()), yaw_deg };
+    let pose = seat(&def, &plate_mesh, plate_at, &params.base_name(), &facets, &m)?;
     let entry = FixtureEntry {
         name: params.base_name(),
         note: None,
-        datum: Location {
-            pos: Point3::ZERO,
-            rot: IDENTITY_Q,
-        },
+        datum: Location { pos: Point3::ZERO, rot: IDENTITY_Q },
         facets,
         step_source: None,
         profile: None,
     };
-    Ok(InsertFixture::new(world, &entry, setup, pose)?
-        .with_mod_jaw(params)
-        .with_mount(m))
+    Ok(InsertFixture::new(world, &entry, setup, pose)?.with_mod_jaw(params).with_mount(m))
 }
 
 /// A refused stock (none, or not known) as the command's refusal.
@@ -88,58 +65,21 @@ impl PlaceModVisePair {
     /// Refused by name: an unknown plate or one with no grid, nonsense
     /// block figures, no stock in the plate's setup, and every refusal of
     /// the fit (`modvise::fit_pair`) or the seat (a block hanging off).
-    pub fn new(
-        world: &World,
-        plate: &str,
-        fixed: &JawParams,
-        adjustable: &JawParams,
-        at: &str,
-        yaw_deg: f64,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, plate: &str, fixed: &JawParams, adjustable: &JawParams, at: &str, yaw_deg: f64) -> Result<Self, CommandError> {
         let def = plate_of(world, plate)?;
-        let entity = model::find_by_name(world, plate)
-            .ok_or_else(|| CommandError::NotFound(plate.to_owned()))?;
+        let entity = model::find_by_name(world, plate).ok_or_else(|| CommandError::NotFound(plate.to_owned()))?;
         let plate_at = model::transform_of(world, &entity).unwrap_or_default();
         let setup = fixture::def_of(world, &entity).and_then(|d| d.setup);
-        let top = crate::geometry::transform_point(
-            Point3::new(0.0, 0.0, def.top_z),
-            plate_at.pos,
-            plate_at.rot,
-        )
-        .z;
-        let stock = crate::held_stock::box_on_plate(
-            world,
-            setup.as_deref(),
-            top,
-            fixed.jaw_height.min(adjustable.jaw_height),
-        )
-        .map_err(needs)?;
+        let top = crate::geometry::transform_point(Point3::new(0.0, 0.0, def.top_z), plate_at.pos, plate_at.rot).z;
+        let stock = crate::held_stock::box_on_plate(world, setup.as_deref(), top, fixed.jaw_height.min(adjustable.jaw_height)).map_err(needs)?;
         let fit = modvise::fit_pair(&def, plate_at, fixed, adjustable, at, yaw_deg, &stock)
             .map_err(|e| CommandError::Invalid(format!("mod vise on '{plate}': {e}")))?;
-        let fixed_cmd = block(
-            world,
-            plate,
-            setup.as_deref(),
-            fixed.with_slide(0.0),
-            &fit.fixed_at,
-            fit.yaw_deg,
-        )?;
+        let fixed_cmd = block(world, plate, setup.as_deref(), fixed.with_slide(0.0), &fit.fixed_at, fit.yaw_deg)?;
         let adj = adjustable.with_slide(fit.slide);
         // The names differ by side ("Mod vise fixed ..." / "... adjustable
         // ..."), and the fit refuses two blocks of one side.
-        let adjustable_cmd = block(
-            world,
-            plate,
-            setup.as_deref(),
-            adj,
-            &fit.adjustable_at,
-            fit.yaw_deg + 180.0,
-        )?;
-        Ok(Self {
-            fixed: fixed_cmd,
-            adjustable: adjustable_cmd,
-            fit,
-        })
+        let adjustable_cmd = block(world, plate, setup.as_deref(), adj, &fit.adjustable_at, fit.yaw_deg + 180.0)?;
+        Ok(Self { fixed: fixed_cmd, adjustable: adjustable_cmd, fit })
     }
 
     /// The model names the blocks land as: (fixed, adjustable).
@@ -178,33 +118,15 @@ impl Command for PlaceModVisePair {
 /// hole with its slide, but the stock stays put. Refused by name when it
 /// puts a block's clamping face into the stock (or deeper in); a face it
 /// lifts off the stock is a warning (re-fit it: `RefitModVise`, #832).
-pub(crate) fn jaws_after_reseat(
-    world: &World,
-    moves: &[RiderMove],
-) -> Result<Vec<String>, CommandError> {
+pub(crate) fn jaws_after_reseat(world: &World, moves: &[RiderMove]) -> Result<Vec<String>, CommandError> {
     let mut warnings = Vec::new();
     for m in moves {
-        let Some(def) =
-            model::find_by_name(world, &m.name).and_then(|e| fixture::def_of(world, &e))
-        else {
-            continue;
-        };
-        let Some(jaw) = def.mod_jaw.as_ref() else {
-            continue;
-        };
-        let Some(stock) = crate::held_stock::box_or_block(world, def.setup.as_deref()) else {
-            continue;
-        };
+        let Some(def) = model::find_by_name(world, &m.name).and_then(|e| fixture::def_of(world, &e)) else { continue };
+        let Some(jaw) = def.mod_jaw.as_ref() else { continue };
+        let Some(stock) = crate::held_stock::box_or_block(world, def.setup.as_deref()) else { continue };
         let before = modvise::reach::face_gap(jaw, m.before, &stock);
         let after = modvise::reach::face_gap(jaw, m.after, &stock);
-        warnings.extend(judge_face(
-            &m.name,
-            jaw,
-            before,
-            after,
-            "the plate edit",
-            "re-place the pair after changing the grid",
-        )?);
+        warnings.extend(judge_face(&m.name, jaw, before, after, "the plate edit", "re-place the pair after changing the grid")?);
     }
     Ok(warnings)
 }
@@ -217,14 +139,7 @@ pub(crate) fn jaws_after_reseat(
 /// moved beside the jaws, then a plate edit that brings a jaw 16 mm into
 /// it, must not pass on a warning); one not in front after reaches into
 /// nothing. `hint` says what to do instead.
-pub(crate) fn judge_face(
-    name: &str,
-    jaw: &JawParams,
-    before: Option<f64>,
-    after: Option<f64>,
-    cause: &str,
-    hint: &str,
-) -> Result<Option<String>, CommandError> {
+pub(crate) fn judge_face(name: &str, jaw: &JawParams, before: Option<f64>, after: Option<f64>, cause: &str, hint: &str) -> Result<Option<String>, CommandError> {
     let deep = crate::fixture_clash::PENETRATION_MM;
     let Some(after) = after else { return Ok(None) };
     let side = jaw.side.word();
@@ -238,9 +153,7 @@ pub(crate) fn judge_face(
         && after > deep
         && after > before + deep
     {
-        return Ok(Some(format!(
-            "{cause} leaves mod vise '{name}''s {side} jaw {after:.3} mm off the stock - re-fit the pair to clamp it"
-        )));
+        return Ok(Some(format!("{cause} leaves mod vise '{name}''s {side} jaw {after:.3} mm off the stock - re-fit the pair to clamp it")));
     }
     Ok(None)
 }

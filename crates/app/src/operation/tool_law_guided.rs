@@ -46,10 +46,7 @@ const READ: &[&str] = &[
 /// is read like a setting of its own (a height's new field would move the
 /// passes as surely as a new setting). The pass lead's object is refused
 /// whole by the seat, so its keys are not listed.
-const NESTED: &[(&str, &[&str])] = &[
-    ("clearance_z", &["reference", "offset"]),
-    ("retract_z", &["reference", "offset"]),
-];
+const NESTED: &[(&str, &[&str])] = &[("clearance_z", &["reference", "offset"]), ("retract_z", &["reference", "offset"])];
 
 /// The generator door of Rotary Guided: None for a ball (the kind as it
 /// was), the cutter for a flat end mill or a bull nose, and a refusal by
@@ -62,10 +59,7 @@ const NESTED: &[(&str, &[&str])] = &[
 /// on the slope, the verifier keeps its radial reading there, and a
 /// proved pass whose pose turns can still read a false gouge (#8168). Such
 /// a tool is refused by name.
-pub(in crate::operation) fn guided_cutter(
-    tool: &Tool,
-    tool_name: &str,
-) -> Result<Option<ShapedCutter>, GenError> {
+pub(in crate::operation) fn guided_cutter(tool: &Tool, tool_name: &str) -> Result<Option<ShapedCutter>, GenError> {
     match tool.kind {
         ToolKind::BallNose => Ok(None),
         ToolKind::BullNose if tool.flute_len < tool.corner_r => Err(GenError::Invalid(format!(
@@ -84,56 +78,25 @@ pub(in crate::operation) fn guided_cutter(
 
 /// The seat's options for these settings, or the refusal of a setting
 /// that nobody has proved for a flat or bull-nose tool.
-pub(in crate::operation) fn guided_options(
-    params: &OpParams,
-    avoid: bool,
-) -> Result<GuidedShapedOptions, GenError> {
-    let OpParams::RotaryGuided {
-        stock_to_leave,
-        stepdown,
-        max_passes,
-        ..
-    } = params
-    else {
-        return Err(GenError::Invalid(format!(
-            "{KIND}: the flat-tool door was handed another kind's numbers"
-        )));
+pub(in crate::operation) fn guided_options(params: &OpParams, avoid: bool) -> Result<GuidedShapedOptions, GenError> {
+    let OpParams::RotaryGuided { stock_to_leave, stepdown, max_passes, .. } = params else {
+        return Err(GenError::Invalid(format!("{KIND}: the flat-tool door was handed another kind's numbers")));
     };
-    let o = GuidedShapedOptions {
-        leave: *stock_to_leave,
-        avoid,
-        stepdown: stepdown.is_some() || max_passes.is_some(),
-    };
+    let o = GuidedShapedOptions { leave: *stock_to_leave, avoid, stepdown: stepdown.is_some() || max_passes.is_some() };
     stated(&crate::project::params_to_json(params)).map(|()| o)
 }
 
 fn stated(written: &Value) -> Result<(), GenError> {
-    let refuse = |what: String| {
-        GenError::Invalid(format!(
-            "{KIND} with a flat or bull-nose tool: {what} - use a ball-nose tool"
-        ))
-    };
-    let keys = written
-        .get("rotary_guided")
-        .and_then(Value::as_object)
-        .ok_or_else(|| refuse("its settings could not be read".into()))?;
+    let refuse = |what: String| GenError::Invalid(format!("{KIND} with a flat or bull-nose tool: {what} - use a ball-nose tool"));
+    let keys = written.get("rotary_guided").and_then(Value::as_object).ok_or_else(|| refuse("its settings could not be read".into()))?;
     for (k, v) in keys {
         if !READ.contains(&k.as_str()) {
-            return Err(refuse(format!(
-                "the setting '{k}' is not proved for it yet"
-            )));
+            return Err(refuse(format!("the setting '{k}' is not proved for it yet")));
         }
-        let Some(inner) = v.as_object().filter(|_| k != "pass_lead") else {
-            continue;
-        };
-        let known = NESTED
-            .iter()
-            .find(|(n, _)| n == k)
-            .map_or(&[][..], |(_, ks)| *ks);
+        let Some(inner) = v.as_object().filter(|_| k != "pass_lead") else { continue };
+        let known = NESTED.iter().find(|(n, _)| n == k).map_or(&[][..], |(_, ks)| *ks);
         if let Some(n) = inner.keys().find(|n| !known.contains(&n.as_str())) {
-            return Err(refuse(format!(
-                "the setting '{k}.{n}' is not proved for it yet"
-            )));
+            return Err(refuse(format!("the setting '{k}.{n}' is not proved for it yet")));
         }
     }
     Ok(())

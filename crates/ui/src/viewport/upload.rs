@@ -1,7 +1,7 @@
 //! Document and overlay uploads, display settings, and draw partitions.
 //! Provenance: our existing viewport uploads and public indexed-rendering practice.
 
-use super::{GpuPart, MAX_LINE_PX, MIN_LINE_PX, View3D, draw_order, segment_bytes};
+use super::{GpuPart, View3D, MIN_LINE_PX, MAX_LINE_PX, draw_order, segment_bytes};
 use egui_wgpu::wgpu;
 
 impl View3D {
@@ -44,11 +44,7 @@ impl View3D {
             // fills are a pure translucent overlay; their outline already
             // rides the overlay lines, so they add no wire.
             if !part.fill {
-                edges.extend(
-                    feature_edges(&part.verts, part.source.as_ref())
-                        .into_iter()
-                        .map(|i| i + vertex_count),
-                );
+                edges.extend(feature_edges(&part.verts, part.source.as_ref()).into_iter().map(|i| i + vertex_count));
                 stock_end = idx.len() as u32;
                 if !part.stock {
                     model_indices = idx.len() as u32;
@@ -193,12 +189,7 @@ impl View3D {
     /// Replace the cached shade data (#2834): the ground shadow mesh and
     /// the occlusion values of the model vertices of the last
     /// `set_document`. Call it with each new document.
-    pub fn set_shade(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        shade: &crate::shade_pass::Shade,
-    ) {
+    pub fn set_shade(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, shade: &crate::shade_pass::Shade) {
         self.shade.set(device, queue, shade);
     }
 
@@ -217,11 +208,7 @@ impl View3D {
     /// #2958: the overlay line width in target pixels (`line_px` holds it
     /// to `MIN_LINE_PX..=MAX_LINE_PX`). A uniform: nothing re-uploads.
     pub fn set_line_px(&mut self, px: f32) {
-        self.line_px = if px.is_finite() {
-            px.clamp(MIN_LINE_PX, MAX_LINE_PX)
-        } else {
-            MIN_LINE_PX
-        };
+        self.line_px = if px.is_finite() { px.clamp(MIN_LINE_PX, MAX_LINE_PX) } else { MIN_LINE_PX };
     }
 
     #[must_use]
@@ -256,21 +243,16 @@ impl View3D {
 /// the app layer (`geometry::feature`, shared with M1.5 face and chain
 /// topology); this is the adapter into the GPU index list. Welding is per
 /// part, as the caller splits the soup that way.
-pub(crate) fn feature_edges(
-    verts: &[[f32; 3]],
-    source: Option<&camcraft_app::pick::SourcePartition>,
-) -> Vec<u32> {
+pub(crate) fn feature_edges(verts: &[[f32; 3]], source: Option<&camcraft_app::pick::SourcePartition>) -> Vec<u32> {
     let pts: Vec<[f64; 3]> = verts
         .iter()
         .map(|v| [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])])
         .collect();
     let source = source.filter(|s| verts.len().is_multiple_of(3) && s.tiles(verts.len() / 3));
-    camcraft_app::geometry::feature::feature_edges_split(&pts, |a, b| {
-        source.is_some_and(|s| s.splits(a, b))
-    })
-    .into_iter()
-    .flat_map(|e| [e.i, e.j])
-    .collect()
+    camcraft_app::geometry::feature::feature_edges_split(&pts, |a, b| source.is_some_and(|s| s.splits(a, b)))
+        .into_iter()
+        .flat_map(|e| [e.i, e.j])
+        .collect()
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@
 //! string for the status line at arming time and for the Deviate bar
 //! every frame. Provenance: our own wording; no vendor text.
 
-use camcraft_app::stock_sim::{ProgramSim, off_part_readout};
+use camcraft_app::stock_sim::{off_part_readout, ProgramSim};
 use camcraft_app::units::Unit;
 
 /// The no-model arm: nothing could be judged, so nothing reads clean.
@@ -38,10 +38,7 @@ pub fn program_readout(sim: &ProgramSim, unit: Unit) -> String {
 /// and the test-pinned string law (`sim_place`'s sibling). Pure, so
 /// the ui tests keep its shape without a window.
 #[must_use]
-pub fn deviate_readout(
-    dev: &camcraft_app::stock_sim::Deviation,
-    unit: camcraft_app::units::Unit,
-) -> String {
+pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_app::units::Unit) -> String {
     use camcraft_app::geometry::Point3;
     use camcraft_app::units::{len, vol};
     if dev.is_clean() {
@@ -50,14 +47,7 @@ pub fn deviate_readout(
     let at = |p: Option<Point3>| -> String {
         p.map_or_else(
             || "?".to_owned(),
-            |q| {
-                format!(
-                    " at ({}, {}, z {})",
-                    len(q.x, unit, 2),
-                    len(q.y, unit, 2),
-                    len(q.z, unit, 2)
-                )
-            },
+            |q| format!(" at ({}, {}, z {})", len(q.x, unit, 2), len(q.y, unit, 2), len(q.z, unit, 2)),
         )
     };
     let mut s = String::from("deviate:");
@@ -116,16 +106,7 @@ mod tests {
             max_at: (off_cells > 0).then(|| Point3::new(-29.5, -29.5, 15.0)),
             bounds: (off_cells > 0).then_some([-30.0, -30.0, 30.0, 30.0]),
         };
-        ProgramSim {
-            dev,
-            surface: SimSurface {
-                verts: Vec::new(),
-                vcls: Vec::new(),
-                tris: Vec::new(),
-            },
-            off_part,
-            stock_floor: None,
-        }
+        ProgramSim { dev, surface: SimSurface { verts: Vec::new(), vcls: Vec::new(), tris: Vec::new() }, off_part, stock_floor: None }
     }
 
     #[test]
@@ -137,10 +118,7 @@ mod tests {
     #[test]
     fn off_part_material_on_a_clean_surface_never_reads_clean_everywhere() {
         let s = program_readout(&sim(0.0, 2000, Some(0.0)), Unit::Millimeters);
-        assert!(
-            s.starts_with("deviate: model surface clean; OFF-PART 2000 cells"),
-            "{s}"
-        );
+        assert!(s.starts_with("deviate: model surface clean; OFF-PART 2000 cells"), "{s}");
         assert!(!s.contains("everywhere"), "{s}");
         assert!(s.contains("(-29.50, -29.50, z 15.00)"), "{s}");
     }
@@ -162,9 +140,6 @@ mod tests {
 
     #[test]
     fn no_model_surface_is_not_judged_and_never_clean() {
-        assert_eq!(
-            program_readout(&sim(0.0, 0, None), Unit::Millimeters),
-            NOT_JUDGED
-        );
+        assert_eq!(program_readout(&sim(0.0, 0, None), Unit::Millimeters), NOT_JUDGED);
     }
 }

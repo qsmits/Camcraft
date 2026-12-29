@@ -52,8 +52,7 @@ impl MachineFilter {
         let Some(m) = machine else {
             return Self::default();
         };
-        let kind =
-            (m.kind.is_some() || !m.axes.is_empty()).then(|| camcraft_app::machine::kind(Some(m)));
+        let kind = (m.kind.is_some() || !m.axes.is_empty()).then(|| camcraft_app::machine::kind(Some(m)));
         let axis_count = (!m.axes.is_empty()).then_some(m.axes.len());
         let named_post = m
             .post
@@ -74,12 +73,7 @@ impl MachineFilter {
                         .or_else(|| control_family_from_text(name))
                 })
             });
-        Self {
-            kind,
-            axis_count,
-            control_family,
-            named_post,
-        }
+        Self { kind, axis_count, control_family, named_post }
     }
 }
 
@@ -88,12 +82,7 @@ pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
     let low = text.to_ascii_lowercase();
     if low.contains("heidenhain") || low.contains("itnc") || low.contains("tnc") {
         Some(ControlFamily::Heidenhain)
-    } else if low.contains("sinumerik")
-        || low.contains("siemens")
-        || low.contains("840d")
-        || low.contains("810m")
-        || low.contains("828d")
-    {
+    } else if low.contains("sinumerik") || low.contains("siemens") || low.contains("840d") || low.contains("810m") || low.contains("828d") {
         Some(ControlFamily::Sinumerik)
     } else if low.contains("pathpilot") || low.contains("tormach") {
         Some(ControlFamily::PathPilot)
@@ -101,11 +90,7 @@ pub(super) fn control_family_from_text(text: &str) -> Option<ControlFamily> {
         Some(ControlFamily::Haas)
     } else if low.contains("fanuc") || low.contains("doosan") {
         Some(ControlFamily::Fanuc)
-    } else if low.contains("grbl")
-        || low.contains("fluidnc")
-        || low.contains("g-edm")
-        || low.contains("gedm")
-    {
+    } else if low.contains("grbl") || low.contains("fluidnc") || low.contains("g-edm") || low.contains("gedm") {
         Some(ControlFamily::Grbl)
     } else if low.contains("tinyg") {
         Some(ControlFamily::TinyG)
@@ -200,11 +185,7 @@ impl Mismatch {
 
 /// Why a post with `kind_ok` and optional `spec` does not match `filter`;
 /// `None`: it matches.
-pub(super) fn why_not_spec(
-    filter: &MachineFilter,
-    kind_ok: bool,
-    post: Option<PostSpec>,
-) -> Option<Mismatch> {
+pub(super) fn why_not_spec(filter: &MachineFilter, kind_ok: bool, post: Option<PostSpec>) -> Option<Mismatch> {
     if let Some(kind) = filter.kind
         && !kind_ok
     {
@@ -212,8 +193,7 @@ pub(super) fn why_not_spec(
     }
     let post = post?;
     if let Some(axes) = filter.axis_count
-        && (post.min_axes.is_some_and(|min| axes < min)
-            || post.max_axes.is_some_and(|max| axes > max))
+        && (post.min_axes.is_some_and(|min| axes < min) || post.max_axes.is_some_and(|max| axes > max))
     {
         return Some(Mismatch::Axes(axes));
     }

@@ -24,48 +24,27 @@ fn cylindrical(f: &Frame, p: P3) -> Option<(f64, f64)> {
 pub fn analytic_distance(s: &brep::Surface, p: P3) -> Option<f64> {
     use brep::Surface as S;
     let d = match s {
-        S::Plane {
-            origin,
-            u_axis,
-            v_axis,
-        } => dot(sub(p, *origin), unit(cross(*u_axis, *v_axis))?).abs(),
-        S::PlaneThrough {
-            origin,
-            u_point,
-            v_point,
-        } => dot(
-            sub(p, *origin),
-            unit(cross(sub(*u_point, *origin), sub(*v_point, *origin)))?,
-        )
-        .abs(),
+        S::Plane { origin, u_axis, v_axis } => {
+            dot(sub(p, *origin), unit(cross(*u_axis, *v_axis))?).abs()
+        }
+        S::PlaneThrough { origin, u_point, v_point } => {
+            dot(sub(p, *origin), unit(cross(sub(*u_point, *origin), sub(*v_point, *origin)))?).abs()
+        }
         S::Cylinder { frame, radius } => (cylindrical(frame, p)?.1 - radius).abs(),
         S::Sphere { frame, radius } => (norm(sub(p, frame.origin)) - radius).abs(),
         S::BallPatch { center, radius } => (norm(sub(p, *center)) - radius).abs(),
-        S::Torus {
-            frame,
-            major_radius,
-            minor_radius,
-            ..
-        } => {
+        S::Torus { frame, major_radius, minor_radius, .. } => {
             let (h, rho) = cylindrical(frame, p)?;
             ((rho - major_radius).hypot(h) - minor_radius).abs()
         }
-        S::Cone {
-            frame,
-            radius_at_origin,
-            half_angle,
-        } => {
+        S::Cone { frame, radius_at_origin, half_angle } => {
             let (h, rho) = cylindrical(frame, p)?;
             let (sa, ca) = half_angle.sin_cos();
             let t = (rho - radius_at_origin) * sa + h * ca;
             if radius_at_origin + t * sa >= 0.0 {
                 ((rho - radius_at_origin) * ca - h * sa).abs()
             } else {
-                let apex_h = if sa != 0.0 {
-                    -radius_at_origin * ca / sa
-                } else {
-                    0.0
-                };
+                let apex_h = if sa != 0.0 { -radius_at_origin * ca / sa } else { 0.0 };
                 rho.hypot(h - apex_h)
             }
         }

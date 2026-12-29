@@ -8,15 +8,16 @@ use std::sync::Arc;
 
 use flecs_ecs::prelude::{Entity, World};
 
-use super::CommandError;
 use super::fixture::check_location;
+use super::CommandError;
 use crate::geometry::{Point3, Triangle};
 use crate::model;
 use crate::model_group;
 use crate::schema::Location;
 use crate::setup_align;
 
-pub(super) const AXES: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+pub(super) const AXES: [[f64; 3]; 3] =
+    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 #[derive(Clone, Debug)]
 pub(super) struct GroupMember {
@@ -70,8 +71,8 @@ impl ModelGroupTransformPlan {
     /// in one declared setup, or the active setup when `setup` is absent.
     pub fn new(world: &World, key: &str, setup: Option<&str>) -> Result<Self, CommandError> {
         let setup = resolve_setup(world, setup)?;
-        let entity = model::find_by_name(world, key)
-            .ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
+        let entity =
+            model::find_by_name(world, key).ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
         let definition = model_group::definition_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{key}' is not a model group")))?;
         if definition.members.is_empty() {
@@ -93,7 +94,11 @@ impl ModelGroupTransformPlan {
             let member = model::find_by_name(world, name)
                 .ok_or_else(|| invalid_member(key, name, "does not exist"))?;
             if !model_group::groupable_model(world, name) {
-                return Err(invalid_member(key, name, "is not an ordinary part model"));
+                return Err(invalid_member(
+                    key,
+                    name,
+                    "is not an ordinary part model",
+                ));
             }
             let facets = model::facets_of(world, &member)
                 .ok_or_else(|| invalid_member(key, name, "has no usable geometry"))?;
@@ -178,7 +183,9 @@ impl ModelGroupTransformPlan {
     }
 
     pub(super) fn ensure_current(&self, current: &Self) -> Result<(), CommandError> {
-        if self.key != current.key || self.setup != current.setup || self.members != current.members
+        if self.key != current.key
+            || self.setup != current.setup
+            || self.members != current.members
         {
             return Err(CommandError::Invalid(format!(
                 "model group '{}' changed membership or setup after the drag began",
@@ -203,25 +210,23 @@ impl ModelGroupTransformPlan {
 
 fn resolve_setup(world: &World, setup: Option<&str>) -> Result<Option<String>, CommandError> {
     match setup {
-        Some(name) if !crate::setup::exists(world, name) => {
-            Err(CommandError::Invalid(format!("no setup named '{name}'")))
-        }
+        Some(name) if !crate::setup::exists(world, name) => Err(CommandError::Invalid(format!(
+            "no setup named '{name}'"
+        ))),
         Some(name) => Ok(Some(name.to_owned())),
         None => Ok(crate::setup::active(world)),
     }
 }
 
 fn invalid_member(key: &str, member: &str, why: &str) -> CommandError {
-    CommandError::Invalid(format!("model group '{key}' member '{member}' {why}"))
+    CommandError::Invalid(format!(
+        "model group '{key}' member '{member}' {why}"
+    ))
 }
 
 fn same_location(a: Location, b: Location) -> bool {
-    let a = [
-        a.pos.x, a.pos.y, a.pos.z, a.rot[0], a.rot[1], a.rot[2], a.rot[3],
-    ];
-    let b = [
-        b.pos.x, b.pos.y, b.pos.z, b.rot[0], b.rot[1], b.rot[2], b.rot[3],
-    ];
+    let a = [a.pos.x, a.pos.y, a.pos.z, a.rot[0], a.rot[1], a.rot[2], a.rot[3]];
+    let b = [b.pos.x, b.pos.y, b.pos.z, b.rot[0], b.rot[1], b.rot[2], b.rot[3]];
     a.into_iter()
         .zip(b)
         .all(|(left, right)| left.to_bits() == right.to_bits())
@@ -240,7 +245,9 @@ pub(super) fn checked_value(value: f64, kind: &str) -> Result<(), CommandError> 
         )));
     }
     if value == 0.0 {
-        return Err(CommandError::Invalid(format!("model group {kind} is zero")));
+        return Err(CommandError::Invalid(format!(
+            "model group {kind} is zero"
+        )));
     }
     Ok(())
 }

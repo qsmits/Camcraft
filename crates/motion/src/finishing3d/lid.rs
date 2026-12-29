@@ -91,18 +91,14 @@ impl Fit {
         let n = samples.len();
         let cx = samples.iter().map(|s| s.0).sum::<f64>() / n as f64;
         let cy = samples.iter().map(|s| s.1).sum::<f64>() / n as f64;
-        let scale = samples
-            .iter()
-            .map(|s| (s.0 - cx).hypot(s.1 - cy))
-            .fold(0.0_f64, f64::max);
+        let scale =
+            samples.iter().map(|s| (s.0 - cx).hypot(s.1 - cy)).fold(0.0_f64, f64::max);
         if !(scale.is_finite() && scale > 1e-9) {
             return None;
         }
         let m = n + 3;
-        let pts: Vec<(f64, f64)> = samples
-            .iter()
-            .map(|s| ((s.0 - cx) / scale, (s.1 - cy) / scale))
-            .collect();
+        let pts: Vec<(f64, f64)> =
+            samples.iter().map(|s| ((s.0 - cx) / scale, (s.1 - cy) / scale)).collect();
         let mut a = vec![0.0; m * m];
         let mut b = vec![0.0; m];
         for (i, &(ui, vi)) in pts.iter().enumerate() {
@@ -135,10 +131,7 @@ impl Fit {
 
     /// The fitted height at `(x, y)` in model coordinates.
     fn at(&self, x: f64, y: f64) -> f64 {
-        let (u, v) = (
-            (x - self.centre.0) / self.scale,
-            (y - self.centre.1) / self.scale,
-        );
+        let (u, v) = ((x - self.centre.0) / self.scale, (y - self.centre.1) / self.scale);
         let mut z = self.poly[0] + self.poly[1] * u + self.poly[2] * v;
         for (&(pu, pv), &wi) in self.pts.iter().zip(&self.w) {
             let r = (u - pu).hypot(v - pv);
@@ -213,9 +206,7 @@ pub(crate) fn stamp_smooth(
     }
     let (lo, hi) = samples
         .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &(_, z)| {
-            (lo.min(z), hi.max(z))
-        });
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &(_, z)| (lo.min(z), hi.max(z)));
     let span = hi - lo;
     if span > LID_SPAN_TOL || !span.is_finite() {
         return false;

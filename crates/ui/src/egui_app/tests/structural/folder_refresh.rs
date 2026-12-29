@@ -15,18 +15,9 @@ fn setup_page(page: SetupPage) -> Harness<'static, ShellUi> {
     let mut h = Harness::builder()
         .with_size(Vec2::new(1280.0, 800.0))
         .build_ui_state(frame, ShellUi::seeded());
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+    h.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     h.run_steps(2);
-    crate::actions::target(
-        &mut h.state_mut().state,
-        UiTarget::SetupNode("Setup1".into(), page),
-    );
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), page));
     h.run_steps(3);
     h
 }
@@ -35,19 +26,13 @@ fn setup_page(page: SetupPage) -> Harness<'static, ShellUi> {
 /// folders again (the process read count goes up).
 fn assert_refresh(h: &mut Harness<'static, ShellUi>, name: &str) {
     let button = h.get_by_role_and_label(Role::Button, name);
-    assert!(
-        !button.accesskit_node().is_disabled(),
-        "{name:?} is enabled"
-    );
+    assert!(!button.accesskit_node().is_disabled(), "{name:?} is enabled");
     // Read once, so the count below cannot rise from a first use alone.
     let _ = camcraft_app::posting::machine_scan();
     let before = camcraft_app::posting::scan_reads();
     button.click();
     h.run();
-    assert!(
-        camcraft_app::posting::scan_reads() > before,
-        "a press of {name:?} reads the folders again"
-    );
+    assert!(camcraft_app::posting::scan_reads() > before, "a press of {name:?} reads the folders again");
 }
 
 #[test]
@@ -87,61 +72,32 @@ impl Drop for ScanFor {
 /// The name of the default document's post (`PostRef::Builtin`).
 fn default_post(h: &Harness<'static, ShellUi>) -> String {
     let current = camcraft_app::posting::post_of(&h.state().state.world);
-    assert_eq!(
-        current,
-        camcraft_app::schema::PostRef::Builtin,
-        "a new mill document posts with the default post"
-    );
-    camcraft_app::posting::post_name(&current)
-        .map(str::to_owned)
-        .unwrap_or_default()
+    assert_eq!(current, camcraft_app::schema::PostRef::Builtin, "a new mill document posts with the default post");
+    camcraft_app::posting::post_name(&current).map(str::to_owned).unwrap_or_default()
 }
 
 #[test]
 fn an_empty_post_folder_shows_the_default_post_as_missing() {
     let _guard = snapshot_guard();
     let why = "no such folder";
-    let _scan = ScanFor::set(camcraft_app::posting::FolderScan {
-        problem: Some(why.into()),
-        ..Default::default()
-    });
+    let _scan = ScanFor::set(camcraft_app::posting::FolderScan { problem: Some(why.into()), ..Default::default() });
     let h = setup_page(SetupPage::Post);
     let name = default_post(&h);
     let want = format!("{name} {}", crate::egui_app::post_pick::MISSING);
-    assert!(
-        h.query_by_label(&want).is_some(),
-        "the post line shows {want:?}"
-    );
+    assert!(h.query_by_label(&want).is_some(), "the post line shows {want:?}");
     let line = crate::egui_app::post_pick::folder_problem(why);
-    assert!(
-        h.query_by_label(&line).is_some(),
-        "the page shows why the folder did not read"
-    );
+    assert!(h.query_by_label(&line).is_some(), "the page shows why the folder did not read");
 }
 
 #[test]
 fn a_removed_first_post_is_not_shown_as_another_post() {
     let _guard = snapshot_guard();
-    let rest = camcraft_app::posting::BUILTINS
-        .iter()
-        .skip(1)
-        .map(|(n, _)| *n)
-        .collect();
-    let _scan = ScanFor::set(camcraft_app::posting::FolderScan {
-        present: rest,
-        ..Default::default()
-    });
+    let rest = camcraft_app::posting::BUILTINS.iter().skip(1).map(|(n, _)| *n).collect();
+    let _scan = ScanFor::set(camcraft_app::posting::FolderScan { present: rest, ..Default::default() });
     let h = setup_page(SetupPage::Post);
     let name = default_post(&h);
-    let (label, _) = camcraft_app::posting::script_of(&camcraft_app::schema::PostRef::Builtin)
-        .unwrap_or_default();
-    assert!(
-        label.starts_with(&name),
-        "script_of uses {name:?}, got {label:?}"
-    );
+    let (label, _) = camcraft_app::posting::script_of(&camcraft_app::schema::PostRef::Builtin).unwrap_or_default();
+    assert!(label.starts_with(&name), "script_of uses {name:?}, got {label:?}");
     let want = format!("{name} {}", crate::egui_app::post_pick::MISSING);
-    assert!(
-        h.query_by_label(&want).is_some(),
-        "the post line shows the post that script_of uses ({want:?})"
-    );
+    assert!(h.query_by_label(&want).is_some(), "the post line shows the post that script_of uses ({want:?})");
 }

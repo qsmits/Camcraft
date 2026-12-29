@@ -32,10 +32,7 @@ impl ChainView {
     pub fn of(v: &Value) -> Self {
         BUILDS.with(|b| b.set(b.get() + 1));
         let rows = chain::rows(v);
-        let notes = rows
-            .iter()
-            .map(|r| r.letter_note().into_iter().chain(r.offset_note()).collect())
-            .collect();
+        let notes = rows.iter().map(|r| r.letter_note().into_iter().chain(r.offset_note()).collect()).collect();
         let keys = rows.iter().map(|r| row_keys(&r.name)).collect();
         Self { rows, notes, keys }
     }
@@ -93,9 +90,9 @@ impl PartialEq for Memo {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Kind;
     use super::super::chain::{Place, Step};
     use super::super::draft::MachineDraft;
+    use super::super::Kind;
     use super::*;
 
     fn builds_during(f: impl FnOnce()) -> u64 {
@@ -107,16 +104,8 @@ mod tests {
     #[test]
     fn a_read_with_no_write_between_builds_nothing() {
         let m = MachineDraft::blank(Kind::Mill);
-        assert_eq!(
-            builds_during(|| drop(m.chain_view())),
-            1,
-            "the first read builds"
-        );
-        assert_eq!(
-            builds_during(|| (0..5).for_each(|_| drop(m.chain_view()))),
-            0,
-            "later reads build nothing"
-        );
+        assert_eq!(builds_during(|| drop(m.chain_view())), 1, "the first read builds");
+        assert_eq!(builds_during(|| (0..5).for_each(|_| drop(m.chain_view()))), 0, "later reads build nothing");
     }
 
     #[test]
@@ -125,110 +114,45 @@ mod tests {
         let fresh = |m: &MachineDraft| ChainView::of(m.value());
         type Write = Box<dyn Fn(&mut MachineDraft)>;
         let writes: [(&str, Write); 8] = [
-            (
-                "add a rotary",
-                Box::new(|m| drop(m.add_rotary_axis(Place::OnTable, "B", [1.0, 0.0, 0.0]))),
-            ),
-            (
-                "add another",
-                Box::new(|m| drop(m.add_rotary_axis(Place::OnTable, "A", [1.0, 0.0, 0.0]))),
-            ),
-            (
-                "move it up past B",
-                Box::new(|m| {
-                    let at = m
-                        .chain_view()
-                        .rows
-                        .iter()
-                        .find(|r| r.name == "A")
-                        .map(|r| r.pointer.clone())
-                        .unwrap_or_default();
-                    drop(m.move_axis(&at, Step::Up));
-                }),
-            ),
-            (
-                "turn it",
-                Box::new(|m| {
-                    let at = m
-                        .chain_view()
-                        .rows
-                        .iter()
-                        .find(|r| r.rotary)
-                        .map(|r| r.pointer.clone())
-                        .unwrap_or_default();
-                    drop(m.set_rotary_axis(&at, [0.0, 1.0, 0.0]));
-                }),
-            ),
-            (
-                "reverse X",
-                Box::new(|m| {
-                    let at = m.chain_view().rows[0].pointer.clone();
-                    drop(m.set_axis_reversed(&at, true));
-                }),
-            ),
-            (
-                "add a linear",
-                Box::new(|m| drop(m.add_linear_axis(Place::OnTable, "U"))),
-            ),
-            (
-                "remove it",
-                Box::new(|m| {
-                    let at = m
-                        .chain_view()
-                        .rows
-                        .iter()
-                        .find(|r| r.name == "U")
-                        .map(|r| r.pointer.clone())
-                        .unwrap_or_default();
-                    drop(m.remove_axis(&at));
-                }),
-            ),
-            (
-                "write the JSON by hand",
-                Box::new(|m| {
-                    let at = m
-                        .chain_view()
-                        .rows
-                        .iter()
-                        .find(|r| r.rotary)
-                        .map(|r| r.pointer.clone())
-                        .unwrap_or_default();
-                    if let Some(p) = m.value_mut().pointer_mut(&at) {
-                        p["offset"] = serde_json::json!([0.0, 0.0, 10.0]);
-                    }
-                }),
-            ),
+            ("add a rotary", Box::new(|m| drop(m.add_rotary_axis(Place::OnTable, "B", [1.0, 0.0, 0.0])))),
+            ("add another", Box::new(|m| drop(m.add_rotary_axis(Place::OnTable, "A", [1.0, 0.0, 0.0])))),
+            ("move it up past B", Box::new(|m| {
+                let at = m.chain_view().rows.iter().find(|r| r.name == "A").map(|r| r.pointer.clone()).unwrap_or_default();
+                drop(m.move_axis(&at, Step::Up));
+            })),
+            ("turn it", Box::new(|m| {
+                let at = m.chain_view().rows.iter().find(|r| r.rotary).map(|r| r.pointer.clone()).unwrap_or_default();
+                drop(m.set_rotary_axis(&at, [0.0, 1.0, 0.0]));
+            })),
+            ("reverse X", Box::new(|m| {
+                let at = m.chain_view().rows[0].pointer.clone();
+                drop(m.set_axis_reversed(&at, true));
+            })),
+            ("add a linear", Box::new(|m| drop(m.add_linear_axis(Place::OnTable, "U")))),
+            ("remove it", Box::new(|m| {
+                let at = m.chain_view().rows.iter().find(|r| r.name == "U").map(|r| r.pointer.clone()).unwrap_or_default();
+                drop(m.remove_axis(&at));
+            })),
+            ("write the JSON by hand", Box::new(|m| {
+                let at = m.chain_view().rows.iter().find(|r| r.rotary).map(|r| r.pointer.clone()).unwrap_or_default();
+                if let Some(p) = m.value_mut().pointer_mut(&at) {
+                    p["offset"] = serde_json::json!([0.0, 0.0, 10.0]);
+                }
+            })),
         ];
         for (what, write) in writes {
             let before = m.chain_view();
             write(&mut m);
             let after = m.chain_view();
             assert_eq!(*after, fresh(&m), "{what}: the memo is the fresh build");
-            assert_ne!(
-                *after, *before,
-                "{what}: the write changed what the rows show"
-            );
+            assert_ne!(*after, *before, "{what}: the write changed what the rows show");
         }
-        assert!(
-            m.chain_view()
-                .notes
-                .iter()
-                .flatten()
-                .any(|n| n.contains("states offset")),
-            "the hand-written offset shows its note"
-        );
+        assert!(m.chain_view().notes.iter().flatten().any(|n| n.contains("states offset")), "the hand-written offset shows its note");
         // A write elsewhere in the file drops the view too: the draft does
         // not judge which keys the rows read.
-        assert_eq!(
-            builds_during(|| {
-                drop(m.set(
-                    "/general/model",
-                    super::super::fields::FieldKind::Text,
-                    "Mill 2",
-                ));
-                drop(m.chain_view());
-            }),
-            1
-        );
+        assert_eq!(builds_during(|| {
+            drop(m.set("/general/model", super::super::fields::FieldKind::Text, "Mill 2"));
+            drop(m.chain_view());
+        }), 1);
     }
 }

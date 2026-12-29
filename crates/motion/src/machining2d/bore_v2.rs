@@ -20,28 +20,25 @@ use crate::links::Links;
 use crate::machining2d::bore_core::bore_step;
 use crate::machining2d::face::GenError;
 use crate::machining2d::v2_shared::refused;
-use crate::machining2d::{
-    Band, BoreHole, BoreParams, BoreStrategy, CircularParams, Obstacle, PassStart,
-    helical_entry_refusal, helical_pass_start_refusal,
-};
+use crate::machining2d::{Band, BoreHole, BoreParams, BoreStrategy, CircularParams, Obstacle, PassStart, helical_entry_refusal, helical_pass_start_refusal};
 
 #[path = "bore_v2_check.rs"]
 mod check;
+#[path = "bore_v2_helix.rs"]
+mod helix;
+#[path = "bore_v2_rings.rs"]
+mod rings;
+#[path = "bore_v2_way.rs"]
+mod way;
 #[cfg(test)]
 #[path = "bore_v2_check_tests.rs"]
 mod check_tests;
 #[cfg(test)]
 #[path = "bore_v2_edge_tests.rs"]
 mod edge_tests;
-#[path = "bore_v2_helix.rs"]
-mod helix;
-#[path = "bore_v2_rings.rs"]
-mod rings;
 #[cfg(test)]
 #[path = "bore_v2_tests.rs"]
 mod tests;
-#[path = "bore_v2_way.rs"]
-mod way;
 
 /// The text that leads each refusal that names a feature.
 pub const V2_BORE: &str = "V2 bore";
@@ -85,35 +82,16 @@ fn tidy(v: f64) -> f64 {
 
 /// The refusal of one hole: it names the hole and points at its mouth.
 fn at_hole(h: &BoreHole, what: &str) -> GenError {
-    let text = format!(
-        ", the hole at ({:.3}, {:.3}): {what} (turn DEBUGGING V2 PATHS off for the old planner)",
-        tidy(h.xy.x),
-        tidy(h.xy.y)
-    );
-    GenError::invalid_at(
-        format!("{V2_BORE}{text}"),
-        Point3::new(h.xy.x, h.xy.y, h.top_z),
-    )
+    let text = format!(", the hole at ({:.3}, {:.3}): {what} (turn DEBUGGING V2 PATHS off for the old planner)", tidy(h.xy.x), tidy(h.xy.y));
+    GenError::invalid_at(format!("{V2_BORE}{text}"), Point3::new(h.xy.x, h.xy.y, h.top_z))
 }
 
 /// A refusal of the level path as one of this hole. The page of Bore has no helix radius and no stepover.
 fn in_hole(h: &BoreHole, e: GenError) -> GenError {
-    let GenError::Invalid(text) = &e else {
-        return e;
-    };
+    let GenError::Invalid(text) = &e else { return e };
     let what = text.strip_prefix(V2_CIRCULAR).unwrap_or(text).trim_start();
-    let what = what
-        .strip_suffix(" (turn DEBUGGING V2 PATHS off for the old planner)")
-        .unwrap_or(what);
-    let what = what
-        .replace(
-            "a larger helix radius or helix angle",
-            "a larger helix angle",
-        )
-        .replace(
-            "a larger stepover or stepdown",
-            "a larger stepdown or a larger tool",
-        );
+    let what = what.strip_suffix(" (turn DEBUGGING V2 PATHS off for the old planner)").unwrap_or(what);
+    let what = what.replace("a larger helix radius or helix angle", "a larger helix angle").replace("a larger stepover or stepdown", "a larger stepdown or a larger tool");
     at_hole(h, &what)
 }
 
@@ -122,11 +100,7 @@ fn as_circular(p: &BoreParams, pass_start: PassStart, h: &BoreHole) -> CircularP
     CircularParams {
         center: h.xy,
         radius: h.radius,
-        bottom_z: if h.through {
-            h.floor_z - p.through_allowance
-        } else {
-            h.floor_z
-        },
+        bottom_z: if h.through { h.floor_z - p.through_allowance } else { h.floor_z },
         top_z: h.top_z,
         tool_diameter: p.tool_diameter,
         stock_to_leave: p.stock_to_leave,
@@ -169,39 +143,21 @@ fn supported(p: &BoreParams, pass_start: PassStart) -> Result<(), GenError> {
     if *corner_radius > 0.0 {
         return Err(refuse("needs an end mill with a flat bottom"));
     }
-    if let Some(why) = helical_pass_start_refusal(*strategy, pass_start)
-        .or_else(|| helical_entry_refusal(*strategy, *entry))
-    {
+    if let Some(why) = helical_pass_start_refusal(*strategy, pass_start).or_else(|| helical_entry_refusal(*strategy, *entry)) {
         return Err(GenError::Invalid(why));
     }
     // The levels, the order and the links are those of the V2 Circular.
-    let any = BoreHole {
-        xy: Point2::new(0.0, 0.0),
-        radius: 1.0,
-        top_z: 1.0,
-        floor_z: 0.0,
-        through: false,
-        stepped: false,
-    };
-    super::supported(&as_circular(p, pass_start, &any))
-        .map(|_| ())
-        .map_err(|e| match e {
-            GenError::Invalid(text) => GenError::Invalid(text.replace(V2_CIRCULAR, V2_BORE)),
-            other => other,
-        })
+    let any = BoreHole { xy: Point2::new(0.0, 0.0), radius: 1.0, top_z: 1.0, floor_z: 0.0, through: false, stepped: false };
+    super::supported(&as_circular(p, pass_start, &any)).map(|_| ()).map_err(|e| match e {
+        GenError::Invalid(text) => GenError::Invalid(text.replace(V2_CIRCULAR, V2_BORE)),
+        other => other,
+    })
 }
 
 /// True when V2 refuses no setting of `p` by itself. The tool, the holes and the heights do not count.
 #[must_use]
 pub fn bore_v2_settings(p: &BoreParams, pass_start: PassStart) -> bool {
-    supported(
-        &BoreParams {
-            corner_radius: 0.0,
-            ..p.clone()
-        },
-        pass_start,
-    )
-    .is_ok()
+    supported(&BoreParams { corner_radius: 0.0, ..p.clone() }, pass_start).is_ok()
 }
 
 /// The settings of the page that are not at their defaults and do nothing here, for one note on the path.
@@ -211,19 +167,10 @@ fn idle(p: &BoreParams) -> Vec<&'static str> {
     [
         (p.retract_z.is_some(), "Retract Z"),
         (p.links.pass != d.pass, "the link between passes"),
-        (
-            p.links.max_stay_down != d.max_stay_down,
-            "the longest stay-down link",
-        ),
-        (
-            (p.tolerance - 0.01).abs() > 1e-9,
-            "the tolerance (the arcs are exact)",
-        ),
+        (p.links.max_stay_down != d.max_stay_down, "the longest stay-down link"),
+        ((p.tolerance - 0.01).abs() > 1e-9, "the tolerance (the arcs are exact)"),
         (helical && p.links.approach.equal_steps, "equal depth steps"),
-        (
-            p.links.ramp_angle != d.ramp_angle,
-            "the ramp angle of the level links",
-        ),
+        (p.links.ramp_angle != d.ramp_angle, "the ramp angle of the level links"),
     ]
     .into_iter()
     .filter_map(|(set, name)| set.then_some(name))
@@ -242,67 +189,31 @@ struct Planned<'a> {
 }
 
 /// The heights, the room, the reach of the tool and the work of one hole. Nothing is allocated for its path.
-fn prepare<'a>(
-    p: &BoreParams,
-    job: &BoreV2Job<'_>,
-    flute: &Band,
-    h: &'a BoreHole,
-    facts: &'a HoleFacts,
-) -> Result<Planned<'a>, GenError> {
+fn prepare<'a>(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, h: &'a BoreHole, facts: &'a HoleFacts) -> Result<Planned<'a>, GenError> {
     let r = 0.5 * p.tool_diameter;
     let run = if h.through { p.through_allowance } else { 0.0 };
     let tip = h.floor_z - run;
-    let top = h.top_z.max(if facts.stands.is_finite() {
-        facts.stands
-    } else {
-        job.raw_top
-    });
+    let top = h.top_z.max(if facts.stands.is_finite() { facts.stands } else { job.raw_top });
     if p.clearance_z <= top {
-        return Err(at_hole(
-            h,
-            &format!("the clearance plane must be above the top of the stock (Z{top:.3})"),
-        ));
+        return Err(at_hole(h, &format!("the clearance plane must be above the top of the stock (Z{top:.3})")));
     }
     if tip < job.stock_bottom - run - 1e-6 || job.stock_bottom.is_nan() {
-        return Err(at_hole(
-            h,
-            &format!(
-                "its floor (Z{:.3}) is under the bottom of the stock (Z{:.3}): give the hole its true floor, and use Break-through to go under the stock",
-                tidy(h.floor_z),
-                tidy(job.stock_bottom)
-            ),
-        ));
+        return Err(at_hole(h, &format!("its floor (Z{:.3}) is under the bottom of the stock (Z{:.3}): give the hole its true floor, and use Break-through to go under the stock", tidy(h.floor_z), tidy(job.stock_bottom))));
     }
     if top - tip.max(job.stock_bottom) <= 1e-6 {
         return Err(at_hole(h, "it has no depth to cut in the stock"));
     }
     let rc = h.radius - p.stock_to_leave - r;
     if rc < path::MIN_ROOM - 1e-9 {
-        let what = format!(
-            "it has no room for a tool of {:.3} mm in {:.3} mm. Use Drill, or a smaller tool",
-            p.tool_diameter,
-            2.0 * (h.radius - p.stock_to_leave)
-        );
+        let what = format!("it has no room for a tool of {:.3} mm in {:.3} mm. Use Drill, or a smaller tool", p.tool_diameter, 2.0 * (h.radius - p.stock_to_leave));
         return Err(at_hole(h, &what));
     }
     if let Some((b, o)) = reach::in_reach(flute, job.bands, job.obstacles, h.xy, tip, rc) {
-        let (reach, high) = (
-            format!(
-                "the {} (Ø{:.1}) would meet the {}",
-                b.name,
-                2.0 * b.r,
-                o.who
-            ),
-            tidy(o.bx[5]),
-        );
+        let (reach, high) = (format!("the {} (Ø{:.1}) would meet the {}", b.name, 2.0 * b.r, o.who), tidy(o.bx[5]));
         let what = if o.bx[5] <= h.floor_z + 1e-6 {
-            format!(
-                "{reach}, which stands under the hole up to Z{high:.3}: lift the part, or set a smaller Break-through"
-            )
+            format!("{reach}, which stands under the hole up to Z{high:.3}: lift the part, or set a smaller Break-through")
         } else {
-            format!(
-                "{reach}, which is read as one box up to Z{high:.3}: move it, or lift the part over it"
-            )
+            format!("{reach}, which is read as one box up to Z{high:.3}: move it, or lift the part over it")
         };
         return Err(at_hole(h, &what));
     }
@@ -314,83 +225,26 @@ fn prepare<'a>(
         }
         BoreStrategy::Helical { .. } => (top - tip) / p.stepdown + 2.0,
     };
-    Ok(Planned {
-        h,
-        facts,
-        tip,
-        top,
-        rc,
-        work,
-    })
+    Ok(Planned { h, facts, tip, top, rc, work })
 }
 
 /// The helix of one hole, proved on its final moves.
-fn helical(
-    p: &BoreParams,
-    job: &BoreV2Job<'_>,
-    flute: &Band,
-    one: &Planned<'_>,
-    spring_pass: bool,
-) -> Result<Toolpath, GenError> {
+fn helical(p: &BoreParams, job: &BoreV2Job<'_>, flute: &Band, one: &Planned<'_>, spring_pass: bool) -> Result<Toolpath, GenError> {
     let (h, r) = (one.h, 0.5 * p.tool_diameter);
     let circles = if spring_pass { 2 } else { 1 };
-    let wall = helix::Wall {
-        rc: one.rc,
-        r,
-        pitch: p.stepdown,
-        stands: one.top,
-        tip: one.tip,
-        clearance: p.clearance_z,
-        circles,
-        feed: p.feed,
-    };
-    if let Some(why) = helix::refusal(
-        &wall,
-        flute.hi,
-        super::angle::steepest(job.max_ramp),
-        p.links.approach.center_cutting,
-        one.facts.open,
-    ) {
+    let wall = helix::Wall { rc: one.rc, r, pitch: p.stepdown, stands: one.top, tip: one.tip, clearance: p.clearance_z, circles, feed: p.feed };
+    if let Some(why) = helix::refusal(&wall, flute.hi, super::angle::steepest(job.max_ramp), p.links.approach.center_cutting, one.facts.open) {
         return Err(at_hole(h, &format!("it {why}")));
     }
     // The stock beside the hole does not change while it is cut, so the lowest tip is the worst height of each band.
-    let reached = || {
-        job.bands.iter().enumerate().map(|(i, b)| {
-            (
-                b,
-                one.facts
-                    .beside
-                    .get(i)
-                    .copied()
-                    .filter(|z| z.is_finite())
-                    .unwrap_or(job.raw_top),
-            )
-        })
-    };
+    let reached = || job.bands.iter().enumerate().map(|(i, b)| (b, one.facts.beside.get(i).copied().filter(|z| z.is_finite()).unwrap_or(job.raw_top)));
     if let Some((b, stock)) = reach::too_wide(reached(), one.tip, r) {
         let from = one.tip + b.lo;
-        let what = format!(
-            "the {} (Ø{:.1}) is {:.3} mm too wide for it, from Z{from:.3} up with the tip at Z{:.3}, and the stock beside the hole stands up to Z{stock:.3}. Use a tool with a longer flute or a neck{}",
-            b.name,
-            2.0 * b.r,
-            b.r - r,
-            one.tip,
-            if h.through {
-                ", or a smaller Break-through"
-            } else {
-                ""
-            }
-        );
+        let what = format!("the {} (Ø{:.1}) is {:.3} mm too wide for it, from Z{from:.3} up with the tip at Z{:.3}, and the stock beside the hole stands up to Z{stock:.3}. Use a tool with a longer flute or a neck{}", b.name, 2.0 * b.r, b.r - r, one.tip, if h.through { ", or a smaller Break-through" } else { "" });
         return Err(at_hole(h, &what));
     }
-    let mut out = path::placed(
-        &helix::path(&wall).map_err(|why| at_hole(h, &format!("it {why}")))?,
-        h.xy,
-        !p.climb,
-    );
-    let bands: Vec<(&Band, f64)> = std::iter::once((flute, job.raw_top))
-        .chain(reached())
-        .collect();
+    let mut out = path::placed(&helix::path(&wall).map_err(|why| at_hole(h, &format!("it {why}")))?, h.xy, !p.climb);
+    let bands: Vec<(&Band, f64)> = std::iter::once((flute, job.raw_top)).chain(reached()).collect();
     let facts = check::Facts {
         at: h.xy,
         rc: one.rc,
@@ -409,9 +263,7 @@ fn helical(
     };
     check::judge(&out, &facts).map_err(|why| at_hole(h, &format!("it {why}")))?;
     let pitch = helix::turns(&wall).pitch;
-    out.notes.push(format!(
-        "{V2_BORE}: the helix cuts the full width of the hole, {pitch:.3} mm deep a turn"
-    ));
+    out.notes.push(format!("{V2_BORE}: the helix cuts the full width of the hole, {pitch:.3} mm deep a turn"));
     if pitch < p.stepdown - 1e-6 {
         out.notes.push(format!("{V2_BORE}: the helix takes {pitch:.3} mm a turn and not {:.3} mm, so that it starts under the clearance plane", p.stepdown));
     }
@@ -423,44 +275,21 @@ fn helical(
 
 /// The V2 path of a Bore: each hole from the clearance plane to the clearance plane, in the order of `p.holes`. Refused,
 /// never cut in part, when anything cannot be proved.
-pub fn bore_v2(
-    p: &BoreParams,
-    pass_start: PassStart,
-    job: &BoreV2Job<'_>,
-) -> Result<Toolpath, GenError> {
+pub fn bore_v2(p: &BoreParams, pass_start: PassStart, job: &BoreV2Job<'_>) -> Result<Toolpath, GenError> {
     supported(p, pass_start)?;
     // The shared doors of the numbers. A helix has its own ones, which read the hole that was drilled first.
-    BoreParams {
-        strategy: BoreStrategy::Rings,
-        entry: Entry3D::Plunge,
-        ..p.clone()
-    }
-    .validate()?;
-    let Some(flute) = &job.flute else {
-        return Err(refuse(
-            "needs the flute of the tool: its length is the usable edge, and none is known",
-        ));
-    };
+    BoreParams { strategy: BoreStrategy::Rings, entry: Entry3D::Plunge, ..p.clone() }.validate()?;
+    let Some(flute) = &job.flute else { return Err(refuse("needs the flute of the tool: its length is the usable edge, and none is known")) };
     if job.holes.len() != p.holes.len() {
         return Err(refuse("does not know the stock at each hole"));
     }
     if job.raw_top.is_nan() || p.clearance_z <= job.raw_top {
-        return Err(refuse(&format!(
-            "needs the clearance plane above the top of the stock (Z{:.3})",
-            job.raw_top
-        )));
+        return Err(refuse(&format!("needs the clearance plane above the top of the stock (Z{:.3})", job.raw_top)));
     }
-    let planned = p
-        .holes
-        .iter()
-        .zip(job.holes)
-        .map(|(h, f)| prepare(p, job, flute, h, f))
-        .collect::<Result<Vec<_>, _>>()?;
+    let planned = p.holes.iter().zip(job.holes).map(|(h, f)| prepare(p, job, flute, h, f)).collect::<Result<Vec<_>, _>>()?;
     let work: f64 = planned.iter().map(|one| one.work).sum();
     if work.is_nan() || work > MAX_WORK {
-        return Err(refuse(&format!(
-            "needs too much work ({work:.0} turns in all holes): use a larger stepdown, a larger tool or fewer holes"
-        )));
+        return Err(refuse(&format!("needs too much work ({work:.0} turns in all holes): use a larger stepdown, a larger tool or fewer holes")));
     }
     let mut out = Toolpath::new(Vec::new());
     let mut spans: Vec<(Point2, f64, Range<usize>)> = Vec::with_capacity(planned.len());
@@ -488,8 +317,7 @@ pub fn bore_v2(
     check::joined(&out, &spans, p.clearance_z).map_err(|why| refuse(&why))?;
     let idle = idle(p);
     if !idle.is_empty() {
-        out.notes
-            .push(format!("{V2_BORE}: {} set and not used", idle.join(", ")));
+        out.notes.push(format!("{V2_BORE}: {} set and not used", idle.join(", ")));
     }
     Ok(out)
 }

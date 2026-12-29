@@ -160,16 +160,10 @@ pub struct LatheStation {
 impl LatheStation {
     /// A shank across the spindle (an OD holder on a tool post): its
     /// back end (the root's +Z) points away from the axis.
-    pub const RADIAL_SHANK: Self = Self {
-        radial: [0.0, 0.0, 1.0],
-        along: [1.0, 0.0, 0.0],
-    };
+    pub const RADIAL_SHANK: Self = Self { radial: [0.0, 0.0, 1.0], along: [1.0, 0.0, 0.0] };
     /// A shank along the spindle (a boring bar): its back end points
     /// away from the chuck.
-    pub const AXIAL_SHANK: Self = Self {
-        radial: [1.0, 0.0, 0.0],
-        along: [0.0, 0.0, 1.0],
-    };
+    pub const AXIAL_SHANK: Self = Self { radial: [1.0, 0.0, 0.0], along: [0.0, 0.0, 1.0] };
 }
 
 /// The turning values of the insert and its seat.
@@ -248,10 +242,7 @@ pub fn resolve_lathe(
         _ => 0.0,
     };
     if !(nose_radius.is_finite() && nose_radius > 0.0) {
-        return Err(LatheAssemblyError::NoNose {
-            name: name(),
-            code: spec.to_string(),
-        });
+        return Err(LatheAssemblyError::NoNose { name: name(), code: spec.to_string() });
     }
     let (q, stated) = match orientation {
         Some(q) if (1..=8).contains(&q) => (q, true),
@@ -259,11 +250,7 @@ pub fn resolve_lathe(
         None => (derive(&plain, seat.hand, spec.shape)?, false),
     };
     let (ox, oz) = orientation::tip_offset(q).ok_or(LatheAssemblyError::Orientation { q })?;
-    let axes = LathePlacement {
-        radial: station.radial,
-        along: station.along,
-        tip: [0.0; 3],
-    };
+    let axes = LathePlacement { radial: station.radial, along: station.along, tip: [0.0; 3] };
     let [bx, by, bz] = axes.basis().map_err(LatheAssemblyError::Station)?;
     let c = cip.origin();
     let r = nose_radius;
@@ -281,10 +268,7 @@ pub fn resolve_lathe(
     // The bands are read on every body or on none: when one component
     // states a body, a component with no body is an obstacle that nothing
     // judges, so it is refused by name (#3643).
-    let judged = nodes
-        .iter()
-        .enumerate()
-        .any(|(i, n)| i != cut && n.body.is_some());
+    let judged = nodes.iter().enumerate().any(|(i, n)| i != cut && n.body.is_some());
     for (i, (n, f)) in nodes.iter().zip(&frames).enumerate() {
         if i == cut {
             continue; // the insert plate: judged by its cut model
@@ -300,23 +284,12 @@ pub fn resolve_lathe(
             continue; // no component states a body: no bands at all
         };
         pad = pad.max(body.pad);
-        let root: Vec<Tri> = body
-            .facets()
-            .iter()
-            .map(|t| t.map(|p| f.map_point(p)))
-            .collect();
-        let local = placement
-            .place(&root)
-            .map_err(LatheAssemblyError::Station)?;
+        let root: Vec<Tri> = body.facets().iter().map(|t| t.map(|p| f.map_point(p))).collect();
+        let local = placement.place(&root).map_err(LatheAssemblyError::Station)?;
         for p in local.iter().filter_map(near_tip).flatten() {
             for (axis, o, v) in [('X', ox, p[0]), ('Z', oz, p[2])] {
                 if o != 0.0 && o * v > r + EDGE_TOL {
-                    return Err(LatheAssemblyError::BodyPastEdge {
-                        name: named(),
-                        axis,
-                        reach: o * v,
-                        nose: r,
-                    });
+                    return Err(LatheAssemblyError::BodyPastEdge { name: named(), axis, reach: o * v, nose: r });
                 }
             }
         }
@@ -328,11 +301,7 @@ pub fn resolve_lathe(
     let clearance = if all.is_empty() {
         None
     } else {
-        Some(
-            LatheClearance::of(&all)
-                .map_err(LatheAssemblyError::Clearance)?
-                .padded(pad),
-        )
+        Some(LatheClearance::of(&all).map_err(LatheAssemblyError::Clearance)?.padded(pad))
     };
     let params = LatheParams {
         nose_radius,
@@ -345,16 +314,7 @@ pub fn resolve_lathe(
         ic_mm,
     };
     let crp = [r * ox, 0.0, r * oz];
-    Ok(ResolvedLathe {
-        params,
-        placement,
-        crp,
-        clearance,
-        placed: all,
-        pad,
-        seats: bore_seats,
-        frames,
-    })
+    Ok(ResolvedLathe { params, placement, crp, clearance, placed: all, pad, seats: bore_seats, frames })
 }
 
 /// The part of facet `t` within one insert of the nose centre in the
@@ -384,17 +344,9 @@ fn seat_of(nodes: &[AssemblyNode], cut: usize) -> Option<crate::insert_seat::Ins
 /// The orientation from the stack's shank ([`shank_of`]), the seat's
 /// hand (right cuts toward the chuck) and the insert (a round one is
 /// neutral).
-fn derive(
-    nodes: &[AssemblyNode],
-    hand: Hand,
-    shape: InsertShape,
-) -> Result<u8, LatheAssemblyError> {
+fn derive(nodes: &[AssemblyNode], hand: Hand, shape: InsertShape) -> Result<u8, LatheAssemblyError> {
     let outside = shank_of(nodes)?.outside;
-    let hand = if shape == InsertShape::R {
-        Hand::N
-    } else {
-        hand
-    };
+    let hand = if shape == InsertShape::R { Hand::N } else { hand };
     Ok(match (outside, hand) {
         (true, Hand::R) => 2,
         (true, Hand::L) => 1,
@@ -415,14 +367,8 @@ fn box_facets(b: &BodyBox) -> [Tri; 12] {
         ]
     };
     let quad = |a, b, c, d| [[p(a), p(b), p(c)], [p(a), p(c), p(d)]];
-    let faces = [
-        quad(0, 2, 3, 1),
-        quad(4, 5, 7, 6),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(0, 4, 6, 2),
-        quad(1, 3, 7, 5),
-    ];
+    let faces =
+        [quad(0, 2, 3, 1), quad(4, 5, 7, 6), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(0, 4, 6, 2), quad(1, 3, 7, 5)];
     let mut out = [[[0.0; 3]; 3]; 12];
     for (k, f) in faces.iter().flatten().enumerate() {
         out[k] = *f;

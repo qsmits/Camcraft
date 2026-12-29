@@ -12,9 +12,7 @@ use super::{BreakThroughFromDto, EntityDto, ParamsDto};
 pub(in crate::project) fn settle_drill_break_through(entities: &mut [EntityDto]) {
     for row in entities {
         if let Some(op) = &mut row.operation
-            && let ParamsDto::Drill {
-                break_through_from, ..
-            } = &mut op.params
+            && let ParamsDto::Drill { break_through_from, .. } = &mut op.params
             && break_through_from.is_none()
         {
             *break_through_from = Some(BreakThroughFromDto::Tip);

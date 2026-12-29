@@ -28,12 +28,7 @@ pub enum Glyph {
 }
 
 fn rect(x0: i16, y0: i16, x1: i16, y1: i16, clockwise: bool) -> Contour {
-    let mut c = vec![
-        (x0, y0, true),
-        (x0, y1, true),
-        (x1, y1, true),
-        (x1, y0, true),
-    ];
+    let mut c = vec![(x0, y0, true), (x0, y1, true), (x1, y1, true), (x1, y0, true)];
     if !clockwise {
         c.reverse();
     }
@@ -43,66 +38,21 @@ fn rect(x0: i16, y0: i16, x1: i16, y1: i16, clockwise: bool) -> Contour {
 /// The glyph table: (character, advance, glyph). Glyph 0 is `.notdef`.
 fn glyphs() -> Vec<(Option<char>, u16, Glyph)> {
     let h = vec![
-        (0, 0, true),
-        (0, 700, true),
-        (100, 700, true),
-        (100, 400, true),
-        (400, 400, true),
-        (400, 700, true),
-        (500, 700, true),
-        (500, 0, true),
-        (400, 0, true),
-        (400, 300, true),
-        (100, 300, true),
-        (100, 0, true),
+        (0, 0, true), (0, 700, true), (100, 700, true), (100, 400, true), (400, 400, true), (400, 700, true),
+        (500, 700, true), (500, 0, true), (400, 0, true), (400, 300, true), (100, 300, true), (100, 0, true),
     ];
-    let d = vec![
-        (0, 0, true),
-        (0, 700, true),
-        (300, 700, true),
-        (600, 700, false),
-        (600, 350, true),
-        (600, 0, false),
-        (300, 0, true),
-    ];
-    let o = vec![
-        (300, 0, false),
-        (0, 250, false),
-        (300, 500, false),
-        (600, 250, false),
-    ];
+    let d = vec![(0, 0, true), (0, 700, true), (300, 700, true), (600, 700, false), (600, 350, true), (600, 0, false), (300, 0, true)];
+    let o = vec![(300, 0, false), (0, 250, false), (300, 500, false), (600, 250, false)];
     vec![
         (None, 500, Glyph::Empty),
         (Some(' '), 300, Glyph::Empty),
         (Some('H'), 600, Glyph::Simple(vec![h])),
-        (
-            Some('I'),
-            200,
-            Glyph::Simple(vec![rect(0, 0, 100, 700, true)]),
-        ),
-        (
-            Some('O'),
-            700,
-            Glyph::Simple(vec![
-                rect(0, 0, 600, 700, true),
-                rect(150, 150, 450, 550, false),
-            ]),
-        ),
+        (Some('I'), 200, Glyph::Simple(vec![rect(0, 0, 100, 700, true)])),
+        (Some('O'), 700, Glyph::Simple(vec![rect(0, 0, 600, 700, true), rect(150, 150, 450, 550, false)])),
         (Some('D'), 700, Glyph::Simple(vec![d])),
         (Some('o'), 700, Glyph::Simple(vec![o])),
-        (
-            Some('8'),
-            400,
-            Glyph::Composite(vec![(4, 0, 0, 0x2000), (4, 0, 360, 0x2000)]),
-        ),
-        (
-            Some('X'),
-            700,
-            Glyph::Simple(vec![
-                rect(0, 300, 600, 400, true),
-                rect(250, 0, 350, 700, true),
-            ]),
-        ),
+        (Some('8'), 400, Glyph::Composite(vec![(4, 0, 0, 0x2000), (4, 0, 360, 0x2000)])),
+        (Some('X'), 700, Glyph::Simple(vec![rect(0, 300, 600, 400, true), rect(250, 0, 350, 700, true)])),
     ]
 }
 
@@ -195,11 +145,8 @@ pub fn build_font(table: &[(Option<char>, u16, Glyph)], cap_height: Option<i16>)
     be32(&mut loca, len32(glyf.len()));
 
     // cmap: one format 4 subtable (platform 3, encoding 1), one segment for each character.
-    let mut chars: Vec<(u16, u16)> = table
-        .iter()
-        .enumerate()
-        .filter_map(|(gid, (ch, _, _))| ch.map(|c| (u32::from(c) as u16, len16(gid))))
-        .collect();
+    let mut chars: Vec<(u16, u16)> =
+        table.iter().enumerate().filter_map(|(gid, (ch, _, _))| ch.map(|c| (u32::from(c) as u16, len16(gid)))).collect();
     chars.sort_unstable();
     chars.push((0xFFFF, 0));
     let segs = len16(chars.len());
@@ -214,9 +161,7 @@ pub fn build_font(table: &[(Option<char>, u16, Glyph)], cap_height: Option<i16>)
     chars.iter().for_each(|&(c, _)| be16(&mut sub, c));
     be16(&mut sub, 0);
     chars.iter().for_each(|&(c, _)| be16(&mut sub, c));
-    chars
-        .iter()
-        .for_each(|&(c, gid)| be16(&mut sub, if c == 0xFFFF { 1 } else { gid.wrapping_sub(c) }));
+    chars.iter().for_each(|&(c, gid)| be16(&mut sub, if c == 0xFFFF { 1 } else { gid.wrapping_sub(c) }));
     chars.iter().for_each(|_| be16(&mut sub, 0));
     let mut cmap = Vec::new();
     be16(&mut cmap, 0);
@@ -235,15 +180,8 @@ pub fn build_font(table: &[(Option<char>, u16, Glyph)], cap_height: Option<i16>)
     let mut hhea = vec![0_u8; 36];
     hhea[34..36].copy_from_slice(&n.to_be_bytes());
 
-    let mut tables: Vec<(&[u8; 4], Vec<u8>)> = vec![
-        (b"cmap", cmap),
-        (b"glyf", glyf),
-        (b"head", head),
-        (b"hhea", hhea),
-        (b"hmtx", hmtx),
-        (b"loca", loca),
-        (b"maxp", maxp),
-    ];
+    let mut tables: Vec<(&[u8; 4], Vec<u8>)> =
+        vec![(b"cmap", cmap), (b"glyf", glyf), (b"head", head), (b"hhea", hhea), (b"hmtx", hmtx), (b"loca", loca), (b"maxp", maxp)];
     if let Some(cap) = cap_height {
         let mut os2 = vec![0_u8; 96];
         os2[0..2].copy_from_slice(&2_u16.to_be_bytes());

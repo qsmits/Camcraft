@@ -1,10 +1,10 @@
 //! The MCP `generate` tool (#6837): one operation, the operations that are not current, or the whole program through the app's RegenerateProgram (#6827); our own tool over our own commands.
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 use crate::commands::RegenerateProgram;
 use crate::model;
-use crate::script::{Env, api};
+use crate::script::{api, Env};
 
 pub(in crate::mcp) fn schema() -> Value {
     super::obj(
@@ -51,16 +51,9 @@ pub(in crate::mcp) fn wants_all(a: &Map<String, Value>) -> Result<bool, String> 
 /// way every generate answers (#6127): the operations it regenerated, or
 /// an error with one line per refusal, then `generated: A, B`. The
 /// synchronous tool and the background lane both answer through here.
-pub(in crate::mcp) fn program_outcome(
-    env: &mut Env,
-    command: RegenerateProgram,
-) -> Result<Value, String> {
+pub(in crate::mcp) fn program_outcome(env: &mut Env, command: RegenerateProgram) -> Result<Value, String> {
     let names: Vec<String> = command.regenerated_names().map(str::to_owned).collect();
-    let refused: Vec<String> = command
-        .refusals()
-        .iter()
-        .map(|(name, why)| format!("{name} - {why}"))
-        .collect();
+    let refused: Vec<String> = command.refusals().iter().map(|(name, why)| format!("{name} - {why}")).collect();
     if !command.is_empty() {
         env.session.execute(command);
     }
@@ -69,10 +62,7 @@ pub(in crate::mcp) fn program_outcome(
     }
     let ops: Vec<Value> = names
         .iter()
-        .filter_map(|name| {
-            model::find_by_name(env.session.world(), name)
-                .map(|e| api::op_view(env, name, &e, false))
-        })
+        .filter_map(|name| model::find_by_name(env.session.world(), name).map(|e| api::op_view(env, name, &e, false)))
         .collect();
     Ok(json!({ "generated": ops }))
 }

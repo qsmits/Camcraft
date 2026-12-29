@@ -11,8 +11,7 @@ fn avoid_marks_cache_reuses_still_frames_and_follows_input_changes() {
         seed_part_and_offset(st, OpType::Offset2D)
     };
     // Also import fig8.step so the cache test exercises a welded Patch pick.
-    let fig8_path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/fig8.step");
+    let fig8_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/fig8.step");
     {
         let st = &mut h.state_mut().state;
         st.pending.push_back(CommandKind::ImportFile(fig8_path));
@@ -28,10 +27,7 @@ fn avoid_marks_cache_reuses_still_frames_and_follows_input_changes() {
             .into_iter()
             .next()
             .expect("fig8 patch");
-        GeoSel {
-            entity: "fig8".into(),
-            feature: FeatureSel::Patch(patch.id),
-        }
+        GeoSel { entity: "fig8".into(), feature: FeatureSel::Patch(patch.id) }
     };
     {
         let st = &mut h.state_mut().state;
@@ -66,37 +62,13 @@ fn avoid_marks_cache_reuses_still_frames_and_follows_input_changes() {
             h.step();
         }
     });
-    assert_eq!(
-        crate::avoid_viz::avoid_geom_builds() - g0,
-        0,
-        "still frames reuse 3D protection geometry"
-    );
-    assert_eq!(
-        crate::avoid_viz::avoid_mark_builds() - m0,
-        0,
-        "still frames reuse projected marks"
-    );
-    assert_eq!(
-        camcraft_app::model::patch_builds() - p0,
-        0,
-        "still frames rebuild no patches"
-    );
-    let frame_calls = costs
-        .iter()
-        .find(|c| c.name == "ui/viewport.avoid_marks")
-        .map_or(0, |c| c.count);
-    let build_calls = costs
-        .iter()
-        .find(|c| c.name == "ui/viewport.avoid_marks.build")
-        .map_or(0, |c| c.count);
-    assert_eq!(
-        frame_calls, 4,
-        "viewport frames measure ui/viewport.avoid_marks: {costs:?}"
-    );
-    assert_eq!(
-        build_calls, 0,
-        "still frames trigger no avoid_marks.build span: {costs:?}"
-    );
+    assert_eq!(crate::avoid_viz::avoid_geom_builds() - g0, 0, "still frames reuse 3D protection geometry");
+    assert_eq!(crate::avoid_viz::avoid_mark_builds() - m0, 0, "still frames reuse projected marks");
+    assert_eq!(camcraft_app::model::patch_builds() - p0, 0, "still frames rebuild no patches");
+    let frame_calls = costs.iter().find(|c| c.name == "ui/viewport.avoid_marks").map_or(0, |c| c.count);
+    let build_calls = costs.iter().find(|c| c.name == "ui/viewport.avoid_marks.build").map_or(0, |c| c.count);
+    assert_eq!(frame_calls, 4, "viewport frames measure ui/viewport.avoid_marks: {costs:?}");
+    assert_eq!(build_calls, 0, "still frames trigger no avoid_marks.build span: {costs:?}");
 
     // Camera motion re-projects cached 3D geometry without re-resolving features or patches.
     let g_cam = crate::avoid_viz::avoid_geom_builds();
@@ -104,26 +76,12 @@ fn avoid_marks_cache_reuses_still_frames_and_follows_input_changes() {
     let p_cam = camcraft_app::model::patch_builds();
     h.state_mut().state.cam.orbit(18.0, -7.0);
     h.run_steps(2);
-    assert_eq!(
-        crate::avoid_viz::avoid_geom_builds() - g_cam,
-        0,
-        "orbit reuses 3D protection geometry"
-    );
-    assert!(
-        crate::avoid_viz::avoid_mark_builds() > m_cam,
-        "orbit re-projects marks for new camera"
-    );
-    assert_eq!(
-        camcraft_app::model::patch_builds() - p_cam,
-        0,
-        "orbit rebuilds no patches"
-    );
+    assert_eq!(crate::avoid_viz::avoid_geom_builds() - g_cam, 0, "orbit reuses 3D protection geometry");
+    assert!(crate::avoid_viz::avoid_mark_builds() > m_cam, "orbit re-projects marks for new camera");
+    assert_eq!(camcraft_app::model::patch_builds() - p_cam, 0, "orbit rebuilds no patches");
     {
         let st = &h.state().state;
-        assert_eq!(
-            crate::avoid_viz::avoid_marks(st, aspect),
-            crate::avoid_viz::avoid_marks_fresh(st, aspect)
-        );
+        assert_eq!(crate::avoid_viz::avoid_marks(st, aspect), crate::avoid_viz::avoid_marks_fresh(st, aspect));
     }
 
     // Adding a patch pick invalidates both geometry and projection caches and matches fresh.
@@ -140,19 +98,12 @@ fn avoid_marks_cache_reuses_still_frames_and_follows_input_changes() {
         let name = st.op_ui.name.clone();
         let params = st.op_ui.params.clone();
         let area = st.op_ui.area.clone();
-        st.pending
-            .push_back(CommandKind::EditOperationBoundary { name, params, area });
+        st.pending.push_back(CommandKind::EditOperationBoundary { name, params, area });
         st.settle();
     }
     h.run_steps(2);
-    assert!(
-        crate::avoid_viz::avoid_geom_builds() > g_pick,
-        "new pick rebuilds geometry"
-    );
-    assert!(
-        crate::avoid_viz::avoid_mark_builds() > m_pick,
-        "new pick re-projects marks"
-    );
+    assert!(crate::avoid_viz::avoid_geom_builds() > g_pick, "new pick rebuilds geometry");
+    assert!(crate::avoid_viz::avoid_mark_builds() > m_pick, "new pick re-projects marks");
     let before_hide = {
         let st = &h.state().state;
         let m = crate::avoid_viz::avoid_marks(st, aspect);
@@ -174,55 +125,31 @@ fn avoid_marks_cache_reuses_still_frames_and_follows_input_changes() {
     let g_hide = crate::avoid_viz::avoid_geom_builds();
     h.state_mut().state.hidden_models.push("block".into());
     h.run_steps(2);
-    assert!(
-        crate::avoid_viz::avoid_geom_builds() > g_hide,
-        "hiding model rebuilds geometry"
-    );
+    assert!(crate::avoid_viz::avoid_geom_builds() > g_hide, "hiding model rebuilds geometry");
     let block_hidden = crate::avoid_viz::avoid_marks(&h.state().state, aspect);
     assert_ne!(block_hidden, before_hide);
-    assert_eq!(
-        block_hidden,
-        crate::avoid_viz::avoid_marks_fresh(&h.state().state, aspect)
-    );
+    assert_eq!(block_hidden, crate::avoid_viz::avoid_marks_fresh(&h.state().state, aspect));
     h.state_mut().state.hidden_models.push("fig8".into());
     h.run_steps(2);
-    assert_eq!(
-        crate::avoid_viz::avoid_marks(&h.state().state, aspect),
-        crate::avoid_viz::AvoidMarks::default()
-    );
-    h.state_mut()
-        .state
-        .hidden_models
-        .retain(|n| n != "block" && n != "fig8");
+    assert_eq!(crate::avoid_viz::avoid_marks(&h.state().state, aspect), crate::avoid_viz::AvoidMarks::default());
+    h.state_mut().state.hidden_models.retain(|n| n != "block" && n != "fig8");
     h.run_steps(2);
-    assert_eq!(
-        crate::avoid_viz::avoid_marks(&h.state().state, aspect),
-        before_hide
-    );
+    assert_eq!(crate::avoid_viz::avoid_marks(&h.state().state, aspect), before_hide);
 
     // Moving the model (and undoing) updates the overlay cleanly.
     let g_move = crate::avoid_viz::avoid_geom_builds();
     let m_move = crate::avoid_viz::avoid_mark_builds();
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::MoveModel {
-            name: "block".into(),
-            pos: [8.0, -4.0, 2.0],
-            roll_deg: 0.0,
-            pitch_deg: 0.0,
-            yaw_deg: 25.0,
-        });
+    h.state_mut().state.pending.push_back(CommandKind::MoveModel {
+        name: "block".into(),
+        pos: [8.0, -4.0, 2.0],
+        roll_deg: 0.0,
+        pitch_deg: 0.0,
+        yaw_deg: 25.0,
+    });
     h.state_mut().state.settle();
     h.run_steps(2);
-    assert!(
-        crate::avoid_viz::avoid_geom_builds() > g_move,
-        "model move rebuilds geometry"
-    );
-    assert!(
-        crate::avoid_viz::avoid_mark_builds() > m_move,
-        "model move re-projects marks"
-    );
+    assert!(crate::avoid_viz::avoid_geom_builds() > g_move, "model move rebuilds geometry");
+    assert!(crate::avoid_viz::avoid_mark_builds() > m_move, "model move re-projects marks");
     {
         let st = &h.state().state;
         let moved = crate::avoid_viz::avoid_marks(st, aspect);
@@ -232,24 +159,16 @@ fn avoid_marks_cache_reuses_still_frames_and_follows_input_changes() {
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.state_mut().state.settle();
     h.run_steps(2);
-    assert_eq!(
-        crate::avoid_viz::avoid_marks(&h.state().state, aspect),
-        before_hide
-    );
+    assert_eq!(crate::avoid_viz::avoid_marks(&h.state().state, aspect), before_hide);
 
     // Undoing the boundary commit clears the overlay; redoing restores it.
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.state_mut().state.settle();
     h.run_steps(2);
-    assert_eq!(
-        crate::avoid_viz::avoid_marks(&h.state().state, aspect),
-        crate::avoid_viz::AvoidMarks::default()
-    );
+    assert_eq!(crate::avoid_viz::avoid_marks(&h.state().state, aspect), crate::avoid_viz::AvoidMarks::default());
     h.state_mut().state.pending.push_back(CommandKind::Redo);
     h.state_mut().state.settle();
     h.run_steps(2);
-    assert_eq!(
-        crate::avoid_viz::avoid_marks(&h.state().state, aspect),
-        before_hide
-    );
+    assert_eq!(crate::avoid_viz::avoid_marks(&h.state().state, aspect), before_hide);
 }
+

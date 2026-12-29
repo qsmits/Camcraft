@@ -49,39 +49,12 @@ impl LeaveLaw {
     /// a corner that is not a number reads as the whole radius (the
     /// narrowest band, the safe side).
     #[must_use]
-    pub fn of(
-        radius: f64,
-        prior_leave: f64,
-        own_leave: f64,
-        flute: f64,
-        corner: f64,
-    ) -> Option<Self> {
-        let own = if own_leave.is_finite() {
-            own_leave.max(0.0)
-        } else {
-            0.0
-        };
-        let flute = if flute.is_finite() {
-            flute.max(0.0)
-        } else {
-            0.0
-        };
-        let corner = if corner.is_finite() {
-            corner.clamp(0.0, radius.max(0.0))
-        } else {
-            radius.max(0.0)
-        };
-        (radius.is_finite()
-            && radius > 0.0
-            && prior_leave.is_finite()
-            && prior_leave > own + LEAVE_TOL)
-            .then_some(Self {
-                radius,
-                prior_leave,
-                own_leave: own,
-                flute,
-                corner,
-            })
+    pub fn of(radius: f64, prior_leave: f64, own_leave: f64, flute: f64, corner: f64) -> Option<Self> {
+        let own = if own_leave.is_finite() { own_leave.max(0.0) } else { 0.0 };
+        let flute = if flute.is_finite() { flute.max(0.0) } else { 0.0 };
+        let corner = if corner.is_finite() { corner.clamp(0.0, radius.max(0.0)) } else { radius.max(0.0) };
+        (radius.is_finite() && radius > 0.0 && prior_leave.is_finite() && prior_leave > own + LEAVE_TOL)
+            .then_some(Self { radius, prior_leave, own_leave: own, flute, corner })
     }
 
     /// The top of the skin that the vertical rapid `moves[at]` runs
@@ -126,11 +99,7 @@ impl LeaveLaw {
             .filter(|m| m.kind != MoveKind::Rapid)
             .filter_map(|m| heights_near(m, x, y, FEED_NEAR))
             .map(|(a, b)| {
-                let from = if a <= lo + LEAVE_TOL {
-                    lo.min(a + self.corner)
-                } else {
-                    a + self.corner
-                };
+                let from = if a <= lo + LEAVE_TOL { lo.min(a + self.corner) } else { a + self.corner };
                 (from, b + self.flute)
             })
             .filter(|(a, b)| a.is_finite() && b.is_finite() && b >= a)
@@ -184,11 +153,7 @@ fn heights_near(m: &Move, x: f64, y: f64, near: f64) -> Option<(f64, f64)> {
                     let ang = |px: f64, py: f64| (py - cy).atan2(px - cx);
                     let (a0, a1, ap) = (ang(m.from.x, m.from.y), ang(m.to.x, m.to.y), ang(x, y));
                     let span = |s: f64, e: f64| (e - s).rem_euclid(std::f64::consts::TAU);
-                    let (part, whole) = if a.ccw {
-                        (span(a0, ap), span(a0, a1))
-                    } else {
-                        (span(ap, a0), span(a1, a0))
-                    };
+                    let (part, whole) = if a.ccw { (span(a0, ap), span(a0, a1)) } else { (span(ap, a0), span(a1, a0)) };
                     if whole > 0.0 && part <= whole {
                         zs.push(m.from.z + (m.to.z - m.from.z) * (part / whole));
                     }
@@ -247,11 +212,7 @@ fn facet_top_in_disc(t: &Triangle, x: f64, y: f64, rho: f64) -> Option<f64> {
     }
     // The facet's plane: n . (P - a) = 0, so z = a.z - (nx (x - a.x) + ny (y - a.y)) / nz.
     let (u, w) = (t.b - t.a, t.c - t.a);
-    let n = Point3::new(
-        u.y * w.z - u.z * w.y,
-        u.z * w.x - u.x * w.z,
-        u.x * w.y - u.y * w.x,
-    );
+    let n = Point3::new(u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x);
     let nn = (n.x * n.x + n.y * n.y + n.z * n.z).sqrt();
     if nn > 0.0 && n.z.abs() > 1e-9 * nn {
         let z_at = |px: f64, py: f64| t.a.z - (n.x * (px - t.a.x) + n.y * (py - t.a.y)) / n.z;
@@ -306,12 +267,7 @@ fn in_projection(t: &Triangle, px: f64, py: f64) -> bool {
 /// path's own feeds cleared there, is convicted as
 /// [`Warning::RapidInStock`] - up or down, the cutter's edge drags through
 /// that metal at rapid. A rapid already convicted keeps its one warning.
-pub fn convict_rapids_through_leave(
-    path: &Toolpath,
-    facets: &[Triangle],
-    law: &LeaveLaw,
-    warns: &mut Vec<Warning>,
-) {
+pub fn convict_rapids_through_leave(path: &Toolpath, facets: &[Triangle], law: &LeaveLaw, warns: &mut Vec<Warning>) {
     for at in 0..path.moves.len() {
         let w = Warning::RapidInStock { at };
         if law.skin_top(facets, &path.moves, at).is_some() && !warns.contains(&w) {

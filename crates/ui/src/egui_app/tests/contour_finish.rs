@@ -23,11 +23,7 @@ type Shell = Harness<'static, ShellUi>;
 
 fn records(params: &OpParams) -> (Option<ContourFinish>, Option<f64>) {
     match params {
-        OpParams::Contour {
-            finish,
-            finish_feed,
-            ..
-        } => (*finish, *finish_feed),
+        OpParams::Contour { finish, finish_feed, .. } => (*finish, *finish_feed),
         _ => panic!("expected Contour parameters"),
     }
 }
@@ -35,9 +31,7 @@ fn records(params: &OpParams) -> (Option<ContourFinish>, Option<f64>) {
 fn live_of(h: &Shell, name: &str) -> OpParams {
     let st = &h.state().state;
     let entity = model::find_by_name(&st.world, name).expect("operation by name");
-    model::operation_of(&st.world, &entity)
-        .expect("operation")
-        .params
+    model::operation_of(&st.world, &entity).expect("operation").params
 }
 
 fn live(h: &Shell) -> OpParams {
@@ -50,10 +44,7 @@ fn draft(h: &Shell) -> OpParams {
 
 fn open_tab(h: &mut Shell, tab: &str) {
     // #5502: the Contour page folds its sections; show only `tab`'s group.
-    let sec = super::super::op_tabs::SECTIONS
-        .iter()
-        .position(|s| *s == tab)
-        .unwrap_or(0);
+    let sec = super::super::op_tabs::SECTIONS.iter().position(|s| *s == tab).unwrap_or(0);
     let st = &mut h.state_mut().state;
     let kind = st.op_ui.params.kind();
     st.op_groups.show_only(kind, sec);
@@ -62,30 +53,24 @@ fn open_tab(h: &mut Shell, tab: &str) {
 }
 
 fn checked(h: &Shell, label: &str) -> bool {
-    h.get_by_role_and_label(Role::CheckBox, label)
-        .accesskit_node()
-        .toggled()
-        == Some(Toggled::True)
+    h.get_by_role_and_label(Role::CheckBox, label).accesskit_node().toggled() == Some(Toggled::True)
 }
 
 fn toggle(h: &mut Shell, label: &str) {
-    h.get_by_role_and_label(Role::CheckBox, label)
-        .scroll_to_me();
+    h.get_by_role_and_label(Role::CheckBox, label).scroll_to_me();
     h.run_steps(3);
     h.get_by_role_and_label(Role::CheckBox, label).click();
     h.run();
 }
 
 fn type_into(h: &mut Shell, field: &str, text: &str) {
-    h.get_by_role_and_label(Role::SpinButton, field)
-        .scroll_to_me();
+    h.get_by_role_and_label(Role::SpinButton, field).scroll_to_me();
     h.run_steps(3);
     h.get_by_role_and_label(Role::SpinButton, field).click();
     h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.run();
-    h.get_by_role_and_label(Role::SpinButton, field)
-        .type_text(text);
+    h.get_by_role_and_label(Role::SpinButton, field).type_text(text);
     h.run();
     h.key_press(Key::Enter);
     h.run();
@@ -104,13 +89,7 @@ fn history_len(h: &Shell) -> usize {
 
 /// Write `params` to Contour1 through the command queue (test setup).
 fn seed_params(h: &mut Shell, params: OpParams) {
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::EditOperationParams {
-            name: OP.into(),
-            params,
-        });
+    h.state_mut().state.pending.push_back(CommandKind::EditOperationParams { name: OP.into(), params });
     h.run();
 }
 
@@ -120,8 +99,7 @@ fn mcp(h: &mut Shell, tool: &str, arguments: Value) -> Value {
         "params": { "name": tool, "arguments": arguments },
     });
     let st = &mut h.state_mut().state;
-    let answer =
-        camcraft_app::mcp::answer_live(&st.world, &mut st.history, None, &request.to_string());
+    let answer = camcraft_app::mcp::answer_live(&st.world, &mut st.history, None, &request.to_string());
     let reply: Value = serde_json::from_str(&answer.reply.expect("MCP reply")).expect("JSON");
     assert_eq!(reply["result"]["isError"], false, "{reply}");
     reply["result"]["structuredContent"].clone()
@@ -131,59 +109,26 @@ fn mcp(h: &mut Shell, tool: &str, arguments: Value) -> Value {
 fn finish_sequence_defaults_visibility_and_count_limits() {
     let mut h = shell_harness();
     open_tab(&mut h, "Passes");
-    assert!(
-        !checked(&h, FINISH),
-        "the finish sequence is off by default"
-    );
+    assert!(!checked(&h, FINISH), "the finish sequence is off by default");
     for field in FINISH_FIELDS {
-        assert!(
-            h.query_by_label(field).is_none(),
-            "{field} is hidden while the sequence is off"
-        );
+        assert!(h.query_by_label(field).is_none(), "{field} is hidden while the sequence is off");
     }
-    assert!(
-        h.query_by_label(OVERRIDE).is_none(),
-        "the feed override is on Feeds, not on Passes"
-    );
+    assert!(h.query_by_label(OVERRIDE).is_none(), "the feed override is on Feeds, not on Passes");
 
     toggle(&mut h, FINISH);
     assert!(checked(&h, FINISH));
-    let on = ContourFinish {
-        allowance: 0.25,
-        passes: 1,
-        spring_passes: 0,
-    };
-    assert_eq!(
-        records(&draft(&h)),
-        (Some(on), None),
-        "enable seeds 0.25 mm, one pass, no spring pass"
-    );
-    assert_eq!(
-        records(&live(&h)),
-        (None, None),
-        "the switch edits the draft only"
-    );
+    let on = ContourFinish { allowance: 0.25, passes: 1, spring_passes: 0 };
+    assert_eq!(records(&draft(&h)), (Some(on), None), "enable seeds 0.25 mm, one pass, no spring pass");
+    assert_eq!(records(&live(&h)), (None, None), "the switch edits the draft only");
     for field in FINISH_FIELDS {
-        assert_eq!(
-            h.query_all_by_label(field).count(),
-            1,
-            "{field} shows while the sequence is on"
-        );
+        assert_eq!(h.query_all_by_label(field).count(), 1, "{field} shows while the sequence is on");
         h.get_by_role_and_label(Role::SpinButton, field);
     }
 
     type_into(&mut h, "Finishing passes", "99");
-    assert_eq!(
-        records(&draft(&h)).0.map(|f| f.passes),
-        Some(MAX_FINISH_PASSES),
-        "passes stop at the core limit"
-    );
+    assert_eq!(records(&draft(&h)).0.map(|f| f.passes), Some(MAX_FINISH_PASSES), "passes stop at the core limit");
     type_into(&mut h, "Finishing passes", "0");
-    assert_eq!(
-        records(&draft(&h)).0.map(|f| f.passes),
-        Some(1),
-        "one finishing pass is the least"
-    );
+    assert_eq!(records(&draft(&h)).0.map(|f| f.passes), Some(1), "one finishing pass is the least");
     type_into(&mut h, "Finishing passes", "3");
     type_into(&mut h, "Spring passes", "9");
     assert_eq!(
@@ -192,11 +137,7 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
         "spring passes stop at the core limit"
     );
     type_into(&mut h, "Finish allowance", "0.4");
-    let edited = ContourFinish {
-        allowance: 0.4,
-        passes: 3,
-        spring_passes: MAX_CONTOUR_SPRING_PASSES,
-    };
+    let edited = ContourFinish { allowance: 0.4, passes: 3, spring_passes: MAX_CONTOUR_SPRING_PASSES };
     assert_eq!(records(&draft(&h)).0, Some(edited));
 
     toggle(&mut h, FINISH);
@@ -205,16 +146,8 @@ fn finish_sequence_defaults_visibility_and_count_limits() {
         assert!(h.query_by_label(field).is_none(), "{field} hides again");
     }
     toggle(&mut h, FINISH);
-    assert_eq!(
-        records(&draft(&h)).0,
-        Some(on),
-        "each enable starts from the defaults"
-    );
-    assert_eq!(
-        records(&live(&h)),
-        (None, None),
-        "nothing reached the world without Apply"
-    );
+    assert_eq!(records(&draft(&h)).0, Some(on), "each enable starts from the defaults");
+    assert_eq!(records(&live(&h)), (None, None), "nothing reached the world without Apply");
 }
 
 #[test]
@@ -222,56 +155,28 @@ fn finish_feed_override_copies_the_feed_and_inherits_when_off() {
     let mut h = shell_harness();
     let history = history_len(&h);
     open_tab(&mut h, "Feeds");
-    assert!(
-        !checked(&h, OVERRIDE),
-        "the finish feed is inherited by default"
-    );
-    assert!(
-        h.query_by_label("Finish feed").is_none(),
-        "no override field while it inherits"
-    );
-    assert!(
-        h.query_by_label(FINISH).is_none(),
-        "the sequence switch is on Passes, not on Feeds"
-    );
+    assert!(!checked(&h, OVERRIDE), "the finish feed is inherited by default");
+    assert!(h.query_by_label("Finish feed").is_none(), "no override field while it inherits");
+    assert!(h.query_by_label(FINISH).is_none(), "the sequence switch is on Passes, not on Feeds");
 
     toggle(&mut h, OVERRIDE);
-    assert_eq!(
-        records(&draft(&h)),
-        (None, Some(SEED_FEED)),
-        "enable copies the current Feed"
-    );
+    assert_eq!(records(&draft(&h)), (None, Some(SEED_FEED)), "enable copies the current Feed");
     h.get_by_role_and_label(Role::SpinButton, "Finish feed");
 
     type_into(&mut h, "Feed", "900");
     assert!(matches!(draft(&h), OpParams::Contour { feed, .. } if feed == 900.0));
-    assert_eq!(
-        records(&draft(&h)).1,
-        Some(SEED_FEED),
-        "an active override does not follow a Feed edit"
-    );
+    assert_eq!(records(&draft(&h)).1, Some(SEED_FEED), "an active override does not follow a Feed edit");
 
     toggle(&mut h, OVERRIDE);
     assert_eq!(records(&draft(&h)).1, None, "disable clears the override");
     assert!(h.query_by_label("Finish feed").is_none());
     toggle(&mut h, OVERRIDE);
-    assert_eq!(
-        records(&draft(&h)).1,
-        Some(900.0),
-        "enable again copies the new current Feed"
-    );
+    assert_eq!(records(&draft(&h)).1, Some(900.0), "enable again copies the new current Feed");
 
     type_into(&mut h, "Finish feed", "450");
     assert_eq!(records(&draft(&h)).1, Some(450.0));
-    assert!(
-        matches!(draft(&h), OpParams::Contour { feed, .. } if feed == 900.0),
-        "the override does not move Feed"
-    );
-    assert_eq!(
-        records(&live(&h)),
-        (None, None),
-        "the world waits for Apply"
-    );
+    assert!(matches!(draft(&h), OpParams::Contour { feed, .. } if feed == 900.0), "the override does not move Feed");
+    assert_eq!(records(&live(&h)), (None, None), "the world waits for Apply");
     assert_eq!(history_len(&h), history, "no control wrote the history");
 }
 
@@ -289,11 +194,7 @@ fn finish_controls_apply_undo_and_redo_as_one_edit() {
     assert_eq!(live(&h), before, "the draft edits wait for Apply");
 
     apply(&mut h);
-    let finish = ContourFinish {
-        allowance: 0.25,
-        passes: 2,
-        spring_passes: 0,
-    };
+    let finish = ContourFinish { allowance: 0.25, passes: 2, spring_passes: 0 };
     assert_eq!(records(&live(&h)), (Some(finish), Some(600.0)));
     assert_eq!(history_len(&h), history + 1, "Apply is one history entry");
     let applied = live(&h);
@@ -310,11 +211,7 @@ fn finish_controls_apply_undo_and_redo_as_one_edit() {
     assert!(checked(&h, FINISH), "the page shows the applied sequence");
     toggle(&mut h, FINISH);
     apply(&mut h);
-    assert_eq!(
-        records(&live(&h)),
-        (None, Some(600.0)),
-        "the override outlives a disabled sequence"
-    );
+    assert_eq!(records(&live(&h)), (None, Some(600.0)), "the override outlives a disabled sequence");
     open_tab(&mut h, "Feeds");
     assert!(checked(&h, OVERRIDE));
     open_tab(&mut h, "Passes");
@@ -332,25 +229,11 @@ fn finish_controls_apply_undo_and_redo_as_one_edit() {
 
 #[test]
 fn opening_passes_or_feeds_changes_no_value() {
-    let on = ContourFinish {
-        allowance: 0.123_456_789,
-        passes: 7,
-        spring_passes: 2,
-    };
-    for (finish, finish_feed) in [
-        (None, None),
-        (Some(on), None),
-        (None, Some(333.333_333)),
-        (Some(on), Some(333.333_333)),
-    ] {
+    let on = ContourFinish { allowance: 0.123_456_789, passes: 7, spring_passes: 2 };
+    for (finish, finish_feed) in [(None, None), (Some(on), None), (None, Some(333.333_333)), (Some(on), Some(333.333_333))] {
         let mut h = shell_harness();
         let mut params = live(&h);
-        let OpParams::Contour {
-            finish: f,
-            finish_feed: ff,
-            ..
-        } = &mut params
-        else {
+        let OpParams::Contour { finish: f, finish_feed: ff, .. } = &mut params else {
             panic!("expected Contour parameters");
         };
         (*f, *ff) = (finish, finish_feed);
@@ -364,10 +247,7 @@ fn opening_passes_or_feeds_changes_no_value() {
             assert_eq!(draft(&h), params, "{case}: draft");
             assert_eq!(live(&h), params, "{case}: live");
             assert_eq!(history_len(&h), history, "{case}: history");
-            assert!(
-                h.state().state.pending.is_empty(),
-                "{case}: no command is queued"
-            );
+            assert!(h.state().state.pending.is_empty(), "{case}: no command is queued");
         }
     }
 }
@@ -383,11 +263,7 @@ fn the_page_and_mcp_give_the_same_settings() {
     toggle(&mut h, OVERRIDE);
     apply(&mut h);
     let by_page = live(&h);
-    let finish = ContourFinish {
-        allowance: 0.25,
-        passes: 2,
-        spring_passes: 1,
-    };
+    let finish = ContourFinish { allowance: 0.25, passes: 2, spring_passes: 1 };
     assert_eq!(records(&by_page), (Some(finish), Some(SEED_FEED)));
 
     // The same edit on the same operation, through MCP.
@@ -395,27 +271,11 @@ fn the_page_and_mcp_give_the_same_settings() {
     h.run();
     assert_eq!(records(&live(&h)), (None, None));
     let patch = json!({ "finish": { "passes": 2, "spring_passes": 1 }, "finish_feed": SEED_FEED });
-    mcp(
-        &mut h,
-        "edit_operation",
-        json!({ "name": OP, "params": patch.clone() }),
-    );
-    assert_eq!(
-        live(&h),
-        by_page,
-        "MCP edit and the page give the same parameters"
-    );
+    mcp(&mut h, "edit_operation", json!({ "name": OP, "params": patch.clone() }));
+    assert_eq!(live(&h), by_page, "MCP edit and the page give the same parameters");
 
     // An operation that MCP creates with the same finish settings.
     let tool = "EM-0600-4FL";
-    mcp(
-        &mut h,
-        "add_operation",
-        json!({ "kind": "2D Contour", "tool": tool, "name": "ByMcp", "params": patch }),
-    );
-    assert_eq!(
-        records(&live_of(&h, "ByMcp")),
-        records(&by_page),
-        "an MCP-created operation holds the same records"
-    );
+    mcp(&mut h, "add_operation", json!({ "kind": "2D Contour", "tool": tool, "name": "ByMcp", "params": patch }));
+    assert_eq!(records(&live_of(&h, "ByMcp")), records(&by_page), "an MCP-created operation holds the same records");
 }

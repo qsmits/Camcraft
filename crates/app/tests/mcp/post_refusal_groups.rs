@@ -13,8 +13,8 @@
 mod findings;
 
 use crate::Client;
-use camcraft_app::post_refusal_groups::{LIST_MAX, warning_list};
-use serde_json::{Value, json};
+use camcraft_app::post_refusal_groups::{warning_list, LIST_MAX};
+use serde_json::{json, Value};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -56,26 +56,14 @@ fn deep_contour(dir: &Path) -> Client {
     let part = dir.join("part.stl");
     write_prism_stl(&part, 48, 30.0, 40.0);
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": part.display().to_string() }),
-    );
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 40.0 } }),
-    );
+    c.ok("import_model", json!({ "path": part.display().to_string() }));
+    c.ok("set_stock", json!({ "box": { "dx": 80.0, "dy": 80.0, "dz": 40.0 } }));
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok(
-        "add_operation",
-        json!({ "kind": "contour", "tool": "EM-0400-2FL", "name": "C1", "source": "part" }),
-    );
+    c.ok("add_operation", json!({ "kind": "contour", "tool": "EM-0400-2FL", "name": "C1", "source": "part" }));
     let generated = c.ok("generate", json!({}));
     let row = &generated["generated"][0];
     assert_eq!(row["status"], json!("unsafe"), "{generated}");
-    assert!(
-        row["blocking"].as_u64().is_some_and(|count| count > 0),
-        "{generated}"
-    );
+    assert!(row["blocking"].as_u64().is_some_and(|count| count > 0), "{generated}");
     c
 }
 
@@ -88,14 +76,8 @@ fn a_post_held_by_many_shank_hits_groups_them_under_the_size() {
 
     let ver = c.ok("verify", json!({}));
     let findings = ver["findings"].as_array().cloned().unwrap_or_default();
-    let held: Vec<&Value> = findings
-        .iter()
-        .filter(|f| f["blocks_post"] == json!(true))
-        .collect();
-    let shank = held
-        .iter()
-        .filter(|f| f["kind"] == json!("shank_hit"))
-        .count();
+    let held: Vec<&Value> = findings.iter().filter(|f| f["blocks_post"] == json!(true)).collect();
+    let shank = held.iter().filter(|f| f["kind"] == json!("shank_hit")).count();
     let one_per_line: usize = held
         .iter()
         .map(|f| "C1: ".len() + f["message"].as_str().map_or(0, str::len) + "; ".len())
@@ -107,10 +89,7 @@ fn a_post_held_by_many_shank_hits_groups_them_under_the_size() {
     );
 
     let target = dir.path().join("held.nc");
-    let why = c.refused(
-        "post",
-        json!({ "post": "Fanuc", "output": target.display().to_string() }),
-    );
+    let why = c.refused("post", json!({ "post": "Fanuc", "output": target.display().to_string() }));
     assert!(
         why.len() <= LIST_MAX + AROUND_THE_LIST,
         "the refusal stays short: {} bytes for {} findings: {}",
@@ -121,31 +100,16 @@ fn a_post_held_by_many_shank_hits_groups_them_under_the_size() {
     // The MCP error names its tool first.
     let reason = why.strip_prefix("post: ").unwrap_or(&why);
     assert!(reason.starts_with("post blocked - "), "{why}");
-    let (count, _) = reason["post blocked - ".len()..]
-        .split_once(" warning(s) in ")
-        .expect("the grouped header");
+    let (count, _) = reason["post blocked - ".len()..].split_once(" warning(s) in ").expect("the grouped header");
     let count: usize = count.parse().expect("the warning count");
-    assert!(
-        count >= shank,
-        "every shank hit stays counted: {count} < {shank}: {why}"
-    );
-    assert!(
-        why.contains("C1: shank/holder at moves "),
-        "the shank hits form one group with ranges: {why}"
-    );
-    assert!(
-        why.contains(" moves)") || why.contains(" findings)"),
-        "the group gives its count: {why}"
-    );
+    assert!(count >= shank, "every shank hit stays counted: {count} < {shank}: {why}");
+    assert!(why.contains("C1: shank/holder at moves "), "the shank hits form one group with ranges: {why}");
+    assert!(why.contains(" moves)") || why.contains(" findings)"), "the group gives its count: {why}");
     assert!(why.contains("nothing was written"), "{why}");
     assert!(!target.exists(), "the post stays blocked: no file");
 }
 
-fn lines(
-    op: &str,
-    text: impl Fn(usize) -> String,
-    moves: impl Iterator<Item = usize>,
-) -> Vec<String> {
+fn lines(op: &str, text: impl Fn(usize) -> String, moves: impl Iterator<Item = usize>) -> Vec<String> {
     moves.map(|at| format!("{op}: {}", text(at))).collect()
 }
 
@@ -158,15 +122,10 @@ fn counted(list: &str) -> usize {
         .split("; ")
         .map(|group| {
             if let Some(rest) = group.strip_prefix("and ") {
-                let n = rest
-                    .split(" with ")
-                    .nth(1)
-                    .and_then(|w| w.split(' ').next());
+                let n = rest.split(" with ").nth(1).and_then(|w| w.split(' ').next());
                 return n.and_then(|n| n.parse().ok()).expect("the tail count");
             }
-            let Some(open) = group.rfind(" (") else {
-                return 1;
-            };
+            let Some(open) = group.rfind(" (") else { return 1 };
             let inner = group[open + 2..].trim_end_matches(')');
             let last = inner.rsplit(", ").next().unwrap_or(inner);
             match last.split_once(' ') {
@@ -179,59 +138,22 @@ fn counted(list: &str) -> usize {
 
 #[test]
 fn a_short_list_keeps_one_line_per_warning() {
-    let warnings = lines(
-        "C1",
-        |at| format!("shank/holder at move {at} collides with the part or an island"),
-        1..=5,
-    );
-    assert_eq!(
-        warning_list(&warnings),
-        format!("5 warning(s): {}", warnings.join("; "))
-    );
+    let warnings = lines("C1", |at| format!("shank/holder at move {at} collides with the part or an island"), 1..=5);
+    assert_eq!(warning_list(&warnings), format!("5 warning(s): {}", warnings.join("; ")));
 }
 
 #[test]
 fn a_long_list_groups_by_operation_and_finding_and_keeps_every_count() {
-    let mut warnings = lines(
-        "Rough",
-        |at| format!("flute at move {at} strikes a fixture"),
-        (100..2968).chain(3000..3010),
-    );
-    warnings.extend(lines(
-        "Rough",
-        |at| format!("tool meets the part on rapid move {at}"),
-        [59, 74, 89, 104].into_iter(),
-    ));
-    warnings.extend(lines(
-        "Finish",
-        |at| format!("flute at move {at} strikes a fixture"),
-        7..9,
-    ));
-    warnings.extend(lines(
-        "Finish",
-        |at| format!("move {at} has a non-finite coordinate or tool axis"),
-        3..4,
-    ));
+    let mut warnings = lines("Rough", |at| format!("flute at move {at} strikes a fixture"), (100..2968).chain(3000..3010));
+    warnings.extend(lines("Rough", |at| format!("tool meets the part on rapid move {at}"), [59, 74, 89, 104].into_iter()));
+    warnings.extend(lines("Finish", |at| format!("flute at move {at} strikes a fixture"), 7..9));
+    warnings.extend(lines("Finish", |at| format!("move {at} has a non-finite coordinate or tool axis"), 3..4));
     warnings.push("Rough: feed moves 3 and 5 cross in XY at shared depth".into());
     warnings.push("Rough: feed moves 3 and 5 cross in XY at shared depth".into());
     let list = warning_list(&warnings);
-    assert!(
-        list.len() <= LIST_MAX + AROUND_THE_LIST,
-        "{} bytes",
-        list.len()
-    );
-    assert!(
-        list.starts_with(&format!(
-            "{} warning(s) in 5 group(s), the largest first",
-            warnings.len()
-        )),
-        "{list}"
-    );
-    assert_eq!(
-        counted(&list),
-        warnings.len(),
-        "the counts add up to the total: {list}"
-    );
+    assert!(list.len() <= LIST_MAX + AROUND_THE_LIST, "{} bytes", list.len());
+    assert!(list.starts_with(&format!("{} warning(s) in 5 group(s), the largest first", warnings.len())), "{list}");
+    assert_eq!(counted(&list), warnings.len(), "the counts add up to the total: {list}");
     let (_, groups) = list.split_once("): ").expect("header");
     let groups: Vec<&str> = groups.split("; ").collect();
     assert_eq!(
@@ -267,9 +189,7 @@ fn shank_hits_of_one_cause_group_through_their_named_spots() {
         "one cause, one group: {list}"
     );
     assert!(
-        list.contains(
-            "C1: shank/holder at moves 4-2000 collides with the uncut stock (1997 moves)"
-        ),
+        list.contains("C1: shank/holder at moves 4-2000 collides with the uncut stock (1997 moves)"),
         "the group names the range and the count: {list}"
     );
 }
@@ -278,12 +198,8 @@ fn shank_hits_of_one_cause_group_through_their_named_spots() {
 fn two_findings_on_one_move_count_both_and_many_ranges_are_counted() {
     let mut warnings = Vec::new();
     for at in (0..400).map(|i| i * 3) {
-        warnings.push(format!(
-            "C1: shank/holder at move {at} collides with the part or an island"
-        ));
-        warnings.push(format!(
-            "C1: shank/holder at move {at} collides with the part or an island"
-        ));
+        warnings.push(format!("C1: shank/holder at move {at} collides with the part or an island"));
+        warnings.push(format!("C1: shank/holder at move {at} collides with the part or an island"));
     }
     let list = warning_list(&warnings);
     assert!(
@@ -298,26 +214,11 @@ fn two_findings_on_one_move_count_both_and_many_ranges_are_counted() {
 #[test]
 fn groups_past_the_size_are_named_with_their_count() {
     // 900 different findings that name no move: none groups with another.
-    let warnings: Vec<String> = (0..900)
-        .map(|i| format!("Op{i}: the machine check {i} holds the post for a reason of its own"))
-        .collect();
+    let warnings: Vec<String> =
+        (0..900).map(|i| format!("Op{i}: the machine check {i} holds the post for a reason of its own")).collect();
     let list = warning_list(&warnings);
-    assert!(
-        list.len() <= LIST_MAX + AROUND_THE_LIST,
-        "{} bytes",
-        list.len()
-    );
-    assert!(
-        list.contains("; and ") && list.contains(" more group(s) with "),
-        "the tail names the rest: {list}"
-    );
-    assert!(
-        list.contains("Op0: the machine check 0"),
-        "the first finding shows: {list}"
-    );
-    assert_eq!(
-        counted(&list),
-        900,
-        "no warning is dropped from the count: {list}"
-    );
+    assert!(list.len() <= LIST_MAX + AROUND_THE_LIST, "{} bytes", list.len());
+    assert!(list.contains("; and ") && list.contains(" more group(s) with "), "the tail names the rest: {list}");
+    assert!(list.contains("Op0: the machine check 0"), "the first finding shows: {list}");
+    assert_eq!(counted(&list), 900, "no warning is dropped from the count: {list}");
 }

@@ -14,22 +14,11 @@ fn nav_buttons_have_distinct_labels_and_descriptive_tooltips() {
     for &kind in &NAVS {
         let lab = label(kind);
         assert!(!lab.is_empty(), "label for {:?} must not be empty", kind);
-        assert!(
-            seen.insert(lab),
-            "label {lab:?} of {kind:?} is used by two buttons"
-        );
+        assert!(seen.insert(lab), "label {lab:?} of {kind:?} is used by two buttons");
         // The names of other controls in the window: a bar button must not
         // take one of them, or a query by name finds two nodes (#2914).
-        for taken in [
-            "Show all toolpaths",
-            "Projection",
-            "Wireframe",
-            crate::egui_app::display_menu::GROUP_MODE,
-        ] {
-            assert_ne!(
-                lab, taken,
-                "the {kind:?} button takes the name of another control"
-            );
+        for taken in ["Show all toolpaths", "Projection", "Wireframe", crate::egui_app::display_menu::GROUP_MODE] {
+            assert_ne!(lab, taken, "the {kind:?} button takes the name of another control");
         }
         let tip = tooltip(kind, &state);
         assert!(!tip.is_empty(), "tooltip for {:?} must not be empty", kind);
@@ -101,8 +90,8 @@ fn nav_buttons_have_distinct_labels_and_descriptive_tooltips() {
 
 #[test]
 fn nav_buttons_attach_tooltips_on_hover() {
-    use crate::egui_app::test_harness::Harness;
     use egui_kittest::kittest::Queryable;
+    use crate::egui_app::test_harness::Harness;
 
     let state = State::new();
     let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(900.0, 600.0));
@@ -136,20 +125,11 @@ fn nav_buttons_attach_tooltips_on_hover() {
     for &(kind, btn_rect) in &all_buttons {
         let lab = label(kind);
         let node = h.get_by_label(lab);
-        assert_eq!(
-            node.rect(),
-            btn_rect,
-            "node for {:?} must match button rect",
-            kind
-        );
+        assert_eq!(node.rect(), btn_rect, "node for {:?} must match button rect", kind);
     }
 
     // Verify hover tooltip is displayed when hovering over a button
-    let frame = all_buttons
-        .iter()
-        .find(|(k, _)| *k == Nav::Frame)
-        .map(|(_, r)| *r)
-        .unwrap_or(egui::Rect::ZERO);
+    let frame = all_buttons.iter().find(|(k, _)| *k == Nav::Frame).map(|(_, r)| *r).unwrap_or(egui::Rect::ZERO);
     h.hover_at(frame.center());
     h.run_steps(2);
 
@@ -169,8 +149,8 @@ fn nav_buttons_attach_tooltips_on_hover() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_EVIDENCE_SCREENSHOTS_OUT"]
 fn generate_evidence_screenshots() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out_dir) =
-        std::env::var_os("CAMCRAFT_EVIDENCE_SCREENSHOTS_OUT").map(std::path::PathBuf::from)
+    let Some(out_dir) = std::env::var_os("CAMCRAFT_EVIDENCE_SCREENSHOTS_OUT")
+        .map(std::path::PathBuf::from)
     else {
         return;
     };
@@ -188,8 +168,7 @@ fn generate_evidence_screenshots() {
         let mut h = crate::egui_app::test_harness::Harness::builder()
             .with_size(egui::vec2(600.0, 120.0))
             .build_ui(move |ui| {
-                ui.painter()
-                    .rect_filled(pane, 0.0, egui::Color32::from_rgb(0x17, 0x1A, 0x1F));
+                ui.painter().rect_filled(pane, 0.0, egui::Color32::from_rgb(0x17, 0x1A, 0x1F));
                 draw(ui, bar, &btns, &state, hover_pos);
             });
 

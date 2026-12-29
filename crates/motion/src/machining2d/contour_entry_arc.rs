@@ -10,9 +10,7 @@
 
 use crate::cl::{MoveKind, PathBuilder};
 use crate::entry::Entry3D;
-use crate::entry_arc::{
-    ArcLead, arc_lead_at_radius, arc_lead_swept, push_arc_lead, push_vertical_arc, seg_dir,
-};
+use crate::entry_arc::{ArcLead, arc_lead_at_radius, arc_lead_swept, push_arc_lead, push_vertical_arc, seg_dir};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 
@@ -69,13 +67,7 @@ pub(super) struct OpenedArc {
 
 impl OpenedArc {
     fn from_lead(e2: Point2, arc: &ArcLead, z: f64) -> Self {
-        Self {
-            e2,
-            start: arc.start,
-            radius: arc.radius,
-            top: arc.top,
-            z,
-        }
+        Self { e2, start: arc.start, radius: arc.radius, top: arc.top, z }
     }
 
     fn covers_wall(self, e2: Point2, arc: &ArcLead, z: f64, stepdown: f64) -> bool {
@@ -112,42 +104,23 @@ impl OpenedArc {
 pub(super) fn seg_dist(a: Point2, b: Point2, q: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 && l2.is_finite() {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 && l2.is_finite() { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     dist(Point2::new(a.x + dx * t, a.y + dy * t), q)
 }
 
 /// Fit one wall-side arc entry without mutating the path.
-pub(super) fn wall_arc_fit(
-    eng: &Engage,
-    e2: Point2,
-    z: f64,
-    z_top: f64,
-    first: Option<&Seg>,
-) -> Result<ArcLead, &'static str> {
+pub(super) fn wall_arc_fit(eng: &Engage, e2: Point2, z: f64, z_top: f64, first: Option<&Seg>) -> Result<ArcLead, &'static str> {
     let p = eng.p;
     let tol = slack(p);
     let holds = |a: Point2, q: Point2| segs_hold(eng.legal, a, &[Seg::Line(vec![q])], tol);
-    let dir = first
-        .and_then(|s| seg_dir(e2, s))
-        .ok_or("the first cut has no direction to be tangent to")?;
+    let dir = first.and_then(|s| seg_dir(e2, s)).ok_or("the first cut has no direction to be tangent to")?;
     let a = &p.links.approach;
     let r = a.arc_nominal(p.tool_diameter);
     arc_lead_swept(e2, dir, z_top, z, r, a.arc_sweep_rad(), p.tolerance, holds)
 }
 
 /// Emit one fitted wall-side arc entry onto `b`, in stock up to `mat_top`.
-fn wall_arc_push(
-    b: &mut PathBuilder,
-    eng: &Engage,
-    z_top: f64,
-    hop_z: f64,
-    mat_top: f64,
-    arc: &ArcLead,
-) {
+fn wall_arc_push(b: &mut PathBuilder, eng: &Engage, z_top: f64, hop_z: f64, mat_top: f64, arc: &ArcLead) {
     let p = eng.p;
     let a = &p.links.approach;
     let s = arc.start;
@@ -162,14 +135,7 @@ fn wall_arc_push(
     b.push(MoveKind::Rapid, Point3::new(s.x, s.y, air), None);
     // The axial part of the drop (to the arc's top, under a sweep cap
     // lower still) answers the one plunge law (`plunge_law`).
-    super::contour_link::guard(
-        b,
-        p,
-        s,
-        arc.top.min(z_top),
-        mat_top,
-        "the arc entry's axial drop",
-    );
+    super::contour_link::guard(b, p, s, arc.top.min(z_top), mat_top, "the arc entry's axial drop");
     if z_top < air {
         // #6262: this plunge is the wall arc's own drop, at the new arc
         // start, from the rapid's stop down to the arc. A centre-cutting
@@ -178,17 +144,10 @@ fn wall_arc_push(
         // above already refused a tool that may not plunge, and that
         // refusal is not also a stand-in.
         let tool_r = p.tool_diameter * 0.5;
-        if a.center_cutting
-            && p.over_stock(s)
-            && crate::plunge_law::into_solid(b, s, z_top, mat_top, tool_r)
-        {
+        if a.center_cutting && p.over_stock(s) && crate::plunge_law::into_solid(b, s, z_top, mat_top, tool_r) {
             super::entry_warn::contour_stand_in_dive(b, Entry3D::Arc, s, z_top);
         }
-        b.push(
-            MoveKind::Plunge,
-            Point3::new(s.x, s.y, z_top),
-            Some(p.plunge_feed),
-        );
+        b.push(MoveKind::Plunge, Point3::new(s.x, s.y, z_top), Some(p.plunge_feed));
     }
     push_vertical_arc(b, arc, a.descent_feed(p.feed), a.plunge(p.plunge_feed));
 }
@@ -224,15 +183,9 @@ pub(super) fn wall_arc_to(
     let top = stock_ceiling(p);
     let lane_top = if rzi == 0 {
         let later_band = z < p.first_cut_z() - 1e-6;
-        if later_band && !lane_open(b.moves(), &target, e2, z, top, p.stepdown) {
-            top
-        } else {
-            z_top
-        }
+        if later_band && !lane_open(b.moves(), &target, e2, z, top, p.stepdown) { top } else { z_top }
     } else {
-        opened
-            .filter(|o| o.covers_wall(e2, &target, z, p.stepdown))
-            .map_or(top, |o| o.z)
+        opened.filter(|o| o.covers_wall(e2, &target, z, p.stepdown)).map_or(top, |o| o.z)
     };
     let mut pairs = Vec::new();
     if lane_top > z_top + 1e-6 && p.stepdown.is_finite() && p.stepdown > 0.0 {
@@ -246,9 +199,7 @@ pub(super) fn wall_arc_to(
         let lift = b.at().z.max(lift_plane(p, hop_z));
         for (i, &bot) in bots.iter().enumerate() {
             let top = if i == 0 {
-                (bot + (z_top - z).max(p.stepdown))
-                    .min(lift.max(lane_top))
-                    .max(lane_top)
+                (bot + (z_top - z).max(p.stepdown)).min(lift.max(lane_top)).max(lane_top)
             } else {
                 bots[i - 1]
             };
@@ -261,19 +212,7 @@ pub(super) fn wall_arc_to(
     let a = &p.links.approach;
     let mut arcs = Vec::with_capacity(pairs.len() + 1);
     for &(top, bot) in &pairs {
-        arcs.push((
-            top,
-            arc_lead_at_radius(
-                e2,
-                t_dir,
-                top,
-                bot,
-                target.radius,
-                a.arc_sweep_rad(),
-                p.tolerance,
-                holds,
-            )?,
-        ));
+        arcs.push((top, arc_lead_at_radius(e2, t_dir, top, bot, target.radius, a.arc_sweep_rad(), p.tolerance, holds)?));
     }
     arcs.push((z_top, target));
     // #9115: the drop to the arc is in solid up to the stock's own top, also
@@ -338,16 +277,10 @@ pub(super) fn bore_arc_entry(
     first: Option<&Seg>,
 ) -> Result<OpenedArc, &'static str> {
     let a = &p.links.approach;
-    let dir = first
-        .and_then(|s| seg_dir(e2, s))
-        .ok_or("the first cut has no direction to be tangent to")?;
+    let dir = first.and_then(|s| seg_dir(e2, s)).ok_or("the first cut has no direction to be tangent to")?;
     let ok = |s, q| super::slots::chord_clears(center, s, q);
     let step = (prev_z - z).max(0.0);
-    let cap_sweep = if a.arc_sweep_rad() > 0.0 {
-        a.arc_sweep_rad()
-    } else {
-        std::f64::consts::FRAC_PI_2
-    };
+    let cap_sweep = if a.arc_sweep_rad() > 0.0 { a.arc_sweep_rad() } else { std::f64::consts::FRAC_PI_2 };
     let needs_cap = |r: f64| zf - z > r + 1e-6 || a.arc_sweep_rad() > 0.0;
     let reusable = (!first_entry && rzi > 0 && a.center_cutting)
         .then_some(opened)
@@ -362,50 +295,27 @@ pub(super) fn bore_arc_entry(
     let mut seq: Option<(Vec<ArcLead>, ArcLead)> = None;
     if let Some(o) = reusable {
         let mut targets: Vec<f64> = if o.z > prev_z + 1e-6 && prev_z < mat_top - 1e-6 {
-            arc_pre_steps(o.z, prev_z, p.stepdown)
-                .into_iter()
-                .filter(|&zm| zm < zf - 1e-6)
-                .collect()
+            arc_pre_steps(o.z, prev_z, p.stepdown).into_iter().filter(|&zm| zm < zf - 1e-6).collect()
         } else {
             Vec::new()
         };
         targets.push(z);
-        if let Ok(mut arcs) =
-            bore_arc_step_sequence(o, e2, zf, cap_sweep, p.tolerance, &targets, ok)
+        if let Ok(mut arcs) = bore_arc_step_sequence(o, e2, zf, cap_sweep, p.tolerance, &targets, ok)
             && let Some(last) = arcs.pop()
         {
             seq = Some((arcs, last));
         }
     } else if !first_entry && rzi > 0 && a.center_cutting && prev_z < mat_top - 1e-6 {
-        let pre_zs: Vec<f64> = arc_pre_steps(mat_top, prev_z, p.stepdown)
-            .into_iter()
-            .filter(|&zm| zm < zf - 1e-6)
-            .collect();
+        let pre_zs: Vec<f64> = arc_pre_steps(mat_top, prev_z, p.stepdown).into_iter().filter(|&zm| zm < zf - 1e-6).collect();
         if let Some(&z0) = pre_zs.first()
-            && let Ok(m0) = arc_lead_swept(
-                e2,
-                dir,
-                zf,
-                z0,
-                a.arc_nominal(p.tool_diameter),
-                a.arc_sweep_rad(),
-                p.tolerance,
-                ok,
-            )
+            && let Ok(m0) = arc_lead_swept(e2, dir, zf, z0, a.arc_nominal(p.tool_diameter), a.arc_sweep_rad(), p.tolerance, ok)
             && needs_cap(m0.radius)
             && (m0.radius >= step - 1e-6 || a.arc_sweep_rad() > 0.0)
         {
             let mut targets = pre_zs[1..].to_vec();
             targets.push(z);
-            if let Ok(mut rest) = bore_arc_step_sequence(
-                OpenedArc::from_lead(e2, &m0, z0),
-                e2,
-                zf,
-                cap_sweep,
-                p.tolerance,
-                &targets,
-                ok,
-            ) && let Some(last) = rest.pop()
+            if let Ok(mut rest) = bore_arc_step_sequence(OpenedArc::from_lead(e2, &m0, z0), e2, zf, cap_sweep, p.tolerance, &targets, ok)
+                && let Some(last) = rest.pop()
             {
                 let mut mids = vec![m0];
                 mids.extend(rest);
@@ -416,34 +326,14 @@ pub(super) fn bore_arc_entry(
     let (mids, l) = match seq {
         Some(pair) => pair,
         None => {
-            let l = arc_lead_swept(
-                e2,
-                dir,
-                zf,
-                z,
-                a.arc_nominal(p.tool_diameter),
-                a.arc_sweep_rad(),
-                p.tolerance,
-                ok,
-            )?;
+            let l = arc_lead_swept(e2, dir, zf, z, a.arc_nominal(p.tool_diameter), a.arc_sweep_rad(), p.tolerance, ok)?;
             let mut mids = Vec::new();
             if !first_entry && rzi > 0 && prev_z < mat_top - 1e-6 {
-                let lane_top = opened
-                    .filter(|o| o.covers_bore(e2, &l, mat_top, z, p.stepdown))
-                    .map_or(mat_top, |o| o.z);
+                let lane_top = opened.filter(|o| o.covers_bore(e2, &l, mat_top, z, p.stepdown)).map_or(mat_top, |o| o.z);
                 let l_dir = Point2::new(e2.x - l.start.x, e2.y - l.start.y);
                 for z_mid in arc_pre_steps(lane_top, prev_z, p.stepdown) {
                     if z_mid < zf - 1e-6 {
-                        mids.push(arc_lead_at_radius(
-                            e2,
-                            l_dir,
-                            zf,
-                            z_mid,
-                            l.radius,
-                            a.arc_sweep_rad(),
-                            p.tolerance,
-                            ok,
-                        )?);
+                        mids.push(arc_lead_at_radius(e2, l_dir, zf, z_mid, l.radius, a.arc_sweep_rad(), p.tolerance, ok)?);
                     }
                 }
             }
@@ -451,20 +341,9 @@ pub(super) fn bore_arc_entry(
         }
     };
     let (fd, pf) = (a.descent_feed(p.feed), a.plunge(p.plunge_feed));
-    for (step, is_pre) in mids
-        .iter()
-        .map(|m| (m, true))
-        .chain(std::iter::once((&l, false)))
-    {
+    for (step, is_pre) in mids.iter().map(|m| (m, true)).chain(std::iter::once((&l, false))) {
         if step.top < zf {
-            super::contour_link::guard(
-                b,
-                p,
-                step.start,
-                step.top,
-                solid_top,
-                "the arc entry's axial drop",
-            );
+            super::contour_link::guard(b, p, step.start, step.top, solid_top, "the arc entry's axial drop");
         }
         push_arc_lead(b, step, tz, zf, fd, pf);
         if is_pre {

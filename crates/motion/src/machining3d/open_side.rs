@@ -43,13 +43,7 @@ pub const OPEN_SLACK: f64 = 0.01;
 /// Issue #1950: `stock_band` is [`stock_band`] of the strategy - the
 /// Adaptive ring is entered from the air and needs the whole disc there
 /// ([`ADAPTIVE_BAND_PER_R`]); every other strategy keeps `r - OPEN_SLACK`.
-pub fn open_sides(
-    silhouette: &Region,
-    r: f64,
-    keep_out: &Region,
-    stock: Option<&Region>,
-    stock_band: f64,
-) -> Result<Region, GenError> {
+pub fn open_sides(silhouette: &Region, r: f64, keep_out: &Region, stock: Option<&Region>, stock_band: f64) -> Result<Region, GenError> {
     let grow = r - OPEN_SLACK;
     if !grow.is_finite() || grow <= 0.0 || silhouette.is_empty() {
         return Ok(silhouette.clone());
@@ -57,9 +51,7 @@ pub fn open_sides(
     let reach = match stock.filter(|s| !s.is_empty()) {
         None => silhouette.offset(grow)?,
         Some(_) if !(stock_band.is_finite() && stock_band >= grow) => {
-            return Err(GenError::Invalid(format!(
-                "open sides: the stock band {stock_band} is under the open band {grow}"
-            )));
+            return Err(GenError::Invalid(format!("open sides: the stock band {stock_band} is under the open band {grow}")));
         }
         // The band every strategy had, computed as it always was.
         Some(s) if stock_band == grow => silhouette.union(s)?.offset(grow)?,
@@ -87,10 +79,7 @@ pub struct OpenStock<'a> {
 impl<'a> OpenStock<'a> {
     /// One outline for both readings: a prism's own outline.
     pub fn prism(outline: &'a Region) -> Self {
-        Self {
-            band: outline,
-            clear: Some(outline),
-        }
+        Self { band: outline, clear: Some(outline) }
     }
 }
 
@@ -102,9 +91,5 @@ pub const ADAPTIVE_BAND_PER_R: f64 = 2.0;
 /// The stock band of `open_sides` for a tool of radius `r`: the
 /// Adaptive one (`adaptive`), else the open band every strategy had.
 pub fn stock_band(r: f64, adaptive: bool) -> f64 {
-    if adaptive {
-        ADAPTIVE_BAND_PER_R * r + OPEN_SLACK
-    } else {
-        r - OPEN_SLACK
-    }
+    if adaptive { ADAPTIVE_BAND_PER_R * r + OPEN_SLACK } else { r - OPEN_SLACK }
 }

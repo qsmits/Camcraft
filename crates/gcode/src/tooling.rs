@@ -20,14 +20,10 @@ impl<'a> Interpreter<'a> {
             self.modal.pending_tool = Some(t);
         }
         if b.tool_change {
-            let new_tool =
-                self.modal
-                    .pending_tool
-                    .take()
-                    .ok_or_else(|| GcodeError::InvalidModal {
-                        line,
-                        message: "M6 tool change requires a T tool number".to_string(),
-                    })?;
+            let new_tool = self.modal.pending_tool.take().ok_or_else(|| GcodeError::InvalidModal {
+                line,
+                message: "M6 tool change requires a T tool number".to_string(),
+            })?;
             if self.seen_tools.insert(new_tool) {
                 self.tools.push(new_tool);
             }
@@ -91,20 +87,15 @@ impl<'a> Interpreter<'a> {
         let origin = self.wcs_origin(self.modal.work_offset);
         let reversed = self.options.indexed_a.is_some_and(|a| a.reversed);
         if !self.current.has_moves() {
-            self.current =
-                SectionBuilder::new(self.current.index, self.pos, &self.modal).after(&self.current);
+            self.current = SectionBuilder::new(self.current.index, self.pos, &self.modal).after(&self.current);
             self.current.work_origin = origin;
             self.current.a_reversed = reversed;
-            self.current
-                .start_at_a(self.pos, self.index_a, self.options.continuous_a);
+            self.current.start_at_a(self.pos, self.index_a, self.options.continuous_a);
             return;
         }
         // A G10 of the active offset changes its origin, and a new A index (#5091) turns
         // the part: each also starts a section.
-        if self.current.state_matches(&self.modal)
-            && self.current.work_origin == origin
-            && (self.options.continuous_a || self.current.index_a == self.index_a)
-        {
+        if self.current.state_matches(&self.modal) && self.current.work_origin == origin && (self.options.continuous_a || self.current.index_a == self.index_a) {
             return;
         }
         let next_idx = self.sections.len() + 1;
@@ -113,19 +104,13 @@ impl<'a> Interpreter<'a> {
         next.a_reversed = reversed;
         next.start_at_a(self.pos, self.index_a, self.options.continuous_a);
         let prev = std::mem::replace(&mut self.current, next);
-        self.closed_section_moves = self
-            .closed_section_moves
-            .saturating_add(prev.move_lines.len());
+        self.closed_section_moves = self.closed_section_moves.saturating_add(prev.move_lines.len());
         self.sections.push(prev.finish());
     }
 
     /// Canned cycles run only in G17 (#3657 review 4). Refuse a G18/G19 change while a
     /// cycle stays active after this block, and a cycle code in the same block.
-    pub(crate) fn guard_cycle_plane(
-        &self,
-        b: &DecodedBlock,
-        plane: ArcPlane,
-    ) -> Result<(), GcodeError> {
+    pub(crate) fn guard_cycle_plane(&self, b: &DecodedBlock, plane: ArcPlane) -> Result<(), GcodeError> {
         if plane == ArcPlane::Xy {
             return Ok(());
         }

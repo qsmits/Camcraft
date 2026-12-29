@@ -14,8 +14,7 @@ use camcraft_geometry::geo2d::segments_cross;
 
 /// Refusal reason: a chain with too few points (two for an open chain,
 /// three for a closed chain).
-pub const SHORT_CHAIN: &str =
-    "a selected chain needs two points, or three points when it is closed";
+pub const SHORT_CHAIN: &str = "a selected chain needs two points, or three points when it is closed";
 /// Refusal reason: a selection with a point that is not a finite number.
 pub const SELECTION_NOT_FINITE: &str = "a selected point is not a finite number";
 /// Refusal reason: two neighbour points of a chain at the same place.
@@ -56,13 +55,7 @@ impl Chain {
         if !pts.iter().all(|p| finite(&[p.x, p.y])) {
             return Err(Refusal::new(Stage::Region, SELECTION_NOT_FINITE));
         }
-        if closed
-            && pts.len() > 1
-            && pts
-                .first()
-                .zip(pts.last())
-                .is_some_and(|(a, b)| near(*a, *b))
-        {
+        if closed && pts.len() > 1 && pts.first().zip(pts.last()).is_some_and(|(a, b)| near(*a, *b)) {
             pts.pop();
         }
         if pts.len() < if closed { 3 } else { 2 } {
@@ -152,20 +145,11 @@ impl Selection {
 
 /// True when all the points lie on one line within the kernel tolerance.
 fn collinear(pts: &[Point2]) -> bool {
-    let Some(a) = pts.first().copied() else {
-        return true;
-    };
-    let far = pts.iter().copied().max_by(|p, q| {
-        (p.x - a.x)
-            .hypot(p.y - a.y)
-            .total_cmp(&(q.x - a.x).hypot(q.y - a.y))
-    });
+    let Some(a) = pts.first().copied() else { return true };
+    let far = pts.iter().copied().max_by(|p, q| (p.x - a.x).hypot(p.y - a.y).total_cmp(&(q.x - a.x).hypot(q.y - a.y)));
     let Some(b) = far else { return true };
     let len = (b.x - a.x).hypot(b.y - a.y);
-    len <= KERNEL_TOL
-        || pts
-            .iter()
-            .all(|p| orient(a, b, *p).abs() / len <= KERNEL_TOL)
+    len <= KERNEL_TOL || pts.iter().all(|p| orient(a, b, *p).abs() / len <= KERNEL_TOL)
 }
 
 fn orient(a: Point2, b: Point2, c: Point2) -> f64 {
@@ -197,11 +181,8 @@ fn neighbours(s: &Seg, t: &Seg, chains: &[&Chain]) -> bool {
     if s.chain != t.chain {
         return false;
     }
-    let Some(c) = chains.get(s.chain) else {
-        return false;
-    };
-    t.idx == s.idx.saturating_add(1)
-        || (c.closed && s.idx.saturating_add(1) == c.pts.len() && t.idx == 0)
+    let Some(c) = chains.get(s.chain) else { return false };
+    t.idx == s.idx.saturating_add(1) || (c.closed && s.idx.saturating_add(1) == c.pts.len() && t.idx == 0)
 }
 
 /// The first place where a chain crosses or touches itself or another
@@ -211,14 +192,7 @@ fn first_crossing(chains: &[&Chain]) -> Option<Point2> {
     let mut segs: Vec<Seg> = chains
         .iter()
         .enumerate()
-        .flat_map(|(ci, c)| {
-            c.segments().enumerate().map(move |(idx, (a, b))| Seg {
-                chain: ci,
-                idx,
-                a,
-                b,
-            })
-        })
+        .flat_map(|(ci, c)| c.segments().enumerate().map(move |(idx, (a, b))| Seg { chain: ci, idx, a, b }))
         .collect();
     segs.sort_by(|s, t| s.a.x.min(s.b.x).total_cmp(&t.a.x.min(t.b.x)));
     for (i, s) in segs.iter().enumerate() {
@@ -249,11 +223,7 @@ fn first_crossing(chains: &[&Chain]) -> Option<Point2> {
 /// Two neighbour segments that fold back on each other (a spike): the
 /// angle between them is zero.
 fn overlap_back(s: &Seg, t: &Seg) -> bool {
-    let (u, v) = if near(s.b, t.a) {
-        ((s.a, s.b), (t.a, t.b))
-    } else {
-        ((t.a, t.b), (s.a, s.b))
-    };
+    let (u, v) = if near(s.b, t.a) { ((s.a, s.b), (t.a, t.b)) } else { ((t.a, t.b), (s.a, s.b)) };
     let (ux, uy, vx, vy) = (u.1.x - u.0.x, u.1.y - u.0.y, v.1.x - v.0.x, v.1.y - v.0.y);
     let cross = ux * vy - uy * vx;
     let dot = ux * vx + uy * vy;

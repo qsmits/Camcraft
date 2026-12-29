@@ -13,10 +13,10 @@
 //! viewport does. Everything it changes is view state (state.rs: never saved, not a command
 //! of the document).
 
-use super::viewport_bar;
 pub(crate) use super::viewport_bar::Nav;
 #[cfg(test)]
 pub(crate) use super::viewport_bar::pick_through_label;
+use super::viewport_bar;
 use super::viewport_toolbar;
 use crate::state::State;
 use crate::viewport::Camera;
@@ -79,12 +79,7 @@ impl Hud {
         let bar = viewport_bar::panel_rect_for(pane, expanded, n);
         let nav = viewport_bar::buttons_for(base, items);
         let controls = expanded.then(|| viewport_bar::controls_rect(bar));
-        Some(Hud {
-            compass,
-            bar,
-            nav,
-            controls,
-        })
+        Some(Hud { compass, bar, nav, controls })
     }
 
     #[must_use]
@@ -119,11 +114,7 @@ impl Hud {
     /// yet the kit acts on that button only while it is handed the pointer.
     #[must_use]
     pub fn on_turn_button(&self, p: egui::Pos2) -> bool {
-        egui::Rect::from_center_size(
-            self.centre() + egui::vec2(37.0, -37.0),
-            egui::vec2(18.0, 18.0),
-        )
-        .contains(p)
+        egui::Rect::from_center_size(self.centre() + egui::vec2(37.0, -37.0), egui::vec2(18.0, 18.0)).contains(p)
     }
 
     /// True when `p` is on the compass circle (a press there may start an orbit).
@@ -146,16 +137,7 @@ pub(crate) fn view_axes(cam: &Camera) -> ViewAxes {
 
 /// The toolbar button of a standard view whose eye direction is `d`.
 fn nav_of_dir(d: [f64; 3]) -> Option<Nav> {
-    [
-        Nav::Front,
-        Nav::Back,
-        Nav::Left,
-        Nav::Right,
-        Nav::Top,
-        Nav::Bottom,
-    ]
-    .into_iter()
-    .find(|k| {
+    [Nav::Front, Nav::Back, Nav::Left, Nav::Right, Nav::Top, Nav::Bottom].into_iter().find(|k| {
         viewport_toolbar::view_dir(*k).is_some_and(|v| (0..3).all(|i| (v[i] - d[i]).abs() < 1e-9))
     })
 }
@@ -182,11 +164,7 @@ pub(crate) fn apply(state: &mut State, action: ViewAction) {
         ViewAction::Snap { direction, .. } => {
             let eye = view_axes(&state.cam).back;
             let same = (0..3).map(|i| eye[i] * direction[i]).sum::<f64>() > 0.999;
-            let d = if same {
-                direction.map(|v| -v)
-            } else {
-                direction
-            };
+            let d = if same { direction.map(|v| -v) } else { direction };
             if let Some(kind) = nav_of_dir(d) {
                 viewport_toolbar::press(state, kind);
             }
@@ -199,11 +177,7 @@ pub(crate) fn apply(state: &mut State, action: ViewAction) {
 /// #7556: the half turn about the up axis of the orbit frame, as the compass button of SolidCraft.
 fn turn_around(state: &mut State) {
     let yaw = state.cam.yaw + std::f64::consts::PI;
-    let yaw = if yaw > std::f64::consts::PI {
-        yaw - std::f64::consts::TAU
-    } else {
-        yaw
-    };
+    let yaw = if yaw > std::f64::consts::PI { yaw - std::f64::consts::TAU } else { yaw };
     state.cam = state.cam.oriented(yaw, state.cam.pitch);
 }
 
@@ -257,10 +231,7 @@ pub(crate) fn draw(
     // #5495: the caption under the compass names the WCS and the view.
     let max_w = 2.0 * (MARGIN + COMPASS_PX * 0.5);
     let text = caption::caption_fit(state, &state.cam, max_w, |t| {
-        ui.painter()
-            .layout_no_wrap(t.to_owned(), font.clone(), ink)
-            .size()
-            .x
+        ui.painter().layout_no_wrap(t.to_owned(), font.clone(), ink).size().x
     });
     ui.painter().text(
         egui::pos2(h.centre().x, h.centre().y + COMPASS_RADIUS + 2.0),

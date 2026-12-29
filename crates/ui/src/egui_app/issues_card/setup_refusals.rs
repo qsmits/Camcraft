@@ -26,22 +26,12 @@ impl SetupRefusals {
     /// How many rows the cache holds (the leak test reads it).
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
-        self.slot
-            .lock()
-            .ok()
-            .and_then(|s| s.as_ref().map(|(_, r)| r.len()))
-            .unwrap_or(0)
+        self.slot.lock().ok().and_then(|s| s.as_ref().map(|(_, r)| r.len())).unwrap_or(0)
     }
 }
 
 fn failed(cause: String, setup: &str) -> IssueRow {
-    IssueRow {
-        level: Level::Failed,
-        cause,
-        fix: Fix::ChooseMachine(setup.to_owned()),
-        op: None,
-        say: super::rows::Say::stops(),
-    }
+    IssueRow { level: Level::Failed, cause, fix: Fix::ChooseMachine(setup.to_owned()), op: None, say: super::rows::Say::stops() }
 }
 
 /// The button that confirms the model origin, in the row and on the page.
@@ -62,9 +52,7 @@ impl Fix {
 fn model_origin_row(w: &World, ctx: Option<&str>) -> Option<IssueRow> {
     let programmed = || {
         setup::operation_order(w).into_iter().any(|(_, e)| {
-            model::operation_of(w, &e).is_some_and(|op| {
-                !op.suppressed && ctx.is_none_or(|s| setup::belongs(w, op.setup.as_deref(), s))
-            })
+            model::operation_of(w, &e).is_some_and(|op| !op.suppressed && ctx.is_none_or(|s| setup::belongs(w, op.setup.as_deref(), s)))
         })
     };
     if setup::wcs_entity(w, ctx).is_some() || !programmed() {
@@ -74,69 +62,38 @@ fn model_origin_row(w: &World, ctx: Option<&str>) -> Option<IssueRow> {
         Some(name) => format!("{name}: the work zero is still the model origin."),
         None => "The work zero is still the model origin.".to_owned(),
     };
-    let say = super::rows::Say {
-        facts: "nobody placed it; the program counts from there".to_owned(),
-        ..Default::default()
-    };
-    Some(IssueRow {
-        level: Level::Review,
-        cause,
-        fix: Fix::SetWorkZero(ctx.unwrap_or_default().to_owned()),
-        op: None,
-        say,
-    })
+    let say = super::rows::Say { facts: "nobody placed it; the program counts from there".to_owned(), ..Default::default() };
+    Some(IssueRow { level: Level::Review, cause, fix: Fix::SetWorkZero(ctx.unwrap_or_default().to_owned()), op: None, say })
 }
 
 /// The rows of every setup: the trunnion mount and the rotary figures.
 fn build(state: &State) -> Vec<IssueRow> {
     let w = &state.world;
     let names = setup::names(w);
-    let ctxs: Vec<Option<&str>> = if names.is_empty() {
-        vec![None]
-    } else {
-        names.iter().map(|n| Some(n.as_str())).collect()
-    };
+    let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
     // #6385: the setups that share a work offset get one warning row.
     let mut out = super::same_offset::rows(w);
     for ctx in ctxs {
         let which = ctx.unwrap_or_default();
         out.extend(model_origin_row(w, ctx));
         if let Err(why) = setup_trunnion::effective(w, ctx) {
-            out.push(failed(
-                format!("The post refuses the trunnion mount: {why}."),
-                which,
-            ));
+            out.push(failed(format!("The post refuses the trunnion mount: {why}."), which));
         }
-        let Some(m) = machine::of_setup(w, ctx).1 else {
-            continue;
-        };
-        let noses: Vec<Option<f64>> = m
-            .axes
-            .iter()
-            .filter(|a| a.rotary && a.turns_part == Some(true))
-            .map(|a| a.nose_to_axis)
-            .collect();
+        let Some(m) = machine::of_setup(w, ctx).1 else { continue };
+        let noses: Vec<Option<f64>> =
+            m.axes.iter().filter(|a| a.rotary && a.turns_part == Some(true)).map(|a| a.nose_to_axis).collect();
         if noses.is_empty() {
             continue;
         }
-        let base = noses
-            .iter()
-            .filter_map(|n| *n)
-            .fold(f64::INFINITY, f64::min);
+        let base = noses.iter().filter_map(|n| *n).fold(f64::INFINITY, f64::min);
         if let rotary_stack::Rise::Refused(why) = rotary_stack::rise(w, ctx) {
-            out.push(failed(
-                format!("The index swing check refuses the rotary stack: {why}."),
-                which,
-            ));
+            out.push(failed(format!("The index swing check refuses the rotary stack: {why}."), which));
         }
         if let Some(v) = rotary_stack::stated(w, ctx)
             && base.is_finite()
             && let Err(why) = rotary_stack::check_stated(w, ctx, v, base)
         {
-            out.push(failed(
-                format!("The index swing check refuses the stated figure: {why}."),
-                which,
-            ));
+            out.push(failed(format!("The index swing check refuses the stated figure: {why}."), which));
         }
     }
     out

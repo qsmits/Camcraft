@@ -58,19 +58,10 @@ fn xy_len(m: &Move) -> f64 {
     match m.arc {
         None => (m.to.x - m.from.x).hypot(m.to.y - m.from.y),
         Some(a) => {
-            let ang =
-                |p: camcraft_motion::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
-            let d = if a.ccw {
-                ang(m.to) - ang(m.from)
-            } else {
-                ang(m.from) - ang(m.to)
-            };
+            let ang = |p: camcraft_motion::geometry::Point3| (p.y - a.center.y).atan2(p.x - a.center.x);
+            let d = if a.ccw { ang(m.to) - ang(m.from) } else { ang(m.from) - ang(m.to) };
             let d = d.rem_euclid(2.0 * std::f64::consts::PI);
-            let d = if d <= 0.0 {
-                2.0 * std::f64::consts::PI
-            } else {
-                d
-            };
+            let d = if d <= 0.0 { 2.0 * std::f64::consts::PI } else { d };
             (m.from.x - a.center.x).hypot(m.from.y - a.center.y) * d
         }
     }
@@ -106,23 +97,11 @@ fn a_ramp_entry_bore_never_descends_steeper_than_its_ramp_angle() {
                     );
                     ramps += 1;
                 } else {
-                    assert_eq!(
-                        m.feed,
-                        Some(PLUNGE),
-                        "Ø{diameter} climb {climb}: an axial descent at {:?} not at the plunge feed",
-                        m.to
-                    );
-                    assert!(
-                        named,
-                        "Ø{diameter} climb {climb}: an axial descent at {:?} with no note naming it: {:?}",
-                        m.to, t.notes
-                    );
+                    assert_eq!(m.feed, Some(PLUNGE), "Ø{diameter} climb {climb}: an axial descent at {:?} not at the plunge feed", m.to);
+                    assert!(named, "Ø{diameter} climb {climb}: an axial descent at {:?} with no note naming it: {:?}", m.to, t.notes);
                 }
             }
-            assert!(
-                ramps > 0,
-                "Ø{diameter} climb {climb}: the ramp entry ramps somewhere"
-            );
+            assert!(ramps > 0, "Ø{diameter} climb {climb}: the ramp entry ramps somewhere");
         }
     }
 }
@@ -144,15 +123,9 @@ fn the_ring_restart_of_a_ramp_entry_bore_links_at_depth() {
             .iter()
             .filter(|m| m.kind != MoveKind::Rapid && m.from.z > m.to.z && xy_len(m) <= 1e-9)
             .count();
-        assert_eq!(
-            axial, 0,
-            "Ø{diameter}: a ramp-entry bore posts an axial dive: {:?}",
-            t.notes
-        );
+        assert_eq!(axial, 0, "Ø{diameter}: a ramp-entry bore posts an axial dive: {:?}", t.notes);
         assert!(
-            !t.notes
-                .iter()
-                .any(|n| n.contains("column") || n.starts_with("link: the tool lifted")),
+            !t.notes.iter().any(|n| n.contains("column") || n.starts_with("link: the tool lifted")),
             "Ø{diameter}: the ring restart dives or lifts: {:?}",
             t.notes
         );
@@ -167,14 +140,7 @@ fn tight(entry: Entry3D, hole: f64, deg: f64) -> BoreParams {
     links.approach.ramp_angle = deg;
     links.approach.helix_angle = deg;
     BoreParams {
-        holes: vec![BoreHole {
-            xy: Point2::new(0.0, 0.0),
-            radius: hole * 0.5,
-            top_z: 0.0,
-            floor_z: -3.0,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![BoreHole { xy: Point2::new(0.0, 0.0), radius: hole * 0.5, top_z: 0.0, floor_z: -3.0, through: false, stepped: false }],
         tool_diameter: 3.175,
         corner_radius: 0.0,
         stock_to_leave: 0.0,
@@ -213,38 +179,21 @@ fn a_bore_barely_wider_than_its_cutter_descends_within_the_angle_cap() {
                 }
                 let len = xy_len(m);
                 if len > 1e-9 {
-                    assert!(
-                        dz <= tan * (len + 1e-5),
-                        "{entry:?} Ø{hole}: a descent steeper than {deg} deg at {:?} -> {:?}",
-                        m.from,
-                        m.to
-                    );
+                    assert!(dz <= tan * (len + 1e-5), "{entry:?} Ø{hole}: a descent steeper than {deg} deg at {:?} -> {:?}", m.from, m.to);
                     ramps += 1;
                 } else {
                     axial += 1;
                 }
             }
             assert!(ramps > 0, "{entry:?} Ø{hole}: it ramps");
-            assert!(
-                axial <= 3,
-                "{entry:?} Ø{hole}: {axial} axial descents, only the three ring re-plunges may stand: {:?}",
-                t.notes
-            );
+            assert!(axial <= 3, "{entry:?} Ø{hole}: {axial} axial descents, only the three ring re-plunges may stand: {:?}", t.notes);
             assert!(
                 t.notes.iter().filter(|n| n.contains("axial dive")).count() == 0,
                 "{entry:?} Ø{hole}: an axial dive on the floor remains: {:?}",
                 t.notes
             );
-            let low = t
-                .moves
-                .iter()
-                .filter(|m| m.kind != MoveKind::Rapid)
-                .map(|m| m.to.z)
-                .fold(f64::INFINITY, f64::min);
-            assert!(
-                (low + 3.0).abs() < 1e-6,
-                "{entry:?} Ø{hole}: bottoms at the floor, not {low}"
-            );
+            let low = t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+            assert!((low + 3.0).abs() < 1e-6, "{entry:?} Ø{hole}: bottoms at the floor, not {low}");
         }
     }
 }
@@ -256,10 +205,6 @@ fn a_plunge_bore_ignores_the_ramp_and_helix_angles() {
     let with = path(&tight(Entry3D::Plunge, 3.2, 5.0));
     let without = path(&tight(Entry3D::Plunge, 3.2, 0.0));
     assert_eq!(with.moves.len(), without.moves.len());
-    let axial = with
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid && m.from.z - m.to.z > 1e-9 && xy_len(m) <= 1e-9)
-        .count();
+    let axial = with.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.from.z - m.to.z > 1e-9 && xy_len(m) <= 1e-9).count();
     assert!(axial >= 3, "plunge dives straight down at each level");
 }

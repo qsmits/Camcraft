@@ -55,25 +55,14 @@ impl Laid {
         avoid: Option<&AvoidSpec>,
     ) -> Result<Toolpath, GenError> {
         let (f, ax, r) = (&self.f, &self.ax, self.r);
-        let span = self
-            .window
-            .as_ref()
-            .map_or((f64::NEG_INFINITY, f64::INFINITY), |w| (w.lo, w.hi));
+        let span = self.window.as_ref().map_or((f64::NEG_INFINITY, f64::INFINITY), |w| (w.lo, w.hi));
         let rho = rotary_links::local_rho_max(&self.local);
         // #15: under the sloped-entry law (`entry_ramp`, the centre-cutting
         // guard's retry) each infeed ramps along the pass where the ramp is
         // proved clear of the part; off, every infeed stays a radial plunge.
-        let ramp = p.entry_ramp.then_some(rotary_links::Ramp {
-            deg: p.ramp_angle,
-            facets: &self.local,
-            tol: p.tolerance,
-            span,
-        });
-        let relink = |b: &Toolpath| {
-            rotary_links::radial_relink(b, r, clear, hop, rho, p.feed, p.plunge_feed, ramp)
-        };
-        let base = rotary_avoid::laid(avoid, (r, f), base.clone(), relink)
-            .map_err(|e| super::to_world(e, f, ax, c, r))?;
+        let ramp = p.entry_ramp.then_some(rotary_links::Ramp { deg: p.ramp_angle, facets: &self.local, tol: p.tolerance, span });
+        let relink = |b: &Toolpath| rotary_links::radial_relink(b, r, clear, hop, rho, p.feed, p.plunge_feed, ramp);
+        let base = rotary_avoid::laid(avoid, (r, f), base.clone(), relink).map_err(|e| super::to_world(e, f, ax, c, r))?;
         let mut out = super::posed(f, &base, ax, c, r)?;
         // #2970: the raster's and the rings' notes (samples refused, rest
         // reported not cut) reach the path - never only the ramp's.

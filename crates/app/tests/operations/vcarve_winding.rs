@@ -12,71 +12,36 @@
 use camcraft_app::geometry::cube;
 use camcraft_app::mesh_solids;
 
-use super::super::vcarve_stock_picks::{
-    copy_job, flat_face, posts, second, stock_face, stock_name, top_face,
-};
+use super::super::vcarve_stock_picks::{copy_job, flat_face, posts, second, stock_face, stock_name, top_face};
 use super::*;
 
-#[path = "vcarve_winding_base.rs"]
-mod base;
-#[path = "vcarve_winding_gaps.rs"]
-mod gaps;
+#[path = "vcarve_winding_base.rs"] mod base;
+#[path = "vcarve_winding_gaps.rs"] mod gaps;
 
 const BOTH_WAYS: &str = "a body with facets that are wound both ways";
 
 /// `f` with each facet turned that lies flat at one of `heights`.
 fn inward(f: Vec<Triangle>, heights: &[f64]) -> Vec<Triangle> {
-    let at = |t: &Triangle| {
-        heights
-            .iter()
-            .any(|z| [t.a, t.b, t.c].iter().all(|p| (p.z - z).abs() < 1e-9))
-    };
-    f.into_iter()
-        .map(|t| {
-            if at(&t) {
-                Triangle::new(t.a, t.c, t.b)
-            } else {
-                t
-            }
-        })
-        .collect()
+    let at = |t: &Triangle| heights.iter().any(|z| [t.a, t.b, t.c].iter().all(|p| (p.z - z).abs() < 1e-9));
+    f.into_iter().map(|t| if at(&t) { Triangle::new(t.a, t.c, t.b) } else { t }).collect()
 }
 
 /// `f` moved down by `dz`.
 fn down(f: Vec<Triangle>, dz: f64) -> impl Iterator<Item = Triangle> {
     let t = move |p: Point3| Point3::new(p.x, p.y, p.z - dz);
-    f.into_iter()
-        .map(move |q| Triangle::new(t(q.a), t(q.b), t(q.c)))
+    f.into_iter().map(move |q| Triangle::new(t(q.a), t(q.b), t(q.c)))
 }
 
 #[test]
 fn an_engraving_whose_floor_is_wound_inwards_is_refused() {
-    for (cells, heights, tag) in [
-        (L, &[9.8][..], "floor"),
-        (L, &[9.8, 10.0], "floor-land"),
-        (O, &[9.8], "island"),
-    ] {
+    for (cells, heights, tag) in [(L, &[9.8][..], "floor"), (L, &[9.8, 10.0], "floor-land"), (O, &[9.8], "island")] {
         for source in [whole(), SrcRef::Stock] {
             let tag = format!("inward-{tag}-{}", source == SrcRef::Stock);
             let (world, h) = job(inward(grid(cells, 9.8, 10.0), heights));
-            refused_in(
-                &world,
-                h,
-                source.clone(),
-                carve(true, false),
-                BOTH_WAYS,
-                &tag,
-            );
+            refused_in(&world, h, source.clone(), carve(true, false), BOTH_WAYS, &tag);
             // The same block on its side, on the tilted plane.
             let (world, h) = job(on_the_side(inward(grid(cells, 9.8, 10.0), heights)));
-            refused_in(
-                &world,
-                h,
-                source,
-                carve(true, true),
-                BOTH_WAYS,
-                &format!("{tag}-side"),
-            );
+            refused_in(&world, h, source, carve(true, true), BOTH_WAYS, &format!("{tag}-side"));
         }
     }
 }
@@ -85,14 +50,7 @@ fn an_engraving_whose_floor_is_wound_inwards_is_refused() {
 #[test]
 fn the_refusal_of_a_stock_names_the_part_that_is_wound_both_ways() {
     let (world, h) = job(inward(grid(L, 9.8, 10.0), &[9.8]));
-    refused_in(
-        &world,
-        h,
-        SrcRef::Stock,
-        carve(true, false),
-        "the part 'part' stands in it",
-        "inward-name",
-    );
+    refused_in(&world, h, SrcRef::Stock, carve(true, false), "the part 'part' stands in it", "inward-name");
 }
 
 /// Where the rule of the flat floor sees the engraving, its words stay.
@@ -100,14 +58,7 @@ fn the_refusal_of_a_stock_names_the_part_that_is_wound_both_ways() {
 fn a_land_that_is_wound_inwards_keeps_the_words_of_the_floor() {
     for source in [whole(), SrcRef::Stock] {
         let (world, h) = job(inward(grid(L, 9.8, 10.0), &[10.0]));
-        refused_in(
-            &world,
-            h,
-            source,
-            carve(true, false),
-            "flat floor 0.200 mm under Top",
-            "inward-land",
-        );
+        refused_in(&world, h, source, carve(true, false), "flat floor 0.200 mm under Top", "inward-land");
     }
 }
 
@@ -131,36 +82,16 @@ fn a_flat_block_with_no_engraving_still_carves_as_the_source() {
 #[test]
 fn a_round_stock_still_carves() {
     let (world, mut h) = job(grid(&[], -5.0, -5.0));
-    let at = Location {
-        pos: Point3::new(20.0, 0.0, -10.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 20.0,
-                height: 20.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(20.0, 0.0, -10.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 20.0, height: 20.0 }, at).expect("stock"));
     stock_carve_posts(&world, &mut h, carve(false, false), "round-stock");
 }
 
 /// The refusal of the whole-model V-Carve of `part`.
 fn why_not(part: Vec<Triangle>) -> String {
     let (world, mut h) = job(part);
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "V", VBIT, whole(), carve(true, false)).expect("create"),
-    );
-    GenerateOperation::new(&world, "V")
-        .err()
-        .map(|e| e.to_string())
-        .expect("refused")
+    h.execute(&world, CreateOperation::new(&world, "V", VBIT, whole(), carve(true, false)).expect("create"));
+    GenerateOperation::new(&world, "V").err().map(|e| e.to_string()).expect("refused")
 }
 
 /// Two cells of a letter that meet at one edge only, in a mesh with no solids
@@ -168,20 +99,12 @@ fn why_not(part: Vec<Triangle>) -> String {
 #[test]
 fn a_letter_whose_cells_meet_at_one_edge_has_no_section() {
     let why = why_not(grid(&[(1, 1), (2, 2)], 10.0, -10.0));
-    assert!(
-        why.contains("cannot be sliced") && why.contains("non-manifold contact"),
-        "{why}"
-    );
+    assert!(why.contains("cannot be sliced") && why.contains("non-manifold contact"), "{why}");
 }
 
 /// A block that meets the grid at one edge only: X40 Y10.
 fn at_one_edge() -> Vec<Triangle> {
-    cube(
-        Point3::new(40.0, 10.0, -10.0),
-        Point3::new(50.0, 20.0, 10.0),
-    )
-    .facets
-    .to_vec()
+    cube(Point3::new(40.0, 10.0, -10.0), Point3::new(50.0, 20.0, 10.0)).facets.to_vec()
 }
 
 /// [`job`] for a model of two solids, with their ranges as the STEP reader
@@ -191,11 +114,7 @@ fn job_of_solids(a: Vec<Triangle>, b: Vec<Triangle>) -> (World, History) {
     let (world, h) = job(a.into_iter().chain(b).collect());
     let e = model::find_by_name(&world, "part").expect("part");
     mesh_solids::set(&world, &e, &[0..first, first..len]);
-    assert_eq!(
-        mesh_solids::of(&world, &e).len(),
-        2,
-        "the model has two solids"
-    );
+    assert_eq!(mesh_solids::of(&world, &e).len(), 2, "the model has two solids");
     (world, h)
 }
 
@@ -215,23 +134,9 @@ fn an_inward_floor_in_one_of_two_solids_is_refused() {
     let engraved = || inward(grid(L, 9.8, 10.0), &[9.8]);
     for source in [whole(), SrcRef::Stock] {
         let (world, h) = job_of_solids(engraved(), at_one_edge());
-        refused_in(
-            &world,
-            h,
-            source.clone(),
-            carve(true, false),
-            BOTH_WAYS,
-            "solids-first",
-        );
+        refused_in(&world, h, source.clone(), carve(true, false), BOTH_WAYS, "solids-first");
         let (world, h) = job_of_solids(at_one_edge(), engraved());
-        refused_in(
-            &world,
-            h,
-            source,
-            carve(true, false),
-            BOTH_WAYS,
-            "solids-second",
-        );
+        refused_in(&world, h, source, carve(true, false), BOTH_WAYS, "solids-second");
     }
 }
 
@@ -252,25 +157,11 @@ fn a_pick_of_the_stock_top_over_an_inward_floor_is_refused() {
         let part = || inward(grid(L, 9.8, 10.0), heights);
         let (world, h) = job(part());
         let top = top_face(&world);
-        refused_in(
-            &world,
-            h,
-            top,
-            carve(true, false),
-            PICKED,
-            &format!("inward-pick-{tag}"),
-        );
+        refused_in(&world, h, top, carve(true, false), PICKED, &format!("inward-pick-{tag}"));
         let (world, h) = job(part());
         let mut picks = letter_rim(&world, "part", 10.0);
         picks.push(stock_face(&world, 0));
-        refused_in(
-            &world,
-            h,
-            SrcRef::Selection(picks),
-            carve(true, false),
-            PICKED,
-            &format!("inward-island-{tag}"),
-        );
+        refused_in(&world, h, SrcRef::Selection(picks), carve(true, false), PICKED, &format!("inward-island-{tag}"));
     }
 }
 
@@ -306,22 +197,9 @@ fn a_picked_part_beside_the_stock_with_an_inward_floor_is_refused() {
     let (world, mut h) = job(grid(&[], 10.0, 10.0));
     second(&world, &mut h, part());
     let picks = vec![stock_face(&world, 0), flat_face(&world, "second".into(), 0)];
-    refused_in(
-        &world,
-        h,
-        SrcRef::Selection(picks),
-        carve(true, false),
-        BOTH_WAYS,
-        "inward-beside",
-    );
+    refused_in(&world, h, SrcRef::Selection(picks), carve(true, false), BOTH_WAYS, "inward-beside");
     let (world, mut h) = job(grid(&[], 10.0, 10.0));
     second(&world, &mut h, part());
     let top = top_face(&world);
-    posts(
-        &world,
-        &mut h,
-        top,
-        carve(true, false),
-        "inward-beside-not-picked",
-    );
+    posts(&world, &mut h, top, carve(true, false), "inward-beside-not-picked");
 }

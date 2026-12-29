@@ -88,13 +88,7 @@ pub fn held_centre(world: &World, held: Location) -> Option<Point3> {
             }
         }
     }
-    any.then(|| {
-        Point3::new(
-            0.5 * (lo[0] + hi[0]),
-            0.5 * (lo[1] + hi[1]),
-            0.5 * (lo[2] + hi[2]),
-        )
-    })
+    any.then(|| Point3::new(0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), 0.5 * (lo[2] + hi[2])))
 }
 
 /// A turn by `rot` from where the part sits NOW (#738): the step about
@@ -103,12 +97,7 @@ pub fn held_centre(world: &World, held: Location) -> Option<Point3> {
 /// a preset" and "Turn by" rows queue this, so they never discard what a
 /// face, three-point or axis pick did. An identity turn changes nothing
 /// (the command then says the setup already holds the part that way).
-pub fn turned_by(
-    world: &World,
-    setup: &str,
-    rot: [f64; 4],
-    pivot: TurnPivot,
-) -> Result<Option<Location>, String> {
+pub fn turned_by(world: &World, setup: &str, rot: [f64; 4], pivot: TurnPivot) -> Result<Option<Location>, String> {
     let held = setup_align::stored(world, setup).unwrap_or_default();
     if setup_align::is_identity_rot(rot) {
         return Ok(setup_align::stored(world, setup));
@@ -119,15 +108,9 @@ pub fn turned_by(
         TurnPivot::PartCentre => c,
     };
     let ro = quat_rotate_point(rot, o);
-    let step = Location {
-        pos: Point3::new(o.x - ro.x, o.y - ro.y, o.z - ro.z),
-        rot,
-    };
+    let step = Location { pos: Point3::new(o.x - ro.x, o.y - ro.y, o.z - ro.z), rot };
     let out = setup_align::compose(step, held);
-    let finite = [out.pos.x, out.pos.y, out.pos.z]
-        .iter()
-        .chain(&out.rot)
-        .all(|v| v.is_finite());
+    let finite = [out.pos.x, out.pos.y, out.pos.z].iter().chain(&out.rot).all(|v| v.is_finite());
     if !finite {
         return Err("the turn is not finite".into());
     }
@@ -137,17 +120,11 @@ pub fn turned_by(
 /// The alignment that holds the parts turned by `rot` (from as modelled)
 /// about `pivot`. All-zero angles are "as modelled" (`None`) whatever the
 /// pivot - the words a stored turn reads back as never hide a shift.
-pub fn turned(
-    world: &World,
-    setup: &str,
-    rot: [f64; 4],
-    pivot: TurnPivot,
-) -> Result<Option<Location>, String> {
+pub fn turned(world: &World, setup: &str, rot: [f64; 4], pivot: TurnPivot) -> Result<Option<Location>, String> {
     if setup_align::is_identity_rot(rot) {
         return Ok(None);
     }
-    let c = setup_align::part_centre(world)
-        .ok_or("there is no part to align - import a model first")?;
+    let c = setup_align::part_centre(world).ok_or("there is no part to align - import a model first")?;
     match pivot {
         TurnPivot::PartCentre => Ok(setup_align::about_centre(rot, c)),
         TurnPivot::WcsOrigin => {

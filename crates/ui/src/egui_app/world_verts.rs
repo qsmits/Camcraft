@@ -14,26 +14,20 @@ use crate::state::State;
 
 /// The facets, the shown pose and the cached world vertices of a body
 /// (#2834: the shade caches key on the first two).
-pub(super) fn model_src(
-    state: &State,
-    entity: &flecs_ecs::prelude::Entity,
-    by: [f64; 3],
-) -> Option<ModelSrc> {
+pub(super) fn model_src(state: &State, entity: &flecs_ecs::prelude::Entity, by: [f64; 3]) -> Option<ModelSrc> {
     let tris = model::facets_of(&state.world, entity)?;
     // #326: the part where the active setup holds it.
     let mut loc = camcraft_app::setup_align::view_pose(&state.world, entity).unwrap_or_default();
     loc.pos = Point3::new(loc.pos.x + by[0], loc.pos.y + by[1], loc.pos.z + by[2]);
     // #2047: a ring drag's preview turns the shown pose about the centre.
     if state.body_turn.is_some()
-        && let Some(turn) = model::name_of(&state.world, entity)
-            .and_then(|n| crate::turn_drag::preview_turn(state, &n))
+        && let Some(turn) = model::name_of(&state.world, entity).and_then(|n| crate::turn_drag::preview_turn(state, &n))
     {
         loc = camcraft_app::setup_align::compose(turn, loc);
     }
     // #4565: the Model page's alignment draft previews its solved pose.
     if state.model_align.is_some()
-        && let Some(pose) = model::name_of(&state.world, entity)
-            .and_then(|n| crate::model_align_pick::preview_pose(state, &n))
+        && let Some(pose) = model::name_of(&state.world, entity).and_then(|n| crate::model_align_pick::preview_pose(state, &n))
     {
         loc = pose;
     }
@@ -52,31 +46,20 @@ pub(super) fn model_src(
     });
     // #4266: the body's work-turn bits (`NO_TURN` until the scene sets
     // them - fixed steel and no-playhead frames keep them).
-    Some(ModelSrc {
-        facets: tris,
-        pose,
-        view: crate::work_turn::NO_TURN,
-        verts: cached,
-    })
+    Some(ModelSrc { facets: tris, pose, view: crate::work_turn::NO_TURN, verts: cached })
 }
 
 /// Keep the current picture while the new model is indexed. A click
 /// still takes the exact live pick path, never a delayed hover.
 pub(super) fn hover_ready(ctx: &egui::Context, state: &mut State) -> bool {
-    let indexing = state
-        .frame_cache
-        .preparing_picks
-        .load(std::sync::atomic::Ordering::Relaxed);
+    let indexing = state.frame_cache.preparing_picks.load(std::sync::atomic::Ordering::Relaxed);
     #[cfg(test)]
     let indexing = indexing || state.frame_cache.hold_picks;
     if indexing {
         ctx.request_repaint_after(std::time::Duration::from_millis(16));
         state.hover = None;
         state.hover_mesh = None;
-        state
-            .frame_cache
-            .preparing_since
-            .get_or_insert_with(camcraft_app::clock::Instant::now);
+        state.frame_cache.preparing_since.get_or_insert_with(camcraft_app::clock::Instant::now);
     } else {
         state.frame_cache.preparing_since = None;
     }

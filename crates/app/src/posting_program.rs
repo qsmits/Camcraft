@@ -30,9 +30,7 @@ pub const PROGRAM_COMMENT_REFUSED: &[char] = &['(', ')', '%', ';', '*'];
 /// The document's program identity; the default when never set.
 #[must_use]
 pub fn program_info(world: &World) -> ProgramInfo {
-    world
-        .try_get::<&ProgramInfo>(|p| p.clone())
-        .unwrap_or_default()
+    world.try_get::<&ProgramInfo>(|p| p.clone()).unwrap_or_default()
 }
 
 /// Write the singleton. For `SetProgramInfo` and the project reader only.
@@ -45,14 +43,8 @@ pub fn program_info_set(world: &World, next: ProgramInfo) {
 /// ([`check`]): a normalised value can still be refused.
 #[must_use]
 pub fn normalised(info: ProgramInfo) -> ProgramInfo {
-    let comment = info
-        .comment
-        .map(|c| c.trim().to_owned())
-        .filter(|c| !c.is_empty());
-    ProgramInfo {
-        number: info.number,
-        comment,
-    }
+    let comment = info.comment.map(|c| c.trim().to_owned()).filter(|c| !c.is_empty());
+    ProgramInfo { number: info.number, comment }
 }
 
 /// Every dialect-independent rule, refused by name: the number in
@@ -64,16 +56,12 @@ pub fn check(info: &ProgramInfo) -> Result<(), String> {
     if let Some(n) = info.number
         && !(1..=PROGRAM_NUMBER_MAX).contains(&n)
     {
-        return Err(format!(
-            "program number {n} is outside 1 to {PROGRAM_NUMBER_MAX} (O0001-O9999)"
-        ));
+        return Err(format!("program number {n} is outside 1 to {PROGRAM_NUMBER_MAX} (O0001-O9999)"));
     }
     if let Some(c) = &info.comment {
         let len = c.chars().count();
         if len > PROGRAM_COMMENT_MAX {
-            return Err(format!(
-                "program comment is {len} characters - at most {PROGRAM_COMMENT_MAX}"
-            ));
+            return Err(format!("program comment is {len} characters - at most {PROGRAM_COMMENT_MAX}"));
         }
         if let Some(bad) = c.chars().find(|ch| !(' '..='~').contains(ch)) {
             return Err(format!(
@@ -81,9 +69,7 @@ pub fn check(info: &ProgramInfo) -> Result<(), String> {
             ));
         }
         if let Some(bad) = c.chars().find(|ch| PROGRAM_COMMENT_REFUSED.contains(ch)) {
-            return Err(format!(
-                "program comment holds '{bad}', which ends a comment or a block on a control"
-            ));
+            return Err(format!("program comment holds '{bad}', which ends a comment or a block on a control"));
         }
     }
     Ok(())
@@ -96,18 +82,15 @@ pub fn parse_number(text: &str) -> Result<Option<u32>, String> {
     let t = text.trim();
     let digits = t.strip_prefix(['O', 'o']).unwrap_or(t);
     if digits.is_empty() {
-        return if t.is_empty() {
-            Ok(None)
-        } else {
-            Err("program number \"O\" has no digits".to_owned())
-        };
+        return if t.is_empty() { Ok(None) } else { Err("program number \"O\" has no digits".to_owned()) };
     }
     if !digits.chars().all(|c| c.is_ascii_digit()) {
         return Err(format!("program number \"{t}\" is not a whole number"));
     }
-    digits.parse::<u32>().map(Some).map_err(|_| {
-        format!("program number \"{t}\" is outside 1 to {PROGRAM_NUMBER_MAX} (O0001-O9999)")
-    })
+    digits
+        .parse::<u32>()
+        .map(Some)
+        .map_err(|_| format!("program number \"{t}\" is outside 1 to {PROGRAM_NUMBER_MAX} (O0001-O9999)"))
 }
 
 /// What the script reads for program `index` (1-based) of a post: the
@@ -116,22 +99,14 @@ pub fn parse_number(text: &str) -> Result<Option<u32>, String> {
 /// wrapped onto another program's number.
 pub fn program_id(info: &ProgramInfo, index: usize) -> Result<ProgramId, String> {
     let base = info.number.unwrap_or(1);
-    let step = u32::try_from(index.saturating_sub(1))
-        .map_err(|_| "too many programs to number".to_owned())?;
-    let number = base
-        .checked_add(step)
-        .ok_or_else(|| "too many programs to number".to_owned())?;
+    let step = u32::try_from(index.saturating_sub(1)).map_err(|_| "too many programs to number".to_owned())?;
+    let number = base.checked_add(step).ok_or_else(|| "too many programs to number".to_owned())?;
     if info.number.is_some() && number > PROGRAM_NUMBER_MAX {
         return Err(format!(
             "program {index} would be number {number}, past O{PROGRAM_NUMBER_MAX} - state a lower program number"
         ));
     }
-    Ok(ProgramId {
-        number,
-        numbered: info.number.is_some(),
-        comment: info.comment.clone().unwrap_or_default(),
-        notes: Vec::new(),
-    })
+    Ok(ProgramId { number, numbered: info.number.is_some(), comment: info.comment.clone().unwrap_or_default(), notes: Vec::new() })
 }
 
 /// [`program_id`] of the document's own identity, with the header notes
@@ -150,21 +125,11 @@ pub fn document_program_id_for_setups(
 }
 
 /// [`document_program_id_for_setups`] of a file that holds only `op`.
-pub fn document_program_id_for_op(
-    world: &World,
-    index: usize,
-    setups: &[String],
-    op: Option<&str>,
-) -> Result<ProgramId, String> {
+pub fn document_program_id_for_op(world: &World, index: usize, setups: &[String], op: Option<&str>) -> Result<ProgramId, String> {
     let mut id = program_id(&program_info(world), index)?;
     id.notes = crate::fidelity_note::program_notes(world);
-    id.notes.extend(crate::operation::exact_ride::program_notes(
-        world, setups, op,
-    ));
-    id.notes
-        .extend(super::wcs_rotation_bake::bake_yaw_header_notes(
-            world, setups,
-        ));
+    id.notes.extend(crate::operation::exact_ride::program_notes(world, setups, op));
+    id.notes.extend(super::wcs_rotation_bake::bake_yaw_header_notes(world, setups));
     Ok(id)
 }
 
@@ -196,13 +161,7 @@ pub fn klartext_program_comment(info: &ProgramInfo) -> Result<Option<String>, St
     Ok(info.comment.map(|comment| {
         comment
             .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || " _.-".contains(c) {
-                    c
-                } else {
-                    ' '
-                }
-            })
+            .map(|c| if c.is_ascii_alphanumeric() || " _.-".contains(c) { c } else { ' ' })
             .collect::<String>()
             .trim()
             .to_owned()
@@ -215,11 +174,7 @@ pub fn klartext_program_comment(info: &ProgramInfo) -> Result<Option<String>, St
 /// each file (its posted text does not change).
 #[must_use]
 pub fn mount_program_index(post: Option<&crate::schema::PostRef>, k: usize) -> usize {
-    if post.and_then(super::post_name) == Some(KLARTEXT_POST) {
-        k
-    } else {
-        1
-    }
+    if post.and_then(super::post_name) == Some(KLARTEXT_POST) { k } else { 1 }
 }
 
 /// #7049: the file-to-program map of a one-file-per-mount export of the
@@ -235,11 +190,7 @@ pub fn posted_program_names(world: &World) -> Result<Vec<(String, String)>, Stri
     let info = program_info(world);
     let mut out = Vec::new();
     for (k, mount) in mounts.iter().enumerate().filter(|_| mounts.len() > 1) {
-        if let Some(name) = posted_program_name(
-            &mount.post,
-            &info,
-            mount_program_index(Some(&mount.post), k + 1),
-        )? {
+        if let Some(name) = posted_program_name(&mount.post, &info, mount_program_index(Some(&mount.post), k + 1))? {
             out.push((mount.setups.join(", "), name));
         }
     }

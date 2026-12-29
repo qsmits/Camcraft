@@ -36,51 +36,23 @@ pub(super) struct LayeredCurve {
 }
 
 /// Keep `curve` of a block body for its placement. One vertex is counted, as for a circle.
-pub(super) fn defer(
-    state: &mut State,
-    layer: &str,
-    curve: CurveDef,
-    kind: &str,
-) -> Result<(), DxfError> {
+pub(super) fn defer(state: &mut State, layer: &str, curve: CurveDef, kind: &str) -> Result<(), DxfError> {
     state.vertex(kind)?;
     let at = state.doc.primitives.len();
-    state.curves.push(LayeredCurve {
-        layer: layer.into(),
-        curve,
-        at,
-    });
+    state.curves.push(LayeredCurve { layer: layer.into(), curve, at });
     Ok(())
 }
 
 /// `curve` placed by `m` and laid as tangent arcs in world units.
-pub(super) fn place_curve(
-    state: &mut State,
-    m: &Affine,
-    curve: &CurveDef,
-    context: &str,
-) -> Result<Vec<Primitive>, DxfError> {
+pub(super) fn place_curve(state: &mut State, m: &Affine, curve: &CurveDef, context: &str) -> Result<Vec<Primitive>, DxfError> {
     match curve {
-        CurveDef::Ellipse {
-            c,
-            major,
-            minor,
-            start,
-            sweep,
-            full,
-        } => {
+        CurveDef::Ellipse { c, major, minor, start, sweep, full } => {
             let center = m.point(*c, context)?;
-            conic(
-                state,
-                center,
-                (m.linear(major.0, major.1), m.linear(minor.0, minor.1)),
-                (*start, *sweep, *full),
-                context,
-            )
+            conic(state, center, (m.linear(major.0, major.1), m.linear(minor.0, minor.1)), (*start, *sweep, *full), context)
         }
         CurveDef::Spline(curve) => {
             let placed = curve.mapped(|p| m.point(p, context))?;
-            let out =
-                spline_arcs(state, &placed).map_err(|e| DxfError(format!("{context}: {}", e.0)))?;
+            let out = spline_arcs(state, &placed).map_err(|e| DxfError(format!("{context}: {}", e.0)))?;
             if out.is_empty() {
                 return Err(error(context, "placed curve has zero length"));
             }

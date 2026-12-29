@@ -48,9 +48,7 @@ pub(super) fn uncovered_tops(
     let mut cover = |want: &[Layer]| {
         let mut c = 0;
         for column in want.chunk_by(|a, b| a.0 == b.0) {
-            let Some(k) = column.first().map(|l| l.0) else {
-                continue;
-            };
+            let Some(k) = column.first().map(|l| l.0) else { continue };
             c += have[c..].partition_point(|l| l.0 < k);
             let held = &have[c..c + have[c..].partition_point(|l| l.0 == k)];
             if let Some(top) = column.iter().find_map(|l| past(l.1, l.2, held)) {
@@ -76,10 +74,7 @@ fn turns(column: &[Surface]) -> Vec<Surface> {
 /// Are the two the same facets, one by one?
 pub(super) fn is_same(a: &[Triangle], b: &[Triangle]) -> bool {
     let near = |p: Point3, q: Point3| sub(p, q).iter().all(|d| d.abs() <= UNDER);
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(f, g)| near(f.a, g.a) && near(f.b, g.b) && near(f.c, g.c))
+    a.len() == b.len() && a.iter().zip(b).all(|(f, g)| near(f.a, g.a) && near(f.b, g.b) && near(f.c, g.c))
 }
 
 /// The solid layers of one closed body of a declared stock, by column, and the
@@ -100,16 +95,8 @@ fn body_layers(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Layer> {
 /// The layers of one column of a closed body; `None` where its surfaces do not go in and out in turn.
 fn in_turn(column: &[Surface]) -> Option<Vec<Layer>> {
     let turns = turns(column);
-    let ok =
-        turns.len().is_multiple_of(2) && turns.iter().enumerate().all(|(i, t)| t.2 == (i % 2 == 0));
-    ok.then(|| {
-        turns
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|[top, bottom]| (top.0, top.1, bottom.1))
-            .collect()
-    })
+    let ok = turns.len().is_multiple_of(2) && turns.iter().enumerate().all(|(i, t)| t.2 == (i % 2 == 0));
+    ok.then(|| turns.as_chunks::<2>().0.iter().map(|[top, bottom]| (top.0, top.1, bottom.1)).collect())
 }
 
 /// The layers that are surely solid, by column and the highest first, for a proof that needs material (#9331): the strict side is
@@ -123,11 +110,7 @@ pub(super) fn sure_layers(bodies: &[Vec<Triangle>], xs: &[f64], ys: &[f64]) -> V
     for body in bodies {
         for column in surfaces(body, xs, ys).chunk_by(|a, b| a.0 == b.0) {
             match in_turn(column) {
-                Some(layers) => ends.extend(
-                    layers
-                        .iter()
-                        .flat_map(|l| [(l.0, l.1, true), (l.0, l.2, false)]),
-                ),
+                Some(layers) => ends.extend(layers.iter().flat_map(|l| [(l.0, l.1, true), (l.0, l.2, false)])),
                 None => column.iter().for_each(|s| unknown[s.0] = true),
             }
         }
@@ -139,11 +122,7 @@ pub(super) fn sure_layers(bodies: &[Vec<Triangle>], xs: &[f64], ys: &[f64]) -> V
     for column in ends.chunk_by(|a, b| a.0 == b.0) {
         let mut deep = 0_usize;
         for pair in column.windows(2) {
-            deep = if pair[0].2 {
-                deep + 1
-            } else {
-                deep.saturating_sub(1)
-            };
+            deep = if pair[0].2 { deep + 1 } else { deep.saturating_sub(1) };
             let (k, top, bottom) = (pair[0].0, pair[0].1, pair[1].1);
             if deep != 1 || top <= bottom {
                 continue;
@@ -180,10 +159,7 @@ type Surface = (usize, f64, bool);
 fn surfaces(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<Surface> {
     // The facets of a mesh that is inside out face the other way.
     let origin = Point3::new(0.0, 0.0, 0.0);
-    let volume: f64 = facets
-        .iter()
-        .map(|f| dot(cross(sub(f.a, origin), sub(f.b, origin)), sub(f.c, origin)))
-        .sum();
+    let volume: f64 = facets.iter().map(|f| dot(cross(sub(f.a, origin), sub(f.b, origin)), sub(f.c, origin))).sum();
     let outward = volume >= 0.0;
     let mut met: Vec<Surface> = Vec::new();
     crossings(facets, xs, ys, |k, z, up| met.push((k, z, up == outward)));
@@ -245,11 +221,7 @@ fn dot(u: [f64; 3], v: [f64; 3]) -> f64 {
 }
 
 fn cross(u: [f64; 3], v: [f64; 3]) -> [f64; 3] {
-    [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ]
+    [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 }
 
 #[cfg(test)]

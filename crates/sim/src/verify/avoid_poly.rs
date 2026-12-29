@@ -31,13 +31,7 @@ pub(super) fn add_poly_for_atoms(
             Prof::Frus { .. } => Prof::Flat(a.rho_max()),
             p => p,
         };
-        let swept_atom = Atom {
-            z0: z_lo + a.z0,
-            z1: z_hi + a.z1,
-            prof,
-            cap: false,
-            seat: false,
-        };
+        let swept_atom = Atom { z0: z_lo + a.z0, z1: z_hi + a.z1, prof, cap: false, seat: false };
         let slab_lo = swept_atom.z0 - req;
         let slab_hi = swept_atom.z1 + req;
         if f_zhi < slab_lo || f_zlo > slab_hi {
@@ -48,10 +42,7 @@ pub(super) fn add_poly_for_atoms(
             continue;
         }
         let c_zlo = clipped.iter().map(|v| v[2]).fold(f64::INFINITY, f64::min);
-        let c_zhi = clipped
-            .iter()
-            .map(|v| v[2])
-            .fold(f64::NEG_INFINITY, f64::max);
+        let c_zhi = clipped.iter().map(|v| v[2]).fold(f64::NEG_INFINITY, f64::max);
         let rad = if c_zhi >= swept_atom.z0 && c_zlo <= swept_atom.z1 {
             a.rho_max() + req
         } else if c_zhi < swept_atom.z0 {
@@ -122,13 +113,7 @@ fn clip_z_slab(verts: &[[f64; 3]], slab_lo: f64, slab_hi: f64) -> Vec<[f64; 3]> 
         }
         let t0 = ((slab_lo - a[2]) / dz).clamp(0.0, 1.0);
         let t1 = ((slab_hi - a[2]) / dz).clamp(0.0, 1.0);
-        let lerp = |t: f64| {
-            [
-                a[0] + t * (b[0] - a[0]),
-                a[1] + t * (b[1] - a[1]),
-                a[2] + t * dz,
-            ]
-        };
+        let lerp = |t: f64| [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * dz];
         return vec![lerp(t0), lerp(t1)];
     }
     let clip_half = |pts: Vec<[f64; 3]>, keep: fn(f64, f64) -> bool, bound: f64| -> Vec<[f64; 3]> {
@@ -168,8 +153,7 @@ fn convex_hull_xy(pts: &mut Vec<Point2>) -> Vec<Point2> {
     if m <= 2 {
         return pts.clone();
     }
-    let cr =
-        |o: Point2, a: Point2, b: Point2| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    let cr = |o: Point2, a: Point2, b: Point2| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
     let mut h: Vec<Point2> = Vec::with_capacity(m * 2);
     for pass in 0..2 {
         let start = h.len();
@@ -202,10 +186,7 @@ fn dilate_convex_xy(hull: &[Point2], rad: f64) -> Result<Option<Region>, String>
                 Point2::new(c.x + r_outer * a.cos(), c.y + r_outer * a.sin())
             })
             .collect();
-        return Loop::new(ring)
-            .and_then(|l| Region::new(vec![l]))
-            .map(Some)
-            .map_err(|e| e.to_string());
+        return Loop::new(ring).and_then(|l| Region::new(vec![l])).map(Some).map_err(|e| e.to_string());
     }
     let m = hull.len();
     let mut out = Vec::new();
@@ -225,10 +206,7 @@ fn dilate_convex_xy(hull: &[Point2], rad: f64) -> Result<Option<Region>, String>
         for k in 0..=n {
             let a = n0 + sweep * (k as f64 / n as f64);
             let pt = Point2::new(cur.x + r_outer * a.cos(), cur.y + r_outer * a.sin());
-            if out
-                .last()
-                .is_none_or(|p: &Point2| (p.x - pt.x).hypot(p.y - pt.y) > 1e-9)
-            {
+            if out.last().is_none_or(|p: &Point2| (p.x - pt.x).hypot(p.y - pt.y) > 1e-9) {
                 out.push(pt);
             }
         }
@@ -236,10 +214,7 @@ fn dilate_convex_xy(hull: &[Point2], rad: f64) -> Result<Option<Region>, String>
     if out.len() < 3 {
         return Ok(None);
     }
-    Loop::new(out)
-        .and_then(|l| Region::new(vec![l]))
-        .map(Some)
-        .map_err(|e| e.to_string())
+    Loop::new(out).and_then(|l| Region::new(vec![l])).map(Some).map_err(|e| e.to_string())
 }
 
 fn outward_angle(a: Point2, b: Point2) -> f64 {
@@ -283,9 +258,7 @@ pub(super) fn xy_seg_poly_dist(a: [f64; 2], b: [f64; 2], poly3: &[[f64; 3]]) -> 
 }
 
 fn seg_seg_dist(a0: [f64; 2], a1: [f64; 2], b0: [f64; 2], b1: [f64; 2]) -> f64 {
-    let o = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
-        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
-    };
+    let o = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
     let (oa, ob, oc, od) = (o(a0, a1, b0), o(a0, a1, b1), o(b0, b1, a0), o(b0, b1, a1));
     if oa * ob < 0.0 && oc * od < 0.0 {
         return 0.0;
@@ -297,9 +270,7 @@ fn seg_seg_dist(a0: [f64; 2], a1: [f64; 2], b0: [f64; 2], b1: [f64; 2]) -> f64 {
 }
 
 fn pt_in_tri(p: [f64; 2], tri: &[[f64; 3]]) -> bool {
-    let o = |i: usize, j: usize| {
-        (tri[j][0] - tri[i][0]) * (p[1] - tri[i][1]) - (tri[j][1] - tri[i][1]) * (p[0] - tri[i][0])
-    };
+    let o = |i: usize, j: usize| (tri[j][0] - tri[i][0]) * (p[1] - tri[i][1]) - (tri[j][1] - tri[i][1]) * (p[0] - tri[i][0]);
     let (s0, s1, s2) = (o(0, 1), o(1, 2), o(2, 0));
     (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0) || (s0 <= 0.0 && s1 <= 0.0 && s2 <= 0.0)
 }

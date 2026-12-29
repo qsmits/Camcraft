@@ -137,13 +137,7 @@ fn a_bore_groove_up_to_the_floor_is_not_stock_beside_the_model() {
         ("square, past the floor", [(4.97, 12.0), (4.97, 10.0)]),
         ("sloped, under the floor", [(under, 11.5), (under, 10.5)]),
     ] {
-        let mut meridian = vec![
-            (3.0, 0.0),
-            (5.0, 0.0),
-            (5.0, 24.0),
-            (3.0, 24.0),
-            (3.0, 12.0),
-        ];
+        let mut meridian = vec![(3.0, 0.0), (5.0, 0.0), (5.0, 24.0), (3.0, 24.0), (3.0, 12.0)];
         meridian.extend(groove);
         meridian.extend([(3.0, 10.0), (3.0, 0.0)]);
         let part = revolve(16, &meridian);

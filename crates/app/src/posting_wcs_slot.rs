@@ -57,11 +57,7 @@ fn placement(world: &World, setup: Option<&str>, indexed: bool) -> Location {
         .and_then(|e| model::transform_of(world, &e))
         .unwrap_or_default();
     if let Some(turn) = crate::setup_align::alignment(world, setup).filter(|_| indexed) {
-        let d = Point3::new(
-            at.pos.x - turn.pos.x,
-            at.pos.y - turn.pos.y,
-            at.pos.z - turn.pos.z,
-        );
+        let d = Point3::new(at.pos.x - turn.pos.x, at.pos.y - turn.pos.y, at.pos.z - turn.pos.z);
         at.pos = quat_rotate_point(quat_conjugate(turn.rot), d);
     }
     at
@@ -97,11 +93,7 @@ pub(super) fn shared_word_problems(world: &World, indexed: bool) -> Vec<String> 
 /// file holds its own setups' registers, another machine's are its own).
 /// `None` is the whole program.
 #[must_use]
-pub(super) fn shared_word_problems_in(
-    world: &World,
-    only: Option<&[String]>,
-    indexed: bool,
-) -> Vec<String> {
+pub(super) fn shared_word_problems_in(world: &World, only: Option<&[String]>, indexed: bool) -> Vec<String> {
     // (slot, setup, placement, datum shift), first use in program order.
     let mut seen: Vec<(usize, String, Location, [f64; 3])> = Vec::new();
     let mut out: Vec<String> = Vec::new();
@@ -118,10 +110,7 @@ pub(super) fn shared_word_problems_in(
         // setup's WCS, so the placement comparison is unchanged.
         let slot = crate::part_in_spindle::station_of(world, setup, &op.tool)
             .and_then(Result::ok)
-            .map_or_else(
-                || wcs_slot(world, setup),
-                |(_, s)| s.work_offset.saturating_sub(1),
-            );
+            .map_or_else(|| wcs_slot(world, setup), |(_, s)| s.work_offset.saturating_sub(1));
         let name = crate::setup::effective(world, setup).unwrap_or_default();
         if only.is_some_and(|keep| !keep.contains(&name)) {
             continue;
@@ -151,11 +140,7 @@ pub(super) fn shared_word_problems_in(
                     here.pos.y,
                     here.pos.z,
                     word(world, setup, slot),
-                    if indexed {
-                        " (each carried back through its part turn: the trunnion turns the part about it)"
-                    } else {
-                        ""
-                    }
+                    if indexed { " (each carried back through its part turn: the trunnion turns the part about it)" } else { "" }
                 );
                 if !out.contains(&line) {
                     out.push(line);

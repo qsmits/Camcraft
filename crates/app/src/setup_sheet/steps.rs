@@ -46,11 +46,7 @@ fn runs(world: &World, ctx: Option<&str>) -> Vec<Run> {
                 run.ops.push(name);
                 run.minutes += minutes;
             }
-            _ => out.push(Run {
-                tool: op.tool.clone(),
-                ops: vec![name],
-                minutes,
-            }),
+            _ => out.push(Run { tool: op.tool.clone(), ops: vec![name], minutes }),
         }
         open = true;
     }
@@ -68,9 +64,7 @@ pub(super) fn steps(world: &World, ctx: Option<&str>) -> Vec<String> {
             continue;
         }
         loaded.push(&run.tool);
-        if let Some(t) =
-            model::find_by_name(world, &run.tool).and_then(|e| model::tool_of(world, &e))
-        {
+        if let Some(t) = model::find_by_name(world, &run.tool).and_then(|e| model::tool_of(world, &e)) {
             out.push(format!(
                 "Load tool {}: {}, diameter {} mm, flute length {} mm.",
                 run.tool,
@@ -82,10 +76,7 @@ pub(super) fn steps(world: &World, ctx: Option<&str>) -> Vec<String> {
     }
     if setup::wcs_entity(world, ctx).is_some() {
         let words = crate::setup_origin::origin_words(world, ctx, &|v| format!("{} mm", mm(v)));
-        out.push(format!(
-            "Set the work offset {}. Zero point: {words}.",
-            setup::wcs_name(world, ctx)
-        ));
+        out.push(format!("Set the work offset {}. Zero point: {words}.", setup::wcs_name(world, ctx)));
     }
     for run in &runs {
         out.push(format!(

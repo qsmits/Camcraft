@@ -59,37 +59,22 @@ impl ThreadInsert {
     /// operation's resolved pitch), `form`, internal unless `external`,
     /// over `holes`, by name; `None` when it can.
     #[must_use]
-    pub fn refusal(
-        &self,
-        pitch: f64,
-        form: crate::machining2d::ThreadForm,
-        external: bool,
-        holes: &[Hole],
-    ) -> Option<String> {
+    pub fn refusal(&self, pitch: f64, form: crate::machining2d::ThreadForm, external: bool, holes: &[Hole]) -> Option<String> {
         let (d, p) = (self.nominal_diameter, self.pitch);
         if !(d.is_finite() && d > 0.0 && p.is_finite() && p > 0.0) {
-            return Some(format!(
-                "the thread insert's nominal diameter {d} mm and pitch {p} mm must both be positive lengths"
-            ));
+            return Some(format!("the thread insert's nominal diameter {d} mm and pitch {p} mm must both be positive lengths"));
         }
         if external {
             return Some("a thread insert is declared on an internal thread only - an external thread has no insert".into());
         }
         if !form.is_iso60() {
-            return Some(format!(
-                "a wire thread insert's hole is a 60-degree thread - this mill cuts the {} form",
-                form.name()
-            ));
+            return Some(format!("a wire thread insert's hole is a 60-degree thread - this mill cuts the {} form", form.name()));
         }
         if (p - pitch).abs() > PITCH_TOL {
-            return Some(format!(
-                "the thread insert's pitch {p} mm is not the {pitch} mm pitch the thread is cut at"
-            ));
+            return Some(format!("the thread insert's pitch {p} mm is not the {pitch} mm pitch the thread is cut at"));
         }
         let Some(top) = self.minor_band_top() else {
-            return Some(format!(
-                "ISO 965-1 has no minor-diameter tolerance for a {p} mm pitch, so the insert's hole has no band to hold"
-            ));
+            return Some(format!("ISO 965-1 has no minor-diameter tolerance for a {p} mm pitch, so the insert's hole has no band to hold"));
         };
         let low = self.nominal_radius();
         holes.iter().find(|h| !(h.radius >= low - 1e-9 && h.radius <= top + 1e-9)).map(|h| {
@@ -112,76 +97,34 @@ mod tests {
     use crate::machining2d::ThreadForm;
 
     fn hole(radius: f64) -> Hole {
-        Hole {
-            xy: Point2::new(5.0, 5.0),
-            radius,
-            entry_z: 0.0,
-            floor_z: -8.0,
-            through: false,
-            stepped: false,
-        }
+        Hole { xy: Point2::new(5.0, 5.0), radius, entry_z: 0.0, floor_z: -8.0, through: false, stepped: false }
     }
 
     /// A synthetic M3 x 0.5 insert.
-    const M3: ThreadInsert = ThreadInsert {
-        nominal_diameter: 3.0,
-        pitch: 0.5,
-    };
+    const M3: ThreadInsert = ThreadInsert { nominal_diameter: 3.0, pitch: 0.5 };
 
     #[test]
     fn an_m3_sti_minor_lies_in_the_band() {
-        assert_eq!(
-            M3.refusal(0.5, ThreadForm::Iso60, false, &[hole(1.5648)]),
-            None
-        );
+        assert_eq!(M3.refusal(0.5, ThreadForm::Iso60, false, &[hole(1.5648)]), None);
         // The band: nominal r 1.5 up to the basic minor 1.5541 + TD1/2
         // (6H at 0.5 pitch: TD1 0.14).
         let top = M3.minor_band_top().expect("TD1 for 0.5");
-        assert!(
-            (top - (1.5 + 0.054_126_587_736_527_4 + 0.07)).abs() < 1e-9,
-            "{top}"
-        );
+        assert!((top - (1.5 + 0.054_126_587_736_527_4 + 0.07)).abs() < 1e-9, "{top}");
     }
 
     #[test]
     fn a_mismatched_or_out_of_band_insert_is_refused_by_name() {
-        let pitch = M3
-            .refusal(0.45, ThreadForm::Iso60, false, &[hole(1.5648)])
-            .expect("pitch");
+        let pitch = M3.refusal(0.45, ThreadForm::Iso60, false, &[hole(1.5648)]).expect("pitch");
         assert!(pitch.contains("pitch 0.5 mm is not the 0.45 mm"), "{pitch}");
-        assert!(
-            M3.refusal(0.5, ThreadForm::Whitworth55, false, &[hole(1.5648)])
-                .is_some()
-        );
-        assert!(
-            M3.refusal(0.5, ThreadForm::Iso60, true, &[hole(1.5648)])
-                .is_some()
-        );
+        assert!(M3.refusal(0.5, ThreadForm::Whitworth55, false, &[hole(1.5648)]).is_some());
+        assert!(M3.refusal(0.5, ThreadForm::Iso60, true, &[hole(1.5648)]).is_some());
         // A declared minor past the band would grant a cut past the STI hole.
-        let wide = M3
-            .refusal(0.5, ThreadForm::Iso60, false, &[hole(1.5648), hole(1.65)])
-            .expect("wide");
+        let wide = M3.refusal(0.5, ThreadForm::Iso60, false, &[hole(1.5648), hole(1.65)]).expect("wide");
         assert!(wide.contains("minor diameter 3.3000 mm"), "{wide}");
         // Under the nominal the hole is not the insert's.
-        assert!(
-            M3.refusal(0.5, ThreadForm::Iso60, false, &[hole(1.45)])
-                .is_some()
-        );
-        for bad in [
-            ThreadInsert {
-                nominal_diameter: 0.0,
-                ..M3
-            },
-            ThreadInsert {
-                pitch: f64::NAN,
-                ..M3
-            },
-        ] {
-            assert!(
-                bad.refusal(0.5, ThreadForm::Iso60, false, &[hole(1.5648)])
-                    .is_some(),
-                "{bad:?}"
-            );
+        assert!(M3.refusal(0.5, ThreadForm::Iso60, false, &[hole(1.45)]).is_some());
+        for bad in [ThreadInsert { nominal_diameter: 0.0, ..M3 }, ThreadInsert { pitch: f64::NAN, ..M3 }] {
+            assert!(bad.refusal(0.5, ThreadForm::Iso60, false, &[hole(1.5648)]).is_some(), "{bad:?}");
         }
     }
 
@@ -209,23 +152,11 @@ mod tests {
     #[test]
     fn an_old_thread_without_the_key_reads_and_writes_unchanged() {
         let old = crate::project::params_to_json(&thread(None));
-        assert!(
-            old["thread"].get("insert").is_none(),
-            "none declared, none written: {old}"
-        );
-        assert_eq!(
-            crate::project::params_from_stored_json(&old),
-            Ok(thread(None))
-        );
+        assert!(old["thread"].get("insert").is_none(), "none declared, none written: {old}");
+        assert_eq!(crate::project::params_from_stored_json(&old), Ok(thread(None)));
         let new = crate::project::params_to_json(&thread(Some(M3)));
-        assert_eq!(
-            new["thread"]["insert"],
-            serde_json::json!({ "nominal_diameter": 3.0, "pitch": 0.5 })
-        );
-        assert_eq!(
-            crate::project::params_from_stored_json(&new),
-            Ok(thread(Some(M3)))
-        );
+        assert_eq!(new["thread"]["insert"], serde_json::json!({ "nominal_diameter": 3.0, "pitch": 0.5 }));
+        assert_eq!(crate::project::params_from_stored_json(&new), Ok(thread(Some(M3))));
         // A misspelt key is refused, never read as no insert.
         let mut bad = new.clone();
         bad["thread"]["insert"] = serde_json::json!({ "nominal": 3.0, "pitch": 0.5 });

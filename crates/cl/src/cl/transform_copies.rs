@@ -16,11 +16,11 @@
 
 use crate::geometry::Point3;
 
-use crate::cl::moves::{Move, MoveKind, lattice};
+use crate::cl::moves::{lattice, Move, MoveKind};
 use crate::cl::path::Toolpath;
 use crate::cl::pose::is_vertical;
 
-use super::{TransformError, translate};
+use super::{translate, TransformError};
 
 /// The most copies one join makes: a larger pattern is an input error.
 pub const MAX_COPIES: usize = 10_000;
@@ -33,11 +33,7 @@ pub const MAX_COPIES: usize = 10_000;
 /// a plasma statement (its kerf records index one cut), and a tilted
 /// move (a straight-up rise is not a safe retract for a tilted tool).
 /// The records that [`translate`] refuses are refused too.
-pub fn copies(
-    tp: &Toolpath,
-    offsets: &[[f64; 3]],
-    link_z: f64,
-) -> Result<Toolpath, TransformError> {
+pub fn copies(tp: &Toolpath, offsets: &[[f64; 3]], link_z: f64) -> Result<Toolpath, TransformError> {
     if offsets.is_empty() || offsets.len() > MAX_COPIES {
         return Err(TransformError::BadInput("the copy count"));
     }
@@ -47,11 +43,7 @@ pub fn copies(
     if tp.plasma.is_some() {
         return Err(TransformError::PlasmaCut);
     }
-    if tp
-        .moves
-        .iter()
-        .any(|m| m.axis.is_some_and(|a| !is_vertical(&a)))
-    {
+    if tp.moves.iter().any(|m| m.axis.is_some_and(|a| !is_vertical(&a))) {
         return Err(TransformError::TiltedMove);
     }
     let mut out: Option<Toolpath> = None;
@@ -70,11 +62,7 @@ fn append(mut joined: Toolpath, next: Toolpath, link_z: f64) -> Toolpath {
     if let (Some(end), Some(start)) = (joined.end(), next.start()) {
         let z = link_z.max(end.z).max(start.z);
         let mut at = end;
-        for to in [
-            Point3::new(end.x, end.y, z),
-            Point3::new(start.x, start.y, z),
-            start,
-        ] {
+        for to in [Point3::new(end.x, end.y, z), Point3::new(start.x, start.y, z), start] {
             if to != at {
                 joined.moves.push(Move::new(MoveKind::Rapid, at, to, None));
                 at = to;

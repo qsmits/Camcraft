@@ -10,7 +10,7 @@
 //! positioning moves are protected); our own record names and text
 //! form, specced beside `docs/CNC-INTERMEDIATE.md`.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 use crate::cl::Toolpath;
@@ -63,22 +63,12 @@ pub(super) fn write_retreat(r: &RetreatRec) -> String {
 }
 
 /// `RETREAT dx dy dz EXPECT x y z F feed` (lengths in microns).
-pub(super) fn parse_retreat<'a>(
-    it: &mut impl Iterator<Item = &'a str>,
-) -> Result<RetreatRec, String> {
-    let delta = [
-        um(it.next(), "RETREAT X")?,
-        um(it.next(), "RETREAT Y")?,
-        um(it.next(), "RETREAT Z")?,
-    ];
+pub(super) fn parse_retreat<'a>(it: &mut impl Iterator<Item = &'a str>) -> Result<RetreatRec, String> {
+    let delta = [um(it.next(), "RETREAT X")?, um(it.next(), "RETREAT Y")?, um(it.next(), "RETREAT Z")?];
     if it.next() != Some("EXPECT") {
         return Err("RETREAT needs EXPECT after its delta".into());
     }
-    let expect = [
-        um(it.next(), "EXPECT X")?,
-        um(it.next(), "EXPECT Y")?,
-        um(it.next(), "EXPECT Z")?,
-    ];
+    let expect = [um(it.next(), "EXPECT X")?, um(it.next(), "EXPECT Y")?, um(it.next(), "EXPECT Z")?];
     if it.next() != Some("F") {
         return Err("RETREAT needs a feed (F)".into());
     }
@@ -86,11 +76,7 @@ pub(super) fn parse_retreat<'a>(
     if feed <= 0.0 {
         return Err("a RETREAT feed must be positive".into());
     }
-    Ok(RetreatRec {
-        delta,
-        expect,
-        feed,
-    })
+    Ok(RetreatRec { delta, expect, feed })
 }
 
 /// A protected positioning move (#174): a straight feed of a probe
@@ -134,32 +120,17 @@ pub fn guard_of(m: &crate::cl::Move) -> Result<Option<GuardRec>, String> {
     let feed = m
         .feed
         .filter(|f| f.is_finite() && *f > 0.0)
-        .ok_or_else(|| {
-            "probing: a probe path positioning feed states no feed rate - refused".to_string()
-        })?;
-    Ok(Some(GuardRec {
-        to: [m.to.x, m.to.y, m.to.z],
-        feed,
-    }))
+        .ok_or_else(|| "probing: a probe path positioning feed states no feed rate - refused".to_string())?;
+    Ok(Some(GuardRec { to: [m.to.x, m.to.y, m.to.z], feed }))
 }
 
 pub(super) fn write_guard(g: &GuardRec) -> String {
-    format!(
-        "GUARD {} {} {} F {}\n",
-        q(g.to[0]),
-        q(g.to[1]),
-        q(g.to[2]),
-        q(g.feed)
-    )
+    format!("GUARD {} {} {} F {}\n", q(g.to[0]), q(g.to[1]), q(g.to[2]), q(g.feed))
 }
 
 /// `GUARD x y z F feed` (lengths in microns).
 pub(super) fn parse_guard<'a>(it: &mut impl Iterator<Item = &'a str>) -> Result<GuardRec, String> {
-    let to = [
-        um(it.next(), "GUARD X")?,
-        um(it.next(), "GUARD Y")?,
-        um(it.next(), "GUARD Z")?,
-    ];
+    let to = [um(it.next(), "GUARD X")?, um(it.next(), "GUARD Y")?, um(it.next(), "GUARD Z")?];
     if it.next() != Some("F") {
         return Err("GUARD needs a feed (F)".into());
     }
@@ -192,7 +163,7 @@ pub struct FoundRec {
     pub sizes: Vec<FoundSizeRec>,
 }
 
-pub use super::probe_size::{FoundSizeRec, found_sizes};
+pub use super::probe_size::{found_sizes, FoundSizeRec};
 
 /// What the op asks of its measurements (the dump's context).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -214,10 +185,7 @@ impl TouchRec {
         m.insert("ExpectY".into(), json!(self.expect[1]));
         m.insert("ExpectZ".into(), json!(self.expect[2]));
         m.insert("Feed".into(), json!(self.feed));
-        m.insert(
-            "Measure".into(),
-            self.measure.map_or(json!(-1), |k| json!(k)),
-        );
+        m.insert("Measure".into(), self.measure.map_or(json!(-1), |k| json!(k)));
         m
     }
 }
@@ -226,10 +194,7 @@ impl FoundRec {
     pub fn props(&self) -> BTreeMap<String, Value> {
         let mut m = BTreeMap::new();
         m.insert("command".into(), json!("ProbeResult"));
-        m.insert(
-            "SetWorkOffset".into(),
-            self.set_wcs.map_or(json!(-1), |s| json!(s)),
-        );
+        m.insert("SetWorkOffset".into(), self.set_wcs.map_or(json!(-1), |s| json!(s)));
         m.insert("Tolerance".into(), json!(self.tol_mm));
         let axes: Vec<Value> = self
             .axes
@@ -253,8 +218,7 @@ impl FoundRec {
 pub fn found_axes(t: &Toolpath) -> Vec<FoundAxisRec> {
     let mut out: Vec<FoundAxisRec> = Vec::new();
     for p in t.probes.iter().filter(|p| p.is_sane(&t.moves)) {
-        let (Some(k), Some(d), Some(m)) = (p.measure, p.direction(&t.moves), t.moves.get(p.index))
-        else {
+        let (Some(k), Some(d), Some(m)) = (p.measure, p.direction(&t.moves), t.moves.get(p.index)) else {
             continue;
         };
         let c = [d.x.abs(), d.y.abs(), d.z.abs()];
@@ -272,11 +236,7 @@ pub fn found_axes(t: &Toolpath) -> Vec<FoundAxisRec> {
                 a.expected = (a.expected * n + v) / (n + 1.0);
                 a.measures.push(k);
             }
-            None => out.push(FoundAxisRec {
-                axis,
-                expected: v,
-                measures: vec![k],
-            }),
+            None => out.push(FoundAxisRec { axis, expected: v, measures: vec![k] }),
         }
     }
     out.sort_by_key(|a| a.axis);
@@ -312,11 +272,7 @@ pub(super) fn write_found(f: &FoundRec) -> String {
     };
     s.push_str(&format!(" TOL {}", q(f.tol_mm)));
     for a in &f.axes {
-        s.push_str(&format!(
-            " AXIS {} {}",
-            AXES.get(a.axis).copied().unwrap_or("X"),
-            q(a.expected)
-        ));
+        s.push_str(&format!(" AXIS {} {}", AXES.get(a.axis).copied().unwrap_or("X"), q(a.expected)));
         for k in &a.measures {
             s.push_str(&format!(" {k}"));
         }
@@ -328,9 +284,7 @@ pub(super) fn write_found(f: &FoundRec) -> String {
 
 fn um(tok: Option<&str>, what: &str) -> Result<f64, String> {
     let t = tok.ok_or_else(|| format!("{what} is missing"))?;
-    let v: f64 = t
-        .parse()
-        .map_err(|_| format!("{what} {t:?} is not a number"))?;
+    let v: f64 = t.parse().map_err(|_| format!("{what} {t:?} is not a number"))?;
     if !v.is_finite() {
         return Err(format!("{what} {t:?} is not finite"));
     }
@@ -339,19 +293,11 @@ fn um(tok: Option<&str>, what: &str) -> Result<f64, String> {
 
 /// `TOUCH x y z EXPECT x y z F feed M k|-` (lengths in microns).
 pub(super) fn parse_touch<'a>(it: &mut impl Iterator<Item = &'a str>) -> Result<TouchRec, String> {
-    let target = [
-        um(it.next(), "TOUCH X")?,
-        um(it.next(), "TOUCH Y")?,
-        um(it.next(), "TOUCH Z")?,
-    ];
+    let target = [um(it.next(), "TOUCH X")?, um(it.next(), "TOUCH Y")?, um(it.next(), "TOUCH Z")?];
     if it.next() != Some("EXPECT") {
         return Err("TOUCH needs EXPECT after its target".into());
     }
-    let expect = [
-        um(it.next(), "EXPECT X")?,
-        um(it.next(), "EXPECT Y")?,
-        um(it.next(), "EXPECT Z")?,
-    ];
+    let expect = [um(it.next(), "EXPECT X")?, um(it.next(), "EXPECT Y")?, um(it.next(), "EXPECT Z")?];
     if it.next() != Some("F") {
         return Err("TOUCH needs a feed (F)".into());
     }
@@ -364,30 +310,18 @@ pub(super) fn parse_touch<'a>(it: &mut impl Iterator<Item = &'a str>) -> Result<
     }
     let measure = match it.next() {
         Some("-") => None,
-        Some(k) => Some(
-            k.parse::<u32>()
-                .map_err(|_| format!("TOUCH measure {k:?}"))?,
-        ),
+        Some(k) => Some(k.parse::<u32>().map_err(|_| format!("TOUCH measure {k:?}"))?),
         None => return Err("TOUCH measure is missing".into()),
     };
-    Ok(TouchRec {
-        target,
-        expect,
-        feed,
-        measure,
-    })
+    Ok(TouchRec { target, expect, feed, measure })
 }
 
 /// `FOUND SET n|CONFIRM TOL tol (AXIS X|Y|Z expected k...)* (SIZE X|Y|Z span low high)*`.
-pub(super) fn parse_found<'a>(
-    it: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>,
-) -> Result<FoundRec, String> {
+pub(super) fn parse_found<'a>(it: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>) -> Result<FoundRec, String> {
     let set_wcs = match it.next() {
         Some("SET") => {
             let w = it.next().ok_or("FOUND SET needs a work offset slot")?;
-            let n = w
-                .parse::<u8>()
-                .map_err(|_| format!("FOUND SET slot {w:?}"))?;
+            let n = w.parse::<u8>().map_err(|_| format!("FOUND SET slot {w:?}"))?;
             if n > 5 {
                 return Err(format!("FOUND SET slot {n} is not one of G54..G59"));
             }
@@ -414,10 +348,7 @@ pub(super) fn parse_found<'a>(
             return Err(format!("FOUND expected AXIS or SIZE, found {w:?}"));
         }
         let name = it.next().ok_or("FOUND AXIS needs a letter")?;
-        let axis = AXES
-            .iter()
-            .position(|a| *a == name)
-            .ok_or_else(|| format!("FOUND AXIS {name:?}"))?;
+        let axis = AXES.iter().position(|a| *a == name).ok_or_else(|| format!("FOUND AXIS {name:?}"))?;
         let expected = um(it.next(), "FOUND expected")?;
         let mut measures = Vec::new();
         while let Some(k) = it.peek().and_then(|t| t.parse::<u32>().ok()) {
@@ -427,20 +358,11 @@ pub(super) fn parse_found<'a>(
         if measures.is_empty() {
             return Err(format!("FOUND AXIS {name} names no measurement"));
         }
-        axes.push(FoundAxisRec {
-            axis,
-            expected,
-            measures,
-        });
+        axes.push(FoundAxisRec { axis, expected, measures });
     }
     if axes.is_empty() {
         return Err("FOUND finds no axis".into());
     }
     super::probe_size::check(&sizes, &axes)?;
-    Ok(FoundRec {
-        set_wcs,
-        tol_mm,
-        axes,
-        sizes,
-    })
+    Ok(FoundRec { set_wcs, tol_mm, axes, sizes })
 }

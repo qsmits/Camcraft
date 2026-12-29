@@ -6,9 +6,7 @@
 //! Provenance: our own made-up parts after the issue's steps; no vendor
 //! material consulted.
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetWcsOrigin,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetWcsOrigin};
 use camcraft_app::drilling::Hole;
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, quat_from_euler};
@@ -38,10 +36,7 @@ fn quarter_turns() -> Vec<([f64; 3], [f64; 4])> {
         ([0.0; 3], issue),
         ([0.0; 3], quat_from_euler(0.0, 0.0, 90f64.to_radians())),
         ([0.0; 3], quat_from_euler(0.0, 0.0, 180f64.to_radians())),
-        (
-            [12.3, -4.56, 7.0],
-            quat_from_euler(0.0, 0.0, -90f64.to_radians()),
-        ),
+        ([12.3, -4.56, 7.0], quat_from_euler(0.0, 0.0, -90f64.to_radians())),
     ]
 }
 
@@ -54,49 +49,18 @@ fn crossing(w: &Warning) -> bool {
 fn d10_world(origin: [f64; 3], rot: [f64; 4]) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 120.0,
-                dy: 80.0,
-                dz: 40.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == D10)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 120.0, dy: 80.0, dz: 40.0 }, Default::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == D10).map(|(_, t)| t).expect("catalog tool");
     h.execute(&world, AddTool::new(&world, D10, tool).expect("add tool"));
     let pos = Point3::new(origin[0], origin[1], origin[2]);
-    h.execute(
-        &world,
-        SetWcsOrigin::new(&world, Location { pos, rot }).expect("place G54"),
-    );
+    h.execute(&world, SetWcsOrigin::new(&world, Location { pos, rot }).expect("place G54"));
     (world, h)
 }
 
 /// Generate `params` as op `name` from `src`: its verify warnings.
-fn generate(
-    world: &World,
-    h: &mut History,
-    name: &str,
-    src: SrcRef,
-    params: OpParams,
-) -> Vec<Warning> {
-    h.execute(
-        world,
-        CreateOperation::new(world, name, D10, src, params).expect("create op"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+fn generate(world: &World, h: &mut History, name: &str, src: SrcRef, params: OpParams) -> Vec<Warning> {
+    h.execute(world, CreateOperation::new(world, name, D10, src, params).expect("create op"));
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = model::find_by_name(world, name).expect("op");
     assert_eq!(operation::status_of(world, &e), OpStatus::Ok, "{name}");
     let tp = model::toolpath_of(world, &e).expect("toolpath");
@@ -121,10 +85,7 @@ fn ring_bore(hole_radius: f64, climb: bool, stepdown: f64, stock_to_leave: f64) 
         links: Links {
             level: Link::KeepDown,
             pass: Link::KeepDown,
-            approach: Approach {
-                helix_angle: 4.5,
-                ..Approach::DEFAULT
-            },
+            approach: Approach { helix_angle: 4.5, ..Approach::DEFAULT },
             ..Links::PLANAR
         },
         clearance_z: Height::fixed(50.0),
@@ -137,38 +98,18 @@ fn ring_bore(hole_radius: f64, climb: bool, stepdown: f64, stock_to_leave: f64) 
         plunge_feed: 800.0,
         climb,
         tolerance: 0.01,
-        holes: vec![Hole {
-            xy: Point2::new(0.0, 0.0),
-            radius: hole_radius,
-            entry_z: 40.0,
-            floor_z: 20.0,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![Hole { xy: Point2::new(0.0, 0.0), radius: hole_radius, entry_z: 40.0, floor_z: 20.0, through: false, stepped: false }],
         picks: Default::default(),
     }
 }
 
 /// The rough and the finish Bore under the G54 at `origin` turned by `rot`:
 /// each op's verify warnings.
-fn ring_bores_under(
-    origin: [f64; 3],
-    rot: [f64; 4],
-    hole_radius: f64,
-    climb: bool,
-) -> Vec<Vec<Warning>> {
+fn ring_bores_under(origin: [f64; 3], rot: [f64; 4], hole_radius: f64, climb: bool) -> Vec<Vec<Warning>> {
     let (world, mut h) = d10_world(origin, rot);
     [("Rough", 2.0, 0.3), ("Finish", 14.0, 0.0)]
         .into_iter()
-        .map(|(name, stepdown, leave)| {
-            generate(
-                &world,
-                &mut h,
-                name,
-                SrcRef::Stock,
-                ring_bore(hole_radius, climb, stepdown, leave),
-            )
-        })
+        .map(|(name, stepdown, leave)| generate(&world, &mut h, name, SrcRef::Stock, ring_bore(hole_radius, climb, stepdown, leave)))
         .collect()
 }
 
@@ -180,15 +121,9 @@ fn ring_bores_under(
 #[test]
 fn ring_bores_verify_the_same_under_a_quarter_turned_wcs() {
     let unturned = ring_bores_under([0.0; 3], IDENTITY_Q, 29.0, true);
-    assert!(
-        unturned.iter().all(|w| !w.iter().any(crossing)),
-        "unturned: {unturned:?}"
-    );
+    assert!(unturned.iter().all(|w| !w.iter().any(crossing)), "unturned: {unturned:?}");
     let turns = quarter_turns();
-    let turned: Vec<_> = turns
-        .iter()
-        .map(|&(origin, rot)| ring_bores_under(origin, rot, 29.0, true))
-        .collect();
+    let turned: Vec<_> = turns.iter().map(|&(origin, rot)| ring_bores_under(origin, rot, 29.0, true)).collect();
     assert_eq!(turned, vec![unturned; turns.len()], "G54s {turns:?}");
 }
 
@@ -199,21 +134,9 @@ fn ring_bores_verify_the_same_under_a_quarter_turned_wcs() {
 #[test]
 fn ring_bores_verify_the_same_under_an_off_quarter_turned_wcs() {
     let unturned = ring_bores_under([0.0; 3], IDENTITY_Q, 29.0, true);
-    assert!(
-        unturned.iter().all(|w| !w.iter().any(crossing)),
-        "unturned: {unturned:?}"
-    );
-    for (origin, deg) in [
-        ([0.0; 3], 30.0),
-        ([0.0; 3], 45.0),
-        ([12.3, -4.56, 7.0], -17.3f64),
-    ] {
-        let turned = ring_bores_under(
-            origin,
-            quat_from_euler(0.0, 0.0, deg.to_radians()),
-            29.0,
-            true,
-        );
+    assert!(unturned.iter().all(|w| !w.iter().any(crossing)), "unturned: {unturned:?}");
+    for (origin, deg) in [([0.0; 3], 30.0), ([0.0; 3], 45.0), ([12.3, -4.56, 7.0], -17.3f64)] {
+        let turned = ring_bores_under(origin, quat_from_euler(0.0, 0.0, deg.to_radians()), 29.0, true);
         assert_eq!(turned, unturned, "G54 at {origin:?} turned {deg} degrees");
     }
 }
@@ -231,12 +154,7 @@ fn ring_bores_verify_the_same_at_an_even_and_an_odd_ring_count() {
             unturned.iter().all(|w| !w.iter().any(crossing)),
             "radius {radius} climb {climb} unturned: {unturned:?}"
         );
-        let turned = ring_bores_under(
-            [0.0; 3],
-            quat_from_euler(0.0, 0.0, 30.0f64.to_radians()),
-            radius,
-            climb,
-        );
+        let turned = ring_bores_under([0.0; 3], quat_from_euler(0.0, 0.0, 30.0f64.to_radians()), radius, climb);
         assert_eq!(turned, unturned, "radius {radius} climb {climb}");
     }
 }
@@ -259,20 +177,10 @@ fn seven_pockets() -> Mesh {
     outline.push((-60.0, 0.0));
     let mut f: Vec<Triangle> = Vec::new();
     walls(&outline, 0.0, TOP, true, &mut f);
-    for (k, (x, y)) in ys
-        .windows(2)
-        .flat_map(|r| xs.windows(2).map(move |c| (c[0], r[0])))
-        .enumerate()
-    {
+    for (k, (x, y)) in ys.windows(2).flat_map(|r| xs.windows(2).map(move |c| (c[0], r[0]))).enumerate() {
         let cell = rect(x, y, x + 30.0, y + 40.0);
         let pocket = rect(x + 3.75, y + 5.0, x + 26.25, y + 35.0);
-        plate_cell(
-            &cell,
-            (k < 7).then_some((pocket.as_slice(), FLOOR)),
-            0.0,
-            TOP,
-            &mut f,
-        );
+        plate_cell(&cell, (k < 7).then_some((pocket.as_slice(), FLOOR)), 0.0, TOP, &mut f);
     }
     Mesh::from_facets(f)
 }
@@ -287,16 +195,9 @@ fn pocket_floors(world: &World) -> Vec<GeoSel> {
         .iter()
         .filter(|fa| {
             fa.normal[2] > 0.99
-                && fa.loops.iter().flat_map(|l| l.verts.iter()).all(|&v| {
-                    f.verts
-                        .get(v as usize)
-                        .is_some_and(|p| (p[2] - FLOOR).abs() < 1e-9)
-                })
+                && fa.loops.iter().flat_map(|l| l.verts.iter()).all(|&v| f.verts.get(v as usize).is_some_and(|p| (p[2] - FLOOR).abs() < 1e-9))
         })
-        .map(|fa| GeoSel {
-            entity: "part".into(),
-            feature: FeatureSel::Face(fa.id),
-        })
+        .map(|fa| GeoSel { entity: "part".into(), feature: FeatureSel::Face(fa.id) })
         .collect();
     assert_eq!(floors.len(), 7, "the seven pocket floors");
     floors
@@ -341,29 +242,13 @@ fn wall_contour(lead: Lead, links: Links) -> OpParams {
 fn wall_contours_under(origin: [f64; 3], rot: [f64; 4]) -> Vec<Vec<Warning>> {
     let (world, mut h) = d10_world(origin, rot);
     h.execute(&world, ImportModel::from_mesh("part", seven_pockets()));
-    let kept_down = Links {
-        level: Link::KeepDown,
-        pass: Link::KeepDown,
-        ..Links::PLANAR
-    };
-    let leads = [
-        Lead::None,
-        Lead::Arc { radius: 3.0 },
-        Lead::Tangential { radius: 2.0 },
-        Lead::Linear { length: 3.0 },
-        Lead::Perpendicular { length: 3.0 },
-    ];
+    let kept_down = Links { level: Link::KeepDown, pass: Link::KeepDown, ..Links::PLANAR };
+    let leads = [Lead::None, Lead::Arc { radius: 3.0 }, Lead::Tangential { radius: 2.0 }, Lead::Linear { length: 3.0 }, Lead::Perpendicular { length: 3.0 }];
     let mut out = Vec::new();
     for (k, lead) in leads.into_iter().enumerate() {
         for (j, links) in [Links::PLANAR, kept_down].into_iter().enumerate() {
             let name = format!("Walls {k}.{j}");
-            out.push(generate(
-                &world,
-                &mut h,
-                &name,
-                SrcRef::Selection(pocket_floors(&world)),
-                wall_contour(lead, links),
-            ));
+            out.push(generate(&world, &mut h, &name, SrcRef::Selection(pocket_floors(&world)), wall_contour(lead, links)));
         }
     }
     out
@@ -378,14 +263,8 @@ fn wall_contours_under(origin: [f64; 3], rot: [f64; 4]) -> Vec<Vec<Warning>> {
 #[test]
 fn pocket_wall_contour_verifies_the_same_under_a_quarter_turned_wcs() {
     let unturned = wall_contours_under([0.0; 3], IDENTITY_Q);
-    assert!(
-        unturned.iter().all(|w| !w.iter().any(crossing)),
-        "unturned: {unturned:?}"
-    );
+    assert!(unturned.iter().all(|w| !w.iter().any(crossing)), "unturned: {unturned:?}");
     let turns = quarter_turns();
-    let turned: Vec<_> = turns
-        .iter()
-        .map(|&(origin, rot)| wall_contours_under(origin, rot))
-        .collect();
+    let turned: Vec<_> = turns.iter().map(|&(origin, rot)| wall_contours_under(origin, rot)).collect();
     assert_eq!(turned, vec![unturned; turns.len()], "G54s {turns:?}");
 }

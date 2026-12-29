@@ -4,7 +4,7 @@
 //! may not fix it, and never gives the misplaced part's advice alone.
 //! Provenance: our own readings; no vendor material.
 
-use super::{SPINDLE_TOL, SpindleReading, refusal};
+use super::{refusal, SpindleReading, SPINDLE_TOL};
 
 fn reading(trusted: bool, outlier_share: f64) -> SpindleReading {
     SpindleReading {
@@ -33,10 +33,7 @@ fn an_untrusted_fit_is_refused_as_biased_naming_its_share() {
     ] {
         assert!(e.contains(s), "the untrusted refusal names '{s}': {e}");
     }
-    assert!(
-        !e.contains("move the work offset onto it"),
-        "a biased fit is not a misplaced part: {e}"
-    );
+    assert!(!e.contains("move the work offset onto it"), "a biased fit is not a misplaced part: {e}");
 }
 
 #[test]
@@ -49,16 +46,9 @@ fn an_untrusted_fit_never_shows_a_zero_share() {
 #[test]
 fn a_trusted_fit_off_the_spindle_is_refused_as_misplaced() {
     let e = refusal(&reading(true, 0.0), "G54").to_string();
-    for s in [
-        "is not the lathe spindle",
-        "0.137 mm off the G54 origin",
-        "move the work offset onto it",
-    ] {
+    for s in ["is not the lathe spindle", "0.137 mm off the G54 origin", "move the work offset onto it"] {
         assert!(e.contains(s), "the misplaced refusal names '{s}': {e}");
     }
     assert!(!e.contains("biased"), "{e}");
-    assert!(
-        !e.contains("set aside"),
-        "nothing set aside, nothing named: {e}"
-    );
+    assert!(!e.contains("set aside"), "nothing set aside, nothing named: {e}");
 }

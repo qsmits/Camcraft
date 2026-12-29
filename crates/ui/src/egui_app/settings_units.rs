@@ -15,19 +15,10 @@ pub(crate) const NEW_UNITS: &str = "Units of a new project";
 
 /// The Settings row: millimetres or inches for each new project.
 pub(crate) fn row(ui: &mut Ui, state: &mut State) {
-    let mut u = if state.session_prefs.library.new_project_inch {
-        Unit::Inches
-    } else {
-        Unit::Millimeters
-    };
+    let mut u = if state.session_prefs.library.new_project_inch { Unit::Inches } else { Unit::Millimeters };
     choice_line(ui, true, |ui| {
-        ui.label(NEW_UNITS).on_hover_text(
-            "A new project counts in this unit. A project that exists keeps its own.",
-        );
-        let opts = [
-            Seg::new(Unit::Millimeters, Unit::Millimeters.label()),
-            Seg::new(Unit::Inches, Unit::Inches.label()),
-        ];
+        ui.label(NEW_UNITS).on_hover_text("A new project counts in this unit. A project that exists keeps its own.");
+        let opts = [Seg::new(Unit::Millimeters, Unit::Millimeters.label()), Seg::new(Unit::Inches, Unit::Inches.label())];
         if kit_segments(ui, NEW_UNITS, &mut u, &opts, Look::Inline) {
             state.session_prefs.library.new_project_inch = u == Unit::Inches;
             state.persist_prefs();
@@ -56,10 +47,7 @@ mod tests {
             let mut state = with_inch(on);
             state.run(CommandKind::NewDocument);
             assert_eq!(units::of(&state.world), want);
-            assert!(
-                !state.history.can_undo() && !state.history.is_dirty(),
-                "the start of a document is no edit"
-            );
+            assert!(!state.history.can_undo() && !state.history.is_dirty(), "the start of a document is no edit");
         }
     }
 
@@ -67,8 +55,7 @@ mod tests {
     fn a_saved_project_keeps_its_own_unit() {
         let mut inch = with_inch(true);
         inch.run(CommandKind::NewDocument);
-        let path =
-            std::env::temp_dir().join(format!("camcraft-d38-{}.camproj", std::process::id()));
+        let path = std::env::temp_dir().join(format!("camcraft-d38-{}.camproj", std::process::id()));
         inch.run(CommandKind::SaveProjectFile(path.clone()));
         let mut state = with_inch(false);
         state.run(CommandKind::OpenProjectFile(path.clone()));

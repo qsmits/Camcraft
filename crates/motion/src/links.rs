@@ -13,9 +13,9 @@
 //! ours; no vendor material consulted (Clean-Room Protocol).
 
 pub use crate::approach::{Approach, Compensation, HOLE_EXISTS, TypedHole};
+pub use crate::feed_start::FeedStart;
 use crate::cl::{MoveKind, PathBuilder};
 use crate::entry::Entry3D;
-pub use crate::feed_start::FeedStart;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -103,10 +103,7 @@ impl Links {
     /// The 3-D roughing ladder's default: its pass links have always
     /// fed straight on where the chord is proved and hopped where not
     /// - keep-down with no length limit.
-    pub const ROUGH3D: Links = Links {
-        pass: Link::KeepDown,
-        ..Links::PLANAR
-    };
+    pub const ROUGH3D: Links = Links { pass: Link::KeepDown, ..Links::PLANAR };
 
     /// The motion a level change takes: the transition, or the entry.
     #[must_use]
@@ -128,9 +125,7 @@ impl Links {
             return Err("the ramp angle must be between 0 and 90 degrees");
         }
         if self.pass == Link::Auto {
-            return Err(
-                "the link between passes cannot be Auto: Auto is a level link of 2D Contour only",
-            );
+            return Err("the link between passes cannot be Auto: Auto is a level link of 2D Contour only");
         }
         if !(self.helix_pitch.is_finite() && self.helix_pitch >= 0.0) {
             return Err("the helix pitch must be zero (the entry's law) or positive");
@@ -177,11 +172,7 @@ impl LinkTally {
 
     /// The same, for a lift to the named `plane` (#3822).
     pub(crate) fn lift_to(&mut self, why: &'static str, plane: &'static str, at: Point2, z: f64) {
-        match self
-            .lifted
-            .iter_mut()
-            .find(|(w, p, ..)| *w == why && *p == plane)
-        {
+        match self.lifted.iter_mut().find(|(w, p, ..)| *w == why && *p == plane) {
             Some(slot) => slot.2 += 1,
             None => self.lifted.push((why, plane, 1, at, z)),
         }
@@ -192,9 +183,7 @@ impl LinkTally {
     pub(crate) fn say(&self, b: &mut PathBuilder, what: &str) {
         for (why, plane, n, at, z) in &self.lifted {
             let plain = match *why {
-                NOT_PROVED => {
-                    "staying down would have crossed passes on that plane or left the area proved safe"
-                }
+                NOT_PROVED => "staying down would have crossed passes on that plane or left the area proved safe",
                 TOO_LONG => "the link was longer than the maximum stay-down distance",
                 other => other,
             };
@@ -229,10 +218,7 @@ fn prefix(path: &[Point2], len: f64) -> Vec<Point2> {
         let d = (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
         if s + d >= len {
             let t = if d > 0.0 { (len - s) / d } else { 0.0 };
-            out.push(Point2::new(
-                w[0].x + (w[1].x - w[0].x) * t,
-                w[0].y + (w[1].y - w[0].y) * t,
-            ));
+            out.push(Point2::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t));
             return out;
         }
         s += d;
@@ -248,12 +234,7 @@ fn prefix(path: &[Point2], len: f64) -> Vec<Point2> {
 /// [`MAX_ZIG_LEGS`], or a number is not usable. Each leg is at most
 /// `max_leg` long (M11.3 B's maximum ramp length; `0` no cap): more
 /// out-and-back legs over a shorter stretch of the same cut.
-pub(crate) fn plan_zig_capped(
-    path: &[Point2],
-    dz: f64,
-    angle_deg: f64,
-    max_leg: f64,
-) -> Option<(Vec<Point2>, usize)> {
+pub(crate) fn plan_zig_capped(path: &[Point2], dz: f64, angle_deg: f64, max_leg: f64) -> Option<(Vec<Point2>, usize)> {
     plan_zig_legs(path, dz, angle_deg, max_leg, MAX_ZIG_LEGS)
 }
 
@@ -267,25 +248,12 @@ pub(crate) fn plan_zig_legs(
     max_legs: usize,
 ) -> Option<(Vec<Point2>, usize)> {
     let tan = angle_deg.to_radians().tan();
-    let avail: f64 = path
-        .windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-        .sum();
-    if !(dz.is_finite()
-        && dz > 0.0
-        && tan.is_finite()
-        && tan > 0.0
-        && avail.is_finite()
-        && avail > 1e-6)
-    {
+    let avail: f64 = path.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    if !(dz.is_finite() && dz > 0.0 && tan.is_finite() && tan > 0.0 && avail.is_finite() && avail > 1e-6) {
         return None;
     }
     let run = dz / tan;
-    let reach = if max_leg > 0.0 && max_leg.is_finite() {
-        avail.min(max_leg)
-    } else {
-        avail
-    };
+    let reach = if max_leg > 0.0 && max_leg.is_finite() { avail.min(max_leg) } else { avail };
     let n = (run / (2.0 * reach)).ceil().max(1.0);
     if n > max_legs as f64 {
         return None;
@@ -299,18 +267,8 @@ pub(crate) fn plan_zig_legs(
 /// along `pre` and back, Z falling linearly in travelled length, landing
 /// on `pre[0]` at `z_to` exactly. Every point lies on the cut itself,
 /// so the cutter center never leaves the path the level law proved.
-pub(crate) fn push_zig(
-    b: &mut PathBuilder,
-    pre: &[Point2],
-    n: usize,
-    z_from: f64,
-    z_to: f64,
-    feed: f64,
-) {
-    let lap: f64 = pre
-        .windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-        .sum();
+pub(crate) fn push_zig(b: &mut PathBuilder, pre: &[Point2], n: usize, z_from: f64, z_to: f64, feed: f64) {
+    let lap: f64 = pre.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
     let total = 2.0 * lap * n as f64;
     if !(total.is_finite() && total > 0.0) || pre.len() < 2 {
         return;
@@ -322,11 +280,7 @@ pub(crate) fn push_zig(
             for (j, w) in pts.windows(2).enumerate() {
                 s += (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
                 let last = k + 1 == n && half == 1 && j + 2 == pts.len();
-                let z = if last {
-                    z_to
-                } else {
-                    z_from - (z_from - z_to) * (s / total)
-                };
+                let z = if last { z_to } else { z_from - (z_from - z_to) * (s / total) };
                 b.push(MoveKind::Feed, Point3::new(w[1].x, w[1].y, z), Some(feed));
             }
         }

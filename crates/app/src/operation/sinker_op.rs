@@ -14,15 +14,15 @@ use crate::geometry::Triangle;
 use crate::machine::{ConditionField, Kind};
 use crate::machining2d::GenError;
 use crate::sinker::{SinkerDatum, SinkerParams};
-use crate::sinker_undersize::{SinkerPass, Undersize, inverted, judge, judge_outline};
+use crate::sinker_undersize::{inverted, judge, judge_outline, SinkerPass, Undersize};
 use crate::sinker_wear::burn_compensated_between;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
-use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::sinker_pass::PassRead;
 use super::types::{OpParams, SinkerBurnOp};
+use super::ResolvedHeights;
 
 /// The sinker draft: the carried heights (work top, and the model's
 /// bottom as the floor datum), a 5 mm burn from the work top at the
@@ -74,20 +74,10 @@ pub fn condition_gap(world: &World, setup: Option<&str>, op: &SinkerBurnOp) -> R
 ///
 /// # Errors
 /// [`condition_gap`]'s refusals.
-pub fn condition_gap_as(
-    world: &World,
-    setup: Option<&str>,
-    label: &str,
-    op: &SinkerBurnOp,
-) -> Result<f64, String> {
+pub fn condition_gap_as(world: &World, setup: Option<&str>, label: &str, op: &SinkerBurnOp) -> Result<f64, String> {
     let c = condition_as(world, setup, label, op, &[ConditionField::Gap])?;
     let machine = crate::setup_mount::machine_label(&crate::machine::of_setup(world, setup));
-    c.gap.ok_or_else(|| {
-        format!(
-            "machine {machine}: EDM condition {:?} states no spark gap",
-            op.condition.trim()
-        )
-    })
+    c.gap.ok_or_else(|| format!("machine {machine}: EDM condition {:?} states no spark gap", op.condition.trim()))
 }
 
 /// The Sinker Burn's condition with every field in `need` stated
@@ -152,9 +142,7 @@ pub fn condition_as(
 /// # Errors
 /// Each refusal above, in words.
 pub fn orbit_law(world: &World, setup: Option<&str>, op: &SinkerBurnOp) -> Result<(), String> {
-    let Some(o) = op.orbit.as_ref() else {
-        return Ok(());
-    };
+    let Some(o) = op.orbit.as_ref() else { return Ok(()) };
     let mounted = crate::machine::of_setup(world, setup);
     let label = crate::setup_mount::machine_label(&mounted);
     let kind = o.kind.word();
@@ -211,9 +199,7 @@ pub fn sinker_params(
         return Err(GenError::Invalid(why));
     }
     let (Some(top), Some(floor)) = (hs.top, hs.bottom) else {
-        return Err(GenError::Invalid(
-            "sinker burn: the work top and the cavity floor must both resolve".into(),
-        ));
+        return Err(GenError::Invalid("sinker burn: the work top and the cavity floor must both resolve".into()));
     };
     let model_floor = facets
         .iter()
@@ -263,10 +249,7 @@ pub(super) fn generate_sinker(
         (SinkerPass::Single, _) => None,
         (_, Some(r)) => Some(r.map_err(GenError::Invalid)?),
         (_, None) => {
-            return Err(GenError::Invalid(format!(
-                "sinker {}: its condition's undersize was never read",
-                op.pass.label()
-            )));
+            return Err(GenError::Invalid(format!("sinker {}: its condition's undersize was never read", op.pass.label())));
         }
     };
     if let Some(r) = &read {
@@ -283,11 +266,8 @@ pub(super) fn generate_sinker(
         p.stand = Some(if op.cavity_outline.is_empty() {
             judge(&u, op.condition.trim())?
         } else {
-            let outline = camcraft_tools::electrode::outline(tool).ok_or_else(|| {
-                GenError::Invalid(
-                    "sinker burn: a cavity outline requires an electrode outline".into(),
-                )
-            })?;
+            let outline = camcraft_tools::electrode::outline(tool)
+                .ok_or_else(|| GenError::Invalid("sinker burn: a cavity outline requires an electrode outline".into()))?;
             judge_outline(&u, &op.cavity_outline, outline, op.condition.trim())?
         });
     }
@@ -297,23 +277,12 @@ pub(super) fn generate_sinker(
     let ends = op.orbit_ends().map_err(GenError::Invalid)?;
     let path = burn_compensated_between(&p, &w, &ends)?;
     let mut warns = Vec::new();
-    if let Some(PassRead {
-        undersize,
-        rough: Some((_, rough)),
-    }) = read
+    if let Some(PassRead { undersize, rough: Some((_, rough)) }) = read
         && op.pass == SinkerPass::Finish
         && inverted(undersize, rough)
     {
-        let at = path
-            .moves
-            .iter()
-            .position(|m| m.kind == crate::cl::MoveKind::Feed)
-            .unwrap_or(0);
-        warns.push(Warning::SinkerFinishOrder {
-            at,
-            finish_mm: undersize,
-            rough_mm: rough,
-        });
+        let at = path.moves.iter().position(|m| m.kind == crate::cl::MoveKind::Feed).unwrap_or(0);
+        warns.push(Warning::SinkerFinishOrder { at, finish_mm: undersize, rough_mm: rough });
     }
     Ok((path, warns))
 }

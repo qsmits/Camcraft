@@ -26,11 +26,7 @@ fn an_empty_weight_family_is_bound_to_the_regular_faces() {
     assert!(weights_bound(&bound));
     let regular = bound.families.get(&FontFamily::Proportional).cloned();
     for family in sans_families() {
-        assert_eq!(
-            bound.families.get(&family).cloned(),
-            regular,
-            "{family:?} draws with the regular faces"
-        );
+        assert_eq!(bound.families.get(&family).cloned(), regular, "{family:?} draws with the regular faces");
     }
 }
 
@@ -41,9 +37,7 @@ fn fonts_without_a_regular_face_are_refused_by_name() {
     for family in sans_families() {
         fonts.families.remove(&family);
     }
-    let Err(why) = bind_weights(fonts) else {
-        panic!("fonts with no regular face were bound")
-    };
+    let Err(why) = bind_weights(fonts) else { panic!("fonts with no regular face were bound") };
     assert!(why.contains("font"), "the refusal says why: {why}");
 }
 
@@ -51,15 +45,9 @@ fn fonts_without_a_regular_face_are_refused_by_name() {
 fn the_card_page_margin_tops_up_the_kit_inset_at_the_sides() {
     let m = body_margin(egui::Margin::same(6));
     assert_eq!(m.top, 0, "no margin above: the kit's inset stands");
-    assert!(
-        m.bottom > 0 && m.bottom < 6,
-        "a small margin below, less than the window margin"
-    );
+    assert!(m.bottom > 0 && m.bottom < 6, "a small margin below, less than the window margin");
     let t = solidcraft_theme::Tokens::get();
-    assert!(
-        (f32::from(m.left) + t.space_4 - 6.0).abs() < 0.51,
-        "the side margin with the kit's inset is the window margin"
-    );
+    assert!((f32::from(m.left) + t.space_4 - 6.0).abs() < 0.51, "the side margin with the kit's inset is the window margin");
 }
 
 /// #7534: the Operation graph is a normal panel of the registry: it docks
@@ -72,10 +60,7 @@ fn the_operation_graph_is_a_dockable_resizable_panel() {
     for zone in [Zone::Left, Zone::Right, Zone::Bottom, Zone::Floating] {
         assert!(s.allowed_zones.contains(&zone), "it can go to {zone:?}");
     }
-    assert!(
-        s.min_size.width < s.default_size.width && s.default_size.width < s.max_size.width,
-        "the width resizes"
-    );
+    assert!(s.min_size.width < s.default_size.width && s.default_size.width < s.max_size.width, "the width resizes");
     assert!(s.min_size.height < s.max_size.height, "the height resizes");
     assert!(s.features.closable && s.features.collapsible && s.features.tabbable);
     assert!(registry().is_ok(), "the registry takes the new kind");

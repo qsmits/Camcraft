@@ -4,17 +4,17 @@
 use std::collections::HashSet;
 
 use camcraft_geometry::geometry::Point3;
-use camcraft_geometry::geometry::units::{MM_PER_INCH, Unit, from_display};
+use camcraft_geometry::geometry::units::{from_display, Unit, MM_PER_INCH};
 
-use crate::block::{DecodedBlock, PathControlG, StopOrEnd, decode_block};
+use crate::block::{decode_block, DecodedBlock, PathControlG, StopOrEnd};
 use crate::comp::CompState;
 use crate::cycle::ActiveCycle;
 use crate::domain::{check_feed, check_len, check_options};
 use crate::lexer::{ParsedLine, tokenize, tokenize_line};
 use crate::section::SectionBuilder;
 use crate::types::{
-    DwellEvent, FeedMode, GcodeError, LineMap, ModalState, MotionMode, MoveLine, ParseOptions,
-    ParsedProgram, ParsedSection, PathControlMode, ProgramEnd, StopEvent,
+    DwellEvent, FeedMode, GcodeError, LineMap, ModalState, MotionMode, MoveLine,
+    ParseOptions, ParsedProgram, ParsedSection, PathControlMode, ProgramEnd, StopEvent,
 };
 
 pub(crate) struct Interpreter<'a> {
@@ -136,12 +136,7 @@ impl<'a> Interpreter<'a> {
             match se {
                 StopOrEnd::Stop(kind) => {
                     self.refuse_while_held(line, "a program stop (M0/M1)")?;
-                    self.stops.push(StopEvent {
-                        line,
-                        kind,
-                        section: self.current.index,
-                        after_move,
-                    });
+                    self.stops.push(StopEvent { line, kind, section: self.current.index, after_move });
                 }
                 StopOrEnd::EndM2 => {
                     self.active_cycle = None;
@@ -216,10 +211,7 @@ impl<'a> Interpreter<'a> {
                     PathControlMode::Continuous { tolerance_mm: tol }
                 }
             };
-            self.path_tolerances.push(crate::types::PathToleranceEvent {
-                line,
-                mode: self.modal.path_control,
-            });
+            self.path_tolerances.push(crate::types::PathToleranceEvent { line, mode: self.modal.path_control });
         }
         if let Some(f) = b.f {
             if !f.is_finite() || f <= 0.0 {
@@ -255,9 +247,7 @@ impl<'a> Interpreter<'a> {
             return Err(GcodeError::UnsupportedCode {
                 line,
                 code: "G93".to_string(),
-                reason: format!(
-                    "{what} under G93 (inverse time) is not read; only a G1 line in the work offset is"
-                ),
+                reason: format!("{what} under G93 (inverse time) is not read; only a G1 line in the work offset is"),
             });
         }
         self.modal
@@ -358,11 +348,7 @@ fn run(
     Ok(interp.finish())
 }
 
-pub(crate) fn check_move_budget(
-    line: usize,
-    used: usize,
-    max_moves: usize,
-) -> Result<(), GcodeError> {
+pub(crate) fn check_move_budget(line: usize, used: usize, max_moves: usize) -> Result<(), GcodeError> {
     if used > max_moves {
         return Err(GcodeError::OutOfRange {
             line,

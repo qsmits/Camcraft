@@ -34,7 +34,7 @@ use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 use crate::path_picks::{PathPick, PathPicks, PickRole};
 
-use super::params::{Finish3DParams, FinishPattern, validate};
+use super::params::{validate, Finish3DParams, FinishPattern};
 use super::raster::{raster_pass_seamed, rings_and_tail};
 use super::support::build_sups;
 
@@ -54,10 +54,7 @@ impl RasterSeam {
     /// exit. A pick with a Z is read in 3D, a pick without one in XY.
     #[must_use]
     pub fn of(picks: &PathPicks) -> Self {
-        Self {
-            start: picks.first(PickRole::Start),
-            exit: picks.first(PickRole::Exit),
-        }
+        Self { start: picks.first(PickRole::Start), exit: picks.first(PickRole::Exit) }
     }
 
     /// No pick of either role.
@@ -89,13 +86,7 @@ fn reach(tool_diameter: f64) -> f64 {
 /// "start point (x, y)" or "exit point (x, y, z)", the refusals' lead.
 fn named(role: PickRole, p: &PathPick) -> String {
     match p.z {
-        Some(z) => format!(
-            "{} point ({:.3}, {:.3}, {:.3})",
-            role.word(),
-            p.xy.x,
-            p.xy.y,
-            z
-        ),
+        Some(z) => format!("{} point ({:.3}, {:.3}, {:.3})", role.word(), p.xy.x, p.xy.y, z),
         None => format!("{} point ({:.3}, {:.3})", role.word(), p.xy.x, p.xy.y),
     }
 }
@@ -129,16 +120,8 @@ fn corners(ps: &[&Pass], order: (bool, bool), r: f64) -> Option<(Point3, Point3)
 /// Orders the passes for the seam's picks and gives the ordered ends.
 /// An empty seam leaves `passes` as they are. `None` when no pass has a
 /// sample.
-pub(super) fn order(
-    seam: &RasterSeam,
-    passes: &mut [Pass],
-    r: f64,
-    tool_d: f64,
-) -> Result<Option<RasterEnds>, GenError> {
-    let live: Vec<&Pass> = passes
-        .iter()
-        .filter(|p| p.iter().any(|pc| !pc.is_empty()))
-        .collect();
+pub(super) fn order(seam: &RasterSeam, passes: &mut [Pass], r: f64, tool_d: f64) -> Result<Option<RasterEnds>, GenError> {
+    let live: Vec<&Pass> = passes.iter().filter(|p| p.iter().any(|pc| !pc.is_empty())).collect();
     let mut cands: Vec<((bool, bool), Point3, Point3)> = Vec::with_capacity(4);
     for o in ORDERS {
         if let Some((a, b)) = corners(&live, o, r) {
@@ -146,23 +129,13 @@ pub(super) fn order(
         }
     }
     let Some(&(_, a0, b0)) = cands.first() else {
-        if let Some((role, p)) = seam
-            .start
-            .map(|p| (PickRole::Start, p))
-            .or(seam.exit.map(|p| (PickRole::Exit, p)))
-        {
-            return Err(GenError::Invalid(format!(
-                "{}: the raster has no pass to read it on",
-                named(role, &p)
-            )));
+        if let Some((role, p)) = seam.start.map(|p| (PickRole::Start, p)).or(seam.exit.map(|p| (PickRole::Exit, p))) {
+            return Err(GenError::Invalid(format!("{}: the raster has no pass to read it on", named(role, &p))));
         }
         return Ok(None);
     };
     if seam.is_empty() {
-        return Ok(Some(RasterEnds {
-            start: a0,
-            exit: b0,
-        }));
+        return Ok(Some(RasterEnds { start: a0, exit: b0 }));
     }
     let lim = reach(tool_d);
     let (s, e) = (seam.start, seam.exit);
@@ -182,9 +155,7 @@ pub(super) fn order(
             return Err(far(PickRole::Exit, &p, &live, r, lim, |c| c.2));
         }
     }
-    let score = |c: &((bool, bool), Point3, Point3)| {
-        s.map_or(0.0, |p| gap(&p, c.1)) + e.map_or(0.0, |p| gap(&p, c.2))
-    };
+    let score = |c: &((bool, bool), Point3, Point3)| s.map_or(0.0, |p| gap(&p, c.1)) + e.map_or(0.0, |p| gap(&p, c.2));
     let mut best = cands[0];
     for c in &cands[1..] {
         if score(c) < score(&best) {
@@ -207,14 +178,7 @@ pub(super) fn order(
 }
 
 /// A pick farther than the reach from every corner of its role.
-fn far(
-    role: PickRole,
-    p: &PathPick,
-    live: &[&Pass],
-    r: f64,
-    lim: f64,
-    at: impl Fn(&((bool, bool), Point3, Point3)) -> Point3,
-) -> GenError {
+fn far(role: PickRole, p: &PathPick, live: &[&Pass], r: f64, lim: f64, at: impl Fn(&((bool, bool), Point3, Point3)) -> Point3) -> GenError {
     let near = ORDERS
         .iter()
         .filter_map(|&o| corners(live, o, r).map(|(a, b)| at(&(o, a, b))))
@@ -225,11 +189,7 @@ fn far(
          corner ({:.3}, {:.3}, {:.3}) stands {d:.3} mm away, farther than {lim:.3} mm (1.5 tool \
          diameters) - pick near a corner, or clear the {} point",
         named(role, p),
-        if role == PickRole::Start {
-            "start"
-        } else {
-            "end"
-        },
+        if role == PickRole::Start { "start" } else { "end" },
         q.x,
         q.y,
         q.z,
@@ -239,10 +199,7 @@ fn far(
 
 /// An exit pick that no order starting at the start pick ends near.
 fn inconsistent(p: &PathPick, starts: &[((bool, bool), Point3, Point3)], lim: f64) -> GenError {
-    let ends: Vec<String> = starts
-        .iter()
-        .map(|c| format!("({:.3}, {:.3}, {:.3})", c.2.x, c.2.y, c.2.z))
-        .collect();
+    let ends: Vec<String> = starts.iter().map(|c| format!("({:.3}, {:.3}, {:.3})", c.2.x, c.2.y, c.2.z)).collect();
     GenError::Invalid(format!(
         "{}: a raster that starts at the start point ends at {} - farther than {lim:.3} mm from the \
          exit point; the zigzag cannot end there without a change of its passes - pick near that \
@@ -258,11 +215,7 @@ fn inconsistent(p: &PathPick, starts: &[((bool, bool), Point3, Point3)], lim: f6
 /// automatic path. Returns the path and where the raster starts and
 /// ends (`None` when no shallow ground gives a pass). An empty `seam`
 /// is [`super::parallel`], byte for byte.
-pub fn parallel_seamed(
-    facets: &[Triangle],
-    p: &Finish3DParams,
-    seam: &RasterSeam,
-) -> Result<(Toolpath, Option<RasterEnds>), GenError> {
+pub fn parallel_seamed(facets: &[Triangle], p: &Finish3DParams, seam: &RasterSeam) -> Result<(Toolpath, Option<RasterEnds>), GenError> {
     if !matches!(p.pattern, FinishPattern::Parallel) {
         if seam.is_empty() {
             return Ok((super::raster::parallel(facets, p)?, None));
@@ -275,23 +228,9 @@ pub fn parallel_seamed(
     let r = p.tool_diameter * 0.5;
     let sups = build_sups(facets, r);
     let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-    let ends = raster_pass_seamed(
-        &mut b,
-        p,
-        r,
-        &sups,
-        (1.0, 0.0),
-        false,
-        p.tolerance,
-        seam,
-        None,
-        None,
-    )?;
+    let ends = raster_pass_seamed(&mut b, p, r, &sups, (1.0, 0.0), false, p.tolerance, seam, None, None)?;
     if ends.is_none()
-        && let Some((role, q)) = seam
-            .start
-            .map(|q| (PickRole::Start, q))
-            .or(seam.exit.map(|q| (PickRole::Exit, q)))
+        && let Some((role, q)) = seam.start.map(|q| (PickRole::Start, q)).or(seam.exit.map(|q| (PickRole::Exit, q)))
     {
         return Err(GenError::Invalid(format!(
             "{}: the raster has no pass to read it on - no shallow ground stands inside the depths",

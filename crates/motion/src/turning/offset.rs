@@ -155,9 +155,7 @@ pub fn profile_offset_in(
     s_hi: f64,
 ) -> Result<Vec<SR>, GenError> {
     if pts.len() < 2 {
-        return Err(GenError::Empty(
-            "the hole's wall has nothing to ride".into(),
-        ));
+        return Err(GenError::Empty("the hole's wall has nothing to ride".into()));
     }
     if d <= 0.0 || !d.is_finite() {
         return Err(GenError::Invalid(format!(
@@ -268,15 +266,7 @@ fn seg_claims(pts: &[SR], d: f64, side: f64) -> Vec<SegClaim> {
             let b = (w[1].1 - a) / (s1 - s0);
             let n = (1.0 + b * b).sqrt();
             let shift = -side * d * b / n;
-            SegClaim {
-                s0,
-                s1,
-                a,
-                b,
-                lift: side * d * n,
-                w0: s0 + shift,
-                w1: s1 + shift,
-            }
+            SegClaim { s0, s1, a, b, lift: side * d * n, w0: s0 + shift, w1: s1 + shift }
         })
         .collect()
 }

@@ -69,9 +69,7 @@ pub(super) fn clean_walk(pts: Vec<Point2>, closed: bool) -> Vec<Point2> {
     if pts.len() <= 2 {
         return pts;
     }
-    let Some(&first) = pts.first() else {
-        return pts;
-    };
+    let Some(&first) = pts.first() else { return pts };
     let Some(&last) = pts.last() else { return pts };
     let mut out = Vec::with_capacity(pts.len());
     out.push(first);
@@ -123,28 +121,9 @@ pub(super) fn fills(
     let lo_lev = RING.saturating_mul(j - 1);
     let hi_lev = RING.saturating_mul(j);
     let mut levels: BTreeMap<u32, Vec<(Vec<Point2>, Cut)>> = BTreeMap::new();
-    levels.insert(
-        lo_lev,
-        inner
-            .iter()
-            .cloned()
-            .map(|w| (w.clone(), Cut::new(w)))
-            .collect(),
-    );
-    levels.insert(
-        hi_lev,
-        outer
-            .iter()
-            .cloned()
-            .map(|w| (w.clone(), Cut::new(w)))
-            .collect(),
-    );
-    let ctx = FillCtx {
-        band,
-        material,
-        part_wall,
-        outer_edge,
-    };
+    levels.insert(lo_lev, inner.iter().cloned().map(|w| (w.clone(), Cut::new(w))).collect());
+    levels.insert(hi_lev, outer.iter().cloned().map(|w| (w.clone(), Cut::new(w))).collect());
+    let ctx = FillCtx { band, material, part_wall, outer_edge };
     split_band(&ctx, &mut levels, lo_lev, hi_lev, 0, &mut out)?;
     Ok(out)
 }
@@ -162,49 +141,26 @@ fn split_band(
     }
     let band = ctx.band;
     let d_at = |lev: u32| f64::from(lev) * band.step / f64::from(RING);
-    let lo_reg = if lo_lev == 0 {
-        band.hc.clone()
-    } else {
-        band.hc.offset(d_at(lo_lev))?
-    };
-    let ring = band
-        .hc
-        .offset(d_at(hi_lev))?
-        .difference(&lo_reg)?
-        .intersect(band.c)?;
-    let lo_walks: Vec<Vec<Point2>> = levels
-        .range(..=lo_lev)
-        .flat_map(|(_, v)| v.iter().map(|(w, _)| w.clone()))
-        .collect();
-    let hi_walks: Vec<Vec<Point2>> = levels
-        .range(hi_lev..)
-        .flat_map(|(_, v)| v.iter().map(|(w, _)| w.clone()))
-        .collect();
+    let lo_reg = if lo_lev == 0 { band.hc.clone() } else { band.hc.offset(d_at(lo_lev))? };
+    let ring = band.hc.offset(d_at(hi_lev))?.difference(&lo_reg)?.intersect(band.c)?;
+    let lo_walks: Vec<Vec<Point2>> = levels.range(..=lo_lev).flat_map(|(_, v)| v.iter().map(|(w, _)| w.clone())).collect();
+    let hi_walks: Vec<Vec<Point2>> = levels.range(hi_lev..).flat_map(|(_, v)| v.iter().map(|(w, _)| w.clone())).collect();
     let mut zone = if depth == 0 {
         gap(&ring, &lo_walks, &hi_walks, band.tool_r)?
     } else {
-        let swept = Region::sweep(&lo_walks, band.tool_r)?
-            .union(&Region::sweep(&hi_walks, band.tool_r)?)?;
+        let swept = Region::sweep(&lo_walks, band.tool_r)?.union(&Region::sweep(&hi_walks, band.tool_r)?)?;
         ring.difference(&swept)?
     };
     let hits = merge_flank_hits(ctx, levels, lo_lev, hi_lev);
     if !hits.is_empty() {
         let hit_zone = Region::sweep(&hits, HIT_PAD)?;
-        zone = if zone.is_empty() {
-            hit_zone
-        } else {
-            zone.union(&hit_zone)?
-        };
+        zone = if zone.is_empty() { hit_zone } else { zone.union(&hit_zone)? };
     }
     if zone.offset(-0.01)?.area().abs() <= ZONE_MIN {
         return Ok(());
     }
     let mid_lev = lo_lev + (hi_lev - lo_lev) / 2;
-    let reach = if hits.is_empty() {
-        band.tool_r
-    } else {
-        2.0 * band.tool_r
-    };
+    let reach = if hits.is_empty() { band.tool_r } else { 2.0 * band.tool_r };
     let half = level(band, d_at(mid_lev), &zone, reach, mid_lev)?;
     if half.is_empty() {
         return Ok(());
@@ -236,17 +192,11 @@ fn merge_flank_hits(
     let r_cut = CUT_MARGIN * tool_r;
     let cut_lo = |q: Point2, d: f64| {
         ctx.part_wall.iter().any(|c| c.near(q, d))
-            || levels
-                .range(..=lo_lev)
-                .flat_map(|(_, v)| v.iter())
-                .any(|(_, c)| c.near(q, d))
+            || levels.range(..=lo_lev).flat_map(|(_, v)| v.iter()).any(|(_, c)| c.near(q, d))
     };
     let cut_hi = |q: Point2, d: f64| {
         ctx.outer_edge.iter().any(|c| c.near(q, d))
-            || levels
-                .range(hi_lev..)
-                .flat_map(|(_, v)| v.iter())
-                .any(|(_, c)| c.near(q, d))
+            || levels.range(hi_lev..).flat_map(|(_, v)| v.iter()).any(|(_, c)| c.near(q, d))
     };
     let mut segs = Vec::new();
     let mut collect = |walk: &[Point2], cut_near: &dyn Fn(Point2, f64) -> bool| {
@@ -278,12 +228,7 @@ fn merge_flank_hits(
 /// The stock between two rings that a flank of one meets and the swath
 /// of the other leaves, or that neither swath reaches: either order of
 /// the walk cuts the full width there.
-fn gap(
-    ring: &Region,
-    inner: &[Vec<Point2>],
-    outer: &[Vec<Point2>],
-    tool_r: f64,
-) -> Result<Region, GenError> {
+fn gap(ring: &Region, inner: &[Vec<Point2>], outer: &[Vec<Point2>], tool_r: f64) -> Result<Region, GenError> {
     let near = |w: &[Vec<Point2>], r: f64| Region::sweep(w, r);
     let (i_flank, i_cut) = (near(inner, FLANK * tool_r)?, near(inner, tool_r)?);
     let (o_flank, o_cut) = (near(outer, FLANK * tool_r)?, near(outer, tool_r)?);
@@ -296,9 +241,7 @@ fn gap(
 /// A piece's walk, closed when the piece is a whole ring.
 pub(super) fn closed_walk(p: &Piece) -> Vec<Point2> {
     let mut w = p.pts.clone();
-    if p.closed
-        && let Some(&f) = w.first()
-    {
+    if p.closed && let Some(&f) = w.first() {
         w.push(f);
     }
     w
@@ -309,42 +252,25 @@ pub(super) fn closed_walk(p: &Piece) -> Vec<Point2> {
 /// `reach`, inside the cutter-centre area). Open pieces that end within
 /// `3.5 * tool_r` of `c`'s boundary extend to that boundary so pass
 /// links along the edge in air reach them without lifting.
-fn level(
-    band: &Band<'_>,
-    d: f64,
-    zone: &Region,
-    reach: f64,
-    lev: u32,
-) -> Result<Vec<Piece>, GenError> {
+fn level(band: &Band<'_>, d: f64, zone: &Region, reach: f64, lev: u32) -> Result<Vec<Piece>, GenError> {
     let base_near = zone.offset(reach)?.intersect(band.c)?;
     let mut out = Vec::new();
     for l in band.hc.offset(d)?.loops() {
         // As `level_rings::curves` walks ring `j`: the distance curve has
         // the cut side on its left, reversed for climb.
-        let walk: Vec<Point2> = if band.climb {
-            l.points().to_vec()
-        } else {
-            l.points().iter().rev().copied().collect()
-        };
+        let walk: Vec<Point2> = if band.climb { l.points().to_vec() } else { l.points().iter().rev().copied().collect() };
         let tails = tail_extension(band, &walk, &base_near)?;
         let near = if tails.is_empty() {
             base_near.clone()
         } else {
-            base_near
-                .union(&Region::sweep(&tails, 0.1)?)?
-                .intersect(band.c)?
+            base_near.union(&Region::sweep(&tails, 0.1)?)?.intersect(band.c)?
         };
         match near.clip_ring(&walk, true)? {
             RingClip::Whole => {
                 let pts = clean_walk(walk, true);
                 let len: f64 = pts.windows(2).map(|w| dist(w[0], w[1])).sum();
                 if pts.len() >= 3 || (pts.len() == 2 && len >= MIN_FILL) {
-                    out.push(Piece {
-                        level: lev,
-                        pts,
-                        closed: true,
-                        core: false,
-                    });
+                    out.push(Piece { level: lev, pts, closed: true, core: false });
                 }
             }
             RingClip::Pieces(ps) => {
@@ -352,12 +278,7 @@ fn level(
                     let pts = clean_walk(pts, false);
                     let len: f64 = pts.windows(2).map(|w| dist(w[0], w[1])).sum();
                     if pts.len() >= 2 && len >= MIN_FILL {
-                        out.push(Piece {
-                            level: lev,
-                            pts,
-                            closed: false,
-                            core: false,
-                        });
+                        out.push(Piece { level: lev, pts, closed: false, core: false });
                     }
                 }
             }
@@ -366,23 +287,14 @@ fn level(
     Ok(out)
 }
 
-fn tail_extension(
-    band: &Band<'_>,
-    walk: &[Point2],
-    near: &Region,
-) -> Result<Vec<Vec<Point2>>, GenError> {
+fn tail_extension(band: &Band<'_>, walk: &[Point2], near: &Region) -> Result<Vec<Vec<Point2>>, GenError> {
     let mut tails = Vec::new();
     let RingClip::Pieces(cands) = band.c.clip_ring(walk, true)? else {
         return Ok(tails);
     };
     let max_tail = 3.5 * band.tool_r;
     for cand in cands {
-        let inside: Vec<usize> = cand
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| near.contains(**p))
-            .map(|(i, _)| i)
-            .collect();
+        let inside: Vec<usize> = cand.iter().enumerate().filter(|(_, p)| near.contains(**p)).map(|(i, _)| i).collect();
         let (Some(&first), Some(&last)) = (inside.first(), inside.last()) else {
             continue;
         };
@@ -405,17 +317,15 @@ mod tests {
     use crate::machining2d::level_flanks::Material;
 
     fn circle(r: f64, from: f64, to: f64, n: u32) -> Vec<Point2> {
-        (0..=n)
-            .map(|k| {
-                let a = from + (to - from) * f64::from(k) / f64::from(n);
-                Point2::new(r * a.cos(), r * a.sin())
-            })
-            .collect()
+        (0..=n).map(|k| {
+            let a = from + (to - from) * f64::from(k) / f64::from(n);
+            Point2::new(r * a.cos(), r * a.sin())
+        })
+        .collect()
     }
 
     fn region(pts: Vec<Point2>) -> Region {
-        Region::new(vec![Loop::new(pts).unwrap_or_else(|e| panic!("{e:?}"))])
-            .unwrap_or_else(|e| panic!("{e:?}"))
+        Region::new(vec![Loop::new(pts).unwrap_or_else(|e| panic!("{e:?}"))]).unwrap_or_else(|e| panic!("{e:?}"))
     }
 
     /// #3788 pin: a band whose outer ring is whole needs no fill; a band
@@ -425,56 +335,20 @@ mod tests {
     fn a_band_with_a_ring_gap_gets_a_fill_and_a_whole_band_none() {
         let tau = std::f64::consts::TAU;
         let hc = region(circle(10.0, 0.0, tau, 255).into_iter().take(256).collect());
-        let c = region(vec![
-            Point2::new(-30.0, -30.0),
-            Point2::new(30.0, -30.0),
-            Point2::new(30.0, 30.0),
-            Point2::new(-30.0, 30.0),
-        ]);
+        let c = region(vec![Point2::new(-30.0, -30.0), Point2::new(30.0, -30.0), Point2::new(30.0, 30.0), Point2::new(-30.0, 30.0)]);
         let mat = Material::new(&c, None, 4.0).unwrap_or_else(|e| panic!("{e:?}"));
-        let band = Band {
-            c: &c,
-            hc: &hc,
-            stock: None,
-            j: 1,
-            step: 2.0,
-            tool_r: 4.0,
-            climb: true,
-        };
+        let band = Band { c: &c, hc: &hc, stock: None, j: 1, step: 2.0, tool_r: 4.0, climb: true };
         let inner = vec![circle(10.0, 0.0, tau, 256)];
-        let whole = fills(
-            &band,
-            &mat,
-            &[],
-            &[],
-            &inner,
-            &[circle(12.0, 0.0, tau, 256)],
-        )
-        .unwrap_or_else(|e| panic!("{e:?}"));
+        let whole = fills(&band, &mat, &[], &[], &inner, &[circle(12.0, 0.0, tau, 256)]).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(whole.is_empty(), "a whole band: {} fill(s)", whole.len());
         // The wide band: step 8 (2 radii), the outer ring on one half only.
         let wide = Band { step: 8.0, ..band };
-        let half = fills(
-            &wide,
-            &mat,
-            &[],
-            &[],
-            &inner,
-            &[circle(18.0, 0.0, 0.5 * tau, 128)],
-        )
-        .unwrap_or_else(|e| panic!("{e:?}"));
+        let half = fills(&wide, &mat, &[], &[], &inner, &[circle(18.0, 0.0, 0.5 * tau, 128)]).unwrap_or_else(|e| panic!("{e:?}"));
         assert!(!half.is_empty(), "the gap gets a fill");
         for f in &half {
-            assert!(
-                f.level > 0 && f.level < RING,
-                "a fill lies between ring 0 and ring 1: {}",
-                f.level
-            );
+            assert!(f.level > 0 && f.level < RING, "a fill lies between ring 0 and ring 1: {}", f.level);
             let r = f.pts.iter().map(|q| q.x.hypot(q.y)).fold(0.0_f64, f64::max);
-            assert!(
-                r > 10.5 && r < 17.5,
-                "the fill stands between the two rings: {r}"
-            );
+            assert!(r > 10.5 && r < 17.5, "the fill stands between the two rings: {r}");
         }
     }
 }

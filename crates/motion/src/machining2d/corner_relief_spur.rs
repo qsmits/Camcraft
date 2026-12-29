@@ -64,9 +64,7 @@ pub(super) fn inject_relief_spurs(
                     for si in 0..segs.len() {
                         match &mut segs[si] {
                             Seg::Line(pts) => {
-                                if let Some(k) =
-                                    pts.iter().position(|&pt| dist(pt, r.start) <= 1e-4)
-                                {
+                                if let Some(k) = pts.iter().position(|&pt| dist(pt, r.start) <= 1e-4) {
                                     pts.insert(k + 1, pts[k]);
                                     pts.insert(k + 1, r.end);
                                     inserted = true;
@@ -93,19 +91,12 @@ pub(super) fn inject_relief_spurs(
         let mut cands: Vec<(usize, usize, f64)> = passes
             .iter()
             .enumerate()
-            .flat_map(|(pi, p)| {
-                p.iter()
-                    .enumerate()
-                    .map(move |(vi, &q)| (pi, vi, dist(q, r.start)))
-            })
+            .flat_map(|(pi, p)| p.iter().enumerate().map(move |(vi, &q)| (pi, vi, dist(q, r.start))))
             .collect();
         cands.sort_by(|a, b| a.2.total_cmp(&b.2));
         if let Some((pi, vi, _)) = cands.into_iter().find(|&(pi, vi, _)| {
             let q = passes[pi][vi];
-            chord_clears(center, q, r.start)
-                && !passes
-                    .iter()
-                    .any(|p| chord_crosses_path(q, r.start, p, false))
+            chord_clears(center, q, r.start) && !passes.iter().any(|p| chord_crosses_path(q, r.start, p, false))
         }) {
             let q = passes[pi][vi];
             let detour = [r.start, r.end, r.start, q];
@@ -186,29 +177,15 @@ mod tests {
         }];
         let mut misses = Vec::new();
         inject_relief_spurs(&mut passes, &mut runs, &center, &reliefs, &mut misses);
-        assert_eq!(
-            misses,
-            vec![Point2::new(0.0, 0.0)],
-            "the skipped relief is named"
-        );
+        assert_eq!(misses, vec![Point2::new(0.0, 0.0)], "the skipped relief is named");
         assert_eq!(passes[0].len(), 2, "no spur is spliced in");
 
         // The same relief with a pass vertex at its start gets its spur, and
         // reports no miss.
-        let mut passes = vec![vec![
-            Point2::new(5.0, 3.0),
-            Point2::new(3.0, 3.0),
-            Point2::new(3.0, 5.0),
-        ]];
+        let mut passes = vec![vec![Point2::new(5.0, 3.0), Point2::new(3.0, 3.0), Point2::new(3.0, 5.0)]];
         let mut misses = Vec::new();
         inject_relief_spurs(&mut passes, &mut None, &center, &reliefs, &mut misses);
-        assert!(
-            misses.is_empty(),
-            "a reached relief is not a miss: {misses:?}"
-        );
-        assert!(
-            passes[0].iter().any(|p| *p == Point2::new(2.0, 3.0)),
-            "the spur end is in the pass"
-        );
+        assert!(misses.is_empty(), "a reached relief is not a miss: {misses:?}");
+        assert!(passes[0].iter().any(|p| *p == Point2::new(2.0, 3.0)), "the spur end is in the pass");
     }
 }

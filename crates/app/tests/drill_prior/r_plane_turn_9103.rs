@@ -13,8 +13,7 @@
 //! drill_reach). Lane shape: runs in seconds.
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
@@ -63,14 +62,7 @@ fn slot(y: f64, width: f64, bottom: f64) -> OpParams {
 }
 
 fn drill_at(xy: Point2) -> OpParams {
-    let hole = Hole {
-        xy,
-        radius: 2.0,
-        entry_z: R_PLANE,
-        floor_z: 2.0,
-        through: false,
-        stepped: false,
-    };
+    let hole = Hole { xy, radius: 2.0, entry_z: R_PLANE, floor_z: 2.0, through: false, stepped: false };
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -97,36 +89,13 @@ fn drill_at(xy: Point2) -> OpParams {
 fn turned_job(turn: [f64; 3], xy: Point2) -> (World, History) {
     let world: World = camcraft_app::world::new_world();
     let mut history = History::default();
-    let stock = StockShape::Box {
-        dx: 100.0,
-        dy: 40.0,
-        dz: 30.0,
-    };
-    history.execute(
-        &world,
-        SetStock::new(&world, stock, Default::default()).expect("stock"),
-    );
-    let mill: Tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0600-4FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    let drill_t: Tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "DR-0400")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    let long = Tool {
-        flute_len: 35.0,
-        shank_d: 6.0,
-        shank_len: 30.0,
-        ..mill
-    };
+    let stock = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
+    history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+    let mill: Tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    let drill_t: Tool = catalog().into_iter().find(|(n, _)| *n == "DR-0400").map(|(_, t)| t).expect("catalog");
+    let long = Tool { flute_len: 35.0, shank_d: 6.0, shank_len: 30.0, ..mill };
     history.execute(&world, AddTool::new(&world, "Long", long).expect("tool"));
-    history.execute(
-        &world,
-        AddTool::new(&world, "DR-0400", drill_t).expect("tool"),
-    );
+    history.execute(&world, AddTool::new(&world, "DR-0400", drill_t).expect("tool"));
     // The part is the finished boss, smaller than the 100 x 40 stock: a
     // raw block with a milled shape is the normal job. The boss keeps the
     // stored-hole law (#6853, the motion crate's stored_solid) off the
@@ -137,47 +106,18 @@ fn turned_job(turn: [f64; 3], xy: Point2) -> (World, History) {
     // own note).
     history.execute(
         &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-30.0, -10.0, 0.0),
-                Point3::new(30.0, 10.0, 30.0),
-            ),
-        ),
+        ImportModel::from_mesh("part", cube(Point3::new(-30.0, -10.0, 0.0), Point3::new(30.0, 10.0, 30.0))),
     );
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     history.execute(
         &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
+        CreateOperation::new(&world, "Opening", "Long", SrcRef::Stock, slot(0.0, 26.0, -1.0)).expect("create Opening"),
     );
-    history.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Opening",
-            "Long",
-            SrcRef::Stock,
-            slot(0.0, 26.0, -1.0),
-        )
-        .expect("create Opening"),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Opening").expect("generate Opening"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Opening").expect("generate Opening"));
     let mut turned = History::default();
-    turned.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
-    turned.execute(
-        &world,
-        AlignPartToSetup::angles(&world, "Setup2", turn).expect("turn"),
-    );
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "D1", "DR-0400", SrcRef::Stock, drill_at(xy))
-            .expect("create D1"),
-    );
+    turned.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    turned.execute(&world, AlignPartToSetup::angles(&world, "Setup2", turn).expect("turn"));
+    history.execute(&world, CreateOperation::new(&world, "D1", "DR-0400", SrcRef::Stock, drill_at(xy)).expect("create D1"));
     (world, history)
 }
 
@@ -192,8 +132,7 @@ fn turned_job(turn: [f64; 3], xy: Point2) -> (World, History) {
 #[test]
 fn a_hole_beside_the_block_in_a_setup_turned_30_generates() {
     let (world, mut h) = turned_job([0.0, 0.0, 30.0], beside());
-    super::generate(&world, &mut h, "D1")
-        .unwrap_or_else(|e| panic!("the hole beside the block generates in the turned setup: {e}"));
+    super::generate(&world, &mut h, "D1").unwrap_or_else(|e| panic!("the hole beside the block generates in the turned setup: {e}"));
 }
 
 /// Done means 2 of #9103: a hole over standing stock in the turned setup
@@ -206,8 +145,7 @@ fn a_hole_beside_the_block_in_a_setup_turned_30_generates() {
 #[test]
 fn the_same_hole_over_standing_stock_in_a_turned_setup_is_refused_with_the_real_top() {
     let (world, mut h) = turned_job([0.0, 0.0, 30.0], Point2::new(0.0, 17.0));
-    let e =
-        super::generate(&world, &mut h, "D1").expect_err("the hole over standing stock is refused");
+    let e = super::generate(&world, &mut h, "D1").expect_err("the hole over standing stock is refused");
     assert!(e.contains("R plane Z 12.000"), "{e}");
     assert!(e.contains("stock top Z 30.000"), "{e}");
     assert!(!e.contains("-inf"), "{e}");

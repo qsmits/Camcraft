@@ -39,11 +39,7 @@ fn params(climb: bool) -> SlotParams {
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     let (qx, qy) = (a.x + t * dx, a.y + t * dy);
     ((p.x - qx).powi(2) + (p.y - qy).powi(2)).sqrt()
 }
@@ -52,9 +48,7 @@ fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
 fn level_chords(path: &Toolpath, z: f64) -> Vec<(Point2, Point2)> {
     path.moves
         .iter()
-        .filter(|m| {
-            m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6
-        })
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6)
         .flat_map(|m| m.chords(1e-4))
         .collect()
 }
@@ -83,30 +77,14 @@ fn check(climb: bool, width: f64, stepover: f64) {
 
 fn check_with(climb: bool, width: f64, stepover: f64, blend_turns: bool) {
     let (a, b) = (Point2::new(-25.0, 15.0), Point2::new(25.0, 15.0));
-    let p = SlotParams {
-        width,
-        stepover,
-        blend_turns,
-        blend_radius: Some(1.0),
-        ..params(climb)
-    };
-    let Ok(path) = slot(a, b, &p) else {
-        panic!("slot path")
-    };
+    let p = SlotParams { width, stepover, blend_turns, blend_radius: Some(1.0), ..params(climb) };
+    let Ok(path) = slot(a, b, &p) else { panic!("slot path") };
     if blend_turns {
-        assert!(
-            path.notes.iter().any(|n| n.contains("rounded")),
-            "no row end rounded: {:?}",
-            path.notes
-        );
+        assert!(path.notes.iter().any(|n| n.contains("rounded")), "no row end rounded: {:?}", path.notes);
     }
     // The verifier's crossing law (a): the lap meets each row join only
     // at the join's own end points, never across a flattened arc chord.
-    assert_eq!(
-        crossed_pairs(&path, 0.01),
-        Vec::<[usize; 2]>::new(),
-        "climb={climb} width={width}"
-    );
+    assert_eq!(crossed_pairs(&path, 0.01), Vec::<[usize; 2]>::new(), "climb={climb} width={width}");
     let r = p.tool_diameter * 0.5;
     let h = p.width * 0.5 - r;
     for z in [9.0, 6.0] {
@@ -116,19 +94,13 @@ fn check_with(climb: bool, width: f64, stepover: f64, blend_turns: bool) {
         for &(s, e) in &chords {
             for q in [s, e] {
                 let d = seg_dist(q, a, b);
-                assert!(
-                    d <= h + 2e-3,
-                    "climb={climb} z={z}: centre {q:?} is {d:.4} from the axis, past {h}"
-                );
+                assert!(d <= h + 2e-3, "climb={climb} z={z}: centre {q:?} is {d:.4} from the axis, past {h}");
             }
         }
         // Each wall point is within the tool radius of the centre path.
         let mut worst = (0.0_f64, Point2::new(0.0, 0.0));
         for w in wall_points(a, b, p.width * 0.5) {
-            let d = chords
-                .iter()
-                .map(|&(s, e)| seg_dist(w, s, e))
-                .fold(f64::INFINITY, f64::min);
+            let d = chords.iter().map(|&(s, e)| seg_dist(w, s, e)).fold(f64::INFINITY, f64::min);
             let left = d - r;
             if left > worst.0 {
                 worst = (left, w);

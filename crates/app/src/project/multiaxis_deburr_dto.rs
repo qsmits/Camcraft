@@ -5,9 +5,7 @@
 
 use super::*;
 
-use super::deburr_break_dto::{
-    BreakModeDto, BreakProfileDto, break_of, default_break_depth, default_passes,
-};
+use super::deburr_break_dto::{break_of, default_break_depth, default_passes, BreakModeDto, BreakProfileDto};
 use super::unreachable_dto::UnreachableDto;
 use crate::multiaxis::DeburrAxisMode;
 
@@ -78,12 +76,7 @@ impl MultiAxisDeburrDto {
             hole_min_diameter: self.hole_min_diameter,
             hole_max_diameter: self.hole_max_diameter,
             unreachable: self.unreachable.into(),
-            sizing: break_of(
-                self.break_mode,
-                self.break_depth,
-                self.break_profile,
-                self.passes,
-            ),
+            sizing: break_of(self.break_mode, self.break_depth, self.break_profile, self.passes),
             axis_mode: match self.axis_mode {
                 DeburrAxisModeDto::Axis5 => DeburrAxisMode::Axis5,
                 DeburrAxisModeDto::Axis4 => DeburrAxisMode::Axis4,

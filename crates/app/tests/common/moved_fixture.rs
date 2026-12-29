@@ -11,17 +11,8 @@ use flecs_ecs::prelude::World;
 /// The move holds the post for `op`, by name. The user confirms the places.
 pub fn confirm(world: &World, h: &mut History, op: &str) {
     let gate = verification_gate(world);
-    assert!(
-        gate.iter().any(|p| p.starts_with(op) && p.contains(LOOSE)),
-        "the move holds {op}: {gate:?}"
-    );
-    h.execute(
-        world,
-        MarkOperationReviewed::new(world, op).expect("a review waits"),
-    );
+    assert!(gate.iter().any(|p| p.starts_with(op) && p.contains(LOOSE)), "the move holds {op}: {gate:?}");
+    h.execute(world, MarkOperationReviewed::new(world, op).expect("a review waits"));
     let gate = verification_gate(world);
-    assert!(
-        !gate.iter().any(|p| p.contains("needs review")),
-        "no review waits now: {gate:?}"
-    );
+    assert!(!gate.iter().any(|p| p.contains("needs review")), "no review waits now: {gate:?}");
 }

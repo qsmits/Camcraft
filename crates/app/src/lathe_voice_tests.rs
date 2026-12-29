@@ -40,18 +40,8 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 /// and - move for move - a lathe's facing pass. Reproduction (b).
 fn meridian() -> Toolpath {
     Toolpath::new(vec![
-        Move::new(
-            MoveKind::Rapid,
-            p(-14.0, 0.0, 30.0),
-            p(-14.0, 0.0, 4.0),
-            None,
-        ),
-        Move::new(
-            MoveKind::Feed,
-            p(-14.0, 0.0, 4.0),
-            p(14.0, 0.0, 4.0),
-            Some(300.0),
-        ),
+        Move::new(MoveKind::Rapid, p(-14.0, 0.0, 30.0), p(-14.0, 0.0, 4.0), None),
+        Move::new(MoveKind::Feed, p(-14.0, 0.0, 4.0), p(14.0, 0.0, 4.0), Some(300.0)),
         Move::new(MoveKind::Rapid, p(14.0, 0.0, 4.0), p(14.0, 0.0, 30.0), None),
     ])
 }
@@ -72,8 +62,7 @@ fn hole(x: f64, y: f64) -> Toolpath {
         entry_z: 20.0,
         peck: 3.0,
         dwell: 0.0,
-        first_move: 0,
-        deep: None,
+        first_move: 0, deep: None,
     }];
     t
 }
@@ -174,10 +163,7 @@ fn every_kind_is_work_spindle_live_tool_or_refused_by_name() {
     let (mut turns, mut holes, mut refused) = (0, 0, 0);
     for info in KindInfo::ALL {
         let params = params(info.ty);
-        let (on_meridian, on_axis) = (
-            voice(&params, &meridian(), ORIGIN),
-            voice(&params, &hole(0.0, 0.0), ORIGIN),
-        );
+        let (on_meridian, on_axis) = (voice(&params, &meridian(), ORIGIN), voice(&params, &hole(0.0, 0.0), ORIGIN));
         match want(info.ty) {
             Want::Turns => {
                 turns += 1;
@@ -187,16 +173,8 @@ fn every_kind_is_work_spindle_live_tool_or_refused_by_name() {
             }
             Want::OnCentreHole => {
                 holes += 1;
-                assert_eq!(
-                    on_axis,
-                    LatheVoice::WorkSpindle,
-                    "{} on centre is how a lathe drills",
-                    info.label
-                );
-                assert!(
-                    refusal(&on_meridian).contains("off the spindle axis"),
-                    "{on_meridian:?}"
-                );
+                assert_eq!(on_axis, LatheVoice::WorkSpindle, "{} on centre is how a lathe drills", info.label);
+                assert!(refusal(&on_meridian).contains("off the spindle axis"), "{on_meridian:?}");
             }
             Want::Refused => {
                 refused += 1;
@@ -206,37 +184,16 @@ fn every_kind_is_work_spindle_live_tool_or_refused_by_name() {
                 // cycle a lathe runs with the work turning.
                 for v in [&on_meridian, &on_axis] {
                     let why = refusal(v);
-                    assert!(
-                        why.contains(&format!("a {} operation", info.label)),
-                        "{}: names its kind: {why}",
-                        info.label
-                    );
-                    assert!(
-                        why.contains("work spindle"),
-                        "{}: says what would turn: {why}",
-                        info.label
-                    );
-                    assert!(
-                        why.contains("suppress the operation"),
-                        "{}: says what to do: {why}",
-                        info.label
-                    );
+                    assert!(why.contains(&format!("a {} operation", info.label)), "{}: names its kind: {why}", info.label);
+                    assert!(why.contains("work spindle"), "{}: says what would turn: {why}", info.label);
+                    assert!(why.contains("suppress the operation"), "{}: says what to do: {why}", info.label);
                 }
             }
         }
         // The post's own order: a path stating C is live-tool work.
-        assert_eq!(
-            voice(&params, &stating_c(meridian()), ORIGIN),
-            LatheVoice::LiveTool,
-            "{}",
-            info.label
-        );
+        assert_eq!(voice(&params, &stating_c(meridian()), ORIGIN), LatheVoice::LiveTool, "{}", info.label);
     }
-    assert_eq!(
-        (turns, holes, refused),
-        (12, 1, 39),
-        "the table covers every kind"
-    );
+    assert_eq!((turns, holes, refused), (12, 1, 39), "the table covers every kind");
     assert_eq!(turns + holes + refused, KindInfo::ALL.len());
 }
 
@@ -244,54 +201,28 @@ fn every_kind_is_work_spindle_live_tool_or_refused_by_name() {
 fn a_drill_is_admitted_only_with_every_cut_on_the_spindle_axis_along_z() {
     let drill = params(OpType::Drill);
     // The axis is world Z through the work offset, wherever that is.
-    assert_eq!(
-        voice(&drill, &hole(5.0, -3.0), [5.0, -3.0, 7.0]),
-        LatheVoice::WorkSpindle
-    );
+    assert_eq!(voice(&drill, &hole(5.0, -3.0), [5.0, -3.0, 7.0]), LatheVoice::WorkSpindle);
     // Off the axis but on the meridian (X 10, Y 0): the post's own
     // meridian check cannot see it; this law names the hole.
     let off = voice(&drill, &hole(10.0, 0.0), ORIGIN);
-    assert!(
-        refusal(&off).contains("X10.000 Y0.000 from the work offset"),
-        "{off:?}"
-    );
+    assert!(refusal(&off).contains("X10.000 Y0.000 from the work offset"), "{off:?}");
     // The posts' lattice is the tolerance: half a micron, no more.
-    assert_eq!(
-        voice(&drill, &hole(0.0005, -0.0005), ORIGIN),
-        LatheVoice::WorkSpindle
-    );
-    assert!(matches!(
-        voice(&drill, &hole(0.0006, 0.0), ORIGIN),
-        LatheVoice::Refused(_)
-    ));
-    assert!(matches!(
-        voice(&drill, &hole(0.0, f64::NAN), ORIGIN),
-        LatheVoice::Refused(_)
-    ));
+    assert_eq!(voice(&drill, &hole(0.0005, -0.0005), ORIGIN), LatheVoice::WorkSpindle);
+    assert!(matches!(voice(&drill, &hole(0.0006, 0.0), ORIGIN), LatheVoice::Refused(_)));
+    assert!(matches!(voice(&drill, &hole(0.0, f64::NAN), ORIGIN), LatheVoice::Refused(_)));
     // A cycle record off the axis refuses even if no feed move shows it.
     let mut stray = hole(0.0, 0.0);
     stray.cycles[0].xy = Point2::new(0.0, 3.0);
     assert!(refusal(&voice(&drill, &stray, ORIGIN)).contains("Y3.000"));
     // Rapids are free: the tool may come in from the side, in air.
     let mut side = hole(0.0, 0.0);
-    side.moves.insert(
-        0,
-        Move::new(MoveKind::Rapid, p(40.0, 0.0, 30.0), p(0.0, 0.0, 30.0), None),
-    );
+    side.moves.insert(0, Move::new(MoveKind::Rapid, p(40.0, 0.0, 30.0), p(0.0, 0.0, 30.0), None));
     side.cycles[0].first_move = 1;
     assert_eq!(voice(&drill, &side, ORIGIN), LatheVoice::WorkSpindle);
     // A feed move off the axis is a cut off the axis.
     let mut cut = hole(0.0, 0.0);
-    cut.moves.push(Move::new(
-        MoveKind::Feed,
-        p(0.0, 0.0, 30.0),
-        p(2.0, 0.0, 30.0),
-        Some(100.0),
-    ));
-    assert!(matches!(
-        voice(&drill, &cut, ORIGIN),
-        LatheVoice::Refused(_)
-    ));
+    cut.moves.push(Move::new(MoveKind::Feed, p(0.0, 0.0, 30.0), p(2.0, 0.0, 30.0), Some(100.0)));
+    assert!(matches!(voice(&drill, &cut, ORIGIN), LatheVoice::Refused(_)));
     // A cross hole: the drill is tilted off the spindle axis.
     let mut cross = hole(0.0, 0.0);
     for m in &mut cross.moves {
@@ -316,15 +247,9 @@ fn op_entity(world: &World, name: &str, ty: OpType, path: Toolpath) -> Entity {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     };
-    world
-        .entity()
-        .set(Name(name.into()))
-        .set(op)
-        .set(Cached::new(path, Vec::new()))
-        .id()
+    world.entity().set(Name(name.into())).set(op).set(Cached::new(path, Vec::new())).id()
 }
 
 /// The door as the three post bodies call it, over every kind, on the
@@ -335,38 +260,21 @@ fn the_door_refuses_on_every_turning_dialect_and_passes_every_milling_one() {
     let world = crate::world::new_world();
     for info in KindInfo::ALL {
         op_entity(&world, &format!("m-{}", info.tag), info.ty, meridian());
-        op_entity(
-            &world,
-            &format!("c-{}", info.tag),
-            info.ty,
-            stating_c(meridian()),
-        );
+        op_entity(&world, &format!("c-{}", info.tag), info.ty, stating_c(meridian()));
     }
     for (post, cps) in crate::posting::shipped_posts().expect("the shipped posts read") {
         let lathe = crate::posting::LATHE_POSTS.contains(post);
-        assert_eq!(
-            crate::post::dialect::speaks_turning(cps).ok(),
-            Some(lathe),
-            "{post}: manifest and registry agree"
-        );
+        assert_eq!(crate::post::dialect::speaks_turning(cps).ok(), Some(lathe), "{post}: manifest and registry agree");
         for info in KindInfo::ALL {
             let (m, c) = (format!("m-{}", info.tag), format!("c-{}", info.tag));
-            assert_eq!(
-                at_post(&world, [c.as_str()], cps, None),
-                Ok(()),
-                "{post}: {} stating C is live-tool work",
-                info.label
-            );
+            assert_eq!(at_post(&world, [c.as_str()], cps, None), Ok(()), "{post}: {} stating C is live-tool work", info.label);
             let got = at_post(&world, [m.as_str()], cps, None);
             if !lathe || want(info.ty) == Want::Turns {
                 assert_eq!(got, Ok(()), "{post}: {}", info.label);
                 continue;
             }
             let why = got.expect_err("a lathe post may not open it");
-            assert!(
-                why.starts_with(&format!("{m}: a {} operation", info.label)),
-                "{post}: {why}"
-            );
+            assert!(why.starts_with(&format!("{m}: a {} operation", info.label)), "{post}: {why}");
         }
     }
     // The shared predicate: only what the work spindle turns.
@@ -377,33 +285,19 @@ fn the_door_refuses_on_every_turning_dialect_and_passes_every_milling_one() {
     assert!(on_work_spindle(&world, &drill) && on_work_spindle(&world, &turn));
     assert!(!on_work_spindle(&world, &face) && !on_work_spindle(&world, &live));
     // The first refusal in program order is the one named.
-    let both = at_post(
-        &world,
-        ["on-centre", "turn", "face", "live"],
-        "capabilities = 2;",
-        None,
-    );
-    assert!(both.is_err_and(|w| {
-        w.starts_with("face: a Face operation would be posted on the work spindle")
-    }));
+    let both = at_post(&world, ["on-centre", "turn", "face", "live"], "capabilities = 2;", None);
+    assert!(both.is_err_and(|w| w.starts_with("face: a Face operation would be posted on the work spindle")));
     // A script that does not load is a refusal, never a pass.
-    assert!(
-        at_post(&world, ["face"], "capabilities = ;", None)
-            .is_err_and(|w| w.starts_with("post engine:"))
-    );
+    assert!(at_post(&world, ["face"], "capabilities = ;", None).is_err_and(|w| w.starts_with("post engine:")));
 }
 
 /// A user's own turning script that states no `capabilities` (#1199):
 /// a minimal stand-in for one, so the door's reading of the manifest is
 /// all that is under test.
-const UNDECLARED: &str =
-    "function onSection() { writeln(\"G97 S\" + properties.spindle_speed + \" M03\"); }";
+const UNDECLARED: &str = "function onSection() { writeln(\"G97 S\" + properties.spindle_speed + \" M03\"); }";
 
 fn mount(world: &World, kind: &str) {
-    let machine = crate::machine::def::Machine {
-        kind: Some(kind.into()),
-        ..Default::default()
-    };
+    let machine = crate::machine::def::Machine { kind: Some(kind.into()), ..Default::default() };
     crate::machine::set(world, "m.mch", Some(&machine));
 }
 
@@ -428,90 +322,39 @@ fn an_undeclared_script_is_held_to_the_door_on_a_machine_with_a_work_spindle() {
         "capabilities = 0;",
         "capabilities = 4;",
     ] {
-        assert_eq!(
-            crate::post::dialect::work_voice(script).ok(),
-            Some(crate::post::dialect::WorkVoice::Undeclared),
-            "{script}"
-        );
+        assert_eq!(crate::post::dialect::work_voice(script).ok(), Some(crate::post::dialect::WorkVoice::Undeclared), "{script}");
         for (kind, label) in [("lathe", "turning"), ("mill-turn", "mill-turning")] {
             mount(&world, kind);
             for refused in ["face", "off-centre", "turn", "on-centre"] {
                 let why = at_post(&world, [refused], script, None).expect_err("held to the door");
                 assert!(why.starts_with(&format!("{refused}: a ")), "{kind}: {why}");
-                assert!(
-                    why.contains("work spindle") || why.contains("turns the work"),
-                    "{kind}: says why: {why}"
-                );
-                assert!(
-                    why.contains("no `capabilities` line"),
-                    "{kind}: names the missing manifest: {why}"
-                );
-                assert!(
-                    why.contains(&format!("this setup's {label} machine")),
-                    "{kind}: names the machine: {why}"
-                );
-                assert!(
-                    why.contains("`capabilities = 1;`"),
-                    "{kind}: says how to declare a mill post: {why}"
-                );
-                assert!(
-                    why.contains("`capabilities = 2;`"),
-                    "{kind}: says how to declare a turning post: {why}"
-                );
+                assert!(why.contains("work spindle") || why.contains("turns the work"), "{kind}: says why: {why}");
+                assert!(why.contains("no `capabilities` line"), "{kind}: names the missing manifest: {why}");
+                assert!(why.contains(&format!("this setup's {label} machine")), "{kind}: names the machine: {why}");
+                assert!(why.contains("`capabilities = 1;`"), "{kind}: says how to declare a mill post: {why}");
+                assert!(why.contains("`capabilities = 2;`"), "{kind}: says how to declare a turning post: {why}");
             }
             // A section that turns the work: why a turning post is needed.
             for turns in ["turn", "on-centre"] {
-                let why = at_post(&world, [turns], script, None)
-                    .expect_err("not known to be a turning post");
-                assert!(
-                    why.contains("only a turning post may post it"),
-                    "{kind}: {why}"
-                );
+                let why = at_post(&world, [turns], script, None).expect_err("not known to be a turning post");
+                assert!(why.contains("only a turning post may post it"), "{kind}: {why}");
                 assert!(why.contains("not known to be one"), "{kind}: {why}");
             }
             // The one section both dialects open alike: C-axis live tool.
-            assert_eq!(
-                at_post(&world, ["live"], script, None),
-                Ok(()),
-                "{kind}: a C section"
-            );
+            assert_eq!(at_post(&world, ["live"], script, None), Ok(()), "{kind}: a C section");
             // The script is named when the caller knows it.
             let named = at_post(&world, ["turn"], script, Some("my-lathe.cps")).expect_err("named");
-            assert!(
-                named.contains("the post script my-lathe.cps does not state"),
-                "{kind}: {named}"
-            );
+            assert!(named.contains("the post script my-lathe.cps does not state"), "{kind}: {named}");
             // A declared mask is read as stated, on the same machine.
-            assert_eq!(
-                at_post(&world, ["face"], "capabilities = 1;", None),
-                Ok(()),
-                "{kind}: a declared mill post"
-            );
-            let turning = at_post(
-                &world,
-                ["turn", "on-centre", "live"],
-                "capabilities = 2;",
-                None,
-            );
-            assert_eq!(
-                turning,
-                Ok(()),
-                "{kind}: a declared turning post runs what a lathe runs"
-            );
-            let lathe = at_post(&world, ["face"], "capabilities = 2;", None)
-                .expect_err("a declared lathe post");
-            assert!(
-                !lathe.contains("capabilities"),
-                "{kind}: a declared script is not told to declare: {lathe}"
-            );
+            assert_eq!(at_post(&world, ["face"], "capabilities = 1;", None), Ok(()), "{kind}: a declared mill post");
+            let turning = at_post(&world, ["turn", "on-centre", "live"], "capabilities = 2;", None);
+            assert_eq!(turning, Ok(()), "{kind}: a declared turning post runs what a lathe runs");
+            let lathe = at_post(&world, ["face"], "capabilities = 2;", None).expect_err("a declared lathe post");
+            assert!(!lathe.contains("capabilities"), "{kind}: a declared script is not told to declare: {lathe}");
         }
         // A mill has no work spindle: an undeclared script passes there.
         mount(&world, "mill");
-        assert_eq!(
-            at_post(&world, ["face", "off-centre", "live"], script, None),
-            Ok(()),
-            "mill: {script}"
-        );
+        assert_eq!(at_post(&world, ["face", "off-centre", "live"], script, None), Ok(()), "mill: {script}");
     }
     // No machine loaded reads as a mill, as every other law reads it.
     let bare = crate::world::new_world();

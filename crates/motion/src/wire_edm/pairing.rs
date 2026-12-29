@@ -60,21 +60,14 @@ impl Ring {
                 clean.push(*p);
             }
         }
-        while clean.len() > 1
-            && clean
-                .first()
-                .zip(clean.last())
-                .is_some_and(|(a, b)| dist(*a, *b) <= ARC_EPS)
-        {
+        while clean.len() > 1 && clean.first().zip(clean.last()).is_some_and(|(a, b)| dist(*a, *b) <= ARC_EPS) {
             clean.pop();
         }
         let n = clean.len();
         if n < 3 {
             return None;
         }
-        let area: f64 = (0..n)
-            .map(|i| clean[i].x * clean[(i + 1) % n].y - clean[(i + 1) % n].x * clean[i].y)
-            .sum();
+        let area: f64 = (0..n).map(|i| clean[i].x * clean[(i + 1) % n].y - clean[(i + 1) % n].x * clean[i].y).sum();
         if !area.is_finite() || area == 0.0 {
             return None;
         }
@@ -87,29 +80,17 @@ impl Ring {
             cum.push(total);
             total += dist(clean[i], clean[(i + 1) % n]);
         }
-        (total.is_finite() && total > 0.0).then_some(Ring {
-            pts: clean,
-            cum,
-            total,
-        })
+        (total.is_finite() && total > 0.0).then_some(Ring { pts: clean, cum, total })
     }
 
     /// The ring's point at arc position `a` (any real: it wraps).
     pub(super) fn at(&self, a: f64) -> Point2 {
         let n = self.pts.len();
         let a = a.rem_euclid(self.total);
-        let i = self
-            .cum
-            .partition_point(|c| *c <= a)
-            .saturating_sub(1)
-            .min(n - 1);
+        let i = self.cum.partition_point(|c| *c <= a).saturating_sub(1).min(n - 1);
         let (p, q) = (self.pts[i], self.pts[(i + 1) % n]);
         let len = self.cum.get(i + 1).copied().unwrap_or(self.total) - self.cum[i];
-        let t = if len > 0.0 {
-            ((a - self.cum[i]) / len).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if len > 0.0 { ((a - self.cum[i]) / len).clamp(0.0, 1.0) } else { 0.0 };
         Point2::new(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t)
     }
 
@@ -124,11 +105,7 @@ impl Ring {
             let (a, b) = (self.pts[i], self.pts[(i + 1) % n]);
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let dd = dx * dx + dy * dy;
-            let t = if dd > 0.0 {
-                (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
             let f = Point2::new(a.x + t * dx, a.y + t * dy);
             let span = self.cum.get(i + 1).copied().unwrap_or(self.total) - self.cum[i];
             (self.cum[i] + t * span, dist(f, q))
@@ -181,12 +158,7 @@ pub(super) struct Anchor {
 /// # Errors
 /// Two identical rulings, or anchors whose order on the upper ring
 /// is not their order on the lower (crossed sync points) - by name.
-pub(super) fn pair(
-    upper: &Ring,
-    lower: &Ring,
-    anchors: &[Anchor],
-    seam: Option<f64>,
-) -> Result<Vec<(Point2, Point2)>, GenError> {
+pub(super) fn pair(upper: &Ring, lower: &Ring, anchors: &[Anchor], seam: Option<f64>) -> Result<Vec<(Point2, Point2)>, GenError> {
     let mut a: Vec<Anchor> = anchors.to_vec();
     a.sort_by(|p, q| p.lower.total_cmp(&q.lower));
     let m = a.len();
@@ -237,10 +209,7 @@ pub(super) fn pair(
         let (len_l, len_u) = if m == 1 {
             (lower.total, upper.total)
         } else {
-            (
-                (to.lower - from.lower).rem_euclid(lower.total),
-                (to.upper - from.upper).rem_euclid(upper.total),
-            )
+            ((to.lower - from.lower).rem_euclid(lower.total), (to.upper - from.upper).rem_euclid(upper.total))
         };
         let mut fr = vec![0.0];
         let mut lay = |arc: f64, a0: f64, total: f64, len: f64| {
@@ -263,19 +232,14 @@ pub(super) fn pair(
         let mut last = f64::NEG_INFINITY;
         for f in fr {
             if (f - last) * span > ARC_EPS {
-                out.push((
-                    lower.at(from.lower + f * len_l),
-                    upper.at(from.upper + f * len_u),
-                ));
+                out.push((lower.at(from.lower + f * len_l), upper.at(from.upper + f * len_u)));
                 last = f;
             }
         }
     }
     if let Some(s) = seam {
         let p = lower.at(s);
-        let at = (0..out.len())
-            .min_by(|i, j| dist(out[*i].0, p).total_cmp(&dist(out[*j].0, p)))
-            .unwrap_or(0);
+        let at = (0..out.len()).min_by(|i, j| dist(out[*i].0, p).total_cmp(&dist(out[*j].0, p))).unwrap_or(0);
         out.rotate_left(at);
     }
     Ok(out)

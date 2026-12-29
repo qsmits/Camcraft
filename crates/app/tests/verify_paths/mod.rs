@@ -9,15 +9,12 @@ use camcraft_app::mcp::Server;
 use camcraft_app::{project, script};
 
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn tmp(tag: &str, ext: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
-    p.push(format!(
-        "camcraft-verify-paths-{tag}-{}.{ext}",
-        std::process::id()
-    ));
+    p.push(format!("camcraft-verify-paths-{tag}-{}.{ext}", std::process::id()));
     let _ = std::fs::remove_file(&p);
     p
 }
@@ -36,16 +33,8 @@ pub fn saved(world: &World, tag: &str) -> PathBuf {
 /// `cam.verify(...names)` on the saved document.
 pub fn script_verify(doc: &Path, names: &[&str]) -> Value {
     let args: Vec<String> = names.iter().map(|n| json!(n).to_string()).collect();
-    let out = script::run(&format!(
-        "cam.load({}); cam.verify({})",
-        js(doc),
-        args.join(", ")
-    ));
-    assert!(
-        out.ok,
-        "verify is a question, not a refusal: {:?}",
-        out.errors
-    );
+    let out = script::run(&format!("cam.load({}); cam.verify({})", js(doc), args.join(", ")));
+    assert!(out.ok, "verify is a question, not a refusal: {:?}", out.errors);
     out.result
 }
 
@@ -55,23 +44,14 @@ pub fn script_operations(doc: &Path) -> Vec<(String, String)> {
     assert!(out.ok, "{:?}", out.errors);
     let rows = out.result.as_array().cloned().unwrap_or_default();
     rows.iter()
-        .map(|r| {
-            (
-                r["name"].as_str().unwrap_or_default().to_owned(),
-                r["status"].as_str().unwrap_or_default().to_owned(),
-            )
-        })
+        .map(|r| (r["name"].as_str().unwrap_or_default().to_owned(), r["status"].as_str().unwrap_or_default().to_owned()))
         .collect()
 }
 
 /// `cam.post` of the saved document: the program text, or the refusal.
 pub fn script_post(doc: &Path, tag: &str) -> Result<String, String> {
     let nc = tmp(tag, "nc");
-    let out = script::run(&format!(
-        "cam.load({}); cam.post({{ to: {}, program: true }})",
-        js(doc),
-        js(&nc)
-    ));
+    let out = script::run(&format!("cam.load({}); cam.post({{ to: {}, program: true }})", js(doc), js(&nc)));
     let written = nc.exists();
     let _ = std::fs::remove_file(&nc);
     if out.ok {
@@ -91,30 +71,15 @@ pub fn mcp_verify(doc: &Path, name: Option<&str>) -> Result<Value, String> {
             "params": { "name": tool, "arguments": args } });
         let reply = server.handle(&msg).expect("a request gets a response");
         let result = reply["result"].clone();
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         if result["isError"] == json!(true) {
-            Err(result["content"][0]["text"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned())
+            Err(result["content"][0]["text"].as_str().unwrap_or_default().to_owned())
         } else {
             Ok(result["structuredContent"].clone())
         }
     };
-    call(
-        1,
-        "open_project",
-        json!({ "path": doc.display().to_string() }),
-    )
-    .expect("open the fixture");
-    call(
-        2,
-        "verify",
-        name.map_or_else(|| json!({}), |n| json!({ "name": n })),
-    )
+    call(1, "open_project", json!({ "path": doc.display().to_string() })).expect("open the fixture");
+    call(2, "verify", name.map_or_else(|| json!({}), |n| json!({ "name": n })))
 }
 
 /// The messages of the MCP report's program-gate findings.
@@ -128,11 +93,6 @@ pub fn gate_findings(report: &Value) -> Vec<String> {
 
 /// The script report's gate problems.
 pub fn gate_problems(report: &Value) -> Vec<String> {
-    let rows = report["gate"]["problems"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    rows.iter()
-        .filter_map(|p| p.as_str().map(str::to_owned))
-        .collect()
+    let rows = report["gate"]["problems"].as_array().cloned().unwrap_or_default();
+    rows.iter().filter_map(|p| p.as_str().map(str::to_owned)).collect()
 }

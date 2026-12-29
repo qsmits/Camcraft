@@ -9,7 +9,7 @@
 //! the curve (elementary point-to-segment distance). Our own design; no
 //! vendor material consulted.
 
-use crate::geo2d::{Loop, Point2, Region, offset_side};
+use crate::geo2d::{offset_side, Loop, Point2, Region};
 use crate::geometry::Point3;
 
 use super::face::GenError;
@@ -59,14 +59,9 @@ pub(super) fn edge_of(chain: &[Point3]) -> Result<Edge, GenError> {
     let mut pts: Vec<Point3> = Vec::with_capacity(chain.len());
     for p in chain {
         if !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) {
-            return Err(GenError::Invalid(
-                "edge follow: a picked edge has a point that is not finite".into(),
-            ));
+            return Err(GenError::Invalid("edge follow: a picked edge has a point that is not finite".into()));
         }
-        if pts
-            .last()
-            .is_none_or(|q| (p.x - q.x).hypot(p.y - q.y).hypot(p.z - q.z) > SAME)
-        {
+        if pts.last().is_none_or(|q| (p.x - q.x).hypot(p.y - q.y).hypot(p.z - q.z) > SAME) {
             pts.push(*p);
         }
     }
@@ -78,9 +73,7 @@ pub(super) fn edge_of(chain: &[Point3]) -> Result<Edge, GenError> {
         pts.pop();
     }
     if pts.len() < 2 {
-        return Err(GenError::Invalid(
-            "edge follow: a picked edge has no length".into(),
-        ));
+        return Err(GenError::Invalid("edge follow: a picked edge has no length".into()));
     }
     let n = if closed { pts.len() } else { pts.len() - 1 };
     for i in 0..n {
@@ -101,13 +94,7 @@ pub(super) fn edge_of(chain: &[Point3]) -> Result<Edge, GenError> {
 /// The signed plan area of a closed ring (counter-clockwise positive).
 fn plan_area(pts: &[Point3]) -> f64 {
     let n = pts.len();
-    (0..n)
-        .map(|i| {
-            let (a, b) = (pts[i], pts[(i + 1) % n]);
-            a.x * b.y - b.x * a.y
-        })
-        .sum::<f64>()
-        * 0.5
+    (0..n).map(|i| { let (a, b) = (pts[i], pts[(i + 1) % n]); a.x * b.y - b.x * a.y }).sum::<f64>() * 0.5
 }
 
 /// Turn a closed edge so it runs clockwise seen from above (`cw`) or
@@ -125,11 +112,7 @@ fn foot(pts: &[Point3], q: Point2) -> (f64, usize, f64) {
     for (i, w) in pts.windows(2).enumerate() {
         let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
         let l2 = dx * dx + dy * dy;
-        let t = if l2 > 0.0 {
-            (((q.x - w[0].x) * dx + (q.y - w[0].y) * dy) / l2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if l2 > 0.0 { (((q.x - w[0].x) * dx + (q.y - w[0].y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
         let d = (q.x - w[0].x - t * dx).hypot(q.y - w[0].y - t * dy);
         if d < best.0 {
             best = (d, i, t);
@@ -139,11 +122,7 @@ fn foot(pts: &[Point3], q: Point2) -> (f64, usize, f64) {
 }
 
 fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
-    Point3::new(
-        a.x + (b.x - a.x) * t,
-        a.y + (b.y - a.y) * t,
-        a.z + (b.z - a.z) * t,
-    )
+    Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
 }
 
 /// The polyline of an edge, with a closed loop's closing point repeated.
@@ -187,15 +166,9 @@ pub(super) fn keep_run(e: &Edge, from: Point2, to: Point2) -> Result<Edge, GenEr
     run.push(p1);
     run.dedup_by(|a, b| (a.x - b.x).hypot(a.y - b.y).hypot(a.z - b.z) <= SAME);
     if run.len() < 2 {
-        return Err(GenError::At {
-            msg: "edge follow: the kept run has no length".into(),
-            at: p0,
-        });
+        return Err(GenError::At { msg: "edge follow: the kept run has no length".into(), at: p0 });
     }
-    Ok(Edge {
-        pts: run,
-        closed: false,
-    })
+    Ok(Edge { pts: run, closed: false })
 }
 
 /// The plan-view paths of the tool axis: `e` offset by `d` (mm; the
@@ -211,10 +184,7 @@ pub(super) fn offset_plan(e: &Edge, d: f64) -> Result<Vec<Vec<Point2>>, GenError
         return Ok(vec![p]);
     }
     if !e.closed {
-        return Ok(offset_side(&plan, d)?
-            .into_iter()
-            .map(|s| s.points)
-            .collect());
+        return Ok(offset_side(&plan, d)?.into_iter().map(|s| s.points).collect());
     }
     let ccw = plan_area(&e.pts) > 0.0;
     let grown = Region::from_slices(vec![Loop::new(plan)?])?.offset(d)?;
@@ -252,10 +222,7 @@ pub(super) struct LiftBudget {
 
 impl LiftBudget {
     pub(super) fn new() -> Self {
-        Self {
-            samples: MAX_EDGE_SAMPLES,
-            tests: MAX_EDGE_FOOT_TESTS,
-        }
+        Self { samples: MAX_EDGE_SAMPLES, tests: MAX_EDGE_FOOT_TESTS }
     }
 
     /// Take the cost of lifting `path` against `src` from the budget, or
@@ -276,16 +243,10 @@ impl LiftBudget {
             }
             // In range: finite, not negative, and at most `self.samples`.
             let n = (f as usize).max(1);
-            total = total
-                .checked_add(n)
-                .filter(|t| *t <= self.samples)
-                .ok_or_else(over)?;
+            total = total.checked_add(n).filter(|t| *t <= self.samples).ok_or_else(over)?;
             counts.push(n);
         }
-        let tests = total
-            .checked_mul(src.len())
-            .filter(|t| *t <= self.tests)
-            .ok_or_else(over)?;
+        let tests = total.checked_mul(src.len()).filter(|t| *t <= self.tests).ok_or_else(over)?;
         self.samples -= total;
         self.tests -= tests;
         Ok(counts)
@@ -303,10 +264,7 @@ pub(super) fn lift(path: &[Point2], src: &[Point3], counts: &[usize]) -> Vec<Poi
         let first = if k == 0 { 0 } else { 1 };
         for j in first..=n {
             let t = j as f64 / n as f64;
-            let q = Point2 {
-                x: w[0].x + (w[1].x - w[0].x) * t,
-                y: w[0].y + (w[1].y - w[0].y) * t,
-            };
+            let q = Point2 { x: w[0].x + (w[1].x - w[0].x) * t, y: w[0].y + (w[1].y - w[0].y) * t };
             out.push(Point3::new(q.x, q.y, height_at(src, q)));
         }
     }
@@ -335,11 +293,7 @@ fn straighten(pts: &[Point3]) -> Vec<Point3> {
     let mut j = 1;
     while j < pts.len() {
         let next = j + 1;
-        let on = next < pts.len()
-            && next - a <= MAX_RUN
-            && pts[a + 1..next]
-                .iter()
-                .all(|q| off_line(pts[a], pts[next], *q) <= STRAIGHT);
+        let on = next < pts.len() && next - a <= MAX_RUN && pts[a + 1..next].iter().all(|q| off_line(pts[a], pts[next], *q) <= STRAIGHT);
         if !on {
             out.push(pts[j]);
             a = j;
@@ -353,14 +307,8 @@ fn straighten(pts: &[Point3]) -> Vec<Point3> {
 fn off_line(a: Point3, b: Point3, q: Point3) -> f64 {
     let (dx, dy, dz) = (b.x - a.x, b.y - a.y, b.z - a.z);
     let l2 = dx * dx + dy * dy + dz * dz;
-    let t = if l2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy + (q.z - a.z) * dz) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    (q.x - a.x - t * dx)
-        .hypot(q.y - a.y - t * dy)
-        .hypot(q.z - a.z - t * dz)
+    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy + (q.z - a.z) * dz) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy).hypot(q.z - a.z - t * dz)
 }
 
 /// The edge height under `q`: the height at its nearest foot on `src`,
@@ -371,11 +319,7 @@ fn height_at(src: &[Point3], q: Point2) -> f64 {
     for w in src.windows(2) {
         let (dx, dy) = (w[1].x - w[0].x, w[1].y - w[0].y);
         let l2 = dx * dx + dy * dy;
-        let t = if l2 > 0.0 {
-            (((q.x - w[0].x) * dx + (q.y - w[0].y) * dy) / l2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if l2 > 0.0 { (((q.x - w[0].x) * dx + (q.y - w[0].y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
         let d = (q.x - w[0].x - t * dx).hypot(q.y - w[0].y - t * dy);
         if d <= near + TIE {
             z = z.max(w[0].z + (w[1].z - w[0].z) * t);

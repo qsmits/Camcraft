@@ -26,12 +26,7 @@ fn keyed(half: i64, key_z: (f64, f64), floor_x: f64) -> Vec<Triangle> {
             if k == 1 && j >= -half && j < half {
                 continue;
             }
-            let (a1, a2, b1, b2) = (
-                ring(j, w[0]),
-                ring(j + 1, w[0]),
-                ring(j, w[1]),
-                ring(j + 1, w[1]),
-            );
+            let (a1, a2, b1, b2) = (ring(j, w[0]), ring(j + 1, w[0]), ring(j, w[1]), ring(j + 1, w[1]));
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
         }
@@ -46,16 +41,8 @@ fn keyed(half: i64, key_z: (f64, f64), floor_x: f64) -> Vec<Triangle> {
     f.push(Triangle::new(q(xf, -ys, z0), q(xf, ys, z1), q(xf, -ys, z1)));
     f.push(Triangle::new(q(xf, ys, z0), q(xt, ys, z0), q(xt, ys, z1)));
     f.push(Triangle::new(q(xf, ys, z0), q(xt, ys, z1), q(xf, ys, z1)));
-    f.push(Triangle::new(
-        q(xt, -ys, z0),
-        q(xf, -ys, z0),
-        q(xf, -ys, z1),
-    ));
-    f.push(Triangle::new(
-        q(xt, -ys, z0),
-        q(xf, -ys, z1),
-        q(xt, -ys, z1),
-    ));
+    f.push(Triangle::new(q(xt, -ys, z0), q(xf, -ys, z0), q(xf, -ys, z1)));
+    f.push(Triangle::new(q(xt, -ys, z0), q(xf, -ys, z1), q(xt, -ys, z1)));
     f
 }
 
@@ -69,24 +56,8 @@ fn deep_keyed() -> Vec<Triangle> {
 /// a face.
 fn block(f: &mut Vec<Triangle>, (x0, x1): (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)) {
     let q = Point3::new;
-    let v = [
-        q(x0, y0, z0),
-        q(x1, y0, z0),
-        q(x1, y1, z0),
-        q(x0, y1, z0),
-        q(x0, y0, z1),
-        q(x1, y0, z1),
-        q(x1, y1, z1),
-        q(x0, y1, z1),
-    ];
-    let quads = [
-        [0, 3, 2, 1],
-        [4, 5, 6, 7],
-        [0, 1, 5, 4],
-        [1, 2, 6, 5],
-        [2, 3, 7, 6],
-        [3, 0, 4, 7],
-    ];
+    let v = [q(x0, y0, z0), q(x1, y0, z0), q(x1, y1, z0), q(x0, y1, z0), q(x0, y0, z1), q(x1, y0, z1), q(x1, y1, z1), q(x0, y1, z1)];
+    let quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
     for [i, j, k, l] in quads {
         f.push(Triangle::new(v[i], v[j], v[k]));
         f.push(Triangle::new(v[i], v[k], v[l]));
@@ -95,40 +66,21 @@ fn block(f: &mut Vec<Triangle>, (x0, x1): (f64, f64), (y0, y1): (f64, f64), (z0,
 
 #[test]
 fn a_deep_twenty_mm_keyway_fits_on_the_true_axis() {
-    let r =
-        fit_report(&deep_keyed()).unwrap_or_else(|e| panic!("a deep-keyed shaft is revolved: {e}"));
+    let r = fit_report(&deep_keyed()).unwrap_or_else(|e| panic!("a deep-keyed shaft is revolved: {e}"));
     let off = |p: Point3| (p.x * p.x + p.y * p.y).sqrt();
-    println!(
-        "deep key: plain off {:.4e} mm, axis off {:.4e} mm, set aside {:.4}",
-        off(r.plain.origin),
-        off(r.axis.origin),
-        r.outlier_share
-    );
+    println!("deep key: plain off {:.4e} mm, axis off {:.4e} mm, set aside {:.4}", off(r.plain.origin), off(r.axis.origin), r.outlier_share);
     assert!(r.trusted, "{r:?}");
-    assert!(
-        off(r.plain.origin) > 0.3,
-        "the plain fit is dragged past the band (the case under test): {r:?}"
-    );
-    assert!(
-        off(r.axis.origin) < 1e-9,
-        "the consensus fit sits on the true axis: {r:?}"
-    );
-    assert!(
-        r.axis.dir.x.abs() < 1e-12 && r.axis.dir.y.abs() < 1e-12,
-        "no lean: {r:?}"
-    );
-    assert!(
-        r.outlier_share > 0.0 && r.outlier_share < 0.25,
-        "the keyway's walls are named: {r:?}"
-    );
+    assert!(off(r.plain.origin) > 0.3, "the plain fit is dragged past the band (the case under test): {r:?}");
+    assert!(off(r.axis.origin) < 1e-9, "the consensus fit sits on the true axis: {r:?}");
+    assert!(r.axis.dir.x.abs() < 1e-12 && r.axis.dir.y.abs() < 1e-12, "no lean: {r:?}");
+    assert!(r.outlier_share > 0.0 && r.outlier_share < 0.25, "the keyway's walls are named: {r:?}");
 }
 
 #[test]
 fn a_long_keyway_over_a_tenth_of_the_surface_fits() {
     // 15 degrees a side (a 10 mm key at the rim), 50 mm long, floor at
     // x = 2: past the plain gate's 10 % on share alone.
-    let r = fit_report(&keyed(3, (-25.0, 25.0), 2.0))
-        .unwrap_or_else(|e| panic!("a long-keyed shaft is revolved: {e}"));
+    let r = fit_report(&keyed(3, (-25.0, 25.0), 2.0)).unwrap_or_else(|e| panic!("a long-keyed shaft is revolved: {e}"));
     let off = |p: Point3| (p.x * p.x + p.y * p.y).sqrt();
     assert!(r.trusted && off(r.axis.origin) < 1e-9, "{r:?}");
     assert!(r.outlier_share > 0.1 && r.outlier_share < 0.25, "{r:?}");
@@ -162,9 +114,7 @@ fn the_freeform_refusal_names_the_4_axis_case() {
     // not supported yet, and name the issue that tracks it.
     let mut f = Vec::new();
     block(&mut f, (-5.0, 5.0), (-10.0, 10.0), (-30.0, 30.0));
-    let e = fit_report(&f)
-        .expect_err("a box is not a surface of revolution")
-        .to_string();
+    let e = fit_report(&f).expect_err("a box is not a surface of revolution").to_string();
     assert!(e.contains("not a shape of revolution"), "{e}");
     assert!(e.contains("4-axis") && e.contains("#2772"), "{e}");
     assert!(e.contains("5-Axis kinds"), "the 5-axis pointer stays: {e}");

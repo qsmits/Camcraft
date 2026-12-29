@@ -45,10 +45,7 @@ pub(crate) struct Coverage {
 
 impl Coverage {
     pub(crate) fn cover(&self) -> Cover {
-        Cover {
-            checked: self.checked.len(),
-            not_checked: self.not_checked.len(),
-        }
+        Cover { checked: self.checked.len(), not_checked: self.not_checked.len() }
     }
 
     /// #6372: the Fixture row's cause when no hit was found but a body was
@@ -57,11 +54,7 @@ impl Coverage {
         if self.not_checked.is_empty() {
             return None;
         }
-        let list: Vec<String> = self
-            .not_checked
-            .iter()
-            .map(|(n, why)| format!("{n} ({why})"))
-            .collect();
+        let list: Vec<String> = self.not_checked.iter().map(|(n, why)| format!("{n} ({why})")).collect();
         Some(format!("Not checked: {}.", list.join(", ")))
     }
 
@@ -89,17 +82,11 @@ impl Coverage {
 pub(crate) fn of(state: &State, judged: &[Option<String>], verdict: Verdict) -> Coverage {
     let w = &state.world;
     let names = setup::names(w);
-    let ctxs: Vec<Option<&str>> = if names.is_empty() {
-        vec![None]
-    } else {
-        names.iter().map(|n| Some(n.as_str())).collect()
-    };
+    let ctxs: Vec<Option<&str>> = if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
     let mut out = Coverage::default();
     for ctx in ctxs {
         let ran = verdict != Verdict::DidNotRun;
-        let used = judged
-            .iter()
-            .any(|j| setup::effective(w, j.as_deref()) == setup::effective(w, ctx));
+        let used = judged.iter().any(|j| setup::effective(w, j.as_deref()) == setup::effective(w, ctx));
         let unreadable = fixture::unreadable_for(w, ctx);
         let table = fixture::table_box(w, ctx).map(|_| match ctx {
             Some(s) if names.len() > 1 => format!("{} ({s})", fixture::MACHINE_TABLE),

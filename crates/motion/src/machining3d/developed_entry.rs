@@ -36,11 +36,7 @@ const K_FLOOR: f64 = 1e-6;
 fn shrink(seam: Option<&Seam>, z: f64) -> Option<f64> {
     let rho_ref = seam?.period / std::f64::consts::TAU;
     let k = z / rho_ref;
-    let k = if k.is_finite() {
-        k.clamp(K_FLOOR, 1.0)
-    } else {
-        K_FLOOR
-    };
+    let k = if k.is_finite() { k.clamp(K_FLOOR, 1.0) } else { K_FLOOR };
     (rho_ref.is_finite() && rho_ref > 0.0).then_some(k)
 }
 
@@ -94,13 +90,7 @@ pub(super) fn letter(seam: Option<&Seam>) -> char {
 
 /// Name the level on every note its descent stated since `mark`, on the
 /// wrap with an entry asked; each level that falls back then says so.
-pub(super) fn name_level(
-    b: &mut PathBuilder,
-    mark: usize,
-    seam: Option<&Seam>,
-    p: &Pocket3DParams,
-    z: f64,
-) {
+pub(super) fn name_level(b: &mut PathBuilder, mark: usize, seam: Option<&Seam>, p: &Pocket3DParams, z: f64) {
     if seam.is_some() && asked(p) {
         b.tag_notes_since(mark, &format!("level R {z:.3}: "));
     }

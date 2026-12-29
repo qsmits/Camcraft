@@ -26,13 +26,7 @@ fn square(h: f64) -> Region {
 }
 
 /// The job of the issue: a D10 tool down to `bottom`, plunge height 5.
-fn params(
-    side: Side,
-    stock: Option<f64>,
-    bottom: f64,
-    sweep: f64,
-    center_cutting: bool,
-) -> ContourParams {
+fn params(side: Side, stock: Option<f64>, bottom: f64, sweep: f64, center_cutting: bool) -> ContourParams {
     let over = stock.unwrap_or(TOP);
     ContourParams {
         tool_diameter: 10.0,
@@ -56,13 +50,7 @@ fn params(
         blend_turns: false,
         blend_radius: None,
         links: Links {
-            approach: Approach {
-                center_cutting,
-                arc_sweep: sweep,
-                plunge_height: 5.0,
-                stock_top: stock,
-                ..Approach::DEFAULT
-            },
+            approach: Approach { center_cutting, arc_sweep: sweep, plunge_height: 5.0, stock_top: stock, ..Approach::DEFAULT },
             ..Links::PLANAR
         },
         picks: Default::default(),
@@ -82,9 +70,7 @@ fn refused(p: &ContourParams) -> bool {
 /// Where the first run of axial plunges ends: nothing is cut before it.
 fn first_dive(t: &Toolpath) -> Option<f64> {
     let down = t.moves.iter().skip_while(|m| m.kind != MoveKind::Plunge);
-    down.take_while(|m| m.kind == MoveKind::Plunge)
-        .last()
-        .map(|m| m.to.z)
+    down.take_while(|m| m.kind == MoveKind::Plunge).last().map(|m| m.to.z)
 }
 
 #[test]
@@ -108,16 +94,10 @@ fn a_tool_that_may_not_plunge_is_refused_in_stock_under_the_plunge_height() {
 fn a_drop_in_air_is_not_refused() {
     for side in [Side::Outside, Side::Inside] {
         for stock in [None, Some(TOP)] {
-            assert!(
-                !refused(&params(side, stock, 24.0, 30.0, false)),
-                "{side:?}, stock {stock:?}: the drop ends at Z25.340"
-            );
+            assert!(!refused(&params(side, stock, 24.0, 30.0, false)), "{side:?}, stock {stock:?}: the drop ends at Z25.340");
         }
         // With no sweep limit the arc starts over the stock.
-        assert!(
-            !refused(&params(side, Some(28.0), ONE_LEVEL, 0.0, false)),
-            "{side:?}: no axial drop in the stock"
-        );
+        assert!(!refused(&params(side, Some(28.0), ONE_LEVEL, 0.0, false)), "{side:?}: no axial drop in the stock");
     }
     // The whole tool goes down beside the stock.
     let mut p = params(Side::Outside, Some(28.0), 24.0, 30.0, false);
@@ -131,10 +111,7 @@ fn a_drop_in_air_is_not_refused() {
 #[test]
 fn the_drop_to_a_lower_level_reads_one_law_with_and_without_stock_over_top_z() {
     for (stock, bottom) in [(None, 15.0), (Some(28.0), 24.0)] {
-        assert!(
-            refused(&params(Side::Outside, stock, bottom, 0.0, false)),
-            "stock {stock:?}, bottom Z{bottom}: two levels"
-        );
+        assert!(refused(&params(Side::Outside, stock, bottom, 0.0, false)), "stock {stock:?}, bottom Z{bottom}: two levels");
     }
 }
 
@@ -144,10 +121,7 @@ fn a_centre_cutting_tool_takes_the_drop_as_before() {
         for stock in [27.0, 28.0, 30.0] {
             let t = contour(&square(40.0), &params(side, Some(stock), 24.0, 30.0, true)).unwrap();
             let end = first_dive(&t).expect("a dive");
-            assert!(
-                (end - 26.339_746).abs() < 1e-3,
-                "{side:?}, stock Z{stock}: the first dive ends at Z{end}"
-            );
+            assert!((end - 26.339_746).abs() < 1e-3, "{side:?}, stock Z{stock}: the first dive ends at Z{end}");
         }
     }
 }

@@ -16,15 +16,8 @@ use crate::tools::Tool;
 /// edge), and a pilot that would reach below a blind hole's floor (the
 /// counterbore is deeper than its bore allows). `mouth` is where the
 /// refusal points.
-pub(super) fn tip_below_face(
-    tool: &Tool,
-    h: &Hole,
-    face: f64,
-    mouth: Point3,
-) -> Result<f64, GenError> {
-    let Some((pr, len)) = camcraft_tools::hole_kinds::pilot(tool) else {
-        return Ok(face);
-    };
+pub(super) fn tip_below_face(tool: &Tool, h: &Hole, face: f64, mouth: Point3) -> Result<f64, GenError> {
+    let Some((pr, len)) = camcraft_tools::hole_kinds::pilot(tool) else { return Ok(face) };
     let (x, y) = (h.xy.x, h.xy.y);
     if pr > h.radius + FIT_TOL {
         return Err(GenError::invalid_at(
@@ -79,83 +72,32 @@ mod tests {
     /// An 11 mm counterbore with a 6 x 3 mm pilot (a 22 mm flute).
     fn piloted() -> Tool {
         let mut t = super::super::tests::drill_tool(11.0);
-        (t.kind, t.tip_angle, t.tip_diameter, t.width, t.flute_len) =
-            (ToolKind::Counterbore, 0.0, 6.0, 3.0, 22.0);
+        (t.kind, t.tip_angle, t.tip_diameter, t.width, t.flute_len) = (ToolKind::Counterbore, 0.0, 6.0, 3.0, 22.0);
         t
     }
 
     fn hole(radius: f64, floor_z: f64) -> Hole {
-        Hole {
-            xy: Point2::new(1.0, 2.0),
-            radius,
-            entry_z: 10.0,
-            floor_z,
-            through: floor_z == 0.0,
-            stepped: true,
-        }
+        Hole { xy: Point2::new(1.0, 2.0), radius, entry_z: 10.0, floor_z, through: floor_z == 0.0, stepped: true }
     }
 
     #[test]
     fn the_tip_runs_one_pilot_length_below_the_face() {
         let at = Point3::new(1.0, 2.0, 10.0);
-        assert_eq!(
-            tip_below_face(&piloted(), &hole(3.0, 0.0), 6.0, at).ok(),
-            Some(3.0)
-        );
-        assert_eq!(
-            tip_below_face(&piloted(), &hole(3.0, 3.0), 6.0, at).ok(),
-            Some(3.0),
-            "the tip may reach the floor"
-        );
-        let plain = Tool {
-            tip_diameter: 0.0,
-            width: 0.0,
-            ..piloted()
-        };
-        assert_eq!(
-            tip_below_face(&plain, &hole(3.0, 0.0), 6.0, at).ok(),
-            Some(6.0),
-            "no pilot: the face is the tip"
-        );
+        assert_eq!(tip_below_face(&piloted(), &hole(3.0, 0.0), 6.0, at).ok(), Some(3.0));
+        assert_eq!(tip_below_face(&piloted(), &hole(3.0, 3.0), 6.0, at).ok(), Some(3.0), "the tip may reach the floor");
+        let plain = Tool { tip_diameter: 0.0, width: 0.0, ..piloted() };
+        assert_eq!(tip_below_face(&plain, &hole(3.0, 0.0), 6.0, at).ok(), Some(6.0), "no pilot: the face is the tip");
     }
 
     #[test]
     fn a_pilot_that_does_not_fit_or_passes_the_floor_is_refused_by_name() {
         let at = Point3::new(1.0, 2.0, 10.0);
-        let wide = tip_below_face(&piloted(), &hole(2.5, 0.0), 6.0, at)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(
-            wide.contains("pilot dia. 6 will not enter the dia. 5 hole"),
-            "{wide}"
-        );
-        let deep = tip_below_face(&piloted(), &hole(3.0, 4.0), 6.0, at)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(
-            deep.contains("too deep for its hole") && deep.contains("Z 3"),
-            "{deep}"
-        );
-        let cross = refuse_on_cross(&piloted(), at)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(
-            cross.contains("piloted counterbore") && cross.contains("cross hole"),
-            "{cross}"
-        );
-        assert!(
-            refuse_on_cross(
-                &Tool {
-                    width: 0.0,
-                    tip_diameter: 0.0,
-                    ..piloted()
-                },
-                at
-            )
-            .is_ok()
-        );
+        let wide = tip_below_face(&piloted(), &hole(2.5, 0.0), 6.0, at).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(wide.contains("pilot dia. 6 will not enter the dia. 5 hole"), "{wide}");
+        let deep = tip_below_face(&piloted(), &hole(3.0, 4.0), 6.0, at).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(deep.contains("too deep for its hole") && deep.contains("Z 3"), "{deep}");
+        let cross = refuse_on_cross(&piloted(), at).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(cross.contains("piloted counterbore") && cross.contains("cross hole"), "{cross}");
+        assert!(refuse_on_cross(&Tool { width: 0.0, tip_diameter: 0.0, ..piloted() }, at).is_ok());
     }
 }

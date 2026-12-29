@@ -79,9 +79,7 @@ pub(super) fn valid_zones<'a>(
                 for lp in s.loops() {
                     let pts = lp.points();
                     for k in 0..pts.len() {
-                        if seg_seg_dist_2d(rc.start, rc.end, pts[k], pts[(k + 1) % pts.len()])
-                            < wall_floor
-                        {
+                        if seg_seg_dist_2d(rc.start, rc.end, pts[k], pts[(k + 1) % pts.len()]) < wall_floor {
                             return false;
                         }
                     }

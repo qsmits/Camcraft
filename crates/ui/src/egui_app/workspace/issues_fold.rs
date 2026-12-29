@@ -50,30 +50,21 @@ fn last_size(ctx: &egui::Context) -> Vec2 {
 /// the pill beside the bar.
 fn pill_top(view: Rect, size: Vec2) -> f32 {
     let low = view.bottom() - INSET - size.y;
-    let Some(hud) = viewport_hud::Hud::with_controls(view, true) else {
-        return low;
-    };
-    if view.left() + INSET + size.x + GAP > hud.bar.left() {
-        hud.bar.top() - GAP - size.y
-    } else {
-        low
-    }
+    let Some(hud) = viewport_hud::Hud::with_controls(view, true) else { return low };
+    if view.left() + INSET + size.x + GAP > hud.bar.left() { hud.bar.top() - GAP - size.y } else { low }
 }
 
 /// Whether the Issues card shows as its pill: closed, or its card folded.
 pub(super) fn is_pilled(engine: &Engine) -> bool {
     let layout = engine.layout();
-    !places::is_open(layout, &Tab::Issues)
-        || places::section_of(layout, &Tab::Issues).is_some_and(|s| s.collapsed)
+    !places::is_open(layout, &Tab::Issues) || places::section_of(layout, &Tab::Issues).is_some_and(|s| s.collapsed)
 }
 
 /// Once a frame before the cards lay out: a folded Issues card that is
 /// alone in its card leaves the engine, so the view takes its room and the
 /// pill stands in its place. Returns whether the layout moved.
 pub(super) fn settle(engine: &mut Engine) -> Result<bool, String> {
-    let Some(instance) = engine::instance_of(&Tab::Issues) else {
-        return Ok(false);
-    };
+    let Some(instance) = engine::instance_of(&Tab::Issues) else { return Ok(false) };
     let folded_alone = places::section_of(engine.layout(), &Tab::Issues)
         .is_some_and(|s| s.collapsed && s.tabs.len() == 1);
     if !folded_alone {
@@ -86,21 +77,11 @@ pub(super) fn settle(engine: &mut Engine) -> Result<bool, String> {
 /// The setting text of the pill: the counts, then the running job when the
 /// pill has room for it.
 fn setting(ui: &egui::Ui, state: &State, counts: issues_card::rows::Counts, room: f32) -> String {
-    let mut text = if counts.total() == 0 {
-        "No issues".to_owned()
-    } else {
-        counts.text()
-    };
+    let mut text = if counts.total() == 0 { "No issues".to_owned() } else { counts.text() };
     if let Some(job) = issues_card::jobs::pill_text(state) {
         let both = format!("{text} \u{b7} {job}");
         let font = egui::FontId::monospace(solidcraft_theme::Tokens::get().font_small);
-        if ui
-            .painter()
-            .layout_no_wrap(both.clone(), font, egui::Color32::PLACEHOLDER)
-            .size()
-            .x
-            <= room
-        {
+        if ui.painter().layout_no_wrap(both.clone(), font, egui::Color32::PLACEHOLDER).size().x <= room {
             text = both;
         }
     }
@@ -112,26 +93,14 @@ fn setting(ui: &egui::Ui, state: &State, counts: issues_card::rows::Counts, room
 /// #6159), so its outline and its disc are painted over, in its own layer.
 fn paint_stop(ctx: &egui::Context) {
     let t = solidcraft_theme::Tokens::get();
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Background,
-        egui::Id::unique("viewport_status_row"),
-    ));
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("viewport_status_row")));
     if let Some(pill) = solidcraft_ui_registry::rect_of("viewport_status:issues:item") {
         let radius = t.control_height / 2.0 + t.space_4;
-        painter.rect_stroke(
-            pill,
-            radius,
-            egui::Stroke::new(t.space_2, t.error),
-            egui::StrokeKind::Inside,
-        );
+        painter.rect_stroke(pill, radius, egui::Stroke::new(t.space_2, t.error), egui::StrokeKind::Inside);
     }
     if let Some(disc) = solidcraft_ui_registry::rect_of("viewport_status:issues:icon") {
         painter.circle_filled(disc.center(), disc.width() / 2.0, t.overlay);
-        painter.circle_filled(
-            disc.center(),
-            disc.width() / 2.0,
-            t.error.gamma_multiply(0.18),
-        );
+        painter.circle_filled(disc.center(), disc.width() / 2.0, t.error.gamma_multiply(0.18));
         solidcraft_ui_kit::icons::paint_ink(&painter, disc.shrink(t.space_3), "warning", t.error);
     }
 }
@@ -141,34 +110,17 @@ fn paint_stop(ctx: &egui::Context) {
 /// painted over in the pill's own face and fill (a kit gap, as `paint_stop`);
 /// the button stays under them for the click, the focus and its name.
 fn paint_plain(ctx: &egui::Context, text: &str) {
-    let Some(slot) = solidcraft_ui_registry::rect_of("viewport_status:issues:setting") else {
-        return;
-    };
+    let Some(slot) = solidcraft_ui_registry::rect_of("viewport_status:issues:setting") else { return };
     let t = solidcraft_theme::Tokens::get();
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Background,
-        egui::Id::unique("viewport_status_row"),
-    ));
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("viewport_status_row")));
     painter.rect_filled(slot.expand(1.0), 0.0, t.overlay.to_opaque());
-    painter.text(
-        egui::pos2(slot.left(), slot.center().y),
-        egui::Align2::LEFT_CENTER,
-        text,
-        egui::FontId::proportional(t.font_label),
-        t.text,
-    );
+    painter.text(egui::pos2(slot.left(), slot.center().y), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(t.font_label), t.text);
 }
 
 /// Draw the Issues pill at the lower left of the view body while the card
 /// is folded, and unfold the card on a click. Returns whether a pill was
 /// drawn (false when the card is open or the view has no room).
-pub(super) fn pill(
-    ui: &mut egui::Ui,
-    engine: &mut Engine,
-    state: &mut State,
-    status: &mut StatusPresentation,
-    _pal: &Tokens,
-) -> Result<bool, String> {
+pub(super) fn pill(ui: &mut egui::Ui, engine: &mut Engine, state: &mut State, status: &mut StatusPresentation, _pal: &Tokens) -> Result<bool, String> {
     if !is_pilled(engine) {
         return Ok(false);
     }
@@ -189,11 +141,7 @@ pub(super) fn pill(
     let total = counts.total();
     let item = StatusItem {
         id: "issues".to_owned(),
-        kind: if total == 0 {
-            StatusKind::Result
-        } else {
-            StatusKind::Attention
-        },
+        kind: if total == 0 { StatusKind::Result } else { StatusKind::Attention },
         name: Tab::Issues.title().to_owned(),
         setting: setting(ui, state, counts, (view.width() * SHARE - CHROME).max(0.0)),
         has_key: false,
@@ -207,24 +155,14 @@ pub(super) fn pill(
     let top = pill_top(view, size);
     let centre = view.left() + INSET + size.x / 2.0;
     let half = size.x.max(view.width() / 2.0);
-    let free = Rect::from_min_max(
-        pos2(centre - half, top - solidcraft_theme::Tokens::get().space_8),
-        pos2(centre + half, view.bottom()),
-    );
+    let free = Rect::from_min_max(pos2(centre - half, top - solidcraft_theme::Tokens::get().space_8), pos2(centre + half, view.bottom()));
     let mut unfold = false;
-    for action in solidcraft_ui_kit::viewport_status_row(
-        &ctx,
-        free,
-        std::slice::from_ref(&item),
-        status,
-        |_, _| {},
-    ) {
+    for action in solidcraft_ui_kit::viewport_status_row(&ctx, free, std::slice::from_ref(&item), status, |_, _| {}) {
         match action {
             StatusAction::Edit(_) => unfold = true,
             // An issue goes when its cause is fixed: the pill cannot clear.
             StatusAction::Clear(_) | StatusAction::ClearAll => {
-                *state.status =
-                    "Issues go when their cause is fixed: the pill cannot be cleared".to_owned();
+                *state.status = "Issues go when their cause is fixed: the pill cannot be cleared".to_owned();
             }
         }
     }
@@ -242,11 +180,7 @@ pub(super) fn pill(
         issues_tip::show(&ctx, drawn, &issues_tip::text(&rows));
     }
     if unfold {
-        super::issues_height::show_fitted(
-            engine,
-            rows.len(),
-            super::issues_height::view_height(state),
-        )?;
+        super::issues_height::show_fitted(engine, rows.len(), super::issues_height::view_height(state))?;
         ctx.request_repaint();
     }
     Ok(true)

@@ -26,15 +26,9 @@ fn block() -> (World, History) {
     let mut h = History::default();
     h.execute(
         &world,
-        ImportModel::from_mesh(
-            "block",
-            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0)),
-        ),
+        ImportModel::from_mesh("block", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(20.0, 20.0, 10.0))),
     );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     (world, h)
 }
 
@@ -58,89 +52,53 @@ fn edge(world: &World, from: [f64; 3], to: [f64; 3]) -> AxisPick {
             }
         })
         .expect("the block has that edge");
-    AxisPick {
-        picks: vec![GeoSel {
-            entity: "block".into(),
-            feature: FeatureSel::Chain(id),
-        }],
-        flip,
-    }
+    AxisPick { picks: vec![GeoSel { entity: "block".into(), feature: FeatureSel::Chain(id) }], flip }
 }
 
 fn axes(y: AxisPick, x: AxisPick) -> InPlaneAxes {
-    InPlaneAxes {
-        y: Some(y),
-        x: Some(x),
-        primary: InPlaneAxis::Y,
-    }
+    InPlaneAxes { y: Some(y), x: Some(x), primary: InPlaneAxis::Y }
 }
 
 /// The part laid on its side: +Y the upright picked up, +X the front
 /// top edge picked +X (the case that left float noise in the origin).
 fn on_its_side(w: &World) -> InPlaneAxes {
-    axes(
-        edge(w, [0.0, 0.0, 0.0], [0.0, 0.0, 10.0]),
-        edge(w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]),
-    )
+    axes(edge(w, [0.0, 0.0, 0.0], [0.0, 0.0, 10.0]), edge(w, [0.0, 0.0, 10.0], [20.0, 0.0, 10.0]))
 }
 
 #[test]
 fn re_applying_the_same_two_axis_picks_refuses_as_already_held() {
     let (w, mut h) = block();
     let picks = on_its_side(&w);
-    let cmd = AlignPartToSetup::align_from_axes(&w, "Setup1", &picks)
-        .expect("the first apply turns the part");
+    let cmd = AlignPartToSetup::align_from_axes(&w, "Setup1", &picks).expect("the first apply turns the part");
     h.execute(&w, cmd);
     let held = setup_align::stored(&w, "Setup1").expect("the part is held turned");
 
     // The same picks, read through the held alignment, already land.
     let msg = |r: Result<(), String>| r.expect_err("no change to make");
-    let err = msg(AlignPartToSetup::align_from_axes(&w, "Setup1", &picks)
-        .map(|_| ())
-        .map_err(|e| e.to_string()));
+    let err = msg(AlignPartToSetup::align_from_axes(&w, "Setup1", &picks).map(|_| ()).map_err(|e| e.to_string()));
     assert!(err.contains("already holds the part that way"), "{err}");
     let err = msg(AlignPartToSetup::check_align(&w, "Setup1", &picks).map_err(|e| e.to_string()));
-    assert!(
-        err.contains("already holds the part that way"),
-        "Apply greys out by name: {err}"
-    );
-    assert_eq!(
-        setup_align::stored(&w, "Setup1"),
-        Some(held),
-        "nothing was written"
-    );
+    assert!(err.contains("already holds the part that way"), "Apply greys out by name: {err}");
+    assert_eq!(setup_align::stored(&w, "Setup1"), Some(held), "nothing was written");
 
     // One undo step - the first apply - takes it back to as modelled.
     assert!(h.undo(&w), "the apply is undoable");
-    assert_eq!(
-        setup_align::stored(&w, "Setup1"),
-        None,
-        "one step back is as modelled"
-    );
+    assert_eq!(setup_align::stored(&w, "Setup1"), None, "one step back is as modelled");
 }
 
 #[test]
 fn a_real_further_turn_from_the_held_alignment_still_goes_through() {
     let (w, mut h) = block();
-    let cmd =
-        AlignPartToSetup::align_from_axes(&w, "Setup1", &on_its_side(&w)).expect("on its side");
+    let cmd = AlignPartToSetup::align_from_axes(&w, "Setup1", &on_its_side(&w)).expect("on its side");
     h.execute(&w, cmd);
     let held = setup_align::stored(&w, "Setup1").expect("held");
     // Different picks: the upright picked DOWN as +Y (the part turns on
     // over), the top edge picked -X as +X.
-    let other = axes(
-        edge(&w, [0.0, 0.0, 10.0], [0.0, 0.0, 0.0]),
-        edge(&w, [20.0, 0.0, 10.0], [0.0, 0.0, 10.0]),
-    );
-    let cmd =
-        AlignPartToSetup::align_from_axes(&w, "Setup1", &other).expect("a real turn is accepted");
+    let other = axes(edge(&w, [0.0, 0.0, 10.0], [0.0, 0.0, 0.0]), edge(&w, [20.0, 0.0, 10.0], [0.0, 0.0, 10.0]));
+    let cmd = AlignPartToSetup::align_from_axes(&w, "Setup1", &other).expect("a real turn is accepted");
     h.execute(&w, cmd);
     let next = setup_align::stored(&w, "Setup1").expect("still held");
     assert_ne!(next, held, "the alignment moved on");
     assert!(h.undo(&w), "the further turn is one undo step");
-    assert_eq!(
-        setup_align::stored(&w, "Setup1"),
-        Some(held),
-        "undo restores the held alignment exactly"
-    );
+    assert_eq!(setup_align::stored(&w, "Setup1"), Some(held), "undo restores the held alignment exactly");
 }

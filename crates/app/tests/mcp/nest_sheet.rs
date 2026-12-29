@@ -4,7 +4,7 @@
 //! reason, the handler's named refusals, and the read-only registration.
 
 use super::Client;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// One rectangle part: an axis-aligned loop from (0, 0) to (w, h).
 fn rect(id: &str, w: f64, h: f64, quantity: u64) -> Value {
@@ -48,18 +48,12 @@ fn nest_sheet_lays_out_a_small_multi_part_job() {
 
     let sheets = out["sheets"].as_array().expect("sheets is an array");
     assert_eq!(sheets.len(), 1, "{out}");
-    let utilization = sheets[0]["utilization_pct"]
-        .as_f64()
-        .expect("per-sheet utilization");
+    let utilization = sheets[0]["utilization_pct"].as_f64().expect("per-sheet utilization");
     assert!(utilization > 0.0 && utilization <= 100.0, "{out}");
-    let overall = out["overall_utilization_pct"]
-        .as_f64()
-        .expect("overall utilization");
+    let overall = out["overall_utilization_pct"].as_f64().expect("overall utilization");
     assert!(overall > 0.0 && overall <= 100.0, "{out}");
 
-    let placements = sheets[0]["placements"]
-        .as_array()
-        .expect("placements is an array");
+    let placements = sheets[0]["placements"].as_array().expect("placements is an array");
     assert_eq!(placements.len(), 3, "{out}");
     for p in placements {
         let tx = p["tx"].as_f64().expect("tx is a number");
@@ -67,16 +61,11 @@ fn nest_sheet_lays_out_a_small_multi_part_job() {
         assert!(tx.is_finite() && ty.is_finite(), "{p}");
         // Both parts allow only multiples of 90 degrees here.
         let angle = p["angle_deg"].as_f64().expect("angle_deg is a number");
-        assert!(
-            (angle % 90.0).abs() < 1e-9 || (angle % 90.0 - 90.0).abs() < 1e-9,
-            "{p}"
-        );
+        assert!((angle % 90.0).abs() < 1e-9 || (angle % 90.0 - 90.0).abs() < 1e-9, "{p}");
         assert_eq!(p["mirrored"], json!(false), "{p}");
         assert!(p["container_part"].is_null(), "{p}");
         assert!(
-            p["part_id"]
-                .as_str()
-                .is_some_and(|id| id == "plate" || id == "tab"),
+            p["part_id"].as_str().is_some_and(|id| id == "plate" || id == "tab"),
             "{p}"
         );
         assert!(p["instance_index"].is_number(), "{p}");
@@ -127,10 +116,7 @@ fn nest_sheet_refuses_bad_input_by_name() {
 
     // A missing or malformed sheet number.
     let mut no_width = small.clone();
-    no_width["sheet"]
-        .as_object_mut()
-        .expect("sheet object")
-        .remove("width");
+    no_width["sheet"].as_object_mut().expect("sheet object").remove("width");
     refused(&mut c, no_width, "\"width\" is required");
     let mut text_width = small.clone();
     text_width["sheet"]["width"] = json!("wide");
@@ -145,10 +131,7 @@ fn nest_sheet_refuses_bad_input_by_name() {
     refused(&mut c, empty, "at least one part");
     let mut duplicate = small.clone();
     let first = duplicate["parts"][0].clone();
-    duplicate["parts"]
-        .as_array_mut()
-        .expect("parts array")
-        .push(first);
+    duplicate["parts"].as_array_mut().expect("parts array").push(first);
     refused(&mut c, duplicate, "duplicate part id");
     // The rotation step: required with fixed_step, stray without it.
     let mut no_step = small.clone();
@@ -173,10 +156,7 @@ fn nest_sheet_refuses_bad_input_by_name() {
     refused(&mut c, unknown_part, "unknown argument");
     // A missing part id and quantity of zero.
     let mut no_id = small.clone();
-    no_id["parts"][0]
-        .as_object_mut()
-        .expect("part object")
-        .remove("id");
+    no_id["parts"][0].as_object_mut().expect("part object").remove("id");
     refused(&mut c, no_id, "\"id\" is required");
     let mut zero_quantity = small.clone();
     zero_quantity["parts"][0]["quantity"] = json!(0);
@@ -216,10 +196,7 @@ fn nest_sheet_places_a_mirrored_part_at_90_in_the_stated_order() {
     let tx = p["tx"].as_f64().expect("tx");
     let ty = p["ty"].as_f64().expect("ty");
     assert!((tx - 303.0).abs() < 1e-6, "tx is {tx}, pinned at 303.0");
-    assert!(
-        (ty - 68.25978).abs() < 1e-6,
-        "ty is {ty}, pinned at 68.25978"
-    );
+    assert!((ty - 68.25978).abs() < 1e-6, "ty is {ty}, pinned at 68.25978");
     // The stated order applied to the part points (12, 8), (52, 8), (12, 38):
     // mirror X: (x, y) -> (-x, y); turn 90 deg counter-clockwise about the
     // origin: (-x, y) -> (-y, -x); move by tx, ty: (-y + tx, -x + ty).
@@ -258,16 +235,8 @@ fn nest_sheet_is_registered_and_read_only() {
         .iter()
         .find(|t| t["name"] == json!("nest_sheet"))
         .expect("nest_sheet is listed");
-    assert_eq!(
-        t["inputSchema"]["required"],
-        json!(["sheet", "parts"]),
-        "{t}"
-    );
-    assert_eq!(
-        t["inputSchema"]["additionalProperties"],
-        json!(false),
-        "{t}"
-    );
+    assert_eq!(t["inputSchema"]["required"], json!(["sheet", "parts"]), "{t}");
+    assert_eq!(t["inputSchema"]["additionalProperties"], json!(false), "{t}");
     // Nothing to undo before the call.
     assert!(c.refused("undo", json!({})).contains("nothing to undo"));
     // The call runs with no document open, and adds no undo step and no

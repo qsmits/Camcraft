@@ -73,27 +73,12 @@ fn an_open_pass_whose_start_hides_behind_itself_is_fed_later_and_walks_back() {
         previous_fits: true,
         entry,
     };
-    let row = [
-        (66.0, 20.0),
-        (62.0, 20.0),
-        (64.0, 35.0),
-        (64.0, 5.0),
-        (69.0, 5.0),
-    ]
-    .map(|(x, y)| Point2::new(x, y));
+    let row = [(66.0, 20.0), (62.0, 20.0), (64.0, 35.0), (64.0, 5.0), (69.0, 5.0)].map(|(x, y)| Point2::new(x, y));
     let mut passes = vec![row.to_vec()];
-    seat_passes(&mut passes, &plan, 2.0, Guards::ALL)
-        .expect("the row has a proved feed past its start");
+    seat_passes(&mut passes, &plan, 2.0, Guards::ALL).expect("the row has a proved feed past its start");
     let p = &passes[0];
-    assert!(
-        p[0].x < 58.0,
-        "the plunge is not in the cleared stock: {p:?}"
-    );
-    assert_eq!(
-        &p[1..4],
-        &[row[1], row[0], row[1]],
-        "the row does not walk back to its start: {p:?}"
-    );
+    assert!(p[0].x < 58.0, "the plunge is not in the cleared stock: {p:?}");
+    assert_eq!(&p[1..4], &[row[1], row[0], row[1]], "the row does not walk back to its start: {p:?}");
     assert_eq!(&p[4..], &row[2..], "the row after its start changed: {p:?}");
 }
 
@@ -121,13 +106,7 @@ fn every_tool_pair_plunges_clear_or_is_refused_by_name() {
         (fixture(), PocketStrategy::Waterline, 3.0, 16.0, 4.0),
         (fixture(), PocketStrategy::OffsetRings, 2.0, 12.0, 0.0),
         (fixture(), PocketStrategy::Waterline, 2.0, 12.0, 0.0),
-        (
-            fixture_with_island(),
-            PocketStrategy::Waterline,
-            6.0,
-            25.0,
-            0.0,
-        ),
+        (fixture_with_island(), PocketStrategy::Waterline, 6.0, 25.0, 0.0),
         (fixture(), PocketStrategy::Waterline, 4.0, 12.0, 0.0),
     ];
     let mut planned = 0;

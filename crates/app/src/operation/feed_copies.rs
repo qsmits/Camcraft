@@ -28,10 +28,7 @@ const UNREAD: &str = "the stock at the copies of the pattern folder cannot be re
 
 /// The note of this reading on a path, for the text of the refusal.
 pub(super) fn copy_said(notes: &[String]) -> Option<&str> {
-    notes.iter().map(String::as_str).find(|n| {
-        n.starts_with(UNREAD)
-            || (n.starts_with("copy ") || n.starts_with(SHOWN)) && n.contains(SAID)
-    })
+    notes.iter().map(String::as_str).find(|n| n.starts_with(UNREAD) || (n.starts_with("copy ") || n.starts_with(SHOWN)) && n.contains(SAID))
 }
 
 /// Name each feed whose shank or holder goes into stock at a copy. The note names the first such copy. `first` is the stock of the
@@ -47,83 +44,52 @@ pub(super) fn judge(
     warns: &mut Vec<Warning>,
 ) -> Option<String> {
     // A copy can stand lower than the first place.
-    let tops = near
-        .iter()
-        .flat_map(|n| n.solids.iter().flatten())
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z]);
-    let cx = &VerifyContext {
-        stock_top_z: tops.fold(cx.stock_top_z, f64::max),
-        ..cx.clone()
-    };
+    let tops = near.iter().flat_map(|n| n.solids.iter().flatten()).flat_map(|t| [t.a.z, t.b.z, t.c.z]);
+    let cx = &VerifyContext { stock_top_z: tops.fold(cx.stock_top_z, f64::max), ..cx.clone() };
     let mut open = verify::feed_suspects(path, cx);
     open.retain(|at| !warns.iter().any(|w| matches!(w, Warning::ShankHit { at: i, .. } | Warning::SweepHit { at: i, .. } if i == at)));
     if open.is_empty() {
         return None;
     }
     let Some(near) = near else {
-        return if all_in_it(&open) {
-            None
-        } else {
-            unread(open, warns)
-        };
+        return if all_in_it(&open) { None } else { unread(open, warns) };
     };
     let mut met: Vec<Vec<usize>> = Vec::with_capacity(near.solids.len());
     for (solid, unmoved) in near.solids.iter().zip(&near.unmoved) {
         if camcraft_motion::cancel::check_inner().is_err() {
             return unread(open, warns);
         }
-        met.push(if *unmoved {
-            Vec::new()
-        } else {
-            verify::feeds_unproved(path, cx, solid, &open)
-        });
+        met.push(if *unmoved { Vec::new() } else { verify::feeds_unproved(path, cx, solid, &open) });
     }
     if met.iter().all(Vec::is_empty) {
         return None;
     }
     let cell = side(path, cx, &open);
     // The mesh error grows the stock and not the tool: what a cut took is exact.
-    let exact = VerifyContext {
-        model_excess: 0.0,
-        stock_top_z: cx.stock_top_z + cx.model_excess,
-        ..cx.clone()
-    };
+    let exact = VerifyContext { model_excess: 0.0, stock_top_z: cx.stock_top_z + cx.model_excess, ..cx.clone() };
     let reader = FeedsThere::new(path, &exact, bodies);
     let mut said = None;
     // The feeds and the grid of the last scans. In a row of parts each inner copy has the same neighbours.
     let mut read: Vec<(Vec<usize>, Dexel)> = Vec::new();
     for ((n, at), mine) in places.iter().zip(&near.of) {
         let here = || mine.iter().filter(|k| !met[**k].is_empty());
-        let mut struck: Vec<usize> = here()
-            .flat_map(|k| met[*k].iter().copied())
-            .filter(|i| open.binary_search(i).is_ok())
-            .collect();
+        let mut struck: Vec<usize> = here().flat_map(|k| met[*k].iter().copied()).filter(|i| open.binary_search(i).is_ok()).collect();
         struck.sort_unstable();
         struck.dedup();
         if struck.is_empty() {
             continue;
         }
         let solids: Vec<&[Triangle]> = here().map(|k| near.solids[*k].as_slice()).collect();
-        let grid =
-            match past_the_first(
-                path,
-                cx,
-                (&struck, cell),
-                (&solids, first),
-                |dex| match cuts {
-                    Some(cuts) => cuts.cut(*at, dex),
-                    None => dex,
-                },
-            ) {
-                Ok(None) => continue,
-                Ok(Some(grid)) => grid,
-                Err(_) => return unread(open, warns),
-            };
+        let grid = match past_the_first(path, cx, (&struck, cell), (&solids, first), |dex| match cuts {
+            Some(cuts) => cuts.cut(*at, dex),
+            None => dex,
+        }) {
+            Ok(None) => continue,
+            Ok(Some(grid)) => grid,
+            Err(_) => return unread(open, warns),
+        };
         // The same feeds over the same grid: the scan of that copy found them clear, or they are not open now.
-        if read
-            .iter()
-            .any(|(feeds, seen)| *feeds == struck && same_grid(seen, &grid))
-        {
+        if read.iter().any(|(feeds, seen)| *feeds == struck && same_grid(seen, &grid)) {
             continue;
         }
         let hit = reader.hits(&struck, &Columns::of_grid(&grid));
@@ -132,10 +98,7 @@ pub(super) fn judge(
         }
         read.push((struck, grid));
         if !hit.is_empty() && said.is_none() {
-            said = Some(format!(
-                "{}{SAID} - use a longer tool or a thinner holder, or cut that stock ahead at each copy",
-                whose(places, *n, *at)
-            ));
+            said = Some(format!("{}{SAID} - use a longer tool or a thinner holder, or cut that stock ahead at each copy", whose(places, *n, *at)));
         }
         open.retain(|i| !hit.contains(i));
         warns.extend(hit.into_iter().map(named));
@@ -145,23 +108,12 @@ pub(super) fn judge(
 
 /// Is each column of the two the same, to the last bit?
 fn same_grid(a: &Dexel, b: &Dexel) -> bool {
-    let of = |d: &Dexel| {
-        (
-            [d.x0, d.y0, d.cell, d.stock_z].map(f64::to_bits),
-            d.nx,
-            d.ny,
-        )
-    };
+    let of = |d: &Dexel| ([d.x0, d.y0, d.cell, d.stock_z].map(f64::to_bits), d.nx, d.ny);
     of(a) == of(b) && (0..a.nx * a.ny).all(|k| a.top_at(k).to_bits() == b.top_at(k).to_bits())
 }
 
 fn named(at: usize) -> Warning {
-    Warning::ShankHit {
-        at,
-        part: false,
-        point: None,
-        short_mm: 0.0,
-    }
+    Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 }
 }
 
 /// The stock at the copies cannot be read, so no such feed is clear.

@@ -25,10 +25,7 @@ pub(super) fn first_plan<T>(
         Ok(got) => return Ok((got, None)),
         Err(e) => e,
     };
-    if !may_read
-        || cp.links.approach.center_cutting
-        || !refusal.to_string().contains(CENTER_CUT_REFUSAL)
-    {
+    if !may_read || cp.links.approach.center_cutting || !refusal.to_string().contains(CENTER_CUT_REFUSAL) {
         return Err(refusal);
     }
     let mut twin = cp.clone();

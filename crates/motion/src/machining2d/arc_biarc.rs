@@ -89,9 +89,7 @@ fn unit(v: Point2) -> Option<Point2> {
 /// The plan's tangent at vertex `k`: the bisector of its two unit chords
 /// (the centred difference), the one chord at a pass end.
 fn tangent(pass: &[Point2], k: usize) -> Option<Point2> {
-    let inc = k
-        .checked_sub(1)
-        .and_then(|h| unit(sub(*pass.get(k)?, pass[h])));
+    let inc = k.checked_sub(1).and_then(|h| unit(sub(*pass.get(k)?, pass[h])));
     let out = pass.get(k + 1).and_then(|q| unit(sub(*q, pass[k])));
     match (inc, out) {
         (Some(a), Some(b)) => unit(Point2::new(a.x + b.x, a.y + b.y)),
@@ -102,11 +100,7 @@ fn tangent(pass: &[Point2], k: usize) -> Option<Point2> {
 /// The travel direction on `arc`'s circle at `p`.
 fn arc_tangent(center: Point2, ccw: bool, p: Point2) -> Point2 {
     let (dx, dy) = (p.x - center.x, p.y - center.y);
-    if ccw {
-        Point2::new(-dy, dx)
-    } else {
-        Point2::new(dy, -dx)
-    }
+    if ccw { Point2::new(-dy, dx) } else { Point2::new(dy, -dx) }
 }
 
 /// The sweep from `from` to `to` about `center` in the arc's sense.
@@ -128,8 +122,7 @@ fn tangent_circle(p: Point2, t: Point2, q: Point2) -> Option<(Point2, f64, bool)
         return None;
     }
     let s = ww / den;
-    (s.is_finite() && s.abs() <= R_MAX)
-        .then(|| (Point2::new(p.x + s * n.x, p.y + s * n.y), s.abs(), s > 0.0))
+    (s.is_finite() && s.abs() <= R_MAX).then(|| (Point2::new(p.x + s * n.x, p.y + s * n.y), s.abs(), s > 0.0))
 }
 
 /// The equal-leg biarc from `p0` (tangent `t0`) to `p1` (tangent `t1`):
@@ -152,27 +145,10 @@ fn biarc(p0: Point2, t0: Point2, p1: Point2, t1: Point2) -> Option<[Arc; 2]> {
     let (c0, r0, ccw0) = tangent_circle(p0, t0, j)?;
     let (c1, r1, ccw1) = tangent_circle(p1, t1, j)?;
     let arcs = [
-        Arc {
-            from: p0,
-            center: c0,
-            r: r0,
-            ccw: ccw0,
-            to: j,
-            sweep: sweep(p0, c0, ccw0, j),
-        },
-        Arc {
-            from: j,
-            center: c1,
-            r: r1,
-            ccw: ccw1,
-            to: p1,
-            sweep: sweep(j, c1, ccw1, p1),
-        },
+        Arc { from: p0, center: c0, r: r0, ccw: ccw0, to: j, sweep: sweep(p0, c0, ccw0, j) },
+        Arc { from: j, center: c1, r: r1, ccw: ccw1, to: p1, sweep: sweep(j, c1, ccw1, p1) },
     ];
-    let proper = arcs
-        .iter()
-        .all(|a| a.sweep > 0.0 && a.sweep <= PI && a.r > 0.0)
-        && r0.max(r1) <= RATIO * r0.min(r1);
+    let proper = arcs.iter().all(|a| a.sweep > 0.0 && a.sweep <= PI && a.r > 0.0) && r0.max(r1) <= RATIO * r0.min(r1);
     // The joint is tangent-continuous: verified, not assumed.
     let joint = turn(arc_tangent(c0, ccw0, j), arc_tangent(c1, ccw1, j)) <= JOINT_SLACK;
     (proper && joint).then_some(arcs)
@@ -192,9 +168,7 @@ fn arc_dist(p: Point2, a: &Arc) -> f64 {
     if sweep(a.from, a.center, a.ccw, p) <= a.sweep {
         ((p.x - a.center.x).hypot(p.y - a.center.y) - a.r).abs()
     } else {
-        (p.x - a.from.x)
-            .hypot(p.y - a.from.y)
-            .min((p.x - a.to.x).hypot(p.y - a.to.y))
+        (p.x - a.from.x).hypot(p.y - a.from.y).min((p.x - a.to.x).hypot(p.y - a.to.y))
     }
 }
 
@@ -211,15 +185,8 @@ fn arc_at(a: &Arc, f: f64) -> Point2 {
 /// biarc, sampled finer than the run's own chords, within `tol` of the
 /// run's chords.
 fn hugs(run: &[Point2], arcs: &[Arc; 2], tol: f64) -> bool {
-    let near = |p: Point2| {
-        arcs.iter()
-            .map(|a| arc_dist(p, a))
-            .fold(f64::INFINITY, f64::min)
-            <= tol
-    };
-    let mids = run
-        .windows(2)
-        .map(|w| Point2::new((w[0].x + w[1].x) * 0.5, (w[0].y + w[1].y) * 0.5));
+    let near = |p: Point2| arcs.iter().map(|a| arc_dist(p, a)).fold(f64::INFINITY, f64::min) <= tol;
+    let mids = run.windows(2).map(|w| Point2::new((w[0].x + w[1].x) * 0.5, (w[0].y + w[1].y) * 0.5));
     if !(run.iter().all(|p| near(*p)) && mids.into_iter().all(near)) {
         return false;
     }
@@ -241,21 +208,11 @@ fn hugs(run: &[Point2], arcs: &[Arc; 2], tol: f64) -> bool {
 fn follows(pass: &[Point2], (i, j): (usize, usize), arcs: &[Arc; 2]) -> bool {
     const SLACK: f64 = 1e-6;
     let heading = |p: Point2| {
-        let a = if arc_dist(p, &arcs[0]) <= arc_dist(p, &arcs[1]) {
-            &arcs[0]
-        } else {
-            &arcs[1]
-        };
+        let a = if arc_dist(p, &arcs[0]) <= arc_dist(p, &arcs[1]) { &arcs[0] } else { &arcs[1] };
         arc_tangent(a.center, a.ccw, p)
     };
     let chord = |k: usize| sub(pass[k + 1], pass[k]);
-    let bend = |k: usize| {
-        if k > 0 && k + 1 < pass.len() {
-            turn(chord(k - 1), chord(k))
-        } else {
-            0.0
-        }
-    };
+    let bend = |k: usize| if k > 0 && k + 1 < pass.len() { turn(chord(k - 1), chord(k)) } else { 0.0 };
     // A vertex turning past the in-cut break law (5 deg) is a corner of
     // the plan, not a tessellated curve: no biarc smooths it away.
     if (i..=j).any(|k| bend(k) > CORNER) {
@@ -268,30 +225,20 @@ fn follows(pass: &[Point2], (i, j): (usize, usize), arcs: &[Arc; 2]) -> bool {
     });
     vertices
         && (i..j).all(|k| {
-            let m = Point2::new(
-                (pass[k].x + pass[k + 1].x) * 0.5,
-                (pass[k].y + pass[k + 1].y) * 0.5,
-            );
+            let m = Point2::new((pass[k].x + pass[k + 1].x) * 0.5, (pass[k].y + pass[k + 1].y) * 0.5);
             turn(heading(m), chord(k)) <= bend(k).max(bend(k + 1)) + SLACK
         })
 }
 
 /// The biarc over `pass[i..=j]`, every proof held, or `None`.
-fn proved_pair(
-    pass: &[Point2],
-    (i, j): (usize, usize),
-    tol: f64,
-    legal: &Region,
-) -> Option<[Arc; 2]> {
+fn proved_pair(pass: &[Point2], (i, j): (usize, usize), tol: f64, legal: &Region) -> Option<[Arc; 2]> {
     if j < i + MIN_CHORDS || j >= pass.len() {
         return None;
     }
     let arcs = biarc(pass[i], tangent(pass, i)?, pass[j], tangent(pass, j)?)?;
     let ok = hugs(&pass[i..=j], &arcs, tol)
         && follows(pass, (i, j), &arcs)
-        && arcs
-            .iter()
-            .all(|a| proved(a.from, a.center, a.ccw, a.to, legal))
+        && arcs.iter().all(|a| proved(a.from, a.center, a.ccw, a.to, legal))
         && kink_free(
             pass,
             (i, j),
@@ -301,21 +248,9 @@ fn proved_pair(
     ok.then_some(arcs)
 }
 
-fn span(
-    pass: &[Point2],
-    (i, j): (usize, usize),
-    tol: f64,
-    legal: &Region,
-    depth: usize,
-    out: &mut Vec<Seg>,
-    arcs: &mut usize,
-) {
+fn span(pass: &[Point2], (i, j): (usize, usize), tol: f64, legal: &Region, depth: usize, out: &mut Vec<Seg>, arcs: &mut usize) {
     if let Some(pair) = proved_pair(pass, (i, j), tol, legal) {
-        out.extend(pair.iter().map(|a| Seg::Arc {
-            center: a.center,
-            ccw: a.ccw,
-            to: a.to,
-        }));
+        out.extend(pair.iter().map(|a| Seg::Arc { center: a.center, ccw: a.ccw, to: a.to }));
         *arcs += 2;
     } else if j >= i + 2 * MIN_CHORDS && depth < MAX_DEPTH {
         let m = i + (j - i) / 2;
@@ -329,12 +264,7 @@ fn span(
 /// The run `pass[i..=j]` (a single arc the kink law refused) refitted as
 /// proved biarcs and chords; with the arcs it holds. `None` where not
 /// one arc could be proved (the run stays chords).
-pub(super) fn refit(
-    pass: &[Point2],
-    (i, j): (usize, usize),
-    tol: f64,
-    legal: &Region,
-) -> Option<(Vec<Seg>, usize)> {
+pub(super) fn refit(pass: &[Point2], (i, j): (usize, usize), tol: f64, legal: &Region) -> Option<(Vec<Seg>, usize)> {
     let mut out = Vec::new();
     let mut arcs = 0usize;
     span(pass, (i, j), tol, legal, 0, &mut out, &mut arcs);
@@ -343,8 +273,8 @@ pub(super) fn refit(
 
 #[cfg(test)]
 mod tests {
-    use super::super::arc_proof::tests::disc;
     use super::*;
+    use super::super::arc_proof::tests::disc;
 
     /// An Archimedean spiral, finely tessellated: its curvature changes
     /// along every run.
@@ -362,26 +292,15 @@ mod tests {
     /// and the refit over a spiral run hugs the chords and adds no kink.
     #[test]
     fn a_spiral_run_refits_as_tangent_biarcs() {
-        let (p0, t0, p1, t1) = (
-            Point2::new(0.0, 0.0),
-            Point2::new(1.0, 0.0),
-            Point2::new(2.0, 2.0),
-            Point2::new(0.0, 1.0),
-        );
-        let Some(arcs) = biarc(p0, t0, p1, t1) else {
-            panic!("biarc")
-        };
+        let (p0, t0, p1, t1) = (Point2::new(0.0, 0.0), Point2::new(1.0, 0.0), Point2::new(2.0, 2.0), Point2::new(0.0, 1.0));
+        let Some(arcs) = biarc(p0, t0, p1, t1) else { panic!("biarc") };
         assert!(turn(arc_tangent(arcs[0].center, arcs[0].ccw, p0), t0) < 1e-9);
         assert!(turn(arc_tangent(arcs[1].center, arcs[1].ccw, p1), t1) < 1e-9);
         let pass = spiral(120);
         let legal = disc(0.0, 0.0, 10.0, 720);
-        let Some((segs, n)) = refit(&pass, (10, 60), 0.0025, &legal) else {
-            panic!("refit")
-        };
+        let Some((segs, n)) = refit(&pass, (10, 60), 0.0025, &legal) else { panic!("refit") };
         assert!(n >= 2 && n % 2 == 0, "{segs:?}");
-        let Some(Seg::Arc { to, .. }) = segs.last() else {
-            panic!("ends on an arc")
-        };
+        let Some(Seg::Arc { to, .. }) = segs.last() else { panic!("ends on an arc") };
         assert_eq!(*to, pass[60]);
         // A degenerate run (all one point) is refused, never a panic.
         let flat = vec![Point2::new(1.0, 1.0); 8];
@@ -406,9 +325,7 @@ mod tests {
         .iter()
         .map(|&(x, y)| Point2::new(x, y))
         .collect();
-        let (Some(t0), Some(t1)) = (tangent(&pass, 1), tangent(&pass, 5)) else {
-            panic!("tangents")
-        };
+        let (Some(t0), Some(t1)) = (tangent(&pass, 1), tangent(&pass, 5)) else { panic!("tangents") };
         assert!(biarc(pass[1], t0, pass[5], t1).is_none());
         let legal = disc(20.6, 27.3, 5.0, 720);
         assert!(proved_pair(&pass, (1, 5), 0.0025, &legal).is_none());

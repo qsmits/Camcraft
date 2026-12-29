@@ -33,30 +33,12 @@ fn mv(kind: MoveKind, a: f64, b: f64, z: f64) -> cnc::Record {
 
 fn stream_pair(a_start: f64, a_end: f64) -> String {
     let recs = vec![
-        cnc::Record::Param {
-            name: "OperationName".into(),
-            value: json!("HalfTie"),
-        },
-        cnc::Record::Param {
-            name: "OperationKind".into(),
-            value: json!("Rotary Parallel"),
-        },
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(6000),
-        },
-        cnc::Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(40.0),
-        },
-        cnc::Record::Param {
-            name: "WorkOffset".into(),
-            value: json!("G54"),
-        },
-        cnc::Record::Tool {
-            number: 1,
-            name: "BN".into(),
-        },
+        cnc::Record::Param { name: "OperationName".into(), value: json!("HalfTie") },
+        cnc::Record::Param { name: "OperationKind".into(), value: json!("Rotary Parallel") },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) },
+        cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) },
+        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
+        cnc::Record::Tool { number: 1, name: "BN".into() },
         cnc::Record::Section { begin: true },
         mv(MoveKind::Rapid, a_start, 0.0, 40.0),
         mv(MoveKind::Feed, a_start, 0.0, 25.0),
@@ -70,11 +52,7 @@ fn a_words(program: &str) -> Vec<String> {
     program
         .lines()
         .filter(|l| l.starts_with("G1 ") || l.starts_with("G93 "))
-        .filter_map(|l| {
-            l.split_whitespace()
-                .find(|w| w.starts_with('A'))
-                .map(str::to_owned)
-        })
+        .filter_map(|l| l.split_whitespace().find(|w| w.starts_with('A')).map(str::to_owned))
         .collect()
 }
 
@@ -101,16 +79,8 @@ fn odd_sum_millidegree_turning_midpoints_match_exact_ieee754_in_both_directions(
                 .expect("forward post");
             let rev = engine::run_with(post, mch, &stream_pair(a1, a0), &json!({"Units": "mm"}))
                 .expect("reverse post");
-            assert!(
-                fwd.warnings.is_empty(),
-                "{post_name} fwd: {:?}",
-                fwd.warnings
-            );
-            assert!(
-                rev.warnings.is_empty(),
-                "{post_name} rev: {:?}",
-                rev.warnings
-            );
+            assert!(fwd.warnings.is_empty(), "{post_name} fwd: {:?}", fwd.warnings);
+            assert!(rev.warnings.is_empty(), "{post_name} rev: {:?}", rev.warnings);
             let fwd_a = a_words(&fwd.program);
             let rev_a = a_words(&rev.program);
             assert!(
@@ -130,26 +100,11 @@ fn b_180_face_underneath_posts_as_a180_without_trig_drift() {
     let tormach_mch = machine::mirror(&parse_mch(MICROARC).expect("microarc parses"));
     let haas_mch = machine::mirror(&parse_mch(HRT210).expect("hrt210 parses"));
     let recs = vec![
-        cnc::Record::Param {
-            name: "OperationName".into(),
-            value: json!("Under"),
-        },
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(6000),
-        },
-        cnc::Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(40.0),
-        },
-        cnc::Record::Param {
-            name: "WorkOffset".into(),
-            value: json!("G54"),
-        },
-        cnc::Record::Tool {
-            number: 1,
-            name: "EM".into(),
-        },
+        cnc::Record::Param { name: "OperationName".into(), value: json!("Under") },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) },
+        cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) },
+        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
+        cnc::Record::Tool { number: 1, name: "EM".into() },
         cnc::Record::Section { begin: true },
         mv(MoveKind::Rapid, 0.0, 180.0, 20.0),
         mv(MoveKind::Plunge, 0.0, 180.0, 0.0),

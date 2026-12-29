@@ -16,7 +16,7 @@
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::turning::{BoreParams, bore};
+use camcraft_motion::turning::{bore, BoreParams};
 
 const TAU: f64 = std::f64::consts::TAU;
 /// The bar this suite bores: OD 10, a wall at radius 6.
@@ -38,12 +38,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -100,23 +95,11 @@ fn through() -> Vec<Triangle> {
 fn split_tube() -> Vec<Triangle> {
     let mut t = revolve(
         16,
-        &[
-            (OD, -50.0),
-            (OD, -10.0),
-            (WALL, -10.0),
-            (WALL, -50.0),
-            (OD, -50.0),
-        ],
+        &[(OD, -50.0), (OD, -10.0), (WALL, -10.0), (WALL, -50.0), (OD, -50.0)],
     );
     t.extend(revolve(
         16,
-        &[
-            (OD, 10.0),
-            (OD, 50.0),
-            (WALL, 50.0),
-            (WALL, 10.0),
-            (OD, 10.0),
-        ],
+        &[(OD, 10.0), (OD, 50.0), (WALL, 50.0), (WALL, 10.0), (OD, 10.0)],
     ));
     t
 }
@@ -158,14 +141,8 @@ fn the_bar_rides_the_wall() {
     // Below the wall everywhere: gouge-free by construction - even the
     // tessellation chord leaves the nose's ball out of every triangle.
     for (s, r) in &cs {
-        assert!(
-            *r <= WALL - D + 1e-9,
-            "center at station {s:.3} stands {r:.4} - inside the wall"
-        );
-        assert!(
-            *r >= chord_floor() - D - 0.05,
-            "center at {s:.3} gave the hole away at {r:.4}"
-        );
+        assert!(*r <= WALL - D + 1e-9, "center at station {s:.3} stands {r:.4} - inside the wall");
+        assert!(*r >= chord_floor() - D - 0.05, "center at {s:.3} gave the hole away at {r:.4}");
     }
     // The window is spent: the ride runs bottom Z to top Z.
     assert!(cs.first().unwrap().0 <= -10.0 + 1e-9);
@@ -176,10 +153,7 @@ fn the_bar_rides_the_wall() {
     let lead = &path.moves[1];
     assert_eq!(lead.kind, MoveKind::Feed);
     assert_eq!(lead.feed, Some(40.0));
-    assert!(
-        (lead.from.x * lead.from.x + lead.from.y * lead.from.y).sqrt() < 0.1,
-        "the lead starts on the axis"
-    );
+    assert!((lead.from.x * lead.from.x + lead.from.y * lead.from.y).sqrt() < 0.1, "the lead starts on the axis");
     let ride = &path.moves[2];
     assert_eq!(ride.kind, MoveKind::Feed);
     assert_eq!(ride.feed, Some(120.0));
@@ -195,23 +169,12 @@ fn the_bar_rides_the_wall() {
 fn a_stated_bar_enters_and_leaves_with_its_own_axis_on_the_spindle() {
     // #103: the insert sits at the body's edge - a Ø10 body with its
     // nose stands centred, the nose r 5 - D/2 off the spindle, both rapids.
-    let path = bore(
-        &blind(-20.0),
-        &BoreParams {
-            head_d: 10.0,
-            shank_d: 10.0,
-            ..params(-10.0, 40.0)
-        },
-    )
-    .expect("bores");
+    let path = bore(&blind(-20.0), &BoreParams { head_d: 10.0, shank_d: 10.0, ..params(-10.0, 40.0) }).expect("bores");
     let r = |q: Point3| (q.x * q.x + q.y * q.y).sqrt() - (5.0 - D * 0.5) + 5.0;
     let n = path.moves.len();
     for m in [&path.moves[0], &path.moves[n - 1]] {
         assert_eq!(m.kind, MoveKind::Rapid);
-        assert!(
-            (r(m.from) - 5.0).abs() < 1e-9 && (r(m.to) - 5.0).abs() < 1e-9,
-            "a rapid off the bar's centred line: {m:?}"
-        );
+        assert!((r(m.from) - 5.0).abs() < 1e-9 && (r(m.to) - 5.0).abs() < 1e-9, "a rapid off the bar's centred line: {m:?}");
     }
     // Off the wall back to that line before the bar climbs out.
     assert_eq!(path.moves[n - 2].kind, MoveKind::Rapid);
@@ -224,10 +187,7 @@ fn a_through_hole_rides_its_whole_length() {
     // the vertex-circle claim holds the tangency exact at z = +-50.
     let path = bore(&through(), &params(-50.0, 50.0)).expect("a tube bores end to end");
     for (s, r) in centers(&path) {
-        assert!(
-            r <= WALL - D + 1e-9,
-            "center at station {s:.3} stands {r:.4} - inside the wall"
-        );
+        assert!(r <= WALL - D + 1e-9, "center at station {s:.3} stands {r:.4} - inside the wall");
     }
 }
 
@@ -238,10 +198,7 @@ fn a_bar_with_no_hole_is_refused_not_wrong() {
     // ride IN steel. Silent tangency is the failure this door closes.
     let e = bore(&bar(), &params(-10.0, 40.0)).expect_err("no hole, no bore");
     let msg = e.to_string();
-    assert!(
-        matches!(e, camcraft_motion::machining2d::GenError::Empty(_)),
-        "{msg}"
-    );
+    assert!(matches!(e, camcraft_motion::machining2d::GenError::Empty(_)), "{msg}");
     assert!(msg.contains("nothing to bore"), "{msg}");
     assert!(msg.contains("drilling is not this op's promise"), "{msg}");
 }
@@ -249,8 +206,7 @@ fn a_bar_with_no_hole_is_refused_not_wrong() {
 #[test]
 fn a_window_standing_in_steel_is_refused_by_name() {
     // The hole's floor at -20; the window reaches to -30 through it.
-    let e =
-        bore(&blind(-20.0), &params(-30.0, 40.0)).expect_err("the axis is steel below the floor");
+    let e = bore(&blind(-20.0), &params(-30.0, 40.0)).expect_err("the axis is steel below the floor");
     let msg = e.to_string();
     assert!(
         msg.contains("does not run open through the window"),

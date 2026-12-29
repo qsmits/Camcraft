@@ -15,10 +15,7 @@ const SIDE: f64 = 40.0;
 
 fn square() -> Region {
     let pts = [(0.0, 0.0), (SIDE, 0.0), (SIDE, SIDE), (0.0, SIDE)];
-    Region::new(vec![
-        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap(),
-    ])
-    .unwrap()
+    Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
 }
 
 /// Top 0, clearance 10, 2 tabs: the issue's values, with the depth and the
@@ -53,17 +50,11 @@ fn params(bottom_z: f64, tab_height: f64) -> ContourParams {
 }
 
 fn highest(t: &Toolpath) -> f64 {
-    t.moves
-        .iter()
-        .flat_map(|m| [m.from.z, m.to.z])
-        .fold(f64::NEG_INFINITY, f64::max)
+    t.moves.iter().flat_map(|m| [m.from.z, m.to.z]).fold(f64::NEG_INFINITY, f64::max)
 }
 
 fn refusal(p: &ContourParams) -> String {
-    contour(&square(), p)
-        .map(|t| highest(&t))
-        .expect_err("a path was made")
-        .to_string()
+    contour(&square(), p).map(|t| highest(&t)).expect_err("a path was made").to_string()
 }
 
 /// The issue's input: top 0, bottom 0, 2 tabs of 14.7, clearance 10. The
@@ -71,22 +62,14 @@ fn refusal(p: &ContourParams) -> String {
 #[test]
 fn the_issue_input_is_refused_by_name() {
     let why = refusal(&params(0.0, 14.7));
-    assert!(
-        why.contains("tab height 14.7 mm is more than the cut depth 0 mm"),
-        "{why}"
-    );
+    assert!(why.contains("tab height 14.7 mm is more than the cut depth 0 mm"), "{why}");
 }
 
 #[test]
 fn a_tab_taller_than_a_real_depth_is_refused_by_name() {
     for tab in [5.001, 14.7] {
         let why = refusal(&params(-5.0, tab));
-        assert!(
-            why.contains(&format!(
-                "tab height {tab} mm is more than the cut depth 5 mm"
-            )),
-            "{why}"
-        );
+        assert!(why.contains(&format!("tab height {tab} mm is more than the cut depth 5 mm")), "{why}");
     }
 }
 
@@ -136,15 +119,5 @@ fn a_tab_inside_the_cut_keeps_its_planes() {
     zs.sort_by(|a, b| b.total_cmp(a));
     zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
     // #7117: the ride over the tab stands just above the tab top.
-    assert_eq!(
-        zs,
-        [
-            10.0,
-            2.0,
-            -2.5,
-            -3.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT,
-            -3.0,
-            -5.0
-        ]
-    );
+    assert_eq!(zs, [10.0, 2.0, -2.5, -3.0 + camcraft_motion::machining2d::TAB_RIDE_LIFT, -3.0, -5.0]);
 }

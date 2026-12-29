@@ -25,15 +25,9 @@ fn head(x: f64) -> Vec<Record> {
         ("RetractPlane", 10.0),
     ]
     .into_iter()
-    .map(|(name, value)| Record::Param {
-        name: name.into(),
-        value: json!(value),
-    })
+    .map(|(name, value)| Record::Param { name: name.into(), value: json!(value) })
     .collect();
-    records.push(Record::Tool {
-        number: 1,
-        name: "test tool".into(),
-    });
+    records.push(Record::Tool { number: 1, name: "test tool".into() });
     records.push(Record::Section { begin: true });
     records
 }
@@ -66,11 +60,7 @@ fn short_arc_from_declared_program_start_becomes_a_feed() {
     assert_eq!(stream.lines().last(), Some("Feed X 0 Y 0 Z 0 F 300000"));
     let out = fanuc(&stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        arc_blocks(&out.program, false).is_empty(),
-        "{}",
-        out.program
-    );
+    assert!(arc_blocks(&out.program, false).is_empty(), "{}", out.program);
 }
 
 #[test]
@@ -86,25 +76,11 @@ fn unknown_start_is_refused_after_touch() {
     // The refused arc's end cannot establish a start for the next one.
     records.push(arc(10.0004, 0.0, 10.0));
     let stream = cnc::serialize(&records);
-    assert!(
-        !stream.lines().any(|line| line.starts_with("Arc ")),
-        "{stream}"
-    );
-    assert!(
-        !stream.lines().any(|line| line.starts_with("Feed ")),
-        "{stream}"
-    );
+    assert!(!stream.lines().any(|line| line.starts_with("Arc ")), "{stream}");
+    assert!(!stream.lines().any(|line| line.starts_with("Feed ")), "{stream}");
     let out = fanuc(&stream);
-    assert!(
-        out.program.split_whitespace().any(|word| word == "G31"),
-        "{}",
-        out.program
-    );
-    assert!(
-        arc_blocks(&out.program, false).is_empty(),
-        "{}",
-        out.program
-    );
+    assert!(out.program.split_whitespace().any(|word| word == "G31"), "{}", out.program);
+    assert!(arc_blocks(&out.program, false).is_empty(), "{}", out.program);
     assert_eq!(
         out.warnings,
         [
@@ -125,38 +101,21 @@ fn incomplete_start_and_other_probe_moves_do_not_authorize_arcs() {
         feed: 100.0,
     }));
     let mut after_guard = head(10.0);
-    after_guard.push(Record::Guard(GuardRec {
-        to: [10.0, 0.0, 0.0],
-        feed: 100.0,
-    }));
+    after_guard.push(Record::Guard(GuardRec { to: [10.0, 0.0, 0.0], feed: 100.0 }));
     for mut records in [Vec::new(), partial, after_retreat, after_guard] {
         records.push(arc(10.0004, 0.0, 10.0));
         let stream = cnc::serialize(&records);
-        let warning = format!(
-            "WARN arc at record {} refused: start position is unknown",
-            records.len()
-        );
+        let warning = format!("WARN arc at record {} refused: start position is unknown", records.len());
         assert_eq!(stream.lines().last(), Some(warning.as_str()));
-        assert!(
-            !stream.lines().any(|line| line.starts_with("Arc ")),
-            "{stream}"
-        );
+        assert!(!stream.lines().any(|line| line.starts_with("Arc ")), "{stream}");
     }
 }
 
 #[test]
 fn full_circle_and_visible_arc_from_declared_program_start_keep_their_sweep() {
     for (end, expected, full_circle) in [
-        (
-            [10.0, 0.0],
-            "Arc CCW X 10000 Y 0 Z 0 F 300000 I 10000 J 10000",
-            true,
-        ),
-        (
-            [20.0, 10.0],
-            "Arc CCW X 20000 Y 10000 Z 0 F 300000 I 10000 J 10000",
-            false,
-        ),
+        ([10.0, 0.0], "Arc CCW X 10000 Y 0 Z 0 F 300000 I 10000 J 10000", true),
+        ([20.0, 10.0], "Arc CCW X 20000 Y 10000 Z 0 F 300000 I 10000 J 10000", false),
     ] {
         let mut records = head(10.0);
         records.push(arc(end[0], end[1], 10.0));
@@ -176,11 +135,8 @@ fn standalone_post_blocks_an_omitted_arc_before_writing_nc() {
     let script = dir.path().join("minimal.cps");
     let input = dir.path().join("input.cnc");
     let output = dir.path().join("output.nc");
-    std::fs::write(
-        &script,
-        "function onOpen() { writeln('%'); }\nfunction onComment() {}\n",
-    )
-    .expect("script");
+    std::fs::write(&script, "function onOpen() { writeln('%'); }\nfunction onComment() {}\n")
+        .expect("script");
     let run = || {
         Command::new(env!("CARGO_BIN_EXE_post"))
             .args([&script, &input, &output])
@@ -193,17 +149,11 @@ fn standalone_post_blocks_an_omitted_arc_before_writing_nc() {
     let result = run();
     assert!(!result.status.success(), "{result:?}");
     let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(
-        stderr.contains("arc at record 1 refused: start position is unknown"),
-        "{stderr}"
-    );
+    assert!(stderr.contains("arc at record 1 refused: start position is unknown"), "{stderr}");
     assert!(!output.exists(), "refusal must not create output");
     std::fs::write(&output, "previous output\n").expect("existing output");
     assert!(!run().status.success());
-    assert_eq!(
-        std::fs::read_to_string(&output).expect("existing output"),
-        "previous output\n"
-    );
+    assert_eq!(std::fs::read_to_string(&output).expect("existing output"), "previous output\n");
 
     let warned = cnc::serialize(&[Record::warn("ordinary warning")]);
     std::fs::write(&input, warned).expect("stream with an ordinary warning");
@@ -214,12 +164,7 @@ fn standalone_post_blocks_an_omitted_arc_before_writing_nc() {
 }
 
 fn touch() -> Record {
-    Record::Touch(TouchRec {
-        target: [10.0, 0.0, -1.0],
-        expect: [10.0, 0.0, 0.0],
-        feed: 100.0,
-        measure: None,
-    })
+    Record::Touch(TouchRec { target: [10.0, 0.0, -1.0], expect: [10.0, 0.0, 0.0], feed: 100.0, measure: None })
 }
 
 fn start_params(x: f64) -> Vec<Record> {
@@ -245,17 +190,9 @@ fn start_parameters_after_a_probe_do_not_authorize_an_arc() {
     for mut records in [same_section, next_section] {
         records.push(arc(10.0004, 0.0, 10.0));
         let stream = cnc::serialize(&records);
-        let warning = format!(
-            "WARN arc at record {} refused: start position is unknown",
-            records.len()
-        );
+        let warning = format!("WARN arc at record {} refused: start position is unknown", records.len());
         assert_eq!(stream.lines().last(), Some(warning.as_str()), "{stream}");
-        assert!(
-            !stream
-                .lines()
-                .any(|line| line.starts_with("Arc ") || line.starts_with("Feed ")),
-            "{stream}"
-        );
+        assert!(!stream.lines().any(|line| line.starts_with("Arc ") || line.starts_with("Feed ")), "{stream}");
     }
     // An absolute positioning move establishes the start again.
     let mut positioned = head(10.0);
@@ -273,11 +210,7 @@ fn start_parameters_after_a_probe_do_not_authorize_an_arc() {
     }));
     positioned.push(arc(10.0004, 0.0, 10.0));
     let stream = cnc::serialize(&positioned);
-    assert_eq!(
-        stream.lines().last(),
-        Some("Feed X 10000 Y 0 Z 0 F 300000"),
-        "{stream}"
-    );
+    assert_eq!(stream.lines().last(), Some("Feed X 10000 Y 0 Z 0 F 300000"), "{stream}");
 }
 
 #[test]
@@ -289,16 +222,8 @@ fn saved_stream_arc_without_a_known_start_is_refused_by_the_engine() {
     let first = cnc::serialize(&head(10.0).split_off(3)) + BASELINE_ARC;
     for stream in [after_touch, redeclared, first] {
         let out = fanuc(&stream);
-        assert!(
-            arc_blocks(&out.program, false).is_empty(),
-            "{}",
-            out.program
-        );
-        let refused: Vec<_> = out
-            .warnings
-            .iter()
-            .filter(|w| cnc::is_unknown_arc_start_warning(w))
-            .collect();
+        assert!(arc_blocks(&out.program, false).is_empty(), "{}", out.program);
+        let refused: Vec<_> = out.warnings.iter().filter(|w| cnc::is_unknown_arc_start_warning(w)).collect();
         assert_eq!(refused.len(), 1, "{stream}\n{:?}", out.warnings);
     }
     // A known start keeps the stated full circle through the same path.
@@ -316,11 +241,8 @@ fn standalone_post_refuses_a_saved_baseline_arc_after_touch() {
     let script = dir.path().join("minimal.cps");
     let input = dir.path().join("input.cnc");
     let output = dir.path().join("output.nc");
-    std::fs::write(
-        &script,
-        "function onOpen() { writeln('%'); }\nfunction onComment() {}\n",
-    )
-    .expect("script");
+    std::fs::write(&script, "function onOpen() { writeln('%'); }\nfunction onComment() {}\n")
+        .expect("script");
     let stream = cnc::serialize(&[head(10.0), vec![touch()]].concat()) + BASELINE_ARC;
     std::fs::write(&input, stream).expect("saved stream");
     let run = || {
@@ -332,15 +254,9 @@ fn standalone_post_refuses_a_saved_baseline_arc_after_touch() {
     let result = run();
     assert!(!result.status.success(), "{result:?}");
     let stderr = String::from_utf8_lossy(&result.stderr);
-    assert!(
-        stderr.contains("refused: start position is unknown"),
-        "{stderr}"
-    );
+    assert!(stderr.contains("refused: start position is unknown"), "{stderr}");
     assert!(!output.exists(), "refusal must not create output");
     std::fs::write(&output, "previous output\n").expect("existing output");
     assert!(!run().status.success());
-    assert_eq!(
-        std::fs::read_to_string(&output).expect("existing output"),
-        "previous output\n"
-    );
+    assert_eq!(std::fs::read_to_string(&output).expect("existing output"), "previous output\n");
 }

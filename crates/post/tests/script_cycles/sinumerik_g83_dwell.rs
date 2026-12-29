@@ -11,32 +11,16 @@ use serde_json::json;
 use std::path::Path;
 
 fn read(rel: &str) -> String {
-    std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../")
-            .join(rel),
-    )
-    .expect("fixture")
+    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel))
+        .expect("fixture")
 }
 
 fn stream(kind: CycleKind, dwell: f64) -> String {
     let records = vec![
-        Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(900.0),
-        },
-        Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(10.0),
-        },
-        Record::Param {
-            name: "RetractPlane".into(),
-            value: json!(10.0),
-        },
-        Record::Tool {
-            number: 4,
-            name: "DRILL".into(),
-        },
+        Record::Param { name: "SpindleSpeed".into(), value: json!(900.0) },
+        Record::Param { name: "ClearancePlane".into(), value: json!(10.0) },
+        Record::Param { name: "RetractPlane".into(), value: json!(10.0) },
+        Record::Tool { number: 4, name: "DRILL".into() },
         Record::Section { begin: true },
         Record::Move(MoveRec {
             kind: MoveKind::Rapid,
@@ -68,12 +52,8 @@ fn stream(kind: CycleKind, dwell: f64) -> String {
 
 fn run(kind: CycleKind, dwell: f64) -> engine::PostOutput {
     let machine = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine");
-    engine::run(
-        &read("assets/posts/sinumerik.cps"),
-        &machine,
-        &stream(kind, dwell),
-    )
-    .expect("post engine")
+    engine::run(&read("assets/posts/sinumerik.cps"), &machine, &stream(kind, dwell))
+        .expect("post engine")
 }
 
 fn lines_with<'a>(program: &'a str, word: &str) -> Vec<&'a str> {
@@ -93,11 +73,7 @@ fn pins_dwell(kind: CycleKind, g: &str) {
     // P in whole ms, before F (#2349; maintainer, 840D in G291).
     let p = words.iter().position(|w| *w == "P500");
     let f = words.iter().position(|w| w.starts_with('F'));
-    assert!(
-        p.is_some() && p < f,
-        "{g} must carry P500 before F: {}",
-        lines[0]
-    );
+    assert!(p.is_some() && p < f, "{g} must carry P500 before F: {}", lines[0]);
 }
 
 #[test]
@@ -116,11 +92,7 @@ fn sinumerik_g83_without_dwell_is_unchanged() {
         "G83 must carry no P word: {}",
         lines[0]
     );
-    assert!(
-        lines[0].split_whitespace().any(|w| w == "Q3"),
-        "{}",
-        lines[0]
-    );
+    assert!(lines[0].split_whitespace().any(|w| w == "Q3"), "{}", lines[0]);
 }
 
 #[test]
@@ -130,9 +102,5 @@ fn sinumerik_g82_dwell_still_posts() {
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let lines = lines_with(&out.program, "G82");
     assert_eq!(lines.len(), 1, "{}", out.program);
-    assert!(
-        lines[0].split_whitespace().any(|w| w == "P500"),
-        "{}",
-        lines[0]
-    );
+    assert!(lines[0].split_whitespace().any(|w| w == "P500"), "{}", lines[0]);
 }

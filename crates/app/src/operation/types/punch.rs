@@ -50,16 +50,10 @@ impl CenterPunchOp {
     #[must_use]
     pub fn refusal(&self) -> Option<String> {
         if !(self.min_diameter.is_finite() && self.min_diameter >= 0.0) {
-            return Some(format!(
-                "Center Punch: the minimum diameter must be zero or more (it is {})",
-                self.min_diameter
-            ));
+            return Some(format!("Center Punch: the minimum diameter must be zero or more (it is {})", self.min_diameter));
         }
         if !(self.max_diameter.is_finite() && self.max_diameter > 0.0) {
-            return Some(format!(
-                "Center Punch: the maximum diameter must be above zero (it is {})",
-                self.max_diameter
-            ));
+            return Some(format!("Center Punch: the maximum diameter must be above zero (it is {})", self.max_diameter));
         }
         if self.min_diameter > self.max_diameter {
             return Some(format!(
@@ -94,10 +88,7 @@ mod tests {
             head: MarkHead::Torch,
         };
         assert!(OpParams::CenterPunch(punch.clone()).is_sane());
-        let bad = CenterPunchOp {
-            top_z: Height::fixed(f64::NAN),
-            ..punch
-        };
+        let bad = CenterPunchOp { top_z: Height::fixed(f64::NAN), ..punch };
         assert!(bad.refusal().is_none());
         assert!(!OpParams::CenterPunch(bad).is_sane());
     }

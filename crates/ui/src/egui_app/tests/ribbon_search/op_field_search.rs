@@ -32,10 +32,7 @@ fn shell_at(ty: OpType, size: egui::Vec2) -> H {
     let mut state = opened(pocket(Entry3D::Plunge));
     if ty != OpType::Pocket {
         // The open operation is a Pocket; retyping a Pocket to a Pocket would reseed the draft.
-        let k = KindInfo::ALL
-            .iter()
-            .position(|k| k.ty == ty)
-            .expect("the kind");
+        let k = KindInfo::ALL.iter().position(|k| k.ty == ty).expect("the kind");
         state.op_ui.params = crate::operations::retype(&state.op_ui.params, k);
         // The Face here cuts one level, so its page draws no Stepdown field
         // (a new Face is staged, #7910).
@@ -85,48 +82,24 @@ fn enter_on_stepdown_opens_heights_focuses_it_and_changes_nothing() {
     search_enter(&mut h, "Stepdown");
     let st = &h.state().state;
     assert_eq!(st.op_tab, SEC_HEIGHTS);
-    assert_eq!(
-        focused(&h),
-        Some((Role::SpinButton, "1.0".to_owned())),
-        "the Stepdown field has the focus"
-    );
+    assert_eq!(focused(&h), Some((Role::SpinButton, "1.0".to_owned())), "the Stepdown field has the focus");
     assert_eq!(draft(&h), before, "the draft is as it was");
-    let live = model::find_by_name(&st.world, "Op")
-        .and_then(|e| model::operation_of(&st.world, &e))
-        .expect("the op");
-    assert_eq!(
-        format!("{:?}", live.params),
-        draft(&h),
-        "the draft equals the stored operation"
-    );
+    let live = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("the op");
+    assert_eq!(format!("{:?}", live.params), draft(&h), "the draft equals the stored operation");
     // Apply reads "a numeric field has the focus" as a pending edit (op_page
     // actions: `numeric::editing`), so it lights while Stepdown has the
     // focus and goes dark again when the focus leaves. The draft is the
     // stored operation all the time (asserted above).
     let (pending_empty, tab) = (st.pending.is_empty(), st.op_tab);
     assert!(pending_empty && tab == SEC_HEIGHTS);
-    let apply_dark = |h: &H| {
-        h.get_by_role_and_label(Role::Button, "Apply")
-            .accesskit_node()
-            .is_disabled()
-    };
-    assert!(
-        !apply_dark(&h),
-        "Apply lights while the focused field may hold an edit"
-    );
+    let apply_dark = |h: &H| h.get_by_role_and_label(Role::Button, "Apply").accesskit_node().is_disabled();
+    assert!(!apply_dark(&h), "Apply lights while the focused field may hold an edit");
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(apply_dark(&h), "Apply is dark again once the focus leaves");
     assert_eq!(draft(&h), before, "and the draft is still as it was");
-    assert!(
-        h.state().state.pending.is_empty(),
-        "a pick queues no command"
-    );
-    assert_eq!(
-        field_find::open_requests(&h.ctx),
-        0,
-        "the request is used up"
-    );
+    assert!(h.state().state.pending.is_empty(), "a pick queues no command");
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "the request is used up");
 }
 
 #[test]
@@ -135,24 +108,14 @@ fn enter_on_a_face_opens_heights_and_shows_the_staged_depths_choice() {
     let before = draft(&h);
     search_enter(&mut h, "Stepdown");
     assert_eq!(h.state().state.op_tab, SEC_HEIGHTS);
-    assert!(
-        h.query_by_label_contains("Stage down to Cut Z").is_some(),
-        "the staged-depths choice shows"
-    );
+    assert!(h.query_by_label_contains("Stage down to Cut Z").is_some(), "the staged-depths choice shows");
     assert_eq!(draft(&h), before);
     // #7202: the request waits for its field up to the frame limit, then
     // ends with a status line.
     h.run_steps(usize::try_from(field_find::FRAME_LIMIT).unwrap_or(usize::MAX) + 2);
-    assert_eq!(
-        field_find::open_requests(&h.ctx),
-        0,
-        "an unused request is dropped"
-    );
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "an unused request is dropped");
     let status = h.state().state.status.to_string();
-    assert_eq!(
-        status, "Field search: Stepdown did not take the focus",
-        "the end is named"
-    );
+    assert_eq!(status, "Field search: Stepdown did not take the focus", "the end is named");
 }
 
 #[test]
@@ -161,27 +124,15 @@ fn a_search_whose_page_is_left_says_nothing_on_a_later_page() {
     // stays open; the user leaves the page before it ends.
     let mut h = shell(OpType::Face);
     search_enter(&mut h, "Stepdown");
-    assert_eq!(
-        field_find::open_requests(&h.ctx),
-        1,
-        "the request waits for its field"
-    );
+    assert_eq!(field_find::open_requests(&h.ctx), 1, "the request waits for its field");
     let page = h.state().state.ui_target.clone();
     h.state_mut().state.ui_target = crate::state::UiTarget::Stock;
     h.run_steps(usize::try_from(field_find::FRAME_LIMIT).unwrap_or(usize::MAX) + 2);
     h.state_mut().state.ui_target = page;
     let status = h.state().state.status.to_string();
     h.run_steps(3);
-    assert_eq!(
-        field_find::open_requests(&h.ctx),
-        0,
-        "the abandoned request is dropped"
-    );
-    assert_eq!(
-        h.state().state.status.to_string(),
-        status,
-        "and the page says nothing of it"
-    );
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "the abandoned request is dropped");
+    assert_eq!(h.state().state.status.to_string(), status, "and the page says nothing of it");
 }
 
 /// Break-through sits low on Heights: at these sizes the row starts out
@@ -191,20 +142,9 @@ fn break_through_takes_the_focus(ty: OpType, size: egui::Vec2) {
     let before = draft(&h);
     search_enter(&mut h, "break-through");
     assert_eq!(h.state().state.op_tab, SEC_HEIGHTS, "{ty:?} at {size:?}");
-    assert!(
-        focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)),
-        "{ty:?} at {size:?}: the control has the focus"
-    );
-    assert_eq!(
-        draft(&h),
-        before,
-        "{ty:?} at {size:?}: the draft is as it was"
-    );
-    assert_eq!(
-        field_find::open_requests(&h.ctx),
-        0,
-        "{ty:?} at {size:?}: the request ended on the focus"
-    );
+    assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)), "{ty:?} at {size:?}: the control has the focus");
+    assert_eq!(draft(&h), before, "{ty:?} at {size:?}: the draft is as it was");
+    assert_eq!(field_find::open_requests(&h.ctx), 0, "{ty:?} at {size:?}: the request ended on the focus");
 }
 
 #[test]
@@ -222,16 +162,8 @@ fn enter_on_break_through_works_on_drill_bore_and_thread() {
         let before = draft(&h);
         search_enter(&mut h, "break-through");
         assert_eq!(h.state().state.op_tab, SEC_HEIGHTS, "{ty:?}");
-        assert!(
-            h.query_all_by_label_contains("Break-through")
-                .next()
-                .is_some(),
-            "{ty:?}: the row shows"
-        );
-        assert!(
-            focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)),
-            "{ty:?}: the control has the focus"
-        );
+        assert!(h.query_all_by_label_contains("Break-through").next().is_some(), "{ty:?}: the row shows");
+        assert!(focused(&h).is_some_and(|(r, _)| matches!(r, Role::CheckBox | Role::SpinButton)), "{ty:?}: the control has the focus");
         assert_eq!(draft(&h), before, "{ty:?}: the draft is as it was");
     }
 }

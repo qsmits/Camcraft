@@ -5,8 +5,8 @@
 //! own design notes (plan 6.6 steps 2 and 4); even-odd point-in-polygon.
 
 use super::earcut::{self, P2};
-use super::loops::{Thr, unit};
-use super::{PLUG_CIRCLE_CLEARANCE_MM, PlugCause, PlugError};
+use super::loops::{unit, Thr};
+use super::{PlugCause, PlugError, PLUG_CIRCLE_CLEARANCE_MM};
 use crate::geometry::Point3;
 
 /// One boundary loop of an end face: vertex ids along the facet winding,
@@ -18,24 +18,13 @@ pub(crate) struct FaceLoop {
 
 /// Fill one end face of outward normal `n`; returns triangles of vertex ids
 /// wound along `n`. `id` names the thread in a refusal of the whole face.
-pub(crate) fn fill(
-    pos: &[Point3],
-    n: Point3,
-    mut loops: Vec<FaceLoop>,
-    set: &[Thr<'_>],
-    id: u32,
-    max_vertices: usize,
-) -> Result<Vec<[usize; 3]>, PlugError> {
+pub(crate) fn fill(pos: &[Point3], n: Point3, mut loops: Vec<FaceLoop>, set: &[Thr<'_>], id: u32, max_vertices: usize) -> Result<Vec<[usize; 3]>, PlugError> {
     let refuse = |c: PlugCause| PlugError::of(id, c);
     let total: usize = loops.iter().map(|l| l.ids.len()).sum();
     if total > max_vertices {
         return Err(refuse(PlugCause::FaceTooLarge));
     }
-    let seed = if n.x.abs() < 0.9 {
-        Point3::new(1.0, 0.0, 0.0)
-    } else {
-        Point3::new(0.0, 1.0, 0.0)
-    };
+    let seed = if n.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
     // A zero normal gives a zero frame, so every loop area is zero and the
     // area check below refuses it.
     let e1 = unit(n.cross(seed)).unwrap_or(Point3::ZERO);
@@ -48,10 +37,7 @@ pub(crate) fn fill(
             l.ids.reverse();
         }
     }
-    let poly: Vec<Vec<P2>> = loops
-        .iter()
-        .map(|l| l.ids.iter().map(|&v| to2(v)).collect())
-        .collect();
+    let poly: Vec<Vec<P2>> = loops.iter().map(|l| l.ids.iter().map(|&v| to2(v)).collect()).collect();
     let areas: Vec<f64> = poly.iter().map(|p| earcut::area(p)).collect();
     if areas.iter().any(|a| !a.is_finite() || *a == 0.0) {
         return Err(refuse(PlugCause::FillFailed));

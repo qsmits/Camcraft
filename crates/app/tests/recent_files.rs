@@ -12,7 +12,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use camcraft_app::recent::{
-    self, DEFAULT_LIMIT, ENV_VAR, FILE_NAME, MAX_LIMIT, RecentEntry, RecentFiles, RecentKind,
+    self, RecentEntry, RecentFiles, RecentKind, DEFAULT_LIMIT, ENV_VAR, FILE_NAME, MAX_LIMIT,
 };
 
 /// A fresh, empty folder for one test.
@@ -34,21 +34,14 @@ fn touch(d: &Path, name: &str) -> PathBuf {
 #[test]
 fn add_puts_the_newest_first_per_list() {
     let d = dir("order");
-    let (a, b, m) = (
-        touch(&d, "a.camproj"),
-        touch(&d, "b.camproj"),
-        touch(&d, "part.stl"),
-    );
+    let (a, b, m) = (touch(&d, "a.camproj"), touch(&d, "b.camproj"), touch(&d, "part.stl"));
     let mut r = RecentFiles::default();
     assert!(r.add(RecentKind::Project, &a));
     assert!(r.add(RecentKind::Project, &b));
     assert!(r.add(RecentKind::Model, &m));
     assert_eq!(r.list(RecentKind::Project), &[b.clone(), a.clone()]);
     assert_eq!(r.list(RecentKind::Model), &[m], "the model list is its own");
-    assert!(
-        !r.add(RecentKind::Project, &b),
-        "re-adding the top entry changes nothing"
-    );
+    assert!(!r.add(RecentKind::Project, &b), "re-adding the top entry changes nothing");
 }
 
 #[test]
@@ -61,11 +54,7 @@ fn a_repeat_moves_up_by_canonical_path() {
     r.add(RecentKind::Model, &b);
     // The same file spelled through `sub/..` is the same entry.
     r.add(RecentKind::Model, &d.join("sub").join("..").join("a.stl"));
-    assert_eq!(
-        r.list(RecentKind::Model),
-        &[a, b],
-        "one entry per file, the repeat on top"
-    );
+    assert_eq!(r.list(RecentKind::Model), &[a, b], "one entry per file, the repeat on top");
 }
 
 #[test]
@@ -78,18 +67,10 @@ fn each_list_is_capped_and_a_smaller_cap_trims() {
     }
     let list = r.list(RecentKind::Project);
     assert_eq!(list.len(), DEFAULT_LIMIT, "capped at the default");
-    assert_eq!(
-        list[0],
-        d.join(format!("p{}.camproj", DEFAULT_LIMIT + 2)),
-        "newest kept"
-    );
+    assert_eq!(list[0], d.join(format!("p{}.camproj", DEFAULT_LIMIT + 2)), "newest kept");
     r.set_limit(3);
     assert_eq!(r.list(RecentKind::Project).len(), 3);
-    assert_eq!(
-        RecentFiles::with_limit(10_000).limit(),
-        MAX_LIMIT,
-        "a silly cap clamps"
-    );
+    assert_eq!(RecentFiles::with_limit(10_000).limit(), MAX_LIMIT, "a silly cap clamps");
 }
 
 #[test]
@@ -98,10 +79,7 @@ fn a_zero_cap_turns_recent_files_off() {
     let mut r = RecentFiles::with_limit(0);
     assert!(!r.add(RecentKind::Project, &touch(&d, "a.camproj")));
     assert!(r.list(RecentKind::Project).is_empty());
-    assert!(
-        !r.add(RecentKind::Model, Path::new("")),
-        "an empty path is never an entry"
-    );
+    assert!(!r.add(RecentKind::Model, Path::new("")), "an empty path is never an entry");
 }
 
 #[test]
@@ -113,10 +91,7 @@ fn clear_empties_one_list_only() {
     assert!(r.clear(RecentKind::Project));
     assert!(r.list(RecentKind::Project).is_empty());
     assert_eq!(r.list(RecentKind::Model).len(), 1, "the other list stays");
-    assert!(
-        !r.clear(RecentKind::Project),
-        "clearing an empty list changes nothing"
-    );
+    assert!(!r.clear(RecentKind::Project), "clearing an empty list changes nothing");
 }
 
 #[test]
@@ -130,10 +105,7 @@ fn a_missing_file_is_flagged_by_name() {
     assert!(e.missing, "a deleted file reads as missing");
     assert_eq!(e.name, "gone.camproj");
     let why = e.refusal(RecentKind::Project);
-    assert!(
-        why.contains("gone.camproj") && why.contains("missing"),
-        "{why}"
-    );
+    assert!(why.contains("gone.camproj") && why.contains("missing"), "{why}");
     assert!(!RecentEntry::of(&touch(&d, "here.stl")).missing);
 }
 
@@ -170,14 +142,8 @@ fn a_corrupt_or_unreadable_file_starts_empty_with_a_reason() {
     let d = dir("corrupt");
     for (name, text) in [
         ("junk.json", "{ this is not json"),
-        (
-            "wrong.json",
-            r#"{"format":"someone-else/9","projects":["/a"]}"#,
-        ),
-        (
-            "types.json",
-            r#"{"format":"camcraft-recent/1","projects":42}"#,
-        ),
+        ("wrong.json", r#"{"format":"someone-else/9","projects":["/a"]}"#),
+        ("types.json", r#"{"format":"camcraft-recent/1","projects":42}"#),
     ] {
         let f = d.join(name);
         std::fs::write(&f, text).expect("write the corrupt fixture");
@@ -197,11 +163,7 @@ fn a_corrupt_or_unreadable_file_starts_empty_with_a_reason() {
 #[test]
 fn a_hand_edited_file_is_cleaned_on_read() {
     let root = if cfg!(windows) { "C:\\x" } else { "/x" };
-    let (a, b, c) = (
-        Path::new(root).join("a.stl"),
-        Path::new(root).join("b.stl"),
-        Path::new(root).join("c.stl"),
-    );
+    let (a, b, c) = (Path::new(root).join("a.stl"), Path::new(root).join("b.stl"), Path::new(root).join("c.stl"));
     let text = serde_json::json!({
         "format": "camcraft-recent/1",
         "limit": 2,
@@ -212,48 +174,23 @@ fn a_hand_edited_file_is_cleaned_on_read() {
     .to_string();
     let r = RecentFiles::from_json(&text).expect("a readable file");
     assert_eq!(r.limit(), 2);
-    assert!(
-        r.list(RecentKind::Project).is_empty(),
-        "relative and empty paths are dropped"
-    );
-    assert_eq!(
-        r.list(RecentKind::Model),
-        &[a, b],
-        "repeats folded, then capped"
-    );
-    let no_limit =
-        RecentFiles::from_json(r#"{"format":"camcraft-recent/1"}"#).expect("minimal file");
-    assert_eq!(
-        no_limit.limit(),
-        DEFAULT_LIMIT,
-        "a missing limit is the default"
-    );
+    assert!(r.list(RecentKind::Project).is_empty(), "relative and empty paths are dropped");
+    assert_eq!(r.list(RecentKind::Model), &[a, b], "repeats folded, then capped");
+    let no_limit = RecentFiles::from_json(r#"{"format":"camcraft-recent/1"}"#).expect("minimal file");
+    assert_eq!(no_limit.limit(), DEFAULT_LIMIT, "a missing limit is the default");
 }
 
 #[test]
 fn the_config_folder_resolves_per_platform() {
     let env = |pairs: &'static [(&'static str, &'static str)]| {
-        move |k: &str| {
-            pairs
-                .iter()
-                .find(|(n, _)| *n == k)
-                .map(|(_, v)| OsString::from(*v))
-        }
+        move |k: &str| pairs.iter().find(|(n, _)| *n == k).map(|(_, v)| OsString::from(*v))
     };
-    let home = if cfg!(windows) {
-        "C:\\Users\\u"
-    } else {
-        "/home/u"
-    };
+    let home = if cfg!(windows) { "C:\\Users\\u" } else { "/home/u" };
     let leak = |v: Vec<(&'static str, &'static str)>| -> &'static [(&'static str, &'static str)] {
         Box::leak(v.into_boxed_slice())
     };
     let over = leak(vec![(ENV_VAR, home), ("HOME", "/elsewhere")]);
-    assert_eq!(
-        recent::config_dir_for("linux", env(over)),
-        Some(PathBuf::from(home)),
-        "override wins"
-    );
+    assert_eq!(recent::config_dir_for("linux", env(over)), Some(PathBuf::from(home)), "override wins");
     let rel = leak(vec![(ENV_VAR, "rel/dir"), ("HOME", home)]);
     assert_eq!(
         recent::config_dir_for("linux", env(rel)),
@@ -263,26 +200,11 @@ fn the_config_folder_resolves_per_platform() {
     let mac = leak(vec![("HOME", home)]);
     assert_eq!(
         recent::config_dir_for("macos", env(mac)),
-        Some(
-            Path::new(home)
-                .join("Library")
-                .join("Application Support")
-                .join("camcraft")
-        )
+        Some(Path::new(home).join("Library").join("Application Support").join("camcraft"))
     );
     let xdg = leak(vec![("HOME", home), ("XDG_CONFIG_HOME", home)]);
-    assert_eq!(
-        recent::config_dir_for("linux", env(xdg)),
-        Some(Path::new(home).join("camcraft"))
-    );
+    assert_eq!(recent::config_dir_for("linux", env(xdg)), Some(Path::new(home).join("camcraft")));
     let win = leak(vec![("APPDATA", home)]);
-    assert_eq!(
-        recent::config_dir_for("windows", env(win)),
-        Some(Path::new(home).join("camcraft"))
-    );
-    assert_eq!(
-        recent::config_dir_for("linux", env(leak(vec![]))),
-        None,
-        "no home, no file"
-    );
+    assert_eq!(recent::config_dir_for("windows", env(win)), Some(Path::new(home).join("camcraft")));
+    assert_eq!(recent::config_dir_for("linux", env(leak(vec![]))), None, "no home, no file");
 }

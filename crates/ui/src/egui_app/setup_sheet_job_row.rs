@@ -14,10 +14,8 @@ use egui::{RichText, Ui};
 use super::layout::kit_choice;
 
 use camcraft_app::machine::Kind;
+use camcraft_app::sheet_job::{self, SheetCorner, SheetJob, SheetZero, MAX_ALLOWANCE, MAX_CLAMP_CLEARANCE};
 use camcraft_app::router_offer::{self, RouterOption};
-use camcraft_app::sheet_job::{
-    self, MAX_ALLOWANCE, MAX_CLAMP_CLEARANCE, SheetCorner, SheetJob, SheetZero,
-};
 use camcraft_app::{model, setup_mount};
 
 use crate::state::{CommandKind, State};
@@ -39,10 +37,8 @@ pub(crate) const ALLOWANCE_HINT: &str = "not stated";
 /// offers the sheet job (a router, or no machine - #2410), or one that
 /// already states a job (a stated job is never hidden).
 pub(super) fn shown(state: &State, name: &str) -> bool {
-    let offered = matches!(
-        setup_mount::kind_of_setup(&state.world, Some(name)),
-        Kind::Mill
-    ) && router_offer::offers(&state.world, Some(name), RouterOption::SheetJob);
+    let offered = matches!(setup_mount::kind_of_setup(&state.world, Some(name)), Kind::Mill)
+        && router_offer::offers(&state.world, Some(name), RouterOption::SheetJob);
     offered || sheet_job::of(&state.world, name).is_some()
 }
 
@@ -54,10 +50,9 @@ fn first_draft(state: &State, name: &str) -> SheetJob {
     if let Some(j) = sheet_job::of(&state.world, name) {
         return j;
     }
-    let (length, width, thickness) = model::stock_world_aabb_for(&state.world, Some(name))
-        .map_or((600.0, 400.0, 18.0), |b| {
-            (b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)
-        });
+    let (length, width, thickness) = model::stock_world_aabb_for(&state.world, Some(name)).map_or((600.0, 400.0, 18.0), |b| {
+        (b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)
+    });
     SheetJob {
         length,
         width,
@@ -80,32 +75,22 @@ fn allowance_row(ui: &mut Ui, id: egui::Id, stated: bool, d: &mut f64) -> Option
         return Some(*d);
     }
     let text_id = id.with("allowance_text");
-    let mut text: String = ui
-        .data_mut(|m| m.get_temp::<String>(text_id))
-        .unwrap_or_default();
+    let mut text: String = ui.data_mut(|m| m.get_temp::<String>(text_id)).unwrap_or_default();
     let mut out = None;
     ui.horizontal_wrapped(|ui| {
         let lab = ui.label(ALLOWANCE_LABEL);
-        let edit = egui::TextEdit::singleline(&mut text)
-            .hint_text(ALLOWANCE_HINT)
-            .desired_width(80.0);
+        let edit = egui::TextEdit::singleline(&mut text).hint_text(ALLOWANCE_HINT).desired_width(80.0);
         let r = ui.add(edit).labelled_by(lab.id);
         ui.label("mm");
-        let typed = solidcraft_ui_kit::parse_number(text.trim())
-            .filter(|v| v.is_finite() && (0.0..=MAX_ALLOWANCE).contains(v));
+        let typed = solidcraft_ui_kit::parse_number(text.trim()).filter(|v| v.is_finite() && (0.0..=MAX_ALLOWANCE).contains(v));
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             // #8205: as in the number field, Escape drops the typed text.
             text.clear();
-        } else if r.lost_focus()
-            && let Some(v) = typed
-        {
+        } else if r.lost_focus() && let Some(v) = typed {
             *d = v;
             out = Some(v);
         } else if !text.trim().is_empty() && typed.is_none() && !r.has_focus() {
-            ui.colored_label(
-                ui.visuals().error_fg_color,
-                format!("Enter a number from 0 to {MAX_ALLOWANCE} mm."),
-            );
+            ui.colored_label(ui.visuals().error_fg_color, format!("Enter a number from 0 to {MAX_ALLOWANCE} mm."));
         }
     });
     ui.data_mut(|m| {
@@ -124,10 +109,7 @@ fn mm_row(ui: &mut Ui, label: &str, v: &mut f64, max: f64) {
         // #1119: the row's label is the field's accessible name.
         let lab = ui.label(label);
         // #5038: the seam's commit policy - focus without typing writes nothing.
-        let field = super::fields::numeric::Field {
-            suffix: " mm",
-            ..super::fields::numeric::Field::new(0.1)
-        };
+        let field = super::fields::numeric::Field { suffix: " mm", ..super::fields::numeric::Field::new(0.1) };
         super::fields::numeric::add(ui, v, 0.0..=max, field).labelled_by(lab.id);
     });
 }
@@ -171,24 +153,15 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     // a setup made again under an old name is a new entity: each gets a
     // fresh draft, so no allowance crosses over.
     let setup = model::find_by_name(&state.world, name);
-    let id = ui.scope_id().with((
-        "setup_sheet_job_draft",
-        state.history.identity(),
-        setup,
-        name,
-    ));
-    let mut d: SheetJob =
-        ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || first_draft(state, name)));
+    let id = ui.scope_id().with(("setup_sheet_job_draft", state.history.identity(), setup, name));
+    let mut d: SheetJob = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || first_draft(state, name)));
     let limit = camcraft_app::stock::MAX_STOCK_DIM;
     mm_row(ui, "    Sheet length (X)", &mut d.length, limit);
     mm_row(ui, "    Sheet width (Y)", &mut d.width, limit);
     mm_row(ui, "    Sheet thickness", &mut d.thickness, limit);
     ui.horizontal(|ui| {
         let lab = ui.label("    Z zero");
-        let rows: Vec<_> = [SheetZero::Top, SheetZero::Spoilboard]
-            .into_iter()
-            .map(|z| (z, zero_words(z).to_string(), None))
-            .collect();
+        let rows: Vec<_> = [SheetZero::Top, SheetZero::Spoilboard].into_iter().map(|z| (z, zero_words(z).to_string(), None)).collect();
         let r = kit_choice(ui, ("sheet_z_zero", name), &mut d.z_zero, &rows, PICK_W);
         // #1119: the row's label is the combo's accessible name.
         let _ = r.labelled_by(lab.id);
@@ -200,38 +173,16 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     ui.data_mut(|m| m.insert_temp(stated_id, allowance.is_some()));
     ui.horizontal(|ui| {
         let lab = ui.label("    XY zero");
-        let corners = [
-            SheetCorner::FrontLeft,
-            SheetCorner::FrontRight,
-            SheetCorner::BackLeft,
-            SheetCorner::BackRight,
-            SheetCorner::Centre,
-        ];
-        let rows: Vec<_> = corners
-            .into_iter()
-            .map(|c| (c, corner_words(c).to_string(), None))
-            .collect();
+        let corners = [SheetCorner::FrontLeft, SheetCorner::FrontRight, SheetCorner::BackLeft, SheetCorner::BackRight, SheetCorner::Centre];
+        let rows: Vec<_> = corners.into_iter().map(|c| (c, corner_words(c).to_string(), None)).collect();
         let r = kit_choice(ui, ("sheet_xy_zero", name), &mut d.xy_zero, &rows, PICK_W);
         // #1119: the row's label is the combo's accessible name.
         let _ = r.labelled_by(lab.id);
     });
-    mm_row(
-        ui,
-        "    Clamp / screw clearance",
-        &mut d.clamp_clearance,
-        MAX_CLAMP_CLEARANCE,
-    );
+    mm_row(ui, "    Clamp / screw clearance", &mut d.clamp_clearance, MAX_CLAMP_CLEARANCE);
     match allowance {
-        Some(_) => ui.label(
-            RichText::new(format!("      {}", summary(&d)))
-                .small()
-                .weak(),
-        ),
-        None => ui.label(
-            RichText::new(format!("      {}", sheet_job::ALLOWANCE_UNSTATED))
-                .small()
-                .weak(),
-        ),
+        Some(_) => ui.label(RichText::new(format!("      {}", summary(&d))).small().weak()),
+        None => ui.label(RichText::new(format!("      {}", sheet_job::ALLOWANCE_UNSTATED)).small().weak()),
     };
     let mut queued: Option<Option<SheetJob>> = None;
     ui.horizontal(|ui| {
@@ -249,16 +200,10 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
             queued = Some(None);
         }
     });
-    let words = held.map_or_else(
-        || "No sheet job stated".to_owned(),
-        |j| format!("Stated: {}", summary(&j)),
-    );
+    let words = held.map_or_else(|| "No sheet job stated".to_owned(), |j| format!("Stated: {}", summary(&j)));
     ui.label(RichText::new(format!("      {words}")).weak());
     if let Some(job) = queued {
-        state.pending.push_back(CommandKind::SetSheetJob {
-            setup: name.to_owned(),
-            job,
-        });
+        state.pending.push_back(CommandKind::SetSheetJob { setup: name.to_owned(), job });
     }
     ui.data_mut(|m| m.insert_temp(id, d));
 }
@@ -278,24 +223,17 @@ mod tests {
     }
 
     fn pick(h: &mut Harness<'static, State>, shown: &str, row: &str) {
-        h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(shown))
-            .click();
+        h.get_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(shown)).click();
         h.run();
-        h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(row))
-            .click();
+        h.get_by(|n| n.role() != Role::ComboBox && n.label().as_deref() == Some(row)).click();
         h.run();
     }
 
     fn harness() -> Harness<'static, State> {
         let mut state = State::new();
-        state.pending.push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+        state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
         state.drain_actions();
-        let mut h = Harness::builder()
-            .with_size(Vec2::new(700.0, 500.0))
-            .build_ui_state(frame, state);
+        let mut h = Harness::builder().with_size(Vec2::new(700.0, 500.0)).build_ui_state(frame, state);
         h.run();
         h
     }
@@ -317,8 +255,7 @@ mod tests {
     }
 
     fn apply(h: &mut Harness<'static, State>) {
-        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(APPLY))
-            .click();
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(APPLY)).click();
         h.run();
     }
 
@@ -328,24 +265,14 @@ mod tests {
     #[test]
     fn apply_refuses_until_the_allowance_is_stated() {
         let mut h = harness();
-        assert!(
-            h.query_by_label_contains(sheet_job::ALLOWANCE_UNSTATED)
-                .is_some(),
-            "the empty row says why"
-        );
+        assert!(h.query_by_label_contains(sheet_job::ALLOWANCE_UNSTATED).is_some(), "the empty row says why");
         apply(&mut h);
-        assert!(
-            sheet_job::of(&h.state().world, "Setup1").is_none(),
-            "no job without a stated allowance"
-        );
+        assert!(sheet_job::of(&h.state().world, "Setup1").is_none(), "no job without a stated allowance");
         assert_eq!(h.state().status, sheet_job::ALLOWANCE_UNSTATED);
         state_allowance(&mut h, "0");
         apply(&mut h);
         let job = sheet_job::of(&h.state().world, "Setup1").expect("the job is stated");
-        assert_eq!(
-            job.allowance, 0.0,
-            "the stated zero, not an offered default"
-        );
+        assert_eq!(job.allowance, 0.0, "the stated zero, not an offered default");
     }
 
     /// #6877: a number past the limit states nothing and names the range.
@@ -353,10 +280,7 @@ mod tests {
     fn an_allowance_out_of_range_states_nothing() {
         let mut h = harness();
         state_allowance(&mut h, "9");
-        assert!(
-            h.query_by_label_contains("Enter a number from 0 to 5 mm")
-                .is_some()
-        );
+        assert!(h.query_by_label_contains("Enter a number from 0 to 5 mm").is_some());
         apply(&mut h);
         assert!(sheet_job::of(&h.state().world, "Setup1").is_none());
     }
@@ -366,28 +290,20 @@ mod tests {
     #[test]
     fn the_z_zero_and_xy_zero_dropdowns_write_the_rows_they_name() {
         let mut h = harness();
-        assert!(
-            sheet_job::of(&h.state().world, "Setup1").is_none(),
-            "drawing states no job"
-        );
+        assert!(sheet_job::of(&h.state().world, "Setup1").is_none(), "drawing states no job");
         state_allowance(&mut h, "0.3");
         pick(&mut h, "Sheet top", "Spoilboard");
         pick(&mut h, "Front left", "Back right");
-        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(APPLY))
-            .click();
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(APPLY)).click();
         h.run();
         let job = sheet_job::of(&h.state().world, "Setup1").expect("the job is stated");
         assert_eq!(job.z_zero, SheetZero::Spoilboard);
         assert_eq!(job.xy_zero, SheetCorner::BackRight);
         pick(&mut h, "Spoilboard", "Sheet top");
         pick(&mut h, "Back right", "Centre");
-        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(APPLY))
-            .click();
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some(APPLY)).click();
         h.run();
         let job = sheet_job::of(&h.state().world, "Setup1").expect("the job is stated");
-        assert_eq!(
-            (job.z_zero, job.xy_zero),
-            (SheetZero::Top, SheetCorner::Centre)
-        );
+        assert_eq!((job.z_zero, job.xy_zero), (SheetZero::Top, SheetCorner::Centre));
     }
 }

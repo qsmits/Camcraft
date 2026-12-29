@@ -6,8 +6,8 @@ mod block;
 mod block_codes;
 mod comp;
 // #4784: the stated D reading of a simulated program.
-mod comp_offset;
 mod comp_reading;
+mod comp_offset;
 mod cycle;
 mod cycle_expand;
 mod dialect;
@@ -27,22 +27,21 @@ mod smoothing;
 mod subprogram;
 mod tooling;
 // #2224: a continuous A axis.
+mod turning_a;
 mod passive_m;
 pub mod readback;
-mod turning_a;
 pub mod types;
 
+pub use klartext::{parse_klartext, parse_klartext_with, KlartextOptions};
 pub use comp::CutterRadii;
-pub use comp_reading::{DReading, check_span_tools};
-pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
-pub use klartext::{KlartextOptions, parse_klartext, parse_klartext_with};
+pub use comp_reading::{check_span_tools, DReading};
 pub use smoothing::{SmoothingEvent, SmoothingWord};
+pub use domain::{MAX_ABS_MM, MAX_DWELL_S, MAX_FEED_MM_MIN};
 pub use types::{
-    AAngles, ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode,
-    DwellEvent, DwellUnit, FeedMode, GcodeError, IndexTurn, IndexedA, LineMap, ModalState,
-    MotionMode, MoveLine, ParseOptions, ParsedProgram, ParsedSection, PassiveMEvent,
-    PathControlMode, PathToleranceEvent, ProgramEnd, ReferencePositions, SpindleDir, StopEvent,
-    StopKind, WorkOffset,
+    AAngles, ArcCenterMode, CoolantState, CycleReturnMode, CycleType, Dialect, DistanceMode, DwellEvent, IndexedA,
+    DwellUnit, FeedMode, GcodeError, IndexTurn, LineMap, ModalState, MotionMode, MoveLine, ParseOptions,
+    ParsedProgram, ParsedSection, PassiveMEvent, PathControlMode, PathToleranceEvent, ProgramEnd, ReferencePositions, SpindleDir,
+    StopEvent, StopKind, WorkOffset,
 };
 
 /// Parse an RS-274/NGC or ISO 6983 3-axis milling program with default options.

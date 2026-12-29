@@ -31,7 +31,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::field::{BRICK, BRICK3, SdfField, brick_of, cell_of};
+use super::field::{brick_of, cell_of, SdfField, BRICK, BRICK3};
 use super::field_cut::Sweep;
 
 /// Moves per batch: a long program walks in batches this size, so the
@@ -115,8 +115,7 @@ impl SdfField {
     /// (`cut_bytes_after` is what a playback snapshot holds of its own).
     #[must_use]
     pub fn cut_layer_bytes(&self) -> usize {
-        (self.cuts.len() + self.cut_ups.len() + self.cut_downs.len())
-            .saturating_mul(BRICK3 * std::mem::size_of::<f64>())
+        (self.cuts.len() + self.cut_ups.len() + self.cut_downs.len()).saturating_mul(BRICK3 * std::mem::size_of::<f64>())
     }
 
     /// Cut bricks (brick keys) whose cut-layer values changed since the
@@ -242,10 +241,7 @@ impl SdfField {
     pub(crate) fn clipped(&self, w: [(i32, i32); 3]) -> Option<[(i32, i32); 3]> {
         let mut out = w;
         for a in 0..3 {
-            out[a] = (
-                w[a].0.max(self.cost.region[a].0),
-                w[a].1.min(self.cost.region[a].1),
-            );
+            out[a] = (w[a].0.max(self.cost.region[a].0), w[a].1.min(self.cost.region[a].1));
             if out[a].0 > out[a].1 {
                 return None;
             }
@@ -260,8 +256,7 @@ mod tests {
 
     #[test]
     fn the_region_holds_the_band_and_the_box() {
-        let f =
-            SdfField::from_mesh(&super::super::field_shell::tests::box_facets(), 1.0, 4).unwrap();
+        let f = SdfField::from_mesh(&super::super::field_shell::tests::box_facets(), 1.0, 4).unwrap();
         for (a, r) in f.cost.region.iter().enumerate() {
             // the 4-cell box, its band of 4, the pad, all inside
             assert!(r.0 <= -9 && r.1 >= 12, "axis {a}: {r:?}");

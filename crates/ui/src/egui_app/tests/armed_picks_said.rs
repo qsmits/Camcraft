@@ -10,13 +10,7 @@ type Said = (&'static str, fn(&mut H), &'static str);
 
 /// How many picks the drafts of the setup page hold.
 fn drafted(s: &State) -> usize {
-    let axis = s.axis_pick.as_ref().map_or(0, |d| {
-        [&d.axes.y, &d.axes.x]
-            .into_iter()
-            .flatten()
-            .map(|a| a.picks.len())
-            .sum()
-    });
+    let axis = s.axis_pick.as_ref().map_or(0, |d| [&d.axes.y, &d.axes.x].into_iter().flatten().map(|a| a.picks.len()).sum());
     axis + s.plane_pick.as_ref().map_or(0, |d| d.picks.len())
         + s.wcs_pick.as_ref().map_or(0, |d| d.picks.len())
         + s.points_pick.as_ref().map_or(0, |d| d.picks.len())
@@ -51,12 +45,7 @@ fn a_click_right_after_the_page_was_left_adds_nothing_to_its_draft() {
             }
             let at = px(s, at);
             interact::pick_at(s, at, Mods::default());
-            assert_eq!(
-                drafted(s),
-                usize::from(!left),
-                "{pick:?}, left {left}: {}",
-                s.status
-            );
+            assert_eq!(drafted(s), usize::from(!left), "{pick:?}, left {left}: {}", s.status);
         }
     }
 }
@@ -66,54 +55,21 @@ fn a_click_right_after_the_page_was_left_adds_nothing_to_its_draft() {
 #[test]
 fn the_line_of_an_ended_pick_wipes_no_other_line_and_gives_its_reason() {
     let acts: [Said; 5] = [
-        (
-            "a refusal",
-            |h| {
-                crate::actions::target(st(h), UiTarget::Stock);
-                st(h).refuse(
-                    crate::state::ErrorScope::Setup,
-                    "stock not set: probe".into(),
-                );
-            },
-            "stock not set: probe",
-        ),
-        (
-            "a delete",
-            |h| {
-                crate::actions::target(st(h), UiTarget::Stock);
-                st(h)
-                    .pending
-                    .push_back(CommandKind::DeleteByName("Contour2".into()));
-            },
-            "deleted Contour2",
-        ),
-        (
-            "another setup, said",
-            |h| {
-                st(h)
-                    .pending
-                    .push_back(CommandKind::ActivateSetup(Some("Setup2".into())))
-            },
-            "setup Setup2 active",
-        ),
-        (
-            "another setup, not said",
-            |h| {
-                let s = st(h);
-                s.history.execute(
-                    &s.world,
-                    camcraft_app::commands::ActivateSetup::new(&s.world, Some("Setup2"))
-                        .expect("Setup2"),
-                );
-                s.doc_version += 1;
-            },
-            "The pick of the work zero ended: another setup is active now.",
-        ),
-        (
-            "the page left",
-            |h| crate::actions::target(st(h), UiTarget::Stock),
-            GONE,
-        ),
+        ("a refusal", |h| {
+            crate::actions::target(st(h), UiTarget::Stock);
+            st(h).refuse(crate::state::ErrorScope::Setup, "stock not set: probe".into());
+        }, "stock not set: probe"),
+        ("a delete", |h| {
+            crate::actions::target(st(h), UiTarget::Stock);
+            st(h).pending.push_back(CommandKind::DeleteByName("Contour2".into()));
+        }, "deleted Contour2"),
+        ("another setup, said", |h| st(h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into()))), "setup Setup2 active"),
+        ("another setup, not said", |h| {
+            let s = st(h);
+            s.history.execute(&s.world, camcraft_app::commands::ActivateSetup::new(&s.world, Some("Setup2")).expect("Setup2"));
+            s.doc_version += 1;
+        }, "The pick of the work zero ended: another setup is active now."),
+        ("the page left", |h| crate::actions::target(st(h), UiTarget::Stock), GONE),
     ];
     for (what, act, want) in acts {
         let mut h = job();
@@ -130,10 +86,7 @@ fn the_line_of_an_ended_pick_wipes_no_other_line_and_gives_its_reason() {
 fn a_pick_lives_by_its_own_control() {
     for drawn in [Collector::Axis, Collector::Plane] {
         let mut s = State::new();
-        crate::actions::target(
-            &mut s,
-            UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings),
-        );
+        crate::actions::target(&mut s, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
         Collector::Axis.arm_as_its_button(&mut s);
         let mut h = Harness::builder().build_ui_state(
             move |ui: &mut egui::Ui, s: &mut State| {
@@ -143,12 +96,7 @@ fn a_pick_lives_by_its_own_control() {
             s,
         );
         h.run_steps(3);
-        assert_eq!(
-            Collector::Axis.armed(h.state()),
-            drawn == Collector::Axis,
-            "{}",
-            h.state().status
-        );
+        assert_eq!(Collector::Axis.armed(h.state()), drawn == Collector::Axis, "{}", h.state().status);
     }
 }
 
@@ -159,18 +107,16 @@ fn a_frame_of_two_passes_ends_no_wanted_pick() {
     for every_frame in [false, true] {
         let twice = std::rc::Rc::new(std::cell::Cell::new(false));
         let ask = twice.clone();
-        let mut h: H = Harness::builder()
-            .with_size(Vec2::new(1280.0, 720.0))
-            .build_ui_state(
-                move |ui: &mut egui::Ui, sh: &mut ShellUi| {
-                    if ask.get() && ui.ctx().current_pass_index() == 0 {
-                        ask.set(every_frame);
-                        ui.ctx().request_discard("a test");
-                    }
-                    frame(ui, sh);
-                },
-                ShellUi::seeded(),
-            );
+        let mut h: H = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(
+            move |ui: &mut egui::Ui, sh: &mut ShellUi| {
+                if ask.get() && ui.ctx().current_pass_index() == 0 {
+                    ask.set(every_frame);
+                    ui.ctx().request_discard("a test");
+                }
+                frame(ui, sh);
+            },
+            ShellUi::seeded(),
+        );
         h.run_steps(3);
         arm_zero(&mut h, true);
         let passes = |h: &H| h.ctx.cumulative_pass_nr() - h.ctx.cumulative_frame_nr();
@@ -178,11 +124,7 @@ fn a_frame_of_two_passes_ends_no_wanted_pick() {
         twice.set(true);
         h.run_steps(5);
         assert!(passes(&h) > before, "a frame had two passes");
-        assert!(
-            zero_armed(&h),
-            "every frame {every_frame}: {}",
-            h.state().state.status
-        );
+        assert!(zero_armed(&h), "every frame {every_frame}: {}", h.state().state.status);
         open(&mut h, UiTarget::Stock);
         assert!(!zero_armed(&h), "every frame {every_frame}");
     }

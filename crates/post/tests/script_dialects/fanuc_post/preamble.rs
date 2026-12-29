@@ -34,20 +34,11 @@ ENDSECTION
 ";
 
 fn words(line: &str) -> Vec<&str> {
-    line.split('(')
-        .next()
-        .unwrap_or("")
-        .split_whitespace()
-        .collect()
+    line.split('(').next().unwrap_or("").split_whitespace().collect()
 }
 
 fn is_motion(line: &str) -> bool {
-    words(line).iter().any(|w| {
-        matches!(
-            *w,
-            "G0" | "G00" | "G1" | "G01" | "G2" | "G02" | "G3" | "G03"
-        )
-    })
+    words(line).iter().any(|w| matches!(*w, "G0" | "G00" | "G1" | "G01" | "G2" | "G02" | "G3" | "G03"))
 }
 
 #[test]
@@ -65,35 +56,13 @@ fn the_fanuc_family_preamble_states_g17_and_g94_before_the_first_motion() {
                 w.contains(&"G40") && w.contains(&"G49") && w.contains(&"G80")
             })
             .collect();
-        assert_eq!(
-            preambles.len(),
-            2,
-            "{stem}: one preamble for each section\n{}",
-            out.program
-        );
+        assert_eq!(preambles.len(), 2, "{stem}: one preamble for each section\n{}", out.program);
         for &i in &preambles {
             let w = words(lines[i]);
-            assert!(
-                w.contains(&"G17"),
-                "{stem}: the preamble `{}` states G17\n{}",
-                lines[i],
-                out.program
-            );
-            assert!(
-                w.contains(&"G94"),
-                "{stem}: the preamble `{}` states G94\n{}",
-                lines[i],
-                out.program
-            );
+            assert!(w.contains(&"G17"), "{stem}: the preamble `{}` states G17\n{}", lines[i], out.program);
+            assert!(w.contains(&"G94"), "{stem}: the preamble `{}` states G94\n{}", lines[i], out.program);
         }
-        let first_motion = lines
-            .iter()
-            .position(|l| is_motion(l))
-            .unwrap_or(usize::MAX);
-        assert!(
-            preambles[0] < first_motion,
-            "{stem}: the preamble comes before the first motion\n{}",
-            out.program
-        );
+        let first_motion = lines.iter().position(|l| is_motion(l)).unwrap_or(usize::MAX);
+        assert!(preambles[0] < first_motion, "{stem}: the preamble comes before the first motion\n{}", out.program);
     }
 }

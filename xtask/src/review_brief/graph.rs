@@ -24,21 +24,15 @@ pub struct Graph {
 /// The raw string value of `key` in one flat JSON object (or in the tail of the file).
 fn field<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
     let mark = format!("\"{key}\":");
-    let rest = obj[obj.find(&mark)? + mark.len()..]
-        .trim_start()
-        .strip_prefix('"')?;
+    let rest = obj[obj.find(&mark)? + mark.len()..].trim_start().strip_prefix('"')?;
     rest.split('"').next()
 }
 
 /// The objects of the array `key`, each as its text. Strings are skipped, so a brace in a label does no harm.
 fn objects<'a>(text: &'a str, key: &str, mut each: impl FnMut(&'a str)) {
-    let Some(at) = text.find(&format!("\"{key}\":")) else {
-        return;
-    };
+    let Some(at) = text.find(&format!("\"{key}\":")) else { return };
     let b = text.as_bytes();
-    let Some(mut i) = text[at..].find('[').map(|x| at + x + 1) else {
-        return;
-    };
+    let Some(mut i) = text[at..].find('[').map(|x| at + x + 1) else { return };
     let (mut depth, mut start, mut in_str) = (0usize, i, false);
     while i < b.len() {
         match b[i] {
@@ -66,33 +60,21 @@ fn objects<'a>(text: &'a str, key: &str, mut each: impl FnMut(&'a str)) {
 
 impl Graph {
     pub fn read(path: &Path) -> Result<Graph, String> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|_| format!("there is no graph at {}", path.display()))?;
+        let text = std::fs::read_to_string(path).map_err(|_| format!("there is no graph at {}", path.display()))?;
         Graph::parse(text)
     }
 
     pub fn parse(text: String) -> Result<Graph, String> {
-        let at = text
-            .rfind("\"built_at_commit\"")
-            .ok_or("the graph does not name its commit")?;
-        let commit = field(&text[at..], "built_at_commit")
-            .ok_or("the graph does not name its commit")?
-            .to_string();
+        let at = text.rfind("\"built_at_commit\"").ok_or("the graph does not name its commit")?;
+        let commit = field(&text[at..], "built_at_commit").ok_or("the graph does not name its commit")?.to_string();
         Ok(Graph { text, commit })
     }
 
     /// The calls of each wanted function, by (path of its file, name).
-    pub fn callers(
-        &self,
-        wanted: &HashSet<(String, String)>,
-    ) -> HashMap<(String, String), Vec<Edge>> {
+    pub fn callers(&self, wanted: &HashSet<(String, String)>) -> HashMap<(String, String), Vec<Edge>> {
         let mut ids: HashMap<&str, (String, String)> = HashMap::new();
         objects(&self.text, "nodes", |o| {
-            let (Some(id), Some(label), Some(file)) =
-                (field(o, "id"), field(o, "label"), field(o, "source_file"))
-            else {
-                return;
-            };
+            let (Some(id), Some(label), Some(file)) = (field(o, "id"), field(o, "label"), field(o, "source_file")) else { return };
             let name = label.trim_start_matches('.').trim_end_matches("()");
             let key = (file.to_string(), name.to_string());
             if wanted.contains(&key) {
@@ -104,22 +86,15 @@ impl Graph {
             if field(o, "relation") != Some("calls") {
                 return;
             }
-            let Some(key) = field(o, "target").and_then(|t| ids.get(t)) else {
-                return;
-            };
+            let Some(key) = field(o, "target").and_then(|t| ids.get(t)) else { return };
             let sure = match field(o, "confidence") {
                 Some("EXTRACTED") => true,
                 Some("INFERRED") => false,
                 _ => return,
             };
-            let line =
-                field(o, "source_location").and_then(|l| l.trim_start_matches('L').parse().ok());
+            let line = field(o, "source_location").and_then(|l| l.trim_start_matches('L').parse().ok());
             if let (Some(path), Some(line)) = (field(o, "source_file"), line) {
-                out.entry(key.clone()).or_default().push(Edge {
-                    path: path.to_string(),
-                    line,
-                    sure,
-                });
+                out.entry(key.clone()).or_default().push(Edge { path: path.to_string(), line, sure });
             }
         };
         objects(&self.text, "links", &mut each);

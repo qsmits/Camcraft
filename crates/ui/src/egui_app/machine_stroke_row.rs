@@ -34,21 +34,14 @@ thread_local! {
 /// A length in the display unit, rounded, without trailing zeros.
 fn shown(mm: f64, u: Unit) -> String {
     let s = units::len(mm, u, 3);
-    let s = if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.').to_owned()
-    } else {
-        s
-    };
+    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s };
     format!("{s} {}", u.suffix())
 }
 
 /// Draw the stroke row of axis `i`; nothing for an axis without a shown
 /// stroke.
 pub(super) fn stroke_row(ui: &mut Ui, a: &AxisLimits, i: usize, u: Unit) {
-    let key = Key {
-        shown: a.shown_stroke().map(f64::to_bits),
-        inch: matches!(u, Unit::Inches),
-    };
+    let key = Key { shown: a.shown_stroke().map(f64::to_bits), inch: matches!(u, Unit::Inches) };
     if key.shown.is_none() {
         return;
     }

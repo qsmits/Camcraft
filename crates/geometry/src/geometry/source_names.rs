@@ -53,11 +53,7 @@ impl<'a> SourceNames<'a> {
         for (i, f) in features.faces.iter().enumerate() {
             by_id.entry(f.id).or_default().push(i);
         }
-        Some(Self {
-            record,
-            features,
-            by_id,
-        })
+        Some(Self { record, features, by_id })
     }
 
     /// The names of the face with `id`; `None` when no face has that id.
@@ -124,39 +120,20 @@ mod tests {
             let c = |bit: usize| if i & bit == 0 { 0.0 } else { 10.0 };
             Point3::new(c(1), c(2), c(4))
         };
-        let quads = [
-            [0, 2, 3, 1],
-            [4, 5, 7, 6],
-            [0, 1, 5, 4],
-            [2, 6, 7, 3],
-            [0, 4, 6, 2],
-            [1, 3, 7, 5],
-        ];
+        let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
         quads
             .iter()
-            .flat_map(|q| {
-                [
-                    Triangle::new(v(q[0]), v(q[1]), v(q[2])),
-                    Triangle::new(v(q[0]), v(q[2]), v(q[3])),
-                ]
-            })
+            .flat_map(|q| [Triangle::new(v(q[0]), v(q[1]), v(q[2])), Triangle::new(v(q[0]), v(q[2]), v(q[3]))])
             .collect()
     }
 
     fn names(list: &[&str]) -> Vec<FaceName> {
-        list.iter()
-            .map(|n| FaceName {
-                name: (*n).to_owned(),
-                verified: true,
-                former: None,
-            })
-            .collect()
+        list.iter().map(|n| FaceName { name: (*n).to_owned(), verified: true, former: None }).collect()
     }
 
     /// A record from the record face of each facet (PR 1's builder).
     fn record(per_facet: &[u32], list: Vec<FaceName>) -> SourceFaces {
-        SourceFaces::from_tri_face(per_facet, list)
-            .expect("every face index is below the name count")
+        SourceFaces::from_tri_face(per_facet, list).expect("every face index is below the name count")
     }
 
     fn one_per_quad() -> Vec<u32> {
@@ -180,22 +157,11 @@ mod tests {
         let f = features_of_facets(&tris);
         let rec = record(&one_per_quad(), names(&SIDES));
         let sn = SourceNames::new(&rec, &f).expect("the record tiles the 12 facets");
-        let planar: Vec<_> = f
-            .faces
-            .iter()
-            .filter(|fa| fa.kind == FaceKind::Planar)
-            .collect();
+        let planar: Vec<_> = f.faces.iter().filter(|fa| fa.kind == FaceKind::Planar).collect();
         assert_eq!(planar.len(), 6);
         for fa in planar {
             let want = side_of(fa.normal, fa.offset);
-            assert_eq!(
-                sn.face(fa.id),
-                Some(NameSet {
-                    names: vec![want],
-                    unverified: false
-                }),
-                "{want}"
-            );
+            assert_eq!(sn.face(fa.id), Some(NameSet { names: vec![want], unverified: false }), "{want}");
         }
     }
 
@@ -212,15 +178,8 @@ mod tests {
         list.extend(names(&["top:a"]));
         let rec = record(&per_facet, list);
         let sn = SourceNames::new(&rec, &f).expect("tiles");
-        let top = f
-            .faces
-            .iter()
-            .find(|fa| side_of(fa.normal, fa.offset) == "top")
-            .expect("a top face");
-        assert_eq!(
-            sn.face(top.id).map(|s| s.names),
-            Some(vec!["top:a", "top:b"])
-        );
+        let top = f.faces.iter().find(|fa| side_of(fa.normal, fa.offset) == "top").expect("a top face");
+        assert_eq!(sn.face(top.id).map(|s| s.names), Some(vec!["top:a", "top:b"]));
     }
 
     #[test]
@@ -233,11 +192,7 @@ mod tests {
         let sn = SourceNames::new(&rec, &f).expect("tiles");
         for fa in &f.faces {
             let side = side_of(fa.normal, fa.offset);
-            assert_eq!(
-                sn.face(fa.id).expect("a name").unverified,
-                side == "bottom",
-                "{side}"
-            );
+            assert_eq!(sn.face(fa.id).expect("a name").unverified, side == "bottom", "{side}");
         }
     }
 
@@ -246,36 +201,14 @@ mod tests {
         let tris = box_facets();
         let f = features_of_facets(&tris);
         let fits = |rec: SourceFaces| SourceNames::new(&rec, &f).is_some();
-        assert!(
-            fits(record(&one_per_quad(), names(&SIDES))),
-            "the control fits"
-        );
+        assert!(fits(record(&one_per_quad(), names(&SIDES))), "the control fits");
         let short: Vec<u32> = (0..10).map(|i| i / 2).collect();
-        assert!(
-            !fits(record(&short, names(&SIDES))),
-            "two facets with no record face"
-        );
+        assert!(!fits(record(&short, names(&SIDES))), "two facets with no record face");
         let long: Vec<u32> = (0..14).map(|i| (i / 2).min(5)).collect();
-        assert!(
-            !fits(record(&long, names(&SIDES))),
-            "ranges past the facets"
-        );
-        let past = SourceFaces {
-            names: names(&SIDES),
-            ranges: vec![FacetRange {
-                start: 0,
-                end: 12,
-                face: 9,
-            }],
-        };
+        assert!(!fits(record(&long, names(&SIDES))), "ranges past the facets");
+        let past = SourceFaces { names: names(&SIDES), ranges: vec![FacetRange { start: 0, end: 12, face: 9 }] };
         assert!(!fits(past), "a record face past the name list");
-        assert!(
-            !fits(SourceFaces {
-                names: Vec::new(),
-                ranges: Vec::new()
-            }),
-            "an empty record"
-        );
+        assert!(!fits(SourceFaces { names: Vec::new(), ranges: Vec::new() }), "an empty record");
     }
 
     #[test]
@@ -285,9 +218,7 @@ mod tests {
         let rec = record(&one_per_quad(), names(&SIDES));
         let sn = SourceNames::new(&rec, &f).expect("tiles");
         let ids: Vec<FaceId> = f.faces.iter().map(|fa| fa.id).collect();
-        let ghost = (1..)
-            .map(|k: u64| k.wrapping_mul(0x9e37_79b9_7f4a_7c15))
-            .find(|id| !ids.contains(id));
+        let ghost = (1..).map(|k: u64| k.wrapping_mul(0x9e37_79b9_7f4a_7c15)).find(|id| !ids.contains(id));
         assert_eq!(sn.face(ghost.expect("an unused id")), None);
     }
 
@@ -323,10 +254,7 @@ mod tests {
             .collect();
         let rec = record(&per_facet, names(&["wall:a", "wall:b", "top", "bottom"]));
         let sn = SourceNames::new(&rec, &f).expect("tiles");
-        assert_eq!(
-            sn.patch(&ps[0]).map(|s| s.names),
-            Some(vec!["wall:a", "wall:b"])
-        );
+        assert_eq!(sn.patch(&ps[0]).map(|s| s.names), Some(vec!["wall:a", "wall:b"]));
         // Each strip is one face, inside one segment: one name.
         for id in &ps[0].faces {
             let one = sn.face(*id).expect("a strip has a name").names;

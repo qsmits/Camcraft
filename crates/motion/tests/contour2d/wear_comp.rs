@@ -12,14 +12,11 @@ use camcraft_motion::cl::{CompSide, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Approach, Compensation, Link, Links};
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
+use camcraft_motion::machining2d::{contour, ContourParams, Lead, Side};
 
 fn square() -> Region {
     let pts = [(0.0, 0.0), (40.0, 0.0), (40.0, 40.0), (0.0, 40.0)];
-    Region::new(vec![
-        Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap(),
-    ])
-    .unwrap()
+    Region::new(vec![Loop::new(pts.iter().map(|&(x, y)| Point2::new(x, y)).collect()).unwrap()]).unwrap()
 }
 
 fn params(lead: Lead, climb: bool, comp: Compensation) -> ContourParams {
@@ -42,15 +39,8 @@ fn params(lead: Lead, climb: bool, comp: Compensation) -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
-        links: Links {
-            approach: Approach {
-                compensation: comp,
-                ..Approach::DEFAULT
-            },
-            ..Links::PLANAR
-        },
+        blend_turns: false, blend_radius: None,
+        links: Links { approach: Approach { compensation: comp, ..Approach::DEFAULT }, ..Links::PLANAR },
         picks: Default::default(),
         stock_footprint: None,
         stock_solid: None,
@@ -69,11 +59,7 @@ fn levels(t: &Toolpath) -> usize {
 
 fn refusal(p: &ContourParams) -> String {
     match contour(&square(), p) {
-        Ok(t) => panic!(
-            "expected a refusal, got {} moves with {} spans",
-            t.moves.len(),
-            t.comps.len()
-        ),
+        Ok(t) => panic!("expected a refusal, got {} moves with {} spans", t.moves.len(), t.comps.len()),
         Err(e) => e.to_string(),
     }
 }
@@ -88,80 +74,37 @@ fn wear_walks_controls_centre_path_and_programs_it_verbatim() {
     // The machine runs the same centre moves in both modes.
     assert_eq!(wear.moves, control.moves);
     assert!(levels(&wear) >= 2);
-    assert_eq!(
-        wear.comps.len(),
-        levels(&wear),
-        "one span per level: {:?}",
-        wear.notes
-    );
+    assert_eq!(wear.comps.len(), levels(&wear), "one span per level: {:?}", wear.notes);
     for (w, c) in wear.comps.iter().zip(&control.comps) {
         assert!(w.wear && !c.wear);
-        assert_eq!(
-            (w.side, w.first, w.last, w.radius),
-            (c.side, c.first, c.last, c.radius)
-        );
-        assert_eq!(
-            w.side,
-            CompSide::Left,
-            "climb keeps the centre left of the part (G41, #1555)"
-        );
+        assert_eq!((w.side, w.first, w.last, w.radius), (c.side, c.first, c.last, c.radius));
+        assert_eq!(w.side, CompSide::Left, "climb keeps the centre left of the part (G41, #1555)");
         assert!(w.is_sane(&wear.moves));
         // The programmed text is the centre walk itself.
         assert_eq!(w.programmed.as_slice(), &wear.moves[w.first..=w.last]);
     }
     // Conventional travel engages G41.
     let conv = contour(&square(), &params(lead, false, Compensation::Wear)).unwrap();
-    assert!(
-        !conv.comps.is_empty()
-            && conv
-                .comps
-                .iter()
-                .all(|c| c.side == CompSide::Right && c.wear)
-    );
+    assert!(!conv.comps.is_empty() && conv.comps.iter().all(|c| c.side == CompSide::Right && c.wear));
 }
 
 #[test]
 fn wear_keeps_the_control_lead_law_and_refuses_by_its_own_name() {
     let arc = refusal(&params(Lead::Arc { radius: 3.0 }, true, Compensation::Wear));
-    assert!(
-        arc.contains("wear compensation needs a straight lead-in"),
-        "{arc}"
-    );
+    assert!(arc.contains("wear compensation needs a straight lead-in"), "{arc}");
     let none = refusal(&params(Lead::None, true, Compensation::Wear));
-    assert!(
-        none.contains("wear compensation") && none.contains("straight lead-in"),
-        "{none}"
-    );
-    let short = refusal(&params(
-        Lead::Linear { length: 2.0 },
-        true,
-        Compensation::Wear,
-    ));
-    assert!(
-        short.contains("at least the tool radius (3.000 mm)"),
-        "{short}"
-    );
-    let mut p = params(
-        Lead::Perpendicular { length: 8.0 },
-        true,
-        Compensation::Wear,
-    );
+    assert!(none.contains("wear compensation") && none.contains("straight lead-in"), "{none}");
+    let short = refusal(&params(Lead::Linear { length: 2.0 }, true, Compensation::Wear));
+    assert!(short.contains("at least the tool radius (3.000 mm)"), "{short}");
+    let mut p = params(Lead::Perpendicular { length: 8.0 }, true, Compensation::Wear);
     p.links.approach.lead_out = Some(Lead::Arc { radius: 3.0 });
     assert!(refusal(&p).contains("wear compensation needs a straight lead-out"));
-    let mut p = params(
-        Lead::Perpendicular { length: 8.0 },
-        true,
-        Compensation::Wear,
-    );
+    let mut p = params(Lead::Perpendicular { length: 8.0 }, true, Compensation::Wear);
     p.tab_count = 2;
     p.tab_width = 4.0;
     p.tab_height = 1.0;
     assert!(refusal(&p).contains("wear compensation does not ride tabs"));
-    let mut p = params(
-        Lead::Perpendicular { length: 8.0 },
-        true,
-        Compensation::Wear,
-    );
+    let mut p = params(Lead::Perpendicular { length: 8.0 }, true, Compensation::Wear);
     p.links.level = Link::KeepDown;
     assert!(refusal(&p).contains("wear compensation needs Clearance or Retract links"));
 }

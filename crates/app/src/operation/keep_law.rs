@@ -63,10 +63,7 @@ use super::{OpParams, SrcRef};
 /// keeps the part.
 #[must_use]
 pub fn is_keep_kind(params: &OpParams) -> bool {
-    matches!(
-        params,
-        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. }
-    )
+    matches!(params, OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. })
 }
 
 /// #1655, #2438: a pocket-family op that clears the stock AROUND the part
@@ -100,10 +97,7 @@ pub(super) fn narrow_noted(
         Ok(Some(n)) => path.notes.push(format!("{label}: {n}")),
         Ok(None) => {}
         Err(e) => {
-            tracing::warn!(
-                kind = label,
-                "the band check around the part did not run: {e}"
-            );
+            tracing::warn!(kind = label, "the band check around the part did not run: {e}");
             path.notes.push(format!(
                 "{label}: the check for bands of the stock narrower than the tool did not run ({e}) - look at the stock around the part"
             ));
@@ -113,10 +107,7 @@ pub(super) fn narrow_noted(
         Ok(Some(n)) => path.notes.push(format!("{label}: {n}")),
         Ok(None) => {}
         Err(e) => {
-            tracing::warn!(
-                kind = label,
-                "the corner check around the part did not run: {e}"
-            );
+            tracing::warn!(kind = label, "the corner check around the part did not run: {e}");
             // #2511: a log line alone left the user with no sign.
             path.notes.push(format!(
                 "{label}: the check for corners of the stock tighter than the tool did not run ({e}) - look at the stock corners around the part"
@@ -204,10 +195,7 @@ pub(super) fn parts_in_stock(
     }
     let entities: Vec<_> = if spared_stock_part(world, setup, params).is_some() {
         // #2313: every part but the one the stock is.
-        kept_models(world, setup, params, &SrcRef::Stock, false)
-            .into_iter()
-            .map(|(_, e)| e)
-            .collect()
+        kept_models(world, setup, params, &SrcRef::Stock, false).into_iter().map(|(_, e)| e).collect()
     } else {
         // `setup_align::parts_facets_in`'s set, one part at a time.
         let skip = crate::stock_source::stock_only_model(world);
@@ -219,10 +207,7 @@ pub(super) fn parts_in_stock(
     };
     let mut facets = Vec::new();
     let mut bodies = Vec::new();
-    for part in entities
-        .iter()
-        .filter_map(|e| crate::setup_align::facets_in(world, e, setup))
-    {
+    for part in entities.iter().filter_map(|e| crate::setup_align::facets_in(world, e, setup)) {
         let start = facets.len();
         facets.extend(part);
         bodies.push(start..facets.len());
@@ -234,17 +219,10 @@ pub(super) fn parts_in_stock(
 /// its from-model stock is (`stock_sim::breaks::stock_part_of`) - which
 /// its stock part law spares, as a part source spares its own part.
 /// `None` for any other kind and any other stock.
-fn spared_stock_part(
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    params: &OpParams,
-) -> Option<String> {
-    matches!(
-        params,
-        OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }
-    )
-    .then(|| crate::stock_sim::breaks::stock_part_of(world, setup))
-    .flatten()
+fn spared_stock_part(world: &flecs_ecs::prelude::World, setup: Option<&str>, params: &OpParams) -> Option<String> {
+    matches!(params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. })
+        .then(|| crate::stock_sim::breaks::stock_part_of(world, setup))
+        .flatten()
 }
 
 /// The parts a part-source operation must keep beside its own (#1621):
@@ -281,10 +259,7 @@ pub(super) fn is_part_kept_kind(params: &OpParams, src: &SrcRef) -> bool {
         || is_cross_drill(params)
         || matches!(
             params,
-            OpParams::Pocket3D { .. }
-                | OpParams::MultiAxisRough { .. }
-                | OpParams::MultiAxisDeburr { .. }
-                | OpParams::SlotUndercut(_)
+            OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. } | OpParams::MultiAxisDeburr { .. } | OpParams::SlotUndercut(_)
         )
 }
 
@@ -321,9 +296,7 @@ fn kept_models(
     let skip = crate::stock_source::stock_only_model(world);
     crate::model::model_entities(world)
         .into_iter()
-        .filter(|(name, e)| {
-            !own.contains(&name.as_str()) && crate::stock_source::judged(world, e, skip)
-        })
+        .filter(|(name, e)| !own.contains(&name.as_str()) && crate::stock_source::judged(world, e, skip))
         .collect()
 }
 
@@ -360,9 +333,7 @@ pub(super) fn note_stock_chamfer_gouges(
     let named: fn(usize) -> Warning = match params {
         _ if part_solid => return,
         OpParams::Chamfer2D { .. } => |at| Warning::StockChamferGouge { at },
-        OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. } => {
-            |at| Warning::StockDeburrGouge { at }
-        }
+        OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. } => |at| Warning::StockDeburrGouge { at },
         _ => return,
     };
     for w in warns {
@@ -397,60 +368,17 @@ mod tests {
         };
         let params = (OpType::Pocket.info().seed)(&c);
         let p = Point2::new;
-        let square = Loop::new(vec![p(0.0, 0.0), p(50.0, 0.0), p(50.0, 50.0), p(0.0, 50.0)])
-            .expect("square");
+        let square = Loop::new(vec![p(0.0, 0.0), p(50.0, 0.0), p(50.0, 50.0), p(0.0, 50.0)]).expect("square");
         let region = Region::new(vec![square]).expect("region");
         let unit = crate::units::Unit::Millimeters;
-        let path = narrow_noted(
-            crate::cl::Toolpath::default(),
-            &params,
-            &region,
-            Some(&region),
-            4e12,
-            true,
-            unit,
-        );
-        let said = |what: &str| {
-            path.notes
-                .iter()
-                .filter(|n| n.contains(what) && n.contains("did not run"))
-                .count()
-        };
-        assert_eq!(
-            said("bands of the stock"),
-            1,
-            "the band check says it did not run: {:?}",
-            path.notes
-        );
-        assert_eq!(
-            said("corners of the stock"),
-            1,
-            "the corner check says it did not run: {:?}",
-            path.notes
-        );
-        let corner = path
-            .notes
-            .iter()
-            .find(|n| n.contains("corners of the stock"))
-            .expect("corner note");
-        assert!(
-            corner.starts_with("2D Pocket: ") && corner.contains("outside the machinable range"),
-            "{corner}"
-        );
+        let path = narrow_noted(crate::cl::Toolpath::default(), &params, &region, Some(&region), 4e12, true, unit);
+        let said = |what: &str| path.notes.iter().filter(|n| n.contains(what) && n.contains("did not run")).count();
+        assert_eq!(said("bands of the stock"), 1, "the band check says it did not run: {:?}", path.notes);
+        assert_eq!(said("corners of the stock"), 1, "the corner check says it did not run: {:?}", path.notes);
+        let corner = path.notes.iter().find(|n| n.contains("corners of the stock")).expect("corner note");
+        assert!(corner.starts_with("2D Pocket: ") && corner.contains("outside the machinable range"), "{corner}");
         // A check that runs and finds nothing stays silent.
-        let ok = narrow_noted(
-            crate::cl::Toolpath::default(),
-            &params,
-            &region,
-            Some(&region),
-            10.0,
-            true,
-            unit,
-        );
-        assert!(
-            ok.notes.iter().all(|n| !n.contains("did not run")),
-            "{:?}",
-            ok.notes
-        );
+        let ok = narrow_noted(crate::cl::Toolpath::default(), &params, &region, Some(&region), 10.0, true, unit);
+        assert!(ok.notes.iter().all(|n| !n.contains("did not run")), "{:?}", ok.notes);
     }
 }

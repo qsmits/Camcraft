@@ -110,21 +110,12 @@ pub fn region_with_id(world: &World, name: &str, op: &Operation) -> (Option<Regi
         None => {
             CALLS.with(|n| n.set(n.get().saturating_add(1)));
             let region = operation::region_of(world, op);
-            let fill_id = stamp.map(|_| {
-                IDS.with(|n| {
-                    n.set(n.get().saturating_add(1));
-                    n.get()
-                })
-            });
+            let fill_id = stamp.map(|_| IDS.with(|n| {
+                n.set(n.get().saturating_add(1));
+                n.get()
+            }));
             if let Some(stamp) = stamp {
-                keep(Kept {
-                    name: name.to_owned(),
-                    op: op.clone(),
-                    stamp,
-                    region: region.clone(),
-                    chains: None,
-                    fill_id,
-                });
+                keep(Kept { name: name.to_owned(), op: op.clone(), stamp, region: region.clone(), chains: None, fill_id });
             }
             (region, fill_id)
         }
@@ -142,19 +133,17 @@ pub fn region_with_id(world: &World, name: &str, op: &Operation) -> (Option<Regi
 #[must_use]
 pub fn chains_of(world: &World, name: &str, op: &Operation) -> Vec<Vec<Point2>> {
     let (_, fill_id) = region_with_id(world, name, op);
-    let hit = fill_id.and_then(|fill_id| {
-        KEPT.with(|kept| {
-            let mut kept = kept.borrow_mut();
-            let entry = kept.iter_mut().find(|entry| {
-                entry.fill_id == Some(fill_id) && entry.name == name && entry.op == *op
-            })?;
-            let chains = entry.chains.get_or_insert_with(|| {
-                CHAIN_CALLS.with(|calls| calls.set(calls.get().saturating_add(1)));
-                operation::chains_of(world, op)
-            });
-            Some(chains.clone())
-        })
-    });
+    let hit = fill_id.and_then(|fill_id| KEPT.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        let entry = kept.iter_mut().find(|entry| {
+            entry.fill_id == Some(fill_id) && entry.name == name && entry.op == *op
+        })?;
+        let chains = entry.chains.get_or_insert_with(|| {
+            CHAIN_CALLS.with(|calls| calls.set(calls.get().saturating_add(1)));
+            operation::chains_of(world, op)
+        });
+        Some(chains.clone())
+    }));
     hit.unwrap_or_else(|| {
         CHAIN_CALLS.with(|calls| calls.set(calls.get().saturating_add(1)));
         operation::chains_of(world, op)
@@ -163,9 +152,7 @@ pub fn chains_of(world: &World, name: &str, op: &Operation) -> Vec<Vec<Point2>> 
 
 /// Real open-ride builds on this thread; still-frame and changed-input pins read it.
 #[must_use]
-pub fn chain_builds() -> u64 {
-    CHAIN_CALLS.with(Cell::get)
-}
+pub fn chain_builds() -> u64 { CHAIN_CALLS.with(Cell::get) }
 
 /// Store one answer: it replaces the operation's older one, and the
 /// oldest answer goes past [`KEPT_CAP`] (a bounded cache, never a leak).
@@ -188,6 +175,4 @@ pub fn region_builds() -> u64 {
 
 /// Full generation-stamp requests made by this memo on the current test thread.
 #[cfg(test)]
-pub(crate) fn stamp_reads() -> u64 {
-    STAMP_CALLS.with(Cell::get)
-}
+pub(crate) fn stamp_reads() -> u64 { STAMP_CALLS.with(Cell::get) }

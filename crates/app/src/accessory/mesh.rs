@@ -34,22 +34,10 @@ pub fn cuboid(lo: Point3, hi: Point3) -> Vec<Triangle> {
             if i & 4 == 0 { lo.z } else { hi.z },
         )
     };
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     quads
         .iter()
-        .flat_map(|q| {
-            [
-                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
-                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
-            ]
-        })
+        .flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))])
         .collect()
 }
 
@@ -131,15 +119,9 @@ impl Accessory {
     /// make no mesh are the sizes of no drawn body.
     #[must_use]
     pub fn is_drawn_as(&self, drawn: &[Triangle]) -> bool {
-        let near = |a: Point3, b: Point3| {
-            (a.x - b.x).abs() <= SAME_MM
-                && (a.y - b.y).abs() <= SAME_MM
-                && (a.z - b.z).abs() <= SAME_MM
-        };
-        let same =
-            |(d, m): (&Triangle, &Triangle)| near(d.a, m.a) && near(d.b, m.b) && near(d.c, m.c);
-        self.mesh()
-            .is_ok_and(|made| made.len() == drawn.len() && drawn.iter().zip(&made).all(same))
+        let near = |a: Point3, b: Point3| (a.x - b.x).abs() <= SAME_MM && (a.y - b.y).abs() <= SAME_MM && (a.z - b.z).abs() <= SAME_MM;
+        let same = |(d, m): (&Triangle, &Triangle)| near(d.a, m.a) && near(d.b, m.b) && near(d.c, m.c);
+        self.mesh().is_ok_and(|made| made.len() == drawn.len() && drawn.iter().zip(&made).all(same))
     }
 }
 
@@ -148,53 +130,27 @@ impl Accessory {
 pub fn solid(a: &Accessory) -> Result<Vec<Triangle>, String> {
     let p = Point3::new;
     Ok(match *a {
-        Accessory::Parallels {
-            height,
-            thickness,
-            length,
-            spacing,
-        } => {
+        Accessory::Parallels { height, thickness, length, spacing } => {
             let (hx, g) = (0.5 * length, 0.5 * spacing);
             let mut t = cuboid(p(-hx, -g - thickness, 0.0), p(hx, -g, height));
             t.extend(cuboid(p(-hx, g, 0.0), p(hx, g + thickness, height)));
             t
         }
-        Accessory::Block {
-            length,
-            width,
-            height,
-        } => cuboid(
-            p(-0.5 * length, -0.5 * width, 0.0),
-            p(0.5 * length, 0.5 * width, height),
-        ),
-        Accessory::SoftJaw {
-            width,
-            height,
-            thickness,
-            ref spec,
-        } => match &spec.nest {
+        Accessory::Block { length, width, height } => {
+            cuboid(p(-0.5 * length, -0.5 * width, 0.0), p(0.5 * length, 0.5 * width, height))
+        }
+        Accessory::SoftJaw { width, height, thickness, ref spec } => match &spec.nest {
             // #1511 part 3: the nest cut down from the top.
             Some(nest) => nest.jaw_solid(width, height, thickness)?,
             None => cuboid(p(-0.5 * width, 0.0, 0.0), p(0.5 * width, thickness, height)),
         },
         // The bores and bolt counterbores drawn solid: never less steel.
-        Accessory::RotarySubplate {
-            length,
-            width,
-            thickness,
-            bore_x,
-            bore_y,
-            ..
-        } => cuboid(
-            p(-bore_x, -bore_y, 0.0),
-            p(length - bore_x, width - bore_y, thickness),
-        ),
-        Accessory::StepBlock {
-            steps,
-            rise,
-            run,
-            width,
-        } => prism(&steps_profile(steps, rise, run), -0.5 * width, 0.5 * width)?,
+        Accessory::RotarySubplate { length, width, thickness, bore_x, bore_y, .. } => {
+            cuboid(p(-bore_x, -bore_y, 0.0), p(length - bore_x, width - bore_y, thickness))
+        }
+        Accessory::StepBlock { steps, rise, run, width } => {
+            prism(&steps_profile(steps, rise, run), -0.5 * width, 0.5 * width)?
+        }
         Accessory::StrapClamp {
             strap_length,
             strap_width,
@@ -207,18 +163,9 @@ pub fn solid(a: &Accessory) -> Result<Vec<Triangle>, String> {
         } => {
             let (hw, top) = (0.5 * strap_width, clamp_height + strap_thickness);
             let mut t = cuboid(p(0.0, -hw, clamp_height), p(strap_length, hw, top));
-            t.extend(cuboid(
-                p(strap_length - heel_length, -hw, 0.0),
-                p(strap_length, hw, clamp_height),
-            ));
+            t.extend(cuboid(p(strap_length - heel_length, -hw, 0.0), p(strap_length, hw, clamp_height)));
             t.extend(stud(stud_offset, 0.0, stud_diameter, 0.0, clamp_height));
-            t.extend(stud(
-                stud_offset,
-                0.0,
-                stud_diameter,
-                top,
-                top + stud_height,
-            ));
+            t.extend(stud(stud_offset, 0.0, stud_diameter, top, top + stud_height));
             t
         }
         Accessory::ThreeJawChuck(c) => c.solid(3),

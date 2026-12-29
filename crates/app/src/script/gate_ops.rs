@@ -5,7 +5,7 @@
 use crate::model;
 use crate::posting::GateReport;
 use crate::script::Env;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// `{ok, problem_kinds, problems}` of the gate (#5859: the kind name of
 /// each problem, in order), and `problem_ops` when a problem names
@@ -23,12 +23,7 @@ pub(super) fn gate_json(env: &Env, r: &GateReport) -> Value {
         if let Some(slot) = out.get_mut(*i) {
             *slot = keys
                 .iter()
-                .map(|k| {
-                    model::find_by_name(env.session.world(), k).map_or_else(
-                        || k.clone(),
-                        |e| model::operation_label(env.session.world(), k, &e),
-                    )
-                })
+                .map(|k| model::find_by_name(env.session.world(), k).map_or_else(|| k.clone(), |e| model::operation_label(env.session.world(), k, &e)))
                 .collect();
         }
     }

@@ -12,8 +12,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use camcraft_sim::fixture_mesh::FixtureMesh;
 pub use camcraft_sim::fixture_mesh::MeshError;
+use camcraft_sim::fixture_mesh::FixtureMesh;
 use flecs_ecs::core::EntityViewGet; // try_get is not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::World;
 
@@ -77,12 +77,10 @@ impl MeshState {
             Self::Mesh => "judged by its closed mesh - a path through its gaps is clear".to_owned(),
             Self::BoxOnly(BoxReason::Refused(e)) => format!("judged by its bounding box: {e}"),
             Self::BoxOnly(BoxReason::ProfileChord) => {
-                "judged by its bounding box: the profile mesh approximates curved surfaces"
-                    .to_owned()
+                "judged by its bounding box: the profile mesh approximates curved surfaces".to_owned()
             }
             Self::BoxOnly(BoxReason::SharedBox) => {
-                "judged by its bounding box: another fixture of this setup has the identical box"
-                    .to_owned()
+                "judged by its bounding box: another fixture of this setup has the identical box".to_owned()
             }
         }
     }
@@ -92,11 +90,7 @@ impl MeshState {
 /// world boxes of the rest of its setup's fixtures). The mesh's own
 /// refusal outranks a shared box: it is the one the user can fix.
 #[must_use]
-pub fn judge(
-    tris: &[crate::geometry::Triangle],
-    aabb: Option<FixtureBox>,
-    others: &[FixtureBox],
-) -> MeshState {
+pub fn judge(tris: &[crate::geometry::Triangle], aabb: Option<FixtureBox>, others: &[FixtureBox]) -> MeshState {
     if let Err(e) = FixtureMesh::build(tris) {
         return MeshState::BoxOnly(BoxReason::Refused(e));
     }
@@ -110,19 +104,11 @@ pub fn judge(
 /// mesh state. A tagged model with no facets has no box and no mesh.
 #[must_use]
 pub fn mesh_states(world: &World, declared: Option<&str>) -> Vec<(String, MeshState)> {
-    let rows: Vec<(
-        String,
-        Vec<crate::geometry::Triangle>,
-        Option<FixtureBox>,
-        bool,
-    )> = fixture::tagged(world, declared)
+    let rows: Vec<(String, Vec<crate::geometry::Triangle>, Option<FixtureBox>, bool)> = fixture::tagged(world, declared)
         .into_iter()
         .map(|(name, e)| {
             let tris = model::world_facets(world, &e).unwrap_or_default();
-            let aabb = model::entity_world_aabb(world, &e).map(|b| FixtureBox {
-                min: b.min,
-                max: b.max,
-            });
+            let aabb = model::entity_world_aabb(world, &e).map(|b| FixtureBox { min: b.min, max: b.max });
             let curved = fixture::profile_collision_chord_error(world, &e) > 0.0;
             (name, tris, aabb, curved)
         })
@@ -130,17 +116,9 @@ pub fn mesh_states(world: &World, declared: Option<&str>) -> Vec<(String, MeshSt
     rows.iter()
         .enumerate()
         .map(|(i, (name, tris, aabb, curved))| {
-            let others: Vec<FixtureBox> = rows
-                .iter()
-                .enumerate()
-                .filter(|(j, _)| *j != i)
-                .filter_map(|(_, r)| r.2)
-                .collect();
-            let state = if *curved {
-                MeshState::BoxOnly(BoxReason::ProfileChord)
-            } else {
-                judge(tris, *aabb, &others)
-            };
+            let others: Vec<FixtureBox> =
+                rows.iter().enumerate().filter(|(j, _)| *j != i).filter_map(|(_, r)| r.2).collect();
+            let state = if *curved { MeshState::BoxOnly(BoxReason::ProfileChord) } else { judge(tris, *aabb, &others) };
             (name.clone(), state)
         })
         .collect()
@@ -152,11 +130,8 @@ pub fn mesh_states(world: &World, declared: Option<&str>) -> Vec<(String, MeshSt
 #[must_use]
 pub fn all_mesh_states(world: &World) -> HashMap<String, MeshState> {
     let names = setup::names(world);
-    let ctxs: Vec<Option<&str>> = if names.is_empty() {
-        vec![None]
-    } else {
-        names.iter().map(|n| Some(n.as_str())).collect()
-    };
+    let ctxs: Vec<Option<&str>> =
+        if names.is_empty() { vec![None] } else { names.iter().map(|n| Some(n.as_str())).collect() };
     let mut out = HashMap::new();
     for ctx in ctxs {
         out.extend(mesh_states(world, ctx));
@@ -174,9 +149,7 @@ pub struct VersionCache<K, T> {
 
 impl<K, T> Default for VersionCache<K, T> {
     fn default() -> Self {
-        Self {
-            slot: Mutex::new(None),
-        }
+        Self { slot: Mutex::new(None) }
     }
 }
 
@@ -208,11 +181,7 @@ impl<K, T> std::fmt::Debug for VersionCache<K, T> {
 pub type MeshStateCache = VersionCache<u64, HashMap<String, MeshState>>;
 
 /// [`all_mesh_states`] through `cache`, recomputed when `version` moves.
-pub fn mesh_states_cached(
-    cache: &MeshStateCache,
-    world: &World,
-    version: u64,
-) -> Arc<HashMap<String, MeshState>> {
+pub fn mesh_states_cached(cache: &MeshStateCache, world: &World, version: u64) -> Arc<HashMap<String, MeshState>> {
     cache.get_or(version, || all_mesh_states(world))
 }
 
@@ -233,12 +202,7 @@ pub fn struck_cached(
 ) -> Arc<Option<crate::fixture_struck::Struck>> {
     // The signature alone: a per-frame read must not clone the path.
     let sig = model::find_by_name(world, op_name)
-        .and_then(|e| {
-            e.entity_view(world)
-                .try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig())
-        })
+        .and_then(|e| e.entity_view(world).try_get::<&crate::schema::Toolpath>(|tp| tp.path_sig()))
         .unwrap_or(0);
-    cache.get_or((version, op_name.to_owned(), sig), || {
-        crate::fixture_struck::struck_by(world, op_name)
-    })
+    cache.get_or((version, op_name.to_owned(), sig), || crate::fixture_struck::struck_by(world, op_name))
 }

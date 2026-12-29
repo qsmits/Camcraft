@@ -20,7 +20,7 @@ use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 
 use super::stl_ascii::{parse_ascii, parse_ascii_stream};
-use super::{MAX_FACETS, MeshReadError};
+use super::{MeshReadError, MAX_FACETS};
 use crate::geometry::{Mesh, Point3, Triangle};
 
 const HEADER_BYTES: usize = 80;
@@ -48,12 +48,7 @@ pub fn parse(data: &[u8]) -> Result<Mesh, MeshReadError> {
 /// degenerate and the file is refused. `ctx` names the site in the
 /// message ("facet 12" / "line 345"); it is a closure because a
 /// 10M-facet stream must not allocate a facet tag it never reports.
-pub(super) fn accepted(
-    a: Point3,
-    b: Point3,
-    c: Point3,
-    ctx: impl Fn() -> String,
-) -> Result<Triangle, MeshReadError> {
+pub(super) fn accepted(a: Point3, b: Point3, c: Point3, ctx: impl Fn() -> String) -> Result<Triangle, MeshReadError> {
     if !(a.is_finite() && b.is_finite() && c.is_finite()) {
         return Err(MeshReadError::Stl(format!("{}: non-finite vertex", ctx())));
     }
@@ -217,7 +212,12 @@ pub fn parse_stream<R: Read + Seek>(
             return Err(MeshReadError::Io(e));
         }
         let f = |k: usize| {
-            f32::from_le_bytes([rec[k * 4], rec[k * 4 + 1], rec[k * 4 + 2], rec[k * 4 + 3]])
+            f32::from_le_bytes([
+                rec[k * 4],
+                rec[k * 4 + 1],
+                rec[k * 4 + 2],
+                rec[k * 4 + 3],
+            ])
         };
         // normal may be zero (writers often skip it) but must not be NaN
         if !(f(0).is_finite() && f(1).is_finite() && f(2).is_finite()) {

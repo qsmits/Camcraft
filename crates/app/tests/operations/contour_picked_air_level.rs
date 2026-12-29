@@ -41,16 +41,7 @@ fn boss_top(world: &World) -> SrcRef {
 /// floor, a linear lead and a plunge entry; the level link left to Auto.
 fn island_contour(stepdown: f64) -> OpParams {
     let mut params = contour();
-    if let OpParams::Contour {
-        top_z,
-        bottom_z,
-        stepdown: s,
-        side,
-        lead,
-        links,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Contour { top_z, bottom_z, stepdown: s, side, lead, links, .. } = &mut params {
         (*top_z, *bottom_z, *s) = (Height::fixed(46.0), Height::fixed(36.0), stepdown);
         *side = Side::Outside;
         *lead = Lead::Linear { length: 8.0 };
@@ -65,13 +56,7 @@ fn island_path(faced_top: Option<f64>, stepdown: f64) -> ClPath {
         None => prepared(stepped_block(), None),
     };
     let source = boss_top(&world);
-    run(
-        &world,
-        &mut history,
-        "Contour",
-        source,
-        island_contour(stepdown),
-    )
+    run(&world, &mut history, "Contour", source, island_contour(stepdown))
 }
 
 #[test]
@@ -83,10 +68,7 @@ fn a_picked_island_face_after_facing_posts_no_level_at_top_z() {
         (12.0, vec![36.0]),
     ] {
         let got = levels(&island_path(Some(46.0), stepdown));
-        assert_eq!(
-            got, want,
-            "stepdown {stepdown}: the faced island top Z46 is an air level"
-        );
+        assert_eq!(got, want, "stepdown {stepdown}: the faced island top Z46 is an air level");
     }
 }
 
@@ -94,11 +76,7 @@ fn a_picked_island_face_after_facing_posts_no_level_at_top_z() {
 fn a_picked_island_face_under_uncut_stock_keeps_the_level_at_top_z() {
     // The raw stock top is Z47: the level at Top Z cuts the 1 mm over it.
     let got = levels(&island_path(None, 5.0));
-    assert_eq!(
-        got,
-        vec![46.0, 41.0, 36.0],
-        "stock over Top Z keeps its level"
-    );
+    assert_eq!(got, vec![46.0, 41.0, 36.0], "stock over Top Z keeps its level");
 }
 
 /// The lead-in starts the first level that cuts: the first descent under
@@ -116,16 +94,13 @@ fn the_lead_in_starts_the_first_cutting_level() {
             .expect("a descent under the faced top");
         let down = &path.moves[k];
         assert!(
-            (down.to.z - first).abs() < 1e-6
-                && (down.to.x - down.from.x).hypot(down.to.y - down.from.y) < 1e-6,
+            (down.to.z - first).abs() < 1e-6 && (down.to.x - down.from.x).hypot(down.to.y - down.from.y) < 1e-6,
             "stepdown {stepdown}: the first descent is a plunge to the first level {first}: {down:?}"
         );
         let lead = path.moves.get(k + 1).expect("a move after the descent");
         let run = (lead.to.x - lead.from.x).hypot(lead.to.y - lead.from.y);
         assert!(
-            lead.kind == MoveKind::Feed
-                && (lead.to.z - first).abs() < 1e-6
-                && (run - 8.0).abs() < 1e-3,
+            lead.kind == MoveKind::Feed && (lead.to.z - first).abs() < 1e-6 && (run - 8.0).abs() < 1e-3,
             "stepdown {stepdown}: an 8 mm lead-in follows the plunge at Z{first}: {lead:?}"
         );
     }

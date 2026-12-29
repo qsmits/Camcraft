@@ -20,10 +20,7 @@ impl Drop for Detached {
         let Some(worker) = self.0.take() else { return };
         // A spawn that fails drops the closure, and the worker in it, here:
         // the caller then waits for the join. No thread is left to hand it to.
-        if let Err(e) = Builder::new()
-            .name("playback-close".to_owned())
-            .spawn(move || drop(worker))
-        {
+        if let Err(e) = Builder::new().name("playback-close".to_owned()).spawn(move || drop(worker)) {
             eprintln!("camcraft-sim: the thread that closes the playback did not start: {e}");
         }
     }
@@ -46,14 +43,7 @@ impl Engine {
     pub fn spawn(playback: &Playback) -> Result<Self, String> {
         // Wrapped at once: a tracer that does not start drops it too.
         let worker = Detached(Some(PlayWorker::spawn(playback.inputs().clone())?));
-        Ok(Self {
-            worker,
-            tracer: Tracer::spawn()?,
-            turns: playback.turns().to_vec(),
-            frame: None,
-            sent: None,
-            picture: None,
-        })
+        Ok(Self { worker, tracer: Tracer::spawn()?, turns: playback.turns().to_vec(), frame: None, sent: None, picture: None })
     }
 
     /// Ask for a `w` x `h` picture from `camera` with the stock cut to the
@@ -61,17 +51,8 @@ impl Engine {
     ///
     /// # Errors
     /// The refusal or the loss of either thread. Drop the engine then.
-    pub fn drive(
-        &mut self,
-        at: usize,
-        frac: f64,
-        camera: Camera,
-        w: u32,
-        h: u32,
-    ) -> Result<bool, String> {
-        let Some(worker) = &self.worker.0 else {
-            return Err("the playback worker is closed".to_owned());
-        };
+    pub fn drive(&mut self, at: usize, frac: f64, camera: Camera, w: u32, h: u32) -> Result<bool, String> {
+        let Some(worker) = &self.worker.0 else { return Err("the playback worker is closed".to_owned()) };
         worker.request_at(at, frac);
         if let Some(frame) = worker.take() {
             self.frame = Some(frame?);
@@ -84,21 +65,8 @@ impl Engine {
         if let Some(frame) = &self.frame {
             let want = (frame.at, frame.frac.to_bits(), camera, w, h);
             if self.sent != Some(want) {
-                let turn = self
-                    .turns
-                    .get(frame.at)
-                    .or(self.turns.last())
-                    .copied()
-                    .unwrap_or(Turn::NONE);
-                self.tracer.request(Shot {
-                    stock: Arc::clone(&frame.view),
-                    turn,
-                    camera,
-                    w,
-                    h,
-                    at: frame.at,
-                    frac: frame.frac,
-                });
+                let turn = self.turns.get(frame.at).or(self.turns.last()).copied().unwrap_or(Turn::NONE);
+                self.tracer.request(Shot { stock: Arc::clone(&frame.view), turn, camera, w, h, at: frame.at, frac: frame.frac });
                 self.sent = Some(want);
             }
         }
@@ -115,10 +83,7 @@ impl Engine {
     /// and size can give something new.
     #[must_use]
     pub fn busy(&self) -> bool {
-        let drawn = self
-            .picture
-            .as_ref()
-            .map(|p| (p.at, p.frac.to_bits(), p.camera, p.w, p.h));
+        let drawn = self.picture.as_ref().map(|p| (p.at, p.frac.to_bits(), p.camera, p.w, p.h));
         self.worker.0.as_ref().is_some_and(PlayWorker::needs_poll) || drawn != self.sent
     }
 }

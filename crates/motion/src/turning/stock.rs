@@ -39,10 +39,7 @@ impl StockEnv {
     /// or a bar the part fills, is the caller's part-based law.
     pub(crate) fn usable(s: Option<StockEnv>, part_r: f64) -> Option<StockEnv> {
         s.filter(|e| {
-            e.r_out.is_finite()
-                && e.clearance.is_finite()
-                && e.clearance >= 0.0
-                && e.r_out > part_r + WIDER
+            e.r_out.is_finite() && e.clearance.is_finite() && e.clearance >= 0.0 && e.r_out > part_r + WIDER
         })
     }
 
@@ -50,12 +47,7 @@ impl StockEnv {
     /// own outermost steel (an insert's nose radius; 0 for a blade's
     /// tip): never less than the part-based `part_clear`, and clear of
     /// a bar wider than the part by the clearance.
-    pub(crate) fn rapid_radius(
-        s: Option<StockEnv>,
-        part_r: f64,
-        part_clear: f64,
-        reach: f64,
-    ) -> f64 {
+    pub(crate) fn rapid_radius(s: Option<StockEnv>, part_r: f64, part_clear: f64, reach: f64) -> f64 {
         match Self::usable(s, part_r) {
             Some(e) => part_clear.max(e.r_out + reach.max(0.0) + e.clearance),
             None => part_clear,

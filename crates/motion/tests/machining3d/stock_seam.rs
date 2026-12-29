@@ -15,21 +15,14 @@
 #[test]
 fn motion_names_no_dexel_outside_tests() {
     fn walk(dir: &std::path::Path, out: &mut Vec<String>) {
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return;
-        };
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
-                if p.file_name()
-                    .is_some_and(|n| n != std::ffi::OsStr::new("tests"))
-                {
+                if p.file_name().is_some_and(|n| n != std::ffi::OsStr::new("tests")) {
                     walk(&p, out);
                 }
-            } else if p.extension().is_some_and(|x| x == "rs")
-                && p.file_name()
-                    .is_some_and(|n| n != std::ffi::OsStr::new("tests.rs"))
-            {
+            } else if p.extension().is_some_and(|x| x == "rs") && p.file_name().is_some_and(|n| n != std::ffi::OsStr::new("tests.rs")) {
                 let text = std::fs::read_to_string(&p).unwrap_or_default();
                 for (i, line) in text.lines().enumerate() {
                     // Code only: a comment may name the engine's history.
@@ -42,13 +35,6 @@ fn motion_names_no_dexel_outside_tests() {
         }
     }
     let mut found = Vec::new();
-    walk(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut found,
-    );
-    assert!(
-        found.is_empty(),
-        "read the stock through Stock / Columns, not Dexel:\n{}",
-        found.join("\n")
-    );
+    walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut found);
+    assert!(found.is_empty(), "read the stock through Stock / Columns, not Dexel:\n{}", found.join("\n"));
 }

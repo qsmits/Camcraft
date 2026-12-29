@@ -22,8 +22,7 @@ mod pocket_support;
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
 use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationLinks, EditOperationParams, GenerateOperation, History,
-    ImportModel, SetStock,
+    AddTool, CreateOperation, EditOperationLinks, EditOperationParams, GenerateOperation, History, ImportModel, SetStock,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::links::Links;
@@ -56,24 +55,11 @@ fn part() -> camcraft_app::geometry::Mesh {
 }
 
 fn prev() -> RestParams {
-    RestParams {
-        source: Default::default(),
-        previous_tool_diameter: 12.0,
-        previous_corner_radius: 0.0,
-        previous_stock_to_leave: 0.0,
-        allowance: 0.0,
-    }
+    RestParams { source: Default::default(), previous_tool_diameter: 12.0, previous_corner_radius: 0.0, previous_stock_to_leave: 0.0, allowance: 0.0 }
 }
 
-fn pocket(
-    stepover: f64,
-    entry: Entry3D,
-    strategy: PocketStrategy,
-    rest: Option<RestParams>,
-) -> OpParams {
-    OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
+fn pocket(stepover: f64, entry: Entry3D, strategy: PocketStrategy, rest: Option<RestParams>) -> OpParams {
+    OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(),
         rest,
         blend_radius: None,
         links: Links::PLANAR,
@@ -111,44 +97,18 @@ fn world() -> (World, History, SrcRef) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part()));
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 80.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
     for name in [BIG, SMALL] {
-        let t = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, name, t).expect("tool"));
     }
-    let p = recognize::pockets_of(&world, "part")
-        .expect("recognised")
-        .into_iter()
-        .next()
-        .expect("the pocket");
-    let src = SrcRef::Selection(vec![GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Face(p.floor),
-    }]);
+    let p = recognize::pockets_of(&world, "part").expect("recognised").into_iter().next().expect("the pocket");
+    let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Face(p.floor) }]);
     (world, h, src)
 }
 
 fn generate(world: &World, h: &mut History, name: &str) -> Toolpath {
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")),
-    );
+    h.execute(world, GenerateOperation::new(world, name).unwrap_or_else(|e| panic!("{name}: {e}")));
     let e = model::find_by_name(world, name).expect("op");
     let c = model::toolpath_of(world, &e).unwrap_or_else(|| panic!("{name} generated no path"));
     let bad: Vec<_> = c.warnings.iter().filter(|w| w.blocks_post()).collect();
@@ -160,14 +120,8 @@ fn generate(world: &World, h: &mut History, name: &str) -> Toolpath {
 /// the 4 mm tool; both generated.
 fn job() -> (World, History, Toolpath, Toolpath) {
     let (world, mut h, src) = world();
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "R1", BIG, src.clone(), rough()).expect("rough"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "P2", SMALL, src, rest_op(Some(prev()))).expect("rest"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "R1", BIG, src.clone(), rough()).expect("rough"));
+    h.execute(&world, CreateOperation::new(&world, "P2", SMALL, src, rest_op(Some(prev()))).expect("rest"));
     let r = generate(&world, &mut h, "R1");
     let p = generate(&world, &mut h, "P2");
     (world, h, r, p)
@@ -200,24 +154,13 @@ fn below_top(m: &Move) -> bool {
 #[test]
 fn the_rest_pass_cuts_only_the_corners_posts_and_matches_its_golden() {
     let (world, _h, _r, p) = job();
-    assert!(
-        p.notes
-            .iter()
-            .any(|n| n.contains("rest machining trusts the entered previous tool (12 mm")),
-        "{:?}",
-        p.notes
-    );
+    assert!(p.notes.iter().any(|n| n.contains("rest machining trusts the entered previous tool (12 mm")), "{:?}", p.notes);
     let mut cutting = 0usize;
     for m in p.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
         cutting += 1;
         for q in [m.from, m.to] {
             let (dx, dy) = from_walls(Point2::new(q.x, q.y));
-            assert!(
-                dx < 8.3 && dy < 8.3,
-                "a cut at ({:.3}, {:.3}) is outside the corners",
-                q.x,
-                q.y
-            );
+            assert!(dx < 8.3 && dy < 8.3, "a cut at ({:.3}, {:.3}) is outside the corners", q.x, q.y);
         }
     }
     assert!(cutting > 8, "the corners are cut");
@@ -243,9 +186,7 @@ fn disc(c: Point2, r: f64) -> impl Iterator<Item = Point2> {
     let r = r - EDGE;
     let n = (r / 0.1).ceil() as i32;
     (-n..=n)
-        .flat_map(move |i| {
-            (-n..=n).map(move |j| Point2::new(c.x + f64::from(i) * 0.1, c.y + f64::from(j) * 0.1))
-        })
+        .flat_map(move |i| (-n..=n).map(move |j| Point2::new(c.x + f64::from(i) * 0.1, c.y + f64::from(j) * 0.1)))
         .filter(move |q| (q.x - c.x).hypot(q.y - c.y) <= r && depth_in(*q) > EDGE)
 }
 
@@ -255,10 +196,7 @@ const EDGE: f64 = 0.2;
 
 /// The highest stock top under the disc at `c`.
 fn top_under(cols: &Columns<'_>, c: Point2, r: f64) -> f64 {
-    disc(c, r)
-        .filter_map(|q| cols.top_over(q))
-        .filter(|z| z.is_finite())
-        .fold(f64::NEG_INFINITY, f64::max)
+    disc(c, r).filter_map(|q| cols.top_over(q)).filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max)
 }
 
 /// XY samples along a move's chords, 0.25 mm apart.
@@ -276,10 +214,7 @@ fn samples(m: &Move) -> Vec<Point2> {
 
 /// XY length of a move.
 fn xy_len(m: &Move) -> f64 {
-    m.chords(0.005)
-        .iter()
-        .map(|(a, b)| (b.x - a.x).hypot(b.y - a.y))
-        .sum()
+    m.chords(0.005).iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum()
 }
 
 #[test]
@@ -302,10 +237,7 @@ fn read_against_the_simulated_roughing_pass() {
             open = false;
             // Nothing stands under the tool below the rapid's low end.
             let low = m.from.z.min(m.to.z);
-            if samples(m)
-                .into_iter()
-                .any(|s| top_under(&now, s, 2.0) > low + 0.01)
-            {
+            if samples(m).into_iter().any(|s| top_under(&now, s, 2.0) > low + 0.01) {
                 rapids_in.push(k);
             }
         } else if m.to.z < m.from.z - 1e-9 {
@@ -321,9 +253,7 @@ fn read_against_the_simulated_roughing_pass() {
             // (The ladder's first level runs at the top of the part, as
             // the plain pocket's does, over no stock: not read here.)
             // A pass meets stock the roughing pass left somewhere.
-            let engaged = samples(m)
-                .iter()
-                .any(|s| top_under(&after_rough, *s, 2.0) > m.from.z + 0.01);
+            let engaged = samples(m).iter().any(|s| top_under(&after_rough, *s, 2.0) > m.from.z + 0.01);
             let len = xy_len(m);
             if !open {
                 runs.push((false, 0.0, 0.0));
@@ -340,41 +270,21 @@ fn read_against_the_simulated_roughing_pass() {
         }
         stock.subtract(m, 2.0, 0.005);
     }
-    assert!(
-        rapids_in.is_empty(),
-        "rapids into uncut stock: {rapids_in:?}"
-    );
-    assert!(
-        plunges_in.is_empty(),
-        "plunges into uncut stock: {plunges_in:?}"
-    );
+    assert!(rapids_in.is_empty(), "rapids into uncut stock: {rapids_in:?}");
+    assert!(plunges_in.is_empty(), "plunges into uncut stock: {plunges_in:?}");
     // One ring per corner per level, each cutting the corner without
     // feeding its inner leg over cleared floor (#1816).
     assert_eq!(runs.len(), 8, "{runs:?}");
-    assert!(
-        runs.iter().all(|r| r.0 && r.2 < 0.5),
-        "a pass feeds over cleared floor: {runs:?}"
-    );
+    assert!(runs.iter().all(|r| r.0 && r.2 < 0.5), "a pass feeds over cleared floor: {runs:?}");
 }
 
 #[test]
 fn the_group_is_an_undoable_edit_and_the_project_file_keeps_it() {
     let (world, mut h, src) = world();
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "P2", SMALL, src, rest_op(None)).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "P2", SMALL, src, rest_op(None)).expect("create"));
     assert_eq!(rest_of(&world, "P2"), None);
-    let on = RestParams {
-        previous_corner_radius: 1.0,
-        previous_stock_to_leave: 0.2,
-        allowance: 0.1,
-        ..prev()
-    };
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "P2", rest_op(Some(on))).expect("edit"),
-    );
+    let on = RestParams { previous_corner_radius: 1.0, previous_stock_to_leave: 0.2, allowance: 0.1, ..prev() };
+    h.execute(&world, EditOperationParams::new(&world, "P2", rest_op(Some(on))).expect("edit"));
     assert_eq!(rest_of(&world, "P2"), Some(on));
     h.undo(&world);
     assert_eq!(rest_of(&world, "P2"), None);
@@ -384,119 +294,44 @@ fn the_group_is_an_undoable_edit_and_the_project_file_keeps_it() {
     let e = model::find_by_name(&world, "P2").expect("op");
     let params = model::operation_of(&world, &e).expect("op").params;
     let text = project::params_to_json(&params);
-    assert_eq!(
-        text.pointer("/pocket/rest/previous_tool_diameter"),
-        Some(&json!(12.0)),
-        "{text}"
-    );
-    assert_eq!(
-        text.pointer("/pocket/rest/allowance"),
-        Some(&json!(0.1)),
-        "{text}"
-    );
+    assert_eq!(text.pointer("/pocket/rest/previous_tool_diameter"), Some(&json!(12.0)), "{text}");
+    assert_eq!(text.pointer("/pocket/rest/allowance"), Some(&json!(0.1)), "{text}");
     let back = project::params_from_json(&text).expect("round trip");
     assert_eq!(back, params);
     let off = project::params_to_json(&rest_op(None));
     assert!(off.pointer("/pocket/rest").is_none(), "{off}");
     // An older file (no key) reads as off.
-    assert!(matches!(
-        project::params_from_json(&off),
-        Ok(OpParams::Pocket { rest: None, .. })
-    ));
+    assert!(matches!(project::params_from_json(&off), Ok(OpParams::Pocket { rest: None, .. })));
 }
 
 #[test]
 fn a_previous_tool_that_is_not_larger_is_refused_by_name_at_the_edit_and_the_retool() {
     let (world, mut h, src) = world();
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "P2", SMALL, src.clone(), rest_op(None)).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "P2", SMALL, src.clone(), rest_op(None)).expect("create"));
     for d in [4.0, 3.0] {
-        let msg = refusal(EditOperationParams::new(
-            &world,
-            "P2",
-            rest_op(Some(RestParams {
-                previous_tool_diameter: d,
-                ..prev()
-            })),
-        ));
-        assert!(
-            msg.contains("needs a previous tool larger than this one"),
-            "{msg}"
-        );
-        assert!(
-            msg.contains(&format!("the previous tool is {d} mm, this tool is 4 mm")),
-            "{msg}"
-        );
+        let msg = refusal(EditOperationParams::new(&world, "P2", rest_op(Some(RestParams { previous_tool_diameter: d, ..prev() }))));
+        assert!(msg.contains("needs a previous tool larger than this one"), "{msg}");
+        assert!(msg.contains(&format!("the previous tool is {d} mm, this tool is 4 mm")), "{msg}");
     }
     // Made with the group: the same door.
-    let msg = refusal(CreateOperation::new(
-        &world,
-        "P3",
-        BIG,
-        src,
-        rest_op(Some(prev())),
-    ));
-    assert!(
-        msg.contains("needs a previous tool larger than this one"),
-        "{msg}"
-    );
+    let msg = refusal(CreateOperation::new(&world, "P3", BIG, src, rest_op(Some(prev()))));
+    assert!(msg.contains("needs a previous tool larger than this one"), "{msg}");
     // Re-tooled to the previous tool's own size: the same door.
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "P2", rest_op(Some(prev()))).expect("edit"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "P2", rest_op(Some(prev()))).expect("edit"));
     let msg = refusal(EditOperationLinks::new(&world, "P2", Some(BIG), None));
-    assert!(
-        msg.contains("needs a previous tool larger than this one"),
-        "{msg}"
-    );
+    assert!(msg.contains("needs a previous tool larger than this one"), "{msg}");
 }
 
 #[test]
 fn values_and_strategies_the_rest_pass_cannot_run_are_refused_by_name() {
     let (world, mut h, src) = world();
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "P2", SMALL, src, rest_op(None)).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "P2", SMALL, src, rest_op(None)).expect("create"));
     let cases = [
-        (
-            RestParams {
-                previous_tool_diameter: 0.0,
-                ..prev()
-            },
-            "previous tool diameter must be positive",
-        ),
-        (
-            RestParams {
-                previous_corner_radius: 6.5,
-                ..prev()
-            },
-            "corner radius",
-        ),
-        (
-            RestParams {
-                previous_stock_to_leave: -0.1,
-                ..prev()
-            },
-            "previous stock to leave",
-        ),
-        (
-            RestParams {
-                allowance: -0.1,
-                ..prev()
-            },
-            "rest allowance",
-        ),
-        (
-            RestParams {
-                allowance: f64::NAN,
-                ..prev()
-            },
-            "must be finite",
-        ),
+        (RestParams { previous_tool_diameter: 0.0, ..prev() }, "previous tool diameter must be positive"),
+        (RestParams { previous_corner_radius: 6.5, ..prev() }, "corner radius"),
+        (RestParams { previous_stock_to_leave: -0.1, ..prev() }, "previous stock to leave"),
+        (RestParams { allowance: -0.1, ..prev() }, "rest allowance"),
+        (RestParams { allowance: f64::NAN, ..prev() }, "must be finite"),
     ];
     for (rest, word) in cases {
         let msg = refusal(EditOperationParams::new(&world, "P2", rest_op(Some(rest))));
@@ -504,30 +339,18 @@ fn values_and_strategies_the_rest_pass_cannot_run_are_refused_by_name() {
         // The parameter door says it without a tool, and a file holding
         // it is not usable.
         let params = rest_op(Some(rest));
-        assert!(
-            params.named_refusal().is_some_and(|m| m.contains(word)),
-            "{rest:?}: {:?}",
-            params.named_refusal()
-        );
+        assert!(params.named_refusal().is_some_and(|m| m.contains(word)), "{rest:?}: {:?}", params.named_refusal());
         assert!(!params.is_sane(), "{rest:?}");
     }
     assert!(rest_op(Some(prev())).is_sane() && rest_op(Some(prev())).named_refusal().is_none());
     let with = |strategy: PocketStrategy| pocket(1.5, Entry3D::Plunge, strategy, Some(prev()));
-    assert!(
-        EditOperationParams::new(&world, "P2", with(PocketStrategy::Zigzag)).is_ok(),
-        "Zigzag rest machining is supported"
-    );
+    assert!(EditOperationParams::new(&world, "P2", with(PocketStrategy::Zigzag)).is_ok(), "Zigzag rest machining is supported");
     // #1517: Adaptive is retired on 2D Pocket altogether.
-    let msg = refusal(EditOperationParams::new(
-        &world,
-        "P2",
-        with(PocketStrategy::Adaptive),
-    ));
+    let msg = refusal(EditOperationParams::new(&world, "P2", with(PocketStrategy::Adaptive)));
     assert!(msg.contains("2D Adaptive"), "{msg}");
     assert!(
-        camcraft_app::machining2d::rest_strategy(PocketStrategy::Adaptive).is_err_and(|e| e
-            .to_string()
-            .contains("not available with the Adaptive strategy"))
+        camcraft_app::machining2d::rest_strategy(PocketStrategy::Adaptive)
+            .is_err_and(|e| e.to_string().contains("not available with the Adaptive strategy"))
     );
     // Pre-drilled entry beside it: one of the two is turned off.
     let mut both = rest_op(Some(prev()));
@@ -535,10 +358,7 @@ fn values_and_strategies_the_rest_pass_cannot_run_are_refused_by_name() {
         l.approach.predrilled = true;
     }
     let msg = refusal(EditOperationParams::new(&world, "P2", both));
-    assert!(
-        msg.contains(camcraft_app::operation::REST_PREDRILLED),
-        "{msg}"
-    );
+    assert!(msg.contains(camcraft_app::operation::REST_PREDRILLED), "{msg}");
     // Nothing of it was stored.
     assert_eq!(rest_of(&world, "P2"), None);
 }
@@ -548,14 +368,7 @@ fn call(s: &mut Server, id: i64, name: &str, args: Value) -> (bool, Value) {
     let reply = s.handle(&msg).expect("a reply");
     let r = &reply["result"];
     let err = r["isError"] == json!(true);
-    (
-        err,
-        if err {
-            r["content"][0]["text"].clone()
-        } else {
-            r["structuredContent"].clone()
-        },
-    )
+    (err, if err { r["content"][0]["text"].clone() } else { r["structuredContent"].clone() })
 }
 
 #[test]
@@ -565,15 +378,9 @@ fn mcp_sets_refuses_undoes_and_saves_the_group() {
     write_stl(&part(), &stl);
     let mut s = Server::new();
     for (i, (name, args)) in [
-        (
-            "import_model",
-            json!({ "path": stl.to_string_lossy(), "name": "part" }),
-        ),
+        ("import_model", json!({ "path": stl.to_string_lossy(), "name": "part" })),
         ("add_tool", json!({ "catalog": SMALL })),
-        (
-            "add_operation",
-            json!({ "kind": "pocket", "tool": SMALL, "source": "part", "name": "P" }),
-        ),
+        ("add_operation", json!({ "kind": "pocket", "tool": SMALL, "source": "part", "name": "P" })),
     ]
     .into_iter()
     .enumerate()
@@ -582,21 +389,9 @@ fn mcp_sets_refuses_undoes_and_saves_the_group() {
         assert!(!err, "{name}: {body}");
     }
     let _ = std::fs::remove_file(&stl);
-    let (err, body) = call(
-        &mut s,
-        10,
-        "edit_operation",
-        json!({ "name": "P", "params": { "rest": { "previous_tool_diameter": 3.0 } } }),
-    );
-    assert!(
-        err,
-        "a previous tool smaller than this one is refused: {body}"
-    );
-    assert!(
-        body.to_string()
-            .contains("needs a previous tool larger than this one"),
-        "{body}"
-    );
+    let (err, body) = call(&mut s, 10, "edit_operation", json!({ "name": "P", "params": { "rest": { "previous_tool_diameter": 3.0 } } }));
+    assert!(err, "a previous tool smaller than this one is refused: {body}");
+    assert!(body.to_string().contains("needs a previous tool larger than this one"), "{body}");
     let (err, body) = call(
         &mut s,
         11,
@@ -604,16 +399,8 @@ fn mcp_sets_refuses_undoes_and_saves_the_group() {
         json!({ "name": "P", "params": { "rest": { "previous_tool_diameter": 12.0, "allowance": 0.1 } } }),
     );
     assert!(!err, "{body}");
-    assert_eq!(
-        body["params"].pointer("/pocket/rest/previous_tool_diameter"),
-        Some(&json!(12.0)),
-        "{body}"
-    );
-    assert_eq!(
-        body["params"].pointer("/pocket/rest/allowance"),
-        Some(&json!(0.1)),
-        "{body}"
-    );
+    assert_eq!(body["params"].pointer("/pocket/rest/previous_tool_diameter"), Some(&json!(12.0)), "{body}");
+    assert_eq!(body["params"].pointer("/pocket/rest/allowance"), Some(&json!(0.1)), "{body}");
     let file = dir.join(format!("camcraft-1489-{}.camproj", std::process::id()));
     let path = file.to_string_lossy().into_owned();
     let (err, body) = call(&mut s, 12, "save_project", json!({ "path": path }));
@@ -623,24 +410,13 @@ fn mcp_sets_refuses_undoes_and_saves_the_group() {
     let _ = std::fs::remove_file(&file);
     assert!(!err, "{body}");
     let (_, job) = call(&mut loaded, 2, "get_job", json!({}));
-    assert!(
-        job.to_string().contains("previous_tool_diameter"),
-        "the reopened project keeps the group: {job}"
-    );
+    assert!(job.to_string().contains("previous_tool_diameter"), "the reopened project keeps the group: {job}");
     // Off again by a null (RFC 7386), and undo brings it back.
-    let (err, body) = call(
-        &mut s,
-        13,
-        "edit_operation",
-        json!({ "name": "P", "params": { "rest": null } }),
-    );
+    let (err, body) = call(&mut s, 13, "edit_operation", json!({ "name": "P", "params": { "rest": null } }));
     assert!(!err, "{body}");
     assert!(body["params"].pointer("/pocket/rest").is_none(), "{body}");
     let (err, body) = call(&mut s, 14, "undo", json!({}));
     assert!(!err, "{body}");
     let (_, job) = call(&mut s, 15, "get_job", json!({}));
-    assert!(
-        job.to_string().contains("previous_tool_diameter"),
-        "undo restores the group: {job}"
-    );
+    assert!(job.to_string().contains("previous_tool_diameter"), "undo restores the group: {job}");
 }

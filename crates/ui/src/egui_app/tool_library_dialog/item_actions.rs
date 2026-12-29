@@ -68,19 +68,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
     }
     duplicate(ui, state, source, editing);
     if !editing {
-        let (words, tip) = if document {
-            (EDIT, "Edit the selected tool of this document")
-        } else {
-            (
-                OPEN,
-                "Show the selected tool with its drawing over the whole window. To edit it, add it to the document",
-            )
-        };
-        if button_enabled(ui, picked.is_some(), words)
-            .on_hover_text(tip)
-            .on_disabled_hover_text(PICK_FIRST)
-            .clicked()
-        {
+        let (words, tip) = if document { (EDIT, "Edit the selected tool of this document") } else { (OPEN, "Show the selected tool with its drawing over the whole window. To edit it, add it to the document") };
+        if button_enabled(ui, picked.is_some(), words).on_hover_text(tip).on_disabled_hover_text(PICK_FIRST).clicked() {
             match &mine {
                 Some(name) => super::list::open_row(state, name),
                 None => {
@@ -95,11 +84,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         }
     }
     let mut remove = false;
-    let editor = state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.open_tool())
-        .map(str::to_owned);
+    let editor = state.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned);
     let target = if editing { editor } else { mine.clone() };
     let blocked = if editing {
         (target.is_none() || state.library_draft_is_new()).then_some(CLOSE_FIRST)
@@ -118,10 +103,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         {
             v.source = ToolSource::Library;
         }
-        let shut = first
-            .or((!document).then_some(ON_DOCUMENT))
-            .or(no_folder)
-            .or(dirty.as_deref());
+        let shut = first.or((!document).then_some(ON_DOCUMENT)).or(no_folder).or(dirty.as_deref());
         if entry(ui, SAVE_MINE, shut)
             && let Some(r) = &picked
         {
@@ -129,9 +111,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         }
         remove |= entry(ui, REMOVE, blocked);
         // The menu is open: the job is read once for each of its frames only.
-        let none = super::remove_unused::names(state)
-            .is_empty()
-            .then_some(super::remove_unused::NONE);
+        let none = super::remove_unused::names(state).is_empty().then_some(super::remove_unused::NONE);
         if entry(ui, super::remove_unused::OPEN, none) {
             super::remove_unused::ask(state);
         }
@@ -154,11 +134,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
 /// Why Duplicate, Export and Save to My tools wait: each copies the tool of the
 /// document, which does not have the typed values yet.
 fn unapplied(state: &State, editing: bool) -> Option<String> {
-    let drafts = if editing {
-        state.unapplied_drafts()
-    } else {
-        Vec::new()
-    };
+    let drafts = if editing { state.unapplied_drafts() } else { Vec::new() };
     (!drafts.is_empty()).then(|| super::frame::duplicate_dirty(&drafts))
 }
 
@@ -168,24 +144,13 @@ pub(super) fn duplicate(ui: &mut Ui, state: &mut State, source: ToolSource, edit
     let document = source == ToolSource::Document;
     let dirty = unapplied(state, editing);
     let first = picked.is_none().then_some(PICK_FIRST);
-    let shut = first
-        .or(super::my_tools::no_folder(state).filter(|_| !document))
-        .or(dirty.as_deref());
-    let words = if document {
-        "A new tool of this document, copied from the selected one with its holder (one undo step)"
-    } else {
-        "A copy in My tools"
-    };
-    if button_enabled(ui, shut.is_none(), DUPLICATE)
-        .on_hover_text(words)
-        .on_disabled_hover_text(shut.unwrap_or_default())
-        .clicked()
+    let shut = first.or(super::my_tools::no_folder(state).filter(|_| !document)).or(dirty.as_deref());
+    let words = if document { "A new tool of this document, copied from the selected one with its holder (one undo step)" } else { "A copy in My tools" };
+    if button_enabled(ui, shut.is_none(), DUPLICATE).on_hover_text(words).on_disabled_hover_text(shut.unwrap_or_default()).clicked()
         && let Some(r) = &picked
     {
         if document {
-            state
-                .pending
-                .push_back(CommandKind::DuplicateTool(r.name.clone()));
+            state.pending.push_back(CommandKind::DuplicateTool(r.name.clone()));
         } else {
             super::my_tools::copy(state, r, false);
         }
@@ -204,9 +169,7 @@ const FILE: &str = "import-choose-file";
 /// link to the holders setting and the file row. Gives whether the file
 /// row was picked.
 fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
-    let r = button(ui, IMPORT).on_hover_text(
-        "import tools from a library file: pick what happens to a taken name, then the file",
-    );
+    let r = button(ui, IMPORT).on_hover_text("import tools from a library file: pick what happens to a taken name, then the file");
     if !r.clicked() && !Menu::response_is_open(&r) {
         return false;
     }
@@ -222,41 +185,20 @@ fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
     let keep_numbers = Item {
         checked: Some(state.keep_tool_numbers),
         keep_open: true,
-        tip: Some(
-            "keep the file's tool numbers when free in the document; renumber any that collide"
-                .to_owned(),
-        ),
+        tip: Some("keep the file's tool numbers when free in the document; renumber any that collide".to_owned()),
         ..Item::action(KEEP_NUMBERS, "Keep free file numbers", "")
     };
     let file = Item { tip: Some("import tools from a CamCraft (.camtools/.json), PathPilot (.csv) or Hurco (.TCM) file (one undo step)".to_owned()), ..Item::action(FILE, CHOOSE_FILE, "") };
     let items = vec![
         Item::heading("A name the document has"),
-        choice(
-            MODE_ADD,
-            "Add (rename duplicates)",
-            ImportMode::Add,
-            "an identical tool is skipped, a different tool of a taken name comes in as \"Name (2)\"",
-        ),
-        choice(
-            MODE_UPDATE,
-            "Update same-named",
-            ImportMode::Update,
-            "a same-named tool takes the file's definition in place (number kept; operations using it go Stale); new names are added",
-        ),
-        choice(
-            MODE_REPLACE,
-            "Replace library",
-            ImportMode::Replace,
-            "update, and tools the file lacks are removed - refused if an operation uses one",
-        ),
+        choice(MODE_ADD, "Add (rename duplicates)", ImportMode::Add, "an identical tool is skipped, a different tool of a taken name comes in as \"Name (2)\""),
+        choice(MODE_UPDATE, "Update same-named", ImportMode::Update, "a same-named tool takes the file's definition in place (number kept; operations using it go Stale); new names are added"),
+        choice(MODE_REPLACE, "Replace library", ImportMode::Replace, "update, and tools the file lacks are removed - refused if an operation uses one"),
         Item::sep(),
         keep_numbers,
         // #4494: the holders choice (#889) is a per-user setting now, in the
         // Settings window; the menu links to it.
-        Item {
-            tip: Some("Open this setting in the Settings window.".to_owned()),
-            ..Item::action(HOLDERS, crate::egui_app::settings_moved::LINK_HOLDERS, "")
-        },
+        Item { tip: Some("Open this setting in the Settings window.".to_owned()), ..Item::action(HOLDERS, crate::egui_app::settings_moved::LINK_HOLDERS, "") },
         Item::sep(),
         file.off_because(state.in_browser(NEEDS_PICKER).map(str::to_owned)),
     ];
@@ -265,10 +207,7 @@ fn import_menu(ui: &mut Ui, state: &mut State) -> bool {
         Some(id) if id == MODE_UPDATE => state.tool_import_mode = ImportMode::Update,
         Some(id) if id == MODE_REPLACE => state.tool_import_mode = ImportMode::Replace,
         Some(id) if id == KEEP_NUMBERS => state.keep_tool_numbers = !state.keep_tool_numbers,
-        Some(id) if id == HOLDERS => crate::egui_app::settings_window::open_at(
-            state,
-            crate::egui_app::settings_window::Section::Tools,
-        ),
+        Some(id) if id == HOLDERS => crate::egui_app::settings_window::open_at(state, crate::egui_app::settings_window::Section::Tools),
         Some(id) if id == FILE => return true,
         _ => {}
     }

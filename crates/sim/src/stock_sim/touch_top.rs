@@ -51,11 +51,7 @@ fn top_of(h: &History, q: Point2) -> Result<Option<f64>, &'static str> {
     if spans.iter().any(|s| !(s.0.is_finite() && s.1.is_finite())) {
         return Err(UNREAD);
     }
-    Ok(spans
-        .iter()
-        .filter(|s| s.1 - s.0 > SKIN)
-        .map(|s| s.1)
-        .reduce(f64::max))
+    Ok(spans.iter().filter(|s| s.1 - s.0 > SKIN).map(|s| s.1).reduce(f64::max))
 }
 
 fn ray_top(h: &History, q: Point2, floor: f64) -> Result<Option<f64>, &'static str> {
@@ -72,11 +68,7 @@ fn ray_top(h: &History, q: Point2, floor: f64) -> Result<Option<f64>, &'static s
     if !h.clips.is_empty() {
         clear_of_clip_edges(h, q)?;
     }
-    if h.region_cut_ids(q.x, q.x, q.y, q.y)
-        .into_iter()
-        .filter_map(|i| h.cuts.get(i))
-        .any(|c| from_the_side(c) && c.residual() > LEVEL)
-    {
+    if h.region_cut_ids(q.x, q.x, q.y, q.y).into_iter().filter_map(|i| h.cuts.get(i)).any(|c| from_the_side(c) && c.residual() > LEVEL) {
         return Err(SIDE_ARC);
     }
     top_of(h, q)

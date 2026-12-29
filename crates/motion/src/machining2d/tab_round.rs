@@ -43,11 +43,7 @@ pub(super) fn each_cut(p: &ContourParams) -> bool {
 /// starts in the middle of the longest edge, so that no corner is its seam;
 /// the ring that comes back starts nearest to the start of `pts`. A corner
 /// that `fillet` refuses stays sharp on each level.
-pub(super) fn ring(
-    pts: Vec<Point2>,
-    p: &ContourParams,
-    legal: &Legal,
-) -> (Vec<Point2>, FilletTally) {
+pub(super) fn ring(pts: Vec<Point2>, p: &ContourParams, legal: &Legal) -> (Vec<Point2>, FilletTally) {
     let n = pts.len();
     if !whole_ring(p) || n < 3 {
         return (pts, FilletTally::default());
@@ -66,8 +62,7 @@ pub(super) fn ring(
     // A radius that the door of the operation refuses rounds nothing.
     let rho = corner_arc_radius(p.blend_radius, p.tool_diameter).unwrap_or(0.0);
     let walk = fit_arcs_sided(&open, p.tolerance, legal.air_left);
-    let (round, tally, trace) =
-        fillet_corners_except(&walk, open[0], rho, p.tolerance, legal, &|_| false);
+    let (round, tally, trace) = fillet_corners_except(&walk, open[0], rho, p.tolerance, legal, &|_| false);
     if tally.rounded == 0 {
         return (pts, tally);
     }
@@ -80,20 +75,12 @@ pub(super) fn ring(
 /// The closed rings that the level links of `band` descend on: the rounded
 /// ones where [`whole_ring`] holds, else the planned ones. A rounded ring is
 /// shorter, so a ramp that counts its laps on the sharp ring is too steep.
-pub(super) fn plan<'a>(
-    band: &'a PreparedBand,
-    p: &ContourParams,
-    legal: &Legal,
-) -> Cow<'a, [Vec<Point2>]> {
+pub(super) fn plan<'a>(band: &'a PreparedBand, p: &ContourParams, legal: &Legal) -> Cow<'a, [Vec<Point2>]> {
     if !whole_ring(p) {
         return Cow::Borrowed(&band.plan);
     }
     let closed = |l: &Loop| {
-        let (mut pts, _) = ring(
-            walked(l.points(), p.climb == legal.inside, legal.inside),
-            p,
-            legal,
-        );
+        let (mut pts, _) = ring(walked(l.points(), p.climb == legal.inside, legal.inside), p, legal);
         pts.extend(pts.first().copied());
         pts
     };
@@ -105,11 +92,7 @@ pub(super) fn plan<'a>(
 /// fits the ring again, and a wall sampled in small steps would read as short
 /// lines. Only a corner arc, one that `trace` names, gets points of its own.
 fn points(open: &[Point2], round: &[Seg], trace: &[Traced], tol: f64) -> Vec<Point2> {
-    let tol = if tol.is_finite() && tol > 0.0 {
-        tol
-    } else {
-        ARC_FIT_TOL
-    };
+    let tol = if tol.is_finite() && tol > 0.0 { tol } else { ARC_FIT_TOL };
     let mut trace = trace.iter().peekable();
     let mut out = vec![open[0]];
     // `from`: where the ring stood before a corner moved the end of a piece.
@@ -125,12 +108,7 @@ fn points(open: &[Point2], round: &[Seg], trace: &[Traced], tol: f64) -> Vec<Poi
             Seg::Arc { center, ccw, to } => (*center, *ccw, *to),
         };
         let traced = trace.next_if(|t| t.to == to && t.center == center);
-        let arc = Turn {
-            at,
-            center,
-            ccw,
-            to,
-        };
+        let arc = Turn { at, center, ccw, to };
         let end = match traced.map(|t| &t.source) {
             Some(Source::Corner(v)) => {
                 arc.sample(tol, &mut out);
@@ -157,11 +135,7 @@ impl Turn {
     /// The angle from the start to `q`, in the direction of travel.
     fn angle(&self, q: Point2) -> f64 {
         let a = |p: Point2| (p.y - self.center.y).atan2(p.x - self.center.x);
-        let d = if self.ccw {
-            a(q) - a(self.at)
-        } else {
-            a(self.at) - a(q)
-        };
+        let d = if self.ccw { a(q) - a(self.at) } else { a(self.at) - a(q) };
         d.rem_euclid(TAU)
     }
 
@@ -178,24 +152,13 @@ impl Turn {
         let dir = if self.ccw { 1.0 } else { -1.0 };
         for i in 1..k {
             let a = a0 + dir * sweep * i as f64 / k as f64;
-            out.push(Point2::new(
-                self.center.x + rad * a.cos(),
-                self.center.y + rad * a.sin(),
-            ));
+            out.push(Point2::new(self.center.x + rad * a.cos(), self.center.y + rad * a.sin()));
         }
     }
 
     /// The points of the ring from `from` to `v` that stand between the ends
     /// of this arc; `next` is the place of the last one. Returns `v`.
-    fn wall(
-        &self,
-        open: &[Point2],
-        next: &mut usize,
-        from: Point2,
-        v: Point2,
-        tol: f64,
-        out: &mut Vec<Point2>,
-    ) -> Point2 {
+    fn wall(&self, open: &[Point2], next: &mut usize, from: Point2, v: Point2, tol: f64, out: &mut Vec<Point2>) -> Point2 {
         let find = |i: usize, q: Point2| open.iter().skip(i).position(|&p| p == q).map(|k| i + k);
         let run = find(*next, from).and_then(|i| find(i + 1, v).map(|j| (i, j)));
         let Some((i, j)) = run else {
@@ -205,9 +168,7 @@ impl Turn {
         };
         *next = j;
         let sweep = self.angle(self.to);
-        out.extend(open[i + 1..j].iter().copied().filter(|&q| {
-            self.angle(q) < sweep && dist(q, self.at) > tol && dist(q, self.to) > tol
-        }));
+        out.extend(open[i + 1..j].iter().copied().filter(|&q| self.angle(q) < sweep && dist(q, self.at) > tol && dist(q, self.to) > tol));
         v
     }
 }

@@ -14,13 +14,8 @@ use camcraft_app::operation::OpParams;
 fn shot(state: State, theme: &str) -> Harness<'static, ShellUi> {
     let mut sh = ShellUi::blank();
     sh.state = state;
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1366.0, 1000.0))
-        .build_ui_state(frame, sh);
-    theme_set(
-        &mut h.state_mut().state.session_prefs,
-        &ThemeRef::Named(theme.to_owned()),
-    );
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 1000.0)).build_ui_state(frame, sh);
+    theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
     crate::actions::target(&mut h.state_mut().state, UiTarget::Operation("Op".into()));
     h.state_mut().state.op_tab = crate::egui_app::op_tabs::SEC_PASSES;
     h
@@ -28,16 +23,7 @@ fn shot(state: State, theme: &str) -> Harness<'static, ShellUi> {
 
 fn set(state: &mut State, lead: f64, shift: f64) {
     match &mut state.op_ui.params {
-        OpParams::RotaryFlow {
-            lead_deg,
-            lateral_shift,
-            ..
-        }
-        | OpParams::RotaryGuided {
-            lead_deg,
-            lateral_shift,
-            ..
-        } => {
+        OpParams::RotaryFlow { lead_deg, lateral_shift, .. } | OpParams::RotaryGuided { lead_deg, lateral_shift, .. } => {
             (*lead_deg, *lateral_shift) = (lead, shift);
         }
         _ => {}
@@ -48,10 +34,7 @@ fn set(state: &mut State, lead: f64, shift: f64) {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_8249_SHOTS_OUT"]
 fn render_off_tip_evidence_8249() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_8249_SHOTS_OUT").map(std::path::PathBuf::from)
-    else {
-        return;
-    };
+    let Some(out) = std::env::var_os("CAMCRAFT_8249_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
     let tag = std::env::var("CAMCRAFT_8249_SHOTS_TAG").unwrap_or_else(|_| "after".into());
     let _ = std::fs::create_dir_all(&out);
     type Open = fn() -> State;
@@ -71,22 +54,15 @@ fn render_off_tip_evidence_8249() {
             let mut h = shot(state, theme);
             set(&mut h.state_mut().state, lead, shift);
             h.run_steps(6);
-            h.render()
-                .expect("render")
-                .save(out.join(format!("{tag}_{theme}_{case}.png")))
-                .expect("save image");
+            h.render().expect("render").save(out.join(format!("{tag}_{theme}_{case}.png"))).expect("save image");
             // The choice's drop-down, open (after only: main has none).
             let combo = h.query_by(|n| {
-                n.role() == egui::accesskit::Role::ComboBox
-                    && n.label().as_deref() == Some("Keep the cut off the tool's tip")
+                n.role() == egui::accesskit::Role::ComboBox && n.label().as_deref() == Some("Keep the cut off the tool's tip")
             });
             if let Some(c) = combo {
                 c.click();
                 h.run_steps(4);
-                h.render()
-                    .expect("render")
-                    .save(out.join(format!("{tag}_{theme}_{case}_open.png")))
-                    .expect("save image");
+                h.render().expect("render").save(out.join(format!("{tag}_{theme}_{case}_open.png"))).expect("save image");
             }
         }
     }

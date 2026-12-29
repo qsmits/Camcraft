@@ -11,7 +11,7 @@ use common::{gen_to_cltext, write_golden};
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::geo2d::{Loop, Point2, Region};
-use camcraft_app::machining2d::{ContourParams, Lead, Side, contour};
+use camcraft_app::machining2d::{contour, ContourParams, Lead, Side};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
 use camcraft_app::operation::OpParams;
@@ -49,8 +49,7 @@ fn bore_params(entry: Entry3D) -> ContourParams {
         tab_height: 0.0,
         entry,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -62,11 +61,7 @@ fn bore_params(entry: Entry3D) -> ContourParams {
 fn contour_bore_arc_entry_matches_golden() {
     let t = contour(&bore(), &bore_params(Entry3D::Arc)).unwrap();
     assert!(t.is_chained() && t.all_finite());
-    assert!(
-        t.notes.is_empty(),
-        "the bore holds every lead: {:?}",
-        t.notes
-    );
+    assert!(t.notes.is_empty(), "the bore holds every lead: {:?}", t.notes);
     assert!(
         !t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
         "an arc entry posts no axial dive"
@@ -90,17 +85,10 @@ fn the_arc_entry_changes_only_the_descents() {
     };
     let (plunge, arc) = (cut(Entry3D::Plunge), cut(Entry3D::Arc));
     let shared: Vec<_> = plunge.iter().filter(|m| arc.contains(m)).cloned().collect();
-    assert_eq!(
-        shared, arc,
-        "the arc's level walks are the plunge's, in order"
-    );
+    assert_eq!(shared, arc, "the arc's level walks are the plunge's, in order");
     // M11.3's one-entry law: the plunge now dives ON the lead-in's
     // start (it stands off the wall), so no dive link is left either.
-    assert_eq!(
-        plunge.len() - arc.len(),
-        0,
-        "the same cut, entered once per level"
-    );
+    assert_eq!(plunge.len() - arc.len(), 0, "the same cut, entered once per level");
 }
 
 #[test]
@@ -125,10 +113,7 @@ fn the_arc_entry_word_round_trips_with_no_version_bump() {
     };
     assert_eq!(*entry, Entry3D::Arc);
 
-    let path = std::env::temp_dir().join(format!(
-        "camcraft_proj_arcentry_{}.camproj",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("camcraft_proj_arcentry_{}.camproj", std::process::id()));
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
     let world2 = new_world();
@@ -140,15 +125,9 @@ fn the_arc_entry_word_round_trips_with_no_version_bump() {
     assert!(first.contains("\"entry\": \"arc\""), "{first}");
     // The word is a step-up, not a format change: the file states the
     // head version the build always wrote.
-    assert!(
-        first.contains(&format!("\"version\": {}", project::PROJECT_VERSION)),
-        "{first}"
-    );
+    assert!(first.contains(&format!("\"version\": {}", project::PROJECT_VERSION)), "{first}");
 
     // A misspelt word is still corrupt text, refused.
     let bad = plain.replace("\"arc\"", "\"arcs\"");
-    assert!(matches!(
-        project::open(&new_world(), &bad),
-        Err(ProjectError::Corrupt(_))
-    ));
+    assert!(matches!(project::open(&new_world(), &bad), Err(ProjectError::Corrupt(_))));
 }

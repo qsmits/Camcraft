@@ -22,8 +22,8 @@
 //! read again. When every nudge is
 //! ambiguous the answer is `None` and the caller judges by the box.
 
-use super::FixtureMesh;
 use super::bvh::tri_box;
+use super::FixtureMesh;
 use super::gjk::{V, cross, dot, sub};
 use crate::geometry::Point3;
 
@@ -34,13 +34,7 @@ const GRAZE_SIN: f64 = 1e-6;
 /// The nudges tried when a line is ambiguous, in units of
 /// [`nudge_unit`]: deliberately off-axis, so a line on a facet diagonal
 /// (an axis-aligned grid meets them all) moves off it.
-const NUDGES: [(f64, f64); 5] = [
-    (0.0, 0.0),
-    (3.7, 1.3),
-    (-2.9, 4.1),
-    (1.7, -5.3),
-    (-4.3, -2.3),
-];
+const NUDGES: [(f64, f64); 5] = [(0.0, 0.0), (3.7, 1.3), (-2.9, 4.1), (1.7, -5.3), (-4.3, -2.3)];
 
 /// The largest nudge step, mm: the farthest nudge ([`NUDGES`], 5.6
 /// units) then moves a line at most 0.56 micron, whatever the mesh's
@@ -100,8 +94,7 @@ fn crossings_along(
         }
         let [a, b, c] = *tri;
         let (lo, hi) = tri_box(tri);
-        if u0 < lo[u_ax] - pad || u0 > hi[u_ax] + pad || v0 < lo[v_ax] - pad || v0 > hi[v_ax] + pad
-        {
+        if u0 < lo[u_ax] - pad || u0 > hi[u_ax] + pad || v0 < lo[v_ax] - pad || v0 > hi[v_ax] + pad {
             return false;
         }
         let n = cross(sub(b, a), sub(c, a));
@@ -154,12 +147,7 @@ fn crossings_along(
         }
         None => {
             mesh.bvh.walk(
-                |n| {
-                    n.lo[u_ax] - pad <= u0
-                        && u0 <= n.hi[u_ax] + pad
-                        && n.lo[v_ax] - pad <= v0
-                        && v0 <= n.hi[v_ax] + pad
-                },
+                |n| n.lo[u_ax] - pad <= u0 && u0 <= n.hi[u_ax] + pad && n.lo[v_ax] - pad <= v0 && v0 <= n.hi[v_ax] + pad,
                 visit,
             );
         }
@@ -181,9 +169,7 @@ fn spans_of(mut xs: Vec<(f64, i32)>) -> Option<Vec<(f64, f64)>> {
         if wind < 0 {
             return None;
         }
-        let Some(&(z1, _)) = xs.get(i + 1) else {
-            continue;
-        };
+        let Some(&(z1, _)) = xs.get(i + 1) else { continue };
         if wind > 0 && z1 > z0 {
             match out.last_mut() {
                 Some(last) if last.1 >= z0 => last.1 = z1,
@@ -239,25 +225,14 @@ impl FixtureMesh {
     /// [`Self::steel_on_line`] restricted to pre-filtered local triangle
     /// indices covering `(x, y)` and its nudge neighbourhood.
     #[must_use]
-    pub fn steel_on_line_local(
-        &self,
-        tris: &[usize],
-        x: f64,
-        y: f64,
-        budget: &mut u64,
-    ) -> Option<Vec<(f64, f64)>> {
+    pub fn steel_on_line_local(&self, tris: &[usize], x: f64, y: f64, budget: &mut u64) -> Option<Vec<(f64, f64)>> {
         line_along(self, Some(tris), (0, 1, 2), x, y, budget)
     }
 
     /// The parameter spans `t` where `origin + t * dir` runs inside the
     /// solid, for a signed coordinate axis `dir`.
     #[must_use]
-    pub fn steel_on_axis_line(
-        &self,
-        origin: Point3,
-        dir: [f64; 3],
-        budget: &mut u64,
-    ) -> Option<Vec<(f64, f64)>> {
+    pub fn steel_on_axis_line(&self, origin: Point3, dir: [f64; 3], budget: &mut u64) -> Option<Vec<(f64, f64)>> {
         let o = [origin.x, origin.y, origin.z];
         if !o.iter().all(|c| c.is_finite()) {
             return None;
@@ -277,11 +252,7 @@ impl FixtureMesh {
         let mut out: Vec<(f64, f64)> = if sign > 0.0 {
             spans.into_iter().map(|(a, b)| (a - w0, b - w0)).collect()
         } else {
-            spans
-                .into_iter()
-                .rev()
-                .map(|(a, b)| (w0 - b, w0 - a))
-                .collect()
+            spans.into_iter().rev().map(|(a, b)| (w0 - b, w0 - a)).collect()
         };
         out.retain(|&(a, b)| b > a);
         Some(out)

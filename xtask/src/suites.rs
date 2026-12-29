@@ -15,11 +15,7 @@ pub fn entry(root: &Path, dir: &str, binary: &str) -> PathBuf {
         flat
     } else {
         let rooted = tests.join("roots").join(format!("{binary}.rs"));
-        if rooted.is_file() {
-            rooted
-        } else {
-            tests.join(binary).join("main.rs")
-        }
+        if rooted.is_file() { rooted } else { tests.join(binary).join("main.rs") }
     }
 }
 

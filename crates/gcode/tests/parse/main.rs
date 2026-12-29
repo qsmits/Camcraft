@@ -4,12 +4,12 @@
 
 // #5091: an indexed A axis.
 // #9060: the Z places of reference moves.
+mod machine_z;
 mod a_index;
 mod codes_and_dwell;
-mod machine_z;
 // #2224: a continuous A axis and G93.
-mod comp_reading;
 mod continuous_a;
+mod comp_reading;
 mod cutter_comp;
 mod cutter_comp_held;
 mod cutter_comp_refusals;
@@ -44,7 +44,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use camcraft_gcode::{GcodeError, ParseOptions, ParsedProgram, parse_with};
+use camcraft_gcode::{parse_with, GcodeError, ParseOptions, ParsedProgram};
 
 /// Parse `nc` with `options` on a worker thread. Fail on a panic, or when no
 /// answer arrives in five seconds (a hang is a failure, not a slow pass).
@@ -67,10 +67,7 @@ pub fn parse_in_time(nc: &str, options: &ParseOptions) -> Result<ParsedProgram, 
 /// Parse with default options in time, and return the refusal (fail if it parses).
 pub fn refusal(nc: &str) -> GcodeError {
     match parse_in_time(nc, &ParseOptions::default()) {
-        Ok(p) => panic!(
-            "expected a refusal for {nc:?}, got {} sections",
-            p.sections.len()
-        ),
+        Ok(p) => panic!("expected a refusal for {nc:?}, got {} sections", p.sections.len()),
         Err(e) => e,
     }
 }

@@ -18,23 +18,14 @@ pub(super) const TOOLS: &[Tool] = &[Tool {
 }];
 
 fn s_confirm() -> Value {
-    obj(
-        json!({ "name": { "type": "string", "description": "The upper fixture, which the finding names first." } }),
-        &["name"],
-    )
+    obj(json!({ "name": { "type": "string", "description": "The upper fixture, which the finding names first." } }), &["name"])
 }
 
 fn confirm_fixture_gap(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     let cmd = ConfirmFixtureGap::new(env.session.world(), name).map_err(cmd_err)?;
     let word = cmd.word().clone();
-    let also: Vec<Value> = word
-        .also
-        .iter()
-        .map(|(over, gap)| json!({ "over": over, "gap": fnum(*gap) }))
-        .collect();
+    let also: Vec<Value> = word.also.iter().map(|(over, gap)| json!({ "over": over, "gap": fnum(*gap) })).collect();
     env.session.execute(cmd);
-    Ok(
-        json!({ "fixture": name, "setup": word.setup, "over": word.over, "gap": word.gap.map(fnum), "also": also, "not_read": word.unread }),
-    )
+    Ok(json!({ "fixture": name, "setup": word.setup, "over": word.over, "gap": word.gap.map(fnum), "also": also, "not_read": word.unread }))
 }

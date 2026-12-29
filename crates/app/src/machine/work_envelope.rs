@@ -5,7 +5,7 @@
 
 use flecs_ecs::prelude::World;
 
-use super::envelope::{EnvelopeShape, envelope};
+use super::envelope::{envelope, EnvelopeShape};
 use crate::posting;
 
 /// The active setup's envelope, or the reason there is none ("no machine
@@ -27,8 +27,7 @@ pub fn work_envelope(world: &World) -> Result<EnvelopeShape, String> {
         EnvelopeShape::Box { mut min, mut max } => {
             for k in 0..3 {
                 if flip.get(k).copied().unwrap_or(false)
-                    && let (Some(lo), Some(hi), Some(o)) =
-                        (min.get_mut(k), max.get_mut(k), origin.get(k))
+                    && let (Some(lo), Some(hi), Some(o)) = (min.get_mut(k), max.get_mut(k), origin.get(k))
                 {
                     (*lo, *hi) = (2.0 * o - *hi, 2.0 * o - *lo);
                 }

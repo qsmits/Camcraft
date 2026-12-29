@@ -36,9 +36,7 @@ pub(super) fn is_sane(p: &OpParams) -> bool {
     let pos = |v: f64| v.is_finite() && v > 0.0;
     let angle = |v: &f64| v.is_finite() && v.abs() <= 90.0;
     let direction = |v: &Option<[f64; 3]>| {
-        v.is_none_or(|d| {
-            d.iter().all(|x| x.is_finite()) && d.iter().map(|x| x * x).sum::<f64>() > 0.0
-        })
+        v.is_none_or(|d| d.iter().all(|x| x.is_finite()) && d.iter().map(|x| x * x).sum::<f64>() > 0.0)
     };
     pos(*tolerance)
         && stepover.is_none_or(pos)
@@ -69,10 +67,6 @@ pub(super) fn is_sane(p: &OpParams) -> bool {
 /// The tangential lead radius of Rotary Guided (#6762 part 2) or Rotary
 /// Flow (part 1b), refused in the kernel's words under the op's name.
 pub(super) fn lead_refusal(p: &OpParams, lead: crate::multiaxis::RotaryLead) -> Option<String> {
-    let kind = if matches!(p, OpParams::RotaryFlow { .. }) {
-        "Rotary Flow"
-    } else {
-        "Rotary Guided"
-    };
+    let kind = if matches!(p, OpParams::RotaryFlow { .. }) { "Rotary Flow" } else { "Rotary Guided" };
     lead.validate(kind).err().map(|e| e.to_string())
 }

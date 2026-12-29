@@ -23,8 +23,7 @@ use super::layout::{check_row, consequence, group, note, prop_row};
 use super::start_exit_rows::{EXIT_GROUP, NOT_TAKEN, START_GROUP};
 
 /// Why a Sinker Burn without an orbit takes no point, as its groups say it.
-pub(super) const NO_ORBIT: &str =
-    "a straight plunge starts and ends at the burn position; state an orbit on the Passes tab";
+pub(super) const NO_ORBIT: &str = "a straight plunge starts and ends at the burn position; state an orbit on the Passes tab";
 
 struct Rows {
     title: &'static str,
@@ -75,10 +74,7 @@ pub(super) fn sinker_pick_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
             let at = Point2::new(p.x, p.y);
             let Some(o) = p.orbit else {
                 // A stale point stays visible, so that the user can switch it off.
-                for (rows, list) in [
-                    (&ORBIT_START, &mut p.picks.start),
-                    (&ORBIT_EXIT, &mut p.picks.exit),
-                ] {
+                for (rows, list) in [(&ORBIT_START, &mut p.picks.start), (&ORBIT_EXIT, &mut p.picks.exit)] {
                     if list.is_empty() {
                         group(ui, rows.title, None, |ui| {
                             note(ui, format!("{NOT_TAKEN}{NO_ORBIT}"));

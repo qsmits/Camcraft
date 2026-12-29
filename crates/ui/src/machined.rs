@@ -43,16 +43,12 @@ pub(crate) fn prime(state: &mut State) {
     if state.sim.is_some() {
         return;
     }
-    let Some(Ok(fv)) = &state.field_view else {
-        return;
-    };
+    let Some(Ok(fv)) = &state.field_view else { return };
     let fv = Arc::clone(fv);
     if state.stock_mesh.viewed(&fv).is_none()
         && let Err(err) = state.stock_mesh.get(&fv)
     {
-        state.say_once(&format!(
-            "the cut stock cannot be drawn, the uncut stock shows: {err}"
-        ));
+        state.say_once(&format!("the cut stock cannot be drawn, the uncut stock shows: {err}"));
         return;
     }
     state.stock_mesh.classify(&fv);
@@ -78,9 +74,7 @@ pub(crate) fn mesh(state: &State) -> Option<Arc<Vec<Triangle>>> {
 /// mesh's facets - a buffer that disagrees with its mesh is not drawn.
 #[must_use]
 pub(crate) fn vertex_classes(state: &State, facets: usize) -> Vec<f32> {
-    let Some(Ok(fv)) = &state.field_view else {
-        return Vec::new();
-    };
+    let Some(Ok(fv)) = &state.field_view else { return Vec::new() };
     match state.stock_mesh.viewed_classes(fv) {
         Some(c) if c.len() == facets => c.iter().flat_map(|&k| [k, k, k]).collect(),
         _ => Vec::new(),
@@ -108,12 +102,7 @@ pub(crate) fn hover_facet_uv(state: &State, aspect: f64) -> Option<[[f32; 2]; 3]
 /// material reports the stock with no entity facet (`usize::MAX`: the
 /// mesh is no entity, so no box facet may light up for it).
 #[cfg(test)]
-pub(crate) fn filter_hit(
-    state: &State,
-    origin: [f64; 3],
-    dir: [f64; 3],
-    hit: Option<Hit>,
-) -> Option<Hit> {
+pub(crate) fn filter_hit(state: &State, origin: [f64; 3], dir: [f64; 3], hit: Option<Hit>) -> Option<Hit> {
     filter_hit_facet(state, origin, dir, hit).0
 }
 
@@ -126,28 +115,18 @@ pub(crate) fn filter_hit_facet(
     hit: Option<Hit>,
 ) -> (Option<Hit>, Option<Triangle>) {
     if state.active_stock_hidden() {
-        return (
-            hit.filter(|(name, _, _)| !state.hidden_stocks.contains(name)),
-            None,
-        );
+        return (hit.filter(|(name, _, _)| !state.hidden_stocks.contains(name)), None);
     }
-    let Some(mesh) = mesh(state) else {
-        return (hit, None);
-    };
+    let Some(mesh) = mesh(state) else { return (hit, None) };
     let on_stock = hit.as_ref().is_none_or(|(name, _, _)| {
         model::find_by_name(&state.world, name).is_some_and(|e| model::is_stock(&state.world, &e))
     });
     if !on_stock {
         return (hit, None);
     }
-    let Some((k, p)) = pick::soup_hit(&mesh, origin, dir) else {
-        return (None, None);
-    };
+    let Some((k, p)) = pick::soup_hit(&mesh, origin, dir) else { return (None, None) };
     let name = hit.map(|(name, _, _)| name).unwrap_or_else(|| {
-        camcraft_app::setup::stock_entity_name(
-            &state.world,
-            camcraft_app::setup::active(&state.world).as_deref(),
-        )
+        camcraft_app::setup::stock_entity_name(&state.world, camcraft_app::setup::active(&state.world).as_deref())
     });
     (Some((name, usize::MAX, p)), mesh.get(k).copied())
 }

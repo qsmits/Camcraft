@@ -125,9 +125,7 @@ impl AxisLimits {
     /// axis via [`AxisLimits::c_z_sense`].
     pub fn c_program_travel(&self) -> Result<Option<(f64, f64)>, String> {
         let sign = self.c_z_sense()?;
-        Ok(self
-            .travel
-            .map(|(lo, hi)| if sign < 0.0 { (-hi, -lo) } else { (lo, hi) }))
+        Ok(self.travel.map(|(lo, hi)| if sign < 0.0 { (-hi, -lo) } else { (lo, hi) }))
     }
 }
 
@@ -135,16 +133,13 @@ impl Machine {
     /// The rotary named `C` (case-insensitive), if the machine states one.
     #[must_use]
     pub fn c_axis(&self) -> Option<&AxisLimits> {
-        self.axes
-            .iter()
-            .find(|a| a.rotary && a.name.eq_ignore_ascii_case("C"))
+        self.axes.iter().find(|a| a.rotary && a.name.eq_ignore_ascii_case("C"))
     }
 
     /// True when the machine's C rotary turns clockwise about `+Z` (`[0, 0, -1]`).
     #[must_use]
     pub fn reversed_c_rotary(&self) -> bool {
-        self.c_axis()
-            .is_some_and(|a| a.c_z_sense().is_ok_and(|s| s < 0.0))
+        self.c_axis().is_some_and(|a| a.c_z_sense().is_ok_and(|s| s < 0.0))
     }
 
     /// The letters of the linear axes the file states inverted, in table
@@ -187,10 +182,7 @@ pub fn inverted_motion(letter: &str) -> &'static str {
 /// of an inverted axis states (#375).
 #[must_use]
 pub fn inverted_axis_line(letter: &str) -> String {
-    format!(
-        "Machine {letter}+ moves {} (inverted axis)",
-        inverted_motion(letter)
-    )
+    format!("Machine {letter}+ moves {} (inverted axis)", inverted_motion(letter))
 }
 
 /// "machine M has an inverted X axis" / "... inverted X and Y axes".
@@ -202,10 +194,7 @@ pub fn inverted_phrase(model: &str, letters: &[&str]) -> String {
     if rest.is_empty() {
         format!("machine {model} has an inverted {last} axis")
     } else {
-        format!(
-            "machine {model} has inverted {} and {last} axes",
-            rest.join(", ")
-        )
+        format!("machine {model} has inverted {} and {last} axes", rest.join(", "))
     }
 }
 
@@ -216,11 +205,7 @@ pub fn inverted_phrase(model: &str, letters: &[&str]) -> String {
 /// controller's +Z leaves the part - and neither is any other letter.
 #[must_use]
 pub fn untranslated_inversion(model: &str, letters: &[&str]) -> Option<String> {
-    let bad: Vec<&str> = letters
-        .iter()
-        .copied()
-        .filter(|l| *l != "X" && *l != "Y")
-        .collect();
+    let bad: Vec<&str> = letters.iter().copied().filter(|l| *l != "X" && *l != "Y").collect();
     if bad.is_empty() {
         return None;
     }
@@ -241,13 +226,7 @@ mod c_sense_tests {
     use super::*;
 
     fn c_rot(axis: Option<[f64; 3]>, travel: Option<(f64, f64)>) -> AxisLimits {
-        AxisLimits {
-            name: "C".into(),
-            rotary: true,
-            axis,
-            travel,
-            ..Default::default()
-        }
+        AxisLimits { name: "C".into(), rotary: true, axis, travel, ..Default::default() }
     }
 
     #[test]
@@ -281,10 +260,7 @@ mod c_sense_tests {
         assert_eq!(minus.c_z_sense().ok(), Some(-1.0));
         assert_eq!(minus.c_program_travel().ok(), Some(Some((-360.0, 0.0))));
 
-        let m = Machine {
-            axes: vec![minus],
-            ..Default::default()
-        };
+        let m = Machine { axes: vec![minus], ..Default::default() };
         assert!(m.reversed_c_rotary());
 
         let tilted = c_rot(Some([1.0, 0.0, 0.0]), None);

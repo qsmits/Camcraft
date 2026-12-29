@@ -20,7 +20,7 @@
 
 use camcraft_post::cl::{Move, MoveKind, Toolpath};
 use camcraft_post::geometry::Point3;
-use camcraft_post::machine::{MachineCheck, parse_mch};
+use camcraft_post::machine::{parse_mch, MachineCheck};
 use camcraft_post::post::{self, cnc, engine};
 use serde_json::json;
 use std::path::Path;
@@ -30,9 +30,7 @@ const MCH: &str = "assets/machines/doosan-dnm.mch";
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -62,15 +60,10 @@ fn machine(
     direction: f64,
     conv: &str,
     expected_a: f64,
-) -> (
-    camcraft_post::machine::Machine,
-    serde_json::Value,
-    (f64, f64),
-) {
+) -> (camcraft_post::machine::Machine, serde_json::Value, (f64, f64)) {
     let mut raw: serde_json::Value = serde_json::from_str(&read(MCH)).expect("doosan machine json");
     // The one rotary part of the shipped tree (table > X > Y > A).
-    let rot = rotary_part(&mut raw["kinematics"]["default"]["parts"])
-        .expect("the shipped file's rotary moved");
+    let rot = rotary_part(&mut raw["kinematics"]["default"]["parts"]).expect("the shipped file's rotary moved");
     assert_eq!(rot["name"], json!("A"));
     rot["axis"] = json!([direction, 0.0, 0.0]);
     let (lo, hi) = (expected_a.min(0.0) - 5.0, expected_a.max(0.0) + 5.0);
@@ -79,10 +72,7 @@ fn machine(
     raw["controller"]["rtcp"] = json!(false);
     let m = parse_mch(&raw.to_string()).expect("the machine parses");
     let mirror = post::machine::mirror(&m);
-    assert!(
-        !mirror["rtcp"].as_bool().unwrap_or(true),
-        "the machine posts non-RTCP"
-    );
+    assert!(!mirror["rtcp"].as_bool().unwrap_or(true), "the machine posts non-RTCP");
     (m, mirror, (lo, hi))
 }
 
@@ -95,20 +85,8 @@ fn tilted_path() -> Toolpath {
     Toolpath::new(vec![
         Move::new(MoveKind::Rapid, p(0.0, 0.0, 50.0), p(0.0, 0.0, 20.0), None).with_axis(UP),
         Move::new(MoveKind::Rapid, p(0.0, 0.0, 20.0), p(0.0, 0.0, 5.0), None).with_axis(UP),
-        Move::new(
-            MoveKind::Feed,
-            p(0.0, 0.0, 5.0),
-            p(0.0, 0.0, 0.0),
-            Some(300.0),
-        )
-        .with_axis(UP),
-        Move::new(
-            MoveKind::Feed,
-            p(0.0, 0.0, 0.0),
-            p(10.0, 0.0, 0.0),
-            Some(500.0),
-        )
-        .with_axis(lean),
+        Move::new(MoveKind::Feed, p(0.0, 0.0, 5.0), p(0.0, 0.0, 0.0), Some(300.0)).with_axis(UP),
+        Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(10.0, 0.0, 0.0), Some(500.0)).with_axis(lean),
         Move::new(MoveKind::Rapid, p(10.0, 0.0, 0.0), p(10.0, 0.0, 20.0), None).with_axis(lean),
     ])
 }
@@ -120,11 +98,7 @@ fn post_case(direction: f64, conv: &str, expected_a: f64) -> (engine::PostOutput
 
     let mut check = MachineCheck::default();
     check.check_path(&machine, None, &path, [0.0; 3], [false; 3], true);
-    assert!(
-        check.problems.is_empty(),
-        "the check passes: {:?}",
-        check.problems
-    );
+    assert!(check.problems.is_empty(), "the check passes: {:?}", check.problems);
 
     let dump = post::dump(
         &path,
@@ -144,13 +118,8 @@ fn post_case(direction: f64, conv: &str, expected_a: f64) -> (engine::PostOutput
             ..Default::default()
         },
     );
-    let out = engine::run_with(
-        &read(POST),
-        &mirror,
-        &cnc::serialize(&dump),
-        &json!({ "rotaryBrake": true }),
-    )
-    .unwrap_or_else(|e| panic!("the stream posts or refuses by warning: {e}"));
+    let out = engine::run_with(&read(POST), &mirror, &cnc::serialize(&dump), &json!({ "rotaryBrake": true }))
+        .unwrap_or_else(|e| panic!("the stream posts or refuses by warning: {e}"));
     (out, travel)
 }
 
@@ -175,15 +144,8 @@ fn a_words(program: &str) -> Vec<f64> {
 fn assert_judged_sign_is_posted(direction: f64, conv: &str, expected_a: f64) {
     let (out, travel) = post_case(direction, conv, expected_a);
     let prog = &out.program;
-    assert!(
-        out.warnings.is_empty(),
-        "{conv} direction {direction}: no refusal: {:?}\n{prog}",
-        out.warnings
-    );
-    let tilt_words: Vec<f64> = a_words(prog)
-        .into_iter()
-        .filter(|a| a.abs() > 1e-9)
-        .collect();
+    assert!(out.warnings.is_empty(), "{conv} direction {direction}: no refusal: {:?}\n{prog}", out.warnings);
+    let tilt_words: Vec<f64> = a_words(prog).into_iter().filter(|a| a.abs() > 1e-9).collect();
     assert_eq!(tilt_words.len(), 1, "one tilt word:\n{prog}");
     let a = tilt_words[0];
     assert!(

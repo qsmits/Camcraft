@@ -10,10 +10,10 @@
 //! read it. Nothing from vendor binaries.
 
 use super::deviate::{Deviation, SimSurface};
-use super::field::{SdfField, center_of};
-use super::kernel::{StockError, StockReport, part_surface};
-use super::march::{Read, lattice_of, march, world};
-use super::wall_slack::{Candidate, settle};
+use super::field::{center_of, SdfField};
+use super::kernel::{part_surface, StockError, StockReport};
+use super::march::{lattice_of, march, world, Read};
+use super::wall_slack::{settle, Candidate};
 
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
@@ -22,15 +22,9 @@ use crate::geometry::{Point3, Triangle};
 /// `part_surface` on the stock's own lattice. The verdicts,
 /// aggregates, and NaN-for-no-verdict rule are the column engine's,
 /// line for line - one law, two samplings of it.
-pub(crate) fn deviate_field(
-    f: &SdfField,
-    facets: &[Triangle],
-    tol: f64,
-) -> Result<Deviation, StockError> {
+pub(crate) fn deviate_field(f: &SdfField, facets: &[Triangle], tol: f64) -> Result<Deviation, StockError> {
     if !tol.is_finite() {
-        return Err(StockError::Invalid(format!(
-            "tolerance {tol} is not finite"
-        )));
+        return Err(StockError::Invalid(format!("tolerance {tol} is not finite")));
     }
     let tol = tol.max(0.0);
     let lat = lattice_of(f)?;
@@ -80,12 +74,7 @@ pub(crate) fn deviate_field(
             } else if v < -tol {
                 // #299: judged once the whole lattice is read - a
                 // column within `tol` of a wall is not the wall's gouge.
-                cands.push(Candidate {
-                    k,
-                    sim,
-                    v,
-                    at: Point3::new(x, y, sim),
-                });
+                cands.push(Candidate { k, sim, v, at: Point3::new(x, y, sim) });
             }
         }
     }
@@ -184,8 +173,12 @@ pub(crate) fn sheet_field(f: &SdfField, classes: &[f32]) -> SimSurface {
         }
     }
     let at = |ix: usize, iy: usize| -> f64 { tops[ix + iy * lat.nx] };
-    let cls =
-        |ix: usize, iy: usize| -> f32 { classes.get(ix + iy * lat.nx).copied().unwrap_or(0.0) };
+    let cls = |ix: usize, iy: usize| -> f32 {
+        classes
+            .get(ix + iy * lat.nx)
+            .copied()
+            .unwrap_or(0.0)
+    };
     let quad = |s: &mut SimSurface, a: Point3, b: Point3, c: Point3, ca: f32, cb: f32, cc: f32| {
         let n = s.verts.len() as u32;
         s.verts.extend([a, b, c]);

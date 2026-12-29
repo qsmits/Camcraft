@@ -51,10 +51,7 @@ pub fn draft_points(state: &State) -> Option<([f64; 3], [f64; 3])> {
     {
         return None;
     }
-    let OpParams::Slot {
-        a, b, top_z, tilt, ..
-    } = &state.op_ui.params
-    else {
+    let OpParams::Slot { a, b, top_z, tilt, .. } = &state.op_ui.params else {
         return None;
     };
     if ![a.x, a.y, b.x, b.y].iter().all(|v| v.is_finite()) {
@@ -73,8 +70,7 @@ pub fn draft_points(state: &State) -> Option<([f64; 3], [f64; 3])> {
     // Match generation: typed X/Y are in the cutting plane, and resolved
     // heights shift by origin Z before the frame maps them to world space.
     let world = |p: &camcraft_app::geo2d::Point2| {
-        let p =
-            camcraft_app::geometry::Point3::new(p.x, p.y, z - frame.map_or(0.0, |f| f.origin.z));
+        let p = camcraft_app::geometry::Point3::new(p.x, p.y, z - frame.map_or(0.0, |f| f.origin.z));
         let p = frame.map_or(p, |f| f.to_world(p));
         [p.x, p.y, p.z]
     };
@@ -94,13 +90,7 @@ pub fn slot_marks(state: &State, aspect: f64) -> Vec<SlotMark> {
         if let (Some(a), Some(b)) = (project_uv(&mvp, p), project_uv(&mvp, q))
             && a != b
         {
-            out.push(SlotMark {
-                a,
-                b,
-                rgb,
-                width,
-                kind,
-            });
+            out.push(SlotMark { a, b, rgb, width, kind });
         }
     };
     push(pa, pb, 2.0, SlotMarkKind::Line);

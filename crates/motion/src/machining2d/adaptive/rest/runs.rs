@@ -59,11 +59,7 @@ pub(super) struct RunSpec<'a> {
 pub(super) fn runs(material: &Region, e: f64, sp: &RunSpec<'_>) -> Result<Vec<Run>, GenError> {
     let room = sp.center.difference(&material.offset(e)?)?;
     // (Opened inside the room: a pass never bites deeper for it.)
-    let room = if sp.rho > 0.0 {
-        room.offset(-sp.rho)?.offset(sp.rho)?.intersect(&room)?
-    } else {
-        room
-    };
+    let room = if sp.rho > 0.0 { room.offset(-sp.rho)?.offset(sp.rho)?.intersect(&room)? } else { room };
     let mut out = Vec::new();
     for l in room.loops() {
         let ring = densify_fronts(&sp.canon.snap(l.points()), sp.seg);
@@ -103,10 +99,7 @@ fn densify_fronts(ring: &[Vtx], seg: f64) -> Vec<Vtx> {
             let k = ((d / seg).ceil() as usize).clamp(1, 4096);
             for j in 1..k {
                 let t = j as f64 / k as f64;
-                out.push(Vtx {
-                    p: Point2::new(a.p.x + (b.p.x - a.p.x) * t, a.p.y + (b.p.y - a.p.y) * t),
-                    at: None,
-                });
+                out.push(Vtx { p: Point2::new(a.p.x + (b.p.x - a.p.x) * t, a.p.y + (b.p.y - a.p.y) * t), at: None });
             }
         }
     }
@@ -173,12 +166,6 @@ fn stretches(ring: &[Vtx], flags: &[bool], margin: f64, ride: f64) -> Vec<(Vec<V
     }
     grown
         .into_iter()
-        .map(|(a, b)| {
-            if b - a >= n {
-                (whole(a % n), true)
-            } else {
-                ((a..=b).map(|j| ring[j % n]).collect(), false)
-            }
-        })
+        .map(|(a, b)| if b - a >= n { (whole(a % n), true) } else { ((a..=b).map(|j| ring[j % n]).collect(), false) })
         .collect()
 }

@@ -35,8 +35,8 @@ use camcraft_motion::machining2d::PocketStrategy;
 use camcraft_motion::machining3d::{NARROW_HELIX, Pocket3DParams};
 use camcraft_motion::multiaxis::{rotary_offset_developed, rotary_offset_in};
 use rotary_adaptive_fixture::{
-    LevelRead, R, TAU, assert_refusals_named, bar, control, params, planner_overloads, read_levels,
-    read_levels_on, ring_tag, stock,
+    assert_refusals_named, bar, control, params, planner_overloads, read_levels, read_levels_on, ring_tag, stock, LevelRead, R,
+    TAU,
 };
 
 /// The whole turned bar in an r7 bar stock: four developed levels of
@@ -65,12 +65,7 @@ fn adaptive_plans_the_developed_levels_under_the_load_and_kink_laws() {
     for r in &reads {
         println!(
             "radius {:.3}: {} planar moves ({} arcs), load {:.1}% D, breaks>5 {}, rings {}",
-            r.rho,
-            r.moves,
-            r.arcs,
-            r.load * 100.0,
-            r.breaks,
-            r.ringed(7.0)
+            r.rho, r.moves, r.arcs, r.load * 100.0, r.breaks, r.ringed(7.0)
         );
     }
     println!("notes: {:?}", dev.notes);
@@ -78,49 +73,23 @@ fn adaptive_plans_the_developed_levels_under_the_load_and_kink_laws() {
     // could not avoid (a spiral step out of the entry bore, the plan's
     // worst past its tolerance); a planned developed level names none.
     let over = planner_overloads(&dev.notes);
-    assert!(
-        over.is_empty(),
-        "the planner's own load reading broke the law: {over:?}"
-    );
-    let planned: Vec<&LevelRead> = reads
-        .iter()
-        .filter(|r| !r.ringed(7.0) && r.moves > 0)
-        .collect();
-    assert!(
-        !planned.is_empty(),
-        "the planner plans developed levels: {:?}",
-        dev.notes
-    );
+    assert!(over.is_empty(), "the planner's own load reading broke the law: {over:?}");
+    let planned: Vec<&LevelRead> = reads.iter().filter(|r| !r.ringed(7.0) && r.moves > 0).collect();
+    assert!(!planned.is_empty(), "the planner plans developed levels: {:?}", dev.notes);
     assert!(
         planned.iter().any(|r| r.rho < 7.0 - 1e-6 && r.arcs > 0),
         "a developed level under the skin is HSM-planned, its proved arcs posted: {:?}",
         dev.notes
     );
-    assert!(
-        !dev.notes.iter().any(|n| n.contains("planning budget")),
-        "a level is refused past the budget: {:?}",
-        dev.notes
-    );
+    assert!(!dev.notes.iter().any(|n| n.contains("planning budget")), "a level is refused past the budget: {:?}", dev.notes);
     // #4620: the 0.5 radial leave keeps the r5 neck's skin, so the 5.0
     // level is gone (it cut the neck bare). #4975: the leave shifts no
     // plane onto the r7 stock skin, an air level (#2004).
     for rho in [6.5, 6.0, 5.5] {
-        assert!(
-            planned
-                .iter()
-                .any(|r| (r.rho - rho).abs() < 1e-6 && r.arcs > 0),
-            "radius {rho} is HSM-planned: {:?}",
-            dev.notes
-        );
+        assert!(planned.iter().any(|r| (r.rho - rho).abs() < 1e-6 && r.arcs > 0), "radius {rho} is HSM-planned: {:?}", dev.notes);
     }
     for rho in [7.0, 5.0] {
-        assert!(
-            !reads
-                .iter()
-                .any(|r| (r.rho - rho).abs() < 1e-6 && r.moves > 0),
-            "no level at radius {rho}: {:?}",
-            dev.notes
-        );
+        assert!(!reads.iter().any(|r| (r.rho - rho).abs() < 1e-6 && r.moves > 0), "no level at radius {rho}: {:?}", dev.notes);
     }
     for r in &planned {
         assert!(
@@ -141,26 +110,17 @@ fn adaptive_plans_the_developed_levels_under_the_load_and_kink_laws() {
         Err(e) => panic!("the wrapped adaptive rough: {e}"),
     };
     assert!(world.all_finite());
-    assert!(
-        world.moves.iter().all(|m| m.arc.is_none()),
-        "no developed arc survives the wrap as an arc"
-    );
+    assert!(world.moves.iter().all(|m| m.arc.is_none()), "no developed arc survives the wrap as an arc");
     let mut posed = 0usize;
     for m in &world.moves {
-        let Some(a) = m.axis else {
-            panic!("an unposed move at {:?}", m.to)
-        };
+        let Some(a) = m.axis else { panic!("an unposed move at {:?}", m.to) };
         let c = Point3::new(m.to.x + R * a[0], m.to.y + R * a[1], m.to.z + R * a[2]);
         let l = c.x.hypot(c.y);
         if l < 1e-6 {
             continue;
         }
         let dot = (a[0] * c.x + a[1] * c.y) / l;
-        assert!(
-            a[2].abs() < 1e-9 && dot > 1.0 - 1e-9,
-            "a pose off the radial at {:?}",
-            m.to
-        );
+        assert!(a[2].abs() < 1e-9 && dot > 1.0 - 1e-9, "a pose off the radial at {:?}", m.to);
         posed += 1;
     }
     assert!(posed > 50, "a whole bar of radial poses: {posed}");
@@ -169,23 +129,12 @@ fn adaptive_plans_the_developed_levels_under_the_load_and_kink_laws() {
     // by the same reader; every planned level holds it there too.
     let pulled = pull_back(&world, 7.0);
     let wreads = read_levels(&pulled, 7.0, 0.0, p.stepdown);
-    let wbreaks: usize = wreads
-        .iter()
-        .filter(|w| planned.iter().any(|r| (r.rho - w.rho).abs() < 1e-5))
-        .map(|w| w.breaks)
-        .sum();
-    println!(
-        "world: {} moves (developed {}), in-cut breaks>5 on the planned levels {wbreaks}",
-        world.moves.len(),
-        dev.moves.len()
-    );
+    let wbreaks: usize = wreads.iter().filter(|w| planned.iter().any(|r| (r.rho - w.rho).abs() < 1e-5)).map(|w| w.breaks).sum();
+    println!("world: {} moves (developed {}), in-cut breaks>5 on the planned levels {wbreaks}", world.moves.len(), dev.moves.len());
     for w in &wreads {
         // (No load read here: the chorded helix is no arc, so the bore
         // law cannot tell the entry's cleanup from the clearing.)
-        println!(
-            "world radius {:.3}: {} planar moves, breaks>5 {}",
-            w.rho, w.moves, w.breaks
-        );
+        println!("world radius {:.3}: {} planar moves, breaks>5 {}", w.rho, w.moves, w.breaks);
     }
     assert_eq!(wbreaks, 0, "the posted chords break the 5 deg in-cut law");
 }
@@ -206,9 +155,7 @@ fn pull_back(world: &Toolpath, rho_ref: f64) -> Toolpath {
         th_prev = Some(th);
         Point3::new(th * rho_ref, p.z, micron(p.x.hypot(p.y)))
     };
-    let Some(first) = world.moves.first() else {
-        panic!("an empty world program")
-    };
+    let Some(first) = world.moves.first() else { panic!("an empty world program") };
     let mut b = PathBuilder::new(dev(first.from));
     for m in &world.moves {
         b.push(m.kind, dev(m.to), m.feed);
@@ -230,12 +177,7 @@ fn pull_back(world: &Toolpath, rho_ref: f64) -> Toolpath {
 #[ignore = "heavy lane: release --ignored (the developed window's HSM plan, ~3 min debug)"]
 fn the_developed_window_reaches_the_planner_and_names_each_refusal() {
     let (f, st) = (bar(), stock(7.0, -16.0, 16.0));
-    let p = Pocket3DParams {
-        top_z: 16.0,
-        bottom_z: 4.0,
-        stepdown: 1.0,
-        ..params(PocketStrategy::Adaptive)
-    };
+    let p = Pocket3DParams { top_z: 16.0, bottom_z: 4.0, stepdown: 1.0, ..params(PocketStrategy::Adaptive) };
     let dev = match rotary_offset_developed(&f, Some(&st), &p) {
         Ok(t) => t,
         Err(e) => panic!("the developed window: {e}"),
@@ -246,12 +188,7 @@ fn the_developed_window_reaches_the_planner_and_names_each_refusal() {
     for r in &reads {
         println!(
             "radius {:.3}: {} planar moves ({} arcs), load {:.1}% D, breaks>5 {}, rings {}",
-            r.rho,
-            r.moves,
-            r.arcs,
-            r.load * 100.0,
-            r.breaks,
-            r.ringed(7.0)
+            r.rho, r.moves, r.arcs, r.load * 100.0, r.breaks, r.ringed(7.0)
         );
     }
     let asked = |r: &LevelRead| r.arcs > 0 || r.ringed(7.0);
@@ -261,32 +198,14 @@ fn the_developed_window_reaches_the_planner_and_names_each_refusal() {
         dev.notes
     );
     assert_refusals_named(&reads, 7.0);
-    assert!(
-        !dev.notes.iter().any(|n| n.contains("planning budget")),
-        "a level is refused past the budget: {:?}",
-        dev.notes
-    );
+    assert!(!dev.notes.iter().any(|n| n.contains("planning budget")), "a level is refused past the budget: {:?}", dev.notes);
     for rho in [6.5, 5.5] {
-        assert!(
-            reads
-                .iter()
-                .any(|r| (r.rho - rho).abs() < 1e-6 && r.arcs > 0 && !r.ringed(7.0)),
-            "radius {rho} is HSM-planned: {:?}",
-            dev.notes
-        );
+        assert!(reads.iter().any(|r| (r.rho - rho).abs() < 1e-6 && r.arcs > 0 && !r.ringed(7.0)), "radius {rho} is HSM-planned: {:?}", dev.notes);
     }
     let over = planner_overloads(&dev.notes);
-    assert!(
-        over.is_empty(),
-        "the planner's own load reading broke the law: {over:?}"
-    );
+    assert!(over.is_empty(), "the planner's own load reading broke the law: {over:?}");
     for r in reads.iter().filter(|r| r.arcs > 0) {
-        assert!(
-            r.load <= DEFAULT_OPTIMAL_LOAD * 1.35,
-            "radius {}: load {:.1}% D",
-            r.rho,
-            r.load * 100.0
-        );
+        assert!(r.load <= DEFAULT_OPTIMAL_LOAD * 1.35, "radius {}: load {:.1}% D", r.rho, r.load * 100.0);
         assert_eq!(r.breaks, 0, "radius {}: in-cut breaks past 5 deg", r.rho);
     }
 }
@@ -303,65 +222,33 @@ fn the_developed_window_reaches_the_planner_and_names_each_refusal() {
 #[test]
 fn a_window_too_narrow_for_the_helix_is_refused_by_name_before_planning() {
     let (f, st) = (bar(), stock(7.0, -16.0, 16.0));
-    let p = Pocket3DParams {
-        top_z: 16.0,
-        bottom_z: 6.0,
-        stepdown: 2.0,
-        ..params(PocketStrategy::Adaptive)
-    };
+    let p = Pocket3DParams { top_z: 16.0, bottom_z: 6.0, stepdown: 2.0, ..params(PocketStrategy::Adaptive) };
     let dev = match rotary_offset_developed(&f, Some(&st), &p) {
         Ok(t) => t,
         Err(e) => panic!("the narrow window: {e}"),
     };
     assert!(dev.is_chained() && dev.all_finite());
     println!("narrow window notes: {:?}", dev.notes);
-    assert!(
-        !dev.notes
-            .iter()
-            .any(|n| n.contains("does not fit the area")),
-        "the planner narrowed a helix: {:?}",
-        dev.notes
-    );
+    assert!(!dev.notes.iter().any(|n| n.contains("does not fit the area")), "the planner narrowed a helix: {:?}", dev.notes);
     // #2004: the r7 skin level is gone (its tip stood on the stock skin,
     // air). #4620: the wrap's levels now carry the 0.5 radial leave, so
     // the same band is cut one leave higher, at 5.5.
     let tag = ring_tag(5.5);
     assert!(
-        dev.notes.iter().any(|n| n.contains(NARROW_HELIX)
-            && n.contains("radius 1.000 asked, 0.900 fits")
-            && n.ends_with(&tag)),
+        dev.notes.iter().any(|n| n.contains(NARROW_HELIX) && n.contains("radius 1.000 asked, 0.900 fits") && n.ends_with(&tag)),
         "the skin band is refused for the narrowed helix, by name: {:?}",
         dev.notes
     );
     let over = planner_overloads(&dev.notes);
-    assert!(
-        over.is_empty(),
-        "the planner's own load reading broke the law: {over:?}"
-    );
+    assert!(over.is_empty(), "the planner's own load reading broke the law: {over:?}");
     // #4620: the ladder's first plane is the stock's radius plus the
     // 0.5 leave, so the reader's lattice starts there.
     let reads = read_levels(&dev, 7.5, 0.0, p.stepdown);
     for r in &reads {
-        println!(
-            "radius {:.3}: {} planar moves ({} arcs), rings {}",
-            r.rho,
-            r.moves,
-            r.arcs,
-            r.ringed(7.5)
-        );
+        println!("radius {:.3}: {} planar moves ({} arcs), rings {}", r.rho, r.moves, r.arcs, r.ringed(7.5));
     }
-    assert!(
-        reads
-            .iter()
-            .any(|r| (r.rho - 5.5).abs() < 1e-6 && r.moves > 0 && r.arcs == 0),
-        "rings cut the band"
-    );
-    assert!(
-        !reads
-            .iter()
-            .any(|r| (r.rho - 7.5).abs() < 1e-6 && r.moves > 0),
-        "no level on the r7 skin (#2004)"
-    );
+    assert!(reads.iter().any(|r| (r.rho - 5.5).abs() < 1e-6 && r.moves > 0 && r.arcs == 0), "rings cut the band");
+    assert!(!reads.iter().any(|r| (r.rho - 7.5).abs() < 1e-6 && r.moves > 0), "no level on the r7 skin (#2004)");
     assert_refusals_named(&reads, 7.0);
 }
 
@@ -399,69 +286,29 @@ fn the_r62_neck_levels_are_hsm_planned_on_microlift_returns() {
     for r in &reads {
         println!(
             "radius {:.3}: {} planar moves ({} arcs), load {:.1}% D, breaks>5 {}, rings {}",
-            r.rho,
-            r.moves,
-            r.arcs,
-            r.load * 100.0,
-            r.breaks,
-            r.ringed(6.2)
+            r.rho, r.moves, r.arcs, r.load * 100.0, r.breaks, r.ringed(6.2)
         );
     }
-    assert!(
-        !dev.notes.iter().any(|n| n.contains("out of cut")),
-        "a level is refused for travel: {:?}",
-        dev.notes
-    );
+    assert!(!dev.notes.iter().any(|n| n.contains("out of cut")), "a level is refused for travel: {:?}", dev.notes);
     // #4620: the 0.5 radial leave keeps the r5 neck's skin, so the 5.2
     // level is gone (it reads its islands at 4.7, under the whole neck);
     // 5.7 is the neck's one material level.
     let rho = 5.7;
-    let Some(r) = reads.iter().find(|r| (r.rho - rho).abs() < 1e-6) else {
-        panic!("radius {rho} is not cut: {:?}", dev.notes)
-    };
-    assert!(
-        r.arcs > 0 && !r.ringed(6.2) && !r.named,
-        "radius {rho} is HSM-planned, its proved arcs posted: {:?}",
-        dev.notes
-    );
-    assert!(
-        r.load <= DEFAULT_OPTIMAL_LOAD * 1.35,
-        "radius {rho}: load {:.1}% D past the optimal + 35 %",
-        r.load * 100.0
-    );
+    let Some(r) = reads.iter().find(|r| (r.rho - rho).abs() < 1e-6) else { panic!("radius {rho} is not cut: {:?}", dev.notes) };
+    assert!(r.arcs > 0 && !r.ringed(6.2) && !r.named, "radius {rho} is HSM-planned, its proved arcs posted: {:?}", dev.notes);
+    assert!(r.load <= DEFAULT_OPTIMAL_LOAD * 1.35, "radius {rho}: load {:.1}% D past the optimal + 35 %", r.load * 100.0);
     assert_eq!(r.breaks, 0, "radius {rho}: in-cut breaks past 5 deg");
     // The neck level says how it is kept in cut.
-    let lifted = dev
-        .notes
-        .iter()
-        .filter(|n| n.contains("microlift returns") && n.contains("replace"))
-        .count();
-    assert!(
-        lifted >= 1,
-        "the neck level is cut on microlift returns: {:?}",
-        dev.notes
-    );
+    let lifted = dev.notes.iter().filter(|n| n.contains("microlift returns") && n.contains("replace")).count();
+    assert!(lifted >= 1, "the neck level is cut on microlift returns: {:?}", dev.notes);
     // #2004: the ladder takes no level on the r6.2 stock skin (the bar is
     // r6 at most, so that level cut air). #4975: nor does the 0.5 radial
     // leave shift a plane onto it (a leave of one whole stepdown).
-    assert!(
-        !reads
-            .iter()
-            .any(|r| (r.rho - 6.2).abs() < 1e-6 && r.moves > 0),
-        "no level on the r6.2 skin (#2004)"
-    );
-    assert!(
-        !reads
-            .iter()
-            .any(|r| (r.rho - 5.2).abs() < 1e-6 && r.moves > 0),
-        "no level cuts the neck's leave (#4620)"
-    );
+    assert!(!reads.iter().any(|r| (r.rho - 6.2).abs() < 1e-6 && r.moves > 0), "no level on the r6.2 skin (#2004)");
+    assert!(!reads.iter().any(|r| (r.rho - 5.2).abs() < 1e-6 && r.moves > 0), "no level cuts the neck's leave (#4620)");
     assert_refusals_named(&reads, 6.2);
     let over = planner_overloads(&dev.notes);
-    assert!(
-        over.is_empty(),
-        "the planner's own load reading broke the law: {over:?}"
-    );
+    assert!(over.is_empty(), "the planner's own load reading broke the law: {over:?}");
 }
 
 /// FNV-1a over the moves at a 1e-6 lattice: the program, portable (the
@@ -470,14 +317,7 @@ fn digest(t: &Toolpath) -> (usize, u64) {
     let q = |v: f64| (v * 1e6).round() as i64;
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for m in &t.moves {
-        let arc = m.arc.map(|a| {
-            (
-                q(a.center.x),
-                q(a.center.y),
-                a.ccw,
-                format!("{:?}", a.plane),
-            )
-        });
+        let arc = m.arc.map(|a| (q(a.center.x), q(a.center.y), a.ccw, format!("{:?}", a.plane)));
         let s = format!(
             "{:?}{:?}{:?}{:?}{:?}{:?}",
             m.kind,
@@ -498,12 +338,7 @@ fn digest(t: &Toolpath) -> (usize, u64) {
 #[test]
 fn offset_rings_on_the_wrap_are_the_program_they_always_were() {
     let (f, st) = (bar(), stock(6.2, -16.0, 16.0));
-    let t = match rotary_offset_in(
-        &f,
-        Some(&st),
-        &params(PocketStrategy::OffsetRings),
-        &control(),
-    ) {
+    let t = match rotary_offset_in(&f, Some(&st), &params(PocketStrategy::OffsetRings), &control()) {
         Ok(t) => t,
         Err(e) => panic!("rings: {e}"),
     };
@@ -545,14 +380,7 @@ fn a_microlift_plane_is_not_read_as_an_unnamed_ring_level() {
     use camcraft_motion::cl::MoveKind;
     let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 8.0));
     b.push(MoveKind::Plunge, Point3::new(0.0, 0.0, 5.0), Some(100.0));
-    for (x, z) in [
-        (10.0, 5.0),
-        (12.0, 5.7),
-        (14.0, 5.6),
-        (20.0, 5.6),
-        (22.0, 5.0),
-        (30.0, 5.0),
-    ] {
+    for (x, z) in [(10.0, 5.0), (12.0, 5.7), (14.0, 5.6), (20.0, 5.6), (22.0, 5.0), (30.0, 5.0)] {
         b.push(MoveKind::Feed, Point3::new(x, 0.0, z), Some(500.0));
     }
     // The 5.0 level itself posts lines: say it rings-cut, by name.
@@ -560,9 +388,6 @@ fn a_microlift_plane_is_not_read_as_an_unnamed_ring_level() {
     let path = b.finish();
     let reads = read_levels(&path, 7.0, 0.0, 0.5);
     let zs: Vec<f64> = reads.iter().map(|r| r.rho).collect();
-    assert!(
-        zs.iter().all(|z| (z - 5.0).abs() < 1e-9) && !zs.is_empty(),
-        "only the ladder's 5.0 is read: {zs:?}"
-    );
+    assert!(zs.iter().all(|z| (z - 5.0).abs() < 1e-9) && !zs.is_empty(), "only the ladder's 5.0 is read: {zs:?}");
     assert_refusals_named(&reads, 7.0);
 }

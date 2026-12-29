@@ -35,11 +35,7 @@ fn dist2(a: Point2, b: Point2) -> f64 {
 fn foot(a: Point2, b: Point2, q: Point2) -> (Point2, f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     let f = Point2::new(a.x + dx * t, a.y + dy * t);
     (f, dist2(q, f))
 }
@@ -112,9 +108,7 @@ pub(super) fn pick_exit(loops: &[&Loop], p: &ContourParams) -> Result<Option<Pic
     let at = format!("exit point ({:.3}, {:.3})", q.x, q.y);
     let refuse = |why: String| Err(GenError::Invalid(format!("{at}: {why}")));
     if p.tab_count > 0 {
-        return refuse(
-            "a picked exit is not taken with tabs yet - clear the exit point or the tabs".into(),
-        );
+        return refuse("a picked exit is not taken with tabs yet - clear the exit point or the tabs".into());
     }
     if ap.compensation.in_control() {
         return refuse(format!(
@@ -124,18 +118,14 @@ pub(super) fn pick_exit(loops: &[&Loop], p: &ContourParams) -> Result<Option<Pic
         ));
     }
     if p.links.level == crate::links::Link::KeepDown {
-        return refuse(
-            "a picked exit is not taken under the keep-down level link - the next \
+        return refuse("a picked exit is not taken under the keep-down level link - the next \
                        level descends from the seam; clear the exit point or change the link"
-                .into(),
-        );
+            .into());
     }
     if ap.overlap > 0.0 {
-        return refuse(
-            "the overlap and the exit point both say where the cut leaves the ring - \
+        return refuse("the overlap and the exit point both say where the cut leaves the ring - \
                        clear one of them"
-                .into(),
-        );
+            .into());
     }
     Ok(Some(nearest_ring(loops, q, &at, "exit", p)))
 }
@@ -160,10 +150,7 @@ pub(super) fn exit_at(
     notes: &mut Vec<String>,
 ) -> Result<Window, GenError> {
     let (poly, walk, _, lead, _) = &win;
-    let Some(hit) = poly
-        .first()
-        .and_then(|&start| nearest_on_walk(walk, start, q))
-    else {
+    let Some(hit) = poly.first().and_then(|&start| nearest_on_walk(walk, start, q)) else {
         return Ok(win);
     };
     let f = hit.f;
@@ -195,20 +182,10 @@ pub(super) fn exit_at(
 const SNAP_EPS: f64 = 1e-5;
 
 #[derive(Clone, Copy)]
-enum HitKind {
-    Start,
-    End,
-    Interior,
-}
+enum HitKind { Start, End, Interior }
 
 #[derive(Clone, Copy)]
-struct WalkHit {
-    seg_idx: usize,
-    sub_idx: usize,
-    f: Point2,
-    d2: f64,
-    kind: HitKind,
-}
+struct WalkHit { seg_idx: usize, sub_idx: usize, f: Point2, d2: f64, kind: HitKind }
 
 fn snap_end(a: Point2, b: Point2, f: Point2) -> (Point2, HitKind) {
     if dist2(f, a) <= SNAP_EPS * SNAP_EPS {
@@ -223,29 +200,14 @@ fn snap_end(a: Point2, b: Point2, f: Point2) -> (Point2, HitKind) {
 /// Closest point to `q` on the circular arc from `a` to `b` about `center`.
 fn arc_foot(a: Point2, b: Point2, center: Point2, ccw: bool, q: Point2) -> (Point2, f64, HitKind) {
     let (ra, rb) = (dist2(a, center).sqrt(), dist2(b, center).sqrt());
-    let (a0, a1) = (
-        (a.y - center.y).atan2(a.x - center.x),
-        (b.y - center.y).atan2(b.x - center.x),
-    );
+    let (a0, a1) = ((a.y - center.y).atan2(a.x - center.x), (b.y - center.y).atan2(b.x - center.x));
     let sweep = if ccw { a1 - a0 } else { a0 - a1 }.rem_euclid(std::f64::consts::TAU);
-    if !(ra.is_finite()
-        && rb.is_finite()
-        && ra > 0.0
-        && rb > 0.0
-        && sweep.is_finite()
-        && sweep > 0.0)
-    {
+    if !(ra.is_finite() && rb.is_finite() && ra > 0.0 && rb > 0.0 && sweep.is_finite() && sweep > 0.0) {
         let (f, kind) = snap_end(a, b, foot(a, b, q).0);
         return (f, dist2(q, f), kind);
     }
     let (qx, qy) = (q.x - center.x, q.y - center.y);
-    let end = || {
-        if dist2(q, a) <= dist2(q, b) {
-            (a, HitKind::Start)
-        } else {
-            (b, HitKind::End)
-        }
-    };
+    let end = || if dist2(q, a) <= dist2(q, b) { (a, HitKind::Start) } else { (b, HitKind::End) };
     let (f, kind) = if qx == 0.0 && qy == 0.0 {
         end()
     } else {
@@ -253,11 +215,7 @@ fn arc_foot(a: Point2, b: Point2, center: Point2, ccw: bool, q: Point2) -> (Poin
         let ang = if ccw { aq - a0 } else { a0 - aq }.rem_euclid(std::f64::consts::TAU);
         if ang <= sweep {
             let r = ra + (rb - ra) * (ang / sweep);
-            snap_end(
-                a,
-                b,
-                Point2::new(center.x + r * aq.cos(), center.y + r * aq.sin()),
-            )
+            snap_end(a, b, Point2::new(center.x + r * aq.cos(), center.y + r * aq.sin()))
         } else {
             end()
         }
@@ -269,37 +227,21 @@ fn arc_foot(a: Point2, b: Point2, center: Point2, ccw: bool, q: Point2) -> (Poin
 fn nearest_on_walk(walk: &[Seg], start: Point2, q: Point2) -> Option<WalkHit> {
     let (mut at, mut best): (Point2, Option<WalkHit>) = (start, None);
     let mut consider = |hit: WalkHit| {
-        if hit.d2.is_finite() && best.is_none_or(|b| hit.d2 < b.d2) {
-            best = Some(hit);
-        }
+        if hit.d2.is_finite() && best.is_none_or(|b| hit.d2 < b.d2) { best = Some(hit); }
     };
     for (seg_idx, seg) in walk.iter().enumerate() {
         match seg {
             Seg::Line(qs) => {
                 for (sub_idx, &to) in qs.iter().enumerate() {
-                    if to == at {
-                        continue;
-                    }
+                    if to == at { continue; }
                     let (f, kind) = snap_end(at, to, foot(at, to, q).0);
-                    consider(WalkHit {
-                        seg_idx,
-                        sub_idx,
-                        f,
-                        d2: dist2(q, f),
-                        kind,
-                    });
+                    consider(WalkHit { seg_idx, sub_idx, f, d2: dist2(q, f), kind });
                     at = to;
                 }
             }
             Seg::Arc { center, ccw, to } => {
                 let (f, d2, kind) = arc_foot(at, *to, *center, *ccw, q);
-                consider(WalkHit {
-                    seg_idx,
-                    sub_idx: 0,
-                    f,
-                    d2,
-                    kind,
-                });
+                consider(WalkHit { seg_idx, sub_idx: 0, f, d2, kind });
                 at = *to;
             }
         }
@@ -311,18 +253,10 @@ fn nearest_on_walk(walk: &[Seg], start: Point2, q: Point2) -> Option<WalkHit> {
 /// on the first lap too so both laps share identical CL moves.
 fn extend_walk(poly: &[Point2], walk: &[Seg], hit: WalkHit) -> (Vec<Point2>, Vec<Seg>) {
     let tail = match (walk.get(hit.seg_idx), hit.kind) {
-        (Some(Seg::Line(qs)), HitKind::Start) if hit.sub_idx > 0 => {
-            Some(Seg::Line(qs[..hit.sub_idx].to_vec()))
-        }
-        (Some(Seg::Line(qs)), HitKind::Interior) => {
-            Some(Seg::Line([&qs[..hit.sub_idx], &[hit.f]].concat()))
-        }
+        (Some(Seg::Line(qs)), HitKind::Start) if hit.sub_idx > 0 => Some(Seg::Line(qs[..hit.sub_idx].to_vec())),
+        (Some(Seg::Line(qs)), HitKind::Interior) => Some(Seg::Line([&qs[..hit.sub_idx], &[hit.f]].concat())),
         (Some(Seg::Line(qs)), HitKind::End) => Some(Seg::Line(qs[..=hit.sub_idx].to_vec())),
-        (Some(Seg::Arc { center, ccw, .. }), HitKind::Interior) => Some(Seg::Arc {
-            center: *center,
-            ccw: *ccw,
-            to: hit.f,
-        }),
+        (Some(Seg::Arc { center, ccw, .. }), HitKind::Interior) => Some(Seg::Arc { center: *center, ccw: *ccw, to: hit.f }),
         (Some(seg @ Seg::Arc { .. }), HitKind::End) => Some(seg.clone()),
         _ => None,
     };
@@ -331,17 +265,7 @@ fn extend_walk(poly: &[Point2], walk: &[Seg], hit: WalkHit) -> (Vec<Point2>, Vec
         match rwalk.get_mut(hit.seg_idx) {
             Some(Seg::Line(qs)) => qs.insert(hit.sub_idx, hit.f),
             Some(&mut Seg::Arc { center, ccw, to }) => {
-                rwalk.splice(
-                    hit.seg_idx..=hit.seg_idx,
-                    [
-                        Seg::Arc {
-                            center,
-                            ccw,
-                            to: hit.f,
-                        },
-                        Seg::Arc { center, ccw, to },
-                    ],
-                );
+                rwalk.splice(hit.seg_idx..=hit.seg_idx, [Seg::Arc { center, ccw, to: hit.f }, Seg::Arc { center, ccw, to }]);
             }
             None => {}
         }
@@ -351,29 +275,14 @@ fn extend_walk(poly: &[Point2], walk: &[Seg], hit: WalkHit) -> (Vec<Point2>, Vec
     for seg in walk[..hit.seg_idx].iter().chain(&tail) {
         match seg {
             Seg::Line(qs) => {
-                let clean: Vec<Point2> = qs
-                    .iter()
-                    .copied()
-                    .filter(|&q| {
-                        if q != at {
-                            at = q;
-                            true
-                        } else {
-                            false
-                        }
-                    })
-                    .collect();
+                let clean: Vec<Point2> = qs.iter().copied().filter(|&q| if q != at { at = q; true } else { false }).collect();
                 if !clean.is_empty() {
                     rpoly.extend_from_slice(&clean);
                     rwalk.push(Seg::Line(clean));
                 }
             }
             Seg::Arc { center, ccw, to } if *to != at => {
-                rwalk.push(Seg::Arc {
-                    center: *center,
-                    ccw: *ccw,
-                    to: *to,
-                });
+                rwalk.push(Seg::Arc { center: *center, ccw: *ccw, to: *to });
                 rpoly.push(*to);
                 at = *to;
             }
@@ -427,21 +336,9 @@ pub(super) fn seat(
         return start_at(&pts, q);
     }
     let ap = &p.links.approach;
-    let pts = if !tabbed && ap.axis_start {
-        axis_reseat(&pts, ap.axis_tol).unwrap_or(pts)
-    } else {
-        pts
-    };
-    let pts = if comp && !tabbed {
-        contour_comp::seam_mid_run(&pts)
-    } else {
-        pts
-    };
-    if tabbed {
-        pts
-    } else {
-        reseat(&pts, p, legal, notes).unwrap_or(pts)
-    }
+    let pts = if !tabbed && ap.axis_start { axis_reseat(&pts, ap.axis_tol).unwrap_or(pts) } else { pts };
+    let pts = if comp && !tabbed { contour_comp::seam_mid_run(&pts) } else { pts };
+    if tabbed { pts } else { reseat(&pts, p, legal, notes).unwrap_or(pts) }
 }
 
 /// The picked start's lead law: a lead-in was asked for and the lead law
@@ -464,38 +361,21 @@ mod tests {
     use super::*;
 
     fn sq() -> Vec<Point2> {
-        vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(10.0, 0.0),
-            Point2::new(10.0, 10.0),
-            Point2::new(0.0, 10.0),
-        ]
+        vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), Point2::new(10.0, 10.0), Point2::new(0.0, 10.0)]
     }
 
     #[test]
     fn a_mid_edge_pick_inserts_its_foot_and_keeps_the_polygon() {
         let v = start_at(&sq(), Point2::new(12.0, 4.0));
         assert_eq!(v[0], Point2::new(10.0, 4.0));
-        assert_eq!(
-            &v[1..],
-            &[
-                Point2::new(10.0, 10.0),
-                Point2::new(0.0, 10.0),
-                Point2::new(0.0, 0.0),
-                Point2::new(10.0, 0.0)
-            ]
-        );
+        assert_eq!(&v[1..], &[Point2::new(10.0, 10.0), Point2::new(0.0, 10.0), Point2::new(0.0, 0.0), Point2::new(10.0, 0.0)]);
     }
 
     #[test]
     fn a_vertex_pick_starts_on_that_vertex() {
         let v = start_at(&sq(), Point2::new(11.0, 11.0));
         assert_eq!(v[0], Point2::new(10.0, 10.0));
-        assert_eq!(
-            v[1],
-            Point2::new(10.0, 10.0),
-            "the duplicate the ring constructor drops"
-        );
+        assert_eq!(v[1], Point2::new(10.0, 10.0), "the duplicate the ring constructor drops");
         assert_eq!(v.len(), 5);
     }
 }

@@ -61,12 +61,7 @@ pub(crate) fn prism(profile: &[(f64, f64)], length: f64) -> Vec<Triangle> {
     for k in 0..profile.len() {
         let a = profile[k];
         let b = profile[(k + 1) % profile.len()];
-        let (p, q, r, s) = (
-            p3(0.0, a.0, a.1),
-            p3(0.0, b.0, b.1),
-            p3(length, b.0, b.1),
-            p3(length, a.0, a.1),
-        );
+        let (p, q, r, s) = (p3(0.0, a.0, a.1), p3(0.0, b.0, b.1), p3(length, b.0, b.1), p3(length, a.0, a.1));
         tris.push(Triangle::new(p, q, r));
         tris.push(Triangle::new(p, r, s));
     }
@@ -128,10 +123,7 @@ fn ramp_finishes_plain_rectangular_block_with_waterlines_on() {
     let path = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |q| parallel(&facets, q),
@@ -139,40 +131,25 @@ fn ramp_finishes_plain_rectangular_block_with_waterlines_on() {
     .expect("plain rectangular block must generate with Ramp and waterlines on");
 
     assert!(
-        !path
-            .notes
-            .iter()
-            .any(|n| n.contains("ramp entry") && n.contains("refused")),
+        !path.notes.iter().any(|n| n.contains("ramp entry") && n.contains("refused")),
         "unexpected refused ramp note: {:?}",
         path.notes
     );
     assert!(
-        path.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && m.to.z < 1.4),
+        path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z < 1.4),
         "expected vertical-wall waterline rings below z = 1.4"
     );
     // Tight stock matching the 20 x 14 x 3 block (`fit_stock(sides=[0]*6)`).
-    let stock_fp = Region::new(vec![
-        Loop::new(vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(20.0, 0.0),
-            Point2::new(20.0, 14.0),
-            Point2::new(0.0, 14.0),
-        ])
-        .expect("stock loop"),
+    let stock_fp = Region::new(vec![Loop::new(vec![
+        Point2::new(0.0, 0.0),
+        Point2::new(20.0, 0.0),
+        Point2::new(20.0, 14.0),
+        Point2::new(0.0, 14.0),
     ])
+    .expect("stock loop")])
     .expect("stock footprint");
     assert_eq!(
-        first_solid_plunge_as(
-            &path,
-            r,
-            &Solid {
-                top: 3.0,
-                footprint: Some(&stock_fp)
-            },
-            true
-        ),
+        first_solid_plunge_as(&path, r, &Solid { top: 3.0, footprint: Some(&stock_fp) }, true),
         None,
         "ring ramp entry must not plunge axially into stock"
     );
@@ -182,16 +159,7 @@ fn ramp_finishes_plain_rectangular_block_with_waterlines_on() {
 #[test]
 fn ramp_finishes_stepped_block_with_waterlines_on() {
     let facets = prism(
-        &[
-            (0.0, 0.0),
-            (14.0, 0.0),
-            (14.0, 2.0),
-            (9.0, 2.0),
-            (9.0, 5.0),
-            (5.0, 5.0),
-            (5.0, 2.0),
-            (0.0, 2.0),
-        ],
+        &[(0.0, 0.0), (14.0, 0.0), (14.0, 2.0), (9.0, 2.0), (9.0, 5.0), (5.0, 5.0), (5.0, 2.0), (0.0, 2.0)],
         20.0,
     );
     let p = ramp_params(5.0, 0.0);
@@ -199,10 +167,7 @@ fn ramp_finishes_stepped_block_with_waterlines_on() {
     let path = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |q| parallel(&facets, q),
@@ -210,23 +175,16 @@ fn ramp_finishes_stepped_block_with_waterlines_on() {
     .expect("stepped block must generate with Ramp and waterlines on");
 
     assert!(
-        !path
-            .notes
-            .iter()
-            .any(|n| n.contains("ramp entry") && n.contains("refused")),
+        !path.notes.iter().any(|n| n.contains("ramp entry") && n.contains("refused")),
         "unexpected refused ramp note: {:?}",
         path.notes
     );
     assert!(
-        path.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && m.to.z < 3.4 && m.to.z > 2.0),
+        path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z < 3.4 && m.to.z > 2.0),
         "expected upper-boss wall ring"
     );
     assert!(
-        path.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && m.to.z < 1.0),
+        path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.to.z < 1.0),
         "expected lower-base wall ring"
     );
     assert_no_gouge(&path, &facets, r, p.tolerance);
@@ -266,14 +224,7 @@ fn overhang_blocks_both_downward_contact_and_colliding_ring_ramp() {
     // both the downward-facing normal guard (`DOWNWARD_NZ`) and the exact
     // swept-ball clearance guard (`seg_clears_exact`).
     let facets = revolved_solid(
-        &[
-            (0.0, 0.0),
-            (6.0, 0.0),
-            (6.0, 12.0),
-            (12.0, 12.0),
-            (12.0, 14.0),
-            (0.0, 14.0),
-        ],
+        &[(0.0, 0.0), (6.0, 0.0), (6.0, 12.0), (12.0, 12.0), (12.0, 14.0), (0.0, 14.0)],
         24,
     );
     let mut p = ramp_params(10.0, 2.0);
@@ -283,16 +234,12 @@ fn overhang_blocks_both_downward_contact_and_colliding_ring_ramp() {
 
     let path = swarf(&facets, &p, 1.0, 0.0).expect("swarf generates path with refusal notes");
     assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("the contact faces down")),
+        path.notes.iter().any(|n| n.contains("the contact faces down")),
         "expected downward-facing overhang refusal note; got {:?}",
         path.notes
     );
     assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("the ring ramp bites the wall")),
+        path.notes.iter().any(|n| n.contains("the ring ramp bites the wall")),
         "expected exact swept-ball ring-ramp collision refusal note; got {:?}",
         path.notes
     );
@@ -304,21 +251,10 @@ fn drafted_block(deg: f64, w: f64, h: f64) -> Vec<Triangle> {
     let bot = w * 0.5;
     let top = bot + draft;
     let v = [
-        p3(-bot, -bot, 0.0),
-        p3(bot, -bot, 0.0),
-        p3(bot, bot, 0.0),
-        p3(-bot, bot, 0.0),
-        p3(-top, -top, h),
-        p3(top, -top, h),
-        p3(top, top, h),
-        p3(-top, top, h),
+        p3(-bot, -bot, 0.0), p3(bot, -bot, 0.0), p3(bot, bot, 0.0), p3(-bot, bot, 0.0),
+        p3(-top, -top, h), p3(top, -top, h), p3(top, top, h), p3(-top, top, h),
     ];
-    let q = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v[a], v[b], v[c]),
-            Triangle::new(v[a], v[c], v[d]),
-        ]
-    };
+    let q = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v[a], v[b], v[c]), Triangle::new(v[a], v[c], v[d])];
     let mut facets = Vec::new();
     facets.extend(q(0, 3, 2, 1));
     facets.extend(q(4, 5, 6, 7));
@@ -352,10 +288,7 @@ fn drafted_block_short_open_run_does_not_abort_whole_waterline_finish() {
     let path = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |cfg| waterline(&facets, cfg),
@@ -363,30 +296,18 @@ fn drafted_block_short_open_run_does_not_abort_whole_waterline_finish() {
     .expect("short open run must not refuse whole finish");
     assert!(!path.moves.is_empty(), "finish must produce moves");
     assert!(
-        path.lost
-            .iter()
-            .any(|n| n.contains("short open ring runs skipped")
-                && n.contains("z 5.5909")
-                && n.contains("ramp angle 1.0 deg")
-                && n.contains("steeper ramp")),
+        path.lost.iter().any(|n| n.contains("short open ring runs skipped")
+            && n.contains("z 5.5909")
+            && n.contains("ramp angle 1.0 deg")
+            && n.contains("steeper ramp")),
         "expected skipped-short note in path.lost naming level & ramp angle; got {:?}",
         path.lost
     );
     // Skipped runs must never fall back to an unproved straight plunge:
     // every plunge must end on an earlier cut or above the skipped level.
-    let plunges: Vec<_> = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .collect();
-    let below_skipped = plunges
-        .iter()
-        .filter(|m| (m.to.z - 5.5909).abs() < 1e-3)
-        .count();
-    assert_eq!(
-        below_skipped, 0,
-        "no plunge may land at skipped level z 5.5909: {plunges:?}"
-    );
+    let plunges: Vec<_> = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect();
+    let below_skipped = plunges.iter().filter(|m| (m.to.z - 5.5909).abs() < 1e-3).count();
+    assert_eq!(below_skipped, 0, "no plunge may land at skipped level z 5.5909: {plunges:?}");
     assert_no_gouge(&path, &facets, 2.0, p.tolerance);
 }
 
@@ -398,10 +319,7 @@ fn all_skipped_short_runs_refuse_with_lap_cap_reason() {
     let err = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |cfg| waterline(&facets, cfg),
@@ -409,9 +327,7 @@ fn all_skipped_short_runs_refuse_with_lap_cap_reason() {
     .expect_err("all-skipped range must still refuse");
     let msg = err.to_string();
     assert!(
-        msg.contains("lap cap")
-            && msg.contains("ramp angle")
-            && msg.contains("lower clearance plane"),
+        msg.contains("lap cap") && msg.contains("ramp angle") && msg.contains("lower clearance plane"),
         "expected lap-cap refusal naming remedies, got: {msg}"
     );
 }
@@ -426,10 +342,7 @@ fn small_closed_ring_exceeding_lap_cap_is_still_refused_by_name() {
     let err = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |cfg| waterline(&facets, cfg),
@@ -452,10 +365,7 @@ fn zero_ramp_angle_vertical_wall_entry_is_still_refused_by_name() {
     let err = center_cut_guard_shaped(
         "3D Finish",
         true,
-        &Solid {
-            top: f64::INFINITY,
-            footprint: None,
-        },
+        &Solid { top: f64::INFINITY, footprint: None },
         true,
         &p,
         |q| parallel(&facets, q),

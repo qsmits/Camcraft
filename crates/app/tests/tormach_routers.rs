@@ -14,9 +14,7 @@
 //! Gate map (M4.4): covers app::posting (MACHINES registry),
 //! app::machine, post::machine (check_document spindle window), post::machine.
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::{IDENTITY_Q, Point3, cube};
 use camcraft_app::machine::{Machine, check_document, parse_mch};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -95,53 +93,25 @@ fn every_tormach_router_states_its_documents_figures() {
         let m = shipped(s.name);
         let n = s.name;
         assert_eq!(m.model, n);
-        assert_eq!(
-            m.units.as_deref(),
-            Some("inch"),
-            "{n} is programmed in inches"
-        );
+        assert_eq!(m.units.as_deref(), Some("inch"), "{n} is programmed in inches");
         assert_eq!(m.axes.len(), 3, "{n}: X, Y, Z");
         for (a, want) in m.axes.iter().zip(s.travel_in) {
             let (lo, hi) = a.travel.unwrap_or_else(|| panic!("{n} {} travel", a.name));
-            assert!(
-                close(hi, want * IN) && close(lo, -want * IN),
-                "{n} {}: {lo}..{hi}",
-                a.name
-            );
+            assert!(close(hi, want * IN) && close(lo, -want * IN), "{n} {}: {lo}..{hi}", a.name);
         }
-        assert_eq!(
-            (m.spindle_min, m.spindle_max),
-            (s.rpm.0, Some(s.rpm.1)),
-            "{n} rpm"
-        );
+        assert_eq!((m.spindle_min, m.spindle_max), (s.rpm.0, Some(s.rpm.1)), "{n} rpm");
         assert_eq!(m.spindle_power, Some(s.kw), "{n} kW");
         for a in &m.axes {
             match s.ipm {
-                Some(ipm) => assert!(
-                    a.feed.is_some_and(|f| close(f, ipm * IN)),
-                    "{n} {} feed {:?}",
-                    a.name,
-                    a.feed
-                ),
+                Some(ipm) => assert!(a.feed.is_some_and(|f| close(f, ipm * IN)), "{n} {} feed {:?}", a.name, a.feed),
                 None => assert_eq!(a.feed, None, "{n} {}: no feed is documented", a.name),
             }
         }
-        assert!(
-            m.spindle_ranges.is_empty(),
-            "{n}: a direct-drive spindle, no belt"
-        );
-        assert_eq!(
-            m.rigid_tapping,
-            Some(false),
-            "{n}: no rigid tapping documented"
-        );
+        assert!(m.spindle_ranges.is_empty(), "{n}: a direct-drive spindle, no belt");
+        assert_eq!(m.rigid_tapping, Some(false), "{n}: no rigid tapping documented");
         assert!(m.coolants.is_empty(), "{n}: no coolant documented");
         assert_eq!(m.tool_count, s.tools, "{n} ATC stations");
-        assert_eq!(
-            m.safe_retract_z,
-            Some(0.0),
-            "{n}: PathPilot homes Z0 at the top"
-        );
+        assert_eq!(m.safe_retract_z, Some(0.0), "{n}: PathPilot homes Z0 at the top");
     }
 }
 
@@ -159,26 +129,15 @@ fn the_xstech_pro_states_no_feed_ceiling() {
 fn the_routers_post_through_pathpilot() {
     let list = camcraft_app::machine::library::builtins();
     for name in SPECS.iter().map(|s| s.name) {
-        let e = list
-            .iter()
-            .find(|e| e.name == name)
-            .unwrap_or_else(|| panic!("{name} is in the library"));
+        let e = list.iter().find(|e| e.name == name).unwrap_or_else(|| panic!("{name} is in the library"));
         assert!(e.is_valid(), "{name} refuses: {:?}", e.refusals);
-        assert!(
-            e.posts.contains(&"Tormach PathPilot"),
-            "{name}: {:?}",
-            e.posts
-        );
+        assert!(e.posts.contains(&"Tormach PathPilot"), "{name}: {:?}", e.posts);
     }
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts/tormach.cps");
     let cps = std::fs::read_to_string(&p).expect("tormach.cps");
     let stream = "PARAM SpindleSpeed 12000\nPARAM ClearancePlane 10\nTOOL 1 T1\nSECTION\nRapid X 0 Y 0 Z 5000\nFeed X 1000 Y 0 Z -1000 F 500000\nENDSECTION\n";
     for name in SPECS.iter().map(|s| s.name) {
-        let out = {
-            let m = machine::mirror(&shipped(name));
-            engine::run_with(&cps, &m, stream, &doc_units(&m))
-        }
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let out = { let m = machine::mirror(&shipped(name)); engine::run_with(&cps, &m, stream, &doc_units(&m)) }.unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(out.warnings.is_empty(), "{name}: {:?}", out.warnings);
         assert!(out.program.contains("S12000"), "{name}:\n{}", out.program);
         assert!(out.program.contains("G20"), "{name}: inch\n{}", out.program);
@@ -189,45 +148,21 @@ fn the_routers_post_through_pathpilot() {
 fn face_job(rpm: f64) -> (flecs_ecs::prelude::World, History) {
     let world = new_world();
     let mut h = History::default();
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        rot: IDENTITY_Q,
-    };
-    let stock = StockShape::Box {
-        dx: 60.0,
-        dy: 60.0,
-        dz: 20.0,
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, stock, loc).expect("box stock"),
-    );
-    let mut tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: IDENTITY_Q };
+    let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
+    h.execute(&world, SetStock::new(&world, stock, loc).expect("box stock"));
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog tool");
     tool.rpm = rpm;
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"));
     h.execute(
         &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("add tool"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-30.0, -30.0, 0.0),
-                Point3::new(30.0, 30.0, 18.0),
-            ),
-        ),
+        ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 18.0))),
     );
     let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(18.0),
@@ -238,13 +173,9 @@ fn face_job(rpm: f64) -> (flecs_ecs::prelude::World, History) {
         climb: true,
         picks: Default::default(),
     };
-    let op = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face)
-        .expect("create face");
+    let op = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face).expect("create face");
     h.execute(&world, op);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate face"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate face"));
     (world, h)
 }
 
@@ -275,19 +206,10 @@ fn a_mill_speed_job_is_refused_on_the_24r() {
 #[test]
 fn the_xstech_spindle_window_is_the_narrowest_stated() {
     let m = shipped("Tormach xsTECH");
-    for (rpm, want) in [
-        (18000.0, "18000 rpm, above the machine's 15000"),
-        (4000.0, "4000 rpm, below the machine's 5000"),
-    ] {
+    for (rpm, want) in [(18000.0, "18000 rpm, above the machine's 15000"), (4000.0, "4000 rpm, below the machine's 5000")] {
         let (world, _h) = face_job(rpm);
         let c = check_document(&world, &m).expect("checks");
-        assert!(
-            c.problems
-                .iter()
-                .any(|p| p.starts_with("Face1:") && p.contains(want)),
-            "{rpm}: {:?}",
-            c.problems
-        );
+        assert!(c.problems.iter().any(|p| p.starts_with("Face1:") && p.contains(want)), "{rpm}: {:?}", c.problems);
     }
     let (world, _h) = face_job(12000.0);
     let c = check_document(&world, &m).expect("checks");
@@ -301,10 +223,7 @@ fn doc_units(m: &serde_json::Value) -> serde_json::Value {
     let word = m
         .get("units")
         .and_then(serde_json::Value::as_str)
-        .or_else(|| {
-            m.pointer("/kinematics/default/units/length")
-                .and_then(serde_json::Value::as_str)
-        });
+        .or_else(|| m.pointer("/kinematics/default/units/length").and_then(serde_json::Value::as_str));
     let inch = matches!(word, Some("inch" | "inches"));
     serde_json::json!({ "Units": if inch { "inch" } else { "mm" } })
 }

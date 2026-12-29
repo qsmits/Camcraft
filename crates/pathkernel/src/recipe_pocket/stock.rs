@@ -16,11 +16,7 @@ pub(super) struct Bored<'a> {
 
 impl StockRead for Bored<'_> {
     fn material_at(&self, q: Point2) -> Option<bool> {
-        if (q.x - self.at.x).hypot(q.y - self.at.y) <= self.radius {
-            Some(false)
-        } else {
-            self.stock.material_at(q)
-        }
+        if (q.x - self.at.x).hypot(q.y - self.at.y) <= self.radius { Some(false) } else { self.stock.material_at(q) }
     }
 
     /// The bore is air and owns no loop: the boundary is the inner stock's
@@ -46,12 +42,7 @@ impl<'a> Cleared<'a> {
     /// `None` for a reach or a cell that is not finite or not above 0.
     pub(super) fn new(base: &'a dyn StockRead, reach: f64) -> Option<Self> {
         let cell = reach.max(KERNEL_TOL * 1e3);
-        (finite(&[reach]) && reach >= 0.0).then(|| Self {
-            base,
-            reach,
-            cell,
-            cells: HashMap::new(),
-        })
+        (finite(&[reach]) && reach >= 0.0).then(|| Self { base, reach, cell, cells: HashMap::new() })
     }
 
     fn key(&self, q: Point2) -> Option<(i64, i64)> {
@@ -68,13 +59,10 @@ impl<'a> Cleared<'a> {
         let mut put = Vec::new();
         for w in cut.windows(2) {
             let (a, b) = (w[0], w[1]);
-            let n = ((b.x - a.x).hypot(b.y - a.y) / (self.cell / 2.0))
-                .ceil()
-                .clamp(1.0, 1e6) as usize;
+            let n = ((b.x - a.x).hypot(b.y - a.y) / (self.cell / 2.0)).ceil().clamp(1.0, 1e6) as usize;
             for i in 0..=n {
                 let t = i as f64 / n as f64;
-                let Some(k) = self.key(Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)))
-                else {
+                let Some(k) = self.key(Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y))) else {
                     return false;
                 };
                 put.push((k, (a, b)));
@@ -93,11 +81,7 @@ impl<'a> Cleared<'a> {
 fn to_segment(q: Point2, (a, b): (Point2, Point2)) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
 }
 
@@ -107,9 +91,7 @@ impl StockRead for Cleared<'_> {
             return self.base.material_at(q);
         };
         for (dx, dy) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j))) {
-            let near = self
-                .cells
-                .get(&(kx.saturating_add(dx), ky.saturating_add(dy)));
+            let near = self.cells.get(&(kx.saturating_add(dx), ky.saturating_add(dy)));
             if near.is_some_and(|v| v.iter().any(|s| to_segment(q, *s) <= self.reach)) {
                 return Some(false);
             }

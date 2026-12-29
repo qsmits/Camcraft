@@ -13,11 +13,7 @@ use crate::operation::SrcRef;
 /// What Detect holes read, for its refusals: "the stock" or "the source
 /// model".
 pub(super) fn searched(src: &SrcRef) -> &'static str {
-    if matches!(src, SrcRef::Stock) {
-        "the stock"
-    } else {
-        "the source model"
-    }
+    if matches!(src, SrcRef::Stock) { "the stock" } else { "the source model" }
 }
 
 /// The fix that a refusal on a stock source adds for MCP callers, or
@@ -38,19 +34,14 @@ fn stock_hint_with(world: &World, name: &str, src: &SrcRef, for_ui: bool) -> Str
     if !matches!(src, SrcRef::Stock) {
         return String::new();
     }
-    let names: Vec<String> = model::model_entities(world)
-        .into_iter()
-        .map(|(n, _)| n)
-        .collect();
+    let names: Vec<String> = model::model_entities(world).into_iter().map(|(n, _)| n).collect();
     if names.is_empty() {
         return if for_ui {
             format!(
                 ". '{name}' reads the stock, not a model: import a model and set Source to it at the top of this operation"
             )
         } else {
-            format!(
-                ". '{name}' reads the stock, not a model: import a model and pick it as the source"
-            )
+            format!(". '{name}' reads the stock, not a model: import a model and pick it as the source")
         };
     }
     if for_ui {
@@ -59,14 +50,8 @@ fn stock_hint_with(world: &World, name: &str, src: &SrcRef, for_ui: bool) -> Str
             names.join(" or ")
         )
     } else {
-        let opts: Vec<String> = names
-            .into_iter()
-            .map(|n| format!("source: \"{n}\""))
-            .collect();
-        format!(
-            ". '{name}' reads the stock, not a model: pick a model as the source ({})",
-            opts.join(" or ")
-        )
+        let opts: Vec<String> = names.into_iter().map(|n| format!("source: \"{n}\"")).collect();
+        format!(". '{name}' reads the stock, not a model: pick a model as the source ({})", opts.join(" or "))
     }
 }
 
@@ -80,10 +65,7 @@ mod tests {
     fn stock_hint_distinguishes_mcp_and_ui_wording() {
         let world = new_world();
         assert_eq!(stock_hint(&world, "Bore1", &SrcRef::Entity("M".into())), "");
-        assert_eq!(
-            stock_hint_ui(&world, "Bore1", &SrcRef::Entity("M".into())),
-            ""
-        );
+        assert_eq!(stock_hint_ui(&world, "Bore1", &SrcRef::Entity("M".into())), "");
 
         let empty_ui = stock_hint_ui(&world, "Bore1", &SrcRef::Stock);
         assert!(empty_ui.contains("Source"), "{empty_ui}");

@@ -22,8 +22,7 @@ use crate::{Point2, Region};
 
 /// Refusal reason: a part runner gave back a result list that does not hold
 /// one result per work item in input order.
-pub const PARTS_OUT_OF_ORDER: &str =
-    "the independent guide work came back incomplete or out of order";
+pub const PARTS_OUT_OF_ORDER: &str = "the independent guide work came back incomplete or out of order";
 
 /// The finished result of one work item: the full-width marks of one ring
 /// index, with the positions of their rings. Opaque to the caller, which
@@ -109,35 +108,16 @@ impl PartRunner for SerialParts {
 /// lobes). A crumb of `tol` or less where the test is tangent is no stretch.
 /// Each ring index is one work item of `parts`; the marks are added in
 /// index order.
-pub(super) fn full_width(
-    p: &PlanarRegion,
-    raws: &[Raw],
-    marks: &mut Vec<(usize, Mark)>,
-    rad: f64,
-    (margin, tol): (f64, f64),
-    parts: &dyn PartRunner,
-) -> Result<(), Refusal> {
-    let air = if p.stock_edge().is_empty() {
-        Region::empty()
-    } else {
-        geo(Region::sweep(&loop_walks(p.stock_edge()), rad))?
-    };
+pub(super) fn full_width(p: &PlanarRegion, raws: &[Raw], marks: &mut Vec<(usize, Mark)>, rad: f64, (margin, tol): (f64, f64), parts: &dyn PartRunner) -> Result<(), Refusal> {
+    let air = if p.stock_edge().is_empty() { Region::empty() } else { geo(Region::sweep(&loop_walks(p.stock_edge()), rad))? };
     let Some(top) = raws.iter().map(|r| r.k).max() else {
         return Ok(());
     };
     let lost = || Refusal::new(Stage::Guide, PARTS_OUT_OF_ORDER);
-    let n = usize::try_from(top)
-        .ok()
-        .and_then(|t| t.checked_add(1))
-        .ok_or_else(lost)?;
+    let n = usize::try_from(top).ok().and_then(|t| t.checked_add(1)).ok_or_else(lost)?;
     let work = |item: usize| {
         let k = u32::try_from(item).map_err(|_| lost());
-        k.and_then(|k| ring_marks(raws, &air, k, rad, (margin, tol), parts))
-            .map(|marks| WidthPart {
-                item,
-                marks,
-                call: PhantomData,
-            })
+        k.and_then(|k| ring_marks(raws, &air, k, rad, (margin, tol), parts)).map(|marks| WidthPart { item, marks, call: PhantomData })
     };
     let done = parts.run(n, &work)?;
     if done.len() != n || done.iter().enumerate().any(|(i, d)| d.item != i) {
@@ -148,30 +128,11 @@ pub(super) fn full_width(
 }
 
 /// The full-width marks of the curves of index `k`, in curve order.
-fn ring_marks(
-    raws: &[Raw],
-    air: &Region,
-    k: u32,
-    rad: f64,
-    (margin, tol): (f64, f64),
-    parts: &dyn PartRunner,
-) -> Result<Vec<(usize, Mark)>, Refusal> {
+fn ring_marks(raws: &[Raw], air: &Region, k: u32, rad: f64, (margin, tol): (f64, f64), parts: &dyn PartRunner) -> Result<Vec<(usize, Mark)>, Refusal> {
     let mut marks = Vec::new();
-    let deeper: Vec<Vec<Point2>> = raws
-        .iter()
-        .filter(|r| r.k == k.saturating_add(1))
-        .map(Raw::walk)
-        .collect();
-    let near = if deeper.is_empty() {
-        Region::empty()
-    } else {
-        geo(Region::sweep(&deeper, 2.0 * rad + margin))?
-    };
-    let reach = if air.is_empty() {
-        near
-    } else {
-        geo(near.union(air))?
-    };
+    let deeper: Vec<Vec<Point2>> = raws.iter().filter(|r| r.k == k.saturating_add(1)).map(Raw::walk).collect();
+    let near = if deeper.is_empty() { Region::empty() } else { geo(Region::sweep(&deeper, 2.0 * rad + margin))? };
+    let reach = if air.is_empty() { near } else { geo(near.union(air))? };
     for (i, raw) in raws.iter().enumerate().filter(|(_, r)| r.k == k) {
         parts.check()?;
         let stretches = if raw.closed {
@@ -186,8 +147,7 @@ fn ring_marks(
             geo(reach.clip_polyline(&raw.pts, false))?
         };
         for s in stretches.into_iter().filter(|s| length(s) > tol) {
-            let pts: Result<Vec<PlanePoint>, Refusal> =
-                s.into_iter().map(PlanePoint::flat).collect();
+            let pts: Result<Vec<PlanePoint>, Refusal> = s.into_iter().map(PlanePoint::flat).collect();
             marks.push((i, Mark::part(0, MarkKind::FullWidth, pts?)?));
         }
     }

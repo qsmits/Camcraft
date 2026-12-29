@@ -8,9 +8,7 @@ use std::ops::Range;
 
 use crate::geo2d::{Point2, Region};
 use crate::geometry::{Triangle, slice};
-use crate::machining2d::{
-    CornerRelief, GenError, ResolvedRelief, capsule_region, pocket_relief_plan,
-};
+use crate::machining2d::{CornerRelief, GenError, ResolvedRelief, capsule_region, pocket_relief_plan};
 use crate::verify::{AvoidSpec, CornerReliefZone};
 
 use super::generate::DepthLaw;
@@ -55,14 +53,8 @@ fn seg_pt_dist(p: Point2, a: Point2, b: Point2) -> f64 {
 }
 
 fn seg_seg_dist(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> f64 {
-    let ccw =
-        |p: Point2, q: Point2, r: Point2| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-    let (d1, d2, d3, d4) = (
-        ccw(a0, a1, b0),
-        ccw(a0, a1, b1),
-        ccw(b0, b1, a0),
-        ccw(b0, b1, a1),
-    );
+    let ccw = |p: Point2, q: Point2, r: Point2| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    let (d1, d2, d3, d4) = (ccw(a0, a1, b0), ccw(a0, a1, b1), ccw(b0, b1, a0), ccw(b0, b1, a1));
     if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
         return 0.0;
     }
@@ -83,12 +75,7 @@ fn seg_min_dist_to_region(a: Point2, b: Point2, region: &Region) -> f64 {
     best
 }
 
-fn section_at(
-    facets: &[Triangle],
-    bodies: &[Range<usize>],
-    z: f64,
-    hi: f64,
-) -> Result<Region, GenError> {
+fn section_at(facets: &[Triangle], bodies: &[Range<usize>], z: f64, hi: f64) -> Result<Region, GenError> {
     match slice::material_above_of(facets, bodies, z) {
         Ok(r) => Ok(r),
         Err(first) => {
@@ -110,10 +97,7 @@ fn overhead_at(facets: &[Triangle], z: f64, hi: f64) -> Result<Region, GenError>
 
 fn check_avoid(rel: &ResolvedRelief, keepout: &Region, labels: &str) -> Result<(), GenError> {
     let seg_band = capsule_region(rel.start, rel.end, BOUNDARY_TOL)?;
-    if keepout.contains(rel.start)
-        || keepout.contains(rel.end)
-        || !keepout.intersect(&seg_band)?.is_empty()
-    {
+    if keepout.contains(rel.start) || keepout.contains(rel.end) || !keepout.intersect(&seg_band)?.is_empty() {
         return Err(GenError::Invalid(format!(
             "corner relief at ({:.3}, {:.3}) violates 'Do not touch' clearance around {}",
             rel.corner.x, rel.corner.y, labels
@@ -122,12 +106,7 @@ fn check_avoid(rel: &ResolvedRelief, keepout: &Region, labels: &str) -> Result<(
     Ok(())
 }
 
-fn check_steel(
-    rel: &ResolvedRelief,
-    cap: &Region,
-    wall: &Region,
-    what: &str,
-) -> Result<(), GenError> {
+fn check_steel(rel: &ResolvedRelief, cap: &Region, wall: &Region, what: &str) -> Result<(), GenError> {
     if !wall.is_empty() && cap.intersect(wall)?.area().abs() > BOUNDARY_TOL {
         return Err(GenError::Invalid(format!(
             "corner relief at ({:.3}, {:.3}) cuts into {what}",
@@ -139,18 +118,11 @@ fn check_steel(
 
 /// Plan corner reliefs, enforce stock/boundary/avoid/keep/thin-wall safety guards,
 /// and return the relieved pocket region plus bounded verification zones.
-pub(super) fn plan_and_check(
-    input: &ReliefCheck<'_>,
-) -> Result<(Region, Vec<CornerReliefZone>), GenError> {
+pub(super) fn plan_and_check(input: &ReliefCheck<'_>) -> Result<(Region, Vec<CornerReliefZone>), GenError> {
     if input.relief.is_off() {
         return Ok((input.region.clone(), Vec::new()));
     }
-    let plan = pocket_relief_plan(
-        input.region,
-        input.tool_diameter,
-        input.stock_to_leave,
-        input.relief,
-    )?;
+    let plan = pocket_relief_plan(input.region, input.tool_diameter, input.stock_to_leave, input.relief)?;
     if plan.reliefs.is_empty() {
         return Ok((plan.relieved_region, Vec::new()));
     }
@@ -162,8 +134,7 @@ pub(super) fn plan_and_check(
 
     let keepout = match input.avoid {
         Some(spec) if !spec.is_empty() => Some((
-            spec.keepout_region(input.bottom_z, input.top_z, 0.0)
-                .map_err(GenError::Invalid)?,
+            spec.keepout_region(input.bottom_z, input.top_z, 0.0).map_err(GenError::Invalid)?,
             spec.names_list(),
         )),
         _ => None,
@@ -289,11 +260,7 @@ pub(super) fn check_op_relief(
             .and_then(|t| slice::project(&t, FOOTPRINT_SAMPLES).ok())
             .filter(|r| !r.is_empty())
     });
-    let stock_footprint = if ctx.frame.is_some() {
-        stock_local.as_ref()
-    } else {
-        ctx.stock_region
-    };
+    let stock_footprint = if ctx.frame.is_some() { stock_local.as_ref() } else { ctx.stock_region };
     let law = match depth_law_of(ctx.params, ctx.src, ctx.part_solid) {
         DepthLaw::Keep if !ctx.around_part => DepthLaw::None,
         other => other,

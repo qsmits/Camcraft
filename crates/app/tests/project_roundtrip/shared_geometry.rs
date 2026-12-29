@@ -28,10 +28,7 @@ fn faces(world: &World) -> Vec<GeoSel> {
     features
         .faces
         .iter()
-        .map(|face| GeoSel {
-            entity: "Part".into(),
-            feature: FeatureSel::Face(face.id),
-        })
+        .map(|face| GeoSel { entity: "Part".into(), feature: FeatureSel::Face(face.id) })
         .collect()
 }
 
@@ -43,17 +40,12 @@ fn geometry_world() -> World {
         &world,
         CreateGeometry::new(&world, Some("Pocket A"), &picks[..2]).expect("first"),
     );
-    history.execute(
-        &world,
-        CreateGeometry::new(&world, Some("Top"), &picks[2..3]).expect("second"),
-    );
+    history.execute(&world, CreateGeometry::new(&world, Some("Top"), &picks[2..3]).expect("second"));
     world
 }
 
 fn version(text: &str) -> u64 {
-    serde_json::from_str::<Value>(text).expect("json")["version"]
-        .as_u64()
-        .expect("version")
+    serde_json::from_str::<Value>(text).expect("json")["version"].as_u64().expect("version")
 }
 
 fn geometry_rows(doc: &mut Value) -> Vec<&mut serde_json::Map<String, Value>> {
@@ -78,43 +70,24 @@ fn geometries_round_trip_byte_for_byte_and_step_the_version() {
     let world = geometry_world();
     let text = project::save_text(&world).expect("save");
     assert!(text.contains("\"kind\": \"geometry\""), "{text}");
-    assert_eq!(
-        version(&text),
-        u64::from(project::SHARED_GEOMETRY_PROJECT_VERSION),
-        "a geometry steps the file"
-    );
+    assert_eq!(version(&text), u64::from(project::SHARED_GEOMETRY_PROJECT_VERSION), "a geometry steps the file");
     let before = shared_geometry::geometries(&world);
     assert_eq!(before.len(), 2);
     let back = new_world();
     project::open(&back, &text).expect("open");
-    assert_eq!(
-        shared_geometry::geometries(&back),
-        before,
-        "labels, orders and picks come back"
-    );
-    assert_eq!(
-        project::save_text(&back).expect("save again"),
-        text,
-        "byte-identical round trip"
-    );
+    assert_eq!(shared_geometry::geometries(&back), before, "labels, orders and picks come back");
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical round trip");
 }
 
 #[test]
 fn a_file_without_geometries_keeps_its_shape_and_version() {
     let (world, _) = part_world();
     let text = project::save_text(&world).expect("save plain");
-    assert_eq!(
-        version(&text),
-        u64::from(project::PROJECT_VERSION),
-        "no geometry, no step"
-    );
+    assert_eq!(version(&text), u64::from(project::PROJECT_VERSION), "no geometry, no step");
     assert!(!text.contains("\"kind\": \"geometry\""), "{text}");
     let doc: Value = serde_json::from_str(&text).expect("json");
     let rows = doc["entities"].as_array().expect("entities");
-    assert!(
-        rows.iter().all(|row| row.get("geometry").is_none()),
-        "no geometry record on any row"
-    );
+    assert!(rows.iter().all(|row| row.get("geometry").is_none()), "no geometry record on any row");
 }
 
 /// The committed example: a project saved before shared geometries exist
@@ -125,39 +98,24 @@ fn a_committed_project_without_geometries_loads_and_saves_as_before() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/first-router-part.camproj");
     let shipped = std::fs::read_to_string(path).expect("read the example");
-    assert!(
-        shipped.contains("\"selection\""),
-        "the example holds selection picks"
-    );
+    assert!(shipped.contains("\"selection\""), "the example holds selection picks");
     let world = new_world();
     project::open(&world, &shipped).expect("the shipped file loads");
-    assert!(
-        shared_geometry::geometries(&world).is_empty(),
-        "no geometry is made at load"
-    );
+    assert!(shared_geometry::geometries(&world).is_empty(), "no geometry is made at load");
     let text = project::save_text(&world).expect("save");
     assert!(!text.contains("\"kind\": \"geometry\""));
-    assert!(
-        version(&text) < u64::from(project::SHARED_GEOMETRY_PROJECT_VERSION),
-        "no step"
-    );
+    assert!(version(&text) < u64::from(project::SHARED_GEOMETRY_PROJECT_VERSION), "no step");
     let back = new_world();
     project::open(&back, &text).expect("reopen");
     assert!(shared_geometry::geometries(&back).is_empty());
-    assert_eq!(
-        project::save_text(&back).expect("save again"),
-        text,
-        "byte-identical"
-    );
+    assert_eq!(project::save_text(&back).expect("save again"), text, "byte-identical");
 }
 
 #[test]
 fn an_older_reader_refuses_a_geometry_file_by_its_version() {
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::PROJECT_VERSION) };
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::COARSE_CAUSE_PROJECT_VERSION) };
-    const {
-        assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::PREDRILLED_ONLY_PROJECT_VERSION)
-    };
+    const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::PREDRILLED_ONLY_PROJECT_VERSION) };
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::RETRACT_FEED_PROJECT_VERSION) };
     const { assert!(project::SHARED_GEOMETRY_PROJECT_VERSION > project::MODEL_GROUP_PROJECT_VERSION) };
     const { assert!(project::NEWEST_PROJECT_VERSION >= project::SHARED_GEOMETRY_PROJECT_VERSION) };
@@ -201,39 +159,15 @@ fn corrupt_geometry_rows_are_refused_by_name() {
         &edit(&|d| geometry_rows(d)[0]["geometry"]["items"][0]["entity"] = json!("")),
         "a pick that names no entity",
     );
-    refused(
-        &edit(&|d| row(d, 0, "name", json!("Geometry01"))),
-        "not a canonical GeometryN",
-    );
-    refused(
-        &edit(&|d| geometry_rows(d)[0]["geometry"]["label"] = json!(" ")),
-        "printable",
-    );
-    refused(
-        &edit(&|d| geometry_rows(d)[1]["geometry"]["label"] = json!("Pocket A")),
-        "share the label",
-    );
-    refused(
-        &edit(&|d| geometry_rows(d)[1]["geometry"]["label"] = json!("Part")),
-        "uses stable key 'Part'",
-    );
-    refused(
-        &edit(&|d| geometry_rows(d)[1]["geometry"]["order"] = json!(0)),
-        "share display order",
-    );
-    refused(
-        &edit(&|d| row(d, 0, "translation", json!([1.0, 0.0, 0.0]))),
-        "non-identity transform",
-    );
+    refused(&edit(&|d| row(d, 0, "name", json!("Geometry01"))), "not a canonical GeometryN");
+    refused(&edit(&|d| geometry_rows(d)[0]["geometry"]["label"] = json!(" ")), "printable");
+    refused(&edit(&|d| geometry_rows(d)[1]["geometry"]["label"] = json!("Pocket A")), "share the label");
+    refused(&edit(&|d| geometry_rows(d)[1]["geometry"]["label"] = json!("Part")), "uses stable key 'Part'");
+    refused(&edit(&|d| geometry_rows(d)[1]["geometry"]["order"] = json!(0)), "share display order");
+    refused(&edit(&|d| row(d, 0, "translation", json!([1.0, 0.0, 0.0]))), "non-identity transform");
     // A payload of another kind on a geometry row (allow-list in `foreign_payload_key`).
-    refused(
-        &edit(&|d| row(d, 0, "rev", json!(3))),
-        "is a geometry, not a model or another document kind",
-    );
-    refused(
-        &edit(&|d| row(d, 0, "raw_stock_only", json!(true))),
-        "is a geometry, not a model or another document kind",
-    );
+    refused(&edit(&|d| row(d, 0, "rev", json!(3))), "is a geometry, not a model or another document kind");
+    refused(&edit(&|d| row(d, 0, "raw_stock_only", json!(true))), "is a geometry, not a model or another document kind");
     // Allow-list: every key that any other row of the file writes is refused
     // on a geometry row, so a field added later is covered without a name.
     let foreign: Vec<(String, Value)> = base["entities"]
@@ -243,17 +177,11 @@ fn corrupt_geometry_rows_are_refused_by_name() {
         .filter(|r| r.get("kind").and_then(Value::as_str) != Some("geometry"))
         .filter_map(Value::as_object)
         .flat_map(|r| r.iter().map(|(k, v)| (k.clone(), v.clone())))
-        .filter(|(k, _)| {
-            !["name", "translation", "rotation", "kind", "geometry"].contains(&k.as_str())
-        })
+        .filter(|(k, _)| !["name", "translation", "rotation", "kind", "geometry"].contains(&k.as_str()))
         .collect();
     // (another row check may name it first, so the pin is: refused, by the row's name)
-    let more = [
-        ("file_tolerance", json!(true)),
-        ("fidelity_unknown", json!(true)),
-        ("coarse_mm", json!(0.1)),
-    ]
-    .map(|(key, value)| (key.to_string(), value));
+    let more = [("file_tolerance", json!(true)), ("fidelity_unknown", json!(true)), ("coarse_mm", json!(0.1))]
+        .map(|(key, value)| (key.to_string(), value));
     for (key, value) in more.into_iter().chain(foreign) {
         refused(&edit(&|d| row(d, 0, &key, value.clone())), "Geometry1");
     }

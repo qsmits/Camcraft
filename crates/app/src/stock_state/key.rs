@@ -20,11 +20,7 @@ pub(super) fn stock(world: &World, setup: Option<&str>, min_r: f64) -> Option<(u
     h.write(b"camcraft-stock-chain-v1");
     crate::operation::write_setup_stock(world, setup, &mut h)?;
     h.write(b"column");
-    h.write(
-        crate::machine::kind_of_setup(world, setup)
-            .word()
-            .as_bytes(),
-    );
+    h.write(crate::machine::kind_of_setup(world, setup).word().as_bytes());
     // The cell is the one `stock_grid` builds. The saved copy can name
     // another span; that mismatch used to miss the chain and take the batch path.
     let (e, shape, loc) = crate::stock_sim::resolved_stock(world, setup).ok()?;
@@ -47,12 +43,8 @@ pub(super) fn stock(world: &World, setup: Option<&str>, min_r: f64) -> Option<(u
             // The stamp's geometry signature can survive a retessellation.
             // The raster reads the vertices and their order.
             h.write_usize(facets.len());
-            let (mut x0, mut x1, mut y0, mut y1) = (
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-            );
+            let (mut x0, mut x1, mut y0, mut y1) =
+                (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
             for t in facets.iter() {
                 for p in [t.a, t.b, t.c] {
                     point(&mut h, p);

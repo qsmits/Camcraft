@@ -20,54 +20,20 @@ fn a_start_on_the_top_of_a_block_is_held_from_the_rounding_of_the_post_on() {
         (0.001, -0.001, true),
     ] {
         let what = format!("{higher} mm higher, the start {over} over it");
-        let kind = PatternKind::Linear {
-            dir: [-110.0, -higher, 0.0],
-            count: 2,
-            spacing: 110.0_f64.hypot(higher),
-        };
+        let kind = PatternKind::Linear { dir: [-110.0, -higher, 0.0], count: 2, spacing: 110.0_f64.hypot(higher) };
         let mut d = slot_on(Doc::new(30.0, None), &kind);
-        let lean = Tilt {
-            basis_version: 1,
-            a_deg: 90.0,
-            b_deg: 0.0,
-            origin: [0.0; 3],
-        };
-        let mut disc = disc_at(
-            75.0,
-            lean.frame()
-                .expect("frame")
-                .to_local(Point3::new(0.0, 0.0, 15.0))
-                .y,
-        );
-        if let OpParams::Circular {
-            tilt,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            ..
-        } = &mut disc
-        {
-            (*tilt, *clearance_z, *retract_z) = (
-                Some(lean),
-                Height::fixed(20.0 + higher + over),
-                Some(Height::fixed(20.0)),
-            );
+        let lean = Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] };
+        let mut disc = disc_at(75.0, lean.frame().expect("frame").to_local(Point3::new(0.0, 0.0, 15.0)).y);
+        if let OpParams::Circular { tilt, clearance_z, retract_z, top_z, bottom_z, .. } = &mut disc {
+            (*tilt, *clearance_z, *retract_z) = (Some(lean), Height::fixed(20.0 + higher + over), Some(Height::fixed(20.0)));
             (*top_z, *bottom_z) = (Height::fixed(19.0), Height::fixed(17.0));
         }
         d.add("Disc", "Short", SrcRef::Stock, disc);
         let read = live(&d, "Disc");
         assert_eq!(read.is_some(), hit, "{what}: {read:?}");
-        assert!(
-            read.is_none_or(|top| (top - 20.0 - higher).abs() < 1e-6),
-            "{what}: {read:?}"
-        );
+        assert!(read.is_none_or(|top| (top - 20.0 - higher).abs() < 1e-6), "{what}: {read:?}");
         // The usual machine has no axis that tilts, so the post says something for each row.
         let why = verdict(&d, "Disc").1.expect_err(&what);
-        assert_eq!(
-            why.contains("unknown position at the clearance height"),
-            hit,
-            "{what}: {why}"
-        );
+        assert_eq!(why.contains("unknown position at the clearance height"), hit, "{what}: {why}");
     }
 }

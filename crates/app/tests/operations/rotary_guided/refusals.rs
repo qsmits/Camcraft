@@ -31,11 +31,7 @@ use crate::common::twisted_bar::{self, guided, hand_change, screw};
 /// A mill-turn bench whose spindle C about Z states `travel` (None:
 /// continuous) and a rate.
 fn bench(travel: Option<(f64, f64)>) -> Machine {
-    let lin = |n: &str| AxisLimits {
-        name: n.into(),
-        feed: Some(4000.0),
-        ..Default::default()
-    };
+    let lin = |n: &str| AxisLimits { name: n.into(), feed: Some(4000.0), ..Default::default() };
     Machine {
         model: "Bench mill-turn".into(),
         kind: Some("mill-turn".into()),
@@ -66,26 +62,15 @@ fn screw_on(travel: (f64, f64)) -> World {
         *retract_z = None;
     }
     twisted_bar::world(2, screw, p, |w, h: &mut History| {
-        h.execute(
-            w,
-            LoadMachine::new(w, "millturn.mch".into(), Some(bench(Some(travel)))).expect("bench"),
-        );
+        h.execute(w, LoadMachine::new(w, "millturn.mch".into(), Some(bench(Some(travel)))).expect("bench"));
     })
 }
 
 #[test]
 fn a_pass_that_spans_past_a_limited_c_travel_is_refused_by_the_unwind_law() {
-    let why = generate(&screw_on((-200.0, 200.0)))
-        .map(|_| ())
-        .expect_err("a 440-degree pass held on a 400-degree C");
-    assert!(
-        why.contains("Rotary Guided"),
-        "the refusal names the kind: {why}"
-    );
-    assert!(
-        why.contains("C travel -200.000..200.000 cannot hold it"),
-        "the unwind law's words: {why}"
-    );
+    let why = generate(&screw_on((-200.0, 200.0))).map(|_| ()).expect_err("a 440-degree pass held on a 400-degree C");
+    assert!(why.contains("Rotary Guided"), "the refusal names the kind: {why}");
+    assert!(why.contains("C travel -200.000..200.000 cannot hold it"), "the unwind law's words: {why}");
 }
 
 /// The control: the same passes unwind at their clearance links on a
@@ -96,23 +81,10 @@ fn a_pass_that_spans_past_a_limited_c_travel_is_refused_by_the_unwind_law() {
 #[test]
 fn an_840_degree_c_unwinds_each_guided_pass_at_its_links() {
     let r = generate(&screw_on((-420.0, 420.0)));
-    assert!(
-        r.is_ok(),
-        "an 840-degree C holds each pass: {:?}",
-        r.as_ref().err()
-    );
+    assert!(r.is_ok(), "an 840-degree C holds each pass: {:?}", r.as_ref().err());
     let (path, _) = r.expect("checked");
-    let (lo, hi) = path
-        .moves
-        .iter()
-        .filter_map(|m| m.rotary)
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| {
-            (l.min(c), h.max(c))
-        });
-    assert!(
-        lo >= -420.0 - 1e-9 && hi <= 420.0 + 1e-9,
-        "every C inside the travel: {lo}..{hi}"
-    );
+    let (lo, hi) = path.moves.iter().filter_map(|m| m.rotary).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c), h.max(c)));
+    assert!(lo >= -420.0 - 1e-9 && hi <= 420.0 + 1e-9, "every C inside the travel: {lo}..{hi}");
 }
 
 /// #6703: 720 degrees is less than S + 360, so it holds only the passes
@@ -122,31 +94,17 @@ fn an_840_degree_c_unwinds_each_guided_pass_at_its_links() {
 /// with its own span and the travel.
 #[test]
 fn a_720_degree_c_refuses_the_guided_pass_its_window_cannot_hold() {
-    let why = generate(&screw_on((-360.0, 360.0)))
-        .map(|_| ())
-        .expect_err("a 440-degree pass outside the 720-degree window");
-    assert!(
-        why.contains("Rotary Guided"),
-        "the refusal names the kind: {why}"
-    );
-    assert!(
-        why.contains("deg (440.0"),
-        "the refusal names the pass's own span: {why}"
-    );
-    assert!(
-        why.contains("C travel -360.000..360.000 cannot hold it"),
-        "the unwind law's words: {why}"
-    );
+    let why = generate(&screw_on((-360.0, 360.0))).map(|_| ()).expect_err("a 440-degree pass outside the 720-degree window");
+    assert!(why.contains("Rotary Guided"), "the refusal names the kind: {why}");
+    assert!(why.contains("deg (440.0"), "the refusal names the pass's own span: {why}");
+    assert!(why.contains("C travel -360.000..360.000 cannot hold it"), "the unwind law's words: {why}");
 }
 
 #[test]
 fn lead_or_lag_is_refused_until_the_shank_is_swept() {
     let world = twisted_bar::world_on(0, hand_change, guided(5.0, None), MICROARC);
     let why = generate(&world).map(|_| ()).expect_err("a lead held");
-    assert!(
-        why.contains("Rotary Guided poses the tool on the radial only"),
-        "{why}"
-    );
+    assert!(why.contains("Rotary Guided poses the tool on the radial only"), "{why}");
 }
 
 /// #7523: a flat end mill is taken (`rotary_guided_flat_tool`), a bull nose
@@ -155,26 +113,13 @@ fn lead_or_lag_is_refused_until_the_shank_is_swept() {
 fn a_tool_that_is_no_ball_flat_end_mill_or_bull_nose_is_refused_by_name() {
     let world = twisted_bar::world_on(0, hand_change, guided(0.0, None), MICROARC);
     let mut h = History::default();
-    let tool = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "DR-0600")
-        .map(|(_, t)| t)
-        .expect("drill");
-    h.execute(
-        &world,
-        camcraft_app::commands::AddTool::new(&world, "DR-0600", tool).expect("tool"),
-    );
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("drill");
+    h.execute(&world, camcraft_app::commands::AddTool::new(&world, "DR-0600", tool).expect("tool"));
     let e = camcraft_app::model::find_by_name(&world, "OP").expect("op");
     let mut op = camcraft_app::model::operation_of(&world, &e).expect("operation");
     op.tool = "DR-0600".into();
-    let why = camcraft_app::operation::generate(&world, &op, "OP")
-        .map(|_| ())
-        .expect_err("a drill held")
-        .to_string();
-    assert!(
-        why.contains("Rotary Guided needs a ball-nose, flat end mill or bull-nose tool"),
-        "{why}"
-    );
+    let why = camcraft_app::operation::generate(&world, &op, "OP").map(|_| ()).expect_err("a drill held").to_string();
+    assert!(why.contains("Rotary Guided needs a ball-nose, flat end mill or bull-nose tool"), "{why}");
 }
 
 #[test]
@@ -185,13 +130,8 @@ fn a_lateral_shift_on_a_fitted_axis_is_refused_by_name() {
         *lateral_shift = 1.0;
     }
     let world = twisted_bar::world(0, hand_change, p, |_, _| {});
-    let why = generate(&world)
-        .map(|_| ())
-        .expect_err("a shift on a fitted axis held");
-    assert!(
-        why.contains("Rotary Guided: a lateral shift needs a stated rotation axis"),
-        "{why}"
-    );
+    let why = generate(&world).map(|_| ()).expect_err("a shift on a fitted axis held");
+    assert!(why.contains("Rotary Guided: a lateral shift needs a stated rotation axis"), "{why}");
 }
 
 #[test]
@@ -203,14 +143,8 @@ fn a_line_the_machine_states_no_rotary_on_is_refused_by_name() {
         *stated_axis = Some([0.0, 0.0, 1.0]);
     }
     let world = twisted_bar::world_on(2, hand_change, p, MICROARC);
-    let why = generate(&world)
-        .map(|_| ())
-        .expect_err("a line with no rotary held");
-    assert!(
-        why.contains("Rotary Guided turns the part about")
-            && why.contains("states no rotary on that line"),
-        "{why}"
-    );
+    let why = generate(&world).map(|_| ()).expect_err("a line with no rotary held");
+    assert!(why.contains("Rotary Guided turns the part about") && why.contains("states no rotary on that line"), "{why}");
 }
 
 #[test]
@@ -224,39 +158,22 @@ fn a_limited_a_travel_on_the_microarc_blocks_the_post_by_name() {
         a.travel = Some((-30.0, 30.0));
     }
     let world = twisted_bar::world(0, hand_change, guided(0.0, None), |w, h: &mut History| {
-        h.execute(
-            w,
-            LoadMachine::new(w, "arc4".into(), Some(m)).expect("machine"),
-        );
+        h.execute(w, LoadMachine::new(w, "arc4".into(), Some(m)).expect("machine"));
     });
     twisted_bar::state_pivot(&world);
     let mut h = History::default();
-    h.execute(
-        &world,
-        camcraft_app::commands::GenerateOperation::new(&world, "OP").expect("generate"),
-    );
-    let out = std::env::temp_dir().join(format!(
-        "camcraft_guided_a_travel_{}.nc",
-        std::process::id()
-    ));
-    let posted = camcraft_app::posting::post_setup(&world, &out)
-        .map(|_| ())
-        .map_err(|e| e.to_string());
+    h.execute(&world, camcraft_app::commands::GenerateOperation::new(&world, "OP").expect("generate"));
+    let out = std::env::temp_dir().join(format!("camcraft_guided_a_travel_{}.nc", std::process::id()));
+    let posted = camcraft_app::posting::post_setup(&world, &out).map(|_| ()).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&out);
     let why = posted.expect_err("a pass past the A travel posted");
-    assert!(
-        why.contains("post blocked") && why.contains("the travel is -30.000..30.000"),
-        "{why}"
-    );
+    assert!(why.contains("post blocked") && why.contains("the travel is -30.000..30.000"), "{why}");
 }
 
 /// The standing hand-change bar on the bench's continuous C.
 fn standing_on_bench() -> World {
     twisted_bar::world(2, hand_change, guided(0.0, None), |w, h: &mut History| {
-        h.execute(
-            w,
-            LoadMachine::new(w, "millturn.mch".into(), Some(bench(None))).expect("bench"),
-        );
+        h.execute(w, LoadMachine::new(w, "millturn.mch".into(), Some(bench(None))).expect("bench"));
     })
 }
 
@@ -266,20 +183,11 @@ fn steady_at(x: f64) -> World {
     let world = standing_on_bench();
     let mut h = History::default();
     let e = camcraft_app::model::spawn(&world, "Steady1");
-    let (lo, hi) = (
-        Point3::new(x - 2.0, -2.0, -40.0),
-        Point3::new(x + 2.0, 2.0, 40.0),
-    );
+    let (lo, hi) = (Point3::new(x - 2.0, -2.0, -40.0), Point3::new(x + 2.0, 2.0, 40.0));
     camcraft_app::model::set_facets(&world, &e, cube(lo, hi).facets.to_vec().into());
     camcraft_app::model::set_rev(&world, &e, 1);
-    h.execute(
-        &world,
-        TagFixture::new(&world, "Steady1", None).expect("tagged"),
-    );
-    h.execute(
-        &world,
-        SetFixtureFixed::new(&world, "Steady1", true).expect("declared fixed"),
-    );
+    h.execute(&world, TagFixture::new(&world, "Steady1", None).expect("tagged"));
+    h.execute(&world, SetFixtureFixed::new(&world, "Steady1", true).expect("declared fixed"));
     world
 }
 
@@ -292,13 +200,8 @@ fn a_steady_on_the_turret_station_line_refuses_the_first_rapid_by_name() {
     // along Z to stand at any first point's height, is in that rapid.
     // One generate each keeps these in the quick lane.
     let world = steady_at(175.0);
-    let why = generate(&world)
-        .map(|_| ())
-        .expect_err("the steady holds the first rapid");
-    for text in [
-        "Rotary Guided: the first rapid comes from the turret's index position",
-        "a fixed fixture",
-    ] {
+    let why = generate(&world).map(|_| ()).expect_err("the steady holds the first rapid");
+    for text in ["Rotary Guided: the first rapid comes from the turret's index position", "a fixed fixture"] {
         assert!(why.contains(text), "{text}: {why}");
     }
 }
@@ -308,10 +211,6 @@ fn a_steady_on_the_turret_station_line_refuses_the_first_rapid_by_name() {
 #[test]
 fn the_same_steady_opposite_the_station_leaves_the_program_standing() {
     let world = steady_at(-175.0);
-    let (path, _) =
-        generate(&world).unwrap_or_else(|e| panic!("off the station the rapid is clear: {e}"));
-    assert!(
-        path.moves[0].rotary.is_some(),
-        "the path states the spindle C"
-    );
+    let (path, _) = generate(&world).unwrap_or_else(|e| panic!("off the station the rapid is clear: {e}"));
+    assert!(path.moves[0].rotary.is_some(), "the path states the spindle C");
 }

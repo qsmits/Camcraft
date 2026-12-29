@@ -14,11 +14,7 @@ pub(super) struct Frame {
 impl Frame {
     pub(super) fn new(mid: Point2, angle_deg: f64) -> Self {
         let (s, c) = angle_deg.to_radians().sin_cos();
-        Self {
-            mid,
-            u: (c, s),
-            n: (-s, c),
-        }
+        Self { mid, u: (c, s), n: (-s, c) }
     }
     /// The position along the rows of `q`.
     pub(super) fn t(&self, q: Point2) -> f64 {
@@ -30,10 +26,7 @@ impl Frame {
     }
     /// The point at `v` across and `t` along.
     pub(super) fn at(&self, v: f64, t: f64) -> Point2 {
-        Point2::new(
-            self.mid.x + v * self.n.0 + t * self.u.0,
-            self.mid.y + v * self.n.1 + t * self.u.1,
-        )
+        Point2::new(self.mid.x + v * self.n.0 + t * self.u.0, self.mid.y + v * self.n.1 + t * self.u.1)
     }
 }
 
@@ -55,50 +48,23 @@ impl Layout {
     /// The row nearest to `v` that has a piece, or none.
     pub(super) fn nearest(&self, v: f64) -> Option<usize> {
         let last = self.rows.len().checked_sub(1)?;
-        let at = if self.spacing > 0.0 {
-            (((v - self.vmin) / self.spacing).round().max(0.0) as usize).min(last)
-        } else {
-            0
-        };
-        (0..=last).find_map(|d| {
-            [at.checked_add(d).filter(|j| *j <= last), at.checked_sub(d)]
-                .into_iter()
-                .flatten()
-                .find(|j| !self.rows[*j].is_empty())
-        })
+        let at = if self.spacing > 0.0 { (((v - self.vmin) / self.spacing).round().max(0.0) as usize).min(last) } else { 0 };
+        (0..=last).find_map(|d| [at.checked_add(d).filter(|j| *j <= last), at.checked_sub(d)].into_iter().flatten().find(|j| !self.rows[*j].is_empty()))
     }
 
     /// The most rows beside a row that can lie within `cap` of it.
     fn reach(&self, cap: f64) -> usize {
-        if self.spacing > 0.0 {
-            ((cap / self.spacing).ceil().max(1.0) as usize).min(self.rows.len())
-        } else {
-            0
-        }
+        if self.spacing > 0.0 { ((cap / self.spacing).ceil().max(1.0) as usize).min(self.rows.len()) } else { 0 }
     }
 
     /// The reading of the piece `(lo, hi)` of row `i`: the distance of each
     /// point, read every `h` or less, to what is cut before it. That is the
     /// opening (outside its circle, centre `c`, radius `r`; inside reads 0) or
     /// a piece of a row of a lower rank in `rank` within `cap` across.
-    pub(super) fn read(
-        &self,
-        i: usize,
-        (lo, hi): (f64, f64),
-        h: f64,
-        cap: f64,
-        rank: &[usize],
-        (c, r): (Point2, f64),
-    ) -> Reading {
-        let mut out = Reading {
-            min: f64::INFINITY,
-            max: 0.0,
-            max_at: self.frame.at(self.v(i), lo),
-        };
+    pub(super) fn read(&self, i: usize, (lo, hi): (f64, f64), h: f64, cap: f64, rank: &[usize], (c, r): (Point2, f64)) -> Reading {
+        let mut out = Reading { min: f64::INFINITY, max: 0.0, max_at: self.frame.at(self.v(i), lo) };
         let reach = self.reach(cap);
-        let near: Vec<(usize, f64)> = (i.saturating_sub(reach)
-            ..=i.saturating_add(reach)
-                .min(self.rows.len().saturating_sub(1)))
+        let near: Vec<(usize, f64)> = (i.saturating_sub(reach)..=i.saturating_add(reach).min(self.rows.len().saturating_sub(1)))
             .filter(|j| *j != i && rank[*j] < rank[i] && !self.rows[*j].is_empty())
             .map(|j| (j, (j as f64 - i as f64).abs() * self.spacing))
             .collect();
@@ -122,10 +88,7 @@ impl Layout {
 /// The distance along the rows from `t` to the nearest of `pieces` (sorted, apart).
 fn gap(pieces: &[(f64, f64)], t: f64) -> f64 {
     let at = pieces.partition_point(|p| p.0 <= t);
-    let before = at
-        .checked_sub(1)
-        .and_then(|k| pieces.get(k))
-        .map_or(f64::INFINITY, |p| (t - p.1).max(0.0));
+    let before = at.checked_sub(1).and_then(|k| pieces.get(k)).map_or(f64::INFINITY, |p| (t - p.1).max(0.0));
     let after = pieces.get(at).map_or(f64::INFINITY, |p| p.0 - t);
     before.min(after)
 }

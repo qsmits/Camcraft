@@ -18,33 +18,17 @@ fn with(kind: OpType, s: f64) -> OpParams {
     p
 }
 
-const KINDS: [OpType; 3] = [
-    OpType::RotaryParallel,
-    OpType::RotaryFlow,
-    OpType::RotaryGuided,
-];
+const KINDS: [OpType; 3] = [OpType::RotaryParallel, OpType::RotaryFlow, OpType::RotaryGuided];
 
 #[test]
 fn the_rotary_ball_kinds_seed_no_allowance_and_read_the_one_they_state() {
     for k in KINDS {
         let seeded = seed_params(k.ordinal());
-        assert_eq!(
-            super::stock_to_leave_of(&seeded),
-            0.0,
-            "{k:?}: seeds on the part"
-        );
+        assert_eq!(super::stock_to_leave_of(&seeded), 0.0, "{k:?}: seeds on the part");
         assert_eq!(super::rotary_law::ball_leave_of(&seeded), 0.0, "{k:?}");
         let p = with(k, 0.4);
-        assert_eq!(
-            super::stock_to_leave_of(&p),
-            0.4,
-            "{k:?}: the rest and avoid laws read the leave"
-        );
-        assert_eq!(
-            super::rotary_law::ball_leave_of(&p),
-            0.4,
-            "{k:?}: law (f) grows the part by it"
-        );
+        assert_eq!(super::stock_to_leave_of(&p), 0.4, "{k:?}: the rest and avoid laws read the leave");
+        assert_eq!(super::rotary_law::ball_leave_of(&p), 0.4, "{k:?}: law (f) grows the part by it");
         assert!(p.is_sane(), "{k:?}: a positive leave is storable");
         assert!(!with(k, -0.4).is_sane(), "{k:?}: a negative leave is not");
         assert!(!with(k, f64::NAN).is_sane(), "{k:?}: nor a NaN");
@@ -67,11 +51,7 @@ fn an_allowance_regenerates_and_zero_adds_no_bytes() {
         h.finish()
     };
     for k in KINDS {
-        assert_ne!(
-            digest(&with(k, 0.0)),
-            digest(&with(k, 0.4)),
-            "{k:?}: a leave edit regenerates"
-        );
+        assert_ne!(digest(&with(k, 0.0)), digest(&with(k, 0.4)), "{k:?}: a leave edit regenerates");
         assert_ne!(digest(&with(k, 0.4)), digest(&with(k, 0.5)), "{k:?}");
     }
 }

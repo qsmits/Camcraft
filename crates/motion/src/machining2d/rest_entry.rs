@@ -215,20 +215,12 @@ fn entry_room(plan: &RestPlan, r: f64, g: Guards) -> Result<Region, GenError> {
     // The whole disc, plus the rest margin, must lie in that clear
     // stock. Without the footprint guard the axis is trusted.
     let inset = if g.footprint { r + REST_MARGIN } else { 0.0 };
-    let inner = if inset > 1e-9 {
-        clear.offset(-inset)?
-    } else {
-        clear
-    };
+    let inner = if inset > 1e-9 { clear.offset(-inset)? } else { clear };
     // The approach stays in the legal centers. Eroding them by the dive's
     // wall margin would push the plunge onto cleared floor the rest rings
     // are not allowed to lap (#1816); the dive certificate is widened
     // instead, so a point on this boundary is still accepted.
-    let room = if plan.own_center.is_empty() {
-        Region::empty()
-    } else {
-        inner.intersect(&plan.own_center)?
-    };
+    let room = if plan.own_center.is_empty() { Region::empty() } else { inner.intersect(&plan.own_center)? };
     if room.is_empty() {
         return Err(GenError::Invalid(REST_ENTRY_NONE.into()));
     }
@@ -258,19 +250,9 @@ fn best_seat(
     passes: &[Vec<Point2>],
     self_i: usize,
 ) -> Option<(usize, Point2)> {
-    let near: Vec<Point2> = spots
-        .iter()
-        .copied()
-        .filter(|&q| in_region(zone, q))
-        .collect();
-    let seat = Seat {
-        pass,
-        legal,
-        passes,
-        self_i,
-    };
-    seat.among(&near, Some(zone))
-        .or_else(|| seat.among(spots, None))
+    let near: Vec<Point2> = spots.iter().copied().filter(|&q| in_region(zone, q)).collect();
+    let seat = Seat { pass, legal, passes, self_i };
+    seat.among(&near, Some(zone)).or_else(|| seat.among(spots, None))
 }
 
 struct Seat<'a> {
@@ -287,11 +269,7 @@ impl Seat<'_> {
     fn among(&self, spots: &[Point2], zone: Option<&Region>) -> Option<(usize, Point2)> {
         let pass = self.pass;
         let closed = closed_pass(pass);
-        let (pts, n_vert) = if closed {
-            (&pass[..pass.len() - 1], pass.len() - 1)
-        } else {
-            (pass, pass.len())
-        };
+        let (pts, n_vert) = if closed { (&pass[..pass.len() - 1], pass.len() - 1) } else { (pass, pass.len()) };
         let mut best: Option<(f64, usize, Point2)> = None;
         let mut walked = 0.0;
         for (idx, &v) in pass.iter().enumerate().take(n_vert) {
@@ -307,9 +285,7 @@ impl Seat<'_> {
             let mut nearest: Option<(f64, Point2)> = None;
             for &q in spots {
                 let d = dist(q, v);
-                if nearest.as_ref().is_some_and(|(bd, _)| d >= *bd)
-                    || best.as_ref().is_some_and(|(bc, _, _)| d + walked >= *bc)
-                {
+                if nearest.as_ref().is_some_and(|(bd, _)| d >= *bd) || best.as_ref().is_some_and(|(bc, _, _)| d + walked >= *bc) {
                     continue;
                 }
                 // A ring's approach, or a row's fed past its start, can cut a
@@ -338,10 +314,7 @@ fn chord_in(zone: &Region, a: Point2, b: Point2) -> bool {
     let k = ((dist(a, b) / 0.05).ceil() as usize).clamp(1, 4096);
     (0..=k).all(|j| {
         let t = j as f64 / k as f64;
-        in_region(
-            zone,
-            Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t),
-        )
+        in_region(zone, Point2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
     })
 }
 
@@ -351,11 +324,7 @@ fn crosses_others(q: Point2, v: Point2, passes: &[Vec<Point2>], self_i: usize) -
             return false;
         }
         let closed = closed_pass(p);
-        let pts = if closed {
-            &p[..p.len() - 1]
-        } else {
-            p.as_slice()
-        };
+        let pts = if closed { &p[..p.len() - 1] } else { p.as_slice() };
         super::waterscan::chord_crosses_path(q, v, pts, closed)
     })
 }

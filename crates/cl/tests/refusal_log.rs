@@ -46,10 +46,7 @@ fn logged(filter: &str, f: impl FnOnce()) -> String {
         .with_ansi(false)
         .finish();
     tracing::subscriber::with_default(sub, f);
-    out.0
-        .lock()
-        .map(|v| String::from_utf8_lossy(&v).into_owned())
-        .unwrap_or_default()
+    out.0.lock().map(|v| String::from_utf8_lossy(&v).into_owned()).unwrap_or_default()
 }
 
 #[test]
@@ -58,34 +55,19 @@ fn a_refused_axis_or_angle_is_a_warning_under_the_cl_target() {
     let b = Point3::new(1.0, 0.0, 0.0);
     let mut kept = None;
     let text = logged("info", || {
-        let m = Move::new(MoveKind::Feed, a, b, Some(100.0))
-            .with_axis([0.0, 0.0, 0.0])
-            .with_rotary(f64::NAN);
+        let m = Move::new(MoveKind::Feed, a, b, Some(100.0)).with_axis([0.0, 0.0, 0.0]).with_rotary(f64::NAN);
         let mut pb = PathBuilder::new(a);
         pb.set_axis(Some([f64::NAN, 0.0, 1.0]));
         kept = Some(m);
     });
     let m = kept.unwrap_or_else(|| Move::new(MoveKind::Feed, a, b, None));
-    assert!(
-        m.axis.is_none() && m.rotary.is_none(),
-        "the refused values are dropped, as before"
-    );
-    for said in [
-        "refusing a move axis",
-        "refusing a C angle",
-        "refusing a builder axis",
-    ] {
+    assert!(m.axis.is_none() && m.rotary.is_none(), "the refused values are dropped, as before");
+    for said in ["refusing a move axis", "refusing a C angle", "refusing a builder axis"] {
         let line = text.lines().find(|l| l.contains(said)).unwrap_or("");
-        assert!(
-            line.contains("WARN") && line.contains("camcraft_cl"),
-            "{said} is a WARN camcraft_cl event: {text}"
-        );
+        assert!(line.contains("WARN") && line.contains("camcraft_cl"), "{said} is a WARN camcraft_cl event: {text}");
     }
     let quiet = logged("camcraft_cl=error", || {
         let _ = Move::new(MoveKind::Feed, a, b, None).with_axis([0.0, 0.0, 0.0]);
     });
-    assert!(
-        !quiet.contains("refusing"),
-        "the filter governs the line: {quiet}"
-    );
+    assert!(!quiet.contains("refusing"), "the filter governs the line: {quiet}");
 }

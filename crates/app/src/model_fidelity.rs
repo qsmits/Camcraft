@@ -82,15 +82,9 @@ pub fn too_coarse(cause: CoarseCause) -> &'static str {
 #[must_use]
 pub fn advice_for(cause: CoarseCause) -> &'static str {
     match cause {
-        CoarseCause::General => {
-            "re-import with a larger STEP facet budget, or export the file again with a tighter tolerance"
-        }
-        CoarseCause::EvalCap => {
-            "a face hit the refinement evaluation cap; re-export the model or import an STL"
-        }
-        CoarseCause::Unmeasured => {
-            "a curved face could not be measured; re-export the model or import an STL"
-        }
+        CoarseCause::General => "re-import with a larger STEP facet budget, or export the file again with a tighter tolerance",
+        CoarseCause::EvalCap => "a face hit the refinement evaluation cap; re-export the model or import an STL",
+        CoarseCause::Unmeasured => "a curved face could not be measured; re-export the model or import an STL",
     }
 }
 
@@ -136,10 +130,7 @@ pub fn loaded(coarse_mm: Option<f64>, unknown: bool) -> Option<f64> {
 /// chord (a hand-edited file) reads as none.
 #[must_use]
 pub fn chord_of(world: &World, entity: &Entity) -> Option<f64> {
-    entity
-        .entity_view(world)
-        .try_get::<&ReducedFidelity>(|r| r.chord_mm)
-        .and_then(step::coarse)
+    entity.entity_view(world).try_get::<&ReducedFidelity>(|r| r.chord_mm).and_then(step::coarse)
 }
 
 /// Write or clear the flag. For the import/update commands, the vouch
@@ -152,56 +143,29 @@ pub fn set(world: &World, entity: &Entity, coarse_mm: Option<f64>) {
 /// The recorded cause, traded with the mesh. Missing records keep the old law.
 #[must_use]
 pub fn file_tolerance_of(world: &World, entity: &Entity) -> bool {
-    entity
-        .entity_view(world)
-        .try_get::<&ReducedFidelity>(|r| r.file_tolerance)
-        .unwrap_or(false)
+    entity.entity_view(world).try_get::<&ReducedFidelity>(|r| r.file_tolerance).unwrap_or(false)
 }
 
 /// The recorded import cause (#4670).
 #[must_use]
 pub fn cause_of(world: &World, entity: &Entity) -> CoarseCause {
-    entity
-        .entity_view(world)
-        .try_get::<&ReducedFidelity>(|r| r.cause)
-        .unwrap_or_default()
+    entity.entity_view(world).try_get::<&ReducedFidelity>(|r| r.cause).unwrap_or_default()
 }
 
 /// Write the complete fidelity record; absent or unknown chords cannot widen.
-pub fn set_with_cause(
-    world: &World,
-    entity: &Entity,
-    coarse_mm: Option<f64>,
-    file_tolerance: bool,
-) {
-    set_with_reason(
-        world,
-        entity,
-        coarse_mm,
-        file_tolerance,
-        CoarseCause::General,
-    );
+pub fn set_with_cause(world: &World, entity: &Entity, coarse_mm: Option<f64>, file_tolerance: bool) {
+    set_with_reason(world, entity, coarse_mm, file_tolerance, CoarseCause::General);
 }
 
 /// Write the complete fidelity record including [`CoarseCause`] (#4670).
-pub fn set_with_reason(
-    world: &World,
-    entity: &Entity,
-    coarse_mm: Option<f64>,
-    file_tolerance: bool,
-    cause: CoarseCause,
-) {
+pub fn set_with_reason(world: &World, entity: &Entity, coarse_mm: Option<f64>, file_tolerance: bool, cause: CoarseCause) {
     let view = entity.entity_view(world);
     match coarse_mm.and_then(step::coarse) {
         Some(chord_mm) => {
             view.set(ReducedFidelity {
                 chord_mm,
                 file_tolerance: file_tolerance && !is_unknown(chord_mm),
-                cause: if is_unknown(chord_mm) {
-                    CoarseCause::General
-                } else {
-                    cause
-                },
+                cause: if is_unknown(chord_mm) { CoarseCause::General } else { cause },
             });
         }
         None => {
@@ -239,10 +203,7 @@ pub fn budget_of(world: &World, entity: &Entity) -> Option<u64> {
 /// silently re-meshes it at the default. `None` is the default budget.
 #[must_use]
 pub fn reimport_budget(world: &World, path: &std::path::Path, name: Option<&str>) -> Option<u64> {
-    if !matches!(
-        crate::geometry::import::format_from_path(path),
-        Ok(crate::geometry::import::Format::Step)
-    ) {
+    if !matches!(crate::geometry::import::format_from_path(path), Ok(crate::geometry::import::Format::Step)) {
         return None;
     }
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
@@ -280,32 +241,14 @@ fn coarse_source(world: &World, name: &str) -> Option<Coarse> {
     if let Some(c) = chord_of(world, &entity) {
         let hole = crate::mesh_open::hole_of(world, &entity).or_else(|| {
             is_unknown(c)
-                .then(|| {
-                    copied
-                        .as_deref()
-                        .and_then(|s| crate::mesh_open::hole_behind(world, s))
-                })
+                .then(|| copied.as_deref().and_then(|s| crate::mesh_open::hole_behind(world, s)))
                 .flatten()
         });
-        return Some((
-            copied.unwrap_or_else(|| name.to_string()),
-            c,
-            hole,
-            file_tolerance_of(world, &entity),
-            cause_of(world, &entity),
-        ));
+        return Some((copied.unwrap_or_else(|| name.to_string()), c, hole, file_tolerance_of(world, &entity), cause_of(world, &entity)));
     }
     let source = copied?;
     let src = model::find_by_name(world, &source)?;
-    chord_of(world, &src).map(|c| {
-        (
-            source,
-            c,
-            crate::mesh_open::hole_of(world, &src),
-            file_tolerance_of(world, &src),
-            cause_of(world, &src),
-        )
-    })
+    chord_of(world, &src).map(|c| (source, c, crate::mesh_open::hole_of(world, &src), file_tolerance_of(world, &src), cause_of(world, &src)))
 }
 
 /// The model a mesh's facets came from, its chord, and its hole when it
@@ -322,16 +265,11 @@ pub fn chord_behind(world: &World, source: &str) -> Option<f64> {
 /// The cause behind a named model or legacy stock copy.
 #[must_use]
 pub fn file_tolerance_behind(world: &World, name: &str) -> bool {
-    let Some(e) = model::find_by_name(world, name) else {
-        return false;
-    };
-    if chord_of(world, &e).is_some() {
-        return file_tolerance_of(world, &e);
-    }
+    let Some(e) = model::find_by_name(world, name) else { return false; };
+    if chord_of(world, &e).is_some() { return file_tolerance_of(world, &e); }
     match model::stock_def_of(world, &e) {
-        Some(StockShape::FromModel { source }) => {
-            model::find_by_name(world, &source).is_some_and(|src| file_tolerance_of(world, &src))
-        }
+        Some(StockShape::FromModel { source }) => model::find_by_name(world, &source)
+            .is_some_and(|src| file_tolerance_of(world, &src)),
         _ => false,
     }
 }
@@ -339,12 +277,8 @@ pub fn file_tolerance_behind(world: &World, name: &str) -> bool {
 /// The recorded import cause behind `name`, or behind its `FromModel` source (#4670).
 #[must_use]
 pub fn cause_behind(world: &World, name: &str) -> CoarseCause {
-    let Some(e) = model::find_by_name(world, name) else {
-        return CoarseCause::General;
-    };
-    if chord_of(world, &e).is_some() {
-        return cause_of(world, &e);
-    }
+    let Some(e) = model::find_by_name(world, name) else { return CoarseCause::General; };
+    if chord_of(world, &e).is_some() { return cause_of(world, &e); }
     match model::stock_def_of(world, &e) {
         Some(StockShape::FromModel { source }) => model::find_by_name(world, &source)
             .map_or(CoarseCause::General, |src| cause_of(world, &src)),
@@ -370,13 +304,7 @@ pub fn adopt_copies(world: &World) {
         if chord_of(world, &e).is_none()
             && let Some(c) = chord_of(world, &src)
         {
-            set_with_reason(
-                world,
-                &e,
-                Some(c),
-                file_tolerance_of(world, &src),
-                cause_of(world, &src),
-            );
+            set_with_reason(world, &e, Some(c), file_tolerance_of(world, &src), cause_of(world, &src));
         }
         if chord_of(world, &e).is_some_and(is_unknown)
             && crate::mesh_open::hole_of(world, &e).is_none()
@@ -410,23 +338,17 @@ pub fn excess_of(world: &World, name: &str) -> f64 {
 /// here instead of proving the source.
 #[must_use]
 pub fn stock_fidelity_known(world: &World, setup: Option<&str>) -> bool {
-    let Some(stock) = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup))
-    else {
+    let Some(stock) = model::find_by_name(world, &crate::setup::stock_entity_name(world, setup)) else {
         return true;
     };
     match model::stock_def_of(world, &stock) {
         // #1056: the chord lives on the source only - prove it is the source.
-        Some(StockShape::FromModel { source }) => {
-            model::find_by_name(world, &source).is_some_and(|src| {
-                match (
-                    model::facets_of(world, &stock),
-                    model::facets_of(world, &src),
-                ) {
-                    (Some(copy), Some(now)) => same_mesh(&copy, &now),
-                    _ => false,
-                }
-            })
-        }
+        Some(StockShape::FromModel { source }) => model::find_by_name(world, &source).is_some_and(|src| {
+            match (model::facets_of(world, &stock), model::facets_of(world, &src)) {
+                (Some(copy), Some(now)) => same_mesh(&copy, &now),
+                _ => false,
+            }
+        }),
         _ => true,
     }
 }
@@ -434,19 +356,14 @@ pub fn stock_fidelity_known(world: &World, setup: Option<&str>) -> bool {
 /// The two facet lists are one mesh: the same `Arc` (a copy `SetStock`
 /// took and nothing replaced), or the same count and every coordinate
 /// equal bit for bit. Empty is never a mesh.
-fn same_mesh(
-    a: &std::sync::Arc<[crate::geometry::Triangle]>,
-    b: &std::sync::Arc<[crate::geometry::Triangle]>,
-) -> bool {
+fn same_mesh(a: &std::sync::Arc<[crate::geometry::Triangle]>, b: &std::sync::Arc<[crate::geometry::Triangle]>) -> bool {
     if a.is_empty() || a.len() != b.len() {
         return false;
     }
     if std::sync::Arc::ptr_eq(a, b) {
         return true;
     }
-    let bits = |t: &crate::geometry::Triangle| {
-        [t.a, t.b, t.c].map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
-    };
+    let bits = |t: &crate::geometry::Triangle| [t.a, t.b, t.c].map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]);
     a.iter().zip(b.iter()).all(|(x, y)| bits(x) == bits(y))
 }
 
@@ -455,6 +372,7 @@ fn same_mesh(
 pub fn excess(chord_mm: f64) -> f64 {
     (chord_mm - step::CHORD_CAP).max(0.0)
 }
+
 
 mod law;
 mod report;

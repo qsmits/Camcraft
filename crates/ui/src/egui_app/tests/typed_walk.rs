@@ -12,9 +12,7 @@ type H = Harness<'static, ShellUi>;
 /// The window with the pocket page and 0.7 in its field; its commands stay in the
 /// queue, so that no control opens a dialog of the system.
 fn undrained() -> H {
-    let h = Harness::builder()
-        .with_size(Vec2::new(1280.0, 720.0))
-        .build_ui_state(frame_undrained, ShellUi::seeded());
+    let h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame_undrained, ShellUi::seeded());
     let mut h = pair_page_in(h, &POCKETS);
     h.state_mut().state.drain_actions();
     h.state_mut().dock.unfold(&Tab::Issues);
@@ -34,15 +32,7 @@ fn controls(h: &H) -> Vec<(String, egui::accesskit::ActionRequest)> {
         .map(|n| {
             let (target_node, target_tree) = n.locate();
             let name = format!("{:?} {:?}", n.role(), n.label().unwrap_or_default());
-            (
-                name,
-                egui::accesskit::ActionRequest {
-                    action,
-                    target_node,
-                    target_tree,
-                    data: None,
-                },
-            )
+            (name, egui::accesskit::ActionRequest { action, target_node, target_tree, data: None })
         })
         .collect()
 }
@@ -66,28 +56,17 @@ fn every_control_of_the_window_waits_for_the_typed_number() {
             h = undrained();
             find(&h)
         });
-        let Some((_, request)) = request else {
-            panic!("{name} is gone")
-        };
+        let Some((_, request)) = request else { panic!("{name} is gone") };
         let steps = h.state().state.history.done_len();
-        assert_eq!(
-            pocket_stepover(&h.state().state.op_ui.params),
-            2.0,
-            "{name}: 0.7 is only in the field"
-        );
-        h.input_mut()
-            .events
-            .push(egui::Event::AccessKitActionRequest(request));
+        assert_eq!(pocket_stepover(&h.state().state.op_ui.params), 2.0, "{name}: 0.7 is only in the field");
+        h.input_mut().events.push(egui::Event::AccessKitActionRequest(request));
         h.run_steps(1);
         let st = &h.state().state;
         let drafted = st.op_ui.name == "P1" && pocket_stepover(&st.op_ui.params) == 0.7;
-        let ran =
-            !st.pending.is_empty() || !st.op_page.left.is_empty() || st.history.done_len() != steps;
+        let ran = !st.pending.is_empty() || !st.op_page.left.is_empty() || st.history.done_len() != steps;
         let waits = crate::egui_app::fields::typed_first::forget_held(&h.ctx);
         if !drafted || ran || waits != 1 {
-            wrong.push(format!(
-                "{name}: in the draft {drafted}, something ran {ran}, {waits} waiting"
-            ));
+            wrong.push(format!("{name}: in the draft {drafted}, something ran {ran}, {waits} waiting"));
             h = undrained();
             continue;
         }

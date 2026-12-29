@@ -12,8 +12,7 @@ const BODIES_CRC_ERR: &str = "entry 'cache/bodies.bin': CRC-32 mismatch";
 const NO_EOCD_ERR: &str = "no ZIP end-of-directory record";
 const MODEL_SIZE_ERR: &str = "entry 'cache/model.json': 79654 bytes, the directory says 79653";
 const BAD_JSON_ERR: &str = "cache/model.json is not valid JSON";
-const STALE_DOC_ERR: &str =
-    "model cache is stale: its document digest does not match document.json";
+const STALE_DOC_ERR: &str = "model cache is stale: its document digest does not match document.json";
 const UNREAD_META: &str = "unread format-8 manifest string metadata";
 
 const BYTES_OUTCOMES: [DamagedOutcome; 48] = [

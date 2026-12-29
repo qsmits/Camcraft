@@ -7,11 +7,11 @@
 use crate::state::State;
 
 use super::cmd::{Cmd, text_of, tip_of};
-use super::gates::{browser_refusal, disabled_reason, enabled};
 use super::op_field_search::{self, FieldRef};
-use super::row_plan::{RowFacts, left_groups, run_group};
+use super::gates::{browser_refusal, disabled_reason, enabled};
 use super::run::run_cmd;
 use super::table;
+use super::row_plan::{RowFacts, left_groups, run_group};
 
 /// The most rows that the result list shows.
 pub(in crate::egui_app) const MAX_HITS: usize = 8;
@@ -63,11 +63,7 @@ fn entries(state: &State) -> Vec<Entry> {
                 Cmd::Activate(_) => continue,
                 other => {
                     if let Some(r) = table::row_of(other) {
-                        words.push_str(&format!(
-                            " {} {}",
-                            r.id.replace(['.', '_'], " "),
-                            r.menu_label.unwrap_or("")
-                        ));
+                        words.push_str(&format!(" {} {}", r.id.replace(['.', '_'], " "), r.menu_label.unwrap_or("")));
                         if let Some(m) = r.menu {
                             words.push(' ');
                             words.push_str(m.title());
@@ -75,12 +71,7 @@ fn entries(state: &State) -> Vec<Entry> {
                     }
                 }
             }
-            out.push(Entry {
-                cmd: c,
-                name,
-                path,
-                words: words.to_lowercase(),
-            });
+            out.push(Entry { cmd: c, name, path, words: words.to_lowercase() });
         }
     }
     for r in table::TABLE {
@@ -90,11 +81,7 @@ fn entries(state: &State) -> Vec<Entry> {
         }
         let name = text_of(r.cmd);
         // The bar has the File menu only: another title is the group of the command.
-        let path = if menu == table::Menu::File {
-            format!("{} › {}", menu.title(), r.menu_label.unwrap_or(r.label))
-        } else {
-            menu.title().to_owned()
-        };
+        let path = if menu == table::Menu::File { format!("{} › {}", menu.title(), r.menu_label.unwrap_or(r.label)) } else { menu.title().to_owned() };
         let words = format!(
             "{name} {} {} {} {}",
             menu.title(),
@@ -102,12 +89,7 @@ fn entries(state: &State) -> Vec<Entry> {
             r.menu_label.unwrap_or(""),
             r.id.replace(['.', '_'], " ")
         );
-        out.push(Entry {
-            cmd: r.cmd,
-            name,
-            path,
-            words: words.to_lowercase(),
-        });
+        out.push(Entry { cmd: r.cmd, name, path, words: words.to_lowercase() });
     }
     let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
     for (section, kinds) in super::menu_rows::sections(machine) {
@@ -119,12 +101,7 @@ fn entries(state: &State) -> Vec<Entry> {
             let name = text_of(c);
             let words = format!("{name} operations{}", kind_words(i));
             // The bar has the File menu only: show the section name without a menu prefix.
-            out.push(Entry {
-                cmd: c,
-                name,
-                path: section.label().to_owned(),
-                words: words.to_lowercase(),
-            });
+            out.push(Entry { cmd: c, name, path: section.label().to_owned(), words: words.to_lowercase() });
         }
     }
     out
@@ -132,11 +109,7 @@ fn entries(state: &State) -> Vec<Entry> {
 
 /// The words of a kind beside its caption: its full name and its section's.
 fn kind_words(i: usize) -> String {
-    camcraft_app::operation::KindInfo::ALL
-        .get(i)
-        .map_or_else(String::new, |k| {
-            format!(" {} {}", k.label, k.section.label())
-        })
+    camcraft_app::operation::KindInfo::ALL.get(i).map_or_else(String::new, |k| format!(" {} {}", k.label, k.section.label()))
 }
 
 /// Why a command cannot run now: the reason that its button gives.
@@ -147,11 +120,7 @@ fn why_of(c: Cmd, state: &State) -> Option<String> {
     let why = match (disabled_reason(c, state), browser_refusal(c, state)) {
         (Some(w), _) => w.to_owned(),
         (None, Some(w)) => w.to_owned(),
-        (None, None) => tip_of(c, state)
-            .split('\t')
-            .next()
-            .unwrap_or_default()
-            .to_owned(),
+        (None, None) => tip_of(c, state).split('\t').next().unwrap_or_default().to_owned(),
     };
     Some(why)
 }
@@ -184,9 +153,7 @@ pub(in crate::egui_app) fn hits(state: &State, query: &str) -> Vec<Hit> {
     // #6443: the open operation's fields come first.
     let (kind, fields) = op_field_search::find(state, &q);
     let field_hits = fields.into_iter().filter_map(|f| {
-        let ix = camcraft_app::operation::KindInfo::ALL
-            .iter()
-            .position(|k| Some(k.ty) == kind)?;
+        let ix = camcraft_app::operation::KindInfo::ALL.iter().position(|k| Some(k.ty) == kind)?;
         Some(Hit {
             cmd: Cmd::Create(ix),
             name: f.label.to_owned(),

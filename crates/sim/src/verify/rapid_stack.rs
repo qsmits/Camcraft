@@ -39,7 +39,7 @@
 //! where its path is the tip's, and it is read as each other tool (#9059).
 
 use super::laws::dist2_seg;
-use super::prior_traverse::{WideBand, wide_bands};
+use super::prior_traverse::{wide_bands, WideBand};
 use super::rapid_shadow::Shadow;
 use super::rest::Rest;
 use super::stock_top::top_within;
@@ -86,10 +86,7 @@ pub enum Reads {
 /// The trace of `m` and the height of its low end, when this law reads it. A
 /// rapid straight up starts where the move before it ended: nothing is new.
 fn trace(m: &Move, z_tol: f64, reads: Reads) -> Option<(Point2, Point2, f64)> {
-    if m.kind != MoveKind::Rapid
-        || !m.axis.is_none_or(|a| is_upright(&a))
-        || !(m.from.is_finite() && m.to.is_finite())
-    {
+    if m.kind != MoveKind::Rapid || !m.axis.is_none_or(|a| is_upright(&a)) || !(m.from.is_finite() && m.to.is_finite()) {
         return None;
     }
     let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
@@ -105,11 +102,8 @@ fn trace(m: &Move, z_tol: f64, reads: Reads) -> Option<(Point2, Point2, f64)> {
 /// and a path on the centre of its nose has its cutter alone.
 fn bands(cx: &VerifyContext, reads: Reads) -> Vec<WideBand> {
     // The mode says that the path is a turned one, not the nose alone (#9059).
-    let nose =
-        cx.mode == Mode::Envelope && cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
-    if matches!(cx.mode, Mode::Radial | Mode::Rotary | Mode::Revolve)
-        || reads == Reads::Stack && (nose || cx.mode == Mode::Undercut)
-    {
+    let nose = cx.mode == Mode::Envelope && cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0;
+    if matches!(cx.mode, Mode::Radial | Mode::Rotary | Mode::Revolve) || reads == Reads::Stack && (nose || cx.mode == Mode::Undercut) {
         return Vec::new();
     }
     // The tolerance never takes all of a thin cutter.
@@ -117,24 +111,13 @@ fn bands(cx: &VerifyContext, reads: Reads) -> Vec<WideBand> {
         let r = cx.tool.radius + cx.model_excess.max(0.0);
         (0.0, (r - cx.gouge_tol).max(0.5 * r))
     });
-    let wide = if nose {
-        Vec::new()
-    } else {
-        wide_bands(cx.tool, cx.cutter, cx.model_excess)
-    };
-    cutter
-        .into_iter()
-        .chain(wide.into_iter().map(|(above, r)| (above, r - cx.gouge_tol)))
-        .collect()
+    let wide = if nose { Vec::new() } else { wide_bands(cx.tool, cx.cutter, cx.model_excess) };
+    cutter.into_iter().chain(wide.into_iter().map(|(above, r)| (above, r - cx.gouge_tol))).collect()
 }
 
 /// [`rapid_suspects`] of the shank and the holder on a lateral rapid.
 #[must_use]
-pub fn rapid_stack_suspects(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    solid: Option<&[Triangle]>,
-) -> Vec<usize> {
+pub fn rapid_stack_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Triangle]>) -> Vec<usize> {
     rapid_suspects(path, cx, solid, Reads::Stack)
 }
 
@@ -142,24 +125,15 @@ pub fn rapid_stack_suspects(
 /// not clear (the module doc's first reading). Cheap: it reads no grid and
 /// no cut, so the caller cuts the program ahead only when a rapid is left.
 #[must_use]
-pub fn rapid_suspects(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    solid: Option<&[Triangle]>,
-    reads: Reads,
-) -> Vec<usize> {
+pub fn rapid_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Triangle]>, reads: Reads) -> Vec<usize> {
     let bands = bands(cx, reads);
     let mut shell: Option<bool> = None;
     let mut out = Vec::new();
     for (i, m) in path.moves.iter().enumerate() {
-        let Some(at) = trace(m, cx.z_tol, reads) else {
-            continue;
-        };
+        let Some(at) = trace(m, cx.z_tol, reads) else { continue };
         let clear = bands.iter().all(|&band| {
             over_the_top(cx, at, band)
-                || solid
-                    .filter(|s| *shell.get_or_insert_with(|| closed_shell(s)))
-                    .is_some_and(|s| clears(cx, at, band, s))
+                || solid.filter(|s| *shell.get_or_insert_with(|| closed_shell(s))).is_some_and(|s| clears(cx, at, band, s))
         });
         if !clear {
             out.push(i);
@@ -170,13 +144,7 @@ pub fn rapid_suspects(
 
 /// [`rapid_unproved`] of the shank and the holder on a lateral rapid.
 #[must_use]
-pub fn rapid_stack_unproved(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    solids: &[Vec<Triangle>],
-    error: f64,
-    suspects: &[usize],
-) -> Vec<usize> {
+pub fn rapid_stack_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<Triangle>], error: f64, suspects: &[usize]) -> Vec<usize> {
     rapid_unproved(path, cx, solids, error, suspects, Reads::Stack)
 }
 
@@ -186,35 +154,16 @@ pub fn rapid_stack_unproved(
 /// stock. A solid that is no closed shell, no solid at all, and an error that
 /// is no number prove nothing: each suspect stays.
 #[must_use]
-pub fn rapid_unproved(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    solids: &[Vec<Triangle>],
-    error: f64,
-    suspects: &[usize],
-    reads: Reads,
-) -> Vec<usize> {
-    if suspects.is_empty()
-        || solids.is_empty()
-        || !(error.is_finite() && error >= 0.0)
-        || !solids.iter().all(|s| closed_shell(s))
-    {
+pub fn rapid_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<Triangle>], error: f64, suspects: &[usize], reads: Reads) -> Vec<usize> {
+    if suspects.is_empty() || solids.is_empty() || !(error.is_finite() && error >= 0.0) || !solids.iter().all(|s| closed_shell(s)) {
         return suspects.to_vec();
     }
-    let cx = &VerifyContext {
-        model_excess: cx.model_excess.max(0.0) + error,
-        ..cx.clone()
-    };
+    let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
     let bands = bands(cx, reads);
     let clear = |i: usize| {
-        path.moves
-            .get(i)
-            .and_then(|m| trace(m, cx.z_tol, reads))
-            .is_some_and(|at| {
-                bands.iter().all(|&band| {
-                    over_the_top(cx, at, band) || solids.iter().all(|s| clears(cx, at, band, s))
-                })
-            })
+        path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)).is_some_and(|at| {
+            bands.iter().all(|&band| over_the_top(cx, at, band) || solids.iter().all(|s| clears(cx, at, band, s)))
+        })
     };
     suspects.iter().copied().filter(|&i| !clear(i)).collect()
 }
@@ -226,22 +175,13 @@ pub fn closed_solids(solids: &[Vec<Triangle>]) -> bool {
 }
 
 /// No column stands over the stock top.
-pub(super) fn over_the_top(
-    cx: &VerifyContext,
-    (_, _, low): (Point2, Point2, f64),
-    (above, _): WideBand,
-) -> bool {
+pub(super) fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
     low - cx.model_excess.max(0.0) + above >= cx.stock_top_z - cx.z_tol
 }
 
 /// Whether a band rides over each facet of the closed shell `solid` under its
 /// capsule, or no facet comes near it.
-pub(super) fn clears(
-    cx: &VerifyContext,
-    (a, b, low): (Point2, Point2, f64),
-    (above, r): WideBand,
-    solid: &[Triangle],
-) -> bool {
+pub(super) fn clears(cx: &VerifyContext, (a, b, low): (Point2, Point2, f64), (above, r): WideBand, solid: &[Triangle]) -> bool {
     let h = low - cx.model_excess.max(0.0) + above;
     h.is_finite() && r.is_finite() && top_near(solid, a, b, r).is_none_or(|top| h >= top - cx.z_tol)
 }
@@ -250,21 +190,12 @@ pub(super) fn clears(
 /// of half-width `r` about it; `None` when no facet comes that near.
 fn top_near(solid: &[Triangle], a: Point2, b: Point2, r: f64) -> Option<f64> {
     let r = r.max(0.0);
-    let near = solid
-        .iter()
-        .filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some());
+    let near = solid.iter().filter(|t| top_within(&[std::slice::from_ref(*t)], (a, b), r).is_some());
     top_over(near, a, b, r)
 }
 
 /// [`rapid_hits`] of the shank and the holder on a lateral rapid.
-pub fn rapid_stack_hits(
-    path: &Toolpath,
-    cx: &VerifyContext,
-    bodies: &[std::ops::Range<usize>],
-    suspects: &[usize],
-    stock: &StandingStock<'_>,
-    warns: &mut Vec<Warning>,
-) {
+pub fn rapid_stack_hits(path: &Toolpath, cx: &VerifyContext, bodies: &[std::ops::Range<usize>], suspects: &[usize], stock: &StandingStock<'_>, warns: &mut Vec<Warning>) {
     rapid_hits(path, cx, bodies, (suspects, Reads::Stack), stock, warns);
 }
 
@@ -288,43 +219,23 @@ pub fn rapid_hits(
             _ => None,
         })
         .collect();
-    let open: Vec<usize> = suspects
-        .iter()
-        .copied()
-        .filter(|i| !named.contains(i))
-        .collect();
+    let open: Vec<usize> = suspects.iter().copied().filter(|i| !named.contains(i)).collect();
     if open.is_empty() {
         return;
     }
     let bands = bands(cx, reads);
     let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
     // An open shell bounds nothing: the raw stock then stands to its cap.
-    let stock = &StandingStock {
-        solid: stock
-            .solid
-            .filter(|s| stock.prior.is_none() && closed_shell(s)),
-        ..*stock
-    };
+    let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
     for i in open {
-        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)) else {
-            continue;
-        };
+        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)) else { continue };
         let tip = low - cx.model_excess.max(0.0);
         if let Some(n) = bands.iter().enumerate().position(|(n, &(above, r))| {
             let conical = reads == Reads::Whole && n == 0;
             meets(&rest, stock, i, (a, b), (tip + above, r), conical)
         }) {
             let cutter = reads == Reads::Whole && n == 0;
-            warns.push(if cutter {
-                Warning::RapidInStock { at: i }
-            } else {
-                Warning::ShankHit {
-                    at: i,
-                    part: false,
-                    point: None,
-                    short_mm: 0.0,
-                }
-            });
+            warns.push(if cutter { Warning::RapidInStock { at: i } } else { Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 } });
         }
     }
 }
@@ -344,12 +255,7 @@ fn min_dist_cell_to_seg(c: Point2, half: f64, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
     let mut hits = true;
-    for (p, q) in [
-        (-dx, a.x - x0),
-        (dx, x1 - a.x),
-        (-dy, a.y - y0),
-        (dy, y1 - a.y),
-    ] {
+    for (p, q) in [(-dx, a.x - x0), (dx, x1 - a.x), (-dy, a.y - y0), (dy, y1 - a.y)] {
         if p == 0.0 {
             if q < 0.0 {
                 hits = false;
@@ -357,11 +263,7 @@ fn min_dist_cell_to_seg(c: Point2, half: f64, a: Point2, b: Point2) -> f64 {
             }
         } else {
             let t = q / p;
-            if p < 0.0 {
-                t0 = t0.max(t);
-            } else {
-                t1 = t1.min(t);
-            }
+            if p < 0.0 { t0 = t0.max(t); } else { t1 = t1.min(t); }
             if t0 > t1 {
                 hits = false;
                 break;
@@ -374,12 +276,7 @@ fn min_dist_cell_to_seg(c: Point2, half: f64, a: Point2, b: Point2) -> f64 {
     let into = |q: Point2| Point2::new(q.x.clamp(x0, x1), q.y.clamp(y0, y1));
     let dist2 = |p: Point2, q: Point2| (p.x - q.x).powi(2) + (p.y - q.y).powi(2);
     let mut d2 = dist2(a, into(a)).min(dist2(b, into(b)));
-    for corner in [
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ] {
+    for corner in [Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)] {
         d2 = d2.min(dist2_seg(corner, a, b));
     }
     d2.sqrt()
@@ -389,14 +286,7 @@ fn min_dist_cell_to_seg(c: Point2, half: f64, a: Point2, b: Point2) -> f64 {
 /// stands before move `at`, along the trace `a`-`b`. When `conical` is true
 /// and `cx.cutter` is present, each cell is checked at its lowest cutter
 /// height (`h + cutter.lift_at(...)`) rather than the flat tip height `h`.
-fn meets(
-    rest: &Rest,
-    stock: &StandingStock<'_>,
-    at: usize,
-    (a, b): (Point2, Point2),
-    (h, r): (f64, f64),
-    conical: bool,
-) -> bool {
+fn meets(rest: &Rest, stock: &StandingStock<'_>, at: usize, (a, b): (Point2, Point2), (h, r): (f64, f64), conical: bool) -> bool {
     let cx = rest.cx();
     if h >= cx.stock_top_z - cx.z_tol {
         return false;
@@ -406,35 +296,17 @@ fn meets(
         return true;
     }
     let lattice = match stock.prior {
-        Some(p) => Lattice {
-            x0: p.origin().x,
-            y0: p.origin().y,
-            cell: p.cell(),
-            nx: p.nx() as f64,
-            ny: p.ny() as f64,
-        },
+        Some(p) => Lattice { x0: p.origin().x, y0: p.origin().y, cell: p.cell(), nx: p.nx() as f64, ny: p.ny() as f64 },
         // An eighth of the cutter's radius, the side that the grid of the
         // program ahead has, laid over the capsule's own box.
         None => {
             let cell = (cx.tool.radius / 8.0).clamp(0.05, 1.0);
             let (x0, y0) = (a.x.min(b.x) - r, a.y.min(b.y) - r);
             let n = |lo: f64, hi: f64| ((hi + r - lo) / cell).ceil().max(1.0);
-            Lattice {
-                x0,
-                y0,
-                cell,
-                nx: n(x0, a.x.max(b.x)),
-                ny: n(y0, a.y.max(b.y)),
-            }
+            Lattice { x0, y0, cell, nx: n(x0, a.x.max(b.x)), ny: n(y0, a.y.max(b.y)) }
         }
     };
-    let Lattice {
-        x0,
-        y0,
-        cell,
-        nx,
-        ny,
-    } = lattice;
+    let Lattice { x0, y0, cell, nx, ny } = lattice;
     if !(cell > 0.0 && cell.is_finite() && x0.is_finite() && y0.is_finite()) {
         return true;
     }
@@ -448,26 +320,17 @@ fn meets(
     }
     // The raw stock's top under this band, for a path with no grid ahead.
     let raw = match (stock.prior, stock.solid) {
-        (None, Some(s)) => {
-            top_near(s, a, b, r).map_or(f64::NEG_INFINITY, |t| t.min(cx.stock_top_z))
-        }
+        (None, Some(s)) => top_near(s, a, b, r).map_or(f64::NEG_INFINITY, |t| t.min(cx.stock_top_z)),
         _ => cx.stock_top_z,
     };
-    let in_stock = |q: Point2| {
-        stock
-            .outline
-            .map_or_else(|| rest.in_stock(q), |o| o.contains(q))
-    };
+    let in_stock = |q: Point2| stock.outline.map_or_else(|| rest.in_stock(q), |o| o.contains(q));
     let half = cell * 0.5;
     let excess = cx.model_excess.max(0.0);
     let cutter = conical.then(|| super::Cutter::judged(cx.tool, cx.cutter));
     // A height that is no number is stock.
     let over_at = |z: f64, level: f64| z.partial_cmp(&(level + cx.z_tol)).is_none_or(|o| o.is_gt());
     // With no grid ahead the lattice is the capsule's own box, all of it read.
-    let shadow = stock
-        .facets
-        .filter(|_| stock.prior.is_none() && over_at(raw, h))
-        .map(|f| Shadow::of(f, (x0, y0), cell, (nx as usize, ny as usize)));
+    let shadow = stock.facets.filter(|_| stock.prior.is_none() && over_at(raw, h)).map(|f| Shadow::of(f, (x0, y0), cell, (nx as usize, ny as usize)));
     (iy0 as usize..iy1 as usize).any(|iy| {
         (ix0 as usize..ix1 as usize).any(|ix| {
             let c = Point2::new(x0 + (ix as f64 + 0.5) * cell, y0 + (iy as f64 + 0.5) * cell);
@@ -475,9 +338,7 @@ fn meets(
                 return false; // the capsule does not reach the cell
             };
             let cell_h = match cutter {
-                Some(cut) => {
-                    h + cut.lift_at((min_dist_cell_to_seg(c, half, a, b) - excess).max(0.0))
-                }
+                Some(cut) => h + cut.lift_at((min_dist_cell_to_seg(c, half, a, b) - excess).max(0.0)),
                 None => h,
             };
             let standing = match stock.prior {
@@ -509,40 +370,24 @@ fn meets(
 /// taken at a corner of the square or at an end of the segment. Where they
 /// meet, one of these points is within a quarter of a cell of the trace.
 fn reached(c: Point2, half: f64, (a, b): (Point2, Point2), r: f64) -> Option<Point2> {
-    let into = |q: Point2| {
-        Point2::new(
-            q.x.clamp(c.x - half, c.x + half),
-            q.y.clamp(c.y - half, c.y + half),
-        )
-    };
+    let into = |q: Point2| Point2::new(q.x.clamp(c.x - half, c.x + half), q.y.clamp(c.y - half, c.y + half));
     let dropped = |p: &Point2| dist2_seg(*p, a, b) > r * r;
     let near = into(nearest(c, a, b));
     if !dropped(&near) {
         return Some(near);
     }
     let corner = |x: f64, y: f64| Point2::new(c.x + x, c.y + y);
-    [
-        corner(-half, -half),
-        corner(half, -half),
-        corner(half, half),
-        corner(-half, half),
-        into(a),
-        into(b),
-    ]
-    .into_iter()
-    .filter(|p| !dropped(p))
-    .min_by(|p, q| dist2_seg(*p, a, b).total_cmp(&dist2_seg(*q, a, b)))
+    [corner(-half, -half), corner(half, -half), corner(half, half), corner(-half, half), into(a), into(b)]
+        .into_iter()
+        .filter(|p| !dropped(p))
+        .min_by(|p, q| dist2_seg(*p, a, b).total_cmp(&dist2_seg(*q, a, b)))
 }
 
 /// The point of the segment `a`-`b` nearest to `q`.
 fn nearest(q: Point2, a: Point2, b: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     Point2::new(a.x + dx * t, a.y + dy * t)
 }
 

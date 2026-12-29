@@ -160,18 +160,9 @@ impl Model {
 
 fn round_face(spec: &Spec, r: f64) -> FaceKind {
     if spec.taper == 0.0 {
-        FaceKind::Cylinder {
-            origin: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            radius: r,
-        }
+        FaceKind::Cylinder { origin: [0.0, 0.0, 0.0], axis: [0.0, 0.0, 1.0], radius: r }
     } else {
-        FaceKind::Cone {
-            origin: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            radius_at_origin: r,
-            half_angle: spec.taper.atan(),
-        }
+        FaceKind::Cone { origin: [0.0, 0.0, 0.0], axis: [0.0, 0.0, 1.0], radius_at_origin: r, half_angle: spec.taper.atan() }
     }
 }
 
@@ -180,12 +171,7 @@ fn strips(spec: &Spec) -> Vec<(f64, f64, u32)> {
     let mut out = Vec::new();
     for s in 0..spec.starts {
         let mut at = s as f64 * spec.pitch;
-        for (w, face) in [
-            (spec.root_w, ROOT),
-            (spec.flank_a, FLANK_A),
-            (spec.crest_w, CREST),
-            (spec.flank_b, FLANK_B),
-        ] {
+        for (w, face) in [(spec.root_w, ROOT), (spec.flank_a, FLANK_A), (spec.crest_w, CREST), (spec.flank_b, FLANK_B)] {
             if w > 1e-12 {
                 out.push((at, w, face));
             }
@@ -200,19 +186,9 @@ pub fn thread(spec: &Spec) -> Model {
     let mut m = Model::default();
     let (z0, z1) = (spec.z0, spec.z0 + spec.length);
     m.faces = vec![
-        FaceKind::Plane {
-            origin: [0.0, 0.0, z0],
-            normal: [0.0, 0.0, -1.0],
-        },
-        FaceKind::Plane {
-            origin: [0.0, 0.0, z1],
-            normal: [0.0, 0.0, 1.0],
-        },
-        FaceKind::Cylinder {
-            origin: [0.0, 0.0, 0.0],
-            axis: [0.0, 0.0, 1.0],
-            radius: spec.outer,
-        },
+        FaceKind::Plane { origin: [0.0, 0.0, z0], normal: [0.0, 0.0, -1.0] },
+        FaceKind::Plane { origin: [0.0, 0.0, z1], normal: [0.0, 0.0, 1.0] },
+        FaceKind::Cylinder { origin: [0.0, 0.0, 0.0], axis: [0.0, 0.0, 1.0], radius: spec.outer },
         round_face(spec, spec.major / 2.0),
         round_face(spec, spec.minor / 2.0),
         FaceKind::Spline,
@@ -235,11 +211,7 @@ pub fn thread(spec: &Spec) -> Model {
         }
     }
     let vid = |c: usize, row: usize| -> u32 {
-        if row == nrow {
-            ((c + spec.segs) * nrow) as u32
-        } else {
-            (c * nrow + row) as u32
-        }
+        if row == nrow { ((c + spec.segs) * nrow) as u32 } else { (c * nrow + row) as u32 }
     };
     let mut crest_faces = std::collections::BTreeMap::new();
     let mut raw = Vec::new();
@@ -253,12 +225,7 @@ pub fn thread(spec: &Spec) -> Model {
             } else {
                 face
             };
-            let (a, b, cc, dd) = (
-                vid(c, row),
-                vid(c + 1, row),
-                vid(c + 1, row + 1),
-                vid(c, row + 1),
-            );
+            let (a, b, cc, dd) = (vid(c, row), vid(c + 1, row), vid(c + 1, row + 1), vid(c, row + 1));
             // Wound so that the normal points to the axis (outward of the tube).
             if spec.external {
                 raw.push(([a, b, cc], face));
@@ -278,15 +245,9 @@ pub fn thread(spec: &Spec) -> Model {
         clip::disk(&mut m, &hi, z1, TOP, true);
     } else if spec.floor {
         // The floor faces up into the hole; a cap closes the solid below.
-        m.faces[BOTTOM as usize] = FaceKind::Plane {
-            origin: [0.0, 0.0, z0],
-            normal: [0.0, 0.0, 1.0],
-        };
+        m.faces[BOTTOM as usize] = FaceKind::Plane { origin: [0.0, 0.0, z0], normal: [0.0, 0.0, 1.0] };
         let cap = m.faces.len() as u32;
-        m.faces.push(FaceKind::Plane {
-            origin: [0.0, 0.0, z0 - 2.0],
-            normal: [0.0, 0.0, -1.0],
-        });
+        m.faces.push(FaceKind::Plane { origin: [0.0, 0.0, z0 - 2.0], normal: [0.0, 0.0, -1.0] });
         clip::disk(&mut m, &lo, z0, BOTTOM, true);
         let a = clip::ring(&mut m, spec.outer, spec.segs, z0 - 2.0);
         clip::disk(&mut m, &a, z0 - 2.0, cap, false);
@@ -304,32 +265,11 @@ pub fn thread(spec: &Spec) -> Model {
 /// from 5 to 10, in a tube of outer radius `outer`.
 pub fn stepped_bore(r1: f64, r2: f64, outer: f64, segs: usize) -> Model {
     let z = [0.0, 5.0, 10.0];
-    let cyl = |r: f64| FaceKind::Cylinder {
-        origin: [0.0, 0.0, 0.0],
-        axis: [0.0, 0.0, 1.0],
-        radius: r,
-    };
-    let plane = |h: f64, up: f64| FaceKind::Plane {
-        origin: [0.0, 0.0, h],
-        normal: [0.0, 0.0, up],
-    };
-    let faces = vec![
-        plane(0.0, -1.0),
-        cyl(r1),
-        plane(5.0, 1.0),
-        cyl(r2),
-        plane(10.0, 1.0),
-        cyl(outer),
-    ];
+    let cyl = |r: f64| FaceKind::Cylinder { origin: [0.0, 0.0, 0.0], axis: [0.0, 0.0, 1.0], radius: r };
+    let plane = |h: f64, up: f64| FaceKind::Plane { origin: [0.0, 0.0, h], normal: [0.0, 0.0, up] };
+    let faces = vec![plane(0.0, -1.0), cyl(r1), plane(5.0, 1.0), cyl(r2), plane(10.0, 1.0), cyl(outer)];
     // The closed profile in (r, z), one face per segment.
-    let profile = [
-        (r1, z[0]),
-        (r1, z[1]),
-        (r2, z[1]),
-        (r2, z[2]),
-        (outer, z[2]),
-        (outer, z[0]),
-    ];
+    let profile = [(r1, z[0]), (r1, z[1]), (r2, z[1]), (r2, z[2]), (outer, z[2]), (outer, z[0])];
     let seg_face = [1u32, 2, 3, 4, 5, 0];
     clip::revolve(faces, &profile, &seg_face, segs)
 }

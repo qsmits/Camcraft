@@ -18,8 +18,7 @@ use camcraft_app::accessory::Accessory;
 use camcraft_app::accessory::jaw::JawSpec;
 use camcraft_app::accessory::nest::{Nest, NestShape};
 use camcraft_app::commands::{
-    AccessoryPlacement, AddTool, CreateOperation, GenerateOperation, History, InsertAccessory,
-    InsertVise, SetStock, VisePlacement,
+    AccessoryPlacement, AddTool, CreateOperation, GenerateOperation, History, InsertAccessory, InsertVise, SetStock, VisePlacement,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
@@ -61,43 +60,15 @@ fn job(size: &str, width: f64, quarter: bool) -> Job {
 fn job_parts(size: &str, width: f64, quarter: bool, soft: bool, nest: Option<f64>) -> Job {
     let world = new_world();
     let mut h = History::default();
-    let (dx, dy) = if quarter {
-        (2.0 * HALF, 60.0)
-    } else {
-        (60.0, 2.0 * HALF)
-    };
-    let at = Location {
-        pos: Point3::ZERO,
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, StockShape::Box { dx, dy, dz: TALL }, at).expect("stock"),
-    );
-    let opening = if soft {
-        2.0 * (HALF + THICK)
-    } else {
-        2.0 * HALF
-    };
-    let p = vise::size(size)
-        .expect(size)
-        .half_open()
-        .with_opening(opening);
-    let mut j = Job {
-        world,
-        h,
-        vise: String::new(),
-        quarter,
-    };
+    let (dx, dy) = if quarter { (2.0 * HALF, 60.0) } else { (60.0, 2.0 * HALF) };
+    let at = Location { pos: Point3::ZERO, ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx, dy, dz: TALL }, at).expect("stock"));
+    let opening = if soft { 2.0 * (HALF + THICK) } else { 2.0 * HALF };
+    let p = vise::size(size).expect(size).half_open().with_opening(opening);
+    let mut j = Job { world, h, vise: String::new(), quarter };
     // The frame of a vise with a fixed jaw is at that jaw.
     let y = if size == FIXED { 0.5 * opening } else { 0.0 };
-    let cmd = InsertVise::new(
-        &j.world,
-        &p,
-        None,
-        VisePlacement::At(j.spot(0.0, y, 0.0, 0.0)),
-    )
-    .expect("vise");
+    let cmd = InsertVise::new(&j.world, &p, None, VisePlacement::At(j.spot(0.0, y, 0.0, 0.0))).expect("vise");
     j.vise = cmd.name().to_owned();
     j.h.execute(&j.world, cmd);
     if soft {
@@ -106,12 +77,7 @@ fn job_parts(size: &str, width: f64, quarter: bool, soft: bool, nest: Option<f64
                 (true, Some(depth)) => JawSpec {
                     nest: Some(Nest {
                         shape: NestShape::Outline {
-                            loops: vec![vec![
-                                [-10.0, 0.0],
-                                [10.0, 0.0],
-                                [10.0, 15.0],
-                                [-10.0, 15.0],
-                            ]],
+                            loops: vec![vec![[-10.0, 0.0], [10.0, 0.0], [10.0, 15.0], [-10.0, 15.0]]],
                         },
                         depth,
                         clearance: 0.0,
@@ -120,12 +86,7 @@ fn job_parts(size: &str, width: f64, quarter: bool, soft: bool, nest: Option<f64
                 },
                 _ => JawSpec::default(),
             };
-            let soft = Accessory::SoftJaw {
-                width,
-                height: UNDER + 10.0,
-                thickness: THICK,
-                spec,
-            };
+            let soft = Accessory::SoftJaw { width, height: UNDER + 10.0, thickness: THICK, spec };
             let at = j.spot(0.0, side * HALF, 0.0, deg);
             j.insert(&soft, at);
         }
@@ -138,21 +99,13 @@ impl Job {
     /// over the floor of the vise, turned by `deg`.
     fn spot(&self, x: f64, y: f64, up: f64, deg: f64) -> Location {
         let z = up - UNDER;
-        let (pos, deg) = if self.quarter {
-            (Point3::new(-y, x, z), deg + 90.0)
-        } else {
-            (Point3::new(x, y, z), deg)
-        };
+        let (pos, deg) = if self.quarter { (Point3::new(-y, x, z), deg + 90.0) } else { (Point3::new(x, y, z), deg) };
         let half = 0.5 * deg.to_radians();
-        Location {
-            pos,
-            rot: [0.0, 0.0, half.sin(), half.cos()],
-        }
+        Location { pos, rot: [0.0, 0.0, half.sin(), half.cos()] }
     }
 
     fn insert(&mut self, what: &Accessory, at: Location) -> String {
-        let cmd = InsertAccessory::new(&self.world, what, None, AccessoryPlacement::At(at))
-            .expect("accessory");
+        let cmd = InsertAccessory::new(&self.world, what, None, AccessoryPlacement::At(at)).expect("accessory");
         let name = cmd.name().to_owned();
         self.h.execute(&self.world, cmd);
         name
@@ -161,44 +114,24 @@ impl Job {
     /// A block of `length` x `width` on the floor of the vise, as high as the
     /// parallels it stands in for.
     fn block(&mut self, length: f64, width: f64, at: Location) -> String {
-        self.insert(
-            &Accessory::Block {
-                length,
-                width,
-                height: UNDER,
-            },
-            at,
-        )
+        self.insert(&Accessory::Block { length, width, height: UNDER }, at)
     }
 
     fn found(&self) -> Vec<(Level, String)> {
-        seat_check::findings(&self.world)
-            .into_iter()
-            .map(|f| (f.level, f.what))
-            .collect()
+        seat_check::findings(&self.world).into_iter().map(|f| (f.level, f.what)).collect()
     }
 
     /// The one hold, in words.
     fn hold(&self) -> String {
         let mut found = self.found();
-        assert!(
-            found.len() == 1 && found[0].0 == Level::Hold,
-            "one hold: {found:?}"
-        );
+        assert!(found.len() == 1 && found[0].0 == Level::Hold, "one hold: {found:?}");
         found.remove(0).1
     }
 
     /// What the post says of a 6 mm through hole at `y` across the jaws.
     fn hole(&mut self, y: f64) -> Result<String, String> {
-        let tool = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "DR-0600")
-            .map(|(_, t)| t)
-            .expect("catalog");
-        self.h.execute(
-            &self.world,
-            AddTool::new(&self.world, "DR-0600", tool).expect("tool"),
-        );
+        let tool = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog");
+        self.h.execute(&self.world, AddTool::new(&self.world, "DR-0600", tool).expect("tool"));
         let at = self.spot(0.0, y, UNDER, 0.0).pos;
         let xy = Point2::new(at.x, at.y);
         let params = OpParams::Drill {
@@ -213,27 +146,13 @@ impl Job {
             dwell: 0.0,
             feed: 180.0,
             plunge_feed: 180.0,
-            holes: vec![Hole {
-                xy,
-                radius: 3.0,
-                entry_z: TALL,
-                floor_z: 0.0,
-                through: true,
-                stepped: false,
-            }],
+            holes: vec![Hole { xy, radius: 3.0, entry_z: TALL, floor_z: 0.0, through: true, stepped: false }],
             cross: Vec::new(),
             picks: Default::default(),
             deep_peck: None,
         };
-        self.h.execute(
-            &self.world,
-            CreateOperation::new(&self.world, "Drill1", "DR-0600", SrcRef::Stock, params)
-                .expect("drill"),
-        );
-        self.h.execute(
-            &self.world,
-            GenerateOperation::new(&self.world, "Drill1").expect("path"),
-        );
+        self.h.execute(&self.world, CreateOperation::new(&self.world, "Drill1", "DR-0600", SrcRef::Stock, params).expect("drill"));
+        self.h.execute(&self.world, GenerateOperation::new(&self.world, "Drill1").expect("path"));
         posting::post_setup_unwritten(&self.world).map(|p| p.program)
     }
 }
@@ -243,26 +162,15 @@ impl Job {
 /// real one, so the post is held and the text names the block and the jaw.
 #[test]
 fn a_block_that_stands_in_a_soft_jaw_holds_the_post() {
-    for (size, quarter) in [
-        (FIXED, false),
-        (CENTRED, false),
-        (FIXED, true),
-        (CENTRED, true),
-    ] {
+    for (size, quarter) in [(FIXED, false), (CENTRED, false), (FIXED, true), (CENTRED, true)] {
         for side in [1.0, -1.0] {
             let case = format!("{size}, side {side}, turned {quarter}");
             let mut j = job(size, 100.0, quarter);
             let block = j.block(30.0, 8.0, j.spot(0.0, side * 24.0, 0.0, 0.0));
             let said = j.hold();
-            assert!(
-                said.contains(&block) && said.contains("6.000 mm in the soft jaw"),
-                "{case}: {said}"
-            );
+            assert!(said.contains(&block) && said.contains("6.000 mm in the soft jaw"), "{case}: {said}");
             let why = j.hole(-side * 15.5).expect_err("the post went through");
-            assert!(
-                why.contains(&block) && why.contains("in the soft jaw"),
-                "{case}: {why}"
-            );
+            assert!(why.contains(&block) && why.contains("in the soft jaw"), "{case}: {why}");
         }
     }
 }
@@ -274,32 +182,21 @@ fn a_turned_block_that_stands_in_a_soft_jaw_holds_the_post() {
     let mut j = job(CENTRED, 100.0, false);
     let block = j.block(30.0, 8.0, j.spot(0.0, 24.0, 0.0, 90.0));
     let said = j.hold();
-    assert!(
-        said.contains(&block) && said.contains("17.000 mm in the soft jaw"),
-        "{said}"
-    );
+    assert!(said.contains(&block) && said.contains("17.000 mm in the soft jaw"), "{said}");
 }
 
 /// The right place: no finding, also for a block that is turned. A hole beside
 /// the block that lies along the jaws posts.
 #[test]
 fn a_block_between_the_soft_jaws_is_no_finding() {
-    for (size, quarter) in [
-        (FIXED, false),
-        (CENTRED, false),
-        (FIXED, true),
-        (CENTRED, true),
-    ] {
+    for (size, quarter) in [(FIXED, false), (CENTRED, false), (FIXED, true), (CENTRED, true)] {
         for (length, width, deg) in [(30.0, 8.0, 0.0), (30.0, 8.0, 90.0), (40.0, 8.0, 90.0)] {
             let case = format!("{size}, {length} x {width} at {deg}, turned {quarter}");
             let mut j = job(size, 100.0, quarter);
             j.block(length, width, j.spot(0.0, 0.0, 0.0, deg));
             assert!(j.found().is_empty(), "{case}: {:?}", j.found());
             if deg == 0.0 {
-                assert!(
-                    j.hole(15.5).expect("clear of the block").contains("M30"),
-                    "{case}"
-                );
+                assert!(j.hole(15.5).expect("clear of the block").contains("M30"), "{case}");
             }
         }
     }
@@ -314,12 +211,8 @@ fn reviewer_9669_rotated_block_with_centre_past_the_jaw_is_not_lost() {
     let block = j.block(80.0, 8.0, j.spot(0.0, 45.0, 0.0, 90.0));
     let found = j.found();
     let posted = j.hole(-15.5);
-    assert!(
-        found
-            .iter()
-            .any(|(level, what)| *level == Level::Hold && what.contains(&block)),
-        "block={block}, findings={found:?}, post={posted:?}"
-    );
+    assert!(found.iter().any(|(level, what)| *level == Level::Hold && what.contains(&block)),
+        "block={block}, findings={found:?}, post={posted:?}");
 }
 
 /// #9669: a block with no stock over it is kept for the reading of its place,
@@ -332,12 +225,7 @@ fn a_block_wholly_in_the_soft_jaw_holds_the_post() {
         j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
         let block = j.block(30.0, 8.0, j.spot(0.0, y, 0.0, 0.0));
         let found = j.found();
-        assert!(
-            found
-                .iter()
-                .any(|(l, what)| *l == Level::Hold && what.contains(&block)),
-            "at {y}: {found:?}"
-        );
+        assert!(found.iter().any(|(l, what)| *l == Level::Hold && what.contains(&block)), "at {y}: {found:?}");
         assert!(j.hole(-15.5).is_err(), "at {y}: the post went through");
     }
 }
@@ -347,25 +235,13 @@ fn a_block_wholly_in_the_soft_jaw_holds_the_post() {
 /// whichever way its sizes are typed.
 #[test]
 fn a_block_that_reaches_a_soft_jaw_from_its_end_holds_the_post() {
-    for (length, width, soft, x, deg) in [
-        (80.0, 8.0, 100.0, 85.0, 0.0),
-        (8.0, 80.0, 100.0, 85.0, 90.0),
-        (50.0, 50.0, 125.0, 90.0, 45.0),
-    ] {
+    for (length, width, soft, x, deg) in [(80.0, 8.0, 100.0, 85.0, 0.0), (8.0, 80.0, 100.0, 85.0, 90.0), (50.0, 50.0, 125.0, 90.0, 45.0)] {
         let mut j = job(CENTRED, soft, false);
         j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
         let block = j.block(length, width, j.spot(x, 32.0, 0.0, deg));
         let found = j.found();
-        assert!(
-            found
-                .iter()
-                .any(|(l, what)| *l == Level::Hold && what.contains(&block)),
-            "{length} x {width} at {deg}: {found:?}"
-        );
-        assert!(
-            j.hole(-15.5).is_err(),
-            "{length} x {width} at {deg}: the post went through"
-        );
+        assert!(found.iter().any(|(l, what)| *l == Level::Hold && what.contains(&block)), "{length} x {width} at {deg}: {found:?}");
+        assert!(j.hole(-15.5).is_err(), "{length} x {width} at {deg}: the post went through");
     }
 }
 
@@ -376,16 +252,11 @@ fn a_block_on_its_side_in_the_soft_jaw_steel_holds_the_post() {
     let mut j = job(CENTRED, 100.0, false);
     j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
     let q = std::f64::consts::FRAC_PI_4;
-    let at = Location {
-        pos: Point3::new(0.0, 38.0, -11.0),
-        rot: [q.sin(), 0.0, 0.0, q.cos()],
-    };
+    let at = Location { pos: Point3::new(0.0, 38.0, -11.0), rot: [q.sin(), 0.0, 0.0, q.cos()] };
     let block = j.block(30.0, 8.0, at);
     let found = j.found();
     assert!(
-        found.iter().any(|(l, what)| *l == Level::Hold
-            && what.contains(&block)
-            && what.contains("16.000 mm in the soft jaw")),
+        found.iter().any(|(l, what)| *l == Level::Hold && what.contains(&block) && what.contains("16.000 mm in the soft jaw")),
         "{found:?}"
     );
     assert!(j.hole(-15.5).is_err(), "the post went through");
@@ -401,10 +272,7 @@ fn a_block_on_top_of_a_soft_jaw_is_no_finding() {
         j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
         j.block(30.0, 8.0, j.spot(0.0, y, 25.0, 0.0));
         assert!(j.found().is_empty(), "at {y}: {:?}", j.found());
-        assert!(
-            j.hole(15.5).expect("the post was held").contains("M30"),
-            "at {y}"
-        );
+        assert!(j.hole(15.5).expect("the post was held").contains("M30"), "at {y}");
     }
 }
 
@@ -417,25 +285,10 @@ fn a_high_block_upside_down_in_the_soft_jaw_holds_the_post() {
     for height in [15.0, 40.0, 60.0] {
         let mut j = job(CENTRED, 100.0, false);
         j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
-        let at = Location {
-            pos: Point3::new(0.0, 32.0, height - UNDER),
-            rot: [1.0, 0.0, 0.0, 0.0],
-        };
-        let block = j.insert(
-            &Accessory::Block {
-                length: 30.0,
-                width: 8.0,
-                height,
-            },
-            at,
-        );
+        let at = Location { pos: Point3::new(0.0, 32.0, height - UNDER), rot: [1.0, 0.0, 0.0, 0.0] };
+        let block = j.insert(&Accessory::Block { length: 30.0, width: 8.0, height }, at);
         let found = j.found();
-        assert!(
-            found
-                .iter()
-                .any(|(l, what)| *l == Level::Hold && what.contains(&block)),
-            "at {height}: {found:?}"
-        );
+        assert!(found.iter().any(|(l, what)| *l == Level::Hold && what.contains(&block)), "at {height}: {found:?}");
         assert!(j.hole(-15.5).is_err(), "at {height}: the post went through");
     }
 }
@@ -449,33 +302,13 @@ fn an_upside_down_block_below_a_nest_floor_holds_the_post() {
     for upside_down in [false, true] {
         let mut j = job_parts(CENTRED, 100.0, false, true, Some(10.0));
         j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
-        let (up, rot) = if upside_down {
-            (15.0, [1.0, 0.0, 0.0, 0.0])
-        } else {
-            (0.0, [0.0, 0.0, 0.0, 1.0])
-        };
-        let at = Location {
-            pos: Point3::new(0.0, 28.0, up - UNDER),
-            rot,
-        };
-        let block = j.insert(
-            &Accessory::Block {
-                length: 10.0,
-                width: 8.0,
-                height: 15.0,
-            },
-            at,
-        );
-        let case = if upside_down {
-            "upside down"
-        } else {
-            "upright"
-        };
+        let (up, rot) = if upside_down { (15.0, [1.0, 0.0, 0.0, 0.0]) } else { (0.0, [0.0, 0.0, 0.0, 1.0]) };
+        let at = Location { pos: Point3::new(0.0, 28.0, up - UNDER), rot };
+        let block = j.insert(&Accessory::Block { length: 10.0, width: 8.0, height: 15.0 }, at);
+        let case = if upside_down { "upside down" } else { "upright" };
         let found = j.found();
         assert!(
-            found.iter().any(|(l, what)| *l == Level::Hold
-                && what.contains(&block)
-                && what.contains("10.000 mm in the soft jaw")),
+            found.iter().any(|(l, what)| *l == Level::Hold && what.contains(&block) && what.contains("10.000 mm in the soft jaw")),
             "{case}: {found:?}"
         );
         assert!(j.hole(-15.5).is_err(), "{case}: the post went through");
@@ -493,23 +326,11 @@ fn a_turned_block_in_a_cut_through_nest_holds_the_post() {
     // Upright: 15 x 8 x 10 at x 7.5 — its steel stands x 0 to 15, z -15 to 0.
     let mut j = job_parts(CENTRED, 100.0, false, true, Some(depth));
     j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
-    let at = Location {
-        pos: Point3::new(7.5, 28.0, 10.0 - UNDER),
-        rot: [0.0, 0.0, 0.0, 1.0],
-    };
-    let block = j.insert(
-        &Accessory::Block {
-            length: 15.0,
-            width: 8.0,
-            height: 10.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(7.5, 28.0, 10.0 - UNDER), rot: [0.0, 0.0, 0.0, 1.0] };
+    let block = j.insert(&Accessory::Block { length: 15.0, width: 8.0, height: 10.0 }, at);
     let found = j.found();
     assert!(
-        found.iter().any(|(l, what)| *l == Level::Hold
-            && what.contains(&block)
-            && what.contains("10.000 mm in the soft jaw")),
+        found.iter().any(|(l, what)| *l == Level::Hold && what.contains(&block) && what.contains("10.000 mm in the soft jaw")),
         "upright: {found:?}"
     );
     assert!(j.hole(-15.5).is_err(), "upright: the post went through");
@@ -517,23 +338,11 @@ fn a_turned_block_in_a_cut_through_nest_holds_the_post() {
     let mut j = job_parts(CENTRED, 100.0, false, true, Some(depth));
     j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
     let q = std::f64::consts::FRAC_PI_4;
-    let at = Location {
-        pos: Point3::new(0.0, 28.0, 5.0 - UNDER),
-        rot: [0.0, q.sin(), 0.0, q.cos()],
-    };
-    let block = j.insert(
-        &Accessory::Block {
-            length: 10.0,
-            width: 8.0,
-            height: 15.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 28.0, 5.0 - UNDER), rot: [0.0, q.sin(), 0.0, q.cos()] };
+    let block = j.insert(&Accessory::Block { length: 10.0, width: 8.0, height: 15.0 }, at);
     let found = j.found();
     assert!(
-        found.iter().any(|(l, what)| *l == Level::Hold
-            && what.contains(&block)
-            && what.contains("10.000 mm in the soft jaw")),
+        found.iter().any(|(l, what)| *l == Level::Hold && what.contains(&block) && what.contains("10.000 mm in the soft jaw")),
         "turned: {found:?}"
     );
     assert!(j.hole(-15.5).is_err(), "turned: the post went through");
@@ -542,10 +351,7 @@ fn a_turned_block_in_a_cut_through_nest_holds_the_post() {
     j.block(8.0, 8.0, j.spot(0.0, 0.0, 0.0, 0.0));
     j.block(10.0, 8.0, j.spot(0.0, 28.0, 0.0, 0.0));
     assert!(j.found().is_empty(), "clear: {:?}", j.found());
-    assert!(
-        j.hole(15.5).expect("the post was held").contains("M30"),
-        "clear"
-    );
+    assert!(j.hole(15.5).expect("the post was held").contains("M30"), "clear");
 }
 
 /// Review 9669, BLOCKER 3: in a plain vise, a block whose footprint centre is
@@ -555,25 +361,14 @@ fn a_turned_block_in_a_cut_through_nest_holds_the_post() {
 /// hold.
 #[test]
 fn a_block_past_a_plain_vise_jaw_keeps_the_hold_of_main() {
-    for (size, y) in [
-        (CENTRED, 45.0),
-        (CENTRED, 55.0),
-        (FIXED, 45.0),
-        (FIXED, 55.0),
-    ] {
+    for (size, y) in [(CENTRED, 45.0), (CENTRED, 55.0), (FIXED, 45.0), (FIXED, 55.0)] {
         let mut j = job_parts(size, 100.0, false, false, None);
         j.block(80.0, 8.0, j.spot(0.0, y, 0.0, 90.0));
         let found = j.found();
         assert!(
-            found
-                .iter()
-                .any(|(l, what)| *l == Level::Hold
-                    && what.contains("starts 15.000 mm over its floor")),
+            found.iter().any(|(l, what)| *l == Level::Hold && what.contains("starts 15.000 mm over its floor")),
             "{size} at {y}: {found:?}"
         );
-        assert!(
-            j.hole(-15.5).is_err(),
-            "{size} at {y}: the post went through"
-        );
+        assert!(j.hole(-15.5).is_err(), "{size} at {y}: the post went through");
     }
 }

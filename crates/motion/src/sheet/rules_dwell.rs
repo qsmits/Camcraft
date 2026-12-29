@@ -9,7 +9,7 @@
 use crate::geo2d::Point2;
 
 use super::rules::PathRules;
-use super::rules_apply::{SPLIT_EPS, Stretch, corners};
+use super::rules_apply::{corners, Stretch, SPLIT_EPS};
 
 /// The dwells of the corner rule (#5053) on one stretch: the arc length
 /// of each ruled corner, met first on the ride, and the dwell. A corner
@@ -30,15 +30,9 @@ pub fn corner_dwells(r: &PathRules, st: &Stretch) -> Result<Vec<(f64, f64)>, Poi
         if st.closed && !st.detours.is_empty() {
             return Err(v);
         }
-        let Some(s) = bisector_point(st, v, (r0, r1)) else {
-            continue;
-        };
+        let Some(s) = bisector_point(st, v, (r0, r1)) else { continue };
         // A lap before may meet the corner first (a seam past it).
-        let first = if st.closed && st.lap > 0.0 && s - st.lap >= r0 - SPLIT_EPS {
-            s - st.lap
-        } else {
-            s
-        };
+        let first = if st.closed && st.lap > 0.0 && s - st.lap >= r0 - SPLIT_EPS { s - st.lap } else { s };
         out.push((first, w));
     }
     Ok(out)
@@ -67,12 +61,7 @@ fn bisector_point(st: &Stretch, v: Point2, range: (f64, f64)) -> Option<f64> {
     }
     [1.0, -1.0]
         .into_iter()
-        .filter_map(|k| {
-            st.project(
-                Point2::new(v.x + k * d0 * bx / bl, v.y + k * d0 * by / bl),
-                range,
-            )
-        })
+        .filter_map(|k| st.project(Point2::new(v.x + k * d0 * bx / bl, v.y + k * d0 * by / bl), range))
         .min_by(|x, y| x.1.total_cmp(&y.1))
         .map(|(s, _)| s)
 }

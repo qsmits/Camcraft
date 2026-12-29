@@ -55,7 +55,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::geometry::{Aabb, Point3, Triangle};
-use crate::solid_rest::{Crossings, column_crossings};
+use crate::solid_rest::{column_crossings, Crossings};
 
 pub(crate) use super::field_shell::validate_shell;
 
@@ -180,11 +180,7 @@ impl SdfField {
         if !p.is_finite() {
             return f64::NAN;
         }
-        let key = [
-            cell_of(p.x, self.cell),
-            cell_of(p.y, self.cell),
-            cell_of(p.z, self.cell),
-        ];
+        let key = [cell_of(p.x, self.cell), cell_of(p.y, self.cell), cell_of(p.z, self.cell)];
         self.mesh_distance(p).max(self.cut_at(key))
     }
 
@@ -198,11 +194,7 @@ impl SdfField {
         if !p.is_finite() {
             return f64::NAN;
         }
-        let key = [
-            cell_of(p.x, self.cell),
-            cell_of(p.y, self.cell),
-            cell_of(p.z, self.cell),
-        ];
+        let key = [cell_of(p.x, self.cell), cell_of(p.y, self.cell), cell_of(p.z, self.cell)];
         signed(self.mag_at(key), self.inside(p))
     }
 
@@ -218,7 +210,11 @@ impl SdfField {
         match self.bricks.get(&brick_of(key)) {
             Some(b) => {
                 let v = b[in_brick(key)];
-                if v.is_nan() { unstored() } else { v }
+                if v.is_nan() {
+                    unstored()
+                } else {
+                    v
+                }
             }
             None => unstored(),
         }
@@ -276,7 +272,11 @@ impl SdfField {
         match self.cuts.get(&brick_of(key)) {
             Some(b) => {
                 let v = b[in_brick(key)];
-                if v.is_nan() { f64::NEG_INFINITY } else { v }
+                if v.is_nan() {
+                    f64::NEG_INFINITY
+                } else {
+                    v
+                }
             }
             None => f64::NEG_INFINITY,
         }
@@ -331,35 +331,21 @@ impl SdfField {
     /// answer is never under what the field holds beyond `prev`.
     #[must_use]
     pub fn cut_bytes_after(&self, prev: &SdfField) -> usize {
-        let layers = [
-            (&self.cuts, &prev.cuts),
-            (&self.cut_ups, &prev.cut_ups),
-            (&self.cut_downs, &prev.cut_downs),
-        ];
+        let layers = [(&self.cuts, &prev.cuts), (&self.cut_ups, &prev.cut_ups), (&self.cut_downs, &prev.cut_downs)];
         let (mut own, mut entries) = (0usize, 0usize);
         for (now, was) in layers {
             entries = entries.saturating_add(now.len());
-            own = own.saturating_add(
-                now.iter()
-                    .filter(|(k, b)| !was.get(*k).is_some_and(|p| Arc::ptr_eq(p, b)))
-                    .count(),
-            );
+            own = own.saturating_add(now.iter().filter(|(k, b)| !was.get(*k).is_some_and(|p| Arc::ptr_eq(p, b))).count());
         }
         own.saturating_mul(BRICK3 * std::mem::size_of::<f64>())
-            .saturating_add(
-                entries.saturating_mul(std::mem::size_of::<([i32; 3], Arc<[f64; BRICK3]>)>()),
-            )
+            .saturating_add(entries.saturating_mul(std::mem::size_of::<([i32; 3], Arc<[f64; BRICK3]>)>()))
     }
 }
 
 /// A cut layer's brick for writing, allocated when absent and copied
 /// first when a clone of the field still shares it (copy-on-write).
 pub(crate) fn layer_brick_mut(layer: &mut CutLayer, brick: [i32; 3]) -> &mut [f64; BRICK3] {
-    Arc::make_mut(
-        layer
-            .entry(brick)
-            .or_insert_with(|| Arc::new([f64::NAN; BRICK3])),
-    )
+    Arc::make_mut(layer.entry(brick).or_insert_with(|| Arc::new([f64::NAN; BRICK3])))
 }
 
 /// The brick a cell lives in.

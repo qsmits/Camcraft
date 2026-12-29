@@ -13,28 +13,20 @@ type H = Harness<'static, ShellUi>;
 const MILL: &str = "Tormach 770MX";
 
 fn page() -> H {
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1366.0, 1000.0))
-        .build_ui_state(frame, ShellUi::fresh());
+    let mut h = Harness::builder().with_size(Vec2::new(1366.0, 1000.0)).build_ui_state(frame, ShellUi::fresh());
     h.state_mut().state.ui_target = UiTarget::Stock;
     h.run_steps(3);
     h
 }
 
 fn load(h: &mut H, machine: &str) {
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::LoadBuiltinMachine(machine.into()));
+    h.state_mut().state.pending.push_back(CommandKind::LoadBuiltinMachine(machine.into()));
     h.run_steps(4);
 }
 
 fn import(h: &mut H) {
     let mesh = cube(Point3::ZERO, Point3::new(40.0, 40.0, 20.0));
-    h.state_mut().state.land_import_for_test(
-        "part.stl".into(),
-        camcraft_app::commands::ImportModel::from_mesh("part", mesh),
-    );
+    h.state_mut().state.land_import_for_test("part.stl".into(), camcraft_app::commands::ImportModel::from_mesh("part", mesh));
     h.run_steps(4);
 }
 
@@ -55,16 +47,9 @@ fn stock(h: &H) -> Option<(StockShape, f64, f64)> {
 #[track_caller]
 fn assert_bar(h: &H, height: f64, z: (f64, f64)) {
     let (shape, lo, hi) = stock(h).expect("a stock");
-    let StockShape::Cylinder { height: got, .. } = shape else {
-        panic!("a cylinder: {shape:?}")
-    };
+    let StockShape::Cylinder { height: got, .. } = shape else { panic!("a cylinder: {shape:?}") };
     let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
-    assert!(
-        near(got, height) && near(lo, z.0) && near(hi, z.1),
-        "height {got}, Z {lo} to {hi}; wanted {height}, Z {} to {}",
-        z.0,
-        z.1
-    );
+    assert!(near(got, height) && near(lo, z.0) && near(hi, z.1), "height {got}, Z {lo} to {hi}; wanted {height}, Z {} to {}", z.0, z.1);
 }
 
 /// A lathe with its proposed bar around a 40 x 40 x 20 part: the draft has
@@ -73,16 +58,9 @@ fn lathe_then_mill() -> H {
     let mut h = page();
     load(&mut h, "Lathe");
     import(&mut h);
-    assert_eq!(
-        h.state().state.stock_ui.fit_clamp,
-        25.0,
-        "the lathe's clamp is in the draft"
-    );
+    assert_eq!(h.state().state.stock_ui.fit_clamp, 25.0, "the lathe's clamp is in the draft");
     load(&mut h, MILL);
-    assert!(
-        h.query_by_label("Add to clamp").is_none(),
-        "a mill page has no clamp field"
-    );
+    assert!(h.query_by_label("Add to clamp").is_none(), "a mill page has no clamp field");
     h
 }
 
@@ -107,11 +85,7 @@ fn a_mill_setup_after_a_lathe_setup_has_no_clamp() {
     load(&mut h, MILL);
     send(&mut h, CommandKind::StockFitSides { sides: [2.0; 6] });
     send(&mut h, CommandKind::ActivateSetup(Some("Setup1".into())));
-    assert_eq!(
-        h.state().state.stock_ui.fit_clamp,
-        25.0,
-        "setup 1 reads its bar"
-    );
+    assert_eq!(h.state().state.stock_ui.fit_clamp, 25.0, "setup 1 reads its bar");
     send(&mut h, CommandKind::ActivateSetup(Some("Setup2".into())));
     assert!(h.query_by_label("Add to clamp").is_none());
     h.pick_choice("Stock shape", "Cylinder");
@@ -144,44 +118,18 @@ fn a_bar_on_a_lathe_keeps_its_clamp() {
 fn the_sides_of_another_setup_stay_out_of_a_folded_box() {
     let mut h = page();
     import(&mut h);
-    send(
-        &mut h,
-        CommandKind::StockFitSides {
-            sides: [1.0, 3.0, 0.0, 2.0, 0.5, 4.0],
-        },
-    );
+    send(&mut h, CommandKind::StockFitSides { sides: [1.0, 3.0, 0.0, 2.0, 0.5, 4.0] });
     h.get_by_label("Each side on its own").click();
     h.run_steps(3);
-    assert!(
-        !h.state().state.stock_ui.fit_per_side,
-        "the sides are folded"
-    );
+    assert!(!h.state().state.stock_ui.fit_per_side, "the sides are folded");
     send(&mut h, CommandKind::AddSetup { carry: false });
     send(&mut h, CommandKind::ActivateSetup(Some("Setup2".into())));
-    send(
-        &mut h,
-        CommandKind::StockFit {
-            margin: 2.0,
-            shape: 1,
-        },
-    );
-    assert_eq!(
-        h.state().state.stock_ui.fit_sides,
-        [1.0, 1.0, 1.0, 1.0, 0.5, 4.0],
-        "the draft folds the sides that setup 2 does not have"
-    );
+    send(&mut h, CommandKind::StockFit { margin: 2.0, shape: 1 });
+    assert_eq!(h.state().state.stock_ui.fit_sides, [1.0, 1.0, 1.0, 1.0, 0.5, 4.0], "the draft folds the sides that setup 2 does not have");
     h.pick_choice("Size", "Around the model");
     h.pick_choice("Stock shape", "Box");
     let (shape, _, _) = stock(&h).expect("a stock");
-    assert_eq!(
-        shape,
-        StockShape::Box {
-            dx: 42.0,
-            dy: 42.0,
-            dz: 24.5
-        },
-        "the one field 'Add sides' shows 1 mm for each side"
-    );
+    assert_eq!(shape, StockShape::Box { dx: 42.0, dy: 42.0, dz: 24.5 }, "the one field 'Add sides' shows 1 mm for each side");
 }
 
 /// The angles of a Custom turn are no part of a preset turn.
@@ -192,11 +140,9 @@ fn the_angles_of_a_custom_turn_stay_out_of_a_preset() {
         angles_deg: [10.0, 20.0, 30.0],
         ..Default::default()
     };
-    assert_eq!(
-        s.draft_rot(),
-        camcraft_app::geometry::stock_axis::StockAxis::X.preset()
-    );
+    assert_eq!(s.draft_rot(), camcraft_app::geometry::stock_axis::StockAxis::X.preset());
 }
+
 
 fn wcs_page_on_a_lathe() -> H {
     let mut h = page();
@@ -213,38 +159,16 @@ fn wcs_page_on_a_lathe() -> H {
 fn the_button_of_the_proposed_zero_is_one_undo_step() {
     let mut h = wcs_page_on_a_lathe();
     let steps = h.state().state.history.done_len();
-    assert!(
-        h.query_by_label(crate::lathe_zero::USE).is_some(),
-        "the proposal shows"
-    );
+    assert!(h.query_by_label(crate::lathe_zero::USE).is_some(), "the proposal shows");
     h.run_steps(3);
-    assert_eq!(
-        h.state().state.history.done_len(),
-        steps,
-        "drawing it is no step"
-    );
+    assert_eq!(h.state().state.history.done_len(), steps, "drawing it is no step");
     h.get_by_label(crate::lathe_zero::USE).click();
     h.run_steps(4);
-    let placed = |h: &H| {
-        setup::wcs_entity(
-            &h.state().state.world,
-            setup::active(&h.state().state.world).as_deref(),
-        )
-        .is_some()
-    };
-    assert!(
-        placed(&h) && h.state().state.history.done_len() == steps + 1,
-        "one step"
-    );
+    let placed = |h: &H| setup::wcs_entity(&h.state().state.world, setup::active(&h.state().state.world).as_deref()).is_some();
+    assert!(placed(&h) && h.state().state.history.done_len() == steps + 1, "one step");
     send(&mut h, CommandKind::Undo);
-    assert!(
-        !placed(&h) && h.state().state.history.done_len() == steps,
-        "undo takes it away"
-    );
-    assert!(
-        h.query_by_label(crate::lathe_zero::USE).is_some(),
-        "and the proposal is back"
-    );
+    assert!(!placed(&h) && h.state().state.history.done_len() == steps, "undo takes it away");
+    assert!(h.query_by_label(crate::lathe_zero::USE).is_some(), "and the proposal is back");
     send(&mut h, CommandKind::Redo);
     assert!(placed(&h), "redo places it again");
 }

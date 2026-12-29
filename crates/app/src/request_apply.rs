@@ -19,17 +19,10 @@ use crate::tools::WorkMaterial;
 use super::Request;
 
 fn loc(pos: [f64; 3], rot: [f64; 4]) -> Location {
-    Location {
-        pos: Point3::new(pos[0], pos[1], pos[2]),
-        rot,
-    }
+    Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot }
 }
 
-fn require_setup(
-    world: &flecs_ecs::prelude::World,
-    expected: Option<&str>,
-    op: &str,
-) -> Result<(), String> {
+fn require_setup(world: &flecs_ecs::prelude::World, expected: Option<&str>, op: &str) -> Result<(), String> {
     let actual = crate::setup::active(world);
     if actual.as_deref() == expected {
         return Ok(());
@@ -65,56 +58,19 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetStockBox {
-            setup: _,
-            dx,
-            dy,
-            dz,
-            pos,
-            rot,
-        } => {
-            let cmd = SetStock::new(
-                session.world(),
-                StockShape::Box {
-                    dx: *dx,
-                    dy: *dy,
-                    dz: *dz,
-                },
-                loc(*pos, *rot),
-            )
-            .map_err(err)?;
+        Request::SetStockBox { setup: _, dx, dy, dz, pos, rot } => {
+            let cmd = SetStock::new(session.world(), StockShape::Box { dx: *dx, dy: *dy, dz: *dz }, loc(*pos, *rot)).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetStockCylinder {
-            setup: _,
-            diameter,
-            height,
-            pos,
-            rot,
-        } => {
-            let cmd = SetStock::new(
-                session.world(),
-                StockShape::Cylinder {
-                    diameter: *diameter,
-                    height: *height,
-                },
-                loc(*pos, *rot),
-            )
-            .map_err(err)?;
+        Request::SetStockCylinder { setup: _, diameter, height, pos, rot } => {
+            let cmd = SetStock::new(session.world(), StockShape::Cylinder { diameter: *diameter, height: *height }, loc(*pos, *rot)).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
         Request::SetStockFromModel { setup: _, source } => {
             // `SetStock` reads the default location as "on the model".
-            let cmd = SetStock::new(
-                session.world(),
-                StockShape::FromModel {
-                    source: source.clone(),
-                },
-                Location::default(),
-            )
-            .map_err(err)?;
+            let cmd = SetStock::new(session.world(), StockShape::FromModel { source: source.clone() }, Location::default()).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
@@ -126,10 +82,7 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
         Request::SetStockMaterial { setup: _, material } => {
             let parsed = match material.as_deref() {
                 None => None,
-                Some(word) => Some(
-                    WorkMaterial::from_word(word)
-                        .ok_or_else(|| format!("unknown work material '{word}'"))?,
-                ),
+                Some(word) => Some(WorkMaterial::from_word(word).ok_or_else(|| format!("unknown work material '{word}'"))?),
             };
             let cmd = SetStockMaterial::new(session.world(), parsed).map_err(err)?;
             session.execute(cmd);
@@ -181,8 +134,7 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             Ok(true)
         }
         Request::DuplicateModel { source, new_name } => {
-            let cmd =
-                DuplicateModel::new(session.world(), source, new_name.as_deref()).map_err(err)?;
+            let cmd = DuplicateModel::new(session.world(), source, new_name.as_deref()).map_err(err)?;
             session.execute(cmd);
             Ok(true)
         }
@@ -210,11 +162,7 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::SetTableStation {
-            setup,
-            tool,
-            station,
-        } => {
+        Request::SetTableStation { setup, tool, station } => {
             let cmd = match station {
                 Some(s) => {
                     if s.tool != *tool {
@@ -231,31 +179,8 @@ pub(crate) fn apply(session: &mut Session, request: &Request) -> Result<bool, St
             session.execute(cmd);
             Ok(true)
         }
-        Request::FaceToSize {
-            setup: _,
-            name,
-            tool,
-            stock,
-            top_z,
-            final_z,
-            stepdown,
-            stepover,
-            climb,
-            feed,
-            plunge_feed,
-        } => {
-            let spec = FaceToSizeSpec::new(
-                name.clone(),
-                tool.clone(),
-                *stock,
-                *top_z,
-                *final_z,
-                *stepdown,
-                *stepover,
-                *climb,
-                *feed,
-                *plunge_feed,
-            );
+        Request::FaceToSize { setup: _, name, tool, stock, top_z, final_z, stepdown, stepover, climb, feed, plunge_feed } => {
+            let spec = FaceToSizeSpec::new(name.clone(), tool.clone(), *stock, *top_z, *final_z, *stepdown, *stepover, *climb, *feed, *plunge_feed);
             let cmd = FaceToSize::new(session.world(), &spec).map_err(err)?;
             session.execute(cmd);
             Ok(true)

@@ -48,24 +48,14 @@ const CONTACT_FLOOR: f64 = 1e-3;
 /// which a face within `reach` touches the ball centred at `c` (1 when
 /// none does, or the centre has no radial): Rotary Guided's contact
 /// read over a ring's own facets.
-fn contact_cos(
-    ax: &Axis,
-    basis: &Basis,
-    reach: f64,
-    near: (&[Triangle], &[[f64; 6]]),
-    c: Point3,
-) -> f64 {
+fn contact_cos(ax: &Axis, basis: &Basis, reach: f64, near: (&[Triangle], &[[f64; 6]]), c: Point3) -> f64 {
     let Some(u) = station_radial(ax, basis, c) else {
         return 1.0;
     };
     let mut worst = 1.0f64;
     for (t, b) in near.0.iter().zip(near.1) {
-        if c.x + reach < b[0]
-            || c.x - reach > b[3]
-            || c.y + reach < b[1]
-            || c.y - reach > b[4]
-            || c.z + reach < b[2]
-            || c.z - reach > b[5]
+        if c.x + reach < b[0] || c.x - reach > b[3] || c.y + reach < b[1] || c.y - reach > b[4]
+            || c.z + reach < b[2] || c.z - reach > b[5]
         {
             continue;
         }
@@ -136,13 +126,7 @@ impl Body<'_> {
                 return true;
             }
             let need = rad + BODY_MARGIN;
-            let got = seg_clearance(
-                at(a),
-                at(b + rise.max(0.0)),
-                self.facets,
-                self.boxes,
-                need + 1e-6,
-            );
+            let got = seg_clearance(at(a), at(b + rise.max(0.0)), self.facets, self.boxes, need + 1e-6);
             !got.is_nan() && got >= need
         })
     }
@@ -213,17 +197,7 @@ impl<'a> Ring<'a> {
             .copied()
             .collect();
         let boxes = boxes_of(&near);
-        Ring {
-            ax,
-            basis,
-            drop,
-            body,
-            r,
-            margin,
-            v,
-            facets: near,
-            boxes,
-        }
+        Ring { ax, basis, drop, body, r, margin, v, facets: near, boxes }
     }
 
     /// The station at angle `th`.
@@ -238,18 +212,7 @@ impl<'a> Ring<'a> {
         // A push-out that cannot clear within its corridor (a radial that
         // runs along a face, past a slanted end) is no station: a gap,
         // never a made-up centre.
-        let Ok(c) = ball_center(
-            ax,
-            b,
-            &self.facets,
-            &self.boxes,
-            th,
-            v,
-            touch,
-            r,
-            self.margin,
-            Some(touch),
-        ) else {
+        let Ok(c) = ball_center(ax, b, &self.facets, &self.boxes, th, v, touch, r, self.margin, Some(touch)) else {
             return Ok(Spot::Blocked);
         };
         let near = (&self.facets[..], &self.boxes[..]);
@@ -267,9 +230,7 @@ impl<'a> Ring<'a> {
 
     /// The ring's `n` grid stations, `theta_j = 2 pi j / n`.
     pub(super) fn row(&self, n: usize) -> Result<Vec<Spot>, GenError> {
-        (0..n)
-            .map(|j| self.spot(TAU * j as f64 / n as f64))
-            .collect()
+        (0..n).map(|j| self.spot(TAU * j as f64 / n as f64)).collect()
     }
 
     /// The radial component of a centre about the axis.
@@ -292,16 +253,10 @@ impl<'a> Ring<'a> {
     /// The ring's kept stretches over `row`, each a list of
     /// `(unwrapped grid index, centre)`, and whether the ring is closed
     /// (no gap: one stretch from the seam round to it again).
-    pub(super) fn stretches(
-        &self,
-        row: &[Spot],
-        rest: &mut Rest<'_>,
-    ) -> (Vec<Vec<(usize, Point3)>>, bool) {
+    pub(super) fn stretches(&self, row: &[Spot], rest: &mut Rest<'_>) -> (Vec<Vec<(usize, Point3)>>, bool) {
         let n = row.len();
         let ang = |j: f64| TAU * j / n as f64;
-        let cut: Vec<bool> = (0..n)
-            .map(|j| self.split(row[j], row[(j + 1) % n]))
-            .collect();
+        let cut: Vec<bool> = (0..n).map(|j| self.split(row[j], row[(j + 1) % n])).collect();
         for (j, s) in row.iter().enumerate() {
             let held = !cut[j] || !cut[(j + n - 1) % n];
             let why = match s {
@@ -318,9 +273,7 @@ impl<'a> Ring<'a> {
             };
             rest.add(why, self.v, ang(j as f64));
         }
-        for j in (0..n)
-            .filter(|&j| cut[j] && matches!((row[j], row[(j + 1) % n]), (Spot::At(_), Spot::At(_))))
-        {
+        for j in (0..n).filter(|&j| cut[j] && matches!((row[j], row[(j + 1) % n]), (Spot::At(_), Spot::At(_)))) {
             rest.add(Left::Wall, self.v, ang(j as f64 + 0.5));
         }
         let Some(j0) = cut.iter().position(|&c| c) else {
@@ -359,12 +312,7 @@ impl<'a> Ring<'a> {
     /// whose walked centres jump in radius past the ball radius, is
     /// left uncut: the stretch is split there (counted in the rest) and
     /// nothing is cut across it. Any other refusal stands.
-    pub(super) fn walk(
-        &self,
-        n: usize,
-        stretch: &[(usize, Point3)],
-        rest: &mut Rest<'_>,
-    ) -> Result<Vec<PassOut>, GenError> {
+    pub(super) fn walk(&self, n: usize, stretch: &[(usize, Point3)], rest: &mut Rest<'_>) -> Result<Vec<PassOut>, GenError> {
         let ang = |j: usize| TAU * j as f64 / n as f64;
         let missed = std::cell::Cell::new(false);
         let at = |th: f64| -> Result<Point3, GenError> {
@@ -372,40 +320,25 @@ impl<'a> Ring<'a> {
                 Spot::At(c) => Ok(c),
                 s => {
                     missed.set(true);
-                    Err(GenError::Invalid(format!(
-                        "{KIND}: the ring meets {}",
-                        s.words()
-                    )))
+                    Err(GenError::Invalid(format!("{KIND}: the ring meets {}", s.words())))
                 }
             }
         };
         let what = format!("{KIND}: the ring at axial station {:.3} mm", self.v);
-        let walk = Walk {
-            at: &at,
-            facets: &self.facets,
-            boxes: &self.boxes,
-            r: self.r,
-            tol: self.margin,
-            what: &what,
-            kind: KIND,
-        };
+        let walk = Walk { at: &at, facets: &self.facets, boxes: &self.boxes, r: self.r, tol: self.margin, what: &what, kind: KIND };
         let mut out: Vec<PassOut> = Vec::new();
         let Some(&(_, first)) = stretch.first() else {
             return Ok(out);
         };
-        let mut po = PassOut {
-            centers: vec![first],
-            depth_capped: false,
-        };
+        let mut po = PassOut { centers: vec![first], depth_capped: false };
         for w in stretch.windows(2) {
             let keep = po.centers.len();
             missed.set(false);
             let walked = walk.flatten(ang(w[0].0), w[0].1, ang(w[1].0), w[1].1, 0, &mut po);
-            let jumped = walked.is_ok()
-                && po.centers[keep - 1..].windows(2).any(|c| {
-                    let h = (self.rho(c[1]) - self.rho(c[0])).abs();
-                    h.is_nan() || h > self.r
-                });
+            let jumped = walked.is_ok() && po.centers[keep - 1..].windows(2).any(|c| {
+                let h = (self.rho(c[1]) - self.rho(c[0])).abs();
+                h.is_nan() || h > self.r
+            });
             match walked {
                 Err(_) if missed.get() => {}
                 Err(e) => return Err(e),
@@ -416,13 +349,7 @@ impl<'a> Ring<'a> {
             // start, and a new one begins at its end.
             rest.add(Left::Inner, self.v, 0.5 * (ang(w[0].0) + ang(w[1].0)));
             po.centers.truncate(keep);
-            let done = std::mem::replace(
-                &mut po,
-                PassOut {
-                    centers: vec![w[1].1],
-                    depth_capped: false,
-                },
-            );
+            let done = std::mem::replace(&mut po, PassOut { centers: vec![w[1].1], depth_capped: false });
             if done.centers.len() >= 2 {
                 out.push(done);
             }

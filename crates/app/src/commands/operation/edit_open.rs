@@ -17,11 +17,7 @@ pub(super) type OpenEdit = Option<(OpenFeeds, OpenFeeds)>;
 impl EditOperationParams {
     /// The parameters of a rule of the document (another material): they are the stored
     /// numbers, and nobody gave them. The marks stay.
-    pub(crate) fn by_rule(
-        world: &World,
-        name: &str,
-        params: OpParams,
-    ) -> Result<Self, CommandError> {
+    pub(crate) fn by_rule(world: &World, name: &str, params: OpParams) -> Result<Self, CommandError> {
         let mut cmd = Self::new(world, name, params.clone())?;
         (cmd.next.params, cmd.open) = (params, None);
         Ok(cmd)
@@ -41,20 +37,10 @@ impl EditOperationParams {
     /// and its mark. An edit without this word gives both.
     #[must_use]
     pub fn giving(mut self, given: OpenFeeds) -> Self {
-        let Some((was, _)) = self.open else {
-            return self;
-        };
+        let Some((was, _)) = self.open else { return self };
         if let (Some(new), Some(stored)) = (pair(&self.next.params), pair(&self.prev.params)) {
-            let pick = |given: bool, open: bool, new: f64, stored: f64| {
-                if given || !open { new } else { stored }
-            };
-            put(
-                &mut self.next.params,
-                (
-                    pick(given.feed, was.feed, new.0, stored.0),
-                    pick(given.plunge_feed, was.plunge_feed, new.1, stored.1),
-                ),
-            );
+            let pick = |given: bool, open: bool, new: f64, stored: f64| if given || !open { new } else { stored };
+            put(&mut self.next.params, (pick(given.feed, was.feed, new.0, stored.0), pick(given.plunge_feed, was.plunge_feed, new.1, stored.1)));
         }
         self.open = Some((was, was.without(given)));
         self
@@ -77,11 +63,7 @@ pub struct WithOpenFeeds<C> {
 impl<C: Command> WithOpenFeeds<C> {
     #[must_use]
     pub fn new(command: C, name: &str, open: OpenFeeds) -> Self {
-        Self {
-            command,
-            name: name.to_owned(),
-            open,
-        }
+        Self { command, name: name.to_owned(), open }
     }
 }
 

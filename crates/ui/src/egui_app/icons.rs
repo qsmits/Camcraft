@@ -334,7 +334,11 @@ impl IconSet {
             px[2] = 255;
         }
         let color_image = ColorImage::from_rgba_unmultiplied([UPLOAD_PX as usize; 2], &rgba);
-        Ok(ctx.load_texture(icon.name(), color_image, TextureOptions::default()))
+        Ok(ctx.load_texture(
+            icon.name(),
+            color_image,
+            TextureOptions::default(),
+        ))
     }
 
     /// Texture for a slot (`None` after a failed decode; every consumer

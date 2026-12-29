@@ -29,11 +29,7 @@ pub(super) static FINISH3D: &[Group] = &[
     },
     Group {
         id: GroupId::Geometry,
-        controls: &[
-            on(Field::Source, "Source"),
-            param("picks", "Start"),
-            on(Field::Area, "Boundaries"),
-        ],
+        controls: &[on(Field::Source, "Source"), param("picks", "Start"), on(Field::Area, "Boundaries")],
         summary: summary::geometry,
         rows: bodies::geometry,
     },

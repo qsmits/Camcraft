@@ -15,16 +15,9 @@ use super::super::*;
 /// the catalog, not centre-cutting.
 fn world_nc() -> (World, History) {
     let (world, mut h) = world();
-    let mut tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
     tool.center_cutting = false;
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-NC", tool).expect("tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "EM-0400-NC", tool).expect("tool"));
     (world, h)
 }
 
@@ -38,34 +31,14 @@ fn a_tool_that_is_not_centre_cutting_plunges_down_a_drilled_hole_and_posts() {
     // `generate` asserts the verification is silent.
     let t = generate(&world, &mut h, "P1");
     assert_eq!(centre_plunges(&t), vec![16.0, FLOOR], "{:?}", t.notes);
-    assert!(
-        [16.0, FLOOR].iter().all(|&z| first_entry_is_plunge(&t, z)),
-        "{:?}",
-        t.notes
-    );
-    assert_eq!(
-        helix_moves(&t),
-        0,
-        "no helix where the hole serves: {:?}",
-        t.notes
-    );
-    assert!(
-        noted(&t, "down the pre-drilled hole at (0.000, 0.000)"),
-        "{:?}",
-        t.notes
-    );
+    assert!([16.0, FLOOR].iter().all(|&z| first_entry_is_plunge(&t, z)), "{:?}", t.notes);
+    assert_eq!(helix_moves(&t), 0, "no helix where the hole serves: {:?}", t.notes);
+    assert!(noted(&t, "down the pre-drilled hole at (0.000, 0.000)"), "{:?}", t.notes);
     assert!(!noted(&t, "not centre-cutting"), "{:?}", t.notes);
     let nc = std::env::temp_dir().join(format!("camcraft-predrilled-nc-{}.nc", std::process::id()));
-    let text = posting::post_script(&world, &nc, FANUC)
-        .map(|p| p.program)
-        .unwrap_or_else(|e| panic!("posts: {e}"));
+    let text = posting::post_script(&world, &nc, FANUC).map(|p| p.program).unwrap_or_else(|e| panic!("posts: {e}"));
     let _ = std::fs::remove_file(&nc);
-    assert!(
-        text.lines()
-            .map(str::trim)
-            .any(|l| l == "G01 X0. Y0. Z12. F200."),
-        "the plunge down the hole to the floor\n{text}"
-    );
+    assert!(text.lines().map(str::trim).any(|l| l == "G01 X0. Y0. Z12. F200."), "the plunge down the hole to the floor\n{text}");
 }
 
 #[test]

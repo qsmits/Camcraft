@@ -12,14 +12,8 @@ use super::{GeoError, Loop, Point2, SCALE, quantize};
 /// Twice the signed area of the triangle `o`, `a`, `b`: positive for a
 /// left turn. Exact: grid coordinates are far below 2^62 (`COORD_LIMIT`).
 fn turn(o: (i64, i64), a: (i64, i64), b: (i64, i64)) -> i128 {
-    let (ax, ay) = (
-        i128::from(a.0) - i128::from(o.0),
-        i128::from(a.1) - i128::from(o.1),
-    );
-    let (bx, by) = (
-        i128::from(b.0) - i128::from(o.0),
-        i128::from(b.1) - i128::from(o.1),
-    );
+    let (ax, ay) = (i128::from(a.0) - i128::from(o.0), i128::from(a.1) - i128::from(o.1));
+    let (bx, by) = (i128::from(b.0) - i128::from(o.0), i128::from(b.1) - i128::from(o.1));
     ax * by - ay * bx
 }
 
@@ -61,10 +55,7 @@ impl Loop {
         if hull.len() < 3 {
             return Ok(None);
         }
-        let pts = hull
-            .iter()
-            .map(|&(x, y)| Point2::new(x as f64 / SCALE, y as f64 / SCALE))
-            .collect();
+        let pts = hull.iter().map(|&(x, y)| Point2::new(x as f64 / SCALE, y as f64 / SCALE)).collect();
         Ok(Some(Loop { pts }))
     }
 }

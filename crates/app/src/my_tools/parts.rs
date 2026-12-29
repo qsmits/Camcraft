@@ -8,8 +8,8 @@
 //! is the one of "Copy as user component".
 
 use crate::commands::tool_import::same_content;
-use crate::component::ToolComponent;
 use crate::component_library::BUILTIN_PREFIX;
+use crate::component::ToolComponent;
 use crate::schema::DocumentComponent;
 use crate::tool_assembly::Mount;
 use crate::tool_library::{LibraryAssembly, LibraryTool};
@@ -20,20 +20,13 @@ const USER_PREFIX: &str = "user:";
 /// `row` under the id `id`; everything else is as it was.
 fn with_id(row: &DocumentComponent, id: &str) -> Result<DocumentComponent, String> {
     let c = &row.component;
-    let component = ToolComponent::new(id, c.name(), c.kind().clone())
-        .map_err(|e| format!("tool component '{}': {e}", c.id()))?;
-    Ok(DocumentComponent {
-        component,
-        ..row.clone()
-    })
+    let component = ToolComponent::new(id, c.name(), c.kind().clone()).map_err(|e| format!("tool component '{}': {e}", c.id()))?;
+    Ok(DocumentComponent { component, ..row.clone() })
 }
 
 /// The id without the number of a copy.
 fn stem(id: &str) -> &str {
-    let numbered = |tail: &str| {
-        tail.strip_suffix(')')
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-    };
+    let numbered = |tail: &str| tail.strip_suffix(')').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
     match id.rsplit_once(" (") {
         Some((head, tail)) if numbered(tail) => head,
         _ => id,
@@ -43,22 +36,16 @@ fn stem(id: &str) -> &str {
 /// What the ids of one part have in common: its stem without the id space.
 fn family(id: &str) -> &str {
     let s = stem(id);
-    s.strip_prefix(BUILTIN_PREFIX)
-        .or_else(|| s.strip_prefix(USER_PREFIX))
-        .unwrap_or(s)
+    s.strip_prefix(BUILTIN_PREFIX).or_else(|| s.strip_prefix(USER_PREFIX)).unwrap_or(s)
 }
 
 /// The first free id for a second part that also calls itself `id`. A part
 /// that is not the built-in one does not say that it is.
 fn free_id(id: &str, taken: impl Fn(&str) -> bool) -> Option<String> {
     let s = stem(id);
-    let own = s
-        .strip_prefix(BUILTIN_PREFIX)
-        .map(|rest| format!("{USER_PREFIX}{rest}"));
+    let own = s.strip_prefix(BUILTIN_PREFIX).map(|rest| format!("{USER_PREFIX}{rest}"));
     let base = own.clone().unwrap_or_else(|| s.to_owned());
-    own.into_iter()
-        .chain((2..10_000).map(|k| format!("{base} ({k})")))
-        .find(|c| !taken(c))
+    own.into_iter().chain((2..10_000).map(|k| format!("{base} ({k})"))).find(|c| !taken(c))
 }
 
 /// A stack over a table, and each id that a part had to give up: `(was, is)`.
@@ -67,10 +54,7 @@ pub(super) type Fitted = (LibraryAssembly, Vec<(String, String)>);
 /// Fit `a` to `table`, which takes the rows that it does not hold yet. A row
 /// is found by its id first, then by the id family ("arbor-1 (2)" of the file
 /// is "arbor-1" of the job that it came from). Two rows of `a` never become one.
-pub(super) fn fit(
-    a: &LibraryAssembly,
-    table: &mut Vec<DocumentComponent>,
-) -> Result<Fitted, String> {
+pub(super) fn fit(a: &LibraryAssembly, table: &mut Vec<DocumentComponent>) -> Result<Fitted, String> {
     let mut at: Vec<Option<usize>> = vec![None; a.rows.len()];
     for by_id in [true, false] {
         for (i, (_, row)) in a.rows.iter().enumerate() {
@@ -80,11 +64,7 @@ pub(super) fn fit(
             let id = row.component.id();
             for (k, held) in table.iter().enumerate() {
                 let other = held.component.id();
-                let near = if by_id {
-                    other == id
-                } else {
-                    family(other) == family(id)
-                };
+                let near = if by_id { other == id } else { family(other) == family(id) };
                 if near && !at.contains(&Some(k)) && same_content(held, &with_id(row, other)?) {
                     at[i] = Some(k);
                     break;
@@ -102,9 +82,7 @@ pub(super) fn fit(
             None => {
                 let held = |c: &str| table.iter().any(|r| r.component.id() == c);
                 let new = if held(id) {
-                    let free = free_id(id, held).ok_or_else(|| {
-                        format!("there is no free id for another tool component '{id}'")
-                    })?;
+                    let free = free_id(id, held).ok_or_else(|| format!("there is no free id for another tool component '{id}'"))?;
                     renamed.push((id.to_owned(), free.clone()));
                     with_id(row, &free)?
                 } else {
@@ -114,24 +92,13 @@ pub(super) fn fit(
                 table.len().saturating_sub(1)
             }
         };
-        let held = table
-            .get(k)
-            .ok_or_else(|| format!("tool component '{id}' has no row"))?
-            .clone();
+        let held = table.get(k).ok_or_else(|| format!("tool component '{id}' has no row"))?.clone();
         ids.push((id.to_owned(), held.component.id().to_owned()));
         rows.push((k, held));
     }
     let mut stack = a.stack.clone();
     for l in &mut stack.0 {
-        let (_, id) = ids
-            .iter()
-            .find(|(was, _)| *was == l.component)
-            .ok_or_else(|| {
-                format!(
-                    "the stack names the tool component '{}', which it does not hold",
-                    l.component
-                )
-            })?;
+        let (_, id) = ids.iter().find(|(was, _)| *was == l.component).ok_or_else(|| format!("the stack names the tool component '{}', which it does not hold", l.component))?;
         l.component.clone_from(id);
     }
     Ok((LibraryAssembly { stack, rows }, renamed))
@@ -142,29 +109,12 @@ type Part = (Option<Mount>, DocumentComponent);
 
 /// The parts of `t`'s stack in order. `None`: it has no stack.
 fn parts(t: &LibraryTool) -> Result<Option<Vec<Part>>, String> {
-    let Some(a) = &t.assembly else {
-        return Ok(None);
-    };
+    let Some(a) = &t.assembly else { return Ok(None) };
     let part = |l: &crate::schema::AssemblyLink| {
-        let (_, row) = a
-            .rows
-            .iter()
-            .find(|(_, r)| r.component.id() == l.component)
-            .ok_or_else(|| format!("tool '{}': no row '{}'", t.name, l.component))?;
-        Ok((
-            l.mount.clone(),
-            DocumentComponent {
-                library_ref: None,
-                ..with_id(row, "part")?
-            },
-        ))
+        let (_, row) = a.rows.iter().find(|(_, r)| r.component.id() == l.component).ok_or_else(|| format!("tool '{}': no row '{}'", t.name, l.component))?;
+        Ok((l.mount.clone(), DocumentComponent { library_ref: None, ..with_id(row, "part")? }))
     };
-    a.stack
-        .0
-        .iter()
-        .map(part)
-        .collect::<Result<Vec<_>, String>>()
-        .map(Some)
+    a.stack.0.iter().map(part).collect::<Result<Vec<_>, String>>().map(Some)
 }
 
 /// Whether two tools are the same one: the record, the holder body, the drawn
@@ -184,33 +134,14 @@ mod tests {
 
     fn row(id: &str, len: f64) -> DocumentComponent {
         let code = |c: &str| ConnectionCode::parse(c).expect("code");
-        let kind = ComponentKind::AdaptiveItem {
-            mcs: code("BT40"),
-            csw: code("CYL 20"),
-        };
-        DocumentComponent::new(
-            ToolComponent::new(id, "Arbor", kind).expect("part"),
-            ComponentGeometry::axial("CSW", len, None).expect("geometry"),
-        )
+        let kind = ComponentKind::AdaptiveItem { mcs: code("BT40"), csw: code("CYL 20") };
+        DocumentComponent::new(ToolComponent::new(id, "Arbor", kind).expect("part"), ComponentGeometry::axial("CSW", len, None).expect("geometry"))
     }
 
     fn tool(id: &str, len: f64) -> LibraryTool {
-        let stack = ToolAssembly(vec![AssemblyLink {
-            component: id.into(),
-            mount: None,
-        }]);
-        let one = crate::tools::catalog()
-            .into_iter()
-            .next()
-            .expect("shipped")
-            .1;
-        LibraryTool {
-            assembly: Some(LibraryAssembly {
-                stack,
-                rows: vec![(0, row(id, len))],
-            }),
-            ..LibraryTool::bare("T", one)
-        }
+        let stack = ToolAssembly(vec![AssemblyLink { component: id.into(), mount: None }]);
+        let one = crate::tools::catalog().into_iter().next().expect("shipped").1;
+        LibraryTool { assembly: Some(LibraryAssembly { stack, rows: vec![(0, row(id, len))] }), ..LibraryTool::bare("T", one) }
     }
 
     /// The proof of a save sees a difference in the content of a row alone, and
@@ -218,36 +149,11 @@ mod tests {
     #[test]
     fn two_tools_are_the_same_by_the_content_of_their_rows() {
         let one = tool("a", 50.0);
-        assert_eq!(
-            same(&one, &tool("b (2)", 50.0)),
-            Ok(true),
-            "the id is no content"
-        );
-        assert_eq!(
-            same(&one, &tool("a", 60.0)),
-            Ok(false),
-            "the row alone differs"
-        );
-        assert_eq!(
-            same(
-                &one,
-                &LibraryTool {
-                    assembly: None,
-                    ..one.clone()
-                }
-            ),
-            Ok(false),
-            "no stack"
-        );
+        assert_eq!(same(&one, &tool("b (2)", 50.0)), Ok(true), "the id is no content");
+        assert_eq!(same(&one, &tool("a", 60.0)), Ok(false), "the row alone differs");
+        assert_eq!(same(&one, &LibraryTool { assembly: None, ..one.clone() }), Ok(false), "no stack");
         let mut turned = tool("a", 50.0);
-        turned.assembly.iter_mut().for_each(|a| {
-            a.stack.0[0].mount = Some(Mount {
-                parent: 0,
-                port: None,
-                z_rot_deg: 90.0,
-                projection_mm: None,
-            })
-        });
+        turned.assembly.iter_mut().for_each(|a| a.stack.0[0].mount = Some(Mount { parent: 0, port: None, z_rot_deg: 90.0, projection_mm: None }));
         assert_eq!(same(&one, &turned), Ok(false), "how it sits");
         let mut lost = tool("a", 50.0);
         lost.assembly.iter_mut().for_each(|a| a.rows.clear());
@@ -256,14 +162,7 @@ mod tests {
 
     #[test]
     fn only_the_number_of_a_copy_and_the_id_space_leave_the_family() {
-        for (id, want) in [
-            ("arbor-1", "arbor-1"),
-            ("arbor-1 (2)", "arbor-1"),
-            ("arbor (long)", "arbor (long)"),
-            ("arbor ()", "arbor ()"),
-            ("builtin:holder:X", "holder:X"),
-            ("user:holder:X (12)", "holder:X"),
-        ] {
+        for (id, want) in [("arbor-1", "arbor-1"), ("arbor-1 (2)", "arbor-1"), ("arbor (long)", "arbor (long)"), ("arbor ()", "arbor ()"), ("builtin:holder:X", "holder:X"), ("user:holder:X (12)", "holder:X")] {
             assert_eq!(family(id), want, "{id}");
         }
     }

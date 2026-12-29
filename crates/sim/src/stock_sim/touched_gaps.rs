@@ -51,16 +51,8 @@ impl DeclaredGaps {
     /// # Errors
     /// A point that is not a finite number, a lattice with no columns, or the
     /// error of `go`.
-    pub fn touched(
-        dex: &Dexel,
-        declared: &[Triangle],
-        closed: bool,
-        carried: &[Triangle],
-        go: impl Fn() -> Result<(), String>,
-    ) -> Result<Option<Self>, String> {
-        let Some((lo, hi)) = bounds(declared)? else {
-            return Ok(None);
-        };
+    pub fn touched(dex: &Dexel, declared: &[Triangle], closed: bool, carried: &[Triangle], go: impl Fn() -> Result<(), String>) -> Result<Option<Self>, String> {
+        let Some((lo, hi)) = bounds(declared)? else { return Ok(None) };
         bounds(carried)?;
         if !closed && is_same(declared, carried) {
             return Ok(None);
@@ -77,12 +69,7 @@ impl DeclaredGaps {
         for j in 0..dex.ny {
             go()?;
             let y = dex.center(0, j).y;
-            let row = |of: &[Facet]| -> Vec<Facet> {
-                of.iter()
-                    .filter(|f| f.lo.y <= y + half && f.hi.y >= y - half)
-                    .copied()
-                    .collect()
-            };
+            let row = |of: &[Facet]| -> Vec<Facet> { of.iter().filter(|f| f.lo.y <= y + half && f.hi.y >= y - half).copied().collect() };
             let (own, other) = (row(&own), row(&other));
             if own.is_empty() {
                 continue;
@@ -90,12 +77,7 @@ impl DeclaredGaps {
             for i in 0..dex.nx {
                 let x = dex.center(i, j).x;
                 let at = [x - half, y - half, x + half, y + half];
-                let here = |of: &[Facet]| -> Vec<Facet> {
-                    of.iter()
-                        .filter(|f| f.lo.x <= at[2] && f.hi.x >= at[0])
-                        .copied()
-                        .collect()
-                };
+                let here = |of: &[Facet]| -> Vec<Facet> { of.iter().filter(|f| f.lo.x <= at[2] && f.hi.x >= at[0]).copied().collect() };
                 let mine = here(&own);
                 if mine.is_empty() {
                     continue;
@@ -121,17 +103,11 @@ fn highest(own: &[Facet], other: &[Facet], at: Square) -> Option<f64> {
     let mut top = f64::NEG_INFINITY;
     let mut read = |facets: &[Facet], against: &[Facet], gap: &dyn Fn(Side) -> bool| {
         for f in facets {
-            let Some(whole) = clipped(f, at) else {
-                continue;
-            };
+            let Some(whole) = clipped(f, at) else { continue };
             if top_of(&whole) <= top {
                 continue;
             }
-            let Some(pieces) = (if too_many {
-                None
-            } else {
-                split(whole.clone(), against)
-            }) else {
+            let Some(pieces) = (if too_many { None } else { split(whole.clone(), against) }) else {
                 top = top.max(top_of(&whole));
                 continue;
             };
@@ -176,22 +152,13 @@ impl Facet {
         of.iter()
             .filter_map(|t| {
                 let (u, v) = (sub(t.b, t.a), sub(t.c, t.a));
-                let n = [
-                    u[1] * v[2] - u[2] * v[1],
-                    u[2] * v[0] - u[0] * v[2],
-                    u[0] * v[1] - u[1] * v[0],
-                ];
+                let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
                 let len = dot(n, n).sqrt();
                 let ends = |pick: fn(f64, f64) -> f64| {
                     let of = |k: fn(&Point3) -> f64| pick(pick(k(&t.a), k(&t.b)), k(&t.c));
                     Point3::new(of(|p| p.x), of(|p| p.y), of(|p| p.z))
                 };
-                (len > 0.0 && len.is_finite()).then(|| Self {
-                    t: *t,
-                    n: n.map(|c| c / len),
-                    lo: ends(f64::min),
-                    hi: ends(f64::max),
-                })
+                (len > 0.0 && len.is_finite()).then(|| Self { t: *t, n: n.map(|c| c / len), lo: ends(f64::min), hi: ends(f64::max) })
             })
             .collect()
     }
@@ -202,10 +169,7 @@ impl Facet {
     }
 
     fn is_level_over(&self, [x0, y0, x1, y1]: Square) -> bool {
-        self.lo.z == self.hi.z
-            && [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-                .iter()
-                .all(|&(x, y)| self.crosses(x, y))
+        self.lo.z == self.hi.z && [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].iter().all(|&(x, y)| self.crosses(x, y))
     }
 
     /// Does the vertical line at (`x`, `y`) go through the facet? A line through
@@ -217,31 +181,17 @@ impl Facet {
             let (p, q) = if turned { (b, a) } else { (a, b) };
             ((q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x) >= 0.0) != turned
         };
-        let (u, v, w) = (
-            left(self.t.a, self.t.b),
-            left(self.t.b, self.t.c),
-            left(self.t.c, self.t.a),
-        );
+        let (u, v, w) = (left(self.t.a, self.t.b), left(self.t.b, self.t.c), left(self.t.c, self.t.a));
         u == v && v == w && self.n[2] != 0.0
     }
 
     /// Is `p` on the facet?
     fn holds(&self, p: Point3) -> bool {
         self.over(p).abs() <= TOUCH
-            && [
-                (self.t.a, self.t.b),
-                (self.t.b, self.t.c),
-                (self.t.c, self.t.a),
-            ]
-            .iter()
-            .all(|&(a, b)| {
+            && [(self.t.a, self.t.b), (self.t.b, self.t.c), (self.t.c, self.t.a)].iter().all(|&(a, b)| {
                 let e = sub(b, a);
                 // The normal of the edge in the plane of the facet, inward.
-                let inward = [
-                    self.n[1] * e[2] - self.n[2] * e[1],
-                    self.n[2] * e[0] - self.n[0] * e[2],
-                    self.n[0] * e[1] - self.n[1] * e[0],
-                ];
+                let inward = [self.n[1] * e[2] - self.n[2] * e[1], self.n[2] * e[0] - self.n[0] * e[2], self.n[0] * e[1] - self.n[1] * e[0]];
                 dot(inward, sub(p, a)) >= -TOUCH * dot(e, e).sqrt()
             })
     }
@@ -250,8 +200,7 @@ impl Facet {
 /// The part of `f` in the square.
 fn clipped(f: &Facet, [x0, y0, x1, y1]: Square) -> Option<Piece> {
     let mut p = vec![f.t.a, f.t.b, f.t.c];
-    let sides: [&dyn Fn(Point3) -> f64; 4] =
-        [&|p| p.x - x0, &|p| x1 - p.x, &|p| p.y - y0, &|p| y1 - p.y];
+    let sides: [&dyn Fn(Point3) -> f64; 4] = [&|p| p.x - x0, &|p| x1 - p.x, &|p| p.y - y0, &|p| y1 - p.y];
     for side in sides {
         p = kept(&p, side);
     }
@@ -269,11 +218,7 @@ fn kept(p: &[Point3], side: &dyn Fn(Point3) -> f64) -> Piece {
         }
         if (u > 0.0 && v < 0.0) || (u < 0.0 && v > 0.0) {
             let s = u / (u - v);
-            out.push(Point3::new(
-                a.x + s * (b.x - a.x),
-                a.y + s * (b.y - a.y),
-                a.z + s * (b.z - a.z),
-            ));
+            out.push(Point3::new(a.x + s * (b.x - a.x), a.y + s * (b.y - a.y), a.z + s * (b.z - a.z)));
         }
     }
     out
@@ -285,10 +230,7 @@ fn split(whole: Piece, by: &[Facet]) -> Option<Vec<Piece>> {
     for f in by {
         let mut next = Vec::with_capacity(pieces.len() + 1);
         for p in pieces {
-            let (low, high) = p
-                .iter()
-                .map(|p| f.over(*p))
-                .fold((0.0_f64, 0.0_f64), |(l, h), d| (l.min(d), h.max(d)));
+            let (low, high) = p.iter().map(|p| f.over(*p)).fold((0.0_f64, 0.0_f64), |(l, h), d| (l.min(d), h.max(d)));
             if low >= -TOUCH || high <= TOUCH || !near(&p, f) {
                 next.push(p);
                 continue;
@@ -307,12 +249,7 @@ fn split(whole: Piece, by: &[Facet]) -> Option<Vec<Piece>> {
 /// Do the bounds of the piece and of the facet meet?
 fn near(p: &[Point3], f: &Facet) -> bool {
     let meet = |of: fn(&Point3) -> f64| {
-        let (lo, hi) = p
-            .iter()
-            .map(of)
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| {
-                (l.min(v), h.max(v))
-            });
+        let (lo, hi) = p.iter().map(of).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), v| (l.min(v), h.max(v)));
         lo <= of(&f.hi) + TOUCH && hi >= of(&f.lo) - TOUCH
     };
     meet(|p| p.x) && meet(|p| p.y) && meet(|p| p.z)
@@ -321,14 +258,8 @@ fn near(p: &[Point3], f: &Facet) -> bool {
 /// Where the piece `p` of the facet `of` is in the closed stock with the facets `stock` in this square.
 fn side(p: &Piece, of: &Facet, stock: &[Facet]) -> Side {
     let n = p.len().max(1) as f64;
-    let c = p.iter().fold(Point3::new(0.0, 0.0, 0.0), |s, p| {
-        Point3::new(s.x + p.x / n, s.y + p.y / n, s.z + p.z / n)
-    });
-    let on: Vec<f64> = stock
-        .iter()
-        .filter(|f| f.holds(c))
-        .map(|f| dot(f.n, of.n))
-        .collect();
+    let c = p.iter().fold(Point3::new(0.0, 0.0, 0.0), |s, p| Point3::new(s.x + p.x / n, s.y + p.y / n, s.z + p.z / n));
+    let on: Vec<f64> = stock.iter().filter(|f| f.holds(c)).map(|f| dot(f.n, of.n)).collect();
     if !on.is_empty() {
         // Two facets of the stock at one place: one with its material on the same side is enough.
         let against = on.iter().any(|d| *d < -0.5) && !on.iter().any(|d| *d > 0.5);

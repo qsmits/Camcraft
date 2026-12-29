@@ -42,9 +42,9 @@ mod tests;
 
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
-use crate::machining2d::GenError;
 use crate::machining2d::levels::cut_levels_under;
 use crate::machining2d::pocket::{PocketParams, PocketStrategy};
+use crate::machining2d::GenError;
 
 use peel::{Level, LevelPlan};
 pub use post::{REST_HELD_BACK_NOTE_PREFIX, rest_held_back_move};
@@ -65,11 +65,7 @@ pub use stock::{REST_STOCK_FILM, RestStock, StockFloor};
 /// proved floor; rest material with no proved-clear entry; a pass whose
 /// load cannot be held; coverage that cannot be proved; a plan past its
 /// work or travel budget; nothing left to cut.
-pub fn rest_adaptive(
-    region: &Region,
-    p: &PocketParams,
-    stock: &RestStock,
-) -> Result<Toolpath, GenError> {
+pub fn rest_adaptive(region: &Region, p: &PocketParams, stock: &RestStock) -> Result<Toolpath, GenError> {
     guarded(region, p, stock, Guards::ALL)
 }
 
@@ -80,23 +76,13 @@ pub fn rest_adaptive(
 /// builds the [`RestStock`] reads it at these depths (#1446).
 pub fn rest_levels(p: &PocketParams) -> Result<Vec<f64>, GenError> {
     let stock_top = p.links.approach.stock_top.or(Some(f64::INFINITY));
-    let step =
-        crate::machining2d::ladder_stepdown(&p.links.approach, p.top_z, p.bottom_z, p.stepdown);
+    let step = crate::machining2d::ladder_stepdown(&p.links.approach, p.top_z, p.bottom_z, p.stepdown);
     cut_levels_under(p.top_z, stock_top, p.bottom_z, step)
 }
 
 /// [`rest_adaptive`] under `guards` (all on outside the unit tests).
-fn guarded(
-    region: &Region,
-    p: &PocketParams,
-    stock: &RestStock,
-    guards: Guards,
-) -> Result<Toolpath, GenError> {
-    PocketParams {
-        strategy: PocketStrategy::Adaptive,
-        ..*p
-    }
-    .validate()?;
+fn guarded(region: &Region, p: &PocketParams, stock: &RestStock, guards: Guards) -> Result<Toolpath, GenError> {
+    PocketParams { strategy: PocketStrategy::Adaptive, ..*p }.validate()?;
     if region.is_empty() {
         return Err(GenError::Empty("empty pocket region".into()));
     }
@@ -113,10 +99,7 @@ fn guarded(
     let zs = rest_levels(p)?;
     // The depth guard speaks first, for every depth, before anything is
     // planned (`stock`).
-    let materials = zs
-        .iter()
-        .map(|&z| stock.material_at(z, guards))
-        .collect::<Result<Vec<Region>, GenError>>()?;
+    let materials = zs.iter().map(|&z| stock.material_at(z, guards)).collect::<Result<Vec<Region>, GenError>>()?;
     for (z, material) in zs.into_iter().zip(materials) {
         let at = match plans.iter().position(|(m, _)| same(m, &material)) {
             Some(i) => i,

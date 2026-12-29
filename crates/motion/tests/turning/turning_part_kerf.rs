@@ -22,8 +22,7 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
-    CHUCK_NOTE, KERF_TOL, PartParams, StockEnv, WasteSide, blade_warnings, chuck_side, part_in,
-    part_kerf_refusal,
+    blade_warnings, chuck_side, part_in, part_kerf_refusal, PartParams, StockEnv, WasteSide, CHUCK_NOTE, KERF_TOL,
 };
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -41,12 +40,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -62,16 +56,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
 
 /// The issue's pin: Ø30, Z-70..0, a 1 x 45° chamfer at the back face.
 fn pin() -> Vec<Triangle> {
-    revolve(
-        32,
-        &[
-            (0.0, -70.0),
-            (14.0, -70.0),
-            (15.0, -69.0),
-            (15.0, 0.0),
-            (0.0, 0.0),
-        ],
-    )
+    revolve(32, &[(0.0, -70.0), (14.0, -70.0), (15.0, -69.0), (15.0, 0.0), (0.0, 0.0)])
 }
 
 /// The pin with its grip stub in the model: Z-84..0, the finished
@@ -82,27 +67,13 @@ fn stubbed_pin() -> Vec<Triangle> {
 
 /// The pin mirrored: Z0..70, its chamfered end face at Z70.
 fn mirrored_pin() -> Vec<Triangle> {
-    revolve(
-        32,
-        &[
-            (0.0, 0.0),
-            (15.0, 0.0),
-            (15.0, 69.0),
-            (14.0, 70.0),
-            (0.0, 70.0),
-        ],
-    )
+    revolve(32, &[(0.0, 0.0), (15.0, 0.0), (15.0, 69.0), (14.0, 70.0), (0.0, 70.0)])
 }
 
 /// A Ø34 bar from `z0` to `z1`, read in the part's frame.
 fn bar(part: &[Triangle], z0: f64, z1: f64) -> Option<StockEnv> {
     let f = Frame::about(part).expect("the part revolves");
-    Some(StockEnv {
-        r_out: 17.0,
-        clearance: 1.0,
-        s_top: f.station_of(z1),
-        s_bot: f.station_of(z0),
-    })
+    Some(StockEnv { r_out: 17.0, clearance: 1.0, s_top: f.station_of(z1), s_bot: f.station_of(z0) })
 }
 
 fn params(parting_z: f64, clearance_z: f64, top_z: f64) -> PartParams {
@@ -127,10 +98,7 @@ fn kerf_spans(f: &Frame, t: &Toolpath) -> Vec<(f64, f64)> {
         .filter(|m| m.kind != MoveKind::Rapid)
         .map(|m| {
             let (sa, sb) = (f.sr(m.from).0, f.sr(m.to).0);
-            (
-                f.height_of(sa.min(sb) - W * 0.5),
-                f.height_of(sa.max(sb) + W * 0.5),
-            )
+            (f.height_of(sa.min(sb) - W * 0.5), f.height_of(sa.max(sb) + W * 0.5))
         })
         .collect()
 }
@@ -139,49 +107,20 @@ fn kerf_spans(f: &Frame, t: &Toolpath) -> Vec<(f64, f64)> {
 fn the_issue_case_kerf_stands_behind_the_end_face() {
     let part = pin();
     let f = Frame::about(&part).expect("upright");
-    let t =
-        part_in(&part, &params(-70.0, 10.0, 0.0), bar(&part, -84.0, 0.0)).expect("the bar parts");
+    let t = part_in(&part, &params(-70.0, 10.0, 0.0), bar(&part, -84.0, 0.0)).expect("the bar parts");
     let spans = kerf_spans(&f, &t);
     assert!(!spans.is_empty(), "the part-off cuts");
     for &(lo, hi) in &spans {
-        assert!(
-            hi <= -70.0 + KERF_TOL,
-            "the blade's +Z flank at Z{hi} enters the part (end face Z-70)"
-        );
-        assert!(
-            (lo + 73.0).abs() < KERF_TOL,
-            "the kerf's -Z flank at Z{lo}, wanted Z-73"
-        );
+        assert!(hi <= -70.0 + KERF_TOL, "the blade's +Z flank at Z{hi} enters the part (end face Z-70)");
+        assert!((lo + 73.0).abs() < KERF_TOL, "the kerf's -Z flank at Z{lo}, wanted Z-73");
     }
     let kept = 0.0 - spans.iter().map(|s| s.1).fold(f64::NEG_INFINITY, f64::max);
-    assert!(
-        (kept - 70.0).abs() < KERF_TOL,
-        "the part keeps {kept} mm, wanted the model's 70"
-    );
-    let last_feed = t
-        .moves
-        .iter()
-        .rev()
-        .find(|m| m.kind != MoveKind::Rapid)
-        .expect("a feed");
-    assert!(
-        f.sr(last_feed.to).1.abs() < 1e-9,
-        "the last rung severs on the axis"
-    );
-    assert_eq!(
-        part_kerf_refusal(&part, &t, W, -70.0, TOL),
-        None,
-        "the verdict passes it"
-    );
-    assert!(
-        !t.notes.iter().any(|n| n == CHUCK_NOTE),
-        "the plane is at the model's end: the model says what is kept: {:?}",
-        t.notes
-    );
-    assert!(
-        blade_warnings(&part, &t, W, TOL, 0.0).is_empty(),
-        "the meridian scan stays silent"
-    );
+    assert!((kept - 70.0).abs() < KERF_TOL, "the part keeps {kept} mm, wanted the model's 70");
+    let last_feed = t.moves.iter().rev().find(|m| m.kind != MoveKind::Rapid).expect("a feed");
+    assert!(f.sr(last_feed.to).1.abs() < 1e-9, "the last rung severs on the axis");
+    assert_eq!(part_kerf_refusal(&part, &t, W, -70.0, TOL), None, "the verdict passes it");
+    assert!(!t.notes.iter().any(|n| n == CHUCK_NOTE), "the plane is at the model's end: the model says what is kept: {:?}", t.notes);
+    assert!(blade_warnings(&part, &t, W, TOL, 0.0).is_empty(), "the meridian scan stays silent");
 }
 
 #[test]
@@ -203,16 +142,8 @@ fn a_front_facing_allowance_never_turns_the_kerf_into_the_part() {
                 "allowance {front}: kerf Z{lo}..Z{hi}, wanted Z-73..-70"
             );
         }
-        assert_eq!(
-            part_kerf_refusal(&part, &t, W, -70.0, TOL),
-            None,
-            "allowance {front}"
-        );
-        assert!(
-            t.notes.iter().any(|n| n == CHUCK_NOTE),
-            "the plane is inside the model: the path states the rule: {:?}",
-            t.notes
-        );
+        assert_eq!(part_kerf_refusal(&part, &t, W, -70.0, TOL), None, "allowance {front}");
+        assert!(t.notes.iter().any(|n| n == CHUCK_NOTE), "the plane is inside the model: the path states the rule: {:?}", t.notes);
     }
 }
 
@@ -222,14 +153,9 @@ fn a_model_wholly_on_the_chuck_side_is_refused_by_name() {
     // bar held from +Z yet, so the part would be the empty side.
     let part = mirrored_pin();
     let f = Frame::about(&part).expect("upright");
-    let err = part_in(&part, &params(70.0, 100.0, 84.0), bar(&part, 0.0, 84.0))
-        .expect_err("no part past the plane");
+    let err = part_in(&part, &params(70.0, 100.0, 84.0), bar(&part, 0.0, 84.0)).expect_err("no part past the plane");
     let msg = format!("{err:?}");
-    for want in [
-        "stands wholly on the chuck side (lower Z)",
-        "Z0.000 to Z70.000",
-        "parting plane Z70.000",
-    ] {
+    for want in ["stands wholly on the chuck side (lower Z)", "Z0.000 to Z70.000", "parting plane Z70.000"] {
         assert!(msg.contains(want), "the refusal names {want:?}: {msg}");
     }
     let why = part_kerf_refusal(&part, &plunge_at(&f, 68.5), W, 70.0, TOL).expect("refused");
@@ -244,10 +170,7 @@ fn a_plane_the_model_runs_past_parts_toward_the_chuck() {
     let f = Frame::about(&model).expect("upright");
     let t = part_in(&model, &params(-20.0, 10.0, 0.0), None).expect("parts");
     for (lo, hi) in kerf_spans(&f, &t) {
-        assert!(
-            (hi + 20.0).abs() < KERF_TOL && (lo + 23.0).abs() < KERF_TOL,
-            "kerf Z{lo}..Z{hi}, wanted Z-23..-20"
-        );
+        assert!((hi + 20.0).abs() < KERF_TOL && (lo + 23.0).abs() < KERF_TOL, "kerf Z{lo}..Z{hi}, wanted Z-23..-20");
     }
 }
 
@@ -255,16 +178,10 @@ fn a_plane_the_model_runs_past_parts_toward_the_chuck() {
 fn a_kerf_that_meets_no_bar_is_refused_by_its_numbers() {
     // No stock: the bar is the model alone, and Z-73..-70 is air.
     let part = pin();
-    let err =
-        part_in(&part, &params(-70.0, 10.0, 0.0), None).expect_err("nothing past the part's end");
+    let err = part_in(&part, &params(-70.0, 10.0, 0.0), None).expect_err("nothing past the part's end");
     assert!(matches!(err, GenError::Empty(_)), "{err:?}");
     let msg = format!("{err:?}");
-    for want in [
-        "does not meet the bar",
-        "3.000 mm kerf",
-        "Z-73.000 to Z-70.000",
-        "Z-70.000 to Z0.000",
-    ] {
+    for want in ["does not meet the bar", "3.000 mm kerf", "Z-73.000 to Z-70.000", "Z-70.000 to Z0.000"] {
         assert!(msg.contains(want), "the refusal names {want:?}: {msg}");
     }
     // The bar ends at the part's end face: still nothing to part.
@@ -288,34 +205,19 @@ fn the_verdict_refuses_a_kerf_into_the_part() {
     let f = Frame::about(&part).expect("upright");
     // The pre-fix output: the blade centred on the end face.
     let why = part_kerf_refusal(&part, &plunge_at(&f, -70.0), W, -70.0, TOL).expect("a gouge");
-    for want in [
-        "cuts into the finished part",
-        "1.500 mm past",
-        "Z-71.500 to Z-68.500",
-        "Z-70.000",
-    ] {
+    for want in ["cuts into the finished part", "1.500 mm past", "Z-71.500 to Z-68.500", "Z-70.000"] {
         assert!(why.contains(want), "the refusal names {want:?}: {why}");
     }
     // Two micrometres in is a gouge; the blade on the face is not.
     assert!(part_kerf_refusal(&part, &plunge_at(&f, -71.5 + 2e-6), W, -70.0, TOL).is_some());
-    assert_eq!(
-        part_kerf_refusal(&part, &plunge_at(&f, -71.5), W, -70.0, TOL),
-        None
-    );
-    assert_eq!(
-        part_kerf_refusal(&part, &plunge_at(&f, -75.0), W, -70.0, TOL),
-        None
-    );
+    assert_eq!(part_kerf_refusal(&part, &plunge_at(&f, -71.5), W, -70.0, TOL), None);
+    assert_eq!(part_kerf_refusal(&part, &plunge_at(&f, -75.0), W, -70.0, TOL), None);
     // A kerf put wholly on the part side (the second read's wrong-side
     // output, CL Z-68.5 on the stubbed model) is refused by its numbers.
     let stub = stubbed_pin();
     let fs = Frame::about(&stub).expect("upright");
     let why = part_kerf_refusal(&stub, &plunge_at(&fs, -68.5), W, -70.0, TOL).expect("a gouge");
-    for want in [
-        "cuts into the finished part",
-        "Z-70.000 to Z-67.000",
-        "3.000 mm past",
-    ] {
+    for want in ["cuts into the finished part", "Z-70.000 to Z-67.000", "3.000 mm past"] {
         assert!(why.contains(want), "the refusal names {want:?}: {why}");
     }
     // A judge that cannot measure never reports silence.

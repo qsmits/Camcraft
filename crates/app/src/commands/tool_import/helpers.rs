@@ -23,27 +23,19 @@ pub(super) fn change_refusal(
     if let Some(why) = next.torch_refusal() {
         return Some(format!("tool '{name}': {why}"));
     }
-    if let Some(msg) =
-        crate::operation::tool_gate::retype_refusal(world, name, prev.kind, next.kind)
-    {
+    if let Some(msg) = crate::operation::tool_gate::retype_refusal(world, name, prev.kind, next.kind) {
         return Some(msg);
     }
     let entity = model::find_by_name(world, name)?;
-    if let Some(body) = landing
-        .cloned()
-        .or_else(|| tool_body::body_of(world, &entity))
+    if let Some(body) = landing.cloned().or_else(|| tool_body::body_of(world, &entity))
         && let Err(e) = tool_body::fits(next, &body)
     {
         return Some(format!("tool '{name}': {e}"));
     }
-    if let Some(c) = landing_cutter
-        .cloned()
-        .or_else(|| tool_cutter::cutter_of(world, &entity))
+    if let Some(c) = landing_cutter.cloned().or_else(|| tool_cutter::cutter_of(world, &entity))
         && let Err(e) = camcraft_tools::cutter_profile::agrees(next, &c)
     {
-        return Some(format!(
-            "tool '{name}': the drawn cutter profile no longer fits: {e}"
-        ));
+        return Some(format!("tool '{name}': the drawn cutter profile no longer fits: {e}"));
     }
     None
 }
@@ -65,11 +57,7 @@ pub(super) fn collect_replace_removals(
             .collect();
         if let Some(first) = users.first() {
             let more = users.len().saturating_sub(1);
-            let more = if more == 0 {
-                String::new()
-            } else {
-                format!(" (and {more} more)")
-            };
+            let more = if more == 0 { String::new() } else { format!(" (and {more} more)") };
             return Err(CommandError::Invalid(format!(
                 "replace would remove tool '{name}', but operation {first}{more} uses it - keep it in the library or give the operation another tool; nothing imported"
             )));
@@ -90,10 +78,7 @@ pub(super) fn report_has(report: &ImportReport, name: &str) -> bool {
 pub(super) fn put(world: &World, name: &str, tool: &Tool, number: Option<u32>) {
     if let Some(entity) = model::find_by_name(world, name) {
         let number = number.or_else(|| model::tool_number_of(world, &entity));
-        entity.entity_view(world).set(ToolDef {
-            tool: tool.clone(),
-            number,
-        });
+        entity.entity_view(world).set(ToolDef { tool: tool.clone(), number });
     }
 }
 

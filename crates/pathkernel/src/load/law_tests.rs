@@ -46,30 +46,16 @@ fn line(a: Point2, b: Point2) -> Curve {
 fn a_strip_narrower_than_one_cell_reads_load_at_each_offset() {
     let (r, w) = (0.04, 0.08);
     let center = rect(0.0, 0.0, 200.0, 200.0);
-    let h = Stock::new(&center, &Shape(rect(0.0, 0.0, 1.0, 1.0)), r)
-        .unwrap()
-        .cell_size();
+    let h = Stock::new(&center, &Shape(rect(0.0, 0.0, 1.0, 1.0)), r).unwrap().cell_size();
     assert!(h > w, "the strip is narrower than one cell ({h})");
     for k in 0..8 {
         let x = 100.0 + f64::from(k) * h / 8.0;
         let stock = Stock::new(&center, &Shape(rect(x, -1.0, x + w, 201.0)), r).unwrap();
         let mid = x + w / 2.0;
-        let reads = read(
-            &stock,
-            &[line(Point2::new(mid, 50.0), Point2::new(mid, 150.0))],
-            r,
-        );
+        let reads = read(&stock, &[line(Point2::new(mid, 50.0), Point2::new(mid, 150.0))], r);
         assert!(!reads.is_empty());
-        let zero = reads
-            .iter()
-            .filter(|rd| rd.load.is_nan() || rd.load <= 0.0)
-            .count();
-        assert_eq!(
-            zero,
-            0,
-            "offset {k} (x {x:.4}): {zero} of {} reads see no material",
-            reads.len()
-        );
+        let zero = reads.iter().filter(|rd| rd.load.is_nan() || rd.load <= 0.0).count();
+        assert_eq!(zero, 0, "offset {k} (x {x:.4}): {zero} of {} reads see no material", reads.len());
     }
 }
 /// Two cuts leave a sliver 0.03 mm wide between their discs (a cell is
@@ -160,10 +146,7 @@ fn one_cut_clears_its_disc_and_keeps_the_rim() {
     for deg in (0..360).step_by(7) {
         let (c, n) = cos_sin(deg - 180);
         assert!(
-            !s.material(Point2::new(
-                5.0 + c * (r - 2.0 * e),
-                1.0 + n * (r - 2.0 * e)
-            )),
+            !s.material(Point2::new(5.0 + c * (r - 2.0 * e), 1.0 + n * (r - 2.0 * e))),
             "inside at {deg}"
         );
         assert!(
@@ -204,14 +187,8 @@ fn a_sliver_of_any_width_reads_load_at_each_lateral_offset() {
                     let reads = read(&stock, &cuts, r);
                     let third: Vec<_> = reads.iter().filter(|rd| rd.curve == 2).collect();
                     assert!(third.len() >= 41);
-                    let zero = third
-                        .iter()
-                        .filter(|rd| rd.load.is_nan() || rd.load <= 0.0)
-                        .count();
-                    assert_eq!(
-                        zero, 0,
-                        "{deg} deg, sliver {g}, offset {side}, shift {shift}"
-                    );
+                    let zero = third.iter().filter(|rd| rd.load.is_nan() || rd.load <= 0.0).count();
+                    assert_eq!(zero, 0, "{deg} deg, sliver {g}, offset {side}, shift {shift}");
                 }
             }
         }
@@ -244,12 +221,7 @@ fn a_cut_over_cleared_ground_reads_no_load() {
 #[test]
 fn the_clear_by_rows_is_the_clear_of_each_whole_sub_cell() {
     let r = 1.0;
-    let stock = Stock::new(
-        &rect(0.0, 0.0, 1.0, 1.0),
-        &Shape(rect(-9.0, -9.0, 9.0, 9.0)),
-        r,
-    )
-    .unwrap();
+    let stock = Stock::new(&rect(0.0, 0.0, 1.0, 1.0), &Shape(rect(-9.0, -9.0, 9.0, 9.0)), r).unwrap();
     let e = stock.cell_size() / SUB as f64;
     for (cx, cy) in [(0.0, 0.0), (0.513, 0.277), (-2.4, 1.0), (3.1, 3.1)] {
         let mut s = stock.clone();
@@ -275,18 +247,9 @@ fn the_clear_by_rows_is_the_clear_of_each_whole_sub_cell() {
 #[test]
 fn one_raster_holds_at_most_its_stated_memory() {
     assert_eq!(MAX_RASTER_BYTES, 32_000_000);
-    for (w, t, r) in [
-        (10_000.0, 10.0, 1.0),
-        (2_000.0, 2_000.0, 1.0),
-        (200.0, 200.0, 0.04),
-        (5.0, 5.0, 1.0),
-    ] {
+    for (w, t, r) in [(10_000.0, 10.0, 1.0), (2_000.0, 2_000.0, 1.0), (200.0, 200.0, 0.04), (5.0, 5.0, 1.0)] {
         let stock = Stock::new(&rect(0.0, 0.0, w, t), &Shape(rect(0.0, 0.0, w, t)), r).unwrap();
-        assert!(
-            stock.cells.len() as f64 <= MAX_CELLS,
-            "{w} x {t}, r {r}: {} cells",
-            stock.cells.len()
-        );
+        assert!(stock.cells.len() as f64 <= MAX_CELLS, "{w} x {t}, r {r}: {} cells", stock.cells.len());
         assert!(std::mem::size_of_val(stock.cells.as_slice()) <= MAX_RASTER_BYTES);
     }
 }

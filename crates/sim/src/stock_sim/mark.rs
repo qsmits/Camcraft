@@ -22,14 +22,14 @@
 //! mark swept keeps the model's verdict. Rest is untouched: a mark is
 //! permission to remove, never a demand.
 
-use super::cut::{SimOp, simulate};
+use super::cut::{simulate, SimOp};
 use super::deviate::Deviation;
 use super::dexel::Dexel;
 use super::edge_break::credit_floors;
 use super::kernel::part_surface;
 
 use crate::geometry::Triangle;
-use crate::verify::{MARK_FLOOR, undersides};
+use crate::verify::{undersides, MARK_FLOOR};
 
 /// One operation's declared mark: its own moves and cutter, how far
 /// under the part's surface it may cut (mm), and which part(s) it marks
@@ -85,11 +85,7 @@ fn prepare_sweep(dex: &Dexel, mark: &Mark) -> Option<Sweep> {
         }
     };
     let s = swept(dex, mark)?;
-    Some(Sweep {
-        dex: s,
-        budget: mark.budget,
-        part,
-    })
+    Some(Sweep { dex: s, budget: mark.budget, part })
 }
 
 /// Re-judge `dev`'s gouge columns against the declared `marks`; returns
@@ -100,12 +96,7 @@ fn prepare_sweep(dex: &Dexel, mark: &Mark) -> Option<Sweep> {
 /// whose top belongs to `parts` (never a neighbouring part), bounded by
 /// `parts`' own undersides. A lattice that does not match `dev` credits
 /// nothing - the verdict then stands as it was, never looser.
-pub fn credit_marks(
-    dev: &mut Deviation,
-    dex: &Dexel,
-    facets: &[Triangle],
-    marks: &[Mark],
-) -> usize {
+pub fn credit_marks(dev: &mut Deviation, dex: &Dexel, facets: &[Triangle], marks: &[Mark]) -> usize {
     if dev.gouge_cells == 0 {
         return 0;
     }
@@ -142,10 +133,7 @@ pub fn credit_marks(
                 };
                 // A column with a top and no underside under it is not a
                 // closed part there: nothing to measure a floor from, no credit.
-                let kept = seat
-                    .get(k)
-                    .filter(|u| u.is_finite())
-                    .map(|u| u + MARK_FLOOR)?;
+                let kept = seat.get(k).filter(|u| u.is_finite()).map(|u| u + MARK_FLOOR)?;
                 Some(z.max(p - sw.budget).max(kept))
             })
             .fold(f64::INFINITY, f64::min)

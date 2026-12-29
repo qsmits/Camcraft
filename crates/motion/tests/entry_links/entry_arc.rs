@@ -9,11 +9,11 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
-use camcraft_motion::entry_arc::{ARC_ENTRY_MAX_CHORDS, ArcLead, arc_lead};
+use camcraft_motion::entry_arc::{arc_lead, ArcLead, ARC_ENTRY_MAX_CHORDS};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::Point3;
 use camcraft_motion::machining2d::{
-    ContourParams, Lead, PocketParams, PocketStrategy, Side, SlotParams, contour, pocket, slot,
+    contour, pocket, slot, ContourParams, Lead, PocketParams, PocketStrategy, Side, SlotParams,
 };
 
 /// A round bore about the origin: the inscribed 256-gon of radius `r`.
@@ -28,15 +28,13 @@ fn disk(r: f64) -> Region {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![
-        Loop::new(vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ])
-        .unwrap(),
+    Region::new(vec![Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
     ])
+    .unwrap()])
     .unwrap()
 }
 
@@ -54,52 +52,29 @@ fn free(_: Point2, _: Point2) -> bool {
 /// every chord's sagitta inside `tol`.
 fn assert_lead_laws(l: &ArcLead, e: Point2, u: Point2, z_top: f64, z_cut: f64, tol: f64) {
     let r = l.radius;
-    assert!(
-        r >= z_top - z_cut - 1e-12,
-        "the arc must cover the drop: R {r}"
-    );
+    assert!(r >= z_top - z_cut - 1e-12, "the arc must cover the drop: R {r}");
     let s_of = |x: f64, y: f64| (x - e.x) * u.x + (y - e.y) * u.y;
     let off = |x: f64, y: f64| ((x - e.x) * u.y - (y - e.y) * u.x).abs();
     let mut prev = (s_of(l.start.x, l.start.y), z_top);
     assert!(prev.0 < 0.0, "the lead starts behind the entry: {l:?}");
-    assert!(
-        off(l.start.x, l.start.y) <= 2.0 * SNAP,
-        "start off the plane"
-    );
+    assert!(off(l.start.x, l.start.y) <= 2.0 * SNAP, "start off the plane");
     // The start sits on the circle at the top of the sweep.
     let on = |s: f64, z: f64| (s.hypot(z - (z_cut + r)) - r).abs();
-    assert!(
-        on(prev.0, prev.1) <= 4.0 * SNAP,
-        "start off the circle: {}",
-        on(prev.0, prev.1)
-    );
+    assert!(on(prev.0, prev.1) <= 4.0 * SNAP, "start off the circle: {}", on(prev.0, prev.1));
     for q in &l.fan {
         let s = s_of(q.x, q.y);
-        assert!(
-            off(q.x, q.y) <= 2.0 * SNAP,
-            "vertex off the vertical plane: {q:?}"
-        );
+        assert!(off(q.x, q.y) <= 2.0 * SNAP, "vertex off the vertical plane: {q:?}");
         assert!(on(s, q.z) <= 4.0 * SNAP, "vertex off the circle: {q:?}");
-        assert!(
-            s >= prev.0 - SNAP && q.z <= prev.1 + SNAP,
-            "the fan runs forward and down"
-        );
+        assert!(s >= prev.0 - SNAP && q.z <= prev.1 + SNAP, "the fan runs forward and down");
         // Sagitta of this chord: the circle's distance from the chord
         // midpoint, measured toward the center.
         let (ms, mz) = ((s + prev.0) * 0.5, (q.z + prev.1) * 0.5);
         let sag = r - ms.hypot(mz - (z_cut + r));
-        assert!(
-            sag <= tol + 4.0 * SNAP,
-            "chord sagitta {sag} past tol {tol}"
-        );
+        assert!(sag <= tol + 4.0 * SNAP, "chord sagitta {sag} past tol {tol}");
         prev = (s, q.z);
     }
     let last = l.fan.last().expect("a fan has a last vertex");
-    assert_eq!(
-        (last.x, last.y, last.z),
-        (e.x, e.y, z_cut),
-        "the fan lands on the entry exactly"
-    );
+    assert_eq!((last.x, last.y, last.z), (e.x, e.y, z_cut), "the fan lands on the entry exactly");
     // Tangency at the bottom: the circle's center stands straight over
     // the entry (the radius at the touch point is vertical, so the
     // tangent there is horizontal along +u), and the last chord's
@@ -110,10 +85,7 @@ fn assert_lead_laws(l: &ArcLead, e: Point2, u: Point2, z_top: f64, z_cut: f64, t
         let dz = q.z - last.z;
         assert!(ds > 0.0, "the last chord travels along +u");
         let half = (1.0 - tol.min(r) / r).acos();
-        assert!(
-            dz.atan2(ds) <= half + 1e-6,
-            "the last chord dives too steeply to be tangent"
-        );
+        assert!(dz.atan2(ds) <= half + 1e-6, "the last chord dives too steeply to be tangent");
     }
 }
 
@@ -129,11 +101,7 @@ fn the_arc_is_tangent_at_the_bottom_and_stands_in_the_cut_plane() {
         let l = arc_lead(e, dir, z_top, z_cut, nominal, tol, free).expect("free room certifies");
         let n = dir.x.hypot(dir.y);
         let u = Point2::new(dir.x / n, dir.y / n);
-        assert_eq!(
-            l.radius,
-            nominal.max(z_top - z_cut),
-            "free room keeps the nominal"
-        );
+        assert_eq!(l.radius, nominal.max(z_top - z_cut), "free room keeps the nominal");
         assert_lead_laws(&l, e, u, z_top, z_cut, tol);
     }
 }
@@ -144,11 +112,7 @@ fn the_quarter_turn_starts_one_drop_behind_and_vertical() {
     let e = Point2::new(0.0, 0.0);
     let l = arc_lead(e, Point2::new(1.0, 0.0), 3.0, 0.0, 1.0, 0.01, free).expect("quarter");
     assert_eq!(l.radius, 3.0, "a nominal under the drop is raised to it");
-    assert!(
-        (l.start.x + 3.0).abs() <= SNAP && l.start.y == 0.0,
-        "lead = h: {:?}",
-        l.start
-    );
+    assert!((l.start.x + 3.0).abs() <= SNAP && l.start.y == 0.0, "lead = h: {:?}", l.start);
 }
 
 #[test]
@@ -165,17 +129,9 @@ fn a_micron_skew_turns_the_lead_onto_its_axis_plane_and_a_real_one_does_not() {
         q == e
     };
     let l = arc_lead(e, skew, 5.0, 0.0, 10.0, 0.01, room).expect("snapped");
-    assert_eq!(
-        l.start.x, e.x,
-        "the lead lies in the YZ plane through e: {:?}",
-        l.start
-    );
+    assert_eq!(l.start.x, e.x, "the lead lies in the YZ plane through e: {:?}", l.start);
     assert!(l.fan.iter().all(|q| q.x == e.x), "every fan vertex too");
-    assert_eq!(
-        seen.borrow().last(),
-        Some(&l.start),
-        "the snapped chord is the proved one"
-    );
+    assert_eq!(seen.borrow().last(), Some(&l.start), "the snapped chord is the proved one");
     // Refused room for the snapped lead: the exact tangent is asked
     // next, and certifies on its own chord.
     let exact = |s: Point2, _: Point2| s.x != e.x;
@@ -197,11 +153,7 @@ fn a_tight_room_shrinks_the_radius_toward_the_drop() {
     let e = Point2::new(0.0, 0.0);
     let room = |s: Point2, q: Point2| (s.x - q.x).hypot(s.y - q.y) <= 6.0;
     let l = arc_lead(e, Point2::new(1.0, 0.0), 5.0, 0.0, 20.0, 0.01, room).expect("fits shrunk");
-    assert!(
-        l.radius < 20.0 && l.radius >= 5.0,
-        "shrunk, never below the drop: {}",
-        l.radius
-    );
+    assert!(l.radius < 20.0 && l.radius >= 5.0, "shrunk, never below the drop: {}", l.radius);
     assert!(e.x - l.start.x <= 6.0, "the lead fits the room");
     assert_lead_laws(&l, e, Point2::new(1.0, 0.0), 5.0, 0.0, 0.01);
 }
@@ -225,39 +177,20 @@ fn degenerate_inputs_error_and_never_panic() {
     let x = Point2::new(1.0, 0.0);
     let nan = f64::NAN;
     let cases: [(Point2, Point2, f64, f64, f64, f64, &str); 10] = [
-        (e, x, 0.0, 0.0, 10.0, 0.01, "no drop"),  // zero drop
-        (e, x, -1.0, 0.0, 10.0, 0.01, "no drop"), // a rise, not a drop
-        (e, x, nan, 0.0, 10.0, 0.01, "no drop"),  // NaN top
+        (e, x, 0.0, 0.0, 10.0, 0.01, "no drop"),     // zero drop
+        (e, x, -1.0, 0.0, 10.0, 0.01, "no drop"),    // a rise, not a drop
+        (e, x, nan, 0.0, 10.0, 0.01, "no drop"),     // NaN top
         (e, x, 5.0, f64::INFINITY, 10.0, 0.01, "no drop"),
         (Point2::new(nan, 0.0), x, 5.0, 0.0, 10.0, 0.01, "no drop"),
-        (
-            e,
-            Point2::new(0.0, 0.0),
-            5.0,
-            0.0,
-            10.0,
-            0.01,
-            "no direction",
-        ),
-        (
-            e,
-            Point2::new(nan, 1.0),
-            5.0,
-            0.0,
-            10.0,
-            0.01,
-            "no direction",
-        ),
+        (e, Point2::new(0.0, 0.0), 5.0, 0.0, 10.0, 0.01, "no direction"),
+        (e, Point2::new(nan, 1.0), 5.0, 0.0, 10.0, 0.01, "no direction"),
         (e, x, 5.0, 0.0, 10.0, 0.0, "tolerance"),
         (e, x, 5.0, 0.0, 10.0, nan, "tolerance"),
         (e, x, 1e-9, 0.0, 1e-9, 0.01, "shorter than the lattice"), // tiny radius
     ];
     for (e, d, zt, zc, r, tol, want) in cases {
         let err = arc_lead(e, d, zt, zc, r, tol, free).unwrap_err();
-        assert!(
-            err.contains(want),
-            "({zt}, {zc}, {r}, {tol}): {err} lacks {want:?}"
-        );
+        assert!(err.contains(want), "({zt}, {zc}, {r}, {tol}): {err} lacks {want:?}");
     }
     // A tolerance so fine the fan would pass its budget refuses.
     let err = arc_lead(e, x, 5.0, 0.0, 1000.0, 1e-15, free).unwrap_err();
@@ -304,8 +237,7 @@ fn cp() -> ContourParams {
         tab_height: 0.0,
         entry: Entry3D::Arc,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
         picks: Default::default(),
         stock_footprint: None,
@@ -369,10 +301,7 @@ fn the_bore_contour_enters_each_level_on_a_tangent_arc() {
     let t = contour(&disk(20.0), &p).expect("arc bore valid");
     assert!(t.is_chained() && t.all_finite());
     assert!(t.notes.is_empty(), "the bore holds the lead: {:?}", t.notes);
-    assert!(
-        !t.moves.iter().any(|m| m.kind == MoveKind::Plunge),
-        "no axial dive anywhere"
-    );
+    assert!(!t.moves.iter().any(|m| m.kind == MoveKind::Plunge), "no axial dive anywhere");
     let fans = descents(&t);
     // Levels -1, -2 (#2004: no air level at Top Z 0): the first from
     // clearance, the rest from the plane above - one arc each.
@@ -383,26 +312,15 @@ fn the_bore_contour_enters_each_level_on_a_tangent_arc() {
         // The first cut after the fan leaves the end along the fan's
         // own direction: the lead-in arc's tangent at its start.
         let end = f[f.len() - 1];
-        let i = t
-            .moves
-            .iter()
-            .position(|m| m.from == end && m.to.z == end.z)
-            .expect("cut");
+        let i = t.moves.iter().position(|m| m.from == end && m.to.z == end.z).expect("cut");
         let m = &t.moves[i];
         let c = m.arc.expect("the lead-in is an arc").center;
         let (rx, ry) = (end.x - c.x, end.y - c.y);
-        let tan = if m.arc.is_some_and(|a| a.ccw) {
-            (-ry, rx)
-        } else {
-            (ry, -rx)
-        };
+        let tan = if m.arc.is_some_and(|a| a.ccw) { (-ry, rx) } else { (ry, -rx) };
         let a = f[0];
         let cross = (end.x - a.x) * tan.1 - (end.y - a.y) * tan.0;
         let dot = (end.x - a.x) * tan.0 + (end.y - a.y) * tan.1;
-        assert!(
-            dot > 0.0 && cross.abs() <= 1e-4 * dot.abs().max(1.0),
-            "not tangent: {cross}"
-        );
+        assert!(dot > 0.0 && cross.abs() <= 1e-4 * dot.abs().max(1.0), "not tangent: {cross}");
     }
 }
 
@@ -415,9 +333,7 @@ fn a_bore_too_small_for_the_lead_substitutes_and_says_it() {
     let t = contour(&rect(0.0, 0.0, 12.0, 12.0), &p).expect("valid");
     assert!(t.is_chained() && t.all_finite());
     assert!(
-        t.notes
-            .iter()
-            .any(|n| n.contains("arc's lead room is blocked")),
+        t.notes.iter().any(|n| n.contains("arc's lead room is blocked")),
         "the fallback is named: {:?}",
         t.notes
     );
@@ -438,11 +354,7 @@ fn the_wall_side_enters_on_a_tangent_arc_in_the_air_beside_the_wall() {
     p.entry = Entry3D::Arc;
     let t = contour(&part, &p).expect("wall arc valid");
     assert!(t.is_chained() && t.all_finite());
-    assert!(
-        !t.notes.iter().any(|n| n.contains("bounded air")),
-        "{:?}",
-        t.notes
-    );
+    assert!(!t.notes.iter().any(|n| n.contains("bounded air")), "{:?}", t.notes);
     let f = descents(&t);
     assert_eq!(f.len(), 2, "levels -1, -2 each enter on one arc (#2004)");
     for fan in &f {
@@ -453,18 +365,11 @@ fn the_wall_side_enters_on_a_tangent_arc_in_the_air_beside_the_wall() {
             // flatten by a few microns).
             let dx = (-q.x).max(q.x - 30.0).max(0.0);
             let dy = (-q.y).max(q.y - 30.0).max(0.0);
-            assert!(
-                dx.hypot(dy) >= 5.0 - 0.01,
-                "fan vertex inside the part offset: {q:?}"
-            );
+            assert!(dx.hypot(dy) >= 5.0 - 0.01, "fan vertex inside the part offset: {q:?}");
         }
     }
     let planar = |t: &Toolpath| -> Vec<_> {
-        t.moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z && m.arc.is_some())
-            .map(|m| (m.from, m.to))
-            .collect()
+        t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z && m.arc.is_some()).map(|m| (m.from, m.to)).collect()
     };
     assert_eq!(planar(&t), planar(&plain), "the walked cut is unchanged");
 }
@@ -501,16 +406,8 @@ fn a_pocket_arc_entry_is_tangent_or_named_and_always_safe() {
         assert!(t.is_chained() && t.all_finite(), "{strategy:?}");
         let fans: Vec<_> = descents(&t).into_iter().filter(|f| f.len() >= 3).collect();
         // Every level either rode a certified fan or said why not.
-        let said = t
-            .notes
-            .iter()
-            .filter(|n| n.starts_with("entry: the arc"))
-            .count();
-        assert!(
-            fans.len() + said >= 2,
-            "{strategy:?}: fans {fans:?}, notes {:?}",
-            t.notes
-        );
+        let said = t.notes.iter().filter(|n| n.starts_with("entry: the arc")).count();
+        assert!(fans.len() + said >= 2, "{strategy:?}: fans {fans:?}, notes {:?}", t.notes);
         for f in &fans {
             assert_fan_is_a_tangent_arc(f);
         }
@@ -534,9 +431,7 @@ fn a_slot_arc_entry_stays_inside_the_channel_stadium() {
         plunge_feed: 100.0,
         climb: true,
         entry: Entry3D::Arc,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
     };
     let (a, b) = (Point2::new(0.0, 0.0), Point2::new(50.0, 0.0));
     let t = slot(a, b, &p).expect("arc slot valid");
@@ -546,10 +441,7 @@ fn a_slot_arc_entry_stays_inside_the_channel_stadium() {
     for f in descents(&t) {
         for q in &f {
             let cx = q.x.clamp(a.x, b.x);
-            assert!(
-                (q.x - cx).hypot(q.y) <= 2.0 + 1e-6,
-                "fan left the stadium: {q:?}"
-            );
+            assert!((q.x - cx).hypot(q.y) <= 2.0 + 1e-6, "fan left the stadium: {q:?}");
         }
     }
 }

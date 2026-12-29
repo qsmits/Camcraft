@@ -17,18 +17,11 @@ fn small() -> Harness<'static, Small> {
     use crate::egui_app::fields::{self, numeric, owner};
     let page = |ui: &mut egui::Ui, (shown, v, said): &mut Small| {
         if *shown {
-            owner::owned(ui, "one", "One", |ui| {
-                fields::named(
-                    numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field::new(0.1)),
-                    "Small",
-                )
-            });
+            owner::owned(ui, "one", "One", |ui| fields::named(numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field::new(0.1)), "Small"));
         }
         said.extend(owner::left_behind(ui.ctx()));
     };
-    let mut h = Harness::builder()
-        .with_size(egui::vec2(300.0, 100.0))
-        .build_ui_state(page, (true, 7.0, Vec::new()));
+    let mut h = Harness::builder().with_size(egui::vec2(300.0, 100.0)).build_ui_state(page, (true, 7.0, Vec::new()));
     h.run_steps(2);
     h.get_by_role(Role::SpinButton).focus();
     h.run_steps(2);
@@ -53,11 +46,7 @@ fn a_field_that_comes_back_at_once_keeps_its_number_and_nothing_is_said() {
     h.run_steps(6);
     h.state_mut().0 = true;
     h.run_steps(4);
-    assert_eq!(
-        (h.state().1, h.state().2.clone()),
-        (7.0, vec![format!("One: {LEFT}")]),
-        "said one time, and gone"
-    );
+    assert_eq!((h.state().1, h.state().2.clone()), (7.0, vec![format!("One: {LEFT}")]), "said one time, and gone");
 }
 
 /// The owner is that of its page only: the next field on the screen has none.
@@ -65,12 +54,7 @@ fn a_field_that_comes_back_at_once_keeps_its_number_and_nothing_is_said() {
 fn an_owner_ends_with_its_page() {
     use crate::egui_app::fields::{self, numeric, owner};
     let page = |ui: &mut egui::Ui, v: &mut f64| {
-        let field = |ui: &mut egui::Ui, v: &mut f64, name: &str| {
-            fields::named(
-                numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field::new(0.1)),
-                name,
-            )
-        };
+        let field = |ui: &mut egui::Ui, v: &mut f64, name: &str| fields::named(numeric::add(ui, v, numeric::UNBOUNDED, numeric::Field::new(0.1)), name);
         owner::owned(ui, "one", "One", |ui| field(ui, v, "Mine"));
         field(ui, v, "Nobody's");
     };
@@ -88,11 +72,7 @@ fn each_number_field_of_a_named_thing_has_an_owner() {
         guard::take(&h.ctx);
         h.run_steps(2);
         let (owned, lost) = guard::take(&h.ctx);
-        assert!(
-            lost.is_empty(),
-            "{page}: {} number fields have no owner; draw the page inside fields::owner::owned",
-            lost.len()
-        );
+        assert!(lost.is_empty(), "{page}: {} number fields have no owner; draw the page inside fields::owner::owned", lost.len());
         assert!(owned >= least, "{page}: {owned} number fields drew");
     };
     let mut h = operations(OpType::Pocket, 0);
@@ -108,26 +88,12 @@ fn each_number_field_of_a_named_thing_has_an_owner() {
     }
     let mut h = operations(OpType::Pocket, crate::egui_app::op_tabs::SEC_FEEDS);
     check(&mut h, "a pocket", 1);
-    let pocket = crate::egui_app::dialog_tests::opened(crate::egui_app::dialog_tests::pocket(
-        camcraft_app::machining3d::Entry3D::Plunge,
-    ));
-    let draw = |ui: &mut egui::Ui, st: &mut State| {
-        crate::egui_app::operation_graph::body(
-            ui,
-            st,
-            &camcraft_app::operation::stage_trace::NoStages,
-        )
-    };
-    let mut graph = Harness::builder()
-        .with_size(egui::vec2(1800.0, 900.0))
-        .build_ui_state(draw, pocket);
+    let pocket = crate::egui_app::dialog_tests::opened(crate::egui_app::dialog_tests::pocket(camcraft_app::machining3d::Entry3D::Plunge));
+    let draw = |ui: &mut egui::Ui, st: &mut State| crate::egui_app::operation_graph::body(ui, st, &camcraft_app::operation::stage_trace::NoStages);
+    let mut graph = Harness::builder().with_size(egui::vec2(1800.0, 900.0)).build_ui_state(draw, pocket);
     graph.run_steps(3);
     let (owned, lost) = guard::take(&graph.ctx);
-    assert!(
-        owned > 0 && lost.is_empty(),
-        "the operation graph: {owned} fields with an owner, {} without",
-        lost.len()
-    );
+    assert!(owned > 0 && lost.is_empty(), "the operation graph: {owned} fields with an owner, {} without", lost.len());
 
     let (mut h, _) = vises();
     check(&mut h, "Fixtures", 1);
@@ -135,18 +101,12 @@ fn each_number_field_of_a_named_thing_has_an_owner() {
     for (page, t) in [
         ("Stock", UiTarget::Stock),
         ("Work zero", UiTarget::Wcs),
-        (
-            "Setup",
-            UiTarget::SetupNode("Setup1".into(), SetupPage::Settings),
-        ),
+        ("Setup", UiTarget::SetupNode("Setup1".into(), SetupPage::Settings)),
     ] {
         target(&mut h, t);
         check(&mut h, page, 1);
     }
-    for (page, t) in [
-        ("Model", UiTarget::Model("Block".into())),
-        ("Tool", UiTarget::Tool("EM-0600-4FL".into())),
-    ] {
+    for (page, t) in [("Model", UiTarget::Model("Block".into())), ("Tool", UiTarget::Tool("EM-0600-4FL".into()))] {
         target(&mut h, t);
         check(&mut h, page, 0);
     }
@@ -161,21 +121,9 @@ fn each_number_field_of_a_named_thing_has_an_owner() {
     h.run_steps(4);
     check(&mut h, "the tool editor", 1);
     let mut h = setups();
-    command(
-        &mut h,
-        CommandKind::LoadBuiltinMachine("Tormach 770MX + microARC 4".into()),
-    );
-    command(
-        &mut h,
-        CommandKind::SetupNoseToAxis {
-            setup: "Setup1".into(),
-            value: Some(250.0),
-        },
-    );
-    target(
-        &mut h,
-        UiTarget::SetupNode("Setup1".into(), SetupPage::Machine),
-    );
+    command(&mut h, CommandKind::LoadBuiltinMachine("Tormach 770MX + microARC 4".into()));
+    command(&mut h, CommandKind::SetupNoseToAxis { setup: "Setup1".into(), value: Some(250.0) });
+    target(&mut h, UiTarget::SetupNode("Setup1".into(), SetupPage::Machine));
     check(&mut h, "the machine of a setup", 1);
     let mut h = super::super::super::tool_cutter_params::cutter_tab();
     check(&mut h, "the tool shape", 1);

@@ -38,10 +38,7 @@ fn rides_the_line(source: &[Point2], ride: &[Point2]) -> bool {
     let same = |a: &Point2, b: &Point2| dist(*a, *b) <= SAME;
     source.len() == ride.len()
         && (source.iter().zip(ride).all(|(a, b)| same(a, b))
-            || source
-                .iter()
-                .zip(ride.iter().rev())
-                .all(|(a, b)| same(a, b)))
+            || source.iter().zip(ride.iter().rev()).all(|(a, b)| same(a, b)))
 }
 
 /// Whether `at` is the image of the source end `end` (whose neighbour on
@@ -92,9 +89,7 @@ pub(super) fn source_start<'a>(
     };
     let on_line = rides_the_line(source, ride);
     let ends = [(source[0], source[1]), (source[n - 1], source[n - 2])];
-    let mut owners = ends
-        .iter()
-        .filter(|(end, next)| is_image(start, *end, *next, d, on_line));
+    let mut owners = ends.iter().filter(|(end, next)| is_image(start, *end, *next, d, on_line));
     // Exactly one end may own the start: two is a run too short to tell.
     let (Some(&(end, _)), None) = (owners.next(), owners.next()) else {
         return Err(unproved());

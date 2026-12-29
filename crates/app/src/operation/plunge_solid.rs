@@ -28,9 +28,7 @@ pub(super) fn plunge_solid(
         .flat_map(|t| [t.a.z, t.b.z, t.c.z])
         .filter(|z| z.is_finite())
         .fold(material.top, f64::max);
-    let footprint = slice::project(&local, FOOTPRINT_SAMPLES)
-        .ok()
-        .filter(|r| !r.is_empty());
+    let footprint = slice::project(&local, FOOTPRINT_SAMPLES).ok().filter(|r| !r.is_empty());
     (top, footprint)
 }
 
@@ -44,22 +42,15 @@ pub(super) fn plunge_solid(
 /// on stock can never pass.
 pub(super) fn face_air_entry(
     path: Toolpath,
-    stock: (
-        Option<&[Triangle]>,
-        &Material,
-        Option<&crate::cl::TiltedFrame>,
-    ),
+    stock: (Option<&[Triangle]>, &Material, Option<&crate::cl::TiltedFrame>),
     forbidden: &[(&'static str, Region)],
     relead: impl FnOnce(f64) -> Result<Toolpath, GenError>,
     tool_r: f64,
 ) -> Result<Toolpath, GenError> {
-    use camcraft_motion::plunge_law::{Solid, audit};
+    use camcraft_motion::plunge_law::{audit, Solid};
     const SITE: &str = "the facing entry";
     let (top, fp) = plunge_solid(stock.0, stock.1, stock.2);
-    let solid = Solid {
-        top,
-        footprint: fp.as_ref(),
-    };
+    let solid = Solid { top, footprint: fp.as_ref() };
     let blocked: Vec<(&str, &Region)> = forbidden.iter().map(|(l, z)| (*l, z)).collect();
     match crate::machining2d::air_lead(&path, tool_r, &solid, &blocked) {
         Ok(None) => Ok(path),
@@ -102,10 +93,7 @@ where
         return run(fp);
     }
     let (top, footprint) = plunge_solid(stock_facets, material, frame);
-    let solid = camcraft_motion::plunge_law::Solid {
-        top,
-        footprint: footprint.as_ref(),
-    };
+    let solid = camcraft_motion::plunge_law::Solid { top, footprint: footprint.as_ref() };
     camcraft_motion::finishing3d::center_cut_guard_shaped(kind, false, &solid, ball, fp, run)
 }
 
@@ -128,18 +116,9 @@ pub(super) fn audit_bar(
     if center_cutting {
         return Ok(());
     }
-    let bar = crate::multiaxis::revolved_bar_stated(facets, stock_facets, *ax).map_err(|e| {
-        GenError::Invalid(format!(
-            "{kind}: the bar the centre-cutting audit reads cannot be built: {e}"
-        ))
-    })?;
-    camcraft_motion::plunge_law::audit_bar(
-        path,
-        false,
-        tool_r,
-        &bar,
-        &format!("{kind}'s entry descent"),
-    )
+    let bar = crate::multiaxis::revolved_bar_stated(facets, stock_facets, *ax)
+        .map_err(|e| GenError::Invalid(format!("{kind}: the bar the centre-cutting audit reads cannot be built: {e}")))?;
+    camcraft_motion::plunge_law::audit_bar(path, false, tool_r, &bar, &format!("{kind}'s entry descent"))
 }
 
 /// The same law, audit-only, for a posed kind with no sloped entry to
@@ -158,15 +137,6 @@ pub(super) fn audit_posed(
         return Ok(());
     }
     let (top, footprint) = plunge_solid(stock_facets, material, frame);
-    let solid = camcraft_motion::plunge_law::Solid {
-        top,
-        footprint: footprint.as_ref(),
-    };
-    camcraft_motion::plunge_law::audit(
-        path,
-        false,
-        tool_r,
-        &solid,
-        &format!("{kind}'s entry descent"),
-    )
+    let solid = camcraft_motion::plunge_law::Solid { top, footprint: footprint.as_ref() };
+    camcraft_motion::plunge_law::audit(path, false, tool_r, &solid, &format!("{kind}'s entry descent"))
 }

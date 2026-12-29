@@ -65,12 +65,8 @@ pub(super) fn stopped_rapids(path: &Toolpath, tool_r: f64, bar_r: f64) -> Vec<us
 /// back, upright, and the shift leaves the stopped bar inside the feed
 /// in's own cylinder.
 fn stays_in_its_kerf(path: &Toolpath, c: &Cycle, tool_r: f64, bar_r: f64) -> bool {
-    let Some(end) = c.first_move.checked_add(4) else {
-        return false;
-    };
-    let Some([cut, shift, out, back]) = path.moves.get(c.first_move..end) else {
-        return false;
-    };
+    let Some(end) = c.first_move.checked_add(4) else { return false };
+    let Some([cut, shift, out, back]) = path.moves.get(c.first_move..end) else { return false };
     let upright = |m: &Move| m.axis.is_none() && m.rotary.is_none() && m.arc.is_none();
     if ![cut, shift, out, back].into_iter().all(upright) {
         return false;
@@ -87,12 +83,8 @@ fn stays_in_its_kerf(path: &Toolpath, c: &Cycle, tool_r: f64, bar_r: f64) -> boo
     // above the top of the feed in), and the shift back onto the axis at R.
     let (sx, sy) = (shift.to.x, shift.to.y);
     let shifted = shift.kind == MoveKind::Rapid && same(shift.to.z, c.bottom_z);
-    let lifted = out.kind == MoveKind::Rapid
-        && same(out.to.x, sx)
-        && same(out.to.y, sy)
-        && same(out.to.z, c.r_z);
-    let returned =
-        back.kind == MoveKind::Rapid && on_axis(back.to.x, back.to.y) && same(back.to.z, c.r_z);
+    let lifted = out.kind == MoveKind::Rapid && same(out.to.x, sx) && same(out.to.y, sy) && same(out.to.z, c.r_z);
+    let returned = back.kind == MoveKind::Rapid && on_axis(back.to.x, back.to.y) && same(back.to.z, c.r_z);
     if !(fed && shifted && lifted && returned) {
         return false;
     }
@@ -129,11 +121,7 @@ mod tests {
                 kind,
                 from: at,
                 to,
-                feed: if kind == MoveKind::Rapid {
-                    None
-                } else {
-                    Some(60.0)
-                },
+                feed: if kind == MoveKind::Rapid { None } else { Some(60.0) },
                 arc: None,
                 axis: None,
             });
@@ -149,8 +137,7 @@ mod tests {
                 entry_z: 10.0,
                 peck: 0.0,
                 dwell: 0.0,
-                first_move: 1,
-                deep: None,
+                first_move: 1, deep: None,
             }],
             notes: Vec::new(),
             comps: Vec::new(),
@@ -158,8 +145,7 @@ mod tests {
             probes: Vec::new(),
             breaks: Vec::new(),
             plasma: None,
-            skipped: 0,
-            lost: Vec::new(),
+            skipped: 0, lost: Vec::new(),
         }
     }
 
@@ -171,19 +157,8 @@ mod tests {
         let mut w = convicted();
         w.push(Warning::Gouge { at: 2 });
         acquit(path, tool_r, bar_r, &mut w);
-        assert!(
-            w.contains(&Warning::Gouge { at: 2 }),
-            "only RapidInStock is ever re-read"
-        );
-        w.iter()
-            .filter_map(|w| {
-                if let Warning::RapidInStock { at } = *w {
-                    Some(at)
-                } else {
-                    None
-                }
-            })
-            .collect()
+        assert!(w.contains(&Warning::Gouge { at: 2 }), "only RapidInStock is ever re-read");
+        w.iter().filter_map(|w| if let Warning::RapidInStock { at } = *w { Some(at) } else { None }).collect()
     }
 
     #[test]
@@ -205,17 +180,8 @@ mod tests {
             holder_radius: 22.0,
             holder_len: 30.0,
         };
-        let law = super::super::solid::SolidLaw {
-            step: 0.25,
-            allow: 0.01,
-            hole_walls: false,
-        };
-        super::super::solid::solid_hits(
-            path,
-            facets,
-            &super::super::probe::Cutter::flat(&geom),
-            &law,
-        )
+        let law = super::super::solid::SolidLaw { step: 0.25, allow: 0.01, hole_walls: false };
+        super::super::solid::solid_hits(path, facets, &super::super::probe::Cutter::flat(&geom), &law)
     }
 
     #[test]
@@ -229,38 +195,29 @@ mod tests {
         let mut bore = fine_bore(0.5, 0.0);
         bore.cycles[0].kind = CycleKind::Bore;
         let w = solid(&bore, &wall.facets);
-        assert!(
-            w.contains(&Warning::RapidInPart { at: 2 }),
-            "a turning tool shifted into the wall: {w:?}"
-        );
+        assert!(w.contains(&Warning::RapidInPart { at: 2 }), "a turning tool shifted into the wall: {w:?}");
         // The stopped bar of a fine bore stays in its own kerf.
         assert_eq!(solid(&fine_bore(0.5, 0.0), &wall.facets), Vec::new());
 
         // A block 0.3 beside the holder, where the holder stands at the bottom.
         let block = cube((22.3, -5.0, 30.0), (30.0, 5.0, 40.0));
-        assert_eq!(
-            solid(&fine_bore(-0.5, 0.0), &block.facets),
-            Vec::new(),
-            "shifted away: clear"
-        );
+        assert_eq!(solid(&fine_bore(-0.5, 0.0), &block.facets), Vec::new(), "shifted away: clear");
         let w = solid(&fine_bore(0.5, 0.0), &block.facets);
         assert!(
-            w.contains(&Warning::RapidInPart { at: 2 })
-                && w.contains(&Warning::RapidInPart { at: 3 }),
+            w.contains(&Warning::RapidInPart { at: 2 }) && w.contains(&Warning::RapidInPart { at: 3 }),
             "the holder moves with the shift and is still read: {w:?}"
         );
-        assert!(
-            !w.contains(&Warning::Gouge { at: 1 }),
-            "the feed in itself is clear: {w:?}"
-        );
+        assert!(!w.contains(&Warning::Gouge { at: 1 }), "the feed in itself is clear: {w:?}");
     }
 
     #[test]
     fn the_full_verifier_keeps_the_shifted_holder_collisions() {
         use super::super::types::{ToolGeom, VerifyContext};
 
-        let block =
-            crate::geometry::cube(Point3::new(22.3, -5.0, 30.0), Point3::new(30.0, 5.0, 40.0));
+        let block = crate::geometry::cube(
+            Point3::new(22.3, -5.0, 30.0),
+            Point3::new(30.0, 5.0, 40.0),
+        );
         let tool = ToolGeom {
             radius: 10.0,
             nose_radius: 0.0,
@@ -279,48 +236,22 @@ mod tests {
         };
         let toward = super::super::verify(&fine_bore(0.5, 0.0), &cx);
         for at in 2..=4 {
-            assert!(
-                toward.contains(&Warning::RapidInPart { at }),
-                "holder collision at {at}: {toward:?}"
-            );
+            assert!(toward.contains(&Warning::RapidInPart { at }), "holder collision at {at}: {toward:?}");
         }
         let away = super::super::verify(&fine_bore(-0.5, 0.0), &cx);
         for at in 2..=4 {
-            assert!(
-                !away.contains(&Warning::RapidInPart { at }),
-                "shifted away: {away:?}"
-            );
+            assert!(!away.contains(&Warning::RapidInPart { at }), "shifted away: {away:?}");
         }
     }
 
     #[test]
     fn a_shift_with_no_room_for_the_bar_keeps_every_conviction() {
         let all: Vec<usize> = (0..6).collect();
-        assert_eq!(
-            left(&fine_bore(2.0, 0.0), 10.0, 8.0),
-            all,
-            "the bar touches the far wall"
-        );
-        assert_eq!(
-            left(&fine_bore(0.3, 0.0), 10.0, 10.0),
-            all,
-            "a bar as wide as the cut"
-        );
-        assert_eq!(
-            left(&fine_bore(0.3, 0.0), 10.0, 0.0),
-            all,
-            "no bar radius stated"
-        );
-        assert_eq!(
-            left(&fine_bore(0.3, 0.0), 10.0, f64::NAN),
-            all,
-            "a number that is not one"
-        );
-        assert_eq!(
-            left(&fine_bore(0.0, 0.0), 10.0, 8.0),
-            all,
-            "no shift at all"
-        );
+        assert_eq!(left(&fine_bore(2.0, 0.0), 10.0, 8.0), all, "the bar touches the far wall");
+        assert_eq!(left(&fine_bore(0.3, 0.0), 10.0, 10.0), all, "a bar as wide as the cut");
+        assert_eq!(left(&fine_bore(0.3, 0.0), 10.0, 0.0), all, "no bar radius stated");
+        assert_eq!(left(&fine_bore(0.3, 0.0), 10.0, f64::NAN), all, "a number that is not one");
+        assert_eq!(left(&fine_bore(0.0, 0.0), 10.0, 8.0), all, "no shift at all");
     }
 
     #[test]

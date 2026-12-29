@@ -17,7 +17,7 @@
 
 use super::ridge::Access;
 use super::ridge_index::SegIndex;
-use super::scan_arc::{ScanArc, seg_dist};
+use super::scan_arc::{seg_dist, ScanArc};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 
@@ -80,33 +80,17 @@ struct Path<'a> {
 impl<'a> Path<'a> {
     /// Each box holds its piece: a chord's, grown by its arc's bulge
     /// (#413, `scan_arc`).
-    fn new(
-        segs: &'a [Seg],
-        arcs: &'a [Option<ScanArc>],
-        rings: &'a [u32],
-        index: impl FnOnce(&[Box2]) -> SegIndex,
-    ) -> Self {
+    fn new(segs: &'a [Seg], arcs: &'a [Option<ScanArc>], rings: &'a [u32], index: impl FnOnce(&[Box2]) -> SegIndex) -> Self {
         let boxes = segs
             .iter()
             .enumerate()
             .map(|(i, (a, b))| {
                 let g = arcs.get(i).copied().flatten().map_or(0.0, |p| p.bulge());
-                (
-                    a.x.min(b.x) - g,
-                    a.x.max(b.x) + g,
-                    a.y.min(b.y) - g,
-                    a.y.max(b.y) + g,
-                )
+                (a.x.min(b.x) - g, a.x.max(b.x) + g, a.y.min(b.y) - g, a.y.max(b.y) + g)
             })
             .collect::<Vec<Box2>>();
         let index = index(&boxes);
-        Path {
-            segs,
-            arcs,
-            rings,
-            boxes,
-            index,
-        }
+        Path { segs, arcs, rings, boxes, index }
     }
 
     /// Segment `i`'s XY arc piece, when it stands for one.
@@ -117,10 +101,7 @@ impl<'a> Path<'a> {
     /// Whether segment `i` starts where segment `i - 1` ended (a rapid
     /// between them leaves a gap: it is never a centre segment).
     fn joined(&self, i: usize) -> bool {
-        match (
-            i.checked_sub(1).and_then(|j| self.segs.get(j)),
-            self.segs.get(i),
-        ) {
+        match (i.checked_sub(1).and_then(|j| self.segs.get(j)), self.segs.get(i)) {
             (Some(p), Some(c)) => dist(p.1, c.0) <= 1e-9,
             _ => false,
         }
@@ -174,13 +155,7 @@ fn dist(a: Point3, b: Point3) -> f64 {
 /// the tangent plane (M13.8's opposition: a cusp's two feet are
 /// opposite, a pass's edge has all its feet on one side). Returns the
 /// nearest distance when flanked.
-fn flank(
-    q3: Point3,
-    n: [f64; 3],
-    path: &Path,
-    access: &Access,
-    (band, reach, slack): (f64, f64, f64),
-) -> Option<f64> {
+fn flank(q3: Point3, n: [f64; 3], path: &Path, access: &Access, (band, reach, slack): (f64, f64, f64)) -> Option<f64> {
     let mut segs_in: Vec<(usize, f64)> = Vec::new();
     for i in path.index.near(q3) {
         let (Some((a, b)), Some(&(x0, x1, y0, y1))) = (path.segs.get(i), path.boxes.get(i)) else {
@@ -208,16 +183,8 @@ fn flank(
         let run = prev
             .filter(|&(p, _)| p + 1 == i && path.joined(i))
             .map(|(_, k)| k)
-            .filter(|&k| {
-                passes
-                    .get(k)
-                    .is_some_and(|p| p.0 == 0 || ring == 0 || p.0 == ring)
-            });
-        let ring_slot = if ring != 0 {
-            passes.iter().position(|p| p.0 == ring)
-        } else {
-            None
-        };
+            .filter(|&k| passes.get(k).is_some_and(|p| p.0 == 0 || ring == 0 || p.0 == ring));
+        let ring_slot = if ring != 0 { passes.iter().position(|p| p.0 == ring) } else { None };
         let slot = match ring_slot.or(run) {
             Some(k) => k,
             None => {
@@ -283,16 +250,7 @@ pub(super) fn ridge_rest(
     lat: &Lattice,
     (r, tol, floor, skin): (f64, f64, f64, f64),
 ) -> RidgeRead {
-    ridge_rest_by(
-        facets,
-        segs,
-        arcs,
-        rings,
-        lat,
-        (r, tol, floor, skin),
-        SegIndex::new,
-    )
-    .0
+    ridge_rest_by(facets, segs, arcs, rings, lat, (r, tol, floor, skin), SegIndex::new).0
 }
 
 /// `ridge_rest` with the segments read through the index that `index`
@@ -339,18 +297,7 @@ fn ridge_rest_by(
             );
             let normal = || super::ridge::column_normal(lat.part, lat.nx, lat.ny, ix, iy, lat.cell);
             // The grown skin's point over the column (`scan_leave`).
-            let q3 = if skin > 0.0 {
-                super::scan_leave::lift(
-                    p3,
-                    {
-                        let n = normal();
-                        Point3::new(n[0], n[1], n[2])
-                    },
-                    skin,
-                )
-            } else {
-                p3
-            };
+            let q3 = if skin > 0.0 { super::scan_leave::lift(p3, { let n = normal(); Point3::new(n[0], n[1], n[2]) }, skin) } else { p3 };
             let (dmin, near) = walk(q3, &path, band);
             if near < 2 {
                 if dmin > band {
@@ -372,10 +319,7 @@ fn ridge_rest_by(
     }
     if !flanked.is_empty() {
         flanked.sort_by(|a, b| b.0.total_cmp(&a.0));
-        if let Some((rest, p3, _)) = flanked
-            .iter()
-            .find(|(_, p3, n)| access.reachable(*p3, *n, r, tol))
-        {
+        if let Some((rest, p3, _)) = flanked.iter().find(|(_, p3, n)| access.reachable(*p3, *n, r, tol)) {
             out.scallop_mm = *rest;
             out.scallop_at = Point2::new(p3.x, p3.y);
         }

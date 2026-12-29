@@ -6,9 +6,9 @@
 //! Provenance: our own tests of `tests/scratch_support`.
 //! Covers the test helper `tests/scratch_support` (Scratch, RunRoot, sweep).
 
-use super::scratch::{PREFIX, RunRoot, SETTLE, Scratch, base, sweep};
+use super::scratch::{base, sweep, RunRoot, Scratch, PREFIX, SETTLE};
 use std::io::{BufRead, BufReader};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -32,26 +32,15 @@ fn a_panicking_test_leaves_no_folder() {
     assert!(outcome.is_err(), "the body panicked");
     let dir = seen.into_inner().expect("seen").expect("the body ran");
     assert!(dir.starts_with(base()), "{}", dir.display());
-    assert!(
-        !dir.exists(),
-        "the folder of a failed test is removed: {}",
-        dir.display()
-    );
+    assert!(!dir.exists(), "the folder of a failed test is removed: {}", dir.display());
 }
 
 #[test]
 fn the_folders_live_under_the_target_tmpdir() {
     let scratch = Scratch::new("7969-where");
-    assert!(
-        scratch.path().starts_with(env!("CARGO_TARGET_TMPDIR")),
-        "{}",
-        scratch.path().display()
-    );
+    assert!(scratch.path().starts_with(env!("CARGO_TARGET_TMPDIR")), "{}", scratch.path().display());
     let root = scratch.path().parent().expect("run root");
-    let name = root
-        .file_name()
-        .and_then(|n| n.to_str())
-        .expect("root name");
+    let name = root.file_name().and_then(|n| n.to_str()).expect("root name");
     assert!(name.starts_with(PREFIX), "{name}");
 }
 
@@ -64,15 +53,8 @@ fn the_executable_is_linked_not_copied() {
     let source = std::env::current_exe().expect("test executable");
     let scratch = Scratch::new("7969-link");
     let exe = scratch.place_exe(&source);
-    let (a, b) = (
-        std::fs::metadata(&source).expect("source"),
-        std::fs::metadata(&exe).expect("link"),
-    );
-    assert_eq!(
-        (a.dev(), a.ino()),
-        (b.dev(), b.ino()),
-        "a hard link, not a copy"
-    );
+    let (a, b) = (std::fs::metadata(&source).expect("source"), std::fs::metadata(&exe).expect("link"));
+    assert_eq!((a.dev(), a.ino()), (b.dev(), b.ino()), "a hard link, not a copy");
 }
 
 /// Starts a child test process that makes a run root under `base` and holds
@@ -91,10 +73,7 @@ fn holder(base: &Path) -> (Child, PathBuf) {
     let root = lines.find_map(|l| l.split_once("ROOT ").map(|(_, r)| r.to_owned()));
     // Keep reading: a closed pipe would fail the holder's own last print.
     std::thread::spawn(move || lines.for_each(drop));
-    (
-        child,
-        PathBuf::from(root.expect("the holder names its root")),
-    )
+    (child, PathBuf::from(root.expect("the holder names its root")))
 }
 
 #[test]
@@ -105,50 +84,29 @@ fn the_sweep_removes_only_dead_roots_of_its_own_scheme() {
     let (mut killed, killed_root) = holder(base);
     killed.kill().expect("kill the second holder");
     let _ = killed.wait();
-    assert!(
-        killed_root.is_dir(),
-        "a killed test runs no drop: its root stays"
-    );
+    assert!(killed_root.is_dir(), "a killed test runs no drop: its root stays");
     // Entries this scheme did not make: never read, never removed.
-    let foreign = [
-        base.join("other-folder"),
-        base.join(format!("{PREFIX}without-lock")),
-    ];
+    let foreign = [base.join("other-folder"), base.join(format!("{PREFIX}without-lock"))];
     for dir in &foreign {
         std::fs::create_dir(dir).expect("foreign folder");
     }
     std::fs::write(base.join("other.lock"), "").expect("foreign lock");
 
-    assert!(
-        sweep(base, SETTLE).is_empty(),
-        "a root younger than the settle time is not judged"
-    );
-    assert_eq!(
-        sweep(base, Duration::ZERO),
-        std::slice::from_ref(&killed_root),
-        "only the dead root goes"
-    );
+    assert!(sweep(base, SETTLE).is_empty(), "a root younger than the settle time is not judged");
+    assert_eq!(sweep(base, Duration::ZERO), std::slice::from_ref(&killed_root), "only the dead root goes");
     assert!(!killed_root.exists());
     assert!(live_root.is_dir(), "the root of a live process stays");
     assert!(foreign.iter().all(|d| d.is_dir()) && base.join("other.lock").is_file());
 
     drop(live.stdin.take());
-    assert!(
-        live.wait().expect("holder ends").success(),
-        "the holder passes"
-    );
-    assert!(
-        !live_root.exists(),
-        "a holder that ends removes its own root"
-    );
+    assert!(live.wait().expect("holder ends").success(), "the holder passes");
+    assert!(!live_root.exists(), "a holder that ends removes its own root");
 }
 
 /// The child half of the sweep pin; a no-op in a plain run.
 #[test]
 fn a_child_holds_a_run_root() {
-    let Some(base) = std::env::var_os(HOLDER) else {
-        return;
-    };
+    let Some(base) = std::env::var_os(HOLDER) else { return };
     let root = RunRoot::create(Path::new(&base)).expect("run root");
     println!("ROOT {}", root.path().display());
     let mut line = String::new();
@@ -170,27 +128,11 @@ fn the_last_folder_takes_the_run_root_and_its_lock_file_with_it() {
         .output()
         .expect("run the child");
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        output.status.success(),
-        "{stdout}\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let root = stdout
-        .lines()
-        .find_map(|l| l.split_once("ROOT "))
-        .expect("the child names its root")
-        .1;
+    assert!(output.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    let root = stdout.lines().find_map(|l| l.split_once("ROOT ")).expect("the child names its root").1;
     let root = Path::new(root);
-    assert!(
-        !root.exists(),
-        "the run root stays after a passing run: {}",
-        root.display()
-    );
-    assert!(
-        !lock_of(root).exists(),
-        "the lock file stays after a passing run: {}",
-        root.display()
-    );
+    assert!(!root.exists(), "the run root stays after a passing run: {}", root.display());
+    assert!(!lock_of(root).exists(), "the lock file stays after a passing run: {}", root.display());
 }
 
 /// The child half of the pin above; a no-op in a plain run.
@@ -203,9 +145,6 @@ fn a_child_drops_its_last_folder() {
     let root = first.path().parent().expect("run root").to_owned();
     println!("ROOT {}", root.display());
     drop(first);
-    assert!(
-        last.path().is_dir() && lock_of(&root).is_file(),
-        "the root stays while a folder lives"
-    );
+    assert!(last.path().is_dir() && lock_of(&root).is_file(), "the root stays while a folder lives");
     drop(last);
 }

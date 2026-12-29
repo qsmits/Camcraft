@@ -43,11 +43,7 @@ fn saved_machine_reservations_need_the_v78_reader() {
         matches!(error, project::ProjectError::UnsupportedVersion(v) if v == next),
         "{error}"
     );
-    assert_eq!(
-        machine::of(&reopened),
-        loaded,
-        "a refused file changes nothing"
-    );
+    assert_eq!(machine::of(&reopened), loaded, "a refused file changes nothing");
 }
 
 #[test]
@@ -66,10 +62,7 @@ fn a_v77_machine_steps_up_with_no_reservation() {
     let mill = loaded.1.as_ref().expect("stored machine");
     assert_eq!(mill.model, "Legacy mill");
     assert_eq!(mill.spindle_max, Some(6000.0));
-    assert!(
-        mill.reserved_tools.is_empty(),
-        "a v77 machine reserves nothing"
-    );
+    assert!(mill.reserved_tools.is_empty(), "a v77 machine reserves nothing");
     let saved = serde_json::to_value(project::collect(&world)).expect("save");
     assert_eq!(saved["version"], project::PROJECT_VERSION);
     assert!(saved["machine"]["machine"].get("reserved_tools").is_none());

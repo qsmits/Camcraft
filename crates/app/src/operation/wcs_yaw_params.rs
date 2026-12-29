@@ -24,9 +24,7 @@ pub(super) fn rotate_params(r: &Rot2, params: &mut OpParams) {
             *a = r.p2(*a);
             *b = r.p2(*b);
         }
-        OpParams::Drill { holes, .. }
-        | OpParams::Bore { holes, .. }
-        | OpParams::Thread { holes, .. } => {
+        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => {
             for h in holes {
                 h.xy = r.p2(h.xy);
             }
@@ -50,12 +48,7 @@ pub(super) fn rotate_params(r: &Rot2, params: &mut OpParams) {
     // #5781: the typed pre-drilled entry point is not turned here: it stays
     // in `S` and enters `W_gen` at its one reader, `predrilled_typed::with_typed`.
     if let Some(picks) = params.path_picks_mut() {
-        for k in picks
-            .start
-            .iter_mut()
-            .chain(&mut picks.exit)
-            .chain(&mut picks.tabs)
-        {
+        for k in picks.start.iter_mut().chain(&mut picks.exit).chain(&mut picks.tabs) {
             k.xy = r.p2(k.xy);
         }
     }

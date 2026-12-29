@@ -54,12 +54,8 @@ pub fn with_radial_picks(
         )?),
     };
     for role in [PickRole::Start, PickRole::Exit] {
-        let Some(mut pick) = picks.first(role) else {
-            continue;
-        };
-        let refuse = |why: &str| {
-            GenError::Invalid(format!("{}: the {} point {why}", kind.label(), role.word()))
-        };
+        let Some(mut pick) = picks.first(role) else { continue };
+        let refuse = |why: &str| GenError::Invalid(format!("{}: the {} point {why}", kind.label(), role.word()));
         let start = role == PickRole::Start;
         let mut moves = path.moves.iter();
         let i = if start {
@@ -83,9 +79,7 @@ pub fn with_radial_picks(
         };
         let (station, wall) = frame.sr(cut.to);
         let (link_station, link_r) = frame.sr(link);
-        let z = pick
-            .z
-            .ok_or_else(|| refuse("needs a Z in the lathe plane"))?;
+        let z = pick.z.ok_or_else(|| refuse("needs a Z in the lathe plane"))?;
         // The two-coordinate Geometry rows store Y=0. Realize their X/Z
         // on the spindle's model-X meridian, including a translated spindle.
         let axis_at_z = frame.point(0.0, frame.station_of(z));
@@ -128,20 +122,14 @@ pub fn with_radial_picks(
             }
             continue;
         }
-        let radial = if off_station {
-            frame.point(r, station)
-        } else {
-            at
-        };
+        let radial = if off_station { frame.point(r, station) } else { at };
         if let Some(bar) = &bar {
             // The axial transfer is at the requested radius, wholly in air.
             // Only a radial feed at the native station enters the material:
             // the whole crown or blade keeps its original axial footprint.
             bar.in_air(&frame, pick, &format!("{} point", role.word()))
                 .map_err(|why| GenError::Invalid(format!("{}: {why}", kind.label())))?;
-            if r <= wall + EPS
-                || bar.crossed((s, r), (station, r))
-                || bar.crossed((station, r), (link_station, link_r))
+            if r <= wall + EPS || bar.crossed((s, r), (station, r)) || bar.crossed((station, r), (link_station, link_r))
             {
                 return Err(refuse(
                     "would take the full tool width through the stock or chuck on the link; move it radially outward",
@@ -240,8 +228,7 @@ fn split_centred_rapid(
     } else {
         cut_index.checked_add(2)
     };
-    let Some((index, axial)) = index.and_then(|j| path.moves.get(j).copied().map(|m| (j, m)))
-    else {
+    let Some((index, axial)) = index.and_then(|j| path.moves.get(j).copied().map(|m| (j, m))) else {
         return false;
     };
     let (s, link_r) = frame.sr(at);
@@ -319,18 +306,9 @@ mod tests {
             };
             let picks = PathPicks {
                 start: vec![p],
-                exit: Vec::new(),
-                tabs: Vec::new(),
+                exit: Vec::new(), tabs: Vec::new(),
             };
-            let result = with_radial_picks(
-                path.clone(),
-                &model,
-                None,
-                &picks,
-                RadialCut::Part,
-                3.0,
-                0.05,
-            );
+            let result = with_radial_picks(path.clone(), &model, None, &picks, RadialCut::Part, 3.0, 0.05);
             if safe {
                 let got = result.unwrap();
                 let cut = got.moves.iter().find(|m| m.kind == MoveKind::Feed).unwrap();

@@ -59,9 +59,7 @@ pub(super) fn tree_picker(
     let Some(row) = drawn.anchor(row) else {
         return;
     };
-    let (anchor, _) = pal
-        .dropdown()
-        .tree_anchor(row, ui.ctx().content_rect(), 0, row.height());
+    let (anchor, _) = pal.dropdown().tree_anchor(row, ui.ctx().content_rect(), 0, row.height());
     draw_picker(ui, state, draft, anchor);
 }
 
@@ -117,8 +115,9 @@ pub(super) fn tree_rename(
             .desired_width(row_rect.width())
             .id(ui.make_persistent_id(("browser-model-group-rename", &key))),
     );
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Model group name"));
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Model group name")
+    });
     response.request_focus();
     if state.model_groups.select_all_model_group_name && response.gained_focus() {
         let mut editor = TextEdit::load_state(ui.ctx(), response.id).unwrap_or_default();
@@ -173,8 +172,7 @@ pub(super) fn picker_items(state: &State, draft: &ModelGroupPicker) -> Vec<Item>
             for (key, def) in model_group::groups(&state.world) {
                 let is_current = Some(&key) == current.as_ref();
                 let label = format!("{} ({})", def.label, def.members.len());
-                let row =
-                    Item::action(&format!("{GROUP_ROW}{key}"), &label, "").checked(is_current);
+                let row = Item::action(&format!("{GROUP_ROW}{key}"), &label, "").checked(is_current);
                 // A click on the group that holds the model changes nothing (see `draw_picker`).
                 rows.push(row);
             }
@@ -183,19 +181,14 @@ pub(super) fn picker_items(state: &State, draft: &ModelGroupPicker) -> Vec<Item>
             rows.push(Item::action(CANCEL_ROW, "Cancel", ""));
         }
         ModelGroupPicker::Members { group, members, .. } => {
-            let label =
-                model_group::group_label(&state.world, group).unwrap_or_else(|| group.clone());
+            let label = model_group::group_label(&state.world, group).unwrap_or_else(|| group.clone());
             rows.push(Item::heading(&format!("Members of {label}")));
             for (name, _) in model::model_entities(&state.world) {
                 if !model_group::groupable_model(&state.world, &name) {
                     continue;
                 }
                 let checked = members.iter().any(|member| member == &name);
-                rows.push(
-                    Item::action(&format!("{MEMBER_ROW}{name}"), &name, "")
-                        .checked(checked)
-                        .keep_open(true),
-                );
+                rows.push(Item::action(&format!("{MEMBER_ROW}{name}"), &name, "").checked(checked).keep_open(true));
             }
             rows.push(Item::sep());
             rows.push(Item::action(APPLY_ROW, "Apply members", ""));
@@ -207,12 +200,8 @@ pub(super) fn picker_items(state: &State, draft: &ModelGroupPicker) -> Vec<Item>
 
 fn draw_picker(ui: &mut Ui, state: &mut State, draft: ModelGroupPicker, anchor: Pos2) {
     let id = match &draft {
-        ModelGroupPicker::ChooseGroup { model, .. } => {
-            ui.scope_id().with(("model-group-choice", model))
-        }
-        ModelGroupPicker::Members { group, .. } => {
-            ui.scope_id().with(("model-group-members", group))
-        }
+        ModelGroupPicker::ChooseGroup { model, .. } => ui.scope_id().with(("model-group-choice", model)),
+        ModelGroupPicker::Members { group, .. } => ui.scope_id().with(("model-group-members", group)),
     };
     let row_anchored = match &draft {
         ModelGroupPicker::ChooseGroup { .. } => true,
@@ -244,10 +233,7 @@ fn draw_picker(ui: &mut Ui, state: &mut State, draft: ModelGroupPicker, anchor: 
             apply = true;
         } else if let Some(key) = item_id.strip_prefix(GROUP_ROW) {
             if let ModelGroupPicker::ChooseGroup { model, .. } = &draft
-                && model_group::group_of_model(&state.world, model)
-                    .map(|(held, _)| held)
-                    .as_deref()
-                    != Some(key)
+                && model_group::group_of_model(&state.world, model).map(|(held, _)| held).as_deref() != Some(key)
             {
                 chosen = Some(key.to_owned());
             }
@@ -270,12 +256,10 @@ fn draw_picker(ui: &mut Ui, state: &mut State, draft: ModelGroupPicker, anchor: 
         state.model_groups.model_group_picker = None;
     } else if create {
         if let ModelGroupPicker::ChooseGroup { model, .. } = draft {
-            state
-                .pending
-                .push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
-                    label: None,
-                    members: vec![model],
-                }));
+            state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::Create {
+                label: None,
+                members: vec![model],
+            }));
         }
         state.model_groups.model_group_picker = None;
     } else if let Some(key) = chosen {
@@ -294,12 +278,10 @@ fn draw_picker(ui: &mut Ui, state: &mut State, draft: ModelGroupPicker, anchor: 
         state.model_groups.model_group_picker = None;
     } else if apply {
         if let ModelGroupPicker::Members { group, members, .. } = next {
-            state
-                .pending
-                .push_back(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
-                    key: group,
-                    members,
-                }));
+            state.pending.push_back(CommandKind::ModelGroup(ModelGroupAction::SetMembers {
+                key: group,
+                members,
+            }));
         }
         state.model_groups.model_group_picker = None;
     } else {

@@ -6,7 +6,7 @@
 //! assets/posts/tormach-lathe.cps, camcraft_post::post::engine.
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn repo(path: &str) -> PathBuf {
@@ -124,11 +124,7 @@ fn block_budget(name: &str) {
         .into_iter()
         .map(|n| format!("G1 X{}", "1".repeat(n)))
         .collect();
-    let cps = format!(
-        "{}\nfunction onOpen() {{ var ls = {}; for (var i=0;i<ls.length;i++) block([ls[i]]); }}\nfunction onClose() {{}}\n",
-        script(name),
-        json!(words)
-    );
+    let cps = format!("{}\nfunction onOpen() {{ var ls = {}; for (var i=0;i<ls.length;i++) block([ls[i]]); }}\nfunction onClose() {{}}\n", script(name), json!(words));
     let on = engine::run_with(&cps, &Value::Null, "", &json!({"Explain": true}))
         .expect("budget probe")
         .program;
@@ -241,10 +237,7 @@ fn sinumerik_explain_uses_control_units_and_offsets() {
             .expect("Sinumerik word");
         assert_eq!(out.program, format!("N10 {word} ; {meaning}\n"));
     }
-    let cps = format!(
-        "{}\nfunction onOpen() {{ block([\"G58\"]); block([\"G59\"]); }}\nfunction onClose() {{}}\n",
-        script("sinumerik")
-    );
+    let cps = format!("{}\nfunction onOpen() {{ block([\"G58\"]); block([\"G59\"]); }}\nfunction onClose() {{}}\n", script("sinumerik"));
     let out = engine::run_with(&cps, &Value::Null, "", &json!({"Explain": true}))
         .expect("unknown offset meanings");
     assert_eq!(out.program, "N10 G58\nN20 G59\n");

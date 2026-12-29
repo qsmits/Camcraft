@@ -36,20 +36,14 @@ pub const NOT_FOUND: &str = "no theme folder found beside the exe - the built-in
 /// directory, and a relative one would mean "wherever the shell happened
 /// to be", which is not a place a user can predict.
 #[must_use]
-pub fn candidates(
-    env: Option<&Path>,
-    exe: Option<&Path>,
-    manifest_dir: Option<&Path>,
-) -> Vec<PathBuf> {
+pub fn candidates(env: Option<&Path>, exe: Option<&Path>, manifest_dir: Option<&Path>) -> Vec<PathBuf> {
     let mut out = Vec::with_capacity(5);
     if let Some(dir) = env.filter(|p| p.is_absolute() && !p.as_os_str().is_empty()) {
         out.push(dir.to_path_buf());
     }
     if let Some(exe_dir) = exe.and_then(Path::parent) {
         out.push(exe_dir.join("assets").join("themes"));
-        if exe_dir
-            .file_name()
-            .is_some_and(|name| name == std::ffi::OsStr::new("MacOS"))
+        if exe_dir.file_name().is_some_and(|name| name == std::ffi::OsStr::new("MacOS"))
             && let Some(contents) = exe_dir.parent()
         {
             out.push(contents.join("Resources").join("assets").join("themes"));
@@ -73,9 +67,7 @@ pub fn resolve(
     manifest_dir: Option<&Path>,
     is_dir: impl Fn(&Path) -> bool,
 ) -> Result<PathBuf, String> {
-    let found = candidates(env, exe, manifest_dir)
-        .into_iter()
-        .find(|p| is_dir(p));
+    let found = candidates(env, exe, manifest_dir).into_iter().find(|p| is_dir(p));
     match found {
         Some(dir) => Ok(dir),
         None => match env {
@@ -149,11 +141,7 @@ mod tests {
 
     #[test]
     fn env_wins_when_it_is_a_directory() {
-        let all = dirs(&[
-            "/themes",
-            "/opt/cc/target/release/assets/themes",
-            "/opt/cc/assets/themes",
-        ]);
+        let all = dirs(&["/themes", "/opt/cc/target/release/assets/themes", "/opt/cc/assets/themes"]);
         let got = resolve(Some(&p("/themes")), Some(&p(EXE)), Some(&p(MANIFEST)), all);
         assert_eq!(got, Ok(p("/themes")));
     }
@@ -166,10 +154,7 @@ mod tests {
 
     #[test]
     fn exe_beside_layout_wins_over_the_repo_layout() {
-        let both = dirs(&[
-            "/opt/cc/target/release/assets/themes",
-            "/opt/cc/assets/themes",
-        ]);
+        let both = dirs(&["/opt/cc/target/release/assets/themes", "/opt/cc/assets/themes"]);
         let got = resolve(None, Some(&p(EXE)), Some(&p(MANIFEST)), both);
         assert_eq!(got, Ok(p("/opt/cc/target/release/assets/themes")));
     }
@@ -220,24 +205,15 @@ mod tests {
     /// where only the manifest fallback reaches the repo's folder.
     #[test]
     fn the_dev_run_finds_the_shipped_folder() {
-        let dir =
-            from_process().unwrap_or_else(|why| panic!("dev run must find assets/themes: {why}"));
+        let dir = from_process().unwrap_or_else(|why| panic!("dev run must find assets/themes: {why}"));
         assert!(dir.join("teal-night.json").is_file(), "{}", dir.display());
     }
 
     #[test]
     fn the_browser_build_never_says_a_theme_folder_is_missing_beside_an_exe() {
         let missing: Result<PathBuf, String> = Err(NOT_FOUND.to_owned());
-        assert_eq!(
-            startup_status(&missing, false),
-            NOT_FOUND,
-            "the desktop app says it once"
-        );
-        assert_eq!(
-            startup_status(&missing, true),
-            "ready",
-            "a browser has no exe to look beside"
-        );
+        assert_eq!(startup_status(&missing, false), NOT_FOUND, "the desktop app says it once");
+        assert_eq!(startup_status(&missing, true), "ready", "a browser has no exe to look beside");
         assert_eq!(startup_status(&Ok(p("/themes")), false), "ready");
         assert_eq!(startup_status(&Ok(p("/themes")), true), "ready");
     }

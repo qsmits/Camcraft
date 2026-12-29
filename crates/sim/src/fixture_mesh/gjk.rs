@@ -39,11 +39,7 @@ pub(super) fn dot(a: V, b: V) -> f64 {
 }
 
 pub(super) fn cross(a: V, b: V) -> V {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 pub(super) fn scale(a: V, s: f64) -> V {
@@ -215,11 +211,7 @@ pub(super) fn closest(s: &mut Vec<V>) -> Option<V> {
 fn on_segment(a: V, b: V) -> (V, Vec<V>) {
     let ab = sub(b, a);
     let den = dot(ab, ab);
-    let t = if den > 0.0 {
-        (-dot(a, ab) / den).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if den > 0.0 { (-dot(a, ab) / den).clamp(0.0, 1.0) } else { 0.0 };
     if t <= 0.0 {
         (a, vec![a])
     } else if t >= 1.0 {
@@ -299,10 +291,7 @@ fn on_tetra(s: &mut Vec<V>) -> Option<V> {
         if flat || side_o * side_opp < 0.0 {
             outside_any = true;
             let cand = on_triangle(p, q, r);
-            if best
-                .as_ref()
-                .is_none_or(|b| dot(cand.0, cand.0) < dot(b.0, b.0))
-            {
+            if best.as_ref().is_none_or(|b| dot(cand.0, cand.0) < dot(b.0, b.0)) {
                 best = Some(cand);
             }
         }

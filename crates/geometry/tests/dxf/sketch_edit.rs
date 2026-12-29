@@ -22,10 +22,7 @@ fn circle(layer: &str, x: f64, y: f64, r: f64) -> String {
 }
 
 fn line(layer: &str, a: (f64, f64), b: (f64, f64)) -> String {
-    format!(
-        "0\nLINE\n8\n{layer}\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n",
-        a.0, a.1, b.0, b.1
-    )
+    format!("0\nLINE\n8\n{layer}\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", a.0, a.1, b.0, b.1)
 }
 
 fn sketch(entities: &[String]) -> SketchData {
@@ -33,12 +30,7 @@ fn sketch(entities: &[String]) -> SketchData {
         "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{}0\nENDSEC\n0\nEOF\n",
         entities.concat()
     );
-    SketchData::from_dxf(
-        parse(text.as_bytes()).expect("the drawing parses"),
-        None,
-        None,
-    )
-    .expect("the drawing chains")
+    SketchData::from_dxf(parse(text.as_bytes()).expect("the drawing parses"), None, None).expect("the drawing chains")
 }
 
 /// Two plates on one layer `0`: a 40 x 30 plate with a hole and an island in the hole, and a
@@ -54,29 +46,12 @@ fn nested_sheet() -> SketchData {
 }
 
 fn ids_on(data: &SketchData, layer: &str) -> Vec<ChainId> {
-    data.chains()
-        .all()
-        .filter(|c| c.layer() == layer)
-        .map(|c| c.id())
-        .collect()
+    data.chains().all().filter(|c| c.layer() == layer).map(|c| c.id()).collect()
 }
 
 fn holes(data: &SketchData) -> Vec<ChainId> {
-    let is_hole = |n: &Result<_, _>| {
-        matches!(
-            n,
-            Ok(camcraft_geometry::sketch_chains::Nesting {
-                role: LoopRole::Hole,
-                ..
-            })
-        )
-    };
-    data.chains()
-        .closed
-        .iter()
-        .filter(|c| is_hole(&c.nesting))
-        .map(|c| c.id)
-        .collect()
+    let is_hole = |n: &Result<_, _>| matches!(n, Ok(camcraft_geometry::sketch_chains::Nesting { role: LoopRole::Hole, .. }));
+    data.chains().closed.iter().filter(|c| is_hole(&c.nesting)).map(|c| c.id).collect()
 }
 
 #[test]
@@ -84,21 +59,14 @@ fn chains_move_to_a_new_layer_and_keep_their_geometry() {
     let data = nested_sheet();
     assert_eq!(data.layers(), ["0"]);
     let picked = holes(&data);
-    assert_eq!(
-        picked.len(),
-        2,
-        "the two holes (the island is an outer loop)"
-    );
+    assert_eq!(picked.len(), 2, "the two holes (the island is an outer loop)");
 
     let moved = move_chains(&data, &picked, "holes").expect("the holes move");
     assert_eq!(moved.data.layers(), ["0", "holes"]);
     assert_eq!(moved.moved.len(), 2);
     for (from, to) in &moved.moved {
         assert!(picked.contains(from));
-        assert!(
-            data.chains().find(*to).is_none(),
-            "the id names the layer, so it is new"
-        );
+        assert!(data.chains().find(*to).is_none(), "the id names the layer, so it is new");
         let now = moved.data.chains().find(*to).expect("the moved chain");
         assert_eq!(now.layer(), "holes");
     }
@@ -110,20 +78,11 @@ fn chains_move_to_a_new_layer_and_keep_their_geometry() {
         assert_eq!(was.primitive, now.primitive);
     }
     assert_eq!(moved.data.bounds(), data.bounds());
-    assert_eq!(
-        holes(&moved.data).len(),
-        2,
-        "nesting does not read the layers"
-    );
-    assert_ne!(
-        moved.data.primitive_signature(),
-        data.primitive_signature(),
-        "dependents see the edit"
-    );
+    assert_eq!(holes(&moved.data).len(), 2, "nesting does not read the layers");
+    assert_ne!(moved.data.primitive_signature(), data.primitive_signature(), "dependents see the edit");
 
     // Back to the first layer: the first drawing's ids again; the empty layer stays listed.
-    let back =
-        move_chains(&moved.data, &ids_on(&moved.data, "holes"), "0").expect("the holes move back");
+    let back = move_chains(&moved.data, &ids_on(&moved.data, "holes"), "0").expect("the holes move back");
     assert_eq!(back.data.chains(), data.chains());
     assert_eq!(back.data.layers(), ["0", "holes"]);
 }
@@ -162,33 +121,18 @@ fn a_layer_move_that_changes_nothing_or_names_no_chain_is_refused_by_name() {
 #[test]
 fn a_layer_move_that_would_join_or_repeat_geometry_is_refused() {
     // Two open lines that meet at (10, 0), on two layers: on one layer they would be one chain.
-    let data = sketch(&[
-        line("a", (0.0, 0.0), (10.0, 0.0)),
-        line("b", (10.0, 0.0), (10.0, 10.0)),
-    ]);
+    let data = sketch(&[line("a", (0.0, 0.0), (10.0, 0.0)), line("b", (10.0, 0.0), (10.0, 10.0))]);
     assert_eq!(data.chains().open.len(), 2);
     let on_a = ids_on(&data, "a");
     let why = move_chains(&data, &on_a, "b").expect_err("the two lines would join");
-    assert_eq!(
-        why,
-        SketchEditError::ChangesChains {
-            chain: on_a[0],
-            layer: "b".into()
-        }
-    );
+    assert_eq!(why, SketchEditError::ChangesChains { chain: on_a[0], layer: "b".into() });
     assert!(why.to_string().contains("join"), "{why}");
 
     // The same circle on two layers: on one layer the second repeats the first.
     let data = sketch(&[circle("a", 0.0, 0.0, 5.0), circle("b", 0.0, 0.0, 5.0)]);
     let on_a = ids_on(&data, "a");
     let why = move_chains(&data, &on_a, "b").expect_err("the circle would repeat");
-    assert_eq!(
-        why,
-        SketchEditError::ChangesChains {
-            chain: on_a[0],
-            layer: "b".into()
-        }
-    );
+    assert_eq!(why, SketchEditError::ChangesChains { chain: on_a[0], layer: "b".into() });
 }
 
 #[test]
@@ -199,21 +143,12 @@ fn a_nested_sheet_splits_into_one_part_for_each_top_level_loop() {
 
     // Left to right: the plate with the hole and the island, then the small plate.
     let (plate, small) = (&parts[0], &parts[1]);
-    assert_eq!(
-        plate.primitives().len(),
-        6,
-        "four sides, the hole and the island"
-    );
+    assert_eq!(plate.primitives().len(), 6, "four sides, the hole and the island");
     assert_eq!(plate.chains().closed.len(), 3);
     assert_eq!(small.primitives().len(), 5, "four sides and the hole");
     assert_eq!(small.chains().closed.len(), 2);
     for part in &parts {
-        let top: Vec<_> = part
-            .chains()
-            .closed
-            .iter()
-            .filter(|c| c.nesting.as_ref().is_ok_and(|n| n.depth == 0))
-            .collect();
+        let top: Vec<_> = part.chains().closed.iter().filter(|c| c.nesting.as_ref().is_ok_and(|n| n.depth == 0)).collect();
         assert_eq!(top.len(), 1, "one top-level loop for each part");
         assert!(part.chains().open.is_empty() && part.chains().rejected.is_empty());
         assert_eq!(part.units(), data.units());
@@ -221,27 +156,17 @@ fn a_nested_sheet_splits_into_one_part_for_each_top_level_loop() {
         assert_eq!(part.layers(), ["0"]);
     }
     let (lo, hi) = small.bounds().expect("bounds");
-    assert_eq!(
-        (lo.x, lo.y, hi.x, hi.y),
-        (60.0, 0.0, 80.0, 20.0),
-        "a part stays where it was drawn"
-    );
+    assert_eq!((lo.x, lo.y, hi.x, hi.y), (60.0, 0.0, 80.0, 20.0), "a part stays where it was drawn");
 
     // No primitive is lost and none is made: the parts hold the drawing exactly once.
-    let mut kept: Vec<_> = parts
-        .iter()
-        .flat_map(|p| p.primitives().iter().cloned())
-        .collect();
+    let mut kept: Vec<_> = parts.iter().flat_map(|p| p.primitives().iter().cloned()).collect();
     let mut drawn = data.primitives().to_vec();
     let key = |p: &camcraft_geometry::drawing::LayeredEntity| format!("{p:?}");
     kept.sort_by_key(key);
     drawn.sort_by_key(key);
     assert_eq!(kept, drawn);
     // The chain ids do not change: a part is a subset of the drawing on the same layers.
-    let mut ids: Vec<ChainId> = parts
-        .iter()
-        .flat_map(|p| p.chains().closed.iter().map(|c| c.id))
-        .collect();
+    let mut ids: Vec<ChainId> = parts.iter().flat_map(|p| p.chains().closed.iter().map(|c| c.id)).collect();
     let mut before: Vec<ChainId> = data.chains().closed.iter().map(|c| c.id).collect();
     ids.sort();
     before.sort();
@@ -266,39 +191,19 @@ fn a_part_takes_its_holes_from_every_layer() {
 
 #[test]
 fn a_split_refuses_one_part_open_chains_and_crossing_loops_by_name() {
-    let one = sketch(&[
-        rect("0", 0.0, 0.0, 40.0, 30.0),
-        circle("0", 20.0, 15.0, 10.0),
-    ]);
+    let one = sketch(&[rect("0", 0.0, 0.0, 40.0, 30.0), circle("0", 20.0, 15.0, 10.0)]);
     let why = split_parts(&one).expect_err("one part");
     assert_eq!(why, SketchEditError::OnePart);
     assert!(why.to_string().contains("one top-level loop"), "{why}");
 
-    let open = sketch(&[
-        rect("0", 0.0, 0.0, 10.0, 10.0),
-        rect("0", 20.0, 0.0, 10.0, 10.0),
-        line("marks", (0.0, 20.0), (5.0, 20.0)),
-    ]);
+    let open = sketch(&[rect("0", 0.0, 0.0, 10.0, 10.0), rect("0", 20.0, 0.0, 10.0, 10.0), line("marks", (0.0, 20.0), (5.0, 20.0))]);
     let loose = open.chains().open[0].id;
     let why = split_parts(&open).expect_err("an open chain");
-    assert_eq!(
-        why,
-        SketchEditError::OpenChain {
-            chain: loose,
-            layer: "marks".into()
-        }
-    );
-    assert!(
-        why.to_string().contains("open") && why.to_string().contains("'marks'"),
-        "{why}"
-    );
+    assert_eq!(why, SketchEditError::OpenChain { chain: loose, layer: "marks".into() });
+    assert!(why.to_string().contains("open") && why.to_string().contains("'marks'"), "{why}");
 
     // Two plates that overlap: neither is inside the other, so no reading of the parts is safe.
-    let crossing = sketch(&[
-        rect("0", 0.0, 0.0, 20.0, 20.0),
-        rect("0", 10.0, 10.0, 20.0, 20.0),
-        rect("0", 50.0, 0.0, 5.0, 5.0),
-    ]);
+    let crossing = sketch(&[rect("0", 0.0, 0.0, 20.0, 20.0), rect("0", 10.0, 10.0, 20.0, 20.0), rect("0", 50.0, 0.0, 5.0, 5.0)]);
     let why = split_parts(&crossing).expect_err("crossing loops");
     assert!(matches!(why, SketchEditError::Ambiguous { .. }), "{why}");
     assert!(why.to_string().contains("crosses or touches"), "{why}");

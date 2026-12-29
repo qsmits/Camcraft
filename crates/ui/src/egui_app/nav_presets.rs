@@ -40,36 +40,12 @@ pub(crate) struct NavKeys {
 }
 
 impl NavKeys {
-    const NONE: NavKeys = NavKeys {
-        shift: false,
-        ctrl: false,
-        alt: false,
-    };
-    const SHIFT: NavKeys = NavKeys {
-        shift: true,
-        ctrl: false,
-        alt: false,
-    };
-    const CTRL: NavKeys = NavKeys {
-        shift: false,
-        ctrl: true,
-        alt: false,
-    };
-    const ALT: NavKeys = NavKeys {
-        shift: false,
-        ctrl: false,
-        alt: true,
-    };
-    const SHIFT_ALT: NavKeys = NavKeys {
-        shift: true,
-        ctrl: false,
-        alt: true,
-    };
-    const SHIFT_CTRL: NavKeys = NavKeys {
-        shift: true,
-        ctrl: true,
-        alt: false,
-    };
+    const NONE: NavKeys = NavKeys { shift: false, ctrl: false, alt: false };
+    const SHIFT: NavKeys = NavKeys { shift: true, ctrl: false, alt: false };
+    const CTRL: NavKeys = NavKeys { shift: false, ctrl: true, alt: false };
+    const ALT: NavKeys = NavKeys { shift: false, ctrl: false, alt: true };
+    const SHIFT_ALT: NavKeys = NavKeys { shift: true, ctrl: false, alt: true };
+    const SHIFT_CTRL: NavKeys = NavKeys { shift: true, ctrl: true, alt: false };
 
     /// All of these keys are held (Ctrl is Cmd on macOS).
     fn held(self, m: egui::Modifiers) -> bool {
@@ -114,18 +90,12 @@ pub(crate) struct NavPreset {
 impl NavPreset {
     /// What dragging `button` with `mods` held does, if anything.
     pub(crate) fn mode(&self, button: NavButton, mods: egui::Modifiers) -> Option<DragMode> {
-        self.bindings
-            .iter()
-            .find(|b| b.button == button && b.keys.held(mods))
-            .map(|b| b.mode)
+        self.bindings.iter().find(|b| b.button == button && b.keys.held(mods)).map(|b| b.mode)
     }
 
     /// What a middle drag does while `other` is held too, if anything.
     pub(crate) fn chord(&self, other: NavButton) -> Option<DragMode> {
-        self.chords
-            .iter()
-            .find(|(b, _)| *b == other)
-            .map(|(_, m)| *m)
+        self.chords.iter().find(|(b, _)| *b == other).map(|(_, m)| *m)
     }
 
     /// Whether a second button held during a middle drag does something.
@@ -147,9 +117,7 @@ impl NavPreset {
     /// alone is not named. A plain left drag orbits in CamCraft's own mapping
     /// and in a mapping that binds it to orbit, else it draws the pick box.
     pub(crate) fn legend(&self) -> String {
-        let left = if self.orbits_unbound_left()
-            || self.mode(Left, egui::Modifiers::NONE) == Some(Orbit)
-        {
+        let left = if self.orbits_unbound_left() || self.mode(Left, egui::Modifiers::NONE) == Some(Orbit) {
             "orbit"
         } else {
             "box"
@@ -172,22 +140,16 @@ impl NavPreset {
 /// The preset with this id; the default for `None` or an unknown id.
 pub(crate) fn preset(id: Option<&str>) -> &'static NavPreset {
     let find = |id: &str| NAV_PRESETS.iter().find(|p| p.id == id);
-    id.and_then(find)
-        .or_else(|| find(DEFAULT_PRESET))
-        .unwrap_or(&OWN)
+    id.and_then(find).or_else(|| find(DEFAULT_PRESET)).unwrap_or(&OWN)
 }
 
 /// The stored id as the session keeps it: an id this build does not know
 /// (a newer build wrote it) is the default, named in the note.
 pub(crate) fn checked(stored: Option<String>) -> (Option<String>, Option<String>) {
     match stored {
-        Some(id) if !NAV_PRESETS.iter().any(|p| p.id == id) => (
-            None,
-            Some(format!(
-                "mouse mapping '{id}' is not known - using {}",
-                preset(None).label
-            )),
-        ),
+        Some(id) if !NAV_PRESETS.iter().any(|p| p.id == id) => {
+            (None, Some(format!("mouse mapping '{id}' is not known - using {}", preset(None).label)))
+        }
         other => (other, None),
     }
 }
@@ -202,16 +164,7 @@ const fn row(
     help: &'static str,
     bindings: &'static [NavBinding],
 ) -> NavPreset {
-    NavPreset {
-        id,
-        label,
-        help,
-        reverse_drag_zoom: false,
-        reverse_wheel: false,
-        bindings,
-        chords: &[],
-        chord_release: None,
-    }
+    NavPreset { id, label, help, reverse_drag_zoom: false, reverse_wheel: false, bindings, chords: &[], chord_release: None }
 }
 
 /// CamCraft's own mapping, as it was before #7549.
@@ -219,10 +172,7 @@ const OWN: NavPreset = row(
     CAMCRAFT,
     "CamCraft (Middle orbit, right pan)",
     "Middle drag orbits, right drag pans; left drag on the view orbits",
-    &[
-        bind(Middle, NavKeys::NONE, Orbit),
-        bind(Right, NavKeys::NONE, Pan),
-    ],
+    &[bind(Middle, NavKeys::NONE, Orbit), bind(Right, NavKeys::NONE, Pan)],
 );
 
 /// The mouse mappings, in SolidCraft's order, CamCraft's own first. In
@@ -246,11 +196,7 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
         "right-drag-orbit",
         "Onshape (Right-drag orbit)",
         "Right drag orbits; middle drag or Ctrl/Cmd+right drag pans; wheel zooms",
-        &[
-            bind(Right, NavKeys::CTRL, Pan),
-            bind(Right, NavKeys::NONE, Orbit),
-            bind(Middle, NavKeys::NONE, Pan),
-        ],
+        &[bind(Right, NavKeys::CTRL, Pan), bind(Right, NavKeys::NONE, Orbit), bind(Middle, NavKeys::NONE, Pan)],
     ),
     NavPreset {
         reverse_wheel: true,
@@ -272,11 +218,7 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
             "creo",
             "Creo (Reverse middle-drag zoom)",
             "Middle drag orbits, Shift+middle pans, Ctrl+middle drag vertically zooms (down to zoom in); scroll the wheel to zoom",
-            &[
-                bind(Middle, NavKeys::CTRL, Zoom),
-                bind(Middle, NavKeys::SHIFT, Pan),
-                bind(Middle, NavKeys::NONE, Orbit),
-            ],
+            &[bind(Middle, NavKeys::CTRL, Zoom), bind(Middle, NavKeys::SHIFT, Pan), bind(Middle, NavKeys::NONE, Orbit)],
         )
     },
     NavPreset {
@@ -286,11 +228,7 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
             "catia",
             "CATIA (Middle pan, two-button orbit)",
             "Middle drag pans; hold middle and hold left or right to orbit; let that button go with middle still held to zoom; Shift+middle orbits and Ctrl+middle zooms",
-            &[
-                bind(Middle, NavKeys::SHIFT, Orbit),
-                bind(Middle, NavKeys::CTRL, Zoom),
-                bind(Middle, NavKeys::NONE, Pan),
-            ],
+            &[bind(Middle, NavKeys::SHIFT, Orbit), bind(Middle, NavKeys::CTRL, Zoom), bind(Middle, NavKeys::NONE, Pan)],
         )
     },
     NavPreset {
@@ -299,11 +237,7 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
             "nx",
             "NX (Two-button pan and zoom)",
             "Middle drag orbits, middle + right drag or Shift+middle pans, middle + left drag or Ctrl+middle zooms; right drag leaves the camera",
-            &[
-                bind(Middle, NavKeys::SHIFT, Pan),
-                bind(Middle, NavKeys::CTRL, Zoom),
-                bind(Middle, NavKeys::NONE, Orbit),
-            ],
+            &[bind(Middle, NavKeys::SHIFT, Pan), bind(Middle, NavKeys::CTRL, Zoom), bind(Middle, NavKeys::NONE, Orbit)],
         )
     },
     row(
@@ -345,21 +279,13 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
         "blender",
         "Blender (Middle orbit, Shift pan)",
         "Middle drag orbits, Shift+middle pans, Ctrl+middle zooms; right drag leaves the camera alone",
-        &[
-            bind(Middle, NavKeys::SHIFT, Pan),
-            bind(Middle, NavKeys::CTRL, Zoom),
-            bind(Middle, NavKeys::NONE, Orbit),
-        ],
+        &[bind(Middle, NavKeys::SHIFT, Pan), bind(Middle, NavKeys::CTRL, Zoom), bind(Middle, NavKeys::NONE, Orbit)],
     ),
     row(
         "tinkercad",
         "Tinkercad (Right orbit, Shift pan)",
         "Right drag orbits, middle or Shift+right drag pans",
-        &[
-            bind(Right, NavKeys::SHIFT, Pan),
-            bind(Right, NavKeys::NONE, Orbit),
-            bind(Middle, NavKeys::NONE, Pan),
-        ],
+        &[bind(Right, NavKeys::SHIFT, Pan), bind(Right, NavKeys::NONE, Orbit), bind(Middle, NavKeys::NONE, Pan)],
     ),
     row(
         OPENSCAD,
@@ -389,9 +315,6 @@ pub(crate) const NAV_PRESETS: &[NavPreset] = &[
         "hfss",
         "HFSS (Alt+left pan)",
         "Alt+left drag pans, Shift+Alt+left zooms",
-        &[
-            bind(Left, NavKeys::SHIFT_ALT, Zoom),
-            bind(Left, NavKeys::ALT, Pan),
-        ],
+        &[bind(Left, NavKeys::SHIFT_ALT, Zoom), bind(Left, NavKeys::ALT, Pan)],
     ),
 ];

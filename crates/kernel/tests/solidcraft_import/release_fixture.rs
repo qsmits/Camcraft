@@ -19,9 +19,7 @@ use super::import;
 const MODELLER_VOLUME: f64 = 23_858.637_478_691_86;
 
 fn fixture(name: &str) -> Vec<u8> {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(name);
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name);
     match std::fs::read(&path) {
         Ok(b) => b,
         Err(e) => panic!("{}: {e}", path.display()),
@@ -41,13 +39,7 @@ fn a_release_design_with_fillets_imports_the_body_of_its_step_export() {
     };
     assert_eq!(step.solids.len(), 1, "the export holds one solid");
     let step = step.solids.remove(0);
-    let blends = sc
-        .solid
-        .record
-        .faces
-        .iter()
-        .filter(|f| matches!(f.surface, Surface::Blend { .. }))
-        .count();
+    let blends = sc.solid.record.faces.iter().filter(|f| matches!(f.surface, Surface::Blend { .. })).count();
     println!(
         "sc: app {} faces {} blends {blends} volume {} box {:?}..{:?}",
         sc.app,
@@ -65,41 +57,19 @@ fn a_release_design_with_fillets_imports_the_body_of_its_step_export() {
     );
     assert_eq!(sc.design, "filleted_block");
     assert_eq!(sc.units, "mm");
-    assert!(
-        blends > 0,
-        "the design keeps its variable round as a blend face"
-    );
+    assert!(blends > 0, "the design keeps its variable round as a blend face");
     let (a, b) = (sc.solid.measure.volume, step.measure.volume);
-    assert!(
-        (a - MODELLER_VOLUME).abs() < 1e-6 * MODELLER_VOLUME,
-        ".sc volume {a}, modeller {MODELLER_VOLUME}"
-    );
+    assert!((a - MODELLER_VOLUME).abs() < 1e-6 * MODELLER_VOLUME, ".sc volume {a}, modeller {MODELLER_VOLUME}");
     assert!((a - b).abs() < 1e-9 * a, ".sc volume {a}, STEP volume {b}");
-    assert_eq!(
-        sc.solid.record.faces.len(),
-        step.record.faces.len(),
-        "the same faces"
-    );
-    assert_eq!(
-        sc.solid.record.faces.len(),
-        8,
-        "six block faces and two rounds"
-    );
+    assert_eq!(sc.solid.record.faces.len(), step.record.faces.len(), "the same faces");
+    assert_eq!(sc.solid.record.faces.len(), 8, "six block faces and two rounds");
     // The boxes are the block's. The kernel's box can be a little too large
     // on a trimmed curved face (#939), so each side is within 1 micron.
     let want = ([-20.0, -15.0, 0.0], [20.0, 15.0, 20.0]);
     for (what, m) in [(".sc", &sc.solid.measure), ("STEP", &step.measure)] {
         for ax in 0..3 {
-            assert!(
-                (m.min[ax] - want.0[ax]).abs() < 1e-3,
-                "{what} min {:?}",
-                m.min
-            );
-            assert!(
-                (m.max[ax] - want.1[ax]).abs() < 1e-3,
-                "{what} max {:?}",
-                m.max
-            );
+            assert!((m.min[ax] - want.0[ax]).abs() < 1e-3, "{what} min {:?}", m.min);
+            assert!((m.max[ax] - want.1[ax]).abs() < 1e-3, "{what} max {:?}", m.max);
         }
     }
     // What toolpaths read: the two machining meshes agree.
@@ -112,20 +82,8 @@ fn a_release_design_with_fillets_imports_the_body_of_its_step_export() {
     println!("mesh sc {:?}\nmesh step {:?}", ms.report, mt.report);
     for (what, m) in [(".sc", &ms), ("STEP", &mt)] {
         assert_eq!(m.report.open_sides, 0, "{what}: {:?}", m.report);
-        assert!(
-            m.report.deviation.largest() <= tol,
-            "{what}: {:?}",
-            m.report.deviation
-        );
+        assert!(m.report.deviation.largest() <= tol, "{what}: {:?}", m.report.deviation);
     }
-    assert_eq!(
-        ms.report.triangles, mt.report.triangles,
-        "the same machining mesh"
-    );
-    assert!(
-        (ms.report.volume - mt.report.volume).abs() < 1e-9 * a,
-        "mesh volumes {} and {}",
-        ms.report.volume,
-        mt.report.volume
-    );
+    assert_eq!(ms.report.triangles, mt.report.triangles, "the same machining mesh");
+    assert!((ms.report.volume - mt.report.volume).abs() < 1e-9 * a, "mesh volumes {} and {}", ms.report.volume, mt.report.volume);
 }

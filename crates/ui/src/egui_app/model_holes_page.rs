@@ -77,9 +77,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, model: &str) {
         }
         if rows.as_ref().is_some_and(|r| !r.is_empty()) {
             let tip = if all_ready {
-                String::from(
-                    "Adds one Drill, Tap, or Thread operation for each group (one undo step)",
-                )
+                String::from("Adds one Drill, Tap, or Thread operation for each group (one undo step)")
             } else {
                 String::from("Add a fitting tool for each group to the document first")
             };

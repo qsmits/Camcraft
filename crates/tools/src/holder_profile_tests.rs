@@ -66,17 +66,11 @@ fn random_facet_points_never_stand_outside_their_band() {
                 (a, b) = (1.0 - a, 1.0 - b);
             }
             let c = 1.0 - a - b;
-            let q: Vec<f64> = (0..3)
-                .map(|k| a * t[0][k] + b * t[1][k] + c * t[2][k])
-                .collect();
+            let q: Vec<f64> = (0..3).map(|k| a * t[0][k] + b * t[1][k] + c * t[2][k]).collect();
             let r = q[0].hypot(q[1]);
             // Barycentric float dust can step a hair past the body's ends.
             let z = q[2].clamp(p.bottom(), p.top());
-            assert!(
-                band_at(&p, z) >= r - 1e-9,
-                "point {q:?} r {r} outside {}",
-                band_at(&p, z)
-            );
+            assert!(band_at(&p, z) >= r - 1e-9, "point {q:?} r {r} outside {}", band_at(&p, z));
         }
     }
 }
@@ -108,30 +102,14 @@ fn degenerate_bodies_refuse_by_name() {
     nan[0][1][2] = f64::NAN;
     assert_eq!(HolderProfile::envelope(&nan), Err(EnvelopeError::NonFinite));
     let line = vec![[[-1.0, -1.0, 0.0], [0.0, 0.0, 5.0], [1.0, 1.0, 10.0]]];
-    assert_eq!(
-        HolderProfile::envelope(&line),
-        Err(EnvelopeError::Degenerate)
-    );
+    assert_eq!(HolderProfile::envelope(&line), Err(EnvelopeError::Degenerate));
     let flat = vec![[[-1.0, -1.0, 3.0], [1.0, -1.0, 3.0], [0.0, 1.0, 3.0]]];
     assert_eq!(HolderProfile::envelope(&flat), Err(EnvelopeError::Flat));
-    assert_eq!(
-        HolderProfile::envelope(&prism(5.0, -1.0, 20.0, 8)),
-        Err(EnvelopeError::BelowTip)
-    );
-    let side: Vec<Tri> = ok
-        .iter()
-        .map(|t| t.map(|v| [v[0] + 50.0, v[1], v[2]]))
-        .collect();
+    assert_eq!(HolderProfile::envelope(&prism(5.0, -1.0, 20.0, 8)), Err(EnvelopeError::BelowTip));
+    let side: Vec<Tri> = ok.iter().map(|t| t.map(|v| [v[0] + 50.0, v[1], v[2]])).collect();
     assert_eq!(HolderProfile::envelope(&side), Err(EnvelopeError::OffAxis));
-    assert_eq!(
-        HolderProfile::envelope(&prism(600.0, 0.0, 20.0, 8)),
-        Err(EnvelopeError::TooLarge)
-    );
-    for e in [
-        EnvelopeError::Empty,
-        EnvelopeError::OffAxis,
-        EnvelopeError::TooLarge,
-    ] {
+    assert_eq!(HolderProfile::envelope(&prism(600.0, 0.0, 20.0, 8)), Err(EnvelopeError::TooLarge));
+    for e in [EnvelopeError::Empty, EnvelopeError::OffAxis, EnvelopeError::TooLarge] {
         assert!(e.to_string().starts_with("the tool body"), "{e}");
     }
 }
@@ -148,10 +126,7 @@ fn the_enclosing_cylinder_never_shrinks_the_body() {
     assert!(e.shank_d >= 18.0 && e.shank_d >= t.shank_d);
     assert!(e.holder_d >= 50.0);
     assert!((e.holder_len - 40.0).abs() < 1e-9);
-    assert_eq!(
-        (e.diameter, e.flute_len, e.shank_len),
-        (t.diameter, t.flute_len, t.shank_len)
-    );
+    assert_eq!((e.diameter, e.flute_len, e.shank_len), (t.diameter, t.flute_len, t.shank_len));
     // Over the flutes: no cylinder stack can hold it.
     let low = HolderProfile::envelope(&prism(9.0, t.flute_len - 1.0, shank_top, 8)).expect("sane");
     assert!(low.enclose(&t).is_none());
@@ -162,31 +137,13 @@ fn the_stack_fills_the_gap_to_a_raised_body_and_the_cylinder_keeps_its_sums() {
     let (_, t) = catalog().into_iter().next().expect("a catalog tool");
     let g = t.geom();
     let shank_top = g.flute_len + g.shank_len;
-    let p =
-        HolderProfile::envelope(&prism(20.0, shank_top + 5.0, shank_top + 30.0, 12)).expect("sane");
+    let p = HolderProfile::envelope(&prism(20.0, shank_top + 5.0, shank_top + 30.0, 12)).expect("sane");
     let s = p.stack(&g);
-    assert_eq!(
-        s.bands[0],
-        HolderBand {
-            above: shank_top,
-            len: p.bottom() - shank_top,
-            r: g.shank_radius
-        }
-    );
+    assert_eq!(s.bands[0], HolderBand { above: shank_top, len: p.bottom() - shank_top, r: g.shank_radius });
     assert_eq!(s.top, p.top());
     let c = HolderStack::cylinder(&g);
-    assert_eq!(
-        c.bands,
-        vec![HolderBand {
-            above: g.flute_len + g.shank_len,
-            len: g.holder_len,
-            r: g.holder_radius
-        }]
-    );
-    assert_eq!(
-        c.top.to_bits(),
-        (g.flute_len + g.shank_len + g.holder_len).to_bits()
-    );
+    assert_eq!(c.bands, vec![HolderBand { above: g.flute_len + g.shank_len, len: g.holder_len, r: g.holder_radius }]);
+    assert_eq!(c.top.to_bits(), (g.flute_len + g.shank_len + g.holder_len).to_bits());
 }
 
 // ---- #828: an assumed (machine-default) holder is floored ------------
@@ -195,28 +152,17 @@ fn the_stack_fills_the_gap_to_a_raised_body_and_the_cylinder_keeps_its_sums() {
 /// machine-default door and the explicit pick both land it.
 fn library_profile(entry: &str, t: &crate::tools::Tool) -> HolderProfile {
     let e = crate::holder_library::find(entry).expect("a library holder");
-    let pts = e
-        .points(t.flute_len + t.shank_len, e.gauge_len)
-        .expect("drawn");
-    crate::spun::SpunProfile::new(pts)
-        .expect("a sane outline")
-        .holder_profile()
+    let pts = e.points(t.flute_len + t.shank_len, e.gauge_len).expect("drawn");
+    crate::spun::SpunProfile::new(pts).expect("a sane outline").holder_profile()
 }
 
 fn em4() -> crate::tools::Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog entry")
+    catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog entry")
 }
 
 /// Farthest the stack the fixture laws sweep reaches over `[lo, hi]`.
 fn stack_reach(s: &HolderStack, lo: f64, hi: f64) -> f64 {
-    s.bands
-        .iter()
-        .filter(|b| b.above < hi && b.above + b.len > lo)
-        .fold(0.0, |a, b| a.max(b.r))
+    s.bands.iter().filter(|b| b.above < hi && b.above + b.len > lo).fold(0.0, |a, b| a.max(b.r))
 }
 
 /// The review's band: a wall 20 mm off the tool axis, 55-65 mm above
@@ -230,47 +176,25 @@ fn an_assumed_holder_convicts_the_band_above_the_shank_where_the_bare_tool_does(
     let g = t.geom();
     let (lo, hi, wall) = (55.0, 65.0, 20.0);
     let bare = HolderStack::cylinder(&g);
-    assert!(
-        stack_reach(&bare, lo, hi) > wall,
-        "the bare tool's stand-in cylinder reaches the wall"
-    );
+    assert!(stack_reach(&bare, lo, hi) > wall, "the bare tool's stand-in cylinder reaches the wall");
     for entry in ["BT30 ER20", "TTS ER20"] {
         let real = library_profile(entry, &t);
-        assert!(
-            stack_reach(&real.stack(&g), lo, hi) < wall,
-            "{entry}: the explicit pick is its real, narrower nut"
-        );
+        assert!(stack_reach(&real.stack(&g), lo, hi) < wall, "{entry}: the explicit pick is its real, narrower nut");
         let assumed = real.floored(&g);
-        assert!(
-            stack_reach(&assumed.stack(&g), lo, hi) >= stack_reach(&bare, lo, hi),
-            "{entry}: the default convicts the band"
-        );
+        assert!(stack_reach(&assumed.stack(&g), lo, hi) >= stack_reach(&bare, lo, hi), "{entry}: the default convicts the band");
         // Never smaller than either, anywhere: the union.
         let top = real.top().max(bare.top);
         for k in 0..=400 {
-            let z = g.flute_len
-                + g.shank_len
-                + (top - g.flute_len - g.shank_len) * f64::from(k) / 400.0;
+            let z = g.flute_len + g.shank_len + (top - g.flute_len - g.shank_len) * f64::from(k) / 400.0;
             let r = assumed.reach_over(z, z);
-            assert!(
-                r >= real.reach_over(z, z) - 1e-9,
-                "{entry} z {z}: {r} under the body"
-            );
+            assert!(r >= real.reach_over(z, z) - 1e-9, "{entry} z {z}: {r} under the body");
             if z <= bare.top {
-                assert!(
-                    r >= g.holder_radius - 1e-9,
-                    "{entry} z {z}: {r} under the stand-in cylinder"
-                );
+                assert!(r >= g.holder_radius - 1e-9, "{entry} z {z}: {r} under the stand-in cylinder");
             }
         }
         // The single-cylinder laws read it no smaller than the bare tool.
         let e = assumed.enclose(&t).expect("clears the flutes");
-        assert!(
-            e.holder_d >= t.holder_d && e.holder_len >= t.holder_len,
-            "{entry}: {} x {}",
-            e.holder_d,
-            e.holder_len
-        );
+        assert!(e.holder_d >= t.holder_d && e.holder_len >= t.holder_len, "{entry}: {} x {}", e.holder_d, e.holder_len);
     }
 }
 
@@ -278,16 +202,9 @@ fn an_assumed_holder_convicts_the_band_above_the_shank_where_the_bare_tool_does(
 fn a_floor_with_no_cylinder_leaves_the_body_as_drawn() {
     let t = em4();
     let real = library_profile("BT30 ER20", &t);
-    let g = crate::tools::Tool {
-        holder_len: 0.0,
-        ..t.clone()
-    }
-    .geom();
+    let g = crate::tools::Tool { holder_len: 0.0, ..t.clone() }.geom();
     assert_eq!(real.floored(&g), real);
-    let g = ToolGeom {
-        holder_radius: f64::NAN,
-        ..t.geom()
-    };
+    let g = ToolGeom { holder_radius: f64::NAN, ..t.geom() };
     assert_eq!(real.floored(&g), real);
 }
 
@@ -301,18 +218,8 @@ fn a_band_touching_only_the_shank_top_does_not_widen_the_judged_shank() {
         crate::spun::SpunPoint::line(shank_top + 20.0, 30.0),
         crate::spun::SpunPoint::line(shank_top + 20.0, 0.0),
     ];
-    let p = crate::spun::SpunProfile::new(pts)
-        .expect("sane cone")
-        .holder_profile();
+    let p = crate::spun::SpunProfile::new(pts).expect("sane cone").holder_profile();
     let e = p.enclose(&t).expect("clears the flutes");
-    assert_eq!(
-        e.shank_d, t.shank_d,
-        "band starts at shank_top, so shank_d stays {}",
-        t.shank_d
-    );
-    assert!(
-        e.holder_d >= 60.0 - 1e-9,
-        "holder_d encloses the r30 top: {}",
-        e.holder_d
-    );
+    assert_eq!(e.shank_d, t.shank_d, "band starts at shank_top, so shank_d stays {}", t.shank_d);
+    assert!(e.holder_d >= 60.0 - 1e-9, "holder_d encloses the r30 top: {}", e.holder_d);
 }

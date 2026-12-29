@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use camcraft_app::geometry::import::{self, Format, step};
+use camcraft_app::geometry::import::{self, step, Format};
 use camcraft_app::geometry::{Mesh, Point3};
 
 /// The cube spans -HALF ..= HALF on every axis.
@@ -51,9 +51,7 @@ fn volume(m: &Mesh) -> f64 {
         .iter()
         .map(|t| {
             let (a, b, c) = (t.a, t.b, t.c);
-            (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x)
-                + a.z * (b.x * c.y - b.y * c.x))
-                / 6.0
+            (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x)) / 6.0
         })
         .sum()
 }
@@ -61,8 +59,7 @@ fn volume(m: &Mesh) -> f64 {
 /// The solid's volume and the area of its curved faces, in closed form.
 fn closed_form() -> (f64, f64) {
     let (a, r) = (2.0 * HALF, RADIUS);
-    let volume =
-        a.powi(3) - 3.0 * r * r * (1.0 - PI / 4.0) * (a - r) - r.powi(3) * (1.0 - PI / 6.0);
+    let volume = a.powi(3) - 3.0 * r * r * (1.0 - PI / 4.0) * (a - r) - r.powi(3) * (1.0 - PI / 6.0);
     let curved = 3.0 * (PI / 2.0) * r * (a - r) + (PI / 2.0) * r * r;
     (volume, curved)
 }
@@ -74,30 +71,15 @@ fn closed_form() -> (f64, f64) {
 /// point), not by rounding, so two copies of one point either side of a
 /// rounding step still meet.
 fn open_edges(m: &Mesh, weld: f64) -> usize {
-    let cell = |p: Point3| {
-        (
-            (p.x / weld).floor() as i64,
-            (p.y / weld).floor() as i64,
-            (p.z / weld).floor() as i64,
-        )
-    };
+    let cell = |p: Point3| ((p.x / weld).floor() as i64, (p.y / weld).floor() as i64, (p.z / weld).floor() as i64);
     let mut ids: Vec<Point3> = Vec::new();
     let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
     let mut id_of = |p: Point3| -> usize {
         let (cx, cy, cz) = cell(p);
-        for (dx, dy, dz) in
-            (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| (x, y, z))))
-        {
-            for &i in grid
-                .get(&(cx + dx, cy + dy, cz + dz))
-                .map(Vec::as_slice)
-                .unwrap_or(&[])
-            {
+        for (dx, dy, dz) in (-1..=1).flat_map(|x| (-1..=1).flat_map(move |y| (-1..=1).map(move |z| (x, y, z)))) {
+            for &i in grid.get(&(cx + dx, cy + dy, cz + dz)).map(Vec::as_slice).unwrap_or(&[]) {
                 let q = ids[i];
-                if (q.x - p.x).abs() <= weld
-                    && (q.y - p.y).abs() <= weld
-                    && (q.z - p.z).abs() <= weld
-                {
+                if (q.x - p.x).abs() <= weld && (q.y - p.y).abs() <= weld && (q.z - p.z).abs() <= weld {
                     return i;
                 }
             }
@@ -121,26 +103,16 @@ fn open_edges(m: &Mesh, weld: f64) -> usize {
             e.1 += 1;
         }
     }
-    balance
-        .values()
-        .filter(|(sum, uses)| *sum != 0 || *uses != 2)
-        .count()
+    balance.values().filter(|(sum, uses)| *sum != 0 || *uses != 2).count()
 }
 
 /// The checks every sound import of the fixture passes.
 fn assert_the_rounded_cube(m: &Mesh, what: &str) {
     let b = m.bounds().expect("non-empty");
     for (lo, hi) in [(b.min.x, b.max.x), (b.min.y, b.max.y), (b.min.z, b.max.z)] {
-        assert!(
-            (lo + HALF).abs() < 1e-9 && (hi - HALF).abs() < 1e-9,
-            "{what}: bounds {b:?}"
-        );
+        assert!((lo + HALF).abs() < 1e-9 && (hi - HALF).abs() < 1e-9, "{what}: bounds {b:?}");
     }
-    assert_eq!(
-        open_edges(m, 1e-6),
-        0,
-        "{what}: the mesh must be closed (every edge shared by two facets, opposite ways)"
-    );
+    assert_eq!(open_edges(m, 1e-6), 0, "{what}: the mesh must be closed (every edge shared by two facets, opposite ways)");
     // Facet vertices lie on the true surface and the rounds are convex, so
     // the mesh stands inside the solid by at most the chord error over the
     // curved faces - and never outside it.
@@ -157,14 +129,9 @@ fn assert_the_rounded_cube(m: &Mesh, what: &str) {
 #[test]
 fn a_three_fillet_corner_imports_closed_at_its_volume_within_the_chord_tolerance() {
     // As a user's import runs it: the default evaluation cap, a hard limit.
-    let graded = within(Duration::from_secs(120), || {
-        import::load_model_graded(&fixture())
-    })
-    .expect("a corner blend is ordinary geometry: it must import, not be refused");
-    assert_eq!(
-        graded.coarse_mm, None,
-        "the mesh must meet the importer's chord promise"
-    );
+    let graded = within(Duration::from_secs(120), || import::load_model_graded(&fixture()))
+        .expect("a corner blend is ordinary geometry: it must import, not be refused");
+    assert_eq!(graded.coarse_mm, None, "the mesh must meet the importer's chord promise");
     assert_the_rounded_cube(&graded.mesh, "fillet_corner.step");
 }
 
@@ -174,28 +141,12 @@ fn with_edges_reversed(text: &str) -> String {
     let flip = |s: &str| if s == ".T." { ".F." } else { ".T." };
     text.lines()
         .map(|line| {
-            let Some((head, rest)) = line.split_once('=') else {
-                return line.to_string();
-            };
+            let Some((head, rest)) = line.split_once('=') else { return line.to_string() };
             let fields: Vec<&str> = rest.trim_end_matches(");").split(',').collect();
             if rest.starts_with("EDGE_CURVE(") && fields.len() == 5 {
-                format!(
-                    "{head}={},{},{},{},{});",
-                    fields[0],
-                    fields[2],
-                    fields[1],
-                    fields[3],
-                    flip(fields[4])
-                )
+                format!("{head}={},{},{},{},{});", fields[0], fields[2], fields[1], fields[3], flip(fields[4]))
             } else if rest.starts_with("ORIENTED_EDGE(") && fields.len() == 5 {
-                format!(
-                    "{head}={},{},{},{},{});",
-                    fields[0],
-                    fields[1],
-                    fields[2],
-                    fields[3],
-                    flip(fields[4])
-                )
+                format!("{head}={},{},{},{},{});", fields[0], fields[1], fields[2], fields[3], flip(fields[4]))
             } else {
                 line.to_string()
             }
@@ -211,27 +162,12 @@ fn with_edges_reversed(text: &str) -> String {
 fn edges_declared_against_their_curves_import_the_same_closed_solid() {
     let text = std::fs::read_to_string(fixture()).expect("fixture");
     let reversed = with_edges_reversed(&text);
-    assert_eq!(
-        text.matches("EDGE_CURVE(").count(),
-        21,
-        "fixture layout changed"
-    );
+    assert_eq!(text.matches("EDGE_CURVE(").count(), 21, "fixture layout changed");
     assert_eq!(reversed.matches("EDGE_CURVE(").count(), 21);
-    assert!(
-        reversed
-            .lines()
-            .filter(|l| l.contains("=EDGE_CURVE("))
-            .all(|l| l.ends_with(",.F.);")),
-        "every edge turned"
-    );
-    assert!(
-        text.contains("#94=EDGE_CURVE('',#17,#15,#93,.T.);")
-            && reversed.contains("#94=EDGE_CURVE('',#15,#17,#93,.F.);")
-    );
-    let m = within(Duration::from_secs(120), move || {
-        import::parse_model(reversed.as_bytes(), Format::Step)
-    })
-    .expect("the reversed-edge solid imports");
+    assert!(reversed.lines().filter(|l| l.contains("=EDGE_CURVE(")).all(|l| l.ends_with(",.F.);")), "every edge turned");
+    assert!(text.contains("#94=EDGE_CURVE('',#17,#15,#93,.T.);") && reversed.contains("#94=EDGE_CURVE('',#15,#17,#93,.F.);"));
+    let m = within(Duration::from_secs(120), move || import::parse_model(reversed.as_bytes(), Format::Step))
+        .expect("the reversed-edge solid imports");
     assert_the_rounded_cube(&m, "edges reversed");
 }
 
@@ -245,46 +181,21 @@ fn bent_corner_blends_end_cleanly_and_bounded() {
     let knots = "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(0.,1.0),(0.,1.0),";
     let pole = "B_SPLINE_SURFACE(4,2,((#38,#69,#34),(#38,#70,#71),(#38,#72,#73),";
     for needle in [weights, knots, pole] {
-        assert_eq!(
-            text.matches(needle).count(),
-            1,
-            "fixture layout changed: {needle}"
-        );
+        assert_eq!(text.matches(needle).count(), 1, "fixture layout changed: {needle}");
     }
     let variants = [
         (weights, "RATIONAL_B_SPLINE_SURFACE(((1.0,0.0,2.0),"),
         (weights, "RATIONAL_B_SPLINE_SURFACE(((-1.0,1.0,2.0),"),
         (weights, "RATIONAL_B_SPLINE_SURFACE(((1.0,-1.0,2.0),"),
-        (
-            weights,
-            "RATIONAL_B_SPLINE_SURFACE(((1.0E300,1.0E-300,2.0),",
-        ),
-        (
-            knots,
-            "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(0.,1.0),(0.,1.0E300),",
-        ),
-        (
-            knots,
-            "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(1.0,0.),(0.,1.0),",
-        ),
-        (
-            knots,
-            "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(0.,0.),(0.,1.0),",
-        ),
-        (
-            knots,
-            "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(-1.0E9,1.0),(-1.0E9,1.0),",
-        ),
+        (weights, "RATIONAL_B_SPLINE_SURFACE(((1.0E300,1.0E-300,2.0),"),
+        (knots, "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(0.,1.0),(0.,1.0E300),"),
+        (knots, "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(1.0,0.),(0.,1.0),"),
+        (knots, "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(0.,0.),(0.,1.0),"),
+        (knots, "B_SPLINE_SURFACE_WITH_KNOTS((5,5),(3,3),(-1.0E9,1.0),(-1.0E9,1.0),"),
         // The pole pulled apart: the collapsed side opens into a curve
         // that is not the corner vertex.
-        (
-            pole,
-            "B_SPLINE_SURFACE(4,2,((#38,#69,#34),(#34,#70,#71),(#36,#72,#73),",
-        ),
-        (
-            pole,
-            "B_SPLINE_SURFACE(4,2,((#34,#69,#34),(#38,#70,#71),(#38,#72,#73),",
-        ),
+        (pole, "B_SPLINE_SURFACE(4,2,((#38,#69,#34),(#34,#70,#71),(#36,#72,#73),"),
+        (pole, "B_SPLINE_SURFACE(4,2,((#34,#69,#34),(#38,#70,#71),(#38,#72,#73),"),
     ];
     for (needle, bent) in variants {
         let data = text.replace(needle, bent).into_bytes();
@@ -293,17 +204,11 @@ fn bent_corner_blends_end_cleanly_and_bounded() {
             import::parse_model(&data, Format::Step)
         });
         if let Ok(m) = &r {
-            assert!(
-                m.facets
-                    .iter()
-                    .all(|t| [t.a, t.b, t.c].iter().all(|p: &Point3| p.is_finite())),
-                "{bent}"
-            );
+            assert!(m.facets.iter().all(|t| [t.a, t.b, t.c].iter().all(|p: &Point3| p.is_finite())), "{bent}");
         }
         eprintln!(
             "{bent}: {} in {:?}",
-            r.map(|m| format!("{} facets", m.len()))
-                .unwrap_or_else(|e| e.to_string()),
+            r.map(|m| format!("{} facets", m.len())).unwrap_or_else(|e| e.to_string()),
             started.elapsed()
         );
     }

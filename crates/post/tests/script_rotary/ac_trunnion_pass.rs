@@ -4,11 +4,9 @@
 //! Gate map: covers post::trunnion_ik, post::trunnion_config, post::engine,
 //! post::kinematics.
 
-use crate::ac_trunnion_support::{TrunnionSpec, trunnion_mch_json};
+use crate::ac_trunnion_support::{trunnion_mch_json, TrunnionSpec};
 use camcraft_post::cl::angles_to_axis;
-use camcraft_post::kinematics::{
-    AcTrunnionConfig, MachinePose, RotaryAxisConfig, RotarySignConvention, forward_part,
-};
+use camcraft_post::kinematics::{forward_part, AcTrunnionConfig, MachinePose, RotaryAxisConfig, RotarySignConvention};
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{engine, machine};
 use serde_json::Value;
@@ -29,14 +27,8 @@ function onLinear() { w("L"); }
 
 pub(crate) fn spec(rtcp: Option<bool>) -> TrunnionSpec<'static> {
     TrunnionSpec {
-        unit: "mm",
-        rtcp,
-        sign_conv: "table_rh",
-        a_zero: 0.0,
-        c_zero: 0.0,
-        c_rollover: false,
-        pivot: PIVOT,
-        offset: OFFSET,
+        unit: "mm", rtcp, sign_conv: "table_rh", a_zero: 0.0, c_zero: 0.0,
+        c_rollover: false, pivot: PIVOT, offset: OFFSET,
     }
 }
 
@@ -48,22 +40,12 @@ pub(crate) fn mirror(rtcp: Option<bool>) -> Value {
 /// The reference geometry: the work offset sits on the C centre at home.
 pub(crate) fn reference() -> AcTrunnionConfig {
     AcTrunnionConfig {
-        a: RotaryAxisConfig {
-            travel: Some((-110.0, 30.0)),
-            ..AcTrunnionConfig::default().a
-        },
-        c: RotaryAxisConfig {
-            travel: Some((-720.0, 720.0)),
-            ..AcTrunnionConfig::default().c
-        },
+        a: RotaryAxisConfig { travel: Some((-110.0, 30.0)), ..AcTrunnionConfig::default().a },
+        c: RotaryAxisConfig { travel: Some((-720.0, 720.0)), ..AcTrunnionConfig::default().c },
         a_pivot: PIVOT,
         c_offset: OFFSET,
         wcs_offset: [0.0; 3],
-        work_datum: [
-            PIVOT[0] + OFFSET[0],
-            PIVOT[1] + OFFSET[1],
-            PIVOT[2] + OFFSET[2],
-        ],
+        work_datum: [PIVOT[0] + OFFSET[0], PIVOT[1] + OFFSET[1], PIVOT[2] + OFFSET[2]],
         sign: RotarySignConvention::TableRightHand,
         ..AcTrunnionConfig::default()
     }
@@ -79,15 +61,7 @@ pub(crate) const POINTS: [([f64; 3], [f64; 3]); 4] = [
 
 fn word(p: &[f64; 3], abc: &[f64; 3]) -> String {
     let m = |v: f64| (v * 1000.0).round() as i64;
-    format!(
-        "X {} Y {} Z {} A {} B {} C {}",
-        m(p[0]),
-        m(p[1]),
-        m(p[2]),
-        m(abc[0]),
-        m(abc[1]),
-        m(abc[2])
-    )
+    format!("X {} Y {} Z {} A {} B {} C {}", m(p[0]), m(p[1]), m(p[2]), m(abc[0]), m(abc[1]), m(abc[2]))
 }
 
 /// One simultaneous 5-axis section: a rapid, three feeds and a duplicate
@@ -120,9 +94,7 @@ pub(crate) fn lines(program: &str) -> Vec<Line> {
         .filter(|l| l.starts_with("R ") || l.starts_with("L "))
         .map(|l| {
             let get = |k: &str| -> Option<f64> {
-                l.split_whitespace()
-                    .find_map(|t| t.strip_prefix(k))
-                    .and_then(|v| v.parse().ok())
+                l.split_whitespace().find_map(|t| t.strip_prefix(k)).and_then(|v| v.parse().ok())
             };
             let num = |k: &str| get(k).unwrap_or_else(|| panic!("{k} in {l:?}"));
             Line {
@@ -142,27 +114,14 @@ fn close(a: [f64; 3], b: [f64; 3], tol: f64) -> bool {
 
 /// The posted machine pose, mapped back through the trunnion.
 fn part_of(l: &Line) -> ([f64; 3], [f64; 3]) {
-    let p = forward_part(
-        &reference(),
-        MachinePose {
-            xyz: l.xyz,
-            a_deg: l.a,
-            c_deg: l.c,
-        },
-    )
-    .expect("forward");
+    let p = forward_part(&reference(), MachinePose { xyz: l.xyz, a_deg: l.a, c_deg: l.c }).expect("forward");
     (p.tip, p.axis)
 }
 
 #[test]
 fn non_rtcp_ac_section_posts_precompensated_xyzac_and_g93_feeds() {
-    let out = engine::run_with(
-        OPT_IN,
-        &mirror(Some(false)),
-        &stream("simultaneous 5-axis"),
-        &Value::Null,
-    )
-    .expect("posts");
+    let out = engine::run_with(OPT_IN, &mirror(Some(false)), &stream("simultaneous 5-axis"), &Value::Null)
+        .expect("posts");
     let posted = lines(&out.program);
     assert!(posted.len() >= 4, "{}", out.program);
     // The first and the last pose map back to the stream's tool tip and axis.
@@ -171,11 +130,7 @@ fn non_rtcp_ac_section_posts_precompensated_xyzac_and_g93_feeds() {
         let (t, a) = part_of(line);
         let axis = angles_to_axis(abc).expect("finite");
         assert!(close(t, tip, 1e-6), "tip {t:?} != {tip:?}\n{}", out.program);
-        assert!(
-            close(a, axis, 1e-9),
-            "axis {a:?} != {axis:?}\n{}",
-            out.program
-        );
+        assert!(close(a, axis, 1e-9), "axis {a:?} != {axis:?}\n{}", out.program);
     }
     // The tilted end is pre-compensated: its XYZ is not the stream tip.
     assert!(!close(last.xyz, POINTS[3].0, 1e-3), "{}", out.program);
@@ -183,19 +138,11 @@ fn non_rtcp_ac_section_posts_precompensated_xyzac_and_g93_feeds() {
     assert_eq!(first.kind, 'R');
     assert!(first.fi.is_none(), "{}", out.program);
     for l in posted.iter().filter(|l| l.kind == 'L') {
-        assert!(
-            l.fi.is_some_and(|f| f > 0.0 && f.is_finite()),
-            "{}",
-            out.program
-        );
+        assert!(l.fi.is_some_and(|f| f > 0.0 && f.is_finite()), "{}", out.program);
     }
     // The zero-motion duplicate is not posted.
     let tail = &posted[posted.len() - 2];
-    assert!(
-        !(close(tail.xyz, last.xyz, 1e-9) && tail.a == last.a && tail.c == last.c),
-        "{}",
-        out.program
-    );
+    assert!(!(close(tail.xyz, last.xyz, 1e-9) && tail.a == last.a && tail.c == last.c), "{}", out.program);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
 }
 
@@ -212,19 +159,14 @@ fn a_first_positioning_feed_is_kept_without_inverse_time() {
     let next = &posted[1];
     assert_eq!(next.kind, 'L');
     assert!(close(next.xyz, POINTS[1].0, 1e-6), "{}", out.program);
-    assert!(
-        next.fi.is_some_and(|f| f > 0.0 && f.is_finite()),
-        "{}",
-        out.program
-    );
+    assert!(next.fi.is_some_and(|f| f > 0.0 && f.is_finite()), "{}", out.program);
 }
 
 /// The stream with `params` ahead of its section and each record's Y
 /// moved by `dy` mm: the same program motion at a work offset origin that
 /// stands `dy` from the world origin (the stream carries world coordinates).
 fn at_origin(params: &str, dy: f64) -> String {
-    let mut s =
-        stream("simultaneous 5-axis").replacen("SECTION\n", &format!("{params}SECTION\n"), 1);
+    let mut s = stream("simultaneous 5-axis").replacen("SECTION\n", &format!("{params}SECTION\n"), 1);
     for (p, abc) in POINTS {
         s = s.replace(&word(&p, &abc), &word(&[p[0], p[1] + dy, p[2]], &abc));
     }
@@ -236,16 +178,9 @@ fn at_origin(params: &str, dy: f64) -> String {
 /// world origin, and an origin an earlier section states carries on.
 #[test]
 fn a_simultaneous_section_solves_about_its_shifted_work_offset_origin() {
-    let post = |s: &str| {
-        engine::run_with(OPT_IN, &mirror(Some(false)), s, &Value::Null)
-            .expect("posts")
-            .program
-    };
+    let post = |s: &str| engine::run_with(OPT_IN, &mirror(Some(false)), s, &Value::Null).expect("posts").program;
     let home = post(&stream("simultaneous 5-axis"));
-    let shifted = at_origin(
-        "PARAM OriginX 0.000000\nPARAM OriginY 80.000000\nPARAM OriginZ 0.000000\n",
-        80.0,
-    );
+    let shifted = at_origin("PARAM OriginX 0.000000\nPARAM OriginY 80.000000\nPARAM OriginZ 0.000000\n", 80.0);
     assert_eq!(post(&shifted), home);
     // The origin is modal: an earlier section states it, this one does not.
     let before = "; HSMW-CNC v1\nPARAM OperationName Face\nPARAM OriginZ -12.500000\nTOOL 1 BALL6\nSECTION\n\
@@ -255,23 +190,13 @@ fn a_simultaneous_section_solves_about_its_shifted_work_offset_origin() {
         two = two.replace(&word(&p, &abc), &word(&[p[0], p[1], p[2] - 12.5], &abc));
     }
     let got = post(&two);
-    assert!(
-        got.ends_with(&home),
-        "{got}\n--- the section at the world origin:\n{home}"
-    );
+    assert!(got.ends_with(&home), "{got}\n--- the section at the world origin:\n{home}");
 }
 
 /// The zero-origin program is unchanged when the stream states the origin.
 #[test]
 fn a_stated_zero_work_offset_origin_posts_the_same_program() {
-    let post = |s: &str| {
-        engine::run_with(OPT_IN, &mirror(Some(false)), s, &Value::Null)
-            .expect("posts")
-            .program
-    };
-    let stated = at_origin(
-        "PARAM OriginX 0.000000\nPARAM OriginY 0.000000\nPARAM OriginZ 0.000000\n",
-        0.0,
-    );
+    let post = |s: &str| engine::run_with(OPT_IN, &mirror(Some(false)), s, &Value::Null).expect("posts").program;
+    let stated = at_origin("PARAM OriginX 0.000000\nPARAM OriginY 0.000000\nPARAM OriginZ 0.000000\n", 0.0);
     assert_eq!(post(&stated), post(&stream("simultaneous 5-axis")));
 }

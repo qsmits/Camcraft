@@ -15,15 +15,8 @@ pub(crate) fn rests(world: &World, declared: Option<&str>) -> Option<Vec<(String
     within(world, declared, PAIR_BUDGET)
 }
 
-fn within(
-    world: &World,
-    declared: Option<&str>,
-    mut pairs: usize,
-) -> Option<Vec<(String, String)>> {
-    let all: Vec<Steel> = fixture::tagged(world, declared)
-        .into_iter()
-        .filter_map(|(n, e)| Steel::read(world, n, &e))
-        .collect();
+fn within(world: &World, declared: Option<&str>, mut pairs: usize) -> Option<Vec<(String, String)>> {
+    let all: Vec<Steel> = fixture::tagged(world, declared).into_iter().filter_map(|(n, e)| Steel::read(world, n, &e)).collect();
     let mut out = Vec::new();
     for up in &all {
         for low in all.iter().filter(|low| low.name != up.name) {
@@ -54,19 +47,10 @@ mod tests {
     fn contacts_that_are_not_read_are_not_called_none() {
         let (world, mut h) = (new_world(), History::default());
         for (name, z) in [("Low", 0.0), ("High", 10.0)] {
-            h.execute(
-                &world,
-                ImportModel::from_mesh(
-                    name,
-                    cube(Point3::new(0.0, 0.0, z), Point3::new(20.0, 20.0, z + 10.0)),
-                ),
-            );
+            h.execute(&world, ImportModel::from_mesh(name, cube(Point3::new(0.0, 0.0, z), Point3::new(20.0, 20.0, z + 10.0))));
             h.execute(&world, TagFixture::new(&world, name, None).expect("tag"));
         }
-        assert_eq!(
-            rests(&world, None),
-            Some(vec![("High".to_owned(), "Low".to_owned())])
-        );
+        assert_eq!(rests(&world, None), Some(vec![("High".to_owned(), "Low".to_owned())]));
         assert_eq!(within(&world, None, 1), None);
     }
 }

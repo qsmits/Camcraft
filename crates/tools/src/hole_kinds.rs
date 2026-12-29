@@ -16,10 +16,7 @@ use crate::tools::{Tool, ToolKind, add_pt};
 /// counterbore's pilot)? The chamfer mill's tip rules ask.
 #[must_use]
 pub fn reads_tip_diameter(kind: ToolKind) -> bool {
-    matches!(
-        kind,
-        ToolKind::Reamer | ToolKind::Counterbore | ToolKind::CenterDrill
-    )
+    matches!(kind, ToolKind::Reamer | ToolKind::Counterbore | ToolKind::CenterDrill)
 }
 
 /// A reamer's lead chamfer: the front radius and the height above the
@@ -31,14 +28,7 @@ pub fn lead(t: &Tool) -> Option<(f64, f64)> {
         return None;
     }
     let (r, r0, a) = (t.diameter * 0.5, t.tip_diameter * 0.5, t.tip_angle);
-    if !(a.is_finite()
-        && a > 0.0
-        && a < 180.0
-        && r0.is_finite()
-        && r0 > 0.0
-        && r.is_finite()
-        && r0 < r)
-    {
+    if !(a.is_finite() && a > 0.0 && a < 180.0 && r0.is_finite() && r0 > 0.0 && r.is_finite() && r0 < r) {
         return None;
     }
     let tan_half = (a.to_radians() * 0.5).tan();
@@ -54,8 +44,7 @@ pub fn pilot(t: &Tool) -> Option<(f64, f64)> {
         return None;
     }
     let (r, pr, len) = (t.diameter * 0.5, t.tip_diameter * 0.5, t.width);
-    (pr.is_finite() && pr > 0.0 && r.is_finite() && pr < r && len.is_finite() && len > 0.0)
-        .then_some((pr, len))
+    (pr.is_finite() && pr > 0.0 && r.is_finite() && pr < r && len.is_finite() && len > 0.0).then_some((pr, len))
 }
 
 /// The first rule the reamer or counterbore breaks, in plain words, or
@@ -86,9 +75,7 @@ pub fn refusal(t: &Tool) -> Option<String> {
                 Some((_, len)) => Some(format!(
                     "a reamer's lead chamfer is {len} mm long, not under the {fl} mm flute length"
                 )),
-                None => Some(format!(
-                    "a reamer's lead angle {a} degrees draws no chamfer"
-                )),
+                None => Some(format!("a reamer's lead angle {a} degrees draws no chamfer")),
             }
         }
         ToolKind::Counterbore => {

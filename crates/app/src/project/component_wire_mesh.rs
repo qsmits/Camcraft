@@ -26,14 +26,7 @@ pub struct MeshDto {
 pub(super) fn mesh_dto(m: &ComponentMesh) -> MeshDto {
     MeshDto {
         source: m.source.clone(),
-        frames: m
-            .frames
-            .iter()
-            .map(|(name, f)| PortDto {
-                name: name.clone(),
-                frame: frame_dto(f),
-            })
-            .collect(),
+        frames: m.frames.iter().map(|(name, f)| PortDto { name: name.clone(), frame: frame_dto(f) }).collect(),
     }
 }
 
@@ -51,13 +44,7 @@ pub(super) fn mesh(d: &MeshDto) -> Result<ComponentMesh, String> {
         if frames.iter().any(|(n, _)| n == name) {
             return Err(format!("its mesh record names the frame '{name}' twice"));
         }
-        frames.push((
-            name.to_owned(),
-            frame(&p.frame, &format!("mesh frame '{name}'"))?,
-        ));
+        frames.push((name.to_owned(), frame(&p.frame, &format!("mesh frame '{name}'"))?));
     }
-    Ok(ComponentMesh {
-        source: source.to_owned(),
-        frames,
-    })
+    Ok(ComponentMesh { source: source.to_owned(), frames })
 }

@@ -32,13 +32,13 @@
 //! Detection"). Our own design; no vendor source consulted.
 
 use crate::cl::{Move, MoveKind, Toolpath};
-use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
+use crate::fixture::{FixtureBox, FIXTURE_HIT_TOL};
 use crate::geometry::Point3;
 use crate::tools::ToolGeom;
 use camcraft_tools::holder_profile::HolderStack;
 
 use super::laws::{bands_vs_fixtures_held, rapids_vs_fixtures_held};
-use super::posed_steel::{Verdict, off_axis};
+use super::posed_steel::{off_axis, Verdict};
 use super::turning_chain::{ChainSpan, TurningChain};
 use super::types::Warning;
 
@@ -70,9 +70,7 @@ pub(super) fn chain_sweep(
     let n = path.moves.len();
     let mut out: Vec<Option<Verdict>> = vec![None; n];
     for s in &chain.track {
-        let Some(m) = path.moves.get(s.at) else {
-            continue;
-        };
+        let Some(m) = path.moves.get(s.at) else { continue };
         if (m.kind == MoveKind::Rapid) != rapids {
             continue;
         }
@@ -100,9 +98,7 @@ pub(super) fn chain_sweep(
             });
         }
     }
-    out.into_iter()
-        .map(|v| v.unwrap_or(Verdict::Unjudged))
-        .collect()
+    out.into_iter().map(|v| v.unwrap_or(Verdict::Unjudged)).collect()
 }
 
 /// The stretch `s` of move `m` as the machine runs it: the tip placed
@@ -112,8 +108,7 @@ fn machine_move(chain: &TurningChain, s: &ChainSpan, m: &Move) -> Option<Move> {
     for (j, a) in s.joints.iter().zip(s.axis) {
         let up = chain.turn(j, a)?;
         let len = (up[0] * up[0] + up[1] * up[1] + up[2] * up[2]).sqrt();
-        if !(len.is_finite() && len > 0.0 && up[0].hypot(up[1]) <= UPRIGHT_TOL * len && up[2] > 0.0)
-        {
+        if !(len.is_finite() && len > 0.0 && up[0].hypot(up[1]) <= UPRIGHT_TOL * len && up[2] > 0.0) {
             return None;
         }
     }
@@ -143,26 +138,14 @@ pub struct WorkHit {
 /// or a box nobody can place, fails closed: struck against every fixed
 /// box with no joints.
 #[must_use]
-pub fn chain_work_hits(
-    turning: &[FixtureBox],
-    fixed: &[FixtureBox],
-    chain: &TurningChain,
-    margin: f64,
-) -> Vec<WorkHit> {
+pub fn chain_work_hits(turning: &[FixtureBox], fixed: &[FixtureBox], chain: &TurningChain, margin: f64) -> Vec<WorkHit> {
     let mut out: Vec<WorkHit> = Vec::new();
     if turning.is_empty() || fixed.is_empty() {
         return out;
     }
-    let margin = if margin.is_finite() && margin > 0.0 {
-        margin
-    } else {
-        0.0
-    };
+    let margin = if margin.is_finite() && margin > 0.0 { margin } else { 0.0 };
     let put = |h: WorkHit, out: &mut Vec<WorkHit>| {
-        if !out
-            .iter()
-            .any(|o| (o.at, o.turning, o.fixed) == (h.at, h.turning, h.fixed))
-        {
+        if !out.iter().any(|o| (o.at, o.turning, o.fixed) == (h.at, h.turning, h.fixed)) {
             out.push(h);
         }
     };
@@ -170,15 +153,7 @@ pub fn chain_work_hits(
         for (ti, t) in turning.iter().enumerate() {
             let Some(steps) = walk(chain, s, t) else {
                 for fi in 0..fixed.len() {
-                    put(
-                        WorkHit {
-                            at: s.at,
-                            turning: ti,
-                            fixed: fi,
-                            joints: Vec::new(),
-                        },
-                        &mut out,
-                    );
+                    put(WorkHit { at: s.at, turning: ti, fixed: fi, joints: Vec::new() }, &mut out);
                 }
                 continue;
             };
@@ -186,15 +161,7 @@ pub fn chain_work_hits(
                 let posed = Posed::of(chain, &j, t);
                 for (fi, f) in fixed.iter().enumerate() {
                     if posed.as_ref().is_none_or(|o| o.meets(f, grow + margin)) {
-                        put(
-                            WorkHit {
-                                at: s.at,
-                                turning: ti,
-                                fixed: fi,
-                                joints: j.clone(),
-                            },
-                            &mut out,
-                        );
+                        put(WorkHit { at: s.at, turning: ti, fixed: fi, joints: j.clone() }, &mut out);
                     }
                 }
             }
@@ -213,9 +180,7 @@ fn walk(chain: &TurningChain, s: &ChainSpan, b: &FixtureBox) -> Option<Vec<(Vec<
         return None;
     }
     let corners = corners(b)?;
-    let travel: f64 = (0..k)
-        .map(|i| (j1[i] - j0[i]).abs() * reach(chain, i, &corners))
-        .sum();
+    let travel: f64 = (0..k).map(|i| (j1[i] - j0[i]).abs() * reach(chain, i, &corners)).sum();
     if !travel.is_finite() {
         return None;
     }
@@ -225,10 +190,7 @@ fn walk(chain: &TurningChain, s: &ChainSpan, b: &FixtureBox) -> Option<Vec<(Vec<
         (0..n)
             .map(|q| {
                 let t = (q as f64 + 0.5) / n as f64;
-                (
-                    j0.iter().zip(j1).map(|(a, b)| a + (b - a) * t).collect(),
-                    grow,
-                )
+                (j0.iter().zip(j1).map(|(a, b)| a + (b - a) * t).collect(), grow)
             })
             .collect(),
     )
@@ -239,24 +201,12 @@ fn walk(chain: &TurningChain, s: &ChainSpan, b: &FixtureBox) -> Option<Vec<(Vec<
 /// the last link's anchor plus the anchors' spacing down the chain.
 fn reach(chain: &TurningChain, i: usize, corners: &[Point3; 8]) -> f64 {
     let last = chain.links.len() - 1;
-    let Some(tail) = chain.links.get(last) else {
-        return f64::INFINITY;
-    };
+    let Some(tail) = chain.links.get(last) else { return f64::INFINITY };
     if i == last {
-        return corners
-            .iter()
-            .map(|c| off_axis(&tail.line, *c))
-            .fold(0.0, f64::max);
+        return corners.iter().map(|c| off_axis(&tail.line, *c)).fold(0.0, f64::max);
     }
-    let spacing: f64 = chain.links[i..]
-        .windows(2)
-        .map(|w| dist(w[0].line.origin, w[1].line.origin))
-        .sum();
-    corners
-        .iter()
-        .map(|c| dist(*c, tail.line.origin))
-        .fold(0.0, f64::max)
-        + spacing
+    let spacing: f64 = chain.links[i..].windows(2).map(|w| dist(w[0].line.origin, w[1].line.origin)).sum();
+    corners.iter().map(|c| dist(*c, tail.line.origin)).fold(0.0, f64::max) + spacing
 }
 
 fn corners(b: &FixtureBox) -> Option<[Point3; 8]> {
@@ -290,27 +240,15 @@ struct Posed {
 
 impl Posed {
     fn of(chain: &TurningChain, j: &[f64], b: &FixtureBox) -> Option<Self> {
-        let mid = Point3::new(
-            (b.min.x + b.max.x) * 0.5,
-            (b.min.y + b.max.y) * 0.5,
-            (b.min.z + b.max.z) * 0.5,
-        );
+        let mid = Point3::new((b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5, (b.min.z + b.max.z) * 0.5);
         let c = chain.place(j, mid)?;
         let u = [
             chain.turn(j, [1.0, 0.0, 0.0])?,
             chain.turn(j, [0.0, 1.0, 0.0])?,
             chain.turn(j, [0.0, 0.0, 1.0])?,
         ];
-        let h = [
-            (b.max.x - b.min.x).abs() * 0.5,
-            (b.max.y - b.min.y).abs() * 0.5,
-            (b.max.z - b.min.z).abs() * 0.5,
-        ];
-        Some(Self {
-            c: [c.x, c.y, c.z],
-            u,
-            h,
-        })
+        let h = [(b.max.x - b.min.x).abs() * 0.5, (b.max.y - b.min.y).abs() * 0.5, (b.max.z - b.min.z).abs() * 0.5];
+        Some(Self { c: [c.x, c.y, c.z], u, h })
     }
 
     /// Does this box, grown by `pad`, reach into `f` deeper than the hit
@@ -321,16 +259,8 @@ impl Posed {
         if !(f.min.is_finite() && f.max.is_finite() && pad.is_finite()) {
             return true;
         }
-        let ac = [
-            (f.min.x + f.max.x) * 0.5,
-            (f.min.y + f.max.y) * 0.5,
-            (f.min.z + f.max.z) * 0.5,
-        ];
-        let ah = [
-            (f.max.x - f.min.x).abs() * 0.5,
-            (f.max.y - f.min.y).abs() * 0.5,
-            (f.max.z - f.min.z).abs() * 0.5,
-        ];
+        let ac = [(f.min.x + f.max.x) * 0.5, (f.min.y + f.max.y) * 0.5, (f.min.z + f.max.z) * 0.5];
+        let ah = [(f.max.x - f.min.x).abs() * 0.5, (f.max.y - f.min.y).abs() * 0.5, (f.max.z - f.min.z).abs() * 0.5];
         let d = [self.c[0] - ac[0], self.c[1] - ac[1], self.c[2] - ac[2]];
         let world = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
         let mut axes: Vec<[f64; 3]> = world.to_vec();
@@ -368,9 +298,5 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }

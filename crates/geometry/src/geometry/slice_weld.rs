@@ -43,12 +43,7 @@ impl Welder {
     /// `tolerant: false` is the exact weld (one rounded 1 um key per
     /// end, the slicer's first try); `true` is the tolerance weld below.
     pub(super) fn new(tolerant: bool) -> Self {
-        Welder {
-            tolerant,
-            pts: Vec::new(),
-            keys: HashMap::new(),
-            buckets: HashMap::new(),
-        }
+        Welder { tolerant, pts: Vec::new(), keys: HashMap::new(), buckets: HashMap::new() }
     }
 
     /// The id of `p`. Coordinates are bounded by the slicer's horizon
@@ -74,16 +69,11 @@ impl Welder {
         let mut best: Option<(f64, u32)> = None;
         for dx in -1..=1 {
             for dy in -1..=1 {
-                let Some(ids) = self
-                    .buckets
-                    .get(&(cx.saturating_add(dx), cy.saturating_add(dy)))
-                else {
+                let Some(ids) = self.buckets.get(&(cx.saturating_add(dx), cy.saturating_add(dy))) else {
                     continue;
                 };
                 for &id in ids {
-                    let Some(q) = self.pts.get(id as usize) else {
-                        continue;
-                    };
+                    let Some(q) = self.pts.get(id as usize) else { continue };
                     let d = (q.x - p.x).abs().max((q.y - p.y).abs()) * WELD;
                     if d <= WELD_TOL && best.is_none_or(|(bd, _)| d < bd) {
                         best = Some((d, id));

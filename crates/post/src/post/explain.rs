@@ -25,8 +25,8 @@
 //! lists, "Comments", "Messages"); no vendor post, manual text or other
 //! product's output was consulted for the wording.
 
-use super::PostError;
 use super::js::Script;
+use super::PostError;
 use serde_json::Value;
 
 /// The default longest comment, delimiters included, when the manifest
@@ -241,36 +241,27 @@ pub fn form(s: &mut Script, options: &Value) -> Result<Option<Form>, PostError> 
         Some(other) => {
             return Err(PostError::Refused(format!(
                 "Explain G-code is on, but {who} declares explains = \"{other}\" - a post explains with \"paren\" or \"semi\" comments"
-            )));
+            )))
         }
         None => {
             return Err(PostError::Refused(format!(
                 "Explain G-code is on, but {who} does not declare explains = \"paren\" or \"semi\" (it writes no explanatory comments) - turn Explain G-code off, or pick a post that explains its blocks"
-            )));
+            )))
         }
     };
     let max = match s.number_global("commentMax")? {
         None => DEFAULT_COMMENT_MAX,
-        Some(n)
-            if n.is_finite()
-                && n.fract() == 0.0
-                && n >= f64::from(MIN_COMMENT_MAX)
-                && n <= 255.0 =>
-        {
-            n as u32
-        }
+        Some(n) if n.is_finite() && n.fract() == 0.0 && n >= f64::from(MIN_COMMENT_MAX) && n <= 255.0 => n as u32,
         Some(n) => {
             return Err(PostError::Refused(format!(
                 "Explain G-code is on, but {who} states commentMax = {n} - it must be a whole number from {MIN_COMMENT_MAX} to 255"
-            )));
+            )))
         }
     };
     // The post's own meanings (#1399): a malformed table is refused by
     // name before any hook, never half-applied.
     if let Some(why) = s.explain_refusal()? {
-        return Err(PostError::Refused(format!(
-            "Explain G-code is on, but {who} states {why}"
-        )));
+        return Err(PostError::Refused(format!("Explain G-code is on, but {who} states {why}")));
     }
     Ok(Some(Form { semi, max }))
 }
@@ -294,10 +285,7 @@ mod tests {
         let on = json!({ "Explain": true });
         let mut none = Script::load("description = \"Plain Mill (3-axis)\";").expect("loads");
         match form(&mut none, &on) {
-            Err(PostError::Refused(why)) => assert!(
-                why.contains("the Plain Mill post does not declare explains"),
-                "{why}"
-            ),
+            Err(PostError::Refused(why)) => assert!(why.contains("the Plain Mill post does not declare explains"), "{why}"),
             other => panic!("expected a refusal, got {other:?}"),
         }
         let mut odd = Script::load("explains = \"brace\";").expect("loads");
@@ -305,21 +293,9 @@ mod tests {
         let mut tiny = Script::load("explains = \"paren\"; commentMax = 3;").expect("loads");
         assert!(matches!(form(&mut tiny, &on), Err(PostError::Refused(_))));
         let mut paren = Script::load("explains = \"paren\";").expect("loads");
-        assert_eq!(
-            form(&mut paren, &on).expect("reads"),
-            Some(Form {
-                semi: false,
-                max: DEFAULT_COMMENT_MAX
-            })
-        );
+        assert_eq!(form(&mut paren, &on).expect("reads"), Some(Form { semi: false, max: DEFAULT_COMMENT_MAX }));
         let mut semi = Script::load("explains = \"semi\"; commentMax = 32;").expect("loads");
-        assert_eq!(
-            form(&mut semi, &on).expect("reads"),
-            Some(Form {
-                semi: true,
-                max: 32
-            })
-        );
+        assert_eq!(form(&mut semi, &on).expect("reads"), Some(Form { semi: true, max: 32 }));
         // Off never reads the manifest.
         assert_eq!(form(&mut none, &json!({})).expect("reads"), None);
     }

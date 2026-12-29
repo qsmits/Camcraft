@@ -13,9 +13,7 @@
 use super::common::solid_part::{cap, circle, rect, walls};
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Mesh;
 use camcraft_app::links::Link;
 use camcraft_app::operation::{OpParams, SrcRef};
@@ -66,30 +64,16 @@ const ROUND: Job = Job {
 fn vault(j: &Job) -> Result<Toolpath, String> {
     let world = new_world();
     let mut h = History::default();
-    let (o, i) = (
-        rect(-HALF, -HALF, HALF, HALF),
-        circle(j.center, j.radius + 0.2, 128),
-    );
+    let (o, i) = (rect(-HALF, -HALF, HALF, HALF), circle(j.center, j.radius + 0.2, 128));
     let mut f = Vec::new();
     walls(&o, 0.0, TOP, true, &mut f);
     walls(&i, 0.0, TOP, false, &mut f);
     cap(&o, Some(&i), 0.0, false, &mut f);
     cap(&o, Some(&i), TOP, true, &mut f);
     h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(f)));
-    let shape = StockShape::Box {
-        dx: 2.0 * HALF,
-        dy: 2.0 * HALF,
-        dz: TOP + j.over,
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, shape, Location::default()).expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == j.tool)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    let shape = StockShape::Box { dx: 2.0 * HALF, dy: 2.0 * HALF, dz: TOP + j.over };
+    h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == j.tool).map(|(_, t)| t).expect("catalog tool");
     h.execute(&world, AddTool::new(&world, j.tool, tool).expect("tool"));
     let mut op = project::params_from_json(&serde_json::json!({ "circular": {
         "center": [j.center.0, j.center.1], "radius": j.radius, "vault": true, "pass_start": "outside",
@@ -103,11 +87,7 @@ fn vault(j: &Job) -> Result<Toolpath, String> {
         links.approach.plunge_height = j.plunge;
         links.level = j.level;
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "C1", j.tool, SrcRef::Entity("part".into()), op)
-            .expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "C1", j.tool, SrcRef::Entity("part".into()), op).expect("create"));
     let generate = GenerateOperation::new(&world, "C1").map_err(|e| e.to_string())?;
     h.execute(&world, generate);
     posting::post_setup_unwritten(&world).expect("the job posts");
@@ -126,10 +106,7 @@ fn deepest(t: &Toolpath, r: f64, top0: f64) -> f64 {
     // which the tool was last over it.
     let mut cells = vec![(top0, top0, 0_usize); n * n];
     let (mut worst, mut now) = (0.0_f64, 1_usize);
-    let span = |c: f64| {
-        (((c - r + HALF) / cell).floor().max(0.0) as usize)
-            ..(((c + r + HALF) / cell).ceil().max(0.0) as usize).min(n)
-    };
+    let span = |c: f64| (((c - r + HALF) / cell).floor().max(0.0) as usize)..(((c + r + HALF) / cell).ceil().max(0.0) as usize).min(n);
     for m in &t.path.moves {
         now += 1;
         if m.kind == MoveKind::Rapid {
@@ -141,20 +118,13 @@ fn deepest(t: &Toolpath, r: f64, top0: f64) -> f64 {
             for s in 1..=steps {
                 now += 1;
                 let u = s as f64 / steps as f64;
-                let (px, py, pz) = (
-                    a.x + u * (b.x - a.x),
-                    a.y + u * (b.y - a.y),
-                    a.z + u * (b.z - a.z),
-                );
+                let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
                 if pz >= top0 {
                     continue;
                 }
                 for j in span(py) {
                     for i in span(px) {
-                        let (cx, cy) = (
-                            (i as f64 + 0.5) * cell - HALF,
-                            (j as f64 + 0.5) * cell - HALF,
-                        );
+                        let (cx, cy) = ((i as f64 + 0.5) * cell - HALF, (j as f64 + 0.5) * cell - HALF);
                         let off = (cx - px).hypot(cy - py);
                         if off > r {
                             continue;
@@ -181,16 +151,10 @@ fn deepest(t: &Toolpath, r: f64, top0: f64) -> f64 {
 fn deep(jobs: &[Job]) -> Vec<String> {
     let mut deep = Vec::new();
     for j in jobs {
-        let label = format!(
-            "radius {}, stock {} over, stepdown {}, {:?}",
-            j.radius, j.over, j.stepdown, j.level
-        );
+        let label = format!("radius {}, stock {} over, stepdown {}, {:?}", j.radius, j.over, j.stepdown, j.level);
         let t = vault(j).unwrap_or_else(|e| panic!("{label}: {e:.300}"));
         let d = deepest(&t, j.r, TOP + j.over);
-        assert!(
-            d > 0.9 * j.stepdown,
-            "{label}: the path cuts the stock, {d:.3}"
-        );
+        assert!(d > 0.9 * j.stepdown, "{label}: the path cuts the stock, {d:.3}");
         if d > j.stepdown + 1e-3 {
             deep.push(format!("{label}: {d:.3} mm deep"));
         }
@@ -201,18 +165,7 @@ fn deep(jobs: &[Job]) -> Vec<String> {
 /// These jobs posted with cuts of 4.792, 3.194 and 2.486 mm before #9269.
 #[test]
 fn a_posted_vault_under_stock_over_top_z_cuts_one_stepdown() {
-    let deep = deep(&[
-        ROUND,
-        Job {
-            over: 2.0,
-            stepdown: 2.0,
-            ..ROUND
-        },
-        Job {
-            stepdown: 1.5,
-            ..ROUND
-        },
-    ]);
+    let deep = deep(&[ROUND, Job { over: 2.0, stepdown: 2.0, ..ROUND }, Job { stepdown: 1.5, ..ROUND }]);
     assert!(deep.is_empty(), "{deep:#?}");
 }
 
@@ -223,20 +176,8 @@ fn a_posted_vault_under_stock_over_top_z_cuts_one_stepdown() {
 /// right for them too.
 #[test]
 fn the_jobs_of_the_issue_cut_one_stepdown_or_are_refused_by_name() {
-    let small = Job {
-        tool: "EM-0600-4FL",
-        r: 3.0,
-        over: 2.0,
-        ..ROUND
-    };
-    let first = Job {
-        radius: 11.061331,
-        stepover: 2.886706,
-        stepdown: 0.979585,
-        depth: 12.650716,
-        helix: 2.696699,
-        ..small
-    };
+    let small = Job { tool: "EM-0600-4FL", r: 3.0, over: 2.0, ..ROUND };
+    let first = Job { radius: 11.061331, stepover: 2.886706, stepdown: 0.979585, depth: 12.650716, helix: 2.696699, ..small };
     let second = Job {
         center: (-6.359471, 8.675372),
         radius: 18.408683,
@@ -249,31 +190,12 @@ fn the_jobs_of_the_issue_cut_one_stepdown_or_are_refused_by_name() {
         level: Link::Clearance,
         ..small
     };
-    let third = Job {
-        radius: 12.820517,
-        leave: 0.3,
-        stepover: 2.186059,
-        stepdown: 2.244395,
-        depth: 6.510997,
-        helix: 2.363164,
-        ..small
-    };
+    let third = Job { radius: 12.820517, leave: 0.3, stepover: 2.186059, stepdown: 2.244395, depth: 6.510997, helix: 2.363164, ..small };
     let mut posted = vec![first];
-    for job in [
-        second,
-        Job {
-            level: Link::Retract,
-            ..second
-        },
-        third,
-    ] {
+    for job in [second, Job { level: Link::Retract, ..second }, third] {
         match vault(&job) {
             Ok(_) => posted.push(job),
-            Err(why) => assert!(
-                why.contains("crosses the descent of an earlier ring"),
-                "radius {}: {why:.300}",
-                job.radius
-            ),
+            Err(why) => assert!(why.contains("crosses the descent of an earlier ring"), "radius {}: {why:.300}", job.radius),
         }
     }
     let deep = deep(&posted);

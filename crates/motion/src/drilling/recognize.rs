@@ -21,10 +21,10 @@
 //! round wall wherever its axis points. No vendor feature-
 //! recognition strategy consulted.
 
-use super::cylinder::{AXES, coord, fit_circle_uv, hypot, same_surface, vkey};
-use super::hole::{CrossHole, Hole};
+use super::cylinder::{coord, fit_circle_uv, hypot, same_surface, vkey, AXES};
 use super::mouth::ray_open;
-use super::unfitted::{NEAR_ROUND, Unfitted};
+use super::hole::{CrossHole, Hole};
+use super::unfitted::{Unfitted, NEAR_ROUND};
 
 use std::collections::HashMap;
 
@@ -108,13 +108,7 @@ pub fn recognize_cross(tris: &[Triangle]) -> Vec<CrossHole> {
 /// A slot still drops (a racetrack fits no circle in any plane); a
 /// boss still votes away; a chamfer ring still folds into its hole.
 #[must_use]
-pub fn analyze(
-    tris: &[Triangle],
-) -> (
-    Vec<Hole>,
-    Vec<CrossHole>,
-    Vec<super::counterbore::Counterbore>,
-) {
+pub fn analyze(tris: &[Triangle]) -> (Vec<Hole>, Vec<CrossHole>, Vec<super::counterbore::Counterbore>) {
     scan(tris, &mut Vec::new())
 }
 
@@ -122,11 +116,7 @@ pub fn analyze(
 pub(super) fn scan(
     tris: &[Triangle],
     misfits: &mut Vec<Unfitted>,
-) -> (
-    Vec<Hole>,
-    Vec<CrossHole>,
-    Vec<super::counterbore::Counterbore>,
-) {
+) -> (Vec<Hole>, Vec<CrossHole>, Vec<super::counterbore::Counterbore>) {
     // Mesh extents: what makes a Z hole "through".
     let mut mins = [f64::INFINITY; 3];
     for t in tris {
@@ -243,9 +233,7 @@ pub(super) fn analyze_axis(
 
     let mut out = Vec::new();
     for fis in by_root.values() {
-        if let Some(f) = classify(
-            fis, &facets, &verts, tris, along, u, v, mesh_min, convex, misfits,
-        ) {
+        if let Some(f) = classify(fis, &facets, &verts, tris, along, u, v, mesh_min, convex, misfits) {
             out.push(f);
         }
     }
@@ -342,11 +330,7 @@ fn classify(
         }
     }
     // A boss pass (#985) keeps exactly the walls this vote drops.
-    let (ours, theirs) = if convex {
-        (away, toward)
-    } else {
-        (toward, away)
-    };
+    let (ours, theirs) = if convex { (away, toward) } else { (toward, away) };
     if ours <= theirs {
         return None;
     }
@@ -367,7 +351,8 @@ fn classify(
     let through = if along == 2 {
         (smin - mesh_min).abs() <= 1e-6
     } else {
-        (smin - mesh_min).abs() <= 1e-6 || ray_open(tris, along, u, v, cu, cv, rad, smin, mesh_min)
+        (smin - mesh_min).abs() <= 1e-6
+            || ray_open(tris, along, u, v, cu, cv, rad, smin, mesh_min)
     };
     Some(Found {
         cu,

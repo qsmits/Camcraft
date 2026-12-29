@@ -27,10 +27,7 @@ pub fn planned_deg(s: f64, r: f64) -> f64 {
 }
 
 pub fn region(loops: Vec<Vec<Point2>>) -> Region {
-    let loops = loops
-        .into_iter()
-        .map(|l| Loop::new(l).expect("loop"))
-        .collect();
+    let loops = loops.into_iter().map(|l| Loop::new(l).expect("loop")).collect();
     Region::new(loops).expect("region")
 }
 

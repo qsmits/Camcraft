@@ -21,11 +21,7 @@ fn a_start_at_the_seed_still_opens_with_a_rapid() {
     b.push(MoveKind::Plunge, Point3::new(0.0, 0.0, -1.0), Some(100.0));
     let t = b.finish();
     assert_eq!(t.moves[0].kind, MoveKind::Rapid);
-    assert_eq!(
-        (t.moves[0].from, t.moves[0].to),
-        (seed, seed),
-        "the approach states the start at clearance"
-    );
+    assert_eq!((t.moves[0].from, t.moves[0].to), (seed, seed), "the approach states the start at clearance");
     assert_eq!(t.moves[1].kind, MoveKind::Plunge);
     assert!(t.is_chained());
 }
@@ -34,13 +30,7 @@ fn a_start_at_the_seed_still_opens_with_a_rapid() {
 fn an_arc_first_move_is_approached_too() {
     let seed = Point3::new(0.0, 0.0, CLEAR);
     let mut b = PathBuilder::approached(seed);
-    b.push_arc(
-        MoveKind::Feed,
-        Point3::new(2.0, 2.0, CLEAR),
-        Some(100.0),
-        camcraft_cl::geo2d::Point2::new(2.0, 0.0),
-        true,
-    );
+    b.push_arc(MoveKind::Feed, Point3::new(2.0, 2.0, CLEAR), Some(100.0), camcraft_cl::geo2d::Point2::new(2.0, 0.0), true);
     let t = b.finish();
     assert_eq!(t.moves[0].kind, MoveKind::Rapid);
     assert_eq!(t.moves[1].kind, MoveKind::Feed);
@@ -54,11 +44,7 @@ fn a_path_that_opens_with_its_own_rapid_is_unchanged() {
     b.push(MoveKind::Rapid, Point3::new(3.0, 4.0, CLEAR), None);
     b.push(MoveKind::Plunge, Point3::new(3.0, 4.0, 0.0), Some(100.0));
     let t = b.finish();
-    assert_eq!(
-        t.len(),
-        2,
-        "no extra move when the generator's approach stands"
-    );
+    assert_eq!(t.len(), 2, "no extra move when the generator's approach stands");
     assert_eq!(t.moves[0].kind, MoveKind::Rapid);
     assert_eq!(t.moves[0].to, Point3::new(3.0, 4.0, CLEAR));
 }
@@ -84,16 +70,8 @@ fn seat_approach_moves_the_seeded_start_over_the_entry_point() {
     b.push(MoveKind::Plunge, Point3::new(3.0, 4.0, 0.0), Some(100.0));
     let mut t = b.finish();
     assert!(t.seat_approach(seed));
-    assert_eq!(
-        t.moves[0].kind,
-        MoveKind::Rapid,
-        "the approach stays a rapid (#690)"
-    );
-    assert_eq!(
-        t.moves[0].from,
-        Point3::new(3.0, 4.0, CLEAR),
-        "no X/Y travel from a point never visited"
-    );
+    assert_eq!(t.moves[0].kind, MoveKind::Rapid, "the approach stays a rapid (#690)");
+    assert_eq!(t.moves[0].from, Point3::new(3.0, 4.0, CLEAR), "no X/Y travel from a point never visited");
     assert_eq!(t.moves[0].to, Point3::new(3.0, 4.0, CLEAR));
     assert_eq!(t.len(), 2, "no move is added or dropped");
     assert!(t.is_chained());
@@ -146,9 +124,7 @@ fn no_generator_seeds_the_clearance_plane_without_the_approach_law() {
     // `approached`; a plain `new` there is #697's bug waiting for a start
     // at X0 Y0.
     fn walk(dir: &std::path::Path, out: &mut Vec<String>) {
-        let Ok(rd) = std::fs::read_dir(dir) else {
-            return;
-        };
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -159,9 +135,7 @@ fn no_generator_seeds_the_clearance_plane_without_the_approach_law() {
                     // The mill seed: X0 Y0 on the clearance plane. Lathe
                     // generators seed at a clearance radius and station,
                     // with their own approach rules - not this law.
-                    if line.contains("PathBuilder::new(Point3::new(0.0, 0.0,")
-                        && line.contains("clearance_z")
-                    {
+                    if line.contains("PathBuilder::new(Point3::new(0.0, 0.0,") && line.contains("clearance_z") {
                         out.push(format!("{}:{}: {}", p.display(), i + 1, line.trim()));
                     }
                 }
@@ -169,13 +143,6 @@ fn no_generator_seeds_the_clearance_plane_without_the_approach_law() {
         }
     }
     let mut found = Vec::new();
-    walk(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../motion/src"),
-        &mut found,
-    );
-    assert!(
-        found.is_empty(),
-        "seed on clearance with PathBuilder::approached:\n{}",
-        found.join("\n")
-    );
+    walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../motion/src"), &mut found);
+    assert!(found.is_empty(), "seed on clearance with PathBuilder::approached:\n{}", found.join("\n"));
 }

@@ -38,31 +38,8 @@ const PITCH_STEP: f64 = 0.0127 + SAME;
 /// it is the same in the frame of a tilted tool. One number for each reader, from the shortest pitch of all the folders.
 pub(super) fn stretch_of<'a>(kinds: impl Iterator<Item = &'a PatternKind>) -> f64 {
     let pitches_in_a_mm = |k: &PatternKind| match k {
-        PatternKind::Linear {
-            count: 2..,
-            spacing,
-            ..
-        }
-        | PatternKind::Grid {
-            count1: 2..,
-            spacing1: spacing,
-            count2: ..2,
-            ..
-        }
-        | PatternKind::Grid {
-            count1: ..2,
-            count2: 2..,
-            spacing2: spacing,
-            ..
-        } => 1.0 / spacing,
-        PatternKind::Grid {
-            dir1,
-            count1: 2..,
-            spacing1,
-            dir2,
-            spacing2,
-            ..
-        } => (1.0 / spacing1 + 1.0 / spacing2) / (dir1[0] * dir2[1] - dir1[1] * dir2[0]).abs(),
+        PatternKind::Linear { count: 2.., spacing, .. } | PatternKind::Grid { count1: 2.., spacing1: spacing, count2: ..2, .. } | PatternKind::Grid { count1: ..2, count2: 2.., spacing2: spacing, .. } => 1.0 / spacing,
+        PatternKind::Grid { dir1, count1: 2.., spacing1, dir2, spacing2, .. } => (1.0 / spacing1 + 1.0 / spacing2) / (dir1[0] * dir2[1] - dir1[1] * dir2[0]).abs(),
         // One copy has no pitch.
         PatternKind::Linear { .. } | PatternKind::Grid { .. } => 0.0,
     };
@@ -76,27 +53,20 @@ pub(crate) fn pitch_stretch(world: &World) -> f64 {
 
 /// The shift is shorter than the block along each axis, also when it is `stretch` times as long ([`stretch_of`]).
 pub(super) fn in_one_block(at: V, block: Rect, stretch: f64) -> bool {
-    at[0].abs() * stretch < block[1] - block[0] - SAME
-        && at[1].abs() * stretch < block[3] - block[2] - SAME
+    at[0].abs() * stretch < block[1] - block[0] - SAME && at[1].abs() * stretch < block[3] - block[2] - SAME
 }
 
 /// For a stamp: does `stretch` change what an upright reader says of the shift? The height is not asked, so a shift along Z always can.
 pub(super) fn a_step_short(at: V, block: Rect, stretch: f64) -> bool {
     /// The readers can differ by the noise of a sum.
     const NOISE: f64 = 1e-9;
-    at[2] != 0.0
-        || in_one_block(at, block, 1.0 - NOISE) && !in_one_block(at, block, stretch + NOISE)
+    at[2] != 0.0 || in_one_block(at, block, 1.0 - NOISE) && !in_one_block(at, block, stretch + NOISE)
 }
 
 /// The part of `block` that `block` moved by `v` fills.
 fn met(block: Rect, v: V) -> Option<Rect> {
     let [x0, x1, y0, y1] = block;
-    let m = [
-        x0.max(x0 + v[0]),
-        x1.min(x1 + v[0]),
-        y0.max(y0 + v[1]),
-        y1.min(y1 + v[1]),
-    ];
+    let m = [x0.max(x0 + v[0]), x1.min(x1 + v[0]), y0.max(y0 + v[1]), y1.min(y1 + v[1])];
     (m[1] - m[0] > SAME && m[3] - m[2] > SAME).then_some(m)
 }
 
@@ -107,26 +77,15 @@ fn holds(a: Rect, b: Rect) -> bool {
 impl Plate {
     /// The plate of the copy at `at`; none for a copy that can have a block of its own. `others`: the places of the program so far
     /// that have a block of their own.
-    pub(super) fn of(
-        at: V,
-        others: &[V],
-        (block, stretch): (Rect, f64),
-        bottom: f64,
-    ) -> Option<Self> {
+    pub(super) fn of(at: V, others: &[V], (block, stretch): (Rect, f64), bottom: f64) -> Option<Self> {
         // The first place is at `-at` as this copy sees it.
-        let mut parts =
-            vec![met(block, sub([0.0; 3], at)).filter(|_| in_one_block(at, block, stretch))?];
+        let mut parts = vec![met(block, sub([0.0; 3], at)).filter(|_| in_one_block(at, block, stretch))?];
         for r in others.iter().filter_map(|c| met(block, sub(*c, at))) {
             if !parts.iter().any(|b| holds(*b, r)) {
                 parts.push(r);
             }
         }
-        Some(Self {
-            at,
-            block,
-            parts,
-            bottom,
-        })
+        Some(Self { at, block, parts, bottom })
     }
 
     pub(super) fn parts(&self) -> &[Rect] {
@@ -135,30 +94,14 @@ impl Plate {
 
     /// The box round all of [`Self::parts`].
     pub(super) fn bounds(&self) -> (f64, f64, f64, f64) {
-        let none = [
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-        ];
-        let [x0, x1, y0, y1] = self.parts.iter().fold(none, |b, p| {
-            [
-                b[0].min(p[0]),
-                b[1].max(p[1]),
-                b[2].min(p[2]),
-                b[3].max(p[3]),
-            ]
-        });
+        let none = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+        let [x0, x1, y0, y1] = self.parts.iter().fold(none, |b, p| [b[0].min(p[0]), b[1].max(p[1]), b[2].min(p[2]), b[3].max(p[3])]);
         (x0, x1, y0, y1)
     }
 
     /// Its numbers, for a key.
     pub(super) fn numbers(&self) -> impl Iterator<Item = f64> {
-        self.at
-            .into_iter()
-            .chain(self.block)
-            .chain([self.bottom, self.parts.len() as f64])
-            .chain(self.parts.iter().flatten().copied())
+        self.at.into_iter().chain(self.block).chain([self.bottom, self.parts.len() as f64]).chain(self.parts.iter().flatten().copied())
     }
 }
 
@@ -176,35 +119,15 @@ mod tests {
     #[test]
     fn a_copy_sees_the_first_plate_and_each_block_that_reaches_it() {
         let parts = |at, others: &[f64]| plate(at, others).expect("on the plate").parts().to_vec();
-        assert_eq!(
-            parts(-20.0, &[]),
-            [[-50.0, 50.0, 0.0, 20.0]],
-            "one plate: air past its edge"
-        );
-        assert_eq!(
-            parts(-20.0, &[-40.0]),
-            [[-50.0, 50.0, 0.0, 20.0], [-50.0, 50.0, -20.0, 0.0]],
-            "two blocks that touch"
-        );
-        assert_eq!(
-            parts(-30.0, &[-60.0]),
-            [[-50.0, 50.0, 10.0, 20.0], [-50.0, 50.0, -20.0, -10.0]],
-            "20 mm of air between them"
-        );
-        assert_eq!(
-            parts(0.0, &[-40.0]),
-            [BLOCK],
-            "the first place sees its own block"
-        );
+        assert_eq!(parts(-20.0, &[]), [[-50.0, 50.0, 0.0, 20.0]], "one plate: air past its edge");
+        assert_eq!(parts(-20.0, &[-40.0]), [[-50.0, 50.0, 0.0, 20.0], [-50.0, 50.0, -20.0, 0.0]], "two blocks that touch");
+        assert_eq!(parts(-30.0, &[-60.0]), [[-50.0, 50.0, 10.0, 20.0], [-50.0, 50.0, -20.0, -10.0]], "20 mm of air between them");
+        assert_eq!(parts(0.0, &[-40.0]), [BLOCK], "the first place sees its own block");
         assert!(plate(-40.0, &[-40.0]).is_none(), "a block of its own");
     }
 
     fn along_y(spacing: f64) -> PatternKind {
-        PatternKind::Linear {
-            dir: [0.0, -1.0, 0.0],
-            count: 4,
-            spacing,
-        }
+        PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 4, spacing }
     }
 
     /// Each row: the pitch, how many of them, is it one block, and does the stamp change.
@@ -226,11 +149,7 @@ mod tests {
         ] {
             let (at, stretch) = ([0.0, -pitch * n, 0.0], stretch_of([along_y(pitch)].iter()));
             assert_eq!(in_one_block(at, BLOCK, stretch), one, "{n} x {pitch}");
-            assert_eq!(
-                Plate::of(at, &[], (BLOCK, stretch), 0.0).is_some(),
-                one,
-                "{n} x {pitch}"
-            );
+            assert_eq!(Plate::of(at, &[], (BLOCK, stretch), 0.0).is_some(), one, "{n} x {pitch}");
             assert_eq!(a_step_short(at, BLOCK, stretch), asked, "{n} x {pitch}");
         }
         assert!(a_step_short([0.0, 0.0, 5.0], BLOCK, 1.0), "along Z");
@@ -239,81 +158,29 @@ mod tests {
     /// Two pitches of 1.968 in along X are 100 mm, and one of 1.5748 in along Y is 40 mm: each axis has its own steps.
     #[test]
     fn a_grid_counts_the_pitches_of_the_two_directions() {
-        let grid = |spacing1, spacing2| PatternKind::Grid {
-            dir1: [1.0, 0.0, 0.0],
-            count1: 3,
-            spacing1,
-            dir2: [0.0, 1.0, 0.0],
-            count2: 3,
-            spacing2,
-        };
+        let grid = |spacing1, spacing2| PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1: 3, spacing1, dir2: [0.0, 1.0, 0.0], count2: 3, spacing2 };
         let of = |k: PatternKind| stretch_of([k].iter());
         let (x, y) = (1.968 * 25.4, 1.5748 * 25.4);
-        assert!(
-            !in_one_block([2.0 * x, 0.0, 0.0], BLOCK, of(grid(x, 60.0))),
-            "along X"
-        );
-        assert!(
-            !in_one_block([x, y, 0.0], BLOCK, of(grid(x, y))),
-            "along the two"
-        );
-        assert!(
-            in_one_block([x, 20.0, 0.0], BLOCK, of(grid(x, 20.0))),
-            "one plate"
-        );
+        assert!(!in_one_block([2.0 * x, 0.0, 0.0], BLOCK, of(grid(x, 60.0))), "along X");
+        assert!(!in_one_block([x, y, 0.0], BLOCK, of(grid(x, y))), "along the two");
+        assert!(in_one_block([x, 20.0, 0.0], BLOCK, of(grid(x, 20.0))), "one plate");
         assert_eq!(stretch_of([].iter()), 1.0, "no folder");
-        let line = |n1, n2, spacing1, spacing2| {
-            of(PatternKind::Grid {
-                dir1: [1.0, 0.0, 0.0],
-                count1: n1,
-                spacing1,
-                dir2: [0.0, 1.0, 0.0],
-                count2: n2,
-                spacing2,
-            })
-        };
-        assert_eq!(
-            [line(1, 3, 0.05, 40.0), line(3, 1, 40.0, 0.05)],
-            [of(along_y(40.0)); 2],
-            "one line of a grid"
-        );
+        let line = |n1, n2, spacing1, spacing2| of(PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1: n1, spacing1, dir2: [0.0, 1.0, 0.0], count2: n2, spacing2 });
+        assert_eq!([line(1, 3, 0.05, 40.0), line(3, 1, 40.0, 0.05)], [of(along_y(40.0)); 2], "one line of a grid");
         assert_eq!(line(1, 1, 0.05, 0.05), 1.0, "one copy has no pitch");
-        assert_eq!(
-            of(PatternKind::Linear {
-                dir: [0.0, -1.0, 0.0],
-                count: 1,
-                spacing: 0.05
-            }),
-            1.0,
-            "one copy has no pitch"
-        );
-        assert_eq!(
-            stretch_of([along_y(40.0), along_y(20.0)].iter()),
-            of(along_y(20.0)),
-            "the shortest pitch"
-        );
+        assert_eq!(of(PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 1, spacing: 0.05 }), 1.0, "one copy has no pitch");
+        assert_eq!(stretch_of([along_y(40.0), along_y(20.0)].iter()), of(along_y(20.0)), "the shortest pitch");
     }
 
     #[test]
     fn the_box_round_the_parts_holds_the_block_beside() {
-        assert_eq!(
-            plate(-20.0, &[-40.0]).expect("plate").bounds(),
-            (-50.0, 50.0, -20.0, 20.0)
-        );
-        assert_eq!(
-            plate(-20.0, &[]).expect("plate").bounds(),
-            (-50.0, 50.0, 0.0, 20.0)
-        );
+        assert_eq!(plate(-20.0, &[-40.0]).expect("plate").bounds(), (-50.0, 50.0, -20.0, 20.0));
+        assert_eq!(plate(-20.0, &[]).expect("plate").bounds(), (-50.0, 50.0, 0.0, 20.0));
     }
 
     #[test]
     fn a_block_beside_is_in_the_key() {
-        let key = |others: &[f64]| {
-            plate(-20.0, others)
-                .expect("plate")
-                .numbers()
-                .collect::<Vec<_>>()
-        };
+        let key = |others: &[f64]| plate(-20.0, others).expect("plate").numbers().collect::<Vec<_>>();
         assert_ne!(key(&[]), key(&[-40.0]));
     }
 }

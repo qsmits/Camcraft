@@ -7,10 +7,7 @@
 use flecs_ecs::core::ecs_os_api;
 /// ECS types a reader names through this crate: the #6442 refusal field
 /// reads an operation's state without naming a vendor path in the UI tree.
-pub use flecs_ecs::{
-    core::EntityViewGet,
-    prelude::{Entity, World},
-};
+pub use flecs_ecs::{core::EntityViewGet, prelude::{Entity, World}};
 use std::sync::Once;
 
 use crate::schema;
@@ -66,9 +63,7 @@ pub fn forget_closed_document() {
 #[doc(hidden)]
 #[must_use]
 pub fn holds_kept_mesh(w: &std::sync::Weak<[crate::geometry::Triangle]>) -> bool {
-    crate::setup_align::bounds_memo_holds(w)
-        || crate::operation::picks_z_memo_holds(w)
-        || crate::seat_check::keeps(w)
+    crate::setup_align::bounds_memo_holds(w) || crate::operation::picks_z_memo_holds(w) || crate::seat_check::keeps(w)
 }
 
 /// Fill in flecs' process-global OS API (malloc, free, abort, the clock)
@@ -105,9 +100,7 @@ mod tests {
                 let path = entry.path();
                 if path.is_dir() {
                     walk(&path, hits);
-                } else if path.extension().is_some_and(|x| x == "rs")
-                    && !path.ends_with("src/world.rs")
-                {
+                } else if path.extension().is_some_and(|x| x == "rs") && !path.ends_with("src/world.rs") {
                     let text = std::fs::read_to_string(&path).unwrap_or_default();
                     if text.contains(concat!("World", "::new()")) {
                         hits.push(path.display().to_string());
@@ -116,10 +109,7 @@ mod tests {
             }
         }
         let mut hits = Vec::new();
-        walk(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-            &mut hits,
-        );
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut hits);
         assert!(hits.is_empty(), "a world built past new_world: {hits:?}");
     }
 }

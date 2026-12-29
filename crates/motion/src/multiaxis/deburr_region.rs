@@ -17,7 +17,7 @@ use crate::geometry::Point3;
 use super::deburr_clear::Near;
 use super::deburr_pose::{add, dot, scale, sub, unit};
 use super::deburr_station::Turn;
-use super::facet_clip::{Plane, all_inside, covered_by_union};
+use super::facet_clip::{all_inside, covered_by_union, Plane};
 
 const EPS: f64 = 1e-9;
 
@@ -53,17 +53,11 @@ impl BreakRegion {
             let depth = k.cr.depth(s);
             let chord = k.cr.chord(s);
             let spread = 0.5 * chord / depth;
-            if ![depth, chord, spread]
-                .iter()
-                .all(|v| v.is_finite() && *v > 0.0)
-            {
+            if ![depth, chord, spread].iter().all(|v| v.is_finite() && *v > 0.0) {
                 return None;
             }
             let neg_n = scale(k.cr.n, -1.0);
-            let below = Plane {
-                n: neg_n,
-                d: dot(neg_n, p) + depth + EPS,
-            };
+            let below = Plane { n: neg_n, d: dot(neg_n, p) + depth + EPS };
             // Exact unit outward normals for the two solid wedge faces so
             // EPS stays in millimeters for every wedge angle.
             let u = 1.0 / 1.0_f64.hypot(spread);
@@ -71,29 +65,12 @@ impl BreakRegion {
             let n3 = add(scale(k.cr.c, u), scale(k.cr.n, w));
             let n4 = add(scale(k.cr.c, -u), scale(k.cr.n, w));
             let wedge = [
-                Plane {
-                    n: k.cr.n,
-                    d: dot(k.cr.n, p) + EPS,
-                },
-                Plane {
-                    n: n3,
-                    d: dot(n3, p) + EPS,
-                },
-                Plane {
-                    n: n4,
-                    d: dot(n4, p) + EPS,
-                },
+                Plane { n: k.cr.n, d: dot(k.cr.n, p) + EPS },
+                Plane { n: n3, d: dot(n3, p) + EPS },
+                Plane { n: n4, d: dot(n4, p) + EPS },
             ];
             let section = [below, wedge[0], wedge[1], wedge[2]];
-            segs.push(SegPlanes {
-                p,
-                end,
-                t,
-                chord,
-                below,
-                wedge,
-                section,
-            });
+            segs.push(SegPlanes { p, end, t, chord, below, wedge, section });
         }
 
         // Partition segments into maximal concave sub-chains connected by
@@ -125,14 +102,8 @@ impl BreakRegion {
             let neg_t = scale(seg.t, -1.0);
             let mut prism = Vec::with_capacity(6);
             prism.extend_from_slice(&seg.section);
-            prism.push(Plane {
-                n: neg_t,
-                d: dot(neg_t, seg.p) + EPS,
-            });
-            prism.push(Plane {
-                n: seg.t,
-                d: dot(seg.t, seg.end) + EPS,
-            });
+            prism.push(Plane { n: neg_t, d: dot(neg_t, seg.p) + EPS });
+            prism.push(Plane { n: seg.t, d: dot(seg.t, seg.end) + EPS });
             extra_above(i, i, i, &mut prism);
             pieces.push(prism);
         }
@@ -148,22 +119,10 @@ impl BreakRegion {
                 let neg_ta = scale(sa.t, -1.0);
                 let neg_tb = scale(sb.t, -1.0);
                 let slab = [
-                    Plane {
-                        n: neg_ta,
-                        d: dot(neg_ta, sa.end) + EPS,
-                    },
-                    Plane {
-                        n: sa.t,
-                        d: dot(sa.t, sa.end) + far,
-                    },
-                    Plane {
-                        n: sb.t,
-                        d: dot(sb.t, sb.p) + EPS,
-                    },
-                    Plane {
-                        n: neg_tb,
-                        d: dot(neg_tb, sb.p) + far,
-                    },
+                    Plane { n: neg_ta, d: dot(neg_ta, sa.end) + EPS },
+                    Plane { n: sa.t, d: dot(sa.t, sa.end) + far },
+                    Plane { n: sb.t, d: dot(sb.t, sb.p) + EPS },
+                    Plane { n: neg_tb, d: dot(neg_tb, sb.p) + far },
                 ];
                 match turn {
                     Turn::Toward | Turn::Straight => {
@@ -197,17 +156,12 @@ impl BreakRegion {
             }
         }
 
-        let above = if single_chain {
-            segs.iter().map(|s| s.below).collect()
-        } else {
-            Vec::new()
-        };
+        let above = if single_chain { segs.iter().map(|s| s.below).collect() } else { Vec::new() };
         Some(Self { above, pieces })
     }
 
     pub(super) fn covers(&self, poly: &[Point3]) -> bool {
-        (self.above.is_empty() || all_inside(poly, &self.above) == Some(true))
-            && covered_by_union(poly, &self.pieces)
+        (self.above.is_empty() || all_inside(poly, &self.above) == Some(true)) && covered_by_union(poly, &self.pieces)
     }
 }
 

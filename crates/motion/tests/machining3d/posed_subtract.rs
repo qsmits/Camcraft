@@ -26,30 +26,12 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// An axis-aligned box, outward-wound.
 fn boxf(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| {
-        p(
-            [min[0], max[0]][i & 1],
-            [min[1], max[1]][(i >> 1) & 1],
-            [min[2], max[2]][(i >> 2) & 1],
-        )
-    };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
-    [
-        quad(4, 5, 7, 6),
-        quad(0, 2, 3, 1),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(1, 3, 7, 5),
-        quad(2, 0, 4, 6),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let v = |i: usize| p([min[0], max[0]][i & 1], [min[1], max[1]][(i >> 1) & 1], [min[2], max[2]][(i >> 2) & 1]);
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 fn footprint() -> Region {
@@ -91,25 +73,15 @@ fn a_posed_cut_through_the_direct_dexel_subtract_is_refused_by_name() {
         Ok(t) => t,
         Err(e) => panic!("the slab pocket generates: {e}"),
     };
-    assert!(
-        optimize_feed(&upright, &f, &region, &prm).is_ok(),
-        "an upright path runs the feed pass"
-    );
+    assert!(optimize_feed(&upright, &f, &region, &prm).is_ok(), "an upright path runs the feed pass");
 
     // A posed rapid cuts nothing (RS-274 G0): not refused.
     let mut rapid_posed = upright.clone();
-    let Some(r) = rapid_posed
-        .moves
-        .iter()
-        .position(|m| m.kind == MoveKind::Rapid)
-    else {
+    let Some(r) = rapid_posed.moves.iter().position(|m| m.kind == MoveKind::Rapid) else {
         panic!("the pocket has a rapid");
     };
     rapid_posed.moves[r].axis = Some([0.6, 0.0, 0.8]);
-    assert!(
-        optimize_feed(&rapid_posed, &f, &region, &prm).is_ok(),
-        "a posed rapid is not a cut"
-    );
+    assert!(optimize_feed(&rapid_posed, &f, &region, &prm).is_ok(), "a posed rapid is not a cut");
 
     // One tilted cutting move: the column engine would cut it upright.
     let mut posed = upright.clone();
@@ -119,14 +91,8 @@ fn a_posed_cut_through_the_direct_dexel_subtract_is_refused_by_name() {
     posed.moves[k].axis = Some([0.6, 0.0, 0.8]);
     match optimize_feed(&posed, &f, &region, &prm) {
         Err(GenError::Invalid(msg)) => {
-            assert!(
-                msg.contains(POSED_REFUSAL),
-                "refused by the engine's own name: {msg}"
-            );
-            assert!(
-                msg.contains(&format!("move {k}")),
-                "the refusal names the move: {msg}"
-            );
+            assert!(msg.contains(POSED_REFUSAL), "refused by the engine's own name: {msg}");
+            assert!(msg.contains(&format!("move {k}")), "the refusal names the move: {msg}");
         }
         other => panic!("a posed cut must be refused, got {other:?}"),
     }

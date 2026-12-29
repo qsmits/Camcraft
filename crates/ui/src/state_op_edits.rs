@@ -20,21 +20,13 @@ impl State {
                     format!("{name} back in the posted program")
                 };
             }
-            Err(err) => self.refuse(
-                ErrorScope::Operation,
-                format!("suppression not changed: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Operation, format!("suppression not changed: {err}")),
         }
     }
 
     /// Set or clear the spindle speed override of `name` (#5172); `None`
     /// posts the tool's speed again. `note` replaces the status line.
-    pub(super) fn edit_operation_spindle_rpm(
-        &mut self,
-        name: String,
-        spindle_rpm: Option<f64>,
-        note: Option<String>,
-    ) {
+    pub(super) fn edit_operation_spindle_rpm(&mut self, name: String, spindle_rpm: Option<f64>, note: Option<String>) {
         match EditOperationParams::with_spindle_rpm(&self.world, &name, spindle_rpm) {
             Ok(command) => {
                 self.history.execute(&self.world, command);
@@ -44,10 +36,7 @@ impl State {
                     None => format!("spindle speed override cleared for {name}"),
                 });
             }
-            Err(err) => self.refuse(
-                ErrorScope::Operation,
-                format!("spindle speed not changed: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Operation, format!("spindle speed not changed: {err}")),
         }
     }
 }

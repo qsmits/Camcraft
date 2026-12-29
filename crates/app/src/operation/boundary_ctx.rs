@@ -37,21 +37,13 @@ pub(super) fn area_ctx(
 /// The words a 3+2 index with a non-finite letter refuses by - the
 /// parameter door's own (`collect_job`), repeated so the preview and
 /// the page say the same thing.
-pub(super) const TILT_NO_DIRECTION: &str =
-    "the 3+2 index commands no direction - its angles are not finite";
+pub(super) const TILT_NO_DIRECTION: &str = "the 3+2 index commands no direction - its angles are not finite";
 
 /// The wrap's refusal of a picked selection under a 3+2 index (M5.1 B):
 /// generation, the preview and the pick door say the same words (#5640).
-pub(super) const TILTED_SELECTION: &str =
-    "a tilted plane cannot yet index a picked selection - pick a whole model instead";
+pub(super) const TILTED_SELECTION: &str = "a tilted plane cannot yet index a picked selection - pick a whole model instead";
 
-fn build(
-    world: &World,
-    op: &Operation,
-    tool_r: f64,
-    material: &Material,
-    part_solid: bool,
-) -> Result<AreaCtx, GenError> {
+fn build(world: &World, op: &Operation, tool_r: f64, material: &Material, part_solid: bool) -> Result<AreaCtx, GenError> {
     let kind = op.params.kind();
     if let Some(open) = &op.area.open
         && !open.side.is_material_side()
@@ -62,9 +54,7 @@ fn build(
         )));
     }
     if let Some(why) = area_unsupported(kind) {
-        return Err(GenError::Invalid(format!(
-            "{why}; its Boundary settings must stay at their defaults"
-        )));
+        return Err(GenError::Invalid(format!("{why}; its Boundary settings must stay at their defaults")));
     }
     // The 3+2 index (M11.5 owed): the law runs in the frame the planar
     // generator runs in - the stock outline, the part silhouette, the
@@ -75,10 +65,7 @@ fn build(
     // they mean in XY, and the result rides the same wrap back out.
     let frame = match op.params.tilt() {
         None => None,
-        Some(t) => Some(
-            t.frame()
-                .ok_or_else(|| GenError::Invalid(TILT_NO_DIRECTION.into()))?,
-        ),
+        Some(t) => Some(t.frame().ok_or_else(|| GenError::Invalid(TILT_NO_DIRECTION.into()))?),
     };
     if frame.is_some() && matches!(op.src, SrcRef::Selection(_)) {
         // The wrap's own refusal (M5.1 B), named here so the preview
@@ -125,37 +112,14 @@ fn build(
         Ok(b)
     };
     let blocked = match &op.params {
-        OpParams::Pocket {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Adaptive2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Offset2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        } => {
+        OpParams::Pocket { top_z, bottom_z, stepdown, .. }
+        | OpParams::Adaptive2D { top_z, bottom_z, stepdown, .. }
+        | OpParams::Offset2D { top_z, bottom_z, stepdown, .. } => {
             let planes_for = |parts: &[Triangle], init_top: f64| -> Option<Vec<f64>> {
                 let t = fold_height(world, setup, Some(&op.src), frame.as_ref(), *top_z)?;
-                let b = super::floor_stock::shift_bottom(
-                    &op.params,
-                    fold_height(world, setup, Some(&op.src), frame.as_ref(), *bottom_z)?,
-                )?;
+                let b = super::floor_stock::shift_bottom(&op.params, fold_height(world, setup, Some(&op.src), frame.as_ref(), *bottom_z)?)?;
                 let mt = super::area::stock_top(world, setup, parts, init_top, frame.as_ref());
-                Some(super::area::ladder_planes(
-                    t - oz,
-                    mt,
-                    b - oz,
-                    op.params.ladder_stepdown(t, b, *stepdown),
-                ))
+                Some(super::area::ladder_planes(t - oz, mt, b - oz, op.params.ladder_stepdown(t, b, *stepdown)))
             };
             match &op.src {
                 SrcRef::Selection(items) => match pocket_ladder(world, setup, items, &op.params)? {
@@ -169,12 +133,10 @@ fn build(
                 // standing part islands (`islands` stays false so manual
                 // offset into the part still exercises DepthLaw::Keep,
                 // while extension only grows past the stock exterior).
-                SrcRef::Entity(_) if part_solid && stock.is_some() => {
-                    match planes_for(&material.facets, material.top) {
-                        Some(planes) => Some(overhead_union(facets, &planes)?),
-                        None => None,
-                    }
-                }
+                SrcRef::Entity(_) if part_solid && stock.is_some() => match planes_for(&material.facets, material.top) {
+                    Some(planes) => Some(overhead_union(facets, &planes)?),
+                    None => None,
+                },
                 SrcRef::Stock if stock.is_some() => {
                     let parts = crate::setup_align::parts_facets_in(world, setup);
                     if parts.is_empty() {
@@ -183,10 +145,7 @@ fn build(
                         match planes_for(&parts, f64::NEG_INFINITY) {
                             Some(planes) => {
                                 let local_parts = frame.as_ref().map(|fr| fr.local_facets(&parts));
-                                Some(overhead_union(
-                                    local_parts.as_deref().unwrap_or(&parts),
-                                    &planes,
-                                )?)
+                                Some(overhead_union(local_parts.as_deref().unwrap_or(&parts), &planes)?)
                             }
                             None => None,
                         }
@@ -211,22 +170,18 @@ fn build(
     let mut extra = Vec::with_capacity(op.area.extra.len());
     for b in &op.area.extra {
         let region = match &b.shape {
-            BoundaryShape::Picks(picks) => {
-                match picks_geom(world, setup, picks, &op.params, frame.as_ref())? {
-                    OpenGeom::Ring(r) => r,
-                    // The backstop: the page and the Apply door
-                    // (`area_pick_issue`) catch this first.
-                    OpenGeom::Chain(_) | OpenGeom::Chains(_) => {
-                        return Err(GenError::Invalid(
+            BoundaryShape::Picks(picks) => match picks_geom(world, setup, picks, &op.params, frame.as_ref())? {
+                OpenGeom::Ring(r) => r,
+                // The backstop: the page and the Apply door
+                // (`area_pick_issue`) catch this first.
+                OpenGeom::Chain(_) | OpenGeom::Chains(_) => {
+                    return Err(GenError::Invalid(
                         "an include / exclude boundary must close - its picks spell an open chain; use it as the open boundary instead".into(),
                     ));
-                    }
                 }
-            }
+            },
             BoundaryShape::Stock => stock.clone().ok_or_else(|| {
-                GenError::Invalid(
-                    "a stock-outline boundary needs stock - this setup has none".into(),
-                )
+                GenError::Invalid("a stock-outline boundary needs stock - this setup has none".into())
             })?,
             BoundaryShape::Silhouette => {
                 if !part_solid {
@@ -234,18 +189,14 @@ fn build(
                         "a part-silhouette boundary needs a part source - pick the part or choose its model as the source".into(),
                     ));
                 }
-                silhouette(facets)
-                    .ok_or_else(|| GenError::Empty("the part casts no silhouette".into()))?
+                silhouette(facets).ok_or_else(|| GenError::Empty("the part casts no silhouette".into()))?
             }
         };
         extra.push((b.mode, region));
     }
     let open = match &op.area.open {
         None => None,
-        Some(o) => Some((
-            picks_geom(world, setup, &o.picks, &op.params, frame.as_ref())?,
-            o.side,
-        )),
+        Some(o) => Some((picks_geom(world, setup, &o.picks, &op.params, frame.as_ref())?, o.side)),
     };
     Ok(AreaCtx {
         controls: op.area.clone(),
@@ -258,11 +209,7 @@ fn build(
         islands,
         extra,
         open,
-        lane: if frame.is_none() {
-            super::open_band::lane(world, op)?
-        } else {
-            None
-        },
+        lane: if frame.is_none() { super::open_band::lane(world, op)? } else { None },
         unit: crate::units::of(world),
     })
 }
@@ -286,71 +233,26 @@ pub fn op_stamp(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp
 
 /// [`op_stamp`] at an explicit generator-output version (#3704's test
 /// seam, `stamp_at`): what a document saved before a bump carries.
-pub(super) fn op_stamp_at(
-    world: &World,
-    op: &Operation,
-    op_name: &str,
-    version: u64,
-) -> Option<GenStamp> {
+pub(super) fn op_stamp_at(world: &World, op: &Operation, op_name: &str, version: u64) -> Option<GenStamp> {
     op_stamp_salted(world, op, op_name, version, true, true, true)
 }
 
 /// [`op_stamp`] as a project saved before #5678 carries it (the test seam
 /// of its salt).
 #[cfg(test)]
-pub(super) fn op_stamp_before_5678(
-    world: &World,
-    op: &Operation,
-    op_name: &str,
-) -> Option<GenStamp> {
-    op_stamp_salted(
-        world,
-        op,
-        op_name,
-        GENERATOR_OUTPUT_VERSION,
-        false,
-        true,
-        true,
-    )
+pub(super) fn op_stamp_before_5678(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
+    op_stamp_salted(world, op, op_name, GENERATOR_OUTPUT_VERSION, false, true, true)
 }
 
 /// [`op_stamp`] as a project saved before #5998 carries it (the test seam
 /// of its salt).
 #[cfg(test)]
-pub(super) fn op_stamp_before_5998(
-    world: &World,
-    op: &Operation,
-    op_name: &str,
-) -> Option<GenStamp> {
-    op_stamp_salted(
-        world,
-        op,
-        op_name,
-        GENERATOR_OUTPUT_VERSION,
-        true,
-        false,
-        true,
-    )
+pub(super) fn op_stamp_before_5998(world: &World, op: &Operation, op_name: &str) -> Option<GenStamp> {
+    op_stamp_salted(world, op, op_name, GENERATOR_OUTPUT_VERSION, true, false, true)
 }
 
-fn op_stamp_salted(
-    world: &World,
-    op: &Operation,
-    op_name: &str,
-    version: u64,
-    salt_5678: bool,
-    salt_5998: bool,
-    salt_8063: bool,
-) -> Option<GenStamp> {
-    let base = stamp_at(
-        world,
-        &op.tool,
-        &op.src,
-        &op.params,
-        op_name,
-        op.setup.as_deref(),
-        version,
-    )?;
+fn op_stamp_salted(world: &World, op: &Operation, op_name: &str, version: u64, salt_5678: bool, salt_5998: bool, salt_8063: bool) -> Option<GenStamp> {
+    let base = stamp_at(world, &op.tool, &op.src, &op.params, op_name, op.setup.as_deref(), version)?;
     if op.area.is_default() {
         return Some(base);
     }
@@ -358,8 +260,7 @@ fn op_stamp_salted(
     let mut h = std::hash::DefaultHasher::new();
     let w = |h: &mut std::hash::DefaultHasher, v: f64| h.write(&v.to_bits().to_le_bytes());
     h.write_u64(base.0);
-    h.write(b"camcraft-area-v1");
-    super::stamp_8105::write_area(&op.params, &mut h);
+    h.write(b"camcraft-area-v1"); super::stamp_8105::write_area(&op.params, &mut h);
     h.write_u8(match a.containment {
         None => 0,
         Some(Containment::Inside) => 1,
@@ -411,9 +312,7 @@ fn op_stamp_salted(
                 continue;
             }
             let loc = model::transform_of(world, &e).unwrap_or_default();
-            for v in [
-                loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3],
-            ] {
+            for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
                 h.write(&v.to_bits().to_le_bytes());
             }
             h.write_u64(model::geometry_signature(world, &e)?);
@@ -477,17 +376,13 @@ fn op_stamp_salted(
             h.write_usize(g.entity.len());
             h.write(g.entity.as_bytes());
             let e = model::find_by_name(world, &g.entity)?;
-            let loc =
-                crate::setup_align::pose_in(world, &e, op.setup.as_deref()).unwrap_or_default();
-            for v in [
-                loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3],
-            ] {
+            let loc = crate::setup_align::pose_in(world, &e, op.setup.as_deref()).unwrap_or_default();
+            for v in [loc.pos.x, loc.pos.y, loc.pos.z, loc.rot[0], loc.rot[1], loc.rot[2], loc.rot[3]] {
                 h.write(&v.to_bits().to_le_bytes());
             }
             h.write_u64(model::geometry_signature(world, &e)?);
         }
-        super::stamp_8488::write_protected(&a.do_not_touch.picks, &mut h);
-        super::stamp_8648::write_housing(world, op, &mut h);
+        super::stamp_8488::write_protected(&a.do_not_touch.picks, &mut h); super::stamp_8648::write_housing(world, op, &mut h);
     }
     salts::write(op, salt_5678, salt_5998, salt_8063, &mut h);
     Some(GenStamp(h.finish()))

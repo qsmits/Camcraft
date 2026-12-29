@@ -160,46 +160,30 @@ fn checked_input(
 pub(crate) fn apply_move_text(state: &mut State) {
     let raw = state.handle_bar.move_draft.trim().to_owned();
     let u = state.units();
-    let Some((target, mm)) = checked_input(
-        state,
-        &raw,
-        "moved",
-        "distance",
-        crate::move_drag::MIN_MOVE_MM,
-        |v| {
-            if u == Unit::Millimeters {
-                v
-            } else {
-                units::from_display(v, u)
-            }
-        },
-    ) else {
+    let Some((target, mm)) = checked_input(state, &raw, "moved", "distance", crate::move_drag::MIN_MOVE_MM, |v| {
+        if u == Unit::Millimeters { v } else { units::from_display(v, u) }
+    }) else {
         return;
     };
     let axis = state.handle_bar.axis;
     let mut delta = [0.0; 3];
     let Some(slot) = delta.get_mut(axis) else {
-        state.refuse(
-            ErrorScope::Setup,
-            format!("part not moved: axis {axis} is not X, Y or Z"),
-        );
+        state.refuse(ErrorScope::Setup, format!("part not moved: axis {axis} is not X, Y or Z"));
         return;
     };
     *slot = mm;
     match target {
         TransformTarget::Model { name, .. } => {
-            state
-                .pending
-                .push_back(CommandKind::MoveModelBy { delta, name });
+            state.pending.push_back(CommandKind::MoveModelBy { delta, name });
         }
         TransformTarget::Group { plan, .. } => {
-            state
-                .pending
-                .push_back(CommandKind::ModelGroup(ModelGroupAction::MoveBy {
+            state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::MoveBy {
                     group: plan,
                     axis,
                     distance: mm,
-                }));
+                },
+            ));
         }
     }
 }
@@ -208,22 +192,12 @@ pub(crate) fn apply_move_text(state: &mut State) {
 /// `TurnModelBy` command a ring drag releases.
 pub(crate) fn apply_turn_text(state: &mut State) {
     let raw = state.handle_bar.rotate_draft.trim().to_owned();
-    let Some((target, rad)) = checked_input(
-        state,
-        &raw,
-        "turned",
-        "angle",
-        crate::turn_drag::MIN_TURN_RAD,
-        f64::to_radians,
-    ) else {
+    let Some((target, rad)) = checked_input(state, &raw, "turned", "angle", crate::turn_drag::MIN_TURN_RAD, f64::to_radians) else {
         return;
     };
     let axis = state.handle_bar.axis;
     if axis > 2 {
-        state.refuse(
-            ErrorScope::Setup,
-            format!("part not turned: axis {axis} is not X, Y or Z"),
-        );
+        state.refuse(ErrorScope::Setup, format!("part not turned: axis {axis} is not X, Y or Z"));
         return;
     }
     match target {
@@ -233,13 +207,13 @@ pub(crate) fn apply_turn_text(state: &mut State) {
             angle_rad: rad,
         }),
         TransformTarget::Group { plan, .. } => {
-            state
-                .pending
-                .push_back(CommandKind::ModelGroup(ModelGroupAction::TurnBy {
+            state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::TurnBy {
                     group: plan,
                     axis,
                     angle_rad: rad,
-                }));
+                },
+            ));
         }
     }
 }
@@ -265,8 +239,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, state: &mut State, rect: egui::Rect) {
                         .on_hover_text("Enter an angle; arrows and rings stay visible");
                 });
             }
-            move_mode =
-                state.move_handles && (!state.rotate_handles || !state.handle_bar.turn_value);
+            move_mode = state.move_handles && (!state.rotate_handles || !state.handle_bar.turn_value);
             ui.horizontal_centered(|ui| {
                 for (i, letter) in AXIS_NAMES.iter().enumerate() {
                     let tip = if move_mode {
@@ -323,23 +296,13 @@ pub(crate) fn draw(ui: &mut egui::Ui, state: &mut State, rect: egui::Rect) {
                 let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 submit = set.clicked() || enter;
                 ui.separator();
-                ui.label("Snap")
-                    .on_hover_text("Step size when holding Shift while dragging");
+                ui.label("Snap").on_hover_text("Step size when holding Shift while dragging");
                 if move_mode {
                     draw_move_snap(ui, state, u, h);
                 } else {
                     // #5038: the seam's commit policy - focus without typing writes nothing.
-                    let field = Field {
-                        suffix: "\u{b0}",
-                        size: Some(egui::vec2(56.0, h)),
-                        ..Field::new(1.0)
-                    };
-                    let dv = add(
-                        ui,
-                        &mut state.handle_bar.rotate_snap_deg,
-                        MIN_SNAP_DEG..=MAX_SNAP_DEG,
-                        field,
-                    );
+                    let field = Field { suffix: "\u{b0}", size: Some(egui::vec2(56.0, h)), ..Field::new(1.0) };
+                    let dv = add(ui, &mut state.handle_bar.rotate_snap_deg, MIN_SNAP_DEG..=MAX_SNAP_DEG, field);
                     crate::egui_app::fields::named(dv, "Rotate snap step")
                         .on_hover_text("Angle step in degrees while holding Shift");
                 }
@@ -361,17 +324,8 @@ pub(crate) fn draw(ui: &mut egui::Ui, state: &mut State, rect: egui::Rect) {
 /// typing writes nothing).
 fn draw_move_snap(ui: &mut egui::Ui, state: &mut State, u: Unit, h: f32) {
     if u == Unit::Millimeters {
-        let field = Field {
-            suffix: " mm",
-            size: Some(egui::vec2(62.0, h)),
-            ..Field::new(0.1)
-        };
-        let dv = add(
-            ui,
-            &mut state.handle_bar.move_snap_mm,
-            MIN_SNAP_MM..=MAX_SNAP_MM,
-            field,
-        );
+        let field = Field { suffix: " mm", size: Some(egui::vec2(62.0, h)), ..Field::new(0.1) };
+        let dv = add(ui, &mut state.handle_bar.move_snap_mm, MIN_SNAP_MM..=MAX_SNAP_MM, field);
         crate::egui_app::fields::named(dv, "Move snap step")
             .on_hover_text("Grid step in mm while holding Shift");
         return;
@@ -379,16 +333,10 @@ fn draw_move_snap(ui: &mut egui::Ui, state: &mut State, u: Unit, h: f32) {
     let mut disp = units::to_display(state.handle_bar.move_snap_mm, u);
     let lo = units::to_display(MIN_SNAP_MM, u);
     let hi = units::to_display(MAX_SNAP_MM, u);
-    let field = Field {
-        suffix: " in",
-        size: Some(egui::vec2(62.0, h)),
-        decimals: Some(4),
-        ..Field::new(0.1 / 25.4)
-    };
+    let field = Field { suffix: " in", size: Some(egui::vec2(62.0, h)), decimals: Some(4), ..Field::new(0.1 / 25.4) };
     let dv = add(ui, &mut disp, lo..=hi, field);
     if dv.changed() {
-        state.handle_bar.move_snap_mm =
-            units::from_display(disp, u).clamp(MIN_SNAP_MM, MAX_SNAP_MM);
+        state.handle_bar.move_snap_mm = units::from_display(disp, u).clamp(MIN_SNAP_MM, MAX_SNAP_MM);
     }
     crate::egui_app::fields::named(dv, "Move snap step")
         .on_hover_text("Grid step in inches while holding Shift");

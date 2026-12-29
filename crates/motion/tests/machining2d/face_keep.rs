@@ -7,20 +7,16 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
-use camcraft_motion::machining2d::{
-    FaceHoles, FaceKeep, FaceParams, GenError, face_over, face_over_kept,
-};
+use camcraft_motion::machining2d::{face_over, face_over_kept, FaceHoles, FaceKeep, FaceParams, GenError};
 
 fn sq(c: (f64, f64), hx: f64, hy: f64) -> Region {
-    Region::new(vec![
-        Loop::new(vec![
-            Point2::new(c.0 - hx, c.1 - hy),
-            Point2::new(c.0 + hx, c.1 - hy),
-            Point2::new(c.0 + hx, c.1 + hy),
-            Point2::new(c.0 - hx, c.1 + hy),
-        ])
-        .unwrap(),
+    Region::new(vec![Loop::new(vec![
+        Point2::new(c.0 - hx, c.1 - hy),
+        Point2::new(c.0 + hx, c.1 - hy),
+        Point2::new(c.0 + hx, c.1 + hy),
+        Point2::new(c.0 - hx, c.1 + hy),
     ])
+    .unwrap()])
     .unwrap()
 }
 
@@ -66,10 +62,7 @@ fn empty_keepout_is_face_over_to_the_byte() {
     let region = sq((0.0, 0.0), 30.0, 20.0);
     let none = |_z: f64| -> Result<Region, GenError> { Ok(Region::empty()) };
     for (blend, staged) in [(false, false), (true, false), (false, true), (true, true)] {
-        let keep = FaceKeep {
-            names: "nothing".into(),
-            at: &none,
-        };
+        let keep = FaceKeep { names: "nothing".into(), at: &none };
         let plain = face_over(&region, &p(blend, staged), 0.0, None).unwrap();
         let kept = face_over_kept(&region, &p(blend, staged), 0.0, None, Some(&keep)).unwrap();
         assert_eq!(plain, kept, "blend {blend}, staged {staged}");
@@ -82,31 +75,15 @@ fn rows_and_steps_keep_out_of_the_keepout_and_link_over_it() {
     // One keep-out in the middle; one between the rows at Y -5 and -2, over
     // the +X end where the step from the one row to the other runs.
     let at = |_z: f64| -> Result<Region, GenError> {
-        sq((0.0, 0.0), 6.0, 6.0)
-            .union(&sq((33.0, -3.5), 2.0, 1.0))
-            .map_err(|e| GenError::Invalid(e.to_string()))
+        sq((0.0, 0.0), 6.0, 6.0).union(&sq((33.0, -3.5), 2.0, 1.0)).map_err(|e| GenError::Invalid(e.to_string()))
     };
     for blend in [false, true] {
-        let keep = FaceKeep {
-            names: "box".into(),
-            at: &at,
-        };
+        let keep = FaceKeep { names: "box".into(), at: &at };
         let t = face_over_kept(&region, &p(blend, true), 0.0, None, Some(&keep)).unwrap();
-        assert_eq!(
-            enters(&t, (0.0, 0.0), 6.0, 6.0),
-            None,
-            "blend {blend}: a move enters the middle keep-out"
-        );
+        assert_eq!(enters(&t, (0.0, 0.0), 6.0, 6.0), None, "blend {blend}: a move enters the middle keep-out");
         let ends = enters(&t, (33.0, -3.5), 2.0, 1.0);
-        assert_eq!(
-            ends, None,
-            "blend {blend}: a step crosses the row-end keep-out"
-        );
-        assert!(
-            t.notes.iter().any(|n| n.contains("Do not touch (box)")),
-            "{:?}",
-            t.notes
-        );
+        assert_eq!(ends, None, "blend {blend}: a step crosses the row-end keep-out");
+        assert!(t.notes.iter().any(|n| n.contains("Do not touch (box)")), "{:?}", t.notes);
         assert!(t.moves.iter().any(|m| m.kind == MoveKind::Feed));
     }
 }
@@ -115,16 +92,10 @@ fn rows_and_steps_keep_out_of_the_keepout_and_link_over_it() {
 fn a_keepout_over_every_row_refuses_by_name() {
     let region = sq((0.0, 0.0), 30.0, 20.0);
     let all = |_z: f64| -> Result<Region, GenError> { Ok(sq((0.0, 0.0), 100.0, 100.0)) };
-    let keep = FaceKeep {
-        names: "plate face #1".into(),
-        at: &all,
-    };
+    let keep = FaceKeep { names: "plate face #1".into(), at: &all };
     let err = face_over_kept(&region, &p(false, true), 0.0, None, Some(&keep)).unwrap_err();
     let msg = err.to_string();
-    assert!(
-        msg.contains("plate face #1") && msg.contains("Do not touch"),
-        "{msg}"
-    );
+    assert!(msg.contains("plate face #1") && msg.contains("Do not touch"), "{msg}");
 }
 
 /// #3526: a keep-out that grows at the lower levels (an item wider under
@@ -134,22 +105,12 @@ fn a_keepout_over_every_row_refuses_by_name() {
 fn a_keepout_that_blocks_the_lower_levels_refuses_with_the_depth_reached() {
     let region = sq((0.0, 0.0), 30.0, 20.0);
     let wider_below = |z: f64| -> Result<Region, GenError> {
-        Ok(if z < -1.5 {
-            sq((0.0, 0.0), 100.0, 100.0)
-        } else {
-            sq((0.0, 0.0), 6.0, 6.0)
-        })
+        Ok(if z < -1.5 { sq((0.0, 0.0), 100.0, 100.0) } else { sq((0.0, 0.0), 6.0, 6.0) })
     };
-    let keep = FaceKeep {
-        names: "flange face #7".into(),
-        at: &wider_below,
-    };
+    let keep = FaceKeep { names: "flange face #7".into(), at: &wider_below };
     let err = face_over_kept(&region, &p(false, true), 0.0, None, Some(&keep)).unwrap_err();
     let msg = err.to_string();
-    assert!(
-        msg.contains("flange face #7") && msg.contains("Do not touch"),
-        "names the item: {msg}"
-    );
+    assert!(msg.contains("flange face #7") && msg.contains("Do not touch"), "names the item: {msg}");
     assert!(msg.contains("Cut Z -2.000"), "names Cut Z: {msg}");
     assert!(msg.contains("Z -1.000"), "names the depth reached: {msg}");
 }

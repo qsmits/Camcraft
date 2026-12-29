@@ -15,18 +15,8 @@ use camcraft_post::post::machine as post_machine;
 fn two_holes() -> String {
     let mut rs = setup(3000.0);
     let mut n = 0;
-    add_hole(
-        &mut rs,
-        &mut n,
-        hole(CycleKind::Peck, 10.0, 0.0, -8.0, 4.0, 0.2, Some(150.0)),
-        None,
-    );
-    add_hole(
-        &mut rs,
-        &mut n,
-        hole(CycleKind::Drill, 30.0, 0.0, -8.0, 0.0, 0.0, Some(90.0)),
-        None,
-    );
+    add_hole(&mut rs, &mut n, hole(CycleKind::Peck, 10.0, 0.0, -8.0, 4.0, 0.2, Some(150.0)), None);
+    add_hole(&mut rs, &mut n, hole(CycleKind::Drill, 30.0, 0.0, -8.0, 0.0, 0.0, Some(90.0)), None);
     finish(&mut rs);
     stream(&rs)
 }
@@ -41,44 +31,21 @@ fn run_on(m: &Value, script: &str) -> engine::PostOutput {
     engine::run(script, m, &two_holes()).unwrap_or_else(|e| panic!("Heidenhain engine run: {e}"))
 }
 
-const OLD_G200: &[(u16, &str)] = &[
-    (200, "+0"),
-    (201, "-8"),
-    (206, "+90"),
-    (202, "+8"),
-    (210, "+0"),
-    (203, "+0"),
-    (204, "+0"),
-    (211, "+0"),
-];
+const OLD_G200: &[(u16, &str)] = &[(200,"+0"),(201,"-8"),(206,"+90"),(202,"+8"),(210,"+0"),(203,"+0"),(204,"+0"),(211,"+0")];
 
 /// #4224: the peck hole is the explicit chain on each level.
 fn assert_peck_chain(out: &engine::PostOutput, what: &str) {
-    assert!(
-        !out.program.contains("G205") && !out.program.contains("Q258"),
-        "{what}: {}",
-        out.program
-    );
+    assert!(!out.program.contains("G205") && !out.program.contains("Q258"), "{what}: {}", out.program);
     let bs = bodies(&out.program);
-    assert!(
-        bs.iter().any(|b| b == "G00 X+10 Y+20 Z-3"),
-        "{what}: the chip-break hop is posted: {bs:?}"
-    );
-    assert!(
-        bs.iter().any(|b| b == "G01 X+10 Y+20 Z-8 F150"),
-        "{what}: the last infeed is posted: {bs:?}"
-    );
+    assert!(bs.iter().any(|b| b == "G00 X+10 Y+20 Z-3"), "{what}: the chip-break hop is posted: {bs:?}");
+    assert!(bs.iter().any(|b| b == "G01 X+10 Y+20 Z-8 F150"), "{what}: the last infeed is posted: {bs:?}");
 }
 
 fn assert_old_level(out: &engine::PostOutput, what: &str) {
     assert!(out.warnings.is_empty(), "{what}: {:?}", out.warnings);
     let bs = bodies(&out.program);
     assert_qs(definition(&bs, "G200"), OLD_G200);
-    assert!(
-        !out.program.contains("Q208") && !out.program.contains("Q395"),
-        "{what}: {}",
-        out.program
-    );
+    assert!(!out.program.contains("Q208") && !out.program.contains("Q395"), "{what}: {}", out.program);
     assert_eq!(calls(&bs), 1, "{what}");
     assert_peck_chain(out, what);
 }
@@ -108,10 +75,7 @@ fn controls_before_the_q395_level_write_g200_without_q395() {
         ("TNC 426", "280474-01"),
         ("TNC 430", "280476-01"),
     ] {
-        assert_old_level(
-            &run_on(&with_identity(model, nc), &script),
-            &format!("{model} {nc}"),
-        );
+        assert_old_level(&run_on(&with_identity(model, nc), &script), &format!("{model} {nc}"));
     }
 }
 
@@ -131,11 +95,7 @@ fn controls_from_the_q395_level_keep_q395() {
         let out = run_on(&with_identity(model, nc), &script);
         assert!(out.warnings.is_empty(), "{model} {nc}: {:?}", out.warnings);
         let bs = bodies(&out.program);
-        assert!(
-            !out.program.contains("Q208"),
-            "{model} {nc}: {}",
-            out.program
-        );
+        assert!(!out.program.contains("Q208"), "{model} {nc}: {}", out.program);
         assert_peck_chain(&out, &format!("{model} {nc}"));
         let mut g200 = OLD_G200.to_vec();
         g200.push((395, "+0"));
@@ -146,36 +106,12 @@ fn controls_from_the_q395_level_keep_q395() {
 #[test]
 fn an_unknown_control_or_version_is_refused_by_name() {
     let script = read("assets/posts/heidenhain.cps");
-    for (model, nc) in [
-        ("TNC 640", "340593-03"),
-        ("TNC 426", "280460-01"),
-        ("TNC7", "817625-21"),
-    ] {
-        assert_refused(
-            &script,
-            model,
-            nc,
-            &format!("{model} NC {nc} is not in the HEIDENHAIN dialect table"),
-        );
+    for (model, nc) in [("TNC 640", "340593-03"), ("TNC 426", "280460-01"), ("TNC7", "817625-21")] {
+        assert_refused(&script, model, nc, &format!("{model} NC {nc} is not in the HEIDENHAIN dialect table"));
     }
-    assert_refused(
-        &script,
-        "Sinumerik 840D",
-        "340490-03",
-        "\"Sinumerik 840D\" is not a HEIDENHAIN control",
-    );
-    assert_refused(
-        &script,
-        "TNC 128",
-        "771841-05",
-        "TNC 128 is a paraxial positioning control",
-    );
-    assert_refused(
-        &script,
-        "iTNC 530",
-        "unknown",
-        "is not a canonical HEIDENHAIN identifier",
-    );
+    assert_refused(&script, "Sinumerik 840D", "340490-03", "\"Sinumerik 840D\" is not a HEIDENHAIN control");
+    assert_refused(&script, "TNC 128", "771841-05", "TNC 128 is a paraxial positioning control");
+    assert_refused(&script, "iTNC 530", "unknown", "is not a canonical HEIDENHAIN identifier");
 }
 
 /// #4095: DIN/ISO programs do not exist on the TNC 310 and on TNC7
@@ -184,18 +120,8 @@ fn an_unknown_control_or_version_is_refused_by_name() {
 #[test]
 fn a_control_without_din_iso_programs_is_refused_by_name() {
     let script = read("assets/posts/heidenhain.cps");
-    assert_refused(
-        &script,
-        "TNC 310",
-        "286040-01",
-        "TNC 310 NC 286040-01 (profile tnc310) has no DIN/ISO programs",
-    );
-    assert_refused(
-        &script,
-        "TNC7",
-        "817625-16",
-        "TNC7 NC 817625-16 (profile tnc7) has no DIN/ISO programs",
-    );
+    assert_refused(&script, "TNC 310", "286040-01", "TNC 310 NC 286040-01 (profile tnc310) has no DIN/ISO programs");
+    assert_refused(&script, "TNC7", "817625-16", "TNC7 NC 817625-16 (profile tnc7) has no DIN/ISO programs");
     assert_refused(
         &script,
         "TNC 320",
@@ -208,16 +134,9 @@ fn a_control_without_din_iso_programs_is_refused_by_name() {
 /// writes: refused by name, never written without it.
 #[test]
 fn a_cycle_200_without_q211_is_refused_by_name() {
-    let out = run_on(
-        &with_identity("TNC 426", "280472-01"),
-        &read("assets/posts/heidenhain.cps"),
-    );
+    let out = run_on(&with_identity("TNC 426", "280472-01"), &read("assets/posts/heidenhain.cps"));
     let why = "cycle 200 of TNC 426 NC 280472-01 (profile tnc426-472) has no Q211 (dwell at the depth), which this post writes - refused, not posted";
-    assert!(
-        out.warnings.iter().any(|w| w.contains(why)),
-        "{:?}",
-        out.warnings
-    );
+    assert!(out.warnings.iter().any(|w| w.contains(why)), "{:?}", out.warnings);
     assert!(!out.program.contains("G200"), "{}", out.program);
 }
 
@@ -226,10 +145,7 @@ fn assert_refused(script: &str, model: &str, nc: &str, why: &str) {
         Ok(out) => panic!("{model} {nc:?}: posted\n{}", out.program),
         Err(e) => e.to_string(),
     };
-    assert!(
-        err.contains("Heidenhain TNC: ") && err.contains(why),
-        "{model} {nc:?}: {err}"
-    );
+    assert!(err.contains("Heidenhain TNC: ") && err.contains(why), "{model} {nc:?}: {err}");
 }
 
 /// #4172: the NC software must be the complete canonical identifier
@@ -239,21 +155,8 @@ fn assert_refused(script: &str, model: &str, nc: &str, why: &str) {
 #[test]
 fn a_malformed_or_unsupported_nc_identifier_is_refused_by_name() {
     let script = read("assets/posts/heidenhain.cps");
-    for nc in [
-        "340490-03junk",
-        "340490-030",
-        "340490-3",
-        "340490-03 sp8",
-        "606425-04 SP",
-        "606425-04 SP0",
-        "606425-04SP8",
-    ] {
-        assert_refused(
-            &script,
-            "iTNC 530",
-            nc,
-            "is not a canonical HEIDENHAIN identifier",
-        );
+    for nc in ["340490-03junk", "340490-030", "340490-3", "340490-03 sp8", "606425-04 SP", "606425-04 SP0", "606425-04SP8"] {
+        assert_refused(&script, "iTNC 530", nc, "is not a canonical HEIDENHAIN identifier");
     }
     for (model, nc) in [("iTNC 530", "340490-00"), ("TNC 620", "817600-00")] {
         assert_refused(&script, model, nc, "release 00 does not exist");
@@ -271,12 +174,7 @@ fn a_malformed_or_unsupported_nc_identifier_is_refused_by_name() {
         // A valid identifier under the wrong model.
         ("TNC 640", "340490-03"),
     ] {
-        assert_refused(
-            &script,
-            model,
-            nc,
-            &format!("{model} NC {nc} is not in the HEIDENHAIN dialect table"),
-        );
+        assert_refused(&script, model, nc, &format!("{model} NC {nc} is not in the HEIDENHAIN dialect table"));
     }
 }
 
@@ -286,24 +184,15 @@ fn a_malformed_or_unsupported_nc_identifier_is_refused_by_name() {
 fn a_q395_ask_the_340_49x_cycle_cannot_take_is_refused_by_name() {
     let original = read("assets/posts/heidenhain.cps");
     let script = original.replace("var DEPTH_REFERENCE = 0;", "var DEPTH_REFERENCE = 1;");
-    assert_ne!(
-        script, original,
-        "the variant must change the asked depth reference"
-    );
+    assert_ne!(script, original, "the variant must change the asked depth reference");
     let out = run_on(&with_identity("iTNC 530", "340490-03"), &script);
     assert!(
-        out.warnings.iter().any(|w| w.contains(
-            "G200 Q395=1 cannot be written for iTNC 530 NC 340490-03: its cycle 200 has no Q395"
-        )),
+        out.warnings.iter().any(|w| w.contains("G200 Q395=1 cannot be written for iTNC 530 NC 340490-03: its cycle 200 has no Q395")),
         "{:?}",
         out.warnings
     );
     assert!(!out.program.contains("G200"), "{}", out.program);
     let newer = run_on(&with_identity("iTNC 530", "606425-04"), &script);
     assert!(newer.warnings.is_empty(), "{:?}", newer.warnings);
-    assert!(
-        definition(&bodies(&newer.program), "G200").ends_with("Q211=+0 Q395=+1"),
-        "{}",
-        newer.program
-    );
+    assert!(definition(&bodies(&newer.program), "G200").ends_with("Q211=+0 Q395=+1"), "{}", newer.program);
 }

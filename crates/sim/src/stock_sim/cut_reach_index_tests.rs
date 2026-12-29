@@ -13,12 +13,7 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
 fn feed(a: (f64, f64, f64), b: (f64, f64, f64)) -> Move {
-    Move::new(
-        MoveKind::Feed,
-        Point3::new(a.0, a.1, a.2),
-        Point3::new(b.0, b.1, b.2),
-        Some(300.0),
-    )
+    Move::new(MoveKind::Feed, Point3::new(a.0, a.1, a.2), Point3::new(b.0, b.1, b.2), Some(300.0))
 }
 
 /// A block with a floor: an exact read needs a finite stock ray.
@@ -28,22 +23,8 @@ fn block(x1: f64, y1: f64) -> History {
     h
 }
 
-fn cut(
-    h: &mut History,
-    moves: &[Move],
-    radius: f64,
-    ball: bool,
-    cone: Option<f64>,
-    corner: Option<f64>,
-) {
-    h.add_ops(&[SimOp {
-        moves,
-        radius,
-        ball,
-        cone,
-        corner,
-    }])
-    .expect("the cut is retained");
+fn cut(h: &mut History, moves: &[Move], radius: f64, ball: bool, cone: Option<f64>, corner: Option<f64>) {
+    h.add_ops(&[SimOp { moves, radius, ball, cone, corner }]).expect("the cut is retained");
 }
 
 /// Every tool kind and move kind, spread over 60 x 40 mm.
@@ -52,43 +33,15 @@ fn mixed() -> History {
     let passes: Vec<Move> = (0..40)
         .map(|i| {
             let (x, y) = (f64::from(i % 8) * 6.5, f64::from(i / 8) * 7.0);
-            feed(
-                (x, y, 3.0 + f64::from(i % 5)),
-                (x + 2.5, y + f64::from(i % 3), 4.0),
-            )
+            feed((x, y, 3.0 + f64::from(i % 5)), (x + 2.5, y + f64::from(i % 3), 4.0))
         })
         .collect();
     cut(&mut h, &passes, 0.7, false, None, None);
-    cut(
-        &mut h,
-        &[feed((-5.0, 20.0, 6.0), (55.0, 22.0, 6.0))],
-        1.5,
-        true,
-        None,
-        None,
-    );
-    cut(
-        &mut h,
-        &[feed((30.0, 5.0, 8.0), (33.0, 5.0, 7.0))],
-        1.0,
-        false,
-        Some(0.6),
-        None,
-    );
-    cut(
-        &mut h,
-        &[feed((10.0, 30.0, 5.0), (18.0, 31.0, 5.0))],
-        2.0,
-        false,
-        None,
-        Some(0.5),
-    );
+    cut(&mut h, &[feed((-5.0, 20.0, 6.0), (55.0, 22.0, 6.0))], 1.5, true, None, None);
+    cut(&mut h, &[feed((30.0, 5.0, 8.0), (33.0, 5.0, 7.0))], 1.0, false, Some(0.6), None);
+    cut(&mut h, &[feed((10.0, 30.0, 5.0), (18.0, 31.0, 5.0))], 2.0, false, None, Some(0.5));
     let xy = feed((44.0, 30.0, 7.0), (40.0, 34.0, 7.0)).with_arc(Point2::new(40.0, 30.0), true);
-    let xz = feed((14.0, 2.0, 9.0), (16.0, 2.0, 7.0)).with_arc_in(
-        Point2::new(16.0, 9.0),
-        false,
-        ArcPlane::Xz,
-    );
+    let xz = feed((14.0, 2.0, 9.0), (16.0, 2.0, 7.0)).with_arc_in(Point2::new(16.0, 9.0), false, ArcPlane::Xz);
     cut(&mut h, &[xy, xz], 1.0, false, None, None);
     h
 }
@@ -98,14 +51,8 @@ fn frames() -> [Frame; 3] {
     let t = Point3::new(1.5, -2.5, 0.25);
     [
         Frame::IDENTITY,
-        Frame {
-            q: [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]],
-            t,
-        },
-        Frame {
-            q: [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]],
-            t,
-        },
+        Frame { q: [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]], t },
+        Frame { q: [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]], t },
     ]
 }
 
@@ -113,24 +60,14 @@ fn frames() -> [Frame; 3] {
 /// every cut. Answers how many cuts the box read left out.
 fn same_as_every_cut(h: &History, x: (f64, f64), y: (f64, f64)) -> usize {
     let ids = h.region_cut_ids(x.0, x.1, y.0, y.1);
-    assert!(
-        ids.is_sorted_by(|a, b| a > b),
-        "newest first, each one time: {ids:?}"
-    );
+    assert!(ids.is_sorted_by(|a, b| a > b), "newest first, each one time: {ids:?}");
     for (i, c) in h.cuts.iter().enumerate() {
         let (lo, hi) = cut_current_bounds(c);
         let misses = hi.x < x.0 || lo.x > x.1 || hi.y < y.0 || lo.y > y.1;
-        assert!(
-            misses || ids.contains(&i),
-            "cut {i} meets {x:?} x {y:?} and is not read"
-        );
+        assert!(misses || ids.contains(&i), "cut {i} meets {x:?} x {y:?} and is not read");
     }
     let (mx, my) = (0.5 * (x.0 + x.1), 0.5 * (y.0 + y.1));
-    assert_eq!(
-        h.spans(mx, my),
-        h.spans_among(mx, my, None),
-        "the column at ({mx}, {my})"
-    );
+    assert_eq!(h.spans(mx, my), h.spans_among(mx, my, None), "the column at ({mx}, {my})");
     h.cuts.len() - ids.len()
 }
 
@@ -154,10 +91,7 @@ fn the_index_reads_what_every_cut_reads() {
         assert!(cut_columns > 0, "no column met a cut: nothing was compared");
         // A tool axis that lies in XY leaves each cut open along it.
         if frame.q[2][2] != 0.0 {
-            assert!(
-                left_out > 0,
-                "the index left nothing out: it was not tested"
-            );
+            assert!(left_out > 0, "the index left nothing out: it was not tested");
         }
     }
 }
@@ -167,22 +101,11 @@ fn far_apart_cuts_stay_readable_in_a_bounded_grid() {
     for (far_x, far_y) in [(1e16, 0.0), (1e15, 1e15), (1e16, 1e16), (1e100, 1e100)] {
         let mut h = block(2.0 * far_x + 1.0, 2.0 * far_y + 10.0);
         for (x, y) in [(0.0, 0.0), (far_x, far_y)] {
-            cut(
-                &mut h,
-                &[feed((x, y, 5.0), (x, y, 5.0))],
-                1.0,
-                false,
-                None,
-                None,
-            );
+            cut(&mut h, &[feed((x, y, 5.0), (x, y, 5.0))], 1.0, false, None, None);
         }
         let index = h.index();
         if let Some((grid, buckets)) = &index.grid {
-            assert!(
-                buckets.len() <= MAX_CELLS && buckets.len() == grid.nx * grid.ny,
-                "{} cells",
-                buckets.len()
-            );
+            assert!(buckets.len() <= MAX_CELLS && buckets.len() == grid.nx * grid.ny, "{} cells", buckets.len());
         }
         for (x, y) in [(0.0, 0.0), (far_x, far_y)] {
             assert_eq!(h.spans(x, y), Ok(vec![(0.0, 5.0)]), "the cut at ({x}, {y})");
@@ -193,10 +116,7 @@ fn far_apart_cuts_stay_readable_in_a_bounded_grid() {
 
 #[test]
 fn bounds_too_wide_for_a_grid_put_every_cut_in_every_read() {
-    assert!(
-        Grid::fit([-f64::MAX, f64::MAX, 0.0, 1.0]).is_none(),
-        "the span is past f64"
-    );
+    assert!(Grid::fit([-f64::MAX, f64::MAX, 0.0, 1.0]).is_none(), "the span is past f64");
     let g = Grid::fit([0.0, f64::MAX, 0.0, f64::MAX]).expect("a wide cell does it");
     assert!(g.nx * g.ny <= MAX_CELLS, "{g:?}");
     assert_eq!(g.cells([0.0, f64::MAX, 0.0, 0.0]).1, g.nx - 1);
@@ -208,50 +128,21 @@ fn a_cut_with_unreadable_bounds_is_read_by_every_query() {
     let bad = h.cuts.len();
     let mut broken = h.cuts[0].clone();
     let o = Point3::new(0.0, 0.0, 5.0);
-    broken.shape = Shape::Sweep(Arc::new(Sweep::Ball {
-        c0: o,
-        c1: o,
-        r: f64::NAN,
-    }));
-    assert!(
-        broken.reach().iter().all(|v| v.is_finite()),
-        "only one of the two bounds is bad"
-    );
+    broken.shape = Shape::Sweep(Arc::new(Sweep::Ball { c0: o, c1: o, r: f64::NAN }));
+    assert!(broken.reach().iter().all(|v| v.is_finite()), "only one of the two bounds is bad");
     h.cuts.push(broken);
     assert!(h.index().always.contains(&bad));
-    assert_eq!(
-        h.index().reaches[bad],
-        Cut::OPEN,
-        "the column read does not skip it"
-    );
+    assert_eq!(h.index().reaches[bad], Cut::OPEN, "the column read does not skip it");
     assert!(h.region_cut_ids(50.0, 50.1, 35.0, 35.1).contains(&bad));
 }
 
 #[test]
 fn cuts_replaced_by_as_many_others_are_indexed_again() {
     let mut h = block(60.0, 40.0);
-    cut(
-        &mut h,
-        &[feed((0.0, 0.0, 5.0), (1.0, 0.0, 5.0))],
-        1.0,
-        false,
-        None,
-        None,
-    );
+    cut(&mut h, &[feed((0.0, 0.0, 5.0), (1.0, 0.0, 5.0))], 1.0, false, None, None);
     assert_eq!(h.spans(50.0, 30.0), Ok(vec![(0.0, 10.0)]));
     h.truncate_cuts(0);
-    cut(
-        &mut h,
-        &[feed((50.0, 30.0, 5.0), (51.0, 30.0, 5.0))],
-        1.0,
-        false,
-        None,
-        None,
-    );
-    assert_eq!(
-        h.spans(50.0, 30.0),
-        Ok(vec![(0.0, 5.0)]),
-        "the index is of the old cuts"
-    );
+    cut(&mut h, &[feed((50.0, 30.0, 5.0), (51.0, 30.0, 5.0))], 1.0, false, None, None);
+    assert_eq!(h.spans(50.0, 30.0), Ok(vec![(0.0, 5.0)]), "the index is of the old cuts");
     assert_eq!(h.spans(0.0, 0.0), Ok(vec![(0.0, 10.0)]));
 }

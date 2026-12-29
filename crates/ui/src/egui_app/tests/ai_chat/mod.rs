@@ -187,10 +187,7 @@ pub(super) fn seed_postable_face_job(h: &mut Harness<'static, ShellUi>) {
     for line in calls {
         let st = &mut h.state_mut().state;
         let answer = camcraft_app::mcp::answer_live(
-            &st.world,
-            &mut st.history,
-            st.project_path.as_deref(),
-            &line.to_string(),
+            &st.world, &mut st.history, st.project_path.as_deref(), &line.to_string(),
         );
         let reply = answer.reply.expect("reply");
         let v: Value = serde_json::from_str(&reply).expect("json");

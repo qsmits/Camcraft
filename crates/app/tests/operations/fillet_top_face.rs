@@ -9,14 +9,12 @@
 
 use std::sync::Arc;
 
-use camcraft_app::geometry::feature::{
-    face_patches, features_of_facets, patch_rings, tangent_patches,
-};
+use camcraft_app::geometry::feature::{face_patches, features_of_facets, patch_rings, tangent_patches};
 use camcraft_app::geometry::{Triangle, cylinder};
 use camcraft_app::operation::{FeatureSel, HeightReference};
 use camcraft_app::pick::{
-    EdgeUnit, FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection,
-    pick_bodies, selection_of, tangent_selection,
+    EdgeUnit, FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, Projection, pick_bodies, selection_of,
+    tangent_selection,
 };
 
 use super::*;
@@ -65,11 +63,7 @@ fn body(tris: &Mesh) -> PickBody {
 
 fn ray(origin: [f64; 3], dir: [f64; 3]) -> PickQuery {
     PickQuery {
-        ray: PickRay {
-            origin,
-            dir,
-            projection: Projection::Ortho,
-        },
+        ray: PickRay { origin, dir, projection: Projection::Ortho },
         radius: 0.2,
         radius_per_depth: 0.0,
         kinds: PickKinds::FACES,
@@ -83,9 +77,7 @@ fn pick(b: &PickBody, q: &PickQuery) -> FeaturePick {
 
 /// The welded face a pick lands on: its facet count.
 fn facets_of(b: &PickBody, p: &FeaturePick) -> usize {
-    let PickTarget::Face { face, .. } = p.target else {
-        panic!("not a face: {p:?}")
-    };
+    let PickTarget::Face { face, .. } = p.target else { panic!("not a face: {p:?}") };
     b.graph.faces[face as usize].facets.len()
 }
 
@@ -102,15 +94,8 @@ fn a_plain_click_on_the_flat_top_picks_the_top_alone() {
     let b = body(&plate());
     let p = top(&b);
     let sel = selection_of(&b.graph, &p, EdgeUnit::Chain);
-    assert!(
-        matches!(sel, Some(FeatureSel::Face(_))),
-        "one flat face, got {sel:?}"
-    );
-    assert_eq!(
-        facets_of(&b, &p),
-        2,
-        "the top's two triangles, not top + fillets + sides"
-    );
+    assert!(matches!(sel, Some(FeatureSel::Face(_))), "one flat face, got {sel:?}");
+    assert_eq!(facets_of(&b, &p), 2, "the top's two triangles, not top + fillets + sides");
 }
 
 #[test]
@@ -118,15 +103,8 @@ fn a_plain_click_on_a_fillet_picks_that_one_fillet() {
     let b = body(&plate());
     let p = fillet(&b);
     let sel = selection_of(&b.graph, &p, EdgeUnit::Chain);
-    assert!(
-        matches!(sel, Some(FeatureSel::Patch(_))),
-        "one curved face, got {sel:?}"
-    );
-    assert_eq!(
-        facets_of(&b, &p),
-        12,
-        "its six chords, two triangles each - not the other fillet"
-    );
+    assert!(matches!(sel, Some(FeatureSel::Patch(_))), "one curved face, got {sel:?}");
+    assert_eq!(facets_of(&b, &p), 12, "its six chords, two triangles each - not the other fillet");
 }
 
 #[test]
@@ -134,38 +112,16 @@ fn a_double_click_picks_the_tangent_faces_round_the_flat() {
     let b = body(&plate());
     let f = features_of_facets(&plate().facets);
     let band = tangent_patches(&f);
-    assert_eq!(
-        band.len(),
-        1,
-        "top, two fillets and two walls weld into one band"
-    );
-    assert_eq!(
-        band[0].faces.len(),
-        15,
-        "1 top + 12 fillet strips + 2 walls"
-    );
-    assert_eq!(
-        face_patches(&f).len(),
-        2,
-        "one single curved face for each fillet"
-    );
+    assert_eq!(band.len(), 1, "top, two fillets and two walls weld into one band");
+    assert_eq!(band[0].faces.len(), 15, "1 top + 12 fillet strips + 2 walls");
+    assert_eq!(face_patches(&f).len(), 2, "one single curved face for each fillet");
     for p in [top(&b), fillet(&b)] {
         let sel = tangent_selection(&b.graph, &p);
-        assert_eq!(
-            sel,
-            Some(FeatureSel::Patch(band[0].id)),
-            "the band, from the flat or from a fillet"
-        );
+        assert_eq!(sel, Some(FeatureSel::Patch(band[0].id)), "the band, from the flat or from a fillet");
     }
-    assert!(
-        patch_rings(&f, band[0].id).is_some(),
-        "the band resolves by id"
-    );
+    assert!(patch_rings(&f, band[0].id).is_some(), "the band resolves by id");
     for p in face_patches(&f) {
-        assert!(
-            patch_rings(&f, p.id).is_some(),
-            "a single curved face resolves by id"
-        );
+        assert!(patch_rings(&f, p.id).is_some(), "a single curved face resolves by id");
     }
 }
 
@@ -175,11 +131,7 @@ fn a_cylinder_wall_is_one_face_for_a_plain_click_and_a_double_click() {
     let p = pick(&b, &ray([100.0, 0.0, 5.0], [-1.0, 0.0, 0.0]));
     let one = selection_of(&b.graph, &p, EdgeUnit::Chain);
     assert!(matches!(one, Some(FeatureSel::Patch(_))), "{one:?}");
-    assert_eq!(
-        tangent_selection(&b.graph, &p),
-        one,
-        "nothing tangent beyond the wall"
-    );
+    assert_eq!(tangent_selection(&b.graph, &p), one, "nothing tangent beyond the wall");
     assert_eq!(facets_of(&b, &p), 96, "the whole wall");
 }
 
@@ -189,41 +141,17 @@ fn a_face_stands_on_the_model_top_with_no_face_pick() {
     let mut h = History::default();
     add_tool(&world, &mut h, "EM-0400-2FL");
     h.execute(&world, ImportModel::from_mesh("part", plate()));
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 44.0,
-            dy: 44.0,
-            dz: 14.0,
-        },
-        at(20.0, 20.0, 0.0),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 44.0, dy: 44.0, dz: 14.0 }, at(20.0, 20.0, 0.0));
     h.execute(&world, stock.expect("stock"));
     let mut p = face_params();
-    if let OpParams::Face {
-        cut_z, clearance_z, ..
-    } = &mut p
-    {
+    if let OpParams::Face { cut_z, clearance_z, .. } = &mut p {
         *cut_z = Height::of(HeightReference::TopOfModel, 0.0);
         *clearance_z = Height::fixed(20.0);
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "F1", "EM-0400-2FL", SrcRef::Stock, p).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "F1").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "F1", "EM-0400-2FL", SrcRef::Stock, p).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "F1").expect("generate"));
     let path = cache(&world, "F1").expect("cached path").path;
-    let cuts: Vec<_> = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed)
-        .collect();
+    let cuts: Vec<_> = path.moves.iter().filter(|m| m.kind == camcraft_app::cl::MoveKind::Feed).collect();
     assert!(!cuts.is_empty(), "the Face cuts");
-    assert!(
-        cuts.iter().all(|m| (m.from.z - H).abs() < 1e-9),
-        "every row at the model top {H}"
-    );
+    assert!(cuts.iter().all(|m| (m.from.z - H).abs() < 1e-9), "every row at the model top {H}");
 }

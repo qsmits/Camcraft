@@ -30,8 +30,7 @@ impl State {
             tool_search: String::new(),
             tool_import_mode: camcraft_app::commands::ImportMode::default(),
             doc_version: 0,
-            selection_version: 0,
-            selection: Default::default(),
+            selection_version: 0, selection: Default::default(),
             viewport_rect: ([0.0, 0.0], [0.0, 0.0]),
             ground_rect: ([0.0, 0.0], [0.0, 0.0]),
             view_cut: crate::egui_app::view_lens::Cut::default(),
@@ -153,12 +152,7 @@ impl State {
             last_update_check_utc: None,
             update_available: None,
             update_watcher: crate::update_check::UpdateWatcher::default(),
-            panels_open: PanelsOpen {
-                browser: true,
-                properties: true,
-                ai_chat: false,
-                operation_graph: false,
-            },
+            panels_open: PanelsOpen { browser: true, properties: true, ai_chat: false, operation_graph: false },
             layout_request: None,
             panel_setups: camcraft_app::prefs::PanelSetups::default(),
             panel_setups_store: None,
@@ -229,8 +223,7 @@ impl State {
             tool_shape_editor: None,
             tool_library: None,
             component_lib: ComponentLib::default(),
-            component_views: ComponentViews::default(),
-            stock_dims: Default::default(),
+            component_views: ComponentViews::default(), stock_dims: Default::default(),
             tool_list: ToolListCache::default(),
             tool_body_ui: ToolBodyUi::default(),
             tool_profile_ui: ToolProfileUi::default(),
@@ -246,17 +239,14 @@ impl State {
             // One walk per window, at construction: the switcher's file
             // rows are furniture, not live filesystem polling (the
             // parse cache re-stats per file on the sync's change edge).
-            theme_paths: themes
-                .map(|dir| theme_files::discover(&dir).0)
-                .unwrap_or_default(),
+            theme_paths: themes.map(|dir| theme_files::discover(&dir).0).unwrap_or_default(),
             theme_key: ThemeRef::Dark,
             ui_synced_doc: 0,
             op_synced: (String::new(), 0),
             follow: Default::default(),
             op_page: Default::default(),
             tool_synced: (String::new(), 0),
-            ui_target: UiTarget::None,
-            subject_seen: Default::default(),
+            ui_target: UiTarget::None, subject_seen: Default::default(),
             feedback: None,
             feedback_ctx: None,
             feedback_at: None,

@@ -8,8 +8,7 @@ use super::turn::{drill_holes, upright_drill};
 use super::*;
 use camcraft_app::commands::turn_places::{Places, SHAPE, review_notes};
 use camcraft_app::commands::{
-    ActivateSetup, CreateSetup, DeleteEntity, DxfOptions, ImportDxf, MarkOperationReviewed,
-    PasteOperation, SetOperationSetup, TagFixture, UpdateModel,
+    ActivateSetup, CreateSetup, DeleteEntity, DxfOptions, ImportDxf, MarkOperationReviewed, PasteOperation, SetOperationSetup, TagFixture, UpdateModel,
 };
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::schema::Operation;
@@ -22,57 +21,33 @@ fn other_shape() -> Mesh {
     let rot = setup_align::rotation_from_angles([0.0, 0.0, -90.0]).expect("turn");
     let half = |p: Point3| Point3::new(p.x * 0.5, p.y, p.z);
     let turned = moved(target(), Point3::new(0.0, 0.0, 0.0), rot);
-    Mesh::from_facets(
-        turned
-            .into_iter()
-            .map(|t| Triangle::new(half(t.a), half(t.b), half(t.c)))
-            .collect(),
-    )
+    Mesh::from_facets(turned.into_iter().map(|t| Triangle::new(half(t.a), half(t.b), half(t.c))).collect())
 }
 
 /// A copy of the Drill on the two holes of the plate, cut from `src`.
 fn copied(world: &World, src: &SrcRef) -> (Operation, Places) {
-    let mut op = model::operation_of(world, &model::find_by_name(world, "Cut").expect("Cut"))
-        .expect("an operation");
+    let mut op = model::operation_of(world, &model::find_by_name(world, "Cut").expect("Cut")).expect("an operation");
     assert_eq!(drill_holes(world).len(), 2);
     op.src = src.clone();
     let places = Places::copy(world, &op);
     (op, places)
 }
 
-fn paste(
-    world: &World,
-    h: &mut History,
-    (mut op, places): (Operation, Places),
-    mut notes: Vec<String>,
-) -> Vec<String> {
-    places
-        .place(world, "Pasted", &mut op, &mut notes)
-        .expect("the paste is not refused");
-    h.execute(
-        world,
-        PasteOperation::new(world, "Pasted", op, notes).expect("paste"),
-    );
-    review_notes(
-        world,
-        &model::find_by_name(world, "Pasted").expect("the copy"),
-    )
+fn paste(world: &World, h: &mut History, (mut op, places): (Operation, Places), mut notes: Vec<String>) -> Vec<String> {
+    places.place(world, "Pasted", &mut op, &mut notes).expect("the paste is not refused");
+    h.execute(world, PasteOperation::new(world, "Pasted", op, notes).expect("paste"));
+    review_notes(world, &model::find_by_name(world, "Pasted").expect("the copy"))
 }
 
 fn post(world: &World, h: &mut History) -> Result<String, String> {
     let cut = GenerateOperation::new(world, "Pasted").map_err(|e| e.to_string())?;
     h.execute(world, cut);
-    posting::post_setup_unwritten(world)
-        .map(|p| p.program)
-        .map_err(|e| e.to_string())
+    posting::post_setup_unwritten(world).map(|p| p.program).map_err(|e| e.to_string())
 }
 
 fn assert_held(world: &World, h: &mut History, notes: &[String], what: &str) {
     if notes != [SHAPE] {
-        panic!(
-            "{what}: the notes are {notes:?}, and the post gives {:?}",
-            post(world, h)
-        );
+        panic!("{what}: the notes are {notes:?}, and the post gives {:?}", post(world, h));
     }
     let why = post(world, h).expect_err("the old places are not on this part");
     assert!(why.contains("another shape"), "{what}: {why}");
@@ -87,10 +62,7 @@ fn sources() -> [SrcRef; 2] {
 fn second(other: bool) -> (World, History) {
     let (world, mut h) = document(Case::Baked, "DR-0600");
     if other {
-        h.execute(
-            &world,
-            UpdateModel::new(&world, "part", other_shape()).expect("the other shape"),
-        );
+        h.execute(&world, UpdateModel::new(&world, "part", other_shape()).expect("the other shape"));
     }
     (world, h)
 }
@@ -115,20 +87,11 @@ fn a_stock_operation_pasted_into_a_document_with_another_part_holds_the_post() {
 fn after_an_update(src: &SrcRef) {
     let (world, mut h) = upright_drill();
     let clip = copied(&world, src);
-    h.execute(
-        &world,
-        UpdateModel::new(&world, "part", other_shape()).expect("update"),
-    );
-    h.execute(
-        &world,
-        camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"),
-    );
+    h.execute(&world, UpdateModel::new(&world, "part", other_shape()).expect("update"));
+    h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"));
     let notes = paste(&world, &mut h, clip, Vec::new());
     assert_held(&world, &mut h, &notes, &format!("{src:?}"));
-    h.execute(
-        &world,
-        MarkOperationReviewed::new(&world, "Pasted").expect("the user can confirm"),
-    );
+    h.execute(&world, MarkOperationReviewed::new(&world, "Pasted").expect("the user can confirm"));
     assert!(review_notes(&world, &model::find_by_name(&world, "Pasted").unwrap()).is_empty());
 }
 
@@ -149,22 +112,13 @@ fn a_paste_onto_the_same_part_asks_nothing_and_posts() {
         let (world, mut h) = upright_drill();
         let clip = copied(&world, &src);
         let (next, mut n) = second(false);
-        assert!(
-            paste(&next, &mut n, clip.clone(), Vec::new()).is_empty(),
-            "{src:?}: the same part in another document"
-        );
+        assert!(paste(&next, &mut n, clip.clone(), Vec::new()).is_empty(), "{src:?}: the same part in another document");
         let nc = post(&next, &mut n).expect("both holes are there");
         assert!(nc.contains("X-20.") && nc.contains("X20."), "{nc}");
 
-        h.execute(
-            &world,
-            UpdateModel::new(&world, "part", other_shape()).expect("update"),
-        );
+        h.execute(&world, UpdateModel::new(&world, "part", other_shape()).expect("update"));
         assert!(h.undo(&world), "the first shape is back");
-        assert!(
-            paste(&world, &mut h, clip, Vec::new()).is_empty(),
-            "{src:?}: undo of the update"
-        );
+        assert!(paste(&world, &mut h, clip, Vec::new()).is_empty(), "{src:?}: undo of the update");
     }
 }
 
@@ -184,32 +138,16 @@ fn a_stock_from_another_part_asks_when_the_shape_differs() {
     for (setup, same) in [(false, false), (true, false), (false, true), (true, true)] {
         let (world, mut h) = upright_drill();
         let made_from = |h: &mut History, source: &str| {
-            let shape = StockShape::FromModel {
-                source: source.into(),
-            };
-            h.execute(
-                &world,
-                SetStock::new(&world, shape, Location::default())
-                    .expect("a stock made from a part"),
-            );
+            let shape = StockShape::FromModel { source: source.into() };
+            h.execute(&world, SetStock::new(&world, shape, Location::default()).expect("a stock made from a part"));
         };
-        let second = if same {
-            Mesh::from_facets(target())
-        } else {
-            other_shape()
-        };
+        let second = if same { Mesh::from_facets(target()) } else { other_shape() };
         h.execute(&world, ImportModel::from_mesh("second", second));
         made_from(&mut h, "part");
         let mut clip = copied(&world, &SrcRef::Stock);
         if setup {
-            h.execute(
-                &world,
-                CreateSetup::new(&world, None, None).expect("Setup2"),
-            );
-            h.execute(
-                &world,
-                ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
-            );
+            h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+            h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
             clip.0.setup = Some("Setup2".into());
         }
         made_from(&mut h, "second");
@@ -217,11 +155,7 @@ fn a_stock_from_another_part_asks_when_the_shape_differs() {
         let asked: &[&str] = if same { &[] } else { &[SHAPE] };
         assert_eq!(notes, asked, "another setup={setup}, same shape={same}");
         if !same {
-            h.execute(
-                &world,
-                camcraft_app::commands::DeleteOperation::new(&world, "Cut")
-                    .expect("only the copy posts"),
-            );
+            h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"));
             assert_held(&world, &mut h, &notes, "a stock from another part");
         }
     }
@@ -233,15 +167,9 @@ fn a_stock_from_another_part_asks_when_the_shape_differs() {
 fn a_copy_that_was_made_without_a_part_asks_when_there_is_one() {
     let (world, mut h) = upright_drill();
     let (op, _) = copied(&world, &SrcRef::Stock);
-    h.execute(
-        &world,
-        DeleteEntity::new(&world, "part").expect("a stock only"),
-    );
+    h.execute(&world, DeleteEntity::new(&world, "part").expect("a stock only"));
     let clip = (op.clone(), Places::copy(&world, &op));
-    assert!(
-        paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(),
-        "no part here either"
-    );
+    assert!(paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(), "no part here either");
     let (next, mut n) = second(true);
     let notes = paste(&next, &mut n, clip, Vec::new());
     assert_held(&next, &mut n, &notes, "a part in the stock");
@@ -254,33 +182,20 @@ fn a_tagged_part_asks_only_after_an_update() {
     let (world, mut h) = upright_drill();
     let clip = copied(&world, &SrcRef::Stock);
     h.execute(&world, TagFixture::new(&world, "part", None).expect("tag"));
-    assert!(
-        paste(&world, &mut h, clip, Vec::new()).is_empty(),
-        "the tag alone"
-    );
+    assert!(paste(&world, &mut h, clip, Vec::new()).is_empty(), "the tag alone");
 
     let (world, mut h) = upright_drill();
     h.execute(&world, TagFixture::new(&world, "part", None).expect("tag"));
     let clip = copied(&world, &SrcRef::Stock);
-    h.execute(
-        &world,
-        UpdateModel::new(&world, "part", other_shape()).expect("update"),
-    );
-    assert_eq!(
-        paste(&world, &mut h, clip, Vec::new()),
-        [SHAPE],
-        "the update"
-    );
+    h.execute(&world, UpdateModel::new(&world, "part", other_shape()).expect("update"));
+    assert_eq!(paste(&world, &mut h, clip, Vec::new()), [SHAPE], "the update");
 }
 
 #[test]
 fn a_copy_that_has_the_note_gets_it_one_time() {
     let (world, mut h) = upright_drill();
     let clip = copied(&world, &SrcRef::Entity("part".into()));
-    h.execute(
-        &world,
-        UpdateModel::new(&world, "part", other_shape()).expect("update"),
-    );
+    h.execute(&world, UpdateModel::new(&world, "part", other_shape()).expect("update"));
     assert_eq!(paste(&world, &mut h, clip, vec![SHAPE.to_owned()]), [SHAPE]);
 }
 
@@ -288,14 +203,8 @@ fn a_copy_that_has_the_note_gets_it_one_time() {
 #[test]
 fn a_change_of_the_setup_asks_nothing() {
     let (world, mut h) = upright_drill();
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup2"),
-    );
-    h.execute(
-        &world,
-        SetOperationSetup::new(&world, "Cut", Some("Setup2")).expect("move"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    h.execute(&world, SetOperationSetup::new(&world, "Cut", Some("Setup2")).expect("move"));
     assert!(review_notes(&world, &model::find_by_name(&world, "Cut").unwrap()).is_empty());
 }
 
@@ -304,28 +213,12 @@ fn a_change_of_the_setup_asks_nothing() {
 fn updating_either_of_two_parts_in_a_box_holds_the_post() {
     for body in ["part", "second"] {
         let (world, mut h) = upright_drill();
-        h.execute(
-            &world,
-            ImportModel::from_mesh("second", Mesh::from_facets(target())),
-        );
+        h.execute(&world, ImportModel::from_mesh("second", Mesh::from_facets(target())));
         let clip = copied(&world, &SrcRef::Stock);
-        assert!(
-            paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(),
-            "{body}: before the update"
-        );
-        h.execute(
-            &world,
-            camcraft_app::commands::DeleteOperation::new(&world, "Pasted").expect("clear control"),
-        );
-        h.execute(
-            &world,
-            UpdateModel::new(&world, body, other_shape()).expect("update"),
-        );
-        h.execute(
-            &world,
-            camcraft_app::commands::DeleteOperation::new(&world, "Cut")
-                .expect("only the copy posts"),
-        );
+        assert!(paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(), "{body}: before the update");
+        h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Pasted").expect("clear control"));
+        h.execute(&world, UpdateModel::new(&world, body, other_shape()).expect("update"));
+        h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"));
         let notes = paste(&world, &mut h, clip, Vec::new());
         assert_held(&world, &mut h, &notes, body);
     }
@@ -347,56 +240,22 @@ fn replacing_a_dxf_profile_with_another_shape_holds_the_post() {
     std::fs::write(&path, circle_dxf(8)).expect("first plate.dxf");
 
     let (world, mut h) = document(Case::Baked, "EM-0400-2FL");
-    h.execute(
-        &world,
-        DeleteEntity::new(&world, "part").expect("stock only"),
-    );
-    h.execute(
-        &world,
-        ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("first import"),
-    );
-    let src = SrcRef::Selection(vec![GeoSel {
-        entity: "plate".into(),
-        feature: FeatureSel::SketchLayer("cut".into()),
-    }]);
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Cut", "EM-0400-2FL", src, contour_params()).expect("create"),
-    );
-    let op = model::operation_of(&world, &model::find_by_name(&world, "Cut").expect("Cut"))
-        .expect("an operation");
+    h.execute(&world, DeleteEntity::new(&world, "part").expect("stock only"));
+    h.execute(&world, ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("first import"));
+    let src = SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchLayer("cut".into()) }]);
+    h.execute(&world, CreateOperation::new(&world, "Cut", "EM-0400-2FL", src, contour_params()).expect("create"));
+    let op = model::operation_of(&world, &model::find_by_name(&world, "Cut").expect("Cut")).expect("an operation");
     let clip = (op.clone(), Places::copy(&world, &op));
 
-    h.execute(
-        &world,
-        DeleteEntity::new(&world, "plate").expect("delete first"),
-    );
-    h.execute(
-        &world,
-        ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("same import"),
-    );
-    assert!(
-        paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(),
-        "the same drawing asks nothing"
-    );
-    h.execute(
-        &world,
-        camcraft_app::commands::DeleteOperation::new(&world, "Pasted").expect("clear control"),
-    );
+    h.execute(&world, DeleteEntity::new(&world, "plate").expect("delete first"));
+    h.execute(&world, ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("same import"));
+    assert!(paste(&world, &mut h, clip.clone(), Vec::new()).is_empty(), "the same drawing asks nothing");
+    h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Pasted").expect("clear control"));
 
-    h.execute(
-        &world,
-        DeleteEntity::new(&world, "plate").expect("delete second"),
-    );
+    h.execute(&world, DeleteEntity::new(&world, "plate").expect("delete second"));
     std::fs::write(&path, circle_dxf(12)).expect("other plate.dxf");
-    h.execute(
-        &world,
-        ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("other import"),
-    );
-    h.execute(
-        &world,
-        camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"),
-    );
+    h.execute(&world, ImportDxf::new(&world, None, &path, &DxfOptions::default()).expect("other import"));
+    h.execute(&world, camcraft_app::commands::DeleteOperation::new(&world, "Cut").expect("only the copy posts"));
     let notes = paste(&world, &mut h, clip, Vec::new());
     assert_held(&world, &mut h, &notes, "another plate.dxf");
     let _ = std::fs::remove_dir_all(&dir);

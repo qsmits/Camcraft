@@ -147,27 +147,15 @@ impl SetFixtureProfile {
                 "'{name}' keeps its imported STEP solid; derive a profile for reference instead of replacing STEP geometry"
             )));
         }
-        if prev.vise.is_some()
-            || prev.mod_jaw.is_some()
-            || prev.accessory.is_some()
-            || prev.plate.plate.is_some()
-        {
+        if prev.vise.is_some() || prev.mod_jaw.is_some() || prev.accessory.is_some() || prev.plate.plate.is_some() {
             return Err(CommandError::Invalid(format!(
                 "'{name}' is a parametric vise/accessory/plate; edit its own parameters instead"
             )));
         }
         let mesh = profile.mesh().map_err(CommandError::Invalid)?;
         let update = UpdateModel::new(world, name, mesh)?;
-        let next = FixtureDef {
-            profile: Some(profile),
-            ..prev.clone()
-        };
-        Ok(Self {
-            name: name.to_owned(),
-            update,
-            prev,
-            next,
-        })
+        let next = FixtureDef { profile: Some(profile), ..prev.clone() };
+        Ok(Self { name: name.to_owned(), update, prev, next })
     }
 }
 
@@ -201,15 +189,8 @@ impl DeriveFixtureProfile {
     pub fn spun(world: &World, name: &str) -> Result<Self, CommandError> {
         let (prev, facets) = target_fixture(world, name)?;
         let profile = FixtureProfile::derive_spun(&facets).map_err(CommandError::Invalid)?;
-        let next = FixtureDef {
-            profile: Some(profile),
-            ..prev.clone()
-        };
-        Ok(Self {
-            name: name.to_owned(),
-            prev,
-            next,
-        })
+        let next = FixtureDef { profile: Some(profile), ..prev.clone() };
+        Ok(Self { name: name.to_owned(), prev, next })
     }
 
     /// Derive an extruded profile along `axis` from fixture `name`'s mesh.
@@ -217,22 +198,12 @@ impl DeriveFixtureProfile {
         let (prev, facets) = target_fixture(world, name)?;
         let profile =
             FixtureProfile::derive_extruded(&facets, axis).map_err(CommandError::Invalid)?;
-        let next = FixtureDef {
-            profile: Some(profile),
-            ..prev.clone()
-        };
-        Ok(Self {
-            name: name.to_owned(),
-            prev,
-            next,
-        })
+        let next = FixtureDef { profile: Some(profile), ..prev.clone() };
+        Ok(Self { name: name.to_owned(), prev, next })
     }
 }
 
-fn target_fixture(
-    world: &World,
-    name: &str,
-) -> Result<(FixtureDef, std::sync::Arc<[Triangle]>), CommandError> {
+fn target_fixture(world: &World, name: &str) -> Result<(FixtureDef, std::sync::Arc<[Triangle]>), CommandError> {
     let entity = require_writable(world, name)?;
     let def = fixture::def_of(world, &entity)
         .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
@@ -254,9 +225,7 @@ fn target_fixture(
     }
     let facets = model::facets_of(world, &entity)
         .filter(|f| !f.is_empty())
-        .ok_or_else(|| {
-            CommandError::Invalid(format!("'{name}' has no mesh facets to derive from"))
-        })?;
+        .ok_or_else(|| CommandError::Invalid(format!("'{name}' has no mesh facets to derive from")))?;
     Ok((def, facets))
 }
 

@@ -15,12 +15,7 @@ pub(super) fn starts(lp: &[Point2], from: Point2, min_len: f64) -> Vec<usize> {
         .filter_map(|i| {
             let (a, b) = (lp[i], lp[(i + 1) % n]);
             let len = (b.x - a.x).hypot(b.y - a.y);
-            (len > min_len).then(|| {
-                (
-                    (0.5 * (a.x + b.x) - from.x).hypot(0.5 * (a.y + b.y) - from.y),
-                    i,
-                )
-            })
+            (len > min_len).then(|| ((0.5 * (a.x + b.x) - from.x).hypot(0.5 * (a.y + b.y) - from.y), i))
         })
         .collect();
     out.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
@@ -73,10 +68,5 @@ pub(super) fn walk(lp: &[Point2], i: usize, overlap: f64) -> Option<Walk> {
     if guard > 2 * n {
         return None;
     }
-    Some(Walk {
-        pts,
-        start,
-        t_start,
-        t_end,
-    })
+    Some(Walk { pts, start, t_start, t_end })
 }

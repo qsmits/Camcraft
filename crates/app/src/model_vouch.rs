@@ -39,9 +39,7 @@ pub fn checked_by(by: &str) -> Result<String, String> {
         return Err("the name of who vouches must be one line of plain text".into());
     }
     if by.chars().count() > MAX_BY {
-        return Err(format!(
-            "the name of who vouches must be at most {MAX_BY} characters"
-        ));
+        return Err(format!("the name of who vouches must be at most {MAX_BY} characters"));
     }
     Ok(by.to_string())
 }
@@ -50,9 +48,7 @@ pub fn checked_by(by: &str) -> Result<String, String> {
 /// writer's own checks; everything a person reads goes through [`by_of`].
 #[must_use]
 pub fn record_of(world: &World, entity: &Entity) -> Option<FidelityVouched> {
-    entity
-        .entity_view(world)
-        .try_get::<&FidelityVouched>(|v| v.clone())
+    entity.entity_view(world).try_get::<&FidelityVouched>(|v| v.clone())
 }
 
 /// Who vouched for the mesh `entity` holds now; `None` when nobody did, or
@@ -60,8 +56,7 @@ pub fn record_of(world: &World, entity: &Entity) -> Option<FidelityVouched> {
 #[must_use]
 pub fn by_of(world: &World, entity: &Entity) -> Option<String> {
     let record = record_of(world, entity)?;
-    let live = record.rev == model::rev_of(world, entity)
-        && crate::model_fidelity::chord_of(world, entity).is_none();
+    let live = record.rev == model::rev_of(world, entity) && crate::model_fidelity::chord_of(world, entity).is_none();
     live.then_some(record.by).filter(|by| !by.is_empty())
 }
 
@@ -82,9 +77,7 @@ pub fn set(world: &World, entity: &Entity, record: Option<FidelityVouched>) {
 /// The plain-words line the model page shows for a vouched mesh.
 #[must_use]
 pub fn summary(by: &str) -> String {
-    format!(
-        "Fidelity vouched for by {by}: gouge checks read this mesh as exact. Undo, or a fresh import, ends that."
-    )
+    format!("Fidelity vouched for by {by}: gouge checks read this mesh as exact. Undo, or a fresh import, ends that.")
 }
 
 /// The same facts for MCP and the script API.

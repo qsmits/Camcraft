@@ -24,8 +24,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::gjk::{V, add, cross, dot, scale, sub};
-use super::{FixtureMesh, key};
+use super::gjk::{add, cross, dot, scale, sub, V};
+use super::{key, FixtureMesh};
 
 /// How far from the facet its two sides are read, in pads of the mesh.
 const PADS: f64 = 1e3;
@@ -107,9 +107,7 @@ impl FixtureMesh {
         for (i, t) in self.tris.iter().enumerate() {
             let [a, b, c] = t.map(key);
             for (p, q) in [(a, b), (b, c), (c, a)] {
-                let j = *first
-                    .entry(if p < q { (p, q) } else { (q, p) })
-                    .or_insert(i);
+                let j = *first.entry(if p < q { (p, q) } else { (q, p) }).or_insert(i);
                 let (from, to) = (root(&mut up, i), root(&mut up, j));
                 if let Some(slot) = up.get_mut(from) {
                     *slot = to;
@@ -121,11 +119,7 @@ impl FixtureMesh {
         let mut balance: HashMap<usize, f64> = HashMap::new();
         for (i, t) in self.tris.iter().enumerate() {
             let Some((n, l)) = normal(t) else { continue };
-            let signed = if self.is_empty_at(t, (n, l), reach) {
-                l
-            } else {
-                -l
-            };
+            let signed = if self.is_empty_at(t, (n, l), reach) { l } else { -l };
             *balance.entry(root(&mut up, i)).or_insert(0.0) += signed;
         }
         balance.values().any(|&b| b > 0.0)

@@ -62,10 +62,7 @@ fn resolve_auto<'a>(
     incoming: &'a LoadedPiece,
 ) -> Result<(&'a BodyCsys, &'a BodyCsys), String> {
     if incoming.csys.is_empty() {
-        return Err(format!(
-            "piece '{}' has no named coordinate systems to mate by",
-            incoming.source
-        ));
+        return Err(format!("piece '{}' has no named coordinate systems to mate by", incoming.source));
     }
     if !range.clone().any(|i| !existing[i].csys.is_empty()) {
         return Err(format!(
@@ -130,19 +127,14 @@ fn find_target_by_name<'a>(
     range: Range<usize>,
     wanted: &str,
 ) -> Result<&'a BodyCsys, String> {
-    match collect_target_matches(existing, range.clone(), |c| name_matches(&c.name, wanted))
-        .as_slice()
-    {
+    match collect_target_matches(existing, range.clone(), |c| name_matches(&c.name, wanted)).as_slice() {
         [(_, c)] => Ok(*c),
         [] => Err(format!(
             "target coordinate system '{wanted}' not found on tool '{tool_name}' (available: [{}])",
             describe_existing(existing, range)
         )),
         many => {
-            let locs: Vec<String> = many
-                .iter()
-                .map(|(i, c)| format!("piece[{i}].{}", c.name))
-                .collect();
+            let locs: Vec<String> = many.iter().map(|(i, c)| format!("piece[{i}].{}", c.name)).collect();
             Err(format!(
                 "ambiguous target coordinate system '{wanted}' on tool '{tool_name}' ({}); specify target_piece",
                 locs.join(", ")
@@ -151,15 +143,8 @@ fn find_target_by_name<'a>(
     }
 }
 
-fn find_piece_by_name<'a>(
-    source: &str,
-    csys: &'a [BodyCsys],
-    wanted: &str,
-) -> Result<&'a BodyCsys, String> {
-    let hits: Vec<&BodyCsys> = csys
-        .iter()
-        .filter(|c| name_matches(&c.name, wanted))
-        .collect();
+fn find_piece_by_name<'a>(source: &str, csys: &'a [BodyCsys], wanted: &str) -> Result<&'a BodyCsys, String> {
+    let hits: Vec<&BodyCsys> = csys.iter().filter(|c| name_matches(&c.name, wanted)).collect();
     match hits.as_slice() {
         [c] => Ok(*c),
         [] => Err(format!(
@@ -179,11 +164,7 @@ fn find_complementary_target<'a>(
     range: Range<usize>,
     pc: &BodyCsys,
 ) -> Result<&'a BodyCsys, String> {
-    match collect_target_matches(existing, range.clone(), |c| {
-        is_complementary(c.role, pc.role)
-    })
-    .as_slice()
-    {
+    match collect_target_matches(existing, range.clone(), |c| is_complementary(c.role, pc.role)).as_slice() {
         [(_, c)] => Ok(*c),
         [] => Err(format!(
             "no complementary coordinate system on tool '{tool_name}' for '{}' ({}) (available: [{}])",
@@ -192,10 +173,7 @@ fn find_complementary_target<'a>(
             describe_existing(existing, range)
         )),
         many => {
-            let locs: Vec<String> = many
-                .iter()
-                .map(|(i, c)| format!("piece[{i}].{}", c.name))
-                .collect();
+            let locs: Vec<String> = many.iter().map(|(i, c)| format!("piece[{i}].{}", c.name)).collect();
             Err(format!(
                 "ambiguous target coordinate system for '{}' ({}); specify target_piece and target_csys",
                 pc.name,
@@ -205,15 +183,8 @@ fn find_complementary_target<'a>(
     }
 }
 
-fn find_complementary_piece<'a>(
-    source: &str,
-    csys: &'a [BodyCsys],
-    tc: &BodyCsys,
-) -> Result<&'a BodyCsys, String> {
-    let hits: Vec<&BodyCsys> = csys
-        .iter()
-        .filter(|c| is_complementary(tc.role, c.role))
-        .collect();
+fn find_complementary_piece<'a>(source: &str, csys: &'a [BodyCsys], tc: &BodyCsys) -> Result<&'a BodyCsys, String> {
+    let hits: Vec<&BodyCsys> = csys.iter().filter(|c| is_complementary(tc.role, c.role)).collect();
     match hits.as_slice() {
         [c] => Ok(*c),
         [] => Err(format!(
@@ -244,21 +215,12 @@ fn describe_list(csys: &[BodyCsys]) -> String {
     if csys.is_empty() {
         return "none".into();
     }
-    csys.iter()
-        .map(|c| c.name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ")
+    csys.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ")
 }
 
 fn describe_existing(existing: &[BodyPiece], range: Range<usize>) -> String {
     range
-        .map(|i| {
-            format!(
-                "piece[{i}] ({}): {}",
-                existing[i].source,
-                describe_list(&existing[i].csys)
-            )
-        })
+        .map(|i| format!("piece[{i}] ({}): {}", existing[i].source, describe_list(&existing[i].csys)))
         .collect::<Vec<_>>()
         .join("; ")
 }

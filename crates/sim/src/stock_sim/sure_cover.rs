@@ -43,15 +43,7 @@ enum Track {
 
 impl<'a> SureCuts<'a> {
     pub(crate) fn of(ops: &[SimOp<'a>]) -> Self {
-        Self(
-            ops.iter()
-                .map(|op| Op {
-                    moves: op.moves,
-                    discs: discs(op),
-                    runs: op.moves.chunks(RUN).map(box_of).collect(),
-                })
-                .collect(),
-        )
+        Self(ops.iter().map(|op| Op { moves: op.moves, discs: discs(op), runs: op.moves.chunks(RUN).map(box_of).collect() }).collect())
     }
 
     /// Each way of a disc at or under the height `tip` that comes nearer to `c`
@@ -63,21 +55,11 @@ impl<'a> SureCuts<'a> {
             let far = r + widest;
             let moves = op.moves.get(..count).unwrap_or(op.moves);
             for (run, [x0, x1, y0, y1, low]) in moves.chunks(RUN).zip(&op.runs) {
-                if *low > tip
-                    || c.x < x0 - far
-                    || c.x > x1 + far
-                    || c.y < y0 - far
-                    || c.y > y1 + far
-                {
+                if *low > tip || c.x < x0 - far || c.x > x1 + far || c.y < y0 - far || c.y > y1 + far {
                     continue;
                 }
                 for m in run.iter().filter(|m| cuts(m)) {
-                    let ways = op.discs.iter().filter_map(|&(rho, rise)| {
-                        Some(Way {
-                            track: track(m, tip - rise)?,
-                            rho,
-                        })
-                    });
+                    let ways = op.discs.iter().filter_map(|&(rho, rise)| Some(Way { track: track(m, tip - rise)?, rho }));
                     out.extend(ways.filter(|w| w.meets(c, r)));
                 }
             }
@@ -89,41 +71,17 @@ impl<'a> SureCuts<'a> {
 /// Whether this read knows the cut of `m`: an upright tool on a line or on an arc
 /// in XY. A move left out only keeps stock.
 fn cuts(m: &Move) -> bool {
-    m.kind != MoveKind::Rapid
-        && m.is_finite()
-        && m.rotary.is_none()
-        && m.axis.is_none_or(|a| is_vertical(&a))
-        && m.arc.is_none_or(|a| a.plane.is_xy())
+    m.kind != MoveKind::Rapid && m.is_finite() && m.rotary.is_none() && m.axis.is_none_or(|a| is_vertical(&a)) && m.arc.is_none_or(|a| a.plane.is_xy())
 }
 
 fn box_of(run: &[Move]) -> [f64; 5] {
-    run.iter().filter(|m| cuts(m)).fold(
-        [
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-        ],
-        |b, m| {
-            let (x0, x1, y0, y1) = match m.arc.and_then(|arc| ArcSweep::of(m, arc)) {
-                Some(s) => s.bbox(),
-                None => (
-                    m.from.x.min(m.to.x),
-                    m.from.x.max(m.to.x),
-                    m.from.y.min(m.to.y),
-                    m.from.y.max(m.to.y),
-                ),
-            };
-            [
-                b[0].min(x0),
-                b[1].max(x1),
-                b[2].min(y0),
-                b[3].max(y1),
-                b[4].min(m.from.z).min(m.to.z),
-            ]
-        },
-    )
+    run.iter().filter(|m| cuts(m)).fold([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY], |b, m| {
+        let (x0, x1, y0, y1) = match m.arc.and_then(|arc| ArcSweep::of(m, arc)) {
+            Some(s) => s.bbox(),
+            None => (m.from.x.min(m.to.x), m.from.x.max(m.to.x), m.from.y.min(m.to.y), m.from.y.max(m.to.y)),
+        };
+        [b[0].min(x0), b[1].max(x1), b[2].min(y0), b[3].max(y1), b[4].min(m.from.z).min(m.to.z)]
+    })
 }
 
 /// The part of `m` with its tip at or under `z`: Z is linear along a line and
@@ -172,8 +130,7 @@ impl Way {
 
     /// Whether a straight way cuts the hull of `points`: the area that it cuts has no hollow side. An arc says no.
     pub(crate) fn covers_hull(&self, points: &[Point2]) -> bool {
-        matches!(self.track, Track::Line(..))
-            && points.iter().all(|p| self.distance(*p) <= self.rho + FLUSH)
+        matches!(self.track, Track::Line(..)) && points.iter().all(|p| self.distance(*p) <= self.rho + FLUSH)
     }
 
     /// Whether it cuts a part of that disc.

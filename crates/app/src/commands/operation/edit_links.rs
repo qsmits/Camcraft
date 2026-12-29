@@ -8,10 +8,7 @@ use crate::operation::SrcRef;
 use crate::schema::Operation;
 
 use super::edit::validate_spindle_rpm;
-use super::gates::{
-    area_gate, heights_gate, rotary_radial_gate, slot_gate, tool_door, tool_gate, valid_src,
-    wire_gate,
-};
+use super::gates::{area_gate, heights_gate, rotary_radial_gate, slot_gate, tool_door, tool_gate, valid_src, wire_gate};
 
 /// Retarget an operation (tool or source). Same staleness story as a
 /// parameter edit: the cache survives, the stamp drops.
@@ -52,9 +49,7 @@ impl EditOperationLinks {
                 // #890: the new tool's row for the document material
                 // seeds the op's milling feed; #2598: a Drill or Thread
                 // op takes the new tool's stated feed (same undo step).
-                if let Some(t) =
-                    model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))
-                {
+                if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
                     // #5172: a tool that spins no spindle drops the
                     // operation's speed override; a spinning tool must
                     // accept the override that the operation keeps.
@@ -68,17 +63,7 @@ impl EditOperationLinks {
                         &t,
                         crate::stock_material::in_force(world, prev.setup.as_deref()),
                         crate::cutting::material_of(world),
-                    )
-                    .or_else(|| {
-                        crate::turn_feed::on_tool_change(
-                            world,
-                            prev.setup.as_deref(),
-                            &next.params,
-                            next.spindle_rpm,
-                            &prev.tool,
-                            &t,
-                        )
-                    }) {
+                    ).or_else(|| crate::turn_feed::on_tool_change(world, prev.setup.as_deref(), &next.params, next.spindle_rpm, &prev.tool, &t)) {
                         next.params = p;
                     }
                 }
@@ -100,8 +85,7 @@ impl EditOperationLinks {
             // is refused by name here. Params that never read the
             // selection pass exactly as before.
             let mut reads_sel = false;
-            next.params
-                .for_each_height(|h| reads_sel |= h.reference.is_selection());
+            next.params.for_each_height(|h| reads_sel |= h.reference.is_selection());
             if reads_sel {
                 heights_gate(world, prev.setup.as_deref(), &src, &next.params)?;
             }
@@ -119,19 +103,8 @@ impl EditOperationLinks {
             }
             next.src = src;
         }
-        let review = crate::commands::turn_places::Review::edit(
-            world,
-            name,
-            &prev,
-            &next,
-            Default::default(),
-        );
-        Ok(EditOperationLinks {
-            name: name.to_string(),
-            prev,
-            next,
-            review,
-        })
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, Default::default());
+        Ok(EditOperationLinks { name: name.to_string(), prev, next, review })
     }
 }
 

@@ -32,10 +32,7 @@ pub const CATALOGUE: &[StageSpec] = &[
     StageSpec {
         stage: Stage::Region,
         name: "Region",
-        inputs: &[
-            req("selection", PortType::Selection),
-            req("bounds", PortType::Bounds),
-        ],
+        inputs: &[req("selection", PortType::Selection), req("bounds", PortType::Bounds)],
         outputs: &[req("region", PortType::KernelRegion)],
         parameters: &[
             req("material", PortType::MaterialSide),
@@ -47,35 +44,23 @@ pub const CATALOGUE: &[StageSpec] = &[
     StageSpec {
         stage: Stage::Boundary,
         name: "Boundary",
-        inputs: &[
-            req("region", PortType::KernelRegion),
-            req("seed", PortType::Seed),
-        ],
+        inputs: &[req("region", PortType::KernelRegion), req("seed", PortType::Seed)],
         outputs: &[req("boundary_field", PortType::BoundaryField)],
         parameters: &[req("field_input", PortType::FieldInput)],
     },
     StageSpec {
         stage: Stage::Distance,
         name: "Distance",
-        inputs: &[
-            req("region", PortType::KernelRegion),
-            req("seed", PortType::Seed),
-        ],
+        inputs: &[req("region", PortType::KernelRegion), req("seed", PortType::Seed)],
         outputs: &[req("distance_field", PortType::DistanceField)],
         parameters: &[req("dist_input", PortType::DistInput)],
     },
     StageSpec {
         stage: Stage::Guide,
         name: "Guide",
-        inputs: &[
-            req("region", PortType::KernelRegion),
-            opt("boundary_field", PortType::BoundaryField),
-        ],
+        inputs: &[req("region", PortType::KernelRegion), opt("boundary_field", PortType::BoundaryField)],
         outputs: &[req("guides", PortType::GuideSet)],
-        parameters: &[
-            req("choice", PortType::GuideChoice),
-            req("tolerance", PortType::Length),
-        ],
+        parameters: &[req("choice", PortType::GuideChoice), req("tolerance", PortType::Length)],
     },
     StageSpec {
         stage: Stage::Order,
@@ -101,10 +86,7 @@ pub const CATALOGUE: &[StageSpec] = &[
             req("stock", PortType::StockRead),
         ],
         outputs: &[req("controlled", PortType::Controlled)],
-        parameters: &[
-            req("control", PortType::LoadControl),
-            req("tool_radius", PortType::Length),
-        ],
+        parameters: &[req("control", PortType::LoadControl), req("tool_radius", PortType::Length)],
     },
     StageSpec {
         stage: Stage::Hairpin,

@@ -144,11 +144,7 @@ pub(super) fn rings_cross(a: &[Point2], b: &[Point2]) -> Option<Point2> {
             }
         }
     }
-    if outside || !encloses(b, a) {
-        within
-    } else {
-        None
-    }
+    if outside || !encloses(b, a) { within } else { None }
 }
 
 /// Where segment a-b runs through the area closed by `ring`: the segment
@@ -167,20 +163,12 @@ pub(super) fn rings_cross(a: &[Point2], b: &[Point2]) -> Option<Point2> {
 /// from there is either outward (never inside, so clear) or over the slug
 /// (#814 review).
 #[must_use]
-pub(super) fn crosses_area(
-    a: Point2,
-    b: Point2,
-    ring: &[Point2],
-    departing: bool,
-) -> Option<Point2> {
+pub(super) fn crosses_area(a: Point2, b: Point2, ring: &[Point2], departing: bool) -> Option<Point2> {
     if ring.len() < 3 {
         return None;
     }
     let skip = usize::from(departing && inside(a, ring));
-    piece_midpoints(a, b, ring)
-        .into_iter()
-        .skip(skip)
-        .find(|mid| inside(*mid, ring))
+    piece_midpoints(a, b, ring).into_iter().skip(skip).find(|mid| inside(*mid, ring))
 }
 
 /// The midpoints of the pieces a-b falls into when split at every
@@ -213,11 +201,7 @@ fn piece_midpoints(a: Point2, b: Point2, ring: &[Point2]) -> Vec<Point2> {
 fn param(a: Point2, b: Point2, q: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    if l2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
+    if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 }
 }
 
 /// Is `p` on the ring itself (within [`SAME`] of an edge)?
@@ -232,14 +216,8 @@ fn cross(o: Point2, a: Point2, b: Point2) -> f64 {
 
 /// Segments a-b and c-d cut through each other (no endpoint on the other).
 fn proper(a: Point2, b: Point2, c: Point2, d: Point2) -> bool {
-    let (d1, d2, d3, d4) = (
-        cross(c, d, a),
-        cross(c, d, b),
-        cross(a, b, c),
-        cross(a, b, d),
-    );
-    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
-        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
+    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
 }
 
 /// The crossing point of two segments known to cross properly.
@@ -257,11 +235,7 @@ fn meet(a: Point2, b: Point2, c: Point2, d: Point2) -> Point2 {
 pub(super) fn pt_seg(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     let (qx, qy) = (a.x + t * dx, a.y + t * dy);
     ((p.x - qx).powi(2) + (p.y - qy).powi(2)).sqrt()
 }
@@ -272,8 +246,5 @@ pub(super) fn seg_dist(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
     if proper(a, b, c, d) {
         return 0.0;
     }
-    pt_seg(a, c, d)
-        .min(pt_seg(b, c, d))
-        .min(pt_seg(c, a, b))
-        .min(pt_seg(d, a, b))
+    pt_seg(a, c, d).min(pt_seg(b, c, d)).min(pt_seg(c, a, b)).min(pt_seg(d, a, b))
 }

@@ -40,11 +40,7 @@ pub const URDF: &str = r#"<?xml version="1.0"?>
 /// The `.mch` text with `urdf` as the last entry of `kinematics.default`
 /// (empty: no block).
 pub fn mch(urdf: &str) -> String {
-    let block = if urdf.is_empty() {
-        String::new()
-    } else {
-        format!(",\n    {urdf}")
-    };
+    let block = if urdf.is_empty() { String::new() } else { format!(",\n    {urdf}") };
     format!(
         r#"{{
   "general": {{ "model": "Test gantry URDF", "vendor": "Camcraft", "kind": "mill" }},
@@ -78,24 +74,10 @@ pub type Tri = [[f64; 3]; 3];
 /// The 12 outward triangles of the box `lo..hi`.
 pub fn box_tris(lo: [f64; 3], hi: [f64; 3]) -> Vec<Tri> {
     let c = |i: usize| -> [f64; 3] {
-        [
-            if i & 1 == 1 { hi[0] } else { lo[0] },
-            if i & 2 == 2 { hi[1] } else { lo[1] },
-            if i & 4 == 4 { hi[2] } else { lo[2] },
-        ]
+        [if i & 1 == 1 { hi[0] } else { lo[0] }, if i & 2 == 2 { hi[1] } else { lo[1] }, if i & 4 == 4 { hi[2] } else { lo[2] }]
     };
-    let quads = [
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-    ];
-    quads
-        .iter()
-        .flat_map(|q| [[c(q[0]), c(q[1]), c(q[2])], [c(q[0]), c(q[2]), c(q[3])]])
-        .collect()
+    let quads = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+    quads.iter().flat_map(|q| [[c(q[0]), c(q[1]), c(q[2])], [c(q[0]), c(q[2]), c(q[3])]]).collect()
 }
 
 /// A binary STL of `tris` (metres).
@@ -125,17 +107,13 @@ impl Mill {
 
     /// The fixture with `mch` and `urdf` as the two texts.
     pub fn with(tag: &str, mch: &str, urdf: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("cc-simview-urdf-{}-{tag}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cc-simview-urdf-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("models")).expect("the fixture folder is made");
         let m = Self(dir);
         m.write("mill.mch", mch.as_bytes());
         m.write("models/gantry.urdf", urdf.as_bytes());
-        m.write(
-            "models/spindle.stl",
-            &binary_stl(&box_tris([-0.04, -0.04, 0.0], [0.04, 0.04, 0.05])),
-        );
+        m.write("models/spindle.stl", &binary_stl(&box_tris([-0.04, -0.04, 0.0], [0.04, 0.04, 0.05])));
         m
     }
 

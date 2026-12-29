@@ -62,18 +62,11 @@ pub(super) fn walk(
     let cert = room.map(Cert::Region);
     if forced {
         if cert.is_none() {
-            return Err(
-                GenError::Invalid("cannot certify the circular entry region".into())
-                    .with_ghost_moves(b.moves()),
-            );
+            return Err(GenError::Invalid("cannot certify the circular entry region".into()).with_ghost_moves(b.moves()));
         }
-        b.note_once(&format!(
-            "{PASS_START_NOTE} {}: the first ring can cut the full tool width in solid stock",
-            p.pass_start.label()
-        ));
+        b.note_once(&format!("{PASS_START_NOTE} {}: the first ring can cut the full tool width in solid stock", p.pass_start.label()));
     }
-    let mut links = RingLinks::new(None, p.tool_diameter * 0.5, None)
-        .map_err(|e| e.with_ghost_moves(b.moves()))?;
+    let mut links = RingLinks::new(None, p.tool_diameter * 0.5, None).map_err(|e| e.with_ghost_moves(b.moves()))?;
     links.circular = Some(CircularDisk {
         center: p.center,
         radius: rc,
@@ -89,15 +82,7 @@ pub(super) fn walk(
         _ => None,
     };
     if lead.is_none() && !rings.has_exit() {
-        run_level_walks(
-            b,
-            passes,
-            &zs,
-            &motion,
-            Some(runs),
-            cert.as_ref(),
-            cert.as_ref(),
-        );
+        run_level_walks(b, passes, &zs, &motion, Some(runs), cert.as_ref(), cert.as_ref());
         return Ok(());
     }
     // A lead-out is stated, or an exit pick changes the last level: the
@@ -109,17 +94,7 @@ pub(super) fn walk(
     for (i, &z) in zs.iter().enumerate() {
         let finale = i + 1 == zs.len();
         let (lp, lr) = rings.level(finale);
-        walk_one_level(
-            b,
-            z,
-            &lp,
-            Some(&lr),
-            &motion,
-            cert.as_ref(),
-            cert.as_ref(),
-            None,
-            &mut ws,
-        );
+        walk_one_level(b, z, &lp, Some(&lr), &motion, cert.as_ref(), cert.as_ref(), None, &mut ws);
         if let Some(length) = lead {
             ws.st.feed_up = circular_exit::leave(b, p, length, rc, z, &motion, !stays || finale);
         }
@@ -165,23 +140,13 @@ pub(in super::super) fn ring_link(
     }
     let arc_c = Point2::new(0.5 * (at.x + e.x), 0.5 * (at.y + e.y));
     let pts = half_arc_samples(at, e, arc_c, disk.climb, (0.25 * r).min(0.25 * r_arc));
-    if rl
-        .fixtures
-        .as_ref()
-        .is_some_and(|f| pts.iter().any(|&q| f.contains(q)))
-    {
+    if rl.fixtures.as_ref().is_some_and(|f| pts.iter().any(|&q| f.contains(q))) {
         return Err(HITS_FIXTURE);
     }
-    if !pts
-        .iter()
-        .all(|&q| dist(q, disk.center) <= disk.radius + 1e-6)
-    {
+    if !pts.iter().all(|&q| dist(q, disk.center) <= disk.radius + 1e-6) {
         return Err(CUTS_PART);
     }
-    if pts
-        .windows(2)
-        .any(|w| chord_hits_plan(w[0], w[1], level_cuts))
-    {
+    if pts.windows(2).any(|w| chord_hits_plan(w[0], w[1], level_cuts)) {
         return Err(CROSSES_CUT);
     }
     let reach = r * SWATH / (1.0 - plunge_law::CORE);
@@ -191,13 +156,7 @@ pub(in super::super) fn ring_link(
     {
         return Err(UNCUT_STOCK);
     }
-    b.push_arc(
-        MoveKind::Feed,
-        Point3::new(e.x, e.y, z),
-        Some(m.feed),
-        arc_c,
-        disk.climb,
-    );
+    b.push_arc(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(m.feed), arc_c, disk.climb);
     Ok(pts)
 }
 
@@ -236,14 +195,7 @@ pub(in super::super) fn plan_helix(
             // whenever 2*r - rho <= rc).
             let c = Point2::new(lattice(e.x - r * ux), lattice(e.y - r * uy));
             if helix_fits_disk(e, c, disk.center, disk.radius) {
-                return Ok(Hel {
-                    start: e,
-                    center: c,
-                    turns,
-                    r,
-                    from,
-                    link_arc: None,
-                });
+                return Ok(Hel { start: e, center: c, turns, r, from, link_arc: None });
             }
             // Concentric fallback when 2*r - rho > rc: ends on the opposite ray
             // and joins `e` via a tangent half-circle only when the band
@@ -256,9 +208,7 @@ pub(in super::super) fn plan_helix(
                 let start = Point2::new(disk.center.x - r * ux, disk.center.y - r * uy);
                 let c = Point2::new(lattice(disk.center.x), lattice(disk.center.y));
                 let arc_c = Point2::new(0.5 * (start.x + e.x), 0.5 * (start.y + e.y));
-                if helix_fits_disk(start, c, disk.center, disk.radius)
-                    && dist(start, e) >= MIN_ARC_CHORD
-                {
+                if helix_fits_disk(start, c, disk.center, disk.radius) && dist(start, e) >= MIN_ARC_CHORD {
                     return Ok(Hel {
                         start,
                         center: c,
@@ -274,14 +224,7 @@ pub(in super::super) fn plan_helix(
             // ring tangent directly at `e` whenever `rho + 2*r <= rc`.
             let c = Point2::new(lattice(e.x + r * ux), lattice(e.y + r * uy));
             if helix_fits_disk(e, c, disk.center, disk.radius) {
-                return Ok(Hel {
-                    start: e,
-                    center: c,
-                    turns,
-                    r,
-                    from,
-                    link_arc: None,
-                });
+                return Ok(Hel { start: e, center: c, turns, r, from, link_arc: None });
             }
             // Opposite sense inside the rim: place the helix internally tangent
             // at `r_in < rho`, then connect `p_h -> e` by a `ring_ccw` S-turn
@@ -299,9 +242,7 @@ pub(in super::super) fn plan_helix(
                 let p_h = Point2::new(disk.center.x + r_in * ux, disk.center.y + r_in * uy);
                 let c = Point2::new(lattice(p_h.x - r * ux), lattice(p_h.y - r * uy));
                 let arc_c = Point2::new(0.5 * (p_h.x + e.x), 0.5 * (p_h.y + e.y));
-                if helix_fits_disk(p_h, c, disk.center, disk.radius)
-                    && dist(p_h, e) >= MIN_ARC_CHORD
-                {
+                if helix_fits_disk(p_h, c, disk.center, disk.radius) && dist(p_h, e) >= MIN_ARC_CHORD {
                     return Ok(Hel {
                         start: p_h,
                         center: c,
@@ -330,20 +271,8 @@ pub(in super::super) fn push_helix_link(
     z: f64,
     feed: f64,
 ) -> Cuts {
-    b.push_arc(
-        MoveKind::Feed,
-        Point3::new(e.x, e.y, z),
-        Some(feed),
-        arc_c,
-        arc_ccw,
-    );
-    vec![half_arc_samples(
-        start,
-        e,
-        arc_c,
-        arc_ccw,
-        (0.25 * dist(start, e)).max(0.05),
-    )]
+    b.push_arc(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(feed), arc_c, arc_ccw);
+    vec![half_arc_samples(start, e, arc_c, arc_ccw, (0.25 * dist(start, e)).max(0.05))]
 }
 
 /// Check that a flat Circular helix and its planned tangent link arc clear all
@@ -366,24 +295,9 @@ pub(in super::super) fn helix_link_clears_prior(
     }
     let a = &m.links.approach;
     let mut probe = PathBuilder::new(Point3::new(start.x, start.y, from));
-    helix_about(
-        &mut probe,
-        start,
-        center,
-        from,
-        z,
-        turns,
-        a.descent_feed(m.feed),
-        !a.helix_cw,
-    );
+    helix_about(&mut probe, start, center, from, z, turns, a.descent_feed(m.feed), !a.helix_cw);
     if let Some(e) = e {
-        probe.push_arc(
-            MoveKind::Feed,
-            Point3::new(e.x, e.y, z),
-            Some(a.lead_feed(m.feed)),
-            arc_c,
-            arc_ccw,
-        );
+        probe.push_arc(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(a.lead_feed(m.feed)), arc_c, arc_ccw);
     }
     !super::super::arc_cross::moves_cross_prior(probe.moves(), prior)
 }
@@ -391,18 +305,12 @@ pub(in super::super) fn helix_link_clears_prior(
 /// Check that the lattice-snapped half-turns of a helix about `center` starting
 /// at `start` clear [`MIN_ARC_CHORD`] and stay wholly inside the disk `(axis, rc)`.
 fn helix_fits_disk(start: Point2, center: Point2, axis: Point2, rc: f64) -> bool {
-    let far = Point2::new(
-        lattice(2.0 * center.x - start.x),
-        lattice(2.0 * center.y - start.y),
-    );
+    let far = Point2::new(lattice(2.0 * center.x - start.x), lattice(2.0 * center.y - start.y));
     let near = Point2::new(lattice(start.x), lattice(start.y));
     if ![start, near].iter().all(|&p| dist(p, far) >= MIN_ARC_CHORD) {
         return false;
     }
-    let orbit = [start, near, far]
-        .iter()
-        .map(|&p| dist(p, center))
-        .fold(0.0, f64::max);
+    let orbit = [start, near, far].iter().map(|&p| dist(p, center)).fold(0.0, f64::max);
     dist(center, axis) + orbit <= rc + 1e-6
 }
 

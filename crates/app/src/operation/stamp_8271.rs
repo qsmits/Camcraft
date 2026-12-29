@@ -22,12 +22,7 @@ fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
 }
 
 /// Write the #8271 salt into `h` where [`applies`] holds.
-pub(in crate::operation) fn write(
-    world: &World,
-    tool_name: &str,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, tool_name, params) {
         h.write(b"face-flat-rest-8271");
     }
@@ -61,23 +56,9 @@ mod tests {
     fn a_bull_nose_face_cache_saved_before_8271_reads_stale_and_no_other() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        let flat = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-1000-4FL")
-            .map(|(_, t)| t)
-            .expect("end mill");
-        let bull = Tool {
-            kind: ToolKind::BullNose,
-            corner_r: 1.0,
-            ..flat.clone()
-        };
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        let flat = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("end mill");
+        let bull = Tool { kind: ToolKind::BullNose, corner_r: 1.0, ..flat.clone() };
         for (name, tool) in [("Flat", flat), ("Bull", bull)] {
             h.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
         }
@@ -91,10 +72,7 @@ mod tests {
             };
             stamp(true) != stamp(false)
         };
-        assert!(
-            moved("Bull", OpType::Face),
-            "the note can be missing: stale"
-        );
+        assert!(moved("Bull", OpType::Face), "the note can be missing: stale");
         assert!(!moved("Flat", OpType::Face), "a square end mill: kept");
         assert!(!moved("Bull", OpType::Pocket), "another kind: kept");
     }

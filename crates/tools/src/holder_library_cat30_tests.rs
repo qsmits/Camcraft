@@ -2,7 +2,7 @@
 //! (docs/decisions/3919-standard-holders-5.md) and draw the flange
 //! whole, at the gauge line's standoff.
 
-use super::super::{Clamp, HolderEntry, find, library};
+use super::super::{find, library, Clamp, HolderEntry};
 use super::*;
 use crate::spun::SpunProfile;
 
@@ -11,18 +11,11 @@ fn entry(name: &str) -> HolderEntry {
 }
 
 fn close(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(p, q)| (p.0 - q.0).abs() < 1e-9 && (p.1 - q.1).abs() < 1e-9)
+    a.len() == b.len() && a.iter().zip(b).all(|(p, q)| (p.0 - q.0).abs() < 1e-9 && (p.1 - q.1).abs() < 1e-9)
 }
 
 fn names() -> Vec<String> {
-    library()
-        .into_iter()
-        .filter(|e| e.taper == Some(CAT30) && !matches!(e.clamp, Clamp::DrillChuck { .. }))
-        .map(|e| e.name())
-        .collect()
+    library().into_iter().filter(|e| e.taper == Some(CAT30) && !matches!(e.clamp, Clamp::DrillChuck { .. })).map(|e| e.name()).collect()
 }
 
 /// The dimension table, as recorded (mm): 1.250 in gauge, 1.812 in
@@ -30,12 +23,7 @@ fn names() -> Vec<String> {
 #[test]
 fn the_cat30_taper_matches_the_recorded_table() {
     let t = CAT30;
-    assert_eq!(
-        (
-            t.name, t.gauge_d, t.flange_d, t.standoff, t.flange_t, t.ring
-        ),
-        ("CAT30", 31.75, 46.0248, 3.175, 15.875, "flange")
-    );
+    assert_eq!((t.name, t.gauge_d, t.flange_d, t.standoff, t.flange_t, t.ring), ("CAT30", 31.75, 46.0248, 3.175, 15.875, "flange"));
     assert!((t.gauge_d - 1.250 * 25.4).abs() < 1e-9 && (t.flange_d - 1.812 * 25.4).abs() < 1e-9);
     assert!((t.standoff - 0.125 * 25.4).abs() < 1e-9);
     assert!((t.front_face() - 0.750 * 25.4).abs() < 1e-9, "0.750 in");
@@ -60,25 +48,9 @@ fn the_cat30_entries_are_listed() {
         "CAT30 Weldon 16 mm",
     ];
     assert_eq!(names(), want.map(String::from));
-    assert!(
-        library()
-            .iter()
-            .filter(|e| e.taper == Some(CAT30) && !matches!(e.clamp, Clamp::DrillChuck { .. }))
-            .all(|e| (e.gauge_len - 60.0).abs() < 1e-9)
-    );
-    assert!(
-        library()
-            .iter()
-            .filter(|e| e.taper == Some(CAT30))
-            .all(|e| !matches!(e.clamp, Clamp::Shrink { .. }))
-    );
-    for gone in [
-        "CAT30 ER11",
-        "CAT30 ER40",
-        "CAT30 ER50",
-        "CAT30 Weldon 5/8 in",
-        "CAT30 Weldon 20 mm",
-    ] {
+    assert!(library().iter().filter(|e| e.taper == Some(CAT30) && !matches!(e.clamp, Clamp::DrillChuck { .. })).all(|e| (e.gauge_len - 60.0).abs() < 1e-9));
+    assert!(library().iter().filter(|e| e.taper == Some(CAT30)).all(|e| !matches!(e.clamp, Clamp::Shrink { .. })));
+    for gone in ["CAT30 ER11", "CAT30 ER40", "CAT30 ER50", "CAT30 Weldon 5/8 in", "CAT30 Weldon 20 mm"] {
         assert!(find(gone).is_err(), "{gone}");
     }
 }
@@ -89,22 +61,17 @@ fn the_cat30_entries_are_listed() {
 #[test]
 fn the_cat30_er20_outline_is_the_table() {
     let e = entry("CAT30 ER20");
-    let zr: Vec<(f64, f64)> = e
-        .points(0.0, 60.0)
-        .expect("draws")
-        .iter()
-        .map(|p| (p.z, p.r))
-        .collect();
+    let zr: Vec<(f64, f64)> = e.points(0.0, 60.0).expect("draws").iter().map(|p| (p.z, p.r)).collect();
     let (gauge, front, fr, nr) = (60.0, 60.0 - 19.05, 46.0248 / 2.0, 17.5);
     let sr = (31.75 + 3.175 * 7.0 / 24.0) / 2.0;
     let want = [
         (0.0, 0.0),
-        (0.0, nr),               // nut face, Ø35
-        (19.5, nr),              // nut top, 19.5 long
-        (front - (fr - nr), nr), // body up to the flare foot
-        (front, fr),             // the flange front
-        (gauge - 3.175, fr),     // 0.625 in thick
-        (gauge - 3.175, sr),     // the standoff
+        (0.0, nr),                   // nut face, Ø35
+        (19.5, nr),                  // nut top, 19.5 long
+        (front - (fr - nr), nr),     // body up to the flare foot
+        (front, fr),                 // the flange front
+        (gauge - 3.175, fr),         // 0.625 in thick
+        (gauge - 3.175, sr),         // the standoff
         (gauge, sr),
         (gauge, 0.0), // the gauge line
     ];
@@ -118,21 +85,8 @@ fn the_cat30_er20_outline_is_the_table() {
 #[test]
 fn the_cat30_weldon_flange_sits_at_the_cat_standoff() {
     let e = entry("CAT30 Weldon 1/2 in");
-    let pts: Vec<(f64, f64)> = e
-        .points(0.0, 60.0)
-        .expect("draws")
-        .iter()
-        .map(|p| (p.z, p.r))
-        .collect();
+    let pts: Vec<(f64, f64)> = e.points(0.0, 60.0).expect("draws").iter().map(|p| (p.z, p.r)).collect();
     let fr = 46.0248 / 2.0;
-    assert!(
-        pts.iter()
-            .any(|p| (p.0 - (60.0 - 19.05)).abs() < 1e-9 && (p.1 - fr).abs() < 1e-9),
-        "{pts:?}"
-    );
-    assert!(
-        pts.iter()
-            .any(|p| (p.0 - (60.0 - 3.175)).abs() < 1e-9 && (p.1 - fr).abs() < 1e-9),
-        "{pts:?}"
-    );
+    assert!(pts.iter().any(|p| (p.0 - (60.0 - 19.05)).abs() < 1e-9 && (p.1 - fr).abs() < 1e-9), "{pts:?}");
+    assert!(pts.iter().any(|p| (p.0 - (60.0 - 3.175)).abs() < 1e-9 && (p.1 - fr).abs() < 1e-9), "{pts:?}");
 }

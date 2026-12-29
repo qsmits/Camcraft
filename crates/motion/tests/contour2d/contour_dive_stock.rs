@@ -104,19 +104,13 @@ fn partial_rim_overlap_and_missing_stock_still_refuse() {
 
     // Find the actual dive point from the passing run, then place stock so
     // the outer rim of the 25 mm radius disc clips the stock by ~5 mm.
-    let pass = contour(
-        &boss,
-        &non_cc_params(Entry3D::Plunge, lead, Some(boss.clone())),
-    )
-    .expect("passing baseline");
+    let pass = contour(&boss, &non_cc_params(Entry3D::Plunge, lead, Some(boss.clone())))
+        .expect("passing baseline");
     let dive = first_plunge_xy(&pass);
     let clipping_stock = box_region(dive.x - 30.0, dive.y - 30.0, dive.x - 20.0, dive.y + 30.0);
     let interior_stock = box_region(dive.x - 5.0, dive.y - 5.0, dive.x + 5.0, dive.y + 5.0);
 
-    for (label, stock) in [
-        ("rim_overlap", clipping_stock),
-        ("interior", interior_stock),
-    ] {
+    for (label, stock) in [("rim_overlap", clipping_stock), ("interior", interior_stock)] {
         for entry in [Entry3D::Plunge, Entry3D::Arc] {
             let err = contour(&boss, &non_cc_params(entry, lead, Some(stock.clone())))
                 .expect_err("overlapping stock must refuse")
@@ -131,10 +125,7 @@ fn partial_rim_overlap_and_missing_stock_still_refuse() {
     tabbed.tab_width = 10.0;
     tabbed.tab_height = 2.0;
     tabbed.links.level = Link::KeepDown;
-    assert!(
-        contour(&boss, &tabbed).is_ok(),
-        "tabbed dive outside stock passes"
-    );
+    assert!(contour(&boss, &tabbed).is_ok(), "tabbed dive outside stock passes");
     tabbed.stock_footprint = None;
     let err = contour(&boss, &tabbed)
         .expect_err("tabbed dive without stock refuses")

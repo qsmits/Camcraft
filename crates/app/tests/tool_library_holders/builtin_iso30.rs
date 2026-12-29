@@ -40,16 +40,10 @@ fn check_builtins(name: &str) {
             continue;
         }
         let id = format!("builtin:holder:{}", e.name());
-        let c = all
-            .iter()
-            .find(|c| c.component.id() == id)
-            .unwrap_or_else(|| panic!("'{id}' is not a built-in"));
-        let ComponentKind::AdaptiveItem { mcs, .. } = c.component.kind() else {
-            panic!("'{id}' is not an adaptive item")
-        };
+        let c = all.iter().find(|c| c.component.id() == id).unwrap_or_else(|| panic!("'{id}' is not a built-in"));
+        let ComponentKind::AdaptiveItem { mcs, .. } = c.component.kind() else { panic!("'{id}' is not an adaptive item") };
         assert_eq!(*mcs, code, "{id}");
-        let want =
-            ComponentGeometry::holder(&e, ADAPTIVE_PORT, e.gauge_len).expect("library geometry");
+        let want = ComponentGeometry::holder(&e, ADAPTIVE_PORT, e.gauge_len).expect("library geometry");
         assert_eq!(c.geometry, want, "{id}: geometry is the library outline");
         // The entry that a saved project names still resolves, unchanged.
         let again = holder_library::find(&e.name()).expect("entry resolves by name");

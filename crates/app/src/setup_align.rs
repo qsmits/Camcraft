@@ -42,9 +42,7 @@
 use flecs_ecs::core::EntityViewGet; // try_get is not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Entity, World};
 
-use crate::geometry::{
-    Aabb, Point3, Triangle, quat_conjugate, quat_mul, quat_rotate_point, transform_point,
-};
+use crate::geometry::{Aabb, Point3, Triangle, quat_conjugate, quat_mul, quat_rotate_point, transform_point};
 use crate::model;
 use crate::schema::{Location, SetupDef};
 
@@ -53,12 +51,8 @@ use crate::schema::{Location, SetupDef};
 #[must_use]
 pub fn stored(world: &World, setup: &str) -> Option<Location> {
     model::find_by_name(world, setup)
-        .and_then(|e| {
-            e.entity_view(world)
-                .try_get::<&SetupDef>(|d| d.part_alignment)
-        })
-        .flatten()
-        .and_then(crate::setup_relative::normalised) // a saved record of float dust turns nothing
+        .and_then(|e| e.entity_view(world).try_get::<&SetupDef>(|d| d.part_alignment))
+        .flatten().and_then(crate::setup_relative::normalised) // a saved record of float dust turns nothing
 }
 
 /// The alignment of a declared setup context: the effective setup's
@@ -126,9 +120,7 @@ pub fn part_off_problem(facets: &[Triangle], a: Option<Location>) -> Option<Stri
 /// Does any setup of the document hold the part aligned?
 #[must_use]
 pub fn any_aligned(world: &World) -> bool {
-    crate::setup::names(world)
-        .iter()
-        .any(|s| stored(world, s).is_some())
+    crate::setup::names(world).iter().any(|s| stored(world, s).is_some())
 }
 
 /// A part: a model that is not workholding. The only entities an
@@ -142,10 +134,7 @@ pub fn is_part(world: &World, entity: &Entity) -> bool {
 /// through the rigid transform `a`.
 #[must_use]
 pub fn compose(a: Location, l: Location) -> Location {
-    Location {
-        pos: transform_point(l.pos, a.pos, a.rot),
-        rot: quat_mul(a.rot, l.rot),
-    }
+    Location { pos: transform_point(l.pos, a.pos, a.rot), rot: quat_mul(a.rot, l.rot) }
 }
 
 /// The inverse rigid transform (unit rotation assumed - every stored
@@ -154,10 +143,7 @@ pub fn compose(a: Location, l: Location) -> Location {
 pub fn inverse(a: Location) -> Location {
     let rot = quat_conjugate(a.rot);
     let p = quat_rotate_point(rot, a.pos);
-    Location {
-        pos: Point3::new(-p.x, -p.y, -p.z),
-        rot,
-    }
+    Location { pos: Point3::new(-p.x, -p.y, -p.z), rot }
 }
 
 /// An entity's pose in a setup's frame: a part reads the setup's
@@ -189,13 +175,11 @@ pub fn facets_in(world: &World, entity: &Entity, declared: Option<&str>) -> Opti
     let loc = compose(a, model::transform_of(world, entity).unwrap_or_default());
     Some(
         tris.iter()
-            .map(|t| {
-                Triangle::new(
-                    transform_point(t.a, loc.pos, loc.rot),
-                    transform_point(t.b, loc.pos, loc.rot),
-                    transform_point(t.c, loc.pos, loc.rot),
-                )
-            })
+            .map(|t| Triangle::new(
+                transform_point(t.a, loc.pos, loc.rot),
+                transform_point(t.b, loc.pos, loc.rot),
+                transform_point(t.c, loc.pos, loc.rot),
+            ))
             .collect(),
     )
 }
@@ -241,9 +225,7 @@ pub fn solid_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
 /// by the collision laws, never measured as the part.
 #[must_use]
 pub fn part_aabb_in(world: &World, declared: Option<&str>) -> Option<Aabb> {
-    models_aabb_in(world, declared, Kept::Parts, |e| {
-        !model::is_fixture(world, e)
-    })
+    models_aabb_in(world, declared, Kept::Parts, |e| !model::is_fixture(world, e))
 }
 
 use memo::{Kept, models_aabb_in};
@@ -365,11 +347,7 @@ pub fn axis_quat(axis: usize, deg: f64) -> Option<[f64; 4]> {
 /// then Y, then Z (R = Rz * Ry * Rx, `quat_from_euler`'s order).
 #[must_use]
 pub fn rotation_from_angles(deg: [f64; 3]) -> Option<[f64; 4]> {
-    let [x, y, z] = [
-        axis_quat(0, deg[0])?,
-        axis_quat(1, deg[1])?,
-        axis_quat(2, deg[2])?,
-    ];
+    let [x, y, z] = [axis_quat(0, deg[0])?, axis_quat(1, deg[1])?, axis_quat(2, deg[2])?];
     Some(quat_mul(z, quat_mul(y, x)))
 }
 
@@ -385,8 +363,7 @@ pub fn is_identity_rot(q: [f64; 4]) -> bool {
 pub fn preset_of(rot: [f64; 4]) -> Option<AlignPreset> {
     AlignPreset::ALL.into_iter().find(|p| {
         // q^-1 * rot is the identity when they are the same turn.
-        rotation_from_angles(p.angles())
-            .is_some_and(|q| is_identity_rot(quat_mul(quat_conjugate(q), rot)))
+        rotation_from_angles(p.angles()).is_some_and(|q| is_identity_rot(quat_mul(quat_conjugate(q), rot)))
     })
 }
 
@@ -406,9 +383,7 @@ pub fn angles_of(a: Option<Location>) -> [f64; 3] {
 /// three angles - shared by the Setups page and the setup sheet.
 #[must_use]
 pub fn describe(a: Option<Location>) -> String {
-    let Some(loc) = a else {
-        return AlignPreset::AsModelled.label().to_owned();
-    };
+    let Some(loc) = a else { return AlignPreset::AsModelled.label().to_owned() };
     if let Some(p) = preset_of(loc.rot) {
         return p.label().to_owned();
     }
@@ -443,10 +418,7 @@ pub fn about_centre(rot: [f64; 4], c: Point3) -> Option<Location> {
         return None;
     }
     let rc = quat_rotate_point(rot, c);
-    Some(Location {
-        pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z),
-        rot,
-    })
+    Some(Location { pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z), rot })
 }
 
 /// The op kinds whose every world read is wired through this module's
@@ -455,24 +427,11 @@ fn verified_mill(params: &crate::operation::OpParams) -> bool {
     use crate::operation::OpParams;
     matches!(
         params,
-        OpParams::Face { .. }
-            | OpParams::Pocket { .. }
-            | OpParams::Contour { .. }
-            | OpParams::Adaptive2D { .. }
-            | OpParams::Offset2D { .. }
-            | OpParams::Trace { .. }
-            | OpParams::Engrave { .. }
-            | OpParams::Chamfer2D { .. }
-            | OpParams::Circular { .. }
-            | OpParams::TrochoidalSlot { .. }
-            | OpParams::Slot { .. }
-            | OpParams::Drill { .. }
-            | OpParams::Bore { .. }
-            | OpParams::Thread { .. }
-            | OpParams::Deburr { .. }
-            | OpParams::Pocket3D { .. }
-            | OpParams::Finish3D { .. }
-            | OpParams::Probe { .. }
+        OpParams::Face { .. } | OpParams::Pocket { .. } | OpParams::Contour { .. } | OpParams::Adaptive2D { .. }
+            | OpParams::Offset2D { .. } | OpParams::Trace { .. } | OpParams::Engrave { .. }
+            | OpParams::Chamfer2D { .. } | OpParams::Circular { .. } | OpParams::TrochoidalSlot { .. } | OpParams::Slot { .. }
+            | OpParams::Drill { .. } | OpParams::Bore { .. } | OpParams::Thread { .. } | OpParams::Deburr { .. }
+            | OpParams::Pocket3D { .. } | OpParams::Finish3D { .. } | OpParams::Probe { .. }
     )
 }
 
@@ -495,18 +454,10 @@ fn verified_turn(params: &crate::operation::OpParams) -> bool {
     use crate::operation::OpParams;
     matches!(
         params,
-        OpParams::Facing { .. }
-            | OpParams::ProfileRough { .. }
-            | OpParams::ProfileFinish { .. }
-            | OpParams::GrooveRough { .. }
-            | OpParams::GrooveFinish { .. }
-            | OpParams::Part { .. }
-            | OpParams::Threading { .. }
-            | OpParams::Chamfering { .. }
-            | OpParams::TaperTurning { .. }
-            | OpParams::MultiPassTurning { .. }
-            | OpParams::FormTurning { .. }
-            | OpParams::BoringTurning { .. }
+        OpParams::Facing { .. } | OpParams::ProfileRough { .. } | OpParams::ProfileFinish { .. }
+            | OpParams::GrooveRough { .. } | OpParams::GrooveFinish { .. } | OpParams::Part { .. }
+            | OpParams::Threading { .. } | OpParams::Chamfering { .. } | OpParams::TaperTurning { .. }
+            | OpParams::MultiPassTurning { .. } | OpParams::FormTurning { .. } | OpParams::BoringTurning { .. }
     )
 }
 
@@ -536,9 +487,7 @@ pub fn generation_problem(world: &World, op: &crate::schema::Operation) -> Optio
     let kind = crate::machine::kind_of_setup(world, Some(&setup));
     let name = crate::stock_sim::machine_kind_name(kind);
     if kind == crate::machine::Kind::Waterjet {
-        return Some(format!(
-            "{head} - an aligned part is not supported yet on a {name} machine"
-        ));
+        return Some(format!("{head} - an aligned part is not supported yet on a {name} machine"));
     }
     if !verified_for_machine(kind, &op.params) {
         let label = op.params.kind().info().label;
@@ -553,9 +502,7 @@ pub fn generation_problem(world: &World, op: &crate::schema::Operation) -> Optio
         ));
     }
     if op.params.tilt().is_some() {
-        return Some(format!(
-            "{head} - a tilted plane is not supported yet in an aligned setup"
-        ));
+        return Some(format!("{head} - a tilted plane is not supported yet in an aligned setup"));
     }
     // #1743 (3D) / #2210 (2D): the area controls of every verified kind
     // resolve in the setup frame - `boundary_ctx` reads the picks

@@ -12,7 +12,7 @@
 use std::f64::consts::FRAC_PI_2;
 
 use camcraft_sim::machine_model::urdf::{
-    AxisKind, UrdfAxis, UrdfJointType, UrdfLimit, UrdfOrigin, UrdfShape, read_urdf,
+    read_urdf, AxisKind, UrdfAxis, UrdfJointType, UrdfLimit, UrdfOrigin, UrdfShape,
 };
 
 const DOC: &str = r#"<?xml version="1.0"?>
@@ -57,71 +57,24 @@ fn reads_links_joints_and_geometry_as_the_file_states_them() {
 
     let base = &doc.links[0];
     assert_eq!(base.collisions.len(), 1);
-    assert_eq!(
-        base.collisions[0].origin,
-        UrdfOrigin {
-            xyz: [0.0, 0.0, -0.05],
-            rpy: [0.0, 0.0, FRAC_PI_2]
-        }
-    );
-    assert_eq!(
-        base.collisions[0].shape,
-        UrdfShape::Box {
-            size: [0.4, 0.3, 0.1]
-        }
-    );
-    assert_eq!(
-        base.visuals[0].shape,
-        UrdfShape::Mesh {
-            filename: "meshes/base.stl".into(),
-            scale: [1.0; 3]
-        }
-    );
+    assert_eq!(base.collisions[0].origin, UrdfOrigin { xyz: [0.0, 0.0, -0.05], rpy: [0.0, 0.0, FRAC_PI_2] });
+    assert_eq!(base.collisions[0].shape, UrdfShape::Box { size: [0.4, 0.3, 0.1] });
+    assert_eq!(base.visuals[0].shape, UrdfShape::Mesh { filename: "meshes/base.stl".into(), scale: [1.0; 3] });
 
     let slide = &doc.links[1];
-    assert_eq!(
-        slide.visuals[0].shape,
-        UrdfShape::Cylinder {
-            radius: 0.02,
-            length: 0.1
-        }
-    );
+    assert_eq!(slide.visuals[0].shape, UrdfShape::Cylinder { radius: 0.02, length: 0.1 });
     assert_eq!(slide.visuals[0].origin, UrdfOrigin::default());
     assert_eq!(slide.collisions.len(), 2);
-    assert_eq!(
-        slide.collisions[0].shape,
-        UrdfShape::Mesh {
-            filename: "meshes/slide.obj".into(),
-            scale: [0.001, 0.001, 0.002]
-        }
-    );
-    assert_eq!(
-        slide.collisions[1].shape,
-        UrdfShape::Sphere { radius: 0.01 }
-    );
+    assert_eq!(slide.collisions[0].shape, UrdfShape::Mesh { filename: "meshes/slide.obj".into(), scale: [0.001, 0.001, 0.002] });
+    assert_eq!(slide.collisions[1].shape, UrdfShape::Sphere { radius: 0.01 });
     assert!(doc.links[2].collisions.is_empty() && doc.links[2].visuals.is_empty());
 
     let x = &doc.joints[0];
-    assert_eq!(
-        (x.name.as_str(), &x.kind),
-        ("x_slide", &UrdfJointType::Prismatic)
-    );
+    assert_eq!((x.name.as_str(), &x.kind), ("x_slide", &UrdfJointType::Prismatic));
     assert_eq!((x.parent.as_str(), x.child.as_str()), ("base", "slide"));
-    assert_eq!(
-        x.origin,
-        UrdfOrigin {
-            xyz: [0.1, 0.2, 0.3],
-            rpy: [0.1, 0.2, 0.3]
-        }
-    );
+    assert_eq!(x.origin, UrdfOrigin { xyz: [0.1, 0.2, 0.3], rpy: [0.1, 0.2, 0.3] });
     assert_eq!(x.axis, [0.0, 0.0, 1.0]);
-    assert_eq!(
-        x.limit,
-        Some(UrdfLimit {
-            lower: -0.25,
-            upper: 0.5
-        })
-    );
+    assert_eq!(x.limit, Some(UrdfLimit { lower: -0.25, upper: 0.5 }));
 
     // The specification's defaults: axis 1 0 0, zero origin, no limit.
     let c = &doc.joints[1];
@@ -147,22 +100,13 @@ fn joint_types_keep_the_file_word() {
     }
     // An unstated <limit> bound is zero.
     let doc = read_urdf(&DOC.replace("lower=\"-0.25\" ", "")).expect("reads");
-    assert_eq!(
-        doc.joints[0].limit,
-        Some(UrdfLimit {
-            lower: 0.0,
-            upper: 0.5
-        })
-    );
+    assert_eq!(doc.joints[0].limit, Some(UrdfLimit { lower: 0.0, upper: 0.5 }));
 }
 
 #[test]
 fn an_axis_map_entry_defaults_to_sign_one_zero_zero_and_no_travel() {
     let a = UrdfAxis::new("X", AxisKind::Linear, "x_slide");
-    assert_eq!(
-        (a.letter.as_str(), a.kind, a.joint.as_deref()),
-        ("X", AxisKind::Linear, Some("x_slide"))
-    );
+    assert_eq!((a.letter.as_str(), a.kind, a.joint.as_deref()), ("X", AxisKind::Linear, Some("x_slide")));
     assert_eq!((a.sign, a.zero, a.travel), (1.0, 0.0, None));
 }
 
@@ -177,15 +121,9 @@ fn refused(text: &str, words: &[&str]) {
 
 #[test]
 fn unsafe_xml_refuses_by_name() {
-    let doctype = DOC.replace(
-        "<robot name",
-        "<!DOCTYPE robot [<!ENTITY x \"y\">]>\n<robot name",
-    );
+    let doctype = DOC.replace("<robot name", "<!DOCTYPE robot [<!ENTITY x \"y\">]>\n<robot name");
     refused(&doctype, &["<!DOCTYPE", "refused"]);
-    refused(
-        &DOC.replace("<link name=\"frame\"/>", "<!ENTITY x \"y\">"),
-        &["<!ENTITY", "refused"],
-    );
+    refused(&DOC.replace("<link name=\"frame\"/>", "<!ENTITY x \"y\">"), &["<!ENTITY", "refused"]);
     let deep = format!("<robot>{}{}</robot>", "<a>".repeat(40), "</a>".repeat(40));
     refused(&deep, &["nesting", "32"]);
     refused("<robot><link name=\"a\"></robot>", &["not readable XML"]);
@@ -199,90 +137,30 @@ fn the_root_must_be_a_robot() {
 
 #[test]
 fn a_link_or_joint_must_state_its_name_type_and_ends() {
-    refused(
-        &DOC.replace("<link name=\"frame\"/>", "<link/>"),
-        &["<link>", "no name"],
-    );
-    refused(
-        &DOC.replace("name=\"c_turn\" ", ""),
-        &["<joint>", "no name"],
-    );
-    refused(
-        &DOC.replace(" type=\"continuous\"", ""),
-        &["joint c_turn", "no type"],
-    );
-    refused(
-        &DOC.replace("<parent link=\"slide\"/>", ""),
-        &["joint c_turn", "<parent link>"],
-    );
-    refused(
-        &DOC.replace("<child link=\"frame\"/>", "<child/>"),
-        &["joint c_turn", "<child link>"],
-    );
+    refused(&DOC.replace("<link name=\"frame\"/>", "<link/>"), &["<link>", "no name"]);
+    refused(&DOC.replace("name=\"c_turn\" ", ""), &["<joint>", "no name"]);
+    refused(&DOC.replace(" type=\"continuous\"", ""), &["joint c_turn", "no type"]);
+    refused(&DOC.replace("<parent link=\"slide\"/>", ""), &["joint c_turn", "<parent link>"]);
+    refused(&DOC.replace("<child link=\"frame\"/>", "<child/>"), &["joint c_turn", "<child link>"]);
 }
 
 #[test]
 fn geometry_must_state_one_known_shape() {
-    refused(
-        &DOC.replace("<geometry><sphere radius=\"0.01\"/></geometry>", ""),
-        &["link slide", "no <geometry>"],
-    );
-    refused(
-        &DOC.replace("<sphere radius=\"0.01\"/>", ""),
-        &["link slide", "no shape"],
-    );
-    refused(
-        &DOC.replace(
-            "<sphere radius=\"0.01\"/>",
-            "<sphere radius=\"0.01\"/><box size=\"1 1 1\"/>",
-        ),
-        &["link slide", "more than one shape"],
-    );
-    refused(
-        &DOC.replace(
-            "<sphere radius=\"0.01\"/>",
-            "<capsule radius=\"0.01\" length=\"1\"/>",
-        ),
-        &["link slide", "<capsule>", "not a supported geometry"],
-    );
-    refused(
-        &DOC.replace("<sphere radius=\"0.01\"/>", "<sphere/>"),
-        &["link slide", "<sphere>", "radius"],
-    );
-    refused(
-        &DOC.replace("filename=\"meshes/base.stl\"", ""),
-        &["link base", "<mesh>", "no filename"],
-    );
+    refused(&DOC.replace("<geometry><sphere radius=\"0.01\"/></geometry>", ""), &["link slide", "no <geometry>"]);
+    refused(&DOC.replace("<sphere radius=\"0.01\"/>", ""), &["link slide", "no shape"]);
+    refused(&DOC.replace("<sphere radius=\"0.01\"/>", "<sphere radius=\"0.01\"/><box size=\"1 1 1\"/>"), &["link slide", "more than one shape"]);
+    refused(&DOC.replace("<sphere radius=\"0.01\"/>", "<capsule radius=\"0.01\" length=\"1\"/>"), &["link slide", "<capsule>", "not a supported geometry"]);
+    refused(&DOC.replace("<sphere radius=\"0.01\"/>", "<sphere/>"), &["link slide", "<sphere>", "radius"]);
+    refused(&DOC.replace("filename=\"meshes/base.stl\"", ""), &["link base", "<mesh>", "no filename"]);
 }
 
 #[test]
 fn a_number_must_be_finite_and_complete() {
-    refused(
-        &DOC.replace("xyz=\"0.1 0.2 0.3\"", "xyz=\"0.1 nan 0.3\""),
-        &["joint x_slide", "<origin xyz>", "finite"],
-    );
-    refused(
-        &DOC.replace("rpy=\"0.1 0.2 0.3\"", "rpy=\"0.1 0.2\""),
-        &["joint x_slide", "<origin rpy>", "3 finite numbers"],
-    );
-    refused(
-        &DOC.replace("upper=\"0.5\"", "upper=\"inf\""),
-        &["joint x_slide", "<limit upper>", "finite"],
-    );
-    refused(
-        &DOC.replace("<axis xyz=\"0 0 1\"/>", "<axis xyz=\"0 0 1e999\"/>"),
-        &["joint x_slide", "<axis xyz>", "finite"],
-    );
-    refused(
-        &DOC.replace("size=\"0.4 0.3 0.1\"", "size=\"0.4 0.3 0.1 9\""),
-        &["link base", "<box size>"],
-    );
-    refused(
-        &DOC.replace("radius=\"0.02\"", "radius=\"NaN\""),
-        &["link slide", "<cylinder radius>", "finite"],
-    );
-    refused(
-        &DOC.replace("scale=\"0.001 0.001 0.002\"", "scale=\"0.001 x 0.002\""),
-        &["link slide", "<mesh scale>"],
-    );
+    refused(&DOC.replace("xyz=\"0.1 0.2 0.3\"", "xyz=\"0.1 nan 0.3\""), &["joint x_slide", "<origin xyz>", "finite"]);
+    refused(&DOC.replace("rpy=\"0.1 0.2 0.3\"", "rpy=\"0.1 0.2\""), &["joint x_slide", "<origin rpy>", "3 finite numbers"]);
+    refused(&DOC.replace("upper=\"0.5\"", "upper=\"inf\""), &["joint x_slide", "<limit upper>", "finite"]);
+    refused(&DOC.replace("<axis xyz=\"0 0 1\"/>", "<axis xyz=\"0 0 1e999\"/>"), &["joint x_slide", "<axis xyz>", "finite"]);
+    refused(&DOC.replace("size=\"0.4 0.3 0.1\"", "size=\"0.4 0.3 0.1 9\""), &["link base", "<box size>"]);
+    refused(&DOC.replace("radius=\"0.02\"", "radius=\"NaN\""), &["link slide", "<cylinder radius>", "finite"]);
+    refused(&DOC.replace("scale=\"0.001 0.001 0.002\"", "scale=\"0.001 x 0.002\""), &["link slide", "<mesh scale>"]);
 }

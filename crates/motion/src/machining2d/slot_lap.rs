@@ -34,26 +34,14 @@ pub(super) fn cap_point(c: Point2, u: Point2, n: Point2, h: f64, d: f64, at_b: b
 /// two row ends) meets the lap only at its two end points, never across
 /// a flattened arc chord.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn wall_lap(
-    a: Point2,
-    b: Point2,
-    u: Point2,
-    n: Point2,
-    h: f64,
-    ds: &[f64],
-    at_b: bool,
-    ccw: bool,
-) -> (Vec<Seg>, Vec<Point2>) {
+pub(super) fn wall_lap(a: Point2, b: Point2, u: Point2, n: Point2, h: f64, ds: &[f64], at_b: bool, ccw: bool) -> (Vec<Seg>, Vec<Point2>) {
     // The cap split offsets: every row's `d`, plus the tip where no row is.
     let mut cd: Vec<f64> = ds.to_vec();
     if !cd.iter().any(|d| d.abs() < 1e-6) {
         cd.push(0.0);
     }
     cd.sort_by(f64::total_cmp);
-    let (lo, hi) = (
-        cd.first().copied().unwrap_or(-h),
-        cd.last().copied().unwrap_or(h),
-    );
+    let (lo, hi) = (cd.first().copied().unwrap_or(-h), cd.last().copied().unwrap_or(h));
     // The boundary in CCW order (air on the left): `b`'s cap from -n to +n
     // (d rising), the +n side back to `a`, `a`'s cap from +n to -n (d
     // falling), the -n side on to `b`. Corner k is (on b?, its d).
@@ -62,11 +50,7 @@ pub(super) fn wall_lap(
     let mut segs = Vec::new();
     let mut pts = Vec::new();
     for k in 0..4usize {
-        let (i, j) = if ccw {
-            ((start + k) % 4, (start + k + 1) % 4)
-        } else {
-            ((start + 4 - k) % 4, (start + 3 - k) % 4)
-        };
+        let (i, j) = if ccw { ((start + k) % 4, (start + k + 1) % 4) } else { ((start + 4 - k) % 4, (start + 3 - k) % 4) };
         let ((on_b, d0), (on_b_to, d1)) = (corner[i], corner[j]);
         if on_b != on_b_to {
             let c = if on_b_to { b } else { a };
@@ -80,11 +64,7 @@ pub(super) fn wall_lap(
         let walk: Vec<f64> = if d1 > d0 {
             cd.iter().copied().filter(|&d| d > d0 && d <= d1).collect()
         } else {
-            cd.iter()
-                .rev()
-                .copied()
-                .filter(|&d| d < d0 && d >= d1)
-                .collect()
+            cd.iter().rev().copied().filter(|&d| d < d0 && d >= d1).collect()
         };
         for d in walk {
             let to = cap_point(c, u, n, h, d, on_b);
@@ -103,16 +83,7 @@ mod tests {
 
     fn lap(at_b: bool, ccw: bool) -> (Vec<Seg>, Vec<Point2>) {
         let (a, b) = (Point2::new(-25.0, 15.0), Point2::new(25.0, 15.0));
-        wall_lap(
-            a,
-            b,
-            Point2::new(1.0, 0.0),
-            Point2::new(0.0, 1.0),
-            2.0,
-            &DS,
-            at_b,
-            ccw,
-        )
+        wall_lap(a, b, Point2::new(1.0, 0.0), Point2::new(0.0, 1.0), 2.0, &DS, at_b, ccw)
     }
 
     fn arcs(segs: &[Seg]) -> usize {
@@ -123,17 +94,9 @@ mod tests {
     fn the_lap_closes_on_its_start() {
         for (at_b, ccw) in [(true, true), (true, false), (false, true), (false, false)] {
             let (segs, pts) = lap(at_b, ccw);
-            let start = if at_b {
-                Point2::new(25.0, 17.0)
-            } else {
-                Point2::new(-25.0, 17.0)
-            };
+            let start = if at_b { Point2::new(25.0, 17.0) } else { Point2::new(-25.0, 17.0) };
             // Each cap: split at the tip (d = 0) and at the row d = 0.5.
-            assert_eq!(
-                (segs.len(), arcs(&segs)),
-                (8, 6),
-                "two straights and three arcs on each cap"
-            );
+            assert_eq!((segs.len(), arcs(&segs)), (8, 6), "two straights and three arcs on each cap");
             assert_eq!(pts.last().copied(), Some(start), "at_b={at_b} ccw={ccw}");
         }
     }
@@ -164,19 +127,8 @@ mod tests {
         let (segs, pts) = lap(true, false);
         assert!(matches!(segs.first(), Some(Seg::Arc { ccw: false, .. })));
         // From d = 2 down: the row at d = 0.5 first, then the tip.
-        let first = cap_point(
-            Point2::new(25.0, 15.0),
-            Point2::new(1.0, 0.0),
-            Point2::new(0.0, 1.0),
-            2.0,
-            0.5,
-            true,
-        );
+        let first = cap_point(Point2::new(25.0, 15.0), Point2::new(1.0, 0.0), Point2::new(0.0, 1.0), 2.0, 0.5, true);
         assert_eq!(pts.first().copied(), Some(first));
-        assert_eq!(
-            pts.get(1).copied(),
-            Some(Point2::new(27.0, 15.0)),
-            "b's tip"
-        );
+        assert_eq!(pts.get(1).copied(), Some(Point2::new(27.0, 15.0)), "b's tip");
     }
 }

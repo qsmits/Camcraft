@@ -35,10 +35,7 @@ pub(super) fn along_pass(l: &Lvl, m: &Motion) -> Vec<Point2> {
         let (nx, ny) = (-(w[1].y - w[0].y) / d * off, (w[1].x - w[0].x) / d * off);
         while t <= d && run + t <= reach && out.len() < 1200 {
             let f = t / d;
-            let (px, py) = (
-                w[0].x + (w[1].x - w[0].x) * f,
-                w[0].y + (w[1].y - w[0].y) * f,
-            );
+            let (px, py) = (w[0].x + (w[1].x - w[0].x) * f, w[0].y + (w[1].y - w[0].y) * f);
             for (dx, dy) in [(0.0, 0.0), (nx, ny), (-nx, -ny)] {
                 out.push(Point2::new(lattice(px + dx), lattice(py + dy)));
             }

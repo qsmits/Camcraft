@@ -10,10 +10,10 @@ use crate::geometry::{Point3, Triangle};
 
 use super::avoid::bands_hit_at;
 use super::deburr_params::Steel;
-use super::deburr_pose::{Cross, Lean, Pose, add, dot, scale, sub, unit};
+use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
 use super::deburr_region::BreakRegion;
 use super::deburr_station::Turn;
-use super::facet_clip::{Plane, intersection};
+use super::facet_clip::{intersection, Plane};
 
 const SIDES: usize = 32;
 const EPS: f64 = 1e-9;
@@ -68,10 +68,7 @@ pub(super) fn air_height(lean: &Lean, steel: Option<&Steel>, facets: &[Triangle]
     if let Some(st) = steel {
         radius = st.bands.iter().fold(radius, |m, b| m.max(b.1));
     }
-    let sky = facets
-        .iter()
-        .flat_map(|f| [f.a.z, f.b.z, f.c.z])
-        .fold(f64::NEG_INFINITY, f64::max);
+    let sky = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(f64::NEG_INFINITY, f64::max);
     let air = sky + radius + 1.0;
     air.is_finite().then_some(air)
 }
@@ -103,9 +100,7 @@ pub(super) fn clear(
     facets: &[Triangle],
     near: &[Near],
 ) -> bool {
-    let Some(air) = air_height(lean, steel, facets) else {
-        return false;
-    };
+    let Some(air) = air_height(lean, steel, facets) else { return false };
     if clearance <= air {
         return false;
     }
@@ -113,67 +108,26 @@ pub(super) fn clear(
     if steel.is_some_and(|st| !holder_compatible(tips, pose.a, diameter * 0.5, st, facets)) {
         return false;
     }
-    let Some(floor) = tool_floor(lean, pose, steel) else {
-        return false;
-    };
-    let sky = facets
-        .iter()
-        .flat_map(|f| [f.a.z, f.b.z, f.c.z])
-        .fold(f64::NEG_INFINITY, f64::max);
+    let Some(floor) = tool_floor(lean, pose, steel) else { return false };
+    let sky = facets.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(f64::NEG_INFINITY, f64::max);
     // Every rapid and every axis change then stands wholly above
     // the part, including intermediate positions between runs.
     if clearance + floor <= sky {
         return false;
     }
-    let (Some(start), Some(end)) = (
-        above(tips.0, pose.a, clearance, diameter),
-        above(tips.1, pose.a, clearance, diameter),
-    ) else {
+    let (Some(start), Some(end)) = (above(tips.0, pose.a, clearance, diameter), above(tips.1, pose.a, clearance, diameter)) else {
         return false;
     };
     [(tips.0, tips.1), (start, tips.0), (tips.1, end)]
         .into_iter()
-        .all(|sweep| {
-            sweep_clear(
-                lean,
-                pose,
-                cr,
-                setback,
-                edge,
-                sweep,
-                steel,
-                facets,
-                Some(near),
-            )
-        })
-        && [start, end].into_iter().all(|tip| {
-            sweep_clear(
-                lean,
-                pose,
-                cr,
-                setback,
-                edge,
-                (tip, tip),
-                steel,
-                facets,
-                None,
-            )
-        })
+        .all(|sweep| sweep_clear(lean, pose, cr, setback, edge, sweep, steel, facets, Some(near)))
+        && [start, end].into_iter().all(|tip| sweep_clear(lean, pose, cr, setback, edge, (tip, tip), steel, facets, None))
 }
 
 /// The outer polyhedron of one cylindrical body band swept along
 /// `sweep`, with the exact support toward the chamfer plane `cr_n`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn band_planes(
-    sweep: (Point3, Point3),
-    a: Point3,
-    v: Point3,
-    side: Point3,
-    cr_n: Point3,
-    z: f64,
-    radius: f64,
-    length: f64,
-) -> Vec<Plane> {
+pub(super) fn band_planes(sweep: (Point3, Point3), a: Point3, v: Point3, side: Point3, cr_n: Point3, z: f64, radius: f64, length: f64) -> Vec<Plane> {
     let mut band = planes(sweep, a, v, side, z, z + length, radius, 0.0);
     // Axial/radial supports alone lose their correlation during
     // a sweep. Preserve the exact support toward the chamfer so
@@ -181,10 +135,7 @@ pub(super) fn band_planes(
     let n = scale(cr_n, -1.0);
     let na = dot(n, a);
     let support = (z * na).max((z + length) * na) + radius * (dot(n, n) - na * na).max(0.0).sqrt();
-    band.push(Plane {
-        n,
-        d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0),
-    });
+    band.push(Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) });
     band
 }
 
@@ -230,10 +181,7 @@ fn sweep_clear(
     // that the round cone only touches.
     let others = || near.iter().filter(|k| k.cr.n != cr.n);
     cone.extend(others().map(|k| toward(k, a, sweep, 0.0, h, 0.0, r)));
-    if !facets
-        .iter()
-        .all(|f| intersection(f, &cone).is_some_and(|poly| poly.is_empty() || excused_poly(&poly)))
-    {
+    if !facets.iter().all(|f| intersection(f, &cone).is_some_and(|poly| poly.is_empty() || excused_poly(&poly))) {
         return false;
     }
     let Some(st) = steel else { return true };
@@ -241,11 +189,7 @@ fn sweep_clear(
     // cutter. The ball-kerf discount is invalid for a tilted cone.
     // #5637: each band of a holder outline is swept at its own height.
     let flute = std::iter::once((h, r, (st.flute_len - h).max(0.0), true));
-    let mut bands = flute.chain(
-        st.bands
-            .iter()
-            .map(|&(z, radius, length)| (z, radius, length, false)),
-    );
+    let mut bands = flute.chain(st.bands.iter().map(|&(z, radius, length)| (z, radius, length, false)));
     bands.all(|(z, radius, length, cutting)| {
         if length <= 0.0 || radius <= 0.0 {
             return true;
@@ -267,13 +211,7 @@ fn sweep_clear(
 
 /// Retain the verifier's conservative holder-column verdict as an
 /// additional filter. Continuous physical sweeps remain mandatory.
-fn holder_compatible(
-    (p, q): (Point3, Point3),
-    a: [f64; 3],
-    r: f64,
-    st: &Steel,
-    facets: &[Triangle],
-) -> bool {
+fn holder_compatible((p, q): (Point3, Point3), a: [f64; 3], r: f64, st: &Steel, facets: &[Triangle]) -> bool {
     let boxes: Vec<_> = facets
         .iter()
         .map(|f| {
@@ -292,15 +230,7 @@ fn holder_compatible(
     let axis = Point3::new(a[0], a[1], a[2]);
     (0..=n).all(|i| {
         let tip = add(p, scale(d, i as f64 / n as f64));
-        !bands_hit_at(
-            add(tip, scale(axis, r)),
-            a,
-            r,
-            st.flute_len,
-            &st.bands,
-            facets,
-            &boxes,
-        )
+        !bands_hit_at(add(tip, scale(axis, r)), a, r, st.flute_len, &st.bands, facets, &boxes)
     })
 }
 
@@ -308,23 +238,11 @@ fn holder_compatible(
 /// Moving each support plane by its maximum endpoint projection
 /// encloses every intermediate translated solid, not only endpoints.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn planes(
-    (p, q): (Point3, Point3),
-    a: Point3,
-    v: Point3,
-    side: Point3,
-    lo: f64,
-    hi: f64,
-    radius: f64,
-    slope: f64,
-) -> Vec<Plane> {
+pub(super) fn planes((p, q): (Point3, Point3), a: Point3, v: Point3, side: Point3, lo: f64, hi: f64, radius: f64, slope: f64) -> Vec<Plane> {
     let delta = sub(q, p);
     let mut out = Vec::with_capacity(2 * SIDES + 2);
     let mut push = |n: Point3, offset: f64| {
-        out.push(Plane {
-            n,
-            d: dot(n, p) + offset + dot(n, delta).max(0.0),
-        });
+        out.push(Plane { n, d: dot(n, p) + offset + dot(n, delta).max(0.0) });
     };
     push(scale(a, -1.0), -lo);
     push(a, hi);
@@ -346,40 +264,23 @@ pub(super) fn planes(
 /// revolution about `a` between the axial stations `lo` and `hi` with
 /// the radii `r_lo` and `r_hi`, swept along `sweep`. It is exact for a
 /// cone and a cylinder, so it never cuts into the real tool.
-fn toward(
-    k: &Near,
-    a: Point3,
-    sweep: (Point3, Point3),
-    lo: f64,
-    hi: f64,
-    r_lo: f64,
-    r_hi: f64,
-) -> Plane {
+fn toward(k: &Near, a: Point3, sweep: (Point3, Point3), lo: f64, hi: f64, r_lo: f64, r_hi: f64) -> Plane {
     let n = scale(k.cr.n, -1.0);
     let na = dot(n, a);
     let radial = (dot(n, n) - na * na).max(0.0).sqrt();
     let support = (lo * na + r_lo * radial).max(hi * na + r_hi * radial);
-    Plane {
-        n,
-        d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0),
-    }
+    Plane { n, d: dot(n, sweep.0) + support + dot(n, sub(sweep.1, sweep.0)).max(0.0) }
 }
 
 /// Where `q` stands in the removal prism of one edge: inside its
 /// triangular section, how far along the edge, and the edge's length.
-fn in_section(
-    q: Point3,
-    cr: &Cross,
-    s: f64,
-    (p, end): (Point3, Point3),
-) -> Option<(bool, f64, f64)> {
+fn in_section(q: Point3, cr: &Cross, s: f64, (p, end): (Point3, Point3)) -> Option<(bool, f64, f64)> {
     let t = unit(sub(end, p))?;
     let d = sub(q, p);
     let h = dot(d, cr.n);
     let depth = cr.depth(s);
     let spread = 0.5 * cr.chord(s) / depth;
-    let inside =
-        q.is_finite() && h >= -depth - EPS && h <= EPS && dot(d, cr.c).abs() <= -h * spread + EPS;
+    let inside = q.is_finite() && h >= -depth - EPS && h <= EPS && dot(d, cr.c).abs() <= -h * spread + EPS;
     Some((inside, dot(d, t), dot(sub(end, p), t)))
 }
 
@@ -387,6 +288,5 @@ fn in_section(
 /// facet. An obstacle in front of the edge or past either end is not
 /// part of the requested chamfer and receives no exemption.
 fn in_break(q: Point3, cr: &Cross, s: f64, edge: (Point3, Point3)) -> bool {
-    in_section(q, cr, s, edge)
-        .is_some_and(|(inside, along, len)| inside && along >= -EPS && along <= len + EPS)
+    in_section(q, cr, s, edge).is_some_and(|(inside, along, len)| inside && along >= -EPS && along <= len + EPS)
 }

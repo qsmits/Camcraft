@@ -73,16 +73,12 @@ fn stock_footprint(world: &World, declared: Option<&str>) -> Option<StockFootpri
         crate::stock_follow::sim_frame(&shape, at).ok()?
     };
     match shape {
-        StockShape::Box { dx, dy, .. } if dx.is_finite() && dy.is_finite() => {
-            Some(StockFootprint::Box {
-                min: [-dx * 0.5, -dy * 0.5],
-                max: [dx * 0.5, dy * 0.5],
-            })
-        }
+        StockShape::Box { dx, dy, .. } if dx.is_finite() && dy.is_finite() => Some(StockFootprint::Box {
+            min: [-dx * 0.5, -dy * 0.5],
+            max: [dx * 0.5, dy * 0.5],
+        }),
         StockShape::Cylinder { diameter, .. } if diameter.is_finite() => {
-            Some(StockFootprint::Circle {
-                radius: diameter * 0.5,
-            })
+            Some(StockFootprint::Circle { radius: diameter * 0.5 })
         }
         _ => None,
     }
@@ -125,15 +121,13 @@ fn max_off_footprint_mm(data: &SketchData, at: Location, footprint: StockFootpri
     let mut worst = 0.0_f64;
     for item in data.primitives() {
         let d = match item.primitive {
-            Primitive::Line { start, end } => footprint
-                .point_dist(xform(start))
-                .max(footprint.point_dist(xform(end))),
+            Primitive::Line { start, end } => {
+                footprint.point_dist(xform(start)).max(footprint.point_dist(xform(end)))
+            }
             Primitive::Circle { center, radius } => {
                 let c = xform(center);
                 match footprint {
-                    StockFootprint::Circle { radius: sr } => {
-                        (c.x.hypot(c.y) + radius - sr).max(0.0)
-                    }
+                    StockFootprint::Circle { radius: sr } => (c.x.hypot(c.y) + radius - sr).max(0.0),
                     StockFootprint::Box { min, max } => {
                         let mut m = [
                             Point2::new(c.x + radius, c.y),
@@ -152,23 +146,14 @@ fn max_off_footprint_mm(data: &SketchData, at: Location, footprint: StockFootpri
                     }
                 }
             }
-            Primitive::Arc {
-                center,
-                radius,
-                start_angle,
-                sweep_angle,
-            } => {
+            Primitive::Arc { center, radius, start_angle, sweep_angle } => {
                 let c = xform(center);
                 let start = start_angle + rad;
                 let on = |a: f64| Point2::new(c.x + radius * a.cos(), c.y + radius * a.sin());
-                let mut m = footprint
-                    .point_dist(on(start))
-                    .max(footprint.point_dist(on(start + sweep_angle)));
+                let mut m = footprint.point_dist(on(start)).max(footprint.point_dist(on(start + sweep_angle)));
                 match footprint {
                     StockFootprint::Circle { radius: sr } => {
-                        if (c.x != 0.0 || c.y != 0.0)
-                            && angle_on_arc(c.y.atan2(c.x), start, sweep_angle)
-                        {
+                        if (c.x != 0.0 || c.y != 0.0) && angle_on_arc(c.y.atan2(c.x), start, sweep_angle) {
                             m = m.max((c.x.hypot(c.y) + radius - sr).max(0.0));
                         }
                     }
@@ -179,8 +164,7 @@ fn max_off_footprint_mm(data: &SketchData, at: Location, footprint: StockFootpri
                             }
                         }
                         let (dx, dy) = box_corner_outward(c, min, max);
-                        if dx != 0.0 && dy != 0.0 && angle_on_arc(dy.atan2(dx), start, sweep_angle)
-                        {
+                        if dx != 0.0 && dy != 0.0 && angle_on_arc(dy.atan2(dx), start, sweep_angle) {
                             m = m.max(dx.hypot(dy) + radius);
                         }
                     }
@@ -198,12 +182,7 @@ fn max_off_footprint_mm(data: &SketchData, at: Location, footprint: StockFootpri
 /// Distance in mm by which `data` placed at `at` extends off its setup's
 /// stock top face; `None` when inside the stock top or without a stock.
 #[must_use]
-pub fn off_stock_mm(
-    world: &World,
-    declared: Option<&str>,
-    data: &SketchData,
-    at: Location,
-) -> Option<f64> {
+pub fn off_stock_mm(world: &World, declared: Option<&str>, data: &SketchData, at: Location) -> Option<f64> {
     let footprint = stock_footprint(world, declared)?;
     let mm = max_off_footprint_mm(data, at, footprint);
     (mm > OFF_STOCK_TOL_MM).then_some(mm)
@@ -223,18 +202,10 @@ pub fn profile_off_stock_mm(world: &World, name: &str) -> Option<f64> {
 /// value below the shown 0.0001 prints as `<0.0001`.
 #[must_use]
 pub fn format_mm(mm: f64) -> String {
-    let raw = if mm < 0.01 {
-        format!("{mm:.4}")
-    } else {
-        format!("{mm:.2}")
-    };
+    let raw = if mm < 0.01 { format!("{mm:.4}") } else { format!("{mm:.2}") };
     let trimmed = raw.trim_end_matches('0').trim_end_matches('.');
     if trimmed.is_empty() || trimmed == "0" || trimmed == "-0" {
-        if mm > 0.0 {
-            "<0.0001".to_owned()
-        } else {
-            "0".to_owned()
-        }
+        if mm > 0.0 { "<0.0001".to_owned() } else { "0".to_owned() }
     } else {
         trimmed.to_owned()
     }
@@ -243,10 +214,7 @@ pub fn format_mm(mm: f64) -> String {
 /// Warning text naming `name` and its distance in mm off the stock top.
 #[must_use]
 pub fn off_stock_warning_text(name: &str, mm: f64) -> String {
-    format!(
-        "profile '{name}' extends {} mm off the stock top",
-        format_mm(mm)
-    )
+    format!("profile '{name}' extends {} mm off the stock top", format_mm(mm))
 }
 
 /// Off-stock warning for placed profile `name`, if it extends off the

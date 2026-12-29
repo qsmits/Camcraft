@@ -19,11 +19,7 @@ fn tmp(name: &str, body: &str) -> PathBuf {
 }
 
 fn run(args: &[OsString]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_camcraft-sim"))
-        .arg("cl")
-        .args(args)
-        .output()
-        .expect("spawn")
+    Command::new(env!("CARGO_BIN_EXE_camcraft-sim")).arg("cl").args(args).output().expect("spawn")
 }
 
 /// The CLFile plus the stock box 0..40 x 0..20 x -10..0 and a 10 mm tool.
@@ -42,11 +38,7 @@ fn sim_bin_removes_a_slot() {
     let p = tmp("slot.cl", SLOT);
     let o = run(&with_box(&p));
     let out = String::from_utf8_lossy(&o.stdout);
-    assert!(
-        o.status.success(),
-        "{out}{}",
-        String::from_utf8_lossy(&o.stderr)
-    );
+    assert!(o.status.success(), "{out}{}", String::from_utf8_lossy(&o.stderr));
     // A 20 x 10 band plus two 5 mm half discs, 1 mm deep.
     let v: f64 = out
         .lines()
@@ -54,10 +46,7 @@ fn sim_bin_removes_a_slot() {
         .and_then(|s| s.trim_end_matches(" mm^3").parse().ok())
         .expect("removed volume line");
     let want = 200.0 + 25.0 * std::f64::consts::PI;
-    assert!(
-        (v - want).abs() < want * 0.03,
-        "removed {v}, want ~{want}\n{out}"
-    );
+    assert!((v - want).abs() < want * 0.03, "removed {v}, want ~{want}\n{out}");
     assert!(out.contains("verdict: ok"), "{out}");
     let _ = std::fs::remove_file(p);
 }
@@ -71,10 +60,7 @@ fn sim_bin_flags_a_rapid_through_stock() {
     let o = run(&with_box(&p));
     let out = String::from_utf8_lossy(&o.stdout);
     assert_eq!(o.status.code(), Some(2), "{out}");
-    assert!(
-        out.contains("rapids into the stock: 2") && out.contains("verdict: FLAGGED"),
-        "{out}"
-    );
+    assert!(out.contains("rapids into the stock: 2") && out.contains("verdict: FLAGGED"), "{out}");
     let _ = std::fs::remove_file(p);
 }
 
@@ -98,10 +84,7 @@ fn sim_bin_refuses_bad_input() {
         let o = run(&args);
         let err = String::from_utf8_lossy(&o.stderr);
         assert_eq!(o.status.code(), Some(1), "{args:?}: {err}");
-        assert!(
-            err.starts_with("camcraft-sim: ") && !err.contains("panicked"),
-            "{args:?}: {err}"
-        );
+        assert!(err.starts_with("camcraft-sim: ") && !err.contains("panicked"), "{args:?}: {err}");
     }
     let _ = std::fs::remove_file(corrupt);
     let _ = std::fs::remove_file(good);

@@ -21,49 +21,22 @@ const BIT: &str = "Router up-cut 1/4 in";
 fn grbl_helix_slot() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, "Grbl 3-axis").expect("the shipped machine mounts"),
-    );
-    h.execute(
-        &world,
-        SetWorkMaterial::new(&world, Some(WorkMaterial::Hardwood)).expect("material"),
-    );
-    h.execute(
-        &world,
-        AddTool::new(&world, BIT, catalog_tool(BIT)).expect("tool"),
-    );
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 100.0,
-            dy: 100.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, "Grbl 3-axis").expect("the shipped machine mounts"));
+    h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::Hardwood)).expect("material"));
+    h.execute(&world, AddTool::new(&world, BIT, catalog_tool(BIT)).expect("tool"));
+    let stock = SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("stock"));
     let mut params = slot_params();
-    if let OpParams::Slot {
-        entry,
-        helix_radius,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Slot { entry, helix_radius, .. } = &mut params {
         *entry = Entry3D::Helix;
         *helix_radius = 2.0;
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Slot1", BIT, SrcRef::Stock, params).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Slot1", BIT, SrcRef::Stock, params).expect("create"));
     (world, h)
 }
 
 fn shipped_grbl(world: &World) -> Machine {
-    camcraft_app::machine::of_setup(world, None)
-        .1
-        .expect("the Grbl machine is mounted")
+    camcraft_app::machine::of_setup(world, None).1.expect("the Grbl machine is mounted")
 }
 
 /// The suggestion is held to the X/Y ceiling, and the helix entry at that
@@ -76,18 +49,9 @@ fn the_suggested_feed_posts_a_helix_entry_on_the_grbl_machine() {
     let apply = ApplyCuttingData::new(&world, "Slot1").expect("a suggestion");
     let s = apply.suggestion();
     assert_eq!(s.feed, 4000.0, "held to the machine's X/Y ceiling: {s:?}");
-    assert!(
-        s.notes
-            .iter()
-            .any(|n| n.contains("held to the machine's 4000")),
-        "{:?}",
-        s.notes
-    );
+    assert!(s.notes.iter().any(|n| n.contains("held to the machine's 4000")), "{:?}", s.notes);
     h.execute(&world, apply);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Slot1").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Slot1").expect("generate"));
     let path = model::find_by_name(&world, "Slot1")
         .and_then(|e| model::toolpath_of(&world, &e))
         .expect("a generated path")
@@ -98,21 +62,14 @@ fn the_suggested_feed_posts_a_helix_entry_on_the_grbl_machine() {
         .iter()
         .filter(|m| m.arc.is_some() && m.feed == Some(4000.0) && (m.to.z - m.from.z).abs() > 1e-6)
         .collect();
-    assert!(
-        !helix.is_empty(),
-        "the slot enters on a helix at the suggested feed"
-    );
+    assert!(!helix.is_empty(), "the slot enters on a helix at the suggested feed");
     let m = shipped_grbl(&world);
     for mv in &helix {
         let z = 4000.0 * camcraft_app::machine::axis_shares(mv)[2];
         assert!(z > 0.0 && z < 1500.0, "Z runs inside its own limit: {z}");
     }
     let c = check_document(&world, &m).expect("checks");
-    assert!(
-        c.is_ok(),
-        "the suggested feed passes the machine check: {:?}",
-        c.problems
-    );
+    assert!(c.is_ok(), "the suggested feed passes the machine check: {:?}", c.problems);
     posting::post_setup_unwritten(&world).expect("the suggested feed posts on the Grbl machine");
 }
 
@@ -147,24 +104,13 @@ fn a_move_that_drives_z_past_its_limit_is_still_refused_on_the_grbl_machine() {
 /// 37 degrees, so a move up it at 4000 mm/min drives Z at 2400.
 fn steep_roof() -> Mesh {
     let ring = |top: bool| {
-        [(-20.0, -10.0), (20.0, -10.0), (20.0, 10.0), (-20.0, 10.0)].map(|(x, y): (f64, f64)| {
-            Point3::new(x, y, if top { 2.0 + 0.75 * (x + 20.0) } else { 0.0 })
-        })
+        [(-20.0, -10.0), (20.0, -10.0), (20.0, 10.0), (-20.0, 10.0)]
+            .map(|(x, y): (f64, f64)| Point3::new(x, y, if top { 2.0 + 0.75 * (x + 20.0) } else { 0.0 }))
     };
     let ([a, b, c, d], [e, f, g, h]) = (ring(false), ring(true));
-    let quads = [
-        [a, d, c, b],
-        [e, f, g, h],
-        [a, b, f, e],
-        [b, c, g, f],
-        [c, d, h, g],
-        [d, a, e, h],
-    ];
+    let quads = [[a, d, c, b], [e, f, g, h], [a, b, f, e], [b, c, g, f], [c, d, h, g], [d, a, e, h]];
     Mesh::from_facets(
-        quads
-            .into_iter()
-            .flat_map(|[p, q, r, s]| [Triangle::new(p, q, r), Triangle::new(p, r, s)])
-            .collect(),
+        quads.into_iter().flat_map(|[p, q, r, s]| [Triangle::new(p, q, r), Triangle::new(p, r, s)]).collect(),
     )
 }
 
@@ -174,51 +120,23 @@ fn grbl_steep_finish() -> (World, History) {
     const BALL: &str = "Router ball nose 6 mm";
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, "Grbl 3-axis").expect("the shipped machine mounts"),
-    );
-    h.execute(
-        &world,
-        SetWorkMaterial::new(&world, Some(WorkMaterial::Hardwood)).expect("material"),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, "Grbl 3-axis").expect("the shipped machine mounts"));
+    h.execute(&world, SetWorkMaterial::new(&world, Some(WorkMaterial::Hardwood)).expect("material"));
     h.execute(&world, ImportModel::from_mesh("roof", steep_roof()));
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 40.0,
-            dy: 20.0,
-            dz: 32.0,
-        },
-        Default::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 20.0, dz: 32.0 }, Default::default());
     h.execute(&world, stock.expect("stock"));
     let mut ball = catalog_tool(BALL);
     ball.shank_len = 60.0 - ball.flute_len;
     h.execute(&world, AddTool::new(&world, BALL, ball).expect("tool"));
     let mut params = seed_params(OpType::Finish3D.ordinal());
-    if let OpParams::Finish3D {
-        pattern,
-        stepover,
-        clearance_z,
-        top_z,
-        bottom_z,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Finish3D { pattern, stepover, clearance_z, top_z, bottom_z, .. } = &mut params {
         *pattern = FinishPattern::Parallel;
         *stepover = Some(2.0);
         *clearance_z = Height::fixed(42.0);
         *top_z = Height::fixed(32.0);
         *bottom_z = Height::fixed(0.0);
     }
-    let op = CreateOperation::new(
-        &world,
-        "Finish",
-        BALL,
-        SrcRef::Entity("roof".into()),
-        params,
-    );
+    let op = CreateOperation::new(&world, "Finish", BALL, SrcRef::Entity("roof".into()), params);
     h.execute(&world, op.expect("create"));
     (world, h)
 }
@@ -232,10 +150,7 @@ fn the_suggested_feed_of_a_steep_3d_finish_passes_the_grbl_machine() {
     let apply = ApplyCuttingData::new(&world, "Finish").expect("a suggestion");
     let s = apply.suggestion().clone();
     h.execute(&world, apply);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Finish").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Finish").expect("generate"));
     let path = model::find_by_name(&world, "Finish")
         .and_then(|e| model::toolpath_of(&world, &e))
         .expect("a generated path")
@@ -245,35 +160,14 @@ fn the_suggested_feed_of_a_steep_3d_finish_passes_the_grbl_machine() {
     let steep = path
         .moves
         .iter()
-        .filter(|m| {
-            m.feed == Some(s.feed) && 4000.0 * camcraft_app::machine::axis_shares(m)[2] > 1500.0
-        })
+        .filter(|m| m.feed == Some(s.feed) && 4000.0 * camcraft_app::machine::axis_shares(m)[2] > 1500.0)
         .count();
-    assert!(
-        steep > 5,
-        "the raster climbs the roof at the suggested feed: {steep} moves"
-    );
+    assert!(steep > 5, "the raster climbs the roof at the suggested feed: {steep} moves");
     let c = check_document(&world, &shipped_grbl(&world)).expect("checks");
-    assert!(
-        c.is_ok(),
-        "the suggested feed passes the machine check: {:?}",
-        c.problems
-    );
+    assert!(c.is_ok(), "the suggested feed passes the machine check: {:?}", c.problems);
     assert_eq!(s.feed, 1500.0, "held to Z: {s:?}");
-    assert!(
-        s.notes
-            .iter()
-            .any(|n| n == "4000 mm/min held to the machine's 1500"),
-        "{:?}",
-        s.notes
-    );
-    assert!(
-        s.notes
-            .iter()
-            .any(|n| n.contains("can drive Z at the whole feed")),
-        "{:?}",
-        s.notes
-    );
+    assert!(s.notes.iter().any(|n| n == "4000 mm/min held to the machine's 1500"), "{:?}", s.notes);
+    assert!(s.notes.iter().any(|n| n.contains("can drive Z at the whole feed")), "{:?}", s.notes);
 }
 
 /// The kinds whose cuts lie in level planes keep the X/Y ceiling; the kinds
@@ -321,8 +215,5 @@ fn only_the_kinds_that_follow_slopes_are_held_to_z() {
     if let OpParams::Trace { edge, .. } = &mut edge_follow {
         *edge = Some(Default::default());
     }
-    assert!(
-        follows_slopes(&edge_follow),
-        "a Trace that follows a 3D edge climbs with it"
-    );
+    assert!(follows_slopes(&edge_follow), "a Trace that follows a 3D edge climbs with it");
 }

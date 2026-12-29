@@ -5,25 +5,13 @@ use std::{fs, path::Path};
 #[test]
 fn the_walk_reads_the_job_that_a_skipped_run_does_not_run() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let wf = fs::read_to_string(root.join(".github/workflows/post-merge.yml"))
-        .expect("read post-merge.yml");
-    let verdict = wf
-        .split_once("\n  verdict:\n")
-        .expect("the workflow has a verdict job")
-        .1;
-    let job: Vec<&str> = verdict
-        .lines()
-        .take_while(|l| l.is_empty() || l.starts_with("    "))
-        .collect();
+    let wf = fs::read_to_string(root.join(".github/workflows/post-merge.yml")).expect("read post-merge.yml");
+    let verdict = wf.split_once("\n  verdict:\n").expect("the workflow has a verdict job").1;
+    let job: Vec<&str> = verdict.lines().take_while(|l| l.is_empty() || l.starts_with("    ")).collect();
     // The walk finds the job by this name: a `name:` line would rename it.
+    assert!(!job.iter().any(|l| l.starts_with("    name:")), "the verdict job keeps its key as its name: {job:#?}");
     assert!(
-        !job.iter().any(|l| l.starts_with("    name:")),
-        "the verdict job keeps its key as its name: {job:#?}"
-    );
-    assert!(
-        job.iter().any(
-            |l| l.starts_with("    if: ") && l.contains("needs.gate.outputs.skipped != 'true'")
-        ),
+        job.iter().any(|l| l.starts_with("    if: ") && l.contains("needs.gate.outputs.skipped != 'true'")),
         "a skipped gate skips the verdict job: {job:#?}"
     );
 }
@@ -46,27 +34,21 @@ esac
     /// Runs the walk over `runs` (newest first: id, status, conclusion,
     /// verdict-job conclusion or None for a failed job read).
     fn walk(name: &str, runs: &[(u32, &str, &str, Option<&str>)]) -> (Option<i32>, String) {
-        let dir = std::env::temp_dir().join(format!(
-            "camcraft-post-merge-hold-{name}-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("camcraft-post-merge-hold-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("make the temp dir");
         let gh = dir.join("gh");
         fs::write(&gh, FAKE_GH).expect("write the fake gh");
-        fs::set_permissions(&gh, fs::Permissions::from_mode(0o755))
-            .expect("make the fake gh executable");
+        fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).expect("make the fake gh executable");
         let mut list = String::new();
         for (id, status, conclusion, verdict) in runs {
             list.push_str(&format!("{id}|0123456789abcdef|{status}|{conclusion}\n"));
             if let Some(v) = verdict {
-                fs::write(dir.join(format!("verdict-{id}")), format!("{v}\n"))
-                    .expect("write a verdict");
+                fs::write(dir.join(format!("verdict-{id}")), format!("{v}\n")).expect("write a verdict");
             }
         }
         fs::write(dir.join("runs"), list).expect("write the runs");
-        let script =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/scripts/post-merge-hold.sh");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.github/scripts/post-merge-hold.sh");
         let out = Command::new("bash")
             .arg(script)
             .env("GH", &gh)
@@ -74,10 +56,7 @@ esac
             .output()
             .expect("run the walk");
         let _ = fs::remove_dir_all(&dir);
-        (
-            out.status.code(),
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-        )
+        (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
     const DONE: &str = "completed";
@@ -113,13 +92,7 @@ esac
 
     #[test]
     fn a_later_green_run_ends_the_hold_of_an_older_run() {
-        let (code, out) = walk(
-            "ended",
-            &[
-                (2, DONE, "success", Some("success")),
-                (1, DONE, "cancelled", None),
-            ],
-        );
+        let (code, out) = walk("ended", &[(2, DONE, "success", Some("success")), (1, DONE, "cancelled", None)]);
         assert_eq!(code, Some(0), "{out}");
     }
 
@@ -131,13 +104,7 @@ esac
 
     #[test]
     fn a_list_with_no_green_run_permits_no_merge() {
-        let (code, out) = walk(
-            "none",
-            &[
-                (2, DONE, "success", Some("skipped")),
-                (1, DONE, "success", Some("")),
-            ],
-        );
+        let (code, out) = walk("none", &[(2, DONE, "success", Some("skipped")), (1, DONE, "success", Some(""))]);
         assert_eq!(code, Some(2), "{out}");
     }
 }

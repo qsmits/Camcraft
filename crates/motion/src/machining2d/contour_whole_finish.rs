@@ -11,14 +11,12 @@ use crate::cl::{MoveKind, Toolpath};
 use crate::geo2d::Region;
 use crate::geometry::Triangle;
 
-use super::contour_depth::PlaneScope;
-use super::contour_finish::{
-    BandKind, ContourFinish, append_band, finish_feed_refusal, finish_schedule, in_band,
-};
+use super::contour_finish::{BandKind, ContourFinish, append_band, finish_feed_refusal, finish_schedule, in_band};
 use super::contour_params::{ContourParams, Side};
-use super::contour_part_gap::say_part_gaps;
+use super::contour_depth::PlaneScope;
 use super::contour_whole::plan_whole;
 use super::contour_whole_fence::room;
+use super::contour_part_gap::say_part_gaps;
 use super::contour_whole_gap::say_gap;
 use super::face::GenError;
 
@@ -83,9 +81,7 @@ pub fn contour_finish_whole(
         say_gap(&mut first.lead_notes, &first.walked, &all, p)?;
         say_part_gaps(&mut first.lead_notes, &first.walked, p);
     }
-    let rooms = (0..all.len())
-        .map(|i| room(&all, i, false))
-        .collect::<Result<Vec<_>, _>>()?;
+    let rooms = (0..all.len()).map(|i| room(&all, i, false)).collect::<Result<Vec<_>, _>>()?;
     let mut fenced = all.into_iter().zip(rooms);
     let mut path = Toolpath::new(Vec::new());
     let mut walked = None;
@@ -94,9 +90,7 @@ pub fn contour_finish_whole(
         let (planned, rooms): (Vec<_>, Vec<_>) = fenced.by_ref().take(size).unzip();
         plan.planned = planned;
         let regions = std::mem::take(&mut plan.walked);
-        let next = plan
-            .emit_with(rooms, bp)
-            .map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
+        let next = plan.emit_with(rooms, bp).map_err(|e| in_band(e, k + 1, count, band).after_moves(&path.moves))?;
         if !next.moves.iter().any(|m| m.kind == MoveKind::Feed) {
             let why = GenError::Invalid("the band has no cutting move".into());
             return Err(in_band(why, k + 1, count, band));

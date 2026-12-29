@@ -3,8 +3,8 @@
 //! Provenance: our own test, specced from the published retrofit
 //! configuration (`paulsvc/linuxcnc-mill2-config`) and the #3982 review.
 
-use camcraft_app::machine::Kind;
 use camcraft_app::machine::library;
+use camcraft_app::machine::Kind;
 
 /// #3244: Mikron WF3 DCM (LinuxCNC EtherCAT retrofit) machine file pins
 /// its X/Y/Z travels (500/500/350 mm), feeds (3000/2100/3000 mm/min),
@@ -41,25 +41,15 @@ fn mikron_wf3_dcm_linuxcnc_pins_envelope_spindle_and_refuses_3500_rpm() {
     assert_eq!(m.tool_count, None);
     assert_eq!(m.tool_change, Some(ToolChangeMode::Manual));
     assert_eq!(
-        m.coolants
-            .iter()
-            .map(|c| (c.name.as_str(), c.m_code.as_str()))
-            .collect::<Vec<_>>(),
+        m.coolants.iter().map(|c| (c.name.as_str(), c.m_code.as_str())).collect::<Vec<_>>(),
         [("Flood", "M8")]
     );
-    let axes: Vec<_> = m
-        .axes
-        .iter()
-        .map(|a| (a.name.as_str(), a.travel, a.feed, a.rapid))
-        .collect();
-    assert_eq!(
-        axes,
-        [
-            ("X", Some((-500.0, 500.0)), Some(3000.0), Some(3000.0)),
-            ("Y", Some((-500.0, 500.0)), Some(2100.0), Some(2100.0)),
-            ("Z", Some((-350.0, 350.0)), Some(3000.0), Some(3000.0)),
-        ]
-    );
+    let axes: Vec<_> = m.axes.iter().map(|a| (a.name.as_str(), a.travel, a.feed, a.rapid)).collect();
+    assert_eq!(axes, [
+        ("X", Some((-500.0, 500.0)), Some(3000.0), Some(3000.0)),
+        ("Y", Some((-500.0, 500.0)), Some(2100.0), Some(2100.0)),
+        ("Z", Some((-350.0, 350.0)), Some(3000.0), Some(3000.0)),
+    ]);
 
     let judge = |rpm: f64, tap: Option<CycleKind>| {
         let world = camcraft_app::world::new_world();
@@ -69,10 +59,7 @@ fn mikron_wf3_dcm_linuxcnc_pins_envelope_spindle_and_refuses_3500_rpm() {
             .expect("catalog tool")
             .1;
         tool.rpm = rpm;
-        world.entity().set(Name("Tool".into())).set(ToolDef {
-            tool,
-            number: Some(1),
-        });
+        world.entity().set(Name("Tool".into())).set(ToolDef { tool, number: Some(1) });
         let op = world
             .entity()
             .set(Name("Op1".into()))
@@ -84,8 +71,7 @@ fn mikron_wf3_dcm_linuxcnc_pins_envelope_spindle_and_refuses_3500_rpm() {
                 area: Default::default(),
                 coolant: Default::default(),
                 after: Default::default(),
-                suppressed: false,
-                spindle_rpm: None,
+                suppressed: false, spindle_rpm: None,
                 params: OpParams::Face {
                     floor_stock: 0.0,
                     holes: Default::default(),
@@ -119,8 +105,7 @@ fn mikron_wf3_dcm_linuxcnc_pins_envelope_spindle_and_refuses_3500_rpm() {
                         entry_z: 0.0,
                         peck: 0.0,
                         dwell: 0.0,
-                        first_move: 0,
-                        deep: None,
+                        first_move: 0, deep: None,
                     }));
                     path
                 },
@@ -129,30 +114,19 @@ fn mikron_wf3_dcm_linuxcnc_pins_envelope_spindle_and_refuses_3500_rpm() {
         machine::check_ops(&world, &m, &[("Op1".into(), op.id())]).expect("machine check")
     };
 
-    assert!(
-        judge(2500.0, None).is_ok(),
-        "2500 rpm inside 3000 rpm ceiling"
-    );
+    assert!(judge(2500.0, None).is_ok(), "2500 rpm inside 3000 rpm ceiling");
     // #3982 review: the program gate refuses a rigid tap by name (the HAL
     // does not connect the spindle index for G33.1); a floating tap passes.
     let rigid = judge(2500.0, Some(CycleKind::Tap));
     assert!(
-        rigid
-            .problems
-            .iter()
-            .any(|p| p.contains("tap cycle(s) need rigid tapping")),
+        rigid.problems.iter().any(|p| p.contains("tap cycle(s) need rigid tapping")),
         "{:?}",
         rigid.problems
     );
-    assert!(
-        judge(2500.0, Some(CycleKind::FloatingTap)).is_ok(),
-        "a floating tap needs no encoder"
-    );
+    assert!(judge(2500.0, Some(CycleKind::FloatingTap)).is_ok(), "a floating tap needs no encoder");
     let over = judge(3500.0, None);
     assert!(
-        over.problems
-            .iter()
-            .any(|p| p.contains("3500") && p.contains("above the machine's 3000")),
+        over.problems.iter().any(|p| p.contains("3500") && p.contains("above the machine's 3000")),
         "expected 3500 rpm refusal against 3000 rpm ceiling, got {:?}",
         over.problems
     );

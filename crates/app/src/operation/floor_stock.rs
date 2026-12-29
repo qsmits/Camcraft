@@ -4,7 +4,7 @@ use std::hash::Hasher;
 
 use flecs_ecs::prelude::World;
 
-use super::{OpFrame, OpParams, SrcRef, fold_height};
+use super::{fold_height, OpFrame, OpParams, SrcRef};
 
 const NONFINITE: &str = "Floor stock must be finite";
 const CUT_NONFINITE: &str = "Floor stock must give a finite cut level";
@@ -23,9 +23,7 @@ impl OpParams {
     }
 
     pub(crate) fn floor_stock_refusal(&self) -> Option<String> {
-        self.floor_stock()
-            .filter(|stock| !stock.is_finite())
-            .map(|_| NONFINITE.into())
+        self.floor_stock().filter(|stock| !stock.is_finite()).map(|_| NONFINITE.into())
     }
 
     /// A Face floor allowance needs an authored top for the depth check.
@@ -45,21 +43,14 @@ pub(super) fn shift_bottom(params: &OpParams, bottom: f64) -> Option<f64> {
     offset(params, Some(bottom), None).ok().flatten()
 }
 
-pub(super) fn offset(
-    params: &OpParams,
-    bottom: Option<f64>,
-    top: Option<f64>,
-) -> Result<Option<f64>, String> {
+pub(super) fn offset(params: &OpParams, bottom: Option<f64>, top: Option<f64>) -> Result<Option<f64>, String> {
     let Some(stock) = params.floor_stock().filter(|stock| *stock != 0.0) else {
         return Ok(bottom);
     };
     if !stock.is_finite() {
         return Err(NONFINITE.into());
     }
-    let cut = bottom
-        .map(|z| z + stock)
-        .filter(|z| z.is_finite())
-        .ok_or_else(|| CUT_NONFINITE.to_owned())?;
+    let cut = bottom.map(|z| z + stock).filter(|z| z.is_finite()).ok_or_else(|| CUT_NONFINITE.to_owned())?;
     if top.is_some_and(|z| cut >= z) {
         return Err(CUT_AT_TOP.into());
     }
@@ -81,12 +72,9 @@ pub(crate) fn floor_stock_depth_refusal(
     let frame = opframe.checked_frame().ok()?;
     let (top, bottom) = match params {
         OpParams::Face { top_z, cut_z, .. } => (*top_z, *cut_z),
-        OpParams::Contour {
-            top_z, bottom_z, ..
+        OpParams::Contour { top_z, bottom_z, .. } | OpParams::Pocket { top_z, bottom_z, .. } => {
+            (Some(*top_z), *bottom_z)
         }
-        | OpParams::Pocket {
-            top_z, bottom_z, ..
-        } => (Some(*top_z), *bottom_z),
         _ => return None,
     };
     let resolve = |height| fold_height(world, setup, src, frame.as_ref(), height);

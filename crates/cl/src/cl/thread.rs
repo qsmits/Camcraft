@@ -47,11 +47,7 @@ impl ThreadHand {
         if !dz.is_finite() || dz == 0.0 {
             return None;
         }
-        Some(if ccw == (dz > 0.0) {
-            ThreadHand::Right
-        } else {
-            ThreadHand::Left
-        })
+        Some(if ccw == (dz > 0.0) { ThreadHand::Right } else { ThreadHand::Left })
     }
 
     /// The hand one move lays: an XY arc with axial travel, else `None`.

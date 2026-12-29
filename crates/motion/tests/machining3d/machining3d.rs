@@ -26,15 +26,13 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![
-        Loop::new(vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ])
-        .unwrap(),
+    Region::new(vec![Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
     ])
+    .unwrap()])
     .unwrap()
 }
 
@@ -125,11 +123,7 @@ fn silhouette(facets: &[Triangle]) -> Region {
     camcraft_motion::geometry::slice::project(facets, 64).unwrap()
 }
 
-fn verify_against(
-    facets: &[Triangle],
-    region: &Region,
-    path: &Toolpath,
-) -> Vec<camcraft_motion::verify::Warning> {
+fn verify_against(facets: &[Triangle], region: &Region, path: &Toolpath) -> Vec<camcraft_motion::verify::Warning> {
     let tool = tool();
     let cx = VerifyContext {
         region,
@@ -216,15 +210,8 @@ fn a_surface_between_levels_leaves_a_staircase_not_a_lie() {
         },
     )
     .unwrap();
-    let deepest = t
-        .moves
-        .iter()
-        .map(|m| m.to.z.min(m.from.z))
-        .fold(f64::INFINITY, f64::min);
-    assert_eq!(
-        deepest, -5.0,
-        "one stepdown above the surface - never below it"
-    );
+    let deepest = t.moves.iter().map(|m| m.to.z.min(m.from.z)).fold(f64::INFINITY, f64::min);
+    assert_eq!(deepest, -5.0, "one stepdown above the surface - never below it");
     assert_eq!(verify_against(&f, &region, &t), Vec::new());
 }
 
@@ -250,24 +237,17 @@ fn waterline_closes_its_rings() {
         },
     )
     .unwrap();
-    let mut per_level: std::collections::BTreeMap<
-        [u64; 2],
-        std::collections::BTreeMap<[u64; 2], i32>,
-    > = Default::default();
+    let mut per_level: std::collections::BTreeMap<[u64; 2], std::collections::BTreeMap<[u64; 2], i32>> =
+        Default::default();
     let mut cuts = 0;
-    for m in t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z)
-    {
+    for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed && m.from.z == m.to.z) {
         if m.from.x == m.to.x && m.from.y == m.to.y {
             continue; // vertical at the plane: XY-neutral
         }
         cuts += 1;
         let k = [m.from.z.to_bits(), 0];
         let d = per_level.entry(k).or_default();
-        *d.entry([m.from.x.to_bits(), m.from.y.to_bits()])
-            .or_default() += 1;
+        *d.entry([m.from.x.to_bits(), m.from.y.to_bits()]).or_default() += 1;
         *d.entry([m.to.x.to_bits(), m.to.y.to_bits()]).or_default() -= 1;
     }
     assert!(cuts > 0, "the tour actually walks");
@@ -295,9 +275,8 @@ fn zigzag_walks_feed_lines() {
     let region = silhouette(&f);
     let t = pocket3d(&f, &region, &params(Entry3D::Plunge, 1.0)).unwrap();
     assert!(
-        t.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Feed && (m.from.x != m.to.x || m.from.y != m.to.y)),
+        t.moves.iter().any(|m| m.kind == MoveKind::Feed
+            && (m.from.x != m.to.x || m.from.y != m.to.y)),
         "a straight pass exists"
     );
     assert_eq!(verify_against(&f, &region, &t), Vec::new());
@@ -334,15 +313,8 @@ fn the_entry_family_is_obeyed_at_the_first_level_3d() {
         .iter()
         .find(|m| (m.to.z - FIRST_LEVEL).abs() < 1e-9 && m.kind != MoveKind::Rapid)
         .expect("the first plane is entered by something");
-    assert!(
-        reach.arc.is_some(),
-        "entered by the spiral, not a wall dive: {reach:?}"
-    );
-    assert!(
-        t.notes.is_empty(),
-        "room exists; nothing to substitute: {:?}",
-        t.notes
-    );
+    assert!(reach.arc.is_some(), "entered by the spiral, not a wall dive: {reach:?}");
+    assert!(t.notes.is_empty(), "room exists; nothing to substitute: {:?}", t.notes);
     assert_eq!(verify_against(&f, &region, &t), Vec::new());
     let t2 = pocket3d(&f, &region, &params(Entry3D::Plunge, 1.0)).unwrap();
     let dive = t2
@@ -356,11 +328,7 @@ fn the_entry_family_is_obeyed_at_the_first_level_3d() {
         "the level 0 dive is interior, got {:?}",
         dive.to
     );
-    assert!(
-        t2.notes.is_empty(),
-        "the axial arm found its room: {:?}",
-        t2.notes
-    );
+    assert!(t2.notes.is_empty(), "the axial arm found its room: {:?}", t2.notes);
 }
 
 #[test]
@@ -384,28 +352,14 @@ fn a_helix_that_does_not_fits_falls_back_to_a_plunge() {
     // the boss's rounded offset leaves 4.5 mm - and the helix lands there
     // instead of substituting. Whatever lands, it is never a phantom:
     // every orbit's center stands a helix radius clear of both walls.
-    for m in t
-        .moves
-        .iter()
-        .filter(|m| m.arc.is_some() && m.from.z != m.to.z)
-    {
+    for m in t.moves.iter().filter(|m| m.arc.is_some() && m.from.z != m.to.z) {
         let c = m.arc.map(|a| a.center).expect("arc");
         let to_wall = 16.0 - c.x.abs().max(c.y.abs());
         let to_boss = ((c.x.abs() - 5.0).max(0.0)).hypot((c.y.abs() - 5.0).max(0.0)) - 4.0;
-        assert!(
-            to_wall >= 4.0 && to_boss >= 4.0,
-            "an orbit about {c:?} has no room"
-        );
+        assert!(to_wall >= 4.0 && to_boss >= 4.0, "an orbit about {c:?} has no room");
     }
-    let orbits = t
-        .moves
-        .iter()
-        .any(|m| m.arc.is_some() && m.from.z != m.to.z);
-    assert!(
-        orbits || t.notes.iter().any(|n| n.contains("widened disc")),
-        "{:?}",
-        t.notes
-    );
+    let orbits = t.moves.iter().any(|m| m.arc.is_some() && m.from.z != m.to.z);
+    assert!(orbits || t.notes.iter().any(|n| n.contains("widened disc")), "{:?}", t.notes);
     assert_eq!(verify_against(&f, &region, &t), Vec::new());
 }
 
@@ -541,10 +495,7 @@ fn the_rest_pass_closes_the_staircase_it_inherited() {
         .iter()
         .map(|m| m.to.z.min(m.from.z))
         .fold(f64::INFINITY, f64::min);
-    assert_eq!(
-        deepest, -7.5,
-        "the closing level lands exactly on the surface"
-    );
+    assert_eq!(deepest, -7.5, "the closing level lands exactly on the surface");
     // The one place a disc cannot go is the pocket's own square
     // corners: no center both covers a corner column and stays inside
     // the eroded footprint, so four columns stand at full stock, and
@@ -552,23 +503,21 @@ fn the_rest_pass_closes_the_staircase_it_inherited() {
     // never a number to hide. Everything the ladder can reach, it
     // closed.
     assert_eq!(rep.rest_cells, 4, "the four pocket corners, named");
-    assert!(
-        (rep.max_rest_height - 7.5).abs() < 1e-6,
-        "standing at full stock"
-    );
+    assert!((rep.max_rest_height - 7.5).abs() < 1e-6, "standing at full stock");
     assert!((rep.rest_volume - 67.5).abs() < 0.1, "{rep:?}");
     assert_eq!(rep.gouge_cells, 0, "and the closing cut never bit below");
     // 2.5 mm closed over all but four corner columns of the 30x30
     // footprint, stock counted from the cut top (the gross law).
-    assert!((rep.removed_volume - 6682.5).abs() < 1.0, "{rep:?}");
+    assert!(
+        (rep.removed_volume - 6682.5).abs() < 1.0,
+        "{rep:?}"
+    );
     assert_eq!(verify_against(&f, &region, &t), Vec::new());
     // The rest level enters by plunge, never a ramp: deeper columns are
     // superset-clear (the nesting law), so a straight dive is legal and
     // a diagonal through standing stair material would be a lie.
     assert!(
-        t.moves
-            .iter()
-            .any(|m| m.kind == MoveKind::Plunge && m.to.z == -7.5),
+        t.moves.iter().any(|m| m.kind == MoveKind::Plunge && m.to.z == -7.5),
         "the closing level plunges"
     );
 }
@@ -607,10 +556,7 @@ fn a_path_that_needs_nothing_adds_nothing() {
         rep.rest_volume,
         rep.removed_volume
     );
-    assert_eq!(
-        rep.gouge_cells, 0,
-        "and it reached nothing it should not have"
-    );
+    assert_eq!(rep.gouge_cells, 0, "and it reached nothing it should not have");
     // The flat slab to its own floor: no islands, and the only rest
     // left is the corner wedges - columns farther than the disc's
     // radius from every legal center. Their exact count is grid
@@ -679,15 +625,10 @@ fn material_above_holds_its_monotonic_law() {
         );
     }
     assert!(mid.contains(Point2::new(0.0, 0.0)), "the boss fills -5.0");
-    assert!(
-        !mid.contains(Point2::new(15.0, 0.0)),
-        "the slab top is at -10"
-    );
-    assert!(
-        deep.contains(Point2::new(15.0, 0.0)),
-        "and below it all is solid"
-    );
+    assert!(!mid.contains(Point2::new(15.0, 0.0)), "the slab top is at -10");
+    assert!(deep.contains(Point2::new(15.0, 0.0)), "and below it all is solid");
 }
+
 
 // ---------------------------------------------------------------------------
 // M2.1c: constant-engagement rings. The strategy v1 IS the waterline tiling
@@ -711,10 +652,7 @@ fn the_engagement_law_is_the_sagitta() {
     );
     // Monotone in the angle, with the two known limits.
     assert!(engagement_step(r, 10.0) < s45 && s45 < engagement_step(r, 80.0));
-    assert!(
-        engagement_step(r, 0.0).abs() < 1e-12,
-        "no angle bites, no step"
-    );
+    assert!(engagement_step(r, 0.0).abs() < 1e-12, "no angle bites, no step");
 }
 
 #[test]
@@ -746,10 +684,7 @@ fn adaptive_is_the_waterline_tiling_at_the_law_step() {
         },
     )
     .unwrap();
-    assert_eq!(
-        adaptive.moves, waterline_at_step.moves,
-        "one law, one geometry"
-    );
+    assert_eq!(adaptive.moves, waterline_at_step.moves, "one law, one geometry");
     assert_eq!(verify_against(&f, &region, &adaptive), Vec::new());
     // And against the untouched params, the engagement step (1.17 mm)
     // tiles finer than the 3 mm stepover: strictly more cutting passes.
@@ -793,18 +728,9 @@ fn adaptive_refuses_what_the_law_refuses() {
             "{bad} degrees must refuse under Adaptive, got {r:?}"
         );
     }
-    assert!(
-        at(PocketStrategy::OffsetRings, 90.0, 3.0).is_ok(),
-        "90 is the closed end"
-    );
+    assert!(at(PocketStrategy::OffsetRings, 90.0, 3.0).is_ok(), "90 is the closed end");
     assert!(at(PocketStrategy::OffsetRings, 45.0, 3.0).is_ok());
-    assert!(
-        matches!(
-            at(PocketStrategy::OffsetRings, 0.0, 3.0),
-            Err(GenError::Invalid(_))
-        ),
-        "the rings read the door too"
-    );
+    assert!(matches!(at(PocketStrategy::OffsetRings, 0.0, 3.0), Err(GenError::Invalid(_))), "the rings read the door too");
     // Elsewhere the angle is inert: 0 degrees under Waterline changes
     // nothing, because nothing reads it.
     assert!(at(PocketStrategy::Waterline, 0.0, 3.0).is_ok());
@@ -814,14 +740,8 @@ fn adaptive_refuses_what_the_law_refuses() {
     // Strategies spaced by stepover require a positive value within the
     // tool diameter. Adaptive ignores this hidden field (#1547).
     assert!(at(PocketStrategy::Zigzag, 45.0, 0.0).is_err());
-    assert!(
-        at(PocketStrategy::Adaptive, 45.0, 9.0).is_ok(),
-        "stepover unread under Adaptive"
-    );
-    assert!(
-        at(PocketStrategy::Zigzag, 45.0, 9.0).is_err(),
-        "over the D under Zigzag"
-    );
+    assert!(at(PocketStrategy::Adaptive, 45.0, 9.0).is_ok(), "stepover unread under Adaptive");
+    assert!(at(PocketStrategy::Zigzag, 45.0, 9.0).is_err(), "over the D under Zigzag");
 }
 
 #[test]
@@ -897,10 +817,7 @@ fn ffo_moves_only_feed_words_and_only_down() {
             }
         }
     }
-    assert!(
-        slowed > 0,
-        "full bites must be read as heavier than the median"
-    );
+    assert!(slowed > 0, "full bites must be read as heavier than the median");
     assert!(
         kept > 0,
         "the median load - the steady cut - keeps the programmed feed"
@@ -939,11 +856,7 @@ fn ffo_the_first_cut_of_a_level_is_its_slowest_kind() {
             continue;
         }
         seen.push(*z);
-        let level: Vec<f64> = planar
-            .iter()
-            .filter(|(lz, _)| (lz - z).abs() <= 1e-9)
-            .map(|(_, y)| *y)
-            .collect();
+        let level: Vec<f64> = planar.iter().filter(|(lz, _)| (lz - z).abs() <= 1e-9).map(|(_, y)| *y).collect();
         let first = level[0];
         let min = level.iter().copied().fold(f64::INFINITY, f64::min);
         assert!(
@@ -975,10 +888,7 @@ fn ffo_is_deterministic_and_hands_a_rapid_only_path_back_untouched() {
     b.push(MoveKind::Rapid, p(10.0, 10.0, 5.0), None);
     let rapids = b.finish();
     let out = optimize_feed(&rapids, &f, &region, &prm).unwrap();
-    assert_eq!(
-        out.moves, rapids.moves,
-        "a path that cuts nothing modulates nothing"
-    );
+    assert_eq!(out.moves, rapids.moves, "a path that cuts nothing modulates nothing");
 }
 
 #[test]
@@ -1011,8 +921,7 @@ fn a_prev_mask_only_ever_removes_cuts() {
             }
         }
     }
-    let masked = pocket3d_prev(&f, &region, &pp, Some(&Columns::of_grid(&mask)))
-        .expect("the right half cuts");
+    let masked = pocket3d_prev(&f, &region, &pp, Some(&Columns::of_grid(&mask))).expect("the right half cuts");
     // Less cut, not fewer moves: the zig-zag rows run along X, so a half
     // footprint has as many rows as the whole one. Before #2004 the count
     // differed only by the air plane at Top Z (where the masked target
@@ -1030,7 +939,11 @@ fn a_prev_mask_only_ever_removes_cuts() {
         // Every non-rapid move stands on the untouched side; rapids
         // fly over whatever they like, above the standing material.
         if m.kind != MoveKind::Rapid {
-            assert!(m.to.x >= -6.0, "cut move at x {} crossed the mask", m.to.x);
+            assert!(
+                m.to.x >= -6.0,
+                "cut move at x {} crossed the mask",
+                m.to.x
+            );
         }
     }
 }

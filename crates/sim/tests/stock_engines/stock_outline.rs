@@ -15,7 +15,7 @@
 use camcraft_sim::cl::{ArcMove, Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::stock_sim::{Dexel, OUTLINE_ARC_REFUSAL, simulate_box, simulate_outline};
+use camcraft_sim::stock_sim::{simulate_box, simulate_outline, Dexel, OUTLINE_ARC_REFUSAL};
 
 const TOP: f64 = 10.0;
 const CELL: f64 = 0.25;
@@ -29,27 +29,12 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn mv(kind: MoveKind, from: Point3, to: Point3) -> Move {
-    Move {
-        rotary: None,
-        kind,
-        from,
-        to,
-        feed: Some(40.0),
-        arc: None,
-        axis: None,
-    }
+    Move { rotary: None, kind, from, to, feed: Some(40.0), arc: None, axis: None }
 }
 
 /// An L about the burn point: 10 x 8 with the upper right 6 x 4 gone.
 fn ell() -> Vec<[f64; 2]> {
-    vec![
-        [-5.0, -4.0],
-        [5.0, -4.0],
-        [5.0, 0.0],
-        [-1.0, 0.0],
-        [-1.0, 4.0],
-        [-5.0, 4.0],
-    ]
+    vec![[-5.0, -4.0], [5.0, -4.0], [5.0, 0.0], [-1.0, 0.0], [-1.0, 4.0], [-5.0, 4.0]]
 }
 
 fn top(d: &Dexel, x: f64, y: f64) -> f64 {
@@ -74,10 +59,7 @@ fn winds(o: &[[f64; 2]], q: [f64; 2]) -> bool {
     let n = o.len();
     let turn: f64 = (0..n)
         .map(|i| {
-            let (a, b) = (
-                [o[i][0] - q[0], o[i][1] - q[1]],
-                [o[(i + 1) % n][0] - q[0], o[(i + 1) % n][1] - q[1]],
-            );
+            let (a, b) = ([o[i][0] - q[0], o[i][1] - q[1]], [o[(i + 1) % n][0] - q[0], o[(i + 1) % n][1] - q[1]]);
             (a[0] * b[1] - a[1] * b[0]).atan2(a[0] * b[0] + a[1] * b[1])
         })
         .sum();
@@ -101,10 +83,7 @@ fn covered(o: &[[f64; 2]], q: [f64; 2], g: f64, slack: f64) -> bool {
 fn a_plunge_burns_the_section_grown_by_the_gap_and_nothing_else() {
     let (gap, tip) = (0.3, 4.0);
     let mut d = grid();
-    let moves = [
-        mv(MoveKind::Rapid, p(2.0, 1.0, 20.0), p(2.0, 1.0, 11.0)),
-        mv(MoveKind::Plunge, p(2.0, 1.0, 11.0), p(2.0, 1.0, tip)),
-    ];
+    let moves = [mv(MoveKind::Rapid, p(2.0, 1.0, 20.0), p(2.0, 1.0, 11.0)), mv(MoveKind::Plunge, p(2.0, 1.0, 11.0), p(2.0, 1.0, tip))];
     simulate_outline(&mut d, &moves, &ell(), gap).expect("burned");
     // Every column, against the section by other means. Columns within
     // a nanometre of the grown boundary may read either way.
@@ -115,35 +94,18 @@ fn a_plunge_burns_the_section_grown_by_the_gap_and_nothing_else() {
             let q = [c.x - 2.0, c.y - 1.0];
             let z = d.top_at(ix + iy * d.nx);
             if covered(&ell(), q, gap, -1e-9) {
-                assert_eq!(
-                    z,
-                    tip - gap,
-                    "({}, {}) is under the electrode: burned to the face less the gap",
-                    c.x,
-                    c.y
-                );
+                assert_eq!(z, tip - gap, "({}, {}) is under the electrode: burned to the face less the gap", c.x, c.y);
                 burned += 1;
             } else if !covered(&ell(), q, gap, 1e-9) {
-                assert_eq!(
-                    z, TOP,
-                    "({}, {}) is clear of the electrode: untouched",
-                    c.x, c.y
-                );
+                assert_eq!(z, TOP, "({}, {}) is clear of the electrode: untouched", c.x, c.y);
                 kept += 1;
             }
         }
     }
     // The L's area 56 plus a 0.3 band: ~ 67 mm² of 0.0625 mm² columns.
-    assert!(
-        (1000..1150).contains(&burned) && kept > 20_000,
-        "{burned} burned, {kept} kept"
-    );
+    assert!((1000..1150).contains(&burned) && kept > 20_000, "{burned} burned, {kept} kept");
     // The notch the bounding box would have burned stands whole.
-    assert_eq!(
-        top(&d, 2.0 + 2.125, 1.0 + 2.125),
-        TOP,
-        "the L's notch is not the electrode"
-    );
+    assert_eq!(top(&d, 2.0 + 2.125, 1.0 + 2.125), TOP, "the L's notch is not the electrode");
     // (5, -4) is an outer corner: 0.177 off it is inside the gap.
     assert_eq!(top(&d, 2.0 + 5.125, 1.0 - 4.125), tip - gap);
 }
@@ -164,10 +126,7 @@ fn a_rectangular_outline_burns_what_the_box_atom_burns() {
     let mut cut = 0;
     for k in 0..a.cells() {
         let (za, zb) = (a.top_at(k), b.top_at(k));
-        assert!(
-            (za - zb).abs() < 1e-12,
-            "column {k}: outline {za}, box {zb}"
-        );
+        assert!((za - zb).abs() < 1e-12, "column {k}: outline {za}, box {zb}");
         cut += usize::from(za < TOP);
     }
     assert!(cut > 2000, "the sweep cut {cut} columns");
@@ -177,10 +136,7 @@ fn a_rectangular_outline_burns_what_the_box_atom_burns() {
     simulate_box(&mut b, &moves, 5.0, 3.0, 0.4).expect("box");
     let mut rounder = 0;
     for k in 0..a.cells() {
-        assert!(
-            a.top_at(k) >= b.top_at(k) - 1e-12,
-            "column {k}: a round corner burns no more than a square one"
-        );
+        assert!(a.top_at(k) >= b.top_at(k) - 1e-12, "column {k}: a round corner burns no more than a square one");
         rounder += usize::from(a.top_at(k) > b.top_at(k) + 1e-9);
     }
     assert!(rounder > 0, "the gap's corners are round, not square");
@@ -192,14 +148,8 @@ fn a_sloping_sweep_is_bounded_from_both_sides_by_a_sampled_oracle() {
     // lowest face height over a column is where the section first or
     // last covers it. The oracle walks each chord in 1500 steps.
     let gap = 0.2;
-    let chords = [
-        (p(-6.0, -3.0, 8.0), p(5.5, 2.5, 5.0)),
-        (p(5.5, 2.5, 5.0), p(-2.0, 6.0, 7.5)),
-    ];
-    let moves: Vec<Move> = chords
-        .iter()
-        .map(|(a, b)| mv(MoveKind::Feed, *a, *b))
-        .collect();
+    let chords = [(p(-6.0, -3.0, 8.0), p(5.5, 2.5, 5.0)), (p(5.5, 2.5, 5.0), p(-2.0, 6.0, 7.5))];
+    let moves: Vec<Move> = chords.iter().map(|(a, b)| mv(MoveKind::Feed, *a, *b)).collect();
     let mut d = grid();
     simulate_outline(&mut d, &moves, &ell(), gap).expect("burned");
     const STEPS: usize = 1500;
@@ -228,26 +178,13 @@ fn a_sloping_sweep_is_bounded_from_both_sides_by_a_sampled_oracle() {
                 }
             }
             let z = d.top_at(ix + iy * d.nx);
-            assert!(
-                z <= sure + 1e-9,
-                "({}, {}): the atom left {z}, but the electrode reached {sure} there - under-burned",
-                c.x,
-                c.y
-            );
-            assert!(
-                z >= maybe - 1e-9,
-                "({}, {}): the atom burned to {z}, below anything the electrode reached ({maybe}) - over-burned",
-                c.x,
-                c.y
-            );
+            assert!(z <= sure + 1e-9, "({}, {}): the atom left {z}, but the electrode reached {sure} there - under-burned", c.x, c.y);
+            assert!(z >= maybe - 1e-9, "({}, {}): the atom burned to {z}, below anything the electrode reached ({maybe}) - over-burned", c.x, c.y);
             judged += 1;
             lowered += usize::from(z < TOP);
         }
     }
-    assert!(
-        judged == 1024 && lowered > 100,
-        "{judged} judged, {lowered} lowered"
-    );
+    assert!(judged == 1024 && lowered > 100, "{judged} judged, {lowered} lowered");
 }
 
 #[test]
@@ -255,9 +192,7 @@ fn every_refusal_is_by_name_and_leaves_the_grid_untouched() {
     let burn = [mv(MoveKind::Plunge, p(0.0, 0.0, 11.0), p(0.0, 0.0, 4.0))];
     let refused = |moves: &[Move], outline: &[[f64; 2]], gap: f64| {
         let mut d = grid();
-        let why = simulate_outline(&mut d, moves, outline, gap)
-            .expect_err("refused")
-            .to_string();
+        let why = simulate_outline(&mut d, moves, outline, gap).expect_err("refused").to_string();
         assert!(d == grid(), "a refusal lowers nothing: {why}");
         why
     };
@@ -270,35 +205,16 @@ fn every_refusal_is_by_name_and_leaves_the_grid_untouched() {
         assert!(refused(&burn, &ell(), gap).contains("spark gap"), "{gap}");
     }
     // The moves: non-finite, posed, an arc.
-    let nan = [mv(
-        MoveKind::Plunge,
-        p(0.0, 0.0, 11.0),
-        p(0.0, f64::NAN, 4.0),
-    )];
+    let nan = [mv(MoveKind::Plunge, p(0.0, 0.0, 11.0), p(0.0, f64::NAN, 4.0))];
     assert!(refused(&nan, &ell(), 0.1).contains("non-finite"));
-    let posed = [Move {
-        axis: Some([0.0, 0.6, 0.8]),
-        ..burn[0]
-    }];
+    let posed = [Move { axis: Some([0.0, 0.6, 0.8]), ..burn[0] }];
     assert!(refused(&posed, &ell(), 0.1).contains("electrode move 0"));
-    let arc = [
-        burn[0],
-        Move {
-            arc: Some(ArcMove::xy(Point2::new(1.0, 0.0), true)),
-            ..mv(MoveKind::Feed, p(0.0, 0.0, 4.0), p(2.0, 0.0, 4.0))
-        },
-    ];
+    let arc = [burn[0], Move { arc: Some(ArcMove::xy(Point2::new(1.0, 0.0), true)), ..mv(MoveKind::Feed, p(0.0, 0.0, 4.0), p(2.0, 0.0, 4.0)) }];
     let why = refused(&arc, &ell(), 0.1);
-    assert!(
-        why.contains("electrode move 1") && why.contains(OUTLINE_ARC_REFUSAL),
-        "{why}"
-    );
+    assert!(why.contains("electrode move 1") && why.contains(OUTLINE_ARC_REFUSAL), "{why}");
     // A rapid touches nothing, arc or not; and the sound burn burns.
     let mut d = grid();
-    let rapid = [Move {
-        arc: Some(ArcMove::xy(Point2::new(1.0, 0.0), true)),
-        ..mv(MoveKind::Rapid, p(0.0, 0.0, 4.0), p(2.0, 0.0, 4.0))
-    }];
+    let rapid = [Move { arc: Some(ArcMove::xy(Point2::new(1.0, 0.0), true)), ..mv(MoveKind::Rapid, p(0.0, 0.0, 4.0), p(2.0, 0.0, 4.0)) }];
     simulate_outline(&mut d, &rapid, &ell(), 0.1).expect("a rapid");
     assert!(d == grid(), "a rapid lowers nothing");
     simulate_outline(&mut d, &burn, &ell(), 0.1).expect("a burn");
@@ -332,39 +248,22 @@ fn garbage_outlines_and_moves_refuse_or_burn_and_never_raise_a_column() {
         let gap = if next() % 4 == 0 { num(next()) } else { 0.1 };
         let moves: Vec<Move> = (0..(next() % 4))
             .map(|_| {
-                let kind = if next() % 5 == 0 {
-                    MoveKind::Rapid
-                } else {
-                    MoveKind::Feed
-                };
-                mv(
-                    kind,
-                    p(num(next()), num(next()), num(next())),
-                    p(num(next()), num(next()), num(next())),
-                )
+                let kind = if next() % 5 == 0 { MoveKind::Rapid } else { MoveKind::Feed };
+                mv(kind, p(num(next()), num(next()), num(next())), p(num(next()), num(next()), num(next())))
             })
             .collect();
         let mut d = Dexel::block(-20.0, -20.0, 20.0, 20.0, TOP, 1.0).expect("a block");
         match simulate_outline(&mut d, &moves, &outline, gap) {
             Ok(()) => {
                 burned += 1;
-                assert!(
-                    (0..d.cells()).all(|k| d.top_at(k) <= TOP),
-                    "round {round}: a burn raised a column"
-                );
+                assert!((0..d.cells()).all(|k| d.top_at(k) <= TOP), "round {round}: a burn raised a column");
             }
             Err(e) => {
                 refused += 1;
                 assert!(!e.to_string().is_empty());
-                assert!(
-                    d == Dexel::block(-20.0, -20.0, 20.0, 20.0, TOP, 1.0).expect("a block"),
-                    "round {round}: a refusal lowered a column"
-                );
+                assert!(d == Dexel::block(-20.0, -20.0, 20.0, 20.0, TOP, 1.0).expect("a block"), "round {round}: a refusal lowered a column");
             }
         }
     }
-    assert!(
-        burned > 0 && refused > 100,
-        "{burned} burned, {refused} refused"
-    );
+    assert!(burned > 0 && refused > 100, "{burned} burned, {refused} refused");
 }

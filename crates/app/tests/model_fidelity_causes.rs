@@ -6,7 +6,7 @@ use camcraft_app::commands::{
     AddTool, CreateOperation, DeleteEntity, DuplicateModel, History, ImportModel, SetStock,
     UpdateModel,
 };
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::model;
@@ -77,10 +77,7 @@ fn eval_cap_refusal_and_report_name_the_cap_without_advising_facet_budget() {
     let world = setup_world(CoarseCause::EvalCap);
     let err = model_fidelity::verdict_tol(&world).unwrap_err();
     assert!(err.contains("evaluation cap"), "{err}");
-    assert!(
-        !err.contains("facet budget"),
-        "must not advise facet budget: {err}"
-    );
+    assert!(!err.contains("facet budget"), "must not advise facet budget: {err}");
 
     let op_e = model::find_by_name(&world, "Contour1").expect("op");
     let op = model::operation_of(&world, &op_e).expect("operation");
@@ -99,10 +96,7 @@ fn unmeasured_face_refusal_and_report_name_unmeasured_without_advising_facet_bud
     let world = setup_world(CoarseCause::Unmeasured);
     let err = model_fidelity::verdict_tol(&world).unwrap_err();
     assert!(err.contains("curved face could not be measured"), "{err}");
-    assert!(
-        !err.contains("facet budget"),
-        "must not advise facet budget: {err}"
-    );
+    assert!(!err.contains("facet budget"), "must not advise facet budget: {err}");
 
     let facts = model_fidelity::facts_with_reason(&world, 0.5, false, CoarseCause::Unmeasured);
     let note = facts["note"].as_str().unwrap();
@@ -112,17 +106,11 @@ fn unmeasured_face_refusal_and_report_name_unmeasured_without_advising_facet_bud
     // Round-trip through project save/open keeps CoarseCause::Unmeasured and stamps v95.
     let saved = project::save_text(&world).expect("save");
     let v: serde_json::Value = serde_json::from_str(&saved).expect("json");
-    assert_eq!(
-        v["version"].as_u64(),
-        Some(u64::from(project::COARSE_CAUSE_PROJECT_VERSION))
-    );
+    assert_eq!(v["version"].as_u64(), Some(u64::from(project::COARSE_CAUSE_PROJECT_VERSION)));
     let back = new_world();
     project::open(&back, &saved).expect("open");
     let back_err = model_fidelity::verdict_tol(&back).unwrap_err();
-    assert!(
-        back_err.contains("curved face could not be measured"),
-        "{back_err}"
-    );
+    assert!(back_err.contains("curved face could not be measured"), "{back_err}");
     assert!(!back_err.contains("facet budget"), "{back_err}");
 }
 
@@ -197,33 +185,22 @@ fn coarse_cause_rides_import_delete_undo_duplicate_stock_and_update() {
     assert!(!err.contains("facet budget"), "{err}");
 
     // DuplicateModel keeps CoarseCause::Unmeasured.
-    h.execute(
-        &world,
-        DuplicateModel::new(&world, "part", Some("part_copy")).expect("dup"),
-    );
+    h.execute(&world, DuplicateModel::new(&world, "part", Some("part_copy")).expect("dup"));
     let copy = model::find_by_name(&world, "part_copy").expect("copy");
-    assert_eq!(
-        model_fidelity::cause_of(&world, &copy),
-        CoarseCause::Unmeasured
-    );
+    assert_eq!(model_fidelity::cause_of(&world, &copy), CoarseCause::Unmeasured);
 
     // SetStock(FromModel) copies CoarseCause::Unmeasured.
     h.execute(
         &world,
         SetStock::new(
             &world,
-            camcraft_app::stock::StockShape::FromModel {
-                source: "part".into(),
-            },
+            camcraft_app::stock::StockShape::FromModel { source: "part".into() },
             Default::default(),
         )
         .expect("stock"),
     );
     let stock = model::find_by_name(&world, "Stock").expect("stock");
-    assert_eq!(
-        model_fidelity::cause_of(&world, &stock),
-        CoarseCause::Unmeasured
-    );
+    assert_eq!(model_fidelity::cause_of(&world, &stock), CoarseCause::Unmeasured);
 
     // UpdateModel::keeping_fidelity and undo preserve CoarseCause::Unmeasured.
     h.execute(
@@ -233,14 +210,8 @@ fn coarse_cause_rides_import_delete_undo_duplicate_stock_and_update() {
             .keeping_fidelity(),
     );
     let part = model::find_by_name(&world, "part").expect("part");
-    assert_eq!(
-        model_fidelity::cause_of(&world, &part),
-        CoarseCause::Unmeasured
-    );
+    assert_eq!(model_fidelity::cause_of(&world, &part), CoarseCause::Unmeasured);
     assert!(h.undo(&world));
     let part = model::find_by_name(&world, "part").expect("part");
-    assert_eq!(
-        model_fidelity::cause_of(&world, &part),
-        CoarseCause::Unmeasured
-    );
+    assert_eq!(model_fidelity::cause_of(&world, &part), CoarseCause::Unmeasured);
 }

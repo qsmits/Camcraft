@@ -61,10 +61,8 @@ impl FileDialog {
 
     #[must_use]
     pub fn add_filter(mut self, name: impl Into<String>, extensions: &[impl ToString]) -> Self {
-        self.filters.push((
-            name.into(),
-            extensions.iter().map(ToString::to_string).collect(),
-        ));
+        self.filters
+            .push((name.into(), extensions.iter().map(ToString::to_string).collect()));
         self
     }
 

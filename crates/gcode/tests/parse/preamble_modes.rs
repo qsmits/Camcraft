@@ -46,17 +46,11 @@ fn is_refusal_of(e: &GcodeError, want_line: usize, want_code: &str) -> bool {
 #[test]
 fn g97_is_read_in_supported_dialects_and_changes_no_state() {
     for d in [Dialect::fanuc(), Dialect::tormach(), Dialect::linuxcnc()] {
-        let plain = parse_in_time(&program(""), &opts(d.clone()))
-            .unwrap_or_else(|e| panic!("{}: {e:?}", d.name));
+        let plain = parse_in_time(&program(""), &opts(d.clone())).unwrap_or_else(|e| panic!("{}: {e:?}", d.name));
         let with = parse_in_time(&program(" G97"), &opts(d.clone()))
             .unwrap_or_else(|e| panic!("{}: G97 (spindle speed in RPM) must read: {e:?}", d.name));
         assert_eq!(with, plain, "{}", d.name);
-        assert_eq!(
-            with.final_modal.spindle_rpm,
-            Some(1000.0),
-            "{}: S stays RPM",
-            d.name
-        );
+        assert_eq!(with.final_modal.spindle_rpm, Some(1000.0), "{}: S stays RPM", d.name);
         // `G97` with its `S` on one block, as a lathe-style line writes it.
         let p = parse_in_time("G21\nG97 S1200 M3\nM5\nM30\n", &opts(d.clone()))
             .unwrap_or_else(|e| panic!("{}: {e:?}", d.name));
@@ -83,11 +77,7 @@ fn g96_constant_surface_speed_is_refused_by_name() {
     for d in all_dialects() {
         let e = refusal_in(&d, &program(" G96"));
         assert!(is_refusal_of(&e, 1, "G96"), "{}: {e:?}", d.name);
-        assert!(
-            e.to_string().contains("constant surface speed"),
-            "{}: {e}",
-            d.name
-        );
+        assert!(e.to_string().contains("constant surface speed"), "{}: {e}", d.name);
     }
 }
 
@@ -97,8 +87,7 @@ fn g92_1_is_read_where_it_resets_the_g92_offsets_and_changes_no_state() {
         let reads = !matches!(d.name.as_str(), "fanuc" | "haas");
         assert_eq!(d.g92_1_resets_offsets, reads, "{}", d.name);
         if reads {
-            let plain = parse_in_time(&program(""), &opts(d.clone()))
-                .unwrap_or_else(|e| panic!("{}: {e:?}", d.name));
+            let plain = parse_in_time(&program(""), &opts(d.clone())).unwrap_or_else(|e| panic!("{}: {e:?}", d.name));
             let with = parse_in_time(&program(" G92.1"), &opts(d.clone()))
                 .unwrap_or_else(|e| panic!("{}: G92.1 must read: {e:?}", d.name));
             assert_eq!(with, plain, "{}", d.name);
@@ -126,11 +115,7 @@ fn g92_that_sets_or_restores_an_offset_is_still_refused_by_name() {
         ] {
             let e = refusal_in(&d, &format!("G21\nG0 X5 Y5 Z5\n{block}\nG0 X0\nM30\n"));
             assert!(is_refusal_of(&e, 3, code), "{} {block}: {e:?}", d.name);
-            assert!(
-                e.to_string().contains("G92 offset"),
-                "{} {block}: {e}",
-                d.name
-            );
+            assert!(e.to_string().contains("G92 offset"), "{} {block}: {e}", d.name);
         }
     }
 }

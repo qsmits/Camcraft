@@ -35,11 +35,11 @@ use std::collections::BTreeMap;
 use flecs_ecs::core::EntityViewGet; // not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Component, Entity, World};
 
-use crate::cl::Toolpath;
-use crate::geometry::{Point3, transform_point};
+use crate::geometry::{transform_point, Point3};
 use crate::post::probe_log::ProbeSample;
 use crate::schema::Location;
-use crate::units::{MM_PER_INCH, Unit};
+use crate::units::{Unit, MM_PER_INCH};
+use crate::cl::Toolpath;
 
 /// One imported measurement: the logged trip, its model point and its
 /// normal deviation.
@@ -79,9 +79,7 @@ pub struct ProbeResults {
 /// The results a probe operation carries, when one was imported.
 #[must_use]
 pub fn probe_results_of(world: &World, entity: &Entity) -> Option<ProbeResults> {
-    entity
-        .entity_view(world)
-        .try_get::<&ProbeResults>(Clone::clone)
+    entity.entity_view(world).try_get::<&ProbeResults>(Clone::clone)
 }
 
 /// Map one logged sample to a model point, millimeters: the unit scale,
@@ -173,11 +171,7 @@ pub fn join_probe_results(
             list.join(", ")
         ));
     }
-    let missing: Vec<u32> = trips
-        .keys()
-        .filter(|k| !samples.iter().any(|s| s.k == **k))
-        .copied()
-        .collect();
+    let missing: Vec<u32> = trips.keys().filter(|k| !samples.iter().any(|s| s.k == **k)).copied().collect();
     if !missing.is_empty() {
         let list: Vec<String> = missing.iter().map(|k| k.to_string()).collect();
         return Err(format!(
@@ -237,18 +231,9 @@ mod tests {
         let loc = Location::default();
         // An inch log: 1 in is exactly 25.4 mm.
         let m = map_sample(&sample(0, 1.0, -1.0, 0.5), Unit::Inches, [false; 3], &loc);
-        assert!(
-            (m[0] - 25.4).abs() < 1e-12
-                && (m[1] + 25.4).abs() < 1e-12
-                && (m[2] - 12.7).abs() < 1e-12
-        );
+        assert!((m[0] - 25.4).abs() < 1e-12 && (m[1] + 25.4).abs() < 1e-12 && (m[2] - 12.7).abs() < 1e-12);
         // A machine that states X and Z inverted signs them back.
-        let m = map_sample(
-            &sample(0, 3.0, 4.0, 5.0),
-            Unit::Millimeters,
-            [true, false, true],
-            &loc,
-        );
+        let m = map_sample(&sample(0, 3.0, 4.0, 5.0), Unit::Millimeters, [true, false, true], &loc);
         assert_eq!(m, [-3.0, 4.0, -5.0]);
     }
 
@@ -259,24 +244,9 @@ mod tests {
         // at pos + (0, 1, 0).
         let loc = Location {
             pos: Point3::new(10.0, 20.0, 30.0),
-            rot: [
-                0.0,
-                0.0,
-                (std::f64::consts::FRAC_1_SQRT_2),
-                (std::f64::consts::FRAC_1_SQRT_2),
-            ],
+            rot: [0.0, 0.0, (std::f64::consts::FRAC_1_SQRT_2), (std::f64::consts::FRAC_1_SQRT_2)],
         };
-        let m = map_sample(
-            &sample(0, 1.0, 0.0, 0.0),
-            Unit::Millimeters,
-            [false; 3],
-            &loc,
-        );
-        assert!(
-            (m[0] - 10.0).abs() < 1e-12
-                && (m[1] - 21.0).abs() < 1e-12
-                && (m[2] - 30.0).abs() < 1e-12,
-            "{m:?}"
-        );
+        let m = map_sample(&sample(0, 1.0, 0.0, 0.0), Unit::Millimeters, [false; 3], &loc);
+        assert!((m[0] - 10.0).abs() < 1e-12 && (m[1] - 21.0).abs() < 1e-12 && (m[2] - 30.0).abs() < 1e-12, "{m:?}");
     }
 }

@@ -11,14 +11,14 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
-use camcraft_tools::component::{ADAPTIVE_PORT, ComponentKind, CuttingItem, ToolComponent};
+use camcraft_tools::component::{ComponentKind, CuttingItem, ToolComponent, ADAPTIVE_PORT};
 use camcraft_tools::component_fit::check_fit;
 use camcraft_tools::component_geometry::ComponentGeometry;
 use camcraft_tools::connection_code::ConnectionCode;
 use camcraft_tools::holder_profile::HolderProfile;
 
 use crate::commands::tool_assembly::ToolUpdate;
-use crate::component_library::{BUILTIN_PREFIX, builtins};
+use crate::component_library::{builtins, BUILTIN_PREFIX};
 use crate::model;
 use crate::schema::{AssemblyLink, DocumentComponent, LibraryRef, ToolBody};
 use crate::tool_assembly::{self as ta, Mount};
@@ -68,13 +68,7 @@ pub struct ConvertRow {
 
 impl ConvertRow {
     fn no(tool: &str, why: impl Into<String>) -> Self {
-        Self {
-            tool: tool.to_owned(),
-            links: Vec::new(),
-            names: Vec::new(),
-            adds: Vec::new(),
-            verdict: Verdict::NoMatch(why.into()),
-        }
+        Self { tool: tool.to_owned(), links: Vec::new(), names: Vec::new(), adds: Vec::new(), verdict: Verdict::NoMatch(why.into()) }
     }
 }
 
@@ -93,11 +87,7 @@ pub fn standalone_tools(world: &World) -> Vec<String> {
 /// The preview rows of `names` (every standalone tool when empty).
 /// Refused by name: a name the document does not hold as a tool.
 pub fn plan(world: &World, names: &[String]) -> Result<Vec<ConvertRow>, String> {
-    let names = if names.is_empty() {
-        standalone_tools(world)
-    } else {
-        names.to_vec()
-    };
+    let names = if names.is_empty() { standalone_tools(world) } else { names.to_vec() };
     let table = ta::components(world);
     let library = library_rows();
     let mut rows = Vec::with_capacity(names.len());
@@ -116,26 +106,14 @@ fn library_rows() -> Vec<DocumentComponent> {
     builtins()
         .into_iter()
         .map(|e| {
-            let link = LibraryRef {
-                id: e.component.id().to_owned(),
-                content_hash: e.content_hash(),
-            };
-            DocumentComponent {
-                library_ref: Some(link),
-                ..e.into_row()
-            }
+            let link = LibraryRef { id: e.component.id().to_owned(), content_hash: e.content_hash() };
+            DocumentComponent { library_ref: Some(link), ..e.into_row() }
         })
         .collect()
 }
 
 /// The proposal and the verdict for one tool.
-fn row(
-    world: &World,
-    name: &str,
-    entity: Entity,
-    table: &[DocumentComponent],
-    library: &[DocumentComponent],
-) -> ConvertRow {
+fn row(world: &World, name: &str, entity: Entity, table: &[DocumentComponent], library: &[DocumentComponent]) -> ConvertRow {
     let Some(current) = model::tool_of(world, &entity) else {
         return ConvertRow::no(name, "it is not a tool");
     };
@@ -143,13 +121,7 @@ fn row(
         return ConvertRow::no(name, "it has a component stack already");
     }
     if LATHE_HELD.contains(&current.kind) {
-        return ConvertRow::no(
-            name,
-            format!(
-                "no holder: a {} sits in a lathe holder, which has no built-in component",
-                current.kind
-            ),
-        );
+        return ConvertRow::no(name, format!("no holder: a {} sits in a lathe holder, which has no built-in component", current.kind));
     }
     let Some(old) = tool_body::body_of(world, &entity) else {
         return ConvertRow::no(name, "no holder: the tool names no library holder");
@@ -159,21 +131,9 @@ fn row(
     };
     let holder_id = format!("{BUILTIN_PREFIX}holder:{}", href.entry);
     // The document's copy first, then the built-in one.
-    let pick = |id: &str| {
-        table
-            .iter()
-            .chain(library)
-            .find(|r| r.component.id() == id)
-            .cloned()
-    };
+    let pick = |id: &str| table.iter().chain(library).find(|r| r.component.id() == id).cloned();
     let Some(holder) = pick(&holder_id) else {
-        return ConvertRow::no(
-            name,
-            format!(
-                "no holder: '{}' has no built-in holder component",
-                href.entry
-            ),
-        );
+        return ConvertRow::no(name, format!("no holder: '{}' has no built-in holder component", href.entry));
     };
     // A record whose holder nose sits at or above the shank's end holds
     // no shank in the holder, which a stack refuses: the cutting item
@@ -184,10 +144,7 @@ fn row(
     // outside the holder, never taken away).
     let full = current.flute_len + current.shank_len;
     let item = if href.projection >= full {
-        Tool {
-            shank_len: href.projection - current.flute_len + current.shank_d.max(1.0),
-            ..current.clone()
-        }
+        Tool { shank_len: href.projection - current.flute_len + current.shank_d.max(1.0), ..current.clone() }
     } else {
         current.clone()
     };
@@ -209,10 +166,7 @@ fn row(
         // The smallest nominal that clamps the shank. Neighbouring bands
         // meet at the whole millimetre, and the tighter collet wins.
         let bore = |c: &DocumentComponent| match c.component.kind() {
-            ComponentKind::AdaptiveItem {
-                csw: ConnectionCode::Cylindrical { d },
-                ..
-            } => *d,
+            ComponentKind::AdaptiveItem { csw: ConnectionCode::Cylindrical { d }, .. } => *d,
             _ => f64::INFINITY,
         };
         let Some(collet) = collets
@@ -227,10 +181,7 @@ fn row(
                 if collets.is_empty() {
                     format!("the holder '{}' does not take the shank {d} mm", href.entry)
                 } else {
-                    format!(
-                        "no collet for the shank {d} mm in the holder '{}'",
-                        href.entry
-                    )
+                    format!("no collet for the shank {d} mm in the holder '{}'", href.entry)
                 },
             );
         };
@@ -247,19 +198,13 @@ fn row(
                 parent: i - 1,
                 port: Some(ADAPTIVE_PORT.to_owned()),
                 z_rot_deg: 0.0,
-                projection_mm: (i == last && href.projection.is_finite() && href.projection > 0.0)
-                    .then_some(href.projection),
+                projection_mm: (i == last && href.projection.is_finite() && href.projection > 0.0).then_some(href.projection),
             }),
         })
         .collect();
-    let names = chain
-        .iter()
-        .map(|r| r.component.name().to_owned())
-        .collect();
-    let adds: Vec<DocumentComponent> = chain
-        .into_iter()
-        .filter(|r| !table.iter().any(|t| t.component.id() == r.component.id()))
-        .collect();
+    let names = chain.iter().map(|r| r.component.name().to_owned()).collect();
+    let adds: Vec<DocumentComponent> =
+        chain.into_iter().filter(|r| !table.iter().any(|t| t.component.id() == r.component.id())).collect();
     let mut next = table.to_vec();
     next.extend(adds.iter().cloned());
     let derived = match ta::derive(name, &current, &links, &next) {
@@ -271,12 +216,7 @@ fn row(
     if let Err(e) = ToolUpdate::new(world, name, &links, &next) {
         return ConvertRow::no(name, e.to_string());
     }
-    let mut diffs = differences(
-        &current,
-        &derived.tool,
-        href.gauge_len + href.projection,
-        derived.gauge_len,
-    );
+    let mut diffs = differences(&current, &derived.tool, href.gauge_len + href.projection, derived.gauge_len);
     // The holder body the collision laws read: the library holder's own
     // outline, or a difference; a smaller outline is no match.
     match outline_difference(&old, &current, derived.body.as_ref(), &derived.tool) {
@@ -284,41 +224,24 @@ fn row(
         Ok(Some(d)) => diffs.push(d),
         Err(why) => return ConvertRow::no(name, why),
     }
-    let verdict = if diffs.is_empty() {
-        Verdict::Same
-    } else {
-        Verdict::Different(diffs)
-    };
-    ConvertRow {
-        tool: name.to_owned(),
-        links,
-        names,
-        adds,
-        verdict,
-    }
+    let verdict = if diffs.is_empty() { Verdict::Same } else { Verdict::Different(diffs) };
+    ConvertRow { tool: name.to_owned(), links, names, adds, verdict }
 }
 
 /// The tool itself as a solid cutting item on a plain shank of its own
 /// shank diameter, under `user:tool:<name>`. Refused by name: a record
 /// the component law refuses, and an id the document holds for another
 /// component.
-fn cutting_row(
-    name: &str,
-    tool: &Tool,
-    table: &[DocumentComponent],
-) -> Result<DocumentComponent, String> {
+fn cutting_row(name: &str, tool: &Tool, table: &[DocumentComponent]) -> Result<DocumentComponent, String> {
     let id = format!("{CUTTING_PREFIX}{name}");
     let kind = ComponentKind::CuttingItem(CuttingItem::Solid {
         tool: Box::new(tool.clone()),
         mcs: ConnectionCode::Cylindrical { d: tool.shank_d },
     });
-    let component = ToolComponent::new(&id, name, kind)
-        .map_err(|e| format!("the tool is not a cutting item: {e}"))?;
+    let component = ToolComponent::new(&id, name, kind).map_err(|e| format!("the tool is not a cutting item: {e}"))?;
     let row = DocumentComponent::new(component, ComponentGeometry::default());
     match table.iter().find(|r| r.component.id() == id) {
-        Some(held) if *held != row => {
-            Err(format!("the document holds another tool component '{id}'"))
-        }
+        Some(held) if *held != row => Err(format!("the document holds another tool component '{id}'")),
         _ => Ok(row),
     }
 }
@@ -330,12 +253,7 @@ fn cutting_row(
 /// narrower than the old one anywhere - the collision laws must never
 /// read a smaller holder. Compared as the laws read the bands
 /// (`tool_body::checked_profile`).
-pub fn outline_difference(
-    old: &ToolBody,
-    now: &Tool,
-    new: Option<&ToolBody>,
-    next: &Tool,
-) -> Result<Option<String>, String> {
+pub fn outline_difference(old: &ToolBody, now: &Tool, new: Option<&ToolBody>, next: &Tool) -> Result<Option<String>, String> {
     let Some(new) = new else {
         return Err("the stack has no holder body".to_owned());
     };
@@ -348,18 +266,10 @@ pub fn outline_difference(
     let a = tool_body::checked_profile(now, a.clone(), old.machine_default);
     let b = tool_body::checked_profile(next, b.clone(), new.machine_default);
     let reach = |p: &HolderProfile, z: f64| {
-        p.bands()
-            .iter()
-            .filter(|q| q.above <= z && z <= q.above + q.len)
-            .fold(0.0_f64, |m, q| m.max(q.r))
+        p.bands().iter().filter(|q| q.above <= z && z <= q.above + q.len).fold(0.0_f64, |m, q| m.max(q.r))
     };
-    let mut cuts: Vec<f64> = a
-        .bands()
-        .iter()
-        .chain(b.bands())
-        .flat_map(|q| [q.above, q.above + q.len])
-        .filter(|z| z.is_finite())
-        .collect();
+    let mut cuts: Vec<f64> =
+        a.bands().iter().chain(b.bands()).flat_map(|q| [q.above, q.above + q.len]).filter(|z| z.is_finite()).collect();
     cuts.sort_by(f64::total_cmp);
     cuts.dedup();
     let mut wider = 0.0_f64;
@@ -373,9 +283,7 @@ pub fn outline_difference(
         }
         wider = wider.max(rb - ra);
     }
-    Ok(Some(format!(
-        "holder outline: not the library holder's own (up to {wider:.6} mm wider, never narrower)"
-    )))
+    Ok(Some(format!("holder outline: not the library holder's own (up to {wider:.6} mm wider, never narrower)")))
 }
 
 /// The differences between the tool now and the derived tool, in words.

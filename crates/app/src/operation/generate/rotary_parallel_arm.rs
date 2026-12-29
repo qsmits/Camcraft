@@ -18,14 +18,9 @@ use super::*;
 /// Contour, which has none).
 pub(super) fn ladder_of(params: &OpParams) -> Option<crate::multiaxis::Ladder> {
     match params {
-        OpParams::RotaryParallel {
-            stepdown,
-            max_passes,
-            ..
-        } => stepdown.map(|stepdown| crate::multiaxis::Ladder {
-            stepdown,
-            max_passes: *max_passes,
-        }),
+        OpParams::RotaryParallel { stepdown, max_passes, .. } => {
+            stepdown.map(|stepdown| crate::multiaxis::Ladder { stepdown, max_passes: *max_passes })
+        }
         _ => None,
     }
 }
@@ -47,24 +42,10 @@ pub(super) fn run(
         (Some(_), Some(_)) => Err(GenError::Invalid(WRAP_NO_LADDER.into())),
         (Some(l), None) => crate::multiaxis::rotary_parallel_ladder(job, l),
         (None, Some(tool)) => crate::multiaxis::rotary_parallel_wrap_leave(
-            job.facets,
-            job.stock,
-            &job.ax,
-            tool,
-            job.p,
-            job.c,
-            job.radial,
-            (job.leave, job.avoid),
+            job.facets, job.stock, &job.ax, tool, job.p, job.c, job.radial, (job.leave, job.avoid),
         ),
         (None, None) => crate::multiaxis::rotary_parallel_leave_avoiding(
-            job.facets,
-            job.stock,
-            job.picked,
-            job.ax,
-            job.p,
-            job.c,
-            job.radial,
-            (job.leave, job.avoid),
+            job.facets, job.stock, job.picked, job.ax, job.p, job.c, job.radial, (job.leave, job.avoid),
         ),
     }
 }

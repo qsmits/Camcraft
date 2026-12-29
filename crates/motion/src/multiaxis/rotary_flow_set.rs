@@ -26,7 +26,7 @@
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
-use super::rotary_flow_unwrap::{TAU, Unwrapped, lerp_at, opposite_sense};
+use super::rotary_flow_unwrap::{lerp_at, opposite_sense, Unwrapped, TAU};
 
 /// Most flow passes one band may take: a band that needs more is a
 /// wrong pick or a wrong stepover, refused by name.
@@ -256,11 +256,7 @@ pub(super) fn band_shape(
 /// band below, read against the band above's, opposes it. The set is
 /// out of band order, or the middle chain is the wrong edge - never
 /// machined as ground the band above already cut.
-pub(super) fn refuse_backtrack(
-    prev: (f64, f64),
-    now: (f64, f64),
-    k: usize,
-) -> Result<(), GenError> {
+pub(super) fn refuse_backtrack(prev: (f64, f64), now: (f64, f64), k: usize) -> Result<(), GenError> {
     if prev.0 * now.0 + prev.1 * now.1 < 0.0 {
         return Err(GenError::Invalid(format!(
             "Rotary Flow: the bands between chains {}-{} and {}-{} advance in opposite \
@@ -330,35 +326,17 @@ mod tests {
     fn segments_that_cross_answer_zero_at_the_crossing() {
         // Two segments crossing at the origin: the closest pair is
         // the crossing itself, on the first segment.
-        let (d, w) = seg_seg_at(
-            p3(0.0, -1.0, 0.0),
-            p3(0.0, 1.0, 0.0),
-            p3(-1.0, 0.0, 0.0),
-            p3(1.0, 0.0, 0.0),
-        );
+        let (d, w) = seg_seg_at(p3(0.0, -1.0, 0.0), p3(0.0, 1.0, 0.0), p3(-1.0, 0.0, 0.0), p3(1.0, 0.0, 0.0));
         assert!(d < 1e-12, "{d}");
         assert!(w.x.abs() < 1e-12 && w.y.abs() < 1e-12, "{w:?}");
         // Parallel neighbours keep their gap.
-        let (d, _) = seg_seg_at(
-            p3(0.0, 0.0, 0.0),
-            p3(1.0, 0.0, 0.0),
-            p3(0.0, 1.0, 0.0),
-            p3(1.0, 1.0, 0.0),
-        );
+        let (d, _) = seg_seg_at(p3(0.0, 0.0, 0.0), p3(1.0, 0.0, 0.0), p3(0.0, 1.0, 0.0), p3(1.0, 1.0, 0.0));
         assert!((d - 1.0).abs() < 1e-12, "{d}");
         // Collinear neighbours that overlap: the endpoint candidates
         // must witness the overlap, not the gap past its ends.
-        let (d, w) = seg_seg_at(
-            p3(0.0, 0.0, 0.0),
-            p3(10.0, 0.0, 0.0),
-            p3(3.0, 0.0, 0.0),
-            p3(7.0, 0.0, 0.0),
-        );
+        let (d, w) = seg_seg_at(p3(0.0, 0.0, 0.0), p3(10.0, 0.0, 0.0), p3(3.0, 0.0, 0.0), p3(7.0, 0.0, 0.0));
         assert!(d < 1e-12, "{d}");
-        assert!(
-            w.x >= 3.0 && w.x <= 7.0,
-            "the witness {w:?} is off the overlap"
-        );
+        assert!(w.x >= 3.0 && w.x <= 7.0, "the witness {w:?} is off the overlap");
     }
 
     #[test]
@@ -368,10 +346,7 @@ mod tests {
         let meet = [p3(5.0, -1.0, 0.0), p3(5.0, 1.0, 0.0)];
         let e = meet_or_cross(&a, &meet, 0, 1e-12).unwrap_err();
         assert!(format!("{e}").contains("meet or cross"), "{e}");
-        assert!(
-            e.location().is_some_and(|q| (q.x - 5.0).abs() < 1e-9),
-            "{e:?}"
-        );
+        assert!(e.location().is_some_and(|q| (q.x - 5.0).abs() < 1e-9), "{e:?}");
         // A clean neighbour passes.
         let clean = [p3(0.0, 3.0, 0.0), p3(10.0, 3.0, 0.0)];
         assert!(meet_or_cross(&a, &clean, 0, 1e-12).is_ok());
@@ -431,11 +406,7 @@ mod tests {
         assert_eq!(normalize_set(&mut set), vec![1, 2]);
         for t in &set {
             let span = t.th.last().unwrap() - t.th.first().unwrap();
-            assert!(
-                (span - 2.0).abs() < 1e-9,
-                "a guide kept a mixed winding: {:?}",
-                t.th
-            );
+            assert!((span - 2.0).abs() < 1e-9, "a guide kept a mixed winding: {:?}", t.th);
         }
         // A set already wound one way is untouched.
         let mut set = vec![tr(1.0), tr(1.0), tr(1.0)];

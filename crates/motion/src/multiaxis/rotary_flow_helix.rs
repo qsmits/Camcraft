@@ -291,7 +291,11 @@ pub(super) fn arc_point(
     // reconstruct.
     let rad = (((u0 - cu).powi(2) + (v0 - cv).powi(2)).sqrt())
         .max(((u1 - cu).powi(2) + (v1 - cv).powi(2)).sqrt());
-    plane.point(cu + rad * th.cos(), cv + rad * th.sin(), w0 + (w1 - w0) * f)
+    plane.point(
+        cu + rad * th.cos(),
+        cv + rad * th.sin(),
+        w0 + (w1 - w0) * f,
+    )
 }
 
 #[cfg(test)]

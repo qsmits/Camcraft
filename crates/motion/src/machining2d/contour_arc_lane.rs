@@ -35,11 +35,7 @@ const GAP: f64 = 0.1;
 /// tilted. No rapid runs over the clearance plane, so a higher top reads as it.
 pub(super) fn stock_ceiling(p: &ContourParams) -> f64 {
     let top = p.entry_top();
-    p.links
-        .approach
-        .stock_top
-        .filter(|s| s.is_finite())
-        .map_or(top, |s| top.max(s.min(p.clearance_z)))
+    p.links.approach.stock_top.filter(|s| s.is_finite()).map_or(top, |s| top.max(s.min(p.clearance_z)))
 }
 
 /// The top that the rapid down to the arc stops over. Only a tilted frame
@@ -47,43 +43,22 @@ pub(super) fn stock_ceiling(p: &ContourParams) -> f64 {
 /// the application finds the carried stock by the dive of that rapid (#1559),
 /// so a higher stop would hide the stock from it.
 pub(super) fn rapid_top(p: &ContourParams) -> f64 {
-    if p.links.approach.rapid_at_stock_cap {
-        stock_ceiling(p)
-    } else {
-        p.entry_top()
-    }
+    if p.links.approach.rapid_at_stock_cap { stock_ceiling(p) } else { p.entry_top() }
 }
 
 /// The plane of the rapid across to the arc's start: `hop_z`, or over the
 /// stock where that stands higher (#8810).
 pub(super) fn lift_plane(p: &ContourParams, hop_z: f64) -> f64 {
-    super::start_plane::carried_hop(
-        stock_ceiling(p),
-        p.links.approach.plunge_height,
-        p.clearance_z,
-        hop_z,
-    )
+    super::start_plane::carried_hop(stock_ceiling(p), p.links.approach.plunge_height, p.clearance_z, hop_z)
 }
 
 /// Whether the cuts in `moves` let the tool run down `arc`, from `z_top`
 /// over its start to `(e2, z)`, with at most one `stepdown` of stock under
 /// it. The stock stands at `stock_top` where nothing cut.
-pub(super) fn lane_open(
-    moves: &[Move],
-    arc: &ArcLead,
-    e2: Point2,
-    z: f64,
-    stock_top: f64,
-    stepdown: f64,
-) -> bool {
+pub(super) fn lane_open(moves: &[Move], arc: &ArcLead, e2: Point2, z: f64, stock_top: f64, stepdown: f64) -> bool {
     let (dx, dy) = (e2.x - arc.start.x, e2.y - arc.start.y);
     let len = dx.hypot(dy);
-    if ![len, z, arc.top, arc.radius, stock_top, stepdown]
-        .iter()
-        .all(|v| v.is_finite())
-        || len <= 0.0
-        || arc.radius <= 0.0
-    {
+    if ![len, z, arc.top, arc.radius, stock_top, stepdown].iter().all(|v| v.is_finite()) || len <= 0.0 || arc.radius <= 0.0 {
         return false;
     }
     let cuts = near(moves, arc.start, e2);
@@ -103,20 +78,12 @@ pub(super) fn lane_open(
 
 /// The segments of the posted cuts that come near the line `s -> e`.
 fn near(moves: &[Move], s: Point2, e: Point2) -> Vec<(Point3, Point3)> {
-    let (lo, hi) = (
-        Point2::new(s.x.min(e.x) - NEAR, s.y.min(e.y) - NEAR),
-        Point2::new(s.x.max(e.x) + NEAR, s.y.max(e.y) + NEAR),
-    );
+    let (lo, hi) = (Point2::new(s.x.min(e.x) - NEAR, s.y.min(e.y) - NEAR), Point2::new(s.x.max(e.x) + NEAR, s.y.max(e.y) + NEAR));
     moves
         .iter()
         .filter(|m| m.kind != MoveKind::Rapid)
         .flat_map(|m| m.segments3(CHORD))
-        .filter(|(a, b)| {
-            a.x.min(b.x) <= hi.x
-                && a.x.max(b.x) >= lo.x
-                && a.y.min(b.y) <= hi.y
-                && a.y.max(b.y) >= lo.y
-        })
+        .filter(|(a, b)| a.x.min(b.x) <= hi.x && a.x.max(b.x) >= lo.x && a.y.min(b.y) <= hi.y && a.y.max(b.y) >= lo.y)
         .collect()
 }
 
@@ -124,23 +91,11 @@ fn near(moves: &[Move], s: Point2, e: Point2) -> Vec<(Point3, Point3)> {
 fn stood(a: Point3, b: Point3, q: Point3) -> bool {
     let (dx, dy, dz) = (b.x - a.x, b.y - a.y, b.z - a.z);
     let flat = dx * dx + dy * dy;
-    let along = |num: f64, den: f64| {
-        if den > 0.0 {
-            (num / den).clamp(0.0, 1.0)
-        } else {
-            1.0
-        }
-    };
+    let along = |num: f64, den: f64| if den > 0.0 { (num / den).clamp(0.0, 1.0) } else { 1.0 };
     let off = |t: f64| (a.x + dx * t - q.x, a.y + dy * t - q.y, a.z + dz * t - q.z);
     let dot = (q.x - a.x) * dx + (q.y - a.y) * dy;
     // Straight under: a dive has no length in XY and counts at its low end.
-    let low = if flat > 0.0 {
-        along(dot, flat)
-    } else if b.z <= a.z {
-        1.0
-    } else {
-        0.0
-    };
+    let low = if flat > 0.0 { along(dot, flat) } else if b.z <= a.z { 1.0 } else { 0.0 };
     let (x, y, h) = off(low);
     if x.hypot(y) <= NEAR && h <= 0.0 {
         return true;
@@ -182,10 +137,7 @@ mod tests {
         for dir in [(1.0, 0.0), (0.0, -1.0), (0.6, 0.8)].map(|(x, y)| Point2::new(x, y)) {
             for r in [5.0, 6.0, 10.0] {
                 assert!(open(&cut(dir, r, &[(25.0, 20.0)]), dir, r), "{dir:?} R{r}");
-                assert!(
-                    !open(&cut(dir, r, &[]), dir, r),
-                    "{dir:?} R{r}: nothing cut"
-                );
+                assert!(!open(&cut(dir, r, &[]), dir, r), "{dir:?} R{r}: nothing cut");
             }
         }
     }
@@ -196,14 +148,8 @@ mod tests {
         let mut b = PathBuilder::new(Point3::new(0.0, 0.0, 40.0));
         b.push(MoveKind::Plunge, Point3::new(0.0, 0.0, 20.0), Some(100.0));
         assert!(!open(&b, x, 10.0), "one disc at the end of the arc");
-        assert!(
-            !open(&cut(x, 5.0, &[(25.0, 20.0)]), x, 10.0),
-            "a shorter lane"
-        );
-        assert!(
-            !open(&cut(Point2::new(0.0, 1.0), 10.0, &[(25.0, 20.0)]), x, 10.0),
-            "another side"
-        );
+        assert!(!open(&cut(x, 5.0, &[(25.0, 20.0)]), x, 10.0), "a shorter lane");
+        assert!(!open(&cut(Point2::new(0.0, 1.0), 10.0, &[(25.0, 20.0)]), x, 10.0), "another side");
     }
 
     /// The arc is steep at its start: a flat cut that begins a little after
@@ -224,13 +170,6 @@ mod tests {
         let mut b = PathBuilder::new(Point3::new(-20.0, 0.0, 16.0));
         b.push(MoveKind::Rapid, Point3::new(20.0, 0.0, 16.0), None);
         assert!(!open(&b, x, 10.0));
-        assert!(lane_open(
-            &[],
-            &lead(x, 20.0, 15.0, 10.0),
-            E,
-            15.0,
-            20.0,
-            5.0
-        ));
+        assert!(lane_open(&[], &lead(x, 20.0, 15.0, 10.0), E, 15.0, 20.0, 5.0));
     }
 }

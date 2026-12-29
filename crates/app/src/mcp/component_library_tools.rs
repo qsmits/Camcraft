@@ -68,12 +68,7 @@ pub(super) fn library_path(a: &Map<String, Value>) -> Result<PathBuf, String> {
         Some(p) if !p.trim().is_empty() => Ok(PathBuf::from(p)),
         _ => store::user_dir()
             .map(|d| store::library_path(&d))
-            .ok_or_else(|| {
-                format!(
-                    "no user folder for the component library - set {}",
-                    store::ENV_VAR
-                )
-            }),
+            .ok_or_else(|| format!("no user folder for the component library - set {}", store::ENV_VAR)),
     }
 }
 
@@ -100,10 +95,7 @@ pub(super) fn kind_word(c: &ToolComponent) -> &'static str {
 
 /// The sync status of a document row. A row with no link needs no
 /// library; an unreadable library is said, never read as "missing".
-pub(super) fn status_json(
-    row: &DocumentComponent,
-    library: &Result<Vec<LibraryComponent>, String>,
-) -> Value {
+pub(super) fn status_json(row: &DocumentComponent, library: &Result<Vec<LibraryComponent>, String>) -> Value {
     let Some(link) = &row.library_ref else {
         return json!({ "status": "not_linked" });
     };
@@ -117,9 +109,7 @@ pub(super) fn status_json(
         SyncStatus::UpdateAvailable { library_hash } => {
             json!({ "status": "update_available", "library_id": link.id, "library_hash": library_hash })
         }
-        SyncStatus::MissingFromLibrary => {
-            json!({ "status": "missing_from_library", "library_id": link.id })
-        }
+        SyncStatus::MissingFromLibrary => json!({ "status": "missing_from_library", "library_id": link.id }),
     }
 }
 
@@ -136,10 +126,7 @@ pub(super) fn library_dto(e: &LibraryComponent) -> ComponentDto {
 
 /// The checked component under `key`. A stated `library_ref` is
 /// refused: only `sync_tool_component` writes a library link.
-pub(super) fn parse_component(
-    a: &Map<String, Value>,
-    key: &str,
-) -> Result<DocumentComponent, String> {
+pub(super) fn parse_component(a: &Map<String, Value>, key: &str) -> Result<DocumentComponent, String> {
     let v = match a.get(key) {
         Some(v @ Value::Object(_)) => v.clone(),
         None | Some(Value::Null) => return Err(format!("\"{key}\" is required")),
@@ -155,23 +142,16 @@ pub(super) fn parse_component(
 }
 
 fn save_library_component(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let row = match (
-        opt_str(a, "id")?,
-        a.get("component").filter(|v| !v.is_null()),
-    ) {
+    let row = match (opt_str(a, "id")?, a.get("component").filter(|v| !v.is_null())) {
         (Some(_), Some(_)) => return Err("give id or component, not both".to_owned()),
-        (None, None) => {
-            return Err("give id (a document component) or component (a full component)".to_owned());
-        }
+        (None, None) => return Err("give id (a document component) or component (a full component)".to_owned()),
         (Some(id), None) => ta::component(env.session.world(), id)
             .ok_or_else(|| format!("the document holds no tool component '{}'", id.trim()))?,
         (None, Some(_)) => parse_component(a, "component")?,
     };
     let id = row.component.id().to_owned();
     if component_library::is_builtin_id(&id) {
-        return Err(format!(
-            "tool component '{id}' is built in - it is not saved to the user library"
-        ));
+        return Err(format!("tool component '{id}' is built in - it is not saved to the user library"));
     }
     let entry = LibraryComponent::from_row(row)?;
     let content_hash = entry.content_hash();

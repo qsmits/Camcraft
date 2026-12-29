@@ -68,11 +68,7 @@ pub(super) fn unit(v: f64) -> Option<i8> {
 
 impl LatticeTurn {
     /// The identity: carries a body onto itself.
-    pub const IDENTITY: LatticeTurn = LatticeTurn {
-        m: [[1, 0], [0, 1]],
-        s: 1,
-        t: [0.0; 3],
-    };
+    pub const IDENTITY: LatticeTurn = LatticeTurn { m: [[1, 0], [0, 1]], s: 1, t: [0.0; 3] };
 
     /// Read a rotation matrix (row-major, `p' = r * p + t`) as a lattice
     /// turn, or refuse by name.
@@ -99,10 +95,7 @@ impl LatticeTurn {
         }
         let det = i32::from(m[0][0]) * i32::from(m[1][1]) - i32::from(m[0][1]) * i32::from(m[1][0]);
         if det * i32::from(q[2][2]) != 1 {
-            return Err(
-                "the transform between the setups mirrors the part - no rigid re-clamp does that"
-                    .into(),
-            );
+            return Err("the transform between the setups mirrors the part - no rigid re-clamp does that".into());
         }
         Ok(LatticeTurn { m, s: q[2][2], t })
     }
@@ -155,11 +148,7 @@ impl LatticeTurn {
             f64::from(b[1][0]) * self.t[0] + f64::from(b[1][1]) * self.t[1] + next.t[1],
             f64::from(next.s) * self.t[2] + next.t[2],
         ];
-        LatticeTurn {
-            m,
-            s: self.s * next.s,
-            t,
-        }
+        LatticeTurn { m, s: self.s * next.s, t }
     }
 
     /// The pre-image of an image point: the inverse map (#637), exact -
@@ -178,10 +167,7 @@ impl LatticeTurn {
     fn back_xy(&self, x: f64, y: f64) -> (f64, f64) {
         let (m, t) = (self.m, self.t);
         let (u, v) = (x - t[0], y - t[1]);
-        (
-            f64::from(m[0][0]) * u + f64::from(m[1][0]) * v,
-            f64::from(m[0][1]) * u + f64::from(m[1][1]) * v,
-        )
+        (f64::from(m[0][0]) * u + f64::from(m[1][0]) * v, f64::from(m[0][1]) * u + f64::from(m[1][1]) * v)
     }
 }
 
@@ -218,22 +204,10 @@ impl Body {
                 h.lo.z = z;
             }
         }
-        let floor = (0..dex.nx * dex.ny)
-            .map(|k| {
-                if dex.top_at(k).is_finite() {
-                    dex.stock_floor_at(k).unwrap_or(z)
-                } else {
-                    f64::INFINITY
-                }
-            })
-            .collect();
-        Body {
-            dex,
-            floor,
-            floor_judged: false,
-            blank_xy: None,
-            memory: Default::default(),
-        }
+        let floor = (0..dex.nx * dex.ny).map(|k| {
+            if dex.top_at(k).is_finite() { dex.stock_floor_at(k).unwrap_or(z) } else { f64::INFINITY }
+        }).collect();
+        Body { dex, floor, floor_judged: false, blank_xy: None, memory: Default::default() }
     }
 
     /// A body whose floor is the lowest surface of a stock mesh (the
@@ -255,28 +229,17 @@ impl Body {
                 }
             }
             if mlo.is_finite() && mhi.is_finite() {
-                dex.history = Some(std::sync::Arc::new(
-                    super::carry_history::History::attach_mesh(
-                        prior,
-                        mlo,
-                        mhi,
-                        dex.cell,
-                        std::sync::Arc::new(mesh),
-                    ),
-                ));
+                dex.history = Some(std::sync::Arc::new(super::carry_history::History::attach_mesh(
+                    prior,
+                    mlo,
+                    mhi,
+                    dex.cell,
+                    std::sync::Arc::new(mesh),
+                )));
             }
         }
-        let floor = bottom_surface(facets, &dex)
-            .into_iter()
-            .map(|b| if b.is_finite() { b } else { f64::INFINITY })
-            .collect();
-        Body {
-            dex,
-            floor,
-            floor_judged: false,
-            blank_xy: None,
-            memory: Default::default(),
-        }
+        let floor = bottom_surface(facets, &dex).into_iter().map(|b| if b.is_finite() { b } else { f64::INFINITY }).collect();
+        Body { dex, floor, floor_judged: false, blank_xy: None, memory: Default::default() }
     }
 
     /// The floor under column `k` (`+inf`: no material).
@@ -306,13 +269,8 @@ impl Body {
         let xy = self.history_xy_bounds().or(self.blank_xy);
         (0..self.dex.nx * self.dex.ny)
             .filter(|&k| !self.empty_at(k))
-            .map(|k| {
-                self.material_spans_at(k)
-                    .map_or(self.dex.top_at(k) - self.floor_at(k), |spans| {
-                        spans.iter().map(|(lo, hi)| hi - lo).sum()
-                    })
-                    * self.cell_area(k, xy)
-            })
+            .map(|k| self.material_spans_at(k).map_or(self.dex.top_at(k) - self.floor_at(k),
+                |spans| spans.iter().map(|(lo, hi)| hi - lo).sum()) * self.cell_area(k, xy))
             .sum()
     }
 
@@ -346,26 +304,11 @@ impl Body {
     /// A body from per-column tops (in `dex`) and floors, as another
     /// engine read them (#637 step D: a carried field read back onto a
     /// lattice). `floor.len()` must match the lattice.
-    pub(crate) fn from_parts(
-        dex: Dexel,
-        floor: Vec<f64>,
-        floor_judged: bool,
-    ) -> Result<Self, String> {
+    pub(crate) fn from_parts(dex: Dexel, floor: Vec<f64>, floor_judged: bool) -> Result<Self, String> {
         if floor.len() != dex.nx * dex.ny {
-            return Err(format!(
-                "a body of {} floors on a {}x{} lattice",
-                floor.len(),
-                dex.nx,
-                dex.ny
-            ));
+            return Err(format!("a body of {} floors on a {}x{} lattice", floor.len(), dex.nx, dex.ny));
         }
-        Ok(Body {
-            dex,
-            floor,
-            floor_judged,
-            blank_xy: None,
-            memory: Default::default(),
-        })
+        Ok(Body { dex, floor, floor_judged, blank_xy: None, memory: Default::default() })
     }
 
     /// The same body seen through `turn`: its lattice re-indexed onto
@@ -375,28 +318,17 @@ impl Body {
     /// # Errors
     /// A lattice the image cannot hold (never for a well-formed body).
     pub fn carry(&self, turn: &LatticeTurn) -> Result<Body, String> {
-        if let Some(body) = self.exact_lattice(turn) {
-            return body;
-        }
+        if let Some(body) = self.exact_lattice(turn) { return body; }
         let d = &self.dex;
         let (w, h) = (d.nx as f64 * d.cell, d.ny as f64 * d.cell);
-        let corners = [
-            (d.x0, d.y0),
-            (d.x0 + w, d.y0),
-            (d.x0, d.y0 + h),
-            (d.x0 + w, d.y0 + h),
-        ];
+        let corners = [(d.x0, d.y0), (d.x0 + w, d.y0), (d.x0, d.y0 + h), (d.x0 + w, d.y0 + h)];
         let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
         for (x, y) in corners {
             let p = turn.apply(Point3::new(x, y, 0.0));
             x0 = x0.min(p.x);
             y0 = y0.min(p.y);
         }
-        let (nx, ny) = if turn.swaps_xy() {
-            (d.ny, d.nx)
-        } else {
-            (d.nx, d.ny)
-        };
+        let (nx, ny) = if turn.swaps_xy() { (d.ny, d.nx) } else { (d.nx, d.ny) };
         let (s, tz) = (f64::from(turn.s), turn.t[2]);
         let mut top = vec![f64::NEG_INFINITY; nx * ny];
         let mut floor = vec![f64::INFINITY; nx * ny];
@@ -405,14 +337,9 @@ impl Body {
                 let cx = x0 + (jx as f64 + 0.5) * d.cell;
                 let cy = y0 + (jy as f64 + 0.5) * d.cell;
                 let (px, py) = turn.back_xy(cx, cy);
-                let (ix, iy) = (
-                    ((px - d.x0) / d.cell).floor(),
-                    ((py - d.y0) / d.cell).floor(),
-                );
+                let (ix, iy) = (((px - d.x0) / d.cell).floor(), ((py - d.y0) / d.cell).floor());
                 if !(ix >= 0.0 && iy >= 0.0 && ix < d.nx as f64 && iy < d.ny as f64) {
-                    return Err(format!(
-                        "the carried lattice lost column ({jx}, {jy}) - refused rather than guessed"
-                    ));
+                    return Err(format!("the carried lattice lost column ({jx}, {jy}) - refused rather than guessed"));
                 }
                 let k = ix as usize + iy as usize * d.nx;
                 let (t, f) = (d.top_at(k), self.floor_at(k));
@@ -426,26 +353,15 @@ impl Body {
                 }
             }
         }
-        let stock_z = top
-            .iter()
-            .copied()
-            .filter(|v| v.is_finite())
-            .fold(f64::NEG_INFINITY, f64::max);
+        let stock_z = top.iter().copied().filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max);
         let stock_z = if stock_z.is_finite() { stock_z } else { 0.0 };
         let mut dex = Dexel::from_grid(x0, y0, d.cell, nx, ny, stock_z, top);
-        dex.history = d
-            .history
-            .as_ref()
-            .map(|h| std::sync::Arc::new(h.turned(super::carry_exact::Frame::lattice(turn))));
+        dex.history = d.history.as_ref().map(|h| std::sync::Arc::new(
+            h.turned(super::carry_exact::Frame::lattice(turn))
+        ));
         // #8289: the blank rides the carry like the history does.
         let blank_xy = self.blank_xy.map(|b| image_box(b, turn));
-        Ok(Body {
-            dex,
-            floor,
-            floor_judged: self.floor_judged || turn.flips(),
-            blank_xy,
-            memory: Default::default(),
-        })
+        Ok(Body { dex, floor, floor_judged: self.floor_judged || turn.flips(), blank_xy, memory: Default::default() })
     }
 
     /// The tops as the eye should draw them: a column with no material
@@ -475,8 +391,5 @@ pub(super) fn mirror_z(t: &Triangle) -> Triangle {
 /// callers: no surface, no floor).
 fn bottom_surface(facets: &[Triangle], dex: &Dexel) -> Vec<f64> {
     let flipped: Vec<Triangle> = facets.iter().map(mirror_z).collect();
-    part_surface(&flipped, dex.x0, dex.y0, dex.cell, dex.nx, dex.ny)
-        .into_iter()
-        .map(|z| -z)
-        .collect()
+    part_surface(&flipped, dex.x0, dex.y0, dex.cell, dex.nx, dex.ny).into_iter().map(|z| -z).collect()
 }

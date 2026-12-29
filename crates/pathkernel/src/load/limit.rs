@@ -26,21 +26,20 @@ use crate::{Point2, Region, finite, to_loops};
 /// Refusal reason: a cut takes more new material than the step.
 pub const LOAD_OVER: &str = "a cut takes a radial width of new material above the step, outside a load place (the load limit)";
 /// Refusal reason: a cut takes the full width of the tool.
-pub const FULL_WIDTH_SLOT: &str =
-    "a cut takes the full width of the tool (180 deg contact) outside a named slot";
+pub const FULL_WIDTH_SLOT: &str = "a cut takes the full width of the tool (180 deg contact) outside a named slot";
 /// Refusal reason: a step or tolerance that is not valid.
-pub const BAD_LIMIT_INPUT: &str = "the load limit needs a finite step above 0 and at most the tool diameter, and a finite tolerance above 0 and at most the tool radius";
+pub const BAD_LIMIT_INPUT: &str =
+    "the load limit needs a finite step above 0 and at most the tool diameter, and a finite tolerance above 0 and at most the tool radius";
 /// Refusal reason: a cut point that is not finite or out of range.
-pub const BAD_LIMIT_CUT: &str =
-    "the load limit reads cut points with finite coordinates of at most 1e12 in size only";
+pub const BAD_LIMIT_CUT: &str = "the load limit reads cut points with finite coordinates of at most 1e12 in size only";
 /// Refusal reason: a named load place that is not a sharp convex vertex.
-pub const LOAD_PLACE_NOT_A_CORNER: &str = "a load place must be a corner place of the boundary field at a sharp convex vertex of this clearing region (a concave wall corner, Q16)";
+pub const LOAD_PLACE_NOT_A_CORNER: &str =
+    "a load place must be a corner place of the boundary field at a sharp convex vertex of this clearing region (a concave wall corner, Q16)";
 /// Refusal reason: more reads than the planner makes.
 pub const LIMIT_TOO_LONG: &str = "the load limit needs more reads than the planner makes (4000000)";
 
 /// Refusal reason: more stock queries than the planner makes.
-pub const LIMIT_TOO_MUCH_STOCK: &str =
-    "the load limit needs more stock queries than the planner makes (4000000)";
+pub const LIMIT_TOO_MUCH_STOCK: &str = "the load limit needs more stock queries than the planner makes (4000000)";
 
 /// The most reads of one check (the work bound, the bound of the spiral points).
 /// The same number bounds the stock queries of the whole check.
@@ -65,11 +64,7 @@ impl LimitInput {
         if !(finite(&[step, tol]) && step > 0.0 && tol > 0.0) {
             return Err(Refusal::new(Stage::Recipe, BAD_LIMIT_INPUT));
         }
-        Ok(Self {
-            step,
-            tol,
-            corners: Vec::new(),
-        })
+        Ok(Self { step, tol, corners: Vec::new() })
     }
     /// The corner places of the boundary field (a3) whose vertices give the
     /// load places.
@@ -125,10 +120,7 @@ enum Numbers {
 
 impl LimitRefusal {
     fn new(refusal: Refusal) -> Self {
-        Self {
-            refusal,
-            numbers: None,
-        }
+        Self { refusal, numbers: None }
     }
     #[must_use]
     pub fn refusal(&self) -> &Refusal {
@@ -157,18 +149,10 @@ impl LimitRefusal {
     /// The refusal with its numbers, for the status line.
     #[must_use]
     pub fn text(&self) -> String {
-        let place = self
-            .refusal
-            .place()
-            .map_or(String::new(), |p| format!(" at X{:.4} Y{:.4}", p.x, p.y));
+        let place = self.refusal.place().map_or(String::new(), |p| format!(" at X{:.4} Y{:.4}", p.x, p.y));
         match self.numbers {
-            Some(Numbers::Reading(w, s)) => format!(
-                "{}{place}: reading {w:.4} mm, step {s:.4} mm",
-                self.reason()
-            ),
-            Some(Numbers::Tol(t, r)) => {
-                format!("{}{place}: tol {t} mm, tool radius {r} mm", self.reason())
-            }
+            Some(Numbers::Reading(w, s)) => format!("{}{place}: reading {w:.4} mm, step {s:.4} mm", self.reason()),
+            Some(Numbers::Tol(t, r)) => format!("{}{place}: tol {t} mm, tool radius {r} mm", self.reason()),
             None => format!("{}{place}", self.reason()),
         }
     }
@@ -196,10 +180,7 @@ fn refused(stage: Stage, why: &'static str, at: Option<Point2>) -> LimitRefusal 
 /// at a vertex of `center` that is near straight fails the walls.
 fn at_corner(center: &Region, place: &CornerPlace, tol: f64) -> bool {
     let c = place.vertex();
-    let walls = place
-        .tangents()
-        .iter()
-        .all(|t| finite(&[t.x, t.y]) && to_loops(*t, center.loops()) <= tol);
+    let walls = place.tangents().iter().all(|t| finite(&[t.x, t.y]) && to_loops(*t, center.loops()) <= tol);
     walls
         && finite(&[c.x, c.y])
         && center.loops().iter().any(|l| {
@@ -216,15 +197,8 @@ fn at_corner(center: &Region, place: &CornerPlace, tol: f64) -> bool {
 /// The load limit (stage 3, check only): reads each place of `cuts` (tool
 /// centre polylines at depth, in cut order) on `stock` and refuses a reading
 /// above the step outside the load places. Pure in its inputs.
-pub fn load_limit(
-    r: &KernelRegion,
-    stock: &dyn StockRead,
-    input: &LimitInput,
-    cuts: &[Vec<Point2>],
-) -> Result<Verdict<LimitReading>, LimitRefusal> {
-    let p = r
-        .planar()
-        .ok_or_else(|| refused(Stage::Load, LOAD_NOT_PLANAR, None))?;
+pub fn load_limit(r: &KernelRegion, stock: &dyn StockRead, input: &LimitInput, cuts: &[Vec<Point2>]) -> Result<Verdict<LimitReading>, LimitRefusal> {
+    let p = r.planar().ok_or_else(|| refused(Stage::Load, LOAD_NOT_PLANAR, None))?;
     let (tool_r, step) = (r.tool().radius(), input.step);
     if !(tool_r > 0.0 && step <= 2.0 * tool_r) {
         return Err(refused(Stage::Recipe, BAD_LIMIT_INPUT, None));
@@ -232,30 +206,16 @@ pub fn load_limit(
     // The tolerance grows each load place: above the tool radius it would
     // exempt cuts away from the corner (the place is one tool radius, Q16).
     if input.tol > tool_r {
-        return Err(LimitRefusal {
-            refusal: Refusal::new(Stage::Recipe, BAD_LIMIT_INPUT),
-            numbers: Some(Numbers::Tol(input.tol, tool_r)),
-        });
+        return Err(LimitRefusal { refusal: Refusal::new(Stage::Recipe, BAD_LIMIT_INPUT), numbers: Some(Numbers::Tol(input.tol, tool_r)) });
     }
-    if let Some(c) = input
-        .corners
-        .iter()
-        .find(|c| !at_corner(p.center(), c, input.tol))
-    {
-        return Err(refused(
-            Stage::Load,
-            LOAD_PLACE_NOT_A_CORNER,
-            Some(c.vertex()),
-        ));
+    if let Some(c) = input.corners.iter().find(|c| !at_corner(p.center(), c, input.tol)) {
+        return Err(refused(Stage::Load, LOAD_PLACE_NOT_A_CORNER, Some(c.vertex())));
     }
-    if let Some(q) = cuts.iter().flatten().find(|q| {
-        !(finite(&[q.x, q.y]) && q.x.abs() <= MAX_LIMIT_COORD && q.y.abs() <= MAX_LIMIT_COORD)
-    }) {
+    if let Some(q) = cuts.iter().flatten().find(|q| !(finite(&[q.x, q.y]) && q.x.abs() <= MAX_LIMIT_COORD && q.y.abs() <= MAX_LIMIT_COORD)) {
         return Err(refused(Stage::Load, BAD_LIMIT_CUT, Some(*q)));
     }
     let gap = tool_r / SAMPLES_PER_R;
-    let places = walk(cuts, gap, MAX_LIMIT_READS)
-        .ok_or_else(|| refused(Stage::Load, LIMIT_TOO_LONG, None))?;
+    let places = walk(cuts, gap, MAX_LIMIT_READS).ok_or_else(|| refused(Stage::Load, LIMIT_TOO_LONG, None))?;
     let cells = Cells::new(&places, 2.0 * tool_r);
     let delta = step * PLAN_TOL / 4.0;
     // The stock queries, counted from the discs before the first one is made
@@ -268,43 +228,20 @@ pub fn load_limit(
         }
     }
     let cap = step * (1.0 + PLAN_TOL);
-    let mut out = LimitReading {
-        step,
-        worst: 0.0,
-        worst_at: None,
-        reads: places.len(),
-        exempt: Vec::new(),
-        resolution: gap * gap / (8.0 * tool_r) + 2.0 * delta,
-    };
+    let mut out =
+        LimitReading { step, worst: 0.0, worst_at: None, reads: places.len(), exempt: Vec::new(), resolution: gap * gap / (8.0 * tool_r) + 2.0 * delta };
     for (i, pl) in places.iter().enumerate() {
         let Width { ae, full } = width(&places, &cells, i, tool_r, 2.0 * tool_r, delta, stock);
-        let over = |why| LimitRefusal {
-            refusal: Refusal::new(Stage::Load, why).at(pl.at),
-            numbers: Some(Numbers::Reading(ae, step)),
-        };
+        let over = |why| LimitRefusal { refusal: Refusal::new(Stage::Load, why).at(pl.at), numbers: Some(Numbers::Reading(ae, step)) };
         if full {
             return Err(over(FULL_WIDTH_SLOT));
         }
-        let corner = input
-            .corners
-            .iter()
-            .map(CornerPlace::vertex)
-            .find(|c| (c.x - pl.at.x).hypot(c.y - pl.at.y) <= tool_r + input.tol);
+        let corner = input.corners.iter().map(CornerPlace::vertex).find(|c| (c.x - pl.at.x).hypot(c.y - pl.at.y) <= tool_r + input.tol);
         match corner {
             Some(c) if ae > cap => match out.exempt.iter_mut().find(|e| e.corner == c) {
                 Some(e) if e.reading >= ae => {}
-                Some(e) => {
-                    *e = ExemptRead {
-                        corner: c,
-                        at: pl.at,
-                        reading: ae,
-                    }
-                }
-                None => out.exempt.push(ExemptRead {
-                    corner: c,
-                    at: pl.at,
-                    reading: ae,
-                }),
+                Some(e) => *e = ExemptRead { corner: c, at: pl.at, reading: ae },
+                None => out.exempt.push(ExemptRead { corner: c, at: pl.at, reading: ae }),
             },
             Some(_) => {}
             None if ae > cap => return Err(over(LOAD_OVER)),
@@ -323,9 +260,5 @@ pub fn load_limit(
             Note::new(Stage::Load, text).map_err(LimitRefusal::new)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Verdict::Done {
-        out,
-        fallbacks: Vec::new(),
-        notes,
-    })
+    Ok(Verdict::Done { out, fallbacks: Vec::new(), notes })
 }

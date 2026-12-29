@@ -21,7 +21,8 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
     AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, RegenerateProgram, SetPostOptions, SetSetupProbeWorkOffset, SetStock, TagFixture,
+    ImportModel, RegenerateProgram, SetPostOptions, SetSetupProbeWorkOffset, SetStock,
+    TagFixture,
 };
 use camcraft_app::fixture_carried::carried_fixture_verdicts;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -125,10 +126,7 @@ fn review_doc() -> (World, History) {
         &world,
         ImportModel::from_mesh(
             "part",
-            cube(
-                Point3::new(-25.0, -25.0, 0.0),
-                Point3::new(25.0, 25.0, 10.0),
-            ),
+            cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, 10.0)),
         ),
     );
     let at = Location {
@@ -146,10 +144,7 @@ fn review_doc() -> (World, History) {
         .find(|(n, _)| *n == PROBE)
         .map(|(_, t)| t)
         .expect("probe tool");
-    h.execute(
-        &world,
-        AddTool::new(&world, PROBE, probe).expect("add probe tool"),
-    );
+    h.execute(&world, AddTool::new(&world, PROBE, probe).expect("add probe tool"));
 
     // Setup1: the stock of 10 mm, and no op of its own.
     h.execute(
@@ -179,7 +174,8 @@ fn review_doc() -> (World, History) {
     );
     h.execute(
         &world,
-        SetSetupProbeWorkOffset::new(&world, Some("Setup2"), true).expect("probe work offset"),
+        SetSetupProbeWorkOffset::new(&world, Some("Setup2"), true)
+            .expect("probe work offset"),
     );
     h.execute(
         &world,
@@ -207,10 +203,7 @@ fn review_doc() -> (World, History) {
         &world,
         AlignPartToSetup::preset(&world, "Setup3", AlignPreset::FlipX).expect("flip"),
     );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("Soft jaws", soft_jaws_mesh()),
-    );
+    h.execute(&world, ImportModel::from_mesh("Soft jaws", soft_jaws_mesh()));
     h.execute(
         &world,
         TagFixture::new(&world, "Soft jaws", Some("Setup3")).expect("tag jaws"),
@@ -219,7 +212,8 @@ fn review_doc() -> (World, History) {
     model_fidelity::set(&world, &e, Some(0.1));
     h.execute(
         &world,
-        CreateOperation::new(&world, "Brim3", TOOL, SrcRef::Stock, face(10.0)).expect("create"),
+        CreateOperation::new(&world, "Brim3", TOOL, SrcRef::Stock, face(10.0))
+            .expect("create"),
     );
     h.execute(
         &world,
@@ -258,23 +252,10 @@ fn the_mesh_judged_warning_is_only_in_the_files_it_is_about() {
     // The document is the accepted one: no gate problem, one judged
     // fixture, and the warning names the fixture and its recorded error.
     let v = carried_fixture_verdicts(&world);
-    assert!(
-        v.problems.is_empty(),
-        "the document posts: {:?}",
-        v.problems
-    );
-    assert_eq!(
-        v.mesh_judged.len(),
-        1,
-        "one judged fixture: {:#?}",
-        v.mesh_judged
-    );
+    assert!(v.problems.is_empty(), "the document posts: {:?}", v.problems);
+    assert_eq!(v.mesh_judged.len(), 1, "one judged fixture: {:#?}", v.mesh_judged);
     let w = &v.mesh_judged[0];
-    assert!(
-        !w.op.is_empty(),
-        "the warning names the first op of the setup: {}",
-        w.op
-    );
+    assert!(!w.op.is_empty(), "the warning names the first op of the setup: {}", w.op);
     assert!(
         w.text.contains("fixture 'Soft jaws'") && w.text.contains("0.100 mm"),
         "{}",
@@ -286,12 +267,10 @@ fn the_mesh_judged_warning_is_only_in_the_files_it_is_about() {
     let dir = tmp("per-op");
     let files = posting::post_per_op(&world, &dir, "job").expect("the per-op post");
     assert!(files.len() >= 2, "one file per operation: {}", files.len());
-    let brim = files.iter().find(|f| f.op == "Brim3").unwrap_or_else(|| {
-        panic!(
-            "Setup3's op file: {:?}",
-            files.iter().map(|f| &f.op).collect::<Vec<_>>()
-        )
-    });
+    let brim = files
+        .iter()
+        .find(|f| f.op == "Brim3")
+        .unwrap_or_else(|| panic!("Setup3's op file: {:?}", files.iter().map(|f| &f.op).collect::<Vec<_>>()));
     let i = brim
         .posted
         .warnings
@@ -326,27 +305,20 @@ fn the_mesh_judged_warning_is_only_in_the_files_it_is_about() {
         between_setups: BetweenSetups::FilePerSetup,
         ..posting::post_options(&world)
     };
-    h.execute(
-        &world,
-        SetPostOptions::new(&world, next).expect("one file per setup"),
-    );
+    h.execute(&world, SetPostOptions::new(&world, next).expect("one file per setup"));
     let dir = tmp("mounts");
     let mounts = posting::post_mounts(&world, &dir.join("prog.nc")).expect("the mount post");
-    assert!(
-        mounts.len() >= 2,
-        "Setup3 has its own mount: {}",
-        mounts.len()
-    );
+    assert!(mounts.len() >= 2, "Setup3 has its own mount: {}", mounts.len());
     let own = |m: &posting::PostedMount| m.mount.setups == vec!["Setup3".to_owned()];
-    let m3 = mounts.iter().find(|m| own(m)).unwrap_or_else(|| {
-        panic!(
-            "Setup3's mount file: {:?}",
-            mounts
-                .iter()
-                .map(|m| m.mount.setups.clone())
-                .collect::<Vec<_>>()
-        )
-    });
+    let m3 = mounts
+        .iter()
+        .find(|m| own(m))
+        .unwrap_or_else(|| {
+            panic!(
+                "Setup3's mount file: {:?}",
+                mounts.iter().map(|m| m.mount.setups.clone()).collect::<Vec<_>>()
+            )
+        });
     assert!(
         has_mesh_warning(&m3.posted.warnings),
         "Setup3's mount file carries the mesh-judged warning: {:?}",

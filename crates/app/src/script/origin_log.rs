@@ -24,27 +24,16 @@ impl VerbWatch {
             ("call", Some(tool)) => format!("cam.call(\"{tool}\")"),
             _ => format!("cam.{name}"),
         };
-        Self {
-            label,
-            watch: OriginWatch::take(env.session.world()),
-        }
+        Self { label, watch: OriginWatch::take(env.session.world()) }
     }
 
     /// One log line per origin the verb carried (also when it then refused),
     /// and `origins_moved` in an answer that lacks it.
-    pub(super) fn told(
-        self,
-        env: &mut Env,
-        result: Result<Value, String>,
-    ) -> Result<Value, String> {
+    pub(super) fn told(self, env: &mut Env, result: Result<Value, String>) -> Result<Value, String> {
         let world = env.session.world();
         let notes = self.watch.notes(world);
         let moved = self.watch.moved_words(world);
-        env.logs.extend(
-            notes
-                .into_iter()
-                .map(|note| format!("{}: {note}", self.label)),
-        );
+        env.logs.extend(notes.into_iter().map(|note| format!("{}: {note}", self.label)));
         result.map(|mut v| {
             if let (false, Some(out)) = (moved.is_empty(), v.as_object_mut()) {
                 out.entry("origins_moved").or_insert_with(|| json!(moved));

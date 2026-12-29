@@ -39,7 +39,7 @@
 //! of turned work from public 4-axis CAM literature. Our own
 //! composition. No vendor material consulted.
 
-use super::{StockField, TURN_CELLS, arc, hull_dist, sub};
+use super::{arc, hull_dist, sub, StockField, TURN_CELLS};
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
 use crate::machining2d::{ARC_FIT_TOL, GenError};
@@ -98,11 +98,7 @@ struct Reach<'a> {
 
 fn pieces(c: &PriorCut) -> Vec<Piece> {
     let sane = |x: f64| x.is_finite() && x >= 0.0;
-    if !(sane(c.radius)
-        && sane(c.corner)
-        && sane(c.flute_len)
-        && c.corner <= c.radius * (1.0 + 1e-9))
-    {
+    if !(sane(c.radius) && sane(c.corner) && sane(c.flute_len) && c.corner <= c.radius * (1.0 + 1e-9)) {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -113,11 +109,7 @@ fn pieces(c: &PriorCut) -> Vec<Piece> {
     }
     let flat = c.radius - c.corner - SURE;
     if flat > 0.0 && c.corner > SURE && h1 > SURE {
-        out.push(Piece::Cylinder {
-            h0: SURE,
-            h1,
-            r: flat,
-        });
+        out.push(Piece::Cylinder { h0: SURE, h1, r: flat });
     }
     // The ball: its whole sphere counts only where the flute covers it.
     if r > 0.0 && c.corner >= c.radius * (1.0 - 1e-9) && c.flute_len >= 2.0 * c.radius {
@@ -164,9 +156,7 @@ impl Sweep<'_> {
         self.pieces.iter().any(|piece| {
             let mut t = (0.0, 1.0);
             match *piece {
-                Piece::Cylinder { h0, h1, r } => {
-                    slab(&mut t, h, dh, h0, h1) && disc(&mut t, u, du, r)
-                }
+                Piece::Cylinder { h0, h1, r } => slab(&mut t, h, dh, h0, h1) && disc(&mut t, u, du, r),
                 Piece::Sphere { h, r } => disc(&mut t, along(w, self.n, -h), self.d, r),
             }
         })
@@ -237,11 +227,7 @@ impl StockField {
     ///
     /// # Errors
     /// Only a cancelled generation.
-    pub(in crate::multiaxis) fn carve(
-        &mut self,
-        cuts: &[PriorCut],
-        reach: f64,
-    ) -> Result<usize, GenError> {
+    pub(in crate::multiaxis) fn carve(&mut self, cuts: &[PriorCut], reach: f64) -> Result<usize, GenError> {
         if !(reach.is_finite() && reach > 0.0) || cuts.is_empty() {
             return Ok(0);
         }
@@ -249,9 +235,7 @@ impl StockField {
         let dt = std::f64::consts::TAU / TURN_CELLS as f64;
         // A cell's own edges, a hair wider than the cell.
         let edges: Vec<[(f64, f64); 2]> = (0..TURN_CELLS)
-            .map(|c| {
-                [c as f64 * dt - 1e-9, (c + 1) as f64 * dt + 1e-9].map(crate::det_trig::sin_cos)
-            })
+            .map(|c| [c as f64 * dt - 1e-9, (c + 1) as f64 * dt + 1e-9].map(crate::det_trig::sin_cos))
             .collect();
         let bulge = 1.0 / crate::det_trig::sin_cos(0.5 * dt + 1e-9).1;
         let mut used = 0;
@@ -262,18 +246,7 @@ impl StockField {
             }
             let sweeps: Vec<Reach<'_>> = motions(&cut.moves, 0.125 * cut.radius)
                 .into_iter()
-                .filter_map(|(a, b, n)| {
-                    self.reach_of(
-                        Sweep {
-                            a,
-                            d: sub(b, a),
-                            n,
-                            pieces: &pieces,
-                        },
-                        cut.radius,
-                        cut.flute_len,
-                    )
-                })
+                .filter_map(|(a, b, n)| self.reach_of(Sweep { a, d: sub(b, a), n, pieces: &pieces }, cut.radius, cut.flute_len))
                 .collect();
             // The rows share nothing, and each reads the motions in their
             // order: the result is the serial one.
@@ -283,12 +256,8 @@ impl StockField {
                 let span = row * TURN_CELLS..(row + 1) * TURN_CELLS;
                 let mut cells = self.m[span.clone()].to_vec();
                 let mut lowered = false;
-                for q in sweeps
-                    .iter()
-                    .filter(|q| (q.rows.0..=q.rows.1).contains(&row))
-                {
-                    lowered |=
-                        self.cut_row(q, row, &mut cells, &floor[span.clone()], &edges, bulge);
+                for q in sweeps.iter().filter(|q| (q.rows.0..=q.rows.1).contains(&row)) {
+                    lowered |= self.cut_row(q, row, &mut cells, &floor[span.clone()], &edges, bulge);
                 }
                 Ok((cells, lowered))
             })?;
@@ -310,42 +279,19 @@ impl StockField {
         if !near.is_finite() || near - r > self.top {
             return None;
         }
-        let (vl, vh) = ends
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| {
-                (l.min(*v), h.max(*v))
-            });
+        let (vl, vh) = ends.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| (l.min(*v), h.max(*v)));
         if vh + r < self.v0 || vl - r > self.v0 + self.dv * self.nv as f64 {
             return None;
         }
         let rows = self.rows(vl - r, vh + r)?;
-        let cols = if near > r {
-            arc(&q, (r / near).min(1.0).asin())
-        } else {
-            None
-        };
-        Some(Reach {
-            sweep: s,
-            rows,
-            cols,
-        })
+        let cols = if near > r { arc(&q, (r / near).min(1.0).asin()) } else { None };
+        Some(Reach { sweep: s, rows, cols })
     }
 
     /// One motion's cut of the row `row`, its cells `m` and their floors;
     /// whether it lowered one.
-    fn cut_row(
-        &self,
-        q: &Reach<'_>,
-        row: usize,
-        m: &mut [f64],
-        floor: &[f64],
-        edges: &[[(f64, f64); 2]],
-        bulge: f64,
-    ) -> bool {
-        let v = [
-            self.v0 + row as f64 * self.dv - 1e-9,
-            self.v0 + (row + 1) as f64 * self.dv + 1e-9,
-        ];
+    fn cut_row(&self, q: &Reach<'_>, row: usize, m: &mut [f64], floor: &[f64], edges: &[[(f64, f64); 2]], bulge: f64) -> bool {
+        let v = [self.v0 + row as f64 * self.dv - 1e-9, self.v0 + (row + 1) as f64 * self.dv + 1e-9];
         let mut lowered = false;
         for (_, col) in self.cells((row, row), q.cols) {
             let (top, low) = (m[col], floor[col]);
@@ -356,11 +302,7 @@ impl StockField {
             let inside = |rho: f64| {
                 edges[col].iter().all(|&(sin, cos)| {
                     v.iter().all(|&v| {
-                        let p = along(
-                            along(along(self.o, self.dir, v), self.e1, rho * cos),
-                            self.e2,
-                            rho * sin,
-                        );
+                        let p = along(along(along(self.o, self.dir, v), self.e1, rho * cos), self.e2, rho * sin);
                         q.sweep.holds(p)
                     })
                 })

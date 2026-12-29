@@ -34,13 +34,7 @@ fn kept(dir: &std::path::Path) -> bool {
 }
 
 fn key(h: &mut H, k: egui::Key) {
-    h.input_mut().events.push(egui::Event::Key {
-        key: k,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    });
+    h.input_mut().events.push(egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     h.run_steps(3);
 }
 
@@ -52,10 +46,7 @@ fn asking(h: &H) -> bool {
 fn one_click_asks_and_deletes_nothing() {
     let (h, dir) = clicked("click");
     assert!(kept(&dir), "one click deleted the library entry");
-    assert!(
-        asking(&h),
-        "the click opens the prompt, whose confirm names the component"
-    );
+    assert!(asking(&h), "the click opens the prompt, whose confirm names the component");
     assert!(shows(&h, NAME));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -63,10 +54,7 @@ fn one_click_asks_and_deletes_nothing() {
 #[test]
 fn cancel_keeps_the_entry_and_the_dialog() {
     let (mut h, dir) = clicked("cancel");
-    h.get_all_by_label("Cancel")
-        .last()
-        .expect("the prompt's Cancel")
-        .click();
+    h.get_all_by_label("Cancel").last().expect("the prompt's Cancel").click();
     h.run_steps(3);
     assert!(!asking(&h) && kept(&dir));
     assert!(h.state().state.tool_library.is_some());
@@ -81,11 +69,7 @@ fn the_named_confirm_deletes_in_no_undo_step() {
     h.run_steps(3);
     assert!(!kept(&dir), "the confirm deleted the entry");
     assert!(!asking(&h));
-    assert_eq!(
-        done(&h),
-        before,
-        "a library file write is not a document undo step"
-    );
+    assert_eq!(done(&h), before, "a library file write is not a document undo step");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -104,16 +88,9 @@ fn escape_drops_only_the_question() {
     let (mut h, dir) = clicked("escape");
     key(&mut h, egui::Key::Escape);
     assert!(!asking(&h), "Escape drops the question");
-    assert!(
-        h.state().state.tool_library.is_some(),
-        "the dialog stays open"
-    );
+    assert!(h.state().state.tool_library.is_some(), "the dialog stays open");
     assert!(kept(&dir));
-    assert!(
-        library_window(&h)
-            .query_by_role_and_label(Role::Button, components::DELETE_LIB)
-            .is_some()
-    );
+    assert!(library_window(&h).query_by_role_and_label(Role::Button, components::DELETE_LIB).is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -123,10 +100,6 @@ fn escape_drops_only_the_question() {
 fn the_delete_prompt_keeps_the_kit_order() {
     use crate::egui_app::kit_prompt::pin::{assert_kit_order, prompt_rect};
     let (h, dir) = clicked("order");
-    assert_kit_order(
-        prompt_rect(&h.ctx, "tool-library-delete-prompt"),
-        h.get_all_by_role(Role::Button),
-        &[CONFIRM, "Cancel"],
-    );
+    assert_kit_order(prompt_rect(&h.ctx, "tool-library-delete-prompt"), h.get_all_by_role(Role::Button), &[CONFIRM, "Cancel"]);
     let _ = std::fs::remove_dir_all(&dir);
 }

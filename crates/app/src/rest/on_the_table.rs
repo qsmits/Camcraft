@@ -23,8 +23,8 @@ use super::copies::{V, back, turns_after};
 use super::cut_reading::{by_columns, taken};
 use super::one_part::OnePart;
 use super::others::{Proof, level, stays_on};
-use crate::stock_sim::carry::{Entry, entry, one_machine};
 use crate::stock_sim::{CarryTurn, Cut, cut_of};
+use crate::stock_sim::carry::{Entry, entry, one_machine};
 
 /// The radius that a cut left out gives to the step of the columns, mm.
 const NO_CUT_R: f64 = 3.0;
@@ -51,14 +51,7 @@ pub(crate) struct OnTheTable<'a> {
 
 impl<'a> OnTheTable<'a> {
     pub(crate) fn of(world: &'a World, name: &'a str, setup: Option<&'a str>) -> Self {
-        Self {
-            world,
-            name,
-            setup,
-            unfollowed: Unfollowed::Reach,
-            here: None,
-            start: None,
-        }
+        Self { world, name, setup, unfollowed: Unfollowed::Reach, here: None, start: None }
     }
 
     /// The place `v` is on the part of the first one. The caller has read the uncut block.
@@ -67,107 +60,49 @@ impl<'a> OnTheTable<'a> {
         let part = |chain: Option<&Chain>| part_of(self.world, chain, self.unfollowed);
         match proof {
             Proof::Uncut => true,
-            Proof::OwnBox | Proof::Part => self
-                .here
-                .get_or_insert_with(|| part(chain(false).map(|(c, _)| c).as_ref()))
-                .holds(v, || true),
+            Proof::OwnBox | Proof::Part => self.here.get_or_insert_with(|| part(chain(false).map(|(c, _)| c).as_ref())).holds(v, || true),
             Proof::Start => {
-                let (part, turns) = self.start.get_or_insert_with(|| {
-                    chain(true).map_or((OnePart::Cut(None), Vec::new()), |(c, turns)| {
-                        (part(Some(&c)), turns)
-                    })
-                });
-                part.holds(
-                    if turns.is_empty() {
-                        v
-                    } else {
-                        back(turns, v).map(level)
-                    },
-                    || true,
-                )
+                let (part, turns) = self.start.get_or_insert_with(|| chain(true).map_or((OnePart::Cut(None), Vec::new()), |(c, turns)| (part(Some(&c)), turns)));
+                part.holds(if turns.is_empty() { v } else { back(turns, v).map(level) }, || true)
             }
         }
     }
 
     /// The operations of earlier setups that the columns cannot follow, if the highest of the blocks at `places` counts for them only. With
     /// it how much lower the top is without them. `height` is that of a block at a place over the first one.
-    pub(crate) fn no_proof_for(
-        &mut self,
-        places: &[(V, Proof)],
-        height: impl Fn(V) -> f64,
-    ) -> Option<(Vec<String>, f64)> {
-        let mut without = Self {
-            unfollowed: Unfollowed::Nothing,
-            ..Self::of(self.world, self.name, self.setup)
-        };
-        let top = |part: &mut Self| {
-            places
-                .iter()
-                .filter(|(v, proof)| !part.holds(*v, *proof))
-                .map(|(v, _)| height(*v))
-                .fold(0.0, f64::max)
-        };
+    pub(crate) fn no_proof_for(&mut self, places: &[(V, Proof)], height: impl Fn(V) -> f64) -> Option<(Vec<String>, f64)> {
+        let mut without = Self { unfollowed: Unfollowed::Nothing, ..Self::of(self.world, self.name, self.setup) };
+        let top = |part: &mut Self| places.iter().filter(|(v, proof)| !part.holds(*v, *proof)).map(|(v, _)| height(*v)).fold(0.0, f64::max);
         let lower = top(self) - top(&mut without);
         if lower <= 0.0 {
             return None;
         }
         let (chain, _) = chain_into(self.world, self.name, self.setup, false)?;
         let mut work = 0;
-        let earlier = chain
-            .segments
-            .iter()
-            .rev()
-            .skip(1)
-            .rev()
-            .flat_map(|s| &s.ops)
-            .filter(|a| !a.suppressed);
-        Some((
-            earlier
-                .filter(|a| by_columns(self.world, a, &mut work).is_none())
-                .map(|a| a.name.clone())
-                .collect(),
-            lower,
-        ))
+        let earlier = chain.segments.iter().rev().skip(1).rev().flat_map(|s| &s.ops).filter(|a| !a.suppressed);
+        Some((earlier.filter(|a| by_columns(self.world, a, &mut work).is_none()).map(|a| a.name.clone()).collect(), lower))
     }
 }
 
 /// The part that `chain` leaves for its last setup.
 fn part_of(world: &World, chain: Option<&Chain>, unfollowed: Unfollowed) -> OnePart {
-    let Some(chain) = chain else {
-        return OnePart::Cut(None);
-    };
+    let Some(chain) = chain else { return OnePart::Cut(None) };
     OnePart::laid(world, chain, |a, work| match unfollowed {
         Unfollowed::Reach => taken(world, a, work),
         // It stays in the chain with no cut: so the part is read, and two uncut blocks are not taken for one part.
-        Unfollowed::Nothing => by_columns(world, a, work).or_else(|| {
-            Some(vec![Ahead {
-                cut: false,
-                moves: Vec::new(),
-                radius: NO_CUT_R,
-                ..a.clone()
-            }])
-        }),
+        Unfollowed::Nothing => by_columns(world, a, work).or_else(|| Some(vec![Ahead { cut: false, moves: Vec::new(), radius: NO_CUT_R, ..a.clone() }])),
     })
 }
 
 /// The moves up to the setup of `name`, or with `at_start` up to the one that its chain starts in, with the turns from there. It goes back
 /// through each own stock in the same hold. None where a cut is not known, or where the simulation leaves one out: a jet, a torch or a wire
 /// cuts under its tip too, and it can be missing in a chain of carries.
-fn chain_into(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-    at_start: bool,
-) -> Option<(Chain, Vec<CarryTurn>)> {
+fn chain_into(world: &World, name: &str, setup: Option<&str>, at_start: bool) -> Option<(Chain, Vec<CarryTurn>)> {
     if left_out(world, name, setup) {
         return None;
     }
     let mut chain = chain_of(world, name, setup, true).ok()?;
-    let turns = turns_after(&chain)
-        .into_iter()
-        .next()
-        .filter(|_| at_start)
-        .unwrap_or_default();
+    let turns = turns_after(&chain).into_iter().next().filter(|_| at_start).unwrap_or_default();
     let cut = cut_behind(world, &chain);
     if !cut.is_empty() {
         let into = crate::setup::effective(world, if at_start { chain.origin() } else { setup })?;
@@ -177,11 +112,7 @@ fn chain_into(
     }
     for s in &mut chain.segments {
         // A probe takes no proof away.
-        s.ops.retain(|a| {
-            crate::model::find_by_name(world, &a.name)
-                .and_then(|e| crate::model::operation_of(world, &e))
-                .is_none_or(|op| cut_of(world, &op) != Cut::Nothing)
-        });
+        s.ops.retain(|a| crate::model::find_by_name(world, &a.name).and_then(|e| crate::model::operation_of(world, &e)).is_none_or(|op| cut_of(world, &op) != Cut::Nothing));
     }
     Some((chain, turns))
 }
@@ -190,16 +121,11 @@ fn chain_into(
 fn left_out(world: &World, name: &str, setup: Option<&str>) -> bool {
     let own = crate::setup::effective(world, setup);
     let order = crate::setup::operation_order(world);
-    let ahead = order
-        .iter()
-        .take_while(|(n, _)| n != name)
-        .filter_map(|(_, e)| crate::model::operation_of(world, e));
-    ahead
-        .filter(|op| !op.suppressed && cut_of(world, op) == Cut::NotCounted)
-        .any(|op| {
-            let at = crate::setup::effective(world, op.setup.as_deref());
-            at != own && stays_on(world, at.as_deref(), own.as_deref()).is_some()
-        })
+    let ahead = order.iter().take_while(|(n, _)| n != name).filter_map(|(_, e)| crate::model::operation_of(world, e));
+    ahead.filter(|op| !op.suppressed && cut_of(world, op) == Cut::NotCounted).any(|op| {
+        let at = crate::setup::effective(world, op.setup.as_deref());
+        at != own && stays_on(world, at.as_deref(), own.as_deref()).is_some()
+    })
 }
 
 /// The setups before the start of `chain` that have an operation and whose stock stays on the table up to it, in program order.
@@ -211,12 +137,7 @@ pub(super) fn cut_behind(world: &World, chain: &Chain) -> Vec<String> {
         .filter_map(|op| crate::setup::effective(world, op.setup.as_deref()))
         .collect();
     let mut names = crate::setup::names(world);
-    names.truncate(
-        names
-            .iter()
-            .position(|n| Some(n) == origin.as_ref())
-            .unwrap_or(names.len()),
-    );
+    names.truncate(names.iter().position(|n| Some(n) == origin.as_ref()).unwrap_or(names.len()));
     names.retain(|n| cuts.contains(n) && stays_on(world, Some(n), origin.as_deref()).is_some());
     names
 }
@@ -232,17 +153,10 @@ fn chain_back(world: &World, name: &str, into: &str, cut: &[String]) -> Option<C
     let mut segments: Vec<Segment> = Vec::new();
     let mut goes_on = true;
     while let Some(to) = names.pop().filter(|_| goes_on) {
-        let turn = match names
-            .last()
-            .map(|from| (from, entry(world, Some(from), Some(&to))))
-        {
+        let turn = match names.last().map(|from| (from, entry(world, Some(from), Some(&to)))) {
             Some((_, Err(_))) => return None,
             Some((_, Ok(Entry::Carry(turn)))) => Some(turn),
-            Some((from, Ok(Entry::Clip)))
-                if entered < names.len() && one_machine(world, from, &to).is_ok() =>
-            {
-                None
-            }
+            Some((from, Ok(Entry::Clip))) if entered < names.len() && one_machine(world, from, &to).is_ok() => None,
             _ => {
                 goes_on = false;
                 None
@@ -250,11 +164,7 @@ fn chain_back(world: &World, name: &str, into: &str, cut: &[String]) -> Option<C
         };
         let setup = Some(to);
         let own = ops.extract_if(.., |a| a.setup == setup).collect();
-        segments.push(Segment {
-            setup,
-            turn,
-            ops: own,
-        });
+        segments.push(Segment { setup, turn, ops: own });
     }
     segments.reverse();
     let has = |c: &String| segments.iter().any(|s| s.setup.as_ref() == Some(c));

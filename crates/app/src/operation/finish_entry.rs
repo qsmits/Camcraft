@@ -68,11 +68,7 @@ pub(super) fn ramp_into(run: &[Move], top: f64, angle_deg: f64, tol: f64) -> Opt
     if chain.iter().any(|(c, s)| c.z > z_at(*s) + 1e-9) {
         return None;
     }
-    let mut legs: Vec<Point3> = chain
-        .iter()
-        .rev()
-        .map(|(c, s)| Point3::new(c.x, c.y, z_at(*s)))
-        .collect();
+    let mut legs: Vec<Point3> = chain.iter().rev().map(|(c, s)| Point3::new(c.x, c.y, z_at(*s))).collect();
     legs.dedup();
     (legs.len() >= 2).then_some(legs)
 }

@@ -9,9 +9,9 @@ use crate::path_picks::PathPicks;
 
 use super::blend::{Turn, plan_reversals};
 use super::face_holes::{self, FaceHoles};
-pub use super::face_keep::FaceKeep;
 use super::face_stage::{drop_to, feed_stop, levels, link};
 use super::{face_keep, face_raster};
+pub use super::face_keep::FaceKeep;
 // The enum moved to its own module (#261 part 2); every
 // `super::face::GenError` path keeps working through this re-export.
 pub use super::gen_error::GenError;
@@ -96,19 +96,14 @@ impl FaceParams {
     pub(super) fn validate(&self) -> Result<(), GenError> {
         let mut vals = vec![
             self.tool_diameter,
-            self.edge_over[0],
-            self.edge_over[1],
+            self.edge_over[0], self.edge_over[1],
             self.stepover,
             self.clearance_z,
             self.cut_z,
             self.feed,
             self.plunge_feed,
         ];
-        vals.extend(
-            [self.top_z, self.stepdown, self.stock_top]
-                .into_iter()
-                .flatten(),
-        );
+        vals.extend([self.top_z, self.stepdown, self.stock_top].into_iter().flatten());
         if !vals.into_iter().all(f64::is_finite) {
             return Err(GenError::Invalid("parameters must be finite".into()));
         }
@@ -145,10 +140,7 @@ impl FaceParams {
             }
         }
         if let Some(s) = self.stepdown.filter(|s| *s <= 0.0) {
-            return Err(named(
-                "Stepdown",
-                format!("Face: Stepdown {s} is not positive. Set Stepdown above 0."),
-            ));
+            return Err(named("Stepdown", format!("Face: Stepdown {s} is not positive. Set Stepdown above 0.")));
         }
         if self.tool_diameter <= 0.0 {
             return Err(named(
@@ -159,14 +151,8 @@ impl FaceParams {
                 ),
             ));
         }
-        if self
-            .edge_over
-            .iter()
-            .any(|o| !(0.0..=self.tool_diameter * 0.5).contains(o))
-        {
-            return Err(GenError::Invalid(
-                "edge overrun must be from 0 to half the tool diameter".into(),
-            ));
+        if self.edge_over.iter().any(|o| !(0.0..=self.tool_diameter * 0.5).contains(o)) {
+            return Err(GenError::Invalid("edge overrun must be from 0 to half the tool diameter".into()));
         }
         if self.stepover <= 0.0 {
             return Err(named(
@@ -178,26 +164,16 @@ impl FaceParams {
             ));
         }
         if self.feed <= 0.0 {
-            return Err(named(
-                "Feed",
-                format!(
-                    "Face: Feed {} is not positive. Set Feed above 0.",
-                    self.feed
-                ),
-            ));
+            return Err(named("Feed", format!("Face: Feed {} is not positive. Set Feed above 0.", self.feed)));
         }
         if self.plunge_feed <= 0.0 {
             return Err(named(
                 "Plunge feed",
-                format!(
-                    "Face: Plunge feed {} is not positive. Set Plunge feed above 0.",
-                    self.plunge_feed
-                ),
+                format!("Face: Plunge feed {} is not positive. Set Plunge feed above 0.", self.plunge_feed),
             ));
         }
         if self.blend_turns {
-            super::fillet_tally::corner_arc_radius(self.blend_radius, self.tool_diameter)
-                .map_err(GenError::Invalid)?;
+            super::fillet_tally::corner_arc_radius(self.blend_radius, self.tool_diameter).map_err(GenError::Invalid)?;
         }
         Ok(())
     }
@@ -278,9 +254,7 @@ pub fn face_picked(
 ) -> Result<Toolpath, GenError> {
     p.validate()?;
     if !(lead.is_finite() && lead >= 0.0) {
-        return Err(GenError::Invalid(
-            "the facing lead-in must be finite and not negative".into(),
-        ));
+        return Err(GenError::Invalid("the facing lead-in must be finite and not negative".into()));
     }
     let Some((lo, hi)) = region.bounds() else {
         return Err(GenError::Empty(
@@ -305,10 +279,8 @@ pub fn face_picked(
     let bridged = face_holes::forbidden(region, p.holes, solid, r)?;
     let (forbidden, hole_note) = (bridged.grown, bridged.note);
     let rows = raster.rows(&ys, x_in, x_out, lead);
-    let pieces: Vec<Vec<(f64, f64)>> = rows
-        .iter()
-        .map(|&(y, a, b)| face_holes::pieces(&forbidden, y, a, b))
-        .collect();
+    let pieces: Vec<Vec<(f64, f64)>> =
+        rows.iter().map(|&(y, a, b)| face_holes::pieces(&forbidden, y, a, b)).collect();
     // Two bridged holes closer than the tool leave the strip between
     // them standing, with no row piece to cut it: refused by name.
     // Material beside a hole that only a tangent row would reach is the
@@ -316,9 +288,7 @@ pub fn face_picked(
     // visible, never silent.
     let mut unfaced = None;
     if !forbidden.is_empty() {
-        if let Some((y, gap, x)) =
-            face_holes::narrow_gap(&bridged.holes, &rows, &pieces, p.tool_diameter)
-        {
+        if let Some((y, gap, x)) = face_holes::narrow_gap(&bridged.holes, &rows, &pieces, p.tool_diameter) {
             return Err(GenError::invalid_at(
                 format!(
                     "two holes stand {gap:.2} mm apart on the row at Y={y:.2}, no wider than the {:.3} mm tool: the strip between them would stay standing - use a smaller tool, or, if no earlier operation has cut these holes yet, set the Face holes law to \"through\" (Holes: Cut straight through)",
@@ -329,13 +299,7 @@ pub fn face_picked(
         }
         unfaced = face_holes::uncut(region, &rows, &pieces, r)?;
     }
-    let entry = pieces
-        .iter()
-        .flatten()
-        .next()
-        .map(|&(x, _)| x)
-        .or(rows.first().map(|row| row.1))
-        .unwrap_or(x_in);
+    let entry = pieces.iter().flatten().next().map(|&(x, _)| x).or(rows.first().map(|row| row.1)).unwrap_or(x_in);
     // The approach (#690): every mill op opens with a rapid to its start
     // on the clearance plane, so the post's first motion after the tool
     // call is a G00 there - never a feed from wherever the tool change
@@ -362,16 +326,7 @@ pub fn face_picked(
     for z in zs {
         crate::cancel::check()?; // #6956: a cancelled job stops at the next level
         // #3343: the rows of this level, cut short at the protected keep-out.
-        let Some(lv) = face_keep::level(
-            keep,
-            z,
-            previous.as_ref().map(|(_, l)| l),
-            &rows,
-            &pieces,
-            (entry, ys[0]),
-            &mut tally,
-        )?
-        else {
+        let Some(lv) = face_keep::level(keep, z, previous.as_ref().map(|(_, l)| l), &rows, &pieces, (entry, ys[0]), &mut tally)? else {
             previous = None;
             continue;
         };
@@ -383,11 +338,7 @@ pub fn face_picked(
             // New material is engaged from the air, never from under:
             // lift to clearance and re-enter above the row's start.
             let at = b.at();
-            b.push(
-                MoveKind::Rapid,
-                Point3::new(at.x, at.y, p.clearance_z),
-                None,
-            );
+            b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
         }
         b.push(MoveKind::Rapid, Point3::new(ex, ey, p.clearance_z), None);
         drop_to(&mut b, Point3::new(ex, ey, z), p, stop);
@@ -429,17 +380,8 @@ pub fn face_picked(
                         // farther out than the sharp step stood.
                         Turn::Corners(rho) => {
                             let out = end_x + if forward { rho } else { -rho };
-                            let (c0, c1) = (
-                                Point2::new(end_x, *y + raster.step(rho)),
-                                Point2::new(end_x, y1 - raster.step(rho)),
-                            );
-                            b.push_arc(
-                                MoveKind::Feed,
-                                Point3::new(out, c0.y, z),
-                                Some(p.feed),
-                                c0,
-                                ccw,
-                            );
+                            let (c0, c1) = (Point2::new(end_x, *y + raster.step(rho)), Point2::new(end_x, y1 - raster.step(rho)));
+                            b.push_arc(MoveKind::Feed, Point3::new(out, c0.y, z), Some(p.feed), c0, ccw);
                             b.push(MoveKind::Feed, Point3::new(out, c1.y, z), Some(p.feed));
                             b.push_arc(MoveKind::Feed, to, Some(p.feed), c1, ccw);
                         }
@@ -458,11 +400,7 @@ pub fn face_picked(
         b.note(n);
     }
     let at = b.at();
-    b.push(
-        MoveKind::Rapid,
-        Point3::new(at.x, at.y, p.clearance_z),
-        None,
-    );
+    b.push(MoveKind::Rapid, Point3::new(at.x, at.y, p.clearance_z), None);
 
     let path = b.finish();
     if !path.all_finite() {

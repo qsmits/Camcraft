@@ -85,22 +85,14 @@ pub fn deliver(file: PickedFile) {
     INBOX.with(|inbox| match inbox.try_borrow_mut() {
         Ok(mut inbox) => inbox.push_back(file),
         // Only a re-entrant call could hold it; say so, never drop silently.
-        Err(_) => diag_warn!(
-            "file picker: {} arrived while the inbox was busy - pick it again",
-            file.name
-        ),
+        Err(_) => diag_warn!("file picker: {} arrived while the inbox was busy - pick it again", file.name),
     });
 }
 
 /// Every file picked since the last call, oldest first.
 #[must_use]
 pub fn take_picked() -> Vec<PickedFile> {
-    INBOX.with(|inbox| {
-        inbox
-            .try_borrow_mut()
-            .map(|mut i| i.drain(..).collect())
-            .unwrap_or_default()
-    })
+    INBOX.with(|inbox| inbox.try_borrow_mut().map(|mut i| i.drain(..).collect()).unwrap_or_default())
 }
 
 /// The `<input accept>` value for a dialog's filters: every extension,
@@ -112,11 +104,7 @@ pub fn accept_attr(dialog: &FileDialog) -> String {
     let mut seen: Vec<String> = Vec::new();
     for ext in dialog.filters.iter().flat_map(|(_, exts)| exts) {
         let ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
-        if !ext.is_empty()
-            && !seen
-                .iter()
-                .any(|s| s.strip_prefix('.') == Some(ext.as_str()))
-        {
+        if !ext.is_empty() && !seen.iter().any(|s| s.strip_prefix('.') == Some(ext.as_str())) {
             seen.push(format!(".{ext}"));
         }
     }
@@ -167,9 +155,7 @@ pub fn too_big(name: &str, size: f64) -> Option<String> {
 #[cfg(any(test, target_arch = "wasm32"))]
 pub(crate) fn too_big_for_pick(purpose: PickFor, name: &str, size: f64) -> Option<String> {
     match purpose {
-        PickFor::Machine | PickFor::Post => {
-            too_big_with_limit(name, size, budget::BATCH_READ_LIMIT)
-        }
+        PickFor::Machine | PickFor::Post => too_big_with_limit(name, size, budget::BATCH_READ_LIMIT),
         PickFor::Model | PickFor::Project | PickFor::Folder => too_big(name, size),
     }
 }
@@ -195,9 +181,7 @@ mod web {
     use wasm_bindgen::closure::Closure;
     use wasm_bindgen::{JsCast as _, JsValue};
 
-    use super::{
-        PickFor, PickedFile, ReadBudget, accept_attr, deliver, is_setup_file, too_big_for_pick,
-    };
+    use super::{PickFor, PickedFile, ReadBudget, accept_attr, deliver, is_setup_file, too_big_for_pick};
     use crate::file_dialog::FileDialog;
     use crate::state::DocumentId;
 
@@ -238,17 +222,9 @@ mod web {
     /// a cancelled picker delivers nothing, as a cancelled dialog does.
     pub fn open(dialog: &FileDialog, purpose: PickFor, owner: DocumentId) {
         if let Err(why) = try_open(dialog, purpose, owner) {
-            let name = dialog
-                .title
-                .clone()
-                .unwrap_or_else(|| "the file".to_string());
+            let name = dialog.title.clone().unwrap_or_else(|| "the file".to_string());
             diag_warn!("file picker: {why}");
-            deliver(PickedFile {
-                purpose,
-                owner: Some(owner),
-                name,
-                bytes: Err(why),
-            });
+            deliver(PickedFile { purpose, owner: Some(owner), name, bytes: Err(why) });
             repaint();
         }
     }
@@ -288,10 +264,8 @@ mod web {
         let on_change = Closure::<dyn FnMut()>::new(move || {
             let Some(list) = held.files() else { return };
             if purpose == PickFor::Folder {
-                let files: Vec<web_sys::File> = (0..list.length())
-                    .filter_map(|i| list.get(i))
-                    .filter(|f| is_setup_file(&f.name()))
-                    .collect();
+                let files: Vec<web_sys::File> =
+                    (0..list.length()).filter_map(|i| list.get(i)).filter(|f| is_setup_file(&f.name())).collect();
                 wasm_bindgen_futures::spawn_local(read_folder(files, owner));
             } else if let Some(file) = list.get(0) {
                 wasm_bindgen_futures::spawn_local(read(file, purpose, owner));
@@ -302,10 +276,7 @@ mod web {
             Ok(mut p) => {
                 // Replacing an earlier (cancelled) picker frees its handler
                 // and takes its input out of the page.
-                if let Some(old) = p.replace(Pending {
-                    input: input.clone(),
-                    _on_change: on_change,
-                }) {
+                if let Some(old) = p.replace(Pending { input: input.clone(), _on_change: on_change }) {
                     old.input.remove();
                 }
                 true
@@ -332,33 +303,20 @@ mod web {
     async fn read_folder(files: Vec<web_sys::File>, owner: DocumentId) {
         if files.is_empty() {
             let why = "it holds no .mch or .cps file".to_string();
-            deliver(PickedFile {
-                purpose: PickFor::Folder,
-                owner: Some(owner),
-                name: "the folder".to_string(),
-                bytes: Err(why),
-            });
+            deliver(PickedFile { purpose: PickFor::Folder, owner: Some(owner), name: "the folder".to_string(), bytes: Err(why) });
         }
         // Plan every size before starting any read. Rejected files keep
         // their names and never allocate an ArrayBuffer.
         let mut budget = ReadBudget::default();
-        let plan: Vec<_> = files
-            .into_iter()
-            .map(|file| {
-                let allowed = budget.reserve(&file.name(), file.size());
-                (file, allowed)
-            })
-            .collect();
+        let plan: Vec<_> = files.into_iter().map(|file| {
+            let allowed = budget.reserve(&file.name(), file.size());
+            (file, allowed)
+        }).collect();
         let mut done = Vec::with_capacity(plan.len());
         for (file, allowed) in plan {
             done.push(match allowed {
                 Ok(()) => read_one(file, PickFor::Folder, owner).await,
-                Err(why) => PickedFile {
-                    purpose: PickFor::Folder,
-                    owner: Some(owner),
-                    name: file.name(),
-                    bytes: Err(why),
-                },
+                Err(why) => PickedFile { purpose: PickFor::Folder, owner: Some(owner), name: file.name(), bytes: Err(why) },
             });
         }
         for file in done {
@@ -379,18 +337,10 @@ mod web {
         if let Err(why) = &bytes {
             diag_warn!("file picker: {name}: {why}");
         }
-        PickedFile {
-            purpose,
-            owner: Some(owner),
-            name,
-            bytes,
-        }
+        PickedFile { purpose, owner: Some(owner), name, bytes }
     }
 
     fn said(what: &str, err: &JsValue) -> String {
-        format!(
-            "{what} ({})",
-            err.as_string().unwrap_or_else(|| format!("{err:?}"))
-        )
+        format!("{what} ({})", err.as_string().unwrap_or_else(|| format!("{err:?}")))
     }
 }

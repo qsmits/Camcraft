@@ -20,17 +20,12 @@ const PLATE: &str = "plate/interface_plate_y.step";
 const M8_X: [f64; 2] = [6.05701265953979, 38.0570126595398];
 
 fn fixture(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(rel)
 }
 
 fn detect(path: &Path) -> Value {
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": path.display().to_string(), "name": "part" }),
-    );
+    c.ok("import_model", json!({ "path": path.display().to_string(), "name": "part" }));
     c.ok("detect_holes", json!({ "model": "part" }))
 }
 
@@ -71,70 +66,37 @@ fn plate_as_stl() -> PathBuf {
 #[test]
 fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit() {
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": fixture(PLATE).display().to_string(), "name": "part" }),
-    );
+    c.ok("import_model", json!({ "path": fixture(PLATE).display().to_string(), "name": "part" }));
     let step = c.ok("detect_holes", json!({ "model": "part" }));
     let src = &step["centre_source"];
     eprintln!("centre_source of the plate: {src:#}");
     let found = holes(&step);
-    assert_eq!(
-        src["brep_face"]
-            .as_u64()
-            .zip(src["mesh_fit"].as_u64())
-            .map(|(b, m)| b + m),
-        u64::try_from(found.len()).ok(),
-        "{src}"
-    );
+    assert_eq!(src["brep_face"].as_u64().zip(src["mesh_fit"].as_u64()).map(|(b, m)| b + m), u64::try_from(found.len()).ok(), "{src}");
     assert_eq!(found.len(), 14, "{found:?}");
-    assert_eq!(
-        src["brep_face"],
-        json!(14),
-        "every hole of the plate has its cylinder faces: {src}"
-    );
+    assert_eq!(src["brep_face"], json!(14), "every hole of the plate has its cylinder faces: {src}");
     assert_eq!(src["mesh_fit"], json!(0), "{src}");
     for x in M8_X {
         assert!(
-            found
-                .iter()
-                .any(|h| (h.0 - x).abs() < 1e-9 && (h.1 - 131.0).abs() < 1e-9),
+            found.iter().any(|h| (h.0 - x).abs() < 1e-9 && (h.1 - 131.0).abs() < 1e-9),
             "an M8 hole on the model's axis at ({x}, 131): {found:?}"
         );
     }
     // An operation stores the centres it detects; its readout reads the stored ones.
     c.ok("add_tool", json!({ "catalog": "DR-0550" }));
     let made = c.ok("detect_holes", json!({ "model": "part", "create": [0] }));
-    let op = made["created"][0]["operation"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
+    let op = made["created"][0]["operation"].as_str().unwrap_or_default().to_owned();
     assert!(!op.is_empty(), "{made}");
     let filled = c.ok("detect_holes", json!({ "name": op }));
     let n = filled["holes"].as_u64().filter(|n| *n > 0);
     assert!(n.is_some(), "{filled}");
-    assert_eq!(
-        filled["centre_source"]["brep_face"].as_u64(),
-        n,
-        "the stored centres are the faces': {filled}"
-    );
+    assert_eq!(filled["centre_source"]["brep_face"].as_u64(), n, "the stored centres are the faces': {filled}");
     // A moved part: the faces answer in the frame of its moved facets.
-    c.ok(
-        "move_model",
-        json!({ "name": "part", "position": [100.0, 50.0, 0.0] }),
-    );
+    c.ok("move_model", json!({ "name": "part", "position": [100.0, 50.0, 0.0] }));
     let moved = c.ok("detect_holes", json!({ "model": "part" }));
-    assert_eq!(
-        moved["centre_source"]["brep_face"],
-        json!(14),
-        "{}",
-        moved["centre_source"]
-    );
+    assert_eq!(moved["centre_source"]["brep_face"], json!(14), "{}", moved["centre_source"]);
     let shifted = holes(&moved);
     assert!(
-        shifted
-            .iter()
-            .any(|h| (h.0 - (100.0 + M8_X[0])).abs() < 1e-9 && (h.1 - 181.0).abs() < 1e-9),
+        shifted.iter().any(|h| (h.0 - (100.0 + M8_X[0])).abs() < 1e-9 && (h.1 - 181.0).abs() < 1e-9),
         "the M8 hole moves with the part: {shifted:?}"
     );
     let path = plate_as_stl();
@@ -144,21 +106,12 @@ fn the_plate_takes_its_hole_centres_from_the_brep_and_a_mesh_copy_keeps_the_fit(
     assert_eq!(fit.len(), found.len(), "the same holes are found");
     for h in &found {
         assert!(
-            fit.iter()
-                .any(|f| (f.0 - h.0).hypot(f.1 - h.1) <= 0.02 && (f.2 - h.2).abs() <= 0.04),
+            fit.iter().any(|f| (f.0 - h.0).hypot(f.1 - h.1) <= 0.02 && (f.2 - h.2).abs() <= 0.04),
             "{h:?} has its mesh fit within the fit limit: {fit:?}"
         );
     }
     let src = &stl["centre_source"];
     assert_eq!(src["brep_face"], json!(0), "{src}");
-    assert_eq!(
-        src["mesh_fit"].as_u64(),
-        u64::try_from(fit.len()).ok(),
-        "{src}"
-    );
-    assert_eq!(
-        src["mesh_fit_reasons"],
-        json!(["the model holds no B-rep face table"]),
-        "{src}"
-    );
+    assert_eq!(src["mesh_fit"].as_u64(), u64::try_from(fit.len()).ok(), "{src}");
+    assert_eq!(src["mesh_fit_reasons"], json!(["the model holds no B-rep face table"]), "{src}");
 }

@@ -13,9 +13,7 @@
 //! app::posting.
 
 use camcraft_app::cl::{Move, MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::Point3;
 use camcraft_app::links::{Link, Links};
 use camcraft_app::machining2d::{Lead, PocketStrategy, Side};
@@ -31,8 +29,7 @@ use flecs_ecs::prelude::World;
 const TOOL: &str = "EM-1000-4FL";
 
 fn contour_op(links: Links) -> OpParams {
-    OpParams::Contour {
-        floor_stock: 0.0,
+    OpParams::Contour { floor_stock: 0.0,
         stock_to_leave: 0.0,
         clearance_z: Height::of(HeightReference::TopOfStock, 20.5),
         retract_z: Height::of(HeightReference::TopOfStock, 13.5),
@@ -50,8 +47,7 @@ fn contour_op(links: Links) -> OpParams {
         tab_height: 1.0,
         entry: Entry3D::Arc,
         helix_radius: 1.0,
-        blend_turns: true,
-        blend_radius: None,
+        blend_turns: true, blend_radius: None,
         tilt: None,
         links,
         chain_overrides: Vec::new(),
@@ -96,42 +92,16 @@ fn pocket_op(entry: Entry3D, links: Links) -> OpParams {
 fn user_job(params: OpParams) -> (World, History, Toolpath, Vec<String>) {
     let world = new_world();
     let mut h = History::default();
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/Milling-test.step");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/Milling-test.step");
     let imp = ImportModel::new(&path).expect("the user's STEP imports");
     let name = imp.name().to_string();
     h.execute(&world, imp);
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -7.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 70.0,
-                dy: 70.0,
-                dz: 27.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let loc = Location { pos: Point3::new(0.0, 0.0, -7.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 70.0, dz: 27.0 }, loc).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), params).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Op1").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Op1", TOOL, SrcRef::Entity(name), params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Op1").expect("generate"));
     let e = model::find_by_name(&world, "Op1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
     let warns = tp.warnings.iter().map(|w| format!("{w:?}")).collect();
@@ -165,9 +135,7 @@ fn transitions(t: &Toolpath) -> Vec<(f64, f64, Vec<Move>)> {
 }
 
 fn top(ms: &[Move]) -> f64 {
-    ms.iter()
-        .map(|m| m.to.z.max(m.from.z))
-        .fold(f64::NEG_INFINITY, f64::max)
+    ms.iter().map(|m| m.to.z.max(m.from.z)).fold(f64::NEG_INFINITY, f64::max)
 }
 
 // #1715: the three generating tests were each one loop over their
@@ -181,34 +149,17 @@ fn top(ms: &[Move]) -> f64 {
 /// fails. Checks that the advice, when present, is one warning whose dive
 /// count matches the named dives in the notes, and returns the rest.
 fn hazards(t: &Toolpath, warns: Vec<String>) -> Vec<String> {
-    let named = t
-        .notes
-        .iter()
-        .filter(|n| n.contains("axial dive into uncut stock instead"))
-        .count();
-    let advice: Vec<&String> = warns
-        .iter()
-        .filter(|w| w.starts_with("StandInDive {"))
-        .collect();
+    let named = t.notes.iter().filter(|n| n.contains("axial dive into uncut stock instead")).count();
+    let advice: Vec<&String> = warns.iter().filter(|w| w.starts_with("StandInDive {")).collect();
     match advice.as_slice() {
-        [] => assert_eq!(
-            named, 0,
-            "a named dive with no StandInDive warning: {:?}",
-            t.notes
-        ),
+        [] => assert_eq!(named, 0, "a named dive with no StandInDive warning: {:?}", t.notes),
         [w] => {
-            let dives = w
-                .split("dives: ")
-                .nth(1)
-                .and_then(|s| s.trim_end_matches(" }").parse::<usize>().ok());
+            let dives = w.split("dives: ").nth(1).and_then(|s| s.trim_end_matches(" }").parse::<usize>().ok());
             assert_eq!(dives, Some(named), "{w} / {:?}", t.notes);
         }
         _ => panic!("more than one StandInDive warning: {advice:?}"),
     }
-    warns
-        .into_iter()
-        .filter(|w| !w.starts_with("StandInDive {"))
-        .collect()
+    warns.into_iter().filter(|w| !w.starts_with("StandInDive {")).collect()
 }
 
 /// One contour case. Stock top 20: clearance 40.5, retract 33.5.
@@ -221,36 +172,18 @@ fn contours_clean(links: Links) {
     assert!(!tr.is_empty(), "{links:?}");
     for (above, below, ms) in &tr {
         if links.level == Link::Retract {
-            assert!(
-                top(ms) < 40.5,
-                "{links:?}: {above} -> {below} stays under clearance"
-            );
+            assert!(top(ms) < 40.5, "{links:?}: {above} -> {below} stays under clearance");
         }
     }
     if links.level == Link::KeepDown {
         // Ring by ring: each ring's own ladder stays down (the only
         // rise is the move to the next ring's top, or a level the
         // notes name).
-        let stayed = tr
-            .iter()
-            .filter(|(above, _, ms)| top(ms) <= above + 1e-9)
-            .count();
+        let stayed = tr.iter().filter(|(above, _, ms)| top(ms) <= above + 1e-9).count();
         let rose = tr.len() - stayed;
-        let named = t
-            .notes
-            .iter()
-            .filter(|n| n.starts_with("level link"))
-            .count();
-        assert!(
-            stayed >= 4,
-            "{links:?}: the rings stay down: {stayed} of {}",
-            tr.len()
-        );
-        assert!(
-            rose <= 1 + named,
-            "{links:?}: {rose} rises, {named} named: {:?}",
-            t.notes
-        );
+        let named = t.notes.iter().filter(|n| n.starts_with("level link")).count();
+        assert!(stayed >= 4, "{links:?}: the rings stay down: {stayed} of {}", tr.len());
+        assert!(rose <= 1 + named, "{links:?}: {rose} rises, {named} named: {:?}", t.notes);
     }
 }
 
@@ -264,93 +197,54 @@ mod the_users_part_contours_clean_under_every_level_link {
 
     #[test]
     fn level_retract() {
-        contours_clean(Links {
-            level: Link::Retract,
-            ..Links::PLANAR
-        });
+        contours_clean(Links { level: Link::Retract, ..Links::PLANAR });
     }
 
     #[test]
     fn level_keep_down_ramp() {
-        contours_clean(Links {
-            level: Link::KeepDown,
-            transition: Some(Entry3D::Ramp),
-            ..Links::PLANAR
-        });
+        contours_clean(Links { level: Link::KeepDown, transition: Some(Entry3D::Ramp), ..Links::PLANAR });
     }
 
     #[test]
     fn level_keep_down_plunge() {
-        contours_clean(Links {
-            level: Link::KeepDown,
-            transition: Some(Entry3D::Plunge),
-            ..Links::PLANAR
-        });
+        contours_clean(Links { level: Link::KeepDown, transition: Some(Entry3D::Plunge), ..Links::PLANAR });
     }
 
     #[test]
     fn level_keep_down_helix() {
-        contours_clean(Links {
-            level: Link::KeepDown,
-            transition: Some(Entry3D::Helix),
-            helix_pitch: 2.5,
-            ..Links::PLANAR
-        });
+        contours_clean(Links { level: Link::KeepDown, transition: Some(Entry3D::Helix), helix_pitch: 2.5, ..Links::PLANAR });
     }
 
     #[test]
     fn level_keep_down_arc() {
-        contours_clean(Links {
-            level: Link::KeepDown,
-            transition: Some(Entry3D::Arc),
-            ..Links::PLANAR
-        });
+        contours_clean(Links { level: Link::KeepDown, transition: Some(Entry3D::Arc), ..Links::PLANAR });
     }
 
     #[test]
     fn pass_keep_down() {
-        contours_clean(Links {
-            pass: Link::KeepDown,
-            ..Links::PLANAR
-        });
+        contours_clean(Links { pass: Link::KeepDown, ..Links::PLANAR });
     }
 
     #[test]
     fn pass_clearance_level_retract() {
-        contours_clean(Links {
-            pass: Link::Clearance,
-            level: Link::Retract,
-            ..Links::PLANAR
-        });
+        contours_clean(Links { pass: Link::Clearance, level: Link::Retract, ..Links::PLANAR });
     }
 }
 
 /// One pocket case on the bore.
 fn pockets_clean(entry: Entry3D, links: Links) {
     let (_w, _h, t, warns) = user_job(pocket_op(entry, links));
-    assert!(
-        warns.is_empty(),
-        "{entry:?} {links:?}: {warns:?} / {:?}",
-        t.notes
-    );
+    assert!(warns.is_empty(), "{entry:?} {links:?}: {warns:?} / {:?}", t.notes);
     assert!(t.is_chained() && t.all_finite() && !t.moves.is_empty());
     if links.level == Link::Retract {
         for (above, below, ms) in transitions(&t) {
-            assert!(
-                top(&ms) <= 22.0 + 1e-9,
-                "{above} -> {below}: retract plane 22, got {}",
-                top(&ms)
-            );
+            assert!(top(&ms) <= 22.0 + 1e-9, "{above} -> {below}: retract plane 22, got {}", top(&ms));
         }
     }
     if links.level == Link::KeepDown {
         let said = t.notes.iter().any(|n| n.starts_with("link:"));
         for (above, below, ms) in transitions(&t) {
-            assert!(
-                top(&ms) <= above + 1e-9 || said,
-                "{above} -> {below}: {:?}",
-                t.notes
-            );
+            assert!(top(&ms) <= above + 1e-9 || said, "{above} -> {below}: {:?}", t.notes);
         }
     }
 }
@@ -370,83 +264,37 @@ mod the_users_part_pockets_its_bore_clean_under_every_choice {
 
     #[test]
     fn plunge_helix_transition() {
-        pockets_clean(
-            Entry3D::Plunge,
-            Links {
-                transition: Some(Entry3D::Helix),
-                helix_pitch: 1.0,
-                ..Links::ROUGH3D
-            },
-        );
+        pockets_clean(Entry3D::Plunge, Links { transition: Some(Entry3D::Helix), helix_pitch: 1.0, ..Links::ROUGH3D });
     }
 
     #[test]
     fn plunge_ramp_transition() {
-        pockets_clean(
-            Entry3D::Plunge,
-            Links {
-                transition: Some(Entry3D::Ramp),
-                ramp_angle: 5.0,
-                ..Links::ROUGH3D
-            },
-        );
+        pockets_clean(Entry3D::Plunge, Links { transition: Some(Entry3D::Ramp), ramp_angle: 5.0, ..Links::ROUGH3D });
     }
 
     #[test]
     fn helix_level_retract() {
-        pockets_clean(
-            Entry3D::Helix,
-            Links {
-                level: Link::Retract,
-                ..Links::ROUGH3D
-            },
-        );
+        pockets_clean(Entry3D::Helix, Links { level: Link::Retract, ..Links::ROUGH3D });
     }
 
     #[test]
     fn helix_level_keep_down() {
-        pockets_clean(
-            Entry3D::Helix,
-            Links {
-                level: Link::KeepDown,
-                ..Links::ROUGH3D
-            },
-        );
+        pockets_clean(Entry3D::Helix, Links { level: Link::KeepDown, ..Links::ROUGH3D });
     }
 
     #[test]
     fn plunge_level_keep_down_arc() {
-        pockets_clean(
-            Entry3D::Plunge,
-            Links {
-                level: Link::KeepDown,
-                transition: Some(Entry3D::Arc),
-                ..Links::ROUGH3D
-            },
-        );
+        pockets_clean(Entry3D::Plunge, Links { level: Link::KeepDown, transition: Some(Entry3D::Arc), ..Links::ROUGH3D });
     }
 
     #[test]
     fn plunge_pass_retract() {
-        pockets_clean(
-            Entry3D::Plunge,
-            Links {
-                pass: Link::Retract,
-                ..Links::ROUGH3D
-            },
-        );
+        pockets_clean(Entry3D::Plunge, Links { pass: Link::Retract, ..Links::ROUGH3D });
     }
 
     #[test]
     fn plunge_pass_keep_down_max_5() {
-        pockets_clean(
-            Entry3D::Plunge,
-            Links {
-                pass: Link::KeepDown,
-                max_stay_down: 5.0,
-                ..Links::ROUGH3D
-            },
-        );
+        pockets_clean(Entry3D::Plunge, Links { pass: Link::KeepDown, max_stay_down: 5.0, ..Links::ROUGH3D });
     }
 }
 
@@ -454,16 +302,9 @@ mod the_users_part_pockets_its_bore_clean_under_every_choice {
 fn a_helix_entry_posts_continuous_helical_arcs() {
     let (world, _h, t, warns) = user_job(pocket_op(Entry3D::Helix, Links::ROUGH3D));
     assert!(warns.is_empty(), "{warns:?}");
-    let helix: Vec<&Move> = t
-        .moves
-        .iter()
-        .filter(|m| m.arc.is_some() && m.to.z < m.from.z)
-        .collect();
+    let helix: Vec<&Move> = t.moves.iter().filter(|m| m.arc.is_some() && m.to.z < m.from.z).collect();
     assert!(!helix.is_empty(), "{:?}", t.notes);
-    let nc = std::env::temp_dir().join(format!(
-        "camcraft-level-links-helix-{}.nc",
-        std::process::id()
-    ));
+    let nc = std::env::temp_dir().join(format!("camcraft-level-links-helix-{}.nc", std::process::id()));
     posting::post_setup(&world, &nc).expect("posts");
     let text = std::fs::read_to_string(&nc).expect("written");
     let _ = std::fs::remove_file(&nc);
@@ -476,11 +317,7 @@ fn a_helix_entry_posts_continuous_helical_arcs() {
                 && w.iter().any(|t| t.starts_with('Z'))
         })
         .count();
-    assert!(
-        helical >= helix.len(),
-        "{helical} helical words for {} helix moves",
-        helix.len()
-    );
+    assert!(helical >= helix.len(), "{helical} helical words for {} helix moves", helix.len());
 }
 
 /// XY distance from `q` to the triangle's projection (0 inside it).
@@ -488,11 +325,7 @@ fn to_tri(q: Point3, t: [Point3; 3]) -> f64 {
     let seg = |a: Point3, b: Point3| {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let l2 = dx * dx + dy * dy;
-        let s = if l2 > 0.0 {
-            (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let s = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
         (a.x + s * dx - q.x).hypot(a.y + s * dy - q.y)
     };
     let side = |a: Point3, b: Point3| (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
@@ -521,36 +354,21 @@ fn never_under_the_bore_floor(entry: Entry3D) {
     let (w, _h, t, warns) = user_job(op);
     assert!(!t.moves.is_empty(), "{entry:?}: the bore is still cut");
     let in_bore = |p: &Point3| p.x.hypot(p.y) < 12.5;
-    let under = t
-        .moves
-        .iter()
-        .find(|m| [m.from, m.to].iter().any(|q| in_bore(q) && q.z < -1e-6));
-    assert!(
-        under.is_none(),
-        "{entry:?}: a move under the bore floor: {under:?}"
-    );
+    let under = t.moves.iter().find(|m| [m.from, m.to].iter().any(|q| in_bore(q) && q.z < -1e-6));
+    assert!(under.is_none(), "{entry:?}: a move under the bore floor: {under:?}");
     // #1774: the stock AROUND the part is cleared down to the stock's
     // bottom (the 2D pocket's #12 reading); under the part's own
     // shadow nothing goes below Z 0 - every lower move keeps its
     // tool disc off the part's projected facets.
-    let part = model::find_by_name(&w, "Milling-test")
-        .and_then(|e| model::world_facets(&w, &e))
-        .expect("part facets");
+    let part = model::find_by_name(&w, "Milling-test").and_then(|e| model::world_facets(&w, &e)).expect("part facets");
     let low = t
         .moves
         .iter()
         .flat_map(|m| [m.from, m.to])
         .filter(|q| q.z < -1e-6)
-        .map(|q| {
-            part.iter()
-                .map(|f| to_tri(q, [f.a, f.b, f.c]))
-                .fold(f64::INFINITY, f64::min)
-        })
+        .map(|q| part.iter().map(|f| to_tri(q, [f.a, f.b, f.c])).fold(f64::INFINITY, f64::min))
         .fold(f64::INFINITY, f64::min);
-    assert!(
-        low >= 5.0 - 0.02,
-        "{entry:?}: a move below Z 0 is {low} from the part's footprint"
-    );
+    assert!(low >= 5.0 - 0.02, "{entry:?}: a move below Z 0 is {low} from the part's footprint");
     assert!(warns.is_empty(), "{entry:?}: {warns:?} / {:?}", t.notes);
 }
 

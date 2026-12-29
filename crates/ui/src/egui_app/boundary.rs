@@ -33,10 +33,7 @@ use crate::state::{BoundaryPick, GeoPick, State};
 
 use super::colorvision::{ink, palette_of, text_inks};
 use super::fields::{combo, named, num};
-use super::layout::{
-    auto_value, choice_button_enabled, consequence, group, group_open, hint, list_row,
-    list_row_wrapped, named_by, prop_row, prop_row_hint, small_button, small_button_enabled,
-};
+use super::layout::{auto_value, choice_button_enabled, consequence, group, group_open, hint, list_row, list_row_wrapped, named_by, prop_row, prop_row_hint, small_button, small_button_enabled};
 
 /// One line each: what the roles do and how to pick (the user's "very
 /// unclear how the open boundary selection works") - the hover of the
@@ -58,8 +55,7 @@ pub fn hints() -> [String; 4] {
 const CONTAINMENT_HINT: &str = "Inside: the tool's edge touches the boundary from inside (its centre a tool radius in). On: the tool centre rides the boundary. Outside: the tool's edge touches it from outside (its centre a tool radius out). As the kind cuts: the kind's own law.";
 pub(super) const OFFSET_HINT: &str = "Moves the picked edge or face loop: + grows the area outward, - shrinks it inward, before the tool containment applies.";
 pub(super) const OUTER_OFFSET_HINT: &str = "Moves only the outer side of an open boundary, the stock side the area runs on to: - pulls the air passes in, + reaches further. The picked edge stays. A closed area has no outer side.";
-const CORNER_HINT: &str =
-    "How the offset treats convex corners: Round arcs them, Sharp keeps them square.";
+const CORNER_HINT: &str = "How the offset treats convex corners: Round arcs them, Sharp keeps them square.";
 const EXTEND_HINT: &str = "Carries the area past its exterior edges - edges with no part material beyond them - by this distance. An open boundary is never crossed.";
 
 /// The state word of a kind with no machining area; the reason is an Issues
@@ -109,15 +105,9 @@ fn protected_only(ui: &mut Ui, state: &mut State) {
 }
 
 fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
-    crate::frame_cost::time("ui/properties.boundary.warm", || {
-        boundary_draft::warm(state)
-    });
-    crate::frame_cost::time("ui/properties.boundary.preview", || {
-        boundary_draft::refresh_preview(state)
-    });
-    let s = crate::frame_cost::time("ui/properties.boundary.summary", || {
-        boundary_summary::summarize(state)
-    });
+    crate::frame_cost::time("ui/properties.boundary.warm", || boundary_draft::warm(state));
+    crate::frame_cost::time("ui/properties.boundary.preview", || boundary_draft::refresh_preview(state));
+    let s = crate::frame_cost::time("ui/properties.boundary.summary", || boundary_summary::summarize(state));
     let inks = text_inks(ui, &state.session_prefs);
     for (k, line) in s.lines.iter().enumerate() {
         let t = RichText::new(line);
@@ -141,12 +131,7 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
             Some(Containment::Outside) => 3,
         };
         prop_row_hint(ui, "Containment", CONTAINMENT_HINT, |ui| {
-            combo(
-                ui,
-                "area_containment",
-                &mut c,
-                &["As the kind cuts", "Inside", "Centre on", "Outside"],
-            )
+            combo(ui, "area_containment", &mut c, &["As the kind cuts", "Inside", "Centre on", "Outside"])
         });
         a.containment = match c {
             1 => Some(Containment::Inside),
@@ -154,38 +139,18 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
             3 => Some(Containment::Outside),
             _ => None,
         };
-        prop_row_hint(ui, "Inside boundary offset", OFFSET_HINT, |ui| {
-            num(ui, u, &mut a.offset)
-        });
-        prop_row_hint(ui, "Outside boundary offset", OUTER_OFFSET_HINT, |ui| {
-            num(ui, u, &mut a.outer_offset)
-        });
+        prop_row_hint(ui, "Inside boundary offset", OFFSET_HINT, |ui| num(ui, u, &mut a.offset));
+        prop_row_hint(ui, "Outside boundary offset", OUTER_OFFSET_HINT, |ui| num(ui, u, &mut a.outer_offset));
         let mut corner = usize::from(a.corner == CornerStyle::Sharp);
-        prop_row_hint(ui, "Offset corners", CORNER_HINT, |ui| {
-            combo(ui, "area_corner", &mut corner, &["Round", "Sharp"])
-        });
-        a.corner = if corner == 1 {
-            CornerStyle::Sharp
-        } else {
-            CornerStyle::Round
-        };
-        auto_value(
-            ui,
-            "Extend past open edges",
-            "Off",
-            &mut a.extension,
-            "off",
-            2.0,
-            |ui, v| num(ui, u, v),
-        );
+        prop_row_hint(ui, "Offset corners", CORNER_HINT, |ui| combo(ui, "area_corner", &mut corner, &["Round", "Sharp"]));
+        a.corner = if corner == 1 { CornerStyle::Sharp } else { CornerStyle::Round };
+        auto_value(ui, "Extend past open edges", "Off", &mut a.extension, "off", 2.0, |ui, v| num(ui, u, v));
         hint(ui, EXTEND_HINT);
     });
 
     let mut acts: Vec<Act> = Vec::new();
     group(ui, "Boundaries", None, |ui| {
-        let entries = crate::frame_cost::time("ui/properties.boundary.entries", || {
-            boundary_draft::entries(state)
-        });
+        let entries = crate::frame_cost::time("ui/properties.boundary.entries", || boundary_draft::entries(state));
         if entries.is_empty() {
             list_row(ui, "None - the selection bounds the area.");
             hint(ui, &hints()[0]);
@@ -197,19 +162,11 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
         collecting_line(ui, state, &mut acts);
         do_not_touch_ui(ui, state, u, &mut acts);
         ui.horizontal_wrapped(|ui| {
-            list_row(
-                ui,
-                RichText::new("(i) roles, picking and the fill")
-                    .small()
-                    .weak(),
-            )
-            .on_hover_text(hints().join("\n\n"));
+            list_row(ui, RichText::new("(i) roles, picking and the fill").small().weak())
+                .on_hover_text(hints().join("\n\n"));
         });
     });
-    if small_button(ui, "Reset boundary")
-        .on_hover_text("every Boundary setting back to the kind's own law (Apply commits it)")
-        .clicked()
-    {
+    if small_button(ui, "Reset boundary").on_hover_text("every Boundary setting back to the kind's own law (Apply commits it)").clicked() {
         acts.push(Act::Reset);
     }
     for act in acts {
@@ -231,8 +188,7 @@ enum Act {
 
 fn apply(state: &mut State, act: Act) {
     let said = match act {
-        Act::Role(at, role) => boundary_draft::set_role(state, at, role)
-            .map(|()| format!("boundary is now {}", role.label())),
+        Act::Role(at, role) => boundary_draft::set_role(state, at, role).map(|()| format!("boundary is now {}", role.label())),
         Act::Pick(t) => {
             if t.is_some() && state.geo_pick == GeoPick::Model {
                 state.geo_pick = GeoPick::Edge;
@@ -242,15 +198,9 @@ fn apply(state: &mut State, act: Act) {
             } else {
                 state.boundary_pick = None;
             }
-            Ok(if t.is_some() {
-                "click edges or faces in the viewport".to_owned()
-            } else {
-                "boundary picking stopped".to_owned()
-            })
+            Ok(if t.is_some() { "click edges or faces in the viewport".to_owned() } else { "boundary picking stopped".to_owned() })
         }
-        Act::Extend(at) => {
-            boundary_draft::extend(state, at).map(|()| "closed around its face loop".to_owned())
-        }
+        Act::Extend(at) => boundary_draft::extend(state, at).map(|()| "closed around its face loop".to_owned()),
         Act::RemoveDoNotTouch(i) => {
             if i < state.op_ui.area.do_not_touch.picks.len() {
                 state.op_ui.area.do_not_touch.picks.remove(i);
@@ -291,46 +241,28 @@ fn entry_row(ui: &mut Ui, state: &State, n: usize, e: &Entry, acts: &mut Vec<Act
     let col = role_rgb(state, e.role);
     ui.horizontal_wrapped(|ui| {
         list_row(ui, RichText::new(format!("{}.", n + 1)).color(col).strong());
-        named(
-            egui::ComboBox::from_id_salt(("area_role", n))
-                .selected_text(RichText::new(e.role.label()).color(col))
-                .show_ui(ui, |ui| {
-                    for role in Role::ALL {
-                        let block = boundary_draft::role_block(state, e, role);
-                        let r = choice_button_enabled(
-                            ui,
-                            block.is_none(),
-                            role == e.role,
-                            role.label(),
-                        );
-                        if let Some(why) = block {
-                            r.on_disabled_hover_text(why);
-                        } else if r.clicked() && role != e.role {
-                            acts.push(Act::Role(e.at, role));
-                        }
-                    }
-                })
-                .response,
-            &format!("Boundary {} role", n + 1),
-        );
+        named(egui::ComboBox::from_id_salt(("area_role", n)).selected_text(RichText::new(e.role.label()).color(col)).show_ui(ui, |ui| {
+            for role in Role::ALL {
+                let block = boundary_draft::role_block(state, e, role);
+                let r = choice_button_enabled(ui, block.is_none(), role == e.role, role.label());
+                if let Some(why) = block {
+                    r.on_disabled_hover_text(why);
+                } else if r.clicked() && role != e.role {
+                    acts.push(Act::Role(e.at, role));
+                }
+            }
+        }).response, &format!("Boundary {} role", n + 1));
         list_row(ui, &e.summary);
     });
     if e.role.is_open() {
         // The side is the user's choice: said in viewport words, with the
         // one-click flip beside it.
         consequence(ui, &boundary_summary::side_caption(state, e.role));
-        let other = if e.role == Role::OpenA {
-            Role::OpenB
-        } else {
-            Role::OpenA
-        };
+        let other = if e.role == Role::OpenA { Role::OpenB } else { Role::OpenA };
         prop_row(ui, "Machined side", |ui| {
             // Left to right (#5962): the side, then the flip beside it.
             list_row(ui, if e.role == Role::OpenA { "A" } else { "B" });
-            if small_button(ui, "Machine the other side")
-                .on_hover_text(format!("switch to {}", other.label()))
-                .clicked()
-            {
+            if small_button(ui, "Machine the other side").on_hover_text(format!("switch to {}", other.label())).clicked() {
                 acts.push(Act::Role(e.at, other));
             }
         });
@@ -339,18 +271,11 @@ fn entry_row(ui: &mut Ui, state: &State, n: usize, e: &Entry, acts: &mut Vec<Act
         if !e.picks.is_empty() {
             let target = boundary_draft::target_of(e.at);
             let on = state.boundary_pick == Some(target);
-            if super::pick_button::pick_button(ui, on, "Pick")
-                .on_hover_text("route viewport clicks into this boundary")
-                .clicked()
-            {
+            if super::pick_button::pick_button(ui, on, "Pick").on_hover_text("route viewport clicks into this boundary").clicked() {
                 acts.push(Act::Pick(if on { None } else { Some(target) }));
             }
         }
-        if matches!(e.shape, Some(PickShape::Open { .. }))
-            && small_button(ui, "Extend to loop")
-                .on_hover_text("close the picked edges around their face loop")
-                .clicked()
-        {
+        if matches!(e.shape, Some(PickShape::Open { .. })) && small_button(ui, "Extend to loop").on_hover_text("close the picked edges around their face loop").clicked() {
             acts.push(Act::Extend(e.at));
         }
         if !e.role.is_open() && matches!(e.shape, Some(PickShape::Open { .. })) {
@@ -373,41 +298,21 @@ fn entry_row(ui: &mut Ui, state: &State, n: usize, e: &Entry, acts: &mut Vec<Act
 
 fn add_row(ui: &mut Ui, state: &State, acts: &mut Vec<Act>) {
     ui.horizontal_wrapped(|ui| {
-        if small_button(ui, "+ Pick a boundary")
-            .on_hover_text("starts an Include entry - change its role after picking")
-            .clicked()
-        {
+        if small_button(ui, "+ Pick a boundary").on_hover_text("starts an Include entry - change its role after picking").clicked() {
             acts.push(Act::Pick(Some(BoundaryPick::Include)));
         }
         let has_open = state.op_ui.area.open.is_some();
         let r = small_button_enabled(ui, !has_open, "+ Pick an open boundary");
         if has_open {
-            r.on_disabled_hover_text(
-                "an operation has one open boundary - use its Pick button to re-pick it",
-            );
-        } else if r
-            .on_hover_text("pick the edge chain the operation machines up to")
-            .clicked()
-        {
+            r.on_disabled_hover_text("an operation has one open boundary - use its Pick button to re-pick it");
+        } else if r.on_hover_text("pick the edge chain the operation machines up to").clicked() {
             acts.push(Act::Pick(Some(BoundaryPick::Open)));
         }
-        if small_button(ui, "+ Stock outline")
-            .on_hover_text("include the setup stock's outline")
-            .clicked()
-        {
-            acts.push(Act::Add(ExtraBoundary {
-                mode: BoundaryMode::Include,
-                shape: BoundaryShape::Stock,
-            }));
+        if small_button(ui, "+ Stock outline").on_hover_text("include the setup stock's outline").clicked() {
+            acts.push(Act::Add(ExtraBoundary { mode: BoundaryMode::Include, shape: BoundaryShape::Stock }));
         }
-        if small_button(ui, "+ Part silhouette")
-            .on_hover_text("keep the tool out of the part's silhouette")
-            .clicked()
-        {
-            acts.push(Act::Add(ExtraBoundary {
-                mode: BoundaryMode::Exclude,
-                shape: BoundaryShape::Silhouette,
-            }));
+        if small_button(ui, "+ Part silhouette").on_hover_text("keep the tool out of the part's silhouette").clicked() {
+            acts.push(Act::Add(ExtraBoundary { mode: BoundaryMode::Exclude, shape: BoundaryShape::Silhouette }));
         }
     });
 }
@@ -423,13 +328,7 @@ fn collecting_line(ui: &mut Ui, state: &State, acts: &mut Vec<Act>) {
         BoundaryPick::DoNotTouch => "Do not touch".to_owned(),
     };
     ui.horizontal_wrapped(|ui| {
-        list_row(
-            ui,
-            RichText::new(format!(
-                "Picking into {what} - viewport clicks fill it, not the selection."
-            ))
-            .strong(),
-        );
+        list_row(ui, RichText::new(format!("Picking into {what} - viewport clicks fill it, not the selection.")).strong());
         if small_button(ui, "Done").clicked() {
             acts.push(Act::Pick(None));
         }
@@ -466,21 +365,13 @@ fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Ve
     });
     let picks = state.op_ui.area.do_not_touch.picks.clone();
     if picks.is_empty() {
-        list_row(
-            ui,
-            RichText::new("None - pick faces or edges the tool assembly must never touch.")
-                .small()
-                .weak(),
-        );
+        list_row(ui, RichText::new("None - pick faces or edges the tool assembly must never touch.").small().weak());
     } else {
         for (i, pick) in picks.iter().enumerate() {
             let row = ui
                 .horizontal(|ui| {
                     list_row(ui, operation::describe_sel(pick));
-                    if small_button(ui, "×")
-                        .on_hover_text("remove from Do not touch")
-                        .clicked()
-                    {
+                    if small_button(ui, "×").on_hover_text("remove from Do not touch").clicked() {
                         acts.push(Act::RemoveDoNotTouch(i));
                     }
                 })
@@ -493,9 +384,7 @@ fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Ve
     let src = model::find_by_name(&state.world, &state.op_ui.name)
         .and_then(|e| model::operation_of(&state.world, &e))
         .map(|op| op.src);
-    if let Some(why) =
-        operation::avoid_overlap_issue(&state.world, &picks, src.as_ref(), &state.op_ui.area)
-    {
+    if let Some(why) = operation::avoid_overlap_issue(&state.world, &picks, src.as_ref(), &state.op_ui.area) {
         ui.colored_label(text_inks(ui, &state.session_prefs).warn, why);
     }
 }

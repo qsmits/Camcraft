@@ -16,14 +16,7 @@ use egui_kittest::kittest::NodeT;
 mod auto_row_wiring;
 
 fn is_input(role: Role) -> bool {
-    matches!(
-        role,
-        Role::SpinButton
-            | Role::TextInput
-            | Role::MultilineTextInput
-            | Role::ComboBox
-            | Role::Slider
-    )
+    matches!(role, Role::SpinButton | Role::TextInput | Role::MultilineTextInput | Role::ComboBox | Role::Slider)
 }
 
 /// The inputs of the Properties pane with no name, or with one label
@@ -38,10 +31,7 @@ fn unnamed_in_properties(h: &Harness<'static, ShellUi>) -> (Vec<String>, usize) 
         .filter_map(|n| {
             let node = n.accesskit_node();
             let b = node.bounding_box()?;
-            let r = egui::Rect::from_min_max(
-                egui::pos2(b.x0 as f32, b.y0 as f32),
-                egui::pos2(b.x1 as f32, b.y1 as f32),
-            );
+            let r = egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32));
             node.value().map(|v| (r, v.to_string()))
         })
         .collect();
@@ -68,16 +58,8 @@ fn unnamed_in_properties(h: &Harness<'static, ShellUi>) -> (Vec<String>, usize) 
                 .min_by(|a, b| (left - a.0.right()).total_cmp(&(left - b.0.right())))
                 .map(|(_, t)| t.clone())
         });
-        let why = if named {
-            "named twice by one label"
-        } else {
-            "no name"
-        };
-        bad.push(format!(
-            "{:?} on {:?}: {why}",
-            node.role(),
-            row.unwrap_or_default()
-        ));
+        let why = if named { "named twice by one label" } else { "no name" };
+        bad.push(format!("{:?} on {:?}: {why}", node.role(), row.unwrap_or_default()));
     }
     (bad, seen)
 }
@@ -111,12 +93,7 @@ fn every_operation_page_tab_names_every_input() {
     assert!(seen > 500, "the walk reached only {seen} inputs");
     bad.sort();
     bad.dedup();
-    assert!(
-        bad.is_empty(),
-        "{} operation page inputs have no single name:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    assert!(bad.is_empty(), "{} operation page inputs have no single name:\n{}", bad.len(), bad.join("\n"));
 }
 
 /// #5502: the plan-B Contour page with all six groups open names every
@@ -128,27 +105,15 @@ fn every_input_of_the_six_groups_has_one_name() {
     harness.set_size(Vec2::new(1280.0, 3200.0));
     harness.run();
     let kind = harness.state().state.op_ui.params.kind();
-    assert!(
-        crate::op_groups::plan_b(kind),
-        "the seed's operation is the Contour pilot"
-    );
+    assert!(crate::op_groups::plan_b(kind), "the seed's operation is the Contour pilot");
     for (sec, _) in super::super::op_page::names_of(kind) {
-        harness
-            .state_mut()
-            .state
-            .op_groups
-            .set_open(kind, sec, true);
+        harness.state_mut().state.op_groups.set_open(kind, sec, true);
     }
     harness.run();
     harness.run();
     let (bad, seen) = unnamed_in_properties(&harness);
     assert!(seen > 20, "the walk reached only {seen} inputs");
-    assert!(
-        bad.is_empty(),
-        "{} Contour inputs have no single name:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    assert!(bad.is_empty(), "{} Contour inputs have no single name:\n{}", bad.len(), bad.join("\n"));
 }
 
 #[test]
@@ -157,9 +122,7 @@ fn the_rename_field_is_named_by_its_name_row() {
     let mut harness = shell_harness();
     harness.run();
     // #5502: Rename is in the Contour page's more-menu.
-    harness
-        .get_by_label(super::super::op_page::MENU_NAME)
-        .click();
+    harness.get_by_label(super::super::op_page::MENU_NAME).click();
     harness.run();
     harness.get_by_label("Rename").click();
     harness.run();
@@ -167,11 +130,7 @@ fn the_rename_field_is_named_by_its_name_row() {
     let named = pane
         .children_recursive()
         .filter(|n| n.accesskit_node().role() == Role::TextInput)
-        .filter(|n| {
-            n.accesskit_node()
-                .labelled_by()
-                .any(|l| l.value().is_some_and(|v| v == "Name"))
-        })
+        .filter(|n| n.accesskit_node().labelled_by().any(|l| l.value().is_some_and(|v| v == "Name")))
         .count();
     assert_eq!(named, 1, "one text field is named by the Name row");
 }
@@ -206,9 +165,5 @@ fn no_operation_page_row_has_controls_after_a_field() {
         }
     }
     assert!(tabs > 50, "the walk reached only {tabs} tabs");
-    assert!(
-        bad.is_empty(),
-        "rows with controls after a field:\n{}",
-        bad.join("\n")
-    );
+    assert!(bad.is_empty(), "rows with controls after a field:\n{}", bad.join("\n"));
 }

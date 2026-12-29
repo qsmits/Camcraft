@@ -21,11 +21,7 @@ fn texts<S>(h: &Harness<'_, S>) -> Vec<(String, egui::Rect, egui::Color32)> {
                     .override_text_color
                     .or(section.filter(|c| *c != egui::Color32::PLACEHOLDER))
                     .unwrap_or(t.fallback_color);
-                out.push((
-                    t.galley.text().to_owned(),
-                    t.galley.rect.translate(t.pos.to_vec2()),
-                    color,
-                ));
+                out.push((t.galley.text().to_owned(), t.galley.rect.translate(t.pos.to_vec2()), color));
             }
             _ => {}
         }
@@ -56,18 +52,13 @@ fn filled_rects<S>(h: &Harness<'_, S>, fill: egui::Color32) -> Vec<egui::Rect> {
 /// panel. Those headings are `layout::group` titles (strong text).
 #[test]
 fn group_titles_paint_readable_on_the_panel_in_both_themes() {
-    for (name, t) in [
-        ("dark", theme::Tokens::DARK),
-        ("light", theme::Tokens::LIGHT),
-    ] {
-        let mut h = Harness::builder()
-            .with_size(Vec2::new(400.0, 200.0))
-            .build_ui(move |ui| {
-                theme::apply_to(ui.ctx(), &t);
-                layout::group(ui, "Selection", None, |ui| {
-                    ui.label("body");
-                });
+    for (name, t) in [("dark", theme::Tokens::DARK), ("light", theme::Tokens::LIGHT)] {
+        let mut h = Harness::builder().with_size(Vec2::new(400.0, 200.0)).build_ui(move |ui| {
+            theme::apply_to(ui.ctx(), &t);
+            layout::group(ui, "Selection", None, |ui| {
+                ui.label("body");
             });
+        });
         h.run_steps(2);
         // #5962: the kit's section paints its caption in capitals.
         let (_, _, ink) = texts(&h)
@@ -75,10 +66,7 @@ fn group_titles_paint_readable_on_the_panel_in_both_themes() {
             .find(|(s, _, _)| s == "SELECTION")
             .unwrap_or_else(|| panic!("{name}: the group title is painted"));
         let r = contrast::ratio(ink, t.ink);
-        assert!(
-            r >= contrast::BODY,
-            "{name}: the group title reads {r:.2}:1 on the panel ({ink:?})"
-        );
+        assert!(r >= contrast::BODY, "{name}: the group title reads {r:.2}:1 on the panel ({ink:?})");
     }
 }
 
@@ -108,34 +96,19 @@ fn the_selected_trace_block_wears_the_selection_fill() {
     });
     h.run_steps(3);
     let line = h.state().state.post_view.as_ref().map_or(0, |v| v.line);
-    let (picked_label, idle_label) = if line < 3 {
-        ("head", "tail")
-    } else {
-        ("tail", "head")
-    };
+    let (picked_label, idle_label) = if line < 3 { ("head", "tail") } else { ("tail", "head") };
     let fill = theme::current().selection_bg;
     let row = |label: &str| {
         texts(&h)
             .into_iter()
-            .find(|(s, _, _)| {
-                s.ends_with(label) && s.trim_start().starts_with(|c: char| c.is_ascii_digit())
-            })
+            .find(|(s, _, _)| s.ends_with(label) && s.trim_start().starts_with(|c: char| c.is_ascii_digit()))
             .unwrap_or_else(|| panic!("the trace row {label} is painted"))
     };
     let (_, picked, ink) = row(picked_label);
     let (_, idle, _) = row(idle_label);
     let fills = filled_rects(&h, fill);
-    assert!(
-        fills.iter().any(|r| r.contains_rect(picked)),
-        "the selected block sits on the selection fill"
-    );
-    assert!(
-        !fills.iter().any(|r| r.contains_rect(idle)),
-        "an idle block has no fill"
-    );
+    assert!(fills.iter().any(|r| r.contains_rect(picked)), "the selected block sits on the selection fill");
+    assert!(!fills.iter().any(|r| r.contains_rect(idle)), "an idle block has no fill");
     let r = contrast::ratio(ink, fill);
-    assert!(
-        r >= contrast::BODY,
-        "the selected block reads {r:.2}:1 on the selection fill"
-    );
+    assert!(r >= contrast::BODY, "the selected block reads {r:.2}:1 on the selection fill");
 }

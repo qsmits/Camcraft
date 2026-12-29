@@ -50,7 +50,7 @@
 //! flank proof is the stamp's own. Our own design notes; no vendor
 //! material consulted.
 
-use crate::cl::{MoveKind, is_vertical};
+use crate::cl::{is_vertical, MoveKind};
 use crate::finishing3d::closest_pt_tri;
 use crate::geometry::Point3;
 
@@ -94,16 +94,8 @@ fn straight_up(s: &Station) -> Option<f64> {
 /// The rise's preconditions (module header), and the floor no part of
 /// the swept tool may come under: the start pose's own gap, at most
 /// `r`. None where the station is no lying exit rise.
-fn rise_floor(
-    s: &Station,
-    mesh: &Mesh,
-    r: f64,
-    band: f64,
-    rl: Ruled,
-    held: [f64; 3],
-) -> Option<f64> {
-    if !matches!(s.kind, MoveKind::Feed | MoveKind::Rapid) || is_vertical(&held) || held[2] < -1e-9
-    {
+fn rise_floor(s: &Station, mesh: &Mesh, r: f64, band: f64, rl: Ruled, held: [f64; 3]) -> Option<f64> {
+    if !matches!(s.kind, MoveKind::Feed | MoveKind::Rapid) || is_vertical(&held) || held[2] < -1e-9 {
         return None;
     }
     straight_up(s)?;
@@ -111,29 +103,13 @@ fn rise_floor(
     if !(d0.is_finite() && nearest(s.to, mesh) > r + band) {
         return None;
     }
-    if !flank_clear(
-        s.from,
-        held,
-        r,
-        rl.tol,
-        mesh.facets,
-        mesh.boxes,
-        &mesh.bounds,
-    ) {
+    if !flank_clear(s.from, held, r, rl.tol, mesh.facets, mesh.boxes, &mesh.bounds) {
         return None;
     }
     let len = column(s.from, held, r, &mesh.bounds)?;
     let u = Point3::new(held[0] * len, held[1] * len, held[2] * len);
     let zero = Point3::new(0.0, 0.0, 0.0);
-    let start = quad_gap(
-        s.from,
-        u,
-        zero,
-        mesh.facets,
-        mesh.boxes,
-        r,
-        f64::NEG_INFINITY,
-    );
+    let start = quad_gap(s.from, u, zero, mesh.facets, mesh.boxes, r, f64::NEG_INFINITY);
     Some(start.min(d0).min(r) - 1e-6)
 }
 
@@ -145,10 +121,7 @@ fn sweep_clear(o: Point3, v: Point3, a: [f64; 3], mesh: &Mesh, r: f64, floor: f6
     // The axis past the part's shell grown by `r` stands more than `r`
     // from every facet, so the column ends there; the longer of the
     // two ends' columns covers every point of a straight move.
-    let (Some(l0), Some(l1)) = (
-        column(o, a, r, &mesh.bounds),
-        column(end, a, r, &mesh.bounds),
-    ) else {
+    let (Some(l0), Some(l1)) = (column(o, a, r, &mesh.bounds), column(end, a, r, &mesh.bounds)) else {
         return false;
     };
     let len = l0.max(l1);
@@ -159,14 +132,7 @@ fn sweep_clear(o: Point3, v: Point3, a: [f64; 3], mesh: &Mesh, r: f64, floor: f6
 /// Whether station `s` (a plan feed or rapid) is an exit rise the
 /// swarf stamp may run as a rapid under `held` (module header). `band`
 /// is the stamp's contact band, `r` the ball radius.
-pub(super) fn rapid_rise(
-    s: &Station,
-    mesh: &Mesh,
-    r: f64,
-    band: f64,
-    rl: Ruled,
-    held: [f64; 3],
-) -> bool {
+pub(super) fn rapid_rise(s: &Station, mesh: &Mesh, r: f64, band: f64, rl: Ruled, held: [f64; 3]) -> bool {
     let Some(floor) = rise_floor(s, mesh, r, band, rl, held) else {
         return false;
     };
@@ -193,18 +159,16 @@ pub(super) fn normal_exit(
     let floor = rise_floor(s, mesh, r, band, rl, held)?;
     let (n, _) = contact_normal(s.from, mesh.facets, mesh.boxes);
     let n = Point3::new(n[0], n[1], n[2]);
-    (0..=6)
-        .map(|i| r / 16.0 * f64::from(1u32 << i))
-        .find_map(|h| {
-            let v = Point3::new(n.x * h, n.y * h, n.z * h);
-            let out = Point3::new(s.from.x + v.x, s.from.y + v.y, s.from.z + v.z);
-            let top = Point3::new(out.x, out.y, s.to.z);
-            let clear = out.z < s.to.z
-                && sweep_clear(s.from, v, held, mesh, r, floor)
-                && sweep_clear(out, top - out, held, mesh, r, floor)
-                && sweep_clear(top, s.to - top, held, mesh, r, floor);
-            clear.then_some([out, top])
-        })
+    (0..=6).map(|i| r / 16.0 * f64::from(1u32 << i)).find_map(|h| {
+        let v = Point3::new(n.x * h, n.y * h, n.z * h);
+        let out = Point3::new(s.from.x + v.x, s.from.y + v.y, s.from.z + v.z);
+        let top = Point3::new(out.x, out.y, s.to.z);
+        let clear = out.z < s.to.z
+            && sweep_clear(s.from, v, held, mesh, r, floor)
+            && sweep_clear(out, top - out, held, mesh, r, floor)
+            && sweep_clear(top, s.to - top, held, mesh, r, floor);
+        clear.then_some([out, top])
+    })
 }
 
 /// How far along `a` from `c` the axis stays inside the part's shell
@@ -259,28 +223,12 @@ mod tests {
     /// +X at X 10, up to Z 40.
     fn part(wall: bool) -> Vec<Triangle> {
         let mut f = vec![
-            Triangle::new(
-                p(-20.0, -20.0, 0.0),
-                p(20.0, -20.0, 0.0),
-                p(20.0, 20.0, 0.0),
-            ),
-            Triangle::new(
-                p(-20.0, -20.0, 0.0),
-                p(20.0, 20.0, 0.0),
-                p(-20.0, 20.0, 0.0),
-            ),
+            Triangle::new(p(-20.0, -20.0, 0.0), p(20.0, -20.0, 0.0), p(20.0, 20.0, 0.0)),
+            Triangle::new(p(-20.0, -20.0, 0.0), p(20.0, 20.0, 0.0), p(-20.0, 20.0, 0.0)),
         ];
         if wall {
-            f.push(Triangle::new(
-                p(10.0, -20.0, 0.0),
-                p(10.0, 20.0, 0.0),
-                p(10.0, 20.0, 40.0),
-            ));
-            f.push(Triangle::new(
-                p(10.0, -20.0, 0.0),
-                p(10.0, 20.0, 40.0),
-                p(10.0, -20.0, 40.0),
-            ));
+            f.push(Triangle::new(p(10.0, -20.0, 0.0), p(10.0, 20.0, 0.0), p(10.0, 20.0, 40.0)));
+            f.push(Triangle::new(p(10.0, -20.0, 0.0), p(10.0, 20.0, 40.0), p(10.0, -20.0, 40.0)));
         }
         f
     }
@@ -291,12 +239,7 @@ mod tests {
 
     /// Whether `rapid_rise` proves the station, and what `rise_kind`
     /// posts it as (last cutting feed 500).
-    fn posted(
-        facets: &[Triangle],
-        kind: MoveKind,
-        to: Point3,
-        held: [f64; 3],
-    ) -> (bool, (MoveKind, Option<[Point3; 2]>)) {
+    fn posted(facets: &[Triangle], kind: MoveKind, to: Point3, held: [f64; 3]) -> (bool, (MoveKind, Option<[Point3; 2]>)) {
         posted_from(facets, p(0.0, 0.0, R), kind, to, held)
     }
 
@@ -338,24 +281,10 @@ mod tests {
             .collect();
         let mesh = Mesh::new(facets, &boxes);
         let ruled = vec![true; facets.len()];
-        let rl = Ruled {
-            dir: p(1.0, 0.0, 0.0),
-            ruled: &ruled,
-            twist: &[],
-            tol: 0.1,
-        };
+        let rl = Ruled { dir: p(1.0, 0.0, 0.0), ruled: &ruled, twist: &[], tol: 0.1 };
         let feed = (kind != MoveKind::Rapid).then_some(500.0);
-        let s = Station {
-            kind,
-            feed,
-            from,
-            to,
-            mv: 0,
-        };
-        (
-            rapid_rise(&s, &mesh, R, 0.1, rl, held),
-            rise_kind(&s, &mesh, R, 0.1, rl, held),
-        )
+        let s = Station { kind, feed, from, to, mv: 0 };
+        (rapid_rise(&s, &mesh, R, 0.1, rl, held), rise_kind(&s, &mesh, R, 0.1, rl, held))
     }
 
     #[test]
@@ -363,50 +292,30 @@ mod tests {
         // #4315: the plan's own retract rapid straight up off a cut,
         // under the held lean. Proved in air, it stays a plain rapid.
         let up = p(0.0, 0.0, 28.0);
-        assert_eq!(
-            posted(&part(false), MoveKind::Rapid, up, LYING),
-            (true, (MoveKind::Rapid, None))
-        );
+        assert_eq!(posted(&part(false), MoveKind::Rapid, up, LYING), (true, (MoveKind::Rapid, None)));
         // A ledge's edge hangs 2.6 mm off the rise's line, over the
         // start: straight up the ball cuts it. The plan rapid leaves
         // along the contact normal (up, off the floor) only as far as
         // proves clear, so here no exit is proved and it stays the
         // plan's own, for the verifier's rapid law to judge.
         let mut f = part(false);
-        f.push(Triangle::new(
-            p(-2.6, -20.0, 6.0),
-            p(-2.6, 20.0, 6.0),
-            p(-20.0, 0.0, 6.0),
-        ));
-        assert_eq!(
-            posted(&f, MoveKind::Rapid, up, [-1.0, 0.0, 0.0]),
-            (false, (MoveKind::Rapid, None))
-        );
+        f.push(Triangle::new(p(-2.6, -20.0, 6.0), p(-2.6, 20.0, 6.0), p(-20.0, 0.0, 6.0)));
+        assert_eq!(posted(&f, MoveKind::Rapid, up, [-1.0, 0.0, 0.0]), (false, (MoveKind::Rapid, None)));
         // A ball under the equator of a tube (radius 5, along X): its
         // contact normal points out and down, so the exit steps off
         // the tube before it rises.
         let tube = tube_part();
         let from = p(0.0, -0.6 * (5.0 + R), -0.8 * (5.0 + R));
-        let (proved, (kind, via)) =
-            posted_from(&tube, from, MoveKind::Rapid, p(from.x, from.y, 28.0), LYING);
+        let (proved, (kind, via)) = posted_from(&tube, from, MoveKind::Rapid, p(from.x, from.y, 28.0), LYING);
         assert!(!proved, "straight up climbs through the tube");
         assert_eq!(kind, MoveKind::Rapid);
         let [out, top] = via.expect("an exit along the normal is proved");
-        assert!(
-            out.y < from.y && top.z == 28.0 && top.x == out.x && top.y == out.y,
-            "{out:?} {top:?}"
-        );
+        assert!(out.y < from.y && top.z == 28.0 && top.x == out.x && top.y == out.y, "{out:?} {top:?}");
         // A plan rapid that does not rise straight up is the plan's own.
         let over = p(1.0, 0.0, 28.0);
-        assert_eq!(
-            posted(&part(true), MoveKind::Rapid, over, LYING),
-            (false, (MoveKind::Rapid, None))
-        );
+        assert_eq!(posted(&part(true), MoveKind::Rapid, over, LYING), (false, (MoveKind::Rapid, None)));
         // A feed rise that is not proved keeps its feed (the link law).
-        assert_eq!(
-            posted(&part(true), MoveKind::Feed, up, LYING),
-            (false, (MoveKind::Feed, None))
-        );
+        assert_eq!(posted(&part(true), MoveKind::Feed, up, LYING), (false, (MoveKind::Feed, None)));
     }
 
     #[test]
@@ -430,20 +339,10 @@ mod tests {
         // points -X, away from the fin, so only the ball meets it.
         let mut f = part(false);
         let z = R + 25.0 / 17.0 * 0.5;
-        f.push(Triangle::new(
-            p(2.95, -20.0, z),
-            p(2.95, 20.0, z),
-            p(10.0, 0.0, z),
-        ));
+        f.push(Triangle::new(p(2.95, -20.0, z), p(2.95, 20.0, z), p(10.0, 0.0, z)));
         let away = [-1.0, 0.0, 0.0];
-        assert!(
-            rise(&part(false), MoveKind::Feed, p(0.0, 0.0, 28.0), away),
-            "control: no fin"
-        );
-        assert!(
-            !rise(&f, MoveKind::Feed, p(0.0, 0.0, 28.0), away),
-            "the ball's sweep cuts the fin's edge"
-        );
+        assert!(rise(&part(false), MoveKind::Feed, p(0.0, 0.0, 28.0), away), "control: no fin");
+        assert!(!rise(&f, MoveKind::Feed, p(0.0, 0.0, 28.0), away), "the ball's sweep cuts the fin's edge");
     }
 
     #[test]
@@ -455,44 +354,19 @@ mod tests {
         // which is 3.03 from it. The flank's swept band reaches it.
         let mut f = part(false);
         let z = R + 25.0 / 17.0 * 5.0;
-        f.push(Triangle::new(
-            p(-0.72, 2.95, z),
-            p(-5.0, 10.0, z),
-            p(3.0, 10.0, z),
-        ));
+        f.push(Triangle::new(p(-0.72, 2.95, z), p(-5.0, 10.0, z), p(3.0, 10.0, z)));
         let away = [-1.0, 0.0, 0.0];
-        assert!(
-            !rise(&f, MoveKind::Feed, p(0.0, 0.0, 28.0), away),
-            "the flank rises into the spike"
-        );
+        assert!(!rise(&f, MoveKind::Feed, p(0.0, 0.0, 28.0), away), "the flank rises into the spike");
     }
 
     #[test]
     fn only_a_straight_feed_up_from_a_lean_into_air_qualifies() {
         let f = part(false);
-        assert!(
-            !rise(&f, MoveKind::Feed, p(1.0, 0.0, 28.0), LYING),
-            "XY travel"
-        );
-        assert!(
-            !rise(&f, MoveKind::Plunge, p(0.0, 0.0, 28.0), LYING),
-            "a plunge"
-        );
-        assert!(
-            !rise(&f, MoveKind::Feed, p(0.0, 0.0, 28.0), [0.0, 0.0, 1.0]),
-            "upright held"
-        );
-        assert!(
-            !rise(&f, MoveKind::Feed, p(0.0, 0.0, 28.0), [0.6, 0.0, -0.8]),
-            "under level"
-        );
-        assert!(
-            !rise(&f, MoveKind::Feed, p(0.0, 0.0, R + 0.05), LYING),
-            "ends in contact"
-        );
-        assert!(
-            !rise(&[], MoveKind::Feed, p(0.0, 0.0, 28.0), LYING),
-            "no part to prove against"
-        );
+        assert!(!rise(&f, MoveKind::Feed, p(1.0, 0.0, 28.0), LYING), "XY travel");
+        assert!(!rise(&f, MoveKind::Plunge, p(0.0, 0.0, 28.0), LYING), "a plunge");
+        assert!(!rise(&f, MoveKind::Feed, p(0.0, 0.0, 28.0), [0.0, 0.0, 1.0]), "upright held");
+        assert!(!rise(&f, MoveKind::Feed, p(0.0, 0.0, 28.0), [0.6, 0.0, -0.8]), "under level");
+        assert!(!rise(&f, MoveKind::Feed, p(0.0, 0.0, R + 0.05), LYING), "ends in contact");
+        assert!(!rise(&[], MoveKind::Feed, p(0.0, 0.0, 28.0), LYING), "no part to prove against");
     }
 }

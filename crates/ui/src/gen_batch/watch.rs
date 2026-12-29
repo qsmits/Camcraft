@@ -40,34 +40,17 @@ pub(crate) struct Watch {
 impl Watch {
     /// The first round of a batch whose operations are `names`.
     pub(crate) fn first(names: &[String]) -> Self {
-        Self {
-            cancel: Arc::new(AtomicBool::new(false)),
-            sinks: Vec::new(),
-            completed: 0,
-            round: 0,
-        }
-        .next(names)
+        Self { cancel: Arc::new(AtomicBool::new(false)), sinks: Vec::new(), completed: 0, round: 0 }.next(names)
     }
 
     /// The next round: the same flag, fresh sinks, the counts moved on.
     pub(crate) fn next(self, names: &[String]) -> Self {
-        let sinks = names
-            .iter()
-            .map(|n| (n.clone(), Arc::new(GenerationProgress::new())))
-            .collect();
-        Self {
-            cancel: self.cancel,
-            sinks,
-            completed: self.completed + self.sinks.len(),
-            round: self.round + 1,
-        }
+        let sinks = names.iter().map(|n| (n.clone(), Arc::new(GenerationProgress::new()))).collect();
+        Self { cancel: self.cancel, sinks, completed: self.completed + self.sinks.len(), round: self.round + 1 }
     }
 
     pub(super) fn handles(&self) -> (Arc<AtomicBool>, Vec<Arc<GenerationProgress>>) {
-        (
-            Arc::clone(&self.cancel),
-            self.sinks.iter().map(|(_, s)| Arc::clone(s)).collect(),
-        )
+        (Arc::clone(&self.cancel), self.sinks.iter().map(|(_, s)| Arc::clone(s)).collect())
     }
 }
 
@@ -83,10 +66,7 @@ impl BatchRun {
     /// The live progress of each operation of the running round, read from
     /// the sinks in hand: no search by name.
     pub(crate) fn round_progress(&self) -> impl Iterator<Item = GenProgress> + '_ {
-        self.watch
-            .sinks
-            .iter()
-            .map(|(name, sink)| self.reading_of(name, sink))
+        self.watch.sinks.iter().map(|(name, sink)| self.reading_of(name, sink))
     }
 
     fn reading_of(&self, name: &str, sink: &GenerationProgress) -> GenProgress {
@@ -120,10 +100,7 @@ impl BatchRun {
         let label = if self.watch.sinks.is_empty() {
             self.label.clone()
         } else {
-            format!(
-                "{} - {finished} finished, round {}",
-                self.label, self.watch.round
-            )
+            format!("{} - {finished} finished, round {}", self.label, self.watch.round)
         };
         GenProgress {
             name: self.label.clone(),

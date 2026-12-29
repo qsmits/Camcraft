@@ -36,11 +36,7 @@ pub(crate) fn solve(planes: &[(V3, V3)], mass: V3, lo: V3, hi: V3) -> V3 {
         let mut o = [0.0; 3];
         for k in 0..3 {
             let (a, b) = (lo[k].min(hi[k]), lo[k].max(hi[k]));
-            o[k] = if x[k].is_finite() {
-                x[k].clamp(a, b)
-            } else {
-                0.5 * (a + b)
-            };
+            o[k] = if x[k].is_finite() { x[k].clamp(a, b) } else { 0.5 * (a + b) };
         }
         o
     };
@@ -139,19 +135,10 @@ mod tests {
     #[test]
     fn an_edge_keeps_the_mass_point_along_it() {
         // Two planes: x = 0.2, z = 0.6; the edge runs along y.
-        let planes = [
-            ([0.2, 0.1, 0.0], [1.0, 0.0, 0.0]),
-            ([0.9, 0.8, 0.6], [0.0, 0.0, 1.0]),
-        ];
+        let planes = [([0.2, 0.1, 0.0], [1.0, 0.0, 0.0]), ([0.9, 0.8, 0.6], [0.0, 0.0, 1.0])];
         let x = solve(&planes, [0.5, 0.45, 0.5], LO, HI);
-        assert!(
-            (x[0] - 0.2).abs() < 1e-9 && (x[2] - 0.6).abs() < 1e-9,
-            "{x:?}"
-        );
-        assert!(
-            (x[1] - 0.45).abs() < 1e-9,
-            "the free direction keeps the mass point: {x:?}"
-        );
+        assert!((x[0] - 0.2).abs() < 1e-9 && (x[2] - 0.6).abs() < 1e-9, "{x:?}");
+        assert!((x[1] - 0.45).abs() < 1e-9, "the free direction keeps the mass point: {x:?}");
     }
 
     #[test]
@@ -159,36 +146,21 @@ mod tests {
         assert_eq!(solve(&[], [0.25, 0.5, 0.75], LO, HI), [0.25, 0.5, 0.75]);
         let zero = [([0.5, 0.5, 0.5], [0.0, 0.0, 0.0])];
         assert_eq!(solve(&zero, [0.25, 0.5, 0.75], LO, HI), [0.25, 0.5, 0.75]);
-        let nan = [
-            ([f64::NAN, 0.5, 0.5], [1.0, 0.0, 0.0]),
-            ([0.5, 0.5, 0.5], [f64::NAN, 0.0, 1.0]),
-        ];
+        let nan = [([f64::NAN, 0.5, 0.5], [1.0, 0.0, 0.0]), ([0.5, 0.5, 0.5], [f64::NAN, 0.0, 1.0])];
         let x = solve(&nan, [0.25, 0.5, 0.75], LO, HI);
         assert!(x.iter().all(|c| c.is_finite()), "{x:?}");
         // Two nearly parallel planes would meet far outside: truncated.
         let s = 1e-3f64;
-        let near = [
-            ([0.5, 0.5, 0.4], [0.0, 0.0, 1.0]),
-            ([0.5, 0.5, 0.6], [s, 0.0, (1.0 - s * s).sqrt()]),
-        ];
+        let near = [([0.5, 0.5, 0.4], [0.0, 0.0, 1.0]), ([0.5, 0.5, 0.6], [s, 0.0, (1.0 - s * s).sqrt()])];
         let x = solve(&near, [0.5, 0.5, 0.5], LO, HI);
-        assert!(
-            x.iter().zip(HI).all(|(c, h)| (0.0..=h).contains(c)),
-            "clamped in the cell: {x:?}"
-        );
-        assert!(
-            (x[0] - 0.5).abs() < 1e-6,
-            "the degenerate direction keeps the mass point: {x:?}"
-        );
+        assert!(x.iter().zip(HI).all(|(c, h)| (0.0..=h).contains(c)), "clamped in the cell: {x:?}");
+        assert!((x[0] - 0.5).abs() < 1e-6, "the degenerate direction keeps the mass point: {x:?}");
     }
 
     #[test]
     fn a_far_intersection_is_clamped_into_the_cell() {
         // Planes x = 5 and y = -3 meet outside the unit cell.
-        let planes = [
-            ([5.0, 0.5, 0.5], [1.0, 0.0, 0.0]),
-            ([0.5, -3.0, 0.5], [0.0, 1.0, 0.0]),
-        ];
+        let planes = [([5.0, 0.5, 0.5], [1.0, 0.0, 0.0]), ([0.5, -3.0, 0.5], [0.0, 1.0, 0.0])];
         assert_eq!(solve(&planes, [0.5, 0.5, 0.5], LO, HI), [1.0, 0.0, 0.5]);
     }
 }

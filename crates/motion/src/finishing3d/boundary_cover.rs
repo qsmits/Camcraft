@@ -40,21 +40,9 @@ pub struct BoundaryPlan {
 impl BoundaryPlan {
     /// The plan of a raster along the unit direction `dir`, with the
     /// stepover `step` and the finish tolerance `tol`.
-    pub(super) fn of<T>(
-        dir: (f64, f64),
-        pass: &[Vec<(Point2, T)>],
-        lines: &[Vec<Vec<(Point2, T)>>],
-        step: f64,
-        tol: f64,
-    ) -> Self {
+    pub(super) fn of<T>(dir: (f64, f64), pass: &[Vec<(Point2, T)>], lines: &[Vec<Vec<(Point2, T)>>], step: f64, tol: f64) -> Self {
         let xy = |run: &Vec<(Point2, T)>| run.iter().map(|s| s.0).collect::<Poly>();
-        Self {
-            dir,
-            pass: pass.iter().map(xy).collect(),
-            lines: lines.iter().map(|l| l.iter().map(xy).collect()).collect(),
-            step,
-            tol,
-        }
+        Self { dir, pass: pass.iter().map(xy).collect(), lines: lines.iter().map(|l| l.iter().map(xy).collect()).collect(), step, tol }
     }
 
     /// Why the pass does not cover the edge of the region that the lines
@@ -70,12 +58,8 @@ impl BoundaryPlan {
     /// as an edge of the region. `None` when what is left of the pass
     /// covers what is left of the lines.
     pub fn uncovered_within(&self, keep: &dyn Fn(Point2, Point2) -> Vec<Seg>) -> Option<String> {
-        let segs: Vec<Seg> = self
-            .pass
-            .iter()
-            .flat_map(|run| run.windows(2))
-            .flat_map(|w| keep(w[0], w[1]))
-            .collect();
+        let segs: Vec<Seg> =
+            self.pass.iter().flat_map(|run| run.windows(2)).flat_map(|w| keep(w[0], w[1])).collect();
         let mut made: Vec<Point2> = Vec::new();
         let mut lines: Vec<Vec<Poly>> = Vec::with_capacity(self.lines.len());
         for line in &self.lines {
@@ -93,10 +77,7 @@ impl BoundaryPlan {
                 // An end that is not the piece's own end is one the clip made.
                 let (first, last) = (piece.first(), piece.last());
                 for kept in &pieces[from..] {
-                    made.extend(
-                        kept.first()
-                            .filter(|q| first.is_none_or(|f| !same(**q, *f))),
-                    );
+                    made.extend(kept.first().filter(|q| first.is_none_or(|f| !same(**q, *f))));
                     made.extend(kept.last().filter(|q| last.is_none_or(|l| !same(**q, *l))));
                 }
             }
@@ -108,36 +89,22 @@ impl BoundaryPlan {
     /// Total XY length of the unclipped boundary pass, and its last XY
     /// point (or kept length, last kept pass XY, first kept raster XY
     /// after `keep`).
-    pub fn link_info(
-        &self,
-        keep: Option<&dyn Fn(Point2, Point2) -> Vec<Seg>>,
-    ) -> Option<(f64, Point2, Point2)> {
+    pub fn link_info(&self, keep: Option<&dyn Fn(Point2, Point2) -> Vec<Seg>>) -> Option<(f64, Point2, Point2)> {
         let segs: Vec<Seg> = match keep {
-            Some(k) => self
-                .pass
-                .iter()
-                .flat_map(|run| run.windows(2))
-                .flat_map(|w| k(w[0], w[1]))
-                .collect(),
-            None => self
-                .pass
-                .iter()
-                .flat_map(|run| run.windows(2))
-                .map(|w| (w[0], w[1]))
-                .collect(),
+            Some(k) => self.pass.iter().flat_map(|run| run.windows(2)).flat_map(|w| k(w[0], w[1])).collect(),
+            None => self.pass.iter().flat_map(|run| run.windows(2)).map(|w| (w[0], w[1])).collect(),
         };
         let last_pass = segs.last()?.1;
         let len = segs.iter().map(|(a, b)| (b.x - a.x).hypot(b.y - a.y)).sum();
         let first_raster = match keep {
-            Some(k) => {
-                self.lines
-                    .iter()
-                    .flatten()
-                    .flat_map(|pc| pc.windows(2))
-                    .flat_map(|w| k(w[0], w[1]))
-                    .next()?
-                    .0
-            }
+            Some(k) => self
+                .lines
+                .iter()
+                .flatten()
+                .flat_map(|pc| pc.windows(2))
+                .flat_map(|w| k(w[0], w[1]))
+                .next()?
+                .0,
             None => *self.lines.iter().flatten().flatten().next()?,
         };
         Some((len, last_pass, first_raster))
@@ -154,13 +121,7 @@ impl BoundaryPlan {
     /// lines on both sides in `v`), and each point of `made`, within one
     /// stepover of a cut in `segs`. Refuses explicitly if no raster line
     /// point survives.
-    fn judge(
-        &self,
-        segs: &[Seg],
-        lines: &[Vec<Poly>],
-        made: &[Point2],
-        clipped: bool,
-    ) -> Option<String> {
+    fn judge(&self, segs: &[Seg], lines: &[Vec<Poly>], made: &[Point2], clipped: bool) -> Option<String> {
         if segs.is_empty() {
             return Some(if clipped {
                 "the 3D Finish boundary pass is cut away whole by the Boundary settings, the picked faces or a 'Do not \
@@ -174,10 +135,7 @@ impl BoundaryPlan {
         }
         let mut worst: Option<(f64, Point2)> = None;
         let mut see = |q: Point2| {
-            let d = segs
-                .iter()
-                .map(|&s| seg_dist(q, s))
-                .fold(f64::INFINITY, f64::min);
+            let d = segs.iter().map(|&s| seg_dist(q, s)).fold(f64::INFINITY, f64::min);
             // `d > w` is false for a distance that is not a number, so
             // that one is taken as the worst by its own arm.
             if d.is_nan() || worst.is_none_or(|(w, _)| d > w) {
@@ -212,11 +170,7 @@ impl BoundaryPlan {
                 rows.push((i, v_sum / v_count as f64, spans));
             }
             // The two ends of the line: its piece ends lowest and highest in `u`.
-            let ends = line
-                .iter()
-                .flat_map(|run| [run.first(), run.last()])
-                .flatten()
-                .map(|&q| (self.uv(q).0, q));
+            let ends = line.iter().flat_map(|run| [run.first(), run.last()]).flatten().map(|&q| (self.uv(q).0, q));
             extremes(ends).into_iter().flatten().for_each(&mut see);
         }
         rows.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -324,9 +278,7 @@ fn merge_intervals(spans: &mut Vec<(f64, f64)>) {
 }
 
 fn covers_u(spans: &[(f64, f64)], u: f64) -> bool {
-    spans
-        .iter()
-        .any(|&(lo, hi)| lo - 1e-6 <= u && u <= hi + 1e-6)
+    spans.iter().any(|&(lo, hi)| lo - 1e-6 <= u && u <= hi + 1e-6)
 }
 
 fn subtract_intervals(u_lo: f64, u_hi: f64, cover: &[(f64, f64)]) -> Vec<(f64, f64)> {
@@ -362,11 +314,7 @@ fn same(a: Point2, b: Point2) -> bool {
 fn seg_dist(q: Point2, (a, b): Seg) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - (a.x + dx * t)).hypot(q.y - (a.y + dy * t))
 }
 
@@ -385,8 +333,7 @@ fn cut_segments(pass: &[Poly]) -> Vec<Seg> {
         for q in pts {
             // `q` extends the stretch when it lies on its line, beyond `b`.
             let (dx, dy, ex, ey) = (b.x - a.x, b.y - a.y, q.x - b.x, q.y - b.y);
-            let straight =
-                (dx * ey - dy * ex).abs() <= 1e-9 * (dx.hypot(dy) * ex.hypot(ey)).max(1e-12);
+            let straight = (dx * ey - dy * ex).abs() <= 1e-9 * (dx.hypot(dy) * ex.hypot(ey)).max(1e-12);
             if !(straight && dx * ex + dy * ey >= 0.0) {
                 if !same(a, b) {
                     segs.push((a, b));

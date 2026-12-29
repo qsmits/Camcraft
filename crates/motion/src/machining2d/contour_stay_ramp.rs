@@ -37,11 +37,7 @@ impl<'a> StayRing<'a> {
             Seg::Line(qs) => qs.iter().all(&mut on_vertex),
             Seg::Arc { to, .. } => on_vertex(to),
         });
-        Self {
-            poly,
-            walk,
-            rounded,
-        }
+        Self { poly, walk, rounded }
     }
 
     /// The length of one lap of the descent.
@@ -58,8 +54,7 @@ impl<'a> StayRing<'a> {
     /// many. A helix keeps its laps: the pitch gives them, not the length.
     pub(super) fn laps(&self, p: &ContourParams, planned: usize, dz: f64) -> Option<usize> {
         let arm = p.links.arm(p.entry);
-        let ramps =
-            arm == Entry3D::Ramp || arm == Entry3D::Plunge && !p.links.approach.center_cutting;
+        let ramps = arm == Entry3D::Ramp || arm == Entry3D::Plunge && !p.links.approach.center_cutting;
         if !(self.rounded && ramps) {
             return Some(planned);
         }
@@ -76,11 +71,7 @@ impl<'a> StayRing<'a> {
         }
         let mut top = z_from;
         for lap in 1..=laps {
-            let z = if lap == laps {
-                z_to
-            } else {
-                z_from - (z_from - z_to) * (lap as f64 / laps as f64)
-            };
+            let z = if lap == laps { z_to } else { z_from - (z_from - z_to) * (lap as f64 / laps as f64) };
             push_lead_down(b, self.walk, top, z, feed);
             top = z;
         }
@@ -103,11 +94,7 @@ fn push_ramp(b: &mut PathBuilder, poly: &[Point2], laps: usize, z_from: f64, z_t
         for (k, w) in poly.windows(2).enumerate() {
             s += dist(w[0], w[1]);
             let last = lap + 1 == laps && k + 2 == n;
-            let z = if last {
-                z_to
-            } else {
-                z_from - (z_from - z_to) * (s / total)
-            };
+            let z = if last { z_to } else { z_from - (z_from - z_to) * (s / total) };
             b.push(MoveKind::Feed, Point3::new(w[1].x, w[1].y, z), Some(feed));
         }
     }

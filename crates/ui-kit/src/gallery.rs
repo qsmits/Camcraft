@@ -21,11 +21,7 @@ pub use rows::{colours, geometry};
 #[must_use]
 pub fn hex(c: Color32) -> String {
     let [r, g, b, a] = c.to_srgba_unmultiplied();
-    if a == u8::MAX {
-        format!("#{r:02X}{g:02X}{b:02X}")
-    } else {
-        format!("#{r:02X}{g:02X}{b:02X}{a:02X}")
-    }
+    if a == u8::MAX { format!("#{r:02X}{g:02X}{b:02X}") } else { format!("#{r:02X}{g:02X}{b:02X}{a:02X}") }
 }
 
 /// The reading pairs of the readability gate (`contrast::readable`), each
@@ -33,42 +29,17 @@ pub fn hex(c: Color32) -> String {
 #[must_use]
 pub fn reading_pairs(t: &Tokens) -> Vec<(String, f64, f64)> {
     let mut out = Vec::new();
-    for (ground, bg) in [
-        ("ink", t.ink),
-        ("ink_alt", t.ink_alt),
-        ("well", t.well),
-        ("field_bg", t.field_bg),
-    ] {
-        out.push((
-            format!("text on {ground}"),
-            contrast::ratio(t.text, bg),
-            contrast::BODY,
-        ));
+    for (ground, bg) in [("ink", t.ink), ("ink_alt", t.ink_alt), ("well", t.well), ("field_bg", t.field_bg)] {
+        out.push((format!("text on {ground}"), contrast::ratio(t.text, bg), contrast::BODY));
     }
     for (ground, bg) in [("ink", t.ink), ("ink_alt", t.ink_alt)] {
-        out.push((
-            format!("text_dim on {ground}"),
-            contrast::ratio(t.text_dim, bg),
-            contrast::DIM,
-        ));
+        out.push((format!("text_dim on {ground}"), contrast::ratio(t.text_dim, bg), contrast::DIM));
     }
     for (name, fill) in [("accent", t.accent), ("accent_hover", t.accent_hover)] {
-        out.push((
-            format!("ink on {name}"),
-            contrast::ratio(contrast::on_fill(fill), fill),
-            contrast::DIM,
-        ));
+        out.push((format!("ink on {name}"), contrast::ratio(contrast::on_fill(fill), fill), contrast::DIM));
     }
-    out.push((
-        "ribbon_ink on ink_alt".to_owned(),
-        contrast::ratio(t.ribbon_ink, t.strip_fill()),
-        contrast::DIM,
-    ));
-    out.push((
-        "selection_stroke on ink_alt".to_owned(),
-        contrast::ratio(t.selection_stroke, t.ink_alt),
-        contrast::UI,
-    ));
+    out.push(("ribbon_ink on ink_alt".to_owned(), contrast::ratio(t.ribbon_ink, t.strip_fill()), contrast::DIM));
+    out.push(("selection_stroke on ink_alt".to_owned(), contrast::ratio(t.selection_stroke, t.ink_alt), contrast::UI));
     out
 }
 
@@ -95,12 +66,7 @@ pub fn show_theme(ui: &mut Ui, title: &str, t: &Tokens) {
             .inner_margin(Margin::same(8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(
-                    RichText::new(title)
-                        .size(t.font_row + t.tree_header_boost)
-                        .color(t.text)
-                        .strong(),
-                );
+                ui.label(RichText::new(title).size(t.font_row + t.tree_header_boost).color(t.text).strong());
                 section(ui, t, "Widgets");
                 widgets(ui, t);
                 section(ui, t, "Readability");
@@ -116,12 +82,7 @@ pub fn show_theme(ui: &mut Ui, title: &str, t: &Tokens) {
 /// A section header from type: a small dim caption over a thin rule.
 fn section(ui: &mut Ui, t: &Tokens, name: &str) {
     ui.add_space(t.item_spacing_y * 2.0);
-    ui.label(
-        RichText::new(name)
-            .size(t.font_caption)
-            .color(t.text_dim)
-            .strong(),
-    );
+    ui.label(RichText::new(name).size(t.font_caption).color(t.text_dim).strong());
     ui.add(egui::Separator::default().spacing(2.0));
 }
 
@@ -143,46 +104,36 @@ fn widgets(ui: &mut Ui, t: &Tokens) {
 }
 
 fn readability(ui: &mut Ui, t: &Tokens, title: &str) {
-    Grid::new(("kit_gallery_reading", title))
-        .num_columns(3)
-        .show(ui, |ui| {
-            for (pair, ratio, floor) in reading_pairs(t) {
-                ui.label(pair);
-                ui.label(RichText::new(format!("{ratio:.1}:1")).monospace());
-                let verdict = if ratio >= floor {
-                    format!("ok (floor {floor}:1)")
-                } else {
-                    format!("UNDER {floor}:1")
-                };
-                ui.label(RichText::new(verdict).color(t.text_dim));
-                ui.end_row();
-            }
-        });
+    Grid::new(("kit_gallery_reading", title)).num_columns(3).show(ui, |ui| {
+        for (pair, ratio, floor) in reading_pairs(t) {
+            ui.label(pair);
+            ui.label(RichText::new(format!("{ratio:.1}:1")).monospace());
+            let verdict = if ratio >= floor { format!("ok (floor {floor}:1)") } else { format!("UNDER {floor}:1") };
+            ui.label(RichText::new(verdict).color(t.text_dim));
+            ui.end_row();
+        }
+    });
 }
 
 fn colour_grid(ui: &mut Ui, t: &Tokens, title: &str) {
-    Grid::new(("kit_gallery_colours", title))
-        .num_columns(3)
-        .show(ui, |ui| {
-            for (name, c) in colours(t) {
-                swatch(ui, t, c);
-                ui.label(name);
-                ui.label(RichText::new(hex(c)).monospace().color(t.text_dim));
-                ui.end_row();
-            }
-        });
+    Grid::new(("kit_gallery_colours", title)).num_columns(3).show(ui, |ui| {
+        for (name, c) in colours(t) {
+            swatch(ui, t, c);
+            ui.label(name);
+            ui.label(RichText::new(hex(c)).monospace().color(t.text_dim));
+            ui.end_row();
+        }
+    });
 }
 
 fn geometry_grid(ui: &mut Ui, t: &Tokens, title: &str) {
-    Grid::new(("kit_gallery_geometry", title))
-        .num_columns(2)
-        .show(ui, |ui| {
-            for (name, v) in geometry(t) {
-                ui.label(name);
-                ui.label(RichText::new(format!("{v}")).monospace().color(t.text_dim));
-                ui.end_row();
-            }
-        });
+    Grid::new(("kit_gallery_geometry", title)).num_columns(2).show(ui, |ui| {
+        for (name, v) in geometry(t) {
+            ui.label(name);
+            ui.label(RichText::new(format!("{v}")).monospace().color(t.text_dim));
+            ui.end_row();
+        }
+    });
 }
 
 /// A flat colour chip with a hairline, so a colour equal to the ground
@@ -192,10 +143,5 @@ fn swatch(ui: &mut Ui, t: &Tokens, c: Color32) {
     let (rect, _) = ui.allocate_exact_size(vec2(side * 2.0, side), Sense::hover());
     let r = CornerRadius::same(t.radius_widget.min(2));
     ui.painter().rect_filled(rect, r, c);
-    ui.painter().rect_stroke(
-        rect,
-        r,
-        Stroke::new(1.0, t.border),
-        egui::StrokeKind::Inside,
-    );
+    ui.painter().rect_stroke(rect, r, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
 }

@@ -65,20 +65,14 @@ pub(super) fn seed_rotary_guided(c: &super::kinds::Carried) -> OpParams {
 /// axial window states stations so that an X axis reads WCS X, whichever
 /// way the judged line points.
 fn window_sign(d: crate::geometry::Point3) -> f64 {
-    let m = [d.x, d.y, d.z]
-        .into_iter()
-        .fold(0.0f64, |m, v| if v.abs() > m.abs() { v } else { m });
+    let m = [d.x, d.y, d.z].into_iter().fold(0.0f64, |m, v| if v.abs() > m.abs() { v } else { m });
     if m < 0.0 { -1.0 } else { 1.0 }
 }
 
 /// The op's axial window `[from, to]` (mm along the axis from the work
 /// offset origin) as the kernel's window (mm along `ax` from its own
 /// origin).
-pub(super) fn kernel_window(
-    w: [f64; 2],
-    ax: &crate::multiaxis::axis::Axis,
-    wcs: [f64; 3],
-) -> (f64, f64) {
+pub(super) fn kernel_window(w: [f64; 2], ax: &crate::multiaxis::axis::Axis, wcs: [f64; 3]) -> (f64, f64) {
     let s = window_sign(ax.dir);
     let o = crate::geometry::Point3::new(wcs[0], wcs[1], wcs[2]);
     let k = (o - ax.origin).dot(ax.dir);
@@ -88,11 +82,7 @@ pub(super) fn kernel_window(
 
 /// The Rotary Guided program for `params` over the guide `chains`,
 /// gated as the Rotary Flow arm gates its band.
-pub(super) fn generate(
-    params: &OpParams,
-    chains: Vec<Vec<Point3>>,
-    cx: &Ctx<'_>,
-) -> Result<Toolpath, GenError> {
+pub(super) fn generate(params: &OpParams, chains: Vec<Vec<Point3>>, cx: &Ctx<'_>) -> Result<Toolpath, GenError> {
     let OpParams::RotaryGuided {
         tolerance,
         stepover,
@@ -111,9 +101,7 @@ pub(super) fn generate(
         ..
     } = params
     else {
-        return Err(GenError::Invalid(format!(
-            "{KIND}: the arm was handed another kind's numbers"
-        )));
+        return Err(GenError::Invalid(format!("{KIND}: the arm was handed another kind's numbers")));
     };
     let tool = cx.tool;
     // #7523: a flat end mill or a bull nose is seated on the ball's passes.
@@ -139,11 +127,7 @@ pub(super) fn generate(
         Some(ls) => crate::multiaxis::axis_stated::judged_any_scoped(cx.facets, ls)?,
         None => crate::multiaxis::axis::fit(cx.facets)?,
     };
-    let axis = crate::multiaxis::AxisControl {
-        lead_deg: *lead_deg,
-        lag_deg: *lag_deg,
-        max_tilt_deg: Some(*max_tilt_deg),
-    };
+    let axis = crate::multiaxis::AxisControl { lead_deg: *lead_deg, lag_deg: *lag_deg, max_tilt_deg: Some(*max_tilt_deg) };
     let gp = crate::multiaxis::RotaryGuidedParams {
         tool,
         stepover: *stepover,
@@ -170,56 +154,25 @@ pub(super) fn generate(
     };
     // M13.5 B: the letter is the machine's - the line the kernel turns
     // the part about must be a rotary the mounted machine states.
-    let spindle_c =
-        super::rotary_gate::letter_gate(cx.machine, lines.as_ref().map(|_| &ax), cx.facets, KIND)?;
+    let spindle_c = super::rotary_gate::letter_gate(cx.machine, lines.as_ref().map(|_| &ax), cx.facets, KIND)?;
     // #7409: the stock to leave plans a grown ball (0: the kind as it was), #7407: kept clear of "Do not touch".
     let mut path = match (shaped, stepdown) {
         // #7523: the ball's passes, each point seated for the real cutter;
         // what that slice does not prove is refused by name there.
         (Some(cut), _) => {
             let o = super::tool_law::guided_options(params, cx.avoid.is_some())?;
-            crate::multiaxis::rotary_guided_shaped(
-                &chains,
-                (cx.facets, &ax),
-                &gp,
-                &axis,
-                (&cut, o),
-            )?
+            crate::multiaxis::rotary_guided_shaped(&chains, (cx.facets, &ax), &gp, &axis, (&cut, o))?
         }
         // #7471: the radial stepdown cuts levels from the setup stock's skin
         // down to the stock to leave, skipping its air; unset is the kind as it was.
         (None, Some(step)) => {
-            let ladder = crate::multiaxis::Ladder {
-                stepdown: *step,
-                max_passes: *max_passes,
-            };
-            crate::multiaxis::rotary_guided_ladder_avoiding(
-                &chains,
-                (cx.facets, &ax),
-                &gp,
-                (&axis, cx.avoid),
-                *stock_to_leave,
-                &ladder,
-            )?
+            let ladder = crate::multiaxis::Ladder { stepdown: *step, max_passes: *max_passes };
+            crate::multiaxis::rotary_guided_ladder_avoiding(&chains, (cx.facets, &ax), &gp, (&axis, cx.avoid), *stock_to_leave, &ladder)?
         }
-        (None, None) => crate::multiaxis::rotary_guided_leave_avoiding(
-            &chains,
-            (cx.facets, &ax),
-            &gp,
-            (&axis, cx.avoid),
-            *stock_to_leave,
-        )?,
+        (None, None) => crate::multiaxis::rotary_guided_leave_avoiding(&chains, (cx.facets, &ax), &gp, (&axis, cx.avoid), *stock_to_leave)?,
     };
     path.notes.push(guides_note(chains.len()));
-    super::plunge_solid::audit_posed(
-        KIND,
-        tool.center_cutting,
-        cx.stock,
-        cx.material,
-        cx.frame,
-        &path,
-        tool.diameter * 0.5,
-    )?;
+    super::plunge_solid::audit_posed(KIND, tool.center_cutting, cx.stock, cx.material, cx.frame, &path, tool.diameter * 0.5)?;
     // Issue #33 / #2828: on the spindle's C the path states its angle,
     // and a limited C travel unwinds by whole turns at the Lift links
     // on the retract cylinder - Rotary Flow's proven law, the same
@@ -233,9 +186,7 @@ pub(super) fn generate(
         KIND,
     )?;
     // #3096: the first rapid from the turret's index position.
-    if let Some(ax) = spindle_c
-        .filter(|_| super::rotary_traverse::answers(cx.machine_kind, cx.lathe_tool, params, true))
-    {
+    if let Some(ax) = spindle_c.filter(|_| super::rotary_traverse::answers(cx.machine_kind, cx.lathe_tool, params, true)) {
         super::rotary_traverse::judge_about(&path, KIND, &ax, tool, cx.work)?;
     }
     Ok(path)
@@ -243,10 +194,7 @@ pub(super) fn generate(
 
 /// The program's guides note: the picks join end to end into N guides.
 fn guides_note(n: usize) -> String {
-    format!(
-        "{KIND}: the picked chains join into {n} guide{}",
-        if n == 1 { "" } else { "s" }
-    )
+    format!("{KIND}: the picked chains join into {n} guide{}", if n == 1 { "" } else { "s" })
 }
 
 #[cfg(test)]
@@ -259,24 +207,15 @@ mod tests {
     use crate::multiaxis::axis::Axis;
 
     fn x_axis(origin: Point3, sign: f64) -> Axis {
-        Axis {
-            origin,
-            dir: Point3::new(sign, 0.0, 0.0),
-        }
+        Axis { origin, dir: Point3::new(sign, 0.0, 0.0) }
     }
 
     #[test]
     fn the_window_reads_wcs_x_whichever_way_the_line_points() {
         let wcs = [10.0, 0.0, 0.0];
         // Line through (0,0,0) pointing +X: station w is world x = 10 + w.
-        assert_eq!(
-            kernel_window([-5.0, 20.0], &x_axis(Point3::new(0.0, 0.0, 0.0), 1.0), wcs),
-            (5.0, 30.0)
-        );
+        assert_eq!(kernel_window([-5.0, 20.0], &x_axis(Point3::new(0.0, 0.0, 0.0), 1.0), wcs), (5.0, 30.0));
         // The same line pointing -X: along = -x, so x in [5, 30] reads [-30, -5].
-        assert_eq!(
-            kernel_window([-5.0, 20.0], &x_axis(Point3::new(0.0, 0.0, 0.0), -1.0), wcs),
-            (-30.0, -5.0)
-        );
+        assert_eq!(kernel_window([-5.0, 20.0], &x_axis(Point3::new(0.0, 0.0, 0.0), -1.0), wcs), (-30.0, -5.0));
     }
 }

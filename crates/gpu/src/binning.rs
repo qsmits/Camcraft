@@ -122,20 +122,14 @@ impl CellLists {
 pub fn pad_boxes(boxes: &[[f64; 4]], spec: &GridSpec) -> Result<PaddedBoxes, String> {
     let GridSpec { x0, y0, s, nx, ny } = *spec;
     if !(x0.is_finite() && y0.is_finite() && s.is_finite() && s > 0.0) {
-        return Err(format!(
-            "binning: the grid origin or cell size is not finite and positive ({spec:?})"
-        ));
+        return Err(format!("binning: the grid origin or cell size is not finite and positive ({spec:?})"));
     }
     if nx == 0 || ny == 0 || nx > MAX_AXIS || ny > MAX_AXIS {
-        return Err(format!(
-            "binning: the grid is {nx} x {ny} cells; each axis must be 1..={MAX_AXIS}"
-        ));
+        return Err(format!("binning: the grid is {nx} x {ny} cells; each axis must be 1..={MAX_AXIS}"));
     }
     let s32 = s as f32;
     if !(s32.is_normal() && s32 > 0.0) {
-        return Err(format!(
-            "binning: the cell size {s} has no normal f32 value"
-        ));
+        return Err(format!("binning: the cell size {s} has no normal f32 value"));
     }
     let mut ext = s * f64::from(nx.max(ny));
     for (i, b) in boxes.iter().enumerate() {
@@ -147,25 +141,14 @@ pub fn pad_boxes(boxes: &[[f64; 4]], spec: &GridSpec) -> Result<PaddedBoxes, Str
         }
     }
     if !(ext.is_finite() && ext < MAX_REL) {
-        return Err(format!(
-            "binning: a tile-relative coordinate ({ext}) is past f32 range for the grid"
-        ));
+        return Err(format!("binning: a tile-relative coordinate ({ext}) is past f32 range for the grid"));
     }
     let m = (ext + s) * MARGIN;
     let lo = |v: f64| ((v - m) as f32).next_down();
     let hi = |v: f64| ((v + m) as f32).next_up();
     let mut out = host_vec(boxes.len())?;
-    out.extend(
-        boxes
-            .iter()
-            .map(|b| [lo(b[0] - x0), lo(b[1] - y0), hi(b[2] - x0), hi(b[3] - y0)]),
-    );
-    Ok(PaddedBoxes {
-        boxes: out,
-        s: s32,
-        nx,
-        ny,
-    })
+    out.extend(boxes.iter().map(|b| [lo(b[0] - x0), lo(b[1] - y0), hi(b[2] - x0), hi(b[3] - y0)]));
+    Ok(PaddedBoxes { boxes: out, s: s32, nx, ny })
 }
 
 /// The kernel's cell map, in f32, as `cell` in binning.wgsl: floor, then
@@ -179,12 +162,7 @@ pub(crate) fn cell32(v: f32, s: f32, n: u32) -> u32 {
 }
 
 fn ranges(b: &[f32; 4], p: &PaddedBoxes) -> (u32, u32, u32, u32) {
-    (
-        cell32(b[0], p.s, p.nx),
-        cell32(b[2], p.s, p.nx),
-        cell32(b[1], p.s, p.ny),
-        cell32(b[3], p.s, p.ny),
-    )
+    (cell32(b[0], p.s, p.nx), cell32(b[2], p.s, p.nx), cell32(b[1], p.s, p.ny), cell32(b[3], p.s, p.ny))
 }
 
 /// The buffers and dispatch for `p` on a device with `c`. Refuses by name
@@ -192,21 +170,16 @@ fn ranges(b: &[f32; 4], p: &PaddedBoxes) -> (u32, u32, u32, u32) {
 /// past the workgroup count, or more than `MAX_ENTRIES` binned entries.
 pub fn plan(p: &PaddedBoxes, c: &Compute) -> Result<Plan, String> {
     host_layout(p)?;
-    let n = u32::try_from(p.boxes.len())
-        .map_err(|_| "binning: more facets than u32 holds".to_string())?;
+    let n = u32::try_from(p.boxes.len()).map_err(|_| "binning: more facets than u32 holds".to_string())?;
     let words = n.div_ceil(32);
-    let cells =
-        p.nx.checked_mul(p.ny)
-            .ok_or("binning: the cell count overflows u32")?;
+    let cells = p.nx.checked_mul(p.ny).ok_or("binning: the cell count overflows u32")?;
     let in_bytes = u64::from(n) * 16;
     let out_words = u64::from(cells) * u64::from(words);
     let out_bytes = out_words * 4;
     let limit = c.max_storage_buffer_binding_size.min(c.max_buffer_size);
     for (what, bytes) in [("facet box", in_bytes), ("cell bit set", out_bytes)] {
         if bytes > limit {
-            return Err(format!(
-                "binning: the {what} buffer ({bytes} bytes) is past the device limit ({limit} bytes)"
-            ));
+            return Err(format!("binning: the {what} buffer ({bytes} bytes) is past the device limit ({limit} bytes)"));
         }
     }
     if out_words > u64::from(u32::MAX) {
@@ -219,14 +192,7 @@ pub fn plan(p: &PaddedBoxes, c: &Compute) -> Result<Plan, String> {
             c.max_compute_workgroups_per_dimension
         ));
     }
-    Ok(Plan {
-        n,
-        words,
-        cells,
-        in_bytes,
-        out_bytes,
-        groups,
-    })
+    Ok(Plan { n, words, cells, in_bytes, out_bytes, groups })
 }
 
 fn host_alloc_error(e: std::collections::TryReserveError) -> String {
@@ -234,9 +200,7 @@ fn host_alloc_error(e: std::collections::TryReserveError) -> String {
 }
 
 pub(crate) fn host_vec<T>(len: usize) -> Result<Vec<T>, String> {
-    let bytes = len
-        .checked_mul(std::mem::size_of::<T>())
-        .ok_or("binning: host allocation size overflow")?;
+    let bytes = len.checked_mul(std::mem::size_of::<T>()).ok_or("binning: host allocation size overflow")?;
     if bytes as u64 > MAX_HOST_BYTES {
         return Err("binning: host memory budget exceeded".into());
     }
@@ -248,9 +212,7 @@ pub(crate) fn host_vec<T>(len: usize) -> Result<Vec<T>, String> {
 /// Bound peak storage before either path allocates cell lists, even with no facets.
 fn host_layout(p: &PaddedBoxes) -> Result<usize, String> {
     let n = u32::try_from(p.boxes.len()).map_err(|_| "binning: more facets than u32 holds")?;
-    let cells =
-        p.nx.checked_mul(p.ny)
-            .ok_or("binning: the cell count overflows u32")?;
+    let cells = p.nx.checked_mul(p.ny).ok_or("binning: the cell count overflows u32")?;
     let mut entries = 0u64;
     for b in &p.boxes {
         let (x0, x1, y0, y1) = ranges(b, p);
@@ -259,21 +221,16 @@ fn host_layout(p: &PaddedBoxes) -> Result<usize, String> {
         }
     }
     if entries > MAX_ENTRIES {
-        return Err(format!(
-            "binning: {entries} facet-cell entries are past the limit {MAX_ENTRIES}"
-        ));
+        return Err(format!("binning: {entries} facet-cell entries are past the limit {MAX_ENTRIES}"));
     }
     // Cell vectors, CSR offsets, entries in both representations, padded/upload
     // boxes and two host copies of the GPU bit sets. Use u64 on 32-bit hosts too.
-    let bytes = (u64::from(cells) + 1)
-        * (std::mem::size_of::<Vec<u32>>() + std::mem::size_of::<usize>()) as u64
+    let bytes = (u64::from(cells) + 1) * (std::mem::size_of::<Vec<u32>>() + std::mem::size_of::<usize>()) as u64
         + entries * 8
         + u64::from(n) * 32
         + u64::from(cells) * u64::from(n).div_ceil(32) * 8;
     if bytes > MAX_HOST_BYTES {
-        return Err(format!(
-            "binning: host memory budget exceeded ({bytes} bytes > {MAX_HOST_BYTES})"
-        ));
+        return Err(format!("binning: host memory budget exceeded ({bytes} bytes > {MAX_HOST_BYTES})"));
     }
     usize::try_from(cells).map_err(|_| "binning: host cell count overflow".into())
 }
@@ -289,9 +246,7 @@ pub fn bin_twin(p: &PaddedBoxes) -> Result<CellLists, String> {
         let (x0, x1, y0, y1) = ranges(b, p);
         for cy in y0..=y1 {
             for cx in x0..=x1 {
-                let c = (cy as usize)
-                    .saturating_mul(p.nx as usize)
-                    .saturating_add(cx as usize);
+                let c = (cy as usize).saturating_mul(p.nx as usize).saturating_add(cx as usize);
                 if let Some(l) = lists.get_mut(c) {
                     l.try_reserve_exact(1).map_err(host_alloc_error)?;
                     l.push(i as u32);

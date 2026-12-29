@@ -18,8 +18,7 @@ fn a_reopened_dialog_reads_the_post_file_again() {
         for order in [[true, false], [false, true]] {
             let mut h = postable();
             h.state_mut().state.post_jobs.background = background;
-            let file = std::env::temp_dir()
-                .join(format!("camcraft-7054-reopen-{}.cps", std::process::id()));
+            let file = std::env::temp_dir().join(format!("camcraft-7054-reopen-{}.cps", std::process::id()));
             std::fs::write(&file, good).expect("script");
             let post = camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned());
             posting::post_set(&h.state_mut().state.world, &post);
@@ -28,12 +27,7 @@ fn a_reopened_dialog_reads_the_post_file_again() {
                 open(&mut h);
                 settle_hold(&mut h);
                 let passed = line(&h) == "Verification: passed";
-                assert_eq!(
-                    passed,
-                    ok,
-                    "background {background}, {order:?}, the file is good: {ok}: {}",
-                    line(&h)
-                );
+                assert_eq!(passed, ok, "background {background}, {order:?}, the file is good: {ok}: {}", line(&h));
                 assert_eq!(hold_rows(&h), usize::from(!ok), "the card agrees");
                 h.state_mut().state.post_dialog = None;
                 h.run_steps(2);
@@ -55,10 +49,7 @@ fn a_reopened_dialog_drops_the_hold_of_the_closed_one() {
     h.run_steps(2);
     background(&mut h, LONG);
     open(&mut h);
-    assert!(
-        !h.state().state.post_jobs.hold.running(),
-        "the older hold is dropped"
-    );
+    assert!(!h.state().state.post_jobs.hold.running(), "the older hold is dropped");
     drop(release);
     assert_eq!(line(&h), "Verification: checking");
     h.state_mut().state.post_jobs.hold.debounce = Duration::ZERO;
@@ -77,36 +68,21 @@ fn a_refused_post_brings_the_dialog_back_without_the_last_reading() {
     let file = std::env::temp_dir().join(format!("camcraft-8720-{}.cps", std::process::id()));
     let out = std::env::temp_dir().join(format!("camcraft-8720-{}.nc", std::process::id()));
     std::fs::write(&file, good).expect("script");
-    posting::post_set(
-        &h.state_mut().state.world,
-        &camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned()),
-    );
+    posting::post_set(&h.state_mut().state.world, &camcraft_app::schema::PostRef::File(file.to_string_lossy().into_owned()));
     open(&mut h);
     settle_hold(&mut h);
     assert_eq!(line(&h), "Verification: passed");
     std::fs::write(&file, bad).expect("script");
     background(&mut h, LONG);
     let st = &mut h.state_mut().state;
-    st.pending
-        .push_back(CommandKind::PostProgramFile(out.clone()));
+    st.pending.push_back(CommandKind::PostProgramFile(out.clone()));
     st.drain_actions();
     st.hold_post_dialog();
     st.settle();
-    assert!(
-        st.post_dialog.is_some(),
-        "the refused post brought the dialog back: {}",
-        *st.status
-    );
-    assert!(
-        st.post_jobs.hold.reading().is_none(),
-        "and the reading of the older file is gone"
-    );
+    assert!(st.post_dialog.is_some(), "the refused post brought the dialog back: {}", *st.status);
+    assert!(st.post_jobs.hold.reading().is_none(), "and the reading of the older file is gone");
     h.run_steps(3);
-    assert_ne!(
-        line(&h),
-        "Verification: passed",
-        "the dialog does not read the older file"
-    );
+    assert_ne!(line(&h), "Verification: passed", "the dialog does not read the older file");
     let _ = std::fs::remove_file(&file);
     let _ = std::fs::remove_file(&out);
 }
@@ -123,61 +99,28 @@ fn a_reading_needs_both_the_key_and_the_stamp() {
     settle_hold(&mut h);
     assert_eq!(line(&h), "Verification: passed");
     background(&mut h, LONG);
-    let tool = camcraft_app::tools::catalog()
-        .into_iter()
-        .next()
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    let tool = camcraft_app::tools::catalog().into_iter().next().map(|(_, t)| t).expect("catalog tool");
     {
         let st = &mut h.state_mut().state;
-        let (key, stamp) = (
-            crate::egui_app::issues_card::checks_cache::Key::of(st),
-            st.post_stamp(),
-        );
-        st.history.execute(
-            &st.world,
-            AddTool::new(&st.world, "Stamp-8720", tool).expect("tool"),
-        );
-        assert_eq!(
-            crate::egui_app::issues_card::checks_cache::Key::of(st),
-            key,
-            "the key did not move"
-        );
+        let (key, stamp) = (crate::egui_app::issues_card::checks_cache::Key::of(st), st.post_stamp());
+        st.history.execute(&st.world, AddTool::new(&st.world, "Stamp-8720", tool).expect("tool"));
+        assert_eq!(crate::egui_app::issues_card::checks_cache::Key::of(st), key, "the key did not move");
         assert_ne!(st.post_stamp(), stamp, "the stamp did");
     }
     h.run_steps(3);
-    assert_eq!(
-        line(&h),
-        "Verification: checking",
-        "the stamp moved alone: the reading is dropped"
-    );
+    assert_eq!(line(&h), "Verification: checking", "the stamp moved alone: the reading is dropped");
     background(&mut h, Duration::ZERO);
     settle_hold(&mut h);
     assert_eq!(line(&h), "Verification: passed");
     background(&mut h, LONG);
-    let (stamp, key) = (
-        h.state().state.post_stamp(),
-        crate::egui_app::issues_card::checks_cache::Key::of(&h.state().state),
-    );
+    let (stamp, key) = (h.state().state.post_stamp(), crate::egui_app::issues_card::checks_cache::Key::of(&h.state().state));
     let world = &h.state().state.world;
     let mut machine = camcraft_app::setup_mount::document_machine(world);
     machine.0.push_str("-8720");
     let (path, machine) = machine;
     world.set(camcraft_app::schema::MachineDef { path, machine });
-    assert_eq!(
-        h.state().state.post_stamp(),
-        stamp,
-        "the stamp did not move"
-    );
-    assert_ne!(
-        crate::egui_app::issues_card::checks_cache::Key::of(&h.state().state),
-        key,
-        "the key did"
-    );
+    assert_eq!(h.state().state.post_stamp(), stamp, "the stamp did not move");
+    assert_ne!(crate::egui_app::issues_card::checks_cache::Key::of(&h.state().state), key, "the key did");
     h.run_steps(3);
-    assert_eq!(
-        line(&h),
-        "Verification: checking",
-        "the key moved alone: the reading is dropped"
-    );
+    assert_eq!(line(&h), "Verification: checking", "the key moved alone: the reading is dropped");
 }

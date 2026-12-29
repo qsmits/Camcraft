@@ -21,10 +21,7 @@ const HALF: f64 = 23.0;
 
 /// A vault of radius 20 from Z0 to Z-12 in a block with its top at `over`.
 fn vault(step: f64, over: f64, helix: f64, level: Link, pitch: f64) -> CircularParams {
-    let mut links = Links {
-        level,
-        ..Links::PLANAR
-    };
+    let mut links = Links { level, ..Links::PLANAR };
     links.approach.plunge_height = 5.0;
     links.approach.stock_top = Some(over);
     links.approach.material_top = Some(over);
@@ -53,16 +50,7 @@ fn vault(step: f64, over: f64, helix: f64, level: Link, pitch: f64) -> CircularP
 
 fn path(p: &CircularParams) -> Result<Toolpath, String> {
     let q = Point2::new;
-    let block = Region::new(vec![
-        Loop::new(vec![
-            q(-HALF, -HALF),
-            q(HALF, -HALF),
-            q(HALF, HALF),
-            q(-HALF, HALF),
-        ])
-        .unwrap(),
-    ])
-    .unwrap();
+    let block = Region::new(vec![Loop::new(vec![q(-HALF, -HALF), q(HALF, -HALF), q(HALF, HALF), q(-HALF, HALF)]).unwrap()]).unwrap();
     circular(&block, p).map_err(|e| format!("{e:?}"))
 }
 
@@ -77,10 +65,7 @@ fn deepest(t: &Toolpath, top0: f64) -> f64 {
     // which the tool was last over it.
     let mut cells = vec![(top0, top0, 0_usize); n * n];
     let (mut worst, mut now) = (0.0_f64, 1_usize);
-    let span = |x: f64| {
-        (((x - R_TOOL + HALF) / cell).floor().max(0.0) as usize)
-            ..(((x + R_TOOL + HALF) / cell).ceil().max(0.0) as usize).min(n)
-    };
+    let span = |x: f64| (((x - R_TOOL + HALF) / cell).floor().max(0.0) as usize)..(((x + R_TOOL + HALF) / cell).ceil().max(0.0) as usize).min(n);
     for m in &t.moves {
         now += 1;
         if m.kind == MoveKind::Rapid {
@@ -92,20 +77,13 @@ fn deepest(t: &Toolpath, top0: f64) -> f64 {
             for s in 1..=steps {
                 now += 1;
                 let u = s as f64 / steps as f64;
-                let (px, py, pz) = (
-                    a.x + u * (b.x - a.x),
-                    a.y + u * (b.y - a.y),
-                    a.z + u * (b.z - a.z),
-                );
+                let (px, py, pz) = (a.x + u * (b.x - a.x), a.y + u * (b.y - a.y), a.z + u * (b.z - a.z));
                 if pz >= top0 {
                     continue;
                 }
                 for j in span(py) {
                     for i in span(px) {
-                        let (cx, cy) = (
-                            (i as f64 + 0.5) * cell - HALF,
-                            (j as f64 + 0.5) * cell - HALF,
-                        );
+                        let (cx, cy) = ((i as f64 + 0.5) * cell - HALF, (j as f64 + 0.5) * cell - HALF);
                         let off = (cx - px).hypot(cy - py);
                         if off > R_TOOL {
                             continue;
@@ -185,8 +163,6 @@ fn a_helix_after_another_entry_under_stock_over_top_z_cuts_one_stepdown() {
     plunge.links.helix_pitch = 5.0;
     jobs.push(("Plunge, then Helix".into(), plunge, 3.0));
     let mut wrong = wrong(&jobs);
-    wrong.retain(|w| {
-        !(w.starts_with("Arc, stepdown 2:") && w.contains("crosses the descent of an earlier ring"))
-    });
+    wrong.retain(|w| !(w.starts_with("Arc, stepdown 2:") && w.contains("crosses the descent of an earlier ring")));
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

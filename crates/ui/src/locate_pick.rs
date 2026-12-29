@@ -9,9 +9,7 @@
 //! Provenance: our own UI over 3-2-1 fixturing practice; no vendor
 //! material consulted.
 
-use camcraft_app::fixture_locate::{
-    self, LocateBody, LocateOffset, LocateSpec, MAX_MATES, Mate, Mover,
-};
+use camcraft_app::fixture_locate::{self, LocateBody, LocateOffset, LocateSpec, MAX_MATES, Mate, Mover};
 use camcraft_app::geometry::units;
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel};
@@ -54,11 +52,7 @@ impl LocateDraft {
 /// plus "nothing would move" - the why greys Apply out.
 pub fn check(state: &State, d: &LocateDraft) -> Result<(), String> {
     let plan = fixture_locate::plan(&state.world, &d.spec())?;
-    if fixture_locate::is_still(plan.delta) {
-        Err(STILL.to_owned())
-    } else {
-        Ok(())
-    }
+    if fixture_locate::is_still(plan.delta) { Err(STILL.to_owned()) } else { Ok(()) }
 }
 
 /// The part already sits where the mates and the offset put it.
@@ -86,9 +80,7 @@ pub fn noun(d: &LocateDraft) -> &'static str {
 /// Hold the other body: the mates picked so far are on the old one, so
 /// they are dropped (#2173).
 pub fn set_body(state: &mut State, body: LocateBody) {
-    let Some(d) = state.locate_pick.as_mut() else {
-        return;
-    };
+    let Some(d) = state.locate_pick.as_mut() else { return };
     if d.body != body {
         d.body = body;
         d.mates.clear();
@@ -106,20 +98,11 @@ pub fn is_located(d: &LocateDraft, check: &Result<(), String>) -> bool {
 /// A unit normal's name in the setup frame: `+Z (top)`, `-Y (front)`;
 /// off the axes, its components.
 fn facing(n: [f64; 3]) -> String {
-    const AXES: [(usize, f64, &str); 6] = [
-        (2, 1.0, "+Z (top)"),
-        (2, -1.0, "-Z (bottom)"),
-        (0, 1.0, "+X (right)"),
-        (0, -1.0, "-X (left)"),
-        (1, 1.0, "+Y (back)"),
-        (1, -1.0, "-Y (front)"),
-    ];
+    const AXES: [(usize, f64, &str); 6] =
+        [(2, 1.0, "+Z (top)"), (2, -1.0, "-Z (bottom)"), (0, 1.0, "+X (right)"), (0, -1.0, "-X (left)"), (1, 1.0, "+Y (back)"), (1, -1.0, "-Y (front)")];
     AXES.iter()
         .find(|(k, sign, _)| (n[*k] - sign).abs() < 1e-3)
-        .map_or_else(
-            || format!("({:.2}, {:.2}, {:.2})", n[0], n[1], n[2]),
-            |(_, _, name)| (*name).to_owned(),
-        )
+        .map_or_else(|| format!("({:.2}, {:.2}, {:.2})", n[0], n[1], n[2]), |(_, _, name)| (*name).to_owned())
 }
 
 /// One pick in plain words, read in the fixture's setup frame: a face by
@@ -129,10 +112,7 @@ fn facing(n: [f64; 3]) -> String {
 #[must_use]
 pub fn describe(state: &State, fixture: &str, g: &GeoSel) -> String {
     let name = camcraft_app::pick::geo_label(&state.world, g);
-    match (
-        fixture_locate::read_pick(&state.world, fixture, g),
-        &g.feature,
-    ) {
+    match (fixture_locate::read_pick(&state.world, fixture, g), &g.feature) {
         (Ok(MateDatum::Plane { normal, .. }), FeatureSel::Face(_)) => {
             format!("{name} ({} face)", facing(normal))
         }
@@ -151,12 +131,7 @@ pub fn describe(state: &State, fixture: &str, g: &GeoSel) -> String {
 pub fn turn_mate(d: &LocateDraft) -> Option<usize> {
     d.mates
         .iter()
-        .position(|m| {
-            matches!(
-                (&m.part.feature, &m.fixture.feature),
-                (FeatureSel::Face(_), FeatureSel::Face(_))
-            )
-        })
+        .position(|m| matches!((&m.part.feature, &m.fixture.feature), (FeatureSel::Face(_), FeatureSel::Face(_))))
         .map(|i| i + 1)
 }
 
@@ -176,29 +151,15 @@ pub fn parts(state: &State) -> Vec<String> {
 /// Vertex mode takes points only.
 pub fn arm(state: &mut State, fixture: &str, part: Option<&str>) {
     crate::pick_collectors::activate(state, crate::pick_collectors::Collector::Locate);
-    let part = part
-        .map(str::to_owned)
-        .or_else(|| match parts(state).as_slice() {
-            [only] => Some(only.clone()),
-            _ => None,
-        });
+    let part = part.map(str::to_owned).or_else(|| match parts(state).as_slice() {
+        [only] => Some(only.clone()),
+        _ => None,
+    });
     // #2173: a vise holds the stock, so the stock is the default body
     // when the fixture's setup has one.
-    let body = if fixture_locate::stock_of(&state.world, fixture).is_some() {
-        LocateBody::Stock
-    } else {
-        LocateBody::Part
-    };
-    let d = LocateDraft {
-        fixture: fixture.to_owned(),
-        part: part.unwrap_or_default(),
-        body,
-        ..LocateDraft::default()
-    };
-    *state.status = format!(
-        "{fixture}: pick a {} face or point, then the {fixture} face or point it sits on",
-        noun(&d)
-    );
+    let body = if fixture_locate::stock_of(&state.world, fixture).is_some() { LocateBody::Stock } else { LocateBody::Part };
+    let d = LocateDraft { fixture: fixture.to_owned(), part: part.unwrap_or_default(), body, ..LocateDraft::default() };
+    *state.status = format!("{fixture}: pick a {} face or point, then the {fixture} face or point it sits on", noun(&d));
     state.locate_pick = Some(d);
     if !matches!(state.geo_pick, GeoPick::Face | GeoPick::Vertex) {
         state.geo_pick = GeoPick::Face;
@@ -225,9 +186,7 @@ pub fn sweep(state: &mut State) {
 
 /// Drop the waiting half pick, else the last mate.
 pub fn remove_last(state: &mut State) {
-    let Some(d) = state.locate_pick.as_mut() else {
-        return;
-    };
+    let Some(d) = state.locate_pick.as_mut() else { return };
     if d.half.take().is_none() {
         d.mates.pop();
     }
@@ -236,9 +195,7 @@ pub fn remove_last(state: &mut State) {
 /// One viewport pick into the draft: a part pick opens a mate, the next
 /// fixture pick closes it. Every pick it cannot take is said, by name.
 pub fn take(state: &mut State, pick: GeoSel) {
-    let Some(d) = state.locate_pick.as_ref() else {
-        return;
-    };
+    let Some(d) = state.locate_pick.as_ref() else { return };
     let words = describe(state, &d.fixture, &pick);
     if matches!(pick.feature, FeatureSel::Chain(_) | FeatureSel::Patch(_)) {
         *state.status = format!("{words} is not a mate - pick a flat face or a vertex");
@@ -254,21 +211,12 @@ pub fn take(state: &mut State, pick: GeoSel) {
     let (body, noun) = (d.body, noun(d));
     let stock = held(state, d);
     if pick.entity == fixture {
-        let Some(d) = state.locate_pick.as_mut() else {
-            return;
-        };
+        let Some(d) = state.locate_pick.as_mut() else { return };
         *state.status = match d.half.take() {
             Some(part) => {
-                d.mates.push(Mate {
-                    part,
-                    fixture: pick,
-                });
+                d.mates.push(Mate { part, fixture: pick });
                 let d = d.clone();
-                format!(
-                    "mate {} picked - {}",
-                    d.mates.len(),
-                    next_hint(&d, &check(state, &d))
-                )
+                format!("mate {} picked - {}", d.mates.len(), next_hint(&d, &check(state, &d)))
             }
             // A ray that meets the steel first cannot reach a part face
             // inside it: say how to get there.
@@ -278,18 +226,12 @@ pub fn take(state: &mut State, pick: GeoSel) {
         };
         return;
     }
-    let Some(d) = state.locate_pick.as_mut() else {
-        return;
-    };
+    let Some(d) = state.locate_pick.as_mut() else { return };
     if body == LocateBody::Stock {
         *state.status = if stock.is_empty() {
-            "the fixture's setup has no stock - set the stock first, or choose to locate the part"
-                .to_owned()
+            "the fixture's setup has no stock - set the stock first, or choose to locate the part".to_owned()
         } else if pick.entity != stock {
-            format!(
-                "'{}' is neither the stock '{stock}' nor the fixture '{fixture}' - pick a stock face or point",
-                pick.entity
-            )
+            format!("'{}' is neither the stock '{stock}' nor the fixture '{fixture}' - pick a stock face or point", pick.entity)
         } else {
             d.half = Some(pick);
             format!("{words} - now pick the {fixture} face or point it sits on")
@@ -297,15 +239,9 @@ pub fn take(state: &mut State, pick: GeoSel) {
         return;
     }
     *state.status = if !is_part {
-        format!(
-            "'{}' is neither the part nor the fixture '{fixture}'",
-            pick.entity
-        )
+        format!("'{}' is neither the part nor the fixture '{fixture}'", pick.entity)
     } else if !d.part.is_empty() && d.part != pick.entity && !d.mates.is_empty() {
-        format!(
-            "the mates so far are on '{}' - finish or clear them before picking '{}'",
-            d.part, pick.entity
-        )
+        format!("the mates so far are on '{}' - finish or clear them before picking '{}'", d.part, pick.entity)
     } else {
         d.part.clone_from(&pick.entity);
         d.half = Some(pick);

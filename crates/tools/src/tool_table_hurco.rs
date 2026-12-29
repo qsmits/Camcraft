@@ -58,7 +58,8 @@ pub(crate) fn parse_tool_node(
     unit: Unit,
     seen_numbers: &mut HashSet<u32>,
 ) -> Result<ToolTableEntry, String> {
-    let num_str = text_of(node, "Number").ok_or("Hurco .TCM tool entry is missing <Number>")?;
+    let num_str = text_of(node, "Number")
+        .ok_or("Hurco .TCM tool entry is missing <Number>")?;
     let number: u32 = num_str
         .parse()
         .map_err(|_| format!("Hurco .TCM tool entry has invalid <Number> '{num_str}'"))?;
@@ -71,14 +72,14 @@ pub(crate) fn parse_tool_node(
         return Err(format!("Hurco .TCM tool number T{number} appears twice"));
     }
 
-    let name =
-        text_of(node, "Name").ok_or_else(|| format!("Hurco .TCM tool T{number} has no <Name>"))?;
+    let name = text_of(node, "Name")
+        .ok_or_else(|| format!("Hurco .TCM tool T{number} has no <Name>"))?;
 
     let type_str = text_of(node, "ToolType")
         .ok_or_else(|| format!("tool '{name}' (T{number}): missing Hurco <ToolType>"))?;
-    let type_code: i32 = type_str
-        .parse()
-        .map_err(|_| format!("tool '{name}' (T{number}): invalid Hurco ToolType '{type_str}'"))?;
+    let type_code: i32 = type_str.parse().map_err(|_| {
+        format!("tool '{name}' (T{number}): invalid Hurco ToolType '{type_str}'")
+    })?;
     let (kind, center_cutting, default_spot_angle) = map_hurco_type(type_code, &name, number)?;
 
     let dia_val = req_f64(node, "Diameter", &name, number)?;
@@ -108,7 +109,8 @@ pub(crate) fn parse_tool_node(
 
     if let Some(fl) = flute_len_mm {
         tool.flute_len = fl;
-        tool.shank_len = tool_len_mm.map_or((fl * 1.5).max(15.0), |tl| (tl - fl).max(0.0));
+        tool.shank_len = tool_len_mm
+            .map_or((fl * 1.5).max(15.0), |tl| (tl - fl).max(0.0));
     } else if let Some(tl) = tool_len_mm {
         tool.flute_len = tl;
         tool.shank_len = 0.0;
@@ -145,7 +147,10 @@ pub(crate) fn parse_tool_node(
         && angle_val > 0.0
         && matches!(
             kind,
-            ToolKind::Taper | ToolKind::Drill | ToolKind::ThreadMill | ToolKind::ThreadMillSingle
+            ToolKind::Taper
+                | ToolKind::Drill
+                | ToolKind::ThreadMill
+                | ToolKind::ThreadMillSingle
         )
     {
         tool.tip_angle = angle_val;
@@ -189,9 +194,9 @@ pub(crate) fn inferred_holder_d(shank_d: f64) -> f64 {
 fn req_f64(node: &XmlNode, field: &str, name: &str, number: u32) -> Result<f64, String> {
     let raw = text_of(node, field)
         .ok_or_else(|| format!("tool '{name}' (T{number}): missing <{field}>"))?;
-    let v: f64 = raw
-        .parse()
-        .map_err(|_| format!("tool '{name}' (T{number}): invalid <{field}> '{raw}'"))?;
+    let v: f64 = raw.parse().map_err(|_| {
+        format!("tool '{name}' (T{number}): invalid <{field}> '{raw}'")
+    })?;
     if !v.is_finite() {
         return Err(format!("tool '{name}' (T{number}): non-finite <{field}>"));
     }
@@ -202,9 +207,9 @@ fn opt_f64(node: &XmlNode, field: &str, name: &str, number: u32) -> Result<Optio
     let Some(raw) = text_of(node, field) else {
         return Ok(None);
     };
-    let v: f64 = raw
-        .parse()
-        .map_err(|_| format!("tool '{name}' (T{number}): invalid <{field}> '{raw}'"))?;
+    let v: f64 = raw.parse().map_err(|_| {
+        format!("tool '{name}' (T{number}): invalid <{field}> '{raw}'")
+    })?;
     if !v.is_finite() {
         return Err(format!("tool '{name}' (T{number}): non-finite <{field}>"));
     }
@@ -212,9 +217,7 @@ fn opt_f64(node: &XmlNode, field: &str, name: &str, number: u32) -> Result<Optio
 }
 
 fn apply_speed_feeds(node: &XmlNode, tool: &mut Tool, unit: Unit) {
-    let Some(sfs) = find_field(node, "SpeedFeeds") else {
-        return;
-    };
+    let Some(sfs) = find_field(node, "SpeedFeeds") else { return };
     let (mut got_rpm, mut got_feed) = (false, false);
     for sf in &sfs.children {
         if !got_rpm

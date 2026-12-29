@@ -72,7 +72,10 @@ fn a_collision_of_works_that_are_not_neighbours_names_the_pair() {
     let jobs = [cell(0), cell(1), cell(0)];
     let dir = temp.path().join("TRIO20");
     let why = export_group_with_review(&jobs, &dir, "TRIO20", 1.0).unwrap_err();
-    assert!(why.contains("CUT1 and CUT3 share a cutting area"), "{why}");
+    assert!(
+        why.contains("CUT1 and CUT3 share a cutting area"),
+        "{why}"
+    );
     assert!(why.contains("every pair of works"), "{why}");
     assert!(!dir.exists());
 }

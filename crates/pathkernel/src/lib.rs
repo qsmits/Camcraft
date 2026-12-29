@@ -32,8 +32,8 @@ pub mod entry;
 pub mod finish;
 pub mod fit;
 pub mod frame;
-pub mod guide;
 pub mod hairpin;
+pub mod guide;
 pub mod link;
 pub mod load;
 pub mod order;
@@ -54,16 +54,14 @@ pub use catalogue::{CATALOGUE, CatalogueGap, Port, PortType, StageSpec};
 pub use engine::{PLANNER_ENV, PlannerEngine, engine_from_switch};
 pub use frame::{AxisControl, Disc, PlanarFrame, PlanePoint, Positive, Spot, ToolShape, WorkPlane};
 pub use recipe::Recipe;
-pub use region::{
-    Bounds, ChainRegion, KernelRegion, MaterialSide, PlanarRegion, chain_region, region,
-};
+pub use region::{Bounds, ChainRegion, KernelRegion, MaterialSide, PlanarRegion, chain_region, region};
 pub use selection::{Chain, Selection};
 pub use verdict::{Fallback, Gap, Gaps, Note, Refusal, Stage, Verdict};
 
-use camcraft_geometry::geo2d::GeoError;
 /// The 2D types of the kernel's data, re-exported so that a caller names
 /// one crate.
 pub use camcraft_geometry::geo2d::{Loop, Point2, Region};
+use camcraft_geometry::geo2d::GeoError;
 
 /// The tolerance (mm) of the kernel's own invariant checks: two points
 /// closer than this are the same point.
@@ -83,11 +81,7 @@ pub(crate) fn near(a: Point2, b: Point2) -> bool {
 pub(crate) fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     (p.x - (a.x + t * dx)).hypot(p.y - (a.y + t * dy))
 }
 
@@ -96,9 +90,7 @@ pub(crate) fn in_area(area: &Region, p: Point2) -> bool {
     area.contains(p)
         || area.loops().iter().any(|l| {
             let pts = l.points();
-            pts.iter()
-                .zip(pts.iter().cycle().skip(1))
-                .any(|(a, b)| seg_dist(p, *a, *b) <= KERNEL_TOL)
+            pts.iter().zip(pts.iter().cycle().skip(1)).any(|(a, b)| seg_dist(p, *a, *b) <= KERNEL_TOL)
         })
 }
 
@@ -117,12 +109,7 @@ pub(crate) fn to_loops(q: Point2, loops: &[Loop]) -> f64 {
 /// The refusal of a failed `camcraft-geometry` call, with the kind of the
 /// error (#4407): `range` for a coordinate outside the machinable range,
 /// `invalid` for an input that the geometry refused as not valid.
-pub(crate) fn geo_refusal(
-    stage: verdict::Stage,
-    e: &GeoError,
-    range: &'static str,
-    invalid: &'static str,
-) -> verdict::Refusal {
+pub(crate) fn geo_refusal(stage: verdict::Stage, e: &GeoError, range: &'static str, invalid: &'static str) -> verdict::Refusal {
     match e {
         GeoError::OutOfRange => verdict::Refusal::new(stage, range),
         GeoError::Invalid(_) => verdict::Refusal::new(stage, invalid),
@@ -131,9 +118,7 @@ pub(crate) fn geo_refusal(
 
 /// True when every point of every loop of `r` is finite.
 pub(crate) fn region_finite(r: &Region) -> bool {
-    r.loops()
-        .iter()
-        .all(|l| l.points().iter().all(|p| finite(&[p.x, p.y])))
+    r.loops().iter().all(|l| l.points().iter().all(|p| finite(&[p.x, p.y])))
 }
 
 #[cfg(test)]
@@ -143,25 +128,9 @@ mod geo_tests {
 
     #[test]
     fn a_geometry_error_keeps_its_kind() {
-        let range = geo_refusal(
-            verdict::Stage::Region,
-            &GeoError::OutOfRange,
-            "range",
-            "invalid",
-        );
-        let invalid = geo_refusal(
-            verdict::Stage::Guide,
-            &GeoError::Invalid("loop crosses itself".into()),
-            "range",
-            "invalid",
-        );
-        assert_eq!(
-            (range.stage(), range.reason()),
-            (verdict::Stage::Region, "range")
-        );
-        assert_eq!(
-            (invalid.stage(), invalid.reason()),
-            (verdict::Stage::Guide, "invalid")
-        );
+        let range = geo_refusal(verdict::Stage::Region, &GeoError::OutOfRange, "range", "invalid");
+        let invalid = geo_refusal(verdict::Stage::Guide, &GeoError::Invalid("loop crosses itself".into()), "range", "invalid");
+        assert_eq!((range.stage(), range.reason()), (verdict::Stage::Region, "range"));
+        assert_eq!((invalid.stage(), invalid.reason()), (verdict::Stage::Guide, "invalid"));
     }
 }

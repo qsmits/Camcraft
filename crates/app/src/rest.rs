@@ -69,25 +69,17 @@ mod declared_past;
 mod dive_places;
 mod highest;
 pub use declared_over::{DeclaredReach, declared_reach};
-pub(crate) use declared_past::{
-    Past, carried_solids, declared_gaps, gaps_between, gaps_touched, stands_past,
-};
+pub(crate) use declared_past::{Past, carried_solids, declared_gaps, gaps_between, gaps_touched, stands_past};
 mod behind_clip;
 pub(crate) use behind_clip::BehindClip;
 mod others;
 pub(crate) use others::{Proof, blocks_of_others_at, blocks_past_the_first, places_of_others};
+pub(crate) mod pilots; pub mod opened; // #4889: what a V2 hole may count on
 mod on_the_table;
-pub mod opened; // #4889: what a V2 hole may count on
-pub(crate) mod pilots;
 pub(crate) use on_the_table::OnTheTable;
-mod cut_reading;
-mod one_part;
-mod plan;
-mod plate;
-mod reach_box;
-pub(crate) use one_part::{OnePart, write_ahead};
+mod one_part; mod plan; mod plate; mod reach_box; mod cut_reading;
 pub(crate) use plan::{SharedCuts, cut_before};
-pub(crate) use plate::pitch_stretch;
+pub(crate) use one_part::{OnePart, write_ahead}; pub(crate) use plate::pitch_stretch;
 mod cuts_there;
 pub(crate) use cuts_there::CutsThere;
 pub use plan::prior_plan;
@@ -99,31 +91,22 @@ mod stale;
 pub use stale::prior_stale;
 #[path = "stock_state/mod.rs"]
 mod stock_state;
+pub use stock_state::{chain_misses, op_sweeps};
+pub(crate) use stock_state::reset as reset_stock_chain;
+#[cfg(test)]
+pub(crate) use stock_state::tests as stock_chain_test_fixtures;
+pub use pilots::{drills_ahead, turned_ahead, turned_ahead_named, DrillAhead, DrillsAhead, TurnedAhead};
+pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
+pub(crate) use across::standing_start;
+pub use across::{REST_CARRY_REFUSAL, bounds_in, carried_digest, carried_placed_body, carried_placed_digest, carried_stock_block, carried_stock_body, carried_turns, clipped_digest, crosses_setup, cuts_ahead, entered_body, entered_upright_body, standing_stock, suppressed_cuts_ahead, suppressed_cuts_carried_in};
+pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
+use across::{carried_grid, chain_of};
+use ahead::{digest_of, Ahead};
 use crate::cl::Move;
 use crate::machining2d::GenError;
 use crate::stock_sim::carry::Held;
 use crate::stock_sim::{self, Dexel, SimOp};
-pub(crate) use across::standing_start;
-pub use across::{
-    REST_CARRY_REFUSAL, bounds_in, carried_digest, carried_placed_body, carried_placed_digest,
-    carried_stock_block, carried_stock_body, carried_turns, clipped_digest, crosses_setup,
-    cuts_ahead, entered_body, entered_upright_body, standing_stock, suppressed_cuts_ahead,
-    suppressed_cuts_carried_in,
-};
-use across::{carried_grid, chain_of};
-use ahead::{Ahead, digest_of};
-pub use carried_cache::{
-    CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes,
-};
 use flecs_ecs::prelude::World;
-pub use pilots::{
-    DrillAhead, DrillsAhead, TurnedAhead, drills_ahead, turned_ahead, turned_ahead_named,
-};
-pub use staged::{StagedPrior, prior_simulations, stage as stage_prior};
-pub(crate) use stock_state::reset as reset_stock_chain;
-#[cfg(test)]
-pub(crate) use stock_state::tests as stock_chain_test_fixtures;
-pub use stock_state::{chain_misses, op_sweeps};
 
 thread_local! {
     static CARRIED_PRIOR_SWEEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -155,16 +138,13 @@ pub fn thicker_leave_ahead(world: &World, name: &str, params: &crate::operation:
     let crate::operation::OpParams::Pocket3D { stock_to_leave, .. } = params else {
         return false;
     };
-    let own = if stock_to_leave.is_finite() {
-        stock_to_leave.max(0.0)
-    } else {
-        0.0
-    };
+    let own = if stock_to_leave.is_finite() { stock_to_leave.max(0.0) } else { 0.0 };
     ahead::all_ahead(world, name, false)
         .iter()
         .filter(|a| a.cut)
         .any(|a| a.leave > own + crate::verify::LEAVE_TOL)
 }
+
 
 /// The cheap half of the story, for the stamp: `Some(digest)` exactly
 /// when this operation has predecessors that cut (or a carry crosses).
@@ -211,9 +191,7 @@ pub fn carry_refusal(world: &World, name: &str, setup: Option<&str>) -> Option<S
     chain_of(world, name, setup, false).err().or_else(|| {
         let unknown = crate::setup_stock::uses_carried_stock(world, setup)
             && crate::setup_stock::carried_origin_stock(world, setup).is_none();
-        let why = unknown
-            .then(|| crate::setup_stock::carry_refusal_for(world, setup))
-            .flatten()?;
+        let why = unknown.then(|| crate::setup_stock::carry_refusal_for(world, setup)).flatten()?;
         Some(format!("{REST_CARRY_REFUSAL}: {why}"))
     })
 }
@@ -280,21 +258,10 @@ impl PriorPlan {
     }
 
     fn cap_proved_box(&self, dex: &mut Dexel) {
-        let Some(box_xy) = self.box_xy.filter(|_| self.carried.is_empty()) else {
-            return;
-        };
+        let Some(box_xy) = self.box_xy.filter(|_| self.carried.is_empty()) else { return };
         let tips = nose_tips(&self.ahead);
-        let ops: Vec<SimOp> = atoms(&self.ahead, &tips)
-            .into_iter()
-            .filter(|(_, d)| !*d)
-            .map(|(o, _)| o)
-            .collect();
-        if let Some(top) = self
-            .top
-            .or_else(|| stock_sim::sure_box_top(&ops, box_xy, dex.stock_z))
-        {
-            stock_sim::cap_finite_top(dex, top);
-        }
+        let ops: Vec<SimOp> = atoms(&self.ahead, &tips).into_iter().filter(|(_, d)| !*d).map(|(o, _)| o).collect();
+        if let Some(top) = self.top.or_else(|| stock_sim::sure_box_top(&ops, box_xy, dex.stock_z)) { stock_sim::cap_finite_top(dex, top); }
     }
 
     /// The grid the plan's operations leave standing; a refusal (a
@@ -324,9 +291,7 @@ impl PriorPlan {
     /// The batch plan swept from its first stock, uncached.
     fn sweep_batch(&self) -> Result<Dexel, String> {
         let mut held = match &self.source {
-            stock_state::Source::Chain(plan) => {
-                return plan.simulate(stock_state::Kind::Left, true);
-            }
+            stock_state::Source::Chain(plan) => return plan.simulate(stock_state::Kind::Left, true),
             stock_state::Source::Batch(held) => held.as_ref().clone(),
         };
         if let (Some(over), Some((_, own))) = (&self.over, self.carried.last()) {
@@ -339,13 +304,9 @@ impl PriorPlan {
         for (turn, ops) in &self.carried {
             held = match held {
                 // #9351: laws read this grid, so it covers what a tilt leaves between the columns.
-                Held::Carried(c) => {
-                    Held::Carried(c.carry_read(turn, stock_sim::TiltRead::Covering)?)
-                }
+                Held::Carried(c) => Held::Carried(c.carry_read(turn, stock_sim::TiltRead::Covering)?),
                 // `prior_plan` builds every crossing plan carried.
-                Held::Plain(_) => {
-                    return Err("a plain prior stock cannot be carried between setups".into());
-                }
+                Held::Plain(_) => return Err("a plain prior stock cannot be carried between setups".into()),
             };
             sweep(&mut held, ops)?;
         }
@@ -362,9 +323,7 @@ impl PriorPlan {
 
     fn sure(&self) -> Result<Dexel, String> {
         let block = match &self.source {
-            stock_state::Source::Chain(plan) => {
-                return plan.simulate(stock_state::Kind::Sure, true);
-            }
+            stock_state::Source::Chain(plan) => return plan.simulate(stock_state::Kind::Sure, true),
             stock_state::Source::Batch(held) => match held.as_ref() {
                 Held::Plain(stock_sim::Stock::Column(block)) => block,
                 _ => return Err("only a same-setup column stock has a sure grid".into()),
@@ -375,10 +334,7 @@ impl PriorPlan {
         }
         let mut dex = block.clone();
         let tips = nose_tips(&self.ahead);
-        let ops: Vec<SimOp> = atoms(&self.ahead, &tips)
-            .iter()
-            .map(|(op, _)| *op)
-            .collect();
+        let ops: Vec<SimOp> = atoms(&self.ahead, &tips).iter().map(|(op, _)| *op).collect();
         stock_sim::simulate_sure(&mut dex, &ops).map_err(|e| e.to_string())?;
         self.cap_proved_box(&mut dex);
         Ok(dex)
@@ -408,10 +364,7 @@ fn nose_tips(ahead: &[Ahead]) -> Vec<Vec<Move>> {
             })
             .collect()
     };
-    ahead
-        .iter()
-        .map(|a| a.nose.map_or_else(Vec::new, |n| lowered(a, n)))
-        .collect()
+    ahead.iter().map(|a| a.nose.map_or_else(Vec::new, |n| lowered(a, n))).collect()
 }
 
 /// Each operation's atom (its nose on `tips`, or its own tool), and
@@ -421,26 +374,8 @@ fn atoms<'a>(ahead: &'a [Ahead], tips: &'a [Vec<Move>]) -> Vec<(SimOp<'a>, bool)
         .iter()
         .zip(tips)
         .map(|(a, tip)| match a.nose {
-            Some(n) => (
-                SimOp {
-                    moves: tip,
-                    radius: n,
-                    ball: true,
-                    cone: None,
-                    corner: None,
-                },
-                false,
-            ),
-            None => (
-                SimOp {
-                    moves: &a.moves,
-                    radius: a.radius,
-                    ball: a.ball,
-                    cone: a.cone,
-                    corner: a.corner,
-                },
-                a.drill,
-            ),
+            Some(n) => (SimOp { moves: tip, radius: n, ball: true, cone: None, corner: None }, false),
+            None => (SimOp { moves: &a.moves, radius: a.radius, ball: a.ball, cone: a.cone, corner: a.corner }, a.drill),
         })
         .collect()
 }
@@ -451,10 +386,7 @@ fn simulate_ahead(held: &mut Held, ops: &[(SimOp, bool)]) -> Result<(), String> 
     while i < ops.len() {
         camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
         let drill = ops[i].1;
-        let end = ops[i..]
-            .iter()
-            .position(|o| o.1 != drill)
-            .map_or(ops.len(), |d| i + d);
+        let end = ops[i..].iter().position(|o| o.1 != drill).map_or(ops.len(), |d| i + d);
         let batch: Vec<SimOp> = ops[i..end].iter().map(|o| o.0).collect();
         if drill {
             held.simulate_drill(&batch)?;

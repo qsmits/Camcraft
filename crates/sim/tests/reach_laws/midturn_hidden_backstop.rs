@@ -18,12 +18,7 @@ use camcraft_sim::geometry::{Point3, Triangle, cube};
 use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let pts = vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ];
+    let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
     match Loop::new(pts).and_then(|l| Region::new(vec![l])) {
         Ok(r) => r,
         Err(e) => panic!("region: {e:?}"),
@@ -31,37 +26,16 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 }
 
 fn path(moves: Vec<Move>) -> Toolpath {
-    Toolpath {
-        moves,
-        cycles: Vec::new(),
-        notes: Vec::new(),
-        comps: Vec::new(),
-        threads: Vec::new(),
-        probes: Vec::new(),
-        breaks: Vec::new(),
-        plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
-    }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// A post X [45, 58], Y [20, 30], Z [0, 100] carrying a ledge X [45, 58],
 /// Y [-10, 30], Z [100, 102]: under the ledge at Y [-10, 20) the stock
 /// is hidden from above. `ledge = false` is the bare post.
 fn part(ledge: bool) -> Vec<Triangle> {
-    let mut f: Vec<Triangle> = cube(Point3::new(45.0, 20.0, 0.0), Point3::new(58.0, 30.0, 100.0))
-        .facets
-        .to_vec();
+    let mut f: Vec<Triangle> = cube(Point3::new(45.0, 20.0, 0.0), Point3::new(58.0, 30.0, 100.0)).facets.to_vec();
     if ledge {
-        f.extend(
-            cube(
-                Point3::new(45.0, -10.0, 100.0),
-                Point3::new(58.0, 30.0, 102.0),
-            )
-            .facets
-            .iter()
-            .cloned(),
-        );
+        f.extend(cube(Point3::new(45.0, -10.0, 100.0), Point3::new(58.0, 30.0, 102.0)).facets.iter().cloned());
     }
     f
 }
@@ -70,15 +44,7 @@ fn part(ledge: bool) -> Vec<Triangle> {
 /// band the reach laws judge is the holder (r 4, 4 long), standing
 /// 100 mm above the tip.
 fn long_reach() -> ToolGeom {
-    ToolGeom {
-        radius: 3.0,
-        nose_radius: 0.0,
-        flute_len: 100.0,
-        shank_radius: 3.0,
-        shank_len: 0.0,
-        holder_radius: 4.0,
-        holder_len: 4.0,
-    }
+    ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 100.0, shank_radius: 3.0, shank_len: 0.0, holder_radius: 4.0, holder_len: 4.0 }
 }
 
 /// The band stack's reports for a one-move path turning from home to
@@ -105,19 +71,10 @@ fn swing(to_deg: f64, ledge: bool) -> Vec<Warning> {
         z_tol: 1e-3,
         ..Default::default()
     };
-    let mut m = Move::new(
-        MoveKind::Feed,
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.0, 0.0, -1.0),
-        Some(300.0),
-    );
+    let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 0.0, -1.0), Some(300.0));
     m.axis = angles_to_axis([0.0, to_deg, 0.0]);
     assert!(m.axis.is_some());
-    let stands = if ledge {
-        ([45.0, -10.0, 58.0, 30.0], 102.0)
-    } else {
-        ([45.0, 20.0, 58.0, 30.0], 100.0)
-    };
+    let stands = if ledge { ([45.0, -10.0, 58.0, 30.0], 102.0) } else { ([45.0, 20.0, 58.0, 30.0], 100.0) };
     verify_after_clearing(&path(vec![m]), &cx, [-40.0, -40.0, 160.0, 40.0], stands)
         .into_iter()
         .filter(|w| matches!(w, Warning::ShankHit { .. } | Warning::SweepHit { .. }))
@@ -155,32 +112,11 @@ fn a_swing_that_stops_short_of_the_hidden_stock_is_clean() {
 /// the cavity only: a plane under `floor_top` reads the floor's part
 /// material there. `floor_top = 100` is the same block with no cavity.
 fn c_part(floor_top: f64) -> Vec<Triangle> {
-    let mut f: Vec<Triangle> = cube(
-        Point3::new(45.0, -14.0, 0.0),
-        Point3::new(58.0, 6.0, floor_top),
-    )
-    .facets
-    .to_vec();
+    let mut f: Vec<Triangle> = cube(Point3::new(45.0, -14.0, 0.0), Point3::new(58.0, 6.0, floor_top)).facets.to_vec();
     if floor_top < 100.0 {
-        f.extend(
-            cube(
-                Point3::new(45.0, -14.0, floor_top),
-                Point3::new(58.0, -10.0, 100.0),
-            )
-            .facets
-            .iter()
-            .cloned(),
-        );
+        f.extend(cube(Point3::new(45.0, -14.0, floor_top), Point3::new(58.0, -10.0, 100.0)).facets.iter().cloned());
     }
-    f.extend(
-        cube(
-            Point3::new(45.0, -14.0, 100.0),
-            Point3::new(58.0, 6.0, 102.0),
-        )
-        .facets
-        .iter()
-        .cloned(),
-    );
+    f.extend(cube(Point3::new(45.0, -14.0, 100.0), Point3::new(58.0, 6.0, 102.0)).facets.iter().cloned());
     f
 }
 
@@ -207,12 +143,7 @@ fn walk_past(floor_top: f64) -> Vec<Warning> {
         z_tol: 1e-3,
         ..Default::default()
     };
-    let mut m = Move::new(
-        MoveKind::Feed,
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.0, 80.0, -40.0),
-        Some(300.0),
-    );
+    let mut m = Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 80.0, -40.0), Some(300.0));
     m.axis = angles_to_axis([0.0, 80.0, 0.0]);
     assert!(m.axis.is_some());
     verify(&path(vec![m]), &cx)

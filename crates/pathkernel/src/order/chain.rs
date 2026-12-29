@@ -23,13 +23,7 @@ pub(super) fn levels(curves: &[Curve], deeper_first: bool) -> Vec<Vec<usize>> {
     if deeper_first {
         ks.reverse();
     }
-    ks.into_iter()
-        .map(|k| {
-            (0..curves.len())
-                .filter(|&i| curves.get(i).is_some_and(|c| c.k() == k))
-                .collect()
-        })
-        .collect()
+    ks.into_iter().map(|k| (0..curves.len()).filter(|&i| curves.get(i).is_some_and(|c| c.k() == k)).collect()).collect()
 }
 
 fn dist(a: Point2, b: Point2) -> f64 {
@@ -49,11 +43,7 @@ pub(super) fn chains(levels: &[Vec<usize>], ends: &[(Point2, Point2)], reach: f6
             let Some(&(a, b)) = ends.get(run) else {
                 continue;
             };
-            let near = |c: &Vec<usize>| {
-                c.last()
-                    .and_then(|&l| ends.get(l))
-                    .map(|&(la, lb)| dist(la, a).max(dist(lb, b)))
-            };
+            let near = |c: &Vec<usize>| c.last().and_then(|&l| ends.get(l)).map(|&(la, lb)| dist(la, a).max(dist(lb, b)));
             let best = out
                 .iter()
                 .enumerate()
@@ -86,18 +76,10 @@ pub(super) fn chains(levels: &[Vec<usize>], ends: &[(Point2, Point2)], reach: f6
 /// True when the curves `a` and `b` come within `reach` of each other.
 fn near(a: &Curve, b: &Curve, reach: f64) -> bool {
     let bounds = |c: &Curve| {
-        c.pts().iter().fold(
-            (
-                f64::INFINITY,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::NEG_INFINITY,
-            ),
-            |m, p| {
-                let q = p.at();
-                (m.0.min(q.x), m.1.min(q.y), m.2.max(q.x), m.3.max(q.y))
-            },
-        )
+        c.pts().iter().fold((f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY), |m, p| {
+            let q = p.at();
+            (m.0.min(q.x), m.1.min(q.y), m.2.max(q.x), m.3.max(q.y))
+        })
     };
     let (x, y) = (bounds(a), bounds(b));
     if x.0 > y.2 + reach || y.0 > x.2 + reach || x.1 > y.3 + reach || y.1 > x.3 + reach {
@@ -105,18 +87,10 @@ fn near(a: &Curve, b: &Curve, reach: f64) -> bool {
     }
     let segs = |c: &Curve| -> Vec<(Point2, Point2)> {
         let p: Vec<Point2> = c.pts().iter().map(|q| q.at()).collect();
-        let close = if c.closed() {
-            p.first().zip(p.last()).map(|(f, l)| (*l, *f))
-        } else {
-            None
-        };
+        let close = if c.closed() { p.first().zip(p.last()).map(|(f, l)| (*l, *f)) } else { None };
         p.windows(2).map(|w| (w[0], w[1])).chain(close).collect()
     };
-    let one = |from: &Curve, to: &[(Point2, Point2)]| {
-        from.pts()
-            .iter()
-            .any(|q| to.iter().any(|(s, e)| seg_dist(q.at(), *s, *e) <= reach))
-    };
+    let one = |from: &Curve, to: &[(Point2, Point2)]| from.pts().iter().any(|q| to.iter().any(|(s, e)| seg_dist(q.at(), *s, *e) <= reach));
     one(a, &segs(b)) || one(b, &segs(a))
 }
 
@@ -128,17 +102,8 @@ fn near(a: &Curve, b: &Curve, reach: f64) -> bool {
 pub(super) fn needs(runs: &[Curve], deeper_first: bool, reach: f64) -> Vec<Vec<usize>> {
     runs.iter()
         .map(|c| {
-            let before = if deeper_first {
-                c.k().checked_add(1)
-            } else {
-                c.k().checked_sub(1)
-            };
-            (0..runs.len())
-                .filter(|&j| {
-                    runs.get(j)
-                        .is_some_and(|o| Some(o.k()) == before && near(c, o, reach))
-                })
-                .collect()
+            let before = if deeper_first { c.k().checked_add(1) } else { c.k().checked_sub(1) };
+            (0..runs.len()).filter(|&j| runs.get(j).is_some_and(|o| Some(o.k()) == before && near(c, o, reach))).collect()
         })
         .collect()
 }

@@ -5,7 +5,7 @@
 //! Gate map (M4.4): covers camcraft_post::post::engine, assets/posts/*.cps.
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// One line for each motion hook, with no modal words of its own.
 const ECHO: &str = r#"
@@ -55,28 +55,17 @@ fn a_full_circle_and_the_first_cut_after_a_rapid_stay() {
 
 #[test]
 fn another_record_or_a_silent_move_ends_the_repeat() {
-    let split = echo(
-        "Feed X 1000 Y 0 Z 0 F 800000\nPARAM FeedMode 1.000000\nFeed X 1000 Y 0 Z 0 F 800000\n",
-    );
+    let split = echo("Feed X 1000 Y 0 Z 0 F 800000\nPARAM FeedMode 1.000000\nFeed X 1000 Y 0 Z 0 F 800000\n");
     assert_eq!(split.len(), 2, "{split:?}");
     // The first call writes nothing, so the second one is not a repeat.
-    let late = ECHO.replace(
-        "function onLinear() { w(\"L\"); }",
-        "var n = 0; function onLinear() { if (n++) w(\"L\"); }",
-    );
-    let got = moves(
-        &late,
-        "Feed X 1000 Y 0 Z 0 F 800000\nFeed X 1000 Y 0 Z 0 F 800000\n",
-        &Value::Null,
-    );
+    let late = ECHO.replace("function onLinear() { w(\"L\"); }", "var n = 0; function onLinear() { if (n++) w(\"L\"); }");
+    let got = moves(&late, "Feed X 1000 Y 0 Z 0 F 800000\nFeed X 1000 Y 0 Z 0 F 800000\n", &Value::Null);
     assert_eq!(got, ["L 1 0 0"]);
 }
 
 #[test]
 fn inch_output_compares_on_the_inch_digit_and_does_not_drift() {
-    let body: String = (0..6)
-        .map(|um| format!("Feed X {} Y 0 Z 0 F 800000\n", 25400 + um))
-        .collect();
+    let body: String = (0..6).map(|um| format!("Feed X {} Y 0 Z 0 F 800000\n", 25400 + um)).collect();
     assert_eq!(echo(&body).len(), 6, "each micrometre is a step in mm");
     let got = moves(ECHO, &body, &json!({ "Units": "inch" }));
     // 0.0001 in is 2.54 um: the steps add up against the written point.
@@ -109,13 +98,9 @@ fn the_feed_of_a_dropped_move_is_written_on_the_next_move() {
     let posts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts");
     let cps = std::fs::read_to_string(posts.join("fanuc.cps")).expect("fanuc");
     let run = |body: &str| {
-        engine::run(&cps, &Value::Null, &format!("{head}{body}ENDSECTION\n"))
-            .map(|o| o.program)
-            .expect("posts")
+        engine::run(&cps, &Value::Null, &format!("{head}{body}ENDSECTION\n")).map(|o| o.program).expect("posts")
     };
-    let doubled = run(
-        "Feed X 10000 Y 0 Z 0 F 800000\nFeed X 10000 Y 0 Z 0 F 1200000\nFeed X 20000 Y 0 Z 0 F 1200000\n",
-    );
+    let doubled = run("Feed X 10000 Y 0 Z 0 F 800000\nFeed X 10000 Y 0 Z 0 F 1200000\nFeed X 20000 Y 0 Z 0 F 1200000\n");
     let clean = run("Feed X 10000 Y 0 Z 0 F 800000\nFeed X 20000 Y 0 Z 0 F 1200000\n");
     assert_eq!(doubled, clean);
     let Some(last) = doubled.lines().find(|l| l.contains("X20")) else {
@@ -150,26 +135,9 @@ fn shipped_posts_write_the_program_without_the_repeats() {
         .collect();
     let stream = |lines: &[&str]| format!("{head}{}\nENDSECTION\n", lines.join("\n"));
     let posts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts");
-    for name in [
-        "grbl",
-        "grblhal",
-        "linuxcnc",
-        "tormach",
-        "mach3",
-        "mach4",
-        "fanuc",
-        "haas",
-        "mazak",
-        "sinumerik",
-        "heidenhain",
-        "richauto",
-    ] {
+    for name in ["grbl", "grblhal", "linuxcnc", "tormach", "mach3", "mach4", "fanuc", "haas", "mazak", "sinumerik", "heidenhain", "richauto"] {
         let cps = std::fs::read_to_string(posts.join(format!("{name}.cps"))).expect(name);
-        let run = |s: &str| {
-            engine::run(&cps, &Value::Null, s)
-                .map(|o| o.program)
-                .expect(name)
-        };
+        let run = |s: &str| engine::run(&cps, &Value::Null, s).map(|o| o.program).expect(name);
         assert_eq!(run(&stream(&doubled)), run(&stream(&clean)), "{name}");
     }
 }

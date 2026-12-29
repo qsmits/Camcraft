@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use camcraft_app::{mcp::Server, script};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 fn call(server: &mut Server, id: &mut i64, name: &str, arguments: Value) -> Value {
     let reply = server

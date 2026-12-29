@@ -11,9 +11,7 @@ use crate::thread_util::{Spec, thread};
 
 /// A repeatable value in [-1, 1) (a 64-bit linear congruential step).
 pub fn noise(seed: &mut u64) -> f64 {
-    *seed = seed
-        .wrapping_mul(6364136223846793005)
-        .wrapping_add(1442695040888963407);
+    *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
     ((*seed >> 11) as f64 / (1u64 << 53) as f64) * 2.0 - 1.0
 }
 
@@ -47,21 +45,9 @@ fn scrambled_labels_and_kinds_never_panic() {
     let kinds = [
         FaceKind::Spline,
         FaceKind::Other,
-        FaceKind::Plane {
-            origin: [0.0; 3],
-            normal: [0.0, 1.0, 0.0],
-        },
-        FaceKind::Cylinder {
-            origin: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            radius: 2.9,
-        },
-        FaceKind::Cone {
-            origin: [0.0; 3],
-            axis: [0.0, 0.0, 1.0],
-            radius_at_origin: 2.0,
-            half_angle: 0.05,
-        },
+        FaceKind::Plane { origin: [0.0; 3], normal: [0.0, 1.0, 0.0] },
+        FaceKind::Cylinder { origin: [0.0; 3], axis: [0.0, 0.0, 1.0], radius: 2.9 },
+        FaceKind::Cone { origin: [0.0; 3], axis: [0.0, 0.0, 1.0], radius_at_origin: 2.0, half_angle: 0.05 },
     ];
     for round in 0..24 {
         let mut m = base.clone();

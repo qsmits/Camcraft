@@ -79,42 +79,16 @@ impl Tolerance {
 pub enum Reading {
     /// A flat face: its area-weighted centroid, unit normal (outward when
     /// the body's winding tells it), area and vertices.
-    Plane {
-        centroid: [f64; 3],
-        normal: [f64; 3],
-        outward: bool,
-        area: f64,
-        pts: Vec<[f64; 3]>,
-    },
+    Plane { centroid: [f64; 3], normal: [f64; 3], outward: bool, area: f64, pts: Vec<[f64; 3]> },
     /// A cylinder wall: the midpoint of its axis, the unit axis, diameter,
     /// length along the axis and area.
-    Wall {
-        centre: [f64; 3],
-        axis: [f64; 3],
-        diameter: f64,
-        depth: f64,
-        area: f64,
-    },
+    Wall { centre: [f64; 3], axis: [f64; 3], diameter: f64, depth: f64, area: f64 },
     /// A curved face that is not one cylinder: its centroid, area, vertices.
-    Surface {
-        centroid: [f64; 3],
-        area: f64,
-        pts: Vec<[f64; 3]>,
-    },
+    Surface { centroid: [f64; 3], area: f64, pts: Vec<[f64; 3]> },
     /// A round edge (a full circle or an arc).
-    Circle {
-        centre: [f64; 3],
-        axis: [f64; 3],
-        diameter: f64,
-        closed: bool,
-    },
+    Circle { centre: [f64; 3], axis: [f64; 3], diameter: f64, closed: bool },
     /// Any other edge: its ends and its length along the edge.
-    Edge {
-        start: [f64; 3],
-        end: [f64; 3],
-        length: f64,
-        closed: bool,
-    },
+    Edge { start: [f64; 3], end: [f64; 3], length: f64, closed: bool },
     /// A feature point.
     Point { at: [f64; 3] },
 }
@@ -137,15 +111,9 @@ impl Measured {
         match &self.reading {
             Reading::Plane { centroid, .. } | Reading::Surface { centroid, .. } => *centroid,
             Reading::Wall { centre, .. } | Reading::Circle { centre, .. } => *centre,
-            Reading::Edge {
-                start,
-                end,
-                closed: false,
-                ..
-            } => scale(
-                [start[0] + end[0], start[1] + end[1], start[2] + end[2]],
-                0.5,
-            ),
+            Reading::Edge { start, end, closed: false, .. } => {
+                scale([start[0] + end[0], start[1] + end[1], start[2] + end[2]], 0.5)
+            }
             Reading::Edge { start, .. } => *start,
             Reading::Point { at } => *at,
         }
@@ -154,9 +122,7 @@ impl Measured {
     /// The lowest and highest Z of a face's vertices; `None` for others.
     #[must_use]
     pub fn z_range(&self) -> Option<(f64, f64)> {
-        let (Reading::Plane { pts, .. } | Reading::Surface { pts, .. }) = &self.reading else {
-            return None;
-        };
+        let (Reading::Plane { pts, .. } | Reading::Surface { pts, .. }) = &self.reading else { return None };
         let lo = pts.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
         let hi = pts.iter().map(|p| p[2]).fold(f64::NEG_INFINITY, f64::max);
         (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
@@ -218,9 +184,7 @@ fn tolerance_of(world: &World, e: &Entity) -> Tolerance {
         Some(c) if crate::model_fidelity::is_unknown(c) => Tolerance::Unknown,
         Some(c) if c.is_finite() => Tolerance::Mm(c),
         Some(_) => Tolerance::Unknown,
-        None if crate::step_source::of(world, e).is_some() => {
-            Tolerance::Mm(crate::geometry::import::step::CHORD_CAP)
-        }
+        None if crate::step_source::of(world, e).is_some() => Tolerance::Mm(crate::geometry::import::step::CHORD_CAP),
         None => Tolerance::AsGiven,
     }
 }
@@ -252,122 +216,55 @@ pub fn read(world: &World, g: &GeoSel) -> Result<Measured, String> {
     };
     let reading = match &g.feature {
         FeatureSel::Face(fid) => {
-            let f = features
-                .faces
-                .iter()
-                .find(|f| f.id == *fid)
-                .ok_or_else(|| gone(&label))?;
+            let f = features.faces.iter().find(|f| f.id == *fid).ok_or_else(|| gone(&label))?;
             let (idx, pts, area) = facets_of(&[f]);
-            let c =
-                super::facets_centroid(&tris, idx).ok_or_else(|| format!("{label} has no area"))?;
+            let c = super::facets_centroid(&tris, idx).ok_or_else(|| format!("{label} has no area"))?;
             let centroid = at(&loc, c);
             if f.kind == feature::FaceKind::Planar {
-                let (normal, outward) =
-                    match super::align::outward_normal(world, g, setup_align::view_pose) {
-                        Ok(Some(n)) => (n, true),
-                        // An open or inside-out body: the plane, side unknown.
-                        _ => (
-                            unit(turn(loc.rot, f.normal))
-                                .ok_or_else(|| format!("{label} has no usable plane"))?,
-                            false,
-                        ),
-                    };
-                Reading::Plane {
-                    centroid,
-                    normal,
-                    outward,
-                    area,
-                    pts,
-                }
+                let (normal, outward) = match super::align::outward_normal(world, g, setup_align::view_pose) {
+                    Ok(Some(n)) => (n, true),
+                    // An open or inside-out body: the plane, side unknown.
+                    _ => (unit(turn(loc.rot, f.normal)).ok_or_else(|| format!("{label} has no usable plane"))?, false),
+                };
+                Reading::Plane { centroid, normal, outward, area, pts }
             } else {
-                Reading::Surface {
-                    centroid,
-                    area,
-                    pts,
-                }
+                Reading::Surface { centroid, area, pts }
             }
         }
         FeatureSel::Patch(pid) => {
             let all = model::patches(&features);
-            let p = all
-                .iter()
-                .find(|p| p.id == *pid)
-                .ok_or_else(|| gone(&label))?;
-            let faces: Vec<&feature::Face> = features
-                .faces
-                .iter()
-                .filter(|f| p.faces.binary_search(&f.id).is_ok())
-                .collect();
+            let p = all.iter().find(|p| p.id == *pid).ok_or_else(|| gone(&label))?;
+            let faces: Vec<&feature::Face> =
+                features.faces.iter().filter(|f| p.faces.binary_search(&f.id).is_ok()).collect();
             let (idx, pts, area) = facets_of(&faces);
             match wall(world, &e, g, &pts) {
-                Some((centre, axis, diameter, depth)) => Reading::Wall {
-                    centre,
-                    axis,
-                    diameter,
-                    depth,
-                    area,
-                },
+                Some((centre, axis, diameter, depth)) => Reading::Wall { centre, axis, diameter, depth, area },
                 None => {
-                    let c = super::facets_centroid(&tris, idx)
-                        .ok_or_else(|| format!("{label} has no area"))?;
-                    Reading::Surface {
-                        centroid: at(&loc, c),
-                        area,
-                        pts,
-                    }
+                    let c = super::facets_centroid(&tris, idx).ok_or_else(|| format!("{label} has no area"))?;
+                    Reading::Surface { centroid: at(&loc, c), area, pts }
                 }
             }
         }
         FeatureSel::Chain(id) => match super::circle_centre_in(world, g, setup_align::view_pose) {
-            Ok(c) => Reading::Circle {
-                centre: c.centre,
-                axis: c.axis,
-                diameter: c.diameter(),
-                closed: c.closed,
-            },
-            Err(super::CircleRefusal::Gone(_) | super::CircleRefusal::NotAnEdge(_)) => {
-                return Err(gone(&label));
-            }
+            Ok(c) => Reading::Circle { centre: c.centre, axis: c.axis, diameter: c.diameter(), closed: c.closed },
+            Err(super::CircleRefusal::Gone(_) | super::CircleRefusal::NotAnEdge(_)) => return Err(gone(&label)),
             Err(_) => {
-                let c = super::resolve_chain_of(world, &e, &features, *id)
-                    .ok_or_else(|| gone(&label))?;
-                let pts: Vec<[f64; 3]> = feature::chain_points(&features, &c)
-                    .into_iter()
-                    .map(|p| at(&loc, p))
-                    .collect();
+                let c = super::resolve_chain_of(world, &e, &features, *id).ok_or_else(|| gone(&label))?;
+                let pts: Vec<[f64; 3]> = feature::chain_points(&features, &c).into_iter().map(|p| at(&loc, p)).collect();
                 let mut length: f64 = pts.windows(2).map(|w| norm(sub(w[1], w[0]))).sum();
-                if c.closed
-                    && let (Some(a), Some(b)) = (pts.first(), pts.last())
-                {
+                if c.closed && let (Some(a), Some(b)) = (pts.first(), pts.last()) {
                     length += norm(sub(*a, *b));
                 }
-                let (Some(&start), Some(&end)) = (pts.first(), pts.last()) else {
-                    return Err(gone(&label));
-                };
-                Reading::Edge {
-                    start,
-                    end,
-                    length,
-                    closed: c.closed,
-                }
+                let (Some(&start), Some(&end)) = (pts.first(), pts.last()) else { return Err(gone(&label)) };
+                Reading::Edge { start, end, length, closed: c.closed }
             }
         },
-        FeatureSel::Vertex(_) => Reading::Point {
-            at: super::align::vertex_with_pose(world, g, setup_align::view_pose)?,
-        },
+        FeatureSel::Vertex(_) => Reading::Point { at: super::align::vertex_with_pose(world, g, setup_align::view_pose)? },
         FeatureSel::SketchChain(_) | FeatureSel::SketchLayer(_) => {
-            return Err(format!(
-                "{label} is a DXF profile - measure a model, a fixture or the stock"
-            ));
+            return Err(format!("{label} is a DXF profile - measure a model, a fixture or the stock"));
         }
     };
-    let m = Measured {
-        pick: g.clone(),
-        label,
-        reading,
-        tolerance: tolerance_of(world, &e),
-        frame: Frame::World,
-    };
+    let m = Measured { pick: g.clone(), label, reading, tolerance: tolerance_of(world, &e), frame: Frame::World };
     check_finite(&m)?;
     Ok(m)
 }
@@ -375,17 +272,11 @@ pub fn read(world: &World, g: &GeoSel) -> Result<Measured, String> {
 /// A curved weld read as one cylinder: (axis midpoint, unit axis, diameter,
 /// depth), or `None` when it is no single cylinder within the circle
 /// pick's own tolerance (`ARC_ABS_TOL`, `ARC_REL_TOL`).
-fn wall(
-    world: &World,
-    e: &Entity,
-    g: &GeoSel,
-    pts: &[[f64; 3]],
-) -> Option<([f64; 3], [f64; 3], f64, f64)> {
+fn wall(world: &World, e: &Entity, g: &GeoSel, pts: &[[f64; 3]]) -> Option<([f64; 3], [f64; 3], f64, f64)> {
     // `axis_through` turns by the placement, then by `rot`: the setup's
     // part alignment for a part, nothing for a fixture or the stock.
     let rot = if setup_align::is_part(world, e) {
-        setup_align::alignment(world, setup::active(world).as_deref())
-            .map_or(crate::geometry::IDENTITY_Q, |a| a.rot)
+        setup_align::alignment(world, setup::active(world).as_deref()).map_or(crate::geometry::IDENTITY_Q, |a| a.rot)
     } else {
         crate::geometry::IDENTITY_Q
     };
@@ -405,10 +296,7 @@ fn wall(
         })
         .collect();
     let (c, r) = fit_circle(&flat)?;
-    let worst = flat
-        .iter()
-        .map(|q| ((q[0] - c[0]).hypot(q[1] - c[1]) - r).abs())
-        .fold(0.0, f64::max);
+    let worst = flat.iter().map(|q| ((q[0] - c[0]).hypot(q[1] - c[1]) - r).abs()).fold(0.0, f64::max);
     if worst.is_nan() || worst > ARC_ABS_TOL.max(ARC_REL_TOL * r) {
         return None;
     }
@@ -427,45 +315,16 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 fn check_finite(m: &Measured) -> Result<(), String> {
     let ok = match &m.reading {
-        Reading::Plane {
-            centroid,
-            normal,
-            area,
-            ..
-        } => finite(*centroid) && finite(*normal) && area.is_finite(),
-        Reading::Wall {
-            centre,
-            axis,
-            diameter,
-            depth,
-            area,
-        } => {
-            finite(*centre)
-                && finite(*axis)
-                && diameter.is_finite()
-                && depth.is_finite()
-                && area.is_finite()
+        Reading::Plane { centroid, normal, area, .. } => finite(*centroid) && finite(*normal) && area.is_finite(),
+        Reading::Wall { centre, axis, diameter, depth, area } => {
+            finite(*centre) && finite(*axis) && diameter.is_finite() && depth.is_finite() && area.is_finite()
         }
         Reading::Surface { centroid, area, .. } => finite(*centroid) && area.is_finite(),
-        Reading::Circle {
-            centre,
-            axis,
-            diameter,
-            ..
-        } => finite(*centre) && finite(*axis) && diameter.is_finite(),
-        Reading::Edge {
-            start, end, length, ..
-        } => finite(*start) && finite(*end) && length.is_finite(),
+        Reading::Circle { centre, axis, diameter, .. } => finite(*centre) && finite(*axis) && diameter.is_finite(),
+        Reading::Edge { start, end, length, .. } => finite(*start) && finite(*end) && length.is_finite(),
         Reading::Point { at } => finite(*at),
     };
-    if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "{} does not give a finite reading - pick it again",
-            m.label
-        ))
-    }
+    if ok { Ok(()) } else { Err(format!("{} does not give a finite reading - pick it again", m.label)) }
 }
 
 /// `m` (read in world) shown in `frame`: through the inverse of the WCS
@@ -474,19 +333,12 @@ fn check_finite(m: &Measured) -> Result<(), String> {
 pub fn in_frame(world: &World, frame: Frame, m: &Measured) -> Measured {
     let mut out = m.clone();
     out.frame = frame;
-    let Some(w) = wcs_of(world).filter(|_| frame == Frame::Wcs && m.frame == Frame::World) else {
-        return out;
-    };
+    let Some(w) = wcs_of(world).filter(|_| frame == Frame::Wcs && m.frame == Frame::World) else { return out };
     let inv = setup_align::inverse(w);
     let p = |q: &mut [f64; 3]| *q = at(&inv, *q);
     let d = |q: &mut [f64; 3]| *q = turn(quat_conjugate(w.rot), *q);
     match &mut out.reading {
-        Reading::Plane {
-            centroid,
-            normal,
-            pts,
-            ..
-        } => {
+        Reading::Plane { centroid, normal, pts, .. } => {
             p(centroid);
             d(normal);
             pts.iter_mut().for_each(p);
@@ -513,17 +365,10 @@ pub fn in_frame(world: &World, frame: Frame, m: &Measured) -> Measured {
 pub fn pair(a: &Measured, b: &Measured) -> Pair {
     let delta = sub(b.anchor(), a.anchor());
     let gap = match (&a.reading, &b.reading) {
-        (Reading::Plane { normal: n1, .. }, Reading::Plane { normal: n2, .. })
-            if dot(*n1, *n2).abs() >= 1.0 - PARALLEL_TOL =>
-        {
+        (Reading::Plane { normal: n1, .. }, Reading::Plane { normal: n2, .. }) if dot(*n1, *n2).abs() >= 1.0 - PARALLEL_TOL => {
             Some(dot(delta, *n1).abs())
         }
         _ => None,
     };
-    Pair {
-        delta,
-        distance: norm(delta),
-        gap,
-        tolerance: a.tolerance.weaker(b.tolerance),
-    }
+    Pair { delta, distance: norm(delta), gap, tolerance: a.tolerance.weaker(b.tolerance) }
 }

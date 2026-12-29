@@ -17,18 +17,12 @@ const REL_EPS: f64 = 1e-12;
 pub(super) fn all(w: &Walls, input: &DistInput) -> Result<Vec<Front>, Refusal> {
     #[allow(clippy::cast_precision_loss)] // counts far below 2^52
     let (n, e) = (w.roots.len() as f64, w.edges().len() as f64);
-    let count = ((w.reach_bound() - input.first) / input.step)
-        .floor()
-        .max(0.0)
-        + 1.0;
+    let count = ((w.reach_bound() - input.first) / input.step).floor().max(0.0) + 1.0;
     if count * n * (n + e) > MAX_DIST_WORK {
-        return Err(Refusal::new(Stage::Distance, DIST_TOO_MANY)
-            .at(w.roots[0].at)
-            .fix("split the selection, coarsen its curves or take a larger step"));
+        return Err(Refusal::new(Stage::Distance, DIST_TOO_MANY).at(w.roots[0].at).fix("split the selection, coarsen its curves or take a larger step"));
     }
     let mut out = Vec::new();
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    // count is at most MAX_DIST_WORK
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // count is at most MAX_DIST_WORK
     for k in 0..count as usize {
         #[allow(clippy::cast_precision_loss)]
         let rho = input.first + k as f64 * input.step;
@@ -36,10 +30,7 @@ pub(super) fn all(w: &Walls, input: &DistInput) -> Result<Vec<Front>, Refusal> {
         if pieces.is_empty() {
             break;
         }
-        out.push(Front {
-            rho,
-            branches: branches::chain(w, &pieces, input.tol)?,
-        });
+        out.push(Front { rho, branches: branches::chain(w, &pieces, input.tol)? });
     }
     Ok(out)
 }
@@ -68,9 +59,7 @@ fn angle(v: Point2) -> f64 {
 /// turn about S; the two tangent sectors about a vertex.
 fn sectors(w: &Walls, i: usize) -> Vec<(f64, f64)> {
     let r = w.roots[i];
-    let Some([a, b]) = r.nb else {
-        return vec![(0.0, TAU)];
-    };
+    let Some([a, b]) = r.nb else { return vec![(0.0, TAU)] };
     let (al, be) = (angle(sub(a, r.at)), angle(sub(b, r.at)));
     let mut cuts = [al, (al + PI).rem_euclid(TAU), be, (be + PI).rem_euclid(TAU)];
     cuts.sort_by(f64::total_cmp);
@@ -123,11 +112,7 @@ fn on_segment(p: Point2, q: Point2, c: Point2, rad: f64) -> Vec<Point2> {
         return Vec::new();
     }
     let s = disc.sqrt();
-    [(-b - s) / (2.0 * a), (-b + s) / (2.0 * a)]
-        .into_iter()
-        .filter(|t| (0.0..=1.0).contains(t))
-        .map(|t| Point2::new(p.x + t * d.x, p.y + t * d.y))
-        .collect()
+    [(-b - s) / (2.0 * a), (-b + s) / (2.0 * a)].into_iter().filter(|t| (0.0..=1.0).contains(t)).map(|t| Point2::new(p.x + t * d.x, p.y + t * d.y)).collect()
 }
 
 /// The points where two circles meet.
@@ -140,10 +125,7 @@ fn on_circle(c0: Point2, r0: f64, c1: Point2, r1: f64) -> Vec<Point2> {
     let h = (r0 * r0 - a * a).max(0.0).sqrt();
     let u = Point2::new((c1.x - c0.x) / d, (c1.y - c0.y) / d);
     let m = Point2::new(c0.x + a * u.x, c0.y + a * u.y);
-    vec![
-        Point2::new(m.x - h * u.y, m.y + h * u.x),
-        Point2::new(m.x + h * u.y, m.y - h * u.x),
-    ]
+    vec![Point2::new(m.x - h * u.y, m.y + h * u.x), Point2::new(m.x + h * u.y, m.y - h * u.x)]
 }
 
 /// False when the path parent - root - `m` turns away from the wall at the
@@ -153,9 +135,7 @@ fn on_circle(c0: Point2, r0: f64, c1: Point2, r1: f64) -> Vec<Point2> {
 /// (`docs/decisions/7753-distance-geometry.md`). True about S.
 fn wraps(w: &Walls, i: usize, m: Point2) -> bool {
     let r = &w.roots[i];
-    let (Some(pa), Some([a, b])) = (r.parent, r.nb) else {
-        return true;
-    };
+    let (Some(pa), Some([a, b])) = (r.parent, r.nb) else { return true };
     let u = sub(r.at, w.roots[pa].at);
     // Both neighbours are on one side of the line of the parent: the wall side.
     let side = cross(u, sub(a, r.at)) + cross(u, sub(b, r.at));
@@ -175,11 +155,7 @@ fn arcs(w: &Walls, i: usize, rad: f64, rho: f64, lo: f64, hi: f64, out: &mut Vec
         }
     };
     for &[p, q] in w.edges() {
-        if p.x.max(q.x) >= bb[0]
-            && p.x.min(q.x) <= bb[2]
-            && p.y.max(q.y) >= bb[1]
-            && p.y.min(q.y) <= bb[3]
-        {
+        if p.x.max(q.x) >= bb[0] && p.x.min(q.x) <= bb[2] && p.y.max(q.y) >= bb[1] && p.y.min(q.y) <= bb[3] {
             on_segment(p, q, c, rad).into_iter().for_each(&mut add);
         }
     }
@@ -208,11 +184,7 @@ fn arcs(w: &Walls, i: usize, rad: f64, rho: f64, lo: f64, hi: f64, out: &mut Vec
     }
     cuts.sort_by(f64::total_cmp);
     let eps = REL_EPS * rho.max(1.0);
-    let about = if r.nb.is_some() {
-        About::Vertex
-    } else {
-        About::Seed
-    };
+    let about = if r.nb.is_some() { About::Vertex } else { About::Seed };
     let mut open: Option<(f64, f64)> = None;
     for win in cuts.windows(2) {
         let (a, b) = (win[0], win[1]);
@@ -234,21 +206,9 @@ fn arcs(w: &Walls, i: usize, rad: f64, rho: f64, lo: f64, hi: f64, out: &mut Vec
         match (keep, open.as_mut()) {
             (true, Some(o)) => o.1 = b,
             (true, None) => open = Some((a, b)),
-            (false, Some(_)) => out.extend(open.take().map(|(s, e)| Piece {
-                centre: c,
-                radius: rad,
-                start: s,
-                sweep: e - s,
-                about,
-            })),
+            (false, Some(_)) => out.extend(open.take().map(|(s, e)| Piece { centre: c, radius: rad, start: s, sweep: e - s, about })),
             (false, None) => {}
         }
     }
-    out.extend(open.map(|(s, e)| Piece {
-        centre: c,
-        radius: rad,
-        start: s,
-        sweep: e - s,
-        about,
-    }));
+    out.extend(open.map(|(s, e)| Piece { centre: c, radius: rad, start: s, sweep: e - s, about }));
 }

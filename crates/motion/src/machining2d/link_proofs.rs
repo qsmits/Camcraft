@@ -24,12 +24,7 @@ pub(super) fn through_cut(b: &PathBuilder, a: Point2, s: Point2, z: f64, tool_r:
     let n = (len / (0.25 * tool_r).max(1e-3)).ceil().clamp(1.0, 1e5) as usize;
     (0..=n).all(|k| {
         let t = k as f64 / n as f64;
-        plunge_law::column_cleared(
-            b.moves(),
-            Point2::new(a.x + t * (s.x - a.x), a.y + t * (s.y - a.y)),
-            z,
-            tool_r,
-        )
+        plunge_law::column_cleared(b.moves(), Point2::new(a.x + t * (s.x - a.x), a.y + t * (s.y - a.y)), z, tool_r)
     })
 }
 
@@ -37,13 +32,7 @@ pub(super) fn through_cut(b: &PathBuilder, a: Point2, s: Point2, z: f64, tool_r:
 /// the certified area, crossing none of `cut` (the level's planned
 /// passes and dive links - the verifier's Crossing law). `Err` is the
 /// reason the tally names.
-pub(super) fn link_proof(
-    cen: &Cert<'_>,
-    cut: &[&[Vec<Point2>]],
-    a: Point2,
-    s: Point2,
-    links: &Links,
-) -> Result<(), &'static str> {
+pub(super) fn link_proof(cen: &Cert<'_>, cut: &[&[Vec<Point2>]], a: Point2, s: Point2, links: &Links) -> Result<(), &'static str> {
     if !links.within_stay_down((s.x - a.x).hypot(s.y - a.y)) {
         return Err(TOO_LONG);
     }

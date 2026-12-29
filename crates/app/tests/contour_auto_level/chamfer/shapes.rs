@@ -11,41 +11,22 @@ use super::*;
 
 /// The Auto side the page reads for `items`.
 fn side_of(world: &World, items: &[GeoSel]) -> Option<bool> {
-    camcraft_app::operation::contour_auto_side(
-        world,
-        None,
-        &SrcRef::Selection(items.to_vec()),
-        &chamfer(0.5, true),
-    )
+    camcraft_app::operation::contour_auto_side(world, None, &SrcRef::Selection(items.to_vec()), &chamfer(0.5, true))
 }
 
 /// A 60 x 60 x [0, 10] plate with a 40 x 40 pocket down to Z 5; the
 /// pocket floor holds four Ø18 through bores, one in each quadrant
 /// cell. The four bore rims (about 226 mm) outweigh the floor rim (160 mm).
 fn floor_with_bores() -> Vec<Triangle> {
-    let (outer, pocket) = (
-        rect(-30.0, -30.0, 30.0, 30.0),
-        rect(-20.0, -20.0, 20.0, 20.0),
-    );
+    let (outer, pocket) = (rect(-30.0, -30.0, 30.0, 30.0), rect(-20.0, -20.0, 20.0, 20.0));
     let mut f = Vec::new();
     walls(&outer, 0.0, 10.0, true, &mut f);
     cap(&outer, Some(&pocket), 10.0, true, &mut f);
     cap(&outer, Some(&pocket), 0.0, false, &mut f);
     walls(&pocket, 5.0, 10.0, false, &mut f);
     for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-        let cell = rect(
-            10.0 * x - 10.0,
-            10.0 * y - 10.0,
-            10.0 * x + 10.0,
-            10.0 * y + 10.0,
-        );
-        plate_cell(
-            &cell,
-            Some((&circle((10.0 * x, 10.0 * y), 9.0, 32), 0.0)),
-            0.0,
-            5.0,
-            &mut f,
-        );
+        let cell = rect(10.0 * x - 10.0, 10.0 * y - 10.0, 10.0 * x + 10.0, 10.0 * y + 10.0);
+        plate_cell(&cell, Some((&circle((10.0 * x, 10.0 * y), 9.0, 32), 0.0)), 0.0, 5.0, &mut f);
     }
     f
 }
@@ -77,27 +58,12 @@ fn auto_refuses_a_floor_rim_outweighed_by_its_bores() {
     let bore = |p: &[f64; 3]| (p[0].abs() - 10.0).hypot(p[1].abs() - 10.0) < 9.5;
     let (world, mut h) = chamfer_world(floor_with_bores(), false);
     let items = floor_rings(&world, |p| rim(p) || bore(p));
-    assert_eq!(
-        side_of(&world, &items),
-        None,
-        "the note names no side for the floor rim with its bores"
-    );
+    assert_eq!(side_of(&world, &items), None, "the note names no side for the floor rim with its bores");
     let e = refused(&world, &mut h, items);
-    assert!(
-        e.contains("pick them in separate operations") || e.contains("Side Auto cannot tell"),
-        "{e}"
-    );
+    assert!(e.contains("pick them in separate operations") || e.contains("Side Auto cannot tell"), "{e}");
     let (world, _h) = chamfer_world(floor_with_bores(), false);
-    assert_eq!(
-        side_of(&world, &floor_rings(&world, rim)),
-        Some(true),
-        "the floor rim alone"
-    );
-    assert_eq!(
-        side_of(&world, &floor_rings(&world, bore)),
-        Some(true),
-        "the bores alone"
-    );
+    assert_eq!(side_of(&world, &floor_rings(&world, rim)), Some(true), "the floor rim alone");
+    assert_eq!(side_of(&world, &floor_rings(&world, bore)), Some(true), "the bores alone");
 }
 
 /// A pocket rim alone reads Inside, and with its island too: the island
@@ -111,8 +77,7 @@ fn auto_takes_inside_for_a_pocket_rim_with_or_without_its_island() {
         let (world, mut h) = chamfer_world(island_and_bore(), false);
         let (items, _) = ring(&world, |p| pocket(p) || (both && island(p)));
         assert_eq!(side_of(&world, &items), Some(true), "{tag}");
-        let (_, w) =
-            run(&world, &mut h, items, chamfer(0.5, true)).unwrap_or_else(|e| panic!("{tag}: {e}"));
+        let (_, w) = run(&world, &mut h, items, chamfer(0.5, true)).unwrap_or_else(|e| panic!("{tag}: {e}"));
         assert_eq!(gouges(&w), 0, "{tag}: {w:?}");
     }
 }
@@ -130,8 +95,7 @@ fn auto_takes_outside_for_a_boss_in_a_pocket_in_the_outline() {
     let (world, mut h) = chamfer_world(island_and_bore(), false);
     let items = rings_no_seam(&world, |p| outline(p) || pocket(p) || island(p) || bore(p));
     assert_eq!(side_of(&world, &items), Some(false), "all four rings");
-    let (_, w) = run(&world, &mut h, items, chamfer(0.5, true))
-        .unwrap_or_else(|e| panic!("all four rings: {e}"));
+    let (_, w) = run(&world, &mut h, items, chamfer(0.5, true)).unwrap_or_else(|e| panic!("all four rings: {e}"));
     assert_eq!(gouges(&w), 0, "all four rings: {w:?}");
 }
 
@@ -142,17 +106,9 @@ fn auto_chamfers_a_boss_from_outside() {
     let (world, mut h) = chamfer_world(bossed_base(), false);
     let (items, _) = ring(&world, |p| p[0].abs().max(p[1].abs()) < 10.5);
     assert_eq!(side_of(&world, &items), Some(false), "boss");
-    let (t, w) =
-        run(&world, &mut h, items, chamfer(0.5, true)).unwrap_or_else(|e| panic!("boss: {e}"));
+    let (t, w) = run(&world, &mut h, items, chamfer(0.5, true)).unwrap_or_else(|e| panic!("boss: {e}"));
     assert_eq!(gouges(&w), 0, "boss: {w:?}");
-    band(
-        "boss",
-        &t,
-        &rect(-10.0, -10.0, 10.0, 10.0),
-        false,
-        0.5,
-        false,
-    );
+    band("boss", &t, &rect(-10.0, -10.0, 10.0, 10.0), false, 0.5, false);
 }
 
 /// Strict 8 of the #6414 review (#6176): the selection note "machining
@@ -166,8 +122,5 @@ fn the_chamfer_page_gets_no_bounds_air_note_on_a_bore() {
     let notes = camcraft_app::operation::selection_notes(&world, None, &items, &chamfer(0.5, true));
     assert!(notes.iter().all(|n| !n.contains("bounds air")), "{notes:?}");
     let notes = camcraft_app::operation::selection_notes(&world, None, &items, &auto());
-    assert!(
-        notes.iter().any(|n| n.contains("bounds air")),
-        "the Contour keeps its note: {notes:?}"
-    );
+    assert!(notes.iter().any(|n| n.contains("bounds air")), "the Contour keeps its note: {notes:?}");
 }

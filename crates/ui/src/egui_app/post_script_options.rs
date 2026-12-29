@@ -54,15 +54,14 @@ fn draw_option_row(
     val: &mut OptionValue,
     commit_text_on_change: bool,
 ) -> bool {
-    let ctrl_w = ui
-        .available_width()
-        .min(if commit_text_on_change { 140.0 } else { 72.0 })
-        .max(48.0);
+    let ctrl_w = ui.available_width().min(if commit_text_on_change { 140.0 } else { 72.0 }).max(48.0);
     match &opt.kind {
         OptionKind::Boolean => {
             let mut b = matches!(*val, OptionValue::Bool(true));
             let r = check_row(ui, &opt.title, &mut b);
-            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), b, &opt.title));
+            r.widget_info(|| {
+                WidgetInfo::selected(Role::CheckBox, ui.is_enabled(), b, &opt.title)
+            });
             if !opt.description.is_empty() {
                 hint(ui, &opt.description);
             }
@@ -81,10 +80,7 @@ fn draw_option_row(
             let hi = max.unwrap_or(i64::MAX / 2);
             let changed = prop_row_hint(ui, &opt.title, &opt.description, |ui| {
                 // #5038: the seam's commit policy - focus without typing writes nothing.
-                let r = fields::named(
-                    fields::numeric::add(ui, &mut i, lo..=hi, fields::numeric::Field::new(1.0)),
-                    &opt.title,
-                );
+                let r = fields::named(fields::numeric::add(ui, &mut i, lo..=hi, fields::numeric::Field::new(1.0)), &opt.title);
                 r.changed()
             });
             if changed {
@@ -101,10 +97,7 @@ fn draw_option_row(
             let lo = min.unwrap_or(-1e9);
             let hi = max.unwrap_or(1e9);
             let changed = prop_row_hint(ui, &opt.title, &opt.description, |ui| {
-                let r = fields::named(
-                    fields::numeric::add(ui, &mut f, lo..=hi, fields::numeric::Field::new(0.1)),
-                    &opt.title,
-                );
+                let r = fields::named(fields::numeric::add(ui, &mut f, lo..=hi, fields::numeric::Field::new(0.1)), &opt.title);
                 r.changed()
             });
             if changed {
@@ -120,9 +113,7 @@ fn draw_option_row(
             let multiline = matches!(opt.key.as_str(), "programStartLines" | "programEndLines");
             let edit = |ui: &mut Ui, buf: &mut String, id_opt: Option<egui::Id>| {
                 let widget = if multiline {
-                    let mut w = TextEdit::multiline(buf)
-                        .desired_rows(3)
-                        .desired_width(ctrl_w);
+                    let mut w = TextEdit::multiline(buf).desired_rows(3).desired_width(ctrl_w);
                     if let Some(id) = id_opt {
                         w = w.id(id);
                     }
@@ -248,10 +239,7 @@ pub(super) fn render_draft(
         .iter()
         .any(|opt| values.get(&opt.key) != Some(&opt.default));
     if ui
-        .add_enabled(
-            any_diff || has_overrides,
-            egui::Button::new("Reset to defaults"),
-        )
+        .add_enabled(any_diff || has_overrides, egui::Button::new("Reset to defaults"))
         .clicked()
     {
         for opt in schema {
@@ -275,23 +263,17 @@ pub(super) fn section(ui: &mut Ui, state: &mut State) {
     let mut values = resolved_values(&schema, &stored);
     let mut reset = false;
     let mut changed = false;
-    solidcraft_ui_kit::section(
-        ui,
-        "post-script-options",
-        "Post script options",
-        false,
-        |ui| {
-            changed = render_draft(
-                ui,
-                "post_page",
-                &schema,
-                &mut values,
-                !stored.is_empty(),
-                false,
-                &mut reset,
-            );
-        },
-    );
+    solidcraft_ui_kit::section(ui, "post-script-options", "Post script options", false, |ui| {
+        changed = render_draft(
+            ui,
+            "post_page",
+            &schema,
+            &mut values,
+            !stored.is_empty(),
+            false,
+            &mut reset,
+        );
+    });
     if changed {
         let overrides = if reset {
             BTreeMap::new()

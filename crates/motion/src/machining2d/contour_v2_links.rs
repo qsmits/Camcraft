@@ -30,14 +30,7 @@ pub(super) struct End {
 
 /// The link of kind `kind` from `end` to the plunge point `to` of the next
 /// lap at depth `z`.
-pub(super) fn link(
-    b: &mut PathBuilder,
-    cp: &ContourParams,
-    kind: Link,
-    end: &End,
-    to: Point2,
-    z: f64,
-) {
+pub(super) fn link(b: &mut PathBuilder, cp: &ContourParams, kind: Link, end: &End, to: Point2, z: f64) {
     let a = end.at;
     if kind == Link::KeepDown {
         match stay(cp, end, to, z) {
@@ -54,21 +47,13 @@ pub(super) fn link(
             )),
         }
     }
-    let up = if matches!(kind, Link::Retract | Link::KeepDown) {
-        cp.retract_z
-    } else {
-        cp.clearance_z
-    };
+    let up = if matches!(kind, Link::Retract | Link::KeepDown) { cp.retract_z } else { cp.clearance_z };
     b.push(MoveKind::Rapid, Point3::new(a.x, a.y, up), None);
     b.push(MoveKind::Rapid, Point3::new(to.x, to.y, up), None);
     if up > cp.retract_z {
         b.push(MoveKind::Rapid, Point3::new(to.x, to.y, cp.retract_z), None);
     }
-    b.push(
-        MoveKind::Plunge,
-        Point3::new(to.x, to.y, z),
-        Some(cp.plunge_feed),
-    );
+    b.push(MoveKind::Plunge, Point3::new(to.x, to.y, z), Some(cp.plunge_feed));
 }
 
 /// The proof of a keep-down line from `end` to `to` at the depth of `end`:
@@ -83,20 +68,8 @@ fn stay(cp: &ContourParams, end: &End, to: Point2, z: f64) -> Result<(), &'stati
         return Err(NOT_PROVED);
     }
     let r = cp.tool_diameter * 0.5;
-    let cleared = Region::sweep(&end.cleared, r)
-        .and_then(|u| u.offset(-r))
-        .map_err(|_| NOT_PROVED)?;
-    let out = cleared
-        .clip_polyline(&[a, to], false)
-        .map_err(|_| NOT_PROVED)?;
-    let outside: f64 = out
-        .iter()
-        .flat_map(|s| s.windows(2))
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-        .sum();
-    if outside <= OUTSIDE {
-        Ok(())
-    } else {
-        Err(NOT_PROVED)
-    }
+    let cleared = Region::sweep(&end.cleared, r).and_then(|u| u.offset(-r)).map_err(|_| NOT_PROVED)?;
+    let out = cleared.clip_polyline(&[a, to], false).map_err(|_| NOT_PROVED)?;
+    let outside: f64 = out.iter().flat_map(|s| s.windows(2)).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum();
+    if outside <= OUTSIDE { Ok(()) } else { Err(NOT_PROVED) }
 }

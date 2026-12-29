@@ -64,22 +64,16 @@ fn program_stocks(world: &World, ops: &[Operation]) -> Vec<Entity> {
         }
     }
     if contexts.is_empty() {
-        contexts.push(crate::setup::effective(
-            world,
-            crate::setup::active(world).as_deref(),
-        ));
+        contexts.push(crate::setup::effective(world, crate::setup::active(world).as_deref()));
     }
     contexts
         .iter()
         .filter(|c| {
             !c.as_deref().is_some_and(|s| {
-                crate::setup_stock::effective(world, s)
-                    == Some(crate::setup_stock::StockSource::FromPrevious)
+                crate::setup_stock::effective(world, s) == Some(crate::setup_stock::StockSource::FromPrevious)
             })
         })
-        .filter_map(|c| {
-            model::find_by_name(world, &crate::setup::stock_entity_name(world, c.as_deref()))
-        })
+        .filter_map(|c| model::find_by_name(world, &crate::setup::stock_entity_name(world, c.as_deref())))
         .collect()
 }
 
@@ -98,22 +92,14 @@ fn mark_of(world: &World, stock: &Entity) -> Option<(String, Mark)> {
     let Some(StockShape::FromModel { source }) = model::stock_def_of(world, stock) else {
         return None;
     };
-    let Some(mark) = stock
-        .entity_view(world)
-        .try_get::<&StockSourceOnly>(|f| f.clone())
-    else {
+    let Some(mark) = stock.entity_view(world).try_get::<&StockSourceOnly>(|f| f.clone()) else {
         return Some((source, Mark::None));
     };
     if mark.source != source {
         return Some((source, Mark::None));
     }
-    let now =
-        model::find_by_name(world, &source).and_then(|m| crate::stock_print::print_of(world, &m));
-    let state = if now == Some(mark.print) {
-        Mark::Holds
-    } else {
-        Mark::Void
-    };
+    let now = model::find_by_name(world, &source).and_then(|m| crate::stock_print::print_of(world, &m));
+    let state = if now == Some(mark.print) { Mark::Holds } else { Mark::Void };
     Some((source, state))
 }
 
@@ -129,12 +115,10 @@ fn source_of(world: &World, stock: &Entity) -> Option<(String, bool)> {
 #[must_use]
 pub fn void_note(world: &World) -> Option<String> {
     let ops = all_ops(world);
-    program_stocks(world, &ops)
-        .iter()
-        .find_map(|stock| match mark_of(world, stock) {
-            Some((source, Mark::Void)) => Some(void_text(&source)),
-            _ => None,
-        })
+    program_stocks(world, &ops).iter().find_map(|stock| match mark_of(world, stock) {
+        Some((source, Mark::Void)) => Some(void_text(&source)),
+        _ => None,
+    })
 }
 
 fn void_text(source: &str) -> String {
@@ -231,9 +215,7 @@ pub fn has_judged_part(world: &World) -> bool {
 
 /// Is `at` inside the model's world bounds (1 mm slack)?
 fn near(world: &World, entity: &Entity, at: Point3) -> bool {
-    let Some(tris) = model::world_facets(world, entity) else {
-        return false;
-    };
+    let Some(tris) = model::world_facets(world, entity) else { return false };
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
     for p in tris.iter().flat_map(|t| [t.a, t.b, t.c]) {
@@ -242,10 +224,7 @@ fn near(world: &World, entity: &Entity, at: Point3) -> bool {
             hi[k] = hi[k].max(v);
         }
     }
-    [at.x, at.y, at.z]
-        .into_iter()
-        .enumerate()
-        .all(|(k, v)| v >= lo[k] - 1.0 && v <= hi[k] + 1.0)
+    [at.x, at.y, at.z].into_iter().enumerate().all(|(k, v)| v >= lo[k] - 1.0 && v <= hi[k] + 1.0)
 }
 
 /// One plain sentence for a gouge refusal at `at` when the gouged model is
@@ -259,17 +238,9 @@ pub fn gouge_hint(world: &World, at: Option<Point3>) -> Option<String> {
     let ops = all_ops(world);
     let skip = stock_only_model(world);
     for stock in program_stocks(world, &ops) {
-        let Some((source, marked)) = source_of(world, &stock) else {
-            continue;
-        };
-        let Some(e) = model::find_by_name(world, &source) else {
-            continue;
-        };
-        if skip == Some(e)
-            || !model::is_model(world, &e)
-            || model::is_fixture(world, &e)
-            || !near(world, &e, at)
-        {
+        let Some((source, marked)) = source_of(world, &stock) else { continue };
+        let Some(e) = model::find_by_name(world, &source) else { continue };
+        if skip == Some(e) || !model::is_model(world, &e) || model::is_fixture(world, &e) || !near(world, &e, at) {
             continue;
         }
         if ops.iter().any(|op| names(op, &source)) {
@@ -305,8 +276,7 @@ pub(crate) fn incoming_stock_source(world: &World, setup: Option<&str>) -> Optio
     if model::find_by_name(world, &source) != Some(source_entity) {
         return None;
     }
-    let acknowledged = stock
-        .entity_view(world)
+    let acknowledged = stock.entity_view(world)
         .try_get::<&StockSourceOnly>(|mark| mark.incoming_stock_print)
         .flatten()?;
     (crate::stock_print::print_of(world, &stock) == Some(acknowledged)).then_some(source)

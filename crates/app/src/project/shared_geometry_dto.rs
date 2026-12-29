@@ -48,10 +48,7 @@ pub struct SharedGeometryDto {
 }
 
 /// Collect a geometry payload, `None` on every other entity.
-pub(super) fn collect(
-    world: &World,
-    entity: &flecs_ecs::prelude::Entity,
-) -> Option<SharedGeometryDto> {
+pub(super) fn collect(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<SharedGeometryDto> {
     shared_geometry::definition_of(world, entity).map(|def| SharedGeometryDto {
         label: def.label,
         order: def.order,

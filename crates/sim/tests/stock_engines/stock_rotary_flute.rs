@@ -19,12 +19,10 @@
 //! Gate map (M4.4): covers stock_sim::field_rotary (rotary_chords_law,
 //! simulate_rotary_bounded, the flute_shift stat).
 
-use camcraft_sim::cl::{Move, MoveKind, angles_to_axis, axis_to_angles};
+use camcraft_sim::cl::{angles_to_axis, axis_to_angles, Move, MoveKind};
 use camcraft_sim::geometry::{Point3, Triangle};
-use camcraft_sim::stock::{StockShape, stock_mesh};
-use camcraft_sim::stock_sim::{
-    Backend, ChordLaw, FIELD_BAND, FIELD_VERDICT_EPS, SimOp, Stock, rotary_chords_law,
-};
+use camcraft_sim::stock::{stock_mesh, StockShape};
+use camcraft_sim::stock_sim::{rotary_chords_law, Backend, ChordLaw, SimOp, Stock, FIELD_BAND, FIELD_VERDICT_EPS};
 use camcraft_sim::verify::RotaryAxis;
 
 const CELL: f64 = 0.5;
@@ -45,23 +43,13 @@ const COARSE: usize = 50;
 const FLUTE: f64 = 60.0;
 
 fn axis() -> RotaryAxis {
-    RotaryAxis {
-        origin: Point3::ZERO,
-        dir: [1.0, 0.0, 0.0],
-    }
+    RotaryAxis { origin: Point3::ZERO, dir: [1.0, 0.0, 0.0] }
 }
 
 fn bar() -> Stock {
-    let standing = stock_mesh(&StockShape::Cylinder {
-        diameter: 2.0 * BAR_R,
-        height: BAR_L,
-    })
-    .expect("the bar meshes");
+    let standing = stock_mesh(&StockShape::Cylinder { diameter: 2.0 * BAR_R, height: BAR_L }).expect("the bar meshes");
     let s = |p: Point3| Point3::new(p.z, p.x, p.y);
-    let laid: Vec<Triangle> = standing
-        .iter()
-        .map(|t| Triangle::new(s(t.a), s(t.b), s(t.c)))
-        .collect();
+    let laid: Vec<Triangle> = standing.iter().map(|t| Triangle::new(s(t.a), s(t.b), s(t.c))).collect();
     Stock::from_facets(Backend::Field { band: FIELD_BAND }, &laid, CELL).expect("the laid bar")
 }
 
@@ -77,58 +65,25 @@ fn tip(deg: f64) -> Point3 {
 
 fn program() -> Vec<Move> {
     vec![
-        Move {
-            rotary: None,
-            kind: MoveKind::Rapid,
-            from: tip(FROM_DEG),
-            to: tip(FROM_DEG),
-            feed: None,
-            arc: None,
-            axis: Some(radial(FROM_DEG)),
-        },
-        Move {
-            rotary: None,
-            kind: MoveKind::Feed,
-            from: tip(FROM_DEG),
-            to: tip(TO_DEG),
-            feed: Some(300.0),
-            arc: None,
-            axis: Some(radial(TO_DEG)),
-        },
+        Move { rotary: None, kind: MoveKind::Rapid, from: tip(FROM_DEG), to: tip(FROM_DEG), feed: None, arc: None, axis: Some(radial(FROM_DEG)) },
+        Move { rotary: None, kind: MoveKind::Feed, from: tip(FROM_DEG), to: tip(TO_DEG), feed: Some(300.0), arc: None, axis: Some(radial(TO_DEG)) },
     ]
 }
 
 fn op(moves: &[Move]) -> [SimOp<'_>; 1] {
-    [SimOp {
-        moves,
-        radius: R,
-        ball: false,
-        cone: None,
-        corner: None,
-    }]
+    [SimOp { moves, radius: R, ball: false, cone: None, corner: None }]
 }
 
 /// The brute-force reference: the flat tool at `N_REF + 1` samples of
 /// the controller's lerp.
 fn samples() -> Vec<(Point3, [f64; 3])> {
-    let (la, lb) = (
-        axis_to_angles(radial(FROM_DEG)),
-        axis_to_angles(radial(TO_DEG)),
-    );
+    let (la, lb) = (axis_to_angles(radial(FROM_DEG)), axis_to_angles(radial(TO_DEG)));
     let (a, b) = (tip(FROM_DEG), tip(TO_DEG));
     (0..=N_REF)
         .map(|k| {
             let s = k as f64 / N_REF as f64;
-            let l = [
-                la[0] + (lb[0] - la[0]) * s,
-                la[1] + (lb[1] - la[1]) * s,
-                0.0,
-            ];
-            let p = Point3::new(
-                a.x + (b.x - a.x) * s,
-                a.y + (b.y - a.y) * s,
-                a.z + (b.z - a.z) * s,
-            );
+            let l = [la[0] + (lb[0] - la[0]) * s, la[1] + (lb[1] - la[1]) * s, 0.0];
+            let p = Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s);
             (p, angles_to_axis(l).expect("a finite pose"))
         })
         .collect()
@@ -140,15 +95,9 @@ fn law(cs: &[(Point3, [f64; 3])], p: Point3) -> f64 {
     for (c, a) in cs {
         let w = [p.x - c.x, p.y - c.y, p.z - c.z];
         let t = w[0] * a[0] + w[1] * a[1] + w[2] * a[2];
-        let rho = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2] - t * t)
-            .max(0.0)
-            .sqrt();
+        let rho = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2] - t * t).max(0.0).sqrt();
         let (dr, dt) = (rho - R, (-t).max(t - FLUTE));
-        let d = if dr > 0.0 || dt > 0.0 {
-            dr.max(0.0).hypot(dt.max(0.0))
-        } else {
-            dr.max(dt)
-        };
+        let d = if dr > 0.0 || dt > 0.0 { dr.max(0.0).hypot(dt.max(0.0)) } else { dr.max(dt) };
         best = best.min(d);
     }
     best
@@ -181,11 +130,7 @@ fn misses(f: &Stock, cs: &[(Point3, [f64; 3])], margin: f64) -> (usize, f64) {
     for k in -n..=n {
         for j in -n..=n {
             for i in ((STATION - R - 1.5) / h) as i32..=((STATION + R + 1.5) / h) as i32 {
-                let p = Point3::new(
-                    (i as f64 + 0.5) * h,
-                    (j as f64 + 0.5) * h,
-                    (k as f64 + 0.5) * h,
-                );
+                let p = Point3::new((i as f64 + 0.5) * h, (j as f64 + 0.5) * h, (k as f64 + 0.5) * h);
                 if p.y.hypot(p.z) >= BAR_R - CELL || p.y.hypot(p.z) < TIP_RHO - 2.0 {
                     continue;
                 }
@@ -210,63 +155,38 @@ fn misses(f: &Stock, cs: &[(Point3, [f64; 3])], margin: f64) -> (usize, f64) {
 #[test]
 fn the_stated_flute_shift_bounds_the_chorded_sweep_both_ways() {
     let mut f = bar();
-    let stats = f
-        .simulate_rotary(&op(&program()), &axis(), POSE_TOL)
-        .expect("the field chords the turn");
+    let stats = f.simulate_rotary(&op(&program()), &axis(), POSE_TOL).expect("the field chords the turn");
     let cs = samples();
     let eps = ref_err() + FIELD_VERDICT_EPS;
     let bound = stats.center_sag + stats.flute_shift + eps;
     println!(
         "flute bound (unenforced): {} sub-chords, half-angle {:.3e}, center sag {:.3e}, flute shift {:.3e}, ref err {:.3e}",
-        stats.sub_chords,
-        stats.half_angle,
-        stats.center_sag,
-        stats.flute_shift,
-        ref_err()
+        stats.sub_chords, stats.half_angle, stats.center_sag, stats.flute_shift, ref_err()
     );
-    assert!(
-        stats.flute_shift > 0.0 && stats.center_sag == 0.0,
-        "a flat tool: exact tip, the flute carries the error"
-    );
+    assert!(stats.flute_shift > 0.0 && stats.center_sag == 0.0, "a flat tool: exact tip, the flute carries the error");
     let (checked, worst) = misses(&f, &cs, bound);
     println!("  past the stated bound {bound:.3e}: {checked} points, worst miss {worst:.3e}");
     assert!(checked > 10_000, "fixture: the lattice must cover the band");
     assert_eq!(worst, 0.0, "a sign miss past the stated flute bound");
     // Not vacuous: at the chord sag's class alone, the flute is off.
     let (_, worst_sag) = misses(&f, &cs, POSE_TOL + eps);
-    println!(
-        "  past the sag class {:.3e} alone: worst miss {worst_sag:.3e}",
-        POSE_TOL + eps
-    );
-    assert!(
-        worst_sag > POSE_TOL + eps,
-        "the flute rotation must show past the sag class, or the bound is untested"
-    );
+    println!("  past the sag class {:.3e} alone: worst miss {worst_sag:.3e}", POSE_TOL + eps);
+    assert!(worst_sag > POSE_TOL + eps, "the flute rotation must show past the sag class, or the bound is untested");
     assert!(worst_sag <= bound);
 }
 
 #[test]
 fn an_enforced_flute_tolerance_buys_the_flank_its_class() {
     const FLUTE_TOL: f64 = 0.05;
-    let free = bar()
-        .simulate_rotary(&op(&program()), &axis(), POSE_TOL)
-        .expect("unbounded");
+    let free = bar().simulate_rotary(&op(&program()), &axis(), POSE_TOL).expect("unbounded");
     let mut f = bar();
-    let stats = f
-        .simulate_rotary_bounded(&op(&program()), &axis(), POSE_TOL, Some(FLUTE_TOL))
-        .expect("bounded");
+    let stats = f.simulate_rotary_bounded(&op(&program()), &axis(), POSE_TOL, Some(FLUTE_TOL)).expect("bounded");
     println!(
         "flute bound (enforced {FLUTE_TOL}): {} sub-chords (unbounded {}), flute shift {:.3e} (unbounded {:.3e})",
         stats.sub_chords, free.sub_chords, stats.flute_shift, free.flute_shift
     );
-    assert!(
-        stats.flute_shift <= FLUTE_TOL,
-        "the enforced law holds its own tolerance"
-    );
-    assert!(
-        free.flute_shift > FLUTE_TOL && stats.sub_chords > free.sub_chords,
-        "fixture: the tolerance must bind"
-    );
+    assert!(stats.flute_shift <= FLUTE_TOL, "the enforced law holds its own tolerance");
+    assert!(free.flute_shift > FLUTE_TOL && stats.sub_chords > free.sub_chords, "fixture: the tolerance must bind");
     let cs = samples();
     let bound = FLUTE_TOL + ref_err() + FIELD_VERDICT_EPS;
     let (checked, worst) = misses(&f, &cs, bound);
@@ -277,42 +197,17 @@ fn an_enforced_flute_tolerance_buys_the_flank_its_class() {
 
 #[test]
 fn the_flute_law_refuses_nonsense_and_caps_by_name() {
-    let base = ChordLaw {
-        r: R,
-        shank: 50.0,
-        pose_tol: POSE_TOL,
-        ball: false,
-        flute_tol: Some(0.0),
-        reach: None,
-    };
-    assert!(
-        rotary_chords_law(&program(), &axis(), &base).is_err(),
-        "a zero flute tolerance is refused"
-    );
-    let nan = ChordLaw {
-        flute_tol: Some(f64::NAN),
-        ..base
-    };
-    assert!(
-        rotary_chords_law(&program(), &axis(), &nan).is_err(),
-        "a NaN flute tolerance is refused"
-    );
-    let fine = ChordLaw {
-        flute_tol: Some(1e-9),
-        ..base
-    };
+    let base = ChordLaw { r: R, shank: 50.0, pose_tol: POSE_TOL, ball: false, flute_tol: Some(0.0), reach: None };
+    assert!(rotary_chords_law(&program(), &axis(), &base).is_err(), "a zero flute tolerance is refused");
+    let nan = ChordLaw { flute_tol: Some(f64::NAN), ..base };
+    assert!(rotary_chords_law(&program(), &axis(), &nan).is_err(), "a NaN flute tolerance is refused");
+    let fine = ChordLaw { flute_tol: Some(1e-9), ..base };
     let e = rotary_chords_law(&program(), &axis(), &fine).expect_err("past the cap");
     assert!(e.to_string().contains("refused, never coarsened"), "{e}");
     // No reach box: the shank plus the radius is the flute's length.
-    let open = ChordLaw {
-        flute_tol: None,
-        ..base
-    };
+    let open = ChordLaw { flute_tol: None, ..base };
     let (_, st) = rotary_chords_law(&program(), &axis(), &open).expect("chords");
     let want = (50.0f64 + R) * 2.0 * (0.5 * st.half_angle).sin();
-    assert!(
-        (st.flute_shift - want).abs() <= 1e-12,
-        "{} vs {want}",
-        st.flute_shift
-    );
+    assert!((st.flute_shift - want).abs() <= 1e-12, "{} vs {want}", st.flute_shift);
 }
+

@@ -69,17 +69,11 @@ pub fn setup_problem(world: &World, declared: Option<&str>) -> Option<String> {
 /// resulting WCS +Z axis tilts off the machine's +Z, steering the user
 /// to Part alignment on the Setup page instead.
 #[must_use]
-pub fn align_321_tilt_problem(
-    world: &World,
-    declared: Option<&str>,
-    axis_z: [f64; 3],
-) -> Option<String> {
+pub fn align_321_tilt_problem(world: &World, declared: Option<&str>, axis_z: [f64; 3]) -> Option<String> {
     if crate::machine::kind_of_setup(world, declared) != crate::machine::Kind::Mill {
         return None;
     }
-    let angle = (axis_z[0] * axis_z[0] + axis_z[1] * axis_z[1])
-        .sqrt()
-        .atan2(axis_z[2]);
+    let angle = (axis_z[0] * axis_z[0] + axis_z[1] * axis_z[1]).sqrt().atan2(axis_z[2]);
     if !(angle.is_finite() && angle > TILT_TOL_RAD) {
         return None;
     }

@@ -14,18 +14,11 @@ fn the_issue_s_holed_block_refuses_the_plunge_upright_and_on_the_plane() {
     // (d4) reading refuses it by name - upright and on the B90 plane,
     // 2D Pocket and 2D Offset. These pins go red with the readings off.
     for tilted in [false, true] {
-        let (world, _h) = if tilted {
-            world_holed_tilted()
-        } else {
-            world_holed()
-        };
+        let (world, _h) = if tilted { world_holed_tilted() } else { world_holed() };
         let tilt = tilted.then(tilt90);
         for p in [pocket(14.0, 16.0, tilt), offset(14.0, tilt)] {
-            let (path, w) = generate(&world, NC, p).unwrap_or_else(|e| {
-                panic!(
-                    "the no-stock job must generate; the refusal is a warning, not an error: {e}"
-                )
-            });
+            let (path, w) = generate(&world, NC, p)
+                .unwrap_or_else(|e| panic!("the no-stock job must generate; the refusal is a warning, not an error: {e}"));
             assert!(
                 !centre_cut_plunges(&w).is_empty(),
                 "the holed block's straight feed into part metal above Top of Part must be refused by name (#9441): {w:?}"
@@ -33,9 +26,7 @@ fn the_issue_s_holed_block_refuses_the_plunge_upright_and_on_the_plane() {
             if !tilted {
                 let straight = straight_feeds_through_band(&path, 14.0, 15.0);
                 assert!(
-                    straight
-                        .iter()
-                        .any(|m| (m.from.x - 10.2).abs() < 0.01 && (m.from.y + 6.2).abs() < 0.01),
+                    straight.iter().any(|m| (m.from.x - 10.2).abs() < 0.01 && (m.from.y + 6.2).abs() < 0.01),
                     "the planner makes the feed at the point the issue names and the law refuses it: {straight:?}"
                 );
             }
@@ -58,11 +49,7 @@ fn the_true_top_refuses_zigzag_but_not_offset_rings_on_the_holed_block() {
     // reviewer's fallback path (the decision file records this).
     let (world, _h) = world_holed();
     for (what, params, refused) in [
-        (
-            "zigzag",
-            pocket_with(PocketStrategy::Zigzag, 15.0, 17.0, None),
-            true,
-        ),
+        ("zigzag", pocket_with(PocketStrategy::Zigzag, 15.0, 17.0, None), true),
         ("offset rings", pocket(15.0, 17.0, None), false),
     ] {
         let (path, w) = generate(&world, NC, params)
@@ -94,31 +81,15 @@ fn the_tilted_refusal_names_the_move_of_the_returned_path() {
     let (path, w) = generate(&world, NC, pocket(14.0, 16.0, Some(tilt90())))
         .unwrap_or_else(|e| panic!("the tilted job must generate: {e}"));
     let found = centre_cut_plunges(&w);
-    assert!(
-        !found.is_empty(),
-        "the feed into the metal band must be convicted on the plane: {w:?}"
-    );
+    assert!(!found.is_empty(), "the feed into the metal band must be convicted on the plane: {w:?}");
     for w in found {
-        let Warning::CenterCutPlunge { at } = *w else {
-            unreachable!()
-        };
-        let m = path.moves.get(at).unwrap_or_else(|| {
-            panic!(
-                "the convicted move {at} must exist on the returned path ({} moves)",
-                path.moves.len()
-            )
-        });
-        assert!(
-            m.arc.is_none(),
-            "move {at} must be the straight feed, not a chord: {m:?}"
-        );
+        let Warning::CenterCutPlunge { at } = *w else { unreachable!() };
+        let m = path.moves.get(at).unwrap_or_else(|| panic!("the convicted move {at} must exist on the returned path ({} moves)", path.moves.len()));
+        assert!(m.arc.is_none(), "move {at} must be the straight feed, not a chord: {m:?}");
         assert!(
             (m.from.y - m.to.y).abs() < 1e-6 && (m.from.z - m.to.z).abs() < 1e-6,
             "move {at} must hold y and z (the B90 tool axis is world X): {m:?}"
         );
-        assert!(
-            m.to.x < m.from.x,
-            "move {at} must descend in world X: {m:?}"
-        );
+        assert!(m.to.x < m.from.x, "move {at} must descend in world X: {m:?}");
     }
 }

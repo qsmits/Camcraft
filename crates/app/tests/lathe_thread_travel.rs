@@ -10,9 +10,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{self, parse_mch};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -34,12 +32,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..16 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -78,33 +71,13 @@ fn threaded() -> Mesh {
 fn thread_on(mch: &str) -> World {
     let world = new_world();
     let mut h = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -16.0),
-        ..Location::default()
-    };
-    let cmd = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 12.0,
-            height: 56.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    let cmd = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 56.0 }, at);
     h.execute(&world, cmd.expect("bar stock"));
     let m = parse_mch(mch).expect("machine parses");
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(m)).expect("lathe"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "TD-1732-60")
-        .map(|(_, t)| t)
-        .expect("insert");
-    h.execute(
-        &world,
-        AddTool::new(&world, "TD-1732-60", tool).expect("tool"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(m)).expect("lathe"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "TD-1732-60").map(|(_, t)| t).expect("insert");
+    h.execute(&world, AddTool::new(&world, "TD-1732-60", tool).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("bar", threaded()));
     let params = OpParams::Threading {
         tolerance: 0.05,
@@ -121,21 +94,8 @@ fn thread_on(mch: &str) -> World {
         thread_spec: None,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "TH1",
-            "TD-1732-60",
-            SrcRef::Entity("bar".into()),
-            params,
-        )
-        .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "TH1").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "TH1", "TD-1732-60", SrcRef::Entity("bar".into()), params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "TH1").expect("generate"));
     world
 }
 
@@ -143,11 +103,7 @@ fn travel_problems(world: &World) -> Vec<String> {
     let (_, m) = machine::of(world);
     let m = m.expect("a mounted machine");
     let check = machine::check_document(world, &m).expect("the check runs");
-    check
-        .problems
-        .into_iter()
-        .filter(|p| p.contains("stroke is"))
-        .collect()
+    check.problems.into_iter().filter(|p| p.contains("stroke is")).collect()
 }
 
 fn builtin_lathe() -> &'static str {
@@ -158,10 +114,7 @@ fn builtin_lathe() -> &'static str {
 fn a_thread_passes_the_built_in_lathe() {
     let world = thread_on(builtin_lathe());
     let p = travel_problems(&world);
-    assert!(
-        p.is_empty(),
-        "the spindle-arc antipode is not a slide position: {p:?}"
-    );
+    assert!(p.is_empty(), "the spindle-arc antipode is not a slide position: {p:?}");
 }
 
 #[test]
@@ -172,8 +125,6 @@ fn a_real_over_travel_on_a_lathe_is_still_refused() {
     assert_ne!(short, builtin_lathe(), "fixture: the X band was rewritten");
     let world = thread_on(&short);
     let p = travel_problems(&world);
-    assert!(
-        p.iter().any(|l| l.contains(" in X")),
-        "a radius past the X stroke is refused by name: {p:?}"
-    );
+    assert!(p.iter().any(|l| l.contains(" in X")), "a radius past the X stroke is refused by name: {p:?}");
 }
+

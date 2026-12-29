@@ -22,30 +22,17 @@ pub struct Want {
 }
 
 pub fn line(line: usize, from: (f64, f64), to: (f64, f64)) -> Want {
-    Want {
-        line,
-        from,
-        to,
-        arc: None,
-    }
+    Want { line, from, to, arc: None }
 }
 
 pub fn arc(line: usize, from: (f64, f64), to: (f64, f64), centre: (f64, f64), ccw: bool) -> Want {
-    Want {
-        line,
-        from,
-        to,
-        arc: Some((centre, ccw)),
-    }
+    Want { line, from, to, arc: Some((centre, ccw)) }
 }
 
 /// Options with the `D` registers `(number, radius mm)`.
 pub fn with_d(registers: &[(u32, f64)]) -> ParseOptions {
     ParseOptions {
-        cutter_radii: CutterRadii {
-            d_registers: registers.to_vec(),
-            tool_radii: Vec::new(),
-        },
+        cutter_radii: CutterRadii { d_registers: registers.to_vec(), tool_radii: Vec::new() },
         ..Default::default()
     }
 }
@@ -69,33 +56,16 @@ pub fn assert_centre_path(p: &ParsedProgram, first: usize, last: usize, want: &[
     let got = moves_between(p, first, last);
     let show: Vec<String> = got
         .iter()
-        .map(|(l, m)| {
-            format!(
-                "L{l} ({:.4},{:.4})->({:.4},{:.4}) arc {:?}",
-                m.from.x, m.from.y, m.to.x, m.to.y, m.arc
-            )
-        })
+        .map(|(l, m)| format!("L{l} ({:.4},{:.4})->({:.4},{:.4}) arc {:?}", m.from.x, m.from.y, m.to.x, m.to.y, m.arc))
         .collect();
-    assert_eq!(
-        got.len(),
-        want.len(),
-        "move count on lines {first}..={last}: {show:#?}"
-    );
+    assert_eq!(got.len(), want.len(), "move count on lines {first}..={last}: {show:#?}");
     for (i, ((l, m), w)) in got.iter().zip(want).enumerate() {
         assert_eq!(*l, w.line, "move {i} line: {show:#?}");
-        assert!(
-            near(w.from, m.from) && near(w.to, m.to),
-            "move {i} ends: want {:?}->{:?}, {show:#?}",
-            w.from,
-            w.to
-        );
+        assert!(near(w.from, m.from) && near(w.to, m.to), "move {i} ends: want {:?}->{:?}, {show:#?}", w.from, w.to);
         match (w.arc, m.arc) {
             (None, None) => {}
             (Some((c, ccw)), Some(a)) => {
-                assert!(
-                    (c.0 - a.center.x).abs() <= TOL && (c.1 - a.center.y).abs() <= TOL,
-                    "move {i} centre: {show:#?}"
-                );
+                assert!((c.0 - a.center.x).abs() <= TOL && (c.1 - a.center.y).abs() <= TOL, "move {i} centre: {show:#?}");
                 assert_eq!(ccw, a.ccw, "move {i} sense: {show:#?}");
             }
             _ => panic!("move {i}: arc kind differs: {show:#?}"),
@@ -119,20 +89,15 @@ X10.
 G40 X10. Y5.
 M30";
     let p = parse_in_time(nc, &with_d(&[(1, 2.0)])).expect("pocket wall under G41");
-    assert_centre_path(
-        &p,
-        3,
-        9,
-        &[
-            line(3, (10.0, 5.0), (10.0, 2.0)),
-            line(4, (10.0, 2.0), (18.0, 2.0)),
-            line(5, (18.0, 2.0), (18.0, 18.0)),
-            line(6, (18.0, 18.0), (2.0, 18.0)),
-            line(7, (2.0, 18.0), (2.0, 2.0)),
-            line(8, (2.0, 2.0), (10.0, 2.0)),
-            line(9, (10.0, 2.0), (10.0, 5.0)),
-        ],
-    );
+    assert_centre_path(&p, 3, 9, &[
+        line(3, (10.0, 5.0), (10.0, 2.0)),
+        line(4, (10.0, 2.0), (18.0, 2.0)),
+        line(5, (18.0, 2.0), (18.0, 18.0)),
+        line(6, (18.0, 18.0), (2.0, 18.0)),
+        line(7, (2.0, 18.0), (2.0, 2.0)),
+        line(8, (2.0, 2.0), (10.0, 2.0)),
+        line(9, (10.0, 2.0), (10.0, 5.0)),
+    ]);
 }
 
 /// An island: a 10 x 10 square, counter-clockwise, G42 (the cutter on the outside).
@@ -151,30 +116,22 @@ X5.
 G40 X5. Y-5.
 M30";
     let p = parse_in_time(nc, &with_d(&[(2, 1.0)])).expect("island under G42");
-    assert_centre_path(
-        &p,
-        3,
-        9,
-        &[
-            line(3, (5.0, -5.0), (5.0, -1.0)),
-            line(4, (5.0, -1.0), (10.0, -1.0)),
-            arc(4, (10.0, -1.0), (11.0, 0.0), (10.0, 0.0), true),
-            line(5, (11.0, 0.0), (11.0, 10.0)),
-            arc(5, (11.0, 10.0), (10.0, 11.0), (10.0, 10.0), true),
-            line(6, (10.0, 11.0), (0.0, 11.0)),
-            arc(6, (0.0, 11.0), (-1.0, 10.0), (0.0, 10.0), true),
-            line(7, (-1.0, 10.0), (-1.0, 0.0)),
-            arc(7, (-1.0, 0.0), (0.0, -1.0), (0.0, 0.0), true),
-            line(8, (0.0, -1.0), (5.0, -1.0)),
-            line(9, (5.0, -1.0), (5.0, -5.0)),
-        ],
-    );
+    assert_centre_path(&p, 3, 9, &[
+        line(3, (5.0, -5.0), (5.0, -1.0)),
+        line(4, (5.0, -1.0), (10.0, -1.0)),
+        arc(4, (10.0, -1.0), (11.0, 0.0), (10.0, 0.0), true),
+        line(5, (11.0, 0.0), (11.0, 10.0)),
+        arc(5, (11.0, 10.0), (10.0, 11.0), (10.0, 10.0), true),
+        line(6, (10.0, 11.0), (0.0, 11.0)),
+        arc(6, (0.0, 11.0), (-1.0, 10.0), (0.0, 10.0), true),
+        line(7, (-1.0, 10.0), (-1.0, 0.0)),
+        arc(7, (-1.0, 0.0), (0.0, -1.0), (0.0, 0.0), true),
+        line(8, (0.0, -1.0), (5.0, -1.0)),
+        line(9, (5.0, -1.0), (5.0, -5.0)),
+    ]);
     let span = &p.sections[0].toolpath.comps;
     assert_eq!(span.len(), 1, "one compensated span");
-    assert_eq!(
-        (span[0].side, span[0].radius, span[0].wear),
-        (CompSide::Right, 1.0, false)
-    );
+    assert_eq!((span[0].side, span[0].radius, span[0].wear), (CompSide::Right, 1.0, false));
     assert!(span[0].is_sane(&p.sections[0].toolpath.moves));
 }
 
@@ -193,19 +150,14 @@ G40 X30.
 M30";
     let p = parse_in_time(nc, &with_d(&[(1, 2.0)])).expect("line and arc corners");
     let x = 20.0 - 140.0_f64.sqrt();
-    assert_centre_path(
-        &p,
-        3,
-        7,
-        &[
-            line(3, (0.0, -5.0), (0.0, 2.0)),
-            line(4, (0.0, 2.0), (x, 2.0)),
-            arc(5, (x, 2.0), (20.0, 12.0), (20.0, 0.0), false),
-            arc(5, (20.0, 12.0), (22.0, 10.0), (20.0, 10.0), false),
-            line(6, (22.0, 10.0), (22.0, -5.0)),
-            line(7, (22.0, -5.0), (30.0, -5.0)),
-        ],
-    );
+    assert_centre_path(&p, 3, 7, &[
+        line(3, (0.0, -5.0), (0.0, 2.0)),
+        line(4, (0.0, 2.0), (x, 2.0)),
+        arc(5, (x, 2.0), (20.0, 12.0), (20.0, 0.0), false),
+        arc(5, (20.0, 12.0), (22.0, 10.0), (20.0, 10.0), false),
+        line(6, (22.0, 10.0), (22.0, -5.0)),
+        line(7, (22.0, -5.0), (30.0, -5.0)),
+    ]);
 }
 
 /// Arc to arc, G41: the inside corner is the intersection of the circle about (0, 0) of
@@ -222,17 +174,12 @@ G1 G40 X-10. Y-10.
 M30";
     let p = parse_in_time(nc, &with_d(&[(1, 2.0)])).expect("arc to arc inside");
     let x = 23.0_f64.sqrt() - 3.0;
-    assert_centre_path(
-        &p,
-        3,
-        6,
-        &[
-            line(3, (20.0, 0.0), (8.0, 0.0)),
-            arc(4, (8.0, 0.0), (x, x + 6.0), (0.0, 0.0), true),
-            arc(5, (x, x + 6.0), (-10.0, -2.0), (-10.0, 10.0), false),
-            line(6, (-10.0, -2.0), (-10.0, -10.0)),
-        ],
-    );
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (20.0, 0.0), (8.0, 0.0)),
+        arc(4, (8.0, 0.0), (x, x + 6.0), (0.0, 0.0), true),
+        arc(5, (x, x + 6.0), (-10.0, -2.0), (-10.0, 10.0), false),
+        line(6, (-10.0, -2.0), (-10.0, -10.0)),
+    ]);
 }
 
 /// The same arcs under G42: the corner at (0, 10) is outside and rolls about it.
@@ -247,18 +194,13 @@ G2 X-10. Y0. I-10. J0.
 G1 G40 X-10. Y-10.
 M30";
     let p = parse_in_time(nc, &with_d(&[(1, 2.0)])).expect("arc to arc outside");
-    assert_centre_path(
-        &p,
-        3,
-        6,
-        &[
-            line(3, (20.0, 0.0), (12.0, 0.0)),
-            arc(4, (12.0, 0.0), (0.0, 12.0), (0.0, 0.0), true),
-            arc(4, (0.0, 12.0), (-2.0, 10.0), (0.0, 10.0), true),
-            arc(5, (-2.0, 10.0), (-10.0, 2.0), (-10.0, 10.0), false),
-            line(6, (-10.0, 2.0), (-10.0, -10.0)),
-        ],
-    );
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (20.0, 0.0), (12.0, 0.0)),
+        arc(4, (12.0, 0.0), (0.0, 12.0), (0.0, 0.0), true),
+        arc(4, (0.0, 12.0), (-2.0, 10.0), (0.0, 10.0), true),
+        arc(5, (-2.0, 10.0), (-10.0, 2.0), (-10.0, 10.0), false),
+        line(6, (-10.0, 2.0), (-10.0, -10.0)),
+    ]);
 }
 
 /// Engage and cancel: the G41 block ends perpendicular to the start of the first contour
@@ -278,26 +220,13 @@ G40 X20. Y-6. Z5.
 M30";
     let p = parse_in_time(nc, &with_d(&[(1, 3.0)])).expect("engage, Z-only block, cancel");
     let moves = moves_between(&p, 4, 8);
-    let ends: Vec<(usize, Point3, Point3)> =
-        moves.iter().map(|(l, m)| (*l, m.from, m.to)).collect();
+    let ends: Vec<(usize, Point3, Point3)> = moves.iter().map(|(l, m)| (*l, m.from, m.to)).collect();
     let want = [
         (4, Point3::new(0.0, -6.0, 5.0), Point3::new(0.0, 3.0, -1.0)),
         (5, Point3::new(0.0, 3.0, -1.0), Point3::new(10.0, 3.0, -1.0)),
-        (
-            6,
-            Point3::new(10.0, 3.0, -1.0),
-            Point3::new(10.0, 3.0, -2.0),
-        ),
-        (
-            7,
-            Point3::new(10.0, 3.0, -2.0),
-            Point3::new(20.0, 3.0, -2.0),
-        ),
-        (
-            8,
-            Point3::new(20.0, 3.0, -2.0),
-            Point3::new(20.0, -6.0, 5.0),
-        ),
+        (6, Point3::new(10.0, 3.0, -1.0), Point3::new(10.0, 3.0, -2.0)),
+        (7, Point3::new(10.0, 3.0, -2.0), Point3::new(20.0, 3.0, -2.0)),
+        (8, Point3::new(20.0, 3.0, -2.0), Point3::new(20.0, -6.0, 5.0)),
     ];
     assert_eq!(ends.len(), want.len(), "{ends:#?}");
     for (g, w) in ends.iter().zip(&want) {
@@ -306,10 +235,7 @@ M30";
         let d = a.dot(a).sqrt().max(b.dot(b).sqrt());
         assert!(d <= TOL, "{ends:#?}");
     }
-    assert!(
-        moves.iter().all(|(_, m)| m.arc.is_none()),
-        "a straight contour gets no corner arc"
-    );
+    assert!(moves.iter().all(|(_, m)| m.arc.is_none()), "a straight contour gets no corner arc");
 }
 
 /// No D word: the bound radius of the active tool is the offset.
@@ -324,37 +250,23 @@ X0.
 G40 X0. Y-5.
 M30";
     let opts = ParseOptions {
-        cutter_radii: CutterRadii {
-            d_registers: Vec::new(),
-            tool_radii: vec![(4, 1.5)],
-        },
+        cutter_radii: CutterRadii { d_registers: Vec::new(), tool_radii: vec![(4, 1.5)] },
         ..Default::default()
     };
     let p = parse_in_time(nc, &opts).expect("tool radius binding");
-    assert_centre_path(
-        &p,
-        4,
-        6,
-        &[
-            line(4, (5.0, -5.0), (5.0, -1.5)),
-            line(5, (5.0, -1.5), (0.0, -1.5)),
-            line(6, (0.0, -1.5), (0.0, -5.0)),
-        ],
-    );
+    assert_centre_path(&p, 4, 6, &[
+        line(4, (5.0, -5.0), (5.0, -1.5)),
+        line(5, (5.0, -1.5), (0.0, -1.5)),
+        line(6, (0.0, -1.5), (0.0, -5.0)),
+    ]);
 }
 
 /// CamCraft's own Fanuc golden: the 10 x 10 box, clockwise, G41 D01 with a 6 mm end mill
 /// (r = 3). The centre runs 3 mm outside with a quarter arc about each corner, on two levels.
 #[test]
 fn the_contour_control_comp_golden_expands_to_the_cutter_centre() {
-    let nc = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../app/tests/golden/nc/contour_control_comp.nc"
-    ));
-    let opts = ParseOptions {
-        references: ReferencePositions::zero(),
-        ..with_d(&[(1, 3.0)])
-    };
+    let nc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../app/tests/golden/nc/contour_control_comp.nc"));
+    let opts = ParseOptions { references: ReferencePositions::zero(), ..with_d(&[(1, 3.0)]) };
     let p = parse_in_time(nc, &opts).expect("the golden parses under compensation");
     for (engage, z) in [(14, 2.5), (24, 0.0)] {
         let path = &[
@@ -372,27 +284,16 @@ fn the_contour_control_comp_golden_expands_to_the_cutter_centre() {
         ];
         assert_centre_path(&p, engage, engage + 6, path);
         let level = moves_between(&p, engage, engage + 6);
-        assert!(
-            level
-                .iter()
-                .all(|(_, m)| (m.from.z - z).abs() <= TOL && (m.to.z - z).abs() <= TOL)
-        );
+        assert!(level.iter().all(|(_, m)| (m.from.z - z).abs() <= TOL && (m.to.z - z).abs() <= TOL));
     }
     // #6320: the G43 block's rapid comes before the spindle start, in a section of its own.
-    let cut = p
-        .sections
-        .iter()
-        .find(|s| s.move_lines.contains(&14))
-        .expect("the cut's section");
+    let cut = p.sections.iter().find(|s| s.move_lines.contains(&14)).expect("the cut's section");
     let comps = &cut.toolpath.comps;
     assert_eq!(comps.len(), 2, "one span per level");
     for c in comps {
         assert_eq!((c.side, c.radius), (CompSide::Left, 3.0));
         assert!(c.is_sane(&cut.toolpath.moves));
-        assert!(
-            c.programmed.iter().any(|m| near((10.0, 10.0), m.to)),
-            "the part corner rides the span"
-        );
+        assert!(c.programmed.iter().any(|m| near((10.0, 10.0), m.to)), "the part corner rides the span");
     }
 }
 
@@ -406,32 +307,21 @@ G1 X10.
 G1 Y10.
 G40 G0 Z25.
 M30";
-    let p = parse_in_time(nc, &with_d(&[(1, 1.0)]))
-        .expect("G40 Z-only retract before M30 must succeed");
-    assert_centre_path(
-        &p,
-        3,
-        6,
-        &[
-            line(3, (0.0, -5.0), (0.0, 1.0)),
-            line(4, (0.0, 1.0), (9.0, 1.0)),
-            line(5, (9.0, 1.0), (9.0, 10.0)),
-            line(6, (9.0, 10.0), (9.0, 10.0)),
-        ],
-    );
+    let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("G40 Z-only retract before M30 must succeed");
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (9.0, 10.0)),
+    ]);
     let retract = moves_between(&p, 6, 6);
     assert_eq!(retract.len(), 1);
     assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
     let tp = &p.sections[0].toolpath;
-    assert!(
-        tp.comps.is_empty(),
-        "Z-only retract before M30 has no XY cancel, so no CompSpan is recorded"
-    );
+    assert!(tp.comps.is_empty(), "Z-only retract before M30 has no XY cancel, so no CompSpan is recorded");
     assert_eq!(
         tp.notes,
-        vec![
-            "compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"
-        ]
+        vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
     );
 }
 
@@ -447,27 +337,18 @@ G40 G0 Z25.
 G0 X15. Y15.
 M30";
     let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("G40 Z-only retract then XY cancel");
-    assert_centre_path(
-        &p,
-        3,
-        7,
-        &[
-            line(3, (0.0, -5.0), (0.0, 1.0)),
-            line(4, (0.0, 1.0), (9.0, 1.0)),
-            line(5, (9.0, 1.0), (9.0, 10.0)),
-            line(6, (9.0, 10.0), (9.0, 10.0)),
-            line(7, (9.0, 10.0), (15.0, 15.0)),
-        ],
-    );
+    assert_centre_path(&p, 3, 7, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (9.0, 10.0)),
+        line(7, (9.0, 10.0), (15.0, 15.0)),
+    ]);
     let retract = moves_between(&p, 6, 6);
     assert_eq!(retract.len(), 1);
     assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
     let tp = &p.sections[0].toolpath;
-    assert_eq!(
-        tp.comps.len(),
-        1,
-        "XY cancel after G40 Z retract records the CompSpan"
-    );
+    assert_eq!(tp.comps.len(), 1, "XY cancel after G40 Z retract records the CompSpan");
     assert!(tp.comps[0].is_sane(&tp.moves));
     assert!(tp.notes.is_empty(), "unexpected notes: {:?}", tp.notes);
 }
@@ -483,8 +364,7 @@ G1 Y10.
 G40 G0 Z25.
 G3 X15. Y15. I0. J5.
 M30";
-    let err = parse_in_time(nc, &with_d(&[(1, 1.0)]))
-        .expect_err("arc cancel after G40 Z retract must be refused");
+    let err = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect_err("arc cancel after G40 Z retract must be refused");
     assert_eq!(err.line(), 7, "{err}");
 }
 
@@ -497,19 +377,13 @@ G1 G41 X0. Y0. D1 F300
 G1 X10.
 G1 Y10.
 G40 G0 Z25. M30";
-    let p = parse_in_time(nc, &with_d(&[(1, 1.0)]))
-        .expect("same-block G40 Z retract + M30 must succeed");
-    assert_centre_path(
-        &p,
-        3,
-        6,
-        &[
-            line(3, (0.0, -5.0), (0.0, 1.0)),
-            line(4, (0.0, 1.0), (9.0, 1.0)),
-            line(5, (9.0, 1.0), (9.0, 10.0)),
-            line(6, (9.0, 10.0), (9.0, 10.0)),
-        ],
-    );
+    let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("same-block G40 Z retract + M30 must succeed");
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (9.0, 10.0)),
+    ]);
     let retract = moves_between(&p, 6, 6);
     assert_eq!(retract.len(), 1);
     assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
@@ -517,9 +391,7 @@ G40 G0 Z25. M30";
     assert!(tp.comps.is_empty());
     assert_eq!(
         tp.notes,
-        vec![
-            "compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"
-        ]
+        vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
     );
 }
 
@@ -534,32 +406,20 @@ G1 Y10.
 G40 G0 Z25.";
     for nc in [format!("{body}\nM2"), body.to_string()] {
         let p = parse_in_time(&nc, &with_d(&[(1, 1.0)])).expect("G40 Z-only retract before M2/EOF");
-        assert_centre_path(
-            &p,
-            3,
-            6,
-            &[
-                line(3, (0.0, -5.0), (0.0, 1.0)),
-                line(4, (0.0, 1.0), (9.0, 1.0)),
-                line(5, (9.0, 1.0), (9.0, 10.0)),
-                line(6, (9.0, 10.0), (9.0, 10.0)),
-            ],
-        );
+        assert_centre_path(&p, 3, 6, &[
+            line(3, (0.0, -5.0), (0.0, 1.0)),
+            line(4, (0.0, 1.0), (9.0, 1.0)),
+            line(5, (9.0, 1.0), (9.0, 10.0)),
+            line(6, (9.0, 10.0), (9.0, 10.0)),
+        ]);
         let retract = moves_between(&p, 6, 6);
         assert_eq!(retract.len(), 1);
-        assert!(
-            (retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL
-        );
+        assert!((retract[0].1.from.z - 0.0).abs() <= TOL && (retract[0].1.to.z - 25.0).abs() <= TOL);
         let tp = &p.sections[0].toolpath;
-        assert!(
-            tp.comps.is_empty(),
-            "Z-only retract before M2/EOF omits CompSpan"
-        );
+        assert!(tp.comps.is_empty(), "Z-only retract before M2/EOF omits CompSpan");
         assert_eq!(
             tp.notes,
-            vec![
-                "compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"
-            ]
+            vec!["compensation: G40 on a Z-only retract before program end has no XY cancel move - programmed contour span omitted"]
         );
     }
 }
@@ -574,23 +434,14 @@ G1 X10.
 G1 Y10.
 G40 G0 X15. Y15. M30";
     let p = parse_in_time(nc, &with_d(&[(1, 1.0)])).expect("same-block G40 XY + M30");
-    assert_centre_path(
-        &p,
-        3,
-        6,
-        &[
-            line(3, (0.0, -5.0), (0.0, 1.0)),
-            line(4, (0.0, 1.0), (9.0, 1.0)),
-            line(5, (9.0, 1.0), (9.0, 10.0)),
-            line(6, (9.0, 10.0), (15.0, 15.0)),
-        ],
-    );
+    assert_centre_path(&p, 3, 6, &[
+        line(3, (0.0, -5.0), (0.0, 1.0)),
+        line(4, (0.0, 1.0), (9.0, 1.0)),
+        line(5, (9.0, 1.0), (9.0, 10.0)),
+        line(6, (9.0, 10.0), (15.0, 15.0)),
+    ]);
     let tp = &p.sections[0].toolpath;
-    assert_eq!(
-        tp.comps.len(),
-        1,
-        "same-block G40 XY + M30 records CompSpan"
-    );
+    assert_eq!(tp.comps.len(), 1, "same-block G40 XY + M30 records CompSpan");
     assert!(tp.comps[0].is_sane(&tp.moves));
     assert!(tp.notes.is_empty(), "unexpected notes: {:?}", tp.notes);
 }

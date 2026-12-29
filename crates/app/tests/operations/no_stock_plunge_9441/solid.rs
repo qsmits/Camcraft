@@ -14,9 +14,8 @@ fn a_feed_plunge_into_part_metal_above_top_of_part_is_not_made() {
     // metal. The issue's requirement (1): that feed is refused by name
     // OR not made. On this tree the planner does not make it, so the
     // pin holds the feed out of the metal band and the job posts.
-    let (path, w) = generate(&world, NC, pocket(14.0, 16.0, None)).unwrap_or_else(|e| {
-        panic!("the no-stock job must generate; the refusal is a warning, not an error: {e}")
-    });
+    let (path, w) = generate(&world, NC, pocket(14.0, 16.0, None))
+        .unwrap_or_else(|e| panic!("the no-stock job must generate; the refusal is a warning, not an error: {e}"));
     assert!(!path.moves.is_empty(), "the job cuts: {w:?}");
     let straight = straight_feeds_through_band(&path, 14.0, 15.0);
     assert!(
@@ -41,10 +40,7 @@ fn a_declared_stock_twin_continues_to_post() {
     let (path, w) = generate(&world, NC, pocket(14.0, 16.0, None))
         .unwrap_or_else(|e| panic!("the declared-stock twin must post: {e}"));
     assert!(!path.moves.is_empty(), "the twin cuts: {w:?}");
-    assert!(
-        centre_cut_plunges(&w).is_empty(),
-        "with declared stock no straight feed goes through metal: {w:?}"
-    );
+    assert!(centre_cut_plunges(&w).is_empty(), "with declared stock no straight feed goes through metal: {w:?}");
 }
 
 #[test]
@@ -53,10 +49,7 @@ fn a_centre_cutting_tool_with_no_stock_is_not_refused() {
     let (path, w) = generate(&world, CC, pocket(14.0, 16.0, None))
         .unwrap_or_else(|e| panic!("the centre-cutting tool must generate: {e}"));
     assert!(!path.moves.is_empty(), "the job cuts: {w:?}");
-    assert!(
-        centre_cut_plunges(&w).is_empty(),
-        "a centre-cutting tool has an edge at its centre and may plunge into the part metal: {w:?}"
-    );
+    assert!(centre_cut_plunges(&w).is_empty(), "a centre-cutting tool has an edge at its centre and may plunge into the part metal: {w:?}");
 }
 
 #[test]
@@ -66,10 +59,7 @@ fn top_of_part_at_the_true_top_leaves_the_plunge_clean() {
     let (path, w) = generate(&world, NC, pocket(15.0, 17.0, None))
         .unwrap_or_else(|e| panic!("the job must generate: {e}"));
     assert!(!path.moves.is_empty(), "the job cuts: {w:?}");
-    assert!(
-        centre_cut_plunges(&w).is_empty(),
-        "no metal above Top of Part: the plunge is clean: {w:?}"
-    );
+    assert!(centre_cut_plunges(&w).is_empty(), "no metal above Top of Part: the plunge is clean: {w:?}");
 }
 
 #[test]

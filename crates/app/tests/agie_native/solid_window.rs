@@ -47,11 +47,7 @@ impl Step {
     }
 
     fn frame(&mut self, at: [f64; 3], axis: [f64; 3], x: [f64; 3]) -> usize {
-        let (at, axis, x) = (
-            self.triple("CARTESIAN_POINT", at),
-            self.triple("DIRECTION", axis),
-            self.triple("DIRECTION", x),
-        );
+        let (at, axis, x) = (self.triple("CARTESIAN_POINT", at), self.triple("DIRECTION", axis), self.triple("DIRECTION", x));
         self.put(&format!("AXIS2_PLACEMENT_3D('',#{at},#{axis},#{x})"))
     }
 
@@ -63,10 +59,7 @@ impl Step {
     fn line(&mut self, (a, p): (usize, [f64; 3]), (b, q): (usize, [f64; 3])) -> usize {
         let d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
         let l = d.iter().map(|v| v * v).sum::<f64>().sqrt();
-        let (at, dir) = (
-            self.triple("CARTESIAN_POINT", p),
-            self.triple("DIRECTION", d.map(|v| v / l)),
-        );
+        let (at, dir) = (self.triple("CARTESIAN_POINT", p), self.triple("DIRECTION", d.map(|v| v / l)));
         let along = self.put(&format!("VECTOR('',#{dir},1.)"));
         let line = self.put(&format!("LINE('',#{at},#{along})"));
         self.put(&format!("EDGE_CURVE('',#{a},#{b},#{line},.T.)"))
@@ -76,53 +69,23 @@ impl Step {
         let flag = |b: bool| if b { ".T." } else { ".F." };
         let mut ids = Vec::new();
         for (i, edges) in bounds.iter().enumerate() {
-            let used: Vec<String> = edges
-                .iter()
-                .map(|(e, on)| {
-                    format!(
-                        "#{}",
-                        self.put(&format!("ORIENTED_EDGE('',*,*,#{e},{})", flag(*on)))
-                    )
-                })
-                .collect();
+            let used: Vec<String> = edges.iter().map(|(e, on)| format!("#{}", self.put(&format!("ORIENTED_EDGE('',*,*,#{e},{})", flag(*on))))).collect();
             let ring = self.put(&format!("EDGE_LOOP('',({}))", used.join(",")));
-            ids.push(format!(
-                "#{}",
-                self.put(&format!(
-                    "{}('',#{ring},.T.)",
-                    if i == 0 {
-                        "FACE_OUTER_BOUND"
-                    } else {
-                        "FACE_BOUND"
-                    }
-                ))
-            ));
+            ids.push(format!("#{}", self.put(&format!("{}('',#{ring},.T.)", if i == 0 { "FACE_OUTER_BOUND" } else { "FACE_BOUND" }))));
         }
-        self.put(&format!(
-            "ADVANCED_FACE('',({}),#{surface},{})",
-            ids.join(","),
-            flag(same)
-        ))
+        self.put(&format!("ADVANCED_FACE('',({}),#{surface},{})", ids.join(","), flag(same)))
     }
 
     /// The side faces of `walls`, and its lower and upper edges in walk order. `hole`: the steel
     /// is outside the outline.
     fn sides(&mut self, walls: &[Wall], hole: bool, faces: &mut Vec<usize>) -> [Vec<usize>; 2] {
         let n = walls.len();
-        let ends = [0.0, 20.0].map(|z| {
-            walls
-                .iter()
-                .map(|(p, _)| [p[0], p[1], z])
-                .map(|p| (self.vertex(p), p))
-                .collect::<Vec<_>>()
-        });
+        let ends = [0.0, 20.0].map(|z| walls.iter().map(|(p, _)| [p[0], p[1], z]).map(|p| (self.vertex(p), p)).collect::<Vec<_>>());
         let [low, high] = [0, 1].map(|k| {
             (0..n)
                 .map(|i| {
                     let (a, b) = (ends[k][i], ends[k][(i + 1) % n]);
-                    let Some((c, r)) = walls[i].1 else {
-                        return self.line(a, b);
-                    };
+                    let Some((c, r)) = walls[i].1 else { return self.line(a, b) };
                     let at = self.frame([c[0], c[1], a.1[2]], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
                     let circle = self.put(&format!("CIRCLE('',#{at},{r:?})"));
                     self.put(&format!("EDGE_CURVE('',#{},#{},#{circle},.T.)", a.0, b.0))
@@ -134,37 +97,17 @@ impl Step {
             let j = (i + 1) % n;
             let (p, q) = (walls[i].0, walls[j].0);
             let ring = if hole {
-                vec![
-                    (up[i], true),
-                    (high[i], true),
-                    (up[j], false),
-                    (low[i], false),
-                ]
+                vec![(up[i], true), (high[i], true), (up[j], false), (low[i], false)]
             } else {
-                vec![
-                    (low[i], true),
-                    (up[j], true),
-                    (high[i], false),
-                    (up[i], false),
-                ]
+                vec![(low[i], true), (up[j], true), (high[i], false), (up[i], false)]
             };
             let (frame, kind) = match walls[i].1 {
                 // The steel is outside this cylinder: its face looks at the axis.
-                Some((c, r)) => (
-                    self.frame([c[0], c[1], 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
-                    Some(r),
-                ),
+                Some((c, r)) => (self.frame([c[0], c[1], 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]), Some(r)),
                 None => {
                     let l = (q[0] - p[0]).hypot(q[1] - p[1]);
                     let s = if hole { -1.0 / l } else { 1.0 / l };
-                    (
-                        self.frame(
-                            [p[0], p[1], 0.0],
-                            [(q[1] - p[1]) * s, (p[0] - q[0]) * s, 0.0],
-                            [0.0, 0.0, 1.0],
-                        ),
-                        None,
-                    )
+                    (self.frame([p[0], p[1], 0.0], [(q[1] - p[1]) * s, (p[0] - q[0]) * s, 0.0], [0.0, 0.0, 1.0]), None)
                 }
             };
             let surface = match kind {
@@ -181,28 +124,15 @@ impl Step {
 fn plate(windows: &[Vec<Wall>]) -> String {
     let mut s = Step::default();
     let mut faces = Vec::new();
-    let outer: Vec<Wall> = [[-34.0, -25.0], [34.0, -25.0], [34.0, 25.0], [-34.0, 25.0]]
-        .map(|p| (p, None))
-        .to_vec();
+    let outer: Vec<Wall> = [[-34.0, -25.0], [34.0, -25.0], [34.0, 25.0], [-34.0, 25.0]].map(|p| (p, None)).to_vec();
     let out = s.sides(&outer, false, &mut faces);
-    let holes: Vec<_> = windows
-        .iter()
-        .map(|w| s.sides(w, true, &mut faces))
-        .collect();
+    let holes: Vec<_> = windows.iter().map(|w| s.sides(w, true, &mut faces)).collect();
     let with = |v: &[usize]| v.iter().map(|e| (*e, true)).collect::<Vec<_>>();
     let back = |v: &[usize]| v.iter().rev().map(|e| (*e, false)).collect::<Vec<_>>();
-    let low = std::iter::once(back(&out[0]))
-        .chain(holes.iter().map(|h| with(&h[0])))
-        .collect::<Vec<_>>();
-    let high = std::iter::once(with(&out[1]))
-        .chain(holes.iter().map(|h| back(&h[1])))
-        .collect::<Vec<_>>();
+    let low = std::iter::once(back(&out[0])).chain(holes.iter().map(|h| with(&h[0]))).collect::<Vec<_>>();
+    let high = std::iter::once(with(&out[1])).chain(holes.iter().map(|h| back(&h[1]))).collect::<Vec<_>>();
     for (z, bounds) in [(0.0, low), (20.0, high)] {
-        let frame = s.frame(
-            [0.0, 0.0, z],
-            [0.0, 0.0, if z > 0.0 { 1.0 } else { -1.0 }],
-            [1.0, 0.0, 0.0],
-        );
+        let frame = s.frame([0.0, 0.0, z], [0.0, 0.0, if z > 0.0 { 1.0 } else { -1.0 }], [1.0, 0.0, 0.0]);
         let plane = s.put(&format!("PLANE('',#{frame})"));
         faces.push(s.face(&bounds, plane, true));
     }
@@ -217,19 +147,13 @@ fn plate(windows: &[Vec<Wall>]) -> String {
         "( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{tol})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#{mm},#{rad},#{sr})) REPRESENTATION_CONTEXT('','3D') )"
     ));
     let origin = s.frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let shape = s.put(&format!(
-        "ADVANCED_BREP_SHAPE_REPRESENTATION('',(#{origin},#{solid}),#{context})"
-    ));
+    let shape = s.put(&format!("ADVANCED_BREP_SHAPE_REPRESENTATION('',(#{origin},#{solid}),#{context})"));
     let app = s.put("APPLICATION_CONTEXT('core data for automotive mechanical design processes')");
     let product_context = s.put(&format!("PRODUCT_CONTEXT('',#{app},'mechanical')"));
     let product = s.put(&format!("PRODUCT('plate','plate','',(#{product_context}))"));
     let formation = s.put(&format!("PRODUCT_DEFINITION_FORMATION('','',#{product})"));
-    let definition_context = s.put(&format!(
-        "PRODUCT_DEFINITION_CONTEXT('part definition',#{app},'design')"
-    ));
-    let definition = s.put(&format!(
-        "PRODUCT_DEFINITION('design','',#{formation},#{definition_context})"
-    ));
+    let definition_context = s.put(&format!("PRODUCT_DEFINITION_CONTEXT('part definition',#{app},'design')"));
+    let definition = s.put(&format!("PRODUCT_DEFINITION('design','',#{formation},#{definition_context})"));
     let is = s.put(&format!("PRODUCT_DEFINITION_SHAPE('','',#{definition})"));
     s.put(&format!("SHAPE_DEFINITION_REPRESENTATION(#{is},#{shape})"));
     format!(
@@ -241,29 +165,14 @@ fn plate(windows: &[Vec<Wall>]) -> String {
 /// The window as a DXF chain of four lines and four arcs.
 fn drawing(r: f64) -> String {
     let walls = window(r, 0.0, 16.0);
-    let mut out = String::from(
-        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n",
-    );
+    let mut out = String::from("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
     for (i, (p, arc)) in walls.iter().enumerate() {
         let q = walls[(i + 1) % walls.len()].0;
         match arc {
-            None => write!(
-                out,
-                "0\nLINE\n8\nprofile\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n",
-                p[0], p[1], q[0], q[1]
-            )
-            .unwrap(),
+            None => write!(out, "0\nLINE\n8\nprofile\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", p[0], p[1], q[0], q[1]).unwrap(),
             Some((c, r)) => {
                 let from = 270 + 90 * (i / 2);
-                write!(
-                    out,
-                    "0\nARC\n8\nprofile\n10\n{}\n20\n{}\n40\n{r}\n50\n{}\n51\n{}\n",
-                    c[0],
-                    c[1],
-                    from % 360,
-                    (from + 90) % 360
-                )
-                .unwrap();
+                write!(out, "0\nARC\n8\nprofile\n10\n{}\n20\n{}\n40\n{r}\n50\n{}\n51\n{}\n", c[0], c[1], from % 360, (from + 90) % 360).unwrap();
             }
         }
     }
@@ -301,31 +210,12 @@ fn with(script: &str, changes: &[(&str, &str)]) -> String {
 }
 
 fn solid(r: f64) -> Result<String, String> {
-    let script = with(
-        SOLID,
-        &[
-            ("die-plate.obj", "plate.step"),
-            ("{dx: 70, dy: 70, dz: 20}", STOCK),
-            ("[-5.5, 0]", "[0, -5]"),
-            ("DIE20", "WINDOW"),
-        ],
-    );
-    iso(
-        ("plate.step", &plate(&[window(r, 0.0, 16.0)])),
-        &script,
-        "WINDOW",
-    )
+    let script = with(SOLID, &[("die-plate.obj", "plate.step"), ("{dx: 70, dy: 70, dz: 20}", STOCK), ("[-5.5, 0]", "[0, -5]"), ("DIE20", "WINDOW")]);
+    iso(("plate.step", &plate(&[window(r, 0.0, 16.0)])), &script, "WINDOW")
 }
 
 fn drawn(r: f64) -> Result<String, String> {
-    let script = with(
-        DRAWN,
-        &[
-            ("{dx: 80, dy: 60, dz: 20}", STOCK),
-            ("[0, -7]", "[0, -5]"),
-            ("REENT20", "WINDOW"),
-        ],
-    );
+    let script = with(DRAWN, &[("{dx: 80, dy: 60, dz: 20}", STOCK), ("[0, -7]", "[0, -5]"), ("REENT20", "WINDOW")]);
     iso(("reentrant-die.dxf", &drawing(r)), &script, "WINDOW")
 }
 
@@ -334,11 +224,7 @@ fn a_window_of_a_solid_posts_the_arcs_of_its_drawing() {
     for r in [0.5, 1.0, 3.0, 5.0, 9.0, 9.5] {
         let from_solid = solid(r).unwrap_or_else(|why| panic!("R{r} from the solid: {why}"));
         assert_eq!(from_solid.matches(" G03 ").count(), 4, "R{r}: {from_solid}");
-        assert_eq!(
-            from_solid,
-            drawn(r).unwrap_or_else(|why| panic!("R{r} from the drawing: {why}")),
-            "R{r}"
-        );
+        assert_eq!(from_solid, drawn(r).unwrap_or_else(|why| panic!("R{r} from the drawing: {why}")), "R{r}");
     }
 }
 
@@ -346,26 +232,14 @@ fn a_window_of_a_solid_posts_the_arcs_of_its_drawing() {
 #[test]
 fn a_corner_that_the_control_cannot_cut_is_refused_with_the_rule_of_the_arc() {
     let why = solid(0.2).expect_err("R0.2 is smaller than the rough offset");
-    assert!(
-        why.contains("The arcs of the solid cannot be written as arcs: Native arc offset rule"),
-        "{why}"
-    );
+    assert!(why.contains("The arcs of the solid cannot be written as arcs: Native arc offset rule"), "{why}");
 }
 
 /// The writer of a die pair has straight walls only: its refusal names the way round.
 #[test]
 fn a_pair_of_round_windows_names_the_drawing_as_the_way_round() {
     let pair = [window(3.0, -15.0, 10.0), window(3.0, 15.0, 10.0)];
-    let script = with(
-        PAIR,
-        &[
-            ("die-pair.obj", "die-pair.step"),
-            ("{dx: 130, dy: 70, dz: 20}", STOCK),
-            ("-35.5", "-15"),
-            ("24.5", "15"),
-            ("DUODI20", "WINDOW"),
-        ],
-    );
+    let script = with(PAIR, &[("die-pair.obj", "die-pair.step"), ("{dx: 130, dy: 70, dz: 20}", STOCK), ("-35.5", "-15"), ("24.5", "15"), ("DUODI20", "WINDOW")]);
     let why = iso(("die-pair.step", &plate(&pair)), &script, "WINDOW").expect_err("arcs in a pair");
     assert!(why.contains("The arcs of a solid are written as arcs only in a job of one die opening. Import each opening as a DXF drawing"), "{why}");
 }

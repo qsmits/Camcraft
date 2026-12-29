@@ -41,18 +41,9 @@ pub(super) fn band_limit(ceiling: f64, bottom: f64, z: f64) -> String {
 /// skipped") is not handed on: the next band cuts those levels in the
 /// narrower bore. `d` is the tool radius plus the stock to leave, the
 /// offset of the band's own rings.
-pub(super) fn continued_bores(
-    band: &PreparedBand,
-    next: &Region,
-    d: f64,
-) -> Result<Vec<bool>, GenError> {
-    let holes: Vec<Point2> = next
-        .offset(d)?
-        .loops()
-        .iter()
-        .filter(|l| !l.is_ccw())
-        .filter_map(|l| l.points().first().copied())
-        .collect();
+pub(super) fn continued_bores(band: &PreparedBand, next: &Region, d: f64) -> Result<Vec<bool>, GenError> {
+    let holes: Vec<Point2> =
+        next.offset(d)?.loops().iter().filter(|l| !l.is_ccw()).filter_map(|l| l.points().first().copied()).collect();
     let mut out = Vec::with_capacity(band.loops.len());
     for l in &band.loops {
         let inside = !l.is_ccw() && {
@@ -81,8 +72,7 @@ pub(super) fn forward_band_notes(
         if !lad.walks(li, remaining_last)
             && let Some(n) = it.next()
         {
-            let dropped =
-                continued.is_some_and(|c| l.is_ccw() || c.get(li).copied().unwrap_or(false));
+            let dropped = continued.is_some_and(|c| l.is_ccw() || c.get(li).copied().unwrap_or(false));
             if !dropped {
                 say(lead_notes, n);
             }
@@ -106,11 +96,7 @@ pub(super) fn note_rings_without_floor(
         if !l.is_ccw() || lad.walks(li, z_next) || !trimmed.ring(li).is_empty() {
             continue;
         }
-        let at = band
-            .plan
-            .get(li)
-            .and_then(|r| r.first().copied())
-            .unwrap_or(Point2::new(0.0, 0.0));
+        let at = band.plan.get(li).and_then(|r| r.first().copied()).unwrap_or(Point2::new(0.0, 0.0));
         say(
             lead_notes,
             format!(
@@ -135,31 +121,20 @@ mod tests {
     fn the_in_between_note_reads_as_one_line() {
         let s = no_floor_between(5.0, 20.0);
         one_line(&s);
-        assert!(
-            s.contains("between Z 5.000 and Z 20.000 but has no floor level there"),
-            "{s}"
-        );
+        assert!(s.contains("between Z 5.000 and Z 20.000 but has no floor level there"), "{s}");
     }
 
     #[test]
     fn the_region_stop_reads_as_one_line() {
         let s = no_region_at(20.0, 0.0, 18.0, &GenError::Empty("empty footprint".into()));
         one_line(&s);
-        assert!(
-            s.contains("stopped at Z 20.000 (Bottom Z 0.000): no machinable region at Z 18.000"),
-            "{s}"
-        );
+        assert!(s.contains("stopped at Z 20.000 (Bottom Z 0.000): no machinable region at Z 18.000"), "{s}");
     }
 
     #[test]
     fn the_band_limit_stop_names_the_level_left() {
         let s = band_limit(12.0, 0.0, 8.0);
         one_line(&s);
-        assert!(
-            s.contains(
-                "stopped at Z 12.000 (Bottom Z 0.000): too many outline changes above Z 8.000"
-            ),
-            "{s}"
-        );
+        assert!(s.contains("stopped at Z 12.000 (Bottom Z 0.000): too many outline changes above Z 8.000"), "{s}");
     }
 }

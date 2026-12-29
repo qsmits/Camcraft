@@ -39,7 +39,7 @@
 //! from the axis lies in [`Reach::radii`]: never a point outside it.
 //! The pair is the box hull, not the body: it can only over-report.
 
-use crate::holder_profile::{FINE_BAND, MAX_BODY_HEIGHT, MAX_FINE_BANDS, area2, clip};
+use crate::holder_profile::{area2, clip, FINE_BAND, MAX_BODY_HEIGHT, MAX_FINE_BANDS};
 use crate::lathe_insert_zone::{InsertZone, MAX_INSERT_REACH};
 
 // #3643: the bands grown by a meshed body's chord deviation.
@@ -121,13 +121,8 @@ impl LathePlacement {
         if c.abs() > SQUARE_TOL {
             return Err(LatheBodyError::NotSquare);
         }
-        let z = unit([a[0] - c * x[0], a[1] - c * x[1], a[2] - c * x[2]])
-            .ok_or(LatheBodyError::NotSquare)?;
-        if !self
-            .tip
-            .iter()
-            .all(|v| v.is_finite() && v.abs() <= MAX_TIP_COORD)
-        {
+        let z = unit([a[0] - c * x[0], a[1] - c * x[1], a[2] - c * x[2]]).ok_or(LatheBodyError::NotSquare)?;
+        if !self.tip.iter().all(|v| v.is_finite() && v.abs() <= MAX_TIP_COORD) {
             return Err(LatheBodyError::Tip);
         }
         Ok([x, cross(z, x), z])
@@ -141,10 +136,7 @@ impl LathePlacement {
             let d = [p[0] - t[0], p[1] - t[1], p[2] - t[2]];
             [dot(d, x), dot(d, y), dot(d, z)]
         };
-        Ok(tris
-            .iter()
-            .map(|tri| [map(tri[0]), map(tri[1]), map(tri[2])])
-            .collect())
+        Ok(tris.iter().map(|tri| [map(tri[0]), map(tri[1]), map(tri[2])]).collect())
     }
 }
 
@@ -159,12 +151,7 @@ pub struct LatheBand {
 }
 
 impl LatheBand {
-    const EMPTY: Self = Self {
-        x_lo: f64::INFINITY,
-        x_hi: f64::NEG_INFINITY,
-        y_lo: f64::INFINITY,
-        y_hi: 0.0,
-    };
+    const EMPTY: Self = Self { x_lo: f64::INFINITY, x_hi: f64::NEG_INFINITY, y_lo: f64::INFINITY, y_hi: 0.0 };
 
     fn occupied(&self) -> bool {
         self.x_lo <= self.x_hi
@@ -190,11 +177,7 @@ impl Reach {
     #[must_use]
     pub fn radii(&self, x_tip: f64) -> (f64, f64) {
         let (u0, u1) = (x_tip + self.x_lo, x_tip + self.x_hi);
-        let near = if u0 <= 0.0 && u1 >= 0.0 {
-            0.0
-        } else {
-            u0.abs().min(u1.abs())
-        };
+        let near = if u0 <= 0.0 && u1 >= 0.0 { 0.0 } else { u0.abs().min(u1.abs()) };
         let far = u0.abs().max(u1.abs());
         (near.hypot(self.y_lo), far.hypot(self.y_hi))
     }
@@ -244,21 +227,14 @@ impl LatheClearance {
         if !tris.iter().any(|t| area2(t) > area_floor) {
             return Err(LatheBodyError::Degenerate);
         }
-        if lo
-            .iter()
-            .chain(hi.iter())
-            .any(|v| v.abs() > MAX_BODY_HEIGHT)
-        {
+        if lo.iter().chain(hi.iter()).any(|v| v.abs() > MAX_BODY_HEIGHT) {
             return Err(LatheBodyError::TooLarge);
         }
         let (z0, z1) = (lo[2], hi[2]);
         if z1 - z0 <= 1e-6 {
             return Err(LatheBodyError::Flat);
         }
-        let gap = (0..3)
-            .map(|k| (lo[k].max(0.0) + (-hi[k]).max(0.0)).powi(2))
-            .sum::<f64>()
-            .sqrt();
+        let gap = (0..3).map(|k| (lo[k].max(0.0) + (-hi[k]).max(0.0)).powi(2)).sum::<f64>().sqrt();
         if gap > MAX_TIP_GAP {
             return Err(LatheBodyError::TipAway);
         }
@@ -282,12 +258,7 @@ impl LatheClearance {
             return Err(LatheBodyError::ZoneHoldsAll);
         }
         for b in bands.iter_mut().filter(|b| b.occupied()) {
-            *b = LatheBand {
-                x_lo: b.x_lo - PAD,
-                x_hi: b.x_hi + PAD,
-                y_lo: (b.y_lo - PAD).max(0.0),
-                y_hi: b.y_hi + PAD,
-            };
+            *b = LatheBand { x_lo: b.x_lo - PAD, x_hi: b.x_hi + PAD, y_lo: (b.y_lo - PAD).max(0.0), y_hi: b.y_hi + PAD };
         }
         Ok(Self { z0, step, bands })
     }
@@ -328,20 +299,9 @@ impl LatheClearance {
         let k0 = (rel(a).ceil() - 1.0).clamp(0.0, (n - 1) as f64) as usize;
         let k1 = rel(b).floor().clamp(0.0, (n - 1) as f64) as usize;
         let mut out: Option<Reach> = None;
-        for band in self
-            .bands
-            .iter()
-            .take(k1 + 1)
-            .skip(k0)
-            .filter(|b| b.occupied())
-        {
+        for band in self.bands.iter().take(k1 + 1).skip(k0).filter(|b| b.occupied()) {
             out = Some(match out {
-                None => Reach {
-                    x_lo: band.x_lo,
-                    x_hi: band.x_hi,
-                    y_lo: band.y_lo,
-                    y_hi: band.y_hi,
-                },
+                None => Reach { x_lo: band.x_lo, x_hi: band.x_hi, y_lo: band.y_lo, y_hi: band.y_hi },
                 Some(r) => Reach {
                     x_lo: r.x_lo.min(band.x_lo),
                     x_hi: r.x_hi.max(band.x_hi),
@@ -359,13 +319,7 @@ impl LatheClearance {
     #[must_use]
     pub fn spans(&self) -> Vec<(f64, f64, Reach)> {
         let n = self.bands.len();
-        let edge = |k: usize| {
-            if k >= n {
-                self.z_hi()
-            } else {
-                self.z0 + self.step * k as f64
-            }
-        };
+        let edge = |k: usize| if k >= n { self.z_hi() } else { self.z0 + self.step * k as f64 };
         let mut out: Vec<(f64, f64, Reach)> = Vec::new();
         let mut open = false; // whether the last run reaches the band before this one
         for (k, b) in self.bands.iter().enumerate() {
@@ -373,12 +327,7 @@ impl LatheClearance {
                 open = false;
                 continue;
             }
-            let r = Reach {
-                x_lo: b.x_lo,
-                x_hi: b.x_hi,
-                y_lo: b.y_lo,
-                y_hi: b.y_hi,
-            };
+            let r = Reach { x_lo: b.x_lo, x_hi: b.x_hi, y_lo: b.y_lo, y_hi: b.y_hi };
             match out.last_mut() {
                 Some(last) if open && last.2 == r => last.1 = edge(k + 1),
                 _ => out.push((edge(k), edge(k + 1), r)),
@@ -390,29 +339,15 @@ impl LatheClearance {
 
     /// Every number a law reads off the description, for a stamp.
     pub fn words(&self) -> impl Iterator<Item = f64> + '_ {
-        [self.z0, self.step].into_iter().chain(
-            self.bands
-                .iter()
-                .flat_map(|b| [b.x_lo, b.x_hi, b.y_lo, b.y_hi]),
-        )
+        [self.z0, self.step].into_iter().chain(self.bands.iter().flat_map(|b| [b.x_lo, b.x_hi, b.y_lo, b.y_hi]))
     }
 }
 
 /// Clip polygon `poly` into every fine band it spans and widen each
 /// band's spans by what the clip holds.
-fn band_poly(
-    poly: &[[f64; 3]],
-    bands: &mut [LatheBand],
-    z0: f64,
-    step: f64,
-    edge: &impl Fn(usize) -> f64,
-) {
+fn band_poly(poly: &[[f64; 3]], bands: &mut [LatheBand], z0: f64, step: f64, edge: &impl Fn(usize) -> f64) {
     let n = bands.len();
-    let (tz0, tz1) = poly
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
-            (l.min(p[2]), h.max(p[2]))
-        });
+    let (tz0, tz1) = poly.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[2]), h.max(p[2])));
     let (k0, k1) = (index(tz0, z0, step, n), index(tz1, z0, step, n));
     for (k, b) in bands.iter_mut().enumerate().take(k1 + 1).skip(k0) {
         let clipped = clip(&clip(poly, edge(k), true), edge(k + 1), false);
@@ -449,11 +384,7 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn unit(a: [f64; 3]) -> Option<[f64; 3]> {

@@ -5,8 +5,8 @@
 use std::f64::consts::TAU;
 
 use crate::dxf_profile::{ClosedProfile, ExtrudeAxis, HalfProfile, ProfileError, ProfileVertex};
-use crate::geo2d::COORD_LIMIT;
 use crate::geometry::{Point3, Triangle};
+use crate::geo2d::COORD_LIMIT;
 
 /// Azimuthal subdivisions around the spindle axis (matches holder revolution).
 pub const REVOLVE_RING: usize = 32;
@@ -15,13 +15,8 @@ const CROSS_TOL: f64 = 1e-8;
 const AREA_MIN: f64 = 1e-6;
 
 fn checked_values(values: &[f64], what: &str) -> Result<(), ProfileError> {
-    if values
-        .iter()
-        .any(|v| !v.is_finite() || v.abs() >= COORD_LIMIT)
-    {
-        return Err(ProfileError(format!(
-            "profile {what} is non-finite or outside the permitted coordinate range"
-        )));
+    if values.iter().any(|v| !v.is_finite() || v.abs() >= COORD_LIMIT) {
+        return Err(ProfileError(format!("profile {what} is non-finite or outside the permitted coordinate range")));
     }
     Ok(())
 }
@@ -33,17 +28,10 @@ fn check_mesh(tris: &[Triangle], error: f64) -> Result<(), ProfileError> {
     for t in tris {
         for p in [t.a, t.b, t.c] {
             checked_values(&[p.x, p.y, p.z], "mesh coordinate")?;
-            checked_values(
-                &[
-                    p.x - error,
-                    p.x + error,
-                    p.y - error,
-                    p.y + error,
-                    p.z - error,
-                    p.z + error,
-                ],
-                "collision bound",
-            )?;
+            checked_values(&[
+                p.x - error, p.x + error, p.y - error, p.y + error,
+                p.z - error, p.z + error,
+            ], "collision bound")?;
         }
     }
     Ok(())
@@ -57,29 +45,21 @@ fn arc_steps(theta: f64) -> usize {
 /// Each circular subarc differs from its chord by at most its sagitta.
 #[must_use]
 pub fn profile_chord_error(points: &[ProfileVertex], closed: bool) -> f64 {
-    let count = if closed {
-        points.len()
-    } else {
-        points.len().saturating_sub(1)
-    };
-    (0..count)
-        .filter_map(|i| {
-            let a = points.get(i)?;
-            let b = points.get((i + 1) % points.len())?;
-            let chord = (b.u - a.u).hypot(b.v - a.v);
-            if a.bulge == 0.0 {
-                return Some(0.0);
-            }
-            // flatten_edges omits arcs below its numeric thresholds. Bound
-            // those by the whole edge sagitta instead of a sampled subarc.
-            if a.bulge.abs() <= 1e-9 || chord <= DEDUP_TOL {
-                return Some(chord * a.bulge.abs() * 0.5 + DEDUP_TOL);
-            }
-            let theta = 4.0 * a.bulge.atan();
-            let radius = chord * (1.0 + a.bulge * a.bulge) / (4.0 * a.bulge.abs());
-            Some(radius * (1.0 - (theta / (2.0 * arc_steps(theta) as f64)).cos()) + DEDUP_TOL)
-        })
-        .fold(0.0, f64::max)
+    let count = if closed { points.len() } else { points.len().saturating_sub(1) };
+    (0..count).filter_map(|i| {
+        let a = points.get(i)?;
+        let b = points.get((i + 1) % points.len())?;
+        let chord = (b.u - a.u).hypot(b.v - a.v);
+        if a.bulge == 0.0 { return Some(0.0); }
+        // flatten_edges omits arcs below its numeric thresholds. Bound
+        // those by the whole edge sagitta instead of a sampled subarc.
+        if a.bulge.abs() <= 1e-9 || chord <= DEDUP_TOL {
+            return Some(chord * a.bulge.abs() * 0.5 + DEDUP_TOL);
+        }
+        let theta = 4.0 * a.bulge.atan();
+        let radius = chord * (1.0 + a.bulge * a.bulge) / (4.0 * a.bulge.abs());
+        Some(radius * (1.0 - (theta / (2.0 * arc_steps(theta) as f64)).cos()) + DEDUP_TOL)
+    }).fold(0.0, f64::max)
 }
 
 /// Upper bound for both section flattening and azimuthal revolution chords.
@@ -88,49 +68,32 @@ pub fn profile_chord_error(points: &[ProfileVertex], closed: bool) -> f64 {
 #[must_use]
 pub fn spun_chord_error(profile: &HalfProfile) -> f64 {
     let section_error = profile_chord_error(&profile.points, false);
-    let radius = profile
-        .points
-        .windows(2)
-        .map(|edge| {
-            let a = edge[0];
-            let b = edge[1];
-            a.v.max(b.v) + (b.u - a.u).hypot(b.v - a.v) * a.bulge.abs() * 0.5
-        })
-        .fold(0.0, f64::max);
+    let radius = profile.points.windows(2).map(|edge| {
+        let a = edge[0];
+        let b = edge[1];
+        a.v.max(b.v) + (b.u - a.u).hypot(b.v - a.v) * a.bulge.abs() * 0.5
+    }).fold(0.0, f64::max);
     // spun_loop snaps radii within 0.1 um to the axis. Include that
     // normalization and flattening deduplication in the bound.
     section_error + radius * (1.0 - (TAU / (2.0 * REVOLVE_RING as f64)).cos()) + 1e-4 + DEDUP_TOL
 }
 
 /// Flatten consecutive `(p0 -> p1, bulge)` edge into intermediate points `[p0, ...]`.
-pub(crate) fn flatten_edges(
-    points: &[ProfileVertex],
-    closed: bool,
-) -> Result<Vec<[f64; 2]>, ProfileError> {
+pub(crate) fn flatten_edges(points: &[ProfileVertex], closed: bool) -> Result<Vec<[f64; 2]>, ProfileError> {
     if points.len() < 2 {
-        return Err(ProfileError(
-            "profile requires at least two vertices".into(),
-        ));
+        return Err(ProfileError("profile requires at least two vertices".into()));
     }
-    let count = if closed {
-        points.len()
-    } else {
-        points.len() - 1
-    };
+    let count = if closed { points.len() } else { points.len() - 1 };
     let mut out: Vec<[f64; 2]> = Vec::with_capacity(points.len() * 2);
     for i in 0..count {
-        let a = points
-            .get(i)
-            .ok_or_else(|| ProfileError("vertex missing".into()))?;
+        let a = points.get(i).ok_or_else(|| ProfileError("vertex missing".into()))?;
         let b = points
             .get((i + 1) % points.len())
             .ok_or_else(|| ProfileError("vertex missing".into()))?;
         if !(a.u.is_finite() && a.v.is_finite() && a.bulge.is_finite())
             || !(b.u.is_finite() && b.v.is_finite() && b.bulge.is_finite())
         {
-            return Err(ProfileError(
-                "profile contains non-finite coordinate".into(),
-            ));
+            return Err(ProfileError("profile contains non-finite coordinate".into()));
         }
         checked_values(&[a.u, a.v, b.u, b.v], "coordinate")?;
         push_unique(&mut out, [a.u, a.v]);
@@ -163,11 +126,12 @@ pub(crate) fn flatten_edges(
             }
         }
     }
-    if !closed && let Some(last) = points.last() {
+    if !closed
+        && let Some(last) = points.last()
+    {
         push_unique(&mut out, [last.u, last.v]);
     }
-    if closed
-        && out.len() >= 2
+    if closed && out.len() >= 2
         && let (Some(first), Some(last)) = (out.first(), out.last())
         && (first[0] - last[0]).hypot(first[1] - last[1]) < DEDUP_TOL
     {
@@ -229,11 +193,7 @@ fn segs_intersect(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
 }
 
 /// Refuse self-crossing polygon or open chain boundaries by edge index.
-pub(crate) fn check_no_self_crossings(
-    pts: &[[f64; 2]],
-    closed: bool,
-    kind: &str,
-) -> Result<(), ProfileError> {
+pub(crate) fn check_no_self_crossings(pts: &[[f64; 2]], closed: bool, kind: &str) -> Result<(), ProfileError> {
     let n = pts.len();
     let edge_count = if closed { n } else { n.saturating_sub(1) };
     if edge_count < 2 {
@@ -241,17 +201,13 @@ pub(crate) fn check_no_self_crossings(
     }
     for i in 0..edge_count {
         let i_next = (i + 1) % n;
-        let (Some(&a), Some(&b)) = (pts.get(i), pts.get(i_next)) else {
-            continue;
-        };
+        let (Some(&a), Some(&b)) = (pts.get(i), pts.get(i_next)) else { continue };
         for j in (i + 2)..edge_count {
             if closed && i == 0 && j + 1 == edge_count {
                 continue;
             }
             let j_next = (j + 1) % n;
-            let (Some(&c), Some(&d)) = (pts.get(j), pts.get(j_next)) else {
-                continue;
-            };
+            let (Some(&c), Some(&d)) = (pts.get(j), pts.get(j_next)) else { continue };
             if segs_intersect(a, b, c, d) {
                 return Err(ProfileError(format!(
                     "{kind} self-crosses between edges #{i} and #{j}"
@@ -263,14 +219,10 @@ pub(crate) fn check_no_self_crossings(
 }
 
 /// Normalize a 2D closed profile to strictly positive CCW area with no crossings.
-pub(crate) fn validate_and_orient_closed(
-    points: &[ProfileVertex],
-) -> Result<Vec<[f64; 2]>, ProfileError> {
+pub(crate) fn validate_and_orient_closed(points: &[ProfileVertex]) -> Result<Vec<[f64; 2]>, ProfileError> {
     let mut poly = flatten_edges(points, true)?;
     if poly.len() < 3 {
-        return Err(ProfileError(
-            "closed profile needs at least three non-collinear vertices".into(),
-        ));
+        return Err(ProfileError("closed profile needs at least three non-collinear vertices".into()));
     }
     check_no_self_crossings(&poly, true, "extruded profile")?;
     let area = signed_area(&poly);
@@ -287,9 +239,7 @@ pub(crate) fn validate_and_orient_closed(
 pub(crate) fn spun_loop(profile: &HalfProfile) -> Result<Vec<[f64; 2]>, ProfileError> {
     let mut poly = flatten_edges(&profile.points, false)?;
     if poly.len() < 2 {
-        return Err(ProfileError(
-            "spun half-profile needs at least two vertices".into(),
-        ));
+        return Err(ProfileError("spun half-profile needs at least two vertices".into()));
     }
     for p in &mut poly {
         if p[1] < -1e-4 {
@@ -321,9 +271,7 @@ pub(crate) fn spun_loop(profile: &HalfProfile) -> Result<Vec<[f64; 2]>, ProfileE
         }
     }
     if poly.len() < 3 {
-        return Err(ProfileError(
-            "spun half-profile encloses zero cross-section area".into(),
-        ));
+        return Err(ProfileError("spun half-profile encloses zero cross-section area".into()));
     }
     check_no_self_crossings(&poly, true, "spun half-profile")?;
     let area = signed_area(&poly);
@@ -355,9 +303,7 @@ pub fn spun_mesh(profile: &HalfProfile) -> Result<Vec<Triangle>, ProfileError> {
             continue;
         }
         for k in 0..REVOLVE_RING {
-            let (Some(&(c0, s0)), Some(&(c1, s1))) =
-                (ring.get(k), ring.get((k + 1) % REVOLVE_RING))
-            else {
+            let (Some(&(c0, s0)), Some(&(c1, s1))) = (ring.get(k), ring.get((k + 1) % REVOLVE_RING)) else {
                 continue;
             };
             let p00 = Point3::new(r0 * c0, r0 * s0, z0);

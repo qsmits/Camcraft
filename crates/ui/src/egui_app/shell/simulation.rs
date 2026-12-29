@@ -17,19 +17,16 @@ pub(crate) fn sim_place(
     let verb = match f.readout {
         camcraft_app::sim::Readout::Rapid => "RAPID".to_owned(),
         camcraft_app::sim::Readout::Feed(v) => {
-            format!(
-                "F {} {}",
-                camcraft_app::units::feed(v, unit),
-                unit.feed_suffix()
-            )
+            format!("F {} {}", camcraft_app::units::feed(v, unit), unit.feed_suffix())
         }
         camcraft_app::sim::Readout::Dwell(x) => format!("DWELL {x:.1} s"),
         camcraft_app::sim::Readout::Idle if f.done => "END".to_owned(),
         camcraft_app::sim::Readout::Idle => "STANDBY".to_owned(),
     };
-    let op =
-        f.op.and_then(|i| sc.ops.get(i))
-            .map_or("(none)", |s| s.as_str());
+    let op = f
+        .op
+        .and_then(|i| sc.ops.get(i))
+        .map_or("(none)", |s| s.as_str());
     // The head's words, stated only while it is off home: a prismatic
     // program's readout is the exact string it always was. On a tilt
     // chain (#4500) the words are the machine's JOINT angles - the
@@ -50,9 +47,7 @@ pub(crate) fn sim_place(
     // #6327: a pose a work-turning rotary cannot reach (a part along
     // its line) is named, never passed off as the machine's motion.
     let reach = match camcraft_app::sim_machine_view::play_turn(sc, t) {
-        Some(camcraft_app::sim_machine_view::PlayTurn::Unreachable) => {
-            " · POSE NOT REACHABLE by turning the work"
-        }
+        Some(camcraft_app::sim_machine_view::PlayTurn::Unreachable) => " · POSE NOT REACHABLE by turning the work",
         _ => "",
     };
     format!("{op} · {verb}{pose}{reach}")
@@ -76,10 +71,7 @@ pub(crate) fn cached_script(state: &mut State) -> std::sync::Arc<camcraft_app::s
 /// carried by the frame's work turn when it has one (#4266) - the same
 /// pose the tool body draws from, one display frame. `None` past the
 /// timeline (the caller draws no marker).
-pub(crate) fn sim_marker_pose(
-    sc: &camcraft_app::sim::Script,
-    t: f64,
-) -> Option<([f64; 3], [f64; 3])> {
+pub(crate) fn sim_marker_pose(sc: &camcraft_app::sim::Script, t: f64) -> Option<([f64; 3], [f64; 3])> {
     use camcraft_app::sim_machine_view::{PlayTurn, play_turn, turned_tool};
     let f = sc.at(t);
     let tip = [f.pos.x, f.pos.y, f.pos.z];
@@ -102,21 +94,13 @@ pub(crate) fn sim_script(state: &State) -> camcraft_app::sim::Script {
         .into_iter()
         // No suppressed operation and no path of older numbers is played: the
         // timeline is what the program would post (`left_out_of_modes` names the rest).
-        .filter(|(_, e)| {
-            !camcraft_app::active_program::is_suppressed(&state.world, e)
-                && camcraft_app::operation::status_of(&state.world, e)
-                    == camcraft_app::operation::OpStatus::Ok
-        })
+        .filter(|(_, e)| !camcraft_app::active_program::is_suppressed(&state.world, e) && camcraft_app::operation::status_of(&state.world, e) == camcraft_app::operation::OpStatus::Ok)
         .filter_map(|(n, e)| model::toolpath_of(&state.world, &e).map(|tp| (n, tp.path)))
         .collect();
     let mut sc = sim::script(paths.iter().map(|(n, t)| (n.as_str(), t)), &tr);
     // #4266, display only: each op's work-turn line, when its machine
     // turns the work about one the gate would judge. `None` elsewhere.
-    let turns: Vec<Option<sim::WorkTurn>> = sc
-        .ops
-        .iter()
-        .map(|name| work_turn_of(state, name))
-        .collect();
+    let turns: Vec<Option<sim::WorkTurn>> = sc.ops.iter().map(|name| work_turn_of(state, name)).collect();
     for seg in &mut sc.segs {
         seg.work = turns[seg.op];
     }
@@ -137,11 +121,7 @@ fn work_turn_of(state: &State, op_name: &str) -> Option<camcraft_app::sim::WorkT
     let e = model::find_by_name(&state.world, op_name)?;
     let op = model::operation_of(&state.world, &e)?;
     let (_, m) = machine::of_setup(&state.world, op.setup.as_deref());
-    let turns_work = m.is_some_and(|m| {
-        m.axes
-            .iter()
-            .any(|a| a.rotary && a.turns_part == Some(true))
-    });
+    let turns_work = m.is_some_and(|m| m.axes.iter().any(|a| a.rotary && a.turns_part == Some(true)));
     if !turns_work {
         return None;
     }
@@ -163,23 +143,12 @@ fn work_turn_of(state: &State, op_name: &str) -> Option<camcraft_app::sim::WorkT
 /// needed): `None`, today's draw. An upright tilt turns by zero. The
 /// collision laws read `fixture::rotary_axis_of`, which this does not
 /// touch.
-fn indexed_line(
-    state: &State,
-    op: &camcraft_app::schema::Operation,
-) -> Option<([f64; 3], [f64; 3])> {
+fn indexed_line(state: &State, op: &camcraft_app::schema::Operation) -> Option<([f64; 3], [f64; 3])> {
     let axis = op.params.tilt()?.frame()?.axis;
-    let lines =
-        camcraft_app::rotary_stated::axis_lines_of(&state.world, op.setup.as_deref(), None)?
-            .ok()?;
-    lines
-        .into_iter()
-        .map(|(_, l)| {
-            (
-                [l.origin.x, l.origin.y, l.origin.z],
-                [l.dir.x, l.dir.y, l.dir.z],
-            )
-        })
-        .find(|(_, dir)| camcraft_app::sim_machine_view::upright_turn(*dir, axis).is_some())
+    let lines = camcraft_app::rotary_stated::axis_lines_of(&state.world, op.setup.as_deref(), None)?.ok()?;
+    lines.into_iter().map(|(_, l)| ([l.origin.x, l.origin.y, l.origin.z], [l.dir.x, l.dir.y, l.dir.z])).find(
+        |(_, dir)| camcraft_app::sim_machine_view::upright_turn(*dir, axis).is_some(),
+    )
 }
 
 /// The move the G-code viewer's cursor points at, as the segment that

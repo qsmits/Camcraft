@@ -136,9 +136,7 @@ pub fn is_valid(q: u8) -> bool {
 /// axis tip, anything at the centre code.
 #[must_use]
 pub fn covers(q: u8, c: Contact) -> bool {
-    let Some((ox, oz)) = tip_offset(q) else {
-        return false;
-    };
+    let Some((ox, oz)) = tip_offset(q) else { return false };
     let len = (ox * ox + oz * oz).sqrt();
     if len == 0.0 {
         return true;
@@ -146,11 +144,7 @@ pub fn covers(q: u8, c: Contact) -> bool {
     let (nx, nz) = c.vector();
     let cos = (ox * nx + oz * nz) / len;
     // Corner tips (|offset| = sqrt 2) reach 45 degrees, axis tips 90.
-    let limit = if len > 1.5 {
-        core::f64::consts::FRAC_1_SQRT_2
-    } else {
-        0.0
-    };
+    let limit = if len > 1.5 { core::f64::consts::FRAC_1_SQRT_2 } else { 0.0 };
     cos >= limit - 1e-9
 }
 
@@ -158,9 +152,7 @@ pub fn covers(q: u8, c: Contact) -> bool {
 /// list a refusal names. (9 is left out: it states no insert.)
 #[must_use]
 pub fn fitting(need: &[Contact]) -> Vec<u8> {
-    (1..=8u8)
-        .filter(|q| need.iter().all(|c| covers(*q, *c)))
-        .collect()
+    (1..=8u8).filter(|q| need.iter().all(|c| covers(*q, *c))).collect()
 }
 
 /// The orientation a kind takes when the library states none: the
@@ -257,11 +249,7 @@ mod tests {
         assert_eq!(default_for(ToolKind::Turning), Some(2));
         assert_eq!(default_for(ToolKind::Bore), Some(3));
         assert_eq!(default_for(ToolKind::EndMill), None);
-        assert_eq!(
-            default_for(ToolKind::Groove),
-            Some(2),
-            "the left corner (#641)"
-        );
+        assert_eq!(default_for(ToolKind::Groove), Some(2), "the left corner (#641)");
         assert_eq!(default_for(ToolKind::Thread), None);
         assert!(covers(9, Contact::PlusX) && covers(9, Contact::MinusZ));
     }

@@ -19,13 +19,7 @@ use super::search::{Facts, Query, haystack};
 use crate::state::{LoadedLibrary, RowHolder, State, ToolHits, ToolRow, ToolSource};
 
 /// A row with its search text.
-fn row(
-    name: String,
-    tool: Tool,
-    number: Option<u32>,
-    holder: Option<RowHolder>,
-    in_document: bool,
-) -> ToolRow {
+fn row(name: String, tool: Tool, number: Option<u32>, holder: Option<RowHolder>, in_document: bool) -> ToolRow {
     let c = &tool.catalog;
     let text = haystack([
         name.as_str(),
@@ -35,16 +29,7 @@ fn row(
         c.part_number.as_deref().unwrap_or_default(),
         c.vendor.as_deref().unwrap_or_default(),
     ]);
-    ToolRow {
-        name,
-        tool,
-        number,
-        holder,
-        in_document,
-        same: in_document,
-        mine: false,
-        text,
-    }
+    ToolRow { name, tool, number, holder, in_document, same: in_document, mine: false, text }
 }
 
 impl State {
@@ -72,38 +57,19 @@ impl State {
             ToolSource::Catalog => {
                 let mine = self.tool_list.mine.tools();
                 // The document's tool of that name, and its number.
-                let held = |n: &str| {
-                    (
-                        model::find_by_name(&self.world, n).is_some(),
-                        numbers.iter().find(|(name, _)| name == n).map(|(_, t)| *t),
-                    )
-                };
+                let held = |n: &str| (model::find_by_name(&self.world, n).is_some(), numbers.iter().find(|(name, _)| name == n).map(|(_, t)| *t));
                 // Flow v2 slice 35: the user's own tools stand before the shipped ones.
                 let own = mine.iter().map(|t| {
                     let holder = super::list::holder::read(t.body.clone());
                     let (in_doc, number) = held(&t.name);
                     let same = in_doc && camcraft_app::my_tools::is_in(&self.world, t);
-                    ToolRow {
-                        mine: true,
-                        same,
-                        ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc)
-                    }
+                    ToolRow { mine: true, same, ..row(t.name.clone(), t.tool.clone(), number, holder, in_doc) }
                 });
-                let shipped = tools::catalog()
-                    .into_iter()
-                    .filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind))
-                    .map(|(n, t)| {
-                        let (in_doc, number) = held(n);
-                        let same = in_doc
-                            && camcraft_app::my_tools::is_in(
-                                &self.world,
-                                &LibraryTool::bare(n, t.clone()),
-                            );
-                        ToolRow {
-                            same,
-                            ..row(n.to_owned(), t, number, None, in_doc)
-                        }
-                    });
+                let shipped = tools::catalog().into_iter().filter(|(_, t)| crate::machine_modes::tool_kind_offered(&self.world, t.kind)).map(|(n, t)| {
+                    let (in_doc, number) = held(n);
+                    let same = in_doc && camcraft_app::my_tools::is_in(&self.world, &LibraryTool::bare(n, t.clone()));
+                    ToolRow { same, ..row(n.to_owned(), t, number, None, in_doc) }
+                });
                 own.chain(shipped).collect()
             }
             ToolSource::Library => Vec::new(),
@@ -142,21 +108,11 @@ impl State {
                     return true;
                 }
                 let d = [r.tool.diameter, r.tool.shank_d];
-                q.matches(
-                    &Facts {
-                        text: &r.text,
-                        diameters_mm: &d,
-                        number: r.number,
-                    },
-                    unit,
-                )
+                q.matches(&Facts { text: &r.text, diameters_mm: &d, number: r.number }, unit)
             })
             .map(|(i, _)| i)
             .collect();
-        let h = Rc::new(ToolHits {
-            rows: Rc::clone(&c.rows),
-            hits,
-        });
+        let h = Rc::new(ToolHits { rows: Rc::clone(&c.rows), hits });
         c.hits = Some((key, Rc::clone(&h)));
         h
     }
@@ -183,27 +139,12 @@ impl State {
                 }
                 let comp = &l.component;
                 let (machine, tool) = sides(comp);
-                let text = haystack([
-                    comp.name(),
-                    comp.id(),
-                    kind_text(comp),
-                    machine.as_str(),
-                    tool.as_str(),
-                ]);
+                let text = haystack([comp.name(), comp.id(), kind_text(comp), machine.as_str(), tool.as_str()]);
                 let d = match comp.kind() {
-                    ComponentKind::CuttingItem(CuttingItem::Solid { tool, .. }) => {
-                        vec![tool.diameter, tool.shank_d]
-                    }
+                    ComponentKind::CuttingItem(CuttingItem::Solid { tool, .. }) => vec![tool.diameter, tool.shank_d],
                     _ => Vec::new(),
                 };
-                q.matches(
-                    &Facts {
-                        text: &text,
-                        diameters_mm: &d,
-                        number: None,
-                    },
-                    unit,
-                )
+                q.matches(&Facts { text: &text, diameters_mm: &d, number: None }, unit)
             })
             .map(|(i, _)| i)
             .collect();

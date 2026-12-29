@@ -28,11 +28,9 @@ use camcraft_app::commands::{
     AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
     LoadMachine, SetStock, SetWcsOrigin,
 };
-use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, quat_from_axis_angle};
+use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3, Triangle, IDENTITY_Q};
 use camcraft_app::model;
-use camcraft_app::operation::{
-    self, Height, OpParams, OpStatus, RadialHeight, RadialSource, SrcRef,
-};
+use camcraft_app::operation::{self, Height, OpParams, OpStatus, RadialHeight, RadialSource, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
@@ -42,14 +40,7 @@ use camcraft_app::world::new_world;
 
 const R: f64 = 3.0; // the BN-0600's ball
 /// The turned bar's meridian (rho, z): wall r6, shoulder, neck r5.
-const MERIDIAN: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, -2.0),
-    (5.0, 2.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
 
 fn revolve(n: usize) -> Vec<Triangle> {
     let pt = |rho: f64, z: f64, j: usize| {
@@ -78,10 +69,7 @@ fn revolve(n: usize) -> Vec<Triangle> {
 /// The bar laid down: axis world x, crown world z.
 fn laid() -> Vec<Triangle> {
     let s = |p: Point3| Point3::new(p.z, p.x, p.y);
-    revolve(16)
-        .iter()
-        .map(|t| Triangle::new(s(t.a), s(t.b), s(t.c)))
-        .collect()
+    revolve(16).iter().map(|t| Triangle::new(s(t.a), s(t.b), s(t.c))).collect()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -178,64 +166,32 @@ fn world_for(kind: Kind, dia: f64, clearance: f64) -> World {
 fn world_with(kind: Kind, dia: f64, op: OpParams) -> World {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     let lying = kind == Kind::Parallel;
     let loc = if lying {
-        Location {
-            pos: Point3::new(-16.0, 0.0, 0.0),
-            rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
-        }
+        Location { pos: Point3::new(-16.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) }
     } else {
-        Location {
-            pos: Point3::new(0.0, 0.0, -16.0),
-            rot: IDENTITY_Q,
-        }
+        Location { pos: Point3::new(0.0, 0.0, -16.0), rot: IDENTITY_Q }
     };
-    let stock = SetStock::new(
-        &world,
-        StockShape::Cylinder {
-            diameter: dia,
-            height: 32.0,
-        },
-        loc,
-    );
+    let stock = SetStock::new(&world, StockShape::Cylinder { diameter: dia, height: 32.0 }, loc);
     h.execute(&world, stock.expect("bar stock"));
     let mesh = if lying { laid() } else { revolve(16) };
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(mesh)),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(mesh)));
     let op = CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), op);
     h.execute(&world, op.expect("create"));
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
     // The tilting head owns the letters; G54 sits above the work (the
     // tilt suite's parked-anchor law; inside its -500..500 band, #457).
-    let asset =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tilthead.mch");
-    h.execute(
-        &world,
-        LoadMachine::from_file(&world, &asset).expect("mount"),
-    );
-    let g54 = Location {
-        pos: Point3::new(0.0, 0.0, 60.0),
-        rot: IDENTITY_Q,
-    };
+    let asset = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/tilthead.mch");
+    h.execute(&world, LoadMachine::from_file(&world, &asset).expect("mount"));
+    let g54 = Location { pos: Point3::new(0.0, 0.0, 60.0), rot: IDENTITY_Q };
     h.execute(&world, SetWcsOrigin::new(&world, g54).expect("G54"));
     world
 }
 
 fn cache(world: &World) -> camcraft_app::schema::Toolpath {
-    model::find_by_name(world, "OP")
-        .and_then(|e| model::toolpath_of(world, &e))
-        .expect("cached")
+    model::find_by_name(world, "OP").and_then(|e| model::toolpath_of(world, &e)).expect("cached")
 }
 
 /// The verdicts that stop the post: the non-blocking notes (M13.9's
@@ -256,11 +212,7 @@ use tmp_nc_file::tmp_nc;
 /// Signed distance of a world point to the bar's meridian polyline
 /// (negative inside): the analytic skin the 16-turn facets approach.
 fn skin(p: Point3, lying: bool) -> f64 {
-    let (rho, ax) = if lying {
-        ((p.y * p.y + p.z * p.z).sqrt(), p.x)
-    } else {
-        ((p.x * p.x + p.y * p.y).sqrt(), p.z)
-    };
+    let (rho, ax) = if lying { ((p.y * p.y + p.z * p.z).sqrt(), p.x) } else { ((p.x * p.x + p.y * p.y).sqrt(), p.z) };
     let mut best = f64::INFINITY;
     for w in MERIDIAN.windows(2) {
         let ((r0, z0), (r1, z1)) = (w[0], w[1]);
@@ -288,11 +240,7 @@ fn ball_rides_the_skin(kind: Kind, lying: bool, leave: f64) {
         let Some(a) = m.axis else { continue };
         let c = Point3::new(m.to.x + R * a[0], m.to.y + R * a[1], m.to.z + R * a[2]);
         let gap = skin(c, lying) - R;
-        assert!(
-            gap > -SLACK,
-            "the ball sinks {gap:.3} mm into the skin at {:?}",
-            m.to
-        );
+        assert!(gap > -SLACK, "the ball sinks {gap:.3} mm into the skin at {:?}", m.to);
         if gap.abs() < 21.0 {
             n += 1;
             if gap > leave + SLACK {
@@ -304,10 +252,7 @@ fn ball_rides_the_skin(kind: Kind, lying: bool, leave: f64) {
     // Passes run off the bar's ends into air (the raster's overrun),
     // so "far" is measured against the moves near the work only - and
     // most of them must be ON the planned wall.
-    assert!(
-        far * 4 < n,
-        "{far} of {n} cut moves stand off the planned wall - the pose turned about the tip"
-    );
+    assert!(far * 4 < n, "{far} of {n} cut moves stand off the planned wall - the pose turned about the tip");
 }
 
 #[test]
@@ -321,29 +266,14 @@ fn posts_clean(kind: Kind, tag: &str) {
     let world = world_for(kind, 12.4, 25.0);
     assert_eq!(status(&world), OpStatus::Ok, "{tag}: fresh");
     let c = cache(&world);
-    assert!(
-        blocking(&c).is_empty(),
-        "{tag}: a sensible rotary setup verifies silent: {:?}",
-        blocking(&c)
-    );
-    let rapids_posed = c
-        .path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .all(|m| m.axis.is_some());
-    assert!(
-        rapids_posed,
-        "{tag}: every rapid states the pose the machine holds (the tilt is modal)"
-    );
+    assert!(blocking(&c).is_empty(), "{tag}: a sensible rotary setup verifies silent: {:?}", blocking(&c));
+    let rapids_posed = c.path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).all(|m| m.axis.is_some());
+    assert!(rapids_posed, "{tag}: every rapid states the pose the machine holds (the tilt is modal)");
     let report = posting::verification_report(&world);
     assert!(report.problems.is_empty(), "{tag}: {:?}", report.problems);
     let path = tmp_nc(tag);
     let posted = posting::post_setup(&world, &path).expect("a clean rotary program posts");
-    assert!(
-        posted.program.contains("G43.4"),
-        "{tag}: RTCP armed for the tilted records"
-    );
+    assert!(posted.program.contains("G43.4"), "{tag}: RTCP armed for the tilted records");
     let _ = std::fs::remove_file(&path);
 }
 
@@ -357,19 +287,11 @@ fn refuses_the_flip(kind: Kind, tag: &str) {
     let world = world_for(kind, 12.4, 25.0);
     assert_eq!(status(&world), OpStatus::Ok, "{tag}: fresh");
     let c = cache(&world);
-    assert!(
-        blocking(&c).is_empty(),
-        "{tag}: the generator verdict stays silent: {:?}",
-        blocking(&c)
-    );
+    assert!(blocking(&c).is_empty(), "{tag}: the generator verdict stays silent: {:?}", blocking(&c));
     let report = posting::verification_report(&world);
     assert!(!report.problems.is_empty(), "{tag}: the flip is judged");
     let flip = "tilted cut has no continuous A/B joint branch inside the rotary travel from A";
-    assert!(
-        report.problems.iter().all(|p| p.contains(flip)),
-        "{tag}: {:?}",
-        report.problems
-    );
+    assert!(report.problems.iter().all(|p| p.contains(flip)), "{tag}: {:?}", report.problems);
     blocks(&world, tag);
 }
 
@@ -391,58 +313,16 @@ fn rotary_parallel_on_a_laid_bar_verifies_clean_and_posts() {
 /// keeps to the arc the head reaches.
 #[test]
 fn a_full_turn_rotary_parallel_refuses_on_a_head_that_cannot_reach_under() {
-    let OpParams::RotaryParallel {
-        tolerance,
-        chord_tolerance: None,
-        stepover,
-        clearance_z,
-        retract_z,
-        top_z,
-        feed,
-        plunge_feed,
-        climb,
-        lead_deg,
-        lag_deg,
-        max_tilt_deg,
-        ..
-    } = params(Kind::Parallel, 25.0)
+    let OpParams::RotaryParallel { tolerance, chord_tolerance: None, stepover, clearance_z, retract_z, top_z, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, .. } =
+        params(Kind::Parallel, 25.0)
     else {
         unreachable!("the parallel params")
     };
-    let op = OpParams::RotaryParallel {
-        pass_lead: Default::default(),
-        tolerance,
-        chord_tolerance: None,
-        stepover,
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z: Height::fixed(-6.2),
-        clearance_r: None,
-        retract_r: None,
-        top_r: None,
-        bottom_r: None,
-        feed,
-        plunge_feed,
-        climb,
-        lead_deg,
-        lag_deg,
-        max_tilt_deg,
-        stated_axis: None,
-        picks: Default::default(),
-        stock_to_leave: 0.0,
-        stepdown: None,
-        max_passes: None,
-    };
+    let op = OpParams::RotaryParallel { pass_lead: Default::default(), tolerance, chord_tolerance: None, stepover, clearance_z, retract_z, top_z, bottom_z: Height::fixed(-6.2), clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis: None, picks: Default::default(), stock_to_leave: 0.0, stepdown: None, max_passes: None };
     let world = world_with(Kind::Parallel, 12.4, op);
     let report = posting::verification_report(&world);
     let text = format!("{:?}", report.problems);
-    assert!(
-        text.contains(": move ")
-            && text.contains(" commands B ")
-            && text.contains("the travel is -120.000..120.000"),
-        "{text}"
-    );
+    assert!(text.contains(": move ") && text.contains(" commands B ") && text.contains("the travel is -120.000..120.000"), "{text}");
     blocks(&world, "rp-full");
 }
 
@@ -454,8 +334,7 @@ fn rotary_offset_on_a_round_bar_refuses_the_a_flip_on_the_tilt_head() {
 
 fn blocks(world: &World, tag: &str) {
     let path = tmp_nc(tag);
-    let err =
-        posting::post_setup(world, &path).expect_err("a convicted rotary program never posts");
+    let err = posting::post_setup(world, &path).expect_err("a convicted rotary program never posts");
     assert!(!err.is_empty(), "{tag}: the refusal names its reason");
     assert!(!path.exists(), "{tag}: nothing written");
 }
@@ -467,8 +346,7 @@ fn a_finish_ring_buried_in_an_oversized_bar_convicts_its_shank() {
     let world = world_for(Kind::Contour, 50.0, 40.0);
     let w = cache(&world).warnings;
     assert!(
-        w.iter()
-            .any(|w| matches!(w, Warning::ShankHit { part: false, .. })),
+        w.iter().any(|w| matches!(w, Warning::ShankHit { part: false, .. })),
         "the shank in uncut bar must convict: {:?}",
         &w[..w.len().min(6)]
     );
@@ -499,52 +377,25 @@ fn a_rough_over_an_oversized_bar_peels_from_the_stock_radius() {
     // the rapids ride outside it, and the program verifies silent.
     let world = world_for(Kind::Offset, 20.0, 25.0);
     let c = cache(&world);
-    assert!(
-        blocking(&c).is_empty(),
-        "the rough over its own bar verifies silent: {:?}",
-        blocking(&c)
-    );
+    assert!(blocking(&c).is_empty(), "the rough over its own bar verifies silent: {:?}", blocking(&c));
     let rho = |p: Point3| (p.x * p.x + p.y * p.y).sqrt();
-    let top = c
-        .path
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| rho(m.to))
-        .fold(0.0f64, f64::max);
-    assert!(
-        top >= 10.0 - 0.5 - 1e-6,
-        "the ladder still starts inside the bar's skin: top level {top:.3}"
-    );
+    let top = c.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| rho(m.to)).fold(0.0f64, f64::max);
+    assert!(top >= 10.0 - 0.5 - 1e-6, "the ladder still starts inside the bar's skin: top level {top:.3}");
     // #4417: the rough wraps round the standing bar like the finish, so
     // the tilt head refuses its A flip by name (`refuses_the_flip`).
     let flip = "tilted cut has no continuous A/B joint branch";
     let report = posting::verification_report(&world);
-    assert!(
-        report.problems.iter().all(|p| p.contains(flip)),
-        "only the flip is judged: {:?}",
-        report.problems
-    );
+    assert!(report.problems.iter().all(|p| p.contains(flip)), "only the flip is judged: {:?}", report.problems);
     blocks(&world, "ro-big");
     // #3794: the ladder is pinned by what it does. Its move count moved with
     // each planner fix (#3168, #4620, #4975), so the count is a bound only.
     ladder::ladder_peels(&c.path.moves, 10.0, 5.5, 9000, "d20");
-    ladder::ladder_peels(
-        &cache(&world_for(Kind::Offset, 12.4, 25.0)).path.moves,
-        6.2,
-        5.7,
-        1500,
-        "d12.4",
-    );
+    ladder::ladder_peels(&cache(&world_for(Kind::Offset, 12.4, 25.0)).path.moves, 6.2, 5.7, 1500, "d12.4");
 }
 
 /// (station, radius, azimuth) about the bar's axis (z standing, x laid).
 fn cyl(p: Point3, lying: bool) -> (f64, f64, f64) {
-    let (v, a, b) = if lying {
-        (p.x, p.y, p.z)
-    } else {
-        (p.z, p.x, p.y)
-    };
+    let (v, a, b) = if lying { (p.x, p.y, p.z) } else { (p.z, p.x, p.y) };
     (v, (a * a + b * b).sqrt(), b.atan2(a))
 }
 
@@ -558,47 +409,18 @@ fn every_rotary_program_opens_on_the_clearance_pose() {
     // pose over the first cut - off the axis, on the first cut's own
     // azimuth, holding the pure radial - never a sweep in from the
     // planning frame's home column; and the verdict stays silent.
-    for (kind, lying, tag) in [
-        (Kind::Contour, false, "rc"),
-        (Kind::Parallel, true, "rp"),
-        (Kind::Offset, false, "ro"),
-    ] {
+    for (kind, lying, tag) in [(Kind::Contour, false, "rc"), (Kind::Parallel, true, "rp"), (Kind::Offset, false, "ro")] {
         let c = cache(&world_for(kind, 12.4, 25.0));
         assert!(blocking(&c).is_empty(), "{tag}: {:?}", blocking(&c));
         let m0 = &c.path.moves[0];
-        assert_eq!(
-            m0.kind,
-            MoveKind::Rapid,
-            "{tag}: the program opens at rapid"
-        );
-        assert_eq!(
-            m0.from, m0.to,
-            "{tag}: the opening record stands at its pose, sweeping nothing"
-        );
-        let fc = c
-            .path
-            .moves
-            .iter()
-            .find(|m| m.kind != MoveKind::Rapid)
-            .expect("a cut");
+        assert_eq!(m0.kind, MoveKind::Rapid, "{tag}: the program opens at rapid");
+        assert_eq!(m0.from, m0.to, "{tag}: the opening record stands at its pose, sweeping nothing");
+        let fc = c.path.moves.iter().find(|m| m.kind != MoveKind::Rapid).expect("a cut");
         let (s, f) = (cyl(m0.from, lying), cyl(fc.from, lying));
-        assert!(
-            s.1 > 0.5,
-            "{tag}: the program opens on the axis: {:?}",
-            m0.from
-        );
-        assert!(
-            dang(s.2, f.2).abs() < 1e-6,
-            "{tag}: opening azimuth {:.4} vs first cut {:.4}",
-            s.2,
-            f.2
-        );
+        assert!(s.1 > 0.5, "{tag}: the program opens on the axis: {:?}", m0.from);
+        assert!(dang(s.2, f.2).abs() < 1e-6, "{tag}: opening azimuth {:.4} vs first cut {:.4}", s.2, f.2);
         match kind {
-            Kind::Contour => assert!(
-                s.0 >= 25.0 - 1e-9,
-                "{tag}: opening station {} under the clearance",
-                s.0
-            ),
+            Kind::Contour => assert!(s.0 >= 25.0 - 1e-9, "{tag}: opening station {} under the clearance", s.0),
             // The parallel's 25 above the laid axis and the wrap's
             // r6.2 bar + 0.5 infeed + 3 ball, as TIP radii.
             Kind::Parallel => assert!(s.1 >= 25.0 - 1e-6, "{tag}: opening radius {}", s.1),
@@ -607,15 +429,8 @@ fn every_rotary_program_opens_on_the_clearance_pose() {
         let a = m0.axis.expect("the opening pose is stated");
         let ctr = Point3::new(m0.to.x + R * a[0], m0.to.y + R * a[1], m0.to.z + R * a[2]);
         let (_, l, az) = cyl(ctr, lying);
-        let want = if lying {
-            [0.0, az.cos(), az.sin()]
-        } else {
-            [az.cos(), az.sin(), 0.0]
-        };
-        assert!(
-            l > 0.5 && a.iter().zip(want).map(|(x, y)| x * y).sum::<f64>() > 1.0 - 1e-9,
-            "{tag}: the opening pose is not the radial: {a:?}"
-        );
+        let want = if lying { [0.0, az.cos(), az.sin()] } else { [az.cos(), az.sin(), 0.0] };
+        assert!(l > 0.5 && a.iter().zip(want).map(|(x, y)| x * y).sum::<f64>() > 1.0 - 1e-9, "{tag}: the opening pose is not the radial: {a:?}");
     }
 }
 
@@ -635,23 +450,12 @@ fn rotary_parallel_retracts_along_the_radius_and_verifies_clean() {
         let (from, to) = (cyl(m.from, true).1, cyl(m.to, true).1);
         match m.kind {
             MoveKind::Rapid => {
-                assert!(
-                    to >= 25.0 - 1e-6,
-                    "rapid {i} ends inside the clearance radius: {to:.4}"
-                );
-                assert!(
-                    from >= 25.0 - 1e-6 || radial(m),
-                    "rapid {i} climbs off the radius"
-                );
+                assert!(to >= 25.0 - 1e-6, "rapid {i} ends inside the clearance radius: {to:.4}");
+                assert!(from >= 25.0 - 1e-6 || radial(m), "rapid {i} climbs off the radius");
             }
             MoveKind::Plunge => assert!(radial(m), "plunge {i} comes in off the radius"),
             MoveKind::Feed if to >= 25.0 - 1e-6 => {
-                assert!(
-                    radial(m),
-                    "retract {i} is not radial: {:?} -> {:?}",
-                    m.from,
-                    m.to
-                );
+                assert!(radial(m), "retract {i} is not radial: {:?} -> {:?}", m.from, m.to);
                 retracts += 1;
             }
             MoveKind::Feed => {}
@@ -666,54 +470,19 @@ fn rotary_parallel_retracts_along_the_radius_and_verifies_clean() {
 fn bar_with_contour(radial: [Option<RadialHeight>; 4]) -> World {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -16.0),
-        rot: IDENTITY_Q,
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 12.4,
-                height: 32.0,
-            },
-            loc,
-        )
-        .expect("bar stock"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(revolve(16))),
-    );
+    let loc = Location { pos: Point3::new(0.0, 0.0, -16.0), rot: IDENTITY_Q };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, loc).expect("bar stock"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(revolve(16))));
     let mut params = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour {
-        clearance_r,
-        retract_r,
-        top_r,
-        bottom_r,
-        ..
-    } = &mut params
-    {
+    if let OpParams::RotaryContour { clearance_r, retract_r, top_r, bottom_r, .. } = &mut params {
         *clearance_r = radial[0];
         *retract_r = radial[1];
         *top_r = radial[2];
         *bottom_r = radial[3];
     }
-    let op = CreateOperation::new(
-        &world,
-        "OP",
-        "BN-0600",
-        SrcRef::Entity("bar".into()),
-        params,
-    )
-    .expect("create");
+    let op = CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), params).expect("create");
     h.execute(&world, op);
     world
 }
@@ -732,10 +501,7 @@ fn a_radial_clearance_inside_the_work_is_refused_by_name() {
         .map(|_| ())
         .expect_err("a clearance radius inside the bar must refuse the command");
     let msg = e.to_string();
-    assert!(
-        msg.contains("Clearance radius") && msg.contains("stands inside"),
-        "{msg}"
-    );
+    assert!(msg.contains("Clearance radius") && msg.contains("stands inside"), "{msg}");
 }
 
 #[test]
@@ -749,31 +515,16 @@ fn a_radial_edit_inside_the_work_keeps_the_stored_heights() {
         None,
     ]);
     let mut bad = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour {
-        clearance_r,
-        retract_r,
-        ..
-    } = &mut bad
-    {
+    if let OpParams::RotaryContour { clearance_r, retract_r, .. } = &mut bad {
         *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 10.0));
         *retract_r = Some(RadialHeight::of(RadialSource::StockOd, -0.3));
     }
-    let e = EditOperationParams::new(&world, "OP", bad)
-        .map(|_| ())
-        .expect_err("a retract radius inside the bar must refuse the edit");
+    let e = EditOperationParams::new(&world, "OP", bad).map(|_| ()).expect_err("a retract radius inside the bar must refuse the edit");
     let msg = e.to_string();
-    assert!(
-        msg.contains("Retract radius") && msg.contains("stands inside"),
-        "{msg}"
-    );
-    let op = model::operation_of(&world, &model::find_by_name(&world, "OP").expect("op"))
-        .expect("params");
+    assert!(msg.contains("Retract radius") && msg.contains("stands inside"), "{msg}");
+    let op = model::operation_of(&world, &model::find_by_name(&world, "OP").expect("op")).expect("params");
     if let OpParams::RotaryContour { retract_r, .. } = op.params {
-        assert_eq!(
-            retract_r,
-            Some(RadialHeight::of(RadialSource::StockOd, 5.0)),
-            "the refused edit must not touch the stored heights"
-        );
+        assert_eq!(retract_r, Some(RadialHeight::of(RadialSource::StockOd, 5.0)), "the refused edit must not touch the stored heights");
     }
 }
 
@@ -783,10 +534,7 @@ fn a_radial_band_crossed_is_refused_by_name() {
     // at the command, with the two names in the words.
     let world = bar_with_contour([None, None, None, None]);
     let mut p = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour {
-        top_r, bottom_r, ..
-    } = &mut p
-    {
+    if let OpParams::RotaryContour { top_r, bottom_r, .. } = &mut p {
         *top_r = Some(RadialHeight::absolute(8.0));
         *bottom_r = Some(RadialHeight::absolute(9.0));
     }
@@ -794,10 +542,7 @@ fn a_radial_band_crossed_is_refused_by_name() {
         .map(|_| ())
         .expect_err("a top radius under the bottom radius must refuse the command");
     let msg = e.to_string();
-    assert!(
-        msg.contains("Top radius") && msg.contains("Bottom radius"),
-        "{msg}"
-    );
+    assert!(msg.contains("Top radius") && msg.contains("Bottom radius"), "{msg}");
 }
 
 #[test]
@@ -807,10 +552,7 @@ fn a_band_at_the_clearance_cylinder_is_refused_by_name() {
     // command is made.
     let world = bar_with_contour([None, None, None, None]);
     let mut p = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour {
-        clearance_r, top_r, ..
-    } = &mut p
-    {
+    if let OpParams::RotaryContour { clearance_r, top_r, .. } = &mut p {
         *clearance_r = Some(RadialHeight::absolute(8.0));
         *top_r = Some(RadialHeight::absolute(8.0));
     }
@@ -818,10 +560,7 @@ fn a_band_at_the_clearance_cylinder_is_refused_by_name() {
         .map(|_| ())
         .expect_err("a band at the rapids cylinder must refuse the command");
     let msg = e.to_string();
-    assert!(
-        msg.contains("Top radius") && msg.contains("Clearance radius"),
-        "{msg}"
-    );
+    assert!(msg.contains("Top radius") && msg.contains("Clearance radius"), "{msg}");
 }
 
 #[test]
@@ -839,10 +578,7 @@ fn a_retract_without_a_clearance_radius_is_refused_by_name() {
         .map(|_| ())
         .expect_err("a retract radius without a clearance radius must refuse the command");
     let msg = e.to_string();
-    assert!(
-        msg.contains("Retract radius") && msg.contains("Clearance radius"),
-        "{msg}"
-    );
+    assert!(msg.contains("Retract radius") && msg.contains("Clearance radius"), "{msg}");
 }
 
 #[test]
@@ -857,23 +593,11 @@ fn a_stated_axis_resolves_the_radii_generation_judges() {
     // runs.
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("ball", Mesh::from_facets(sphere(5.0, 24, 12))),
-    );
+    h.execute(&world, ImportModel::from_mesh("ball", Mesh::from_facets(sphere(5.0, 24, 12))));
     let mut p = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour {
-        stated_axis,
-        clearance_r,
-        ..
-    } = &mut p
-    {
+    if let OpParams::RotaryContour { stated_axis, clearance_r, .. } = &mut p {
         *stated_axis = Some([0.0, 0.0, 1.0]);
         *clearance_r = Some(RadialHeight::absolute(8.0));
     }
@@ -888,11 +612,7 @@ fn sphere(r: f64, nlon: usize, nlat: usize) -> Vec<Triangle> {
     let pt = |i: usize, j: usize| {
         let ph = std::f64::consts::PI * (i as f64 / nlat as f64 - 0.5);
         let th = std::f64::consts::TAU * j as f64 / nlon as f64;
-        Point3::new(
-            r * ph.cos() * th.cos(),
-            r * ph.cos() * th.sin(),
-            r * ph.sin(),
-        )
+        Point3::new(r * ph.cos() * th.cos(), r * ph.cos() * th.sin(), r * ph.sin())
     };
     let mut s = Vec::new();
     for i in 0..nlat {
@@ -941,16 +661,9 @@ fn a_radial_radius_its_source_cannot_answer_is_refused_by_name() {
     // never passes silent for the generator to refuse later.
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(revolve(16))),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(revolve(16))));
     let mut p = params(Kind::Contour, 25.0);
     if let OpParams::RotaryContour { clearance_r, .. } = &mut p {
         *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
@@ -959,10 +672,7 @@ fn a_radial_radius_its_source_cannot_answer_is_refused_by_name() {
         .map(|_| ())
         .expect_err("a stock-Od radius with no stock must refuse the command");
     let msg = e.to_string();
-    assert!(
-        msg.contains("Clearance radius") && msg.contains("no stock is set"),
-        "{msg}"
-    );
+    assert!(msg.contains("Clearance radius") && msg.contains("no stock is set"), "{msg}");
 }
 
 #[test]
@@ -983,10 +693,7 @@ fn a_band_that_crosses_no_skin_is_refused_by_name() {
         Some(RadialHeight::absolute(6.05)),
     ])
     .expect_err("a band that crosses no skin must refuse the generate");
-    assert!(
-        e.contains("6.05") && e.contains("6.5") && e.contains("crosses no part skin"),
-        "{e}"
-    );
+    assert!(e.contains("6.05") && e.contains("6.5") && e.contains("crosses no part skin"), "{e}");
 }
 
 #[test]
@@ -996,29 +703,16 @@ fn the_radial_heights_survive_the_project_round_trip() {
     // keys) reads back as the Z-plane law - every v84 op's byte-identical
     // behaviour, the no-op step the v85 rung records.
     let mut p = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour {
-        clearance_r,
-        retract_r,
-        top_r,
-        bottom_r,
-        ..
-    } = &mut p
-    {
+    if let OpParams::RotaryContour { clearance_r, retract_r, top_r, bottom_r, .. } = &mut p {
         *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
         *retract_r = Some(RadialHeight::of(RadialSource::StockOd, 10.0));
         *top_r = Some(RadialHeight::of(RadialSource::ModelMaxRadius, -0.5));
         *bottom_r = Some(RadialHeight::absolute(2.5));
     }
     let saved = camcraft_app::project::params_to_json(&p);
-    assert_eq!(
-        camcraft_app::project::params_from_json(&saved).expect("round trip"),
-        p
-    );
+    assert_eq!(camcraft_app::project::params_from_json(&saved).expect("round trip"), p);
     let mut v73 = saved.clone();
-    let obj = v73
-        .get_mut("rotary_contour")
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("rotary contour fields");
+    let obj = v73.get_mut("rotary_contour").and_then(serde_json::Value::as_object_mut).expect("rotary contour fields");
     for k in ["clearance_r", "retract_r", "top_r", "bottom_r"] {
         assert!(obj.remove(k).is_some(), "the save names {k}");
     }
@@ -1027,22 +721,10 @@ fn the_radial_heights_survive_the_project_round_trip() {
         *clearance_r = Some(RadialHeight::of(RadialSource::StockOd, 5.0));
     }
     let mut half = v73.clone();
-    let obj = half
-        .get_mut("rotary_contour")
-        .and_then(serde_json::Value::as_object_mut)
-        .expect("rotary contour fields");
-    obj.insert(
-        "clearance_r".to_string(),
-        saved["rotary_contour"]["clearance_r"].clone(),
-    );
-    assert_eq!(
-        camcraft_app::project::params_from_json(&half).expect("a v73 file plus one radial key"),
-        plain
-    );
-    assert_eq!(
-        camcraft_app::project::params_from_json(&v73).expect("a v73 file"),
-        params(Kind::Contour, 25.0)
-    );
+    let obj = half.get_mut("rotary_contour").and_then(serde_json::Value::as_object_mut).expect("rotary contour fields");
+    obj.insert("clearance_r".to_string(), saved["rotary_contour"]["clearance_r"].clone());
+    assert_eq!(camcraft_app::project::params_from_json(&half).expect("a v73 file plus one radial key"), plain);
+    assert_eq!(camcraft_app::project::params_from_json(&v73).expect("a v73 file"), params(Kind::Contour, 25.0));
 }
 
 /// The bar laid along x with one Rotary Parallel that STATES its radial
@@ -1058,53 +740,20 @@ fn parallel_world(radii: [Option<RadialHeight>; 4]) -> World {
 fn parallel_generate(radii: [Option<RadialHeight>; 4]) -> Result<World, String> {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let loc = Location {
-        pos: Point3::new(-16.0, 0.0, 0.0),
-        rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 12.4,
-                height: 32.0,
-            },
-            loc,
-        )
-        .expect("bar stock"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(laid())),
-    );
+    let loc = Location { pos: Point3::new(-16.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, loc).expect("bar stock"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid())));
     let mut p = params(Kind::Parallel, 25.0);
-    if let OpParams::RotaryParallel {
-        stepover,
-        clearance_r,
-        retract_r,
-        top_r,
-        bottom_r,
-        ..
-    } = &mut p
-    {
+    if let OpParams::RotaryParallel { stepover, clearance_r, retract_r, top_r, bottom_r, .. } = &mut p {
         *stepover = Some(0.5);
         *clearance_r = radii[0];
         *retract_r = radii[1];
         *top_r = radii[2];
         *bottom_r = radii[3];
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), p)
-            .expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), p).expect("create"));
     let g = GenerateOperation::new(&world, "OP").map_err(|e| e.to_string())?;
     h.execute(&world, g);
     Ok(world)
@@ -1117,51 +766,19 @@ fn parallel_generate(radii: [Option<RadialHeight>; 4]) -> Result<World, String> 
 fn contour_generate(radii: [Option<RadialHeight>; 4]) -> Result<World, String> {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, -16.0),
-        rot: IDENTITY_Q,
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 12.4,
-                height: 32.0,
-            },
-            loc,
-        )
-        .expect("bar stock"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(revolve(16))),
-    );
+    let loc = Location { pos: Point3::new(0.0, 0.0, -16.0), rot: IDENTITY_Q };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, loc).expect("bar stock"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(revolve(16))));
     let mut p = params(Kind::Contour, 25.0);
-    if let OpParams::RotaryContour {
-        clearance_r,
-        retract_r,
-        top_r,
-        bottom_r,
-        ..
-    } = &mut p
-    {
+    if let OpParams::RotaryContour { clearance_r, retract_r, top_r, bottom_r, .. } = &mut p {
         *clearance_r = radii[0];
         *retract_r = radii[1];
         *top_r = radii[2];
         *bottom_r = radii[3];
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), p)
-            .expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), p).expect("create"));
     let g = GenerateOperation::new(&world, "OP").map_err(|e| e.to_string())?;
     h.execute(&world, g);
     Ok(world)
@@ -1177,37 +794,21 @@ fn the_stated_contour_radii_clear_the_work() {
     // TIP radius to the planning center one ball OUTSIDE it, so the
     // posed tips stand at the stated radii and the program verifies
     // silent - the exit at R8, every rapid at or over R6.5.
-    let radii = [
-        Some(RadialHeight::absolute(8.0)),
-        Some(RadialHeight::absolute(6.5)),
-        None,
-        None,
-    ];
+    let radii = [Some(RadialHeight::absolute(8.0)), Some(RadialHeight::absolute(6.5)), None, None];
     let world = contour_generate(radii).expect("generate");
     let c = cache(&world);
     assert!(blocking(&c).is_empty(), "{:?}", blocking(&c));
     let rho = |q: Point3| (q.x * q.x + q.y * q.y).sqrt();
     for (i, m) in c.path.moves.iter().enumerate() {
         if m.kind == MoveKind::Rapid {
-            assert!(
-                rho(m.to) >= 6.5 - 1e-6,
-                "rapid {i} ends at {}, under the stated hop 6.5",
-                rho(m.to)
-            );
+            assert!(rho(m.to) >= 6.5 - 1e-6, "rapid {i} ends at {}, under the stated hop 6.5", rho(m.to));
         }
     }
     let last = c.path.moves.last().expect("the exit rapid");
     assert_eq!(last.kind, MoveKind::Rapid);
-    assert!(
-        (rho(last.to) - 8.0).abs() < 1e-6,
-        "the exit stands at the stated clearance radius 8, got {}",
-        rho(last.to)
-    );
+    assert!((rho(last.to) - 8.0).abs() < 1e-6, "the exit stands at the stated clearance radius 8, got {}", rho(last.to));
     let opens = rho(c.path.moves.first().expect("the opening record").from);
-    assert!(
-        (opens - 8.0).abs() < 0.02,
-        "the program opens at the stated clearance radius 8, got {opens:.3}"
-    );
+    assert!((opens - 8.0).abs() < 0.02, "the program opens at the stated clearance radius 8, got {opens:.3}");
 }
 
 #[test]
@@ -1232,28 +833,16 @@ fn the_stated_radial_heights_move_the_generated_path() {
     for m in c.path.moves.iter() {
         if m.kind == MoveKind::Rapid {
             let r = rho(m.to);
-            assert!(
-                r >= 6.5 - 1e-6,
-                "a rapid drops under the hop radius: {r:.3}"
-            );
+            assert!(r >= 6.5 - 1e-6, "a rapid drops under the hop radius: {r:.3}");
             rapid_max = rapid_max.max(r);
         } else if m.kind == MoveKind::Feed && (rho(m.to) - 6.5).abs() < 0.02 && rho(m.from) < 6.4 {
             on_hop += 1; // a pass retracts to the hop 6.5, not to 25
         }
     }
     let opens = rho(c.path.moves.first().expect("the opening record").from);
-    assert!(
-        (opens - 8.0).abs() < 0.02,
-        "the program opens at the clearance radius 8, got {opens:.3}"
-    );
-    assert!(
-        rapid_max < 20.0,
-        "the rapids still ride the Z-plane's 25: {rapid_max:.3}"
-    );
-    assert!(
-        on_hop > 3,
-        "passes retract to the hop cylinder, got {on_hop}"
-    );
+    assert!((opens - 8.0).abs() < 0.02, "the program opens at the clearance radius 8, got {opens:.3}");
+    assert!(rapid_max < 20.0, "the rapids still ride the Z-plane's 25: {rapid_max:.3}");
+    assert!(on_hop > 3, "passes retract to the hop cylinder, got {on_hop}");
     // #2774's band law: the cut tips stand BETWEEN the two cylinders about
     // the axis (rho), not under a Z plane. The r5 neck's skin sits inside
     // the band 4.0..5.5 and stays finished; the r6 wall's crown (rho ~6)
@@ -1271,10 +860,7 @@ fn the_stated_radial_heights_move_the_generated_path() {
             MoveKind::Feed => {
                 let (a, b) = (rho(m.from), rho(m.to));
                 if a < 6.4 && b < 6.4 {
-                    assert!(
-                        band(a) && band(b),
-                        "a cut tip leaves the band: {a:.3} -> {b:.3}"
-                    );
+                    assert!(band(a) && band(b), "a cut tip leaves the band: {a:.3} -> {b:.3}");
                     cut_max = cut_max.max(a.max(b));
                     cut_min = cut_min.min(a.min(b));
                     cut_tips += 1;
@@ -1284,32 +870,14 @@ fn the_stated_radial_heights_move_the_generated_path() {
         }
     }
     assert!(cut_tips > 50, "the band left no cut at all, got {cut_tips}");
-    assert!(
-        cut_max <= 5.5 + 0.05,
-        "a cut crosses the top cylinder: rho {cut_max:.3}"
-    );
-    assert!(
-        cut_min >= 4.0 - 0.05,
-        "a cut drops under the bottom cylinder: rho {cut_min:.3}"
-    );
-    assert!(
-        cut_max >= 4.95,
-        "the band must still finish the r5 neck skin: {cut_max:.3}"
-    );
+    assert!(cut_max <= 5.5 + 0.05, "a cut crosses the top cylinder: rho {cut_max:.3}");
+    assert!(cut_min >= 4.0 - 0.05, "a cut drops under the bottom cylinder: rho {cut_min:.3}");
+    assert!(cut_max >= 4.95, "the band must still finish the r5 neck skin: {cut_max:.3}");
     // The Z-plane twin cuts its window on down to rho ~1 - the band's
     // floor at 4.0 left those flank rows standing.
     let plain = cache(&world_for(Kind::Parallel, 12.4, 25.0));
-    let twin_max = plain
-        .path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .map(|m| rho(m.to))
-        .fold(0.0_f64, f64::max);
-    assert!(
-        twin_max >= 25.0 - 1e-6,
-        "the twin lost its Z clearance: {twin_max:.3}"
-    );
+    let twin_max = plain.path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| rho(m.to)).fold(0.0_f64, f64::max);
+    assert!(twin_max >= 25.0 - 1e-6, "the twin lost its Z clearance: {twin_max:.3}");
     let twin_min = plain
         .path
         .moves
@@ -1317,8 +885,5 @@ fn the_stated_radial_heights_move_the_generated_path() {
         .filter(|m| m.kind != MoveKind::Rapid && rho(m.to) < 6.4 && rho(m.to) > 0.1)
         .map(|m| rho(m.to))
         .fold(f64::INFINITY, f64::min);
-    assert!(
-        twin_min < 3.0,
-        "the twin does not cut the lower flank to rho ~1: {twin_min:.3}"
-    );
+    assert!(twin_min < 3.0, "the twin does not cut the lower flank to rho ~1: {twin_min:.3}");
 }

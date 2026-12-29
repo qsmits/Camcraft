@@ -167,11 +167,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
     let (mut stock, mut tools) = (None, false);
     let mut it = args.iter();
     while let Some(word) = it.next() {
-        let mut value = |name: &str| {
-            it.next()
-                .cloned()
-                .ok_or_else(|| format!("{name} needs a value"))
-        };
+        let mut value = |name: &str| it.next().cloned().ok_or_else(|| format!("{name} needs a value"));
         match word.as_str() {
             "-h" | "--help" => return Ok(Parsed::Help),
             "--job" => {
@@ -202,11 +198,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
             }
             "--cell" => {
                 let v = value("--cell")?;
-                a.cell = Some(
-                    number("--cell", &v)
-                        .filter(|c| *c > 0.0)
-                        .ok_or("--cell must be a positive number")?,
-                );
+                a.cell = Some(number("--cell", &v).filter(|c| *c > 0.0).ok_or("--cell must be a positive number")?);
             }
             "--start" => {
                 let v = numbers("--start", &value("--start")?, ',', 3)?;
@@ -219,23 +211,15 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                 let reversed = match value("--indexed-a")?.trim() {
                     "+X" | "X" | "+x" | "x" => false,
                     "-X" | "-x" => true,
-                    other => {
-                        return Err(format!(
-                            "--indexed-a needs +X or -X (the A axis turns about X), not {other:?}"
-                        ));
-                    }
+                    other => return Err(format!("--indexed-a needs +X or -X (the A axis turns about X), not {other:?}")),
                 };
-                if a.indexed_a
-                    .replace(camcraft_gcode::IndexedA { reversed })
-                    .is_some()
-                {
+                if a.indexed_a.replace(camcraft_gcode::IndexedA { reversed }).is_some() {
                     return Err("--indexed-a is given two times".into());
                 }
             }
             "--comp" => {
                 let v = value("--comp")?;
-                let reading = camcraft_gcode::DReading::from_name(&v)
-                    .ok_or_else(|| format!("--comp needs radius or wear, not {v:?}"))?;
+                let reading = camcraft_gcode::DReading::from_name(&v).ok_or_else(|| format!("--comp needs radius or wear, not {v:?}"))?;
                 if a.comp.replace(reading).is_some() {
                     return Err("--comp is given two times".into());
                 }
@@ -246,15 +230,9 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
                     return Err("--length-comp is given two times".into());
                 }
             }
-            o if o.starts_with("--") => {
-                return Err(format!("unknown option {o:?} (try check --help)"));
-            }
+            o if o.starts_with("--") => return Err(format!("unknown option {o:?} (try check --help)")),
             o if a.program.is_empty() => a.program = o.to_owned(),
-            o => {
-                return Err(format!(
-                    "one G-code file only: {o:?} is a second one (try check --help)"
-                ));
-            }
+            o => return Err(format!("one G-code file only: {o:?} is a second one (try check --help)")),
         }
     }
     if a.program.is_empty() {
@@ -285,9 +263,7 @@ fn number(_name: &str, s: &str) -> Option<f64> {
 fn numbers(name: &str, s: &str, sep: char, n: usize) -> Result<Vec<f64>, String> {
     let v: Vec<Option<f64>> = s.split(sep).map(|w| number(name, w)).collect();
     if v.len() != n || v.iter().any(Option::is_none) {
-        return Err(format!(
-            "{name} needs {n} finite numbers separated by '{sep}', not {s:?}"
-        ));
+        return Err(format!("{name} needs {n} finite numbers separated by '{sep}', not {s:?}"));
     }
     Ok(v.into_iter().flatten().collect())
 }
@@ -304,9 +280,7 @@ fn boxed(name: &str, s: &str) -> Result<[f64; 6], String> {
 
 /// `G54=x,y,z`: the offset number (1..6) and its machine position.
 fn wcs(s: &str) -> Result<(u8, [f64; 3]), String> {
-    let (word, at) = s
-        .split_once('=')
-        .ok_or_else(|| format!("--wcs needs G54=x,y,z, not {s:?}"))?;
+    let (word, at) = s.split_once('=').ok_or_else(|| format!("--wcs needs G54=x,y,z, not {s:?}"))?;
     let n = match word.trim().to_ascii_uppercase().as_str() {
         "G54" => 1,
         "G55" => 2,
@@ -329,11 +303,7 @@ fn passive_m(s: &str, out: &mut Vec<u16>) -> Result<(), String> {
             .parse::<u16>()
             .ok()
             .filter(|_| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
-            .ok_or_else(|| {
-                format!(
-                    "--passive-m needs M codes such as 10,11 or M10,M11 (0 to 65535), not {item:?}"
-                )
-            })?;
+            .ok_or_else(|| format!("--passive-m needs M codes such as 10,11 or M10,M11 (0 to 65535), not {item:?}"))?;
         out.push(code);
     }
     Ok(())
@@ -341,16 +311,12 @@ fn passive_m(s: &str, out: &mut Vec<u16>) -> Result<(), String> {
 
 /// A positive length, by the name of its word.
 fn length(word: &str, s: &str) -> Result<f64, String> {
-    number(word, s)
-        .filter(|v| *v > 0.0)
-        .ok_or_else(|| format!("--tools: {word} must be a positive length, not {s:?}"))
+    number(word, s).filter(|v| *v > 0.0).ok_or_else(|| format!("--tools: {word} must be a positive length, not {s:?}"))
 }
 
 /// `<diameter>x<length>`, each positive.
 fn band(word: &str, s: &str) -> Result<(f64, f64), String> {
-    let (d, l) = s
-        .split_once(['x', 'X'])
-        .ok_or_else(|| format!("--tools: {word} needs <diameter>x<length>, not {s:?}"))?;
+    let (d, l) = s.split_once(['x', 'X']).ok_or_else(|| format!("--tools: {word} needs <diameter>x<length>, not {s:?}"))?;
     Ok((length(word, d)?, length(word, l)?))
 }
 
@@ -358,9 +324,7 @@ fn band(word: &str, s: &str) -> Result<(f64, f64), String> {
 fn corner(n: u32, d: f64, s: &str) -> Result<f64, String> {
     let r = length("corner", s)?;
     if r >= 0.5 * d {
-        return Err(format!(
-            "--tools: T{n}: the corner radius {s} is not under half the diameter (a ball end has the word ball)"
-        ));
+        return Err(format!("--tools: T{n}: the corner radius {s} is not under half the diameter (a ball end has the word ball)"));
     }
     Ok(r)
 }
@@ -370,13 +334,7 @@ fn point(n: u32, d: f64, s: &str) -> Result<f64, String> {
     let angle = number("point", s)
         .filter(|a| *a > 0.0 && *a < 180.0)
         .ok_or_else(|| format!("--tools: T{n}: point must be an angle over 0 and under 180 degrees (a twist drill has 118), not {s:?}"))?;
-    if super::cutter::draws_cone(d, angle) {
-        Ok(angle)
-    } else {
-        Err(format!(
-            "--tools: T{n} states a point angle of {s} degrees, which draws no cone"
-        ))
-    }
+    if super::cutter::draws_cone(d, angle) { Ok(angle) } else { Err(format!("--tools: T{n} states a point angle of {s} degrees, which draws no cone")) }
 }
 
 /// `T1=6,T2=10:ball,...` into `out`. A tool stated two times refuses.
@@ -388,9 +346,7 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
         ));
     }
     for item in s.split(',').map(str::trim).filter(|w| !w.is_empty()) {
-        let (t, rest) = item
-            .split_once('=')
-            .ok_or_else(|| format!("--tools: {item:?} needs T<n>=<diameter>"))?;
+        let (t, rest) = item.split_once('=').ok_or_else(|| format!("--tools: {item:?} needs T<n>=<diameter>"))?;
         let n = t
             .trim()
             .strip_prefix(['T', 't'])
@@ -398,18 +354,8 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
             .ok_or_else(|| format!("--tools: {t:?} is not a tool number such as T1"))?;
         let mut words = rest.split(':');
         let d = length(&format!("T{n} diameter"), words.next().unwrap_or_default())?;
-        let mut spec = ToolSpec {
-            diameter: d,
-            ball: false,
-            probe: false,
-            flute: None,
-            shank: None,
-            holder: None,
-            center_cut: None,
-            flat: false,
-            corner: None,
-            point: None,
-        };
+        let mut spec =
+            ToolSpec { diameter: d, ball: false, probe: false, flute: None, shank: None, holder: None, center_cut: None, flat: false, corner: None, point: None };
         for w in words {
             match w.split_once('=') {
                 None if w == "ball" => spec.ball = true,
@@ -417,9 +363,7 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
                 None if w == "probe" => spec.probe = true,
                 None if w == "center-cut" || w == "no-center-cut" => {
                     if spec.center_cut.replace(w == "center-cut").is_some() {
-                        return Err(format!(
-                            "--tools: T{n} states center-cut or no-center-cut two times"
-                        ));
+                        return Err(format!("--tools: T{n} states center-cut or no-center-cut two times"));
                     }
                 }
                 Some(("flute", v)) => spec.flute = Some(length("flute", v)?),
@@ -434,20 +378,8 @@ fn tool_map(s: &str, out: &mut BTreeMap<u32, ToolSpec>) -> Result<(), String> {
                 }
             }
         }
-        if [
-            spec.flat,
-            spec.ball,
-            spec.corner.is_some(),
-            spec.point.is_some(),
-        ]
-        .iter()
-        .filter(|stated| **stated)
-        .count()
-            > 1
-        {
-            return Err(format!(
-                "--tools: T{n} states more than one end (flat, ball, corner=, point=): a cutter has one"
-            ));
+        if [spec.flat, spec.ball, spec.corner.is_some(), spec.point.is_some()].iter().filter(|stated| **stated).count() > 1 {
+            return Err(format!("--tools: T{n} states more than one end (flat, ball, corner=, point=): a cutter has one"));
         }
         // A ball end and a drill point have an edge at the centre.
         if spec.ball || spec.point.is_some() {

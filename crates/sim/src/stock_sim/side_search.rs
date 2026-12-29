@@ -71,17 +71,8 @@ impl Gap {
 
     /// The two parts of the gap at a read between its ends.
     fn parts(&self, at: f64, out: f64, level: bool) -> [Self; 2] {
-        let part = |at, out| Self {
-            at,
-            out,
-            level,
-            cap: self.cap,
-            blind: false,
-        };
-        [
-            part((self.at.0, at), (self.out.0, out)),
-            part((at, self.at.1), (out, self.out.1)),
-        ]
+        let part = |at, out| Self { at, out, level, cap: self.cap, blind: false };
+        [part((self.at.0, at), (self.out.0, out)), part((at, self.at.1), (out, self.out.1))]
     }
 }
 
@@ -96,12 +87,7 @@ impl Side<'_> {
     /// of the gap.
     fn at_walls(&self, (from, to): (f64, f64)) -> Vec<f64> {
         let axis = usize::from(self.along_x);
-        let mut walls: Vec<f64> = self
-            .history
-            .cuts
-            .iter()
-            .flat_map(|c| c.walls(axis))
-            .collect();
+        let mut walls: Vec<f64> = self.history.cuts.iter().flat_map(|c| c.walls(axis)).collect();
         walls.retain(|w| *w > from && *w < to);
         walls.sort_by(f64::total_cmp);
         let mut places: Vec<f64> = Vec::new();
@@ -111,12 +97,7 @@ impl Side<'_> {
                 places.push(0.5 * (w[0] + w[1]));
             }
         }
-        places.extend(
-            walls
-                .iter()
-                .flat_map(|w| [w - BESIDE, w + BESIDE])
-                .filter(|p| *p > from && *p < to),
-        );
+        places.extend(walls.iter().flat_map(|w| [w - BESIDE, w + BESIDE]).filter(|p| *p > from && *p < to));
         places.sort_by(f64::total_cmp);
         // Each level of a pocket gives the same wall again.
         places.dedup_by(|b, a| *b - *a < 0.1 * BESIDE);
@@ -127,14 +108,7 @@ impl Side<'_> {
     /// to another one, so it never makes a gap level; it can only end a level one. A
     /// gap with many places is halved first, and a half where the cuts leave nothing
     /// past `best` is not read. What such a half can hold goes to `left`.
-    fn split(
-        &self,
-        gaps: Vec<Gap>,
-        places: &[f64],
-        best: &mut f64,
-        left: &mut f64,
-        reads: &mut Vec<(f64, f64)>,
-    ) -> Vec<Gap> {
+    fn split(&self, gaps: Vec<Gap>, places: &[f64], best: &mut f64, left: &mut f64, reads: &mut Vec<(f64, f64)>) -> Vec<Gap> {
         let mut out = Vec::with_capacity(gaps.len() + places.len());
         let mut open = gaps;
         open.reverse();
@@ -143,8 +117,7 @@ impl Side<'_> {
                 *left = left.max(gap.cap);
                 continue;
             }
-            let inside = &places[places.partition_point(|p| *p <= gap.at.0)
-                ..places.partition_point(|p| *p < gap.at.1)];
+            let inside = &places[places.partition_point(|p| *p <= gap.at.0)..places.partition_point(|p| *p < gap.at.1)];
             let many = inside.len() > PLACED && gap.at.1 - gap.at.0 > NARROW;
             // Halved beside a wall, never on one.
             let half = inside.len() / 2;
@@ -198,9 +171,7 @@ impl Side<'_> {
     pub(super) fn reach(&self, (from, to): (f64, f64)) -> f64 {
         let cell = 2.0 * self.half;
         let cells = ((to - from) / cell).ceil().max(1.0) as usize;
-        let places = (0..cells)
-            .flat_map(|i| PLACES.map(|p| from + (i as f64 + p) * cell))
-            .filter(|&at| at < to);
+        let places = (0..cells).flat_map(|i| PLACES.map(|p| from + (i as f64 + p) * cell)).filter(|&at| at < to);
         let places: Vec<f64> = places.chain([to]).collect();
         let (mut reads, mut last): (Vec<(f64, f64)>, f64) = (Vec::new(), self.low);
         // What can stand in the gaps that need no closer read.
@@ -212,11 +183,7 @@ impl Side<'_> {
         let strips = middle(from, to).map_or_else(Vec::new, |at| {
             let section = self.caps.cap((at, at), best);
             let stands = self.read(at, section).min(section);
-            if stands < self.rim {
-                self.strips((from, to), stands.max(best))
-            } else {
-                Vec::new()
-            }
+            if stands < self.rim { self.strips((from, to), stands.max(best)) } else { Vec::new() }
         });
         left = strips.iter().map(|s| s.1).fold(left, f64::max);
         for at in places.windows(2).map(|w| (w[0], w[1])) {
@@ -229,13 +196,7 @@ impl Side<'_> {
                 continue;
             }
             if self.spent() {
-                open.push(Gap {
-                    at,
-                    out: (self.low, self.low),
-                    level: false,
-                    cap,
-                    blind: true,
-                });
+                open.push(Gap { at, out: (self.low, self.low), level: false, cap, blind: true });
                 continue;
             }
             for place in [at.0, at.1] {
@@ -246,42 +207,17 @@ impl Side<'_> {
                 }
             }
             let before = reads.len().checked_sub(2).map_or(last, |k| reads[k].1);
-            open.push(Gap {
-                at,
-                out: (before, last),
-                level: false,
-                cap,
-                blind: false,
-            });
+            open.push(Gap { at, out: (before, last), level: false, cap, blind: false });
         }
         // Three reads beside each other that agree.
-        let beside = |a: Option<&Gap>, b: Option<&Gap>| {
-            a.zip(b).is_some_and(|(a, b)| {
-                a.at.1 == b.at.0 && a.agrees() && b.agrees() && !a.blind && !b.blind
-            })
-        };
-        let agree: Vec<bool> = (0..open.len())
-            .map(|i| {
-                i > 0 && beside(open.get(i - 1), open.get(i))
-                    || beside(open.get(i), open.get(i + 1))
-            })
-            .collect();
+        let beside = |a: Option<&Gap>, b: Option<&Gap>| a.zip(b).is_some_and(|(a, b)| a.at.1 == b.at.0 && a.agrees() && b.agrees() && !a.blind && !b.blind);
+        let agree: Vec<bool> = (0..open.len()).map(|i| i > 0 && beside(open.get(i - 1), open.get(i)) || beside(open.get(i), open.get(i + 1))).collect();
         for (gap, agree) in open.iter_mut().zip(agree) {
             gap.level = agree && !self.flank_in(gap.at);
         }
         // A read is the side for sure where nothing can stand past it.
-        let mut level_at = open
-            .iter()
-            .filter(|g| g.level || g.cap <= g.out.0.max(g.out.1))
-            .map(|g| g.out.0.max(g.out.1))
-            .fold(f64::NEG_INFINITY, f64::max);
-        open = self.split(
-            open,
-            &self.at_walls((from, to)),
-            &mut best,
-            &mut left,
-            &mut reads,
-        );
+        let mut level_at = open.iter().filter(|g| g.level || g.cap <= g.out.0.max(g.out.1)).map(|g| g.out.0.max(g.out.1)).fold(f64::NEG_INFINITY, f64::max);
+        open = self.split(open, &self.at_walls((from, to)), &mut best, &mut left, &mut reads);
         while best < self.rim {
             open.retain(|g| {
                 let more = g.most() > best + CLOSE;
@@ -309,12 +245,7 @@ impl Side<'_> {
                     // No more reads: the cuts alone can still give a closer limit.
                     let most = g.most();
                     if most.is_finite() && g.at.1 - g.at.0 > NARROW {
-                        let half = |at| Gap {
-                            at,
-                            blind: true,
-                            cap: most.min(self.caps.cap(at, best + CLOSE)),
-                            ..g
-                        };
+                        let half = |at| Gap { at, blind: true, cap: most.min(self.caps.cap(at, best + CLOSE)), ..g };
                         closer.extend([half((g.at.0, mid)), half((mid, g.at.1))]);
                     } else {
                         left = left.max(most);
@@ -340,15 +271,8 @@ impl Side<'_> {
         if best >= self.rim {
             return self.rim;
         }
-        let furthest = if level_at < best {
-            best
-        } else {
-            self.exact(best, &reads)
-        };
-        open.iter()
-            .map(Gap::most)
-            .fold(furthest.max(left), f64::max)
-            .min(self.rim)
+        let furthest = if level_at < best { best } else { self.exact(best, &reads) };
+        open.iter().map(Gap::most).fold(furthest.max(left), f64::max).min(self.rim)
     }
 
     /// The exact place of a level side whose reads end at `best`.

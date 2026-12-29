@@ -18,10 +18,7 @@ fn applies(params: &OpParams) -> bool {
         return false;
     };
     let a = &links.approach;
-    *lead != Lead::None
-        || a.lead_out.is_some_and(|l| l != Lead::None)
-        || a.ext_in > 0.0
-        || a.ext_out > 0.0
+    *lead != Lead::None || a.lead_out.is_some_and(|l| l != Lead::None) || a.ext_in > 0.0 || a.ext_out > 0.0
 }
 
 /// Write the salt into `h` where [`applies`] holds.
@@ -52,30 +49,15 @@ mod tests {
             p
         };
         let line = Lead::Linear { length: 6.0 };
-        assert!(
-            salted(&with(line, None)),
-            "an old path with a deep lead-in reads stale"
-        );
-        assert!(
-            salted(&with(Lead::None, Some(line))),
-            "a lead-out alone can be as deep"
-        );
+        assert!(salted(&with(line, None)), "an old path with a deep lead-in reads stale");
+        assert!(salted(&with(Lead::None, Some(line))), "a lead-out alone can be as deep");
         assert!(!salted(&with(Lead::None, None)), "no leads keep the stamp");
-        assert!(
-            !salted(&seed_params(OpType::Pocket.ordinal())),
-            "another kind keeps its stamp"
-        );
+        assert!(!salted(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 
     #[test]
     fn the_stamp_writes_the_8925_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_8925::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_8925::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

@@ -17,9 +17,7 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
@@ -64,35 +62,20 @@ fn tormach_extended_work_offsets_emit_g54_1_p() {
     // Extended offsets 10..500 -> G54.1 P<n>
     let out10 = post(&base_stream(10));
     assert!(out10.warnings.is_empty(), "{:?}", out10.warnings);
-    assert!(
-        out10.program.contains("G54.1 P10"),
-        "expected G54.1 P10:\n{}",
-        out10.program
-    );
+    assert!(out10.program.contains("G54.1 P10"), "expected G54.1 P10:\n{}", out10.program);
 
     let out100 = post(&base_stream(100));
     assert!(out100.warnings.is_empty(), "{:?}", out100.warnings);
-    assert!(
-        out100.program.contains("G54.1 P100"),
-        "expected G54.1 P100:\n{}",
-        out100.program
-    );
+    assert!(out100.program.contains("G54.1 P100"), "expected G54.1 P100:\n{}", out100.program);
 
     let out500 = post(&base_stream(500));
     assert!(out500.warnings.is_empty(), "{:?}", out500.warnings);
-    assert!(
-        out500.program.contains("G54.1 P500"),
-        "expected G54.1 P500:\n{}",
-        out500.program
-    );
+    assert!(out500.program.contains("G54.1 P500"), "expected G54.1 P500:\n{}", out500.program);
 
     // Offset 501 is above maximum -> refused
     let out501 = post(&base_stream(501));
     assert!(
-        out501
-            .warnings
-            .iter()
-            .any(|w| w.contains("work offsets 1-500 only")),
+        out501.warnings.iter().any(|w| w.contains("work offsets 1-500 only")),
         "offset 501 refused: {:?}",
         out501.warnings
     );
@@ -123,17 +106,8 @@ ENDSECTION
 ";
     let out = post(stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    let spindle_lines: Vec<&str> = out
-        .program
-        .lines()
-        .filter(|l| l.contains('S') && (l.contains("M3") || l.contains("M4")))
-        .collect();
-    assert_eq!(
-        spindle_lines,
-        ["S1500 M4", "S3000 M3"],
-        "program:\n{}",
-        out.program
-    );
+    let spindle_lines: Vec<&str> = out.program.lines().filter(|l| l.contains('S') && (l.contains("M3") || l.contains("M4"))).collect();
+    assert_eq!(spindle_lines, ["S1500 M4", "S3000 M3"], "program:\n{}", out.program);
 }
 
 #[test]
@@ -155,22 +129,12 @@ ENDSECTION
 ";
     let out = post(stream);
     assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("left-hand rigid tapping (G74) is not supported")),
+        out.warnings.iter().any(|w| w.contains("left-hand rigid tapping (G74) is not supported")),
         "expected refusal warning:\n{:?}",
         out.warnings
     );
-    assert!(
-        !out.program.contains("G74"),
-        "must not emit G74:\n{}",
-        out.program
-    );
-    assert!(
-        !out.program.contains("G84"),
-        "must not emit G84:\n{}",
-        out.program
-    );
+    assert!(!out.program.contains("G74"), "must not emit G74:\n{}", out.program);
+    assert!(!out.program.contains("G84"), "must not emit G84:\n{}", out.program);
 }
 
 #[test]
@@ -191,21 +155,9 @@ ENDSECTION
 ";
     let out = post(stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        out.program.contains("G84"),
-        "expected G84 right-hand tap cycle:\n{}",
-        out.program
-    );
-    assert!(
-        !out.program.contains("G74"),
-        "must not contain G74:\n{}",
-        out.program
-    );
-    assert!(
-        out.program.contains("S600 M3"),
-        "expected S600 M3:\n{}",
-        out.program
-    );
+    assert!(out.program.contains("G84"), "expected G84 right-hand tap cycle:\n{}", out.program);
+    assert!(!out.program.contains("G74"), "must not contain G74:\n{}", out.program);
+    assert!(out.program.contains("S600 M3"), "expected S600 M3:\n{}", out.program);
 }
 
 #[test]
@@ -232,26 +184,10 @@ ENDSECTION
 ";
     let out = post(stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        out.program.contains("G41"),
-        "expected G41 left comp:\n{}",
-        out.program
-    );
-    assert!(
-        out.program.contains("D6"),
-        "expected D6 tool radius word:\n{}",
-        out.program
-    );
-    assert!(
-        out.program.contains("G42"),
-        "expected G42 right comp:\n{}",
-        out.program
-    );
-    assert!(
-        out.program.contains("G40"),
-        "expected G40 cancel:\n{}",
-        out.program
-    );
+    assert!(out.program.contains("G41"), "expected G41 left comp:\n{}", out.program);
+    assert!(out.program.contains("D6"), "expected D6 tool radius word:\n{}", out.program);
+    assert!(out.program.contains("G42"), "expected G42 right comp:\n{}", out.program);
+    assert!(out.program.contains("G40"), "expected G40 cancel:\n{}", out.program);
 }
 
 /// The program's lines with each leading N word removed.
@@ -259,13 +195,7 @@ fn without_n_words(program: &str) -> Vec<&str> {
     program
         .lines()
         .map(|l| match l.split_once(' ') {
-            Some((n, rest))
-                if n.len() > 1
-                    && n.starts_with('N')
-                    && n[1..].bytes().all(|b| b.is_ascii_digit()) =>
-            {
-                rest
-            }
+            Some((n, rest)) if n.len() > 1 && n.starts_with('N') && n[1..].bytes().all(|b| b.is_ascii_digit()) => rest,
             _ => l,
         })
         .collect()
@@ -313,33 +243,13 @@ ENDSECTION
 
     // The limit itself is legal; the next number is refused by name, once.
     let over = numbered(99_999_989, 10);
-    assert_eq!(
-        n_words(&over.program),
-        ["99999989", "99999999"],
-        "{}",
-        over.program
-    );
+    assert_eq!(n_words(&over.program), ["99999989", "99999999"], "{}", over.program);
     assert_eq!(over.warnings.len(), 1, "{:?}", over.warnings);
-    for part in [
-        "N100000009",
-        "PathPilot N99999999 limit",
-        "turn block numbers off",
-        "lower the start or increment",
-    ] {
-        assert!(
-            over.warnings[0].contains(part),
-            "{part}: {:?}",
-            over.warnings
-        );
+    for part in ["N100000009", "PathPilot N99999999 limit", "turn block numbers off", "lower the start or increment"] {
+        assert!(over.warnings[0].contains(part), "{part}: {:?}", over.warnings);
     }
 
     // Only the N words differ from the program without block numbers.
-    assert_eq!(
-        without_n_words(&ok.program),
-        plain.program.lines().collect::<Vec<_>>()
-    );
-    assert_eq!(
-        without_n_words(&over.program),
-        plain.program.lines().collect::<Vec<_>>()
-    );
+    assert_eq!(without_n_words(&ok.program), plain.program.lines().collect::<Vec<_>>());
+    assert_eq!(without_n_words(&over.program), plain.program.lines().collect::<Vec<_>>());
 }

@@ -22,10 +22,7 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn mesh(boxes: &[(Point3, Point3)]) -> FixtureMesh {
-    let tris: Vec<Triangle> = boxes
-        .iter()
-        .flat_map(|(a, b)| cube(*a, *b).facets.iter().copied().collect::<Vec<_>>())
-        .collect();
+    let tris: Vec<Triangle> = boxes.iter().flat_map(|(a, b)| cube(*a, *b).facets.iter().copied().collect::<Vec<_>>()).collect();
     FixtureMesh::build(&tris).expect("closed")
 }
 
@@ -36,10 +33,7 @@ fn read(m: &FixtureMesh, x: f64, y: f64) -> Option<Vec<(f64, f64)>> {
 }
 
 fn near(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(x, y)| (x.0 - y.0).abs() < 1e-9 && (x.1 - y.1).abs() < 1e-9)
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x.0 - y.0).abs() < 1e-9 && (x.1 - y.1).abs() < 1e-9)
 }
 
 /// An 80 x 80 slab Z -10..0 with walls Z 0..5 round a 50 x 50 pocket.
@@ -77,31 +71,21 @@ fn a_nest_reads_its_floor_in_the_pocket_and_floor_and_wall_beside_it() {
     let s = read(&m, 1.1, -2.3).expect("pocket");
     assert!(near(&s, &[(-10.0, 0.0)]), "{s:?}");
     let s = read(&m, 30.2, 1.7).expect("wall");
-    assert!(
-        near(&s, &[(-10.0, 5.0)]),
-        "shells sharing a face read as one: {s:?}"
-    );
+    assert!(near(&s, &[(-10.0, 5.0)]), "shells sharing a face read as one: {s:?}");
 }
 
 #[test]
 fn a_line_in_a_wall_face_is_still_read() {
     let m = nest();
     let s = read(&m, 25.0, 3.1).expect("nudged off the face");
-    assert!(
-        near(&s, &[(-10.0, 0.0)]) || near(&s, &[(-10.0, 5.0)]),
-        "{s:?}"
-    );
+    assert!(near(&s, &[(-10.0, 0.0)]) || near(&s, &[(-10.0, 5.0)]), "{s:?}");
 }
 
 #[test]
 fn a_spent_budget_reads_nothing_and_never_guesses() {
     let m = nest();
     let mut budget = 3u64;
-    assert_eq!(
-        m.steel_on_line(30.2, 1.7, &mut budget),
-        None,
-        "three facets cannot read a wall"
-    );
+    assert_eq!(m.steel_on_line(30.2, 1.7, &mut budget), None, "three facets cannot read a wall");
     assert_eq!(budget, 0);
     let mut budget = 10_000u64;
     assert!(m.steel_on_line(30.2, 1.7, &mut budget).is_some());
@@ -121,29 +105,17 @@ fn a_over_inside_out_b() -> FixtureMesh {
     let a = cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0));
     let b = cube(p(0.0, 0.0, 5.0), p(10.0, 10.0, 15.0));
     let mut tris: Vec<Triangle> = a.facets.iter().copied().collect();
-    tris.extend(b.facets.iter().map(|t| Triangle {
-        a: t.a,
-        b: t.c,
-        c: t.b,
-    }));
+    tris.extend(b.facets.iter().map(|t| Triangle { a: t.a, b: t.c, c: t.b }));
     FixtureMesh::build(&tris).expect("edges pair")
 }
 
 #[test]
 fn an_inside_out_shell_over_another_is_not_read_as_air() {
     let m = a_over_inside_out_b();
-    assert_eq!(
-        read(&m, 3.3, 6.1),
-        None,
-        "the steel at 5..10 must not read as air"
-    );
+    assert_eq!(read(&m, 3.3, 6.1), None, "the steel at 5..10 must not read as air");
     let mut budget = u64::MAX;
     let r = m.steel_in_prism((2.0, 4.0), (5.0, 7.0), (6.0, 9.0), 0.01, &mut budget);
-    assert_eq!(
-        r,
-        PrismReading::Unread,
-        "a box wholly in the overlap keeps the caller's box"
-    );
+    assert_eq!(r, PrismReading::Unread, "a box wholly in the overlap keeps the caller's box");
 }
 
 #[test]
@@ -159,10 +131,7 @@ fn a_far_off_block_is_read_where_it_stands() {
 /// A 20 x 20 plate at Z -5..0 with a 0.19 x 0.19 post Z 0..3 at (5, 5).
 fn plate_with_post() -> FixtureMesh {
     let r = 0.095;
-    mesh(&[
-        (p(0.0, 0.0, -5.0), p(20.0, 20.0, 0.0)),
-        (p(5.0 - r, 5.0 - r, 0.0), p(5.0 + r, 5.0 + r, 3.0)),
-    ])
+    mesh(&[(p(0.0, 0.0, -5.0), p(20.0, 20.0, 0.0)), (p(5.0 - r, 5.0 - r, 0.0), p(5.0 + r, 5.0 + r, 3.0))])
 }
 
 #[test]
@@ -175,29 +144,11 @@ fn a_box_read_whole_sees_a_post_no_line_meets() {
         assert!(near(&s, &[(-5.0, 0.0)]), "{s:?}");
     }
     let r = m.steel_in_prism((4.61, 5.39), (4.61, 5.39), (0.0, 10.0), 0.01, &mut budget);
-    assert_eq!(
-        r,
-        PrismReading::Steel(3.0),
-        "the post stands 3 mm into the material"
-    );
+    assert_eq!(r, PrismReading::Steel(3.0), "the post stands 3 mm into the material");
     let r = m.steel_in_prism((6.0, 7.0), (6.0, 7.0), (0.0, 10.0), 0.01, &mut budget);
-    assert_eq!(
-        r,
-        PrismReading::Clear,
-        "beside the post only the plate, in contact at Z 0"
-    );
-    let r = m.steel_in_prism(
-        (4.61, 5.39),
-        (4.61, 5.39),
-        (3.0 - 0.005, 10.0),
-        0.01,
-        &mut budget,
-    );
-    assert_eq!(
-        r,
-        PrismReading::Clear,
-        "the post's top within the contact band"
-    );
+    assert_eq!(r, PrismReading::Clear, "beside the post only the plate, in contact at Z 0");
+    let r = m.steel_in_prism((4.61, 5.39), (4.61, 5.39), (3.0 - 0.005, 10.0), 0.01, &mut budget);
+    assert_eq!(r, PrismReading::Clear, "the post's top within the contact band");
 }
 
 #[test]
@@ -215,19 +166,10 @@ fn a_box_wholly_inside_the_steel_is_steel() {
 fn a_box_read_past_its_budget_or_on_bad_input_is_unread() {
     let m = plate_with_post();
     let mut budget = 0u64;
-    assert_eq!(
-        m.steel_in_prism((4.61, 5.39), (4.61, 5.39), (0.0, 10.0), 0.01, &mut budget),
-        PrismReading::Unread
-    );
+    assert_eq!(m.steel_in_prism((4.61, 5.39), (4.61, 5.39), (0.0, 10.0), 0.01, &mut budget), PrismReading::Unread);
     let mut budget = u64::MAX;
-    assert_eq!(
-        m.steel_in_prism((f64::NAN, 5.0), (4.0, 5.0), (0.0, 10.0), 0.01, &mut budget),
-        PrismReading::Unread
-    );
-    assert_eq!(
-        m.steel_in_prism((5.0, 4.0), (4.0, 5.0), (0.0, 10.0), 0.01, &mut budget),
-        PrismReading::Unread
-    );
+    assert_eq!(m.steel_in_prism((f64::NAN, 5.0), (4.0, 5.0), (0.0, 10.0), 0.01, &mut budget), PrismReading::Unread);
+    assert_eq!(m.steel_in_prism((5.0, 4.0), (4.0, 5.0), (0.0, 10.0), 0.01, &mut budget), PrismReading::Unread);
 }
 
 #[test]
@@ -235,18 +177,12 @@ fn a_budget_spent_mid_line_never_reads_part_of_it() {
     // Two blocks stacked on one line: a walk cut short after the first
     // block's two crossings would read a whole-looking line. Every
     // budget either reads the full line or nothing.
-    let m = mesh(&[
-        (p(0.0, 0.0, 0.0), p(10.0, 10.0, 1.0)),
-        (p(0.0, 0.0, 5.0), p(10.0, 10.0, 6.0)),
-    ]);
+    let m = mesh(&[(p(0.0, 0.0, 0.0), p(10.0, 10.0, 1.0)), (p(0.0, 0.0, 5.0), p(10.0, 10.0, 6.0))]);
     let full = read(&m, 3.3, 6.1).expect("read");
     assert!(near(&full, &[(0.0, 1.0), (5.0, 6.0)]), "{full:?}");
     for b in 0..64u64 {
         let mut budget = b;
         let r = m.steel_on_line(3.3, 6.1, &mut budget);
-        assert!(
-            r.is_none() || r.as_deref().is_some_and(|s| near(s, &full)),
-            "budget {b}: {r:?}"
-        );
+        assert!(r.is_none() || r.as_deref().is_some_and(|s| near(s, &full)), "budget {b}: {r:?}");
     }
 }

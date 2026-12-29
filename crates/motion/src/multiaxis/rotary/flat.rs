@@ -3,7 +3,7 @@
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::finishing3d::{self, Finish3DParams};
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{ARC_FIT_TOL, GenError};
+use crate::machining2d::{GenError, ARC_FIT_TOL};
 
 use super::super::{radial_band, rotary_links};
 

@@ -13,7 +13,7 @@ use camcraft_app::tools::Tool;
 use camcraft_app::{model, posting, project, world::new_world};
 use serde_json::json;
 
-use super::{Client, setup, temp_dir};
+use super::{setup, temp_dir, Client};
 
 /// The issue's plate, saved by the MCP and loaded into a world of its own,
 /// with both tools' running feed set to `feed` behind the command laws (a
@@ -24,11 +24,7 @@ fn loaded_with_tool_feed(tag: &str, feed: f64, tap: bool) -> (flecs_ecs::prelude
 
 /// [`loaded_with_tool_feed`], the tap op `TP` edited with `tap_params`
 /// first (`None`: no tap).
-fn loaded_with_tap_params(
-    tag: &str,
-    feed: f64,
-    tap_params: Option<serde_json::Value>,
-) -> (flecs_ecs::prelude::World, PathBuf) {
+fn loaded_with_tap_params(tag: &str, feed: f64, tap_params: Option<serde_json::Value>) -> (flecs_ecs::prelude::World, PathBuf) {
     let dir = temp_dir(tag);
     let mut c = setup(&dir);
     let tap = tap_params.is_some();
@@ -39,10 +35,7 @@ fn loaded_with_tap_params(
         }
     }
     let file = dir.join("plate.camproj");
-    c.ok(
-        "save_project",
-        json!({ "path": file.display().to_string() }),
-    );
+    c.ok("save_project", json!({ "path": file.display().to_string() }));
     let world = new_world();
     project::load(&world, &file).expect("the saved plate loads");
     // The program is generated (the gate reads only a generated program),
@@ -54,19 +47,13 @@ fn loaded_with_tap_params(
         (&["D", "T"], &["DR-0600", "TM-0600-P125"])
     };
     for op in ops {
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, op).expect("generate"),
-        );
+        h.execute(&world, GenerateOperation::new(&world, op).expect("generate"));
     }
     for name in tools {
         let e = model::find_by_name(&world, name).expect("tool entity");
         let tool = model::tool_of(&world, &e).expect("a tool");
         let number = model::tool_number_of(&world, &e);
-        e.entity_view(&world).set(ToolDef {
-            tool: Tool { feed, ..tool },
-            number,
-        });
+        e.entity_view(&world).set(ToolDef { tool: Tool { feed, ..tool }, number });
     }
     (world, dir)
 }
@@ -83,9 +70,7 @@ fn a_tool_feed_of_zero_or_not_a_number_is_named_not_judged() {
         let line = report.not_judged.clone().unwrap_or_default();
         for (op, tool) in [("D", "DR-0600"), ("T", "TM-0600-P125")] {
             assert!(
-                line.contains(&format!(
-                    "{op} (tool {tool} states no finite feed above zero)"
-                )),
+                line.contains(&format!("{op} (tool {tool} states no finite feed above zero)")),
                 "tool feed {feed}: the not-judged line names {op} and {tool}: {line:?} (problems {:?})",
                 report.problems
             );
@@ -106,39 +91,17 @@ fn a_tool_feed_of_zero_or_not_a_number_is_named_not_judged() {
 fn an_inch_program_states_the_refusal_in_inches_per_minute() {
     let dir = temp_dir("inch");
     let mut c = setup(&dir);
-    c.ok(
-        "edit_operation",
-        json!({ "name": "D", "params": { "feed": 1200.0, "plunge_feed": 300.0 } }),
-    );
-    c.ok(
-        "edit_operation",
-        json!({ "name": "T", "params": { "feed": 1200.0 } }),
-    );
+    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 1200.0, "plunge_feed": 300.0 } }));
+    c.ok("edit_operation", json!({ "name": "T", "params": { "feed": 1200.0 } }));
     c.ok("set_units", json!({ "unit": "inch" }));
     c.ok("generate", json!({}));
     let v = c.ok("verify", json!({}));
-    assert_eq!(
-        v["ok"],
-        json!(false),
-        "a feed above the tool's holds the post in inches too: {v}"
-    );
+    assert_eq!(v["ok"], json!(false), "a feed above the tool's holds the post in inches too: {v}");
     let nc = dir.join("out.nc");
-    let why = c.refused(
-        "post",
-        json!({ "output": nc.display().to_string(), "post": "Fanuc" }),
-    );
-    assert!(
-        why.contains("D: feeds 11.81 in/min, above the 4.53 in/min that tool DR-0600 states"),
-        "{why}"
-    );
-    assert!(
-        why.contains("T: feeds 47.24 in/min, above the 15.75 in/min that tool TM-0600-P125 states"),
-        "{why}"
-    );
-    assert!(
-        !why.contains("mm/min"),
-        "no millimetre feed in an inch refusal: {why}"
-    );
+    let why = c.refused("post", json!({ "output": nc.display().to_string(), "post": "Fanuc" }));
+    assert!(why.contains("D: feeds 11.81 in/min, above the 4.53 in/min that tool DR-0600 states"), "{why}");
+    assert!(why.contains("T: feeds 47.24 in/min, above the 15.75 in/min that tool TM-0600-P125 states"), "{why}");
+    assert!(!why.contains("mm/min"), "no millimetre feed in an inch refusal: {why}");
     assert!(!nc.exists(), "nothing is written");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -154,21 +117,12 @@ fn a_tapping_cycle_is_not_judged_against_the_tool_feed() {
     let mut c = setup(&dir);
     add_tap(&mut c);
     // A Drill's cycle feeds at its plunge feed: both are raised.
-    c.ok(
-        "edit_operation",
-        json!({ "name": "D", "params": { "feed": 200.0, "plunge_feed": 200.0 } }),
-    );
+    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 200.0, "plunge_feed": 200.0 } }));
     c.ok("generate", json!({}));
     let v = c.ok("verify", json!({}));
     let text = v.to_string();
-    assert!(
-        text.contains("D: feeds 200 mm/min, above the 115 mm/min"),
-        "the drill is still judged: {v}"
-    );
-    assert!(
-        !text.contains("TP: feeds"),
-        "the tapping cycle is not judged against the tool feed: {v}"
-    );
+    assert!(text.contains("D: feeds 200 mm/min, above the 115 mm/min"), "the drill is still judged: {v}");
+    assert!(!text.contains("TP: feeds"), "the tapping cycle is not judged against the tool feed: {v}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -176,14 +130,8 @@ fn a_tapping_cycle_is_not_judged_against_the_tool_feed() {
 /// its 1.25 x 500 = 625 mm/min tapping feed.
 fn add_tap(c: &mut Client) {
     c.ok("add_tool", json!({ "catalog": "TAP-M8" }));
-    c.ok(
-        "edit_tool",
-        json!({ "name": "TAP-M8", "patch": { "feed": 300.0 } }),
-    );
-    c.ok(
-        "add_operation",
-        json!({ "kind": "drill", "tool": "TAP-M8", "source": "plate", "name": "TP" }),
-    );
+    c.ok("edit_tool", json!({ "name": "TAP-M8", "patch": { "feed": 300.0 } }));
+    c.ok("add_operation", json!({ "kind": "drill", "tool": "TAP-M8", "source": "plate", "name": "TP" }));
     c.ok("detect_holes", json!({ "name": "TP" }));
 }
 
@@ -194,17 +142,9 @@ fn add_tap(c: &mut Client) {
 #[test]
 fn a_tapping_cycle_with_no_usable_tool_feed_is_not_named_not_judged() {
     let (world, dir) = loaded_with_tool_feed("tapzero", 0.0, true);
-    let line = posting::verification_report(&world)
-        .not_judged
-        .unwrap_or_default();
-    assert!(
-        line.contains("D (tool DR-0600") && line.contains("T (tool TM-0600-P125"),
-        "the line is made: {line:?}"
-    );
-    assert!(
-        !line.contains("TP (") && !line.contains("TAP-M8"),
-        "a tapping cycle is not named: {line:?}"
-    );
+    let line = posting::verification_report(&world).not_judged.unwrap_or_default();
+    assert!(line.contains("D (tool DR-0600") && line.contains("T (tool TM-0600-P125"), "the line is made: {line:?}");
+    assert!(!line.contains("TP (") && !line.contains("TAP-M8"), "a tapping cycle is not named: {line:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -215,16 +155,8 @@ fn a_tapping_cycle_with_no_usable_tool_feed_is_not_named_not_judged() {
 fn a_chip_break_tap_with_no_usable_tool_feed_is_not_named_not_judged() {
     let params = json!({ "cycle": "chip_break_tap", "peck": 1.0 });
     let (world, dir) = loaded_with_tap_params("chipbreakzero", 0.0, Some(params));
-    let line = posting::verification_report(&world)
-        .not_judged
-        .unwrap_or_default();
-    assert!(
-        line.contains("D (tool DR-0600") && line.contains("T (tool TM-0600-P125"),
-        "the line is made: {line:?}"
-    );
-    assert!(
-        !line.contains("TP (") && !line.contains("TAP-M8"),
-        "a chip-break tap is not named: {line:?}"
-    );
+    let line = posting::verification_report(&world).not_judged.unwrap_or_default();
+    assert!(line.contains("D (tool DR-0600") && line.contains("T (tool TM-0600-P125"), "the line is made: {line:?}");
+    assert!(!line.contains("TP (") && !line.contains("TAP-M8"), "a chip-break tap is not named: {line:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

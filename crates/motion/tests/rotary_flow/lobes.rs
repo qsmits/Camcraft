@@ -24,7 +24,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{AxisControl, rotary_flow};
+use camcraft_motion::multiaxis::{rotary_flow, AxisControl};
 
 use crate::fixture::*;
 
@@ -58,11 +58,7 @@ pub(crate) fn touches(path: &Toolpath, facets: &[Triangle], r: f64, clear: f64) 
             continue; // a hop cylinder, not a cut
         }
         let d = seg_dist(c, c, facets);
-        assert!(
-            d >= r - 1e-6,
-            "a station's ball at {c:?} gouges by {:e}",
-            r - d
-        );
+        assert!(d >= r - 1e-6, "a station's ball at {c:?} gouges by {:e}", r - d);
         assert!(
             d <= r + margin + 2e-3,
             "a station floats {:e} off the part at {c:?} - the carried radius left rest",
@@ -122,30 +118,13 @@ pub(crate) fn oval_arcs() -> Vec<Vec<Point3>> {
 /// radius there.
 fn dflat_tube() -> Vec<Triangle> {
     let (nth, nv) = (64usize, 12usize);
-    let r = |th: f64| {
-        if th.cos() >= 0.8 {
-            8.0 / th.cos()
-        } else {
-            10.0
-        }
-    };
+    let r = |th: f64| if th.cos() >= 0.8 { 8.0 / th.cos() } else { 10.0 };
     let mut f = Vec::new();
     for i in 0..nth {
-        let (th, thn) = (
-            TAU * i as f64 / nth as f64,
-            TAU * (i + 1) as f64 / nth as f64,
-        );
+        let (th, thn) = (TAU * i as f64 / nth as f64, TAU * (i + 1) as f64 / nth as f64);
         for k in 0..nv {
-            let (v0, v1) = (
-                -5.0 + 10.0 * k as f64 / nv as f64,
-                -5.0 + 10.0 * (k + 1) as f64 / nv as f64,
-            );
-            let (a, b, c, d) = (
-                gp(r(th), th, v0),
-                gp(r(thn), thn, v0),
-                gp(r(thn), thn, v1),
-                gp(r(th), th, v1),
-            );
+            let (v0, v1) = (-5.0 + 10.0 * k as f64 / nv as f64, -5.0 + 10.0 * (k + 1) as f64 / nv as f64);
+            let (a, b, c, d) = (gp(r(th), th, v0), gp(r(thn), thn, v0), gp(r(thn), thn, v1), gp(r(th), th, v1));
             f.push(Triangle::new(a, b, c));
             f.push(Triangle::new(a, c, d));
         }
@@ -156,13 +135,7 @@ fn dflat_tube() -> Vec<Triangle> {
 /// The D-flat's two closed ring chains, at stations -3 and 3.
 fn dflat_pair() -> Vec<Vec<Point3>> {
     let nth = 64usize;
-    let r = |th: f64| {
-        if th.cos() >= 0.8 {
-            8.0 / th.cos()
-        } else {
-            10.0
-        }
-    };
+    let r = |th: f64| if th.cos() >= 0.8 { 8.0 / th.cos() } else { 10.0 };
     let ring = |v: f64| {
         (0..=nth)
             .map(|i| {
@@ -212,14 +185,7 @@ fn the_grooves_floor_is_reached_by_the_spiral_band() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
     no_gouge(&path, &facets, 1.0);
     no_swept_gouge(&path, &facets, 1.0);
     touches(&path, &facets, 1.0, 14.0);
@@ -253,14 +219,7 @@ fn the_ovals_valley_is_reached_by_the_spiral_band() {
     let tool = ball(1.5);
     let mut q = params(&tool, Some(1.0));
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
     no_gouge(&path, &facets, 0.75);
     no_swept_gouge(&path, &facets, 0.75);
     touches(&path, &facets, 0.75, 14.0);
@@ -294,14 +253,7 @@ fn the_dflat_band_rests_everywhere_on_the_spiral_link() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.link_style = camcraft_motion::multiaxis::RotaryLinkStyle::Spiral;
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
     no_gouge(&path, &facets, 1.0);
     no_swept_gouge(&path, &facets, 1.0);
     touches(&path, &facets, 1.0, 14.0);

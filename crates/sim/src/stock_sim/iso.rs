@@ -87,11 +87,7 @@ pub fn extract_at(f: &SdfField, step: f64) -> Result<Vec<Triangle>, StockError> 
 /// two facets (a surface reaching the grid's pad, a fold no quad ring
 /// closes, flat fins on one edge: #4122) is never returned: the marching
 /// mesh of the same samples stands in, logged.
-pub fn extract_with(
-    f: &SdfField,
-    step: f64,
-    method: IsoMethod,
-) -> Result<Vec<Triangle>, StockError> {
+pub fn extract_with(f: &SdfField, step: f64, method: IsoMethod) -> Result<Vec<Triangle>, StockError> {
     let g = sample(f, step)?;
     match method {
         IsoMethod::Marching => Ok(marching(&g)),
@@ -101,9 +97,7 @@ pub fn extract_with(
             if unpaired == 0 {
                 Ok(tris)
             } else {
-                tracing::warn!(
-                    "iso-surface: the dual mesh has {unpaired} edges not on two facets - marching tetrahedra stands in"
-                );
+                tracing::warn!("iso-surface: the dual mesh has {unpaired} edges not on two facets - marching tetrahedra stands in");
                 Ok(marching(&g))
             }
         }
@@ -123,11 +117,7 @@ impl Grid {
     /// World position of sample `s`.
     pub(crate) fn at(&self, s: [usize; 3]) -> Point3 {
         let st = self.step;
-        Point3::new(
-            self.lo.x + s[0] as f64 * st,
-            self.lo.y + s[1] as f64 * st,
-            self.lo.z + s[2] as f64 * st,
-        )
+        Point3::new(self.lo.x + s[0] as f64 * st, self.lo.y + s[1] as f64 * st, self.lo.z + s[2] as f64 * st)
     }
 
     /// The value at sample `s`; NaN off the lattice (never a panic).
@@ -144,9 +134,7 @@ impl Grid {
 pub(crate) fn sample(f: &SdfField, step: f64) -> Result<Grid, StockError> {
     let refuse = |s: String| Err(StockError::Invalid(format!("iso-surface: {s}")));
     if !(step.is_finite() && step > 0.0) {
-        return refuse(format!(
-            "the sample step must be finite and positive, not {step}"
-        ));
+        return refuse(format!("the sample step must be finite and positive, not {step}"));
     }
     let b = f.bounds();
     // The field's values are exact at its cell CENTRES (`distance` reads
@@ -174,26 +162,16 @@ pub(crate) fn sample(f: &SdfField, step: f64) -> Result<Grid, StockError> {
         .and_then(|v| v.checked_mul(n[2] + 1))
         .filter(|&v| v <= MAX_SAMPLES);
     let Some(samples) = samples else {
-        return refuse(format!(
-            "a {}x{}x{} grid is past the {MAX_SAMPLES}-sample budget",
-            n[0], n[1], n[2]
-        ));
+        return refuse(format!("a {}x{}x{} grid is past the {MAX_SAMPLES}-sample budget", n[0], n[1], n[2]));
     };
-    let mut g = Grid {
-        lo,
-        step,
-        n,
-        d: Vec::with_capacity(samples),
-    };
+    let mut g = Grid { lo, step, n, d: Vec::with_capacity(samples) };
     for k in 0..=n[2] {
         for j in 0..=n[1] {
             for i in 0..=n[0] {
                 let p = g.at([i, j, k]);
                 let v = f.distance(p);
                 if v.is_nan() {
-                    return refuse(format!(
-                        "the field answered NaN at {p:?} - no surface to extract"
-                    ));
+                    return refuse(format!("the field answered NaN at {p:?} - no surface to extract"));
                 }
                 g.d.push(v);
             }
@@ -261,22 +239,12 @@ fn tet(out: &mut Vec<Triangle>, p: [Point3; 4], v: [f64; 4]) {
             return pb;
         }
         let span = (da - db).abs();
-        let t = if span > f64::EPSILON {
-            (da / (da - db)).clamp(0.0, 1.0)
-        } else {
-            0.5
-        };
-        Point3::new(
-            pa.x + (pb.x - pa.x) * t,
-            pa.y + (pb.y - pa.y) * t,
-            pa.z + (pb.z - pa.z) * t,
-        )
+        let t = if span > f64::EPSILON { (da / (da - db)).clamp(0.0, 1.0) } else { 0.5 };
+        Point3::new(pa.x + (pb.x - pa.x) * t, pa.y + (pb.y - pa.y) * t, pa.z + (pb.z - pa.z) * t)
     };
     let mean = |s: &[usize]| {
         let n = s.len().max(1) as f64;
-        let (x, y, z) = s.iter().fold((0.0, 0.0, 0.0), |(x, y, z), &c| {
-            (x + p[c].x, y + p[c].y, z + p[c].z)
-        });
+        let (x, y, z) = s.iter().fold((0.0, 0.0, 0.0), |(x, y, z), &c| (x + p[c].x, y + p[c].y, z + p[c].z));
         Point3::new(x / n, y / n, z / n)
     };
     let outward = mean(&outside) - mean(&inside);
@@ -286,11 +254,7 @@ fn tet(out: &mut Vec<Triangle>, p: [Point3; 4], v: [f64; 4]) {
         if nrm.dot(nrm) <= f64::MIN_POSITIVE {
             return; // a zero-area sliver adds no surface
         }
-        out.push(if nrm.dot(outward) >= 0.0 {
-            t
-        } else {
-            Triangle::new(a, c, b)
-        });
+        out.push(if nrm.dot(outward) >= 0.0 { t } else { Triangle::new(a, c, b) });
     };
     match (inside.as_slice(), outside.as_slice()) {
         ([a], [b, c, e]) | ([b, c, e], [a]) => push(cross(*a, *b), cross(*a, *c), cross(*a, *e)),
@@ -332,19 +296,11 @@ mod tests {
 
     /// The corner `tet` puts on the edge from p0 to p1 (the one on the x axis).
     fn corner_on_the_x_edge(v: [f64; 4]) -> Point3 {
-        let p = [
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(0.0, 1.0, 0.0),
-            Point3::new(0.0, 0.0, 1.0),
-        ];
+        let p = [Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 0.0, 1.0)];
         let mut out = Vec::new();
         tet(&mut out, p, v);
         let t = out.first().unwrap_or_else(|| panic!("no facet for {v:?}"));
-        *[t.a, t.b, t.c]
-            .iter()
-            .find(|q| q.y == 0.0 && q.z == 0.0)
-            .unwrap_or_else(|| panic!("no corner on the edge for {v:?}"))
+        *[t.a, t.b, t.c].iter().find(|q| q.y == 0.0 && q.z == 0.0).unwrap_or_else(|| panic!("no corner on the edge for {v:?}"))
     }
 
     #[test]
@@ -359,12 +315,7 @@ mod tests {
             let d = f64::from_bits((x0.to_bits() as i64 + k) as u64);
             let one_in = corner_on_the_x_edge([-d, 1.0, 1e-3, 1e-3]);
             let three_in = corner_on_the_x_edge([-d, 1.0, -1.0, -1.0]);
-            assert!(
-                (one_in.x - three_in.x).abs() < 1e-12,
-                "value {d:e}: {} from inside, {} from outside",
-                one_in.x,
-                three_in.x
-            );
+            assert!((one_in.x - three_in.x).abs() < 1e-12, "value {d:e}: {} from inside, {} from outside", one_in.x, three_in.x);
         }
     }
 
@@ -377,9 +328,7 @@ mod tests {
         // Coordinates from a fixed linear congruential sequence in (-1, 1).
         let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
         let mut next = || {
-            seed = seed
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
             (seed >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
         };
         for _ in 0..20_000 {
@@ -413,27 +362,12 @@ mod tests {
             for j in 0..=n[1] {
                 for i in 0..=n[0] {
                     let (x, y, z) = (i as f64 * step, j as f64 * step, k as f64 * step);
-                    let top = if k != 4 {
-                        z - 1.0
-                    } else if (i * 7 + j * 13) % 3 == 0 {
-                        1e-12
-                    } else {
-                        -1e-12
-                    };
-                    d.push(
-                        [top, 0.35 - z, 0.6 - x, x - 3.4, 0.6 - y, y - 3.4]
-                            .into_iter()
-                            .fold(f64::MIN, f64::max),
-                    );
+                    let top = if k != 4 { z - 1.0 } else if (i * 7 + j * 13) % 3 == 0 { 1e-12 } else { -1e-12 };
+                    d.push([top, 0.35 - z, 0.6 - x, x - 3.4, 0.6 - y, y - 3.4].into_iter().fold(f64::MIN, f64::max));
                 }
             }
         }
-        let tris = marching(&Grid {
-            lo: Point3::ZERO,
-            step,
-            n,
-            d,
-        });
+        let tris = marching(&Grid { lo: Point3::ZERO, step, n, d });
         assert!(!tris.is_empty());
         assert_eq!(open_edges(&tris), 0);
         assert_eq!(unpaired_edges(&tris), 0);
@@ -446,9 +380,6 @@ mod tests {
         for s in [0.0, -1.0, f64::NAN, f64::INFINITY] {
             assert!(extract_at(&f, s).is_err(), "step {s} must refuse");
         }
-        assert!(
-            extract_at(&f, 1e-4).is_err(),
-            "a 20000^3 grid is past the budget"
-        );
+        assert!(extract_at(&f, 1e-4).is_err(), "a 20000^3 grid is past the budget");
     }
 }

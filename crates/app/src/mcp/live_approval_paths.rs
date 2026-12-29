@@ -74,12 +74,8 @@ pub(super) fn resolve(raw: &str, base: Option<&Path>) -> Result<PathBuf, String>
 /// The path that a `save_post_script` `file` writes: a plain name in the
 /// user posts folder.
 fn post_script_path(file: &str) -> Result<PathBuf, String> {
-    let dir = crate::post_store::user_dir().ok_or_else(|| {
-        format!(
-            "no user posts folder (set {} or a home folder)",
-            crate::post_store::ENV_VAR
-        )
-    })?;
+    let dir = crate::post_store::user_dir()
+        .ok_or_else(|| format!("no user posts folder (set {} or a home folder)", crate::post_store::ENV_VAR))?;
     crate::post_store::file_in(&dir, file)
 }
 
@@ -91,9 +87,7 @@ pub(super) fn describe(tool: &str, args: &Value, base: Option<&Path>) -> Result<
     let mut destination = None;
     let mut resolved_paths = Vec::new();
     for (key, label) in PATH_KEYS {
-        let Some(raw) = map.get(key).and_then(Value::as_str) else {
-            continue;
-        };
+        let Some(raw) = map.get(key).and_then(Value::as_str) else { continue };
         let resolved = if tool == "save_post_script" && key == "file" {
             post_script_path(raw)?
         } else if key == "post" && !raw.to_ascii_lowercase().ends_with(".cps") {
@@ -118,20 +112,12 @@ pub(super) fn describe(tool: &str, args: &Value, base: Option<&Path>) -> Result<
         lines.push(format!("Built-in machine: {builtin}"));
     }
     lines.push(format!("Arguments: {}", leftover(map)));
-    Ok(Shown {
-        lines,
-        destination,
-        resolved: resolved_paths,
-    })
+    Ok(Shown { lines, destination, resolved: resolved_paths })
 }
 
 /// Resolve the path arguments of `tool` against `base` using the exact
 /// rules [`describe`] showed to the operator (#8343).
-pub(super) fn resolved_targets(
-    tool: &str,
-    args: &Value,
-    base: Option<&Path>,
-) -> Result<Vec<PathBuf>, String> {
+pub(super) fn resolved_targets(tool: &str, args: &Value, base: Option<&Path>) -> Result<Vec<PathBuf>, String> {
     describe(tool, args, base).map(|s| s.resolved)
 }
 
@@ -142,14 +128,8 @@ fn post_pattern(raw: &str, resolved: &Path) -> String {
     let (dir, program) = if folder_given {
         (resolved.to_path_buf(), "program".to_owned())
     } else {
-        let dir = resolved
-            .parent()
-            .map_or_else(PathBuf::new, Path::to_path_buf);
-        let stem = resolved
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("program")
-            .to_owned();
+        let dir = resolved.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+        let stem = resolved.file_stem().and_then(|s| s.to_str()).unwrap_or("program").to_owned();
         (dir, stem)
     };
     format!(

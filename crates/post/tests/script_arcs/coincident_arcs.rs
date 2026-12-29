@@ -26,22 +26,18 @@
 //! camcraft_post::post::engine.
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 use crate::reader;
 use reader::{arc_blocks, collapsed};
 
 fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 fn read(rel: &str) -> String {
-    std::fs::read_to_string(repo(rel))
-        .unwrap_or_else(|e| panic!("{rel}: {e}"))
-        .replace("\r\n", "\n")
+    std::fs::read_to_string(repo(rel)).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
 }
 
 /// The kind of witness a post takes.
@@ -177,21 +173,16 @@ fn stream(kind: Kind, reference: bool) -> String {
 
 fn machine(stem: &str) -> Value {
     let mirrored = |rel: &str| {
-        let parsed =
-            camcraft_post::machine::parse_mch(&read(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let parsed = camcraft_post::machine::parse_mch(&read(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
         camcraft_post::post::machine::mirror(&parsed)
     };
     match stem {
         "heidenhain-klartext" => mirrored("assets/machines/fehlmann-picomax55.mch"),
         "tormach-plasma" => mirrored("assets/machines/tormach-1300pl.mch"),
         "waterjet-iso" => json!({"name": "ARC WATERJET", "kind": "waterjet"}),
-        "wire-iso" => serde_json::from_str(&read("crates/app/tests/edm/wire-iso-fixture.mch"))
-            .expect("wire fixture"),
-        "sodick-wire" => {
-            json!({"kind": "wire_edm", "name": "Synthetic wire", "edm": {"awt": true}})
-        }
-        "sinker-iso" => serde_json::from_str(&read("crates/app/tests/edm/sinker-iso-dialect.mch"))
-            .expect("sinker fixture"),
+        "wire-iso" => serde_json::from_str(&read("crates/app/tests/edm/wire-iso-fixture.mch")).expect("wire fixture"),
+        "sodick-wire" => json!({"kind": "wire_edm", "name": "Synthetic wire", "edm": {"awt": true}}),
+        "sinker-iso" => serde_json::from_str(&read("crates/app/tests/edm/sinker-iso-dialect.mch")).expect("sinker fixture"),
         "fanuc-lathe" | "tormach-lathe" => json!({"name": "ARC LATHE", "spindleMax": 4000}),
         _ => json!({"name": "ARC MILL", "spindleMax": 12000, "safeRetractZ": 0}),
     }
@@ -208,16 +199,9 @@ fn post(stem: &str, stream: &str, opts: &Value) -> String {
 
 fn units(stem: &str) -> Vec<&'static str> {
     let cps = read(&format!("assets/posts/{stem}.cps"));
-    let line = cps
-        .lines()
-        .find(|l| l.starts_with("programUnits"))
-        .unwrap_or("");
+    let line = cps.lines().find(|l| l.starts_with("programUnits")).unwrap_or("");
     let value = line.split('"').nth(1).unwrap_or("");
-    if value.contains("inch") {
-        vec!["mm", "inch"]
-    } else {
-        vec!["mm"]
-    }
+    if value.contains("inch") { vec!["mm", "inch"] } else { vec!["mm"] }
 }
 
 fn lathe(kind: Kind) -> bool {
@@ -260,9 +244,7 @@ fn every_post_writes_no_coincident_arc_block_and_keeps_its_real_arcs() {
                     failures.push(format!("{ctx}: the reference posts no arc:\n{want}"));
                 }
                 if got != want {
-                    failures.push(format!(
-                        "{ctx}: output differs from the reference\n--- got\n{got}--- want\n{want}"
-                    ));
+                    failures.push(format!("{ctx}: output differs from the reference\n--- got\n{got}--- want\n{want}"));
                 }
             }
         }
@@ -278,20 +260,11 @@ fn every_post_writes_no_coincident_arc_block_and_keeps_its_real_arcs() {
 fn fanuc_inch_writes_no_full_circle_for_the_reporters_short_arcs() {
     let tiny = read("crates/post/tests/coincident_arcs/tiny.cnc");
     let cps = read("assets/posts/fanuc.cps");
-    let out = engine::run_with(&cps, &Value::Null, &tiny, &json!({ "Units": "inch" }))
-        .expect("tiny.cnc posts");
+    let out = engine::run_with(&cps, &Value::Null, &tiny, &json!({ "Units": "inch" })).expect("tiny.cnc posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let text = format!("{}--- warnings: []\n", out.program);
-    assert!(
-        collapsed(&text, false).is_empty(),
-        "coincident arc blocks:\n{}",
-        out.program
-    );
-    assert!(
-        arc_blocks(&text, false).is_empty(),
-        "an arc block under the output step:\n{}",
-        out.program
-    );
+    assert!(collapsed(&text, false).is_empty(), "coincident arc blocks:\n{}", out.program);
+    assert!(arc_blocks(&text, false).is_empty(), "an arc block under the output step:\n{}", out.program);
     assert!(out.program.contains("X0.7135 Y0.2139"), "{}", out.program);
 }
 
@@ -310,24 +283,10 @@ fn fanuc_mm_three_decimal_collision_is_no_arc_block() {
     let out = engine::run_with(&cps, &Value::Null, &s, &Value::Null).expect("metric witness posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let text = format!("{}--- warnings: []\n", out.program);
-    assert!(
-        collapsed(&text, false).is_empty(),
-        "coincident arc blocks:\n{}",
-        out.program
-    );
-    assert!(
-        arc_blocks(&text, false).is_empty(),
-        "an arc block under the output step:\n{}",
-        out.program
-    );
+    assert!(collapsed(&text, false).is_empty(), "coincident arc blocks:\n{}", out.program);
+    assert!(arc_blocks(&text, false).is_empty(), "an arc block under the output step:\n{}", out.program);
     // The helix posts as the straight move to its end.
-    assert!(
-        out.program
-            .lines()
-            .any(|l| l.starts_with("G01 X18.123 Y5.432 Z5. ")),
-        "{}",
-        out.program
-    );
+    assert!(out.program.lines().any(|l| l.starts_with("G01 X18.123 Y5.432 Z5. ")), "{}", out.program);
 }
 
 /// R-word output: a short arc that the output can still show (a 3 um
@@ -348,23 +307,14 @@ fn a_short_resolvable_r_arc_keeps_its_minor_solution() {
         let out = post(stem, &s, &json!({ "useRadiusArcs": true }));
         let arcs = arc_blocks(&out, false);
         assert_eq!(arcs.len(), 1, "{stem}: one arc block:\n{out}");
-        let r = arcs[0]
-            .r
-            .unwrap_or_else(|| panic!("{stem}: an R word in `{}`", arcs[0].line));
-        assert!(
-            r > 0.0,
-            "{stem}: the minor arc takes a positive R: `{}`",
-            arcs[0].line
-        );
+        let r = arcs[0].r.unwrap_or_else(|| panic!("{stem}: an R word in `{}`", arcs[0].line));
+        assert!(r > 0.0, "{stem}: the minor arc takes a positive R: `{}`", arcs[0].line);
         assert!(collapsed(&out, false).is_empty(), "{stem}:\n{out}");
     }
 }
 
 fn mills() -> impl Iterator<Item = &'static str> {
-    POSTS
-        .iter()
-        .filter(|(_, k)| *k == Kind::Mill)
-        .map(|(s, _)| *s)
+    POSTS.iter().filter(|(_, k)| *k == Kind::Mill).map(|(s, _)| *s)
 }
 
 /// The rule itself, through the PRELUDE that every script sees. A record
@@ -413,33 +363,17 @@ fn arc_fate_reads_the_written_words_and_leaves_a_centreless_arc_to_its_script() 
 /// straight move: the rule test pins that case.)
 #[test]
 fn a_full_helical_turn_off_by_float_noise_stays_a_helix() {
-    let noisy = mill_stream(
-        "5432",
-        "Arc CCW X 18123 Y 5431.999 Z 5000 F 180000 I 10123 J 5432\n",
-        "X 18123 Y 5432",
-    );
-    let exact = mill_stream(
-        "5432",
-        "Arc CCW X 18123 Y 5432 Z 5000 F 180000 I 10123 J 5432\n",
-        "X 18123 Y 5432",
-    );
+    let noisy = mill_stream("5432", "Arc CCW X 18123 Y 5431.999 Z 5000 F 180000 I 10123 J 5432\n", "X 18123 Y 5432");
+    let exact = mill_stream("5432", "Arc CCW X 18123 Y 5432 Z 5000 F 180000 I 10123 J 5432\n", "X 18123 Y 5432");
     for stem in mills() {
         for unit in units(stem) {
             let opts = json!({ "Units": unit });
             let (got, want) = (post(stem, &noisy, &opts), post(stem, &exact, &opts));
-            assert_eq!(
-                got, want,
-                "{stem} {unit}: the noisy full turn posts as the exact one"
-            );
+            assert_eq!(got, want, "{stem} {unit}: the noisy full turn posts as the exact one");
         }
     }
     let fanuc = post("fanuc", &noisy, &Value::Null);
-    assert!(
-        fanuc
-            .lines()
-            .any(|l| l.starts_with("G03 X18.123 Y5.432 Z5. I-8. J0.")),
-        "{fanuc}"
-    );
+    assert!(fanuc.lines().any(|l| l.starts_with("G03 X18.123 Y5.432 Z5. I-8. J0.")), "{fanuc}");
 }
 
 /// A near-full turn (20 nm short of a full circle) whose written ends
@@ -448,57 +382,31 @@ fn a_full_helical_turn_off_by_float_noise_stays_a_helix() {
 /// not state a full-circle C block, refuses it by name.
 #[test]
 fn a_near_full_turn_with_coincident_written_ends_posts_one_full_circle() {
-    let near = mill_stream(
-        "5432.04",
-        "Arc CCW X 18123 Y 5432.02 Z 5500 F 180000 I 10123 J 5432.04\n",
-        "X 18123 Y 5432.02",
-    );
-    let full = mill_stream(
-        "5432.04",
-        "Arc CCW X 18123 Y 5432.04 Z 5500 F 180000 I 10123 J 5432.04\n",
-        "X 18123 Y 5432.02",
-    );
+    let near = mill_stream("5432.04", "Arc CCW X 18123 Y 5432.02 Z 5500 F 180000 I 10123 J 5432.04\n", "X 18123 Y 5432.02");
+    let full = mill_stream("5432.04", "Arc CCW X 18123 Y 5432.04 Z 5500 F 180000 I 10123 J 5432.04\n", "X 18123 Y 5432.02");
     for stem in mills() {
         for unit in units(stem) {
             let opts = json!({ "Units": unit });
             let got = post(stem, &near, &opts);
             if stem == "heidenhain-klartext" {
-                assert!(
-                    got.contains("rounding would turn the XY arc into a full circle"),
-                    "{stem}: {got}"
-                );
+                assert!(got.contains("rounding would turn the XY arc into a full circle"), "{stem}: {got}");
                 continue;
             }
             if stem == "tinyg" {
                 // TinyG writes a turn as two halves at the sweep's midpoint, which can
                 // round one step off the full turn's midpoint: two arcs, distinct ends.
                 assert_eq!(arc_blocks(&got, false).len(), 2, "{stem} {unit}: {got}");
-                assert!(
-                    collapsed(&got, false).is_empty() && got.ends_with("warnings: []\n"),
-                    "{stem} {unit}: {got}"
-                );
+                assert!(collapsed(&got, false).is_empty() && got.ends_with("warnings: []\n"), "{stem} {unit}: {got}");
                 continue;
             }
-            assert_eq!(
-                got,
-                post(stem, &full, &opts),
-                "{stem} {unit}: the near-full turn posts as the full circle"
-            );
+            assert_eq!(got, post(stem, &full, &opts), "{stem} {unit}: the near-full turn posts as the full circle");
         }
     }
     for unit in ["mm", "inch"] {
         let fanuc = post("fanuc", &near, &json!({ "Units": unit }));
         let circles = collapsed(&fanuc, false);
-        assert_eq!(
-            circles.len(),
-            1,
-            "fanuc {unit}: one full-circle block:\n{fanuc}"
-        );
-        assert!(
-            circles[0].starts_with("G03 ") && circles[0].contains(" I-"),
-            "fanuc {unit}: {}",
-            circles[0]
-        );
+        assert_eq!(circles.len(), 1, "fanuc {unit}: one full-circle block:\n{fanuc}");
+        assert!(circles[0].starts_with("G03 ") && circles[0].contains(" I-"), "fanuc {unit}: {}", circles[0]);
     }
 }
 
@@ -506,8 +414,7 @@ fn a_near_full_turn_with_coincident_written_ends_posts_one_full_circle() {
 /// rotary move: it posts as the straight move with its angle word.
 #[test]
 fn a_short_arc_with_a_rotary_word_posts_the_rotary_move() {
-    let parsed =
-        camcraft_post::machine::parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead");
+    let parsed = camcraft_post::machine::parse_mch(&read("assets/machines/tilthead.mch")).expect("tilthead");
     let mch = camcraft_post::post::machine::mirror(&parsed);
     let cuts = "Rapid X 18123 Y 5432 Z 18000 A 0 B 0 C 0\nFeed X 18123 Y 5432 Z 5500 F 45000 A 0 B 0 C 0\n\
                 Arc CCW X 18123 Y 5432.02 Z 5500 F 180000 A 1000 B 0 C 0 I 10123 J 5432\n";
@@ -521,20 +428,9 @@ fn a_short_arc_with_a_rotary_word_posts_the_rotary_move() {
             let out = engine::run_with(&cps, &mch, &s, &opts).expect("rotary witness posts");
             assert!(out.warnings.is_empty(), "{stem} {unit}: {:?}", out.warnings);
             let text = format!("{}--- warnings: []\n", out.program);
-            assert!(
-                arc_blocks(&text, false).is_empty(),
-                "{stem} {unit}: no arc block:\n{}",
-                out.program
-            );
-            let a1 = |l: &str| {
-                (l.starts_with("G01 ") || l.starts_with("G1 "))
-                    && l.split_whitespace().any(|w| w == "A1." || w == "A1")
-            };
-            assert!(
-                out.program.lines().any(a1),
-                "{stem} {unit}: the A move is posted:\n{}",
-                out.program
-            );
+            assert!(arc_blocks(&text, false).is_empty(), "{stem} {unit}: no arc block:\n{}", out.program);
+            let a1 = |l: &str| (l.starts_with("G01 ") || l.starts_with("G1 ")) && l.split_whitespace().any(|w| w == "A1." || w == "A1");
+            assert!(out.program.lines().any(a1), "{stem} {unit}: the A move is posted:\n{}", out.program);
         }
     }
 }

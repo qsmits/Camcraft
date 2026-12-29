@@ -12,9 +12,7 @@ use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::GenError;
 use camcraft_motion::multiaxis::axis::Axis;
-use camcraft_motion::multiaxis::{
-    AxisControl, Ladder, ParallelJob, RadialHeights, rotary_parallel_ladder,
-};
+use camcraft_motion::multiaxis::{rotary_parallel_ladder, AxisControl, Ladder, ParallelJob, RadialHeights};
 
 const RHO: f64 = 6.0;
 const HALF: f64 = 2.5;
@@ -26,10 +24,7 @@ const LEN: f64 = 4.0;
 fn section(keyway: bool) -> Vec<(f64, f64)> {
     let n = 96;
     if !keyway {
-        return (0..n)
-            .map(|j| (std::f64::consts::TAU * j as f64 / n as f64).sin_cos())
-            .map(|(s, c)| (RHO * c, RHO * s))
-            .collect();
+        return (0..n).map(|j| (std::f64::consts::TAU * j as f64 / n as f64).sin_cos()).map(|(s, c)| (RHO * c, RHO * s)).collect();
     }
     let top = (RHO * RHO - HALF * HALF).sqrt();
     let (a0, a1) = (top.atan2(-HALF), top.atan2(HALF) + std::f64::consts::TAU);
@@ -101,41 +96,21 @@ pub(super) fn finish() -> Finish3DParams {
 #[test]
 fn a_level_held_into_a_keyways_side_is_refused_by_name() {
     let (p, c, stock) = (finish(), AxisControl::default(), blank());
-    let ax = Axis {
-        origin: Point3::ZERO,
-        dir: Point3::new(1.0, 0.0, 0.0),
-    };
-    let l = Ladder {
-        stepdown: 1.0,
-        max_passes: None,
-    };
+    let ax = Axis { origin: Point3::ZERO, dir: Point3::new(1.0, 0.0, 0.0) };
+    let l = Ladder { stepdown: 1.0, max_passes: None };
     let run = |keyway: bool| {
         let facets = bar(keyway);
-        let job = ParallelJob {
-            facets: &facets,
-            stock: Some(&stock),
-            picked: None,
-            ax,
-            p: &p,
-            c: &c,
-            radial: RadialHeights::default(),
-            leave: 0.0,
-            avoid: None,
-        };
+        let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0, avoid: None };
         rotary_parallel_ladder(&job, &l)
     };
     let plain = run(false).expect("the round bar roughs in levels");
     assert!(plain.moves.len() > 100, "{} moves", plain.moves.len());
     match run(true) {
         Err(GenError::Invalid(m)) | Err(GenError::At { msg: m, .. }) => assert!(
-            m.starts_with("Rotary Parallel: the level held outside ")
-                && m.contains("cannot back out along the radius at"),
+            m.starts_with("Rotary Parallel: the level held outside ") && m.contains("cannot back out along the radius at"),
             "{m}"
         ),
-        other => panic!(
-            "the keyway's side refuses the level by name, not {:?}",
-            other.map(|p| p.moves.len())
-        ),
+        other => panic!("the keyway's side refuses the level by name, not {:?}", other.map(|p| p.moves.len())),
     }
 }
 
@@ -150,37 +125,15 @@ fn a_level_held_into_a_keyways_side_is_refused_by_name() {
 #[test]
 fn a_one_level_plunge_into_a_keyways_side_is_refused_by_the_program_guard() {
     let (p, c, stock) = (finish(), AxisControl::default(), blank());
-    let ax = Axis {
-        origin: Point3::ZERO,
-        dir: Point3::new(1.0, 0.0, 0.0),
-    };
-    let l = Ladder {
-        stepdown: 10.0,
-        max_passes: None,
-    };
+    let ax = Axis { origin: Point3::ZERO, dir: Point3::new(1.0, 0.0, 0.0) };
+    let l = Ladder { stepdown: 10.0, max_passes: None };
     let facets = bar(true);
-    let job = ParallelJob {
-        facets: &facets,
-        stock: Some(&stock),
-        picked: None,
-        ax,
-        p: &p,
-        c: &c,
-        radial: RadialHeights::default(),
-        leave: 0.0,
-        avoid: None,
-    };
+    let job = ParallelJob { facets: &facets, stock: Some(&stock), picked: None, ax, p: &p, c: &c, radial: RadialHeights::default(), leave: 0.0, avoid: None };
     match rotary_parallel_ladder(&job, &l) {
         Err(GenError::Invalid(m)) | Err(GenError::At { msg: m, .. }) => assert!(
-            m.starts_with("Rotary Parallel: move ")
-                && m.contains("(a plunge) sweeps the ball")
-                && m.contains("the proof demands")
-                && m.contains("(ball 2.000)"),
+            m.starts_with("Rotary Parallel: move ") && m.contains("(a plunge) sweeps the ball") && m.contains("the proof demands") && m.contains("(ball 2.000)"),
             "{m}"
         ),
-        other => panic!(
-            "the plunge into the keyway's side is refused by the guard, not {:?}",
-            other.map(|p| p.moves.len())
-        ),
+        other => panic!("the plunge into the keyway's side is refused by the guard, not {:?}", other.map(|p| p.moves.len())),
     }
 }

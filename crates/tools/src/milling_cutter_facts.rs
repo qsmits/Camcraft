@@ -22,10 +22,7 @@ impl Tool {
     /// come off at each lead angle: the true tangent flat is never narrower.
     #[must_use]
     pub fn face_width(&self) -> f64 {
-        let at_tip = self
-            .indexable
-            .as_ref()
-            .map_or(self.diameter, |f| f.nominal_diameter.min(self.diameter));
+        let at_tip = self.indexable.as_ref().map_or(self.diameter, |f| f.nominal_diameter.min(self.diameter));
         (at_tip - 2.0 * self.tip_corner_r().max(0.0)).max(0.0)
     }
 
@@ -34,9 +31,7 @@ impl Tool {
     /// a lead angle; its edges still reach the body's maximum above the tip.
     #[must_use]
     pub fn swept_diameter(&self) -> f64 {
-        self.indexable
-            .as_ref()
-            .map_or(self.diameter, |f| self.diameter.max(f.max_diameter))
+        self.indexable.as_ref().map_or(self.diameter, |f| self.diameter.max(f.max_diameter))
     }
 }
 
@@ -211,11 +206,7 @@ impl Tool {
         if d >= lo - RANGE_TOL && d <= hi + RANGE_TOL {
             return None;
         }
-        let cuts = if hi - lo <= RANGE_TOL {
-            format!("{lo} mm")
-        } else {
-            format!("{lo} to {hi:.3} mm")
-        };
+        let cuts = if hi - lo <= RANGE_TOL { format!("{lo} mm") } else { format!("{lo} to {hi:.3} mm") };
         Some(format!(
             "diameter {d} mm does not fit its indexable cutter body ({cuts}): the limits of that body are for its own size only - use a body of the correct size, or a plain mill"
         ))

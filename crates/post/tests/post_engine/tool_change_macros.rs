@@ -2,7 +2,7 @@
 //! Gate map: covers camcraft_post::post::engine, camcraft_post::post::tool_change.
 
 use camcraft_post::post::{cnc, engine};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const CPS: &str = r#"
 function onOpen() { writeln("BEGIN"); }

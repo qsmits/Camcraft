@@ -25,16 +25,8 @@ fn block(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Triangle> {
         Triangle::new(p(a.0, a.1, 0.0), p(d.0, d.1, 0.0), p(c.0, c.1, 0.0)),
     ];
     for (s, e) in [(a, b), (b, c), (c, d), (d, a)] {
-        f.push(Triangle::new(
-            p(s.0, s.1, 0.0),
-            p(e.0, e.1, 0.0),
-            p(e.0, e.1, 12.0),
-        ));
-        f.push(Triangle::new(
-            p(s.0, s.1, 0.0),
-            p(e.0, e.1, 12.0),
-            p(s.0, s.1, 12.0),
-        ));
+        f.push(Triangle::new(p(s.0, s.1, 0.0), p(e.0, e.1, 0.0), p(e.0, e.1, 12.0)));
+        f.push(Triangle::new(p(s.0, s.1, 0.0), p(e.0, e.1, 12.0), p(s.0, s.1, 12.0)));
     }
     f
 }
@@ -46,43 +38,16 @@ fn rib_doc(rib_x: (f64, f64)) -> (World, Result<(), String>) {
     let world = new_world();
     let mut h = History::default();
     let m = parse_mch(FIXTURE).expect("the fixture parses");
+    h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"));
     h.execute(
         &world,
-        LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"),
+        camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire"),
     );
-    h.execute(
-        &world,
-        camcraft_app::commands::AddTool::new(
-            &world,
-            "EDM-W025",
-            camcraft_app::wire_tools::wire_tool(0.25),
-        )
-        .expect("wire"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            prism(&[(0.0, 0.0), (60.0, 0.0), (60.0, 50.0), (0.0, 50.0)]),
-        ),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", prism(&[(0.0, 0.0), (60.0, 0.0), (60.0, 50.0), (0.0, 50.0)])));
     let mut body = block(0.0, 0.0, 100.0, 50.0);
     body.extend(block(rib_x.0, 50.6, rib_x.1, 50.8));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(body)),
-    );
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::FromModel {
-                source: "bar".into(),
-            },
-            Location::default(),
-        )
-        .expect("stock"),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(body)));
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "bar".into() }, Location::default()).expect("stock"));
     let e = model::find_by_name(&world, "part").expect("model");
     let f = model::features_of(&world, &e).expect("features");
     let (chain, up) = feature::chains(&f)
@@ -90,9 +55,7 @@ fn rib_doc(rib_x: (f64, f64)) -> (World, Result<(), String>) {
         .filter(|c| !c.closed)
         .find_map(|c| {
             let p = feature::chain_points(&f, &c);
-            let on = p.len() >= 2
-                && p.iter()
-                    .all(|q| (q[0] - 60.0).abs() < 1e-9 && (q[2] - 12.0).abs() < 1e-9);
+            let on = p.len() >= 2 && p.iter().all(|q| (q[0] - 60.0).abs() < 1e-9 && (q[2] - 12.0).abs() < 1e-9);
             on.then(|| (c.id, p[p.len() - 1][1] > p[0][1]))
         })
         .expect("the part's top edge at x = 60 is its own open chain");
@@ -116,24 +79,9 @@ fn rib_doc(rib_x: (f64, f64)) -> (World, Result<(), String>) {
         four_axis: None,
         sharp_corners: false,
     };
-    let src = SrcRef::Selection(vec![GeoSel {
-        entity: "part".into(),
-        feature: FeatureSel::Chain(chain),
-    }]);
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Cutoff1",
-            "EDM-W025",
-            src,
-            OpParams::WireContour(op),
-        )
-        .expect("op"),
-    );
-    let generated = GenerateOperation::new(&world, "Cutoff1")
-        .map(|g| h.execute(&world, g))
-        .map_err(|e| e.to_string());
+    let src = SrcRef::Selection(vec![GeoSel { entity: "part".into(), feature: FeatureSel::Chain(chain) }]);
+    h.execute(&world, CreateOperation::new(&world, "Cutoff1", "EDM-W025", src, OpParams::WireContour(op)).expect("op"));
+    let generated = GenerateOperation::new(&world, "Cutoff1").map(|g| h.execute(&world, g)).map_err(|e| e.to_string());
     (world, generated)
 }
 
@@ -145,17 +93,10 @@ fn an_open_cut_off_whose_run_out_crosses_a_rib_of_stock_never_posts() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let out = dir.path().join("camcraft-wire-run-out-rib.nc");
     let posted = posting::post_script(&world, &out, cps(WIRE));
-    assert!(
-        posted.is_err(),
-        "nothing posts for the refused op: {:?}",
-        posted.map(|p| p.program)
-    );
+    assert!(posted.is_err(), "nothing posts for the refused op: {:?}", posted.map(|p| p.program));
     assert!(!out.exists(), "no NC text is written");
     let why = generated.expect_err("a run-out through the rib is refused at generation");
-    assert!(
-        why.contains("wire's run-out near") && why.contains("crosses the stock"),
-        "{why}"
-    );
+    assert!(why.contains("wire's run-out near") && why.contains("crosses the stock"), "{why}");
 }
 
 /// The same cut-off with the rib beside its run-out line (it stops short

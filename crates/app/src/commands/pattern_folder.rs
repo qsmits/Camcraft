@@ -9,9 +9,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::pattern_folder::{
-    checked_kind, copy_count, folder_of_member, gather, member_problem, pattern_of,
-};
+use crate::pattern_folder::{checked_kind, copy_count, folder_of_member, gather, member_problem, pattern_of};
 use crate::program_entry::{declared_setup, effective_setup, sequence};
 use crate::schema::{OperationMeta, PatternDef, PatternKind, PatternOrder};
 use crate::setup;
@@ -22,11 +20,7 @@ pub(crate) type Moved = Vec<(String, OperationMeta, OperationMeta)>;
 pub(crate) fn set_metas(world: &World, rows: &Moved, forward: bool) {
     for (name, before, next) in rows {
         if let Some(entity) = model::find_by_name(world, name) {
-            entity.entity_view(world).set(if forward {
-                next.clone()
-            } else {
-                before.clone()
-            });
+            entity.entity_view(world).set(if forward { next.clone() } else { before.clone() });
         }
     }
 }
@@ -42,22 +36,16 @@ pub(crate) fn rows_of(world: &World, effective: Option<&str>) -> Vec<String> {
 
 /// Pin each row at its index (0..n). `new` names a row not yet in the
 /// world: its position comes back as the second value.
-pub(crate) fn pin(
-    world: &World,
-    rows: Vec<String>,
-    new: Option<&str>,
-) -> Result<(Moved, OperationMeta), CommandError> {
+pub(crate) fn pin(world: &World, rows: Vec<String>, new: Option<&str>) -> Result<(Moved, OperationMeta), CommandError> {
     let mut moved = Vec::with_capacity(rows.len());
     let mut meta = OperationMeta::default();
     for (index, key) in rows.into_iter().enumerate() {
-        let order = u32::try_from(index)
-            .map_err(|_| CommandError::Invalid("too many operations".into()))?;
+        let order = u32::try_from(index).map_err(|_| CommandError::Invalid("too many operations".into()))?;
         if new == Some(key.as_str()) {
             meta.order = Some(order);
             continue;
         }
-        let e =
-            model::find_by_name(world, &key).ok_or_else(|| CommandError::NotFound(key.clone()))?;
+        let e = model::find_by_name(world, &key).ok_or_else(|| CommandError::NotFound(key.clone()))?;
         let before = model::operation_meta_of(world, &e);
         let mut next = before.clone();
         next.order = Some(order);
@@ -80,18 +68,13 @@ fn checked_members(
     let mut setups: Option<Setups> = None;
     for (i, key) in members.iter().enumerate() {
         if members[..i].contains(key) {
-            return Err(CommandError::Invalid(format!(
-                "'{key}' is named twice in the member list"
-            )));
+            return Err(CommandError::Invalid(format!("'{key}' is named twice in the member list")));
         }
-        let e =
-            model::find_by_name(world, key).ok_or_else(|| CommandError::NotFound(key.clone()))?;
+        let e = model::find_by_name(world, key).ok_or_else(|| CommandError::NotFound(key.clone()))?;
         if let Some(why) = member_problem(world, key, &e) {
             return Err(CommandError::Invalid(why));
         }
-        if let Some((other, _)) =
-            folder_of_member(world, key).filter(|(f, _)| Some(f.as_str()) != folder)
-        {
+        if let Some((other, _)) = folder_of_member(world, key).filter(|(f, _)| Some(f.as_str()) != folder) {
             return Err(CommandError::Invalid(format!(
                 "'{key}' is already in pattern folder '{other}' - an operation belongs to one folder only"
             )));
@@ -127,12 +110,7 @@ pub struct CreatePatternFolder {
 }
 
 impl CreatePatternFolder {
-    pub fn new(
-        world: &World,
-        kind: &PatternKind,
-        order_mode: PatternOrder,
-        members: &[String],
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, kind: &PatternKind, order_mode: PatternOrder, members: &[String]) -> Result<Self, CommandError> {
         let kind = checked_kind(kind).map_err(CommandError::Invalid)?;
         let (declared, effective) = match checked_members(world, None, members)? {
             Some(s) => s,
@@ -147,10 +125,7 @@ impl CreatePatternFolder {
             .find(|n| crate::row_names::is_free(world, n))
             .ok_or_else(|| CommandError::Invalid("no free pattern folder name".into()))?;
         let mut rows = rows_of(world, effective.as_deref());
-        let at = rows
-            .iter()
-            .position(|r| members.contains(r))
-            .unwrap_or(rows.len());
+        let at = rows.iter().position(|r| members.contains(r)).unwrap_or(rows.len());
         rows.insert(at, name.clone());
         let rows = gather(world, &rows, Some((&name, members)));
         let (moved, meta) = pin(world, rows, Some(&name))?;
@@ -163,12 +138,7 @@ impl CreatePatternFolder {
             disabled_instances: Vec::new(),
             turn: None,
         };
-        Ok(Self {
-            name,
-            def,
-            meta,
-            moved,
-        })
+        Ok(Self { name, def, meta, moved })
     }
 
     /// The new folder's key.
@@ -181,8 +151,7 @@ impl CreatePatternFolder {
 impl Command for CreatePatternFolder {
     fn apply(&self, world: &World) {
         set_metas(world, &self.moved, true);
-        let entity = model::find_by_name(world, &self.name)
-            .unwrap_or_else(|| model::spawn(world, &self.name));
+        let entity = model::find_by_name(world, &self.name).unwrap_or_else(|| model::spawn(world, &self.name));
         entity.entity_view(world).set(self.def.clone());
         entity.entity_view(world).set(self.meta.clone());
     }
@@ -204,34 +173,16 @@ pub struct PatternChange {
 }
 
 impl PatternChange {
-    fn new(
-        name: &str,
-        before: PatternDef,
-        after: PatternDef,
-        moved: Moved,
-    ) -> Result<Self, CommandError> {
+    fn new(name: &str, before: PatternDef, after: PatternDef, moved: Moved) -> Result<Self, CommandError> {
         if after == before {
-            return Err(CommandError::Invalid(format!(
-                "'{name}' already reads that way"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}' already reads that way")));
         }
         let copies = copy_count(&after.kind);
-        let off = after
-            .disabled_instances
-            .iter()
-            .filter(|n| (1..=copies).contains(*n))
-            .count();
+        let off = after.disabled_instances.iter().filter(|n| (1..=copies).contains(*n)).count();
         if off >= usize::try_from(copies).unwrap_or(usize::MAX) {
-            return Err(CommandError::Invalid(format!(
-                "'{name}': at least one copy must stay enabled"
-            )));
+            return Err(CommandError::Invalid(format!("'{name}': at least one copy must stay enabled")));
         }
-        Ok(Self {
-            name: name.to_owned(),
-            before,
-            after,
-            moved,
-        })
+        Ok(Self { name: name.to_owned(), before, after, moved })
     }
 }
 
@@ -289,8 +240,7 @@ pub struct SetPatternMembers(PatternChange);
 impl SetPatternMembers {
     pub fn new(world: &World, key: &str, members: &[String]) -> Result<Self, CommandError> {
         let before = folder(world, key)?;
-        let entity = model::find_by_name(world, key)
-            .ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
+        let entity = model::find_by_name(world, key).ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
         let effective = effective_setup(world, &entity);
         if let Some((_, theirs)) = checked_members(world, Some(key), members)?
             && theirs != effective
@@ -300,16 +250,9 @@ impl SetPatternMembers {
                 effective.as_deref().unwrap_or("the first setup")
             )));
         }
-        let rows = gather(
-            world,
-            &rows_of(world, effective.as_deref()),
-            Some((key, members)),
-        );
+        let rows = gather(world, &rows_of(world, effective.as_deref()), Some((key, members)));
         let (moved, _) = pin(world, rows, None)?;
-        let after = PatternDef {
-            members: members.to_vec(),
-            ..before.clone()
-        };
+        let after = PatternDef { members: members.to_vec(), ..before.clone() };
         PatternChange::new(key, before, after, moved).map(Self)
     }
 }
@@ -318,18 +261,11 @@ impl SetPatternMembers {
 pub struct SetPatternInstanceEnabled(PatternChange);
 
 impl SetPatternInstanceEnabled {
-    pub fn new(
-        world: &World,
-        key: &str,
-        instance: u32,
-        enabled: bool,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, key: &str, instance: u32, enabled: bool) -> Result<Self, CommandError> {
         let before = folder(world, key)?;
         let copies = copy_count(&before.kind);
         if instance == 0 || instance > copies {
-            return Err(CommandError::Invalid(format!(
-                "'{key}' has copies 1 to {copies}, not {instance}"
-            )));
+            return Err(CommandError::Invalid(format!("'{key}' has copies 1 to {copies}, not {instance}")));
         }
         let mut after = before.clone();
         after.disabled_instances.retain(|n| *n != instance);
@@ -353,11 +289,7 @@ macro_rules! delegate {
         }
     )*};
 }
-delegate!(
-    EditPatternFolder,
-    SetPatternMembers,
-    SetPatternInstanceEnabled
-);
+delegate!(EditPatternFolder, SetPatternMembers, SetPatternInstanceEnabled);
 
 /// Delete a folder; its members stay where they stand, ungrouped.
 pub struct DeletePatternFolder {
@@ -369,13 +301,8 @@ pub struct DeletePatternFolder {
 impl DeletePatternFolder {
     pub fn new(world: &World, key: &str) -> Result<Self, CommandError> {
         let def = folder(world, key)?;
-        let entity = model::find_by_name(world, key)
-            .ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
-        Ok(Self {
-            name: key.to_owned(),
-            def,
-            meta: model::operation_meta_of(world, &entity),
-        })
+        let entity = model::find_by_name(world, key).ok_or_else(|| CommandError::NotFound(key.to_owned()))?;
+        Ok(Self { name: key.to_owned(), def, meta: model::operation_meta_of(world, &entity) })
     }
 }
 
@@ -387,8 +314,7 @@ impl Command for DeletePatternFolder {
     }
 
     fn invert(&self, world: &World) {
-        let entity = model::find_by_name(world, &self.name)
-            .unwrap_or_else(|| model::spawn(world, &self.name));
+        let entity = model::find_by_name(world, &self.name).unwrap_or_else(|| model::spawn(world, &self.name));
         entity.entity_view(world).set(self.def.clone());
         entity.entity_view(world).set(self.meta.clone());
     }
@@ -405,29 +331,13 @@ pub(crate) struct MemberDrop {
 impl MemberDrop {
     pub(crate) fn of(world: &World, op: &str) -> Option<Self> {
         let (folder, before) = folder_of_member(world, op)?;
-        let after = PatternDef {
-            members: before
-                .members
-                .iter()
-                .filter(|m| *m != op)
-                .cloned()
-                .collect(),
-            ..before.clone()
-        };
-        Some(Self {
-            folder,
-            before,
-            after,
-        })
+        let after = PatternDef { members: before.members.iter().filter(|m| *m != op).cloned().collect(), ..before.clone() };
+        Some(Self { folder, before, after })
     }
 
     pub(crate) fn write(&self, world: &World, forward: bool) {
         if let Some(e) = model::find_by_name(world, &self.folder) {
-            e.entity_view(world).set(if forward {
-                self.after.clone()
-            } else {
-                self.before.clone()
-            });
+            e.entity_view(world).set(if forward { self.after.clone() } else { self.before.clone() });
         }
     }
 }

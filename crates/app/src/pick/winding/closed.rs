@@ -14,12 +14,7 @@ use crate::geometry::Triangle;
 pub(crate) fn closed_bodies(tris: &[Triangle], tol: f64) -> Option<Vec<Vec<Triangle>>> {
     let whole = healed(tris, tol);
     let read = winding_of(&whole.facets);
-    if read.bodies.is_empty()
-        || !read
-            .bodies
-            .iter()
-            .all(|b| matches!(b, BodyWinding::Outward | BodyWinding::InsideOut))
-    {
+    if read.bodies.is_empty() || !read.bodies.iter().all(|b| matches!(b, BodyWinding::Outward | BodyWinding::InsideOut)) {
         return None;
     }
     let mut out = vec![Vec::new(); read.bodies.len()];

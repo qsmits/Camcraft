@@ -14,17 +14,10 @@ pub(super) type Travel = [Option<(f64, f64)>; 3];
 
 /// The stock box of `setup` in the work frame whose zero is the world point `origin`.
 /// `None` when the setup states no stock: the rule then says so by name.
-pub(super) fn stock_in_work(
-    world: &World,
-    setup: Option<&str>,
-    origin: [f64; 3],
-) -> Option<StockBox> {
+pub(super) fn stock_in_work(world: &World, setup: Option<&str>, origin: [f64; 3]) -> Option<StockBox> {
     let b = model::stock_world_aabb_for(world, setup)?;
     let (lo, hi) = ([b.min.x, b.min.y, b.min.z], [b.max.x, b.max.y, b.max.z]);
-    Some(StockBox {
-        min: std::array::from_fn(|k| lo[k] - origin[k]),
-        max: std::array::from_fn(|k| hi[k] - origin[k]),
-    })
+    Some(StockBox { min: std::array::from_fn(|k| lo[k] - origin[k]), max: std::array::from_fn(|k| hi[k] - origin[k]) })
 }
 
 /// The radius of the named tool. Not a number when the tool is unknown, so that the stock rule
@@ -37,33 +30,18 @@ pub(super) fn tool_radius(world: &World, tool: &str) -> f64 {
 
 /// The X, Y, Z travel of the machine that `setup` mounts; `None` for an axis the file does not state.
 pub(super) fn travel_of_setup(world: &World, setup: Option<&str>) -> Travel {
-    let Some(machine) = setup_mount::machine_of(world, setup).1 else {
-        return [None; 3];
-    };
+    let Some(machine) = setup_mount::machine_of(world, setup).1 else { return [None; 3] };
     ["X", "Y", "Z"].map(|name| {
-        machine
-            .axes
-            .iter()
-            .find(|a| !a.rotary && a.name.eq_ignore_ascii_case(name))
-            .and_then(|a| a.travel)
+        machine.axes.iter().find(|a| !a.rotary && a.name.eq_ignore_ascii_case(name)).and_then(|a| a.travel)
     })
 }
 
 /// The travel of the program of the world's active operations (see [`common_travel`]).
 pub(super) fn program_travel(world: &World) -> Travel {
-    let Ok(active) = posting::program_ops(world) else {
-        return [None; 3];
-    };
+    let Ok(active) = posting::program_ops(world) else { return [None; 3] };
     let each: Vec<Travel> = active
         .iter()
-        .map(|(_, e)| {
-            travel_of_setup(
-                world,
-                model::operation_of(world, e)
-                    .and_then(|op| op.setup)
-                    .as_deref(),
-            )
-        })
+        .map(|(_, e)| travel_of_setup(world, model::operation_of(world, e).and_then(|op| op.setup).as_deref()))
         .collect();
     common_travel(&each)
 }

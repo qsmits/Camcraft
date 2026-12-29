@@ -15,22 +15,16 @@ use crate::egui_app::approach_page::{FEED_START_LABEL, FEED_START_MODES, RETRACT
 fn leads_of(ty: OpType) -> Harness<'static, ShellUi> {
     let mut harness = shell_harness();
     let cur = harness.state().state.op_ui.params.clone();
-    let kind = KindInfo::ALL
-        .iter()
-        .position(|k| k.ty == ty)
-        .unwrap_or(usize::MAX);
+    let kind = KindInfo::ALL.iter().position(|k| k.ty == ty).unwrap_or(usize::MAX);
     harness.state_mut().state.op_ui.params = crate::operations::retype(&cur, kind);
-    let leads = crate::egui_app::op_tabs::SECTIONS
-        .iter()
-        .position(|s| s.starts_with("Lead"));
+    let leads = crate::egui_app::op_tabs::SECTIONS.iter().position(|s| s.starts_with("Lead"));
     harness.state_mut().state.op_tab = leads.unwrap_or(0);
     harness.run();
     harness
 }
 
 fn combos_showing(h: &Harness<'static, ShellUi>, text: &str) -> usize {
-    h.query_all_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(text))
-        .count()
+    h.query_all_by(|n| n.role() == Role::ComboBox && n.value().as_deref() == Some(text)).count()
 }
 
 fn set(h: &mut Harness<'static, ShellUi>, fs: FeedStart) {
@@ -45,48 +39,25 @@ fn feed_start_row_shows_on_2d_contour_and_pocket_only() {
     assert_eq!(FEED_START_MODES, ["Auto", "Above material", "At Z"]);
     for ty in [OpType::Contour, OpType::Pocket] {
         let mut h = leads_of(ty);
-        assert_eq!(
-            h.query_all_by_label(FEED_START_LABEL).count(),
-            1,
-            "{ty:?}: the Feed starts row"
-        );
+        assert_eq!(h.query_all_by_label(FEED_START_LABEL).count(), 1, "{ty:?}: the Feed starts row");
         assert!(combos_showing(&h, "Auto") >= 1, "{ty:?}: Auto by default");
         set(&mut h, FeedStart::AboveMaterial(0.0));
-        assert!(
-            combos_showing(&h, "Above material") >= 1,
-            "{ty:?}: the stated mode shows"
-        );
-        assert_eq!(
-            h.query_all_by_label("Height above material").count(),
-            2,
-            "{ty:?}: Plunge and Feed start rows"
-        );
+        assert!(combos_showing(&h, "Above material") >= 1, "{ty:?}: the stated mode shows");
+        assert_eq!(h.query_all_by_label("Height above material").count(), 2, "{ty:?}: Plunge and Feed start rows");
         set(&mut h, FeedStart::AbsoluteZ(1.0));
         assert!(combos_showing(&h, "At Z") >= 1, "{ty:?}: At Z shows");
         assert_eq!(h.query_all_by_label("Z").count(), 1, "{ty:?}: the Z row");
     }
     let h = leads_of(OpType::Pocket3D);
-    assert_eq!(
-        h.query_all_by_label(FEED_START_LABEL).count(),
-        0,
-        "a 3D kind has no Feed starts row"
-    );
+    assert_eq!(h.query_all_by_label(FEED_START_LABEL).count(), 0, "a 3D kind has no Feed starts row");
 }
 
 #[test]
 fn retract_feed_row_shows_on_2d_pocket_only() {
     let h = leads_of(OpType::Pocket);
-    assert_eq!(
-        h.query_all_by_label(RETRACT_FEED_LABEL).count(),
-        1,
-        "2D Pocket shows Retract feed"
-    );
+    assert_eq!(h.query_all_by_label(RETRACT_FEED_LABEL).count(), 1, "2D Pocket shows Retract feed");
     for ty in [OpType::Contour, OpType::Adaptive2D, OpType::Pocket3D] {
         let h = leads_of(ty);
-        assert_eq!(
-            h.query_all_by_label(RETRACT_FEED_LABEL).count(),
-            0,
-            "{ty:?} has no Retract feed row"
-        );
+        assert_eq!(h.query_all_by_label(RETRACT_FEED_LABEL).count(), 0, "{ty:?} has no Retract feed row");
     }
 }

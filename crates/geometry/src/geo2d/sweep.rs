@@ -22,9 +22,7 @@ impl Region {
     /// guessed region (Prime Directive).
     pub fn sweep(paths: &[Vec<Point2>], r: f64) -> Result<Region, GeoError> {
         if !(r.is_finite() && r > 0.0) {
-            return Err(GeoError::Invalid(
-                "sweep radius must be positive and finite".into(),
-            ));
+            return Err(GeoError::Invalid("sweep radius must be positive and finite".into()));
         }
         if r >= COORD_LIMIT {
             return Err(GeoError::OutOfRange);
@@ -36,13 +34,8 @@ impl Region {
                 if !(p.x.is_finite() && p.y.is_finite()) {
                     return Err(GeoError::Invalid("non-finite sweep vertex".into()));
                 }
-                let pt = Point64 {
-                    x: quantize(p.x)?,
-                    y: quantize(p.y)?,
-                };
-                if q.last()
-                    .is_none_or(|l: &Point64| l.x != pt.x || l.y != pt.y)
-                {
+                let pt = Point64 { x: quantize(p.x)?, y: quantize(p.y)? };
+                if q.last().is_none_or(|l: &Point64| l.x != pt.x || l.y != pt.y) {
                     q.push(pt);
                 }
             }
@@ -68,22 +61,13 @@ impl Region {
     /// never finer than the micron lattice can carry). Same refusals.
     pub fn offset_fine(&self, d: f64, arc_tol: f64) -> Result<Region, GeoError> {
         if !(d.is_finite() && arc_tol.is_finite()) {
-            return Err(GeoError::Invalid(
-                "non-finite offset distance or tolerance".into(),
-            ));
+            return Err(GeoError::Invalid("non-finite offset distance or tolerance".into()));
         }
         if d.abs() >= COORD_LIMIT {
             return Err(GeoError::OutOfRange);
         }
         let tol = (arc_tol * SCALE).clamp(1e-3, ARC_TOL_UNITS);
-        Ok(Region::from_paths(inflate_paths_64(
-            &self.to_paths()?,
-            d * SCALE,
-            JoinType::Round,
-            EndType::Polygon,
-            MITER_LIMIT,
-            tol,
-        )))
+        Ok(Region::from_paths(inflate_paths_64(&self.to_paths()?, d * SCALE, JoinType::Round, EndType::Polygon, MITER_LIMIT, tol)))
     }
 }
 
@@ -94,9 +78,7 @@ mod tests {
     #[test]
     fn sweep_of_a_segment_is_a_stadium() {
         let s = Region::sweep(&[vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0)]], 1.0);
-        let Ok(s) = s else {
-            panic!("sweep refused a plain segment")
-        };
+        let Ok(s) = s else { panic!("sweep refused a plain segment") };
         let want = 20.0 + std::f64::consts::PI;
         // Round ends are inscribed polygons at the 5 um arc tolerance.
         assert!((s.area() - want).abs() < 0.05, "area {}", s.area());
@@ -106,13 +88,9 @@ mod tests {
 
     #[test]
     fn a_fine_offset_turns_by_less_than_the_plain_one() {
-        let Ok(sq) = Region::square(10.0) else {
-            panic!("square")
-        };
+        let Ok(sq) = Region::square(10.0) else { panic!("square") };
         let turn = |r: &Region| {
-            let Some(l) = r.loops().first() else {
-                return 0.0;
-            };
+            let Some(l) = r.loops().first() else { return 0.0 };
             let p = l.points();
             let n = p.len();
             (0..n)
@@ -120,26 +98,14 @@ mod tests {
                     let (a, b, c) = (p[i], p[(i + 1) % n], p[(i + 2) % n]);
                     let t0 = (b.y - a.y).atan2(b.x - a.x);
                     let t1 = (c.y - b.y).atan2(c.x - b.x);
-                    (t1 - t0 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
-                        - std::f64::consts::PI
+                    (t1 - t0 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
                 })
                 .fold(0.0f64, |m, t| m.max(t.abs()))
                 .to_degrees()
         };
-        let (Ok(plain), Ok(fine)) = (sq.offset(1.0), sq.offset_fine(1.0, 2.5e-4)) else {
-            panic!("offset")
-        };
-        assert!(
-            turn(&fine) < 3.0 && turn(&fine) < turn(&plain),
-            "fine {} plain {}",
-            turn(&fine),
-            turn(&plain)
-        );
-        assert!(
-            (fine.area() - (100.0 + 40.0 + std::f64::consts::PI)).abs() < 0.01,
-            "area {}",
-            fine.area()
-        );
+        let (Ok(plain), Ok(fine)) = (sq.offset(1.0), sq.offset_fine(1.0, 2.5e-4)) else { panic!("offset") };
+        assert!(turn(&fine) < 3.0 && turn(&fine) < turn(&plain), "fine {} plain {}", turn(&fine), turn(&plain));
+        assert!((fine.area() - (100.0 + 40.0 + std::f64::consts::PI)).abs() < 0.01, "area {}", fine.area());
         assert!(sq.offset_fine(f64::NAN, 1e-3).is_err());
     }
 

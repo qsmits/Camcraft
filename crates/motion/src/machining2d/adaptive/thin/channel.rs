@@ -47,9 +47,7 @@ impl State<'_> {
         }
         let pt = |s: f64, u: f64| Point2::new(s * n_in.x + u * t_perp.x, s * n_in.y + u * t_perp.y);
 
-        let s_probe = (s_min + 0.5 * (s_max - s_min).min(d))
-            .min(s_max - 0.5 * r)
-            .max(s_min);
+        let s_probe = (s_min + 0.5 * (s_max - s_min).min(d)).min(s_max - 0.5 * r).max(s_min);
         let probe_c = pt(s_probe, u_mid);
         if !self.center.contains(probe_c) {
             return Ok(0);
@@ -58,14 +56,10 @@ impl State<'_> {
         let mut half_neg = 0.0f64;
         let step_u = (0.02 * r).clamp(0.015, 0.05);
         let u_cap = mouth_w.max(2.0 * d);
-        while half_pos + step_u <= u_cap
-            && self.center.contains(pt(s_probe, u_mid + half_pos + step_u))
-        {
+        while half_pos + step_u <= u_cap && self.center.contains(pt(s_probe, u_mid + half_pos + step_u)) {
             half_pos += step_u;
         }
-        while half_neg + step_u <= u_cap
-            && self.center.contains(pt(s_probe, u_mid - half_neg - step_u))
-        {
+        while half_neg + step_u <= u_cap && self.center.contains(pt(s_probe, u_mid - half_neg - step_u)) {
             half_neg += step_u;
         }
         let u_c = u_mid + 0.5 * (half_pos - half_neg);
@@ -83,9 +77,7 @@ impl State<'_> {
         let s_limit = s_max + 0.5 * r;
         let probe_step = (0.20 * r).max(0.15);
         let fits_at = |sc: f64| {
-            [0.0, rho, -rho]
-                .iter()
-                .all(|&du| self.center.contains(pt(sc, u_c + du)))
+            [0.0, rho, -rho].iter().all(|&du| self.center.contains(pt(sc, u_c + du)))
                 && self.center.contains(pt(sc + rho, u_c))
         };
         while s_cur <= s_limit {
@@ -121,8 +113,7 @@ impl State<'_> {
         let sag = (0.008 * r).clamp(0.004, 0.03);
         let mut chosen_arcs: Option<Vec<Vec<Point2>>> = None;
         for &step_s in &ladder {
-            let Some(raw_arcs) = trochoid::front_arcs(&spine, rho, step_s, self.s.climb, sag)
-            else {
+            let Some(raw_arcs) = trochoid::front_arcs(&spine, rho, step_s, self.s.climb, sag) else {
                 continue;
             };
             let mut valid_arcs: Vec<Vec<Point2>> = Vec::with_capacity(raw_arcs.len());
@@ -234,9 +225,7 @@ impl State<'_> {
                 }
                 flip = false;
             }
-            if self.kept.crosses_any(&oriented)
-                || first_crossing(std::slice::from_ref(&oriented)).is_some()
-            {
+            if self.kept.crosses_any(&oriented) || first_crossing(std::slice::from_ref(&oriented)).is_some() {
                 continue;
             }
             let mut trial = self.ras.clone();
@@ -259,20 +248,11 @@ impl State<'_> {
 /// touching outside the hull along an open mouth and enclosed by `part` along >= 60%
 /// of their perimeter (strictly above the `2 / (2 + sqrt(2)) ≈ 58.6%` supremum of an
 /// open 90-degree exterior L-step/peninsula).
-pub(super) fn detect_open_bays(
-    part: &Region,
-    mat: &Region,
-    stock: &Region,
-    r: f64,
-) -> Result<Vec<Region>, GenError> {
+pub(super) fn detect_open_bays(part: &Region, mat: &Region, stock: &Region, r: f64) -> Result<Vec<Region>, GenError> {
     if part.is_empty() || mat.is_empty() {
         return Ok(Vec::new());
     }
-    let pts: Vec<Point2> = part
-        .loops()
-        .iter()
-        .flat_map(|l| l.points().iter().copied())
-        .collect();
+    let pts: Vec<Point2> = part.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
     let Some(hull_loop) = Loop::convex_hull(&pts)? else {
         return Ok(Vec::new());
     };
@@ -341,11 +321,7 @@ pub(super) fn find_open_mouth(
             }
             let mid = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
             let (tx, ty) = ((b.x - a.x) / el, (b.y - a.y) / el);
-            let out_n = if l.area() > 0.0 {
-                Point2::new(ty, -tx)
-            } else {
-                Point2::new(-ty, tx)
-            };
+            let out_n = if l.area() > 0.0 { Point2::new(ty, -tx) } else { Point2::new(-ty, tx) };
             let outside_pt = Point2::new(mid.x + out_n.x * probe_eps, mid.y + out_n.y * probe_eps);
             if !part.contains(outside_pt) && !ras.mat(outside_pt) {
                 let in_n = Point2::new(-out_n.x, -out_n.y);

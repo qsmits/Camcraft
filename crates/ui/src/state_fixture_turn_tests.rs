@@ -27,20 +27,12 @@ fn with_fixture() -> State {
     let entry = FixtureEntry {
         name: "BLK".into(),
         note: None,
-        datum: Location {
-            pos: Point3::ZERO,
-            rot: IDENTITY_Q,
-        },
-        facets: cube(Point3::ZERO, Point3::new(40.0, 40.0, 25.0))
-            .facets
-            .to_vec(),
+        datum: Location { pos: Point3::ZERO, rot: IDENTITY_Q },
+        facets: cube(Point3::ZERO, Point3::new(40.0, 40.0, 25.0)).facets.to_vec(),
         step_source: None,
         profile: None,
     };
-    let pick = Location {
-        pos: Point3::ZERO,
-        rot: IDENTITY_Q,
-    };
+    let pick = Location { pos: Point3::ZERO, rot: IDENTITY_Q };
     let command = InsertFixture::new(&state.world, &entry, None, pick).expect("a block fixture");
     state.history.execute(&state.world, command);
     state
@@ -72,20 +64,9 @@ fn a_non_finite_draft_angle_refuses_the_move_and_lands_nothing() {
                 yaw_deg: deg[2],
             });
             state.drain_actions();
-            assert!(
-                state.status.contains(VERB) && state.status.contains(LAW),
-                "axis {at} {bad}: {}",
-                state.status
-            );
-            assert_eq!(
-                pose_of(&state, "BLK"),
-                before,
-                "axis {at} {bad}: the fixture stayed put"
-            );
-            assert_eq!(
-                state.doc_version, steps,
-                "axis {at} {bad}: no new document step"
-            );
+            assert!(state.status.contains(VERB) && state.status.contains(LAW), "axis {at} {bad}: {}", state.status);
+            assert_eq!(pose_of(&state, "BLK"), before, "axis {at} {bad}: the fixture stayed put");
+            assert_eq!(state.doc_version, steps, "axis {at} {bad}: no new document step");
         }
     }
 }

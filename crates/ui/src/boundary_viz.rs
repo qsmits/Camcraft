@@ -85,12 +85,7 @@ fn mark_z(state: &State) -> Option<f64> {
         .map(|o| (o.setup, o.src))?;
     // A per-frame display read: the sketch Z span may come from the frame memo.
     operation::display_heights(|| {
-        operation::region_z(
-            &state.world,
-            src.0.as_deref(),
-            Some(&src.1),
-            &state.op_ui.params,
-        )
+        operation::region_z(&state.world, src.0.as_deref(), Some(&src.1), &state.op_ui.params)
     })
 }
 
@@ -107,13 +102,7 @@ pub fn boundary_marks(state: &State, aspect: f64) -> Vec<Mark> {
         if let (Some(a), Some(b)) = (project_uv(&mvp, a), project_uv(&mvp, b))
             && a != b
         {
-            out.push(Mark {
-                a,
-                b,
-                rgb,
-                width,
-                kind,
-            });
+            out.push(Mark { a, b, rgb, width, kind });
         }
     };
     for e in boundary_draft::entries(state) {
@@ -127,21 +116,9 @@ pub fn boundary_marks(state: &State, aspect: f64) -> Vec<Mark> {
             // closed loop by shape, not by colour alone.
             for (a, b) in segs {
                 if e.role.is_open() {
-                    out.extend(dashes(a, b).into_iter().map(|(a, b)| Mark {
-                        a,
-                        b,
-                        rgb,
-                        width,
-                        kind: MarkKind::Edge(e.role),
-                    }));
+                    out.extend(dashes(a, b).into_iter().map(|(a, b)| Mark { a, b, rgb, width, kind: MarkKind::Edge(e.role) }));
                 } else {
-                    out.push(Mark {
-                        a,
-                        b,
-                        rgb,
-                        width,
-                        kind: MarkKind::Edge(e.role),
-                    });
+                    out.push(Mark { a, b, rgb, width, kind: MarkKind::Edge(e.role) });
                 }
             }
         }
@@ -156,13 +133,7 @@ pub fn boundary_marks(state: &State, aspect: f64) -> Vec<Mark> {
     {
         let mut segs = Vec::new();
         feature_segments(state, &h.entity, f.clone(), aspect, &mut segs);
-        out.extend(segs.into_iter().map(|(a, b)| Mark {
-            a,
-            b,
-            rgb: overlay(Overlay::Hover),
-            width: 2.5,
-            kind: MarkKind::Hover,
-        }));
+        out.extend(segs.into_iter().map(|(a, b)| Mark { a, b, rgb: overlay(Overlay::Hover), width: 2.5, kind: MarkKind::Hover }));
     }
     out
 }
@@ -171,11 +142,7 @@ pub fn boundary_marks(state: &State, aspect: f64) -> Vec<Mark> {
 /// boundary, its side arrows. The chain is read in the draft's own plane,
 /// so a tilted draft's marks stand on its tilted plane at level `z`,
 /// through the frame the height planes use (#6866).
-pub(crate) fn chain_marks(
-    state: &State,
-    e: &boundary_draft::Entry,
-    z: f64,
-) -> Vec<([f64; 3], [f64; 3], MarkKind)> {
+pub(crate) fn chain_marks(state: &State, e: &boundary_draft::Entry, z: f64) -> Vec<([f64; 3], [f64; 3], MarkKind)> {
     let mut out = Vec::new();
     let Some(PickShape::Open { chain, .. }) = &e.shape else {
         return out;
@@ -191,11 +158,7 @@ pub(crate) fn chain_marks(
         let c = [[-s, -s], [s, -s], [s, s], [-s, s]];
         for k in 0..4 {
             let (u, v) = (c[k], c[(k + 1) % 4]);
-            out.push((
-                at(p.x + u[0], p.y + u[1]),
-                at(p.x + v[0], p.y + v[1]),
-                MarkKind::Endpoint,
-            ));
+            out.push((at(p.x + u[0], p.y + u[1]), at(p.x + v[0], p.y + v[1]), MarkKind::Endpoint));
         }
     }
     if e.role.is_open() {
@@ -206,11 +169,7 @@ pub(crate) fn chain_marks(
             for turn in [2.6_f64, -2.6] {
                 let (c, si) = (turn.cos(), turn.sin());
                 let h = [dir.x * c - dir.y * si, dir.x * si + dir.y * c];
-                out.push((
-                    at(tip[0], tip[1]),
-                    at(tip[0] + h[0] * l * 0.35, tip[1] + h[1] * l * 0.35),
-                    MarkKind::Side,
-                ));
+                out.push((at(tip[0], tip[1]), at(tip[0] + h[0] * l * 0.35, tip[1] + h[1] * l * 0.35), MarkKind::Side));
             }
         }
     }
@@ -222,40 +181,21 @@ pub(crate) fn chain_marks(
 /// so each probe is read through the preview's plane (#6866).
 #[must_use]
 pub fn open_arrows(state: &State, chain: &[Point2]) -> Vec<(Point2, Point2)> {
-    let Some(p) = state.boundary_view.preview.as_ref() else {
-        return Vec::new();
-    };
-    let Some(region) = p.region.as_ref() else {
-        return Vec::new();
-    };
-    side_arrows_by(chain, |q| {
-        region.contains(p.plane.map_or(q, |pl| pl.shadow(q)))
-    })
+    let Some(p) = state.boundary_view.preview.as_ref() else { return Vec::new() };
+    let Some(region) = p.region.as_ref() else { return Vec::new() };
+    side_arrows_by(chain, |q| region.contains(p.plane.map_or(q, |pl| pl.shadow(q))))
 }
 
 /// Paints the viewport marks of this frame: the Boundary group's, then the
 /// resolved side of a 2D Chamfer on Auto (#6382). `to_px` maps viewport uv
 /// to screen points. Kept here so `shell.rs` stays one call.
-pub(crate) fn paint(
-    painter: &egui::Painter,
-    state: &State,
-    aspect: f64,
-    to_px: &dyn Fn([f32; 2]) -> egui::Pos2,
-) {
-    for m in crate::frame_cost::time("ui/viewport.boundary_marks", || {
-        boundary_marks(state, aspect)
-    }) {
-        painter.line_segment(
-            [to_px(m.a), to_px(m.b)],
-            egui::Stroke::new(m.width, crate::egui_app::colorvision::ink(m.rgb)),
-        );
+pub(crate) fn paint(painter: &egui::Painter, state: &State, aspect: f64, to_px: &dyn Fn([f32; 2]) -> egui::Pos2) {
+    for m in crate::frame_cost::time("ui/viewport.boundary_marks", || boundary_marks(state, aspect)) {
+        painter.line_segment([to_px(m.a), to_px(m.b)], egui::Stroke::new(m.width, crate::egui_app::colorvision::ink(m.rgb)));
     }
     crate::frame_cost::time("ui/viewport.chamfer_side", || {
         crate::chamfer_side_viz::for_each_mark(state, aspect, |a, b, rgb| {
-            painter.line_segment(
-                [to_px(a), to_px(b)],
-                egui::Stroke::new(2.0, crate::egui_app::colorvision::ink(rgb)),
-            );
+            painter.line_segment([to_px(a), to_px(b)], egui::Stroke::new(2.0, crate::egui_app::colorvision::ink(rgb)));
         });
     });
 }
@@ -281,20 +221,14 @@ fn dashes(a: [f32; 2], b: [f32; 2]) -> Vec<([f32; 2], [f32; 2])> {
         let t0 = (k as f32 * step / l).min(1.0);
         let t1 = ((k as f32 * step + DASH) / l).min(1.0);
         if t1 > t0 {
-            out.push((
-                [a[0] + dx * t0, a[1] + dy * t0],
-                [a[0] + dx * t1, a[1] + dy * t1],
-            ));
+            out.push(([a[0] + dx * t0, a[1] + dy * t0], [a[0] + dx * t1, a[1] + dy * t1]));
         }
     }
     out
 }
 
 fn chain_len(chain: &[Point2]) -> f64 {
-    chain
-        .windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y))
-        .sum()
+    chain.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).sum()
 }
 
 /// Arrow feet and unit directions into the machined side: at the
@@ -356,11 +290,7 @@ pub type PreviewFill<'a> = (f64, &'a [[Point2; 3]], Option<RegionPlane>);
 #[must_use]
 pub fn fill_of(region: &Region) -> Option<Fill> {
     let _s = crate::frame_cost::span("ui/properties.boundary.preview.triangulate");
-    region
-        .triangles()
-        .ok()
-        .filter(|t| !t.is_empty())
-        .map(Arc::from)
+    region.triangles().ok().filter(|t| !t.is_empty()).map(Arc::from)
 }
 
 /// The draft's machined-area preview to fill: (level, triangles, its

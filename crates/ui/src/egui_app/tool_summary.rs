@@ -26,8 +26,7 @@ pub(crate) const EDIT_IN_LIBRARY: &str = "Edit in tool library";
 pub(crate) const EDIT: &str = "Edit";
 /// #7414: the Profile tab's line on where the tool's numbers are edited,
 /// and its button.
-pub(crate) const NUMBERS_NOTE: &str =
-    "Diameter, flute length and shank are edited on the tool library's Tool tab.";
+pub(crate) const NUMBERS_NOTE: &str = "Diameter, flute length and shank are edited on the tool library's Tool tab.";
 pub(crate) const OPEN_TOOL_TAB: &str = "Open Tool tab";
 /// #7414: an Edit button's hover, and a ball nose corner's (its field is
 /// the diameter).
@@ -54,12 +53,7 @@ pub(super) fn edit_button(ui: &mut Ui, state: &mut State, name: &str) {
 /// Tool tab focuses the row of that label when it draws it.
 pub(crate) fn open_numbers(state: &mut State, name: &str, field: Option<&'static str>) {
     super::tool_library_dialog::leave::open_tool(state, name);
-    if let Some(editor) = state
-        .tool_library
-        .as_mut()
-        .and_then(|v| v.editor.as_mut())
-        .filter(|e| e.draft.name == name)
-    {
+    if let Some(editor) = state.tool_library.as_mut().and_then(|v| v.editor.as_mut()).filter(|e| e.draft.name == name) {
         for of in [ToolSection::Tool, ToolSection::Geometry] {
             editor.face.set_open(of, true);
         }
@@ -73,10 +67,7 @@ pub(crate) fn open_numbers(state: &mut State, name: &str, field: Option<&'static
 fn numbers_note(ui: &mut Ui, state: &mut State) {
     ui.add_space(6.0);
     note(ui, NUMBERS_NOTE);
-    if small_button(ui, OPEN_TOOL_TAB)
-        .on_hover_text("open this tool in the tool library window on its Tool tab")
-        .clicked()
-    {
+    if small_button(ui, OPEN_TOOL_TAB).on_hover_text("open this tool in the tool library window on its Tool tab").clicked() {
         let name = state.tool_ui.name.clone();
         open_numbers(state, &name, None);
     }
@@ -124,112 +115,28 @@ pub(super) fn rows(ui: &mut Ui, state: &State) -> Option<&'static str> {
     row(ui, "Type", super::tool_settings_grid::kind_name(t.kind));
     match kind {
         ToolKind::Electrode => {
-            edit_row(
-                ui,
-                "Electrode X size",
-                &l(t.diameter),
-                "Electrode X size",
-                EDIT_HOVER,
-                &mut edit,
-            );
-            edit_row(
-                ui,
-                "Electrode Y size",
-                &l(t.width),
-                "Electrode Y size",
-                EDIT_HOVER,
-                &mut edit,
-            );
+            edit_row(ui, "Electrode X size", &l(t.diameter), "Electrode X size", EDIT_HOVER, &mut edit);
+            edit_row(ui, "Electrode Y size", &l(t.width), "Electrode Y size", EDIT_HOVER, &mut edit);
         }
-        ToolKind::Torch | ToolKind::Waterjet => edit_row(
-            ui,
-            "Kerf width",
-            &l(t.diameter),
-            "Kerf width",
-            EDIT_HOVER,
-            &mut edit,
-        ),
-        ToolKind::Wire => edit_row(
-            ui,
-            "Wire diameter",
-            &l(t.diameter),
-            "Wire diameter",
-            EDIT_HOVER,
-            &mut edit,
-        ),
-        _ => edit_row(
-            ui,
-            "Diameter",
-            &l(t.diameter),
-            "Diameter",
-            EDIT_HOVER,
-            &mut edit,
-        ),
+        ToolKind::Torch | ToolKind::Waterjet => edit_row(ui, "Kerf width", &l(t.diameter), "Kerf width", EDIT_HOVER, &mut edit),
+        ToolKind::Wire => edit_row(ui, "Wire diameter", &l(t.diameter), "Wire diameter", EDIT_HOVER, &mut edit),
+        _ => edit_row(ui, "Diameter", &l(t.diameter), "Diameter", EDIT_HOVER, &mut edit),
     }
     if kind == ToolKind::BallNose {
         // #263: a ball's corner is its ball, half the diameter: the
         // diameter is the field that edits it.
-        edit_row(
-            ui,
-            "Corner radius",
-            &l(t.diameter * 0.5),
-            "Diameter",
-            BALL_CORNER_HOVER,
-            &mut edit,
-        );
+        edit_row(ui, "Corner radius", &l(t.diameter * 0.5), "Diameter", BALL_CORNER_HOVER, &mut edit);
     } else if reads_corner(kind) {
-        edit_row(
-            ui,
-            "Corner radius",
-            &l(t.corner_r),
-            "Corner radius",
-            EDIT_HOVER,
-            &mut edit,
-        );
+        edit_row(ui, "Corner radius", &l(t.corner_r), "Corner radius", EDIT_HOVER, &mut edit);
     }
-    edit_row(
-        ui,
-        "Flute length",
-        &l(t.flute_len),
-        "Flute length",
-        EDIT_HOVER,
-        &mut edit,
-    );
-    edit_row(
-        ui,
-        "Shank diameter",
-        &l(t.shank_d),
-        "Shank diameter",
-        EDIT_HOVER,
-        &mut edit,
-    );
-    edit_row(
-        ui,
-        super::tool_settings_grid::SHANK_OUT,
-        &l(t.shank_len),
-        super::tool_settings_grid::SHANK_OUT,
-        EDIT_HOVER,
-        &mut edit,
-    );
-    edit_row(
-        ui,
-        "Holder",
-        &holder(state, u),
-        super::tool_holder_picker::HOLDER,
-        EDIT_HOVER,
-        &mut edit,
-    );
-    if !matches!(
-        kind,
-        ToolKind::Torch | ToolKind::Waterjet | ToolKind::Electrode | ToolKind::Wire
-    ) {
+    edit_row(ui, "Flute length", &l(t.flute_len), "Flute length", EDIT_HOVER, &mut edit);
+    edit_row(ui, "Shank diameter", &l(t.shank_d), "Shank diameter", EDIT_HOVER, &mut edit);
+    edit_row(ui, super::tool_settings_grid::SHANK_OUT, &l(t.shank_len), super::tool_settings_grid::SHANK_OUT, EDIT_HOVER, &mut edit);
+    edit_row(ui, "Holder", &holder(state, u), super::tool_holder_picker::HOLDER, EDIT_HOVER, &mut edit);
+    if !matches!(kind, ToolKind::Torch | ToolKind::Waterjet | ToolKind::Electrode | ToolKind::Wire) {
         row(ui, "Spindle rpm", &format!("{:.0}", t.rpm));
     }
-    row(
-        ui,
-        "Feed",
-        &format!("{} {}", units::len(t.feed, u, 1), u.feed_suffix()),
-    );
+    row(ui, "Feed", &format!("{} {}", units::len(t.feed, u, 1), u.feed_suffix()));
     if !t.material_group.is_empty() {
         row(ui, "Material group", &t.material_group);
     }
@@ -246,14 +153,7 @@ fn row(ui: &mut Ui, label: &str, value: &str) {
 /// other rows' values stand and elides in the room the button leaves (its
 /// hover shows it whole); the button follows it at the row's right end.
 /// Its accessible name is "Edit <label>", so each row's button has its own.
-fn edit_row(
-    ui: &mut Ui,
-    label: &'static str,
-    value: &str,
-    field: &'static str,
-    hover: &str,
-    edit: &mut Option<&'static str>,
-) {
+fn edit_row(ui: &mut Ui, label: &'static str, value: &str, field: &'static str, hover: &str, edit: &mut Option<&'static str>) {
     prop_row(ui, label, |ui| {
         let room = (ui.available_width() - EDIT_ROOM).max(0.0);
         ui.allocate_ui(egui::vec2(room, ui.available_height()), |ui| {
@@ -297,12 +197,7 @@ fn holder(state: &State, u: Unit) -> String {
         Some(b) => format!("body {}", b.source),
         None => {
             let t = &state.tool_ui;
-            format!(
-                "holder cylinder Ø{} × {} {}",
-                l(t.holder_d),
-                l(t.holder_len),
-                u.suffix()
-            )
+            format!("holder cylinder Ø{} × {} {}", l(t.holder_d), l(t.holder_len), u.suffix())
         }
     }
 }

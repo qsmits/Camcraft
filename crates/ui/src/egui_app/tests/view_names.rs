@@ -13,7 +13,7 @@
 
 use std::path::PathBuf;
 
-use camcraft_app::view::{self, FILE_NAME, ViewPrefs};
+use camcraft_app::view::{self, ViewPrefs, FILE_NAME};
 
 use super::*;
 use crate::egui_app::settings_moved as moved;
@@ -32,42 +32,20 @@ fn the_names_checkbox_flips_view_state_not_a_command_and_persists() {
     let file = temp_dir("toggle").join(FILE_NAME);
     let mut h = shell_harness();
     h.state_mut().state.view_store = Some(file.clone());
-    assert!(
-        h.state().state.show_gizmo_names,
-        "on by default, the #727 decision"
-    );
+    assert!(h.state().state.show_gizmo_names, "on by default, the #727 decision");
     open_view_menu(&mut h);
-    assert!(
-        h.query_by_label(moved::SHOW_ORIGIN_NAMES).is_none(),
-        "the switch left the View door"
-    );
+    assert!(h.query_by_label(moved::SHOW_ORIGIN_NAMES).is_none(), "the switch left the View door");
     h.get_by_label(moved::LINK_ORIGIN_NAMES).click();
     h.run_steps(4);
-    assert!(
-        h.state().state.settings.open,
-        "the link opens the Settings window"
-    );
-    assert_eq!(
-        h.state().state.settings.section,
-        Section::Graphics as usize,
-        "on the Graphics section"
-    );
+    assert!(h.state().state.settings.open, "the link opens the Settings window");
+    assert_eq!(h.state().state.settings.section, Section::Graphics as usize, "on the Graphics section");
     h.get_by_label(moved::SHOW_ORIGIN_NAMES).click();
     h.run();
-    assert!(
-        !h.state().state.show_gizmo_names,
-        "the checkbox flips the flag"
-    );
-    assert!(
-        h.state().state.pending.is_empty(),
-        "the flip is view state, never a command"
-    );
+    assert!(!h.state().state.show_gizmo_names, "the checkbox flips the flag");
+    assert!(h.state().state.pending.is_empty(), "the flip is view state, never a command");
     super::settings_window::apply(&mut h);
     let (prefs, note) = view::load(&file);
-    assert!(
-        !prefs.show_gizmo_names,
-        "the choice goes out to the file on Apply"
-    );
+    assert!(!prefs.show_gizmo_names, "the choice goes out to the file on Apply");
     assert_eq!(note, None, "and a good file says nothing");
     h.get_by_label(moved::SHOW_ORIGIN_NAMES).click();
     h.run();
@@ -101,30 +79,13 @@ fn the_browser_axes_checkbox_leaves_the_ground_grid_visible() {
 fn the_choice_survives_a_restart_and_a_corrupt_file_starts_with_names_on() {
     let d = temp_dir("restart");
     let file = d.join(FILE_NAME);
-    view::save(
-        &file,
-        &ViewPrefs {
-            show_gizmo_names: false,
-            ..ViewPrefs::default()
-        },
-    )
-    .expect("write an off choice");
+    view::save(&file, &ViewPrefs { show_gizmo_names: false, ..ViewPrefs::default() }).expect("write an off choice");
     let mut second = State::new();
     second.load_view_from(&file);
-    assert!(
-        !second.show_gizmo_names,
-        "the next run starts the way the last left it"
-    );
+    assert!(!second.show_gizmo_names, "the next run starts the way the last left it");
     std::fs::write(&file, "{ not json").expect("corrupt the file");
     let mut third = State::new();
     third.load_view_from(&file);
-    assert!(
-        third.show_gizmo_names,
-        "a corrupt file is the #727 default: names on"
-    );
-    assert!(
-        third.status.contains("defaults"),
-        "and says so: {}",
-        third.status
-    );
+    assert!(third.show_gizmo_names, "a corrupt file is the #727 default: names on");
+    assert!(third.status.contains("defaults"), "and says so: {}", third.status);
 }

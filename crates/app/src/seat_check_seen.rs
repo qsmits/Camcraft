@@ -26,11 +26,7 @@ impl Hang {
     pub fn stands_for(&self, now: &Hang) -> bool {
         self.setup == now.setup
             && self.at.len() == now.at.len()
-            && self
-                .at
-                .iter()
-                .zip(&now.at)
-                .all(|(a, b)| (a - b).abs() <= 1e-4)
+            && self.at.iter().zip(&now.at).all(|(a, b)| (a - b).abs() <= 1e-4)
     }
 }
 
@@ -40,60 +36,29 @@ impl Hang {
 pub(super) fn seen_word(world: &World, setup: &str, tagged: &[Steel]) -> Option<Hang> {
     let mut at = held_stock::signature(world, setup)?.to_vec();
     let corners = |b: Aabb| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
-    let shape =
-        |name: &str| model::find_by_name(world, name).and_then(|e| model::facets_of(world, &e));
+    let shape = |name: &str| model::find_by_name(world, name).and_then(|e| model::facets_of(world, &e));
     for s in tagged {
         let (p, q) = (s.at.pos, s.at.rot);
         at.extend([p.x, p.y, p.z, q[0], q[1], q[2], q[3]]);
         at.extend(s.solid.map(corners).into_iter().flatten());
         at.extend(sizes(&s.def));
-        at.extend(digest(
-            "",
-            super::is_plain(&s.def)
-                .then(|| shape(&s.name))
-                .flatten()
-                .as_deref(),
-        ));
+        at.extend(digest("", super::is_plain(&s.def).then(|| shape(&s.name)).flatten().as_deref()));
     }
-    for (name, e) in model::model_entities(world)
-        .into_iter()
-        .filter(|(_, e)| crate::setup_align::is_part(world, e))
-    {
-        at.extend(
-            model::entity_world_aabb(world, &e)
-                .map(corners)
-                .into_iter()
-                .flatten(),
-        );
+    for (name, e) in model::model_entities(world).into_iter().filter(|(_, e)| crate::setup_align::is_part(world, e)) {
+        at.extend(model::entity_world_aabb(world, &e).map(corners).into_iter().flatten());
         at.extend(digest(&name, shape(&name).as_deref()));
     }
-    Some(Hang {
-        setup: setup.to_owned(),
-        at,
-    })
+    Some(Hang { setup: setup.to_owned(), at })
 }
 
 /// Two numbers that change with each size and choice of a fixture. The word itself
 /// is not one of them, and neither is the word that a gap is right (#8329:
 /// confirming a gap must not unconfirm a seat), nor the record of what CamCraft placed.
 pub(super) fn sizes(def: &FixtureDef) -> [f64; 2] {
-    let words = format!(
-        "{:?}",
-        FixtureDef {
-            hangs: None,
-            gap_word: None,
-            fitted: None,
-            ..def.clone()
-        }
-    );
+    let words = format!("{:?}", FixtureDef { hangs: None, gap_word: None, fitted: None, ..def.clone() });
     // A word of a file that is older than the record stands: the numbers are without its
     // field, which is the last one. Only the end is cut, so no name of the user is read.
-    digest(
-        &words
-            .strip_suffix(NO_RECORD)
-            .map_or(words.clone(), |w| format!("{w} }}")),
-        None,
-    )
+    digest(&words.strip_suffix(NO_RECORD).map_or(words.clone(), |w| format!("{w} }}")), None)
 }
 
 /// The end of a fixture's words where its record is left out.
@@ -116,29 +81,15 @@ fn digest(words: &str, mesh: Option<&[Triangle]>) -> [f64; 2] {
 /// its finding in `out`. The steel that has the part (`holders`) and fits within
 /// the cell is held until the user compared the model with the machine. `within`:
 /// what differs there, for him to read first.
-pub(super) fn within_a_cell(
-    s: &Scene,
-    holders: &[String],
-    within: &[Finding],
-    out: &mut Vec<Finding>,
-) {
+pub(super) fn within_a_cell(s: &Scene, holders: &[String], within: &[Finding], out: &mut Vec<Finding>) {
     // A height cannot be confirmed over a face that is read to a cell.
-    out.iter_mut()
-        .filter(|f| f.setup == s.setup && f.level == Level::Hold)
-        .for_each(|f| f.hang = None);
+    out.iter_mut().filter(|f| f.setup == s.setup && f.level == Level::Hold).for_each(|f| f.hang = None);
     let has_it = |t: &Steel| {
-        if holders.is_empty() {
-            carriers::has_top(&t.def) && carriers::under_the_piece(s, t)
-        } else {
-            holders.contains(&t.name)
-        }
+        if holders.is_empty() { carriers::has_top(&t.def) && carriers::under_the_piece(s, t) } else { holders.contains(&t.name) }
     };
     // Only a hold stands in for this hold: a warning on the same steel is one more
     // doubt, not an answer.
-    let named = |t: &Steel| {
-        out.iter()
-            .any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name)
-    };
+    let named = |t: &Steel| out.iter().any(|f| f.level == Level::Hold && f.setup == s.setup && f.fixture == t.name);
     let judged = s.tagged.iter().filter(|t| has_it(t) && !named(t));
     let more: Vec<Finding> = judged
         .filter_map(|t| {
@@ -157,12 +108,7 @@ pub(super) fn within_a_cell(
 /// `f` with `word` for an answer; `None` when `steel` has that word.
 pub(super) fn unless_seen(mut f: Finding, word: Option<&Hang>, steel: &Steel) -> Option<Finding> {
     f.hang = word.cloned();
-    let said = steel
-        .def
-        .hangs
-        .as_ref()
-        .zip(word)
-        .is_some_and(|(said, now)| said.stands_for(now));
+    let said = steel.def.hangs.as_ref().zip(word).is_some_and(|(said, now)| said.stands_for(now));
     (!said).then_some(f)
 }
 
@@ -180,12 +126,7 @@ impl Finding {
 /// `f` on carrier `t` with its word. The part hangs only in jaws (`holders`). With none
 /// in the setup, the word is that something which is not in the model has the part, and
 /// the post keeps a warning.
-pub(super) fn unless_held(
-    s: &Scene,
-    mut f: Finding,
-    t: &Steel,
-    holders: &[&Steel],
-) -> Option<Finding> {
+pub(super) fn unless_held(s: &Scene, mut f: Finding, t: &Steel, holders: &[&Steel]) -> Option<Finding> {
     if !holders.is_empty() || f.hang.is_none() {
         return s.unless_said(f, t);
     }
@@ -195,10 +136,7 @@ pub(super) fn unless_held(
         word.at.push(-1.0);
     }
     s.unless_said(f.clone(), t).or_else(|| {
-        let what = format!(
-            "{}. By your word, something that is not in the model holds the part",
-            f.what
-        );
+        let what = format!("{}. By your word, something that is not in the model holds the part", f.what);
         Some(s.unchecked(&t.name, what))
     })
 }
@@ -212,24 +150,14 @@ mod tests {
     /// what CamCraft placed is not one of them, and no name is read as a part of it.
     #[test]
     fn a_word_of_an_older_file_stands() {
-        for name in [
-            "Setup1",
-            "B, fitted: false",
-            "B, fitted: None }",
-            "B, fitted: None",
-        ] {
+        for name in ["Setup1", "B, fitted: false", "B, fitted: None }", "B, fitted: None"] {
             let before = format!(
                 "FixtureDef {{ setup: Some({name:?}), fixed: true, vise: None, plate: PlateLink {{ plate: None, mount: None }}, \
                  mod_jaw: None, accessory: None, profile: None, gap_word: None, hangs: None }}"
             );
             let fit = serde_json::from_str("{\"number\": {\"id\": 1}}").expect("a record");
             for fitted in [None, Some(fit)] {
-                let def = FixtureDef {
-                    setup: Some(name.into()),
-                    fixed: true,
-                    fitted,
-                    ..FixtureDef::default()
-                };
+                let def = FixtureDef { setup: Some(name.into()), fixed: true, fitted, ..FixtureDef::default() };
                 assert_eq!(sizes(&def), digest(&before, None), "{name}");
             }
         }

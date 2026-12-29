@@ -57,12 +57,7 @@ pub(super) fn compute_target_scope(
     if let Some(spec) = avoid_spec.filter(|s| !s.is_empty()) {
         let keepout = spec
             .surface_keepout_region(bottom_z, clearance_z)
-            .map_err(|e| {
-                GenError::Invalid(format!(
-                    "3D Finish cannot protect 'Do not touch' {}: {e}",
-                    spec.names_list()
-                ))
-            })?;
+            .map_err(|e| GenError::Invalid(format!("3D Finish cannot protect 'Do not touch' {}: {e}", spec.names_list())))?;
         if !keepout.is_empty() {
             let base = match scope {
                 Some(s) => s,
@@ -89,11 +84,7 @@ pub(super) fn translate_region(reg: &Region, dx: f64, dy: f64) -> Result<Region,
     }
     let mut loops = Vec::with_capacity(reg.loops().len());
     for lp in reg.loops() {
-        let pts: Vec<Point2> = lp
-            .points()
-            .iter()
-            .map(|p| Point2::new(p.x + dx, p.y + dy))
-            .collect();
+        let pts: Vec<Point2> = lp.points().iter().map(|p| Point2::new(p.x + dx, p.y + dy)).collect();
         loops.push(Loop::new(pts).map_err(|e| e.to_string())?);
     }
     Region::new(loops).map_err(|e| e.to_string())
@@ -116,26 +107,18 @@ pub(crate) fn copy_finish_problems(
         return Vec::new();
     };
     if !shift.iter().all(|v| v.is_finite()) || shift[2].abs() > 1e-9 {
-        return vec![format!(
-            "{at}: cannot verify 3D Finish pattern copy with non-planar offset {shift:?}"
-        )];
+        return vec![format!("{at}: cannot verify 3D Finish pattern copy with non-planar offset {shift:?}")];
     }
     let mut job = match crate::rest::as_alone(|| collect_one(world, op, op_name)) {
         Ok(j) => j,
         Err(e) => return vec![format!("{at}: cannot verify 3D Finish pattern copy: {e}")],
     };
     if job.frame.is_some() {
-        return vec![format!(
-            "{at}: cannot verify 3D Finish pattern copy on a tilted plane"
-        )];
+        return vec![format!("{at}: cannot verify 3D Finish pattern copy on a tilted plane")];
     }
     let bottom_z = match job.hs.bottom {
         Some(z) if z.is_finite() => z,
-        _ => {
-            return vec![format!(
-                "{at}: cannot verify 3D Finish pattern copy without a finite Bottom Z"
-            )];
-        }
+        _ => return vec![format!("{at}: cannot verify 3D Finish pattern copy without a finite Bottom Z")],
     };
     let geom = job.tool.geom();
     let holder = crate::tool_body::stack(&geom, job.body.as_ref()).with_neck(job.neck.clone());
@@ -144,20 +127,12 @@ pub(crate) fn copy_finish_problems(
     let r = job.tool.diameter * 0.5;
     let scope_1 = match resolve_copy1_scope(&mut job, cutter, r, bottom_z, clearance_z) {
         Ok(s) => s,
-        Err(e) => {
-            return vec![format!(
-                "{at}: cannot verify 3D Finish pattern copy target: {e}"
-            )];
-        }
+        Err(e) => return vec![format!("{at}: cannot verify 3D Finish pattern copy target: {e}")],
     };
     let copy_scope = match scope_1 {
         Some(ref s) => match translate_region(s, shift[0], shift[1]) {
             Ok(ts) => Some(ts),
-            Err(why) => {
-                return vec![format!(
-                    "{at}: cannot shift 3D Finish pattern copy target: {why}"
-                )];
-            }
+            Err(why) => return vec![format!("{at}: cannot shift 3D Finish pattern copy target: {why}")],
         },
         None => None,
     };
@@ -168,11 +143,7 @@ pub(crate) fn copy_finish_problems(
         &job.material,
     );
     let empty_region = Region::empty();
-    let stock_top_z = job.material.top.max(
-        job.stock_aabb
-            .map(|(_, b)| b.z)
-            .unwrap_or(f64::NEG_INFINITY),
-    );
+    let stock_top_z = job.material.top.max(job.stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY));
     let ctx = VerifyContext {
         region: &empty_region,
         stock: None,
@@ -227,9 +198,7 @@ fn resolve_copy1_scope(
 ) -> Result<Option<Region>, GenError> {
     let area = job.area.take().transpose()?;
     let avoid_spec = match job.avoid.take().transpose()? {
-        Some((items, clearance)) => {
-            Some(super::avoid::spec_of(items, clearance, &job.params, cutter))
-        }
+        Some((items, clearance)) => Some(super::avoid::spec_of(items, clearance, &job.params, cutter)),
         None => None,
     };
     let mut forbidden = Vec::new();
@@ -261,12 +230,7 @@ fn resolve_copy1_scope(
     } else {
         None
     };
-    let picked = super::finish_picks::limit(
-        job.finish_picks.take(),
-        &job.material.facets,
-        "3D Finish",
-        false,
-    )?;
+    let picked = super::finish_picks::limit(job.finish_picks.take(), &job.material.facets, "3D Finish", false)?;
     compute_target_scope(
         &region,
         clip_area.as_ref(),

@@ -31,12 +31,7 @@ impl Cap {
     fn of(path: &CenterPath, at_b: bool) -> Cap {
         let (a, b) = path.ends();
         let t = path.tangent(at_b);
-        Cap {
-            c: if at_b { b } else { a },
-            t,
-            n: Point2::new(-t.y, t.x),
-            at_b,
-        }
+        Cap { c: if at_b { b } else { a }, t, n: Point2::new(-t.y, t.x), at_b }
     }
 
     fn at(&self, h: f64, d: f64) -> Point2 {
@@ -47,18 +42,9 @@ impl Cap {
     /// inscribed chords, without its first point; it ends on
     /// [`Cap::at`]`(h, d1)` to the bit.
     fn walk(&self, h: f64, d0: f64, d1: f64, out: &mut Vec<Point2>) {
-        let (f0, f1) = (
-            (d0 / h).clamp(-1.0, 1.0).acos(),
-            (d1 / h).clamp(-1.0, 1.0).acos(),
-        );
-        let step = if h > PATH_SAG {
-            2.0 * (1.0 - PATH_SAG / h).acos()
-        } else {
-            std::f64::consts::FRAC_PI_2
-        };
-        let k = ((f1 - f0).abs() / step.clamp(1e-4, std::f64::consts::FRAC_PI_2))
-            .ceil()
-            .max(1.0) as usize;
+        let (f0, f1) = ((d0 / h).clamp(-1.0, 1.0).acos(), (d1 / h).clamp(-1.0, 1.0).acos());
+        let step = if h > PATH_SAG { 2.0 * (1.0 - PATH_SAG / h).acos() } else { std::f64::consts::FRAC_PI_2 };
+        let k = ((f1 - f0).abs() / step.clamp(1e-4, std::f64::consts::FRAC_PI_2)).ceil().max(1.0) as usize;
         for i in 1..k {
             let f = f0 + (f1 - f0) * i as f64 / k as f64;
             out.push(self.at(h, h * f.cos()));
@@ -73,10 +59,7 @@ fn row(path: &CenterPath, h: f64, d: f64) -> Vec<Point2> {
     let (ca, cb) = (Cap::of(path, false), Cap::of(path, true));
     let mut pts = vec![ca.at(h, d)];
     for q in path.row(d, PATH_SAG) {
-        if pts
-            .last()
-            .is_none_or(|&l| (q.x - l.x).hypot(q.y - l.y) > 1e-9)
-        {
+        if pts.last().is_none_or(|&l| (q.x - l.x).hypot(q.y - l.y) > 1e-9) {
             pts.push(q);
         }
     }
@@ -100,19 +83,12 @@ fn lap(path: &CenterPath, h: f64, ds: &[f64], at_b: bool, ccw: bool) -> Vec<Poin
         cd.push(0.0);
     }
     cd.sort_by(f64::total_cmp);
-    let (lo, hi) = (
-        cd.first().copied().unwrap_or(-h),
-        cd.last().copied().unwrap_or(h),
-    );
+    let (lo, hi) = (cd.first().copied().unwrap_or(-h), cd.last().copied().unwrap_or(h));
     let corner = [(true, lo), (true, hi), (false, hi), (false, lo)];
     let start = if at_b { 1usize } else { 2 };
     let mut pts = Vec::new();
     for k in 0..4usize {
-        let (i, j) = if ccw {
-            ((start + k) % 4, (start + k + 1) % 4)
-        } else {
-            ((start + 4 - k) % 4, (start + 3 - k) % 4)
-        };
+        let (i, j) = if ccw { ((start + k) % 4, (start + k + 1) % 4) } else { ((start + 4 - k) % 4, (start + 3 - k) % 4) };
         let ((on_b, d0), (on_b_to, d1)) = (corner[i], corner[j]);
         if on_b != on_b_to {
             // A side: the row at `d1`, toward the end it reaches.
@@ -128,11 +104,7 @@ fn lap(path: &CenterPath, h: f64, ds: &[f64], at_b: bool, ccw: bool) -> Vec<Poin
         let walk: Vec<f64> = if d1 > d0 {
             cd.iter().copied().filter(|&d| d > d0 && d <= d1).collect()
         } else {
-            cd.iter()
-                .rev()
-                .copied()
-                .filter(|&d| d < d0 && d >= d1)
-                .collect()
+            cd.iter().rev().copied().filter(|&d| d < d0 && d >= d1).collect()
         };
         let mut from = d0;
         for d in walk {
@@ -148,10 +120,7 @@ fn lap(path: &CenterPath, h: f64, ds: &[f64], at_b: bool, ccw: bool) -> Vec<Poin
 /// that sags inside an arc can only refuse a descent, never bless one.
 fn centre_area(path: &CenterPath, h: f64) -> Option<Region> {
     let r = h - PATH_SAG;
-    (r > 0.0)
-        .then(|| Region::sweep(&[path.sample(PATH_SAG)], r).ok())
-        .flatten()
-        .filter(|r| !r.is_empty())
+    (r > 0.0).then(|| Region::sweep(&[path.sample(PATH_SAG)], r).ok()).flatten().filter(|r| !r.is_empty())
 }
 
 /// The plain Slot of `p` along `path`, cut from its first end.
@@ -168,8 +137,7 @@ pub fn slot_along(path: &CenterPath, p: &SlotParams) -> Result<Toolpath, GenErro
         ));
     }
     path.bend_law(p.width).map_err(GenError::Invalid)?;
-    let Some(h) = super::slot_band::slot_centre_band(p.width, p.tool_diameter, p.stock_to_leave)?
-    else {
+    let Some(h) = super::slot_band::slot_centre_band(p.width, p.tool_diameter, p.stock_to_leave)? else {
         return Err(GenError::Invalid(format!(
             "slot is narrower than the tool: the curved slot is {:.3} mm wide ({:.3} mm left on each wall) and the tool is {:.3} mm",
             p.width, p.stock_to_leave, p.tool_diameter
@@ -189,8 +157,7 @@ pub fn slot_along(path: &CenterPath, p: &SlotParams) -> Result<Toolpath, GenErro
         pass.extend(lap(path, h, &ds, at_b, p.climb));
     }
 
-    let zs =
-        super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
+    let zs = super::equal_steps::cut_levels_for(p.top_z, &p.links.approach, p.bottom_z, p.stepdown)?;
     let mut bld = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
     let mut motion = Motion::new(p.clearance_z, p.retract_z, p.feed, p.plunge_feed);
     // As the straight slot: a Plunge with a centre-cutting tool dives at
@@ -198,9 +165,7 @@ pub fn slot_along(path: &CenterPath, p: &SlotParams) -> Result<Toolpath, GenErro
     let tess = if p.entry == Entry3D::Plunge && p.links.approach.center_cutting {
         None
     } else {
-        motion = motion
-            .with_entry(p.entry, p.helix_radius)
-            .with_arc_radius(p.tool_diameter);
+        motion = motion.with_entry(p.entry, p.helix_radius).with_arc_radius(p.tool_diameter);
         let t = centre_area(path, h);
         if t.is_none() {
             bld.note("entry: the channel has no room the descent could stand in - axial dive at the starter end, unchanged");
@@ -212,27 +177,12 @@ pub fn slot_along(path: &CenterPath, p: &SlotParams) -> Result<Toolpath, GenErro
         None if p.links == Links::PLANAR => None,
         None => centre_area(path, h),
     };
-    motion = motion
-        .with_arc_radius(p.tool_diameter)
-        .with_links(p.links, p.helix_radius)
-        .with_top(p.links.approach.entry_top(p.top_z));
+    motion = motion.with_arc_radius(p.tool_diameter).with_links(p.links, p.helix_radius).with_top(p.links.approach.entry_top(p.top_z));
     let center = tess.as_ref().map(Cert::Region);
     let link_cert = tess.as_ref().or(link_tess.as_ref()).map(Cert::Region);
-    run_level_walks(
-        &mut bld,
-        &[pass],
-        &zs,
-        &motion,
-        None,
-        center.as_ref(),
-        link_cert.as_ref(),
-    );
+    run_level_walks(&mut bld, &[pass], &zs, &motion, None, center.as_ref(), link_cert.as_ref());
     let cur = bld.at();
-    bld.push(
-        MoveKind::Rapid,
-        Point3::new(cur.x, cur.y, p.clearance_z),
-        None,
-    );
+    bld.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, p.clearance_z), None);
     let out = bld.finish();
     if let Some(why) = crate::approach::refusal(&out) {
         return Err(GenError::Invalid(why).with_ghost(&out));

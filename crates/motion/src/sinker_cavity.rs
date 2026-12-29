@@ -80,9 +80,7 @@ fn in_range(p: Point3) -> bool {
 /// Newell's vector area of a ring: its length is the ring's area, its
 /// direction the ring's plane normal.
 fn vector_area(ring: &[Point3]) -> Point3 {
-    let Some(&o) = ring.first() else {
-        return Point3::ZERO;
-    };
+    let Some(&o) = ring.first() else { return Point3::ZERO };
     let mut s = Point3::ZERO;
     for w in ring.windows(2) {
         if let [a, b] = w {
@@ -102,33 +100,22 @@ fn check_face(f: &PickedFace) -> Result<(), GenError> {
         ));
     }
     if f.open || f.outer.len() < 3 {
-        return refuse(format!(
-            "{l} has an open loop - its boundary does not close, so it bounds no face"
-        ));
+        return refuse(format!("{l} has an open loop - its boundary does not close, so it bounds no face"));
     }
     if !f.normal.is_finite() || !f.outer.iter().all(|p| p.is_finite()) {
         return refuse(format!("{l} has a coordinate that is not a finite number"));
     }
     if !f.outer.iter().copied().all(in_range) {
-        return refuse(format!(
-            "{l} lies outside the machinable range ({COORD_LIMIT:e} mm)"
-        ));
+        return refuse(format!("{l} lies outside the machinable range ({COORD_LIMIT:e} mm)"));
     }
     let len = f.normal.dot(f.normal).sqrt();
     if (len - 1.0).abs() > 1e-6 {
         return refuse(format!("{l} has no usable normal - re-pick it"));
     }
     let Some(&o) = f.outer.first() else {
-        return refuse(format!(
-            "{l} has an open loop - its boundary does not close, so it bounds no face"
-        ));
+        return refuse(format!("{l} has an open loop - its boundary does not close, so it bounds no face"));
     };
-    if let Some(off) = f
-        .outer
-        .iter()
-        .map(|p| (*p - o).dot(f.normal).abs())
-        .find(|d| *d > 10.0 * TOL)
-    {
+    if let Some(off) = f.outer.iter().map(|p| (*p - o).dot(f.normal).abs()).find(|d| *d > 10.0 * TOL) {
         return refuse(format!(
             "{l} is not planar - its boundary leaves its plane by {off:.6} mm (a non-planar wall is not modelled)"
         ));
@@ -149,19 +136,11 @@ fn xy(p: Point3) -> Point2 {
 fn floor_ring(f: &PickedFace) -> Vec<Point2> {
     let mut pts: Vec<Point2> = Vec::with_capacity(f.outer.len());
     for p in f.outer.iter().copied().map(xy) {
-        if pts
-            .last()
-            .is_none_or(|q| (q.x - p.x).hypot(q.y - p.y) > TOL)
-        {
+        if pts.last().is_none_or(|q| (q.x - p.x).hypot(q.y - p.y) > TOL) {
             pts.push(p);
         }
     }
-    if pts.len() > 1
-        && pts
-            .first()
-            .zip(pts.last())
-            .is_some_and(|(a, b)| (a.x - b.x).hypot(a.y - b.y) <= TOL)
-    {
+    if pts.len() > 1 && pts.first().zip(pts.last()).is_some_and(|(a, b)| (a.x - b.x).hypot(a.y - b.y) <= TOL) {
         pts.pop();
     }
     let n = pts.len();
@@ -177,27 +156,16 @@ fn floor_ring(f: &PickedFace) -> Vec<Point2> {
 
 /// One wall's stand on the floor ring: the spans `(edge, from, to)` in
 /// mm along each floor edge its bottom edge runs on.
-fn stand_of(
-    w: &PickedFace,
-    ring: &[Point2],
-    floor_z: f64,
-) -> Result<Vec<(usize, f64, f64)>, GenError> {
+fn stand_of(w: &PickedFace, ring: &[Point2], floor_z: f64) -> Result<Vec<(usize, f64, f64)>, GenError> {
     let l = &w.label;
-    let (lo, hi) = w
-        .outer
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-            (lo.min(p.z), hi.max(p.z))
-        });
+    let (lo, hi) = w.outer.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.z), hi.max(p.z)));
     if lo < floor_z - TOL {
         return refuse(format!(
             "{l} reaches Z {lo:.3}, below the picked floor at Z {floor_z:.3} - it is not a wall of this cavity (faces from different cavities?)"
         ));
     }
     if hi < floor_z + MIN_DEPTH {
-        return refuse(format!(
-            "{l} does not rise above the picked floor at Z {floor_z:.3} - it is not a wall of this cavity"
-        ));
+        return refuse(format!("{l} does not rise above the picked floor at Z {floor_z:.3} - it is not a wall of this cavity"));
     }
     let m = w.outer.len();
     let bottoms: Vec<(Point2, Point2)> = (0..m)
@@ -208,9 +176,7 @@ fn stand_of(
     let n = ring.len();
     let mut spans = Vec::new();
     for i in 0..n {
-        let (Some(&a), Some(&b)) = (ring.get(i), ring.get((i + 1) % n)) else {
-            continue;
-        };
+        let (Some(&a), Some(&b)) = (ring.get(i), ring.get((i + 1) % n)) else { continue };
         let len = (b.x - a.x).hypot(b.y - a.y);
         if len <= TOL {
             continue;
@@ -256,9 +222,7 @@ fn stand_of(
 /// every refusal a strip earns on its own.
 pub fn welded_wall(label: &str, strips: Vec<PickedFace>) -> Result<Vec<PickedFace>, GenError> {
     if strips.is_empty() {
-        return refuse(format!(
-            "{label} is a welded face with no strips - re-pick it"
-        ));
+        return refuse(format!("{label} is a welded face with no strips - re-pick it"));
     }
     for s in &strips {
         check_face(s)?;
@@ -284,9 +248,7 @@ pub fn welded_wall(label: &str, strips: Vec<PickedFace>) -> Result<Vec<PickedFac
 /// no wall (the walls do not close).
 pub fn cavity_of(faces: &[PickedFace]) -> Result<Cavity, GenError> {
     if faces.is_empty() {
-        return refuse(
-            "no faces are picked - pick the cavity's floor and the walls standing on it".into(),
-        );
+        return refuse("no faces are picked - pick the cavity's floor and the walls standing on it".into());
     }
     let (mut floors, mut walls) = (Vec::new(), Vec::new());
     for f in faces {
@@ -297,10 +259,7 @@ pub fn cavity_of(faces: &[PickedFace]) -> Result<Cavity, GenError> {
         } else if nz.abs() <= VERTICAL {
             walls.push(f);
         } else if nz <= -LEVEL {
-            return refuse(format!(
-                "{} faces down - a cavity's floor faces up and its walls are vertical",
-                f.label
-            ));
+            return refuse(format!("{} faces down - a cavity's floor faces up and its walls are vertical", f.label));
         } else {
             return refuse(format!(
                 "{} leans {:.3} degrees off vertical - a drafted wall or a tilted floor is not modelled",
@@ -311,11 +270,7 @@ pub fn cavity_of(faces: &[PickedFace]) -> Result<Cavity, GenError> {
     }
     let floor = match floors.as_slice() {
         [one] => *one,
-        [] => {
-            return refuse(
-                "no floor is picked - pick the cavity's level floor with its walls".into(),
-            );
-        }
+        [] => return refuse("no floor is picked - pick the cavity's level floor with its walls".into()),
         many => {
             let names: Vec<&str> = many.iter().map(|f| f.label.as_str()).collect();
             return refuse(format!(
@@ -336,12 +291,7 @@ pub fn cavity_of(faces: &[PickedFace]) -> Result<Cavity, GenError> {
         return refuse(format!("{} has zero area - it bounds nothing", floor.label));
     }
     let floor_z = floor.outer.iter().map(|p| p.z).sum::<f64>() / floor.outer.len() as f64;
-    if let Some(off) = floor
-        .outer
-        .iter()
-        .map(|p| (p.z - floor_z).abs())
-        .find(|d| *d > 10.0 * TOL)
-    {
+    if let Some(off) = floor.outer.iter().map(|p| (p.z - floor_z).abs()).find(|d| *d > 10.0 * TOL) {
         return refuse(format!(
             "{} is not level - its Z leaves the floor's by {off:.6} mm (a tilted floor is not modelled)",
             floor.label
@@ -359,9 +309,7 @@ pub fn cavity_of(faces: &[PickedFace]) -> Result<Cavity, GenError> {
         top_z = w.outer.iter().fold(top_z, |t, p| t.max(p.z));
     }
     for (i, spans) in cover.iter_mut().enumerate() {
-        let (Some(&a), Some(&b)) = (ring.get(i), ring.get((i + 1) % n)) else {
-            continue;
-        };
+        let (Some(&a), Some(&b)) = (ring.get(i), ring.get((i + 1) % n)) else { continue };
         let len = (b.x - a.x).hypot(b.y - a.y);
         if len <= TOL {
             continue;
@@ -386,14 +334,7 @@ pub fn cavity_of(faces: &[PickedFace]) -> Result<Cavity, GenError> {
         }
     }
     if !(top_z.is_finite() && top_z - floor_z >= MIN_DEPTH) {
-        return refuse(format!(
-            "the walls do not rise above the floor at Z {floor_z:.3} - the cavity has no depth"
-        ));
+        return refuse(format!("the walls do not rise above the floor at Z {floor_z:.3} - the cavity has no depth"));
     }
-    Ok(Cavity {
-        outline: ring,
-        floor_z,
-        top_z,
-        walls: walls.len(),
-    })
+    Ok(Cavity { outline: ring, floor_z, top_z, walls: walls.len() })
 }

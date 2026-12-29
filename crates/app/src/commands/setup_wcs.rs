@@ -133,11 +133,7 @@ impl SetSetupWorkOffset {
         if let Some((op_name, prev_op, next_op)) = &self.probe_sync
             && let Some(entity) = model::find_by_name(world, op_name)
         {
-            entity.entity_view(world).set(if after {
-                next_op.clone()
-            } else {
-                prev_op.clone()
-            });
+            entity.entity_view(world).set(if after { next_op.clone() } else { prev_op.clone() });
         }
     }
 }

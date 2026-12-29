@@ -65,10 +65,7 @@ pub(crate) fn sim_job(args: &[String]) -> i32 {
         return 2;
     };
     if !crate::project::extension::is_project_path(&project) {
-        eprintln!(
-            "camcraft-cli: {} is not a .cc or .camproj project",
-            project.display()
-        );
+        eprintln!("camcraft-cli: {} is not a .cc or .camproj project", project.display());
         return 2;
     }
     let mut call = Map::new();
@@ -90,9 +87,6 @@ pub(crate) fn agie_inspection(args: &[String]) -> i32 {
         return 2;
     };
     let call = json!({"operation":operation, "directory":directory});
-    let source = format!(
-        "cam.load({});\ncam.call(\"export_agie_inspection\", {call})",
-        json!(project)
-    );
+    let source = format!("cam.load({});\ncam.call(\"export_agie_inspection\", {call})", json!(project));
     report(&script::run(&source), true)
 }

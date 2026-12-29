@@ -77,16 +77,10 @@ fn mcp_fixture_profile_workflow_imports_edits_exports_and_keeps_step() {
 
     // Import STEP model -> tag as fixture -> derive profile -> STEP source stays & set_fixture_profile is refused.
     let step_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/box.step");
-    call(
-        &mut srv,
-        "import_model",
-        json!({ "path": step_path, "name": "Block" }),
-    )
-    .expect("import STEP");
+    call(&mut srv, "import_model", json!({ "path": step_path, "name": "Block" })).expect("import STEP");
     call(&mut srv, "add_fixture", json!({ "model": "Block" })).expect("tag fixture");
 
-    let before =
-        call(&mut srv, "get_fixture_profile", json!({ "name": "Block" })).expect("get before");
+    let before = call(&mut srv, "get_fixture_profile", json!({ "name": "Block" })).expect("get before");
     assert_eq!(before["has_step_source"], true);
     assert!(before["profile"].is_null());
 
@@ -135,15 +129,9 @@ fn mcp_derive_fixture_profile_refuses_generated_fixture_and_keeps_its_profile() 
         json!({ "name": "Jaw", "kind": "extruded", "axis": "x" }),
     ] {
         let err = call(&mut srv, "derive_fixture_profile", args).expect_err("derive is refused");
-        assert!(
-            err.contains("'Jaw'") && err.contains("generated from its own profile"),
-            "{err}"
-        );
+        assert!(err.contains("'Jaw'") && err.contains("generated from its own profile"), "{err}");
         let now = call(&mut srv, "get_fixture_profile", json!({ "name": "Jaw" })).expect("get");
-        assert_eq!(
-            now["profile"], profile,
-            "a refused derive leaves the profile"
-        );
+        assert_eq!(now["profile"], profile, "a refused derive leaves the profile");
     }
 
     // The import is the only history step: a refusal adds none.
@@ -153,12 +141,8 @@ fn mcp_derive_fixture_profile_refuses_generated_fixture_and_keeps_its_profile() 
     call(&mut srv, "redo", json!({})).expect("redo the import");
     let back = call(&mut srv, "get_fixture_profile", json!({ "name": "Jaw" })).expect("get");
     assert_eq!(back["profile"], profile);
-    call(
-        &mut srv,
-        "derive_fixture_profile",
-        json!({ "name": "Jaw", "kind": "spun" }),
-    )
-    .expect_err("still refused after redo");
+    call(&mut srv, "derive_fixture_profile", json!({ "name": "Jaw", "kind": "spun" }))
+        .expect_err("still refused after redo");
 }
 
 /// #4711: a fixture DXF that states no units is refused by name; "units" states them.
@@ -175,10 +159,7 @@ fn mcp_import_dxf_fixture_refuses_a_unitless_file_until_units_is_stated() {
         json!({ "kind": "extruded", "name": "Block", "dxf": rect, "depth": 10.0 }),
     ] {
         let err = call(&mut srv, "import_dxf_fixture", args).expect_err("unitless DXF is refused");
-        assert!(
-            err.contains("$INSUNITS") && err.contains("states no units"),
-            "{err}"
-        );
+        assert!(err.contains("$INSUNITS") && err.contains("states no units"), "{err}");
     }
     call(&mut srv, "undo", json!({})).expect_err("a refusal adds no history step");
     let bad_unit = json!({ "kind": "spun", "name": "Jaw", "dxf": unitless, "units": "furlong" });
@@ -187,10 +168,7 @@ fn mcp_import_dxf_fixture_refuses_a_unitless_file_until_units_is_stated() {
 
     let max_r = |v: &Value| {
         let points = v["profile"]["points"].as_array().expect("points");
-        points
-            .iter()
-            .filter_map(|p| p["r"].as_f64())
-            .fold(f64::MIN, f64::max)
+        points.iter().filter_map(|p| p["r"].as_f64()).fold(f64::MIN, f64::max)
     };
     let stated = json!({ "kind": "spun", "name": "Jaw", "dxf": unitless, "units": "inch" });
     let inch = call(&mut srv, "import_dxf_fixture", stated).expect("stated inches import");
@@ -226,8 +204,7 @@ fn mcp_import_dxf_fixture_refuses_a_file_unit_that_the_call_contradicts() {
         json!({ "kind": "spun", "name": "Jaw", "dxf": metres, "units": "mm" }),
         json!({ "kind": "extruded", "name": "Block", "dxf": rect("6"), "depth": 10.0, "units": "mm" }),
     ] {
-        let err =
-            call(&mut srv, "import_dxf_fixture", args).expect_err("conflicting unit is refused");
+        let err = call(&mut srv, "import_dxf_fixture", args).expect_err("conflicting unit is refused");
         for part in ["unit conflict", "Meters", "Millimeters"] {
             assert!(err.contains(part), "{part} missing from {err}");
         }
@@ -241,10 +218,7 @@ fn mcp_import_dxf_fixture_refuses_a_file_unit_that_the_call_contradicts() {
     ] {
         call(&mut srv, "import_dxf_fixture", args).expect("matching or absent unit imports");
     }
-    let mut profile = |name: &str| {
-        call(&mut srv, "get_fixture_profile", json!({ "name": name })).expect("get")["profile"]
-            .clone()
-    };
+    let mut profile = |name: &str| call(&mut srv, "get_fixture_profile", json!({ "name": name })).expect("get")["profile"].clone();
     assert_eq!(profile("Jaw plain"), profile("Jaw mm"));
     assert_eq!(profile("Block plain"), profile("Block mm"));
 }

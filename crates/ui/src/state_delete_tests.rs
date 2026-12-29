@@ -27,65 +27,27 @@ fn document() -> State {
     let mut state = State::new();
     for name in ["part", "spare"] {
         let mesh = cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 20.0, 10.0));
-        state
-            .history
-            .execute(&state.world, ImportModel::from_mesh(name, mesh));
+        state.history.execute(&state.world, ImportModel::from_mesh(name, mesh));
     }
     state.doc_version += 1;
-    run(
-        &mut state,
-        CommandKind::SetStock {
-            shape: StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            pos: [0.0; 3],
-            yaw_deg: 0.0,
-        },
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .expect("catalog tool")
-        .1;
-    run(
-        &mut state,
-        CommandKind::AddTool {
-            name: TOOL.into(),
-            tool,
-        },
-    );
+    run(&mut state, CommandKind::SetStock { shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).expect("catalog tool").1;
+    run(&mut state, CommandKind::AddTool { name: TOOL.into(), tool });
     state
 }
 
 /// The Face operation "Face1" with `src`.
 fn face(state: &mut State, src: SrcRef) {
     let params = operation::seed_params(OpType::Face.ordinal());
-    run(
-        state,
-        CommandKind::CreateOperation {
-            name: "Face1".into(),
-            tool: TOOL.into(),
-            src,
-            params,
-        },
-    );
+    run(state, CommandKind::CreateOperation { name: "Face1".into(), tool: TOOL.into(), src, params });
     assert!(has(state, "Face1"), "{}", *state.status);
 }
 
 fn top_of(state: &State, body: &str) -> GeoSel {
     let ent = model::find_by_name(&state.world, body).expect("body");
     let feats = model::features_of(&state.world, &ent).expect("features");
-    let top = feats
-        .faces
-        .iter()
-        .find(|f| f.normal[2] > 0.99)
-        .expect("top face");
-    GeoSel {
-        entity: body.into(),
-        feature: FeatureSel::Face(top.id),
-    }
+    let top = feats.faces.iter().find(|f| f.normal[2] > 0.99).expect("top face");
+    GeoSel { entity: body.into(), feature: FeatureSel::Face(top.id) }
 }
 
 fn has(state: &State, name: &str) -> bool {
@@ -95,61 +57,20 @@ fn has(state: &State, name: &str) -> bool {
 /// Both GUI deletes of "part" are refused: it stays, the history and the
 /// document version do not move, and each status line has `user`.
 fn both_deletes_refuse(state: &mut State, user: &str) {
-    let mark = (
-        state.history.top_id(),
-        state.history.can_redo(),
-        state.doc_version,
-    );
+    let mark = (state.history.top_id(), state.history.can_redo(), state.doc_version);
     run(state, CommandKind::DeleteByName("part".into()));
-    assert!(
-        has(state, "part"),
-        "delete by name keeps a used model: {}",
-        *state.status
-    );
-    assert!(
-        state
-            .status
-            .starts_with("delete failed: model 'part' is used by ")
-            && state.status.contains(user),
-        "{}",
-        *state.status
-    );
-    assert!(
-        state.status.ends_with("nothing deleted"),
-        "{}",
-        *state.status
-    );
+    assert!(has(state, "part"), "delete by name keeps a used model: {}", *state.status);
+    assert!(state.status.starts_with("delete failed: model 'part' is used by ") && state.status.contains(user), "{}", *state.status);
+    assert!(state.status.ends_with("nothing deleted"), "{}", *state.status);
     assert!(state.feedback.is_some(), "the refusal is an alert");
 
     run(state, CommandKind::Select(Some("part".into())));
     run(state, CommandKind::DeleteSelected);
-    assert!(
-        has(state, "part"),
-        "Delete Selected keeps a used model: {}",
-        *state.status
-    );
-    assert_eq!(
-        *state.status,
-        format!("part is used by {user}: not deleted - see Issues")
-    );
-    let reason = state
-        .issues_view
-        .reasons
-        .get("Delete")
-        .expect("the Issues card has the Delete row");
-    assert!(
-        reason.contains(user) && reason.ends_with("first; nothing deleted"),
-        "{reason}"
-    );
-    assert_eq!(
-        (
-            state.history.top_id(),
-            state.history.can_redo(),
-            state.doc_version
-        ),
-        mark,
-        "a refusal makes no step"
-    );
+    assert!(has(state, "part"), "Delete Selected keeps a used model: {}", *state.status);
+    assert_eq!(*state.status, format!("part is used by {user}: not deleted - see Issues"));
+    let reason = state.issues_view.reasons.get("Delete").expect("the Issues card has the Delete row");
+    assert!(reason.contains(user) && reason.ends_with("first; nothing deleted"), "{reason}");
+    assert_eq!((state.history.top_id(), state.history.can_redo(), state.doc_version), mark, "a refusal makes no step");
 }
 
 #[test]
@@ -170,16 +91,7 @@ fn a_model_with_a_picked_face_is_not_deleted() {
 #[test]
 fn a_model_that_the_stock_is_made_from_is_not_deleted() {
     let mut state = document();
-    run(
-        &mut state,
-        CommandKind::SetStock {
-            shape: StockShape::FromModel {
-                source: "part".into(),
-            },
-            pos: [0.0; 3],
-            yaw_deg: 0.0,
-        },
-    );
+    run(&mut state, CommandKind::SetStock { shape: StockShape::FromModel { source: "part".into() }, pos: [0.0; 3], yaw_deg: 0.0 });
     both_deletes_refuse(&mut state, "stock 'Stock'");
 }
 
@@ -207,18 +119,11 @@ fn the_model_is_deleted_after_its_user_is_gone_and_the_issues_row_clears() {
     face(&mut state, SrcRef::Entity("part".into()));
     both_deletes_refuse(&mut state, "operation 'Face1'");
     run(&mut state, CommandKind::DeleteByName("Face1".into()));
-    assert!(
-        !has(&state, "Face1"),
-        "an operation has no user: {}",
-        *state.status
-    );
+    assert!(!has(&state, "Face1"), "an operation has no user: {}", *state.status);
     run(&mut state, CommandKind::Select(Some("part".into())));
     run(&mut state, CommandKind::DeleteSelected);
     assert!(!has(&state, "part"), "{}", *state.status);
-    assert!(
-        state.issues_view.reasons.get("Delete").is_none(),
-        "the Delete row goes when the delete works"
-    );
+    assert!(state.issues_view.reasons.get("Delete").is_none(), "the Delete row goes when the delete works");
 }
 
 /// #8772: deleting the last part of a program with an operation says
@@ -230,11 +135,7 @@ fn deleting_the_last_part_of_a_program_says_the_gouge_check_will_not_run() {
     face(&mut state, SrcRef::Stock);
     run(&mut state, CommandKind::DeleteByName("part".into()));
     assert!(!has(&state, "part"), "{}", *state.status);
-    assert_eq!(
-        *state.status, "deleted part",
-        "spare is still a part: {}",
-        *state.status
-    );
+    assert_eq!(*state.status, "deleted part", "spare is still a part: {}", *state.status);
     run(&mut state, CommandKind::DeleteByName("spare".into()));
     assert!(!has(&state, "spare"), "{}", *state.status);
     assert_eq!(*state.status, format!("deleted spare: {line}"));
@@ -242,36 +143,12 @@ fn deleting_the_last_part_of_a_program_says_the_gouge_check_will_not_run() {
     let mut state = State::new();
     state.history.execute(
         &state.world,
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 20.0, 10.0)),
-        ),
+        ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 20.0, 10.0))),
     );
     state.doc_version += 1;
-    run(
-        &mut state,
-        CommandKind::SetStock {
-            shape: StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            pos: [0.0; 3],
-            yaw_deg: 0.0,
-        },
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .expect("catalog tool")
-        .1;
-    run(
-        &mut state,
-        CommandKind::AddTool {
-            name: TOOL.into(),
-            tool,
-        },
-    );
+    run(&mut state, CommandKind::SetStock { shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).expect("catalog tool").1;
+    run(&mut state, CommandKind::AddTool { name: TOOL.into(), tool });
     face(&mut state, SrcRef::Stock);
     run(&mut state, CommandKind::Select(Some("part".into())));
     run(&mut state, CommandKind::DeleteSelected);

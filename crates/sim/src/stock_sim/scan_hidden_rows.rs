@@ -94,19 +94,12 @@ pub(super) fn judge_rows(
             }
             // #8129: the union of overlapping bodies, not their parity
             // pairs - a gap between two pairs there is solid part.
-            let crate::solid_rest::Crossings::Paired(z) =
-                crate::solid_union::union_crossings(bin, f.oriented)
-            else {
+            let crate::solid_rest::Crossings::Paired(z) = crate::solid_union::union_crossings(bin, f.oriented) else {
                 continue; // open shell: unknown never reports material
             };
             let bscope = match (&cell_scope, &f.scope) {
                 (
-                    Some(CellScope::Boundary {
-                        center_in,
-                        sub,
-                        bounds,
-                        witnesses,
-                    }),
+                    Some(CellScope::Boundary { center_in, sub, bounds, witnesses }),
                     Some(sg),
                 ) => Some(BoundaryScope {
                     scope: sg.scope(),
@@ -131,10 +124,7 @@ pub(super) fn judge_rows(
                 // A top no upright pose of the ball can touch reads apart
                 // (`scan_reach`), judged by the same law below. The ball is
                 // the real one, not one grown by an allowance (#8072).
-                let slot = if f
-                    .reach
-                    .is_some_and(|len| beyond(hi, roof, len, f.r - f.skin))
-                {
+                let slot = if f.reach.is_some_and(|len| beyond(hi, roof, len, f.r - f.skin)) {
                     &mut out.beyond
                 } else {
                     &mut out.rest

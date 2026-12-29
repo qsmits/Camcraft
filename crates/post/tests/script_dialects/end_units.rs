@@ -8,8 +8,8 @@
 //! Gate map (M4.4): covers camcraft_post::post::end_units,
 //! camcraft_post::post::engine, assets/posts/*.cps.
 
-use camcraft_post::post::{PostError, engine};
-use serde_json::{Value, json};
+use camcraft_post::post::{engine, PostError};
+use serde_json::{json, Value};
 use std::path::Path;
 
 fn script(stem: &str) -> String {
@@ -25,11 +25,7 @@ fn stream() -> &'static str {
 
 fn run(stem: &str, opts: Value) -> Result<String, PostError> {
     let out = engine::run_with(&script(stem), &Value::Null, stream(), &opts)?;
-    assert!(
-        out.warnings.is_empty(),
-        "{stem}: unexpected warnings: {:?}",
-        out.warnings
-    );
+    assert!(out.warnings.is_empty(), "{stem}: unexpected warnings: {:?}", out.warnings);
     Ok(out.program)
 }
 
@@ -82,17 +78,9 @@ fn writing_mill_posts_emit_end_unit_word_before_program_end() {
             .map(|(_, l)| *l)
             .collect();
         if stem != "sinumerik" {
-            assert_eq!(
-                stripped,
-                non_empty_lines(&mm_plain),
-                "{stem}: only the end-unit line differs"
-            );
+            assert_eq!(stripped, non_empty_lines(&mm_plain), "{stem}: only the end-unit line differs");
         } else {
-            assert_eq!(
-                stripped.len(),
-                non_empty_lines(&mm_plain).len(),
-                "{stem}: line count"
-            );
+            assert_eq!(stripped.len(), non_empty_lines(&mm_plain).len(), "{stem}: line count");
         }
 
         let inch_plain = run(stem, json!({ "Units": "inch" })).expect("inch plain");
@@ -143,11 +131,7 @@ fn non_switching_mill_posts_note_end_units_once() {
             let plain_lines: Vec<&str> = mm_plain.lines().collect();
             assert_eq!(stripped, plain_lines, "{stem}: only the note differs");
         } else {
-            assert_eq!(
-                stripped.len(),
-                mm_plain.lines().count(),
-                "{stem}: line count"
-            );
+            assert_eq!(stripped.len(), mm_plain.lines().count(), "{stem}: line count");
         }
 
         if supports_inch {
@@ -184,12 +168,8 @@ function onClose() { writeln("M30"); }
         }
         other => panic!("expected Refused, got {other:?}"),
     }
-    let lathe_err = engine::run_with(
-        &script("fanuc-lathe"),
-        &Value::Null,
-        "",
-        &json!({ "EndUnits": "inch" }),
-    )
-    .expect_err("lathe without endUnits must refuse");
+    let lathe_err =
+        engine::run_with(&script("fanuc-lathe"), &Value::Null, "", &json!({ "EndUnits": "inch" }))
+            .expect_err("lathe without endUnits must refuse");
     assert!(matches!(lathe_err, PostError::Refused(_)), "{lathe_err:?}");
 }

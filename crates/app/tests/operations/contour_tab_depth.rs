@@ -21,28 +21,9 @@ const TOOL: &str = "EM-1000-4FL";
 fn world() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 5.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let loc = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 5.0 }, loc).expect("stock"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     (world, h)
 }
@@ -92,10 +73,7 @@ fn the_create_and_edit_doors_refuse_a_tab_taller_than_the_cut() {
 
     // A tab as tall as the cut, and a tall tab height with no tabs, pass.
     for (name, params) in [("full", contour(2, 5.0)), ("none", contour(0, 14.7))] {
-        h.execute(
-            &world,
-            CreateOperation::new(&world, name, TOOL, SrcRef::Stock, params).expect("accepted"),
-        );
+        h.execute(&world, CreateOperation::new(&world, name, TOOL, SrcRef::Stock, params).expect("accepted"));
     }
     let why = EditOperationParams::new(&world, "full", contour(2, 14.7))
         .err()
@@ -120,9 +98,6 @@ fn generate_refuses_a_stored_tall_tab() {
         suppressed: false,
         spindle_rpm: None,
     };
-    let why = operation::generate(&world, &op, "")
-        .map(|_| ())
-        .expect_err("no path")
-        .to_string();
+    let why = operation::generate(&world, &op, "").map(|_| ()).expect_err("no path").to_string();
     assert!(why.contains(WHY), "{why}");
 }

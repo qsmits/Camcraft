@@ -17,21 +17,14 @@ use crate::model;
 
 /// Whether this op is a Face that #8127 refuses or can lay differently.
 fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
-    let OpParams::Face { stepover, .. } = params else {
-        return false;
-    };
+    let OpParams::Face { stepover, .. } = params else { return false };
     model::find_by_name(world, tool_name)
         .and_then(|e| model::tool_of(world, &e))
         .is_some_and(|t| *stepover > t.face_width() || t.face_width() < t.diameter)
 }
 
 /// Write the #8127 salt into `h` where [`applies`] holds.
-pub(in crate::operation) fn write(
-    world: &World,
-    tool_name: &str,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(in crate::operation) fn write(world: &World, tool_name: &str, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, tool_name, params) {
         h.write(b"face-stepover-reach-8127");
     }
@@ -66,50 +59,16 @@ mod tests {
     fn a_ribbed_face_cache_saved_before_8127_reads_stale_and_no_other() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        let mill = |name: &str| {
-            crate::tools::catalog()
-                .into_iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, t)| t)
-                .expect("end mill")
-        };
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        let mill = |name: &str| crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("end mill");
         for name in ["EM-0200-2FL", "EM-0300-2FL"] {
-            h.execute(
-                &world,
-                AddTool::new(&world, name, mill(name)).expect("tool"),
-            );
+            h.execute(&world, AddTool::new(&world, name, mill(name)).expect("tool"));
         }
-        let bull = Tool {
-            kind: ToolKind::BullNose,
-            corner_r: 1.0,
-            ..mill("EM-1000-4FL")
-        };
-        h.execute(
-            &world,
-            AddTool::new(&world, "Bull", bull).expect("bull nose"),
-        );
-        let part_of = |id: &str| {
-            builtins()
-                .into_iter()
-                .find(|c| c.component.id() == id)
-                .expect("built-in")
-        };
-        let (body, insert) = (
-            part_of("builtin:body:face-mill-50-se1204"),
-            part_of("builtin:insert:SEHT120408"),
-        );
-        h.execute(
-            &world,
-            CreateIndexableMill::new(&world, "FM45", &body, Some(&insert), 4, &[])
-                .expect("face mill"),
-        );
+        let bull = Tool { kind: ToolKind::BullNose, corner_r: 1.0, ..mill("EM-1000-4FL") };
+        h.execute(&world, AddTool::new(&world, "Bull", bull).expect("bull nose"));
+        let part_of = |id: &str| builtins().into_iter().find(|c| c.component.id() == id).expect("built-in");
+        let (body, insert) = (part_of("builtin:body:face-mill-50-se1204"), part_of("builtin:insert:SEHT120408"));
+        h.execute(&world, CreateIndexableMill::new(&world, "FM45", &body, Some(&insert), 4, &[]).expect("face mill"));
         let part = SrcRef::Entity("part".into());
         let stamp = |tool: &str, p: &OpParams, before: bool| {
             SKIP_FACE_STEPOVER_SALT.with(|c| c.set(before));
@@ -119,31 +78,15 @@ mod tests {
         };
         // The seeded 3 mm stepover, on a 2 mm and a 3 mm tool.
         let face = seed_params(OpType::Face.ordinal());
-        assert_ne!(
-            stamp("EM-0200-2FL", &face, true),
-            stamp("EM-0200-2FL", &face, false),
-            "ribs: stale"
-        );
-        assert_eq!(
-            stamp("EM-0300-2FL", &face, true),
-            stamp("EM-0300-2FL", &face, false),
-            "at the limit: kept"
-        );
+        assert_ne!(stamp("EM-0200-2FL", &face, true), stamp("EM-0200-2FL", &face, false), "ribs: stale");
+        assert_eq!(stamp("EM-0300-2FL", &face, true), stamp("EM-0300-2FL", &face, false), "at the limit: kept");
         // A flat narrower than the diameter: the edge rows can move.
         for tool in ["FM45", "Bull"] {
-            assert_ne!(
-                stamp(tool, &face, true),
-                stamp(tool, &face, false),
-                "{tool}: stale"
-            );
+            assert_ne!(stamp(tool, &face, true), stamp(tool, &face, false), "{tool}: stale");
         }
         let pocket = seed_params(OpType::Pocket.ordinal());
         for tool in ["EM-0200-2FL", "FM45"] {
-            assert_eq!(
-                stamp(tool, &pocket, true),
-                stamp(tool, &pocket, false),
-                "{tool}, another kind: kept"
-            );
+            assert_eq!(stamp(tool, &pocket, true), stamp(tool, &pocket, false), "{tool}, another kind: kept");
         }
     }
 }

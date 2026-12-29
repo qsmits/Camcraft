@@ -147,11 +147,7 @@ impl HolderProfile {
         if !(lo[0] < 0.0 && hi[0] > 0.0 && lo[1] < 0.0 && hi[1] > 0.0) {
             return Err(EnvelopeError::OffAxis);
         }
-        let rmax = lo
-            .iter()
-            .take(2)
-            .chain(hi.iter().take(2))
-            .fold(0.0_f64, |a, v| a.max(v.abs()));
+        let rmax = lo.iter().take(2).chain(hi.iter().take(2)).fold(0.0_f64, |a, v| a.max(v.abs()));
         if rmax > MAX_BODY_RADIUS || z1 > MAX_BODY_HEIGHT {
             return Err(EnvelopeError::TooLarge);
         }
@@ -175,23 +171,15 @@ impl HolderProfile {
             }
         }
         let fine: Vec<HolderBand> = (0..n)
-            .map(|k| HolderBand {
-                above: edge(k),
-                len: edge(k + 1) - edge(k),
-                r: r[k] + PAD,
-            })
+            .map(|k| HolderBand { above: edge(k), len: edge(k + 1) - edge(k), r: r[k] + PAD })
             .collect();
-        Ok(Self {
-            bands: merge(fine, MAX_BANDS),
-        })
+        Ok(Self { bands: merge(fine, MAX_BANDS) })
     }
 
     /// A profile from contiguous bands already known exactly (a drawn
     /// spun profile, #93), merged to [`MAX_BANDS`] - merging only grows.
     pub(crate) fn from_bands(bands: Vec<HolderBand>) -> Self {
-        Self {
-            bands: merge(bands, MAX_BANDS),
-        }
+        Self { bands: merge(bands, MAX_BANDS) }
     }
 
     #[must_use]
@@ -240,18 +228,10 @@ impl HolderProfile {
         let shank_top = g.flute_len + g.shank_len;
         let mut bands = Vec::with_capacity(self.bands.len() + 1);
         if self.bottom() > shank_top {
-            bands.push(HolderBand {
-                above: shank_top,
-                len: self.bottom() - shank_top,
-                r: g.shank_radius,
-            });
+            bands.push(HolderBand { above: shank_top, len: self.bottom() - shank_top, r: g.shank_radius });
         }
         bands.extend_from_slice(&self.bands);
-        HolderStack {
-            bands,
-            top: self.top().max(shank_top),
-            neck: Vec::new(),
-        }
+        HolderStack { bands, top: self.top().max(shank_top), neck: Vec::new() }
     }
 
     /// #828: this body judged no smaller than the stand-in holder
@@ -265,27 +245,13 @@ impl HolderProfile {
     /// record's own law refuses them first).
     #[must_use]
     pub fn floored(&self, g: &ToolGeom) -> Self {
-        let cyl = HolderBand {
-            above: g.flute_len + g.shank_len,
-            len: g.holder_len,
-            r: g.holder_radius,
-        };
-        let sane = [cyl.above, cyl.len, cyl.r, g.shank_radius]
-            .iter()
-            .all(|v| v.is_finite());
+        let cyl = HolderBand { above: g.flute_len + g.shank_len, len: g.holder_len, r: g.holder_radius };
+        let sane = [cyl.above, cyl.len, cyl.r, g.shank_radius].iter().all(|v| v.is_finite());
         if !sane || cyl.len <= 0.0 || cyl.r <= 0.0 || self.bands.is_empty() {
             return self.clone();
         }
-        let all: Vec<HolderBand> = self
-            .bands
-            .iter()
-            .copied()
-            .chain(std::iter::once(cyl))
-            .collect();
-        let mut edges: Vec<f64> = all
-            .iter()
-            .flat_map(|b| [b.above, b.above + b.len])
-            .collect();
+        let all: Vec<HolderBand> = self.bands.iter().copied().chain(std::iter::once(cyl)).collect();
+        let mut edges: Vec<f64> = all.iter().flat_map(|b| [b.above, b.above + b.len]).collect();
         edges.sort_by(f64::total_cmp);
         edges.dedup_by(|b, a| (*b - *a).abs() <= 1e-12);
         let bands = edges
@@ -293,16 +259,8 @@ impl HolderProfile {
             .filter_map(|w| {
                 let (lo, hi) = (w[0], w[1]);
                 let mid = 0.5 * (lo + hi);
-                let r = all
-                    .iter()
-                    .filter(|b| b.above < mid && mid < b.above + b.len)
-                    .map(|b| b.r)
-                    .fold(None, |a: Option<f64>, r| Some(a.map_or(r, |a| a.max(r))));
-                (hi - lo > 1e-12).then(|| HolderBand {
-                    above: lo,
-                    len: hi - lo,
-                    r: r.unwrap_or(g.shank_radius),
-                })
+                let r = all.iter().filter(|b| b.above < mid && mid < b.above + b.len).map(|b| b.r).fold(None, |a: Option<f64>, r| Some(a.map_or(r, |a| a.max(r))));
+                (hi - lo > 1e-12).then(|| HolderBand { above: lo, len: hi - lo, r: r.unwrap_or(g.shank_radius) })
             })
             .collect();
         Self::from_bands(bands)
@@ -338,11 +296,7 @@ impl HolderProfile {
 pub(crate) fn area2(t: &Tri) -> f64 {
     let u = [t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]];
     let v = [t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]];
-    let c = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
+    let c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt()
 }
 
@@ -377,11 +331,7 @@ pub(crate) fn clip(poly: &[[f64; 3]], c: f64, keep_above: bool) -> Vec<[f64; 3]>
         }
         if pi != qi {
             let d = q[2] - p[2];
-            let s = if d == 0.0 {
-                0.0
-            } else {
-                ((c - p[2]) / d).clamp(0.0, 1.0)
-            };
+            let s = if d == 0.0 { 0.0 } else { ((c - p[2]) / d).clamp(0.0, 1.0) };
             out.push([p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s, c]);
         }
     }
@@ -393,11 +343,7 @@ pub(crate) fn clip(poly: &[[f64; 3]], c: f64, keep_above: bool) -> Vec<[f64; 3]>
 /// radius - so every merge only grows the envelope. Equal neighbours
 /// join first for free.
 pub(crate) fn merge(mut b: Vec<HolderBand>, cap: usize) -> Vec<HolderBand> {
-    let join = |x: &HolderBand, y: &HolderBand| HolderBand {
-        above: x.above,
-        len: (y.above + y.len) - x.above,
-        r: x.r.max(y.r),
-    };
+    let join = |x: &HolderBand, y: &HolderBand| HolderBand { above: x.above, len: (y.above + y.len) - x.above, r: x.r.max(y.r) };
     let cost = |x: &HolderBand, y: &HolderBand| {
         let j = join(x, y);
         j.r * j.r * j.len - x.r * x.r * x.len - y.r * y.r * y.len

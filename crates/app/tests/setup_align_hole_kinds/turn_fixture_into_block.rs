@@ -11,20 +11,11 @@ use camcraft_app::schema::{Operation, OperationMeta};
 /// the tag and after it. The clamp is taken out again: a second fixture changes
 /// which bodies the block can have as its part.
 fn after_a_clamp(world: &World, h: &mut History) -> Vec<String> {
-    let clamp = camcraft_app::geometry::cube(
-        Point3::new(300.0, 300.0, 0.0),
-        Point3::new(310.0, 310.0, 10.0),
-    );
+    let clamp = camcraft_app::geometry::cube(Point3::new(300.0, 300.0, 0.0), Point3::new(310.0, 310.0, 10.0));
     h.execute(world, ImportModel::from_mesh("clamp", clamp));
-    h.execute(
-        world,
-        TagFixture::new(world, "clamp", Some("Setup1")).expect("tag the clamp"),
-    );
+    h.execute(world, TagFixture::new(world, "clamp", Some("Setup1")).expect("tag the clamp"));
     let said = notes(world, "Cut");
-    assert!(
-        h.undo(world) && h.undo(world) && model::find_by_name(world, "clamp").is_none(),
-        "the clamp is gone"
-    );
+    assert!(h.undo(world) && h.undo(world) && model::find_by_name(world, "clamp").is_none(), "the clamp is gone");
     said
 }
 
@@ -35,10 +26,8 @@ fn tag_and_read(world: &World, h: &mut History, asks: bool) -> Option<String> {
     toggle(world, h);
     let said = notes(world, "Cut");
     let stay = ends(&op_of(world, "Cut")) == before;
-    let back =
-        h.undo(world) && notes(world, "Cut").is_empty() && ends(&op_of(world, "Cut")) == before;
-    let again =
-        h.redo(world) && notes(world, "Cut") == said && ends(&op_of(world, "Cut")) == before;
+    let back = h.undo(world) && notes(world, "Cut").is_empty() && ends(&op_of(world, "Cut")) == before;
+    let again = h.redo(world) && notes(world, "Cut") == said && ends(&op_of(world, "Cut")) == before;
     let post = posts(world, h).is_ok();
     let want: &[&str] = if asks { &[LOOSE] } else { &[] };
     let right = said == want && stay && back && again && !(asks && post);
@@ -53,46 +42,17 @@ fn a_tag_that_takes_the_body_into_the_block_asks() {
     let mut bad = Vec::new();
     for deg in TURNS {
         let (world, mut h) = slot_on_a_jaw(false, [0.0; 3], -120.0);
-        let at = Location {
-            pos: Point3::new(45.0, 0.0, -6.0),
-            ..Default::default()
-        };
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 40.0,
-                    dy: 30.0,
-                    dz: 12.0,
-                },
-                at,
-            )
-            .expect("stock"),
-        );
-        let op = Operation {
-            src: SrcRef::Stock,
-            ..op_of(&world, "Cut")
-        };
+        let at = Location { pos: Point3::new(45.0, 0.0, -6.0), ..Default::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 30.0, dz: 12.0 }, at).expect("stock"));
+        let op = Operation { src: SrcRef::Stock, ..op_of(&world, "Cut") };
         entity(&world, "Cut").entity_view(&world).set(op);
         let before = ends(&op_of(&world, "Cut"));
-        h.execute(
-            &world,
-            AlignPartToSetup::angles(&world, "Setup1", deg).expect("turn Setup1"),
-        );
-        assert!(
-            ends(&op_of(&world, "Cut")) != before,
-            "{deg:?}: the Slot goes along with the turn"
-        );
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", deg).expect("turn Setup1"));
+        assert!(ends(&op_of(&world, "Cut")) != before, "{deg:?}: the Slot goes along with the turn");
         // Only the tag is read here.
-        entity(&world, "Cut")
-            .entity_view(&world)
-            .set(OperationMeta::default());
+        entity(&world, "Cut").entity_view(&world).set(OperationMeta::default());
         if deg.contains(&180.0) {
-            assert!(
-                after_a_clamp(&world, &mut h).is_empty(),
-                "{deg:?}: the clamp"
-            );
+            assert!(after_a_clamp(&world, &mut h).is_empty(), "{deg:?}: the clamp");
         }
         if let Some(why) = tag_and_read(&world, &mut h, true) {
             bad.push(format!("{deg:?}: {why}"));
@@ -111,65 +71,25 @@ fn a_tag_that_takes_the_body_into_the_carried_block_asks() {
     for ((first, second), away) in turns.into_iter().flat_map(|t| [(t, false), (t, true)]) {
         let (world, mut h) = slot_on_a_jaw(false, first, 0.0);
         // The part is 80 x 40. The block is 160 x 40 in Setup1, 40 x 160 in Setup2.
-        let at = Location {
-            pos: Point3::new(0.0, 0.0, -5.0),
-            ..Default::default()
-        };
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 160.0,
-                    dy: 40.0,
-                    dz: 10.0,
-                },
-                at,
-            )
-            .expect("stock"),
-        );
-        h.execute(
-            &world,
-            AlignPartToSetup::angles(&world, "Setup2", second).expect("turn Setup2"),
-        );
-        h.execute(
-            &world,
-            ActivateSetup::new(&world, Some("Setup2")).expect("activate"),
-        );
-        assert!(camcraft_app::setup_stock::uses_carried_stock(
-            &world,
-            Some("Setup2")
-        ));
+        let at = Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() };
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 160.0, dy: 40.0, dz: 10.0 }, at).expect("stock"));
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", second).expect("turn Setup2"));
+        h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate"));
+        assert!(camcraft_app::setup_stock::uses_carried_stock(&world, Some("Setup2")));
         // A quarter turn puts the jaw at X-10..10, Y30..60.
         let half = 0.5_f64.sqrt();
         let x = if away { 300.0 } else { 0.0 };
-        let jaw = Location {
-            pos: Point3::new(x, 0.0, 0.0),
-            rot: [0.0, 0.0, half, half],
-        };
+        let jaw = Location { pos: Point3::new(x, 0.0, 0.0), rot: [0.0, 0.0, half, half] };
         h.execute(&world, MoveModel::new(&world, "jaw", jaw).expect("the jaw"));
-        let mut op = Operation {
-            src: SrcRef::Stock,
-            setup: Some("Setup2".into()),
-            ..op_of(&world, "Cut")
-        };
+        let mut op = Operation { src: SrcRef::Stock, setup: Some("Setup2".into()), ..op_of(&world, "Cut") };
         // The Slot is clear of the part, so no gouge check holds the post.
-        let OpParams::Slot { a, b, .. } = &mut op.params else {
-            panic!("expected Slot")
-        };
+        let OpParams::Slot { a, b, .. } = &mut op.params else { panic!("expected Slot") };
         ((a.x, a.y), (b.x, b.y)) = ((x, 45.0), (x, 55.0));
         entity(&world, "Cut").entity_view(&world).set(op);
-        entity(&world, "Cut")
-            .entity_view(&world)
-            .set(OperationMeta::default());
-        assert!(
-            after_a_clamp(&world, &mut h).is_empty(),
-            "{first:?} {second:?}: the clamp"
-        );
+        entity(&world, "Cut").entity_view(&world).set(OperationMeta::default());
+        assert!(after_a_clamp(&world, &mut h).is_empty(), "{first:?} {second:?}: the clamp");
         if let Some(why) = tag_and_read(&world, &mut h, !away) {
-            bad.push(format!(
-                "Setup1 {first:?} Setup2 {second:?} away={away}: {why}"
-            ));
+            bad.push(format!("Setup1 {first:?} Setup2 {second:?} away={away}: {why}"));
         }
     }
     assert!(bad.is_empty(), "{} rows:\n{}", bad.len(), bad.join("\n"));

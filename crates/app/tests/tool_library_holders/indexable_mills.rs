@@ -152,8 +152,7 @@ fn create_indexable_mill_refuses_assembly_derive_error() {
         .expect("resolver error must refuse the command");
     let msg = err.to_string();
     assert!(
-        msg.contains("FM50-broken")
-            && (msg.contains("frame") || msg.contains("port") || msg.contains("assembly")),
+        msg.contains("FM50-broken") && (msg.contains("frame") || msg.contains("port") || msg.contains("assembly")),
         "expected named resolver refusal, got: {msg}"
     );
     assert!(model::find_by_name(&w, "FM50-broken").is_none());
@@ -347,8 +346,8 @@ fn indexable_operation_guards_enforce_apmx_lead_angle_plunge_and_ramp() {
     if let OpParams::Face { stepover, .. } = &mut rnd_params {
         *stepover = 20.0;
     }
-    let op_cmd =
-        CreateOperation::new(&w, "FaceRnd", "RND32", SrcRef::Stock, rnd_params).expect("create op");
+    let op_cmd = CreateOperation::new(&w, "FaceRnd", "RND32", SrcRef::Stock, rnd_params)
+        .expect("create op");
     h.execute(&w, op_cmd);
     let gen_cmd = GenerateOperation::new(&w, "FaceRnd").expect("generate with round insert");
     h.execute(&w, gen_cmd);

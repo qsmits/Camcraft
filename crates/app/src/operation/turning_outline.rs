@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::geometry::{Point3, Triangle};
-use crate::turning::profile::{Frame, silhouette};
+use crate::turning::profile::{silhouette, Frame};
 
 /// Chord tolerance of the revolved outlines (mm). The outline is read
 /// `OUTLINE_TOL` wider than the silhouette says, so a chord below an
@@ -35,13 +35,7 @@ enum Outer {
 impl Outer {
     fn radius(&self, s: f64) -> f64 {
         match self {
-            Outer::Span { s0, s1, r } => {
-                if (*s0..=*s1).contains(&s) {
-                    *r + OUTLINE_TOL
-                } else {
-                    0.0
-                }
-            }
+            Outer::Span { s0, s1, r } => if (*s0..=*s1).contains(&s) { *r + OUTLINE_TOL } else { 0.0 },
             Outer::Poly(p) => {
                 let mut best = 0.0f64;
                 for w in p.windows(2) {
@@ -50,11 +44,7 @@ impl Outer {
                         continue;
                     }
                     let d = sb - sa;
-                    let r = if d.abs() <= 1e-12 {
-                        ra.max(rb)
-                    } else {
-                        ra + (rb - ra) * (s - sa) / d
-                    };
+                    let r = if d.abs() <= 1e-12 { ra.max(rb) } else { ra + (rb - ra) * (s - sa) / d };
                     best = best.max(r);
                 }
                 if best > 0.0 { best + OUTLINE_TOL } else { 0.0 }
@@ -107,16 +97,7 @@ impl<'a> Revolved<'a> {
             Ok(p) if p.len() >= 2 => Outer::Poly(p),
             _ => Outer::Span { s0, s1, r },
         };
-        Some(Self {
-            outer,
-            facets,
-            spans,
-            origin,
-            dir,
-            e1,
-            e2,
-            inner: RefCell::new(HashMap::new()),
-        })
+        Some(Self { outer, facets, spans, origin, dir, e1, e2, inner: RefCell::new(HashMap::new()) })
     }
 
     /// Is there material at station `s`, radius `r` (>= 0), by more
@@ -155,18 +136,10 @@ impl<'a> Revolved<'a> {
         }
         let mut best = f64::INFINITY;
         'sides: for s in [s - NUDGE, s + NUDGE] {
-            let o = Point3::new(
-                self.origin.x + self.dir.x * s,
-                self.origin.y + self.dir.y * s,
-                self.origin.z + self.dir.z * s,
-            );
+            let o = Point3::new(self.origin.x + self.dir.x * s, self.origin.y + self.dir.y * s, self.origin.z + self.dir.z * s);
             for a in ANGLES {
                 let (c, n) = (a.cos(), a.sin());
-                let d = Point3::new(
-                    self.e1.x * c + self.e2.x * n,
-                    self.e1.y * c + self.e2.y * n,
-                    self.e1.z * c + self.e2.z * n,
-                );
+                let d = Point3::new(self.e1.x * c + self.e2.x * n, self.e1.y * c + self.e2.y * n, self.e1.z * c + self.e2.z * n);
                 let (mut n, mut near) = (0usize, f64::INFINITY);
                 for (t, &(lo, hi)) in self.facets.iter().zip(&self.spans) {
                     if s < lo || s > hi {
@@ -227,12 +200,7 @@ mod tests {
         for w in m.windows(2) {
             let ((ra, za), (rb, zb)) = (w[0], w[1]);
             for j in 0..16 {
-                let (a1, a2, b1, b2) = (
-                    v(j, ra, za),
-                    v(j + 1, ra, za),
-                    v(j, rb, zb),
-                    v(j + 1, rb, zb),
-                );
+                let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
                 if ra > 1e-12 {
                     f.push(Triangle::new(a1, a2, b2));
                 }
@@ -247,35 +215,16 @@ mod tests {
     #[test]
     fn a_bored_bar_reads_its_hole_empty_and_its_floor_and_wall_solid() {
         // r 10 bar from -50 to 50, a r 6 hole from the top down to -20.
-        let bar = revolve(&[
-            (0.0, -50.0),
-            (10.0, -50.0),
-            (10.0, 50.0),
-            (6.0, 50.0),
-            (6.0, -20.0),
-            (0.0, -20.0),
-        ]);
+        let bar = revolve(&[(0.0, -50.0), (10.0, -50.0), (10.0, 50.0), (6.0, 50.0), (6.0, -20.0), (0.0, -20.0)]);
         let solid = revolve(&[(0.0, -50.0), (10.0, -50.0), (10.0, 50.0), (0.0, 50.0)]);
         let f = Frame::about(&solid).expect("a revolve");
         let b = Revolved::of(&bar, &f).expect("readable");
         assert!(!b.solid(f.station_of(0.0), 0.0, 0.01), "the hole is air");
-        assert!(
-            !b.solid(f.station_of(50.0), 3.0, 0.01),
-            "the hole's mouth is air"
-        );
+        assert!(!b.solid(f.station_of(50.0), 3.0, 0.01), "the hole's mouth is air");
         assert!(b.solid(f.station_of(0.0), 8.0, 0.01), "the wall is steel");
-        assert!(
-            b.solid(f.station_of(-30.0), 0.0, 0.01),
-            "under the floor is steel"
-        );
+        assert!(b.solid(f.station_of(-30.0), 0.0, 0.01), "under the floor is steel");
         let s = Revolved::of(&solid, &f).expect("readable");
-        assert!(
-            s.solid(f.station_of(0.0), 0.0, 0.01),
-            "a bar with no bore is solid to the axis"
-        );
-        assert!(
-            !s.solid(f.station_of(60.0), 0.0, 0.01),
-            "past its end is air"
-        );
+        assert!(s.solid(f.station_of(0.0), 0.0, 0.01), "a bar with no bore is solid to the axis");
+        assert!(!s.solid(f.station_of(60.0), 0.0, 0.01), "past its end is air");
     }
 }

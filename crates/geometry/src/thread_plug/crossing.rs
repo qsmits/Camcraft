@@ -13,8 +13,8 @@
 //! way round: that side is an edge too, and it goes through the facets there. One hierarchy is built, over the new facets (they
 //! are few), and each other facet asks it one time.
 
-use super::PlugThread;
 use super::loops::{scale, unit};
+use super::PlugThread;
 use crate::geometry::{Point3, Triangle};
 
 /// An edge this near to a facet's plane or to one of its sides touches it, mm.
@@ -40,10 +40,7 @@ fn box_of(t: &Triangle) -> Box3 {
 }
 
 fn join(a: Box3, b: Box3) -> Box3 {
-    (
-        [0, 1, 2].map(|k| a.0[k].min(b.0[k])),
-        [0, 1, 2].map(|k| a.1[k].max(b.1[k])),
-    )
+    ([0, 1, 2].map(|k| a.0[k].min(b.0[k])), [0, 1, 2].map(|k| a.1[k].max(b.1[k])))
 }
 
 fn meet(a: &Box3, b: &Box3) -> bool {
@@ -65,11 +62,7 @@ struct Tree {
 impl Tree {
     fn build(facets: &[Triangle]) -> Self {
         let boxes: Vec<Box3> = facets.iter().map(box_of).collect();
-        let mut tree = Tree {
-            nodes: Vec::new(),
-            order: (0..facets.len()).collect(),
-            boxes,
-        };
+        let mut tree = Tree { nodes: Vec::new(), order: (0..facets.len()).collect(), boxes };
         if !facets.is_empty() {
             tree.split(0..facets.len());
         }
@@ -78,16 +71,11 @@ impl Tree {
 
     /// The depth is the logarithm of the count: each split is a median.
     fn split(&mut self, at: std::ops::Range<usize>) -> usize {
-        let whole = self.order[at.clone()]
-            .iter()
-            .map(|&i| self.boxes[i])
-            .fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), join);
+        let whole = self.order[at.clone()].iter().map(|&i| self.boxes[i]).fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), join);
         let id = self.nodes.len();
         self.nodes.push(Node::Leaf(whole, at.clone()));
         if at.len() > LEAF {
-            let axis = (0..3)
-                .max_by(|&a, &b| (whole.1[a] - whole.0[a]).total_cmp(&(whole.1[b] - whole.0[b])))
-                .unwrap_or(0);
+            let axis = (0..3).max_by(|&a, &b| (whole.1[a] - whole.0[a]).total_cmp(&(whole.1[b] - whole.0[b]))).unwrap_or(0);
             let half = at.len() / 2;
             let boxes = &self.boxes;
             let mid = |i: &usize| boxes[*i].0[axis] + boxes[*i].1[axis];
@@ -101,19 +89,12 @@ impl Tree {
 
     /// The first facet whose box meets `q` and that `hit` takes.
     fn find(&self, q: &Box3, hit: impl Fn(usize) -> bool) -> Option<usize> {
-        let mut stack = if self.nodes.is_empty() {
-            Vec::new()
-        } else {
-            vec![0]
-        };
+        let mut stack = if self.nodes.is_empty() { Vec::new() } else { vec![0] };
         while let Some(n) = stack.pop() {
             match &self.nodes[n] {
                 Node::Split(b, l, r) if meet(b, q) => stack.extend([*l, *r]),
                 Node::Leaf(b, at) if meet(b, q) => {
-                    if let Some(&i) = self.order[at.clone()]
-                        .iter()
-                        .find(|&&i| meet(&self.boxes[i], q) && hit(i))
-                    {
+                    if let Some(&i) = self.order[at.clone()].iter().find(|&&i| meet(&self.boxes[i], q) && hit(i)) {
                         return Some(i);
                     }
                 }
@@ -127,9 +108,7 @@ impl Tree {
 /// Whether the edge `p`-`q` goes through the facet `t`. A facet without an
 /// area has no plane and is crossed by nothing.
 fn pierces(p: Point3, q: Point3, t: &Triangle) -> bool {
-    let Some(n) = unit((t.b - t.a).cross(t.c - t.a)) else {
-        return false;
-    };
+    let Some(n) = unit((t.b - t.a).cross(t.c - t.a)) else { return false };
     let (dp, dq) = ((p - t.a).dot(n), (q - t.a).dot(n));
     if !(dp.min(dq) < -CONTACT_MM && dp.max(dq) > CONTACT_MM) {
         return false;
@@ -149,15 +128,9 @@ fn cross(s: &Triangle, t: &Triangle) -> bool {
 
 /// The thread of `threads` whose new facets cross a facet of `others`, or
 /// `None`. `new` are the facets that the plug of `threads` added.
-pub fn crossing<'a>(
-    threads: &[PlugThread],
-    new: &[Triangle],
-    others: impl IntoIterator<Item = &'a Triangle>,
-) -> Option<u32> {
+pub fn crossing<'a>(threads: &[PlugThread], new: &[Triangle], others: impl IntoIterator<Item = &'a Triangle>) -> Option<u32> {
     let tree = Tree::build(new);
-    let hit = others
-        .into_iter()
-        .find_map(|o| tree.find(&box_of(o), |i| cross(&new[i], o)))?;
+    let hit = others.into_iter().find_map(|o| tree.find(&box_of(o), |i| cross(&new[i], o)))?;
     // A new facet has a corner on the bore circle of its thread.
     let off = |t: &PlugThread| {
         let d = unit(t.axis_dir).unwrap_or(Point3::ZERO);
@@ -168,8 +141,5 @@ pub fn crossing<'a>(
         });
         r.into_iter().fold(f64::INFINITY, f64::min)
     };
-    threads
-        .iter()
-        .min_by(|a, b| off(a).total_cmp(&off(b)))
-        .map(|t| t.id)
+    threads.iter().min_by(|a, b| off(a).total_cmp(&off(b))).map(|t| t.id)
 }

@@ -49,10 +49,7 @@ mod tree;
 
 use std::path::PathBuf;
 
-pub use doc::{
-    UrdfDoc, UrdfGeometry, UrdfJoint, UrdfJointType, UrdfLimit, UrdfLink, UrdfOrigin, UrdfShape,
-    read_urdf,
-};
+pub use doc::{read_urdf, UrdfDoc, UrdfGeometry, UrdfJoint, UrdfJointType, UrdfLimit, UrdfLink, UrdfOrigin, UrdfShape};
 pub use load::load;
 
 /// URDF lengths are metres; the machine model is in mm.
@@ -104,14 +101,7 @@ impl UrdfAxis {
     /// travel.
     #[must_use]
     pub fn new(letter: &str, kind: AxisKind, joint: &str) -> Self {
-        Self {
-            letter: letter.to_owned(),
-            kind,
-            joint: Some(joint.to_owned()),
-            sign: 1.0,
-            zero: 0.0,
-            travel: None,
-        }
+        Self { letter: letter.to_owned(), kind, joint: Some(joint.to_owned()), sign: 1.0, zero: 0.0, travel: None }
     }
 }
 

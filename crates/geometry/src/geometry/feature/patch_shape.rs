@@ -66,11 +66,7 @@ pub fn classify_patch(tris: &[&Triangle]) -> PatchShape {
         return PatchShape::CurvedFace;
     };
     let tol = r.max(1e-3) * 0.08;
-    if r <= 1e-4
-        || pts
-            .iter()
-            .any(|[x, y]| ((x - cx).hypot(y - cy) - r).abs() > tol)
-    {
+    if r <= 1e-4 || pts.iter().any(|[x, y]| ((x - cx).hypot(y - cy) - r).abs() > tol) {
         return PatchShape::CurvedFace;
     }
 
@@ -92,11 +88,7 @@ pub fn classify_patch(tris: &[&Triangle]) -> PatchShape {
     if angular_span(&mut angles) < 0.9 * PI || !radial_sign.is_finite() || radial_sign == 0.0 {
         return PatchShape::CurvedFace;
     }
-    if radial_sign < 0.0 {
-        PatchShape::Bore
-    } else {
-        PatchShape::Cylinder
-    }
+    if radial_sign < 0.0 { PatchShape::Bore } else { PatchShape::Cylinder }
 }
 
 fn fit_circle_2d(pts: &[[f64; 2]]) -> Option<(f64, f64, f64)> {
@@ -161,11 +153,7 @@ fn tri_cross(t: &Triangle) -> [f64; 3] {
 }
 
 fn perp_basis(axis: [f64; 3]) -> ([f64; 3], [f64; 3]) {
-    let seed = if axis[2].abs() < 0.9 {
-        [0.0, 0.0, 1.0]
-    } else {
-        [1.0, 0.0, 0.0]
-    };
+    let seed = if axis[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
     let u_raw = [
         seed[1] * axis[2] - seed[2] * axis[1],
         seed[2] * axis[0] - seed[0] * axis[2],
@@ -197,11 +185,7 @@ fn jacobi_sym3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
         }
         let tau = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
         let hyp = tau.hypot(1.0);
-        let t = if tau >= 0.0 {
-            1.0 / (tau + hyp)
-        } else {
-            -1.0 / (-tau + hyp)
-        };
+        let t = if tau >= 0.0 { 1.0 / (tau + hyp) } else { -1.0 / (-tau + hyp) };
         let c = 1.0 / (1.0 + t * t).sqrt();
         let s = t * c;
         let app = a[p][p];
@@ -230,8 +214,5 @@ fn jacobi_sym3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
         (a[2][2], [v[0][2], v[1][2], v[2][2]]),
     ];
     pairs.sort_by(|x, y| x.0.total_cmp(&y.0));
-    (
-        [pairs[0].0, pairs[1].0, pairs[2].0],
-        [pairs[0].1, pairs[1].1, pairs[2].1],
-    )
+    ([pairs[0].0, pairs[1].0, pairs[2].0], [pairs[0].1, pairs[1].1, pairs[2].1])
 }

@@ -70,11 +70,7 @@ pub(super) struct Guards {
 }
 
 impl Guards {
-    pub(super) const ALL: Guards = Guards {
-        stock: true,
-        depth: true,
-        entry: true,
-    };
+    pub(super) const ALL: Guards = Guards { stock: true, depth: true, entry: true };
 }
 
 impl RestStock {
@@ -88,14 +84,9 @@ impl RestStock {
             ));
         }
         if floors.iter().any(|f| !f.z.is_finite()) {
-            return Err(GenError::Invalid(
-                "the remaining stock has a floor at a depth that is not finite".into(),
-            ));
+            return Err(GenError::Invalid("the remaining stock has a floor at a depth that is not finite".into()));
         }
-        Ok(RestStock {
-            floors,
-            film: REST_STOCK_FILM,
-        })
+        Ok(RestStock { floors, film: REST_STOCK_FILM })
     }
 
     /// The stock with its proof's resolution stated: residue thinner than
@@ -105,9 +96,7 @@ impl RestStock {
     /// counts it. Refused by name: a film that is negative or not finite.
     pub fn with_film(mut self, film: f64) -> Result<Self, GenError> {
         if !(film.is_finite() && film >= 0.0) {
-            return Err(GenError::Invalid(
-                "the remaining stock's film must be a length, zero or more".into(),
-            ));
+            return Err(GenError::Invalid("the remaining stock's film must be a length, zero or more".into()));
         }
         self.film = film;
         Ok(self)
@@ -128,10 +117,7 @@ impl RestStock {
     /// The deepest depth any floor is proved to.
     #[must_use]
     pub fn deepest(&self) -> f64 {
-        self.floors
-            .iter()
-            .map(|f| f.z)
-            .fold(f64::INFINITY, f64::min)
+        self.floors.iter().map(|f| f.z).fold(f64::INFINITY, f64::min)
     }
 
     /// [`Self::material_at`] with every guard on, for the 2D rest pocket
@@ -146,9 +132,7 @@ impl RestStock {
     /// allows (each is a bound, so their intersection is one). A depth
     /// no floor reaches is refused by name - the depth guard.
     pub(super) fn material_at(&self, z: f64, guards: Guards) -> Result<Region, GenError> {
-        let mut speaking: Vec<usize> = (0..self.floors.len())
-            .filter(|&i| self.floors[i].z <= z + Z_EPS)
-            .collect();
+        let mut speaking: Vec<usize> = (0..self.floors.len()).filter(|&i| self.floors[i].z <= z + Z_EPS).collect();
         if speaking.is_empty() {
             if guards.depth {
                 return Err(GenError::Invalid(format!(
@@ -162,11 +146,7 @@ impl RestStock {
         for i in speaking {
             let f = &self.floors[i];
             // The stock guard: where the proof could not decide, material stands.
-            let m = if guards.stock {
-                f.remaining.union(&f.uncertain)?
-            } else {
-                f.remaining.clone()
-            };
+            let m = if guards.stock { f.remaining.union(&f.uncertain)? } else { f.remaining.clone() };
             bound = Some(match bound {
                 Some(b) => b.intersect(&m)?,
                 None => m,

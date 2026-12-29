@@ -22,9 +22,7 @@
 //!   tool assembled are one record.
 //! - **Every resolver refusal is a refusal by name**, with the tool.
 
-use camcraft_tools::lathe_assembly::{
-    LatheAssemblyError, LatheNode, LatheStation, ResolvedLathe, resolve_lathe, shank_of,
-};
+use camcraft_tools::lathe_assembly::{LatheAssemblyError, LatheNode, LatheStation, ResolvedLathe, resolve_lathe, shank_of};
 use camcraft_tools::orientation;
 use camcraft_tools::tool_assembly::AssemblyNode;
 
@@ -50,16 +48,9 @@ pub(super) fn resolved(
         ));
     }
     let station = station(name, &nodes)?;
-    let lathe: Vec<LatheNode> = nodes
-        .into_iter()
-        .zip(rows)
-        .map(|(node, row)| LatheNode {
-            node,
-            body: row.lathe_body.clone(),
-        })
-        .collect();
-    let r = resolve_lathe(&lathe, station, None)
-        .map_err(|e| format!("tool '{name}': lathe assembly: {e}"))?;
+    let lathe: Vec<LatheNode> =
+        nodes.into_iter().zip(rows).map(|(node, row)| LatheNode { node, body: row.lathe_body.clone() }).collect();
+    let r = resolve_lathe(&lathe, station, None).map_err(|e| format!("tool '{name}': lathe assembly: {e}"))?;
     Ok((lathe, r))
 }
 
@@ -75,19 +66,13 @@ pub(super) fn derive(
     let refused = |e: String| format!("tool '{name}': lathe assembly: {e}");
     let p = r.params;
     let mut tool = current.clone();
-    let at = lathe
-        .iter()
-        .position(|n| n.node.component.insert().is_some());
-    if let Some(run) = at
-        .and_then(|i| rows.get(i))
-        .and_then(|row| row.running.as_ref())
-    {
+    let at = lathe.iter().position(|n| n.node.component.insert().is_some());
+    if let Some(run) = at.and_then(|i| rows.get(i)).and_then(|row| row.running.as_ref()) {
         tool.tool_material = run.tool_material;
         tool.cutting = run.cutting.clone();
     }
     tool.nose_radius = p.nose_radius;
-    tool.orientation = (orientation::default_for(ToolKind::Turning) != Some(p.orientation))
-        .then_some(p.orientation);
+    tool.orientation = (orientation::default_for(ToolKind::Turning) != Some(p.orientation)).then_some(p.orientation);
     if let Some(ic) = p.ic_mm {
         tool.diameter = ic;
     }
@@ -95,26 +80,14 @@ pub(super) fn derive(
         None
     } else {
         let pt = |v: [f64; 3]| Point3::new(v[0], v[1], v[2]);
-        let tris = r
-            .placed
-            .iter()
-            .map(|t| Triangle::new(pt(t[0]), pt(t[1]), pt(t[2])))
-            .collect();
+        let tris = r.placed.iter().map(|t| Triangle::new(pt(t[0]), pt(t[1]), pt(t[2]))).collect();
         // #3643: the bands read from the facets grow by the stack's pad
         // (a meshed body's chord deviation), so they are never smaller
         // than the steel - the same bands as the resolver's clearance.
         // The body keeps the pad, so a rebuild and the file keep it too.
-        Some(
-            crate::tool_body_lathe::build_padded(ASSEMBLY_SOURCE, r.placement, None, tris, r.pad)
-                .map_err(refused)?,
-        )
+        Some(crate::tool_body_lathe::build_padded(ASSEMBLY_SOURCE, r.placement, None, tris, r.pad).map_err(refused)?)
     };
-    Ok(Derived {
-        tool,
-        body,
-        gauge_len: 0.0,
-        seats: r.seats,
-    })
+    Ok(Derived { tool, body, gauge_len: 0.0, seats: r.seats })
 }
 
 /// Where the root sits on the lathe, by the stack's shank
@@ -125,10 +98,7 @@ fn station(name: &str, nodes: &[AssemblyNode]) -> Result<LatheStation, String> {
     }
     match shank_of(nodes) {
         Ok(s) => Ok(s.station),
-        Err(LatheAssemblyError::NeedOrientation {
-            name: root,
-            coupling,
-        }) => Err(format!(
+        Err(LatheAssemblyError::NeedOrientation { name: root, coupling }) => Err(format!(
             "tool '{name}': the root component '{root}' has the coupling {coupling} - a turning stack starts at a rectangular shank, a round boring-bar shank or a VDI sleeve with a round bore (#3643)"
         )),
         Err(e) => Err(format!("tool '{name}': lathe assembly: {e}")),

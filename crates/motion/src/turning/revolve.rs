@@ -51,8 +51,8 @@
 //! construction is our own, on the same silhouette the kernels ride.
 //! No vendor strategy consulted.
 
-use super::revolve_blade::{floor_at, push_lattice, scan_peaks};
 use crate::verify::Warning;
+use super::revolve_blade::{floor_at, push_lattice, scan_peaks};
 
 type SR = (f64, f64);
 
@@ -342,43 +342,15 @@ pub fn scan(
             let g = (e_u - floor_u).max(e_v - floor_v);
             let r = (floor_u - e_u).max(floor_v - e_v);
             if g > gouge_gate {
-                let (x, e, move_i) = if e_u - floor_u >= e_v - floor_v {
-                    (u, e_u, at_u)
-                } else {
-                    (v, e_v, at_v)
-                };
-                keep(
-                    &mut gouge,
-                    Alert {
-                        mm: g,
-                        at: (x, e),
-                        move_i,
-                    },
-                );
+                let (x, e, move_i) =
+                    if e_u - floor_u >= e_v - floor_v { (u, e_u, at_u) } else { (v, e_v, at_v) };
+                keep(&mut gouge, Alert { mm: g, at: (x, e), move_i });
             } else if r > rest_gate {
-                let (x, e, move_i) = if floor_u - e_u >= floor_v - e_v {
-                    (u, e_u, at_u)
-                } else {
-                    (v, e_v, at_v)
-                };
-                keep(
-                    &mut rest,
-                    Alert {
-                        mm: r,
-                        at: (x, e),
-                        move_i,
-                    },
-                );
+                let (x, e, move_i) =
+                    if floor_u - e_u >= floor_v - e_v { (u, e_u, at_u) } else { (v, e_v, at_v) };
+                keep(&mut rest, Alert { mm: r, at: (x, e), move_i });
             }
-            scan_peaks(
-                moves,
-                &heap,
-                (u, v),
-                (e_u, e_v),
-                clip_shell.then_some(&cap),
-                gouge_gate,
-                &mut gouge,
-            );
+            scan_peaks(moves, &heap, (u, v), (e_u, e_v), clip_shell.then_some(&cap), gouge_gate, &mut gouge);
         } else if window.is_some_and(|(w0, w1)| w0 < v && u < w1) {
             // A floor no band reached rests by the window shell -
             // the over-report law: a pass missing entirely must not
@@ -386,14 +358,11 @@ pub fn scan(
             let e = e_u.min(e_v);
             let top = cap.rest(if e_u <= e_v { u } else { v });
             if top - e > rest_gate {
-                keep(
-                    &mut rest,
-                    Alert {
-                        mm: top - e,
-                        at: (if e_u <= e_v { u } else { v }, e),
-                        move_i: nearest(moves, (u + v) * 0.5),
-                    },
-                );
+                keep(&mut rest, Alert {
+                    mm: top - e,
+                    at: (if e_u <= e_v { u } else { v }, e),
+                    move_i: nearest(moves, (u + v) * 0.5),
+                });
             }
         }
     }
@@ -453,16 +422,7 @@ pub(crate) fn judge(
 ) -> Vec<Warning> {
     let sg = segs(pts);
     let (window, lat) = lattice(pts, &moves);
-    let (gouge, rest) = scan(
-        &sg,
-        &moves,
-        window,
-        &lat,
-        (tol, gouge_tol_on(tol, excess)),
-        leave,
-        clip_shell,
-        crest,
-    );
+    let (gouge, rest) = scan(&sg, &moves, window, &lat, (tol, gouge_tol_on(tol, excess)), leave, clip_shell, crest);
     let g = gouge.as_ref().map(|a| a.mm).unwrap_or(0.0);
     let r = rest.as_ref().map(|a| a.mm).unwrap_or(0.0);
     if g <= 0.0 && r <= 0.0 {

@@ -17,8 +17,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine,
-    SetStock,
+    CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::parse_mch;
@@ -43,16 +42,8 @@ fn pocket() -> Mesh {
     let mut f = Vec::new();
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        f.push(Triangle::new(
-            Point3::new(0.0, 0.0, 12.0),
-            p(a, 12.0),
-            p(b, 12.0),
-        ));
-        f.push(Triangle::new(
-            Point3::new(0.0, 0.0, 0.0),
-            p(b, 0.0),
-            p(a, 0.0),
-        ));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, 12.0), p(a, 12.0), p(b, 12.0)));
+        f.push(Triangle::new(Point3::new(0.0, 0.0, 0.0), p(b, 0.0), p(a, 0.0)));
         f.push(Triangle::new(p(a, 0.0), p(b, 0.0), p(b, 12.0)));
         f.push(Triangle::new(p(a, 0.0), p(b, 12.0), p(a, 12.0)));
     }
@@ -68,13 +59,7 @@ fn burnout(clearance: Option<f64>) -> WireContourOp {
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Die,
-        picks: camcraft_app::path_picks::PathPicks {
-            start: vec![camcraft_app::path_picks::PathPick::xy(
-                camcraft_app::geo2d::Point2::new(0.0, 0.0),
-            )],
-            exit: Vec::new(),
-            tabs: Vec::new(),
-        },
+        picks: camcraft_app::path_picks::PathPicks { start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(0.0, 0.0))], exit: Vec::new(), tabs: Vec::new() },
         tabs: None,
         capture: false,
         both_pieces_restrained: false,
@@ -93,49 +78,23 @@ fn doc(dz: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let m = parse_mch(FIXTURE).expect("the fixture parses");
+    h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"));
     h.execute(
         &world,
-        LoadMachine::new(&world, "wire-iso.mch".into(), Some(m)).expect("mount"),
-    );
-    h.execute(
-        &world,
-        camcraft_app::commands::AddTool::new(
-            &world,
-            "EDM-W025",
-            camcraft_app::wire_tools::wire_tool(0.25),
-        )
-        .expect("wire"),
+        camcraft_app::commands::AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25))
+            .expect("wire"),
     );
     h.execute(&world, ImportModel::from_mesh("pocket", pocket()));
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 30.0,
-            dy: 30.0,
-            dz,
-        },
-        Location::default(),
-    )
-    .expect("stock");
+    let stock = SetStock::new(&world, StockShape::Box { dx: 30.0, dy: 30.0, dz }, Location::default()).expect("stock");
     h.execute(&world, stock);
     (world, h)
 }
 
 fn burn(world: &World, h: &mut History, clearance: f64) {
     let op = OpParams::WireContour(burnout(Some(clearance)));
-    let c = CreateOperation::new(
-        world,
-        "Burn1",
-        "EDM-W025",
-        SrcRef::Entity("pocket".into()),
-        op,
-    )
-    .expect("op");
+    let c = CreateOperation::new(world, "Burn1", "EDM-W025", SrcRef::Entity("pocket".into()), op).expect("op");
     h.execute(world, c);
-    h.execute(
-        world,
-        GenerateOperation::new(world, "Burn1").expect("generates"),
-    );
+    h.execute(world, GenerateOperation::new(world, "Burn1").expect("generates"));
 }
 
 fn params(world: &World) -> WireContourOp {
@@ -155,36 +114,23 @@ fn a_closing_overlap_beside_a_burnout_is_refused_by_name() {
     let (world, mut h) = doc(12.0);
     burn(&world, &mut h, 0.5);
     // The edit door: the overlap set on an existing burnout op.
-    let w = WireContourOp {
-        overlap: 1.0,
-        ..params(&world)
-    };
+    let w = WireContourOp { overlap: 1.0, ..params(&world) };
     let why = EditOperationParams::new(&world, "Burn1", OpParams::WireContour(w))
         .map(|_| ())
         .expect_err("refused at the edit door")
         .to_string();
     assert!(
-        why.contains("a closing overlap is stated with a no-core burnout")
-            && why.contains("set the overlap to 0 or turn the burnout off"),
+        why.contains("a closing overlap is stated with a no-core burnout") && why.contains("set the overlap to 0 or turn the burnout off"),
         "{why}"
     );
     // The creation door refuses the pair outright.
     let mut w = burnout(Some(0.5));
     w.overlap = 1.0;
-    let why = CreateOperation::new(
-        &world,
-        "Burn2",
-        "EDM-W025",
-        SrcRef::Entity("pocket".into()),
-        OpParams::WireContour(w),
-    )
-    .map(|_| ())
-    .expect_err("refused at creation")
-    .to_string();
-    assert!(
-        why.contains("a closing overlap is stated with a no-core burnout"),
-        "{why}"
-    );
+    let why = CreateOperation::new(&world, "Burn2", "EDM-W025", SrcRef::Entity("pocket".into()), OpParams::WireContour(w))
+        .map(|_| ())
+        .expect_err("refused at creation")
+        .to_string();
+    assert!(why.contains("a closing overlap is stated with a no-core burnout"), "{why}");
 }
 
 /// Done means: the pocket burns out with nothing to drop - judged by
@@ -205,33 +151,13 @@ fn the_burnout_posts_its_golden_with_no_slug() {
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(GOLDEN, &text).expect("write golden");
     }
-    assert_eq!(
-        text,
-        std::fs::read_to_string(GOLDEN).expect("golden present"),
-        "the burnout drifted from its golden"
-    );
+    assert_eq!(text, std::fs::read_to_string(GOLDEN).expect("golden present"), "the burnout drifted from its golden");
     let lines: Vec<&str> = text.lines().collect();
     let count = |w: &str| lines.iter().filter(|l| **l == w).count();
-    assert_eq!(
-        (count("FX-THREAD"), count("FX-CUT")),
-        (1, 1),
-        "threaded once, cut once:\n{text}"
-    );
-    let (th, cut) = (
-        lines
-            .iter()
-            .position(|l| *l == "FX-COMP-OFF")
-            .expect("comp off"),
-        lines.iter().position(|l| *l == "FX-CUT").expect("cut"),
-    );
+    assert_eq!((count("FX-THREAD"), count("FX-CUT")), (1, 1), "threaded once, cut once:\n{text}");
+    let (th, cut) = (lines.iter().position(|l| *l == "FX-COMP-OFF").expect("comp off"), lines.iter().position(|l| *l == "FX-CUT").expect("cut"));
     let moves = &lines[th + 1..cut];
-    assert!(
-        moves.len() > 40
-            && moves
-                .iter()
-                .all(|l| l.starts_with("G1 X") && !l.contains('Z') && !l.contains('F')),
-        "{text}"
-    );
+    assert!(moves.len() > 40 && moves.iter().all(|l| l.starts_with("G1 X") && !l.contains('Z') && !l.contains('F')), "{text}");
 }
 
 /// Done means: a clearance below the kerf is refused by name at the
@@ -241,42 +167,16 @@ fn the_burnout_posts_its_golden_with_no_slug() {
 fn a_clearance_below_the_kerf_is_refused_and_the_field_is_undoable() {
     let (world, mut h) = doc(12.0);
     let low = OpParams::WireContour(burnout(Some(0.1)));
-    let err = CreateOperation::new(
-        &world,
-        "Low",
-        "EDM-W025",
-        SrcRef::Entity("pocket".into()),
-        low,
-    )
-    .err()
-    .expect("refused");
-    assert!(
-        err.to_string()
-            .contains("wall clearance 0.1000 mm is below the kerf offset 0.1650 mm"),
-        "{err}"
-    );
-    let op = CreateOperation::new(
-        &world,
-        "Burn1",
-        "EDM-W025",
-        SrcRef::Entity("pocket".into()),
-        OpParams::WireContour(burnout(None)),
-    )
-    .expect("op");
+    let err = CreateOperation::new(&world, "Low", "EDM-W025", SrcRef::Entity("pocket".into()), low).err().expect("refused");
+    assert!(err.to_string().contains("wall clearance 0.1000 mm is below the kerf offset 0.1650 mm"), "{err}");
+    let op = CreateOperation::new(&world, "Burn1", "EDM-W025", SrcRef::Entity("pocket".into()), OpParams::WireContour(burnout(None))).expect("op");
     h.execute(&world, op);
     let low = EditOperationParams::new(&world, "Burn1", OpParams::WireContour(burnout(Some(0.1))));
     assert!(low.is_err(), "the edit door refuses it too");
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Burn1", OpParams::WireContour(burnout(Some(0.4))))
-            .expect("edit"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "Burn1", OpParams::WireContour(burnout(Some(0.4)))).expect("edit"));
     assert_eq!(params(&world).burnout, Some(0.4));
     let text = serde_json::to_string(&camcraft_app::project::collect(&world)).expect("json");
-    assert!(
-        text.contains("\"burnout_clearance\":0.4"),
-        "the file carries it"
-    );
+    assert!(text.contains("\"burnout_clearance\":0.4"), "the file carries it");
     let again = new_world();
     camcraft_app::project::open(&again, &text).expect("reopens");
     assert_eq!(params(&again).burnout, Some(0.4), "and reads it back");
@@ -291,17 +191,11 @@ fn a_clearance_below_the_kerf_is_refused_and_the_field_is_undoable() {
 fn a_burnout_pass_that_gouges_a_wall_blocks_the_post() {
     let (world, mut h) = doc(20.0);
     burn(&world, &mut h, 0.5);
-    let out = std::env::temp_dir().join(format!(
-        "camcraft-wire-burnout-gouge-{}.nc",
-        std::process::id()
-    ));
+    let out = std::env::temp_dir().join(format!("camcraft-wire-burnout-gouge-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let err = posting::post_script(&world, &out, cps()).expect_err("a gouging burnout never posts");
     let wrote = out.exists();
     let _ = std::fs::remove_file(&out);
-    assert!(
-        err.starts_with("post blocked") && err.contains("Burn1: wire gouge: the kerf of move"),
-        "{err}"
-    );
+    assert!(err.starts_with("post blocked") && err.contains("Burn1: wire gouge: the kerf of move"), "{err}");
     assert!(!wrote, "no NC text is written");
 }

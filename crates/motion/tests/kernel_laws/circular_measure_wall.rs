@@ -8,26 +8,16 @@ use std::f64::consts::TAU;
 /// How far the disc of radius `r` about `p` reaches along the ray of direction `u`.
 fn reach(p: [f64; 2], u: [f64; 2], r: f64) -> f64 {
     let (along, across) = (p[0] * u[0] + p[1] * u[1], p[0] * u[1] - p[1] * u[0]);
-    if across.abs() >= r {
-        f64::NEG_INFINITY
-    } else {
-        along + (r * r - across * across).sqrt()
-    }
+    if across.abs() >= r { f64::NEG_INFINITY } else { along + (r * r - across * across).sqrt() }
 }
 
 /// Over and short of the wall on 3,600 rays, from the feeds of one level.
 pub(super) fn wall_error(level: &[&Piece], j: &Job) -> (f64, f64) {
     const N: usize = 3600;
     let mut far = vec![0.0f64; N];
-    let dir: Vec<[f64; 2]> = (0..N)
-        .map(|k| (k as f64 / N as f64 * TAU).sin_cos())
-        .map(|(s, c)| [c, s])
-        .collect();
+    let dir: Vec<[f64; 2]> = (0..N).map(|k| (k as f64 / N as f64 * TAU).sin_cos()).map(|(s, c)| [c, s]).collect();
     for p in level {
-        let step = (p.xy_len() / 0.05)
-            .max(p.arc.map_or(0.0, |(_, _, s)| s.abs() / 0.002))
-            .ceil()
-            .max(1.0) as usize;
+        let step = (p.xy_len() / 0.05).max(p.arc.map_or(0.0, |(_, _, s)| s.abs() / 0.002)).ceil().max(1.0) as usize;
         for i in 0..=step {
             let q = p.at(i as f64 / step as f64);
             let d = q[0].hypot(q[1]);
@@ -42,9 +32,7 @@ pub(super) fn wall_error(level: &[&Piece], j: &Job) -> (f64, f64) {
             }
         }
     }
-    far.iter().fold((f64::MIN, f64::MIN), |(o, s), f| {
-        (o.max(f - j.wall()), s.max(j.wall() - f))
-    })
+    far.iter().fold((f64::MIN, f64::MIN), |(o, s), f| (o.max(f - j.wall()), s.max(j.wall() - f)))
 }
 
 /// The longest part of a ray from the centre (or from the hole that is open there) to the wall that no capsule of `level` covers.

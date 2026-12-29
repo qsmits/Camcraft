@@ -22,21 +22,13 @@ const _: () = assert!(
 /// The newer of `prev` and the v103 step: the last link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
-    if MAX_CHIP_LOAD_PROJECT_VERSION > prev {
-        MAX_CHIP_LOAD_PROJECT_VERSION
-    } else {
-        prev
-    }
+    if MAX_CHIP_LOAD_PROJECT_VERSION > prev { MAX_CHIP_LOAD_PROJECT_VERSION } else { prev }
 }
 
 /// The version a save writes: `below` (the version of every other step),
 /// or v103 when a tool states a maximum chip load.
 pub(super) fn written(below: u32, holds_chip_load: bool) -> u32 {
-    if holds_chip_load {
-        below.max(MAX_CHIP_LOAD_PROJECT_VERSION)
-    } else {
-        below
-    }
+    if holds_chip_load { below.max(MAX_CHIP_LOAD_PROJECT_VERSION) } else { below }
 }
 
 /// The version a loaded file reads as: the v103 step adds `max_chip_load`

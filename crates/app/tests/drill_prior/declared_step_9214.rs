@@ -22,11 +22,7 @@ use super::declared_between_9140::{held, takes};
 use super::declared_gaps_9139::stepped;
 use super::declared_over_9073::{Doc, channel, disc_at, posts, refused};
 
-const FULL: StockShape = StockShape::Box {
-    dx: 100.0,
-    dy: 40.0,
-    dz: 30.0,
-};
+const FULL: StockShape = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
 
 /// Setup1 with the stepped model, or with the full box, and its slot: Y5 to Y20
 /// over the high side, from Z30 down to Z10. Setup2 is active.
@@ -34,20 +30,13 @@ fn from_step(full: bool) -> Doc {
     let mut d = if full {
         Doc::new(30.0, None)
     } else {
-        Doc::carrying(
-            Some(stepped()),
-            StockShape::FromModel {
-                source: "blank".into(),
-            },
-            Location::default(),
-        )
+        Doc::carrying(Some(stepped()), StockShape::FromModel { source: "blank".into() }, Location::default())
     };
     d.activate("Setup1");
     if !full {
         // The model is the raw stock, and not the finished part.
         let w = &d.world;
-        d.history
-            .execute(w, SetStockSourceOnly::new(w, true).expect("raw stock"));
+        d.history.execute(w, SetStockSourceOnly::new(w, true).expect("raw stock"));
     }
     let mut slot = channel();
     if let OpParams::Slot { a, b, width, .. } = &mut slot {
@@ -66,29 +55,12 @@ fn from_step(full: bool) -> Doc {
 fn turned_disc(d: &mut Doc, cz: f64, own: bool) {
     takes(d, "Setup3", "Setup2");
     let w = &d.world;
-    d.history.execute(
-        w,
-        AlignPartToSetup::angles(w, "Setup3", [0.0, 90.0, 0.0]).expect("turn"),
-    );
+    d.history.execute(w, AlignPartToSetup::angles(w, "Setup3", [0.0, 90.0, 0.0]).expect("turn"));
     if own {
-        d.declare_at(
-            StockShape::Box {
-                dx: 30.0,
-                dy: 40.0,
-                dz: 100.0,
-            },
-            Point3::new(15.0 - cz, 0.0, cz - 50.0),
-        );
+        d.declare_at(StockShape::Box { dx: 30.0, dy: 40.0, dz: 100.0 }, Point3::new(15.0 - cz, 0.0, cz - 50.0));
     }
     let mut p = disc_at(27.0 - cz, 28.0);
-    if let OpParams::Circular {
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        ..
-    } = &mut p
-    {
+    if let OpParams::Circular { clearance_z, retract_z, top_z, bottom_z, .. } = &mut p {
         (*clearance_z, *retract_z) = (Height::fixed(cz + 65.0), Some(Height::fixed(cz + 65.0)));
         (*top_z, *bottom_z) = (Height::fixed(cz - 27.0), Height::fixed(cz - 30.0));
     }

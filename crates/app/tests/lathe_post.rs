@@ -25,8 +25,8 @@ mod common;
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, DeleteOperation, EditOperationParams, GenerateOperation, History,
-    ImportModel, LoadMachine, ReorderOperation, SelectPost, SetStock,
+    AddTool, CreateOperation, DeleteOperation, EditOperationParams, GenerateOperation, History, ImportModel,
+    LoadMachine, ReorderOperation, SelectPost, SetStock,
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
@@ -36,7 +36,7 @@ use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::post::{cnc, engine};
 use camcraft_app::posting;
 use camcraft_app::schema::{Location, PostRef};
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -65,12 +65,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -94,10 +89,7 @@ fn lathe() -> Machine {
         kind: Some("lathe".into()),
         spindle_min: Some(25.0),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         ..Default::default()
     }
 }
@@ -109,35 +101,15 @@ fn lathe() -> Machine {
 fn bar_world(meridian: &[(f64, f64)], tools: &[&str]) -> (World, History) {
     let r = meridian.iter().map(|p| p.0).fold(0.0f64, f64::max);
     let z0 = meridian.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
-    let z1 = meridian
-        .iter()
-        .map(|p| p.1)
-        .fold(f64::NEG_INFINITY, f64::max);
+    let z1 = meridian.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
     let world = new_world();
     let mut history = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, z0),
-        ..Location::default()
-    };
-    let cmd = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 2.0 * r,
-            height: z1 - z0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, z0), ..Location::default() };
+    let cmd = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 2.0 * r, height: z1 - z0 }, at);
     history.execute(&world, cmd.expect("bar stock"));
     let cmd = LoadMachine::new(&world, "lathe.mch".into(), Some(lathe()));
     history.execute(&world, cmd.expect("lathe"));
-    history.execute(
-        &world,
-        camcraft_app::commands::SelectPost::new(
-            &world,
-            camcraft_app::schema::PostRef::Named("Fanuc Lathe".into()),
-        )
-        .expect("lathe post"),
-    );
+    history.execute(&world, camcraft_app::commands::SelectPost::new(&world, camcraft_app::schema::PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
     for t in tools {
         add_tool(&world, &mut history, t);
     }
@@ -147,21 +119,12 @@ fn bar_world(meridian: &[(f64, f64)], tools: &[&str]) -> (World, History) {
 
 /// Bar in box stock with the box's base at `at`, the lathe mounted, the
 /// named tools on the rack.
-fn lathe_world_at(
-    bar: Mesh,
-    stock: (f64, f64, f64),
-    at: Location,
-    tools: &[&str],
-) -> (World, History) {
+fn lathe_world_at(bar: Mesh, stock: (f64, f64, f64), at: Location, tools: &[&str]) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
     let cmd = SetStock::new(
         &world,
-        camcraft_app::stock::StockShape::Box {
-            dx: stock.0,
-            dy: stock.1,
-            dz: stock.2,
-        },
+        camcraft_app::stock::StockShape::Box { dx: stock.0, dy: stock.1, dz: stock.2 },
         at,
     );
     history.execute(&world, cmd.expect("box stock"));
@@ -180,10 +143,7 @@ fn create(world: &World, history: &mut History, name: &str, tool: &str, params: 
         CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), params)
             .expect("create"),
     );
-    history.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    history.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = camcraft_app::model::find_by_name(world, name).expect("op");
     assert_eq!(
         camcraft_app::operation::status_of(world, &e),
@@ -199,12 +159,8 @@ fn create(world: &World, history: &mut History, name: &str, tool: &str, params: 
 /// the refusal is a post bug, not a generator one.
 fn program_of(world: &World) -> String {
     let records = posting::stream_records(world).expect("every op generated");
-    let out = engine::run(
-        LATHE_CPS,
-        &posting::machine_value(world),
-        &cnc::serialize(&records),
-    )
-    .expect("the lathe script runs");
+    let out = engine::run(LATHE_CPS, &posting::machine_value(world), &cnc::serialize(&records))
+        .expect("the lathe script runs");
     let warns: Vec<String> = records
         .iter()
         .filter_map(|r| match r {
@@ -212,10 +168,7 @@ fn program_of(world: &World) -> String {
             _ => None,
         })
         .collect();
-    assert_eq!(
-        out.warnings, warns,
-        "the lathe post refused a turning stream by name"
-    );
+    assert_eq!(out.warnings, warns, "the lathe post refused a turning stream by name");
     out.program
 }
 
@@ -224,14 +177,7 @@ fn program_of(world: &World) -> String {
 #[test]
 fn facing_posts_to_the_lathe_golden() {
     // The stage-A bar: wall r6 to z 2, neck r5 to the top, z -16..16.
-    let bar = [
-        (0.0, -16.0),
-        (6.0, -16.0),
-        (6.0, 2.0),
-        (5.0, 2.0),
-        (5.0, 16.0),
-        (0.0, 16.0),
-    ];
+    let bar = [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
     let (world, mut history) = bar_world(&bar, &["TN-1600-0R8"]);
     let params = OpParams::Facing {
         tolerance: 0.05,
@@ -245,48 +191,21 @@ fn facing_posts_to_the_lathe_golden() {
     };
     create(&world, &mut history, "F1", "TN-1600-0R8", params);
     let text = program_of(&world);
-    assert!(
-        text.contains("G18") && text.contains("G99") && text.contains("G97 S2500 M03"),
-        "{text}"
-    );
-    assert!(
-        text.contains("G50 S12000"),
-        "the machine's ceiling clamps the spindle: {text}"
-    );
+    assert!(text.contains("G18") && text.contains("G99") && text.contains("G97 S2500 M03"), "{text}");
+    assert!(text.contains("G50 S12000"), "the machine's ceiling clamps the spindle: {text}");
     assert!(text.contains("T0101"), "station and offset: {text}");
     // #630: the nose CENTRE ends on the axis, so the posted control
     // point (orientation 2, r 0.8) stands r past it - X-1.6 diameter -
     // and the last pass posts the facing plane itself, Z14, not 14 + r.
-    assert!(
-        text.contains("X-1.6 Z14. "),
-        "the pass ends with the nose centre on the axis: {text}"
-    );
-    assert!(
-        !text.contains("Z14.8"),
-        "a face at Z14 posts Z14, not the nose centre: {text}"
-    );
-    assert!(
-        text.contains("ORIENTATION 2"),
-        "the tool note names the orientation: {text}"
-    );
-    assert!(
-        !text
-            .lines()
-            .any(|l| !l.trim_start().starts_with('(') && l.contains('Y')),
-        "a lathe program has no Y word: {text}"
-    );
+    assert!(text.contains("X-1.6 Z14. "), "the pass ends with the nose centre on the axis: {text}");
+    assert!(!text.contains("Z14.8"), "a face at Z14 posts Z14, not the nose centre: {text}");
+    assert!(text.contains("ORIENTATION 2"), "the tool note names the orientation: {text}");
+    assert!(!text.lines().any(|l| !l.trim_start().starts_with('(') && l.contains('Y')), "a lathe program has no Y word: {text}");
     common::write_golden("nc/fanuc-lathe/facing.nc", &text);
 }
 
 /// The stage-B flanged bar: neck r3.5 so the rough ladder has rungs.
-const FLANGED: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, 2.0),
-    (3.5, 2.0),
-    (3.5, 16.0),
-    (0.0, 16.0),
-];
+const FLANGED: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (3.5, 2.0), (3.5, 16.0), (0.0, 16.0)];
 
 fn flanged_world() -> (World, History) {
     bar_world(&FLANGED, &["TN-1600-0R8"])
@@ -333,17 +252,11 @@ fn a_rough_moved_after_deleted_or_made_shallower_stales_its_finish() {
                 let cmd = ReorderOperation::new(&world, "R1", "S1", true);
                 history.execute(&world, cmd.expect("R1 after S1"));
             }
-            "delete" => history.execute(
-                &world,
-                DeleteOperation::new(&world, "R1").expect("delete R1"),
-            ),
+            "delete" => history.execute(&world, DeleteOperation::new(&world, "R1").expect("delete R1")),
             _ => {
                 let cmd = EditOperationParams::new(&world, "R1", rough_finish(10.0).0);
                 history.execute(&world, cmd.expect("a shallower rough"));
-                history.execute(
-                    &world,
-                    GenerateOperation::new(&world, "R1").expect("regenerate R1"),
-                );
+                history.execute(&world, GenerateOperation::new(&world, "R1").expect("regenerate R1"));
             }
         }
         let e = camcraft_app::model::find_by_name(&world, "S1").expect("op");
@@ -352,17 +265,11 @@ fn a_rough_moved_after_deleted_or_made_shallower_stales_its_finish() {
             camcraft_app::operation::OpStatus::Stale,
             "{case}: the rough ahead of S1 moved"
         );
-        let out = std::env::temp_dir().join(format!(
-            "camcraft-rough-moved-{case}-{}.nc",
-            std::process::id()
-        ));
+        let out = std::env::temp_dir().join(format!("camcraft-rough-moved-{case}-{}.nc", std::process::id()));
         let _ = std::fs::remove_file(&out);
         match posting::post_setup(&world, &out) {
             Ok(_) => panic!("{case}: a finish credited by a moved rough posted"),
-            Err(e) => assert!(
-                e.contains("regenerate"),
-                "{case}: refused, but not as stale: {e}"
-            ),
+            Err(e) => assert!(e.contains("regenerate"), "{case}: refused, but not as stale: {e}"),
         }
         assert!(!out.exists(), "a refused post writes nothing");
     }
@@ -379,19 +286,9 @@ fn profile_rough_and_finish_post_to_the_lathe_golden() {
     create(&world, &mut history, "R1", "TN-1600-0R8", rough);
     create(&world, &mut history, "S1", "TN-1600-0R8", finish);
     let text = program_of(&world);
-    assert_eq!(
-        text.matches("G97 S2500 M03").count(),
-        2,
-        "one spindle start per section: {text}"
-    );
-    assert!(
-        text.contains("F0.06"),
-        "150 mm/min at 2500 rpm is 0.06 mm/rev: {text}"
-    );
-    assert!(
-        text.contains("F0.048"),
-        "120 mm/min at 2500 rpm is 0.048 mm/rev: {text}"
-    );
+    assert_eq!(text.matches("G97 S2500 M03").count(), 2, "one spindle start per section: {text}");
+    assert!(text.contains("F0.06"), "150 mm/min at 2500 rpm is 0.06 mm/rev: {text}");
+    assert!(text.contains("F0.048"), "120 mm/min at 2500 rpm is 0.048 mm/rev: {text}");
     common::write_golden("nc/fanuc-lathe/profile_rough_finish.nc", &text);
 }
 
@@ -412,25 +309,16 @@ fn a_finish_posted_ahead_of_its_rough_is_convicted_by_name() {
     create(&world, &mut history, "P1", "TN-1600-0R8", finish);
     create(&world, &mut history, "R1", "TN-1600-0R8", rough);
     let e = camcraft_app::model::find_by_name(&world, "P1").expect("op");
-    let warns = camcraft_app::model::toolpath_of(&world, &e)
-        .expect("cache")
-        .warnings;
+    let warns = camcraft_app::model::toolpath_of(&world, &e).expect("cache").warnings;
     assert!(
-        warns
-            .iter()
-            .any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. })),
+        warns.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. })),
         "the finish ahead of its rough went unnamed: {warns:?}"
     );
     let out = std::env::temp_dir().join(format!("camcraft-finish-first-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     match posting::post_setup(&world, &out) {
         Ok(_) => panic!("a finish ahead of its rough posted"),
-        Err(e) => assert!(
-            e.contains("post blocked")
-                && e.contains("P1: Held for safety: rapid move 1 holds")
-                && e.contains("29 (Z 16.000 r 4.300 -> Z 16.000 r 6.850, mm)"),
-            "refused, but not by main's rapid law on P1: {e}"
-        ),
+        Err(e) => assert!(e.contains("post blocked") && e.contains("P1: Held for safety: rapid move 1 holds") && e.contains("29 (Z 16.000 r 4.300 -> Z 16.000 r 6.850, mm)"), "refused, but not by main's rapid law on P1: {e}"),
     }
     assert!(!out.exists(), "a refused post writes nothing");
 }
@@ -438,16 +326,7 @@ fn a_finish_posted_ahead_of_its_rough_is_convicted_by_name() {
 #[test]
 fn groove_and_part_post_to_the_lathe_golden() {
     // The stage-C grooved bar: wall r6, a 3.2-wide groove to r4.
-    let bar = [
-        (0.0, -16.0),
-        (6.0, -16.0),
-        (6.0, -6.8),
-        (4.0, -6.8),
-        (4.0, -3.6),
-        (6.0, -3.6),
-        (6.0, 28.0),
-        (0.0, 28.0),
-    ];
+    let bar = [(0.0, -16.0), (6.0, -16.0), (6.0, -6.8), (4.0, -6.8), (4.0, -3.6), (6.0, -3.6), (6.0, 28.0), (0.0, 28.0)];
     let (world, mut history) = bar_world(&bar, &["GT-0200", "GT-0300"]);
     let groove = OpParams::GrooveFinish {
         tolerance: 0.05,
@@ -470,28 +349,18 @@ fn groove_and_part_post_to_the_lathe_golden() {
         bar_advance: 30.0,
         bar_unload: true,
         bar_transfer: false,
-        inspect_tol: 0.0,
-        kerf: Default::default(),
+        inspect_tol: 0.0, kerf: Default::default(),
         picks: Default::default(),
     };
     create(&world, &mut history, "G1", "GT-0200", groove);
     create(&world, &mut history, "P1", "GT-0300", part);
     let text = program_of(&world);
-    assert!(
-        text.contains("T0101") && text.contains("T0202"),
-        "two stations: {text}"
-    );
-    assert!(
-        text.contains("(PART LOAD ADVANCE 30)") && text.contains("(PART UNLOAD)"),
-        "{text}"
-    );
+    assert!(text.contains("T0101") && text.contains("T0202"), "two stations: {text}");
+    assert!(text.contains("(PART LOAD ADVANCE 30)") && text.contains("(PART UNLOAD)"), "{text}");
     // #3452: the parting plane Z-10 is the part's end face, the 3 mm
     // kerf stands below it (Z-13..-10, CL Z-11.5); #641: the blade
     // posts its default left (-Z) corner, Z-13.
-    assert!(
-        text.contains("Z-13. ") && !text.contains("Z-11.5 "),
-        "the kerf's left corner: {text}"
-    );
+    assert!(text.contains("Z-13. ") && !text.contains("Z-11.5 "), "the kerf's left corner: {text}");
     common::write_golden("nc/fanuc-lathe/groove_part.nc", &text);
 }
 
@@ -500,33 +369,13 @@ fn an_axial_drill_posts_through_the_document_with_the_lathe_post_chosen() {
     // The in-app wiring end to end: the lathe post chosen BY NAME
     // (the picker's law), the gate run, the program written with the
     // face cycle vocabulary - and the same text locked as a golden.
-    let bar = revolve(
-        &[
-            (0.0, -20.0),
-            (10.0, -20.0),
-            (10.0, 20.0),
-            (2.05, 20.0),
-            (2.05, 10.0),
-            (0.0, 10.0),
-        ],
-        64,
-    );
+    let bar = revolve(&[(0.0, -20.0), (10.0, -20.0), (10.0, 20.0), (2.05, 20.0), (2.05, 10.0), (0.0, 10.0)], 64);
     // The bar's own envelope, z -20..20 (issue #91: the old box stood
     // z 0..44, its top 24 mm over the R plane - the rapid down to R
     // crossed declared stock).
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -20.0),
-        ..Location::default()
-    };
+    let at = Location { pos: Point3::new(0.0, 0.0, -20.0), ..Location::default() };
     let (world, mut history) = lathe_world_at(bar, (24.0, 24.0, 40.0), at, &["DR-0400"]);
-    let hole = Hole {
-        xy: Point2::new(0.0, 0.0),
-        radius: 2.05,
-        entry_z: 20.0,
-        floor_z: 10.0,
-        through: false,
-        stepped: false,
-    };
+    let hole = Hole { xy: Point2::new(0.0, 0.0), radius: 2.05, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false };
     let params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -541,42 +390,24 @@ fn an_axial_drill_posts_through_the_document_with_the_lathe_post_chosen() {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     };
     create(&world, &mut history, "AX1", "DR-0400", params);
     history.execute(
         &world,
         SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("a registry name"),
     );
-    assert!(
-        posting::post_label(&world).contains("Fanuc Lathe"),
-        "{}",
-        posting::post_label(&world)
-    );
+    assert!(posting::post_label(&world).contains("Fanuc Lathe"), "{}", posting::post_label(&world));
     let path = std::env::temp_dir().join(format!("camcraft-lathe-post-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&path);
     posting::post_setup(&world, &path).expect("a clean lathe hole posts through the gate");
     let text = std::fs::read_to_string(&path).expect("written");
     let _ = std::fs::remove_file(&path);
-    assert!(
-        text.contains("G83 Z10. "),
-        "the face drilling cycle to the floor: {text}"
-    );
-    assert!(
-        text.contains("G00 X0. Z"),
-        "the positioning rapid ahead of the cycle: {text}"
-    );
+    assert!(text.contains("G83 Z10. "), "the face drilling cycle to the floor: {text}");
+    assert!(text.contains("G00 X0. Z"), "the positioning rapid ahead of the cycle: {text}");
     assert!(text.contains("G80"), "the cycle cancels: {text}");
-    assert!(
-        !text.contains("G81") && !text.contains("G98"),
-        "no mill cycle words: {text}"
-    );
-    assert_eq!(
-        text,
-        program_of(&world),
-        "the gated program is the stream's own translation"
-    );
+    assert!(!text.contains("G81") && !text.contains("G98"), "no mill cycle words: {text}");
+    assert_eq!(text, program_of(&world), "the gated program is the stream's own translation");
     common::write_golden("nc/fanuc-lathe/axial_drill.nc", &text);
 }
 
@@ -591,10 +422,7 @@ fn the_registry_lists_the_lathe_post_by_kind() {
     assert!(posting::post_serves("Fanuc", Kind::Mill));
     assert!(posting::post_serves("Fanuc", Kind::MillTurn));
     assert!(!posting::post_serves("Fanuc", Kind::Lathe));
-    assert_eq!(
-        posting::default_post_for(Kind::Lathe),
-        PostRef::Named("Fanuc Lathe".into())
-    );
+    assert_eq!(posting::default_post_for(Kind::Lathe), PostRef::Named("Fanuc Lathe".into()));
     assert_eq!(posting::default_post_for(Kind::Mill), PostRef::Builtin);
     assert_eq!(posting::default_post_for(Kind::MillTurn), PostRef::Builtin);
     // The picker's seam: a named choice the registry knows is accepted.

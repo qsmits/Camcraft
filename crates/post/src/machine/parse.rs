@@ -30,19 +30,13 @@ pub(super) fn mm_factor(units: Option<&serde_json::Value>) -> Result<f64, String
     let length = match units {
         None | Some(Value::Null) => return Ok(1.0),
         Some(Value::Object(u)) => u.get("length"),
-        Some(other) => {
-            return Err(format!(
-                "machine file: kinematics.default.units must be an object, not {other}"
-            ));
-        }
+        Some(other) => return Err(format!("machine file: kinematics.default.units must be an object, not {other}")),
     };
     match length {
         None | Some(Value::Null) => Ok(1.0),
         Some(Value::String(w)) if w == "mm" => Ok(1.0),
         Some(Value::String(w)) if w == "inch" || w == "inches" => Ok(25.4),
-        Some(other) => Err(format!(
-            "machine file: kinematics.default.units.length must be mm or inch, not {other}"
-        )),
+        Some(other) => Err(format!("machine file: kinematics.default.units.length must be mm or inch, not {other}")),
     }
 }
 
@@ -60,10 +54,7 @@ fn arc_tolerance(v: &serde_json::Value, f: f64) -> Result<Option<f64>, String> {
         match v.pointer(at) {
             None | Some(serde_json::Value::Null) => {}
             Some(x) => {
-                return x
-                    .as_f64()
-                    .map(|t| Some(t * f))
-                    .ok_or_else(|| format!("machine file: {name} must be a length, not {x}"));
+                return x.as_f64().map(|t| Some(t * f)).ok_or_else(|| format!("machine file: {name} must be a length, not {x}"));
             }
         }
     }
@@ -116,8 +107,7 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
     m.operator_side = super::operator_side::parse(&v)?; // #2632
 
     // #828: the spindle mount and the default holder, refused by name.
-    let (mount, holder) =
-        super::tooling::parse_tooling(&v, holders).map_err(|e| format!("machine file: {e}"))?;
+    let (mount, holder) = super::tooling::parse_tooling(&v, holders).map_err(|e| format!("machine file: {e}"))?;
     m.spindle_mount = mount;
     m.default_holder = holder;
     m.reserved_tools = super::reservations::parse(&v).map_err(|e| format!("machine file: {e}"))?;
@@ -133,8 +123,7 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         }
     };
 
-    m.post = super::post_name::parse_post_name(&v)
-        .map_err(|e| format!("machine file: controller.post: {e}"))?;
+    m.post = super::post_name::parse_post_name(&v).map_err(|e| format!("machine file: controller.post: {e}"))?;
 
     let kine = v.pointer("/kinematics/default/parts");
     let f = mm_factor(v.pointer("/kinematics/default/units"))?;
@@ -145,16 +134,12 @@ pub fn parse_mch_with(text: &str, holders: Option<super::HolderLookup>) -> Resul
         Some(x) => match x.as_f64().map(|t| t * f) {
             Some(t) if t.is_finite() && t > 0.0 => Some(t),
             _ => {
-                return Err(format!(
-                    "machine file: controller.path_tolerance must be a length above 0, not {x}"
-                ));
+                return Err(format!("machine file: controller.path_tolerance must be a length above 0, not {x}"));
             }
         },
     };
     // #131: keep the stated unit for the posts (the numbers stay mm).
-    let length = v
-        .pointer("/kinematics/default/units/length")
-        .and_then(|u| u.as_str());
+    let length = v.pointer("/kinematics/default/units/length").and_then(|u| u.as_str());
     if matches!(length, Some("inch" | "inches")) {
         m.units = Some("inch".to_owned());
     }
@@ -187,3 +172,4 @@ fn text_of(v: Option<&serde_json::Value>) -> String {
 pub(super) fn scale(v: Option<f64>, f: f64) -> Option<f64> {
     v.map(|x| x * f)
 }
+

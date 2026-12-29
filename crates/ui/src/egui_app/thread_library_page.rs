@@ -8,7 +8,7 @@
 //! material or text.
 
 use camcraft_app::thread_library::{
-    ThreadEntry, ThreadSeries, ThreadSide, ThreadSpec, compute_values, threads_in_series,
+    compute_values, threads_in_series, ThreadEntry, ThreadSeries, ThreadSide, ThreadSpec,
 };
 use camcraft_app::tools::{Tool, ToolKind};
 
@@ -107,9 +107,7 @@ pub(super) fn rows(
         match series_from_index(s_idx) {
             None => *thread_spec = None,
             Some(series) => {
-                let side = thread_spec
-                    .as_ref()
-                    .map_or(ThreadSide::External, |s| s.side);
+                let side = thread_spec.as_ref().map_or(ThreadSide::External, |s| s.side);
                 if let Some(&first) = threads_in_series(series).first() {
                     apply_entry(first, side, angle, pitch, depth, thread_spec);
                 }
@@ -121,10 +119,7 @@ pub(super) fn rows(
         let entries = threads_in_series(current.series);
         let names: Vec<&str> = entries.iter().map(|e| e.designation).collect();
         // The library's own spelling: a file can hold "m20 x 2.5".
-        let mut e_idx = entries
-            .iter()
-            .position(|e| e.designation == current.designation)
-            .unwrap_or(0);
+        let mut e_idx = entries.iter().position(|e| e.designation == current.designation).unwrap_or(0);
         let prev_e_idx = e_idx;
         prop_row(ui, "Thread size", |ui| {
             combo(ui, "threading.library_size", &mut e_idx, &names);
@@ -132,9 +127,7 @@ pub(super) fn rows(
         if e_idx != prev_e_idx
             && let Some(&picked) = entries.get(e_idx)
         {
-            let side = thread_spec
-                .as_ref()
-                .map_or(ThreadSide::External, |s| s.side);
+            let side = thread_spec.as_ref().map_or(ThreadSide::External, |s| s.side);
             apply_entry(picked, side, angle, pitch, depth, thread_spec);
         }
 
@@ -145,10 +138,7 @@ pub(super) fn rows(
                     ui,
                     "Thread side",
                     &mut spec.side,
-                    &[
-                        Seg::new(ThreadSide::Internal, "Internal"),
-                        Seg::new(ThreadSide::External, "External"),
-                    ],
+                    &[Seg::new(ThreadSide::Internal, "Internal"), Seg::new(ThreadSide::External, "External")],
                     Look::Fill,
                 );
             });
@@ -184,18 +174,11 @@ pub(super) fn rows(
                 };
                 hint(ui, &note);
             }
-            prop_row(ui, "Major diameter", |ui| {
-                num(ui, u, &mut spec.major_diameter)
-            });
-            prop_row(ui, "Minor diameter", |ui| {
-                num(ui, u, &mut spec.minor_diameter)
-            });
+            prop_row(ui, "Major diameter", |ui| num(ui, u, &mut spec.major_diameter));
+            prop_row(ui, "Minor diameter", |ui| num(ui, u, &mut spec.minor_diameter));
         }
     } else {
-        hint(
-            ui,
-            "manual pitch and depth; choose a metric or unified series to fill from the standard tables",
-        );
+        hint(ui, "manual pitch and depth; choose a metric or unified series to fill from the standard tables");
     }
 
     if thread_spec.as_ref().is_some_and(ThreadSpec::is_unified) {
@@ -210,22 +193,13 @@ pub(super) fn rows(
             *pitch = camcraft_app::thread_library::math::MM_PER_INCH / tpi;
         }
         pitch_fit_warning(ui, tool, *pitch, tolerance);
-        hint(
-            ui,
-            "threads per inch for unified threads - editable after selection",
-        );
+        hint(ui, "threads per inch for unified threads - editable after selection");
     } else {
         prop_row(ui, "Pitch", |ui| num(ui, u, pitch));
         pitch_fit_warning(ui, tool, *pitch, tolerance);
-        hint(
-            ui,
-            "axis travel per turn - the thread's own number, and the lattice the passes walk along",
-        );
+        hint(ui, "axis travel per turn - the thread's own number, and the lattice the passes walk along");
     }
 
     prop_row(ui, "Depth", |ui| num(ui, u, depth));
-    hint(
-        ui,
-        "radial depth of the groove, crest to root - the deepest rung stands this far under the turned skin",
-    );
+    hint(ui, "radial depth of the groove, crest to root - the deepest rung stands this far under the turned skin");
 }

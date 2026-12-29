@@ -93,9 +93,7 @@ pub fn stock_axis_of(rot: [f64; 4]) -> (StockAxis, [f64; 3]) {
 /// and turns nothing. Zero for a turn that is not a number.
 #[must_use]
 pub fn angles_deg_of(rot: [f64; 4]) -> [f64; 3] {
-    let Some(q) = normalize_quat(rot) else {
-        return [0.0; 3];
-    };
+    let Some(q) = normalize_quat(rot) else { return [0.0; 3] };
     let (roll, pitch, yaw) = quat_to_euler(q);
     let clean = |r: f64| {
         let d = (r.to_degrees() * 1e9).round() / 1e9;
@@ -125,11 +123,7 @@ mod tests {
             assert!(close(quat_rotate_point(q, z), want), "{axis:?}");
             assert_eq!(stock_axis_of(q), (axis, [0.0; 3]), "{axis:?} reads back");
             let neg = q.map(|c| -c);
-            assert_eq!(
-                stock_axis_of(neg).0,
-                axis,
-                "{axis:?}: the other sign is the same turn"
-            );
+            assert_eq!(stock_axis_of(neg).0, axis, "{axis:?}: the other sign is the same turn");
         }
     }
 
@@ -138,23 +132,10 @@ mod tests {
         let q = stock_axis_rot(StockAxis::Custom, [30.0, 20.0, 10.0]).expect("finite");
         let (axis, a) = stock_axis_of(q);
         assert_eq!(axis, StockAxis::Custom);
-        assert!(
-            (a[0] - 30.0).abs() < 1e-6 && (a[1] - 20.0).abs() < 1e-6 && (a[2] - 10.0).abs() < 1e-6,
-            "{a:?}"
-        );
+        assert!((a[0] - 30.0).abs() < 1e-6 && (a[1] - 20.0).abs() < 1e-6 && (a[2] - 10.0).abs() < 1e-6, "{a:?}");
         // A pure yaw (the old page's only turn) reads back as Custom yaw.
-        assert_eq!(
-            stock_axis_of(crate::geometry::quat_from_yaw(30f64.to_radians())).0,
-            StockAxis::Custom
-        );
-        assert_eq!(
-            stock_axis_rot(StockAxis::Custom, [f64::NAN, 0.0, 0.0]),
-            None
-        );
-        assert_eq!(
-            stock_axis_of([0.0; 4]),
-            (StockAxis::Z, [0.0; 3]),
-            "garbage reads as upright, never a panic"
-        );
+        assert_eq!(stock_axis_of(crate::geometry::quat_from_yaw(30f64.to_radians())).0, StockAxis::Custom);
+        assert_eq!(stock_axis_rot(StockAxis::Custom, [f64::NAN, 0.0, 0.0]), None);
+        assert_eq!(stock_axis_of([0.0; 4]), (StockAxis::Z, [0.0; 3]), "garbage reads as upright, never a panic");
     }
 }

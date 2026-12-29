@@ -31,9 +31,7 @@ pub(super) fn signed_area(pts: &[Point2]) -> f64 {
     let n = pts.len();
     let mut s = 0.0;
     for i in 0..n {
-        let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n)) else {
-            continue;
-        };
+        let (Some(a), Some(b)) = (pts.get(i), pts.get((i + 1) % n)) else { continue };
         s += a.x * b.y - b.x * a.y;
     }
     0.5 * s
@@ -55,13 +53,7 @@ fn cross(a: Point2, b: Point2) -> f64 {
 /// on opposite sides (a shoulder, a corner step, a plain top face).
 /// `bosses` counts the inner rings that stand up out of the floor;
 /// `holes` the rest (a hole through the floor is no boss).
-pub(super) fn classify(
-    model: &str,
-    floor: FaceId,
-    f: Floor,
-    bosses: usize,
-    holes: usize,
-) -> Option<Pocket> {
+pub(super) fn classify(model: &str, floor: FaceId, f: Floor, bosses: usize, holes: usize) -> Option<Pocket> {
     let n = f.ring.len();
     let closed = f.wall.iter().all(|w| *w);
     if !closed && !opposed_walls(&f) {
@@ -105,12 +97,8 @@ fn inward(f: &Floor, i: usize) -> Option<Point2> {
 }
 
 fn opposed_walls(f: &Floor) -> bool {
-    let dirs: Vec<Point2> = (0..f.ring.len())
-        .filter(|&i| f.wall.get(i) == Some(&true))
-        .filter_map(|i| inward(f, i))
-        .collect();
-    dirs.iter()
-        .any(|a| dirs.iter().any(|b| dot(*a, *b) < OPPOSED))
+    let dirs: Vec<Point2> = (0..f.ring.len()).filter(|&i| f.wall.get(i) == Some(&true)).filter_map(|i| inward(f, i)).collect();
+    dirs.iter().any(|a| dirs.iter().any(|b| dot(*a, *b) < OPPOSED))
 }
 
 /// Each run of wall-less spans, as the segment from its first vertex to
@@ -150,9 +138,7 @@ fn min_corner(f: &Floor) -> Option<f64> {
         if f.wall.get(prev) != Some(&true) || f.wall.get(i) != Some(&true) {
             continue;
         }
-        let (Some(&a), Some(&b), Some(&c)) =
-            (f.ring.get(prev), f.ring.get(i), f.ring.get((i + 1) % n))
-        else {
+        let (Some(&a), Some(&b), Some(&c)) = (f.ring.get(prev), f.ring.get(i), f.ring.get((i + 1) % n)) else {
             continue;
         };
         let (e1, e2) = (sub(b, a), sub(c, b));
@@ -164,8 +150,7 @@ fn min_corner(f: &Floor) -> Option<f64> {
             0.0
         } else {
             let chord = sub(c, a);
-            e1.x.hypot(e1.y) * e2.x.hypot(e2.y) * chord.x.hypot(chord.y)
-                / (2.0 * cross(e1, e2).abs())
+            e1.x.hypot(e1.y) * e2.x.hypot(e2.y) * chord.x.hypot(chord.y) / (2.0 * cross(e1, e2).abs())
         };
         if r.is_finite() {
             best = Some(best.map_or(r, |b| b.min(r)));
@@ -180,9 +165,7 @@ fn min_rect(pts: &[Point2]) -> Option<(Point2, Point2, f64, f64)> {
     let n = pts.len();
     let mut best: Option<(f64, Point2, Point2, f64, f64)> = None;
     for i in 0..n {
-        let (Some(&a), Some(&b)) = (pts.get(i), pts.get((i + 1) % n)) else {
-            continue;
-        };
+        let (Some(&a), Some(&b)) = (pts.get(i), pts.get((i + 1) % n)) else { continue };
         let d = sub(b, a);
         let len = d.x.hypot(d.y);
         if !(len > 1e-9 && len.is_finite()) {
@@ -190,12 +173,7 @@ fn min_rect(pts: &[Point2]) -> Option<(Point2, Point2, f64, f64)> {
         }
         let u = Point2::new(d.x / len, d.y / len);
         let v = Point2::new(-u.y, u.x);
-        let (mut u0, mut u1, mut v0, mut v1) = (
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-        );
+        let (mut u0, mut u1, mut v0, mut v1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
         for p in pts {
             let (pu, pv) = (dot(*p, u), dot(*p, v));
             u0 = u0.min(pu);
@@ -210,11 +188,7 @@ fn min_rect(pts: &[Point2]) -> Option<(Point2, Point2, f64, f64)> {
         let (cu, cv) = (0.5 * (u0 + u1), 0.5 * (v0 + v1));
         let c = Point2::new(u.x * cu + v.x * cv, u.y * cu + v.y * cv);
         let (lu, lv) = (u1 - u0, v1 - v0);
-        best = Some(if lu >= lv {
-            (area, c, u, lu, lv)
-        } else {
-            (area, c, v, lv, lu)
-        });
+        best = Some(if lu >= lv { (area, c, u, lu, lv) } else { (area, c, v, lv, lu) });
     }
     best.map(|(_, c, u, l, w)| (c, u, l, w))
 }
@@ -264,23 +238,13 @@ fn slot_of(f: &Floor, bosses: usize) -> Option<SlotShape> {
             return None;
         }
         let sign = if e == 0 { -1.0 } else { 1.0 };
-        let cap = Point2::new(
-            c.x + u.x * sign * 0.5 * (l - w),
-            c.y + u.y * sign * 0.5 * (l - w),
-        );
+        let cap = Point2::new(c.x + u.x * sign * 0.5 * (l - w), c.y + u.y * sign * 0.5 * (l - w));
         let round_tol = (0.02 * w).max(0.01);
         let end = if ws.iter().all(|x| !*x) {
             SlotEnd::Open
         } else if ws.iter().all(|x| *x) {
-            let round = verts
-                .get(e)?
-                .iter()
-                .all(|p| (sub(*p, cap).x.hypot(sub(*p, cap).y) - 0.5 * w).abs() <= round_tol);
-            if round {
-                SlotEnd::Round
-            } else {
-                SlotEnd::Square
-            }
+            let round = verts.get(e)?.iter().all(|p| (sub(*p, cap).x.hypot(sub(*p, cap).y) - 0.5 * w).abs() <= round_tol);
+            if round { SlotEnd::Round } else { SlotEnd::Square }
         } else {
             return None;
         };

@@ -13,9 +13,7 @@ pub(super) fn tol_of(opts: &NcSimOptions) -> Result<f64, NcSimError> {
     if tol.is_finite() && tol > 0.0 {
         Ok(tol)
     } else {
-        Err(NcSimError::Refused(format!(
-            "the simulation tolerance must be a positive number, not {tol}"
-        )))
+        Err(NcSimError::Refused(format!("the simulation tolerance must be a positive number, not {tol}")))
     }
 }
 

@@ -13,9 +13,7 @@ fn machine() -> Value {
 }
 
 fn section(op: &str, rough: &str, skim: Option<&str>) -> String {
-    let skim = skim
-        .map(|s| format!("PARAM EdmCondition {s}\n"))
-        .unwrap_or_default();
+    let skim = skim.map(|s| format!("PARAM EdmCondition {s}\n")).unwrap_or_default();
     format!("PARAM OperationName {op}\nPARAM EdmCondition {rough}\nSECTION\n{skim}ENDSECTION\n")
 }
 
@@ -27,25 +25,10 @@ fn of(stream: &str, mch: &Value) -> Vec<String> {
 /// condition rides before SECTION, the skim's inside it.
 #[test]
 fn each_operation_names_its_own_example_rows() {
-    let stream = [
-        section("Die1", "C110", None),
-        section("Die2", "C210", None),
-        section("Die3", "C210", Some("S31")),
-    ]
-    .concat();
+    let stream = [section("Die1", "C110", None), section("Die2", "C210", None), section("Die3", "C210", Some("S31"))].concat();
     let got = of(&stream, &machine());
-    let heads: Vec<&str> = got
-        .iter()
-        .map(|n| n.split(" of the machine file").next().unwrap_or_default())
-        .collect();
-    assert_eq!(
-        heads,
-        [
-            "operation Die1: uses EXAMPLE condition C110",
-            "operation Die3: uses EXAMPLE condition S31"
-        ],
-        "{got:?}"
-    );
+    let heads: Vec<&str> = got.iter().map(|n| n.split(" of the machine file").next().unwrap_or_default()).collect();
+    assert_eq!(heads, ["operation Die1: uses EXAMPLE condition C110", "operation Die3: uses EXAMPLE condition S31"], "{got:?}");
 }
 
 /// No table, an id the table does not hold, and a row selected twice by
@@ -54,8 +37,5 @@ fn each_operation_names_its_own_example_rows() {
 fn no_table_and_unknown_ids_give_none_and_a_repeat_gives_one() {
     assert!(of(&section("Die1", "C110", None), &json!({})).is_empty());
     assert!(of(&section("Die1", "C999", None), &machine()).is_empty());
-    assert_eq!(
-        of(&section("Die1", "C110", Some("C110")), &machine()).len(),
-        1
-    );
+    assert_eq!(of(&section("Die1", "C110", Some("C110")), &machine()).len(), 1);
 }

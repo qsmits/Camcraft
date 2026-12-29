@@ -30,7 +30,7 @@ use super::probe::{Atom, Frame};
 use super::solid_index::SolidIndex;
 use super::warning::EnvelopeUnjudgedWhy;
 
-use crate::cl::{Move, axis_to_angles, normalize_axis};
+use crate::cl::{axis_to_angles, normalize_axis, Move};
 use crate::geometry::Point3;
 
 /// The most intervals one leaning move may be cut into.
@@ -43,9 +43,7 @@ fn pose_of(p: Pose) -> Option<[f64; 3]> {
 }
 
 fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
-    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
-        .clamp(-1.0, 1.0)
-        .acos()
+    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0).acos()
 }
 
 /// Does the cutter (`atoms`, from its tip) gouge the solid over the
@@ -81,18 +79,10 @@ pub(super) fn leaning_hits(
         return Err(EnvelopeUnjudgedWhy::Unjudgeable);
     };
     // The reach of the stack: the farthest point of any atom from the tip.
-    let reach = atoms
-        .iter()
-        .map(|a| a.z1.hypot(a.rho_max()))
-        .fold(0.0, f64::max);
+    let reach = atoms.iter().map(|a| a.z1.hypot(a.rho_max())).fold(0.0, f64::max);
     let travel = (m.to - m.from).dot(m.to - m.from).sqrt();
     let rate = midpose::letter_rate(a0, a1);
-    if !(reach.is_finite()
-        && travel.is_finite()
-        && rate.is_finite()
-        && allow.is_finite()
-        && allow > 0.0)
-    {
+    if !(reach.is_finite() && travel.is_finite() && rate.is_finite() && allow.is_finite() && allow > 0.0) {
         return Err(EnvelopeUnjudgedWhy::Unjudgeable);
     }
     let (la, lb) = (axis_to_angles(a0), axis_to_angles(a1));
@@ -115,9 +105,7 @@ pub(super) fn leaning_hits(
         let (t0, t1) = (i as f64 / n as f64, (i + 1) as f64 / n as f64);
         let mid = midpose::pose(la, lb, (t0 + t1) * 0.5);
         let (e0, e1) = (midpose::pose(la, lb, t0), midpose::pose(la, lb, t1));
-        let swing = angle(mid, e0)
-            .max(angle(mid, e1))
-            .max(0.5 * rate / n as f64);
+        let swing = angle(mid, e0).max(angle(mid, e1)).max(0.5 * rate / n as f64);
         let tight = allow - swing * reach;
         if !(swing.is_finite() && tight > 0.0) {
             return Err(EnvelopeUnjudgedWhy::Unjudgeable);
@@ -125,28 +113,8 @@ pub(super) fn leaning_hits(
         let (p0, p1) = (at(t0), at(t1));
         let frame = Frame::new(p0, Some(mid));
         let hit = match posed_erode::eroded(atoms, tight) {
-            Some(core) => model.hits(
-                &frame,
-                frame.local(p1),
-                &core,
-                0.0,
-                0.0,
-                &[],
-                &[],
-                false,
-                &[],
-            ),
-            None => model.hits(
-                &frame,
-                frame.local(p1),
-                atoms,
-                tight,
-                0.0,
-                &[],
-                &[],
-                false,
-                &[],
-            ),
+            Some(core) => model.hits(&frame, frame.local(p1), &core, 0.0, 0.0, &[], &[], false, &[]),
+            None => model.hits(&frame, frame.local(p1), atoms, tight, 0.0, &[], &[], false, &[]),
         };
         // #8197: the converse depth, a point of the cutter in the part. Its
         // true pose too stands within `swing * reach` of the middle one.

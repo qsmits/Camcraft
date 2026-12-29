@@ -5,9 +5,9 @@
 //! "Stage 2: Guide curves"; the helix of a thread or a helical bore as in
 //! the machine-tool handbooks (one turn for each pitch of descent).
 
-use crate::KERNEL_TOL;
 use crate::frame::{Positive, Spot};
 use crate::verdict::{Refusal, Stage};
+use crate::KERNEL_TOL;
 
 /// What the rings are offset from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -30,10 +30,7 @@ pub struct Circle {
 
 impl Circle {
     pub fn new(center: crate::Point2, radius: f64) -> Result<Self, Refusal> {
-        Ok(Self {
-            center: Spot::new(Stage::Guide, center)?,
-            radius: Positive::new(Stage::Guide, radius)?,
-        })
+        Ok(Self { center: Spot::new(Stage::Guide, center)?, radius: Positive::new(Stage::Guide, radius)? })
     }
     #[must_use]
     pub fn center(&self) -> crate::Point2 {
@@ -75,26 +72,14 @@ impl RingsChoice {
     /// With `circle`, the rings are exact circles about its centre and
     /// `circle` is the boundary of the cutter-centre area of the hole: ring
     /// `k` has the radius `circle.radius() - first_offset - k * stepover`.
-    pub fn new(
-        reference: RingRef,
-        first_offset: f64,
-        stepover: f64,
-        circle: Option<Circle>,
-        count: Option<u32>,
-    ) -> Result<Self, Refusal> {
+    pub fn new(reference: RingRef, first_offset: f64, stepover: f64, circle: Option<Circle>, count: Option<u32>) -> Result<Self, Refusal> {
         if !first_offset.is_finite() {
             return Err(Refusal::new(Stage::Recipe, BAD_OFFSET));
         }
         if count == Some(0) {
             return Err(Refusal::new(Stage::Recipe, ZERO_COUNT));
         }
-        Ok(Self {
-            reference,
-            first_offset,
-            stepover: Positive::new(Stage::Recipe, stepover)?,
-            circle,
-            count,
-        })
+        Ok(Self { reference, first_offset, stepover: Positive::new(Stage::Recipe, stepover)?, circle, count })
     }
     #[must_use]
     pub fn reference(&self) -> RingRef {
@@ -132,11 +117,7 @@ impl RowsChoice {
         if !angle.is_finite() {
             return Err(Refusal::new(Stage::Recipe, BAD_OFFSET));
         }
-        Ok(Self {
-            angle,
-            stepover: Positive::new(Stage::Recipe, stepover)?,
-            closing_ring,
-        })
+        Ok(Self { angle, stepover: Positive::new(Stage::Recipe, stepover)?, closing_ring })
     }
     #[must_use]
     pub fn angle(&self) -> f64 {
@@ -160,11 +141,7 @@ pub struct TraceOffset(f64);
 
 impl TraceOffset {
     pub fn new(offset: f64) -> Result<Self, Refusal> {
-        if offset.is_finite() {
-            Ok(Self(offset))
-        } else {
-            Err(Refusal::new(Stage::Recipe, BAD_OFFSET))
-        }
+        if offset.is_finite() { Ok(Self(offset)) } else { Err(Refusal::new(Stage::Recipe, BAD_OFFSET)) }
     }
     #[must_use]
     pub fn get(self) -> f64 {
@@ -196,21 +173,12 @@ impl HelixChoice {
     /// Refused for a pitch or a drop that is not a positive finite number,
     /// or more than [`MAX_TURNS`] turns.
     pub fn new(circle: Circle, pitch: f64, drop: f64, hand: Hand) -> Result<Self, Refusal> {
-        let (pitch, drop) = (
-            Positive::new(Stage::Recipe, pitch)?,
-            Positive::new(Stage::Recipe, drop)?,
-        );
+        let (pitch, drop) = (Positive::new(Stage::Recipe, pitch)?, Positive::new(Stage::Recipe, drop)?);
         let turns = drop.get() / pitch.get();
         if !turns.is_finite() || turns > MAX_TURNS {
-            return Err(Refusal::new(Stage::Recipe, TOO_MANY_TURNS)
-                .fix("use a larger pitch or a smaller depth"));
+            return Err(Refusal::new(Stage::Recipe, TOO_MANY_TURNS).fix("use a larger pitch or a smaller depth"));
         }
-        Ok(Self {
-            circle,
-            pitch,
-            drop,
-            hand,
-        })
+        Ok(Self { circle, pitch, drop, hand })
     }
     #[must_use]
     pub fn circle(&self) -> Circle {

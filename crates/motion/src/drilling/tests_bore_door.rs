@@ -17,18 +17,12 @@ fn bore_door_refuses_a_tool_that_will_not_enter() {
     assert!(format!("{e:?}").contains("will not enter"), "{e:?}");
     // Inside the FIT_TOL band is snap noise, not a wrong tool: silent.
     let snug = [hole((10.0, 10.0), 3.9995, 10.0, 4.0, false)];
-    assert!(
-        drill(&params(&tool, &snug)).is_ok(),
-        "the fit band stays silent"
-    );
+    assert!(drill(&params(&tool, &snug)).is_ok(), "the fit band stays silent");
     // Auto routes a Bore-kind tool to the same cycle, so the door reads
     // the answer, not just the user's word.
     let mut p = params(&tool, &wall);
     p.cycle = CycleChoice::Auto;
-    assert!(
-        drill(&p).is_err(),
-        "the Auto answer reads the tool; the door reads the answer"
-    );
+    assert!(drill(&p).is_err(), "the Auto answer reads the tool; the door reads the answer");
 }
 
 #[test]
@@ -47,8 +41,5 @@ fn bore_refuses_a_stepped_hole_a_drill_does_not() {
     // The very same hole list drills honest: the ring is another
     // operation's promise (recognize.rs's merge law, M5.0 words).
     let emt = drill_tool(8.0);
-    assert!(
-        drill(&params(&emt, &counter)).is_ok(),
-        "a drill cycle owes nothing to the ring"
-    );
+    assert!(drill(&params(&emt, &counter)).is_ok(), "a drill cycle owes nothing to the ring");
 }

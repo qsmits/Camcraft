@@ -14,31 +14,21 @@ use camcraft_app::schema::Operation;
 use crate::state::{CommandKind, State};
 
 use super::super::layout::{button, kit_button, list_row};
-use super::super::theme::Tokens;
 use solidcraft_ui_kit::Item;
+use super::super::theme::Tokens;
 
 /// The accessible name and hover of the more-menu button.
 pub(crate) const MENU_NAME: &str = "Operation actions";
 
 /// The header row: icon, title, more-menu.
-pub(super) fn header(
-    ui: &mut Ui,
-    state: &mut State,
-    target: &str,
-    label: &str,
-    live: Option<&Operation>,
-    pal: &Tokens,
-) {
+pub(super) fn header(ui: &mut Ui, state: &mut State, target: &str, label: &str, live: Option<&Operation>, pal: &Tokens) {
     let exists = live.is_some();
-    let has_path = exists
-        && model::find_by_name(&state.world, target)
-            .is_some_and(|e| model::has_toolpath(&state.world, &e));
+    let has_path = exists && model::find_by_name(&state.world, target).is_some_and(|e| model::has_toolpath(&state.world, &e));
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // The button is drawn first, so the title takes the cut.
             let resp = kit_button(ui, true, true, "\u{b7}\u{b7}\u{b7}");
-            resp.ctx
-                .accesskit_node_builder(resp.id, |b| b.set_label(MENU_NAME));
+            resp.ctx.accesskit_node_builder(resp.id, |b| b.set_label(MENU_NAME));
             let resp = resp.on_hover_text(MENU_NAME);
             let items = items(exists, has_path, state.has_page_edits());
             if let Some(item) = solidcraft_ui_kit::Menu::button_items(&resp, &items) {
@@ -48,9 +38,7 @@ pub(super) fn header(
                 if let Some(op) = live {
                     kind_icon(ui, op, pal);
                 }
-                ui.add(
-                    Label::new(RichText::new(format!("Operation: {label}")).heading()).truncate(),
-                );
+                ui.add(Label::new(RichText::new(format!("Operation: {label}")).heading()).truncate());
             });
         });
     });
@@ -66,25 +54,15 @@ const DELETE: &str = "operation-delete";
 /// and Delete operation. A greyed item says why on hover.
 fn items(exists: bool, has_path: bool, edited: bool) -> Vec<Item> {
     vec![
-        Item::action(RENAME, "Rename", "")
-            .on_if(exists)
-            .off_because((!exists).then(|| "The operation is gone".to_owned())),
+        Item::action(RENAME, "Rename", "").on_if(exists).off_because((!exists).then(|| "The operation is gone".to_owned())),
         Item::action(CLEAR, "Clear toolpath", "")
             .on_if(has_path)
-            .off_because(
-                (!has_path)
-                    .then(|| "Nothing generated yet - there is no toolpath to clear".to_owned()),
-            ),
-        Item::action(DISCARD, "Discard edits", "")
-            .on_if(edited)
-            .off_because((!edited).then(|| "No edits to discard".to_owned())),
+            .off_because((!has_path).then(|| "Nothing generated yet - there is no toolpath to clear".to_owned())),
+        Item::action(DISCARD, "Discard edits", "").on_if(edited).off_because((!edited).then(|| "No edits to discard".to_owned())),
         Item::sep(),
-        Item {
-            danger: true,
-            ..Item::action(DELETE, "Delete operation", "")
-        }
-        .on_if(exists)
-        .off_because((!exists).then(|| "The operation is gone".to_owned())),
+        Item { danger: true, ..Item::action(DELETE, "Delete operation", "") }
+            .on_if(exists)
+            .off_because((!exists).then(|| "The operation is gone".to_owned())),
     ]
 }
 
@@ -94,9 +72,7 @@ fn pick(state: &mut State, target: &str, label: &str, id: &str) {
     match id {
         RENAME => state.rename_draft = Some((target.to_owned(), label.to_owned())),
         DISCARD => state.discard_page_edits(),
-        CLEAR => state
-            .pending
-            .push_back(CommandKind::ClearToolpath(target.to_owned())),
+        CLEAR => state.pending.push_back(CommandKind::ClearToolpath(target.to_owned())),
         DELETE => state.queue(CommandKind::DeleteOperation(target.to_owned())),
         _ => {}
     }
@@ -122,25 +98,19 @@ fn kind_icon(ui: &mut Ui, op: &Operation, pal: &Tokens) {
 pub(super) fn rename_editor(ui: &mut Ui, state: &mut State, target: &str) {
     let mut new_label = None;
     let mut cancel_rename = false;
-    if let Some((key, draft)) = state.rename_draft.as_mut()
-        && key == target
-    {
+    if let Some((key, draft)) = state.rename_draft.as_mut() && key == target {
         let name = list_row(ui, "Name");
         let response = ui.text_edit_singleline(draft).labelled_by(name.id);
         ui.horizontal(|ui| {
             if button(ui, super::APPLY_NAME).clicked()
-                || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-            {
+                || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                 new_label = Some(draft.clone());
             }
             cancel_rename = button(ui, "Cancel").clicked();
         });
     }
     if let Some(new_label) = new_label {
-        state.pending.push_back(CommandKind::RenameOperation {
-            name: target.to_owned(),
-            label: new_label,
-        });
+        state.pending.push_back(CommandKind::RenameOperation { name: target.to_owned(), label: new_label });
         state.rename_draft = None;
     } else if cancel_rename {
         state.rename_draft = None;

@@ -113,9 +113,6 @@ impl PlayInputs {
     /// The move table the transport maps onto (cheap; no field built).
     #[must_use]
     pub fn index(&self) -> PlayIndex {
-        PlayIndex {
-            rest: self.rest.clone(),
-            ..PlayIndex::of(&self.ops)
-        }
+        PlayIndex { rest: self.rest.clone(), ..PlayIndex::of(&self.ops) }
     }
 }

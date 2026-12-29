@@ -27,16 +27,12 @@ fn invalid(name: &str, why: impl std::fmt::Display) -> CommandError {
 
 /// The model by name, refused when it is not a part model.
 fn part(world: &World, name: &str) -> Result<Entity, CommandError> {
-    let entity =
-        model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+    let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
     if !model::is_model(world, &entity) {
         return Err(invalid(name, "not a model"));
     }
     if crate::fixture::def_of(world, &entity).is_some() {
-        return Err(invalid(
-            name,
-            "a fixture keeps its modeled threads: only a part model can have them replaced",
-        ));
+        return Err(invalid(name, "a fixture keeps its modeled threads: only a part model can have them replaced"));
     }
     Ok(entity)
 }
@@ -46,11 +42,7 @@ fn distinct(name: &str, ids: &[u32]) -> Result<(), CommandError> {
     if ids.is_empty() {
         return Err(invalid(name, "no thread is named"));
     }
-    match ids
-        .iter()
-        .enumerate()
-        .find(|(i, id)| ids[..*i].contains(id))
-    {
+    match ids.iter().enumerate().find(|(i, id)| ids[..*i].contains(id)) {
         Some((_, id)) => Err(invalid(name, format!("thread {id} is named twice"))),
         None => Ok(()),
     }
@@ -64,45 +56,19 @@ impl EditThreadCallouts {
         let entity = part(world, name)?;
         distinct(name, ids)?;
         let (record, replaced) = match modeled_threads::read(world, &entity) {
-            Read::NotStep => {
-                return Err(invalid(
-                    name,
-                    "it has no STEP text: only a STEP model is scanned for modeled threads",
-                ));
-            }
-            Read::Missing => {
-                return Err(invalid(
-                    name,
-                    "threads not checked: run detect_threads first",
-                ));
-            }
-            Read::Record {
-                ranges_valid: false,
-                ..
-            } => {
-                return Err(invalid(
-                    name,
-                    "the model changed since its threads were detected; import the file again",
-                ));
-            }
-            Read::Record {
-                record, replaced, ..
-            } => (record, replaced),
+            Read::NotStep => return Err(invalid(name, "it has no STEP text: only a STEP model is scanned for modeled threads")),
+            Read::Missing => return Err(invalid(name, "threads not checked: run detect_threads first")),
+            Read::Record { ranges_valid: false, .. } => return Err(invalid(name, "the model changed since its threads were detected; import the file again")),
+            Read::Record { record, replaced, .. } => (record, replaced),
         };
         let (original, mut callouts) = match replaced {
             Some(r) => (Arc::clone(&r.original), r.callouts.clone()),
-            None => (
-                Arc::new(Original::of(world, &entity, record).map_err(|e| invalid(name, e))?),
-                Vec::new(),
-            ),
+            None => (Arc::new(Original::of(world, &entity, record).map_err(|e| invalid(name, e))?), Vec::new()),
         };
         let mut changed = Vec::with_capacity(ids.len());
         for &id in ids {
             if let Some(c) = callouts.iter().find(|c| c.id == id) {
-                return Err(invalid(
-                    name,
-                    format!("thread {id} ({}) is replaced already", c.label()),
-                ));
+                return Err(invalid(name, format!("thread {id} ({}) is replaced already", c.label())));
             }
             changed.push(original.callout(id).map_err(|e| invalid(name, e))?);
         }
@@ -117,64 +83,25 @@ impl EditThreadCallouts {
     pub fn restore(world: &World, name: &str, ids: &[u32]) -> Result<Self, CommandError> {
         let entity = part(world, name)?;
         distinct(name, ids)?;
-        let replaced = modeled_threads::raw(world, &entity)
-            .and_then(|r| r.replaced)
-            .ok_or_else(|| invalid(name, "it has no replaced thread"))?;
-        if crate::thread_callouts::of(world, &entity).is_none()
-            && replaced.callouts.iter().any(|c| !ids.contains(&c.id))
-        {
-            return Err(invalid(
-                name,
-                "its replaced threads do not match its facets: restore all of them",
-            ));
+        let replaced = modeled_threads::raw(world, &entity).and_then(|r| r.replaced).ok_or_else(|| invalid(name, "it has no replaced thread"))?;
+        if crate::thread_callouts::of(world, &entity).is_none() && replaced.callouts.iter().any(|c| !ids.contains(&c.id)) {
+            return Err(invalid(name, "its replaced threads do not match its facets: restore all of them"));
         }
         let mut changed = Vec::with_capacity(ids.len());
         for &id in ids {
-            changed.push(
-                replaced
-                    .callout(id)
-                    .cloned()
-                    .ok_or_else(|| invalid(name, format!("thread {id} is not replaced")))?,
-            );
+            changed.push(replaced.callout(id).cloned().ok_or_else(|| invalid(name, format!("thread {id} is not replaced")))?);
         }
-        let callouts = replaced
-            .callouts
-            .iter()
-            .filter(|c| !ids.contains(&c.id))
-            .cloned()
-            .collect();
+        let callouts = replaced.callouts.iter().filter(|c| !ids.contains(&c.id)).cloned().collect();
         let label = format!("Restore {} in '{name}'", count(ids.len()));
-        Self::land(
-            world,
-            name,
-            label,
-            Arc::clone(&replaced.original),
-            callouts,
-            changed,
-        )
+        Self::land(world, name, label, Arc::clone(&replaced.original), callouts, changed)
     }
 
-    fn land(
-        world: &World,
-        name: &str,
-        label: String,
-        original: Arc<Original>,
-        mut callouts: Vec<ThreadCallout>,
-        changed: Vec<ThreadCallout>,
-    ) -> Result<Self, CommandError> {
+    fn land(world: &World, name: &str, label: String, original: Arc<Original>, mut callouts: Vec<ThreadCallout>, changed: Vec<ThreadCallout>) -> Result<Self, CommandError> {
         callouts.sort_by_key(|c| c.id);
         let built = original.build(&callouts).map_err(|e| invalid(name, e))?;
         let replaced = (!callouts.is_empty()).then(|| Arc::new(Replaced { original, callouts }));
-        let inner = UpdateModel::new(world, name, built.mesh)?
-            .keeping_fidelity()
-            .keeping_plate()
-            .with_brep_faces(built.brep_faces)
-            .with_callouts(built.record, replaced);
-        Ok(EditThreadCallouts {
-            label,
-            inner,
-            changed,
-        })
+        let inner = UpdateModel::new(world, name, built.mesh)?.keeping_fidelity().keeping_plate().with_brep_faces(built.brep_faces).with_callouts(built.record, replaced);
+        Ok(EditThreadCallouts { label, inner, changed })
     }
 
     /// The callouts that this command adds or takes away.
@@ -197,19 +124,12 @@ impl EditThreadCallouts {
 }
 
 fn count(n: usize) -> String {
-    if n == 1 {
-        "1 modeled thread".to_owned()
-    } else {
-        format!("{n} modeled threads")
-    }
+    if n == 1 { "1 modeled thread".to_owned() } else { format!("{n} modeled threads") }
 }
 
 impl std::fmt::Debug for EditThreadCallouts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EditThreadCallouts")
-            .field("label", &self.label)
-            .field("changed", &self.changed)
-            .finish_non_exhaustive()
+        f.debug_struct("EditThreadCallouts").field("label", &self.label).field("changed", &self.changed).finish_non_exhaustive()
     }
 }
 

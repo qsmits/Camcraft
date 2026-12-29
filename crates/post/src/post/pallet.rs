@@ -7,8 +7,8 @@
 //! Provenance: this engine's manifest-flag pattern (`manualLoadTools`,
 //! `afterModes`) and issue #5556. No vendor material.
 
+use super::js::{is_true, Script};
 use super::PostError;
-use super::js::{Script, is_true};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -26,9 +26,7 @@ pub(super) fn stated_pallet(value: &Value) -> Option<String> {
 
 /// True when the script declares `palletChange = true`.
 pub(super) fn voiced(s: &mut Script) -> Result<bool, PostError> {
-    Ok(is_true(&s.eval_src(
-        "typeof palletChange !== 'undefined' && palletChange === true",
-    )?))
+    Ok(is_true(&s.eval_src("typeof palletChange !== 'undefined' && palletChange === true")?))
 }
 
 /// Return the warning text when `value` names a pallet and `s` does not
@@ -44,15 +42,8 @@ pub(super) fn check(
     if voiced(s)? {
         return Ok(None);
     }
-    let op = base
-        .get("OperationName")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let who = if op.is_empty() {
-        String::new()
-    } else {
-        format!("operation {op}: ")
-    };
+    let op = base.get("OperationName").and_then(Value::as_str).unwrap_or("");
+    let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
     Ok(Some(format!(
         "{who}names pallet {pallet}, but this post script does not declare palletChange (it does not read PARAM Pallet) - use a post that reads it"
     )))

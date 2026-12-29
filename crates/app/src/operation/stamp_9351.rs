@@ -17,17 +17,9 @@ use crate::stock_sim::carry::{Entry, entry};
 /// Whether the stock of `setup` came through a tilted turn.
 fn applies(world: &World, setup: Option<&str>) -> bool {
     let names = crate::setup::names(world);
-    let Some(setup) = crate::setup::effective(world, setup) else {
-        return false;
-    };
+    let Some(setup) = crate::setup::effective(world, setup) else { return false };
     // A setup that is not in the document (#8206 refuses it) is entered through nothing.
-    let Some(ahead) = names
-        .iter()
-        .position(|n| *n == setup)
-        .and_then(|at| names.get(..=at))
-    else {
-        return false;
-    };
+    let Some(ahead) = names.iter().position(|n| *n == setup).and_then(|at| names.get(..=at)) else { return false };
     ahead
         .windows(2)
         .rev()
@@ -37,11 +29,7 @@ fn applies(world: &World, setup: Option<&str>) -> bool {
 }
 
 /// Write the #9351 salt into `h` where [`applies`] holds.
-pub(in crate::operation) fn write(
-    world: &World,
-    setup: Option<&str>,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(in crate::operation) fn write(world: &World, setup: Option<&str>, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, setup) {
         h.write(b"tilted-carry-covering-read-9351");
     }
@@ -66,9 +54,7 @@ const fn skip_salt() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{
-        AddTool, AlignPartToSetup, CreateSetup, History, SetSetupStockSource, SetStock,
-    };
+    use crate::commands::{AddTool, AlignPartToSetup, CreateSetup, History, SetSetupStockSource, SetStock};
     use crate::operation::{OpType, SrcRef, current_stamp, seed_params};
     use crate::schema::Location;
     use crate::setup_stock::StockSource;
@@ -80,50 +66,16 @@ mod tests {
     fn two_setups(deg: f64, source: StockSource) -> World {
         let world = crate::world::new_world();
         let mut h = History::default();
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == TOOL)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-        let part = crate::geometry::cube(
-            crate::geometry::Point3::ZERO,
-            crate::geometry::Point3::new(20.0, 20.0, 50.0),
-        );
-        h.execute(
-            &world,
-            crate::commands::ImportModel::from_mesh("part", part),
-        );
-        h.execute(
-            &world,
-            CreateSetup::new(&world, None, None).expect("Setup1"),
-        );
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 60.0,
-                    dy: 60.0,
-                    dz: 60.0,
-                },
-                Location::default(),
-            )
-            .expect("stock"),
-        );
-        h.execute(
-            &world,
-            CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-        );
-        h.execute(
-            &world,
-            AlignPartToSetup::angles(&world, "Setup2", [deg, 0.0, 0.0]).expect("turn"),
-        );
+        let part = crate::geometry::cube(crate::geometry::Point3::ZERO, crate::geometry::Point3::new(20.0, 20.0, 50.0));
+        h.execute(&world, crate::commands::ImportModel::from_mesh("part", part));
+        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 60.0 }, Location::default()).expect("stock"));
+        h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+        h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [deg, 0.0, 0.0]).expect("turn"));
         if crate::setup_stock::effective(&world, "Setup2") != Some(source) {
-            h.execute(
-                &world,
-                SetSetupStockSource::new(&world, "Setup2", source).expect("source"),
-            );
+            h.execute(&world, SetSetupStockSource::new(&world, "Setup2", source).expect("source"));
         }
         world
     }
@@ -133,9 +85,7 @@ mod tests {
         let digest = |before: bool| {
             SKIP_9351.set(before);
             let p = seed_params(OpType::Face.ordinal());
-            let s = current_stamp(&world, TOOL, &SrcRef::Stock, &p, "F", Some(setup))
-                .expect("digest")
-                .0;
+            let s = current_stamp(&world, TOOL, &SrcRef::Stock, &p, "F", Some(setup)).expect("digest").0;
             SKIP_9351.set(false);
             s
         };
@@ -144,31 +94,16 @@ mod tests {
 
     #[test]
     fn only_a_stock_through_a_tilted_turn_reads_stale_once() {
-        assert!(
-            stale(30.0, StockSource::FromPrevious, "Setup2"),
-            "the stock is carried through 30 degrees"
-        );
-        assert!(
-            !stale(30.0, StockSource::FromPrevious, "Setup1"),
-            "Setup1 stands before the turn"
-        );
-        assert!(
-            !stale(90.0, StockSource::FromPrevious, "Setup2"),
-            "a quarter turn is read as before"
-        );
-        assert!(
-            !stale(30.0, StockSource::Own, "Setup2"),
-            "a new block is carried through nothing"
-        );
+        assert!(stale(30.0, StockSource::FromPrevious, "Setup2"), "the stock is carried through 30 degrees");
+        assert!(!stale(30.0, StockSource::FromPrevious, "Setup1"), "Setup1 stands before the turn");
+        assert!(!stale(90.0, StockSource::FromPrevious, "Setup2"), "a quarter turn is read as before");
+        assert!(!stale(30.0, StockSource::Own, "Setup2"), "a new block is carried through nothing");
     }
 
     /// An opened project can name a setup that it does not hold (#8206).
     #[test]
     fn a_setup_that_is_not_in_the_document_is_no_panic() {
-        assert!(
-            !applies(&two_setups(30.0, StockSource::FromPrevious), Some("Gone")),
-            "with other setups"
-        );
+        assert!(!applies(&two_setups(30.0, StockSource::FromPrevious), Some("Gone")), "with other setups");
         let bare = crate::world::new_world();
         assert!(!applies(&bare, Some("Gone")), "with no setup at all");
     }

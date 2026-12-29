@@ -1,13 +1,13 @@
 //! Motion execution (`G0`/`G1`/`G2`/`G3`, `G4`, `G28`/`G30`/`G53`, canned cycles).
 //! Provenance: motion, reference return, and canned-cycle invocation semantics from RS-274/NGC (NISTIR 6556 §3.5) and ISO 6983; G80 in the canned-cycle group from the FANUC milling G-code table (groups 01 and 09).
 
+use camcraft_cl::cl::MoveKind;
 use crate::arc::resolve_arc;
 use crate::block::{DecodedBlock, Group1G, LengthOp, NonModalG, PathControlG};
 use crate::block_codes::check_unused_words;
 use crate::domain::{check_dwell, check_len, check_point};
 use crate::interp::Interpreter;
 use crate::types::{DwellEvent, DwellUnit, GcodeError, MotionMode};
-use camcraft_cl::cl::MoveKind;
 
 impl<'a> Interpreter<'a> {
     pub(crate) fn execute_motion(&mut self, b: &DecodedBlock) -> Result<(), GcodeError> {
@@ -30,11 +30,7 @@ impl<'a> Interpreter<'a> {
         // #5091 (review of #5094): an A word is read here, before other motion
         // handlers, so no handler can drop it and leave the index behind.
         if let Some(a) = b.a {
-            return if self.options.continuous_a {
-                self.execute_turning_a(b, a)
-            } else {
-                self.execute_index_a(b, a)
-            };
+            return if self.options.continuous_a { self.execute_turning_a(b, a) } else { self.execute_index_a(b, a) };
         }
         if b.cycle_cancel {
             // G80 and the cycle codes are all in group 09: two of them on one block is a modal conflict.
@@ -56,10 +52,7 @@ impl<'a> Interpreter<'a> {
 
         if let Some(nm @ (NonModalG::HomeG28 | NonModalG::SecondaryG30)) = b.non_modal {
             check_unused_words(b, false, false, g64_consumed, g64_consumed, allow_h, false)?;
-            if matches!(
-                b.group1,
-                Some(Group1G::ArcCw | Group1G::ArcCcw | Group1G::Cycle(_))
-            ) {
+            if matches!(b.group1, Some(Group1G::ArcCw | Group1G::ArcCcw | Group1G::Cycle(_))) {
                 return Err(GcodeError::InvalidModal {
                     line,
                     message: "G28/G30 cannot share a block with arcs or canned cycles".to_string(),
@@ -110,12 +103,7 @@ impl<'a> Interpreter<'a> {
         }
 
         // #5091: only lines are turned into the part frame of an A index.
-        if self.index_a != 0.0
-            && matches!(
-                self.modal.motion,
-                MotionMode::ArcCw | MotionMode::ArcCcw | MotionMode::Cycle(_)
-            )
-        {
+        if self.index_a != 0.0 && matches!(self.modal.motion, MotionMode::ArcCw | MotionMode::ArcCcw | MotionMode::Cycle(_)) {
             return Err(GcodeError::UnsupportedCode {
                 line,
                 code: format!("{:?} at A{}", self.modal.motion, self.index_a),
@@ -128,15 +116,18 @@ impl<'a> Interpreter<'a> {
                 check_unused_words(b, false, false, g64_consumed, g64_consumed, allow_h, false)?;
                 Err(GcodeError::InvalidModal {
                     line,
-                    message:
-                        "axis motion or parameters with no active motion mode (G0/G1/G2/G3/cycle)"
-                            .to_string(),
+                    message: "axis motion or parameters with no active motion mode (G0/G1/G2/G3/cycle)"
+                        .to_string(),
                 })
             }
             MotionMode::Rapid => self.execute_linear(b, false, g64_consumed, allow_h),
             MotionMode::Linear => self.execute_linear(b, true, g64_consumed, allow_h),
-            MotionMode::ArcCw | MotionMode::ArcCcw => self.execute_arc(b, g64_consumed, allow_h),
-            MotionMode::Cycle(cycle_type) => self.execute_cycle(b, cycle_type, allow_h),
+            MotionMode::ArcCw | MotionMode::ArcCcw => {
+                self.execute_arc(b, g64_consumed, allow_h)
+            }
+            MotionMode::Cycle(cycle_type) => {
+                self.execute_cycle(b, cycle_type, allow_h)
+            }
         }
     }
 
@@ -157,26 +148,12 @@ impl<'a> Interpreter<'a> {
         if let Some(g1 @ (Group1G::Rapid | Group1G::Linear)) = b.group1 {
             self.set_group1(g1);
         }
-        let next = if self.modal.distance == crate::types::DistanceMode::Incremental {
-            self.index_a + a
-        } else {
-            a
-        };
+        let next = if self.modal.distance == crate::types::DistanceMode::Incremental { self.index_a + a } else { a };
         if !next.is_finite() || next.abs() > crate::index_a::MAX_INDEX_A {
-            return Err(GcodeError::InvalidModal {
-                line,
-                message: format!(
-                    "A index {next} is not a finite angle up to {}",
-                    crate::index_a::MAX_INDEX_A
-                ),
-            });
+            return Err(GcodeError::InvalidModal { line, message: format!("A index {next} is not a finite angle up to {}", crate::index_a::MAX_INDEX_A) });
         }
         if next != self.index_a {
-            self.index_turns.push(crate::types::IndexTurn {
-                line,
-                from_deg: self.index_a,
-                to_deg: next,
-            });
+            self.index_turns.push(crate::types::IndexTurn { line, from_deg: self.index_a, to_deg: next });
         }
         self.index_a = next;
         Ok(())
@@ -232,10 +209,7 @@ impl<'a> Interpreter<'a> {
         let unit = self.require_unit(line)?;
         let to = self.target_point(b, unit)?;
         let (kind, feed) = if is_feed {
-            (
-                MoveKind::Feed,
-                Some(self.line_feed(b, crate::turning_a::apart(self.pos, to))?),
-            )
+            (MoveKind::Feed, Some(self.line_feed(b, crate::turning_a::apart(self.pos, to))?))
         } else {
             (MoveKind::Rapid, None)
         };
@@ -334,12 +308,7 @@ impl<'a> Interpreter<'a> {
 
 /// Scale a dwell word to seconds by the dialect rule and refuse it outside the domain.
 /// `has_point` is the written form of the `P` word (Haas reads `P10.` as seconds).
-pub(crate) fn dwell_to_seconds(
-    line: usize,
-    val: f64,
-    has_point: bool,
-    unit: DwellUnit,
-) -> Result<f64, GcodeError> {
+pub(crate) fn dwell_to_seconds(line: usize, val: f64, has_point: bool, unit: DwellUnit) -> Result<f64, GcodeError> {
     if !val.is_finite() || val < 0.0 {
         return Err(GcodeError::InvalidModal {
             line,
@@ -354,49 +323,24 @@ pub(crate) fn dwell_to_seconds(
 /// refused until it is read. G0 or G1, G90 or G91, F, S, M and N are read.
 fn beside_a(b: &DecodedBlock) -> Option<&'static str> {
     let words = [
-        (
-            b.x.is_some() || b.y.is_some() || b.z.is_some(),
-            "an X, Y or Z word",
-        ),
-        (
-            b.i.is_some() || b.j.is_some() || b.k.is_some() || b.r.is_some(),
-            "an arc word (I, J, K or R)",
-        ),
-        (
-            b.p.is_some() || b.q.is_some() || b.l.is_some(),
-            "a P, Q or L word",
-        ),
-        (
-            b.t.is_some() || b.tool_change,
-            "a tool word or a tool change",
-        ),
-        (
-            b.h.is_some() || b.length_op.is_some(),
-            "a length offset code",
-        ),
+        (b.x.is_some() || b.y.is_some() || b.z.is_some(), "an X, Y or Z word"),
+        (b.i.is_some() || b.j.is_some() || b.k.is_some() || b.r.is_some(), "an arc word (I, J, K or R)"),
+        (b.p.is_some() || b.q.is_some() || b.l.is_some(), "a P, Q or L word"),
+        (b.t.is_some() || b.tool_change, "a tool word or a tool change"),
+        (b.h.is_some() || b.length_op.is_some(), "a length offset code"),
         (
             b.non_modal.is_some_and(|code| code != NonModalG::ResetG92) || b.g53,
             "a non-modal code (G4, G10, G28, G30, G53, G92)",
         ),
         (
-            b.cycle_cancel
-                || matches!(b.group1, Some(g) if !matches!(g, Group1G::Rapid | Group1G::Linear)),
+            b.cycle_cancel || matches!(b.group1, Some(g) if !matches!(g, Group1G::Rapid | Group1G::Linear)),
             "a motion code other than G0 or G1 (an arc, a cycle or G80)",
         ),
-        (
-            b.plane.is_some() || b.arc_center.is_some(),
-            "a plane or arc-centre code",
-        ),
-        (
-            b.feed_mode.is_some() || b.units.is_some(),
-            "a feed-mode or units code",
-        ),
+        (b.plane.is_some() || b.arc_center.is_some(), "a plane or arc-centre code"),
+        (b.feed_mode.is_some() || b.units.is_some(), "a feed-mode or units code"),
         (b.comp_off, "a cutter compensation code"),
         (b.work_offset.is_some(), "a work offset code"),
-        (
-            b.cycle_return.is_some() || b.path_control.is_some(),
-            "a cycle return or path control code",
-        ),
+        (b.cycle_return.is_some() || b.path_control.is_some(), "a cycle return or path control code"),
     ];
     words.into_iter().find_map(|(on, what)| on.then_some(what))
 }

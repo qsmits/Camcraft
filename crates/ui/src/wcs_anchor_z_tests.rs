@@ -15,11 +15,7 @@ const SW: usize = 6;
 fn with_stock() -> State {
     let mut state = State::new();
     state.pending.push_back(CommandKind::SetStock {
-        shape: camcraft_app::stock::StockShape::Box {
-            dx: 40.0,
-            dy: 30.0,
-            dz: 20.0,
-        },
+        shape: camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 30.0, dz: 20.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
@@ -58,26 +54,11 @@ fn a_placed_cell_follows_a_new_z_level_in_one_undo_step() {
     st.wcs_ui.anchor_z = 2;
     let top = cell(&st, SW);
     assert!(top[2] > mid[2], "top is above mid-height: {top:?} {mid:?}");
-    assert!(
-        follow_z(&mut st),
-        "the SW cell placed the origin, so it follows"
-    );
+    assert!(follow_z(&mut st), "the SW cell placed the origin, so it follows");
     settle(&mut st);
-    assert_eq!(
-        origin(&st),
-        top,
-        "the origin moved to the top level: {}",
-        st.status
-    );
-    assert_eq!(
-        [st.wcs_ui.x, st.wcs_ui.y, st.wcs_ui.z],
-        top,
-        "the fields follow"
-    );
-    assert!(
-        z_level_note(&mut st, false).is_none(),
-        "the level shown is the level in use"
-    );
+    assert_eq!(origin(&st), top, "the origin moved to the top level: {}", st.status);
+    assert_eq!([st.wcs_ui.x, st.wcs_ui.y, st.wcs_ui.z], top, "the fields follow");
+    assert!(z_level_note(&mut st, false).is_none(), "the level shown is the level in use");
 
     assert!(st.history.undo(&st.world), "one undo step");
     st.sync_setup_ui();
@@ -92,12 +73,7 @@ fn a_typed_origin_stays_and_the_page_says_to_click_a_cell() {
     let mid = cell(&st, SW);
     place_cell(&mut st, SW, mid);
     settle(&mut st);
-    st.pending.push_back(CommandKind::SetWcs {
-        pos: [1.0, 2.0, 3.0],
-        roll_deg: 0.0,
-        pitch_deg: 0.0,
-        yaw_deg: 0.0,
-    });
+    st.pending.push_back(CommandKind::SetWcs { pos: [1.0, 2.0, 3.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
     settle(&mut st);
     assert_eq!(live_cell(&st), None, "the typed origin is not the cell's");
 
@@ -113,10 +89,7 @@ fn a_typed_origin_stays_and_the_page_says_to_click_a_cell() {
 #[test]
 fn another_source_or_no_origin_does_not_follow() {
     let mut st = with_stock();
-    assert!(
-        z_level_note(&mut st, true).is_none(),
-        "no origin placed: no note"
-    );
+    assert!(z_level_note(&mut st, true).is_none(), "no origin placed: no note");
     assert!(st.pending.is_empty(), "and nothing queued");
     let mid = cell(&st, SW);
     place_cell(&mut st, SW, mid);
@@ -142,31 +115,16 @@ fn a_cell_on_the_stock_box_follows_a_new_stock_in_one_undo_step() {
     assert_eq!(origin(&st), corner);
 
     st.pending.push_back(CommandKind::SetStock {
-        shape: camcraft_app::stock::StockShape::Box {
-            dx: 120.0,
-            dy: 30.0,
-            dz: 50.0,
-        },
+        shape: camcraft_app::stock::StockShape::Box { dx: 120.0, dy: 30.0, dz: 50.0 },
         pos: [0.0, 0.0, 0.0],
         yaw_deg: 0.0,
     });
     settle(&mut st);
     let grown = cell(&st, SW);
-    assert!(
-        grown[0] < corner[0] && grown[2] > corner[2],
-        "the box grew: {grown:?} {corner:?}"
-    );
+    assert!(grown[0] < corner[0] && grown[2] > corner[2], "the box grew: {grown:?} {corner:?}");
     assert_eq!(origin(&st), grown, "the origin is on the new SW top corner");
-    assert!(
-        st.status.contains("G54 moved with the stock"),
-        "{}",
-        st.status
-    );
-    assert_eq!(
-        live_cell(&st),
-        Some(SW),
-        "the page's cell is still the origin's"
-    );
+    assert!(st.status.contains("G54 moved with the stock"), "{}", st.status);
+    assert_eq!(live_cell(&st), Some(SW), "the page's cell is still the origin's");
 
     assert!(st.history.undo(&st.world), "one undo step");
     st.sync_setup_ui();
@@ -174,20 +132,12 @@ fn a_cell_on_the_stock_box_follows_a_new_stock_in_one_undo_step() {
 }
 
 fn grow(st: &mut State, shape: camcraft_app::stock::StockShape) {
-    st.pending.push_back(CommandKind::SetStock {
-        shape,
-        pos: [0.0, 0.0, 0.0],
-        yaw_deg: 0.0,
-    });
+    st.pending.push_back(CommandKind::SetStock { shape, pos: [0.0, 0.0, 0.0], yaw_deg: 0.0 });
     settle(st);
 }
 
 fn bigger() -> camcraft_app::stock::StockShape {
-    camcraft_app::stock::StockShape::Box {
-        dx: 120.0,
-        dy: 30.0,
-        dz: 50.0,
-    }
+    camcraft_app::stock::StockShape::Box { dx: 120.0, dy: 30.0, dz: 50.0 }
 }
 
 /// B1 (probe P7): the page's turn (a plain `SetWcs` at the same point with
@@ -200,31 +150,13 @@ fn a_turn_on_the_page_keeps_the_follow() {
     let corner = cell(&st, SW);
     place_cell(&mut st, SW, corner);
     settle(&mut st);
-    st.pending.push_back(CommandKind::SetWcs {
-        pos: corner,
-        roll_deg: 0.0,
-        pitch_deg: 0.0,
-        yaw_deg: 90.0,
-    });
+    st.pending.push_back(CommandKind::SetWcs { pos: corner, roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 90.0 });
     settle(&mut st);
     assert_eq!(origin(&st), corner);
-    assert_eq!(
-        live_cell(&st),
-        Some(SW),
-        "the turned origin is still on the cell"
-    );
+    assert_eq!(live_cell(&st), Some(SW), "the turned origin is still on the cell");
     grow(&mut st, bigger());
-    assert_eq!(
-        origin(&st),
-        cell(&st, SW),
-        "the origin is on the new SW top corner: {}",
-        st.status
-    );
-    assert!(
-        st.status.contains("G54 moved with the stock"),
-        "{}",
-        st.status
-    );
+    assert_eq!(origin(&st), cell(&st, SW), "the origin is on the new SW top corner: {}", st.status);
+    assert!(st.status.contains("G54 moved with the stock"), "{}", st.status);
 }
 
 /// S5 (probe P8): the status line names the word the post writes (G57
@@ -236,16 +168,11 @@ fn the_status_names_the_posted_word() {
     let corner = cell(&st, SW);
     place_cell(&mut st, SW, corner);
     settle(&mut st);
-    let cmd = camcraft_app::commands::SetSetupWorkOffset::for_context(&st.world, None, Some(3))
-        .expect("G57");
+    let cmd = camcraft_app::commands::SetSetupWorkOffset::for_context(&st.world, None, Some(3)).expect("G57");
     st.history.execute(&st.world, cmd);
     assert_eq!(camcraft_app::setup::wcs_name(&st.world, None), "G57");
     grow(&mut st, bigger());
-    assert!(
-        st.status.contains("G57 moved with the stock"),
-        "{}",
-        st.status
-    );
+    assert!(st.status.contains("G57 moved with the stock"), "{}", st.status);
     assert!(!st.status.contains("G54"), "{}", st.status);
 }
 
@@ -259,23 +186,12 @@ fn an_origin_off_its_point_stays_and_the_status_says_so() {
     place_cell(&mut st, SW, corner);
     settle(&mut st);
     let e = model::find_by_name(&st.world, "G54").expect("G54");
-    let loc = camcraft_app::schema::Location {
-        pos: camcraft_app::geometry::Point3::new(3.0, 4.0, 5.0),
-        ..Default::default()
-    };
+    let loc = camcraft_app::schema::Location { pos: camcraft_app::geometry::Point3::new(3.0, 4.0, 5.0), ..Default::default() };
     model::set_transform(&st.world, &e, loc);
     grow(&mut st, bigger());
     assert_eq!(origin(&st), [3.0, 4.0, 5.0], "the moved origin stays");
-    assert!(
-        st.status.contains("G54 stayed: moved off its point"),
-        "{}",
-        st.status
-    );
-    assert_eq!(
-        live_cell(&st),
-        None,
-        "the page shows no cell for an origin off its point"
-    );
+    assert!(st.status.contains("G54 stayed: moved off its point"), "{}", st.status);
+    assert_eq!(live_cell(&st), None, "the page shows no cell for an origin off its point");
 }
 
 /// NIT 9: a corner anchor on a new cylinder goes to the corner of its
@@ -287,18 +203,8 @@ fn a_corner_on_a_cylinder_is_named_as_its_bounds() {
     let corner = cell(&st, SW);
     place_cell(&mut st, SW, corner);
     settle(&mut st);
-    grow(
-        &mut st,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 60.0,
-            height: 30.0,
-        },
-    );
-    assert!(
-        st.status.contains("the corner of the cylinder's bounds"),
-        "{}",
-        st.status
-    );
+    grow(&mut st, camcraft_app::stock::StockShape::Cylinder { diameter: 60.0, height: 30.0 });
+    assert!(st.status.contains("the corner of the cylinder's bounds"), "{}", st.status);
 }
 
 /// NIT 8 (mutation O6): a cell placed on the model bounds is not live
@@ -310,10 +216,7 @@ fn a_model_bounds_cell_is_not_live_on_a_stock_anchor() {
         camcraft_app::geometry::Point3::new(-10.0, -10.0, 2.0),
         camcraft_app::geometry::Point3::new(10.0, 10.0, 8.0),
     );
-    st.history.execute(
-        &st.world,
-        camcraft_app::commands::ImportModel::from_mesh("Part", part),
-    );
+    st.history.execute(&st.world, camcraft_app::commands::ImportModel::from_mesh("Part", part));
     st.wcs_ui.anchor_source = 1;
     settle(&mut st);
     let on_part = cell(&st, SW);
@@ -321,21 +224,12 @@ fn a_model_bounds_cell_is_not_live_on_a_stock_anchor() {
     settle(&mut st);
     assert_eq!(origin(&st), on_part);
     assert_eq!(live_cell(&st), Some(SW), "the model-bounds cell placed it");
-    let cmd = camcraft_app::commands::SetWcsOrigin::on_stock_point(
-        &st.world,
-        None,
-        [0, 0, 2],
-        camcraft_app::geometry::IDENTITY_Q,
-    )
-    .expect("on the stock corner");
+    let cmd = camcraft_app::commands::SetWcsOrigin::on_stock_point(&st.world, None, [0, 0, 2], camcraft_app::geometry::IDENTITY_Q)
+        .expect("on the stock corner");
     st.history.execute(&st.world, cmd);
     settle(&mut st);
     assert_ne!(origin(&st), on_part);
-    assert_eq!(
-        live_cell(&st),
-        None,
-        "the origin is on the stock, not on the model-bounds cell"
-    );
+    assert_eq!(live_cell(&st), None, "the origin is on the stock, not on the model-bounds cell");
 }
 
 /// BLOCKER (pre-review probe U1): a cell on the stock box (SW top), then
@@ -346,60 +240,26 @@ fn a_model_bounds_cell_is_not_live_on_a_stock_anchor() {
 #[test]
 fn face_to_size_holding_the_origin_brackets_no_cell_and_says_so() {
     let mut st = with_stock();
-    let t = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-1000-4FL")
-        .map(|(_, t)| t)
-        .expect("tool");
-    st.history.execute(
-        &st.world,
-        camcraft_app::commands::AddTool::new(&st.world, "EM-1000-4FL", t).expect("add tool"),
-    );
+    let t = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("tool");
+    st.history.execute(&st.world, camcraft_app::commands::AddTool::new(&st.world, "EM-1000-4FL", t).expect("add tool"));
     st.wcs_ui.anchor_z = 2;
     let corner = cell(&st, SW);
     place_cell(&mut st, SW, corner);
     settle(&mut st);
     assert_eq!(crate::wcs_anchor_z::bracket_cell(&st), Some(SW));
-    st.pending.push_back(CommandKind::FaceToSize(
-        camcraft_app::commands::FaceToSizeSpec::new(
-            Some("FTS".into()),
-            "EM-1000-4FL".into(),
-            Some([40.0, 30.0, 22.0]),
-            1.0,
-            -1.0,
-            0.5,
-            6.0,
-            true,
-            900.0,
-            250.0,
-        ),
-    ));
+    st.pending.push_back(CommandKind::FaceToSize(camcraft_app::commands::FaceToSizeSpec::new(
+        Some("FTS".into()), "EM-1000-4FL".into(), Some([40.0, 30.0, 22.0]), 1.0, -1.0, 0.5, 6.0, true, 900.0, 250.0,
+    )));
     settle(&mut st);
     let b = model::stock_world_aabb(&st.world).expect("stock");
-    assert!(
-        (b.max.z - corner[2] - 1.0).abs() < 1e-9,
-        "new top 1 mm above: {b:?} status {}",
-        st.status
-    );
+    assert!((b.max.z - corner[2] - 1.0).abs() < 1e-9, "new top 1 mm above: {b:?} status {}", st.status);
     assert_eq!(origin(&st), corner, "origin held");
-    assert_eq!(
-        crate::wcs_anchor_z::bracket_cell(&st),
-        None,
-        "no bracket: the origin is 1 mm under the new SW top"
-    );
+    assert_eq!(crate::wcs_anchor_z::bracket_cell(&st), None, "no bracket: the origin is 1 mm under the new SW top");
     let held = "G54 kept where it is (program Z holds); click a cell to place it on the new stock";
-    assert!(
-        st.status.contains(held),
-        "the status line names the held origin: {}",
-        st.status
-    );
+    assert!(st.status.contains(held), "the status line names the held origin: {}", st.status);
     // R4 NIT 2 (mutation X2): a held origin's anchor is gone, so it is
     // not also reported as "stayed: moved off its point".
-    assert!(
-        !st.status.contains("stayed"),
-        "held, not stayed: {}",
-        st.status
-    );
+    assert!(!st.status.contains("stayed"), "held, not stayed: {}", st.status);
 }
 
 /// NIT 3 (mutation X2): an edge-midpoint anchor (S top, cell [1, 0, 2])
@@ -413,23 +273,9 @@ fn an_edge_midpoint_on_a_cylinder_is_not_called_a_corner() {
     let mid = cell(&st, s);
     place_cell(&mut st, s, mid);
     settle(&mut st);
-    grow(
-        &mut st,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 60.0,
-            height: 30.0,
-        },
-    );
-    assert!(
-        st.status.contains("G54 moved with the stock"),
-        "{}",
-        st.status
-    );
-    assert!(
-        !st.status.contains("corner of the cylinder's bounds"),
-        "{}",
-        st.status
-    );
+    grow(&mut st, camcraft_app::stock::StockShape::Cylinder { diameter: 60.0, height: 30.0 });
+    assert!(st.status.contains("G54 moved with the stock"), "{}", st.status);
+    assert!(!st.status.contains("corner of the cylinder's bounds"), "{}", st.status);
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {
@@ -440,20 +286,10 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
 /// 64 x 44 x 34 box, G54 placed on the box's SW top cell.
 fn one_part_on_the_page() -> State {
     let mut st = State::new();
-    let block = camcraft_app::geometry::cube(
-        camcraft_app::geometry::Point3::ZERO,
-        camcraft_app::geometry::Point3::new(60.0, 40.0, 30.0),
-    );
-    st.history.execute(
-        &st.world,
-        camcraft_app::commands::ImportModel::from_mesh("Block", block),
-    );
+    let block = camcraft_app::geometry::cube(camcraft_app::geometry::Point3::ZERO, camcraft_app::geometry::Point3::new(60.0, 40.0, 30.0));
+    st.history.execute(&st.world, camcraft_app::commands::ImportModel::from_mesh("Block", block));
     st.pending.push_back(CommandKind::SetStock {
-        shape: camcraft_app::stock::StockShape::Box {
-            dx: 64.0,
-            dy: 44.0,
-            dz: 34.0,
-        },
+        shape: camcraft_app::stock::StockShape::Box { dx: 64.0, dy: 44.0, dz: 34.0 },
         pos: [30.0, 20.0, -2.0],
         yaw_deg: 0.0,
     });
@@ -462,11 +298,7 @@ fn one_part_on_the_page() -> State {
     let corner = cell(&st, SW);
     place_cell(&mut st, SW, corner);
     settle(&mut st);
-    assert!(
-        camcraft_app::wcs_stock_anchor::of_setup(&st.world, None).is_some(),
-        "anchored: {}",
-        st.status
-    );
+    assert!(camcraft_app::wcs_stock_anchor::of_setup(&st.world, None).is_some(), "anchored: {}", st.status);
     st
 }
 
@@ -477,39 +309,14 @@ fn one_part_on_the_page() -> State {
 fn a_part_move_names_the_origin_it_carried() {
     let mut st = one_part_on_the_page();
     let was = origin(&st);
-    st.pending.push_back(CommandKind::MoveModel {
-        name: "Block".into(),
-        pos: [10.0, 0.0, 0.0],
-        roll_deg: 0.0,
-        pitch_deg: 0.0,
-        yaw_deg: 0.0,
-    });
+    st.pending.push_back(CommandKind::MoveModel { name: "Block".into(), pos: [10.0, 0.0, 0.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
     settle(&mut st);
-    assert!(
-        near(origin(&st), [was[0] + 10.0, was[1], was[2]]),
-        "{}",
-        st.status
-    );
-    assert!(
-        st.status.starts_with("moved Block") && st.status.contains("G54 moved with the stock"),
-        "{}",
-        st.status
-    );
-    st.pending.push_back(CommandKind::MoveModelBy {
-        name: "Block".into(),
-        delta: [0.0, 5.0, 0.0],
-    });
+    assert!(near(origin(&st), [was[0] + 10.0, was[1], was[2]]), "{}", st.status);
+    assert!(st.status.starts_with("moved Block") && st.status.contains("G54 moved with the stock"), "{}", st.status);
+    st.pending.push_back(CommandKind::MoveModelBy { name: "Block".into(), delta: [0.0, 5.0, 0.0] });
     settle(&mut st);
-    assert!(
-        near(origin(&st), [was[0] + 10.0, was[1] + 5.0, was[2]]),
-        "{}",
-        st.status
-    );
-    assert!(
-        st.status.contains("G54 moved with the stock"),
-        "the drag names it too: {}",
-        st.status
-    );
+    assert!(near(origin(&st), [was[0] + 10.0, was[1] + 5.0, was[2]]), "{}", st.status);
+    assert!(st.status.contains("G54 moved with the stock"), "the drag names it too: {}", st.status);
 }
 
 /// SF2: a part alignment that re-fits the setup's stock names the origin
@@ -517,42 +324,19 @@ fn a_part_move_names_the_origin_it_carried() {
 #[test]
 fn a_part_alignment_names_the_origin_it_carried() {
     let mut st = one_part_on_the_page();
-    st.history.execute(
-        &st.world,
-        camcraft_app::commands::CreateSetup::new(&st.world, None, None).expect("Setup1"),
-    );
-    let at = camcraft_app::commands::SetWcsOrigin::on_stock_point(
-        &st.world,
-        Some("Setup1"),
-        [0, 0, 2],
-        camcraft_app::geometry::IDENTITY_Q,
-    );
+    st.history.execute(&st.world, camcraft_app::commands::CreateSetup::new(&st.world, None, None).expect("Setup1"));
+    let at = camcraft_app::commands::SetWcsOrigin::on_stock_point(&st.world, Some("Setup1"), [0, 0, 2], camcraft_app::geometry::IDENTITY_Q);
     st.history.execute(&st.world, at.expect("corner"));
     let turn = [0.0, 0.0, 90.0];
-    st.pending.push_back(CommandKind::AlignPart {
-        setup: "Setup1".into(),
-        angles: turn,
-        pivot: camcraft_app::setup_turn::TurnPivot::PartCentre,
-    });
+    st.pending.push_back(CommandKind::AlignPart { setup: "Setup1".into(), angles: turn, pivot: camcraft_app::setup_turn::TurnPivot::PartCentre });
     settle(&mut st);
-    assert!(
-        st.status.starts_with("Setup1 part alignment"),
-        "{}",
-        st.status
-    );
-    assert!(
-        st.status.contains("moved with the stock"),
-        "the status names the carried origin: {}",
-        st.status
-    );
+    assert!(st.status.starts_with("Setup1 part alignment"), "{}", st.status);
+    assert!(st.status.contains("moved with the stock"), "the status names the carried origin: {}", st.status);
 }
 
 /// An ASCII STL of the box 0..(dx, dy, dz).
 fn box_stl(dx: f64, dy: f64, dz: f64) -> Vec<u8> {
-    let mesh = camcraft_app::geometry::cube(
-        camcraft_app::geometry::Point3::ZERO,
-        camcraft_app::geometry::Point3::new(dx, dy, dz),
-    );
+    let mesh = camcraft_app::geometry::cube(camcraft_app::geometry::Point3::ZERO, camcraft_app::geometry::Point3::new(dx, dy, dz));
     let mut text = String::from("solid part\n");
     for t in mesh.facets.iter() {
         text.push_str("facet normal 0 0 0\nouter loop\n");
@@ -571,61 +355,23 @@ fn box_stl(dx: f64, dy: f64, dz: f64) -> Vec<u8> {
 #[test]
 fn a_reimport_names_the_origin_it_carried_at_the_stock_placement() {
     use crate::file_pick::{self, PickFor, PickedFile};
-    let deliver = |bytes| {
-        file_pick::deliver(PickedFile {
-            purpose: PickFor::Model,
-            owner: None,
-            name: "part.stl".into(),
-            bytes: Ok(bytes),
-        })
-    };
+    let deliver = |bytes| file_pick::deliver(PickedFile { purpose: PickFor::Model, owner: None, name: "part.stl".into(), bytes: Ok(bytes) });
     let mut st = State::new();
     deliver(box_stl(50.0, 30.0, 10.0));
     st.drain_actions();
-    let away = camcraft_app::schema::Location {
-        pos: camcraft_app::geometry::Point3::new(100.0, 0.0, 0.0),
-        ..Default::default()
-    };
-    let stock = camcraft_app::commands::SetStock::new(
-        &st.world,
-        camcraft_app::stock::StockShape::FromModel {
-            source: "part".into(),
-        },
-        away,
-    );
-    st.history
-        .execute(&st.world, stock.expect("stock from part"));
-    let at = camcraft_app::commands::SetWcsOrigin::on_stock_point(
-        &st.world,
-        None,
-        [2, 2, 2],
-        camcraft_app::geometry::IDENTITY_Q,
-    );
+    let away = camcraft_app::schema::Location { pos: camcraft_app::geometry::Point3::new(100.0, 0.0, 0.0), ..Default::default() };
+    let stock = camcraft_app::commands::SetStock::new(&st.world, camcraft_app::stock::StockShape::FromModel { source: "part".into() }, away);
+    st.history.execute(&st.world, stock.expect("stock from part"));
+    let at = camcraft_app::commands::SetWcsOrigin::on_stock_point(&st.world, None, [2, 2, 2], camcraft_app::geometry::IDENTITY_Q);
     st.history.execute(&st.world, at.expect("max corner"));
-    let max = |st: &State| {
-        model::stock_world_aabb(&st.world)
-            .map(|b| [b.max.x, b.max.y, b.max.z])
-            .expect("stock")
-    };
+    let max = |st: &State| model::stock_world_aabb(&st.world).map(|b| [b.max.x, b.max.y, b.max.z]).expect("stock");
     assert!(near(origin(&st), max(&st)));
-    assert!(
-        max(&st)[0] > 100.0,
-        "the stock sits away from the model's frame: {:?}",
-        max(&st)
-    );
+    assert!(max(&st)[0] > 100.0, "the stock sits away from the model's frame: {:?}", max(&st));
     deliver(box_stl(80.0, 30.0, 12.0));
     st.drain_actions();
     assert!(st.status.starts_with("updated part"), "{}", st.status);
-    assert!(
-        near(origin(&st), max(&st)),
-        "on the new max corner at the stock's placement: {}",
-        st.status
-    );
-    assert!(
-        st.status.contains("G54 moved with the stock"),
-        "{}",
-        st.status
-    );
+    assert!(near(origin(&st), max(&st)), "on the new max corner at the stock's placement: {}", st.status);
+    assert!(st.status.contains("G54 moved with the stock"), "{}", st.status);
 }
 
 /// #8438: a cell on a carried stock's box (the material left) is a fixed origin.
@@ -636,51 +382,19 @@ fn a_cell_on_a_carried_stock_places_a_fixed_origin_on_the_material() {
     let (w, h) = (&st.world, &mut st.history);
     h.execute(w, CreateSetup::new(w, Some("S1"), None).expect("S1"));
     h.execute(w, CreateSetup::new(w, Some("S2"), Some("S1")).expect("S2"));
-    h.execute(
-        w,
-        SetSetupStockSource::new(
-            w,
-            "S2",
-            camcraft_app::setup_stock::StockSource::FromPrevious,
-        )
-        .expect("carry"),
-    );
+    h.execute(w, SetSetupStockSource::new(w, "S2", camcraft_app::setup_stock::StockSource::FromPrevious).expect("carry"));
     h.execute(w, ActivateSetup::new(w, Some("S1")).expect("S1"));
-    grow(
-        &mut st,
-        camcraft_app::stock::StockShape::Box {
-            dx: 40.0,
-            dy: 30.0,
-            dz: 12.0,
-        },
-    );
-    st.history.execute(
-        &st.world,
-        ActivateSetup::new(&st.world, Some("S2")).expect("S2"),
-    );
+    grow(&mut st, camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 30.0, dz: 12.0 });
+    st.history.execute(&st.world, ActivateSetup::new(&st.world, Some("S2")).expect("S2"));
     settle(&mut st);
     st.wcs_ui.anchor_z = 2;
     let top = cell(&st, SW);
     let own = model::stock_world_aabb_for(&st.world, Some("S2")).expect("S2's own block");
-    assert!(
-        top[2] < own.max.z - 1.0,
-        "the carried top, below S2's own block: {top:?} {own:?}"
-    );
+    assert!(top[2] < own.max.z - 1.0, "the carried top, below S2's own block: {top:?} {own:?}");
     place_cell(&mut st, SW, top);
-    assert!(
-        matches!(st.pending.back(), Some(CommandKind::SetWcs { .. })),
-        "a fixed placement"
-    );
+    assert!(matches!(st.pending.back(), Some(CommandKind::SetWcs { .. })), "a fixed placement");
     settle(&mut st);
-    let at = camcraft_app::setup::wcs_entity(&st.world, Some("S2"))
-        .and_then(|e| model::transform_of(&st.world, &e))
-        .expect("placed");
-    assert!(
-        near([at.pos.x, at.pos.y, at.pos.z], top),
-        "on the material: {at:?}"
-    );
-    assert_eq!(
-        camcraft_app::wcs_stock_anchor::of_setup(&st.world, Some("S2")),
-        None
-    );
+    let at = camcraft_app::setup::wcs_entity(&st.world, Some("S2")).and_then(|e| model::transform_of(&st.world, &e)).expect("placed");
+    assert!(near([at.pos.x, at.pos.y, at.pos.z], top), "on the material: {at:?}");
+    assert_eq!(camcraft_app::wcs_stock_anchor::of_setup(&st.world, Some("S2")), None);
 }

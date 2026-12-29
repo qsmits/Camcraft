@@ -26,11 +26,7 @@ fn a_crossed_axis_tip_is_read_at_its_real_radius_and_refused() {
     let real = |x: f64, y: f64, z: f64| crossed(x, y, z).abs();
     let base = path(vec![
         (Point3::ZERO, Point3::new(0.0, 0.5, 0.0), MoveKind::Rapid),
-        (
-            Point3::new(0.0, 0.5, 0.0),
-            Point3::new(4.0, 0.5, 0.0),
-            MoveKind::Feed,
-        ),
+        (Point3::new(0.0, 0.5, 0.0), Point3::new(4.0, 0.5, 0.0), MoveKind::Feed),
     ]);
     let e = guard_band(&base, (0.0, 1.0), &real, "Rotary Parallel")
         .expect_err("a tip 2.500 mm out of a 0..1 band");
@@ -56,26 +52,15 @@ fn a_two_crossing_chord_is_refused_by_the_whole_output_guard() {
     let e = guard_band(&base, (1.0, 2.0), &production, "Rotary Parallel")
         .expect_err("the chord reaches radius 0 under the R1 floor");
     let msg = e.to_string();
-    assert!(
-        msg.contains("radius 0.000") && msg.contains("outside the band"),
-        "{msg}"
-    );
+    assert!(msg.contains("radius 0.000") && msg.contains("outside the band"), "{msg}");
 }
 
 #[test]
 fn a_clean_cut_in_the_band_passes_the_whole_output_guard() {
     let base = path(vec![
         (Point3::ZERO, Point3::new(0.0, 3.0, 0.0), MoveKind::Rapid),
-        (
-            Point3::new(0.0, 3.0, 0.0),
-            Point3::new(4.0, 3.0, 0.0),
-            MoveKind::Feed,
-        ),
-        (
-            Point3::new(4.0, 3.0, 0.0),
-            Point3::new(4.0, 6.0, 0.0),
-            MoveKind::Rapid,
-        ),
+        (Point3::new(0.0, 3.0, 0.0), Point3::new(4.0, 3.0, 0.0), MoveKind::Feed),
+        (Point3::new(4.0, 3.0, 0.0), Point3::new(4.0, 6.0, 0.0), MoveKind::Rapid),
     ]);
     assert!(guard_band(&base, (2.0, 4.0), &radial, "Rotary Contour").is_ok());
 }

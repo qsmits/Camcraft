@@ -2,7 +2,7 @@
 //!
 //! Provenance: original regression tests for the post engine and bundled `fanuc.cps`.
 
-use camcraft_post::post::{PostError, engine};
+use camcraft_post::post::{engine, PostError};
 use serde_json::json;
 
 const FANUC_CPS: &str = include_str!("../../../../assets/posts/fanuc.cps");
@@ -35,9 +35,7 @@ fn fanuc_feed_stream(start_z_line: &str) -> String {
 
 #[test]
 fn engine_refuses_malformed_and_non_finite_start_z() {
-    for raw in [
-        "abc", "NaN", "inf", "-inf", "1e999", "true", "false", "null",
-    ] {
+    for raw in ["abc", "NaN", "inf", "-inf", "1e999", "true", "false", "null"] {
         let stream = format!(
             "; HSMW-CNC v1\n\
              PARAM StartX 0\n\
@@ -82,21 +80,16 @@ fn engine_refuses_malformed_start_x_and_start_y() {
 fn fanuc_refuses_malformed_start_z_and_keeps_valid_start_z() {
     for raw in ["abc", "NaN", "inf", "-inf", "1e999"] {
         let stream = fanuc_feed_stream(&format!("PARAM StartZ {raw}\n"));
-        let err = engine::run(FANUC_CPS, &json!(null), &stream).expect_err(&format!(
-            "fanuc.cps must refuse StartZ {raw:?} instead of emitting G00 Z0."
-        ));
+        let err = engine::run(FANUC_CPS, &json!(null), &stream)
+            .expect_err(&format!("fanuc.cps must refuse StartZ {raw:?} instead of emitting G00 Z0."));
         assert!(
             matches!(err, PostError::Refused(ref msg) if msg.contains("stream parameter StartZ must be a finite number")),
             "StartZ {raw:?}: expected finite-number refusal, got {err:?}"
         );
     }
 
-    let valid = engine::run(
-        FANUC_CPS,
-        &json!(null),
-        &fanuc_feed_stream("PARAM StartZ 30\n"),
-    )
-    .expect("valid StartZ 30 must post");
+    let valid = engine::run(FANUC_CPS, &json!(null), &fanuc_feed_stream("PARAM StartZ 30\n"))
+        .expect("valid StartZ 30 must post");
     assert!(
         valid.program.contains("G00 Z30."),
         "valid StartZ 30 must still emit G00 Z30.:\n{}",

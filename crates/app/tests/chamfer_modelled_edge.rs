@@ -14,9 +14,7 @@
 //! modelled chamfer alone, and a cut there is a gouge.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, OpType, SrcRef};
@@ -36,12 +34,7 @@ const CONE: &str = "CM-0600-90";
 fn bevelled_brick(bevel: f64) -> Mesh {
     let ring = |inset: f64, z: f64| {
         let (x, y) = (20.0 - inset, 10.0 - inset);
-        [
-            Point3::new(-x, -y, z),
-            Point3::new(x, -y, z),
-            Point3::new(x, y, z),
-            Point3::new(-x, y, z),
-        ]
+        [Point3::new(-x, -y, z), Point3::new(x, -y, z), Point3::new(x, y, z), Point3::new(-x, y, z)]
     };
     let (b, m, t) = (ring(0.0, 0.0), ring(0.0, 10.0 - bevel), ring(bevel, 10.0));
     let mut facets = Vec::new();
@@ -72,8 +65,7 @@ fn chamfer(width: f64) -> OpParams {
         feed: 1200.0,
         plunge_feed: 300.0,
         climb: true,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         picks: Default::default(),
     };
     let mut p = operation::retype_params(&base, OpType::Chamfer2D.ordinal());
@@ -93,32 +85,13 @@ fn job_on_mesh(width: f64, mesh: Mesh) -> World {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("brick", mesh));
-    let stock = SetStock::new(
-        &world,
-        StockShape::FromModel {
-            source: "brick".into(),
-        },
-        Default::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::FromModel { source: "brick".into() }, Default::default());
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == CONE)
-        .map(|(_, t)| t)
-        .expect("catalog cone");
+    let tool = catalog().into_iter().find(|(n, _)| *n == CONE).map(|(_, t)| t).expect("catalog cone");
     h.execute(&world, AddTool::new(&world, CONE, tool).expect("tool"));
-    let op = CreateOperation::new(
-        &world,
-        "OP",
-        CONE,
-        SrcRef::Entity("brick".into()),
-        chamfer(width),
-    );
+    let op = CreateOperation::new(&world, "OP", CONE, SrcRef::Entity("brick".into()), chamfer(width));
     h.execute(&world, op.expect("create"));
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
     world
 }
 
@@ -127,12 +100,7 @@ fn tips(world: &World) -> Vec<Point3> {
     let e = model::find_by_name(world, "OP").expect("op");
     let t = model::toolpath_of(world, &e).expect("generated");
     assert!(t.warnings.is_empty(), "{:?}", t.warnings);
-    t.path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .map(|m| m.to)
-        .collect()
+    t.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to).collect()
 }
 
 /// Whether `p` lies on the axis-aligned rectangle +-hx by +-hy in plan.
@@ -143,9 +111,7 @@ fn on_rect(p: Point3, hx: f64, hy: f64) -> bool {
 }
 
 fn gouge_line(world: &World) -> Option<String> {
-    posting::verification_gate(world)
-        .into_iter()
-        .find(|l| l.starts_with("gouge:"))
+    posting::verification_gate(world).into_iter().find(|l| l.starts_with("gouge:"))
 }
 
 #[test]
@@ -158,16 +124,9 @@ fn a_no_pick_chamfer_on_a_modelled_chamfer_rides_the_wall() {
     assert!(!tips.is_empty(), "the chamfer rides");
     for p in &tips {
         assert!((p.z - 9.0).abs() <= 1e-6, "tip at the corner depth: {p:?}");
-        assert!(
-            on_rect(*p, 20.0, 10.0),
-            "tip on the wall, not inside it: {p:?}"
-        );
+        assert!(on_rect(*p, 20.0, 10.0), "tip on the wall, not inside it: {p:?}");
     }
-    assert_eq!(
-        gouge_line(&world),
-        None,
-        "the modelled chamfer's own ride posts"
-    );
+    assert_eq!(gouge_line(&world), None, "the modelled chamfer's own ride posts");
 }
 
 #[test]
@@ -179,16 +138,9 @@ fn the_width_moves_the_tip_along_the_bevel_not_only_in_z() {
     assert!(!tips.is_empty(), "the chamfer rides");
     for p in &tips {
         assert!((p.z - 9.5).abs() <= 1e-6, "tip at the corner depth: {p:?}");
-        assert!(
-            on_rect(*p, 19.5, 9.5),
-            "tip on the bevel at that depth: {p:?}"
-        );
+        assert!(on_rect(*p, 19.5, 9.5), "tip on the bevel at that depth: {p:?}");
     }
-    assert_eq!(
-        gouge_line(&world),
-        None,
-        "a cone on the modelled bevel cuts nothing"
-    );
+    assert_eq!(gouge_line(&world), None, "a cone on the modelled bevel cuts nothing");
 }
 
 #[test]
@@ -211,13 +163,9 @@ fn a_cone_tip_inside_the_part_is_a_gouge_not_edge_break_credit() {
             *q = inward(*q);
         }
     }
-    e.entity_view(&world)
-        .set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
     let line = gouge_line(&world).expect("a cone tip inside the part posted");
-    assert!(
-        line.contains("worst 0.") || line.contains("worst 1."),
-        "charged at the V's depth: {line}"
-    );
+    assert!(line.contains("worst 0.") || line.contains("worst 1."), "charged at the V's depth: {line}");
 }
 
 fn quad(facets: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, d: Point3) {
@@ -226,14 +174,7 @@ fn quad(facets: &mut Vec<Triangle>, a: Point3, b: Point3, c: Point3, d: Point3) 
 
 /// A sharp L prism with its re-entrant corner at (0, 0).
 fn l_shaped_boss() -> Mesh {
-    let ring = [
-        (-20.0, -20.0),
-        (20.0, -20.0),
-        (20.0, 0.0),
-        (0.0, 0.0),
-        (0.0, 20.0),
-        (-20.0, 20.0),
-    ];
+    let ring = [(-20.0, -20.0), (20.0, -20.0), (20.0, 0.0), (0.0, 0.0), (0.0, 20.0), (-20.0, 20.0)];
     let p = |i: usize, z| Point3::new(ring[i].0, ring[i].1, z);
     let mut facets = Vec::new();
     for i in 1..ring.len() - 1 {
@@ -249,20 +190,8 @@ fn l_shaped_boss() -> Mesh {
 
 /// A 40 x 40 x 10 block with a 20 x 20 pocket down to z 5.
 fn rectangular_pocket() -> Mesh {
-    let ring = |h: f64, z| {
-        [
-            Point3::new(-h, -h, z),
-            Point3::new(h, -h, z),
-            Point3::new(h, h, z),
-            Point3::new(-h, h, z),
-        ]
-    };
-    let (bottom, outer, inner, floor) = (
-        ring(20.0, 0.0),
-        ring(20.0, 10.0),
-        ring(10.0, 10.0),
-        ring(10.0, 5.0),
-    );
+    let ring = |h: f64, z| [Point3::new(-h, -h, z), Point3::new(h, -h, z), Point3::new(h, h, z), Point3::new(-h, h, z)];
+    let (bottom, outer, inner, floor) = (ring(20.0, 0.0), ring(20.0, 10.0), ring(10.0, 10.0), ring(10.0, 5.0));
     let mut facets = Vec::new();
     quad(&mut facets, bottom[3], bottom[2], bottom[1], bottom[0]);
     quad(&mut facets, floor[0], floor[1], floor[2], floor[3]);
@@ -280,15 +209,8 @@ fn a_no_pick_chamfer_on_an_l_shaped_boss_stays_clean() {
     let world = job_on_mesh(1.0, l_shaped_boss());
     let tips = tips(&world);
     assert!(!tips.is_empty(), "the chamfer rides the L-shaped boss");
-    assert!(
-        tips.iter().any(|p| p.x.abs() < 1e-6 && p.y.abs() < 1e-6),
-        "the ride includes the inside corner"
-    );
-    assert_eq!(
-        posting::verification_gate(&world),
-        Vec::<String>::new(),
-        "the legal inside corner keeps its credit"
-    );
+    assert!(tips.iter().any(|p| p.x.abs() < 1e-6 && p.y.abs() < 1e-6), "the ride includes the inside corner");
+    assert_eq!(posting::verification_gate(&world), Vec::<String>::new(), "the legal inside corner keeps its credit");
 }
 
 #[test]
@@ -296,36 +218,18 @@ fn a_no_pick_chamfer_on_a_rectangular_pocket_stays_clean() {
     let world = job_on_mesh(1.0, rectangular_pocket());
     let tips = tips(&world);
     assert!(!tips.is_empty(), "the chamfer rides the pocket");
-    assert!(
-        tips.iter().any(|p| on_rect(*p, 10.0, 10.0)),
-        "the ride includes the pocket rim"
-    );
+    assert!(tips.iter().any(|p| on_rect(*p, 10.0, 10.0)), "the ride includes the pocket rim");
     // #2596: a model with no modelled bevel at all still breaks every
     // top edge (#303) - the pocket rim here is the op's own break.
-    assert_eq!(
-        posting::verification_gate(&world),
-        Vec::<String>::new(),
-        "the legal pocket keeps its credit"
-    );
+    assert_eq!(posting::verification_gate(&world), Vec::<String>::new(), "the legal pocket keeps its credit");
 }
 
 /// #2596's plate: 60 x 40 x 10 centred in plan, a modelled 1 x 45
 /// chamfer on its four outer top edges (walls x = +-30, y = +-20 up to
 /// z 9, top face inset 1 mm), and a SHARP 20 x 10 pocket down to z 5.
 fn bevelled_plate_with_sharp_pocket() -> Mesh {
-    let ring = |hx: f64, hy: f64, z| {
-        [
-            Point3::new(-hx, -hy, z),
-            Point3::new(hx, -hy, z),
-            Point3::new(hx, hy, z),
-            Point3::new(-hx, hy, z),
-        ]
-    };
-    let (bottom, wall, top) = (
-        ring(30.0, 20.0, 0.0),
-        ring(30.0, 20.0, 9.0),
-        ring(29.0, 19.0, 10.0),
-    );
+    let ring = |hx: f64, hy: f64, z| [Point3::new(-hx, -hy, z), Point3::new(hx, -hy, z), Point3::new(hx, hy, z), Point3::new(-hx, hy, z)];
+    let (bottom, wall, top) = (ring(30.0, 20.0, 0.0), ring(30.0, 20.0, 9.0), ring(29.0, 19.0, 10.0));
     let (rim, floor) = (ring(10.0, 5.0, 10.0), ring(10.0, 5.0, 5.0));
     let mut facets = Vec::new();
     quad(&mut facets, bottom[3], bottom[2], bottom[1], bottom[0]);
@@ -349,16 +253,9 @@ fn a_no_pick_chamfer_leaves_a_sharp_pocket_beside_a_modelled_chamfer_alone() {
     assert!(!tips.is_empty(), "the chamfer rides the modelled chamfer");
     for p in &tips {
         assert!((p.z - 9.0).abs() <= 1e-6, "tip at the corner depth: {p:?}");
-        assert!(
-            on_rect(*p, 30.0, 20.0),
-            "tip on the outer wall, never on the pocket rim: {p:?}"
-        );
+        assert!(on_rect(*p, 30.0, 20.0), "tip on the outer wall, never on the pocket rim: {p:?}");
     }
-    assert_eq!(
-        posting::verification_gate(&world),
-        Vec::<String>::new(),
-        "the modelled chamfer's own ride posts"
-    );
+    assert_eq!(posting::verification_gate(&world), Vec::<String>::new(), "the modelled chamfer's own ride posts");
 }
 
 #[test]
@@ -393,13 +290,9 @@ fn a_no_pick_chamfer_cut_into_a_sharp_pocket_rim_is_a_gouge() {
     assert!(!rim_breaks.is_empty(), "the chamfer declares its loop");
     t.path.moves.extend(rim_moves);
     t.path.breaks.extend(rim_breaks);
-    e.entity_view(&world)
-        .set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
+    e.entity_view(&world).set(camcraft_app::schema::Toolpath::new(t.path, t.warnings));
     let line = gouge_line(&world).expect("a chamfer into the sharp pocket rim posted");
-    assert!(
-        line.contains("worst 0.") || line.contains("worst 1."),
-        "charged at the V's depth: {line}"
-    );
+    assert!(line.contains("worst 0.") || line.contains("worst 1."), "charged at the V's depth: {line}");
 }
 
 #[test]
@@ -425,18 +318,10 @@ fn closed_model_chamfer_posts_haas_arcs_through_the_stock_gate() {
     let world = job_on_mesh(0.5, Mesh::from_facets(facets));
     posting::post_set(&world, &camcraft_app::schema::PostRef::Named("Haas".into()));
     let posted = posting::post_setup_unwritten(&world).expect("normal Haas post gate");
-    let arc_blocks = posted
-        .program
-        .lines()
-        .filter(|line| {
-            line.split_whitespace()
-                .any(|word| matches!(word, "G2" | "G3" | "G02" | "G03"))
-        })
-        .count();
+    let arc_blocks = posted.program.lines().filter(|line| {
+        line.split_whitespace().any(|word| matches!(word, "G2" | "G3" | "G02" | "G03"))
+    }).count();
     assert!(arc_blocks > 0, "Haas output has no circular interpolation");
-    assert!(
-        posted.lines < 64,
-        "the circular model still posts as many feed lines"
-    );
+    assert!(posted.lines < 64, "the circular model still posts as many feed lines");
     eprintln!("{arc_blocks} arcs in {} Haas program lines", posted.lines);
 }

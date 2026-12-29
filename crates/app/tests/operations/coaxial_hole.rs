@@ -24,9 +24,7 @@
 
 use crate::common::solid_part::{cap, circle, rect, walls};
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::{Point2, Region};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
@@ -34,7 +32,7 @@ use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
@@ -94,14 +92,7 @@ fn trepanned(r: f64, core: f64) -> Mesh {
 }
 
 fn hole(radius: f64) -> Hole {
-    Hole {
-        xy: Point2::new(C.0, C.1),
-        radius,
-        entry_z: 20.0,
-        floor_z: STEP + 0.2,
-        through: false,
-        stepped: false,
-    }
+    Hole { xy: Point2::new(C.0, C.1), radius, entry_z: 20.0, floor_z: STEP + 0.2, through: false, stepped: false }
 }
 
 /// A drill cycle down the pocket, its tip at `bottom`.
@@ -120,8 +111,7 @@ fn drill(radius: f64, bottom: f64) -> OpParams {
         plunge_feed: 100.0,
         holes: vec![hole(radius)],
         cross: Vec::new(),
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -149,11 +139,7 @@ fn bore(radius: f64) -> OpParams {
 }
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("catalog tool")
+    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool")
 }
 
 /// A 6 mm drill, long enough for the pocket.
@@ -168,23 +154,8 @@ fn world_of(part: Mesh) -> (flecs_ecs::prelude::World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part));
-    let loc = Location {
-        pos: Point3::new(C.0, C.1, -2.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 22.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
+    let loc = Location { pos: Point3::new(C.0, C.1, -2.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, loc).expect("stock"));
     (world, h)
 }
 
@@ -192,22 +163,10 @@ fn world_of(part: Mesh) -> (flecs_ecs::prelude::World, History) {
 fn verdict(part: Mesh, tool: Tool, params: OpParams) -> Vec<Warning> {
     let (world, mut h) = world_of(part);
     h.execute(&world, AddTool::new(&world, "T", tool).expect("tool"));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", "T", SrcRef::Entity("part".into()), params)
-            .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "OP").expect("generate"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "OP", "T", SrcRef::Entity("part".into()), params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
     let e = model::find_by_name(&world, "OP").expect("op");
-    model::toolpath_of(&world, &e)
-        .expect("cached")
-        .warnings
-        .into_iter()
-        .filter(Warning::blocks_post)
-        .collect()
+    model::toolpath_of(&world, &e).expect("cached").warnings.into_iter().filter(Warning::blocks_post).collect()
 }
 
 /// The region law (b) reads for `params` on `part` (the preview's outline).
@@ -222,8 +181,7 @@ fn region(part: Mesh, params: OpParams) -> Region {
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
-        suppressed: false,
-        spindle_rpm: None,
+        suppressed: false, spindle_rpm: None,
     };
     camcraft_app::operation::region_of(&world, &op).expect("the hole kind's region")
 }
@@ -234,77 +192,42 @@ fn gouged(w: &[Warning]) -> bool {
 
 #[test]
 fn a_matched_drill_and_a_matched_bore_in_a_plain_pocket_are_clean() {
-    assert_eq!(
-        verdict(block(3.0, Below::Solid), drill_6(), drill(3.0, STEP + 1.0)),
-        Vec::new()
-    );
-    assert_eq!(
-        verdict(
-            block(5.0, Below::Solid),
-            catalog_tool("EM-0600-4FL"),
-            bore(5.0)
-        ),
-        Vec::new()
-    );
+    assert_eq!(verdict(block(3.0, Below::Solid), drill_6(), drill(3.0, STEP + 1.0)), Vec::new());
+    assert_eq!(verdict(block(5.0, Below::Solid), catalog_tool("EM-0600-4FL"), bore(5.0)), Vec::new());
 }
 
 #[test]
 fn a_matched_drill_over_a_smaller_coaxial_through_hole_is_clean() {
     // The pocket is D6 down to the step; a D3.6 hole runs on through the
     // part below it. The drill's tip stops a millimetre above the step.
-    assert_eq!(
-        verdict(
-            block(3.0, Below::Hole(1.8, C)),
-            drill_6(),
-            drill(3.0, STEP + 1.0)
-        ),
-        Vec::new()
-    );
+    assert_eq!(verdict(block(3.0, Below::Hole(1.8, C)), drill_6(), drill(3.0, STEP + 1.0)), Vec::new());
 }
 
 #[test]
 fn a_matched_drill_over_an_off_axis_through_hole_in_its_floor_is_clean() {
     // An oil hole through the pocket's floor, off the axis, inside the rim.
     let oil = Below::Hole(0.8, (C.0 + 1.5, C.1));
-    assert_eq!(
-        verdict(block(3.0, oil), drill_6(), drill(3.0, STEP + 1.0)),
-        Vec::new()
-    );
+    assert_eq!(verdict(block(3.0, oil), drill_6(), drill(3.0, STEP + 1.0)), Vec::new());
 }
 
 #[test]
 fn a_matched_bore_over_a_smaller_coaxial_through_hole_is_clean() {
     // A 6 mm end mill rides at 2 in a D10 pocket over a D6 through hole.
-    assert_eq!(
-        verdict(
-            block(5.0, Below::Hole(3.0, C)),
-            catalog_tool("EM-0600-4FL"),
-            bore(5.0)
-        ),
-        Vec::new()
-    );
+    assert_eq!(verdict(block(5.0, Below::Hole(3.0, C)), catalog_tool("EM-0600-4FL"), bore(5.0)), Vec::new());
 }
 
 #[test]
 fn a_drill_into_the_step_still_convicts() {
     // The tip 2.5 mm under the step: the point's cone is 1.4 mm into the
     // ring of floor between the two holes at the smaller hole's rim.
-    let w = verdict(
-        block(3.0, Below::Hole(1.8, C)),
-        drill_6(),
-        drill(3.0, STEP - 2.5),
-    );
+    let w = verdict(block(3.0, Below::Hole(1.8, C)), drill_6(), drill(3.0, STEP - 2.5));
     assert!(gouged(&w), "a drill into the step's floor convicts: {w:?}");
 }
 
 #[test]
 fn an_oversize_drill_in_the_stepped_hole_still_convicts() {
     // A 6 mm drill in a pocket modelled and declared at D5.6.
-    let w = verdict(
-        block(2.8, Below::Hole(1.8, C)),
-        drill_6(),
-        drill(2.8, STEP + 1.0),
-    );
+    let w = verdict(block(2.8, Below::Hole(1.8, C)), drill_6(), drill(2.8, STEP + 1.0));
     assert!(gouged(&w), "an oversize drill convicts: {w:?}");
 }
 
@@ -312,15 +235,9 @@ fn an_oversize_drill_in_the_stepped_hole_still_convicts() {
 fn the_region_reads_a_through_hole_inside_the_rim_as_air_and_a_core_as_material() {
     let axis = Point2::new(C.0, C.1);
     let stepped = region(block(3.0, Below::Hole(1.8, C)), drill(3.0, STEP + 1.0));
-    assert!(
-        !stepped.contains(axis),
-        "the smaller hole is air inside the declared hole, not an island"
-    );
+    assert!(!stepped.contains(axis), "the smaller hole is air inside the declared hole, not an island");
     // A trepanned ring: the D10.2 hole is through and a D4 core stands in
     // it. The core's loop is an island of material: it stays.
     let core = region(trepanned(5.1, 2.0), drill(5.1, 5.0));
-    assert!(
-        core.contains(axis),
-        "a core standing in the declared hole stays material"
-    );
+    assert!(core.contains(axis), "a core standing in the declared hole stays material");
 }

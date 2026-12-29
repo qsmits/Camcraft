@@ -63,8 +63,7 @@ thread_local! {
 }
 
 fn lock() -> std::sync::MutexGuard<'static, Vec<Entry>> {
-    MEMO.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    MEMO.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn live(e: &Entry) -> bool {
@@ -79,32 +78,17 @@ pub(crate) fn prune() {
 
 fn pose_bits(loc: &Location) -> [u64; 7] {
     let [a, b, c, d] = loc.rot.map(f64::to_bits);
-    [
-        loc.pos.x.to_bits(),
-        loc.pos.y.to_bits(),
-        loc.pos.z.to_bits(),
-        a,
-        b,
-        c,
-        d,
-    ]
+    [loc.pos.x.to_bits(), loc.pos.y.to_bits(), loc.pos.z.to_bits(), a, b, c, d]
 }
 
 fn same(a: &Key, b: &Key) -> bool {
     a.len() == b.len()
-        && a.iter().zip(b).all(|((w, n, p), (v, m, q))| {
-            w.strong_count() > 0 && Weak::ptr_eq(w, v) && n == m && p == q
-        })
+        && a.iter().zip(b).all(|((w, n, p), (v, m, q))| w.strong_count() > 0 && Weak::ptr_eq(w, v) && n == m && p == q)
 }
 
 /// The bounds of the models `keep` takes, in the frame of the setup
 /// context `declared` (the parts aligned), kept as `kept`.
-pub(super) fn models_aabb_in(
-    world: &World,
-    declared: Option<&str>,
-    kept: Kept,
-    keep: impl Fn(&Entity) -> bool,
-) -> Option<Aabb> {
+pub(super) fn models_aabb_in(world: &World, declared: Option<&str>, kept: Kept, keep: impl Fn(&Entity) -> bool) -> Option<Aabb> {
     let aligned = alignment(world, declared);
     let bodies: Vec<(Arc<[Triangle]>, Location)> = model::model_entities(world)
         .into_iter()
@@ -112,23 +96,14 @@ pub(super) fn models_aabb_in(
         .filter_map(|(_, e)| {
             let tris = model::facets_of(world, &e)?;
             let loc = model::transform_of(world, &e).unwrap_or_default();
-            Some((
-                tris,
-                aligned
-                    .filter(|_| is_part(world, &e))
-                    .map_or(loc, |a| compose(a, loc)),
-            ))
+            Some((tris, aligned.filter(|_| is_part(world, &e)).map_or(loc, |a| compose(a, loc))))
         })
         .collect();
     aabb_memo(kept, &bodies)
 }
 
 /// One entity's bounds in a setup's frame, memoized under the `#5933` pointer + pose law.
-pub(super) fn entity_aabb_in(
-    world: &World,
-    entity: &Entity,
-    declared: Option<&str>,
-) -> Option<Aabb> {
+pub(super) fn entity_aabb_in(world: &World, entity: &Entity, declared: Option<&str>) -> Option<Aabb> {
     let tris = model::facets_of(world, entity)?;
     let loc = model::transform_of(world, entity).unwrap_or_default();
     let loc = alignment(world, declared)
@@ -138,24 +113,17 @@ pub(super) fn entity_aabb_in(
 }
 
 fn aabb_memo(kept: Kept, bodies: &[(Arc<[Triangle]>, Location)]) -> Option<Aabb> {
-    let key: Key = bodies
-        .iter()
-        .map(|(tris, loc)| (Arc::downgrade(tris), tris.len(), pose_bits(loc)))
-        .collect();
+    let key: Key = bodies.iter().map(|(tris, loc)| (Arc::downgrade(tris), tris.len(), pose_bits(loc))).collect();
     let thread = std::thread::current().id();
     {
         let mut m = lock();
         m.retain(live);
-        if let Some(e) = m
-            .iter()
-            .find(|e| e.thread == thread && e.kept == kept && same(&e.key, &key))
-        {
+        if let Some(e) = m.iter().find(|e| e.thread == thread && e.kept == kept && same(&e.key, &key)) {
             return e.aabb;
         }
     }
     let aabb = bounds(bodies.iter().flat_map(|(tris, loc)| {
-        tris.iter()
-            .flat_map(move |t| [t.a, t.b, t.c].map(|p| transform_point(p, loc.pos, loc.rot)))
+        tris.iter().flat_map(move |t| [t.a, t.b, t.c].map(|p| transform_point(p, loc.pos, loc.rot)))
     }));
     #[cfg(test)]
     match kept {
@@ -164,12 +132,7 @@ fn aabb_memo(kept: Kept, bodies: &[(Arc<[Triangle]>, Location)]) -> Option<Aabb>
     }
     let mut m = lock();
     m.retain(|e| !(e.thread == thread && e.kept == kept) && live(e));
-    m.push(Entry {
-        thread,
-        kept,
-        key,
-        aabb,
-    });
+    m.push(Entry { thread, kept, key, aabb });
     aabb
 }
 
@@ -187,7 +150,5 @@ pub(super) fn walks() -> u64 {
 
 /// Whether a kept answer names the allocation `w` points at.
 pub(crate) fn holds(w: &Weak<[Triangle]>) -> bool {
-    lock()
-        .iter()
-        .any(|e| e.key.iter().any(|(v, ..)| Weak::ptr_eq(v, w)))
+    lock().iter().any(|e| e.key.iter().any(|(v, ..)| Weak::ptr_eq(v, w)))
 }

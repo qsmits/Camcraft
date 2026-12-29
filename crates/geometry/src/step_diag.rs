@@ -14,11 +14,7 @@
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A DATA entity that does not parse (`id` is its `#n`, when readable).
-    Entity {
-        id: Option<String>,
-        line: usize,
-        text: String,
-    },
+    Entity { id: Option<String>, line: usize, text: String },
     /// A `'` string or `/*` comment that never closes.
     Unterminated { what: &'static str, line: usize },
     /// No `DATA;` section anywhere in the file.
@@ -29,19 +25,11 @@ impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Failure::Entity { id, line, text } => {
-                let who = id
-                    .as_deref()
-                    .map_or("an entity".to_string(), |i| format!("entity {i}"));
-                write!(
-                    f,
-                    "syntax error in DATA section: {who} at line {line} cannot be parsed: {text}"
-                )
+                let who = id.as_deref().map_or("an entity".to_string(), |i| format!("entity {i}"));
+                write!(f, "syntax error in DATA section: {who} at line {line} cannot be parsed: {text}")
             }
             Failure::Unterminated { what, line } => {
-                write!(
-                    f,
-                    "syntax error: {what} starting at line {line} is never closed"
-                )
+                write!(f, "syntax error: {what} starting at line {line} is never closed")
             }
             Failure::NoData => write!(f, "syntax error: no DATA section found"),
         }
@@ -71,10 +59,7 @@ fn keyword_is(head: &str, kw: &str) -> bool {
     h.len() >= kw.len()
         && h.is_char_boundary(kw.len())
         && h[..kw.len()].eq_ignore_ascii_case(kw)
-        && h[kw.len()..]
-            .chars()
-            .next()
-            .is_none_or(|c| c == '(' || c.is_whitespace())
+        && h[kw.len()..].chars().next().is_none_or(|c| c == '(' || c.is_whitespace())
 }
 
 /// Check one record (text before its `;`) of a DATA section.
@@ -90,24 +75,12 @@ fn check_record(rec: &str, line: usize) -> Option<Failure> {
     }
     let id = head
         .strip_prefix('#')
-        .map(|r| {
-            r.chars()
-                .take_while(char::is_ascii_digit)
-                .collect::<String>()
-        })
+        .map(|r| r.chars().take_while(char::is_ascii_digit).collect::<String>())
         .filter(|d| !d.is_empty())
         .map(|d| format!("#{d}"));
     let text: String = head.chars().take(80).collect();
-    let text = if head.chars().count() > 80 {
-        format!("{text}...")
-    } else {
-        text
-    };
-    Some(Failure::Entity {
-        id,
-        line,
-        text: text.replace('\n', " "),
-    })
+    let text = if head.chars().count() > 80 { format!("{text}...") } else { text };
+    Some(Failure::Entity { id, line, text: text.replace('\n', " ") })
 }
 
 /// Find the first thing wrong with `text`, or `None` when every DATA entity
@@ -126,11 +99,7 @@ pub fn locate(text: &str) -> Option<Failure> {
                 i += 1;
                 loop {
                     match b.get(i) {
-                        None => {
-                            return Some(unterminated(
-                                "string", open, in_data, text, start, start_line,
-                            ));
-                        }
+                        None => return Some(unterminated("string", open, in_data, text, start, start_line)),
                         Some(b'\'') if b.get(i + 1) == Some(&b'\'') => i += 1,
                         Some(b'\'') => break,
                         Some(b'\n') => line += 1,
@@ -158,11 +127,7 @@ pub fn locate(text: &str) -> Option<Failure> {
                 i += 2;
                 loop {
                     match b.get(i) {
-                        None => {
-                            return Some(unterminated(
-                                "comment", open, in_data, text, start, start_line,
-                            ));
-                        }
+                        None => return Some(unterminated("comment", open, in_data, text, start, start_line)),
                         Some(b'*') if b.get(i + 1) == Some(&b'/') => break,
                         Some(b'\n') => line += 1,
                         _ => {}
@@ -191,11 +156,7 @@ pub fn locate(text: &str) -> Option<Failure> {
         }
         i += 1;
     }
-    if saw_data {
-        None
-    } else {
-        Some(Failure::NoData)
-    }
+    if saw_data { None } else { Some(Failure::NoData) }
 }
 
 fn unterminated(
@@ -247,11 +208,7 @@ fn record_parses(head: &str) -> bool {
     probe.push_str(CLOSE);
     match parse(&probe) {
         Ok(ex) => ex.entities.len() == 1 && ex.duplicates.is_empty(),
-        Err(
-            Error::TooManyParams { .. }
-            | Error::TooManyRecords { .. }
-            | Error::TooManyEntities { .. },
-        ) => true,
+        Err(Error::TooManyParams { .. } | Error::TooManyRecords { .. } | Error::TooManyEntities { .. }) => true,
         Err(_) => false,
     }
 }

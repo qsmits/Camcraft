@@ -12,8 +12,7 @@ use crate::state::State;
 pub(super) const SETTINGS: &str = "Settings";
 
 /// The button's hover text.
-pub(super) const TIP: &str =
-    "Open the Settings window: appearance, graphics, graphics device and updates";
+pub(super) const TIP: &str = "Open the Settings window: appearance, graphics, graphics device and updates";
 
 /// A click opens the Settings window, or closes it as Cancel does when it
 /// is up (#5957: every setting goes back).

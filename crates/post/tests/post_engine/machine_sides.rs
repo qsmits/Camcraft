@@ -11,41 +11,28 @@
 //!
 //! Gate map (M4.4): covers camcraft_post::machine (tree).
 
-use camcraft_post::machine::{MachineTree, MovingSide, PartKind, parse_mch_tree};
+use camcraft_post::machine::{parse_mch_tree, MachineTree, MovingSide, PartKind};
 
 fn machines_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines")
 }
 
 fn shipped(name: &str) -> MachineTree {
-    let text = std::fs::read_to_string(machines_dir().join(name))
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    let text = std::fs::read_to_string(machines_dir().join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
     parse_mch_tree(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
 /// The axis letters that move `side`, in the order of the tree.
 fn letters(t: &MachineTree, side: MovingSide) -> String {
-    let on: Vec<&str> = t
-        .parts
-        .iter()
-        .filter(|p| p.moving_side == Some(side))
-        .map(|p| p.name.as_str())
-        .collect();
+    let on: Vec<&str> = t.parts.iter().filter(|p| p.moving_side == Some(side)).map(|p| p.name.as_str()).collect();
     on.join(" ")
 }
 
 /// The axis letters from the root down to the first part of `kind`.
 fn letters_down_to(t: &MachineTree, kind: PartKind, name: &str) -> String {
-    let i = t
-        .parts
-        .iter()
-        .position(|p| p.kind == kind && (kind == PartKind::Head || p.name == name));
+    let i = t.parts.iter().position(|p| p.kind == kind && (kind == PartKind::Head || p.name == name));
     let chain = t.chain(i.unwrap_or_else(|| panic!("no {name} part")));
-    let on: Vec<&str> = chain
-        .iter()
-        .filter(|p| p.moving_side.is_some())
-        .map(|p| p.name.as_str())
-        .collect();
+    let on: Vec<&str> = chain.iter().filter(|p| p.moving_side.is_some()).map(|p| p.name.as_str()).collect();
     on.join(" ")
 }
 
@@ -107,99 +94,33 @@ const SIDES: &[(&str, &str, &str)] = &[
 /// Each shipped file that still states its `head` beside the axes, and
 /// why: its sides are not the physical ones.
 const OPEN: &[(&str, &str)] = &[
-    (
-        "fluidnc-3040.mch",
-        "a generic class: 3040 routers are built with a moving gantry and with a moving table",
-    ),
-    (
-        "fluidnc-4axis.mch",
-        "a controller profile: it names no machine",
-    ),
+    ("fluidnc-3040.mch", "a generic class: 3040 routers are built with a moving gantry and with a moving table"),
+    ("fluidnc-4axis.mch", "a controller profile: it names no machine"),
     ("g-edm.mch", "a template: each build is different"),
-    (
-        "grbl-3axis.mch",
-        "a controller profile: it names no machine",
-    ),
-    (
-        "grbl-4axis.mch",
-        "a controller profile: it names no machine",
-    ),
-    (
-        "grblhal-3axis.mch",
-        "a controller profile: it names no machine",
-    ),
-    (
-        "linuxcnc-3axis.mch",
-        "a controller profile: it names no machine",
-    ),
-    (
-        "linuxcnc-4axis.mch",
-        "a controller profile: it names no machine",
-    ),
-    (
-        "tinyg-3axis.mch",
-        "a controller profile: it names no machine",
-    ),
-    (
-        "makera-carvera-air.mch",
-        "no maker document states which member moves in Y",
-    ),
-    (
-        "makera-carvera.mch",
-        "no maker document states which member moves in Y",
-    ),
-    (
-        "makera-z1-pro.mch",
-        "no maker document states which member moves in Y",
-    ),
-    (
-        "makera-z1.mch",
-        "no maker document states which member moves in Y",
-    ),
+    ("grbl-3axis.mch", "a controller profile: it names no machine"),
+    ("grbl-4axis.mch", "a controller profile: it names no machine"),
+    ("grblhal-3axis.mch", "a controller profile: it names no machine"),
+    ("linuxcnc-3axis.mch", "a controller profile: it names no machine"),
+    ("linuxcnc-4axis.mch", "a controller profile: it names no machine"),
+    ("tinyg-3axis.mch", "a controller profile: it names no machine"),
+    ("makera-carvera-air.mch", "no maker document states which member moves in Y"),
+    ("makera-carvera.mch", "no maker document states which member moves in Y"),
+    ("makera-z1-pro.mch", "no maker document states which member moves in Y"),
+    ("makera-z1.mch", "no maker document states which member moves in Y"),
     ("maxicam-s0609.mch", "no document of this model was found"),
-    (
-        "mikron-wf3-dcm-linuxcnc.mch",
-        "the sources do not state which of the table and the ram is X and which is Y",
-    ),
-    (
-        "sainsmart-genmitsu-3030-prover-ultra.mch",
-        "stated for a sibling model only",
-    ),
-    (
-        "brother-hs70a.mch",
-        "the HS-70A, HS-300 and HS-50A manuals do not state which member moves in X, Y, U and V (#7518)",
-    ),
-    (
-        "sodick-alc400g.mch",
-        "no maker document states whether X and Y move the table or the column",
-    ),
-    (
-        "sodick-aq600l.mch",
-        "no maker document states whether X and Y move the table or the column",
-    ),
-    (
-        "tormach-xstech-pro.mch",
-        "the maker's parts diagram is of the xsTECH; none was found for the Pro",
-    ),
-    (
-        "horizontal-ab-5axis-g550style.mch",
-        "#7522: the game's player did not state which member moves in X, Y and Z",
-    ),
+    ("mikron-wf3-dcm-linuxcnc.mch", "the sources do not state which of the table and the ram is X and which is Y"),
+    ("sainsmart-genmitsu-3030-prover-ultra.mch", "stated for a sibling model only"),
+    ("brother-hs70a.mch", "the HS-70A, HS-300 and HS-50A manuals do not state which member moves in X, Y, U and V (#7518)"),
+    ("sodick-alc400g.mch", "no maker document states whether X and Y move the table or the column"),
+    ("sodick-aq600l.mch", "no maker document states whether X and Y move the table or the column"),
+    ("tormach-xstech-pro.mch", "the maker's parts diagram is of the xsTECH; none was found for the Pro"),
+    ("horizontal-ab-5axis-g550style.mch", "#7522: the game's player did not state which member moves in X, Y and Z"),
     // On a lathe the `head` part is the work spindle: the slides move the
     // tool and no nesting under that head can say so.
     ("lathe.mch", "the head of a lathe file is the work spindle"),
-    (
-        "tormach-15l-slant-pro.mch",
-        "the head of a lathe file is the work spindle",
-    ),
-    (
-        "tormach-15lx-slant-pro.mch",
-        "the head of a lathe file is the work spindle",
-    ),
-    (
-        "tormach-8l.mch",
-        "the head of a lathe file is the work spindle",
-    ),
+    ("tormach-15l-slant-pro.mch", "the head of a lathe file is the work spindle"),
+    ("tormach-15lx-slant-pro.mch", "the head of a lathe file is the work spindle"),
+    ("tormach-8l.mch", "the head of a lathe file is the work spindle"),
 ];
 
 #[test]
@@ -210,70 +131,38 @@ fn each_shipped_machine_file_states_its_moving_sides() {
         if path.extension().and_then(|e| e.to_str()) != Some("mch") {
             continue;
         }
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .expect("file name")
-            .to_owned();
+        let name = path.file_name().and_then(|n| n.to_str()).expect("file name").to_owned();
         let t = shipped(&name);
         if t.parts.is_empty() {
             continue; // the mirror form states no part tree
         }
         seen += 1;
-        let (tool, table) = (
-            letters(&t, MovingSide::Tool),
-            letters(&t, MovingSide::Table),
-        );
+        let (tool, table) = (letters(&t, MovingSide::Tool), letters(&t, MovingSide::Table));
         let known = SIDES.iter().find(|(n, _, _)| *n == name);
         let open = OPEN.iter().find(|(n, _)| *n == name);
         match (known, open) {
             (Some((_, want_tool, want_table)), None) => {
-                assert_eq!(
-                    (tool.as_str(), table.as_str()),
-                    (*want_tool, *want_table),
-                    "{name}: tool side, table side"
-                );
-                assert!(
-                    !tool.is_empty(),
-                    "{name}: a known machine has an axis that carries its head"
-                );
+                assert_eq!((tool.as_str(), table.as_str()), (*want_tool, *want_table), "{name}: tool side, table side");
+                assert!(!tool.is_empty(), "{name}: a known machine has an axis that carries its head");
             }
             (None, Some((_, why))) => {
-                assert_eq!(
-                    tool, "",
-                    "{name} is listed as open ({why}): once it is nested, move it to SIDES"
-                );
+                assert_eq!(tool, "", "{name} is listed as open ({why}): once it is nested, move it to SIDES");
             }
             _ => panic!("{name}: list it in exactly one of SIDES and OPEN (#4124)"),
         }
     }
-    assert_eq!(
-        seen,
-        SIDES.len() + OPEN.len(),
-        "a listed file is not shipped"
-    );
+    assert_eq!(seen, SIDES.len() + OPEN.len(), "a listed file is not shipped");
 }
 
 #[test]
 fn a_c_frame_mill_moves_the_table_in_x_and_y_and_the_head_in_z() {
-    for name in [
-        "vmc.mch",
-        "haas-vf2.mch",
-        "haas-mini-mill.mch",
-        "tormach-1100mx.mch",
-        "tormach-pcnc440.mch",
-        "tormach-1500mx.mch",
-    ] {
+    for name in ["vmc.mch", "haas-vf2.mch", "haas-mini-mill.mch", "tormach-1100mx.mch", "tormach-pcnc440.mch", "tormach-1500mx.mch"] {
         let t = shipped(name);
         // The table rides X on the Y saddle; the head rides Z on the column.
         assert_eq!(letters_down_to(&t, PartKind::Linear, "X"), "Y X", "{name}");
         assert_eq!(letters_down_to(&t, PartKind::Head, "head"), "Z", "{name}");
         for p in t.parts.iter().filter(|p| p.kind == PartKind::Linear) {
-            let want = if p.name == "Z" {
-                MovingSide::Tool
-            } else {
-                MovingSide::Table
-            };
+            let want = if p.name == "Z" { MovingSide::Tool } else { MovingSide::Table };
             assert_eq!(p.moving_side, Some(want), "{name}: {}", p.name);
         }
     }
@@ -281,54 +170,23 @@ fn a_c_frame_mill_moves_the_table_in_x_and_y_and_the_head_in_z() {
 
 #[test]
 fn a_fourth_axis_on_the_table_rides_the_table_slides() {
-    for name in [
-        "haas-vf2-hrt210.mch",
-        "tormach-770mx-microarc4.mch",
-        "tormach-770mx-microarc4-right.mch",
-    ] {
+    for name in ["haas-vf2-hrt210.mch", "tormach-770mx-microarc4.mch", "tormach-770mx-microarc4-right.mch"] {
         let t = shipped(name);
-        assert_eq!(
-            letters_down_to(&t, PartKind::Rotary, "A"),
-            "Y X A",
-            "{name}"
-        );
-        let a = t
-            .parts
-            .iter()
-            .find(|p| p.kind == PartKind::Rotary)
-            .expect("A");
-        assert_eq!(
-            a.moving_side,
-            Some(MovingSide::Table),
-            "{name}: the 4th axis turns the work"
-        );
+        assert_eq!(letters_down_to(&t, PartKind::Rotary, "A"), "Y X A", "{name}");
+        let a = t.parts.iter().find(|p| p.kind == PartKind::Rotary).expect("A");
+        assert_eq!(a.moving_side, Some(MovingSide::Table), "{name}: the 4th axis turns the work");
         assert_eq!(letters(&t, MovingSide::Tool), "Z", "{name}");
     }
 }
 
 #[test]
 fn a_moving_gantry_machine_moves_the_tool_on_each_axis() {
-    let routers = [
-        "carbide3d-shapeoko-5-pro-4x4.mch",
-        "inventables-x-carve-1000.mch",
-        "sienci-altmill-4x8.mch",
-        "ooznest-workbee-1000x1500.mch",
-        "tormach-24r.mch",
-        "tormach-1300pl.mch",
-    ];
+    let routers = ["carbide3d-shapeoko-5-pro-4x4.mch", "inventables-x-carve-1000.mch", "sienci-altmill-4x8.mch", "ooznest-workbee-1000x1500.mch", "tormach-24r.mch", "tormach-1300pl.mch"];
     for name in routers {
         let t = shipped(name);
         // The gantry rides Y, the carriage rides X on it, the head rides Z.
-        assert_eq!(
-            letters_down_to(&t, PartKind::Head, "head"),
-            "Y X Z",
-            "{name}"
-        );
-        assert_eq!(
-            letters(&t, MovingSide::Table),
-            "",
-            "{name}: the table stands still"
-        );
+        assert_eq!(letters_down_to(&t, PartKind::Head, "head"), "Y X Z", "{name}");
+        assert_eq!(letters(&t, MovingSide::Table), "", "{name}: the table stands still");
     }
     let laser = shipped("grbl-laser.mch");
     assert_eq!(letters_down_to(&laser, PartKind::Head, "head"), "Y X");
@@ -339,18 +197,8 @@ fn a_moving_gantry_machine_moves_the_tool_on_each_axis() {
 fn a_fixed_gantry_router_moves_the_table_in_y() {
     let t = shipped("tormach-xstech.mch");
     assert_eq!(letters_down_to(&t, PartKind::Head, "head"), "X Z");
-    assert_eq!(
-        letters_down_to(&t, PartKind::Linear, "Y"),
-        "Y",
-        "the table slide is on the base"
-    );
-    assert_eq!(
-        (
-            letters(&t, MovingSide::Tool).as_str(),
-            letters(&t, MovingSide::Table).as_str()
-        ),
-        ("X Z", "Y")
-    );
+    assert_eq!(letters_down_to(&t, PartKind::Linear, "Y"), "Y", "the table slide is on the base");
+    assert_eq!((letters(&t, MovingSide::Tool).as_str(), letters(&t, MovingSide::Table).as_str()), ("X Z", "Y"));
 }
 
 #[test]
@@ -374,20 +222,11 @@ fn a_lathe_file_keeps_its_work_spindle_beside_the_slides() {
     // counts it): the headstock is fixed to the bed, so it is under no
     // slide, and the reader's rule then names no slide as moving the
     // tool. The four files are open until the reader knows a lathe.
-    for name in [
-        "lathe.mch",
-        "tormach-8l.mch",
-        "tormach-15l-slant-pro.mch",
-        "tormach-15lx-slant-pro.mch",
-    ] {
+    for name in ["lathe.mch", "tormach-8l.mch", "tormach-15l-slant-pro.mch", "tormach-15lx-slant-pro.mch"] {
         let t = shipped(name);
         let head = t.head().expect("the work spindle");
         let parent = head.parent.and_then(|i| t.parts.get(i)).expect("the bed");
-        assert_eq!(
-            parent.kind,
-            PartKind::Table,
-            "{name}: the headstock is on the bed"
-        );
+        assert_eq!(parent.kind, PartKind::Table, "{name}: the headstock is on the bed");
         assert_eq!(letters(&t, MovingSide::Table), "X Z", "{name}");
         assert!(OPEN.iter().any(|(n, _)| *n == name), "{name}");
     }

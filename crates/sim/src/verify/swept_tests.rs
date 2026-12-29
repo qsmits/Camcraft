@@ -29,21 +29,12 @@ fn never_below_the_solid(head: Atom) -> f64 {
     let mut worst_over: f64 = 0.0;
     for lift in [0.0, 1.5, 6.0] {
         for m in [0.0, 0.5, 2.0] {
-            let swept = Atom {
-                z0: head.z0,
-                z1: head.z1 + lift,
-                ..head
-            };
+            let swept = Atom { z0: head.z0, z1: head.z1 + lift, ..head };
             for k in 0..=80 {
-                let w = head.z0 - m - 0.5
-                    + (head.z1 + lift - head.z0 + 2.0 * m + 1.0) * k as f64 / 80.0;
+                let w = head.z0 - m - 0.5 + (head.z1 + lift - head.z0 + 2.0 * m + 1.0) * k as f64 / 80.0;
                 let got = rho_expanded(&swept, w, m);
                 let want = brute(&head, lift, w, m);
-                assert!(
-                    got >= want - 1e-3,
-                    "{:?} lift {lift} m {m} w {w}: {got} < {want}",
-                    head.prof
-                );
+                assert!(got >= want - 1e-3, "{:?} lift {lift} m {m} w {w}: {got} < {want}", head.prof);
                 worst_over = worst_over.max(got - want);
             }
         }
@@ -53,29 +44,13 @@ fn never_below_the_solid(head: Atom) -> f64 {
 
 #[test]
 fn a_lifted_dovetail_head_is_never_grown_smaller_than_its_solid() {
-    let head = Atom {
-        z0: 0.0,
-        z1: 4.0,
-        prof: Prof::Dove { r: 8.0, k: 0.577 },
-        cap: true,
-        seat: false,
-    };
+    let head = Atom { z0: 0.0, z1: 4.0, prof: Prof::Dove { r: 8.0, k: 0.577 }, cap: true, seat: false };
     never_below_the_solid(head);
 }
 
 #[test]
 fn a_lifted_dovetail_corner_zone_is_never_grown_smaller_than_its_solid() {
-    let head = Atom {
-        z0: 0.0,
-        z1: 4.5,
-        prof: Prof::Zone {
-            rc: 6.525,
-            sc: 3.0,
-            rad: 3.0,
-        },
-        cap: false,
-        seat: false,
-    };
+    let head = Atom { z0: 0.0, z1: 4.5, prof: Prof::Zone { rc: 6.525, sc: 3.0, rad: 3.0 }, cap: false, seat: false };
     never_below_the_solid(head);
 }
 
@@ -83,12 +58,6 @@ fn a_lifted_dovetail_corner_zone_is_never_grown_smaller_than_its_solid() {
 fn a_lifted_lollipop_ball_is_never_grown_smaller_than_its_solid() {
     // Main's law reads the ball as its circumscribed cylinder: it may
     // over-report the keep-out, never under-report it.
-    let head = Atom {
-        z0: 0.0,
-        z1: 6.0,
-        prof: Prof::Ball(3.0),
-        cap: false,
-        seat: false,
-    };
+    let head = Atom { z0: 0.0, z1: 6.0, prof: Prof::Ball(3.0), cap: false, seat: false };
     never_below_the_solid(head);
 }

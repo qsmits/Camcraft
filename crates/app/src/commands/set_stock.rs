@@ -78,10 +78,7 @@ impl SetStock {
     /// `SetStock` without the mark states the stock.
     #[must_use]
     pub(crate) fn into_proposal(self) -> Self {
-        Self {
-            proposed: true,
-            ..self
-        }
+        Self { proposed: true, ..self }
     }
 
     /// Validates against the world now. `location` places the stock; for
@@ -97,12 +94,7 @@ impl SetStock {
     /// for a proposal that follows the parts. #8281: a proposal always goes to
     /// the parts, so where the WCS refuses to go along (a rotary pivot pushed
     /// out of range) the origins stay, and the window says so.
-    pub(crate) fn for_declared(
-        world: &World,
-        declared: Option<&str>,
-        shape: StockShape,
-        location: Location,
-    ) -> Result<Self, CommandError> {
+    pub(crate) fn for_declared(world: &World, declared: Option<&str>, shape: StockShape, location: Location) -> Result<Self, CommandError> {
         let setup = crate::setup::effective(world, declared);
         let stock_name = crate::setup::stock_entity_name(world, declared);
         Self::prepare(world, stock_name, setup.as_deref(), shape, location, true)
@@ -155,9 +147,7 @@ impl SetStock {
         location.rot = normalize_quat(location.rot)
             .ok_or_else(|| CommandError::Invalid("stock rotation is not a quaternion".into()))?;
         if !location.pos.is_finite() {
-            return Err(CommandError::Invalid(
-                "stock placement must be finite".into(),
-            ));
+            return Err(CommandError::Invalid("stock placement must be finite".into()));
         }
 
         let (coarse_mm, hole) = match &shape {
@@ -197,8 +187,8 @@ impl SetStock {
                 if location == Location::default() {
                     // Copy the source's placement too: same facets, same spot -
                     // the spot the setup holds it at (#326's part alignment).
-                    location =
-                        crate::setup_align::pose_in(world, &entity, setup).unwrap_or_default();
+                    location = crate::setup_align::pose_in(world, &entity, setup)
+                        .unwrap_or_default();
                 }
                 tris
             }
@@ -224,7 +214,9 @@ impl SetStock {
                     file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
                     coarse_cause: crate::model_fidelity::cause_of(world, &entity),
                     proposed: crate::stock_proposal::is_proposed(world, &entity),
-                    copied: entity.entity_view(world).has(crate::schema::CopiedStock),
+                    copied: entity
+                        .entity_view(world)
+                        .has(crate::schema::CopiedStock),
                 })
             }
             None => None,
@@ -261,20 +253,12 @@ impl Command for SetStock {
         };
         model::set_transform(world, &entity, self.location);
         model::set_facets(world, &entity, self.facets.clone());
+        entity.entity_view(world).remove(world.component::<GeoSig>());
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
+        crate::mesh_open::set(world, &entity, self.hole.as_deref());
         entity
             .entity_view(world)
-            .remove(world.component::<GeoSig>());
-        crate::model_fidelity::set_with_reason(
-            world,
-            &entity,
-            self.coarse_mm,
-            self.file_tolerance,
-            self.coarse_cause,
-        );
-        crate::mesh_open::set(world, &entity, self.hole.as_deref());
-        entity.entity_view(world).set(StockDef {
-            shape: self.shape.clone(),
-        });
+            .set(StockDef { shape: self.shape.clone() });
         crate::stock_proposal::land_entity(world, &entity, self.proposed);
         entity
             .entity_view(world)
@@ -312,17 +296,9 @@ impl Command for SetStock {
                     }
                 }
                 view.remove(world.component::<GeoSig>());
-                crate::model_fidelity::set_with_reason(
-                    world,
-                    &entity,
-                    prev.coarse_mm,
-                    prev.file_tolerance,
-                    prev.coarse_cause,
-                );
+                crate::model_fidelity::set_with_reason(world, &entity, prev.coarse_mm, prev.file_tolerance, prev.coarse_cause);
                 crate::mesh_open::set(world, &entity, prev.hole.as_deref());
-                view.set(StockDef {
-                    shape: prev.shape.clone(),
-                });
+                view.set(StockDef { shape: prev.shape.clone() });
                 crate::stock_proposal::land_entity(world, &entity, prev.proposed);
                 if prev.copied {
                     view.add(crate::schema::CopiedStock);

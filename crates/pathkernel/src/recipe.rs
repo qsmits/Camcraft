@@ -25,8 +25,7 @@ pub struct Recipe {
 }
 
 /// Refusal reason: ring-reach engagement control on a guide that has no rings.
-pub const RINGS_REACH_NEEDS_RINGS: &str =
-    "engagement control that reads the rings before needs a ring guide";
+pub const RINGS_REACH_NEEDS_RINGS: &str = "engagement control that reads the rings before needs a ring guide";
 
 impl Recipe {
     /// The checked recipe. Each choice is valid by its own type (the crate
@@ -42,19 +41,10 @@ impl Recipe {
         entry: EntryChoice,
     ) -> Result<Self, Refusal> {
         let rings = matches!(guide, GuideChoice::Rings(_));
-        if matches!(load, LoadControl::ConstantEngagement(c) if c.reach() == Reach::Rings) && !rings
-        {
+        if matches!(load, LoadControl::ConstantEngagement(c) if c.reach() == Reach::Rings) && !rings {
             return Err(Refusal::new(Stage::Recipe, RINGS_REACH_NEEDS_RINGS));
         }
-        Ok(Self {
-            plane,
-            axis,
-            guide,
-            load,
-            order,
-            link,
-            entry,
-        })
+        Ok(Self { plane, axis, guide, load, order, link, entry })
     }
     #[must_use]
     pub fn plane(&self) -> &WorkPlane {

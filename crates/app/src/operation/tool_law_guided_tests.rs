@@ -32,13 +32,8 @@ fn every_setting_of_today_is_known_and_handed_on() {
     for k in ["stepdown", "stock_to_leave"] {
         j["rotary_guided"].as_object_mut().expect("keys").remove(k);
     }
-    let o = guided_options(&params_from_stored_json(&j).expect("params"), false)
-        .expect("known settings");
-    assert_eq!(
-        (o.leave, o.avoid, o.stepdown),
-        (0.0, false, true),
-        "a level cap alone is a stepdown setting"
-    );
+    let o = guided_options(&params_from_stored_json(&j).expect("params"), false).expect("known settings");
+    assert_eq!((o.leave, o.avoid, o.stepdown), (0.0, false, true), "a level cap alone is a stepdown setting");
 }
 
 #[test]
@@ -46,12 +41,7 @@ fn a_setting_nobody_proved_is_refused_by_name() {
     let mut j = full();
     j["rotary_guided"]["spring_passes"] = json!(1);
     let e = format!("{:?}", stated(&j).expect_err("unknown"));
-    assert!(
-        e.contains(
-            "Rotary Guided with a flat or bull-nose tool: the setting 'spring_passes' is not proved"
-        ),
-        "{e}"
-    );
+    assert!(e.contains("Rotary Guided with a flat or bull-nose tool: the setting 'spring_passes' is not proved"), "{e}");
     let e = format!("{:?}", stated(&Value::Null).expect_err("unreadable"));
     assert!(e.contains("could not be read"), "{e}");
 }
@@ -61,34 +51,19 @@ fn a_setting_nobody_proved_is_refused_by_name() {
 #[test]
 fn a_nested_setting_nobody_proved_is_refused_by_name() {
     for (key, v, name) in [
-        (
-            "clearance_z",
-            json!({"reference": "fixed", "offset": 9.0, "scale": 2.0}),
-            "'clearance_z.scale'",
-        ),
-        (
-            "retract_z",
-            json!({"reference": "fixed", "offset": 9.0, "axis": 1}),
-            "'retract_z.axis'",
-        ),
+        ("clearance_z", json!({"reference": "fixed", "offset": 9.0, "scale": 2.0}), "'clearance_z.scale'"),
+        ("retract_z", json!({"reference": "fixed", "offset": 9.0, "axis": 1}), "'retract_z.axis'"),
         ("stepover", json!({"value": 2.0}), "'stepover.value'"),
     ] {
         let mut j = full();
         j["rotary_guided"][key] = v;
         let e = format!("{:?}", stated(&j).expect_err("unknown"));
-        assert!(
-            e.contains(&format!("the setting {name} is not proved")),
-            "{e}"
-        );
+        assert!(e.contains(&format!("the setting {name} is not proved")), "{e}");
     }
 }
 
 fn tool(name: &str) -> Tool {
-    crate::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("catalog")
+    crate::tools::catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
 }
 
 /// #8210: the bull nose is taken again (#8190 reads its corner on a
@@ -99,24 +74,13 @@ fn the_door_takes_a_ball_a_flat_end_mill_and_a_bull_nose_whose_flute_reaches_its
     assert_eq!(guided_cutter(&tool("BN-0600"), "b").ok(), Some(None));
     assert!(guided_cutter(&tool("EM-0600-4FL"), "f").is_ok_and(|c| c.is_some()));
     let bull = tool("BB-0600-R1");
-    assert!(
-        bull.flute_len > bull.corner_r,
-        "the catalog bull's flute reaches its corner"
-    );
-    let cut = guided_cutter(&bull, "BB-0600-R1")
-        .expect("a bull nose")
-        .expect("seated, not the ball path");
-    assert_eq!(
-        (cut.radius, cut.corner, cut.flute_len),
-        (bull.diameter * 0.5, bull.corner_r, bull.flute_len)
-    );
+    assert!(bull.flute_len > bull.corner_r, "the catalog bull's flute reaches its corner");
+    let cut = guided_cutter(&bull, "BB-0600-R1").expect("a bull nose").expect("seated, not the ball path");
+    assert_eq!((cut.radius, cut.corner, cut.flute_len), (bull.diameter * 0.5, bull.corner_r, bull.flute_len));
     // A flute that ends exactly at the corner's top is read on its core (#8190).
     let mut flush = bull.clone();
     flush.flute_len = flush.corner_r;
-    assert!(
-        guided_cutter(&flush, "flush").is_ok_and(|c| c.is_some()),
-        "flute == corner"
-    );
+    assert!(guided_cutter(&flush, "flush").is_ok_and(|c| c.is_some()), "flute == corner");
     let mut short = bull.clone();
     short.flute_len = short.corner_r * 0.9;
     let e = guided_cutter(&short, "short").expect_err("a flute inside its corner");
@@ -127,9 +91,5 @@ fn the_door_takes_a_ball_a_flat_end_mill_and_a_bull_nose_whose_flute_reaches_its
     let mut drill = tool("EM-0600-4FL");
     drill.kind = ToolKind::Drill;
     let e = guided_cutter(&drill, "d").expect_err("a drill");
-    assert!(
-        e.to_string()
-            .contains("Rotary Guided needs a ball-nose, flat end mill or bull-nose tool, 'd' is a"),
-        "{e}"
-    );
+    assert!(e.to_string().contains("Rotary Guided needs a ball-nose, flat end mill or bull-nose tool, 'd' is a"), "{e}");
 }

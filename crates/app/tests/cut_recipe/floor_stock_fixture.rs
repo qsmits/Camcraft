@@ -38,19 +38,9 @@ pub fn witness_done(test: &str) {
 pub fn document() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let stock = StockShape::Box {
-        dx: 40.0,
-        dy: 40.0,
-        dz: 10.0,
-    };
-    history.execute(
-        &world,
-        SetStock::new(&world, stock, Default::default()).expect("box stock"),
-    );
-    let (_, tool) = catalog()
-        .into_iter()
-        .find(|(name, _)| *name == TOOL)
-        .expect("catalog tool");
+    let stock = StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 };
+    history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("box stock"));
+    let (_, tool) = catalog().into_iter().find(|(name, _)| *name == TOOL).expect("catalog tool");
     history.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
     (world, history)
 }
@@ -61,31 +51,14 @@ pub fn params(kind: OpType) -> OpParams {
     let bottom = Height::fixed(4.0);
     let clearance = Height::fixed(15.0);
     match &mut params {
-        OpParams::Face {
-            clearance_z,
-            cut_z,
-            top_z,
-            stepdown,
-            stepover,
-            ..
-        } => {
+        OpParams::Face { clearance_z, cut_z, top_z, stepdown, stepover, .. } => {
             *clearance_z = clearance;
             *cut_z = bottom;
             *top_z = Some(top);
             *stepdown = Some(2.0);
             *stepover = 2.5;
         }
-        OpParams::Pocket {
-            clearance_z,
-            top_z,
-            bottom_z,
-            retract_z,
-            stepdown,
-            stepover,
-            strategy,
-            entry,
-            ..
-        } => {
+        OpParams::Pocket { clearance_z, top_z, bottom_z, retract_z, stepdown, stepover, strategy, entry, .. } => {
             *clearance_z = clearance;
             *top_z = top;
             *bottom_z = bottom;
@@ -95,17 +68,7 @@ pub fn params(kind: OpType) -> OpParams {
             *strategy = PocketStrategy::Zigzag;
             *entry = Entry3D::Plunge;
         }
-        OpParams::Contour {
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            side,
-            lead,
-            entry,
-            ..
-        } => {
+        OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, side, lead, entry, .. } => {
             *clearance_z = clearance;
             *retract_z = Height::fixed(12.0);
             *top_z = top;
@@ -127,13 +90,10 @@ pub fn create(world: &World, history: &mut History, name: &str, params: OpParams
 }
 
 pub fn generate(world: &World, history: &mut History, name: &str) -> Toolpath {
-    let command = GenerateOperation::new(world, name)
-        .unwrap_or_else(|error| panic!("generate {name}: {error}"));
+    let command = GenerateOperation::new(world, name).unwrap_or_else(|error| panic!("generate {name}: {error}"));
     history.execute(world, command);
     let entity = model::find_by_name(world, name).expect("operation");
-    model::toolpath_of(world, &entity)
-        .expect("generated path")
-        .path
+    model::toolpath_of(world, &entity).expect("generated path").path
 }
 
 pub fn assert_cut(path: &Toolpath, name: &str, expected: f64) {
@@ -143,8 +103,5 @@ pub fn assert_cut(path: &Toolpath, name: &str, expected: f64) {
         .filter(|m| m.kind != MoveKind::Rapid)
         .map(|m| m.to.z)
         .fold(f64::INFINITY, f64::min);
-    assert!(
-        (last_cut - expected).abs() < 1e-8,
-        "{name}: expected last cut at {expected}, got {last_cut}"
-    );
+    assert!((last_cut - expected).abs() < 1e-8, "{name}: expected last cut at {expected}, got {last_cut}");
 }

@@ -5,19 +5,13 @@ use super::parse_in_time;
 use camcraft_gcode::{Dialect, ParseOptions, parse_with_move_limit};
 
 fn fanuc() -> ParseOptions {
-    ParseOptions {
-        dialect: Dialect::fanuc(),
-        ..Default::default()
-    }
+    ParseOptions { dialect: Dialect::fanuc(), ..Default::default() }
 }
 
 fn equivalent(program: &str, expanded: &str, lines: &[usize]) {
     let p = parse_in_time(program, &fanuc()).unwrap();
     let expected = parse_in_time(expanded, &fanuc()).unwrap();
-    assert_eq!(
-        p,
-        parse_with_move_limit(program, &fanuc(), lines.len()).unwrap()
-    );
+    assert_eq!(p, parse_with_move_limit(program, &fanuc(), lines.len()).unwrap());
     assert_eq!(p.ended, expected.ended);
     assert_eq!(p.final_modal, expected.final_modal);
     assert_eq!(p.sections.len(), 1);
@@ -143,16 +137,8 @@ M30";
 fn refuses_missing_targets_vacant_reads_alarms_and_bad_arithmetic_at_source() {
     for (nc, line, why) in [
         ("G21\nG0 X#101", 2, "vacant variable #101"),
-        (
-            "#1=1\nG65 P2\nM30\nO2\n#100=#1\nM99",
-            5,
-            "vacant variable #1",
-        ),
-        (
-            "#1=1\nIF [#1 EQ 1] THEN #3000=42 (FAULT)",
-            2,
-            "#3000 alarm 42",
-        ),
+        ("#1=1\nG65 P2\nM30\nO2\n#100=#1\nM99", 5, "vacant variable #1"),
+        ("#1=1\nIF [#1 EQ 1] THEN #3000=42 (FAULT)", 2, "#3000 alarm 42"),
         ("G65 P123\nM30", 1, "O123"),
         ("GOTO20\nM30\nO1\nN20 M99", 1, "N20"),
         ("#1=0\nN10\nN10 M30", 3, "duplicate N10"),
@@ -168,11 +154,7 @@ fn refuses_missing_targets_vacant_reads_alarms_and_bad_arithmetic_at_source() {
         ("G65 P1 A1 A2", 1, "duplicate"),
         ("G65 P1 K1 J1", 1, "ordered"),
         ("G65 P1\nM30\nO1\nM98 P1\nM99", 4, "recursive"),
-        (
-            "G65 P1\nM30\nO1\nG65 P2\nM99\nO2\nG65 P3\nM99\nO3\nG65 P4\nM99\nO4\nG65 P5\nM99\nO5\nM99",
-            13,
-            "four",
-        ),
+        ("G65 P1\nM30\nO1\nG65 P2\nM99\nO2\nG65 P3\nM99\nO3\nG65 P4\nM99\nO4\nG65 P5\nM99\nO5\nM99", 13, "four"),
     ] {
         refused(nc, line, why);
     }
@@ -187,16 +169,8 @@ fn malformed_loops_and_unbounded_work_fail_even_without_motion() {
     refused("WHILE[1 EQ 1]DO1\nWHILE[1 EQ 1]DO1", 2, "DO1");
     refused("WHILE[0 EQ 1]DO4\nEND4", 1, "DO4");
     refused("GOTO2\nWHILE[0 EQ 1]DO1\nN2 #1=1\nEND1", 1, "enters");
-    equivalent(
-        "G21\nWHILE[1 EQ 1]DO1\nGOTO9\nEND1\nN9 G0 X3\nM30",
-        "G21 G0 X3\nM30",
-        &[5],
-    );
-    refused(
-        &format!("#1={}1{}", "[".repeat(500), "]".repeat(500)),
-        1,
-        "nesting",
-    );
+    equivalent("G21\nWHILE[1 EQ 1]DO1\nGOTO9\nEND1\nN9 G0 X3\nM30", "G21 G0 X3\nM30", &[5]);
+    refused(&format!("#1={}1{}", "[".repeat(500), "]".repeat(500)), 1, "nesting");
     refused(&format!("#1={}1", "-".repeat(5000)), 1, "2048");
     refused(&format!("#1={}*10", "9".repeat(308)), 1, "non-finite");
 }
@@ -205,17 +179,10 @@ fn malformed_loops_and_unbounded_work_fail_even_without_motion() {
 fn macro_state_is_per_parse_and_the_preset_is_explicit() {
     let nc = "#1=3\nG21 G0 X#1\nM30";
     for dialect in [Dialect::rs274(), Dialect::haas(), Dialect::linuxcnc()] {
-        let options = ParseOptions {
-            dialect,
-            ..Default::default()
-        };
+        let options = ParseOptions { dialect, ..Default::default() };
         assert_eq!(parse_in_time(nc, &options).unwrap_err().line(), 1);
     }
     parse_in_time(nc, &fanuc()).unwrap();
     refused("G21 G0 X#1", 1, "vacant");
-    equivalent(
-        "(#1=3;GOTO10)\nG21 G0 X1 ; [#1]\nM30",
-        "G21 G0 X1\nM30",
-        &[2],
-    );
+    equivalent("(#1=3;GOTO10)\nG21 G0 X1 ; [#1]\nM30", "G21 G0 X1\nM30", &[2]);
 }

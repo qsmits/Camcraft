@@ -7,8 +7,8 @@
 use std::f64::consts::PI;
 
 use crate::spun::{MIN_SEGMENT, SpunPoint, SpunProfile};
-use camcraft_geometry::drawing::{Drawing, Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::dxf::parse;
+use camcraft_geometry::drawing::{Drawing, Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;
 
 /// Layer containing the explicit tool axis in a DXF half-profile.

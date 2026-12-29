@@ -68,11 +68,7 @@ impl ToolRow {
     /// the user can have the name of a shipped one).
     #[must_use]
     pub fn id(&self) -> String {
-        if self.mine {
-            format!("mine:{}", self.name)
-        } else {
-            self.name.clone()
-        }
+        if self.mine { format!("mine:{}", self.name) } else { self.name.clone() }
     }
 
     /// Another tool of the document has the name of this one: the two are
@@ -129,3 +125,4 @@ impl ToolListCache {
         self.builds
     }
 }
+

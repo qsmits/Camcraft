@@ -12,10 +12,8 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
-use camcraft_app::geometry::{Mesh, Point3, Triangle, quat_from_axis_angle};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::geometry::{quat_from_axis_angle, Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, RadialHeight, SrcRef};
 use camcraft_app::schema::Location;
@@ -23,14 +21,7 @@ use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 
 /// The turned bar's meridian (rho, z): wall r6, shoulder, neck r5.
-const MERIDIAN: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, -2.0),
-    (5.0, 2.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
 
 #[derive(Clone, Copy, Debug)]
 enum Kind {
@@ -51,11 +42,7 @@ fn bar(laid: bool) -> Vec<Triangle> {
     let n = 16;
     let pt = |rho: f64, z: f64, j: usize| {
         let th = std::f64::consts::TAU * j as f64 / n as f64;
-        if laid {
-            Point3::new(z, rho * th.cos(), rho * th.sin())
-        } else {
-            Point3::new(rho * th.cos(), rho * th.sin(), z)
-        }
+        if laid { Point3::new(z, rho * th.cos(), rho * th.sin()) } else { Point3::new(rho * th.cos(), rho * th.sin(), z) }
     };
     let mut f = Vec::new();
     for w in MERIDIAN.windows(2) {
@@ -79,38 +66,10 @@ fn bar(laid: bool) -> Vec<Triangle> {
 /// The op's params: every Z a fixed number, `z` the one under test, the
 /// radii of `radii` on.
 fn params(kind: Kind, row: Row, z: f64, radii: &[Row]) -> OpParams {
-    let on = |r: Row, v: f64| {
-        radii
-            .iter()
-            .any(|x| std::mem::discriminant(x) == std::mem::discriminant(&r))
-            .then(|| RadialHeight::absolute(v))
-    };
-    let pick = |r: Row, base: f64| {
-        Height::fixed(
-            if std::mem::discriminant(&r) == std::mem::discriminant(&row) {
-                z
-            } else {
-                base
-            },
-        )
-    };
-    let (clearance_z, top_z, bottom_z) = (
-        pick(Row::Clearance, 25.0),
-        pick(Row::Top, 12.0),
-        pick(Row::Bottom, -12.0),
-    );
-    let (clearance_r, top_r, bottom_r) = (
-        on(Row::Clearance, 16.2),
-        on(
-            Row::Top,
-            if matches!(kind, Kind::Contour) {
-                6.5
-            } else {
-                5.9
-            },
-        ),
-        on(Row::Bottom, 5.2),
-    );
+    let on = |r: Row, v: f64| radii.iter().any(|x| std::mem::discriminant(x) == std::mem::discriminant(&r)).then(|| RadialHeight::absolute(v));
+    let pick = |r: Row, base: f64| Height::fixed(if std::mem::discriminant(&r) == std::mem::discriminant(&row) { z } else { base });
+    let (clearance_z, top_z, bottom_z) = (pick(Row::Clearance, 25.0), pick(Row::Top, 12.0), pick(Row::Bottom, -12.0));
+    let (clearance_r, top_r, bottom_r) = (on(Row::Clearance, 16.2), on(Row::Top, if matches!(kind, Kind::Contour) { 6.5 } else { 5.9 }), on(Row::Bottom, 5.2));
     match kind {
         Kind::Contour => OpParams::RotaryContour {
             tolerance: 0.1,
@@ -189,46 +148,16 @@ fn params(kind: Kind, row: Row, z: f64, radii: &[Row]) -> OpParams {
 fn program(kind: Kind, laid: bool, row: Row, z: f64, radii: &[Row]) -> String {
     let world: World = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     let loc = if laid {
-        Location {
-            pos: Point3::new(-16.0, 0.0, 0.0),
-            rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
-        }
+        Location { pos: Point3::new(-16.0, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) }
     } else {
-        Location {
-            pos: Point3::new(0.0, 0.0, -16.0),
-            rot: quat_from_axis_angle(2, 0.0),
-        }
+        Location { pos: Point3::new(0.0, 0.0, -16.0), rot: quat_from_axis_angle(2, 0.0) }
     };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 12.4,
-                height: 32.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(bar(laid))),
-    );
-    let op = CreateOperation::new(
-        &world,
-        "OP",
-        "BN-0600",
-        SrcRef::Entity("bar".into()),
-        params(kind, row, z, radii),
-    );
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 32.0 }, loc).expect("stock"));
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar(laid))));
+    let op = CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), params(kind, row, z, radii));
     h.execute(&world, op.expect("create"));
     match GenerateOperation::new(&world, "OP") {
         Err(e) => format!("refused: {e:?}"),
@@ -237,10 +166,7 @@ fn program(kind: Kind, laid: bool, row: Row, z: f64, radii: &[Row]) -> String {
             let e = model::find_by_name(&world, "OP").expect("op");
             match model::toolpath_of(&world, &e) {
                 Some(t) => format!("{:?}", t.path.moves),
-                None => format!(
-                    "no path: {:?}",
-                    camcraft_app::operation::status_of(&world, &e)
-                ),
+                None => format!("no path: {:?}", camcraft_app::operation::status_of(&world, &e)),
             }
         }
     }
@@ -266,85 +192,38 @@ fn clearance_z_beside_its_radius_is_read_only_below_the_work_and_never_by_offset
             let control = program(kind, laid, Row::Clearance, 25.0, clear);
             if matches!(kind, Kind::Parallel) && !laid {
                 // No program to compare: this pair is refused by name.
-                assert!(
-                    control.contains("the work stands on its axis"),
-                    "Parallel standing: {control:.300}"
-                );
+                assert!(control.contains("the work stands on its axis"), "Parallel standing: {control:.300}");
                 continue;
             }
-            assert!(
-                control.starts_with('['),
-                "{kind:?} laid={laid}: the control has a path: {control:.300}"
-            );
-            let same = |row, a, b, radii: &[Row]| {
-                program(kind, laid, row, a, radii) == program(kind, laid, row, b, radii)
-            };
-            assert!(
-                same(Row::Clearance, 25.0, 40.0, clear),
-                "{kind:?} laid={laid}: a Clearance Z that clears the work is not read"
-            );
+            assert!(control.starts_with('['), "{kind:?} laid={laid}: the control has a path: {control:.300}");
+            let same = |row, a, b, radii: &[Row]| program(kind, laid, row, a, radii) == program(kind, laid, row, b, radii);
+            assert!(same(Row::Clearance, 25.0, 40.0, clear), "{kind:?} laid={laid}: a Clearance Z that clears the work is not read");
         }
-        let laid_same = |a, b| {
-            program(kind, true, Row::Clearance, a, clear)
-                == program(kind, true, Row::Clearance, b, clear)
-        };
-        let standing_same = |a, b| {
-            program(kind, false, Row::Clearance, a, clear)
-                == program(kind, false, Row::Clearance, b, clear)
-        };
+        let laid_same = |a, b| program(kind, true, Row::Clearance, a, clear) == program(kind, true, Row::Clearance, b, clear);
+        let standing_same = |a, b| program(kind, false, Row::Clearance, a, clear) == program(kind, false, Row::Clearance, b, clear);
         match kind {
             Kind::Offset => {
                 for z in [3.0, -50.0, 1e9] {
-                    assert!(
-                        laid_same(25.0, z) && standing_same(25.0, z),
-                        "Offset never reads Clearance Z ({z})"
-                    );
+                    assert!(laid_same(25.0, z) && standing_same(25.0, z), "Offset never reads Clearance Z ({z})");
                 }
             }
             Kind::Contour => {
-                assert!(
-                    laid_same(25.0, 3.0) && laid_same(25.0, -50.0),
-                    "Contour laid reads only the radius"
-                );
-                assert!(
-                    !standing_same(25.0, 3.0),
-                    "Contour standing: a Clearance Z below the work moves the program"
-                );
-                assert!(
-                    !standing_same(25.0, -50.0),
-                    "Contour standing: so does one far below it"
-                );
+                assert!(laid_same(25.0, 3.0) && laid_same(25.0, -50.0), "Contour laid reads only the radius");
+                assert!(!standing_same(25.0, 3.0), "Contour standing: a Clearance Z below the work moves the program");
+                assert!(!standing_same(25.0, -50.0), "Contour standing: so does one far below it");
             }
             Kind::Parallel => {
-                assert!(
-                    !laid_same(25.0, 3.0),
-                    "Parallel laid: a Clearance Z below the work moves the program"
-                );
-                assert!(
-                    !laid_same(25.0, -50.0),
-                    "Parallel laid: so does one far below it"
-                );
+                assert!(!laid_same(25.0, 3.0), "Parallel laid: a Clearance Z below the work moves the program");
+                assert!(!laid_same(25.0, -50.0), "Parallel laid: so does one far below it");
             }
         }
         if !matches!(kind, Kind::Offset) {
-            assert!(
-                program(kind, true, Row::Clearance, 25.0, &[])
-                    != program(kind, true, Row::Clearance, 40.0, &[]),
-                "{kind:?}: Clearance Z with no radius is read"
-            );
+            assert!(program(kind, true, Row::Clearance, 25.0, &[]) != program(kind, true, Row::Clearance, 40.0, &[]), "{kind:?}: Clearance Z with no radius is read");
         }
-        let same = |row, a, b, radii: &[Row]| {
-            program(kind, true, row, a, radii) == program(kind, true, row, b, radii)
-        };
-        assert!(
-            !same(Row::Top, 12.0, 4.0, &[Row::Clearance, Row::Top]),
-            "{kind:?}: Top Z beside Top radius is still read"
-        );
+        let same = |row, a, b, radii: &[Row]| program(kind, true, row, a, radii) == program(kind, true, row, b, radii);
+        assert!(!same(Row::Top, 12.0, 4.0, &[Row::Clearance, Row::Top]), "{kind:?}: Top Z beside Top radius is still read");
         if !matches!(kind, Kind::Offset) {
-            assert!(
-                !same(Row::Bottom, -12.0, -4.0, &[Row::Clearance, Row::Bottom]),
-                "{kind:?}: Bottom Z beside Bottom radius is still read"
-            );
+            assert!(!same(Row::Bottom, -12.0, -4.0, &[Row::Clearance, Row::Bottom]), "{kind:?}: Bottom Z beside Bottom radius is still read");
         }
     }
 }

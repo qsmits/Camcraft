@@ -30,17 +30,8 @@ fn tips(pieces: &[Piece]) -> Vec<Tip> {
             let t = side as f64;
             let a = c.start + t * c.sweep;
             // The direction of travel at the angle a, and its reverse at the start.
-            let s = if (side == 1) == (c.sweep > 0.0) {
-                1.0
-            } else {
-                -1.0
-            };
-            out.push(Tip {
-                piece: k,
-                side,
-                at: c.point(t),
-                out: Point2::new(-s * a.sin(), s * a.cos()),
-            });
+            let s = if (side == 1) == (c.sweep > 0.0) { 1.0 } else { -1.0 };
+            out.push(Tip { piece: k, side, at: c.point(t), out: Point2::new(-s * a.sin(), s * a.cos()) });
         }
     }
     out
@@ -64,13 +55,7 @@ pub(super) fn chain(w: &Walls, pieces: &[Piece], tol: f64) -> Result<Vec<Branch>
         let mut v = Vec::new();
         for dx in -1..=1 {
             for dy in -1..=1 {
-                v.extend(
-                    grid.get(&(cx + dx, cy + dy))
-                        .into_iter()
-                        .flatten()
-                        .copied()
-                        .filter(|&o| o != k && dist(tips[o].at, tips[k].at) <= JOIN_TOL),
-                );
+                v.extend(grid.get(&(cx + dx, cy + dy)).into_iter().flatten().copied().filter(|&o| o != k && dist(tips[o].at, tips[k].at) <= JOIN_TOL));
             }
         }
         v
@@ -81,16 +66,11 @@ pub(super) fn chain(w: &Walls, pieces: &[Piece], tol: f64) -> Result<Vec<Branch>
             continue;
         }
         // The next piece goes on in the direction that leaves this one.
-        let best = near(k)
-            .into_iter()
-            .filter(|&o| mate[o].is_none())
-            .filter(|&o| {
-                let (a, b) = (tips[k].out, tips[o].out);
-                cross(a, b).abs() <= ANGLE_TOL && a.x * b.x + a.y * b.y < 0.0
-            });
-        if let Some(o) = best
-            .min_by(|&a, &b| dist(tips[a].at, tips[k].at).total_cmp(&dist(tips[b].at, tips[k].at)))
-        {
+        let best = near(k).into_iter().filter(|&o| mate[o].is_none()).filter(|&o| {
+            let (a, b) = (tips[k].out, tips[o].out);
+            cross(a, b).abs() <= ANGLE_TOL && a.x * b.x + a.y * b.y < 0.0
+        });
+        if let Some(o) = best.min_by(|&a, &b| dist(tips[a].at, tips[k].at).total_cmp(&dist(tips[b].at, tips[k].at))) {
             mate[k] = Some(o);
             mate[o] = Some(k);
         }
@@ -118,26 +98,12 @@ pub(super) fn chain(w: &Walls, pieces: &[Piece], tol: f64) -> Result<Vec<Branch>
         loop {
             let t = tips[cur];
             seen[t.piece] = true;
-            list.push(if t.side == 0 {
-                pieces[t.piece]
-            } else {
-                pieces[t.piece].reversed()
-            });
+            list.push(if t.side == 0 { pieces[t.piece] } else { pieces[t.piece].reversed() });
             let exit = 2 * t.piece + 1 - t.side;
             match mate[exit] {
                 Some(n) if !seen[tips[n].piece] => cur = n,
-                Some(_) => {
-                    break out.push(Branch {
-                        pieces: list,
-                        ends: None,
-                    });
-                }
-                None => {
-                    break out.push(Branch {
-                        pieces: list,
-                        ends: open.then_some([kind[k], kind[exit]]),
-                    });
-                }
+                Some(_) => break out.push(Branch { pieces: list, ends: None }),
+                None => break out.push(Branch { pieces: list, ends: open.then_some([kind[k], kind[exit]]) }),
             }
         }
     }
@@ -153,32 +119,13 @@ mod tests {
 
     #[test]
     fn an_end_inside_the_region_with_no_mate_is_refused_by_name() {
-        let sq = Loop::new(vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(10.0, 0.0),
-            Point2::new(10.0, 10.0),
-            Point2::new(0.0, 10.0),
-        ])
-        .unwrap();
+        let sq = Loop::new(vec![Point2::new(0.0, 0.0), Point2::new(10.0, 0.0), Point2::new(10.0, 10.0), Point2::new(0.0, 10.0)]).unwrap();
         let w = Walls::new(&Region::new(vec![sq]).unwrap(), Point2::new(5.0, 5.0)).unwrap();
-        let half = Piece {
-            centre: Point2::new(5.0, 5.0),
-            radius: 2.0,
-            start: 0.0,
-            sweep: std::f64::consts::PI,
-            about: About::Seed,
-        };
+        let half = Piece { centre: Point2::new(5.0, 5.0), radius: 2.0, start: 0.0, sweep: std::f64::consts::PI, about: About::Seed };
         let e = chain(&w, &[half], 0.001).unwrap_err();
         assert_eq!((e.stage(), e.reason()), (Stage::Distance, DIST_GEOMETRY));
-        let full = Piece {
-            sweep: std::f64::consts::TAU,
-            ..half
-        };
+        let full = Piece { sweep: std::f64::consts::TAU, ..half };
         let b = chain(&w, &[full], 0.001).unwrap();
-        assert_eq!(
-            (b.len(), b[0].ends()),
-            (1, None),
-            "a full circle closes on itself"
-        );
+        assert_eq!((b.len(), b[0].ends()), (1, None), "a full circle closes on itself");
     }
 }

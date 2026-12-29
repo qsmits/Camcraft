@@ -24,7 +24,7 @@ use crate::geometry::Point3;
 use super::comp::{CompSide, CompSpan};
 use super::cycle::{Cycle, CycleKind};
 use super::edge_break::EdgeBreak;
-use super::moves::{ArcMove, Move, lattice};
+use super::moves::{lattice, ArcMove, Move};
 use super::path::Toolpath;
 use super::pose::{is_vertical, normalize_axis};
 
@@ -37,9 +37,9 @@ mod mirror;
 #[path = "transform_rotary.rs"]
 mod rotary;
 
-pub use copies::{MAX_COPIES, copies};
-pub use mirror::{MirrorMode, MirrorPlane, PassEnds, PassFamily, mirror_plane};
-pub use rotary::{RotaryAxis, rotate_about_axis};
+pub use copies::{copies, MAX_COPIES};
+pub use mirror::{mirror_plane, MirrorMode, MirrorPlane, PassEnds, PassFamily};
+pub use rotary::{rotate_about_axis, RotaryAxis};
 
 /// Why a transform refused a path. Each names the record or the input
 /// it cannot carry; the path is never transformed in part.
@@ -79,47 +79,23 @@ pub enum TransformError {
 impl fmt::Display for TransformError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let why = match self {
-            TransformError::BadInput(what) => {
-                return write!(
-                    f,
-                    "toolpath transform refused: {what} is not finite or out of range"
-                );
-            }
-            TransformError::NotReversible(why) => {
-                return write!(
-                    f,
-                    "toolpath mirror refused: cannot keep the climb cut: {why}"
-                );
-            }
-            TransformError::ThreadCycle => {
-                "a turning thread cycle does not ride a milling transform"
-            }
-            TransformError::ProbeTouch => {
-                "a probing touch writes a work offset; a transform does not move it"
-            }
-            TransformError::RotaryMove => {
-                "a move with a stated C angle (C-axis live tooling) does not ride a transform"
-            }
+            TransformError::BadInput(what) => return write!(f, "toolpath transform refused: {what} is not finite or out of range"),
+            TransformError::NotReversible(why) => return write!(f, "toolpath mirror refused: cannot keep the climb cut: {why}"),
+            TransformError::ThreadCycle => "a turning thread cycle does not ride a milling transform",
+            TransformError::ProbeTouch => "a probing touch writes a work offset; a transform does not move it",
+            TransformError::RotaryMove => "a move with a stated C angle (C-axis live tooling) does not ride a transform",
             TransformError::TiltedMove => "a tilted (A/B) move cannot be mirrored",
-            TransformError::PlasmaCut => {
-                "a plasma cut's kerf side and torch spans do not follow a mirror or a tilt"
-            }
-            TransformError::VerticalArc => {
-                "an XZ / YZ arc does not keep its plane under this transform"
-            }
+            TransformError::PlasmaCut => "a plasma cut's kerf side and torch spans do not follow a mirror or a tilt",
+            TransformError::VerticalArc => "an XZ / YZ arc does not keep its plane under this transform",
             TransformError::CannedCycleTilt => "a canned drilling cycle cannot turn off the Z axis",
             TransformError::FineBoreShift => {
                 "a fine-boring cycle's bottom shift is fixed to the machine by the oriented spindle stop: it does not turn or mirror"
             }
-            TransformError::ArcChordTolerance => {
-                "the arc subdivision limit or coordinate rounding cannot meet the chord tolerance"
-            }
+            TransformError::ArcChordTolerance => "the arc subdivision limit or coordinate rounding cannot meet the chord tolerance",
             TransformError::HorizontalMirrorPlane => {
                 "a horizontal mirror plane flips Z: the tool would stand on the wrong side of its tip"
             }
-            TransformError::TiltedMirrorPlane => {
-                "only a vertical mirror plane (normal with no Z part) is supported"
-            }
+            TransformError::TiltedMirrorPlane => "only a vertical mirror plane (normal with no Z part) is supported",
         };
         write!(f, "toolpath transform refused: {why}")
     }
@@ -141,17 +117,8 @@ pub fn translate(tp: &Toolpath, d: [f64; 3]) -> Result<Toolpath, TransformError>
 /// about `pivot`, then shift it by `(tx, ty)`. Z is unchanged. An XZ /
 /// YZ arc keeps its plane only at a half or a whole turn; at other
 /// angles it is refused ([`TransformError::VerticalArc`]).
-pub fn transform_xy(
-    tp: &Toolpath,
-    tx: f64,
-    ty: f64,
-    angle_deg: f64,
-    pivot: Point2,
-) -> Result<Toolpath, TransformError> {
-    if ![tx, ty, angle_deg, pivot.x, pivot.y]
-        .iter()
-        .all(|v| v.is_finite())
-    {
+pub fn transform_xy(tp: &Toolpath, tx: f64, ty: f64, angle_deg: f64, pivot: Point2) -> Result<Toolpath, TransformError> {
+    if ![tx, ty, angle_deg, pivot.x, pivot.y].iter().all(|v| v.is_finite()) {
         return Err(TransformError::BadInput("the XY transform"));
     }
     refuse_records(tp)?;
@@ -168,15 +135,10 @@ const IDENTITY: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.
 /// so a 90 / 180 / 270 degree map keeps the lattice bit for bit.
 fn sin_cos_deg(deg: f64) -> (f64, f64) {
     let r = deg.rem_euclid(360.0);
-    [
-        (0.0, (0.0, 1.0)),
-        (90.0, (1.0, 0.0)),
-        (180.0, (0.0, -1.0)),
-        (270.0, (-1.0, 0.0)),
-    ]
-    .into_iter()
-    .find_map(|(q, sc)| (r == q).then_some(sc))
-    .unwrap_or_else(|| r.to_radians().sin_cos())
+    [(0.0, (0.0, 1.0)), (90.0, (1.0, 0.0)), (180.0, (0.0, -1.0)), (270.0, (-1.0, 0.0))]
+        .into_iter()
+        .find_map(|(q, sc)| (r == q).then_some(sc))
+        .unwrap_or_else(|| r.to_radians().sin_cos())
 }
 
 fn snap(p: Point3) -> Point3 {
@@ -230,8 +192,7 @@ impl Rigid {
 
     fn det(&self) -> f64 {
         let m = &self.m;
-        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
             + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
     }
 
@@ -259,19 +220,13 @@ impl Rigid {
         let (cu, cv) = a.plane.center_uv(a.center);
         let c = a.plane.words(self.raw(a.plane.point(cu, cv, 0.0)));
         let flip = (self.det() < 0.0) != (sign < 0.0);
-        Some(ArcMove {
-            center: Point2::new(lattice(c.x), lattice(c.y)),
-            ccw: a.ccw != flip,
-            plane: a.plane,
-        })
+        Some(ArcMove { center: Point2::new(lattice(c.x), lattice(c.y)), ccw: a.ccw != flip, plane: a.plane })
     }
 
     /// The pose under the map. No stated pose stays none while `+Z`
     /// stays vertical; a tilt states the turned `+Z`.
     fn axis(&self, a: Option<[f64; 3]>) -> Result<Option<[f64; 3]>, TransformError> {
-        let turned = |v: [f64; 3]| {
-            normalize_axis(self.dir(v)).ok_or(TransformError::BadInput("a turned tool axis"))
-        };
+        let turned = |v: [f64; 3]| normalize_axis(self.dir(v)).ok_or(TransformError::BadInput("a turned tool axis"));
         match a {
             Some(v) => turned(v).map(Some),
             None => {
@@ -282,13 +237,7 @@ impl Rigid {
     }
 
     fn straight(&self, m: &Move, from: Point3, to: Point3) -> Result<Move, TransformError> {
-        Ok(Move {
-            from: self.point(from),
-            to: self.point(to),
-            arc: None,
-            axis: self.axis(m.axis)?,
-            ..*m
-        })
+        Ok(Move { from: self.point(from), to: self.point(to), arc: None, axis: self.axis(m.axis)?, ..*m })
     }
 
     fn map_move(&self, m: &Move) -> Result<Move, TransformError> {
@@ -296,10 +245,7 @@ impl Rigid {
             None => None,
             Some(a) => Some(self.arc(a).ok_or(TransformError::VerticalArc)?),
         };
-        Ok(Move {
-            arc,
-            ..self.straight(m, m.from, m.to)?
-        })
+        Ok(Move { arc, ..self.straight(m, m.from, m.to)? })
     }
 
     fn map_cycle(&self, c: &Cycle) -> Result<Cycle, TransformError> {
@@ -326,21 +272,9 @@ impl Rigid {
     /// A compensated span: its moves map like the path's; a reflection
     /// puts the cutter on the other side (G41 <-> G42).
     fn map_comp(&self, c: &CompSpan) -> Result<CompSpan, TransformError> {
-        let side = if self.det() < 0.0 {
-            swap_side(c.side)
-        } else {
-            c.side
-        };
-        let programmed = c
-            .programmed
-            .iter()
-            .map(|m| self.map_move(m))
-            .collect::<Result<_, _>>()?;
-        Ok(CompSpan {
-            side,
-            programmed,
-            ..c.clone()
-        })
+        let side = if self.det() < 0.0 { swap_side(c.side) } else { c.side };
+        let programmed = c.programmed.iter().map(|m| self.map_move(m)).collect::<Result<_, _>>()?;
+        Ok(CompSpan { side, programmed, ..c.clone() })
     }
 
     /// An edge break, or None for a legacy vertical cone under a tilt
@@ -349,10 +283,7 @@ impl Rigid {
         if b.volume.is_none() && !self.keeps_up() {
             return None;
         }
-        let mut out = EdgeBreak {
-            edge: b.edge.iter().map(|p| self.raw(*p)).collect(),
-            ..b.clone()
-        };
+        let mut out = EdgeBreak { edge: b.edge.iter().map(|p| self.raw(*p)).collect(), ..b.clone() };
         if let Some(v) = &mut out.volume {
             for f in &mut v.frames {
                 f.outward = self.dir(f.outward);
@@ -372,44 +303,18 @@ fn swap_side(s: CompSide) -> CompSide {
 
 /// Map a path move for move: every index record stays valid.
 fn map_path(tp: &Toolpath, r: &Rigid) -> Result<Toolpath, TransformError> {
-    let moves = tp
-        .moves
-        .iter()
-        .map(|m| r.map_move(m))
-        .collect::<Result<_, _>>()?;
-    let cycles = tp
-        .cycles
-        .iter()
-        .map(|c| r.map_cycle(c))
-        .collect::<Result<_, _>>()?;
-    let comps = tp
-        .comps
-        .iter()
-        .map(|c| r.map_comp(c))
-        .collect::<Result<_, _>>()?;
+    let moves = tp.moves.iter().map(|m| r.map_move(m)).collect::<Result<_, _>>()?;
+    let cycles = tp.cycles.iter().map(|c| r.map_cycle(c)).collect::<Result<_, _>>()?;
+    let comps = tp.comps.iter().map(|c| r.map_comp(c)).collect::<Result<_, _>>()?;
     let mut notes = tp.notes.clone();
     let breaks = map_breaks(tp, r, &mut notes);
-    checked(Toolpath {
-        moves,
-        cycles,
-        notes,
-        comps,
-        threads: Vec::new(),
-        probes: Vec::new(),
-        breaks,
-        plasma: tp.plasma.clone(),
-        skipped: tp.skipped,
-        lost: tp.lost.clone(),
-    })
+    checked(Toolpath { moves, cycles, notes, comps, threads: Vec::new(), probes: Vec::new(), breaks, plasma: tp.plasma.clone(), skipped: tp.skipped, lost: tp.lost.clone() })
 }
 
 fn map_breaks(tp: &Toolpath, r: &Rigid, notes: &mut Vec<String>) -> Vec<EdgeBreak> {
     let breaks: Vec<EdgeBreak> = tp.breaks.iter().filter_map(|b| r.map_break(b)).collect();
     if breaks.len() < tp.breaks.len() {
-        notes.push(
-            "edge break: a vertical chamfer cone does not ride a tilt - its bevel is not declared"
-                .into(),
-        );
+        notes.push("edge break: a vertical chamfer cone does not ride a tilt - its bevel is not declared".into());
     }
     breaks
 }
@@ -417,24 +322,14 @@ fn map_breaks(tp: &Toolpath, r: &Rigid, notes: &mut Vec<String>) -> Vec<EdgeBrea
 /// The finished path, or a refusal when the map left the finite range.
 fn checked(out: Toolpath) -> Result<Toolpath, TransformError> {
     let finite = out.all_finite()
-        && out
-            .comps
-            .iter()
-            .all(|c| c.programmed.iter().all(|m| m.is_finite()))
-        && out
-            .breaks
-            .iter()
-            .all(|b| b.edge.iter().all(|p| p.is_finite()));
-    if finite {
-        Ok(out)
-    } else {
-        Err(TransformError::BadInput("the transformed path"))
-    }
+        && out.comps.iter().all(|c| c.programmed.iter().all(|m| m.is_finite()))
+        && out.breaks.iter().all(|b| b.edge.iter().all(|p| p.is_finite()));
+    if finite { Ok(out) } else { Err(TransformError::BadInput("the transformed path")) }
 }
 
 #[cfg(test)]
-#[path = "transform_mirror_tests.rs"]
-mod mirror_tests;
-#[cfg(test)]
 #[path = "transform_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "transform_mirror_tests.rs"]
+mod mirror_tests;

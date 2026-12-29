@@ -14,13 +14,11 @@ pub fn world_facets(world: &World, entity: &Entity) -> Option<Vec<Triangle>> {
     let loc = transform_of(world, entity).unwrap_or_default();
     Some(
         tris.iter()
-            .map(|t| {
-                Triangle::new(
-                    transform_point(t.a, loc.pos, loc.rot),
-                    transform_point(t.b, loc.pos, loc.rot),
-                    transform_point(t.c, loc.pos, loc.rot),
-                )
-            })
+            .map(|t| Triangle::new(
+                transform_point(t.a, loc.pos, loc.rot),
+                transform_point(t.b, loc.pos, loc.rot),
+                transform_point(t.c, loc.pos, loc.rot),
+            ))
             .collect(),
     )
 }

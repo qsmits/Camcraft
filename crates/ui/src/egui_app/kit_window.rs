@@ -68,14 +68,8 @@ pub(crate) fn editor(
     body: impl FnOnce(&mut Ui),
 ) -> (bool, Action) {
     super::icons::ensure_kit_icons();
-    let window = solidcraft_ui_kit::Window::new(id, icon, title)
-        .cards(cards(width))
-        .actions(footer.0, "", footer.1);
-    let window = if footer.0.is_empty() {
-        window
-    } else {
-        window.fields()
-    };
+    let window = solidcraft_ui_kit::Window::new(id, icon, title).cards(cards(width)).actions(footer.0, "", footer.1);
+    let window = if footer.0.is_empty() { window } else { window.fields() };
     window.show(ctx, true, body)
 }
 
@@ -96,18 +90,10 @@ pub(crate) struct Sizes {
 /// sight). egui keeps the size in its memory under `id`, so a
 /// window closed and opened again in the same session opens at the size
 /// the user left it. Returns whether the title row's close was clicked.
-pub(crate) fn resizable_editor(
-    ctx: &Context,
-    id: Id,
-    (icon, title): (&str, &str),
-    sizes: Sizes,
-    clear: Option<egui::Rect>,
-    body: impl FnOnce(&mut Ui),
-) -> bool {
+pub(crate) fn resizable_editor(ctx: &Context, id: Id, (icon, title): (&str, &str), sizes: Sizes, clear: Option<egui::Rect>, body: impl FnOnce(&mut Ui)) -> bool {
     super::icons::ensure_kit_icons();
     let t = solidcraft_theme::Tokens::get();
-    let (window, frame) =
-        super::window_chrome::kit_resizable(ctx, id, title, (sizes.default, sizes.min), clear);
+    let (window, frame) = super::window_chrome::kit_resizable(ctx, id, title, (sizes.default, sizes.min), clear);
     let mut close = false;
     window.show(ctx, |ui| {
         solidcraft_ui_kit::scope(ui, |ui| {
@@ -116,10 +102,7 @@ pub(crate) fn resizable_editor(
             egui::Frame::NONE.inner_margin(t.space_12).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = t.form_gap_y;
                 wrap_text(ui);
-                egui::ScrollArea::vertical()
-                    .id_salt("window_body")
-                    .auto_shrink([false, false])
-                    .show(ui, body);
+                egui::ScrollArea::vertical().id_salt("window_body").auto_shrink([false, false]).show(ui, body);
             });
         });
         solidcraft_ui_kit::Container::finish_content(ui, frame);
@@ -147,16 +130,11 @@ pub(crate) fn dialog(
     super::icons::ensure_kit_icons();
     #[cfg(test)]
     test_theme(ctx);
-    let window = solidcraft_ui_kit::Window::new(id, icon, title)
-        .cards(cards(width))
-        .actions(footer.0, footer.1, footer.2)
-        .fields();
-    under_escape_rule(ctx, id, || {
-        window.show(ctx, valid, |ui| {
-            wrap_text(ui);
-            body(ui);
-        })
-    })
+    let window = solidcraft_ui_kit::Window::new(id, icon, title).cards(cards(width)).actions(footer.0, footer.1, footer.2).fields();
+    under_escape_rule(ctx, id, || window.show(ctx, valid, |ui| {
+        wrap_text(ui);
+        body(ui);
+    }))
 }
 
 /// A library window (#6570): pages of a fixed size at `card`, the footer's
@@ -193,19 +171,12 @@ pub(crate) fn library(
 /// place that the footer published for it. Call it from the footer's left
 /// slot, which the kit draws after its buttons.
 pub(crate) fn primary_hint(ui: &mut Ui, words: impl FnOnce() -> String) {
-    let Some(rect) = solidcraft_ui_registry::rect_of("dialog:ok") else {
-        return;
-    };
-    let mut over = ui.new_child(
-        egui::UiBuilder::new()
-            .id_salt("primary-hint")
-            .max_rect(rect),
-    );
+    let Some(rect) = solidcraft_ui_registry::rect_of("dialog:ok") else { return };
+    let mut over = ui.new_child(egui::UiBuilder::new().id_salt("primary-hint").max_rect(rect));
     // The slot is clipped to its own room, left of the buttons.
     over.set_clip_rect(rect);
     let id = over.scope_id().with("hover");
-    over.interact(rect, id, egui::Sense::hover())
-        .on_hover_ui(|ui| hover_words(ui, &words()));
+    over.interact(rect, id, egui::Sense::hover()).on_hover_ui(|ui| hover_words(ui, &words()));
 }
 
 /// The words of a hover, built only while it shows.
@@ -237,16 +208,9 @@ pub(crate) fn under_escape_rule<R>(ctx: &Context, id: Id, show: impl FnOnce() ->
         Vec::new()
     } else {
         ctx.input_mut(|i| {
-            let (escape, kept): (Vec<_>, Vec<_>) =
-                std::mem::take(&mut i.events).into_iter().partition(|e| {
-                    matches!(
-                        e,
-                        egui::Event::Key {
-                            key: Key::Escape,
-                            ..
-                        }
-                    )
-                });
+            let (escape, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut i.events)
+                .into_iter()
+                .partition(|e| matches!(e, egui::Event::Key { key: Key::Escape, .. }));
             i.events = kept;
             escape
         })
@@ -277,24 +241,15 @@ fn note_window(ctx: &Context, id: Id) {
 /// Whether a kit window is on the screen, as the last frame showed it: Esc is
 /// its key then.
 pub(super) fn any_open(ctx: &Context) -> bool {
-    let known = ctx
-        .data(|d| d.get_temp::<KitWindows>(Id::unique("camcraft-kit-windows")))
-        .unwrap_or_default();
-    ctx.memory(|m| {
-        known.0.iter().any(|id| {
-            m.areas()
-                .visible_last_frame(&LayerId::new(Order::Middle, *id))
-        })
-    })
+    let known = ctx.data(|d| d.get_temp::<KitWindows>(Id::unique("camcraft-kit-windows"))).unwrap_or_default();
+    ctx.memory(|m| known.0.iter().any(|id| m.areas().visible_last_frame(&LayerId::new(Order::Middle, *id))))
 }
 
 /// Whether `id` was the topmost of the kit windows shown last frame. Only
 /// kit windows count: the viewport's own areas come to the top when they
 /// are clicked, and they are no window that Escape closes.
 pub(crate) fn is_top(ctx: &Context, id: Id) -> bool {
-    let known = ctx
-        .data(|d| d.get_temp::<KitWindows>(Id::unique("camcraft-kit-windows")))
-        .unwrap_or_default();
+    let known = ctx.data(|d| d.get_temp::<KitWindows>(Id::unique("camcraft-kit-windows"))).unwrap_or_default();
     let me = LayerId::new(Order::Middle, id);
     ctx.memory(|m| {
         if m.top_modal_layer().is_some() {
@@ -302,9 +257,7 @@ pub(crate) fn is_top(ctx: &Context, id: Id) -> bool {
         }
         let areas = m.areas();
         m.layer_ids()
-            .filter(|l| {
-                l.order == Order::Middle && known.0.contains(&l.id) && areas.visible_last_frame(l)
-            })
+            .filter(|l| l.order == Order::Middle && known.0.contains(&l.id) && areas.visible_last_frame(l))
             .last()
             == Some(me)
     })

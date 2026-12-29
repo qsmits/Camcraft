@@ -14,8 +14,8 @@
 
 use camcraft_post::cl::MoveKind;
 use camcraft_post::machine::{AxisLimits, Coolant, LiveToolCodes, Machine};
-use camcraft_post::post::{PostError, cnc, engine};
-use serde_json::{Value, json};
+use camcraft_post::post::{cnc, engine, PostError};
+use serde_json::{json, Value};
 
 const FANUC_LATHE: &str = include_str!("../../../../assets/posts/fanuc-lathe.cps");
 const TORMACH_LATHE: &str = include_str!("../../../../assets/posts/tormach-lathe.cps");
@@ -46,25 +46,11 @@ fn mill_turn() -> Value {
         model: "TestBench mill-turn".into(),
         kind: Some("mill-turn".into()),
         spindle_max: Some(4000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         axes: vec![
-            AxisLimits {
-                name: "X".into(),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "Z".into(),
-                ..Default::default()
-            },
-            AxisLimits {
-                name: "C".into(),
-                rotary: true,
-                axis: Some([0.0, 0.0, 1.0]),
-                ..Default::default()
-            },
+            AxisLimits { name: "X".into(), ..Default::default() },
+            AxisLimits { name: "Z".into(), ..Default::default() },
+            AxisLimits { name: "C".into(), rotary: true, axis: Some([0.0, 0.0, 1.0]), ..Default::default() },
         ],
         live_tool: Some(LiveToolCodes {
             c_axis_on: "M1001".into(),
@@ -77,26 +63,13 @@ fn mill_turn() -> Value {
 }
 
 fn mv(kind: MoveKind, x: f64, z: f64, feed: Option<f64>) -> cnc::Record {
-    cnc::Record::Move(cnc::MoveRec {
-        kind,
-        x,
-        y: 0.0,
-        z,
-        feed,
-        center: None,
-        ccw: false,
-        plane: Default::default(),
-        abc: None,
-    })
+    cnc::Record::Move(cnc::MoveRec { kind, x, y: 0.0, z, feed, center: None, ccw: false, plane: Default::default(), abc: None })
 }
 
 /// The same move in a C-axis section, at C0.
 fn live(r: cnc::Record) -> cnc::Record {
     match r {
-        cnc::Record::Move(m) => cnc::Record::Move(cnc::MoveRec {
-            abc: Some([0.0, 0.0, 0.0]),
-            ..m
-        }),
+        cnc::Record::Move(m) => cnc::Record::Move(cnc::MoveRec { abc: Some([0.0, 0.0, 0.0]), ..m }),
         other => other,
     }
 }
@@ -106,42 +79,18 @@ fn live(r: cnc::Record) -> cnc::Record {
 /// after it).
 fn stream() -> String {
     cnc::serialize(&[
-        cnc::Record::Param {
-            name: "SurfaceSpeed".into(),
-            value: json!(200.0),
-        },
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(1500.0),
-        },
-        cnc::Record::Param {
-            name: "WorkOffset".into(),
-            value: json!("G54"),
-        },
-        cnc::Record::Tool {
-            number: 1,
-            name: "TURN".into(),
-        },
+        cnc::Record::Param { name: "SurfaceSpeed".into(), value: json!(200.0) },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(1500.0) },
+        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
+        cnc::Record::Tool { number: 1, name: "TURN".into() },
         cnc::Record::Section { begin: true },
         mv(MoveKind::Rapid, 22.0, 2.0, None),
         mv(MoveKind::Feed, 20.0, -10.0, Some(300.0)),
         cnc::Record::Section { begin: false },
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(3000.0),
-        },
-        cnc::Record::Param {
-            name: "WorkOffset".into(),
-            value: json!("G54"),
-        },
-        cnc::Record::Param {
-            name: "LiveTool".into(),
-            value: json!("radial"),
-        },
-        cnc::Record::Tool {
-            number: 2,
-            name: "EM".into(),
-        },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(3000.0) },
+        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
+        cnc::Record::Param { name: "LiveTool".into(), value: json!("radial") },
+        cnc::Record::Tool { number: 2, name: "EM".into() },
         cnc::Record::Section { begin: true },
         live(mv(MoveKind::Rapid, 10.0, 1.0, None)),
         live(mv(MoveKind::Feed, 10.0, -2.0, Some(200.0))),
@@ -159,12 +108,7 @@ fn only_comments_added(on: &str, plain: &str) {
     let (a, b): (Vec<&str>, Vec<&str>) = (on.lines().collect(), plain.lines().collect());
     assert_eq!(a.len(), b.len(), "same blocks:\n{on}");
     for (l, p) in a.iter().zip(&b) {
-        let ok = l == p
-            || l.strip_prefix(p).is_some_and(|c| {
-                c.starts_with(" (")
-                    && c.ends_with(')')
-                    && c[2..].find(['(', ')']) == Some(c.len() - 3)
-            });
+        let ok = l == p || l.strip_prefix(p).is_some_and(|c| c.starts_with(" (") && c.ends_with(')') && c[2..].find(['(', ')']) == Some(c.len() - 3));
         assert!(ok, "{l:?} is not {p:?} plus one comment");
     }
     assert_eq!(on.ends_with('\n'), plain.ends_with('\n'));
@@ -178,34 +122,19 @@ fn fanuc_lathe_explains_its_own_feed_modes_tool_word_and_speed_limit() {
     // Explain off: byte-identical to the shipped post, manifest and all.
     let off = post(&cps, &json!({})).expect("explain off posts");
     assert_eq!(off.program, plain.program, "explain off changes nothing");
-    let on = post(&cps, &json!({ "Explain": true }))
-        .expect("explain on posts")
-        .program;
+    let on = post(&cps, &json!({ "Explain": true })).expect("explain on posts").program;
     only_comments_added(&on, &plain.program);
 
-    let line = |head: &str| {
-        on.lines()
-            .find(|l| l.starts_with(head))
-            .map(str::to_owned)
-            .unwrap_or_default()
-    };
+    let line = |head: &str| on.lines().find(|l| l.starts_with(head)).map(str::to_owned).unwrap_or_default();
     // The lathe reading, word by word.
     assert_eq!(line("T0101"), "T0101 (TOOL 1, OFFSET 1)", "{on}");
     assert_eq!(line("T0202"), "T0202 (TOOL 2, OFFSET 2)", "{on}");
-    assert_eq!(
-        line("G50 S"),
-        "G50 S4000 (SPINDLE SPEED LIMIT 4000)",
-        "{on}"
-    );
+    assert_eq!(line("G50 S"), "G50 S4000 (SPINDLE SPEED LIMIT 4000)", "{on}");
     // The unit word on its own block (#4351). The modal block's G99
     // falls past the 60-character cap: whole meanings up to it, never
     // the mill reading in its place.
     assert_eq!(line("G21"), "G21 (MM UNITS)", "{on}");
-    assert_eq!(
-        line("G18 G40"),
-        "G18 G40 G80 G99 (XZ PLANE, RADIUS COMP CANCEL, CANCEL DRILL CYCLE)",
-        "{on}"
-    );
+    assert_eq!(line("G18 G40"), "G18 G40 G80 G99 (XZ PLANE, RADIUS COMP CANCEL, CANCEL DRILL CYCLE)", "{on}");
     assert_eq!(line("G98"), "G98 (FEED PER MINUTE)", "{on}");
     assert_eq!(line("G99"), "G99 (FEED PER REVOLUTION)", "{on}");
     // The mill readings never appear.
@@ -220,18 +149,10 @@ fn says(cps: &str, words: &[&str]) -> String {
         "{cps}\nexplains = \"paren\";\nfunction onOpen() {{ writeln(\"[\" + explain({}) + \"]\"); }}\n",
         json!(words)
     );
-    let out = engine::run_with(
-        &probe,
-        &mill_turn(),
-        &cnc::serialize(&[]),
-        &json!({ "Explain": true }),
-    )
-    .expect("the probe posts")
-    .program;
-    out.lines()
-        .find(|l| l.starts_with('['))
-        .unwrap_or_default()
-        .to_owned()
+    let out = engine::run_with(&probe, &mill_turn(), &cnc::serialize(&[]), &json!({ "Explain": true }))
+        .expect("the probe posts")
+        .program;
+    out.lines().find(|l| l.starts_with('[')).unwrap_or_default().to_owned()
 }
 
 #[test]
@@ -244,10 +165,7 @@ fn a_lathe_word_without_its_reading_is_left_unexplained_never_guessed() {
     // The PathPilot lathe reads T0303 the same way.
     assert_eq!(says(TORMACH_LATHE, &["T0303"]), "[(TOOL 3, OFFSET 3)]");
     // A mill post keeps the mill table: G99 is the R-height return there.
-    assert_eq!(
-        says("", &["G99", "T101"]),
-        "[(CYCLE RETURNS TO R HEIGHT, TOOL 101)]"
-    );
+    assert_eq!(says("", &["G99", "T101"]), "[(CYCLE RETURNS TO R HEIGHT, TOOL 101)]");
 }
 
 #[test]
@@ -259,25 +177,14 @@ fn a_malformed_word_table_is_refused_by_name_only_when_explain_is_on() {
         ("explainWords = { G50: { said: \"LIMIT\" } };", "G50"),
     ];
     for (manifest, named) in cases {
-        let cps = format!(
-            "description = \"Odd Lathe (2-axis)\";\nexplains = \"paren\";\n{manifest}\nfunction onOpen() {{ writeln(\"%\"); }}\n"
-        );
-        match engine::run_with(
-            &cps,
-            &Value::Null,
-            &cnc::serialize(&[]),
-            &json!({ "Explain": true }),
-        ) {
+        let cps = format!("description = \"Odd Lathe (2-axis)\";\nexplains = \"paren\";\n{manifest}\nfunction onOpen() {{ writeln(\"%\"); }}\n");
+        match engine::run_with(&cps, &Value::Null, &cnc::serialize(&[]), &json!({ "Explain": true })) {
             Err(PostError::Refused(why)) => {
-                assert!(
-                    why.contains("Odd Lathe") && why.contains(named),
-                    "{manifest}: {why}"
-                );
+                assert!(why.contains("Odd Lathe") && why.contains(named), "{manifest}: {why}");
             }
             other => panic!("{manifest}: expected a refusal by name, got {other:?}"),
         }
-        let off = engine::run_with(&cps, &Value::Null, &cnc::serialize(&[]), &json!({}))
-            .expect("off posts");
+        let off = engine::run_with(&cps, &Value::Null, &cnc::serialize(&[]), &json!({})).expect("off posts");
         assert_eq!(off.program, "%\n", "{manifest}: off never reads the table");
     }
 }

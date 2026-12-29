@@ -21,10 +21,7 @@ fn a_setup_change_stop_is_refused_by_name_with_the_split_option() {
     // The app writes `PARAM SetupChange <next setup>` before the stop of the
     // setup's last operation. The name reaches the text only cleaned.
     for (ask, shown) in [("Back", "Back"), ("Back/M2", "Back M2")] {
-        let stream = STREAM.replace(
-            "PARAM Coolant off\n",
-            &format!("PARAM SetupChange {ask}\nPARAM Coolant off\n"),
-        );
+        let stream = STREAM.replace("PARAM Coolant off\n", &format!("PARAM SetupChange {ask}\nPARAM Coolant off\n"));
         let e = refusal(&stream);
         assert!(
             e.contains(&format!(
@@ -38,9 +35,7 @@ fn a_setup_change_stop_is_refused_by_name_with_the_split_option() {
 
 #[test]
 fn a_second_setup_in_one_program_names_the_split_option() {
-    let second = STREAM
-        .replace("PARAM SetupName Setup1", "PARAM SetupName Setup2")
-        .replace("PARAM WorkOffset 2", "PARAM WorkOffset 3");
+    let second = STREAM.replace("PARAM SetupName Setup1", "PARAM SetupName Setup2").replace("PARAM WorkOffset 2", "PARAM WorkOffset 3");
     let e = refusal(&format!("{STREAM}{second}"));
     assert!(
         e.contains("one program requires one setup, blank and preset; setup Setup2 follows - choose One file per setup under Between setups"),
@@ -51,13 +46,7 @@ fn a_second_setup_in_one_program_names_the_split_option() {
 #[test]
 fn one_setup_whose_preset_changes_keeps_the_plain_refusal() {
     // Same setup, another preset: a second file per setup would not help.
-    let e = refusal(&format!(
-        "{STREAM}{}",
-        STREAM.replace("PARAM WorkOffset 2", "PARAM WorkOffset 3")
-    ));
-    assert!(
-        e.contains("one program requires one setup, blank and preset"),
-        "{e}"
-    );
+    let e = refusal(&format!("{STREAM}{}", STREAM.replace("PARAM WorkOffset 2", "PARAM WorkOffset 3")));
+    assert!(e.contains("one program requires one setup, blank and preset"), "{e}");
     assert!(!e.contains("One file per setup"), "{e}");
 }

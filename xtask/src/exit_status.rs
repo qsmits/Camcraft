@@ -13,25 +13,12 @@ pub fn read(st: ExitStatus) -> (i32, Option<String>) {
     {
         use std::os::unix::process::ExitStatusExt;
         if let Some(sig) = st.signal() {
-            let core = if st.core_dumped() {
-                ", core dumped"
-            } else {
-                ""
-            };
-            return (
-                -1,
-                Some(format!(
-                    "killed by signal {sig} ({}){core}",
-                    signal_name(sig)
-                )),
-            );
+            let core = if st.core_dumped() { ", core dumped" } else { "" };
+            return (-1, Some(format!("killed by signal {sig} ({}){core}", signal_name(sig))));
         }
     }
     match st.code() {
-        Some(c) => (
-            c,
-            crash_name(c).map(|n| format!("status 0x{:08X} ({n})", c as u32)),
-        ),
+        Some(c) => (c, crash_name(c).map(|n| format!("status 0x{:08X} ({n})", c as u32))),
         None => (-1, Some("no exit code and no signal".into())),
     }
 }
@@ -96,8 +83,7 @@ pub fn compile_note(log: &str, code: i32) -> String {
 /// The first rustc diagnostic line, not cargo's `could not compile` summary and not the watchdog line.
 fn first_rustc_line(log: &str) -> Option<&str> {
     log.lines().map(str::trim).find(|l| {
-        (l.starts_with("error[")
-            || (l.starts_with("error:") && !l.starts_with("error: could not compile")))
+        (l.starts_with("error[") || (l.starts_with("error:") && !l.starts_with("error: could not compile")))
             && !l.starts_with("error: gate watchdog:")
             && !l.starts_with("error: gate:")
     })
@@ -106,23 +92,15 @@ fn first_rustc_line(log: &str) -> Option<&str> {
 /// The first error-level `rendered` diagnostic in cargo's JSON messages (#7295). `None` when there is none.
 pub fn first_rendered_error(messages: &str) -> Option<String> {
     for line in messages.lines() {
-        let Some(m) = crate::json::parse(line.trim()) else {
-            continue;
-        };
+        let Some(m) = crate::json::parse(line.trim()) else { continue };
         if m.text("reason") != Some("compiler-message") {
             continue;
         }
-        let Some(message) = m.get("message") else {
-            continue;
-        };
+        let Some(message) = m.get("message") else { continue };
         if message.text("level") != Some("error") {
             continue;
         }
-        if let Some(rendered) = message
-            .text("rendered")
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
+        if let Some(rendered) = message.text("rendered").map(str::trim).filter(|s| !s.is_empty()) {
             return Some(rendered.to_string());
         }
     }
@@ -148,15 +126,9 @@ mod tests {
         // The raw wait status of a process killed by SIGSEGV (11) that dumped core (0x80).
         let (code, how) = read(ExitStatus::from_raw(11 | 0x80));
         assert_eq!(code, -1);
-        assert_eq!(
-            how.as_deref(),
-            Some("killed by signal 11 (SIGSEGV), core dumped")
-        );
+        assert_eq!(how.as_deref(), Some("killed by signal 11 (SIGSEGV), core dumped"));
         let (code, how) = read(ExitStatus::from_raw(9));
-        assert_eq!(
-            (code, how.as_deref()),
-            (-1, Some("killed by signal 9 (SIGKILL)"))
-        );
+        assert_eq!((code, how.as_deref()), (-1, Some("killed by signal 9 (SIGKILL)")));
     }
 
     #[cfg(windows)]
@@ -182,7 +154,7 @@ mod tests {
     #[test]
     fn a_crashed_step_executable_says_how_it_stopped_in_its_log_and_note() {
         use crate::artifacts::TestExe;
-        use crate::direct::{Direct, run};
+        use crate::direct::{run, Direct};
         // Reserve a fresh directory with an atomic create_dir: a shared /tmp can hold an old one of
         // the same PID that another runner account owns (#3290).
         let base = std::env::temp_dir();
@@ -195,36 +167,13 @@ mod tests {
             })
             .expect("a free temp dir");
         let (exe, args, want) = if cfg!(windows) {
-            (
-                "cmd",
-                vec!["/c".to_string(), "exit -1073741819".to_string()],
-                "(status 0xC0000005 (access violation))",
-            )
+            ("cmd", vec!["/c".to_string(), "exit -1073741819".to_string()], "(status 0xC0000005 (access violation))")
         } else {
-            (
-                "sh",
-                vec!["-c".to_string(), "kill -SEGV $$".to_string()],
-                "(killed by signal 11 (SIGSEGV)",
-            )
+            ("sh", vec!["-c".to_string(), "kill -SEGV $$".to_string()], "(killed by signal 11 (SIGSEGV)")
         };
-        let d = Direct {
-            exes: vec![TestExe {
-                exe: exe.into(),
-                label: "crash".into(),
-            }],
-            cwd: dir.clone(),
-            args,
-            env: Vec::new(),
-        };
+        let d = Direct { exes: vec![TestExe { exe: exe.into(), label: "crash".into() }], cwd: dir.clone(), args, env: Vec::new() };
         let log_path = dir.join("step.log");
-        let code = run(
-            &d,
-            &dir,
-            std::fs::File::create(&log_path).expect("log"),
-            std::time::Duration::from_secs(600),
-        )
-        .expect("run")
-        .0;
+        let code = run(&d, &dir, std::fs::File::create(&log_path).expect("log"), std::time::Duration::from_secs(600)).expect("run").0;
         let text = std::fs::read_to_string(&log_path).expect("read log");
         let _ = std::fs::remove_dir_all(&dir);
         assert_ne!(code, 0, "{text}");
@@ -243,29 +192,14 @@ mod tests {
     #[test]
     fn a_compile_failure_names_the_rustc_line_or_the_signal() {
         let rustc = "error[E0308]: mismatched types\n  --> src/lib.rs:3:5\nerror: could not compile `camcraft-app` (lib) due to 1 previous error\n";
-        assert_eq!(
-            compile_note(rustc, 101),
-            "compile error: error[E0308]: mismatched types"
-        );
+        assert_eq!(compile_note(rustc, 101), "compile error: error[E0308]: mismatched types");
         let killed = "error: could not compile `camcraft-app`\nCaused by:\n  process didn't exit successfully: rustc (signal: 9, SIGKILL: kill)\n";
-        assert_eq!(
-            compile_note(killed, 101),
-            "compile error (process didn't exit successfully: rustc (signal: 9, SIGKILL: kill))"
-        );
+        assert_eq!(compile_note(killed, 101), "compile error (process didn't exit successfully: rustc (signal: 9, SIGKILL: kill))");
         let stopped = "error: could not compile `camcraft-app`\ngate: the test executable stopped: killed by signal 9 (SIGKILL)\n";
-        assert_eq!(
-            compile_note(stopped, -1),
-            "compile error (killed by signal 9 (SIGKILL))"
-        );
-        assert_eq!(
-            compile_note("error: could not compile `x`\n", 101),
-            "compile error (no rustc error line, exit 101)"
-        );
+        assert_eq!(compile_note(stopped, -1), "compile error (killed by signal 9 (SIGKILL))");
+        assert_eq!(compile_note("error: could not compile `x`\n", 101), "compile error (no rustc error line, exit 101)");
         let json = "{\"reason\":\"compiler-message\",\"message\":{\"level\":\"warning\",\"rendered\":\"warning: unused\"}}\n{\"reason\":\"compiler-message\",\"message\":{\"level\":\"error\",\"rendered\":\"error[E0425]: cannot find value `x`\\n\"}}\n";
-        assert_eq!(
-            first_rendered_error(json).as_deref(),
-            Some("error[E0425]: cannot find value `x`")
-        );
+        assert_eq!(first_rendered_error(json).as_deref(), Some("error[E0425]: cannot find value `x`"));
         assert_eq!(first_rendered_error("not json\n").as_deref(), None);
     }
 
@@ -294,10 +228,7 @@ mod tests {
         assert!(!stalled);
         assert!(json.is_some());
         assert!(text.contains("error[E0308]: mismatched types"), "{text}");
-        assert!(
-            text.contains("gate: rustc error from the build JSON:"),
-            "{text}"
-        );
+        assert!(text.contains("gate: rustc error from the build JSON:"), "{text}");
         let note = crate::exec::read_log(&text, code).expect("note");
         assert_eq!(note, "compile error: error[E0308]: mismatched types");
     }
@@ -311,10 +242,7 @@ mod tests {
         let (code, _, stalled) = crate::direct::cargo(
             "sh",
             Vec::new(),
-            &[
-                "-c".into(),
-                "echo 'error: could not compile `fixture`' >&2; kill -KILL $$".into(),
-            ],
+            &["-c".into(), "echo 'error: could not compile `fixture`' >&2; kill -KILL $$".into()],
             &dir,
             std::fs::File::create(&log_path).expect("log"),
             None,

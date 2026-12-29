@@ -2,25 +2,18 @@
 //! edge, the declared break covers what the round end of the cone cut,
 //! and the reach law bounds every cone point inside the cap.
 use super::{feeds, params, run};
-use crate::geometry::{Point3, Triangle, cube};
-use crate::multiaxis::DeburrAxisMode;
-use crate::multiaxis::deburr_pose::{Cross, Lean, Pose, add, dot, scale, sub};
+use crate::geometry::{cube, Point3, Triangle};
+use crate::multiaxis::deburr_pose::{add, dot, scale, sub, Cross, Lean, Pose};
 use crate::multiaxis::deburr_runout::reach;
+use crate::multiaxis::DeburrAxisMode;
 
 /// A 40 x 40 x 10 brick and a floating block over the middle of its
 /// front top edge (y = 0, z = 10): the vertical entry of the stretches
 /// under the block is unsafe, so the edge is cut in two pieces that
 /// stop inside the one mesh segment.
 fn brick_with_bridge() -> Vec<Triangle> {
-    let mut facets = cube(Point3::ZERO, Point3::new(40.0, 40.0, 10.0))
-        .facets
-        .to_vec();
-    facets.extend(
-        cube(Point3::new(18.0, -3.0, 21.0), Point3::new(22.0, 1.0, 23.0))
-            .facets
-            .iter()
-            .copied(),
-    );
+    let mut facets = cube(Point3::ZERO, Point3::new(40.0, 40.0, 10.0)).facets.to_vec();
+    facets.extend(cube(Point3::new(18.0, -3.0, 21.0), Point3::new(22.0, 1.0, 23.0)).facets.iter().copied());
     facets
 }
 
@@ -28,34 +21,13 @@ fn brick_with_bridge() -> Vec<Triangle> {
 fn the_round_end_of_a_piece_inside_an_edge_is_declared_as_its_break() {
     let p = params(DeburrAxisMode::Axis5, 0.0);
     let path = run(&brick_with_bridge(), &p).expect("the clear stretches still cut");
-    assert!(
-        path.notes.iter().any(|n| n.contains("skipped")),
-        "the bridge must skip stretches: {:?}",
-        path.notes
-    );
+    assert!(path.notes.iter().any(|n| n.contains("skipped")), "the bridge must skip stretches: {:?}", path.notes);
     // The posed tips on the front top edge: the 90-degree cone stands upright there.
-    let tips: Vec<Point3> = feeds(&path)
-        .filter(|(q, a)| q.y < 2.0 && q.z > 7.0 && a[2] > 0.999)
-        .map(|(q, _)| q)
-        .collect();
-    let left = tips
-        .iter()
-        .filter(|q| q.x < 18.0)
-        .map(|q| q.x)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let right = tips
-        .iter()
-        .filter(|q| q.x > 22.0)
-        .map(|q| q.x)
-        .fold(f64::INFINITY, f64::min);
-    assert!(
-        left > 2.0 && right < 38.0,
-        "both ends of the edge cut: {tips:?}"
-    );
-    assert!(
-        !tips.iter().any(|q| (18.0..=22.0).contains(&q.x)),
-        "no tip under the bridge: {tips:?}"
-    );
+    let tips: Vec<Point3> = feeds(&path).filter(|(q, a)| q.y < 2.0 && q.z > 7.0 && a[2] > 0.999).map(|(q, _)| q).collect();
+    let left = tips.iter().filter(|q| q.x < 18.0).map(|q| q.x).fold(f64::NEG_INFINITY, f64::max);
+    let right = tips.iter().filter(|q| q.x > 22.0).map(|q| q.x).fold(f64::INFINITY, f64::min);
+    assert!(left > 2.0 && right < 38.0, "both ends of the edge cut: {tips:?}");
+    assert!(!tips.iter().any(|q| (18.0..=22.0).contains(&q.x)), "no tip under the bridge: {tips:?}");
     let (mut cut, mut past_end) = (0usize, 0usize);
     for i in 0..=720 {
         let x = 2.0 + 0.05 * f64::from(i);
@@ -73,44 +45,22 @@ fn the_round_end_of_a_piece_inside_an_edge_is_declared_as_its_break() {
             }
             cut += 1;
             past_end += usize::from(x > left && x < right);
-            let floor = path
-                .breaks
-                .iter()
-                .filter_map(|b| b.floor_below(x, y, 10.0))
-                .fold(f64::INFINITY, f64::min);
-            assert!(
-                floor <= z + 1e-6,
-                "the cone cuts ({x:.3}, {y:.3}) to z {z:.4}, but the declared break reaches {floor}"
-            );
+            let floor = path.breaks.iter().filter_map(|b| b.floor_below(x, y, 10.0)).fold(f64::INFINITY, f64::min);
+            assert!(floor <= z + 1e-6, "the cone cuts ({x:.3}, {y:.3}) to z {z:.4}, but the declared break reaches {floor}");
         }
     }
-    assert!(
-        cut > 0 && past_end > 0,
-        "the fixture must cut columns past a piece end: {cut} cut, {past_end} past an end"
-    );
+    assert!(cut > 0 && past_end > 0, "the fixture must cut columns past a piece end: {cut} cut, {past_end} past an end");
 }
 
 /// The top front edge of a brick along +X: faces up and to the front.
 fn front_edge() -> Cross {
     let r = std::f64::consts::FRAC_1_SQRT_2;
-    Cross {
-        o1: Point3::new(0.0, 0.5, -0.5),
-        c: Point3::new(0.0, -r, -r),
-        n: Point3::new(0.0, -r, r),
-        wedge_deg: 90.0,
-    }
+    Cross { o1: Point3::new(0.0, 0.5, -0.5), c: Point3::new(0.0, -r, -r), n: Point3::new(0.0, -r, r), wedge_deg: 90.0 }
 }
 
 fn lean(tip_deg: f64) -> Lean {
     let half = 0.5 * tip_deg.to_radians();
-    Lean {
-        mode: DeburrAxisMode::Axis5,
-        half,
-        flank: 3.0 / half.sin(),
-        lean: 0.0,
-        max_tilt_deg: 45.0,
-        rotary: Point3::new(1.0, 0.0, 0.0),
-    }
+    Lean { mode: DeburrAxisMode::Axis5, half, flank: 3.0 / half.sin(), lean: 0.0, max_tilt_deg: 45.0, rotary: Point3::new(1.0, 0.0, 0.0) }
 }
 
 /// The farthest a cone point of `pose` stands past the end (the origin,
@@ -127,10 +77,7 @@ fn sampled(lean: &Lean, cr: &Cross, s: f64, pose: &Pose, limit: f64) -> f64 {
             let sigma = -half + 2.0 * half * f64::from(j) / 40.0;
             for k in 0..=40 {
                 let iota = depth * f64::from(k) / 40.0;
-                let x = sub(
-                    add(Point3::new(lambda, 0.0, 0.0), scale(cr.c, sigma)),
-                    scale(cr.n, iota),
-                );
+                let x = sub(add(Point3::new(lambda, 0.0, 0.0), scale(cr.c, sigma)), scale(cr.n, iota));
                 let d = sub(x, tip);
                 let along = dot(d, a);
                 let radial = (dot(d, d) - along * along).max(0.0).sqrt();
@@ -154,27 +101,14 @@ fn the_reach_bounds_every_cone_point_in_the_cap_and_is_near_tight_without_lean()
                 let l = lean_deg.to_radians();
                 let g = add(scale(cr.c, l.cos()), scale(t, l.sin()));
                 let a = add(scale(g, ln.half.cos()), scale(cr.n, ln.half.sin()));
-                let pose = Pose {
-                    a: [a.x, a.y, a.z],
-                    g,
-                };
+                let pose = Pose { a: [a.x, a.y, a.z], g };
                 let bound = reach(&ln, &cr, s, &pose, t).expect("a finite pose has a bound");
-                let back =
-                    reach(&ln, &cr, s, &pose, scale(t, -1.0)).expect("both ends have a bound");
-                assert!(
-                    (bound - back).abs() <= 1e-12,
-                    "the bound does not depend on the end: {bound} {back}"
-                );
+                let back = reach(&ln, &cr, s, &pose, scale(t, -1.0)).expect("both ends have a bound");
+                assert!((bound - back).abs() <= 1e-12, "the bound does not depend on the end: {bound} {back}");
                 let far = sampled(&ln, &cr, s, &pose, 2.0 * bound + 1.0);
-                assert!(
-                    far <= bound + 1e-9,
-                    "tip {tip_deg}, s {s}, lean {lean_deg}: a cone point {far} past the end, bound {bound}"
-                );
+                assert!(far <= bound + 1e-9, "tip {tip_deg}, s {s}, lean {lean_deg}: a cone point {far} past the end, bound {bound}");
                 if lean_deg == 0.0 && tip_deg == 90.0 && s < 1.2 {
-                    assert!(
-                        far >= 0.9 * bound,
-                        "s {s}: the bound {bound} is loose, the cone reaches {far}"
-                    );
+                    assert!(far >= 0.9 * bound, "s {s}: the bound {bound} is loose, the cone reaches {far}");
                 }
             }
         }

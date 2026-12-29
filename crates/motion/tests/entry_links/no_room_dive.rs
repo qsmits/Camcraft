@@ -10,20 +10,13 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::Point2;
 use camcraft_motion::links::{Approach, Links};
 use camcraft_motion::machining2d::{
-    BoreHole, BoreParams, PassStart, SlotParams, bore_started, entry_warnings, is_stand_in_dive,
-    slot,
+    BoreHole, BoreParams, PassStart, SlotParams, bore_started, entry_warnings, is_stand_in_dive, slot,
 };
 use camcraft_motion::plunge_law::into_solid_at;
 use camcraft_motion::verify::Warning;
 
 fn links(center_cutting: bool) -> Links {
-    Links {
-        approach: Approach {
-            center_cutting,
-            ..Approach::DEFAULT
-        },
-        ..Links::PLANAR
-    }
+    Links { approach: Approach { center_cutting, ..Approach::DEFAULT }, ..Links::PLANAR }
 }
 
 /// A 60 mm slot as wide as its Ø10 tool: no stadium to certify (h = 0).
@@ -50,26 +43,14 @@ fn slot_params(entry: Entry3D, cc: bool) -> SlotParams {
 }
 
 fn run_slot(entry: Entry3D, cc: bool) -> Result<Toolpath, String> {
-    slot(
-        Point2::new(0.0, 0.0),
-        Point2::new(60.0, 0.0),
-        &slot_params(entry, cc),
-    )
-    .map_err(|e| e.to_string())
+    slot(Point2::new(0.0, 0.0), Point2::new(60.0, 0.0), &slot_params(entry, cc)).map_err(|e| e.to_string())
 }
 
 /// A blind Ø7 hole with a Ø6 tool: almost no room for a ramp or a helix.
 fn bore_params(entry: Entry3D, cc: bool) -> BoreParams {
     BoreParams {
         strategy: Default::default(),
-        holes: vec![BoreHole {
-            xy: Point2::new(5.0, 5.0),
-            radius: 3.5,
-            top_z: 0.0,
-            floor_z: -4.0,
-            through: false,
-            stepped: false,
-        }],
+        holes: vec![BoreHole { xy: Point2::new(5.0, 5.0), radius: 3.5, top_z: 0.0, floor_z: -4.0, through: false, stepped: false }],
         tool_diameter: 6.0,
         corner_radius: 0.0,
         stock_to_leave: 0.0,
@@ -101,13 +82,7 @@ fn axial_dives(t: &Toolpath, top_z: f64, tool_r: f64) -> usize {
                 && (m.from.x - m.to.x).abs() < 1e-9
                 && (m.from.y - m.to.y).abs() < 1e-9
                 && m.to.z < m.from.z
-                && into_solid_at(
-                    &t.moves[..i],
-                    Point2::new(m.to.x, m.to.y),
-                    m.to.z,
-                    top_z,
-                    tool_r,
-                )
+                && into_solid_at(&t.moves[..i], Point2::new(m.to.x, m.to.y), m.to.z, top_z, tool_r)
         })
         .count()
 }
@@ -116,12 +91,7 @@ fn axial_dives(t: &Toolpath, top_z: f64, tool_r: f64) -> usize {
 fn plunge_warnings(t: &Toolpath) -> Vec<Warning> {
     entry_warnings(t, false)
         .into_iter()
-        .filter(|w| {
-            matches!(
-                w,
-                Warning::StandInDive { .. } | Warning::EntryStandIn { .. }
-            )
-        })
+        .filter(|w| matches!(w, Warning::StandInDive { .. } | Warning::EntryStandIn { .. }))
         .collect()
 }
 
@@ -134,46 +104,23 @@ fn assert_warned(case: &str, t: &Toolpath, top_z: f64, tool_r: f64) {
         assert!(w.is_empty(), "{case}: no dive, no warning: {w:?}");
         return;
     }
-    assert_eq!(
-        w.len(),
-        1,
-        "{case}: {dives} axial dive(s) into stock need one warning, not a note only: {:?}",
-        t.notes
-    );
+    assert_eq!(w.len(), 1, "{case}: {dives} axial dive(s) into stock need one warning, not a note only: {:?}", t.notes);
     let named = t.notes.iter().filter(|n| is_stand_in_dive(n)).count();
     if let Warning::StandInDive { dives: counted, .. } = w[0] {
-        assert_eq!(
-            counted, named,
-            "{case}: the warning counts each named dive: {:?}",
-            t.notes
-        );
+        assert_eq!(counted, named, "{case}: the warning counts each named dive: {:?}", t.notes);
         assert!(named >= 1, "{case}: each dive is named: {:?}", t.notes);
     }
-    assert!(
-        !w[0].blocks_post(),
-        "{case}: advisory for a centre-cutting tool"
-    );
+    assert!(!w[0].blocks_post(), "{case}: advisory for a centre-cutting tool");
     let text = w[0].to_string();
-    assert!(
-        text.contains("plunge"),
-        "{case}: the warning names the plunge: {text}"
-    );
+    assert!(text.contains("plunge"), "{case}: the warning names the plunge: {text}");
 }
 
 /// A tool that is not centre-cutting: the op is refused by name, or it
 /// posts no axial dive into the stock.
 fn assert_refused(case: &str, r: Result<Toolpath, String>, top_z: f64, tool_r: f64) {
     match r {
-        Err(e) => assert!(
-            e.contains("not centre-cutting"),
-            "{case}: refused by the centre-cut refusal: {e}"
-        ),
-        Ok(t) => assert_eq!(
-            axial_dives(&t, top_z, tool_r),
-            0,
-            "{case}: a non-centre-cutting tool dives silently: {:?}",
-            t.notes
-        ),
+        Err(e) => assert!(e.contains("not centre-cutting"), "{case}: refused by the centre-cut refusal: {e}"),
+        Ok(t) => assert_eq!(axial_dives(&t, top_z, tool_r), 0, "{case}: a non-centre-cutting tool dives silently: {:?}", t.notes),
     }
 }
 
@@ -181,19 +128,11 @@ fn assert_refused(case: &str, r: Result<Toolpath, String>, top_z: f64, tool_r: f
 fn a_slot_with_no_room_for_its_ramp_or_helix_warns_of_the_plunge() {
     // #7114: the ramp walks the centreline, so it posts no axial dive.
     let ramp = run_slot(Entry3D::Ramp, true).unwrap_or_else(|e| panic!("slot Ramp: {e}"));
-    assert_eq!(
-        axial_dives(&ramp, 0.0, 5.0),
-        0,
-        "slot Ramp: the centreline ramp does not dive: {:?}",
-        ramp.notes
-    );
+    assert_eq!(axial_dives(&ramp, 0.0, 5.0), 0, "slot Ramp: the centreline ramp does not dive: {:?}", ramp.notes);
     assert_warned("slot Ramp", &ramp, 0.0, 5.0);
     // A helix still has no orbit on a line, so the dive stands in (#5784).
     let helix = run_slot(Entry3D::Helix, true).unwrap_or_else(|e| panic!("slot Helix: {e}"));
-    assert!(
-        axial_dives(&helix, 0.0, 5.0) > 0,
-        "slot Helix: the slot as wide as the tool dives at its starter end"
-    );
+    assert!(axial_dives(&helix, 0.0, 5.0) > 0, "slot Helix: the slot as wide as the tool dives at its starter end");
     assert_warned("slot Helix", &helix, 0.0, 5.0);
 }
 
@@ -212,12 +151,7 @@ fn a_tight_bore_warns_of_each_stand_in_plunge() {
     for entry in [Entry3D::Ramp, Entry3D::Helix] {
         let case = format!("bore {entry:?}");
         let t = run_bore(entry, true).unwrap_or_else(|e| panic!("{case}: {e}"));
-        assert_eq!(
-            axial_dives(&t, 0.0, 3.0),
-            0,
-            "{case}: the certified disk takes the entry, no dive: {:?}",
-            t.notes
-        );
+        assert_eq!(axial_dives(&t, 0.0, 3.0), 0, "{case}: the certified disk takes the entry, no dive: {:?}", t.notes);
         assert_warned(&case, &t, 0.0, 3.0);
     }
 }

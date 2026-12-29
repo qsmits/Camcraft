@@ -82,9 +82,7 @@ impl TaperAngle {
 ///
 /// # Errors
 /// Not an object, or a word that is not one of the rule's values.
-pub(super) fn parse_taper_angle(
-    v: Option<&serde_json::Value>,
-) -> Result<Option<TaperAngle>, String> {
+pub(super) fn parse_taper_angle(v: Option<&serde_json::Value>) -> Result<Option<TaperAngle>, String> {
     let Some(v) = v.filter(|v| !v.is_null()) else {
         return Ok(None);
     };
@@ -95,23 +93,19 @@ pub(super) fn parse_taper_angle(
         match v.get(k) {
             None | Some(serde_json::Value::Null) => Ok(None),
             Some(x @ serde_json::Value::String(_)) => Ok(Some(x.clone())),
-            Some(x) => Err(format!(
-                "machine file: edm.taper_angle.{k} must be one of {allowed}, not {x}"
-            )),
+            Some(x) => Err(format!("machine file: edm.taper_angle.{k} must be one of {allowed}, not {x}")),
         }
     };
     let mut out = TaperAngle::default();
     if let Some(x) = word("positive", "top_left, top_right")? {
-        out.positive = Some(serde_json::from_value(x.clone()).map_err(|_| {
-            format!(
-                "machine file: edm.taper_angle.positive must be one of top_left, top_right, not {x}"
-            )
-        })?);
+        out.positive = Some(
+            serde_json::from_value(x.clone())
+                .map_err(|_| format!("machine file: edm.taper_angle.positive must be one of top_left, top_right, not {x}"))?,
+        );
     }
     if let Some(x) = word("corner", "mitre, cone")? {
-        out.corner = Some(serde_json::from_value(x.clone()).map_err(|_| {
-            format!("machine file: edm.taper_angle.corner must be one of mitre, cone, not {x}")
-        })?);
+        out.corner =
+            Some(serde_json::from_value(x.clone()).map_err(|_| format!("machine file: edm.taper_angle.corner must be one of mitre, cone, not {x}"))?);
     }
     Ok(Some(out))
 }
@@ -124,20 +118,9 @@ mod tests {
     fn taper_angle_words_parse_and_garbled_ones_refuse_the_file() {
         let v = serde_json::json!({ "positive": "top_left", "corner": "cone" });
         let t = parse_taper_angle(Some(&v)).ok().flatten();
-        assert_eq!(
-            t,
-            Some(TaperAngle {
-                positive: Some(AngleSide::TopLeft),
-                corner: Some(TaperCorner::Cone)
-            })
-        );
-        let partial = parse_taper_angle(Some(&serde_json::json!({ "positive": "top_right" })))
-            .ok()
-            .flatten();
-        assert!(partial.is_some_and(|t| {
-            t.complete("M")
-                .is_err_and(|e| e.contains("edm.taper_angle.corner"))
-        }));
+        assert_eq!(t, Some(TaperAngle { positive: Some(AngleSide::TopLeft), corner: Some(TaperCorner::Cone) }));
+        let partial = parse_taper_angle(Some(&serde_json::json!({ "positive": "top_right" }))).ok().flatten();
+        assert!(partial.is_some_and(|t| t.complete("M").is_err_and(|e| e.contains("edm.taper_angle.corner"))));
         let bad = parse_taper_angle(Some(&serde_json::json!({ "corner": "round" })));
         assert!(bad.is_err_and(|e| e.contains("mitre, cone")));
         assert!(parse_taper_angle(None).is_ok_and(|t| t.is_none()));
@@ -147,18 +130,9 @@ mod tests {
     /// garbled side word, refuse the file by name.
     #[test]
     fn a_taper_angle_not_an_object_or_a_garbled_side_refuses_the_file() {
-        let err = parse_taper_angle(Some(&serde_json::json!("cone")))
-            .err()
-            .unwrap_or_default();
+        let err = parse_taper_angle(Some(&serde_json::json!("cone"))).err().unwrap_or_default();
         assert!(err.contains("edm.taper_angle must be an object"), "{err}");
-        let err = parse_taper_angle(Some(
-            &serde_json::json!({ "positive": "up", "corner": "mitre" }),
-        ))
-        .err()
-        .unwrap_or_default();
-        assert!(
-            err.contains("edm.taper_angle.positive must be one of top_left, top_right, not \"up\""),
-            "{err}"
-        );
+        let err = parse_taper_angle(Some(&serde_json::json!({ "positive": "up", "corner": "mitre" }))).err().unwrap_or_default();
+        assert!(err.contains("edm.taper_angle.positive must be one of top_left, top_right, not \"up\""), "{err}");
     }
 }

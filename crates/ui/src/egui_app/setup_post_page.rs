@@ -19,11 +19,7 @@ fn kit_note(ui: &mut Ui, key: &str, words: &str) {
 /// The own / follow-the-document choice of a setup's post options.
 pub(super) fn options_ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let Some(name) = ctx else {
-        kit_note(
-            ui,
-            "post-opts-none",
-            "A document without setups posts with the document's post options.",
-        );
+        kit_note(ui, "post-opts-none", "A document without setups posts with the document's post options.");
         return;
     };
     solidcraft_ui_kit::section_heading(ui, "Post options");
@@ -34,16 +30,10 @@ pub(super) fn options_ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str
         ui,
         (name, "post options"),
         &mut pick,
-        [
-            "Use the document's post options".to_owned(),
-            "This setup has its own post options".to_owned(),
-        ],
+        ["Use the document's post options".to_owned(), "This setup has its own post options".to_owned()],
     );
     if pick != owns {
-        state.pending.push_back(CommandKind::SetupOwnPostOptions {
-            setup: name.to_owned(),
-            own: pick,
-        });
+        state.pending.push_back(CommandKind::SetupOwnPostOptions { setup: name.to_owned(), own: pick });
     }
     let note = if owns {
         "Skip pauses and homes, Output and Threading above are this setup's own."
@@ -52,11 +42,7 @@ pub(super) fn options_ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str
     };
     kit_note(ui, "post-opts-note", note);
     // #1526: say by name where an option changed on this page lands.
-    kit_note(
-        ui,
-        "post-opts-target",
-        &options_target_line(name, state.post_options_target().as_deref() == Some(name)),
-    );
+    kit_note(ui, "post-opts-target", &options_target_line(name, state.post_options_target().as_deref() == Some(name)));
 }
 
 /// Where a post option changed on setup `name`'s page lands (#1526, the
@@ -76,9 +62,7 @@ pub(super) fn tool_list_export(ui: &mut Ui, state: &mut State, ctx: Option<&str>
     ui.horizontal(|ui| {
         let why = state.browser_refusal_of(&CommandKind::ToolListExportDialog(None));
         if crate::browser_files::button(ui, why, "Export tool list…", "") {
-            state
-                .pending
-                .push_back(CommandKind::ToolListExportDialog(ctx.map(str::to_owned)));
+            state.pending.push_back(CommandKind::ToolListExportDialog(ctx.map(str::to_owned)));
         }
         ui.label(RichText::new("(this setup's tools: CSV or text)").weak());
     });
@@ -87,15 +71,9 @@ pub(super) fn tool_list_export(ui: &mut Ui, state: &mut State, ctx: Option<&str>
 /// #4590: the setup's sheet job report export row.
 pub(super) fn sheet_report_export(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     ui.horizontal(|ui| {
-        let why = state.browser_refusal_of(&CommandKind::SheetReportExport {
-            setup: None,
-            path: None,
-        });
+        let why = state.browser_refusal_of(&CommandKind::SheetReportExport { setup: None, path: None });
         if crate::browser_files::button(ui, why, "Export job report…", "") {
-            state.pending.push_back(CommandKind::SheetReportExport {
-                setup: ctx.map(str::to_owned),
-                path: None,
-            });
+            state.pending.push_back(CommandKind::SheetReportExport { setup: ctx.map(str::to_owned), path: None });
         }
         ui.label(RichText::new("(CSV, HTML or JSON)").weak());
     });

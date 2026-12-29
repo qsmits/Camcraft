@@ -28,11 +28,11 @@ use crate::cl::Toolpath;
 use crate::geo2d::Region;
 use crate::stock_sim::Columns;
 
-use super::adaptive::{RestStock, StockFloor, rest_adaptive, rest_levels};
+use super::adaptive::{rest_adaptive, rest_levels, RestStock, StockFloor};
 use super::face::GenError;
 use super::pocket::PocketParams;
-use super::rest_prior::rest_stock_from_columns;
 use super::rest2d::{RestParams, RestSource};
+use super::rest_prior::rest_stock_from_columns;
 
 /// The refusal of a rest group in entered-tool mode on a 2D Adaptive.
 pub const REST_ADAPTIVE_ENTERED: &str = "rest machining on a 2D Adaptive reads the previous operations only: an entered previous tool does not prove where material is absent - set the rest stock to the previous operations, or use a 2D Pocket";
@@ -53,11 +53,7 @@ pub(super) struct Guards {
 }
 
 impl Guards {
-    pub(super) const ALL: Guards = Guards {
-        source: true,
-        stock: true,
-        allowance: true,
-    };
+    pub(super) const ALL: Guards = Guards { source: true, stock: true, allowance: true };
 }
 
 /// Clear `region` with the tool of `p` by Adaptive passes that cut only
@@ -94,20 +90,10 @@ pub(super) fn guarded(
         None if g.stock => return Err(GenError::Invalid(REST_ADAPTIVE_NO_STOCK.into())),
         // Guard off (tests only): the pocket reads as cleared.
         None => RestStock::from_verified(
-            zs.iter()
-                .map(|&z| StockFloor {
-                    z,
-                    remaining: Region::empty(),
-                    uncertain: Region::empty(),
-                })
-                .collect(),
+            zs.iter().map(|&z| StockFloor { z, remaining: Region::empty(), uncertain: Region::empty() }).collect(),
         )?,
     };
-    let stock = if g.allowance {
-        grown(&stock, region, rest.allowance)?
-    } else {
-        stock
-    };
+    let stock = if g.allowance { grown(&stock, region, rest.allowance)? } else { stock };
     let mut path = rest_adaptive(region, p, &stock)?;
     let bottom = zs.iter().copied().fold(f64::INFINITY, f64::min);
     let cell = prior.map_or(0.0, Columns::cell);
@@ -141,23 +127,13 @@ fn grown(stock: &RestStock, region: &Region, allowance: f64) -> Result<RestStock
     let half = 0.5 * stock.film();
     let mut floors = Vec::with_capacity(stock.floors().len());
     for f in stock.floors() {
-        let body = if f.remaining.is_empty() || half <= 0.0 {
-            f.remaining.clone()
-        } else {
-            f.remaining.offset(-half)?
-        };
+        let body = if f.remaining.is_empty() || half <= 0.0 { f.remaining.clone() } else { f.remaining.offset(-half)? };
         let remaining = if body.is_empty() {
             f.remaining.clone()
         } else {
-            body.offset(half + allowance)?
-                .intersect(region)?
-                .union(&f.remaining)?
+            body.offset(half + allowance)?.intersect(region)?.union(&f.remaining)?
         };
-        floors.push(StockFloor {
-            z: f.z,
-            remaining,
-            uncertain: f.uncertain.clone(),
-        });
+        floors.push(StockFloor { z: f.z, remaining, uncertain: f.uncertain.clone() });
     }
     RestStock::from_verified(floors)?.with_film(stock.film())
 }

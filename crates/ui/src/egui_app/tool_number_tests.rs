@@ -49,11 +49,7 @@ fn setting_a_tool_number_is_a_command_with_undo() {
     assert_eq!(number(&state), Some(31));
     assert!(state.status.contains("T31"), "{}", state.status);
     run(&mut state, CommandKind::Undo);
-    assert_eq!(
-        number(&state),
-        Some(1),
-        "undo restores the number assigned at add"
-    );
+    assert_eq!(number(&state), Some(1), "undo restores the number assigned at add");
     run(&mut state, CommandKind::Redo);
     assert_eq!(number(&state), Some(31), "redo restores it");
     // A refused number (0 names no tool) changes nothing.
@@ -134,25 +130,15 @@ fn a_new_tools_typed_number_is_compared_with_the_reserved_aware_allocation() {
         .expect("catalog tool");
     state.tool_ui = crate::state::ToolUi::from_tool(TOOL, &tool, false);
     let queued = |state: &State| {
-        state.pending.iter().any(
-            |k| matches!(k, CommandKind::SetToolNumber { name, number: Some(1) } if name == TOOL),
-        )
+        state.pending.iter().any(|k| {
+            matches!(k, CommandKind::SetToolNumber { name, number: Some(1) } if name == TOOL)
+        })
     };
     state.tool_ui.number = 1;
-    state
-        .pending
-        .extend(super::tool_settings::number_if_changed(&state, TOOL));
-    assert!(
-        queued(&state),
-        "T1 is reserved, so a typed 1 is not what AddTool gives"
-    );
+    state.pending.extend(super::tool_settings::number_if_changed(&state, TOOL));
+    assert!(queued(&state), "T1 is reserved, so a typed 1 is not what AddTool gives");
     state.pending.clear();
     state.tool_ui.number = 2;
-    state
-        .pending
-        .extend(super::tool_settings::number_if_changed(&state, TOOL));
-    assert!(
-        state.pending.is_empty(),
-        "AddTool gives T2, so nothing is queued"
-    );
+    state.pending.extend(super::tool_settings::number_if_changed(&state, TOOL));
+    assert!(state.pending.is_empty(), "AddTool gives T2, so nothing is queued");
 }

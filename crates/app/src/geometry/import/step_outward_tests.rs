@@ -15,14 +15,7 @@ fn cube(o: [f64; 3], s: f64) -> Vec<Triangle> {
         p(o[0] + x * s, o[1] + y * s, o[2] + z * s)
     };
     // Each quad listed counter-clockwise seen from outside.
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     let mut out = Vec::new();
     for q in quads {
         out.push(Triangle::new(v(q[0]), v(q[1]), v(q[2])));
@@ -53,15 +46,8 @@ fn an_inward_cube_is_turned_outward_and_said() {
     let mut m = Mesh::from_facets(inverted(&cube([0.0; 3], 2.0)));
     assert!((volume(&m.facets) + 8.0).abs() < 1e-9);
     let note = turn_outward(&mut m).expect("an inward closed cube is turned");
-    assert!(
-        (volume(&m.facets) - 8.0).abs() < 1e-9,
-        "{}",
-        volume(&m.facets)
-    );
-    assert!(
-        note.contains("1 closed solid(s) wound inward") && note.contains("12 facet(s) reversed"),
-        "{note}"
-    );
+    assert!((volume(&m.facets) - 8.0).abs() < 1e-9, "{}", volume(&m.facets));
+    assert!(note.contains("1 closed solid(s) wound inward") && note.contains("12 facet(s) reversed"), "{note}");
 }
 
 #[test]
@@ -72,11 +58,7 @@ fn only_the_inward_body_of_two_is_turned() {
     let mut m = Mesh::from_facets(all);
     let note = turn_outward(&mut m).expect("one body is inward");
     assert!(note.contains("12 facet(s) reversed"), "{note}");
-    assert_eq!(
-        &m.facets[12..],
-        &good[..],
-        "the outward body keeps its facets"
-    );
+    assert_eq!(&m.facets[12..], &good[..], "the outward body keeps its facets");
     assert!((volume(&m.facets) - 9.0).abs() < 1e-9);
 }
 
@@ -87,21 +69,10 @@ fn a_lone_curved_face_is_left_alone() {
     let n = 12;
     let mut strip = Vec::new();
     for i in 0..n {
-        let (a0, a1) = (
-            std::f64::consts::PI * i as f64 / n as f64,
-            std::f64::consts::PI * (i + 1) as f64 / n as f64,
-        );
+        let (a0, a1) = (std::f64::consts::PI * i as f64 / n as f64, std::f64::consts::PI * (i + 1) as f64 / n as f64);
         let (p0, p1) = ((a0.cos(), a0.sin()), (a1.cos(), a1.sin()));
-        strip.push(Triangle::new(
-            p(p0.0, p0.1, 0.0),
-            p(p1.0, p1.1, 0.0),
-            p(p1.0, p1.1, 5.0),
-        ));
-        strip.push(Triangle::new(
-            p(p0.0, p0.1, 0.0),
-            p(p1.0, p1.1, 5.0),
-            p(p0.0, p0.1, 5.0),
-        ));
+        strip.push(Triangle::new(p(p0.0, p0.1, 0.0), p(p1.0, p1.1, 0.0), p(p1.0, p1.1, 5.0)));
+        strip.push(Triangle::new(p(p0.0, p0.1, 0.0), p(p1.0, p1.1, 5.0), p(p0.0, p0.1, 5.0)));
     }
     for facets in [strip.clone(), inverted(&strip)] {
         let mut m = Mesh::from_facets(facets);

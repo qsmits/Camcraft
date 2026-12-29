@@ -17,13 +17,11 @@
 use camcraft_post::cl::MoveKind;
 use camcraft_post::post::cnc::{self, Record};
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::Path;
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel);
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -59,8 +57,7 @@ ENDSECTION
 }
 
 fn post(s: &str, options: &Value) -> engine::PostOutput {
-    let mch: Value =
-        serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
+    let mch: Value = serde_json::from_str(&read("assets/machines/3axis-vmc.mch")).expect("machine json");
     let out = engine::run_with(&read("assets/posts/fanuc.cps"), &mch, s, options).expect("posts");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     out
@@ -68,18 +65,10 @@ fn post(s: &str, options: &Value) -> engine::PostOutput {
 
 #[test]
 fn the_blank_option_explains_the_series_30i_simulation_unit_limit() {
-    let options = camcraft_post::post::options::declared_options(&read("assets/posts/fanuc.cps"))
-        .expect("options");
-    let option = options
-        .iter()
-        .find(|o| o.key == "manualGuideBlank")
-        .expect("blank option");
+    let options = camcraft_post::post::options::declared_options(&read("assets/posts/fanuc.cps")).expect("options");
+    let option = options.iter().find(|o| o.key == "manualGuideBlank").expect("blank option");
     for want in ["Series 30i", "ignores G20/G21", "control unit setting"] {
-        assert!(
-            option.description.contains(want),
-            "{want}: {}",
-            option.description
-        );
+        assert!(option.description.contains(want), "{want}: {}", option.description);
     }
 }
 
@@ -93,27 +82,10 @@ fn the_shape_params_keep_the_line_map_and_trace_on_the_input_records() {
         .expect("feed");
     for options in [Value::Null, json!({ "manualGuideBlank": true })] {
         let out = post(&source, &options);
-        let line = out
-            .program
-            .lines()
-            .position(|l| l.starts_with("G01"))
-            .expect("feed line");
-        let mapped = out
-            .line_map
-            .iter()
-            .find(|m| m.line == line)
-            .expect("mapped line");
-        assert_eq!(
-            mapped.record,
-            Some(feed),
-            "{options}: line map\n{}",
-            out.program
-        );
-        let block = out
-            .blocks
-            .iter()
-            .find(|b| b.first <= line && line < b.last)
-            .expect("feed block");
+        let line = out.program.lines().position(|l| l.starts_with("G01")).expect("feed line");
+        let mapped = out.line_map.iter().find(|m| m.line == line).expect("mapped line");
+        assert_eq!(mapped.record, Some(feed), "{options}: line map\n{}", out.program);
+        let block = out.blocks.iter().find(|b| b.first <= line && line < b.last).expect("feed block");
         assert_eq!(block.record, Some(feed), "{options}: trace block");
     }
 }
@@ -121,22 +93,13 @@ fn the_shape_params_keep_the_line_map_and_trace_on_the_input_records() {
 #[test]
 fn a_bar_with_the_origin_above_its_top_refuses_the_blank() {
     let out = post(&bar_stream(5.0), &json!({ "manualGuideBlank": true }));
+    assert!(!out.program.contains("G1900"), "negative K must not reach the control:\n{}", out.program);
     assert!(
-        !out.program.contains("G1900"),
-        "negative K must not reach the control:\n{}",
-        out.program
-    );
-    assert!(
-        out.program
-            .contains("(NO BLANK BLOCK - BAR END FACE BELOW THE WORK ORIGIN)"),
+        out.program.contains("(NO BLANK BLOCK - BAR END FACE BELOW THE WORK ORIGIN)"),
         "{}",
         out.program
     );
     // The same bar with the origin on its top face posts the block.
     let ok = post(&bar_stream(0.0), &json!({ "manualGuideBlank": true }));
-    assert!(
-        ok.program.lines().any(|l| l == "G1900 D50. L40. K0."),
-        "{}",
-        ok.program
-    );
+    assert!(ok.program.lines().any(|l| l == "G1900 D50. L40. K0."), "{}", ok.program);
 }

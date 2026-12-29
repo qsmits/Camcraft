@@ -11,7 +11,7 @@
 use flecs_ecs::prelude::World;
 
 use crate::cl::Move;
-use crate::sinker_wear::{SinkerWear, WearComp, summary, worn_tip};
+use crate::sinker_wear::{summary, worn_tip, SinkerWear, WearComp};
 
 use super::types::{OpParams, SinkerBurnOp, SrcRef};
 
@@ -23,15 +23,7 @@ use super::types::{OpParams, SinkerBurnOp, SrcRef};
 pub fn condition_wear(world: &World, setup: Option<&str>, op: &SinkerBurnOp) -> Option<f64> {
     let mounted = crate::machine::of_setup(world, setup);
     let id = op.condition.trim();
-    mounted
-        .1
-        .as_ref()?
-        .edm
-        .as_ref()?
-        .conditions
-        .iter()
-        .find(|c| c.id == id)?
-        .wear
+    mounted.1.as_ref()?.edm.as_ref()?.conditions.iter().find(|c| c.id == id)?.wear
 }
 
 /// The burn's compensation: the wear measured on the op first (it is
@@ -40,24 +32,15 @@ pub fn condition_wear(world: &World, setup: Option<&str>, op: &SinkerBurnOp) -> 
 #[must_use]
 pub fn wear_comp(op: &SinkerBurnOp, cond_wear: Option<f64>) -> Option<WearComp> {
     if let (Some(rate), Some(l), Some(o)) = (op.measured_rate(), op.wear_lost, op.wear_over) {
-        return Some(WearComp {
-            rate,
-            from: format!("measured: {l} lost over {o} burned"),
-        });
+        return Some(WearComp { rate, from: format!("measured: {l} lost over {o} burned") });
     }
-    cond_wear.map(|rate| WearComp {
-        rate,
-        from: format!("condition {}", op.condition.trim()),
-    })
+    cond_wear.map(|rate| WearComp { rate, from: format!("condition {}", op.condition.trim()) })
 }
 
 /// The motion crate's wear and layering for this op.
 #[must_use]
 pub fn sinker_wear(op: &SinkerBurnOp, cond_wear: Option<f64>) -> SinkerWear {
-    SinkerWear {
-        comp: wear_comp(op, cond_wear),
-        layer: op.layer,
-    }
+    SinkerWear { comp: wear_comp(op, cond_wear), layer: op.layer }
 }
 
 /// The Sinker Side Burn's wear and layering (#1340): the wear measured
@@ -93,33 +76,16 @@ pub fn wear_status(world: &World, setup: Option<&str>, op: &SinkerBurnOp) -> Str
 ///
 /// # Errors
 /// [`as_burned`]'s.
-pub fn judged(
-    world: &World,
-    op: &crate::schema::Operation,
-    gap: Option<f64>,
-    moves: Vec<Move>,
-) -> Result<Vec<Move>, String> {
+pub fn judged(world: &World, op: &crate::schema::Operation, gap: Option<f64>, moves: Vec<Move>) -> Result<Vec<Move>, String> {
     let setup = op.setup.as_deref();
     match (&op.params, gap) {
-        (OpParams::SinkerBurn(sb), Some(gap)) => as_burned(
-            world,
-            setup,
-            &op.src,
-            sb,
-            gap,
-            wear_comp(sb, condition_wear(world, setup, sb)),
-            moves,
-        ),
+        (OpParams::SinkerBurn(sb), Some(gap)) => {
+            as_burned(world, setup, &op.src, sb, gap, wear_comp(sb, condition_wear(world, setup, sb)), moves)
+        }
         // #1340: the side burn's plunge and lateral move, worn likewise.
-        (OpParams::SinkerSideBurn(sb), Some(gap)) => as_burned(
-            world,
-            setup,
-            &op.src,
-            &sb.burn,
-            gap,
-            side_wear(&sb.burn).comp,
-            moves,
-        ),
+        (OpParams::SinkerSideBurn(sb), Some(gap)) => {
+            as_burned(world, setup, &op.src, &sb.burn, gap, side_wear(&sb.burn).comp, moves)
+        }
         _ => Ok(moves),
     }
 }
@@ -146,9 +112,7 @@ pub fn as_burned(
     };
     let params = OpParams::SinkerBurn(op.clone());
     let hs = super::heights::resolve_params(world, setup, Some(src), &params)?;
-    let top = hs
-        .top
-        .ok_or_else(|| "sinker burn: the work top does not resolve".to_owned())?;
+    let top = hs.top.ok_or_else(|| "sinker burn: the work top does not resolve".to_owned())?;
     Ok(moves
         .into_iter()
         .map(|mut m| {

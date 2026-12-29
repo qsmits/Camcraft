@@ -67,24 +67,12 @@ struct NonWall {
 }
 
 fn vert_key(p: Point3) -> VKey {
-    let b = |v: f64| {
-        if v == 0.0 {
-            0.0f64.to_bits()
-        } else {
-            v.to_bits()
-        }
-    };
+    let b = |v: f64| if v == 0.0 { 0.0f64.to_bits() } else { v.to_bits() };
     [b(p.x), b(p.y), b(p.z)]
 }
-fn edge_key(a: VKey, b: VKey) -> (VKey, VKey) {
-    if a < b { (a, b) } else { (b, a) }
-}
-pub(super) fn dot2(a: [f64; 2], b: [f64; 2]) -> f64 {
-    a[0] * b[0] + a[1] * b[1]
-}
-fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
+fn edge_key(a: VKey, b: VKey) -> (VKey, VKey) { if a < b { (a, b) } else { (b, a) } }
+pub(super) fn dot2(a: [f64; 2], b: [f64; 2]) -> f64 { a[0] * b[0] + a[1] * b[1] }
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
 
 fn xy_altitude(t: &Triangle, nz_abs: f64) -> f64 {
     let e1 = (t.b.x - t.a.x).hypot(t.b.y - t.a.y);
@@ -144,44 +132,17 @@ pub(crate) fn vertical_wall_sliver_mask(facets: &[Triangle]) -> Vec<bool> {
             let z_hi = t.a.z.max(t.b.z).max(t.c.z);
             let dz = z_hi - z_lo;
             let width = if dz > 0.0 { n_xy / dz } else { 0.0 };
-            if !(n_xy.is_finite()
-                && n_xy > 0.0
-                && dz.is_finite()
-                && dz > 0.0
-                && width.is_finite()
-                && width > 0.0)
-            {
+            if !(n_xy.is_finite() && n_xy > 0.0 && dz.is_finite() && dz > 0.0 && width.is_finite() && width > 0.0) {
                 continue;
             }
             let h = [nx / n_xy, ny / n_xy];
             let nz_sign = if nz >= 0.0 { 1.0 } else { -1.0 };
-            let u_up = if is_vert {
-                [0.0, 0.0]
-            } else {
-                [-nz_sign * h[0], -nz_sign * h[1]]
-            };
+            let u_up = if is_vert { [0.0, 0.0] } else { [-nz_sign * h[0], -nz_sign * h[1]] };
             let slope = if is_vert { 0.0 } else { nz.abs() / n_xy };
-            nodes.push(WallNode {
-                idx,
-                kind,
-                n3,
-                h,
-                u_up,
-                slope,
-                nz_sign,
-                z_lo,
-                z_hi,
-                width,
-                verts,
-            });
+            nodes.push(WallNode { idx, kind, n3, h, u_up, slope, nz_sign, z_lo, z_hi, width, verts });
         } else {
             let is_horiz_sliver = cos_z >= HORIZ_COS_Z && xy_altitude(t, nz.abs()) < SLIVER_MAX_RUN;
-            non_wall.push(NonWall {
-                n3,
-                cos_z,
-                is_horiz_sliver,
-                verts,
-            });
+            non_wall.push(NonWall { n3, cos_z, is_horiz_sliver, verts });
         }
     }
     if !has_steep {
@@ -235,8 +196,7 @@ fn build_wall_graph(nodes: &[WallNode], non_wall: &[NonWall]) -> (Vec<Vec<usize>
     let mut horiz_edges: HashMap<(VKey, VKey), Vec<usize>> = HashMap::new();
     let mut horiz_walls: Vec<Vec<usize>> = Vec::new();
     for nw in non_wall {
-        let check_smooth =
-            !nw.is_horiz_sliver && nw.cos_z >= STEEP_COS_Z && nw.cos_z < SMOOTH_SLOPE_MAX_COS_Z;
+        let check_smooth = !nw.is_horiz_sliver && nw.cos_z >= STEEP_COS_Z && nw.cos_z < SMOOTH_SLOPE_MAX_COS_Z;
         let hid = if nw.is_horiz_sliver {
             let id = horiz_walls.len();
             horiz_walls.push(Vec::new());
@@ -278,12 +238,8 @@ fn build_wall_graph(nodes: &[WallNode], non_wall: &[NonWall]) -> (Vec<Vec<usize>
         let a = (slot.wall_a != NONE_NODE).then_some(slot.wall_a as usize);
         let b = (slot.wall_b != NONE_NODE).then_some(slot.wall_b as usize);
         if slot.total_uses != 2 {
-            if let Some(ia) = a {
-                unreadable[ia] = true;
-            }
-            if let Some(ib) = b {
-                unreadable[ib] = true;
-            }
+            if let Some(ia) = a { unreadable[ia] = true; }
+            if let Some(ib) = b { unreadable[ib] = true; }
         } else if let (Some(ia), Some(ib)) = (a, b)
             && ia != ib
         {
@@ -324,15 +280,10 @@ fn connect_horiz_sliver_bridges(
         walls.clear();
         while let Some(u) = stack.pop() {
             for &w in &horiz_walls[u] {
-                if !walls.contains(&w) {
-                    walls.push(w);
-                }
+                if !walls.contains(&w) { walls.push(w); }
             }
             for &v in &hadj[u] {
-                if !vis[v] {
-                    vis[v] = true;
-                    stack.push(v);
-                }
+                if !vis[v] { vis[v] = true; stack.push(v); }
             }
         }
         if walls.len() >= 2 {

@@ -3,7 +3,7 @@
 //!
 //! Provenance: our own fixture; a cylinder sampled against a box.
 
-use super::{Point3, World, model};
+use super::{model, Point3, World};
 
 /// The feeds of S1 at which the shank stands inside the box, by index. The
 /// shank starts 10 mm over the tip. The box is square, `2 * half` wide,
@@ -12,28 +12,15 @@ use super::{Point3, World, model};
 /// gives only the lean of the tool.
 pub fn feeds_with_the_shank_inside(world: &World, half: f64, top: f64) -> Vec<usize> {
     let e = model::find_by_name(world, "S1").expect("op");
-    let frame = model::operation_of(world, &e)
-        .expect("operation")
-        .params
-        .tilt()
-        .expect("tilt")
-        .frame()
-        .expect("frame");
+    let frame = model::operation_of(world, &e).expect("operation").params.tilt().expect("tilt").frame().expect("frame");
     let path = model::toolpath_of(world, &e).expect("cached path").path;
     let zero = frame.to_world(Point3::new(0.0, 0.0, 0.0));
     let mut shank = Vec::new();
     for ring in 0..=4 {
         for up in 0..=60 {
             for turn in 0..72 {
-                let (r, a) = (
-                    3.05 + 0.225 * f64::from(ring),
-                    (5.0 * f64::from(turn)).to_radians(),
-                );
-                let q = frame.to_world(Point3::new(
-                    r * a.cos(),
-                    r * a.sin(),
-                    10.05 + 0.25 * f64::from(up),
-                ));
+                let (r, a) = (3.05 + 0.225 * f64::from(ring), (5.0 * f64::from(turn)).to_radians());
+                let q = frame.to_world(Point3::new(r * a.cos(), r * a.sin(), 10.05 + 0.25 * f64::from(up)));
                 shank.push((q.x - zero.x, q.y - zero.y, q.z - zero.z));
             }
         }
@@ -45,20 +32,9 @@ pub fn feeds_with_the_shank_inside(world: &World, half: f64, top: f64) -> Vec<us
         })
     };
     let mut feeds = Vec::new();
-    for (i, m) in path
-        .moves
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.feed.is_some())
-    {
+    for (i, m) in path.moves.iter().enumerate().filter(|(_, m)| m.feed.is_some()) {
         let on = |a: f64, b: f64, k: u32| a + (b - a) * f64::from(k) / 40.0;
-        if (0..=40).any(|k| {
-            inside(
-                on(m.from.x, m.to.x, k),
-                on(m.from.y, m.to.y, k),
-                on(m.from.z, m.to.z, k),
-            )
-        }) {
+        if (0..=40).any(|k| inside(on(m.from.x, m.to.x, k), on(m.from.y, m.to.y, k), on(m.from.z, m.to.z, k))) {
             feeds.push(i);
         }
     }

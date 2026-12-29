@@ -60,9 +60,7 @@ pub fn run(args: &[String]) -> u8 {
             println!("camcraft-sim {}", env!("CARGO_PKG_VERSION"));
             EXIT_OK
         }
-        Some(other) => die(&format!(
-            "unknown subcommand {other:?}: use `cl` or `check` (try --help)"
-        )),
+        Some(other) => die(&format!("unknown subcommand {other:?}: use `cl` or `check` (try --help)")),
         None => die("expected a subcommand, `cl` or `check` (try --help)"),
     }
 }
@@ -80,8 +78,5 @@ pub fn log_init() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("CAMCRAFT_LOG")
         .or_else(|_| tracing_subscriber::EnvFilter::try_from_default_env())
         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .try_init();
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
 }

@@ -34,11 +34,7 @@ fn binaries(names: &[String]) -> Vec<String> {
 fn a_library_module_reaches_its_crate_targets_and_the_binaries_whose_gate_map_names_it() {
     let p = plan(&["crates/motion/src/drilling/boss.rs"]);
     let n: Vec<String> = p.steps.iter().map(|s| s.name.clone()).collect();
-    for want in [
-        "motion heavy: lib",
-        "motion heavy: bins",
-        "motion heavy: doc",
-    ] {
+    for want in ["motion heavy: lib", "motion heavy: bins", "motion heavy: doc"] {
         assert!(n.contains(&want.to_string()), "{want} missing in {n:?}");
     }
     // The lib of app links motion, but no Gate map of it names motion::drilling: not reached.
@@ -48,39 +44,23 @@ fn a_library_module_reaches_its_crate_targets_and_the_binaries_whose_gate_map_na
     let reached = binaries(&n);
     assert!(!reached.is_empty(), "{n:?}");
     for b in &reached {
-        assert!(
-            named.contains(b),
-            "{b} is reached, but its Gate map does not name motion::drilling: {named:?}"
-        );
+        assert!(named.contains(b), "{b} is reached, but its Gate map does not name motion::drilling: {named:?}");
     }
     let all = crate::plan::heavy_steps(&root()).len();
     assert!(n.len() * 4 < all, "{} of {all} steps: not narrow", n.len());
     // #3189: cross_invariance is a module of the `holes` directory suite.
     let why = "motion heavy: holes - crates/motion/src/drilling/boss.rs changed: the gate map names motion::drilling";
-    assert!(
-        p.notes.iter().any(|l| l.trim_start().starts_with(why)),
-        "{:#?}",
-        p.notes
-    );
+    assert!(p.notes.iter().any(|l| l.trim_start().starts_with(why)), "{:#?}", p.notes);
 }
 
 #[test]
 fn a_module_that_no_gate_map_names_and_a_shared_crate_keep_the_crate_reach() {
     let maps = quick::gate_maps(&root()).expect("gate maps");
     let (named, _) = quick::suites_naming(&maps, "motion", "break_through", "").expect("naming");
-    assert!(
-        named.is_empty(),
-        "the probe needs a module that no Gate map names: {named:?}"
-    );
+    assert!(named.is_empty(), "the probe needs a module that no Gate map names: {named:?}");
     let wide = names(&["crates/motion/src/lib.rs"]);
     // With a test-only file beside it, the unnamed library file still decides.
-    assert_eq!(
-        names(&[
-            "crates/motion/src/ring_zig_tests.rs",
-            "crates/motion/src/break_through.rs"
-        ]),
-        wide
-    );
+    assert_eq!(names(&["crates/motion/src/ring_zig_tests.rs", "crates/motion/src/break_through.rs"]), wide);
     // geometry is shared (quick runs batch for it): every lane of motion and app stays.
     let shared = names(&["crates/geometry/src/nesting.rs"]);
     assert!(wide.iter().all(|s| shared.contains(s)), "{shared:?}");
@@ -91,23 +71,12 @@ fn a_module_that_no_gate_map_names_and_a_shared_crate_keep_the_crate_reach() {
 fn a_path_included_file_reaches_through_the_gate_map_of_its_includer() {
     // `posting.rs` holds `#[path = "posting_units.rs"] mod program_unit;`: no map names `posting_units`.
     let maps = quick::gate_maps(&root()).expect("gate maps");
-    assert!(
-        quick::suites_naming(&maps, "app", "posting_units", "")
-            .expect("naming")
-            .0
-            .is_empty()
-    );
+    assert!(quick::suites_naming(&maps, "app", "posting_units", "").expect("naming").0.is_empty());
     let mods = quick::src_modules(&root(), "app", "src/posting_units.rs").expect("modules");
-    assert!(
-        mods.contains(&("app".into(), "posting".into(), "program_unit".into())),
-        "{mods:?}"
-    );
+    assert!(mods.contains(&("app".into(), "posting".into(), "program_unit".into())), "{mods:?}");
     let (named, _) = quick::suites_naming(&maps, "app", "posting", "program_unit").expect("naming");
     let n = names(&["crates/app/src/posting_units.rs"]);
     let reached = binaries(&n);
-    assert!(
-        !reached.is_empty() && reached.iter().all(|b| named.contains(b)),
-        "{reached:?} not in {named:?}"
-    );
+    assert!(!reached.is_empty() && reached.iter().all(|b| named.contains(b)), "{reached:?} not in {named:?}");
     assert!(n.contains(&"app heavy: lib".to_string()), "{n:?}");
 }

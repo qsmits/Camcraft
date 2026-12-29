@@ -28,29 +28,14 @@ impl State {
     /// `copy` as "Add to document" lands it now, and a line for each thing that
     /// is not as the library has it. A shipped tool is read from the very command
     /// that adds it, an own one from the plan of its import.
-    pub(crate) fn as_it_lands(
-        &self,
-        copy: LibraryTool,
-        mine: bool,
-    ) -> Result<(LibraryTool, Vec<String>), String> {
+    pub(crate) fn as_it_lands(&self, copy: LibraryTool, mine: bool) -> Result<(LibraryTool, Vec<String>), String> {
         if mine {
             return camcraft_app::my_tools::for_document(&self.world, copy);
         }
         let add = catalog_add(&self.world, &copy.name, copy.tool).map_err(|e| e.to_string())?;
-        let notes = add
-            .note()
-            .into_iter()
-            .chain(add.clamp_note())
-            .chain(add.warning())
-            .collect();
+        let notes = add.note().into_iter().chain(add.clamp_note()).chain(add.warning()).collect();
         let body = add.holder_body().cloned();
-        Ok((
-            LibraryTool {
-                body,
-                ..LibraryTool::bare(copy.name, add.definition().clone())
-            },
-            notes,
-        ))
+        Ok((LibraryTool { body, ..LibraryTool::bare(copy.name, add.definition().clone()) }, notes))
     }
 
     pub(super) fn land_added_tool(

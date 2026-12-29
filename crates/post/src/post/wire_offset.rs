@@ -46,16 +46,8 @@ pub fn sections(records: &[Record]) -> String {
     for r in records {
         open = true;
         match r {
-            Record::Comp {
-                side: Some(_),
-                wear: false,
-                ..
-            } => cur = "control",
-            Record::Comp {
-                side: Some(_),
-                wear: true,
-                ..
-            } if cur.is_empty() => cur = "wear",
+            Record::Comp { side: Some(_), wear: false, .. } => cur = "control",
+            Record::Comp { side: Some(_), wear: true, .. } if cur.is_empty() => cur = "wear",
             Record::Section { begin: false } => {
                 out.push(cur);
                 (cur, open) = ("", false);
@@ -66,13 +58,7 @@ pub fn sections(records: &[Record]) -> String {
     if open {
         out.push(cur);
     }
-    format!(
-        "[{}]",
-        out.iter()
-            .map(|m| format!("\"{m}\""))
-            .collect::<Vec<_>>()
-            .join(",")
-    )
+    format!("[{}]", out.iter().map(|m| format!("\"{m}\"")).collect::<Vec<_>>().join(","))
 }
 
 /// Appended to [`super::js::PRELUDE`]: plain JS, no host calls.

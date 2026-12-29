@@ -80,15 +80,8 @@ pub(super) struct FlatBand {
 /// flat levels (the rotary air split), and every level is left alone.
 fn regular_planes(p: &Pocket3DParams, step: Option<f64>) -> Result<Vec<f64>, GenError> {
     match step {
-        Some(s) if s.is_finite() && s > 0.0 => Ok(cut_levels_under(
-            p.top_z,
-            p.links.approach.stock_top,
-            p.bottom_z,
-            s,
-        )?),
-        Some(s) => Err(GenError::Invalid(format!(
-            "flat floor levels: the ladder step {s} is not a positive length"
-        ))),
+        Some(s) if s.is_finite() && s > 0.0 => Ok(cut_levels_under(p.top_z, p.links.approach.stock_top, p.bottom_z, s)?),
+        Some(s) => Err(GenError::Invalid(format!("flat floor levels: the ladder step {s} is not a positive length"))),
         None => Ok(Vec::new()),
     }
 }
@@ -170,9 +163,7 @@ impl FlatPlan {
         outlines: [Option<&Region>; 2],
     ) -> Result<Self, GenError> {
         let regular = regular_planes(p, step)?;
-        let off_ladder = zs
-            .iter()
-            .any(|z| regular.iter().all(|q| (q - z).abs() > super::rest::EPS));
+        let off_ladder = zs.iter().any(|z| regular.iter().all(|q| (q - z).abs() > super::rest::EPS));
         let bands = if !regular.is_empty() && off_ladder {
             flat_bands(facets, p, radius)?
         } else {
@@ -182,24 +173,13 @@ impl FlatPlan {
         for o in outlines.into_iter().flatten() {
             air = Some(air.as_ref().unwrap_or(footprint).difference(o)?);
         }
-        Ok(Self {
-            regular,
-            bands,
-            air,
-        })
+        Ok(Self { regular, bands, air })
     }
 
     /// [`limit_flats`] for one level: after the rest mask, before the
     /// empty skip.
     pub(super) fn limit(&self, target: Region, z: f64, leave: f64) -> Result<FlatLimit, GenError> {
-        limit_flats(
-            target,
-            z,
-            leave,
-            &self.bands,
-            &self.regular,
-            self.air.as_ref(),
-        )
+        limit_flats(target, z, leave, &self.bands, &self.regular, self.air.as_ref())
     }
 }
 

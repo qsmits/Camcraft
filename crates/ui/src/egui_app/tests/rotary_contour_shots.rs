@@ -15,10 +15,7 @@ use crate::viewport::Camera;
 #[ignore = "screenshot capture for #7175, run by hand with CAMCRAFT_7175C_PROJECT and CAMCRAFT_7175C_SHOTS_OUT set"]
 #[test]
 fn render_rotary_contour_evidence_7175() {
-    let (Some(project), Some(out)) = (
-        std::env::var_os("CAMCRAFT_7175C_PROJECT"),
-        std::env::var_os("CAMCRAFT_7175C_SHOTS_OUT"),
-    ) else {
+    let (Some(project), Some(out)) = (std::env::var_os("CAMCRAFT_7175C_PROJECT"), std::env::var_os("CAMCRAFT_7175C_SHOTS_OUT")) else {
         return;
     };
     let out = std::path::PathBuf::from(out);
@@ -26,18 +23,13 @@ fn render_rotary_contour_evidence_7175() {
     std::fs::create_dir_all(&out).expect("the folder");
     let mut h = shell_harness();
     h.run();
-    h.state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::OpenProjectFile(project.into()));
+    h.state_mut().state.pending.push_back(CommandKind::OpenProjectFile(project.into()));
     h.run();
     {
         let st = &mut h.state_mut().state;
-        st.pending
-            .push_back(CommandKind::GenerateOperation("Rotary contour".into()));
+        st.pending.push_back(CommandKind::GenerateOperation("Rotary contour".into()));
         st.settle();
-        st.pending
-            .push_back(CommandKind::Select(Some("Rotary contour".into())));
+        st.pending.push_back(CommandKind::Select(Some("Rotary contour".into())));
         st.drain_actions();
         crate::actions::frame_all(st);
     }

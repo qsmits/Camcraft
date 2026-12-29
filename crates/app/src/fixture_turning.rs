@@ -53,12 +53,8 @@ pub fn turning_chain_at(
     if !crate::operation::turns_work(&op.params) {
         return Ok(None);
     }
-    let Some(m) = machine::of_setup(world, op.setup.as_deref()).1 else {
-        return Ok(None);
-    };
-    let crate::fixture_chain::ChainRead::Chain(cm) = crate::fixture_chain::chain_of(&m) else {
-        return Ok(None);
-    };
+    let Some(m) = machine::of_setup(world, op.setup.as_deref()).1 else { return Ok(None) };
+    let crate::fixture_chain::ChainRead::Chain(cm) = crate::fixture_chain::chain_of(&m) else { return Ok(None) };
     if let Some(why) = mount_refusal(world, op.setup.as_deref()) {
         return Err(why);
     }
@@ -116,15 +112,11 @@ fn mount_refusal(world: &World, declared: Option<&str>) -> Option<String> {
 /// to the platter centre while the part offset stays zero (#1970).
 #[must_use]
 pub fn chain_refusal(world: &World, declared: Option<&str>) -> Option<String> {
-    let who = crate::setup::effective(world, declared).map_or_else(
-        || "the document's setup".to_string(),
-        |n| format!("setup '{n}'"),
-    );
+    let who = crate::setup::effective(world, declared)
+        .map_or_else(|| "the document's setup".to_string(), |n| format!("setup '{n}'"));
     // (1) The part is turned (#326): the bodies are read in the setup's
     // turned frame, the lines are lines of the unturned part.
-    if crate::setup_align::alignment(world, declared)
-        .is_some_and(|a| !crate::setup_align::is_identity_rot(a.rot))
-    {
+    if crate::setup_align::alignment(world, declared).is_some_and(|a| !crate::setup_align::is_identity_rot(a.rot)) {
         return Some(format!(
             "{who} holds the part turned (part alignment), and the chain reads its lines of the unturned part \
              with the part turn nowhere in them, so the sweep it would compute is not the work's"
@@ -146,9 +138,7 @@ pub fn chain_refusal(world: &World, declared: Option<&str>) -> Option<String> {
         let meeting = crate::machine::of_setup(world, declared)
             .1
             .and_then(|m| match crate::fixture_chain::chain_of(&m) {
-                crate::fixture_chain::ChainRead::Chain(cm) => {
-                    Some((cm.root.clone(), cm.child.clone()))
-                }
+                crate::fixture_chain::ChainRead::Chain(cm) => Some((cm.root.clone(), cm.child.clone())),
                 _ => None,
             })
             .and_then(|(root, child)| crate::fixture_chain::meeting_point(&[root, child], [0.0; 3]))
@@ -187,14 +177,9 @@ pub fn off_origin(posting: crate::fixture_chain::Posting, wcs: [f64; 3]) -> Opti
 /// Whether the post runs `op` through the non-RTCP AC trunnion pass: a
 /// simultaneous section (`posting_section_mode::classify`) on a machine
 /// whose control states no RTCP.
-fn simultaneous(
-    m: &crate::machine::Machine,
-    op: &crate::schema::Operation,
-    path: &crate::cl::Toolpath,
-) -> bool {
+fn simultaneous(m: &crate::machine::Machine, op: &crate::schema::Operation, path: &crate::cl::Toolpath) -> bool {
     m.controller_rtcp == Some(false)
-        && crate::posting::section_mode_of(&op.params, path)
-            .is_some_and(crate::post::SectionMode::is_simultaneous)
+        && crate::posting::section_mode_of(&op.params, path).is_some_and(crate::post::SectionMode::is_simultaneous)
 }
 
 /// How the post runs `op` on the chain `cm` (#1973, review of #5105). A
@@ -223,21 +208,14 @@ pub(crate) fn chain_posting(
     if !pass_declared(world, op.setup.as_deref())? {
         return Err(NO_PASS.to_string());
     }
-    let Ok(ops) = crate::posting::program_ops(world) else {
-        return Ok(Posting::Simultaneous { entry: None });
-    };
-    let read = |e: &Entity| {
-        model::operation_of(world, e).zip(model::toolpath_of(world, e).map(|t| t.path))
-    };
+    let Ok(ops) = crate::posting::program_ops(world) else { return Ok(Posting::Simultaneous { entry: None }) };
+    let read = |e: &Entity| model::operation_of(world, e).zip(model::toolpath_of(world, e).map(|t| t.path));
     // The op's own place: by its entity; with none, by value, refused when
     // equal ops make it unknown (third review of #5105).
     let at = match op_entity {
         Some(me) => ops.iter().position(|(_, e)| e == me),
         None => {
-            let mut same = ops
-                .iter()
-                .enumerate()
-                .filter(|(_, (_, e))| read(e).is_some_and(|(o, p)| &o == op && &p == path));
+            let mut same = ops.iter().enumerate().filter(|(_, (_, e))| read(e).is_some_and(|(o, p)| &o == op && &p == path));
             match (same.next(), same.next()) {
                 (Some(_), Some(_)) => {
                     return Err("the trunnion track is not judged: two equal operations, so which section this is cannot be told".to_string())
@@ -266,13 +244,9 @@ pub(crate) fn chain_posting(
         let Some((o, p)) = read(e) else { continue };
         let Some(last) = p.moves.last() else { continue };
         let (_, at_wcs) = crate::posting::wcs_context(world, o.setup.as_deref());
-        let carried =
-            simultaneous(m, &o, &p) && pass_declared(world, o.setup.as_deref()).unwrap_or(false);
+        let carried = simultaneous(m, &o, &p) && pass_declared(world, o.setup.as_deref()).unwrap_or(false);
         entry = if carried {
-            cm.track(&p, at_wcs, Posting::Simultaneous { entry })
-                .ok()
-                .and_then(|t| t.end)
-                .map(Entry::Solved)
+            cm.track(&p, at_wcs, Posting::Simultaneous { entry }).ok().and_then(|t| t.end).map(Entry::Solved)
         } else if last.axis.is_none_or(|a| a == [0.0, 0.0, 1.0]) {
             // The pass starts from the stream's last tip, in world
             // coordinates (third review of #5105); a section judged on the
@@ -307,8 +281,7 @@ fn pass_declared(world: &World, declared: Option<&str>) -> Result<bool, String> 
     use std::sync::{Mutex, OnceLock};
     static SEEN: OnceLock<Mutex<HashMap<u64, bool>>> = OnceLock::new();
     let not_judged = |why: String| format!("the trunnion track is not judged: {why}");
-    let (name, text) = crate::posting::script_of(&crate::setup_mount::post_of(world, declared))
-        .map_err(not_judged)?;
+    let (name, text) = crate::posting::script_of(&crate::setup_mount::post_of(world, declared)).map_err(not_judged)?;
     let mut h = std::hash::DefaultHasher::new();
     text.hash(&mut h);
     let key = h.finish();
@@ -335,18 +308,12 @@ const AFTER_COPIES: &str = "the trunnion track is not judged: a simultaneous sec
 
 /// The chain's lines as the fixture laws read them.
 #[must_use]
-pub fn chain_links(
-    cm: &crate::fixture_chain::ChainMachine,
-    wcs: [f64; 3],
-) -> Vec<camcraft_sim::verify::ChainLink> {
+pub fn chain_links(cm: &crate::fixture_chain::ChainMachine, wcs: [f64; 3]) -> Vec<camcraft_sim::verify::ChainLink> {
     cm.lines(wcs)
         .into_iter()
         .map(|l| camcraft_sim::verify::ChainLink {
             name: l.name,
-            line: camcraft_sim::verify::RotaryAxis {
-                origin: l.origin,
-                dir: l.dir,
-            },
+            line: camcraft_sim::verify::RotaryAxis { origin: l.origin, dir: l.dir },
         })
         .collect()
 }
@@ -362,10 +329,7 @@ pub fn chain_turning(
     wcs: [f64; 3],
     posting: crate::fixture_chain::Posting,
 ) -> camcraft_sim::verify::TurningChain {
-    let track = cm
-        .track(path, wcs, posting)
-        .map(|t| t.stretches)
-        .unwrap_or_default();
+    let track = cm.track(path, wcs, posting).map(|t| t.stretches).unwrap_or_default();
     camcraft_sim::verify::TurningChain {
         links: chain_links(cm, wcs),
         track: track
@@ -389,25 +353,14 @@ pub fn chain_turning_of(
     cm: &crate::fixture_chain::ChainMachine,
     wcs: [f64; 3],
 ) -> camcraft_sim::verify::TurningChain {
-    let posting = model::operation_of(world, op_entity).and_then(|op| {
-        machine::of_setup(world, op.setup.as_deref())
-            .1
-            .map(|m| chain_posting(world, Some(op_entity), &op, path, &m, cm))
-    });
-    let mounted = || {
-        model::operation_of(world, op_entity)
-            .is_none_or(|op| mount_refusal(world, op.setup.as_deref()).is_none())
-    };
+    let posting = model::operation_of(world, op_entity)
+        .and_then(|op| machine::of_setup(world, op.setup.as_deref()).1.map(|m| chain_posting(world, Some(op_entity), &op, path, &m, cm)));
+    let mounted = || model::operation_of(world, op_entity).is_none_or(|op| mount_refusal(world, op.setup.as_deref()).is_none());
     match posting {
         // A track this reading cannot match to the post is left empty: the
         // caller names its steel not judged.
-        Some(Ok(posting)) if off_origin(posting, wcs).is_none() && mounted() => {
-            chain_turning(cm, path, wcs, posting)
-        }
-        Some(Ok(_) | Err(_)) => camcraft_sim::verify::TurningChain {
-            links: chain_links(cm, wcs),
-            track: Vec::new(),
-        },
+        Some(Ok(posting)) if off_origin(posting, wcs).is_none() && mounted() => chain_turning(cm, path, wcs, posting),
+        Some(Ok(_) | Err(_)) => camcraft_sim::verify::TurningChain { links: chain_links(cm, wcs), track: Vec::new() },
         None => chain_turning(cm, path, wcs, crate::fixture_chain::Posting::Indexed),
     }
 }

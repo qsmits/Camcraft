@@ -15,12 +15,11 @@
 //! Provenance: our own wording of our own area law; no vendor material.
 
 use camcraft_app::geo2d::Point2;
-use camcraft_app::machining2d::Side;
 use camcraft_app::model;
 use camcraft_app::operation::{
-    BoundaryMode, BoundaryShape, ChainSide, Containment, CornerStyle, OpParams, OpType, PickShape,
-    SrcRef,
+    BoundaryMode, BoundaryShape, ChainSide, Containment, CornerStyle, OpParams, OpType, PickShape, SrcRef,
 };
+use camcraft_app::machining2d::Side;
 use camcraft_app::units;
 
 use crate::boundary_draft::{self, Role};
@@ -85,16 +84,12 @@ pub fn side_word(d: Point2) -> Option<&'static str> {
 /// draft's preview area - the arrows' own law, so words and arrows agree.
 #[must_use]
 pub fn open_side_word(state: &State) -> Option<&'static str> {
-    let chain = boundary_draft::entries(state).into_iter().find_map(|e| {
-        match (e.role.is_open(), e.shape) {
-            (true, Some(PickShape::Open { chain, .. })) => Some(chain),
-            _ => None,
-        }
+    let chain = boundary_draft::entries(state).into_iter().find_map(|e| match (e.role.is_open(), e.shape) {
+        (true, Some(PickShape::Open { chain, .. })) => Some(chain),
+        _ => None,
     })?;
     let arrows = crate::boundary_viz::open_arrows(state, &chain);
-    let (sx, sy) = arrows
-        .iter()
-        .fold((0.0, 0.0), |(x, y), (_, d)| (x + d.x, y + d.y));
+    let (sx, sy) = arrows.iter().fold((0.0, 0.0), |(x, y), (_, d)| (x + d.x, y + d.y));
     side_word(Point2::new(sx, sy))
 }
 
@@ -129,29 +124,13 @@ fn tool_radius(state: &State) -> Option<f64> {
 /// cannot be read yet.
 fn native_inside(state: &State, fam: Family) -> Option<bool> {
     match (&state.op_ui.params, fam) {
-        (
-            OpParams::Contour {
-                side: Side::Inside, ..
-            },
-            _,
-        ) => Some(true),
-        (
-            OpParams::Contour {
-                side: Side::Outside,
-                ..
-            },
-            _,
-        ) => Some(false),
+        (OpParams::Contour { side: Side::Inside, .. }, _) => Some(true),
+        (OpParams::Contour { side: Side::Outside, .. }, _) => Some(false),
         (OpParams::Contour { .. }, _) => {
             let setup = model::find_by_name(&state.world, &state.op_ui.name)
                 .and_then(|e| model::operation_of(&state.world, &e))
                 .and_then(|o| o.setup);
-            camcraft_app::operation::contour_auto_side(
-                &state.world,
-                setup.as_deref(),
-                &state.op_ui.src(),
-                &state.op_ui.params,
-            )
+            camcraft_app::operation::contour_auto_side(&state.world, setup.as_deref(), &state.op_ui.src(), &state.op_ui.params)
         }
         // The finish's rings reach a radius past the silhouette.
         (_, Family::Finish) => Some(false),
@@ -173,10 +152,7 @@ pub fn summarize(state: &State) -> Summary {
     if let Some(open) = &a.open
         && !open.side.is_material_side()
     {
-        out.lines.push(format!(
-            "{} is an open sketch Contour side, not a Boundary material side; choose side A or B.",
-            open.side.word()
-        ));
+        out.lines.push(format!("{} is an open sketch Contour side, not a Boundary material side; choose side A or B.", open.side.word()));
         return out;
     }
     let what = what(state, fam);
@@ -185,54 +161,28 @@ pub fn summarize(state: &State) -> Summary {
 
     // 1. The area: the open boundary's side, or the selection's area with
     //    its includes and excludes.
-    let includes = a
-        .extra
-        .iter()
-        .filter(|b| b.mode == BoundaryMode::Include)
-        .count();
-    let limits = a
-        .extra
-        .iter()
-        .filter(|b| b.mode == BoundaryMode::Limit)
-        .count();
+    let includes = a.extra.iter().filter(|b| b.mode == BoundaryMode::Include).count();
+    let limits = a.extra.iter().filter(|b| b.mode == BoundaryMode::Limit).count();
     let excludes = a.extra.len() - includes - limits;
     match &a.open {
         Some(o) if fam == Family::Contour => {
-            let side = if o.side == ChainSide::Inside {
-                "side A, the side holding more of"
-            } else {
-                "side B, the side holding less of"
-            };
-            let ext = if a.extension > 0.0 {
-                format!(", run on {} past both ends", len(a.extension))
-            } else {
-                String::new()
-            };
+            let side = if o.side == ChainSide::Inside { "side A, the side holding more of" } else { "side B, the side holding less of" };
+            let ext = if a.extension > 0.0 { format!(", run on {} past both ends", len(a.extension)) } else { String::new() };
             out.lines.push(format!(
                 "Contours along the picked open edge as one open pass on {side} {what}: the tool rides beside the edge{ext}, entering and leaving past its ends."
             ));
         }
         Some(o) => {
-            let ab = if o.side == ChainSide::Inside {
-                "side A"
-            } else {
-                "side B"
-            };
+            let ab = if o.side == ChainSide::Inside { "side A" } else { "side B" };
             let side = match open_side_word(state) {
                 Some(w) => format!("the {w} side ({ab})"),
-                None if o.side == ChainSide::Inside => {
-                    format!("{ab}, the side holding more of {what},")
-                }
+                None if o.side == ChainSide::Inside => format!("{ab}, the side holding more of {what},"),
                 None => format!("{ab}, the side holding less of {what},"),
             };
             let chain = boundary_draft::entries(state)
                 .iter()
                 .any(|e| e.role.is_open() && matches!(e.shape, Some(PickShape::Open { .. })));
-            let edge = if chain {
-                "the picked open edge"
-            } else {
-                "the picked loop"
-            };
+            let edge = if chain { "the picked open edge" } else { "the picked loop" };
             out.lines.push(match fam {
                 Family::Face => format!(
                     "{} {what} on {side} of {edge}, up to that edge. Rows run parallel to the edge, starting from the far side and working in toward it.",
@@ -247,16 +197,10 @@ pub fn summarize(state: &State) -> Summary {
         None => {
             let mut s = format!("{} {what}", verb(fam));
             if includes > 0 {
-                s.push_str(&format!(
-                    " plus {includes} included boundar{}",
-                    if includes == 1 { "y" } else { "ies" }
-                ));
+                s.push_str(&format!(" plus {includes} included boundar{}", if includes == 1 { "y" } else { "ies" }));
             }
             if excludes > 0 {
-                s.push_str(&format!(
-                    ", keeping the whole tool out of {excludes} excluded boundar{}",
-                    if excludes == 1 { "y" } else { "ies" }
-                ));
+                s.push_str(&format!(", keeping the whole tool out of {excludes} excluded boundar{}", if excludes == 1 { "y" } else { "ies" }));
             }
             if limits > 0 {
                 s.push_str(&format!(
@@ -272,23 +216,10 @@ pub fn summarize(state: &State) -> Summary {
     // 2. Where the tool stands, with the offset folded in.
     let single_loop = a.open.is_none()
         && a.extra.len() == 1
-        && a.extra
-            .iter()
-            .all(|b| b.mode == BoundaryMode::Include && matches!(b.shape, BoundaryShape::Picks(_)));
-    let noun = if single_loop {
-        "the picked loop"
-    } else {
-        "the boundary"
-    };
-    let off = if a.offset != 0.0 {
-        format!(", offset {}", signed(a.offset))
-    } else {
-        String::new()
-    };
-    let r = tool_radius(state).map_or_else(
-        || "a tool radius".to_owned(),
-        |r| format!("one tool radius, {}", len(r)),
-    );
+        && a.extra.iter().all(|b| b.mode == BoundaryMode::Include && matches!(b.shape, BoundaryShape::Picks(_)));
+    let noun = if single_loop { "the picked loop" } else { "the boundary" };
+    let off = if a.offset != 0.0 { format!(", offset {}", signed(a.offset)) } else { String::new() };
+    let r = tool_radius(state).map_or_else(|| "a tool radius".to_owned(), |r| format!("one tool radius, {}", len(r)));
     match a.containment {
         Some(Containment::Inside) => {
             out.lines.push(format!("Tool stays inside {noun}{off}: its edge touches it, its centre runs {r} in."));
@@ -324,35 +255,17 @@ pub fn summarize(state: &State) -> Summary {
             });
         }
     }
-    if a.containment == Some(Containment::Outside)
-        && fam == Family::Contour
-        && a.open.is_none()
-        && native_inside(state, fam) == Some(false)
-    {
-        out.notices.push(
-            "This contour already rides its ring from outside, so Outside changes nothing here."
-                .to_owned(),
-        );
+    if a.containment == Some(Containment::Outside) && fam == Family::Contour && a.open.is_none() && native_inside(state, fam) == Some(false) {
+        out.notices.push("This contour already rides its ring from outside, so Outside changes nothing here.".to_owned());
     }
-    if a.containment == Some(Containment::Inside)
-        && fam == Family::Contour
-        && a.open.is_none()
-        && native_inside(state, fam) == Some(true)
-    {
-        out.notices.push(
-            "This contour already rides its ring from inside, so Inside changes nothing here."
-                .to_owned(),
-        );
+    if a.containment == Some(Containment::Inside) && fam == Family::Contour && a.open.is_none() && native_inside(state, fam) == Some(true) {
+        out.notices.push("This contour already rides its ring from inside, so Inside changes nothing here.".to_owned());
     }
 
     // 3. How far the area reaches past its exterior edges - or, for the
     //    open pass, how far it runs past the chain's ends.
     if a.extension > 0.0 {
-        let open = if a.open.is_some() {
-            ", never across the picked open boundary"
-        } else {
-            ""
-        };
+        let open = if a.open.is_some() { ", never across the picked open boundary" } else { "" };
         out.lines.push(match fam {
             Family::Contour if a.open.is_some() => format!(
                 "The pass runs {} past each end of the picked edge's chain, straight on along it.",
@@ -367,17 +280,13 @@ pub fn summarize(state: &State) -> Summary {
     if a.outer_offset != 0.0 {
         if a.open.is_some() && fam != Family::Contour {
             let how = if a.outer_offset > 0.0 { "out" } else { "in" };
-            out.lines.push(format!(
-                "The outer side, toward the stock, moves {how} by {}; the picked edge stays.",
-                len(a.outer_offset.abs())
-            ));
+            out.lines.push(format!("The outer side, toward the stock, moves {how} by {}; the picked edge stays.", len(a.outer_offset.abs())));
         } else {
             out.notices.push("The outside boundary offset has no effect here: only an open boundary has an outer side.".to_owned());
         }
     }
     if a.corner == CornerStyle::Sharp && a.offset == 0.0 && a.outer_offset == 0.0 {
-        out.notices
-            .push("The corner style has no effect while the offset is 0.".to_owned());
+        out.notices.push("The corner style has no effect while the offset is 0.".to_owned());
     }
     if fam == Family::Face && !a.extra.is_empty() {
         out.notices.push(
@@ -396,20 +305,14 @@ pub fn summarize(state: &State) -> Summary {
 /// machines, in the viewport's words, and how to flip it.
 #[must_use]
 pub fn side_caption(state: &State, role: Role) -> String {
-    let ab = if role == Role::OpenB {
-        "Side B"
-    } else {
-        "Side A"
-    };
+    let ab = if role == Role::OpenB { "Side B" } else { "Side A" };
     let rule = if role == Role::OpenB {
         "the side holding less of the operation's own area"
     } else {
         "the side holding more of the operation's own area"
     };
     match open_side_word(state) {
-        Some(w) => {
-            format!("{ab} machines the {w} side of the edge ({rule}) - the arrows point into it.")
-        }
+        Some(w) => format!("{ab} machines the {w} side of the edge ({rule}) - the arrows point into it."),
         None => format!("{ab} machines {rule} - the arrows point into it."),
     }
 }

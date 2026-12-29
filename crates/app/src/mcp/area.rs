@@ -8,18 +8,17 @@
 //! (this repo's M11.5 design); no vendor material consulted.
 
 use super::edit::find_op;
-use super::pick::{boundary_picks_of, pick_list_schema, picks_of, picks_view};
+use super::pick::{boundary_picks_of, picks_of, picks_view, pick_list_schema};
 use super::tools::req_str;
 use crate::commands::EditOperationParams;
 use crate::model;
 use crate::operation::{
-    AreaControls, BoundaryMode, BoundaryShape, ChainSide, Containment, CornerStyle, ExtraBoundary,
-    OpenBoundary,
+    AreaControls, BoundaryMode, BoundaryShape, ChainSide, Containment, CornerStyle, ExtraBoundary, OpenBoundary,
 };
-use crate::script::{Env, fnum};
+use crate::script::{fnum, Env};
 
 use flecs_ecs::prelude::World;
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 /// The controls as the tools show and take them.
 pub(super) fn area_view(w: &World, a: &AreaControls) -> Value {
@@ -51,35 +50,23 @@ pub(super) fn area_view(w: &World, a: &AreaControls) -> Value {
 /// Refuse a key the shape does not name: a typo must not read as done.
 fn only_keys(m: &Map<String, Value>, known: &[&str], what: &str) -> Result<(), String> {
     match m.keys().find(|k| !known.contains(&k.as_str())) {
-        Some(k) => Err(format!(
-            "{what} has no field \"{k}\" - fields: {}",
-            known.join(", ")
-        )),
+        Some(k) => Err(format!("{what} has no field \"{k}\" - fields: {}", known.join(", "))),
         None => Ok(()),
     }
 }
 
-fn word<'a>(
-    m: &'a Map<String, Value>,
-    key: &str,
-    words: &[&str],
-) -> Result<Option<&'a str>, String> {
+fn word<'a>(m: &'a Map<String, Value>, key: &str, words: &[&str]) -> Result<Option<&'a str>, String> {
     match m.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) if words.contains(&s.as_str()) => Ok(Some(s)),
-        Some(other) => Err(format!(
-            "\"{key}\" is one of {}, got {other}",
-            words.join(", ")
-        )),
+        Some(other) => Err(format!("\"{key}\" is one of {}, got {other}", words.join(", "))),
     }
 }
 
 fn number(m: &Map<String, Value>, key: &str) -> Result<f64, String> {
     match m.get(key) {
         None | Some(Value::Null) => Ok(0.0),
-        Some(v) => v
-            .as_f64()
-            .ok_or_else(|| format!("\"{key}\" must be a number in mm, got {v}")),
+        Some(v) => v.as_f64().ok_or_else(|| format!("\"{key}\" must be a number in mm, got {v}")),
     }
 }
 
@@ -111,19 +98,7 @@ fn controls_of(env: &Env, v: &Value) -> Result<AreaControls, String> {
     let Value::Object(m) = v else {
         return Err(format!("\"area\" must be an object, got {v}"));
     };
-    only_keys(
-        m,
-        &[
-            "containment",
-            "offset",
-            "outer_offset",
-            "corner",
-            "extension",
-            "extra",
-            "open",
-        ],
-        "\"area\"",
-    )?;
+    only_keys(m, &["containment", "offset", "outer_offset", "corner", "extension", "extra", "open"], "\"area\"")?;
     let containment = word(m, "containment", &["inside", "on", "outside"])?.map(|c| match c {
         "inside" => Containment::Inside,
         "on" => Containment::On,
@@ -135,15 +110,8 @@ fn controls_of(env: &Env, v: &Value) -> Result<AreaControls, String> {
     };
     let extra = match m.get("extra") {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|b| extra_of(env, b))
-            .collect::<Result<_, _>>()?,
-        Some(other) => {
-            return Err(format!(
-                "\"extra\" must be an array of boundaries, got {other}"
-            ));
-        }
+        Some(Value::Array(items)) => items.iter().map(|b| extra_of(env, b)).collect::<Result<_, _>>()?,
+        Some(other) => return Err(format!("\"extra\" must be an array of boundaries, got {other}")),
     };
     let open = match m.get("open") {
         None | Some(Value::Null) => None,
@@ -154,10 +122,7 @@ fn controls_of(env: &Env, v: &Value) -> Result<AreaControls, String> {
                 Some(_) => ChainSide::Inside,
                 None => return Err("\"open\" needs \"side\": inside or outside".into()),
             };
-            Some(OpenBoundary {
-                picks: picks_of(env, o.get("picks"), "open.picks")?,
-                side,
-            })
+            Some(OpenBoundary { picks: picks_of(env, o.get("picks"), "open.picks")?, side })
         }
         Some(other) => return Err(format!("\"open\" must be an object, got {other}")),
     };
@@ -180,14 +145,10 @@ fn controls_of(env: &Env, v: &Value) -> Result<AreaControls, String> {
 pub(super) fn set_operation_area(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "operation")?)?;
     let mut area = controls_of(env, a.get("area").ok_or("\"area\" is required")?)?;
-    let e = model::find_by_name(env.session.world(), &key)
-        .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(env.session.world(), &e)
-        .ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     area.do_not_touch = op.area.do_not_touch;
-    let cmd = EditOperationParams::with_area(env.session.world(), &key, op.params, area)
-        .map_err(|e| e.to_string())?
-        .beside_the_feeds();
+    let cmd = EditOperationParams::with_area(env.session.world(), &key, op.params, area).map_err(|e| e.to_string())?.beside_the_feeds();
     env.session.execute(cmd);
     let mut out = super::pick::geometry_view(env, &key)?;
     // #3631: the containment moves the pocket's region: its fit is said again.

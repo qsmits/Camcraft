@@ -17,10 +17,7 @@ fn with_part(tag: &str) -> (Client, String, String) {
         "import_model",
         json!({ "path": stl.display().to_string(), "name": "Left" }),
     );
-    let features = client.ok(
-        "list_features",
-        json!({ "model": "Left", "kinds": ["faces"] }),
-    );
+    let features = client.ok("list_features", json!({ "model": "Left", "kinds": ["faces"] }));
     let ids: Vec<String> = features["faces"]
         .as_array()
         .into_iter()
@@ -67,11 +64,7 @@ fn mcp_shared_geometry_create_list_rename_delete_undo() {
     assert_eq!(deleted["deleted"], json!("Geometry1"));
     assert_eq!(list(&mut client), json!([]));
     client.ok("undo", json!({}));
-    assert_eq!(
-        list(&mut client),
-        json!([created.clone()]),
-        "undo restores the picks"
-    );
+    assert_eq!(list(&mut client), json!([created.clone()]), "undo restores the picks");
 
     client.ok("undo", json!({}));
     assert_eq!(list(&mut client), json!([]), "undo takes the create back");
@@ -87,74 +80,27 @@ fn mcp_shared_geometry_refusals_are_the_commands() {
     let invalid = |tool: &str, text: &str| said(tool, CommandError::Invalid(text.to_owned()));
 
     let empty = client.refused("create_shared_geometry", json!({ "picks": [] }));
-    assert_eq!(
-        empty,
-        invalid(
-            "create_shared_geometry",
-            "a geometry needs at least one picked feature"
-        )
-    );
+    assert_eq!(empty, invalid("create_shared_geometry", "a geometry needs at least one picked feature"));
     let taken = client.refused(
         "create_shared_geometry",
         json!({ "label": "Left", "picks": [pick(&a)] }),
     );
-    assert_eq!(
-        taken,
-        said(
-            "create_shared_geometry",
-            CommandError::NameConflict("Left".into())
-        )
-    );
-    assert_eq!(
-        list(&mut client),
-        json!([]),
-        "a refused create changes nothing"
-    );
-    assert_eq!(
-        client.ok("get_job", json!({}))["can_undo"],
-        json!(true),
-        "the import only"
-    );
+    assert_eq!(taken, said("create_shared_geometry", CommandError::NameConflict("Left".into())));
+    assert_eq!(list(&mut client), json!([]), "a refused create changes nothing");
+    assert_eq!(client.ok("get_job", json!({}))["can_undo"], json!(true), "the import only");
     client.ok("undo", json!({}));
     assert_eq!(client.ok("get_job", json!({}))["can_undo"], json!(false));
     client.ok("redo", json!({}));
 
-    client.ok(
-        "create_shared_geometry",
-        json!({ "label": "Top", "picks": [pick(&a)] }),
-    );
-    let same = client.refused(
-        "rename_shared_geometry",
-        json!({ "name": "Top", "label": "Top" }),
-    );
-    assert_eq!(
-        same,
-        invalid(
-            "rename_shared_geometry",
-            "geometry 'Geometry1' already has that name"
-        )
-    );
+    client.ok("create_shared_geometry", json!({ "label": "Top", "picks": [pick(&a)] }));
+    let same = client.refused("rename_shared_geometry", json!({ "name": "Top", "label": "Top" }));
+    assert_eq!(same, invalid("rename_shared_geometry", "geometry 'Geometry1' already has that name"));
     let model = client.refused("delete_shared_geometry", json!({ "name": "Left" }));
-    assert_eq!(
-        model,
-        invalid("delete_shared_geometry", "'Left' is not a geometry")
-    );
+    assert_eq!(model, invalid("delete_shared_geometry", "'Left' is not a geometry"));
     let unknown = client.refused("delete_shared_geometry", json!({ "name": "Nope" }));
-    assert_eq!(
-        unknown,
-        said(
-            "delete_shared_geometry",
-            CommandError::NotFound("Nope".into())
-        )
-    );
-    let rename_model = client.refused(
-        "rename_shared_geometry",
-        json!({ "name": "Left", "label": "X" }),
-    );
-    assert_eq!(
-        rename_model,
-        invalid("rename_shared_geometry", "'Left' is not a geometry")
-    );
+    assert_eq!(unknown, said("delete_shared_geometry", CommandError::NotFound("Nope".into())));
+    let rename_model = client.refused("rename_shared_geometry", json!({ "name": "Left", "label": "X" }));
+    assert_eq!(rename_model, invalid("rename_shared_geometry", "'Left' is not a geometry"));
     let rows = list(&mut client);
     assert_eq!(rows.as_array().map(Vec::len), Some(1), "{rows}");
     assert_eq!(rows[0]["name"], json!("Top"));

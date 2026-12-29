@@ -107,14 +107,8 @@ pub(super) fn past_open_edges(
 }
 
 /// The grown region, or `None` for "as picked".
-fn grown(
-    world: &World,
-    op: &Operation,
-    tool_r: f64,
-    region: &Region,
-) -> Result<Option<Region>, GenError> {
-    let (OpParams::Pocket { stock_to_leave, .. }, SrcRef::Selection(items)) = (&op.params, &op.src)
-    else {
+fn grown(world: &World, op: &Operation, tool_r: f64, region: &Region) -> Result<Option<Region>, GenError> {
+    let (OpParams::Pocket { stock_to_leave, .. }, SrcRef::Selection(items)) = (&op.params, &op.src) else {
         return Ok(None);
     };
     if op.area.has_boundary_edits() || op.params.tilt().is_some() {
@@ -219,12 +213,7 @@ pub(super) fn grown_by_offset(
 /// the notch's width. Shallower rest is the cusp a round cutter leaves
 /// in an inside corner (a 90 degree corner leaves 0.41 of it), which no
 /// pocket reports.
-pub(super) fn refuse_narrow_notch(
-    picked: &Region,
-    grown: &Region,
-    tool_r: f64,
-    leave: f64,
-) -> Result<(), GenError> {
+pub(super) fn refuse_narrow_notch(picked: &Region, grown: &Region, tool_r: f64, leave: f64) -> Result<(), GenError> {
     let reach = tool_r + leave.max(0.0);
     if !(reach.is_finite() && reach > 0.0) {
         return Ok(());
@@ -254,11 +243,7 @@ pub(super) fn refuse_narrow_notch(
             None => return Ok(()),
         }
     };
-    let stock = if leave > 0.0 {
-        format!(" with {leave:.3} mm of stock to leave on each side")
-    } else {
-        String::new()
-    };
+    let stock = if leave > 0.0 { format!(" with {leave:.3} mm of stock to leave on each side") } else { String::new() };
     Err(GenError::Invalid(format!(
         "an open notch of the picked floor is about {width:.1} mm wide, narrower than the {:.3} mm tool{stock}: the cutter cannot enter it and would leave {:.2} mm^2 of the floor uncut - use a smaller tool, or leave the notch out of the selection",
         2.0 * tool_r,
@@ -279,12 +264,7 @@ pub(super) fn refuse_narrow_notch(
 ///   narrower than this one by more than `WIDTH_SLACK`. The rest of the
 ///   chords of a round end a little wider than the tool goes with a
 ///   cutter a hair smaller, and is no notch.
-fn notch_ends(
-    picked: &Region,
-    grown: &Region,
-    left: &Region,
-    reach: f64,
-) -> Result<Option<(Region, f64)>, GenError> {
+fn notch_ends(picked: &Region, grown: &Region, left: &Region, reach: f64) -> Result<Option<(Region, f64)>, GenError> {
     let mut found = Region::empty();
     let mut width = f64::INFINITY;
     for piece in rest_pieces(left)? {
@@ -331,10 +311,7 @@ fn wall_turn(picked: &Region, grown: &Region, near: &Region) -> f64 {
             return false;
         }
         // Just off the edge on its right: outside the picked floor.
-        let probe = Point2::new(
-            0.5 * (a.x + b.x) + EDGE_PROBE * dy / len,
-            0.5 * (a.y + b.y) - EDGE_PROBE * dx / len,
-        );
+        let probe = Point2::new(0.5 * (a.x + b.x) + EDGE_PROBE * dy / len, 0.5 * (a.y + b.y) - EDGE_PROBE * dx / len);
         !grown.contains(probe)
     };
     let mut sum = 0.0;
@@ -394,17 +371,8 @@ fn standing(facets: &[Triangle], planes: &[f64]) -> Result<Region, GenError> {
 /// `None` when no growth is left (every outer edge is a wall, or the
 /// growth lies beyond one) and when no part material stands on the
 /// outline (a face with no wall).
-pub(super) fn grow_past_open(
-    region: &Region,
-    blocked: &Region,
-    reach: f64,
-) -> Result<Option<Region>, GenError> {
-    let shells: Vec<Loop> = region
-        .loops()
-        .iter()
-        .filter(|l| l.is_ccw())
-        .cloned()
-        .collect();
+pub(super) fn grow_past_open(region: &Region, blocked: &Region, reach: f64) -> Result<Option<Region>, GenError> {
+    let shells: Vec<Loop> = region.loops().iter().filter(|l| l.is_ccw()).cloned().collect();
     if shells.is_empty() || !(reach.is_finite() && reach > 2.0 * WALL_NOISE) {
         return Ok(None);
     }
@@ -414,22 +382,14 @@ pub(super) fn grow_past_open(
     if rim.intersect(blocked)?.area().abs() < BAND_AREA_MIN {
         return Ok(None);
     }
-    let band = filled
-        .offset(reach)?
-        .difference(&filled)?
-        .difference(blocked)?;
+    let band = filled.offset(reach)?.difference(&filled)?.difference(blocked)?;
     // Opened: a strip thinner than the noise goes, an open edge's band
     // (as wide as the reach) stays.
-    let band = band
-        .offset(-WALL_NOISE)?
-        .offset(WALL_NOISE)?
-        .difference(blocked)?;
+    let band = band.offset(-WALL_NOISE)?.offset(WALL_NOISE)?.difference(blocked)?;
     if band.area().abs() < BAND_AREA_MIN {
         return Ok(None);
     }
-    let lapped = band
-        .offset(LAP)?
-        .difference(&blocked.offset(WALL_END_GUARD)?)?;
+    let lapped = band.offset(LAP)?.difference(&blocked.offset(WALL_END_GUARD)?)?;
     // A piece of growth beyond a thin wall touches no picked area: it is
     // not this pocket's to cut.
     let all = connected_to(&region.union(&lapped)?, region)?;

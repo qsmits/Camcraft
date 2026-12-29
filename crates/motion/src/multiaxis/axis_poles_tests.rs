@@ -25,21 +25,11 @@ fn bar(r: f64, h: f64, along_x: bool) -> Vec<Triangle> {
     // The wall in BANDS bands, so the facets' circumcenters stand at
     // several heights: one band would put them all in the mid plane,
     // concurrent at a point, and any tilt of the axis would meet them.
-    let zs: Vec<f64> = (0..=BANDS)
-        .map(|k| z0 + h * k as f64 / BANDS as f64)
-        .collect();
+    let zs: Vec<f64> = (0..=BANDS).map(|k| z0 + h * k as f64 / BANDS as f64).collect();
     for j in 0..SEGS {
-        let (t0, t1) = (
-            std::f64::consts::TAU * j as f64 / SEGS as f64,
-            std::f64::consts::TAU * (j + 1) as f64 / SEGS as f64,
-        );
+        let (t0, t1) = (std::f64::consts::TAU * j as f64 / SEGS as f64, std::f64::consts::TAU * (j + 1) as f64 / SEGS as f64);
         for w in zs.windows(2) {
-            let (a1, a2, b1, b2) = (
-                q(r, t0, w[0]),
-                q(r, t1, w[0]),
-                q(r, t0, w[1]),
-                q(r, t1, w[1]),
-            );
+            let (a1, a2, b1, b2) = (q(r, t0, w[0]), q(r, t1, w[0]), q(r, t0, w[1]), q(r, t1, w[1]));
             f.push(Triangle::new(a1, a2, b2));
             f.push(Triangle::new(a1, b2, b1));
         }
@@ -73,24 +63,8 @@ fn an_l_d_1_5_bar_fits_its_true_axis_lying_down() {
 fn a_cube_is_still_refused_by_name() {
     let q = Point3::new;
     let a = 10.0;
-    let v = [
-        q(-a, -a, -a),
-        q(a, -a, -a),
-        q(a, a, -a),
-        q(-a, a, -a),
-        q(-a, -a, a),
-        q(a, -a, a),
-        q(a, a, a),
-        q(-a, a, a),
-    ];
-    let quads = [
-        [0, 3, 2, 1],
-        [4, 5, 6, 7],
-        [0, 1, 5, 4],
-        [1, 2, 6, 5],
-        [2, 3, 7, 6],
-        [3, 0, 4, 7],
-    ];
+    let v = [q(-a, -a, -a), q(a, -a, -a), q(a, a, -a), q(-a, a, -a), q(-a, -a, a), q(a, -a, a), q(a, a, a), q(-a, a, a)];
+    let quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
     let mut f = Vec::new();
     for [i, j, k, l] in quads {
         f.push(Triangle::new(v[i], v[j], v[k]));
@@ -106,11 +80,7 @@ fn a_sphere_is_still_refused_by_name() {
     let pt = |i: usize, j: usize| {
         let ph = std::f64::consts::PI * (i as f64 / nlat as f64 - 0.5);
         let th = std::f64::consts::TAU * j as f64 / nlon as f64;
-        Point3::new(
-            r * ph.cos() * th.cos(),
-            r * ph.cos() * th.sin(),
-            r * ph.sin(),
-        )
+        Point3::new(r * ph.cos() * th.cos(), r * ph.cos() * th.sin(), r * ph.sin())
     };
     let mut s = Vec::new();
     for i in 0..nlat {
@@ -131,35 +101,15 @@ fn a_plate_with_an_off_centre_boss_is_refused_by_name() {
     // its centre. Neither may lend the part an axis.
     let q = Point3::new;
     let (a, t) = (50.0, 10.0);
-    let v = [
-        q(-a, -a, 0.0),
-        q(a, -a, 0.0),
-        q(a, a, 0.0),
-        q(-a, a, 0.0),
-        q(-a, -a, t),
-        q(a, -a, t),
-        q(a, a, t),
-        q(-a, a, t),
-    ];
-    let quads = [
-        [0, 3, 2, 1],
-        [4, 5, 6, 7],
-        [0, 1, 5, 4],
-        [1, 2, 6, 5],
-        [2, 3, 7, 6],
-        [3, 0, 4, 7],
-    ];
+    let v = [q(-a, -a, 0.0), q(a, -a, 0.0), q(a, a, 0.0), q(-a, a, 0.0), q(-a, -a, t), q(a, -a, t), q(a, a, t), q(-a, a, t)];
+    let quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
     let mut f = Vec::new();
     for [i, j, k, l] in quads {
         f.push(Triangle::new(v[i], v[j], v[k]));
         f.push(Triangle::new(v[i], v[k], v[l]));
     }
     let m = |p: Point3| q(p.x + 20.0, p.y + 20.0, p.z + 15.0);
-    f.extend(
-        bar(5.0, 10.0, false)
-            .iter()
-            .map(|b| Triangle::new(m(b.a), m(b.b), m(b.c))),
-    );
+    f.extend(bar(5.0, 10.0, false).iter().map(|b| Triangle::new(m(b.a), m(b.b), m(b.c))));
     let e = fit(&f).expect_err("a plate is not turned about a point of its faces");
     assert!(e.to_string().contains("share no rotation axis"), "{e}");
 }

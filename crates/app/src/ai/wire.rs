@@ -59,14 +59,8 @@ pub fn check_model(model: &str) -> Result<(), String> {
     let ok = !model.is_empty()
         && model.len() <= 200
         && !model.contains("..")
-        && model
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '/'));
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("model id '{model}' is not a valid model name"))
-    }
+        && model.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '/'));
+    if ok { Ok(()) } else { Err(format!("model id '{model}' is not a valid model name")) }
 }
 
 /// Split the chat panel's tools payload: `{"tools":[...]}` is native
@@ -77,21 +71,10 @@ pub fn check_model(model: &str) -> Result<(), String> {
 pub fn split_payload(payload: &Value) -> (Vec<Value>, Option<String>) {
     if payload.get("instructions").is_some() {
         let instructions = payload["instructions"].as_str().unwrap_or_default();
-        return (
-            Vec::new(),
-            Some(format!("{instructions}\n\nContext (JSON):\n{payload}")),
-        );
+        return (Vec::new(), Some(format!("{instructions}\n\nContext (JSON):\n{payload}")));
     }
-    let tools = payload
-        .get("tools")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let system = payload
-        .get("system")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned);
+    let tools = payload.get("tools").and_then(Value::as_array).cloned().unwrap_or_default();
+    let system = payload.get("system").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
     (tools, system)
 }
 
@@ -110,17 +93,10 @@ pub fn build(req: &ChatRequest<'_>) -> Result<WireRequest, String> {
             if req.model.contains('/') {
                 return Err(format!("Gemini model id '{}' must not hold '/'", req.model));
             }
-            (
-                format!("/models/{}:generateContent", req.model),
-                gemini(req),
-            )
+            (format!("/models/{}:generateContent", req.model), gemini(req))
         }
     };
-    Ok(WireRequest {
-        path,
-        body,
-        headers,
-    })
+    Ok(WireRequest { path, body, headers })
 }
 
 fn data_url(img: &Image) -> String {
@@ -158,9 +134,7 @@ fn anthropic(req: &ChatRequest<'_>) -> Value {
             ("assistant", Some(raw)) if raw["content"].is_array() => {
                 msgs.push(json!({"role":"assistant","content":raw["content"]}));
             }
-            ("assistant", _) if !m.text.is_empty() => {
-                msgs.push(json!({"role":"assistant","content":m.text}))
-            }
+            ("assistant", _) if !m.text.is_empty() => msgs.push(json!({"role":"assistant","content":m.text})),
             ("user", _) => {
                 let mut content = vec![json!({"type":"text","text":m.text})];
                 if let Some(img) = &m.image {
@@ -194,9 +168,7 @@ fn openai_chat(req: &ChatRequest<'_>) -> Value {
             ("assistant", Some(raw)) if raw["choices"][0]["message"].is_object() => {
                 msgs.push(raw["choices"][0]["message"].clone());
             }
-            ("assistant", _) if !m.text.is_empty() => {
-                msgs.push(json!({"role":"assistant","content":m.text}))
-            }
+            ("assistant", _) if !m.text.is_empty() => msgs.push(json!({"role":"assistant","content":m.text})),
             ("user", _) => match &m.image {
                 None => msgs.push(json!({"role":"user","content":m.text})),
                 Some(img) => msgs.push(json!({"role":"user","content":[
@@ -221,9 +193,7 @@ fn openai_responses(req: &ChatRequest<'_>) -> Value {
             ("assistant", Some(raw)) if raw["output"].is_array() => {
                 input.extend(raw["output"].as_array().into_iter().flatten().cloned());
             }
-            ("assistant", _) if !m.text.is_empty() => {
-                input.push(json!({"role":"assistant","content":m.text}))
-            }
+            ("assistant", _) if !m.text.is_empty() => input.push(json!({"role":"assistant","content":m.text})),
             ("user", _) => {
                 let mut content = vec![json!({"type":"input_text","text":m.text})];
                 if let Some(img) = &m.image {
@@ -260,9 +230,7 @@ fn gemini(req: &ChatRequest<'_>) -> Value {
             ("user", _) => {
                 let mut parts = vec![json!({"text":m.text})];
                 if let Some(img) = &m.image {
-                    parts.push(
-                        json!({"inlineData":{"mimeType":img.mime_type,"data":img.data_base64}}),
-                    );
+                    parts.push(json!({"inlineData":{"mimeType":img.mime_type,"data":img.data_base64}}));
                 }
                 contents.push(json!({"role":"user","parts":parts}));
             }
@@ -270,8 +238,7 @@ fn gemini(req: &ChatRequest<'_>) -> Value {
         }
     }
     strip_merge_marks(&mut contents);
-    let mut body =
-        json!({"contents":contents,"generationConfig":{"maxOutputTokens":req.max_tokens}});
+    let mut body = json!({"contents":contents,"generationConfig":{"maxOutputTokens":req.max_tokens}});
     if let Some(s) = &req.system {
         body["systemInstruction"] = json!({"parts":[{"text":s}]});
     }

@@ -18,9 +18,7 @@
 use std::sync::Arc;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    EditOperationParams, GenerateOperation, History, SetOperationDoNotTouch,
-};
+use camcraft_app::commands::{EditOperationParams, GenerateOperation, History, SetOperationDoNotTouch};
 use camcraft_app::geometry::{Point3, Triangle, feature::Features};
 use camcraft_app::operation::{DoNotTouch, FeatureSel, GeoSel, Height, OpParams, RadialHeight};
 use camcraft_app::stock_sim::dist_seg_tri;
@@ -48,24 +46,15 @@ fn faces(world: &World, keep: impl Fn(&Triangle) -> bool) -> Vec<(GeoSel, Vec<Tr
         .iter()
         .filter_map(|f| {
             let ts: Vec<Triangle> = f.facets.iter().map(|&i| tris[i as usize]).collect();
-            (!ts.is_empty() && ts.iter().all(&keep)).then(|| {
-                (
-                    GeoSel {
-                        entity: "bar".into(),
-                        feature: FeatureSel::Face(f.id),
-                    },
-                    ts,
-                )
-            })
+            (!ts.is_empty() && ts.iter().all(&keep))
+                .then(|| (GeoSel { entity: "bar".into(), feature: FeatureSel::Face(f.id) }, ts))
         })
         .collect()
 }
 
 /// The neck's end cap at x 16.
 fn end_cap(world: &World) -> Vec<(GeoSel, Vec<Triangle>)> {
-    let cap = faces(world, |t| {
-        [t.a, t.b, t.c].iter().all(|p| (p.x - 16.0).abs() < 1e-6)
-    });
+    let cap = faces(world, |t| [t.a, t.b, t.c].iter().all(|p| (p.x - 16.0).abs() < 1e-6));
     assert_eq!(cap.len(), 1, "one end cap");
     cap
 }
@@ -73,11 +62,7 @@ fn end_cap(world: &World) -> Vec<(GeoSel, Vec<Triangle>)> {
 /// The shoulder cone's faces (x -2..2) on the +y side: a pass over them
 /// cuts the wall before and the neck after.
 fn shoulder(world: &World) -> Vec<(GeoSel, Vec<Triangle>)> {
-    let s = faces(world, |t| {
-        [t.a, t.b, t.c]
-            .iter()
-            .all(|p| p.x >= -2.0 - 1e-6 && p.x <= 2.0 + 1e-6 && p.y > 1.0)
-    });
+    let s = faces(world, |t| [t.a, t.b, t.c].iter().all(|p| p.x >= -2.0 - 1e-6 && p.x <= 2.0 + 1e-6 && p.y > 1.0));
     assert!(!s.is_empty(), "the shoulder has faces on +y");
     s
 }
@@ -87,16 +72,9 @@ fn protect(world: &World, picks: &[(GeoSel, Vec<Triangle>)]) {
 }
 
 fn protect_at(world: &World, picks: &[(GeoSel, Vec<Triangle>)], clearance: f64) {
-    let dnt = DoNotTouch {
-        clearance,
-        picks: picks.iter().map(|(g, _)| g.clone()).collect(),
-    };
+    let dnt = DoNotTouch { clearance, picks: picks.iter().map(|(g, _)| g.clone()).collect() };
     let mut h = History::default();
-    h.execute(
-        world,
-        SetOperationDoNotTouch::new(world, "OP", dnt)
-            .expect("the rotary kind takes 'Do not touch'"),
-    );
+    h.execute(world, SetOperationDoNotTouch::new(world, "OP", dnt).expect("the rotary kind takes 'Do not touch'"));
 }
 
 /// The generation's refusal, in its own words.
@@ -104,11 +82,7 @@ fn refusal(world: &World) -> String {
     let e = model::find_by_name(world, "OP").expect("op");
     let op = model::operation_of(world, &e).expect("operation");
     match operation::generate(world, &op, "OP") {
-        Ok((path, warns)) => panic!(
-            "generated {} moves ({} warning(s)), not refused",
-            path.moves.len(),
-            warns.len()
-        ),
+        Ok((path, warns)) => panic!("generated {} moves ({} warning(s)), not refused", path.moves.len(), warns.len()),
         Err(e) => e.to_string(),
     }
 }
@@ -116,8 +90,7 @@ fn refusal(world: &World) -> String {
 fn generate(world: &World) -> Toolpath {
     let e = model::find_by_name(world, "OP").expect("op");
     let op = model::operation_of(world, &e).expect("operation");
-    let (path, warns) =
-        operation::generate(world, &op, "OP").unwrap_or_else(|e| panic!("generates: {e}"));
+    let (path, warns) = operation::generate(world, &op, "OP").unwrap_or_else(|e| panic!("generates: {e}"));
     let blocking: Vec<_> = warns.iter().filter(|w| w.blocks_post()).collect();
     assert!(blocking.is_empty(), "verify is silent: {blocking:?}");
     path
@@ -134,11 +107,7 @@ fn centres(path: &Toolpath) -> Vec<Point3> {
         if let Some(p) = prev {
             for i in 1..10 {
                 let t = f64::from(i) / 10.0;
-                out.push(Point3::new(
-                    p.x + (c.x - p.x) * t,
-                    p.y + (c.y - p.y) * t,
-                    p.z + (c.z - p.z) * t,
-                ));
+                out.push(Point3::new(p.x + (c.x - p.x) * t, p.y + (c.y - p.y) * t, p.z + (c.z - p.z) * t));
             }
         }
         out.push(c);
@@ -148,42 +117,25 @@ fn centres(path: &Toolpath) -> Vec<Point3> {
 }
 
 fn nearest(c: Point3, picks: &[(GeoSel, Vec<Triangle>)]) -> f64 {
-    picks
-        .iter()
-        .flat_map(|(_, ts)| ts)
-        .map(|t| dist_seg_tri(c, c, t))
-        .fold(f64::INFINITY, f64::min)
+    picks.iter().flat_map(|(_, ts)| ts).map(|t| dist_seg_tri(c, c, t)).fold(f64::INFINITY, f64::min)
 }
 
 /// The program keeps the clearance from `picks`; the plain one did not.
 fn assert_clear(plain: &Toolpath, path: &Toolpath, picks: &[(GeoSel, Vec<Triangle>)]) {
-    assert!(
-        centres(plain)
-            .iter()
-            .any(|c| nearest(*c, picks) < R + CLEAR),
-        "the plain program comes near the picks"
-    );
+    assert!(centres(plain).iter().any(|c| nearest(*c, picks) < R + CLEAR), "the plain program comes near the picks");
     for c in centres(path) {
         let d = nearest(c, picks);
-        assert!(
-            d >= R + CLEAR - 1e-6,
-            "a ball centre at {c:?} stands {d:.4} mm from a protected face"
-        );
+        assert!(d >= R + CLEAR - 1e-6, "a ball centre at {c:?} stands {d:.4} mm from a protected face");
     }
     assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("stop before 'Do not touch'") && n.contains("go on after it")),
+        path.notes.iter().any(|n| n.contains("stop before 'Do not touch'") && n.contains("go on after it")),
         "the notes name the stops: {:?}",
         path.notes
     );
 }
 
 fn feeds(path: &Toolpath) -> usize {
-    path.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .count()
+    path.moves.iter().filter(|m| m.kind == MoveKind::Feed).count()
 }
 
 #[test]
@@ -195,21 +147,12 @@ fn both_rotary_finishes_stop_short_of_a_protected_end_cap() {
         protect(&world, &cap);
         let path = generate(&world);
         assert_clear(&plain, &path, &cap);
-        assert!(
-            feeds(&path) > 0,
-            "{kind:?}: the rest of the bar is still cut"
-        );
+        assert!(feeds(&path) > 0, "{kind:?}: the rest of the bar is still cut");
         // The live post gate reads the cached program against the same items.
         let mut h = History::default();
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "OP").expect("generate"),
-        );
+        h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
         let problems = operation::avoid::live_avoid_problems(&world);
-        assert!(
-            problems.is_empty(),
-            "{kind:?}: the post gate finds nothing: {problems:?}"
-        );
+        assert!(problems.is_empty(), "{kind:?}: the post gate finds nothing: {problems:?}");
     }
 }
 
@@ -230,21 +173,12 @@ fn a_pass_over_a_protected_shoulder_stops_before_it_and_goes_on_after_it() {
             .filter(|m| m.kind == MoveKind::Feed)
             // A pass along the bar may be one long move: read both ends.
             .flat_map(|m| {
-                m.axis.into_iter().flat_map(move |a| {
-                    [m.from, m.to]
-                        .map(|p| Point3::new(p.x + a[0] * R, p.y + a[1] * R, p.z + a[2] * R))
-                })
+                m.axis.into_iter().flat_map(move |a| [m.from, m.to].map(|p| Point3::new(p.x + a[0] * R, p.y + a[1] * R, p.z + a[2] * R)))
             })
             .filter(|c| c.y > 0.5 * c.z.abs() + 2.0)
             .collect();
-        assert!(
-            cut.iter().any(|c| c.x < -6.0),
-            "{kind:?}: the wall before the shoulder is cut"
-        );
-        assert!(
-            cut.iter().any(|c| c.x > 6.0),
-            "{kind:?}: the neck after it is cut"
-        );
+        assert!(cut.iter().any(|c| c.x < -6.0), "{kind:?}: the wall before the shoulder is cut");
+        assert!(cut.iter().any(|c| c.x > 6.0), "{kind:?}: the neck after it is cut");
     }
 }
 
@@ -256,10 +190,7 @@ fn the_project_file_keeps_the_rotary_protected_picks() {
     let plain_file = dir.join("plain.camproj");
     project::save(&world, &plain_file).expect("save");
     let text = std::fs::read_to_string(&plain_file).expect("read");
-    assert!(
-        !text.contains("do_not_touch"),
-        "an empty list writes nothing"
-    );
+    assert!(!text.contains("do_not_touch"), "an empty list writes nothing");
     let cap = end_cap(&world);
     protect(&world, &cap);
     let file = dir.join("guarded.camproj");
@@ -273,6 +204,7 @@ fn the_project_file_keeps_the_rotary_protected_picks() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+
 /// #7407 pre-review S1: a Lift link is read against the keep-out in the
 /// kernel. With Guided's retract cylinder at ball-centre radius 10 (1 mm
 /// over the wall for the 3 mm ball), the Lift over a shoulder protected
@@ -282,19 +214,11 @@ fn the_project_file_keeps_the_rotary_protected_picks() {
 fn a_lift_over_a_protected_shoulder_inside_the_clearance_is_refused_with_the_remedy() {
     let world = world_for(Kind::Guided);
     let e = model::find_by_name(&world, "OP").expect("op");
-    let mut params = model::operation_of(&world, &e)
-        .expect("operation")
-        .params
-        .clone();
-    let OpParams::RotaryGuided { retract_z, .. } = &mut params else {
-        panic!("a Rotary Guided op")
-    };
+    let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
+    let OpParams::RotaryGuided { retract_z, .. } = &mut params else { panic!("a Rotary Guided op") };
     *retract_z = Some(Height::fixed(10.0));
     let mut h = History::default();
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "OP", params).expect("the low retract"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "OP", params).expect("the low retract"));
     let sh = shoulder(&world);
     protect_at(&world, &sh, 2.0);
     let why = refusal(&world);
@@ -313,10 +237,7 @@ fn the_full_tool_proof_still_judges_a_trimmed_rotary_parallel() {
     let cap = end_cap(&world);
     protect_at(&world, &cap, 12.0);
     let why = refusal(&world);
-    assert!(
-        why.contains("Rotary Parallel: violates 'Do not touch' bar face"),
-        "{why}"
-    );
+    assert!(why.contains("Rotary Parallel: violates 'Do not touch' bar face"), "{why}");
 }
 
 /// #7407 pre-review S1, Rotary Parallel: every move the radial relink
@@ -331,41 +252,19 @@ fn a_relink_over_a_protected_shoulder_inside_the_clearance_is_refused_with_the_r
     for leave in [0.0, 0.4] {
         let world = world_for(Kind::Parallel);
         let e = model::find_by_name(&world, "OP").expect("op");
-        let mut params = model::operation_of(&world, &e)
-            .expect("operation")
-            .params
-            .clone();
-        let OpParams::RotaryParallel {
-            clearance_r,
-            retract_r,
-            stock_to_leave,
-            ..
-        } = &mut params
-        else {
-            panic!("a Rotary Parallel op")
-        };
-        (*clearance_r, *retract_r) = (
-            Some(RadialHeight::absolute(30.0)),
-            Some(RadialHeight::absolute(RETRACT_R)),
-        );
+        let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
+        let OpParams::RotaryParallel { clearance_r, retract_r, stock_to_leave, .. } = &mut params else { panic!("a Rotary Parallel op") };
+        (*clearance_r, *retract_r) = (Some(RadialHeight::absolute(30.0)), Some(RadialHeight::absolute(RETRACT_R)));
         *stock_to_leave = leave;
         let mut h = History::default();
-        h.execute(
-            &world,
-            EditOperationParams::new(&world, "OP", params).expect("the low retract"),
-        );
+        h.execute(&world, EditOperationParams::new(&world, "OP", params).expect("the low retract"));
         let sh = shoulder(&world);
         protect_at(&world, &sh, 2.0);
         let why = refusal(&world);
         assert!(why.contains("Rotary Parallel: a link between passes comes within the 2.000 mm clearance of 'Do not touch' bar face"), "{why}");
         assert!(why.contains("raise the retract"), "the remedy: {why}");
-        let named =
-            why.contains("(Rotary Parallel planned the ball grown by the 0.400 mm stock to leave)");
-        assert_eq!(
-            named,
-            leave > 0.0,
-            "the allowance is named exactly when there is one: {why}"
-        );
+        let named = why.contains("(Rotary Parallel planned the ball grown by the 0.400 mm stock to leave)");
+        assert_eq!(named, leave > 0.0, "the allowance is named exactly when there is one: {why}");
     }
 }
 
@@ -380,58 +279,26 @@ fn a_stock_to_leave_and_a_protected_end_cap_keep_the_clearance_plus_the_allowanc
     for kind in [Kind::Guided, Kind::Parallel] {
         let world = world_for(kind);
         let e = model::find_by_name(&world, "OP").expect("op");
-        let mut params = model::operation_of(&world, &e)
-            .expect("operation")
-            .params
-            .clone();
-        let (OpParams::RotaryGuided { stock_to_leave, .. }
-        | OpParams::RotaryParallel { stock_to_leave, .. }) = &mut params
-        else {
+        let mut params = model::operation_of(&world, &e).expect("operation").params.clone();
+        let (OpParams::RotaryGuided { stock_to_leave, .. } | OpParams::RotaryParallel { stock_to_leave, .. }) = &mut params else {
             panic!("a rotary ball finish")
         };
         *stock_to_leave = LEAVE;
         let mut h = History::default();
-        h.execute(
-            &world,
-            EditOperationParams::new(&world, "OP", params).expect("the stock to leave"),
-        );
+        h.execute(&world, EditOperationParams::new(&world, "OP", params).expect("the stock to leave"));
         let plain = generate(&world);
         let cap = end_cap(&world);
         protect(&world, &cap);
         let path = generate(&world);
         let reach = R + CLEAR + LEAVE;
-        assert!(
-            centres(&plain).iter().any(|c| nearest(*c, &cap) < reach),
-            "{kind:?}: the plain program comes near the cap"
-        );
-        let near = centres(&path)
-            .into_iter()
-            .map(|c| nearest(c, &cap))
-            .fold(f64::INFINITY, f64::min);
-        assert!(
-            near >= reach - 1e-6,
-            "{kind:?}: a ball centre stands {near:.4} mm from the cap, inside {reach}"
-        );
-        assert!(
-            near < reach + 0.3,
-            "{kind:?}: the nearest centre stands {near:.4} mm off, the allowance counted twice"
-        );
+        assert!(centres(&plain).iter().any(|c| nearest(*c, &cap) < reach), "{kind:?}: the plain program comes near the cap");
+        let near = centres(&path).into_iter().map(|c| nearest(c, &cap)).fold(f64::INFINITY, f64::min);
+        assert!(near >= reach - 1e-6, "{kind:?}: a ball centre stands {near:.4} mm from the cap, inside {reach}");
+        assert!(near < reach + 0.3, "{kind:?}: the nearest centre stands {near:.4} mm off, the allowance counted twice");
         let says = |what: &str| path.notes.iter().any(|n| n.contains(what));
-        assert!(
-            says("stop before 'Do not touch'")
-                && says("(clearance 0.500 mm)")
-                && says("0.400 mm stock to leave"),
-            "{kind:?}: {:?}",
-            path.notes
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "OP").expect("generate"),
-        );
+        assert!(says("stop before 'Do not touch'") && says("(clearance 0.500 mm)") && says("0.400 mm stock to leave"), "{kind:?}: {:?}", path.notes);
+        h.execute(&world, GenerateOperation::new(&world, "OP").expect("generate"));
         let problems = operation::avoid::live_avoid_problems(&world);
-        assert!(
-            problems.is_empty(),
-            "{kind:?}: the post gate finds nothing: {problems:?}"
-        );
+        assert!(problems.is_empty(), "{kind:?}: the post gate finds nothing: {problems:?}");
     }
 }

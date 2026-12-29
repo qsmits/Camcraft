@@ -39,27 +39,16 @@ fn circle_path(r: f64, c: Point2, taper: bool) -> Toolpath {
 }
 
 fn run(tp: &Toolpath, taper: bool) -> WireVerdict {
-    let stock = Region::new(vec![
-        Loop::new(vec![
-            Point2::new(-15.0, -15.0),
-            Point2::new(15.0, -15.0),
-            Point2::new(15.0, 15.0),
-            Point2::new(-15.0, 15.0),
-        ])
-        .expect("loop"),
+    let stock = Region::new(vec![Loop::new(vec![
+        Point2::new(-15.0, -15.0),
+        Point2::new(15.0, -15.0),
+        Point2::new(15.0, 15.0),
+        Point2::new(-15.0, 15.0),
     ])
+    .expect("loop")])
     .expect("stock");
     let part = inscribed(R);
-    let sections = [0.0, 12.0]
-        .iter()
-        .map(|&z| WireSection {
-            z,
-            part: part.clone(),
-            stock: Some(stock.clone()),
-            material: None,
-            removed: None,
-        })
-        .collect();
+    let sections = [0.0, 12.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: None, removed: None }).collect();
     judge(&WireJob {
         path: tp,
         kerf_offset: K,
@@ -80,28 +69,15 @@ fn run(tp: &Toolpath, taper: bool) -> WireVerdict {
 fn a_die_circle_cut_as_two_half_arcs_passes_and_frees_its_slug() {
     let v = run(&circle_path(R - K, Point2::new(0.0, 0.0), false), false);
     assert!(v.findings.is_empty(), "{:?}", v.findings);
-    assert!(
-        v.captured && v.slugs.len() == 1 && v.slugs[0].product_area < SLUG_AREA_TOL,
-        "{:?}",
-        v.slugs
-    );
+    assert!(v.captured && v.slugs.len() == 1 && v.slugs[0].product_area < SLUG_AREA_TOL, "{:?}", v.slugs);
 }
 
 #[test]
 fn an_arc_two_microns_into_the_product_is_a_gouge_naming_its_move() {
     // The centre moved 2 um towards +X: the arcs' far side burns the opening.
     let v = run(&circle_path(R - K, Point2::new(0.002, 0.0), false), false);
-    let g = v
-        .findings
-        .iter()
-        .find(|f| matches!(f, WireFinding::Gouge { .. }))
-        .expect("gouge");
-    let WireFinding::Gouge {
-        move_no, deepest, ..
-    } = g
-    else {
-        unreachable!()
-    };
+    let g = v.findings.iter().find(|f| matches!(f, WireFinding::Gouge { .. })).expect("gouge");
+    let WireFinding::Gouge { move_no, deepest, .. } = g else { unreachable!() };
     assert!(matches!(*move_no, 2 | 3), "an arc move: {move_no}");
     assert!(*deepest > 0.0019 && *deepest < 0.0021, "{deepest}");
 }
@@ -109,13 +85,7 @@ fn an_arc_two_microns_into_the_product_is_a_gouge_naming_its_move() {
 #[test]
 fn an_arc_on_a_leaning_wire_is_unreadable() {
     let v = run(&circle_path(R - K, Point2::new(0.0, 0.0), true), true);
-    assert!(
-        v.findings.iter().any(
-            |f| matches!(f, WireFinding::Unreadable(w) if w.contains("an arc on a leaning wire"))
-        ),
-        "{:?}",
-        v.findings
-    );
+    assert!(v.findings.iter().any(|f| matches!(f, WireFinding::Unreadable(w) if w.contains("an arc on a leaning wire"))), "{:?}", v.findings);
 }
 
 /// #3215: a die circle read back from a meshed hole (63 facet chords, a
@@ -132,28 +102,17 @@ fn arcs_read_from_facets_pass_under_the_model_chord_on_a_vertical_cut() {
         })
         .collect();
     let part = Region::new(vec![Loop::new(pts).expect("loop")]).expect("region");
-    let stock = Region::new(vec![
-        Loop::new(vec![
-            Point2::new(-15.0, -15.0),
-            Point2::new(15.0, -15.0),
-            Point2::new(15.0, 15.0),
-            Point2::new(-15.0, 15.0),
-        ])
-        .expect("loop"),
+    let stock = Region::new(vec![Loop::new(vec![
+        Point2::new(-15.0, -15.0),
+        Point2::new(15.0, -15.0),
+        Point2::new(15.0, 15.0),
+        Point2::new(-15.0, 15.0),
     ])
+    .expect("loop")])
     .expect("stock");
     let tp = circle_path(r - K, Point2::new(0.0, 0.0), false);
     let judged = |tol: f64, chord: bool| {
-        let sections = [0.0, 12.0]
-            .iter()
-            .map(|&z| WireSection {
-                z,
-                part: part.clone(),
-                stock: Some(stock.clone()),
-                material: None,
-                removed: None,
-            })
-            .collect();
+        let sections = [0.0, 12.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: None, removed: None }).collect();
         judge(&WireJob {
             path: &tp,
             kerf_offset: K,
@@ -170,19 +129,10 @@ fn arcs_read_from_facets_pass_under_the_model_chord_on_a_vertical_cut() {
         })
     };
     let bare = judged(0.0, false);
-    assert!(
-        bare.findings
-            .iter()
-            .any(|f| matches!(f, WireFinding::Gouge { .. })),
-        "{:?}",
-        bare.findings
-    );
+    assert!(bare.findings.iter().any(|f| matches!(f, WireFinding::Gouge { .. })), "{:?}", bare.findings);
     let v = judged(0.005, true);
     assert!(v.findings.is_empty(), "{:?}", v.findings);
     assert!(v.chord);
     let said = v.tolerance_said().expect("the tolerance is said");
-    assert!(
-        said.contains("the model's chord tolerance 0.0050"),
-        "{said}"
-    );
+    assert!(said.contains("the model's chord tolerance 0.0050"), "{said}");
 }

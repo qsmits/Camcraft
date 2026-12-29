@@ -4,7 +4,7 @@
 
 use crate::script;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 use std::path::Path;
 
 /// The process lane's generated job: the verbs a headless project
@@ -27,18 +27,13 @@ pub(crate) fn process_script(
     let mut s = format!("cam.load({});\n", json!(proj.display().to_string()));
     // #8180: the planner of the run, after the load and before the generate.
     if let Some(p) = planner {
-        s.push_str(&format!(
-            "cam.call(\"set_planner\", {});\n",
-            json!({ "planner": p })
-        ));
+        s.push_str(&format!("cam.call(\"set_planner\", {});\n", json!({ "planner": p })));
     }
     s.push_str("cam.generate();\n");
     if out.is_some() {
         // #5859: the answer is verify's report, and the findings of the
         // written post ride it under their own key.
-        s.push_str(&format!(
-            "var posted = cam.post({opts});\nvar report = cam.verify();\n"
-        ));
+        s.push_str(&format!("var posted = cam.post({opts});\nvar report = cam.verify();\n"));
         s.push_str("report.post_findings = posted.findings;\nreport");
         return s;
     }

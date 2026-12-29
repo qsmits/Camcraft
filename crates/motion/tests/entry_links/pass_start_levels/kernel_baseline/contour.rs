@@ -39,86 +39,28 @@ fn params(side: Side) -> ContourParams {
 
 #[test]
 fn kernel_baseline_contour() {
-    let square = region(vec![poly(&[
-        (0.0, 0.0),
-        (40.0, 0.0),
-        (40.0, 40.0),
-        (0.0, 40.0),
-    ])]);
+    let square = region(vec![poly(&[(0.0, 0.0), (40.0, 0.0), (40.0, 40.0), (0.0, 40.0)])]);
     let out = || params(Side::Outside);
     let inn = || params(Side::Inside);
     let cases: Vec<(&str, ContourParams)> = vec![
         ("outside", out()),
-        (
-            "outside_conventional",
-            ContourParams {
-                climb: false,
-                ..out()
-            },
-        ),
-        (
-            "outside_ramp",
-            ContourParams {
-                entry: Entry3D::Ramp,
-                ..out()
-            },
-        ),
-        (
-            "outside_helix",
-            ContourParams {
-                entry: Entry3D::Helix,
-                ..out()
-            },
-        ),
-        (
-            "outside_arc_lead",
-            ContourParams {
-                lead: Lead::Arc { radius: 4.0 },
-                entry: Entry3D::Arc,
-                ..out()
-            },
-        ),
+        ("outside_conventional", ContourParams { climb: false, ..out() }),
+        ("outside_ramp", ContourParams { entry: Entry3D::Ramp, ..out() }),
+        ("outside_helix", ContourParams { entry: Entry3D::Helix, ..out() }),
+        ("outside_arc_lead", ContourParams { lead: Lead::Arc { radius: 4.0 }, entry: Entry3D::Arc, ..out() }),
         (
             "outside_picked",
             ContourParams {
-                picks: PathPicks {
-                    start: vec![PathPick::xy(Point2::new(20.0, -3.0))],
-                    exit: Vec::new(),
-                    tabs: Vec::new(),
-                },
+                picks: PathPicks { start: vec![PathPick::xy(Point2::new(20.0, -3.0))], exit: Vec::new(), tabs: Vec::new() },
                 ..out()
             },
         ),
-        (
-            "outside_tabs",
-            ContourParams {
-                tab_count: 4,
-                tab_width: 4.0,
-                tab_height: 1.0,
-                ..out()
-            },
-        ),
+        ("outside_tabs", ContourParams { tab_count: 4, tab_width: 4.0, tab_height: 1.0, ..out() }),
         ("inside", inn()),
-        (
-            "inside_conventional",
-            ContourParams {
-                climb: false,
-                ..inn()
-            },
-        ),
-        (
-            "inside_helix",
-            ContourParams {
-                entry: Entry3D::Helix,
-                ..inn()
-            },
-        ),
+        ("inside_conventional", ContourParams { climb: false, ..inn() }),
+        ("inside_helix", ContourParams { entry: Entry3D::Helix, ..inn() }),
     ];
     for (case, p) in cases {
-        pin(
-            "contour",
-            case,
-            &contour(&square, &p).unwrap_or_else(|e| panic!("{case}: {e}")),
-        );
+        pin("contour", case, &contour(&square, &p).unwrap_or_else(|e| panic!("{case}: {e}")));
     }
 }

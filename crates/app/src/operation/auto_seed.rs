@@ -72,9 +72,7 @@ impl SeedInputs {
         match p {
             // #5591/#6888: the 3D Finish boundary pass's feed row seeds from
             // the operation's own feed, so this kind states both numbers.
-            OpParams::Finish3D {
-                tolerance, feed, ..
-            } => {
+            OpParams::Finish3D { tolerance, feed, .. } => {
                 out.tolerance = Some(*tolerance);
                 out.feed = Some(*feed);
             }
@@ -104,16 +102,10 @@ pub enum AutoSeedError {
     /// The kind's page draws no Auto row for this field.
     NotAField { kind: OpType, field: AutoField },
     /// The seed derives from a number that the operation does not state.
-    NoInput {
-        field: AutoField,
-        input: &'static str,
-    },
+    NoInput { field: AutoField, input: &'static str },
     /// The number is there but cannot author a seed (not finite, or below
     /// the law's floor).
-    Unusable {
-        field: AutoField,
-        input: &'static str,
-    },
+    Unusable { field: AutoField, input: &'static str },
 }
 
 impl core::fmt::Display for AutoSeedError {
@@ -212,11 +204,7 @@ impl Seed {
 /// that `inputs` states.
 #[must_use]
 pub fn auto_seed(kind: OpType, field: AutoField, inputs: SeedInputs) -> Seed {
-    Seed {
-        kind,
-        field,
-        value: law(kind, field, inputs),
-    }
+    Seed { kind, field, value: law(kind, field, inputs) }
 }
 
 fn law(kind: OpType, field: AutoField, inputs: SeedInputs) -> Result<f64, AutoSeedError> {
@@ -224,27 +212,17 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs) -> Result<f64, AutoSe
         return Err(AutoSeedError::NotAField { kind, field });
     }
     let number = match field {
-        AutoField::Stepover => scallop_stepover(
-            REFERENCE_BALL_R,
-            positive(field, "cusp height", inputs.tolerance)?,
-        ),
+        AutoField::Stepover => scallop_stepover(REFERENCE_BALL_R, positive(field, "cusp height", inputs.tolerance)?),
         // The steep-shallow border's own level spacing is the ladder's
         // stepdown, not the raster's sideways spacing: the flank's levels
         // stand 2*sqrt(r tol) apart.
-        AutoField::SteepStepover => scallop_stepdown(
-            REFERENCE_BALL_R,
-            positive(field, "cusp height", inputs.tolerance)?,
-        ),
+        AutoField::SteepStepover => {
+            scallop_stepdown(REFERENCE_BALL_R, positive(field, "cusp height", inputs.tolerance)?)
+        }
         AutoField::MinStep => {
-            MIN_STEP_SHARE
-                * scallop_stepdown(
-                    REFERENCE_BALL_R,
-                    positive(field, "cusp height", inputs.tolerance)?,
-                )
+            MIN_STEP_SHARE * scallop_stepdown(REFERENCE_BALL_R, positive(field, "cusp height", inputs.tolerance)?)
         }
-        AutoField::ChordTolerance => {
-            positive(field, "cusp height", inputs.tolerance)? * CHORD_OF_CUSP
-        }
+        AutoField::ChordTolerance => positive(field, "cusp height", inputs.tolerance)? * CHORD_OF_CUSP,
         AutoField::Stepdown => STEPDOWN_SEED_MM,
         // #7470's row keeps the number it drew before #6888 put the pages on
         // this law: the seed moved house, its value did not.
@@ -273,19 +251,13 @@ fn law(kind: OpType, field: AutoField, inputs: SeedInputs) -> Result<f64, AutoSe
         AutoField::SinkerWearOver => SINKER_WEAR_OVER_MM,
         // A lead of 0 is legal (the operation's own and an override's), so
         // the override starts at 0 too.
-        AutoField::LeadIn | AutoField::LeadOut => {
-            non_negative(field, "own lead length", inputs.lead)?
-        }
+        AutoField::LeadIn | AutoField::LeadOut => non_negative(field, "own lead length", inputs.lead)?,
     };
     Ok(number)
 }
 
 /// A stated number that a law can divide by, or the refusal that names it.
-fn positive(
-    field: AutoField,
-    input: &'static str,
-    value: Option<f64>,
-) -> Result<f64, AutoSeedError> {
+fn positive(field: AutoField, input: &'static str, value: Option<f64>) -> Result<f64, AutoSeedError> {
     let v = value.ok_or(AutoSeedError::NoInput { field, input })?;
     if !(v.is_finite() && v > 0.0) {
         return Err(AutoSeedError::Unusable { field, input });
@@ -295,11 +267,7 @@ fn positive(
 
 /// A stated number that may be zero (a lead length), or the refusal that
 /// names it.
-fn non_negative(
-    field: AutoField,
-    input: &'static str,
-    value: Option<f64>,
-) -> Result<f64, AutoSeedError> {
+fn non_negative(field: AutoField, input: &'static str, value: Option<f64>) -> Result<f64, AutoSeedError> {
     let v = value.ok_or(AutoSeedError::NoInput { field, input })?;
     if !(v.is_finite() && v >= 0.0) {
         return Err(AutoSeedError::Unusable { field, input });

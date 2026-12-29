@@ -14,7 +14,7 @@ use crate::geometry::{Point3, Triangle};
 
 use super::probe::Atom;
 use super::rotary::RotaryAxis;
-use super::rotary_geom::{Shape, V3, add_s, cross, dot, p3, ray_tri, shapes, sub, unit};
+use super::rotary_geom::{add_s, cross, dot, p3, ray_tri, shapes, sub, unit, Shape, V3};
 
 /// Field size cap: the cell grows until the grid fits.
 const MAX_CELLS: usize = 2_000_000;
@@ -33,10 +33,7 @@ impl Spot {
     /// The reading on the ray `o + t d` of a skin standing at radius
     /// `skin` that the band enters at `tin`.
     fn on(o: V3, d: V3, skin: f64, tin: f64) -> Self {
-        Spot {
-            point: add_s(o, d, skin),
-            short_mm: skin - tin,
-        }
+        Spot { point: add_s(o, d, skin), short_mm: skin - tin }
     }
 
     fn worst(self, b: Spot) -> Spot {
@@ -71,11 +68,7 @@ impl Hit {
     /// The spot the finding names: the part's where the part was
     /// touched, else the standing material's.
     pub(super) fn named(&self) -> Spot {
-        if self.part {
-            self.part_spot.unwrap_or(self.spot)
-        } else {
-            self.spot
-        }
+        if self.part { self.part_spot.unwrap_or(self.spot) } else { self.spot }
     }
 }
 
@@ -97,22 +90,13 @@ pub(super) struct Field {
 }
 
 impl Field {
-    pub(super) fn build(
-        ax: &RotaryAxis,
-        stock: Option<&[Triangle]>,
-        part: &[Triangle],
-        cell: f64,
-    ) -> Option<Self> {
+    pub(super) fn build(ax: &RotaryAxis, stock: Option<&[Triangle]>, part: &[Triangle], cell: f64) -> Option<Self> {
         let u = unit(ax.dir)?;
         let o = p3(ax.origin);
         if !o.iter().all(|x| x.is_finite()) || !(cell.is_finite() && cell > 0.0) {
             return None;
         }
-        let any = if u[2].abs() < 0.9 {
-            [0.0, 0.0, 1.0]
-        } else {
-            [1.0, 0.0, 0.0]
-        };
+        let any = if u[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
         let e1 = unit(cross(u, any))?;
         let e2 = cross(u, e1);
         let all = stock.unwrap_or(&[]).iter().chain(part.iter());
@@ -129,21 +113,7 @@ impl Field {
                 rmax = rmax.max(dot(add_s(d, u, -v), add_s(d, u, -v)).sqrt());
             }
         }
-        let mut f = Field {
-            o,
-            u,
-            e1,
-            e2,
-            v0: 0.0,
-            dv: 1.0,
-            nv: 0,
-            dth: 1.0,
-            nth: 0,
-            cs: Vec::new(),
-            m: Vec::new(),
-            p: Vec::new(),
-            top: 0.0,
-        };
+        let mut f = Field { o, u, e1, e2, v0: 0.0, dv: 1.0, nv: 0, dth: 1.0, nth: 0, cs: Vec::new(), m: Vec::new(), p: Vec::new(), top: 0.0 };
         if vhi < vlo || rmax <= 0.0 {
             return Some(f); // no material: nothing to meet
         }
@@ -161,9 +131,7 @@ impl Field {
         f.nv = nv;
         f.nth = nth;
         f.dth = std::f64::consts::TAU / nth as f64;
-        f.cs = (0..nth)
-            .map(|j| ((j as f64 + 0.5) * f.dth).sin_cos())
-            .collect();
+        f.cs = (0..nth).map(|j| ((j as f64 + 0.5) * f.dth).sin_cos()).collect();
         let stock_m = stock.map(|s| f.cast(s));
         f.p = f.cast(part);
         f.m = match stock_m {
@@ -177,11 +145,7 @@ impl Field {
     fn ray(&self, iv: usize, j: usize) -> (V3, V3) {
         let v = self.v0 + (iv as f64 + 0.5) * self.dv;
         let (s, c) = self.cs[j];
-        let d = [
-            self.e1[0] * c + self.e2[0] * s,
-            self.e1[1] * c + self.e2[1] * s,
-            self.e1[2] * c + self.e2[2] * s,
-        ];
+        let d = [self.e1[0] * c + self.e2[0] * s, self.e1[1] * c + self.e2[1] * s, self.e1[2] * c + self.e2[2] * s];
         (add_s(self.o, self.u, v), d)
     }
 
@@ -215,11 +179,7 @@ impl Field {
 
     fn row(&self, v: f64) -> usize {
         let r = ((v - self.v0) / self.dv).floor();
-        if r.is_finite() {
-            r.clamp(0.0, (self.nv.max(1) - 1) as f64) as usize
-        } else {
-            0
-        }
+        if r.is_finite() { r.clamp(0.0, (self.nv.max(1) - 1) as f64) as usize } else { 0 }
     }
 
     /// The cells whose rays may meet `s`, or none when its nearest
@@ -233,11 +193,7 @@ impl Field {
         let (va, vb) = (dot(wa, self.u), dot(wb, self.u));
         let (pa, pb) = (add_s(wa, self.u, -va), add_s(wb, self.u, -vb));
         let dp = sub(pb, pa);
-        let tt = if dot(dp, dp) > 1e-18 {
-            (-dot(pa, dp) / dot(dp, dp)).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let tt = if dot(dp, dp) > 1e-18 { (-dot(pa, dp) / dot(dp, dp)).clamp(0.0, 1.0) } else { 0.0 };
         let near = add_s(pa, dp, tt);
         let rho_min = dot(near, near).sqrt();
         if !rho_min.is_finite() || rho_min - r > self.top {
@@ -284,8 +240,7 @@ impl Field {
     /// their intervals are merged before the carve rule reads them, so
     /// the ball's reach below the cylinder is never lost.
     pub(super) fn carve(&mut self, atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) {
-        let mut per: std::collections::HashMap<usize, Vec<(f64, f64)>> =
-            std::collections::HashMap::new();
+        let mut per: std::collections::HashMap<usize, Vec<(f64, f64)>> = std::collections::HashMap::new();
         for (s, flute, carve) in shapes(atoms, tip, a, fl, pilot) {
             if !(flute && carve) {
                 continue;
@@ -320,15 +275,7 @@ impl Field {
     /// inside it, and, where the part was touched, the same read on the
     /// part's own surface `P`. The part-hit stop can cut a worse cell
     /// off; the stock readings are exact.
-    pub(super) fn check(
-        &self,
-        atoms: &[Atom],
-        tip: Point3,
-        a: V3,
-        from_z: f64,
-        pilot: f64,
-        allow: f64,
-    ) -> Option<Hit> {
+    pub(super) fn check(&self, atoms: &[Atom], tip: Point3, a: V3, from_z: f64, pilot: f64, allow: f64) -> Option<Hit> {
         let mut part = false;
         let mut convicted = false;
         let mut worst: Option<Spot> = None;
@@ -367,11 +314,7 @@ impl Field {
             }
         }
         match (convicted, worst) {
-            (true, Some(spot)) => Some(Hit {
-                part,
-                spot,
-                part_spot: worst_part,
-            }),
+            (true, Some(spot)) => Some(Hit { part, spot, part_spot: worst_part }),
             _ => None,
         }
     }

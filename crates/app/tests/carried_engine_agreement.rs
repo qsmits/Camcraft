@@ -21,12 +21,11 @@
 #[path = "carried_agreement/fixtures.rs"]
 mod fixtures;
 
-use fixtures::{Doc, documents};
+use fixtures::{documents, Doc};
 
 use camcraft_app::rest;
 use camcraft_app::stock_sim::{
-    Backend, Body, Deviation, Dexel, FIELD_BAND, FIELD_VERDICT_EPS, incoming_body,
-    simulate_document, with_carry_engine,
+    incoming_body, simulate_document, with_carry_engine, Backend, Body, Deviation, Dexel, FIELD_BAND, FIELD_VERDICT_EPS,
 };
 
 const FIELD: Backend = Backend::Field { band: FIELD_BAND };
@@ -46,42 +45,25 @@ fn class(v: f64, tol: f64) -> &'static str {
 
 /// One read on both engines; a refusal on exactly one is a finding, the
 /// same refusal on both is agreement (returned as `None`).
-fn both<T>(
-    at: &str,
-    out: &mut Vec<String>,
-    read: impl Fn() -> Result<T, String>,
-) -> Option<(T, T)> {
-    match (
-        with_carry_engine(Backend::Column, &read),
-        with_carry_engine(FIELD, &read),
-    ) {
+fn both<T>(at: &str, out: &mut Vec<String>, read: impl Fn() -> Result<T, String>) -> Option<(T, T)> {
+    match (with_carry_engine(Backend::Column, &read), with_carry_engine(FIELD, &read)) {
         (Ok(c), Ok(f)) => Some((c, f)),
         (Err(c), Err(f)) => {
             if c != f {
-                out.push(format!(
-                    "{at}: refused differently - column: {c}; field: {f}"
-                ));
+                out.push(format!("{at}: refused differently - column: {c}; field: {f}"));
             }
             None
         }
         (c, f) => {
-            let say =
-                |r: &Result<T, String>| r.as_ref().map_or_else(Clone::clone, |_| "ran".to_owned());
-            out.push(format!(
-                "{at}: the engines did not both run - column: {}; field: {}",
-                say(&c),
-                say(&f)
-            ));
+            let say = |r: &Result<T, String>| r.as_ref().map_or_else(Clone::clone, |_| "ran".to_owned());
+            out.push(format!("{at}: the engines did not both run - column: {}; field: {}", say(&c), say(&f)));
             None
         }
     }
 }
 
 fn same_lattice(at: &str, c: &Dexel, f: &Dexel, out: &mut Vec<String>) -> bool {
-    let ok = (c.nx, c.ny) == (f.nx, f.ny)
-        && c.cell == f.cell
-        && (c.x0 - f.x0).abs() <= 1e-9
-        && (c.y0 - f.y0).abs() <= 1e-9;
+    let ok = (c.nx, c.ny) == (f.nx, f.ny) && c.cell == f.cell && (c.x0 - f.x0).abs() <= 1e-9 && (c.y0 - f.y0).abs() <= 1e-9;
     if !ok {
         out.push(format!(
             "{at}: lattice {}x{} @ {} from ({}, {}) vs field {}x{} @ {} from ({}, {})",
@@ -102,10 +84,7 @@ fn compare_tops(at: &str, c: &Dexel, f: &Dexel, out: &mut Vec<String>) -> f64 {
         let (a, b) = (c.top_at(k), f.top_at(k));
         if a.is_finite() != b.is_finite() || (a.is_finite() && (a - b).abs() > FIELD_VERDICT_EPS) {
             let q = c.center(k % c.nx, k / c.nx);
-            out.push(format!(
-                "{at}: column ({:.3}, {:.3}): top {a:.6} vs field {b:.6}",
-                q.x, q.y
-            ));
+            out.push(format!("{at}: column ({:.3}, {:.3}): top {a:.6} vs field {b:.6}", q.x, q.y));
         } else if a.is_finite() {
             worst = worst.max((a - b).abs());
         }
@@ -120,33 +99,20 @@ fn compare_bodies(at: &str, c: &Body, f: &Body, out: &mut Vec<String>) -> f64 {
         return f64::NAN;
     }
     if c.floor_judged() != f.floor_judged() {
-        out.push(format!(
-            "{at}: floor judged {} vs field {}",
-            c.floor_judged(),
-            f.floor_judged()
-        ));
+        out.push(format!("{at}: floor judged {} vs field {}", c.floor_judged(), f.floor_judged()));
     }
     let d = &c.dex;
     let mut worst = 0.0f64;
     for k in 0..d.nx * d.ny {
         let q = d.center(k % d.nx, k / d.nx);
         if c.empty_at(k) != f.empty_at(k) {
-            out.push(format!(
-                "{at}: column ({:.3}, {:.3}): empty {} vs field {}",
-                q.x,
-                q.y,
-                c.empty_at(k),
-                f.empty_at(k)
-            ));
+            out.push(format!("{at}: column ({:.3}, {:.3}): empty {} vs field {}", q.x, q.y, c.empty_at(k), f.empty_at(k)));
             continue;
         }
         if c.empty_at(k) {
             continue;
         }
-        let (dt, df) = (
-            (d.top_at(k) - f.dex.top_at(k)).abs(),
-            (c.floor_at(k) - f.floor_at(k)).abs(),
-        );
+        let (dt, df) = ((d.top_at(k) - f.dex.top_at(k)).abs(), (c.floor_at(k) - f.floor_at(k)).abs());
         if dt.is_nan() || df.is_nan() || dt > FIELD_VERDICT_EPS || df > FIELD_VERDICT_EPS {
             out.push(format!(
                 "{at}: column ({:.3}, {:.3}): top {:.6} / floor {:.6} vs field top {:.6} / floor {:.6}",
@@ -159,11 +125,7 @@ fn compare_bodies(at: &str, c: &Body, f: &Body, out: &mut Vec<String>) -> f64 {
     let vol_eps = FIELD_VERDICT_EPS * d.cell * d.cell * (d.nx * d.ny) as f64;
     let dv = (c.volume() - f.volume()).abs();
     if dv.is_nan() || dv > vol_eps {
-        out.push(format!(
-            "{at}: volume {:.6} vs field {:.6}",
-            c.volume(),
-            f.volume()
-        ));
+        out.push(format!("{at}: volume {:.6} vs field {:.6}", c.volume(), f.volume()));
     }
     worst
 }
@@ -171,10 +133,7 @@ fn compare_bodies(at: &str, c: &Body, f: &Body, out: &mut Vec<String>) -> f64 {
 /// Every way two program verdicts can differ, said with its location.
 fn compare_verdicts(at: &str, c: &Deviation, f: &Deviation, out: &mut Vec<String>) -> f64 {
     if (c.cells_x, c.cells_y) != (f.cells_x, f.cells_y) || c.cell != f.cell || c.tol != f.tol {
-        out.push(format!(
-            "{at}: verdict lattice {}x{} vs field {}x{}",
-            c.cells_x, c.cells_y, f.cells_x, f.cells_y
-        ));
+        out.push(format!("{at}: verdict lattice {}x{} vs field {}x{}", c.cells_x, c.cells_y, f.cells_x, f.cells_y));
         return f64::NAN;
     }
     let mut worst = 0.0f64;
@@ -204,27 +163,13 @@ fn compare_verdicts(at: &str, c: &Deviation, f: &Deviation, out: &mut Vec<String
     if (c.rest_cells, c.gouge_cells, c.is_clean()) != (f.rest_cells, f.gouge_cells, f.is_clean()) {
         out.push(format!(
             "{at}: counts rest {} / gouge {} / clean {} vs field rest {} / gouge {} / clean {}",
-            c.rest_cells,
-            c.gouge_cells,
-            c.is_clean(),
-            f.rest_cells,
-            f.gouge_cells,
-            f.is_clean()
+            c.rest_cells, c.gouge_cells, c.is_clean(), f.rest_cells, f.gouge_cells, f.is_clean()
         ));
     }
-    for (name, a, b) in [
-        ("max_rest_at", c.max_rest_at, f.max_rest_at),
-        ("max_gouge_at", c.max_gouge_at, f.max_gouge_at),
-    ] {
+    for (name, a, b) in [("max_rest_at", c.max_rest_at, f.max_rest_at), ("max_gouge_at", c.max_gouge_at, f.max_gouge_at)] {
         let near = match (a, b) {
             (None, None) => true,
-            (Some(a), Some(b)) => {
-                (a.x - b.x)
-                    .abs()
-                    .max((a.y - b.y).abs())
-                    .max((a.z - b.z).abs())
-                    <= FIELD_VERDICT_EPS
-            }
+            (Some(a), Some(b)) => (a.x - b.x).abs().max((a.y - b.y).abs()).max((a.z - b.z).abs()) <= FIELD_VERDICT_EPS,
             _ => false,
         };
         if !near {
@@ -244,34 +189,16 @@ fn judge(doc: &Doc, out: &mut Vec<String>) {
         worst = worst.max(v);
         reads += 1;
     };
-    if let Some((c, f)) = both(&format!("{name} / program verdict"), out, || {
-        simulate_document(w).map(|s| s.dev)
-    }) {
-        took(compare_verdicts(
-            &format!("{name} / program verdict"),
-            &c,
-            &f,
-            out,
-        ));
+    if let Some((c, f)) = both(&format!("{name} / program verdict"), out, || simulate_document(w).map(|s| s.dev)) {
+        took(compare_verdicts(&format!("{name} / program verdict"), &c, &f, out));
     }
-    if let Some((c, f)) = both(&format!("{name} / incoming body"), out, || {
-        incoming_body(w, "Setup2")
-    }) {
-        took(compare_bodies(
-            &format!("{name} / incoming body"),
-            &c,
-            &f,
-            out,
-        ));
+    if let Some((c, f)) = both(&format!("{name} / incoming body"), out, || incoming_body(w, "Setup2")) {
+        took(compare_bodies(&format!("{name} / incoming body"), &c, &f, out));
     }
     if let Some((op, r)) = doc.consumer {
         let setup = Some("Setup2");
         let at = format!("{name} / rest grid of {op}");
-        let read = || {
-            rest::prior_state(w, op, setup, r)
-                .map(|p| (p.grid, p.digest))
-                .map_err(|e| e.to_string())
-        };
+        let read = || rest::prior_state(w, op, setup, r).map(|p| (p.grid, p.digest)).map_err(|e| e.to_string());
         if let Some(((cg, cd), (fg, fd))) = both(&at, out, read) {
             if cd != fd {
                 out.push(format!("{at}: the stamp digest differs between engines"));
@@ -279,33 +206,18 @@ fn judge(doc: &Doc, out: &mut Vec<String>) {
             match (cg, fg) {
                 (Some(c), Some(f)) => took(compare_tops(&at, &c, &f, out)),
                 (None, None) => {}
-                (c, f) => out.push(format!(
-                    "{at}: a mask on one engine only (column {}, field {})",
-                    c.is_some(),
-                    f.is_some()
-                )),
+                (c, f) => out.push(format!("{at}: a mask on one engine only (column {}, field {})", c.is_some(), f.is_some())),
             }
         }
         let at = format!("{name} / verify prior of {op}");
-        let read = || {
-            rest::prior_plan(w, op, setup, r)?
-                .map(|p| p.simulate())
-                .transpose()
-        };
+        let read = || rest::prior_plan(w, op, setup, r)?.map(|p| p.simulate()).transpose();
         match both(&at, out, read) {
             Some((Some(c), Some(f))) => took(compare_tops(&at, &c, &f, out)),
             Some((None, None)) | None => {}
-            Some((c, f)) => out.push(format!(
-                "{at}: a prior on one engine only (column {}, field {})",
-                c.is_some(),
-                f.is_some()
-            )),
+            Some((c, f)) => out.push(format!("{at}: a prior on one engine only (column {}, field {})", c.is_some(), f.is_some())),
         }
         let at = format!("{name} / entered body of {op}");
-        let read = || {
-            rest::entered_body(w, op, setup, r)
-                .map(|b| b.map(|(origin, body)| (origin, (*body).clone())))
-        };
+        let read = || rest::entered_body(w, op, setup, r).map(|b| b.map(|(origin, body)| (origin, (*body).clone())));
         match both(&at, out, read) {
             Some((Some((co, c)), Some((fo, f)))) => {
                 if co != fo {
@@ -314,32 +226,14 @@ fn judge(doc: &Doc, out: &mut Vec<String>) {
                 took(compare_bodies(&at, &c, &f, out));
             }
             Some((None, None)) | None => {}
-            Some((c, f)) => out.push(format!(
-                "{at}: carried on one engine only (column {}, field {})",
-                c.is_some(),
-                f.is_some()
-            )),
+            Some((c, f)) => out.push(format!("{at}: carried on one engine only (column {}, field {})", c.is_some(), f.is_some())),
         }
         let at = format!("{name} / verify bounds of {op}");
         if let Ok(Some((_, block))) = rest::carried_stock_block(w, op, setup) {
-            match both(&at, out, || {
-                rest::carried_stock_body(
-                    w,
-                    op,
-                    setup,
-                    r,
-                    block,
-                    camcraft_app::stock_sim::TiltRead::Exact,
-                )
-            }) {
+            match both(&at, out, || rest::carried_stock_body(w, op, setup, r, block, camcraft_app::stock_sim::TiltRead::Exact)) {
                 Some((Some((cb, c)), Some((fb, f)))) => {
-                    let far = |a: camcraft_app::geometry::Point3,
-                               b: camcraft_app::geometry::Point3| {
-                        (a.x - b.x)
-                            .abs()
-                            .max((a.y - b.y).abs())
-                            .max((a.z - b.z).abs())
-                            > FIELD_VERDICT_EPS
+                    let far = |a: camcraft_app::geometry::Point3, b: camcraft_app::geometry::Point3| {
+                        (a.x - b.x).abs().max((a.y - b.y).abs()).max((a.z - b.z).abs()) > FIELD_VERDICT_EPS
                     };
                     if far(cb.0, fb.0) || far(cb.1, fb.1) {
                         out.push(format!("{at}: bounds {cb:?} vs field {fb:?}"));
@@ -347,18 +241,11 @@ fn judge(doc: &Doc, out: &mut Vec<String>) {
                     took(compare_tops(&at, &c, &f, out));
                 }
                 Some((None, None)) | None => {}
-                Some((c, f)) => out.push(format!(
-                    "{at}: bounds on one engine only (column {}, field {})",
-                    c.is_some(),
-                    f.is_some()
-                )),
+                Some((c, f)) => out.push(format!("{at}: bounds on one engine only (column {}, field {})", c.is_some(), f.is_some())),
             }
         }
     }
-    println!(
-        "{name} | reads {reads} | max |delta| {worst:.3e} | findings {}",
-        out.len() - before
-    );
+    println!("{name} | reads {reads} | max |delta| {worst:.3e} | findings {}", out.len() - before);
 }
 
 #[test]
@@ -373,12 +260,7 @@ fn both_engines_read_every_carried_document_alike() {
     for f in &findings {
         println!("FINDING {f}");
     }
-    assert!(
-        findings.is_empty(),
-        "{} finding(s) across {} documents - see the list above",
-        findings.len(),
-        docs.len()
-    );
+    assert!(findings.is_empty(), "{} finding(s) across {} documents - see the list above", findings.len(), docs.len());
 }
 
 #[test]
@@ -392,9 +274,7 @@ fn the_engine_switch_is_scoped_and_defaults_to_the_column_engine() {
     }
     with_carry_engine(FIELD, || {
         assert_eq!(carry_engine(), FIELD);
-        with_carry_engine(Backend::Column, || {
-            assert_eq!(carry_engine(), Backend::Column)
-        });
+        with_carry_engine(Backend::Column, || assert_eq!(carry_engine(), Backend::Column));
         assert_eq!(carry_engine(), FIELD);
     });
     assert_eq!(carry_engine(), outer);

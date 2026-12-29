@@ -17,14 +17,11 @@ pub(super) const A_RATE: f64 = 4500.0;
 pub(super) const LINEAR_FEED: f64 = 16510.0;
 
 pub(super) fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel)
 }
 
 pub(super) fn mirrored() -> Value {
-    let text = camcraft_app::posting::builtin_machine_text(HRT)
-        .unwrap_or_else(|why| panic!("{HRT}: {why}"));
+    let text = camcraft_app::posting::builtin_machine_text(HRT).unwrap_or_else(|why| panic!("{HRT}: {why}"));
     machine::mirror(&parse_mch(text).unwrap_or_else(|e| panic!("{HRT}: {e}")))
 }
 
@@ -64,18 +61,9 @@ pub(super) fn mv(kind: MoveKind, a: f64, l: [f64; 3], feed: Option<f64>) -> cnc:
 }
 
 pub(super) fn section(recs: &mut Vec<cnc::Record>, name: &str, moves: Vec<cnc::Record>) {
-    recs.push(cnc::Record::Param {
-        name: "OperationName".into(),
-        value: json!(name),
-    });
-    recs.push(cnc::Record::Param {
-        name: "SpindleSpeed".into(),
-        value: json!(6000),
-    });
-    recs.push(cnc::Record::Param {
-        name: "ClearancePlane".into(),
-        value: json!(40.0),
-    });
+    recs.push(cnc::Record::Param { name: "OperationName".into(), value: json!(name) });
+    recs.push(cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) });
+    recs.push(cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) });
     recs.push(cnc::Record::Section { begin: true });
     recs.extend(moves);
     recs.push(cnc::Record::Section { begin: false });
@@ -83,22 +71,10 @@ pub(super) fn section(recs: &mut Vec<cnc::Record>, name: &str, moves: Vec<cnc::R
 
 pub(super) fn head() -> Vec<cnc::Record> {
     vec![
-        cnc::Record::Param {
-            name: "SpindleSpeed".into(),
-            value: json!(6000),
-        },
-        cnc::Record::Param {
-            name: "ClearancePlane".into(),
-            value: json!(40.0),
-        },
-        cnc::Record::Param {
-            name: "WorkOffset".into(),
-            value: json!("G54"),
-        },
-        cnc::Record::Tool {
-            number: 3,
-            name: "6MM BALL".into(),
-        },
+        cnc::Record::Param { name: "SpindleSpeed".into(), value: json!(6000) },
+        cnc::Record::Param { name: "ClearancePlane".into(), value: json!(40.0) },
+        cnc::Record::Param { name: "WorkOffset".into(), value: json!("G54") },
+        cnc::Record::Tool { number: 3, name: "6MM BALL".into() },
     ]
 }
 
@@ -152,10 +128,7 @@ pub(super) fn lines(nc: &str) -> Vec<&str> {
 
 pub(super) fn after<'a>(nc: &'a str, first: &str) -> Vec<&'a str> {
     let l = lines(nc);
-    let i = l
-        .iter()
-        .position(|x| *x == first)
-        .unwrap_or_else(|| panic!("no line {first}\n{nc}"));
+    let i = l.iter().position(|x| *x == first).unwrap_or_else(|| panic!("no line {first}\n{nc}"));
     l[i..].to_vec()
 }
 
@@ -200,14 +173,8 @@ pub(super) fn held_point_stream(r: f64) -> String {
 
 /// The turning blocks after the plunge onto the held point.
 pub(super) fn held_turns(nc: &str) -> Vec<&str> {
-    let turns: Vec<&str> = after(nc, "G1 X0. Y0. Z335. F200.")[1..]
-        .iter()
-        .copied()
-        .take_while(|l| l.contains(" A"))
-        .collect();
-    assert!(
-        turns.len() >= 2 && turns[0].starts_with("G93 G1 "),
-        "{turns:?}\n{nc}"
-    );
+    let turns: Vec<&str> =
+        after(nc, "G1 X0. Y0. Z335. F200.")[1..].iter().copied().take_while(|l| l.contains(" A")).collect();
+    assert!(turns.len() >= 2 && turns[0].starts_with("G93 G1 "), "{turns:?}\n{nc}");
     turns
 }

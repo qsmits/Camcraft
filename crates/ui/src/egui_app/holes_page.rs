@@ -14,21 +14,20 @@ use camcraft_app::machining2d::BoreStrategy;
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::setup_mount;
 mod axial;
-mod bore_strategy;
 pub(crate) mod deep_peck; // #4095
-pub(super) mod says;
+mod bore_strategy;
 mod spot_to; // #897
 pub(super) mod summary;
+pub(super) mod says;
 use axial::axial_hole_rows;
 pub(crate) use bore_strategy::HELICAL_ENTRY_REFUSED;
-use bore_strategy::{HELICAL_ENTRY_HINT, bore_strategy_rows};
+use bore_strategy::{bore_strategy_rows, HELICAL_ENTRY_HINT};
 
 pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut Cx<'_>) {
     let (u, tab, op_ctx) = (cx.u, cx.tab, cx.op_ctx);
     let _ = (u, tab, op_ctx);
     #[allow(unused_variables)]
-    let (side_note, auto_note, cycle_note, engrave) =
-        (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
+    let (side_note, auto_note, cycle_note, engrave) = (cx.side_note, cx.auto_note, cx.cycle_note, cx.engrave);
     let kind = params.kind();
     match params {
         OpParams::Drill {
@@ -44,9 +43,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             holes,
             cross,
             break_through,
-            break_through_from,
-            picks: _,
-            deep_peck,
+            break_through_from, picks: _, deep_peck,
         } => {
             if tab == SEC_GEO {
                 summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
@@ -92,66 +89,30 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     clearance_z,
                     "drill.clearance",
                 );
-                height_editor(
-                    ui,
-                    "R plane (feed starts here)",
-                    world,
-                    op_ctx.as_deref(),
-                    top_z,
-                    "drill.top",
-                );
+                height_editor(ui, "R plane (feed starts here)", world, op_ctx.as_deref(), top_z, "drill.top");
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        retract_z,
-                        top_z,
-                        clearance_z,
-                        "drill.retract",
-                    );
-                    hole_floor(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        bottom_z,
-                        top_z,
-                        "drill.bottom",
-                    );
+                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "drill.retract");
+                    hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "drill.bottom");
                     break_through_row(ui, u, kind, break_through, &drill_default(u));
-                    let lathe = setup_mount::kind_of_setup(world, op_ctx.as_deref()) == Kind::Lathe
-                        && cross.is_empty();
-                    let idle = break_through_from_idle(
-                        lathe,
-                        bottom_z.is_some(),
-                        holes,
-                        cross,
-                        cycle,
-                        cx.tool,
-                    );
+                    let lathe = setup_mount::kind_of_setup(world, op_ctx.as_deref()) == Kind::Lathe && cross.is_empty();
+                    let idle = break_through_from_idle(lathe, bottom_z.is_some(), holes, cross, cycle, cx.tool);
                     break_through_from_row(ui, break_through_from, idle);
                 });
             }
             if tab == SEC_PASSES {
                 let mut c_idx = cycle_index(cycle);
                 let before = c_idx;
-                prop_row(ui, "Cycle", |ui| {
-                    combo(ui, "d_cycle", &mut c_idx, cycle_names())
-                });
+                prop_row(ui, "Cycle", |ui| combo(ui, "d_cycle", &mut c_idx, cycle_names()));
                 if c_idx != before {
                     *cycle = cycle_from_index(c_idx);
                 }
-                fine_bore_shift_rows(ui, u, cycle);
-                spot_to::row(ui, u, cycle);
+                fine_bore_shift_rows(ui, u, cycle); spot_to::row(ui, u, cycle);
                 if let Some(note) = &cycle_note {
                     consequence(ui, note);
                 }
                 says::peck_row(ui, u, cycle, peck);
                 prop_row(ui, "Dwell at bottom", |ui| num_unit(ui, dwell, "s"));
-                hint(
-                    ui,
-                    "seconds held at the bottom; honored on the cycles that dwell",
-                );
+                hint(ui, "seconds held at the bottom; honored on the cycles that dwell");
                 deep_peck::rows(ui, u, kind, cycle, deep_peck);
             }
             if tab == SEC_FEEDS {
@@ -208,10 +169,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 if button(ui, "Detect holes").clicked() {
                     cx.detect_holes = true;
                 }
-                hint(
-                    ui,
-                    "a stepped hole is declined by name at generate - this ride wants one finished wall per hole",
-                );
+                hint(ui, "a stepped hole is declined by name at generate - this ride wants one finished wall per hole");
             }
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -222,30 +180,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     clearance_z,
                     "bore.clearance",
                 );
-                height_editor(
-                    ui,
-                    "R plane (feed starts here)",
-                    world,
-                    op_ctx.as_deref(),
-                    top_z,
-                    "bore.top",
-                );
+                height_editor(ui, "R plane (feed starts here)", world, op_ctx.as_deref(), top_z, "bore.top");
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        retract_z,
-                        top_z,
-                        clearance_z,
-                        "bore.retract",
-                    );
+                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "bore.retract");
                     hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "bore.bottom");
                     break_through_row(ui, u, kind, break_through, &drill_default(u));
                     if helical {
-                        prop_row_hint(ui, "Helix pitch", "Z per turn of the helix", |ui| {
-                            num(ui, u, stepdown)
-                        });
+                        prop_row_hint(ui, "Helix pitch", "Z per turn of the helix", |ui| num(ui, u, stepdown));
                     } else {
                         prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown));
                     }
@@ -261,10 +202,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 }
                 prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
                 prop_row(ui, "Tolerance", |ui| num(ui, u, tolerance));
-                hint(
-                    ui,
-                    "the ring is chords to this tolerance - the same fit law the pocket walls keep",
-                );
+                hint(ui, "the ring is chords to this tolerance - the same fit law the pocket walls keep");
             }
             if tab == SEC_FEEDS {
                 prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
@@ -292,14 +230,11 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             hand,
             external,
             passes,
-            break_through,
-            insert: _,
-            picks: _,
+            break_through, insert: _, picks: _,
         } => {
             if tab == SEC_GEO {
                 // #985: holes, or bosses for an external thread.
-                cx.detect_holes |=
-                    super::thread_page::geometry_rows(ui, u, holes, external, &mut cx.remove_hole);
+                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, &mut cx.remove_hole);
             }
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -310,40 +245,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     clearance_z,
                     "thread.clearance",
                 );
-                height_editor(
-                    ui,
-                    "R plane (feed starts here)",
-                    world,
-                    op_ctx.as_deref(),
-                    top_z,
-                    "thread.top",
-                );
+                height_editor(ui, "R plane (feed starts here)", world, op_ctx.as_deref(), top_z, "thread.top");
                 group(ui, LEVELS, None, |ui| {
-                    retract_hop(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        retract_z,
-                        top_z,
-                        clearance_z,
-                        "thread.retract",
-                    );
-                    hole_floor(
-                        ui,
-                        world,
-                        op_ctx.as_deref(),
-                        bottom_z,
-                        top_z,
-                        "thread.bottom",
-                    );
+                    retract_hop(ui, world, op_ctx.as_deref(), retract_z, top_z, clearance_z, "thread.retract");
+                    hole_floor(ui, world, op_ctx.as_deref(), bottom_z, top_z, "thread.bottom");
                     if !*external {
-                        break_through_row(
-                            ui,
-                            u,
-                            kind,
-                            break_through,
-                            super::thread_page::exit_default(passes.starts),
-                        );
+                        break_through_row(ui, u, kind, break_through, super::thread_page::exit_default(passes.starts));
                     }
                 });
             }
@@ -370,30 +277,15 @@ const PECK_SEED: f64 = 2.0;
 
 /// The drill's default break-through, in the document's unit.
 fn drill_default(u: Unit) -> String {
-    format!(
-        "{} {}",
-        units::len(camcraft_app::drilling::THROUGH_CLEAR, u, 3),
-        u.suffix()
-    )
+    format!("{} {}", units::len(camcraft_app::drilling::THROUGH_CLEAR, u, 3), u.suffix())
 }
 
 /// #1557: how far past a through hole's floor the cut runs - the kind's
 /// default until stated; generation says it and refuses it below an
 /// unmodelled stock bottom.
 fn break_through_row(ui: &mut Ui, u: Unit, kind: OpType, v: &mut Option<f64>, default: &str) {
-    auto_opt(
-        ui,
-        "Break-through",
-        "Default",
-        v,
-        default,
-        auto_seed(kind, AutoField::BreakThrough, SeedInputs::new()),
-        |ui, x| num(ui, u, x),
-    );
-    hint(
-        ui,
-        "how far a through hole runs past the part bottom; checked against the stock bottom",
-    );
+    auto_opt(ui, "Break-through", "Default", v, default, auto_seed(kind, AutoField::BreakThrough, SeedInputs::new()), |ui, x| num(ui, u, x));
+    hint(ui, "how far a through hole runs past the part bottom; checked against the stock bottom");
 }
 
 /// #1445: the two shift fields of a fine-bore cycle, shown only for that
@@ -401,11 +293,7 @@ fn break_through_row(ui: &mut Ui, u: Unit, kind: OpType, v: &mut Option<f64>, de
 /// refuses the cycle by name until a shift is stated. The fields write
 /// whole micrometres, the form the cycle choice stores.
 fn fine_bore_shift_rows(ui: &mut Ui, u: Unit, cycle: &mut camcraft_app::drilling::CycleChoice) {
-    let camcraft_app::drilling::CycleChoice::FineBore {
-        shift_x_um,
-        shift_y_um,
-    } = cycle
-    else {
+    let camcraft_app::drilling::CycleChoice::FineBore { shift_x_um, shift_y_um } = cycle else {
         return;
     };
     for (label, um) in [("Shift X", shift_x_um), ("Shift Y", shift_y_um)] {
@@ -414,14 +302,8 @@ fn fine_bore_shift_rows(ui: &mut Ui, u: Unit, cycle: &mut camcraft_app::drilling
         // A float cast saturates; the command refuses a shift out of range.
         *um = (mm * 1000.0).round() as i32;
     }
-    hint(
-        ui,
-        "how far the stopped tool moves off the wall before the rapid out, along the X and Y of the holes",
-    );
-    hint(
-        ui,
-        "give the direction that takes the tip away from the wall at the spindle's oriented stop; there is no default",
-    );
+    hint(ui, "how far the stopped tool moves off the wall before the rapid out, along the X and Y of the holes");
+    hint(ui, "give the direction that takes the tip away from the wall at the spindle's oriented stop; there is no default");
 }
 
 /// #2528: why the Break-through from choice changes nothing for this
@@ -444,8 +326,7 @@ pub(super) fn break_through_from_idle(
 ) -> Option<&'static str> {
     use camcraft_app::drilling::{self as d, CycleChoice as C};
     let no_point = tool.is_some_and(|t| {
-        d::through_tip_run(t, *cycle, 0.0, d::BreakThroughFrom::FullDiameter)
-            .is_ok_and(|p| p <= 0.0)
+        d::through_tip_run(t, *cycle, 0.0, d::BreakThroughFrom::FullDiameter).is_ok_and(|p| p <= 0.0)
     });
     if lathe {
         Some("no effect on a lathe: the axial drill always measures to the tip")
@@ -453,10 +334,7 @@ pub(super) fn break_through_from_idle(
         Some("no effect: the stated Bottom sets the depth of every hole")
     } else if !holes.iter().any(|h| h.through) && !cross.iter().any(|h| h.through) {
         Some("no effect: no hole in the list is through")
-    } else if matches!(
-        cycle,
-        C::Spot | C::SpotTo { .. } | C::Tap | C::FloatingTap | C::ChipBreakTap | C::Ream
-    ) {
+    } else if matches!(cycle, C::Spot | C::SpotTo { .. } | C::Tap | C::FloatingTap | C::ChipBreakTap | C::Ream) {
         Some("no effect: a spot, tap or ream cycle measures to the tip")
     } else if no_point {
         Some("no effect: this tool has no point cone, so its tip run is the same")
@@ -469,9 +347,7 @@ pub(super) fn break_through_from_idle(
 /// (generation refuses it), so its hint asks for the depth instead.
 pub(super) fn peck_hint(cycle: &camcraft_app::drilling::CycleChoice) -> &'static str {
     match cycle {
-        camcraft_app::drilling::CycleChoice::ChipBreakTap => {
-            "a chip-break tap has no Auto peck: state the depth of each peck"
-        }
+        camcraft_app::drilling::CycleChoice::ChipBreakTap => "a chip-break tap has no Auto peck: state the depth of each peck",
         _ => "Auto lets the cycle size itself: 3 x dia chip-break, 1 x dia full-retract",
     }
 }
@@ -479,11 +355,7 @@ pub(super) fn peck_hint(cycle: &camcraft_app::drilling::CycleChoice) -> &'static
 /// #2441: whether Drill's break-through is measured from the full cutting
 /// diameter (adds the point cone) or from the tip. #2528: disabled, with
 /// the reason, where it changes nothing (`break_through_from_idle`).
-fn break_through_from_row(
-    ui: &mut Ui,
-    from: &mut camcraft_app::drilling::BreakThroughFrom,
-    idle: Option<&str>,
-) {
+fn break_through_from_row(ui: &mut Ui, from: &mut camcraft_app::drilling::BreakThroughFrom, idle: Option<&str>) {
     use camcraft_app::drilling::BreakThroughFrom;
     let mut idx = match from {
         BreakThroughFrom::FullDiameter => 0,
@@ -491,16 +363,10 @@ fn break_through_from_row(
     };
     let before = idx;
     let row = ui.add_enabled_ui(idle.is_none(), |ui| {
-        prop_row(ui, "Break-through from", |ui| {
-            combo(ui, "d_bt_from", &mut idx, &["Full diameter", "Tip"])
-        });
+        prop_row(ui, "Break-through from", |ui| combo(ui, "d_bt_from", &mut idx, &["Full diameter", "Tip"]));
     });
     if idx != before {
-        *from = if idx == 1 {
-            BreakThroughFrom::Tip
-        } else {
-            BreakThroughFrom::FullDiameter
-        };
+        *from = if idx == 1 { BreakThroughFrom::Tip } else { BreakThroughFrom::FullDiameter };
     }
     match idle {
         // A disabled row shows no plain hover text: the reason rides the
@@ -508,30 +374,16 @@ fn break_through_from_row(
         Some(why) => {
             row.response.on_disabled_hover_text(why);
         }
-        None => hint(
-            ui,
-            "Axial and radial through holes: Full diameter adds the drill point cone; Tip measures to the point tip",
-        ),
+        None => hint(ui, "Axial and radial through holes: Full diameter adds the drill point cone; Tip measures to the point tip"),
     }
 }
 
 /// The hole kinds' depth override, inside the Levels group: off, every
 /// hole stops at its own floor from the model; on, one Bottom Z for all.
-fn hole_floor(
-    ui: &mut Ui,
-    world: &World,
-    setup: Option<&str>,
-    bottom_z: &mut Option<Height>,
-    top_z: &Height,
-    tag: &str,
-) {
+fn hole_floor(ui: &mut Ui, world: &World, setup: Option<&str>, bottom_z: &mut Option<Height>, top_z: &Height, tag: &str) {
     let mut over = bottom_z.is_some();
     if check_row(ui, "Override the hole floors", &mut over).changed() {
-        *bottom_z = if over {
-            Some(Height::of(top_z.reference, top_z.offset - 1.0))
-        } else {
-            None
-        };
+        *bottom_z = if over { Some(Height::of(top_z.reference, top_z.offset - 1.0)) } else { None };
     }
     match bottom_z {
         Some(b) => height_editor(ui, "Bottom Z", world, setup, b, tag),

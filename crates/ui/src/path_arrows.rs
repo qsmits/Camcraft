@@ -29,11 +29,7 @@ pub(crate) const MAX_ARROWS: usize = 1 << 16;
 #[must_use]
 pub(crate) fn spacing(arm: f64) -> f64 {
     let s = arm * SPACING_ARMS;
-    if s.is_finite() {
-        s.max(MIN_SPACING_MM)
-    } else {
-        MIN_SPACING_MM
-    }
+    if s.is_finite() { s.max(MIN_SPACING_MM) } else { MIN_SPACING_MM }
 }
 
 /// The walk along one path's straight feeds: it carries the distance to
@@ -59,20 +55,8 @@ impl ArrowWalk {
     #[must_use]
     pub(crate) fn new(arm: f64) -> Self {
         let spacing = spacing(arm);
-        let back = if arm.is_finite() && arm > 0.0 {
-            arm
-        } else {
-            1.0
-        };
-        Self {
-            spacing,
-            next: spacing * 0.5,
-            back,
-            longest: None,
-            placed: false,
-            tag: 0,
-            tags: Vec::new(),
-        }
+        let back = if arm.is_finite() && arm > 0.0 { arm } else { 1.0 };
+        Self { spacing, next: spacing * 0.5, back, longest: None, placed: false, tag: 0, tags: Vec::new() }
     }
 
     /// Tag the next feeds: each arrow placed on them records `tag`. The
@@ -91,13 +75,7 @@ impl ArrowWalk {
     /// Walk one straight feed from `from` to `to`; push an arrow in
     /// colour `c` each time the carried distance runs out. False (logged)
     /// when the frame's arrow ceiling is reached.
-    pub(crate) fn feed(
-        &mut self,
-        out: &mut Vec<[f32; 6]>,
-        from: Point3,
-        to: Point3,
-        c: [f32; 3],
-    ) -> bool {
+    pub(crate) fn feed(&mut self, out: &mut Vec<[f32; 6]>, from: Point3, to: Point3, c: [f32; 3]) -> bool {
         let d = to - from;
         let len = d.dot(d).sqrt();
         if !len.is_finite() || len <= f64::EPSILON {
@@ -121,37 +99,18 @@ impl ArrowWalk {
     /// gets one arrow at the middle of its longest feed.
     pub(crate) fn finish(&mut self, out: &mut Vec<[f32; 6]>) -> bool {
         match self.longest {
-            Some((len, from, to, c, tag)) if !self.placed => {
-                self.push(out, from, to - from, len, len * 0.5, c, tag)
-            }
+            Some((len, from, to, c, tag)) if !self.placed => self.push(out, from, to - from, len, len * 0.5, c, tag),
             _ => true,
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn push(
-        &mut self,
-        out: &mut Vec<[f32; 6]>,
-        from: Point3,
-        d: Point3,
-        len: f64,
-        t: f64,
-        c: [f32; 3],
-        tag: u32,
-    ) -> bool {
+    fn push(&mut self, out: &mut Vec<[f32; 6]>, from: Point3, d: Point3, len: f64, t: f64, c: [f32; 3], tag: u32) -> bool {
         if out.len() / 2 >= MAX_ARROWS {
-            diag_warn!(
-                "overlay: the paths reached the {MAX_ARROWS}-arrow display ceiling; no more direction arrows"
-            );
+            diag_warn!("overlay: the paths reached the {MAX_ARROWS}-arrow display ceiling; no more direction arrows");
             return false;
         }
-        let at = |s: f64| {
-            Point3::new(
-                from.x + d.x * s / len,
-                from.y + d.y * s / len,
-                from.z + d.z * s / len,
-            )
-        };
+        let at = |s: f64| Point3::new(from.x + d.x * s / len, from.y + d.y * s / len, from.z + d.z * s / len);
         push_line(out, at(t), at(t - self.back), c);
         self.tags.push(tag);
         self.placed = true;
@@ -187,10 +146,7 @@ mod tests {
         let anchors: Vec<f32> = out.chunks(2).map(|a| a[0][0]).collect();
         assert_eq!(anchors, [30.0, 90.0, 150.0]);
         for a in out.chunks(2) {
-            assert!(
-                a[1][0] < a[0][0],
-                "the direction point sits behind the anchor"
-            );
+            assert!(a[1][0] < a[0][0], "the direction point sits behind the anchor");
             assert_eq!(a[0][3..6], C);
         }
     }
@@ -230,14 +186,8 @@ mod tests {
         let mut out = Vec::new();
         for line in text.lines() {
             let w: Vec<&str> = line.split_whitespace().collect();
-            let num = |i: usize| {
-                w.get(i)
-                    .and_then(|v| v.parse::<i64>().ok())
-                    .map(|v| v as f64 * 0.001)
-            };
-            let (Some(x), Some(y), Some(z)) = (num(1), num(2), num(3)) else {
-                continue;
-            };
+            let num = |i: usize| w.get(i).and_then(|v| v.parse::<i64>().ok()).map(|v| v as f64 * 0.001);
+            let (Some(x), Some(y), Some(z)) = (num(1), num(2), num(3)) else { continue };
             let to = Point3::new(x, y, z);
             let kind = match w.first().copied() {
                 Some("Feed") => Some(MoveKind::Feed),
@@ -262,11 +212,7 @@ mod tests {
             .map(|m| {
                 let d = m.to - m.from;
                 let len = d.dot(d).sqrt();
-                if len > 2.0 * arm {
-                    (len / 10.0).floor().max(1.0) as usize
-                } else {
-                    0
-                }
+                if len > 2.0 * arm { (len / 10.0).floor().max(1.0) as usize } else { 0 }
             })
             .sum()
     }
@@ -277,51 +223,24 @@ mod tests {
     fn recorded_paths_draw_a_third_of_the_old_marks_or_fewer() {
         use camcraft_app::schema::Toolpath;
         let goldens = [
-            (
-                "offset2d_dogbone_inside",
-                include_str!("../../motion/tests/golden/offset2d_dogbone_inside.cl"),
-            ),
-            (
-                "kernel_pocket3d_rings_inside",
-                include_str!("../../motion/tests/golden/kernel_pocket3d_rings_inside.cl"),
-            ),
-            (
-                "kernel_adaptive_trochoidal",
-                include_str!("../../motion/tests/golden/kernel_adaptive_trochoidal.cl"),
-            ),
-            (
-                "kernel_face_picked",
-                include_str!("../../motion/tests/golden/kernel_face_picked.cl"),
-            ),
+            ("offset2d_dogbone_inside", include_str!("../../motion/tests/golden/offset2d_dogbone_inside.cl")),
+            ("kernel_pocket3d_rings_inside", include_str!("../../motion/tests/golden/kernel_pocket3d_rings_inside.cl")),
+            ("kernel_adaptive_trochoidal", include_str!("../../motion/tests/golden/kernel_adaptive_trochoidal.cl")),
+            ("kernel_face_picked", include_str!("../../motion/tests/golden/kernel_face_picked.cl")),
         ];
         let pal = &crate::egui_app::colorvision::Semantic::OFF;
         for (name, text) in goldens {
             let moves = recorded(text);
             assert!(moves.len() > 10, "{name}: the dump reads as moves");
-            let tp = Toolpath::new(
-                camcraft_app::cl::Toolpath {
-                    moves,
-                    ..Default::default()
-                },
-                Vec::new(),
-            );
+            let tp = Toolpath::new(camcraft_app::cl::Toolpath { moves, ..Default::default() }, Vec::new());
             for arm in [0.6, 1.0] {
                 let mut d = crate::path_lines::PathDraw::default();
                 assert!(crate::path_lines::cache_lines(&mut d, &tp, pal, 1.0, arm));
                 let old = old_chevron_count(&tp.path.moves, arm);
                 let new = d.arrows.len() / 2;
-                assert!(
-                    new >= 1,
-                    "{name} arm {arm}: the path still shows its direction"
-                );
-                assert!(
-                    3 * new <= old,
-                    "{name} arm {arm}: {new} arrows against {old} old marks"
-                );
-                assert!(
-                    d.arrows.iter().all(|v| v[3..6] == pal.arrow),
-                    "{name}: the arrow colour"
-                );
+                assert!(new >= 1, "{name} arm {arm}: the path still shows its direction");
+                assert!(3 * new <= old, "{name} arm {arm}: {new} arrows against {old} old marks");
+                assert!(d.arrows.iter().all(|v| v[3..6] == pal.arrow), "{name}: the arrow colour");
             }
         }
     }

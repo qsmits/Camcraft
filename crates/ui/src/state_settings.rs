@@ -22,10 +22,10 @@ use solidcraft_ui_kit::prefs_window;
 use super::{CommandKind, ErrorScope, State};
 use camcraft_app::prefs;
 
-#[path = "state_settings_cadmpeg.rs"]
-mod cadmpeg;
 #[path = "state_settings_follow.rs"]
 mod follow;
+#[path = "state_settings_cadmpeg.rs"]
+mod cadmpeg;
 use follow::follow;
 
 /// Every setting that a page of the Settings window changes.
@@ -160,9 +160,7 @@ impl State {
                 Err(why) => {
                     self.prefs_save_failure = Some(why.clone());
                     self.prefs_hold.prefs.store(keep, Ordering::Relaxed);
-                    failed.push(format!(
-                        "settings not kept: the preferences file cannot be written: {why}"
-                    ));
+                    failed.push(format!("settings not kept: the preferences file cannot be written: {why}"));
                 }
             }
         }
@@ -170,9 +168,7 @@ impl State {
             && let Err(why) = self.save_view()
         {
             self.prefs_hold.view.store(keep, Ordering::Relaxed);
-            failed.push(format!(
-                "settings not kept: the view file cannot be written: {why}"
-            ));
+            failed.push(format!("settings not kept: the view file cannot be written: {why}"));
         }
         self.prefs_hold.on = keep;
         // The cadmpeg refusal is named where it happens.
@@ -195,9 +191,7 @@ impl State {
     pub(crate) fn settings_frame_start(&mut self) {
         self.prefs_hold.keys_drawn = false;
         let now = self.setting_values();
-        if let (Some(seen), Some(base)) =
-            (self.prefs_hold.seen.as_ref(), self.prefs_hold.base.as_mut())
-        {
+        if let (Some(seen), Some(base)) = (self.prefs_hold.seen.as_ref(), self.prefs_hold.base.as_mut()) {
             follow(base, seen, &now);
         }
     }
@@ -277,14 +271,7 @@ impl State {
             }
         }
         let view = |v: &SettingValues| {
-            (
-                v.ui_scale,
-                v.line_width,
-                v.antialias,
-                v.ground_shadow,
-                v.ambient_occlusion,
-                v.show_gizmo_names,
-            )
+            (v.ui_scale, v.line_width, v.antialias, v.ground_shadow, v.ambient_occlusion, v.show_gizmo_names)
         };
         let prefs = |v: &SettingValues| {
             let flags = (
@@ -296,14 +283,7 @@ impl State {
                 v.debug_v2_paths,
                 v.debug_op_graph,
             );
-            (
-                flags,
-                v.viewport_toolbar.clone(),
-                v.mouse_mapping.clone(),
-                v.wheel.clone(),
-                v.language,
-                v.language_pinned,
-            )
+            (flags, v.viewport_toolbar.clone(), v.mouse_mapping.clone(), v.wheel.clone(), v.language, v.language_pinned)
         };
         let (view_changed, prefs_changed) = (view(&now) != view(s), prefs(&now) != prefs(s));
         self.ui_scale = s.ui_scale;
@@ -347,10 +327,7 @@ impl State {
             self.persist_view();
         }
         if !failed.is_empty() {
-            let why = format!(
-                "settings put back without the {}: it no longer passes its check",
-                failed.join(" and the ")
-            );
+            let why = format!("settings put back without the {}: it no longer passes its check", failed.join(" and the "));
             self.refuse(ErrorScope::Setup, why);
         }
     }
@@ -368,15 +345,8 @@ impl prefs_window::Host for State {
     }
 
     fn take_snapshot(&self) -> SettingsSnapshot {
-        let cadmpeg_file = self
-            .prefs_store
-            .as_deref()
-            .and_then(|p| prefs::load(p).0.cadmpeg_path);
-        SettingsSnapshot {
-            values: self.setting_values(),
-            update_notice: self.update_available.clone(),
-            cadmpeg_file,
-        }
+        let cadmpeg_file = self.prefs_store.as_deref().and_then(|p| prefs::load(p).0.cadmpeg_path);
+        SettingsSnapshot { values: self.setting_values(), update_notice: self.update_available.clone(), cadmpeg_file }
     }
 
     fn matches(&self, snapshot: &SettingsSnapshot) -> bool {

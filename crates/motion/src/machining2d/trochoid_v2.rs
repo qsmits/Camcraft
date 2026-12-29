@@ -8,9 +8,7 @@
 //! `docs/decisions/4897-v2-trochoidal-slot.md`; measured engagement after
 //! Otkur & Lazoglu (2007), as in `trochoid_slot`.
 
-use camcraft_pathkernel::entry::{
-    ArcChoice, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice,
-};
+use camcraft_pathkernel::entry::{ArcChoice, EntryChoice, EntryKind, EntryStage, Heights, MaterialChoice};
 use camcraft_pathkernel::fit::FIT_TOL;
 use camcraft_pathkernel::guide::{Curve, Family};
 use camcraft_pathkernel::hairpin::MoveKind as StrokeMove;
@@ -102,14 +100,9 @@ fn thinned(p: &[Point2], tol: f64) -> Vec<Point2> {
     const BLOCK: usize = 200;
     let last = p.len().saturating_sub(1);
     let mut keep: Vec<bool> = (0..p.len()).map(|i| i == last || i % BLOCK == 0).collect();
-    let mut todo: Vec<(usize, usize)> = (0..last)
-        .step_by(BLOCK)
-        .map(|i| (i, (i + BLOCK).min(last)))
-        .collect();
+    let mut todo: Vec<(usize, usize)> = (0..last).step_by(BLOCK).map(|i| (i, (i + BLOCK).min(last))).collect();
     while let Some((a, b)) = todo.pop() {
-        let far = (a + 1..b)
-            .map(|k| (k, check::seg_dist(p[k], p[a], p[b])))
-            .max_by(|x, y| x.1.total_cmp(&y.1));
+        let far = (a + 1..b).map(|k| (k, check::seg_dist(p[k], p[a], p[b]))).max_by(|x, y| x.1.total_cmp(&y.1));
         if let Some((k, d)) = far
             && d > tol
         {
@@ -117,64 +110,32 @@ fn thinned(p: &[Point2], tol: f64) -> Vec<Point2> {
             todo.extend([(a, k), (k, b)]);
         }
     }
-    p.iter()
-        .zip(keep)
-        .filter_map(|(q, k)| k.then_some(*q))
-        .collect()
+    p.iter().zip(keep).filter_map(|(q, k)| k.then_some(*q)).collect()
 }
 
 /// A text of the kernel in the words of this kind (review of #8936): a
 /// Trochoidal Slot is no pocket and has no strategy to choose.
 fn in_words(text: &str) -> String {
-    [
-        "plan the narrow part with another strategy",
-        "plan this pocket with another strategy",
-    ]
-    .iter()
-    .fold(text.to_string(), |t, hint| {
-        t.replace(hint, "use the old planner")
-    })
+    ["plan the narrow part with another strategy", "plan this pocket with another strategy"]
+        .iter()
+        .fold(text.to_string(), |t, hint| t.replace(hint, "use the old planner"))
 }
 
 /// The kernel's plan of one level. The kernel calls it incomplete, because
 /// it links no strokes and proves no floor: this module does the two.
-fn strokes_of(
-    slot: &Slot,
-    p: &TrochoidParams,
-    z: f64,
-    top: f64,
-    step: f64,
-) -> Result<(TrochoidalPlan, Plan, WorkPlane), GenError> {
+fn strokes_of(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> Result<(TrochoidalPlan, Plan, WorkPlane), GenError> {
     let r = slot.r;
     if (slot.len + 2.0 * slot.h) / step > MAX_STROKES {
-        return Err(refuse(&format!(
-            "is refused: a {step:.3} mm step needs more than {MAX_STROKES} strokes a level; raise the forward step"
-        )));
+        return Err(refuse(&format!("is refused: a {step:.3} mm step needs more than {MAX_STROKES} strokes a level; raise the forward step")));
     }
-    let outline = slot
-        .wall(END_CHORDS)?
-        .loops()
-        .first()
-        .map(|l| l.points().to_vec())
-        .unwrap_or_default();
+    let outline = slot.wall(END_CHORDS)?.loops().first().map(|l| l.points().to_vec()).unwrap_or_default();
     let selection = geometry(Selection::face(outline, vec![]))?;
     let bounds = geometry(Bounds::new(None, Region::empty(), top, p.bottom_z))?;
     let tool = geometry(ToolShape::disc(r, 0.0, false, top - p.bottom_z + r))?;
     let helix = (HELIX_PER_BAND * slot.h).min(HELIX_PER_R * r);
-    let material = geometry(MaterialChoice::new(
-        crate::links::Links::PLANAR.ramp_angle,
-        Some(helix),
-    ))?;
-    let choice = geometry(
-        geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?
-            .with_material(material)
-            .with_pick(slot.a),
-    )?;
-    let heights = geometry(Heights::new(
-        top - z,
-        HELIX_AIR.min(p.clearance_z - top),
-        p.clearance_z - z,
-    ))?;
+    let material = geometry(MaterialChoice::new(crate::links::Links::PLANAR.ramp_angle, Some(helix)))?;
+    let choice = geometry(geometry(EntryChoice::new(EntryKind::Helix, 0.0, vec![]))?.with_material(material).with_pick(slot.a))?;
+    let heights = geometry(Heights::new(top - z, HELIX_AIR.min(p.clearance_z - top), p.clearance_z - z))?;
     let plane = geometry(WorkPlane::setup_xy(z))?;
     let recipe = TrochoidalRecipe {
         engine: PlannerEngine::New,
@@ -189,40 +150,16 @@ fn strokes_of(
         corner_round: 0.0,
         tol: PLAN_TOLERANCE,
         entry: &choice,
-        entry_stage: geometry(EntryStage::new(
-            heights,
-            geometry(ArcChoice::new(r, 90.0))?,
-            FIT_TOL,
-        ))?,
+        entry_stage: geometry(EntryStage::new(heights, geometry(ArcChoice::new(r, 90.0))?, FIT_TOL))?,
     };
     let plan = match trochoidal_recipe(&recipe) {
         Ok(Verdict::Done { out, .. } | Verdict::Incomplete { out, .. }) => out,
-        Ok(Verdict::Refused(e)) => {
-            return Err(refuse(&format!(
-                "is refused: at Z{z:.3}, {}",
-                in_words(&e.to_string())
-            )));
-        }
-        Err(e) => {
-            return Err(refuse(&format!(
-                "is refused: at Z{z:.3}, {}",
-                in_words(e.text())
-            )));
-        }
+        Ok(Verdict::Refused(e)) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", in_words(&e.to_string())))),
+        Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}, {}", in_words(e.text())))),
     };
-    let opening = flat(
-        V2_TROCHOIDAL_SLOT,
-        &thinned(plan.opening.pts(), PLAN_TOLERANCE),
-    )?;
-    let cut = geometry(Cut::new(
-        geometry(Curve::new(opening, None, false, 0, Family::Ring))?,
-        None,
-    ))?;
-    let steps = vec![
-        Step::Entry(plan.entry.clone()),
-        Step::Cut(cut),
-        Step::Exit(exit_at(V2_TROCHOIDAL_SLOT, heights)?),
-    ];
+    let opening = flat(V2_TROCHOIDAL_SLOT, &thinned(plan.opening.pts(), PLAN_TOLERANCE))?;
+    let cut = geometry(Cut::new(geometry(Curve::new(opening, None, false, 0, Family::Ring))?, None))?;
+    let steps = vec![Step::Entry(plan.entry.clone()), Step::Cut(cut), Step::Exit(exit_at(V2_TROCHOIDAL_SLOT, heights)?)];
     Ok((plan, geometry(Plan::new(steps))?, plane))
 }
 
@@ -241,28 +178,21 @@ impl Level<'_> {
     }
 
     fn feed(&mut self, q: Point2) {
-        self.b
-            .push(MoveKind::Feed, self.at(q, self.z), Some(self.p.feed));
+        self.b.push(MoveKind::Feed, self.at(q, self.z), Some(self.p.feed));
     }
 
     fn arc(&mut self, to: Point2, center: Point2, ccw: bool, z: f64, feed: f64) {
-        self.b
-            .push_arc(MoveKind::Feed, self.at(to, z), Some(feed), center, ccw);
+        self.b.push_arc(MoveKind::Feed, self.at(to, z), Some(feed), center, ccw);
     }
 
     /// Up, over `to` and down to the floor, in rapids but for the last part.
     fn over(&mut self, to: Point2) {
         let near = (self.z + crate::approach::DEFAULT_PLUNGE_HEIGHT).min(self.hop);
         let from = self.b.at();
-        self.b
-            .push(MoveKind::Rapid, Point3::new(from.x, from.y, self.hop), None);
+        self.b.push(MoveKind::Rapid, Point3::new(from.x, from.y, self.hop), None);
         self.b.push(MoveKind::Rapid, self.at(to, self.hop), None);
         self.b.push(MoveKind::Rapid, self.at(to, near), None);
-        self.b.push(
-            MoveKind::Feed,
-            self.at(to, self.z),
-            Some(self.p.plunge_feed),
-        );
+        self.b.push(MoveKind::Feed, self.at(to, self.z), Some(self.p.plunge_feed));
     }
 
     /// The strokes in cut order. Each one starts where the one before it
@@ -274,9 +204,7 @@ impl Level<'_> {
             };
             let here = self.b.at();
             if k > 0 && (first.x - here.x).hypot(first.y - here.y) > 2.0 * PLAN_TOLERANCE {
-                return Err(refuse(
-                    "is refused: the strokes are not one chain along the slot; take a smaller forward step",
-                ));
+                return Err(refuse("is refused: the strokes are not one chain along the slot; take a smaller forward step"));
             }
             self.feed(first);
             let mut lifted = false;
@@ -288,11 +216,7 @@ impl Level<'_> {
                         let up = self.z + height;
                         if !lifted {
                             let e = self.b.at();
-                            self.b.push(
-                                MoveKind::Feed,
-                                Point3::new(e.x, e.y, lattice(up)),
-                                Some(self.p.return_feed),
-                            );
+                            self.b.push(MoveKind::Feed, Point3::new(e.x, e.y, lattice(up)), Some(self.p.return_feed));
                             lifted = true;
                         }
                         self.arc(to, arc.centre(), ccw, up, self.p.return_feed);
@@ -314,11 +238,7 @@ impl Level<'_> {
 
     fn down(&mut self, to: Point2) {
         match self.p.ret {
-            TrochoidReturn::Microlift { .. } => self.b.push(
-                MoveKind::Feed,
-                self.at(to, self.z),
-                Some(self.p.plunge_feed),
-            ),
+            TrochoidReturn::Microlift { .. } => self.b.push(MoveKind::Feed, self.at(to, self.z), Some(self.p.plunge_feed)),
             TrochoidReturn::Retract => self.over(to),
         }
     }
@@ -333,13 +253,7 @@ impl Level<'_> {
         self.over(s.place(0.5 * s.len - rho, rho - s.h));
         self.arc(foot, c, true, self.z, f);
         self.feed(s.place(s.len, -s.h));
-        self.arc(
-            s.place(s.len + s.h, 0.0),
-            s.place(s.len, 0.0),
-            true,
-            self.z,
-            f,
-        );
+        self.arc(s.place(s.len + s.h, 0.0), s.place(s.len, 0.0), true, self.z, f);
         self.arc(s.place(s.len, s.h), s.place(s.len, 0.0), true, self.z, f);
         self.feed(s.place(0.0, s.h));
         self.arc(s.place(-s.h, 0.0), s.a, true, self.z, f);
@@ -352,18 +266,8 @@ impl Level<'_> {
 /// The path of one level, from the clearance plane back to it, and the
 /// count of its strokes. The kernel starts its opening on +X only, so the
 /// level is planned along +X from the origin and then moved to its place.
-fn level(
-    slot: &Slot,
-    p: &TrochoidParams,
-    z: f64,
-    top: f64,
-    step: f64,
-) -> Result<(Toolpath, usize), GenError> {
-    let along_x = Slot {
-        a: Point2::new(0.0, 0.0),
-        u: Point2::new(1.0, 0.0),
-        ..*slot
-    };
+fn level(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> Result<(Toolpath, usize), GenError> {
+    let along_x = Slot { a: Point2::new(0.0, 0.0), u: Point2::new(1.0, 0.0), ..*slot };
     let (path, strokes) = level_along_x(&along_x, p, z, top, step)?;
     let Some(from) = path.start() else {
         return Err(refuse("is refused: a level has no move"));
@@ -375,35 +279,18 @@ fn level(
     let mut b = PathBuilder::new(place(from));
     for m in &path.moves {
         match m.arc {
-            Some(arc) => b.push_arc(
-                m.kind,
-                place(m.to),
-                m.feed,
-                slot.place(arc.center.x, arc.center.y),
-                arc.ccw,
-            ),
+            Some(arc) => b.push_arc(m.kind, place(m.to), m.feed, slot.place(arc.center.x, arc.center.y), arc.ccw),
             None => b.push(m.kind, place(m.to), m.feed),
         }
     }
     Ok((b.finish(), strokes))
 }
 
-fn level_along_x(
-    slot: &Slot,
-    p: &TrochoidParams,
-    z: f64,
-    top: f64,
-    step: f64,
-) -> Result<(Toolpath, usize), GenError> {
+fn level_along_x(slot: &Slot, p: &TrochoidParams, z: f64, top: f64, step: f64) -> Result<(Toolpath, usize), GenError> {
     let (plan, open, plane) = strokes_of(slot, p, z, top, step)?;
     let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
     let heights = geometry(EmitHeights::new(p.clearance_z, top))?;
-    let mut path = geometry(emit_levels(
-        &[LevelPlan { plan: &open, plane }],
-        heights,
-        feeds,
-    ))?
-    .path;
+    let mut path = geometry(emit_levels(&[LevelPlan { plan: &open, plane }], heights, feeds))?.path;
     // The exit of the opening: the strokes go on from the floor.
     while path.moves.last().is_some_and(|m| m.to.z > z + 1e-9) {
         path.moves.pop();
@@ -412,20 +299,11 @@ fn level_along_x(
         return Err(refuse("is refused: the opening has no move"));
     };
     let hop = p.retract_z.filter(|h| *h >= top).unwrap_or(p.clearance_z);
-    let mut pen = Level {
-        b: PathBuilder::new(from),
-        p,
-        z,
-        hop,
-    };
+    let mut pen = Level { b: PathBuilder::new(from), p, z, hop };
     pen.strokes(&plan)?;
     pen.lap(slot);
     let end = pen.b.at();
-    pen.b.push(
-        MoveKind::Rapid,
-        Point3::new(end.x, end.y, p.clearance_z),
-        None,
-    );
+    pen.b.push(MoveKind::Rapid, Point3::new(end.x, end.y, p.clearance_z), None);
     path.moves.extend(pen.b.finish().moves);
     Ok((path, plan.strokes.strokes().len()))
 }
@@ -447,21 +325,14 @@ struct Found {
 
 /// [`trochoid_v2`] with `made` between the plan and its proofs: a law spoils
 /// the path there and reads the refusal.
-fn judged(
-    a: Point2,
-    b: Point2,
-    p: &TrochoidParams,
-    made: &dyn Fn(Toolpath) -> Toolpath,
-) -> Result<Toolpath, GenError> {
+fn judged(a: Point2, b: Point2, p: &TrochoidParams, made: &dyn Fn(Toolpath) -> Toolpath) -> Result<Toolpath, GenError> {
     p.validate()?;
     supported(p)?;
     let slot = Slot::new(a, b, p.tool_diameter * 0.5, p.band()?)?;
     let wall = slot.wall(END_CHORDS)?;
     let top = p.stock_top.map_or(p.top_z, |s| s.max(p.top_z));
     if p.clearance_z < top {
-        return Err(refuse(
-            "is refused: the clearance plane is below the top of the stock",
-        ));
+        return Err(refuse("is refused: the clearance plane is below the top of the stock"));
     }
     let zs = cut_levels_under(p.top_z, p.stock_top, p.bottom_z, p.stepdown)?;
     let Some(&first) = zs.first() else {
@@ -491,11 +362,7 @@ fn judged(
         path.notes.push(format!(
             "{V2_TROCHOIDAL_SLOT}: the forward step was cut from {:.3} to {step:.3} mm {}",
             p.step,
-            if found.by_limit {
-                "to hold the engagement limit"
-            } else {
-                "because the strokes find no way to turn back at a larger one"
-            }
+            if found.by_limit { "to hold the engagement limit" } else { "because the strokes find no way to turn back at a larger one" }
         ));
     }
     if p.smoothing > 0.0 {

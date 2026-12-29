@@ -15,12 +15,7 @@ use serde::ser::{self, Impossible, Serialize};
 /// (a map, as `#[serde(flatten)]` writes).
 pub(crate) fn keys<T: Serialize>(value: &T) -> Option<Vec<&'static str>> {
     let mut keys = Vec::new();
-    value
-        .serialize(Recorder {
-            keys: &mut keys,
-            depth: 0,
-        })
-        .ok()?;
+    value.serialize(Recorder { keys: &mut keys, depth: 0 }).ok()?;
     Some(keys)
 }
 
@@ -81,11 +76,7 @@ impl<'k> ser::Serializer for Recorder<'k> {
     fn serialize_some<T: ?Sized + Serialize>(self, _: &T) -> Result<(), Error> {
         refuse()
     }
-    fn serialize_newtype_struct<T: ?Sized + Serialize>(
-        self,
-        _: &'static str,
-        value: &T,
-    ) -> Result<(), Error> {
+    fn serialize_newtype_struct<T: ?Sized + Serialize>(self, _: &'static str, value: &T) -> Result<(), Error> {
         value.serialize(self)
     }
     fn serialize_newtype_variant<T: ?Sized + Serialize>(
@@ -98,21 +89,12 @@ impl<'k> ser::Serializer for Recorder<'k> {
         if self.depth > 0 {
             return refuse();
         }
-        value.serialize(Recorder {
-            keys: self.keys,
-            depth: 1,
-        })
+        value.serialize(Recorder { keys: self.keys, depth: 1 })
     }
     fn serialize_struct(self, _: &'static str, _: usize) -> Result<Self, Error> {
         Ok(self)
     }
-    fn serialize_struct_variant(
-        self,
-        _: &'static str,
-        _: u32,
-        _: &'static str,
-        _: usize,
-    ) -> Result<Self, Error> {
+    fn serialize_struct_variant(self, _: &'static str, _: u32, _: &'static str, _: usize) -> Result<Self, Error> {
         if self.depth > 0 {
             return refuse();
         }
@@ -123,11 +105,7 @@ impl<'k> ser::Serializer for Recorder<'k> {
 impl ser::SerializeStruct for Recorder<'_> {
     type Ok = ();
     type Error = Error;
-    fn serialize_field<T: ?Sized + Serialize>(
-        &mut self,
-        key: &'static str,
-        _: &T,
-    ) -> Result<(), Error> {
+    fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, _: &T) -> Result<(), Error> {
         self.keys.push(key);
         Ok(())
     }
@@ -143,11 +121,7 @@ impl ser::SerializeStruct for Recorder<'_> {
 impl ser::SerializeStructVariant for Recorder<'_> {
     type Ok = ();
     type Error = Error;
-    fn serialize_field<T: ?Sized + Serialize>(
-        &mut self,
-        key: &'static str,
-        _: &T,
-    ) -> Result<(), Error> {
+    fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, _: &T) -> Result<(), Error> {
         self.keys.push(key);
         Ok(())
     }

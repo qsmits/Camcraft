@@ -23,17 +23,10 @@ pub fn check_lead_angle(name: &str, kapr_deg: f64, ins: &InsertSpec) -> Result<(
         })
     };
     if !kapr_deg.is_finite() {
-        return Err(MillingError::NonFinite {
-            name: name.to_owned(),
-            what: "cutting edge angle",
-            value: kapr_deg,
-        });
+        return Err(MillingError::NonFinite { name: name.to_owned(), what: "cutting edge angle", value: kapr_deg });
     }
     if !(kapr_deg > 0.0 && kapr_deg <= 90.0) {
-        return Err(MillingError::BadLeadAngle {
-            name: name.to_owned(),
-            deg: kapr_deg,
-        });
+        return Err(MillingError::BadLeadAngle { name: name.to_owned(), deg: kapr_deg });
     }
     if ins.shape == InsertShape::R {
         return refuse("a round insert has no lead angle".to_owned());
@@ -80,14 +73,8 @@ mod tests {
             assert!(check_lead_angle("C", k, &se).is_ok(), "SE at {k}");
         }
         let e = check_lead_angle("C", 90.0, &se).expect_err("90 + 90 is exactly 180");
-        assert!(
-            matches!(e, MillingError::LeadAngleUnsupported { .. }),
-            "{e}"
-        );
-        assert!(
-            e.to_string().contains("'C'") && e.to_string().contains("180 or more"),
-            "{e}"
-        );
+        assert!(matches!(e, MillingError::LeadAngleUnsupported { .. }), "{e}");
+        assert!(e.to_string().contains("'C'") && e.to_string().contains("180 or more"), "{e}");
         // The shoulder insert APMT (cutting corner 85, obtuse 95): a 90 degree shoulder is valid.
         for k in [45.0, 85.5, 90.0] {
             assert!(check_lead_angle("C", k, &ap).is_ok(), "AP at {k}");
@@ -107,54 +94,26 @@ mod tests {
         ] {
             let ins = with_shape("builtin:insert:APMT113508", shape);
             for k in [45.0, 60.0, 75.0, 90.0] {
-                assert!(
-                    check_lead_angle("C", k, &ins).is_ok(),
-                    "{shape:?} ({corner}) at {k}"
-                );
+                assert!(check_lead_angle("C", k, &ins).is_ok(), "{shape:?} ({corner}) at {k}");
             }
         }
         // Wide cutting corners limit the angle: hexagon 120 (under 60), pentagon 108 (under 72), octagon 135 (under 45).
-        for (shape, limit) in [
-            (InsertShape::H, 60.0),
-            (InsertShape::P, 72.0),
-            (InsertShape::O, 45.0),
-        ] {
+        for (shape, limit) in [(InsertShape::H, 60.0), (InsertShape::P, 72.0), (InsertShape::O, 45.0)] {
             let ins = with_shape("builtin:insert:SEHT120408", shape);
-            assert!(
-                check_lead_angle("C", limit - 0.001, &ins).is_ok(),
-                "{shape:?} just under {limit}"
-            );
+            assert!(check_lead_angle("C", limit - 0.001, &ins).is_ok(), "{shape:?} just under {limit}");
             for k in [limit, limit + 0.001, 90.0] {
                 assert!(
-                    matches!(
-                        check_lead_angle("C", k, &ins),
-                        Err(MillingError::LeadAngleUnsupported { .. })
-                    ),
+                    matches!(check_lead_angle("C", k, &ins), Err(MillingError::LeadAngleUnsupported { .. })),
                     "{shape:?} at {k}"
                 );
             }
         }
         for k in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            assert!(
-                matches!(
-                    check_lead_angle("C", k, &se),
-                    Err(MillingError::NonFinite { .. })
-                ),
-                "{k}"
-            );
+            assert!(matches!(check_lead_angle("C", k, &se), Err(MillingError::NonFinite { .. })), "{k}");
         }
         for k in [0.0, -1.0, 90.0001, 1e300] {
-            assert!(
-                matches!(
-                    check_lead_angle("C", k, &se),
-                    Err(MillingError::BadLeadAngle { .. })
-                ),
-                "{k}"
-            );
+            assert!(matches!(check_lead_angle("C", k, &se), Err(MillingError::BadLeadAngle { .. })), "{k}");
         }
-        assert!(matches!(
-            check_lead_angle("C", 45.0, &rp),
-            Err(MillingError::LeadAngleUnsupported { .. })
-        ));
+        assert!(matches!(check_lead_angle("C", 45.0, &rp), Err(MillingError::LeadAngleUnsupported { .. })));
     }
 }

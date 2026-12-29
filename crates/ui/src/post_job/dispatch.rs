@@ -4,11 +4,11 @@
 use std::sync::{Arc, mpsc};
 
 use camcraft_app::document_copy::{DocumentPrint, Staged};
-use camcraft_app::post_run::{PostTarget, run_post};
+use camcraft_app::post_run::{run_post, PostTarget};
 use camcraft_app::posting;
 use camcraft_app::posting::job::{self, InWindow, Inputs, PostRequest};
 
-use super::{Asked, CHECKING, Queued, Route, Running, WAITING, count_read};
+use super::{Asked, Queued, Route, Running, CHECKING, WAITING, count_read};
 use crate::egui_app::post_dialog::PostDialogState;
 use crate::state::State;
 
@@ -83,13 +83,10 @@ impl State {
     }
 
     pub(super) fn fallback_post(&mut self, asked: Asked, cause: Option<&str>) {
-        let refusal =
-            job::early_refusal(&self.world, &asked.request).or_else(|| asked.inputs.verify().err());
+        let refusal = job::early_refusal(&self.world, &asked.request).or_else(|| asked.inputs.verify().err());
         let out = match refusal {
             Some(why) => self.show_post_error(asked.request, why),
-            None => asked
-                .inputs
-                .with_window_destinations(|| self.post_in_window(asked.request, cause)),
+            None => asked.inputs.with_window_destinations(|| self.post_in_window(asked.request, cause)),
         };
         self.end_post(asked.dialog, out);
     }
@@ -108,21 +105,11 @@ impl State {
         let watch = Arc::new(job::Watch::default());
         let shown = Arc::clone(&watch);
         // A send with no listener (Cancel) is dropped, by design.
-        let work = move || {
-            drop(tx.send(job::check_with_inputs(
-                staged, request, before, inputs, shown,
-            )))
-        };
+        let work = move || drop(tx.send(job::check_with_inputs(staged, request, before, inputs, shown)));
         match std::thread::Builder::new().name("post".into()).spawn(work) {
             Ok(worker) => {
                 *self.status = CHECKING.to_owned();
-                self.post_jobs.running = Some(Running {
-                    asked,
-                    rx,
-                    ready: None,
-                    worker,
-                    watch,
-                });
+                self.post_jobs.running = Some(Running { asked, rx, ready: None, worker, watch });
             }
             Err(e) => {
                 self.fallback_post(asked, Some(&format!("no worker could start: {e}")));
@@ -145,24 +132,18 @@ impl State {
                 self.show_program_post(path, result)
             }
             PostRequest::PerOp { dir, program } => {
-                let target = PostTarget::PerOp {
-                    dir: &dir,
-                    program: &program,
-                };
-                let result = run_post(&self.world, target, None, None)
-                    .and_then(|run| run.files.into_per_op().map_err(Into::into))
-                    .map(|files| {
-                        let left = posting::leftover_files(&dir, &program, &files);
-                        (files, left)
-                    });
+                let target = PostTarget::PerOp { dir: &dir, program: &program };
+                let result = run_post(&self.world, target, None, None).and_then(|run| run.files.into_per_op().map_err(Into::into)).map(|files| {
+                    let left = posting::leftover_files(&dir, &program, &files);
+                    (files, left)
+                });
                 self.show_per_op_post(dir, result)
             }
         };
         if let Some(cause) = cause {
             diag_warn!("the post ran in the window: {cause}");
             if out {
-                self.status
-                    .push_str(&format!("; the post ran in the window: {cause}"));
+                self.status.push_str(&format!("; the post ran in the window: {cause}"));
             }
         }
         out
@@ -172,14 +153,7 @@ impl State {
     /// whether a post is in work; then its result comes later.
     pub(crate) fn hold_post_dialog(&mut self) -> bool {
         let jobs = &mut self.post_jobs;
-        let Some(asked) = jobs
-            .running
-            .as_mut()
-            .map(|r| &mut r.asked)
-            .or(jobs.queued.as_mut().map(|q| &mut q.asked))
-        else {
-            return false;
-        };
+        let Some(asked) = jobs.running.as_mut().map(|r| &mut r.asked).or(jobs.queued.as_mut().map(|q| &mut q.asked)) else { return false };
         asked.dialog = self.post_dialog.take();
         true
     }
@@ -195,4 +169,5 @@ impl State {
             self.post_dialog = Some(dialog);
         }
     }
+
 }

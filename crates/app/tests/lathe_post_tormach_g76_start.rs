@@ -23,7 +23,7 @@ use camcraft_app::commands::SetPostOptions;
 use camcraft_app::post::{cnc, engine};
 use camcraft_app::posting;
 use camcraft_app::schema::PostOptions;
-use tormach_lathe_support::{CPS, g33s, g76, g76_world, post, program_with, thread_world};
+use tormach_lathe_support::{g33s, g76, g76_world, post, program_with, thread_world, CPS};
 
 const WHY: &str = "the start point is above material";
 
@@ -45,88 +45,46 @@ fn tormach_g76_refuses_by_name_when_the_start_point_is_inside_a_solid_bar() {
         // material. Each pass would rapid into the bar.
         let (world, mut history) = thread_world(inch);
         let records = posting::stream_records(&world).expect("generated");
-        assert!(
-            !start_in_air(&records),
-            "inch {inch}: the solid bar's start is not in free air"
-        );
+        assert!(!start_in_air(&records), "inch {inch}: the solid bar's start is not in free air");
         let (text, refused) = post(&world, &records, g76());
         assert!(
-            refused
-                .iter()
-                .any(|w| w.contains("G76 threading cycle refused - ")
-                    && w.contains(WHY)
-                    && w.contains("in front of the end face")
-                    && w.contains("relief groove wider than the insert")
-                    && w.contains("regenerate the operation")
-                    && w.contains("G33 passes")),
+            refused.iter().any(|w| w.contains("G76 threading cycle refused - ")
+                && w.contains(WHY)
+                && w.contains("in front of the end face")
+                && w.contains("relief groove wider than the insert")
+                && w.contains("regenerate the operation")
+                && w.contains("G33 passes")),
             "inch {inch}: {refused:?}"
         );
-        assert!(
-            !text.contains("G76 P"),
-            "inch {inch}: a refused cycle was written: {text}"
-        );
+        assert!(!text.contains("G76 P"), "inch {inch}: a refused cycle was written: {text}");
         // The in-app gate: refused by name, no file written.
-        history.execute(
-            &world,
-            SetPostOptions::new(&world, g76()).expect("G76 chosen"),
-        );
-        let path = std::env::temp_dir().join(format!(
-            "camcraft-2952-solid-{inch}-{}.nc",
-            std::process::id()
-        ));
+        history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76 chosen"));
+        let path = std::env::temp_dir().join(format!("camcraft-2952-solid-{inch}-{}.nc", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        let err = posting::post_setup(&world, &path)
-            .expect_err("the gate blocks a G76 that starts above material");
-        assert!(
-            err.contains("G76") && err.contains(WHY),
-            "inch {inch}: unexpected gate error: {err}"
-        );
-        assert!(
-            !path.exists(),
-            "inch {inch}: a refused post must write no file"
-        );
+        let err = posting::post_setup(&world, &path).expect_err("the gate blocks a G76 that starts above material");
+        assert!(err.contains("G76") && err.contains(WHY), "inch {inch}: unexpected gate error: {err}");
+        assert!(!path.exists(), "inch {inch}: a refused post must write no file");
     }
 }
 
 #[test]
 fn tormach_g76_posts_when_the_start_point_is_in_free_air_in_front_of_the_end_face() {
-    for (inch, start) in [
-        (
-            false,
-            "G0 X12.1\nG0 Z16\nG76 P2 Z8 I-0.1 J0.8 K2.4 R1 Q0 H0\n",
-        ),
-        (
-            true,
-            "G0 X0.4764\nG0 Z0.6299\nG76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0\n",
-        ),
-    ] {
+    for (inch, start) in [(false, "G0 X12.1\nG0 Z16\nG76 P2 Z8 I-0.1 J0.8 K2.4 R1 Q0 H0\n"),
+        (true, "G0 X0.4764\nG0 Z0.6299\nG76 P0.07874 Z0.315 I-0.004 J0.0315 K0.0944 R1 Q0 H0\n")]
+    {
         // The bar ends at its free end face z 14.693; the cycle starts at
         // z 16, so the insert's band [15.134, 16.866] is clear of it.
         let (world, mut history) = g76_world(inch);
         let records = posting::stream_records(&world).expect("generated");
-        assert!(
-            start_in_air(&records),
-            "inch {inch}: the start in front of the end face is in free air"
-        );
+        assert!(start_in_air(&records), "inch {inch}: the start in front of the end face is in free air");
         let text = program_with(&world, g76());
         assert!(text.contains(start), "inch {inch}: {text}");
-        history.execute(
-            &world,
-            SetPostOptions::new(&world, g76()).expect("G76 chosen"),
-        );
-        let path = std::env::temp_dir().join(format!(
-            "camcraft-2952-air-{inch}-{}.nc",
-            std::process::id()
-        ));
+        history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76 chosen"));
+        let path = std::env::temp_dir().join(format!("camcraft-2952-air-{inch}-{}.nc", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        let posted =
-            posting::post_setup(&world, &path).expect("a free-air G76 posts through the gate");
+        let posted = posting::post_setup(&world, &path).expect("a free-air G76 posts through the gate");
         let _ = std::fs::remove_file(&path);
-        assert!(
-            posted.program.contains(start),
-            "inch {inch}: {}",
-            posted.program
-        );
+        assert!(posted.program.contains(start), "inch {inch}: {}", posted.program);
     }
 }
 
@@ -149,22 +107,11 @@ fn tormach_g76_refuses_a_legacy_stream_without_the_air_word() {
     let (world, _history) = g76_world(false);
     let records = posting::stream_records(&world).expect("generated");
     let stream = cnc::serialize(&records);
-    assert!(
-        stream.contains(" AIR 1\n"),
-        "the free-air stream carries AIR 1:\n{stream}"
-    );
+    assert!(stream.contains(" AIR 1\n"), "the free-air stream carries AIR 1:\n{stream}");
     let legacy = stream.replace(" AIR 1\n", "\n");
-    let out = engine::run_with(
-        CPS,
-        &posting::machine_value(&world),
-        &legacy,
-        &posting::options_value(g76()),
-    )
-    .expect("runs");
+    let out = engine::run_with(CPS, &posting::machine_value(&world), &legacy, &posting::options_value(g76())).expect("runs");
     assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("G76 threading cycle refused") && w.contains(WHY)),
+        out.warnings.iter().any(|w| w.contains("G76 threading cycle refused") && w.contains(WHY)),
         "a legacy stream without AIR 1 must refuse G76: {:?}",
         out.warnings
     );

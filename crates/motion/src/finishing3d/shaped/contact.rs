@@ -82,9 +82,9 @@ use crate::machining2d::GenError;
 use crate::machining3d::material_above;
 
 use super::super::params::dirs;
-use super::ShapedTool;
-use super::merge::{MAX_STAGES, union_outlines};
+use super::merge::{union_outlines, MAX_STAGES};
 use super::outline::outlines_within;
+use super::ShapedTool;
 
 /// The radial growth (mm) of the region that is cut, over the cutter's
 /// own size.
@@ -136,11 +136,7 @@ pub(super) struct Parts {
 
 impl Scan {
     pub(super) fn new(tool: &ShapedTool) -> Self {
-        let dirs = if tool.corner > 0.0 {
-            dirs(tool.corner, SCAN_TOL)
-        } else {
-            Vec::new()
-        };
+        let dirs = if tool.corner > 0.0 { dirs(tool.corner, SCAN_TOL) } else { Vec::new() };
         Self { tool: *tool, dirs }
     }
 
@@ -152,11 +148,7 @@ impl Scan {
 
     pub(super) fn parts(&self, facets: &[Triangle], tip: f64) -> Result<Parts, GenError> {
         let overhead = material_above(facets, tip + self.tool.corner)?;
-        Ok(Parts {
-            tool: self.tool,
-            ball: self.ball(facets, tip)?,
-            overhead,
-        })
+        Ok(Parts { tool: self.tool, ball: self.ball(facets, tip)?, overhead })
     }
 
     /// The corner ball's region. It is empty for a flat tool.

@@ -31,8 +31,8 @@ use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::path_picks::{PathPicks, PickRole};
 use crate::sinker::SinkerParams;
-use crate::sinker_orbit::{Orbit, OrbitKind, chords_per_turn, on_disc, orbit_offsets};
-use crate::sinker_side::{SideBurn, side_burn_worn, side_refusal};
+use crate::sinker_orbit::{chords_per_turn, on_disc, orbit_offsets, Orbit, OrbitKind};
+use crate::sinker_side::{side_burn_worn, side_refusal, SideBurn};
 use crate::sinker_wear::SinkerWear;
 
 /// Slack under which a pick is "on" a position, mm.
@@ -61,23 +61,12 @@ impl OrbitEnds {
     pub fn note(&self) -> Option<String> {
         let mut parts = Vec::new();
         if let Some(a) = self.start {
-            parts.push(format!(
-                "starts at the start point's angle ({:.3} degrees from +X)",
-                a.to_degrees()
-            ));
+            parts.push(format!("starts at the start point's angle ({:.3} degrees from +X)", a.to_degrees()));
         }
         if let Some(a) = self.exit {
-            parts.push(format!(
-                "ends at the exit point's angle ({:.3} degrees from +X)",
-                a.to_degrees()
-            ));
+            parts.push(format!("ends at the exit point's angle ({:.3} degrees from +X)", a.to_degrees()));
         }
-        (!parts.is_empty()).then(|| {
-            format!(
-                "sinker orbit: {}; it returns to the burn position before the retract",
-                parts.join(" and ")
-            )
-        })
+        (!parts.is_empty()).then(|| format!("sinker orbit: {}; it returns to the burn position before the retract", parts.join(" and ")))
     }
 }
 
@@ -95,11 +84,7 @@ fn apart(a: f64, b: f64) -> f64 {
 /// straight plunge has no free start or exit), a pick on the burn
 /// position (no angle), and on a vector orbit a pick on no vector or an
 /// exit that the order from the start cannot end on.
-pub fn orbit_ends(
-    centre: (f64, f64),
-    orbit: Option<&Orbit>,
-    picks: &PathPicks,
-) -> Result<OrbitEnds, String> {
+pub fn orbit_ends(centre: (f64, f64), orbit: Option<&Orbit>, picks: &PathPicks) -> Result<OrbitEnds, String> {
     if picks.is_empty() {
         return Ok(OrbitEnds::default());
     }
@@ -185,11 +170,7 @@ fn ring(out: &mut Vec<(f64, f64)>, r: f64, n: u32, a0: f64, exit: Option<f64>) {
     let step = TAU / f64::from(n);
     let grid = |k: u64| {
         let k = (k % u64::from(n)) as u32;
-        if k == 0 {
-            (r, 0.0)
-        } else {
-            on_disc(r, TAU * f64::from(k) / f64::from(n), r)
-        }
+        if k == 0 { (r, 0.0) } else { on_disc(r, TAU * f64::from(k) / f64::from(n), r) }
     };
     let snap = |a: f64| {
         let k = (a / step).round();
@@ -208,11 +189,7 @@ fn ring(out: &mut Vec<(f64, f64)>, r: f64, n: u32, a0: f64, exit: Option<f64>) {
     if delta <= ON_ANGLE || TAU - delta <= ON_ANGLE {
         return;
     }
-    out.extend(
-        (first..first + u64::from(n))
-            .take_while(|k| *k as f64 * step - a0 < delta - ON_ANGLE)
-            .map(grid),
-    );
+    out.extend((first..first + u64::from(n)).take_while(|k| *k as f64 * step - a0 < delta - ON_ANGLE).map(grid));
     out.push(vertex(a1));
 }
 
@@ -235,11 +212,7 @@ pub fn orbit_offsets_between(o: &Orbit, ends: &OrbitEnds) -> Result<Vec<(f64, f6
         OrbitKind::Circular => ring(&mut out, r, n, a0, ends.exit),
         OrbitKind::Vector => {
             for k in vector_order(o, ends).map_err(GenError::Invalid)? {
-                out.push(if k == 0 {
-                    (r, 0.0)
-                } else {
-                    on_disc(r, TAU * f64::from(k) / f64::from(o.vectors), r)
-                });
+                out.push(if k == 0 { (r, 0.0) } else { on_disc(r, TAU * f64::from(k) / f64::from(o.vectors), r) });
                 out.push((0.0, 0.0));
             }
             return Ok(out);
@@ -307,9 +280,7 @@ pub fn side_ends(centre: (f64, f64), s: &SideBurn, picks: &PathPicks) -> Result<
     let (ux, uy) = s.direction.unit();
     let half = s.amount / 2.0;
     let end = |role: PickRole| -> Result<SideEnd, String> {
-        let Some(p) = picks.first(role) else {
-            return Ok(SideEnd::default());
-        };
+        let Some(p) = picks.first(role) else { return Ok(SideEnd::default()) };
         let t = (p.xy.x - centre.0) * ux + (p.xy.y - centre.1) * uy;
         if !t.is_finite() || (t - half).abs() <= ON_POINT {
             return Err(format!(
@@ -318,16 +289,9 @@ pub fn side_ends(centre: (f64, f64), s: &SideBurn, picks: &PathPicks) -> Result<
                 s.direction.word()
             ));
         }
-        Ok(if t > half {
-            SideEnd::Wall
-        } else {
-            SideEnd::BurnPosition
-        })
+        Ok(if t > half { SideEnd::Wall } else { SideEnd::BurnPosition })
     };
-    Ok(SideEnds {
-        start: end(PickRole::Start)?,
-        exit: end(PickRole::Exit)?,
-    })
+    Ok(SideEnds { start: end(PickRole::Start)?, exit: end(PickRole::Exit)? })
 }
 
 /// `sinker_side::side_burn_worn` under the picked ends: the plunge (its
@@ -338,43 +302,26 @@ pub fn side_ends(centre: (f64, f64), s: &SideBurn, picks: &PathPicks) -> Result<
 ///
 /// # Errors
 /// Every refusal of `side_burn_worn`.
-pub fn side_burn_between(
-    p: &SinkerParams,
-    s: &SideBurn,
-    w: &SinkerWear,
-    ends: &SideEnds,
-) -> Result<Toolpath, GenError> {
+pub fn side_burn_between(p: &SinkerParams, s: &SideBurn, w: &SinkerWear, ends: &SideEnds) -> Result<Toolpath, GenError> {
     // The plain side burn first: its doors refuse before a pick is read.
     let plain = side_burn_worn(p, s, w)?;
     if *ends == SideEnds::default() {
         return Ok(plain);
     }
     // Its feeds are the plunge layers, the move out and the move back.
-    let feeds: Vec<_> = plain
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .collect();
+    let feeds: Vec<_> = plain.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
     let Some(layers) = feeds.len().checked_sub(2).filter(|n| *n >= 1) else {
-        return Err(GenError::Invalid(
-            "sinker side burn: the side move has no plunge to start from".into(),
-        ));
+        return Err(GenError::Invalid("sinker side burn: the side move has no plunge to start from".into()));
     };
     let Some(tip) = feeds.get(layers).map(|m| m.to.z) else {
-        return Err(GenError::Invalid(
-            "sinker side burn: the side move has no tip height".into(),
-        ));
+        return Err(GenError::Invalid("sinker side burn: the side move has no tip height".into()));
     };
     let (ux, uy) = s.direction.unit();
     let at = |e: SideEnd| match e {
         SideEnd::BurnPosition => (p.x, p.y),
         SideEnd::Wall => (p.x + ux * s.amount, p.y + uy * s.amount),
     };
-    let other = if ends.start == SideEnd::Wall {
-        SideEnd::BurnPosition
-    } else {
-        SideEnd::Wall
-    };
+    let other = if ends.start == SideEnd::Wall { SideEnd::BurnPosition } else { SideEnd::Wall };
     let ((sx, sy), (ox, oy), (ex, ey)) = (at(ends.start), at(other), at(ends.exit));
     let mut b = PathBuilder::approached(Point3::new(sx, sy, p.approach_z));
     for m in feeds.iter().take(layers) {

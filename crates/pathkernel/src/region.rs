@@ -14,10 +14,9 @@ use crate::verdict::{Refusal, Stage};
 use crate::{Loop, Region, finite, region_finite};
 
 pub use crate::region_build::{
-    BAD_LEAVE, EMPTY_MATERIAL, NEEDS_STOCK, OFF_STOCK, OPEN_NEEDS_SIDE, REGION_GEOMETRY,
-    REGION_GEOMETRY_INVALID, region,
+    BAD_LEAVE, EMPTY_MATERIAL, NEEDS_STOCK, OFF_STOCK, OPEN_NEEDS_SIDE, REGION_GEOMETRY, REGION_GEOMETRY_INVALID, region,
 };
-pub use crate::region_check::{NOT_A_PARTITION, NOT_ORIENTED};
+pub use crate::region_check::{NOT_ORIENTED, NOT_A_PARTITION};
 
 /// The side of the selection's closed chains where the material to cut
 /// is: `Inside` cuts the area that the chains enclose (a pocket, a bore,
@@ -42,26 +41,15 @@ pub struct Bounds {
 
 /// Refusal reason: bounds whose top is below the bottom, or a value that is
 /// not finite.
-pub const BAD_BOUNDS: &str =
-    "the bounds need a finite top at or above a finite bottom, and finite areas";
+pub const BAD_BOUNDS: &str = "the bounds need a finite top at or above a finite bottom, and finite areas";
 
 impl Bounds {
-    pub fn new(
-        stock: Option<Region>,
-        keep_out: Region,
-        top: f64,
-        bottom: f64,
-    ) -> Result<Self, Refusal> {
+    pub fn new(stock: Option<Region>, keep_out: Region, top: f64, bottom: f64) -> Result<Self, Refusal> {
         let areas_ok = stock.as_ref().is_none_or(region_finite) && region_finite(&keep_out);
         if !finite(&[top, bottom]) || top < bottom || !areas_ok {
             return Err(Refusal::new(Stage::Region, BAD_BOUNDS));
         }
-        Ok(Self {
-            stock,
-            keep_out,
-            top,
-            bottom,
-        })
+        Ok(Self { stock, keep_out, top, bottom })
     }
     #[must_use]
     pub fn stock(&self) -> Option<&Region> {
@@ -163,26 +151,18 @@ impl PlanarRegion {
         keep_out: Region,
         tool: ToolShape,
     ) -> Result<Self, Refusal> {
-        let edges_finite = part_walls
-            .iter()
-            .chain(&stock_edge)
-            .all(|l| l.points().iter().all(|p| finite(&[p.x, p.y])));
+        let edges_finite = part_walls.iter().chain(&stock_edge).all(|l| l.points().iter().all(|p| finite(&[p.x, p.y])));
         if !edges_finite || ![&center, &air, &keep_out].iter().all(|r| region_finite(r)) {
             return Err(Refusal::new(Stage::Region, NOT_FINITE));
         }
         let area = center.area();
         if center.is_empty() || !area.is_finite() || area <= 0.0 {
-            return Err(Refusal::new(Stage::Region, EMPTY_CENTER)
-                .fix("use a smaller tool or a larger selection"));
+            return Err(Refusal::new(Stage::Region, EMPTY_CENTER).fix("use a smaller tool or a larger selection"));
         }
         if part_walls.is_empty() && stock_edge.is_empty() {
             return Err(Refusal::new(Stage::Region, NO_EDGE));
         }
-        if part_walls
-            .iter()
-            .chain(&stock_edge)
-            .any(|l| !l.area().is_finite() || l.area().abs() <= 0.0)
-        {
+        if part_walls.iter().chain(&stock_edge).any(|l| !l.area().is_finite() || l.area().abs() <= 0.0) {
             return Err(Refusal::new(Stage::Region, FLAT_EDGE));
         }
         if let Some(p) = oriented(&center) {
@@ -191,17 +171,7 @@ impl PlanarRegion {
         if let Some(p) = partition(&center, &part_walls, &stock_edge) {
             return Err(Refusal::new(Stage::Region, NOT_A_PARTITION).at(p));
         }
-        Ok(Self {
-            plane,
-            center,
-            material,
-            part_walls,
-            stock_edge,
-            air,
-            keep_out,
-            tool,
-            part_zone: Region::empty(),
-        })
+        Ok(Self { plane, center, material, part_walls, stock_edge, air, keep_out, tool, part_zone: Region::empty() })
     }
     /// This region with its part zone: the part grown by the tool radius
     /// plus the stock to leave, where no tool centre may stand. The region

@@ -9,14 +9,13 @@
 #[path = "project_roundtrip/model_groups.rs"]
 mod model_groups;
 // #5985: shared geometry rows and their version step.
-#[path = "project_roundtrip/floor_stock.rs"]
-mod floor_stock;
-#[path = "project_roundtrip/model_duplicates.rs"]
-mod model_duplicates;
-#[path = "project_roundtrip/row_checks.rs"]
-mod row_checks;
 #[path = "project_roundtrip/shared_geometry.rs"]
 mod shared_geometry;
+#[path = "project_roundtrip/model_duplicates.rs"]
+mod model_duplicates;
+#[path = "project_roundtrip/floor_stock.rs"] mod floor_stock;
+#[path = "project_roundtrip/row_checks.rs"]
+mod row_checks;
 // #4303: the 2D Contour finish records and their conditional version step.
 #[path = "project_roundtrip/contour_finish.rs"]
 mod contour_finish;
@@ -38,8 +37,7 @@ mod post_lattice_tie;
 // #5574: compact JSON + gzip-compressed toolpath cache round trip and error pins.
 #[path = "project_roundtrip/cache_compression.rs"]
 mod cache_compression;
-#[path = "project_roundtrip/rotary_flow_lead.rs"]
-mod rotary_flow_lead; // #6762 part 1b: the Rotary Flow lead key.
+#[path = "project_roundtrip/rotary_flow_lead.rs"] mod rotary_flow_lead; // #6762 part 1b: the Rotary Flow lead key.
 // #6462: the Rotary Guided arm's file grammar.
 #[path = "project_roundtrip/rotary_guided.rs"]
 mod rotary_guided;
@@ -58,23 +56,20 @@ use camcraft_app::commands::{
     SetWcsOrigin,
 };
 use camcraft_app::geometry::feature;
-use camcraft_app::geometry::{IDENTITY_Q, Point3, cube, cylinder};
 use camcraft_app::machine;
-use camcraft_app::machining2d::{Lead, PocketStrategy, Side};
-use camcraft_app::model;
-use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
-use camcraft_app::project::{self, ProjectError};
-use camcraft_app::schema::Location;
 use camcraft_app::setup;
+use camcraft_app::machining2d::{Lead, PocketStrategy, Side};
+use camcraft_app::operation::{self, FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
+use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::geometry::{IDENTITY_Q, cube, cylinder, Point3};
+use camcraft_app::model;
+use camcraft_app::project::{self, ProjectError};
 use camcraft_app::world::new_world;
 
 fn tmp_path(tag: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft_proj_{tag}_{}.camproj",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft_proj_{tag}_{}.camproj", std::process::id()))
 }
 
 fn populated_world() -> flecs_ecs::prelude::World {
@@ -213,11 +208,7 @@ fn rotation_survives_round_trip() {
     let path = tmp_path("rot");
     let world = new_world();
     let e = model::spawn(&world, "tilt");
-    model::set_facets(
-        &world,
-        &e,
-        cube(Point3::ZERO, Point3::new(1.0, 1.0, 1.0)).facets,
-    );
+    model::set_facets(&world, &e, cube(Point3::ZERO, Point3::new(1.0, 1.0, 1.0)).facets);
     model::set_transform(
         &world,
         &e,
@@ -246,15 +237,8 @@ fn garbage_rotation_is_refused_by_name() {
     let text = r#"{"version": 2, "entities": [{"name": "g", "translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 0.0]}]}"#;
     let world = new_world();
     let err = project::open(&world, text).expect_err("a zero-norm rotation must not load");
-    assert!(
-        err.to_string()
-            .contains("'g' has a non-finite or degenerate placement"),
-        "{err}"
-    );
-    assert!(
-        model::find_by_name(&world, "g").is_none(),
-        "nothing was written"
-    );
+    assert!(err.to_string().contains("'g' has a non-finite or degenerate placement"), "{err}");
+    assert!(model::find_by_name(&world, "g").is_none(), "nothing was written");
 }
 
 #[test]
@@ -273,7 +257,7 @@ fn corrupt_project_is_a_clean_error() {
 // The located-at helper lives in its own file (the 400-line law).
 #[path = "project_roundtrip/at_location.rs"]
 mod at_location;
-use at_location::at;
+use at_location::{at};
 
 #[test]
 fn stock_and_wcs_round_trip() {
@@ -285,14 +269,9 @@ fn stock_and_wcs_round_trip() {
         dy: 60.0,
         dz: 30.0,
     };
-    history.execute(
-        &world,
-        SetStock::new(&world, boxy.clone(), at(1.0, 2.0, -1.0)).unwrap(),
-    );
-    history.execute(
-        &world,
-        SetWcsOrigin::new(&world, at(12.5, -3.0, 0.5)).unwrap(),
-    );
+    history.execute(&world, SetStock::new(&world, boxy.clone(), at(1.0, 2.0, -1.0)).unwrap());
+    history
+        .execute(&world, SetWcsOrigin::new(&world, at(12.5, -3.0, 0.5)).unwrap());
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
 
@@ -347,9 +326,7 @@ fn from_model_stock_round_trips_through_facets() {
         &world,
         SetStock::new(
             &world,
-            StockShape::FromModel {
-                source: "src".into(),
-            },
+            StockShape::FromModel { source: "src".into() },
             Location::default(),
         )
         .unwrap(),
@@ -439,12 +416,7 @@ fn tools_and_generated_operations_round_trip() {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face {
-                floor_stock: 0.0,
-                holes: Default::default(),
-                tilt: None,
-                blend_turns: false,
-                blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(19.5),
@@ -458,10 +430,8 @@ fn tools_and_generated_operations_round_trip() {
         )
         .expect("create op"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    history
+        .execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
 
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
@@ -472,10 +442,7 @@ fn tools_and_generated_operations_round_trip() {
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
     assert_eq!(first, second, "CAM round-trip must be byte-identical");
-    assert!(
-        first.contains("\"tool\"") && first.contains("\"operation\""),
-        "the v3 payloads are in the file: {first}"
-    );
+    assert!(first.contains("\"tool\"") && first.contains("\"operation\""), "the v3 payloads are in the file: {first}");
 
     let names: Vec<String> = project::collect(&world2)
         .entities
@@ -487,10 +454,7 @@ fn tools_and_generated_operations_round_trip() {
     // The tool is the catalog definition again, and it is not geometry.
     let tool = model::find_by_name(&world2, "EM-0400-2FL").expect("tool loaded");
     assert!(model::is_tool(&world2, &tool));
-    assert_eq!(
-        model::tool_of(&world2, &tool),
-        Some(catalog_tool("EM-0400-2FL"))
-    );
+    assert_eq!(model::tool_of(&world2, &tool), Some(catalog_tool("EM-0400-2FL")));
     assert_eq!(model::facets_of(&world2, &tool), None);
 
     // The operation component - including the stamp the cache was taken
@@ -515,11 +479,7 @@ fn tools_and_generated_operations_round_trip() {
 
     // No operation leaked geometry or a stock definition either.
     let file = project::collect(&world2);
-    let op_dto = file
-        .entities
-        .iter()
-        .find(|e| e.name == "Face1")
-        .expect("op dto");
+    let op_dto = file.entities.iter().find(|e| e.name == "Face1").expect("op dto");
     assert!(op_dto.operation.is_some() && op_dto.tool.is_none() && op_dto.facets.is_none());
 }
 
@@ -554,9 +514,7 @@ fn arc_move_round_trips() {
             "Skin1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Contour {
-                floor_stock: 0.0,
-                tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(20.0),
                 retract_z: Height::fixed(15.0),
@@ -574,8 +532,7 @@ fn arc_move_round_trips() {
                 tab_height: 0.0,
                 entry: camcraft_app::machining3d::Entry3D::Plunge,
                 helix_radius: 1.0,
-                blend_turns: false,
-                blend_radius: None,
+                blend_turns: false, blend_radius: None,
                 links: camcraft_app::links::Links::PLANAR,
                 chain_overrides: Vec::new(),
                 finish: None,
@@ -585,23 +542,14 @@ fn arc_move_round_trips() {
         )
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Skin1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Skin1").expect("generate"));
     let src = model::find_by_name(&world, "Skin1").expect("op");
     let before = model::toolpath_of(&world, &src).expect("cache").path;
-    assert!(
-        before.has_arcs(),
-        "a 32-gon wall at tol 0.1 contours to arcs"
-    );
+    assert!(before.has_arcs(), "a 32-gon wall at tol 0.1 contours to arcs");
 
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
-    assert!(
-        first.contains("\"arc\""),
-        "the arc payload is in the file: {first}"
-    );
+    assert!(first.contains("\"arc\""), "the arc payload is in the file: {first}");
 
     let world2 = new_world();
     project::load(&world2, &path).expect("load");
@@ -612,10 +560,7 @@ fn arc_move_round_trips() {
 
     let dst = model::find_by_name(&world2, "Skin1").expect("op loaded");
     let after = model::toolpath_of(&world2, &dst).expect("cache").path;
-    assert_eq!(
-        after, before,
-        "arcs survive exactly - centers, sense, endpoints"
-    );
+    assert_eq!(after, before, "arcs survive exactly - centers, sense, endpoints");
     assert_eq!(after.arc_count(), before.arc_count());
 }
 
@@ -634,11 +579,7 @@ fn a_stated_pose_round_trips_verbatim() {
         &world,
         SetStock::new(
             &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 40.0,
-                dz: 10.0,
-            },
+            StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 },
             Location::default(),
         )
         .expect("stock"),
@@ -654,12 +595,7 @@ fn a_stated_pose_round_trips_verbatim() {
             "Face1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Face {
-                floor_stock: 0.0,
-                holes: Default::default(),
-                tilt: None,
-                blend_turns: false,
-                blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 4.0,
                 clearance_z: Height::fixed(15.0),
                 cut_z: Height::fixed(9.0),
@@ -673,18 +609,12 @@ fn a_stated_pose_round_trips_verbatim() {
         )
         .expect("face"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     let clean = {
         project::save(&world, &path).expect("save clean");
         std::fs::read_to_string(&path).expect("read")
     };
-    assert!(
-        !clean.contains("\"axis\""),
-        "a prismatic cache writes no pose key"
-    );
+    assert!(!clean.contains("\"axis\""), "a prismatic cache writes no pose key");
 
     // Lean one move 45 degrees about - the raw 45° pair has off-lattice
     // tails on purpose, so a snap or a re-normalization would show.
@@ -696,10 +626,7 @@ fn a_stated_pose_round_trips_verbatim() {
     e.entity_view(&world).set(t);
     project::save(&world, &path).expect("save tilted");
     let first = std::fs::read_to_string(&path).expect("read");
-    assert!(
-        first.contains("\"axis\""),
-        "the pose key rides the move: {first}"
-    );
+    assert!(first.contains("\"axis\""), "the pose key rides the move: {first}");
 
     let world2 = new_world();
     project::load(&world2, &path).expect("load");
@@ -715,10 +642,7 @@ fn a_stated_pose_round_trips_verbatim() {
         Some(raw),
         "the file's numbers are the law, and they are the session's bits"
     );
-    assert!(
-        after.moves[0].axis.is_none(),
-        "the unleaned moves stay unleaned"
-    );
+    assert!(after.moves[0].axis.is_none(), "the unleaned moves stay unleaned");
 }
 
 #[test]
@@ -805,7 +729,10 @@ fn corrupt_tool_and_operation_fields_are_refused() {
     for text in cases {
         let world = new_world();
         assert!(
-            matches!(project::open(&world, &text), Err(ProjectError::Corrupt(_))),
+            matches!(
+                project::open(&world, &text),
+                Err(ProjectError::Corrupt(_))
+            ),
             "must refuse: {text}"
         );
         assert!(
@@ -901,10 +828,7 @@ fn v4_file_migrates_to_v5() {
         "the pick survives the step-up intact"
     );
     let op2 = model::find_by_name(&world, "Op2").expect("op2");
-    let p = match model::operation_of(&world, &op2)
-        .expect("op2 params")
-        .params
-    {
+    let p = match model::operation_of(&world, &op2).expect("op2 params").params {
         OpParams::Pocket { strategy, .. } => strategy,
         ref other => panic!("pocket params expected, got {other:?}"),
     };
@@ -921,10 +845,7 @@ fn v4_file_migrates_to_v5() {
     // The declared shapes stay unwritten while unused: a migrated file
     // must not grow keys a v4 build could not read past the version.
     for absent in ["\"retract_z\"", "\"patch\"", "\"arc\""] {
-        assert!(
-            !saved.contains(absent),
-            "v5 default must not be serialized: {absent}"
-        );
+        assert!(!saved.contains(absent), "v5 default must not be serialized: {absent}");
     }
 }
 
@@ -949,26 +870,12 @@ fn pocket_entry_family_is_a_step_up_on_the_wire() {
     project::open(&world, plain).expect("a pre-H pocket file must read verbatim");
     let e = model::find_by_name(&world, "Op1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Pocket {
-        entry,
-        helix_radius,
-        optimal_load,
-        ..
-    } = &o.params
-    else {
+    let OpParams::Pocket { entry, helix_radius, optimal_load, .. } = &o.params else {
         panic!("pocket params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        *entry,
-        camcraft_app::machining3d::Entry3D::Plunge,
-        "absent means the dive"
-    );
+    assert_eq!(*entry, camcraft_app::machining3d::Entry3D::Plunge, "absent means the dive");
     assert_eq!(*helix_radius, 1.0, "absent means the seed's lead radius");
-    assert_eq!(
-        *optimal_load,
-        camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
-        "absent means the law's 45 degrees, as a load"
-    );
+    assert_eq!(*optimal_load, camcraft_app::load::DEFAULT_OPTIMAL_LOAD, "absent means the law's 45 degrees, as a load");
 
     // The explicit shape on a pre-v64 Pocket with Adaptive migrates on open to
     // Adaptive2D (Spiral), carrying entry, helix_radius, and engagement load (#1517).
@@ -978,25 +885,13 @@ fn pocket_entry_family_is_a_step_up_on_the_wire() {
     project::open(&world2, &text).expect("the grown pocket grammar must read and migrate");
     let e2 = model::find_by_name(&world2, "Op1").expect("op");
     let o2 = model::operation_of(&world2, &e2).expect("operation");
-    let OpParams::Adaptive2D {
-        entry,
-        helix_radius,
-        optimal_load,
-        ..
-    } = &o2.params
-    else {
-        panic!(
-            "adaptive2d params expected after migration, got {:?}",
-            o2.params
-        );
+    let OpParams::Adaptive2D { entry, helix_radius, optimal_load, .. } = &o2.params else {
+        panic!("adaptive2d params expected after migration, got {:?}", o2.params);
     };
     assert_eq!(*entry, camcraft_app::machining3d::Entry3D::Helix);
     assert_eq!(*helix_radius, 2.5);
     // M11.4 B: the legacy degree word converts exactly on load.
-    assert_eq!(
-        optimal_load.to_bits(),
-        camcraft_app::load::load_of_degrees(30.0).to_bits()
-    );
+    assert_eq!(optimal_load.to_bits(), camcraft_app::load::load_of_degrees(30.0).to_bits());
 
     // Write-parse-write is a fixed point, and the entry tag is snake_case.
     let path = tmp_path("hentry");
@@ -1007,10 +902,7 @@ fn pocket_entry_family_is_a_step_up_on_the_wire() {
     project::save(&world3, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the grown pocket shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the grown pocket shape round-trips byte-identically");
     assert!(first.contains("\"entry\": \"helix\""), "{first}");
     assert!(first.contains("\"helix_radius\": 2.5"), "{first}");
 
@@ -1046,19 +938,10 @@ fn slot_entry_family_is_a_step_up_on_the_wire() {
     project::open(&world, plain).expect("a pre-C slot file must read verbatim");
     let e = model::find_by_name(&world, "Op1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Slot {
-        entry,
-        helix_radius,
-        ..
-    } = &o.params
-    else {
+    let OpParams::Slot { entry, helix_radius, .. } = &o.params else {
         panic!("slot params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        *entry,
-        camcraft_app::machining3d::Entry3D::Plunge,
-        "absent means the dive"
-    );
+    assert_eq!(*entry, camcraft_app::machining3d::Entry3D::Plunge, "absent means the dive");
     assert_eq!(*helix_radius, 1.0, "absent means the seed's lead radius");
 
     // The explicit shape, hand-written so the tags are pinned.
@@ -1070,12 +953,7 @@ fn slot_entry_family_is_a_step_up_on_the_wire() {
     project::open(&world2, &text).expect("the grown slot grammar must read");
     let e2 = model::find_by_name(&world2, "Op1").expect("op");
     let o2 = model::operation_of(&world2, &e2).expect("operation");
-    let OpParams::Slot {
-        entry,
-        helix_radius,
-        ..
-    } = &o2.params
-    else {
+    let OpParams::Slot { entry, helix_radius, .. } = &o2.params else {
         panic!("slot params expected, got {:?}", o2.params);
     };
     assert_eq!(*entry, camcraft_app::machining3d::Entry3D::Helix);
@@ -1090,10 +968,7 @@ fn slot_entry_family_is_a_step_up_on_the_wire() {
     project::save(&world3, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the grown slot shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the grown slot shape round-trips byte-identically");
     assert!(first.contains("\"entry\": \"helix\""), "{first}");
     assert!(first.contains("\"helix_radius\": 2.5"), "{first}");
 
@@ -1137,12 +1012,7 @@ fn v5_roundtrips_retract_and_auto() {
             "Pocket1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Pocket {
-                floor_stock: 0.0,
-                pass_start: Default::default(),
-                rest: None,
-                blend_radius: None,
-                tilt: None,
+            OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None, blend_radius: None, tilt: None,
                 links: camcraft_app::links::Links::PLANAR,
                 stepover: 1.0,
                 stock_to_leave: 0.0,
@@ -1172,8 +1042,7 @@ fn v5_roundtrips_retract_and_auto() {
             "Trace1",
             "EM-0400-2FL",
             SrcRef::Stock,
-            OpParams::Trace {
-                tilt: None,
+            OpParams::Trace { tilt: None,
                 clearance_z: Height::fixed(25.0),
                 retract_z: Some(Height::fixed(23.0)),
                 top_z: Height::fixed(20.0),
@@ -1182,8 +1051,7 @@ fn v5_roundtrips_retract_and_auto() {
                 feed: 1200.0,
                 plunge_feed: 300.0,
                 climb: true,
-                picks: Default::default(),
-                edge: None,
+                picks: Default::default(), edge: None,
             },
         )
         .expect("trace"),
@@ -1191,14 +1059,8 @@ fn v5_roundtrips_retract_and_auto() {
 
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
-    assert!(
-        first.contains("\"retract_z\""),
-        "the set hop plane is in the file"
-    );
-    assert!(
-        first.contains("\"auto\""),
-        "the Auto choice is stored (resolution is not)"
-    );
+    assert!(first.contains("\"retract_z\""), "the set hop plane is in the file");
+    assert!(first.contains("\"auto\""), "the Auto choice is stored (resolution is not)");
 
     let world2 = new_world();
     project::load(&world2, &path).expect("load");
@@ -1214,16 +1076,8 @@ fn v5_roundtrips_retract_and_auto() {
             strategy,
             ..
         } => {
-            assert_eq!(
-                retract_z,
-                Some(Height::fixed(22.0)),
-                "the hop plane survives exactly"
-            );
-            assert_eq!(
-                strategy,
-                PocketStrategy::Auto,
-                "the choice survives exactly"
-            );
+            assert_eq!(retract_z, Some(Height::fixed(22.0)), "the hop plane survives exactly");
+            assert_eq!(strategy, PocketStrategy::Auto, "the choice survives exactly");
         }
         ref other => panic!("pocket params expected, got {other:?}"),
     }
@@ -1268,12 +1122,7 @@ fn patch_selection_round_trips() {
                 entity: "boss".into(),
                 feature: FeatureSel::Patch(pid),
             }]),
-            OpParams::Face {
-                floor_stock: 0.0,
-                holes: Default::default(),
-                tilt: None,
-                blend_turns: false,
-                blend_radius: None,
+            OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
                 stepover: 3.0,
                 clearance_z: Height::fixed(25.0),
                 cut_z: Height::fixed(4.5),
@@ -1287,24 +1136,14 @@ fn patch_selection_round_trips() {
         )
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Boss1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Boss1").expect("generate"));
     let src_op = model::find_by_name(&world, "Boss1").expect("op");
     let o = model::operation_of(&world, &src_op).expect("operation");
-    assert_eq!(
-        operation::status_of(&world, &src_op),
-        OpStatus::Ok,
-        "generated first"
-    );
+    assert_eq!(operation::status_of(&world, &src_op), OpStatus::Ok, "generated first");
 
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
-    assert!(
-        first.contains("\"patch\""),
-        "the wall pick is in the file: {first}"
-    );
+    assert!(first.contains("\"patch\""), "the wall pick is in the file: {first}");
 
     let world2 = new_world();
     project::load(&world2, &path).expect("load");
@@ -1351,16 +1190,15 @@ fn a_selection_round_trips_and_stays_ok() {
     let run = feature::chains(&f)
         .into_iter()
         .find(|c| {
-            !c.closed && {
-                let p = feature::chain_points(&f, c);
-                p.len() >= 2 && (p[0][0] != p[1][0] || p[0][1] != p[1][1])
-            }
+            !c.closed
+                && {
+                    let p = feature::chain_points(&f, c);
+                    p.len() >= 2 && (p[0][0] != p[1][0] || p[0][1] != p[1][1])
+                }
         })
         .map(|c| c.id)
         .expect("a horizontal rim edge");
-    let params = OpParams::Contour {
-        floor_stock: 0.0,
-        tilt: None,
+    let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
         retract_z: Height::fixed(8.0),
@@ -1378,8 +1216,7 @@ fn a_selection_round_trips_and_stays_ok() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -1406,24 +1243,15 @@ fn a_selection_round_trips_and_stays_ok() {
         )
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Pick1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Pick1").expect("generate"));
     let src_op = model::find_by_name(&world, "Pick1").expect("op");
     let o = model::operation_of(&world, &src_op).expect("operation");
-    assert_eq!(
-        operation::status_of(&world, &src_op),
-        OpStatus::Ok,
-        "generated first"
-    );
+    assert_eq!(operation::status_of(&world, &src_op), OpStatus::Ok, "generated first");
 
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
     assert!(
-        first.contains("\"selection\"")
-            && first.contains("\"face\"")
-            && first.contains("\"chain\""),
+        first.contains("\"selection\"") && first.contains("\"face\"") && first.contains("\"chain\""),
         "the pick list is in the file verbatim: {first}"
     );
 
@@ -1432,10 +1260,7 @@ fn a_selection_round_trips_and_stays_ok() {
     project::save(&world2, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "a picked project round-trips byte-identically"
-    );
+    assert_eq!(first, second, "a picked project round-trips byte-identically");
 
     let dst_op = model::find_by_name(&world2, "Pick1").expect("op loaded");
     let p = model::operation_of(&world2, &dst_op).expect("operation");
@@ -1443,11 +1268,7 @@ fn a_selection_round_trips_and_stays_ok() {
     // The cache replays against features recomputed from the same facets -
     // stable ids earn their name here: Ok, not Stale.
     assert_eq!(p.stamp, o.stamp);
-    assert_eq!(
-        operation::status_of(&world2, &dst_op),
-        OpStatus::Ok,
-        "a loaded pick is still honest"
-    );
+    assert_eq!(operation::status_of(&world2, &dst_op), OpStatus::Ok, "a loaded pick is still honest");
     assert_eq!(
         operation::chains_of(&world2, &p).len(),
         operation::chains_of(&world, &o).len(),
@@ -1573,18 +1394,11 @@ fn contour_entry_family_is_a_step_up_on_the_wire() {
     let OpParams::Contour { entry, .. } = &o3.params else {
         panic!("contour params expected");
     };
-    assert_eq!(
-        *entry,
-        camcraft_app::machining3d::Entry3D::Helix,
-        "reload keeps the arm"
-    );
+    assert_eq!(*entry, camcraft_app::machining3d::Entry3D::Helix, "reload keeps the arm");
     project::save(&world3, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the entry shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the entry shape round-trips byte-identically");
 }
 
 #[test]
@@ -1611,11 +1425,7 @@ fn v8_file_steps_to_v9() {
     let OpParams::Contour { lead, .. } = &o.params else {
         panic!("contour params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        *lead,
-        Lead::Arc { radius: 3.0 },
-        "an arc lead reads verbatim"
-    );
+    assert_eq!(*lead, Lead::Arc { radius: 3.0 }, "an arc lead reads verbatim");
 
     let path = tmp_path("v9");
     project::save(&world, &path).expect("save");
@@ -1723,7 +1533,10 @@ fn drill_params_and_cycle_cache_round_trip_and_a_stray_cycle_is_refused() {
     let e = model::find_by_name(&world, "D1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
     let OpParams::Drill {
-        cycle, peck, holes, ..
+        cycle,
+        peck,
+        holes,
+        ..
     } = &o.params
     else {
         panic!("drill params expected, got {:?}", o.params);
@@ -1732,10 +1545,7 @@ fn drill_params_and_cycle_cache_round_trip_and_a_stray_cycle_is_refused() {
     assert_eq!(*peck, 6.0);
     assert_eq!(holes.len(), 2);
     assert_eq!((holes[1].xy.x, holes[1].xy.y), (20.0, 15.5));
-    assert!(
-        holes[1].through && !holes[0].through,
-        "through reads verbatim"
-    );
+    assert!(holes[1].through && !holes[0].through, "through reads verbatim");
 
     // Save, reload, save again: every float the file carries is a fixed
     // point of write-parse, so the drill shape must be byte-stable too.
@@ -1747,10 +1557,7 @@ fn drill_params_and_cycle_cache_round_trip_and_a_stray_cycle_is_refused() {
     project::save(&world2, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the drill shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the drill shape round-trips byte-identically");
     assert!(first.contains("\"drill\"") && first.contains("\"cycles\""));
 
     // Prime Directive: a cycle pointing past the end of its chain is a
@@ -1768,10 +1575,7 @@ fn drill_params_and_cycle_cache_round_trip_and_a_stray_cycle_is_refused() {
     let bad_hole = text.replace("\"floor_z\": -5.0", "\"floor_z\": 12.0");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &bad_hole),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &bad_hole), Err(ProjectError::Corrupt(_))),
         "must refuse a hole whose floor is above its entry"
     );
 }
@@ -1874,16 +1678,10 @@ fn v10_file_steps_to_v11_and_the_pocket3d_grammar_round_trips() {
     project::save(&world2, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the pocket3d shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the pocket3d shape round-trips byte-identically");
     assert!(first.contains("\"pocket3d\""), "{first}");
     assert!(first.contains("\"entry\": \"helix\""), "{first}");
-    assert!(
-        !first.contains("footprint"),
-        "the silhouette is never on the wire"
-    );
+    assert!(!first.contains("footprint"), "the silhouette is never on the wire");
 
     // An unknown entry tag is corrupt text, refused, not defaulted.
     let bad = text.replace("\"helix\"", "\"spiral\"");
@@ -1923,19 +1721,10 @@ fn v11_file_steps_to_v12() {
     project::open(&world, text).expect("v11 file must migrate");
     let e = model::find_by_name(&world, "P3").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Pocket3D {
-        rest_rough, entry, ..
-    } = &o.params
-    else {
-        panic!(
-            "the pocket3d params must read unchanged, got {:?}",
-            o.params
-        );
+    let OpParams::Pocket3D { rest_rough, entry, .. } = &o.params else {
+        panic!("the pocket3d params must read unchanged, got {:?}", o.params);
     };
-    assert!(
-        !*rest_rough,
-        "a v11 file never rest-roughed; off is its meaning"
-    );
+    assert!(!*rest_rough, "a v11 file never rest-roughed; off is its meaning");
     assert_eq!(*entry, camcraft_app::machining3d::Entry3D::Ramp);
 
     let path = tmp_path("v12");
@@ -1983,16 +1772,8 @@ fn v12_file_steps_to_v13() {
     project::open(&world, text).expect("v12 file must migrate");
     let e = model::find_by_name(&world, "P3").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Pocket3D {
-        strategy,
-        optimal_load,
-        ..
-    } = &o.params
-    else {
-        panic!(
-            "the pocket3d params must read unchanged, got {:?}",
-            o.params
-        );
+    let OpParams::Pocket3D { strategy, optimal_load, .. } = &o.params else {
+        panic!("the pocket3d params must read unchanged, got {:?}", o.params);
     };
     assert_eq!(*strategy, PocketStrategy::Adaptive);
     assert!(
@@ -2012,10 +1793,7 @@ fn v12_file_steps_to_v13() {
     // a second open cannot drift the number.
     assert!(saved.contains("\"strategy\": \"adaptive\""), "{saved}");
     // M11.4 B: the new key is written, the legacy word never again.
-    assert!(
-        saved.contains("\"optimal_load\": 0.1464466094067262"),
-        "{saved}"
-    );
+    assert!(saved.contains("\"optimal_load\": 0.1464466094067262"), "{saved}");
     assert!(!saved.contains("max_engagement"), "{saved}");
 }
 
@@ -2049,26 +1827,11 @@ fn v13_file_steps_to_v14() {
     project::open(&world, text).expect("v13 file must migrate");
     let e = model::find_by_name(&world, "P3").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Pocket3D {
-        feed_opt,
-        rest_rough,
-        optimal_load,
-        ..
-    } = &o.params
-    else {
-        panic!(
-            "the pocket3d params must read unchanged, got {:?}",
-            o.params
-        );
+    let OpParams::Pocket3D { feed_opt, rest_rough, optimal_load, .. } = &o.params else {
+        panic!("the pocket3d params must read unchanged, got {:?}", o.params);
     };
-    assert!(
-        !*feed_opt,
-        "a v13 file never modulated feeds; off is its meaning"
-    );
-    assert!(
-        *rest_rough,
-        "the stated keys ride through the step-up untouched"
-    );
+    assert!(!*feed_opt, "a v13 file never modulated feeds; off is its meaning");
+    assert!(*rest_rough, "the stated keys ride through the step-up untouched");
     assert!(
         optimal_load.to_bits() == camcraft_app::load::load_of_degrees(40.0).to_bits(),
         "a stated angle must survive the migration, got {optimal_load}"
@@ -2122,10 +1885,7 @@ fn v14_file_steps_to_v15_and_the_finish3d_grammar_round_trips() {
         saved.contains(&format!("\"version\": {}", project::PROJECT_VERSION)),
         "the migration writes the v15 stamp: {saved}"
     );
-    assert!(
-        saved.contains("\"feed_opt\": true"),
-        "the stated key rides through: {saved}"
-    );
+    assert!(saved.contains("\"feed_opt\": true"), "the stated key rides through: {saved}");
 
     // The v15 wire grammar, hand-written so the tags are pinned:
     // "finish3d", no stepdown key (the scallop law derives it from
@@ -2176,15 +1936,9 @@ fn v14_file_steps_to_v15_and_the_finish3d_grammar_round_trips() {
     project::save(&world2, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the finish3d shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the finish3d shape round-trips byte-identically");
     assert!(first.contains("\"finish3d\""), "{first}");
-    assert!(
-        !first.contains("retract_z"),
-        "None is absent, not null: {first}"
-    );
+    assert!(!first.contains("retract_z"), "None is absent, not null: {first}");
 
     // A tolerance of zero is nonsense the loader refuses, not a default.
     let bad = text.replace("\"tolerance\": 0.1", "\"tolerance\": 0.0");
@@ -2223,20 +1977,11 @@ fn v15_file_steps_to_v16_and_the_parallel_grammar_round_trips() {
     project::open(&world, text).expect("v15 file must migrate");
     let e = model::find_by_name(&world, "F1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Finish3D {
-        pattern, stepover, ..
-    } = &o.params
-    else {
+    let OpParams::Finish3D { pattern, stepover, .. } = &o.params else {
         panic!("finish3d params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        *pattern,
-        camcraft_app::finishing3d::FinishPattern::Waterline
-    );
-    assert!(
-        stepover.is_none(),
-        "absent stepover means the cos-law derives it"
-    );
+    assert_eq!(*pattern, camcraft_app::finishing3d::FinishPattern::Waterline);
+    assert!(stepover.is_none(), "absent stepover means the cos-law derives it");
     let path = tmp_path("v16a");
     project::save(&world, &path).expect("save");
     let saved = std::fs::read_to_string(&path).expect("read");
@@ -2272,13 +2017,7 @@ fn v15_file_steps_to_v16_and_the_parallel_grammar_round_trips() {
     project::open(&world, text).expect("the v16 parallel grammar must read");
     let e = model::find_by_name(&world, "F1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Finish3D {
-        pattern,
-        stepover,
-        ramp,
-        ..
-    } = &o.params
-    else {
+    let OpParams::Finish3D { pattern, stepover, ramp, .. } = &o.params else {
         panic!("finish3d params expected, got {:?}", o.params);
     };
     assert_eq!(
@@ -2286,10 +2025,7 @@ fn v15_file_steps_to_v16_and_the_parallel_grammar_round_trips() {
         camcraft_app::finishing3d::FinishPattern::ParallelMulti
     );
     assert_eq!(*stepover, Some(0.3));
-    assert!(
-        !*ramp,
-        "a v16 file has no `ramp` word: the hop, exactly what v16 ran"
-    );
+    assert!(!*ramp, "a v16 file has no `ramp` word: the hop, exactly what v16 ran");
 
     // Write-parse-write is a fixed point, and the new keys ride.
     let path = tmp_path("v16b");
@@ -2300,10 +2036,7 @@ fn v15_file_steps_to_v16_and_the_parallel_grammar_round_trips() {
     project::save(&world2, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the parallel shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the parallel shape round-trips byte-identically");
     assert!(first.contains("\"pattern\": \"parallel_multi\""), "{first}");
     assert!(first.contains("\"stepover\": 0.3"), "{first}");
 
@@ -2355,19 +2088,13 @@ fn v15_file_steps_to_v16_and_the_parallel_grammar_round_trips() {
         project::save(&w, &path_p).expect("save");
         let saved_p = std::fs::read_to_string(&path_p).expect("read");
         let _ = std::fs::remove_file(&path_p);
-        assert!(
-            saved_p.contains(&format!("\"pattern\": \"{word}\"")),
-            "{saved_p}"
-        );
+        assert!(saved_p.contains(&format!("\"pattern\": \"{word}\"")), "{saved_p}");
     }
     // An unknown pattern word is refused, never defaulted.
     let bogus = text.replace("\"parallel_multi\"", "\"zigzag\"");
     let world5 = new_world();
     assert!(
-        matches!(
-            project::open(&world5, &bogus),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world5, &bogus), Err(ProjectError::Corrupt(_))),
         "a v16 file with an unknown pattern must not load"
     );
 }
@@ -2402,10 +2129,7 @@ fn v16_file_steps_to_v17_and_the_ramp_grammar_round_trips() {
     let OpParams::Finish3D { ramp, .. } = &o.params else {
         panic!("finish3d params expected, got {:?}", o.params);
     };
-    assert!(
-        !*ramp,
-        "absent ramp means the hop - what every pre-v17 file ran"
-    );
+    assert!(!*ramp, "absent ramp means the hop - what every pre-v17 file ran");
     let path = tmp_path("v17a");
     project::save(&world, &path).expect("save");
     let saved = std::fs::read_to_string(&path).expect("read");
@@ -2481,18 +2205,10 @@ fn v17_file_steps_to_v18_and_the_surface_finish_grammar_round_trips() {
     project::open(&world, text).expect("v17 file must migrate");
     let e = model::find_by_name(&world, "F1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Finish3D {
-        min_step,
-        ramp_angle,
-        ..
-    } = &o.params
-    else {
+    let OpParams::Finish3D { min_step, ramp_angle, .. } = &o.params else {
         panic!("finish3d params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        *min_step, None,
-        "absent floor means the march's own right - what every pre-v18 file ran"
-    );
+    assert_eq!(*min_step, None, "absent floor means the march's own right - what every pre-v18 file ran");
     assert_eq!(*ramp_angle, 45.0, "absent angle means the v17 diagonal");
     let path = tmp_path("v18a");
     project::save(&world, &path).expect("save");
@@ -2506,29 +2222,20 @@ fn v17_file_steps_to_v18_and_the_surface_finish_grammar_round_trips() {
     // skip-if-none law, like stepover); the angle is always - like
     // the hop plane, a default is a fact about the machine, not a
     // key to economize on.
-    assert!(
-        !saved.contains("\"min_step\""),
-        "None must not mint a key: {saved}"
-    );
+    assert!(!saved.contains("\"min_step\""), "None must not mint a key: {saved}");
     assert!(saved.contains("\"ramp_angle\": 45.0"), "{saved}");
 
     // The v18 wire grammar, hand-written so the spelling is pinned:
     // floor and angle ride, and the write-parse-write fixed point
     // keeps them.
-    let rt = text.replace("\"version\": 17", "\"version\": 18").replace(
-        "\"climb\": true",
-        "\"climb\": true, \"min_step\": 0.05, \"ramp_angle\": 30.0",
-    );
+    let rt = text
+        .replace("\"version\": 17", "\"version\": 18")
+        .replace("\"climb\": true", "\"climb\": true, \"min_step\": 0.05, \"ramp_angle\": 30.0");
     let world2 = new_world();
     project::open(&world2, &rt).expect("the v18 floor-and-angle spelling must read");
     let e2 = model::find_by_name(&world2, "F1").expect("op");
     let o2 = model::operation_of(&world2, &e2).expect("operation");
-    let OpParams::Finish3D {
-        min_step,
-        ramp_angle,
-        ..
-    } = &o2.params
-    else {
+    let OpParams::Finish3D { min_step, ramp_angle, .. } = &o2.params else {
         panic!("finish3d params expected");
     };
     assert_eq!(*min_step, Some(0.05));
@@ -2541,10 +2248,7 @@ fn v17_file_steps_to_v18_and_the_surface_finish_grammar_round_trips() {
     project::save(&world3, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the surface-finish shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the surface-finish shape round-trips byte-identically");
     assert!(first.contains("\"min_step\": 0.05"), "{first}");
 
     // Corruptions are corruption, not defaults: a floor that is not
@@ -2616,10 +2320,7 @@ fn v18_file_steps_to_v19_and_the_machine_grammar_round_trips() {
     assert_eq!(m.axes[0].name, "X");
     assert_eq!(m.axes[0].feed, Some(5000.0));
     assert_eq!(m.axes[0].travel, Some((-100.0, 100.0)));
-    assert_eq!(
-        m.axes[1].rapid, None,
-        "the file did not say, so nothing checks"
-    );
+    assert_eq!(m.axes[1].rapid, None, "the file did not say, so nothing checks");
 
     // Write-parse-write fixed point, file style (the template's law).
     let p = tmp_path("v19b");
@@ -2632,14 +2333,8 @@ fn v18_file_steps_to_v19_and_the_machine_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert!(
-        first.contains("\"machine\""),
-        "a mounted machine mints its key: {first}"
-    );
-    assert_eq!(
-        first, second,
-        "the machine shape round-trips byte-identically"
-    );
+    assert!(first.contains("\"machine\""), "a mounted machine mints its key: {first}");
+    assert_eq!(first, second, "the machine shape round-trips byte-identically");
 
     // Corruption, not permissive defaults: a stroke that runs backwards
     // states a limit that cannot be meant, and the file refuses it
@@ -2669,11 +2364,7 @@ fn v19_file_steps_to_v20_and_the_rev_counter_round_trips() {
     let world = new_world();
     project::open(&world, &text).expect("a v19 file must still open");
     let e = model::find_by_name(&world, "legacy").expect("loaded");
-    assert_eq!(
-        model::rev_of(&world, &e),
-        0,
-        "no key means no remembered landings"
-    );
+    assert_eq!(model::rev_of(&world, &e), 0, "no key means no remembered landings");
     let p = tmp_path("v20a");
     project::save(&world, &p).expect("save");
     let saved = std::fs::read_to_string(&p).expect("read");
@@ -2709,10 +2400,7 @@ fn v19_file_steps_to_v20_and_the_rev_counter_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert!(
-        first.contains("\"rev\": 3"),
-        "a counted model mints its key: {first}"
-    );
+    assert!(first.contains("\"rev\": 3"), "a counted model mints its key: {first}");
     assert_eq!(first, second, "the rev shape round-trips byte-identically");
 }
 
@@ -2727,34 +2415,20 @@ fn stock_set_twice_keeps_its_rev_across_save_load_save() {
     for dz in [10.0, 12.0] {
         history.execute(
             &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 40.0,
-                    dy: 30.0,
-                    dz,
-                },
-                Location::default(),
-            )
-            .expect("box stock"),
+            SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 30.0, dz }, Location::default())
+                .expect("box stock"),
         );
     }
     let p = tmp_path("stockrev");
     project::save(&world, &p).expect("save");
     let first = std::fs::read_to_string(&p).expect("read");
-    assert!(
-        first.contains("\"rev\": 2"),
-        "a twice-set stock saves its count: {first}"
-    );
+    assert!(first.contains("\"rev\": 2"), "a twice-set stock saves its count: {first}");
     let world2 = new_world();
     project::load(&world2, &p).expect("reload");
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "save -> load -> save of a stock is byte-identical"
-    );
+    assert_eq!(first, second, "save -> load -> save of a stock is byte-identical");
 }
 
 #[test]
@@ -2805,10 +2479,7 @@ fn v20_file_steps_to_v21_and_the_setups_grammar_round_trips() {
     assert_eq!(setup::active(&world).as_deref(), Some("Setup1"));
     let def = setup::def_of(&world, "Setup1").expect("definition");
     assert_eq!(def.stock, "Stock", "materialization points, never copies");
-    assert_eq!(
-        def.wcs, "G54",
-        "#342: the setup's one WCS is the legacy G54"
-    );
+    assert_eq!(def.wcs, "G54", "#342: the setup's one WCS is the legacy G54");
     assert_eq!(def.datum_from, "");
     project::save(&world, &p).expect("save");
     let first = std::fs::read_to_string(&p).expect("read");
@@ -2823,10 +2494,7 @@ fn v20_file_steps_to_v21_and_the_setups_grammar_round_trips() {
         first.contains("\"kind\": \"setup\"") && first.contains("\"active_setup\": \"Setup1\""),
         "a materialized document mints the setup grammar: {first}"
     );
-    assert_eq!(
-        first, second,
-        "the setups grammar round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the setups grammar round-trips byte-identically");
 
     // The hand-written v21 grammar itself: a setup naming private furniture
     // (an entry naming nothing is an unplaced slot, not a missing entity),
@@ -2851,10 +2519,7 @@ fn v20_file_steps_to_v21_and_the_setups_grammar_round_trips() {
     project::open(&world, text).expect("the v21 setups grammar must read");
     assert_eq!(setup::names(&world), ["Setup1", "Setup2"]);
     assert_eq!(setup::active(&world).as_deref(), Some("Setup2"));
-    assert_eq!(
-        setup::stock_entity_name(&world, Some("Setup2")),
-        "Setup2/Stock"
-    );
+    assert_eq!(setup::stock_entity_name(&world, Some("Setup2")), "Setup2/Stock");
     assert!(
         setup::wcs_entity(&world, Some("Setup2")).is_some(),
         "the posted slot (G54) is the setup's one WCS (#342)"
@@ -2872,10 +2537,7 @@ fn v20_file_steps_to_v21_and_the_setups_grammar_round_trips() {
     project::load(&world2, &p).expect("reload");
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
-    assert_eq!(
-        first, second,
-        "hand-written and saved agree on the spelling"
-    );
+    assert_eq!(first, second, "hand-written and saved agree on the spelling");
 
     // A cursor naming a deleted setup is legal - the same existence
     // fallback that protects an undone DeleteSetup - and saves raw.
@@ -2965,10 +2627,7 @@ fn v21_file_steps_to_v22_and_the_fixture_tag_round_trips() {
     project::load(&world2, &p).expect("reload");
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
-    assert_eq!(
-        first, second,
-        "the fixture grammar round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the fixture grammar round-trips byte-identically");
     // Compare on whitespace-stripped text: the writer pretty-prints, so
     // a NON-empty map spans lines (serde_json's one quirk: empty maps
     // stay `{}` inline). The grammar is what's asserted, not its layout.
@@ -3037,27 +2696,14 @@ fn tangential_lead_round_trips() {
 #[test]
 fn level_link_choice_round_trips_and_the_default_writes_no_key() {
     use camcraft_app::links::{Link, Links};
-    let stay = |angle: f64| Links {
-        level: Link::KeepDown,
-        transition: Some(camcraft_app::machining3d::Entry3D::Ramp),
-        ramp_angle: angle,
-        ..Links::PLANAR
-    };
+    let stay = |angle: f64| Links { level: Link::KeepDown, transition: Some(camcraft_app::machining3d::Entry3D::Ramp), ramp_angle: angle, ..Links::PLANAR };
     let job = |links: Links| {
         let world = new_world();
         let mut history = History::default();
         history.execute(
             &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 40.0,
-                    dy: 40.0,
-                    dz: 10.0,
-                },
-                Location::default(),
-            )
-            .expect("stock"),
+            SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 40.0, dz: 10.0 }, Location::default())
+                .expect("stock"),
         );
         history.execute(
             &world,
@@ -3067,8 +2713,7 @@ fn level_link_choice_round_trips_and_the_default_writes_no_key() {
             &world,
             ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
         );
-        let params = OpParams::Contour {
-            floor_stock: 0.0,
+        let params = OpParams::Contour { floor_stock: 0.0,
             tilt: None,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(10.0),
@@ -3087,8 +2732,7 @@ fn level_link_choice_round_trips_and_the_default_writes_no_key() {
             tab_height: 0.0,
             entry: camcraft_app::machining3d::Entry3D::Plunge,
             helix_radius: 1.0,
-            blend_turns: false,
-            blend_radius: None,
+            blend_turns: false, blend_radius: None,
             links,
             chain_overrides: Vec::new(),
             finish: None,
@@ -3097,14 +2741,8 @@ fn level_link_choice_round_trips_and_the_default_writes_no_key() {
         };
         history.execute(
             &world,
-            CreateOperation::new(
-                &world,
-                "C1",
-                "EM-0600-4FL",
-                SrcRef::Entity("part".into()),
-                params,
-            )
-            .expect("create"),
+            CreateOperation::new(&world, "C1", "EM-0600-4FL", SrcRef::Entity("part".into()), params)
+                .expect("create"),
         );
         world
     };
@@ -3112,18 +2750,12 @@ fn level_link_choice_round_trips_and_the_default_writes_no_key() {
     let path = tmp_path("link-default");
     project::save(&job(Links::PLANAR), &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
-    assert!(
-        !text.contains("level_link") && !text.contains("ramp_angle") && !text.contains("\"links\""),
-        "{text}"
-    );
+    assert!(!text.contains("level_link") && !text.contains("ramp_angle") && !text.contains("\"links\""), "{text}");
     // The user's pick and angle write back, and round-trip byte-for-byte.
     let path = tmp_path("link-stay");
     project::save(&job(stay(5.0)), &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
-    assert!(
-        first.contains("\"level_link\": \"stay_down_ramp\""),
-        "{first}"
-    );
+    assert!(first.contains("\"level_link\": \"stay_down_ramp\""), "{first}");
     assert!(first.contains("\"ramp_angle\": 5.0"), "{first}");
     let world2 = new_world();
     project::load(&world2, &path).expect("load");
@@ -3136,11 +2768,7 @@ fn level_link_choice_round_trips_and_the_default_writes_no_key() {
     let OpParams::Contour { links, .. } = o.params else {
         panic!("contour expected");
     };
-    assert_eq!(
-        links,
-        stay(5.0),
-        "the old keys migrate in memory to Keep down + Ramp"
-    );
+    assert_eq!(links, stay(5.0), "the old keys migrate in memory to Keep down + Ramp");
 }
 
 #[test]
@@ -3178,9 +2806,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
             "C1",
             "EM-0600-4FL",
             SrcRef::Entity("part".into()),
-            OpParams::Contour {
-                floor_stock: 0.0,
-                tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),
                 retract_z: Height::fixed(8.0),
@@ -3198,8 +2824,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
                 tab_height: 0.0,
                 entry: camcraft_app::machining3d::Entry3D::Plunge,
                 helix_radius: 1.0,
-                blend_turns: false,
-                blend_radius: None,
+                blend_turns: false, blend_radius: None,
                 links: camcraft_app::links::Links::PLANAR,
                 chain_overrides: Vec::new(),
                 finish: None,
@@ -3209,10 +2834,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
         )
         .expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "C1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "C1").expect("generate"));
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
 
@@ -3262,9 +2884,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
             "C2",
             "EM-0600-4FL",
             SrcRef::Selection(items),
-            OpParams::Contour {
-                floor_stock: 0.0,
-                tilt: None,
+            OpParams::Contour { floor_stock: 0.0, tilt: None,
                 stock_to_leave: 0.0,
                 clearance_z: Height::fixed(10.0),
                 retract_z: Height::fixed(8.0),
@@ -3282,8 +2902,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
                 tab_height: 0.0,
                 entry: camcraft_app::machining3d::Entry3D::Plunge,
                 helix_radius: 1.0,
-                blend_turns: false,
-                blend_radius: None,
+                blend_turns: false, blend_radius: None,
                 links: camcraft_app::links::Links::PLANAR,
                 chain_overrides: Vec::new(),
                 finish: None,
@@ -3304,10 +2923,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
         .err()
         .expect("an Inside ring inside the part solid must refuse")
         .to_string();
-    assert!(
-        err.contains("the cutter Inside this ring stands in the part material"),
-        "{err}"
-    );
+    assert!(err.contains("the cutter Inside this ring stands in the part material"), "{err}");
     assert!(err.contains("set Side to Outside"), "{err}");
     project::save(&world2, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
@@ -3320,10 +2936,7 @@ fn side_choice_round_trips_and_a_hand_edited_inside_refuses_at_generate() {
     project::save(&world3, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("read");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        first, second,
-        "the side choice round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the side choice round-trips byte-identically");
     let e = model::find_by_name(&world3, "C2").expect("op loaded");
     let o = model::operation_of(&world3, &e).expect("operation");
     let OpParams::Contour { side, .. } = &o.params else {
@@ -3343,10 +2956,7 @@ fn units_round_trip_and_a_v7_file_means_millimeters() {
     let path = tmp_path("units_in");
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
-    assert!(
-        first.contains("\"units\": \"in\""),
-        "inch must be written: {first}"
-    );
+    assert!(first.contains("\"units\": \"in\""), "inch must be written: {first}");
     let world2 = new_world();
     project::open(&world2, &first).expect("reopen");
     assert_eq!(units::of(&world2), Unit::Inches);
@@ -3362,10 +2972,7 @@ fn units_round_trip_and_a_v7_file_means_millimeters() {
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
     let _ = std::fs::remove_file(&path);
-    assert!(
-        !text.contains("\"units\""),
-        "mm is the default, not a key: {text}"
-    );
+    assert!(!text.contains("\"units\""), "mm is the default, not a key: {text}");
 
     // A literal v7 file: no units key anywhere, the step-up is the stamp.
     let text = r#"{
@@ -3379,22 +2986,14 @@ fn units_round_trip_and_a_v7_file_means_millimeters() {
     }"#;
     let world = new_world();
     project::open(&world, text).expect("v7 must migrate");
-    assert_eq!(
-        units::of(&world),
-        Unit::Millimeters,
-        "a v7 file is millimeters"
-    );
+    assert_eq!(units::of(&world), Unit::Millimeters, "a v7 file is millimeters");
 
     // Opening always lands the value: an inch file into an inch-leaked
     // world must come back mm.
     let world = new_world();
     units::set(&world, Unit::Inches);
     project::open(&world, text).expect("reopen into a dirty world");
-    assert_eq!(
-        units::of(&world),
-        Unit::Millimeters,
-        "no previous-document leak"
-    );
+    assert_eq!(units::of(&world), Unit::Millimeters, "no previous-document leak");
 
     // A nonsense unit is a corrupt file, refused before any world write.
     let text = r#"{"version": 8, "units": "furlongs", "entities": []}"#;
@@ -3403,11 +3002,7 @@ fn units_round_trip_and_a_v7_file_means_millimeters() {
         Err(ProjectError::Corrupt(msg)) => assert!(msg.contains("furlongs"), "{msg}"),
         other => panic!("expected Corrupt, got {other:?}"),
     }
-    assert_eq!(
-        units::of(&world),
-        Unit::Millimeters,
-        "refusal wrote nothing"
-    );
+    assert_eq!(units::of(&world), Unit::Millimeters, "refusal wrote nothing");
 }
 
 #[test]
@@ -3434,10 +3029,7 @@ fn the_post_choice_round_trips_and_a_v22_file_means_the_built_in() {
     let p = tmp_path("postrt");
     project::save(&world, &p).expect("save");
     let text = std::fs::read_to_string(&p).expect("written");
-    assert!(
-        text.contains("\"post\""),
-        "the chosen file rides the file: no key found"
-    );
+    assert!(text.contains("\"post\""), "the chosen file rides the file: no key found");
 
     let world2 = new_world();
     project::load(&world2, &p).expect("load");
@@ -3454,11 +3046,7 @@ fn the_post_choice_round_trips_and_a_v22_file_means_the_built_in() {
     let clean = new_world();
     project::save(&clean, &plain).expect("save clean");
     project::load(&world2, &plain).expect("load onto the chosen world");
-    assert_eq!(
-        posting::post_of(&world2),
-        PostRef::Builtin,
-        "opening never leaks a stale post"
-    );
+    assert_eq!(posting::post_of(&world2), PostRef::Builtin, "opening never leaks a stale post");
 
     let _ = std::fs::remove_file(&cps);
     let _ = std::fs::remove_file(&p);
@@ -3473,19 +3061,13 @@ fn the_project_file_never_carries_the_theme_and_an_old_theme_key_is_ignored() {
     // any spelling, even a stranger name or a gone file - loads cleanly;
     // the keys are ignored, so the session's choice stays as it was.
     use camcraft_app::{commands::theme_of, prefs::SessionPrefs, schema::ThemeRef};
-    let session = SessionPrefs {
-        theme: ThemeRef::Named("light".into()),
-        ..SessionPrefs::default()
-    };
+    let session = SessionPrefs { theme: ThemeRef::Named("light".into()), ..SessionPrefs::default() };
     let world = new_world();
     let p = tmp_path("themenone");
     project::save(&world, &p).expect("save");
     let text = std::fs::read_to_string(&p).expect("written");
     let json: serde_json::Value = serde_json::from_str(&text).expect("parses");
-    assert!(
-        json.get("theme").is_none() && !text.to_lowercase().contains("vision"),
-        "no theme key: {text}"
-    );
+    assert!(json.get("theme").is_none() && !text.to_lowercase().contains("vision"), "no theme key: {text}");
 
     for old in [
         r#"{"version": 41, "theme": {"named": "dark"}, "colorVision": "protan", "entities": []}"#,
@@ -3494,11 +3076,7 @@ fn the_project_file_never_carries_the_theme_and_an_old_theme_key_is_ignored() {
         r#"{"version": 40, "color_vision": "tritan", "entities": []}"#,
     ] {
         project::open(&world, old).expect("an older file opens");
-        assert_eq!(
-            theme_of(&session),
-            ThemeRef::Named("light".into()),
-            "opening kept the user's theme: {old}"
-        );
+        assert_eq!(theme_of(&session), ThemeRef::Named("light".into()), "opening kept the user's theme: {old}");
     }
     project::load(&world, &p).expect("load our own save");
     assert_eq!(session.color_vision, camcraft_app::schema::ColorVision::Off);
@@ -3574,12 +3152,7 @@ fn v23_file_steps_to_v24_and_the_5axis_grammar_round_trips() {
     assert_eq!((*lead_deg, *lag_deg, *max_tilt_deg), (15.0, -5.0, 40.0));
     let e = model::find_by_name(&world, "P5").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Parallel5D {
-        stepover,
-        retract_z,
-        ..
-    } = &o.params
-    else {
+    let OpParams::Parallel5D { stepover, retract_z, .. } = &o.params else {
         panic!("parallel5d params expected, got {:?}", o.params);
     };
     assert_eq!(*stepover, Some(1.2));
@@ -3594,18 +3167,9 @@ fn v23_file_steps_to_v24_and_the_5axis_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the 5-axis shapes round-trip byte-identically"
-    );
-    assert!(
-        first.contains("\"contour5d\"") && first.contains("\"parallel5d\""),
-        "{first}"
-    );
-    assert!(
-        !first.contains("\"pattern\""),
-        "no finish pattern key in either: {first}"
-    );
+    assert_eq!(first, second, "the 5-axis shapes round-trip byte-identically");
+    assert!(first.contains("\"contour5d\"") && first.contains("\"parallel5d\""), "{first}");
+    assert!(!first.contains("\"pattern\""), "no finish pattern key in either: {first}");
 
     // The sane door at the loader: a 120-degree lead is past the
     // quadrant the axis law can state, and a 200-degree cone excludes
@@ -3671,28 +3235,15 @@ fn v24_file_steps_to_v25_and_the_swarf_grammar_round_trips() {
     project::open(&world, text).expect("the v25 swarf grammar must read");
     let e = model::find_by_name(&world, "SW1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Swarf {
-        stepover,
-        retract_z,
-        tolerance,
-        lead_deg,
-        max_tilt_deg,
-        ..
-    } = &o.params
+    let OpParams::Swarf { stepover, retract_z, tolerance, lead_deg, max_tilt_deg, .. } = &o.params
     else {
         panic!("swarf params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        (*tolerance, *stepover, *lead_deg, *max_tilt_deg),
-        (0.1, Some(1.5), 15.0, 60.0)
-    );
+    assert_eq!((*tolerance, *stepover, *lead_deg, *max_tilt_deg), (0.1, Some(1.5), 15.0, 60.0));
     assert!(retract_z.is_none(), "absent retract means hop-to-clearance");
     let e = model::find_by_name(&world, "SW2").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::AdvancedSwarf {
-        passes, retract_z, ..
-    } = &o.params
-    else {
+    let OpParams::AdvancedSwarf { passes, retract_z, .. } = &o.params else {
         panic!("advanced_swarf params expected, got {:?}", o.params);
     };
     assert_eq!(*passes, 3);
@@ -3708,19 +3259,9 @@ fn v24_file_steps_to_v25_and_the_swarf_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the swarf shapes round-trip byte-identically"
-    );
-    assert!(
-        first.contains("\"swarf\"") && first.contains("\"advanced_swarf\""),
-        "{first}"
-    );
-    assert_eq!(
-        first.matches("\"passes\"").count(),
-        1,
-        "the plain kind must not grow a passes key"
-    );
+    assert_eq!(first, second, "the swarf shapes round-trip byte-identically");
+    assert!(first.contains("\"swarf\"") && first.contains("\"advanced_swarf\""), "{first}");
+    assert_eq!(first.matches("\"passes\"").count(), 1, "the plain kind must not grow a passes key");
 
     // The sane doors at the loader: a 9-rung ladder is outside the
     // law's 1..4 by name, and a missing rung count is a corrupt
@@ -3734,10 +3275,7 @@ fn v24_file_steps_to_v25_and_the_swarf_grammar_round_trips() {
     let holey = text.replace("\"passes\": 3", "");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &holey),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &holey), Err(ProjectError::Corrupt(_))),
         "advanced_swarf without passes is a corrupt file, not a silent 1"
     );
 }
@@ -3798,14 +3336,8 @@ fn v25_file_steps_to_v26_and_the_rotary_grammar_round_trips() {
     project::open(&world, text).expect("the v26 rotary grammar must read");
     let e = model::find_by_name(&world, "RC1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::RotaryContour {
-        tolerance,
-        retract_z,
-        lead_deg,
-        lag_deg,
-        max_tilt_deg,
-        ..
-    } = &o.params
+    let OpParams::RotaryContour { tolerance, retract_z, lead_deg, lag_deg, max_tilt_deg, .. } =
+        &o.params
     else {
         panic!("rotary_contour params expected, got {:?}", o.params);
     };
@@ -3814,12 +3346,7 @@ fn v25_file_steps_to_v26_and_the_rotary_grammar_round_trips() {
     assert_eq!((*lead_deg, *lag_deg, *max_tilt_deg), (15.0, -5.0, 40.0));
     let e = model::find_by_name(&world, "RP1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::RotaryParallel {
-        stepover,
-        retract_z,
-        ..
-    } = &o.params
-    else {
+    let OpParams::RotaryParallel { stepover, retract_z, .. } = &o.params else {
         panic!("rotary_parallel params expected, got {:?}", o.params);
     };
     assert_eq!(*stepover, Some(1.2));
@@ -3835,19 +3362,9 @@ fn v25_file_steps_to_v26_and_the_rotary_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the rotary shapes round-trip byte-identically"
-    );
-    assert!(
-        first.contains("\"rotary_contour\"") && first.contains("\"rotary_parallel\""),
-        "{first}"
-    );
-    assert_eq!(
-        first.matches("\"stepover\"").count(),
-        1,
-        "the contour kind must not grow a stepover key"
-    );
+    assert_eq!(first, second, "the rotary shapes round-trip byte-identically");
+    assert!(first.contains("\"rotary_contour\"") && first.contains("\"rotary_parallel\""), "{first}");
+    assert_eq!(first.matches("\"stepover\"").count(), 1, "the contour kind must not grow a stepover key");
 
     // The sane door at the loader: a 120-degree lag is past the
     // quadrant the pose law can state off the radial - a typo about
@@ -3920,16 +3437,8 @@ fn v26_file_steps_to_v27_and_the_wrap_ladder_grammar_round_trips() {
         panic!("rotary_offset params expected, got {:?}", o.params);
     };
     assert_eq!(*strategy, PocketStrategy::Waterline);
-    assert_eq!(
-        *entry,
-        camcraft_app::machining3d::Entry3D::Plunge,
-        "absent entry means the dive"
-    );
-    assert_eq!(
-        *optimal_load,
-        camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
-        "absent engagement means the law's 45, as a load"
-    );
+    assert_eq!(*entry, camcraft_app::machining3d::Entry3D::Plunge, "absent entry means the dive");
+    assert_eq!(*optimal_load, camcraft_app::load::DEFAULT_OPTIMAL_LOAD, "absent engagement means the law's 45, as a load");
     assert_eq!((*stepdown, *stock_to_leave), (3.0, 0.5));
 
     // Write-parse-write is a fixed point, and the retract key appears
@@ -3944,11 +3453,7 @@ fn v26_file_steps_to_v27_and_the_wrap_ladder_grammar_round_trips() {
     let _ = std::fs::remove_file(&p);
     assert_eq!(first, second, "the wrap shape round-trips byte-identically");
     assert!(first.contains("\"rotary_offset\""), "{first}");
-    assert_eq!(
-        first.matches("\"retract_z\"").count(),
-        0,
-        "the kernel's hop plane is no file key"
-    );
+    assert_eq!(first.matches("\"retract_z\"").count(), 0, "the kernel's hop plane is no file key");
 
     // The sane door at the loader: a zero spacing around the bar is a
     // typo no ladder can run - refused by name, never silently widened.
@@ -3975,20 +3480,11 @@ fn the_stage_c_machine_fields_round_trip_and_unset_ones_mint_nothing() {
         spindle_power: Some(18.5),
         tool_count: Some(40),
         coolants: vec![
-            Coolant {
-                name: "Flood".into(),
-                m_code: "M8".into(),
-            },
-            Coolant {
-                name: "Air".into(),
-                m_code: String::new(),
-            },
+            Coolant { name: "Flood".into(), m_code: "M8".into() },
+            Coolant { name: "Air".into(), m_code: String::new() },
         ],
         axes: vec![
-            machine::AxisLimits {
-                name: "X".into(),
-                ..Default::default()
-            },
+            machine::AxisLimits { name: "X".into(), ..Default::default() },
             machine::AxisLimits {
                 name: "C".into(),
                 rotary: true,
@@ -4005,10 +3501,7 @@ fn the_stage_c_machine_fields_round_trip_and_unset_ones_mint_nothing() {
     let p = tmp_path("stagec_fields");
     project::save(&world, &p).expect("save");
     let text = std::fs::read_to_string(&p).expect("read");
-    assert!(
-        text.contains("\"kind\"") && text.contains("mill-turn"),
-        "{text}"
-    );
+    assert!(text.contains("\"kind\"") && text.contains("mill-turn"), "{text}");
     assert!(text.contains("\"tool_count\"") && text.contains("40"));
     assert!(text.contains("\"rotary\""));
     let world2 = new_world();
@@ -4029,17 +3522,8 @@ fn the_stage_c_machine_fields_round_trip_and_unset_ones_mint_nothing() {
     camcraft_app::commands::History::default().execute(&mute, cmd);
     project::save(&mute, &plain).expect("save mute");
     let mute_text = std::fs::read_to_string(&plain).expect("read");
-    for key in [
-        "\"kind\"",
-        "\"spindle_power\"",
-        "\"tool_count\"",
-        "\"coolants\"",
-        "\"rotary\"",
-    ] {
-        assert!(
-            !mute_text.contains(key),
-            "unstated must not mint {key}: {mute_text}"
-        );
+    for key in ["\"kind\"", "\"spindle_power\"", "\"tool_count\"", "\"coolants\"", "\"rotary\""] {
+        assert!(!mute_text.contains(key), "unstated must not mint {key}: {mute_text}");
     }
     let _ = std::fs::remove_file(&p);
     let _ = std::fs::remove_file(&plain);
@@ -4109,11 +3593,7 @@ fn v27_file_steps_to_v28_and_the_stamped_ladder_grammar_round_trips() {
     };
     assert_eq!(*strategy, PocketStrategy::Zigzag);
     assert_eq!(*entry, camcraft_app::machining3d::Entry3D::Helix);
-    assert_eq!(
-        *optimal_load,
-        camcraft_app::load::DEFAULT_OPTIMAL_LOAD,
-        "absent engagement means the law's 45, as a load"
-    );
+    assert_eq!(*optimal_load, camcraft_app::load::DEFAULT_OPTIMAL_LOAD, "absent engagement means the law's 45, as a load");
     assert!(retract_z.is_some(), "a stated hop must survive as a hop");
     assert_eq!((*lead_deg, *lag_deg, *max_tilt_deg), (3.0, 2.0, 60.0));
 
@@ -4127,16 +3607,9 @@ fn v27_file_steps_to_v28_and_the_stamped_ladder_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the stamped shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the stamped shape round-trips byte-identically");
     assert!(first.contains("\"multi_axis_rough\""), "{first}");
-    assert_eq!(
-        first.matches("\"retract_z\"").count(),
-        1,
-        "the stated hop rides the file once"
-    );
+    assert_eq!(first.matches("\"retract_z\"").count(), 1, "the stated hop rides the file once");
 
     // The sane door at the loader: a 200-degree cone is past the
     // hemisphere the stamp may open into - a typo about the machine,
@@ -4226,10 +3699,7 @@ fn v28_file_steps_to_v29_and_shank_avoid_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the flagged shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the flagged shape round-trips byte-identically");
     assert_eq!(
         first.matches("\"shank_avoid\"").count(),
         2,
@@ -4239,9 +3709,7 @@ fn v28_file_steps_to_v29_and_shank_avoid_round_trips() {
     // The same grammar one version down: a v28 file whose contours
     // carry NO shank_avoid key still reads (the default), steps up,
     // and lands on the off pose law it always had.
-    let v28 = text
-        .replace("\"version\": 29", "\"version\": 28")
-        .replace(",\n                 \"shank_avoid\": true", "");
+    let v28 = text.replace("\"version\": 29", "\"version\": 28").replace(",\n                 \"shank_avoid\": true", "");
     let world3 = new_world();
     project::open(&world3, &v28).expect("a v28 file must step up");
     let e = model::find_by_name(&world3, "C5").expect("op");
@@ -4249,10 +3717,7 @@ fn v28_file_steps_to_v29_and_shank_avoid_round_trips() {
     let OpParams::Contour5D { shank_avoid, .. } = &o.params else {
         panic!("contour5d params expected");
     };
-    assert!(
-        !*shank_avoid,
-        "the v28 contour ran with the dodge off - the step-up must agree"
-    );
+    assert!(!*shank_avoid, "the v28 contour ran with the dodge off - the step-up must agree");
 }
 
 #[test]
@@ -4325,10 +3790,7 @@ fn v29_file_steps_to_v30_and_a_sweep_warning_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the sweep-flagged cache round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the sweep-flagged cache round-trips byte-identically");
 }
 
 #[test]
@@ -4402,30 +3864,17 @@ fn v30_file_steps_to_v31_and_the_flow_grammar_round_trips() {
     else {
         panic!("flow5d params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        *stepover,
-        Some(4.0),
-        "a stated spacing must survive as stated"
-    );
+    assert_eq!(*stepover, Some(4.0), "a stated spacing must survive as stated");
     assert!(retract_z.is_some(), "a stated hop must survive as a hop");
     assert!(*shank_avoid, "a stated dodge must read back stated");
     assert_eq!((*lead_deg, *lag_deg, *max_tilt_deg), (3.0, 2.0, 60.0));
     let e = model::find_by_name(&world, "FL2").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Flow5D {
-        stepover,
-        retract_z,
-        shank_avoid,
-        ..
-    } = &o.params
-    else {
+    let OpParams::Flow5D { stepover, retract_z, shank_avoid, .. } = &o.params else {
         panic!("flow5d params expected, got {:?}", o.params);
     };
     assert_eq!(*stepover, None, "an absent key means the derived law");
-    assert!(
-        retract_z.is_none(),
-        "an absent hop means the straight pull-up"
-    );
+    assert!(retract_z.is_none(), "an absent hop means the straight pull-up");
     assert!(!*shank_avoid, "an absent dodge means the stage-F pose law");
 
     // Write-parse-write is a fixed point, and the stated keys ride the
@@ -4441,29 +3890,14 @@ fn v30_file_steps_to_v31_and_the_flow_grammar_round_trips() {
     let _ = std::fs::remove_file(&p);
     assert_eq!(first, second, "the flow shape round-trips byte-identically");
     assert_eq!(first.matches("\"flow5d\"").count(), 2, "{first}");
-    assert_eq!(
-        first.matches("\"stepover\"").count(),
-        1,
-        "only the stated spacing rides: {first}"
-    );
-    assert_eq!(
-        first.matches("\"retract_z\"").count(),
-        1,
-        "only the stated hop rides: {first}"
-    );
-    assert_eq!(
-        first.matches("\"shank_avoid\"").count(),
-        2,
-        "the flag is always stated: {first}"
-    );
+    assert_eq!(first.matches("\"stepover\"").count(), 1, "only the stated spacing rides: {first}");
+    assert_eq!(first.matches("\"retract_z\"").count(), 1, "only the stated hop rides: {first}");
+    assert_eq!(first.matches("\"shank_avoid\"").count(), 2, "the flag is always stated: {first}");
 
     // The sane door at the loader: a 200-degree cone is past the
     // hemisphere the stamp may open into - a typo about the machine,
     // refused by name, the twins' law read by the third sibling.
-    let bad = text.replace(
-        "\"max_tilt_deg\": 60.0,\n                 \"shank_avoid\": true",
-        "\"max_tilt_deg\": 200.0,\n                 \"shank_avoid\": true",
-    );
+    let bad = text.replace("\"max_tilt_deg\": 60.0,\n                 \"shank_avoid\": true", "\"max_tilt_deg\": 200.0,\n                 \"shank_avoid\": true");
     let world3 = new_world();
     assert!(
         matches!(project::open(&world3, &bad), Err(ProjectError::Corrupt(_))),
@@ -4545,22 +3979,11 @@ fn v31_file_steps_to_v32_and_the_drive_curve_grammar_round_trips() {
     assert_eq!((*lead_deg, *lag_deg, *max_tilt_deg), (0.0, 0.0, 60.0));
     let e = model::find_by_name(&world, "MC2").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::MultiAxisContour {
-        retract_z,
-        shank_avoid,
-        ..
-    } = &o.params
-    else {
+    let OpParams::MultiAxisContour { retract_z, shank_avoid, .. } = &o.params else {
         panic!("multi_axis_contour params expected, got {:?}", o.params);
     };
-    assert!(
-        retract_z.is_none(),
-        "an absent hop means the straight pull-up"
-    );
-    assert!(
-        !*shank_avoid,
-        "an absent dodge means the fan law's bare vertices"
-    );
+    assert!(retract_z.is_none(), "an absent hop means the straight pull-up");
+    assert!(!*shank_avoid, "an absent dodge means the fan law's bare vertices");
 
     // Write-parse-write is a fixed point, and the stated keys ride the
     // file once each while MC2's silence stays silent (except the
@@ -4573,37 +3996,19 @@ fn v31_file_steps_to_v32_and_the_drive_curve_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the drive-curve shape round-trips byte-identically"
-    );
-    assert_eq!(
-        first.matches("\"multi_axis_contour\"").count(),
-        2,
-        "{first}"
-    );
+    assert_eq!(first, second, "the drive-curve shape round-trips byte-identically");
+    assert_eq!(first.matches("\"multi_axis_contour\"").count(), 2, "{first}");
     assert!(
         !first.contains("\"stepover\""),
         "the kind that machines picked curves authors no spacing: {first}"
     );
-    assert_eq!(
-        first.matches("\"retract_z\"").count(),
-        1,
-        "only the stated hop rides: {first}"
-    );
-    assert_eq!(
-        first.matches("\"shank_avoid\"").count(),
-        2,
-        "the flag is always stated: {first}"
-    );
+    assert_eq!(first.matches("\"retract_z\"").count(), 1, "only the stated hop rides: {first}");
+    assert_eq!(first.matches("\"shank_avoid\"").count(), 2, "the flag is always stated: {first}");
 
     // The sane door at the loader: a 200-degree cone is past the
     // hemisphere the stamp may open into - a typo about the machine,
     // refused by name, the family's law read by the newest sibling.
-    let bad = text.replace(
-        "\"max_tilt_deg\": 60.0,\n                 \"shank_avoid\": true",
-        "\"max_tilt_deg\": 200.0,\n                 \"shank_avoid\": true",
-    );
+    let bad = text.replace("\"max_tilt_deg\": 60.0,\n                 \"shank_avoid\": true", "\"max_tilt_deg\": 200.0,\n                 \"shank_avoid\": true");
     let world3 = new_world();
     assert!(
         matches!(project::open(&world3, &bad), Err(ProjectError::Corrupt(_))),
@@ -4697,16 +4102,9 @@ fn v32_file_steps_to_v33_and_the_facing_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the facing shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the facing shape round-trips byte-identically");
     assert_eq!(first.matches("\"facing\"").count(), 1, "{first}");
-    assert_eq!(
-        first.matches("\"nose_radius\"").count(),
-        2,
-        "every tool writes the circle - inert or not: {first}"
-    );
+    assert_eq!(first.matches("\"nose_radius\"").count(), 2, "every tool writes the circle - inert or not: {first}");
 
     // The sane door at the loader: a turning tool that omits the
     // nose reads the 0.0 default, and for THAT kind the default is a
@@ -4715,19 +4113,13 @@ fn v32_file_steps_to_v33_and_the_facing_grammar_round_trips() {
     let point_insert = text.replace("\n                      \"nose_radius\": 0.8,", "");
     let world3 = new_world();
     assert!(
-        matches!(
-            project::open(&world3, &point_insert),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world3, &point_insert), Err(ProjectError::Corrupt(_))),
         "a turning tool with no stated nose must not load"
     );
     let no_infeed = text.replace("\"stepdown\": 0.5", "\"stepdown\": 0.0");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &no_infeed),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &no_infeed), Err(ProjectError::Corrupt(_))),
         "a facing ladder with no infeed is not a ladder"
     );
 }
@@ -4795,16 +4187,10 @@ fn v33_file_steps_to_v34_and_the_profile_grammar_round_trips() {
     else {
         panic!("rough params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        (*stepdown, *stock_to_leave, *feed, *plunge_feed),
-        (0.8, 0.25, 150.0, 80.0)
-    );
+    assert_eq!((*stepdown, *stock_to_leave, *feed, *plunge_feed), (0.8, 0.25, 150.0, 80.0));
     let e = model::find_by_name(&world, "PF1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::ProfileFinish {
-        feed, plunge_feed, ..
-    } = &o.params
-    else {
+    let OpParams::ProfileFinish { feed, plunge_feed, .. } = &o.params else {
         panic!("finish params expected, got {:?}", o.params);
     };
     assert_eq!((*feed, *plunge_feed), (120.0, 60.0));
@@ -4819,17 +4205,10 @@ fn v33_file_steps_to_v34_and_the_profile_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the profile shapes round-trip byte-identically"
-    );
+    assert_eq!(first, second, "the profile shapes round-trip byte-identically");
     assert_eq!(first.matches("\"profile_rough\"").count(), 1, "{first}");
     assert_eq!(first.matches("\"profile_finish\"").count(), 1, "{first}");
-    assert_eq!(
-        first.matches("\"stock_to_leave\"").count(),
-        1,
-        "only the ladder leaves stock: {first}"
-    );
+    assert_eq!(first.matches("\"stock_to_leave\"").count(), 1, "only the ladder leaves stock: {first}");
 
     // The sane door at the loader, both kinds' edges: a rung ladder
     // with no radial infeed is one rung lying about being many, and
@@ -4838,19 +4217,13 @@ fn v33_file_steps_to_v34_and_the_profile_grammar_round_trips() {
     let no_infeed = text.replace("\"stepdown\": 0.8", "\"stepdown\": 0.0");
     let world3 = new_world();
     assert!(
-        matches!(
-            project::open(&world3, &no_infeed),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world3, &no_infeed), Err(ProjectError::Corrupt(_))),
         "a profile rough ladder with no infeed is not a ladder"
     );
     let took_stock = text.replace("\"stock_to_leave\": 0.25", "\"stock_to_leave\": -1.0");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &took_stock),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &took_stock), Err(ProjectError::Corrupt(_))),
         "a negative leave must not load"
     );
 }
@@ -4933,10 +4306,7 @@ fn v34_file_steps_to_v35_and_the_blade_grammar_round_trips() {
     let e = model::find_by_name(&world, "T1").expect("tool");
     let t = model::tool_of(&world, &e).expect("definition");
     assert_eq!(t.kind, camcraft_app::tools::ToolKind::Groove);
-    assert_eq!(
-        t.width, 2.0,
-        "the kerf's width rides the file - the blade IS its tool row"
-    );
+    assert_eq!(t.width, 2.0, "the kerf's width rides the file - the blade IS its tool row");
     let e = model::find_by_name(&world, "GR1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
     let OpParams::GrooveRough {
@@ -4949,16 +4319,10 @@ fn v34_file_steps_to_v35_and_the_blade_grammar_round_trips() {
     else {
         panic!("rough params expected, got {:?}", o.params);
     };
-    assert_eq!(
-        (*stepdown, *stock_to_leave, *feed, *plunge_feed),
-        (0.5, 0.25, 150.0, 60.0)
-    );
+    assert_eq!((*stepdown, *stock_to_leave, *feed, *plunge_feed), (0.5, 0.25, 150.0, 60.0));
     let e = model::find_by_name(&world, "GF1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::GrooveFinish {
-        feed, plunge_feed, ..
-    } = &o.params
-    else {
+    let OpParams::GrooveFinish { feed, plunge_feed, .. } = &o.params else {
         panic!("finish params expected, got {:?}", o.params);
     };
     assert_eq!((*feed, *plunge_feed), (150.0, 60.0));
@@ -4981,23 +4345,12 @@ fn v34_file_steps_to_v35_and_the_blade_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the blade shapes round-trip byte-identically"
-    );
+    assert_eq!(first, second, "the blade shapes round-trip byte-identically");
     assert_eq!(first.matches("\"groove_rough\"").count(), 1, "{first}");
     assert_eq!(first.matches("\"groove_finish\"").count(), 1, "{first}");
     assert_eq!(first.matches("\"part\"").count(), 1, "{first}");
-    assert_eq!(
-        first.matches("\"width\"").count(),
-        2,
-        "every tool writes the band - inert or not: {first}"
-    );
-    assert_eq!(
-        first.matches("\"stock_to_leave\"").count(),
-        1,
-        "only the rough ladder leaves stock: {first}"
-    );
+    assert_eq!(first.matches("\"width\"").count(), 2, "every tool writes the band - inert or not: {first}");
+    assert_eq!(first.matches("\"stock_to_leave\"").count(), 1, "only the rough ladder leaves stock: {first}");
 
     // The sane doors at the loader: a blade that states no width is
     // a point that cannot groove (the nose's law, refused for that
@@ -5006,19 +4359,13 @@ fn v34_file_steps_to_v35_and_the_blade_grammar_round_trips() {
     let dull_blade = text.replace("\n                      \"width\": 2.0,", "");
     let world3 = new_world();
     assert!(
-        matches!(
-            project::open(&world3, &dull_blade),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world3, &dull_blade), Err(ProjectError::Corrupt(_))),
         "a groove tool with no stated width must not load"
     );
     let no_infeed = text.replace("\"stepdown\": 0.5, \"feed\"", "\"stepdown\": 0.0, \"feed\"");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &no_infeed),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &no_infeed), Err(ProjectError::Corrupt(_))),
         "a parting ladder with no infeed is not a ladder"
     );
 }
@@ -5120,21 +4467,10 @@ fn v35_file_steps_to_v36_and_the_thread_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the thread shapes round-trip byte-identically"
-    );
+    assert_eq!(first, second, "the thread shapes round-trip byte-identically");
     assert_eq!(first.matches("\"threading\"").count(), 1, "{first}");
-    assert_eq!(
-        first.matches("\"thread\"").count(),
-        1,
-        "the kind word rides the one V tool: {first}"
-    );
-    assert_eq!(
-        first.matches("\"width\"").count(),
-        2,
-        "every tool writes the band - inert or not: {first}"
-    );
+    assert_eq!(first.matches("\"thread\"").count(), 1, "the kind word rides the one V tool: {first}");
+    assert_eq!(first.matches("\"width\"").count(), 2, "every tool writes the band - inert or not: {first}");
 
     // The sane doors at the loader: a threading insert that states
     // no width is a point that cannot carry a V (the blade law for
@@ -5142,19 +4478,13 @@ fn v35_file_steps_to_v36_and_the_thread_grammar_round_trips() {
     let dull_insert = text.replace("\n                      \"width\": 1.732,", "");
     let world3 = new_world();
     assert!(
-        matches!(
-            project::open(&world3, &dull_insert),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world3, &dull_insert), Err(ProjectError::Corrupt(_))),
         "a threading insert with no stated width must not load"
     );
     let no_pitch = text.replace("\"pitch\": 2.0,", "\"pitch\": 0.0,");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &no_pitch),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &no_pitch), Err(ProjectError::Corrupt(_))),
         "a thread with no pitch is no helix"
     );
 
@@ -5170,20 +4500,9 @@ fn v35_file_steps_to_v36_and_the_thread_grammar_round_trips() {
         }
     };
     use camcraft_app::cl::ThreadHand;
-    assert_eq!(
-        hand_of(&world),
-        ThreadHand::Right,
-        "an old file's thread is right-hand"
-    );
-    assert_eq!(
-        first.matches("\"hand\": \"right\"").count(),
-        1,
-        "the hand is stated: {first}"
-    );
-    let left = text.replace(
-        "\"plunge_feed\": 40.0}",
-        "\"plunge_feed\": 40.0, \"hand\": \"left\"}",
-    );
+    assert_eq!(hand_of(&world), ThreadHand::Right, "an old file's thread is right-hand");
+    assert_eq!(first.matches("\"hand\": \"right\"").count(), 1, "the hand is stated: {first}");
+    let left = text.replace("\"plunge_feed\": 40.0}", "\"plunge_feed\": 40.0, \"hand\": \"left\"}");
     assert_ne!(left, text);
     let world5 = new_world();
     project::open(&world5, &left).expect("a left-hand thread reads");
@@ -5193,19 +4512,9 @@ fn v35_file_steps_to_v36_and_the_thread_grammar_round_trips() {
     let world6 = new_world();
     project::load(&world6, &p).expect("reload");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        hand_of(&world6),
-        ThreadHand::Left,
-        "left-hand survives the file"
-    );
-    let sideways = text.replace(
-        "\"plunge_feed\": 40.0}",
-        "\"plunge_feed\": 40.0, \"hand\": \"sideways\"}",
-    );
-    assert!(
-        project::open(&new_world(), &sideways).is_err(),
-        "no such hand"
-    );
+    assert_eq!(hand_of(&world6), ThreadHand::Left, "left-hand survives the file");
+    let sideways = text.replace("\"plunge_feed\": 40.0}", "\"plunge_feed\": 40.0, \"hand\": \"sideways\"}");
+    assert!(project::open(&new_world(), &sideways).is_err(), "no such hand");
 }
 
 #[test]
@@ -5272,36 +4581,19 @@ fn v36_file_steps_to_v37_and_the_contour_grammar_round_trips() {
     project::open(&world, text).expect("the v37 contour grammar must read");
     let e = model::find_by_name(&world, "CH1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::Chamfering {
-        angle_deg,
-        feed,
-        plunge_feed,
-        ..
-    } = &o.params
-    else {
+    let OpParams::Chamfering { angle_deg, feed, plunge_feed, .. } = &o.params else {
         panic!("chamfering params expected, got {:?}", o.params);
     };
     assert_eq!((*angle_deg, *feed, *plunge_feed), (45.0, 200.0, 50.0));
     let e = model::find_by_name(&world, "TP1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::TaperTurning {
-        bottom_dia,
-        top_dia,
-        ..
-    } = &o.params
-    else {
+    let OpParams::TaperTurning { bottom_dia, top_dia, .. } = &o.params else {
         panic!("taper params expected, got {:?}", o.params);
     };
     assert_eq!((*bottom_dia, *top_dia), (20.0, 16.0));
     let e = model::find_by_name(&world, "MP1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::MultiPassTurning {
-        stepdown,
-        stock_to_leave,
-        passes,
-        ..
-    } = &o.params
-    else {
+    let OpParams::MultiPassTurning { stepdown, stock_to_leave, passes, .. } = &o.params else {
         panic!("multi-pass params expected, got {:?}", o.params);
     };
     assert_eq!((*stepdown, *stock_to_leave, *passes), (0.5, 0.25, 3));
@@ -5317,41 +4609,25 @@ fn v36_file_steps_to_v37_and_the_contour_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the contour shapes round-trip byte-identically"
-    );
+    assert_eq!(first, second, "the contour shapes round-trip byte-identically");
     assert_eq!(first.matches("\"chamfering\"").count(), 1, "{first}");
     assert_eq!(first.matches("\"taper_turning\"").count(), 1, "{first}");
-    assert_eq!(
-        first.matches("\"multi_pass_turning\"").count(),
-        1,
-        "{first}"
-    );
+    assert_eq!(first.matches("\"multi_pass_turning\"").count(), 1, "{first}");
 
     // The sane doors at the loader: a cone closed at its TOP end
     // stands on the axis there - no steel reaches, the door keeps
     // the axis point for the bottom end only - and a ladder with
     // no finishing ride leaves the stock standing.
-    let axis_point = text.replace(
-        "\"bottom_dia\": 20.0, \"top_dia\": 16.0",
-        "\"bottom_dia\": 20.0, \"top_dia\": 0.0",
-    );
+    let axis_point = text.replace("\"bottom_dia\": 20.0, \"top_dia\": 16.0", "\"bottom_dia\": 20.0, \"top_dia\": 0.0");
     let world3 = new_world();
     assert!(
-        matches!(
-            project::open(&world3, &axis_point),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world3, &axis_point), Err(ProjectError::Corrupt(_))),
         "a taper closed to the axis at its top end must not load"
     );
     let no_rides = text.replace("\"passes\": 3,", "\"passes\": 0,");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &no_rides),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &no_rides), Err(ProjectError::Corrupt(_))),
         "a multi-pass program with no finishing ride is not a program"
     );
 }
@@ -5404,17 +4680,10 @@ fn v37_file_steps_to_v38_and_the_form_grammar_round_trips() {
     let e = model::find_by_name(&world, "T0").expect("tool");
     let t = model::tool_of(&world, &e).expect("definition");
     assert_eq!(t.kind, camcraft_app::tools::ToolKind::Form);
-    assert_eq!(
-        (t.nose_radius, t.width),
-        (6.0, 4.0),
-        "the gauge IS its tool row - crown and band"
-    );
+    assert_eq!((t.nose_radius, t.width), (6.0, 4.0), "the gauge IS its tool row - crown and band");
     let e = model::find_by_name(&world, "FM1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::FormTurning {
-        feed, plunge_feed, ..
-    } = &o.params
-    else {
+    let OpParams::FormTurning { feed, plunge_feed, .. } = &o.params else {
         panic!("form turning params expected, got {:?}", o.params);
     };
     assert_eq!((*feed, *plunge_feed), (40.0, 20.0));
@@ -5430,49 +4699,30 @@ fn v37_file_steps_to_v38_and_the_form_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the gauge shapes round-trip byte-identically"
-    );
+    assert_eq!(first, second, "the gauge shapes round-trip byte-identically");
     assert_eq!(first.matches("\"form_turning\"").count(), 1, "{first}");
-    assert_eq!(
-        first.matches("\"kind\": \"form\"").count(),
-        1,
-        "the kind word rides the one gauge: {first}"
-    );
+    assert_eq!(first.matches("\"kind\": \"form\"").count(), 1, "the kind word rides the one gauge: {first}");
 
     // The sane doors at the loader: a gauge that states no band is
     // a crown of no width (the Form arm's is_sane), a band ground
     // past twice its own crown is no steel at the corners, and a
     // form op with no sink is a promise to touch nothing.
-    let no_band = text.replace(
-        "\"nose_radius\": 6.0, \"width\": 4.0",
-        "\"nose_radius\": 6.0",
-    );
+    let no_band = text.replace("\"nose_radius\": 6.0, \"width\": 4.0", "\"nose_radius\": 6.0");
     let world3 = new_world();
     assert!(
-        matches!(
-            project::open(&world3, &no_band),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world3, &no_band), Err(ProjectError::Corrupt(_))),
         "a form gauge with no stated band must not load"
     );
     let over_wide = text.replace("\"width\": 4.0", "\"width\": 14.0");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &over_wide),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &over_wide), Err(ProjectError::Corrupt(_))),
         "a 14-wide band on a crown of radius 6 has no corners"
     );
     let no_sink = text.replace("\"plunge_feed\": 20.0", "\"plunge_feed\": 0.0");
     let world5 = new_world();
     assert!(
-        matches!(
-            project::open(&world5, &no_sink),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world5, &no_sink), Err(ProjectError::Corrupt(_))),
         "a form op that never plunges is not an op"
     );
 }
@@ -5526,16 +4776,10 @@ fn v38_file_steps_to_v39_and_the_bore_grammar_round_trips() {
     let e = model::find_by_name(&world, "T0").expect("tool");
     let t = model::tool_of(&world, &e).expect("definition");
     assert_eq!(t.kind, camcraft_app::tools::ToolKind::Bore);
-    assert_eq!(
-        t.nose_radius, 0.4,
-        "the bar IS its tool row - the ground nose"
-    );
+    assert_eq!(t.nose_radius, 0.4, "the bar IS its tool row - the ground nose");
     let e = model::find_by_name(&world, "BR1").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::BoringTurning {
-        feed, plunge_feed, ..
-    } = &o.params
-    else {
+    let OpParams::BoringTurning { feed, plunge_feed, .. } = &o.params else {
         panic!("boring turning params expected, got {:?}", o.params);
     };
     assert_eq!((*feed, *plunge_feed), (120.0, 40.0));
@@ -5554,11 +4798,7 @@ fn v38_file_steps_to_v39_and_the_bore_grammar_round_trips() {
     let _ = std::fs::remove_file(&p);
     assert_eq!(first, second, "the bar shapes round-trip byte-identically");
     assert_eq!(first.matches("\"boring_turning\"").count(), 1, "{first}");
-    assert_eq!(
-        first.matches("\"kind\": \"bore\"").count(),
-        1,
-        "the kind word is the old one: {first}"
-    );
+    assert_eq!(first.matches("\"kind\": \"bore\"").count(), 1, "the kind word is the old one: {first}");
 
     // The sane doors at the loader: a bar that rides on a point is
     // the kernel's door, not the loader's (a drilling cycle's bore
@@ -5568,28 +4808,19 @@ fn v38_file_steps_to_v39_and_the_bore_grammar_round_trips() {
     let no_sink = text.replace("\"plunge_feed\": 40.0", "\"plunge_feed\": 0.0");
     let world3 = new_world();
     assert!(
-        matches!(
-            project::open(&world3, &no_sink),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world3, &no_sink), Err(ProjectError::Corrupt(_))),
         "a bore op that never leads out is not an op"
     );
     let no_tol = text.replace("\"tolerance\": 0.05", "\"tolerance\": 0.0");
     let world4 = new_world();
     assert!(
-        matches!(
-            project::open(&world4, &no_tol),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world4, &no_tol), Err(ProjectError::Corrupt(_))),
         "a bore ride with no chord tolerance is no ride"
     );
     let guessed = text.replace("\"boring_turning\"", "\"bore_turning\"");
     let world5 = new_world();
     assert!(
-        matches!(
-            project::open(&world5, &guessed),
-            Err(ProjectError::Corrupt(_))
-        ),
+        matches!(project::open(&world5, &guessed), Err(ProjectError::Corrupt(_))),
         "the tag is the variant's snake name, not a guess from the label"
     );
 }
@@ -5633,47 +4864,25 @@ fn v40_part_rows_step_up_silent_and_the_feeder_flags_round_trip() {
     let read = |world: &flecs_ecs::prelude::World| -> (bool, f64, bool, bool, f64) {
         let e = model::find_by_name(world, "PT1").expect("op");
         let o = model::operation_of(world, &e).expect("operation");
-        let OpParams::Part {
-            bar_load,
-            bar_advance,
-            bar_unload,
-            bar_transfer,
-            inspect_tol,
-            ..
-        } = &o.params
+        let OpParams::Part { bar_load, bar_advance, bar_unload, bar_transfer, inspect_tol, .. } =
+            &o.params
         else {
             panic!("part params expected, got {:?}", o.params);
         };
-        (
-            *bar_load,
-            *bar_advance,
-            *bar_unload,
-            *bar_transfer,
-            *inspect_tol,
-        )
+        (*bar_load, *bar_advance, *bar_unload, *bar_transfer, *inspect_tol)
     };
 
     let world = new_world();
     project::open(&world, &silent("")).expect("a feeder-less part row must read");
-    assert_eq!(
-        read(&world),
-        (false, 0.0, false, false, 0.0),
-        "absence means silence, the seed's own shape"
-    );
+    assert_eq!(read(&world), (false, 0.0, false, false, 0.0), "absence means silence, the seed's own shape");
     // And the save states the learned keys - the fixed point the
     // feed_opt precedent keeps: a second open cannot drift them.
     let p = tmp_path("g2silent");
     project::save(&world, &p).expect("save");
     let saved = std::fs::read_to_string(&p).expect("read");
     assert!(saved.contains("\"bar_load\": false"), "{saved}");
-    assert!(
-        saved.contains("\"bar_transfer\": false"),
-        "the handoff key rides too: {saved}"
-    );
-    assert!(
-        saved.contains("\"inspect_tol\": 0.0"),
-        "and the probe budget: {saved}"
-    );
+    assert!(saved.contains("\"bar_transfer\": false"), "the handoff key rides too: {saved}");
+    assert!(saved.contains("\"inspect_tol\": 0.0"), "and the probe budget: {saved}");
     let world2 = new_world();
     project::open(&world2, &saved).expect("reopened");
     assert_eq!(read(&world2), (false, 0.0, false, false, 0.0));
@@ -5685,11 +4894,7 @@ fn v40_part_rows_step_up_silent_and_the_feeder_flags_round_trip() {
         &silent(", \"bar_load\": true, \"bar_advance\": 25.0, \"bar_unload\": true, \"bar_transfer\": true, \"inspect_tol\": 0.05"),
     )
     .expect("the feeder keys must read");
-    assert_eq!(
-        read(&world3),
-        (true, 25.0, true, true, 0.05),
-        "the signals are the file's, verbatim"
-    );
+    assert_eq!(read(&world3), (true, 25.0, true, true, 0.05), "the signals are the file's, verbatim");
     let _ = std::fs::remove_file(&p);
 }
 
@@ -5726,12 +4931,7 @@ fn v45_file_steps_to_v46_and_the_ladder_grammar_round_trips() {
     let read = |world: &flecs_ecs::prelude::World| {
         let e = model::find_by_name(world, "F1").expect("op");
         let o = model::operation_of(world, &e).expect("operation");
-        let OpParams::Finish3D {
-            pattern,
-            steep_stepover,
-            ..
-        } = &o.params
-        else {
+        let OpParams::Finish3D { pattern, steep_stepover, .. } = &o.params else {
             panic!("finish3d params expected, got {:?}", o.params);
         };
         (*pattern, *steep_stepover)
@@ -5751,10 +4951,7 @@ fn v45_file_steps_to_v46_and_the_ladder_grammar_round_trips() {
         (camcraft_app::finishing3d::FinishPattern::Waterline, None),
         "absence is the waterline at the scallop's own spacing"
     );
-    assert!(
-        !saved.contains("steep_stepover"),
-        "None is absent, not null: {saved}"
-    );
+    assert!(!saved.contains("steep_stepover"), "None is absent, not null: {saved}");
 
     // Stated, the pair round-trips: the word and its number, through
     // save, reload, resave - a fixed point like every grammar before it.
@@ -5763,36 +4960,24 @@ fn v45_file_steps_to_v46_and_the_ladder_grammar_round_trips() {
     project::open(&world2, &stated).expect("the ladder grammar must read");
     assert_eq!(
         read(&world2),
-        (
-            camcraft_app::finishing3d::FinishPattern::SteepShallow,
-            Some(2.5)
-        ),
+        (camcraft_app::finishing3d::FinishPattern::SteepShallow, Some(2.5)),
         "the authored ladder is the file's, verbatim"
     );
     project::save(&world2, &p).expect("save");
     let first = std::fs::read_to_string(&p).expect("read");
-    assert!(
-        first.contains("\"steep_shallow\""),
-        "the tag is the word: {first}"
-    );
+    assert!(first.contains("\"steep_shallow\""), "the tag is the word: {first}");
     assert!(first.contains("\"steep_stepover\": 2.5"), "{first}");
     let world3 = new_world();
     project::load(&world3, &p).expect("reload");
     project::save(&world3, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
-    assert_eq!(
-        first, second,
-        "the ladder shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the ladder shape round-trips byte-identically");
 
     // The other new word, and the nonsense the loader refuses.
     let world4 = new_world();
     project::open(&world4, &finish(", \"pattern\": \"flat\""))
         .expect("the floors-only word must read");
-    assert_eq!(
-        read(&world4).0,
-        camcraft_app::finishing3d::FinishPattern::Flat
-    );
+    assert_eq!(read(&world4).0, camcraft_app::finishing3d::FinishPattern::Flat);
     let _ = std::fs::remove_file(&p);
     let bad = finish(", \"pattern\": \"steep_shallow\", \"steep_stepover\": 0.0");
     let world5 = new_world();
@@ -5835,12 +5020,7 @@ fn v46_file_steps_to_v47_and_the_crease_grammar_round_trips() {
     let read = |world: &flecs_ecs::prelude::World| {
         let e = model::find_by_name(world, "F1").expect("op");
         let o = model::operation_of(world, &e).expect("operation");
-        let OpParams::Finish3D {
-            pattern,
-            pencil_reference,
-            ..
-        } = &o.params
-        else {
+        let OpParams::Finish3D { pattern, pencil_reference, .. } = &o.params else {
             panic!("finish3d params expected, got {:?}", o.params);
         };
         (*pattern, *pencil_reference)
@@ -5860,10 +5040,7 @@ fn v46_file_steps_to_v47_and_the_crease_grammar_round_trips() {
         (camcraft_app::finishing3d::FinishPattern::Waterline, None),
         "absence is the waterline with every corner unhidden"
     );
-    assert!(
-        !saved.contains("pencil_reference"),
-        "None is absent, not null: {saved}"
-    );
+    assert!(!saved.contains("pencil_reference"), "None is absent, not null: {saved}");
 
     // Stated, the pair round-trips: the word and its number, through
     // save, reload, resave - a fixed point like every grammar before it.
@@ -5883,19 +5060,13 @@ fn v46_file_steps_to_v47_and_the_crease_grammar_round_trips() {
     project::load(&world3, &p).expect("reload");
     project::save(&world3, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
-    assert_eq!(
-        first, second,
-        "the crease shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the crease shape round-trips byte-identically");
 
     // The other new word, the mute key on Corner, and the nonsense
     // the loader refuses.
     let world4 = new_world();
-    project::open(
-        &world4,
-        &finish(", \"pattern\": \"corner\", \"pencil_reference\": 99.0"),
-    )
-    .expect("the two-face word must read");
+    project::open(&world4, &finish(", \"pattern\": \"corner\", \"pencil_reference\": 99.0"))
+        .expect("the two-face word must read");
     assert_eq!(
         read(&world4),
         (camcraft_app::finishing3d::FinishPattern::Corner, Some(99.0)),
@@ -5950,9 +5121,18 @@ fn the_stage_c_pattern_words_arrive_as_words_not_a_version() {
             "geodesic",
             camcraft_app::finishing3d::FinishPattern::Geodesic,
         ),
-        ("blend", camcraft_app::finishing3d::FinishPattern::Blend),
-        ("morph", camcraft_app::finishing3d::FinishPattern::Morph),
-        ("flow", camcraft_app::finishing3d::FinishPattern::Flow),
+        (
+            "blend",
+            camcraft_app::finishing3d::FinishPattern::Blend,
+        ),
+        (
+            "morph",
+            camcraft_app::finishing3d::FinishPattern::Morph,
+        ),
+        (
+            "flow",
+            camcraft_app::finishing3d::FinishPattern::Flow,
+        ),
     ] {
         let t = finish(&format!(", \"pattern\": \"{word}\""));
         let w = new_world();
@@ -5966,19 +5146,13 @@ fn the_stage_c_pattern_words_arrive_as_words_not_a_version() {
         let p = tmp_path("stagec");
         project::save(&w, &p).expect("save");
         let first = std::fs::read_to_string(&p).expect("read");
-        assert!(
-            first.contains(&format!("\"pattern\": \"{word}\"")),
-            "{word}: {first}"
-        );
+        assert!(first.contains(&format!("\"pattern\": \"{word}\"")), "{word}: {first}");
         let w2 = new_world();
         project::load(&w2, &p).expect("reload");
         project::save(&w2, &p).expect("resave");
         let second = std::fs::read_to_string(&p).expect("reread");
         let _ = std::fs::remove_file(&p);
-        assert_eq!(
-            first, second,
-            "the {word} shape round-trips byte-identically"
-        );
+        assert_eq!(first, second, "the {word} shape round-trips byte-identically");
     }
     // The arrival law's other half: a file that never spelled the new
     // words reads untouched - the plain v47 body above with no
@@ -5990,10 +5164,7 @@ fn the_stage_c_pattern_words_arrive_as_words_not_a_version() {
     let OpParams::Finish3D { pattern, .. } = &o.params else {
         panic!("finish3d params expected");
     };
-    assert_eq!(
-        *pattern,
-        camcraft_app::finishing3d::FinishPattern::Waterline
-    );
+    assert_eq!(*pattern, camcraft_app::finishing3d::FinishPattern::Waterline);
 }
 
 #[test]
@@ -6053,8 +5224,14 @@ fn the_deburr_params_grammar_round_trips() {
         (
             0.5,
             Height::fixed(25.0),
-            Height::of(camcraft_app::operation::HeightReference::TopOfModel, 0.0),
-            Height::of(camcraft_app::operation::HeightReference::BottomOfModel, 0.0),
+            Height::of(
+                camcraft_app::operation::HeightReference::TopOfModel,
+                0.0
+            ),
+            Height::of(
+                camcraft_app::operation::HeightReference::BottomOfModel,
+                0.0
+            ),
             500.0,
             100.0
         ),
@@ -6070,10 +5247,7 @@ fn the_deburr_params_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the deburr shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the deburr shape round-trips byte-identically");
 
     // A width that breaks nothing is no deburr: the door's law reads
     // the file too, and the loader refuses rather than defaulting.
@@ -6119,7 +5293,10 @@ fn the_shell_key_round_trips_and_absent_means_the_ladder() {
                  "strategy": "waterline", "entry": "plunge", "helix_radius": 1.0,
                  "rest_rough": false, "max_engagement": 40.0, "feed_opt": false"#,
         );
-        t = t.replace("PROJECT_VERSION", &project::PROJECT_VERSION.to_string());
+        t = t.replace(
+            "PROJECT_VERSION",
+            &project::PROJECT_VERSION.to_string(),
+        );
         t.push_str(shell);
         t.push_str("}}}}\n        ]\n    }");
         t
@@ -6127,13 +5304,7 @@ fn the_shell_key_round_trips_and_absent_means_the_ladder() {
     let shell_of = |world: &flecs_ecs::prelude::World| {
         let e = model::find_by_name(world, "P3").expect("op");
         let o = model::operation_of(world, &e).expect("operation");
-        let OpParams::Pocket3D {
-            shell,
-            feed_opt,
-            rest_rough,
-            ..
-        } = &o.params
-        else {
+        let OpParams::Pocket3D { shell, feed_opt, rest_rough, .. } = &o.params else {
             panic!("pocket3d params expected, got {:?}", o.params);
         };
         (*shell, *feed_opt, *rest_rough)
@@ -6191,10 +5362,7 @@ fn the_shell_key_round_trips_and_absent_means_the_ladder() {
     project::save(&world3, &p).expect("resave");
     let third = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        second, third,
-        "the shell shape round-trips byte-identically"
-    );
+    assert_eq!(second, third, "the shell shape round-trips byte-identically");
 }
 
 /// #630: the lathe tool orientation is additive - an unstated one is
@@ -6206,61 +5374,26 @@ fn a_lathe_orientation_round_trips_and_old_tools_take_the_default() {
     let path = tmp_path("orient");
     let world = new_world();
     let mut history = History::default();
-    history.execute(
-        &world,
-        AddTool::new(&world, "TN", catalog_tool("TN-1600-0R8")).expect("insert"),
-    );
-    let stated = Tool {
-        orientation: Some(6),
-        ..catalog_tool("TN-1600-0R8")
-    };
-    history.execute(
-        &world,
-        AddTool::new(&world, "TN6", stated).expect("stated insert"),
-    );
+    history.execute(&world, AddTool::new(&world, "TN", catalog_tool("TN-1600-0R8")).expect("insert"));
+    let stated = Tool { orientation: Some(6), ..catalog_tool("TN-1600-0R8") };
+    history.execute(&world, AddTool::new(&world, "TN6", stated).expect("stated insert"));
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
-    assert_eq!(
-        text.matches("\"orientation\"").count(),
-        1,
-        "only the stated tool writes the key: {text}"
-    );
+    assert_eq!(text.matches("\"orientation\"").count(), 1, "only the stated tool writes the key: {text}");
 
     let back = new_world();
     project::load(&back, &path).expect("load");
-    let tool = |n: &str| {
-        model::find_by_name(&back, n)
-            .and_then(|e| model::tool_of(&back, &e))
-            .expect("tool")
-    };
-    assert_eq!(
-        tool("TN").orientation,
-        None,
-        "an unstated orientation stays unstated"
-    );
-    assert_eq!(
-        tool("TN").lathe_orientation(),
-        Some(2),
-        "and reads as the insert's default"
-    );
+    let tool = |n: &str| model::find_by_name(&back, n).and_then(|e| model::tool_of(&back, &e)).expect("tool");
+    assert_eq!(tool("TN").orientation, None, "an unstated orientation stays unstated");
+    assert_eq!(tool("TN").lathe_orientation(), Some(2), "and reads as the insert's default");
     assert_eq!(tool("TN6").orientation, Some(6));
     project::save(&back, &path).expect("resave");
-    assert_eq!(
-        std::fs::read_to_string(&path).expect("reread"),
-        text,
-        "byte-identical round trip"
-    );
+    assert_eq!(std::fs::read_to_string(&path).expect("reread"), text, "byte-identical round trip");
 
     let bad = text.replace("\"orientation\": 6", "\"orientation\": 12");
     assert_ne!(bad, text, "the fixture carries the key");
     let _ = std::fs::remove_file(&path);
-    assert!(
-        matches!(
-            project::open(&new_world(), &bad),
-            Err(ProjectError::Corrupt(_))
-        ),
-        "orientation 12 is refused"
-    );
+    assert!(matches!(project::open(&new_world(), &bad), Err(ProjectError::Corrupt(_))), "orientation 12 is refused");
 }
 
 /// #641: a grooving blade's touched-off corner rides the same additive
@@ -6271,43 +5404,18 @@ fn a_blade_corner_round_trips_and_old_blades_take_the_left_corner() {
     let path = tmp_path("blade-corner");
     let world = new_world();
     let mut history = History::default();
-    history.execute(
-        &world,
-        AddTool::new(&world, "GT", catalog_tool("GT-0300")).expect("blade"),
-    );
-    let right = Tool {
-        orientation: Some(1),
-        ..catalog_tool("GT-0300")
-    };
-    history.execute(
-        &world,
-        AddTool::new(&world, "GT1", right).expect("right-corner blade"),
-    );
+    history.execute(&world, AddTool::new(&world, "GT", catalog_tool("GT-0300")).expect("blade"));
+    let right = Tool { orientation: Some(1), ..catalog_tool("GT-0300") };
+    history.execute(&world, AddTool::new(&world, "GT1", right).expect("right-corner blade"));
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
-    assert_eq!(
-        text.matches("\"orientation\"").count(),
-        1,
-        "only the stated blade writes the key: {text}"
-    );
+    assert_eq!(text.matches("\"orientation\"").count(), 1, "only the stated blade writes the key: {text}");
 
     let back = new_world();
     project::load(&back, &path).expect("load");
-    let tool = |n: &str| {
-        model::find_by_name(&back, n)
-            .and_then(|e| model::tool_of(&back, &e))
-            .expect("tool")
-    };
-    assert_eq!(
-        tool("GT").orientation,
-        None,
-        "an older blade states no corner"
-    );
-    assert_eq!(
-        tool("GT").lathe_orientation(),
-        Some(2),
-        "and reads as the left (-Z) corner"
-    );
+    let tool = |n: &str| model::find_by_name(&back, n).and_then(|e| model::tool_of(&back, &e)).expect("tool");
+    assert_eq!(tool("GT").orientation, None, "an older blade states no corner");
+    assert_eq!(tool("GT").lathe_orientation(), Some(2), "and reads as the left (-Z) corner");
     assert_eq!(tool("GT1").orientation, Some(1));
     project::save(&back, &path).expect("resave");
     let again = std::fs::read_to_string(&path).expect("reread");
@@ -6352,8 +5460,7 @@ fn fill_of(world: &flecs_ecs::prelude::World) -> Option<f64> {
 #[test]
 fn finish3d_fill_openings_round_trips_through_save_and_load() {
     let world = new_world();
-    project::open(&world, &finish3d_text(", \"fill_openings\": 5.0"))
-        .expect("the land key must read");
+    project::open(&world, &finish3d_text(", \"fill_openings\": 5.0")).expect("the land key must read");
     assert_eq!(fill_of(&world), Some(5.0));
     let path = tmp_path("fill_rt");
     project::save(&world, &path).expect("save");
@@ -6363,11 +5470,7 @@ fn finish3d_fill_openings_round_trips_through_save_and_load() {
     project::save(&world2, &path).expect("resave");
     let second = std::fs::read_to_string(&path).expect("reread");
     let _ = std::fs::remove_file(&path);
-    assert_eq!(
-        fill_of(&world2),
-        Some(5.0),
-        "Some(5.0) saves and loads as Some(5.0)"
-    );
+    assert_eq!(fill_of(&world2), Some(5.0), "Some(5.0) saves and loads as Some(5.0)");
     assert!(first.contains("\"fill_openings\": 5.0"), "{first}");
     assert_eq!(first, second, "the land key round-trips byte-identically");
 }
@@ -6381,10 +5484,7 @@ fn finish3d_file_without_fill_openings_reads_none() {
     project::save(&world, &path).expect("save");
     let saved = std::fs::read_to_string(&path).expect("read");
     let _ = std::fs::remove_file(&path);
-    assert!(
-        !saved.contains("fill_openings"),
-        "None is absent, not null: {saved}"
-    );
+    assert!(!saved.contains("fill_openings"), "None is absent, not null: {saved}");
 }
 
 fn gap_link_of(world: &flecs_ecs::prelude::World) -> camcraft_app::finishing3d::GapLink {
@@ -6403,10 +5503,7 @@ fn finish3d_gap_link_jump_round_trips_through_save_and_load() {
     let world = new_world();
     project::open(&world, &finish3d_text(", \"gap_link\": \"jump\""))
         .expect("the jump word must read");
-    assert_eq!(
-        gap_link_of(&world),
-        camcraft_app::finishing3d::GapLink::Jump
-    );
+    assert_eq!(gap_link_of(&world), camcraft_app::finishing3d::GapLink::Jump);
     let path = tmp_path("gaplink_rt");
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
@@ -6421,10 +5518,7 @@ fn finish3d_gap_link_jump_round_trips_through_save_and_load() {
         "jump saves and loads as jump"
     );
     assert!(first.contains("\"gap_link\": \"jump\""), "{first}");
-    assert_eq!(
-        first, second,
-        "the gap link word round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the gap link word round-trips byte-identically");
 }
 
 #[test]
@@ -6435,10 +5529,7 @@ fn finish3d_gap_link_straight_round_trips_through_save_and_load() {
     let world = new_world();
     project::open(&world, &finish3d_text(", \"gap_link\": \"straight\""))
         .expect("the straight word must read");
-    assert_eq!(
-        gap_link_of(&world),
-        camcraft_app::finishing3d::GapLink::Straight
-    );
+    assert_eq!(gap_link_of(&world), camcraft_app::finishing3d::GapLink::Straight);
     let path = tmp_path("gaplink_straight_rt");
     project::save(&world, &path).expect("save");
     let first = std::fs::read_to_string(&path).expect("read");
@@ -6453,10 +5544,7 @@ fn finish3d_gap_link_straight_round_trips_through_save_and_load() {
         "straight saves and loads as straight"
     );
     assert!(first.contains("\"gap_link\": \"straight\""), "{first}");
-    assert_eq!(
-        first, second,
-        "the gap link word round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the gap link word round-trips byte-identically");
 }
 
 #[test]
@@ -6465,11 +5553,7 @@ fn finish3d_file_without_gap_link_reads_jump() {
     // hopping as it always hopped.
     let world = new_world();
     project::open(&world, &finish3d_text("")).expect("a pre-gap-link finish3d file must read");
-    assert_eq!(
-        gap_link_of(&world),
-        camcraft_app::finishing3d::GapLink::Jump,
-        "absent means jump"
-    );
+    assert_eq!(gap_link_of(&world), camcraft_app::finishing3d::GapLink::Jump, "absent means jump");
 }
 
 fn waterlines_of(world: &flecs_ecs::prelude::World) -> bool {
@@ -6496,19 +5580,9 @@ fn finish3d_waterlines_round_trips_through_save_and_load() {
         project::save(&world2, &path).expect("resave");
         let second = std::fs::read_to_string(&path).expect("reread");
         let _ = std::fs::remove_file(&path);
-        assert_eq!(
-            waterlines_of(&world2),
-            flag,
-            "{flag} saves and loads as {flag}"
-        );
-        assert!(
-            first.contains(&format!("\"waterlines\": {flag}")),
-            "{first}"
-        );
-        assert_eq!(
-            first, second,
-            "waterlines={flag} round-trips byte-identically"
-        );
+        assert_eq!(waterlines_of(&world2), flag, "{flag} saves and loads as {flag}");
+        assert!(first.contains(&format!("\"waterlines\": {flag}")), "{first}");
+        assert_eq!(first, second, "waterlines={flag} round-trips byte-identically");
     }
 }
 
@@ -6516,10 +5590,7 @@ fn finish3d_waterlines_round_trips_through_save_and_load() {
 fn finish3d_file_without_waterlines_reads_true() {
     let world = new_world();
     project::open(&world, &finish3d_text("")).expect("an older finish3d file must read");
-    assert!(
-        waterlines_of(&world),
-        "absent waterlines key defaults to true"
-    );
+    assert!(waterlines_of(&world), "absent waterlines key defaults to true");
 }
 
 #[test]
@@ -6529,12 +5600,7 @@ fn v82_file_and_the_rotary_flow_grammar_round_trips() {
     // picks replace. A literal document reads back whole; the absent
     // optionals stay silent; write-parse-write is a fixed point; and
     // an impossible cone is refused at the loader, by name.
-    const {
-        assert!(
-            project::PROJECT_VERSION >= 80,
-            "the flow band needs project v80"
-        )
-    };
+    const { assert!(project::PROJECT_VERSION >= 80, "the flow band needs project v80") };
     let text = format!(
         r#"{{
         "version": {},
@@ -6560,9 +5626,7 @@ fn v82_file_and_the_rotary_flow_grammar_round_trips() {
                  "feed": 500.0, "plunge_feed": 120.0, "climb": true,
                  "lead_deg": 0.0, "lag_deg": 0.0, "max_tilt_deg": 60.0}}}}}}}}
         ]
-    }}"#,
-        project::PROJECT_VERSION
-    );
+    }}"#, project::PROJECT_VERSION);
     let world = new_world();
     project::open(&world, &text).expect("the v82 flow-band grammar must read");
     let e = model::find_by_name(&world, "RF1").expect("op");
@@ -6578,32 +5642,17 @@ fn v82_file_and_the_rotary_flow_grammar_round_trips() {
         panic!("rotary_flow params expected, got {:?}", o.params);
     };
     assert_eq!(*stepover, Some(2.0), "a stated spacing reads back stated");
-    assert!(
-        retract_z.is_some(),
-        "a stated link radius reads back stated"
-    );
+    assert!(retract_z.is_some(), "a stated link radius reads back stated");
     assert_eq!(*stated_axis, Some([1.0, 0.0, 0.0]), "the stated axis rides");
     assert_eq!(*max_tilt_deg, 60.0);
     let e = model::find_by_name(&world, "RF2").expect("op");
     let o = model::operation_of(&world, &e).expect("operation");
-    let OpParams::RotaryFlow {
-        stepover,
-        retract_z,
-        stated_axis,
-        ..
-    } = &o.params
-    else {
+    let OpParams::RotaryFlow { stepover, retract_z, stated_axis, .. } = &o.params else {
         panic!("rotary_flow params expected, got {:?}", o.params);
     };
     assert_eq!(*stepover, None, "an absent spacing follows the scallop law");
-    assert!(
-        retract_z.is_none(),
-        "an absent link radius links at clearance"
-    );
-    assert_eq!(
-        *stated_axis, None,
-        "absent follows the machine, else the fit"
-    );
+    assert!(retract_z.is_none(), "an absent link radius links at clearance");
+    assert_eq!(*stated_axis, None, "absent follows the machine, else the fit");
 
     // Write-parse-write is a fixed point, and the optionals ride the
     // file only where stated.
@@ -6615,21 +5664,10 @@ fn v82_file_and_the_rotary_flow_grammar_round_trips() {
     project::save(&world2, &p).expect("resave");
     let second = std::fs::read_to_string(&p).expect("reread");
     let _ = std::fs::remove_file(&p);
-    assert_eq!(
-        first, second,
-        "the flow-band shape round-trips byte-identically"
-    );
+    assert_eq!(first, second, "the flow-band shape round-trips byte-identically");
     assert_eq!(first.matches("\"rotary_flow\"").count(), 2, "{first}");
-    assert_eq!(
-        first.matches("\"stated_axis\"").count(),
-        1,
-        "only the stated axis rides: {first}"
-    );
-    assert_eq!(
-        first.matches("\"retract_z\"").count(),
-        1,
-        "only the stated link radius rides: {first}"
-    );
+    assert_eq!(first.matches("\"stated_axis\"").count(), 1, "only the stated axis rides: {first}");
+    assert_eq!(first.matches("\"retract_z\"").count(), 1, "only the stated link radius rides: {first}");
     assert!(
         !first.contains("\"top_z\"") && !first.contains("\"bottom_z\""),
         "the picks bound the band - no station window exists to write: {first}"
@@ -6638,10 +5676,7 @@ fn v82_file_and_the_rotary_flow_grammar_round_trips() {
     // The sane door at the loader: a 200-degree cone is past the
     // hemisphere the stamp may open into - refused by name, the
     // family's law read by the newest sibling.
-    let bad = text.replace(
-        "\"max_tilt_deg\": 60.0,\n                 \"stated_axis\"",
-        "\"max_tilt_deg\": 200.0,\n                 \"stated_axis\"",
-    );
+    let bad = text.replace("\"max_tilt_deg\": 60.0,\n                 \"stated_axis\"", "\"max_tilt_deg\": 200.0,\n                 \"stated_axis\"");
     let world3 = new_world();
     assert!(
         matches!(project::open(&world3, &bad), Err(ProjectError::Corrupt(_))),
@@ -6690,52 +5725,31 @@ fn the_link_style_rides_the_file_only_for_spiral() {
 
     // Lift: the key is absent on the wire, and reads back the hop.
     let lift = doc("");
-    assert_eq!(
-        style_of(&lift),
-        camcraft_app::multiaxis::RotaryLinkStyle::Lift
-    );
+    assert_eq!(style_of(&lift), camcraft_app::multiaxis::RotaryLinkStyle::Lift);
     let world = new_world();
     project::open(&world, &lift).expect("lift");
     let saved = project::save_text(&world).expect("save");
-    assert!(
-        !saved.contains("\"link_style\""),
-        "the default writes no key: {saved}"
-    );
-    assert_eq!(
-        style_of(&saved),
-        camcraft_app::multiaxis::RotaryLinkStyle::Lift
-    );
+    assert!(!saved.contains("\"link_style\""), "the default writes no key: {saved}");
+    assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::Lift);
 
     // Spiral: the word rides, and reads back the spiral.
     let spiral = doc(",\n                 \"link_style\": \"spiral\"");
-    assert_eq!(
-        style_of(&spiral),
-        camcraft_app::multiaxis::RotaryLinkStyle::Spiral
-    );
+    assert_eq!(style_of(&spiral), camcraft_app::multiaxis::RotaryLinkStyle::Spiral);
     let world = new_world();
     project::open(&world, &spiral).expect("spiral");
     let saved = project::save_text(&world).expect("save");
     assert!(saved.contains("\"link_style\": \"spiral\""), "{saved}");
-    assert_eq!(
-        style_of(&saved),
-        camcraft_app::multiaxis::RotaryLinkStyle::Spiral
-    );
+    assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::Spiral);
 
     // Spiral lap (#5584): the lap+link ramp kept selectable rides the
     // file the same way.
     let lap = doc(",\n                 \"link_style\": \"spiral_lap\"");
-    assert_eq!(
-        style_of(&lap),
-        camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap
-    );
+    assert_eq!(style_of(&lap), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
     let world = new_world();
     project::open(&world, &lap).expect("spiral_lap");
     let saved = project::save_text(&world).expect("save");
     assert!(saved.contains("\"link_style\": \"spiral_lap\""), "{saved}");
-    assert_eq!(
-        style_of(&saved),
-        camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap
-    );
+    assert_eq!(style_of(&saved), camcraft_app::multiaxis::RotaryLinkStyle::SpiralLap);
 }
 
 /// #6037: `lateral_shift` is additive - an older file (no key) reads 0
@@ -6782,10 +5796,7 @@ fn the_lateral_shift_rides_the_file_only_when_set() {
     let old = doc("");
     assert_eq!(shift_of(&old), 0.0);
     let saved = resave(&old);
-    assert!(
-        !saved.contains("\"lateral_shift\""),
-        "0 writes no key: {saved}"
-    );
+    assert!(!saved.contains("\"lateral_shift\""), "0 writes no key: {saved}");
     let set = doc(",\n                 \"lateral_shift\": -1.25");
     assert_eq!(shift_of(&set), -1.25);
     let saved = resave(&set);
@@ -6812,77 +5823,29 @@ fn a_tip_form_round_trips_and_steps_the_project_version() {
         let world = new_world();
         let mut h = History::default();
         for (name, t) in tools {
-            h.execute(
-                &world,
-                AddTool::new(&world, name, t.clone()).expect("a sane tool"),
-            );
+            h.execute(&world, AddTool::new(&world, name, t.clone()).expect("a sane tool"));
         }
         project::save_text(&world).expect("saved")
     };
     let only_sharp = saved_with(&[("CM", sharp.clone())]);
     let doc: serde_json::Value = serde_json::from_str(&only_sharp).expect("json");
-    assert_eq!(
-        doc["version"],
-        serde_json::json!(project::PROJECT_VERSION),
-        "no tip form, no step"
-    );
-    assert!(
-        !only_sharp.contains("tip_form") && !only_sharp.contains("tip_diameter"),
-        "{only_sharp}"
-    );
-    let flat = Tool {
-        tip_form: camcraft_app::tools::TaperTip::Flat,
-        tip_diameter: 1.0,
-        ..sharp.clone()
-    };
-    let ball = Tool {
-        tip_form: camcraft_app::tools::TaperTip::Ball,
-        corner_r: 0.5,
-        ..sharp.clone()
-    };
-    let text = saved_with(&[
-        ("CM", sharp.clone()),
-        ("FLAT", flat.clone()),
-        ("BALL", ball.clone()),
-    ]);
+    assert_eq!(doc["version"], serde_json::json!(project::PROJECT_VERSION), "no tip form, no step");
+    assert!(!only_sharp.contains("tip_form") && !only_sharp.contains("tip_diameter"), "{only_sharp}");
+    let flat = Tool { tip_form: camcraft_app::tools::TaperTip::Flat, tip_diameter: 1.0, ..sharp.clone() };
+    let ball = Tool { tip_form: camcraft_app::tools::TaperTip::Ball, corner_r: 0.5, ..sharp.clone() };
+    let text = saved_with(&[("CM", sharp.clone()), ("FLAT", flat.clone()), ("BALL", ball.clone())]);
     let doc: serde_json::Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(
-        doc["version"],
-        serde_json::json!(project::written_project_version(true)),
-        "a tip form steps the version"
-    );
-    assert!(
-        project::written_project_version(true) >= project::TIP_FORM_PROJECT_VERSION,
-        "an older build refuses a tip-form file"
-    );
-    assert_eq!(
-        doc["version"],
-        serde_json::json!(project::PROJECT_VERSION),
-        "the tip form rides the unconditional version"
-    );
+    assert_eq!(doc["version"], serde_json::json!(project::written_project_version(true)), "a tip form steps the version");
+    assert!(project::written_project_version(true) >= project::TIP_FORM_PROJECT_VERSION, "an older build refuses a tip-form file");
+    assert_eq!(doc["version"], serde_json::json!(project::PROJECT_VERSION), "the tip form rides the unconditional version");
     let world = new_world();
     project::open(&world, &text).expect("this build reads its own tip-form file");
     for (name, want) in [("CM", &sharp), ("FLAT", &flat), ("BALL", &ball)] {
-        let got = model::find_by_name(&world, name)
-            .and_then(|e| model::tool_of(&world, &e))
-            .expect("tool");
-        let shape = |t: &Tool| {
-            (
-                t.kind,
-                t.diameter,
-                t.corner_r,
-                t.tip_angle,
-                t.tip_form,
-                t.tip_diameter,
-            )
-        };
+        let got = model::find_by_name(&world, name).and_then(|e| model::tool_of(&world, &e)).expect("tool");
+        let shape = |t: &Tool| (t.kind, t.diameter, t.corner_r, t.tip_angle, t.tip_form, t.tip_diameter);
         assert_eq!(shape(&got), shape(want), "{name} round-trips");
     }
-    assert_eq!(
-        project::save_text(&world).expect("saved again"),
-        text,
-        "byte for byte"
-    );
+    assert_eq!(project::save_text(&world).expect("saved again"), text, "byte for byte");
     // A v79 file - written while the tip-form rung led the ladder -
     // still opens and reads its tips whole: it is the v78 file it
     // says, plus the keys this build reads natively.
@@ -6891,12 +5854,6 @@ fn a_tip_form_round_trips_and_steps_the_project_version() {
     let raw79 = serde_json::to_string(&v79).expect("json");
     let world = new_world();
     project::open(&world, &raw79).expect("a v79 tip-form file reads natively");
-    let got = model::find_by_name(&world, "FLAT")
-        .and_then(|e| model::tool_of(&world, &e))
-        .expect("tool");
-    assert_eq!(
-        (got.tip_form, got.tip_diameter),
-        (flat.tip_form, flat.tip_diameter),
-        "the v79 tip reads whole"
-    );
+    let got = model::find_by_name(&world, "FLAT").and_then(|e| model::tool_of(&world, &e)).expect("tool");
+    assert_eq!((got.tip_form, got.tip_diameter), (flat.tip_form, flat.tip_diameter), "the v79 tip reads whole");
 }

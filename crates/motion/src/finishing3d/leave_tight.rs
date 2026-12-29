@@ -58,16 +58,16 @@ use crate::machining2d::GenError;
 use super::grid::SupSet;
 use super::leave::Leave;
 use super::params::{Finish3DParams, FinishPattern, SPLIT_MZ, TOUCH_EPS};
-use super::support::{Sup, build_sups, closest_pt_tri, column_clear};
+use super::support::{build_sups, closest_pt_tri, column_clear, Sup};
 
 #[path = "leave_tight_pass.rs"]
 mod pass;
-use pass::{Pass, columns, dist};
+use pass::{columns, dist, Pass};
 #[path = "leave_tight_plain.rs"]
 mod plain;
 #[path = "leave_tight_step.rs"]
 mod step;
-use step::{Side, along, dot, out_of};
+use step::{along, dot, out_of, Side};
 
 /// Most pushes of one search: a ball that is not clear by then has no stand.
 const MAX_PUSHES: usize = 96;
@@ -126,55 +126,22 @@ fn cuts(fp: &Finish3DParams, shallow: bool) -> bool {
 /// centre, if one does. `facets` is what the pass was cut on; where that is
 /// the model with lids over its openings, `own` is the model without them.
 /// An allowance that prints as 0.000 mm is none.
-pub fn tight_spot(
-    facets: &[Triangle],
-    own: Option<&[Triangle]>,
-    path: &Toolpath,
-    fp: &Finish3DParams,
-    leave: Leave,
-    area: Option<&Region>,
-) -> Result<Option<TightSpot>, GenError> {
-    read(
-        facets,
-        own,
-        path,
-        fp,
-        leave,
-        area,
-        &crate::cancel::check_inner,
-    )
+pub fn tight_spot(facets: &[Triangle], own: Option<&[Triangle]>, path: &Toolpath, fp: &Finish3DParams, leave: Leave, area: Option<&Region>) -> Result<Option<TightSpot>, GenError> {
+    read(facets, own, path, fp, leave, area, &crate::cancel::check_inner)
 }
 
 /// [`tight_spot`]; `tick` is asked before each column, before each row of
 /// stands of the plain search and before a place is named. It ends the
 /// reading: a cancelled reading names no place.
-fn read(
-    facets: &[Triangle],
-    own: Option<&[Triangle]>,
-    path: &Toolpath,
-    fp: &Finish3DParams,
-    leave: Leave,
-    area: Option<&Region>,
-    tick: &(dyn Fn() -> Result<(), GenError> + Sync),
-) -> Result<Option<TightSpot>, GenError> {
+fn read(facets: &[Triangle], own: Option<&[Triangle]>, path: &Toolpath, fp: &Finish3DParams, leave: Leave, area: Option<&Region>, tick: &(dyn Fn() -> Result<(), GenError> + Sync)) -> Result<Option<TightSpot>, GenError> {
     let (r, s) = (fp.tool_diameter * 0.5, leave.mm());
     if s < ALIKE || !(cuts(fp, true) || cuts(fp, false)) {
         return Ok(None);
     }
     let enough = s + fp.tolerance + s * s / (r + s);
-    let Some(pass) = Pass::of(path, r, r + enough) else {
-        return Ok(None);
-    };
-    let top = facets
-        .iter()
-        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
-        .fold(f64::NEG_INFINITY, f64::max);
-    let ground = Ground {
-        sups: build_sups(facets, r + s),
-        top: top + r + s,
-        bottom: fp.bottom_z + r,
-        area,
-    };
+    let Some(pass) = Pass::of(path, r, r + enough) else { return Ok(None) };
+    let top = facets.iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::NEG_INFINITY, f64::max);
+    let ground = Ground { sups: build_sups(facets, r + s), top: top + r + s, bottom: fp.bottom_z + r, area };
     let columns = columns(facets, &pass, r);
     let rows: Vec<&[(Point3, Point3)]> = columns.chunks(256).collect();
     // One row of columns, without the places within the gate of a stand of
@@ -186,30 +153,17 @@ fn read(
             if pass.kept(q, r, enough, enough) <= enough {
                 continue;
             }
-            let Some(c) = ground.stand(q, n, r) else {
-                continue;
-            };
+            let Some(c) = ground.stand(q, n, r) else { continue };
             // Where it stands, and where it comes to rest when it slides down.
             let low = ground.settled(c, r);
-            let spots = |c: Point3| {
-                ground
-                    .touched(c, r, |shallow| cuts(fp, shallow))
-                    .into_iter()
-                    .map(move |at| (at, c))
-            };
+            let spots = |c: Point3| ground.touched(c, r, |shallow| cuts(fp, shallow)).into_iter().map(move |at| (at, c));
             for (at, c) in spots(c).chain(spots(low).filter(|_| low != c)) {
                 let kept = pass.kept(at, r, enough, f64::INFINITY);
-                if at.z > fp.top_z + TOUCH
-                    || kept <= enough
-                    || !found.asks(at, kept)
-                    || stands.iter().any(|g| dist(at, *g) <= r + enough)
-                {
+                if at.z > fp.top_z + TOUCH || kept <= enough || !found.asks(at, kept) || stands.iter().any(|g| dist(at, *g) <= r + enough) {
                     continue;
                 }
                 // A point of a lid is no ground. And where the grown ball gets too, the miss is the pattern's own.
-                if own.is_none_or(|m| plain::on(m, at))
-                    && ground.gap(at, c, r + s, enough - s) > enough - s
-                {
+                if own.is_none_or(|m| plain::on(m, at)) && ground.gap(at, c, r + s, enough - s) > enough - s {
                     found.take(at, kept);
                 }
             }
@@ -226,16 +180,7 @@ fn read(
             }
             all
         });
-        let Some((t, k)) = all.worst.and_then(|t| {
-            Some((
-                t,
-                parts
-                    .iter()
-                    .position(|part| part.worst.is_some_and(|w| w.at == t.at))?,
-            ))
-        }) else {
-            break;
-        };
+        let Some((t, k)) = all.worst.and_then(|t| Some((t, parts.iter().position(|part| part.worst.is_some_and(|w| w.at == t.at))?))) else { break };
         let (near, stand) = ground.plain(t.at, r + s, enough - s, tick)?;
         if near > enough - s {
             tick()?;
@@ -261,41 +206,20 @@ impl Found {
     /// Whether a place that keeps `kept` can change the answer: it keeps
     /// more, or it is the first other place that keeps as much.
     fn asks(&self, at: Point3, kept: f64) -> bool {
-        self.worst.is_none_or(|w| {
-            kept > w.kept + TIE
-                || (kept >= w.kept - ALIKE && self.next < w.kept - ALIKE && dist(at, w.at) > APART)
-        })
+        self.worst.is_none_or(|w| kept > w.kept + TIE || (kept >= w.kept - ALIKE && self.next < w.kept - ALIKE && dist(at, w.at) > APART))
     }
 
     /// The answer: the place, and whether another keeps as much.
     fn spot(&self) -> Option<TightSpot> {
-        self.worst.map(|t| TightSpot {
-            alike: self.next >= t.kept - ALIKE,
-            ..t
-        })
+        self.worst.map(|t| TightSpot { alike: self.next >= t.kept - ALIKE, ..t })
     }
 
     fn take(&mut self, at: Point3, kept: f64) {
         match self.worst {
-            Some(w) if kept > w.kept + TIE => {
-                (self.worst, self.next) = (
-                    Some(TightSpot {
-                        at,
-                        kept,
-                        alike: false,
-                    }),
-                    self.next.max(w.kept),
-                )
-            }
+            Some(w) if kept > w.kept + TIE => (self.worst, self.next) = (Some(TightSpot { at, kept, alike: false }), self.next.max(w.kept)),
             Some(w) if dist(at, w.at) > APART => self.next = self.next.max(kept),
             Some(_) => {}
-            None => {
-                self.worst = Some(TightSpot {
-                    at,
-                    kept,
-                    alike: false,
-                })
-            }
+            None => self.worst = Some(TightSpot { at, kept, alike: false }),
         }
     }
 }
@@ -313,9 +237,7 @@ struct Ground<'a> {
 impl Ground<'_> {
     /// The facets that a ball at `c` can meet.
     fn near(&self, c: Point3) -> impl Iterator<Item = &Sup> + '_ {
-        self.sups
-            .near(c.x, c.y)
-            .filter(move |f| c.x >= f.xmin && c.x <= f.xmax && c.y >= f.ymin && c.y <= f.ymax)
+        self.sups.near(c.x, c.y).filter(move |f| c.x >= f.xmin && c.x <= f.xmax && c.y >= f.ymin && c.y <= f.ymax)
     }
 
     /// Where a ball of radius `rho` that starts on `q` comes to rest.
@@ -331,11 +253,7 @@ impl Ground<'_> {
         let mut held: [Option<Side>; 2] = [None; 2];
         for _ in 0..MAX_PUSHES {
             c.z = c.z.max(self.bottom);
-            let near = self
-                .near(c)
-                .map(|f| closest_pt_tri(c, &f.tri))
-                .map(|p| (dist(c, p), p))
-                .min_by(|a, b| a.0.total_cmp(&b.0));
+            let near = self.near(c).map(|f| closest_pt_tri(c, &f.tri)).map(|p| (dist(c, p), p)).min_by(|a, b| a.0.total_cmp(&b.0));
             match near {
                 Some((d, p)) if d < rho - TOUCH_EPS => {
                     if d <= TOUCH_EPS {
@@ -348,9 +266,7 @@ impl Ground<'_> {
                 }
                 _ => {
                     let open = self.area.is_none_or(|a| a.contains(Point2::new(c.x, c.y)));
-                    return (open
-                        && column_clear(c.x, c.y, c.z, self.top, rho - TOUCH_EPS, &self.sups))
-                    .then_some(c);
+                    return (open && column_clear(c.x, c.y, c.z, self.top, rho - TOUCH_EPS, &self.sups)).then_some(c);
                 }
             }
         }
@@ -368,11 +284,7 @@ impl Ground<'_> {
     fn settled(&self, mut c: Point3, rho: f64) -> Point3 {
         let rise = |p: Point3| (c.z - p.z) / dist(c, p);
         let (mut leans, mut sits) = (false, false);
-        for p in self
-            .near(c)
-            .map(|f| closest_pt_tri(c, &f.tri))
-            .filter(|p| dist(c, *p) <= rho + TOUCH)
-        {
+        for p in self.near(c).map(|f| closest_pt_tri(c, &f.tri)).filter(|p| dist(c, *p) <= rho + TOUCH) {
             (leans, sits) = (leans || rise(p) < SPLIT_MZ, sits || rise(p) > SITS);
         }
         let mut step = if leans && !sits { rho * 0.5 } else { 0.0 };
@@ -380,10 +292,7 @@ impl Ground<'_> {
             if step < SLID {
                 break;
             }
-            match self
-                .rest(Point3::new(c.x, c.y, c.z - step), rho)
-                .filter(|low| low.z < c.z - SLID)
-            {
+            match self.rest(Point3::new(c.x, c.y, c.z - step), rho).filter(|low| low.z < c.z - SLID) {
                 Some(low) => c = low,
                 None => step *= 0.25,
             }
@@ -397,10 +306,7 @@ impl Ground<'_> {
         let mut out: Vec<Point3> = Vec::new();
         for p in self.near(c).map(|f| closest_pt_tri(c, &f.tri)) {
             let d = dist(c, p);
-            if d <= r + TOUCH
-                && cut((c.z - p.z) / d >= SPLIT_MZ)
-                && !out.iter().any(|o| dist(*o, p) < TOUCH)
-            {
+            if d <= r + TOUCH && cut((c.z - p.z) / d >= SPLIT_MZ) && !out.iter().any(|o| dist(*o, p) < TOUCH) {
                 out.push(p);
             }
         }
@@ -419,14 +325,8 @@ impl Ground<'_> {
         let (mut best, mut at) = self.aimed(p, c, rho, fits);
         let mut step = WALK;
         for _ in 0..WALKS {
-            let Some(g) = at.filter(|_| best > fits && step > WALK / 64.0) else {
-                break;
-            };
-            let to = Point3::new(
-                g.x + (p.x - g.x) * step,
-                g.y + (p.y - g.y) * step,
-                g.z + (p.z - g.z) * step,
-            );
+            let Some(g) = at.filter(|_| best > fits && step > WALK / 64.0) else { break };
+            let to = Point3::new(g.x + (p.x - g.x) * step, g.y + (p.y - g.y) * step, g.z + (p.z - g.z) * step);
             match self.rest(to, rho).map(|h| (dist(h, p) - rho, h)) {
                 Some((d, h)) if d < best - 1.0e-6 => (best, at) = (d, Some(h)),
                 _ => step *= 0.5,
@@ -439,15 +339,8 @@ impl Ground<'_> {
     /// the ball that is set on `p` from each side, and how near it is.
     fn aimed(&self, p: Point3, c: Point3, rho: f64, fits: f64) -> (f64, Option<Point3>) {
         let l = dist(c, p);
-        let mut starts = vec![
-            Point3::new((c.x - p.x) / l, (c.y - p.y) / l, (c.z - p.z) / l),
-            Point3::new(0.0, 0.0, 1.0),
-        ];
-        starts.extend(
-            self.near(p)
-                .filter(|f| f.m.is_finite() && dist(closest_pt_tri(p, &f.tri), p) < TOUCH)
-                .map(|f| f.m),
-        );
+        let mut starts = vec![Point3::new((c.x - p.x) / l, (c.y - p.y) / l, (c.z - p.z) / l), Point3::new(0.0, 0.0, 1.0)];
+        starts.extend(self.near(p).filter(|f| f.m.is_finite() && dist(closest_pt_tri(p, &f.tri), p) < TOUCH).map(|f| f.m));
         let (mut best, mut at) = (f64::INFINITY, None);
         for (k, &start) in starts.iter().enumerate() {
             if starts.iter().take(k).any(|o| dot(*o, start) > 1.0 - 1.0e-9) {
@@ -455,9 +348,7 @@ impl Ground<'_> {
             }
             let (mut n, mut last) = (start, f64::INFINITY);
             for _ in 0..AIMS {
-                let Some(g) = self.rest(along(p, n, rho), rho) else {
-                    break;
-                };
+                let Some(g) = self.rest(along(p, n, rho), rho) else { break };
                 let d = dist(g, p);
                 if d - rho < best {
                     (best, at) = (d - rho, Some(g));
@@ -468,10 +359,7 @@ impl Ground<'_> {
                 if d - rho > last - 1.0e-6 || d <= 0.0 {
                     break;
                 }
-                (n, last) = (
-                    Point3::new((g.x - p.x) / d, (g.y - p.y) / d, (g.z - p.z) / d),
-                    d - rho,
-                );
+                (n, last) = (Point3::new((g.x - p.x) / d, (g.y - p.y) / d, (g.z - p.z) / d), d - rho);
             }
         }
         (best, at)
@@ -479,8 +367,8 @@ impl Ground<'_> {
 }
 
 #[cfg(test)]
-#[path = "leave_tight_pins.rs"]
-mod pins;
-#[cfg(test)]
 #[path = "leave_tight_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "leave_tight_pins.rs"]
+mod pins;

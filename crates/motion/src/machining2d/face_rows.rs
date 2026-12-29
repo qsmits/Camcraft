@@ -59,9 +59,7 @@ pub(super) fn rows_clear(rows: usize, p: &FaceParams, width: f64) -> Result<(), 
         )));
     }
     if width < d - 1e-9 {
-        let whose = format!(
-            "this tool: of its {d:.3} mm diameter, only the flat at the tip clears the face"
-        );
+        let whose = format!("this tool: of its {d:.3} mm diameter, only the flat at the tip clears the face");
         return within_reach("stepover", p.stepover, width, &whose);
     }
     within_reach("stepover", p.stepover, width, "this tool")

@@ -10,9 +10,7 @@ use camcraft_app::cl::{Move, MoveKind, Toolpath};
 
 /// An arc entry's chord: a feed that descends while it moves in XY.
 pub fn is_chord(m: &Move) -> bool {
-    m.kind == MoveKind::Feed
-        && m.to.z < m.from.z
-        && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9
+    m.kind == MoveKind::Feed && m.to.z < m.from.z && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-9
 }
 
 /// The arc entries: (index of the first chord, index past the last).
@@ -51,9 +49,7 @@ pub fn token(m: &Move) -> &'static str {
 /// to the first chord at `at`, as tokens.
 pub fn approach(t: &Toolpath, at: usize) -> Vec<&'static str> {
     let mut s = at;
-    while s > 0
-        && !(t.moves[s - 1].kind == MoveKind::Feed && t.moves[s - 1].from.z == t.moves[s - 1].to.z)
-    {
+    while s > 0 && !(t.moves[s - 1].kind == MoveKind::Feed && t.moves[s - 1].from.z == t.moves[s - 1].to.z) {
         s -= 1;
     }
     t.moves[s..at].iter().map(token).collect()

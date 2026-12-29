@@ -13,9 +13,7 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::cl::{MoveKind, TiltedFrame};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, SetStock};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
 use camcraft_app::model;
@@ -28,10 +26,7 @@ use flecs_ecs::prelude::World;
 const TIGHT: f64 = 1e-9;
 
 fn from_stock(offset: f64) -> Height {
-    Height {
-        reference: HeightReference::TopOfStock,
-        offset,
-    }
+    Height { reference: HeightReference::TopOfStock, offset }
 }
 
 /// A slot along local X across the bar, every height from Top of stock:
@@ -53,9 +48,7 @@ fn slot(tilt: Tilt) -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         tilt: Some(tilt),
         extend_start: 0.0,
         extend_end: 0.0,
@@ -65,12 +58,7 @@ fn slot(tilt: Tilt) -> OpParams {
 }
 
 fn tilt(a_deg: f64, b_deg: f64, origin: [f64; 3]) -> Tilt {
-    Tilt {
-        basis_version: 1,
-        a_deg,
-        b_deg,
-        origin,
-    }
+    Tilt { basis_version: 1, a_deg, b_deg, origin }
 }
 
 /// A box stock `dx` x `dy` x `dz` whose centre sits at (0, `cy`, `cz`):
@@ -79,15 +67,9 @@ fn bench(dy: f64, dz: f64, cy: f64, cz: f64) -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
     let stock = StockShape::Box { dx: 40.0, dy, dz };
-    let at = Location {
-        pos: Point3::new(0.0, cy, cz - dz * 0.5),
-        ..Default::default()
-    };
+    let at = Location { pos: Point3::new(0.0, cy, cz - dz * 0.5), ..Default::default() };
     history.execute(&world, SetStock::new(&world, stock, at).expect("stock"));
-    let (_, tool) = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0600-4FL")
-        .expect("catalog");
+    let (_, tool) = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").expect("catalog");
     history.execute(&world, AddTool::new(&world, "mill", tool).expect("tool"));
     (world, history)
 }
@@ -96,30 +78,14 @@ fn bench(dy: f64, dz: f64, cy: f64, cz: f64) -> (World, History) {
 /// (the highest point of any move = the clearance plane, the lowest
 /// cutting point = the bottom level).
 fn axis_heights(world: &World, history: &mut History, t: Tilt) -> (f64, f64) {
-    history.execute(
-        world,
-        CreateOperation::new(world, "Slot", "mill", SrcRef::Stock, slot(t)).expect("create"),
-    );
-    history.execute(
-        world,
-        GenerateOperation::new(world, "Slot").expect("generate"),
-    );
+    history.execute(world, CreateOperation::new(world, "Slot", "mill", SrcRef::Stock, slot(t)).expect("create"));
+    history.execute(world, GenerateOperation::new(world, "Slot").expect("generate"));
     let e = model::find_by_name(world, "Slot").expect("op");
     let tp = model::toolpath_of(world, &e).expect("the tilted slot generates");
-    let f = TiltedFrame::from_angles(
-        Point3::new(t.origin[0], t.origin[1], t.origin[2]),
-        t.a_deg,
-        t.b_deg,
-    )
-    .expect("frame");
+    let f = TiltedFrame::from_angles(Point3::new(t.origin[0], t.origin[1], t.origin[2]), t.a_deg, t.b_deg)
+        .expect("frame");
     assert!(!tp.path.moves.is_empty(), "a path: {:?}", tp.path.notes);
-    let top = tp
-        .path
-        .moves
-        .iter()
-        .flat_map(|m| [m.from, m.to])
-        .map(|p| f.z_local(p))
-        .fold(f64::MIN, f64::max);
+    let top = tp.path.moves.iter().flat_map(|m| [m.from, m.to]).map(|p| f.z_local(p)).fold(f64::MIN, f64::max);
     let floor = tp
         .path
         .moves
@@ -138,14 +104,8 @@ fn a_slot_at_a90_reads_top_of_stock_along_the_tool_axis() {
     // axis is 5 (main read the setup's top Z, 15).
     let (world, mut history) = bench(10.0, 30.0, 0.0, 0.0);
     let (clear, floor) = axis_heights(&world, &mut history, tilt(90.0, 0.0, [0.0; 3]));
-    assert!(
-        (clear - 15.0).abs() < TIGHT,
-        "clearance = stock top 5 along the axis + 10: {clear}"
-    );
-    assert!(
-        (floor - 4.0).abs() < TIGHT,
-        "bottom = stock top 5 along the axis - 1: {floor}"
-    );
+    assert!((clear - 15.0).abs() < TIGHT, "clearance = stock top 5 along the axis + 10: {clear}");
+    assert!((floor - 4.0).abs() < TIGHT, "bottom = stock top 5 along the axis - 1: {floor}");
 }
 
 #[test]
@@ -156,31 +116,17 @@ fn an_offset_bar_reads_its_own_side_at_a_minus_90_and_the_underside() {
     // less nothing for the origin's Y of 0 - so 11. The underside (the
     // door's spelling of A 180 is A 0 B 180) points it along -Z: the
     // bottom face is 20 out, measured from origin Z 3 = 23.
-    for (a, b, origin, top) in [
-        (-90.0, 0.0, [2.0, 0.0, 3.0], 11.0),
-        (0.0, 180.0, [0.0, 0.0, 3.0], 23.0),
-    ] {
+    for (a, b, origin, top) in [(-90.0, 0.0, [2.0, 0.0, 3.0], 11.0), (0.0, 180.0, [0.0, 0.0, 3.0], 23.0)] {
         let (world, mut history) = bench(12.0, 30.0, 5.0, -5.0);
         let (clear, floor) = axis_heights(&world, &mut history, tilt(a, b, origin));
-        assert!(
-            (clear - (top + 10.0)).abs() < 1e-6,
-            "A {a} B {b}: clearance along the axis {clear}, want {}",
-            top + 10.0
-        );
-        assert!(
-            (floor - (top - 1.0)).abs() < 1e-6,
-            "A {a} B {b}: bottom along the axis {floor}, want {}",
-            top - 1.0
-        );
+        assert!((clear - (top + 10.0)).abs() < 1e-6, "A {a} B {b}: clearance along the axis {clear}, want {}", top + 10.0);
+        assert!((floor - (top - 1.0)).abs() < 1e-6, "A {a} B {b}: bottom along the axis {floor}, want {}", top - 1.0);
     }
 }
 
 /// A contour round a picked-whole model, every height from Top of model.
 fn contour(tilt: Tilt) -> OpParams {
-    let from_model = |offset| Height {
-        reference: HeightReference::TopOfModel,
-        offset,
-    };
+    let from_model = |offset| Height { reference: HeightReference::TopOfModel, offset };
     OpParams::Contour {
         floor_stock: 0.0,
         tilt: Some(tilt),
@@ -201,8 +147,7 @@ fn contour(tilt: Tilt) -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -218,30 +163,14 @@ fn a_tilted_contour_sections_the_model_along_the_tool_axis() {
     // along the axis (4), never at the setup Z (14 - above the part
     // along the axis, where there is nothing to contour).
     let (world, mut history) = bench(40.0, 50.0, 0.0, 0.0);
-    let part = camcraft_app::geometry::cube(
-        Point3::new(-10.0, -5.0, -15.0),
-        Point3::new(10.0, 5.0, 15.0),
-    );
-    history.execute(
-        &world,
-        camcraft_app::commands::ImportModel::from_mesh("part", part),
-    );
+    let part = camcraft_app::geometry::cube(Point3::new(-10.0, -5.0, -15.0), Point3::new(10.0, 5.0, 15.0));
+    history.execute(&world, camcraft_app::commands::ImportModel::from_mesh("part", part));
     let t = tilt(90.0, 0.0, [0.0; 3]);
     history.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Contour",
-            "mill",
-            SrcRef::Entity("part".into()),
-            contour(t),
-        )
-        .expect("create"),
+        CreateOperation::new(&world, "Contour", "mill", SrcRef::Entity("part".into()), contour(t)).expect("create"),
     );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Contour").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Contour").expect("generate"));
     let e = model::find_by_name(&world, "Contour").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("the tilted contour generates");
     let f = TiltedFrame::from_angles(Point3::ZERO, 90.0, 0.0).expect("frame");
@@ -253,29 +182,14 @@ fn a_tilted_contour_sections_the_model_along_the_tool_axis() {
         .flat_map(|m| [m.from, m.to])
         .map(|p| f.z_local(p))
         .collect();
-    assert!(
-        !cuts.is_empty(),
-        "the section finds the part: {:?}",
-        tp.path.notes
-    );
+    assert!(!cuts.is_empty(), "the section finds the part: {:?}", tp.path.notes);
     let floor = cuts.iter().copied().fold(f64::MAX, f64::min);
-    assert!(
-        (floor - 3.0).abs() < 1e-6,
-        "bottom = model top 5 along the axis - 2: {floor}"
-    );
+    assert!((floor - 3.0).abs() < 1e-6, "bottom = model top 5 along the axis - 2: {floor}");
     // The profile is the part's X-Z outline seen from -Y: 20 x 30, offset
     // by the tool radius - its world Z span must exceed the part's 30.
-    let zs = tp
-        .path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .flat_map(|m| [m.from.z, m.to.z]);
+    let zs = tp.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).flat_map(|m| [m.from.z, m.to.z]);
     let (lo, hi) = zs.fold((f64::MAX, f64::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
-    assert!(
-        lo < -15.0 && hi > 15.0,
-        "the contour rings the part's side: Z {lo}..{hi}"
-    );
+    assert!(lo < -15.0 && hi > 15.0, "the contour rings the part's side: Z {lo}..{hi}");
 }
 
 // The setup Z top is 10, but the A -90 tool-axis top is 11. A fixed
@@ -345,9 +259,7 @@ fn tilted_reference_pocket_preserves_part(src: SrcRef) {
         &world,
         camcraft_app::commands::ImportModel::from_mesh("part", part),
     );
-    let params = OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
+    let params = OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(),
         rest: None,
         blend_radius: None,
         stepover: 4.0,
@@ -423,23 +335,12 @@ fn tilted_stock_reference_pocket_preserves_part_islands() {
 #[test]
 fn tilted_upward_mixed_reference_depth_is_refused_on_creation_and_editing() {
     let (world, mut history) = bench(12.0, 30.0, 5.0, -5.0);
-    history.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Slot",
-            "mill",
-            SrcRef::Stock,
-            slot(tilt(-90.0, 0.0, [0.0; 3])),
-        )
-        .expect("create same-reference slot"),
-    );
+    history.execute(&world,
+        CreateOperation::new(&world, "Slot", "mill", SrcRef::Stock, slot(tilt(-90.0, 0.0, [0.0; 3])))
+            .expect("create same-reference slot"));
     for reverse in [false, true] {
         let mut upward = mixed_reference_slot();
-        if let OpParams::Slot {
-            top_z, bottom_z, ..
-        } = &mut upward
-        {
+        if let OpParams::Slot { top_z, bottom_z, .. } = &mut upward {
             if reverse {
                 // Setup Z would incorrectly accept 10.5 > stock top 10;
                 // the tool-axis stock top is 11, above this fixed top.
@@ -449,13 +350,9 @@ fn tilted_upward_mixed_reference_depth_is_refused_on_creation_and_editing() {
                 *bottom_z = Height::fixed(11.5);
             }
         }
-        assert!(
-            CreateOperation::new(&world, "upward", "mill", SrcRef::Stock, upward.clone()).is_err(),
-            "creation refuses bottom above tool-axis top (reverse={reverse})"
-        );
-        assert!(
-            EditOperationParams::new(&world, "Slot", upward).is_err(),
-            "editing refuses bottom above tool-axis top (reverse={reverse})"
-        );
+        assert!(CreateOperation::new(&world, "upward", "mill", SrcRef::Stock, upward.clone()).is_err(),
+            "creation refuses bottom above tool-axis top (reverse={reverse})");
+        assert!(EditOperationParams::new(&world, "Slot", upward).is_err(),
+            "editing refuses bottom above tool-axis top (reverse={reverse})");
     }
 }

@@ -19,20 +19,14 @@ use crate::verify::{Mode, RoundBar};
 
 /// Whether this op can hold a rapid that #9335 judges in a different way.
 fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
-    if matches!(
-        params.kind().info().mode,
-        Mode::Radial | Mode::Rotary | Mode::Revolve
-    ) {
+    if matches!(params.kind().info().mode, Mode::Radial | Mode::Rotary | Mode::Revolve) {
         return false;
     }
-    let shape = crate::setup_stock::effective_stock_entity(world, setup)
-        .and_then(|e| crate::model::stock_def_of(world, &e));
+    let shape = crate::setup_stock::effective_stock_entity(world, setup).and_then(|e| crate::model::stock_def_of(world, &e));
     if !matches!(shape, Some(StockShape::Cylinder { .. })) {
         return false;
     }
-    let Some(facets) = crate::setup_stock::effective_stock_facets(world, setup) else {
-        return false;
-    };
+    let Some(facets) = crate::setup_stock::effective_stock_facets(world, setup) else { return false };
     // The bar along the tool of the op, with the heights that `lowest_and_top` reads.
     let (bar, up) = match params.tilt() {
         None => (RoundBar::of(&facets), 0.0),
@@ -50,13 +44,7 @@ fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) 
 }
 
 /// Write the salt into `h` where [`applies`] holds.
-pub(in crate::operation) fn write(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(in crate::operation) fn write(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, setup, src, params) {
         h.write(b"rapid-round-bar-9335");
     }
@@ -90,28 +78,13 @@ mod tests {
     /// turned to `axis`.
     fn salted(shape: StockShape, axis: StockAxis, cut: f64, tilt: Option<Tilt>) -> bool {
         let mut p = seed_params(OpType::Face.ordinal());
-        let OpParams::Face {
-            cut_z,
-            clearance_z,
-            tilt: lean,
-            ..
-        } = &mut p
-        else {
-            panic!("a face")
-        };
+        let OpParams::Face { cut_z, clearance_z, tilt: lean, .. } = &mut p else { panic!("a face") };
         (*cut_z, *clearance_z, *lean) = (Height::fixed(cut), Height::fixed(90.0), tilt);
         let world = crate::world::new_world();
         let mut h = History::default();
-        let mill = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-0800-4FL")
-            .map(|(_, t)| t)
-            .expect("end mill");
+        let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("end mill");
         h.execute(&world, AddTool::new(&world, "EM8", mill).expect("tool"));
-        let at = Location {
-            rot: stock_axis_rot(axis, [0.0; 3]).expect("a preset"),
-            ..Location::default()
-        };
+        let at = Location { rot: stock_axis_rot(axis, [0.0; 3]).expect("a preset"), ..Location::default() };
         h.execute(&world, SetStock::new(&world, shape, at).expect("stock"));
         let stamp = |before: bool| {
             SKIP_BAR_SALT.with(|c| c.set(before));
@@ -125,59 +98,21 @@ mod tests {
     /// The axis of the bar is at Z0, so its top is at Z50.
     #[test]
     fn a_stored_path_reads_stale_on_a_round_that_lies() {
-        let round = || StockShape::Cylinder {
-            diameter: 100.0,
-            height: 30.0,
-        };
+        let round = || StockShape::Cylinder { diameter: 100.0, height: 30.0 };
         for axis in [StockAxis::X, StockAxis::Y] {
-            assert!(
-                salted(round(), axis, 10.0, None),
-                "{axis:?}: a cut under the top"
-            );
-            assert!(
-                !salted(round(), axis, 50.0, None),
-                "{axis:?}: no tip under the top"
-            );
+            assert!(salted(round(), axis, 10.0, None), "{axis:?}: a cut under the top");
+            assert!(!salted(round(), axis, 50.0, None), "{axis:?}: no tip under the top");
         }
-        assert!(
-            !salted(round(), StockAxis::Z, 10.0, None),
-            "an upright round"
-        );
-        assert!(
-            !salted(
-                StockShape::Box {
-                    dx: 80.0,
-                    dy: 50.0,
-                    dz: 30.0
-                },
-                StockAxis::Y,
-                10.0,
-                None
-            ),
-            "a box is exact"
-        );
+        assert!(!salted(round(), StockAxis::Z, 10.0, None), "an upright round");
+        assert!(!salted(StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 }, StockAxis::Y, 10.0, None), "a box is exact");
     }
 
     /// An upright round lies on its side for the tool of a side plane.
     #[test]
     fn an_upright_round_reads_stale_for_a_tool_from_the_side() {
-        let round = || StockShape::Cylinder {
-            diameter: 100.0,
-            height: 30.0,
-        };
-        let side = || Tilt {
-            basis_version: 1,
-            a_deg: 90.0,
-            b_deg: 0.0,
-            origin: [0.0, 0.0, 0.0],
-        };
-        assert!(
-            salted(round(), StockAxis::Z, 10.0, Some(side())),
-            "under the side of the round"
-        );
-        assert!(
-            !salted(round(), StockAxis::Z, 50.0, Some(side())),
-            "over it"
-        );
+        let round = || StockShape::Cylinder { diameter: 100.0, height: 30.0 };
+        let side = || Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0, 0.0, 0.0] };
+        assert!(salted(round(), StockAxis::Z, 10.0, Some(side())), "under the side of the round");
+        assert!(!salted(round(), StockAxis::Z, 50.0, Some(side())), "over it");
     }
 }

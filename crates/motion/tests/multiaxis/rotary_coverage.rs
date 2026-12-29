@@ -11,7 +11,7 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern, GapLink};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{AxisControl, rotary_parallel};
+use camcraft_motion::multiaxis::{rotary_parallel, AxisControl};
 
 const TAU: f64 = std::f64::consts::TAU;
 /// The bar: radius and length along +x.
@@ -30,24 +30,11 @@ fn bar(n: usize) -> Vec<Triangle> {
     let mut t = Vec::new();
     for j in 0..n {
         // Foot cap at x = 0 (normal -x), wall, crown cap at x = LEN (+x).
-        t.push(Triangle::new(
-            v(0, 0.0, 0.0),
-            v(j + 1, R, 0.0),
-            v(j, R, 0.0),
-        ));
-        let (a1, a2, b1, b2) = (
-            v(j, R, 0.0),
-            v(j + 1, R, 0.0),
-            v(j, R, LEN),
-            v(j + 1, R, LEN),
-        );
+        t.push(Triangle::new(v(0, 0.0, 0.0), v(j + 1, R, 0.0), v(j, R, 0.0)));
+        let (a1, a2, b1, b2) = (v(j, R, 0.0), v(j + 1, R, 0.0), v(j, R, LEN), v(j + 1, R, LEN));
         t.push(Triangle::new(a1, a2, b2));
         t.push(Triangle::new(a1, b2, b1));
-        t.push(Triangle::new(
-            v(0, 0.0, LEN),
-            v(j, R, LEN),
-            v(j + 1, R, LEN),
-        ));
+        t.push(Triangle::new(v(0, 0.0, LEN), v(j, R, LEN), v(j + 1, R, LEN)));
     }
     t
 }
@@ -86,11 +73,7 @@ fn cut_angles(path: &Toolpath) -> Vec<f64> {
         .filter(|m| m.kind == MoveKind::Feed)
         .filter_map(|m| {
             let a = m.axis.unwrap_or([0.0, 0.0, 1.0]);
-            let c = Point3::new(
-                m.to.x + BALL * a[0],
-                m.to.y + BALL * a[1],
-                m.to.z + BALL * a[2],
-            );
+            let c = Point3::new(m.to.x + BALL * a[0], m.to.y + BALL * a[1], m.to.z + BALL * a[2]);
             let rho = (c.y * c.y + c.z * c.z).sqrt();
             let on_wall = c.x > 1.0 && c.x < LEN - 1.0 && (rho - (R + BALL)).abs() < 0.1;
             on_wall.then(|| c.z.atan2(c.y).to_degrees().rem_euclid(360.0))
@@ -107,18 +90,12 @@ fn coverage(angles: &[f64]) -> (Vec<f64>, f64) {
         let k = ((a / SECTOR_DEG) as usize).min(n - 1);
         hit[k] = true;
     }
-    let empty = (0..n)
-        .filter(|k| !hit[*k])
-        .map(|k| k as f64 * SECTOR_DEG)
-        .collect();
+    let empty = (0..n).filter(|k| !hit[*k]).map(|k| k as f64 * SECTOR_DEG).collect();
     let mut s: Vec<f64> = angles.to_vec();
     s.sort_by(f64::total_cmp);
     let mut gap = 360.0f64;
     if let (Some(first), Some(last)) = (s.first(), s.last()) {
-        gap = s
-            .windows(2)
-            .map(|w| w[1] - w[0])
-            .fold(first + 360.0 - last, f64::max);
+        gap = s.windows(2).map(|w| w[1] - w[0]).fold(first + 360.0 - last, f64::max);
     }
     (empty, gap)
 }
@@ -148,16 +125,8 @@ fn widest_step(p: &[(f64, usize)]) -> f64 {
 }
 
 fn check(stepover: f64) {
-    let got = rotary_parallel(
-        &bar(48),
-        &params(stepover),
-        &AxisControl {
-            lead_deg: 0.0,
-            lag_deg: 0.0,
-            max_tilt_deg: None,
-        },
-    )
-    .expect("a laid bar takes passes");
+    let got = rotary_parallel(&bar(48), &params(stepover), &AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None })
+        .expect("a laid bar takes passes");
     let angles = cut_angles(&got);
     let (empty, gap) = coverage(&angles);
     eprintln!(
@@ -165,13 +134,7 @@ fn check(stepover: f64) {
         angles.len(),
         got.notes
     );
-    assert!(
-        got.notes
-            .iter()
-            .any(|n| n.starts_with("Rotary Parallel: the passes go all the way round")),
-        "{:?}",
-        got.notes
-    );
+    assert!(got.notes.iter().any(|n| n.starts_with("Rotary Parallel: the passes go all the way round")), "{:?}", got.notes);
     assert!(
         empty.is_empty(),
         "stepover {stepover}: the passes leave sectors {empty:?} uncut (widest gap {gap:.1} deg; 270 is the bottom)"
@@ -195,23 +158,13 @@ fn check(stepover: f64) {
             widest_step(&flank)
         );
         for (d, n) in &at {
-            assert!(
-                *n < 2 * ring_moves,
-                "seam {seam}: the pass at {d:.1} deg has {n} moves, a flank ring {ring_moves} - cut twice"
-            );
+            assert!(*n < 2 * ring_moves, "seam {seam}: the pass at {d:.1} deg has {n} moves, a flank ring {ring_moves} - cut twice");
         }
     }
     // No cutting move is emitted twice.
-    let feeds: Vec<_> = got
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .collect();
+    let feeds: Vec<_> = got.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
     for (i, m) in feeds.iter().enumerate() {
-        assert!(
-            !feeds[..i].iter().any(|n| n.from == m.from && n.to == m.to),
-            "a cutting move twice: {m:?}"
-        );
+        assert!(!feeds[..i].iter().any(|n| n.from == m.from && n.to == m.to), "a cutting move twice: {m:?}");
     }
 }
 
@@ -225,30 +178,17 @@ fn the_rotary_parallel_goes_all_the_way_round_at_a_fine_stepover() {
     check(0.25);
 }
 
+
+
 /// The raster's and the rings' notes (what they refused, reported not
 /// cut) reach the Rotary Parallel path: the ladder run deep under the
 /// bar refuses a ring entry, and the path says so.
 #[test]
 fn the_rotary_parallel_keeps_the_ladder_notes() {
-    let p = Finish3DParams {
-        bottom_z: -R - 2.0 * BALL,
-        ..params(0.8)
-    };
-    let got = rotary_parallel(
-        &bar(48),
-        &p,
-        &AxisControl {
-            lead_deg: 0.0,
-            lag_deg: 0.0,
-            max_tilt_deg: None,
-        },
-    )
-    .expect("a laid bar takes passes");
-    assert!(
-        got.notes.iter().any(|n| n.starts_with("rings: ")),
-        "{:?}",
-        got.notes
-    );
+    let p = Finish3DParams { bottom_z: -R - 2.0 * BALL, ..params(0.8) };
+    let got = rotary_parallel(&bar(48), &p, &AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None })
+        .expect("a laid bar takes passes");
+    assert!(got.notes.iter().any(|n| n.starts_with("rings: ")), "{:?}", got.notes);
 }
 
 /// A Bottom over the axis keeps the cut to the upper arc, as before
@@ -258,39 +198,17 @@ fn the_rotary_parallel_keeps_the_ladder_notes() {
 /// reaches.
 #[test]
 fn a_bottom_over_the_axis_keeps_the_cut_to_the_upper_arc() {
-    let p = Finish3DParams {
-        bottom_z: 1.0,
-        ..params(0.8)
-    };
-    let got = rotary_parallel(
-        &bar(48),
-        &p,
-        &AxisControl {
-            lead_deg: 0.0,
-            lag_deg: 0.0,
-            max_tilt_deg: None,
-        },
-    )
-    .expect("a laid bar takes passes");
-    let cuts: Vec<_> = got
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .collect();
+    let p = Finish3DParams { bottom_z: 1.0, ..params(0.8) };
+    let got = rotary_parallel(&bar(48), &p, &AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: None })
+        .expect("a laid bar takes passes");
+    let cuts: Vec<_> = got.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
     assert!(cuts.len() > 20, "the upper arc is cut: {}", cuts.len());
     for m in cuts {
         let rho = (m.to.y * m.to.y + m.to.z * m.to.z).sqrt();
         if rho < R + 0.1 {
             // A tip on the bar is the contact: never under the Bottom.
-            assert!(
-                m.to.z >= 1.0 - 0.05 - 1e-9,
-                "a contact under the Bottom: {m:?}"
-            );
+            assert!(m.to.z >= 1.0 - 0.05 - 1e-9, "a contact under the Bottom: {m:?}");
         }
     }
-    assert!(
-        got.notes.iter().all(|n| !n.contains("all the way round")),
-        "{:?}",
-        got.notes
-    );
+    assert!(got.notes.iter().all(|n| !n.contains("all the way round")), "{:?}", got.notes);
 }

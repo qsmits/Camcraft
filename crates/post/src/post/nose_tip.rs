@@ -30,7 +30,7 @@
 //! control point; nose-radius compensation as machine-tool handbook
 //! practice. The translation argument is our own. No vendor material.
 
-use crate::cl::{ArcPlane, Toolpath, lattice};
+use crate::cl::{lattice, ArcPlane, Toolpath};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -50,17 +50,12 @@ enum Meridian {
 /// on the side the path stands), the Z part along world Z. `origin` is
 /// the WCS origin the post reads radii from. Everything but the
 /// geometry (feeds, kinds, notes) is kept as it was.
-pub fn control_point_path(
-    t: &Toolpath,
-    shift: (f64, f64),
-    origin: [f64; 3],
-) -> Result<Toolpath, String> {
+pub fn control_point_path(t: &Toolpath, shift: (f64, f64), origin: [f64; 3]) -> Result<Toolpath, String> {
     let (dr, dz) = shift;
     if !dr.is_finite() || !dz.is_finite() {
         return Err("the nose offset is not a number".into());
     }
-    if !t.cycles.is_empty() || !t.threads.is_empty() || !t.comps.is_empty() || !t.probes.is_empty()
-    {
+    if !t.cycles.is_empty() || !t.threads.is_empty() || !t.comps.is_empty() || !t.probes.is_empty() {
         return Err("a cycle, thread, compensation or probing record rides this path - not a nose-centre turning cut".into());
     }
     let meridian = meridian_of(t, origin)?;
@@ -78,24 +73,18 @@ pub fn control_point_path(
     let mv = |p: Point3| Point3::new(lattice(p.x + sx), lattice(p.y + sy), lattice(p.z + dz));
     for (i, m) in out.moves.iter_mut().enumerate() {
         if m.rotary.is_some() {
-            return Err(format!(
-                "move {i} states a C angle - live-tool work, not a nose-centre turning cut"
-            ));
+            return Err(format!("move {i} states a C angle - live-tool work, not a nose-centre turning cut"));
         }
         m.from = mv(m.from);
         m.to = mv(m.to);
         if let Some(a) = m.arc.as_mut() {
             a.center = match (a.plane, meridian) {
-                (ArcPlane::Xz, Meridian::X) => {
-                    Point2::new(lattice(a.center.x + dr), lattice(a.center.y + dz))
-                }
-                (ArcPlane::Yz, Meridian::Y) => {
-                    Point2::new(lattice(a.center.x + dr), lattice(a.center.y + dz))
-                }
+                (ArcPlane::Xz, Meridian::X) => Point2::new(lattice(a.center.x + dr), lattice(a.center.y + dz)),
+                (ArcPlane::Yz, Meridian::Y) => Point2::new(lattice(a.center.x + dr), lattice(a.center.y + dz)),
                 _ => {
                     return Err(format!(
                         "move {i} is an arc off the path's meridian plane - not a nose-centre turning cut"
-                    ));
+                    ))
                 }
             };
         }
@@ -123,17 +112,12 @@ fn meridian_of(t: &Toolpath, origin: [f64; 3]) -> Result<Meridian, String> {
         match seen {
             None => seen = Some(here),
             Some(s) if s != here => {
-                return Err(
-                    "the path stands on two meridians of the spindle axis - not one turning cut"
-                        .into(),
-                );
+                return Err("the path stands on two meridians of the spindle axis - not one turning cut".into())
             }
             Some(_) => {}
         }
     }
-    seen.ok_or_else(|| {
-        "every move stands on the spindle axis - no radius to read the meridian from".into()
-    })
+    seen.ok_or_else(|| "every move stands on the spindle axis - no radius to read the meridian from".into())
 }
 
 #[cfg(test)]

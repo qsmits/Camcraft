@@ -59,14 +59,7 @@ fn loop_construction_gates() {
         Point2::new(1.0, 1.0),
     ]);
     assert!(matches!(degen, Err(GeoError::Invalid(_))));
-    assert!(
-        Loop::new(vec![
-            Point2::new(f64::NAN, 0.0),
-            Point2::new(1.0, 0.0),
-            Point2::new(0.0, 1.0)
-        ])
-        .is_err()
-    );
+    assert!(Loop::new(vec![Point2::new(f64::NAN, 0.0), Point2::new(1.0, 0.0), Point2::new(0.0, 1.0)]).is_err());
     assert!(
         Loop::new(vec![
             Point2::new(0.0, 0.0),
@@ -138,11 +131,7 @@ fn inward_offset_grows_the_hole_until_the_ring_collapses() {
     assert!(!o.contains(Point2::new(9.9, 10.0)), "grown hole is void");
     // Shrinking past the ring collapses it: empty, not an error, not a panic.
     let gone = r.offset(-12.0).unwrap();
-    assert!(
-        gone.is_empty() || gone.area() <= 1e-6,
-        "collapse: {:?}",
-        gone.loops()
-    );
+    assert!(gone.is_empty() || gone.area() <= 1e-6, "collapse: {:?}", gone.loops());
 }
 
 #[test]
@@ -216,13 +205,9 @@ fn pseudo_random_degenerate_loops_never_panic() {
         };
         let pts: Vec<Point2> = (0..n)
             .map(|_| {
-                state = state
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407);
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 let u = ((state >> 33) as f64 / (1u32 << 31) as f64) - 0.5;
-                state = state
-                    .wrapping_mul(6364136223846793005)
-                    .wrapping_add(1442695040888963407);
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 let v = ((state >> 33) as f64 / (1u32 << 31) as f64) - 0.5;
                 Point2::new(u * span, v * span)
             })
@@ -232,9 +217,7 @@ fn pseudo_random_degenerate_loops_never_panic() {
             let _ = l.is_ccw();
             let _ = l.points().first().is_some_and(|p| !p.x.is_nan());
         }
-        if let Ok(r) = Region::new(vec![
-            Loop::new(pts.clone()).unwrap_or_else(|_| rect(0.0, 0.0, 1.0, 1.0)),
-        ]) {
+        if let Ok(r) = Region::new(vec![Loop::new(pts.clone()).unwrap_or_else(|_| rect(0.0, 0.0, 1.0, 1.0))]) {
             let _ = r.area();
             let _ = r.contains(Point2::new(0.0, 0.0));
             let _ = r.offset(-1e-3);
@@ -244,16 +227,9 @@ fn pseudo_random_degenerate_loops_never_panic() {
             let _ = r.difference(&r.clone());
         }
         // A second loop from the same run, collinear by construction:
-        let line = vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(1.0, 1.0),
-            Point2::new(2.0, 2.0),
-        ];
+        let line = vec![Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), Point2::new(2.0, 2.0)];
         if let Ok(l) = Loop::new(line) {
-            let _ = Region::new(vec![
-                l,
-                Loop::new(pts).unwrap_or_else(|_| rect(0.0, 0.0, 1.0, 1.0)),
-            ]);
+            let _ = Region::new(vec![l, Loop::new(pts).unwrap_or_else(|_| rect(0.0, 0.0, 1.0, 1.0))]);
         }
     }
 }
@@ -301,10 +277,7 @@ fn check_triangles_in(r: &Region, tag: &str, origin: Point2, w: f64) {
         let p = Point2::new(origin.x + s.x, origin.y + s.y);
         let inside = r.contains(p);
         let covered = tris.iter().any(|t| tri_has(t, p));
-        assert_eq!(
-            covered, inside,
-            "{tag}: sample {p:?} disagrees with contains"
-        );
+        assert_eq!(covered, inside, "{tag}: sample {p:?} disagrees with contains");
     }
 }
 
@@ -381,10 +354,7 @@ fn region_triangles_bridge_a_hole_to_a_steep_edge() {
 #[test]
 fn exported_arc_tolerance_matches_offset_round_join_sagitta() {
     assert!(ARC_TOL > 0.0 && (ARC_TOL * SCALE).is_finite());
-    let o = Region::new(vec![rect(0.0, 0.0, 10.0, 10.0)])
-        .expect("square")
-        .offset(2.0)
-        .expect("offset");
+    let o = Region::new(vec![rect(0.0, 0.0, 10.0, 10.0)]).expect("square").offset(2.0).expect("offset");
     let pts = o.loops()[0].points();
     let corner = Point2::new(10.0, 10.0);
     let max_sag = (0..pts.len())
@@ -398,8 +368,5 @@ fn exported_arc_tolerance_matches_offset_round_join_sagitta() {
             }
         })
         .fold(0.0_f64, f64::max);
-    assert!(
-        max_sag > 0.0 && max_sag <= ARC_TOL + 1e-6,
-        "sagitta {max_sag} vs ARC_TOL {ARC_TOL}"
-    );
+    assert!(max_sag > 0.0 && max_sag <= ARC_TOL + 1e-6, "sagitta {max_sag} vs ARC_TOL {ARC_TOL}");
 }

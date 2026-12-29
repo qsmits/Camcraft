@@ -58,24 +58,15 @@ fn a_seam_one_chord_before_a_corner_arc_ends_cuts_that_chord_as_the_arc() {
     assert!(dist(poly[1], Point2::new(44.0, -6.0)) < 1e-9);
     assert_eq!(fit[0], Seg::Line(vec![poly[1]]));
     let before = sink(poly[0], poly[1], c);
-    assert!(
-        (before - 0.009_438).abs() < 1e-5,
-        "the old chord sank {before}"
-    );
+    assert!((before - 0.009_438).abs() < 1e-5, "the old chord sank {before}");
     let walk = wrap_seam(&poly, fit.clone(), TOL, AIR_LEFT);
     let Seg::Arc { center, ccw, to } = walk[0] else {
         panic!("the seam's first move is an arc: {:?}", walk[0]);
     };
-    assert!(
-        dist(center, c) < 1e-6,
-        "the arc keeps the corner's circle: {center:?}"
-    );
+    assert!(dist(center, c) < 1e-6, "the arc keeps the corner's circle: {center:?}");
     assert!(!ccw, "the arc runs clockwise with the ring");
     assert_eq!(to, poly[1]);
-    assert!(
-        (dist(poly[0], center) - R).abs() < 1e-6,
-        "the arc stands on the circle, it sinks nothing"
-    );
+    assert!((dist(poly[0], center) - R).abs() < 1e-6, "the arc stands on the circle, it sinks nothing");
     assert_eq!(&walk[1..], &fit[1..], "the rest of the walk is unchanged");
 }
 
@@ -104,12 +95,7 @@ fn a_first_vertex_off_the_corner_circle_stays_a_chord() {
         let fit = fit_arcs_sided(&poly, TOL, AIR_LEFT);
         assert!(matches!(fit[0], Seg::Line(_)), "off {off}: {:?}", fit[0]);
         let walk = wrap_seam(&poly, fit.clone(), TOL, AIR_LEFT);
-        assert_eq!(
-            walk,
-            fit,
-            "off {off}: the chord stays, {:.4} mm inside",
-            sink(poly[0], poly[1], c)
-        );
+        assert_eq!(walk, fit, "off {off}: the chord stays, {:.4} mm inside", sink(poly[0], poly[1], c));
     }
 }
 
@@ -125,20 +111,13 @@ fn an_open_keep_is_unchanged() {
     let a = (poly[last].y - c.y).atan2(poly[last].x - c.x) + 1e-3 / R;
     poly[last] = Point2::new(c.x + R * a.cos(), c.y + R * a.sin());
     let fit = fit_arcs_sided(&poly, TOL, AIR_LEFT);
-    assert!(
-        matches!(fit.last(), Some(Seg::Arc { .. })) && matches!(fit[0], Seg::Line(_)),
-        "{fit:?}"
-    );
+    assert!(matches!(fit.last(), Some(Seg::Arc { .. })) && matches!(fit[0], Seg::Line(_)), "{fit:?}");
     assert_eq!(wrap_seam(&poly, fit.clone(), TOL, AIR_LEFT), fit);
 }
 
 #[test]
 fn the_sweep_reads_the_arc_sense() {
-    let (o, a, b) = (
-        Point2::new(0.0, 0.0),
-        Point2::new(1.0, 0.0),
-        Point2::new(0.0, 1.0),
-    );
+    let (o, a, b) = (Point2::new(0.0, 0.0), Point2::new(1.0, 0.0), Point2::new(0.0, 1.0));
     assert!((sweep(a, b, o, true) - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
     assert!((sweep(a, b, o, false) - 3.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-12);
     assert_eq!(sweep(a, a, o, true), 0.0);
@@ -163,11 +142,7 @@ fn a_seam_one_chord_after_a_corner_arc_starts_cuts_that_chord_as_the_arc() {
     let poly = from(&pts, s);
     let fit = fit_arcs_sided(&poly, TOL, AIR_LEFT);
     let last = fit.len() - 1;
-    assert_eq!(
-        fit[last],
-        Seg::Line(vec![poly[poly.len() - 1]]),
-        "the defect: the tail is a chord"
-    );
+    assert_eq!(fit[last], Seg::Line(vec![poly[poly.len() - 1]]), "the defect: the tail is a chord");
     assert!(matches!(fit[0], Seg::Arc { .. }));
     let walk = wrap_seam(&poly, fit.clone(), TOL, AIR_LEFT);
     let Seg::Arc { center, ccw, to } = walk[last] else {
@@ -177,11 +152,7 @@ fn a_seam_one_chord_after_a_corner_arc_starts_cuts_that_chord_as_the_arc() {
     assert!(!ccw);
     assert_eq!(to, poly[0]);
     assert!(ends_on_circle(poly[poly.len() - 2], &walk[last]));
-    assert_eq!(
-        &walk[..last],
-        &fit[..last],
-        "the rest of the walk is unchanged"
-    );
+    assert_eq!(&walk[..last], &fit[..last], "the rest of the walk is unchanged");
 }
 
 #[test]
@@ -203,10 +174,7 @@ fn a_seam_inside_a_two_chord_corner_cuts_both_chords_as_arcs() {
     let poly = from(&pts, s);
     let fit = fit_arcs_sided(&poly, TOL, AIR_LEFT);
     let last = fit.len() - 1;
-    assert!(
-        matches!(fit[0], Seg::Line(_)) && matches!(fit[last], Seg::Line(_)),
-        "{fit:?}"
-    );
+    assert!(matches!(fit[0], Seg::Line(_)) && matches!(fit[last], Seg::Line(_)), "{fit:?}");
     let walk = wrap_seam(&poly, fit.clone(), TOL, AIR_LEFT);
     assert_eq!(walk.len(), fit.len());
     for (k, from_pt) in [(0, poly[0]), (last, poly[poly.len() - 2])] {
@@ -251,10 +219,7 @@ fn a_coarse_fit_keeps_both_ends_of_the_seam_arc_on_its_circle() {
             wrapped += 1;
         }
     }
-    assert!(
-        wrapped > 0,
-        "no seam was wrapped: the check above read nothing"
-    );
+    assert!(wrapped > 0, "no seam was wrapped: the check above read nothing");
 }
 
 /// `n + 1` points on the circle of radius `R` about the origin, clockwise
@@ -277,17 +242,9 @@ fn a_piece_takes_the_short_way_in_the_ring_sense_only() {
     let quarter = arc_pts(std::f64::consts::FRAC_PI_2, 6);
     let c = piece(&quarter, o, false, TOL, AIR_LEFT).expect("a quarter turn clockwise holds");
     assert!(dist(c, o) < 1e-9);
-    assert_eq!(
-        piece(&quarter, o, true, TOL, None),
-        None,
-        "the other sense is the long way"
-    );
+    assert_eq!(piece(&quarter, o, true, TOL, None), None, "the other sense is the long way");
     let most = arc_pts(1.5 * std::f64::consts::PI, 18);
-    assert_eq!(
-        piece(&most, o, false, TOL, AIR_LEFT),
-        None,
-        "a piece stays under half a turn"
-    );
+    assert_eq!(piece(&most, o, false, TOL, AIR_LEFT), None, "a piece stays under half a turn");
     assert_eq!(piece(&most, o, false, TOL, None), None);
 }
 
@@ -322,11 +279,7 @@ fn a_seam_arc_over_two_chords_keeps_its_middle_vertex_on_the_air_side() {
     let o = Point2::new(0.0, 0.0);
     let cc = piece(&run, o, false, TOL, AIR_LEFT).expect("the arc holds");
     let r = dist(run[0], cc);
-    assert!(
-        dist(run[1], cc) <= r + 1e-9,
-        "the middle vertex is on the air side: {} > {r}",
-        dist(run[1], cc)
-    );
+    assert!(dist(run[1], cc) <= r + 1e-9, "the middle vertex is on the air side: {} > {r}", dist(run[1], cc));
     assert!(dist(cc, o) <= TOL, "{cc:?}");
 }
 
@@ -338,10 +291,6 @@ fn a_seam_arc_never_passes_between_a_vertex_and_the_wall() {
     let run = two_chords(0.004);
     if let Some(cc) = piece(&run, Point2::new(0.0, 0.0), false, TOL, AIR_LEFT) {
         let r = dist(run[0], cc);
-        assert!(
-            dist(run[1], cc) <= r + 1e-9,
-            "the arc passes inside the vertex: {} > {r}",
-            dist(run[1], cc)
-        );
+        assert!(dist(run[1], cc) <= r + 1e-9, "the arc passes inside the vertex: {} > {r}", dist(run[1], cc));
     }
 }

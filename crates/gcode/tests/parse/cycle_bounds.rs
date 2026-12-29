@@ -57,7 +57,6 @@ fn expansion_over_pecks_and_repeats_is_bounded() {
         );
     }
     let ok = "G21 G91\nG0 Z5.\nG83 X1. Y0 Z-41. R-4. Q0.1 L10 F100\n";
-    let parsed =
-        crate::parse_in_time(ok, &Default::default()).expect("ten deep holes are in budget");
+    let parsed = crate::parse_in_time(ok, &Default::default()).expect("ten deep holes are in budget");
     assert_eq!(parsed.sections[0].toolpath.cycles.len(), 10);
 }

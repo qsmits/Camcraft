@@ -169,12 +169,7 @@ mod tests {
         use super::super::field_cut::SdfTool;
         use super::super::field_solid::tool_kind;
         let cot60 = 1.0 / 60.0_f64.to_radians().tan();
-        let why = |r: f64, cot: f64, corner: f64, flank: f64| match tool_kind(&SdfTool::Dovetail {
-            r,
-            cot,
-            corner,
-            flank,
-        }) {
+        let why = |r: f64, cot: f64, corner: f64, flank: f64| match tool_kind(&SdfTool::Dovetail { r, cot, corner, flank }) {
             Ok(_) => None,
             Err(e) => Some(format!("{e:?}")),
         };

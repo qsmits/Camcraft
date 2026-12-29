@@ -28,12 +28,7 @@ fn box_mesh(lo: f64, hi: f64) -> Vec<Triangle> {
             [lo, hi][(i >> 2) & 1],
         )
     };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
     let mut t = Vec::with_capacity(12);
     for q in [
         quad(4, 5, 7, 6),
@@ -60,11 +55,7 @@ fn sphere_mesh(r: f64, n_lat: usize, n_lon: usize) -> Vec<Triangle> {
         }
         let th = std::f64::consts::PI * i as f64 / n_lat as f64;
         let ph = std::f64::consts::TAU * j as f64 / n_lon as f64;
-        p(
-            r * th.sin() * ph.cos(),
-            r * th.sin() * ph.sin(),
-            r * th.cos(),
-        )
+        p(r * th.sin() * ph.cos(), r * th.sin() * ph.sin(), r * th.cos())
     };
     let mut t = Vec::new();
     let (north, south) = (vertex(0, 0), vertex(n_lat, 0));
@@ -73,11 +64,7 @@ fn sphere_mesh(r: f64, n_lat: usize, n_lon: usize) -> Vec<Triangle> {
         t.push(Triangle::new(north, vertex(1, k), vertex(1, j)));
         for i in 1..n_lat - 1 {
             t.push(Triangle::new(vertex(i, j), vertex(i, k), vertex(i + 1, k)));
-            t.push(Triangle::new(
-                vertex(i, j),
-                vertex(i + 1, k),
-                vertex(i + 1, j),
-            ));
+            t.push(Triangle::new(vertex(i, j), vertex(i + 1, k), vertex(i + 1, j)));
         }
         let l = n_lat - 1;
         t.push(Triangle::new(vertex(l, j), vertex(l, k), south));
@@ -86,28 +73,18 @@ fn sphere_mesh(r: f64, n_lat: usize, n_lon: usize) -> Vec<Triangle> {
 }
 
 fn flipped(facets: &[Triangle]) -> Vec<Triangle> {
-    facets
-        .iter()
-        .map(|t| Triangle::new(t.a, t.c, t.b))
-        .collect()
+    facets.iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect()
 }
 
 /// The deterministic probe stream: bit-mixing, no RNG dependency.
 struct Probes(u64);
 impl Probes {
     fn next_in(&mut self, lo: f64, hi: f64) -> f64 {
-        self.0 = self
-            .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         lo + (hi - lo) * ((self.0 >> 11) as f64 / (1u64 << 53) as f64)
     }
     fn point(&mut self, lo: f64, hi: f64) -> Point3 {
-        p(
-            self.next_in(lo, hi),
-            self.next_in(lo, hi),
-            self.next_in(lo, hi),
-        )
+        p(self.next_in(lo, hi), self.next_in(lo, hi), self.next_in(lo, hi))
     }
 }
 
@@ -145,14 +122,8 @@ fn near_surface_magnitude_is_bounded_above_by_truth_plus_a_cell() {
         let d = field.distance(q).abs();
         let t = field.true_distance(q);
         if t <= 2.0 * cell {
-            assert!(
-                d <= t + 2.0 * cell,
-                "over-reported clearance at {q:?}: field {d} vs truth {t}"
-            );
-            assert!(
-                d >= 0.4 * t - 1.2 * cell,
-                "collapsed magnitude at {q:?}: field {d} vs truth {t}"
-            );
+            assert!(d <= t + 2.0 * cell, "over-reported clearance at {q:?}: field {d} vs truth {t}");
+            assert!(d >= 0.4 * t - 1.2 * cell, "collapsed magnitude at {q:?}: field {d} vs truth {t}");
         }
         assert!(d <= field.cap(), "magnitude above the cap at {q:?}: {d}");
     }
@@ -190,12 +161,7 @@ fn a_sub_cell_wall_still_flips_the_sign_where_its_column_center_cannot() {
             [z0, z1][(i >> 2) & 1],
         )
     };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
     for q in [
         quad(4, 5, 7, 6),
         quad(0, 2, 3, 1),
@@ -209,14 +175,8 @@ fn a_sub_cell_wall_still_flips_the_sign_where_its_column_center_cannot() {
     let field = SdfField::from_mesh(&mesh, 1.0, 6).unwrap();
     let in_fin = p(6.2, 6.5, 13.0); // the point's own column hits the fin
     let beside = p(6.5, 6.5, 13.0); // the column center's ray misses it
-    assert!(
-        field.inside(in_fin) && field.distance(in_fin) < 0.0,
-        "the fin was hidden"
-    );
-    assert!(
-        !field.inside(beside) && field.distance(beside) > 0.0,
-        "air was called material"
-    );
+    assert!(field.inside(in_fin) && field.distance(in_fin) < 0.0, "the fin was hidden");
+    assert!(!field.inside(beside) && field.distance(beside) > 0.0, "air was called material");
     // And the overlap: inside both shells is inside neither, per the
     // parity law the whole codebase shares.
     assert!(!field.inside(p(6.2, 6.5, 10.0)), "the XOR law was broken");
@@ -235,11 +195,7 @@ fn winding_does_not_matter() {
     let mut pb = Probes(0xA8010300B16E54FC);
     for _ in 0..128 {
         let q = pb.point(-14.0, 14.0);
-        assert_eq!(
-            a.distance(q),
-            b.distance(q),
-            "a flip changed the answer at {q:?}"
-        );
+        assert_eq!(a.distance(q), b.distance(q), "a flip changed the answer at {q:?}");
     }
 }
 
@@ -284,10 +240,7 @@ fn sparse_by_brick_not_dense_by_grid() {
             );
         }
     }
-    assert!(
-        seen_cap > 0,
-        "the probe stream never reached the cap's far field"
-    );
+    assert!(seen_cap > 0, "the probe stream never reached the cap's far field");
 }
 
 /// The refusal path, without needing `SdfField: Debug` it has no

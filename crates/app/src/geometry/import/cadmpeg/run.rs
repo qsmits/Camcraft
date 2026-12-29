@@ -36,10 +36,7 @@ impl Sandbox {
             let nanos = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.subsec_nanos());
-            let dir = root.join(format!(
-                "camcraft-cadmpeg-{}-{nanos:08x}-{n}",
-                std::process::id()
-            ));
+            let dir = root.join(format!("camcraft-cadmpeg-{}-{nanos:08x}-{n}", std::process::id()));
             match private_dir(&dir) {
                 Ok(()) => return Ok(Self { dir }),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = e,
@@ -57,10 +54,7 @@ impl Sandbox {
 impl Drop for Sandbox {
     fn drop(&mut self) {
         if let Err(e) = std::fs::remove_dir_all(&self.dir) {
-            tracing::warn!(
-                "cadmpeg: the private folder {} was not removed: {e}",
-                self.dir.display()
-            );
+            tracing::warn!("cadmpeg: the private folder {} was not removed: {e}", self.dir.display());
         }
     }
 }
@@ -116,12 +110,7 @@ pub(super) struct Limits<'a> {
 /// arguments go to the program as they are: no shell reads them. The
 /// child has no standard input. A child that passes a limit is stopped
 /// before this returns.
-pub(super) fn run(
-    exe: &Path,
-    args: &[&OsStr],
-    sandbox: &Sandbox,
-    limits: &Limits<'_>,
-) -> Result<Output, RunError> {
+pub(super) fn run(exe: &Path, args: &[&OsStr], sandbox: &Sandbox, limits: &Limits<'_>) -> Result<Output, RunError> {
     let out_path = sandbox.path().join("stdout.txt");
     let err_path = sandbox.path().join("stderr.txt");
     let mut child = Command::new(exe)
@@ -162,11 +151,7 @@ pub(super) fn run(
     }
     let stdout = read_bounded(&out_path, CAPTURE_MAX)?;
     let stderr = String::from_utf8_lossy(&read_bounded(&err_path, CAPTURE_MAX)?).into_owned();
-    Ok(Output {
-        code: status.code(),
-        stdout,
-        stderr,
-    })
+    Ok(Output { code: status.code(), stdout, stderr })
 }
 
 /// Stop the child and collect it. The two results are not needed: a child

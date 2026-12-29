@@ -20,10 +20,7 @@ pub(super) fn applies(params: &OpParams) -> bool {
     use FinishPattern::{Contour, Flat, Flow, Morph, MorphSpiral, Project, Spiral};
     matches!(
         params,
-        OpParams::Finish3D {
-            pattern: Spiral | MorphSpiral | Contour | Project | Flat | Morph | Flow,
-            ..
-        } | OpParams::Flow5D { .. }
+        OpParams::Finish3D { pattern: Spiral | MorphSpiral | Contour | Project | Flat | Morph | Flow, .. } | OpParams::Flow5D { .. }
     )
 }
 
@@ -72,18 +69,8 @@ mod tests {
     fn a_cache_saved_before_8208_reads_stale_only_where_the_march_can_bend() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == BALL)
-            .map(|(_, t)| t)
-            .expect("ball");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == BALL).map(|(_, t)| t).expect("ball");
         h.execute(&world, AddTool::new(&world, BALL, tool).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let moved = |p: &OpParams| {
@@ -97,41 +84,13 @@ mod tests {
         };
         use FinishPattern::*;
         for pattern in [Spiral, MorphSpiral, Contour, Project, Flat, Morph, Flow] {
-            assert!(
-                moved(&op(OpType::Finish3D, Some(pattern))),
-                "{pattern:?} marches a bent curve: Stale once"
-            );
+            assert!(moved(&op(OpType::Finish3D, Some(pattern))), "{pattern:?} marches a bent curve: Stale once");
         }
-        assert!(
-            moved(&op(OpType::Flow5D, None)),
-            "5-Axis Flow rides the flow lines: Stale once"
-        );
-        for pattern in [
-            Parallel,
-            ParallelMulti,
-            Scallop,
-            SteepShallow,
-            Ramp,
-            Blend,
-            Radial,
-            Waterline,
-            Pencil,
-            Corner,
-            Geodesic,
-        ] {
-            assert!(
-                !moved(&op(OpType::Finish3D, Some(pattern))),
-                "{pattern:?} keeps its stamp"
-            );
+        assert!(moved(&op(OpType::Flow5D, None)), "5-Axis Flow rides the flow lines: Stale once");
+        for pattern in [Parallel, ParallelMulti, Scallop, SteepShallow, Ramp, Blend, Radial, Waterline, Pencil, Corner, Geodesic] {
+            assert!(!moved(&op(OpType::Finish3D, Some(pattern))), "{pattern:?} keeps its stamp");
         }
-        for kind in [
-            OpType::Parallel5D,
-            OpType::Swarf,
-            OpType::RotaryParallel,
-            OpType::Contour5D,
-            OpType::Pocket3D,
-            OpType::Pocket,
-        ] {
+        for kind in [OpType::Parallel5D, OpType::Swarf, OpType::RotaryParallel, OpType::Contour5D, OpType::Pocket3D, OpType::Pocket] {
             assert!(!moved(&op(kind, None)), "{kind:?} keeps its stamp");
         }
     }

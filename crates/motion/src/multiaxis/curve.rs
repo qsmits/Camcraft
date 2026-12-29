@@ -41,11 +41,11 @@ use crate::finishing3d::closest_pt_tri;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
-use super::avoid::{Shank, escape_axis, shank_hits_at};
-pub use super::curve_leave::{LeaveStock, contour_curve};
+use super::avoid::{escape_axis, shank_hits_at, Shank};
+pub use super::curve_leave::{contour_curve, LeaveStock};
 use super::retip::tip_of;
 use super::stamp::ESCAPE_CAP;
-use super::tilt::{AxisControl, command_axis};
+use super::tilt::{command_axis, AxisControl};
 
 /// The pass's numbers. There is no stepover and no tolerance here:
 /// the curve IS the path - one pass over the picked chain, at the
@@ -142,9 +142,7 @@ fn winding_law(facets: &[Triangle], cell: f64) -> Option<bool> {
         (i as u64)
             .wrapping_mul(0x9E37_79B9_7F4A_7C15)
             .rotate_left(21)
-            ^ (j as u64)
-                .wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
-                .rotate_left(7)
+            ^ (j as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F).rotate_left(7)
             ^ (k as u64).wrapping_mul(0x1656_67B1_9E37_79F9)
     };
     for f in facets {
@@ -224,10 +222,7 @@ fn fan_at(
                             continue;
                         }
                         let f = &facets[fi];
-                        if [f.a, f.b, f.c]
-                            .iter()
-                            .any(|v| dot(sub(*v, q), sub(*v, q)) <= eps2)
-                        {
+                        if [f.a, f.b, f.c].iter().any(|v| dot(sub(*v, q), sub(*v, q)) <= eps2) {
                             hit.push(fi);
                         }
                     }
@@ -263,9 +258,7 @@ fn fan_at(
 fn group_planes(facets: &[Triangle], incident: &[usize]) -> Fan {
     let mut planes: Vec<Plane> = Vec::new();
     for &fi in incident {
-        let Some((nh, area)) = facet_plane(&facets[fi]) else {
-            continue;
-        };
+        let Some((nh, area)) = facet_plane(&facets[fi]) else { continue };
         let same = planes.iter().position(|p| dot(p.n, nh).abs() >= 0.98);
         match same {
             Some(i) => {
@@ -294,10 +287,7 @@ fn group_planes(facets: &[Triangle], incident: &[usize]) -> Fan {
             }
         }
     }
-    Fan {
-        planes,
-        incident: incident.to_vec(),
-    }
+    Fan { planes, incident: incident.to_vec() }
 }
 
 /// The stand-off along `c` at which the ball first stands clear of the
@@ -358,10 +348,7 @@ fn rest_at(
     prev: Option<Point3>,
 ) -> Result<(Point3, f64), GenError> {
     let height = |c: Point3| -> Option<f64> {
-        let maxd = fan
-            .planes
-            .iter()
-            .fold(0.0f64, |m, p| dot(c, p.n).abs().max(m));
+        let maxd = fan.planes.iter().fold(0.0f64, |m, p| dot(c, p.n).abs().max(m));
         (maxd >= 0.2).then(|| touch_height(q, c, fan, facets, r).unwrap_or(r / maxd))
     };
     let cands: Vec<Point3> = match flip {
@@ -375,8 +362,7 @@ fn rest_at(
             let Some(u) = unit(s) else {
                 return Err(GenError::Invalid(
                     "the fan at a drive-curve vertex cancels to nothing - the mesh is a \
-                     non-manifold fold at that point"
-                        .into(),
+                     non-manifold fold at that point".into(),
                 ));
             };
             vec![u]
@@ -387,11 +373,7 @@ fn rest_at(
             for mask in 0u64..(1u64 << k) {
                 let mut s = Point3::ZERO;
                 for (i, p) in fan.planes.iter().enumerate() {
-                    s = if mask >> i & 1 == 1 {
-                        add(s, p.n)
-                    } else {
-                        add(s, neg(p.n))
-                    };
+                    s = if mask >> i & 1 == 1 { add(s, p.n) } else { add(s, neg(p.n)) };
                 }
                 if let Some(u) = unit(s)
                     && !v.iter().any(|c: &Point3| dot(*c, u) > 0.999)
@@ -505,7 +487,8 @@ pub fn contour_curve_in(
         && p.plunge_feed.is_finite())
     {
         return Err(GenError::Invalid(
-            "multi-axis contour needs a finite ball radius, finite heights and finite feeds".into(),
+            "multi-axis contour needs a finite ball radius, finite heights and finite feeds"
+                .into(),
         ));
     }
     if facets.is_empty() {
@@ -527,10 +510,7 @@ pub fn contour_curve_in(
         // duplicate if the ends meet.
         let mut pts: Vec<Point3> = Vec::with_capacity(ch.len());
         for q in ch {
-            if pts
-                .last()
-                .is_none_or(|l| dot(sub(*l, *q), sub(*l, *q)) > eps2)
-            {
+            if pts.last().is_none_or(|l| dot(sub(*l, *q), sub(*l, *q)) > eps2) {
                 pts.push(*q);
             }
         }
@@ -558,7 +538,8 @@ pub fn contour_curve_in(
     }
     if live.is_empty() {
         return Err(GenError::Empty(
-            "multi-axis contour needs at least one picked edge chain of two distinct points".into(),
+            "multi-axis contour needs at least one picked edge chain of two distinct points"
+                .into(),
         ));
     }
     let map = corner_map(facets, cell);
@@ -613,18 +594,12 @@ pub fn contour_curve_in(
             Some(b) => e.with_ghost_moves(b.moves()),
             None => e,
         };
-        let rests = super::curve_walk::walk(&pts[..k], *ring, r, &mut law)
-            .map_err(|e| built(e, &builder))?;
+        let rests = super::curve_walk::walk(&pts[..k], *ring, r, &mut law).map_err(|e| built(e, &builder))?;
         let n = rests.len();
         let mut stations: Vec<(Point3, [f64; 3])> = Vec::with_capacity(n);
         for (j, rs) in rests.iter().enumerate() {
-            let (a, z) = (
-                rests[j.saturating_sub(1)].centre,
-                rests[(j + 1).min(n - 1)].centre,
-            );
-            let t = unit(sub(z, a))
-                .or_else(|| unit(sub(*pts.last()?, pts[0])))
-                .unwrap_or(Point3::new(1.0, 0.0, 0.0));
+            let (a, z) = (rests[j.saturating_sub(1)].centre, rests[(j + 1).min(n - 1)].centre);
+            let t = unit(sub(z, a)).or_else(|| unit(sub(*pts.last()?, pts[0]))).unwrap_or(Point3::new(1.0, 0.0, 0.0));
             let cdir = rs.dir;
             let axis = command_axis(cdir, t, c)
                 .map(|v| [v.x, v.y, v.z])
@@ -641,18 +616,17 @@ pub fn contour_curve_in(
             let pose = match shank {
                 Some(s) if shank_hits_at(cl, axis, r, s, facets, &boxes) => {
                     let cone = c.max_tilt_deg.unwrap_or(ESCAPE_CAP).min(ESCAPE_CAP);
-                    escape_axis(cl, axis, cdir, held, cone, r, s, facets, &boxes)
-                        .ok_or_else(|| {
-                            GenError::Invalid(format!(
-                                "the shank of the tool touches the part at drive curve {} point {} \
+                    escape_axis(cl, axis, cdir, held, cone, r, s, facets, &boxes).ok_or_else(|| {
+                        GenError::Invalid(format!(
+                            "the shank of the tool touches the part at drive curve {} point {} \
                              of the posed path, and no pose inside the max-tilt cone ({cone:.0} \
                              deg) clears it - widen the cone, shorten the tool, or turn shank \
                              avoidance off",
-                                ci + 1,
-                                i + 1
-                            ))
-                        })
-                        .map_err(|e| built(e, &builder))?
+                            ci + 1,
+                            i + 1
+                        ))
+                    })
+                    .map_err(|e| built(e, &builder))?
                 }
                 _ => axis,
             };
@@ -683,9 +657,7 @@ pub fn contour_curve_in(
         // which the post holds modally anyway - so the ball rises off
         // its last contact along the axis it cut with, never swinging
         // upright through the surface it just left.
-        let Some(&(cl0, _)) = stations.first() else {
-            continue;
-        };
+        let Some(&(cl0, _)) = stations.first() else { continue };
         let t0 = tip_of(cl0, Some(stations[0].1), r);
         let b = builder.get_or_insert_with(|| PathBuilder::new(Point3::new(t0.x, t0.y, hop_z)));
         if let Some((cl0, pose0)) = stations.first() {
@@ -719,9 +691,7 @@ pub fn contour_curve_in(
         last_pose = stations.last().map(|s| s.1).or(last_pose);
     }
     let Some(mut b) = builder else {
-        return Err(GenError::Empty(
-            "multi-axis contour walked no station on any chain".into(),
-        ));
+        return Err(GenError::Empty("multi-axis contour walked no station on any chain".into()));
     };
     b.set_axis(last_pose);
     leave.lift_out(&mut b, last_pose);
@@ -737,9 +707,7 @@ mod tests {
     use crate::geometry::cube;
 
     fn boxy() -> Vec<Triangle> {
-        cube(Point3::ZERO, Point3::new(40.0, 40.0, 15.0))
-            .facets
-            .to_vec()
+        cube(Point3::ZERO, Point3::new(40.0, 40.0, 15.0)).facets.to_vec()
     }
 
     fn cp() -> CurveParams {
@@ -770,16 +738,8 @@ mod tests {
             Point3::new(35.0, 0.0, 15.0),
         ]];
         let path = contour_curve(&chain, &facets, &cp(), &AxisControl::default(), None).unwrap();
-        let mids: Vec<_> = path
-            .moves
-            .iter()
-            .filter(|m| m.kind != MoveKind::Rapid)
-            .collect();
-        assert!(
-            mids.len() >= 2,
-            "the edge walk stated {} stations",
-            mids.len()
-        );
+        let mids: Vec<_> = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).collect();
+        assert!(mids.len() >= 2, "the edge walk stated {} stations", mids.len());
         let r = 3.0;
         let h = r * std::f64::consts::FRAC_1_SQRT_2;
         let mut reached = (f64::INFINITY, f64::NEG_INFINITY);
@@ -797,26 +757,16 @@ mod tests {
                 "tip {:?} should stand on the edge it rides",
                 m.to
             );
-            assert!(
-                a[1] < -0.6 && a[2] > 0.6,
-                "pose {a:?} should lean off the fold"
-            );
+            assert!(a[1] < -0.6 && a[2] > 0.6, "pose {a:?} should lean off the fold");
             reached = (reached.0.min(c.x), reached.1.max(c.x));
         }
-        assert!(
-            reached.0 < 5.1 && reached.1 > 34.9,
-            "the walk did not span the chain: {reached:?}"
-        );
+        assert!(reached.0 < 5.1 && reached.1 > 34.9, "the walk did not span the chain: {reached:?}");
     }
 
     /// Every cut station's ball touches the box: its centre (tip + r
     /// along the pose) stands exactly r off the nearest facet.
     fn all_touch(path: &Toolpath, facets: &[Triangle], r: f64) {
-        for m in path
-            .moves
-            .iter()
-            .filter(|m| m.kind != MoveKind::Rapid && m.kind != MoveKind::Plunge)
-        {
+        for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.kind != MoveKind::Plunge) {
             let a = m.axis.expect("a station poses");
             let c = add(m.to, scale(Point3::new(a[0], a[1], a[2]), r));
             let d = facets
@@ -826,10 +776,7 @@ mod tests {
                     dot(e, e).sqrt()
                 })
                 .fold(f64::INFINITY, f64::min);
-            assert!(
-                (d - r).abs() < 1e-6,
-                "a station's ball stands {d} off the part, not r: {c:?}"
-            );
+            assert!((d - r).abs() < 1e-6, "a station's ball stands {d} off the part, not r: {c:?}");
         }
     }
 
@@ -849,16 +796,9 @@ mod tests {
             .unwrap();
         // The ball centre stands a radius over the top (15 + r); the
         // upright stream states its TIP, on the face itself.
-        assert!(
-            (last_feed.to.z - 15.0).abs() < 1e-6,
-            "tip {:?}",
-            last_feed.to
-        );
+        assert!((last_feed.to.z - 15.0).abs() < 1e-6, "tip {:?}", last_feed.to);
         let ax = last_feed.axis.unwrap();
-        assert!(
-            (ax[2] - 1.0).abs() < 1e-9,
-            "a floor curve holds vertical, got {ax:?}"
-        );
+        assert!((ax[2] - 1.0).abs() < 1e-9, "a floor curve holds vertical, got {ax:?}");
     }
 
     #[test]
@@ -921,10 +861,7 @@ mod tests {
             })
             .collect();
         let (first, last) = (centres[0].0, centres[centres.len() - 1].0);
-        assert!(
-            dot(sub(first, last), sub(first, last)).sqrt() < 1e-9,
-            "the ring did not come home"
-        );
+        assert!(dot(sub(first, last), sub(first, last)).sqrt() < 1e-9, "the ring did not come home");
         // Round the (+,-) corner the roll passes the horizontal
         // bisector out of the corner edge.
         let h = 3.0 * std::f64::consts::FRAC_1_SQRT_2;

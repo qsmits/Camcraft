@@ -49,10 +49,7 @@ pub fn planner_engine() -> PlannerEngine {
             tracing::warn!("{d}");
         }
         if engine != PlannerEngine::default() {
-            tracing::info!(
-                "{PLANNER_ENV}: the {} planner generates the phase-1 kinds",
-                engine.name()
-            );
+            tracing::info!("{PLANNER_ENV}: the {} planner generates the phase-1 kinds", engine.name());
         }
         engine
     })

@@ -20,17 +20,13 @@ pub const EXTENSIONS: [&str; 2] = [EXTENSION, LEGACY_EXTENSION];
 /// `true` when `ext` (no dot, any case) names a project file.
 #[must_use]
 pub fn is_project_extension(ext: &str) -> bool {
-    EXTENSIONS
-        .iter()
-        .any(|known| ext.eq_ignore_ascii_case(known))
+    EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known))
 }
 
 /// `true` when the path ends in a project extension (any case).
 #[must_use]
 pub fn is_project_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(is_project_extension)
+    path.extension().and_then(|ext| ext.to_str()).is_some_and(is_project_extension)
 }
 
 /// The file name that Save As offers for a document named `current`: the
@@ -43,11 +39,7 @@ pub fn save_as_name(current: Option<&str>) -> String {
         Some((stem, ext)) if is_project_extension(ext) => stem,
         _ => name,
     };
-    let stem = if stem.trim_matches('.').is_empty() {
-        "untitled"
-    } else {
-        stem
-    };
+    let stem = if stem.trim_matches('.').is_empty() { "untitled" } else { stem };
     format!("{stem}.{EXTENSION}")
 }
 
@@ -88,17 +80,8 @@ mod tests {
 
     #[test]
     fn a_name_without_extension_gets_cc() {
-        assert_eq!(
-            with_default_extension(PathBuf::from("a/job")),
-            PathBuf::from("a/job.cc")
-        );
-        assert_eq!(
-            with_default_extension(PathBuf::from("a/job.camproj")),
-            PathBuf::from("a/job.camproj")
-        );
-        assert_eq!(
-            with_default_extension(PathBuf::from("a/job.cc")),
-            PathBuf::from("a/job.cc")
-        );
+        assert_eq!(with_default_extension(PathBuf::from("a/job")), PathBuf::from("a/job.cc"));
+        assert_eq!(with_default_extension(PathBuf::from("a/job.camproj")), PathBuf::from("a/job.camproj"));
+        assert_eq!(with_default_extension(PathBuf::from("a/job.cc")), PathBuf::from("a/job.cc"));
     }
 }

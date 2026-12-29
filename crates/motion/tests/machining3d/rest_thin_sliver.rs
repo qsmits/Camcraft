@@ -14,8 +14,7 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::{GenError, PocketStrategy};
 use camcraft_motion::machining3d::{
-    Entry3D, MACHINED_AHEAD, Pocket3DParams, THIN_REST, masked_empty, pocket3d, pocket3d_prev,
-    pocket3d_with_rest,
+    Entry3D, MACHINED_AHEAD, Pocket3DParams, THIN_REST, masked_empty, pocket3d, pocket3d_prev, pocket3d_with_rest,
 };
 use camcraft_motion::stock_sim::{Columns, Dexel};
 
@@ -49,11 +48,7 @@ fn slope_facets() -> Vec<Triangle> {
     let mut add = |a: Point3, b: Point3, c: Point3| {
         let n = (b - a).cross(c - a);
         let out = (a - mid).dot(n) > 0.0;
-        t.push(if out {
-            Triangle::new(a, b, c)
-        } else {
-            Triangle::new(a, c, b)
-        });
+        t.push(if out { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
     };
     for &y in &[-20.0, 20.0] {
         add(v(0, y), v(1, y), v(2, y));
@@ -94,17 +89,12 @@ fn params(load: f64) -> Pocket3DParams {
 /// Do the rest moves, each as (from Z, to Z, to X), ride the stair at
 /// the rest plane `z`?
 fn rides(rest: &[(f64, f64, f64)], z: f64) -> bool {
-    rest.iter().any(|&(fz, tz, tx)| {
-        (tz - z).abs() < 1e-6 && (fz - z).abs() < 1e-6 && tx > z + 10.0 - 4.0 - 2.6
-    })
+    rest.iter().any(|&(fz, tz, tx)| (tz - z).abs() < 1e-6 && (fz - z).abs() < 1e-6 && tx > z + 10.0 - 4.0 - 2.6)
 }
 
 /// The moves of `t` after its first `skip`, as `rides` reads them.
 fn tail(t: &camcraft_motion::cl::Toolpath, skip: usize) -> Vec<(f64, f64, f64)> {
-    t.moves[skip..]
-        .iter()
-        .map(|m| (m.from.z, m.to.z, m.to.x))
-        .collect()
+    t.moves[skip..].iter().map(|m| (m.from.z, m.to.z, m.to.x)).collect()
 }
 
 #[test]
@@ -117,46 +107,26 @@ fn a_rest_band_under_two_cells_is_named_not_dropped_in_silence() {
     let coarse = pocket3d(&f, &region, &pp).unwrap();
     let (t, rep) = pocket3d_with_rest(&f, &region, &pp).unwrap();
     let rest = tail(&t, coarse.moves.len());
-    eprintln!(
-        "#5624 reading: rest moves {}, notes {:?}, report {rep:?}",
-        rest.len(),
-        t.notes
-    );
+    eprintln!("#5624 reading: rest moves {}, notes {:?}, report {rep:?}", rest.len(), t.notes);
     // The tool reaches the stair: the same job at the default load (cell
     // 0.59, the stair is over 4 cells) rides it at every rest plane.
     let fine = params(FINE);
     let fine_coarse = pocket3d(&f, &region, &fine).unwrap();
     let (ft, _) = pocket3d_with_rest(&f, &region, &fine).unwrap();
     for z in [-7.5, -12.5, -17.5] {
-        assert!(
-            rides(&tail(&ft, fine_coarse.moves.len()), z),
-            "the fine run rides the stair at Z{z}"
-        );
+        assert!(rides(&tail(&ft, fine_coarse.moves.len()), z), "the fine run rides the stair at Z{z}");
     }
     // The coarse run does not ride it (the lattice cannot tell the band
     // from a wall's sampling), so the path must say so: before the fix
     // there was no such note, and the stairs stood 5 high in silence.
-    let unridden: Vec<f64> = [-7.5, -12.5, -17.5]
-        .into_iter()
-        .filter(|&z| !rides(&rest, z))
-        .collect();
-    assert!(
-        !unridden.is_empty(),
-        "the fixture no longer drops the band: pick a coarser lattice"
-    );
+    let unridden: Vec<f64> = [-7.5, -12.5, -17.5].into_iter().filter(|&z| !rides(&rest, z)).collect();
+    assert!(!unridden.is_empty(), "the fixture no longer drops the band: pick a coarser lattice");
     let note = t.notes.iter().find(|n| n.starts_with(THIN_REST));
-    let note =
-        note.unwrap_or_else(|| panic!("no note names the dropped band; notes: {:?}", t.notes));
+    let note = note.unwrap_or_else(|| panic!("no note names the dropped band; notes: {:?}", t.notes));
     for z in &unridden {
-        assert!(
-            note.contains(&format!("Z{z}")),
-            "the note names the level Z{z}: {note}"
-        );
+        assert!(note.contains(&format!("Z{z}")), "the note names the level Z{z}: {note}");
     }
-    assert!(
-        note.contains("4 mm"),
-        "the note gives the width the lattice cannot tell (two 2 mm cells): {note}"
-    );
+    assert!(note.contains("4 mm"), "the note gives the width the lattice cannot tell (two 2 mm cells): {note}");
     // The note is not a clean result: the report still shows the stock.
     assert!(rep.max_rest_height > 2.0, "{rep:?}");
     assert_eq!(rep.gouge_cells, 0, "{rep:?}");
@@ -167,11 +137,7 @@ fn a_rest_leg_that_rides_every_band_says_nothing_of_thin_stock() {
     let f = slope_facets();
     let region = disc(-5.0, 0.0, 22.0);
     let (t, _) = pocket3d_with_rest(&f, &region, &params(FINE)).unwrap();
-    assert!(
-        !t.notes.iter().any(|n| n.starts_with(THIN_REST)),
-        "{:?}",
-        t.notes
-    );
+    assert!(!t.notes.iter().any(|n| n.starts_with(THIN_REST)), "{:?}", t.notes);
 }
 
 /// A made-up round pin: a 48-sided prism of radius 4 about the origin,
@@ -186,11 +152,7 @@ fn pin_facets() -> Vec<Triangle> {
     let mut t = Vec::new();
     let mut add = |a: Point3, b: Point3, c: Point3| {
         let out = (a - mid).dot((b - a).cross(c - a)) > 0.0;
-        t.push(if out {
-            Triangle::new(a, b, c)
-        } else {
-            Triangle::new(a, c, b)
-        });
+        t.push(if out { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
     };
     for k in 0..n {
         add(at(k, -20.0), at(k + 1, -20.0), at(k + 1, 0.0));
@@ -210,11 +172,7 @@ fn a_clean_upright_wall_gives_no_thin_stock_note() {
     let region = disc(0.0, 0.0, 20.0);
     for load in [FINE, 0.3, 0.5] {
         let (t, rep) = pocket3d_with_rest(&f, &region, &params(load)).unwrap();
-        assert!(
-            !t.notes.iter().any(|n| n.starts_with(THIN_REST)),
-            "load {load}: {:?}",
-            t.notes
-        );
+        assert!(!t.notes.iter().any(|n| n.starts_with(THIN_REST)), "load {load}: {:?}", t.notes);
         assert_eq!(rep.gouge_cells, 0, "{rep:?}");
     }
 }
@@ -248,9 +206,7 @@ fn a_masked_pocket_names_the_sliver_and_never_calls_it_machined() {
     // `MACHINED_AHEAD` - "already machined" - with the wall standing.
     let mask = sliver_mask(1);
     let e = pocket3d_prev(&f, &region, &pp, Some(&Columns::of_grid(&mask))).unwrap_err();
-    let GenError::Empty(why) = masked_empty(e, true) else {
-        panic!("the refusal is an Empty")
-    };
+    let GenError::Empty(why) = masked_empty(e, true) else { panic!("the refusal is an Empty") };
     eprintln!("#5624 mask reading: {why}");
     assert_ne!(why, MACHINED_AHEAD, "a standing wall is not machined");
     assert!(why.contains(THIN_REST), "{why}");
@@ -259,15 +215,8 @@ fn a_masked_pocket_names_the_sliver_and_never_calls_it_machined() {
     // Three cells wide is stock by the residue law: it is cut, with no note.
     let mask = sliver_mask(3);
     let t = pocket3d_prev(&f, &region, &pp, Some(&Columns::of_grid(&mask))).unwrap();
-    assert!(
-        !t.notes.iter().any(|n| n.starts_with(THIN_REST)),
-        "{:?}",
-        t.notes
-    );
-    assert!(
-        t.moves.iter().any(|m| m.to.z < -1.0 && m.to.x < -12.0),
-        "the wide wall gets its passes"
-    );
+    assert!(!t.notes.iter().any(|n| n.starts_with(THIN_REST)), "{:?}", t.notes);
+    assert!(t.moves.iter().any(|m| m.to.z < -1.0 && m.to.x < -12.0), "the wide wall gets its passes");
     // A fully machined mask keeps its own sentence.
     let mask = Dexel::block(-30.0, -25.0, 20.0, 25.0, -20.0, 1.0).unwrap();
     let e = pocket3d_prev(&f, &region, &pp, Some(&Columns::of_grid(&mask))).unwrap_err();
@@ -308,45 +257,18 @@ fn cube_with_open_quadrant() -> Vec<Triangle> {
         }
     }
     // Close bottom and sides so material_above slices cleanly.
-    let q = |a: Point3, b: Point3, c: Point3, d: Point3| {
-        [Triangle::new(a, b, c), Triangle::new(a, c, d)]
-    };
-    let (b00, b10, b11, b01) = (
-        p(-15.0, -15.0, 0.0),
-        p(15.0, -15.0, 0.0),
-        p(15.0, 15.0, 0.0),
-        p(-15.0, 15.0, 0.0),
-    );
+    let q = |a: Point3, b: Point3, c: Point3, d: Point3| [Triangle::new(a, b, c), Triangle::new(a, c, d)];
+    let (b00, b10, b11, b01) = (p(-15.0, -15.0, 0.0), p(15.0, -15.0, 0.0), p(15.0, 15.0, 0.0), p(-15.0, 15.0, 0.0));
     tris.extend(q(b00, b01, b11, b10));
     for i in 0..nx {
         let (x0, x1) = (xs(i), xs(i + 1));
-        tris.extend(q(
-            p(x0, -15.0, 0.0),
-            p(x1, -15.0, 0.0),
-            p(x1, -15.0, h_at(x1, -15.0)),
-            p(x0, -15.0, h_at(x0, -15.0)),
-        ));
-        tris.extend(q(
-            p(x1, 15.0, 0.0),
-            p(x0, 15.0, 0.0),
-            p(x0, 15.0, h_at(x0, 15.0)),
-            p(x1, 15.0, h_at(x1, 15.0)),
-        ));
+        tris.extend(q(p(x0, -15.0, 0.0), p(x1, -15.0, 0.0), p(x1, -15.0, h_at(x1, -15.0)), p(x0, -15.0, h_at(x0, -15.0))));
+        tris.extend(q(p(x1, 15.0, 0.0), p(x0, 15.0, 0.0), p(x0, 15.0, h_at(x0, 15.0)), p(x1, 15.0, h_at(x1, 15.0))));
     }
     for j in 0..nx {
         let (y0, y1) = (ys(j), ys(j + 1));
-        tris.extend(q(
-            p(-15.0, y1, 0.0),
-            p(-15.0, y0, 0.0),
-            p(-15.0, y0, h_at(-15.0, y0)),
-            p(-15.0, y1, h_at(-15.0, y1)),
-        ));
-        tris.extend(q(
-            p(15.0, y0, 0.0),
-            p(15.0, y1, 0.0),
-            p(15.0, y1, h_at(15.0, y1)),
-            p(15.0, y0, h_at(15.0, y0)),
-        ));
+        tris.extend(q(p(-15.0, y1, 0.0), p(-15.0, y0, 0.0), p(-15.0, y0, h_at(-15.0, y0)), p(-15.0, y1, h_at(-15.0, y1))));
+        tris.extend(q(p(15.0, y0, 0.0), p(15.0, y1, 0.0), p(15.0, y1, h_at(15.0, y1)), p(15.0, y0, h_at(15.0, y0))));
     }
     tris
 }
@@ -356,21 +278,15 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
     use camcraft_motion::cl::MoveKind;
     use camcraft_motion::machining3d::pocket3d_with_rest_prev;
     use camcraft_motion::stock_sim::{Backend, Stock};
-    use camcraft_motion::verify::{
-        Mode, ToolGeom, VerifyContext, Warning, acquit_by_prior, acquit_plunge_by_prior, verify,
-    };
+    use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, acquit_by_prior, acquit_plunge_by_prior, verify};
 
     let facets = cube_with_open_quadrant();
-    let stock_box = Region::new(vec![
-        Loop::new(vec![
-            Point2::new(-18.0, -18.0),
-            Point2::new(18.0, -18.0),
-            Point2::new(18.0, 18.0),
-            Point2::new(-18.0, 18.0),
-        ])
-        .unwrap(),
-    ])
-    .unwrap();
+    let stock_box = Region::new(vec![Loop::new(vec![
+        Point2::new(-18.0, -18.0),
+        Point2::new(18.0, -18.0),
+        Point2::new(18.0, 18.0),
+        Point2::new(-18.0, 18.0),
+    ]).unwrap()]).unwrap();
 
     let rough_p = Pocket3DParams {
         pass_start: Default::default(),
@@ -436,8 +352,7 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
             helix_radius: 1.0,
             optimal_load: load,
         };
-        let (rest, _) =
-            pocket3d_with_rest_prev(&facets, &stock_box, &rest_p, Some(&mask_cols)).expect("rest");
+        let (rest, _) = pocket3d_with_rest_prev(&facets, &stock_box, &rest_p, Some(&mask_cols)).expect("rest");
         let tool = ToolGeom {
             radius: 3.175,
             nose_radius: 0.0,
@@ -474,33 +389,12 @@ fn adaptive_rough_then_rest_pocket_does_not_rapid_or_plunge_deep_into_corner() {
         acquit_by_prior(&rest, &sure_cols, tool.radius, cx.z_tol, &mut warns);
         acquit_plunge_by_prior(&rest, &mask_cols, tool.radius, cx.z_tol, &mut warns);
         let named = |hit: fn(&Warning) -> Option<usize>| -> Vec<_> {
-            warns
-                .iter()
-                .filter_map(|w| hit(w).map(|at| (w, rest.moves.get(at))))
-                .collect()
+            warns.iter().filter_map(|w| hit(w).map(|at| (w, rest.moves.get(at)))).collect()
         };
-        let rapids = named(|w| {
-            if let Warning::RapidInStock { at } = w {
-                Some(*at)
-            } else {
-                None
-            }
-        });
-        let plunges = named(|w| {
-            if let Warning::PlungeTooDeep { at, .. } = w {
-                Some(*at)
-            } else {
-                None
-            }
-        });
+        let rapids = named(|w| if let Warning::RapidInStock { at } = w { Some(*at) } else { None });
+        let plunges = named(|w| if let Warning::PlungeTooDeep { at, .. } = w { Some(*at) } else { None });
         let case = format!("strat={strat:?} load={load} step={step} entry={entry:?}");
-        assert!(
-            rapids.is_empty(),
-            "{case}: rapid into standing rest stock: {rapids:?}"
-        );
-        assert!(
-            plunges.is_empty(),
-            "{case}: a straight feed through more than one stepdown: {plunges:?}"
-        );
+        assert!(rapids.is_empty(), "{case}: rapid into standing rest stock: {rapids:?}");
+        assert!(plunges.is_empty(), "{case}: a straight feed through more than one stepdown: {plunges:?}");
     }
 }

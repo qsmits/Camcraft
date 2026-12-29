@@ -57,24 +57,24 @@ mod step_assumed_unit;
 mod step_curve_guard;
 pub mod step_edge_gap;
 mod step_edge_measure;
-mod step_face_winding;
 mod step_length_units;
 mod step_placement;
+mod step_face_winding;
 mod step_units_guard;
 pub mod step_vertex_gap;
 pub mod thread_detect;
 #[cfg(feature = "truck")]
 pub mod truck_impl;
 
-/// solidcore's ISO 10303-21 parser (#2789: camcraft-geometry's tool
-/// coordinate-system, unit and record readers use it without their own
-/// solidcore dependency, so the pin stays in this one manifest).
-pub use ::solidcore_step::p21;
 pub use error::KernelError;
 pub use measure::{Measure, mesh_signed_volume};
 /// The time bound the readers and the mesher poll (#1456: the app passes
 /// one in without its own solidcore dependency).
 pub use solidcore::kernel::CancelToken;
+/// solidcore's ISO 10303-21 parser (#2789: camcraft-geometry's tool
+/// coordinate-system, unit and record readers use it without their own
+/// solidcore dependency, so the pin stays in this one manifest).
+pub use ::solidcore_step::p21;
 
 /// A point or extent in model units, `[x, y, z]`.
 pub type P3 = [f64; 3];
@@ -108,8 +108,7 @@ pub trait Kernel {
     ) -> Result<Self::Solid, KernelError>;
 
     /// `a` united with `b`.
-    fn boolean_union(&mut self, a: Self::Solid, b: Self::Solid)
-    -> Result<Self::Solid, KernelError>;
+    fn boolean_union(&mut self, a: Self::Solid, b: Self::Solid) -> Result<Self::Solid, KernelError>;
 
     /// The common part of `a` and `b`. An empty result is an `Err`.
     fn boolean_intersect(

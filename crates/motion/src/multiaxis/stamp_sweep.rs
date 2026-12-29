@@ -107,10 +107,7 @@ pub(super) fn quad_gap(
     }
     let mut best = cap;
     for (f, bx) in facets.iter().zip(boxes) {
-        let g = (0..3)
-            .map(|i| (bx[i] - hi[i]).max(lo[i] - bx[i + 3]).max(0.0).powi(2))
-            .sum::<f64>()
-            .sqrt();
+        let g = (0..3).map(|i| (bx[i] - hi[i]).max(lo[i] - bx[i + 3]).max(0.0).powi(2)).sum::<f64>().sqrt();
         if g >= best {
             continue;
         }
@@ -171,15 +168,7 @@ mod tests {
         let b = boxed(&[t]);
         let zero = p(0.0, 0.0, 0.0);
         assert!((quad_gap(o, u, zero, &[t], &b, f64::INFINITY, 0.0) - 2.0).abs() < 1e-12);
-        assert_eq!(
-            quad_gap(o, u, zero, &[t], &b, 1.5, 0.0),
-            1.5,
-            "a facet past the cap is not read"
-        );
-        assert_eq!(
-            quad_gap(o, u, zero, &[], &[], 3.0, 0.0),
-            3.0,
-            "no facet: the cap"
-        );
+        assert_eq!(quad_gap(o, u, zero, &[t], &b, 1.5, 0.0), 1.5, "a facet past the cap is not read");
+        assert_eq!(quad_gap(o, u, zero, &[], &[], 3.0, 0.0), 3.0, "no facet: the cap");
     }
 }

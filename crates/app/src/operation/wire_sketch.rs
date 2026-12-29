@@ -167,10 +167,7 @@ pub(super) fn single_pass(w: &WireContourOp) -> Result<(), String> {
         || w.four_axis.is_some()
         || !w.skims.is_empty()
     {
-        return Err(
-            "selected DXF wire cuts require a single vertical pass with slug capture and no tabs"
-                .into(),
-        );
+        return Err("selected DXF wire cuts require a single vertical pass with slug capture and no tabs".into());
     }
     Ok(())
 }

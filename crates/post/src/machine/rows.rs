@@ -25,10 +25,7 @@ impl Machine {
         let (lv, lm) = (vendor.to_lowercase(), model.to_lowercase());
         let has_vendor = !lv.is_empty()
             && lm.starts_with(&lv)
-            && lm[lv.len()..]
-                .chars()
-                .next()
-                .is_none_or(|c| !c.is_alphanumeric());
+            && lm[lv.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric());
         if vendor.is_empty() || has_vendor {
             model.to_owned()
         } else if model.is_empty() {
@@ -49,11 +46,7 @@ impl Machine {
             .and_then(Kind::from_word)
             .map_or_else(|| "not stated".to_owned(), |k| cap(k.label()));
         let name = self.display_name();
-        let name = if name.is_empty() {
-            "not stated".to_owned()
-        } else {
-            name
-        };
+        let name = if name.is_empty() { "not stated".to_owned() } else { name };
         let mut spindle = match (self.spindle_min, self.spindle_max) {
             (Some(lo), Some(hi)) => format!("{} - {}", rpm(lo), rpm(hi)),
             (None, Some(hi)) => format!("up to {} (min not stated)", rpm(hi)),
@@ -69,9 +62,7 @@ impl Machine {
             self.axes
                 .iter()
                 .map(|a| match a.travel {
-                    Some((lo, hi)) if a.rotary => {
-                        format!("{} {lo:.0} \u{2026} {hi:.0} deg", a.name)
-                    }
+                    Some((lo, hi)) if a.rotary => format!("{} {lo:.0} \u{2026} {hi:.0} deg", a.name),
                     Some((lo, hi)) => format!(
                         "{} {} \u{2026} {} {}",
                         a.name,
@@ -84,17 +75,11 @@ impl Machine {
                 .collect::<Vec<_>>()
                 .join(" \u{b7} ")
         };
-        let changer = self
-            .tool_count
-            .map_or_else(|| "not stated".to_owned(), |n| format!("{n} slots"));
+        let changer = self.tool_count.map_or_else(|| "not stated".to_owned(), |n| format!("{n} slots"));
         let coolant = if self.coolants.is_empty() {
             "not stated".to_owned()
         } else {
-            self.coolants
-                .iter()
-                .map(|c| c.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
+            self.coolants.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ")
         };
         vec![
             ("Kind", kind),
@@ -110,7 +95,5 @@ impl Machine {
 
 fn cap(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map_or_else(String::new, |f| {
-        f.to_uppercase().collect::<String>() + c.as_str()
-    })
+    c.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + c.as_str())
 }

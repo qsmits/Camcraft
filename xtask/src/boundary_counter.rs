@@ -19,26 +19,11 @@ pub struct Class {
 
 /// The five classes of #6886, in baseline order.
 pub const CLASSES: [Class; 5] = [
-    Class {
-        key: "flecs_ecs_lines",
-        what: "lines that name flecs_ecs",
-    },
-    Class {
-        key: "deny_list_calls",
-        what: "calls to a world-writing app function of DENY_LIST",
-    },
-    Class {
-        key: "history_execute_sites",
-        what: "history.execute( / execute_ephemeral( outside the dispatcher",
-    },
-    Class {
-        key: "fs_writes",
-        what: "fs::write( / File::create(",
-    },
-    Class {
-        key: "raw_apply_invert",
-        what: ".apply(& / .invert(& outside a commands/ directory",
-    },
+    Class { key: "flecs_ecs_lines", what: "lines that name flecs_ecs" },
+    Class { key: "deny_list_calls", what: "calls to a world-writing app function of DENY_LIST" },
+    Class { key: "history_execute_sites", what: "history.execute( / execute_ephemeral( outside the dispatcher" },
+    Class { key: "fs_writes", what: "fs::write( / File::create(" },
+    Class { key: "raw_apply_invert", what: ".apply(& / .invert(& outside a commands/ directory" },
 ];
 
 /// The world-writing app functions that a front end must reach through a command (#6875: the New and
@@ -59,11 +44,7 @@ pub const DENY_LIST: &[&str] = &[
 pub const DISPATCHER: &str = "crates/app/src/commands/mod.rs";
 
 /// The scanned trees (a directory ends with `/`) and the top-level `cli*.rs` files of crates/app/src.
-pub const TREES: &[&str] = &[
-    "crates/ui/src/",
-    "crates/app/src/mcp/",
-    "crates/app/src/script/",
-];
+pub const TREES: &[&str] = &["crates/ui/src/", "crates/app/src/mcp/", "crates/app/src/script/"];
 pub const CLI_DIR: &str = "crates/app/src/";
 
 /// The hits of one file: for each class, the 1-based line of each hit (a line can repeat).
@@ -84,19 +65,14 @@ pub struct Patterns {
 impl Patterns {
     pub fn new() -> Result<Patterns, String> {
         let re = crate::scan::re;
-        let deny = re(&format!(
-            r"(\bfn\s+|\.\s*)?\b(?:{})\s*\(",
-            DENY_LIST.join("|")
-        ))?;
+        let deny = re(&format!(r"(\bfn\s+|\.\s*)?\b(?:{})\s*\(", DENY_LIST.join("|")))?;
         Ok(Patterns {
             test_attr: re(r"#\[\s*(?:test|cfg)\b")?,
             path_attr: re(r#"#\[\s*path\s*=\s*"([^"]+)"\s*\]"#)?,
             mod_decl: re(r"\bmod\s+(\w+)\s*;")?,
             flecs: re(r"\bflecs_ecs\b")?,
             deny,
-            execute: re(
-                r"\bhistory\w*\s*(?:\(\s*\))?\s*\.\s*execute\s*\(|\bexecute_ephemeral\s*\(",
-            )?,
+            execute: re(r"\bhistory\w*\s*(?:\(\s*\))?\s*\.\s*execute\s*\(|\bexecute_ephemeral\s*\(")?,
             fs_write: re(r"\bfs\s*::\s*write\s*\(|\bFile\s*::\s*create\s*\(")?,
             apply: re(r"\.\s*(?:apply|invert)\s*\(\s*&")?,
         })
@@ -116,35 +92,18 @@ pub struct Parsed {
 pub fn parse(text: &str, p: &Patterns) -> Parsed {
     let raw: Vec<&str> = text.lines().collect();
     let mut st = Lex::default();
-    let mut code = raw
-        .iter()
-        .map(|l| braces::code(l, &mut st))
-        .collect::<Vec<_>>()
-        .join("\n");
+    let mut code = raw.iter().map(|l| braces::code(l, &mut st)).collect::<Vec<_>>().join("\n");
     let mut mods = Vec::new();
     // The `#[path]` of a declaration on lines `from..=k`: on the attribute lines right above it, or there.
     let path_of = |from: usize, k: usize| -> Option<String> {
-        let first = (0..from)
-            .rev()
-            .take_while(|&j| raw[j].trim_start().starts_with("#["))
-            .last()
-            .unwrap_or(from);
-        raw.get(first..=k.min(raw.len().saturating_sub(1)))?
-            .iter()
-            .find_map(|l| p.path_attr.captures(l))
-            .map(|c| c[1].to_string())
+        let first = (0..from).rev().take_while(|&j| raw[j].trim_start().starts_with("#[")).last().unwrap_or(from);
+        raw.get(first..=k.min(raw.len().saturating_sub(1)))?.iter().find_map(|l| p.path_attr.captures(l)).map(|c| c[1].to_string())
     };
     let line_at = |s: &str, at: usize| s.get(..at).map_or(0, |h| h.matches('\n').count());
     let mut at = 0;
     while let Some(start) = p.test_attr.find_at(&code, at).map(|m| m.start()) {
-        let Some(attr_end) = close_of(&code, start) else {
-            break;
-        };
-        let end = if test_only_attr(&code[start..attr_end]) {
-            node_end(&code, attr_end)
-        } else {
-            None
-        };
+        let Some(attr_end) = close_of(&code, start) else { break };
+        let end = if test_only_attr(&code[start..attr_end]) { node_end(&code, attr_end) } else { None };
         let Some(end) = end else {
             at = attr_end;
             continue;
@@ -152,16 +111,9 @@ pub fn parse(text: &str, p: &Patterns) -> Parsed {
         let span = &code[start..end];
         // A file module only: a `mod x;` inside an inline `mod tests { .. }` is not one of this file.
         if let Some(d) = p.mod_decl.captures(span).filter(|_| !span.contains('{')) {
-            mods.push((
-                d[1].to_string(),
-                path_of(line_at(&code, start), line_at(&code, end)),
-                true,
-            ));
+            mods.push((d[1].to_string(), path_of(line_at(&code, start), line_at(&code, end)), true));
         }
-        let blank: String = span
-            .chars()
-            .map(|c| if c == '\n' { '\n' } else { ' ' })
-            .collect();
+        let blank: String = span.chars().map(|c| if c == '\n' { '\n' } else { ' ' }).collect();
         code.replace_range(start..end, &blank);
         at = start + blank.len();
     }
@@ -198,15 +150,11 @@ fn test_only_attr(attr: &str) -> bool {
     if a == "#[test]" {
         return true;
     }
-    let Some(inner) = a.strip_prefix("#[cfg(").and_then(|r| r.strip_suffix(")]")) else {
-        return false;
-    };
+    let Some(inner) = a.strip_prefix("#[cfg(").and_then(|r| r.strip_suffix(")]")) else { return false };
     if inner == "test" {
         return true;
     }
-    let Some(args) = inner.strip_prefix("all(").and_then(|r| r.strip_suffix(')')) else {
-        return false;
-    };
+    let Some(args) = inner.strip_prefix("all(").and_then(|r| r.strip_suffix(')')) else { return false };
     let mut depth = 0i64;
     let mut parts = vec![String::new()];
     for c in args.chars() {
@@ -228,52 +176,27 @@ fn test_only_attr(attr: &str) -> bool {
 
 /// Keywords that start an item (after attributes and a visibility): its node ends at a `;` or at the
 /// closing brace of its body, and a `,` (generics, `where` clauses) does not end it.
-const ITEM_WORDS: &[&str] = &[
-    "fn",
-    "struct",
-    "enum",
-    "union",
-    "impl",
-    "mod",
-    "use",
-    "const",
-    "static",
-    "trait",
-    "type",
-    "extern",
-    "unsafe",
-    "async",
-    "macro_rules",
-];
+const ITEM_WORDS: &[&str] =
+    &["fn", "struct", "enum", "union", "impl", "mod", "use", "const", "static", "trait", "type", "extern", "unsafe", "async", "macro_rules"];
 
 /// The node right after an attribute (from `from`) starts with an item keyword.
 fn starts_item(code: &str, from: usize) -> bool {
     let mut rest = code.get(from..).unwrap_or("").trim_start();
     loop {
         if rest.starts_with("#[") {
-            let Some(e) = close_of(rest, 0) else {
-                return false;
-            };
+            let Some(e) = close_of(rest, 0) else { return false };
             rest = rest[e..].trim_start();
-        } else if let Some(r) = rest
-            .strip_prefix("pub")
-            .filter(|r| !r.starts_with(|c: char| c == '_' || c.is_alphanumeric()))
-        {
+        } else if let Some(r) = rest.strip_prefix("pub").filter(|r| !r.starts_with(|c: char| c == '_' || c.is_alphanumeric())) {
             rest = r.trim_start();
             if rest.starts_with('(') {
-                let Some(e) = close_of(rest, 0) else {
-                    return false;
-                };
+                let Some(e) = close_of(rest, 0) else { return false };
                 rest = rest[e..].trim_start();
             }
         } else {
             break;
         }
     }
-    let word: String = rest
-        .chars()
-        .take_while(|c| *c == '_' || c.is_alphanumeric())
-        .collect();
+    let word: String = rest.chars().take_while(|c| *c == '_' || c.is_alphanumeric()).collect();
     ITEM_WORDS.contains(&word.as_str())
 }
 
@@ -318,34 +241,17 @@ pub fn count(rel: &str, code: &str, p: &Patterns) -> Hits {
     let all = |r: &Regex| -> Vec<usize> { r.find_iter(code).map(|m| line_of(m.start())).collect() };
     let mut flecs = all(&p.flecs);
     flecs.dedup();
-    let deny = p
-        .deny
-        .captures_iter(code)
-        .filter(|c| c.get(1).is_none())
-        .filter_map(|c| c.get(0))
-        .map(|m| line_of(m.start()))
-        .collect();
-    let execute = if rel == DISPATCHER {
-        Vec::new()
-    } else {
-        all(&p.execute)
-    };
+    let deny = p.deny.captures_iter(code).filter(|c| c.get(1).is_none()).filter_map(|c| c.get(0)).map(|m| line_of(m.start())).collect();
+    let execute = if rel == DISPATCHER { Vec::new() } else { all(&p.execute) };
     let in_commands = rel.split('/').any(|c| c == "commands");
-    let apply = if in_commands {
-        Vec::new()
-    } else {
-        all(&p.apply)
-    };
+    let apply = if in_commands { Vec::new() } else { all(&p.apply) };
     [flecs, deny, execute, all(&p.fs_write), apply]
 }
 
 /// `rel` as a `/` path relative to `root`.
 pub fn rel_of(root: &Path, f: &Path) -> String {
     let r = f.strip_prefix(root).unwrap_or(f);
-    r.components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("/")
+    r.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
 }
 
 /// The files of the scanned trees and the top-level `cli*.rs` files, relative to `root`. A scope that is
@@ -357,23 +263,15 @@ pub fn candidates(root: &Path) -> Result<Vec<PathBuf>, String> {
         let before = out.len();
         rs_walk(&root.join(t), true, &mut out).map_err(|e| format!("boundary: scope {t}: {e}"))?;
         if out.len() == before {
-            return Err(format!(
-                "boundary: scope {t} has no .rs file: the scan would count 0"
-            ));
+            return Err(format!("boundary: scope {t} has no .rs file: the scan would count 0"));
         }
     }
     let mut top = Vec::new();
-    rs_walk(&root.join(CLI_DIR), false, &mut top)
-        .map_err(|e| format!("boundary: scope {CLI_DIR}cli*.rs: {e}"))?;
+    rs_walk(&root.join(CLI_DIR), false, &mut top).map_err(|e| format!("boundary: scope {CLI_DIR}cli*.rs: {e}"))?;
     let before = out.len();
-    out.extend(top.into_iter().filter(|f| {
-        f.file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("cli"))
-    }));
+    out.extend(top.into_iter().filter(|f| f.file_name().is_some_and(|n| n.to_string_lossy().starts_with("cli"))));
     if out.len() == before {
-        return Err(format!(
-            "boundary: scope {CLI_DIR}cli*.rs has no file: the scan would count 0"
-        ));
+        return Err(format!("boundary: scope {CLI_DIR}cli*.rs has no file: the scan would count 0"));
     }
     Ok(out)
 }
@@ -381,20 +279,14 @@ pub fn candidates(root: &Path) -> Result<Vec<PathBuf>, String> {
 /// The `.rs` files in `dir` (with its subdirectories when `deep`); each read error is returned, never
 /// skipped, so a scan is never partial.
 fn rs_walk(dir: &Path, deep: bool, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    let rd = std::fs::read_dir(dir)
-        .map_err(|e| format!("cannot read directory {}: {e}", dir.display()))?;
+    let rd = std::fs::read_dir(dir).map_err(|e| format!("cannot read directory {}: {e}", dir.display()))?;
     let mut paths = Vec::new();
     for entry in rd {
-        paths.push(
-            entry
-                .map_err(|e| format!("cannot read an entry of {}: {e}", dir.display()))?
-                .path(),
-        );
+        paths.push(entry.map_err(|e| format!("cannot read an entry of {}: {e}", dir.display()))?.path());
     }
     paths.sort();
     for p in paths {
-        let meta =
-            std::fs::metadata(&p).map_err(|e| format!("cannot stat {}: {e}", p.display()))?;
+        let meta = std::fs::metadata(&p).map_err(|e| format!("cannot stat {}: {e}", p.display()))?;
         if meta.is_dir() && deep {
             rs_walk(&p, deep, out)?;
         } else if meta.is_file() && p.extension().is_some_and(|x| x == "rs") {
@@ -418,19 +310,9 @@ pub fn module_file(file: &Path, name: &str, path: Option<&str>) -> Vec<PathBuf> 
     if let Some(p) = path {
         return vec![normal(&dir.join(p))];
     }
-    let stem = file
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let own = if ["mod", "lib", "main"].contains(&stem.as_str()) {
-        dir
-    } else {
-        dir.join(stem)
-    };
-    vec![
-        own.join(format!("{name}.rs")),
-        own.join(name).join("mod.rs"),
-    ]
+    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let own = if ["mod", "lib", "main"].contains(&stem.as_str()) { dir } else { dir.join(stem) };
+    vec![own.join(format!("{name}.rs")), own.join(name).join("mod.rs")]
 }
 
 fn normal(p: &Path) -> PathBuf {
@@ -452,32 +334,19 @@ fn normal(p: &Path) -> PathBuf {
 /// The name test applies to the path relative to `root` only: a checkout under a `tests/` directory is
 /// not test code.
 pub fn test_only(root: &Path, files: &BTreeMap<PathBuf, Parsed>) -> BTreeSet<PathBuf> {
-    let mut out: BTreeSet<PathBuf> = files
-        .keys()
-        .filter(|f| test_by_name(&rel_of(root, f)))
-        .cloned()
-        .collect();
+    let mut out: BTreeSet<PathBuf> = files.keys().filter(|f| test_by_name(&rel_of(root, f))).cloned().collect();
     loop {
         let before = out.len();
         for (f, parsed) in files {
             let whole = out.contains(f);
             for (name, path, cfg) in &parsed.mods {
                 if *cfg || whole {
-                    out.extend(
-                        module_file(f, name, path.as_deref())
-                            .into_iter()
-                            .filter(|t| files.contains_key(t)),
-                    );
+                    out.extend(module_file(f, name, path.as_deref()).into_iter().filter(|t| files.contains_key(t)));
                 }
             }
         }
         let dirs: Vec<PathBuf> = out.iter().filter_map(|f| owned_dir(f)).collect();
-        out.extend(
-            files
-                .keys()
-                .filter(|f| dirs.iter().any(|d| f.starts_with(d)))
-                .cloned(),
-        );
+        out.extend(files.keys().filter(|f| dirs.iter().any(|d| f.starts_with(d))).cloned());
         if out.len() == before {
             return out;
         }
@@ -488,9 +357,5 @@ pub fn test_only(root: &Path, files: &BTreeMap<PathBuf, Parsed>) -> BTreeSet<Pat
 fn owned_dir(f: &Path) -> Option<PathBuf> {
     let stem = f.file_stem()?.to_string_lossy().into_owned();
     let dir = f.parent()?;
-    Some(if stem == "mod" {
-        dir.to_path_buf()
-    } else {
-        dir.join(stem)
-    })
+    Some(if stem == "mod" { dir.to_path_buf() } else { dir.join(stem) })
 }

@@ -20,14 +20,12 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams,
-    GenerateOperation, History, ImportModel, SetSetupRelative, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, ImportModel,
+    SetSetupRelative, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::model;
-use camcraft_app::operation::{
-    self, CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, Height, OpParams, OpStatus, SrcRef, Tilt,
-};
+use camcraft_app::operation::{self, CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, Height, OpParams, OpStatus, SrcRef, Tilt};
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
 use camcraft_app::setup_align::AlignPreset;
@@ -61,9 +59,7 @@ fn slot() -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -96,8 +92,7 @@ fn contour() -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -111,8 +106,7 @@ fn face(cut_z: f64) -> OpParams {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 4.0,
         clearance_z: Height::fixed(30.0),
         cut_z: Height::fixed(cut_z),
@@ -127,10 +121,7 @@ fn face(cut_z: f64) -> OpParams {
 
 /// A box stock `w` x `w` centred on the part, Z `z0` up `dz`.
 fn block(world: &World, w: f64, z0: f64, dz: f64) -> SetStock {
-    let at = Location {
-        pos: Point3::new(5.0, 5.0, z0),
-        ..Default::default()
-    };
+    let at = Location { pos: Point3::new(5.0, 5.0, z0), ..Default::default() };
     SetStock::new(world, StockShape::Box { dx: w, dy: w, dz }, at).expect("stock")
 }
 
@@ -154,41 +145,18 @@ fn program(w1: f64, cut1: f64, hold: Hold, w2: f64) -> (World, History) {
 fn program_op(w1: f64, cut1: f64, hold: Hold, w2: f64, contour_op: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))));
     h.execute(&world, block(&world, w1, -5.0, 15.0));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
-    let op =
-        CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face(cut1)).expect("create");
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    let op = CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face(cut1)).expect("create");
     h.execute(&world, op);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
     match hold {
-        Hold::SameAs => h.execute(
-            &world,
-            SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"),
-        ),
-        Hold::FlipX => h.execute(
-            &world,
-            AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"),
-        ),
+        Hold::SameAs => h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as")),
+        Hold::FlipX => h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip")),
         Hold::Clip => {}
     }
     h.execute(&world, block(&world, w2, -5.0, 10.0));
@@ -196,29 +164,18 @@ fn program_op(w1: f64, cut1: f64, hold: Hold, w2: f64, contour_op: bool) -> (Wor
     // no slot, so there the contour stands in (#1559: it enters over the
     // carried body, read from the program ahead).
     let op = if contour_op {
-        CreateOperation::new(
-            &world,
-            "Op2",
-            TOOL,
-            SrcRef::Entity("part".into()),
-            contour(),
-        )
+        CreateOperation::new(&world, "Op2", TOOL, SrcRef::Entity("part".into()), contour())
     } else {
         CreateOperation::new(&world, "Op2", TOOL, SrcRef::Stock, slot())
     }
     .expect("create");
     h.execute(&world, op);
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Op2").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Op2").expect("generate"));
     (world, h)
 }
 
 fn cached(world: &World, name: &str) -> camcraft_app::schema::Toolpath {
-    model::find_by_name(world, name)
-        .and_then(|e| model::toolpath_of(world, &e))
-        .expect("cached")
+    model::find_by_name(world, name).and_then(|e| model::toolpath_of(world, &e)).expect("cached")
 }
 
 /// Op2's vertical rapid dives below Z 8 (the retract plane).
@@ -235,10 +192,7 @@ fn dives(world: &World) -> Vec<usize> {
         })
         .map(|(i, _)| i)
         .collect();
-    assert!(
-        !out.is_empty(),
-        "the fixture must dive below the retract plane: {moves:?}"
-    );
+    assert!(!out.is_empty(), "the fixture must dive below the retract plane: {moves:?}");
     out
 }
 
@@ -255,9 +209,7 @@ fn convicted(world: &World) -> Vec<usize> {
 
 fn noted(world: &World) -> bool {
     let notes = cached(world, "Op2").path.notes;
-    notes.iter().any(|n| {
-        n.starts_with(CARRIED_OUTSIDE_DECLARED) && n.contains("'Setup1'") && n.contains("'Setup2'")
-    })
+    notes.iter().any(|n| n.starts_with(CARRIED_OUTSIDE_DECLARED) && n.contains("'Setup1'") && n.contains("'Setup2'"))
 }
 
 #[test]
@@ -277,9 +229,7 @@ fn a_dive_clear_of_the_declared_block_into_carried_material_is_refused() {
     match posted {
         Ok(_) => panic!("the carried-stock dive posted"),
         Err(e) => assert!(
-            e.contains("post blocked")
-                && e.contains("operation Op2: ")
-                && e.contains(CARRIED_OUTSIDE_DECLARED),
+            e.contains("post blocked") && e.contains("operation Op2: ") && e.contains(CARRIED_OUTSIDE_DECLARED),
             "{e}"
         ),
     }
@@ -291,11 +241,7 @@ fn a_dive_into_material_setup1_removed_is_allowed() {
     // as the declared stock says too - no note, no conviction.
     let (world, _h) = program(100.0, 5.0, Hold::SameAs, 100.0);
     dives(&world);
-    assert!(
-        convicted(&world).is_empty(),
-        "{:?}",
-        cached(&world, "Op2").warnings
-    );
+    assert!(convicted(&world).is_empty(), "{:?}", cached(&world, "Op2").warnings);
     assert!(!noted(&world));
 }
 
@@ -310,21 +256,10 @@ fn a_flipped_carry_judges_the_entry_against_the_flipped_body() {
     let moves = cached(&world, "Op2").path.moves;
     let entry = moves
         .iter()
-        .find(|m| {
-            m.kind == MoveKind::Rapid
-                && m.to.z < m.from.z
-                && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) < 1e-6
-        })
+        .find(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) < 1e-6)
         .map(|m| m.to.z);
-    assert!(
-        entry.is_none_or(|z| z >= 10.0 - 1e-6),
-        "the entry dove into the flipped body: {moves:?}"
-    );
-    assert!(
-        convicted(&world).is_empty(),
-        "{:?}",
-        cached(&world, "Op2").warnings
-    );
+    assert!(entry.is_none_or(|z| z >= 10.0 - 1e-6), "the entry dove into the flipped body: {moves:?}");
+    assert!(convicted(&world).is_empty(), "{:?}", cached(&world, "Op2").warnings);
     assert!(noted(&world));
 }
 
@@ -336,10 +271,7 @@ fn declared_stock_beyond_the_carried_block_is_judged_present() {
     // carried grid does not cover: it is never read as air.
     let (world, mut h) = program(12.0, 5.0, Hold::SameAs, 100.0);
     h.execute(&world, block(&world, 100.0, -5.0, 15.0));
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Op2").expect("regenerate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Op2").expect("regenerate"));
     let (d, c) = (dives(&world), convicted(&world));
     assert!(c.contains(&d[0]), "dives {d:?}, convicted {c:?}");
 }
@@ -352,26 +284,12 @@ fn a_turn_off_the_quarter_with_only_a_non_rest_op_after_it_is_judged() {
     // program sim judges the turned program.
     // An aligned setup machines no slot: the contour stands in for Op2.
     let (world, mut h) = program_op(100.0, 5.0, Hold::SameAs, 100.0, true);
-    h.execute(
-        &world,
-        SetSetupRelative::unlink(&world, "Setup2").expect("unlink"),
-    );
-    h.execute(
-        &world,
-        AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Op2").expect("regenerated"),
-    );
+    h.execute(&world, SetSetupRelative::unlink(&world, "Setup2").expect("unlink"));
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup2", [0.0, 0.0, 30.0]).expect("30 degrees"));
+    h.execute(&world, GenerateOperation::new(&world, "Op2").expect("regenerated"));
     simulate_document(&world).expect("the turned program is judged");
     let problems = posting::verification_report(&world).problems;
-    assert!(
-        !problems
-            .iter()
-            .any(|p| p.contains("from setup 'Setup1' into setup 'Setup2'")),
-        "{problems:?}"
-    );
+    assert!(!problems.iter().any(|p| p.contains("from setup 'Setup1' into setup 'Setup2'")), "{problems:?}");
 }
 
 #[test]
@@ -382,19 +300,9 @@ fn an_overhang_no_feed_move_reaches_is_noted_and_posts() {
     let (world, _h) = program(140.0, 5.0, Hold::SameAs, 100.0);
     let notes = cached(&world, "Op2").path.notes;
     assert!(!noted(&world), "{notes:?}");
-    assert!(
-        notes
-            .iter()
-            .any(|n| n.starts_with(CARRIED_OUTSIDE_NOTED) && n.contains("'Setup2'")),
-        "{notes:?}"
-    );
+    assert!(notes.iter().any(|n| n.starts_with(CARRIED_OUTSIDE_NOTED) && n.contains("'Setup2'")), "{notes:?}");
     let problems = posting::verification_report(&world).problems;
-    assert!(
-        !problems
-            .iter()
-            .any(|p| p.contains(CARRIED_OUTSIDE_DECLARED)),
-        "{problems:?}"
-    );
+    assert!(!problems.iter().any(|p| p.contains(CARRIED_OUTSIDE_DECLARED)), "{problems:?}");
 }
 
 /// A posed (3+2, untilted angles) face in the active setup, created only:
@@ -402,42 +310,21 @@ fn an_overhang_no_feed_move_reaches_is_noted_and_posts() {
 fn posed(world: &World, h: &mut History, name: &str) {
     let mut p = face(5.0);
     if let OpParams::Face { tilt, .. } = &mut p {
-        *tilt = Some(Tilt {
-            basis_version: 1,
-            a_deg: 0.0,
-            b_deg: 0.0,
-            origin: [0.0; 3],
-        });
+        *tilt = Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 0.0, origin: [0.0; 3] });
     }
-    h.execute(
-        world,
-        CreateOperation::new(world, name, TOOL, SrcRef::Stock, p).expect("create posed"),
-    );
+    h.execute(world, CreateOperation::new(world, name, TOOL, SrcRef::Stock, p).expect("create posed"));
 }
 
 fn stamp(world: &World, name: &str) -> Option<operation::GenStamp> {
     let e = model::find_by_name(world, name).expect("op");
     let op = model::operation_of(world, &e).expect("operation");
-    operation::current_stamp(
-        world,
-        &op.tool,
-        &op.src,
-        &op.params,
-        name,
-        op.setup.as_deref(),
-    )
+    operation::current_stamp(world, &op.tool, &op.src, &op.params, name, op.setup.as_deref())
 }
 
 /// Re-face Setup1 one millimetre deeper and regenerate it.
 fn reface(world: &World, h: &mut History) {
-    h.execute(
-        world,
-        EditOperationParams::new(world, "Face1", face(8.0)).expect("edit"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, "Face1").expect("regenerate"),
-    );
+    h.execute(world, EditOperationParams::new(world, "Face1", face(8.0)).expect("edit"));
+    h.execute(world, GenerateOperation::new(world, "Face1").expect("regenerate"));
 }
 
 #[test]
@@ -451,14 +338,8 @@ fn a_setup1_change_restamps_the_carried_setups_ops_whose_stock_grew() {
     reface(&world, &mut h);
     let after = (stamp(&world, "Op2"), stamp(&world, "Posed2"));
     assert_ne!(before.0, after.0, "the non-rest op reads the carried body");
-    assert_ne!(
-        before.1, after.1,
-        "the posed op judges the stock the carried body spans"
-    );
-    assert_eq!(
-        operation::status_of(&world, &model::find_by_name(&world, "Op2").expect("op")),
-        OpStatus::Stale
-    );
+    assert_ne!(before.1, after.1, "the posed op judges the stock the carried body spans");
+    assert_eq!(operation::status_of(&world, &model::find_by_name(&world, "Op2").expect("op")), OpStatus::Stale);
 }
 
 #[test]
@@ -472,17 +353,11 @@ fn single_setup_and_clip_entered_stamps_do_not_read_the_carry() {
     let before = (stamp(&world, "Op2"), stamp(&world, "Posed2"));
     reface(&world, &mut h);
     assert_eq!(before, (stamp(&world, "Op2"), stamp(&world, "Posed2")));
-    assert_eq!(
-        operation::status_of(&world, &model::find_by_name(&world, "Op2").expect("op")),
-        OpStatus::Ok
-    );
+    assert_eq!(operation::status_of(&world, &model::find_by_name(&world, "Op2").expect("op")), OpStatus::Ok);
     // One setup: a posed op after Face1 never digests the program ahead,
     // so its stamp is the pre-#319 one whatever Face1 cuts.
     let (one, mut h1) = program(100.0, 9.0, Hold::Clip, 100.0);
-    h1.execute(
-        &one,
-        camcraft_app::commands::ActivateSetup::new(&one, Some("Setup1")).expect("activate Setup1"),
-    );
+    h1.execute(&one, camcraft_app::commands::ActivateSetup::new(&one, Some("Setup1")).expect("activate Setup1"));
     posed(&one, &mut h1, "Posed1");
     assert!(camcraft_app::rest::carried_digest(&one, "Posed1", Some("Setup1")).is_none());
     let before = stamp(&one, "Posed1");

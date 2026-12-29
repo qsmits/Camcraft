@@ -50,18 +50,10 @@ pub(super) struct Line {
 
 impl Line {
     fn head(text: &str) -> Self {
-        Self {
-            text: text.to_owned(),
-            on: false,
-            code: None,
-        }
+        Self { text: text.to_owned(), on: false, code: None }
     }
     fn item(text: &str, on: bool, code: usize) -> Self {
-        Self {
-            text: text.to_owned(),
-            on,
-            code: Some(code),
-        }
+        Self { text: text.to_owned(), on, code: Some(code) }
     }
 }
 
@@ -76,86 +68,50 @@ fn after_row_label(a: operation::AfterOperation) -> &'static str {
 }
 
 /// The operation named by an operation target, if it still stands.
-fn op_of(
-    state: &State,
-    target: &TreeMenuTarget,
-) -> Option<(String, camcraft_app::schema::Operation)> {
-    let TreeMenuTarget::Operation(name) = target else {
-        return None;
-    };
+fn op_of(state: &State, target: &TreeMenuTarget) -> Option<(String, camcraft_app::schema::Operation)> {
+    let TreeMenuTarget::Operation(name) = target else { return None };
     let entity = model::find_by_name(&state.world, name)?;
     Some((name.clone(), model::operation_of(&state.world, &entity)?))
 }
 
 /// The entry named by an entry target, if it still stands.
-fn entry_of(
-    state: &State,
-    target: &TreeMenuTarget,
-) -> Option<(String, camcraft_app::schema::ProgramEntry)> {
-    let TreeMenuTarget::Entry(n) = target else {
-        return None;
-    };
+fn entry_of(state: &State, target: &TreeMenuTarget) -> Option<(String, camcraft_app::schema::ProgramEntry)> {
+    let TreeMenuTarget::Entry(n) = target else { return None };
     let entity = model::find_by_name(&state.world, n)?;
-    Some((
-        n.clone(),
-        camcraft_app::program_entry::entry_of(&state.world, &entity)?,
-    ))
+    Some((n.clone(), camcraft_app::program_entry::entry_of(&state.world, &entity)?))
 }
 
 /// The rows of an entry's menu, or of what a setup's menu adds at the end of
 /// its program. Empty when the target no longer stands (the menu then closes).
 pub(super) fn lines(state: &State, target: &TreeMenuTarget) -> Vec<Line> {
     if let Some((_, e)) = entry_of(state, target) {
-        return tree_entry::entry_lines(&e)
-            .into_iter()
-            .map(|(text, on, code)| Line {
-                text: text.to_owned(),
-                on,
-                code,
-            })
-            .collect();
+        return tree_entry::entry_lines(&e).into_iter().map(|(text, on, code)| Line { text: text.to_owned(), on, code }).collect();
     }
     if *target != TreeMenuTarget::Operations {
         return Vec::new();
     }
     let mut lines = vec![
         Line::head("Operation"),
-        Line::item(
-            "Paste operation",
-            state.operation_clipboard.is_some(),
-            MENU_PASTE,
-        ),
+        Line::item("Paste operation", state.operation_clipboard.is_some(), MENU_PASTE),
         Line::item("Apply Cut Recipe…", true, MENU_APPLY_RECIPE),
     ];
     // #155: a Pause / Home entry at the end of the setup.
-    lines.extend(
-        tree_entry::add_lines()
-            .into_iter()
-            .filter_map(|(text, on, code)| code.map(|code| Line::item(text, on, code))),
-    );
+    lines.extend(tree_entry::add_lines().into_iter().filter_map(|(text, on, code)| code.map(|code| Line::item(text, on, code))));
     lines
 }
 
 /// The menu of the operation `name` (flow design 2.3). The shortcuts are the
 /// ones that work on the selected row. Empty when the operation is gone.
 pub(super) fn op_items(state: &State, name: &str) -> Vec<Item> {
-    let Some((_, op)) = op_of(state, &TreeMenuTarget::Operation(name.to_owned())) else {
-        return Vec::new();
-    };
+    let Some((_, op)) = op_of(state, &TreeMenuTarget::Operation(name.to_owned())) else { return Vec::new() };
     let item = |code: usize, text: &str| Item::action(&code.to_string(), text, "");
-    let keyed = |code: usize, text: &str, cmd: Cmd| {
-        item(code, text).key(&table::key_hint(cmd).unwrap_or_default())
-    };
+    let keyed = |code: usize, text: &str, cmd: Cmd| item(code, text).key(&table::key_hint(cmd).unwrap_or_default());
     let (above, below) = neighbours(state, name);
     let because = |on: bool, why: &str| (!on).then(|| why.to_owned());
-    let has_path = model::find_by_name(&state.world, name)
-        .is_some_and(|e| model::has_toolpath(&state.world, &e));
+    let has_path = model::find_by_name(&state.world, name).is_some_and(|e| model::has_toolpath(&state.world, &e));
     let more = [
         keyed(MENU_COPY, "Copy operation", Cmd::Copy),
-        keyed(MENU_PASTE, "Paste operation", Cmd::Paste).off_because(because(
-            state.operation_clipboard.is_some(),
-            "Copy an operation first",
-        )),
+        keyed(MENU_PASTE, "Paste operation", Cmd::Paste).off_because(because(state.operation_clipboard.is_some(), "Copy an operation first")),
         item(MENU_SAVE_RECIPE, "Save as Cut Recipe"),
         item(MENU_CLEAR, "Clear toolpath").off_because(because(has_path, "Nothing generated yet")),
         Item::sep(),
@@ -163,41 +119,22 @@ pub(super) fn op_items(state: &State, name: &str) -> Vec<Item> {
         item(MENU_AFTER, after_row_label(op.after)),
     ];
     // #155: a Pause / Home entry after this row.
-    let adds = tree_entry::add_lines()
-        .into_iter()
-        .filter_map(|(text, on, code)| Some(item(code?, text).on(on)));
+    let adds = tree_entry::add_lines().into_iter().filter_map(|(text, on, code)| Some(item(code?, text).on(on)));
     vec![
         item(MENU_EDIT, "Edit").key("Enter"),
         keyed(MENU_GENERATE, "Generate", Cmd::Run),
-        item(MENU_SIMULATE, "Simulate from here")
-            .off_because(simulate_refusal(op.suppressed, has_path)),
+        item(MENU_SIMULATE, "Simulate from here").off_because(simulate_refusal(op.suppressed, has_path)),
         Item::sep(),
         item(MENU_DUPLICATE, "Duplicate"),
-        item(
-            MENU_SUPPRESS,
-            if op.suppressed {
-                "Unsuppress"
-            } else {
-                "Suppress"
-            },
-        ),
+        item(MENU_SUPPRESS, if op.suppressed { "Unsuppress" } else { "Suppress" }),
         item(MENU_RENAME, "Rename").key("F2"),
         Item::submenu("kinds", "Change kind…", "", kind_items(state, &op)),
         Item::sep(),
-        item(MENU_UP, "Move up").off_because(because(
-            above.is_some(),
-            "This is the first row of the setup",
-        )),
-        item(MENU_DOWN, "Move down").off_because(because(
-            below.is_some(),
-            "This is the last row of the setup",
-        )),
+        item(MENU_UP, "Move up").off_because(because(above.is_some(), "This is the first row of the setup")),
+        item(MENU_DOWN, "Move down").off_because(because(below.is_some(), "This is the last row of the setup")),
         Item::submenu("more", "More", "", more.into_iter().chain(adds).collect()),
         Item::sep(),
-        Item {
-            danger: true,
-            ..keyed(MENU_DELETE, "Delete", Cmd::Delete)
-        },
+        Item { danger: true, ..keyed(MENU_DELETE, "Delete", Cmd::Delete) },
     ]
 }
 
@@ -226,29 +163,17 @@ fn kind_items(state: &State, op: &camcraft_app::schema::Operation) -> Vec<Item> 
     let here_section = operation::KindInfo::ALL.get(here).map(|k| k.section);
     let mut out = Vec::new();
     for s in operation::Section::ORDER {
-        let rows = if here_section == Some(s) {
-            s.kinds()
-        } else {
-            s.kinds_for(machine)
-        };
+        let rows = if here_section == Some(s) { s.kinds() } else { s.kinds_for(machine) };
         if rows.is_empty() {
             continue;
         }
         out.push(Item::heading(s.label()));
         for i in rows {
-            let Some(k) = operation::KindInfo::ALL.get(i) else {
-                continue;
-            };
+            let Some(k) = operation::KindInfo::ALL.get(i) else { continue };
             out.push(if i == here {
                 Item::action(&i.to_string(), &format!("{} (current)", k.label), "").on(false)
             } else {
-                browser_menu::decision_item(
-                    &i.to_string(),
-                    k.label,
-                    &format!("Confirm change to {}", k.label),
-                    k.admits(machine),
-                    None,
-                )
+                browser_menu::decision_item(&i.to_string(), k.label, &format!("Confirm change to {}", k.label), k.admits(machine), None)
             });
         }
     }
@@ -258,30 +183,15 @@ fn kind_items(state: &State, op: &camcraft_app::schema::Operation) -> Vec<Item> 
 /// The rows before and after `name` in the program of its setup.
 fn neighbours(state: &State, name: &str) -> (Option<String>, Option<String>) {
     let w = &state.world;
-    let Some(setup) = model::find_by_name(w, name).map(|e| program_entry::effective_setup(w, &e))
-    else {
-        return (None, None);
-    };
-    let row: Vec<String> = program_entry::sequence(w)
-        .into_iter()
-        .filter(|(_, e)| program_entry::effective_setup(w, e) == setup)
-        .map(|(n, _)| n)
-        .collect();
-    let Some(at) = row.iter().position(|n| n == name) else {
-        return (None, None);
-    };
-    (
-        at.checked_sub(1).and_then(|i| row.get(i)).cloned(),
-        row.get(at.saturating_add(1)).cloned(),
-    )
+    let Some(setup) = model::find_by_name(w, name).map(|e| program_entry::effective_setup(w, &e)) else { return (None, None) };
+    let row: Vec<String> = program_entry::sequence(w).into_iter().filter(|(_, e)| program_entry::effective_setup(w, e) == setup).map(|(n, _)| n).collect();
+    let Some(at) = row.iter().position(|n| n == name) else { return (None, None) };
+    (at.checked_sub(1).and_then(|i| row.get(i)).cloned(), row.get(at.saturating_add(1)).cloned())
 }
 
 /// Start the rename of `name`: its page opens with the name in a field.
 pub(super) fn rename(state: &mut State, name: &str) {
-    let label = model::find_by_name(&state.world, name).map_or_else(
-        || name.to_owned(),
-        |e| model::operation_label(&state.world, name, &e),
-    );
+    let label = model::find_by_name(&state.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&state.world, name, &e));
     state.rename_draft = Some((name.to_owned(), label));
     actions::target(state, UiTarget::Operation(name.to_owned()));
 }
@@ -303,28 +213,13 @@ fn simulate_from(state: &mut State, name: &str) {
 
 /// Open the simulation at the start of `name`, playing. View state.
 pub(crate) fn play_from(state: &mut State, name: &str) {
-    let label = model::find_by_name(&state.world, name)
-        .map(|e| model::operation_label(&state.world, name, &e));
+    let label = model::find_by_name(&state.world, name).map(|e| model::operation_label(&state.world, name, &e));
     let script = super::shell::cached_script(state);
     let starts = sim_steps::cached_op_starts(state);
-    let named = |op: usize| {
-        script
-            .op_name(op)
-            .is_some_and(|n| n == name || Some(n) == label.as_deref())
-    };
+    let named = |op: usize| script.op_name(op).is_some_and(|n| n == name || Some(n) == label.as_deref());
     match starts.as_slice().iter().find(|(op, _)| named(*op)) {
-        Some(&(_, t)) => {
-            state.sim = Some(crate::state::Sim {
-                t,
-                ..crate::state::Sim::new()
-            })
-        }
-        None => {
-            *state.status = format!(
-                "{} is not in the simulation: it has no timed moves",
-                label.as_deref().unwrap_or(name)
-            )
-        }
+        Some(&(_, t)) => state.sim = Some(crate::state::Sim { t, ..crate::state::Sim::new() }),
+        None => *state.status = format!("{} is not in the simulation: it has no timed moves", label.as_deref().unwrap_or(name)),
     }
 }
 
@@ -348,11 +243,7 @@ pub(super) fn act(ctx: &egui::Context, state: &mut State, target: &TreeMenuTarge
         return;
     }
     let op = op_of(state, target);
-    if matches!(
-        target,
-        TreeMenuTarget::Operation(_) | TreeMenuTarget::Entry(_)
-    ) && op.is_none()
-    {
+    if matches!(target, TreeMenuTarget::Operation(_) | TreeMenuTarget::Entry(_)) && op.is_none() {
         return;
     }
     let name = op.as_ref().map(|(n, _)| n.as_str());
@@ -371,20 +262,14 @@ pub(super) fn act(ctx: &egui::Context, state: &mut State, target: &TreeMenuTarge
             // As a click on the row: its page, and the row selected.
             MENU_EDIT => super::browser_pane::click(state, super::browser_tree::Leaf::Op(name)),
             // The way of the page's own button: its unapplied edits go first.
-            MENU_GENERATE => state
-                .pending
-                .push_back(CommandKind::GenerateOperationDraft(name)),
+            MENU_GENERATE => state.pending.push_back(CommandKind::GenerateOperationDraft(name)),
             MENU_SIMULATE => simulate_from(state, &name),
             MENU_DUPLICATE => duplicate(state, &name),
             MENU_UP | MENU_DOWN => {
                 let (above, below) = neighbours(state, &name);
                 let after = code == MENU_DOWN;
                 if let Some(target) = if after { below } else { above } {
-                    state.pending.push_back(CommandKind::ReorderOperation {
-                        name,
-                        target,
-                        after,
-                    });
+                    state.pending.push_back(CommandKind::ReorderOperation { name, target, after });
                 }
             }
             MENU_RENAME => rename(state, &name),
@@ -392,23 +277,16 @@ pub(super) fn act(ctx: &egui::Context, state: &mut State, target: &TreeMenuTarge
             MENU_SAVE_RECIPE => super::browser_pane::cut_recipe_dialog::open_save(ctx, &name),
             MENU_CLEAR => state.pending.push_back(CommandKind::ClearToolpath(name)),
             MENU_DELETE => state.queue(CommandKind::DeleteOperation(name)),
-            MENU_SUPPRESS => state.pending.push_back(CommandKind::SuppressOperation {
-                name,
-                suppressed: !o.suppressed,
-            }),
+            MENU_SUPPRESS => state.pending.push_back(CommandKind::SuppressOperation { name, suppressed: !o.suppressed }),
             MENU_AFTER => {
                 let all = operation::AfterOperation::ALL;
                 let k = all.iter().position(|a| *a == o.after).unwrap_or(0);
                 let after = all.get((k + 1) % all.len()).copied().unwrap_or_default();
-                state
-                    .pending
-                    .push_back(CommandKind::EditOperationAfter { name, after });
+                state.pending.push_back(CommandKind::EditOperationAfter { name, after });
             }
             // The kit item is a submenu whose child confirms (`Line::confirm`).
             kind if kind < FIRST_VERB && kind != o.params.kind().ordinal() => {
-                state
-                    .pending
-                    .push_back(CommandKind::ChangeOperationKind { name, kind });
+                state.pending.push_back(CommandKind::ChangeOperationKind { name, kind });
             }
             _ => {}
         }

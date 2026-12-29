@@ -131,14 +131,8 @@ impl JawParams {
     /// The body's centre across (local X): the bolt pattern's mid-span.
     #[must_use]
     pub fn centre_x(&self) -> f64 {
-        let (lo, hi) = self.bolts.iter().fold((f64::MAX, f64::MIN), |(lo, hi), b| {
-            (lo.min(b[0]), hi.max(b[0]))
-        });
-        if lo.is_finite() && hi.is_finite() {
-            0.5 * (lo + hi)
-        } else {
-            0.0
-        }
+        let (lo, hi) = self.bolts.iter().fold((f64::MAX, f64::MIN), |(lo, hi), b| (lo.min(b[0]), hi.max(b[0])));
+        if lo.is_finite() && hi.is_finite() { 0.5 * (lo + hi) } else { 0.0 }
     }
 
     /// The clamping face's local Y at the current slide.
@@ -162,11 +156,7 @@ impl JawParams {
                 return Err(format!("{what} {fig} must be more than zero (got {v} mm)"));
             }
         }
-        for (fig, v) in [
-            ("face offset", self.face_offset),
-            ("slot travel", self.slot_travel),
-            ("slide", self.slide),
-        ] {
+        for (fig, v) in [("face offset", self.face_offset), ("slot travel", self.slot_travel), ("slide", self.slide)] {
             if !v.is_finite() {
                 return Err(format!("{what} {fig} must be finite (got {v})"));
             }
@@ -175,29 +165,16 @@ impl JawParams {
             return Err(format!("{what} slot travel and slide must not be negative"));
         }
         if self.side == JawSide::Fixed && (self.slot_travel > 0.0 || self.slide > 0.0) {
-            return Err(format!(
-                "a {what} has no slot travel (got {:.3} mm)",
-                self.slot_travel.max(self.slide)
-            ));
+            return Err(format!("a {what} has no slot travel (got {:.3} mm)", self.slot_travel.max(self.slide)));
         }
         if self.slide > self.slot_travel + TOL {
-            return Err(format!(
-                "{what} slide {:.3} mm is past its slot travel {:.3} mm",
-                self.slide, self.slot_travel
-            ));
+            return Err(format!("{what} slide {:.3} mm is past its slot travel {:.3} mm", self.slide, self.slot_travel));
         }
-        if self.bolts.is_empty()
-            || self.bolts.len() > MAX_FOOTPRINT
-            || self.pins.len() > MAX_FOOTPRINT
-        {
-            return Err(format!(
-                "{what} needs 1 to {MAX_FOOTPRINT} bolts and at most {MAX_FOOTPRINT} pins"
-            ));
+        if self.bolts.is_empty() || self.bolts.len() > MAX_FOOTPRINT || self.pins.len() > MAX_FOOTPRINT {
+            return Err(format!("{what} needs 1 to {MAX_FOOTPRINT} bolts and at most {MAX_FOOTPRINT} pins"));
         }
         if !self.bolts.iter().any(|b| b[0] == 0.0 && b[1] == 0.0) {
-            return Err(format!(
-                "{what} needs its anchor bolt at [0, 0] (the grid hole it is placed on)"
-            ));
+            return Err(format!("{what} needs its anchor bolt at [0, 0] (the grid hole it is placed on)"));
         }
         let r = 0.5 * self.bolt_diameter;
         let xc = self.centre_x();
@@ -210,19 +187,13 @@ impl JawParams {
                 if !(p[0].is_finite() && p[1].is_finite()) {
                     return Err(format!("{what} {kind} position must be finite"));
                 }
-                let inside = (p[0] - xc).abs() + r <= half + TOL
-                    && p[1] - r >= rear + self.slot_travel - TOL
-                    && p[1] + r <= front + TOL;
+                let inside = (p[0] - xc).abs() + r <= half + TOL && p[1] - r >= rear + self.slot_travel - TOL && p[1] + r <= front + TOL;
                 if !inside {
                     return Err(format!(
                         "{what} {kind} at [{:.3}, {:.3}] mm is not inside the body{} - check the face offset, body length and slot travel",
                         p[0],
                         p[1],
-                        if self.slot_travel > 0.0 {
-                            " at every slide"
-                        } else {
-                            ""
-                        }
+                        if self.slot_travel > 0.0 { " at every slide" } else { "" }
                     ));
                 }
             }
@@ -233,10 +204,7 @@ impl JawParams {
     /// The same block slid `slide` along its slots.
     #[must_use]
     pub fn with_slide(&self, slide: f64) -> Self {
-        Self {
-            slide,
-            ..self.clone()
-        }
+        Self { slide, ..self.clone() }
     }
 
     /// The checked block's closed shell in its own frame.
@@ -250,10 +218,6 @@ impl JawParams {
     #[must_use]
     pub fn base_name(&self) -> String {
         let s = self.size.trim();
-        if s.is_empty() {
-            format!("Mod vise {}", self.side.word())
-        } else {
-            format!("Mod vise {} {s}", self.side.word())
-        }
+        if s.is_empty() { format!("Mod vise {}", self.side.word()) } else { format!("Mod vise {} {s}", self.side.word()) }
     }
 }

@@ -73,10 +73,7 @@ impl ModelAlignDraft {
     /// The draft's options as the solver takes them.
     #[must_use]
     pub fn lay(&self) -> ModelLay {
-        ModelLay {
-            dir: self.dir,
-            place: self.place,
-        }
+        ModelLay { dir: self.dir, place: self.place }
     }
 }
 
@@ -126,22 +123,16 @@ pub fn collecting(state: &State) -> bool {
 /// replaces the pick and ends the collecting; anything else is refused
 /// by name and the last valid face stays.
 pub fn take(state: &mut State, pick: GeoSel) {
-    let Some(name) = live(state).filter(|d| d.picking).map(|d| d.model.clone()) else {
-        return;
-    };
-    let checked =
-        camcraft_app::pick::model_face_pick(&state.world, &name, std::slice::from_ref(&pick));
+    let Some(name) = live(state).filter(|d| d.picking).map(|d| d.model.clone()) else { return };
+    let checked = camcraft_app::pick::model_face_pick(&state.world, &name, std::slice::from_ref(&pick));
     let what = camcraft_app::pick::geo_label(&state.world, &pick);
-    let Some(draft) = state.model_align.as_mut() else {
-        return;
-    };
+    let Some(draft) = state.model_align.as_mut() else { return };
     match checked {
         Ok(()) => {
             draft.picks = vec![pick];
             draft.refusal = None;
             draft.picking = false;
-            *state.status =
-                format!("{name}: {what} picked - check the preview, then Apply alignment");
+            *state.status = format!("{name}: {what} picked - check the preview, then Apply alignment");
         }
         Err(why) => {
             let why = crate::pick_words::plain(&why);
@@ -162,10 +153,7 @@ pub fn solved(state: &State) -> Option<Result<ModelZAlign, String>> {
     let entity = model::find_by_name(w, &d.model);
     let active = setup::active(w);
     let key = SolveKey {
-        pose: entity
-            .as_ref()
-            .and_then(|e| model::transform_of(w, e))
-            .unwrap_or_default(),
+        pose: entity.as_ref().and_then(|e| model::transform_of(w, e)).unwrap_or_default(),
         held: active.as_deref().and_then(|s| setup_align::stored(w, s)),
         setup: active,
         facets: entity

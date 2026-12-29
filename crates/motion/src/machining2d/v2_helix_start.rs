@@ -35,18 +35,11 @@ fn fitted(angle: f64, r: f64, start: f64, clear: f64) -> Option<f64> {
 /// `choice` for the level of `heights`, with a helix that starts at or under
 /// the clearance plane. A helix that starts there already keeps the typed
 /// angle, so its path does not change.
-pub(in crate::machining2d) fn under_clearance(
-    choice: &EntryChoice,
-    heights: Heights,
-) -> Result<EntryChoice, Refusal> {
+pub(in crate::machining2d) fn under_clearance(choice: &EntryChoice, heights: Heights) -> Result<EntryChoice, Refusal> {
     let m = choice.material();
-    let angle = m
-        .helix_radius()
-        .and_then(|r| fitted(m.angle(), r, heights.start(), heights.retract()));
+    let angle = m.helix_radius().and_then(|r| fitted(m.angle(), r, heights.start(), heights.retract()));
     Ok(match angle {
-        Some(a) => choice
-            .clone()
-            .with_material(MaterialChoice::new(a, m.helix_radius())?),
+        Some(a) => choice.clone().with_material(MaterialChoice::new(a, m.helix_radius())?),
         None => choice.clone(),
     })
 }
@@ -54,9 +47,7 @@ pub(in crate::machining2d) fn under_clearance(
 /// The note of a path of `kind` with a helix that [`under_clearance`] made
 /// flatter: the `typed` angle and the `flattest` one of its levels (degrees).
 pub(in crate::machining2d) fn lowered(kind: &str, typed: f64, flattest: f64) -> String {
-    format!(
-        "{kind}: the entry helix goes down at less than the ramp angle of {typed:.2} degrees, down to {flattest:.2} degrees: so it starts at or under the clearance plane"
-    )
+    format!("{kind}: the entry helix goes down at less than the ramp angle of {typed:.2} degrees, down to {flattest:.2} degrees: so it starts at or under the clearance plane")
 }
 
 #[cfg(test)]

@@ -53,9 +53,7 @@ pub(crate) fn plan_thin_aware(
     policy: ThinWallPolicy,
 ) -> Result<ThinOutcome, GenError> {
     if !(s.r > 0.0 && s.load > 0.0 && s.load < 1.0 && s.tol > -0.5) {
-        return Err(GenError::Invalid(
-            "thin-wall adaptive plan needs positive radius and load".into(),
-        ));
+        return Err(GenError::Invalid("thin-wall adaptive plan needs positive radius and load".into()));
     }
     let r = s.r;
     let d = 2.0 * r;
@@ -65,11 +63,7 @@ pub(crate) fn plan_thin_aware(
     let (mat, part, part_verts) = match prescreen(&Counted::of(center), &Counted::of(stock), r)? {
         Prescreen::NotApplicable => return Ok(ThinOutcome::NotApplicable),
         Prescreen::Declined(note) => return Ok(ThinOutcome::Declined(note)),
-        Prescreen::Fits {
-            mat,
-            part,
-            part_verts,
-        } => (mat, part, part_verts),
+        Prescreen::Fits { mat, part, part_verts } => (mat, part, part_verts),
     };
 
     // Screen features on the bounded 250k-cell grid first so thick slices
@@ -87,11 +81,7 @@ pub(crate) fn plan_thin_aware(
         let ny = (((hi.y - lo.y).abs() + 6.0 * r) / h).ceil().max(1.0) as usize;
         nx.saturating_mul(ny)
     });
-    let cell_cap = if part_verts <= SIMPLE_VERT_LIMIT {
-        MAX_EST_CELLS_SIMPLE
-    } else {
-        MAX_EST_CELLS_DENSE
-    };
+    let cell_cap = if part_verts <= SIMPLE_VERT_LIMIT { MAX_EST_CELLS_SIMPLE } else { MAX_EST_CELLS_DENSE };
     if est_cells > cell_cap {
         return Ok(ThinOutcome::Declined(format!(
             "slice exceeds thin-wall raster budget ({part_verts} part vertices, ~{est_cells} grid cells, limit {cell_cap})"
@@ -107,9 +97,7 @@ pub(crate) fn plan_thin_aware(
     let recommended_band_mm = thin_feats
         .iter()
         .filter_map(|f| f.recommended_band_mm)
-        .fold(None, |acc: Option<f64>, b| {
-            Some(acc.map_or(b, |a| a.min(b)))
-        });
+        .fold(None, |acc: Option<f64>, b| Some(acc.map_or(b, |a| a.min(b))));
 
     let mut ras = Raster::from_region(&mat, d / GRID_PER_D, 3.0 * r)?;
     ras.open_air(&stock.offset(4.0 * r)?.difference(stock)?);
@@ -155,15 +143,8 @@ pub(crate) fn plan_thin_aware(
     };
 
     let part_hull: Option<Region> = {
-        let pts: Vec<Point2> = part
-            .loops()
-            .iter()
-            .flat_map(|l| l.points().iter().copied())
-            .collect();
-        Loop::convex_hull(&pts)
-            .ok()
-            .flatten()
-            .and_then(|h| Region::new(vec![h]).ok())
+        let pts: Vec<Point2> = part.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
+        Loop::convex_hull(&pts).ok().flatten().and_then(|h| Region::new(vec![h]).ok())
     };
     let part_is_convex_top = part.loops().len() == 1
         && part_hull
@@ -181,11 +162,7 @@ pub(crate) fn plan_thin_aware(
     }
 
     let reserve_backing = !open_bays.is_empty() && !air_spiral_fits;
-    let stage1_stop = if reserve_backing {
-        (1.8 * st.thr).max(2.0 * w)
-    } else {
-        0.0
-    };
+    let stage1_stop = if reserve_backing { (1.8 * st.thr).max(2.0 * w) } else { 0.0 };
 
     if open_bays.is_empty()
         && !part_is_convex_top
@@ -202,11 +179,7 @@ pub(crate) fn plan_thin_aware(
             let pinch_erode = (0.025 * r).clamp(0.05, 0.15);
             let pinch_expand = (0.04 * r).clamp(0.08, 0.22);
             let eroded = st.rem_mat.offset(-pinch_erode)?;
-            let split_src = if eroded.is_empty() {
-                &st.rem_mat
-            } else {
-                &eroded
-            };
+            let split_src = if eroded.is_empty() { &st.rem_mat } else { &eroded };
             let mut rem_pieces: Vec<Region> = components(split_src)?
                 .into_iter()
                 .filter(|p| p.area() >= MIN_REM_CELLS * st.ras.h * st.ras.h)
@@ -217,11 +190,7 @@ pub(crate) fn plan_thin_aware(
                     break;
                 }
                 let expanded = piece.offset(pinch_expand)?.intersect(&st.rem_mat)?;
-                let use_piece = if expanded.is_empty() {
-                    piece
-                } else {
-                    &expanded
-                };
+                let use_piece = if expanded.is_empty() { piece } else { &expanded };
                 st.clear_component_conformal_zigzag(&part, use_piece, center, 0.85, 0.0)?;
             }
         }
@@ -247,9 +216,7 @@ pub(crate) fn plan_thin_aware(
     }
 
     if !st.over_work() && !open_bays.is_empty() {
-        let (lo_st, hi_st) = stock
-            .bounds()
-            .unwrap_or((Point2::new(0.0, 0.0), Point2::new(0.0, 0.0)));
+        let (lo_st, hi_st) = stock.bounds().unwrap_or((Point2::new(0.0, 0.0), Point2::new(0.0, 0.0)));
         let stock_diag = dist(lo_st, hi_st).max(1.0);
         for _pass in 0..2 {
             if st.rem_mat.area() < MIN_REM_CELLS * st.ras.h * st.ras.h {
@@ -260,22 +227,12 @@ pub(crate) fn plan_thin_aware(
                 if piece.area() < MIN_REM_CELLS * st.ras.h * st.ras.h {
                     continue;
                 }
-                if let Some((n_in, mouth_pt, mouth_w, perp_span)) =
-                    find_open_mouth(piece, &part, center, &st.ras, r, stock_diag)
-                {
+                if let Some((n_in, mouth_pt, mouth_w, perp_span)) = find_open_mouth(piece, &part, center, &st.ras, r, stock_diag) {
                     let sc = pass_cut_scales(&[mouth_pt], &st.thin_feats, height_mm, d, &policy);
                     if mouth_w <= 2.3 * d {
-                        did_any +=
-                            st.clear_channel_trochoid(piece, n_in, mouth_pt, mouth_w, None, sc)?;
+                        did_any += st.clear_channel_trochoid(piece, n_in, mouth_pt, mouth_w, None, sc)?;
                     } else if perp_span > 2.2 * d {
-                        did_any += st.clear_channel_trochoid(
-                            piece,
-                            n_in,
-                            mouth_pt,
-                            mouth_w,
-                            Some(2.2 * r),
-                            sc,
-                        )?;
+                        did_any += st.clear_channel_trochoid(piece, n_in, mouth_pt, mouth_w, Some(2.2 * r), sc)?;
                     }
                 }
             }
@@ -283,18 +240,11 @@ pub(crate) fn plan_thin_aware(
                 break;
             }
         }
-        if !st.over_work()
-            && air_spiral_fits
-            && st.rem_mat.area() >= MIN_REM_CELLS * st.ras.h * st.ras.h
-        {
+        if !st.over_work() && air_spiral_fits && st.rem_mat.area() >= MIN_REM_CELLS * st.ras.h * st.ras.h {
             let pinch_erode = (0.025 * r).clamp(0.05, 0.15);
             let pinch_expand = (0.04 * r).clamp(0.08, 0.22);
             let eroded = st.rem_mat.offset(-pinch_erode)?;
-            let split_src = if eroded.is_empty() {
-                &st.rem_mat
-            } else {
-                &eroded
-            };
+            let split_src = if eroded.is_empty() { &st.rem_mat } else { &eroded };
             let mut rem_pieces: Vec<Region> = components(split_src)?
                 .into_iter()
                 .filter(|p| p.area() >= MIN_REM_CELLS * st.ras.h * st.ras.h)
@@ -303,11 +253,7 @@ pub(crate) fn plan_thin_aware(
                 rem_pieces.sort_by(|a, b| b.area().total_cmp(&a.area()));
                 for piece in &rem_pieces {
                     let expanded = piece.offset(pinch_expand)?.intersect(&st.rem_mat)?;
-                    let use_piece = if expanded.is_empty() {
-                        piece
-                    } else {
-                        &expanded
-                    };
+                    let use_piece = if expanded.is_empty() { piece } else { &expanded };
                     st.clear_component_conformal_zigzag(&part, use_piece, center, 0.72, 0.0)?;
                 }
             }
@@ -315,13 +261,7 @@ pub(crate) fn plan_thin_aware(
     }
 
     let has_unsafe_thin = |st: &State<'_>| {
-        st.thr > st.ras.h
-            && st
-                .wall_map
-                .describe_raster(&st.ras)
-                .1
-                .iter()
-                .any(|p| p.thin && !p.backed)
+        st.thr > st.ras.h && st.wall_map.describe_raster(&st.ras).1.iter().any(|p| p.thin && !p.backed)
     };
 
     if !st.over_work() && (rest_frac(&st.ras) > 0.015 || has_unsafe_thin(&st)) {
@@ -344,10 +284,7 @@ pub(crate) fn plan_thin_aware(
         }
     }
     for cap in std::mem::take(&mut st.reserved_caps) {
-        let inside_pts: Vec<Point2> = densify(&cap.wrap_arc, seg, false)
-            .into_iter()
-            .filter(|&p| center.contains(p))
-            .collect();
+        let inside_pts: Vec<Point2> = densify(&cap.wrap_arc, seg, false).into_iter().filter(|&p| center.contains(p)).collect();
         if inside_pts.len() >= 2 {
             let _ = st.commit_piece(inside_pts, (0.7, 0.7), true, true)?;
         }
@@ -380,15 +317,8 @@ pub(crate) fn plan_thin_aware(
         }
     }
 
-    let (mut joined_passes, joins, joined_scales, join_worst) = join_thin_passes(
-        &ras0,
-        &st.passes,
-        &st.pass_scales,
-        center,
-        (r, rim, read.2, bite, bound),
-        s.load,
-        s.climb,
-    );
+    let (mut joined_passes, joins, joined_scales, join_worst) =
+        join_thin_passes(&ras0, &st.passes, &st.pass_scales, center, (r, rim, read.2, bite, bound), s.load, s.climb);
     note_worst(&mut st.worst, join_worst);
 
     for (k, pass) in joined_passes.iter_mut().enumerate() {
@@ -437,9 +367,7 @@ pub(crate) fn plan_thin_aware(
         worst_load * 100.0
     ));
     if let Some(band) = recommended_band_mm {
-        plan.notes.push(format!(
-            "adaptive: thin-wall cantilever stiffness recommends Z band height <= {band:.2} mm"
-        ));
+        plan.notes.push(format!("adaptive: thin-wall cantilever stiffness recommends Z band height <= {band:.2} mm"));
     }
 
     Ok(ThinOutcome::Planned(Box::new(ThinPlan {

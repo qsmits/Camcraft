@@ -55,9 +55,7 @@ pub(crate) fn draw(ui: &egui::Ui, state: &mut State, button: egui::Rect, pane: e
     use solidcraft_ui_kit::{Menu, MenuAnchor};
     let ctx = ui.ctx();
     let id = egui::Id::unique(POPUP_ID);
-    let was_open = ctx
-        .data(|d| d.get_temp::<bool>(id.with("open")))
-        .unwrap_or(false);
+    let was_open = ctx.data(|d| d.get_temp::<bool>(id.with("open"))).unwrap_or(false);
     ctx.data_mut(|d| d.insert_temp(id.with("open"), state.display_menu_open));
     if !state.display_menu_open {
         Menu::dismiss(ctx, id);
@@ -93,24 +91,12 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     // the Tools group at 1366 x 768. The current mode reads on the row.
     let modes = DisplayMode::ALL
         .iter()
-        .map(|&mode| {
-            choice(
-                &format!("{MODE_PREFIX}{}", mode.key()),
-                mode.label(),
-                mode == state.display,
-                mode.tooltip(),
-            )
-        })
+        .map(|&mode| choice(&format!("{MODE_PREFIX}{}", mode.key()), mode.label(), mode == state.display, mode.tooltip()))
         .collect();
     rows.push(Item::submenu(MODE_ID, GROUP_MODE, "", modes).key(state.display.label()));
     rows.push(Item::sep());
     rows.push(Item::heading(GROUP_LOOK_AT));
-    rows.push(armed(
-        LOOK_AT_FACE,
-        LOOK_AT_FACE,
-        state.look_at_armed,
-        "Click a face in the view. The view turns to face it.",
-    ));
+    rows.push(armed(LOOK_AT_FACE, LOOK_AT_FACE, state.look_at_armed, "Click a face in the view. The view turns to face it."));
     rows.push(armed(
         LOOK_AT_PLANE_ID,
         LOOK_AT_PLANE,
@@ -131,35 +117,15 @@ fn items(state: &State, compact: bool, nav: &[super::viewport_bar::Nav]) -> Vec<
     );
     rows.push(Item::sep());
     rows.push(Item::heading(GROUP_VIEW));
-    rows.push(switch(
-        SHOW_GRID,
-        SHOW_GRID,
-        state.show_grid,
-        "Show the ground grid below the model. The origin axes do not change it.",
-    ));
-    rows.push(switch(
-        SHOW_AXES,
-        SHOW_AXES,
-        state.show_world_axes,
-        "Show the axes of the world origin. The ground grid stays as it is.",
-    ));
+    rows.push(switch(SHOW_GRID, SHOW_GRID, state.show_grid, "Show the ground grid below the model. The origin axes do not change it."));
+    rows.push(switch(SHOW_AXES, SHOW_AXES, state.show_world_axes, "Show the axes of the world origin. The ground grid stays as it is."));
     // #6941: the projection pair is one flyout, as the display mode is, so
     // the Measure row costs the menu no height: every row still shows at
     // 1366 x 768. The current projection reads on the row.
     let persp = state.cam.projection == ProjectionMode::Perspective;
     let projections = vec![
-        choice(
-            PERSPECTIVE,
-            PERSPECTIVE,
-            persp,
-            "Far objects look smaller, as the eye sees them.",
-        ),
-        choice(
-            ORTHOGRAPHIC,
-            ORTHOGRAPHIC,
-            !persp,
-            "Parallel edges stay parallel. Sizes do not change with distance.",
-        ),
+        choice(PERSPECTIVE, PERSPECTIVE, persp, "Far objects look smaller, as the eye sees them."),
+        choice(ORTHOGRAPHIC, ORTHOGRAPHIC, !persp, "Parallel edges stay parallel. Sizes do not change with distance."),
     ];
     let now = if persp { "Perspective" } else { "Orthographic" };
     rows.push(Item::submenu(PROJECTION_ID, GROUP_PROJECTION, "", projections).key(now));
@@ -177,38 +143,22 @@ const MEASURE_ID: &str = "measure";
 pub(crate) const MEASURE_KEY: &str = "I";
 
 fn base(id: &str, label: &str, tip: &str) -> Item {
-    Item {
-        tip: Some(tip.to_owned()),
-        ..Item::action(id, label, "")
-    }
+    Item { tip: Some(tip.to_owned()), ..Item::action(id, label, "") }
 }
 
 /// A row of a choice: one radio of its group.
 fn choice(id: &str, label: &str, on: bool, tip: &str) -> Item {
-    Item {
-        radio: true,
-        checked: Some(on),
-        keep_open: true,
-        ..base(id, label, tip)
-    }
+    Item { radio: true, checked: Some(on), keep_open: true, ..base(id, label, tip) }
 }
 
 /// A row of a switch: a check box.
 fn switch(id: &str, label: &str, on: bool, tip: &str) -> Item {
-    Item {
-        checked: Some(on),
-        keep_open: true,
-        ..base(id, label, tip)
-    }
+    Item { checked: Some(on), keep_open: true, ..base(id, label, tip) }
 }
 
 /// A Look at row: checked while its pick is armed. Arming closes the menu.
 fn armed(id: &str, label: &str, on: bool, tip: &str) -> Item {
-    Item {
-        checked: Some(on),
-        keep_open: true,
-        ..base(id, label, tip)
-    }
+    Item { checked: Some(on), keep_open: true, ..base(id, label, tip) }
 }
 
 /// One row for each button kind: the button's own accessible name, its
@@ -220,11 +170,7 @@ fn nav_items(state: &State, group: &str, kinds: &[super::viewport_bar::Nav]) -> 
         .iter()
         .map(|&kind| {
             let id = format!("{NAV_PREFIX}{group}:{kind:?}");
-            Item {
-                checked: Some(is_active(state, kind)),
-                keep_open: true,
-                ..base(&id, label(kind), &tooltip(kind, state))
-            }
+            Item { checked: Some(is_active(state, kind)), keep_open: true, ..base(&id, label(kind), &tooltip(kind, state)) }
         })
         .collect()
 }
@@ -247,10 +193,7 @@ fn pick(state: &mut State, id: &str, nav: &[super::viewport_bar::Nav]) -> bool {
     if let Some(rest) = id.strip_prefix(NAV_PREFIX) {
         if let Some(kind) = nav_kind(rest, nav) {
             super::viewport_toolbar::press(state, kind);
-            return matches!(
-                kind,
-                super::viewport_bar::Nav::Move | super::viewport_bar::Nav::Rotate
-            );
+            return matches!(kind, super::viewport_bar::Nav::Move | super::viewport_bar::Nav::Rotate);
         }
         return false;
     }
@@ -311,16 +254,10 @@ mod tests {
         }
         walk(&rows, &mut seen);
         let navs: Vec<&String> = seen.iter().filter(|i| i.starts_with(NAV_PREFIX)).collect();
-        assert_eq!(
-            navs.len(),
-            super::super::viewport_bar::MENU_TOOLS.len() + nav.len()
-        );
+        assert_eq!(navs.len(), super::super::viewport_bar::MENU_TOOLS.len() + nav.len());
         for id in navs {
             let rest = id.strip_prefix(NAV_PREFIX).unwrap_or_default();
-            assert!(
-                nav_kind(rest, &nav).is_some(),
-                "{id} resolves to a button kind"
-            );
+            assert!(nav_kind(rest, &nav).is_some(), "{id} resolves to a button kind");
         }
     }
 }

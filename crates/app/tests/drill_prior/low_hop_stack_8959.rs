@@ -12,9 +12,7 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube};
@@ -27,11 +25,7 @@ use camcraft_app::verify::Warning;
 use flecs_ecs::prelude::World;
 
 fn catalog_tool(name: &str) -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("catalog")
+    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
 }
 
 fn slot(x0: f64, x1: f64, width: f64) -> OpParams {
@@ -63,14 +57,7 @@ fn slot(x0: f64, x1: f64, width: f64) -> OpParams {
 }
 
 fn hole(x: f64) -> Hole {
-    Hole {
-        xy: Point2::new(x, 0.0),
-        radius: 3.0,
-        entry_z: 10.0,
-        floor_z: 8.0,
-        through: false,
-        stepped: false,
-    }
+    Hole { xy: Point2::new(x, 0.0), radius: 3.0, entry_z: 10.0, floor_z: 8.0, through: false, stepped: false }
 }
 
 fn drill(hop: Option<f64>) -> OpParams {
@@ -99,56 +86,20 @@ fn job(stack: (f64, f64, f64), hop: Option<f64>) -> World {
     let (shank_d, shank_len, holder_d) = stack;
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let stock = StockShape::Box {
-        dx: 100.0,
-        dy: 40.0,
-        dz: 30.0,
-    };
-    history.execute(
-        &world,
-        SetStock::new(&world, stock, Default::default()).expect("stock"),
-    );
-    let shaped = Tool {
-        flute_len: 8.0,
-        shank_d,
-        shank_len,
-        holder_d,
-        holder_len: 25.0,
-        ..catalog_tool("DR-0600")
-    };
+    let stock = StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 };
+    history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
+    let shaped = Tool { flute_len: 8.0, shank_d, shank_len, holder_d, holder_len: 25.0, ..catalog_tool("DR-0600") };
     // 30 mm of flute: the holder of the mill itself stays over the block (#9000).
-    let mill = Tool {
-        flute_len: 30.0,
-        shank_d: 6.0,
-        shank_len: 30.0,
-        ..catalog_tool("EM-0600-4FL")
-    };
+    let mill = Tool { flute_len: 30.0, shank_d: 6.0, shank_len: 30.0, ..catalog_tool("EM-0600-4FL") };
     for (name, tool) in [("Mill", mill), ("Drill", shaped)] {
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
-    history.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0)),
-        ),
-    );
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-50.0, -20.0, 0.0), Point3::new(50.0, 20.0, 6.0))));
     let mut add = |name: &str, tool: &str, src: SrcRef, params: OpParams| {
-        history.execute(
-            &world,
-            CreateOperation::new(&world, name, tool, src, params)
-                .unwrap_or_else(|e| panic!("{name}: {e:?}")),
-        );
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")),
-        );
+        history.execute(&world, CreateOperation::new(&world, name, tool, src, params).unwrap_or_else(|e| panic!("{name}: {e:?}")));
+        history.execute(&world, GenerateOperation::new(&world, name).unwrap_or_else(|e| panic!("{name}: {e:?}")));
     };
-    for (name, x0, x1, width) in [
-        ("Slot1", -30.0, 30.0, 8.0),
-        ("Slot2", -31.0, -29.0, 26.0),
-        ("Slot3", 29.0, 31.0, 26.0),
-    ] {
+    for (name, x0, x1, width) in [("Slot1", -30.0, 30.0, 8.0), ("Slot2", -31.0, -29.0, 26.0), ("Slot3", 29.0, 31.0, 26.0)] {
         add(name, "Mill", SrcRef::Stock, slot(x0, x1, width));
     }
     add("Drill1", "Drill", SrcRef::Entity("part".into()), drill(hop));
@@ -160,22 +111,10 @@ fn job(stack: (f64, f64, f64), hop: Option<f64>) -> World {
 fn read(world: &World) -> (Vec<Warning>, (usize, f64), Result<(), String>) {
     let e = model::find_by_name(world, "Drill1").expect("op");
     let tp = model::toolpath_of(world, &e).expect("path");
-    let long =
-        |m: &camcraft_app::cl::Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 50.0;
-    let link = tp
-        .path
-        .moves
-        .iter()
-        .position(long)
-        .expect("a hole-to-hole rapid");
+    let long = |m: &camcraft_app::cl::Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 50.0;
+    let link = tp.path.moves.iter().position(long).expect("a hole-to-hole rapid");
     let z = tp.path.moves[link].from.z.min(tp.path.moves[link].to.z);
-    (
-        tp.warnings.clone(),
-        (link, z),
-        posting::post_setup_unwritten(world)
-            .map(|_| ())
-            .map_err(|e| format!("{e:?}")),
-    )
+    (tp.warnings.clone(), (link, z), posting::post_setup_unwritten(world).map(|_| ()).map_err(|e| format!("{e:?}")))
 }
 
 const HOLDER: (f64, f64, f64) = (6.0, 4.0, 20.0);
@@ -187,21 +126,9 @@ fn a_holder_or_a_shank_through_the_trench_walls_holds_the_post() {
     for (name, stack) in [("holder", HOLDER), ("shank", SHANK)] {
         let (warns, (link, z), posted) = read(&job(stack, Some(12.0)));
         assert_eq!(z, 12.0, "{name}: the hop rides at Retract");
-        assert_eq!(
-            warns,
-            vec![Warning::ShankHit {
-                at: link,
-                part: false,
-                point: None,
-                short_mm: 0.0
-            }],
-            "{name}"
-        );
+        assert_eq!(warns, vec![Warning::ShankHit { at: link, part: false, point: None, short_mm: 0.0 }], "{name}");
         let refusal = posted.expect_err(name);
-        assert!(
-            refusal.contains("shank/holder at move"),
-            "{name}: {refusal}"
-        );
+        assert!(refusal.contains("shank/holder at move"), "{name}: {refusal}");
     }
 }
 

@@ -36,10 +36,7 @@ fn count(program: &str, line: &str) -> usize {
 }
 
 fn at(program: &str, line: &str) -> usize {
-    program
-        .lines()
-        .position(|l| l == line)
-        .unwrap_or_else(|| panic!("{line} missing:\n{program}"))
+    program.lines().position(|l| l == line).unwrap_or_else(|| panic!("{line} missing:\n{program}"))
 }
 
 const LOAD: &str = "(MSG, LOAD T99 PROBE-4 BY HAND - NO TOOL CHANGE)";
@@ -48,21 +45,13 @@ const UNLOAD: &str = "(MSG, REMOVE T99 PROBE-4 BY HAND)";
 #[test]
 fn a_manual_probe_gets_one_load_stop_and_one_unload_stop_and_no_m6() {
     let program = post(&format!("{}{}", manual_probe(), manual_probe()));
-    assert_eq!(
-        count(&program, "T99 M6"),
-        0,
-        "no tool change for a manual tool:\n{program}"
-    );
+    assert_eq!(count(&program, "T99 M6"), 0, "no tool change for a manual tool:\n{program}");
     assert_eq!(count(&program, LOAD), 1, "{program}");
     assert_eq!(count(&program, UNLOAD), 1, "{program}");
     let lines: Vec<_> = program.lines().collect();
     let load = at(&program, LOAD);
     assert_eq!(lines[load + 1], "M0", "{program}");
-    assert_eq!(
-        lines[load - 1],
-        "M5",
-        "the spindle stops before the hand load:\n{program}"
-    );
+    assert_eq!(lines[load - 1], "M5", "the spindle stops before the hand load:\n{program}");
     // Each op still applies the probe's length offset.
     assert_eq!(count(&program, "G43 H99"), 2, "{program}");
     assert!(load < at(&program, "G43 H99"), "{program}");
@@ -100,11 +89,7 @@ fn a_manual_tool_applies_its_length_when_the_remap_does() {
     let options = json!({ "retractMode": "g28", "writeToolLength": false });
     let program = post_with(&format!("{DRILL}{}", manual_probe()), &options);
     assert_eq!(count(&program, "T4 M6"), 1, "{program}");
-    assert_eq!(
-        count(&program, "G43 H4"),
-        0,
-        "the remap applies T4's length:\n{program}"
-    );
+    assert_eq!(count(&program, "G43 H4"), 0, "the remap applies T4's length:\n{program}");
     let load = at(&program, LOAD);
     let g43 = at(&program, "G43 H99");
     assert!(load < g43, "{program}");
@@ -112,10 +97,7 @@ fn a_manual_tool_applies_its_length_when_the_remap_does() {
         .lines()
         .position(|l| l.starts_with("G38."))
         .unwrap_or_else(|| panic!("no probe move:\n{program}"));
-    assert!(
-        g43 < first_probe,
-        "the probe moves on its own length:\n{program}"
-    );
+    assert!(g43 < first_probe, "the probe moves on its own length:\n{program}");
 }
 
 #[test]

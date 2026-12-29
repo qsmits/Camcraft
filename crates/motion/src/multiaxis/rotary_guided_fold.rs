@@ -48,17 +48,9 @@ struct Fold {
 fn circle(a: Point3, b: Point3, c: Point3) -> f64 {
     let (u, w, x) = (b - a, c - b, a - c);
     let (lu, lw, lx) = (u.dot(u).sqrt(), w.dot(w).sqrt(), x.dot(x).sqrt());
-    let cr = Point3::new(
-        u.y * x.z - u.z * x.y,
-        u.z * x.x - u.x * x.z,
-        u.x * x.y - u.y * x.x,
-    );
+    let cr = Point3::new(u.y * x.z - u.z * x.y, u.z * x.x - u.x * x.z, u.x * x.y - u.y * x.x);
     let area2 = cr.dot(cr).sqrt();
-    if area2 <= 1e-12 * lu * lx {
-        f64::INFINITY
-    } else {
-        lu * lw * lx / (2.0 * area2)
-    }
+    if area2 <= 1e-12 * lu * lx { f64::INFINITY } else { lu * lw * lx / (2.0 * area2) }
 }
 
 /// The note naming the fold the family cannot finish, if any. `step`
@@ -66,13 +58,7 @@ fn circle(a: Point3, b: Point3, c: Point3) -> f64 {
 /// round the turn, so the last pass neighbours the first; an angular
 /// band's (#6466) last and first passes stand across the uncut sector
 /// and are not read as a pair.
-pub(super) fn fold_note(
-    f: &Field<'_>,
-    fam: &Family,
-    step: f64,
-    tol: f64,
-    closed: bool,
-) -> Option<String> {
+pub(super) fn fold_note(f: &Field<'_>, fam: &Family, step: f64, tol: f64, closed: bool) -> Option<String> {
     let level = f.r + f.margin;
     // What the stepover leaves on flat ground, past the ball.
     let promise = (level * level + 0.25 * step * step).sqrt() - f.r + tol;
@@ -84,14 +70,10 @@ pub(super) fn fold_note(
         for (j, c) in a.iter().enumerate() {
             let Some(c) = *c else { continue };
             let Some(o) = foot(f, b, j, c) else { continue };
-            let (Some(tc), Some(to)) = (nearest(f, c), nearest(f, o)) else {
-                continue;
-            };
+            let (Some(tc), Some(to)) = (nearest(f, c), nearest(f, o)) else { continue };
             let (mut deep, mut worst) = (0.0f64, None);
             for i in 1..SAMPLES {
-                let Some(s) = nearest(f, lerp(tc, to, i as f64 / SAMPLES as f64)) else {
-                    continue;
-                };
+                let Some(s) = nearest(f, lerp(tc, to, i as f64 / SAMPLES as f64)) else { continue };
                 let rest = (s - c).dot(s - c).min((s - o).dot(s - o)).sqrt() - f.r;
                 if rest > deep {
                     (deep, worst) = (rest, Some(s));
@@ -111,12 +93,7 @@ pub(super) fn fold_note(
             }
             let (v, th, _) = cyl_of(f.ax, f.basis, s);
             out = Some(match out {
-                None => Fold {
-                    v: (v, v),
-                    th: (th, th),
-                    radius,
-                    rest: deep,
-                },
+                None => Fold { v: (v, v), th: (th, th), radius, rest: deep },
                 Some(g) => Fold {
                     v: (g.v.0.min(v), g.v.1.max(v)),
                     th: (g.th.0.min(th), g.th.1.max(th)),

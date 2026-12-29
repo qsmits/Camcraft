@@ -28,26 +28,11 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
 }
 
 fn pocket_with_island() -> Region {
-    Region::new(vec![
-        rect(-25.0, -25.0, 25.0, 25.0),
-        rect(-8.0, -5.0, 6.0, 9.0),
-    ])
-    .expect("region")
+    Region::new(vec![rect(-25.0, -25.0, 25.0, 25.0), rect(-8.0, -5.0, 6.0, 9.0)]).expect("region")
 }
 
-fn params(
-    carried: f64,
-    stepdown: f64,
-    entry: Entry3D,
-    transition: Option<Entry3D>,
-    lead: f64,
-) -> ContourParams {
-    let mut links = Links {
-        level: Link::Clearance,
-        pass: Link::KeepDown,
-        transition,
-        ..Links::PLANAR
-    };
+fn params(carried: f64, stepdown: f64, entry: Entry3D, transition: Option<Entry3D>, lead: f64) -> ContourParams {
+    let mut links = Links { level: Link::Clearance, pass: Link::KeepDown, transition, ..Links::PLANAR };
     links.approach.plunge_height = 2.0;
     links.approach.stock_top = Some(carried);
     links.approach.material_top = Some(carried);
@@ -83,10 +68,7 @@ fn params(
 /// `top_z` against the stock left by all earlier moves (0.5 mm height grid).
 fn deepest_below_top(p: &ContourParams) -> (usize, f64, bool) {
     let tp = contour(&pocket_with_island(), p).expect("contour");
-    let refused = tp
-        .notes
-        .iter()
-        .any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL));
+    let refused = tp.notes.iter().any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL));
     let (at, deep) = deepest(&tp, p, 30.0);
     (at, deep, refused)
 }
@@ -107,11 +89,7 @@ fn deepest(tp: &Toolpath, p: &ContourParams, half: f64) -> (usize, f64) {
             let steps = (len / PITCH).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let t = s as f64 / steps as f64;
-                let (cx, cy, cz) = (
-                    a.x + (b.x - a.x) * t,
-                    a.y + (b.y - a.y) * t,
-                    a.z + (b.z - a.z) * t,
-                );
+                let (cx, cy, cz) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
                 let (i0, i1, j0, j1) = (idx(cx - r), idx(cx + r), idx(cy - r), idx(cy + r));
                 let mut deep = 0.0_f64;
                 for j in j0..=j1 {
@@ -138,10 +116,7 @@ fn cut_above_requires_proof_on_the_second_level_under_carried_stock() {
     let (a, e) = (Point2::new(0.1, -22.0), Point2::new(-7.9, -8.0));
     for (carried, stepdown) in [(5.0, 2.0), (1.0, 3.0)] {
         let p = params(carried, stepdown, Entry3D::Ramp, None, 0.1);
-        assert!(
-            cut_above(&p, &[], a, e, 0.0),
-            "carried {carried}, step {stepdown}: Top Z is the first level"
-        );
+        assert!(cut_above(&p, &[], a, e, 0.0), "carried {carried}, step {stepdown}: Top Z is the first level");
         assert!(
             !cut_above(&p, &[], a, e, -stepdown),
             "carried {carried}, step {stepdown}: second level must require proof from the level above"
@@ -178,42 +153,22 @@ fn cut_above_reads_the_top_of_the_raw_stock_by_each_value_that_states_it() {
     for (stock_top, material_top) in [(Some(1.0), Some(1.0)), (Some(1.0), None)] {
         let mut p = params(1.0, 3.0, Entry3D::Ramp, None, 0.1);
         (p.links.approach.stock_top, p.links.approach.material_top) = (stock_top, material_top);
-        assert!(
-            cut_above(&p, &[], a, e, -2.0),
-            "{stock_top:?} {material_top:?}: 3 mm of stock"
-        );
-        assert!(
-            !cut_above(&p, &[], a, e, -2.01),
-            "{stock_top:?} {material_top:?}: 3.01 mm of stock"
-        );
+        assert!(cut_above(&p, &[], a, e, -2.0), "{stock_top:?} {material_top:?}: 3 mm of stock");
+        assert!(!cut_above(&p, &[], a, e, -2.01), "{stock_top:?} {material_top:?}: 3.01 mm of stock");
     }
     // The higher value counts: 5 mm carried, one of the two values low or not there.
-    for (stock_top, material_top) in [
-        (Some(5.0), None),
-        (Some(5.0), Some(0.5)),
-        (Some(0.5), Some(5.0)),
-    ] {
+    for (stock_top, material_top) in [(Some(5.0), None), (Some(5.0), Some(0.5)), (Some(0.5), Some(5.0))] {
         let mut p = params(5.0, 3.0, Entry3D::Ramp, None, 0.1);
         (p.links.approach.stock_top, p.links.approach.material_top) = (stock_top, material_top);
-        assert!(
-            !cut_above(&p, &[], a, e, -2.0),
-            "{stock_top:?} {material_top:?}: 7 mm of stock"
-        );
+        assert!(!cut_above(&p, &[], a, e, -2.0), "{stock_top:?} {material_top:?}: 7 mm of stock");
     }
 }
 
 /// A square stem (half side `h`, Z 0 to 15) on a square foot (to Z 10) at `c`.
 fn stem_on_foot(c: (f64, f64), h: f64, foot: f64) -> Vec<Triangle> {
-    let sq = |h: f64, z: f64| {
-        [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point3::new(c.0 + x, c.1 + y, z))
-    };
+    let sq = |h: f64, z: f64| [(-h, -h), (h, -h), (h, h), (-h, h)].map(|(x, y)| Point3::new(c.0 + x, c.1 + y, z));
     let mut f = Vec::new();
-    let mut quad = |q: [Point3; 4]| {
-        f.extend([
-            Triangle::new(q[0], q[1], q[2]),
-            Triangle::new(q[0], q[2], q[3]),
-        ])
-    };
+    let mut quad = |q: [Point3; 4]| f.extend([Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])]);
     let (b, ledge, neck, top) = (sq(foot, 0.0), sq(foot, 10.0), sq(h, 10.0), sq(h, 15.0));
     quad([b[0], b[3], b[2], b[1]]);
     for (lo, hi) in [(b, ledge), (ledge, neck), (neck, top)] {
@@ -233,8 +188,7 @@ fn keep_down_links_the_rings_that_a_whole_model_starts_one_stepdown_under_the_st
     let bodies = [0..n, n..facets.len()];
     let top = slice(&facets, 15.0 - 1e-3).expect("section");
     let mut p = params(2.0, 3.0, Entry3D::Plunge, None, 2.0);
-    (p.side, p.top_z, p.bottom_z, p.clearance_z, p.retract_z) =
-        (Side::Outside, 15.0, 0.0, 30.0, 20.0);
+    (p.side, p.top_z, p.bottom_z, p.clearance_z, p.retract_z) = (Side::Outside, 15.0, 0.0, 30.0, 20.0);
     (p.links.approach.stock_top, p.links.approach.material_top) = (Some(17.0), Some(17.0));
     let tp = contour_whole_bodies(&top, &facets, &bodies, &p).expect("no refusal");
     // The link crosses the gap between the feet (X -20 to -10) at Z 14.
@@ -250,10 +204,7 @@ fn keep_down_links_the_rings_that_a_whole_model_starts_one_stepdown_under_the_st
     };
     assert!(link(14.0), "the link at Z 14 stays down");
     let (at, deep) = deepest(&tp, &p, 50.0);
-    assert!(
-        deep <= p.stepdown + 0.05,
-        "move {at} cuts {deep:.3} mm deep"
-    );
+    assert!(deep <= p.stepdown + 0.05, "move {at} cuts {deep:.3} mm deep");
 }
 
 #[test]
@@ -263,56 +214,28 @@ fn a_lifted_link_crosses_over_stock_that_stock_top_alone_states() {
     let (a, e2) = (Point2::new(0.0, -22.0), Point2::new(-8.0, -8.0));
     let rapids = |material_top: Option<f64>, tilted: bool| {
         let mut p = params(5.0, 2.0, Entry3D::Ramp, None, 0.1);
-        (
-            p.links.approach.material_top,
-            p.links.approach.rapid_at_stock_cap,
-        ) = (material_top, tilted);
+        (p.links.approach.material_top, p.links.approach.rapid_at_stock_cap) = (material_top, tilted);
         let mut b = PathBuilder::new(Point3::new(e2.x, e2.y, p.clearance_z));
         b.push(MoveKind::Feed, Point3::new(e2.x, e2.y, 0.0), Some(p.feed));
         b.push(MoveKind::Feed, Point3::new(a.x, a.y, 0.0), Some(p.feed));
         b.push(MoveKind::Feed, Point3::new(a.x, a.y, -2.0), Some(p.feed));
         assert!(lifted_dive(&mut b, &p, e2, -2.0, 1.0, None, None));
-        assert!(
-            !b.notes()
-                .iter()
-                .any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL)),
-            "the column is open"
-        );
+        assert!(!b.notes().iter().any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL)), "the column is open");
         let of = |across: bool| {
-            let is = move |m: &&crate::cl::Move| {
-                m.kind == MoveKind::Rapid && ((m.from.x - m.to.x).abs() > 1e-6) == across
-            };
-            b.moves()
-                .iter()
-                .filter(is)
-                .map(|m| m.from.z.min(m.to.z))
-                .fold(f64::INFINITY, f64::min)
+            let is = move |m: &&crate::cl::Move| m.kind == MoveKind::Rapid && ((m.from.x - m.to.x).abs() > 1e-6) == across;
+            b.moves().iter().filter(is).map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min)
         };
-        let fed = b
-            .moves()
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .map(|m| m.to.z)
-            .fold(f64::NEG_INFINITY, f64::max);
+        let fed = b.moves().iter().filter(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).fold(f64::NEG_INFINITY, f64::max);
         (of(true), of(false), fed)
     };
     // Plunge height 2: over the stock by that much. The rapid down ends under
     // the stock top, so the application reads the stock there (#1559).
     let (across, down, _) = rapids(None, false);
-    assert!(
-        (across - 7.0).abs() < 1e-9 && down < 5.0,
-        "across at {across}, down to {down}"
-    );
+    assert!((across - 7.0).abs() < 1e-9 && down < 5.0, "across at {across}, down to {down}");
     // Both values: as before, a feed up to the retract plane and a rapid from there.
     let (across, _, fed) = rapids(Some(5.0), false);
-    assert!(
-        (across - 7.0).abs() < 1e-9 && fed == 1.0,
-        "across at {across}, fed up to {fed}"
-    );
+    assert!((across - 7.0).abs() < 1e-9 && fed == 1.0, "across at {across}, fed up to {fed}");
     // A tilted frame does not plan again: its rapid down stops over the stock.
     let (across, down, _) = rapids(None, true);
-    assert!(
-        (across - 7.0).abs() < 1e-9 && down >= 5.0,
-        "tilted: across at {across}, down to {down}"
-    );
+    assert!((across - 7.0).abs() < 1e-9 && down >= 5.0, "tilted: across at {across}, down to {down}");
 }

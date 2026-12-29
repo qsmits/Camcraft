@@ -8,8 +8,8 @@
 use super::guide_kit::{center, circle, marks, pocket, rect, segs};
 use camcraft_pathkernel::guide::rings::{NO_RING, WALL_STRIP_UNCUT};
 use camcraft_pathkernel::guide::{
-    GuideChoice, GuidePlanner, GuideSet, MarkKind, RingPlanner, RingRef, RingsChoice, RowPlanner,
-    RowsChoice, STEP_ABOVE_DIAMETER,
+    GuideChoice, GuidePlanner, GuideSet, MarkKind, RingPlanner, RingRef, RingsChoice, RowPlanner, RowsChoice,
+    STEP_ABOVE_DIAMETER,
 };
 use camcraft_pathkernel::{KernelRegion, Point2, Region, Verdict};
 
@@ -47,10 +47,7 @@ fn holds(r: &KernelRegion, v: &Verdict<GuideSet>, rad: f64, what: &str) {
         }
         Verdict::Incomplete { gaps, .. } => {
             let named: f64 = gaps.list().iter().map(|g| g.area_mm2()).sum();
-            assert!(
-                named > LIMIT,
-                "{what}: incomplete with only {named:.3} mm2 named"
-            );
+            assert!(named > LIMIT, "{what}: incomplete with only {named:.3} mm2 named");
         }
         Verdict::Refused(e) => panic!("{what}: a refused verdict in place of an error: {e}"),
     }
@@ -61,14 +58,7 @@ fn holds(r: &KernelRegion, v: &Verdict<GuideSet>, rad: f64, what: &str) {
 fn shapes(rad: f64) -> [(&'static str, KernelRegion); 2] {
     [
         ("disc", pocket(circle(0.0, 0.0, 20.0, 256), vec![], rad)),
-        (
-            "island",
-            pocket(
-                rect(0.0, 0.0, 60.0, 40.0),
-                vec![circle(30.0, 20.0, 8.0, 128)],
-                rad,
-            ),
-        ),
+        ("island", pocket(rect(0.0, 0.0, 60.0, 40.0), vec![circle(30.0, 20.0, 8.0, 128)], rad)),
     ]
 }
 
@@ -78,25 +68,14 @@ fn a_first_offset_above_the_tool_radius_is_refused_not_left_uncut() {
     // Before the fix the verdict was done with about 201 mm2 uncut.
     let r = pocket(circle(0.0, 0.0, 20.0, 256), vec![], 3.0);
     let g = GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, 5.0, 2.0, None, None).unwrap());
-    assert_eq!(
-        RingPlanner.guide(&r, &g, TOL).unwrap_err().reason(),
-        WALL_STRIP_UNCUT
-    );
+    assert_eq!(RingPlanner.guide(&r, &g, TOL).unwrap_err().reason(), WALL_STRIP_UNCUT);
     // With a ring count the choice asks for rings, not a cleared area: done,
     // and the uncut area is named in a note.
-    let g =
-        GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, 5.0, 2.0, None, Some(2)).unwrap());
+    let g = GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, 5.0, 2.0, None, Some(2)).unwrap());
     let v = RingPlanner.guide(&r, &g, TOL).unwrap();
-    let Verdict::Done { notes, out, .. } = &v else {
-        panic!("done: {v:?}")
-    };
+    let Verdict::Done { notes, out, .. } = &v else { panic!("done: {v:?}") };
     assert_eq!(out.curves().len(), 2);
-    assert!(
-        notes
-            .iter()
-            .any(|n| n.text().contains("uncut, as the choice asks")),
-        "{notes:?}"
-    );
+    assert!(notes.iter().any(|n| n.text().contains("uncut, as the choice asks")), "{notes:?}");
 }
 
 /// The ring grid on one shape and one reference: tool radius, first offset
@@ -109,8 +88,7 @@ fn ring_grid(shape: usize, reference: RingRef) {
         for d0 in [0.0, 0.5 * rad, rad, 1.5 * rad] {
             for step in [0.5 * rad, rad, 1.5 * rad, 2.0 * rad] {
                 let what = format!("{name} r {rad} {reference:?} first {d0} step {step}");
-                let g =
-                    GuideChoice::Rings(RingsChoice::new(reference, d0, step, None, None).unwrap());
+                let g = GuideChoice::Rings(RingsChoice::new(reference, d0, step, None, None).unwrap());
                 match RingPlanner.guide(r, &g, TOL) {
                     Ok(v) => holds(r, &v, rad, &what),
                     Err(e) => {
@@ -150,8 +128,7 @@ fn done_rows_leave_at_most_the_limit_uncut_for_each_choice() {
             for angle in [0.0, 30.0, 90.0] {
                 for step in [0.5 * rad, rad, 2.0 * rad] {
                     for closing in [false, true] {
-                        let what =
-                            format!("{name} r {rad} angle {angle} step {step} closing {closing}");
+                        let what = format!("{name} r {rad} angle {angle} step {step} closing {closing}");
                         let g = GuideChoice::Rows(RowsChoice::new(angle, step, closing).unwrap());
                         holds(&r, &RowPlanner.guide(&r, &g, TOL).unwrap(), rad, &what);
                     }
@@ -164,49 +141,22 @@ fn done_rows_leave_at_most_the_limit_uncut_for_each_choice() {
 #[test]
 fn the_guard_refusals_stay_named() {
     let r = pocket(circle(0.0, 0.0, 20.0, 256), vec![], 3.0);
-    let rings = |d0: f64, step: f64| {
-        GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, d0, step, None, Some(1)).unwrap())
-    };
-    assert_eq!(
-        RingPlanner
-            .guide(&r, &rings(18.0, 2.0), TOL)
-            .unwrap_err()
-            .reason(),
-        NO_RING
-    );
-    assert_eq!(
-        RingPlanner
-            .guide(&r, &rings(0.0, 7.0), TOL)
-            .unwrap_err()
-            .reason(),
-        STEP_ABOVE_DIAMETER
-    );
+    let rings = |d0: f64, step: f64| GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, d0, step, None, Some(1)).unwrap());
+    assert_eq!(RingPlanner.guide(&r, &rings(18.0, 2.0), TOL).unwrap_err().reason(), NO_RING);
+    assert_eq!(RingPlanner.guide(&r, &rings(0.0, 7.0), TOL).unwrap_err().reason(), STEP_ABOVE_DIAMETER);
 }
 
 #[test]
 fn the_closing_ring_of_rows_runs_round_each_island_too() {
-    let r = pocket(
-        rect(0.0, 0.0, 60.0, 40.0),
-        vec![circle(30.0, 20.0, 8.0, 128)],
-        3.0,
-    );
-    let v = RowPlanner
-        .guide(
-            &r,
-            &GuideChoice::Rows(RowsChoice::new(0.0, 4.0, true).unwrap()),
-            TOL,
-        )
-        .unwrap();
+    let r = pocket(rect(0.0, 0.0, 60.0, 40.0), vec![circle(30.0, 20.0, 8.0, 128)], 3.0);
+    let v = RowPlanner.guide(&r, &GuideChoice::Rows(RowsChoice::new(0.0, 4.0, true).unwrap()), TOL).unwrap();
     let set = v.out().unwrap();
     let closing = marks(set, MarkKind::Closing);
     // One closing ring on the outer wall and one round the island (radius
     // 8 + 3): each loop of the centre area is a closing ring.
     assert_eq!(closing.len(), 2);
     let round_island = closing.iter().filter(|m| {
-        set.curves()[m.curve()]
-            .pts()
-            .iter()
-            .all(|q| ((q.at().x - 30.0).hypot(q.at().y - 20.0) - 11.0).abs() < 0.01)
+        set.curves()[m.curve()].pts().iter().all(|q| ((q.at().x - 30.0).hypot(q.at().y - 20.0) - 11.0).abs() < 0.01)
     });
     assert_eq!(round_island.count(), 1);
 }

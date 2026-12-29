@@ -11,7 +11,9 @@ use camcraft_post::post::options::{self, OptionValue};
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use crate::commands::{Command, CommandError, SetPostOptions, SetProgramInfo, SetSetupPostOptions};
+use crate::commands::{
+    Command, CommandError, SetPostOptions, SetProgramInfo, SetSetupPostOptions,
+};
 use crate::model;
 use crate::posting;
 use crate::schema::{PostOptions, PostRef, PostScriptOptions, ProgramInfo, SetupDef};
@@ -80,10 +82,7 @@ impl SetPostScriptOptions {
         })
     }
 
-    fn new_if_changed(
-        world: &World,
-        mut next: PostScriptOptions,
-    ) -> Result<Option<Self>, CommandError> {
+    fn new_if_changed(world: &World, mut next: PostScriptOptions) -> Result<Option<Self>, CommandError> {
         next.normalize();
         validate_post_map(&next).map_err(CommandError::Invalid)?;
         let prev = setup_post_options::script_document(world);
@@ -167,9 +166,7 @@ impl SetSetupPostScriptOptions {
         if prev == next {
             return Err(CommandError::Invalid(match &next {
                 Some(_) => format!("setup '{setup}' already has those post script options"),
-                None => {
-                    format!("setup '{setup}' already follows the document's post script options")
-                }
+                None => format!("setup '{setup}' already follows the document's post script options"),
             }));
         }
         Ok(Self {
@@ -277,8 +274,7 @@ impl SetPostSettings {
                         setup_options = Some(SetSetupPostOptions::new(world, name, None)?);
                     }
                     if setup_post_options::script_own(world, Some(name)).is_some() {
-                        setup_script =
-                            Some(SetSetupPostScriptOptions::for_setup(world, name, None)?);
+                        setup_script = Some(SetSetupPostScriptOptions::for_setup(world, name, None)?);
                     }
                 } else {
                     if let Some(opts) = edit.post_options
@@ -287,13 +283,9 @@ impl SetPostSettings {
                         setup_options = Some(SetSetupPostOptions::new(world, name, Some(opts))?);
                     }
                     if let Some(map) = edit.script_replace {
-                        if setup_post_options::script_own(world, Some(name)).as_ref() != Some(&map)
-                        {
-                            setup_script = Some(SetSetupPostScriptOptions::for_setup(
-                                world,
-                                name,
-                                Some(map),
-                            )?);
+                        if setup_post_options::script_own(world, Some(name)).as_ref() != Some(&map) {
+                            setup_script =
+                                Some(SetSetupPostScriptOptions::for_setup(world, name, Some(map))?);
                         }
                     } else if let (Some(post), Some(ov)) =
                         (&edit.script_post, edit.script_overrides)
@@ -302,7 +294,8 @@ impl SetPostSettings {
                         let mut next = setup_post_options::script_of(world, Some(name));
                         next.set_for_post(&setup_post_options::post_key(post), ov);
                         next.normalize();
-                        if setup_post_options::script_own(world, Some(name)).as_ref() != Some(&next)
+                        if setup_post_options::script_own(world, Some(name)).as_ref()
+                            != Some(&next)
                         {
                             setup_script = Some(SetSetupPostScriptOptions::for_setup(
                                 world,

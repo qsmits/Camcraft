@@ -38,10 +38,7 @@ fn seg_seg(a: Point2, b: Point2, c: Point2, d: Point2) -> f64 {
         return 0.0;
     }
     let pd = |p: Point2, a: Point2, b: Point2| foot(p, a, b).1;
-    pd(a, c, d)
-        .min(pd(b, c, d))
-        .min(pd(c, a, b))
-        .min(pd(d, a, b))
+    pd(a, c, d).min(pd(b, c, d)).min(pd(c, a, b)).min(pd(d, a, b))
 }
 
 /// The unclamped parameter of `p`'s foot on ab and the clamped distance.
@@ -131,19 +128,10 @@ pub fn join_open_runs(runs: Vec<Vec<Point2>>) -> Result<Vec<Vec<Point2>>, Bounda
     let kept: Vec<Vec<Point2>> = valid
         .iter()
         .enumerate()
-        .filter(|(i, _)| {
-            !seen
-                .iter()
-                .enumerate()
-                .any(|(j, big)| j != *i && holds_stretch(big, &seen[*i]))
-        })
+        .filter(|(i, _)| !seen.iter().enumerate().any(|(j, big)| j != *i && holds_stretch(big, &seen[*i])))
         .map(|(_, pts)| pts.clone())
         .collect();
-    let mut out = if kept.len() > 1 {
-        group_runs(kept)
-    } else {
-        kept
-    };
+    let mut out = if kept.len() > 1 { group_runs(kept) } else { kept };
     for c in &out {
         if let (Some(a), Some(b)) = (c.first(), c.last())
             && c.len() > 2
@@ -167,16 +155,12 @@ fn holds_stretch(big: &[(i64, i64)], small: &[(i64, i64)]) -> bool {
         return false;
     }
     let rev: Vec<(i64, i64)> = small.iter().rev().copied().collect();
-    big.windows(small.len())
-        .any(|w| w == small || w == rev.as_slice())
+    big.windows(small.len()).any(|w| w == small || w == rev.as_slice())
 }
 
 /// Whether two polylines touch or cross anywhere.
 fn chains_touch(a: &[Point2], b: &[Point2]) -> bool {
-    a.windows(2).any(|s| {
-        b.windows(2)
-            .any(|q| seg_seg(s[0], s[1], q[0], q[1]) <= TOUCH)
-    })
+    a.windows(2).any(|s| b.windows(2).any(|q| seg_seg(s[0], s[1], q[0], q[1]) <= TOUCH))
 }
 
 /// The refusal for chains that touch or cross: which side of either lies
@@ -221,11 +205,7 @@ pub fn sides_of_chains(
         }
         let keep_left = in_l > in_r;
         if i == 0 {
-            turn = snap_turn(if keep_left {
-                std::f64::consts::PI - theta
-            } else {
-                -theta
-            });
+            turn = snap_turn(if keep_left { std::f64::consts::PI - theta } else { -theta });
         }
         between = between.intersect(if keep_left { &left } else { &right })?;
     }
@@ -244,9 +224,7 @@ mod tests {
 
     fn square(h: f64) -> Region {
         let ring = vec![p(-h, -h), p(h, -h), p(h, h), p(-h, h)];
-        Loop::new(ring)
-            .and_then(|l| Region::new(vec![l]))
-            .unwrap_or_else(|_| Region::empty())
+        Loop::new(ring).and_then(|l| Region::new(vec![l])).unwrap_or_else(|_| Region::empty())
     }
 
     #[test]
@@ -259,63 +237,32 @@ mod tests {
         ];
         let chains = group_runs(runs);
         assert_eq!(chains.len(), 2, "{chains:?}");
-        assert!(
-            touching_refusal(&chains).is_none(),
-            "parallel chains stay apart"
-        );
+        assert!(touching_refusal(&chains).is_none(), "parallel chains stay apart");
         // A run that meets a chain mid-way (a T) is a second chain that touches it.
-        let t = group_runs(vec![
-            vec![p(0.0, 0.0), p(10.0, 0.0)],
-            vec![p(5.0, 0.0), p(5.0, 8.0)],
-        ]);
+        let t = group_runs(vec![vec![p(0.0, 0.0), p(10.0, 0.0)], vec![p(5.0, 0.0), p(5.0, 8.0)]]);
         assert_eq!(t.len(), 2);
-        let why = touching_refusal(&t)
-            .map(|e| e.to_string())
-            .unwrap_or_default();
+        let why = touching_refusal(&t).map(|e| e.to_string()).unwrap_or_default();
         assert!(why.contains("chains 1 and 2 touch or cross"), "{why}");
         // Two chains that cross.
-        let x = vec![
-            vec![p(-5.0, 0.0), p(5.0, 0.0)],
-            vec![p(0.0, -5.0), p(0.0, 5.0)],
-        ];
-        assert!(
-            touching_refusal(&x).is_some(),
-            "crossing chains are refused"
-        );
+        let x = vec![vec![p(-5.0, 0.0), p(5.0, 0.0)], vec![p(0.0, -5.0), p(0.0, 5.0)]];
+        assert!(touching_refusal(&x).is_some(), "crossing chains are refused");
     }
 
     #[test]
     fn the_area_lies_between_the_chains_and_a_tie_is_refused() {
         let (reach, base) = (square(30.0), square(10.0));
-        let chains = vec![
-            vec![p(-10.0, 10.0), p(10.0, 10.0)],
-            vec![p(-10.0, -10.0), p(10.0, -10.0)],
-        ];
-        let (between, beyond, _) =
-            sides_of_chains(&chains, &reach, &base).unwrap_or_else(|e| panic!("{e}"));
+        let chains = vec![vec![p(-10.0, 10.0), p(10.0, 10.0)], vec![p(-10.0, -10.0), p(10.0, -10.0)]];
+        let (between, beyond, _) = sides_of_chains(&chains, &reach, &base).unwrap_or_else(|e| panic!("{e}"));
         assert!(
             (between.area().abs() - 60.0 * 20.0).abs() < 1.0,
             "the strip across the reach: {}",
             between.area()
         );
-        assert!(
-            (beyond.area().abs() - 60.0 * 40.0).abs() < 1.0,
-            "{}",
-            beyond.area()
-        );
+        assert!((beyond.area().abs() - 60.0 * 40.0).abs() < 1.0, "{}", beyond.area());
         // A chain through the middle of the area: which side is between is a guess.
-        let mid = vec![
-            vec![p(-10.0, 10.0), p(10.0, 10.0)],
-            vec![p(-10.0, 0.0), p(10.0, 0.0)],
-        ];
-        let why = sides_of_chains(&mid, &reach, &base)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
-        assert!(
-            why.contains("open chain 2 of 2 has the operation's area evenly on both sides"),
-            "{why}"
-        );
+        let mid = vec![vec![p(-10.0, 10.0), p(10.0, 10.0)], vec![p(-10.0, 0.0), p(10.0, 0.0)]];
+        let why = sides_of_chains(&mid, &reach, &base).err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(why.contains("open chain 2 of 2 has the operation's area evenly on both sides"), "{why}");
     }
 
     #[test]
@@ -351,15 +298,8 @@ mod tests {
         // either way round and before or after the chain. Welded on, it
         // would make the cutter retrace it.
         let chain = vec![p(0.0, 0.0), p(10.0, 0.0), p(10.0, 5.0), p(20.0, 5.0)];
-        for edge in [
-            vec![p(10.0, 0.0), p(0.0, 0.0)],
-            vec![p(0.0, 0.0), p(10.0, 0.0)],
-            vec![p(10.0, 5.0), p(10.0, 0.0)],
-        ] {
-            for runs in [
-                vec![edge.clone(), chain.clone()],
-                vec![chain.clone(), edge.clone()],
-            ] {
+        for edge in [vec![p(10.0, 0.0), p(0.0, 0.0)], vec![p(0.0, 0.0), p(10.0, 0.0)], vec![p(10.0, 5.0), p(10.0, 0.0)]] {
+            for runs in [vec![edge.clone(), chain.clone()], vec![chain.clone(), edge.clone()]] {
                 let out = join_open_runs(runs).unwrap_or_else(|e| panic!("{e}"));
                 assert_eq!(out, vec![chain.clone()], "edge {edge:?}");
             }
@@ -380,20 +320,14 @@ mod tests {
             vec![p(10.0, 10.0), p(0.0, 0.0)],
             vec![p(10.0, 0.0), p(10.0, 10.0)],
         ];
-        let why = join_open_runs(runs)
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default();
+        let why = join_open_runs(runs).err().map(|e| e.to_string()).unwrap_or_default();
         assert_eq!(
             why,
             "the picked open runs join end to end into a closed ring at (10.000, 10.000) - a ring is not cut as an \
              open run; pick the ring's face or its closed chain instead"
         );
         // The same runs with one left out stay one open chain.
-        let open = vec![
-            vec![p(0.0, 0.0), p(10.0, 0.0)],
-            vec![p(10.0, 0.0), p(10.0, 10.0)],
-        ];
+        let open = vec![vec![p(0.0, 0.0), p(10.0, 0.0)], vec![p(10.0, 0.0), p(10.0, 10.0)]];
         assert_eq!(join_open_runs(open).map(|c| c.len()).ok(), Some(1));
     }
 }

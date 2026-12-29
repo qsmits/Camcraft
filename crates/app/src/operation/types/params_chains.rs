@@ -13,9 +13,7 @@ impl OpParams {
     #[must_use]
     pub fn chain_overrides(&self) -> &[super::super::sel::ChainOverride] {
         match self {
-            OpParams::Contour {
-                chain_overrides, ..
-            } => chain_overrides,
+            OpParams::Contour { chain_overrides, .. } => chain_overrides,
             OpParams::PlasmaProfile(op) => &op.chain_overrides,
             _ => &[],
         }
@@ -24,9 +22,7 @@ impl OpParams {
     /// Mutable access to per-chain overrides on `Contour` and `PlasmaProfile`.
     pub fn chain_overrides_mut(&mut self) -> Option<&mut Vec<super::super::sel::ChainOverride>> {
         match self {
-            OpParams::Contour {
-                chain_overrides, ..
-            } => Some(chain_overrides),
+            OpParams::Contour { chain_overrides, .. } => Some(chain_overrides),
             OpParams::PlasmaProfile(op) => Some(&mut op.chain_overrides),
             _ => None,
         }

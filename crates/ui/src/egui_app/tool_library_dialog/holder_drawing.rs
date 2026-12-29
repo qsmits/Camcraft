@@ -59,13 +59,7 @@ struct Inks {
 impl Inks {
     fn current() -> Self {
         let t = crate::egui_app::theme::current();
-        Self {
-            axis: t.tool_axis,
-            body: t.tool_body,
-            edge: t.tool_edge,
-            dim: t.tool_dim,
-            note: t.tool_note,
-        }
+        Self { axis: t.tool_axis, body: t.tool_body, edge: t.tool_edge, dim: t.tool_dim, note: t.tool_note }
     }
 }
 
@@ -92,24 +86,10 @@ pub(crate) fn largest_d(e: &HolderEntry) -> f64 {
 }
 
 /// Holder `e` (shank range `clamps`, mm) to scale in a `size` area.
-pub(crate) fn outline(
-    ui: &mut Ui,
-    e: &HolderEntry,
-    clamps: (f64, f64),
-    size: Vec2,
-    u: Unit,
-    dims: bool,
-) {
+pub(crate) fn outline(ui: &mut Ui, e: &HolderEntry, clamps: (f64, f64), size: Vec2, u: Unit, dims: bool) {
     let (resp, painter) = ui.allocate_painter(size, Sense::hover());
     painter.rect_filled(resp.rect, 4.0, tool_ground());
-    let key = Key {
-        entry: *e,
-        clamps,
-        rect: resp.rect,
-        unit: u,
-        dims,
-        inks: Inks::current(),
-    };
+    let key = Key { entry: *e, clamps, rect: resp.rect, unit: u, dims, inks: Inks::current() };
     let d = KEPT.with(|k| {
         let mut k = k.borrow_mut();
         if let Some((kk, d)) = k.as_ref()
@@ -128,31 +108,13 @@ pub(crate) fn outline(
     }
 }
 
-fn build(
-    e: &HolderEntry,
-    clamps: (f64, f64),
-    rect: Rect,
-    u: Unit,
-    dims: bool,
-    inks: Inks,
-) -> Drawing {
-    let mut d = Drawing {
-        shapes: Vec::new(),
-        labels: Vec::new(),
-    };
+fn build(e: &HolderEntry, clamps: (f64, f64), rect: Rect, u: Unit, dims: bool, inks: Inks) -> Drawing {
+    let mut d = Drawing { shapes: Vec::new(), labels: Vec::new() };
     let Ok(points) = e.points(0.0, e.gauge_len) else {
-        d.labels.push((
-            rect.center(),
-            Align2::CENTER_CENTER,
-            "no outline".to_owned(),
-        ));
+        d.labels.push((rect.center(), Align2::CENTER_CENTER, "no outline".to_owned()));
         return d;
     };
-    let pts: Vec<(f64, f64)> = points
-        .iter()
-        .map(|p| (p.z, p.r))
-        .filter(|(z, r)| z.is_finite() && r.is_finite())
-        .collect();
+    let pts: Vec<(f64, f64)> = points.iter().map(|p| (p.z, p.r)).filter(|(z, r)| z.is_finite() && r.is_finite()).collect();
     let r_max = pts.iter().map(|p| p.1).fold(0.0f64, f64::max);
     let z_max = pts.iter().map(|p| p.0).fold(0.0f64, f64::max);
     if r_max <= 0.0 || z_max <= 0.0 {
@@ -164,90 +126,42 @@ fn build(
     let (top, bottom) = (z_max * (1.0 + NOSE_BOX), -z_max * SHANK);
     let inner = Rect::from_min_max(
         Pos2::new(rect.left() + LABEL_L, rect.top() + 12.0),
-        Pos2::new(
-            (rect.right() - LABEL_R).max(rect.left() + LABEL_L + 40.0),
-            (rect.bottom() - 26.0).max(rect.top() + 52.0),
-        ),
+        Pos2::new((rect.right() - LABEL_R).max(rect.left() + LABEL_L + 40.0), (rect.bottom() - 26.0).max(rect.top() + 52.0)),
     );
-    let scale = (inner.width() / (2.0 * r_box as f32))
-        .min(inner.height() / (top - bottom) as f32)
-        .max(f32::EPSILON);
+    let scale = (inner.width() / (2.0 * r_box as f32)).min(inner.height() / (top - bottom) as f32).max(f32::EPSILON);
     let axis = inner.center().x;
     let base = inner.bottom() + bottom as f32 * scale;
     let at = |z: f64, r: f64| Pos2::new(axis + r as f32 * scale, base - z as f32 * scale);
     d.shapes.push(Shape::line_segment(
-        [
-            Pos2::new(axis, rect.top() + 4.0),
-            Pos2::new(axis, rect.bottom() - 4.0),
-        ],
+        [Pos2::new(axis, rect.top() + 4.0), Pos2::new(axis, rect.bottom() - 4.0)],
         Stroke::new(1.0, inks.axis),
     ));
     for w in pts.windows(2) {
         let ((z0, r0), (z1, r1)) = (w[0], w[1]);
         if z1 > z0 {
-            d.shapes.push(Shape::convex_polygon(
-                vec![at(z0, -r0), at(z0, r0), at(z1, r1), at(z1, -r1)],
-                inks.body,
-                Stroke::NONE,
-            ));
+            d.shapes.push(Shape::convex_polygon(vec![at(z0, -r0), at(z0, r0), at(z1, r1), at(z1, -r1)], inks.body, Stroke::NONE));
         }
     }
     let mut edge: Vec<Pos2> = pts.iter().map(|&(z, r)| at(z, r)).collect();
-    edge.extend(
-        pts.iter()
-            .filter(|p| p.1 > 0.0)
-            .rev()
-            .map(|&(z, r)| at(z, -r)),
-    );
-    d.shapes
-        .push(Shape::closed_line(edge, Stroke::new(1.0, inks.edge)));
+    edge.extend(pts.iter().filter(|p| p.1 > 0.0).rev().map(|&(z, r)| at(z, -r)));
+    d.shapes.push(Shape::closed_line(edge, Stroke::new(1.0, inks.edge)));
     let ghost = Stroke::new(1.0, inks.note);
-    let dashed =
-        |d: &mut Drawing, pts: &[Pos2]| d.shapes.extend(Shape::dashed_line(pts, ghost, 5.0, 4.0));
+    let dashed = |d: &mut Drawing, pts: &[Pos2]| d.shapes.extend(Shape::dashed_line(pts, ghost, 5.0, 4.0));
     // The spindle nose above the gauge line.
-    let sp = [
-        at(z_max, -r_box),
-        at(top, -r_box),
-        at(top, r_box),
-        at(z_max, r_box),
-        at(z_max, -r_box),
-    ];
+    let sp = [at(z_max, -r_box), at(top, -r_box), at(top, r_box), at(z_max, r_box), at(z_max, -r_box)];
     dashed(&mut d, &sp);
-    d.labels.push((
-        Pos2::new(at(z_max, r_box).x + 6.0, at((z_max + top) * 0.5, 0.0).y),
-        Align2::LEFT_CENTER,
-        SPINDLE.to_owned(),
-    ));
+    d.labels.push((Pos2::new(at(z_max, r_box).x + 6.0, at((z_max + top) * 0.5, 0.0).y), Align2::LEFT_CENTER, SPINDLE.to_owned()));
     // The shank range below the nose: the largest shank, the smallest inside.
     let (from, to) = clamps;
     if to > 0.0 && to.is_finite() {
         let (rt, rf) = (to * 0.5, from.max(0.0) * 0.5);
-        dashed(
-            &mut d,
-            &[at(0.0, -rt), at(bottom, -rt), at(bottom, rt), at(0.0, rt)],
-        );
+        dashed(&mut d, &[at(0.0, -rt), at(bottom, -rt), at(bottom, rt), at(0.0, rt)]);
         if rf > 0.0 && (rt - rf) > 1e-9 {
-            dashed(
-                &mut d,
-                &[
-                    at(0.0, -rf),
-                    at(bottom * 0.8, -rf),
-                    at(bottom * 0.8, rf),
-                    at(0.0, rf),
-                ],
-            );
+            dashed(&mut d, &[at(0.0, -rf), at(bottom * 0.8, -rf), at(bottom * 0.8, rf), at(0.0, rf)]);
         }
         let len = |v: f64| units::len(v, u, 2);
-        let text = if (to - from).abs() < 1e-9 {
-            format!("shank Ø{}", len(to))
-        } else {
-            format!("shank Ø{} to {}", len(from), len(to))
-        };
-        d.labels.push((
-            Pos2::new(at(0.0, rt).x + 6.0, at(bottom * 0.5, 0.0).y),
-            Align2::LEFT_CENTER,
-            text,
-        ));
+        let text = if (to - from).abs() < 1e-9 { format!("shank Ø{}", len(to)) } else { format!("shank Ø{} to {}", len(from), len(to)) };
+        d.labels.push((Pos2::new(at(0.0, rt).x + 6.0, at(bottom * 0.5, 0.0).y), Align2::LEFT_CENTER, text));
     }
     if dims {
         let len = |v: f64| units::len(v, u, 2);
@@ -255,39 +169,15 @@ fn build(
         // The gauge length on the right, the largest diameter over the top,
         // the nose diameter under the nose.
         let x = at(0.0, r_max).x + 14.0;
-        d.shapes.push(Shape::line_segment(
-            [Pos2::new(x, at(0.0, 0.0).y), Pos2::new(x, at(z_max, 0.0).y)],
-            stroke,
-        ));
-        d.labels.push((
-            Pos2::new(x + 4.0, at(z_max * 0.5, 0.0).y),
-            Align2::LEFT_CENTER,
-            format!("gauge length {}", len(e.gauge_len)),
-        ));
+        d.shapes.push(Shape::line_segment([Pos2::new(x, at(0.0, 0.0).y), Pos2::new(x, at(z_max, 0.0).y)], stroke));
+        d.labels.push((Pos2::new(x + 4.0, at(z_max * 0.5, 0.0).y), Align2::LEFT_CENTER, format!("gauge length {}", len(e.gauge_len))));
         let y = at(z_max, 0.0).y - 8.0;
-        d.shapes.push(Shape::line_segment(
-            [
-                Pos2::new(at(0.0, -r_max).x, y),
-                Pos2::new(at(0.0, r_max).x, y),
-            ],
-            stroke,
-        ));
-        d.labels.push((
-            Pos2::new(axis, y - 2.0),
-            Align2::CENTER_BOTTOM,
-            format!("Ø {}", len(largest_d(e))),
-        ));
+        d.shapes.push(Shape::line_segment([Pos2::new(at(0.0, -r_max).x, y), Pos2::new(at(0.0, r_max).x, y)], stroke));
+        d.labels.push((Pos2::new(axis, y - 2.0), Align2::CENTER_BOTTOM, format!("Ø {}", len(largest_d(e)))));
         let rn = e.nose_r();
         let y = at(0.0, 0.0).y + 8.0;
-        d.shapes.push(Shape::line_segment(
-            [Pos2::new(at(0.0, -rn).x, y), Pos2::new(at(0.0, rn).x, y)],
-            stroke,
-        ));
-        d.labels.push((
-            Pos2::new(at(0.0, -rn).x - 4.0, y),
-            Align2::RIGHT_CENTER,
-            format!("nose Ø {}", len(rn * 2.0)),
-        ));
+        d.shapes.push(Shape::line_segment([Pos2::new(at(0.0, -rn).x, y), Pos2::new(at(0.0, rn).x, y)], stroke));
+        d.labels.push((Pos2::new(at(0.0, -rn).x - 4.0, y), Align2::RIGHT_CENTER, format!("nose Ø {}", len(rn * 2.0))));
     }
     d
 }

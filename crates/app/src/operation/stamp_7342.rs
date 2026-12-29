@@ -65,13 +65,7 @@ mod tests {
 
     fn flow(lead: f64, lag: f64, shift: f64) -> OpParams {
         let mut p = seed_params(OpType::RotaryFlow.ordinal());
-        if let OpParams::RotaryFlow {
-            lead_deg,
-            lag_deg,
-            lateral_shift,
-            ..
-        } = &mut p
-        {
+        if let OpParams::RotaryFlow { lead_deg, lag_deg, lateral_shift, .. } = &mut p {
             (*lead_deg, *lag_deg, *lateral_shift) = (lead, lag, shift);
         }
         p
@@ -80,18 +74,8 @@ mod tests {
     fn world() -> flecs_ecs::prelude::World {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "BN-0600")
-            .map(|(_, t)| t)
-            .expect("ball");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
         h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
         world
     }
@@ -107,38 +91,20 @@ mod tests {
             s
         };
         for p in [flow(0.0, 5.0, 1.0), flow(4.0, 0.0, -0.5)] {
-            assert_ne!(
-                stamp(&p, true),
-                stamp(&p, false),
-                "the stacked cache reads stale: {p:?}"
-            );
+            assert_ne!(stamp(&p, true), stamp(&p, false), "the stacked cache reads stale: {p:?}");
         }
         // The new poses: a lean alone reads stale too (the old moves).
         for p in [flow(5.0, 0.0, 0.0), flow(0.0, -3.0, 0.0)] {
-            assert_ne!(
-                stamp(&p, true),
-                stamp(&p, false),
-                "a lean's old poses read stale: {p:?}"
-            );
+            assert_ne!(stamp(&p, true), stamp(&p, false), "a lean's old poses read stale: {p:?}");
         }
-        for p in [
-            flow(0.0, 0.0, 1.0),
-            flow(0.0, 0.0, 0.0),
-            seed_params(OpType::Pocket.ordinal()),
-        ] {
+        for p in [flow(0.0, 0.0, 1.0), flow(0.0, 0.0, 0.0), seed_params(OpType::Pocket.ordinal())] {
             assert_eq!(stamp(&p, true), stamp(&p, false), "keeps its stamp: {p:?}");
         }
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_7342::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_7342::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

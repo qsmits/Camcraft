@@ -8,9 +8,7 @@
 use egui::{ComboBox, Id, Ui};
 
 use camcraft_app::machine::Kind;
-use camcraft_app::part_in_spindle::{
-    self, ApproachSide, Holding, MAX_H_REGISTER, MAX_SIZE_MM, SpindleDir, TableStation,
-};
+use camcraft_app::part_in_spindle::{self, ApproachSide, Holding, MAX_H_REGISTER, MAX_SIZE_MM, SpindleDir, TableStation};
 use camcraft_app::{model, setup_mount};
 
 use crate::state::{CommandKind, State};
@@ -34,10 +32,8 @@ struct Draft {
 
 /// Shown on a mill setup, or any setup that already states part-in-spindle mode.
 pub(super) fn shown(state: &State, name: &str) -> bool {
-    matches!(
-        setup_mount::kind_of_setup(&state.world, Some(name)),
-        Kind::Mill
-    ) || part_in_spindle::of(&state.world, Some(name)).is_some()
+    matches!(setup_mount::kind_of_setup(&state.world, Some(name)), Kind::Mill)
+        || part_in_spindle::of(&state.world, Some(name)).is_some()
 }
 
 fn tool_names(state: &State) -> Vec<String> {
@@ -51,11 +47,7 @@ fn tool_names(state: &State) -> Vec<String> {
 fn initial_draft(state: &State, name: &str) -> Draft {
     let record = part_in_spindle::of(&state.world, Some(name));
     let holding = record.as_ref().map_or(
-        Holding {
-            h_register: 1,
-            stick_out: 30.0,
-            collet_od: 25.0,
-        },
+        Holding { h_register: 1, stick_out: 30.0, collet_od: 25.0 },
         |r| r.holding,
     );
     let tools = tool_names(state);
@@ -75,30 +67,18 @@ fn initial_draft(state: &State, name: &str) -> Draft {
 /// Draw the "Part in spindle" group for setup `name`.
 pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str) {
     let id = Id::unique("part_in_spindle_draft").with(name);
-    let mut draft = ui
-        .data_mut(|d| d.get_temp::<Draft>(id))
-        .filter(|d| d.setup == name)
-        .unwrap_or_else(|| initial_draft(state, name));
+    let mut draft = ui.data_mut(|d| d.get_temp::<Draft>(id)).filter(|d| d.setup == name).unwrap_or_else(|| initial_draft(state, name));
 
     let mut h_val = f64::from(draft.h_register);
     ui.horizontal(|ui| {
         let lab = ui.label("Length offset register (H)");
-        let field = super::fields::numeric::Field {
-            decimals: Some(0),
-            ..super::fields::numeric::Field::new(1.0)
-        };
-        super::fields::numeric::add(ui, &mut h_val, 1.0..=f64::from(MAX_H_REGISTER), field)
-            .labelled_by(lab.id);
+        let field = super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) };
+        super::fields::numeric::add(ui, &mut h_val, 1.0..=f64::from(MAX_H_REGISTER), field).labelled_by(lab.id);
     });
     draft.h_register = h_val.clamp(1.0, f64::from(MAX_H_REGISTER)).round() as u32;
 
     mm_row(ui, "Collet stick-out", &mut draft.stick_out, MAX_SIZE_MM);
-    mm_row(
-        ui,
-        "Collet outer diameter",
-        &mut draft.collet_od,
-        MAX_SIZE_MM,
-    );
+    mm_row(ui, "Collet outer diameter", &mut draft.collet_od, MAX_SIZE_MM);
 
     let stated = part_in_spindle::of(&state.world, Some(name));
     ui.horizontal(|ui| {
@@ -159,11 +139,7 @@ fn station_editor(ui: &mut Ui, state: &mut State, name: &str, draft: &mut Draft)
     ui.horizontal(|ui| {
         let lab = ui.label("Station tool");
         ComboBox::from_id_salt(("pis.tool", name))
-            .selected_text(if draft.station_tool.is_empty() {
-                "No tool"
-            } else {
-                &draft.station_tool
-            })
+            .selected_text(if draft.station_tool.is_empty() { "No tool" } else { &draft.station_tool })
             .show_ui(ui, |ui| {
                 for tname in &tools {
                     ui.selectable_value(&mut draft.station_tool, tname.clone(), tname);
@@ -175,10 +151,7 @@ fn station_editor(ui: &mut Ui, state: &mut State, name: &str, draft: &mut Draft)
     let mut off = draft.work_offset as f64;
     ui.horizontal(|ui| {
         let lab = ui.label("Work offset");
-        let field = super::fields::numeric::Field {
-            decimals: Some(0),
-            ..super::fields::numeric::Field::new(1.0)
-        };
+        let field = super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) };
         super::fields::numeric::add(ui, &mut off, 1.0..=99.0, field).labelled_by(lab.id);
     });
     draft.work_offset = off.clamp(1.0, 99.0).round() as usize;
@@ -224,10 +197,7 @@ fn station_editor(ui: &mut Ui, state: &mut State, name: &str, draft: &mut Draft)
 fn mm_row(ui: &mut Ui, label: &str, v: &mut f64, max: f64) {
     ui.horizontal(|ui| {
         let lab = ui.label(label);
-        let field = super::fields::numeric::Field {
-            suffix: " mm",
-            ..super::fields::numeric::Field::new(0.5)
-        };
+        let field = super::fields::numeric::Field { suffix: " mm", ..super::fields::numeric::Field::new(0.5) };
         super::fields::numeric::add(ui, v, 0.1..=max, field).labelled_by(lab.id);
     });
 }

@@ -25,7 +25,7 @@ use camcraft_app::{machine, posting};
 use crate::state::{CommandKind, State};
 
 use super::layout::{button, button_sized, group};
-use super::setup_pages::{Mount, ownership};
+use super::setup_pages::{ownership, Mount};
 use super::wcs_page::{cell_w, even_row};
 
 /// A button row's height (the WCS page's).
@@ -55,9 +55,7 @@ pub(super) fn machine_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     // it. The rhythm is local to this page: the `ui` here is the page's
     // own, rebuilt with the scroll area in each frame.
     ui.spacing_mut().item_spacing.y = ROW_GAP;
-    group(ui, GROUPS[0], None, |ui| {
-        ownership(ui, state, ctx, Mount::Machine)
-    });
+    group(ui, GROUPS[0], None, |ui| ownership(ui, state, ctx, Mount::Machine));
     let (path, m) = machine::of(&state.world);
     let names: Vec<&str> = posting::MACHINES.iter().map(|(n, _)| *n).collect();
     group(ui, GROUPS[1], None, |ui| {
@@ -88,13 +86,8 @@ pub(super) fn machine_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
 /// and a refused file with the word "refused" (its reasons are rows of
 /// the Issues card, #6185).
 pub(crate) fn library_label(e: &MachineEntry) -> String {
-    let MachineSource::File(p) = &e.source else {
-        return e.name.clone();
-    };
-    let file = p.file_name().map_or_else(
-        || p.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    );
+    let MachineSource::File(p) = &e.source else { return e.name.clone() };
+    let file = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
     let session = super::machines_pane::session_suffix(&e.source);
     if e.refusals.is_empty() {
         format!("{} ({file}){session}", e.name)
@@ -108,19 +101,9 @@ pub(crate) fn library_label(e: &MachineEntry) -> String {
 /// and its Refresh are on that page; a pick there is `UseCatalogueMachine`.
 fn summary_row(ui: &mut Ui, state: &mut State, path: &str) {
     super::machines_pane::refresh(state);
-    let list: &[MachineEntry] = state
-        .machines_pane
-        .list
-        .as_deref()
-        .map_or(&[], Vec::as_slice);
-    let current = list
-        .iter()
-        .find(|e| !path.is_empty() && e.source.mount_path() == path);
-    let words = if path.is_empty() {
-        "none".to_owned()
-    } else {
-        current.map_or_else(|| "other".to_owned(), library_label)
-    };
+    let list: &[MachineEntry] = state.machines_pane.list.as_deref().map_or(&[], Vec::as_slice);
+    let current = list.iter().find(|e| !path.is_empty() && e.source.mount_path() == path);
+    let words = if path.is_empty() { "none".to_owned() } else { current.map_or_else(|| "other".to_owned(), library_label) };
     // The words wrap on their own line, so a long file name never pushes the button away.
     value_row(ui, "Library", &words);
     let mut change = false;
@@ -170,9 +153,7 @@ fn actions(ui: &mut Ui, state: &mut State, has_machine: bool) {
         let size = Vec2::new(cell_w(ui, avail, 1), BUTTON_H);
         let load = match why {
             None => even_row(ui, &["Load machine (.mch)"], size).is_some(),
-            Some(why) => {
-                crate::browser_files::button_sized(ui, Some(why), "Load machine (.mch)", "", size)
-            }
+            Some(why) => crate::browser_files::button_sized(ui, Some(why), "Load machine (.mch)", "", size),
         };
         if load {
             state.pending.push_back(CommandKind::LoadMachineDialog);

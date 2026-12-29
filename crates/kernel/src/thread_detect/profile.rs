@@ -20,18 +20,9 @@ use super::{
 fn cluster_radius(input: &ThreadInput<'_>, g: &Group, faces: &[u32], s: f64) -> f64 {
     let r: Vec<f64> = faces
         .iter()
-        .filter_map(|&f| {
-            input
-                .faces
-                .get(f as usize)
-                .and_then(|k| radius_at(k, g.origin, g.dir, s))
-        })
+        .filter_map(|&f| input.faces.get(f as usize).and_then(|k| radius_at(k, g.origin, g.dir, s)))
         .collect();
-    if r.is_empty() {
-        0.0
-    } else {
-        r.iter().sum::<f64>() / r.len() as f64
-    }
+    if r.is_empty() { 0.0 } else { r.iter().sum::<f64>() / r.len() as f64 }
 }
 
 pub(crate) fn measure(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group) -> ThreadFind {
@@ -41,15 +32,9 @@ pub(crate) fn measure(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group) -> T
     let spread = |faces: &[u32]| {
         let r: Vec<f64> = faces
             .iter()
-            .filter_map(|&f| {
-                input
-                    .faces
-                    .get(f as usize)
-                    .and_then(|k| radius_at(k, g.origin, g.dir, 0.0))
-            })
+            .filter_map(|&f| input.faces.get(f as usize).and_then(|k| radius_at(k, g.origin, g.dir, 0.0)))
             .collect();
-        r.iter().cloned().fold(f64::NEG_INFINITY, f64::max)
-            - r.iter().cloned().fold(f64::INFINITY, f64::min)
+        r.iter().cloned().fold(f64::NEG_INFINITY, f64::max) - r.iter().cloned().fold(f64::INFINITY, f64::min)
     };
     if g.lo.iter().chain(g.hi.iter()).any(cone)
         || spread(&g.lo) > CLUSTER_SPREAD_MM
@@ -69,10 +54,8 @@ pub(crate) fn measure(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group) -> T
     if bottom.is_nan() || top.is_nan() || bottom > top {
         (bottom, top) = (0.0, 0.0);
     }
-    let major =
-        2.0 * cluster_radius(input, g, &g.hi, bottom).max(cluster_radius(input, g, &g.hi, top));
-    let minor =
-        2.0 * cluster_radius(input, g, &g.lo, bottom).min(cluster_radius(input, g, &g.lo, top));
+    let major = 2.0 * cluster_radius(input, g, &g.hi, bottom).max(cluster_radius(input, g, &g.hi, top));
+    let minor = 2.0 * cluster_radius(input, g, &g.lo, bottom).min(cluster_radius(input, g, &g.lo, top));
     let helix = match chains::collect(input, mesh, g) {
         Some(found) => helix_of(input, g, &found, &mut causes),
         None => {
@@ -85,12 +68,7 @@ pub(crate) fn measure(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group) -> T
         causes.insert(ThreadCause::EndNotBuildable);
     }
     let open = |e: &super::EndKind| matches!(e, super::EndKind::Open | super::EndKind::Chamfer);
-    let mut thread_faces: Vec<u32> =
-        g.lo.iter()
-            .chain(g.hi.iter())
-            .chain(g.flanks.iter())
-            .copied()
-            .collect();
+    let mut thread_faces: Vec<u32> = g.lo.iter().chain(g.hi.iter()).chain(g.flanks.iter()).copied().collect();
     thread_faces.sort_unstable();
     thread_faces.dedup();
     ThreadFind {
@@ -112,10 +90,7 @@ pub(crate) fn measure(input: &ThreadInput<'_>, mesh: &MeshIndex, g: &Group) -> T
 /// Phases grouped on a circle of length `period`: `(centre, hi, members)`.
 /// `None` when one group holds root and crest phases.
 fn group_phases(items: &[(f64, bool)], period: f64) -> Option<Vec<(f64, bool, usize)>> {
-    let mut sorted: Vec<(f64, bool)> = items
-        .iter()
-        .map(|&(p, h)| (p.rem_euclid(period), h))
-        .collect();
+    let mut sorted: Vec<(f64, bool)> = items.iter().map(|&(p, h)| (p.rem_euclid(period), h)).collect();
     sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut groups: Vec<Vec<(f64, bool)>> = Vec::new();
     for it in sorted {
@@ -161,10 +136,7 @@ fn helix_of(
         let samples = chains::samples(input, c, g, e1, e2);
         // The chain vertices lie on their crest or root radius, or it is a taper.
         let faces = if c.hi { &g.hi } else { &g.lo };
-        if samples
-            .iter()
-            .any(|&(_, s, r)| (r - cluster_radius(input, g, faces, s)).abs() > RADIUS_TOL_MM)
-        {
+        if samples.iter().any(|&(_, s, r)| (r - cluster_radius(input, g, faces, s)).abs() > RADIUS_TOL_MM) {
             causes.insert(ThreadCause::Tapered);
         }
         match chains::fit(&samples) {
@@ -182,11 +154,7 @@ fn helix_of(
         return None;
     }
     let leads: Vec<f64> = fits.iter().map(|f| TAU * f.1.k.abs()).collect();
-    let (lmin, lmax) = leads
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &l| {
-            (a.min(l), b.max(l))
-        });
+    let (lmin, lmax) = leads.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &l| (a.min(l), b.max(l)));
     let lead = leads.iter().sum::<f64>() / leads.len() as f64;
     let max_residual = fits.iter().map(|f| f.1.max_residual).fold(0.0, f64::max);
     if lmax - lmin > LEAD_AGREE_MM || max_residual > FIT_RESIDUAL_MM {
@@ -227,19 +195,13 @@ fn helix_of(
         }
     };
     // Cyclic order root, root, crest, crest.
-    let Some(i) = (0..4).find(|&i| {
-        four[i].1 && four[(i + 1) % 4].1 && !four[(i + 2) % 4].1 && !four[(i + 3) % 4].1
-    }) else {
+    let Some(i) = (0..4).find(|&i| four[i].1 && four[(i + 1) % 4].1 && !four[(i + 2) % 4].1 && !four[(i + 3) % 4].1)
+    else {
         causes.insert(ThreadCause::ProfileUnread);
         return None;
     };
     let gap = |a: usize, b: usize| (four[b % 4].0 - four[a % 4].0).rem_euclid(pitch);
-    let (root_w, flank_a, crest_w, flank_b) = (
-        gap(i, i + 1),
-        gap(i + 1, i + 2),
-        gap(i + 2, i + 3),
-        gap(i + 3, i),
-    );
+    let (root_w, flank_a, crest_w, flank_b) = (gap(i, i + 1), gap(i + 1, i + 2), gap(i + 2, i + 3), gap(i + 3, i));
     let depth = (cluster_radius(input, g, &g.hi, 0.0) - cluster_radius(input, g, &g.lo, 0.0)).abs();
     let flank_deg = if depth > 0.0 {
         ((flank_a / depth).atan() + (flank_b / depth).atan()).to_degrees()
@@ -269,17 +231,10 @@ mod tests {
 
     #[test]
     fn phases_group_across_the_wrap() {
-        let g = group_phases(&[(0.001, true), (1.248, true), (0.5, false)], 1.25)
-            .expect("one kind per group");
+        let g = group_phases(&[(0.001, true), (1.248, true), (0.5, false)], 1.25).expect("one kind per group");
         assert_eq!(g.len(), 2, "{g:?}");
-        assert!(
-            g.iter().any(|x| x.1 && x.2 == 2),
-            "the two root phases meet across 0"
-        );
-        assert!(
-            group_phases(&[(0.3, true), (0.305, false)], 1.25).is_none(),
-            "a root and a crest in one group"
-        );
+        assert!(g.iter().any(|x| x.1 && x.2 == 2), "the two root phases meet across 0");
+        assert!(group_phases(&[(0.3, true), (0.305, false)], 1.25).is_none(), "a root and a crest in one group");
         let far = group_phases(&[(0.1, true), (0.2, true)], 1.25).expect("two groups");
         assert_eq!(far.len(), 2);
     }

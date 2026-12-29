@@ -58,10 +58,7 @@ struct Run {
 }
 
 fn generated(world: &World, h: &mut History, name: &str) -> (Toolpath, Vec<Warning>) {
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = model::find_by_name(world, name).expect("op");
     let tp = model::toolpath_of(world, &e).unwrap_or_else(|| panic!("{name} generated no path"));
     (tp.path.clone(), tp.warnings.clone())
@@ -86,27 +83,14 @@ fn earlier_drill(at: Earlier) -> OpParams {
 /// at the centre (`centre_drill`) and the operation `p` with `tool`.
 fn run(stock: Stock, earlier: Earlier, centre_drill: bool, tool: &str, p: OpParams) -> Run {
     let (world, mut h) = world_nc();
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     if stock != Stock::CarriedUncut {
-        let (tool, p) = if earlier == Earlier::TheWideHole {
-            ("DR-0600", drill(5.0, 3.0))
-        } else {
-            ("DR-0400", earlier_drill(earlier))
-        };
+        let (tool, p) = if earlier == Earlier::TheWideHole { ("DR-0600", drill(5.0, 3.0)) } else { ("DR-0400", earlier_drill(earlier)) };
         drilled(&world, &mut h, "D0", tool, p);
     }
     if stock != Stock::Own {
-        h.execute(
-            &world,
-            CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-        );
-        h.execute(
-            &world,
-            SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"),
-        );
+        h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+        h.execute(&world, SetSetupRelative::link(&world, "Setup2", "Setup1", [0.0; 3]).expect("same as"));
     }
     if centre_drill {
         // DR-0600 to Z 5: full Ø6 by Z 6.8, far under the floor at Z 12.
@@ -114,36 +98,16 @@ fn run(stock: Stock, earlier: Earlier, centre_drill: bool, tool: &str, p: OpPara
     }
     create(&world, &mut h, "P1", tool, p);
     let (path, warnings) = generated(&world, &mut h, "P1");
-    let setup = model::find_by_name(&world, "P1")
-        .and_then(|e| model::operation_of(&world, &e))
-        .and_then(|o| o.setup);
-    let want = if stock == Stock::Own {
-        "Setup1"
-    } else {
-        "Setup2"
-    };
-    assert_eq!(
-        setup.as_deref(),
-        Some(want),
-        "{stock:?}: the setup of the operation"
-    );
-    Run {
-        path,
-        warnings,
-        post: posted(&world),
-    }
+    let setup = model::find_by_name(&world, "P1").and_then(|e| model::operation_of(&world, &e)).and_then(|o| o.setup);
+    let want = if stock == Stock::Own { "Setup1" } else { "Setup2" };
+    assert_eq!(setup.as_deref(), Some(want), "{stock:?}: the setup of the operation");
+    Run { path, warnings, post: posted(&world) }
 }
 
 /// The posted program of the job, or the refusal of the post.
 fn posted(world: &World) -> Result<String, String> {
-    let nc = std::env::temp_dir().join(format!(
-        "camcraft-9224-{}-{:?}.nc",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let post = posting::post_script(world, &nc, FANUC)
-        .map(|p| p.program)
-        .map_err(|e| e.to_string());
+    let nc = std::env::temp_dir().join(format!("camcraft-9224-{}-{:?}.nc", std::process::id(), std::thread::current().id()));
+    let post = posting::post_script(world, &nc, FANUC).map(|p| p.program).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&nc);
     post
 }
@@ -153,21 +117,13 @@ fn posted(world: &World) -> Result<String, String> {
 /// the tool that is not centre-cutting.
 fn run_on_the_narrowest_proved_hole(p: OpParams) -> Run {
     let (world, mut h) = world_nc();
-    let mut tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "DR-0600")
-        .map(|(_, t)| t)
-        .expect("catalog");
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog");
     tool.diameter = 4.2;
     h.execute(&world, AddTool::new(&world, "DR-0420", tool).expect("tool"));
     drilled(&world, &mut h, "D1", "DR-0420", drill(5.0, 2.1));
     create(&world, &mut h, "P1", NC, p);
     let (path, warnings) = generated(&world, &mut h, "P1");
-    Run {
-        path,
-        warnings,
-        post: posted(&world),
-    }
+    Run { path, warnings, post: posted(&world) }
 }
 
 fn pocket_of(how: PocketStrategy) -> OpParams {
@@ -182,42 +138,14 @@ fn pocket_of(how: PocketStrategy) -> OpParams {
 /// entry on), on this file's tool.
 fn adaptive() -> OpParams {
     let mut p = camcraft_app::operation::seed_params(kind_of("Adaptive2D"));
-    let OpParams::Adaptive2D {
-        stock_to_leave,
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        stepdown,
-        feed,
-        plunge_feed,
-        climb,
-        entry,
-        helix_radius,
-        links,
-        method,
-        ..
-    } = &mut p
-    else {
+    let OpParams::Adaptive2D { stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, feed, plunge_feed, climb, entry, helix_radius, links, method, .. } = &mut p else {
         panic!("the seed of Adaptive2D is an Adaptive2D");
     };
-    (
-        *stock_to_leave,
-        *stepdown,
-        *feed,
-        *plunge_feed,
-        *helix_radius,
-    ) = (0.0, 4.0, 900.0, 200.0, 1.0);
+    (*stock_to_leave, *stepdown, *feed, *plunge_feed, *helix_radius) = (0.0, 4.0, 900.0, 200.0, 1.0);
     (*clearance_z, *retract_z) = (Height::fixed(TOP + 15.0), Some(Height::fixed(TOP + 2.0)));
     (*top_z, *bottom_z) = (Height::fixed(TOP), Height::fixed(FLOOR));
     (*climb, *entry, *method) = (true, Entry3D::Helix, AdaptiveMethod::Spiral);
-    *links = Links {
-        approach: Approach {
-            predrilled: true,
-            ..Approach::DEFAULT
-        },
-        ..Links::PLANAR
-    };
+    *links = Links { approach: Approach { predrilled: true, ..Approach::DEFAULT }, ..Links::PLANAR };
     p
 }
 
@@ -225,30 +153,12 @@ fn adaptive() -> OpParams {
 /// through the centre, flat floor, pre-drilled entry on).
 fn slot() -> OpParams {
     let mut p = camcraft_app::operation::seed_params(kind_of("Slot"));
-    let OpParams::Slot {
-        a,
-        b,
-        width,
-        stock_to_leave,
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        stepdown,
-        stepover,
-        entry,
-        helix_radius,
-        links,
-        floor_radius,
-        ..
-    } = &mut p
-    else {
+    let OpParams::Slot { a, b, width, stock_to_leave, clearance_z, retract_z, top_z, bottom_z, stepdown, stepover, entry, helix_radius, links, floor_radius, .. } = &mut p else {
         panic!("the seed of Slot is a Slot");
     };
     (*a, *b, *width, *stock_to_leave) = (Point2::new(-5.0, 0.0), Point2::new(5.0, 0.0), 10.0, 0.0);
     (*clearance_z, *retract_z) = (Height::fixed(TOP + 15.0), Some(Height::fixed(TOP + 2.0)));
-    (*top_z, *bottom_z, *stepdown, *stepover) =
-        (Height::fixed(TOP), Height::fixed(FLOOR), 4.0, 1.6);
+    (*top_z, *bottom_z, *stepdown, *stepover) = (Height::fixed(TOP), Height::fixed(FLOOR), 4.0, 1.6);
     (*entry, *helix_radius, *floor_radius) = (Entry3D::Helix, 1.0, 0.0);
     links.approach.predrilled = true;
     p
@@ -261,17 +171,10 @@ fn refused_centre_plunges(r: &Run) -> Vec<f64> {
     r.warnings
         .iter()
         .map(|w| {
-            let Warning::CenterCutPlunge { at } = w else {
-                panic!("only the plunge law speaks: {:?}", r.warnings)
-            };
+            let Warning::CenterCutPlunge { at } = w else { panic!("only the plunge law speaks: {:?}", r.warnings) };
             let m = &r.path.moves[*at];
-            let axial = [m.from.x, m.from.y, m.to.x, m.to.y]
-                .iter()
-                .all(|v| v.abs() < 1e-9);
-            assert!(
-                m.kind != MoveKind::Rapid && m.arc.is_none() && axial && m.to.z < m.from.z,
-                "move {at} is the plunge down the hole: {m:?}"
-            );
+            let axial = [m.from.x, m.from.y, m.to.x, m.to.y].iter().all(|v| v.abs() < 1e-9);
+            assert!(m.kind != MoveKind::Rapid && m.arc.is_none() && axial && m.to.z < m.from.z, "move {at} is the plunge down the hole: {m:?}");
             m.to.z
         })
         .collect()
@@ -279,9 +182,7 @@ fn refused_centre_plunges(r: &Run) -> Vec<f64> {
 
 /// The path goes straight down the proved hole to each level, with no helix.
 fn plunges_down_the_hole(r: &Run) -> bool {
-    centre_plunges(&r.path) == vec![16.0, FLOOR]
-        && helix_moves(&r.path) == 0
-        && noted(&r.path, "down the pre-drilled hole at (0.000, 0.000)")
+    centre_plunges(&r.path) == vec![16.0, FLOOR] && helix_moves(&r.path) == 0 && noted(&r.path, "down the pre-drilled hole at (0.000, 0.000)")
 }
 
 /// The pin of #9224. With `prior.sure().is_some()` taken out of
@@ -295,30 +196,13 @@ fn on_a_carried_stock_the_plunge_down_a_hole_of_the_same_setup_is_refused() {
         for earlier in [Earlier::Away, Earlier::AtThePlunge] {
             let r = run(Stock::Carried, earlier, true, NC, pocket_of(how));
             let what = format!("{how:?}, Setup1 drills {earlier:?}");
-            assert!(
-                plunges_down_the_hole(&r),
-                "{what}: the planner still plunges down the hole: {:?}",
-                r.path.notes
-            );
-            assert_eq!(
-                refused_centre_plunges(&r),
-                vec![16.0, FLOOR],
-                "{what}: each plunge down the hole keeps its conviction"
-            );
+            assert!(plunges_down_the_hole(&r), "{what}: the planner still plunges down the hole: {:?}", r.path.notes);
+            assert_eq!(refused_centre_plunges(&r), vec![16.0, FLOOR], "{what}: each plunge down the hole keeps its conviction");
             let err = r.post.expect_err(&format!("{what}: the post is refused"));
             assert!(err.contains("post blocked - 2 warning(s)"), "{what}: {err}");
-            assert!(
-                err.contains("a tool that is not centre-cutting plunges into stock"),
-                "{what}: {err}"
-            );
-            for place in [
-                "tool EM-0400-NC, plunge at X0.000 Y0.000 Z16.000",
-                "tool EM-0400-NC, plunge at X0.000 Y0.000 Z12.000",
-            ] {
-                assert!(
-                    err.contains(place),
-                    "{what}: the refusal names the tool and the place ({place}): {err}"
-                );
+            assert!(err.contains("a tool that is not centre-cutting plunges into stock"), "{what}: {err}");
+            for place in ["tool EM-0400-NC, plunge at X0.000 Y0.000 Z16.000", "tool EM-0400-NC, plunge at X0.000 Y0.000 Z12.000"] {
+                assert!(err.contains(place), "{what}: the refusal names the tool and the place ({place}): {err}");
             }
         }
     }
@@ -334,18 +218,9 @@ fn on_its_own_stock_the_same_job_posts() {
     for how in [PocketStrategy::Zigzag, PocketStrategy::Waterline] {
         let r = run(Stock::Own, Earlier::Away, true, NC, pocket_of(how));
         assert!(plunges_down_the_hole(&r), "{how:?}: {:?}", r.path.notes);
-        assert_eq!(
-            r.warnings,
-            vec![],
-            "{how:?}: the plunges down the proved hole are clean"
-        );
+        assert_eq!(r.warnings, vec![], "{how:?}: the plunges down the proved hole are clean");
         let text = r.post.unwrap_or_else(|e| panic!("{how:?} posts: {e}"));
-        assert!(
-            text.lines()
-                .map(str::trim)
-                .any(|l| l == "G01 X0. Y0. Z12. F200."),
-            "{how:?}: the plunge down the hole to the floor\n{text}"
-        );
+        assert!(text.lines().map(str::trim).any(|l| l == "G01 X0. Y0. Z12. F200."), "{how:?}: the plunge down the hole to the floor\n{text}");
     }
 }
 
@@ -357,24 +232,12 @@ fn on_its_own_stock_the_same_job_posts() {
 /// red, in the Pocket arm and in the 2D Adaptive arm.
 #[test]
 fn on_its_own_stock_the_narrowest_proved_hole_posts_by_the_staged_hole_alone() {
-    for (arm, p) in [
-        ("Pocket", pocket_of(PocketStrategy::Zigzag)),
-        ("Adaptive2D", adaptive()),
-    ] {
+    for (arm, p) in [("Pocket", pocket_of(PocketStrategy::Zigzag)), ("Adaptive2D", adaptive())] {
         let r = run_on_the_narrowest_proved_hole(p);
         assert!(plunges_down_the_hole(&r), "{arm}: {:?}", r.path.notes);
-        assert_eq!(
-            r.warnings,
-            vec![],
-            "{arm}: the plunges down the staged hole are clean"
-        );
+        assert_eq!(r.warnings, vec![], "{arm}: the plunges down the staged hole are clean");
         let text = r.post.unwrap_or_else(|e| panic!("{arm} posts: {e}"));
-        assert!(
-            text.lines()
-                .map(str::trim)
-                .any(|l| l == "G01 X0. Y0. Z12. F200."),
-            "{arm}: the plunge down the hole to the floor\n{text}"
-        );
+        assert!(text.lines().map(str::trim).any(|l| l == "G01 X0. Y0. Z12. F200."), "{arm}: the plunge down the hole to the floor\n{text}");
     }
 }
 
@@ -383,22 +246,11 @@ fn on_its_own_stock_the_narrowest_proved_hole_posts_by_the_staged_hole_alone() {
 /// plunge down the hole of the setup posts.
 #[test]
 fn a_carried_stock_that_nothing_cut_keeps_the_sure_grid_and_posts() {
-    let r = run(
-        Stock::CarriedUncut,
-        Earlier::Away,
-        true,
-        NC,
-        pocket_of(PocketStrategy::Zigzag),
-    );
+    let r = run(Stock::CarriedUncut, Earlier::Away, true, NC, pocket_of(PocketStrategy::Zigzag));
     assert!(plunges_down_the_hole(&r), "{:?}", r.path.notes);
     assert_eq!(r.warnings, vec![]);
     let text = r.post.unwrap_or_else(|e| panic!("posts: {e}"));
-    assert!(
-        text.lines()
-            .map(str::trim)
-            .any(|l| l == "G01 X0. Y0. Z12. F200."),
-        "the plunge down the hole to the floor\n{text}"
-    );
+    assert!(text.lines().map(str::trim).any(|l| l == "G01 X0. Y0. Z12. F200."), "the plunge down the hole to the floor\n{text}");
 }
 
 /// The refusal is the law of the tool that is not centre-cutting, and of
@@ -406,13 +258,7 @@ fn a_carried_stock_that_nothing_cut_keeps_the_sure_grid_and_posts() {
 /// mill plunges down the hole and posts.
 #[test]
 fn a_centre_cutting_tool_on_the_carried_stock_posts() {
-    let r = run(
-        Stock::Carried,
-        Earlier::Away,
-        true,
-        "EM-0400-2FL",
-        pocket_of(PocketStrategy::Zigzag),
-    );
+    let r = run(Stock::Carried, Earlier::Away, true, "EM-0400-2FL", pocket_of(PocketStrategy::Zigzag));
     assert!(plunges_down_the_hole(&r), "{:?}", r.path.notes);
     assert_eq!(r.warnings, vec![]);
     assert!(r.post.is_ok(), "{:?}", r.post);
@@ -425,23 +271,10 @@ fn a_centre_cutting_tool_on_the_carried_stock_posts() {
 /// setup's drill read, the planner would plunge down it.
 #[test]
 fn a_hole_that_only_the_earlier_setup_drilled_is_not_plunged() {
-    let r = run(
-        Stock::Carried,
-        Earlier::TheWideHole,
-        false,
-        NC,
-        pocket_of(PocketStrategy::Zigzag),
-    );
+    let r = run(Stock::Carried, Earlier::TheWideHole, false, NC, pocket_of(PocketStrategy::Zigzag));
     assert!(centre_plunges(&r.path).is_empty(), "{:?}", r.path.notes);
     assert!(helix_moves(&r.path) > 0, "{:?}", r.path.notes);
-    assert!(
-        noted(
-            &r.path,
-            "no drilling operation ahead of this operation in its setup has made a hole"
-        ),
-        "{:?}",
-        r.path.notes
-    );
+    assert!(noted(&r.path, "no drilling operation ahead of this operation in its setup has made a hole"), "{:?}", r.path.notes);
     assert_eq!(r.warnings, vec![]);
     assert!(r.post.is_ok(), "{:?}", r.post);
 }
@@ -463,23 +296,11 @@ fn the_slot_arm_holds_the_same_gate() {
 fn an_arm_holds_the_gate(p: OpParams) {
     let carried = run(Stock::Carried, Earlier::Away, true, NC, p.clone());
     assert!(plunges_down_the_hole(&carried), "{:?}", carried.path.notes);
-    assert_eq!(
-        refused_centre_plunges(&carried),
-        vec![16.0, FLOOR],
-        "carried: each plunge down the hole keeps its conviction"
-    );
+    assert_eq!(refused_centre_plunges(&carried), vec![16.0, FLOOR], "carried: each plunge down the hole keeps its conviction");
     let err = carried.post.expect_err("carried: the post is refused");
-    assert!(
-        err.contains("post blocked - 2 warning(s)")
-            && err.contains("tool EM-0400-NC, plunge at X0.000 Y0.000 Z16.000"),
-        "{err}"
-    );
+    assert!(err.contains("post blocked - 2 warning(s)") && err.contains("tool EM-0400-NC, plunge at X0.000 Y0.000 Z16.000"), "{err}");
     let own = run(Stock::Own, Earlier::Away, true, NC, p);
     assert!(plunges_down_the_hole(&own), "{:?}", own.path.notes);
-    assert_eq!(
-        own.warnings,
-        vec![],
-        "own stock: the plunges down the proved hole are clean"
-    );
+    assert_eq!(own.warnings, vec![], "own stock: the plunges down the proved hole are clean");
     assert!(own.post.is_ok(), "{:?}", own.post);
 }

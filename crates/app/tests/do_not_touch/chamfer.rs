@@ -40,60 +40,27 @@ pub(super) fn setup(tag: &str, height: f64, gap: f64) -> (PathBuf, Client, Value
     write_box_stl(&plate, -30.0, -20.0, 0.0, 30.0, 20.0, 10.0);
     write_box_stl(&guard, -6.0, -12.0, 0.0, 6.0, 0.0, height);
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": plate.display().to_string(), "name": "plate" }),
-    );
-    c.ok(
-        "import_model",
-        json!({ "path": guard.display().to_string(), "name": "guard" }),
-    );
+    c.ok("import_model", json!({ "path": plate.display().to_string(), "name": "plate" }));
+    c.ok("import_model", json!({ "path": guard.display().to_string(), "name": "guard" }));
     c.ok("set_stock", json!({ "from_model": "plate" }));
-    c.ok(
-        "add_tool",
-        json!({ "catalog": "CM-0600-90", "name": "Cone" }),
-    );
-    c.ok(
-        "edit_tool",
-        json!({ "name": "Cone", "patch": {
+    c.ok("add_tool", json!({ "catalog": "CM-0600-90", "name": "Cone" }));
+    c.ok("edit_tool", json!({ "name": "Cone", "patch": {
         "flute_len": 10.0, "shank_d": 8.0, "shank_len": 4.0, "holder_d": 28.0, "holder_len": 20.0
-    } }),
-    );
-    let feats = c.ok(
-        "list_features",
-        json!({ "model": "guard", "kinds": ["faces", "chains"] }),
-    );
-    let at = |f: &Value, axis: usize, v: f64| {
-        ["min", "max"].iter().all(|k| {
-            f["bounds"][k][axis]
-                .as_f64()
-                .is_some_and(|x| (x - v).abs() < 1e-6)
-        })
-    };
+    } }));
+    let feats = c.ok("list_features", json!({ "model": "guard", "kinds": ["faces", "chains"] }));
+    let at = |f: &Value, axis: usize, v: f64| ["min", "max"].iter().all(|k| f["bounds"][k][axis].as_f64().is_some_and(|x| (x - v).abs() < 1e-6));
     let id = |list: &str, pick: &dyn Fn(&Value) -> bool| {
-        feats[list]
-            .as_array()
-            .and_then(|a| a.iter().find(|f| pick(f)))
-            .and_then(|f| f["id"].as_str())
-            .expect("guard feature")
-            .to_owned()
+        feats[list].as_array().and_then(|a| a.iter().find(|f| pick(f))).and_then(|f| f["id"].as_str()).expect("guard feature").to_owned()
     };
     let face = id("faces", &|f| at(f, 2, height));
     let edge = id("chains", &|f| at(f, 2, height) && at(f, 1, 0.0));
     move_guard(&mut c, gap);
-    (
-        dir,
-        c,
-        json!([{ "model": "guard", "id": face }, { "model": "guard", "id": edge }]),
-    )
+    (dir, c, json!([{ "model": "guard", "id": face }, { "model": "guard", "id": edge }]))
 }
 
 /// Stand the guard's near side `gap` mm outside the wall y = -20.
 pub(super) fn move_guard(c: &mut Client, gap: f64) {
-    c.ok(
-        "move_model",
-        json!({ "name": "guard", "position": [0.0, WALL_Y - gap, 0.0] }),
-    );
+    c.ok("move_model", json!({ "name": "guard", "position": [0.0, WALL_Y - gap, 0.0] }));
 }
 
 /// A 1 mm x 45 degree chamfer of the plate's top outline (Z10).
@@ -108,17 +75,11 @@ pub(super) fn chamfer_params() -> Value {
 
 fn add_chamfer(c: &mut Client) -> String {
     let added = c.ok("add_operation", json!({ "kind": "2D Chamfer", "tool": "Cone", "source": "plate", "params": chamfer_params() }));
-    added["operation"]
-        .as_str()
-        .expect("2D Chamfer name")
-        .to_owned()
+    added["operation"].as_str().expect("2D Chamfer name").to_owned()
 }
 
 pub(super) fn protect(c: &mut Client, name: &str, clearance: f64, picks: &Value) {
-    c.ok(
-        "set_operation_do_not_touch",
-        json!({ "operation": name, "clearance": clearance, "picks": picks }),
-    );
+    c.ok("set_operation_do_not_touch", json!({ "operation": name, "clearance": clearance, "picks": picks }));
 }
 
 pub(super) fn saved_path(c: &mut Client, dir: &Path, name: &str) -> Toolpath {
@@ -127,9 +88,7 @@ pub(super) fn saved_path(c: &mut Client, dir: &Path, name: &str) -> Toolpath {
     let w = new_world();
     project::load(&w, &file).expect("reload the 2D Chamfer with its cache");
     let entity = model::find_by_name(&w, name).expect("saved operation");
-    model::toolpath_of(&w, &entity)
-        .expect("cached 2D Chamfer")
-        .path
+    model::toolpath_of(&w, &entity).expect("cached 2D Chamfer").path
 }
 
 /// By hand: the least 3D distance from the whole tool to a guard `height`
@@ -145,14 +104,8 @@ pub(super) fn least_gap(path: &Toolpath, height: f64, gap: f64) -> f64 {
         for k in 0..=n {
             let t = k as f64 / n as f64;
             let (x, y, z) = (m.from.x + d.x * t, m.from.y + d.y * t, m.from.z + d.z * t);
-            let xy = (x.abs() - 6.0)
-                .max(0.0)
-                .hypot((y0 - y).max(y - y1).max(0.0));
-            let band = |r: f64, lo: f64, hi: f64| {
-                (xy - r)
-                    .max(0.0)
-                    .hypot((z + lo - height).max(-(z + hi)).max(0.0))
-            };
+            let xy = (x.abs() - 6.0).max(0.0).hypot((y0 - y).max(y - y1).max(0.0));
+            let band = |r: f64, lo: f64, hi: f64| (xy - r).max(0.0).hypot((z + lo - height).max(-(z + hi)).max(0.0));
             for (r, lo, hi) in BANDS {
                 least = least.min(band(r, lo, hi));
             }
@@ -167,9 +120,7 @@ pub(super) fn least_gap(path: &Toolpath, height: f64, gap: f64) -> f64 {
 
 pub(super) fn no_avoid_hit(c: &mut Client, name: &str) {
     let ver = c.ok("verify", json!({ "name": name }));
-    let hit = ver["findings"]
-        .as_array()
-        .is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit")));
+    let hit = ver["findings"].as_array().is_some_and(|fs| fs.iter().any(|f| f["kind"] == json!("avoid_hit")));
     assert!(!hit, "a clear 2D Chamfer has no avoid_hit: {ver}");
 }
 
@@ -180,32 +131,18 @@ fn chamfer_beside_a_protected_tower_keeps_the_whole_tool_clear() {
     let (dir, mut c, picks) = setup("chamfer-clear", 24.0, 16.0);
     let name = add_chamfer(&mut c);
     let gen_plain = c.ok("generate", json!({ "name": name }));
-    assert_eq!(
-        gen_plain["generated"][0]["status"],
-        json!("ok"),
-        "{gen_plain}"
-    );
+    assert_eq!(gen_plain["generated"][0]["status"], json!("ok"), "{gen_plain}");
     let original = saved_path(&mut c, &dir, &name);
     assert!(!original.moves.is_empty());
     protect(&mut c, &name, 1.0, &picks);
     let got = c.ok("get_operation_do_not_touch", json!({ "operation": name }));
     assert_eq!(got["picks"].as_array().map(Vec::len), Some(2), "{got}");
     let gen_protected = c.ok("generate", json!({ "name": name }));
-    assert_eq!(
-        gen_protected["generated"][0]["status"],
-        json!("ok"),
-        "{gen_protected}"
-    );
+    assert_eq!(gen_protected["generated"][0]["status"], json!("ok"), "{gen_protected}");
     let clear = saved_path(&mut c, &dir, &name);
-    assert_eq!(
-        clear.moves, original.moves,
-        "a clear 2D Chamfer keeps its ride"
-    );
+    assert_eq!(clear.moves, original.moves, "a clear 2D Chamfer keeps its ride");
     let least = least_gap(&clear, 24.0, 16.0);
-    assert!(
-        (least - 2.0).abs() < 1e-6,
-        "by hand the holder passes 2 mm from the tower: {least}"
-    );
+    assert!((least - 2.0).abs() < 1e-6, "by hand the holder passes 2 mm from the tower: {least}");
     no_avoid_hit(&mut c, &name);
     let nc = dir.join("clear.nc");
     c.ok("post", json!({ "output": nc, "post": "Fanuc" }));
@@ -221,24 +158,12 @@ fn chamfer_that_cannot_keep_clear_is_refused_naming_the_item_and_the_post_is_blo
     let name = add_chamfer(&mut c);
     c.ok("generate", json!({ "name": name }));
     let plain = saved_path(&mut c, &dir, &name);
-    assert!(
-        (least_gap(&plain, 24.0, 14.5) - 0.5).abs() < 1e-6,
-        "by hand the holder passes at 0.5 mm"
-    );
+    assert!((least_gap(&plain, 24.0, 14.5) - 0.5).abs() < 1e-6, "by hand the holder passes at 0.5 mm");
     protect(&mut c, &name, 1.0, &picks);
     let problem = c.refused("generate", json!({ "name": name }));
-    assert!(
-        problem.contains("violates 'Do not touch' guard face"),
-        "{problem}"
-    );
-    assert!(
-        problem.contains("2D Chamfer"),
-        "the refusal names the operation kind: {problem}"
-    );
-    assert!(
-        problem.contains("(Holder, 0.500 mm short of 1.00 mm clearance)"),
-        "{problem}"
-    );
+    assert!(problem.contains("violates 'Do not touch' guard face"), "{problem}");
+    assert!(problem.contains("2D Chamfer"), "the refusal names the operation kind: {problem}");
+    assert!(problem.contains("(Holder, 0.500 mm short of 1.00 mm clearance)"), "{problem}");
     let file = dir.join("unsafe.nc");
     c.refused("post", json!({ "output": file, "post": "Fanuc" }));
     assert!(!file.exists(), "a refused 2D Chamfer must never post");
@@ -260,17 +185,10 @@ fn the_cone_is_read_as_a_cone_and_not_as_the_cylinder_around_it() {
     c.ok("generate", json!({ "name": name }));
     let plain = saved_path(&mut c, &dir, &name);
     let by_hand = least_gap(&plain, 11.0, 2.5);
-    assert!(
-        (by_hand - 0.5 / 2.0_f64.sqrt()).abs() < 0.01,
-        "by hand: {by_hand}"
-    );
+    assert!((by_hand - 0.5 / 2.0_f64.sqrt()).abs() < 0.01, "by hand: {by_hand}");
     protect(&mut c, &name, 0.2, &picks);
     let generated = c.ok("generate", json!({ "name": name }));
-    assert_eq!(
-        generated["generated"][0]["status"],
-        json!("ok"),
-        "{generated}"
-    );
+    assert_eq!(generated["generated"][0]["status"], json!("ok"), "{generated}");
     assert_eq!(saved_path(&mut c, &dir, &name).moves, plain.moves);
     no_avoid_hit(&mut c, &name);
     // The cone grown by the 0.2 mm clearance is 2 + 0.2 * sqrt(2) = 2.283 mm
@@ -278,14 +196,8 @@ fn the_cone_is_read_as_a_cone_and_not_as_the_cylinder_around_it() {
     // it, on the cone itself.
     move_guard(&mut c, 2.2);
     let problem = c.refused("generate", json!({ "name": name }));
-    assert!(
-        problem.contains("violates 'Do not touch' guard face"),
-        "{problem}"
-    );
-    assert!(
-        problem.contains("(Flute, 0.083 mm short of 0.20 mm clearance)"),
-        "{problem}"
-    );
+    assert!(problem.contains("violates 'Do not touch' guard face"), "{problem}");
+    assert!(problem.contains("(Flute, 0.083 mm short of 0.20 mm clearance)"), "{problem}");
     // 2.3 mm outside it the step is clear again, by 0.017 mm.
     move_guard(&mut c, 2.3);
     c.ok("generate", json!({ "name": name }));
@@ -296,37 +208,14 @@ fn the_cone_is_read_as_a_cone_and_not_as_the_cylinder_around_it() {
 fn a_protected_face_of_the_chamfered_edge_is_refused_by_name() {
     let (dir, mut c, _) = setup("chamfer-own-face", 24.0, 30.0);
     let name = add_chamfer(&mut c);
-    let feats = c.ok(
-        "list_features",
-        json!({ "model": "plate", "kinds": ["faces"] }),
-    );
-    let top = feats["faces"]
-        .as_array()
-        .expect("plate faces")
-        .iter()
-        .find(|f| {
-            f["bounds"]["min"][2]
-                .as_f64()
-                .is_some_and(|z| (z - 10.0).abs() < 1e-6)
-        })
-        .and_then(|f| f["id"].as_str())
-        .expect("plate top face")
-        .to_owned();
-    protect(
-        &mut c,
-        &name,
-        0.0,
-        &json!([{ "model": "plate", "id": top }]),
-    );
+    let feats = c.ok("list_features", json!({ "model": "plate", "kinds": ["faces"] }));
+    let top = feats["faces"].as_array().expect("plate faces").iter()
+        .find(|f| f["bounds"]["min"][2].as_f64().is_some_and(|z| (z - 10.0).abs() < 1e-6))
+        .and_then(|f| f["id"].as_str()).expect("plate top face").to_owned();
+    protect(&mut c, &name, 0.0, &json!([{ "model": "plate", "id": top }]));
     let problem = c.refused("generate", json!({ "name": name }));
-    assert!(
-        problem.contains("2D Chamfer: violates 'Do not touch' plate face"),
-        "{problem}"
-    );
-    assert!(
-        problem.contains("(Flute, "),
-        "the cone cuts the face it chamfers: {problem}"
-    );
+    assert!(problem.contains("2D Chamfer: violates 'Do not touch' plate face"), "{problem}");
+    assert!(problem.contains("(Flute, "), "the cone cuts the face it chamfers: {problem}");
     std::fs::remove_dir_all(dir).expect("remove test files");
 }
 
@@ -340,10 +229,7 @@ fn live_post_check_catches_a_hand_edited_chamfer_hit() {
     c.ok("save_project", json!({ "path": file }));
     let w = new_world();
     project::load(&w, &file).expect("reload the protected 2D Chamfer");
-    assert!(
-        operation::avoid::live_avoid_problems(&w).is_empty(),
-        "the clean 2D Chamfer passes the live check"
-    );
+    assert!(operation::avoid::live_avoid_problems(&w).is_empty(), "the clean 2D Chamfer passes the live check");
     // Hand edit: the cached ride moved 1.5 mm toward the tower.
     let e = model::find_by_name(&w, &name).expect("2D Chamfer entity");
     let mut cache = model::toolpath_of(&w, &e).expect("cached 2D Chamfer");
@@ -353,11 +239,7 @@ fn live_post_check_catches_a_hand_edited_chamfer_hit() {
     }
     e.entity_view(&w).set(cache);
     let live = operation::avoid::live_avoid_problems(&w);
-    assert!(
-        live.iter()
-            .any(|why| why.contains(&name) && why.contains("guard face")),
-        "{live:?}"
-    );
+    assert!(live.iter().any(|why| why.contains(&name) && why.contains("guard face")), "{live:?}");
     let nc = dir.join("hand-edited.nc");
     let err = posting::post_setup(&w, &nc).expect_err("the hand-edited hit must block the post");
     assert!(err.contains("Do not touch"), "{err}");

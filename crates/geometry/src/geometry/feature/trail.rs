@@ -52,11 +52,7 @@ impl Walk<'_> {
                 let (d1, d2) = (delta(*p, *q), delta(*q, *r));
                 let dot = d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2];
                 let m = (norm2(d1) * norm2(d2)).sqrt();
-                if m > 0.0 && m.is_finite() {
-                    dot / m
-                } else {
-                    f64::MIN
-                }
+                if m > 0.0 && m.is_finite() { dot / m } else { f64::MIN }
             }
             _ => f64::MIN,
         }
@@ -65,14 +61,7 @@ impl Walk<'_> {
     /// Walks on from `cur` (reached from `prev` over edge `last`) until no
     /// unused edge is left there or the walk reaches `stop`. Returns the
     /// edges taken and the end vertex.
-    pub fn run(
-        &self,
-        used: &mut [bool],
-        mut prev: u32,
-        mut cur: u32,
-        mut last: u32,
-        stop: u32,
-    ) -> (Vec<u32>, u32) {
+    pub fn run(&self, used: &mut [bool], mut prev: u32, mut cur: u32, mut last: u32, stop: u32) -> (Vec<u32>, u32) {
         let mut out = Vec::new();
         while let Some(cands) = self.adj.get(&cur) {
             let forced = self.partner_unused(used, cur, last);

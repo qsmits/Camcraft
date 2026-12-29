@@ -112,9 +112,7 @@ pub(super) fn lines_within(
     // the bound is that line, so `rim_rows` sees no gap and probes nothing.
     let top = vs.last().copied().filter(|_| j < n).unwrap_or(g.vmax);
     let seen = trimmed.get();
-    let (low, high) = rim_rows(&vs, &filled, top, g.step, g.tol, &mut |v| {
-        !line(v).is_empty()
-    });
+    let (low, high) = rim_rows(&vs, &filled, top, g.step, g.tol, &mut |v| !line(v).is_empty());
     trimmed.set(seen);
     if let Some(v) = high {
         let jl = filled.iter().rposition(|f| *f).unwrap_or(0);

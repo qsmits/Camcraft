@@ -19,10 +19,7 @@ use camcraft_pathkernel::region::KernelRegion;
 use camcraft_pathkernel::{PlanePoint, Point2, Positive, Refusal, Region, Stage, Verdict};
 
 use super::grid::{CELL, walk};
-use super::kit::{
-    Case, Law, LawVerdict, Measure, Planners, Run, assert_broken, assert_held, assert_refused,
-    judge, planar, refused, run,
-};
+use super::kit::{Case, Law, LawVerdict, Measure, Planners, Run, assert_broken, assert_held, assert_refused, judge, planar, refused, run};
 use super::standins::{ProvedEntry, good, square_area, square_case, start_of};
 
 /// A descent whose tool disc holds more material than this share is a
@@ -39,49 +36,29 @@ pub fn check_l5(run: &Result<Run, Refusal>, c: &Case) -> LawVerdict {
         Err(e) => return refused(Law::L5, e),
     };
     let Ok(tool_r) = planar(&r.region).map(|p| p.tool().radius()) else {
-        return judge(
-            Law::L5,
-            vec![Measure::new(
-                f64::INFINITY,
-                0.0,
-                "the region is not planar",
-                None,
-            )],
-        );
+        return judge(Law::L5, vec![Measure::new(f64::INFINITY, 0.0, "the region is not planar", None)]);
     };
     let Some(w) = walk(&r.plan, &c.stock, tool_r) else {
-        return judge(
-            Law::L5,
-            vec![Measure::new(f64::INFINITY, 0.0, NO_STOCK, None)],
-        );
+        return judge(Law::L5, vec![Measure::new(f64::INFINITY, 0.0, NO_STOCK, None)]);
     };
     let (cell, asked) = (tool_r * CELL, c.recipe.entry().asked());
     let m: Vec<Measure> = w
         .entries
         .iter()
         .map(|e| {
-            let place = format!(
-                "entry {}: material share {:.3} under the tool, proof into material: {}",
-                e.index, e.fill, e.into_material
-            );
+            let place = format!("entry {}: material share {:.3} under the tool, proof into material: {}", e.index, e.fill, e.into_material);
             if !e.into_material || e.fill <= ENTRY_FILL {
                 return Measure::new(e.fill, ENTRY_FILL, place, Some(e.at));
             }
             let plunge = e.kind == EntryKind::Plunge && asked == EntryKind::Plunge;
             let moves = e.kind != EntryKind::Plunge && e.travel >= cell;
             let v = if plunge || moves { 0.0 } else { e.fill };
-            let place = format!(
-                "{place}, {:?} descent travels {:.3} mm (one cell is {cell:.3})",
-                e.kind, e.travel
-            );
+            let place = format!("{place}, {:?} descent travels {:.3} mm (one cell is {cell:.3})", e.kind, e.travel);
             Measure::new(v, ENTRY_FILL, place, Some(e.at))
         })
         .collect();
     if m.is_empty() {
-        return judge(
-            Law::L5,
-            vec![Measure::unread("the plan", "the plan has no entry")],
-        );
+        return judge(Law::L5, vec![Measure::unread("the plan", "the plan has no entry")]);
     }
     judge(Law::L5, m)
 }
@@ -92,21 +69,12 @@ struct ClaimsFree {
 }
 
 impl EntryPlanner for ClaimsFree {
-    fn entry(
-        &self,
-        first: &Cut,
-        r: &KernelRegion,
-        _cleared: &Region,
-        e: &EntryChoice,
-    ) -> Result<Verdict<Entry>, Refusal> {
+    fn entry(&self, first: &Cut, r: &KernelRegion, _cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
         let at = start_of(first);
         let tool = planar(r)?.tool();
         let area = Area::new(square_area(at, 2.0)?)?;
-        let (kind, proof) = if self.column {
-            (EntryKind::ClearedColumn, Proof::InColumn(area))
-        } else {
-            (EntryKind::Air, Proof::InAir(area))
-        };
+        let (kind, proof) =
+            if self.column { (EntryKind::ClearedColumn, Proof::InColumn(area)) } else { (EntryKind::Air, Proof::InAir(area)) };
         Entry::new(kind, vec![], vec![PlanePoint::flat(at)?], proof, e, tool).map(Verdict::done)
     }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
@@ -120,13 +88,7 @@ struct NoEntry;
 const NO_LEGAL_ENTRY: &str = "no legal entry: the helix does not fit and no hole is pre-drilled";
 
 impl EntryPlanner for NoEntry {
-    fn entry(
-        &self,
-        _f: &Cut,
-        _r: &KernelRegion,
-        _c: &Region,
-        _e: &EntryChoice,
-    ) -> Result<Verdict<Entry>, Refusal> {
+    fn entry(&self, _f: &Cut, _r: &KernelRegion, _c: &Region, _e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
         Err(Refusal::new(Stage::Entry, NO_LEGAL_ENTRY))
     }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
@@ -140,29 +102,12 @@ impl EntryPlanner for NoEntry {
 struct HiddenPlunge;
 
 impl EntryPlanner for HiddenPlunge {
-    fn entry(
-        &self,
-        first: &Cut,
-        r: &KernelRegion,
-        _cleared: &Region,
-        e: &EntryChoice,
-    ) -> Result<Verdict<Entry>, Refusal> {
+    fn entry(&self, first: &Cut, r: &KernelRegion, _cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
         let at = start_of(first);
         let tool = planar(r)?.tool();
         let area = Area::new(square_area(at, 2.0)?)?;
-        let proof = Proof::IntoMaterial {
-            area,
-            angle_or_pitch: Positive::new(Stage::Entry, 1.0)?,
-        };
-        Entry::new(
-            EntryKind::Helix,
-            vec![PlanePoint::new(at, 5.0)?],
-            vec![PlanePoint::flat(at)?],
-            proof,
-            e,
-            tool,
-        )
-        .map(Verdict::done)
+        let proof = Proof::IntoMaterial { area, angle_or_pitch: Positive::new(Stage::Entry, 1.0)? };
+        Entry::new(EntryKind::Helix, vec![PlanePoint::new(at, 5.0)?], vec![PlanePoint::flat(at)?], proof, e, tool).map(Verdict::done)
     }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
         ProvedEntry.exit(last, r, cleared)
@@ -174,35 +119,14 @@ impl EntryPlanner for HiddenPlunge {
 struct PlungeAfterTravel;
 
 impl EntryPlanner for PlungeAfterTravel {
-    fn entry(
-        &self,
-        first: &Cut,
-        r: &KernelRegion,
-        _cleared: &Region,
-        e: &EntryChoice,
-    ) -> Result<Verdict<Entry>, Refusal> {
+    fn entry(&self, first: &Cut, r: &KernelRegion, _cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
         let at = start_of(first);
         let tool = planar(r)?.tool();
         let area = Area::new(square_area(at, 2.0)?)?;
-        let proof = Proof::IntoMaterial {
-            area,
-            angle_or_pitch: Positive::new(Stage::Entry, 1.0)?,
-        };
+        let proof = Proof::IntoMaterial { area, angle_or_pitch: Positive::new(Stage::Entry, 1.0)? };
         let side = Point2::new(at.x + 0.5, at.y);
-        let descent = vec![
-            PlanePoint::new(side, 5.0)?,
-            PlanePoint::new(at, 5.0)?,
-            PlanePoint::flat(at)?,
-        ];
-        Entry::new(
-            EntryKind::Helix,
-            vec![PlanePoint::new(side, 5.0)?],
-            descent,
-            proof,
-            e,
-            tool,
-        )
-        .map(Verdict::done)
+        let descent = vec![PlanePoint::new(side, 5.0)?, PlanePoint::new(at, 5.0)?, PlanePoint::flat(at)?];
+        Entry::new(EntryKind::Helix, vec![PlanePoint::new(side, 5.0)?], descent, proof, e, tool).map(Verdict::done)
     }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
         ProvedEntry.exit(last, r, cleared)
@@ -215,31 +139,14 @@ impl EntryPlanner for PlungeAfterTravel {
 struct PlungeFromApproach;
 
 impl EntryPlanner for PlungeFromApproach {
-    fn entry(
-        &self,
-        first: &Cut,
-        r: &KernelRegion,
-        _cleared: &Region,
-        e: &EntryChoice,
-    ) -> Result<Verdict<Entry>, Refusal> {
+    fn entry(&self, first: &Cut, r: &KernelRegion, _cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
         let at = start_of(first);
         let tool = planar(r)?.tool();
         let area = Area::new(square_area(at, 2.0)?)?;
-        let proof = Proof::IntoMaterial {
-            area,
-            angle_or_pitch: Positive::new(Stage::Entry, 1.0)?,
-        };
+        let proof = Proof::IntoMaterial { area, angle_or_pitch: Positive::new(Stage::Entry, 1.0)? };
         let side = Point2::new(at.x + 0.5, at.y);
         let descent = vec![PlanePoint::flat(side)?, PlanePoint::flat(at)?];
-        Entry::new(
-            EntryKind::Helix,
-            vec![PlanePoint::new(side, 5.0)?],
-            descent,
-            proof,
-            e,
-            tool,
-        )
-        .map(Verdict::done)
+        Entry::new(EntryKind::Helix, vec![PlanePoint::new(side, 5.0)?], descent, proof, e, tool).map(Verdict::done)
     }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
         ProvedEntry.exit(last, r, cleared)
@@ -255,50 +162,35 @@ fn l5(p: &Planners) -> LawVerdict {
 fn l5_holds_for_a_proved_helix() {
     let v = l5(&good());
     assert_held(&v);
-    assert!(
-        v.worst.place.contains("Helix descent travels"),
-        "the helix into material is read: {v}"
-    );
+    assert!(v.worst.place.contains("Helix descent travels"), "the helix into material is read: {v}");
 }
 
 #[test]
 fn l5_is_refused_never_held_for_a_named_refusal() {
     // #4406: the refusal is the legal answer of the entry stage, and the
     // law is not measured on it; before, it read as held at 0 against 0.
-    let v = l5(&Planners {
-        entry: Box::new(NoEntry),
-        ..good()
-    });
+    let v = l5(&Planners { entry: Box::new(NoEntry), ..good() });
     assert_refused(&v, Law::L5, NO_LEGAL_ENTRY);
     assert!(v.worst.place.contains(NO_LEGAL_ENTRY), "{v}");
 }
 
 #[test]
 fn l5_breaks_for_a_plunge_into_material_named_a_helix() {
-    let v = l5(&Planners {
-        entry: Box::new(HiddenPlunge),
-        ..good()
-    });
+    let v = l5(&Planners { entry: Box::new(HiddenPlunge), ..good() });
     assert_broken(&v, Law::L5, "Helix descent travels 0.000");
     assert!(v.worst.value > 0.9, "a full disc of material: {v}");
 }
 
 #[test]
 fn l5_breaks_for_an_air_proof_on_material() {
-    let v = l5(&Planners {
-        entry: Box::new(ClaimsFree { column: false }),
-        ..good()
-    });
+    let v = l5(&Planners { entry: Box::new(ClaimsFree { column: false }), ..good() });
     assert_broken(&v, Law::L5, "entry 0: material share");
     assert!(v.worst.value > 0.9, "{v}");
 }
 
 #[test]
 fn l5_breaks_for_a_cleared_column_proof_on_material() {
-    let v = l5(&Planners {
-        entry: Box::new(ClaimsFree { column: true }),
-        ..good()
-    });
+    let v = l5(&Planners { entry: Box::new(ClaimsFree { column: true }), ..good() });
     assert_broken(&v, Law::L5, "entry 0");
 }
 
@@ -306,28 +198,16 @@ fn l5_breaks_for_a_cleared_column_proof_on_material() {
 fn l5_breaks_for_a_plunge_at_the_end_of_a_descent_that_travels() {
     // #4558: before, each descent point had the travel of the whole
     // descent, so the plunge at its foot read as a moving helix and held.
-    let v = l5(&Planners {
-        entry: Box::new(PlungeAfterTravel),
-        ..good()
-    });
+    let v = l5(&Planners { entry: Box::new(PlungeAfterTravel), ..good() });
     assert_broken(&v, Law::L5, "Helix descent travels 0.000");
-    assert!(
-        v.worst.value > 0.9,
-        "a full disc of material at the foot: {v}"
-    );
+    assert!(v.worst.value > 0.9, "a full disc of material at the foot: {v}");
 }
 
 #[test]
 fn l5_breaks_for_a_plunge_from_the_approach_into_the_descent() {
     // #7853: before, the first descent point had the travel of its run, and
     // the move from the approach into it was not read: it held.
-    let v = l5(&Planners {
-        entry: Box::new(PlungeFromApproach),
-        ..good()
-    });
+    let v = l5(&Planners { entry: Box::new(PlungeFromApproach), ..good() });
     assert_broken(&v, Law::L5, "Helix descent travels 0.000");
-    assert!(
-        v.worst.value > 0.9,
-        "a full disc of material at the foot: {v}"
-    );
+    assert!(v.worst.value > 0.9, "a full disc of material at the foot: {v}");
 }

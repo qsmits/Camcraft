@@ -25,7 +25,7 @@ use camcraft_app::posting;
 use camcraft_app::schema::{PatternKind, PatternOrder};
 use flecs_ecs::prelude::*;
 
-use super::{LEAN, doc, op_of};
+use super::{doc, op_of, LEAN};
 
 const SAYS: &str = "a tilted (A/B) move";
 const ORDERS: [PatternOrder; 2] = [PatternOrder::ByTool, PatternOrder::ByPart];
@@ -33,20 +33,11 @@ const ORDERS: [PatternOrder; 2] = [PatternOrder::ByTool, PatternOrder::ByPart];
 /// An upright approach, one rapid that leans, and an upright way out. No
 /// feed leans: the rapid alone must hold the post.
 fn leaning_link() -> Toolpath {
-    let (a, b) = (
-        Point3::new(-10.0, 0.0, 100.0),
-        Point3::new(10.0, 0.0, 100.0),
-    );
+    let (a, b) = (Point3::new(-10.0, 0.0, 100.0), Point3::new(10.0, 0.0, 100.0));
     Toolpath::new(vec![
         Move::new(MoveKind::Rapid, a, a, None).with_axis([0.0, 0.0, 1.0]),
         Move::new(MoveKind::Rapid, a, b, None).with_axis(LEAN),
-        Move::new(
-            MoveKind::Feed,
-            b,
-            Point3::new(10.0, 5.0, 100.0),
-            Some(300.0),
-        )
-        .with_axis([0.0, 0.0, 1.0]),
+        Move::new(MoveKind::Feed, b, Point3::new(10.0, 5.0, 100.0), Some(300.0)).with_axis([0.0, 0.0, 1.0]),
     ])
 }
 
@@ -54,20 +45,10 @@ fn leaning_link() -> Toolpath {
 fn in_folder(path: Toolpath, order: PatternOrder, count: u32, off: &[u32]) -> World {
     let world = doc([0.0; 3], vec![path]);
     let mut h = History::default();
-    let kind = PatternKind::Linear {
-        dir: [1.0, 0.0, 0.0],
-        count,
-        spacing: 60.0,
-    };
-    h.execute(
-        &world,
-        CreatePatternFolder::new(&world, &kind, order, &["FIVE1".to_string()]).expect("folder"),
-    );
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count, spacing: 60.0 };
+    h.execute(&world, CreatePatternFolder::new(&world, &kind, order, &["FIVE1".to_string()]).expect("folder"));
     for n in off {
-        h.execute(
-            &world,
-            SetPatternInstanceEnabled::new(&world, "Pattern1", *n, false).expect("copy off"),
-        );
+        h.execute(&world, SetPatternInstanceEnabled::new(&world, "Pattern1", *n, false).expect("copy off"));
     }
     // The path is set by hand, so it gets its stamp in the same way.
     let (e, mut op, _) = op_of(&world, "FIVE1");
@@ -90,15 +71,10 @@ fn a_leaning_rapid_in_a_pattern_folder_has_no_stream() {
         // Two copies; only the second one on; only the first one on; one copy.
         for (count, off) in [(2, &[][..]), (2, &[1]), (3, &[1, 2]), (2, &[2]), (1, &[])] {
             let world = in_folder(upright.clone(), order, count, off);
-            posting::stream_records(&world)
-                .unwrap_or_else(|e| panic!("{order:?} {count} less {off:?}: {e}"));
+            posting::stream_records(&world).unwrap_or_else(|e| panic!("{order:?} {count} less {off:?}: {e}"));
             let world = in_folder(leaning_link(), order, count, off);
-            let err =
-                posting::stream_records(&world).expect_err("a leaning path is posted at no copy");
-            assert!(
-                err.contains("FIVE1") && err.contains(SAYS),
-                "{order:?} {count} less {off:?}: {err}"
-            );
+            let err = posting::stream_records(&world).expect_err("a leaning path is posted at no copy");
+            assert!(err.contains("FIVE1") && err.contains(SAYS), "{order:?} {count} less {off:?}: {err}");
         }
     }
 }
@@ -109,23 +85,13 @@ fn no_door_of_the_post_writes_a_leaning_path_of_a_folder() {
         // Only the second copy is on: the program would never cut at the
         // first place, the one that the leaning law reads.
         let world = in_folder(leaning_link(), order, 2, &[1]);
-        let dir =
-            std::env::temp_dir().join(format!("camcraft-9618-{}-{order:?}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("camcraft-9618-{}-{order:?}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
         let doors = [
-            (
-                "one file",
-                posting::post_setup(&world, &dir.join("one.nc")).err(),
-            ),
+            ("one file", posting::post_setup(&world, &dir.join("one.nc")).err()),
             ("no file", posting::post_setup_unwritten(&world).err()),
-            (
-                "a file for each mount",
-                posting::post_mounts(&world, &dir.join("mounts.nc")).err(),
-            ),
-            (
-                "a file for each operation",
-                posting::post_per_op(&world, &dir, "1001").err(),
-            ),
+            ("a file for each mount", posting::post_mounts(&world, &dir.join("mounts.nc")).err()),
+            ("a file for each operation", posting::post_per_op(&world, &dir, "1001").err()),
         ];
         let written = std::fs::read_dir(&dir).expect("the folder").count();
         let _ = std::fs::remove_dir_all(&dir);
@@ -136,10 +102,7 @@ fn no_door_of_the_post_writes_a_leaning_path_of_a_folder() {
         assert_eq!(written, 0, "{order:?}: nothing is written");
         // Verify names the copy too, before a post is asked for.
         let said = format!("{:?}", posting::verification_report(&world));
-        assert!(
-            said.contains("FIVE1 copy 2 (Pattern1)") && said.contains(SAYS),
-            "{order:?}: {said}"
-        );
+        assert!(said.contains("FIVE1 copy 2 (Pattern1)") && said.contains(SAYS), "{order:?}: {said}");
     }
 }
 
@@ -147,12 +110,6 @@ fn no_door_of_the_post_writes_a_leaning_path_of_a_folder() {
 fn a_folder_with_each_copy_off_is_refused() {
     // With no copy on, `path_for` would give the bare path to the post.
     let world = in_folder(leaning_link(), PatternOrder::ByTool, 2, &[1]);
-    let err = SetPatternInstanceEnabled::new(&world, "Pattern1", 2, false)
-        .err()
-        .expect("the last copy stays on");
-    assert!(
-        err.to_string()
-            .contains("at least one copy must stay enabled"),
-        "{err}"
-    );
+    let err = SetPatternInstanceEnabled::new(&world, "Pattern1", 2, false).err().expect("the last copy stays on");
+    assert!(err.to_string().contains("at least one copy must stay enabled"), "{err}");
 }

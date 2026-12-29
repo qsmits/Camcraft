@@ -61,9 +61,7 @@ const TOP_SQUARES: usize = 1 << 22;
 /// refusal, never a silent pass.
 pub(super) fn max_squares(len: f64) -> usize {
     // The cast saturates, and a NaN gives 0.
-    BASE_SQUARES
-        .saturating_add((len * SQUARES_PER_MM) as usize)
-        .min(TOP_SQUARES)
+    BASE_SQUARES.saturating_add((len * SQUARES_PER_MM) as usize).min(TOP_SQUARES)
 }
 
 /// The stop flag is read once for this many squares.
@@ -117,11 +115,7 @@ pub(super) fn uncut_in_capsule(
     }
 
     // The cutter's radius with the slack of the module text.
-    let slack = if cx.gouge_tol.is_finite() {
-        cx.gouge_tol.max(0.0)
-    } else {
-        0.0
-    };
+    let slack = if cx.gouge_tol.is_finite() { cx.gouge_tol.max(0.0) } else { 0.0 };
     let r = cx.tool.radius + slack;
     let r2 = (r + 1e-9) * (r + 1e-9);
     let cuts = rest.cut();
@@ -147,14 +141,8 @@ pub(super) fn uncut_in_capsule(
     let root_cy = 0.5 * (y0 + y1);
     let cap_box = (Point2::new(x0, y0), Point2::new(x1, y1));
     let mut islands: HashMap<u64, Option<IslandView>> = HashMap::new();
-    let Some(walls) = stock_walls(
-        stock_region,
-        a,
-        b,
-        d,
-        Point2::new(root_cx, root_cy),
-        root_half * std::f64::consts::SQRT_2,
-    ) else {
+    let Some(walls) = stock_walls(stock_region, a, b, d, Point2::new(root_cx, root_cy), root_half * std::f64::consts::SQRT_2)
+    else {
         return false;
     };
     let mut stack = vec![(root_cx, root_cy, root_half, local, walls)];
@@ -209,13 +197,8 @@ pub(super) fn uncut_in_capsule(
         if min_tip >= cx.stock_top_z {
             continue;
         }
-        let whole = if r > hd {
-            highest(cuts, &chords, p, min_tip, (r - hd) * (r - hd))
-        } else {
-            None
-        };
-        let cover =
-            whole.or_else(|| along_cut(cuts, &chords, min_tip, piece_near(a, b, p, hd), r - d));
+        let whole = if r > hd { highest(cuts, &chords, p, min_tip, (r - hd) * (r - hd)) } else { None };
+        let cover = whole.or_else(|| along_cut(cuts, &chords, min_tip, piece_near(a, b, p, hd), r - d));
         let covered = cover.is_some_and(|c| clear_of_island(rest, c, p, hd, cap_box, &mut islands));
         if rest.law_failed() {
             return false;
@@ -253,14 +236,7 @@ pub(super) type Wall = (Point2, Point2);
 /// or `None` where the whole capsule of radius `d` along `a -> b` is in air:
 /// no edge comes into it, and it starts outside the stock. That answer keeps a
 /// long rapid with its rim on a wall from a row of small squares.
-fn stock_walls(
-    stock: &Region,
-    a: Point2,
-    b: Point2,
-    d: f64,
-    c: Point2,
-    reach: f64,
-) -> Option<Vec<Wall>> {
+fn stock_walls(stock: &Region, a: Point2, b: Point2, d: f64, c: Point2, reach: f64) -> Option<Vec<Wall>> {
     let mut all = Vec::new();
     for lp in stock.loops() {
         let pts = lp.points();
@@ -275,29 +251,15 @@ fn stock_walls(
 /// The edges of `walls` that come into the disc of radius `reach` about `c`.
 pub(super) fn walls_near(walls: &[Wall], c: Point2, reach: f64) -> Vec<Wall> {
     let reach = reach + 1e-9;
-    walls
-        .iter()
-        .copied()
-        .filter(|&(p, q)| dist2_seg(c, p, q) <= reach * reach)
-        .collect()
+    walls.iter().copied().filter(|&(p, q)| dist2_seg(c, p, q) <= reach * reach).collect()
 }
 
 /// The highest cut at or under `tip` that reaches `p`. It alone decides: the
 /// chords ascend in Z, and a part island only shrinks as Z rises, so where this
 /// cut leaves an island each deeper one does too. A 3D path has a plane of its
 /// own for almost each chord, and this reads one of them for each square.
-pub(super) fn highest<'r>(
-    cuts: &'r [Cut],
-    chords: &[usize],
-    p: Point2,
-    tip: f64,
-    reach2: f64,
-) -> Option<&'r Cut> {
-    chords
-        .iter()
-        .rev()
-        .filter_map(|&k| cuts.get(k))
-        .find(|c| c.2 <= tip && dist2_seg(p, c.0, c.1) <= reach2)
+pub(super) fn highest<'r>(cuts: &'r [Cut], chords: &[usize], p: Point2, tip: f64, reach2: f64) -> Option<&'r Cut> {
+    chords.iter().rev().filter_map(|&k| cuts.get(k)).find(|c| c.2 <= tip && dist2_seg(p, c.0, c.1) <= reach2)
 }
 
 /// The piece of `a -> b` that holds the nearest point of each `q` with
@@ -318,22 +280,12 @@ pub(super) fn piece_near(a: Point2, b: Point2, p: Point2, hd: f64) -> (Point2, P
 /// the whole `piece` of the rapid. The distance to a segment is convex, so the
 /// two ends decide. A point within `d` of the piece is then within `d + margin`
 /// of the cut: with `margin = r - d` the cut clears it.
-pub(super) fn along_cut<'r>(
-    cuts: &'r [Cut],
-    chords: &[usize],
-    tip: f64,
-    piece: (Point2, Point2),
-    margin: f64,
-) -> Option<&'r Cut> {
+pub(super) fn along_cut<'r>(cuts: &'r [Cut], chords: &[usize], tip: f64, piece: (Point2, Point2), margin: f64) -> Option<&'r Cut> {
     if margin <= 0.0 {
         return None;
     }
     let near = |c: &Cut, q: Point2| dist2_seg(q, c.0, c.1) <= margin * margin;
-    chords
-        .iter()
-        .rev()
-        .filter_map(|&k| cuts.get(k))
-        .find(|c| c.2 <= tip && near(c, piece.0) && near(c, piece.1))
+    chords.iter().rev().filter_map(|&k| cuts.get(k)).find(|c| c.2 <= tip && near(c, piece.0) && near(c, piece.1))
 }
 
 /// True when no part island at `c.2` intersects the disc of radius `hd` about `p`.
@@ -381,8 +333,5 @@ pub(super) fn clear_of_island(
         return false;
     }
     let hd2 = hd * hd;
-    !view
-        .edges
-        .iter()
-        .any(|&(e0, e1)| dist2_seg(p, e0, e1) <= hd2)
+    !view.edges.iter().any(|&(e0, e1)| dist2_seg(p, e0, e1) <= hd2)
 }

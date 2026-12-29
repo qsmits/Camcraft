@@ -25,7 +25,7 @@
 
 use std::sync::Arc;
 
-use camcraft_app::stock_play::{PRECALC_BUDGET, PlaySeed};
+use camcraft_app::stock_play::{PlaySeed, PRECALC_BUDGET};
 use camcraft_app::stock_play_worker::PlayWorker;
 use camcraft_app::stock_sim::preview::LatticeMeta;
 use camcraft_app::stock_sim::{LayerCutter, TwinItem};
@@ -85,9 +85,7 @@ pub(crate) fn end(state: &mut State) {
     state.field_view = None;
     state.layer_play.on = false;
     state.layer_play.refused = true;
-    state.say_once(
-        "simulation cuts the stock on the CPU: the stock view cannot show the GPU cut layer",
-    );
+    state.say_once("simulation cuts the stock on the CPU: the stock view cannot show the GPU cut layer");
 }
 
 /// One kernel item of camcraft-gpu from the twin's item, field by field.
@@ -117,11 +115,7 @@ pub fn cut_item(it: &TwinItem) -> CutItem {
 #[must_use]
 pub fn cut_input(meta: &LatticeMeta, items: &[TwinItem]) -> CutInput {
     CutInput {
-        grid: CutGrid {
-            dims: meta.dims,
-            cell: meta.cell as f32,
-            cap: meta.cap as f32,
-        },
+        grid: CutGrid { dims: meta.dims, cell: meta.cell as f32, cap: meta.cap as f32 },
         items: items.iter().map(cut_item).collect(),
     }
 }
@@ -129,9 +123,7 @@ pub fn cut_input(meta: &LatticeMeta, items: &[TwinItem]) -> CutInput {
 /// Why an adapter of this type gets no kernel, or `Ok` (the module law).
 pub fn kernel_adapter(kind: egui_wgpu::wgpu::DeviceType) -> Result<(), String> {
     if kind == egui_wgpu::wgpu::DeviceType::Cpu {
-        return Err(
-            "the window draws on a software adapter, where the CPU playback is faster".into(),
-        );
+        return Err("the window draws on a software adapter, where the CPU playback is faster".into());
     }
     Ok(())
 }
@@ -142,9 +134,7 @@ mod native {
 
     use camcraft_app::stock_sim::preview::LatticeMeta;
     use camcraft_app::stock_sim::{LayerCutter, TwinItem};
-    use camcraft_gpu::{
-        AdapterKind, COMPUTE_ENV, CutKernel, HeadlessGpu, compute_switch, cut_onto_or_cpu_on, probe,
-    };
+    use camcraft_gpu::{compute_switch, cut_onto_or_cpu_on, probe, AdapterKind, CutKernel, HeadlessGpu, COMPUTE_ENV};
     use egui_wgpu::wgpu;
 
     use super::{cut_input, kernel_adapter};
@@ -155,24 +145,18 @@ mod native {
     #[must_use]
     pub fn gpu_cutter(gpu: HeadlessGpu) -> Arc<LayerCutter> {
         let kernel: OnceLock<Result<CutKernel, String>> = OnceLock::new();
-        Arc::new(
-            move |meta: &LatticeMeta, items: &[TwinItem], base: &[f32]| {
-                let input = cut_input(meta, items);
-                let made = kernel.get_or_init(|| CutKernel::new(&gpu.device));
-                let on = made.as_ref().map(|k| (&gpu, k)).map_err(Clone::clone);
-                cut_onto_or_cpu_on(on, &input, base).map(|out| out.values)
-            },
-        )
+        Arc::new(move |meta: &LatticeMeta, items: &[TwinItem], base: &[f32]| {
+            let input = cut_input(meta, items);
+            let made = kernel.get_or_init(|| CutKernel::new(&gpu.device));
+            let on = made.as_ref().map(|k| (&gpu, k)).map_err(Clone::clone);
+            cut_onto_or_cpu_on(on, &input, base).map(|out| out.values)
+        })
     }
 
     /// `render_cutter` for the shell: `None`, and one log line with the
     /// reason, when this process plays on the CPU.
     #[must_use]
-    pub fn shell_cutter(
-        adapter: &wgpu::Adapter,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-    ) -> Option<Arc<LayerCutter>> {
+    pub fn shell_cutter(adapter: &wgpu::Adapter, device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Arc<LayerCutter>> {
         render_cutter(adapter, device, queue)
             .inspect_err(|why| tracing::info!(target: "camcraft::playback", "stock playback cuts on the CPU: {why}"))
             .ok()
@@ -189,11 +173,7 @@ mod native {
         compute_switch(std::env::var(COMPUTE_ENV).ok().as_deref())?;
         let info = adapter.get_info();
         kernel_adapter(info.device_type)?;
-        let compute = probe(
-            info.backend,
-            &adapter.get_downlevel_capabilities(),
-            &device.limits(),
-        )?;
+        let compute = probe(info.backend, &adapter.get_downlevel_capabilities(), &device.limits())?;
         Ok(gpu_cutter(HeadlessGpu {
             device: device.clone(),
             queue: queue.clone(),

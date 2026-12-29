@@ -42,12 +42,7 @@ impl Default for Draft {
     fn default() -> Self {
         // #606: points down by default, like the face row - the plane
         // through them rests on the table. A view default only.
-        Draft {
-            plane: ArcPlane::Xy,
-            flip: true,
-            place: true,
-            frame: false,
-        }
+        Draft { plane: ArcPlane::Xy, flip: true, place: true, frame: false }
     }
 }
 
@@ -104,11 +99,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, setup: &str) {
 
 /// The armed row: the three point prompts, Remove last, Clear, Apply.
 fn points_lines(ui: &mut Ui, state: &mut State, setup: &str, d: Draft) {
-    let picks = state
-        .points_pick
-        .as_ref()
-        .map(|p| p.picks.clone())
-        .unwrap_or_default();
+    let picks = state.points_pick.as_ref().map(|p| p.picks.clone()).unwrap_or_default();
     // #738: the count, then each point where it is - never its id.
     ui.label(RichText::new(format!("      {}", pick_words::selected(&picks))).weak());
     let unit = camcraft_app::units::of(&state.world);
@@ -120,18 +111,10 @@ fn points_lines(ui: &mut Ui, state: &mut State, setup: &str, d: Draft) {
         };
         ui.label(RichText::new(format!("      Point {}: {text}", k + 1)).weak());
     }
-    let pl = PointsLay {
-        lay: PlaneLay {
-            plane: d.plane,
-            flip: d.flip,
-            place: d.place,
-        },
-        frame: d.frame,
-    };
+    let pl = PointsLay { lay: PlaneLay { plane: d.plane, flip: d.flip, place: d.place }, frame: d.frame };
     // The command's own check: a refused pick, or one that gives the
     // alignment the setup already holds, greys Apply out with the why.
-    let check = AlignPartToSetup::check_points(&state.world, setup, &picks, pl)
-        .map_err(|e| pick_words::plain(&e.to_string()));
+    let check = AlignPartToSetup::check_points(&state.world, setup, &picks, pl).map_err(|e| pick_words::plain(&e.to_string()));
     let side = pick::points_side(&state.world, &picks).ok();
     ui.horizontal(|ui| {
         ui.label("     ");

@@ -6,7 +6,7 @@
 //! Gate map: covers app::cli_run (report, process_script).
 
 use camcraft_app::script;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -40,8 +40,7 @@ fn process(job: &Path, nc: &Path, more: &[&str]) -> Output {
 /// The last line of stdout as JSON.
 fn answer(o: &Output) -> Value {
     let text = String::from_utf8_lossy(&o.stdout).into_owned();
-    serde_json::from_str(text.lines().last().unwrap_or_default())
-        .unwrap_or_else(|e| panic!("{e}: {text}"))
+    serde_json::from_str(text.lines().last().unwrap_or_default()).unwrap_or_else(|e| panic!("{e}: {text}"))
 }
 
 #[test]
@@ -53,20 +52,10 @@ fn a_refused_post_prints_its_findings_on_stdout_and_its_text_on_stderr() {
     assert!(!nc.exists(), "nothing written");
     let got = answer(&o);
     let reason = got["reason"].as_str().expect("the reason");
-    assert!(
-        String::from_utf8_lossy(&o.stderr).contains(&format!("camcraft-cli: {reason}\n")),
-        "the same text on stderr"
-    );
-    let limits = got["findings"]
-        .as_array()
-        .expect("findings")
-        .iter()
-        .find(|f| f["gate_kind"] == "machine_limits");
+    assert!(String::from_utf8_lossy(&o.stderr).contains(&format!("camcraft-cli: {reason}\n")), "the same text on stderr");
+    let limits = got["findings"].as_array().expect("findings").iter().find(|f| f["gate_kind"] == "machine_limits");
     let limits = limits.unwrap_or_else(|| panic!("{got}"));
-    assert_eq!(
-        (&limits["kind"], &limits["blocks_post"]),
-        (&json!("post_gate"), &json!(true))
-    );
+    assert_eq!((&limits["kind"], &limits["blocks_post"]), (&json!("post_gate"), &json!(true)));
 }
 
 #[test]
@@ -74,25 +63,12 @@ fn a_written_post_names_its_warnings_in_the_answer() {
     let dir = tempfile::tempdir().expect("temp dir");
     let nc = dir.path().join("out.nc");
     let o = process(&job(dir.path(), 5000.0), &nc, &["--cps", "Fanuc"]);
-    assert_eq!(
-        o.status.code(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&o.stderr)
-    );
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
     assert!(nc.exists());
     let got = answer(&o);
     assert_eq!(got["ok"], json!(true), "verify's report, as before: {got}");
-    assert_eq!(
-        got["post_findings"][0]["kind"],
-        json!("post_mismatch"),
-        "{got}"
-    );
-    assert_eq!(
-        got["post_findings"][0]["blocks_post"],
-        json!(false),
-        "{got}"
-    );
+    assert_eq!(got["post_findings"][0]["kind"], json!("post_mismatch"), "{got}");
+    assert_eq!(got["post_findings"][0]["blocks_post"], json!(false), "{got}");
 }
 
 /// #8206: the script door of the CLI gives the missing-setup refusal as data.
@@ -100,35 +76,21 @@ fn a_written_post_names_its_warnings_in_the_answer() {
 fn a_missing_setup_refusal_reaches_stdout_of_the_script_lane() {
     let dir = tempfile::tempdir().expect("temp dir");
     let proj = job(dir.path(), 5000.0);
-    let mut doc: Value =
-        serde_json::from_str(&std::fs::read_to_string(&proj).expect("saved")).expect("JSON");
+    let mut doc: Value = serde_json::from_str(&std::fs::read_to_string(&proj).expect("saved")).expect("JSON");
     let rows = doc["entities"].as_array_mut().expect("entities");
-    rows.iter_mut()
-        .find(|e| e["name"] == "Face1")
-        .expect("the operation")["operation"]["setup"] = json!("Gone");
+    rows.iter_mut().find(|e| e["name"] == "Face1").expect("the operation")["operation"]["setup"] = json!("Gone");
     let edited = dir.path().join("gone.camproj");
     std::fs::write(&edited, doc.to_string()).expect("write");
     let q = |p: &Path| json!(p.display().to_string()).to_string();
     let run = dir.path().join("run.js");
     let nc = dir.path().join("out.nc");
-    std::fs::write(
-        &run,
-        format!("cam.load({}); cam.post({{ to: {} }})", q(&edited), q(&nc)),
-    )
-    .expect("script");
+    std::fs::write(&run, format!("cam.load({}); cam.post({{ to: {} }})", q(&edited), q(&nc))).expect("script");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_camcraft-cli"));
     let o = cmd.arg("script").arg(&run).output().expect("the CLI runs");
     assert_eq!(o.status.code(), Some(1), "refused");
     assert!(!nc.exists(), "nothing written");
     let got = answer(&o);
-    let gone = got["findings"]
-        .as_array()
-        .expect("findings")
-        .iter()
-        .find(|f| f["gate_kind"] == "missing_setup");
+    let gone = got["findings"].as_array().expect("findings").iter().find(|f| f["gate_kind"] == "missing_setup");
     let gone = gone.unwrap_or_else(|| panic!("{got}"));
-    assert_eq!(
-        (&gone["kind"], &gone["blocks_post"]),
-        (&json!("post_gate"), &json!(true))
-    );
+    assert_eq!((&gone["kind"], &gone["blocks_post"]), (&json!("post_gate"), &json!(true)));
 }

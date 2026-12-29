@@ -71,14 +71,7 @@ pub fn nearest_point(mesh: &Mesh, centre: Point3) -> Point3 {
 /// or over `bottom - tolerance`. A ball that touches nothing (its centre
 /// more than `radius + tolerance` from the model) also keeps its tip at or
 /// over `bottom - tolerance`, so no cut is outside the bound.
-pub fn bottom_bound(
-    mesh: &Mesh,
-    tip: Point3,
-    axis: V,
-    radius: f64,
-    tolerance: f64,
-    bottom: f64,
-) -> Result<(), String> {
+pub fn bottom_bound(mesh: &Mesh, tip: Point3, axis: V, radius: f64, tolerance: f64, bottom: f64) -> Result<(), String> {
     let floor = bottom - tolerance;
     let centre = along([tip.x, tip.y, tip.z], axis, radius);
     let touch = nearest_point(mesh, Point3::new(centre[0], centre[1], centre[2]));
@@ -87,10 +80,7 @@ pub fn bottom_bound(
     }
     let gap = sub(centre, [touch.x, touch.y, touch.z]);
     if dot(gap, gap).sqrt() > radius + tolerance && tip.z < floor {
-        return Err(format!(
-            "the ball touches nothing and its tip z {} is under {floor}",
-            tip.z
-        ));
+        return Err(format!("the ball touches nothing and its tip z {} is under {floor}", tip.z));
     }
     Ok(())
 }

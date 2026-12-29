@@ -28,18 +28,12 @@ fn hostile_direct_dropdown_tokens_and_tiny_windows_stay_usable() {
         let bounds = Rect::from_min_size(Pos2::new(300.0, 0.0), Vec2::new(width, 200.0));
         let fitted = g.fit_width(g.menu_width, width);
         let left = g.fit_left(600.0, bounds, fitted);
-        assert_eq!(
-            fitted, width,
-            "the popup fits even below normal minimum widths"
-        );
+        assert_eq!(fitted, width, "the popup fits even below normal minimum widths");
         assert!(left >= bounds.left() && left + fitted <= bounds.right());
         assert_eq!(g.fit_left(100.0, bounds, fitted), bounds.left());
     }
     for row_height in [0.0, 1000.0] {
-        let pal = theme::Tokens {
-            row_height,
-            ..theme::Tokens::DARK
-        };
+        let pal = theme::Tokens { row_height, ..theme::Tokens::DARK };
         let g = pal.dropdown();
         assert!((6.0..=16.0).contains(&g.box_px));
         assert!(g.icon_text_x <= g.pad_x * 1.5 + 24.0);
@@ -70,10 +64,7 @@ fn collect_drawn(h: &Harness<'static, ShellUi>) -> Drawn {
             _ => {}
         }
     }
-    let mut out = Drawn {
-        rects: Vec::new(),
-        texts: Vec::new(),
-    };
+    let mut out = Drawn { rects: Vec::new(), texts: Vec::new() };
     for s in &h.output().shapes {
         walk(&s.shape, s.clip_rect, &mut out);
     }
@@ -121,8 +112,7 @@ fn text_entry(drawn: &Drawn, exact_or_prefix: &str, panel: Rect) -> (Pos2, Rect)
 }
 
 fn custom_theme_file(tag: &str, body: &str) -> std::path::PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("camcraft_drop_theme_{tag}_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("camcraft_drop_theme_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create test theme dir");
     let path = dir.join("custom.json");
@@ -154,10 +144,7 @@ fn narrow_window_clamps_dropdown_widths_to_stay_on_screen() {
         let d = panes::drop_of(&group, narrow, &pal, at_more).expect("a drawn group has a menu");
         assert!(!d.rows.is_empty(), "the group menu has rows");
         for (_, r) in d.rows {
-            assert!(
-                r.width() <= narrow.width() && r.right() <= narrow.right(),
-                "group menu row overflowed {narrow:?}: {r:?}"
-            );
+            assert!(r.width() <= narrow.width() && r.right() <= narrow.right(), "group menu row overflowed {narrow:?}: {r:?}");
         }
     }
 
@@ -189,13 +176,8 @@ fn all_dropdown_drawers_follow_theme_tokens() {
 
     // A 900-point window, so that the 2D family is trimmed.
     const NARROW: f32 = 900.0;
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(NARROW, 720.0))
-        .build_ui_state(frame, ShellUi::seeded());
-    theme_set(
-        &mut h.state_mut().state.session_prefs,
-        &ThemeRef::File(path.to_string_lossy().into_owned()),
-    );
+    let mut h = Harness::builder().with_size(Vec2::new(NARROW, 720.0)).build_ui_state(frame, ShellUi::seeded());
+    theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::File(path.to_string_lossy().into_owned()));
     h.run_steps(2);
     let pal = theme::current();
     assert_eq!(pal, custom_pal, "custom dropdown theme is active");
@@ -216,10 +198,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     };
     let drawn = collect_drawn(&h);
     let panel = popup_panel(&drawn, &pal, first_sec_label);
-    assert!(
-        (panel.width() - 260.0).abs() < 0.01,
-        "section panel: {panel:?}"
-    );
+    assert!((panel.width() - 260.0).abs() < 0.01, "section panel: {panel:?}");
     assert!(
         (panel.top() - label.bottom() - 10.0).abs() < 0.01,
         "section top {} vs label bottom {} + 10",
@@ -229,10 +208,7 @@ fn all_dropdown_drawers_follow_theme_tokens() {
     // The shell harness loads the icon set, so the operation row wears
     // its kind icon: the label clears it by the padding (8 + 16 + 16).
     let (txt_pos, _) = text_entry(&drawn, first_sec_label, panel);
-    assert!(
-        (txt_pos.x - (panel.left() + 40.0)).abs() < 0.5,
-        "section text x: {txt_pos:?} vs panel {panel:?}"
-    );
+    assert!((txt_pos.x - (panel.left() + 40.0)).abs() < 0.5, "section text x: {txt_pos:?} vs panel {panel:?}");
     h.state_mut().state.ribbon_more = None;
 
     let _ = std::fs::remove_dir_all(path.parent().unwrap());

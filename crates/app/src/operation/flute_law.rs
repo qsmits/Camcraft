@@ -59,14 +59,7 @@ fn body_hit(w: &Warning) -> bool {
 /// Put the flute-reach note first in the path's notes and, when the body
 /// was convicted, its warning first in `warns`. Nothing for another kind,
 /// or when the cut stays within the flute length.
-pub(super) fn name_first(
-    params: &OpParams,
-    path: &mut Toolpath,
-    warns: &mut Vec<Warning>,
-    geom: &ToolGeom,
-    tool_name: &str,
-    stock_top_z: f64,
-) {
+pub(super) fn name_first(params: &OpParams, path: &mut Toolpath, warns: &mut Vec<Warning>, geom: &ToolGeom, tool_name: &str, stock_top_z: f64) {
     if !judged(params) {
         return;
     }

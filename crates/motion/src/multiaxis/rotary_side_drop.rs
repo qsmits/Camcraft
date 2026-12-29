@@ -66,9 +66,9 @@ use std::fmt;
 
 use super::axis::Axis;
 use super::radial_drop::ball_top;
-use super::rotary_flow_unwrap::basis;
 use super::rotary_side_column::{add, column_top, ray_hit, scale};
-use super::stamp_between::{Motion, Sweep, facet_boxes, sweep_proved};
+use super::rotary_flow_unwrap::basis;
+use super::stamp_between::{facet_boxes, sweep_proved, Motion, Sweep};
 use super::stamp_flank::nearest_capped;
 use super::stamp_link::flank_clear;
 use crate::finishing3d::closest_pt_tri;
@@ -129,10 +129,7 @@ pub enum SideContact {
     /// flank bridges a concave span of at least `gap_depth` mm at its
     /// deepest (a lower bound: the span is read every `r / 32` along the
     /// flank; infinite where the ray under the flank found no surface).
-    Bridged {
-        touches: Vec<(f64, f64)>,
-        gap_depth: f64,
-    },
+    Bridged { touches: Vec<(f64, f64)>, gap_depth: f64 },
 }
 
 /// The proved side pose of one station.
@@ -176,34 +173,18 @@ impl fmt::Display for SideRefusal {
         match self {
             Self::BadInput(what) => write!(f, "the side drop needs a finite {what} in range"),
             Self::NoFacets => write!(f, "the side drop has no facets to touch"),
-            Self::FittedAxis => write!(
-                f,
-                "the side drop rides the stated A line only, never a fitted axis"
-            ),
+            Self::FittedAxis => write!(f, "the side drop rides the stated A line only, never a fitted axis"),
             Self::NoFlute { flute_len, radius } => {
-                write!(
-                    f,
-                    "the tool has no flute to cut with its side: flute {flute_len} mm on a {radius} mm ball"
-                )
+                write!(f, "the tool has no flute to cut with its side: flute {flute_len} mm on a {radius} mm ball")
             }
             Self::NoContact => write!(f, "no facet comes within the tool's reach at this station"),
-            Self::BallOnly { h } => write!(
-                f,
-                "the first touch is on the ball at {h:.3} mm, below the flute"
-            ),
+            Self::BallOnly { h } => write!(f, "the first touch is on the ball at {h:.3} mm, below the flute"),
             Self::AboveFlute { h, flute_len } => {
-                write!(
-                    f,
-                    "the first touch is {h:.3} mm up the tool, past its {flute_len} mm flute: the shank would cut"
-                )
+                write!(f, "the first touch is {h:.3} mm up the tool, past its {flute_len} mm flute: the shank would cut")
             }
             Self::Unproved => write!(f, "the side pose's column is not proved in air"),
             Self::InPart { depth, t } => {
-                write!(
-                    f,
-                    "the side move stands {depth:.4} mm in the part at {:.0} % of its length",
-                    t * 100.0
-                )
+                write!(f, "the side move stands {depth:.4} mm in the part at {:.0} % of its length", t * 100.0)
             }
         }
     }
@@ -220,14 +201,7 @@ fn shell(facets: &[Triangle]) -> Result<(Vec<[f64; 6]>, [f64; 6]), SideRefusal> 
         return Err(SideRefusal::NoFacets);
     }
     let boxes = facet_boxes(facets);
-    let mut b = [
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    ];
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     for bx in &boxes {
         if bx.iter().any(|v| !v.is_finite()) {
             return Err(SideRefusal::BadInput("facet corner"));
@@ -270,18 +244,11 @@ pub fn side_drop(
         return Err(BadInput(what));
     }
     if tool.flute_len <= r {
-        return Err(NoFlute {
-            flute_len: tool.flute_len,
-            radius: r,
-        });
+        return Err(NoFlute { flute_len: tool.flute_len, radius: r });
     }
     let dir = super::linalg::unit(ax.dir).ok_or(BadInput("axis direction"))?;
     let (boxes, bounds) = shell(facets)?;
-    let frame = basis(&Axis {
-        origin: ax.origin,
-        dir,
-    })
-    .map_err(|_| BadInput("axis direction"))?;
+    let frame = basis(&Axis { origin: ax.origin, dir }).map_err(|_| BadInput("axis direction"))?;
     let (sn, cs) = crate::det_trig::sin_cos(st.angle);
     let u = add(scale(frame.e1, cs), scale(frame.e2, sn));
     let sg = if st.side == Side::Plus { 1.0 } else { -1.0 };
@@ -309,23 +276,14 @@ pub fn side_drop(
     if !flank_clear(centre, arr(u), r, tol, facets, &boxes, &bounds) {
         return Err(Unproved);
     }
-    let mut heights: Vec<f64> = tops
-        .iter()
-        .filter(|t| t.0 >= best - TOUCH)
-        .map(|t| (t.1 - base).dot(u) - st.tip)
-        .collect();
+    let mut heights: Vec<f64> =
+        tops.iter().filter(|t| t.0 >= best - TOUCH).map(|t| (t.1 - base).dot(u) - st.tip).collect();
     // The column reads, from just above the centre to the shell's exit:
     // the centre's own read is the ball's, whose touch is already named.
     let exit = (0..3)
         .filter_map(|i| {
             let (p, a) = (arr(centre)[i], arr(u)[i]);
-            (a.abs() > 1e-12).then(|| {
-                if a > 0.0 {
-                    (bounds[i + 3] + r - p) / a
-                } else {
-                    (bounds[i] - r - p) / a
-                }
-            })
+            (a.abs() > 1e-12).then(|| if a > 0.0 { (bounds[i + 3] + r - p) / a } else { (bounds[i] - r - p) / a })
         })
         .fold(f64::INFINITY, f64::min)
         .max(0.0);
@@ -342,10 +300,7 @@ pub fn side_drop(
     heights.sort_by(f64::total_cmp);
     let (lo, hi) = (heights[0], heights[heights.len() - 1]);
     if hi > tool.flute_len + NEAR {
-        return Err(AboveFlute {
-            h: hi,
-            flute_len: tool.flute_len,
-        });
+        return Err(AboveFlute { h: hi, flute_len: tool.flute_len });
     }
     if hi < r - NEAR {
         return Err(BallOnly { h: hi });
@@ -375,42 +330,23 @@ pub fn side_drop(
                 (1..n).map(move |i| a + (b - a) * i as f64 / n as f64)
             })
             .map(|h| {
-                let rad = if h >= r {
-                    r
-                } else {
-                    (r * r - (r - h) * (r - h)).max(0.0).sqrt()
-                };
-                ray_hit(add(centre, scale(u, h - r)), scale(m, -1.0), facets)
-                    .map_or(f64::INFINITY, |d| d - rad)
+                let rad = if h >= r { r } else { (r * r - (r - h) * (r - h)).max(0.0).sqrt() };
+                ray_hit(add(centre, scale(u, h - r)), scale(m, -1.0), facets).map_or(f64::INFINITY, |d| d - rad)
             })
             .fold(0.0, f64::max);
-        SideContact::Bridged {
-            touches,
-            gap_depth: gap,
-        }
+        SideContact::Bridged { touches, gap_depth: gap }
     } else if hi - lo <= 2.0 * step {
         SideContact::Point { h: 0.5 * (lo + hi) }
     } else {
         SideContact::Line { lo, hi }
     };
-    Ok(SideDrop {
-        offset: sg * best,
-        tip: add(base, add(scale(u, st.tip), scale(dir.cross(u), sg * best))),
-        axis: u,
-        contact,
-    })
+    Ok(SideDrop { offset: sg * best, tip: add(base, add(scale(u, st.tip), scale(dir.cross(u), sg * best))), axis: u, contact })
 }
 
 /// Whether the straight move between two side poses is proved in air
 /// to `tol` for its whole length (`stamp_between::sweep_proved`, #6232:
 /// the tip on its line, the axis on its great circle). Refuses by name.
-pub fn side_move(
-    a: &SideDrop,
-    b: &SideDrop,
-    facets: &[Triangle],
-    tool: &SideTool,
-    tol: f64,
-) -> Result<(), SideRefusal> {
+pub fn side_move(a: &SideDrop, b: &SideDrop, facets: &[Triangle], tool: &SideTool, tol: f64) -> Result<(), SideRefusal> {
     if !(tool.radius.is_finite() && tool.radius > 0.0) {
         return Err(SideRefusal::BadInput("tool radius"));
     }
@@ -418,12 +354,7 @@ pub fn side_move(
         return Err(SideRefusal::BadInput("tolerance"));
     }
     let (boxes, bounds) = shell(facets)?;
-    let mv = Motion {
-        tip0: a.tip,
-        a0: arr(a.axis),
-        tip1: b.tip,
-        a1: arr(b.axis),
-    };
+    let mv = Motion { tip0: a.tip, a0: arr(a.axis), tip1: b.tip, a1: arr(b.axis) };
     match sweep_proved(mv, tool.radius, tol, facets, &boxes, &bounds) {
         Sweep::Clear => Ok(()),
         Sweep::In { depth, t } => Err(SideRefusal::InPart { depth, t }),

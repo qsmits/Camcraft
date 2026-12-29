@@ -40,49 +40,25 @@ ENDSECTION"
 
 /// The lines of `program` that hold the word `word`.
 fn count_word(program: &str, word: &str) -> usize {
-    program
-        .lines()
-        .filter(|l| l.split_whitespace().any(|w| w == word))
-        .count()
+    program.lines().filter(|l| l.split_whitespace().any(|w| w == word)).count()
 }
 
 /// `skip` is the word that starts the guard's skip move, `check` a text
 /// only its check writes.
 fn assert_no_length_guard_is_not_written(src: &str, post: &str, skip: &str, check: &str) {
-    let run = |guard: &str| {
-        engine::run_with(src, &Value::Null, &stream(guard), &Value::Null).expect("post engine")
-    };
+    let run = |guard: &str| engine::run_with(src, &Value::Null, &stream(guard), &Value::Null).expect("post engine");
     let still = run("GUARD 0 0 5000 F 300000");
-    assert!(
-        still.warnings.is_empty(),
-        "{post}: nothing is refused: {:?}",
-        still.warnings
-    );
+    assert!(still.warnings.is_empty(), "{post}: nothing is refused: {:?}", still.warnings);
     let p = &still.program;
-    assert_eq!(
-        count_word(p, skip),
-        0,
-        "{post}: no {skip} for a move of no length:\n{p}"
-    );
+    assert_eq!(count_word(p, skip), 0, "{post}: no {skip} for a move of no length:\n{p}");
     assert!(!p.contains(check), "{post}: and no check:\n{p}");
     assert!(p.contains(NOTE), "{post}: a note says why:\n{p}");
     let one = run("GUARD 0 0 1000 F 300000");
     assert!(one.warnings.is_empty(), "{post}: {:?}", one.warnings);
     let q = &one.program;
-    assert_eq!(
-        count_word(q, skip),
-        1,
-        "{post}: a guard that moves Z keeps its {skip}:\n{q}"
-    );
-    assert_eq!(
-        q.matches(check).count(),
-        1,
-        "{post}: and its one check:\n{q}"
-    );
-    assert!(
-        !q.contains("NO LENGTH"),
-        "{post}: no note for a move with length:\n{q}"
-    );
+    assert_eq!(count_word(q, skip), 1, "{post}: a guard that moves Z keeps its {skip}:\n{q}");
+    assert_eq!(q.matches(check).count(), 1, "{post}: and its one check:\n{q}");
+    assert!(!q.contains("NO LENGTH"), "{post}: no note for a move with length:\n{q}");
 }
 
 #[test]
@@ -97,12 +73,7 @@ fn doosan_guard_that_moves_no_axis_writes_no_g31() {
 
 #[test]
 fn sinumerik_guard_that_moves_no_axis_writes_no_measuring_move() {
-    assert_no_length_guard_is_not_written(
-        SINUMERIK,
-        "sinumerik",
-        "MEAS=1",
-        "PROBE HIT ON POSITIONING",
-    );
+    assert_no_length_guard_is_not_written(SINUMERIK, "sinumerik", "MEAS=1", "PROBE HIT ON POSITIONING");
 }
 
 /// #7041: the Haas post, default `probeSkipAlarm` position. A guard that

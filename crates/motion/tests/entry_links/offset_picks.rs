@@ -17,18 +17,13 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
 use camcraft_motion::machining2d::{
-    CornerRelief, GenError, OFFSET_PICK_Z_UNREAD, PassStart, PocketParams, PocketStrategy,
-    StartSide, offset_picked_on, pocket_started_on,
+    CornerRelief, GenError, OFFSET_PICK_Z_UNREAD, PassStart, PocketParams, PocketStrategy, StartSide, offset_picked_on,
+    pocket_started_on,
 };
 use camcraft_motion::machining3d::LevelSeam;
 
 fn pocket() -> Region {
-    let pts = vec![
-        Point2::new(0.0, 0.0),
-        Point2::new(40.0, 0.0),
-        Point2::new(40.0, 30.0),
-        Point2::new(0.0, 30.0),
-    ];
+    let pts = vec![Point2::new(0.0, 0.0), Point2::new(40.0, 0.0), Point2::new(40.0, 30.0), Point2::new(0.0, 30.0)];
     Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
 }
 
@@ -59,22 +54,11 @@ type Pick = Option<(f64, f64)>;
 
 fn seam(start: Pick, exit: Pick) -> LevelSeam {
     let p = |(x, y)| Point2::new(x, y);
-    LevelSeam {
-        start: start.map(p),
-        exit: exit.map(p),
-        z_unread: false,
-    }
+    LevelSeam { start: start.map(p), exit: exit.map(p), z_unread: false }
 }
 
 fn cut(entry: Entry3D, side: PassStart, s: &LevelSeam) -> Result<Toolpath, GenError> {
-    offset_picked_on(
-        &pocket(),
-        &params(entry),
-        None,
-        &CornerRelief::default(),
-        &StartSide::from(side),
-        s,
-    )
+    offset_picked_on(&pocket(), &params(entry), None, &CornerRelief::default(), &StartSide::from(side), s)
 }
 
 fn near(p: camcraft_motion::geometry::Point3, x: f64, y: f64) -> bool {
@@ -83,10 +67,7 @@ fn near(p: camcraft_motion::geometry::Point3, x: f64, y: f64) -> bool {
 
 /// Where each level's plunge lands.
 fn plunges(t: &Toolpath, z: f64) -> Option<camcraft_motion::geometry::Point3> {
-    t.moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6)
-        .map(|m| m.to)
+    t.moves.iter().find(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6).map(|m| m.to)
 }
 
 /// The end of the last flat cut.
@@ -119,114 +100,56 @@ fn clean(name: &str, side: PassStart, entry: Entry3D, t: &Toolpath) {
     };
     let auto = cut(entry, side, &LevelSeam::default()).expect("automatic");
     let (picked, auto) = (left(t), left(&auto));
-    assert!(
-        picked <= auto + 0.05,
-        "{name}: the picks leave {picked:.3} mm2, the automatic path {auto:.3}"
-    );
+    assert!(picked <= auto + 0.05, "{name}: the picks leave {picked:.3} mm2, the automatic path {auto:.3}");
 }
 
 #[test]
 fn each_level_descends_at_the_start_and_the_cut_ends_at_the_exit() {
-    let t = cut(
-        Entry3D::Plunge,
-        PassStart::Auto,
-        &seam(Some((20.0, 11.0)), Some((37.0, 15.0))),
-    )
-    .expect("picked");
+    let t = cut(Entry3D::Plunge, PassStart::Auto, &seam(Some((20.0, 11.0)), Some((37.0, 15.0)))).expect("picked");
     for z in [-2.0, -4.0] {
         let d = plunges(&t, z);
-        assert!(
-            d.is_some_and(|d| near(d, 20.0, 12.0)),
-            "Z {z}: the level descends at the start: {d:?}"
-        );
+        assert!(d.is_some_and(|d| near(d, 20.0, 12.0)), "Z {z}: the level descends at the start: {d:?}");
     }
-    assert!(
-        near(last_cut(&t), 36.0, 15.0),
-        "the cut ends at the exit: {:?}",
-        last_cut(&t)
-    );
+    assert!(near(last_cut(&t), 36.0, 15.0), "the cut ends at the exit: {:?}", last_cut(&t));
     clean("offset_picks_auto", PassStart::Auto, Entry3D::Plunge, &t);
 }
 
 #[test]
 fn a_helix_entry_goes_down_beside_the_start() {
-    let t = cut(
-        Entry3D::Helix,
-        PassStart::Auto,
-        &seam(Some((20.0, 12.0)), None),
-    )
-    .expect("picked");
+    let t = cut(Entry3D::Helix, PassStart::Auto, &seam(Some((20.0, 12.0)), None)).expect("picked");
     clean("offset_picks_helix", PassStart::Auto, Entry3D::Helix, &t);
 }
 
 #[test]
 fn outside_takes_a_start_on_the_wall_ring() {
-    let t = cut(
-        Entry3D::Plunge,
-        PassStart::Outside,
-        &seam(Some((4.0, 20.0)), None),
-    )
-    .expect("picked");
+    let t = cut(Entry3D::Plunge, PassStart::Outside, &seam(Some((4.0, 20.0)), None)).expect("picked");
     // The entry rule dives beside the wall and links onto the ring at the
     // pick.
     for z in [-2.0, -4.0] {
-        let k = t
-            .moves
-            .iter()
-            .position(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6)
-            .expect("a plunge");
+        let k = t.moves.iter().position(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6).expect("a plunge");
         let on = t.moves[k + 1].to;
-        assert!(
-            near(on, 4.0, 20.0),
-            "Z {z}: the wall ring is joined at the pick: {on:?}"
-        );
+        assert!(near(on, 4.0, 20.0), "Z {z}: the wall ring is joined at the pick: {on:?}");
     }
-    clean(
-        "offset_picks_outside",
-        PassStart::Outside,
-        Entry3D::Plunge,
-        &t,
-    );
+    clean("offset_picks_outside", PassStart::Outside, Entry3D::Plunge, &t);
 }
 
 #[test]
 fn no_pick_is_the_automatic_path() {
     for side in [PassStart::Auto, PassStart::Inside, PassStart::Outside] {
-        let auto = pocket_started_on(
-            &pocket(),
-            &params(Entry3D::Helix),
-            &[],
-            &CornerRelief::default(),
-            &StartSide::from(side),
-        )
-        .expect("automatic");
-        assert_eq!(
-            cut(Entry3D::Helix, side, &LevelSeam::default()).expect("no pick"),
-            auto,
-            "{side:?}"
-        );
+        let auto = pocket_started_on(&pocket(), &params(Entry3D::Helix), &[], &CornerRelief::default(), &StartSide::from(side))
+            .expect("automatic");
+        assert_eq!(cut(Entry3D::Helix, side, &LevelSeam::default()).expect("no pick"), auto, "{side:?}");
     }
 }
 
 #[test]
 fn an_impossible_pick_is_refused_by_name() {
-    let refusal = |s: Pick, e: Pick| {
-        cut(Entry3D::Plunge, PassStart::Auto, &seam(s, e))
-            .err()
-            .map(|e| e.to_string())
-            .unwrap_or_default()
-    };
+    let refusal = |s: Pick, e: Pick| cut(Entry3D::Plunge, PassStart::Auto, &seam(s, e)).err().map(|e| e.to_string()).unwrap_or_default();
     // (0, 0) is 17 mm from the core ring: farther than 1.5 diameters.
     let why = refusal(Some((0.0, 0.0)), None);
-    assert!(
-        why.contains("start point (0.000, 0.000)") && why.contains("first ring of the 2D Offset"),
-        "{why}"
-    );
+    assert!(why.contains("start point (0.000, 0.000)") && why.contains("first ring of the 2D Offset"), "{why}");
     let why = refusal(None, Some((80.0, 15.0)));
-    assert!(
-        why.contains("exit point (80.000, 15.000)") && why.contains("last ring"),
-        "{why}"
-    );
+    assert!(why.contains("exit point (80.000, 15.000)") && why.contains("last ring"), "{why}");
 }
 
 #[test]
@@ -234,20 +157,11 @@ fn a_stated_z_is_named_as_not_read() {
     let mut s = seam(Some((20.0, 12.0)), None);
     s.z_unread = true;
     let t = cut(Entry3D::Plunge, PassStart::Auto, &s).expect("picked");
-    assert!(
-        t.notes.iter().any(|n| n == OFFSET_PICK_Z_UNREAD),
-        "{:?}",
-        t.notes
-    );
+    assert!(t.notes.iter().any(|n| n == OFFSET_PICK_Z_UNREAD), "{:?}", t.notes);
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let pts = vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ];
+    let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
     Region::new(vec![Loop::new(pts).expect("loop")]).expect("region")
 }
 
@@ -256,32 +170,19 @@ fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
 fn band_around_part() -> (Region, Region) {
     let part = rect(-5.0, -5.0, 5.0, 5.0);
     let stock = rect(-20.0, -20.0, 20.0, 20.0);
-    let band = stock
-        .offset(4.0)
-        .and_then(|s| s.difference(&part))
-        .expect("band");
+    let band = stock.offset(4.0).and_then(|s| s.difference(&part)).expect("band");
     (stock, band)
 }
 
 /// The first flat arc at `z` (the Arc entry onto the ring) and the plunge
 /// that reaches that plane.
-fn arc_and_plunge(
-    t: &Toolpath,
-    z: f64,
-) -> (
-    camcraft_motion::geometry::Point3,
-    camcraft_motion::geometry::Point3,
-) {
+fn arc_and_plunge(t: &Toolpath, z: f64) -> (camcraft_motion::geometry::Point3, camcraft_motion::geometry::Point3) {
     let arc = t
         .moves
         .iter()
         .find(|m| m.arc.is_some() && (m.from.z - m.to.z).abs() < 1e-6 && (m.to.z - z).abs() < 1e-6)
         .expect("a flat arc");
-    let plunge = t
-        .moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6)
-        .expect("a plunge");
+    let plunge = t.moves.iter().find(|m| m.kind == MoveKind::Plunge && (m.to.z - z).abs() < 1e-6).expect("a plunge");
     (arc.to, plunge.to)
 }
 
@@ -291,54 +192,25 @@ fn arc_and_plunge(
 #[test]
 fn outside_arc_joins_the_outer_ring_at_the_start_pick() {
     let (stock, band) = band_around_part();
-    let side = StartSide {
-        start: PassStart::Outside,
-        stock: Some(stock),
-        around_part: true,
-    };
+    let side = StartSide { start: PassStart::Outside, stock: Some(stock), around_part: true };
     let mut p = params(Entry3D::Arc);
     // Radius 0 is the tool diameter. Radius 10 posts a quarter-turn whose
     // chord is 14.1 mm, past the 12 mm reach, so the plunge cannot be what
     // the pick is measured against.
     for radius in [0.0, 10.0] {
         p.links.approach.arc_radius = radius;
-        let auto = offset_picked_on(
-            &band,
-            &p,
-            None,
-            &CornerRelief::default(),
-            &side,
-            &LevelSeam::default(),
-        )
-        .unwrap_or_else(|e| panic!("radius {radius}: {e}"));
+        let auto = offset_picked_on(&band, &p, None, &CornerRelief::default(), &side, &LevelSeam::default())
+            .unwrap_or_else(|e| panic!("radius {radius}: {e}"));
         let (join, plunge) = arc_and_plunge(&auto, -2.0);
         let away = (plunge.x - join.x).hypot(plunge.y - join.y);
         if radius == 10.0 {
-            assert!(
-                away > 12.0,
-                "radius 10: the plunge is {away:.3} mm from the join, not past the 12 mm reach"
-            );
+            assert!(away > 12.0, "radius 10: the plunge is {away:.3} mm from the join, not past the 12 mm reach");
         }
-        let t = offset_picked_on(
-            &band,
-            &p,
-            None,
-            &CornerRelief::default(),
-            &side,
-            &seam(Some((join.x, join.y)), None),
-        )
-        .unwrap_or_else(|e| {
-            panic!(
-                "radius {radius}: a start on the join ({:.3}, {:.3}) must stand: {e}",
-                join.x, join.y
-            )
-        });
+        let t = offset_picked_on(&band, &p, None, &CornerRelief::default(), &side, &seam(Some((join.x, join.y)), None))
+            .unwrap_or_else(|e| panic!("radius {radius}: a start on the join ({:.3}, {:.3}) must stand: {e}", join.x, join.y));
         for z in [-2.0, -4.0] {
             let (again, _) = arc_and_plunge(&t, z);
-            assert!(
-                near(again, join.x, join.y),
-                "radius {radius} Z {z}: the arc joins the pick: {again:?}"
-            );
+            assert!(near(again, join.x, join.y), "radius {radius} Z {z}: the arc joins the pick: {again:?}");
         }
     }
 }

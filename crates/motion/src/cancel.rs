@@ -15,8 +15,8 @@
 //! generation emits no toolpath: it is a refusal, never a cut path.
 
 use std::cell::{Cell, RefCell};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use crate::machining2d::GenError;
 
@@ -51,11 +51,7 @@ impl Drop for Scope {
 /// True when this thread's cancel flag is set.
 #[must_use]
 pub fn requested() -> bool {
-    FLAG.with(|f| {
-        f.borrow()
-            .as_ref()
-            .is_some_and(|a| a.load(Ordering::Relaxed))
-    })
+    FLAG.with(|f| f.borrow().as_ref().is_some_and(|a| a.load(Ordering::Relaxed)))
 }
 
 /// This thread's cancel flag, if a scope installed one. #4444: the parts

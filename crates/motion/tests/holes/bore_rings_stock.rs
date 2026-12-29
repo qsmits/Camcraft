@@ -15,9 +15,7 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{
-    BoreHole, BoreParams, BoreStrategy, PassStart, bore, bore_carried,
-};
+use camcraft_motion::machining2d::{BoreHole, BoreParams, BoreStrategy, PassStart, bore, bore_carried};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 const MOUTH: f64 = 20.0;
@@ -105,10 +103,7 @@ fn rapids_in_stock(t: &Toolpath) -> Vec<usize> {
 }
 
 fn plunges(t: &Toolpath) -> Vec<&Move> {
-    t.moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .collect()
+    t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).collect()
 }
 
 /// The rings job with `over` standing over its holes.
@@ -123,34 +118,16 @@ fn rings(p: &BoreParams, over: &[Option<f64>]) -> Toolpath {
 fn rings_rapid_stops_above_stock_standing_over_the_hole() {
     let p = job(BoreStrategy::Rings);
     let plunge_h = p.links.approach.plunge_height;
-    assert!(
-        (plunge_h - 2.0).abs() < 1e-9,
-        "the default plunge height is 2 mm, got {plunge_h}"
-    );
+    assert!((plunge_h - 2.0).abs() < 1e-9, "the default plunge height is 2 mm, got {plunge_h}");
     let plain = bore(&p).expect("a legal rings bore");
-    assert!(
-        !rapids_in_stock(&plain).is_empty(),
-        "the plain plan rapids into the stock: the fixture must show the fault"
-    );
+    assert!(!rapids_in_stock(&plain).is_empty(), "the plain plan rapids into the stock: the fixture must show the fault");
     let t = rings(&p, &[Some(STOCK)]);
     let (down, before) = (plunges(&t), plunges(&plain));
     assert!(down.len() >= 2, "two levels plunge: {:?}", t.moves);
-    assert!(
-        (down[0].from.z - (STOCK + plunge_h)).abs() < 1e-6,
-        "the rapid stops at Z {}",
-        down[0].from.z
-    );
+    assert!((down[0].from.z - (STOCK + plunge_h)).abs() < 1e-6, "the rapid stops at Z {}", down[0].from.z);
     assert_eq!(rapids_in_stock(&t), Vec::<usize>::new());
-    assert!(
-        (down[0].to.z - MOUTH).abs() < 1e-6,
-        "the feed reaches the mouth, not Z {}",
-        down[0].to.z
-    );
-    assert!(
-        (down[1].from.z - (MOUTH + plunge_h)).abs() < 1e-6,
-        "the second rapid stops over the cut, not at Z {}",
-        down[1].from.z
-    );
+    assert!((down[0].to.z - MOUTH).abs() < 1e-6, "the feed reaches the mouth, not Z {}", down[0].to.z);
+    assert!((down[1].from.z - (MOUTH + plunge_h)).abs() < 1e-6, "the second rapid stops over the cut, not at Z {}", down[1].from.z);
     let ends = |v: &[&Move]| v.iter().map(|m| m.to.z).collect::<Vec<_>>();
     assert_eq!(ends(&down), ends(&before), "the levels do not move");
 }
@@ -161,18 +138,8 @@ fn rings_rapid_stops_above_stock_standing_over_the_hole() {
 fn no_stock_over_the_mouth_keeps_the_plain_plan() {
     let p = job(BoreStrategy::Rings);
     let plain = bore(&p).expect("a legal rings bore");
-    assert!(
-        (plunges(&plain)[0].from.z - (MOUTH + 2.0)).abs() < 1e-6,
-        "stock_top moves no rapid of a rings bore"
-    );
-    for z in [
-        None,
-        Some(MOUTH),
-        Some(MOUTH - 3.0),
-        Some(f64::NAN),
-        Some(f64::INFINITY),
-        Some(f64::NEG_INFINITY),
-    ] {
+    assert!((plunges(&plain)[0].from.z - (MOUTH + 2.0)).abs() < 1e-6, "stock_top moves no rapid of a rings bore");
+    for z in [None, Some(MOUTH), Some(MOUTH - 3.0), Some(f64::NAN), Some(f64::INFINITY), Some(f64::NEG_INFINITY)] {
         assert_eq!(rings(&p, &[z]), plain, "{z:?} moved the plan");
     }
 }
@@ -180,16 +147,9 @@ fn no_stock_over_the_mouth_keeps_the_plain_plan() {
 #[test]
 fn a_raised_rapid_never_starts_above_the_clearance_plane() {
     let t = rings(&job(BoreStrategy::Rings), &[Some(CLEAR + 60.0)]);
-    let top = t
-        .moves
-        .iter()
-        .map(|m| m.from.z.max(m.to.z))
-        .fold(f64::NEG_INFINITY, f64::max);
+    let top = t.moves.iter().map(|m| m.from.z.max(m.to.z)).fold(f64::NEG_INFINITY, f64::max);
     assert!((top - CLEAR).abs() < 1e-6, "the path goes up to Z {top}");
-    assert!(
-        (plunges(&t)[0].from.z - CLEAR).abs() < 1e-6,
-        "the feed starts at clearance"
-    );
+    assert!((plunges(&t)[0].from.z - CLEAR).abs() < 1e-6, "the feed starts at clearance");
 }
 
 /// Each hole reads its own stock: the second is raised, the first is not.
@@ -197,28 +157,11 @@ fn a_raised_rapid_never_starts_above_the_clearance_plane() {
 fn only_the_named_hole_is_raised() {
     let mut p = job(BoreStrategy::Rings);
     let first = p.holes[0];
-    p.holes.push(BoreHole {
-        xy: Point2::new(50.0, 0.0),
-        ..first
-    });
+    p.holes.push(BoreHole { xy: Point2::new(50.0, 0.0), ..first });
     let t = rings(&p, &[None, Some(STOCK)]);
-    let start = |x: f64| {
-        plunges(&t)
-            .iter()
-            .find(|m| (m.to.x - x).abs() < 10.0)
-            .map(|m| m.from.z)
-            .expect("a plunge")
-    };
-    assert!(
-        (start(0.0) - (MOUTH + 2.0)).abs() < 1e-6,
-        "the first hole starts at Z {}",
-        start(0.0)
-    );
-    assert!(
-        (start(50.0) - (STOCK + 2.0)).abs() < 1e-6,
-        "the second hole starts at Z {}",
-        start(50.0)
-    );
+    let start = |x: f64| plunges(&t).iter().find(|m| (m.to.x - x).abs() < 10.0).map(|m| m.from.z).expect("a plunge");
+    assert!((start(0.0) - (MOUTH + 2.0)).abs() < 1e-6, "the first hole starts at Z {}", start(0.0));
+    assert!((start(50.0) - (STOCK + 2.0)).abs() < 1e-6, "the second hole starts at Z {}", start(50.0));
 }
 
 /// A helix starts above `stock_top` by itself and reads no carried stock.
@@ -228,15 +171,7 @@ fn a_helical_bore_ignores_the_carried_stock() {
     let mut p = job(BoreStrategy::Helical { spring_pass: false });
     p.stepdown = 5.0;
     let plain = bore(&p).expect("a legal helical bore");
-    let rapid = plain
-        .moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9)
-        .expect("the rapid down");
-    assert!(
-        (rapid.to.z - (STOCK + 2.0)).abs() < 1e-6,
-        "the helix starts at Z {}",
-        rapid.to.z
-    );
+    let rapid = plain.moves.iter().find(|m| m.kind == MoveKind::Rapid && m.to.z < m.from.z - 1e-9).expect("the rapid down");
+    assert!((rapid.to.z - (STOCK + 2.0)).abs() < 1e-6, "the helix starts at Z {}", rapid.to.z);
     assert_eq!(rings(&p, &[Some(STOCK + 5.0)]), plain);
 }

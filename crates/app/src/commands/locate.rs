@@ -61,10 +61,7 @@ fn invalid(why: String) -> CommandError {
 fn plan_moving(world: &World, spec: &LocateSpec) -> Result<fixture_locate::Plan, CommandError> {
     let plan = fixture_locate::plan(world, spec).map_err(invalid)?;
     if fixture_locate::is_still(plan.delta) {
-        return Err(invalid(format!(
-            "'{}' already sits that way in '{}' - nothing would move",
-            spec.part, spec.fixture
-        )));
+        return Err(invalid(format!("'{}' already sits that way in '{}' - nothing would move", spec.part, spec.fixture)));
     }
     Ok(plan)
 }
@@ -80,24 +77,13 @@ impl LocatePart {
     pub fn new(world: &World, spec: &LocateSpec) -> Result<Self, CommandError> {
         let plan = plan_moving(world, spec)?;
         let setup = crate::setup::effective(world, plan.setup.as_deref());
-        let aligned = setup
-            .as_deref()
-            .and_then(|s| setup_align::stored(world, s).map(|a| (s, a)));
+        let aligned = setup.as_deref().and_then(|s| setup_align::stored(world, s).map(|a| (s, a)));
         let write = match aligned {
-            Some((s, a)) => PartWrite::Align(Box::new(AlignPartToSetup::locating(
-                world,
-                s,
-                Some(setup_align::compose(plan.delta, a)),
-            )?)),
+            Some((s, a)) => PartWrite::Align(Box::new(AlignPartToSetup::locating(world, s, Some(setup_align::compose(plan.delta, a)))?)),
             None => {
-                let e = model::find_by_name(world, &spec.part)
-                    .ok_or_else(|| CommandError::NotFound(spec.part.clone()))?;
+                let e = model::find_by_name(world, &spec.part).ok_or_else(|| CommandError::NotFound(spec.part.clone()))?;
                 let loc = model::transform_of(world, &e).unwrap_or_default();
-                PartWrite::Move(Box::new(MoveModel::locating(
-                    world,
-                    &spec.part,
-                    setup_align::compose(plan.delta, loc),
-                )?))
+                PartWrite::Move(Box::new(MoveModel::locating(world, &spec.part, setup_align::compose(plan.delta, loc))?))
             }
         };
         let stocks = match &write {
@@ -112,11 +98,7 @@ impl LocatePart {
             fixture_locate::interpenetration(world, spec, &plan),
             fixture_locate::stock_interpenetration(world, spec, &plan, &stocks),
         );
-        Ok(LocatePart {
-            write,
-            plan,
-            warning,
-        })
+        Ok(LocatePart { write, plan, warning })
     }
 
     /// The transform (setup frame) the part takes.
@@ -159,32 +141,17 @@ pub struct LocateFixture {
 impl LocateFixture {
     pub fn new(world: &World, spec: &LocateSpec) -> Result<Self, CommandError> {
         let plan = plan_moving(world, spec)?;
-        let e = model::find_by_name(world, &spec.fixture)
-            .ok_or_else(|| CommandError::NotFound(spec.fixture.clone()))?;
+        let e = model::find_by_name(world, &spec.fixture).ok_or_else(|| CommandError::NotFound(spec.fixture.clone()))?;
         let loc = model::transform_of(world, &e).unwrap_or_default();
         let next = setup_align::compose(setup_align::inverse(plan.delta), loc);
         let write = MoveFixture::locating(world, &spec.fixture, next)?;
         let warning = fixture_locate::join_warnings(
             fixture_locate::interpenetration(world, spec, &plan),
-            fixture_locate::stock_interpenetration(
-                world,
-                spec,
-                &plan,
-                &fixture_locate::stock_carried(world, &plan),
-            ),
+            fixture_locate::stock_interpenetration(world, spec, &plan, &fixture_locate::stock_carried(world, &plan)),
         );
         // #826: the riders a located plate carries are judged where they land.
-        let warning = crate::fixture_clash::join(
-            warning
-                .into_iter()
-                .chain(write.rider_warnings(world))
-                .collect(),
-        );
-        Ok(LocateFixture {
-            write,
-            plan,
-            warning,
-        })
+        let warning = crate::fixture_clash::join(warning.into_iter().chain(write.rider_warnings(world)).collect());
+        Ok(LocateFixture { write, plan, warning })
     }
 
     /// The transform (setup frame) that carries the part onto the
@@ -218,16 +185,10 @@ pub enum Locate {
 }
 
 impl Locate {
-    pub fn new(
-        world: &World,
-        spec: &LocateSpec,
-        mover: fixture_locate::Mover,
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, spec: &LocateSpec, mover: fixture_locate::Mover) -> Result<Self, CommandError> {
         Ok(match mover {
             fixture_locate::Mover::Part => Locate::Part(Box::new(LocatePart::new(world, spec)?)),
-            fixture_locate::Mover::Fixture => {
-                Locate::Fixture(Box::new(LocateFixture::new(world, spec)?))
-            }
+            fixture_locate::Mover::Fixture => Locate::Fixture(Box::new(LocateFixture::new(world, spec)?)),
         })
     }
 

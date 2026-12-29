@@ -48,10 +48,7 @@ pub fn create_past_the_tool_law(
     params: OpParams,
 ) {
     let refused = CreateOperation::new(world, name, tool, src.clone(), params.clone());
-    assert!(
-        refused.is_err(),
-        "the tool law must refuse '{tool}' for {name} at the door"
-    );
+    assert!(refused.is_err(), "the tool law must refuse '{tool}' for {name} at the door");
     let entity = model::find_by_name(world, tool).expect("the tool is on the rack");
     let own = model::tool_of(world, &entity).expect("a tool definition");
     let info = params.kind().info();
@@ -61,18 +58,9 @@ pub fn create_past_the_tool_law(
         .find(|t| info.accepts(t.kind))
         .expect("the catalog holds a fitting tool for every kind");
     history.execute(world, DeleteTool::new(world, tool).expect("delete"));
-    history.execute(
-        world,
-        AddTool::new(world, tool, stand_in).expect("stand-in"),
-    );
-    history.execute(
-        world,
-        CreateOperation::new(world, name, tool, src, params).expect("create"),
-    );
-    history.execute(
-        world,
-        DeleteTool::new(world, tool).expect("delete stand-in"),
-    );
+    history.execute(world, AddTool::new(world, tool, stand_in).expect("stand-in"));
+    history.execute(world, CreateOperation::new(world, name, tool, src, params).expect("create"));
+    history.execute(world, DeleteTool::new(world, tool).expect("delete stand-in"));
     history.execute(world, AddTool::new(world, tool, own).expect("restore"));
 }
 
@@ -148,10 +136,7 @@ pub fn gen_to_cltext(t: &Toolpath) -> String {
     } else {
         1
     };
-    let mut s = format!(
-        "; HSMW-CL v{version} scale={CL_SCALE}mm moves={}\n",
-        t.len()
-    );
+    let mut s = format!("; HSMW-CL v{version} scale={CL_SCALE}mm moves={}\n", t.len());
     match t.start() {
         Some(p) => s.push_str(&format!("START {} {} {}\n", q(p.x), q(p.y), q(p.z))),
         None => s.push_str("START\n"),
@@ -241,9 +226,7 @@ pub fn gen_to_cltext(t: &Toolpath) -> String {
 }
 
 fn golden_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("golden")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden")
 }
 
 /// Compare `text` against `tests/golden/<name>`; with WRITE_GOLDEN set in
@@ -262,10 +245,7 @@ pub fn write_golden(name: &str, text: &str) {
         return;
     }
     let want = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "cannot read golden {}: {e}; create it with WRITE_GOLDEN=1 cargo test",
-            path.display()
-        )
+        panic!("cannot read golden {}: {e}; create it with WRITE_GOLDEN=1 cargo test", path.display())
     });
     // A working copy checked out under git core.autocrlf carries CRLF where
     // the generator writes LF. The toolpath is compared byte-exactly; the
@@ -273,12 +253,7 @@ pub fn write_golden(name: &str, text: &str) {
     // the generator's convention before comparing. Content regressions still
     // fail identically - only `\r\n` -> `\n` is absorbed.
     let want = want.replace("\r\n", "\n");
-    assert_eq!(
-        want,
-        text,
-        "golden {} is stale; regenerate with WRITE_GOLDEN=1 cargo test",
-        path.display()
-    );
+    assert_eq!(want, text, "golden {} is stale; regenerate with WRITE_GOLDEN=1 cargo test", path.display());
 }
 
 /// The text a posted golden of a hand-built posting fixture (no
@@ -293,9 +268,7 @@ pub const SYNTHETIC_MARKER: &str = "synthetic program, posted for syntax conform
 #[allow(dead_code)]
 pub fn with_synthetic_marker(stem: &str, out: &str) -> String {
     match stem {
-        "sinumerik" | "heidenhain" | "centroid-mill" | "centroid-lathe" => {
-            format!("; {SYNTHETIC_MARKER}\n{out}")
-        }
+        "sinumerik" | "heidenhain" | "centroid-mill" | "centroid-lathe" => format!("; {SYNTHETIC_MARKER}\n{out}"),
         _ => format!("({SYNTHETIC_MARKER})\n{out}"),
     }
 }
@@ -304,13 +277,7 @@ pub fn with_synthetic_marker(stem: &str, out: &str) -> String {
 /// two notes of a cut deeper than the flutes of EM-0600-4FL (its flute length,
 /// and its shank)? Those two are a normal way to work and are permitted here.
 pub fn only_note_beside_flutes(notes: &[String], prefix: &str) -> bool {
-    let of_flutes = |n: &&String| {
-        n.starts_with("EM-0600-4FL has a flute length of ")
-            || n.starts_with("EM-0600-4FL: the shank ")
-    };
-    let (top, rest): (Vec<_>, Vec<_>) = notes
-        .iter()
-        .filter(|n| !of_flutes(n))
-        .partition(|n| n.starts_with(prefix));
+    let of_flutes = |n: &&String| n.starts_with("EM-0600-4FL has a flute length of ") || n.starts_with("EM-0600-4FL: the shank ");
+    let (top, rest): (Vec<_>, Vec<_>) = notes.iter().filter(|n| !of_flutes(n)).partition(|n| n.starts_with(prefix));
     top.len() == 1 && rest.is_empty()
 }

@@ -29,8 +29,7 @@ const CELL: f64 = 0.4;
 const HALF: f64 = 24.0;
 
 fn pocket() -> Region {
-    let q = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]
-        .map(|(x, y)| Point2::new(x, y));
+    let q = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)].map(|(x, y)| Point2::new(x, y));
     Region::new(vec![Loop::new(q.to_vec()).unwrap()]).unwrap()
 }
 
@@ -50,24 +49,8 @@ fn prism(q: &[(f64, f64)], lo: f64, hi: f64) -> Vec<Triangle> {
 }
 
 fn spec(tris: Vec<Triangle>) -> AvoidSpec {
-    let cutter = Cutter::flat(&ToolGeom {
-        radius: R,
-        nose_radius: 0.0,
-        flute_len: 25.0,
-        shank_radius: R,
-        shank_len: 30.0,
-        holder_radius: 14.0,
-        holder_len: 20.0,
-    });
-    AvoidSpec {
-        items: vec![AvoidItem {
-            label: "pin".into(),
-            tris,
-            edges: vec![],
-        }],
-        cutter,
-        clearance: 1.0,
-    }
+    let cutter = Cutter::flat(&ToolGeom { radius: R, nose_radius: 0.0, flute_len: 25.0, shank_radius: R, shank_len: 30.0, holder_radius: 14.0, holder_len: 20.0 });
+    AvoidSpec { items: vec![AvoidItem { label: "pin".into(), tris, edges: vec![] }], cutter, clearance: 1.0 }
 }
 
 fn params() -> ContourParams {
@@ -92,15 +75,7 @@ fn params() -> ContourParams {
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links {
-            level: Link::Auto,
-            transition: None,
-            approach: Approach {
-                tool_flute: 25.0,
-                ..Approach::DEFAULT
-            },
-            ..Links::PLANAR
-        },
+        links: Links { level: Link::Auto, transition: None, approach: Approach { tool_flute: 25.0, ..Approach::DEFAULT }, ..Links::PLANAR },
         picks: PathPicks::default(),
         stock_footprint: None,
         stock_solid: None,
@@ -118,23 +93,14 @@ fn deepest(t: &Toolpath) -> (f64, usize) {
     for (k, m) in t.moves.iter().enumerate() {
         let mut cut: Vec<(usize, f64)> = Vec::new();
         for (a, b) in m.segments3(0.01) {
-            let steps = ((b.x - a.x).hypot(b.y - a.y) / (CELL * 0.5))
-                .ceil()
-                .max(1.0) as usize;
+            let steps = ((b.x - a.x).hypot(b.y - a.y) / (CELL * 0.5)).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let f = s as f64 / steps as f64;
-                let (x, y, z) = (
-                    a.x + f * (b.x - a.x),
-                    a.y + f * (b.y - a.y),
-                    a.z + f * (b.z - a.z),
-                );
+                let (x, y, z) = (a.x + f * (b.x - a.x), a.y + f * (b.y - a.y), a.z + f * (b.z - a.z));
                 if z >= TOP {
                     continue;
                 }
-                let range = |v: f64| {
-                    (((v - R + HALF) / CELL).floor().max(0.0) as usize)
-                        ..(((v + R + HALF) / CELL).ceil().max(0.0) as usize).min(n)
-                };
+                let range = |v: f64| (((v - R + HALF) / CELL).floor().max(0.0) as usize)..(((v + R + HALF) / CELL).ceil().max(0.0) as usize).min(n);
                 for j in range(y) {
                     for i in range(x) {
                         if (at(i) - x).hypot(at(j) - y) <= r {
@@ -145,10 +111,7 @@ fn deepest(t: &Toolpath) -> (f64, usize) {
             }
         }
         for &(c, z) in &cut {
-            assert!(
-                m.kind != MoveKind::Rapid || h[c] <= z + 1e-6,
-                "move {k} is a rapid in the material: {m:?}"
-            );
+            assert!(m.kind != MoveKind::Rapid || h[c] <= z + 1e-6, "move {k} is a rapid in the material: {m:?}");
             if h[c] - z > worst.0 {
                 worst = (h[c] - z, k);
             }
@@ -175,34 +138,10 @@ fn check(t: &Toolpath, what: &str, bad: &mut Vec<String>) {
 /// outside the pocket. Each is lower than the first level.
 fn items() -> Vec<(&'static str, Vec<Triangle>)> {
     vec![
-        (
-            "the pin of the issue",
-            prism(
-                &[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)],
-                FLOOR,
-                30.0,
-            ),
-        ),
-        (
-            "a triangle",
-            prism(&[(-3.0, -3.0), (4.0, -2.0), (0.0, 4.0)], FLOOR, 30.0),
-        ),
-        (
-            "a pin off the centre",
-            prism(
-                &[(4.0, 3.0), (8.0, 3.0), (8.0, 7.0), (4.0, 7.0)],
-                FLOOR,
-                27.0,
-            ),
-        ),
-        (
-            "an item outside the pocket",
-            prism(
-                &[(26.0, -4.0), (32.0, -4.0), (32.0, 4.0), (26.0, 4.0)],
-                FLOOR,
-                30.0,
-            ),
-        ),
+        ("the pin of the issue", prism(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)], FLOOR, 30.0)),
+        ("a triangle", prism(&[(-3.0, -3.0), (4.0, -2.0), (0.0, 4.0)], FLOOR, 30.0)),
+        ("a pin off the centre", prism(&[(4.0, 3.0), (8.0, 3.0), (8.0, 7.0), (4.0, 7.0)], FLOOR, 27.0)),
+        ("an item outside the pocket", prism(&[(26.0, -4.0), (32.0, -4.0), (32.0, 4.0), (26.0, 4.0)], FLOOR, 30.0)),
     ]
 }
 
@@ -210,18 +149,9 @@ fn items() -> Vec<(&'static str, Vec<Triangle>)> {
 fn a_dive_that_moves_at_a_lower_level_cuts_one_stepdown() {
     let mut bad = Vec::new();
     for (what, tris) in items() {
-        for lead in [
-            Lead::None,
-            Lead::Linear { length: 5.0 },
-            Lead::Arc { radius: 3.0 },
-        ] {
+        for lead in [Lead::None, Lead::Linear { length: 5.0 }, Lead::Arc { radius: 3.0 }] {
             for level in [Link::Auto, Link::Clearance, Link::KeepDown] {
-                for transition in [
-                    None,
-                    Some(Entry3D::Ramp),
-                    Some(Entry3D::Helix),
-                    Some(Entry3D::Arc),
-                ] {
+                for transition in [None, Some(Entry3D::Ramp), Some(Entry3D::Helix), Some(Entry3D::Arc)] {
                     let mut p = ContourParams { lead, ..params() };
                     (p.links.level, p.links.transition) = (level, transition);
                     let what = format!("{what}, {lead:?}, {level:?}, transition {transition:?}");
@@ -244,14 +174,9 @@ fn the_other_entries_cut_one_stepdown_beside_an_item() {
         for lead in [Lead::None, Lead::Linear { length: 5.0 }] {
             for entry in [Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc] {
                 for transition in [None, Some(Entry3D::Plunge)] {
-                    let mut p = ContourParams {
-                        lead,
-                        entry,
-                        ..params()
-                    };
+                    let mut p = ContourParams { lead, entry, ..params() };
                     p.links.transition = transition;
-                    let what =
-                        format!("{what}, {lead:?}, entry {entry:?}, transition {transition:?}");
+                    let what = format!("{what}, {lead:?}, entry {entry:?}, transition {transition:?}");
                     match contour_avoid(&pocket(), &p, &spec(tris.clone())) {
                         Ok(t) => check(&t, &what, &mut bad),
                         Err(e) => bad.push(format!("{what}: refused: {e:?}")),
@@ -267,10 +192,6 @@ fn the_other_entries_cut_one_stepdown_beside_an_item() {
 #[test]
 fn with_no_item_each_dive_stays_in_its_column() {
     let mut bad = Vec::new();
-    check(
-        &contour(&pocket(), &params()).expect("no item"),
-        "no item",
-        &mut bad,
-    );
+    check(&contour(&pocket(), &params()).expect("no item"), "no item", &mut bad);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

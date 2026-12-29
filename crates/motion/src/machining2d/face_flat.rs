@@ -28,12 +28,7 @@ pub struct FlatRest {
 /// diameter. `solid` is the outline that the face got. The picks and the
 /// lead-in do not matter: they move no row. A tool as wide at its tip as its
 /// diameter leaves nothing here: `face` states what such a tool leaves.
-pub fn face_flat_rest(
-    region: &Region,
-    p: &FaceParams,
-    solid: Option<&Region>,
-    width: f64,
-) -> Result<FlatRest, GenError> {
+pub fn face_flat_rest(region: &Region, p: &FaceParams, solid: Option<&Region>, width: f64) -> Result<FlatRest, GenError> {
     p.validate()?;
     let d = p.tool_diameter;
     let Some((lo, hi)) = region.bounds() else {
@@ -47,10 +42,7 @@ pub fn face_flat_rest(
     let (Some(first), Some(last)) = (ys.first(), ys.last()) else {
         return Ok(FlatRest::default());
     };
-    let edges = [
-        (first - half - lo.y).max(0.0),
-        (hi.y - last - half).max(0.0),
-    ];
+    let edges = [(first - half - lo.y).max(0.0), (hi.y - last - half).max(0.0)];
     // With no flat there is one row (`rows_clear`), and the two bands are
     // the whole face.
     if width.is_nan() || width < MIN_STEP {
@@ -61,14 +53,8 @@ pub fn face_flat_rest(
         return Ok(FlatRest { edges, holes: None });
     }
     let rows: Vec<(f64, f64, f64)> = ys.iter().map(|&y| (y, lo.x - r, hi.x + r)).collect();
-    let pieces: Vec<Vec<(f64, f64)>> = rows
-        .iter()
-        .map(|&(y, a, b)| face_holes::pieces(&grown, y, a, b))
-        .collect();
-    Ok(FlatRest {
-        edges,
-        holes: face_holes::uncut(region, &rows, &pieces, half)?,
-    })
+    let pieces: Vec<Vec<(f64, f64)>> = rows.iter().map(|&(y, a, b)| face_holes::pieces(&grown, y, a, b)).collect();
+    Ok(FlatRest { edges, holes: face_holes::uncut(region, &rows, &pieces, half)? })
 }
 
 #[cfg(test)]
@@ -78,13 +64,7 @@ mod tests {
     use crate::machining2d::FaceHoles;
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-        Loop::new(vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ])
-        .expect("loop")
+        Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).expect("loop")
     }
 
     /// A 10 mm tool at a 5 mm stepover.
@@ -119,13 +99,7 @@ mod tests {
             (30.0, [0.0, 0.0], 10.0, [0.0, 0.0]), // a square mill
         ] {
             let got = face_flat_rest(&strip(wide), &p(over), None, width).expect("rest");
-            assert!(
-                got.edges
-                    .iter()
-                    .zip(want)
-                    .all(|(g, w)| (g - w).abs() < 1e-9),
-                "{wide} {over:?} {width}: {got:?}"
-            );
+            assert!(got.edges.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-9), "{wide} {over:?} {width}: {got:?}");
             assert_eq!(got.holes, None);
         }
     }
@@ -140,25 +114,9 @@ mod tests {
         .expect("region");
         // The rows stop tangent to the hole, and the flat 1 mm before it.
         let rest = face_flat_rest(&region, &p([1.0; 2]), None, 8.0).expect("rest");
-        assert!(
-            rest.holes.is_some_and(|a| a >= 40.0 - 1e-6),
-            "two sides of 20 x 1 mm at least: {rest:?}"
-        );
-        assert_eq!(
-            face_flat_rest(&region, &p([0.0; 2]), None, 10.0).expect("rest"),
-            FlatRest::default(),
-            "a square mill"
-        );
-        let through = FaceParams {
-            holes: FaceHoles::Through,
-            ..p([1.0; 2])
-        };
-        assert_eq!(
-            face_flat_rest(&region, &through, None, 8.0)
-                .expect("rest")
-                .holes,
-            None,
-            "no hole is bridged"
-        );
+        assert!(rest.holes.is_some_and(|a| a >= 40.0 - 1e-6), "two sides of 20 x 1 mm at least: {rest:?}");
+        assert_eq!(face_flat_rest(&region, &p([0.0; 2]), None, 10.0).expect("rest"), FlatRest::default(), "a square mill");
+        let through = FaceParams { holes: FaceHoles::Through, ..p([1.0; 2]) };
+        assert_eq!(face_flat_rest(&region, &through, None, 8.0).expect("rest").holes, None, "no hole is bridged");
     }
 }

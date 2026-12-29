@@ -57,19 +57,14 @@ pub fn column_cleared(moves: &[Move], xy: Point2, z: f64, tool_r: f64) -> bool {
     if !(reach.is_finite() && reach > 0.0 && z.is_finite()) {
         return false;
     }
-    moves
-        .iter()
-        .rev()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .any(|m| {
-            if m.from.z.min(m.to.z) > z + Z_EPS {
-                return false;
-            }
-            m.segments3(CHORD_TOL).iter().any(|(a, b)| {
-                a.z.max(b.z) <= z + Z_EPS
-                    && seg_dist(xy, Point2::new(a.x, a.y), Point2::new(b.x, b.y)) <= reach
-            })
+    moves.iter().rev().filter(|m| m.kind != MoveKind::Rapid).any(|m| {
+        if m.from.z.min(m.to.z) > z + Z_EPS {
+            return false;
+        }
+        m.segments3(CHORD_TOL).iter().any(|(a, b)| {
+            a.z.max(b.z) <= z + Z_EPS && seg_dist(xy, Point2::new(a.x, a.y), Point2::new(b.x, b.y)) <= reach
         })
+    })
 }
 
 /// Would an axial plunge at `xy` down to `z` be INTO SOLID - below the
@@ -116,11 +111,7 @@ pub fn disc_cleared(moves: &[Move], xy: Point2, z: f64, tool_r: f64) -> bool {
     let at_depth = |m: &&Move| m.kind != MoveKind::Rapid && m.from.z.max(m.to.z) <= z + Z_EPS;
     // Exact: a straight cut at depth whose centre line holds the axis
     // swept this very disc (no slack is needed, none is taken).
-    if moves
-        .iter()
-        .filter(at_depth)
-        .any(|m| m.arc.is_none() && on_line(xy, m))
-    {
+    if moves.iter().filter(at_depth).any(|m| m.arc.is_none() && on_line(xy, m)) {
         return true;
     }
     let chords: Vec<(Point2, Point2)> = moves
@@ -216,11 +207,7 @@ pub fn guard(
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 && dd.is_finite() {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 && dd.is_finite() { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
 }
 
@@ -253,9 +240,7 @@ pub fn disc_overlaps(region: &Region, xy: Point2, r: f64) -> bool {
     }
     region.loops().iter().any(|l| {
         let pts = l.points();
-        pts.iter()
-            .zip(pts.iter().cycle().skip(1))
-            .any(|(a, b)| seg_dist(xy, *a, *b) < r - Z_EPS)
+        pts.iter().zip(pts.iter().cycle().skip(1)).any(|(a, b)| seg_dist(xy, *a, *b) < r - Z_EPS)
     })
 }
 
@@ -278,17 +263,9 @@ pub fn first_solid_plunge(t: &Toolpath, tool_r: f64, solid: &Solid) -> Option<(P
 /// into solid ([`reenters_cut_sphere`], #17). Any other tool reads the
 /// tip column alone, as before.
 #[must_use]
-pub fn first_solid_plunge_as(
-    t: &Toolpath,
-    tool_r: f64,
-    solid: &Solid,
-    ball: bool,
-) -> Option<(Point2, f64)> {
-    let in_solid =
-        |m: &Move| m.to.z < solid.top - Z_EPS && solid.under(Point2::new(m.to.x, m.to.y), tool_r);
-    first_plunge_where(t, tool_r, |i, m| {
-        in_solid(m) && !(ball && reenters_cut_sphere(&t.moves[..=i], tool_r))
-    })
+pub fn first_solid_plunge_as(t: &Toolpath, tool_r: f64, solid: &Solid, ball: bool) -> Option<(Point2, f64)> {
+    let in_solid = |m: &Move| m.to.z < solid.top - Z_EPS && solid.under(Point2::new(m.to.x, m.to.y), tool_r);
+    first_plunge_where(t, tool_r, |i, m| in_solid(m) && !(ball && reenters_cut_sphere(&t.moves[..=i], tool_r)))
 }
 
 /// The posed link's re-entry (#17, the swarf link law): is the last
@@ -306,14 +283,8 @@ pub fn first_solid_plunge_as(
 #[must_use]
 pub fn reenters_cut_sphere(moves: &[Move], r: f64) -> bool {
     const C_EPS: f64 = 1e-6;
-    let Some((m, before)) = moves.split_last() else {
-        return false;
-    };
-    if m.kind != MoveKind::Plunge
-        || m.axis.is_none()
-        || m.arc.is_some()
-        || !(r.is_finite() && r > 0.0)
-    {
+    let Some((m, before)) = moves.split_last() else { return false };
+    if m.kind != MoveKind::Plunge || m.axis.is_none() || m.arc.is_some() || !(r.is_finite() && r > 0.0) {
         return false;
     }
     let centre = |p: Point3, a: Option<[f64; 3]>| {
@@ -324,12 +295,8 @@ pub fn reenters_cut_sphere(moves: &[Move], r: f64) -> bool {
         let d = a - b;
         d.dot(d).sqrt() <= C_EPS
     };
-    let Some(k) = before.iter().rposition(|q| q.kind != MoveKind::Rapid) else {
-        return false;
-    };
-    let Some(retract) = before[k + 1..].first() else {
-        return false;
-    };
+    let Some(k) = before.iter().rposition(|q| q.kind != MoveKind::Rapid) else { return false };
+    let Some(retract) = before[k + 1..].first() else { return false };
     let c_cut = centre(before[k].to, before[k].axis);
     retract.arc.is_none()
         && near(centre(m.to, m.axis), c_cut)
@@ -348,11 +315,7 @@ pub fn first_bar_plunge(t: &Toolpath, tool_r: f64, bar: &Bar) -> Option<(Point2,
 
 /// The plunge reading the box and the bar share: `in_solid` says
 /// whether a move's tip lands in stock.
-fn first_plunge_where(
-    t: &Toolpath,
-    tool_r: f64,
-    in_solid: impl Fn(usize, &Move) -> bool,
-) -> Option<(Point2, f64)> {
+fn first_plunge_where(t: &Toolpath, tool_r: f64, in_solid: impl Fn(usize, &Move) -> bool) -> Option<(Point2, f64)> {
     t.moves.iter().enumerate().find_map(|(i, m)| {
         let xy = Point2::new(m.to.x, m.to.y);
         let hit = match m.axis {
@@ -361,8 +324,7 @@ fn first_plunge_where(
                 // straight within 30 degrees of straight down is a
                 // plunge; an arc keeps the exact reading (no XY run) -
                 // a helix's chords are shallow, its net run may be nil.
-                let exact = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= Z_EPS
-                    && m.to.z < m.from.z - Z_EPS;
+                let exact = (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= Z_EPS && m.to.z < m.from.z - Z_EPS;
                 let coned = m.arc.is_none() && posed_axial(m, Point3::new(0.0, 0.0, 1.0));
                 let axial = m.kind != MoveKind::Rapid && (exact || coned);
                 axial && in_solid(i, m) && !column_cleared(&t.moves[..i], xy, m.to.z, tool_r)
@@ -410,26 +372,20 @@ pub fn posed_axial(m: &Move, a: Point3) -> bool {
 #[must_use]
 pub fn cleared_along(moves: &[Move], end: Point3, a: Point3, tool_r: f64) -> bool {
     let reach = tool_r * (1.0 - CORE);
-    let Some((u, v)) = across(a) else {
-        return false;
-    };
+    let Some((u, v)) = across(a) else { return false };
     if !(reach.is_finite() && reach > 0.0 && end.is_finite()) {
         return false;
     }
     let h = end.dot(a);
     let flat = |p: Point3| Point2::new(p.dot(u), p.dot(v));
     let e2 = flat(end);
-    moves
-        .iter()
-        .rev()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .any(|m| {
-            m.segments3(CHORD_TOL).iter().any(|(p, q)| {
-                p.z.max(q.z) <= end.z + Z_EPS
-                    && p.dot(a).max(q.dot(a)) <= h + Z_EPS
-                    && seg_dist(e2, flat(*p), flat(*q)) <= reach
-            })
+    moves.iter().rev().filter(|m| m.kind != MoveKind::Rapid).any(|m| {
+        m.segments3(CHORD_TOL).iter().any(|(p, q)| {
+            p.z.max(q.z) <= end.z + Z_EPS
+                && p.dot(a).max(q.dot(a)) <= h + Z_EPS
+                && seg_dist(e2, flat(*p), flat(*q)) <= reach
         })
+    })
 }
 
 /// An orthonormal pair spanning the plane across the unit axis `a`;
@@ -439,11 +395,7 @@ fn across(a: Point3) -> Option<(Point3, Point3)> {
     if !(n.is_finite() && (n - 1.0).abs() < 1e-6) {
         return None;
     }
-    let helper = if a.z.abs() < 0.9 {
-        Point3::new(0.0, 0.0, 1.0)
-    } else {
-        Point3::new(1.0, 0.0, 0.0)
-    };
+    let helper = if a.z.abs() < 0.9 { Point3::new(0.0, 0.0, 1.0) } else { Point3::new(1.0, 0.0, 0.0) };
     let w = a.cross(helper);
     let wn = w.dot(w).sqrt();
     if !(wn.is_finite() && wn > 1e-9) {
@@ -456,25 +408,12 @@ fn across(a: Point3) -> Option<(Point3, Point3)> {
 /// The audit's verdict: a centre-cutting tool always passes; otherwise
 /// the first plunge into solid refuses the operation by name
 /// ([`CENTER_CUT_REFUSAL`]), `site` naming the motion.
-pub fn audit(
-    t: &Toolpath,
-    center_cutting: bool,
-    tool_r: f64,
-    solid: &Solid,
-    site: &str,
-) -> Result<(), GenError> {
+pub fn audit(t: &Toolpath, center_cutting: bool, tool_r: f64, solid: &Solid, site: &str) -> Result<(), GenError> {
     audit_as(t, center_cutting, tool_r, solid, false, site)
 }
 
 /// [`audit`] with the tool's shape said ([`first_solid_plunge_as`]).
-pub fn audit_as(
-    t: &Toolpath,
-    center_cutting: bool,
-    tool_r: f64,
-    solid: &Solid,
-    ball: bool,
-    site: &str,
-) -> Result<(), GenError> {
+pub fn audit_as(t: &Toolpath, center_cutting: bool, tool_r: f64, solid: &Solid, ball: bool, site: &str) -> Result<(), GenError> {
     match first_solid_plunge_as(t, tool_r, solid, ball).filter(|_| !center_cutting) {
         None => Ok(()),
         // #261 part 3: the audited path rides the refusal as its ghost.
@@ -483,13 +422,7 @@ pub fn audit_as(
 }
 
 /// [`audit`] against a round bar's true cylinder ([`first_bar_plunge`]).
-pub fn audit_bar(
-    t: &Toolpath,
-    center_cutting: bool,
-    tool_r: f64,
-    bar: &Bar,
-    site: &str,
-) -> Result<(), GenError> {
+pub fn audit_bar(t: &Toolpath, center_cutting: bool, tool_r: f64, bar: &Bar, site: &str) -> Result<(), GenError> {
     match first_bar_plunge(t, tool_r, bar).filter(|_| !center_cutting) {
         None => Ok(()),
         // #261 part 3: the audited path rides the refusal as its ghost.
@@ -529,9 +462,7 @@ impl Bar {
     #[must_use]
     pub fn holds(&self, p: Point3) -> bool {
         let n = self.dir.dot(self.dir).sqrt();
-        let shape_ok = [n, self.radius, self.lo, self.hi]
-            .iter()
-            .all(|x| x.is_finite())
+        let shape_ok = [n, self.radius, self.lo, self.hi].iter().all(|x| x.is_finite())
             && self.origin.is_finite()
             && (n - 1.0).abs() < 1e-6
             && self.radius > 0.0
@@ -541,11 +472,7 @@ impl Bar {
         }
         let d = p - self.origin;
         let v = d.dot(self.dir);
-        let w = Point3::new(
-            d.x - self.dir.x * v,
-            d.y - self.dir.y * v,
-            d.z - self.dir.z * v,
-        );
+        let w = Point3::new(d.x - self.dir.x * v, d.y - self.dir.y * v, d.z - self.dir.z * v);
         let rho = w.dot(w).sqrt();
         if !(rho.is_finite() && v.is_finite()) {
             return true;

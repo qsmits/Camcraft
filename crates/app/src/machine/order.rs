@@ -75,10 +75,7 @@ impl<'de> Visitor<'de> for OrderVisitor {
         while let Some(item) = seq.next_element::<KeyOrder>()? {
             items.push(item);
         }
-        Ok(KeyOrder {
-            keys: Vec::new(),
-            items,
-        })
+        Ok(KeyOrder { keys: Vec::new(), items })
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<KeyOrder, A::Error> {
@@ -92,10 +89,7 @@ impl<'de> Visitor<'de> for OrderVisitor {
                 None => keys.push((k, sub)),
             }
         }
-        Ok(KeyOrder {
-            keys,
-            items: Vec::new(),
-        })
+        Ok(KeyOrder { keys, items: Vec::new() })
     }
 }
 
@@ -121,11 +115,7 @@ fn indent(out: &mut String, depth: usize) {
 }
 
 fn ordered<'a>(map: &'a Map<String, Value>, order: &KeyOrder) -> Vec<&'a String> {
-    let mut keys: Vec<&String> = order
-        .keys
-        .iter()
-        .filter_map(|(k, _)| map.get_key_value(k).map(|(k, _)| k))
-        .collect();
+    let mut keys: Vec<&String> = order.keys.iter().filter_map(|(k, _)| map.get_key_value(k).map(|(k, _)| k)).collect();
     keys.extend(map.keys().filter(|k| order.key(k).is_none()));
     keys
 }

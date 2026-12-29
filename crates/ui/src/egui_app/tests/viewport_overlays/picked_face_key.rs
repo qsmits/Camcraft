@@ -14,17 +14,9 @@ use crate::state::State;
 fn shell(state: State, theme: &str, size: [f32; 2]) -> Harness<'static, ShellUi> {
     let mut sh = ShellUi::blank();
     sh.state = state;
-    let mut h = Harness::builder()
-        .with_size(Vec2::from(size))
-        .build_ui_state(frame, sh);
-    theme_set(
-        &mut h.state_mut().state.session_prefs,
-        &ThemeRef::Named(theme.to_owned()),
-    );
-    crate::actions::target(
-        &mut h.state_mut().state,
-        crate::state::UiTarget::Operation("F1".into()),
-    );
+    let mut h = Harness::builder().with_size(Vec2::from(size)).build_ui_state(frame, sh);
+    theme_set(&mut h.state_mut().state.session_prefs, &ThemeRef::Named(theme.to_owned()));
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Operation("F1".into()));
     h.run_steps(6);
     h
 }
@@ -40,38 +32,20 @@ fn open_body() -> State {
 /// The key card's rect, clear of the cube, the pill and the hint line.
 fn card(h: &Harness<'static, ShellUi>) -> Option<egui::Rect> {
     let key = h.query_by_label(heights_key::KEY_LABEL).map(|n| n.rect())?;
-    let pane =
-        super::super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");
-    assert!(
-        pane.contains_rect(key),
-        "the key card {key:?} is in the viewport {pane:?}"
-    );
+    let pane = super::super::layout::leaf_rect(&h.state().dock, &Tab::Viewport).expect("viewport leaf");
+    assert!(pane.contains_rect(key), "the key card {key:?} is in the viewport {pane:?}");
     let cube = hud(h.state()).compass;
-    let pill = h
-        .get_by_role_and_label(Role::Toolbar, viewport_bar::PILL_LABEL)
-        .rect();
-    assert!(
-        !key.intersects(cube) && !key.intersects(pill),
-        "the key card {key:?} clears {cube:?} and {pill:?}"
-    );
-    let hint = h
-        .get_by_role_and_label(Role::Label, viewport_hint::HINT_LABEL)
-        .rect();
-    assert!(
-        !key.intersects(hint),
-        "the key card {key:?} meets the hint line {hint:?}"
-    );
+    let pill = h.get_by_role_and_label(Role::Toolbar, viewport_bar::PILL_LABEL).rect();
+    assert!(!key.intersects(cube) && !key.intersects(pill), "the key card {key:?} clears {cube:?} and {pill:?}");
+    let hint = h.get_by_role_and_label(Role::Label, viewport_hint::HINT_LABEL).rect();
+    assert!(!key.intersects(hint), "the key card {key:?} meets the hint line {hint:?}");
     Some(key)
 }
 
 /// The texts painted inside the key card.
 fn on_card(h: &Harness<'static, ShellUi>) -> Vec<String> {
     let key = card(h).expect("the key card");
-    painted(h)
-        .into_iter()
-        .filter(|(_, at)| key.contains(*at))
-        .map(|(t, _)| t)
-        .collect()
+    painted(h).into_iter().filter(|(_, at)| key.contains(*at)).map(|(t, _)| t).collect()
 }
 
 fn has(texts: &[String], want: &str) -> bool {
@@ -84,12 +58,7 @@ fn has(texts: &[String], want: &str) -> bool {
 fn the_key_card_paints_the_picked_face_beside_the_cut() {
     let texts = on_card(&shell(picked(), "dark", [1366.0, 768.0]));
     assert!(has(&texts, PICKED_FACE), "{texts:?}");
-    assert!(
-        texts
-            .iter()
-            .any(|t| t.ends_with("(2.00 mm under the stock top)")),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|t| t.ends_with("(2.00 mm under the stock top)")), "{texts:?}");
 }
 
 /// In a 1000 px window the card keeps each height, and the detail of the
@@ -98,23 +67,11 @@ fn the_key_card_paints_the_picked_face_beside_the_cut() {
 fn a_narrow_view_keeps_the_heights_and_folds_the_detail() {
     let texts = on_card(&shell(picked(), "dark", [1000.0, 768.0]));
     // Flow slice 2: the key prints program Z ("Z +22.000 mm").
-    for want in [
-        "Clearance",
-        "Cut",
-        "Z +22.000 mm",
-        PICKED_FACE,
-        "Z +20.000 mm",
-        "2.00 mm under the stock top",
-    ] {
+    for want in ["Clearance", "Cut", "Z +22.000 mm", PICKED_FACE, "Z +20.000 mm", "2.00 mm under the stock top"] {
         assert!(has(&texts, want), "{want:?} in {texts:?}");
     }
     let texts = on_card(&shell(open_body(), "dark", [1000.0, 768.0]));
-    for want in [
-        "Cut",
-        PICKED_FACE,
-        "open body",
-        "no plane - pick a face of a closed body",
-    ] {
+    for want in ["Cut", PICKED_FACE, "open body", "no plane - pick a face of a closed body"] {
         assert!(has(&texts, want), "{want:?} in {texts:?}");
     }
 }
@@ -126,13 +83,9 @@ fn a_pick_never_takes_the_card_away() {
     let mut narrow = 0;
     for width in [1366.0, 1100.0, 1000.0, 950.0, 900.0, 860.0] {
         let size = [width, 768.0];
-        let Some(bare) = card(&shell(shown(|_| None), "dark", size)) else {
-            continue;
-        };
+        let Some(bare) = card(&shell(shown(|_| None), "dark", size)) else { continue };
         for (what, state) in [("a top face", picked()), ("an open body", open_body())] {
-            let key = card(&shell(state, "dark", size)).unwrap_or_else(|| {
-                panic!("{what}: no card at {width} px, {bare:?} without a pick")
-            });
+            let key = card(&shell(state, "dark", size)).unwrap_or_else(|| panic!("{what}: no card at {width} px, {bare:?} without a pick"));
             narrow += usize::from(key.width() < 300.0);
         }
     }
@@ -148,10 +101,7 @@ fn a_pick_never_takes_the_card_away() {
 #[ignore = "evidence generator: opt-in with CAMCRAFT_6367_SHOTS_OUT"]
 fn render_picked_face_key_evidence_6367() {
     let _gpu = crate::headless_gpu::gpu_guard(); // #3605: the kittest renderer makes devices
-    let Some(out) = std::env::var_os("CAMCRAFT_6367_SHOTS_OUT").map(std::path::PathBuf::from)
-    else {
-        return;
-    };
+    let Some(out) = std::env::var_os("CAMCRAFT_6367_SHOTS_OUT").map(std::path::PathBuf::from) else { return };
     let tag = std::env::var("CAMCRAFT_6367_SHOTS_TAG").unwrap_or_else(|_| "after".into());
     let _ = std::fs::create_dir_all(&out);
     for theme in ["dark", "light"] {
@@ -159,10 +109,7 @@ fn render_picked_face_key_evidence_6367() {
             for (pick, state) in [("top", picked()), ("open", open_body())] {
                 let mut h = shell(state, theme, [width, 768.0]);
                 let name = format!("{tag}_{theme}_{width}_{pick}.png");
-                h.render()
-                    .expect("render")
-                    .save(out.join(name))
-                    .expect("save image");
+                h.render().expect("render").save(out.join(name)).expect("save image");
             }
         }
     }

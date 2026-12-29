@@ -5,8 +5,8 @@
 //! cannot tell a cut thinner than its cell from a touch.
 
 use super::{
-    Cutter, PROGRAM_STATIONS, PlungeChain, RapidProbe, RapidStockOut, StationBudget,
-    StockRapidSection, cut, first_non_upright, rapid_probe,
+    Cutter, PROGRAM_STATIONS, PlungeChain, RapidProbe, RapidStockOut, StationBudget, StockRapidSection, cut,
+    first_non_upright, rapid_probe,
 };
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Point3;
@@ -31,14 +31,7 @@ enum Watched {
 /// footprint less the tolerance, so a clear answer does not prove no cut. A flat cutter
 /// 1.5 cells wider reads each column that the true footprint can overlap between two
 /// stations (half a cell diagonal, plus half a station step): clear there is clear.
-fn watched_probe(
-    dex: &Dexel,
-    m: &Move,
-    cutter: &Cutter,
-    tol: f64,
-    z_tol: f64,
-    budget: &mut StationBudget,
-) -> Watched {
+fn watched_probe(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64, budget: &mut StationBudget) -> Watched {
     let named = |probe: RapidProbe, left: usize, clear: Watched, hit: Watched| match probe {
         RapidProbe::Clear => clear,
         RapidProbe::Hit => hit,
@@ -70,19 +63,10 @@ fn same_point(a: Point3, b: Point3, tol: f64) -> bool {
 }
 
 /// The continuous moves from `(sec_idx, at)` forward across sections that keep the hole open.
-fn hole_rest<'a>(
-    sections: &'a [StockRapidSection<'a>],
-    sec_idx: usize,
-    at: usize,
-    tol: f64,
-) -> Vec<&'a Move> {
+fn hole_rest<'a>(sections: &'a [StockRapidSection<'a>], sec_idx: usize, at: usize, tol: f64) -> Vec<&'a Move> {
     let mut out = Vec::new();
-    let Some(first_sec) = sections.get(sec_idx) else {
-        return out;
-    };
-    let Some(first) = first_sec.op.moves.get(at) else {
-        return out;
-    };
+    let Some(first_sec) = sections.get(sec_idx) else { return out };
+    let Some(first) = first_sec.op.moves.get(at) else { return out };
     let mut prev_to = first.to;
     out.push(first);
     for m in first_sec.op.moves.iter().skip(at + 1) {
@@ -151,9 +135,7 @@ pub(super) fn check(
             && section.continue_plunge
             && section.plunge.is_some()
             && sections[sec_idx - 1].plunge.is_some()
-            && moves
-                .first()
-                .is_some_and(|m| last_end.is_some_and(|e| same_point(m.from, e, tol)));
+            && moves.first().is_some_and(|m| last_end.is_some_and(|e| same_point(m.from, e, tol)));
         if !keeps_hole {
             chain = PlungeChain::default();
         }
@@ -166,28 +148,19 @@ pub(super) fn check(
                 // Each tiny step of a steep run, straight within `tol` or not, is read
                 // on the stock that stood before the run (#8576).
                 if let Some(start) = chain.steep_start(i).filter(|_| !tool.center_cutting) {
-                    let flush = (pending_start < start).then_some(|dex: &mut Dexel| {
-                        cut(dex, section, &moves[pending_start..start], chord_tol)
-                    });
+                    let flush = (pending_start < start).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..start], chord_tol));
                     if chain.read_steep_surface(dex, m, &section.cutter, tool, tol, flush) {
                         pending_start = start;
                     }
                 }
                 if let Some(start) = chain.stair.start(i).filter(|_| !tool.center_cutting) {
-                    let flush = (pending_start < start).then_some(|dex: &mut Dexel| {
-                        cut(dex, section, &moves[pending_start..start], chord_tol)
-                    });
-                    if chain
-                        .stair
-                        .read_surface(dex, m, &section.cutter, tool, tol, flush)
-                    {
+                    let flush = (pending_start < start).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..start], chord_tol));
+                    if chain.stair.read_surface(dex, m, &section.cutter, tool, tol, flush) {
                         pending_start = start;
                     }
                 }
                 let before = warns.len();
-                let flush = (pending_start < i).then_some(|dex: &mut Dexel| {
-                    cut(dex, section, &moves[pending_start..i], chord_tol)
-                });
+                let flush = (pending_start < i).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol));
                 if plunge && (tool.center_cutting || !chain.tiny_steep(m, tol)) {
                     // The hole is read on the stock before its first plunge (#7967).
                     let rest = hole_rest(sections, sec_idx, i, tol);
@@ -230,11 +203,7 @@ pub(super) fn check(
                 if watch.left == 0 || probe == Watched::Spent {
                     watch.spent = true;
                     // A hit on the last station is judged: the moves after it are not.
-                    let first = if probe == Watched::Spent {
-                        Some((sec_idx, i))
-                    } else {
-                        next_watched(sections, sec_idx, i)
-                    };
+                    let first = if probe == Watched::Spent { Some((sec_idx, i)) } else { next_watched(sections, sec_idx, i) };
                     out.spindle_spent = first;
                 }
                 continue;
@@ -271,25 +240,11 @@ pub(super) fn check(
 }
 
 /// The first watched feed, plunge or arc after move `at` of section `sec`.
-fn next_watched(
-    sections: &[StockRapidSection<'_>],
-    sec: usize,
-    at: usize,
-) -> Option<(usize, usize)> {
-    sections
-        .iter()
-        .enumerate()
-        .skip(sec)
-        .filter(|(_, s)| s.watch_spindle)
-        .find_map(|(k, s)| {
-            let from = if k == sec { at + 1 } else { 0 };
-            s.op.moves
-                .iter()
-                .enumerate()
-                .skip(from)
-                .find(|(_, m)| m.kind != MoveKind::Rapid)
-                .map(|(i, _)| (k, i))
-        })
+fn next_watched(sections: &[StockRapidSection<'_>], sec: usize, at: usize) -> Option<(usize, usize)> {
+    sections.iter().enumerate().skip(sec).filter(|(_, s)| s.watch_spindle).find_map(|(k, s)| {
+        let from = if k == sec { at + 1 } else { 0 };
+        s.op.moves.iter().enumerate().skip(from).find(|(_, m)| m.kind != MoveKind::Rapid).map(|(i, _)| (k, i))
+    })
 }
 
 #[cfg(test)]

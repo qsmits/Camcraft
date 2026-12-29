@@ -54,20 +54,9 @@ impl Os {
 pub const EXES: &[&str] = &["camcraft-ui", "camcraft-cli", "camcraft-sim", "post"];
 /// The packages the release build compiles - the product only, as release.yml does. Never `xtask`:
 /// on Windows the running xtask.exe is locked, and rebuilding it mid-cut fails the build.
-pub const PRODUCT: &[&str] = &[
-    "camcraft-ui",
-    "camcraft-app",
-    "camcraft-post",
-    "camcraft-simview",
-];
+pub const PRODUCT: &[&str] = &["camcraft-ui", "camcraft-app", "camcraft-post", "camcraft-simview"];
 /// Asset dirs copied beside the executables, whole. This includes the UI's contributor manifest.
-pub const ASSET_DIRS: &[&str] = &[
-    "assets/posts",
-    "assets/machines",
-    "assets/ui",
-    "assets/scripts",
-    "assets/themes",
-];
+pub const ASSET_DIRS: &[&str] = &["assets/posts", "assets/machines", "assets/ui", "assets/scripts", "assets/themes"];
 /// The example projects and models, copied whole beside `assets/` (#2042). The example `.camproj` files
 /// embed their model, so no path inside them depends on this layout.
 pub const EXAMPLES_DIR: &str = "examples";
@@ -90,21 +79,14 @@ pub fn target_dir(root: &Path) -> PathBuf {
 /// Where the release build leaves this host's executables.
 pub fn bin_dir(root: &Path, os: Os) -> PathBuf {
     let t = target_dir(root);
-    if os == Os::Macos {
-        t.join(mac_triple()).join("release")
-    } else {
-        t.join("release")
-    }
+    if os == Os::Macos { t.join(mac_triple()).join("release") } else { t.join("release") }
 }
 
 /// The cargo argument lists of the release build: the product packages, one build per target (macOS
 /// builds Apple Silicon only, as build-macos.yml does).
 pub fn build_steps(os: Os) -> Vec<Vec<String>> {
     let base = |target: Option<&str>| {
-        let mut a: Vec<String> = ["build", "-j", "6", "--release"]
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect();
+        let mut a: Vec<String> = ["build", "-j", "6", "--release"].iter().map(|s| (*s).to_string()).collect();
         if let Some(t) = target {
             a.push("--target".into());
             a.push(t.into());
@@ -128,8 +110,7 @@ pub fn stage_name(version: &str) -> String {
 }
 
 fn files_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    let rd =
-        std::fs::read_dir(dir).map_err(|e| format!("{}: {e} (nothing to stage)", dir.display()))?;
+    let rd = std::fs::read_dir(dir).map_err(|e| format!("{}: {e} (nothing to stage)", dir.display()))?;
     let mut entries: Vec<PathBuf> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
     entries.sort();
     for p in entries {
@@ -147,9 +128,7 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
 pub fn stage_list(root: &Path, bin: &Path, os: Os) -> Result<Vec<(PathBuf, PathBuf)>, String> {
     let manifest = crate::contributors::MANIFEST;
     if !root.join(manifest).is_file() {
-        return Err(format!(
-            "{manifest} missing: the packages must ship the contributor manifest"
-        ));
+        return Err(format!("{manifest} missing: the packages must ship the contributor manifest"));
     }
     let mut list = Vec::new();
     for e in EXES {
@@ -160,26 +139,18 @@ pub fn stage_list(root: &Path, bin: &Path, os: Os) -> Result<Vec<(PathBuf, PathB
         let mut files = Vec::new();
         files_under(&root.join(d), &mut files)?;
         for f in files {
-            let rel = f
-                .strip_prefix(root)
-                .map_err(|e| format!("{}: {e}", f.display()))?
-                .to_path_buf();
+            let rel = f.strip_prefix(root).map_err(|e| format!("{}: {e}", f.display()))?.to_path_buf();
             list.push((f, rel));
         }
     }
     let ex = root.join(EXAMPLES_DIR);
     if !ex.is_dir() {
-        return Err(format!(
-            "{EXAMPLES_DIR}/ missing: the packages must ship the example projects"
-        ));
+        return Err(format!("{EXAMPLES_DIR}/ missing: the packages must ship the example projects"));
     }
     let mut files = Vec::new();
     files_under(&ex, &mut files)?;
     for f in files {
-        let rel = f
-            .strip_prefix(root)
-            .map_err(|e| format!("{}: {e}", f.display()))?
-            .to_path_buf();
+        let rel = f.strip_prefix(root).map_err(|e| format!("{}: {e}", f.display()))?.to_path_buf();
         list.push((f, rel));
     }
     for d in DOCS {
@@ -200,11 +171,9 @@ pub fn stage(list: &[(PathBuf, PathBuf)], dir: &Path) -> Result<usize, String> {
     for (src, rel) in list {
         let dst = dir.join(rel);
         if let Some(parent) = dst.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("create {}: {e}", parent.display()))?;
+            std::fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
         }
-        std::fs::copy(src, &dst)
-            .map_err(|e| format!("copy {} -> {}: {e}", src.display(), dst.display()))?;
+        std::fs::copy(src, &dst).map_err(|e| format!("copy {} -> {}: {e}", src.display(), dst.display()))?;
     }
     Ok(list.len())
 }

@@ -53,18 +53,9 @@ fn qualified_circle_radii_and_cardinal_entries_keep_the_exact_diameter() {
                 assert_eq!(
                     blocks,
                     [
-                        ArcBlock {
-                            end: grid(seam),
-                            center: None
-                        },
-                        ArcBlock {
-                            end: grid(opposite),
-                            center: c
-                        },
-                        ArcBlock {
-                            end: grid(seam),
-                            center: c
-                        },
+                        ArcBlock { end: grid(seam), center: None },
+                        ArcBlock { end: grid(opposite), center: c },
+                        ArcBlock { end: grid(seam), center: c },
                     ]
                 );
             }
@@ -102,32 +93,17 @@ fn the_racetrack_iso_enters_a_straight_and_keeps_both_cap_centres() {
     // The hole on the other side enters the return straight.
     let (blocks, _) = prepare(&round_job([2., 16.]), &racetrack(), "RACE20").unwrap();
     assert_eq!(blocks[0].end, grid([2., 11.]));
-    assert_eq!(
-        blocks[2],
-        ArcBlock {
-            end: grid([-6., -9.]),
-            center: Some(grid([-6., 1.]))
-        }
-    );
+    assert_eq!(blocks[2], ArcBlock { end: grid([-6., -9.]), center: Some(grid([-6., 1.])) });
 }
 
 #[test]
 fn the_arc_envelope_needs_the_rough_pass_and_wire_inside_the_stock() {
     // The punch stock is X-40..40 Y-30..30. A cap extremum at Y-29.6 leaves
     // exactly 0.4 mm; at Y-29.61 it leaves less.
-    let at = |y: f64| {
-        prepare(
-            &round_job([-34., y + 10.]),
-            &circle([-20., y + 10.], 10.),
-            "C",
-        )
-    };
+    let at = |y: f64| prepare(&round_job([-34., y + 10.]), &circle([-20., y + 10.], 10.), "C");
     assert!(at(-29.6).is_ok());
     let error = at(-29.61).unwrap_err();
-    assert!(
-        error.contains("0.4 mm of stock beyond the arc extrema"),
-        "{error}"
-    );
+    assert!(error.contains("0.4 mm of stock beyond the arc extrema"), "{error}");
 }
 
 #[test]
@@ -147,15 +123,9 @@ fn unqualified_shapes_entries_and_plates_are_refused() {
     assert!(refused(round_job([2., -16.]), oblique));
     assert!(refused(round_job([8., -16.]), racetrack()));
     // A die or a 40 mm plate has no control check for native arcs.
-    let die = AgieJob {
-        side: AgieSide::Die,
-        ..round_job([-17., 0.])
-    };
+    let die = AgieJob { side: AgieSide::Die, ..round_job([-17., 0.]) };
     assert!(refused(die, circle([0., 0.], 10.)));
-    let tall = AgieJob {
-        stock_min: [-40., -30., -40.],
-        ..round_job([-17., 0.])
-    };
+    let tall = AgieJob { stock_min: [-40., -30., -40.], ..round_job([-17., 0.]) };
     assert!(refused(tall, circle([0., 0.], 10.)));
 }
 
@@ -166,31 +136,14 @@ fn a_refused_arc_job_publishes_nothing() {
     let job = round_job([-17., 0.]);
     let shape = circle([0., 0.], 10.);
     for separation in [0.0, 1.5] {
-        assert!(
-            export_round_with_review(
-                &job,
-                &WireProfile::Round(shape),
-                &out,
-                "CIRCLE20",
-                separation
-            )
-            .is_err()
-        );
+        assert!(export_round_with_review(&job, &WireProfile::Round(shape), &out, "CIRCLE20", separation).is_err());
         assert!(!out.exists());
     }
     let shape = circle([0., 0.], 5.0);
-    assert!(
-        export_round_with_review(&job, &WireProfile::Round(shape), &out, "CIRCLE20", 1.0).is_err()
-    );
+    assert!(export_round_with_review(&job, &WireProfile::Round(shape), &out, "CIRCLE20", 1.0).is_err());
     assert!(!out.exists());
-    let files = export_round_with_review(
-        &job,
-        &WireProfile::Round(circle([0., 0.], 10.)),
-        &out,
-        "CIRCLE20",
-        1.0,
-    )
-    .unwrap()
-    .files;
+    let files = export_round_with_review(&job, &WireProfile::Round(circle([0., 0.], 10.)), &out, "CIRCLE20", 1.0)
+        .unwrap()
+        .files;
     assert_eq!(files.len(), 3);
 }

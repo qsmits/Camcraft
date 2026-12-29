@@ -62,10 +62,7 @@ pub(super) fn route_picks(
                 g.entity
             )));
         };
-        let loc = route
-            .opframe
-            .pose_in_setup(world, &entity)
-            .unwrap_or_default();
+        let loc = route.opframe.pose_in_setup(world, &entity).unwrap_or_default();
         let label = crate::pick::geo_label_on(world, &entity, g);
         match g.feature {
             FeatureSel::Vertex(_) => {
@@ -88,9 +85,7 @@ pub(super) fn route_picks(
                 if route.facing && pick_door::too_steep(f, &loc) {
                     // #1510: a face level only in a tilted WCS says why.
                     if let Some(why) = crate::setup_wcs_tilt::setup_problem(world, setup) {
-                        return Err(GenError::Invalid(format!(
-                            "{label} is not horizontal - a facing pass needs a floor on the machine, and {why}"
-                        )));
+                        return Err(GenError::Invalid(format!("{label} is not horizontal - a facing pass needs a floor on the machine, and {why}")));
                     }
                     return Err(GenError::Invalid(format!(
                         "{label} is not horizontal - a facing pass needs a floor; machine its boundary with a 2D Contour instead"

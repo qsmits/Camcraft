@@ -18,7 +18,7 @@
 
 use super::{FieldPlay, PlayIndex};
 use crate::sim::Script;
-use crate::stock_sim::{SimOp, clamp_frac};
+use crate::stock_sim::{clamp_frac, SimOp};
 
 /// Where the transport's playhead stands, in the timeline's terms.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,12 +51,7 @@ pub fn progress(sc: &Script, t: f64) -> Option<Progress> {
     let finished = if t >= sc.total { i + 1 } else { i };
     let span = end + 1 - first;
     let connector = sc.connectors.binary_search(&first).is_ok();
-    Some(Progress {
-        op,
-        segs_done: finished.saturating_sub(first).min(span),
-        span,
-        connector,
-    })
+    Some(Progress { op, segs_done: finished.saturating_sub(first).min(span), span, connector })
 }
 
 /// The fraction a picture at move `at` of `total` may show: none at the
@@ -128,11 +123,7 @@ impl FieldPlay {
         if self.layer_holds_move(at) {
             return Ok(());
         }
-        let Some(op) = self
-            .ops
-            .iter()
-            .find(|o| at >= o.start && at - o.start < o.moves.len())
-        else {
+        let Some(op) = self.ops.iter().find(|o| at >= o.start && at - o.start < o.moves.len()) else {
             return Ok(());
         };
         if op.rotary.is_some() || op.lathe.is_some() {
@@ -144,13 +135,7 @@ impl FieldPlay {
         let cut = match &op.undercut {
             Some((cutter, neck_len)) => self.cur.with_partial_undercut(cutter, *neck_len, m, f),
             None => {
-                let sim = SimOp {
-                    moves: &[],
-                    radius: op.radius,
-                    ball: op.ball,
-                    cone: op.cone,
-                    corner: op.corner,
-                };
+                let sim = SimOp { moves: &[], radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner };
                 self.cur.with_partial(&sim, m, f)
             }
         }

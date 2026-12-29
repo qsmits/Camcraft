@@ -13,25 +13,17 @@ impl OpParams {
     /// The by-name refusal of a spot-to-diameter cycle that is not usable.
     #[must_use]
     pub fn spot_to_refusal(&self) -> Option<String> {
-        let OpParams::Drill {
-            cycle, bottom_z, ..
-        } = self
-        else {
+        let OpParams::Drill { cycle, bottom_z, .. } = self else {
             return None;
         };
         let CycleChoice::SpotTo { mouth_um } = *cycle else {
             return None;
         };
         if mouth_um == 0 {
-            return Some(
-                "spot to a diameter needs a diameter: give the mouth diameter of the spot".into(),
-            );
+            return Some("spot to a diameter needs a diameter: give the mouth diameter of the spot".into());
         }
         if CycleChoice::spot_to(f64::from(mouth_um) / 1000.0).is_err() {
-            return Some(format!(
-                "the spot diameter {} mm is not usable",
-                f64::from(mouth_um) / 1000.0
-            ));
+            return Some(format!("the spot diameter {} mm is not usable", f64::from(mouth_um) / 1000.0));
         }
         bottom_z.is_some().then(|| {
             "spot to a diameter takes its depth from the tool's point - remove the stated Bottom".into()

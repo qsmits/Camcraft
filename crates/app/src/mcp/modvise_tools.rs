@@ -12,9 +12,9 @@ use serde_json::{Map, Value, json};
 use super::setup_tools::{cmd_err, loc_view, obj};
 use super::tools::{Tool, req_str};
 use crate::commands::{PlaceModVisePair, RefitModVise, SetModJaw};
+use crate::{fixture, model};
 use crate::modvise::{self, JawInsert, JawParams};
 use crate::script::{Env, fnum};
-use crate::{fixture, model};
 
 pub(super) const TOOLS: &[Tool] = &[
     Tool {
@@ -37,17 +37,8 @@ pub(super) const TOOLS: &[Tool] = &[
     },
 ];
 
-const DIMS: [&str; 9] = [
-    "body_length",
-    "body_width",
-    "body_height",
-    "jaw_width",
-    "jaw_height",
-    "jaw_thickness",
-    "face_offset",
-    "bolt_diameter",
-    "slot_travel",
-];
+const DIMS: [&str; 9] =
+    ["body_length", "body_width", "body_height", "jaw_width", "jaw_height", "jaw_thickness", "face_offset", "bolt_diameter", "slot_travel"];
 
 fn points(v: &Value, k: &str) -> Result<Vec<[f64; 2]>, String> {
     let bad = || format!("\"{k}\" must be a list of [x, y] mm positions");
@@ -62,15 +53,9 @@ fn points(v: &Value, k: &str) -> Result<Vec<[f64; 2]>, String> {
 }
 
 /// `p` with the overrides of object `key` in `a` applied.
-fn with_overrides(
-    mut p: JawParams,
-    a: &Map<String, Value>,
-    key: &str,
-) -> Result<JawParams, String> {
+fn with_overrides(mut p: JawParams, a: &Map<String, Value>, key: &str) -> Result<JawParams, String> {
     let Some(o) = a.get(key) else { return Ok(p) };
-    let o = o
-        .as_object()
-        .ok_or_else(|| format!("\"{key}\" must be an object of overrides"))?;
+    let o = o.as_object().ok_or_else(|| format!("\"{key}\" must be an object of overrides"))?;
     for (k, v) in o {
         match k.as_str() {
             "bolts" => p.bolts = points(v, k)?,
@@ -87,16 +72,9 @@ fn with_overrides(
                     "bolt_diameter" => &mut p.bolt_diameter,
                     "slot_travel" => &mut p.slot_travel,
                     "slide" if key == "figures" => &mut p.slide,
-                    other => {
-                        return Err(format!(
-                            "unknown jaw block figure \"{other}\" (one of {}, bolts, pins)",
-                            DIMS.join(", ")
-                        ));
-                    }
+                    other => return Err(format!("unknown jaw block figure \"{other}\" (one of {}, bolts, pins)", DIMS.join(", "))),
                 };
-                *slot = v
-                    .as_f64()
-                    .ok_or_else(|| format!("\"{k}\" must be a number of mm"))?;
+                *slot = v.as_f64().ok_or_else(|| format!("\"{k}\" must be a number of mm"))?;
             }
         }
     }
@@ -130,8 +108,7 @@ fn add_mod_vise_pair(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
     let mut adjustable = with_overrides(row.adjustable(), a, "adjustable")?;
     fixed.insert = insert;
     adjustable.insert = insert;
-    let cmd = PlaceModVisePair::new(env.session.world(), plate, &fixed, &adjustable, hole, yaw)
-        .map_err(cmd_err)?;
+    let cmd = PlaceModVisePair::new(env.session.world(), plate, &fixed, &adjustable, hole, yaw).map_err(cmd_err)?;
     let (f, j) = cmd.names();
     let (f, j) = (f.to_owned(), j.to_owned());
     let fit = cmd.fit().clone();
@@ -151,15 +128,7 @@ fn add_mod_vise_pair(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
 fn s_add() -> Value {
     let sizes: Vec<&str> = modvise::PRESETS.iter().map(|s| s.label).collect();
     let block = |what: &str| {
-        let mut props: Map<String, Value> = DIMS
-            .iter()
-            .map(|d| {
-                (
-                    (*d).to_owned(),
-                    json!({ "type": "number", "description": "mm" }),
-                )
-            })
-            .collect();
+        let mut props: Map<String, Value> = DIMS.iter().map(|d| ((*d).to_owned(), json!({ "type": "number", "description": "mm" }))).collect();
         let pts = json!({ "type": "array", "items": { "type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2 },
             "description": "[x, y] mm in the block frame (origin = the anchor bolt, +Y toward the jaw face); one bolt is [0, 0]." });
         props.insert("bolts".into(), pts.clone());
@@ -213,11 +182,7 @@ fn refit_mod_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
     let adjustable = req_str(a, "adjustable")?;
     let cmd = match a.get("fixed") {
         None | Some(Value::Null) => RefitModVise::to_partner(env.session.world(), adjustable),
-        Some(v) => RefitModVise::new(
-            env.session.world(),
-            v.as_str().ok_or("\"fixed\" must be a jaw block's name")?,
-            adjustable,
-        ),
+        Some(v) => RefitModVise::new(env.session.world(), v.as_str().ok_or("\"fixed\" must be a jaw block's name")?, adjustable),
     }
     .map_err(cmd_err)?;
     let fit = cmd.fit().clone();
@@ -237,15 +202,7 @@ fn refit_mod_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
 }
 
 fn s_set() -> Value {
-    let mut props: Map<String, Value> = DIMS
-        .iter()
-        .map(|d| {
-            (
-                (*d).to_owned(),
-                json!({ "type": "number", "description": "mm" }),
-            )
-        })
-        .collect();
+    let mut props: Map<String, Value> = DIMS.iter().map(|d| ((*d).to_owned(), json!({ "type": "number", "description": "mm" }))).collect();
     props.insert("slide".into(), json!({ "type": "number", "description": "mm the adjustable block has slid along its slots (0 to its slot travel)" }));
     let pts = json!({ "type": "array", "items": { "type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2 },
         "description": "[x, y] mm in the block frame (origin = the anchor bolt, +Y toward the jaw face); one bolt is [0, 0]." });

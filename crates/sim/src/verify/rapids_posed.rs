@@ -47,7 +47,7 @@ use super::solid_index::SolidIndex;
 use super::types::VerifyContext;
 
 use super::upright::is_upright;
-use crate::cl::{Move, normalize_axis};
+use crate::cl::{normalize_axis, Move};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
@@ -105,22 +105,14 @@ pub(super) fn in_rest<'a>(
     // the controller's intervals between the two.
     let mut pieces: Vec<(Point3, Point3, [f64; 3])> = vec![(m.from, m.to, a1)];
     if let Some((fa, fb)) = midpose::change(pose.0, pose.1) {
-        pieces.extend(
-            midpose::intervals(m, fa, fb, reach, cx.gouge_tol)
-                .into_iter()
-                .map(|iv| (iv.p0, iv.p1, iv.am)),
-        );
+        pieces.extend(midpose::intervals(m, fa, fb, reach, cx.gouge_tol).into_iter().map(|iv| (iv.p0, iv.p1, iv.am)));
     }
     // The part: the rapid starts where the cut ended, so it is granted
     // the cut's own budget (the finish tolerance where one is judged)
     // on top of the gouge tolerance.
     // #904: less a coarse model's excess, while that is honest.
     let allow = cx.tightened(cx.gouge_tol.max(0.0) + cx.finish_tol.unwrap_or(0.0).max(0.0));
-    let Some(index) = part
-        .index
-        .get_or_insert_with(|| SolidIndex::build(facets))
-        .as_mut()
-    else {
+    let Some(index) = part.index.get_or_insert_with(|| SolidIndex::build(facets)).as_mut() else {
         return true; // unreadable mesh: fail closed
     };
     for &(p0, p1, a) in &pieces {
@@ -132,11 +124,7 @@ pub(super) fn in_rest<'a>(
     // The open stock: every sample of the axis, tip to reach, along
     // the tip line under the lerped pose.
     let len = dist(m.from, m.to);
-    let n = if len.is_finite() {
-        ((len / STEP).ceil() as usize).clamp(1, MAX_STEPS)
-    } else {
-        1
-    };
+    let n = if len.is_finite() { ((len / STEP).ceil() as usize).clamp(1, MAX_STEPS) } else { 1 };
     let k = ((reach / STEP).ceil() as usize).clamp(1, MAX_STEPS);
     for j in 0..=n {
         let t = j as f64 / n as f64;
@@ -174,20 +162,12 @@ fn open_stock(cx: &VerifyContext, rest: &Rest, p: Point3, upto: usize) -> bool {
 
 /// The lerped unit pose, upright when the lerp vanishes.
 fn lerp_pose(a: [f64; 3], b: [f64; 3], t: f64) -> [f64; 3] {
-    let v = [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-    ];
+    let v = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
     normalize_axis(v).unwrap_or([0.0, 0.0, 1.0])
 }
 
 fn lerp(a: Point3, b: Point3, s: f64) -> Point3 {
-    Point3::new(
-        a.x + (b.x - a.x) * s,
-        a.y + (b.y - a.y) * s,
-        a.z + (b.z - a.z) * s,
-    )
+    Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)
 }
 
 fn dist(a: Point3, b: Point3) -> f64 {

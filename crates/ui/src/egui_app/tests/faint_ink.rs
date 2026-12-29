@@ -11,18 +11,13 @@ use std::path::Path;
 /// The files that may read `pal.text_faint`, and why (each is a disabled,
 /// not-live or hidden state).
 const DISABLED_SITES: [(&str, &str); 3] = [
-    (
-        "colorvision.rs",
-        "the colour-vision copy of the token table",
-    ),
+    ("colorvision.rs", "the colour-vision copy of the token table"),
     ("panes/section_drop.rs", "a disabled section row"),
     ("tree_menu.rs", "a menu row that cannot run"),
 ];
 
 fn visit(dir: &Path, root: &Path, found: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -31,10 +26,7 @@ fn visit(dir: &Path, root: &Path, found: &mut Vec<String>) {
             }
             visit(&path, root, found);
         } else if path.extension().is_some_and(|e| e == "rs") {
-            let rel = path
-                .strip_prefix(root)
-                .map(|p| p.to_string_lossy().replace('\\', "/"))
-                .unwrap_or_default();
+            let rel = path.strip_prefix(root).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
             if rel.ends_with("_tests.rs") || rel == "tests.rs" {
                 continue;
             }
@@ -52,11 +44,7 @@ fn only_disabled_states_paint_the_faint_ink() {
     let mut found = Vec::new();
     visit(&root, &root, &mut found);
     found.sort();
-    assert!(
-        !found.is_empty(),
-        "the scan read no file under {}",
-        root.display()
-    );
+    assert!(!found.is_empty(), "the scan read no file under {}", root.display());
     for file in &found {
         assert!(
             DISABLED_SITES.iter().any(|(f, _)| f == file),

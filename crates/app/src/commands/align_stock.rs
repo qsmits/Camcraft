@@ -29,12 +29,8 @@ pub(super) fn following_stock(
     square: bool,
 ) -> Result<Option<(String, StockState, StockState)>, CommandError> {
     let name = crate::setup::stock_entity_name(world, Some(setup));
-    let Some(entity) = model::find_by_name(world, &name) else {
-        return Ok(None);
-    };
-    let Some(shape) = model::stock_def_of(world, &entity) else {
-        return Ok(None);
-    };
+    let Some(entity) = model::find_by_name(world, &name) else { return Ok(None) };
+    let Some(shape) = model::stock_def_of(world, &entity) else { return Ok(None) };
     let parts = model::model_entities(world)
         .into_iter()
         .filter(|(_, e)| !model::is_fixture(world, e))
@@ -58,16 +54,12 @@ pub(super) fn following_stock(
     // The change as one transform: undo the old alignment, apply the new.
     let undo = prev.map_or_else(Location::default, setup_align::inverse);
     let delta = setup_align::compose(next.unwrap_or_default(), undo);
-    if square
-        && let Some(after) =
-            square_refit(world, &name, &shape, (loc, &facets), &parts, (prev, next))?
-    {
+    if square && let Some(after) = square_refit(world, &name, &shape, (loc, &facets), &parts, (prev, next))? {
         return Ok(Some((name, (shape, loc, facets), after)));
     }
     let after = match &shape {
         StockShape::FromModel { .. } => {
-            let moved =
-                check_location(setup_align::compose(delta, loc), &format!("stock '{name}'"))?;
+            let moved = check_location(setup_align::compose(delta, loc), &format!("stock '{name}'"))?;
             (shape.clone(), moved, facets.clone())
         }
         StockShape::Box { dx, dy, dz } => {
@@ -91,22 +83,9 @@ pub(super) fn following_stock(
                 )));
             }
             let pos = Point3::new(bottom.x, bottom.y, bottom.z.min(top.z));
-            let shape = StockShape::Cylinder {
-                diameter: *diameter,
-                height: *height,
-            };
+            let shape = StockShape::Cylinder { diameter: *diameter, height: *height };
             let mesh = mesh_of(&shape, &name)?;
-            (
-                shape,
-                check_location(
-                    Location {
-                        pos,
-                        ..Location::default()
-                    },
-                    &format!("stock '{name}'"),
-                )?,
-                mesh,
-            )
+            (shape, check_location(Location { pos, ..Location::default() }, &format!("stock '{name}'"))?, mesh)
         }
     };
     Ok(Some((name, (shape, loc, facets), after)))
@@ -124,31 +103,17 @@ fn square_refit(
     (prev, next): (Option<Location>, Option<Location>),
 ) -> Result<Option<StockState>, CommandError> {
     let [part] = parts else { return Ok(None) };
-    let Some(pe) = model::find_by_name(world, part) else {
-        return Ok(None);
-    };
-    let Some(tris) = model::facets_of(world, &pe) else {
-        return Ok(None);
-    };
+    let Some(pe) = model::find_by_name(world, part) else { return Ok(None) };
+    let Some(tris) = model::facets_of(world, &pe) else { return Ok(None) };
     let doc = model::transform_of(world, &pe).unwrap_or_default();
     let seen = |a: Option<Location>| {
         let at = a.map_or(doc, |a| setup_align::compose(a, doc));
-        tris.iter()
-            .flat_map(|t| [t.a, t.b, t.c])
-            .map(|p| transform_point(p, at.pos, at.rot))
-            .collect::<Vec<_>>()
+        tris.iter().flat_map(|t| [t.a, t.b, t.c]).map(|p| transform_point(p, at.pos, at.rot)).collect::<Vec<_>>()
     };
-    let fit = crate::stock_follow::keep_square(name, shape, loc, &seen(prev), &seen(next))
-        .map_err(CommandError::Invalid)?;
-    let Some((sized, at)) = fit else {
-        return Ok(None);
-    };
+    let fit = crate::stock_follow::keep_square(name, shape, loc, &seen(prev), &seen(next)).map_err(CommandError::Invalid)?;
+    let Some((sized, at)) = fit else { return Ok(None) };
     let at = check_location(at, &format!("stock '{name}'"))?;
-    let mesh = if &sized == shape {
-        facets.clone()
-    } else {
-        mesh_of(&sized, name)?
-    };
+    let mesh = if &sized == shape { facets.clone() } else { mesh_of(&sized, name)? };
     Ok(Some((sized, at, mesh)))
 }
 
@@ -175,30 +140,16 @@ fn refit_box(name: &str, pts: &[Point3]) -> Result<StockState, CommandError> {
         dz: snap(hi[2] - lo[2]),
     };
     let mesh = mesh_of(&shape, name)?;
-    let pos = Point3::new(
-        snap(0.5 * (lo[0] + hi[0])),
-        snap(0.5 * (lo[1] + hi[1])),
-        snap(lo[2]),
-    );
-    let at = check_location(
-        Location {
-            pos,
-            ..Location::default()
-        },
-        &format!("stock '{name}'"),
-    )?;
+    let pos = Point3::new(snap(0.5 * (lo[0] + hi[0])), snap(0.5 * (lo[1] + hi[1])), snap(lo[2]));
+    let at = check_location(Location { pos, ..Location::default() }, &format!("stock '{name}'"))?;
     Ok((shape, at, mesh))
 }
 
 fn mesh_of(shape: &StockShape, name: &str) -> Result<std::sync::Arc<[Triangle]>, CommandError> {
     if !shape.is_sane() || !shape.is_bounded() {
-        return Err(CommandError::Invalid(format!(
-            "the stock '{name}' cannot be rebuilt in the turned frame"
-        )));
+        return Err(CommandError::Invalid(format!("the stock '{name}' cannot be rebuilt in the turned frame")));
     }
-    stock::stock_mesh(shape).map(Into::into).ok_or_else(|| {
-        CommandError::Invalid(format!(
-            "the stock '{name}' cannot be rebuilt in the turned frame"
-        ))
-    })
+    stock::stock_mesh(shape)
+        .map(Into::into)
+        .ok_or_else(|| CommandError::Invalid(format!("the stock '{name}' cannot be rebuilt in the turned frame")))
 }

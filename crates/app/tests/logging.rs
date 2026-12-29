@@ -12,9 +12,7 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
@@ -48,10 +46,7 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
 
 impl Captured {
     fn text(&self) -> String {
-        self.0
-            .lock()
-            .map(|v| String::from_utf8_lossy(&v).into_owned())
-            .unwrap_or_default()
+        self.0.lock().map(|v| String::from_utf8_lossy(&v).into_owned()).unwrap_or_default()
     }
 }
 
@@ -73,8 +68,7 @@ fn face_params() -> OpParams {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
@@ -89,16 +83,11 @@ fn face_params() -> OpParams {
 
 /// The file name alone: what the log shows for a path (#163 review).
 fn file_of(path: &std::path::Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 fn tmp(tag: &str, ext: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft-logging-{tag}-{}.{ext}",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft-logging-{tag}-{}.{ext}", std::process::id()))
 }
 
 #[test]
@@ -108,41 +97,14 @@ fn save_generate_and_post_each_name_what_they_did() {
     let text = logged(|| {
         let world = new_world();
         let mut h = History::default();
-        let stock = SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        );
+        let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
         h.execute(&world, stock.expect("stock"));
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "block",
-                cube(
-                    Point3::new(-20.0, -20.0, 0.0),
-                    Point3::new(20.0, 20.0, 19.0),
-                ),
-            ),
-        );
-        let tool = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-0400-2FL")
-            .map(|(_, t)| t)
-            .expect("catalog tool");
-        h.execute(
-            &world,
-            AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
-        );
+        h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 19.0))));
+        let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog tool");
+        h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
         let op = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params());
         h.execute(&world, op.expect("op"));
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, "Face1").expect("generate"),
-        );
+        h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
         project::save(&world, &project_path).expect("save");
         let posted = posting::post_setup(&world, &nc_path);
         assert!(posted.is_ok(), "the face posts: {posted:?}");
@@ -164,10 +126,7 @@ fn save_generate_and_post_each_name_what_they_did() {
     }
     for full in [&project_path, &nc_path] {
         let full = full.display().to_string();
-        assert!(
-            !text.contains(&full),
-            "the log names the folder {full:?}:\n{text}"
-        );
+        assert!(!text.contains(&full), "the log names the folder {full:?}:\n{text}");
     }
 }
 
@@ -177,20 +136,11 @@ fn a_failed_open_and_a_refused_post_say_why() {
     let nc_path = tmp("refused", "nc");
     let text = logged(|| {
         let world = new_world();
-        assert!(
-            project::load(&world, &missing).is_err(),
-            "a missing file does not open"
-        );
-        assert!(
-            posting::post_setup(&world, &nc_path).is_err(),
-            "an empty document does not post"
-        );
+        assert!(project::load(&world, &missing).is_err(), "a missing file does not open");
+        assert!(posting::post_setup(&world, &nc_path).is_err(), "an empty document does not post");
     });
     assert!(!nc_path.exists(), "nothing written");
-    assert!(
-        text.contains("project not opened") && text.contains(&file_of(&missing)),
-        "{text}"
-    );
+    assert!(text.contains("project not opened") && text.contains(&file_of(&missing)), "{text}");
     assert!(text.contains("NC program not written"), "{text}");
 }
 
@@ -210,35 +160,11 @@ fn a_budget_refusal_names_the_limit_that_fired_at_warn() {
     let text = logged(|| {
         let world = new_world();
         let mut h = History::default();
-        let stock = SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        );
+        let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
         h.execute(&world, stock.expect("stock"));
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "block",
-                cube(
-                    Point3::new(-20.0, -20.0, 0.0),
-                    Point3::new(20.0, 20.0, 19.0),
-                ),
-            ),
-        );
-        let tool = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-0400-2FL")
-            .map(|(_, t)| t)
-            .expect("catalog tool");
-        h.execute(
-            &world,
-            AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
-        );
+        h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 19.0))));
+        let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog tool");
+        h.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
         let mut params = face_params();
         if let OpParams::Face { stepover, .. } = &mut params {
             *stepover = 1e-7; // millions of passes: past the pass budget
@@ -249,15 +175,9 @@ fn a_budget_refusal_names_the_limit_that_fired_at_warn() {
             h.execute(&world, cmd);
         }
     });
-    let refusal = text
-        .lines()
-        .find(|l| l.contains("refused"))
-        .unwrap_or_default();
+    let refusal = text.lines().find(|l| l.contains("refused")).unwrap_or_default();
     assert!(refusal.contains("WARN"), "a refusal is a warning:\n{text}");
-    assert!(
-        refusal.contains("passes"),
-        "names the limit that fired:\n{text}"
-    );
+    assert!(refusal.contains("passes"), "names the limit that fired:\n{text}");
 }
 
 #[test]
@@ -268,14 +188,8 @@ fn browser_subscriber_omits_timestamps_and_ansi_escapes() {
         tracing::warn!("browser tracing check");
     });
     let text = out.text();
-    assert!(
-        text.contains("WARN") && text.contains("browser tracing check"),
-        "{text}"
-    );
-    assert!(
-        !text.contains('\x1b'),
-        "browser console lines must omit ANSI escapes: {text:?}"
-    );
+    assert!(text.contains("WARN") && text.contains("browser tracing check"), "{text}");
+    assert!(!text.contains('\x1b'), "browser console lines must omit ANSI escapes: {text:?}");
     assert!(
         text.trim_start().starts_with("WARN "),
         "browser subscriber must omit SystemTime timestamps (which panic on wasm32): {text:?}"
@@ -293,14 +207,10 @@ fn a_failed_preferences_save_is_logged_at_warn_with_its_reason() {
     let path = blocker.join(prefs::FILE_NAME);
     let mut why = String::new();
     let text = logged(|| {
-        why = prefs::save(&path, &prefs::ViewPrefs::default())
-            .expect_err("a write into a plain file fails");
+        why = prefs::save(&path, &prefs::ViewPrefs::default()).expect_err("a write into a plain file fails");
     });
     let _ = std::fs::remove_file(&blocker);
-    let line = text
-        .lines()
-        .find(|l| l.contains("preferences"))
-        .unwrap_or_default();
+    let line = text.lines().find(|l| l.contains("preferences")).unwrap_or_default();
     assert!(line.contains("WARN"), "the refusal is a warning:\n{text}");
     assert!(line.contains(&why), "names the reason {why:?}:\n{text}");
 }

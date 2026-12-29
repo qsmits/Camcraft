@@ -22,10 +22,7 @@ fn selected() -> H {
     h.run_steps(2);
     // #7697: the Browser lists no tool rows; the context panes follow the
     // tool by name, as the row's click did.
-    crate::actions::target(
-        &mut h.state_mut().state,
-        crate::state::UiTarget::Tool(TOOL.into()),
-    );
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(TOOL.into()));
     h.run_steps(3);
     h
 }
@@ -33,10 +30,7 @@ fn selected() -> H {
 /// The editor's tab, with the tool it shows.
 fn open_on(h: &H) -> Option<(String, bool)> {
     let e = h.state().state.tool_library.as_ref()?.editor.as_ref()?;
-    Some((
-        e.draft.name.clone(),
-        e.face.is_open(ToolSection::Tool) && e.face.is_open(ToolSection::Geometry),
-    ))
+    Some((e.draft.name.clone(), e.face.is_open(ToolSection::Tool) && e.face.is_open(ToolSection::Geometry)))
 }
 
 /// The focused node: its role and its accessible name.
@@ -58,79 +52,33 @@ fn edit_in_tool_library_opens_the_geometry_of_the_tool_again() {
     let mut h = selected();
     h.get_by_label(EDIT_IN_LIBRARY).click();
     h.run_steps(3);
-    assert_eq!(
-        open_on(&h),
-        Some((TOOL.to_owned(), true)),
-        "a new window opens with its geometry open"
-    );
-    library_window(&h)
-        .get_by_role_and_label(Role::DisclosureTriangle, "Geometry")
-        .click();
+    assert_eq!(open_on(&h), Some((TOOL.to_owned(), true)), "a new window opens with its geometry open");
+    library_window(&h).get_by_role_and_label(Role::DisclosureTriangle, "Geometry").click();
     h.run_steps(3);
-    assert_eq!(
-        open_on(&h).map(|o| o.1),
-        Some(false),
-        "the user folded Geometry"
-    );
+    assert_eq!(open_on(&h).map(|o| o.1), Some(false), "the user folded Geometry");
     // The window covers Properties: the door is reached by the keyboard.
     h.get_by_label(EDIT_IN_LIBRARY).click_accesskit();
     h.run_steps(3);
-    assert_eq!(
-        open_on(&h),
-        Some((TOOL.to_owned(), true)),
-        "the door opens Geometry again"
-    );
-    assert!(
-        library_window(&h)
-            .query_all_by_label("Flute length")
-            .next()
-            .is_some(),
-        "the Tool tab shows the flute length"
-    );
+    assert_eq!(open_on(&h), Some((TOOL.to_owned(), true)), "the door opens Geometry again");
+    assert!(library_window(&h).query_all_by_label("Flute length").next().is_some(), "the Tool tab shows the flute length");
 }
 
 #[test]
 fn each_geometry_row_edit_opens_its_field_focused_on_the_tool_tab() {
-    for label in [
-        "Diameter",
-        "Corner radius",
-        "Flute length",
-        "Shank diameter",
-        "Shank outside the holder",
-    ] {
+    for label in ["Diameter", "Corner radius", "Flute length", "Shank diameter", "Shank outside the holder"] {
         let mut h = selected();
         // The window was left with Geometry folded: the row's Edit opens it.
         h.get_by_label(EDIT_IN_LIBRARY).click();
         h.run_steps(3);
-        library_window(&h)
-            .get_by_role_and_label(Role::DisclosureTriangle, "Geometry")
-            .click();
+        library_window(&h).get_by_role_and_label(Role::DisclosureTriangle, "Geometry").click();
         h.run_steps(3);
         h.get_by_label(&format!("{EDIT} {label}")).click_accesskit();
         h.run_steps(4);
-        assert_eq!(
-            open_on(&h),
-            Some((TOOL.to_owned(), true)),
-            "{label}: the Tool tab of the tool"
-        );
-        assert_eq!(
-            focused(&h),
-            Some((Role::SpinButton, label.to_owned())),
-            "{label}: its field has the focus"
-        );
+        assert_eq!(open_on(&h), Some((TOOL.to_owned(), true)), "{label}: the Tool tab of the tool");
+        assert_eq!(focused(&h), Some((Role::SpinButton, label.to_owned())), "{label}: its field has the focus");
         let st = &h.state().state;
-        assert_eq!(
-            st.ui_target,
-            UiTarget::Tool(TOOL.into()),
-            "{label}: Properties keeps its subject"
-        );
-        assert!(
-            st.tool_library
-                .as_ref()
-                .and_then(|v| v.editor.as_ref())
-                .is_some_and(|e| e.focus.is_none()),
-            "{label}: the ask is used up"
-        );
+        assert_eq!(st.ui_target, UiTarget::Tool(TOOL.into()), "{label}: Properties keeps its subject");
+        assert!(st.tool_library.as_ref().and_then(|v| v.editor.as_ref()).is_some_and(|e| e.focus.is_none()), "{label}: the ask is used up");
     }
 }
 
@@ -144,34 +92,18 @@ fn a_ball_nose_corner_radius_edit_focuses_the_diameter() {
         let st = &h.state().state;
         camcraft_app::tools::catalog()
             .into_iter()
-            .find(|(n, t)| {
-                t.kind == camcraft_app::tools::ToolKind::BallNose
-                    && model::find_by_name(&st.world, n).is_none()
-            })
+            .find(|(n, t)| t.kind == camcraft_app::tools::ToolKind::BallNose && model::find_by_name(&st.world, n).is_none())
             .expect("the catalog has a ball nose")
     };
     let name = ball.0.to_owned();
-    h.state_mut()
-        .state
-        .pending
-        .push_back(crate::state::CommandKind::AddTool {
-            name: name.clone(),
-            tool: ball.1,
-        });
+    h.state_mut().state.pending.push_back(crate::state::CommandKind::AddTool { name: name.clone(), tool: ball.1 });
     h.run_steps(2);
-    crate::actions::target(
-        &mut h.state_mut().state,
-        crate::state::UiTarget::Tool(name.clone()),
-    );
+    crate::actions::target(&mut h.state_mut().state, crate::state::UiTarget::Tool(name.clone()));
     h.run_steps(3);
     h.get_by_label(&format!("{EDIT} Corner radius")).click();
     h.run_steps(4);
     assert_eq!(open_on(&h), Some((name, true)), "the ball's Tool tab");
-    assert_eq!(
-        focused(&h),
-        Some((Role::SpinButton, "Diameter".to_owned())),
-        "the diameter edits a ball's corner"
-    );
+    assert_eq!(focused(&h), Some((Role::SpinButton, "Diameter".to_owned())), "the diameter edits a ball's corner");
 }
 
 /// The holder pick is a combo: the request scrolls the Tool tab to the row,
@@ -183,26 +115,9 @@ fn the_holder_row_edit_opens_the_tool_tab_and_uses_its_request() {
     h.get_by_label(&format!("{EDIT} Holder")).click();
     h.run_steps(3);
     assert_eq!(open_on(&h), Some((TOOL.to_owned(), true)));
-    assert!(
-        library_window(&h)
-            .query_all_by_label(crate::egui_app::tool_holder_picker::HOLDER)
-            .next()
-            .is_some(),
-        "the Tool tab shows the holder row"
-    );
-    assert_eq!(
-        focused(&h),
-        Some((
-            Role::ComboBox,
-            crate::egui_app::tool_holder_picker::HOLDER.to_owned()
-        )),
-        "the holder pick has the focus"
-    );
-    assert_eq!(
-        crate::egui_app::layout::field_find::open_requests(&h.ctx),
-        0,
-        "the Tool tab's Holder row used the request"
-    );
+    assert!(library_window(&h).query_all_by_label(crate::egui_app::tool_holder_picker::HOLDER).next().is_some(), "the Tool tab shows the holder row");
+    assert_eq!(focused(&h), Some((Role::ComboBox, crate::egui_app::tool_holder_picker::HOLDER.to_owned())), "the holder pick has the focus");
+    assert_eq!(crate::egui_app::layout::field_find::open_requests(&h.ctx), 0, "the Tool tab's Holder row used the request");
 }
 
 /// A draft that is not saved is not in the library: no line, no button.
@@ -218,10 +133,7 @@ fn an_unsaved_draft_in_the_shape_window_shows_no_note() {
     crate::actions::open_tool_shape_editor(&mut h.state_mut().state, "");
     h.state_mut().state.tool_ui.exists = false;
     h.run_steps(2);
-    assert!(
-        !h.state().state.tool_ui.exists,
-        "the draft is not a saved tool"
-    );
+    assert!(!h.state().state.tool_ui.exists, "the draft is not a saved tool");
     h.get_by_label("Profile").click();
     h.run_steps(3);
     for cutter in [false, true] {
@@ -229,14 +141,8 @@ fn an_unsaved_draft_in_the_shape_window_shows_no_note() {
             h.get_by_label("Draw cutter").click();
             h.run_steps(3);
         }
-        assert!(
-            h.query_by_label(NUMBERS_NOTE).is_none(),
-            "cutter {cutter}: no line for an unsaved draft"
-        );
-        assert!(
-            h.query_by_label(OPEN_TOOL_TAB).is_none(),
-            "cutter {cutter}: no button"
-        );
+        assert!(h.query_by_label(NUMBERS_NOTE).is_none(), "cutter {cutter}: no line for an unsaved draft");
+        assert!(h.query_by_label(OPEN_TOOL_TAB).is_none(), "cutter {cutter}: no button");
     }
 }
 
@@ -245,37 +151,16 @@ fn the_shape_windows_profile_tab_names_the_tool_tab_and_opens_it() {
     let mut h = selected();
     crate::actions::open_tool_shape_editor(&mut h.state_mut().state, TOOL);
     h.run_steps(2);
-    assert!(
-        h.query_by_label(NUMBERS_NOTE).is_none(),
-        "the Body tab does not show the line"
-    );
+    assert!(h.query_by_label(NUMBERS_NOTE).is_none(), "the Body tab does not show the line");
     h.get_by_label("Profile").click();
     h.run_steps(3);
-    assert_eq!(
-        h.query_all_by_label(NUMBERS_NOTE).count(),
-        1,
-        "Draw holder names where the numbers are edited, once"
-    );
+    assert_eq!(h.query_all_by_label(NUMBERS_NOTE).count(), 1, "Draw holder names where the numbers are edited, once");
     h.get_by_label("Draw cutter").click();
     h.run_steps(3);
-    assert_eq!(
-        h.query_all_by_label(NUMBERS_NOTE).count(),
-        1,
-        "Draw cutter names it too, once"
-    );
-    assert!(
-        h.state().state.tool_library.is_none(),
-        "the library window is closed"
-    );
+    assert_eq!(h.query_all_by_label(NUMBERS_NOTE).count(), 1, "Draw cutter names it too, once");
+    assert!(h.state().state.tool_library.is_none(), "the library window is closed");
     h.get_by_role_and_label(Role::Button, OPEN_TOOL_TAB).click();
     h.run_steps(3);
-    assert_eq!(
-        open_on(&h),
-        Some((TOOL.to_owned(), true)),
-        "the button opens the tool on its Tool tab"
-    );
-    assert!(
-        h.state().state.tool_shape_editor.is_some(),
-        "the shape window stays open"
-    );
+    assert_eq!(open_on(&h), Some((TOOL.to_owned(), true)), "the button opens the tool on its Tool tab");
+    assert!(h.state().state.tool_shape_editor.is_some(), "the shape window stays open");
 }

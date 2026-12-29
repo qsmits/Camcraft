@@ -8,12 +8,12 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use super::{PlayFrame, Shared, lock};
+use super::{lock, PlayFrame, Shared};
 use crate::field_view::{CutLayer, Packed, PackedBase};
 use crate::play::FieldPlay;
-use crate::stock_sim::LayerCutter;
 use crate::stock_sim::merge_max;
-use crate::stock_sim::preview::{LatticeMeta, pack_cut, pack_cut_patch};
+use crate::stock_sim::preview::{pack_cut, pack_cut_patch, LatticeMeta};
+use crate::stock_sim::LayerCutter;
 
 /// Cells in a brick (the field's 8^3): the patch-size yardstick.
 const BRICK_TEXELS: usize = 512;
@@ -31,9 +31,7 @@ enum Last {
 }
 
 fn texels(meta: &LatticeMeta) -> usize {
-    meta.dims
-        .iter()
-        .fold(1usize, |n, &d| n.saturating_mul(d as usize))
+    meta.dims.iter().fold(1usize, |n, &d| n.saturating_mul(d as usize))
 }
 
 /// This frame's cut layer relation: `Some((from, bricks))` for a patch
@@ -96,21 +94,10 @@ pub(super) fn snapshot(
                 let patch = Arc::new(pack_cut_patch(f, &base.meta, &set));
                 (CutLayer::Patch { from, patch }, Last::Patch { from, set })
             }
-            (None, None) => (
-                CutLayer::Full(Arc::new(pack_cut(f, &base.meta))),
-                Last::Full,
-            ),
+            (None, None) => (CutLayer::Full(Arc::new(pack_cut(f, &base.meta))), Last::Full),
         };
         chain.last = Some(last);
-        view.packed = Some(Packed {
-            base: Arc::clone(base),
-            seq,
-            cut,
-        });
+        view.packed = Some(Packed { base: Arc::clone(base), seq, cut });
     }
-    Ok(PlayFrame {
-        at: play.at(),
-        frac: play.frac(),
-        view: Arc::new(view),
-    })
+    Ok(PlayFrame { at: play.at(), frac: play.frac(), view: Arc::new(view) })
 }

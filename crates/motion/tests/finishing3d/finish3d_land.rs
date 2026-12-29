@@ -7,7 +7,7 @@
 
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::finishing3d::{
-    Finish3DParams, FinishPattern, fill_openings, parallel, waterline,
+    fill_openings, parallel, waterline, Finish3DParams, FinishPattern,
 };
 use camcraft_motion::geometry::{Point3, Triangle};
 
@@ -41,19 +41,8 @@ fn block(xs: &[f64], ys: &[f64], h: &dyn Fn(usize, usize) -> Option<f64>) -> Vec
         for i in 0..nx {
             let Some(z) = h(i, j) else { continue };
             let (x0, x1, y0, y1) = (xs[i], xs[i + 1], ys[j], ys[j + 1]);
-            quad(
-                &mut f,
-                [p3(x0, y0, z), p3(x1, y0, z), p3(x1, y1, z), p3(x0, y1, z)],
-            );
-            quad(
-                &mut f,
-                [
-                    p3(x0, y0, 0.0),
-                    p3(x0, y1, 0.0),
-                    p3(x1, y1, 0.0),
-                    p3(x1, y0, 0.0),
-                ],
-            );
+            quad(&mut f, [p3(x0, y0, z), p3(x1, y0, z), p3(x1, y1, z), p3(x0, y1, z)]);
+            quad(&mut f, [p3(x0, y0, 0.0), p3(x0, y1, 0.0), p3(x1, y1, 0.0), p3(x1, y0, 0.0)]);
             let (ii, jj) = (i as isize, j as isize);
             let sides = [
                 (at(ii - 1, jj), [p3(x0, y1, 0.0), p3(x0, y0, 0.0)]),
@@ -78,18 +67,14 @@ fn block(xs: &[f64], ys: &[f64], h: &dyn Fn(usize, usize) -> Option<f64>) -> Vec
 fn holed_plate() -> Vec<Triangle> {
     let xs = [0.0, 8.3, 11.7, 28.3, 31.7, 40.0];
     let ys = [0.0, 8.3, 11.7, 20.0];
-    block(&xs, &ys, &|i, j| {
-        (!(j == 1 && (i == 1 || i == 3))).then_some(TOP)
-    })
+    block(&xs, &ys, &|i, j| (!(j == 1 && (i == 1 || i == 3))).then_some(TOP))
 }
 
 /// Same plate with one 3.4 mm blind pocket (floor at z 4) at (10, 10).
 fn pocketed_plate() -> Vec<Triangle> {
     let xs = [0.0, 8.3, 11.7, 40.0];
     let ys = [0.0, 8.3, 11.7, 20.0];
-    block(&xs, &ys, &|i, j| {
-        Some(if i == 1 && j == 1 { 4.0 } else { TOP })
-    })
+    block(&xs, &ys, &|i, j| Some(if i == 1 && j == 1 { 4.0 } else { TOP }))
 }
 
 /// A 3.4 mm slot running the plate's full width: open to the edge.
@@ -110,12 +95,9 @@ fn tilted_roof_plate() -> Vec<Triangle> {
     let roof = |x: f64| 8.4 - 0.182 * x;
     let mut f = Vec::new();
     // The roof: four strips around the pocket, all on the one plane.
-    for (x0, x1, y0, y1) in [
-        (0.0, 10.0, 0.0, 20.0),
-        (20.0, 40.0, 0.0, 20.0),
-        (10.0, 20.0, 0.0, 9.0),
-        (10.0, 20.0, 11.0, 20.0),
-    ] {
+    for (x0, x1, y0, y1) in
+        [(0.0, 10.0, 0.0, 20.0), (20.0, 40.0, 0.0, 20.0), (10.0, 20.0, 0.0, 9.0), (10.0, 20.0, 11.0, 20.0)]
+    {
         quad(
             &mut f,
             [
@@ -127,98 +109,18 @@ fn tilted_roof_plate() -> Vec<Triangle> {
         );
     }
     // The pocket's floor and its four walls, up to the roof's edge.
-    quad(
-        &mut f,
-        [
-            p3(10.0, 9.0, 4.0),
-            p3(20.0, 9.0, 4.0),
-            p3(20.0, 11.0, 4.0),
-            p3(10.0, 11.0, 4.0),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(10.0, 9.0, 4.0),
-            p3(10.0, 11.0, 4.0),
-            p3(10.0, 11.0, roof(10.0)),
-            p3(10.0, 9.0, roof(10.0)),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(20.0, 9.0, 4.0),
-            p3(20.0, 11.0, 4.0),
-            p3(20.0, 11.0, roof(20.0)),
-            p3(20.0, 9.0, roof(20.0)),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(10.0, 9.0, 4.0),
-            p3(20.0, 9.0, 4.0),
-            p3(20.0, 9.0, roof(20.0)),
-            p3(10.0, 9.0, roof(10.0)),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(10.0, 11.0, 4.0),
-            p3(20.0, 11.0, 4.0),
-            p3(20.0, 11.0, roof(20.0)),
-            p3(10.0, 11.0, roof(10.0)),
-        ],
-    );
+    quad(&mut f, [p3(10.0, 9.0, 4.0), p3(20.0, 9.0, 4.0), p3(20.0, 11.0, 4.0), p3(10.0, 11.0, 4.0)]);
+    quad(&mut f, [p3(10.0, 9.0, 4.0), p3(10.0, 11.0, 4.0), p3(10.0, 11.0, roof(10.0)), p3(10.0, 9.0, roof(10.0))]);
+    quad(&mut f, [p3(20.0, 9.0, 4.0), p3(20.0, 11.0, 4.0), p3(20.0, 11.0, roof(20.0)), p3(20.0, 9.0, roof(20.0))]);
+    quad(&mut f, [p3(10.0, 9.0, 4.0), p3(20.0, 9.0, 4.0), p3(20.0, 9.0, roof(20.0)), p3(10.0, 9.0, roof(10.0))]);
+    quad(&mut f, [p3(10.0, 11.0, 4.0), p3(20.0, 11.0, 4.0), p3(20.0, 11.0, roof(20.0)), p3(10.0, 11.0, roof(10.0))]);
     // The underside and the four side walls (their top edges on the
     // roof's own plane).
-    quad(
-        &mut f,
-        [
-            p3(0.0, 0.0, 0.0),
-            p3(40.0, 0.0, 0.0),
-            p3(40.0, 20.0, 0.0),
-            p3(0.0, 20.0, 0.0),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(0.0, 0.0, 0.0),
-            p3(0.0, 20.0, 0.0),
-            p3(0.0, 20.0, roof(0.0)),
-            p3(0.0, 0.0, roof(0.0)),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(40.0, 0.0, 0.0),
-            p3(40.0, 20.0, 0.0),
-            p3(40.0, 20.0, roof(40.0)),
-            p3(40.0, 0.0, roof(40.0)),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(0.0, 0.0, 0.0),
-            p3(40.0, 0.0, 0.0),
-            p3(40.0, 0.0, roof(40.0)),
-            p3(0.0, 0.0, roof(0.0)),
-        ],
-    );
-    quad(
-        &mut f,
-        [
-            p3(0.0, 20.0, 0.0),
-            p3(40.0, 20.0, 0.0),
-            p3(40.0, 20.0, roof(40.0)),
-            p3(0.0, 20.0, roof(0.0)),
-        ],
-    );
+    quad(&mut f, [p3(0.0, 0.0, 0.0), p3(40.0, 0.0, 0.0), p3(40.0, 20.0, 0.0), p3(0.0, 20.0, 0.0)]);
+    quad(&mut f, [p3(0.0, 0.0, 0.0), p3(0.0, 20.0, 0.0), p3(0.0, 20.0, roof(0.0)), p3(0.0, 0.0, roof(0.0))]);
+    quad(&mut f, [p3(40.0, 0.0, 0.0), p3(40.0, 20.0, 0.0), p3(40.0, 20.0, roof(40.0)), p3(40.0, 0.0, roof(40.0))]);
+    quad(&mut f, [p3(0.0, 0.0, 0.0), p3(40.0, 0.0, 0.0), p3(40.0, 0.0, roof(40.0)), p3(0.0, 0.0, roof(0.0))]);
+    quad(&mut f, [p3(0.0, 20.0, 0.0), p3(40.0, 20.0, 0.0), p3(40.0, 20.0, roof(40.0)), p3(0.0, 20.0, roof(0.0))]);
     f
 }
 
@@ -250,15 +152,11 @@ fn fp(pattern: FinishPattern) -> Finish3DParams {
 /// Within half a millimetre of a hole's axis: no ball resting on the
 /// rim reaches here at the top's height.
 fn centre(q: Point3) -> bool {
-    [10.0, 30.0]
-        .iter()
-        .any(|cx| (q.x - cx).abs() < 0.5 && (q.y - 10.0).abs() < 0.5)
+    [10.0, 30.0].iter().any(|cx| (q.x - cx).abs() < 0.5 && (q.y - 10.0).abs() < 0.5)
 }
 
 fn in_hole(q: Point3) -> bool {
-    [10.0, 30.0]
-        .iter()
-        .any(|cx| (q.x - cx).abs() < 1.7 && (q.y - 10.0).abs() < 1.7)
+    [10.0, 30.0].iter().any(|cx| (q.x - cx).abs() < 1.7 && (q.y - 10.0).abs() < 1.7)
 }
 
 /// Feed endpoints and midpoints - every place the tip is promised.
@@ -267,14 +165,8 @@ fn tips(t: &Toolpath) -> Vec<Point3> {
         .iter()
         .filter(|m| matches!(m.kind, MoveKind::Feed))
         .flat_map(|m| {
-            let mid = p3(
-                0.5 * (m.from.x + m.to.x),
-                0.5 * (m.from.y + m.to.y),
-                0.5 * (m.from.z + m.to.z),
-            );
-            [m.from, m.to]
-                .into_iter()
-                .chain(m.arc.is_none().then_some(mid))
+            let mid = p3(0.5 * (m.from.x + m.to.x), 0.5 * (m.from.y + m.to.y), 0.5 * (m.from.z + m.to.z));
+            [m.from, m.to].into_iter().chain(m.arc.is_none().then_some(mid))
         })
         .collect()
 }
@@ -320,10 +212,7 @@ fn deepest_bite(t: &Toolpath, model: &[Triangle]) -> f64 {
         .into_iter()
         .map(|q| {
             let c = p3(q.x, q.y, q.z + R);
-            let d = model
-                .iter()
-                .map(|f| pt_tri(c, f))
-                .fold(f64::INFINITY, f64::min);
+            let d = model.iter().map(|f| pt_tri(c, f)).fold(f64::INFINITY, f64::min);
             R - d
         })
         .fold(f64::NEG_INFINITY, f64::max)
@@ -343,47 +232,27 @@ fn land_finish_flies_over_the_bolt_holes_and_verifies_on_the_real_plate() {
     let plate = holed_plate();
     let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
     assert_eq!(filled.openings, 2, "both bolt holes are closed openings");
-    assert_eq!(
-        &filled.facets[..plate.len()],
-        &plate[..],
-        "the model is kept, untouched and first"
-    );
-    assert!(
-        filled.note(5.0).starts_with("land: 2 closed opening(s)"),
-        "{}",
-        filled.note(5.0)
-    );
+    assert_eq!(&filled.facets[..plate.len()], &plate[..], "the model is kept, untouched and first");
+    assert!(filled.note(5.0).starts_with("land: 2 closed opening(s)"), "{}", filled.note(5.0));
     for pattern in [FinishPattern::Waterline, FinishPattern::Parallel] {
         let make = |f: &[Triangle]| match pattern {
             FinishPattern::Waterline => waterline(f, &fp(pattern)),
             _ => parallel(f, &fp(pattern)),
         };
         let land = make(&filled.facets).expect("land path");
-        let dive = tips(&land)
-            .into_iter()
-            .filter(|q| in_hole(*q) && q.z < TOP - TOL)
-            .count();
+        let dive = tips(&land).into_iter().filter(|q| in_hole(*q) && q.z < TOP - TOL).count();
         assert_eq!(dive, 0, "{pattern:?}: no wall dive with the fill on");
         // The verdict reads the real plate, not the lids.
         let bite = deepest_bite(&land, &plate);
-        assert!(
-            bite <= TOL,
-            "{pattern:?}: the land path bites the real plate by {bite}"
-        );
+        assert!(bite <= TOL, "{pattern:?}: the land path bites the real plate by {bite}");
         // And a real gouge under the land is still convicted on it.
         let sunk = deepest_bite(&sink(&land, 0.5), &plate);
-        assert!(
-            sunk > 0.4,
-            "{pattern:?}: a sunk land path must be convicted, bite {sunk}"
-        );
+        assert!(sunk > 0.4, "{pattern:?}: a sunk land path must be convicted, bite {sunk}");
     }
     // The raster crosses each mouth uninterrupted at the land, where
     // the plain finish breaks its lines over the holes.
     let over = |t: &Toolpath| {
-        tips(t)
-            .into_iter()
-            .filter(|q| centre(*q) && (q.z - TOP).abs() <= TOL)
-            .count()
+        tips(t).into_iter().filter(|q| centre(*q) && (q.z - TOP).abs() <= TOL).count()
     };
     let on = parallel(&filled.facets, &fp(FinishPattern::Parallel)).expect("land path");
     let off = parallel(&plate, &fp(FinishPattern::Parallel)).expect("plain path");
@@ -402,24 +271,13 @@ fn a_blind_pocket_is_lidded_and_a_gouge_into_its_floor_is_convicted() {
     let deep = |t: &Toolpath| tips(t).into_iter().any(|q| in_hole(q) && q.z < TOP - 1.0);
     let off = parallel(&plate, &fp(FinishPattern::Parallel)).expect("plain path");
     assert!(deep(&off), "the plain finish dives to the pocket floor");
-    assert!(
-        !deep(&land),
-        "the land finish never descends into the pocket"
-    );
+    assert!(!deep(&land), "the land finish never descends into the pocket");
     // A plunge planted over the pocket down past its floor: the lid
     // would hide it from a drive-surface judge; the real one sees it.
     let mut planted = land.clone();
     let at = p3(10.0, 10.0, TOP);
-    planted.moves.push(camcraft_motion::cl::Move::new(
-        MoveKind::Feed,
-        at,
-        p3(10.0, 10.0, 3.0),
-        Some(100.0),
-    ));
-    assert!(
-        deepest_bite(&planted, &plate) > 0.9,
-        "the floor gouge must be convicted"
-    );
+    planted.moves.push(camcraft_motion::cl::Move::new(MoveKind::Feed, at, p3(10.0, 10.0, 3.0), Some(100.0)));
+    assert!(deepest_bite(&planted, &plate) > 0.9, "the floor gouge must be convicted");
 }
 
 #[test]
@@ -445,6 +303,7 @@ fn nonsense_widths_are_refused_by_name() {
     assert!(fill_openings(&[], 5.0, TOL).is_err());
 }
 
+
 /// #1196 review: Flow honours the lids. Its seeds and march ground
 /// every column on the same ball support as Parallel (`plunge_support`
 /// over every facet it is given) and its flanks ride the waterline
@@ -458,27 +317,17 @@ fn flow_honours_the_lids_and_never_descends_into_a_lidded_pocket() {
     use camcraft_motion::multiaxis::flow3d;
     let xs = [0.0, 6.0, 14.0, 40.0];
     let ys = [0.0, 6.0, 14.0, 20.0];
-    let plate = block(&xs, &ys, &|i, j| {
-        Some(if i == 1 && j == 1 { 4.0 } else { TOP })
-    });
+    let plate = block(&xs, &ys, &|i, j| Some(if i == 1 && j == 1 { 4.0 } else { TOP }));
     let filled = fill_openings(&plate, 10.0, TOL).expect("fill");
     assert_eq!(filled.openings, 1);
     let deep = |t: &Toolpath| {
-        tips(t)
-            .into_iter()
-            .any(|q| (q.x - 10.0).abs() < 4.0 && (q.y - 10.0).abs() < 4.0 && q.z < TOP - 1.0)
+        tips(t).into_iter().any(|q| (q.x - 10.0).abs() < 4.0 && (q.y - 10.0).abs() < 4.0 && q.z < TOP - 1.0)
     };
     let off = flow3d(&plate, &fp(FinishPattern::Flow)).expect("plain flow");
     assert!(deep(&off), "the plain flow reaches the pocket floor");
     let land = flow3d(&filled.facets, &fp(FinishPattern::Flow)).expect("land flow");
-    assert!(
-        !deep(&land),
-        "the land flow never descends into the lidded pocket"
-    );
-    assert!(
-        deepest_bite(&land, &plate) <= TOL,
-        "the land flow verifies on the real plate"
-    );
+    assert!(!deep(&land), "the land flow never descends into the lidded pocket");
+    assert!(deepest_bite(&land, &plate) <= TOL, "the land flow verifies on the real plate");
 }
 
 #[test]
@@ -487,10 +336,7 @@ fn the_note_says_so_when_nothing_was_filled() {
     let narrow = fill_openings(&plate, 3.0, TOL).expect("fill");
     assert_eq!(narrow.openings, 0);
     let n = narrow.note(3.0);
-    assert!(
-        n.contains("no closed opening narrower than 3 mm found") && !n.contains("flown over"),
-        "{n}"
-    );
+    assert!(n.contains("no closed opening narrower than 3 mm found") && !n.contains("flown over"), "{n}");
 }
 
 /// FNV-1a over the moves at a 1e-6 lattice: the program, portable
@@ -559,21 +405,13 @@ fn a_pocket_under_a_descending_roof_gets_a_lid_smooth_with_the_roof() {
     });
     let roof = |x: f64| 8.0 - 0.01 * x;
     let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
-    assert_eq!(
-        filled.openings, 1,
-        "the pocket is closed under its roof, stepped or not"
-    );
-    assert_eq!(
-        filled.flat_lids, 0,
-        "the rim's height span fits the smooth lid's reach"
-    );
+    assert_eq!(filled.openings, 1, "the pocket is closed under its roof, stepped or not");
+    assert_eq!(filled.flat_lids, 0, "the rim's height span fits the smooth lid's reach");
     let lid = &filled.facets[plate.len()..];
-    let (lo, hi) = lid
-        .iter()
-        .flat_map(|f| [f.a.z, f.b.z, f.c.z])
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| {
-            (lo.min(z), hi.max(z))
-        });
+    let (lo, hi) = lid.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]).fold(
+        (f64::INFINITY, f64::NEG_INFINITY),
+        |(lo, hi), z| (lo.min(z), hi.max(z)),
+    );
     assert!(
         hi - lo > 0.005,
         "the lid must ride the roof's descent, not one plane: {lo}..{hi}"
@@ -583,19 +421,13 @@ fn a_pocket_under_a_descending_roof_gets_a_lid_smooth_with_the_roof() {
     // cells at Chebyshev distance 1 from the pocket - and the lid may
     // not stand above the highest of them either: a lid above the rim
     // sends the ball through air above the part.
-    let h = |i: usize, j: usize| {
-        if i == 5 && j == 1 {
-            4.0
-        } else {
-            8.0 - 0.01 * 2.0 * i as f64
-        }
-    };
-    let envelope =
-        (4..=6)
-            .flat_map(|i| (0..=2).map(move |j| (i, j)))
-            .fold(f64::NEG_INFINITY, |m, (i, j)| {
-                if (i, j) == (5, 1) { m } else { m.max(h(i, j)) }
-            });
+    let h =
+        |i: usize, j: usize| if i == 5 && j == 1 { 4.0 } else { 8.0 - 0.01 * 2.0 * i as f64 };
+    let envelope = (4..=6)
+        .flat_map(|i| (0..=2).map(move |j| (i, j)))
+        .fold(f64::NEG_INFINITY, |m, (i, j)| {
+            if (i, j) == (5, 1) { m } else { m.max(h(i, j)) }
+        });
     for z in lid.iter().flat_map(|f| [f.a.z, f.b.z, f.c.z]) {
         assert!(
             z >= 7.88 - 1e-9,
@@ -623,15 +455,10 @@ fn a_pocket_under_a_descending_roof_gets_a_lid_smooth_with_the_roof() {
     }
     let land = parallel(&filled.facets, &fp(FinishPattern::Parallel)).expect("land path");
     assert!(
-        !tips(&land)
-            .into_iter()
-            .any(|q| (q.x - 11.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < TOP - 1.0),
+        !tips(&land).into_iter().any(|q| (q.x - 11.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < TOP - 1.0),
         "the land never descends into the pocket"
     );
-    assert!(
-        deepest_bite(&land, &plate) <= TOL,
-        "the land verifies on the real roof"
-    );
+    assert!(deepest_bite(&land, &plate) <= TOL, "the land verifies on the real roof");
     // #2431's law, now over a curved lid: no retract or plunge inside
     // the opening's span.
     let picks = land
@@ -648,15 +475,9 @@ fn a_pocket_under_a_descending_roof_gets_a_lid_smooth_with_the_roof() {
     for x in [10.0, 11.0, 12.0] {
         let z = 8.0 - 0.01 * (x / 2.0_f64).floor() * 2.0;
         let zl = lid_z_at(lid, x, 10.0);
-        assert!(
-            (zl - z).abs() <= 0.03,
-            "C0 at ({x}, 10): lid {zl} against the sampled {z}"
-        );
+        assert!((zl - z).abs() <= 0.03, "C0 at ({x}, 10): lid {zl} against the sampled {z}");
     }
-    println!(
-        "AFTER(5587) parallel-over-smooth-lid digest {:?}",
-        digest(&land)
-    );
+    println!("AFTER(5587) parallel-over-smooth-lid digest {:?}", digest(&land));
 }
 
 /// #5587's stated fallback: a rim whose sampled heights span past the
@@ -675,46 +496,23 @@ fn a_rim_taller_than_the_smooth_lids_reach_keeps_the_flat_lid() {
         })
     });
     let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
-    assert_eq!(
-        filled.openings, 1,
-        "the pocket at the cliff's foot is a closed opening"
-    );
-    assert_eq!(
-        filled.flat_lids, 1,
-        "the rim spans the 3 mm cliff: past the fit's reach"
-    );
+    assert_eq!(filled.openings, 1, "the pocket at the cliff's foot is a closed opening");
+    assert_eq!(filled.flat_lids, 1, "the rim spans the 3 mm cliff: past the fit's reach");
     let mut zs: Vec<f64> = filled.facets[plate.len()..]
         .iter()
         .flat_map(|f| [f.a.z, f.b.z, f.c.z])
         .collect();
     zs.sort_by(|a, b| a.total_cmp(b));
     zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-    assert_eq!(
-        zs.len(),
-        1,
-        "one lid, one plane - the fallback is the fill's old lid: {zs:?}"
-    );
-    assert!(
-        (zs[0] - 8.0).abs() < 1e-9,
-        "the plane rides the rim's highest closed level: {}",
-        zs[0]
-    );
-    assert!(
-        filled.note(5.0).contains("kept the flat lid"),
-        "{}",
-        filled.note(5.0)
-    );
+    assert_eq!(zs.len(), 1, "one lid, one plane - the fallback is the fill's old lid: {zs:?}");
+    assert!((zs[0] - 8.0).abs() < 1e-9, "the plane rides the rim's highest closed level: {}", zs[0]);
+    assert!(filled.note(5.0).contains("kept the flat lid"), "{}", filled.note(5.0));
     let land = parallel(&filled.facets, &fp(FinishPattern::Parallel)).expect("land path");
     assert!(
-        !tips(&land)
-            .into_iter()
-            .any(|q| (q.x - 18.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < 5.0),
+        !tips(&land).into_iter().any(|q| (q.x - 18.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < 5.0),
         "the flat fallback still lids the pocket"
     );
-    assert!(
-        deepest_bite(&land, &plate) <= TOL,
-        "the fallback verifies on the real part"
-    );
+    assert!(deepest_bite(&land, &plate) <= TOL, "the fallback verifies on the real part");
 }
 
 /// #5587's reach, at its edge: a rim whose sampled heights span just
@@ -730,10 +528,7 @@ fn a_rim_span_just_under_the_smooth_lids_reach_keeps_the_smooth_lid() {
     let plate = tilted_roof_plate();
     let roof = |x: f64| 8.4 - 0.182 * x;
     let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
-    assert_eq!(
-        filled.openings, 1,
-        "the pocket under the tilted roof is a closed opening"
-    );
+    assert_eq!(filled.openings, 1, "the pocket under the tilted roof is a closed opening");
     assert_eq!(
         filled.flat_lids, 0,
         "the rim's 1.9 mm span stays inside the 2 mm reach: the smooth lid, not the fallback"
@@ -746,14 +541,12 @@ fn a_rim_span_just_under_the_smooth_lids_reach_keeps_the_smooth_lid() {
     // XY bounds; on this falling plane those two anchors carry the
     // rim's whole sampled envelope.
     let s = 2.5 / 6.0;
-    let (lx0, lx1) = lid
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), f| {
-            (
-                a.min(f.a.x).min(f.b.x).min(f.c.x),
-                b.max(f.a.x).max(f.b.x).max(f.c.x),
-            )
-        });
+    let (lx0, lx1) = lid.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), f| {
+        (
+            a.min(f.a.x).min(f.b.x).min(f.c.x),
+            b.max(f.a.x).max(f.b.x).max(f.c.x),
+        )
+    });
     let cols = ((lx1 - lx0) / s).round();
     assert!(
         (lx1 - lx0 - cols * s).abs() < 1e-9 && cols >= 2.0,
@@ -807,10 +600,7 @@ fn a_rim_span_just_under_the_smooth_lids_reach_keeps_the_smooth_lid() {
     for cells in [1.5, 2.5] {
         let x = 20.0 - cells * s;
         let z = lid_z_at(lid, x, 10.0);
-        assert!(
-            z.is_finite(),
-            "the lid covers the opening's interior at x {x}"
-        );
+        assert!(z.is_finite(), "the lid covers the opening's interior at x {x}");
         assert!(
             z >= roof(x) - 0.05,
             "the lid sags below the roof plane near the low edge: {z} against {} at x {x}",
@@ -823,15 +613,10 @@ fn a_rim_span_just_under_the_smooth_lids_reach_keeps_the_smooth_lid() {
     );
     let land = parallel(&filled.facets, &fp(FinishPattern::Parallel)).expect("land path");
     assert!(
-        !tips(&land)
-            .into_iter()
-            .any(|q| (q.x - 15.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < 4.5),
+        !tips(&land).into_iter().any(|q| (q.x - 15.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < 4.5),
         "the land never descends into the pocket"
     );
-    assert!(
-        deepest_bite(&land, &plate) <= TOL,
-        "the land verifies on the real tilted roof"
-    );
+    assert!(deepest_bite(&land, &plate) <= TOL, "the land verifies on the real tilted roof");
     println!(
         "AFTER(5587) parallel-over-tilted-roof-lid digest {:?}",
         digest(&land)
@@ -865,10 +650,7 @@ fn between_two_rim_anchors_of_different_heights_the_lid_stays_under_the_higher()
         })
     });
     let filled = fill_openings(&plate, 5.0, TOL).expect("fill");
-    assert_eq!(
-        filled.openings, 1,
-        "the pocket at the step's foot is the one closed opening"
-    );
+    assert_eq!(filled.openings, 1, "the pocket at the step's foot is the one closed opening");
     assert_eq!(
         filled.flat_lids, 0,
         "the rim's 1.7 mm span keeps the smooth lid, not the fallback"
@@ -886,9 +668,9 @@ fn between_two_rim_anchors_of_different_heights_the_lid_stays_under_the_higher()
     // below the pocket's front edge, and the two anchors either side
     // of the terrace step at x = 20 - half a grid cell each way.
     let s = 2.5 / 6.0;
-    let ly0 = lid
-        .iter()
-        .fold(f64::INFINITY, |a, f| a.min(f.a.y).min(f.b.y).min(f.c.y));
+    let ly0 = lid.iter().fold(f64::INFINITY, |a, f| {
+        a.min(f.a.y).min(f.b.y).min(f.c.y)
+    });
     let y_line = ly0 + 0.5 * s; // the front ring row's centre
     let (xa, xb) = (20.0 - 0.5 * s, 20.0 + 0.5 * s); // the two anchors' centres
     let mut samples = 0;
@@ -911,11 +693,9 @@ fn between_two_rim_anchors_of_different_heights_the_lid_stays_under_the_higher()
             .any(|q| (q.x - 20.0).abs() < 1.0 && (q.y - 10.0).abs() < 1.0 && q.z < 4.5),
         "the land never descends into the pocket"
     );
-    assert!(
-        deepest_bite(&land, &plate) <= TOL,
-        "the land verifies on the real stepped roof"
-    );
+    assert!(deepest_bite(&land, &plate) <= TOL, "the land verifies on the real stepped roof");
 }
+
 
 /// #5587's hard law, pinned mutation-style: pull the smooth lid down
 /// past the rim it must never cross, and the ride across the opening
@@ -951,8 +731,5 @@ fn a_lid_pulled_below_the_rim_is_convicted() {
         Some(100.0),
     ));
     let bite = deepest_bite(&ride, &plate);
-    assert!(
-        bite > 0.9,
-        "a lid below the rim must be convicted, bite {bite}"
-    );
+    assert!(bite > 0.9, "a lid below the rim must be convicted, bite {bite}");
 }

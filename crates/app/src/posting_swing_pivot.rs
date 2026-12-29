@@ -40,9 +40,7 @@ pub const PIVOT_NOT_STATED: &str = "rotary pivot not stated";
 /// stated).
 #[must_use]
 pub fn stated(world: &World, declared: Option<&str>) -> Option<[f64; 3]> {
-    setup::effective(world, declared)
-        .and_then(|name| setup::def_of(world, &name))
-        .and_then(|d| d.wcs_from_pivot)
+    setup::effective(world, declared).and_then(|name| setup::def_of(world, &name)).and_then(|d| d.wcs_from_pivot)
 }
 
 /// Whether the swing clauses judge `m`'s work-turning rotary, so that a
@@ -73,23 +71,12 @@ impl About {
     /// What the sweep of two turning rotaries is measured from, for a
     /// message.
     pub(super) fn word(&self) -> &'static str {
-        if self.stated {
-            "the stated rotary pivot"
-        } else {
-            "the WCS origin"
-        }
+        if self.stated { "the stated rotary pivot" } else { "the WCS origin" }
     }
 
     /// The index-swing refusal's note on a `stacked` sweep (else empty).
     pub(super) fn whence(&self, stacked: bool) -> String {
-        if stacked {
-            format!(
-                " (from {}: more than one rotary turns the work)",
-                self.word()
-            )
-        } else {
-            String::new()
-        }
+        if stacked { format!(" (from {}: more than one rotary turns the work)", self.word()) } else { String::new() }
     }
 }
 
@@ -97,14 +84,8 @@ impl About {
 pub(crate) fn about(world: &World, declared: Option<&str>) -> About {
     let (_, origin) = super::wcs_context(world, declared);
     match stated(world, declared) {
-        Some(v) => About {
-            point: [origin[0] - v[0], origin[1] - v[1], origin[2] - v[2]],
-            stated: true,
-        },
-        None => About {
-            point: origin,
-            stated: false,
-        },
+        Some(v) => About { point: [origin[0] - v[0], origin[1] - v[1], origin[2] - v[2]], stated: true },
+        None => About { point: origin, stated: false },
     }
 }
 
@@ -117,12 +98,8 @@ pub(super) fn not_stated(world: &World) -> Vec<String> {
     };
     let mut names: Vec<Option<String>> = Vec::new();
     for (_, e) in ops {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
-        let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else {
-            continue;
-        };
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        let Some(m) = crate::machine::of_setup(world, op.setup.as_deref()).1 else { continue };
         if !needed(&m) || stated(world, op.setup.as_deref()).is_some() {
             continue;
         }

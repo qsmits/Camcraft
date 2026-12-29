@@ -106,11 +106,7 @@ fn fs_shadow(in: ShadowOut) -> @location(0) vec4<f32> {
 const OCCLUSION_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
     array_stride: 4,
     step_mode: wgpu::VertexStepMode::Vertex,
-    attributes: &[wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32,
-        offset: 0,
-        shader_location: 3,
-    }],
+    attributes: &[wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32, offset: 0, shader_location: 3 }],
 };
 
 /// A shadow vertex: vec3 position + f32 shade.
@@ -118,16 +114,8 @@ const SHADOW_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayou
     array_stride: 16,
     step_mode: wgpu::VertexStepMode::Vertex,
     attributes: &[
-        wgpu::VertexAttribute {
-            format: wgpu::VertexFormat::Float32x3,
-            offset: 0,
-            shader_location: 0,
-        },
-        wgpu::VertexAttribute {
-            format: wgpu::VertexFormat::Float32,
-            offset: 12,
-            shader_location: 1,
-        },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+        wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32, offset: 12, shader_location: 1 },
     ],
 };
 
@@ -155,48 +143,40 @@ fn pipelines(
     format: wgpu::TextureFormat,
     samples: u32,
 ) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
-    let pipe =
-        |label, vs, fs, buffers: &[Option<wgpu::VertexBufferLayout<'_>>], cull, write, blend| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(layout),
-                vertex: wgpu::VertexState {
-                    module: shader,
-                    entry_point: Some(vs),
-                    compilation_options: Default::default(),
-                    buffers,
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    front_face: wgpu::FrontFace::Ccw,
-                    cull_mode: cull,
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: crate::viewport::DEPTH_FORMAT,
-                    depth_write_enabled: Some(write),
-                    depth_compare: Some(wgpu::CompareFunction::Less),
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
-                }),
-                multisample: wgpu::MultisampleState {
-                    count: samples,
-                    ..Default::default()
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: shader,
-                    entry_point: Some(fs),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+    let pipe = |label, vs, fs, buffers: &[Option<wgpu::VertexBufferLayout<'_>>], cull, write, blend| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some(vs),
+                compilation_options: Default::default(),
+                buffers,
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: cull,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: crate::viewport::DEPTH_FORMAT,
+                depth_write_enabled: Some(write),
+                depth_compare: Some(wgpu::CompareFunction::Less),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some(fs),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+    };
     // The face pipeline of the viewport, with the occlusion buffer.
     let occluded_pipeline = pipe(
         "viewport3d-occluded",
@@ -241,8 +221,7 @@ impl ShadePass {
         samples: u32,
     ) -> Self {
         let samples = samples.max(1);
-        let (occluded_pipeline, shadow_pipeline) =
-            pipelines(device, shader, layout, format, samples);
+        let (occluded_pipeline, shadow_pipeline) = pipelines(device, shader, layout, format, samples);
         ShadePass {
             occluded_pipeline,
             shadow_pipeline,
@@ -293,29 +272,16 @@ impl ShadePass {
             queue.write_buffer(&buf, 0, &bytes);
             Some(buf)
         };
-        self.shadow_buf = upload(
-            "viewport3d-shadow",
-            &mut shade.shadow.iter().flatten().copied(),
-        );
-        self.shadow_count = if self.shadow_buf.is_some() {
-            u32::try_from(shade.shadow.len()).unwrap_or(0)
-        } else {
-            0
-        };
+        self.shadow_buf = upload("viewport3d-shadow", &mut shade.shadow.iter().flatten().copied());
+        self.shadow_count = if self.shadow_buf.is_some() { u32::try_from(shade.shadow.len()).unwrap_or(0) } else { 0 };
         self.occlusion_buf = upload("viewport3d-occlusion", &mut shade.occlusion.iter().copied());
-        self.occlusion_count = if self.occlusion_buf.is_some() {
-            u32::try_from(shade.occlusion.len()).unwrap_or(0)
-        } else {
-            0
-        };
+        self.occlusion_count =
+            if self.occlusion_buf.is_some() { u32::try_from(shade.occlusion.len()).unwrap_or(0) } else { 0 };
     }
 
     /// The occluded face pipeline with its occlusion buffer bound, or `None`
     /// when there is no buffer (the draw list then never asks for it).
-    pub(crate) fn bind_occluded(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-    ) -> Option<&wgpu::RenderPipeline> {
+    pub(crate) fn bind_occluded(&self, pass: &mut wgpu::RenderPass<'_>) -> Option<&wgpu::RenderPipeline> {
         let buf = self.occlusion_buf.as_ref()?;
         pass.set_vertex_buffer(1, buf.slice(..));
         Some(&self.occluded_pipeline)

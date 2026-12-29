@@ -39,11 +39,7 @@ pub(crate) struct Span {
 
 impl Span {
     pub fn line(from: Point, to: Point) -> Self {
-        Self {
-            from,
-            to,
-            arc: None,
-        }
+        Self { from, to, arc: None }
     }
 
     /// The same wall, travelled the other way.
@@ -123,15 +119,9 @@ impl Span {
 
     /// The points where the circle of this arc meets the line through `a` and `b`, as line parameters.
     fn line_hits(&self, a: V, b: V) -> Vec<f64> {
-        let Some((c, _)) = self.arc else {
-            return Vec::new();
-        };
+        let Some((c, _)) = self.arc else { return Vec::new() };
         let (d, m) = (sub(b, a), sub(a, f(c)));
-        let (qa, qb, qc) = (
-            dot(d, d),
-            2.0 * dot(d, m),
-            dot(m, m) - self.radius().powi(2),
-        );
+        let (qa, qb, qc) = (dot(d, d), 2.0 * dot(d, m), dot(m, m) - self.radius().powi(2));
         let disc = qb * qb - 4.0 * qa * qc;
         if disc < 0.0 {
             return Vec::new();
@@ -177,9 +167,7 @@ impl Span {
     /// The circle points of this arc on a common normal with `other`: the
     /// only interior closest points that an end check does not see.
     fn normal_points(&self, other: &Span) -> Vec<V> {
-        let Some((c, _)) = self.arc else {
-            return Vec::new();
-        };
+        let Some((c, _)) = self.arc else { return Vec::new() };
         let (c, r) = (f(c), self.radius());
         let u = match other.arc {
             None => {
@@ -239,18 +227,12 @@ impl Span {
 
     /// Points along the wall no farther than `sag` grid units from it.
     pub fn chords(&self, sag: f64) -> Vec<V> {
-        let Some((c, _)) = self.arc else {
-            return vec![f(self.from)];
-        };
+        let Some((c, _)) = self.arc else { return vec![f(self.from)] };
         let (c, r, sweep) = (f(c), self.radius(), self.sweep());
         let step = 2.0 * (1.0 - (sag / r).min(1.0)).acos();
         let n = (sweep / step).ceil().clamp(1.0, 100_000.0) as usize;
         let a = sub(f(self.from), c);
-        let sign = if self.arc.is_some_and(|(_, ccw)| ccw) {
-            1.0
-        } else {
-            -1.0
-        };
+        let sign = if self.arc.is_some_and(|(_, ccw)| ccw) { 1.0 } else { -1.0 };
         (0..n)
             .map(|k| {
                 let (s, co) = (sign * sweep * k as f64 / n as f64).sin_cos();

@@ -16,24 +16,9 @@ pub(in crate::operation) fn pocket_ladder(
     params: &OpParams,
 ) -> Result<Option<PocketLadder>, GenError> {
     let (top, bottom, stepdown) = match params {
-        OpParams::Pocket {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Adaptive2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        }
-        | OpParams::Offset2D {
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        } => (*top_z, *bottom_z, *stepdown),
+        OpParams::Pocket { top_z, bottom_z, stepdown, .. }
+        | OpParams::Adaptive2D { top_z, bottom_z, stepdown, .. }
+        | OpParams::Offset2D { top_z, bottom_z, stepdown, .. } => (*top_z, *bottom_z, *stepdown),
         _ => return Ok(None),
     };
     let stock_name = crate::setup::stock_entity_name(world, setup);
@@ -47,18 +32,14 @@ pub(in crate::operation) fn pocket_ladder(
     }
     // Unresolvable heights are the generator's refusal of record (named
     // there, in its precedence); the region law simply stands down.
-    let (Some(t), Some(b)) = (
-        resolve_height(world, setup, Some(&sel), top),
-        resolve_height(world, setup, Some(&sel), bottom),
-    ) else {
+    let (Some(t), Some(b)) =
+        (resolve_height(world, setup, Some(&sel), top), resolve_height(world, setup, Some(&sel), bottom))
+    else {
         return Ok(None);
     };
     let Some(b) = super::super::floor_stock::shift_bottom(params, b) else {
         return Ok(None);
     };
     let mt = stock_top(world, setup, &material.facets, material.top, None);
-    Ok(Some((
-        material.facets,
-        ladder_planes(t, mt, b, params.ladder_stepdown(t, b, stepdown)),
-    )))
+    Ok(Some((material.facets, ladder_planes(t, mt, b, params.ladder_stepdown(t, b, stepdown)))))
 }

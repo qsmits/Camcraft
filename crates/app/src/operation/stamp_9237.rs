@@ -15,14 +15,7 @@ use crate::machining2d::PassStart;
 
 /// Whether #9237 can change this operation's path.
 pub(super) fn applies(params: &OpParams) -> bool {
-    matches!(
-        params,
-        OpParams::Circular {
-            vault: true,
-            pass_start: PassStart::Auto,
-            ..
-        }
-    )
+    matches!(params, OpParams::Circular { vault: true, pass_start: PassStart::Auto, .. })
 }
 
 /// Write the #9237 salt into `h` where [`applies`] holds.
@@ -60,12 +53,7 @@ mod tests {
 
     fn circular(vault: bool, start: PassStart) -> OpParams {
         let mut p = seed_params(OpType::Circular.ordinal());
-        if let OpParams::Circular {
-            vault: v,
-            pass_start,
-            ..
-        } = &mut p
-        {
+        if let OpParams::Circular { vault: v, pass_start, .. } = &mut p {
             *v = vault;
             *pass_start = start;
         }
@@ -78,53 +66,23 @@ mod tests {
     fn only_an_auto_vault_reads_stale_once() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(
-                    Point3::new(-30.0, -30.0, 0.0),
-                    Point3::new(30.0, 30.0, 20.0),
-                ),
-            ),
-        );
-        let tool = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == TOOL)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0))));
+        let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let stale = |p: &OpParams| {
             let digest = |before: bool| {
                 SKIP_9237.set(before);
-                let s = current_stamp(&world, TOOL, &part, p, "C", None)
-                    .expect("digest")
-                    .0;
+                let s = current_stamp(&world, TOOL, &part, p, "C", None).expect("digest").0;
                 SKIP_9237.set(false);
                 s
             };
             digest(true) != digest(false)
         };
-        assert!(
-            stale(&circular(true, PassStart::Auto)),
-            "an Auto vault can hold the deep cut"
-        );
-        assert!(
-            !stale(&circular(true, PassStart::Outside)),
-            "Outside already steps the full ladder"
-        );
-        assert!(
-            !stale(&circular(true, PassStart::Inside)),
-            "Inside already steps the full ladder"
-        );
-        assert!(
-            !stale(&circular(false, PassStart::Auto)),
-            "a flat Circular has no vault core"
-        );
-        assert!(
-            !stale(&seed_params(OpType::Pocket.ordinal())),
-            "another kind keeps its stamp"
-        );
+        assert!(stale(&circular(true, PassStart::Auto)), "an Auto vault can hold the deep cut");
+        assert!(!stale(&circular(true, PassStart::Outside)), "Outside already steps the full ladder");
+        assert!(!stale(&circular(true, PassStart::Inside)), "Inside already steps the full ladder");
+        assert!(!stale(&circular(false, PassStart::Auto)), "a flat Circular has no vault core");
+        assert!(!stale(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 }

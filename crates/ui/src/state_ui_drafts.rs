@@ -307,10 +307,7 @@ impl OpUi {
             spindle_rpm: op.spindle_rpm,
             open: Default::default(),
             shown: None,
-            base: Some(Box::new(crate::op_draft::Fields::of(
-                op,
-                Default::default(),
-            ))),
+            base: Some(Box::new(crate::op_draft::Fields::of(op, Default::default()))),
             places: None,
             stood: None,
             lost: Default::default(),
@@ -332,25 +329,10 @@ impl OpUi {
 
     /// Take the edited fields; `base` stays the operation as it stands.
     pub(crate) fn take_fields(&mut self, fields: crate::op_draft::Fields) {
-        let crate::op_draft::Fields {
-            tool,
-            src,
-            params,
-            area,
-            coolant,
-            spindle_rpm,
-            lost,
-            open,
-        } = fields;
+        let crate::op_draft::Fields { tool, src, params, area, coolant, spindle_rpm, lost, open } = fields;
         self.tool = tool;
         self.set_src(&src);
-        (
-            self.params,
-            self.area,
-            self.coolant,
-            self.spindle_rpm,
-            self.lost,
-        ) = (params, area, coolant, spindle_rpm, lost);
+        (self.params, self.area, self.coolant, self.spindle_rpm, self.lost) = (params, area, coolant, spindle_rpm, lost);
         (self.open, self.shown) = (open, None);
     }
 

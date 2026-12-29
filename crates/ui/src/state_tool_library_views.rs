@@ -121,19 +121,11 @@ pub struct ShelfView {
 impl ShelfView {
     #[must_use]
     pub fn of(&self, source: super::ToolSource) -> &ShelfPage {
-        if source == super::ToolSource::Document {
-            &self.document
-        } else {
-            &self.library
-        }
+        if source == super::ToolSource::Document { &self.document } else { &self.library }
     }
 
     pub fn of_mut(&mut self, source: super::ToolSource) -> &mut ShelfPage {
-        if source == super::ToolSource::Document {
-            &mut self.document
-        } else {
-            &mut self.library
-        }
+        if source == super::ToolSource::Document { &mut self.document } else { &mut self.library }
     }
 }
 

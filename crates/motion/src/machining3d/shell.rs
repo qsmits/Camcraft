@@ -109,10 +109,7 @@ impl Field {
 
     /// Box the model. A non-finite vertex is a corrupt model, said by
     /// name, exactly as the waterline scan says it.
-    pub(super) fn new_with_avoid(
-        facets: &[Triangle],
-        avoid_spec: Option<&AvoidSpec>,
-    ) -> Result<Self, String> {
+    pub(super) fn new_with_avoid(facets: &[Triangle], avoid_spec: Option<&AvoidSpec>) -> Result<Self, String> {
         let mut tris = Vec::with_capacity(facets.len());
         for f in facets {
             if !(f.a.is_finite() && f.b.is_finite() && f.c.is_finite()) {

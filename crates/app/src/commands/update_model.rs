@@ -263,12 +263,7 @@ impl UpdateModel {
     pub fn with_source_faces(mut self, source_faces: Option<Arc<SourceFaces>>) -> Self {
         self.source_faces = source_faces;
         // #3915: the new record is here, so the picks can follow it.
-        self.follow.plan(
-            &self.name,
-            self.prev_facets.as_ref(),
-            &self.mesh.facets,
-            self.source_faces.as_ref(),
-        );
+        self.follow.plan(&self.name, self.prev_facets.as_ref(), &self.mesh.facets, self.source_faces.as_ref());
         self
     }
 
@@ -292,10 +287,7 @@ impl UpdateModel {
 
     /// For the commands that write what CamCraft placed themselves.
     pub(crate) fn keeping_marks(self) -> Self {
-        Self {
-            ended: crate::vise_print::Marks::default(),
-            ..self
-        }
+        Self { ended: crate::vise_print::Marks::default(), ..self }
     }
 
     /// What moved between the two revisions this command trades. Computed
@@ -321,11 +313,7 @@ impl UpdateModel {
     /// not (#3915).
     #[must_use]
     pub fn summary(&self) -> String {
-        let moved = format!(
-            "{}{}",
-            self.changes().describe(),
-            self.threads.dropped_note()
-        );
+        let moved = format!("{}{}", self.changes().describe(), self.threads.dropped_note());
         match self.follow.report().describe() {
             Some(follow) => format!("{moved}; {follow}"),
             None => moved,
@@ -343,13 +331,7 @@ impl Command for UpdateModel {
         model::set_facets(world, &entity, self.mesh.facets.clone());
         model::set_rev(world, &entity, self.prev_rev + 1);
         crate::mesh_solids::set(world, &entity, self.mesh.solid_ranges());
-        crate::model_fidelity::set_with_reason(
-            world,
-            &entity,
-            self.coarse_mm,
-            self.file_tolerance,
-            self.coarse_cause,
-        );
+        crate::model_fidelity::set_with_reason(world, &entity, self.coarse_mm, self.file_tolerance, self.coarse_cause);
         crate::model_fidelity::set_budget(world, &entity, self.facet_budget);
         crate::mesh_open::set(world, &entity, self.hole.as_deref());
         crate::step_source::set(world, &entity, self.step_source.as_deref());
@@ -366,13 +348,7 @@ impl Command for UpdateModel {
         if self.prev_stocks.iter().any(|copy| copy.has_facets()) {
             for stock in stock_copies(world, &self.name) {
                 model::set_facets(world, &stock, self.mesh.facets.clone());
-                crate::model_fidelity::set_with_reason(
-                    world,
-                    &stock,
-                    self.coarse_mm,
-                    self.file_tolerance,
-                    self.coarse_cause,
-                );
+                crate::model_fidelity::set_with_reason(world, &stock, self.coarse_mm, self.file_tolerance, self.coarse_cause);
                 crate::mesh_open::set(world, &stock, self.hole.as_deref());
             }
         }
@@ -397,20 +373,12 @@ impl Command for UpdateModel {
                 None => {
                     // No facet component to restore: the id, not the Rust
                     // type, is what `remove` takes (flecs_ecs 0.2.2 law).
-                    entity
-                        .entity_view(world)
-                        .remove(world.component::<Facets>());
+                    entity.entity_view(world).remove(world.component::<Facets>());
                 }
             }
             model::set_rev(world, &entity, self.prev_rev);
             crate::mesh_solids::set(world, &entity, &self.prev_solids);
-            crate::model_fidelity::set_with_reason(
-                world,
-                &entity,
-                self.prev_coarse_mm,
-                self.prev_file_tolerance,
-                self.prev_coarse_cause,
-            );
+            crate::model_fidelity::set_with_reason(world, &entity, self.prev_coarse_mm, self.prev_file_tolerance, self.prev_coarse_cause);
             crate::model_fidelity::set_budget(world, &entity, self.prev_facet_budget);
             crate::mesh_open::set(world, &entity, self.prev_hole.as_deref());
             crate::step_source::set(world, &entity, self.prev_step_source.as_deref());

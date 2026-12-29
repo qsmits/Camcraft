@@ -43,12 +43,7 @@ fn pocket_block(cx: f64) -> Mesh {
         .collect();
     let m = pocket_support::block_with_pocket(20.0, 20.0, &ring, FLOOR, TOP);
     let at = |p: Point3| Point3::new(p.x + cx, p.y, p.z);
-    Mesh::from_facets(
-        m.facets
-            .iter()
-            .map(|t| Triangle::new(at(t.a), at(t.b), at(t.c)))
-            .collect(),
-    )
+    Mesh::from_facets(m.facets.iter().map(|t| Triangle::new(at(t.a), at(t.b), at(t.c))).collect())
 }
 
 fn boxed(lo: Point3, hi: Point3) -> Mesh {
@@ -62,52 +57,20 @@ fn boxed(lo: Point3, hi: Point3) -> Mesh {
 fn job(models: Vec<(&str, Mesh)>, turned: bool) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == CUTTER)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == CUTTER).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, CUTTER, tool).expect("tool"));
     for (name, mesh) in models {
         h.execute(&world, ImportModel::from_mesh(name, mesh));
     }
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        rot: stock_turn(turned),
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 80.0,
-                dy: 80.0,
-                dz: TOP,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), rot: stock_turn(turned) };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 80.0, dz: TOP }, at).expect("stock"));
     (world, h)
 }
 
 /// A Trace round its source's outline, 0.3 mm deep.
 fn trace() -> OpParams {
-    let (clearance_z, top_z, bottom_z) =
-        (Height::fixed(25.0), Height::fixed(TOP), Height::fixed(7.7));
-    OpParams::Trace {
-        clearance_z,
-        retract_z: None,
-        top_z,
-        bottom_z,
-        stepdown: 10.0,
-        feed: 800.0,
-        plunge_feed: 200.0,
-        climb: true,
-        tilt: None,
-        picks: Default::default(),
-        edge: None,
-    }
+    let (clearance_z, top_z, bottom_z) = (Height::fixed(25.0), Height::fixed(TOP), Height::fixed(7.7));
+    OpParams::Trace { clearance_z, retract_z: None, top_z, bottom_z, stepdown: 10.0, feed: 800.0, plunge_feed: 200.0, climb: true, tilt: None, picks: Default::default(), edge: None }
 }
 
 /// A 10 mm Slot along X from -6 to 6 at y 0, from the top to the pocket floor.
@@ -128,9 +91,7 @@ fn slot() -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         tilt: None,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -141,40 +102,24 @@ fn slot() -> OpParams {
 
 /// Create and generate `name`: clean and Ok, or the test is void.
 fn generated_clean(world: &World, h: &mut History, name: &str, src: SrcRef, params: OpParams) {
-    h.execute(
-        world,
-        CreateOperation::new(world, name, CUTTER, src, params).expect("create"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generate"),
-    );
+    h.execute(world, CreateOperation::new(world, name, CUTTER, src, params).expect("create"));
+    h.execute(world, GenerateOperation::new(world, name).expect("generate"));
     let e = model::find_by_name(world, name).expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
     assert!(!tp.path.moves.is_empty(), "{name}: the cut was generated");
     let blocking: Vec<_> = tp.warnings.iter().filter(|w| w.blocks_post()).collect();
-    assert!(
-        blocking.is_empty(),
-        "{name}: a clean generation: {blocking:?}"
-    );
+    assert!(blocking.is_empty(), "{name}: a clean generation: {blocking:?}");
     assert_ok(world, name);
 }
 
 /// The op is still fresh: the edit was not a stamp input (the contract).
 fn assert_ok(world: &World, name: &str) {
     let e = model::find_by_name(world, name).expect("op");
-    assert_eq!(
-        operation::status_of(world, &e),
-        OpStatus::Ok,
-        "{name}: still Ok - the kept parts are not stamp inputs"
-    );
+    assert_eq!(operation::status_of(world, &e), OpStatus::Ok, "{name}: still Ok - the kept parts are not stamp inputs");
 }
 
 fn nc(tag: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!(
-        "camcraft-kept-parts-live-{tag}-{}.nc",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft-kept-parts-live-{tag}-{}.nc", std::process::id()))
 }
 
 /// The post is refused, naming `op` and `part`, and nothing is written.
@@ -183,15 +128,9 @@ fn assert_refused_by_name(world: &World, tag: &str, op: &str, part: &str) {
     let _ = std::fs::remove_file(&out);
     let err = posting::post_setup(world, &out).expect_err("a cut into a kept part never posts");
     assert!(err.contains("post blocked"), "{tag}: {err}");
-    assert!(
-        err.contains(&format!("{op} now cuts part '{part}'")),
-        "{tag}: refused by name: {err}"
-    );
+    assert!(err.contains(&format!("{op} now cuts part '{part}'")), "{tag}: refused by name: {err}");
     assert!(err.contains("regenerate"), "{tag}: {err}");
-    assert!(
-        oblique_refused(world),
-        "{tag}: the device holds: the program sim does not judge this stock"
-    );
+    assert!(oblique_refused(world), "{tag}: the device holds: the program sim does not judge this stock");
     assert!(!out.exists(), "{tag}: blocked output is never written");
 }
 
@@ -217,29 +156,12 @@ fn a_neighbour_moved_into_a_part_source_cut_on_a_turned_stock_is_refused_by_name
     let (world, mut h) = two_parts(true);
     generated_clean(&world, &mut h, "N1", SrcRef::Entity("part".into()), trace());
     assert_posts(&world, "neighbour-before");
-    let near = Location {
-        pos: Point3::new(4.3, 0.0, 0.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        MoveModel::new(&world, "other", near).expect("move A"),
-    );
+    let near = Location { pos: Point3::new(4.3, 0.0, 0.0), ..Location::default() };
+    h.execute(&world, MoveModel::new(&world, "other", near).expect("move A"));
     assert_ok(&world, "N1");
     assert_refused_by_name(&world, "neighbour-moved", "N1", "other");
     // Moved away again, it posts: the re-judge reads the parts as they stand.
-    h.execute(
-        &world,
-        MoveModel::new(
-            &world,
-            "other",
-            Location {
-                pos: Point3::new(-10.0, 0.0, 0.0),
-                ..Location::default()
-            },
-        )
-        .expect("move A away"),
-    );
+    h.execute(&world, MoveModel::new(&world, "other", Location { pos: Point3::new(-10.0, 0.0, 0.0), ..Location::default() }).expect("move A away"));
     assert_ok(&world, "N1");
     assert_posts(&world, "neighbour-away");
 }
@@ -252,16 +174,7 @@ fn a_part_added_into_a_stock_source_cut_on_a_turned_stock_is_refused_by_name() {
     let (world, mut h) = job(vec![("part", pocket_block(0.0))], true);
     generated_clean(&world, &mut h, "S1", SrcRef::Stock, slot());
     assert_posts(&world, "added-before");
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "boss",
-            boxed(
-                Point3::new(-3.0, -3.0, 0.0),
-                Point3::new(3.0, 3.0, FLOOR + 2.0),
-            ),
-        ),
-    );
+    h.execute(&world, ImportModel::from_mesh("boss", boxed(Point3::new(-3.0, -3.0, 0.0), Point3::new(3.0, 3.0, FLOOR + 2.0))));
     assert_ok(&world, "S1");
     assert_refused_by_name(&world, "added", "S1", "boss");
 }
@@ -280,14 +193,8 @@ fn a_fixture_untagged_then_moved_into_a_part_source_cut_on_a_turned_stock_is_ref
     h.execute(&world, UntagFixture::new(&world, "clamp").expect("untag"));
     assert_ok(&world, "N1");
     assert_posts(&world, "untagged-clear");
-    let near = Location {
-        pos: Point3::new(4.3, 0.0, 0.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        MoveModel::new(&world, "clamp", near).expect("move the clamp"),
-    );
+    let near = Location { pos: Point3::new(4.3, 0.0, 0.0), ..Location::default() };
+    h.execute(&world, MoveModel::new(&world, "clamp", near).expect("move the clamp"));
     assert_ok(&world, "N1");
     assert_refused_by_name(&world, "untagged-moved", "N1", "clamp");
 }
@@ -301,14 +208,8 @@ fn a_part_moved_into_a_stock_source_cut_on_a_turned_stock_never_posts() {
     // live re-judge stands behind it should that input ever go).
     let (world, mut h) = job(vec![("part", pocket_block(0.0))], true);
     generated_clean(&world, &mut h, "S1", SrcRef::Stock, slot());
-    let moved = Location {
-        pos: Point3::new(8.0, 0.0, 0.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        MoveModel::new(&world, "part", moved).expect("move the part"),
-    );
+    let moved = Location { pos: Point3::new(8.0, 0.0, 0.0), ..Location::default() };
+    h.execute(&world, MoveModel::new(&world, "part", moved).expect("move the part"));
     let out = nc("moved");
     let _ = std::fs::remove_file(&out);
     let err = posting::post_setup(&world, &out).expect_err("a cut into the moved part never posts");
@@ -321,59 +222,21 @@ fn lowering_a_clamp_that_warned_at_generation_still_catches_moved_kept_part() {
     // #5769: if an op cached `FirstTraverseLow { fixture: true }` at
     // generation, lowering the clamp without regeneration clears the live
     // warning so `kept_moved` must still check moved kept parts (#1628).
-    let clamp = boxed(
-        Point3::new(150.0, 150.0, 0.0),
-        Point3::new(160.0, 160.0, 30.0),
-    );
+    let clamp = boxed(Point3::new(150.0, 150.0, 0.0), Point3::new(160.0, 160.0, 30.0));
     let keep = boxed(Point3::new(-40.0, -20.0, 0.0), Point3::new(-5.0, 20.0, TOP));
-    let (world, mut h) = job(
-        vec![
-            ("part", pocket_block(20.0)),
-            ("keep", keep),
-            ("clamp", clamp),
-        ],
-        true,
-    );
-    h.execute(
-        &world,
-        TagFixture::new(&world, "clamp", None).expect("tag clamp"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "N1", CUTTER, SrcRef::Entity("part".into()), trace())
-            .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "N1").expect("generate"),
-    );
+    let (world, mut h) = job(vec![("part", pocket_block(20.0)), ("keep", keep), ("clamp", clamp)], true);
+    h.execute(&world, TagFixture::new(&world, "clamp", None).expect("tag clamp"));
+    h.execute(&world, CreateOperation::new(&world, "N1", CUTTER, SrcRef::Entity("part".into()), trace()).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "N1").expect("generate"));
     let e = model::find_by_name(&world, "N1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("cached path");
-    assert!(
-        tp.warnings
-            .iter()
-            .any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })),
-        "{:?}",
-        tp.warnings
-    );
+    assert!(tp.warnings.iter().any(|w| matches!(w, Warning::FirstTraverseLow { fixture: true, .. })), "{:?}", tp.warnings);
 
     // Lower clamp below clearance Z25 and move kept part into N1's flank.
-    let lowered = Location {
-        pos: Point3::new(0.0, 0.0, -20.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        camcraft_app::commands::MoveFixture::new(&world, "clamp", lowered).expect("lower clamp"),
-    );
-    let near = Location {
-        pos: Point3::new(4.3, 0.0, 0.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        MoveModel::new(&world, "keep", near).expect("move keep"),
-    );
+    let lowered = Location { pos: Point3::new(0.0, 0.0, -20.0), ..Location::default() };
+    h.execute(&world, camcraft_app::commands::MoveFixture::new(&world, "clamp", lowered).expect("lower clamp"));
+    let near = Location { pos: Point3::new(4.3, 0.0, 0.0), ..Location::default() };
+    h.execute(&world, MoveModel::new(&world, "keep", near).expect("move keep"));
     assert_ok(&world, "N1");
     assert_refused_by_name(&world, "lowered-kept-moved", "N1", "keep");
 }
@@ -390,13 +253,7 @@ fn an_undersize_stock_contour_never_widens_the_live_judge_of_an_added_part() {
         *stock_to_leave = -0.5;
     }
     generated_clean(&world, &mut h, "U1", SrcRef::Stock, p);
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "boss",
-            boxed(Point3::new(30.0, -5.0, 0.0), Point3::new(39.7, 5.0, TOP)),
-        ),
-    );
+    h.execute(&world, ImportModel::from_mesh("boss", boxed(Point3::new(30.0, -5.0, 0.0), Point3::new(39.7, 5.0, TOP))));
     assert_ok(&world, "U1");
     assert_refused_by_name(&world, "undersize-added", "U1", "boss");
 }

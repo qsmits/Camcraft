@@ -13,9 +13,7 @@
 //! general computer-graphics practice. No vendor material consulted.
 
 use camcraft_app::operation::{FeatureSel, GeoSel};
-use camcraft_app::pick::{
-    self, EdgeUnit, FeaturePick, PickKinds, PickQuery, PickRay, PickTarget, Projection,
-};
+use camcraft_app::pick::{self, EdgeUnit, FeaturePick, PickKinds, PickQuery, PickRay, PickTarget, Projection};
 
 use crate::axis_pick::AxisBy;
 use crate::interact::{Mods, queue_boundary_pick, queue_feature_pick_as, ray_at};
@@ -40,11 +38,7 @@ pub(crate) struct Ask {
 impl Ask {
     /// The snap radius, px: a point's when only points are taken.
     fn px(self) -> f32 {
-        if self.kinds.points && !self.kinds.edges {
-            PICK_POINT_PX
-        } else {
-            PICK_EDGE_PX
-        }
+        if self.kinds.points && !self.kinds.edges { PICK_POINT_PX } else { PICK_EDGE_PX }
     }
 
     /// What a miss says is missing.
@@ -71,20 +65,8 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
     }
     if crate::measure_pick::collecting(state) {
         // #5176: Measure reads a face, one edge run or a point.
-        let unit = if mods.alt {
-            EdgeUnit::Segment
-        } else {
-            EdgeUnit::Run
-        };
-        return Ask {
-            kinds: PickKinds {
-                faces: true,
-                edges: true,
-                points: true,
-                centres: false,
-            },
-            unit,
-        };
+        let unit = if mods.alt { EdgeUnit::Segment } else { EdgeUnit::Run };
+        return Ask { kinds: PickKinds { faces: true, edges: true, points: true, centres: false }, unit };
     }
     let chain = if mods.alt {
         EdgeUnit::Segment
@@ -104,10 +86,7 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
         EdgeUnit::Run
     };
     let mode = match state.geo_pick {
-        GeoPick::Edge => PickKinds {
-            faces: true,
-            ..PickKinds::EDGES
-        },
+        GeoPick::Edge => PickKinds { faces: true, ..PickKinds::EDGES },
         GeoPick::Vertex => PickKinds::POINTS,
         GeoPick::Face | GeoPick::Model => PickKinds::FACES,
     };
@@ -117,10 +96,7 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
         // refuse one by name; Vertex mode stays points only.
         match state.geo_pick {
             GeoPick::Vertex => PickKinds::POINTS,
-            _ => PickKinds {
-                points: true,
-                ..mode
-            },
+            _ => PickKinds { points: true, ..mode },
         }
     } else if state.wire_sync.armed {
         // #1171: wire sync points are vertices.
@@ -130,10 +106,7 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
         // picked in another mode still reaches `points_pick::take`,
         // which refuses it by name. #692: a point taker opts in to
         // round-edge centres.
-        PickKinds {
-            centres: mode.points,
-            ..mode
-        }
+        PickKinds { centres: mode.points, ..mode }
     } else if crate::plane_pick::collecting(state)
         || crate::cylinder_pick::collecting(state)
         || crate::model_align_pick::collecting(state)
@@ -144,40 +117,20 @@ pub(crate) fn ask(state: &State, mods: Mods) -> Ask {
     } else if crate::origin_pick::collecting(state) {
         // #771: the origin point is a vertex.
         PickKinds::POINTS
-    } else if let Some(by) = state
-        .axis_pick
-        .as_ref()
-        .and_then(|d| d.picking.map(|a| d.by(a)))
-    {
+    } else if let Some(by) = state.axis_pick.as_ref().and_then(|d| d.picking.map(|a| d.by(a))) {
         match by {
             AxisBy::Edge => PickKinds::EDGES,
-            AxisBy::Points => PickKinds {
-                centres: true,
-                ..PickKinds::POINTS
-            }, // #692
+            AxisBy::Points => PickKinds { centres: true, ..PickKinds::POINTS }, // #692
         }
-    } else if crate::wcs_pick::collecting(state)
-        || crate::start_exit_pick::collecting(state)
-        || crate::hole_pick::collecting(state)
-    {
+    } else if crate::wcs_pick::collecting(state) || crate::start_exit_pick::collecting(state) || crate::hole_pick::collecting(state) {
         // #701 / #1448: accept faces, edges and vertices while keeping the
         // toolbar's own pick mode untouched.
-        PickKinds {
-            faces: true,
-            edges: true,
-            points: true,
-            centres: false,
-        }
+        PickKinds { faces: true, edges: true, points: true, centres: false }
     } else if state.boundary_pick.is_some() {
         // #1727: an armed boundary row takes faces AND edges whatever the
         // toolbar's pick mode - in Faces mode it took faces only, so no
         // edge could ever bound the cut.
-        PickKinds {
-            faces: true,
-            edges: true,
-            points: false,
-            centres: false,
-        }
+        PickKinds { faces: true, edges: true, points: false, centres: false }
     } else {
         mode
     };
@@ -197,54 +150,27 @@ pub(crate) fn query_at(state: &State, p: [f32; 2], ask: Ask) -> Option<PickQuery
     let (origin, dir) = ray_at(state, p)?;
     let px = f64::from(ask.px());
     let (projection, radius, radius_per_depth) = match state.cam.projection {
-        ProjectionMode::Orthographic => (
-            Projection::Ortho,
-            px * 2.0 * state.cam.ortho_half_height() / h,
-            0.0,
-        ),
+        ProjectionMode::Orthographic => (Projection::Ortho, px * 2.0 * state.cam.ortho_half_height() / h, 0.0),
         // `Camera::ray_through`'s 60-degree vertical field.
-        ProjectionMode::Perspective => (
-            Projection::Perspective,
-            0.0,
-            px * 2.0 * std::f64::consts::FRAC_PI_6.tan() / h,
-        ),
+        ProjectionMode::Perspective => {
+            (Projection::Perspective, 0.0, px * 2.0 * std::f64::consts::FRAC_PI_6.tan() / h)
+        }
     };
-    let ray = PickRay {
-        origin,
-        dir,
-        projection,
-    };
+    let ray = PickRay { origin, dir, projection };
     let through = state.pick_through || state.display.sees_through();
-    Some(PickQuery {
-        ray,
-        radius,
-        radius_per_depth,
-        kinds: ask.kinds,
-        through,
-    })
+    Some(PickQuery { ray, radius, radius_per_depth, kinds: ask.kinds, through })
 }
 
 /// The one pick under a viewport point, and the selection it stands for.
-pub(crate) fn feature_at(
-    state: &State,
-    p: [f32; 2],
-    ask: Ask,
-) -> Option<(FeaturePick, Option<FeatureSel>)> {
+pub(crate) fn feature_at(state: &State, p: [f32; 2], ask: Ask) -> Option<(FeaturePick, Option<FeatureSel>)> {
     let _span = crate::frame_cost::span("view/feature_at");
     let q = query_at(state, p, ask)?;
     // #2173: models beat stock at any depth, so while a locate holds the
     // stock the parts inside it are passed over - else no stock face
     // round a part could ever be picked.
-    let past_parts = state
-        .locate_pick
-        .as_ref()
-        .is_some_and(|d| d.body == camcraft_app::fixture_locate::LocateBody::Stock);
+    let past_parts = state.locate_pick.as_ref().is_some_and(|d| d.body == camcraft_app::fixture_locate::LocateBody::Stock);
     // The text form picks the stock even when a model overlaps it on screen.
-    let text_stock = state
-        .sketch_ui
-        .text
-        .as_ref()
-        .filter(|draft| draft.picking)
+    let text_stock = state.sketch_ui.text.as_ref().filter(|draft| draft.picking)
         .map(|draft| camcraft_app::setup::stock_entity_name(&state.world, draft.setup.as_deref()));
     pick::pick_selection(&state.world, &q, ask.unit, |name| {
         state.hidden_in_view(name)
@@ -260,11 +186,7 @@ fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
         PickTarget::Face { facet, .. } => facet,
         _ => usize::MAX, // no facet drives an edge or point highlight
     };
-    HoverHit {
-        entity: pick.entity.clone(),
-        facet,
-        feature: sel,
-    }
+    HoverHit { entity: pick.entity.clone(), facet, feature: sel }
 }
 
 /// Hover in a feature mode: what a click here would take, or nothing.
@@ -296,12 +218,7 @@ fn drafts_collecting(state: &State) -> bool {
 /// The feature a click named, or `None` with the body-only words on the
 /// status line (#6366). Only a degenerate facet has no name
 /// (`WeldedFace::sel`), so tests call this arm directly.
-pub(crate) fn named_or_body_only(
-    state: &mut State,
-    entity: &str,
-    sel: Option<FeatureSel>,
-    noun: &str,
-) -> Option<FeatureSel> {
+pub(crate) fn named_or_body_only(state: &mut State, entity: &str, sel: Option<FeatureSel>, noun: &str) -> Option<FeatureSel> {
     if sel.is_none() {
         *state.status = crate::pick_words::body_only(entity, noun);
     }
@@ -344,8 +261,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     // #5890: a plain click took the one face; the second click of a
     // double-click takes the tangent faces round it instead.
     if mods.double
-        && let Some(band) = pick::graph_of(&state.world, &found.entity)
-            .and_then(|g| pick::tangent_selection(&g, &found))
+        && let Some(band) = pick::graph_of(&state.world, &found.entity).and_then(|g| pick::tangent_selection(&g, &found))
     {
         sel = Some(band);
     }
@@ -367,10 +283,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     let Some(feature) = named_or_body_only(state, &found.entity, sel, ask.noun()) else {
         return;
     };
-    let pick = GeoSel {
-        entity: found.entity,
-        feature,
-    };
+    let pick = GeoSel { entity: found.entity, feature };
     if crate::measure_pick::collecting(state) {
         crate::measure_pick::take(state, pick); // #5176: read only, never the selection
         return;
@@ -430,9 +343,7 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
         }
         (_, true) => queue_boundary_pick(state, pick, mods),
         // #7559: Shift adds and removes as the command key does, as in SolidCraft.
-        _ if (mods.command || mods.shift) && !mods.double => {
-            crate::geo_pick_toggle::toggle_feature_pick(state, pick)
-        }
+        _ if (mods.command || mods.shift) && !mods.double => crate::geo_pick_toggle::toggle_feature_pick(state, pick),
         _ => queue_feature_pick_as(state, pick, append, mods.double),
     }
 }

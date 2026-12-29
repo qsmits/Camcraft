@@ -1,16 +1,16 @@
 //! Posting permits the same geometric chord band with different cutters.
 //! Provenance: the local #7091 faceted plate fixture and binary STL writer.
 
-use super::super::{
-    SIDES, World, add, chord_band_centre, circle, coarse_plate, drill_op, hole_centre, plate_with,
-    world_with_import,
-};
 use super::{
-    FACE_TOOL, SIDE_ON, clean_with_credit, finish_with_face, first_setup, generate, milled_bore,
-    tool,
+    clean_with_credit, finish_with_face, first_setup, generate, milled_bore, tool, FACE_TOOL,
+    SIDE_ON,
+};
+use super::super::{
+    add, chord_band_centre, circle, coarse_plate, drill_op, hole_centre, plate_with,
+    world_with_import, World, SIDES,
 };
 use camcraft_app::commands::{AddTool, CreateSetup, History, ImportModel};
-use camcraft_app::drilling::{CycleChoice, recognize};
+use camcraft_app::drilling::{recognize, CycleChoice};
 use camcraft_app::geometry::{Point3, Triangle};
 use camcraft_app::operation::OpParams;
 use camcraft_app::posting::{post_setup_unwritten, verification_report};
@@ -29,10 +29,7 @@ fn cycle_case(kind: ToolKind, cycle: CycleChoice, label: &str) -> (World, Histor
     cutter.shank_d = 5.5;
     cutter.flute_len = 30.0;
     cutter.tip_angle = 0.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"),
-    );
+    history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
     let mut params = drill_op(centre, true, None);
     if let OpParams::Drill { cycle: choice, .. } = &mut params {
         *choice = cycle;
@@ -65,17 +62,8 @@ fn circular_mill() -> (World, History) {
     mill.diameter = 5.4;
     mill.shank_d = 5.4;
     mill.flute_len = 30.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "BoreMill", mill).expect("bore mill"),
-    );
-    generate(
-        &world,
-        &mut history,
-        "CircularBore",
-        "BoreMill",
-        milling_params(centre, 2.75),
-    );
+    history.execute(&world, AddTool::new(&world, "BoreMill", mill).expect("bore mill"));
+    generate(&world, &mut history, "CircularBore", "BoreMill", milling_params(centre, 2.75));
     (world, history)
 }
 
@@ -86,40 +74,20 @@ fn stl_drill() -> (World, History) {
     let (x, y) = hole_centre();
     let shifted = |p: Point3| Point3::new(p.x + shift, p.y, p.z);
     let facets: Vec<_> = coarse_plate((x, y), false)
-        .facets
-        .iter()
+        .facets.iter()
         .map(|t| Triangle::new(shifted(t.a), shifted(t.b), shifted(t.c)))
         .collect();
-    let import = ImportModel::from_bytes("part.stl", &stl_bytes(&facets), None)
-        .expect("binary STL")
-        .renamed("part");
+    let import = ImportModel::from_bytes("part.stl", &stl_bytes(&facets), None).expect("binary STL").renamed("part");
     let holes = recognize(&import.mesh().facets);
-    let [hole] = holes.as_slice() else {
-        panic!("expected exactly one fitted bore: {holes:?}")
-    };
+    let [hole] = holes.as_slice() else { panic!("expected exactly one fitted bore: {holes:?}") };
     assert!(hole.through);
     let change = (hole.radius - 2.75).abs();
-    assert!(
-        change > 1e-6 && change < 0.0001,
-        "STL radius fit was {}",
-        hole.radius
-    );
-    println!(
-        "binary STL fitted radius {:.9} mm for nominal 2.750 mm drill",
-        hole.radius
-    );
+    assert!(change > 1e-6 && change < 0.0001, "STL radius fit was {}", hole.radius);
+    println!("binary STL fitted radius {:.9} mm for nominal 2.750 mm drill", hole.radius);
 
     let (world, mut history) = world_with_import(import, shift);
-    history.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    add(
-        &world,
-        &mut history,
-        "DrillImported",
-        drill_op((hole.xy.x, hole.xy.y), true, None),
-    );
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    add(&world, &mut history, "DrillImported", drill_op((hole.xy.x, hole.xy.y), true, None));
     (world, history)
 }
 
@@ -138,9 +106,7 @@ fn side_on(fixture: fn() -> (World, History)) {
 }
 
 #[test]
-fn one_setup_reamer() {
-    one_setup(reamer);
-}
+fn one_setup_reamer() { one_setup(reamer); }
 
 #[test]
 fn one_setup_boring_bar() {
@@ -170,27 +136,15 @@ fn one_setup_boring_bar() {
     pilot.diameter = 5.0;
     pilot.shank_d = 5.0;
     pilot.flute_len = 30.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"),
-    );
-    generate(
-        &world,
-        &mut history,
-        "PilotDrill",
-        "DR-0500",
-        drill_op(centre, true, None),
-    );
+    history.execute(&world, AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"));
+    generate(&world, &mut history, "PilotDrill", "DR-0500", drill_op(centre, true, None));
     let mut cutter = tool(FACE_TOOL);
     cutter.kind = ToolKind::Bore;
     cutter.diameter = 5.5;
     cutter.shank_d = 5.5;
     cutter.flute_len = 30.0;
     cutter.tip_angle = 0.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"),
-    );
+    history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
     let mut params = drill_op(centre, true, None);
     if let OpParams::Drill { cycle: choice, .. } = &mut params {
         *choice = CycleChoice::Bore;
@@ -200,19 +154,13 @@ fn one_setup_boring_bar() {
 }
 
 #[test]
-fn one_setup_circular_mill() {
-    one_setup(circular_mill);
-}
+fn one_setup_circular_mill() { one_setup(circular_mill); }
 
 #[test]
-fn one_setup_binary_stl_nominal_drill() {
-    one_setup(stl_drill);
-}
+fn one_setup_binary_stl_nominal_drill() { one_setup(stl_drill); }
 
 #[test]
-fn side_on_reamer() {
-    side_on(reamer);
-}
+fn side_on_reamer() { side_on(reamer); }
 
 #[test]
 fn side_on_boring_bar() {
@@ -229,27 +177,15 @@ fn side_on_boring_bar() {
     pilot.diameter = 5.0;
     pilot.shank_d = 5.0;
     pilot.flute_len = 30.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"),
-    );
-    generate(
-        &world,
-        &mut history,
-        "PilotDrill",
-        "DR-0500",
-        drill_op(centre, true, None),
-    );
+    history.execute(&world, AddTool::new(&world, "DR-0500", pilot).expect("pilot tool"));
+    generate(&world, &mut history, "PilotDrill", "DR-0500", drill_op(centre, true, None));
     let mut cutter = tool(FACE_TOOL);
     cutter.kind = ToolKind::Bore;
     cutter.diameter = 5.5;
     cutter.shank_d = 5.5;
     cutter.flute_len = 30.0;
     cutter.tip_angle = 0.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"),
-    );
+    history.execute(&world, AddTool::new(&world, "HoleCutter", cutter).expect("hole cutter"));
     let mut params = drill_op(centre, true, None);
     if let OpParams::Drill { cycle: choice, .. } = &mut params {
         *choice = CycleChoice::Bore;
@@ -263,14 +199,10 @@ fn side_on_boring_bar() {
 }
 
 #[test]
-fn side_on_circular_mill() {
-    side_on(circular_mill);
-}
+fn side_on_circular_mill() { side_on(circular_mill); }
 
 #[test]
-fn side_on_binary_stl_nominal_drill() {
-    side_on(stl_drill);
-}
+fn side_on_binary_stl_nominal_drill() { side_on(stl_drill); }
 
 const PROGRAMS: usize = 96;
 
@@ -300,10 +232,7 @@ fn sampled_program(index: usize, state: &mut u64) -> (World, History) {
     let size = pilot_radius.unwrap_or(tool_radius) * 0.125;
     let angle = std::f64::consts::PI / SIDES as f64;
     let r = radius - 0.002 - 0.004 * sample(state);
-    let centre = (
-        -30.0 + 100.5 * size - r * angle.cos(),
-        -30.0 + 120.5 * size - r * angle.sin(),
-    );
+    let centre = (-30.0 + 100.5 * size - r * angle.cos(), -30.0 + 120.5 * size - r * angle.sin());
     let offset = match index / 12 % 2 {
         0 => (0.0, 0.0),
         _ => (0.18 * sample(state) - 0.09, 0.18 * sample(state) - 0.09),
@@ -315,42 +244,21 @@ fn sampled_program(index: usize, state: &mut u64) -> (World, History) {
         pilot.diameter = 2.0 * radius;
         pilot.shank_d = pilot.diameter;
         pilot.flute_len = 30.0;
-        history.execute(
-            &world,
-            AddTool::new(&world, "PilotTool", pilot).expect("pilot drill"),
-        );
-        generate(
-            &world,
-            &mut history,
-            "SamplePilot",
-            "PilotTool",
-            drill_op(dest, true, None),
-        );
+        history.execute(&world, AddTool::new(&world, "PilotTool", pilot).expect("pilot drill"));
+        generate(&world, &mut history, "SamplePilot", "PilotTool", drill_op(dest, true, None));
     }
-    let mut cutter = tool(if kind == ToolKind::Drill {
-        "DR-0550"
-    } else {
-        FACE_TOOL
-    });
+    let mut cutter = tool(if kind == ToolKind::Drill { "DR-0550" } else { FACE_TOOL });
     cutter.kind = kind;
     cutter.diameter = 2.0 * tool_radius;
     cutter.shank_d = cutter.diameter;
     cutter.flute_len = 30.0;
-    history.execute(
-        &world,
-        AddTool::new(&world, "SampleTool", cutter).expect("sampled cutter"),
-    );
+    history.execute(&world, AddTool::new(&world, "SampleTool", cutter).expect("sampled cutter"));
     let mut params = if mill {
         milling_params(dest, cut_radius)
     } else {
         drill_op(dest, true, None)
     };
-    if let OpParams::Drill {
-        cycle: choice,
-        holes,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Drill { cycle: choice, holes, .. } = &mut params {
         *choice = cycle;
         holes[0].radius = cut_radius;
     }
@@ -374,44 +282,22 @@ fn single_setup_property_sample() {
     let (mut cells, mut credited, mut gouged, mut posted) = (0, 0, 0, 0);
     for index in 0..PROGRAMS {
         let (world, _) = sampled_program(index, &mut seed);
-        let dev = simulate_document(&world)
-            .expect("sampled program verdict")
-            .dev;
-        writeln!(
-            output,
-            "{index} {} {} {} {} {}",
-            dev.cells_x, dev.cells_y, dev.cell, dev.tol, dev.gouge_cells
-        )
-        .expect("write lattice");
+        let dev = simulate_document(&world).expect("sampled program verdict").dev;
+        writeln!(output, "{index} {} {} {} {} {}", dev.cells_x, dev.cells_y, dev.cell, dev.tol, dev.gouge_cells)
+            .expect("write lattice");
         for value in dev.dev {
             let value = if value.is_nan() { f64::NAN } else { value };
-            output
-                .write_all(&value.to_le_bytes())
-                .expect("write cell verdict");
+            output.write_all(&value.to_le_bytes()).expect("write cell verdict");
             cells += 1;
         }
         let report = verification_report(&world);
         let did_post = post_setup_unwritten(&world).is_ok();
-        writeln!(
-            output,
-            "{did_post} {:?} {:?}",
-            report.problems, report.not_judged
-        )
-        .expect("write post verdict");
-        credited += usize::from(
-            report
-                .not_judged
-                .is_some_and(|note| note.contains("chords of the round wall")),
-        );
+        writeln!(output, "{did_post} {:?} {:?}", report.problems, report.not_judged).expect("write post verdict");
+        credited += usize::from(report.not_judged.is_some_and(|note| note.contains("chords of the round wall")));
         gouged += usize::from(dev.gouge_cells > 0);
         posted += usize::from(did_post);
     }
     output.flush().expect("finish verdict file");
-    assert!(
-        credited > 0 && gouged > 0 && posted > 0,
-        "sample covers credit, posting, and refusal"
-    );
-    println!(
-        "{PROGRAMS} programs, {cells} individual cells, {credited} credited programs, {gouged} gouge refusals, {posted} posts"
-    );
+    assert!(credited > 0 && gouged > 0 && posted > 0, "sample covers credit, posting, and refusal");
+    println!("{PROGRAMS} programs, {cells} individual cells, {credited} credited programs, {gouged} gouge refusals, {posted} posts");
 }

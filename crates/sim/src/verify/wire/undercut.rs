@@ -13,9 +13,9 @@
 //! a tapered cut follows the wall's draft angle. Our own code; no
 //! vendor material.
 
-use super::kerf::{Wire, reach};
+use super::kerf::{reach, Wire};
 use super::passes::Pass;
-use super::{KERF_TOL, Product, WireFinding, WireSection, dist};
+use super::{dist, Product, WireFinding, WireSection, KERF_TOL};
 use crate::geo2d::Point2;
 
 /// How one move reads at one height: the kerf's stand-off from the
@@ -41,16 +41,11 @@ pub(super) fn judge<'a>(
 ) -> Option<WireFinding> {
     let last = passes.last()?;
     let band = tol + KERF_TOL;
-    let planes: Vec<(f64, Product<'a>, Vec<Point2>)> = sections
-        .iter()
-        .map(|s| (s.z, product(s), wire.at(s.z)))
-        .collect();
+    let planes: Vec<(f64, Product<'a>, Vec<Point2>)> = sections.iter().map(|s| (s.z, product(s), wire.at(s.z))).collect();
     let mut first: Option<(usize, Read)> = None;
     let mut moves = 0;
     for i in last.first..last.last {
-        let (Some(&a0), Some(&b0)) = (wire.pts.get(i), wire.pts.get(i + 1)) else {
-            break;
-        };
+        let (Some(&a0), Some(&b0)) = (wire.pts.get(i), wire.pts.get(i + 1)) else { break };
         let (ta, tb) = (wire.lean.get(i).copied(), wire.lean.get(i + 1).copied());
         let reads: Vec<Read> = planes
             .iter()
@@ -58,39 +53,19 @@ pub(super) fn judge<'a>(
                 let (&a, &b) = (pts.get(i)?, pts.get(i + 1)?);
                 let (d, at) = dist::clearance(p, a, b);
                 let (upright, _) = dist::clearance(p, a0, b0);
-                Some(Read {
-                    off: d - reach(last.k, a, b, ta, tb, at),
-                    z: *z,
-                    at,
-                    upright,
-                })
+                Some(Read { off: d - reach(last.k, a, b, ta, tb, at), z: *z, at, upright })
             })
             .collect();
         let finite = |f: fn(&Read) -> f64| reads.iter().map(f).filter(|v| v.is_finite());
         let hugs = finite(|r| r.off).fold(f64::INFINITY, f64::min) <= band;
-        let (lo, hi) = (
-            finite(|r| r.upright).fold(f64::INFINITY, f64::min),
-            finite(|r| r.upright).fold(f64::NEG_INFINITY, f64::max),
-        );
+        let (lo, hi) = (finite(|r| r.upright).fold(f64::INFINITY, f64::min), finite(|r| r.upright).fold(f64::NEG_INFINITY, f64::max));
         let drafted = hi - lo > band;
-        let worst = reads
-            .into_iter()
-            .filter(|r| r.off.is_finite())
-            .max_by(|a, b| a.off.total_cmp(&b.off));
-        let Some(worst) = worst.filter(|w| hugs && drafted && w.off > band) else {
-            continue;
-        };
+        let worst = reads.into_iter().filter(|r| r.off.is_finite()).max_by(|a, b| a.off.total_cmp(&b.off));
+        let Some(worst) = worst.filter(|w| hugs && drafted && w.off > band) else { continue };
         moves += 1;
         if first.is_none() {
             first = Some((i + 1, worst));
         }
     }
-    first.map(|(move_no, r)| WireFinding::Undercut {
-        move_no,
-        z: r.z,
-        at: r.at,
-        off: r.off,
-        moves,
-        tol,
-    })
+    first.map(|(move_no, r)| WireFinding::Undercut { move_no, z: r.z, at: r.at, off: r.off, moves, tol })
 }

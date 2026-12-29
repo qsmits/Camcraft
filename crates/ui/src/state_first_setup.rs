@@ -26,10 +26,7 @@ impl State {
             (Some(name), true) => format!("new document - {name} has no machine. See Issues."),
             (Some(name), false) => match setup_mount::machine_of(&self.world, Some(&name)) {
                 (path, None) if path.is_empty() => format!("new document - {name}, no machine yet"),
-                machine => format!(
-                    "new document - {name} on {}",
-                    setup_mount::machine_label(&machine)
-                ),
+                machine => format!("new document - {name} on {}", setup_mount::machine_label(&machine)),
             },
             (None, _) => String::from("new document"),
         };
@@ -45,9 +42,7 @@ impl State {
         self.create_setup(None, None);
         // D38: a new project counts in the unit of the preferences.
         if self.session_prefs.library.new_project_inch {
-            self.run(crate::state::CommandKind::SetUnits(
-                camcraft_app::units::Unit::Inches,
-            ));
+            self.run(crate::state::CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
         }
         self.history.clear();
         self.setups_ui.started = Some(self.history.identity());
@@ -101,9 +96,7 @@ impl State {
         self.history.execute(&self.world, command);
         // A project that names no setup keeps its shape: nothing is added to it.
         let new_job = first && setup::active(&self.world).is_some();
-        let proposal = new_job
-            .then(|| stock_proposal::propose(&self.world, self.stock_ui.fit_margin))
-            .flatten();
+        let proposal = new_job.then(|| stock_proposal::propose(&self.world, self.stock_ui.fit_margin)).flatten();
         let proposed = proposal.is_some();
         if let Some(stock) = proposal {
             self.history.execute(&self.world, stock);
@@ -112,11 +105,7 @@ impl State {
             self.history.cancel_group(); // the import alone is its own step
         }
         self.doc_version += 1;
-        if proposed {
-            " - stock proposed around the model"
-        } else {
-            ""
-        }
+        if proposed { " - stock proposed around the model" } else { "" }
     }
 
     /// Delete the setup `name` as one undo step, or say why not.
@@ -142,12 +131,7 @@ impl State {
             return None;
         }
         let lost = camcraft_app::commands::setup_delete::only_setup_holds(&self.world, name);
-        (!lost.is_empty()).then(|| {
-            format!(
-                "{name} is the only setup, and {} would go with it",
-                lost.join(" and ")
-            )
-        })
+        (!lost.is_empty()).then(|| format!("{name} is the only setup, and {} would go with it", lost.join(" and ")))
     }
 }
 

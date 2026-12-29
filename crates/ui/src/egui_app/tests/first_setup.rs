@@ -27,9 +27,7 @@ fn fresh_harness() -> Harness<'static, ShellUi> {
 
 /// A window on a document that names no setup.
 fn unnamed_harness() -> Harness<'static, ShellUi> {
-    Harness::builder()
-        .with_size(Vec2::new(1280.0, 720.0))
-        .build_ui_state(frame, ShellUi::blank())
+    Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank())
 }
 
 #[test]
@@ -37,55 +35,30 @@ fn a_fresh_document_has_a_setup_and_reaches_its_page() {
     let mut harness = fresh_harness();
     harness.run();
     let names = |h: &Harness<'static, ShellUi>| camcraft_app::setup::names(&h.state().state.world);
-    assert_eq!(
-        names(&harness),
-        ["Setup1"],
-        "a new document starts with a setup"
-    );
-    assert!(
-        !harness.state().state.history.can_undo(),
-        "and with nothing to undo"
-    );
+    assert_eq!(names(&harness), ["Setup1"], "a new document starts with a setup");
+    assert!(!harness.state().state.history.can_undo(), "and with nothing to undo");
 
     let (_, leaves) = panes::browser_rows(&harness.state().state);
-    assert_eq!(
-        leaves.first(),
-        Some(&panes::Leaf::Setup("Setup1".into())),
-        "the tree starts with it"
-    );
+    assert_eq!(leaves.first(), Some(&panes::Leaf::Setup("Setup1".into())), "the tree starts with it");
 
     // The ribbon: a real click on Setup opens the page of the active setup.
-    harness
-        .get_by_role_and_label(egui::accesskit::Role::Button, "Setup")
-        .click();
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, "Setup").click();
     harness.run_steps(2);
-    assert_eq!(
-        harness.state().state.ui_target,
-        UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings)
-    );
+    assert_eq!(harness.state().state.ui_target, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
     // The Browser: so does the row of the setup.
     crate::actions::target(&mut harness.state_mut().state, UiTarget::None);
     harness.get_by_label("Browser: Setup1").click();
     harness.run_steps(2);
-    assert_eq!(
-        harness.state().state.ui_target,
-        UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings)
-    );
+    assert_eq!(harness.state().state.ui_target, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Settings));
     assert!(harness.query_by_label("Create first setup").is_none());
 
     // The page's menu makes one more setup through the queue.
-    harness
-        .get_by_label(crate::egui_app::setup_home::MENU_NAME)
-        .click();
+    harness.get_by_label(crate::egui_app::setup_home::MENU_NAME).click();
     harness.run_steps(3);
     harness.get_by_label("New setup").click();
     harness.run_steps(2);
     assert_eq!(names(&harness), ["Setup1", "Setup2"]);
     crate::actions::undo(&mut harness.state_mut().state);
     harness.run_steps(2);
-    assert_eq!(
-        names(&harness),
-        ["Setup1"],
-        "undo takes the second setup and keeps the first"
-    );
+    assert_eq!(names(&harness), ["Setup1"], "undo takes the second setup and keeps the first");
 }

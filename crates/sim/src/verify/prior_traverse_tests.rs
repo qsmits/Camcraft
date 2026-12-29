@@ -3,7 +3,7 @@
 use super::*;
 use crate::cl::Move;
 use crate::geometry::{Point3, cube};
-use crate::stock_sim::{Dexel, SimOp, simulate, simulate_sure};
+use crate::stock_sim::{simulate, simulate_sure, Dexel, SimOp};
 
 /// One lateral rapid from x = `x0` to x = `x1` on y = 0 at height `z`.
 fn traverse(x0: f64, x1: f64, z: f64) -> Toolpath {
@@ -38,15 +38,7 @@ fn faced(faced: f64, upto: f64) -> Dexel {
 }
 
 fn cx(part: &[Triangle], clearance_z: f64) -> Traverse<'_> {
-    Traverse {
-        part,
-        tool_r: 3.0,
-        clearance_z,
-        z_tol: 1e-3,
-        excess: 0.0,
-        under_plane: false,
-        bands: &[],
-    }
+    Traverse { part, tool_r: 3.0, clearance_z, z_tol: 1e-3, excess: 0.0, under_plane: false, bands: &[] }
 }
 
 fn judged(path: &Toolpath, dex: &Dexel, cx: &Traverse<'_>) -> Vec<Warning> {
@@ -58,21 +50,13 @@ fn judged(path: &Toolpath, dex: &Dexel, cx: &Traverse<'_>) -> Vec<Warning> {
 #[test]
 fn a_traverse_over_stock_the_program_ahead_faced_is_acquitted() {
     // Clearance Z 8 under the raw top Z 10, the whole block faced to Z 5.
-    let w = judged(
-        &traverse(-30.0, 30.0, 8.0),
-        &faced(5.0, 100.0),
-        &cx(&[], 8.0),
-    );
+    let w = judged(&traverse(-30.0, 30.0, 8.0), &faced(5.0, 100.0), &cx(&[], 8.0));
     assert!(w.is_empty(), "{w:?}");
 }
 
 #[test]
 fn a_traverse_through_raw_stock_stands() {
-    let w = judged(
-        &traverse(-30.0, 30.0, 8.0),
-        &faced(10.0, 100.0),
-        &cx(&[], 8.0),
-    );
+    let w = judged(&traverse(-30.0, 30.0, 8.0), &faced(10.0, 100.0), &cx(&[], 8.0));
     assert_eq!(w, vec![Warning::RapidInStock { at: 0 }]);
 }
 
@@ -91,11 +75,7 @@ fn a_traverse_whose_rim_meets_the_unfaced_part_of_the_block_stands() {
 fn a_rapid_under_the_clearance_plane_is_never_re_read() {
     // The same faced block, but the rapid rides Z 8 under a
     // clearance plane of Z 9: the pre-#2121 conviction, kept whole.
-    let w = judged(
-        &traverse(-30.0, 30.0, 8.0),
-        &faced(5.0, 100.0),
-        &cx(&[], 9.0),
-    );
+    let w = judged(&traverse(-30.0, 30.0, 8.0), &faced(5.0, 100.0), &cx(&[], 9.0));
     assert_eq!(w, vec![Warning::RapidInStock { at: 0 }]);
 }
 
@@ -103,23 +83,14 @@ fn a_rapid_under_the_clearance_plane_is_never_re_read() {
 fn under_the_plane_a_rapid_is_re_read_only_when_asked() {
     // #5766: the same rapid at Z 8 under a plane of Z 9.
     let (dex, path) = (faced(5.0, 100.0), traverse(-30.0, 30.0, 8.0));
-    let ask = Traverse {
-        under_plane: true,
-        ..cx(&[], 9.0)
-    };
+    let ask = Traverse { under_plane: true, ..cx(&[], 9.0) };
     assert!(judged(&path, &dex, &ask).is_empty());
     // Raw stock under it, a faced strip that does not cover its rim,
     // and a part standing over it still hold it.
     assert_eq!(judged(&path, &faced(10.0, 100.0), &ask).len(), 1);
-    assert_eq!(
-        judged(&traverse(-30.0, -2.9, 8.0), &faced(5.0, 0.0), &ask).len(),
-        1
-    );
+    assert_eq!(judged(&traverse(-30.0, -2.9, 8.0), &faced(5.0, 0.0), &ask).len(), 1);
     let part = cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(2.0, 2.0, 9.0)).facets;
-    assert_eq!(
-        judged(&path, &dex, &Traverse { part: &part, ..ask }).len(),
-        1
-    );
+    assert_eq!(judged(&path, &dex, &Traverse { part: &part, ..ask }).len(), 1);
     // A rapid under the faced top (Z 4 under Z 5) is in stock.
     assert_eq!(judged(&traverse(-30.0, 30.0, 4.0), &dex, &ask).len(), 1);
 }
@@ -140,19 +111,11 @@ fn a_part_standing_out_of_the_faced_stock_keeps_the_conviction() {
     // The grid says Z 5 everywhere; the part's cube stands to Z 9
     // across the trace - the grid's silence is not air.
     let part = cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(2.0, 2.0, 9.0)).facets;
-    let w = judged(
-        &traverse(-30.0, 30.0, 8.0),
-        &faced(5.0, 100.0),
-        &cx(&part, 8.0),
-    );
+    let w = judged(&traverse(-30.0, 30.0, 8.0), &faced(5.0, 100.0), &cx(&part, 8.0));
     assert_eq!(w, vec![Warning::RapidInStock { at: 0 }]);
     // A part under the tip does not hold it.
     let low = cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(2.0, 2.0, 5.0)).facets;
-    let w = judged(
-        &traverse(-30.0, 30.0, 8.0),
-        &faced(5.0, 100.0),
-        &cx(&low, 8.0),
-    );
+    let w = judged(&traverse(-30.0, 30.0, 8.0), &faced(5.0, 100.0), &cx(&low, 8.0));
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -171,29 +134,12 @@ fn off_grid_part_keeps_conviction_in_every_prior_traverse_mode() {
         m.to.y = 40.0;
     }
     let dex = faced(10.0, 100.0);
-    let modes = [
-        Mode::Area,
-        Mode::Boundary,
-        Mode::Engrave,
-        Mode::Carve,
-        Mode::Cone,
-        Mode::Envelope,
-        Mode::Undercut,
-    ];
+    let modes =
+        [Mode::Area, Mode::Boundary, Mode::Engrave, Mode::Carve, Mode::Cone, Mode::Envelope, Mode::Undercut];
     for mode in modes {
         let mut w = vec![Warning::RapidInStock { at: 0 }];
-        acquit_traverses_by_prior(
-            &path,
-            mode,
-            &Columns::of_grid(&dex),
-            &cx(&part, 8.0),
-            &mut w,
-        );
-        assert_eq!(
-            w,
-            vec![Warning::RapidInStock { at: 0 }],
-            "{mode:?}: the off-grid part is not air"
-        );
+        acquit_traverses_by_prior(&path, mode, &Columns::of_grid(&dex), &cx(&part, 8.0), &mut w);
+        assert_eq!(w, vec![Warning::RapidInStock { at: 0 }], "{mode:?}: the off-grid part is not air");
         // Control: the same rapid over no part is air off the grid.
         let mut w = vec![Warning::RapidInStock { at: 0 }];
         acquit_traverses_by_prior(&path, mode, &Columns::of_grid(&dex), &cx(&[], 8.0), &mut w);
@@ -205,23 +151,9 @@ fn off_grid_part_keeps_conviction_in_every_prior_traverse_mode() {
 fn unknown_numbers_posed_rapids_and_other_modes_keep_the_conviction() {
     let dex = faced(5.0, 100.0);
     let path = traverse(-30.0, 30.0, 8.0);
-    let w = judged(
-        &path,
-        &dex,
-        &Traverse {
-            z_tol: f64::NAN,
-            ..cx(&[], 8.0)
-        },
-    );
+    let w = judged(&path, &dex, &Traverse { z_tol: f64::NAN, ..cx(&[], 8.0) });
     assert_eq!(w.len(), 1);
-    let w = judged(
-        &path,
-        &dex,
-        &Traverse {
-            tool_r: f64::INFINITY,
-            ..cx(&[], 8.0)
-        },
-    );
+    let w = judged(&path, &dex, &Traverse { tool_r: f64::INFINITY, ..cx(&[], 8.0) });
     assert_eq!(w.len(), 1);
     let mut posed = path.clone();
     if let Some(m) = posed.moves.get_mut(0) {
@@ -333,13 +265,7 @@ fn centre_and_sure(moves: &[Move]) -> (Dexel, Dexel) {
         Ok(d) => d,
         Err(e) => panic!("block: {e:?}"),
     };
-    let op = SimOp {
-        moves,
-        radius: 3.0,
-        ball: false,
-        cone: None,
-        corner: None,
-    };
+    let op = SimOp { moves, radius: 3.0, ball: false, cone: None, corner: None };
     let (mut centre, mut kept) = (block.clone(), block);
     if let Err(e) = simulate(&mut centre, &[op]).and_then(|()| simulate_sure(&mut kept, &[op])) {
         panic!("simulate: {e:?}");
@@ -355,20 +281,11 @@ fn centre_and_sure(moves: &[Move]) -> (Dexel, Dexel) {
 /// top. Read on the sure grid, it keeps its conviction.
 #[test]
 fn a_rapid_through_a_sub_cell_ridge_stands() {
-    let (centre, sure) = centre_and_sure(&[
-        feed((-3.18, -10.0), (-3.18, 10.0)),
-        feed((3.18, -10.0), (3.18, 10.0)),
-    ]);
+    let (centre, sure) = centre_and_sure(&[feed((-3.18, -10.0), (-3.18, 10.0)), feed((3.18, -10.0), (3.18, 10.0))]);
     let through = traverse(-10.0, 10.0, 7.0);
     // The gap: the centre grid alone reads the ridge as air.
-    assert!(
-        judged(&through, &centre, &cx(&[], 7.0)).is_empty(),
-        "the centre grid hides the ridge"
-    );
-    assert_eq!(
-        judged(&through, &sure, &cx(&[], 7.0)),
-        vec![Warning::RapidInStock { at: 0 }]
-    );
+    assert!(judged(&through, &centre, &cx(&[], 7.0)).is_empty(), "the centre grid hides the ridge");
+    assert_eq!(judged(&through, &sure, &cx(&[], 7.0)), vec![Warning::RapidInStock { at: 0 }]);
     // Beside the ridge, past the tool radius plus one cell diagonal of
     // the cells that the sure cut keeps, the faced floor is air.
     let w = judged(&rapid(-3.8, -10.0, -3.8, 10.0, 7.0), &sure, &cx(&[], 7.0));
@@ -379,10 +296,7 @@ fn a_rapid_through_a_sub_cell_ridge_stands() {
 /// rapid over its sure grid is acquitted.
 #[test]
 fn a_rapid_over_a_floor_faced_whole_is_acquitted_on_the_sure_grid() {
-    let passes: Vec<Move> = [-3.0, -1.0, 1.0, 3.0]
-        .iter()
-        .map(|&x| feed((x, -10.0), (x, 10.0)))
-        .collect();
+    let passes: Vec<Move> = [-3.0, -1.0, 1.0, 3.0].iter().map(|&x| feed((x, -10.0), (x, 10.0))).collect();
     let (_, sure) = centre_and_sure(&passes);
     let w = judged(&traverse(-10.0, 10.0, 7.0), &sure, &cx(&[], 7.0));
     assert!(w.is_empty(), "{w:?}");
@@ -405,16 +319,9 @@ fn a_rapid_rim_into_a_turned_corner_stands() {
     let (cell, tip) = (0.375, 0.004);
     for inside in [0.05, 0.02] {
         let into = rapid(0.0, -10.0, 0.0, tip + inside * cell - 3.0, 8.0);
-        assert!(
-            judged(&into, &centre, &cx(&[], 8.0)).is_empty(),
-            "the centre grid hides the tip at {inside}"
-        );
+        assert!(judged(&into, &centre, &cx(&[], 8.0)).is_empty(), "the centre grid hides the tip at {inside}");
         let w = judged(&into, &sure, &cx(&[], 8.0));
-        assert_eq!(
-            w,
-            vec![Warning::RapidInStock { at: 0 }],
-            "rim {inside} cell inside"
-        );
+        assert_eq!(w, vec![Warning::RapidInStock { at: 0 }], "rim {inside} cell inside");
     }
     let short = rapid(0.0, -10.0, 0.0, -0.2 * cell - 3.0 - 2.0, 8.0);
     let w = judged(&short, &sure, &cx(&[], 8.0));
@@ -443,26 +350,12 @@ fn the_capsule_top_reads_one_standing_column_anywhere_on_the_segment() {
             }
         }
         let cols = Columns::of_grid(&d);
-        assert_eq!(
-            prior_capsule_top(&cols, (a, b), 1.0),
-            Some(9.0),
-            "column at {x}"
-        );
+        assert_eq!(prior_capsule_top(&cols, (a, b), 1.0), Some(9.0), "column at {x}");
         assert!(!prior_clear(&cols, (a, b), 1.0, 8.5, 1e-3));
         assert!(prior_clear(&cols, (a, b), 1.0, 9.0, 1e-3));
     }
     let air = faced(2.0, 30.0);
     let off = (Point2::new(40.0, 40.0), Point2::new(50.0, 40.0));
-    assert_eq!(
-        prior_capsule_top(&Columns::of_grid(&air), off, 1.0),
-        Some(f64::NEG_INFINITY)
-    );
-    assert_eq!(
-        prior_capsule_top(
-            &Columns::of_grid(&air),
-            (a, Point2::new(f64::NAN, 0.0)),
-            1.0
-        ),
-        None
-    );
+    assert_eq!(prior_capsule_top(&Columns::of_grid(&air), off, 1.0), Some(f64::NEG_INFINITY));
+    assert_eq!(prior_capsule_top(&Columns::of_grid(&air), (a, Point2::new(f64::NAN, 0.0)), 1.0), None);
 }

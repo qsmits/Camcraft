@@ -74,9 +74,7 @@ fn chamfer() -> ChamferParams {
 
 #[test]
 fn the_good_params_pass() {
-    assert!(
-        contour().validate().is_ok() && pocket().validate().is_ok() && chamfer().validate().is_ok()
-    );
+    assert!(contour().validate().is_ok() && pocket().validate().is_ok() && chamfer().validate().is_ok());
 }
 
 #[test]
@@ -87,11 +85,7 @@ fn a_clearance_below_the_top_names_clearance_z() {
     p.clearance_z = 5.0;
     let mut h = chamfer();
     h.clearance_z = 15.0;
-    for e in [
-        c.validate().unwrap_err(),
-        p.validate().unwrap_err(),
-        h.validate().unwrap_err(),
-    ] {
+    for e in [c.validate().unwrap_err(), p.validate().unwrap_err(), h.validate().unwrap_err()] {
         assert_eq!(e.field(), Some("Clearance Z"), "{e}");
     }
     assert_eq!(
@@ -109,16 +103,9 @@ fn a_retract_inside_the_material_names_retract_z() {
     p.retract_z = Some(5.0);
     let mut h = chamfer();
     h.retract_z = Some(15.0);
-    for e in [
-        c.validate().unwrap_err(),
-        p.validate().unwrap_err(),
-        h.validate().unwrap_err(),
-    ] {
+    for e in [c.validate().unwrap_err(), p.validate().unwrap_err(), h.validate().unwrap_err()] {
         assert_eq!(e.field(), Some("Retract Z"), "{e}");
-        assert!(
-            e.to_string()
-                .ends_with("retract plane sits inside the material")
-        );
+        assert!(e.to_string().ends_with("retract plane sits inside the material"));
     }
 }
 

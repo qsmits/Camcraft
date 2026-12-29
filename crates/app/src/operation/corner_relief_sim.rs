@@ -22,12 +22,7 @@ pub(crate) fn zones_for_op(world: &World, op: &Operation, op_name: &str) -> Vec<
         OpParams::Pocket { corner_relief, .. } | OpParams::Offset2D { corner_relief, .. } => {
             corner_relief.is_off()
         }
-        OpParams::Adaptive2D {
-            corner_relief,
-            method,
-            rest,
-            ..
-        } => {
+        OpParams::Adaptive2D { corner_relief, method, rest, .. } => {
             corner_relief.is_off()
                 || *method == crate::machining2d::AdaptiveMethod::Trochoidal
                 || rest.is_some()
@@ -103,28 +98,13 @@ pub(crate) fn zones_for_op(world: &World, op: &Operation, op_name: &str) -> Vec<
     let Ok(applied) = apply_area_full(base, area_ctx.as_ref()) else {
         return Vec::new();
     };
-    let (Ok(top_z), Ok(bottom_z)) = (
-        req_z(job.hs.top, "Top of Part Z"),
-        req_z(job.hs.bottom, "Bottom of Part Z"),
-    ) else {
+    let (Ok(top_z), Ok(bottom_z)) = (req_z(job.hs.top, "Top of Part Z"), req_z(job.hs.bottom, "Bottom of Part Z")) else {
         return Vec::new();
     };
     let (stock_to_leave, corner_relief) = match &job.params {
-        OpParams::Pocket {
-            stock_to_leave,
-            corner_relief,
-            ..
-        }
-        | OpParams::Adaptive2D {
-            stock_to_leave,
-            corner_relief,
-            ..
-        }
-        | OpParams::Offset2D {
-            stock_to_leave,
-            corner_relief,
-            ..
-        } => (*stock_to_leave, corner_relief),
+        OpParams::Pocket { stock_to_leave, corner_relief, .. }
+        | OpParams::Adaptive2D { stock_to_leave, corner_relief, .. }
+        | OpParams::Offset2D { stock_to_leave, corner_relief, .. } => (*stock_to_leave, corner_relief),
         _ => return Vec::new(),
     };
     let stock_footprint = job

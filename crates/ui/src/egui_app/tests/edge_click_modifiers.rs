@@ -22,13 +22,7 @@ const TOP: f64 = 10.0;
 /// chain; every other corner is square.
 fn outline() -> [[f64; 2]; 5] {
     let rise = 10.0 * 20.0_f64.to_radians().tan();
-    [
-        [X0, 0.0],
-        [X0 + 40.0, 0.0],
-        [X0 + 50.0, rise],
-        [X0 + 50.0, 40.0],
-        [X0, 40.0],
-    ]
+    [[X0, 0.0], [X0 + 40.0, 0.0], [X0 + 50.0, rise], [X0 + 50.0, 40.0], [X0, 40.0]]
 }
 
 fn prism() -> Mesh {
@@ -68,17 +62,10 @@ fn click(h: &mut Harness<'static, ShellUi>, p: egui::Pos2, m: Modifiers) {
     h.input_mut().events.push(Event::PointerMoved(p));
     h.run();
     for pressed in [true, false] {
-        h.input_mut().events.push(Event::PointerButton {
-            pos: p,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: m,
-        });
+        h.input_mut().events.push(Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: m });
         h.run();
     }
-    h.input_mut()
-        .events
-        .push(Event::ModifiersChanged(Modifiers::NONE));
+    h.input_mut().events.push(Event::ModifiersChanged(Modifiers::NONE));
     h.run_steps(2);
 }
 
@@ -90,14 +77,7 @@ fn click(h: &mut Harness<'static, ShellUi>, p: egui::Pos2, m: Modifiers) {
 fn double_click(h: &mut Harness<'static, ShellUi>, p: egui::Pos2) {
     click(h, p, Modifiers::NONE);
     let st = &mut h.state_mut().state;
-    crate::interact::pick_at(
-        st,
-        [p.x, p.y],
-        crate::interact::Mods {
-            double: true,
-            ..Default::default()
-        },
-    );
+    crate::interact::pick_at(st, [p.x, p.y], crate::interact::Mods { double: true, ..Default::default() });
     st.drain_actions();
     h.run_steps(2);
 }
@@ -109,12 +89,9 @@ fn harness_for(kind: Option<OpType>) -> (Harness<'static, ShellUi>, String) {
     let mut name = "Contour1".to_owned();
     {
         let st = &mut h.state_mut().state;
-        st.history
-            .execute(&st.world, ImportModel::from_mesh("prism", prism()));
+        st.history.execute(&st.world, ImportModel::from_mesh("prism", prism()));
         if let Some(kind) = kind {
-            let seed = model::find_by_name(&st.world, "Contour1")
-                .and_then(|e| model::operation_of(&st.world, &e))
-                .expect("seed op");
+            let seed = model::find_by_name(&st.world, "Contour1").and_then(|e| model::operation_of(&st.world, &e)).expect("seed op");
             name = "Op2".to_owned();
             st.pending.push_back(CommandKind::CreateOperation {
                 name: name.clone(),
@@ -130,10 +107,7 @@ fn harness_for(kind: Option<OpType>) -> (Harness<'static, ShellUi>, String) {
     let st = &mut h.state_mut().state;
     st.geo_pick = GeoPick::Edge;
     let cam = crate::viewport::Camera::frame([X0 + 30.0, 20.0, 5.0], 60.0).toward([0.0, 0.0, 1.0]);
-    st.cam = crate::viewport::Camera {
-        projection: crate::viewport::ProjectionMode::Orthographic,
-        ..cam
-    };
+    st.cam = crate::viewport::Camera { projection: crate::viewport::ProjectionMode::Orthographic, ..cam };
     h.run();
     (h, name)
 }
@@ -149,10 +123,7 @@ fn picks(h: &Harness<'static, ShellUi>, name: &str) -> Vec<GeoSel> {
 
 /// The edges (outline sides) a stored pick list covers on the prism's top rim.
 fn count_on(h: &Harness<'static, ShellUi>, name: &str) -> usize {
-    picks(h, name)
-        .iter()
-        .filter(|g| g.entity == "prism")
-        .count()
+    picks(h, name).iter().filter(|g| g.entity == "prism").count()
 }
 
 fn law(kind: Option<OpType>) {
@@ -161,54 +132,29 @@ fn law(kind: Option<OpType>) {
     let ab = side(h.state(), 0);
     click(&mut h, ab, Modifiers::NONE);
     let one = picks(&h, &name);
-    assert_eq!(
-        one.len(),
-        1,
-        "a plain click takes one edge: {one:?} / {}",
-        h.state().state.status
-    );
+    assert_eq!(one.len(), 1, "a plain click takes one edge: {one:?} / {}", h.state().state.status);
     let first = one[0].clone();
     // Ctrl+click on B-C adds exactly that edge.
     let bc = side(h.state(), 1);
     click(&mut h, bc, Modifiers::COMMAND);
     let two = picks(&h, &name);
-    assert_eq!(
-        two.len(),
-        2,
-        "Ctrl+click adds one edge: {two:?} / {} / {first:?}",
-        h.state().state.status
-    );
+    assert_eq!(two.len(), 2, "Ctrl+click adds one edge: {two:?} / {} / {first:?}", h.state().state.status);
     assert_eq!(two[0], first, "the first pick stays");
     // Ctrl+click on it again takes it back out.
     click(&mut h, bc, Modifiers::COMMAND);
     assert_eq!(picks(&h, &name), vec![first.clone()], "Ctrl+click toggles");
     // #7559: Shift+click adds and removes the same edge, as in SolidCraft.
     click(&mut h, bc, Modifiers::SHIFT);
-    assert_eq!(
-        picks(&h, &name).len(),
-        2,
-        "Shift+click adds one edge: {:?} / {}",
-        picks(&h, &name),
-        h.state().state.status
-    );
+    assert_eq!(picks(&h, &name).len(), 2, "Shift+click adds one edge: {:?} / {}", picks(&h, &name), h.state().state.status);
     click(&mut h, bc, Modifiers::SHIFT);
     assert_eq!(picks(&h, &name), vec![first.clone()], "Shift+click toggles");
     // #7559: a double-click on a rim edge takes the whole loop of the top face.
     let ed = side(h.state(), 3);
     double_click(&mut h, ed);
-    assert_eq!(
-        count_on(&h, &name),
-        5,
-        "a double-click takes the loop's five runs: {:?}",
-        picks(&h, &name)
-    );
+    assert_eq!(count_on(&h, &name), 5, "a double-click takes the loop's five runs: {:?}", picks(&h, &name));
     // A plain click replaces everything with that one edge.
     click(&mut h, ab, Modifiers::NONE);
-    assert_eq!(
-        picks(&h, &name),
-        vec![first],
-        "a plain click replaces the selection"
-    );
+    assert_eq!(picks(&h, &name), vec![first], "a plain click replaces the selection");
 }
 
 #[test]
@@ -234,35 +180,18 @@ fn hovering_a_selection_rows_remove_button_highlights_that_pick() {
     let at = h.get_by_label("×").rect().center();
     h.input_mut().events.push(Event::PointerMoved(at));
     h.run_steps(2);
-    assert_eq!(
-        h.state().state.geo_hover,
-        Some(want),
-        "the row's pick is the highlighted one"
-    );
+    assert_eq!(h.state().state.geo_hover, Some(want), "the row's pick is the highlighted one");
     let history = h.state().state.history.is_dirty();
     let away = super::anchors::chrome_point(&h, &[]);
     h.input_mut().events.push(Event::PointerMoved(away));
     h.run_steps(2);
-    assert_eq!(
-        h.state().state.geo_hover,
-        None,
-        "the highlight goes when the pointer leaves"
-    );
-    assert_eq!(
-        h.state().state.history.is_dirty(),
-        history,
-        "hover is not a command"
-    );
+    assert_eq!(h.state().state.geo_hover, None, "the highlight goes when the pointer leaves");
+    assert_eq!(h.state().state.history.is_dirty(), history, "hover is not a command");
 }
 
 /// The open boundary's picks in the page draft.
 fn open_picks(st: &crate::state::State) -> Vec<GeoSel> {
-    st.op_ui
-        .area
-        .open
-        .as_ref()
-        .map(|o| o.picks.clone())
-        .unwrap_or_default()
+    st.op_ui.area.open.as_ref().map(|o| o.picks.clone()).unwrap_or_default()
 }
 
 /// #1727: with the toolbar in Faces mode, an armed boundary row still takes
@@ -288,66 +217,27 @@ fn an_armed_boundary_row_takes_edges_in_faces_mode() {
     st.boundary_pick = Some(crate::state::BoundaryPick::Open);
     h.run_steps(2);
     let st = &mut h.state_mut().state;
-    let ctrl = crate::interact::Mods {
-        command: true,
-        ..Default::default()
-    };
+    let ctrl = crate::interact::Mods { command: true, ..Default::default() };
     crate::feature_click::click(st, [near.x, near.y], crate::interact::Mods::default());
     let one = open_picks(st);
-    assert_eq!(
-        one.len(),
-        1,
-        "a click takes one pick: {one:?} / {}",
-        st.status
-    );
-    assert!(
-        matches!(one[0].feature, operation::FeatureSel::Chain(_)),
-        "the pick is an edge, not the face: {one:?}"
-    );
+    assert_eq!(one.len(), 1, "a click takes one pick: {one:?} / {}", st.status);
+    assert!(matches!(one[0].feature, operation::FeatureSel::Chain(_)), "the pick is an edge, not the face: {one:?}");
     crate::feature_click::click(st, [far.x, far.y], ctrl);
     let two = open_picks(st);
-    assert_eq!(
-        two.len(),
-        2,
-        "Ctrl adds the far edge: {two:?} / {}",
-        st.status
-    );
-    assert!(
-        two.iter()
-            .all(|g| matches!(g.feature, operation::FeatureSel::Chain(_))),
-        "both picks are edges: {two:?}"
-    );
-    assert!(
-        st.status.contains("2 open chains"),
-        "the entry reads as two chains: {}",
-        st.status
-    );
+    assert_eq!(two.len(), 2, "Ctrl adds the far edge: {two:?} / {}", st.status);
+    assert!(two.iter().all(|g| matches!(g.feature, operation::FeatureSel::Chain(_))), "both picks are edges: {two:?}");
+    assert!(st.status.contains("2 open chains"), "the entry reads as two chains: {}", st.status);
     h.run_steps(2);
     let texts = super::structural::painted(&h);
-    assert!(
-        texts.iter().any(|(s, _)| s == "2 edges, 2 open chains"),
-        "the Boundary row renders the two-chain entry: {texts:?}"
-    );
-    assert_eq!(
-        h.state().state.geo_pick,
-        GeoPick::Face,
-        "boundary picking keeps Faces mode"
-    );
+    assert!(texts.iter().any(|(s, _)| s == "2 edges, 2 open chains"), "the Boundary row renders the two-chain entry: {texts:?}");
+    assert_eq!(h.state().state.geo_pick, GeoPick::Face, "boundary picking keeps Faces mode");
     let st = &mut h.state_mut().state;
     st.apply_operation_params(&name);
     st.drain_actions();
     let stored = |st: &crate::state::State| {
-        model::find_by_name(&st.world, &name)
-            .and_then(|e| model::operation_of(&st.world, &e))
-            .and_then(|o| o.area.open)
-            .map(|o| o.picks)
+        model::find_by_name(&st.world, &name).and_then(|e| model::operation_of(&st.world, &e)).and_then(|o| o.area.open).map(|o| o.picks)
     };
-    assert_eq!(
-        stored(st),
-        Some(two),
-        "Apply commits the two edges: {}",
-        st.status
-    );
+    assert_eq!(stored(st), Some(two), "Apply commits the two edges: {}", st.status);
     st.pending.push_back(CommandKind::Undo);
     st.drain_actions();
     assert_eq!(stored(st), None, "undo takes the boundary back out");

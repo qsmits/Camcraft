@@ -9,11 +9,7 @@ use crate::drilling::CrossHole;
 /// for each one left out. A mill has no turret to plunge a cross hole
 /// from, and Generate refuses a cross list there, so on a mill every
 /// radial hole goes to `skipped` and none to the op's `cross` list.
-pub(super) fn keep_reachable(
-    world: &World,
-    setup: Option<&str>,
-    radial: Vec<CrossHole>,
-) -> (Vec<CrossHole>, Vec<String>) {
+pub(super) fn keep_reachable(world: &World, setup: Option<&str>, radial: Vec<CrossHole>) -> (Vec<CrossHole>, Vec<String>) {
     if crate::machine::kind_of_setup(world, setup) != crate::machine::Kind::Mill {
         return (radial, Vec::new());
     }

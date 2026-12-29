@@ -32,12 +32,7 @@ pub(crate) struct Credit {
 /// kind does not compile until its author decides what it removes.
 pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
     use ToolKind as K;
-    let full = Credit {
-        radius: tool.diameter * 0.5,
-        lift: 0.0,
-        flat_bottom: tool.is_flat_drill(),
-        corner: None,
-    };
+    let full = Credit { radius: tool.diameter * 0.5, lift: 0.0, flat_bottom: tool.is_flat_drill(), corner: None };
     match tool.kind {
         // A probe cuts nothing (#108). A torch (#670) and a wire cut a kerf, and a sinker electrode (#541)
         // burns a box, that no disc mask models.
@@ -49,28 +44,21 @@ pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
         K::CenterDrill | K::FormMill => None,
         // The cutting face stands one pilot length above the tip. The pilot does not cut: it runs in a bore
         // that an earlier operation made (`operation::bore_ahead`), and that bore keeps its own credit.
-        K::Counterbore => Some(camcraft_tools::hole_kinds::pilot(tool).map_or(
-            full,
-            |(_, lift)| Credit {
-                lift,
-                flat_bottom: true,
-                ..full
-            },
-        )),
+        K::Counterbore => Some(camcraft_tools::hole_kinds::pilot(tool).map_or(full, |(_, lift)| Credit {
+            lift,
+            flat_bottom: true,
+            ..full
+        })),
         // The full diameter starts above the lead chamfer.
-        K::Reamer => Some(
-            camcraft_tools::hole_kinds::lead(tool).map_or(full, |(_, lift)| Credit {
-                lift,
-                flat_bottom: true,
-                ..full
-            }),
-        ),
+        K::Reamer => Some(camcraft_tools::hole_kinds::lead(tool).map_or(full, |(_, lift)| Credit {
+            lift,
+            flat_bottom: true,
+            ..full
+        })),
         // The crests of the thread stand: the sure column is the thread's core, as the stock simulation
         // sweeps it (#266, #985).
         K::Tap | K::ThreadMill | K::ThreadMillSingle => {
-            crate::operation::thread_op::sim_radius(tool, params)
-                .ok()
-                .map(|radius| Credit { radius, ..full })
+            crate::operation::thread_op::sim_radius(tool, params).ok().map(|radius| Credit { radius, ..full })
         }
         // A boring bar in an axial cycle (a Drill or Bore operation) cuts to its programmed bottom with its
         // nose: the floor stands rounded by the nose radius at the wall (#7452). Only a turning operation
@@ -83,34 +71,20 @@ pub(crate) fn of(tool: &Tool, params: &OpParams) -> Option<Credit> {
             let corner = (nose > 0.0).then_some(nose);
             Some(Credit { corner, ..full })
         }
-        K::EndMill
-        | K::BallNose
-        | K::BullNose
-        | K::Taper
-        | K::Drill
-        | K::SpotDrill
-        | K::Bore
-        | K::Turning
-        | K::Groove
-        | K::Thread
-        | K::Form
-        | K::Waterjet
-        | K::Laser => Some(full),
+        K::EndMill | K::BallNose | K::BullNose | K::Taper | K::Drill | K::SpotDrill | K::Bore | K::Turning | K::Groove
+        | K::Thread | K::Form | K::Waterjet | K::Laser => Some(full),
     }
 }
 
 /// The cot of the half point angle of a pointed `tool` (a drill, a spot drill or a taper with its own
 /// `tip_angle` in (0, 180)); `None` for any other tool or a point it does not state.
 pub(crate) fn point_cot(tool: &Tool) -> Option<f64> {
-    matches!(
-        tool.kind,
-        ToolKind::Taper | ToolKind::Drill | ToolKind::SpotDrill
-    )
-    .then_some(tool.tip_angle)
-    .filter(|a| a.is_finite() && *a > 0.0 && *a < 180.0)
-    .map(|a| (a.to_radians() * 0.5).tan())
-    .filter(|x| x.is_finite() && *x > 0.0)
-    .map(|x| 1.0 / x)
+    matches!(tool.kind, ToolKind::Taper | ToolKind::Drill | ToolKind::SpotDrill)
+        .then_some(tool.tip_angle)
+        .filter(|a| a.is_finite() && *a > 0.0 && *a < 180.0)
+        .map(|a| (a.to_radians() * 0.5).tan())
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .map(|x| 1.0 / x)
 }
 
 /// `moves` with the tip raised by `lift` along each move's tool axis: the path of the credited column.
@@ -129,8 +103,8 @@ pub(super) fn raised(moves: &[Move], lift: f64) -> Cow<'_, [Move]> {
 }
 
 #[cfg(test)]
-#[path = "bore_nose_tests.rs"]
-mod bore_nose_tests;
-#[cfg(test)]
 #[path = "credit_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "bore_nose_tests.rs"]
+mod bore_nose_tests;

@@ -34,24 +34,11 @@ use vault_helix::{first_on_orbit, one_turn_more, over_a_steeper_turn, ring_desce
 /// orbit no level above flew, and a crossing it makes refuses the op. Over a
 /// steeper last turn it drops one stepdown a turn (`over_a_steeper_turn`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn push_lifted(
-    b: &mut PathBuilder,
-    arm: Entry3D,
-    zig: bool,
-    l: &Lvl,
-    leg: Point2,
-    lv: &LevelWalk,
-    tz: f64,
-    m: &Motion,
-) -> Cuts {
+pub(super) fn push_lifted(b: &mut PathBuilder, arm: Entry3D, zig: bool, l: &Lvl, leg: Point2, lv: &LevelWalk, tz: f64, m: &Motion) -> Cuts {
     let mut from = lifted_from(lv.prev_z, tz, m.links.approach.plunge_height);
     let mut d = plan(arm, zig, l, leg, lv.z, from, m);
     // A vault ring, by its stepdown.
-    let vault = if let Cert::RingDisk { stepdown, .. } = l.cen {
-        Some(*stepdown)
-    } else {
-        None
-    };
+    let vault = if let Cert::RingDisk { stepdown, .. } = l.cen { Some(*stepdown) } else { None };
     if let Some(stepdown) = vault {
         if first_on_orbit(b.moves(), &d, lv.z) {
             // `from` moves too: with plunge height 0 this start is the only
@@ -67,11 +54,7 @@ pub(super) fn push_lifted(
         return push(b, &d, l, lv.z, tz, m);
     }
     let clears = |b: &PathBuilder, d: &Descent| {
-        if vault.is_some() {
-            ring_descent_clear(b, d, l, lv.z, tz, m)
-        } else {
-            moves_clear(b, d, l, lv.z, tz, m)
-        }
+        if vault.is_some() { ring_descent_clear(b, d, l, lv.z, tz, m) } else { moves_clear(b, d, l, lv.z, tz, m) }
     };
     let clear = clears(b, &d);
     if clear && stand_down(&d) == StandDown::None {
@@ -95,14 +78,7 @@ pub(super) fn push_lifted(
     }
     let n0 = b.moves_len();
     let mut fed = b.clone();
-    feed_to_floor(
-        &mut fed,
-        start(&d0, l, leg, m),
-        tz,
-        from,
-        lv.prev_z,
-        m.links.approach.plunge(m.plunge_feed),
-    );
+    feed_to_floor(&mut fed, start(&d0, l, leg, m), tz, from, lv.prev_z, m.links.approach.plunge(m.plunge_feed));
     let cuts = push(&mut fed, &d0, l, lv.z, lv.prev_z, m);
     if rapids_under(&fed, n0, from) {
         // The floor plan re-routed (a helix that crosses, say) and would

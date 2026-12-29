@@ -46,18 +46,11 @@ fn tool() -> ToolGeom {
 /// The part: a 20 x 20 block, top at 0, the contour's selection its
 /// outline.
 fn block() -> Vec<Triangle> {
-    cube(Point3::new(0.0, 0.0, -10.0), Point3::new(20.0, 20.0, 0.0))
-        .facets
-        .to_vec()
+    cube(Point3::new(0.0, 0.0, -10.0), Point3::new(20.0, 20.0, 0.0)).facets.to_vec()
 }
 
 fn outline() -> Region {
-    let pts = vec![
-        Point2::new(0.0, 0.0),
-        Point2::new(20.0, 0.0),
-        Point2::new(20.0, 20.0),
-        Point2::new(0.0, 20.0),
-    ];
+    let pts = vec![Point2::new(0.0, 0.0), Point2::new(20.0, 0.0), Point2::new(20.0, 20.0), Point2::new(0.0, 20.0)];
     Region::new(vec![Loop::new(pts).expect("square")]).expect("region")
 }
 
@@ -93,47 +86,28 @@ fn judge_in(t: &Toolpath, model: Option<&[Triangle]>, region: &Region) -> Vec<Wa
 /// then along y = 24: `corner` is the move that turns it.
 fn contour(corner: Move) -> Toolpath {
     let moves = vec![
-        Move::new(
-            MoveKind::Plunge,
-            Point3::new(24.0, 10.0, 5.0),
-            p(24.0, 10.0),
-            Some(100.0),
-        ),
+        Move::new(MoveKind::Plunge, Point3::new(24.0, 10.0, 5.0), p(24.0, 10.0), Some(100.0)),
         Move::new(MoveKind::Feed, p(24.0, 10.0), p(24.0, 20.0), Some(500.0)),
         corner,
         Move::new(MoveKind::Feed, p(20.0, 24.0), p(10.0, 24.0), Some(500.0)),
     ];
-    Toolpath {
-        moves,
-        ..Toolpath::default()
-    }
+    Toolpath { moves, ..Toolpath::default() }
 }
 
 fn chorded() -> Toolpath {
     // Both ends exactly R off the corner; the chord's middle stands
     // 2.83 off it - 1.17 mm into the wall.
-    contour(Move::new(
-        MoveKind::Feed,
-        p(24.0, 20.0),
-        p(20.0, 24.0),
-        Some(500.0),
-    ))
+    contour(Move::new(MoveKind::Feed, p(24.0, 20.0), p(20.0, 24.0), Some(500.0)))
 }
 
 fn arced() -> Toolpath {
-    contour(
-        Move::new(MoveKind::Feed, p(24.0, 20.0), p(20.0, 24.0), Some(500.0))
-            .with_arc(Point2::new(20.0, 20.0), true),
-    )
+    contour(Move::new(MoveKind::Feed, p(24.0, 20.0), p(20.0, 24.0), Some(500.0)).with_arc(Point2::new(20.0, 20.0), true))
 }
 
 #[test]
 fn a_contour_g1_chorded_across_a_convex_wall_corner_is_a_gouge_at_that_move() {
     let part = block();
-    assert_eq!(
-        judge(&chorded(), Some(&part)),
-        vec![Warning::Gouge { at: 2 }]
-    );
+    assert_eq!(judge(&chorded(), Some(&part)), vec![Warning::Gouge { at: 2 }]);
     // The 2.5-D reading (no mesh): the outline's edges are the walls.
     assert_eq!(judge(&chorded(), None), vec![Warning::Gouge { at: 2 }]);
 }
@@ -148,34 +122,17 @@ fn the_same_contour_rounding_the_corner_on_a_true_arc_is_clean() {
 /// The outline as the stock's was read (#1659): the 20 x 20 square with
 /// extra vertices on its straight sides, two of them on the line y 16.
 fn outline_with_side_vertices() -> Region {
-    let pts = [
-        (20.0, 0.0),
-        (20.0, 16.0),
-        (20.0, 20.0),
-        (8.0, 20.0),
-        (0.0, 20.0),
-        (0.0, 16.0),
-        (0.0, 0.0),
-        (8.0, 0.0),
-    ];
+    let pts = [(20.0, 0.0), (20.0, 16.0), (20.0, 20.0), (8.0, 20.0), (0.0, 20.0), (0.0, 16.0), (0.0, 0.0), (8.0, 0.0)];
     let pts = pts.iter().map(|&(x, y)| Point2::new(x, y)).collect();
     Region::new(vec![Loop::new(pts).expect("square")]).expect("region")
 }
 
 fn one_feed(from: Point3, to: Point3) -> Toolpath {
     let moves = vec![
-        Move::new(
-            MoveKind::Plunge,
-            Point3::new(from.x, from.y, 5.0),
-            from,
-            Some(100.0),
-        ),
+        Move::new(MoveKind::Plunge, Point3::new(from.x, from.y, 5.0), from, Some(100.0)),
         Move::new(MoveKind::Feed, from, to, Some(500.0)),
     ];
-    Toolpath {
-        moves,
-        ..Toolpath::default()
-    }
+    Toolpath { moves, ..Toolpath::default() }
 }
 
 #[test]
@@ -203,16 +160,11 @@ fn a_move_inside_or_only_touching_a_vertex_still_answers_to_the_walls() {
     // neighbours on one side of the move: a touch, not a crossing - the
     // centre on the wall.
     let touch = one_feed(p(16.0, 24.0), p(24.0, 16.0));
-    assert_eq!(
-        judge_in(&touch, None, &region),
-        vec![Warning::Gouge { at: 1 }]
-    );
+    assert_eq!(judge_in(&touch, None, &region), vec![Warning::Gouge { at: 1 }]);
 }
 
 fn box_at(x0: f64, y0: f64, z0: f64, x1: f64, y1: f64, z1: f64) -> Vec<Triangle> {
-    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1))
-        .facets
-        .to_vec()
+    cube(Point3::new(x0, y0, z0), Point3::new(x1, y1, z1)).facets.to_vec()
 }
 
 fn rect_loop(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
@@ -242,33 +194,13 @@ fn a_move_ending_near_an_open_outer_rim_with_a_model_is_clean() {
     // so the plane section at z 10 is non-empty.
     let mut part = box_at(-20.0, -30.0, 0.0, 20.0, 30.0, 10.0);
     part.extend(box_at(5.0, -10.0, 10.0, 15.0, 10.0, 15.0));
-    let region = Region::new(vec![
-        rect_loop(-20.0, -30.0, 20.0, 30.0),
-        circle_loop(-12.0, 0.0, 3.0, 32),
-    ])
-    .expect("region");
-    let geom = ToolGeom {
-        radius: 5.0,
-        ..tool()
-    };
+    let region = Region::new(vec![rect_loop(-20.0, -30.0, 20.0, 30.0), circle_loop(-12.0, 0.0, 3.0, 32)]).expect("region");
+    let geom = ToolGeom { radius: 5.0, ..tool() };
     let moves = vec![
-        Move::new(
-            MoveKind::Plunge,
-            Point3::new(-18.227, -5.0, 30.0),
-            Point3::new(-18.227, -5.0, 10.0),
-            Some(100.0),
-        ),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(-25.0, -5.0, 10.0),
-            Point3::new(-18.227, -5.0, 10.0),
-            Some(500.0),
-        ),
+        Move::new(MoveKind::Plunge, Point3::new(-18.227, -5.0, 30.0), Point3::new(-18.227, -5.0, 10.0), Some(100.0)),
+        Move::new(MoveKind::Feed, Point3::new(-25.0, -5.0, 10.0), Point3::new(-18.227, -5.0, 10.0), Some(500.0)),
     ];
-    let path = Toolpath {
-        moves,
-        ..Toolpath::default()
-    };
+    let path = Toolpath { moves, ..Toolpath::default() };
     let warns = verify(
         &path,
         &VerifyContext {
@@ -283,11 +215,7 @@ fn a_move_ending_near_an_open_outer_rim_with_a_model_is_clean() {
             ..Default::default()
         },
     );
-    assert_eq!(
-        warns,
-        Vec::new(),
-        "open outer rim at z 10 must not convict: {warns:?}"
-    );
+    assert_eq!(warns, Vec::new(), "open outer rim at z 10 must not convict: {warns:?}");
 }
 
 #[test]
@@ -296,30 +224,14 @@ fn a_move_within_a_tool_radius_of_a_wall_below_the_model_top_is_a_gouge() {
     let mut part = box_at(-20.0, -30.0, 0.0, 20.0, 30.0, 10.0);
     part.extend(box_at(5.0, -10.0, 10.0, 15.0, 10.0, 15.0));
     let region = Region::new(vec![rect_loop(-20.0, -30.0, 20.0, 30.0)]).expect("region");
-    let geom = ToolGeom {
-        radius: 5.0,
-        ..tool()
-    };
+    let geom = ToolGeom { radius: 5.0, ..tool() };
     // At z 8 (below the z 10 wall top, which is below model top z 15),
     // x = -24 is 4 mm off the x = -20 wall (< 5 - 0.01).
     let wall_moves = vec![
-        Move::new(
-            MoveKind::Plunge,
-            Point3::new(-24.0, -10.0, 30.0),
-            Point3::new(-24.0, -10.0, 8.0),
-            Some(100.0),
-        ),
-        Move::new(
-            MoveKind::Feed,
-            Point3::new(-24.0, -10.0, 8.0),
-            Point3::new(-24.0, 10.0, 8.0),
-            Some(500.0),
-        ),
+        Move::new(MoveKind::Plunge, Point3::new(-24.0, -10.0, 30.0), Point3::new(-24.0, -10.0, 8.0), Some(100.0)),
+        Move::new(MoveKind::Feed, Point3::new(-24.0, -10.0, 8.0), Point3::new(-24.0, 10.0, 8.0), Some(500.0)),
     ];
-    let path = Toolpath {
-        moves: wall_moves,
-        ..Toolpath::default()
-    };
+    let path = Toolpath { moves: wall_moves, ..Toolpath::default() };
     let warns = verify(
         &path,
         &VerifyContext {
@@ -334,9 +246,5 @@ fn a_move_within_a_tool_radius_of_a_wall_below_the_model_top_is_a_gouge() {
             ..Default::default()
         },
     );
-    assert_eq!(
-        warns,
-        vec![Warning::Gouge { at: 0 }, Warning::Gouge { at: 1 }],
-        "wall below model top must still convict: {warns:?}"
-    );
+    assert_eq!(warns, vec![Warning::Gouge { at: 0 }, Warning::Gouge { at: 1 }], "wall below model top must still convict: {warns:?}");
 }

@@ -20,9 +20,7 @@ use std::sync::Arc;
 use flecs_ecs::prelude::World;
 
 use crate::geo2d::Point2;
-use crate::geometry::sketch_chains::{
-    ChainError, ChainId, LeftOut, OutlineFault, Unsure, outline_faults,
-};
+use crate::geometry::sketch_chains::{outline_faults, ChainError, ChainId, LeftOut, OutlineFault, Unsure};
 use crate::machining2d::{GenError, Side};
 use crate::script::dxf::unit_word;
 use crate::sketch_data::SketchData;
@@ -46,9 +44,7 @@ impl<'a> Cut<'a> {
     fn of(params: &'a OpParams) -> Option<Self> {
         match params {
             OpParams::PlasmaProfile(_) => Some(Self::Plasma),
-            OpParams::Contour {
-                chain_overrides, ..
-            } => Some(Self::Contour(chain_overrides)),
+            OpParams::Contour { chain_overrides, .. } => Some(Self::Contour(chain_overrides)),
             OpParams::LaserProfile(_) => Some(Self::Laser),
             OpParams::Chamfer2D { .. } => Some(Self::Chamfer),
             _ => None,
@@ -72,39 +68,20 @@ impl<'a> Cut<'a> {
             OutlineFault::Open { .. } if matches!(self, Self::Chamfer) => return None,
             OutlineFault::Open { layer, chain, .. } => (layer, Some(*chain)),
         };
-        let left_out = matches!(
-            fault,
-            OutlineFault::Open {
-                left_out: Some(_),
-                ..
-            }
-        );
+        let left_out = matches!(fault, OutlineFault::Open { left_out: Some(_), .. });
         if let (Self::Contour(rows), Some(id), false) = (self, chain, left_out)
-            && rows.iter().any(|o| {
-                o.entity == name
-                    && o.chain == id
-                    && matches!(o.side, Some(ChainSide::Left | ChainSide::Right))
-            })
+            && rows.iter().any(|o| o.entity == name && o.chain == id && matches!(o.side, Some(ChainSide::Left | ChainSide::Right)))
         {
             return None;
         }
         let SrcRef::Selection(items) = src else {
             return matches!(src, SrcRef::Entity(_)).then_some(How::Drawing);
         };
-        let of_profile = || {
-            items
-                .iter()
-                .filter(|g| g.entity == name)
-                .map(|g| &g.feature)
-        };
-        if chain.is_some_and(|id| {
-            of_profile().any(|f| matches!(f, FeatureSel::SketchChain(c) if *c == id))
-        }) {
+        let of_profile = || items.iter().filter(|g| g.entity == name).map(|g| &g.feature);
+        if chain.is_some_and(|id| of_profile().any(|f| matches!(f, FeatureSel::SketchChain(c) if *c == id))) {
             return left_out.then_some(How::Picked);
         }
-        of_profile()
-            .any(|f| matches!(f, FeatureSel::SketchLayer(l) if l == layer))
-            .then_some(How::Drawing)
+        of_profile().any(|f| matches!(f, FeatureSel::SketchLayer(l) if l == layer)).then_some(How::Drawing)
     }
 }
 
@@ -123,11 +100,7 @@ enum How {
 pub(super) fn stamp_salt(world: &World, src: &SrcRef, params: &OpParams, h: &mut DefaultHasher) {
     let Some(cut) = Cut::of(params) else { return };
     if refuse_broken_outline(world, src, cut).is_err() {
-        let salt: &[u8] = if matches!(cut, Cut::Plasma) {
-            b"plasma-broken-outline-9556"
-        } else {
-            b"dxf-broken-outline-9574"
-        };
+        let salt: &[u8] = if matches!(cut, Cut::Plasma) { b"plasma-broken-outline-9556" } else { b"dxf-broken-outline-9574" };
         h.write(salt);
     }
     if has_unsure_side(world, src, params) {
@@ -143,14 +116,8 @@ pub(super) fn refuse_broken_outline(world: &World, src: &SrcRef, cut: Cut) -> Re
         };
         let data = &sketch.data;
         let faults = outline_faults(data.primitives(), data.chains(), data.join_tolerance())
-            .map_err(|e| {
-                GenError::Invalid(format!(
-                    "DXF profile '{name}' cannot be checked for broken outlines: {e}"
-                ))
-            })?;
-        let mut taken = faults
-            .iter()
-            .filter_map(|f| Some((f, cut.takes(src, &name, f)?)));
+            .map_err(|e| GenError::Invalid(format!("DXF profile '{name}' cannot be checked for broken outlines: {e}")))?;
+        let mut taken = faults.iter().filter_map(|f| Some((f, cut.takes(src, &name, f)?)));
         let Some((fault, how)) = taken.next() else {
             continue;
         };
@@ -171,11 +138,7 @@ pub(super) fn open_ends(world: &World, name: &str, id: ChainId) -> Option<String
     let data = &sketch.data;
     let faults = outline_faults(data.primitives(), data.chains(), data.join_tolerance()).ok()?;
     faults.iter().find_map(|fault| match fault {
-        OutlineFault::Open {
-            chain,
-            layer,
-            left_out,
-        } if *chain == id => {
+        OutlineFault::Open { chain, layer, left_out } if *chain == id => {
             let gap = Place::of(data).gap(data, id, *left_out);
             Some(format!("On layer '{layer}' of DXF profile '{name}', {gap}"))
         }
@@ -185,8 +148,7 @@ pub(super) fn open_ends(world: &World, name: &str, id: ChainId) -> Option<String
 
 /// What to do about an unsure side, for an operation with a side on each chain.
 /// 2D Chamfer has one side only and changes this text.
-pub(super) const SIDE_WAY_OUT: &str =
-    "repair the outline in the drawing, or set a per-chain side override";
+pub(super) const SIDE_WAY_OUT: &str = "repair the outline in the drawing, or set a per-chain side override";
 
 /// Asks for each chain if its Auto side is sure. It keeps the last drawing, so
 /// a walk of a profile looks it up one time.
@@ -212,11 +174,7 @@ pub(crate) fn unsure_role(data: &SketchData, id: ChainId) -> Option<String> {
     Some(match data.unsure_roles().of(id)? {
         Unsure::Inside { layer, at } => {
             let place = Place::of(data);
-            format!(
-                "it stands in a broken outline on layer '{layer}', at {} (drawing coordinates, {})",
-                place.at(at),
-                place.unit
-            )
+            format!("it stands in a broken outline on layer '{layer}', at {} (drawing coordinates, {})", place.at(at), place.unit)
         }
         Unsure::Unread(e) => format!("the drawing cannot be checked for broken outlines: {e}"),
     })
@@ -226,31 +184,18 @@ pub(crate) fn unsure_role(data: &SketchData, id: ChainId) -> Option<String> {
 fn has_unsure_side(world: &World, src: &SrcRef, params: &OpParams) -> bool {
     let rows: &[ChainOverride] = match params {
         OpParams::PlasmaProfile(op) => &op.chain_overrides,
-        OpParams::Contour {
-            side: Side::Auto,
-            chain_overrides,
-            ..
-        } => chain_overrides,
-        OpParams::Chamfer2D {
-            side: Side::Auto, ..
-        } => &[],
+        OpParams::Contour { side: Side::Auto, chain_overrides, .. } => chain_overrides,
+        OpParams::Chamfer2D { side: Side::Auto, .. } => &[],
         _ => return false,
     };
-    let any = |name: &String| {
-        crate::sketch::find(world, name).is_some_and(|(_, s)| !s.data.unsure_roles().is_empty())
-    };
-    if !crate::sketch_model::source_profiles(world, src)
-        .iter()
-        .any(any)
-    {
+    let any = |name: &String| crate::sketch::find(world, name).is_some_and(|(_, s)| !s.data.unsure_roles().is_empty());
+    if !crate::sketch_model::source_profiles(world, src).iter().any(any) {
         return false;
     }
     let (mut sides, mut found) = (AutoSides::default(), false);
     let _ = super::contour_sketch_pick::visit_src_chains(world, src, |name, _, chain, _| {
         found |= chain.is_closed()
-            && !rows
-                .iter()
-                .any(|o| o.entity == name && o.chain == chain.id() && o.side.is_some())
+            && !rows.iter().any(|o| o.entity == name && o.chain == chain.id() && o.side.is_some())
             && sides.unsure(world, name, chain.id()).is_some();
         Ok(())
     });
@@ -272,12 +217,7 @@ impl Place {
         let mm = unit.millimeters_per_unit();
         // About a micron in each unit: 3 decimals of a millimetre, 4 of an inch.
         let decimals = (mm.log10().round() + 3.0).clamp(0.0, 9.0) as usize;
-        Self {
-            unit: unit_word(unit),
-            mm,
-            decimals,
-            tolerance: data.join_tolerance(),
-        }
+        Self { unit: unit_word(unit), mm, decimals, tolerance: data.join_tolerance() }
     }
 
     fn number(&self, mm: f64) -> String {
@@ -295,56 +235,27 @@ impl Place {
 
     /// Two points of the drawing, with its unit.
     fn span(&self, from: Point2, to: Point2) -> String {
-        format!(
-            "from {} to {} (drawing coordinates, {})",
-            self.at(from),
-            self.at(to),
-            self.unit
-        )
+        format!("from {} to {} (drawing coordinates, {})", self.at(from), self.at(to), self.unit)
     }
 
     fn pieces(&self, n: usize) -> String {
-        let (word, are) = if n == 1 {
-            ("piece", "is")
-        } else {
-            ("pieces", "are")
-        };
-        format!(
-            "Import left out {n} {word} there that {are} shorter than the join tolerance ({:.3} mm)",
-            self.tolerance
-        )
+        let (word, are) = if n == 1 { ("piece", "is") } else { ("pieces", "are") };
+        format!("Import left out {n} {word} there that {are} shorter than the join tolerance ({:.3} mm)", self.tolerance)
     }
 
     /// Where the open chain `id` is open: at the pieces that import left out,
     /// else at the nearest other end.
     fn gap(&self, data: &SketchData, id: ChainId, left_out: Option<LeftOut>) -> String {
         let between = left_out.filter(|l| l.between);
-        let Some((from, to)) = between
-            .map(|l| (l.from, l.to))
-            .or_else(|| data.chains().gap_of(id))
-        else {
+        let Some((from, to)) = between.map(|l| (l.from, l.to)).or_else(|| data.chains().gap_of(id)) else {
             return "it is open.".to_owned();
         };
         let gap = (from.x - to.x).hypot(from.y - to.y);
-        let left_out = between
-            .map(|l| format!(" {}.", self.pieces(l.pieces)))
-            .unwrap_or_default();
-        format!(
-            "it is open {}, a gap of {} {} ({gap:.3} mm).{left_out}",
-            self.span(from, to),
-            self.number(gap),
-            self.unit
-        )
+        let left_out = between.map(|l| format!(" {}.", self.pieces(l.pieces))).unwrap_or_default();
+        format!("it is open {}, a gap of {} {} ({gap:.3} mm).{left_out}", self.span(from, to), self.number(gap), self.unit)
     }
 
-    fn text(
-        &self,
-        data: &SketchData,
-        name: &str,
-        fault: &OutlineFault,
-        how: How,
-        cut: Cut,
-    ) -> String {
+    fn text(&self, data: &SketchData, name: &str, fault: &OutlineFault, how: How, cut: Cut) -> String {
         match fault {
             OutlineFault::Lost { layer, at, error } => format!(
                 "DXF profile '{name}' has an outline on layer '{layer}' that cannot be cut, and the program would leave it out: \
@@ -353,21 +264,13 @@ impl Place {
                 self.unit,
                 why(error)
             ),
-            OutlineFault::Open {
-                layer,
-                left_out: Some(l),
-                ..
-            } if how == How::Picked && !l.between => format!(
+            OutlineFault::Open { layer, left_out: Some(l), .. } if how == How::Picked && !l.between => format!(
                 "DXF profile '{name}' has an open run on layer '{layer}' that lost a part at its end, {}. {}, and the program \
                  would leave that part out. Draw that part as one line, or delete these pieces.",
                 self.span(l.from, l.to),
                 self.pieces(l.pieces)
             ),
-            OutlineFault::Open {
-                chain,
-                layer,
-                left_out,
-            } => {
+            OutlineFault::Open { chain, layer, left_out } => {
                 let way_out = match (how, cut) {
                     (How::Picked, _) => "",
                     (How::Drawing, _) if left_out.is_some() => "",
@@ -390,14 +293,10 @@ impl Place {
 /// What stands at the place of lost geometry.
 fn why(error: &ChainError) -> String {
     match error {
-        ChainError::Branch { degree, .. } => {
-            format!("{degree} curve ends meet, and an outline cannot branch")
-        }
+        ChainError::Branch { degree, .. } => format!("{degree} curve ends meet, and an outline cannot branch"),
         ChainError::SelfCrossing { .. } => "the outline crosses or touches itself".to_owned(),
         ChainError::ZeroArea => "the outline encloses no area".to_owned(),
-        ChainError::DegenerateSegment { .. } => {
-            "all the pieces are shorter than the join tolerance".to_owned()
-        }
+        ChainError::DegenerateSegment { .. } => "all the pieces are shorter than the join tolerance".to_owned(),
         other => other.to_string(),
     }
 }
@@ -408,59 +307,31 @@ mod tests {
     //! operation that reads no unsure side must get none, or its good program reads Stale.
     use super::*;
     use crate::commands::{Command, DxfOptions, ImportDxf, SetStock};
-    use crate::operation::{GeoSel, OpType, seed_params};
+    use crate::operation::{seed_params, GeoSel, OpType};
     use crate::schema::Location;
     use crate::stock::StockShape;
 
     #[test]
     fn a_stated_side_has_no_entry_for_an_unsure_side() {
         let world = crate::world::new_world();
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 200.0,
-                dy: 200.0,
-                dz: 10.0,
-            },
-            Location::default(),
-        )
-        .expect("stock")
-        .apply(&world);
+        SetStock::new(&world, StockShape::Box { dx: 200.0, dy: 200.0, dz: 10.0 }, Location::default()).expect("stock").apply(&world);
         // A ring that is open at the top, and a hole in it.
         let dxf = b"0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nARC\n8\nouter\n10\n50\n20\n50\n40\n40\n50\n100\n51\n80\n\
                     0\nCIRCLE\n8\nholes\n10\n50\n20\n50\n40\n10\n0\nENDSEC\n0\nEOF\n";
-        ImportDxf::from_bytes(&world, None, "ring.dxf", dxf, &DxfOptions::default())
-            .expect("dxf")
-            .apply(&world);
+        ImportDxf::from_bytes(&world, None, "ring.dxf", dxf, &DxfOptions::default()).expect("dxf").apply(&world);
         let (_, sketch) = crate::sketch::find(&world, "ring").expect("the profile");
         let id = sketch.data.chains().closed[0].id;
-        let src = SrcRef::Selection(vec![GeoSel {
-            entity: "ring".into(),
-            feature: FeatureSel::SketchLayer("holes".into()),
-        }]);
-        let row = |side| {
-            vec![ChainOverride {
-                entity: "ring".into(),
-                chain: id,
-                side,
-                reverse: false,
-            }]
-        };
+        let src = SrcRef::Selection(vec![GeoSel { entity: "ring".into(), feature: FeatureSel::SketchLayer("holes".into()) }]);
+        let row = |side| vec![ChainOverride { entity: "ring".into(), chain: id, side, reverse: false }];
         let contour = |rows: Vec<ChainOverride>| {
             let mut params = seed_params(OpType::Contour.ordinal());
-            if let OpParams::Contour {
-                chain_overrides, ..
-            } = &mut params
-            {
+            if let OpParams::Contour { chain_overrides, .. } = &mut params {
                 *chain_overrides = rows;
             }
             params
         };
         for rows in [Vec::new(), row(None)] {
-            assert!(
-                has_unsure_side(&world, &src, &contour(rows)),
-                "the hole reads its Auto side"
-            );
+            assert!(has_unsure_side(&world, &src, &contour(rows)), "the hole reads its Auto side");
         }
         let stated = contour(row(Some(ChainSide::Inside)));
         assert!(!has_unsure_side(&world, &src, &stated));
@@ -469,10 +340,6 @@ mod tests {
             stamp_salt(&world, &src, params, &mut h);
             h.finish()
         };
-        assert_eq!(
-            digest(&stated),
-            DefaultHasher::new().finish(),
-            "no entry at all"
-        );
+        assert_eq!(digest(&stated), DefaultHasher::new().finish(), "no entry at all");
     }
 }

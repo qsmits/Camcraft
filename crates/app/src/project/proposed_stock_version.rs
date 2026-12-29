@@ -21,28 +21,19 @@ const _: () = assert!(
 /// The newer of `prev` and this step: the last link of
 /// `NEWEST_PROJECT_VERSION` (`file.rs`).
 pub(super) const fn newest_with(prev: u32) -> u32 {
-    if PROPOSED_STOCK_PROJECT_VERSION > prev {
-        PROPOSED_STOCK_PROJECT_VERSION
-    } else {
-        prev
-    }
+    if PROPOSED_STOCK_PROJECT_VERSION > prev { PROPOSED_STOCK_PROJECT_VERSION } else { prev }
 }
 
 /// The version a save writes: `below` (the version of every other step), or
 /// this step when a stock is a proposal.
 pub(super) fn written(below: u32, holds_proposal: bool) -> u32 {
-    if holds_proposal {
-        below.max(PROPOSED_STOCK_PROJECT_VERSION)
-    } else {
-        below
-    }
+    if holds_proposal { below.max(PROPOSED_STOCK_PROJECT_VERSION) } else { below }
 }
 
 /// The version a loaded file reads as: this step adds one key to the
 /// current project shape, so it reads natively.
 pub(super) fn read_natively(version: u32) -> u32 {
-    if version == PROPOSED_STOCK_PROJECT_VERSION && PROPOSED_STOCK_PROJECT_VERSION > PROJECT_VERSION
-    {
+    if version == PROPOSED_STOCK_PROJECT_VERSION && PROPOSED_STOCK_PROJECT_VERSION > PROJECT_VERSION {
         PROJECT_VERSION
     } else {
         version

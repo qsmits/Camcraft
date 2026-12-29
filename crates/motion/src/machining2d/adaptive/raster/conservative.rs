@@ -63,18 +63,8 @@ impl Raster {
 
     /// [`Raster::cut`], counting the material cells it clears (issue
     /// 2109: what a feed removes, walls aside, tells cut from air).
-    pub(in crate::machining2d::adaptive) fn cut_count(
-        &mut self,
-        a: Point2,
-        b: Point2,
-        r: f64,
-    ) -> usize {
-        if !(a.x.is_finite()
-            && a.y.is_finite()
-            && b.x.is_finite()
-            && b.y.is_finite()
-            && r.is_finite())
-        {
+    pub(in crate::machining2d::adaptive) fn cut_count(&mut self, a: Point2, b: Point2, r: f64) -> usize {
+        if !(a.x.is_finite() && a.y.is_finite() && b.x.is_finite() && b.y.is_finite() && r.is_finite()) {
             return 0;
         }
         let h = self.h;
@@ -87,9 +77,7 @@ impl Raster {
         let mut n = 0;
         for iy in iy0..=iy1 {
             let y = self.y0 + (iy as f64 + 0.5) * h;
-            let Some((xl, xr)) = super::capsule_row(a, b, r, y) else {
-                continue;
-            };
+            let Some((xl, xr)) = super::capsule_row(a, b, r, y) else { continue };
             let i0 = ((xl - self.x0) / h - 0.5).ceil().max(0.0) as usize;
             let i1 = ((xr - self.x0) / h - 0.5).floor();
             if i1 < 0.0 {
@@ -116,12 +104,7 @@ impl Raster {
     /// four rings all round? (What a cutter standing at `p` would cut,
     /// where its center is known to stand `inner` or more off the
     /// material's outline.)
-    pub(in crate::machining2d::adaptive) fn touches(
-        &self,
-        p: Point2,
-        inner: f64,
-        outer: f64,
-    ) -> bool {
+    pub(in crate::machining2d::adaptive) fn touches(&self, p: Point2, inner: f64, outer: f64) -> bool {
         const RING: usize = 180;
         let step = std::f64::consts::TAU / RING as f64;
         (0..4).any(|k| {

@@ -14,7 +14,7 @@ use camcraft_geometry::geo2d::Point2;
 use camcraft_geometry::geometry::Point3;
 
 use crate::block::{DecodedBlock, Group1G, NonModalG, StopOrEnd};
-use crate::comp_offset::{Element, expand, side_code};
+use crate::comp_offset::{expand, side_code, Element};
 use crate::domain::check_len;
 use crate::interp::Interpreter;
 use crate::offset_data::offset_of_p;
@@ -120,19 +120,11 @@ impl<'a> Interpreter<'a> {
                 None => matches!(self.modal.motion, MotionMode::Cycle(_)),
             };
             if cycle_after {
-                return Err(refuse(
-                    line,
-                    format!(
-                        "{code} inside a canned cycle: compensation cannot change while a canned cycle is active (cancel it with G80 first)"
-                    ),
-                ));
+                return Err(refuse(line, format!("{code} inside a canned cycle: compensation cannot change while a canned cycle is active (cancel it with G80 first)")));
             }
             if self.modal.plane != ArcPlane::Xy {
                 let p = plane_code(self.modal.plane);
-                return Err(refuse(
-                    line,
-                    format!("{code} in {p}: compensation runs in the G17 (XY) plane only"),
-                ));
+                return Err(refuse(line, format!("{code} in {p}: compensation runs in the G17 (XY) plane only")));
             }
             let radius = self.comp_radius(line, side)?;
             self.comp.mode = Mode::Armed(Engage { side, radius });
@@ -152,45 +144,25 @@ impl<'a> Interpreter<'a> {
         let (line, code) = (b.line, self.comp_code());
         let after = "cancel compensation with G40 first";
         if let Some(side) = b.comp_on {
-            return Err(refuse(
-                line,
-                format!("{} while {code} is active: {after}", side_code(side)),
-            ));
+            return Err(refuse(line, format!("{} while {code} is active: {after}", side_code(side))));
         }
         if let Some(d) = b.d.filter(|d| Some(*d) != self.comp.d) {
-            return Err(refuse(
-                line,
-                format!("a new D word (D{d}) while {code} is active: {after}"),
-            ));
+            return Err(refuse(line, format!("a new D word (D{d}) while {code} is active: {after}")));
         }
         if matches!(b.group1, Some(Group1G::Cycle(_))) {
-            return Err(refuse(
-                line,
-                format!("a canned cycle while cutter compensation ({code}) is active: {after}"),
-            ));
+            return Err(refuse(line, format!("a canned cycle while cutter compensation ({code}) is active: {after}")));
         }
         let what = match (b.non_modal, b.stop_or_end) {
             _ if b.tool_change => Some("a tool change (M6)"),
             _ if b.g53 => Some("G53"),
             (Some(NonModalG::HomeG28), _) => Some("G28"),
             (Some(NonModalG::SecondaryG30), _) => Some("G30"),
-            (_, Some(StopOrEnd::EndM2))
-                if !(self.comp_has_pending_cancel() || (self.comp_holds_moves() && b.comp_off)) =>
-            {
-                Some("M2")
-            }
-            (_, Some(StopOrEnd::EndM30))
-                if !(self.comp_has_pending_cancel() || (self.comp_holds_moves() && b.comp_off)) =>
-            {
-                Some("M30")
-            }
+            (_, Some(StopOrEnd::EndM2)) if !(self.comp_has_pending_cancel() || (self.comp_holds_moves() && b.comp_off)) => Some("M2"),
+            (_, Some(StopOrEnd::EndM30)) if !(self.comp_has_pending_cancel() || (self.comp_holds_moves() && b.comp_off)) => Some("M30"),
             _ => None,
         };
         if let Some(what) = what {
-            return Err(refuse(
-                line,
-                format!("{what} while cutter compensation ({code}) is active: {after}"),
-            ));
+            return Err(refuse(line, format!("{what} while cutter compensation ({code}) is active: {after}")));
         }
         if self.comp_holds_moves() {
             self.held_span_guard(b, code, after)?;
@@ -198,9 +170,7 @@ impl<'a> Interpreter<'a> {
         if self.comp_holds_moves() && !self.current.state_matches(&self.modal) {
             return Err(refuse(
                 line,
-                format!(
-                    "a spindle, coolant, length offset or work offset change while cutter compensation ({code}) is active: {after}"
-                ),
+                format!("a spindle, coolant, length offset or work offset change while cutter compensation ({code}) is active: {after}"),
             ));
         }
         Ok(())
@@ -220,9 +190,7 @@ impl<'a> Interpreter<'a> {
         if writes_active {
             return Err(refuse(
                 line,
-                format!(
-                    "a G10 L2 of the active work offset ({active:?}) while cutter compensation ({code}) is active moves the frame of the held moves: {after}"
-                ),
+                format!("a G10 L2 of the active work offset ({active:?}) while cutter compensation ({code}) is active moves the frame of the held moves: {after}"),
             ));
         }
         Ok(())
@@ -235,21 +203,14 @@ impl<'a> Interpreter<'a> {
     /// block and a `G40` block with no XY motion are refused, and a `G40` block whose XY move lays the span down
     /// keeps its events.
     pub(crate) fn refuse_while_held(&self, line: usize, what: &str) -> Result<(), GcodeError> {
-        let Mode::Active(h) = &self.comp.mode else {
-            return Ok(());
-        };
+        let Mode::Active(h) = &self.comp.mode else { return Ok(()) };
         let code = side_code(h.cfg.side);
         let after = if h.cancel.is_some() {
             "the span is laid down by the first XY move after G40; put it on or after that block"
         } else {
             "cancel compensation with G40 first"
         };
-        Err(refuse(
-            line,
-            format!(
-                "{what} while cutter compensation ({code}) holds the moves of its span: {after}"
-            ),
-        ))
+        Err(refuse(line, format!("{what} while cutter compensation ({code}) holds the moves of its span: {after}")))
     }
 
     /// The frame of the held moves is the open section's: its work origin and its A index. A block that turns the
@@ -261,10 +222,7 @@ impl<'a> Interpreter<'a> {
             return Ok(());
         }
         if self.current.index_a != self.index_a {
-            let what = format!(
-                "an A index turn (A{} to A{})",
-                self.current.index_a, self.index_a
-            );
+            let what = format!("an A index turn (A{} to A{})", self.current.index_a, self.index_a);
             return self.refuse_while_held(line, &what);
         }
         if self.current.work_origin != self.wcs_origin(self.modal.work_offset) {
@@ -299,8 +257,7 @@ impl<'a> Interpreter<'a> {
     fn comp_radius(&self, line: usize, side: CompSide) -> Result<f64, GcodeError> {
         let code = side_code(side);
         let radii = &self.options.cutter_radii;
-        let find =
-            |table: &[(u32, f64)], n: u32| table.iter().find(|(k, _)| *k == n).map(|(_, v)| *v);
+        let find = |table: &[(u32, f64)], n: u32| table.iter().find(|(k, _)| *k == n).map(|(_, v)| *v);
         let (what, value) = match self.comp.d {
             Some(d) => {
                 let v = find(&radii.d_registers, d).ok_or_else(|| {
@@ -310,65 +267,32 @@ impl<'a> Interpreter<'a> {
             }
             None => {
                 let t = self.modal.active_tool.ok_or_else(|| {
-                    refuse(
-                        line,
-                        format!(
-                            "{code} with no D word and no active tool: no cutter radius is known"
-                        ),
-                    )
+                    refuse(line, format!("{code} with no D word and no active tool: no cutter radius is known"))
                 })?;
-                let v = find(&radii.tool_radii, t).ok_or_else(|| {
-                    refuse(
-                        line,
-                        format!("{code} with no D word: no radius is bound to T{t}"),
-                    )
-                })?;
+                let v = find(&radii.tool_radii, t)
+                    .ok_or_else(|| refuse(line, format!("{code} with no D word: no radius is bound to T{t}")))?;
                 (format!("the radius bound to T{t}"), v)
             }
         };
         if !value.is_finite() || value < 0.0 {
-            return Err(refuse(
-                line,
-                format!("{code}: {what} holds a negative or non-finite radius ({value} mm)"),
-            ));
+            return Err(refuse(line, format!("{code}: {what} holds a negative or non-finite radius ({value} mm)")));
         }
         check_len(line, "cutter radius", value)
     }
 
     /// Lay down a straight move, or hold it while compensation is active.
-    pub(crate) fn emit_line(
-        &mut self,
-        line: usize,
-        kind: MoveKind,
-        to: Point3,
-        feed: Option<f64>,
-    ) -> Result<(), GcodeError> {
-        let e = Element {
-            line,
-            kind,
-            from: self.pos,
-            to,
-            feed,
-            arc: None,
-            machine_z: self.current.z_is_machine,
-        };
+    pub(crate) fn emit_line(&mut self, line: usize, kind: MoveKind, to: Point3, feed: Option<f64>) -> Result<(), GcodeError> {
+        let e = Element { line, kind, from: self.pos, to, feed, arc: None, machine_z: self.current.z_is_machine };
         match std::mem::take(&mut self.comp.mode) {
             Mode::Off => self.current.push_move(line, kind, to, feed),
             Mode::Armed(cfg) if e.has_xy() => {
-                self.comp.mode = Mode::Active(Box::new(Held {
-                    cfg,
-                    engage: e,
-                    body: Vec::new(),
-                    cancel: None,
-                }));
+                self.comp.mode = Mode::Active(Box::new(Held { cfg, engage: e, body: Vec::new(), cancel: None }));
             }
             Mode::Armed(cfg) => {
                 self.comp.mode = Mode::Armed(cfg);
                 self.current.push_move(line, kind, to, feed);
             }
-            Mode::Active(held) if held.cancel.is_some() && e.has_xy() => {
-                self.lay_down(*held, Some(&e))?
-            }
+            Mode::Active(held) if held.cancel.is_some() && e.has_xy() => self.lay_down(*held, Some(&e))?,
             Mode::Active(mut held) => {
                 held.body.push(e);
                 self.comp.mode = Mode::Active(held);
@@ -379,48 +303,23 @@ impl<'a> Interpreter<'a> {
 
     /// Lay down an arc from `from`, or hold it while compensation is active.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_arc(
-        &mut self,
-        line: usize,
-        from: Point3,
-        to: Point3,
-        feed: f64,
-        centre: Point2,
-        ccw: bool,
-        plane: ArcPlane,
-    ) -> Result<(), GcodeError> {
+    pub(crate) fn emit_arc(&mut self, line: usize, from: Point3, to: Point3, feed: f64, centre: Point2, ccw: bool, plane: ArcPlane) -> Result<(), GcodeError> {
         let machine_z = self.current.z_is_machine;
         let lines_only = "must be a G0 or G1 line with XY motion, not an arc";
         match &mut self.comp.mode {
             Mode::Off => self.current.push_arc(line, to, feed, centre, ccw, plane),
             Mode::Armed(c) => {
-                return Err(refuse(
-                    line,
-                    format!("the {} engage block {lines_only}", side_code(c.side)),
-                ));
+                return Err(refuse(line, format!("the {} engage block {lines_only}", side_code(c.side))));
             }
             Mode::Active(h) if h.cancel.is_some() => {
                 return Err(refuse(line, format!("the G40 cancel block {lines_only}")));
             }
             Mode::Active(_) if plane != ArcPlane::Xy => {
                 let p = plane_code(plane);
-                return Err(refuse(
-                    line,
-                    format!(
-                        "a {p} arc while cutter compensation is active: compensation runs in the G17 (XY) plane only"
-                    ),
-                ));
+                return Err(refuse(line, format!("a {p} arc while cutter compensation is active: compensation runs in the G17 (XY) plane only")));
             }
             Mode::Active(h) => {
-                h.body.push(Element {
-                    line,
-                    kind: MoveKind::Feed,
-                    from,
-                    to,
-                    feed: Some(feed),
-                    arc: Some((centre, ccw)),
-                    machine_z,
-                });
+                h.body.push(Element { line, kind: MoveKind::Feed, from, to, feed: Some(feed), arc: Some((centre, ccw)), machine_z });
             }
         }
         Ok(())
@@ -428,9 +327,7 @@ impl<'a> Interpreter<'a> {
 
     /// Expand the held span with its optional cancel line, lay down the centre moves and record the span.
     fn lay_down(&mut self, held: Held, cancel: Option<&Element>) -> Result<(), GcodeError> {
-        let Held {
-            cfg, engage, body, ..
-        } = held;
+        let Held { cfg, engage, body, .. } = held;
         let centre = expand(cfg.side, cfg.radius, &engage, &body, cancel)?;
         let first = self.current.builder.moves_len();
         // The Z words of the span are read, its moves are not laid down: each move has the kind
@@ -438,8 +335,7 @@ impl<'a> Interpreter<'a> {
         let after = self.current.z_is_machine;
         for m in &centre {
             self.current.z_is_machine = m.machine_z;
-            self.current
-                .push_centre(m.line, m.kind, m.to, m.feed, m.arc);
+            self.current.push_centre(m.line, m.kind, m.to, m.feed, m.arc);
         }
         self.current.z_is_machine = after;
         let len = self.current.builder.moves_len();
@@ -456,14 +352,7 @@ impl<'a> Interpreter<'a> {
                         }
                     })
                     .collect();
-                let span = CompSpan {
-                    side: cfg.side,
-                    radius: cfg.radius,
-                    wear: false,
-                    first,
-                    last: len - 1,
-                    programmed,
-                };
+                let span = CompSpan { side: cfg.side, radius: cfg.radius, wear: false, first, last: len - 1, programmed };
                 self.current.builder.push_comp(span);
             } else {
                 self.current.builder.note(
@@ -484,12 +373,6 @@ impl<'a> Interpreter<'a> {
         if matches!(self.comp.mode, Mode::Off) {
             return Ok(());
         }
-        Err(refuse(
-            last_line,
-            format!(
-                "the program ends with cutter compensation ({}) active: cancel it with G40",
-                self.comp_code()
-            ),
-        ))
+        Err(refuse(last_line, format!("the program ends with cutter compensation ({}) active: cancel it with G40", self.comp_code())))
     }
 }

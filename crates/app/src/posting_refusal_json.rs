@@ -2,12 +2,12 @@
 //! tool's findings, for the MCP, script and CLI answers.
 //! Provenance: our own answer contract.
 
+use super::gate_kind::{gate_finding_of, GateProblemKind};
 use super::Refusal;
-use super::gate_kind::{GateProblemKind, gate_finding_of};
 use crate::model;
-use crate::post::{PostWarning, engine::PostOutput};
+use crate::post::{engine::PostOutput, PostWarning};
 use flecs_ecs::prelude::World;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 impl Refusal {
     /// Each finding as verify gives it: `op`, `move`, `kind`, `message` and
@@ -19,13 +19,7 @@ impl Refusal {
             let labels: Vec<String> = p.ops.iter().map(|key| label(world, key)).collect();
             gate_finding_of(p.kind.map(GateProblemKind::name), &p.text, &labels)
         });
-        gate.chain(
-            self.findings
-                .iter()
-                .chain(&self.beside)
-                .map(|w| warning_json(world, w)),
-        )
-        .collect()
+        gate.chain(self.findings.iter().chain(&self.beside).map(|w| warning_json(world, w))).collect()
     }
 }
 
@@ -42,16 +36,10 @@ pub(crate) fn warning_json(world: &World, w: &PostWarning) -> Value {
 /// The engine's findings with each text as its refusal shows it: a script's
 /// `message()` is marked, cleaned and bounded (#8341), as in the reason.
 pub(crate) fn shown_findings(out: &PostOutput) -> Vec<PostWarning> {
-    let shown = |(i, w): (usize, &PostWarning)| PostWarning {
-        text: out.format_warning(i),
-        info: w.info.clone(),
-    };
+    let shown = |(i, w): (usize, &PostWarning)| PostWarning { text: out.format_warning(i), info: w.info.clone() };
     out.findings.iter().enumerate().map(shown).collect()
 }
 
 fn label(world: &World, key: &str) -> String {
-    model::find_by_name(world, key).map_or_else(
-        || key.to_owned(),
-        |e| model::operation_label(world, key, &e),
-    )
+    model::find_by_name(world, key).map_or_else(|| key.to_owned(), |e| model::operation_label(world, key, &e))
 }

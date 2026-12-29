@@ -3,7 +3,7 @@
 //! main.rs when `--covers` (#3460) was added, so that main.rs stays under the 400-line law.
 
 use crate::heavy_covers::{self, Cover};
-use crate::{USAGE, lane_split};
+use crate::{lane_split, USAGE};
 
 /// Parsed `gate` options.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -55,8 +55,7 @@ pub fn parse_gate(args: &[String]) -> Result<GateArgs, String> {
             "--failed" => g.failed = Some(value(a, &mut it)?),
             "--lane" => g.lane = Some(lane_split::parse(&value(a, &mut it)?)?),
             "--covers" => {
-                let c = heavy_covers::parse(&value(a, &mut it)?)
-                    .map_err(|e| format!("{e}\n{USAGE}"))?;
+                let c = heavy_covers::parse(&value(a, &mut it)?).map_err(|e| format!("{e}\n{USAGE}"))?;
                 if g.covers.iter().any(|o| o.pr == c.pr) {
                     return Err(format!("--covers names #{} two times\n{USAGE}", c.pr));
                 }
@@ -72,16 +71,10 @@ pub fn parse_gate(args: &[String]) -> Result<GateArgs, String> {
         g.tier = "quick".into();
     }
     if g.no_snapshots && g.tier != "release" {
-        return Err(format!(
-            "--no-snapshots applies to the release tier only, not '{}'",
-            g.tier
-        ));
+        return Err(format!("--no-snapshots applies to the release tier only, not '{}'", g.tier));
     }
     if g.wide && g.tier != "quick" {
-        return Err(format!(
-            "--wide applies to the quick tier only, not '{}'",
-            g.tier
-        ));
+        return Err(format!("--wide applies to the quick tier only, not '{}'", g.tier));
     }
     if g.lane.is_some() && !matches!(g.tier.as_str(), "batch" | "release") {
         return Err(format!(
@@ -90,15 +83,10 @@ pub fn parse_gate(args: &[String]) -> Result<GateArgs, String> {
         ));
     }
     if !g.covers.is_empty() && g.tier != "heavy" {
-        return Err(format!(
-            "--covers applies to the heavy tier only, not '{}'\n{USAGE}",
-            g.tier
-        ));
+        return Err(format!("--covers applies to the heavy tier only, not '{}'\n{USAGE}", g.tier));
     }
     if !g.covers.is_empty() && (!g.only.is_empty() || g.failed.is_some()) {
-        return Err(format!(
-            "--covers records a full heavy run: it does not take --only or --failed\n{USAGE}"
-        ));
+        return Err(format!("--covers records a full heavy run: it does not take --only or --failed\n{USAGE}"));
     }
     if g.tier == "test" && (!g.only.is_empty() || g.failed.is_some()) {
         return Err("--only and --failed select steps of quick, heavy, batch, light or release, not of 'gate test'".into());

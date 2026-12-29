@@ -26,20 +26,8 @@ pub(super) struct Said {
     pub(super) field: Option<&'static str>,
 }
 
-pub(super) fn say(
-    kind: &'static str,
-    sentence: impl Into<String>,
-    remedy: impl Into<Cow<'static, str>>,
-    field: Option<&'static str>,
-) -> Said {
-    Said {
-        kind,
-        weight: 0.0,
-        apart: String::new(),
-        sentence: sentence.into(),
-        remedy: remedy.into(),
-        field,
-    }
+pub(super) fn say(kind: &'static str, sentence: impl Into<String>, remedy: impl Into<Cow<'static, str>>, field: Option<&'static str>) -> Said {
+    Said { kind, weight: 0.0, apart: String::new(), sentence: sentence.into(), remedy: remedy.into(), field }
 }
 
 impl Said {
@@ -83,31 +71,20 @@ fn length_rounded(mm: f64, unit: Unit, round: Round) -> String {
     for digits in [first, first + 1] {
         let text = rounded_text(mm, unit, digits_of(digits), round);
         if mm == 0.0 || text.bytes().any(|b| (b'1'..=b'9').contains(&b)) {
-            let short = if text.contains('.') {
-                text.trim_end_matches('0').trim_end_matches('.')
-            } else {
-                text.as_str()
-            };
+            let short = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { text.as_str() };
             return format!("{short} {suffix}");
         }
     }
     // A minimum that is not zero never reads 0; a maximum under the last
     // digit has no honest short form, so it says how small it is.
     let step = units::len(0.0, unit, first + 1);
-    format!(
-        "under {}1 {suffix}",
-        step.strip_suffix('0').unwrap_or("0.00")
-    )
+    format!("under {}1 {suffix}", step.strip_suffix('0').unwrap_or("0.00"))
 }
 
 /// `mm` in `unit` with `places` decimals, rounded in the direction `round`
 /// (a tiny allowance keeps a number that is exact in the other unit exact).
 fn rounded_text(mm: f64, unit: Unit, places: usize, round: Round) -> String {
-    let shown = if unit == Unit::Millimeters {
-        mm
-    } else {
-        mm / units::MM_PER_INCH
-    };
+    let shown = if unit == Unit::Millimeters { mm } else { mm / units::MM_PER_INCH };
     let scale = 10f64.powi(i32::try_from(places).unwrap_or(3));
     let scaled = shown * scale;
     let whole = match round {
@@ -132,11 +109,7 @@ fn degrees(deg: f64, round: Round) -> String {
 /// The numbers of a finding for its sentence: "up to 2.5 mm" where the cause
 /// has findings with other numbers.
 pub(super) fn upto(mm: f64, unit: Unit, more: bool) -> String {
-    if more {
-        format!("up to {}", length(mm, unit))
-    } else {
-        length(mm, unit)
-    }
+    if more { format!("up to {}", length(mm, unit)) } else { length(mm, unit) }
 }
 
 fn part_name(part: FixturePart) -> &'static str {
@@ -154,8 +127,7 @@ const fn material(part: bool) -> &'static str {
 }
 
 /// The ways out of a tool body in material where no single cause is known.
-const BODY_OUT: &str =
-    "give the tool a neck, use longer flutes, clear the stock wider first, or cut less deep";
+const BODY_OUT: &str = "give the tool a neck, use longer flutes, clear the stock wider first, or cut less deep";
 const WIDE_OUT: &str = "give the tool a neck, or clear the stock wider first";
 /// Beside the finished part no wider channel helps.
 const PART_OUT: &str = "give the tool a neck, or use longer flutes";
@@ -193,10 +165,7 @@ impl Named {
         let def = entity.as_ref().and_then(|t| model::tool_of(w, t));
         // An assembly states where its bodies stand in its own way.
         let assembly = entity.is_some_and(|t| model::tool_attachment_of(w, &t).is_some());
-        let holder = def
-            .as_ref()
-            .filter(|t| t.holder_d > 0.0 && t.holder_len > 0.0)
-            .map(|t| t.flute_len + t.shank_len);
+        let holder = def.as_ref().filter(|t| t.holder_d > 0.0 && t.holder_len > 0.0).map(|t| t.flute_len + t.shank_len);
         let stepdown = crate::egui_app::issues_card::refusal_field::field_of(w, e, STEPDOWN_FIELD)
             .and_then(|_| model::operation_of(w, e))
             .and_then(|op| camcraft_app::operation::stepdown_of(&op.params));
@@ -213,34 +182,16 @@ impl Named {
     /// one, by its cause (measured, 21 Dec: a step deeper than the flutes is
     /// refused with any shank; a wider shank also with small steps). `depth`:
     /// how deep the path cuts, where that is deeper than the flutes.
-    pub(super) fn ways_out(
-        &self,
-        part: bool,
-        depth: Option<f64>,
-        u: Unit,
-    ) -> (Cow<'static, str>, &'static str) {
-        let deep_step = depth.is_some()
-            && self.flutes > 0.0
-            && self.stepdown.is_some_and(|s| s > self.flutes + 1e-6);
+    pub(super) fn ways_out(&self, part: bool, depth: Option<f64>, u: Unit) -> (Cow<'static, str>, &'static str) {
+        let deep_step = depth.is_some() && self.flutes > 0.0 && self.stepdown.is_some_and(|s| s > self.flutes + 1e-6);
         if deep_step {
-            let steps = format!(
-                "take steps of at most {}, or use longer flutes",
-                at_most(self.flutes, u)
-            );
-            let then = if self.wide {
-                format!("; then {}", if part { PART_OUT } else { WIDE_OUT })
-            } else {
-                String::new()
-            };
+            let steps = format!("take steps of at most {}, or use longer flutes", at_most(self.flutes, u));
+            let then = if self.wide { format!("; then {}", if part { PART_OUT } else { WIDE_OUT }) } else { String::new() };
             return (Cow::Owned(steps + &then), STEPDOWN_FIELD);
         }
         let words = if self.wide {
             if part { PART_OUT } else { WIDE_OUT }
-        } else if self
-            .holder_from
-            .zip(depth)
-            .is_some_and(|(from, d)| d > from)
-        {
+        } else if self.holder_from.zip(depth).is_some_and(|(from, d)| d > from) {
             HOLDER_OUT
         } else if part {
             PART_OUT
@@ -254,14 +205,8 @@ impl Named {
     /// of the two met the material: name both unless the holder is out of the
     /// cut, which is `depth` deep at most.
     pub(super) fn body(&self, depth: Option<f64>) -> String {
-        let both = self
-            .holder_from
-            .is_some_and(|from| depth.is_none_or(|d| d > from));
-        format!(
-            "the shank{} of {}",
-            if both { " or the holder" } else { "" },
-            self.tool
-        )
+        let both = self.holder_from.is_some_and(|from| depth.is_none_or(|d| d > from));
+        format!("the shank{} of {}", if both { " or the holder" } else { "" }, self.tool)
     }
 }
 
@@ -272,19 +217,8 @@ const fn into(part: bool) -> &'static str {
 /// The words of a tool body in stock on a rapid that a machine can turn either way round
 /// (#9729): a cause of its own, because its way out is the clearance and not the tool.
 pub(super) fn said_on_a_turn(tool: &Named) -> Said {
-    let said = say(
-        "shank stock",
-        format!(
-            "{} goes into uncut stock on a turn of 180 degrees or more",
-            tool.body(None)
-        ),
-        TURN_OUT,
-        CLEARANCE,
-    );
-    Said {
-        apart: "turn".to_owned(),
-        ..said
-    }
+    let said = say("shank stock", format!("{} goes into uncut stock on a turn of 180 degrees or more", tool.body(None)), TURN_OUT, CLEARANCE);
+    Said { apart: "turn".to_owned(), ..said }
 }
 
 /// The words of one finding. `more`: other findings of the same cause have
@@ -293,57 +227,25 @@ pub(super) fn said_on_a_turn(tool: &Named) -> Said {
 pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more: bool) -> Said {
     let tool_field = Some(TOOL_FIELD);
     match w {
-        Warning::Crossing { .. } => {
-            say("crossing", "the path crosses itself at one depth", "", None)
-        }
+        Warning::Crossing { .. } => say("crossing", "the path crosses itself at one depth", "", None),
         // #5566: advisory - the checks run with the real groove tool.
-        Warning::GrooveThreadPattern { .. } => say(
-            "groove thread",
-            "the thread is cut with a groove tool, not a thread insert",
-            "",
-            None,
-        ),
+        Warning::GrooveThreadPattern { .. } => say("groove thread", "the thread is cut with a groove tool, not a thread insert", "", None),
         Warning::Gouge { .. } => say("gouge", "the tool cuts into the finished part", "", None),
-        Warning::StockChamferGouge { .. } => say(
-            "chamfer",
-            "the chamfer cuts into the part",
-            "take the part as the source, not the stock",
-            None,
-        ),
-        Warning::StockDeburrGouge { .. } => say(
-            "deburr",
-            "the deburr cut goes into the part",
-            "take the part as the source, not the stock",
-            None,
-        ),
+        Warning::StockChamferGouge { .. } => say("chamfer", "the chamfer cuts into the part", "take the part as the source, not the stock", None),
+        Warning::StockDeburrGouge { .. } => say("deburr", "the deburr cut goes into the part", "take the part as the source, not the stock", None),
         Warning::ShankHit { part, .. } => {
             let (remedy, field) = tool.ways_out(*part, depth, u);
-            say(
-                if *part { "shank part" } else { "shank stock" },
-                format!("{} goes into {}", tool.body(depth), into(*part)),
-                remedy,
-                Some(field),
-            )
+            say(if *part { "shank part" } else { "shank stock" }, format!("{} goes into {}", tool.body(depth), into(*part)), remedy, Some(field))
         }
         Warning::ShankEnclosure { part, .. } => say(
-            if *part {
-                "enclosure part"
-            } else {
-                "enclosure stock"
-            },
-            format!(
-                "the shank can touch the {}, and the check could not tell",
-                material(*part)
-            ),
+            if *part { "enclosure part" } else { "enclosure stock" },
+            format!("the shank can touch the {}, and the check could not tell", material(*part)),
             "",
             None,
         ),
         Warning::SweepHit { part, .. } => say(
             if *part { "sweep part" } else { "sweep stock" },
-            format!(
-                "the shank goes through the {} while the tool axis turns",
-                material(*part)
-            ),
+            format!("the shank goes through the {} while the tool axis turns", material(*part)),
             "",
             None,
         ),
@@ -353,73 +255,26 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
             "use a longer or a slimmer holder",
             tool_field,
         ),
-        Warning::RapidInStock { .. } => say(
-            "rapid stock",
-            "a rapid move goes through the stock",
-            "raise the clearance or the retract height",
-            CLEARANCE,
-        ),
-        Warning::RapidInPart { .. } => say(
-            "rapid part",
-            "the tool meets the part on a rapid move",
-            "raise the clearance or the retract height",
-            CLEARANCE,
-        ),
-        Warning::RapidNotJudged { .. } => {
-            say("rapid unjudged", "a rapid move was not checked", "", None)
-        }
-        Warning::FirstTraverseLow {
-            fixture,
-            height_mm,
-            top_mm,
-            tilted,
-            ..
-        } => {
+        Warning::RapidInStock { .. } => say("rapid stock", "a rapid move goes through the stock", "raise the clearance or the retract height", CLEARANCE),
+        Warning::RapidInPart { .. } => say("rapid part", "the tool meets the part on a rapid move", "raise the clearance or the retract height", CLEARANCE),
+        Warning::RapidNotJudged { .. } => say("rapid unjudged", "a rapid move was not checked", "", None),
+        Warning::FirstTraverseLow { fixture, height_mm, top_mm, tilted, .. } => {
             let what = if *fixture { "fixture" } else { "stock" };
-            let along = if *tilted {
-                " (along the tool axis)"
-            } else {
-                ""
-            };
+            let along = if *tilted { " (along the tool axis)" } else { "" };
             // #9272: on the top, the same height again is no remedy.
             let on = verify::is_on_top(*height_mm, *top_mm);
-            let (place, clear) = if on {
-                ("on", *top_mm + verify::STEP_OVER_TOP)
-            } else {
-                ("under", *top_mm)
-            };
+            let (place, clear) = if on { ("on", *top_mm + verify::STEP_OVER_TOP) } else { ("under", *top_mm) };
             say(
-                if *fixture {
-                    "first fixture"
-                } else {
-                    "first stock"
-                },
-                format!(
-                    "the first rapid comes in at {}, {place} the {what} top at {}{along}",
-                    length(*height_mm, u),
-                    length(*top_mm, u)
-                ),
-                format!(
-                    "raise the clearance height to {} or over",
-                    at_least(clear, u)
-                ),
+                if *fixture { "first fixture" } else { "first stock" },
+                format!("the first rapid comes in at {}, {place} the {what} top at {}{along}", length(*height_mm, u), length(*top_mm, u)),
+                format!("raise the clearance height to {} or over", at_least(clear, u)),
                 CLEARANCE,
             )
         }
-        Warning::FirstTraverseUnderTable {
-            height_mm,
-            limit_mm,
-            ..
-        } => say(
+        Warning::FirstTraverseUnderTable { height_mm, limit_mm, .. } => say(
             "first table",
-            format!(
-                "the first rapid can go under the table: clearance plane at {}",
-                length(*height_mm, u)
-            ),
-            format!(
-                "lower the clearance plane to {} or under",
-                at_most(*limit_mm, u)
-            ),
+            format!("the first rapid can go under the table: clearance plane at {}", length(*height_mm, u)),
+            format!("lower the clearance plane to {} or under", at_most(*limit_mm, u)),
             CLEARANCE,
         ),
         Warning::FixtureHit { fixture_part, .. } => say(
@@ -434,71 +289,28 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
             "move the fixture, or change the path",
             None,
         ),
-        Warning::AvoidHit { .. } => say(
-            "avoid",
-            "the tool comes too close to a face that must not be touched",
-            "",
-            None,
-        ),
+        Warning::AvoidHit { .. } => say("avoid", "the tool comes too close to a face that must not be touched", "", None),
         Warning::NonFinite { .. } => say("non finite", "a move has no valid position", "", None),
-        Warning::Envelope {
-            rest_mm,
-            over: Some(EnvelopeOver::Rest { .. }),
-            ..
-        } => say(
-            "envelope rest",
-            format!("the finish leaves {} of material", upto(*rest_mm, u, more)),
-            "",
-            None,
-        )
-        .weighs(*rest_mm),
-        Warning::Envelope {
-            gouge_mm, rest_mm, ..
-        } => say(
+        Warning::Envelope { rest_mm, over: Some(EnvelopeOver::Rest { .. }), .. } => {
+            say("envelope rest", format!("the finish leaves {} of material", upto(*rest_mm, u, more)), "", None).weighs(*rest_mm)
+        }
+        Warning::Envelope { gouge_mm, rest_mm, .. } => say(
             "envelope",
             match (*gouge_mm > 0.0, *rest_mm > 0.0) {
-                (true, false) => format!(
-                    "the finish misses the model: {} too deep",
-                    upto(*gouge_mm, u, more)
-                ),
-                (false, true) => format!(
-                    "the finish misses the model: {} left",
-                    upto(*rest_mm, u, more)
-                ),
-                _ => format!(
-                    "the finish misses the model: {} too deep, {} left",
-                    upto(*gouge_mm, u, more),
-                    upto(*rest_mm, u, more)
-                ),
+                (true, false) => format!("the finish misses the model: {} too deep", upto(*gouge_mm, u, more)),
+                (false, true) => format!("the finish misses the model: {} left", upto(*rest_mm, u, more)),
+                _ => format!("the finish misses the model: {} too deep, {} left", upto(*gouge_mm, u, more), upto(*rest_mm, u, more)),
             },
             "",
             None,
         )
         .weighs(*gouge_mm),
-        Warning::EnvelopeUnjudged { .. } => say(
-            "envelope unjudged",
-            "the finish could not be checked against the model",
-            "",
-            None,
-        ),
-        Warning::SectionUnjudged { .. } => say(
-            "section unjudged",
-            "the model could not be cut at one depth, so the path was not checked",
-            "",
-            None,
-        ),
-        Warning::RestUnjudged { .. } => say(
-            "rest unjudged",
-            "the material left by the finish could not be measured",
-            "",
-            None,
-        ),
+        Warning::EnvelopeUnjudged { .. } => say("envelope unjudged", "the finish could not be checked against the model", "", None),
+        Warning::SectionUnjudged { .. } => say("section unjudged", "the model could not be cut at one depth, so the path was not checked", "", None),
+        Warning::RestUnjudged { .. } => say("rest unjudged", "the material left by the finish could not be measured", "", None),
         Warning::RestUnformed { mm, .. } => say(
             "rest unformed",
-            format!(
-                "a corner is tighter than the cutter, and keeps {} of material",
-                upto(*mm, u, more)
-            ),
+            format!("a corner is tighter than the cutter, and keeps {} of material", upto(*mm, u, more)),
             "use a smaller tool",
             tool_field,
         )
@@ -509,112 +321,43 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
             "use a centre-cutting tool, or a pre-drilled hole",
             tool_field,
         ),
-        Warning::UndercutLift { .. } => say(
-            "undercut",
-            "the undercut cutter moves up or down inside the material",
-            "it must go in and out sideways",
-            None,
-        ),
-        Warning::ProbeReach { .. } => say(
-            "probe reach",
-            "the probe cannot reach a wall of the bore",
-            "",
-            None,
-        ),
+        Warning::UndercutLift { .. } => say("undercut", "the undercut cutter moves up or down inside the material", "it must go in and out sideways", None),
+        Warning::ProbeReach { .. } => say("probe reach", "the probe cannot reach a wall of the bore", "", None),
         Warning::ProbeSearch { mm, limit_mm, .. } => say(
             "probe search",
-            format!(
-                "the probe can travel {} past the touch; keep it to {}",
-                upto(*mm, u, more),
-                at_most(*limit_mm, u)
-            ),
+            format!("the probe can travel {} past the touch; keep it to {}", upto(*mm, u, more), at_most(*limit_mm, u)),
             "set a smaller probe distance on the page",
             None,
         )
         .weighs(*mm),
-        Warning::BeyondReach { mm, .. } => say(
-            "beyond reach",
-            format!(
-                "the finish leaves {} that no upright pose reaches",
-                upto(*mm, u, more)
-            ),
-            "cut it from another setup",
-            None,
-        )
-        .weighs(*mm),
-        Warning::Scallop { mm, .. } => say(
-            "scallop",
-            format!("the finish leaves ridges of {}", upto(*mm, u, more)),
-            "use a smaller stepover",
-            None,
-        )
-        .weighs(*mm),
-        Warning::SinkerFinishOrder { .. } => say(
-            "sinker order",
-            "the finish electrode is no larger than the rough one",
-            "",
-            None,
-        ),
-        // Each size of hole needs a drill of its own, so each is a cause.
-        Warning::DrillUndersize {
-            hole_mm, drill_mm, ..
-        } => {
-            let sentence = format!(
-                "a {} hole is drilled with a {} drill",
-                length(*hole_mm, u),
-                length(*drill_mm, u)
-            );
-            let said = say(
-                "drill undersize",
-                sentence,
-                "use a larger drill, or bore or ream it after",
-                tool_field,
-            );
-            // Two holes that print alike in inches are still two causes.
-            Said {
-                apart: format!("{hole_mm:.4}/{drill_mm:.4}"),
-                ..said
-            }
-            .weighs(hole_mm - drill_mm)
+        Warning::BeyondReach { mm, .. } => {
+            say("beyond reach", format!("the finish leaves {} that no upright pose reaches", upto(*mm, u, more)), "cut it from another setup", None).weighs(*mm)
         }
-        Warning::StrategyFallback {
-            cause: FallbackCause::Adaptive,
-            ..
-        } => say(
-            "fallback adaptive",
-            "Adaptive did not fit in some areas, and offset rings cut them",
-            "",
-            None,
-        ),
-        Warning::StrategyFallback {
-            cause: FallbackCause::PassStart,
-            ..
-        } => say(
-            "fallback start",
-            "the chosen start side did not fit in some areas, and the Auto order cut them",
-            "",
-            None,
-        ),
-        Warning::FluteShort {
-            flute_mm, depth_mm, ..
-        } => say(
+        Warning::Scallop { mm, .. } => say("scallop", format!("the finish leaves ridges of {}", upto(*mm, u, more)), "use a smaller stepover", None).weighs(*mm),
+        Warning::SinkerFinishOrder { .. } => say("sinker order", "the finish electrode is no larger than the rough one", "", None),
+        // Each size of hole needs a drill of its own, so each is a cause.
+        Warning::DrillUndersize { hole_mm, drill_mm, .. } => {
+            let sentence = format!("a {} hole is drilled with a {} drill", length(*hole_mm, u), length(*drill_mm, u));
+            let said = say("drill undersize", sentence, "use a larger drill, or bore or ream it after", tool_field);
+            // Two holes that print alike in inches are still two causes.
+            Said { apart: format!("{hole_mm:.4}/{drill_mm:.4}"), ..said }.weighs(hole_mm - drill_mm)
+        }
+        Warning::StrategyFallback { cause: FallbackCause::Adaptive, .. } => {
+            say("fallback adaptive", "Adaptive did not fit in some areas, and offset rings cut them", "", None)
+        }
+        Warning::StrategyFallback { cause: FallbackCause::PassStart, .. } => {
+            say("fallback start", "the chosen start side did not fit in some areas, and the Auto order cut them", "", None)
+        }
+        Warning::FluteShort { flute_mm, depth_mm, .. } => say(
             FLUTES,
-            format!(
-                "flutes {}, the cut is {} deep",
-                at_most(*flute_mm, u),
-                upto(*depth_mm, u, more)
-            ),
+            format!("flutes {}, the cut is {} deep", at_most(*flute_mm, u), upto(*depth_mm, u, more)),
             "",
             None,
         )
         .weighs(depth_mm - flute_mm),
         Warning::PlungeTooDeep { mm, limit_mm, .. } => say(
             "plunge deep",
-            format!(
-                "a plunge cuts {} in one bite, more than the stepdown of {}",
-                upto(*mm, u, more),
-                at_most(*limit_mm, u)
-            ),
+            format!("a plunge cuts {} in one bite, more than the stepdown of {}", upto(*mm, u, more), at_most(*limit_mm, u)),
             "cut the levels above first",
             Some(STEPDOWN_FIELD),
         )
@@ -622,64 +365,21 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         // #5447: advisory, the risk is the tool. The limit is a maximum, so it never rounds up.
         Warning::RampTooSteep { deg, limit_deg, .. } => say(
             "ramp steep",
-            format!(
-                "a ramp goes down at {}{} degrees, over the limit of {} degrees",
-                if more { "up to " } else { "" },
-                degrees(*deg, Round::Near),
-                degrees(*limit_deg, Round::Down)
-            ),
+            format!("a ramp goes down at {}{} degrees, over the limit of {} degrees", if more { "up to " } else { "" }, degrees(*deg, Round::Near), degrees(*limit_deg, Round::Down)),
             "use a smaller ramp or helix angle",
             None,
         )
         .weighs(deg - limit_deg),
-        Warning::EntryNotRecommended { .. } => say(
-            "entry advice",
-            "another lead in is recommended for this start side",
-            "",
-            None,
-        ),
-        Warning::EntryStandIn { .. } => say(
-            "entry stand-in",
-            "the lead in did not fit at some starts, and another entry was used",
-            "",
-            None,
-        ),
-        Warning::StandInDive { .. } => say(
-            "entry dive",
-            "the lead in did not fit at some levels, and the tool plunges there",
-            "",
-            None,
-        ),
-        Warning::PlungeNotJudged { .. } => say(
-            "plunge unjudged",
-            "a feed down into stock was not judged",
-            "",
-            None,
-        ),
-        Warning::PlungeIntoStock { .. } => say(
-            "plunge stock",
-            "the tool plunges into uncut stock where a pass starts",
-            "",
-            None,
-        ),
-        Warning::EngagementExceeded { .. } => say(
-            "engagement",
-            "a clean-up pass takes a wider cut than the limit",
-            "reduce the optimal load",
-            None,
-        ),
+        Warning::EntryNotRecommended { .. } => say("entry advice", "another lead in is recommended for this start side", "", None),
+        Warning::EntryStandIn { .. } => say("entry stand-in", "the lead in did not fit at some starts, and another entry was used", "", None),
+        Warning::StandInDive { .. } => say("entry dive", "the lead in did not fit at some levels, and the tool plunges there", "", None),
+        Warning::PlungeNotJudged { .. } => say("plunge unjudged", "a feed down into stock was not judged", "", None),
+        Warning::PlungeIntoStock { .. } => say("plunge stock", "the tool plunges into uncut stock where a pass starts", "", None),
+        Warning::EngagementExceeded { .. } => say("engagement", "a clean-up pass takes a wider cut than the limit", "reduce the optimal load", None),
         // #9123: advisory, the picked face is the user's choice.
-        Warning::CarvesRoundRecess { .. } => say(
-            "carve round",
-            "the V-Carve goes round a shape that is lower than the picked face",
-            "pick the edges of the shape to carve it",
-            None,
-        ),
-        Warning::RestMaterialLeft { .. } => say(
-            "rest left",
-            "some rest material is left for a finishing pass",
-            "",
-            None,
-        ),
+        Warning::CarvesRoundRecess { .. } => {
+            say("carve round", "the V-Carve goes round a shape that is lower than the picked face", "pick the edges of the shape to carve it", None)
+        }
+        Warning::RestMaterialLeft { .. } => say("rest left", "some rest material is left for a finishing pass", "", None),
     }
 }

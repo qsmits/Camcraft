@@ -7,8 +7,8 @@
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
-    AddTool, CommandError, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
-    History, LoadMachine, SelectPost, SetSetupWcsFromPivot, SetStock, SetUnits,
+    AddTool, CommandError, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History,
+    LoadMachine, SelectPost, SetSetupWcsFromPivot, SetStock, SetUnits,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::Point3;
@@ -43,9 +43,7 @@ fn slot_with_tilt(tilt: Option<Tilt>) -> OpParams {
         plunge_feed: 4.0 * IN,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         tilt,
         extend_start: 0.0,
@@ -71,24 +69,14 @@ fn bar_world() -> (World, History) {
     let stick = 1.5 * IN;
     let stock = SetStock::new(
         &world,
-        StockShape::Box {
-            dx: stick,
-            dy: 2.0 * r,
-            dz: 2.0 * r,
-        },
-        Location {
-            pos: Point3::new(-stick / 2.0, 0.0, -r),
-            ..Location::default()
-        },
+        StockShape::Box { dx: stick, dy: 2.0 * r, dz: 2.0 * r },
+        Location { pos: Point3::new(-stick / 2.0, 0.0, -r), ..Location::default() },
     )
     .expect("stock");
     h.execute(&world, stock);
     // #5455: the bar is centred on the A line, so the WCS origin is on the pivot.
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
-    h.execute(
-        &world,
-        SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"),
-    );
+    h.execute(&world, SetSetupWcsFromPivot::new(&world, "Setup1", Some([0.0; 3])).expect("pivot"));
     let (_, mut t) = catalog().into_iter().next().expect("catalog tool");
     t.diameter = 0.25 * IN;
     t.shank_d = t.diameter;
@@ -110,10 +98,7 @@ fn mcp_call(server: &mut Server, id: i64, name: &str, args: Value) -> (bool, Str
     let result = &reply["result"];
     let is_err = result["isError"] == json!(true);
     let text = if is_err {
-        result["content"][0]["text"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned()
+        result["content"][0]["text"].as_str().unwrap_or_default().to_owned()
     } else {
         result["structuredContent"].to_string()
     };
@@ -144,21 +129,10 @@ fn out_of_range_tilt_refuses_by_name_with_a0_b180_remedy() {
     );
 
     for bad_a in [180.0, -180.0, 95.0] {
-        let tilt = Tilt {
-            basis_version: 1,
-            a_deg: bad_a,
-            b_deg: 0.0,
-            origin: [0.0; 3],
-        };
-        let err = CreateOperation::new(
-            &world,
-            "BadA",
-            "EM 1/4",
-            SrcRef::Stock,
-            slot_with_tilt(Some(tilt)),
-        )
-        .err()
-        .expect("out-of-range A must refuse at create");
+        let tilt = Tilt { basis_version: 1, a_deg: bad_a, b_deg: 0.0, origin: [0.0; 3] };
+        let err = CreateOperation::new(&world, "BadA", "EM 1/4", SrcRef::Stock, slot_with_tilt(Some(tilt)))
+            .err()
+            .expect("out-of-range A must refuse at create");
         assert!(matches!(err, CommandError::Invalid(_)), "{err:?}");
         assert_a_tilt_refusal(&err.to_string());
 
@@ -169,38 +143,20 @@ fn out_of_range_tilt_refuses_by_name_with_a0_b180_remedy() {
         assert_a_tilt_refusal(&err.to_string());
     }
 
-    let bad_b = Tilt {
-        basis_version: 1,
-        a_deg: 0.0,
-        b_deg: 200.0,
-        origin: [0.0; 3],
-    };
+    let bad_b = Tilt { basis_version: 1, a_deg: 0.0, b_deg: 200.0, origin: [0.0; 3] };
     let err = EditOperationParams::new(&world, "S", slot_with_tilt(Some(bad_b)))
         .err()
         .expect("out-of-range B must refuse");
     let msg = err.to_string();
-    assert!(
-        msg.contains("Tool axis B") && msg.contains("-180..180"),
-        "{msg}"
-    );
+    assert!(msg.contains("Tool axis B") && msg.contains("-180..180"), "{msg}");
 
-    let nan_tilt = Tilt {
-        basis_version: 1,
-        a_deg: f64::NAN,
-        b_deg: 0.0,
-        origin: [0.0; 3],
-    };
+    let nan_tilt = Tilt { basis_version: 1, a_deg: f64::NAN, b_deg: 0.0, origin: [0.0; 3] };
     let err = EditOperationParams::new(&world, "S", slot_with_tilt(Some(nan_tilt)))
         .err()
         .expect("non-finite tilt must refuse");
     assert!(err.to_string().contains("finite"), "{err}");
 
-    let inf_origin = Tilt {
-        basis_version: 1,
-        a_deg: 0.0,
-        b_deg: 0.0,
-        origin: [0.0, f64::INFINITY, 0.0],
-    };
+    let inf_origin = Tilt { basis_version: 1, a_deg: 0.0, b_deg: 0.0, origin: [0.0, f64::INFINITY, 0.0] };
     let err = EditOperationParams::new(&world, "S", slot_with_tilt(Some(inf_origin)))
         .err()
         .expect("non-finite origin must refuse");
@@ -208,24 +164,8 @@ fn out_of_range_tilt_refuses_by_name_with_a0_b180_remedy() {
 
     // Same refusal over MCP add_operation and edit_operation.
     let mut server = Server::new();
-    assert!(
-        !mcp_call(
-            &mut server,
-            1,
-            "set_stock",
-            json!({ "box": { "dx": 38.1, "dy": 19.05, "dz": 19.05 } })
-        )
-        .0
-    );
-    assert!(
-        !mcp_call(
-            &mut server,
-            2,
-            "add_tool",
-            json!({ "catalog": "EM-0600-4FL" })
-        )
-        .0
-    );
+    assert!(!mcp_call(&mut server, 1, "set_stock", json!({ "box": { "dx": 38.1, "dy": 19.05, "dz": 19.05 } })).0);
+    assert!(!mcp_call(&mut server, 2, "add_tool", json!({ "catalog": "EM-0600-4FL" })).0);
     let (is_err, msg) = mcp_call(
         &mut server,
         3,
@@ -240,15 +180,7 @@ fn out_of_range_tilt_refuses_by_name_with_a0_b180_remedy() {
     assert!(is_err, "MCP add_operation must refuse A=180");
     assert_a_tilt_refusal(&msg);
 
-    assert!(
-        !mcp_call(
-            &mut server,
-            4,
-            "add_operation",
-            json!({ "kind": "Slot", "tool": "EM-0600-4FL", "name": "McpGood" })
-        )
-        .0
-    );
+    assert!(!mcp_call(&mut server, 4, "add_operation", json!({ "kind": "Slot", "tool": "EM-0600-4FL", "name": "McpGood" })).0);
     let (is_err, msg) = mcp_call(
         &mut server,
         5,
@@ -265,50 +197,20 @@ fn out_of_range_tilt_refuses_by_name_with_a0_b180_remedy() {
 #[test]
 fn a0_b180_slot_cuts_along_machine_x_like_the_other_faces() {
     let (world, mut h) = bar_world();
-    let p90 = slot_with_tilt(Some(Tilt {
-        basis_version: 1,
-        a_deg: 90.0,
-        b_deg: 0.0,
-        origin: [0.0; 3],
-    }));
-    let p180 = slot_with_tilt(Some(Tilt {
-        basis_version: 1,
-        a_deg: 0.0,
-        b_deg: 180.0,
-        origin: [0.0; 3],
-    }));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Flat A90", "EM 1/4", SrcRef::Stock, p90).expect("A90"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Flat A90").expect("gen A90"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Flat A180", "EM 1/4", SrcRef::Stock, p180).expect("A180"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Flat A180").expect("gen A180"),
-    );
+    let p90 = slot_with_tilt(Some(Tilt { basis_version: 1, a_deg: 90.0, b_deg: 0.0, origin: [0.0; 3] }));
+    let p180 = slot_with_tilt(Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 180.0, origin: [0.0; 3] }));
+    h.execute(&world, CreateOperation::new(&world, "Flat A90", "EM 1/4", SrcRef::Stock, p90).expect("A90"));
+    h.execute(&world, GenerateOperation::new(&world, "Flat A90").expect("gen A90"));
+    h.execute(&world, CreateOperation::new(&world, "Flat A180", "EM 1/4", SrcRef::Stock, p180).expect("A180"));
+    h.execute(&world, GenerateOperation::new(&world, "Flat A180").expect("gen A180"));
 
     let tp = model::find_by_name(&world, "Flat A180")
         .and_then(|e| model::toolpath_of(&world, &e))
         .expect("cached A180 toolpath");
-    let feeds: Vec<_> = tp
-        .path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Feed)
-        .collect();
+    let feeds: Vec<_> = tp.path.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
     assert!(!feeds.is_empty());
     for m in &feeds {
-        assert!(
-            m.from.y.abs() < 1e-6 && m.to.y.abs() < 1e-6,
-            "cut must stay on Y=0, got {m:?}"
-        );
+        assert!(m.from.y.abs() < 1e-6 && m.to.y.abs() < 1e-6, "cut must stay on Y=0, got {m:?}");
         assert!(
             (m.to.x - (-0.25 * IN)).abs() < 1e-6 && (m.from.x - (-0.75 * IN)).abs() < 1e-6,
             "cut must run X -0.75\" -> -0.25\", got {m:?}"
@@ -329,9 +231,5 @@ fn a0_b180_slot_cuts_along_machine_x_like_the_other_faces() {
             .collect()
     };
     assert!(sections[1].contains("\nG0 A180\n"), "{}", sections[1]);
-    assert_eq!(
-        cuts(sections[0]),
-        cuts(sections[1]),
-        "A90 and A180 flats must match"
-    );
+    assert_eq!(cuts(sections[0]), cuts(sections[1]), "A90 and A180 flats must match");
 }

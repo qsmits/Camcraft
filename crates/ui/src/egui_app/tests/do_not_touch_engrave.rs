@@ -22,24 +22,15 @@ fn engrave_boundaries_shows_do_not_touch_controls_and_takes_picks() {
     expand_boundary(&mut h);
 
     assert!(h.query_by_label_contains("Do not touch").is_some());
-    assert!(
-        h.query_by_label("Pick protected").is_some(),
-        "Engrave must expose Pick protected"
-    );
-    assert!(
-        h.query_by_label_contains("operations only so far")
-            .is_none()
-    );
+    assert!(h.query_by_label("Pick protected").is_some(), "Engrave must expose Pick protected");
+    assert!(h.query_by_label_contains("operations only so far").is_none());
 
     // #655: the kit controls make the page taller; scroll to the button first.
     h.get_by_label("Pick protected").scroll_to_me();
     h.run_steps(3);
     h.get_by_label("Pick protected").click();
     h.run_steps(2);
-    assert_eq!(
-        h.state().state.boundary_pick,
-        Some(crate::state::BoundaryPick::DoNotTouch)
-    );
+    assert_eq!(h.state().state.boundary_pick, Some(crate::state::BoundaryPick::DoNotTouch));
 
     {
         let st = &mut h.state_mut().state;
@@ -48,24 +39,12 @@ fn engrave_boundaries_shows_do_not_touch_controls_and_takes_picks() {
         crate::boundary_draft::take_pick(st, pick, face_other.clone(), mods);
         crate::boundary_draft::take_pick(st, pick, edge.clone(), mods);
         let marks = crate::avoid_viz::avoid_marks(st, 1.4);
-        assert!(
-            !marks.faces.is_empty(),
-            "protected face must highlight for Engrave"
-        );
-        assert!(
-            !marks.edges.is_empty(),
-            "protected edge must highlight for Engrave"
-        );
+        assert!(!marks.faces.is_empty(), "protected face must highlight for Engrave");
+        assert!(!marks.edges.is_empty(), "protected edge must highlight for Engrave");
     }
     h.run_steps(2);
-    assert!(
-        h.query_by_label(&camcraft_app::operation::describe_sel(&face_other))
-            .is_some()
-    );
-    assert!(
-        h.query_by_label(&camcraft_app::operation::describe_sel(&edge))
-            .is_some()
-    );
+    assert!(h.query_by_label(&camcraft_app::operation::describe_sel(&face_other)).is_some());
+    assert!(h.query_by_label(&camcraft_app::operation::describe_sel(&edge)).is_some());
 
     h.get_by_label("Apply").click();
     h.run_steps(2);

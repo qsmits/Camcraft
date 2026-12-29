@@ -55,11 +55,7 @@ fn centroid(pts: &[Point2]) -> Option<Point2> {
 /// `center` cut open along one slit per hole, as one loop; `None` when
 /// a slit cannot be placed clear of the entry (`keep`: the disc about
 /// `seed` no slit may touch) or the cut area is not one loop.
-pub(super) fn open_islands(
-    center: &Region,
-    seed: Point2,
-    keep: f64,
-) -> Result<Option<Region>, GenError> {
+pub(super) fn open_islands(center: &Region, seed: Point2, keep: f64) -> Result<Option<Region>, GenError> {
     let mut dom = center.clone();
     for _ in 0..MAX_SLITS {
         let loops = dom.loops();
@@ -67,21 +63,13 @@ pub(super) fn open_islands(
             return Ok((dom.loops().len() == 1).then_some(dom));
         };
         let hp = hole.points();
-        let Some(c) = centroid(hp) else {
-            return Ok(None);
-        };
+        let Some(c) = centroid(hp) else { return Ok(None) };
         // Away from the entry, through the hole: the far side of the
         // hole, then the first boundary past it.
         let (dx, dy) = (c.x - seed.x, c.y - seed.y);
         let l = dx.hypot(dy);
-        let d = if l > 1e-9 {
-            Point2::new(dx / l, dy / l)
-        } else {
-            Point2::new(1.0, 0.0)
-        };
-        let Some(&t_far) = ray_hits(hp, c, d).last() else {
-            return Ok(None);
-        };
+        let d = if l > 1e-9 { Point2::new(dx / l, dy / l) } else { Point2::new(1.0, 0.0) };
+        let Some(&t_far) = ray_hits(hp, c, d).last() else { return Ok(None) };
         let p = Point2::new(c.x + d.x * t_far, c.y + d.y * t_far);
         let t_hit = loops
             .iter()
@@ -118,11 +106,7 @@ pub(super) fn open_islands(
 fn seg_dist(p: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     (p.x - a.x - dx * t).hypot(p.y - a.y - dy * t)
 }
 
@@ -131,30 +115,16 @@ mod tests {
     use super::*;
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
-        let pts = vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ];
-        let Ok(l) = Loop::new(pts) else {
-            panic!("rect")
-        };
+        let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
+        let Ok(l) = Loop::new(pts) else { panic!("rect") };
         l
     }
 
     #[test]
     fn an_island_is_cut_open_on_its_far_side() {
-        let Ok(a) = Region::new(vec![
-            rect(5.0, 5.0, 55.0, 35.0),
-            rect(19.0, 9.0, 41.0, 31.0),
-        ]) else {
-            panic!("area")
-        };
+        let Ok(a) = Region::new(vec![rect(5.0, 5.0, 55.0, 35.0), rect(19.0, 9.0, 41.0, 31.0)]) else { panic!("area") };
         let seed = Point2::new(12.0, 20.0);
-        let Ok(Some(d)) = open_islands(&a, seed, 3.0) else {
-            panic!("no slit")
-        };
+        let Ok(Some(d)) = open_islands(&a, seed, 3.0) else { panic!("no slit") };
         assert_eq!(d.loops().len(), 1);
         // The slit runs east of the island at the seed's height: both its
         // sides are out, the area beside it is in.
@@ -165,12 +135,8 @@ mod tests {
 
     #[test]
     fn an_area_without_islands_is_left_as_it_is() {
-        let Ok(a) = Region::new(vec![rect(0.0, 0.0, 10.0, 4.0)]) else {
-            panic!("area")
-        };
-        let Ok(Some(d)) = open_islands(&a, Point2::new(5.0, 2.0), 1.0) else {
-            panic!("refused")
-        };
+        let Ok(a) = Region::new(vec![rect(0.0, 0.0, 10.0, 4.0)]) else { panic!("area") };
+        let Ok(Some(d)) = open_islands(&a, Point2::new(5.0, 2.0), 1.0) else { panic!("refused") };
         assert!((d.area() - 40.0).abs() < 1e-9);
     }
 }

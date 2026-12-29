@@ -55,18 +55,8 @@ mod tests {
     fn changes(tool: &str, p: &OpParams) -> bool {
         let world = crate::world::new_world();
         let mut h = History::default();
-        h.execute(
-            &world,
-            ImportModel::from_mesh(
-                "part",
-                cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0)),
-            ),
-        );
-        let t = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == tool)
-            .map(|(_, t)| t)
-            .expect("catalog");
+        h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 10.0))));
+        let t = crate::tools::catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, tool, t).expect("tool"));
         let part = SrcRef::Entity("part".into());
         let stamp = |before: bool| {
@@ -93,21 +83,9 @@ mod tests {
         // grows with it - so a wide channel is refused at a short step
         // where the old law cut, and such a saved cache used to stay
         // Fresh and post cusps over the limit.
-        assert!(
-            changes("EM-1000-4FL", &slot(10.0, 16.0)),
-            "a long step: stale"
-        );
-        assert!(
-            changes("EM-1000-4FL", &slot(1.0, 16.0)),
-            "the default step: stale, the kind is covered"
-        );
-        assert!(
-            changes("EM-1000-4FL", &slot(1.0, 140.0)),
-            "a wide channel at a short step: stale"
-        );
-        assert!(
-            !changes("EM-1000-4FL", &seed_params(OpType::Slot.ordinal())),
-            "another kind: kept"
-        );
+        assert!(changes("EM-1000-4FL", &slot(10.0, 16.0)), "a long step: stale");
+        assert!(changes("EM-1000-4FL", &slot(1.0, 16.0)), "the default step: stale, the kind is covered");
+        assert!(changes("EM-1000-4FL", &slot(1.0, 140.0)), "a wide channel at a short step: stale");
+        assert!(!changes("EM-1000-4FL", &seed_params(OpType::Slot.ordinal())), "another kind: kept");
     }
 }

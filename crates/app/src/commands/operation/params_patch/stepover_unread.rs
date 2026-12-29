@@ -10,8 +10,8 @@
 
 use serde_json::Value;
 
-use crate::machining2d::PocketStrategy;
 use crate::operation::OpParams;
+use crate::machining2d::PocketStrategy;
 
 /// The strategy that spaces the passes of `params`, where the operation has
 /// a strategy that reads `optimal_load`.
@@ -26,13 +26,8 @@ fn load_strategy(params: &OpParams) -> Option<PocketStrategy> {
 
 /// Does the patch state a `stepover`, flat or inside one kind wrapper?
 fn states_stepover(patch: &Value) -> bool {
-    let Some(map) = patch.as_object() else {
-        return false;
-    };
-    map.contains_key("stepover")
-        || map
-            .values()
-            .any(|v| v.as_object().is_some_and(|o| o.contains_key("stepover")))
+    let Some(map) = patch.as_object() else { return false };
+    map.contains_key("stepover") || map.values().any(|v| v.as_object().is_some_and(|o| o.contains_key("stepover")))
 }
 
 /// `Err` when the call states a stepover that the resulting strategy never reads.

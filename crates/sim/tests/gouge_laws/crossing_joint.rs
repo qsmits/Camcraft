@@ -17,10 +17,7 @@
 
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{
-    VERTEX_SNAP_SHARE, crossed_pairs, crossed_pairs_all, verify_crossed_pairs,
-    verify_crossed_pairs_all,
-};
+use camcraft_sim::verify::{VERTEX_SNAP_SHARE, crossed_pairs, crossed_pairs_all, verify_crossed_pairs, verify_crossed_pairs_all};
 
 const Z: f64 = -21.25;
 /// The gouge tolerance the pairs are read at (the operation layer's).
@@ -29,12 +26,7 @@ const TOL: f64 = 0.01;
 type P = (f64, f64);
 
 fn feed(a: P, za: f64, b: P, zb: f64) -> Move {
-    Move::new(
-        MoveKind::Feed,
-        Point3::new(a.0, a.1, za),
-        Point3::new(b.0, b.1, zb),
-        Some(1200.0),
-    )
+    Move::new(MoveKind::Feed, Point3::new(a.0, a.1, za), Point3::new(b.0, b.1, zb), Some(1200.0))
 }
 
 fn flat(a: P, b: P) -> Move {
@@ -63,12 +55,7 @@ fn exact_pairs(t: &Toolpath) -> Vec<[usize; 2]> {
 fn exact(a0: P, a1: P, b0: P, b1: P) -> bool {
     let o = |a: P, b: P, c: P| (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
     let (oa, ob, oc, od) = (o(a0, a1, b0), o(a0, a1, b1), o(b0, b1, a0), o(b0, b1, a1));
-    oa != 0.0
-        && ob != 0.0
-        && oc != 0.0
-        && od != 0.0
-        && (oa > 0.0) != (ob > 0.0)
-        && (oc > 0.0) != (od > 0.0)
+    oa != 0.0 && ob != 0.0 && oc != 0.0 && od != 0.0 && (oa > 0.0) != (ob > 0.0) && (oc > 0.0) != (od > 0.0)
 }
 
 /// The reduced case at vertex `v`: ring A is entered by a ramp along it
@@ -86,19 +73,8 @@ fn joint_at(v: P, off: P, out: P, ramp: bool, arrive: P, k: f64) -> (Toolpath, [
     let a1 = add(v, (0.279 * k, 0.0002 * k));
     let q = add(v, off);
     let (b0, b1) = (add(q, arrive), add(q, out));
-    let moves = vec![
-        feed(a1, if ramp { Z + 0.015 } else { Z }, v, Z),
-        flat(v, a1),
-        flat(b0, q),
-        flat(q, b1),
-    ];
-    (
-        Toolpath {
-            moves,
-            ..Toolpath::default()
-        },
-        [v, a1, q, b1],
-    )
+    let moves = vec![feed(a1, if ramp { Z + 0.015 } else { Z }, v, Z), flat(v, a1), flat(b0, q), flat(q, b1)];
+    (Toolpath { moves, ..Toolpath::default() }, [v, a1, q, b1])
 }
 
 /// The two leave chords of the case (2 mm up and 4.3 mm along).
@@ -111,10 +87,7 @@ const ORIGINS: [P; 3] = [(0.0, 0.0), (-40.671829, -39.631244), (1000.0, -500.0)]
 
 #[test]
 fn the_reach_is_a_tenth_of_the_gouge_tolerance() {
-    assert!(
-        (VERTEX_SNAP_SHARE * TOL - 1e-3).abs() < 1e-15,
-        "1 um at 0.01 mm"
-    );
+    assert!((VERTEX_SNAP_SHARE * TOL - 1e-3).abs() < 1e-15, "1 um at 0.01 mm");
 }
 
 #[test]
@@ -124,15 +97,8 @@ fn a_ring_joint_under_a_micron_apart_that_only_touches_does_not_warn() {
             for ramp in [true, false] {
                 let (t, [a0, a1, b0, b1]) = joint(v, OFF, out, ramp, ARRIVE);
                 // The knife edge is real: the exact sign reads a crossing.
-                assert!(
-                    exact(a0, a1, b0, b1),
-                    "{v:?} {out:?}: the fixture does not cross"
-                );
-                assert_eq!(
-                    pairs(&t),
-                    Vec::<[usize; 2]>::new(),
-                    "{v:?} {out:?} ramp {ramp}"
-                );
+                assert!(exact(a0, a1, b0, b1), "{v:?} {out:?}: the fixture does not cross");
+                assert_eq!(pairs(&t), Vec::<[usize; 2]>::new(), "{v:?} {out:?} ramp {ramp}");
             }
         }
     }
@@ -150,14 +116,8 @@ fn a_walk_through_the_other_at_a_joint_under_a_micron_apart_still_warns() {
             flat(add(q, (0.0, -1.0)), q),
             flat(q, add(q, (0.3, 1.0))),
         ];
-        let got = pairs(&Toolpath {
-            moves,
-            ..Toolpath::default()
-        });
-        assert!(
-            got.contains(&[1, 3]),
-            "{v:?}: the pass-through was hidden: {got:?}"
-        );
+        let got = pairs(&Toolpath { moves, ..Toolpath::default() });
+        assert!(got.contains(&[1, 3]), "{v:?}: the pass-through was hidden: {got:?}");
     }
 }
 
@@ -171,10 +131,7 @@ fn a_joint_one_to_two_microns_apart_keeps_the_exact_reading() {
             for out in OUTS {
                 for k in [1.0, 300.0] {
                     let (t, [a0, a1, b0, b1]) = joint_at(v, (1e-6, dy), out, true, ARRIVE, k);
-                    assert!(
-                        exact(a0, a1, b0, b1),
-                        "{v:?} {dy} {out:?} x{k}: the fixture does not cross"
-                    );
+                    assert!(exact(a0, a1, b0, b1), "{v:?} {dy} {out:?} x{k}: the fixture does not cross");
                     assert_eq!(pairs(&t), vec![[1, 3]], "{v:?} {dy} {out:?} x{k}");
                 }
             }
@@ -187,14 +144,7 @@ fn a_joint_with_no_walk_past_an_end_keeps_the_exact_reading() {
     // Only A's first cut and B's leave: no joined walk shows a touch.
     for v in ORIGINS {
         let (t, _) = joint(v, OFF, OUTS[0], true, ARRIVE);
-        let lone = Toolpath {
-            moves: t.moves[1..2]
-                .iter()
-                .chain(&t.moves[3..4])
-                .cloned()
-                .collect(),
-            ..Toolpath::default()
-        };
+        let lone = Toolpath { moves: t.moves[1..2].iter().chain(&t.moves[3..4]).cloned().collect(), ..Toolpath::default() };
         assert_eq!(pairs(&lone), vec![[0, 1]], "{v:?}");
     }
 }
@@ -221,14 +171,7 @@ fn a_crossing_through_uncut_floor_away_from_every_end_still_warns() {
             flat(add(v, (5.0, -5.0)), add(v, (5.0, 5.0))),
             flat(add(v, (5.0, 5.0)), add(v, (6.0, 6.0))),
         ];
-        assert_eq!(
-            pairs(&Toolpath {
-                moves,
-                ..Toolpath::default()
-            }),
-            vec![[1, 4]],
-            "{v:?}"
-        );
+        assert_eq!(pairs(&Toolpath { moves, ..Toolpath::default() }), vec![[1, 4]], "{v:?}");
     }
 }
 
@@ -260,19 +203,9 @@ fn a_walk_from_above_through_a_short_ray_still_warns() {
             flat(at(0.0, 0.001), at(0.002, -0.001)),
             flat(at(0.002, -0.001), at(0.5, -0.5)),
         ];
-        let t = Toolpath {
-            moves,
-            ..Toolpath::default()
-        };
-        assert!(
-            exact_pairs(&t).contains(&[1, 3]),
-            "{o:?}: the fixture does not cross"
-        );
-        assert!(
-            pairs(&t).contains(&[1, 3]),
-            "{o:?}: the pass-through was hidden: {:?}",
-            pairs(&t)
-        );
+        let t = Toolpath { moves, ..Toolpath::default() };
+        assert!(exact_pairs(&t).contains(&[1, 3]), "{o:?}: the fixture does not cross");
+        assert!(pairs(&t).contains(&[1, 3]), "{o:?}: the pass-through was hidden: {:?}", pairs(&t));
     }
 }
 
@@ -314,10 +247,7 @@ fn no_random_joint_hides_a_walk_that_passes_through() {
         let p = ((rng.unit() - 0.5) * 2000.0, (rng.unit() - 0.5) * 2000.0);
         let (r, a) = (snap * rng.unit(), std::f64::consts::TAU * rng.unit());
         let q = add(p, (r * a.cos(), r * a.sin()));
-        let (da, dw) = (
-            std::f64::consts::TAU * rng.unit(),
-            std::f64::consts::TAU * rng.unit(),
-        );
+        let (da, dw) = (std::f64::consts::TAU * rng.unit(), std::f64::consts::TAU * rng.unit());
         let (u, w) = (ray(&mut rng, p, da), ray(&mut rng, p, dw));
         let near = n % 2 == 0;
         let dir = |rng: &mut Rng, of: f64| {
@@ -330,12 +260,8 @@ fn no_random_joint_hides_a_walk_that_passes_through() {
         };
         let (dv, dx) = (dir(&mut rng, da), dir(&mut rng, dw));
         let (v, x) = (ray(&mut rng, q, dv), ray(&mut rng, q, dx));
-        let t = Toolpath {
-            moves: vec![flat(w, p), flat(p, u), flat(x, q), flat(q, v)],
-            ..Toolpath::default()
-        };
-        let passes = wedge_side(p, u, w, v) != wedge_side(p, u, w, x)
-            || wedge_side(q, v, x, u) != wedge_side(q, v, x, w);
+        let t = Toolpath { moves: vec![flat(w, p), flat(p, u), flat(x, q), flat(q, v)], ..Toolpath::default() };
+        let passes = wedge_side(p, u, w, v) != wedge_side(p, u, w, x) || wedge_side(q, v, x, u) != wedge_side(q, v, x, w);
         let exact_hit = !crossed_pairs(&t, TOL).is_empty();
         let verify_hit = !verify_crossed_pairs(&t, TOL).is_empty();
         if passes && exact_hit {
@@ -347,19 +273,8 @@ fn no_random_joint_hides_a_walk_that_passes_through() {
             excused += 1;
         }
     }
-    eprintln!(
-        "joints 60000: pass-throughs the exact law reports {through}, hidden {}, touches excused {excused}",
-        hidden.len()
-    );
-    assert!(
-        hidden.is_empty(),
-        "{} of {through} pass-throughs hidden, first: {:?}",
-        hidden.len(),
-        &hidden[..hidden.len().min(3)]
-    );
+    eprintln!("joints 60000: pass-throughs the exact law reports {through}, hidden {}, touches excused {excused}", hidden.len());
+    assert!(hidden.is_empty(), "{} of {through} pass-throughs hidden, first: {:?}", hidden.len(), &hidden[..hidden.len().min(3)]);
     assert!(through > 1000, "the sample holds pass-throughs: {through}");
-    assert!(
-        excused > 100,
-        "the rule still reads touching joints: {excused}"
-    );
+    assert!(excused > 100, "the rule still reads touching joints: {excused}");
 }

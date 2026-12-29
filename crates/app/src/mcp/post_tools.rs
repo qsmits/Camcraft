@@ -9,10 +9,10 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 use super::setup_tools::{cmd_err, obj};
-use super::tools::{Tool, opt_str, req_str};
+use super::tools::{opt_str, req_str, Tool};
 use crate::commands::SelectPost;
 use crate::post::options::OptionValue;
 use crate::post::preview::SAMPLES;
@@ -111,26 +111,11 @@ fn sanitize_row(mut row: Value) -> Value {
 }
 
 fn list_posts(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
-    let builtin: Vec<Value> = posting::BUILTINS
-        .iter()
-        .map(|(n, _)| post_store::builtin_row(n))
-        .collect();
+    let builtin: Vec<Value> = posting::BUILTINS.iter().map(|(n, _)| post_store::builtin_row(n)).collect();
     let folder = user_folder(env);
     let (user, problem) = match folder.as_deref().map(post_store::user_files) {
-        None => (
-            Vec::new(),
-            Some(format!(
-                "no user posts folder (set {} or a home folder)",
-                post_store::ENV_VAR
-            )),
-        ),
-        Some(Ok(files)) => (
-            post_store::user_rows(&files)
-                .into_iter()
-                .map(sanitize_row)
-                .collect(),
-            None,
-        ),
+        None => (Vec::new(), Some(format!("no user posts folder (set {} or a home folder)", post_store::ENV_VAR))),
+        Some(Ok(files)) => (post_store::user_rows(&files).into_iter().map(sanitize_row).collect(), None),
         Some(Err(why)) => (Vec::new(), Some(why)),
     };
     Ok(json!({
@@ -143,22 +128,14 @@ fn list_posts(env: &mut Env, _a: &Map<String, Value>) -> Result<Value, String> {
 }
 
 fn select_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
-    let next =
-        match a.get("post") {
-            None => return Err(
-                "\"post\" is required (a built-in post name, a .cps path, or null for the default)"
-                    .into(),
-            ),
-            Some(Value::Null) => PostRef::Builtin,
-            Some(Value::String(s)) if s.trim().is_empty() => {
-                return Err("\"post\" must not be empty (null selects the default)".into());
-            }
-            Some(Value::String(s)) if s.trim().to_ascii_lowercase().ends_with(".cps") => {
-                PostRef::File(s.trim().to_owned())
-            }
-            Some(Value::String(s)) => PostRef::Named(s.trim().to_owned()),
-            Some(other) => return Err(format!("\"post\" must be a string or null, got {other}")),
-        };
+    let next = match a.get("post") {
+        None => return Err("\"post\" is required (a built-in post name, a .cps path, or null for the default)".into()),
+        Some(Value::Null) => PostRef::Builtin,
+        Some(Value::String(s)) if s.trim().is_empty() => return Err("\"post\" must not be empty (null selects the default)".into()),
+        Some(Value::String(s)) if s.trim().to_ascii_lowercase().ends_with(".cps") => PostRef::File(s.trim().to_owned()),
+        Some(Value::String(s)) => PostRef::Named(s.trim().to_owned()),
+        Some(other) => return Err(format!("\"post\" must be a string or null, got {other}")),
+    };
     let previous = posting::post_ref_label(&posting::document_post_of(env.session.world()));
     let cmd = SelectPost::new(env.session.world(), next).map_err(cmd_err)?;
     env.session.execute(cmd);
@@ -173,27 +150,21 @@ fn preview_script(a: &Map<String, Value>) -> Result<(String, Option<PostRef>), S
     match (opt_str(a, "source")?, opt_str(a, "path")?) {
         (Some(s), None) => Ok((s.to_owned(), None)),
         (None, Some(p)) => {
-            let cps =
-                crate::session_files::read_post(p).map_err(|e| format!("post script {p}: {e}"))?;
+            let cps = crate::session_files::read_post(p).map_err(|e| format!("post script {p}: {e}"))?;
             Ok((cps, Some(PostRef::File(p.to_owned()))))
         }
         _ => Err("give exactly one of \"source\" or \"path\"".into()),
     }
 }
 
-fn option_overrides(
-    a: &Map<String, Value>,
-) -> Result<Option<BTreeMap<String, OptionValue>>, String> {
+fn option_overrides(a: &Map<String, Value>) -> Result<Option<BTreeMap<String, OptionValue>>, String> {
     let Some(raw) = a.get("post_options") else {
         return Ok(None);
     };
-    let map = raw
-        .as_object()
-        .ok_or("\"post_options\" must be an object")?;
+    let map = raw.as_object().ok_or("\"post_options\" must be an object")?;
     let mut out = BTreeMap::new();
     for (k, v) in map {
-        let parsed: OptionValue = serde_json::from_value(v.clone())
-            .map_err(|_| format!("invalid value for post option '{k}'"))?;
+        let parsed: OptionValue = serde_json::from_value(v.clone()).map_err(|_| format!("invalid value for post option '{k}'"))?;
         out.insert(k.clone(), parsed);
     }
     Ok(Some(out))
@@ -205,9 +176,7 @@ fn named_machine(a: &Map<String, Value>) -> Result<Option<Value>, String> {
         return Ok(None);
     };
     let text = posting::builtin_machine_text(name)?;
-    serde_json::from_str(text)
-        .map(Some)
-        .map_err(|e| format!("machine file: {e}"))
+    serde_json::from_str(text).map(Some).map_err(|e| format!("machine file: {e}"))
 }
 
 /// One script error as the tool states it.
@@ -219,38 +188,23 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let (cps, post) = preview_script(a)?;
     let sample = match opt_str(a, "sample")? {
         None => None,
-        Some(n) => Some(
-            SAMPLES
-                .iter()
-                .find(|s| s.name.eq_ignore_ascii_case(n))
-                .ok_or_else(|| {
-                    let names: Vec<&str> = SAMPLES.iter().map(|s| s.name).collect();
-                    format!("no sample named '{n}' - samples: {}", names.join(", "))
-                })?,
-        ),
+        Some(n) => Some(SAMPLES.iter().find(|s| s.name.eq_ignore_ascii_case(n)).ok_or_else(|| {
+            let names: Vec<&str> = SAMPLES.iter().map(|s| s.name).collect();
+            format!("no sample named '{n}' - samples: {}", names.join(", "))
+        })?),
     };
     // The document uses the machine of its mount (`post_preview::preview`
     // says why): refuse before the name is looked up.
     if sample.is_none() && a.get("machine").is_some_and(|v| !v.is_null()) {
-        return Err(
-            "\"machine\" applies to a sample only; the document uses the machine of its mount"
-                .into(),
-        );
+        return Err("\"machine\" applies to a sample only; the document uses the machine of its mount".into());
     }
     let path = match &post {
         Some(PostRef::File(p)) => Some(p.as_str()),
         _ => None,
     };
     let options = option_overrides(a)?;
-    let req = PreviewRequest {
-        cps: &cps,
-        path,
-        sample,
-        machine: named_machine(a)?,
-        options: options.as_ref(),
-    };
-    let got =
-        post_preview::preview_or_refused(env.session.world(), req).map_err(|e| env.refuse(e))?;
+    let req = PreviewRequest { cps: &cps, path, sample, machine: named_machine(a)?, options: options.as_ref() };
+    let got = post_preview::preview_or_refused(env.session.world(), req).map_err(|e| env.refuse(e))?;
     let errors: Vec<Value> = got.errors.iter().map(error_json).collect();
     let warnings = got.formatted_warnings();
     let warning_count = warnings.len();
@@ -264,9 +218,7 @@ fn preview_post(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
             "swallowed": got.swallowed,
         }),
         _ if warnings.is_empty() => json!({ "ok": false, "errors": errors }),
-        _ => {
-            json!({ "ok": false, "errors": errors, "warnings": warnings, "warning_count": warning_count })
-        }
+        _ => json!({ "ok": false, "errors": errors, "warnings": warnings, "warning_count": warning_count }),
     };
     // #5859: the warnings as verify findings, next to their texts.
     out["findings"] = json!(got.findings);
@@ -290,12 +242,7 @@ fn save_post_script(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         Some(Value::Bool(b)) => *b,
         Some(other) => return Err(format!("\"overwrite\" must be true or false, got {other}")),
     };
-    let dir = user_folder(env).ok_or_else(|| {
-        format!(
-            "no user posts folder (set {} or a home folder)",
-            post_store::ENV_VAR
-        )
-    })?;
+    let dir = user_folder(env).ok_or_else(|| format!("no user posts folder (set {} or a home folder)", post_store::ENV_VAR))?;
     let (path, replaced) = post_store::save(&dir, file, source, overwrite)?;
     Ok(json!({ "path": path.display().to_string(), "replaced": replaced, "bytes": source.len() }))
 }
@@ -338,10 +285,7 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
     use crate::schema::{BetweenSetups, PostOptions};
     let want = BetweenSetups::from_word(word).ok_or_else(|| {
         let words: Vec<&str> = BetweenSetups::ALL.iter().map(|b| b.word()).collect();
-        format!(
-            "unknown between_setups '{word}' - one of: {}",
-            words.join(", ")
-        )
+        format!("unknown between_setups '{word}' - one of: {}", words.join(", "))
     })?;
     let active = crate::setup::active(env.session.world());
     if let Some(name) = active.as_deref()
@@ -350,24 +294,16 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
         if own.between_setups == want {
             return crate::script::api::v_post(env, vec![opts]);
         }
-        let next = PostOptions {
-            between_setups: want,
-            ..own
-        };
-        let cmd = crate::commands::SetSetupPostOptions::new(env.session.world(), name, Some(next))
-            .map_err(|e| e.to_string())?;
+        let next = PostOptions { between_setups: want, ..own };
+        let cmd = crate::commands::SetSetupPostOptions::new(env.session.world(), name, Some(next)).map_err(|e| e.to_string())?;
         return post_under(env, cmd, opts);
     }
     let doc = crate::setup_post_options::document(env.session.world());
     if doc.between_setups == want {
         return crate::script::api::v_post(env, vec![opts]);
     }
-    let next = PostOptions {
-        between_setups: want,
-        ..doc
-    };
-    let cmd = crate::commands::SetPostOptions::new(env.session.world(), next)
-        .map_err(|e| e.to_string())?;
+    let next = PostOptions { between_setups: want, ..doc };
+    let cmd = crate::commands::SetPostOptions::new(env.session.world(), next).map_err(|e| e.to_string())?;
     post_under(env, cmd, opts)
 }
 
@@ -375,11 +311,7 @@ fn post_between_setups(env: &mut Env, word: &str, opts: Value) -> Result<Value, 
 /// history as one group (#6879): a refused post rolls the group back and
 /// leaves the document and both stacks as they were. A program that posts
 /// makes the change one undo step.
-fn post_under(
-    env: &mut Env,
-    cmd: impl crate::commands::Command + 'static,
-    opts: Value,
-) -> Result<Value, String> {
+fn post_under(env: &mut Env, cmd: impl crate::commands::Command + 'static, opts: Value) -> Result<Value, String> {
     env.session.history_mut().begin_group("Post with change");
     env.session.execute(cmd);
     match crate::script::api::v_post(env, vec![opts]) {

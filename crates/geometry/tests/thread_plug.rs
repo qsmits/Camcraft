@@ -9,6 +9,8 @@
 
 #![cfg(not(target_arch = "wasm32"))]
 
+#[path = "../../kernel/tests/thread_util/mod.rs"]
+mod thread_util;
 #[path = "thread_plug/crossing.rs"]
 mod crossing;
 #[path = "thread_plug/fixture.rs"]
@@ -21,5 +23,3 @@ mod refusals;
 mod sets;
 #[path = "thread_plug/single.rs"]
 mod single;
-#[path = "../../kernel/tests/thread_util/mod.rs"]
-mod thread_util;

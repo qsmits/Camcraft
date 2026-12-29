@@ -29,10 +29,7 @@ pub fn run_one(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     let (floor, over) = (job.floor_note.take(), job.over_note.take());
     let gap = job.copy_gap.take();
     // #3100: a user's own post taken at its declared order says so.
-    let declared = job
-        .post_order
-        .custom
-        .then(|| crate::operation::first_traverse_posed::DECLARED_NOTE.to_owned());
+    let declared = job.post_order.custom.then(|| crate::operation::first_traverse_posed::DECLARED_NOTE.to_owned());
     let tool_r = job.tool.diameter * 0.5;
     let kind = job.params.kind();
     // #261 part 2: a refusal's spot is in the frame the generators ran
@@ -43,10 +40,7 @@ pub fn run_one(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     // judged the cylinder enclosing that body - #842: only where it did,
     // a body whose band stack does not fit the record.
     let judged_tool = job.tool.clone();
-    let body = job
-        .body
-        .clone()
-        .filter(|p| crate::operation::body_judged::falls_back(&judged_tool, p));
+    let body = job.body.clone().filter(|p| crate::operation::body_judged::falls_back(&judged_tool, p));
     let outside_clearing = job
         .area
         .as_ref()
@@ -83,24 +77,9 @@ pub fn run_one(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     );
     let carried = carried.map(|o| o.note(&path, tool_r));
     // It is said where the path shows that the stock or a hole ahead was asked for.
-    let asked = warns
-        .iter()
-        .any(|w| matches!(w, Warning::RapidInStock { .. }))
-        || path
-            .notes
-            .iter()
-            .any(|n| STOCK_NOTES.iter().any(|s| n.starts_with(s)));
-    let gap = gap
-        .filter(|g| g.dropped && asked)
-        .map(|g| format!("{}: {}", g.what, g.advice));
-    for n in note
-        .into_iter()
-        .chain(carried)
-        .chain(over)
-        .chain(floor)
-        .chain(declared)
-        .chain(gap)
-    {
+    let asked = warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })) || path.notes.iter().any(|n| STOCK_NOTES.iter().any(|s| n.starts_with(s)));
+    let gap = gap.filter(|g| g.dropped && asked).map(|g| format!("{}: {}", g.what, g.advice));
+    for n in note.into_iter().chain(carried).chain(over).chain(floor).chain(declared).chain(gap) {
         if !path.notes.contains(&n) {
             path.notes.push(n);
         }
@@ -109,12 +88,7 @@ pub fn run_one(mut job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
 }
 
 /// The notes of a path that read the stock or the holes ahead begin with these words.
-const STOCK_NOTES: [&str; 4] = [
-    "entry: ",
-    "Carried stock",
-    "Top below stock",
-    "Stock at start",
-];
+const STOCK_NOTES: [&str; 4] = ["entry: ", "Carried stock", "Top below stock", "Stock at start"];
 
 /// The refusal with the copy that has no such hole or lowered stock before it.
 fn name_copy_gap(e: GenError, gap: &crate::rest::CopyGap) -> GenError {
@@ -122,15 +96,8 @@ fn name_copy_gap(e: GenError, gap: &crate::rest::CopyGap) -> GenError {
     match e {
         GenError::Invalid(msg) => GenError::Invalid(with(msg)),
         GenError::At { msg, at } => GenError::At { msg: with(msg), at },
-        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted {
-            msg: with(msg),
-            at,
-            ghost,
-        },
-        GenError::Field { msg, field } => GenError::Field {
-            msg: with(msg),
-            field,
-        },
+        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted { msg: with(msg), at, ghost },
+        GenError::Field { msg, field } => GenError::Field { msg: with(msg), field },
         other => other,
     }
 }
@@ -162,10 +129,7 @@ impl StockBandRefusal {
         Some(Self {
             region: job.picked_region.as_ref()?.as_ref().ok()?.clone(),
             area: job.area.as_ref().and_then(|a| a.as_ref().ok()).cloned(),
-            stock: job.frame.as_ref().map_or_else(
-                || job.material.facets.clone(),
-                |f| f.local_facets(&job.material.facets),
-            ),
+            stock: job.frame.as_ref().map_or_else(|| job.material.facets.clone(), |f| f.local_facets(&job.material.facets)),
             diameter: job.tool.diameter,
             leave,
             unit: job.unit,
@@ -219,24 +183,12 @@ fn surrounds_kept_material(region: &Region, stock: &[Triangle]) -> bool {
         return false;
     };
     let fill = |l: &crate::geo2d::Loop| Region::from_slices(vec![l.clone()]).ok();
-    let outline: Vec<Region> = outline
-        .loops()
-        .iter()
-        .filter(|l| l.is_ccw())
-        .filter_map(fill)
-        .collect();
+    let outline: Vec<Region> = outline.loops().iter().filter(|l| l.is_ccw()).filter_map(fill).collect();
     let small = |a: &Region, b: &Region| a.difference(b).is_ok_and(|d| d.area().abs() < NOISE);
-    region
-        .loops()
-        .iter()
-        .filter(|l| l.is_ccw())
-        .filter_map(fill)
-        .any(|outer| {
-            outline.iter().any(|o| small(&outer, o) && small(o, &outer))
-                && outer
-                    .difference(region)
-                    .is_ok_and(|kept| kept.area().abs() >= NOISE)
-        })
+    region.loops().iter().filter(|l| l.is_ccw()).filter_map(fill).any(|outer| {
+        outline.iter().any(|o| small(&outer, o) && small(o, &outer))
+            && outer.difference(region).is_ok_and(|kept| kept.area().abs() >= NOISE)
+    })
 }
 
 /// Only quote a side margin for a rectangular stock/part ring. Bounds
@@ -253,10 +205,8 @@ fn rectangular_band_width(region: &Region) -> Option<f64> {
     };
     let (lo, hi) = bounds(true)?;
     let (inner_lo, inner_hi) = bounds(false)?;
-    let width = (inner_lo.x - lo.x)
-        .min(inner_lo.y - lo.y)
-        .min(hi.x - inner_hi.x)
-        .min(hi.y - inner_hi.y);
+    let width = (inner_lo.x - lo.x).min(inner_lo.y - lo.y)
+        .min(hi.x - inner_hi.x).min(hi.y - inner_hi.y);
     (width.is_finite() && width > 0.0).then_some(width)
 }
 
@@ -280,11 +230,8 @@ pub(super) struct ReachJudge {
 
 impl ReachJudge {
     pub(super) fn judge(self, mut path: Toolpath) -> Result<Toolpath, GenError> {
-        let touch =
-            crate::multiaxis::upright_touch(&path, &self.facets, self.r, &self.shank, REACH_INSET)
-                .map_err(|why| {
-                    GenError::Invalid(format!("3D Pocket: tool '{}': {why}", self.tool))
-                })?;
+        let touch = crate::multiaxis::upright_touch(&path, &self.facets, self.r, &self.shank, REACH_INSET)
+            .map_err(|why| GenError::Invalid(format!("3D Pocket: tool '{}': {why}", self.tool)))?;
         if let Some((mv, band)) = touch {
             return Err(GenError::Invalid(format!(
                 "3D Pocket: the {band} of tool '{}' touches the part at move {mv}. Bottom of Part Z is {:.3} mm below the material top, and the tool's first wider band starts {:.3} mm above the tip. Raise Bottom of Part Z above {:.3} mm or use a longer-reaching tool.",
@@ -330,33 +277,21 @@ pub(super) fn pocket_reach(job: &GenJob) -> Result<Option<ReachJudge>, GenError>
     let cutter = verify::Cutter::of(&job.tool).with_body(&geom, &stack);
     // The first wider band that does not stay above `top` at Bottom Z.
     let short = |top: f64| {
-        [
-            ("shank", cutter.shank_bands()),
-            ("holder", cutter.holder_bands()),
-        ]
-        .into_iter()
-        .flat_map(|(name, bands)| bands.into_iter().map(move |band| (name, band)))
-        .find(|&(_, (above, radius, len))| {
-            len > 0.0 && radius > cutter.radius && top - bottom >= above
-        })
-        .map(|(name, (above, ..))| (name, above))
+        [("shank", cutter.shank_bands()), ("holder", cutter.holder_bands())]
+            .into_iter()
+            .flat_map(|(name, bands)| bands.into_iter().map(move |band| (name, band)))
+            .find(|&(_, (above, radius, len))| len > 0.0 && radius > cutter.radius && top - bottom >= above)
+            .map(|(name, (above, ..))| (name, above))
     };
     if short(raw_top).is_none() {
         return Ok(None);
     }
     let proved_top = || {
         let stock_xy = job.stock_aabb.map(|(lo, hi)| (lo.x, hi.x, lo.y, hi.y));
-        let sure_dex = job
-            .verify_prior
-            .as_ref()
-            .and_then(|plan| plan.simulate_sure().ok())?;
+        let sure_dex = job.verify_prior.as_ref().and_then(|plan| plan.simulate_sure().ok())?;
         crate::stock_sim::sure_top(&sure_dex, stock_xy)
     };
-    let credited = if job.analytic_stock && raw_stock > part_top {
-        proved_top()
-    } else {
-        None
-    };
+    let credited = if job.analytic_stock && raw_stock > part_top { proved_top() } else { None };
     let top = credited.map_or(raw_top, |sure| part_top.max(sure.min(raw_stock)));
     let Some((name, above)) = short(top) else {
         return Ok(None);
@@ -380,8 +315,7 @@ pub(super) fn pocket_reach(job: &GenJob) -> Result<Option<ReachJudge>, GenError>
     };
     Err(GenError::Invalid(format!(
         "3D Pocket cannot prove {name} clearance for tool '{}': Bottom of Part Z is {depth:.3} mm below the material top, but its wider {name} starts {above:.3} mm above the tip. Raise Bottom of Part Z above {:.3} mm or use a longer-reaching tool. {tail}",
-        job.tool_name,
-        top - above,
+        job.tool_name, top - above,
     )))
 }
 

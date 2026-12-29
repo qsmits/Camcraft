@@ -25,7 +25,7 @@ use flecs_ecs::prelude::World;
 use crate::schema::Units;
 
 pub use crate::geometry::units::{
-    MM_PER_INCH, Unit, area, cutting_speed_from_display, cutting_speed_to_display, feed,
+    Unit, MM_PER_INCH, area, cutting_speed_from_display, cutting_speed_to_display, feed,
     from_display, from_display_unsnapped, len, len_signed, to_display, vol,
 };
 
@@ -33,7 +33,9 @@ pub use crate::geometry::units::{
 /// millimeters, which is what every pre-v8 project file meant.
 #[must_use]
 pub fn of(world: &World) -> Unit {
-    world.try_get::<&Units>(|u| u.0).unwrap_or_default()
+    world
+        .try_get::<&Units>(|u| u.0)
+        .unwrap_or_default()
 }
 
 /// Write the document's unit. For the [`crate::commands::SetUnits`]
@@ -97,8 +99,7 @@ mod tests {
         assert_eq!(cutting_speed_to_display(120.0, Unit::Millimeters), 120.0);
         assert_eq!(cutting_speed_from_display(120.0, Unit::Millimeters), 120.0);
         for v in [1.0, 377.0, 0.25] {
-            let back =
-                cutting_speed_from_display(cutting_speed_to_display(v, Unit::Inches), Unit::Inches);
+            let back = cutting_speed_from_display(cutting_speed_to_display(v, Unit::Inches), Unit::Inches);
             assert!((back - v).abs() < 1e-9, "{v} m/min round-tripped to {back}");
         }
         // A chip load finer than the lattice keeps its value (no snap).

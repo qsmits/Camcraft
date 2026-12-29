@@ -64,16 +64,16 @@ use camcraft_app::machining3d::Entry3D;
 use camcraft_app::operation::{self, Height, OpParams, SrcRef, Tilt};
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 
-#[path = "no_stock_plunge_9441/ahead.rs"]
-mod ahead;
-#[path = "no_stock_plunge_9441/holed.rs"]
-mod holed;
 #[path = "no_stock_plunge_9441/solid.rs"]
 mod solid;
+#[path = "no_stock_plunge_9441/holed.rs"]
+mod holed;
+#[path = "no_stock_plunge_9441/ahead.rs"]
+mod ahead;
 
 /// The issue's tool, marked not centre-cutting.
 const NC: &str = "P9441-NC";
@@ -130,20 +130,10 @@ fn holed_block() -> Mesh {
 /// catalog ships it (centre-cutting).
 fn add_tools(h: &mut History, world: &World) {
     let em = |centre_cutting: bool| {
-        let t = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "EM-0600-4FL")
-            .map(|(_, t)| t)
-            .expect("catalog");
-        Tool {
-            center_cutting: centre_cutting,
-            ..t
-        }
+        let t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+        Tool { center_cutting: centre_cutting, ..t }
     };
-    h.execute(
-        world,
-        AddTool::new(world, NC, em(false)).expect("non-CC tool"),
-    );
+    h.execute(world, AddTool::new(world, NC, em(false)).expect("non-CC tool"));
     h.execute(world, AddTool::new(world, CC, em(true)).expect("CC tool"));
 }
 
@@ -153,10 +143,7 @@ fn make(part: Mesh, stock: Option<StockShape>) -> (World, History) {
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("part", part));
     if let Some(s) = stock {
-        h.execute(
-            &world,
-            SetStock::new(&world, s, Location::default()).expect("stock"),
-        );
+        h.execute(&world, SetStock::new(&world, s, Location::default()).expect("stock"));
     }
     add_tools(&mut h, &world);
     (world, h)
@@ -165,13 +152,7 @@ fn make(part: Mesh, stock: Option<StockShape>) -> (World, History) {
 /// The no-stock world: the issue's block, 30 x 22 to Z 15, solid, with
 /// no declared stock.
 fn world() -> (World, History) {
-    make(
-        cube(
-            Point3::new(-15.0, -11.0, 0.0),
-            Point3::new(15.0, 11.0, 15.0),
-        ),
-        None,
-    )
+    make(cube(Point3::new(-15.0, -11.0, 0.0), Point3::new(15.0, 11.0, 15.0)), None)
 }
 
 /// The issue's own part, no declared stock: the world where the planner
@@ -189,12 +170,7 @@ fn world_holed_tilted() -> (World, History) {
 /// world X, the tool axis of the B90 plane.
 fn turned(m: &Mesh) -> Mesh {
     let t = |p: Point3| Point3::new(p.z, p.x, p.y);
-    Mesh::from_facets(
-        m.facets
-            .iter()
-            .map(|f| Triangle::new(t(f.a), t(f.b), t(f.c)))
-            .collect::<Vec<_>>(),
-    )
+    Mesh::from_facets(m.facets.iter().map(|f| Triangle::new(t(f.a), t(f.b), t(f.c))).collect::<Vec<_>>())
 }
 
 /// The declared-stock twin's world: the issue's part (block 30 x 22 x 15
@@ -202,25 +178,13 @@ fn turned(m: &Mesh) -> Mesh {
 /// 30 x 22 x 15 block of the same outline. The pocket region is the
 /// stock minus the part section: the 7 x 8 hole column.
 fn world_twin() -> (World, History) {
-    make(
-        holed_block(),
-        Some(StockShape::Box {
-            dx: 30.0,
-            dy: 22.0,
-            dz: 15.0,
-        }),
-    )
+    make(holed_block(), Some(StockShape::Box { dx: 30.0, dy: 22.0, dz: 15.0 }))
 }
 
 /// B90, the issue's tilted plane: local Z is world X, so a fixed height
 /// is measured along the tool axis from the plane's origin.
 fn tilt90() -> Tilt {
-    Tilt {
-        basis_version: 1,
-        a_deg: 0.0,
-        b_deg: 90.0,
-        origin: [0.0; 3],
-    }
+    Tilt { basis_version: 1, a_deg: 0.0, b_deg: 90.0, origin: [0.0; 3] }
 }
 
 /// The issue's job: Offset rings at optimal load 0.3, stepover 1.8,
@@ -234,12 +198,7 @@ fn pocket(top_z: f64, clearance: f64, tilt: Option<Tilt>) -> OpParams {
 
 /// The issue's job with another pocket strategy (the zigzag row of
 /// mkinney, PR #9475).
-fn pocket_with(
-    strategy: PocketStrategy,
-    top_z: f64,
-    clearance: f64,
-    tilt: Option<Tilt>,
-) -> OpParams {
+fn pocket_with(strategy: PocketStrategy, top_z: f64, clearance: f64, tilt: Option<Tilt>) -> OpParams {
     OpParams::Pocket {
         floor_stock: 0.0,
         pass_start: Default::default(),
@@ -304,11 +263,7 @@ fn ahead_cc(bottom: f64, tilt: Option<Tilt>) -> OpParams {
     p
 }
 
-fn generate(
-    world: &World,
-    tool: &str,
-    params: OpParams,
-) -> Result<(Toolpath, Vec<Warning>), String> {
+fn generate(world: &World, tool: &str, params: OpParams) -> Result<(Toolpath, Vec<Warning>), String> {
     let op = Operation {
         tool: tool.into(),
         src: SrcRef::Entity("part".into()),
@@ -328,9 +283,7 @@ fn generate(
 }
 
 fn centre_cut_plunges(w: &[Warning]) -> Vec<&Warning> {
-    w.iter()
-        .filter(|w| matches!(w, Warning::CenterCutPlunge { .. }))
-        .collect()
+    w.iter().filter(|w| matches!(w, Warning::CenterCutPlunge { .. })).collect()
 }
 
 /// A straight feed of the tool down through the metal band above Top of
@@ -339,15 +292,12 @@ fn centre_cut_plunges(w: &[Warning]) -> Vec<&Warning> {
 /// A substituted helix carries an arc and a ramp travels diagonally, so
 /// neither is one of these.
 fn straight_feeds_through_band(path: &Toolpath, top_z: f64, part_top: f64) -> Vec<&Move> {
-    path.moves
-        .iter()
-        .filter(|m| {
-            !matches!(m.kind, MoveKind::Rapid)
-                && m.arc.is_none()
-                && (m.from.x - m.to.x).abs() <= 1e-6
-                && (m.from.y - m.to.y).abs() <= 1e-6
-                && m.from.z >= part_top
-                && m.to.z <= top_z
-        })
-        .collect()
+    path.moves.iter().filter(|m| {
+        !matches!(m.kind, MoveKind::Rapid)
+            && m.arc.is_none()
+            && (m.from.x - m.to.x).abs() <= 1e-6
+            && (m.from.y - m.to.y).abs() <= 1e-6
+            && m.from.z >= part_top
+            && m.to.z <= top_z
+    }).collect()
 }

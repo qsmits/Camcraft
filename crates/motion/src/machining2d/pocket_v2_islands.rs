@@ -50,16 +50,11 @@ impl Areas {
         let room = geometry(walls.offset_fine(-r - V2_FINISH_ALLOWANCE, OFFSET_TOL))?;
         let split = |a: &Region| a.loops().iter().filter(|l| l.area() > 0.0).count() != 1;
         if split(&room) || split(&finish) {
-            return Err(refuse(
-                "does not plan a pocket with a passage that is too narrow for the tool and the finish allowance",
-            ));
+            return Err(refuse("does not plan a pocket with a passage that is too narrow for the tool and the finish allowance"));
         }
         // Beside such an island the channel closes: the tool cuts at full width there.
-        if room.loops().len() != walls.loops().len() || finish.loops().len() != walls.loops().len()
-        {
-            return Err(refuse(
-                "does not plan an island so near to a wall or to another island that the tool and the finish allowance do not pass between them",
-            ));
+        if room.loops().len() != walls.loops().len() || finish.loops().len() != walls.loops().len() {
+            return Err(refuse("does not plan an island so near to a wall or to another island that the tool and the finish allowance do not pass between them"));
         }
         Ok(Self { r, finish, room })
     }
@@ -72,10 +67,7 @@ fn contact(d: f64, s: f64, r: f64) -> f64 {
     if at <= 0.0 {
         return 0.0;
     }
-    ((hole * hole - at * at - r * r) / (2.0 * at * r))
-        .clamp(-1.0, 1.0)
-        .acos()
-        .to_degrees()
+    ((hole * hole - at * at - r * r) / (2.0 * at * r)).clamp(-1.0, 1.0).acos().to_degrees()
 }
 
 /// The largest step, at most `step`, from a circle of radius `d` whose
@@ -87,11 +79,7 @@ fn step_from(d: f64, step: f64, r: f64, limit: f64) -> f64 {
     let (mut lo, mut hi) = (0.0, step);
     for _ in 0..40 {
         let mid = 0.5 * (lo + hi);
-        if contact(d, mid, r) <= limit {
-            lo = mid
-        } else {
-            hi = mid
-        }
+        if contact(d, mid, r) <= limit { lo = mid } else { hi = mid }
     }
     lo
 }
@@ -99,11 +87,7 @@ fn step_from(d: f64, step: f64, r: f64, limit: f64) -> f64 {
 /// The contact angle (deg) that no cut may pass: that of the stepover on a
 /// straight wall, and never less than a quarter turn.
 pub(super) fn limit_of(step: f64, r: f64) -> f64 {
-    (1.0 - step / r)
-        .clamp(-1.0, 1.0)
-        .acos()
-        .to_degrees()
-        .max(90.0)
+    (1.0 - step / r).clamp(-1.0, 1.0).acos().to_degrees().max(90.0)
 }
 
 /// A circle of the tool centre that touches the walls.
@@ -153,8 +137,7 @@ impl Pen<'_> {
     fn arc(&mut self, to: Point2, center: Point2) {
         let to = self.at(to, self.z);
         if self.b.at() != to {
-            self.b
-                .push_arc(MoveKind::Feed, to, Some(self.p.feed), center, true);
+            self.b.push_arc(MoveKind::Feed, to, Some(self.p.feed), center, true);
         }
     }
 
@@ -162,21 +145,13 @@ impl Pen<'_> {
     /// to the top of the stock, and in a feed under it.
     fn hop(&mut self, to: Point2) {
         let (from, high) = (self.b.at(), self.p.clearance_z);
-        self.b.push(
-            MoveKind::Rapid,
-            Point3::new(from.x, from.y, lattice(high)),
-            None,
-        );
+        self.b.push(MoveKind::Rapid, Point3::new(from.x, from.y, lattice(high)), None);
         self.b.push(MoveKind::Rapid, self.at(to, high), None);
         let near = (self.p.top_z + HELIX_AIR).min(high);
         if near < high {
             self.b.push(MoveKind::Rapid, self.at(to, near), None);
         }
-        self.b.push(
-            MoveKind::Feed,
-            self.at(to, self.z),
-            Some(self.p.plunge_feed),
-        );
+        self.b.push(MoveKind::Feed, self.at(to, self.z), Some(self.p.plunge_feed));
     }
 
     /// The helix at the widest place, its flat circle, and half circles that
@@ -186,36 +161,26 @@ impl Pen<'_> {
         let r = self.areas.r;
         let rho = helix_radius(self.p, to.d);
         if rho < HELIX_LEAST * r {
-            return Err(refuse(
-                "does not plan a pocket whose widest place has no room for a helix",
-            ));
+            return Err(refuse("does not plan a pocket whose widest place has no room for a helix"));
         }
         let start = self.p.top_z + HELIX_AIR.min(self.p.clearance_z - self.p.top_z);
-        self.b
-            .push(MoveKind::Rapid, self.at(on(to.m, rho, 0.0), start), None);
+        self.b.push(MoveKind::Rapid, self.at(on(to.m, rho, 0.0), start), None);
         let depth = start - self.z;
         let pitch = 2.0 * PI * rho * self.p.links.ramp_angle.to_radians().tan();
         if !(pitch.is_finite() && pitch > 0.0 && depth / pitch < 1e4) {
-            return Err(refuse(
-                "needs a ramp angle that brings the helix to the floor",
-            ));
+            return Err(refuse("needs a ramp angle that brings the helix to the floor"));
         }
         let halves = 2 * (depth / pitch).ceil().max(1.0) as usize;
         for i in 1..=halves {
             let z = start - depth * i as f64 / halves as f64;
             let end = self.at(on(to.m, rho, PI * (i % 2) as f64), z);
-            self.b
-                .push_arc(MoveKind::Feed, end, Some(self.p.plunge_feed), to.m, true);
+            self.b.push_arc(MoveKind::Feed, end, Some(self.p.plunge_feed), to.m, true);
         }
         self.arc(on(to.m, rho, PI), to.m);
         self.arc(on(to.m, rho, 0.0), to.m);
         let s = step_from(rho, self.step, r, self.limit);
         let turns = ((to.d - rho) / s).ceil().max(0.0);
-        let e = if turns > 0.0 {
-            0.5 * (to.d - rho) / turns
-        } else {
-            0.0
-        };
+        let e = if turns > 0.0 { 0.5 * (to.d - rho) / turns } else { 0.0 };
         let mut now = rho;
         for _ in 0..turns as usize {
             let side = Point2::new(to.m.x - e, to.m.y);
@@ -257,10 +222,7 @@ impl Pen<'_> {
             self.circle(now, disc);
             now = disc;
             if self.circles.len() > MAX_CIRCLES {
-                return Err(refuse(&format!(
-                    "is refused: a {:.3} mm step needs more than {MAX_CIRCLES} circles a level; raise the stepover",
-                    self.step
-                )));
+                return Err(refuse(&format!("is refused: a {:.3} mm step needs more than {MAX_CIRCLES} circles a level; raise the stepover", self.step)));
             }
         }
         Ok(())
@@ -274,9 +236,7 @@ impl Pen<'_> {
         }
         let a = gap(was.m, disc.m);
         let ahead = (disc.m.y - was.m.y).atan2(disc.m.x - was.m.x);
-        let half = ((was.d * was.d - a * a - disc.d * disc.d) / (2.0 * a * disc.d))
-            .clamp(-1.0, 1.0)
-            .acos();
+        let half = ((was.d * was.d - a * a - disc.d * disc.d) / (2.0 * a * disc.d)).clamp(-1.0, 1.0).acos();
         self.feed(on(disc.m, disc.d, ahead - half));
         self.arc(on(disc.m, disc.d, ahead), disc.m);
         self.arc(on(disc.m, disc.d, ahead + half), disc.m);
@@ -288,9 +248,7 @@ impl Pen<'_> {
         for l in self.areas.room.loops() {
             let mut start: Option<(f64, usize, Point2)> = None;
             for c in self.circles.iter().filter(|c| c.d > POINT) {
-                let Some((off, k, q)) = nearest(l.points(), c.m) else {
-                    continue;
-                };
+                let Some((off, k, q)) = nearest(l.points(), c.m) else { continue };
                 if (off - c.d).abs() < 10.0 * OFFSET_TOL && start.is_none_or(|s| c.d > s.0) {
                     start = Some((c.d, k, q));
                 }
@@ -308,19 +266,14 @@ impl Pen<'_> {
     fn lap(&mut self, pts: &[Point2], k: usize, q: Point2) {
         let n = pts.len();
         let mut walk = vec![q];
-        walk.extend(
-            (1..=n)
-                .map(|i| pts[(k + i) % n])
-                .filter(|v| gap(*v, q) > 1e-6),
-        );
+        walk.extend((1..=n).map(|i| pts[(k + i) % n]).filter(|v| gap(*v, q) > 1e-6));
         walk.push(q);
         for s in fit_arcs(&walk, ARC_FIT_TOL * 0.2) {
             match s {
                 Seg::Line(to) => to.into_iter().for_each(|v| self.feed(v)),
                 Seg::Arc { center, ccw, to } => {
                     let to = self.at(to, self.z);
-                    self.b
-                        .push_arc(MoveKind::Feed, to, Some(self.p.feed), center, ccw);
+                    self.b.push_arc(MoveKind::Feed, to, Some(self.p.feed), center, ccw);
                 }
             }
         }
@@ -334,18 +287,10 @@ impl Pen<'_> {
             let pts = l.points();
             let mut edges: Vec<usize> = (0..pts.len()).collect();
             let edge = |k: usize| (pts[k], pts[(k + 1) % pts.len()]);
-            edges.sort_by(|a, b| {
-                gap(edge(*b).0, edge(*b).1).total_cmp(&gap(edge(*a).0, edge(*a).1))
-            });
-            let lead = [1.0, 0.5, 0.25].iter().find_map(|f| {
-                edges
-                    .iter()
-                    .find_map(|&k| self.lead(edge(k), f * r).map(|x| (k, x)))
-            });
+            edges.sort_by(|a, b| gap(edge(*b).0, edge(*b).1).total_cmp(&gap(edge(*a).0, edge(*a).1)));
+            let lead = [1.0, 0.5, 0.25].iter().find_map(|f| edges.iter().find_map(|&k| self.lead(edge(k), f * r).map(|x| (k, x))));
             let Some((k, [from, foot, centre, to])) = lead else {
-                return Err(refuse(
-                    "is refused: no lead into a finish lap fits in the cleared pocket",
-                ));
+                return Err(refuse("is refused: no lead into a finish lap fits in the cleared pocket"));
             };
             self.hop(from);
             self.arc(foot, centre);
@@ -371,60 +316,30 @@ impl Pen<'_> {
             i == 8 || self.areas.finish.contains(q)
         });
         let (from, to) = (on(centre, rho, u + PI), on(centre, rho, u));
-        (fits && self.areas.room.contains(from) && self.areas.room.contains(to))
-            .then_some([from, foot, centre, to])
+        (fits && self.areas.room.contains(from) && self.areas.room.contains(to)).then_some([from, foot, centre, to])
     }
 }
 
 /// The path of one level and the count of its circles.
-fn level(
-    p: &PocketParams,
-    areas: &Areas,
-    lines: &(Point2, Vec<Branch>),
-    z: f64,
-    step: f64,
-) -> Result<(Toolpath, usize), GenError> {
+fn level(p: &PocketParams, areas: &Areas, lines: &(Point2, Vec<Branch>), z: f64, step: f64) -> Result<(Toolpath, usize), GenError> {
     let (seed, branches) = lines;
-    let first = Disc {
-        m: *seed,
-        d: radius_at(&areas.room, *seed),
-    };
+    let first = Disc { m: *seed, d: radius_at(&areas.room, *seed) };
     let over = on(*seed, helix_radius(p, first.d), 0.0);
     let over = Point3::new(lattice(over.x), lattice(over.y), lattice(p.clearance_z));
-    let mut pen = Pen {
-        b: PathBuilder::new(over),
-        p,
-        areas,
-        z,
-        step,
-        limit: limit_of(p.tiling_step(), areas.r),
-        circles: Vec::new(),
-    };
+    let mut pen = Pen { b: PathBuilder::new(over), p, areas, z, step, limit: limit_of(p.tiling_step(), areas.r), circles: Vec::new() };
     pen.open(first)?;
     for (i, b) in branches.iter().enumerate() {
         crate::cancel::check_inner()?;
-        let Some(start) = b.line.first().copied() else {
-            continue;
-        };
+        let Some(start) = b.line.first().copied() else { continue };
         if i > 0 && !b.goes_on {
             pen.hop(start);
         }
-        pen.walk(
-            Disc {
-                m: start,
-                d: radius_at(&areas.room, start),
-            },
-            &b.line,
-        )?;
+        pen.walk(Disc { m: start, d: radius_at(&areas.room, start) }, &b.line)?;
     }
     pen.allowance_laps()?;
     pen.finish_laps()?;
     let end = pen.b.at();
-    pen.b.push(
-        MoveKind::Rapid,
-        Point3::new(end.x, end.y, lattice(p.clearance_z)),
-        None,
-    );
+    pen.b.push(MoveKind::Rapid, Point3::new(end.x, end.y, lattice(p.clearance_z)), None);
     let circles = pen.circles.len();
     Ok((pen.b.finish(), circles))
 }
@@ -438,11 +353,7 @@ pub(super) fn pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenEr
 
 /// [`pocket`] with `made` between the plan and its proofs: a law spoils the
 /// path there and reads the refusal.
-pub(super) fn judged(
-    p: &PocketParams,
-    walls: &Region,
-    made: &dyn Fn(Toolpath) -> Toolpath,
-) -> Result<Toolpath, GenError> {
+pub(super) fn judged(p: &PocketParams, walls: &Region, made: &dyn Fn(Toolpath) -> Toolpath) -> Result<Toolpath, GenError> {
     let r = p.tool_diameter * 0.5;
     let areas = Areas::new(walls, r)?;
     let lines = branches(&areas.room)?;
@@ -456,13 +367,7 @@ pub(super) fn judged(
             circles = n;
             paths.push(path);
         }
-        Ok((
-            made(links::relink(
-                super::pieces::joined(paths, p.clearance_z)?,
-                p,
-            )?),
-            circles,
-        ))
+        Ok((made(links::relink(super::pieces::joined(paths, p.clearance_z)?, p)?), circles))
     };
     // The refusal is that of the try with the least contact angle; a smaller
     // step cannot help where a try has no path at all.
@@ -482,10 +387,7 @@ pub(super) fn judged(
             return Ok(path);
         }
         if best.as_ref().is_none_or(|b| deg < b.0) {
-            let text = format!(
-                "is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3} at a {step:.3} mm step, above the limit {limit:.1} deg; that is the lowest of the steps that were tried",
-                at.x, at.y
-            );
+            let text = format!("is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3} at a {step:.3} mm step, above the limit {limit:.1} deg; that is the lowest of the steps that were tried", at.x, at.y);
             best = Some((deg, refuse(&text)));
         }
         step *= STEP_SHRINK;

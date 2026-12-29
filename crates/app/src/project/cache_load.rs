@@ -56,10 +56,7 @@ pub(super) fn load(dto: &PathDto, op_name: &str) -> LoadedCache {
     sane_comps.sort_by_key(|c| c.first);
     let mut kept_comps: Vec<CompSpan> = Vec::with_capacity(sane_comps.len());
     for span in sane_comps {
-        if kept_comps
-            .last()
-            .is_some_and(|prev| span.first <= prev.last)
-        {
+        if kept_comps.last().is_some_and(|prev| span.first <= prev.last) {
             continue;
         }
         kept_comps.push(span);
@@ -148,10 +145,7 @@ mod tests {
         let loaded = load(&dto, "Probe1");
         assert!(loaded.cache.path.probes.is_empty());
         let note = loaded.note.expect("load note");
-        assert!(
-            note.contains("Probe1") && note.contains("probing touches"),
-            "{note}"
-        );
+        assert!(note.contains("Probe1") && note.contains("probing touches"), "{note}");
     }
 
     #[test]
@@ -179,10 +173,7 @@ mod tests {
         let loaded = load(&dto, "Thread1");
         assert!(loaded.cache.path.threads.is_empty());
         let note = loaded.note.expect("load note");
-        assert!(
-            note.contains("Thread1") && note.contains("threading cycles"),
-            "{note}"
-        );
+        assert!(note.contains("Thread1") && note.contains("threading cycles"), "{note}");
     }
 
     #[test]
@@ -210,10 +201,7 @@ mod tests {
         let loaded = load(&dto, "Plasma1");
         assert!(loaded.cache.path.plasma.is_none());
         let note = loaded.note.expect("load note");
-        assert!(
-            note.contains("Plasma1") && note.contains("plasma cut record"),
-            "{note}"
-        );
+        assert!(note.contains("Plasma1") && note.contains("plasma cut record"), "{note}");
     }
 
     fn feed_move(from: [f64; 3], to: [f64; 3]) -> MoveDto {
@@ -262,9 +250,6 @@ mod tests {
         assert_eq!(loaded.cache.path.comps[0].first, 0);
         assert_eq!(loaded.cache.path.comps[0].last, 1);
         let note = loaded.note.expect("load note");
-        assert!(
-            note.contains("Contour1") && note.contains("compensation spans"),
-            "{note}"
-        );
+        assert!(note.contains("Contour1") && note.contains("compensation spans"), "{note}");
     }
 }

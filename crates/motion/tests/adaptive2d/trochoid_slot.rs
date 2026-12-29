@@ -10,11 +10,11 @@
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::{Point2, Region};
 use camcraft_motion::machining2d::{
-    DEFAULT_MICROLIFT, GenError, SlotParams, TrochoidParams, TrochoidReturn, lifted_cut,
-    plan_trochoidal_slot, slot, trochoidal_slot,
+    lifted_cut, plan_trochoidal_slot, slot, trochoidal_slot, GenError, SlotParams, TrochoidParams, TrochoidReturn,
+    DEFAULT_MICROLIFT,
 };
-use camcraft_motion::quality::{PathQuality, QualitySpec, measure, rest_area, stock_for};
-use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
+use camcraft_motion::quality::{measure, rest_area, stock_for, PathQuality, QualitySpec};
+use camcraft_motion::verify::{verify, Mode, ToolGeom, VerifyContext, Warning};
 
 pub(super) const D: f64 = 10.0;
 pub(super) const W: f64 = 16.0;
@@ -31,9 +31,7 @@ pub(super) fn params() -> TrochoidParams {
         loop_width: None,
         step: 1.0,
         max_engagement: 90.0,
-        ret: TrochoidReturn::Microlift {
-            height: DEFAULT_MICROLIFT,
-        },
+        ret: TrochoidReturn::Microlift { height: DEFAULT_MICROLIFT },
         smoothing: 1.0,
         stock_to_leave: 0.0,
         clearance_z: 10.0,
@@ -50,21 +48,15 @@ pub(super) fn params() -> TrochoidParams {
 }
 
 pub(super) fn channel(w: f64) -> Region {
-    let Ok(r) = Region::sweep(&[line()], 0.5 * w) else {
-        panic!("channel")
-    };
+    let Ok(r) = Region::sweep(&[line()], 0.5 * w) else { panic!("channel") };
     r
 }
 
 /// The path read on a fresh block of the channel standing to Z 0.
 fn measured(path: &Toolpath, w: f64) -> PathQuality {
     let spec = QualitySpec::new(D);
-    let Ok(mut dex) = stock_for(&channel(w), 0.0, BOTTOM, D, &spec) else {
-        panic!("stock")
-    };
-    let Ok(q) = measure(path, &mut dex, &spec) else {
-        panic!("measure")
-    };
+    let Ok(mut dex) = stock_for(&channel(w), 0.0, BOTTOM, D, &spec) else { panic!("stock") };
+    let Ok(q) = measure(path, &mut dex, &spec) else { panic!("measure") };
     q
 }
 
@@ -116,17 +108,8 @@ fn trochoid_full_width_slot_holds_the_limit_where_a_straight_slot_reads_180() {
         "trochoid: {} loops, step {:.3}, rho {:.3}, max {:.1} deg at {:?} (planner {:.1}), lift {:.1} mm",
         pl.loops, pl.step, pl.loop_radius, q.max_deg, q.max_at, pl.max_engagement, q.lift_len
     );
-    assert!(
-        q.max_deg <= 90.0 + 1e-9,
-        "max {:.1} deg at {:?}",
-        q.max_deg,
-        q.max_at
-    );
-    assert!(
-        q.slot_len == 0.0,
-        "{:.2} mm of the loops slotted",
-        q.slot_len
-    );
+    assert!(q.max_deg <= 90.0 + 1e-9, "max {:.1} deg at {:?}", q.max_deg, q.max_at);
+    assert!(q.slot_len == 0.0, "{:.2} mm of the loops slotted", q.slot_len);
     assert!(pl.loops >= 30, "{} loops", pl.loops);
     let sp = SlotParams {
         tool_diameter: D,
@@ -142,24 +125,13 @@ fn trochoid_full_width_slot_holds_the_limit_where_a_straight_slot_reads_180() {
         plunge_feed: 300.0,
         climb: true,
         entry: camcraft_motion::entry::Entry3D::Plunge,
-        helix_radius: 0.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 0.0, blend_turns: false, blend_radius: None,
         links: camcraft_motion::links::Links::PLANAR,
     };
-    let Ok(straight) = slot(Point2::new(0.0, 0.0), Point2::new(40.0, 0.0), &sp) else {
-        panic!("slot")
-    };
+    let Ok(straight) = slot(Point2::new(0.0, 0.0), Point2::new(40.0, 0.0), &sp) else { panic!("slot") };
     let s = measured(&straight, W);
-    eprintln!(
-        "straight slot: max {:.1} deg, {:.1} mm at 170+",
-        s.max_deg, s.slot_len
-    );
-    assert!(
-        s.max_deg >= 175.0,
-        "the straight slot read {:.1} deg",
-        s.max_deg
-    );
+    eprintln!("straight slot: max {:.1} deg, {:.1} mm at 170+", s.max_deg, s.slot_len);
+    assert!(s.max_deg >= 175.0, "the straight slot read {:.1} deg", s.max_deg);
 }
 
 /// The measured trace stays under a tighter limit too: the planner cuts
@@ -176,31 +148,13 @@ fn trochoid_step_is_cut_until_a_tight_limit_holds() {
         Ok(pl) => pl,
         Err(e) => panic!("trochoidal slot refused: {e}"),
     };
-    let Ok(ch) = Region::sweep(&[short], 0.5 * W) else {
-        panic!("channel")
-    };
+    let Ok(ch) = Region::sweep(&[short], 0.5 * W) else { panic!("channel") };
     let spec = QualitySpec::new(D);
-    let Ok(mut dex) = stock_for(&ch, 0.0, BOTTOM, D, &spec) else {
-        panic!("stock")
-    };
-    let Ok(q) = measure(&pl.path, &mut dex, &spec) else {
-        panic!("measure")
-    };
+    let Ok(mut dex) = stock_for(&ch, 0.0, BOTTOM, D, &spec) else { panic!("stock") };
+    let Ok(q) = measure(&pl.path, &mut dex, &spec) else { panic!("measure") };
     assert!(pl.step < 2.0, "step {}", pl.step);
-    assert!(
-        q.max_deg <= 60.0 + 1e-9,
-        "max {:.1} deg at {:?}",
-        q.max_deg,
-        q.max_at
-    );
-    assert!(
-        pl.path
-            .notes
-            .iter()
-            .any(|n| n.contains("forward step was cut")),
-        "{:?}",
-        pl.path.notes
-    );
+    assert!(q.max_deg <= 60.0 + 1e-9, "max {:.1} deg at {:?}", q.max_deg, q.max_at);
+    assert!(pl.path.notes.iter().any(|n| n.contains("forward step was cut")), "{:?}", pl.path.notes);
 }
 
 /// The verifier's laws hold on the loops: no Feed crossing at a shared
@@ -209,12 +163,7 @@ fn trochoid_step_is_cut_until_a_tight_limit_holds() {
 #[test]
 fn trochoid_loops_pass_the_verifier() {
     for climb in [true, false] {
-        for ret in [
-            TrochoidReturn::Microlift {
-                height: DEFAULT_MICROLIFT,
-            },
-            TrochoidReturn::Retract,
-        ] {
+        for ret in [TrochoidReturn::Microlift { height: DEFAULT_MICROLIFT }, TrochoidReturn::Retract] {
             let mut p = params();
             p.climb = climb;
             p.ret = ret;
@@ -222,14 +171,7 @@ fn trochoid_loops_pass_the_verifier() {
             let w = verified(&pl.path, W);
             let bad: Vec<&Warning> = w
                 .iter()
-                .filter(|x| {
-                    matches!(
-                        x,
-                        Warning::Crossing { .. }
-                            | Warning::Gouge { .. }
-                            | Warning::RapidInStock { .. }
-                    )
-                })
+                .filter(|x| matches!(x, Warning::Crossing { .. } | Warning::Gouge { .. } | Warning::RapidInStock { .. }))
                 .collect();
             assert!(bad.is_empty(), "climb {climb}, {ret:?}: {bad:?}");
         }
@@ -243,39 +185,22 @@ fn trochoid_loops_pass_the_verifier() {
 fn trochoid_microlift_returns_land_on_air() {
     let pl = plan(&params());
     let spec = QualitySpec::new(D);
-    let Ok(mut dex) = stock_for(&channel(W), 0.0, BOTTOM, D, &spec) else {
-        panic!("stock")
-    };
+    let Ok(mut dex) = stock_for(&channel(W), 0.0, BOTTOM, D, &spec) else { panic!("stock") };
     assert!(matches!(lifted_cut(&pl.path, &mut dex, 0.5 * D), Ok(None)));
     let lifted = pl
         .path
         .moves
         .iter()
         .filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() < 1e-9)
-        .filter(|m| {
-            [0.0, -3.0, -6.0]
-                .iter()
-                .any(|z| (m.to.z - (z + DEFAULT_MICROLIFT)).abs() < 1e-9)
-        })
+        .filter(|m| [0.0, -3.0, -6.0].iter().any(|z| (m.to.z - (z + DEFAULT_MICROLIFT)).abs() < 1e-9))
         .count();
-    assert!(
-        lifted >= 2 * pl.loops,
-        "{lifted} lifted moves for {} loops",
-        pl.loops
-    );
+    assert!(lifted >= 2 * pl.loops, "{lifted} lifted moves for {} loops", pl.loops);
     // The law bites: the same returns dropped onto the floor's plane
     // before the loop they retrace is cut stand in stock.
     let mut early = pl.path.clone();
-    early.moves.retain(|m| {
-        !(m.kind == MoveKind::Feed && m.arc.is_some() && (m.to.z - (-3.0)).abs() < 1e-9)
-    });
-    let Ok(mut dex) = stock_for(&channel(W), 0.0, BOTTOM, D, &spec) else {
-        panic!("stock")
-    };
-    assert!(
-        matches!(lifted_cut(&early, &mut dex, 0.5 * D), Ok(Some(_))),
-        "a return over uncut stock must be caught"
-    );
+    early.moves.retain(|m| !(m.kind == MoveKind::Feed && m.arc.is_some() && (m.to.z - (-3.0)).abs() < 1e-9));
+    let Ok(mut dex) = stock_for(&channel(W), 0.0, BOTTOM, D, &spec) else { panic!("stock") };
+    assert!(matches!(lifted_cut(&early, &mut dex, 0.5 * D), Ok(Some(_))), "a return over uncut stock must be caught");
 }
 
 /// A channel no wider than the tool is refused by name, as is a loop
@@ -308,14 +233,7 @@ fn trochoid_narrow_band_names_the_wall_stock() {
     let mut p = params();
     p.loop_width = Some(4.0);
     let pl = plan(&p);
-    assert!(
-        pl.path
-            .notes
-            .iter()
-            .any(|n| n.contains("short of each wall")),
-        "{:?}",
-        pl.path.notes
-    );
+    assert!(pl.path.notes.iter().any(|n| n.contains("short of each wall")), "{:?}", pl.path.notes);
 }
 
 /// The loops are arcs: every front arc, fillet and retrace posts as one
@@ -323,13 +241,9 @@ fn trochoid_narrow_band_names_the_wall_stock() {
 #[test]
 fn trochoid_loops_post_as_arcs() {
     let pl = plan(&params());
-    assert!(
-        pl.path.arc_count() > 4 * pl.loops,
-        "{} arcs for {} loops",
-        pl.path.arc_count(),
-        pl.loops
-    );
+    assert!(pl.path.arc_count() > 4 * pl.loops, "{} arcs for {} loops", pl.path.arc_count(), pl.loops);
 }
+
 
 /// #774: a forward step so short that every rung of the ladder needs
 /// more loops than the cap is refused by that cause - the cap and the
@@ -340,9 +254,7 @@ fn trochoid_step_past_the_loop_cap_is_refused_by_that_cause() {
     p.step = 0.0001;
     match trochoidal_slot(&line(), &p) {
         Err(GenError::Invalid(m)) => assert!(
-            m.contains("forward step is too small")
-                && m.contains("20000 loop cap")
-                && m.contains("0.0001 mm"),
+            m.contains("forward step is too small") && m.contains("20000 loop cap") && m.contains("0.0001 mm"),
             "{m}"
         ),
         other => panic!("expected the loop-cap refusal, got {other:?}"),
@@ -357,20 +269,12 @@ fn trochoid_microlift_above_the_clearance_plane_is_refused() {
     let mut p = params();
     p.ret = TrochoidReturn::Microlift { height: 100.0 };
     match trochoidal_slot(&line(), &p) {
-        Err(GenError::Invalid(m)) => assert!(
-            m.contains("microlift") && m.contains("clearance plane"),
-            "{m}"
-        ),
+        Err(GenError::Invalid(m)) => assert!(m.contains("microlift") && m.contains("clearance plane"), "{m}"),
         other => panic!("expected the microlift refusal, got {other:?}"),
     }
     let mut p = params();
-    p.ret = TrochoidReturn::Microlift {
-        height: p.clearance_z - p.top_z,
-    };
-    assert!(
-        trochoidal_slot(&line(), &p).is_ok(),
-        "a lift up to the clearance plane is allowed"
-    );
+    p.ret = TrochoidReturn::Microlift { height: p.clearance_z - p.top_z };
+    assert!(trochoidal_slot(&line(), &p).is_ok(), "a lift up to the clearance plane is allowed");
 }
 
 /// #774: a bore descent needing more helix turns than the cap is refused
@@ -397,37 +301,17 @@ fn trochoid_bore_past_the_helix_turn_cap_is_refused() {
 #[test]
 fn trochoid_wide_channel_leaves_no_post_at_the_start() {
     let w = 26.0;
-    let p = TrochoidParams {
-        width: w,
-        bottom_z: -3.0,
-        ..params()
-    };
+    let p = TrochoidParams { width: w, bottom_z: -3.0, ..params() };
     let pl = plan(&p);
     let spec = QualitySpec::new(D);
-    let Ok(mut dex) = stock_for(&channel(w), 0.0, -3.0, D, &spec) else {
-        panic!("stock")
-    };
-    let Ok(q) = measure(&pl.path, &mut dex, &spec) else {
-        panic!("measure")
-    };
+    let Ok(mut dex) = stock_for(&channel(w), 0.0, -3.0, D, &spec) else { panic!("stock") };
+    let Ok(q) = measure(&pl.path, &mut dex, &spec) else { panic!("measure") };
     // Where the post would stand: a disc of radius b - r - 0.5 about the start.
-    let Ok(core) = Region::sweep(&[vec![Point2::new(0.0, 0.0)]], 2.5) else {
-        panic!("core")
-    };
-    let Ok(rest) = rest_area(&dex, &core, -3.0) else {
-        panic!("rest")
-    };
-    eprintln!(
-        "wide trochoid: rest {rest:.3} mm2 at the start, max {:.1} deg, {} loops",
-        q.max_deg, pl.loops
-    );
+    let Ok(core) = Region::sweep(&[vec![Point2::new(0.0, 0.0)]], 2.5) else { panic!("core") };
+    let Ok(rest) = rest_area(&dex, &core, -3.0) else { panic!("rest") };
+    eprintln!("wide trochoid: rest {rest:.3} mm2 at the start, max {:.1} deg, {} loops", q.max_deg, pl.loops);
     assert!(rest < 0.5, "{rest:.2} mm2 left standing at the start");
-    assert!(
-        q.max_deg <= 90.0 + 1e-9,
-        "max {:.1} deg at {:?}",
-        q.max_deg,
-        q.max_at
-    );
+    assert!(q.max_deg <= 90.0 + 1e-9, "max {:.1} deg at {:?}", q.max_deg, q.max_at);
 }
 
 use crate::common;
@@ -443,9 +327,7 @@ fn trochoid_slot_shape_mask_holds_shape_and_engagement() {
 
     let chain = vec![P2::new(-20.0, 0.0), P2::new(20.0, 0.0)];
     let width = 16.0;
-    let Ok(expected) = Reg::sweep(std::slice::from_ref(&chain), 0.5 * width) else {
-        panic!("expected")
-    };
+    let Ok(expected) = Reg::sweep(std::slice::from_ref(&chain), 0.5 * width) else { panic!("expected") };
     let p = TP {
         tool_diameter: 10.0,
         width,
@@ -467,9 +349,7 @@ fn trochoid_slot_shape_mask_holds_shape_and_engagement() {
         plunge_feed: 250.0,
         climb: true,
     };
-    let Ok(pl) = plan_slot(&chain, &p) else {
-        panic!("plan_trochoidal_slot")
-    };
+    let Ok(pl) = plan_slot(&chain, &p) else { panic!("plan_trochoidal_slot") };
     let spec = MaskSpec {
         name: "trochoid_slot_mask",
         expected: &expected,

@@ -56,37 +56,12 @@ fn continuous_surface_break_stays_down_and_initial_plunge_uses_feed_height() {
     let raw = Toolpath {
         moves: vec![
             mv(MoveKind::Rapid, (0.0, 0.0, 47.0), (-5.0, 0.0, 47.0), None),
-            mv(
-                MoveKind::Plunge,
-                (-5.0, 0.0, 47.0),
-                (-5.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (-5.0, 0.0, 8.0),
-                (0.0, 0.0, 8.0),
-                Some(1500.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (0.0, 0.0, 8.0),
-                (0.0, 0.0, 47.0),
-                Some(1500.0),
-            ),
+            mv(MoveKind::Plunge, (-5.0, 0.0, 47.0), (-5.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (-5.0, 0.0, 8.0), (0.0, 0.0, 8.0), Some(1500.0)),
+            mv(MoveKind::Feed, (0.0, 0.0, 8.0), (0.0, 0.0, 47.0), Some(1500.0)),
             mv(MoveKind::Rapid, (0.0, 0.0, 47.0), (2.0, 0.0, 47.0), None),
-            mv(
-                MoveKind::Plunge,
-                (2.0, 0.0, 47.0),
-                (2.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (2.0, 0.0, 8.0),
-                (5.0, 0.0, 8.0),
-                Some(1500.0),
-            ),
+            mv(MoveKind::Plunge, (2.0, 0.0, 47.0), (2.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (2.0, 0.0, 8.0), (5.0, 0.0, 8.0), Some(1500.0)),
             mv(MoveKind::Rapid, (5.0, 0.0, 8.0), (5.0, 0.0, 47.0), None),
         ],
         ..Default::default()
@@ -105,10 +80,7 @@ fn continuous_surface_break_stays_down_and_initial_plunge_uses_feed_height() {
     assert_eq!(out.moves[2].kind, MoveKind::Plunge);
     assert!((out.moves[2].from.z - 10.5).abs() < 1e-9);
     assert_eq!(
-        out.moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Plunge)
-            .count(),
+        out.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count(),
         1,
         "break between continuous runs links along surface"
     );
@@ -127,37 +99,12 @@ fn long_hop_uses_low_stock_plane_and_honors_explicit_retract() {
     let raw = Toolpath {
         moves: vec![
             mv(MoveKind::Rapid, (0.0, 0.0, 47.0), (-15.0, 0.0, 47.0), None),
-            mv(
-                MoveKind::Plunge,
-                (-15.0, 0.0, 47.0),
-                (-15.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (-15.0, 0.0, 8.0),
-                (-10.0, 0.0, 8.0),
-                Some(1500.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (-10.0, 0.0, 8.0),
-                (-10.0, 0.0, 47.0),
-                Some(1500.0),
-            ),
+            mv(MoveKind::Plunge, (-15.0, 0.0, 47.0), (-15.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (-15.0, 0.0, 8.0), (-10.0, 0.0, 8.0), Some(1500.0)),
+            mv(MoveKind::Feed, (-10.0, 0.0, 8.0), (-10.0, 0.0, 47.0), Some(1500.0)),
             mv(MoveKind::Rapid, (-10.0, 0.0, 47.0), (10.0, 0.0, 47.0), None),
-            mv(
-                MoveKind::Plunge,
-                (10.0, 0.0, 47.0),
-                (10.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (10.0, 0.0, 8.0),
-                (15.0, 0.0, 8.0),
-                Some(1500.0),
-            ),
+            mv(MoveKind::Plunge, (10.0, 0.0, 47.0), (10.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (10.0, 0.0, 8.0), (15.0, 0.0, 8.0), Some(1500.0)),
             mv(MoveKind::Rapid, (15.0, 0.0, 8.0), (15.0, 0.0, 47.0), None),
         ],
         ..Default::default()
@@ -165,24 +112,11 @@ fn long_hop_uses_low_stock_plane_and_honors_explicit_retract() {
     let cap = |q: Point2| Some(if q.x.abs() < 3.0 { 16.0 } else { 8.5 });
     let stock = StockCeiling {
         cylinder_at: &cap,
-        swept_at: &|a: Point2, b: Point2| {
-            Some(if a.x.min(b.x) < 3.0 && a.x.max(b.x) > -3.0 {
-                16.0
-            } else {
-                8.5
-            })
-        },
+        swept_at: &|a: Point2, b: Point2| Some(if a.x.min(b.x) < 3.0 && a.x.max(b.x) > -3.0 { 16.0 } else { 8.5 }),
         ball_at: &cap,
         raw_top_z: 22.0,
     };
-    let auto = certify_links(
-        raw.clone(),
-        &facets,
-        &params(None),
-        &stock,
-        None,
-        DEFAULT_PLUNGE_HEIGHT,
-    );
+    let auto = certify_links(raw.clone(), &facets, &params(None), &stock, None, DEFAULT_PLUNGE_HEIGHT);
     let hop_rapids: Vec<f64> = auto
         .moves
         .iter()
@@ -234,37 +168,12 @@ fn excluded_clip_region_keeps_internal_hop_as_rapid() {
     let raw = Toolpath {
         moves: vec![
             mv(MoveKind::Rapid, (0.0, 0.0, 47.0), (-5.0, 0.0, 47.0), None),
-            mv(
-                MoveKind::Plunge,
-                (-5.0, 0.0, 47.0),
-                (-5.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (-5.0, 0.0, 8.0),
-                (-2.0, 0.0, 8.0),
-                Some(1500.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (-2.0, 0.0, 8.0),
-                (-2.0, 0.0, 47.0),
-                Some(1500.0),
-            ),
+            mv(MoveKind::Plunge, (-5.0, 0.0, 47.0), (-5.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (-5.0, 0.0, 8.0), (-2.0, 0.0, 8.0), Some(1500.0)),
+            mv(MoveKind::Feed, (-2.0, 0.0, 8.0), (-2.0, 0.0, 47.0), Some(1500.0)),
             mv(MoveKind::Rapid, (-2.0, 0.0, 47.0), (2.0, 0.0, 47.0), None),
-            mv(
-                MoveKind::Plunge,
-                (2.0, 0.0, 47.0),
-                (2.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (2.0, 0.0, 8.0),
-                (5.0, 0.0, 8.0),
-                Some(1500.0),
-            ),
+            mv(MoveKind::Plunge, (2.0, 0.0, 47.0), (2.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (2.0, 0.0, 8.0), (5.0, 0.0, 8.0), Some(1500.0)),
             mv(MoveKind::Rapid, (5.0, 0.0, 8.0), (5.0, 0.0, 47.0), None),
         ],
         ..Default::default()
@@ -291,18 +200,11 @@ fn excluded_clip_region_keeps_internal_hop_as_rapid() {
     let outer_r = Region::new(vec![crate::geo2d::Loop::new(outer).expect("loop")]).expect("outer");
     let hole_r = Region::new(vec![crate::geo2d::Loop::new(island).expect("loop")]).expect("island");
     let allowed = outer_r.difference(&hole_r).expect("difference");
-    let out = certify_links(
-        raw,
-        &facets,
-        &p,
-        &stock,
-        Some(&allowed),
-        DEFAULT_PLUNGE_HEIGHT,
-    );
+    let out = certify_links(raw, &facets, &p, &stock, Some(&allowed), DEFAULT_PLUNGE_HEIGHT);
     assert!(
-        out.moves.iter().any(|m| m.kind == MoveKind::Rapid
-            && (m.from.x - (-2.0)).abs() < 1e-9
-            && (m.to.x - 2.0).abs() < 1e-9),
+        out.moves
+            .iter()
+            .any(|m| m.kind == MoveKind::Rapid && (m.from.x - (-2.0)).abs() < 1e-9 && (m.to.x - 2.0).abs() < 1e-9),
         "hop crossing excluded island must stay Rapid: {:?}",
         out.moves
     );
@@ -317,37 +219,12 @@ fn a_hop_without_a_swept_proof_keeps_the_clearance_plane() {
     let raw = Toolpath {
         moves: vec![
             mv(MoveKind::Rapid, (0.0, 0.0, 47.0), (-15.0, 0.0, 47.0), None),
-            mv(
-                MoveKind::Plunge,
-                (-15.0, 0.0, 47.0),
-                (-15.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (-15.0, 0.0, 8.0),
-                (-10.0, 0.0, 8.0),
-                Some(1500.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (-10.0, 0.0, 8.0),
-                (-10.0, 0.0, 47.0),
-                Some(1500.0),
-            ),
+            mv(MoveKind::Plunge, (-15.0, 0.0, 47.0), (-15.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (-15.0, 0.0, 8.0), (-10.0, 0.0, 8.0), Some(1500.0)),
+            mv(MoveKind::Feed, (-10.0, 0.0, 8.0), (-10.0, 0.0, 47.0), Some(1500.0)),
             mv(MoveKind::Rapid, (-10.0, 0.0, 47.0), (10.0, 0.0, 47.0), None),
-            mv(
-                MoveKind::Plunge,
-                (10.0, 0.0, 47.0),
-                (10.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            mv(
-                MoveKind::Feed,
-                (10.0, 0.0, 8.0),
-                (15.0, 0.0, 8.0),
-                Some(1500.0),
-            ),
+            mv(MoveKind::Plunge, (10.0, 0.0, 47.0), (10.0, 0.0, 8.0), Some(300.0)),
+            mv(MoveKind::Feed, (10.0, 0.0, 8.0), (15.0, 0.0, 8.0), Some(1500.0)),
         ],
         ..Default::default()
     };
@@ -358,14 +235,7 @@ fn a_hop_without_a_swept_proof_keeps_the_clearance_plane() {
         ball_at: &cleared,
         raw_top_z: 22.0,
     };
-    let out = certify_links(
-        raw,
-        &facets,
-        &params(None),
-        &stock,
-        None,
-        DEFAULT_PLUNGE_HEIGHT,
-    );
+    let out = certify_links(raw, &facets, &params(None), &stock, None, DEFAULT_PLUNGE_HEIGHT);
     let hop: Vec<f64> = out
         .moves
         .iter()

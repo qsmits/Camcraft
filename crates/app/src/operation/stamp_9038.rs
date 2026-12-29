@@ -17,20 +17,10 @@ use crate::machining3d::Entry3D;
 /// entry Arc (the first ring of each depth band enters by it), and a ring that
 /// can be cut on the wall side.
 fn applies(params: &OpParams) -> bool {
-    let OpParams::Contour {
-        entry,
-        links,
-        side,
-        chain_overrides,
-        ..
-    } = params
-    else {
+    let OpParams::Contour { entry, links, side, chain_overrides, .. } = params else {
         return false;
     };
-    let wall = *side != Side::Inside
-        || chain_overrides
-            .iter()
-            .any(|o| o.side == Some(ChainSide::Outside));
+    let wall = *side != Side::Inside || chain_overrides.iter().any(|o| o.side == Some(ChainSide::Outside));
     wall && (*entry == Entry3D::Arc || links.arm(*entry) == Entry3D::Arc)
 }
 
@@ -62,21 +52,12 @@ mod tests {
             h.finish() != std::hash::DefaultHasher::new().finish()
         };
         for side in [Side::Outside, Side::Auto] {
-            assert!(
-                salted(&contour(Entry3D::Arc, side)),
-                "{side:?}: an old path with the deep arc reads stale"
-            );
+            assert!(salted(&contour(Entry3D::Arc, side)), "{side:?}: an old path with the deep arc reads stale");
             for arm in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix] {
-                assert!(
-                    !salted(&contour(arm, side)),
-                    "{side:?}, {arm:?}: no arc keeps its stamp"
-                );
+                assert!(!salted(&contour(arm, side)), "{side:?}, {arm:?}: no arc keeps its stamp");
             }
         }
-        assert!(
-            !salted(&contour(Entry3D::Arc, Side::Inside)),
-            "the bore side has its own arc"
-        );
+        assert!(!salted(&contour(Entry3D::Arc, Side::Inside)), "the bore side has its own arc");
         let mut follows = contour(Entry3D::Arc, Side::Outside);
         if let OpParams::Contour { links, entry, .. } = &mut follows {
             (links.transition, *entry) = (None, Entry3D::Arc);
@@ -87,26 +68,14 @@ mod tests {
             if let OpParams::Contour { entry, .. } = &mut enters {
                 *entry = Entry3D::Arc;
             }
-            assert!(
-                salted(&enters),
-                "entry Arc, transition {arm:?}: the first ring of each band enters by the arc"
-            );
+            assert!(salted(&enters), "entry Arc, transition {arm:?}: the first ring of each band enters by the arc");
         }
-        assert!(
-            !salted(&seed_params(OpType::Pocket.ordinal())),
-            "another kind keeps its stamp"
-        );
+        assert!(!salted(&seed_params(OpType::Pocket.ordinal())), "another kind keeps its stamp");
     }
 
     #[test]
     fn the_stamp_writes_the_9038_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_9038::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_9038::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

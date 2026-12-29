@@ -36,11 +36,11 @@
 //! not declare `probeAxisInversion = true`. A refusal is a hard error:
 //! nothing is posted, so no caller can write a half-translated program.
 
-use super::PostError;
 use super::cnc::Record;
 use super::js::Script;
+use super::PostError;
 use crate::cl::{ArcPlane, CompSide};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// Which program axes the controller reads negated.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,7 +56,11 @@ impl Flip {
     }
 
     fn sign(on: bool) -> f64 {
-        if on { -1.0 } else { 1.0 }
+        if on {
+            -1.0
+        } else {
+            1.0
+        }
     }
 
     /// The two in-plane axes' inversion, in the plane's word order.
@@ -87,15 +91,8 @@ pub fn stated(mch: &Value) -> Result<(String, Vec<String>), String> {
             Err(_) => Ok((String::new(), Vec::new())),
         };
     }
-    let model = mch
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
-    if let Some(axes) = mch
-        .pointer("/kinematics/static/axes")
-        .and_then(Value::as_array)
-    {
+    let model = mch.get("name").and_then(Value::as_str).unwrap_or("").to_owned();
+    if let Some(axes) = mch.pointer("/kinematics/static/axes").and_then(Value::as_array) {
         for a in axes {
             if a.get("reversal").and_then(Value::as_bool) == Some(true) {
                 let l = a.get("letter").and_then(Value::as_str).unwrap_or("?");
@@ -111,15 +108,13 @@ pub fn stated(mch: &Value) -> Result<(String, Vec<String>), String> {
         Some(Value::Array(a)) => a
             .iter()
             .map(|l| {
-                l.as_str().map(str::to_owned).ok_or_else(|| {
-                    format!("machine {model}: invertedAxes must list axis letters, not {l}")
-                })
+                l.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("machine {model}: invertedAxes must list axis letters, not {l}"))
             })
             .collect::<Result<Vec<_>, _>>()
             .map(|v| (model, v)),
-        Some(other) => Err(format!(
-            "machine {model}: invertedAxes must be a list of axis letters, not {other}"
-        )),
+        Some(other) => Err(format!("machine {model}: invertedAxes must be a list of axis letters, not {other}")),
     }
 }
 
@@ -127,9 +122,7 @@ fn states_direction(parts: Option<&Value>) -> bool {
     let Some(arr) = parts.and_then(Value::as_array) else {
         return false;
     };
-    arr.iter().any(|p| {
-        p.get("direction").is_some_and(|d| !d.is_null()) || states_direction(p.get("parts"))
-    })
+    arr.iter().any(|p| p.get("direction").is_some_and(|d| !d.is_null()) || states_direction(p.get("parts")))
 }
 
 /// Translate the stream for the machine's inverted axes, or refuse by
@@ -150,11 +143,7 @@ pub fn apply(records: Vec<Record>, mch: &Value, script: &Script) -> Result<Vec<R
              axisInversion = true) - post with a script that does (each built-in mill post does)"
         )));
     }
-    let flip = Flip {
-        x: refs.contains(&"X"),
-        y: refs.contains(&"Y"),
-        z: refs.contains(&"Z"),
-    };
+    let flip = Flip { x: refs.contains(&"X"), y: refs.contains(&"Y"), z: refs.contains(&"Z") };
     translate_with(records, flip, script.translates_inverted_probing())
         .map_err(|why| PostError::Refused(format!("{what}: {}", why.join("; "))))
 }
@@ -168,20 +157,8 @@ pub fn translate(records: Vec<Record>, f: Flip) -> Result<Vec<Record>, Vec<Strin
 
 /// [`translate`], with `probing` true for a script whose probing blocks
 /// are verified on the mirrored stream (`probeAxisInversion = true`).
-pub fn translate_with(
-    records: Vec<Record>,
-    f: Flip,
-    probing: bool,
-) -> Result<Vec<Record>, Vec<String>> {
-    translate_rules(
-        records,
-        f,
-        Rules {
-            probing,
-            helix: false,
-            cause: "an inverted axis",
-        },
-    )
+pub fn translate_with(records: Vec<Record>, f: Flip, probing: bool) -> Result<Vec<Record>, Vec<String>> {
+    translate_rules(records, f, Rules { probing, helix: false, cause: "an inverted axis" })
 }
 
 /// What one caller of the mirror carries (#1649): the machine door
@@ -199,27 +176,15 @@ pub struct Rules<'a> {
 }
 
 /// The mirror under a caller's [`Rules`].
-pub fn translate_rules(
-    records: Vec<Record>,
-    f: Flip,
-    rules: Rules,
-) -> Result<Vec<Record>, Vec<String>> {
+pub fn translate_rules(records: Vec<Record>, f: Flip, rules: Rules) -> Result<Vec<Record>, Vec<String>> {
     if !f.any() {
         return Ok(records);
     }
-    let Rules {
-        probing,
-        helix,
-        cause,
-    } = rules;
+    let Rules { probing, helix, cause } = rules;
     let (sx, sy, sz) = (Flip::sign(f.x), Flip::sign(f.y), Flip::sign(f.z));
     let mut refused: Vec<String> = Vec::new();
     let mut refuse = |op: &str, what: &str| {
-        let who = if op.is_empty() {
-            String::new()
-        } else {
-            format!("operation {op}: ")
-        };
+        let who = if op.is_empty() { String::new() } else { format!("operation {op}: ") };
         let line = format!("{who}{what} is not supported for {cause} yet");
         if !refused.contains(&line) {
             refused.push(line);
@@ -270,10 +235,7 @@ pub fn translate_rules(
                                 if let Some(Record::Param { value: v, .. }) = out.get_mut(i) {
                                     *v = json!(-b);
                                 }
-                                Record::Param {
-                                    name,
-                                    value: json!(-a),
-                                }
+                                Record::Param { name, value: json!(-a) }
                             }
                             _ => {
                                 refuse(&op, "a stock box edge without its numeric pair");
@@ -281,10 +243,7 @@ pub fn translate_rules(
                             }
                         }
                     }
-                    None => Record::Param {
-                        value: param(&name, value, f),
-                        name,
-                    },
+                    None => Record::Param { value: param(&name, value, f), name },
                 }
             }
             Record::Move(mut m) => {
@@ -329,11 +288,7 @@ pub fn translate_rules(
                 c.y *= sy;
                 Record::Cycle(c)
             }
-            Record::Comp {
-                side,
-                radius_mm,
-                wear,
-            } => {
+            Record::Comp { side, radius_mm, wear } => {
                 let side = if f.x == f.y {
                     side
                 } else {
@@ -342,11 +297,7 @@ pub fn translate_rules(
                         CompSide::Right => CompSide::Left,
                     })
                 };
-                Record::Comp {
-                    side,
-                    radius_mm,
-                    wear,
-                }
+                Record::Comp { side, radius_mm, wear }
             }
             Record::Thread(Some(t)) => {
                 refuse(&op, "a threading cycle");
@@ -404,16 +355,13 @@ pub fn translate_rules(
 }
 
 /// The refusal for probing through a script not verified for it (#392).
-const NO_PROBING: &str = "probing with a post script that does not declare probeAxisInversion = true (Fanuc and Haas do)";
+const NO_PROBING: &str =
+    "probing with a post script that does not declare probeAxisInversion = true (Fanuc and Haas do)";
 
 /// A point or increment in the controller's frame: negated on each
 /// inverted axis.
 fn mirror(p: [f64; 3], f: Flip) -> [f64; 3] {
-    [
-        Flip::sign(f.x) * p[0],
-        Flip::sign(f.y) * p[1],
-        Flip::sign(f.z) * p[2],
-    ]
+    [Flip::sign(f.x) * p[0], Flip::sign(f.y) * p[1], Flip::sign(f.z) * p[2]]
 }
 
 /// A PARAM's value in the controller's frame: the axis coordinates the

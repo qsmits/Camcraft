@@ -23,13 +23,13 @@ use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
     AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
 };
-use camcraft_app::geometry::{Mesh, Point3, Triangle, feature};
+use camcraft_app::geometry::{feature, Mesh, Point3, Triangle};
 use camcraft_app::model;
-use camcraft_app::operation;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::schema::Location;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
+use camcraft_app::operation;
 
 const TAU: f64 = std::f64::consts::TAU;
 /// The tormach-770mx-microarc4.mch registry entry: an A about X,
@@ -37,15 +37,7 @@ const TAU: f64 = std::f64::consts::TAU;
 const MICROARC: &str = "Tormach 770MX + microARC 4";
 /// The turned bar's meridian (rho, s): wall r6 with an interior
 /// cylindrical band (the rings at -8 and 2), shoulder, neck r5.
-const MERIDIAN: [(f64, f64); 7] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, -8.0),
-    (6.0, 2.0),
-    (5.0, 8.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const MERIDIAN: [(f64, f64); 7] = [(0.0, -16.0), (6.0, -16.0), (6.0, -8.0), (6.0, 2.0), (5.0, 8.0), (5.0, 16.0), (0.0, 16.0)];
 
 /// The bar laid on world X (the microARC's stated A line), 72
 /// facets around, centred on the origin.
@@ -101,36 +93,18 @@ fn flow() -> OpParams {
 fn bar_world() -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, MICROARC).expect("machine"),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, MICROARC).expect("machine"));
     let loc = Location {
         pos: Point3::new(-16.0, 0.0, 0.0),
         rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
     };
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 12.0,
-                height: 32.0,
-            },
-            loc,
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Cylinder { diameter: 12.0, height: 32.0 }, loc).expect("stock"),
     );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(bar())),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar())));
     world
 }
 
@@ -206,17 +180,10 @@ fn one_meridian_chain_machines_the_full_revolution() {
     // world curve. The passes sweep every azimuth of the turned
     // surface: each lands at its own azimuth about the stated A.
     let world = bar_world();
-    add_op(
-        &world,
-        SrcRef::Selection(vec![meridian_chain(&world)]),
-        flow(),
-    );
+    add_op(&world, SrcRef::Selection(vec![meridian_chain(&world)]), flow());
     let cmd = GenerateOperation::new(&world, "OP").expect("generate");
     History::default().execute(&world, cmd);
-    assert!(
-        is_ok(&world),
-        "a single meridian edge machines the full revolution"
-    );
+    assert!(is_ok(&world), "a single meridian edge machines the full revolution");
     let e = model::find_by_name(&world, "OP").expect("op");
     let path = model::toolpath_of(&world, &e).expect("a cached path").path;
     let ls: Vec<Point3> = path
@@ -232,11 +199,7 @@ fn one_meridian_chain_machines_the_full_revolution() {
             ))
         })
         .collect();
-    assert_eq!(
-        ls.len(),
-        19,
-        "the full revolution did not divide into 19 passes"
-    );
+    assert_eq!(ls.len(), 19, "the full revolution did not divide into 19 passes");
     // One landing per azimuth: the pass family covers the whole
     // revolution, and no two passes land on one station.
     let azs: Vec<f64> = ls.iter().map(|c| c.z.atan2(c.y).rem_euclid(TAU)).collect();
@@ -247,9 +210,7 @@ fn one_meridian_chain_machines_the_full_revolution() {
         }
     }
     assert!(
-        path.notes
-            .iter()
-            .any(|n| n.contains("morphed a full revolution")),
+        path.notes.iter().any(|n| n.contains("morphed a full revolution")),
         "the notes do not state the lap morph: {:?}",
         path.notes
     );
@@ -269,8 +230,5 @@ fn a_pick_set_whose_chains_meet_is_refused_by_name() {
     let err = generate_err_text(&world, "OP");
     assert!(err.contains("meet or cross each other"), "{err}");
     let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(
-        model::toolpath_of(&world, &e).is_none(),
-        "a refused set leaves no path"
-    );
+    assert!(model::toolpath_of(&world, &e).is_none(), "a refused set leaves no path");
 }

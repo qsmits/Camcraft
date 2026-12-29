@@ -18,7 +18,7 @@
 //! x = 4. Chord and circle distances are elementary geometry.
 
 use camcraft_app::mcp::Server;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 struct Client {
     server: Server,
@@ -27,10 +27,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        Self {
-            server: Server::new(),
-            next: 1,
-        }
+        Self { server: Server::new(), next: 1 }
     }
 
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
@@ -40,16 +37,9 @@ impl Client {
             "params": { "name": name, "arguments": args } });
         let reply = self.server.handle(&msg).expect("a request gets a response");
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -78,10 +68,7 @@ fn hole(radius: f64, floor: f64, through: bool) -> Value {
 /// or, with `bottom`, to that plane. Returns the `verify` reply.
 fn verdict(file: &str, holes: &Value, bottom: Option<f64>) -> Value {
     let mut c = Client::new();
-    c.ok(
-        "import_model",
-        json!({ "path": model(file), "name": "part" }),
-    );
+    c.ok("import_model", json!({ "path": model(file), "name": "part" }));
     c.ok("set_stock", json!({ "from_model": "part" }));
     c.ok("add_tool", json!({ "name": "MILL", "holder": "none", "definition": {
         "kind": "end_mill", "diameter": 10.0, "flutes": 3, "flute_len": 15.0, "shank_d": 10.0, "shank_len": 30.0,
@@ -91,17 +78,13 @@ fn verdict(file: &str, holes: &Value, bottom: Option<f64>) -> Value {
         "kind": "drill", "diameter": 12.0, "tip_angle": 118.0, "flute_len": 60.0, "shank_d": 12.0, "shank_len": 20.0,
         "rpm": 1800.0, "feed": 320.0, "corner_r": 0.0, "nose_radius": 0.0, "width": 0.0, "pitch": 0.0,
         "holder_d": 40.0, "holder_len": 30.0, "material_group": "aluminum" } }));
-    let mut bore =
-        json!({ "helical": true, "stepdown": 1.0, "stock_to_leave": 0.1, "holes": holes });
+    let mut bore = json!({ "helical": true, "stepdown": 1.0, "stock_to_leave": 0.1, "holes": holes });
     let mut drill = json!({ "cycle": "drill", "holes": holes });
     if let Some(z) = bottom {
         bore["bottom_z"] = json!({ "reference": "fixed", "offset": z });
         drill["bottom_z"] = json!({ "reference": "fixed", "offset": z });
     }
-    c.ok(
-        "add_operation",
-        json!({ "kind": "bore", "name": "BORE", "tool": "MILL", "source": "part", "params": bore }),
-    );
+    c.ok("add_operation", json!({ "kind": "bore", "name": "BORE", "tool": "MILL", "source": "part", "params": bore }));
     c.ok("add_operation", json!({ "kind": "drill", "name": "DRILL", "tool": "DRILL 12", "source": "part", "params": drill }));
     c.ok("generate", json!({ "name": "BORE" }));
     c.ok("generate", json!({ "name": "DRILL" }));
@@ -116,9 +99,7 @@ fn gouges(v: &Value, op: &str) -> usize {
                 w["op"] == json!(op)
                     && w["kind"] == json!("gouge")
                     && w["blocks_post"] == json!(true)
-                    && w["message"]
-                        .as_str()
-                        .is_some_and(|m| m.ends_with("cuts past the finish surface"))
+                    && w["message"].as_str().is_some_and(|m| m.ends_with("cuts past the finish surface"))
             })
             .count()
     })
@@ -154,9 +135,6 @@ fn a_model_hole_narrower_than_the_declared_one_keeps_the_opening_under_it() {
     // drill tells whether the guard kept the loop: without it the loop
     // is dropped and the drill posts.
     let v = verdict("blind_over_lower_hole.step", &hole(6.5, -6.0, false), None);
-    assert!(
-        gouges(&v, "DRILL") > 0,
-        "the lens under a hole the model does not fill holds the drill: {v}"
-    );
+    assert!(gouges(&v, "DRILL") > 0, "the lens under a hole the model does not fill holds the drill: {v}");
     assert_eq!(v["ok"], json!(false), "{v}");
 }

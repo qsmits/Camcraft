@@ -40,44 +40,14 @@ fn stepped(cx: f64, cy: f64, base: f64, boss: f64, step: f64) -> Vec<Triangle> {
     let p = |q: (f64, f64), z: f64| Point3::new(cx + q.0, cy + q.1, z);
     let (o, b) = (sq(base), sq(boss));
     let mut f = Vec::new();
-    quad(
-        &mut f,
-        p(o[0], 0.0),
-        p(o[3], 0.0),
-        p(o[2], 0.0),
-        p(o[1], 0.0),
-    );
+    quad(&mut f, p(o[0], 0.0), p(o[3], 0.0), p(o[2], 0.0), p(o[1], 0.0));
     for k in 0..4 {
         let n = (k + 1) % 4;
-        quad(
-            &mut f,
-            p(o[k], 0.0),
-            p(o[n], 0.0),
-            p(o[n], step),
-            p(o[k], step),
-        );
-        quad(
-            &mut f,
-            p(o[k], step),
-            p(o[n], step),
-            p(b[n], step),
-            p(b[k], step),
-        );
-        quad(
-            &mut f,
-            p(b[k], step),
-            p(b[n], step),
-            p(b[n], TOP),
-            p(b[k], TOP),
-        );
+        quad(&mut f, p(o[k], 0.0), p(o[n], 0.0), p(o[n], step), p(o[k], step));
+        quad(&mut f, p(o[k], step), p(o[n], step), p(b[n], step), p(b[k], step));
+        quad(&mut f, p(b[k], step), p(b[n], step), p(b[n], TOP), p(b[k], TOP));
     }
-    quad(
-        &mut f,
-        p(b[0], TOP),
-        p(b[1], TOP),
-        p(b[2], TOP),
-        p(b[3], TOP),
-    );
+    quad(&mut f, p(b[0], TOP), p(b[1], TOP), p(b[2], TOP), p(b[3], TOP));
     f
 }
 
@@ -104,11 +74,7 @@ fn params(lead: Lead, transition: Option<Entry3D>, stock: StockSolid) -> Contour
         helix_radius: 1.0,
         blend_turns: false,
         blend_radius: None,
-        links: Links {
-            pass: Link::KeepDown,
-            transition,
-            ..Links::PLANAR
-        },
+        links: Links { pass: Link::KeepDown, transition, ..Links::PLANAR },
         picks: Default::default(),
         stock_footprint: None,
         stock_solid: Some(stock),
@@ -120,13 +86,7 @@ fn params(lead: Lead, transition: Option<Entry3D>, stock: StockSolid) -> Contour
 fn casting_height(centres: &[(f64, f64)], x: f64, y: f64) -> f64 {
     centres.iter().fold(0.0_f64, |h, &(cx, cy)| {
         let d = (x - cx).abs().max((y - cy).abs());
-        h.max(if d <= 12.0 {
-            TOP
-        } else if d <= 32.0 {
-            7.0
-        } else {
-            0.0
-        })
+        h.max(if d <= 12.0 { TOP } else if d <= 32.0 { 7.0 } else { 0.0 })
     })
 }
 
@@ -136,9 +96,7 @@ fn casting_height(centres: &[(f64, f64)], x: f64, y: f64) -> f64 {
 fn deepest(tp: &Toolpath, centres: &[(f64, f64)]) -> (usize, f64) {
     let n = ((HI - LO) / PITCH).ceil() as usize + 1;
     let at = |i: usize| LO + i as f64 * PITCH;
-    let mut h: Vec<f64> = (0..n * n)
-        .map(|k| casting_height(centres, at(k % n), at(k / n)))
-        .collect();
+    let mut h: Vec<f64> = (0..n * n).map(|k| casting_height(centres, at(k % n), at(k / n))).collect();
     let r = R - INSET;
     let idx = |v: f64| ((v - LO) / PITCH).round().clamp(0.0, (n - 1) as f64) as usize;
     let mut worst = (usize::MAX, 0.0_f64);
@@ -148,11 +106,7 @@ fn deepest(tp: &Toolpath, centres: &[(f64, f64)]) -> (usize, f64) {
             let steps = (len / PITCH).ceil().max(1.0) as usize;
             for s in 0..=steps {
                 let t = s as f64 / steps as f64;
-                let (cx, cy, z) = (
-                    a.x + (b.x - a.x) * t,
-                    a.y + (b.y - a.y) * t,
-                    a.z + (b.z - a.z) * t,
-                );
+                let (cx, cy, z) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
                 let mut deep = 0.0_f64;
                 for j in idx(cy - r)..=idx(cy + r) {
                     for k in idx(cx - r)..=idx(cx + r) {
@@ -163,11 +117,7 @@ fn deepest(tp: &Toolpath, centres: &[(f64, f64)]) -> (usize, f64) {
                         }
                     }
                 }
-                let deep = if m.kind == MoveKind::Rapid && deep > 1e-6 {
-                    f64::INFINITY
-                } else {
-                    deep
-                };
+                let deep = if m.kind == MoveKind::Rapid && deep > 1e-6 { f64::INFINITY } else { deep };
                 if deep > worst.1 {
                     worst = (i, deep);
                 }
@@ -187,11 +137,7 @@ fn run(centres: &[(f64, f64)], lead: Lead, transition: Option<Entry3D>) -> Toolp
         bodies.push(start..part.len());
         stock.extend(stepped(cx, cy, 32.0, 12.0, 7.0));
     }
-    let p = params(
-        lead,
-        transition,
-        StockSolid::new(stock, 0.0).expect("stock solid"),
-    );
+    let p = params(lead, transition, StockSolid::new(stock, 0.0).expect("stock solid"));
     let top = slice::slice(&part, TOP - 1e-3).expect("top slice");
     contour_whole_bodies(&top, &part, &bodies, &p).expect("whole contour")
 }
@@ -200,17 +146,12 @@ fn run(centres: &[(f64, f64)], lead: Lead, transition: Option<Entry3D>) -> Toolp
 fn a_keep_down_contour_in_near_net_castings_dives_into_at_most_one_stepdown() {
     for second in [(90.0, 30.0), (90.0, 90.0)] {
         let centres = [(0.0, 0.0), second];
-        for (lead, transition) in [
-            (Lead::Linear { length: 2.0 }, None),
-            (Lead::Arc { radius: 2.0 }, Some(Entry3D::Arc)),
-        ] {
+        for (lead, transition) in [(Lead::Linear { length: 2.0 }, None), (Lead::Arc { radius: 2.0 }, Some(Entry3D::Arc))] {
             let tp = run(&centres, lead, transition);
             let what = format!("second body {second:?}, {lead:?}, transition {transition:?}");
             assert!(tp.all_finite() && tp.is_chained(), "{what}");
             assert!(
-                !tp.notes
-                    .iter()
-                    .any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL)),
+                !tp.notes.iter().any(|n| n.starts_with(KEEP_DOWN_DIVE_REFUSAL)),
                 "{what}: refused although at most 1 mm of the casting stands on the dive: {:?}",
                 tp.notes
             );
@@ -230,12 +171,7 @@ fn a_full_block_keeps_the_keep_down_path_move_for_move() {
     // The control of the issue: with a block to Top Z over both bodies the
     // stock gives no first level below Top Z, so the path stays as the path
     // without the stock read; the block alone never opens a column.
-    let block = cube(
-        Point3::new(-40.0, -40.0, 0.0),
-        Point3::new(130.0, 130.0, TOP),
-    )
-    .facets
-    .to_vec();
+    let block = cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(130.0, 130.0, TOP)).facets.to_vec();
     let mut part = Vec::new();
     let mut bodies = Vec::new();
     for (cx, cy) in [(0.0, 0.0), (90.0, 90.0)] {
@@ -245,15 +181,8 @@ fn a_full_block_keeps_the_keep_down_path_move_for_move() {
     }
     let top = slice::slice(&part, TOP - 1e-3).expect("top slice");
     let lead = Lead::Linear { length: 2.0 };
-    let with = params(
-        lead,
-        None,
-        StockSolid::new(block, 0.0).expect("stock solid"),
-    );
-    let bare = ContourParams {
-        stock_solid: None,
-        ..with.clone()
-    };
+    let with = params(lead, None, StockSolid::new(block, 0.0).expect("stock solid"));
+    let bare = ContourParams { stock_solid: None, ..with.clone() };
     let a = contour_whole_bodies(&top, &part, &bodies, &with).expect("with the block");
     let b = contour_whole_bodies(&top, &part, &bodies, &bare).expect("without a stock");
     assert_eq!(a, b, "a block to Top Z changes nothing");

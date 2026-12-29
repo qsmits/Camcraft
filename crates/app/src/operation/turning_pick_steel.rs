@@ -26,10 +26,10 @@ use crate::tools::{Tool, ToolKind};
 use crate::turning::profile::Frame;
 use crate::verify::{FixturePart, Warning};
 
-use super::OpParams;
 use super::kinds::Section;
 use super::turning_holder::pieces_of;
-use super::turning_holder_steel::{Steel, meets, read};
+use super::turning_holder_steel::{meets, read, Steel};
+use super::OpParams;
 use super::turning_pick_verdict::{Links, picks};
 use super::turning_rapids::SignedMeridian;
 
@@ -41,15 +41,11 @@ use super::turning_rapids::SignedMeridian;
 /// body has its own independent steel check.
 fn tool_bands(tool: &Tool) -> Result<Vec<(f64, f64, Reach, FixturePart)>, String> {
     let profile = crate::stock_sim::lathe::profile_of(tool).ok_or("no turning tool profile")?;
-    let (outline, round) = profile
-        .swept_outline(0.0, 0.0, 0.0, 0.0)
-        .map_err(|e| e.to_string())?;
+    let (outline, round) = profile.swept_outline(0.0, 0.0, 0.0, 0.0).map_err(|e| e.to_string())?;
     let span = |axis: usize| {
-        outline
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-                (lo.min(p[axis] - round), hi.max(p[axis] + round))
-            })
+        outline.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+            (lo.min(p[axis] - round), hi.max(p[axis] + round))
+        })
     };
     let reach = |(x_lo, x_hi), half| Reach {
         x_lo,
@@ -83,29 +79,13 @@ fn tool_bands(tool: &Tool) -> Result<Vec<(f64, f64, Reach, FixturePart)>, String
         // the insert, the shank, then the holder cylinder, standing up
         // from the nose centre. Read here too, steel that turns with the
         // part meets them at any angle about the spindle.
-        let (insert, shank, holder) =
-            (tool.diameter * 0.5, tool.shank_d * 0.5, tool.holder_d * 0.5);
-        bands.push((
-            0.0,
-            tool.flute_len,
-            reach((-insert, insert), insert),
-            FixturePart::Flute,
-        ));
+        let (insert, shank, holder) = (tool.diameter * 0.5, tool.shank_d * 0.5, tool.holder_d * 0.5);
+        bands.push((0.0, tool.flute_len, reach((-insert, insert), insert), FixturePart::Flute));
         let above = tool.flute_len + tool.shank_len;
-        bands.push((
-            tool.flute_len,
-            above,
-            reach((-shank, shank), shank),
-            FixturePart::Shank,
-        ));
+        bands.push((tool.flute_len, above, reach((-shank, shank), shank), FixturePart::Shank));
         // Skipped: a holder of no radius or no length is no steel to revolve.
         if holder > 0.0 && tool.holder_len > 0.0 {
-            bands.push((
-                above,
-                above + tool.holder_len,
-                reach((-holder, holder), holder),
-                FixturePart::Holder,
-            ));
+            bands.push((above, above + tool.holder_len, reach((-holder, holder), holder), FixturePart::Holder));
         }
     }
     Ok(bands)
@@ -122,8 +102,7 @@ pub(super) fn hits(
         return Ok(Vec::new());
     }
     let frame = Frame::about(part).map_err(|e| e.to_string())?;
-    let links = Links::of(params, path, &frame)
-        .ok_or("no turning pick path to check against the fixtures")?;
+    let links = Links::of(params, path, &frame).ok_or("no turning pick path to check against the fixtures")?;
     let sm = SignedMeridian::of(&frame, path);
     let boxes = turning
         .iter()
@@ -138,23 +117,12 @@ pub(super) fn hits(
         .collect::<Result<Vec<_>, _>>()?;
     let bands = tool_bands(tool)?;
     let mut hits = Vec::new();
-    for (i, m) in path
-        .moves
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| links.role(*i).is_some())
-    {
-        if m.arc.is_some() || !sm.in_plane(m.from, super::Z_TOL) || !sm.in_plane(m.to, super::Z_TOL)
-        {
-            return Err(
-                "cannot check a turning pick link outside the straight meridian path".into(),
-            );
+    for (i, m) in path.moves.iter().enumerate().filter(|(i, _)| links.role(*i).is_some()) {
+        if m.arc.is_some() || !sm.in_plane(m.from, super::Z_TOL) || !sm.in_plane(m.to, super::Z_TOL) {
+            return Err("cannot check a turning pick link outside the straight meridian path".into());
         }
         if let Some(band) = struck_band(tool, &bands, &steel, sm.sr(m.from), sm.sr(m.to)) {
-            hits.push(Warning::FixtureHit {
-                at: i,
-                fixture_part: part_on(band, m.kind),
-            });
+            hits.push(Warning::FixtureHit { at: i, fixture_part: part_on(band, m.kind) });
         }
     }
     Ok(hits)
@@ -169,25 +137,19 @@ fn struck_band(
     p: (f64, f64),
     q: (f64, f64),
 ) -> Option<FixturePart> {
-    bands
-        .iter()
-        .find(|(z0, z1, reach, _)| {
-            steel.iter().any(|(st, turns)| {
-                // A circular boring bar's full signed diameter already gives
-                // both extreme radii against spinning steel.
-                let revolved = Reach {
-                    y_hi: 0.0,
-                    ..*reach
-                };
-                let band = if *turns && tool.kind == ToolKind::Bore {
-                    &revolved
-                } else {
-                    reach
-                };
-                meets(p, q, *z0, *z1, band, st)
-            })
+    bands.iter().find(|(z0, z1, reach, _)| {
+        steel.iter().any(|(st, turns)| {
+            // A circular boring bar's full signed diameter already gives
+            // both extreme radii against spinning steel.
+            let revolved = Reach { y_hi: 0.0, ..*reach };
+            let band = if *turns && tool.kind == ToolKind::Bore {
+                &revolved
+            } else {
+                reach
+            };
+            meets(p, q, *z0, *z1, band, st)
         })
-        .map(|b| b.3)
+    }).map(|b| b.3)
 }
 
 /// A flute hit on a rapid is named as the rapid's.
@@ -218,23 +180,12 @@ pub(super) fn footprint_hits(
     {
         return Ok(Vec::new());
     }
-    let unjudged = |why: String| {
-        format!("the turning tool's cutting footprint cannot be judged against the fixtures: {why}")
-    };
-    let frame =
-        Frame::about(part).map_err(|e| unjudged(format!("no spindle fits the part ({e})")))?;
+    let unjudged = |why: String| format!("the turning tool's cutting footprint cannot be judged against the fixtures: {why}");
+    let frame = Frame::about(part).map_err(|e| unjudged(format!("no spindle fits the part ({e})")))?;
     let sm = SignedMeridian::of(&frame, path);
     let mut steel = Vec::with_capacity(turning.len() + fixed.len());
-    for (b, turns) in turning
-        .iter()
-        .map(|b| (b, true))
-        .chain(fixed.iter().map(|b| (b, false)))
-    {
-        steel.push((
-            read(&sm, b, turns, super::GOUGE_TOL, 1.0)
-                .ok_or_else(|| unjudged("a fixture box is not finite".into()))?,
-            turns,
-        ));
+    for (b, turns) in turning.iter().map(|b| (b, true)).chain(fixed.iter().map(|b| (b, false))) {
+        steel.push((read(&sm, b, turns, super::GOUGE_TOL, 1.0).ok_or_else(|| unjudged("a fixture box is not finite".into()))?, turns));
     }
     let bands = tool_bands(tool).map_err(unjudged)?;
     let mut hits = Vec::new();
@@ -242,17 +193,10 @@ pub(super) fn footprint_hits(
         // A round arc about the axis (a thread's half-turn) rides one
         // radius: `pieces_of` (`kerf_of`) already folds its ends, which
         // stand on both sides by construction, to that radius.
-        let (pieces, _) = pieces_of(m, &sm, super::Z_TOL)
-            .ok_or_else(|| unjudged(format!("move {i} leaves the turning plane")))?;
-        let struck = pieces
-            .into_iter()
-            .filter(|&(p, q)| [p.0, p.1, q.0, q.1].iter().all(|v| v.is_finite()))
-            .find_map(|(p, q)| struck_band(tool, &bands, &steel, p, q));
+        let (pieces, _) = pieces_of(m, &sm, super::Z_TOL).ok_or_else(|| unjudged(format!("move {i} leaves the turning plane")))?;
+        let struck = pieces.into_iter().filter(|&(p, q)| [p.0, p.1, q.0, q.1].iter().all(|v| v.is_finite())).find_map(|(p, q)| struck_band(tool, &bands, &steel, p, q));
         if let Some(band) = struck {
-            hits.push(Warning::FixtureHit {
-                at: i,
-                fixture_part: part_on(band, m.kind),
-            });
+            hits.push(Warning::FixtureHit { at: i, fixture_part: part_on(band, m.kind) });
         }
     }
     Ok(hits)
@@ -286,14 +230,11 @@ pub(crate) fn lathe_footprint_steel_hits(
     tool: &Tool,
     steel: (&[FixtureBox], &[FixtureBox]),
 ) -> Result<Vec<Warning>, String> {
-    if op.params.kind().info().section != Section::Turning
-        || (steel.0.is_empty() && steel.1.is_empty())
-    {
+    if op.params.kind().info().section != Section::Turning || (steel.0.is_empty() && steel.1.is_empty()) {
         return Ok(Vec::new());
     }
-    let part = super::material_of(world, op.setup.as_deref(), &op.src).map_err(|e| {
-        format!("the turning tool's cutting footprint cannot be judged against the fixtures: {e}")
-    })?;
+    let part = super::material_of(world, op.setup.as_deref(), &op.src)
+        .map_err(|e| format!("the turning tool's cutting footprint cannot be judged against the fixtures: {e}"))?;
     footprint_hits(&op.params, path, &part.facets, tool, steel)
 }
 
@@ -309,8 +250,7 @@ pub(crate) fn picked_tool_steel_hits(
     if picks(&op.params).is_none() || (steel.0.is_empty() && steel.1.is_empty()) {
         return Ok(Vec::new());
     }
-    let part =
-        super::material_of(world, op.setup.as_deref(), &op.src).map_err(|e| e.to_string())?;
+    let part = super::material_of(world, op.setup.as_deref(), &op.src).map_err(|e| e.to_string())?;
     hits(&op.params, path, &part.facets, tool, steel)
 }
 

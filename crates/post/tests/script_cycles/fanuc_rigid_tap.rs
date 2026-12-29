@@ -9,13 +9,11 @@
 //! Gate map: covers assets/posts/fanuc.cps, camcraft_post::post::engine.
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn read(rel: &str) -> String {
-    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel);
+    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -66,8 +64,7 @@ ENDSECTION
 "#;
 
 fn post(options: Value) -> (String, Vec<String>) {
-    let out =
-        engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), STREAM, &options).expect("posts");
+    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), STREAM, &options).expect("posts");
     (out.program, out.warnings)
 }
 
@@ -84,27 +81,14 @@ fn fanuc_rigid_tap_m29_precedes_each_g84_group() {
     let (p, w) = post(json!({ "rigidTapM29": true }));
     assert!(w.is_empty(), "{w:?}\n{p}");
     let lines: Vec<&str> = p.lines().map(str::trim).collect();
-    let g84: Vec<usize> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.starts_with("G84 "))
-        .map(|(i, _)| i)
-        .collect();
+    let g84: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.starts_with("G84 ")).map(|(i, _)| i).collect();
     // The hop law (#994) ends each group with G80, which ends rigid mode, so
     // each of the three holes opens its own G84 group.
     assert_eq!(g84.len(), 3, "three G84 groups:\n{p}");
     for &i in &g84 {
-        assert_eq!(
-            lines[i - 1],
-            "M29 S600",
-            "M29 S<rpm> on the block right before G84:\n{p}"
-        );
+        assert_eq!(lines[i - 1], "M29 S600", "M29 S<rpm> on the block right before G84:\n{p}");
     }
-    assert_eq!(
-        lines.iter().filter(|l| l.starts_with("M29")).count(),
-        3,
-        "one M29 per G84 group, none on the drill:\n{p}"
-    );
+    assert_eq!(lines.iter().filter(|l| l.starts_with("M29")).count(), 3, "one M29 per G84 group, none on the drill:\n{p}");
 }
 
 /// A section with no spindle speed (a touch probe's 0 rpm) that asks a
@@ -128,30 +112,15 @@ ENDSECTION
 #[test]
 fn fanuc_rigid_tap_m29_without_spindle_speed_is_refused_by_name() {
     let opts = json!({ "rigidTapM29": true });
-    let out =
-        engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), NO_RPM, &opts).expect("posts");
-    assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("rigid tap M29 needs the section's spindle speed")),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
-    assert!(
-        !out.program.contains("M29") && !out.program.contains("G84"),
-        "{}",
-        out.program
-    );
+    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), NO_RPM, &opts).expect("posts");
+    assert!(out.warnings.iter().any(|w| w.contains("rigid tap M29 needs the section's spindle speed")), "{:?}\n{}", out.warnings, out.program);
+    assert!(!out.program.contains("M29") && !out.program.contains("G84"), "{}", out.program);
 }
 
 #[test]
 fn fanuc_rigid_tap_m29_option_is_declared_off() {
-    use camcraft_post::post::options::{OptionValue, declared_options};
+    use camcraft_post::post::options::{declared_options, OptionValue};
     let schema = declared_options(&read("assets/posts/fanuc.cps")).expect("schema");
-    let o = schema
-        .iter()
-        .find(|o| o.key == "rigidTapM29")
-        .expect("rigidTapM29 declared");
+    let o = schema.iter().find(|o| o.key == "rigidTapM29").expect("rigidTapM29 declared");
     assert_eq!(o.default, OptionValue::Bool(false));
 }

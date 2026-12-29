@@ -51,10 +51,11 @@ impl State {
             snapshot,
         );
         if self.ai_chat.is_running() {
-            let label = self.ai_chat.turns().last().map_or_else(
-                || "AI chat turn".to_owned(),
-                |t| format!("AI chat: {}", t.prompt),
-            );
+            let label = self
+                .ai_chat
+                .turns()
+                .last()
+                .map_or_else(|| "AI chat turn".to_owned(), |t| format!("AI chat: {}", t.prompt));
             self.history.begin_group(label);
         }
     }

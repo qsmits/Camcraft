@@ -48,11 +48,7 @@ pub fn outline_is_exact(facets: &[Triangle]) -> bool {
             return false;
         }
         let (u, v) = (t.b - t.a, t.c - t.a);
-        let n = [
-            u.y * v.z - u.z * v.y,
-            u.z * v.x - u.x * v.z,
-            u.x * v.y - u.y * v.x,
-        ];
+        let n = [u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x];
         let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         low == [true; 3] || high == [true; 3] || n[2].abs() <= UPRIGHT * len
     })
@@ -75,9 +71,7 @@ impl<'a> SlicedStock<'a> {
     /// `None`: the context names no facets, or their outline is exact.
     #[must_use]
     pub fn of(cx: &VerifyContext<'a>) -> Option<Self> {
-        let facets = cx
-            .stock_facets
-            .filter(|f| !f.is_empty() && !outline_is_exact(f))?;
+        let facets = cx.stock_facets.filter(|f| !f.is_empty() && !outline_is_exact(f))?;
         let corners = || facets.iter().flat_map(|t| [t.a, t.b, t.c]);
         let unread = !corners().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite());
         let ((x0, x1), (y0, y1)) = (ends(corners().map(|p| p.x)), ends(corners().map(|p| p.y)));
@@ -96,10 +90,7 @@ impl<'a> SlicedStock<'a> {
             return Some(s);
         }
         for (k, t) in facets.iter().enumerate() {
-            let ((x0, x1), (y0, y1)) = (
-                ends([t.a.x, t.b.x, t.c.x].into_iter()),
-                ends([t.a.y, t.b.y, t.c.y].into_iter()),
-            );
+            let ((x0, x1), (y0, y1)) = (ends([t.a.x, t.b.x, t.c.x].into_iter()), ends([t.a.y, t.b.y, t.c.y].into_iter()));
             let (from, to) = (s.bin(x0 - PAST, y0 - PAST), s.bin(x1 + PAST, y1 + PAST));
             for iy in from.1..=to.1 {
                 for ix in from.0..=to.0 {
@@ -115,9 +106,7 @@ impl<'a> SlicedStock<'a> {
     /// The bin of a point; one off the stock has the nearest bin. The casts
     /// saturate.
     fn bin(&self, x: f64, y: f64) -> (usize, usize) {
-        let at = |v: f64, lo: f64, side: f64| {
-            (((v - lo) / side).floor().max(0.0) as usize).min(self.n - 1)
-        };
+        let at = |v: f64, lo: f64, side: f64| (((v - lo) / side).floor().max(0.0) as usize).min(self.n - 1);
         (at(x, self.lo.x, self.side.0), at(y, self.lo.y, self.side.1))
     }
 
@@ -128,28 +117,21 @@ impl<'a> SlicedStock<'a> {
             return lo.partial_cmp(&hi).is_none_or(std::cmp::Ordering::is_lt);
         }
         let (ix, iy) = self.bin(q.x, q.y);
-        let near = self
-            .bins
-            .get(iy * self.n + ix)
-            .into_iter()
-            .flatten()
-            .filter_map(|&k| self.facets.get(k));
+        let near = self.bins.get(iy * self.n + ix).into_iter().flatten().filter_map(|&k| self.facets.get(k));
         metal_between(near, q, lo, hi)
     }
 }
 
 fn ends(v: impl Iterator<Item = f64>) -> (f64, f64) {
-    v.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
-        (lo.min(v), hi.max(v))
-    })
+    v.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
 }
 
 #[path = "sliced_stock_capsule.rs"]
 mod capsule;
 
 #[cfg(test)]
-#[path = "sliced_stock_capsule_tests.rs"]
-mod capsule_tests;
-#[cfg(test)]
 #[path = "sliced_stock_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "sliced_stock_capsule_tests.rs"]
+mod capsule_tests;

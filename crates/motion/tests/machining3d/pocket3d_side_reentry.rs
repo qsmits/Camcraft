@@ -22,9 +22,7 @@ use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::{Approach, Links};
 use camcraft_motion::load::DEFAULT_OPTIMAL_LOAD;
 use camcraft_motion::machining2d::{GenError, PassStart, PocketStrategy};
-use camcraft_motion::machining3d::{
-    AIR_ENTRY, OpenStock, Pocket3DParams, pocket3d_open_prev, stock_band,
-};
+use camcraft_motion::machining3d::{AIR_ENTRY, OpenStock, Pocket3DParams, pocket3d_open_prev, stock_band};
 
 const R: f64 = 5.0;
 const TOP: f64 = 20.0;
@@ -36,41 +34,18 @@ const SY: f64 = 20.0;
 const WALL: f64 = 5.0;
 
 fn rect(hx: f64, hy: f64) -> Region {
-    let l = Loop::new(vec![
-        Point2::new(-hx, -hy),
-        Point2::new(hx, -hy),
-        Point2::new(hx, hy),
-        Point2::new(-hx, hy),
-    ]);
+    let l = Loop::new(vec![Point2::new(-hx, -hy), Point2::new(hx, -hy), Point2::new(hx, hy), Point2::new(-hx, hy)]);
     Region::new(vec![l.expect("loop")]).expect("region")
 }
 
 /// The closed box `lo..hi`, outward normals.
 fn cuboid(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
-    let v = |i: usize| {
-        Point3::new(
-            [lo[0], hi[0]][i & 1],
-            [lo[1], hi[1]][(i >> 1) & 1],
-            [lo[2], hi[2]][(i >> 2) & 1],
-        )
-    };
-    let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
-    };
-    [
-        quad(4, 5, 7, 6),
-        quad(0, 2, 3, 1),
-        quad(0, 1, 5, 4),
-        quad(2, 6, 7, 3),
-        quad(1, 3, 7, 5),
-        quad(2, 0, 4, 6),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let v = |i: usize| Point3::new([lo[0], hi[0]][i & 1], [lo[1], hi[1]][(i >> 1) & 1], [lo[2], hi[2]][(i >> 2) & 1]);
+    let quad = |a: usize, b: usize, c: usize, d: usize| [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))];
+    [quad(4, 5, 7, 6), quad(0, 2, 3, 1), quad(0, 1, 5, 4), quad(2, 6, 7, 3), quad(1, 3, 7, 5), quad(2, 0, 4, 6)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// A floor plate under the pocket and a wall across its middle, up to the
@@ -83,13 +58,7 @@ fn model() -> Vec<Triangle> {
 
 fn params(strategy: PocketStrategy) -> Pocket3DParams {
     Pocket3DParams {
-        links: Links {
-            approach: Approach {
-                center_cutting: false,
-                ..Links::ROUGH3D.approach
-            },
-            ..Links::ROUGH3D
-        },
+        links: Links { approach: Approach { center_cutting: false, ..Links::ROUGH3D.approach }, ..Links::ROUGH3D },
         tool_diameter: 2.0 * R,
         stepover: 4.0,
         stock_to_leave: 0.0,
@@ -115,21 +84,12 @@ fn run(strategy: PocketStrategy, clear: Option<&Region>) -> Result<Toolpath, Gen
     let band = rect(SX, SY);
     let reach = stock_band(R, true);
     let footprint = rect(SX + reach, SY + reach);
-    pocket3d_open_prev(
-        &model(),
-        &footprint,
-        Some(OpenStock { band: &band, clear }),
-        &params(strategy),
-        None,
-    )
+    pocket3d_open_prev(&model(), &footprint, Some(OpenStock { band: &band, clear }), &params(strategy), None)
 }
 
 /// The moves that take the tool down under the stock top.
 fn descents(t: &Toolpath) -> Vec<&Move> {
-    t.moves
-        .iter()
-        .filter(|m| m.to.z < m.from.z - 1e-9 && m.to.z < TOP - 1e-9)
-        .collect()
+    t.moves.iter().filter(|m| m.to.z < m.from.z - 1e-9 && m.to.z < TOP - 1e-9).collect()
 }
 
 fn axial(m: &Move) -> bool {
@@ -138,10 +98,7 @@ fn axial(m: &Move) -> bool {
 
 /// Is the tool's disc about the move's end clear of the box `hx` x `hy`?
 fn clear_of(m: &Move, hx: f64, hy: f64) -> bool {
-    (m.to.x.abs() - hx)
-        .max(0.0)
-        .hypot((m.to.y.abs() - hy).max(0.0))
-        >= R
+    (m.to.x.abs() - hx).max(0.0).hypot((m.to.y.abs() - hy).max(0.0)) >= R
 }
 
 /// The straight plunges that end deeper than anything fed before them in
@@ -174,35 +131,16 @@ fn a_ring_entered_after_a_hop_goes_down_in_the_air() {
         let path = run(strategy, Some(&stock)).unwrap_or_else(|e| panic!("{strategy:?}: {e}"));
         let down = descents(&path);
         for m in &down {
-            assert!(
-                axial(m),
-                "{strategy:?}: a descent that is not straight down: {m:?}"
-            );
-            assert!(
-                clear_of(m, SX, SY),
-                "{strategy:?}: a descent over the stock: {m:?}"
-            );
+            assert!(axial(m), "{strategy:?}: a descent that is not straight down: {m:?}");
+            assert!(clear_of(m, SX, SY), "{strategy:?}: a descent over the stock: {m:?}");
         }
         for z in [10.0, 0.0] {
             for side in [-1.0, 1.0] {
-                let n = down
-                    .iter()
-                    .filter(|m| m.kind == MoveKind::Plunge && m.to.z == z && m.to.x * side > 0.0)
-                    .count();
-                assert_eq!(
-                    n, 1,
-                    "{strategy:?}: one plunge into the half at X {side:+} of the level at Z {z}: {down:?}"
-                );
+                let n = down.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.z == z && m.to.x * side > 0.0).count();
+                assert_eq!(n, 1, "{strategy:?}: one plunge into the half at X {side:+} of the level at Z {z}: {down:?}");
             }
         }
-        assert!(
-            !path
-                .notes
-                .iter()
-                .any(|n| n.contains("may not plunge into solid")),
-            "{strategy:?}: {:?}",
-            path.notes
-        );
+        assert!(!path.notes.iter().any(|n| n.contains("may not plunge into solid")), "{strategy:?}: {:?}", path.notes);
     }
 }
 
@@ -222,37 +160,15 @@ fn a_ring_whose_lead_is_not_proved_goes_through_the_plunge_law() {
                 Ok(path) => {
                     let down = descents(&path);
                     let plunged = plunges_into_uncut(&path);
-                    assert!(
-                        plunged.is_empty(),
-                        "{what}: straight plunges into uncut stock {plunged:?}"
-                    );
-                    assert!(
-                        down.iter().any(|m| m.arc.is_some()),
-                        "{what}: the helix the tool asks for: {down:?}"
-                    );
-                    assert!(
-                        !path.notes.iter().any(|n| n == AIR_ENTRY),
-                        "{what}: {:?}",
-                        path.notes
-                    );
-                    assert!(
-                        path.notes
-                            .iter()
-                            .any(|n| n.contains("may not plunge into solid")),
-                        "{what}: {:?}",
-                        path.notes
-                    );
+                    assert!(plunged.is_empty(), "{what}: straight plunges into uncut stock {plunged:?}");
+                    assert!(down.iter().any(|m| m.arc.is_some()), "{what}: the helix the tool asks for: {down:?}");
+                    assert!(!path.notes.iter().any(|n| n == AIR_ENTRY), "{what}: {:?}", path.notes);
+                    assert!(path.notes.iter().any(|n| n.contains("may not plunge into solid")), "{what}: {:?}", path.notes);
                     for side in [-1.0, 1.0] {
-                        assert!(
-                            down.iter().any(|m| m.to.x * side > 0.0),
-                            "{what}: the half at X {side:+} is entered: {down:?}"
-                        );
+                        assert!(down.iter().any(|m| m.to.x * side > 0.0), "{what}: the half at X {side:+} is entered: {down:?}");
                     }
                 }
-                Err(e) => assert!(
-                    e.to_string().contains(CENTER_CUT_REFUSAL),
-                    "{what}: refused, but not by the plunge law: {e}"
-                ),
+                Err(e) => assert!(e.to_string().contains(CENTER_CUT_REFUSAL), "{what}: refused, but not by the plunge law: {e}"),
             }
         }
     }

@@ -70,11 +70,7 @@ pub(crate) fn apply(mvp: &[[f32; 4]; 4], l: Lens) -> [[f32; 4]; 4] {
 /// Where the visible view lies in a target of `extent` pixels that covers
 /// the ground: its top-left pixel and its pixel size, held inside the
 /// target and never zero. `None` as for `lens`.
-pub(crate) fn view_px(
-    view: Span,
-    ground: Span,
-    extent: (u32, u32),
-) -> Option<((u32, u32), (u32, u32))> {
+pub(crate) fn view_px(view: Span, ground: Span, extent: (u32, u32)) -> Option<((u32, u32), (u32, u32))> {
     lens(view, ground)?;
     let [gw, gh] = size(ground)?;
     let [vw, vh] = size(view)?;
@@ -118,13 +114,9 @@ pub(crate) struct Cut(Option<(Span, Span)>);
 /// aspect within `ASPECT_SLACK`), else none.
 pub(crate) fn decide(view: Span, ground: Span, extent: (u32, u32)) -> Cut {
     let (ew, eh) = (extent.0.max(1), extent.1.max(1));
-    let (Some(_), Some([gw, gh])) = (lens(view, ground), size(ground)) else {
-        return Cut(None);
-    };
+    let (Some(_), Some([gw, gh])) = (lens(view, ground), size(ground)) else { return Cut(None) };
     let (target, ground_aspect) = (ew as f32 / eh as f32, gw / gh);
-    if ((target - ground_aspect) / ground_aspect).abs() > ASPECT_SLACK
-        || view_px(view, ground, (ew, eh)).is_none()
-    {
+    if ((target - ground_aspect) / ground_aspect).abs() > ASPECT_SLACK || view_px(view, ground, (ew, eh)).is_none() {
         return Cut(None);
     }
     Cut(Some((view, ground)))
@@ -154,26 +146,13 @@ pub(crate) struct Frame {
 /// target. It never decides again.
 pub(crate) fn frame(cam: &crate::viewport::Camera, cut: Cut, extent: (u32, u32)) -> Frame {
     let (ew, eh) = (extent.0.max(1), extent.1.max(1));
-    let plain = Frame {
-        mvp: cam.mvp(f64::from(ew) / f64::from(eh)),
-        view: (ew, eh),
-        origin: (0, 0),
-    };
-    let Some((view, ground)) = cut.0 else {
+    let plain = Frame { mvp: cam.mvp(f64::from(ew) / f64::from(eh)), view: (ew, eh), origin: (0, 0) };
+    let Some((view, ground)) = cut.0 else { return plain };
+    let (Some(l), Some([vw, vh]), Some((origin, px))) = (lens(view, ground), size(view), view_px(view, ground, (ew, eh)))
+    else {
         return plain;
     };
-    let (Some(l), Some([vw, vh]), Some((origin, px))) = (
-        lens(view, ground),
-        size(view),
-        view_px(view, ground, (ew, eh)),
-    ) else {
-        return plain;
-    };
-    Frame {
-        mvp: apply(&cam.mvp(f64::from(vw / vh)), l),
-        view: px,
-        origin,
-    }
+    Frame { mvp: apply(&cam.mvp(f64::from(vw / vh)), l), view: px, origin }
 }
 
 /// The texture coordinates of the visible view in the target, for the
@@ -182,18 +161,11 @@ pub(crate) fn frame(cam: &crate::viewport::Camera, cut: Cut, extent: (u32, u32))
 /// texture. It never decides again.
 pub(crate) fn uv(cut: Cut) -> egui::Rect {
     let full = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-    let Some((view, ground)) = cut.0 else {
-        return full;
-    };
-    let Some([gw, gh]) = size(ground) else {
-        return full;
-    };
+    let Some((view, ground)) = cut.0 else { return full };
+    let Some([gw, gh]) = size(ground) else { return full };
     let u = |x: f32| (x - ground.0[0]) / gw;
     let v = |y: f32| (y - ground.0[1]) / gh;
-    egui::Rect::from_min_max(
-        egui::pos2(u(view.0[0]), v(view.0[1])),
-        egui::pos2(u(view.1[0]), v(view.1[1])),
-    )
+    egui::Rect::from_min_max(egui::pos2(u(view.0[0]), v(view.0[1])), egui::pos2(u(view.1[0]), v(view.1[1])))
 }
 
 /// Make the frame's one lens decision, right after the 3D target is sized

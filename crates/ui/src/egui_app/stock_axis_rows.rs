@@ -25,11 +25,7 @@ const TURNED_HINT: &str = "Height runs along the chosen axis. \
      X center, Y center and Z bottom give the center of the stock's base face.";
 
 /// The custom angles, in the order of `StockUi::angles_deg`.
-const ANGLE_LABELS: [&str; 3] = [
-    "Turn about Z (yaw)",
-    "Tilt about Y (pitch)",
-    "Tilt about X (roll)",
-];
+const ANGLE_LABELS: [&str; 3] = ["Turn about Z (yaw)", "Tilt about Y (pitch)", "Tilt about X (roll)"];
 /// The hover text of each custom angle, in the same order.
 const ANGLE_HINTS: [&str; 3] = [
     "Degrees to turn the stock about the machine's Z axis. Applied last.",
@@ -45,8 +41,7 @@ pub(super) fn axis_rows(ui: &mut Ui, s: &mut StockUi) {
         kit_segments(ui, "Stock axis", &mut s.axis, &opts, Look::Inline);
         // Custom opens on the turn that the stock has, not on zero: the
         // choice turns nothing.
-        if before != StockAxis::Custom
-            && s.axis == StockAxis::Custom
+        if before != StockAxis::Custom && s.axis == StockAxis::Custom
             && let Some(turn) = before.preset()
         {
             s.angles_deg = angles_deg_of(turn);
@@ -54,15 +49,9 @@ pub(super) fn axis_rows(ui: &mut Ui, s: &mut StockUi) {
     });
     if s.axis == StockAxis::Custom {
         prop_grid(ui, "stock_axis_grid", |ui| {
-            for ((label, hint), v) in ANGLE_LABELS
-                .iter()
-                .zip(ANGLE_HINTS)
-                .zip(s.angles_deg.iter_mut())
-            {
+            for ((label, hint), v) in ANGLE_LABELS.iter().zip(ANGLE_HINTS).zip(s.angles_deg.iter_mut()) {
                 ui.label(*label).on_hover_text(hint);
-                ui.scope(|ui| num_plain_named(ui, v, &format!("{label} in degrees")))
-                    .response
-                    .on_hover_text(hint);
+                ui.scope(|ui| num_plain_named(ui, v, &format!("{label} in degrees"))).response.on_hover_text(hint);
                 ui.end_row();
             }
         });

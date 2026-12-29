@@ -6,7 +6,7 @@ use super::compared::{Compared, Quantity};
 use super::matcher::read_points;
 use super::matcher_holes::Holes;
 use super::report::{Finding, RuleId};
-use super::space::{At, Ctx, Lazy, Space, find_from, fmt_p, window_end};
+use super::space::{find_from, fmt_p, window_end, At, Ctx, Lazy, Space};
 
 #[derive(Default)]
 pub(crate) struct CoverOut {
@@ -50,16 +50,10 @@ pub(crate) fn coverage(
     };
     // Read cutting move k+1 follows k with no other move between, and its start is known.
     let joined = |k: usize| match (read.get(k), read.get(k.saturating_add(1))) {
-        (Some(&a), Some(&b)) => {
-            b == a.saturating_add(1) && trace.moves.get(b).is_some_and(|r| !r.start_unknown)
-        }
+        (Some(&a), Some(&b)) => b == a.saturating_add(1) && trace.moves.get(b).is_some_and(|r| !r.start_unknown),
         _ => false,
     };
-    let line_of = |j: usize| {
-        read.get(j)
-            .and_then(|&ti| trace.moves.get(ti))
-            .map_or(1, |r| r.line)
-    };
+    let line_of = |j: usize| read.get(j).and_then(|&ti| trace.moves.get(ti)).map_or(1, |r| r.line);
     let mut cache = Lazy::default();
     let mut cursor: At = (0, 0);
     let mut anchored = false;
@@ -77,14 +71,8 @@ pub(crate) fn coverage(
             return Ok(());
         }
         let continues = anchored && j > 0 && last_cut == Some(j - 1) && space.joined(j - 1);
-        let pts = space
-            .cut_move(j)
-            .map_or_else(Vec::new, |m| read_points(&m, false));
-        let walk = Walk {
-            make: &make,
-            joined: &joined,
-            n: read.len(),
-        };
+        let pts = space.cut_move(j).map_or_else(Vec::new, |m| read_points(&m, false));
+        let walk = Walk { make: &make, joined: &joined, n: read.len() };
         if let Some(local) = cover_cut(ctx, &mut cache, &walk, &pts, cursor, continues) {
             flush(ctx, &mut run, out);
             cursor = local;
@@ -96,26 +84,13 @@ pub(crate) fn coverage(
         anchored = false;
         let Some(c) = space.cuts.get(j) else { continue };
         let op = space.op(c.op).map_or(String::new(), |o| o.name.clone());
-        let to = space
-            .op(c.op)
-            .and_then(|o| o.moves.get(c.mi))
-            .map_or([0.0; 3], |m| m.to);
-        let (line, after) = if covered_before {
-            (line_of(cursor.0), true)
-        } else {
-            (line_of(0), false)
-        };
+        let to = space.op(c.op).and_then(|o| o.moves.get(c.mi)).map_or([0.0; 3], |m| m.to);
+        let (line, after) = if covered_before { (line_of(cursor.0), true) } else { (line_of(0), false) };
         match &mut run {
             Some(r) if r.line == line && r.after == after => r.count = r.count.saturating_add(1),
             _ => {
                 flush(ctx, &mut run, out);
-                run = Some(Run {
-                    line,
-                    after,
-                    to,
-                    op,
-                    count: 1,
-                });
+                run = Some(Run { line, after, to, op, count: 1 });
             }
         }
     }
@@ -147,9 +122,7 @@ fn cover_cut(
     cursor: At,
     continues: bool,
 ) -> Option<At> {
-    let Some((first, rest)) = pts.split_first() else {
-        return Some(cursor);
-    };
+    let Some((first, rest)) = pts.split_first() else { return Some(cursor) };
     let last = window_end(cursor.0, walk.n);
     let mut from = cursor;
     loop {
@@ -169,13 +142,7 @@ fn cover_cut(
 }
 
 /// Every point of `pts` in order from `at`, each on a continuous read path from the one before.
-fn follow(
-    ctx: &mut Ctx<'_>,
-    cache: &mut Lazy,
-    walk: &Walk<'_>,
-    pts: &[[f64; 3]],
-    at: At,
-) -> Option<At> {
+fn follow(ctx: &mut Ctx<'_>, cache: &mut Lazy, walk: &Walk<'_>, pts: &[[f64; 3]], at: At) -> Option<At> {
     let mut local = at;
     for p in pts {
         let next = find_from(ctx, cache, walk.make, walk.n, *p, local)?;
@@ -191,47 +158,26 @@ fn follow(
 fn flush(ctx: &Ctx<'_>, run: &mut Option<Run>, out: &mut CoverOut) {
     let Some(r) = run.take() else { return };
     let at = if r.after { "after" } else { "before" };
-    let more = if r.count > 1 {
-        format!(" and the {} planned moves after it", r.count - 1)
-    } else {
-        String::new()
-    };
-    let what = format!(
-        "{at} line {}: the program does not cut the planned move to {}{more} of {}",
-        r.line,
-        fmt_p(r.to),
-        r.op
-    );
-    out.findings
-        .push(ctx.finding(RuleId::Coverage, r.line, &what));
+    let more = if r.count > 1 { format!(" and the {} planned moves after it", r.count - 1) } else { String::new() };
+    let what = format!("{at} line {}: the program does not cut the planned move to {}{more} of {}", r.line, fmt_p(r.to), r.op);
+    out.findings.push(ctx.finding(RuleId::Coverage, r.line, &what));
 }
 
 /// Each planned cycle has hole motion that reaches its bottom within the tolerance.
 fn cover_holes(ctx: &Ctx<'_>, space: &Space<'_>, holes: &Holes, out: &mut CoverOut) {
-    let mut last_line = ctx
-        .trace
-        .moves
-        .iter()
-        .find(|r| ctx.trace.cuts(ctx.prog, r))
-        .map_or(1, |r| r.line);
+    let mut last_line = ctx.trace.moves.iter().find(|r| ctx.trace.cuts(ctx.prog, r)).map_or(1, |r| r.line);
     for (k, h) in space.holes.iter().enumerate() {
         let Some(op) = space.op(h.op) else { continue };
-        let Some(c) = op.cycles.get(h.ci) else {
-            continue;
-        };
+        let Some(c) = op.cycles.get(h.ci) else { continue };
         let low = holes.low.get(k).copied().flatten();
         let line = holes.line.get(k).copied().flatten();
         let hole = format!("X{:.3} Y{:.3}", c.xy[0], c.xy[1]);
         match (low, line) {
             (Some(z), Some(l)) => {
                 if z > c.bottom_z + ctx.tol {
-                    let what = format!(
-                        "drills the hole at {hole} to Z{z:.3}; the plan's bottom is Z{:.3} ({})",
-                        c.bottom_z, op.name
-                    );
+                    let what = format!("drills the hole at {hole} to Z{z:.3}; the plan's bottom is Z{:.3} ({})", c.bottom_z, op.name);
                     let compared = Compared::mm(Quantity::HoleBottom, c.bottom_z, z);
-                    out.findings
-                        .push(ctx.finding(RuleId::Coverage, l, &what).with(compared));
+                    out.findings.push(ctx.finding(RuleId::Coverage, l, &what).with(compared));
                 }
                 last_line = l;
             }
@@ -240,8 +186,7 @@ fn cover_holes(ctx: &Ctx<'_>, space: &Space<'_>, holes: &Holes, out: &mut CoverO
                     "after line {last_line}: the program does not drill the planned hole at {hole} to Z{:.3} ({})",
                     c.bottom_z, op.name
                 );
-                out.findings
-                    .push(ctx.finding(RuleId::Coverage, last_line, &what));
+                out.findings.push(ctx.finding(RuleId::Coverage, last_line, &what));
             }
         }
     }

@@ -50,9 +50,7 @@ use crate::schema::Operation;
 use crate::stock::StockShape;
 use crate::stock_sim::{carry, route::route};
 use crate::tools::ToolKind;
-use crate::{
-    active_program, fixture, model, model_fidelity, setup, setup_align, setup_stock, stock_source,
-};
+use crate::{active_program, fixture, model, model_fidelity, setup, setup_align, setup_stock, stock_source};
 
 /// The phrase that every refusal of this clause carries.
 pub const FIXTURE_IN_WORK: &str = "is drawn inside";
@@ -79,9 +77,7 @@ struct Work {
 /// The known import error of `e`, mm: zero at full fidelity. An error that
 /// nobody knows is no allowance: the body is read as it is drawn.
 fn chord(world: &World, e: &Entity) -> f64 {
-    model_fidelity::chord_of(world, e)
-        .filter(|c| *c < model_fidelity::UNKNOWN_MM)
-        .unwrap_or(0.0)
+    model_fidelity::chord_of(world, e).filter(|c| *c < model_fidelity::UNKNOWN_MM).unwrap_or(0.0)
 }
 
 /// Does fixture `e` show a mesh that the sizes of `a` do not make? A project
@@ -95,9 +91,7 @@ fn replaced(world: &World, e: &Entity, a: &Accessory) -> bool {
 /// read with its round faces clear of the work that it closes on. Where
 /// another shape is in the place of the chuck, that shape is the steel.
 fn steel_of(world: &World, e: &Entity, bar: Option<f64>) -> Option<Vec<Triangle>> {
-    let chuck = fixture::def_of(world, e)
-        .and_then(|d| d.accessory)
-        .filter(|a| !replaced(world, e, a));
+    let chuck = fixture::def_of(world, e).and_then(|d| d.accessory).filter(|a| !replaced(world, e, a));
     let open = chuck.and_then(|a| chuck::open_shells(&a, bar));
     match open.zip(model::transform_of(world, e)) {
         Some((tris, at)) => Some(tris.into_iter().map(|t| place(t, at)).collect()),
@@ -133,13 +127,8 @@ struct Held {
 fn setups_of(world: &World) -> Vec<Held> {
     let mut out: Vec<Held> = Vec::new();
     for (_, e) in active_program::active(world) {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
-        let (here, cuts) = (
-            setup::effective(world, op.setup.as_deref()),
-            can_cut(world, &op),
-        );
+        let Some(op) = model::operation_of(world, &e) else { continue };
+        let (here, cuts) = (setup::effective(world, op.setup.as_deref()), can_cut(world, &op));
         let machined: Vec<String> = match op.src {
             SrcRef::Stock => Vec::new(),
             SrcRef::Entity(name) => vec![name],
@@ -150,11 +139,7 @@ fn setups_of(world: &World) -> Vec<Held> {
                 last.cuts |= cuts;
                 last.machined.extend(machined);
             }
-            _ => out.push(Held {
-                setup: here,
-                cuts,
-                machined,
-            }),
+            _ => out.push(Held { setup: here, cuts, machined }),
         }
     }
     out
@@ -185,12 +170,7 @@ fn work_of(world: &World, cut: bool, held: &Held) -> Vec<Work> {
     let in_block = |tris: &[Triangle]| {
         block.is_none_or(|b| {
             setup_align::bounds(tris.iter().flat_map(|t| [t.a, t.b, t.c])).is_some_and(|p| {
-                p.min.x < b.max.x
-                    && b.min.x < p.max.x
-                    && p.min.y < b.max.y
-                    && b.min.y < p.max.y
-                    && p.min.z < b.max.z
-                    && b.min.z < p.max.z
+                p.min.x < b.max.x && b.min.x < p.max.x && p.min.y < b.max.y && b.min.y < p.max.y && p.min.z < b.max.z && b.min.z < p.max.z
             })
         })
     };
@@ -200,25 +180,14 @@ fn work_of(world: &World, cut: bool, held: &Held) -> Vec<Work> {
         .filter(|(_, e)| setup_align::is_part(world, e) && stock_source::judged(world, e, raw))
         .filter_map(|(name, e)| {
             let tris = setup_align::facets_in(world, &e, here)?;
-            (held.machined.contains(&name) || in_block(&tris)).then(|| Work {
-                what: format!("the part '{name}'"),
-                tris,
-                chord: chord(world, &e),
-                cut: false,
-            })
+            (held.machined.contains(&name) || in_block(&tris)).then(|| Work { what: format!("the part '{name}'"), tris, chord: chord(world, &e), cut: false })
         })
         .collect();
     if !setup_stock::uses_carried_stock(world, here)
-        && let Some((e, tris)) = setup::stock_entity(world, here)
-            .and_then(|e| model::world_facets(world, &e).map(|t| (e, t)))
+        && let Some((e, tris)) = setup::stock_entity(world, here).and_then(|e| model::world_facets(world, &e).map(|t| (e, t)))
     {
         let name = setup::stock_entity_name(world, here);
-        out.push(Work {
-            what: format!("the stock '{name}'"),
-            tris,
-            chord: chord(world, &e),
-            cut,
-        });
+        out.push(Work { what: format!("the stock '{name}'"), tris, chord: chord(world, &e), cut });
     }
     out
 }
@@ -256,16 +225,11 @@ pub fn judge(world: &World) -> InWork {
         let work: Vec<(&Work, Solid)> = work.iter().map(|w| (w, Solid::new(&w.tris))).collect();
         let bar = bar_of(world, here.as_deref());
         for (fname, fe) in steel {
-            let Some(tris) = steel_of(world, &fe, bar) else {
-                continue;
-            };
+            let Some(tris) = steel_of(world, &fe, bar) else { continue };
             // An imported mesh has the first error, a drawn profile the second.
             let own = chord(world, &fe) + fixture::profile_collision_chord_error(world, &fe);
             let solid = Solid::new(&tris);
-            let setup = here
-                .as_deref()
-                .map(|s| format!("setup '{s}': "))
-                .unwrap_or_default();
+            let setup = here.as_deref().map(|s| format!("setup '{s}': ")).unwrap_or_default();
             let mut hits: Vec<(&str, [f64; 3])> = Vec::new();
             for (w, body) in &work {
                 let depth = PENETRATION_MM + w.chord + own;
@@ -275,17 +239,11 @@ pub fn judge(world: &World) -> InWork {
                     Some(at) => hits.push((&w.what, at)),
                     // The known error excuses no open mesh: nobody can read one.
                     None if body.unread(&solid, PENETRATION_MM) => open.push(pair()),
-                    None if depth > PENETRATION_MM
-                        && body.clash(&solid, PENETRATION_MM).is_some() =>
-                    {
-                        coarse.push(pair())
-                    }
+                    None if depth > PENETRATION_MM && body.clash(&solid, PENETRATION_MM).is_some() => coarse.push(pair()),
                     None => {}
                 }
             }
-            let Some((_, at)) = hits.first() else {
-                continue;
-            };
+            let Some((_, at)) = hits.first() else { continue };
             let what: Vec<&str> = hits.iter().map(|h| h.0).collect();
             out.push(format!(
                 "{setup}fixture '{fname}' {FIXTURE_IN_WORK} {} (near {:.2}, {:.2}, {:.2}) - on the machine it stands clear of the \
@@ -297,17 +255,10 @@ pub fn judge(world: &World) -> InWork {
             ));
         }
     }
-    let said: Vec<String> = [
-        (open, OPEN_MESH_WHY),
-        (in_cut, CUT_STOCK_WHY),
-        (coarse, COARSE_WHY),
-    ]
-    .into_iter()
-    .filter(|(pairs, _)| !pairs.is_empty())
-    .map(|(pairs, why)| format!("{NOT_JUDGED}: {} - {why}", pairs.join(", ")))
-    .collect();
-    InWork {
-        problems: out,
-        not_judged: (!said.is_empty()).then(|| said.join("; ")),
-    }
+    let said: Vec<String> = [(open, OPEN_MESH_WHY), (in_cut, CUT_STOCK_WHY), (coarse, COARSE_WHY)]
+        .into_iter()
+        .filter(|(pairs, _)| !pairs.is_empty())
+        .map(|(pairs, why)| format!("{NOT_JUDGED}: {} - {why}", pairs.join(", ")))
+        .collect();
+    InWork { problems: out, not_judged: (!said.is_empty()).then(|| said.join("; ")) }
 }

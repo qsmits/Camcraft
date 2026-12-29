@@ -1,7 +1,7 @@
 //! Split from `stock_sim.rs` by M5.0.1; structure only.
 
+use super::kernel::{cells_across, MAX_CELLS_PER_AXIS, StockError, part_surface};
 use super::dexel::Dexel;
-use super::kernel::{MAX_CELLS_PER_AXIS, StockError, cells_across, part_surface};
 
 use crate::cl::{Move, MoveKind};
 use crate::geometry::Triangle;
@@ -51,25 +51,16 @@ impl Dexel {
         use crate::stock::StockShape as S;
         match shape {
             S::Box { dx, dy, dz } => {
-                if !(dx.is_finite()
-                    && dy.is_finite()
-                    && dz.is_finite()
-                    && *dx > 0.0
-                    && *dy > 0.0
-                    && *dz > 0.0)
+                if !(dx.is_finite() && dy.is_finite() && dz.is_finite() && *dx > 0.0 && *dy > 0.0 && *dz > 0.0)
                 {
-                    return Err(StockError::Invalid(
-                        "box stock needs finite positive dx, dy, dz".into(),
-                    ));
+                    return Err(StockError::Invalid("box stock needs finite positive dx, dy, dz".into()));
                 }
                 Self::block(-dx / 2.0, -dy / 2.0, dx / 2.0, dy / 2.0, *dz, cell)
             }
             S::Cylinder { diameter, height } => {
                 if !(diameter.is_finite() && height.is_finite() && *diameter > 0.0 && *height > 0.0)
                 {
-                    return Err(StockError::Invalid(
-                        "cylinder stock needs finite positive diameter, height".into(),
-                    ));
+                    return Err(StockError::Invalid("cylinder stock needs finite positive diameter, height".into()));
                 }
                 let mut dex = Self::block(
                     -diameter / 2.0,
@@ -98,18 +89,14 @@ impl Dexel {
     /// edge inside the grid that must judge it.
     pub fn from_facets(facets: &[Triangle], cell: f64) -> Result<Self, StockError> {
         if !(cell.is_finite() && cell > 0.0) {
-            return Err(StockError::Invalid(format!(
-                "cell {cell} is not finite-positive"
-            )));
+            return Err(StockError::Invalid(format!("cell {cell} is not finite-positive")));
         }
         let (mut bx0, mut by0, mut bz1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY);
         let (mut bx1, mut by1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
         for t in facets {
             for v in [t.a, t.b, t.c] {
                 if !(v.x.is_finite() && v.y.is_finite() && v.z.is_finite()) {
-                    return Err(StockError::Invalid(
-                        "stock mesh has a non-finite vertex".into(),
-                    ));
+                    return Err(StockError::Invalid("stock mesh has a non-finite vertex".into()));
                 }
                 bx0 = bx0.min(v.x);
                 bx1 = bx1.max(v.x);
@@ -177,13 +164,7 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
     if let Some(arc) = &mut history {
         let h = std::sync::Arc::make_mut(arc);
         let n = h.cuts.len();
-        let read = h.add_ops(ops).and_then(|()| {
-            if h.active {
-                h.read(false).map(Some)
-            } else {
-                Ok(None)
-            }
-        });
+        let read = h.add_ops(ops).and_then(|()| if h.active { h.read(false).map(Some) } else { Ok(None) });
         match read {
             Ok(Some(r)) => {
                 *dex = r.dex;
@@ -193,11 +174,7 @@ pub fn simulate(dex: &mut Dexel, ops: &[SimOp]) -> Result<(), StockError> {
             // Past the exact read's budgets (a whole-model rough leaves thousands of sweeps) the columns
             // take the cut, as `Body::carry_side` takes the column hull at the turn: refused, the app
             // judged every later op against the uncut block. The history keeps its cuts, unread.
-            Err(e)
-                if e == super::carry_exact::READ_BUDGET || e == super::carry_history::RAY_SPENT =>
-            {
-                h.active = false
-            }
+            Err(e) if e == super::carry_exact::READ_BUDGET || e == super::carry_history::RAY_SPENT => h.active = false,
             Err(e) => {
                 h.truncate_cuts(n);
                 dex.history = history;
@@ -242,8 +219,9 @@ pub const POSED_REFUSAL: &str = "posed moves are not modelled by the column engi
 pub fn first_posed(moves: &[Move]) -> Option<usize> {
     moves.iter().position(|m| {
         m.kind != MoveKind::Rapid
-            && m.axis
-                .is_some_and(|a| !(a[0] == 0.0 && a[1] == 0.0 && a[2].is_finite() && a[2] > 0.0))
+            && m.axis.is_some_and(|a| {
+                !(a[0] == 0.0 && a[1] == 0.0 && a[2].is_finite() && a[2] > 0.0)
+            })
     })
 }
 
@@ -308,9 +286,7 @@ impl Dexel {
     /// validation or geometry through a carried body.
     #[must_use]
     pub fn has_plain_column_history(&self) -> bool {
-        self.history.as_ref().is_none_or(|h| {
-            !h.active && h.entry.is_none() && h.mesh.is_none() && h.clips.is_empty()
-        })
+        self.history.as_ref().is_none_or(|h| !h.active && h.entry.is_none() && h.mesh.is_none() && h.clips.is_empty())
     }
 
     /// A same-setup prior keeps no cut records (#8212): the grid tiles carry
@@ -339,15 +315,8 @@ impl Dexel {
         use super::tiles::{TILE, Tile};
         use std::mem::size_of;
 
-        let slots = self
-            .tiles
-            .capacity()
-            .saturating_mul(size_of::<Option<Tile>>());
-        let cut_tiles = self
-            .tiles
-            .iter()
-            .filter(|t| matches!(t, Some(Tile::Cut(_))))
-            .count();
+        let slots = self.tiles.capacity().saturating_mul(size_of::<Option<Tile>>());
+        let cut_tiles = self.tiles.iter().filter(|t| matches!(t, Some(Tile::Cut(_)))).count();
         let columns = cut_tiles.saturating_mul(size_of::<[f64; TILE * TILE]>());
         let history = self.history.as_ref().map_or(0, |h| {
             use super::carry_history::{Cut, History};
@@ -355,18 +324,10 @@ impl Dexel {
             use super::field_sweep::Sweep;
 
             let records = h.cuts.capacity().saturating_mul(size_of::<Cut>());
-            let payload = h
-                .cuts
-                .len()
-                .saturating_mul(size_of::<Profile>() + size_of::<Sweep>() + 4 * size_of::<usize>());
-            (size_of::<History>() + 2 * size_of::<usize>())
-                .saturating_add(records)
-                .saturating_add(payload)
+            let payload = h.cuts.len().saturating_mul(size_of::<Profile>() + size_of::<Sweep>() + 4 * size_of::<usize>());
+            (size_of::<History>() + 2 * size_of::<usize>()).saturating_add(records).saturating_add(payload)
         });
-        size_of::<Self>()
-            .saturating_add(slots)
-            .saturating_add(columns)
-            .saturating_add(history)
+        size_of::<Self>().saturating_add(slots).saturating_add(columns).saturating_add(history)
     }
 }
 

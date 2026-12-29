@@ -14,9 +14,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::Machine;
 use camcraft_app::model;
@@ -44,12 +42,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -66,18 +59,8 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
 fn bar_world() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -16.0),
-        ..Location::default()
-    };
-    let cmd = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 12.0,
-            height: 32.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -16.0), ..Location::default() };
+    let cmd = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 12.0, height: 32.0 }, at);
     history.execute(&world, cmd.expect("bar stock"));
     let lathe = Machine {
         model: "TestBench lathe".into(),
@@ -85,23 +68,9 @@ fn bar_world() -> (World, History) {
         spindle_max: Some(12000.0),
         ..Default::default()
     };
-    history.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
-    );
-    history.execute(
-        &world,
-        camcraft_app::commands::SelectPost::new(
-            &world,
-            camcraft_app::schema::PostRef::Named("Fanuc Lathe".into()),
-        )
-        .expect("lathe post"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TN)
-        .map(|(_, t)| t)
-        .expect("catalog entry");
+    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
+    history.execute(&world, camcraft_app::commands::SelectPost::new(&world, camcraft_app::schema::PostRef::Named("Fanuc Lathe".into())).expect("lathe post"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == TN).map(|(_, t)| t).expect("catalog entry");
     history.execute(&world, AddTool::new(&world, TN, tool).expect("insert"));
     history.execute(&world, ImportModel::from_mesh("bar", revolve(&BAR, 16)));
     (world, history)
@@ -121,40 +90,20 @@ fn facing(clearance: f64) -> OpParams {
 }
 
 fn create(world: &World, history: &mut History, clearance: f64) -> Vec<Warning> {
-    let cmd = CreateOperation::new(
-        world,
-        "F1",
-        TN,
-        SrcRef::Entity("bar".into()),
-        facing(clearance),
-    )
-    .expect("create");
+    let cmd = CreateOperation::new(world, "F1", TN, SrcRef::Entity("bar".into()), facing(clearance)).expect("create");
     history.execute(world, cmd);
-    history.execute(
-        world,
-        GenerateOperation::new(world, "F1").expect("generate"),
-    );
+    history.execute(world, GenerateOperation::new(world, "F1").expect("generate"));
     let e = model::find_by_name(world, "F1").expect("op");
-    model::toolpath_of(world, &e)
-        .expect("cache")
-        .warnings
-        .clone()
+    model::toolpath_of(world, &e).expect("cache").warnings.clone()
 }
 
 /// The posted program's motion lines (G0/G1), in order.
 fn motion(world: &World) -> Vec<String> {
     let records = posting::stream_records(world).expect("posts");
-    let text = engine::run(
-        LATHE_CPS,
-        &posting::machine_value(world),
-        &cnc::serialize(&records),
-    )
-    .expect("the lathe script runs")
-    .program;
-    text.lines()
-        .filter(|l| l.starts_with("G00 ") || l.starts_with("G01 "))
-        .map(str::to_owned)
-        .collect()
+    let text = engine::run(LATHE_CPS, &posting::machine_value(world), &cnc::serialize(&records))
+        .expect("the lathe script runs")
+        .program;
+    text.lines().filter(|l| l.starts_with("G00 ") || l.starts_with("G01 ")).map(str::to_owned).collect()
 }
 
 /// A motion line's (X, Z) words.
@@ -173,28 +122,16 @@ fn the_first_posted_move_is_a_rapid_to_the_clearance_point() {
     let warns = create(&world, &mut history, 25.0);
     let lines = motion(&world);
     let first = lines.first().expect("a program");
-    assert!(
-        first.starts_with("G00 "),
-        "the first move after the tool call is a rapid: {lines:?}"
-    );
+    assert!(first.starts_with("G00 "), "the first move after the tool call is a rapid: {lines:?}");
     let (x, z) = xz(first);
     assert!((z - 25.0).abs() < 1e-9, "on the clearance plane: {first}");
     assert!(x > 12.0, "outside the Ø12 bar: {first}");
     let plunge = &lines[1];
-    assert!(
-        plunge.starts_with("G01 ") && (xz(plunge).0 - x).abs() < 1e-9,
-        "then the plunge feeds in at that X: {lines:?}"
-    );
+    assert!(plunge.starts_with("G01 ") && (xz(plunge).0 - x).abs() < 1e-9, "then the plunge feeds in at that X: {lines:?}");
     // The approach and every other rapid are judged in the meridian
     // and found in air: nothing named, and the post writes.
-    assert!(
-        !warns
-            .iter()
-            .any(|w| matches!(w, Warning::RapidInStock { .. })),
-        "{warns:?}"
-    );
-    let out =
-        std::env::temp_dir().join(format!("camcraft-face-approach-{}.nc", std::process::id()));
+    assert!(!warns.iter().any(|w| matches!(w, Warning::RapidInStock { .. })), "{warns:?}");
+    let out = std::env::temp_dir().join(format!("camcraft-face-approach-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let posted = posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);
@@ -217,30 +154,17 @@ fn every_facing_retract_lifts_z_before_it_moves_out_in_x() {
         let (x, z) = xz(l);
         let (up, out) = (&lines[i + 1], &lines[i + 2]);
         let (ux, uz) = xz(up);
-        assert!(
-            up.starts_with("G00 ") && (ux - x).abs() < 1e-9 && uz > z + 1e-9,
-            "the lift off Z{z}: {up}"
-        );
-        assert!(
-            uz - z <= 0.5 + 1e-9,
-            "a lift no taller than the stepdown: {up}"
-        );
+        assert!(up.starts_with("G00 ") && (ux - x).abs() < 1e-9 && uz > z + 1e-9, "the lift off Z{z}: {up}");
+        assert!(uz - z <= 0.5 + 1e-9, "a lift no taller than the stepdown: {up}");
         let (ox, oz) = xz(out);
-        assert!(
-            out.starts_with("G00 ") && (oz - uz).abs() < 1e-9 && ox > 12.0,
-            "then out in X at the lifted Z: {out}"
-        );
+        assert!(out.starts_with("G00 ") && (oz - uz).abs() < 1e-9 && ox > 12.0, "then out in X at the lifted Z: {out}");
     }
     // #2004: the bar's end is Z16, so a pass with its nose tip at Z16
     // cuts air (decision 2004 item 5). Two passes take the 1 mm, Z15.5
     // and Z15: the first bite is one stepdown, the last pass stands on
     // the part's face.
     assert_eq!(passes, 2, "two passes, Z15.5 and Z15: {lines:?}");
-    let zs: Vec<f64> = lines
-        .iter()
-        .filter(|l| l.starts_with("G01 ") && xz(l).0 < 0.0)
-        .map(|l| xz(l).1)
-        .collect();
+    let zs: Vec<f64> = lines.iter().filter(|l| l.starts_with("G01 ") && xz(l).0 < 0.0).map(|l| xz(l).1).collect();
     assert_eq!(zs, [15.5, 15.0], "{lines:?}");
 }
 
@@ -251,10 +175,7 @@ fn a_clearance_plane_inside_the_bar_is_convicted_not_posted() {
     // meridian law names it and the post refuses.
     let (world, mut history) = bar_world();
     let warns = create(&world, &mut history, 5.0);
-    assert!(
-        warns.contains(&Warning::RapidInStock { at: 0 }),
-        "the approach through the bar went unnamed: {warns:?}"
-    );
+    assert!(warns.contains(&Warning::RapidInStock { at: 0 }), "the approach through the bar went unnamed: {warns:?}");
     let out = std::env::temp_dir().join(format!("camcraft-face-inside-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let posted = posting::post_setup(&world, &out);

@@ -33,17 +33,13 @@ const MIN_HEIGHT: f32 = 60.0;
 
 /// A card's width over `view`, inside the window.
 pub(super) fn card_width(view: Rect, screen: Rect) -> f32 {
-    (view.width() - 2.0 * PAD)
-        .clamp(MIN_WIDTH, MAX_WIDTH)
-        .min(screen.width())
+    (view.width() - 2.0 * PAD).clamp(MIN_WIDTH, MAX_WIDTH).min(screen.width())
 }
 
 /// The kit's toast surface; a card's text sits inside its edge.
 pub(super) fn card_frame(ui: &Ui) -> egui::Frame {
     let t = solidcraft_theme::Tokens::get();
-    Container::new(ui.ctx(), Surface::Toast)
-        .frame(ui.ctx(), t.panel, Side::Left)
-        .inner_margin(egui::Margin::symmetric(12, 6))
+    Container::new(ui.ctx(), Surface::Toast).frame(ui.ctx(), t.panel, Side::Left).inner_margin(egui::Margin::symmetric(12, 6))
 }
 
 /// Paint the card at the top centre of `view`, if work runs, and return
@@ -60,12 +56,8 @@ pub(super) fn paint(ui: &mut Ui, view: Rect, state: &mut State) -> Option<Rect> 
         return None;
     }
     let width = card_width(view, screen);
-    let left = (view.center().x - width * 0.5)
-        .clamp(screen.left(), (screen.right() - width).max(screen.left()));
-    let top = (view.top() + PAD).clamp(
-        screen.top(),
-        (screen.bottom() - MIN_HEIGHT).max(screen.top()),
-    );
+    let left = (view.center().x - width * 0.5).clamp(screen.left(), (screen.right() - width).max(screen.left()));
+    let top = (view.top() + PAD).clamp(screen.top(), (screen.bottom() - MIN_HEIGHT).max(screen.top()));
     let frame = card_frame(ui);
     let inner = (width - frame.total_margin().sum().x).max(0.0);
     let (mut stop_generation, mut stop_import) = (false, false);
@@ -79,26 +71,12 @@ pub(super) fn paint(ui: &mut Ui, view: Rect, state: &mut State) -> Option<Rect> 
                 ui.set_width(inner);
                 if let Some(p) = &generation {
                     let fraction = p.percent.map_or(0.0, |pc| f32::from(pc.min(100)) / 100.0);
-                    stop_generation =
-                        progress_action(ui, "generation", &overlay_text(p), "", fraction, CANCEL)
-                            .clicked();
+                    stop_generation = progress_action(ui, "generation", &overlay_text(p), "", fraction, CANCEL).clicked();
                 }
                 if let Some(row) = &import {
                     // A queued import waits while a cancelled one stops.
-                    let status = if row.waiting {
-                        "waiting".to_owned()
-                    } else {
-                        format!("{:.0} s", row.secs.max(0.0))
-                    };
-                    stop_import = progress_action(
-                        ui,
-                        "import",
-                        &format!("Importing {}", row.file),
-                        &status,
-                        0.0,
-                        CANCEL_IMPORT,
-                    )
-                    .clicked();
+                    let status = if row.waiting { "waiting".to_owned() } else { format!("{:.0} s", row.secs.max(0.0)) };
+                    stop_import = progress_action(ui, "import", &format!("Importing {}", row.file), &status, 0.0, CANCEL_IMPORT).clicked();
                 }
             });
         });

@@ -15,7 +15,7 @@
 
 use crate::geometry::Point3;
 
-use super::rotary_shaped_body::{Body, body_top, golden, inside};
+use super::rotary_shaped_body::{body_top, golden, inside, Body};
 
 /// Bisection steps for an end of the interval: it shrinks to 2^-60.
 const HALVINGS: usize = 60;
@@ -26,10 +26,7 @@ const HALVINGS: usize = 60;
 /// body's cylinder, nor when its highest point over the move less the
 /// bottom at its nearest approach to the tool axis does not.
 pub(super) fn swept_over(v: &[Point3; 3], d: Point3, b: &Body, allow: f64) -> bool {
-    let high = v
-        .iter()
-        .map(|p| p.z.max(p.z - d.z))
-        .fold(f64::NEG_INFINITY, f64::max);
+    let high = v.iter().map(|p| p.z.max(p.z - d.z)).fold(f64::NEG_INFINITY, f64::max);
     if high - b.b0 <= allow {
         return false;
     }
@@ -71,11 +68,7 @@ fn gap(v: &[Point3; 3]) -> f64 {
             let (a, b) = (v[k], v[(k + 1) % 3]);
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let dd = dx * dx + dy * dy;
-            let s = if dd > 0.0 {
-                (-(a.x * dx + a.y * dy) / dd).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let s = if dd > 0.0 { (-(a.x * dx + a.y * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
             let (x, y) = (a.x + dx * s, a.y + dy * s);
             (x * x + y * y).sqrt()
         })
@@ -125,9 +118,7 @@ mod tests {
     fn the_nearest_approach_is_that_of_a_dense_walk() {
         let mut seed = 7u64;
         let mut draw = |span: f64| {
-            seed = seed
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
             ((seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5) * span
         };
         let (mut crossed, mut passed) = (0, 0);
@@ -136,22 +127,11 @@ mod tests {
             let d = Point3::new(draw(10.0), draw(10.0), draw(10.0));
             let at = |u: f64| gap(&v.map(|p| Point3::new(p.x - u * d.x, p.y - u * d.y, p.z)));
             let (u, g) = nearest(&v, d);
-            let walked = (0..=2000)
-                .map(|k| at(f64::from(k) / 2000.0))
-                .fold(f64::INFINITY, f64::min);
-            assert!(
-                (0.0..=1.0).contains(&u) && (at(u) - g).abs() < 1e-9,
-                "{v:?} {d:?}: {g} is not the gap at {u}"
-            );
-            assert!(
-                g <= walked + 1e-9 && walked <= g + 5e-3,
-                "{v:?} {d:?}: {g} against {walked}"
-            );
+            let walked = (0..=2000).map(|k| at(f64::from(k) / 2000.0)).fold(f64::INFINITY, f64::min);
+            assert!((0.0..=1.0).contains(&u) && (at(u) - g).abs() < 1e-9, "{v:?} {d:?}: {g} is not the gap at {u}");
+            assert!(g <= walked + 1e-9 && walked <= g + 5e-3, "{v:?} {d:?}: {g} against {walked}");
             if g == 0.0 { crossed += 1 } else { passed += 1 }
         }
-        assert!(
-            crossed > 50 && passed > 50,
-            "{crossed} crossed, {passed} passed"
-        );
+        assert!(crossed > 50 && passed > 50, "{crossed} crossed, {passed} passed");
     }
 }

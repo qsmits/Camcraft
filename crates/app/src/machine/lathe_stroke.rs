@@ -30,7 +30,7 @@
 
 use std::borrow::Cow;
 
-use super::{Kind, Machine, MachineCheck, kind, move_extremes, say};
+use super::{kind, move_extremes, say, Kind, Machine, MachineCheck};
 use crate::cl::Toolpath;
 use crate::geometry::Point3;
 use crate::operation::OpParams;
@@ -66,9 +66,7 @@ pub(super) fn judge(
         .map_or(Cow::Borrowed(path), |(p, _)| p);
     for (i, mv) in posted.moves.iter().enumerate() {
         let spindle_arc = mv.arc.is_some_and(|a| {
-            a.plane.is_xy()
-                && (a.center.x - origin[0]).abs() <= EPS
-                && (a.center.y - origin[1]).abs() <= EPS
+            a.plane.is_xy() && (a.center.x - origin[0]).abs() <= EPS && (a.center.y - origin[1]).abs() <= EPS
         });
         for p in move_extremes(mv) {
             for (k, v) in readings(p, origin, spindle_arc) {
@@ -76,17 +74,10 @@ pub(super) fn judge(
                 let Some((lo, hi)) = ax.travel else { continue };
                 let v = v * ax.direction.sign();
                 if !(lo..=hi).contains(&v) {
-                    let inv = if ax.direction.is_standard() {
-                        ""
-                    } else {
-                        " (inverted axis)"
-                    };
+                    let inv = if ax.direction.is_standard() { "" } else { " (inverted axis)" };
                     say(
                         out,
-                        format!(
-                            "{name}: move {i} reaches {v:.3} in {}{inv}, the stroke is {lo:.3}..{hi:.3}",
-                            ax.name
-                        ),
+                        format!("{name}: move {i} reaches {v:.3} in {}{inv}, the stroke is {lo:.3}..{hi:.3}", ax.name),
                     );
                 }
             }
@@ -121,18 +112,9 @@ mod tests {
     #[test]
     fn the_meridian_radius_is_read_signed() {
         let o = [0.0; 3];
-        assert_eq!(
-            readings(Point3::new(0.0, -3.0, 1.0), o, false),
-            vec![(2, 1.0), (0, -3.0)]
-        );
-        assert_eq!(
-            readings(Point3::new(4.0, 0.0, 0.0), o, false),
-            vec![(2, 0.0), (0, 4.0)]
-        );
-        assert_eq!(
-            readings(Point3::new(-3.0, 4.0, 0.0), o, true),
-            vec![(2, 0.0), (0, 5.0)]
-        );
+        assert_eq!(readings(Point3::new(0.0, -3.0, 1.0), o, false), vec![(2, 1.0), (0, -3.0)]);
+        assert_eq!(readings(Point3::new(4.0, 0.0, 0.0), o, false), vec![(2, 0.0), (0, 4.0)]);
+        assert_eq!(readings(Point3::new(-3.0, 4.0, 0.0), o, true), vec![(2, 0.0), (0, 5.0)]);
         let off = readings(Point3::new(-3.0, 4.0, 0.0), o, false);
         assert!(off.contains(&(0, -3.0)) && off.contains(&(0, 5.0)) && off.contains(&(1, 4.0)));
     }

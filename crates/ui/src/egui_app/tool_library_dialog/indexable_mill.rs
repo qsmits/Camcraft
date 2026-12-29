@@ -10,10 +10,7 @@ use camcraft_app::component_library::LibraryComponent;
 use camcraft_app::indexable_catalog::decode_insert;
 use camcraft_app::milling_cutter::MAX_SEATS;
 
-use crate::egui_app::layout::{
-    kit_button, kit_checkbox, kit_menu, kit_number_field_preserving, kit_primary, prop_row,
-    text_row,
-};
+use crate::egui_app::layout::{kit_button, kit_checkbox, kit_menu, kit_number_field_preserving, kit_primary, prop_row, text_row};
 use crate::state::{IndexableMillDraft, State, first_compatible_insert, suggested_name};
 
 /// Button label in the Tool Library header.
@@ -311,11 +308,7 @@ fn seat_override_row(
             pick(ui, None, "Use group insert".to_owned());
             pick(ui, Some(None), "Unassigned (incomplete)".to_owned());
             for ins in ordered_inserts(inserts, body) {
-                pick(
-                    ui,
-                    Some(Some(ins.component.id().to_owned())),
-                    insert_option_label(ins, body),
-                );
+                pick(ui, Some(Some(ins.component.id().to_owned())), insert_option_label(ins, body));
             }
         })
     });

@@ -7,21 +7,18 @@
 //! Provenance: our own tool surface over this repo's command layer.
 
 use super::pick::{pick_list_schema, picks_of};
-use super::tools::{Tool, opt_str, req_str};
+use super::tools::{opt_str, req_str, Tool};
 use crate::commands::ElectrodeFromFaces;
 use crate::operation::sinker_faces::{condition_undersize, undersize_warning};
-use crate::script::{Env, fnum};
+use crate::script::{fnum, Env};
 use crate::setup;
 use crate::sinker_electrode::ElectrodeSpec;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
-pub(super) const TOOLS: &[Tool] = &[Tool {
-    name: "electrode_from_faces",
-    description: "Generate a sinker EDM electrode from the picked faces of a part's cavity - its level floor and every vertical wall standing on it (list_features ids) - and add it as a document tool. The electrode is the cavity's outline offset inward by the undersize (stated in mm, or read from a machine EDM condition by id) plus an optional orbit radius, and stands a stated stub above the cavity's mouth. Answers with the electrode and the burn point, cavity size and heights a Sinker Burn of this cavity states. An axis-aligned rectangular cavity yields a rectangular electrode (shape \"rectangle\"); any other outline of planar vertical walls yields a body electrode (shape \"outline\") whose record carries its section, as [x, y] points in mm about the burn point. A face set that is no single cavity is refused by name. One undo step.",
-    schema: s_electrode,
-    run: electrode_from_faces,
-}];
+pub(super) const TOOLS: &[Tool] = &[
+    Tool { name: "electrode_from_faces", description: "Generate a sinker EDM electrode from the picked faces of a part's cavity - its level floor and every vertical wall standing on it (list_features ids) - and add it as a document tool. The electrode is the cavity's outline offset inward by the undersize (stated in mm, or read from a machine EDM condition by id) plus an optional orbit radius, and stands a stated stub above the cavity's mouth. Answers with the electrode and the burn point, cavity size and heights a Sinker Burn of this cavity states. An axis-aligned rectangular cavity yields a rectangular electrode (shape \"rectangle\"); any other outline of planar vertical walls yields a body electrode (shape \"outline\") whose record carries its section, as [x, y] points in mm about the burn point. A face set that is no single cavity is refused by name. One undo step.", schema: s_electrode, run: electrode_from_faces },
+];
 
 /// A required finite number of mm.
 fn req_mm(a: &Map<String, Value>, key: &str) -> Result<f64, String> {
@@ -60,17 +57,9 @@ fn electrode_from_faces(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     if setup_name.is_some() && condition.is_none() {
         return Err("\"setup\" goes with \"condition\" (the setup whose machine states it)".into());
     }
-    let effective_setup = setup_name
-        .map(str::to_owned)
-        .or_else(|| setup::active(env.session.world()));
-    let spec = ElectrodeSpec {
-        undersize,
-        orbit: opt_mm(a, "orbit")?,
-        stub: req_mm(a, "stub")?,
-        pickup: req_mm(a, "pickup")?,
-    };
-    let cmd = ElectrodeFromFaces::new_in(env.session.world(), setup_name, name, &picks, &spec)
-        .map_err(|e| e.to_string())?;
+    let effective_setup = setup_name.map(str::to_owned).or_else(|| setup::active(env.session.world()));
+    let spec = ElectrodeSpec { undersize, orbit: opt_mm(a, "orbit")?, stub: req_mm(a, "stub")?, pickup: req_mm(a, "pickup")? };
+    let cmd = ElectrodeFromFaces::new_in(env.session.world(), setup_name, name, &picks, &spec).map_err(|e| e.to_string())?;
     let e = cmd.electrode().clone();
     env.session.execute(cmd);
     Ok(json!({

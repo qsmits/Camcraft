@@ -30,9 +30,7 @@ pub(super) const RUN_PER_RISE: f64 = 3.0;
 /// last run.
 pub(super) fn profile(a: Point2, ret: &Return) -> Vec<(Point2, f64)> {
     let mut out = vec![(a, 0.0)];
-    let Some(&e) = ret.down.last() else {
-        return out;
-    };
+    let Some(&e) = ret.down.last() else { return out };
     let snap = |p: Point2| Point2::new(lattice(p.x), lattice(p.y));
     let seg = |w: &[Point2]| (w[1].x - w[0].x).hypot(w[1].y - w[0].y);
     let hz = lattice(ret.lift);
@@ -43,33 +41,24 @@ pub(super) fn profile(a: Point2, ret: &Return) -> Vec<(Point2, f64)> {
         let mut acc = 0.0;
         for w in ret.down.windows(2) {
             acc += seg(w);
-            let f = if total > 1e-12 {
-                (acc / total).min(1.0)
-            } else {
-                1.0
-            };
+            let f = if total > 1e-12 { (acc / total).min(1.0) } else { 1.0 };
             out.push((snap(w[1]), lattice(hz * (1.0 - f))));
         }
         return out;
     }
     // A polyline from `from` walked by its own length, the height running
     // from `h0` to `h1`.
-    let ramp =
-        |out: &mut Vec<(Point2, f64)>, from: Point2, pts: &[Point2], (h0, h1): (f64, f64)| {
-            let mut poly = vec![from];
-            poly.extend_from_slice(pts);
-            let total: f64 = poly.windows(2).map(seg).sum();
-            let mut acc = 0.0;
-            for w in poly.windows(2) {
-                acc += seg(w);
-                let f = if total > 1e-12 && total.is_finite() {
-                    (acc / total).min(1.0)
-                } else {
-                    1.0
-                };
-                out.push((snap(w[1]), lattice(h0 + (h1 - h0) * f)));
-            }
-        };
+    let ramp = |out: &mut Vec<(Point2, f64)>, from: Point2, pts: &[Point2], (h0, h1): (f64, f64)| {
+        let mut poly = vec![from];
+        poly.extend_from_slice(pts);
+        let total: f64 = poly.windows(2).map(seg).sum();
+        let mut acc = 0.0;
+        for w in poly.windows(2) {
+            acc += seg(w);
+            let f = if total > 1e-12 && total.is_finite() { (acc / total).min(1.0) } else { 1.0 };
+            out.push((snap(w[1]), lattice(h0 + (h1 - h0) * f)));
+        }
+    };
     // The climb.
     let top = ret.up.last().copied().unwrap_or(a);
     if ret.up.is_empty() {
@@ -98,20 +87,10 @@ pub(super) fn profile(a: Point2, ret: &Return) -> Vec<(Point2, f64)> {
         let c = total - fall;
         if c > acc + 1e-9 && c < acc + l - 1e-9 && l.is_finite() {
             let t = (c - acc) / l;
-            out.push((
-                snap(Point2::new(
-                    w[0].x + (w[1].x - w[0].x) * t,
-                    w[0].y + (w[1].y - w[0].y) * t,
-                )),
-                hz,
-            ));
+            out.push((snap(Point2::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t)), hz));
         }
         acc += l;
-        let h = if fall > 1e-12 {
-            hz * ((total - acc) / fall).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let h = if fall > 1e-12 { hz * ((total - acc) / fall).clamp(0.0, 1.0) } else { 0.0 };
         out.push((snap(w[1]), lattice(h)));
     }
     if let Some(last) = out.last_mut() {
@@ -140,50 +119,20 @@ pub(crate) struct PlungeLaw<'l> {
 /// full-disc landing law over the material top.
 pub(super) fn link(b: &mut PathBuilder, ret: &Return, z: f64, mat_top: f64, m: &Motion) {
     let hz = crate::fed_retract::switch_z(&m.links.approach, mat_top, m.hop_z);
-    let land = |pb: &PathBuilder, e: Point2| {
-        crate::plunge_law::disc_into_solid(pb, e, z, mat_top, m.tool_r())
-    };
-    let descend = |pb: &mut PathBuilder, e: Point2| {
-        super::descent_dive::feed_down(pb, e, z, mat_top, m, m.plunge_feed)
-    };
-    let law = PlungeLaw {
-        land: &land,
-        descend: &descend,
-    };
-    link_at_retract(
-        b,
-        ret,
-        z,
-        m.hop_z,
-        m.feed,
-        hz,
-        m.links.approach.retract_feed,
-        &law,
-    );
+    let land = |pb: &PathBuilder, e: Point2| crate::plunge_law::disc_into_solid(pb, e, z, mat_top, m.tool_r());
+    let descend = |pb: &mut PathBuilder, e: Point2| super::descent_dive::feed_down(pb, e, z, mat_top, m, m.plunge_feed);
+    let law = PlungeLaw { land: &land, descend: &descend };
+    link_at_retract(b, ret, z, m.hop_z, m.feed, hz, m.links.approach.retract_feed, &law);
 }
 
-fn push_prof(
-    b: &mut PathBuilder,
-    prof: &[(Point2, f64)],
-    z: f64,
-    hop_z: f64,
-    feed: f64,
-    high: bool,
-    ret_lift: (f64, Option<f64>),
-) {
+fn push_prof(b: &mut PathBuilder, prof: &[(Point2, f64)], z: f64, hop_z: f64, feed: f64, high: bool, ret_lift: (f64, Option<f64>)) {
     if high {
         // Up, across and down to the lift (fed to switch height if retract_feed is set, #4719).
-        let Some(&(top, hz)) = prof.first() else {
-            return;
-        };
+        let Some(&(top, hz)) = prof.first() else { return };
         let hop = hop_z.max(z + hz);
         crate::fed_retract::lift_up(b, hop, ret_lift.0, ret_lift.1);
         b.push(MoveKind::Rapid, Point3::new(top.x, top.y, hop), None);
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(top.x, top.y, lattice(z + hz)),
-            None,
-        );
+        b.push(MoveKind::Rapid, Point3::new(top.x, top.y, lattice(z + hz)), None);
     }
     for &(p, dz) in prof.iter().skip(1) {
         let zz = if dz > 0.0 { lattice(z + dz) } else { z };
@@ -191,15 +140,7 @@ fn push_prof(
     }
 }
 
-fn try_prof(
-    b: &mut PathBuilder,
-    prof: &[(Point2, f64)],
-    z: f64,
-    hop_z: f64,
-    feed: f64,
-    high: bool,
-    ret_lift: (f64, Option<f64>),
-) -> bool {
+fn try_prof(b: &mut PathBuilder, prof: &[(Point2, f64)], z: f64, hop_z: f64, feed: f64, high: bool, ret_lift: (f64, Option<f64>)) -> bool {
     if high && prof.len() < 2 {
         return false;
     }
@@ -215,50 +156,23 @@ fn try_prof(
 /// [`link`] on bare numbers: the hop plane a `high` return rides and
 /// the cutting feed (the 3-D ladder's per-level port, `machining3d::hsm`).
 /// `law` is the caller's plain-join descent (the review of #8527).
-pub(crate) fn link_at(
-    b: &mut PathBuilder,
-    ret: &Return,
-    z: f64,
-    hop_z: f64,
-    feed: f64,
-    law: &PlungeLaw,
-) {
+pub(crate) fn link_at(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: f64, law: &PlungeLaw) {
     link_at_retract(b, ret, z, hop_z, feed, hop_z, None, law);
 }
 
 #[allow(clippy::too_many_arguments)] // the review of #8527 adds the caller's plain-join law beside the link's own numbers
-fn link_at_retract(
-    b: &mut PathBuilder,
-    ret: &Return,
-    z: f64,
-    hop_z: f64,
-    feed: f64,
-    hz: f64,
-    retract_feed: Option<f64>,
-    law: &PlungeLaw,
-) {
+fn link_at_retract(b: &mut PathBuilder, ret: &Return, z: f64, hop_z: f64, feed: f64, hz: f64, retract_feed: Option<f64>, law: &PlungeLaw) {
     let at = b.at();
-    let Some(end) = ret
-        .down
-        .last()
-        .or(ret.via.last())
-        .or(ret.up.last())
-        .copied()
-    else {
+    let Some(end) = ret.down.last().or(ret.via.last()).or(ret.up.last()).copied() else {
         return;
     };
     let prior = b.moves();
     // Nearest earlier horizontal cut plane strictly above `z` (scanned
     // before this level's own moves so same-level plateaus never ratchet).
-    let first_at_z = prior
-        .iter()
-        .position(|m| m.kind != MoveKind::Rapid && (m.to.z - z).abs() <= 1e-6)
-        .unwrap_or(prior.len());
+    let first_at_z = prior.iter().position(|m| m.kind != MoveKind::Rapid && (m.to.z - z).abs() <= 1e-6).unwrap_or(prior.len());
     let gap = prior[..first_at_z]
         .iter()
-        .filter(|m| {
-            m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() <= 1e-6 && m.from.z > z + 1e-6
-        })
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - m.to.z).abs() <= 1e-6 && m.from.z > z + 1e-6)
         .map(|m| m.from.z - z)
         .reduce(f64::min);
     if let Some(g) = gap
@@ -278,10 +192,7 @@ fn link_at_retract(
         }
         _ => ret.lift,
     };
-    let adjusted = Return {
-        lift,
-        ..ret.clone()
-    };
+    let adjusted = Return { lift, ..ret.clone() };
     let prof = profile(Point2::new(at.x, at.y), &adjusted);
     if try_prof(b, &prof, z, hop_z, feed, adjusted.high, (hz, retract_feed)) {
         return;

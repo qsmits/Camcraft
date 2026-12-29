@@ -17,7 +17,7 @@ use camcraft_sim::cl::{ArcMove, ArcPlane, Move, MoveKind, Toolpath};
 use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::verify::{FixturePart, ToolGeom, Warning, bands_vs_fixtures, rapids_vs_fixtures};
+use camcraft_sim::verify::{bands_vs_fixtures, rapids_vs_fixtures, FixturePart, ToolGeom, Warning};
 
 /// Flute 0..20 r3, shank 20..50 r5, holder 50..90 r20 above the tip.
 fn tool() -> ToolGeom {
@@ -41,10 +41,7 @@ fn bx(min: Point3, max: Point3) -> FixtureBox {
 }
 
 fn hit(part: FixturePart) -> Vec<Warning> {
-    vec![Warning::FixtureHit {
-        at: 0,
-        fixture_part: part,
-    }]
+    vec![Warning::FixtureHit { at: 0, fixture_part: part }]
 }
 
 const R: f64 = 30.0;
@@ -62,17 +59,8 @@ fn sagitta() -> f64 {
 /// its apex at +Y (the tool's true reach there is y = 33).
 fn xy_arc(kind: MoveKind, z: f64) -> Move {
     let (a0, a1) = (FRAC_PI_2 - 0.5 * SWEEP, FRAC_PI_2 + 0.5 * SWEEP);
-    let mut m = Move::new(
-        kind,
-        p(R * a0.cos(), R * a0.sin(), z),
-        p(R * a1.cos(), R * a1.sin(), z),
-        Some(500.0),
-    );
-    m.arc = Some(ArcMove {
-        center: Point2::new(0.0, 0.0),
-        ccw: true,
-        plane: ArcPlane::Xy,
-    });
+    let mut m = Move::new(kind, p(R * a0.cos(), R * a0.sin(), z), p(R * a1.cos(), R * a1.sin(), z), Some(500.0));
+    m.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
     m
 }
 
@@ -84,10 +72,7 @@ fn the_apex_sits_mid_chord() {
     assert_eq!(segs.len(), 3);
     let (a, b) = segs[1];
     assert!((a.y - b.y).abs() < 1e-12 && (a.x + b.x).abs() < 1e-12);
-    assert!(
-        (R - a.y - sagitta()).abs() < 1e-12,
-        "chord stands a sagitta in"
-    );
+    assert!((R - a.y - sagitta()).abs() < 1e-12, "chord stands a sagitta in");
     assert!(sagitta() > 0.008 && sagitta() < 0.010);
 }
 
@@ -100,16 +85,10 @@ fn an_arc_reaching_steel_within_its_sagitta_reports() {
     let face = R + 3.0 - 0.5 * sagitta();
     let jaw = bx(p(-1.0, face, -5.0), p(1.0, face + 10.0, 5.0));
     let path = Toolpath::new(vec![xy_arc(MoveKind::Feed, 0.0)]);
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[jaw], None, TOL),
-        hit(FixturePart::Flute)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[jaw], None, TOL), hit(FixturePart::Flute));
     // A rapid on the same arc: law (d2)'s flute column carries the pad.
     let path = Toolpath::new(vec![xy_arc(MoveKind::Rapid, 0.0)]);
-    assert_eq!(
-        rapids_vs_fixtures(&path, &tool(), &[jaw]),
-        hit(FixturePart::Rapid)
-    );
+    assert_eq!(rapids_vs_fixtures(&path, &tool(), &[jaw]), hit(FixturePart::Rapid));
 }
 
 /// Steel past the true reach by more than the pad (the lattice's 1 um
@@ -119,10 +98,7 @@ fn steel_beyond_the_true_reach_stays_clean() {
     let face = R + 3.0 + 0.002;
     let jaw = bx(p(-1.0, face, -5.0), p(1.0, face + 10.0, 5.0));
     let path = Toolpath::new(vec![xy_arc(MoveKind::Feed, 0.0)]);
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[jaw], None, TOL),
-        Vec::new()
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[jaw], None, TOL), Vec::new());
     let path = Toolpath::new(vec![xy_arc(MoveKind::Rapid, 0.0)]);
     assert_eq!(rapids_vs_fixtures(&path, &tool(), &[jaw]), Vec::new());
 }
@@ -134,15 +110,9 @@ fn the_holder_band_is_padded_too() {
     let face = R + 20.0 - 0.5 * sagitta();
     let post = bx(p(-1.0, face, 60.0), p(1.0, face + 10.0, 80.0));
     let path = Toolpath::new(vec![xy_arc(MoveKind::Feed, 0.0)]);
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[post], None, TOL),
-        hit(FixturePart::Holder)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[post], None, TOL), hit(FixturePart::Holder));
     let clear = bx(p(-1.0, R + 20.002, 60.0), p(1.0, R + 30.0, 80.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[clear], None, TOL),
-        Vec::new()
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[clear], None, TOL), Vec::new());
 }
 
 /// An XZ arc bulging toward +X past a jaw: the chord deviation there is
@@ -154,54 +124,29 @@ fn an_xz_arc_bulging_sideways_reports() {
     let (a0, a1) = (FRAC_PI_2 - 0.5 * SWEEP, FRAC_PI_2 + 0.5 * SWEEP);
     let at = |a: f64| p(R * a.sin(), 0.0, 10.0 + R * a.cos());
     let mut m = Move::new(MoveKind::Feed, at(a0), at(a1), Some(500.0));
-    m.arc = Some(ArcMove {
-        center: Point2::new(0.0, 10.0),
-        ccw: true,
-        plane: ArcPlane::Xz,
-    });
+    m.arc = Some(ArcMove { center: Point2::new(0.0, 10.0), ccw: true, plane: ArcPlane::Xz });
     assert_eq!(m.segments3(TOL).len(), 3);
     let path = Toolpath::new(vec![m]);
     let face = R + 3.0 - 0.5 * sagitta();
     let jaw = bx(p(face, -1.0, 9.0), p(face + 10.0, 1.0, 11.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[jaw], None, TOL),
-        hit(FixturePart::Flute)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[jaw], None, TOL), hit(FixturePart::Flute));
     let clear = bx(p(R + 3.002, -1.0, 9.0), p(R + 13.0, 1.0, 11.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[clear], None, TOL),
-        Vec::new()
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[clear], None, TOL), Vec::new());
 }
 
 /// The same in YZ, (u, v) = (y, z): the apex y = 30 at angle 0.
 #[test]
 fn a_yz_arc_bulging_sideways_reports() {
     let at = |a: f64| p(0.0, R * a.cos(), 10.0 + R * a.sin());
-    let mut m = Move::new(
-        MoveKind::Feed,
-        at(-0.5 * SWEEP),
-        at(0.5 * SWEEP),
-        Some(500.0),
-    );
-    m.arc = Some(ArcMove {
-        center: Point2::new(0.0, 10.0),
-        ccw: true,
-        plane: ArcPlane::Yz,
-    });
+    let mut m = Move::new(MoveKind::Feed, at(-0.5 * SWEEP), at(0.5 * SWEEP), Some(500.0));
+    m.arc = Some(ArcMove { center: Point2::new(0.0, 10.0), ccw: true, plane: ArcPlane::Yz });
     assert_eq!(m.segments3(TOL).len(), 3);
     let path = Toolpath::new(vec![m]);
     let face = R + 3.0 - 0.5 * sagitta();
     let jaw = bx(p(-1.0, face, 9.0), p(1.0, face + 10.0, 11.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[jaw], None, TOL),
-        hit(FixturePart::Flute)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[jaw], None, TOL), hit(FixturePart::Flute));
     let clear = bx(p(-1.0, R + 3.002, 9.0), p(1.0, R + 13.0, 11.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[clear], None, TOL),
-        Vec::new()
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[clear], None, TOL), Vec::new());
 }
 
 /// An XZ lead arc landing tangent on a mounting face keeps the
@@ -211,28 +156,13 @@ fn a_yz_arc_bulging_sideways_reports() {
 fn an_xz_arc_landing_tangent_on_a_face_stays_silent() {
     // Quarter circle r5 about (X0, Z5): from (-5, 0, 5) cw down to the
     // circle's bottom (0, 0, 0).
-    let mut m = Move::new(
-        MoveKind::Feed,
-        p(-5.0, 0.0, 5.0),
-        p(0.0, 0.0, 0.0),
-        Some(500.0),
-    );
-    m.arc = Some(ArcMove {
-        center: Point2::new(0.0, 5.0),
-        ccw: false,
-        plane: ArcPlane::Xz,
-    });
+    let mut m = Move::new(MoveKind::Feed, p(-5.0, 0.0, 5.0), p(0.0, 0.0, 0.0), Some(500.0));
+    m.arc = Some(ArcMove { center: Point2::new(0.0, 5.0), ccw: false, plane: ArcPlane::Xz });
     let path = Toolpath::new(vec![m]);
     let face = bx(p(-10.0, -10.0, -10.0), p(10.0, 10.0, 0.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[face], None, TOL),
-        Vec::new()
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[face], None, TOL), Vec::new());
     let dip = bx(p(-10.0, -10.0, -10.0), p(10.0, 10.0, 0.001));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[dip], None, TOL),
-        hit(FixturePart::Flute)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[dip], None, TOL), hit(FixturePart::Flute));
 }
 
 /// An XZ arc built straight through its circle's bottom (the builder
@@ -242,32 +172,14 @@ fn an_xz_arc_landing_tangent_on_a_face_stays_silent() {
 fn an_unsplit_xz_arc_dipping_past_its_chords_reports() {
     // Half circle r5 about (X0, Z5), cw from (-5, 5) through the bottom
     // to (5, 5): 25 chords, the middle one centred on the bottom.
-    let mut m = Move::new(
-        MoveKind::Feed,
-        p(-5.0, 0.0, 5.0),
-        p(5.0, 0.0, 5.0),
-        Some(500.0),
-    );
-    m.arc = Some(ArcMove {
-        center: Point2::new(0.0, 5.0),
-        ccw: false,
-        plane: ArcPlane::Xz,
-    });
+    let mut m = Move::new(MoveKind::Feed, p(-5.0, 0.0, 5.0), p(5.0, 0.0, 5.0), Some(500.0));
+    m.arc = Some(ArcMove { center: Point2::new(0.0, 5.0), ccw: false, plane: ArcPlane::Xz });
     let segs = m.segments3(TOL);
-    let low = segs
-        .iter()
-        .map(|(a, b)| a.z.min(b.z))
-        .fold(f64::INFINITY, f64::min);
-    assert!(
-        low > 0.008,
-        "the bottom chord stands {low} above the true low point"
-    );
+    let low = segs.iter().map(|(a, b)| a.z.min(b.z)).fold(f64::INFINITY, f64::min);
+    assert!(low > 0.008, "the bottom chord stands {low} above the true low point");
     let path = Toolpath::new(vec![m]);
     let face = bx(p(-10.0, -10.0, -10.0), p(10.0, 10.0, 0.5 * low));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[face], None, TOL),
-        hit(FixturePart::Flute)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[face], None, TOL), hit(FixturePart::Flute));
 }
 
 /// A posed arc (constant lean) reads the same pad on its capsules. The
@@ -291,27 +203,11 @@ fn a_posed_arc_reaching_steel_within_its_sagitta_reports() {
 /// XY is contact), one a micron clear does not.
 #[test]
 fn straight_moves_keep_their_verdicts() {
-    let path = Toolpath::new(vec![Move::new(
-        MoveKind::Feed,
-        p(-10.0, 30.0, 0.0),
-        p(10.0, 30.0, 0.0),
-        Some(500.0),
-    )]);
+    let path = Toolpath::new(vec![Move::new(MoveKind::Feed, p(-10.0, 30.0, 0.0), p(10.0, 30.0, 0.0), Some(500.0))]);
     let touch = bx(p(-1.0, 33.0, -5.0), p(1.0, 40.0, 5.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[touch], None, TOL),
-        hit(FixturePart::Flute)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[touch], None, TOL), hit(FixturePart::Flute));
     let clear = bx(p(-1.0, 33.000_001, -5.0), p(1.0, 40.0, 5.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[clear], None, TOL),
-        Vec::new()
-    );
-    let rapid = Toolpath::new(vec![Move::new(
-        MoveKind::Rapid,
-        p(-10.0, 30.0, 0.0),
-        p(10.0, 30.0, 0.0),
-        None,
-    )]);
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[clear], None, TOL), Vec::new());
+    let rapid = Toolpath::new(vec![Move::new(MoveKind::Rapid, p(-10.0, 30.0, 0.0), p(10.0, 30.0, 0.0), None)]);
     assert_eq!(rapids_vs_fixtures(&rapid, &tool(), &[clear]), Vec::new());
 }

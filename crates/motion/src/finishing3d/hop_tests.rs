@@ -23,68 +23,18 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn mesa() -> Vec<Triangle> {
-    let quad = |q: [Point3; 4]| {
-        vec![
-            Triangle::new(q[0], q[1], q[2]),
-            Triangle::new(q[0], q[2], q[3]),
-        ]
-    };
+    let quad = |q: [Point3; 4]| vec![Triangle::new(q[0], q[1], q[2]), Triangle::new(q[0], q[2], q[3])];
     let (t, b) = (TOP, BASE);
     let mut f = Vec::new();
-    f.extend(quad([
-        p(-4.0, -4.0, t),
-        p(4.0, -4.0, t),
-        p(4.0, 4.0, t),
-        p(-4.0, 4.0, t),
-    ]));
-    f.extend(quad([
-        p(-4.0, -4.0, b),
-        p(4.0, -4.0, b),
-        p(4.0, -4.0, t),
-        p(-4.0, -4.0, t),
-    ]));
-    f.extend(quad([
-        p(4.0, -4.0, b),
-        p(4.0, 4.0, b),
-        p(4.0, 4.0, t),
-        p(4.0, -4.0, t),
-    ]));
-    f.extend(quad([
-        p(4.0, 4.0, b),
-        p(-4.0, 4.0, b),
-        p(-4.0, 4.0, t),
-        p(4.0, 4.0, t),
-    ]));
-    f.extend(quad([
-        p(-4.0, 4.0, b),
-        p(-4.0, -4.0, b),
-        p(-4.0, -4.0, t),
-        p(-4.0, 4.0, t),
-    ]));
-    f.extend(quad([
-        p(-12.0, -12.0, b),
-        p(12.0, -12.0, b),
-        p(12.0, -4.0, b),
-        p(-12.0, -4.0, b),
-    ]));
-    f.extend(quad([
-        p(-12.0, 4.0, b),
-        p(12.0, 4.0, b),
-        p(12.0, 12.0, b),
-        p(-12.0, 12.0, b),
-    ]));
-    f.extend(quad([
-        p(-12.0, -4.0, b),
-        p(-4.0, -4.0, b),
-        p(-4.0, 4.0, b),
-        p(-12.0, 4.0, b),
-    ]));
-    f.extend(quad([
-        p(4.0, -4.0, b),
-        p(12.0, -4.0, b),
-        p(12.0, 4.0, b),
-        p(4.0, 4.0, b),
-    ]));
+    f.extend(quad([p(-4.0, -4.0, t), p(4.0, -4.0, t), p(4.0, 4.0, t), p(-4.0, 4.0, t)]));
+    f.extend(quad([p(-4.0, -4.0, b), p(4.0, -4.0, b), p(4.0, -4.0, t), p(-4.0, -4.0, t)]));
+    f.extend(quad([p(4.0, -4.0, b), p(4.0, 4.0, b), p(4.0, 4.0, t), p(4.0, -4.0, t)]));
+    f.extend(quad([p(4.0, 4.0, b), p(-4.0, 4.0, b), p(-4.0, 4.0, t), p(4.0, 4.0, t)]));
+    f.extend(quad([p(-4.0, 4.0, b), p(-4.0, -4.0, b), p(-4.0, -4.0, t), p(-4.0, 4.0, t)]));
+    f.extend(quad([p(-12.0, -12.0, b), p(12.0, -12.0, b), p(12.0, -4.0, b), p(-12.0, -4.0, b)]));
+    f.extend(quad([p(-12.0, 4.0, b), p(12.0, 4.0, b), p(12.0, 12.0, b), p(-12.0, 12.0, b)]));
+    f.extend(quad([p(-12.0, -4.0, b), p(-4.0, -4.0, b), p(-4.0, 4.0, b), p(-12.0, 4.0, b)]));
+    f.extend(quad([p(4.0, -4.0, b), p(12.0, -4.0, b), p(12.0, 4.0, b), p(4.0, 4.0, b)]));
     f
 }
 
@@ -115,9 +65,7 @@ fn params(retract_z: Option<f64>) -> Finish3DParams {
 
 /// A run of center samples on a flat at tip height `z`, along x at y.
 fn run(x0: f64, x1: f64, y: f64, z: f64) -> Vec<(Point2, f64)> {
-    (0..=4)
-        .map(|k| (Point2::new(x0 + (x1 - x0) * f64::from(k) / 4.0, y), z + R))
-        .collect()
+    (0..=4).map(|k| (Point2::new(x0 + (x1 - x0) * f64::from(k) / 4.0, y), z + R)).collect()
 }
 
 /// The moves of the link from the end of the first run to the plunge
@@ -132,21 +80,14 @@ fn link(runs: &[Vec<(Point2, f64)>], retract_z: Option<f64>) -> Vec<(MoveKind, P
     // The first plunge is the entry of run 0; the second is the entry
     // of run 1. The link is the moves after run 0's last feed, up to
     // and with that second plunge.
-    let plunges: Vec<usize> = moves
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.kind == MoveKind::Plunge)
-        .map(|(i, _)| i)
-        .collect();
+    let plunges: Vec<usize> =
+        moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Plunge).map(|(i, _)| i).collect();
     let second = plunges.get(1).copied().unwrap_or(moves.len() - 1);
     let last_feed = moves[..second]
         .iter()
         .rposition(|m| m.kind == MoveKind::Feed && (m.to.z - (runs[0][0].1 - R)).abs() < 1e-9)
         .unwrap_or(0);
-    moves[last_feed + 1..=second]
-        .iter()
-        .map(|m| (m.kind, m.to))
-        .collect()
+    moves[last_feed + 1..=second].iter().map(|m| (m.kind, m.to)).collect()
 }
 
 /// The law of the hop in one assert: never down at the end of the run,
@@ -157,10 +98,7 @@ fn assert_safe(l: &[(MoveKind, Point3)], from: Point3, label: &str) {
     for &(kind, to) in l {
         let same_xy = (to.x - at.x).hypot(to.y - at.y) < 1e-9;
         if same_xy && kind != MoveKind::Plunge {
-            assert!(
-                to.z >= at.z - 1e-9,
-                "{label}: the hop goes down at the run end: {at:?} -> {to:?}"
-            );
+            assert!(to.z >= at.z - 1e-9, "{label}: the hop goes down at the run end: {at:?} -> {to:?}");
         }
         if !same_xy {
             assert!(
@@ -211,10 +149,5 @@ fn a_retract_above_the_part_is_the_plain_hop() {
 #[test]
 fn straight_refuses_non_finite_input() {
     let sups = build_sups(&mesa(), R);
-    assert!(!straight_ok(
-        p(f64::NAN, 0.0, TOP),
-        p(9.0, -2.0, BASE),
-        R,
-        &sups
-    ));
+    assert!(!straight_ok(p(f64::NAN, 0.0, TOP), p(9.0, -2.0, BASE), R, &sups));
 }

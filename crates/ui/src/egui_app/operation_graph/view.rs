@@ -11,9 +11,7 @@
 
 use egui::emath::TSTransform;
 use egui::{Color32, Pos2, RichText, Ui, vec2};
-use egui_snarl::ui::{
-    BackgroundPattern, Grid, PinInfo, SnarlPin, SnarlStyle, SnarlViewer, SnarlWidget,
-};
+use egui_snarl::ui::{BackgroundPattern, Grid, PinInfo, SnarlPin, SnarlStyle, SnarlViewer, SnarlWidget};
 use egui_snarl::{InPin, InPinId, NodeId, OutPin, OutPinId, Snarl};
 
 use camcraft_app::operation::stage_ports::{Port, PortDir};
@@ -59,11 +57,7 @@ fn pin_pairs(source: &StageNode, target: &StageNode) -> Vec<(usize, usize)> {
         .iter()
         .enumerate()
         .filter(|(_, p)| p.wired && p.peer == target.name)
-        .filter_map(|(o, p)| {
-            ins.iter()
-                .position(|q| q.wired && q.peer == source.name && q.name == p.name)
-                .map(|i| (o, i))
-        })
+        .filter_map(|(o, p)| ins.iter().position(|q| q.wired && q.peer == source.name && q.name == p.name).map(|i| (o, i)))
         .collect()
 }
 
@@ -88,12 +82,7 @@ pub(crate) fn snarl_of(trace: &StageTrace, pos: &[Pos2]) -> (Snarl<StageNode>, V
         .map(|(i, node)| snarl.insert_node(pos.get(i).copied().unwrap_or(Pos2::ZERO), node.clone()))
         .collect();
     for &(from, to) in &trace.wires {
-        let (Some(&a), Some(&b), Some(source), Some(target)) = (
-            ids.get(from),
-            ids.get(to),
-            trace.nodes.get(from),
-            trace.nodes.get(to),
-        ) else {
+        let (Some(&a), Some(&b), Some(source), Some(target)) = (ids.get(from), ids.get(to), trace.nodes.get(from), trace.nodes.get(to)) else {
             continue;
         };
         if from == to {
@@ -125,21 +114,10 @@ fn style() -> SnarlStyle {
 /// positions back (a dragged node keeps its place in the next frame).
 /// Returns the parameters of the edit that the user committed in this
 /// frame (already checked by the panel's command), if any.
-pub(crate) fn show(
-    ui: &mut Ui,
-    trace: &StageTrace,
-    layout: &mut Layout,
-    edit: Option<EditCx<'_>>,
-) -> Option<camcraft_app::operation::OpParams> {
+pub(crate) fn show(ui: &mut Ui, trace: &StageTrace, layout: &mut Layout, edit: Option<EditCx<'_>>) -> Option<camcraft_app::operation::OpParams> {
     let (mut snarl, ids) = snarl_of(trace, layout.for_trace(trace));
-    let mut view = StageView {
-        to_global: None,
-        edit,
-    };
-    SnarlWidget::new()
-        .id_salt(EDITOR)
-        .style(style())
-        .show(&mut snarl, &mut view, ui);
+    let mut view = StageView { to_global: None, edit };
+    SnarlWidget::new().id_salt(EDITOR).style(style()).show(&mut snarl, &mut view, ui);
     layout.to_global = view.to_global;
     for (slot, id) in layout.pos.iter_mut().zip(&ids) {
         if let Some(info) = snarl.get_node_info(*id)
@@ -165,11 +143,7 @@ fn status_ink(ui: &Ui, result: &StageResult) -> Color32 {
 /// A wired row has a round pin in the node's status colour; a row that
 /// the stage reads from the operation (no wire) has a square pin.
 fn pin_info(ui: &Ui, result: &StageResult, port: &Port) -> PinInfo {
-    let shape = if port.wired {
-        PinInfo::circle()
-    } else {
-        PinInfo::square()
-    };
+    let shape = if port.wired { PinInfo::circle() } else { PinInfo::square() };
     shape.with_fill(status_ink(ui, result))
 }
 
@@ -178,8 +152,7 @@ fn pin_info(ui: &Ui, result: &StageResult, port: &Port) -> PinInfo {
 fn row(ui: &mut Ui, port: &Port) {
     let line = port.line();
     ui.set_max_width(TEXT_WIDTH);
-    ui.add(egui::Label::new(line.clone()).truncate().selectable(false))
-        .on_hover_text(format!("{line}\n{}", port.tip()));
+    ui.add(egui::Label::new(line.clone()).truncate().selectable(false)).on_hover_text(format!("{line}\n{}", port.tip()));
 }
 
 impl SnarlViewer<StageNode> for StageView<'_> {
@@ -187,24 +160,11 @@ impl SnarlViewer<StageNode> for StageView<'_> {
         node.name.to_owned()
     }
 
-    fn show_header(
-        &mut self,
-        node: NodeId,
-        _inputs: &[InPin],
-        _outputs: &[OutPin],
-        ui: &mut Ui,
-        snarl: &mut Snarl<StageNode>,
-    ) {
-        let Some(n) = snarl.get_node(node) else {
-            return;
-        };
+    fn show_header(&mut self, node: NodeId, _inputs: &[InPin], _outputs: &[OutPin], ui: &mut Ui, snarl: &mut Snarl<StageNode>) {
+        let Some(n) = snarl.get_node(node) else { return };
         // Labels do not take the pointer: a drag on any text moves the node.
         ui.add(egui::Label::new(RichText::new(n.name).strong()).selectable(false));
-        let tag = if n.role == StageRole::Input {
-            "input"
-        } else {
-            "stage"
-        };
+        let tag = if n.role == StageRole::Input { "input" } else { "stage" };
         ui.add(egui::Label::new(RichText::new(tag).small().weak()).selectable(false));
     }
 
@@ -216,18 +176,9 @@ impl SnarlViewer<StageNode> for StageView<'_> {
         pins(node, PortDir::Out)
     }
 
-    fn show_input(
-        &mut self,
-        pin: &InPin,
-        ui: &mut Ui,
-        snarl: &mut Snarl<StageNode>,
-    ) -> impl SnarlPin + 'static {
-        let Some(n) = snarl.get_node(pin.id.node) else {
-            return PinInfo::circle();
-        };
-        let Some(p) = port(n, PortDir::In, pin.id.input) else {
-            return PinInfo::circle();
-        };
+    fn show_input(&mut self, pin: &InPin, ui: &mut Ui, snarl: &mut Snarl<StageNode>) -> impl SnarlPin + 'static {
+        let Some(n) = snarl.get_node(pin.id.node) else { return PinInfo::circle() };
+        let Some(p) = port(n, PortDir::In, pin.id.input) else { return PinInfo::circle() };
         let editable = match (p.param, self.edit.as_mut()) {
             (Some(k), Some(cx)) => {
                 // An editable row keeps the node width of a text row.
@@ -242,18 +193,9 @@ impl SnarlViewer<StageNode> for StageView<'_> {
         pin_info(ui, &n.result, p)
     }
 
-    fn show_output(
-        &mut self,
-        pin: &OutPin,
-        ui: &mut Ui,
-        snarl: &mut Snarl<StageNode>,
-    ) -> impl SnarlPin + 'static {
-        let Some(n) = snarl.get_node(pin.id.node) else {
-            return PinInfo::circle();
-        };
-        let Some(p) = port(n, PortDir::Out, pin.id.output) else {
-            return PinInfo::circle();
-        };
+    fn show_output(&mut self, pin: &OutPin, ui: &mut Ui, snarl: &mut Snarl<StageNode>) -> impl SnarlPin + 'static {
+        let Some(n) = snarl.get_node(pin.id.node) else { return PinInfo::circle() };
+        let Some(p) = port(n, PortDir::Out, pin.id.output) else { return PinInfo::circle() };
         row(ui, p);
         pin_info(ui, &n.result, p)
     }
@@ -262,26 +204,12 @@ impl SnarlViewer<StageNode> for StageView<'_> {
         true
     }
 
-    fn show_footer(
-        &mut self,
-        node: NodeId,
-        _inputs: &[InPin],
-        _outputs: &[OutPin],
-        ui: &mut Ui,
-        snarl: &mut Snarl<StageNode>,
-    ) {
-        let Some(n) = snarl.get_node(node) else {
-            return;
-        };
+    fn show_footer(&mut self, node: NodeId, _inputs: &[InPin], _outputs: &[OutPin], ui: &mut Ui, snarl: &mut Snarl<StageNode>) {
+        let Some(n) = snarl.get_node(node) else { return };
         let line = n.result.line();
         let ink = status_ink(ui, &n.result);
         ui.set_max_width(TEXT_WIDTH);
-        ui.add(
-            egui::Label::new(RichText::new(line.clone()).color(ink))
-                .truncate()
-                .selectable(false),
-        )
-        .on_hover_text(line);
+        ui.add(egui::Label::new(RichText::new(line.clone()).color(ink)).truncate().selectable(false)).on_hover_text(line);
     }
 
     fn current_transform(&mut self, to_global: &mut TSTransform, _snarl: &mut Snarl<StageNode>) {

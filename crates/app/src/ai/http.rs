@@ -144,8 +144,7 @@ impl Client {
             .build()
             .map_err(|_| "HTTP client unavailable".to_owned())?;
         let mut req = match body {
-            Some(body) => client
-                .post(ep.url(path))
+            Some(body) => client.post(ep.url(path))
                 .header("content-type", "application/json")
                 .body(body.to_string()),
             None => client.get(ep.url(path)),
@@ -328,9 +327,7 @@ pub fn discover_ollama_within(
                           Get models at https://ollama.com/library";
     let start = crate::clock::Instant::now();
     let step = || {
-        let remaining = total
-            .checked_sub(start.elapsed())
-            .filter(|r| !r.is_zero())?;
+        let remaining = total.checked_sub(start.elapsed()).filter(|r| !r.is_zero())?;
         Some(Client {
             offline_only: client.offline_only,
             timeouts: Timeouts {
@@ -339,15 +336,10 @@ pub fn discover_ollama_within(
             },
         })
     };
-    let list_limit = || {
-        format!(
-            "Ollama model selection stopped after {} s before reading installed models. \
-         Enter a model name in Model.",
-            total.as_secs()
-        )
-    };
-    let answer = step()
-        .ok_or_else(list_limit)?
+    let list_limit = || format!(
+        "Ollama model selection stopped after {} s before reading installed models. \
+         Enter a model name in Model.", total.as_secs());
+    let answer = step().ok_or_else(list_limit)?
         .get_json_cancellable(&ep.with_base_path(""), "/api/tags", cancel)
         .map_err(|e| {
             if cancel.load(Ordering::Relaxed) {
@@ -355,22 +347,16 @@ pub fn discover_ollama_within(
             } else if start.elapsed() >= total {
                 list_limit()
             } else {
-                format!(
-                    "Ollama server did not answer its model list ({e}). \
-                         Start the Ollama app or run `ollama serve`, then send again."
-                )
+                format!("Ollama server did not answer its model list ({e}). \
+                         Start the Ollama app or run `ollama serve`, then send again.")
             }
         })?;
     let models = probe::parse_tags(&answer)?;
     let mut failed: Vec<(String, String)> = Vec::new();
-    let limit = |checked| {
-        format!(
-            "Ollama model selection stopped after {} s: {checked} of {} installed models \
+    let limit = |checked| format!(
+        "Ollama model selection stopped after {} s: {checked} of {} installed models \
          checked, and none can call tools. Enter a model name in Model.",
-            total.as_secs(),
-            models.len()
-        )
-    };
+        total.as_secs(), models.len());
     for (checked, model) in models.iter().enumerate() {
         let step = step().ok_or_else(|| limit(checked))?;
         let result = probe_ollama_cancellable(&step, ep, model, cancel);
@@ -385,17 +371,11 @@ pub fn discover_ollama_within(
         }
     }
     match failed.first() {
-        None => Err(format!(
-            "Ollama has no installed model that can call tools. {ADVICE}"
-        )),
+        None => Err(format!("Ollama has no installed model that can call tools. {ADVICE}")),
         Some((model, reason)) => Err(format!(
             "Ollama capability probe failed for {} ({model}: {reason}), and no other installed \
              model can call tools. Enter a model name in Model. {ADVICE}",
-            failed
-                .iter()
-                .map(|(m, _)| format!("'{m}'"))
-                .collect::<Vec<_>>()
-                .join(", ")
+            failed.iter().map(|(m, _)| format!("'{m}'")).collect::<Vec<_>>().join(", ")
         )),
     }
 }

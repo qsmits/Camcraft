@@ -5,9 +5,7 @@
 //! Provenance: our own staleness design and synthetic wire fixture (#290 D10).
 
 use super::*;
-use crate::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
+use crate::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use crate::geo2d::Point2;
 use crate::geometry::{Mesh, Point3, Triangle};
 use crate::operation::{Height, WireContourOp, WireSide, WireTabs};
@@ -58,12 +56,7 @@ fn block() -> Mesh {
 }
 
 fn tabs(width: f64) -> WireTabs {
-    WireTabs {
-        count: Some(1),
-        width: Some(width),
-        at: vec![[0.0, -10.0]],
-        cutoff_condition: "C120".into(),
-    }
+    WireTabs { count: Some(1), width: Some(width), at: vec![[0.0, -10.0]], cutoff_condition: "C120".into() }
 }
 
 fn punch(tabs: Option<WireTabs>) -> WireContourOp {
@@ -75,11 +68,7 @@ fn punch(tabs: Option<WireTabs>) -> WireContourOp {
         bottom_z: Height::fixed(0.0),
         condition: "C110".into(),
         side: WireSide::Punch,
-        picks: PathPicks {
-            start: vec![PathPick::xy(Point2::new(-31.5, 0.0))],
-            exit: Vec::new(),
-            tabs: Vec::new(),
-        },
+        picks: PathPicks { start: vec![PathPick::xy(Point2::new(-31.5, 0.0))], exit: Vec::new(), tabs: Vec::new() },
         capture: true,
         tabs,
         both_pieces_restrained: false,
@@ -98,48 +87,12 @@ fn punch(tabs: Option<WireTabs>) -> WireContourOp {
 fn world() -> (World, History) {
     let world = crate::world::new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        LoadMachine::new(
-            &world,
-            "wire-iso.mch".into(),
-            Some(crate::machine::parse_mch(&machine()).expect("mch")),
-        )
-        .expect("mount"),
-    );
-    h.execute(
-        &world,
-        AddTool::new(&world, "EDM-W025", crate::wire_tools::wire_tool(0.25)).expect("wire"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "wire-iso.mch".into(), Some(crate::machine::parse_mch(&machine()).expect("mch"))).expect("mount"));
+    h.execute(&world, AddTool::new(&world, "EDM-W025", crate::wire_tools::wire_tool(0.25)).expect("wire"));
     h.execute(&world, ImportModel::from_mesh("shape", block()));
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 40.0,
-                dz: 12.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "P",
-            "EDM-W025",
-            SrcRef::Entity("shape".into()),
-            OpParams::WireContour(punch(Some(tabs(0.30)))),
-        )
-        .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "P").expect("generates"),
-    );
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 40.0, dz: 12.0 }, Default::default()).expect("stock"));
+    h.execute(&world, CreateOperation::new(&world, "P", "EDM-W025", SrcRef::Entity("shape".into()), OpParams::WireContour(punch(Some(tabs(0.30))))).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "P").expect("generates"));
     (world, h)
 }
 
@@ -177,22 +130,12 @@ fn reopened(width: f64) -> World {
 fn a_saved_path_with_a_tab_under_the_wire_is_stale_and_does_not_post() {
     let back = reopened(0.20);
     let e = crate::model::find_by_name(&back, "P").expect("op");
-    assert_eq!(
-        status_of(&back, &e),
-        OpStatus::Stale,
-        "0.20 mm tab on the 0.25 mm wire"
-    );
-    let out =
-        std::env::temp_dir().join(format!("camcraft-wire-tab-stale-{}.nc", std::process::id()));
+    assert_eq!(status_of(&back, &e), OpStatus::Stale, "0.20 mm tab on the 0.25 mm wire");
+    let out = std::env::temp_dir().join(format!("camcraft-wire-tab-stale-{}.nc", std::process::id()));
     let cps = crate::posting::builtin_post_text("Generic ISO Wire EDM").expect("registered");
-    let err = crate::posting::post_script(&back, &out, cps)
-        .map(|_| ())
-        .expect_err("a stale path must not post");
+    let err = crate::posting::post_script(&back, &out, cps).map(|_| ()).expect_err("a stale path must not post");
     let _ = std::fs::remove_file(&out);
-    assert!(
-        err.to_string().contains("inputs moved since generation"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("inputs moved since generation"), "{err}");
 }
 
 #[test]
@@ -200,15 +143,8 @@ fn a_saved_path_with_a_tab_as_wide_as_the_wire_or_wider_stays_up_to_date_and_pos
     for width in [0.25, 0.30, 1.0] {
         let back = reopened(width);
         let e = crate::model::find_by_name(&back, "P").expect("op");
-        assert_eq!(
-            status_of(&back, &e),
-            OpStatus::Ok,
-            "{width} mm tab on the 0.25 mm wire"
-        );
-        let out = std::env::temp_dir().join(format!(
-            "camcraft-wire-tab-salt-{width}-{}.nc",
-            std::process::id()
-        ));
+        assert_eq!(status_of(&back, &e), OpStatus::Ok, "{width} mm tab on the 0.25 mm wire");
+        let out = std::env::temp_dir().join(format!("camcraft-wire-tab-salt-{width}-{}.nc", std::process::id()));
         let cps = crate::posting::builtin_post_text("Generic ISO Wire EDM").expect("registered");
         let posted = crate::posting::post_script(&back, &out, cps);
         let _ = std::fs::remove_file(&out);
@@ -227,16 +163,7 @@ fn every_other_wire_operation_keeps_its_digest() {
         assert!(same(punch(Some(tabs(width)))), "{width} mm tab");
     }
     assert!(same(punch(None)), "no tabs");
-    assert!(
-        same(WireContourOp {
-            tabs: Some(WireTabs {
-                width: None,
-                ..tabs(0.2)
-            }),
-            ..punch(None)
-        }),
-        "a tab width that is not stated"
-    );
+    assert!(same(WireContourOp { tabs: Some(WireTabs { width: None, ..tabs(0.2) }), ..punch(None) }), "a tab width that is not stated");
     let mut open = punch(None);
     open.side = WireSide::Left;
     assert!(same(open), "an open run");

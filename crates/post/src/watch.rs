@@ -30,8 +30,8 @@ use std::task::{Poll, Waker};
 
 use boa_engine::{Context, JsValue, Source};
 
-use crate::post::PostError;
 use crate::post::js::Script;
+use crate::post::PostError;
 
 /// The words of a stopped post.
 pub const STOPPED: &str = "the post was cancelled - nothing was written";
@@ -70,9 +70,7 @@ pub struct Reading {
 
 /// Part `at` (from 1) of `of`, `inner` of it done, as 0 to 1.
 fn part(at: usize, of: usize, inner: f32) -> f32 {
-    if of == 0 {
-        return 0.0;
-    }
+    if of == 0 { return 0.0; }
     ((at.saturating_sub(1) as f32 + inner) / of as f32).clamp(0.0, 1.0)
 }
 
@@ -133,21 +131,14 @@ impl Watch {
     }
 
     fn look(&self) -> Result<(), String> {
-        if self.stopped() {
-            Err(STOPPED.to_owned())
-        } else {
-            Ok(())
-        }
+        if self.stopped() { Err(STOPPED.to_owned()) } else { Ok(()) }
     }
 
     /// The post starts `stage`, a stop point: a stopped post refuses here.
     /// The reading takes the stage first, so a post that goes on after its
     /// stop shows.
     pub fn enter(&self, stage: Stage) -> Result<(), String> {
-        *held(&self.now) = Reading {
-            stage,
-            ..Reading::default()
-        };
+        *held(&self.now) = Reading { stage, ..Reading::default() };
         if *held(&self.stop_at) == Some(stage) {
             self.stop();
         }
@@ -174,9 +165,7 @@ pub struct Scope {
 
 impl Scope {
     pub fn install(watch: Arc<Watch>) -> Self {
-        Self {
-            prev: WATCH.with(|w| w.borrow_mut().replace(watch)),
-        }
+        Self { prev: WATCH.with(|w| w.borrow_mut().replace(watch)) }
     }
 }
 
@@ -215,16 +204,10 @@ pub(crate) fn look(watch: Option<&Watch>) -> Result<(), PostError> {
 /// Run `src` in `ctx`. With a watch the script yields at each
 /// [`HOOK_BUDGET`], and a stop leaves it there: `ctx` then holds a half-run
 /// script, and each later call refuses before it runs anything.
-pub(crate) fn eval(
-    ctx: &mut Context,
-    src: &str,
-    watch: Option<&Watch>,
-) -> Result<JsValue, PostError> {
+pub(crate) fn eval(ctx: &mut Context, src: &str, watch: Option<&Watch>) -> Result<JsValue, PostError> {
     let failed = |e: boa_engine::JsError| PostError::Script(format!("{e}"));
     let src = Source::from_bytes(src.as_bytes());
-    let Some(watch) = watch else {
-        return ctx.eval(src).map_err(failed);
-    };
+    let Some(watch) = watch else { return ctx.eval(src).map_err(failed) };
     look(Some(watch))?;
     let script = boa_engine::Script::parse(src, None, ctx).map_err(failed)?;
     let mut run = std::pin::pin!(script.evaluate_async_with_budget(ctx, HOOK_BUDGET));

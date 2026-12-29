@@ -27,7 +27,7 @@ use super::tool_law as tk;
 use super::types::{Height, HeightReference, OpParams, OpType, RadialHeight, RadialSource, Tilt};
 
 mod section;
-pub use section::{Section, shown_for};
+pub use section::{shown_for, Section};
 mod seed_turning;
 use seed_turning::*;
 
@@ -418,9 +418,7 @@ fn stepover_of(p: &OpParams) -> Option<f64> {
     }
 }
 
-#[must_use]
-pub fn stepdown_of(p: &OpParams) -> Option<f64> {
-    // what `p` states; a radial step for a turning or a rotary kind
+#[must_use] pub fn stepdown_of(p: &OpParams) -> Option<f64> { // what `p` states; a radial step for a turning or a rotary kind
     match p {
         OpParams::Contour { stepdown, .. }
         | OpParams::Pocket { stepdown, .. }
@@ -769,8 +767,7 @@ pub const FACING_STEPDOWN: f64 = 0.5;
 
 fn seed_face(c: &Carried) -> OpParams {
     OpParams::Face {
-        floor_stock: 0.0,
-        stepover: c.stepover,
+        floor_stock: 0.0, stepover: c.stepover,
         clearance_z: c.clearance,
         // #7910 (the maintainer's decision): a fresh face removes the
         // stock over the part - from the stock top (Top Z empty, #6549)
@@ -784,8 +781,7 @@ fn seed_face(c: &Carried) -> OpParams {
         climb: c.climb,
         // Turning-point blends are opt-in (M11.1 A): a fresh face is
         // the sharp serpentine every golden and every saved file knows.
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         // M13.11: a fresh face lifts over its holes - a bore or a boss
         // is bridged in the air; cutting across is the user's choice.
         holes: Default::default(),
@@ -796,8 +792,7 @@ fn seed_face(c: &Carried) -> OpParams {
 
 fn seed_contour(c: &Carried) -> OpParams {
     OpParams::Contour {
-        floor_stock: 0.0,
-        side: Side::Auto,
+        floor_stock: 0.0, side: Side::Auto,
         stock_to_leave: 0.0,
         clearance_z: c.clearance,
         retract_z: c.retract,
@@ -818,13 +813,9 @@ fn seed_contour(c: &Carried) -> OpParams {
         entry: Entry3D::Plunge,
         helix_radius: 1.0,
         // Turning-point blends are opt-in (M11.1 B), as on Face.
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         // #6548: a new Contour starts on level link Auto (a file that states none keeps Clearance).
-        links: crate::links::Links {
-            level: crate::links::Link::Auto,
-            ..crate::links::Links::PLANAR
-        },
+        links: crate::links::Links { level: crate::links::Link::Auto, ..crate::links::Links::PLANAR },
         tilt: c.tilt,
         chain_overrides: Vec::new(),
         finish: None,
@@ -835,8 +826,7 @@ fn seed_contour(c: &Carried) -> OpParams {
 
 fn seed_pocket(c: &Carried) -> OpParams {
     OpParams::Pocket {
-        floor_stock: 0.0,
-        blend_radius: None,
+        floor_stock: 0.0, blend_radius: None,
         rest: None,
         links: crate::links::Links::PLANAR,
         stepover: c.stepover,
@@ -874,8 +864,7 @@ fn seed_pocket(c: &Carried) -> OpParams {
 /// (optimal_load) stays visible.
 fn seed_adaptive2d(c: &Carried) -> OpParams {
     OpParams::Adaptive2D {
-        blend_radius: None,
-        blend_turns: false,
+        blend_radius: None, blend_turns: false,
         corner_relief: crate::machining2d::CornerRelief::default(),
         links: crate::links::Links::PLANAR,
         stepover: c.stepover,
@@ -905,8 +894,7 @@ fn seed_adaptive2d(c: &Carried) -> OpParams {
 /// the pane must not show.
 fn seed_offset2d(c: &Carried) -> OpParams {
     OpParams::Offset2D {
-        blend_radius: None,
-        blend_turns: false,
+        blend_radius: None, blend_turns: false,
         corner_relief: crate::machining2d::CornerRelief::default(),
         links: crate::links::Links::PLANAR,
         stepover: c.stepover,
@@ -1008,9 +996,7 @@ fn seed_slot(c: &Carried) -> OpParams {
         plunge_feed: c.plunge,
         climb: c.climb,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         tilt: c.tilt,
         extend_start: 0.0,
         extend_end: 0.0,
@@ -1030,9 +1016,7 @@ fn seed_trochoidal_slot(c: &Carried) -> OpParams {
         loop_width: None,
         step: 1.0,
         max_engagement: crate::machining2d::DEFAULT_MAX_ENGAGEMENT,
-        ret: crate::machining2d::TrochoidReturn::Microlift {
-            height: crate::machining2d::DEFAULT_MICROLIFT,
-        },
+        ret: crate::machining2d::TrochoidReturn::Microlift { height: crate::machining2d::DEFAULT_MICROLIFT },
         smoothing: 1.0,
         stock_to_leave: 0.0,
         clearance_z: c.clearance,
@@ -1076,8 +1060,7 @@ fn seed_drill(c: &Carried) -> OpParams {
         // the full cutting diameter so a twist drill's point exits clean.
         break_through: None,
         break_through_from: crate::drilling::BreakThroughFrom::FullDiameter,
-        picks: crate::path_picks::PathPicks::default(),
-        deep_peck: None,
+        picks: crate::path_picks::PathPicks::default(), deep_peck: None,
     }
 }
 
@@ -1217,8 +1200,7 @@ fn seed_finish3d(c: &Carried) -> OpParams {
         // typical R3 ball stays well under the level cap, fine enough
         // that the rings read as a finish.
         tolerance: 0.05,
-        chord_tolerance: None,
-        stock_to_leave: 0.0,
+        chord_tolerance: None, stock_to_leave: 0.0,
         clearance_z: c.clearance,
         // None hops rings to clearance - the pocket family's law.
         retract_z: None,
@@ -2624,13 +2606,8 @@ impl OpType {
 /// files and retypes keep their own number. #6953: bounds that never cross
 /// (a radius under the 0.01 snap takes the tool radius; no clamp panic).
 pub fn seed_helix_for_tool(params: &mut OpParams, tool_diameter: f64) {
-    let (OpParams::Pocket { helix_radius, .. }
-    | OpParams::Adaptive2D { helix_radius, .. }
-    | OpParams::Offset2D { helix_radius, .. }
-    | OpParams::Pocket3D { helix_radius, .. }) = params
-    else {
-        return;
-    };
+    let (OpParams::Pocket { helix_radius, .. } | OpParams::Adaptive2D { helix_radius, .. }
+    | OpParams::Offset2D { helix_radius, .. } | OpParams::Pocket3D { helix_radius, .. }) = params else { return };
     let r = tool_diameter * 0.5;
     if r.is_finite() && r > 0.0 {
         *helix_radius = (((0.4 * r) * 100.0).round() / 100.0).max(0.01).min(r);
@@ -2662,10 +2639,7 @@ pub fn retype_params(cur: &OpParams, kind: usize) -> OpParams {
     if top_of(cur).is_none()
         && let OpParams::Drill { top_z, .. } = &mut out
     {
-        *top_z = Height::of(
-            HeightReference::TopOfModel,
-            crate::drilling::DEFAULT_R_CLEARANCE,
-        );
+        *top_z = Height::of(HeightReference::TopOfModel, crate::drilling::DEFAULT_R_CLEARANCE);
     }
     out
 }

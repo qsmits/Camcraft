@@ -27,17 +27,8 @@ const AREA_ABS: f64 = 1e-6;
 pub fn face_rings(f: &Features, fi: usize) -> Option<(Loop, Vec<Loop>)> {
     let face = f.faces.get(fi)?;
     if !face.loops.iter().any(|l| matches!(l.kind, LoopKind::Open)) {
-        let outer = face
-            .loops
-            .iter()
-            .find(|l| matches!(l.kind, LoopKind::Outer))?
-            .clone();
-        let inner = face
-            .loops
-            .iter()
-            .filter(|l| matches!(l.kind, LoopKind::Hole))
-            .cloned()
-            .collect();
+        let outer = face.loops.iter().find(|l| matches!(l.kind, LoopKind::Outer))?.clone();
+        let inner = face.loops.iter().filter(|l| matches!(l.kind, LoopKind::Hole)).cloned().collect();
         return Some((outer, inner));
     }
     proved(f, fi, face)
@@ -51,9 +42,7 @@ fn proved(f: &Features, fi: usize, face: &Face) -> Option<(Loop, Vec<Loop>)> {
             return None;
         }
         for i in 0..n {
-            let (Some(&a), Some(&b)) = (l.verts.get(i), l.verts.get((i + 1) % n)) else {
-                return None;
-            };
+            let (Some(&a), Some(&b)) = (l.verts.get(i), l.verts.get((i + 1) % n)) else { return None };
             if !bounds_face(f, fi, a, b) {
                 return None;
             }
@@ -62,38 +51,21 @@ fn proved(f: &Features, fi: usize, face: &Face) -> Option<(Loop, Vec<Loop>)> {
     }
     let big = (0..areas.len()).max_by(|&i, &j| norm(areas[i]).total_cmp(&norm(areas[j])))?;
     let outer_area = norm(*areas.get(big)?);
-    let inner_area: f64 = areas
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| *i != big)
-        .map(|(_, a)| norm(*a))
-        .sum();
+    let inner_area: f64 = areas.iter().enumerate().filter(|(i, _)| *i != big).map(|(_, a)| norm(*a)).sum();
     let net = outer_area - inner_area;
-    if !(net.is_finite()
-        && face.area.is_finite()
-        && (net - face.area).abs() <= AREA_REL * face.area + AREA_ABS)
-    {
+    if !(net.is_finite() && face.area.is_finite() && (net - face.area).abs() <= AREA_REL * face.area + AREA_ABS) {
         return None;
     }
     let outer = face.loops.get(big)?;
     let axis = dominant(*areas.get(big)?);
-    let poly: Vec<(f64, f64)> = outer
-        .verts
-        .iter()
-        .map(|&v| project(f, v, axis))
-        .collect::<Option<_>>()?;
+    let poly: Vec<(f64, f64)> = outer.verts.iter().map(|&v| project(f, v, axis)).collect::<Option<_>>()?;
     let on_outer: HashSet<u32> = outer.verts.iter().copied().collect();
     let mut inner = Vec::with_capacity(face.loops.len().saturating_sub(1));
     for (i, l) in face.loops.iter().enumerate() {
         if i == big {
             continue;
         }
-        let free: Vec<u32> = l
-            .verts
-            .iter()
-            .copied()
-            .filter(|v| !on_outer.contains(v))
-            .collect();
+        let free: Vec<u32> = l.verts.iter().copied().filter(|v| !on_outer.contains(v)).collect();
         if free.is_empty() {
             return None;
         }
@@ -103,18 +75,9 @@ fn proved(f: &Features, fi: usize, face: &Face) -> Option<(Loop, Vec<Loop>)> {
                 return None;
             }
         }
-        inner.push(Loop {
-            kind: LoopKind::Hole,
-            verts: l.verts.clone(),
-        });
+        inner.push(Loop { kind: LoopKind::Hole, verts: l.verts.clone() });
     }
-    Some((
-        Loop {
-            kind: LoopKind::Outer,
-            verts: outer.verts.clone(),
-        },
-        inner,
-    ))
+    Some((Loop { kind: LoopKind::Outer, verts: outer.verts.clone() }, inner))
 }
 
 /// The welded vertices `a` and `b` span a feature edge of face `fi`: one
@@ -124,15 +87,9 @@ fn bounds_face(f: &Features, fi: usize, a: u32, b: u32) -> bool {
     let Ok(at) = f.edges.binary_search_by_key(&key, |e| (e.a, e.b)) else {
         return false;
     };
-    let Some(e) = f.edges.get(at) else {
-        return false;
-    };
+    let Some(e) = f.edges.get(at) else { return false };
     let on = e.facets.iter().take((e.n_facets as usize).min(3));
-    let mine = |t: &u32| {
-        f.facet_face
-            .get(*t as usize)
-            .is_some_and(|&g| g as usize == fi)
-    };
+    let mine = |t: &u32| f.facet_face.get(*t as usize).is_some_and(|&g| g as usize == fi);
     let (mut any_mine, mut any_other) = (false, false);
     for t in on {
         if mine(t) {
@@ -190,9 +147,7 @@ fn inside(x: f64, y: f64, poly: &[(f64, f64)]) -> bool {
     let n = poly.len();
     let mut is_in = false;
     for i in 0..n {
-        let (Some(&(x1, y1)), Some(&(x2, y2))) = (poly.get(i), poly.get((i + 1) % n)) else {
-            continue;
-        };
+        let (Some(&(x1, y1)), Some(&(x2, y2))) = (poly.get(i), poly.get((i + 1) % n)) else { continue };
         if (y1 > y) != (y2 > y) && x < (y - y1) * (x2 - x1) / (y2 - y1) + x1 {
             is_in = !is_in;
         }
@@ -216,44 +171,23 @@ mod tests {
         let mut out = Vec::new();
         let mut tri = |a: Point3, b: Point3, c: Point3, n: [f64; 3]| {
             let (u, v) = (b - a, c - a);
-            let k = [
-                u.y * v.z - u.z * v.y,
-                u.z * v.x - u.x * v.z,
-                u.x * v.y - u.y * v.x,
-            ];
-            out.push(if k[0] * n[0] + k[1] * n[1] + k[2] * n[2] > 0.0 {
-                Triangle::new(a, b, c)
-            } else {
-                Triangle::new(a, c, b)
-            });
+            let k = [u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x];
+            out.push(if k[0] * n[0] + k[1] * n[1] + k[2] * n[2] > 0.0 { Triangle::new(a, b, c) } else { Triangle::new(a, c, b) });
         };
         let at = |p: P, z: f64| Point3::new(p.0, p.1, z);
         let (r, t, l, b) = ((10.0, 0.0), (7.0, 3.0), (4.0, 0.0), (7.0, -3.0));
-        let mut outer = vec![
-            (0.0, -20.0),
-            (10.0, -20.0),
-            (10.0, 0.0),
-            (10.0, 20.0),
-            (0.0, 20.0),
-            (0.0, 0.0),
-        ];
+        let mut outer = vec![(0.0, -20.0), (10.0, -20.0), (10.0, 0.0), (10.0, 20.0), (0.0, 20.0), (0.0, 0.0)];
         let mut floor_tris: Vec<[P; 3]> = Vec::new();
         if tangent {
             // Two fans, each star-shaped from its apex.
-            for (apex, ring) in [
-                ((0.0, -20.0), vec![(10.0, -20.0), r, b, l, (0.0, 0.0)]),
-                ((0.0, 20.0), vec![(0.0, 0.0), l, t, r, (10.0, 20.0)]),
-            ] {
+            for (apex, ring) in [((0.0, -20.0), vec![(10.0, -20.0), r, b, l, (0.0, 0.0)]), ((0.0, 20.0), vec![(0.0, 0.0), l, t, r, (10.0, 20.0)])] {
                 for w in ring.windows(2) {
                     floor_tris.push([apex, w[0], w[1]]);
                 }
             }
         } else {
             outer = vec![(0.0, -20.0), (10.0, -20.0), (10.0, 20.0), (0.0, 20.0)];
-            floor_tris = vec![
-                [outer[0], outer[1], outer[2]],
-                [outer[0], outer[2], outer[3]],
-            ];
+            floor_tris = vec![[outer[0], outer[1], outer[2]], [outer[0], outer[2], outer[3]]];
         }
         if drop_one {
             floor_tris.pop();
@@ -273,21 +207,14 @@ mod tests {
         if tangent {
             let c = (7.0, 0.0);
             for (p, q) in [(r, b), (b, l), (l, t), (t, r)] {
-                wall(
-                    p,
-                    q,
-                    [c.0 - 0.5 * (p.0 + q.0), c.1 - 0.5 * (p.1 + q.1), 0.0],
-                );
+                wall(p, q, [c.0 - 0.5 * (p.0 + q.0), c.1 - 0.5 * (p.1 + q.1), 0.0]);
             }
         }
         out
     }
 
     fn floor_index(f: &Features) -> usize {
-        f.faces
-            .iter()
-            .position(|face| face.normal[2].abs() > 0.999 && face.offset.abs() < 1e-9)
-            .expect("the floor face")
+        f.faces.iter().position(|face| face.normal[2].abs() > 0.999 &&face.offset.abs() < 1e-9).expect("the floor face")
     }
 
     #[test]
@@ -302,14 +229,7 @@ mod tests {
     fn a_tangent_hole_splits_into_the_outer_ring_and_one_hole() {
         let f = features_of_facets(&floor(true, false));
         let fi = floor_index(&f);
-        assert!(
-            f.faces[fi]
-                .loops
-                .iter()
-                .any(|l| matches!(l.kind, LoopKind::Open)),
-            "the walk meets the knot: {:?}",
-            f.faces[fi].loops
-        );
+        assert!(f.faces[fi].loops.iter().any(|l| matches!(l.kind, LoopKind::Open)), "the walk meets the knot: {:?}", f.faces[fi].loops);
         let (outer, inner) = face_rings(&f, fi).expect("the split is proved");
         assert_eq!(outer.kind, LoopKind::Outer);
         assert_eq!(outer.verts.len(), 6, "{outer:?}");
@@ -345,25 +265,11 @@ mod tests {
     /// The proof of face `fi` with its rings replaced by `rings`. With
     /// `fit_area`, the face area is set to the rings' net area so that the
     /// area identity holds and a different check must refuse.
-    fn proof_with(
-        f: &Features,
-        fi: usize,
-        rings: &[Vec<u32>],
-        fit_area: bool,
-    ) -> Option<(Loop, Vec<Loop>)> {
+    fn proof_with(f: &Features, fi: usize, rings: &[Vec<u32>], fit_area: bool) -> Option<(Loop, Vec<Loop>)> {
         let mut face = f.faces[fi].clone();
-        face.loops = rings
-            .iter()
-            .map(|r| Loop {
-                kind: LoopKind::Open,
-                verts: r.clone(),
-            })
-            .collect();
+        face.loops = rings.iter().map(|r| Loop { kind: LoopKind::Open, verts: r.clone() }).collect();
         if fit_area {
-            let mut a: Vec<f64> = rings
-                .iter()
-                .map(|r| norm(vector_area(f, r).expect("area")))
-                .collect();
+            let mut a: Vec<f64> = rings.iter().map(|r| norm(vector_area(f, r).expect("area"))).collect();
             a.sort_by(f64::total_cmp);
             let big = a.pop().expect("a ring");
             face.area = big - a.iter().sum::<f64>();
@@ -411,10 +317,7 @@ mod tests {
         // The hole's left corner (4, 0) moves to (-5, 0), outside the
         // outline x 0..10. The spans and the vertices do not change.
         let (mut f, fi, o, h) = tangent_split();
-        let left = *h
-            .iter()
-            .find(|&&v| f.verts[v as usize][0] < 5.0)
-            .expect("the left corner");
+        let left = *h.iter().find(|&&v| f.verts[v as usize][0] < 5.0).expect("the left corner");
         f.verts[left as usize][0] = -5.0;
         assert!(proof_with(&f, fi, &[o, h], true).is_none());
     }

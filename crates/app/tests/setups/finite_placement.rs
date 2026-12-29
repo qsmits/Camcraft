@@ -36,10 +36,7 @@ const TOO_BIG: f64 = f64::INFINITY;
 
 /// A placement the constructors accept, so a test changes one field only.
 fn at(pos: [f64; 3]) -> Location {
-    Location {
-        pos: Point3::new(pos[0], pos[1], pos[2]),
-        rot: IDENTITY_Q,
-    }
+    Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot: IDENTITY_Q }
 }
 
 /// The refusal text of a command that must not be created.
@@ -60,10 +57,7 @@ fn part_and_fixture() -> World {
     let mut history = History::default();
     history.execute(&world, ImportModel::from_mesh("block", block()));
     history.execute(&world, ImportModel::from_mesh("vise", block()));
-    history.execute(
-        &world,
-        TagFixture::new(&world, "vise", None).expect("a taggable fixture"),
-    );
+    history.execute(&world, TagFixture::new(&world, "vise", None).expect("a taggable fixture"));
     world
 }
 
@@ -85,18 +79,11 @@ fn sheet_job() -> SheetJob {
 #[test]
 fn set_wcs_refuses_a_non_finite_origin_or_rotation() {
     let world = new_world();
-    for pos in [
-        [NOT_A_NUMBER, 0.0, 0.0],
-        [0.0, TOO_BIG, 0.0],
-        [0.0, 0.0, f64::NEG_INFINITY],
-    ] {
+    for pos in [[NOT_A_NUMBER, 0.0, 0.0], [0.0, TOO_BIG, 0.0], [0.0, 0.0, f64::NEG_INFINITY]] {
         let why = refusal(SetWcsOrigin::new(&world, at(pos)));
         assert!(why.contains("origin must be finite"), "{why}");
     }
-    let nan_rot = Location {
-        pos: Point3::ZERO,
-        rot: [NOT_A_NUMBER, 0.0, 0.0, 1.0],
-    };
+    let nan_rot = Location { pos: Point3::ZERO, rot: [NOT_A_NUMBER, 0.0, 0.0, 1.0] };
     let why = refusal(SetWcsOrigin::new(&world, nan_rot));
     assert!(why.contains("rotation must be finite"), "{why}");
     // The finite placement is the one it accepts: the refusals above are
@@ -110,18 +97,11 @@ fn set_wcs_refuses_a_non_finite_origin_or_rotation() {
 #[test]
 fn move_model_refuses_a_non_finite_placement() {
     let world = part_and_fixture();
-    for pos in [
-        [NOT_A_NUMBER, 0.0, 0.0],
-        [TOO_BIG, 0.0, 0.0],
-        [0.0, f64::NEG_INFINITY, 0.0],
-    ] {
+    for pos in [[NOT_A_NUMBER, 0.0, 0.0], [TOO_BIG, 0.0, 0.0], [0.0, f64::NEG_INFINITY, 0.0]] {
         let why = refusal(MoveModel::new(&world, "block", at(pos)));
         assert!(why.contains("'block' placement must be finite"), "{why}");
     }
-    let nan_rot = Location {
-        pos: Point3::ZERO,
-        rot: [0.0, NOT_A_NUMBER, 0.0, 1.0],
-    };
+    let nan_rot = Location { pos: Point3::ZERO, rot: [0.0, NOT_A_NUMBER, 0.0, 1.0] };
     let why = refusal(MoveModel::new(&world, "block", nan_rot));
     assert!(why.contains("rotation is not a quaternion"), "{why}");
     assert!(MoveModel::new(&world, "block", at([1.0, 0.0, 0.0])).is_ok());
@@ -136,10 +116,7 @@ fn move_fixture_refuses_a_non_finite_placement() {
         let why = refusal(MoveFixture::new(&world, "vise", at(pos)));
         assert!(why.contains("'vise' placement must be finite"), "{why}");
     }
-    let nan_rot = Location {
-        pos: Point3::ZERO,
-        rot: [NOT_A_NUMBER, 0.0, 0.0, 0.0],
-    };
+    let nan_rot = Location { pos: Point3::ZERO, rot: [NOT_A_NUMBER, 0.0, 0.0, 0.0] };
     let why = refusal(MoveFixture::new(&world, "vise", nan_rot));
     assert!(why.contains("rotation is not a quaternion"), "{why}");
     assert!(MoveFixture::new(&world, "vise", at([0.0, 0.0, 5.0])).is_ok());
@@ -153,10 +130,7 @@ fn turn_fixture_refuses_a_non_finite_angle_or_a_fourth_axis() {
     let world = part_and_fixture();
     for bad in [NOT_A_NUMBER, TOO_BIG, f64::NEG_INFINITY] {
         let why = refusal(TurnFixture::new(&world, "vise", 2, bad));
-        assert!(
-            why.contains("turn angle must be a number of degrees"),
-            "{why}"
-        );
+        assert!(why.contains("turn angle must be a number of degrees"), "{why}");
     }
     let why = refusal(TurnFixture::new(&world, "vise", 3, 90.0));
     assert!(why.contains("about X, Y or Z"), "{why}");
@@ -178,10 +152,7 @@ fn insert_fixture_refuses_a_non_finite_datum_pick() {
     };
     for pos in [[NOT_A_NUMBER, 0.0, 0.0], [0.0, TOO_BIG, 0.0]] {
         let why = refusal(InsertFixture::new(&world, &entry, None, at(pos)));
-        assert!(
-            why.contains("fixture datum placement must be finite"),
-            "{why}"
-        );
+        assert!(why.contains("fixture datum placement must be finite"), "{why}");
     }
     assert!(InsertFixture::new(&world, &entry, None, at([5.0, 5.0, 0.0])).is_ok());
 }
@@ -194,10 +165,7 @@ fn insert_fixture_refuses_a_non_finite_datum_pick() {
 fn set_sheet_job_refuses_a_non_finite_or_an_out_of_range_job() {
     let world = new_world();
     let mut history = History::default();
-    history.execute(
-        &world,
-        CreateSetup::new(&world, Some("Setup1"), None).expect("a setup"),
-    );
+    history.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("a setup"));
     for (field, value, named) in [
         ("thickness", NOT_A_NUMBER, "sheet thickness"),
         ("length", TOO_BIG, "sheet length"),
@@ -208,22 +176,10 @@ fn set_sheet_job_refuses_a_non_finite_or_an_out_of_range_job() {
         ("clamp_clearance", f64::NEG_INFINITY, "clamp clearance"),
     ] {
         let job = match field {
-            "length" => SheetJob {
-                length: value,
-                ..sheet_job()
-            },
-            "thickness" => SheetJob {
-                thickness: value,
-                ..sheet_job()
-            },
-            "allowance" => SheetJob {
-                allowance: value,
-                ..sheet_job()
-            },
-            _ => SheetJob {
-                clamp_clearance: value,
-                ..sheet_job()
-            },
+            "length" => SheetJob { length: value, ..sheet_job() },
+            "thickness" => SheetJob { thickness: value, ..sheet_job() },
+            "allowance" => SheetJob { allowance: value, ..sheet_job() },
+            _ => SheetJob { clamp_clearance: value, ..sheet_job() },
         };
         let why = refusal(SetSheetJob::new(&world, job));
         assert!(why.contains(named), "{field} = {value}: {why}");
@@ -240,108 +196,31 @@ fn set_sheet_job_refuses_a_non_finite_or_an_out_of_range_job() {
 #[test]
 fn each_fixture_insert_command_refuses_a_non_finite_pose() {
     let world = new_world();
-    let vise = camcraft_app::vise::size("6 in")
-        .expect("the 6 in vise")
-        .half_open();
-    let plate = plate::preset("300 x 300 mm")
-        .map(plate::PlatePreset::params)
-        .expect("a plate preset");
+    let vise = camcraft_app::vise::size("6 in").expect("the 6 in vise").half_open();
+    let plate = plate::preset("300 x 300 mm").map(plate::PlatePreset::params).expect("a plate preset");
     let accessory = Accessory::default_of(accessory::KINDS[0]).expect("a default accessory");
     let profile = FixtureProfile::Spun {
-        points: vec![
-            SpunPoint::line(0.0, 0.0),
-            SpunPoint::line(0.0, 10.0),
-            SpunPoint::line(10.0, 10.0),
-        ],
+        points: vec![SpunPoint::line(0.0, 0.0), SpunPoint::line(0.0, 10.0), SpunPoint::line(10.0, 10.0)],
     };
-    let nan_rot = Location {
-        pos: Point3::ZERO,
-        rot: [NOT_A_NUMBER, 0.0, 0.0, 1.0],
-    };
-    for pos in [
-        [NOT_A_NUMBER, 0.0, 0.0],
-        [0.0, TOO_BIG, 0.0],
-        [0.0, 0.0, f64::NEG_INFINITY],
-    ] {
-        let why = refusal(InsertVise::new(
-            &world,
-            &vise,
-            None,
-            VisePlacement::At(at(pos)),
-        ));
-        assert!(
-            why.contains("fixture datum placement must be finite"),
-            "vise: {why}"
-        );
-        let why = refusal(InsertPlate::new(
-            &world,
-            &plate,
-            None,
-            PlatePlacement::At(at(pos)),
-        ));
-        assert!(
-            why.contains("fixture datum placement must be finite"),
-            "plate: {why}"
-        );
-        let why = refusal(InsertAccessory::new(
-            &world,
-            &accessory,
-            None,
-            AccessoryPlacement::At(at(pos)),
-        ));
-        assert!(
-            why.contains("fixture datum placement must be finite"),
-            "accessory: {why}"
-        );
-        let why = refusal(InsertProfileFixture::new(
-            &world,
-            "Block",
-            profile.clone(),
-            None,
-            at(pos),
-        ));
-        assert!(
-            why.contains("fixture placement must be finite"),
-            "profile: {why}"
-        );
+    let nan_rot = Location { pos: Point3::ZERO, rot: [NOT_A_NUMBER, 0.0, 0.0, 1.0] };
+    for pos in [[NOT_A_NUMBER, 0.0, 0.0], [0.0, TOO_BIG, 0.0], [0.0, 0.0, f64::NEG_INFINITY]] {
+        let why = refusal(InsertVise::new(&world, &vise, None, VisePlacement::At(at(pos))));
+        assert!(why.contains("fixture datum placement must be finite"), "vise: {why}");
+        let why = refusal(InsertPlate::new(&world, &plate, None, PlatePlacement::At(at(pos))));
+        assert!(why.contains("fixture datum placement must be finite"), "plate: {why}");
+        let why = refusal(InsertAccessory::new(&world, &accessory, None, AccessoryPlacement::At(at(pos))));
+        assert!(why.contains("fixture datum placement must be finite"), "accessory: {why}");
+        let why = refusal(InsertProfileFixture::new(&world, "Block", profile.clone(), None, at(pos)));
+        assert!(why.contains("fixture placement must be finite"), "profile: {why}");
     }
-    let why = refusal(InsertVise::new(
-        &world,
-        &vise,
-        None,
-        VisePlacement::At(nan_rot),
-    ));
-    assert!(
-        why.contains("fixture datum rotation is not a quaternion"),
-        "vise: {why}"
-    );
-    let why = refusal(InsertPlate::new(
-        &world,
-        &plate,
-        None,
-        PlatePlacement::At(nan_rot),
-    ));
-    assert!(
-        why.contains("fixture datum rotation is not a quaternion"),
-        "plate: {why}"
-    );
-    let why = refusal(InsertAccessory::new(
-        &world,
-        &accessory,
-        None,
-        AccessoryPlacement::At(nan_rot),
-    ));
-    assert!(
-        why.contains("fixture datum rotation is not a quaternion"),
-        "accessory: {why}"
-    );
-    let why = refusal(InsertProfileFixture::new(
-        &world, "Block", profile, None, nan_rot,
-    ));
-    assert!(
-        why.contains("fixture rotation is not a quaternion"),
-        "profile: {why}"
-    );
+    let why = refusal(InsertVise::new(&world, &vise, None, VisePlacement::At(nan_rot)));
+    assert!(why.contains("fixture datum rotation is not a quaternion"), "vise: {why}");
+    let why = refusal(InsertPlate::new(&world, &plate, None, PlatePlacement::At(nan_rot)));
+    assert!(why.contains("fixture datum rotation is not a quaternion"), "plate: {why}");
+    let why = refusal(InsertAccessory::new(&world, &accessory, None, AccessoryPlacement::At(nan_rot)));
+    assert!(why.contains("fixture datum rotation is not a quaternion"), "accessory: {why}");
+    let why = refusal(InsertProfileFixture::new(&world, "Block", profile, None, nan_rot));
+    assert!(why.contains("fixture rotation is not a quaternion"), "profile: {why}");
     // The finite pose is the one each command accepts.
     assert!(InsertVise::new(&world, &vise, None, VisePlacement::At(at([0.0, 0.0, 0.0]))).is_ok());
 }
@@ -353,30 +232,12 @@ fn each_fixture_insert_command_refuses_a_non_finite_pose() {
 fn a_non_finite_vise_fit_turn_is_refused_before_it_can_unturn_the_vise() {
     let world = new_world();
     let mut history = History::default();
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Location::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
     history.execute(&world, stock.expect("box stock"));
-    let vise = camcraft_app::vise::size("6 in")
-        .expect("the 6 in vise")
-        .half_open();
+    let vise = camcraft_app::vise::size("6 in").expect("the 6 in vise").half_open();
     for bad in [NOT_A_NUMBER, TOO_BIG, f64::NEG_INFINITY] {
-        let why = refusal(InsertVise::new(
-            &world,
-            &vise,
-            None,
-            VisePlacement::FitStockTurned(bad),
-        ));
-        assert!(
-            why.contains("vise fit turn must be 0, 90, 180 or 270 degrees"),
-            "{why}"
-        );
+        let why = refusal(InsertVise::new(&world, &vise, None, VisePlacement::FitStockTurned(bad)));
+        assert!(why.contains("vise fit turn must be 0, 90, 180 or 270 degrees"), "{why}");
     }
     assert!(InsertVise::new(&world, &vise, None, VisePlacement::FitStockTurned(90.0)).is_ok());
 }

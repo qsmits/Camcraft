@@ -24,14 +24,8 @@ pub(super) fn target_of(leaves: &[Leaf], ix: usize) -> Option<TreeMenuTarget> {
         Leaf::Op(name) => Some(TreeMenuTarget::Operation(name.clone())),
         Leaf::Entry(name) => Some(TreeMenuTarget::Entry(name.clone())),
         Leaf::Setup(name) => Some(TreeMenuTarget::Setup(name.clone())),
-        Leaf::Model(name) => Some(TreeMenuTarget::Model {
-            name: name.clone(),
-            row: ix,
-        }),
-        Leaf::ModelGroup(name) => Some(TreeMenuTarget::ModelGroup {
-            name: name.clone(),
-            row: ix,
-        }),
+        Leaf::Model(name) => Some(TreeMenuTarget::Model { name: name.clone(), row: ix }),
+        Leaf::ModelGroup(name) => Some(TreeMenuTarget::ModelGroup { name: name.clone(), row: ix }),
         _ => None,
     }
 }
@@ -42,22 +36,10 @@ pub(super) const CANCEL: &str = "cancel";
 
 /// A decision's item: a submenu whose first child is "Cancel" (the kit's
 /// child cursor starts there) and whose second child runs the command.
-pub(super) fn decision_item(
-    id: &str,
-    text: &str,
-    confirm: &str,
-    on: bool,
-    why: Option<String>,
-) -> Item {
+pub(super) fn decision_item(id: &str, text: &str, confirm: &str, on: bool, why: Option<String>) -> Item {
     let cancel = Item::action(CANCEL, "Cancel", "");
-    let child = Item::action(id, confirm, "")
-        .on(on)
-        .off_because(why.clone());
-    Item {
-        enabled: on,
-        tip: why,
-        ..Item::submenu(&format!("ask:{id}"), text, "", vec![cancel, child])
-    }
+    let child = Item::action(id, confirm, "").on(on).off_because(why.clone());
+    Item { enabled: on, tip: why, ..Item::submenu(&format!("ask:{id}"), text, "", vec![cancel, child]) }
 }
 
 /// The kit items of row `ix`'s menu (built only while the menu is open).
@@ -69,9 +51,7 @@ pub(super) fn items(state: &State, leaves: &[Leaf], ix: usize) -> Vec<Item> {
 /// its workholding as submenus (`setup_home::menu`).
 pub(super) fn items_of(state: &State, target: &TreeMenuTarget) -> Vec<Item> {
     match target {
-        TreeMenuTarget::Setup(name) => {
-            setup_home::menu::items(state, setup_home::menu::ctx_of(name))
-        }
+        TreeMenuTarget::Setup(name) => setup_home::menu::items(state, setup_home::menu::ctx_of(name)),
         TreeMenuTarget::Operation(name) => tree_menu::op_items(state, name),
         TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => tree_menu::lines(state, target)
             .into_iter()
@@ -84,9 +64,7 @@ pub(super) fn items_of(state: &State, target: &TreeMenuTarget) -> Vec<Item> {
             .into_iter()
             .enumerate()
             .map(|(k, (text, cmd))| {
-                let Some(cmd) = cmd else {
-                    return Item::heading(&text);
-                };
+                let Some(cmd) = cmd else { return Item::heading(&text) };
                 let why = fixture_menu::refused(state, &cmd).map(str::to_owned);
                 if let Some(confirm) = fixture_menu::decision(target, &cmd) {
                     let on = why.is_none();
@@ -100,9 +78,7 @@ pub(super) fn items_of(state: &State, target: &TreeMenuTarget) -> Vec<Item> {
 
 /// Run the picked item `id` of row `ix`'s menu.
 pub(super) fn pick(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], ix: usize, id: &str) {
-    let Some(target) = target_of(leaves, ix) else {
-        return;
-    };
+    let Some(target) = target_of(leaves, ix) else { return };
     pick_of(ctx, state, &target, id);
     state.tree_menu = None;
 }
@@ -110,9 +86,7 @@ pub(super) fn pick(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], ix: 
 /// Run the item `id` of `target`'s menu.
 pub(super) fn pick_of(ctx: &egui::Context, state: &mut State, target: &TreeMenuTarget, id: &str) {
     match target {
-        TreeMenuTarget::Setup(name) => {
-            setup_home::menu::pick(ctx, state, setup_home::menu::ctx_of(name), id)
-        }
+        TreeMenuTarget::Setup(name) => setup_home::menu::pick(ctx, state, setup_home::menu::ctx_of(name), id),
         TreeMenuTarget::Operation(_) | TreeMenuTarget::Operations | TreeMenuTarget::Entry(_) => {
             if let Ok(code) = id.parse::<usize>() {
                 tree_menu::act(ctx, state, target, code);

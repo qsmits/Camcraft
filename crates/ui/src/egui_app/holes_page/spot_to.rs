@@ -11,12 +11,9 @@ pub(super) fn row(ui: &mut Ui, u: Unit, cycle: &mut camcraft_app::drilling::Cycl
         return;
     };
     let mut mm = f64::from(*mouth_um) / 1000.0;
-    prop_row_hint(
-        ui,
-        "Spot diameter",
-        "the diameter of the dimple at the hole's mouth; the point sets the depth",
-        |ui| num(ui, u, &mut mm),
-    );
+    prop_row_hint(ui, "Spot diameter", "the diameter of the dimple at the hole's mouth; the point sets the depth", |ui| {
+        num(ui, u, &mut mm)
+    });
     *mouth_um = mouth_to_um(mm);
 }
 

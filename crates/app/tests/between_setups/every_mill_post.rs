@@ -9,12 +9,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, LoadMachine, SetStock};
 use camcraft_app::machine::Kind;
 use camcraft_app::operation::SrcRef;
-use camcraft_app::posting::{self, BUILTINS, builtin_post_text, post_serves};
+use camcraft_app::posting::{self, builtin_post_text, post_serves, BUILTINS};
 use camcraft_app::schema::{BetweenSetups, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -23,7 +21,7 @@ use camcraft_post::post::cnc::{self, Record};
 use camcraft_post::post::engine;
 use camcraft_post::post::options::OptionValue;
 
-use super::{TOOL, doc, face, tmp};
+use super::{doc, face, tmp, TOOL};
 
 /// Hold one setup for each program: they refuse a setup change by name.
 const ONE_SETUP: &[&str] = &["Makera Carvera", "RichAuto DSP A11", "Heidenhain Klartext"];
@@ -31,45 +29,24 @@ const ONE_SETUP: &[&str] = &["Makera Carvera", "RichAuto DSP A11", "Heidenhain K
 const OWNED_BY_9798: &[&str] = &["Siemens 810M", "Centroid CNC12 Mill"];
 /// Lift in the work offset, to the clearance height, when the machine file
 /// states no safe Z.
-const LIFT_TO_CLEARANCE: &[&str] = &[
-    "Heidenhain",
-    "grblHAL",
-    "TinyG",
-    "Grbl 1.1",
-    "FluidNC",
-    "Mach3",
-];
+const LIFT_TO_CLEARANCE: &[&str] = &["Heidenhain", "grblHAL", "TinyG", "Grbl 1.1", "FluidNC", "Mach3"];
 /// Stop on the marker of the setup change alone. The application always
 /// writes `AfterOperation` beside it.
 const MARKER_ALONE: &[&str] = &["LinuxCNC", "Tormach PathPilot", "Fanuc", "Mach4"];
 
 /// The mill posts that write a setup change, from the built-in list.
 fn stopping_posts() -> Vec<&'static str> {
-    let mills: Vec<&str> = BUILTINS
-        .iter()
-        .map(|(n, _)| *n)
-        .filter(|n| post_serves(n, Kind::Mill))
-        .collect();
-    for named in ONE_SETUP
-        .iter()
-        .chain(OWNED_BY_9798)
-        .chain(LIFT_TO_CLEARANCE)
-    {
+    let mills: Vec<&str> = BUILTINS.iter().map(|(n, _)| *n).filter(|n| post_serves(n, Kind::Mill)).collect();
+    for named in ONE_SETUP.iter().chain(OWNED_BY_9798).chain(LIFT_TO_CLEARANCE) {
         assert!(mills.contains(named), "{named} is a shipped mill post");
     }
-    mills
-        .into_iter()
-        .filter(|n| !ONE_SETUP.contains(n) && !OWNED_BY_9798.contains(n))
-        .collect()
+    mills.into_iter().filter(|n| !ONE_SETUP.contains(n) && !OWNED_BY_9798.contains(n)).collect()
 }
 
 /// The two-setup job of the suite on a built-in machine.
 fn doc_on(machine: &str) -> (World, History) {
     let (world, mut h) = doc();
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, machine).expect("built-in machine"),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, machine).expect("built-in machine"));
     (world, h)
 }
 
@@ -77,43 +54,17 @@ fn doc_on(machine: &str) -> (World, History) {
 fn doc_named(second: Option<&str>) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = || {
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-    };
+    let stock = || SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock().expect("box stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
     for (name, setup) in [("Face1", None), ("Face2", second)] {
-        h.execute(
-            &world,
-            CreateSetup::new(&world, setup, None).expect("setup"),
-        );
+        h.execute(&world, CreateSetup::new(&world, setup, None).expect("setup"));
         h.execute(&world, stock().expect("setup stock"));
-        h.execute(
-            &world,
-            CreateOperation::new(&world, name, TOOL, SrcRef::Stock, face()).expect("create"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
+        h.execute(&world, CreateOperation::new(&world, name, TOOL, SrcRef::Stock, face()).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
     }
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, "VMC 3-axis").expect("built-in machine"),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, "VMC 3-axis").expect("built-in machine"));
     (world, h)
 }
 
@@ -129,31 +80,17 @@ fn try_post(world: &World, post: &str, options: &[(&str, &str)]) -> Result<Strin
     static CALLS: AtomicUsize = AtomicUsize::new(0);
     let dir = tmp(&format!("9835-{}", CALLS.fetch_add(1, Ordering::Relaxed)));
     let file = dir.join("prog.nc");
-    let extra: BTreeMap<String, OptionValue> = options
-        .iter()
-        .map(|(k, v)| ((*k).to_owned(), OptionValue::Str((*v).to_owned())))
-        .collect();
+    let extra: BTreeMap<String, OptionValue> =
+        options.iter().map(|(k, v)| ((*k).to_owned(), OptionValue::Str((*v).to_owned()))).collect();
     let cps = builtin_post_text(post).expect("built-in post");
-    let out = posting::post_script_for_post_with_options(
-        world,
-        &file,
-        &PostRef::Named(post.into()),
-        cps,
-        Some(&extra),
-    );
-    assert_eq!(
-        out.is_ok(),
-        file.exists(),
-        "{post}: a refused program is not written"
-    );
+    let out = posting::post_script_for_post_with_options(world, &file, &PostRef::Named(post.into()), cps, Some(&extra));
+    assert_eq!(out.is_ok(), file.exists(), "{post}: a refused program is not written");
     let _ = std::fs::remove_dir_all(&dir);
     out.map(|p| p.program)
 }
 
 fn words(line: &str) -> Vec<&str> {
-    line.split_whitespace()
-        .map(|w| w.trim_end_matches('*'))
-        .collect()
+    line.split_whitespace().map(|w| w.trim_end_matches('*')).collect()
 }
 
 /// M0 or M1 on a line of its own (M00 / M01 too).
@@ -169,12 +106,8 @@ fn stop_word(line: &str) -> Option<&'static str> {
 /// setup's first operation.
 fn gap(post: &str, program: &str) -> Vec<String> {
     let upper = program.to_uppercase();
-    let end = upper
-        .find("FACE2")
-        .unwrap_or_else(|| panic!("{post}: no second operation\n{program}"));
-    let start = upper[..end]
-        .rfind("M5")
-        .unwrap_or_else(|| panic!("{post}: no spindle stop\n{program}"));
+    let end = upper.find("FACE2").unwrap_or_else(|| panic!("{post}: no second operation\n{program}"));
+    let start = upper[..end].rfind("M5").unwrap_or_else(|| panic!("{post}: no spindle stop\n{program}"));
     upper[start..end].lines().map(str::to_owned).collect()
 }
 
@@ -182,16 +115,10 @@ fn gap(post: &str, program: &str) -> Vec<String> {
 /// rapid in the work offset. The stock top of the job is Z20 or below.
 fn lifts(post: &str, line: &str) -> bool {
     let w = words(line);
-    let z = w
-        .iter()
-        .find_map(|w| w.strip_prefix('Z'))
-        .and_then(|z| z.parse::<f64>().ok());
+    let z = w.iter().find_map(|w| w.strip_prefix('Z')).and_then(|z| z.parse::<f64>().ok());
     let Some(z) = z else { return false };
     let reference = w.iter().any(|w| ["G53", "G28", "G30"].contains(w));
-    reference
-        || (LIFT_TO_CLEARANCE.contains(&post)
-            && w.iter().any(|w| ["G0", "G00"].contains(w))
-            && z > 0.0)
+    reference || (LIFT_TO_CLEARANCE.contains(&post) && w.iter().any(|w| ["G0", "G00"].contains(w)) && z > 0.0)
 }
 
 /// Z up, then the next setup's name, then one stop of the asked kind.
@@ -202,30 +129,17 @@ fn assert_setup_change(post: &str, program: &str, stop: &str) {
 fn assert_change_to(post: &str, program: &str, stop: &str, next: &str) {
     let gap = gap(post, program);
     let text = gap.join("\n");
-    let lift = gap
-        .iter()
-        .position(|l| lifts(post, l))
-        .unwrap_or_else(|| panic!("{post}: no Z lift\n{text}"));
+    let lift = gap.iter().position(|l| lifts(post, l)).unwrap_or_else(|| panic!("{post}: no Z lift\n{text}"));
     let note = gap
         .iter()
         .position(|l| l.contains("SETUP CHANGE - NEXT:") && l.contains(next))
         .unwrap_or_else(|| panic!("{post}: the next setup is not named\n{text}"));
-    let at = gap
-        .iter()
-        .position(|l| stop_word(l).is_some())
-        .unwrap_or_else(|| panic!("{post}: no stop\n{text}"));
-    assert!(
-        lift < note && note < at,
-        "{post}: lift, name, stop in this order\n{text}"
-    );
+    let at = gap.iter().position(|l| stop_word(l).is_some()).unwrap_or_else(|| panic!("{post}: no stop\n{text}"));
+    assert!(lift < note && note < at, "{post}: lift, name, stop in this order\n{text}");
     let stops: Vec<_> = gap.iter().filter_map(|l| stop_word(l)).collect();
     // A tool change by hand in the next preamble can write its own M0 later.
     assert_eq!(stops.first(), Some(&stop), "{post}\n{text}");
-    assert_eq!(
-        program.to_uppercase().matches("SETUP CHANGE").count(),
-        1,
-        "{post}\n{program}"
-    );
+    assert_eq!(program.to_uppercase().matches("SETUP CHANGE").count(), 1, "{post}\n{program}");
 }
 
 #[test]
@@ -245,10 +159,7 @@ fn every_mill_post_lifts_names_and_stops_at_a_setup_change() {
     choose(&world, &mut h, BetweenSetups::Continue);
     for post in &posts {
         let nc = try_post(&world, post, &[]).unwrap_or_else(|why| panic!("{post}: {why}"));
-        assert!(
-            !nc.to_uppercase().contains("SETUP CHANGE"),
-            "{post}: run straight on, as asked\n{nc}"
-        );
+        assert!(!nc.to_uppercase().contains("SETUP CHANGE"), "{post}: run straight on, as asked\n{nc}");
     }
 }
 
@@ -271,25 +182,13 @@ fn the_marker_of_the_setup_change_alone_stops_the_program() {
     let mut records = posting::stream_records(&world).expect("stream");
     let before = records.len();
     records.retain(|r| !matches!(r, Record::Param { name, .. } if name == "AfterOperation"));
-    assert_eq!(
-        records.len() + 1,
-        before,
-        "the pause of the job is one record"
-    );
-    assert!(
-        records
-            .iter()
-            .any(|r| matches!(r, Record::Param { name, .. } if name == "SetupChange"))
-    );
+    assert_eq!(records.len() + 1, before, "the pause of the job is one record");
+    assert!(records.iter().any(|r| matches!(r, Record::Param { name, .. } if name == "SetupChange")));
     let stream = cnc::serialize(&records);
     let machine = serde_json::json!({ "name": "VMC 3-axis", "safeRetractZ": 0.0 });
     for post in MARKER_ALONE {
-        let out = engine::run(
-            builtin_post_text(post).expect("built-in post"),
-            &machine,
-            &stream,
-        )
-        .unwrap_or_else(|why| panic!("{post}: {why}"));
+        let out = engine::run(builtin_post_text(post).expect("built-in post"), &machine, &stream)
+            .unwrap_or_else(|why| panic!("{post}: {why}"));
         assert!(out.warnings.is_empty(), "{post}: {:?}", out.warnings);
         assert_setup_change(post, &out.program, "M0");
     }
@@ -302,12 +201,8 @@ fn every_mill_post_refuses_a_setup_change_with_no_safe_z() {
     // The LinuxCNC option None, on a machine that states its safe Z.
     for between in [BetweenSetups::Pause, BetweenSetups::OptionalStop] {
         choose(&world, &mut h, between);
-        let why = try_post(&world, "LinuxCNC", &[("retractMode", "none")])
-            .expect_err("no lift is written");
-        assert!(
-            why.contains("Setup2") && why.contains("Retract option None"),
-            "{why}"
-        );
+        let why = try_post(&world, "LinuxCNC", &[("retractMode", "none")]).expect_err("no lift is written");
+        assert!(why.contains("Setup2") && why.contains("Retract option None"), "{why}");
     }
     choose(&world, &mut h, BetweenSetups::Continue);
     try_post(&world, "LinuxCNC", &[("retractMode", "none")]).expect("runs on when asked");
@@ -325,10 +220,7 @@ fn every_mill_post_refuses_a_setup_change_with_no_safe_z() {
             _ => &[],
         };
         let why = try_post(&world, post, g53).expect_err(post);
-        assert!(
-            why.contains("afe Z retract") || why.contains("safeRetractZ"),
-            "{post}: {why}"
-        );
+        assert!(why.contains("afe Z retract") || why.contains("safeRetractZ"), "{post}: {why}");
     }
 }
 
@@ -348,58 +240,27 @@ fn a_one_setup_mill_post_refuses_the_setup_change_by_name() {
 fn a_program_with_one_setup_has_no_setup_change_on_every_mill_post() {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("box stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
     for name in ["Face1", "Face2"] {
-        h.execute(
-            &world,
-            CreateOperation::new(&world, name, TOOL, SrcRef::Stock, face()).expect("create"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
+        h.execute(&world, CreateOperation::new(&world, name, TOOL, SrcRef::Stock, face()).expect("create"));
+        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
     }
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, "VMC 3-axis").expect("built-in machine"),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, "VMC 3-axis").expect("built-in machine"));
     let mut programs = Vec::new();
-    for between in [
-        BetweenSetups::Pause,
-        BetweenSetups::OptionalStop,
-        BetweenSetups::Continue,
-    ] {
+    for between in [BetweenSetups::Pause, BetweenSetups::OptionalStop, BetweenSetups::Continue] {
         choose(&world, &mut h, between);
         let all: Vec<String> = stopping_posts()
             .into_iter()
             .map(|post| try_post(&world, post, &[]).unwrap_or_else(|why| panic!("{post}: {why}")))
             .collect();
-        assert!(
-            all.iter()
-                .all(|nc| !nc.to_uppercase().contains("SETUP CHANGE"))
-        );
+        assert!(all.iter().all(|nc| !nc.to_uppercase().contains("SETUP CHANGE")));
         programs.push(all);
     }
-    assert!(
-        programs.windows(2).all(|p| p[0] == p[1]),
-        "one setup posts one program for each choice"
-    );
+    assert!(programs.windows(2).all(|p| p[0] == p[1]), "one setup posts one program for each choice");
     // No setup change, so the LinuxCNC option None still posts.
     try_post(&world, "LinuxCNC", &[("retractMode", "none")]).expect("one setup posts with None");
 }

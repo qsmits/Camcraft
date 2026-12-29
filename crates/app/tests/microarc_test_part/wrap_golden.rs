@@ -41,10 +41,7 @@ fn wrap_golden_allows_only_bounded_platform_rounding() {
         format!("{linux}\nM5"),
         linux.replace("F116.921", "FNaN"),
     ] {
-        assert!(
-            compare_wrap_golden(&changed, windows).is_err(),
-            "accepted {changed}"
-        );
+        assert!(compare_wrap_golden(&changed, windows).is_err(), "accepted {changed}");
     }
     assert!(compare_wrap_golden("G0 X0 Y0 Z0.8746 A-42.718", "G0 X0 Y0 Z0.8746 A-42.717").is_ok());
     assert!(compare_wrap_golden("G0 X0 Y0 Z0.8746 A-42.719", "G0 X0 Y0 Z0.8746 A-42.717").is_err());

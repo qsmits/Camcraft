@@ -25,10 +25,10 @@ use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::Point3;
 
 use super::descent::{Cuts, Descent, Lvl, plan_arm, ramp_fallback};
-use super::descent_xy::{XyArc, arc_at};
-use super::levels::{Cert, Motion};
 use super::pass_start::{PassStart, StartSide};
 use super::pocket_strategy::PocketStrategy;
+use super::descent_xy::{XyArc, arc_at};
+use super::levels::{Cert, Motion};
 
 /// Radii tried for the arc: the nominal, then halving - at most this many.
 const RADIUS_TRIES: usize = 5;
@@ -53,13 +53,7 @@ impl AirRoom {
     /// footprint `stock`, for a tool of radius `tool_r` and the approach
     /// distance `approach`. `None` when the stock has no bounds or the
     /// numbers are not lengths (the ladder then keeps its old entry).
-    pub(super) fn new(
-        stock: &Region,
-        center: &Region,
-        tool_r: f64,
-        approach: f64,
-        inside: bool,
-    ) -> Option<Self> {
+    pub(super) fn new(stock: &Region, center: &Region, tool_r: f64, approach: f64, inside: bool) -> Option<Self> {
         let (lo, hi) = stock.bounds()?;
         let grow = tool_r + approach.max(0.0);
         if !(grow.is_finite() && tool_r > 0.0 && lo.x < hi.x && lo.y < hi.y) {
@@ -74,41 +68,17 @@ impl AirRoom {
         let shrink = 1e-3;
         let inner = rect(lo.x + shrink, lo.y + shrink, hi.x - shrink, hi.y - shrink)?;
         let legal = outer.difference(&inner).ok()?.union(center).ok()?;
-        Some(Self {
-            lo,
-            hi,
-            grow,
-            legal,
-            side: if inside { "Inside" } else { "Outside" },
-        })
+        Some(Self { lo, hi, grow, legal, side: if inside { "Inside" } else { "Outside" } })
     }
 
     /// The room of a resolved start `side` (Inside or Outside round a
     /// part, with the stock known) for a ring `strategy`; `None` for every
     /// other ladder.
-    pub(super) fn for_side(
-        side: &StartSide,
-        strategy: PocketStrategy,
-        center: &Region,
-        tool_r: f64,
-        approach: f64,
-    ) -> Option<Self> {
-        let rings = matches!(
-            strategy,
-            PocketStrategy::Waterline | PocketStrategy::OffsetRings
-        );
+    pub(super) fn for_side(side: &StartSide, strategy: PocketStrategy, center: &Region, tool_r: f64, approach: f64) -> Option<Self> {
+        let rings = matches!(strategy, PocketStrategy::Waterline | PocketStrategy::OffsetRings);
         let started = matches!(side.start, PassStart::Inside | PassStart::Outside);
-        let stock = side
-            .stock
-            .as_ref()
-            .filter(|_| side.around_part && rings && started)?;
-        Self::new(
-            stock,
-            center,
-            tool_r,
-            approach,
-            side.start == PassStart::Inside,
-        )
+        let stock = side.stock.as_ref().filter(|_| side.around_part && rings && started)?;
+        Self::new(stock, center, tool_r, approach, side.start == PassStart::Inside)
     }
 
     /// #3810: the room less `keepout` - the fixtures and clamps of an
@@ -137,12 +107,7 @@ impl AirRoom {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Option<Region> {
-    let pts = vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ];
+    let pts = vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)];
     Region::new(vec![Loop::new(pts).ok()?]).ok()
 }
 
@@ -170,15 +135,7 @@ pub(super) struct AirLead {
 /// The start-side plan of the asked Arc entry (`None`: not a start-side
 /// ladder, or another entry was asked).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn plan(
-    arm: Entry3D,
-    _zig: bool,
-    l: &Lvl,
-    leg: Point2,
-    z: f64,
-    prev_z: f64,
-    m: &Motion,
-) -> Option<Descent> {
+pub(super) fn plan(arm: Entry3D, _zig: bool, l: &Lvl, leg: Point2, z: f64, prev_z: f64, m: &Motion) -> Option<Descent> {
     let air = m.air.as_ref()?;
     if arm != Entry3D::Arc {
         return None;
@@ -202,29 +159,15 @@ pub(super) fn restart(l: &Lvl, m: &Motion) -> Option<Descent> {
 fn lead(air: &AirRoom, l: &Lvl, m: &Motion) -> Result<AirLead, &'static str> {
     let a = &m.links.approach;
     let (&e, rest) = l.pass.split_first().ok_or("the pass has no start")?;
-    let dir = l
-        .walk
-        .and_then(|w| w.first())
-        .map_or_else(|| pts_dir(e, rest), |s| seg_dir(e, s));
+    let dir = l.walk.and_then(|w| w.first()).map_or_else(|| pts_dir(e, rest), |s| seg_dir(e, s));
     let u = dir.and_then(unit).ok_or("the first cut has no direction")?;
-    let sweep = if a.arc_sweep > 0.0 {
-        a.arc_sweep_rad()
-    } else {
-        std::f64::consts::FRAC_PI_2
-    };
+    let sweep = if a.arc_sweep > 0.0 { a.arc_sweep_rad() } else { std::f64::consts::FRAC_PI_2 };
     let r0 = a.arc_nominal(m.arc_radius);
     if !(r0.is_finite() && r0 > 0.0 && sweep.is_finite() && sweep > 0.0) {
         return Err("the arc has no radius");
     }
     let cert = Cert::Region(&air.legal);
-    let la = Lvl {
-        cen: &cert,
-        passes: l.passes,
-        pass: l.pass,
-        walk: None,
-        mat_top: l.mat_top,
-        lift_mat_top: l.lift_mat_top,
-    };
+    let la = Lvl { cen: &cert, passes: l.passes, pass: l.pass, walk: None, mat_top: l.mat_top, lift_mat_top: l.lift_mat_top };
     let tool_r = m.tool_r();
     let mut r = r0;
     let mut arced = false;
@@ -234,13 +177,10 @@ fn lead(air: &AirRoom, l: &Lvl, m: &Motion) -> Result<AirLead, &'static str> {
     let mut touching: Option<AirLead> = None;
     for _ in 0..RADIUS_TRIES {
         for ccw in [true, false] {
-            let Some(x) = arc_at(&la, e, u, r, sweep, ccw) else {
-                continue;
-            };
+            let Some(x) = arc_at(&la, e, u, r, sweep, ccw) else { continue };
             arced = true;
             if let Some(p) = plunge_point(air, &x)
-                && (p == x.start
-                    || (cert.chord_ok(p, x.start) && !chord_hits_plan(p, x.start, l.passes)))
+                && (p == x.start || (cert.chord_ok(p, x.start) && !chord_hits_plan(p, x.start, l.passes)))
             {
                 if air.off_box(x.start) >= tool_r - 1e-9 {
                     return Ok(AirLead { plunge: p, arc: x });
@@ -279,11 +219,7 @@ fn plunge_point(air: &AirRoom, x: &XyArc) -> Option<Point2> {
     // The arc's direction of travel at its start; the lead runs back
     // along it, so the lead and the arc are tangent.
     let rs = Point2::new(s.x - x.center.x, s.y - x.center.y);
-    let t = unit(if x.ccw {
-        Point2::new(-rs.y, rs.x)
-    } else {
-        Point2::new(rs.y, -rs.x)
-    })?;
+    let t = unit(if x.ccw { Point2::new(-rs.y, rs.x) } else { Point2::new(rs.y, -rs.x) })?;
     let at = |len: f64| Point2::new(s.x - t.x * len, s.y - t.y * len);
     let span = (air.hi.x - air.lo.x).hypot(air.hi.y - air.lo.y) + 2.0 * air.grow + 2.0 * x.radius;
     if air.off_box(at(span)) < air.grow {
@@ -294,11 +230,7 @@ fn plunge_point(air: &AirRoom, x: &XyArc) -> Option<Point2> {
     let (mut lo, mut hi) = (0.0, span);
     for _ in 0..64 {
         let mid = 0.5 * (lo + hi);
-        if air.off_box(at(mid)) < air.grow {
-            lo = mid
-        } else {
-            hi = mid
-        }
+        if air.off_box(at(mid)) < air.grow { lo = mid } else { hi = mid }
     }
     let q = at(hi + 1e-3);
     let p = Point2::new(lattice(q.x), lattice(q.y));
@@ -312,36 +244,20 @@ fn plunge_point(air: &AirRoom, x: &XyArc) -> Option<Point2> {
 /// come down within 30 degrees of the axis, which the plunge law reads as
 /// a plunge into material.
 #[allow(clippy::too_many_arguments)]
-fn stand_in(
-    air: &AirRoom,
-    why: &str,
-    l: &Lvl,
-    leg: Point2,
-    z: f64,
-    prev_z: f64,
-    m: &Motion,
-) -> Descent {
+fn stand_in(air: &AirRoom, why: &str, l: &Lvl, leg: Point2, z: f64, prev_z: f64, m: &Motion) -> Descent {
     // #3884: an Outside pass has no stand-in: in air, or refused by name.
     if let Err(r) = super::entry_warn::outside_air_check(air.outside(), Entry3D::Arc, false, why) {
         return Descent::Refused(r);
     }
-    let head = format!(
-        "entry: {} pass - no air entry outside the stock box fits ({why})",
-        air.side
-    );
+    let head = format!("entry: {} pass - no air entry outside the stock box fits ({why})", air.side);
     let h = plan_arm(Entry3D::Helix, false, l, leg, z, prev_z, m);
     if matches!(h, Descent::Helix(..)) {
         return Descent::Named(Box::new(h), format!("{head} - helix entry instead"));
     }
     if let Some(r) = ramp_fallback(l, z, prev_z, m) {
-        return Descent::Named(
-            Box::new(r),
-            format!("{head} - ramp along the first cut instead"),
-        );
+        return Descent::Named(Box::new(r), format!("{head} - ramp along the first cut instead"));
     }
-    Descent::Refused(format!(
-        "{AIR_ENTRY_REFUSAL} - {head}, and no helix or ramp fits onto Z {z:.3}"
-    ))
+    Descent::Refused(format!("{AIR_ENTRY_REFUSAL} - {head}, and no helix or ramp fits onto Z {z:.3}"))
 }
 
 /// Post the air entry: over to the plunge point, down in air, the
@@ -364,34 +280,17 @@ pub(super) fn push(b: &mut PathBuilder, a: &AirLead, l: &Lvl, z: f64, tz: f64, m
     if ap.plunge_height > 0.0 && hz.is_finite() && hz < b.at().z && hz > z {
         b.push(MoveKind::Rapid, Point3::new(p.x, p.y, hz), None);
     }
-    b.push(
-        MoveKind::Plunge,
-        Point3::new(p.x, p.y, z),
-        Some(ap.plunge(m.plunge_feed)),
-    );
+    b.push(MoveKind::Plunge, Point3::new(p.x, p.y, z), Some(ap.plunge(m.plunge_feed)));
     let lf = ap.lead_feed(m.feed);
     let mut cuts: Cuts = Vec::new();
     if p != x.start {
-        b.push(
-            MoveKind::Feed,
-            Point3::new(x.start.x, x.start.y, z),
-            Some(lf),
-        );
+        b.push(MoveKind::Feed, Point3::new(x.start.x, x.start.y, z), Some(lf));
         cuts.push(vec![p, x.start]);
     }
     if x.radius < ap.arc_nominal(m.arc_radius) {
-        b.note_once(&format!(
-            "entry: the arc onto the first ring fits only under its radius - flown at {:.3} mm",
-            x.radius
-        ));
+        b.note_once(&format!("entry: the arc onto the first ring fits only under its radius - flown at {:.3} mm", x.radius));
     }
-    b.push_arc(
-        MoveKind::Feed,
-        Point3::new(e.x, e.y, z),
-        Some(lf),
-        x.center,
-        x.ccw,
-    );
+    b.push_arc(MoveKind::Feed, Point3::new(e.x, e.y, z), Some(lf), x.center, x.ccw);
     cuts.extend(x.cuts(l.pass.len()));
     cuts
 }

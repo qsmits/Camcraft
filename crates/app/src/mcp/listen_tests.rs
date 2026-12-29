@@ -33,15 +33,10 @@ fn an_idle_session_ends_the_connection_while_another_handle_is_open() {
         stop: &stop,
         wake: &wake,
         token: None,
-        limits: SessionLimits {
-            idle,
-            hello: HELLO_TIMEOUT,
-            max_session: MAX_SESSION,
-        },
+        limits: SessionLimits { idle, hello: HELLO_TIMEOUT, max_session: MAX_SESSION },
     };
     let mut waiting = None;
-    let end =
-        serve_client(Stream::Tcp(server), Vec::new(), &args, None, &mut waiting).expect("served");
+    let end = serve_client(Stream::Tcp(server), Vec::new(), &args, None, &mut waiting).expect("served");
     assert!(matches!(end, End::Idle(_)));
     let mut reader = BufReader::new(client);
     let mut line = String::new();
@@ -61,15 +56,11 @@ fn a_silent_session_is_not_cut_short_by_a_shorter_max_session() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
     listener.set_nonblocking(true).expect("nonblocking");
     let client = TcpStream::connect(listener.local_addr().expect("addr")).expect("connect");
-    client
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .expect("timeout");
+    client.set_read_timeout(Some(Duration::from_secs(2))).expect("timeout");
     let (server, _) = loop {
         match listener.accept() {
             Ok(pair) => break pair,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(5))
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(5)),
             Err(e) => panic!("accept: {e}"),
         }
     };
@@ -89,20 +80,9 @@ fn a_silent_session_is_not_cut_short_by_a_shorter_max_session() {
     };
     let mut waiting = None;
     let started = Instant::now();
-    let end = serve_client(
-        Stream::Tcp(server),
-        Vec::new(),
-        &args,
-        Some(&Listener::Tcp(listener)),
-        &mut waiting,
-    )
-    .expect("served");
+    let end = serve_client(Stream::Tcp(server), Vec::new(), &args, Some(&Listener::Tcp(listener)), &mut waiting).expect("served");
     assert!(matches!(end, End::Idle(_)), "expected Idle, got {end:?}");
-    assert!(
-        started.elapsed() >= Duration::from_millis(180),
-        "ended too early: {:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() >= Duration::from_millis(180), "ended too early: {:?}", started.elapsed());
     assert!(waiting.is_none());
     drop(client);
 }
@@ -113,15 +93,11 @@ fn a_tokenless_live_session_yields_to_a_waiting_client_after_max_session() {
     listener.set_nonblocking(true).expect("nonblocking");
     let addr = listener.local_addr().expect("addr");
     let mut client = TcpStream::connect(addr).expect("connect");
-    client
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .expect("timeout");
+    client.set_read_timeout(Some(Duration::from_secs(2))).expect("timeout");
     let (server, _) = loop {
         match listener.accept() {
             Ok(pair) => break pair,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(5))
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(5)),
             Err(e) => panic!("accept: {e}"),
         }
     };
@@ -153,22 +129,9 @@ fn a_tokenless_live_session_yields_to_a_waiting_client_after_max_session() {
         },
     };
     let mut waiting = None;
-    let end = serve_client(
-        Stream::Tcp(server),
-        Vec::new(),
-        &args,
-        Some(&Listener::Tcp(listener)),
-        &mut waiting,
-    )
-    .expect("served");
-    assert!(
-        matches!(end, End::Expired(_)),
-        "expected Expired when second client waits, got {end:?}"
-    );
-    assert!(
-        waiting.is_some(),
-        "the waiting client must be handed to accept_loop"
-    );
+    let end = serve_client(Stream::Tcp(server), Vec::new(), &args, Some(&Listener::Tcp(listener)), &mut waiting).expect("served");
+    assert!(matches!(end, End::Expired(_)), "expected Expired when second client waits, got {end:?}");
+    assert!(waiting.is_some(), "the waiting client must be handed to accept_loop");
     let _ = sender.join();
     drop(second);
 }
@@ -179,15 +142,11 @@ fn a_disconnected_queued_client_does_not_end_the_session() {
     listener.set_nonblocking(true).expect("nonblocking");
     let addr = listener.local_addr().expect("addr");
     let mut client = TcpStream::connect(addr).expect("connect");
-    client
-        .set_read_timeout(Some(Duration::from_secs(2)))
-        .expect("timeout");
+    client.set_read_timeout(Some(Duration::from_secs(2))).expect("timeout");
     let (server, _) = loop {
         match listener.accept() {
             Ok(pair) => break pair,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(5))
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(5)),
             Err(e) => panic!("accept: {e}"),
         }
     };
@@ -219,27 +178,10 @@ fn a_disconnected_queued_client_does_not_end_the_session() {
     };
     let mut waiting = None;
     let started = Instant::now();
-    let end = serve_client(
-        Stream::Tcp(server),
-        Vec::new(),
-        &args,
-        Some(&Listener::Tcp(listener)),
-        &mut waiting,
-    )
-    .expect("served");
-    assert!(
-        matches!(end, End::Closed),
-        "closed queued client must not expire the session, got {end:?}"
-    );
-    assert!(
-        waiting.is_none(),
-        "closed queued client must be dropped, not queued"
-    );
-    assert!(
-        started.elapsed() >= Duration::from_millis(400),
-        "ended too early: {:?}",
-        started.elapsed()
-    );
+    let end = serve_client(Stream::Tcp(server), Vec::new(), &args, Some(&Listener::Tcp(listener)), &mut waiting).expect("served");
+    assert!(matches!(end, End::Closed), "closed queued client must not expire the session, got {end:?}");
+    assert!(waiting.is_none(), "closed queued client must be dropped, not queued");
+    assert!(started.elapsed() >= Duration::from_millis(400), "ended too early: {:?}", started.elapsed());
     let _ = sender.join();
 }
 
@@ -250,9 +192,7 @@ impl Read for MockReader {
         match self.0.pop_front() {
             Some(Ok(bytes)) => {
                 let n = bytes.len().min(buf.len());
-                buf.get_mut(..n)
-                    .unwrap_or_default()
-                    .copy_from_slice(bytes.get(..n).unwrap_or_default());
+                buf.get_mut(..n).unwrap_or_default().copy_from_slice(bytes.get(..n).unwrap_or_default());
                 Ok(n)
             }
             Some(Err(e)) => Err(e),
@@ -272,10 +212,7 @@ fn probe_readable_drops_reset_and_empty_eof_and_keeps_buffered_bytes() {
     assert!(probe_readable(&mut ws_eof).is_none());
 
     // Connection reset drops the queued client both before and after initialize bytes.
-    let mut immediate_reset = MockReader(VecDeque::from([Err(Error::new(
-        ErrorKind::ConnectionReset,
-        "reset",
-    ))]));
+    let mut immediate_reset = MockReader(VecDeque::from([Err(Error::new(ErrorKind::ConnectionReset, "reset"))]));
     assert!(probe_readable(&mut immediate_reset).is_none());
     let mut reset_after_init = MockReader(VecDeque::from([
         Ok(init.clone()),
@@ -308,15 +245,11 @@ fn a_queued_client_that_sent_initialize_gets_its_answer() {
         listener.set_nonblocking(true).expect("nonblocking");
         let addr = listener.local_addr().expect("addr");
         let mut first = TcpStream::connect(addr).expect("connect first");
-        first
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .expect("timeout");
+        first.set_read_timeout(Some(Duration::from_secs(2))).expect("timeout");
         let (server, _) = loop {
             match listener.accept() {
                 Ok(pair) => break pair,
-                Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(5))
-                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(5)),
                 Err(e) => panic!("accept: {e}"),
             }
         };
@@ -328,10 +261,8 @@ fn a_queued_client_that_sent_initialize_gets_its_answer() {
             for i in 0..25 {
                 if i == 3 {
                     let mut s = TcpStream::connect(addr).expect("connect second");
-                    s.set_read_timeout(Some(Duration::from_secs(2)))
-                        .expect("second timeout");
-                    writeln!(s, r#"{{"jsonrpc":"2.0","id":1,"method":"initialize"}}"#)
-                        .expect("write init");
+                    s.set_read_timeout(Some(Duration::from_secs(2))).expect("second timeout");
+                    writeln!(s, r#"{{"jsonrpc":"2.0","id":1,"method":"initialize"}}"#).expect("write init");
                     s.flush().expect("flush init");
                     if half_close {
                         s.shutdown(Shutdown::Write).expect("shutdown write");
@@ -357,37 +288,16 @@ fn a_queued_client_that_sent_initialize_gets_its_answer() {
             },
         };
         let mut waiting = None;
-        let end = serve_client(
-            Stream::Tcp(server),
-            Vec::new(),
-            &args,
-            Some(&Listener::Tcp(listener)),
-            &mut waiting,
-        )
-        .expect("served");
-        assert!(
-            matches!(end, End::Expired(_)),
-            "half_close={half_close}: expected Expired, got {end:?}"
-        );
+        let end = serve_client(Stream::Tcp(server), Vec::new(), &args, Some(&Listener::Tcp(listener)), &mut waiting).expect("served");
+        assert!(matches!(end, End::Expired(_)), "half_close={half_close}: expected Expired, got {end:?}");
         let queued = waiting.take().expect("queued client preserved");
-        assert!(
-            !queued.pre_read.is_empty(),
-            "half_close={half_close}: initialize bytes must be preserved"
-        );
+        assert!(!queued.pre_read.is_empty(), "half_close={half_close}: initialize bytes must be preserved");
         let mut second = sender.join().expect("sender");
 
         let responder = std::thread::spawn(move || {
-            let req = rx
-                .recv_timeout(Duration::from_secs(2))
-                .expect("received initialize");
-            assert!(
-                req.line().contains("\"initialize\""),
-                "unexpected request: {}",
-                req.line()
-            );
-            req.answer(Some(
-                r#"{"jsonrpc":"2.0","id":1,"result":{"ok":true}}"#.to_owned(),
-            ));
+            let req = rx.recv_timeout(Duration::from_secs(2)).expect("received initialize");
+            assert!(req.line().contains("\"initialize\""), "unexpected request: {}", req.line());
+            req.answer(Some(r#"{"jsonrpc":"2.0","id":1,"result":{"ok":true}}"#.to_owned()));
         });
         let reader_handle = std::thread::spawn(move || {
             let mut reader = BufReader::new(&mut second);
@@ -398,18 +308,11 @@ fn a_queued_client_that_sent_initialize_gets_its_answer() {
             }
             line
         });
-        let second_end = serve_client(queued.stream, queued.pre_read, &args, None, &mut waiting)
-            .expect("served queued");
-        assert!(
-            matches!(second_end, End::Closed),
-            "half_close={half_close}: expected Closed, got {second_end:?}"
-        );
+        let second_end = serve_client(queued.stream, queued.pre_read, &args, None, &mut waiting).expect("served queued");
+        assert!(matches!(second_end, End::Closed), "half_close={half_close}: expected Closed, got {second_end:?}");
         responder.join().expect("responder");
         let reply = reader_handle.join().expect("reader");
-        assert!(
-            reply.contains(r#""ok":true"#),
-            "half_close={half_close}: expected reply, got {reply:?}"
-        );
+        assert!(reply.contains(r#""ok":true"#), "half_close={half_close}: expected reply, got {reply:?}");
     }
 }
 
@@ -422,25 +325,13 @@ fn effective_max_session_respects_idle_and_zero() {
     };
     assert_eq!(base.effective_max_session(), Duration::from_secs(3600));
 
-    let longer_cap = SessionLimits {
-        idle: Duration::from_secs(300),
-        ..base
-    };
-    assert_eq!(
-        longer_cap.effective_max_session(),
-        Duration::from_secs(1800)
-    );
+    let longer_cap = SessionLimits { idle: Duration::from_secs(300), ..base };
+    assert_eq!(longer_cap.effective_max_session(), Duration::from_secs(1800));
 
-    let zero_idle = SessionLimits {
-        idle: Duration::ZERO,
-        ..base
-    };
+    let zero_idle = SessionLimits { idle: Duration::ZERO, ..base };
     assert_eq!(zero_idle.effective_max_session(), Duration::ZERO);
 
-    let zero_cap = SessionLimits {
-        max_session: Duration::ZERO,
-        ..base
-    };
+    let zero_cap = SessionLimits { max_session: Duration::ZERO, ..base };
     assert_eq!(zero_cap.effective_max_session(), Duration::ZERO);
 }
 
@@ -448,10 +339,7 @@ fn effective_max_session_respects_idle_and_zero() {
 fn new_nonce_produces_distinct_values() {
     let first = link::new_nonce();
     let second = link::new_nonce();
-    assert_ne!(
-        first, second,
-        "consecutive server challenge nonces must differ"
-    );
+    assert_ne!(first, second, "consecutive server challenge nonces must differ");
 }
 
 #[test]
@@ -460,8 +348,6 @@ fn a_replayed_hello_proof_against_a_new_challenge_is_refused() {
     let hello = link::hello_line_with_challenge(token, "client-1", "server-1");
     assert!(link::hello_matches_challenge(hello.as_bytes(), token, "server-1").is_some());
     assert!(link::hello_matches_challenge(hello.as_bytes(), token, "server-2").is_none());
-    let plain =
-        serde_json::json!({ "camcraft_link": link::FORMAT, "token": token, "nonce": "client-1" })
-            .to_string();
+    let plain = serde_json::json!({ "camcraft_link": link::FORMAT, "token": token, "nonce": "client-1" }).to_string();
     assert!(link::hello_matches_challenge(plain.as_bytes(), token, "server-1").is_none());
 }

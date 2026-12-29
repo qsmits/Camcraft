@@ -11,13 +11,8 @@ fn page(body: &str) -> String {
 }
 
 fn refuses(text: &str, name: &str) {
-    let error = svg::parse(text.as_bytes(), None)
-        .expect_err("bad SVG must be refused")
-        .to_string();
-    assert!(
-        error.to_lowercase().contains(&name.to_lowercase()),
-        "{error:?} does not name {name:?}"
-    );
+    let error = svg::parse(text.as_bytes(), None).expect_err("bad SVG must be refused").to_string();
+    assert!(error.to_lowercase().contains(&name.to_lowercase()), "{error:?} does not name {name:?}");
 }
 
 #[test]
@@ -31,19 +26,9 @@ fn svg_malformed_documents_are_named() {
     refuses("<svg><!-- open", "unterminated comment");
     refuses("<svg width=100mm></svg>", "quoted");
     let gzip: &[u8] = b"\x1f\x8b\x08\0";
-    assert!(
-        svg::parse(gzip, None)
-            .expect_err("svgz")
-            .to_string()
-            .contains("compressed")
-    );
+    assert!(svg::parse(gzip, None).expect_err("svgz").to_string().contains("compressed"));
     let bad_utf8: &[u8] = b"<svg>\xff</svg>";
-    assert!(
-        svg::parse(bad_utf8, None)
-            .expect_err("not UTF-8")
-            .to_string()
-            .contains("UTF-8")
-    );
+    assert!(svg::parse(bad_utf8, None).expect_err("not UTF-8").to_string().contains("UTF-8"));
 }
 
 #[test]
@@ -51,93 +36,45 @@ fn svg_malformed_paths_and_shapes_are_named() {
     refuses(&page(r#"<path d="L10 10"/>"#), "malformed path");
     refuses(&page(r#"<path d="M10 10 L20"/>"#), "malformed path");
     refuses(&page(r#"<path d="M10 10 X20 20"/>"#), "malformed path");
-    refuses(
-        &page(r#"<path d="M0 0 A0 5 0 0 1 10 10"/>"#),
-        "degenerate arc from (0, 0) to (10, 10): a radius is zero",
-    );
-    refuses(
-        &page(r#"<path d="M0 0 A5 5 0 2 1 10 10"/>"#),
-        "malformed path",
-    );
+    refuses(&page(r#"<path d="M0 0 A0 5 0 0 1 10 10"/>"#), "degenerate arc from (0, 0) to (10, 10): a radius is zero");
+    refuses(&page(r#"<path d="M0 0 A5 5 0 2 1 10 10"/>"#), "malformed path");
     refuses(&page(r#"<rect width="-5" height="5"/>"#), "negative");
     refuses(&page(r#"<circle r="-1"/>"#), "negative");
     refuses(&page(r#"<polyline points="0,0 10"/>"#), "points");
-    refuses(
-        &page(r#"<rect width="5" height="5" transform="rotate(1 2)"/>"#),
-        "transform",
-    );
-    refuses(
-        &page(r#"<rect width="5" height="5" transform="scale(0)"/>"#),
-        "transform",
-    );
+    refuses(&page(r#"<rect width="5" height="5" transform="rotate(1 2)"/>"#), "transform");
+    refuses(&page(r#"<rect width="5" height="5" transform="scale(0)"/>"#), "transform");
     refuses(&page(r#"<rect width="50%" height="5"/>"#), "percent");
     refuses(&page(r#"<line x2="1e400"/>"#), "finite");
 }
 
 #[test]
 fn svg_zero_or_negative_document_sizes_are_refused() {
-    refuses(
-        r#"<svg width="0mm" height="10mm"><rect width="1" height="1"/></svg>"#,
-        "zero or negative",
-    );
-    refuses(
-        r#"<svg width="10mm" height="-1mm"><rect width="1" height="1"/></svg>"#,
-        "zero or negative",
-    );
-    refuses(
-        r#"<svg viewBox="0 0 0 10"><rect width="1" height="1"/></svg>"#,
-        "viewBox",
-    );
-    refuses(
-        r#"<svg viewBox="0 0 10"><rect width="1" height="1"/></svg>"#,
-        "viewBox",
-    );
-    refuses(
-        r#"<svg width="10mm"><rect width="1" height="1"/></svg>"#,
-        "no height",
-    );
+    refuses(r#"<svg width="0mm" height="10mm"><rect width="1" height="1"/></svg>"#, "zero or negative");
+    refuses(r#"<svg width="10mm" height="-1mm"><rect width="1" height="1"/></svg>"#, "zero or negative");
+    refuses(r#"<svg viewBox="0 0 0 10"><rect width="1" height="1"/></svg>"#, "viewBox");
+    refuses(r#"<svg viewBox="0 0 10"><rect width="1" height="1"/></svg>"#, "viewBox");
+    refuses(r#"<svg width="10mm"><rect width="1" height="1"/></svg>"#, "no height");
 }
 
 #[test]
 fn svg_import_budget_is_enforced() {
-    let small = Limits {
-        max_bytes: 64,
-        max_entities: 4,
-        max_vertices: 16,
-    };
+    let small = Limits { max_bytes: 64, max_entities: 4, max_vertices: 16 };
     let big = page(&"<line x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"/>".repeat(4));
-    let error = svg::parse_with_limits(big.as_bytes(), None, small)
-        .expect_err("bytes")
-        .to_string();
+    let error = svg::parse_with_limits(big.as_bytes(), None, small).expect_err("bytes").to_string();
     assert!(error.contains("import budget"), "{error}");
-    let roomy = Limits {
-        max_bytes: 1 << 20,
-        ..small
-    };
+    let roomy = Limits { max_bytes: 1 << 20, ..small };
     let many = page(&"<line x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"/>".repeat(8));
-    let error = svg::parse_with_limits(many.as_bytes(), None, roomy)
-        .expect_err("elements")
-        .to_string();
+    let error = svg::parse_with_limits(many.as_bytes(), None, roomy).expect_err("elements").to_string();
     assert!(error.contains("import budget"), "{error}");
     let curve = page(r#"<circle r="40" transform="scale(1 0.5)"/>"#);
-    let error = svg::parse_with_limits(curve.as_bytes(), None, roomy)
-        .expect_err("vertices")
-        .to_string();
+    let error = svg::parse_with_limits(curve.as_bytes(), None, roomy).expect_err("vertices").to_string();
     assert!(error.contains("import budget"), "{error}");
-    let deep = format!(
-        "<svg width=\"1mm\" height=\"1mm\">{}{}</svg>",
-        "<g>".repeat(5000),
-        "</g>".repeat(5000)
-    );
-    let error = svg::parse(deep.as_bytes(), None)
-        .expect_err("depth")
-        .to_string();
+    let deep = format!("<svg width=\"1mm\" height=\"1mm\">{}{}</svg>", "<g>".repeat(5000), "</g>".repeat(5000));
+    let error = svg::parse(deep.as_bytes(), None).expect_err("depth").to_string();
     assert!(error.contains("nested"), "{error}");
     // A `use` that refers to itself is cut off, not followed for ever.
     let looped = page(r##"<g id="a"><use href="#a"/><line x2="1"/></g>"##);
-    let error = svg::parse(looped.as_bytes(), None)
-        .expect_err("loop")
-        .to_string();
+    let error = svg::parse(looped.as_bytes(), None).expect_err("loop").to_string();
     assert!(error.contains("use"), "{error}");
 }
 
@@ -145,8 +82,7 @@ fn svg_import_budget_is_enforced() {
 fn svg_short_curve_vertices_cannot_silently_break_the_chord_bound() {
     // Removing the inner vertices makes the midpoint 0.01 mm from the emitted chord.
     // This exceeds the 0.005 mm bound, although the endpoints can form an open chain.
-    let text =
-        r#"<svg width="1mm" height="1mm" viewBox="0 0 1 1"><path d="M0 0 Q0 0.02 0.02 0"/></svg>"#;
+    let text = r#"<svg width="1mm" height="1mm" viewBox="0 0 1 1"><path d="M0 0 Q0 0.02 0.02 0"/></svg>"#;
     refuses(text, "curve");
     refuses(text, "chord");
 }
@@ -195,18 +131,9 @@ fn svg_acyclic_shared_references_refuse_excess_traversal_work() {
     let text = page(&body);
     // Fewer than 100 XML elements expand to over a million empty group visits.
     assert!(text.matches('<').count() < 100);
-    let limits = Limits {
-        max_bytes: 1 << 20,
-        max_entities: 100,
-        max_vertices: 10,
-    };
-    let error = svg::parse_with_limits(text.as_bytes(), None, limits)
-        .expect_err("traversal budget")
-        .to_string();
-    assert!(
-        error.contains("import budget") && error.contains("traversal"),
-        "{error}"
-    );
+    let limits = Limits { max_bytes: 1 << 20, max_entities: 100, max_vertices: 10 };
+    let error = svg::parse_with_limits(text.as_bytes(), None, limits).expect_err("traversal budget").to_string();
+    assert!(error.contains("import budget") && error.contains("traversal"), "{error}");
 }
 
 #[test]
@@ -238,10 +165,7 @@ fn svg_near_circular_large_ellipse_cannot_exceed_the_absolute_chord_bound() {
 
 #[test]
 fn svg_root_transform_attribute_is_refused_by_name() {
-    for attr in [
-        r#"transform="scale(2)""#,
-        r#"transform="translate(10, 20)""#,
-    ] {
+    for attr in [r#"transform="scale(2)""#, r#"transform="translate(10, 20)""#] {
         let text = format!(
             r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100" {attr}><rect width="20" height="20"/></svg>"#
         );
@@ -261,15 +185,11 @@ fn svg_inline_css_transform_is_refused_by_name() {
         let on_root = format!(
             r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100" style="{style}"><rect width="20" height="20"/></svg>"#
         );
-        let on_group = page(&format!(
-            r#"<g style="{style}"><rect width="20" height="20"/></g>"#
-        ));
+        let on_group = page(&format!(r#"<g style="{style}"><rect width="20" height="20"/></g>"#));
         let on_use = page(&format!(
             r##"<defs><rect id="r" width="20" height="20"/></defs><use href="#r" style="{style}"/>"##
         ));
-        let on_shape = page(&format!(
-            r#"<rect width="20" height="20" style="{style}"/>"#
-        ));
+        let on_shape = page(&format!(r#"<rect width="20" height="20" style="{style}"/>"#));
         for text in [on_root, on_group, on_use, on_shape] {
             refuses(&text, "inline CSS transform");
         }
@@ -343,9 +263,7 @@ fn svg_inline_css_transform_origin_is_refused_by_name() {
 fn svg_more_transform_sources_are_refused_by_name() {
     // CSS Transforms 1 and 2 and CSS Motion Path move geometry through these properties.
     // The reader does not apply them, so it must refuse them, never cut in the wrong place.
-    let attr = page(
-        r#"<rect x="10" y="10" width="20" height="20" transform="scale(2)" transform-box="fill-box"/>"#,
-    );
+    let attr = page(r#"<rect x="10" y="10" width="20" height="20" transform="scale(2)" transform-box="fill-box"/>"#);
     refuses(&attr, "transform-box presentation attribute");
     for (style, name) in [
         ("transform-box:fill-box", "inline CSS transform-box"),
@@ -355,12 +273,8 @@ fn svg_more_transform_sources_are_refused_by_name() {
         ("offset-path:path('M0 0 L10 10')", "inline CSS offset-path"),
         ("offset:path('M0 0 L10 10') 50%", "inline CSS offset"),
     ] {
-        let on_shape = page(&format!(
-            r#"<rect width="20" height="20" style="{style}"/>"#
-        ));
-        let on_group = page(&format!(
-            r#"<g style="{style}"><rect width="20" height="20"/></g>"#
-        ));
+        let on_shape = page(&format!(r#"<rect width="20" height="20" style="{style}"/>"#));
+        let on_group = page(&format!(r#"<g style="{style}"><rect width="20" height="20"/></g>"#));
         let on_root = format!(
             r#"<svg width="100mm" height="100mm" viewBox="0 0 100 100" style="{style}"><rect width="20" height="20"/></svg>"#
         );
@@ -372,12 +286,7 @@ fn svg_more_transform_sources_are_refused_by_name() {
     let text = page(r#"<text rotate="30">A</text><rect width="20" height="20"/>"#);
     let doc = svg::parse(text.as_bytes(), None).expect("text rotate reads");
     assert_eq!(doc.primitives.len(), 4);
-    assert_eq!(
-        doc.summary.skipped.get("text"),
-        Some(&1),
-        "{:?}",
-        doc.summary.skipped
-    );
+    assert_eq!(doc.summary.skipped.get("text"), Some(&1), "{:?}", doc.summary.skipped);
 }
 
 #[test]
@@ -407,15 +316,10 @@ fn svg_many_attributes_on_a_tag_read_in_linear_time() {
     assert!(spent < std::time::Duration::from_secs(5), "{spent:?}");
     // The first value of a repeated attribute stays, as before: the rect is 2 wide, not 9.
     assert_eq!(doc.primitives.len(), 4);
-    let (lo, hi) = doc
-        .primitives
-        .iter()
-        .fold((f64::MAX, f64::MIN), |(lo, hi), p| match &p.primitive {
-            Primitive::Line { start, end } => {
-                (lo.min(start.x).min(end.x), hi.max(start.x).max(end.x))
-            }
-            _ => (lo, hi),
-        });
+    let (lo, hi) = doc.primitives.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| match &p.primitive {
+        Primitive::Line { start, end } => (lo.min(start.x).min(end.x), hi.max(start.x).max(end.x)),
+        _ => (lo, hi),
+    });
     assert!((hi - lo - 2.0).abs() < 1e-9, "width {}", hi - lo);
 }
 

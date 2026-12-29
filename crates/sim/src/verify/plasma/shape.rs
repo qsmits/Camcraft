@@ -19,11 +19,7 @@ pub(super) fn well_formed(p: &PlasmaProgram) -> Result<Vec<Option<u32>>, String>
         return Err(format!("plasma kerf {} is not a positive width", p.kerf));
     }
     if p.rapids.len() != p.cuts.len() {
-        return Err(format!(
-            "{} rapids for {} cuts - one rapid entry per cut",
-            p.rapids.len(),
-            p.cuts.len()
-        ));
+        return Err(format!("{} rapids for {} cuts - one rapid entry per cut", p.rapids.len(), p.cuts.len()));
     }
     let finite = |q: &Point2| q.x.is_finite() && q.y.is_finite();
     let mut ids = std::collections::HashSet::new();
@@ -40,10 +36,7 @@ pub(super) fn well_formed(p: &PlasmaProgram) -> Result<Vec<Option<u32>>, String>
         if let Some((a, b)) = r
             && !(finite(a) && finite(b))
         {
-            return Err(format!(
-                "the rapid into contour {} has a non-finite point",
-                c.contour
-            ));
+            return Err(format!("the rapid into contour {} has a non-finite point", c.contour));
         }
         if c.small && c.role != CutRole::Inner {
             return Err(format!(
@@ -55,16 +48,9 @@ pub(super) fn well_formed(p: &PlasmaProgram) -> Result<Vec<Option<u32>>, String>
     }
     for c in &p.cuts {
         match c.parent {
-            Some(parent) if parent == c.contour => {
-                return Err(format!("contour {} names itself as its parent", c.contour));
-            }
+            Some(parent) if parent == c.contour => return Err(format!("contour {} names itself as its parent", c.contour)),
             Some(parent) => match p.cuts.iter().find(|e| e.contour == parent) {
-                None => {
-                    return Err(format!(
-                        "contour {} names parent {parent}, which no cut carries",
-                        c.contour
-                    ));
-                }
+                None => return Err(format!("contour {} names parent {parent}, which no cut carries", c.contour)),
                 Some(e) if e.role == CutRole::Open => {
                     return Err(format!(
                         "contour {} names parent {parent}, which is an open run - an open run encloses nothing",

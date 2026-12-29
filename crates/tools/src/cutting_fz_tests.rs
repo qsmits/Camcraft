@@ -29,27 +29,13 @@ fn grid() -> impl Iterator<Item = f64> {
 #[test]
 fn never_above_the_old_bands() {
     for d in grid() {
-        assert!(
-            fz_scale(d) <= old_bands(d) + 1e-12,
-            "d {d}: {} > {}",
-            fz_scale(d),
-            old_bands(d)
-        );
+        assert!(fz_scale(d) <= old_bands(d) + 1e-12, "d {d}: {} > {}", fz_scale(d), old_bands(d));
     }
 }
 
 #[test]
 fn keeps_the_old_factors_at_the_band_edges_and_the_10_mm_reference() {
-    for (d, want) in [
-        (3.0, 0.25),
-        (6.0, 0.5),
-        (10.0, 1.0),
-        (11.0, 1.0),
-        (12.0, 1.0),
-        (20.0, 1.4),
-        (32.0, 1.8),
-        (50.0, 1.8),
-    ] {
+    for (d, want) in [(3.0, 0.25), (6.0, 0.5), (10.0, 1.0), (11.0, 1.0), (12.0, 1.0), (20.0, 1.4), (32.0, 1.8), (50.0, 1.8)] {
         assert!((fz_scale(d) - want).abs() < 1e-12, "d {d}: {}", fz_scale(d));
     }
 }
@@ -77,27 +63,11 @@ fn rises_monotonically_with_diameter() {
 /// The table's own 10 mm reference keeps 1.0 up to 12 mm.
 #[test]
 fn hand_values_between_the_knots() {
-    assert!(
-        (fz_scale(6.35) - (0.5 + 0.35 / 4.0 * 0.5)).abs() < 1e-12,
-        "{}",
-        fz_scale(6.35)
-    );
+    assert!((fz_scale(6.35) - (0.5 + 0.35 / 4.0 * 0.5)).abs() < 1e-12, "{}", fz_scale(6.35));
     assert!((fz_scale(8.0) - 0.75).abs() < 1e-12, "{}", fz_scale(8.0));
-    assert!(
-        (fz_scale(1.0) - 0.25 / 3.0).abs() < 1e-12,
-        "{}",
-        fz_scale(1.0)
-    );
-    assert!(
-        (fz_scale(16.0) - (1.0 + 4.0 / 8.0 * 0.4)).abs() < 1e-12,
-        "{}",
-        fz_scale(16.0)
-    );
-    assert!(
-        (fz_scale(26.0) - (1.4 + 6.0 / 12.0 * 0.4)).abs() < 1e-12,
-        "{}",
-        fz_scale(26.0)
-    );
+    assert!((fz_scale(1.0) - 0.25 / 3.0).abs() < 1e-12, "{}", fz_scale(1.0));
+    assert!((fz_scale(16.0) - (1.0 + 4.0 / 8.0 * 0.4)).abs() < 1e-12, "{}", fz_scale(16.0));
+    assert!((fz_scale(26.0) - (1.4 + 6.0 / 12.0 * 0.4)).abs() < 1e-12, "{}", fz_scale(26.0));
 }
 
 #[test]

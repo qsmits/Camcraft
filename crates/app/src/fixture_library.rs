@@ -25,8 +25,8 @@ use crate::schema::Location;
 mod store;
 
 pub use store::{
-    ENV_VAR, LIBRARY_FILE, LibraryError, add_entries, delete_entry, library_path, load, save,
-    user_dir, user_dir_for,
+    ENV_VAR, LIBRARY_FILE, LibraryError, add_entries, delete_entry, library_path, load, save, user_dir,
+    user_dir_for,
 };
 
 /// The envelope's `format` tag.
@@ -102,9 +102,7 @@ pub fn entry_from_model(
     if let Some(why) = crate::thread_callouts::fixture_problem(world, &e) {
         return Err(format!("'{name}' {why}"));
     }
-    let facets: Vec<Triangle> = model::facets_of(world, &e)
-        .map(|f| f.to_vec())
-        .unwrap_or_default();
+    let facets: Vec<Triangle> = model::facets_of(world, &e).map(|f| f.to_vec()).unwrap_or_default();
     let origin = match datum {
         DatumChoice::ModelOrigin => Point3::ZERO,
         DatumChoice::BottomCentre => bottom_centre(&facets).unwrap_or(Point3::ZERO),
@@ -113,14 +111,8 @@ pub fn entry_from_model(
     let profile = crate::fixture::def_of(world, &e).and_then(|d| d.profile);
     let entry = FixtureEntry {
         name: name.trim().to_owned(),
-        note: note
-            .map(str::trim)
-            .filter(|n| !n.is_empty())
-            .map(str::to_owned),
-        datum: Location {
-            pos: origin,
-            rot: IDENTITY_Q,
-        },
+        note: note.map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned),
+        datum: Location { pos: origin, rot: IDENTITY_Q },
         facets,
         step_source,
         profile,
@@ -136,41 +128,28 @@ pub fn check_entry(e: &FixtureEntry) -> Result<(), String> {
         return Err("a fixture has no name".into());
     }
     if name.trim() != name {
-        return Err(format!(
-            "fixture '{name}': the name has leading or trailing spaces"
-        ));
+        return Err(format!("fixture '{name}': the name has leading or trailing spaces"));
     }
     if name == crate::fixture::MACHINE_TABLE {
-        return Err(format!(
-            "fixture '{name}': that name is the derived machine table"
-        ));
+        return Err(format!("fixture '{name}': that name is the derived machine table"));
     }
     if e.facets.is_empty() {
         return Err(format!("fixture '{name}' has no facets"));
     }
     if e.facets.len() > MAX_FACETS {
-        return Err(format!(
-            "fixture '{name}' has {} facets (at most {MAX_FACETS})",
-            e.facets.len()
-        ));
+        return Err(format!("fixture '{name}' has {} facets (at most {MAX_FACETS})", e.facets.len()));
     }
-    if e.facets
-        .iter()
-        .any(|t| !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite()))
-    {
+    if e.facets.iter().any(|t| !(t.a.is_finite() && t.b.is_finite() && t.c.is_finite())) {
         return Err(format!("fixture '{name}' has a non-finite vertex"));
     }
     if !e.datum.pos.is_finite() || normalize_quat(e.datum.rot).is_none() {
-        return Err(format!(
-            "fixture '{name}': the datum must be a finite point and a rotation"
-        ));
+        return Err(format!("fixture '{name}': the datum must be a finite point and a rotation"));
     }
     if e.step_source.as_ref().is_some_and(|s| s.trim().is_empty()) {
         return Err(format!("fixture '{name}': step_source cannot be blank"));
     }
     if let Some(prof) = &e.profile {
-        prof.check()
-            .map_err(|why| format!("fixture '{name}': invalid profile ({why})"))?;
+        prof.check().map_err(|why| format!("fixture '{name}': invalid profile ({why})"))?;
     }
     Ok(())
 }
@@ -194,9 +173,7 @@ pub fn to_text(entries: &[FixtureEntry]) -> Result<String, String> {
             return Err(format!("fixture '{}' appears twice in the library", a.name));
         }
     }
-    let s = |v: &Value| {
-        serde_json::to_string(v).map_err(|e| format!("fixture library not written: {e}"))
-    };
+    let s = |v: &Value| serde_json::to_string(v).map_err(|e| format!("fixture library not written: {e}"));
     let mut out = String::new();
     out.push_str(&format!(
         "{{\n  \"format\": {},\n  \"version\": {VERSION},\n  \"units\": \"mm\",\n  \"fixtures\": [",
@@ -205,10 +182,7 @@ pub fn to_text(entries: &[FixtureEntry]) -> Result<String, String> {
     for (i, e) in sorted.iter().enumerate() {
         check_entry(e)?;
         out.push_str(if i == 0 { "\n" } else { ",\n" });
-        out.push_str(&format!(
-            "    {{\n      \"name\": {},\n",
-            s(&json!(e.name))?
-        ));
+        out.push_str(&format!("    {{\n      \"name\": {},\n", s(&json!(e.name))?));
         if let Some(note) = &e.note {
             out.push_str(&format!("      \"note\": {},\n", s(&json!(note))?));
         }
@@ -216,30 +190,18 @@ pub fn to_text(entries: &[FixtureEntry]) -> Result<String, String> {
             out.push_str(&format!("      \"step_source\": {},\n", s(&json!(step))?));
         }
         if let Some(prof) = &e.profile {
-            let v = serde_json::to_value(prof)
-                .map_err(|err| format!("fixture library not written: {err}"))?;
+            let v = serde_json::to_value(prof).map_err(|err| format!("fixture library not written: {err}"))?;
             out.push_str(&format!("      \"profile\": {},\n", s(&v)?));
         }
         let datum = json!({ "origin": num3(e.datum.pos), "rot": e.datum.rot });
-        out.push_str(&format!(
-            "      \"datum\": {},\n      \"facets\": [\n",
-            s(&datum)?
-        ));
+        out.push_str(&format!("      \"datum\": {},\n      \"facets\": [\n", s(&datum)?));
         for (k, t) in e.facets.iter().enumerate() {
             let tri = json!([num3(t.a), num3(t.b), num3(t.c)]);
-            out.push_str(&format!(
-                "        {}{}\n",
-                s(&tri)?,
-                if k + 1 < e.facets.len() { "," } else { "" }
-            ));
+            out.push_str(&format!("        {}{}\n", s(&tri)?, if k + 1 < e.facets.len() { "," } else { "" }));
         }
         out.push_str("      ]\n    }");
     }
-    out.push_str(if sorted.is_empty() {
-        "]\n}\n"
-    } else {
-        "\n  ]\n}\n"
-    });
+    out.push_str(if sorted.is_empty() { "]\n}\n" } else { "\n  ]\n}\n" });
     Ok(out)
 }
 
@@ -260,17 +222,10 @@ fn read_entry(row: &Value, n: usize) -> Result<FixtureEntry, String> {
         .to_owned();
     let note = match row.get("note") {
         None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_str()
-                .ok_or_else(|| format!("fixture '{name}': the note is not text"))?
-                .to_owned(),
-        ),
+        Some(v) => Some(v.as_str().ok_or_else(|| format!("fixture '{name}': the note is not text"))?.to_owned()),
     };
-    let d = row
-        .get("datum")
-        .ok_or_else(|| format!("fixture '{name}' has no datum"))?;
-    let pos = point(d.get("origin"))
-        .ok_or_else(|| format!("fixture '{name}': the datum origin is not [x, y, z]"))?;
+    let d = row.get("datum").ok_or_else(|| format!("fixture '{name}' has no datum"))?;
+    let pos = point(d.get("origin")).ok_or_else(|| format!("fixture '{name}': the datum origin is not [x, y, z]"))?;
     let rot: Vec<f64> = d
         .get("rot")
         .and_then(Value::as_array)
@@ -291,28 +246,15 @@ fn read_entry(row: &Value, n: usize) -> Result<FixtureEntry, String> {
     let mut facets = Vec::with_capacity(rows.len().min(MAX_FACETS));
     for (k, t) in rows.iter().enumerate() {
         let tri = t.as_array().and_then(|v| match v.as_slice() {
-            [a, b, c] => Some(Triangle::new(
-                point(Some(a))?,
-                point(Some(b))?,
-                point(Some(c))?,
-            )),
+            [a, b, c] => Some(Triangle::new(point(Some(a))?, point(Some(b))?, point(Some(c))?)),
             _ => None,
         });
-        let tri = tri.ok_or_else(|| {
-            format!(
-                "fixture '{name}': facet #{} is not three [x, y, z] points",
-                k + 1
-            )
-        })?;
+        let tri = tri.ok_or_else(|| format!("fixture '{name}': facet #{} is not three [x, y, z] points", k + 1))?;
         facets.push(tri);
     }
     let step_source = match row.get("step_source") {
         None | Some(Value::Null) => None,
-        Some(v) => Some(
-            v.as_str()
-                .ok_or_else(|| format!("fixture '{name}': step_source is not text"))?
-                .to_owned(),
-        ),
+        Some(v) => Some(v.as_str().ok_or_else(|| format!("fixture '{name}': step_source is not text"))?.to_owned()),
     };
     let profile = match row.get("profile") {
         None | Some(Value::Null) => None,
@@ -321,14 +263,7 @@ fn read_entry(row: &Value, n: usize) -> Result<FixtureEntry, String> {
                 .map_err(|e| format!("fixture '{name}': invalid profile: {e}"))?,
         ),
     };
-    let entry = FixtureEntry {
-        name,
-        note,
-        datum: Location { pos, rot },
-        facets,
-        step_source,
-        profile,
-    };
+    let entry = FixtureEntry { name, note, datum: Location { pos, rot }, facets, step_source, profile };
     check_entry(&entry)?;
     Ok(entry)
 }
@@ -339,47 +274,24 @@ fn read_entry(row: &Value, n: usize) -> Result<FixtureEntry, String> {
 /// a non-finite number each refuse the whole file, naming the entry.
 /// An empty `fixtures` array is a valid (empty) library.
 pub fn parse(text: &str) -> Result<Vec<FixtureEntry>, String> {
-    let root: Value =
-        serde_json::from_str(text).map_err(|e| format!("not a fixture library (bad JSON: {e})"))?;
-    let o = root
-        .as_object()
-        .ok_or("not a fixture library: expected an object")?;
+    let root: Value = serde_json::from_str(text).map_err(|e| format!("not a fixture library (bad JSON: {e})"))?;
+    let o = root.as_object().ok_or("not a fixture library: expected an object")?;
     match o.get("format").and_then(Value::as_str) {
         Some(FORMAT) => {}
-        Some(other) => {
-            return Err(format!(
-                "not a fixture library: format is '{other}', not '{FORMAT}'"
-            ));
-        }
-        None => {
-            return Err(format!(
-                "not a fixture library: no \"format\": \"{FORMAT}\""
-            ));
-        }
+        Some(other) => return Err(format!("not a fixture library: format is '{other}', not '{FORMAT}'")),
+        None => return Err(format!("not a fixture library: no \"format\": \"{FORMAT}\"")),
     }
     match o.get("version").and_then(Value::as_u64) {
         Some(VERSION) => {}
-        Some(v) => {
-            return Err(format!(
-                "fixture library version {v} is not supported (this build reads {VERSION})"
-            ));
-        }
+        Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION})")),
         None => return Err("not a fixture library: no \"version\"".into()),
     }
     // #8342: absent, null or "mm" is mm; any other value, text or not, refuses by name.
     match o.get("units") {
         None | Some(Value::Null) => {}
         Some(Value::String(u)) if u == "mm" => {}
-        Some(Value::String(u)) => {
-            return Err(format!(
-                "fixture library units '{u}' are not supported (lengths are mm)"
-            ));
-        }
-        Some(other) => {
-            return Err(format!(
-                "fixture library units {other} are not a unit word (lengths are mm)"
-            ));
-        }
+        Some(Value::String(u)) => return Err(format!("fixture library units '{u}' are not supported (lengths are mm)")),
+        Some(other) => return Err(format!("fixture library units {other} are not a unit word (lengths are mm)")),
     }
     let rows = o
         .get("fixtures")
@@ -389,10 +301,7 @@ pub fn parse(text: &str) -> Result<Vec<FixtureEntry>, String> {
     for (i, row) in rows.iter().enumerate() {
         let entry = read_entry(row, i.saturating_add(1))?;
         if out.iter().any(|e| e.name == entry.name) {
-            return Err(format!(
-                "fixture '{}' appears twice in the library",
-                entry.name
-            ));
+            return Err(format!("fixture '{}' appears twice in the library", entry.name));
         }
         out.push(entry);
     }

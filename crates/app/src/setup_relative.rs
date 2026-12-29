@@ -36,10 +36,7 @@ use crate::setup_align::{self, compose, inverse};
 #[must_use]
 pub fn is_still(a: Location) -> bool {
     let p = a.pos;
-    p.x.abs() <= 1e-9
-        && p.y.abs() <= 1e-9
-        && p.z.abs() <= 1e-9
-        && setup_align::is_identity_rot(a.rot)
+    p.x.abs() <= 1e-9 && p.y.abs() <= 1e-9 && p.z.abs() <= 1e-9 && setup_align::is_identity_rot(a.rot)
 }
 
 /// Identity is absence: the stored form of an alignment.
@@ -51,10 +48,7 @@ pub fn normalised(a: Location) -> Option<Location> {
 /// Do two stored alignments hold the part the same way?
 #[must_use]
 pub fn same(a: Option<Location>, b: Option<Location>) -> bool {
-    is_still(compose(
-        a.unwrap_or_default(),
-        inverse(b.unwrap_or_default()),
-    ))
+    is_still(compose(a.unwrap_or_default(), inverse(b.unwrap_or_default())))
 }
 
 /// The setup a setup is placed relative to (`None`: not linked, or no
@@ -97,15 +91,11 @@ fn rigid_alignment(world: &World, name: &str) -> Result<Location, String> {
             format!("there is no setup named '{name}'")
         }
     })?;
-    let Some(a) = def.part_alignment else {
-        return Ok(Location::default());
-    };
+    let Some(a) = def.part_alignment else { return Ok(Location::default()) };
     let [x, y, z, w] = a.rot;
     let norm = (x * x + y * y + z * z + w * w).sqrt();
     if !a.pos.is_finite() || !norm.is_finite() || (norm - 1.0).abs() > 1e-9 {
-        return Err(format!(
-            "setup '{name}' holds the part at a placement that is not a rigid transform"
-        ));
+        return Err(format!("setup '{name}' holds the part at a placement that is not a rigid transform"));
     }
     Ok(a)
 }
@@ -124,9 +114,7 @@ pub fn transform_between(world: &World, from: &str, to: &str) -> Result<Location
     let a_to = rigid_alignment(world, to)?;
     let t = compose(a_to, inverse(a_from));
     if !t.pos.is_finite() || t.rot.iter().any(|v| !v.is_finite()) {
-        return Err(format!(
-            "the transform from setup '{from}' to setup '{to}' is not finite"
-        ));
+        return Err(format!("the transform from setup '{from}' to setup '{to}' is not finite"));
     }
     Ok(t)
 }
@@ -138,17 +126,12 @@ pub fn transform_between(world: &World, from: &str, to: &str) -> Result<Location
 ///
 /// # Errors
 /// `parent` is no rigid setup, or there is no part to turn.
-pub fn relative_alignment(
-    world: &World,
-    parent: &str,
-    rot: [f64; 4],
-) -> Result<Option<Location>, String> {
+pub fn relative_alignment(world: &World, parent: &str, rot: [f64; 4]) -> Result<Option<Location>, String> {
     let p = rigid_alignment(world, parent)?;
     if setup_align::is_identity_rot(rot) {
         return Ok(normalised(p));
     }
-    let c = setup_align::part_centre(world)
-        .ok_or_else(|| "there is no part to turn - import a model first".to_owned())?;
+    let c = setup_align::part_centre(world).ok_or_else(|| "there is no part to turn - import a model first".to_owned())?;
     let c_in_parent = transform_point(c, p.pos, p.rot);
     let turn = setup_align::about_centre(rot, c_in_parent).unwrap_or_default();
     Ok(normalised(compose(turn, p)))
@@ -176,15 +159,9 @@ pub fn carried(
             }
             seen.push(child.clone());
             let c_prev = setup_align::stored(world, &child);
-            let rel = compose(
-                c_prev.unwrap_or_default(),
-                inverse(p_prev.unwrap_or_default()),
-            );
+            let rel = compose(c_prev.unwrap_or_default(), inverse(p_prev.unwrap_or_default()));
             let moved = compose(rel, p_next.unwrap_or_default());
-            let c_next = normalised(Location {
-                rot: unit(moved.rot),
-                ..moved
-            });
+            let c_next = normalised(Location { rot: unit(moved.rot), ..moved });
             if !same(c_prev, c_next) {
                 out.push((child.clone(), c_prev, c_next));
             }
@@ -197,11 +174,7 @@ pub fn carried(
 /// Re-normalise a product of unit quaternions (float drift only).
 fn unit(q: [f64; 4]) -> [f64; 4] {
     let n = q.iter().map(|v| v * v).sum::<f64>().sqrt();
-    if n.is_finite() && n > 0.0 {
-        q.map(|v| v / n)
-    } else {
-        q
-    }
+    if n.is_finite() && n > 0.0 { q.map(|v| v / n) } else { q }
 }
 
 /// The plain words for how a linked setup sits against the setup it is
@@ -211,9 +184,7 @@ fn unit(q: [f64; 4]) -> [f64; 4] {
 pub fn describe(world: &World, name: &str) -> Option<String> {
     let parent = relative_to(world, name)?;
     let Ok(t) = transform_between(world, &parent, name) else {
-        return Some(format!(
-            "placed relative to {parent} (the transform cannot be read)"
-        ));
+        return Some(format!("placed relative to {parent} (the transform cannot be read)"));
     };
     if is_still(t) {
         return Some(format!("Same as {parent}"));
@@ -243,8 +214,7 @@ pub fn angles(world: &World, name: &str) -> [f64; 3] {
 /// # Errors
 /// A non-finite angle.
 pub fn rotation(deg: [f64; 3]) -> Result<[f64; 4], String> {
-    setup_align::rotation_from_angles(deg)
-        .ok_or_else(|| "the turn angles must be finite numbers".to_owned())
+    setup_align::rotation_from_angles(deg).ok_or_else(|| "the turn angles must be finite numbers".to_owned())
 }
 
 /// A point carried from one setup's frame into another's.
@@ -271,11 +241,7 @@ pub fn carry_point(world: &World, from: &str, to: &str, p: Point3) -> Result<Poi
 /// # Errors
 /// The owning setup's transform to the active one is refused (no rigid
 /// alignment) - the caller must not draw it at a guessed place.
-pub fn wcs_view_pose(
-    world: &World,
-    wcs_name: &str,
-    stored: Location,
-) -> Result<Option<Location>, String> {
+pub fn wcs_view_pose(world: &World, wcs_name: &str, stored: Location) -> Result<Option<Location>, String> {
     let Some(active) = setup::active(world) else {
         return Ok(None);
     };

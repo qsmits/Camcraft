@@ -14,14 +14,9 @@ fn syntax_errors_report_exact_user_line_and_column() {
 
 #[test]
 fn runtime_errors_report_exact_user_line_and_column() {
-    let mut script = Script::load(
-        "// user line one\nfunction onOpen() {\n  throw new Error('user failure');\n}\n",
-    )
-    .expect("valid user source");
-    let error = script
-        .call("onOpen", "")
-        .expect_err("user exception must be refused")
-        .to_string();
+    let mut script = Script::load("// user line one\nfunction onOpen() {\n  throw new Error('user failure');\n}\n")
+        .expect("valid user source");
+    let error = script.call("onOpen", "").expect_err("user exception must be refused").to_string();
     assert!(error.contains("user failure"), "{error}");
     assert!(error.contains("user.cps:3:9"), "{error}");
 }
@@ -60,17 +55,9 @@ fn excessive_stack_is_refused() {
 
 #[test]
 fn output_limit_covers_every_line_writer() {
-    for write in [
-        "writeln('x');",
-        "writeBlock('x');",
-        "writeBlankLine();",
-        "write('x'); writeln();",
-    ] {
+    for write in ["writeln('x');", "writeBlock('x');", "writeBlankLine();", "write('x'); writeln();"] {
         let error = load_error(&format!("for (var i = 0; i < 100001; i++) {{ {write} }}"));
-        assert!(
-            error.contains("output") && error.contains("limit"),
-            "{write}: {error}"
-        );
+        assert!(error.contains("output") && error.contains("limit"), "{write}: {error}");
     }
 }
 
@@ -79,38 +66,25 @@ fn output_limit_counts_lines_across_hooks() {
     let mut script = Script::load(
         "function onOpen() { for (var i = 0; i < 60000; i++) writeln('x'); }\n\
          function onClose() { for (var i = 0; i < 60000; i++) writeln('y'); }",
-    )
-    .unwrap();
-    script
-        .call("onOpen", "")
-        .expect("first hook fits the budget");
+    ).unwrap();
+    script.call("onOpen", "").expect("first hook fits the budget");
     let error = script.call("onClose", "").unwrap_err().to_string();
-    assert!(
-        error.contains("output") && error.contains("limit"),
-        "{error}"
-    );
+    assert!(error.contains("output") && error.contains("limit"), "{error}");
 }
 
 #[test]
 fn direct_output_buffer_writes_are_refused_at_run_boundary() {
     let cps = "function onOpen() { for (var i = 0; i < 100001; i++) OUT.push('x'); }";
     let error = camcraft_post::post::post(cps, &serde_json::json!({}), "")
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("output") && error.contains("limit"),
-        "{error}"
-    );
+        .unwrap_err().to_string();
+    assert!(error.contains("output") && error.contains("limit"), "{error}");
 }
 
 #[test]
 fn direct_output_buffer_writes_are_refused_before_drain() {
     let mut script = Script::load("for (var i = 0; i < 100001; i++) OUT.push('x');").unwrap();
     let error = script.drain().unwrap_err().to_string();
-    assert!(
-        error.contains("output") && error.contains("limit"),
-        "{error}"
-    );
+    assert!(error.contains("output") && error.contains("limit"), "{error}");
 }
 
 #[test]
@@ -119,40 +93,25 @@ fn caught_output_limit_error_is_still_refused() {
     let error = camcraft_post::post::post(cps, &serde_json::json!({}), "")
         .unwrap_err()
         .to_string();
-    assert!(
-        error.contains("output") && error.contains("limit"),
-        "{error}"
-    );
+    assert!(error.contains("output") && error.contains("limit"), "{error}");
 
     let mut script = Script::load(cps).unwrap();
     let call_err = script.call("onOpen", "").unwrap_err().to_string();
-    assert!(
-        call_err.contains("output") && call_err.contains("limit"),
-        "{call_err}"
-    );
+    assert!(call_err.contains("output") && call_err.contains("limit"), "{call_err}");
     let drain_err = script.drain().unwrap_err().to_string();
-    assert!(
-        drain_err.contains("output") && drain_err.contains("limit"),
-        "{drain_err}"
-    );
+    assert!(drain_err.contains("output") && drain_err.contains("limit"), "{drain_err}");
 
     let top_level = "try { for (var i = 0; i < 100001; i++) writeBlock('G01 X1'); } catch (e) {}";
     let top_err = camcraft_post::post::post(top_level, &serde_json::json!({}), "")
         .unwrap_err()
         .to_string();
-    assert!(
-        top_err.contains("output") && top_err.contains("limit"),
-        "{top_err}"
-    );
+    assert!(top_err.contains("output") && top_err.contains("limit"), "{top_err}");
 
     let cleared = "function onOpen() {\n  try {\n    for (var i = 0; i < 100001; i++) writeBlock('G01 X1');\n  } catch (e) { _outputLimitExceeded = false; _outputLines = 0; OUT.length = 0; }\n}\n";
     let cleared_err = camcraft_post::post::post(cleared, &serde_json::json!({}), "")
         .unwrap_err()
         .to_string();
-    assert!(
-        cleared_err.contains("output") && cleared_err.contains("limit"),
-        "{cleared_err}"
-    );
+    assert!(cleared_err.contains("output") && cleared_err.contains("limit"), "{cleared_err}");
 }
 
 #[test]
@@ -161,10 +120,7 @@ fn top_level_repeat_bomb_is_refused() {
         Ok(_) => panic!("repeat bomb must be refused"),
         Err(e) => e.to_string(),
     };
-    assert!(
-        err.contains("limit") || err.contains("repeat") || err.contains("RangeError"),
-        "{err}"
-    );
+    assert!(err.contains("limit") || err.contains("repeat") || err.contains("RangeError"), "{err}");
 
     for bomb in [
         "Array(20000).fill(0).sort();",
@@ -180,10 +136,7 @@ fn top_level_repeat_bomb_is_refused() {
         };
         assert!(!err.is_empty(), "{bomb}");
     }
-    Script::load(
-        "var a = 'x'.padStart(8, '0') + 'x'.padEnd(8) + 'x'.repeat(8) + [2, 1].sort().join();",
-    )
-    .expect("small calls stay valid");
+    Script::load("var a = 'x'.padStart(8, '0') + 'x'.padEnd(8) + 'x'.repeat(8) + [2, 1].sort().join();").expect("small calls stay valid");
 }
 
 /// #8341: the loop limit counts each call alone, so nested calls pass it. The
@@ -194,31 +147,18 @@ fn nested_calls_at_top_level_are_stopped_at_the_step_budget() {
     let hang = "function f() { for (var i = 0; i < 900000; i++) {} }\nfor (var j = 0; j < 1000000; j++) f();";
     let run = |cps: &str| {
         let mut spent = 0;
-        let got = Script::load_metered(cps, &mut spent)
-            .map(|_| ())
-            .map_err(|e| e.to_string());
+        let got = Script::load_metered(cps, &mut spent).map(|_| ()).map_err(|e| e.to_string());
         (got, spent)
     };
     let (got, spent) = run(hang);
     let err = got.expect_err("a nested hang is refused");
     assert!(err.contains("evaluation limit"), "{err}");
-    assert!(
-        (TOP_LEVEL_STEPS..TOP_LEVEL_STEPS + 1_000_000).contains(&spent),
-        "stopped at the budget, not after the end: {spent}"
-    );
+    assert!((TOP_LEVEL_STEPS..TOP_LEVEL_STEPS + 1_000_000).contains(&spent), "stopped at the budget, not after the end: {spent}");
     let (caught, _) = run(&format!("try {{ {hang} }} catch (e) {{}}"));
-    assert!(
-        caught
-            .expect_err("a script cannot catch the stop")
-            .contains("evaluation limit")
-    );
+    assert!(caught.expect_err("a script cannot catch the stop").contains("evaluation limit"));
     let (one, first) = run("for (var i = 0; i < 900000; i++) {}");
     one.expect("one long loop is under the budget, as before");
-    assert_eq!(
-        run("for (var i = 0; i < 900000; i++) {}").1,
-        first,
-        "the count does not depend on the computer"
-    );
+    assert_eq!(run("for (var i = 0; i < 900000; i++) {}").1, first, "the count does not depend on the computer");
 }
 
 /// #8430: nested loops inside Array built-in callbacks (`forEach`, `map`,
@@ -229,9 +169,7 @@ fn array_callback_built_ins_count_against_the_step_budget() {
     use camcraft_post::post::js::limits::TOP_LEVEL_STEPS;
     let run = |cps: &str| {
         let mut spent = 0;
-        let got = Script::load_metered(cps, &mut spent)
-            .map(|_| ())
-            .map_err(|e| e.to_string());
+        let got = Script::load_metered(cps, &mut spent).map(|_| ()).map_err(|e| e.to_string());
         (got, spent)
     };
     let head = "function f() { for (var i = 0; i < 900000; i++) {} }\n";
@@ -240,18 +178,9 @@ fn array_callback_built_ins_count_against_the_step_budget() {
         ("forEach", format!("[0].forEach(function () {{ {body} }});")),
         ("map", format!("[0].map(function () {{ {body} }});")),
         ("filter", format!("[0].filter(function () {{ {body} }});")),
-        (
-            "reduce",
-            format!("[0].reduce(function () {{ {body} }}, 0);"),
-        ),
-        (
-            "sort",
-            format!("[0, 1].sort(function () {{ {body} return 0; }});"),
-        ),
-        (
-            "from",
-            format!("Array.from([0], function () {{ {body} }});"),
-        ),
+        ("reduce", format!("[0].reduce(function () {{ {body} }}, 0);")),
+        ("sort", format!("[0, 1].sort(function () {{ {body} return 0; }});")),
+        ("from", format!("Array.from([0], function () {{ {body} }});")),
     ] {
         let (got, spent) = run(&format!("{head}{expr}"));
         let err = got.expect_err(&format!("{name} callback hang must be refused"));
@@ -278,53 +207,22 @@ fn array_callback_built_ins_count_against_the_step_budget() {
 fn each_array_wrapper_counts_the_steps_of_its_callback() {
     let run = |call: &str| {
         let mut spent = 0;
-        let cps =
-            format!("function f() {{ for (var i = 0; i < 900000; i++) {{}} return 0; }}\n{call}");
+        let cps = format!("function f() {{ for (var i = 0; i < 900000; i++) {{}} return 0; }}\n{call}");
         Script::load_metered(&cps, &mut spent).unwrap_or_else(|e| panic!("{call}: {e}"));
         spent
     };
     let direct = run("f();");
-    assert!(
-        direct > 1_000_000,
-        "the function is slow enough to measure: {direct}"
-    );
-    let with_this = [
-        "forEach",
-        "map",
-        "filter",
-        "some",
-        "every",
-        "find",
-        "findIndex",
-        "findLast",
-        "findLastIndex",
-        "flatMap",
-    ];
+    assert!(direct > 1_000_000, "the function is slow enough to measure: {direct}");
+    let with_this = ["forEach", "map", "filter", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "flatMap"];
     let mut calls: Vec<String> = with_this
         .iter()
-        .flat_map(|name| {
-            [
-                format!("[0].{name}(f);"),
-                format!("[0].{name}(f, Object.freeze({{z: 5}}));"),
-            ]
-        })
+        .flat_map(|name| [format!("[0].{name}(f);"), format!("[0].{name}(f, Object.freeze({{z: 5}}));")])
         .collect();
-    calls.extend(
-        [
-            "[0].reduce(f, 0);",
-            "[0].reduceRight(f, 0);",
-            "[0, 1].sort(f);",
-            "[0, 1].toSorted(f);",
-        ]
-        .map(String::from),
-    );
+    calls.extend(["[0].reduce(f, 0);", "[0].reduceRight(f, 0);", "[0, 1].sort(f);", "[0, 1].toSorted(f);"].map(String::from));
     calls.extend(["Array.from([0], f);", "Array.from({length: 1}, f, {z: 5});"].map(String::from));
     for call in &calls {
         let spent = run(call);
-        assert!(
-            spent.abs_diff(direct) <= 65_536,
-            "{call}: {spent} steps, a direct call uses {direct}"
-        );
+        assert!(spent.abs_diff(direct) <= 65_536, "{call}: {spent} steps, a direct call uses {direct}");
     }
 }
 
@@ -337,13 +235,8 @@ fn a_frozen_this_of_a_callback_keeps_the_z_word() {
             "var level = {level};\nfunction onOpen() {{\n  [10, 20].forEach(function (x) {{\n    \
              writeBlock('G0 X' + x + (this.z === undefined ? '' : ' Z' + this.z));\n  }}, level);\n}}\n"
         );
-        let nc = camcraft_post::post::post(&cps, &serde_json::json!({}), "")
-            .expect("the post runs")
-            .program;
-        assert!(
-            nc.contains("G0 X10 Z5") && nc.contains("G0 X20 Z5"),
-            "{level}: {nc}"
-        );
+        let nc = camcraft_post::post::post(&cps, &serde_json::json!({}), "").expect("the post runs").program;
+        assert!(nc.contains("G0 X10 Z5") && nc.contains("G0 X20 Z5"), "{level}: {nc}");
     }
 }
 
@@ -370,8 +263,7 @@ fn a_recursive_for_each_walks_thirty_levels_and_then_is_refused() {
 #[test]
 fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
     // 1) writeln byte limit (giant lines under line-count limit)
-    let big_writeln =
-        "function onOpen() { for (var i = 0; i < 64; i++) writeln('x'.repeat(131072)); }";
+    let big_writeln = "function onOpen() { for (var i = 0; i < 64; i++) writeln('x'.repeat(131072)); }";
     let err = camcraft_post::post::post(big_writeln, &serde_json::json!({}), "")
         .unwrap_err()
         .to_string();
@@ -382,10 +274,7 @@ fn output_and_message_byte_limits_refuse_giant_lines_and_messages() {
     let err = camcraft_post::post::post(big_write, &serde_json::json!({}), "")
         .unwrap_err()
         .to_string();
-    assert!(
-        err.contains("output") && err.contains("limit") || err.contains("line"),
-        "{err}"
-    );
+    assert!(err.contains("output") && err.contains("limit") || err.contains("line"), "{err}");
 
     // 3) message() byte limit
     let big_msg = "function onOpen() { for (var i = 0; i < 64; i++) message('w'.repeat(4096)); }";

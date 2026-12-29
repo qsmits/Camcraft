@@ -40,21 +40,13 @@ pub(super) fn write_plate(dir: &std::path::Path) -> String {
 fn a_pause_entry_that_names_a_missing_setup_does_not_post() {
     let dir = tmp_dir("missing-setup-entry-pause");
     let mut c = job(&dir);
-    let entry = c.ok(
-        "add_program_entry",
-        json!({ "action": "program-stop", "after": "Finish" }),
-    );
+    let entry = c.ok("add_program_entry", json!({ "action": "program-stop", "after": "Finish" }));
     let key = entry["entry"].as_str().expect("the entry key").to_owned();
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, &key)["entry"]["setup"] = json!("Gone");
     match open_and_post(&dir, &doc) {
         Err(why) => {
-            assert!(
-                why.contains(&format!(
-                    "{key}: its setup \"Gone\" is not in this document"
-                )),
-                "{why}"
-            );
+            assert!(why.contains(&format!("{key}: its setup \"Gone\" is not in this document")), "{why}");
             assert!(!why.contains('\n'), "one line: {why}");
         }
         Ok((lo, hi, _)) => panic!("it posted at Z {lo} to {hi}"),
@@ -67,21 +59,13 @@ fn a_pause_entry_that_names_a_missing_setup_does_not_post() {
 fn a_home_entry_that_names_a_missing_setup_does_not_post() {
     let dir = tmp_dir("missing-setup-entry-home");
     let mut c = job(&dir);
-    let entry = c.ok(
-        "add_program_entry",
-        json!({ "action": "go-home", "after": "Finish" }),
-    );
+    let entry = c.ok("add_program_entry", json!({ "action": "go-home", "after": "Finish" }));
     let key = entry["entry"].as_str().expect("the entry key").to_owned();
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, &key)["entry"]["setup"] = json!("Gone");
     match open_and_post(&dir, &doc) {
         Err(why) => {
-            assert!(
-                why.contains(&format!(
-                    "{key}: its setup \"Gone\" is not in this document"
-                )),
-                "{why}"
-            );
+            assert!(why.contains(&format!("{key}: its setup \"Gone\" is not in this document")), "{why}");
             assert!(!why.contains('\n'), "one line: {why}");
         }
         Ok((lo, hi, _)) => panic!("it posted at Z {lo} to {hi}"),
@@ -94,28 +78,17 @@ fn a_home_entry_that_names_a_missing_setup_does_not_post() {
 fn a_pattern_folder_that_names_a_missing_setup_is_refused_by_name() {
     let dir = tmp_dir("missing-setup-folder");
     let mut c = job(&dir);
-    let folder = c.ok(
-        "create_pattern_folder",
-        json!({
-            "pattern": { "type": "linear", "dir": [1.0, 0.0], "count": 2, "spacing": 10.0 },
-            "members": ["Finish"]
-        }),
-    );
+    let folder = c.ok("create_pattern_folder", json!({
+        "pattern": { "type": "linear", "dir": [1.0, 0.0], "count": 2, "spacing": 10.0 },
+        "members": ["Finish"]
+    }));
     let key = folder["key"].as_str().expect("the folder key").to_owned();
-    let name = folder["name"]
-        .as_str()
-        .expect("the folder label")
-        .to_owned();
+    let name = folder["name"].as_str().expect("the folder label").to_owned();
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, &key)["pattern"]["setup"] = json!("Gone");
     match open_and_post(&dir, &doc) {
         Err(why) => {
-            assert!(
-                why.contains(&format!(
-                    "{name}: its setup \"Gone\" is not in this document"
-                )),
-                "{why}"
-            );
+            assert!(why.contains(&format!("{name}: its setup \"Gone\" is not in this document")), "{why}");
             assert!(!why.contains('\n'), "one line: {why}");
         }
         Ok((lo, hi, _)) => panic!("it posted at Z {lo} to {hi}"),
@@ -133,10 +106,7 @@ fn a_profile_that_names_a_missing_setup_holds_the_post() {
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, "plate")["sketch"]["setup"] = json!("Gone");
     match open_and_post(&dir, &doc) {
-        Err(why) => assert!(
-            why.contains("plate: its setup \"Gone\" is not in this document"),
-            "{why}"
-        ),
+        Err(why) => assert!(why.contains("plate: its setup \"Gone\" is not in this document"), "{why}"),
         Ok((lo, hi, _)) => panic!("it posted at Z {lo} to {hi} with a profile of no setup"),
     }
 }
@@ -152,23 +122,14 @@ fn generation_refuses_an_operation_that_cuts_a_profile_of_a_missing_setup() {
     // A 2D Pocket cuts with a flat end mill or a bull-nose; the job's ball
     // is neither. The catalog tool is the one the refusal itself names.
     c.ok("add_tool", json!({ "catalog": "EM-0600-4FL" }));
-    c.ok(
-        "add_operation",
-        json!({ "kind": "2D Pocket", "tool": "EM-0600-4FL", "source": "plate", "name": "Cut" }),
-    );
+    c.ok("add_operation", json!({ "kind": "2D Pocket", "tool": "EM-0600-4FL", "source": "plate", "name": "Cut" }));
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, "plate")["sketch"]["setup"] = json!("Gone");
     let edited = write(&dir, "edited.camproj", &doc);
     let world = new_world();
     project::load(&world, &edited).expect("the whole file opens");
-    let Err(why) = StagedGeneration::new(&world, "Cut") else {
-        panic!("it staged in the frame of no setup")
-    };
-    assert!(
-        why.to_string()
-            .contains("plate: its setup \"Gone\" is not in this document"),
-        "{why}"
-    );
+    let Err(why) = StagedGeneration::new(&world, "Cut") else { panic!("it staged in the frame of no setup") };
+    assert!(why.to_string().contains("plate: its setup \"Gone\" is not in this document"), "{why}");
     let report = posting::verification_report(&world);
     let found = report
         .problems
@@ -184,19 +145,13 @@ fn generation_refuses_an_operation_that_cuts_a_profile_of_a_missing_setup() {
 fn an_entry_with_records_in_its_setup_name_is_refused_in_one_line() {
     let dir = tmp_dir("missing-setup-entry-records");
     let mut c = job(&dir);
-    let entry = c.ok(
-        "add_program_entry",
-        json!({ "action": "optional-stop", "after": "Finish" }),
-    );
+    let entry = c.ok("add_program_entry", json!({ "action": "optional-stop", "after": "Finish" }));
     let key = entry["entry"].as_str().expect("the entry key").to_owned();
     let mut doc = saved(&mut c, &dir);
     row(&mut doc, &key)["entry"]["setup"] = json!(RECORDS);
     match open_and_post(&dir, &doc) {
         Err(why) => {
-            assert!(
-                why.contains(&key) && why.contains("has a control character"),
-                "{why}"
-            );
+            assert!(why.contains(&key) && why.contains("has a control character"), "{why}");
             assert!(!why.contains('\n'), "one line: {why}");
         }
         Ok((lo, hi, _)) => panic!("it posted at Z {lo} to {hi}"),
@@ -209,10 +164,7 @@ fn an_entry_with_records_in_its_setup_name_is_refused_in_one_line() {
 fn a_gone_setup_that_owns_a_work_offset_still_refuses_an_entry() {
     let dir = tmp_dir("missing-setup-entry-wcs");
     let mut c = job(&dir);
-    let entry = c.ok(
-        "add_program_entry",
-        json!({ "action": "program-stop", "after": "Finish" }),
-    );
+    let entry = c.ok("add_program_entry", json!({ "action": "program-stop", "after": "Finish" }));
     let key = entry["entry"].as_str().expect("the entry key").to_owned();
     // The post reads the toolpaths: without them the refusal is "no
     // toolpath yet", not the entry's missing setup.
@@ -223,18 +175,9 @@ fn a_gone_setup_that_owns_a_work_offset_still_refuses_an_entry() {
     project::load(&world, &path).expect("the whole file opens");
     let e = model::find_by_name(&world, &key).expect("the entry");
     let entry = camcraft_app::program_entry::entry_of(&world, &e).expect("an entry");
-    e.entity_view(&world).set(ProgramEntry {
-        setup: Some("Gone".into()),
-        ..entry
-    });
+    e.entity_view(&world).set(ProgramEntry { setup: Some("Gone".into()), ..entry });
     let wcs = model::spawn(&world, "Gone/WCS");
     wcs.entity_view(&world).add(schema::Wcs);
-    let why =
-        posting::post_setup(&world, &dir.join("out.nc")).expect_err("the entry names a gone setup");
-    assert!(
-        why.contains(&format!(
-            "{key}: its setup \"Gone\" is not in this document"
-        )),
-        "{why}"
-    );
+    let why = posting::post_setup(&world, &dir.join("out.nc")).expect_err("the entry names a gone setup");
+    assert!(why.contains(&format!("{key}: its setup \"Gone\" is not in this document")), "{why}");
 }

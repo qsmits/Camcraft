@@ -6,9 +6,7 @@
 //! Provenance: our own dialog state over our own accessory commands.
 
 use camcraft_app::accessory::{self, Accessory};
-use camcraft_app::commands::{
-    AccessoryPlacement, InsertAccessory, SetAccessory, from_euler_degrees,
-};
+use camcraft_app::commands::{AccessoryPlacement, InsertAccessory, SetAccessory, from_euler_degrees};
 use camcraft_app::fixture;
 use camcraft_app::geometry::Point3;
 use camcraft_app::model;
@@ -45,10 +43,7 @@ pub struct AccessoryDraft {
 /// Why `kind` cannot be opened: no built-in accessory of that name. The
 /// words the MCP `add_accessory` tool refuses with (#7002).
 fn no_builtin_accessory(kind: &str) -> String {
-    format!(
-        "no built-in accessory '{kind}' (one of {})",
-        accessory::KINDS.join(", ")
-    )
+    format!("no built-in accessory '{kind}' (one of {})", accessory::KINDS.join(", "))
 }
 
 impl AccessoryDraft {
@@ -71,9 +66,7 @@ impl AccessoryDraft {
     /// inside grip never is: the stock's box does not give its bore.
     #[must_use]
     pub fn fits_stock(&self) -> bool {
-        self.on_stock
-            && accessory::chuck::is_chuck(&self.params)
-            && self.params.grip() != Some(accessory::chuck::Grip::Inside)
+        self.on_stock && accessory::chuck::is_chuck(&self.params) && self.params.grip() != Some(accessory::chuck::Grip::Inside)
     }
 
     /// Where the Place button puts it, refused by name when the yaw is not a
@@ -83,10 +76,9 @@ impl AccessoryDraft {
     /// nothing.
     pub fn placement(&self) -> Result<AccessoryPlacement, String> {
         Ok(match (&self.params, &self.in_vise) {
-            (Accessory::Parallels { .. }, Some(vise)) => AccessoryPlacement::UnderStockInVise {
-                vise: vise.clone(),
-                above: self.above,
-            },
+            (Accessory::Parallels { .. }, Some(vise)) => {
+                AccessoryPlacement::UnderStockInVise { vise: vise.clone(), above: self.above }
+            }
             _ if self.fits_stock() => AccessoryPlacement::OnStock,
             _ => AccessoryPlacement::At(Location {
                 pos: Point3::new(self.pos[0], self.pos[1], self.pos[2]),
@@ -121,10 +113,7 @@ impl State {
         let declared = (!setup.is_empty()).then_some(setup.as_str());
         let vises: Vec<String> = fixture::tagged(&self.world, declared)
             .into_iter()
-            .filter(|(_, e)| {
-                fixture::def_of(&self.world, e).is_some_and(|d| d.vise.is_some())
-                    && camcraft_app::vise_print::built_in(&self.world, e)
-            })
+            .filter(|(_, e)| fixture::def_of(&self.world, e).is_some_and(|d| d.vise.is_some()) && camcraft_app::vise_print::built_in(&self.world, e))
             .map(|(n, _)| n)
             .collect();
         let Some(params) = Accessory::default_of(kind) else {
@@ -152,12 +141,7 @@ impl State {
 
     /// `CommandKind::InsertAccessory`: one `InsertAccessory`. Closes the
     /// dialog on success; a refusal is named in it and in the status.
-    pub(super) fn insert_accessory(
-        &mut self,
-        setup: Option<String>,
-        params: &Accessory,
-        placement: AccessoryPlacement,
-    ) {
+    pub(super) fn insert_accessory(&mut self, setup: Option<String>, params: &Accessory, placement: AccessoryPlacement) {
         match InsertAccessory::new(&self.world, params, setup.as_deref(), placement) {
             Ok(command) => {
                 let name = command.name().to_owned();
@@ -196,15 +180,9 @@ impl State {
         let d = self
             .accessory_sizes
             .entry(name.to_owned())
-            .or_insert_with(|| AccessorySizeDraft {
-                live: live.clone(),
-                value: live.clone(),
-            });
+            .or_insert_with(|| AccessorySizeDraft { live: live.clone(), value: live.clone() });
         if &d.live != live {
-            *d = AccessorySizeDraft {
-                live: live.clone(),
-                value: live.clone(),
-            };
+            *d = AccessorySizeDraft { live: live.clone(), value: live.clone() };
         }
         &mut d.value
     }
@@ -234,15 +212,8 @@ mod tests {
     fn the_round_tick_reads_the_stock_that_the_setup_takes_over() {
         use camcraft_app::commands::{ActivateSetup, CreateSetup, SetSetupStockSource};
         use camcraft_app::setup_stock::StockSource;
-        let bar = StockShape::Cylinder {
-            diameter: 60.0,
-            height: 20.0,
-        };
-        let plate = StockShape::Box {
-            dx: 90.0,
-            dy: 40.0,
-            dz: 20.0,
-        };
+        let bar = StockShape::Cylinder { diameter: 60.0, height: 20.0 };
+        let plate = StockShape::Box { dx: 90.0, dy: 40.0, dz: 20.0 };
         for (first, then, source, round) in [
             (&plate, &bar, StockSource::FromPrevious, true),
             (&bar, &plate, StockSource::FromPrevious, false),
@@ -251,34 +222,17 @@ mod tests {
             let mut st = State::new();
             let w = &st.world;
             let h = &mut st.history;
-            h.execute(
-                w,
-                SetStock::new(w, first.clone(), Location::default()).expect("stock"),
-            );
-            h.execute(
-                w,
-                CreateSetup::new(w, Some("Setup1"), None).expect("Setup1"),
-            );
-            h.execute(
-                w,
-                CreateSetup::new(w, Some("Setup2"), Some("Setup1")).expect("Setup2"),
-            );
+            h.execute(w, SetStock::new(w, first.clone(), Location::default()).expect("stock"));
+            h.execute(w, CreateSetup::new(w, Some("Setup1"), None).expect("Setup1"));
+            h.execute(w, CreateSetup::new(w, Some("Setup2"), Some("Setup1")).expect("Setup2"));
             // A copy starts from its own stock until the user says otherwise.
             if source == StockSource::FromPrevious {
-                h.execute(
-                    w,
-                    SetSetupStockSource::new(w, "Setup2", source).expect("source"),
-                );
+                h.execute(w, SetSetupStockSource::new(w, "Setup2", source).expect("source"));
             }
             h.execute(w, ActivateSetup::new(w, Some("Setup1")).expect("activate"));
-            h.execute(
-                w,
-                SetStock::new(w, then.clone(), Location::default()).expect("changed"),
-            );
+            h.execute(w, SetStock::new(w, then.clone(), Location::default()).expect("changed"));
             st.open_accessory_dialog("Setup2".into());
-            let Some(FixtureLibDialog::Accessory(d)) = st.fixture_lib.as_ref() else {
-                panic!("open")
-            };
+            let Some(FixtureLibDialog::Accessory(d)) = st.fixture_lib.as_ref() else { panic!("open") };
             assert_eq!(d.on_stock, round, "{first:?}, then {then:?}, {source:?}");
         }
     }

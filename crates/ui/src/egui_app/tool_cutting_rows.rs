@@ -10,16 +10,14 @@
 use egui::Ui;
 
 use camcraft_app::tool_cutting_rows::{CuttingRow, material_label, row_keys};
-use camcraft_app::tools::ToolKind;
 use camcraft_app::tools::WorkMaterial;
-use camcraft_app::units::Unit;
+use camcraft_app::tools::ToolKind;
 use camcraft_app::waterjet_tools::{PierceMethod, WaterjetCutData};
+use camcraft_app::units::Unit;
 
 use crate::state::ToolUi;
 
-use super::fields::{
-    combo, named, num_feed_named, num_feed_row, num_named, num_plain_named, num_row, search_combo,
-};
+use super::fields::{combo, named, search_combo, num_feed_named, num_feed_row, num_named, num_plain_named, num_row};
 use super::layout::{button_enabled, prop_row, small_button};
 
 /// Append a row for the first material the table does not name yet,
@@ -30,28 +28,15 @@ pub(super) fn add_row(t: &mut ToolUi) -> bool {
     if t.tool_kind() == ToolKind::Waterjet {
         // Zero thickness deliberately needs the user's value before Apply succeeds.
         t.cutting.push(CuttingRow {
-            material: Some(WorkMaterial::ALL[0]),
-            rpm: 0.0,
-            feed: t.feed,
-            stepdown: None,
-            stepover: None,
-            plasma: None,
+            material: Some(WorkMaterial::ALL[0]), rpm: 0.0, feed: t.feed, stepdown: None, stepover: None, plasma: None,
             waterjet: Some(WaterjetCutData {
-                thickness: 0.0,
-                kerf: t.diameter,
-                pierce_time: 0.0,
-                abrasive_delay: 0.0,
-                re_pierce_time: 0.0,
-                pierce_method: PierceMethod::Stationary,
+                thickness: 0.0, kerf: t.diameter, pierce_time: 0.0,
+                abrasive_delay: 0.0, re_pierce_time: 0.0, pierce_method: PierceMethod::Stationary,
             }),
         });
         return true;
     }
-    let Some(m) = WorkMaterial::ALL.into_iter().find(|m| {
-        !t.cutting
-            .iter()
-            .any(|r| r.material == Some(*m) && !r.is_recipe())
-    }) else {
+    let Some(m) = WorkMaterial::ALL.into_iter().find(|m| !t.cutting.iter().any(|r| r.material == Some(*m) && !r.is_recipe())) else {
         return false;
     };
     t.cutting.push(CuttingRow::plain(Some(m), t.rpm, t.feed));
@@ -91,13 +76,7 @@ pub(super) struct Extra<'a> {
 }
 
 /// [`cutting_rows`], with the `extra` cells on each speed-and-feed row.
-pub(super) fn cutting_rows_with(
-    ui: &mut Ui,
-    t: &mut ToolUi,
-    u: Unit,
-    torch: bool,
-    extra: Option<&Extra<'_>>,
-) {
+pub(super) fn cutting_rows_with(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: bool, extra: Option<&Extra<'_>>) {
     let waterjet = t.tool_kind() == ToolKind::Waterjet;
     // #2014: no nested header here. The grid's "Cutting data" group
     // header is the one header for these rows. `main`'s plasma recipe PR
@@ -131,11 +110,9 @@ pub(super) fn cutting_rows_with(
         return;
     }
     let full = !waterjet
-        && WorkMaterial::ALL.iter().all(|m| {
-            t.cutting
-                .iter()
-                .any(|r| r.material == Some(*m) && !r.is_recipe())
-        });
+        && WorkMaterial::ALL
+            .iter()
+            .all(|m| t.cutting.iter().any(|r| r.material == Some(*m) && !r.is_recipe()));
     if button_enabled(ui, !full, "Add material row")
         .on_hover_text(if waterjet { "Add a recipe, then enter its material, thickness and pierce values" } else { "a row for the next material, starting from the rpm and feed above; the setup stock's material (else the document's) picks its row, else Unknown" })
         .clicked()
@@ -145,18 +122,11 @@ pub(super) fn cutting_rows_with(
 }
 
 /// The speed-and-feed table; the index of a row to remove, if clicked.
-fn table(
-    ui: &mut Ui,
-    t: &mut ToolUi,
-    u: Unit,
-    torch: bool,
-    extra: Option<&Extra<'_>>,
-) -> Option<usize> {
+fn table(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: bool, extra: Option<&Extra<'_>>) -> Option<usize> {
     // #2015: a tool whose Unknown row is derived from its own rpm / feed
     // shows it from the draft's numbers; edited, it is stored.
     let derived = CuttingRow::plain(None, t.rpm, t.feed);
-    let shown =
-        t.tool_kind() != ToolKind::Electrode && !t.cutting.iter().any(CuttingRow::is_unknown);
+    let shown = t.tool_kind() != ToolKind::Electrode && !t.cutting.iter().any(CuttingRow::is_unknown);
     if shown {
         t.cutting.insert(0, derived);
     }
@@ -168,13 +138,7 @@ fn table(
     remove
 }
 
-fn table_rows(
-    ui: &mut Ui,
-    t: &mut ToolUi,
-    u: Unit,
-    torch: bool,
-    extra: Option<&Extra<'_>>,
-) -> Option<usize> {
+fn table_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit, torch: bool, extra: Option<&Extra<'_>>) -> Option<usize> {
     let keys = row_keys();
     let labels: Vec<&str> = keys.iter().skip(1).map(|m| material_label(*m)).collect();
     let mut remove = None;
@@ -258,25 +222,16 @@ fn waterjet_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit) -> Option<usize> {
     let mut remove = None;
     for (i, row) in t.cutting.iter_mut().enumerate() {
         ui.push_id(("tool_cutting_row", i), |ui| {
-            let before = row
-                .material
-                .and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m))
-                .map_or(0, |i| i + 1);
+            let before = row.material.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).map_or(0, |i| i + 1);
             let mut idx = before;
             prop_row(ui, "Material", |ui| {
                 search_combo(ui, "material", &mut idx, &labels);
-                if small_button(ui, "Remove")
-                    .on_hover_text("drop this material's row")
-                    .clicked()
-                {
+                if small_button(ui, "Remove").on_hover_text("drop this material's row").clicked() {
                     remove = Some(i);
                 }
             });
             if idx != before {
-                row.material = idx
-                    .checked_sub(1)
-                    .and_then(|i| WorkMaterial::ALL.get(i))
-                    .copied();
+                row.material = idx.checked_sub(1).and_then(|i| WorkMaterial::ALL.get(i)).copied();
             }
             // The feed keeps the feed-rate widget: suffix `mm/min` or
             // `in/min`, feed precision, and the unit lens. A length row
@@ -285,38 +240,16 @@ fn waterjet_rows(ui: &mut Ui, t: &mut ToolUi, u: Unit) -> Option<usize> {
             if let Some(w) = &mut row.waterjet {
                 prop_row(ui, "Plate thickness", |ui| num_row(ui, u, &mut w.thickness));
                 prop_row(ui, "Kerf width", |ui| num_row(ui, u, &mut w.kerf));
-                prop_row(ui, "Pierce time (s)", |ui| {
-                    super::fields::num_plain_row(ui, &mut w.pierce_time)
-                });
-                prop_row(ui, "Abrasive delay (s)", |ui| {
-                    super::fields::num_plain_row(ui, &mut w.abrasive_delay)
-                });
-                prop_row(ui, "Re-pierce time (s)", |ui| {
-                    super::fields::num_plain_row(ui, &mut w.re_pierce_time)
-                });
-                let methods = [
-                    PierceMethod::Stationary,
-                    PierceMethod::Dynamic,
-                    PierceMethod::Wiggle,
-                ];
-                let before = methods
-                    .iter()
-                    .position(|m| *m == w.pierce_method)
-                    .unwrap_or(0);
+                prop_row(ui, "Pierce time (s)", |ui| super::fields::num_plain_row(ui, &mut w.pierce_time));
+                prop_row(ui, "Abrasive delay (s)", |ui| super::fields::num_plain_row(ui, &mut w.abrasive_delay));
+                prop_row(ui, "Re-pierce time (s)", |ui| super::fields::num_plain_row(ui, &mut w.re_pierce_time));
+                let methods = [PierceMethod::Stationary, PierceMethod::Dynamic, PierceMethod::Wiggle];
+                let before = methods.iter().position(|m| *m == w.pierce_method).unwrap_or(0);
                 let mut method = before;
                 prop_row(ui, "Pierce method", |ui| {
-                    combo(
-                        ui,
-                        "pierce_method",
-                        &mut method,
-                        &["Stationary", "Dynamic", "Wiggle"],
-                    )
+                    combo(ui, "pierce_method", &mut method, &["Stationary", "Dynamic", "Wiggle"])
                 });
-                if method != before
-                    && let Some(m) = methods.get(method)
-                {
-                    w.pierce_method = *m;
-                }
+                if method != before && let Some(m) = methods.get(method) { w.pierce_method = *m; }
             }
         });
     }

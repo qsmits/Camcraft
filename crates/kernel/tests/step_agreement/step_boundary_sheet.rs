@@ -25,19 +25,13 @@ use solidcore::kernel::CancelToken;
 use solidcore_ops::record_check::{Problem, Record, agreement};
 use solidcore_record::brep::{Brep, Curve2, Loop, Surface};
 
-const FIXTURES: [&str; 3] = [
-    "twisted_flank.step",
-    "spline_revolved.step",
-    "fillet_corner.step",
-];
+const FIXTURES: [&str; 3] = ["twisted_flank.step", "spline_revolved.step", "fillet_corner.step"];
 
 /// Lift points per edge use, ends included.
 const DENSE: usize = 33;
 
 fn records(file: &str) -> Vec<Brep> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(file);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(file);
     let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{file}: {e}"));
     let import = import_step(&mut SolidcoreKernel::default(), &bytes, &CancelToken::new())
         .unwrap_or_else(|e| panic!("{file} reads: {e}"));
@@ -49,43 +43,24 @@ fn records(file: &str) -> Vec<Brep> {
 fn every_boundary_use_of_a_read_flank_lifts_onto_its_own_edge() {
     for file in FIXTURES {
         for record in records(file) {
-            assert_eq!(
-                agreement(&record),
-                Ok(()),
-                "{file}: the record check passes"
-            );
+            assert_eq!(agreement(&record), Ok(()), "{file}: the record check passes");
             let mut uses = 0;
             for (fi, face) in record.faces.iter().enumerate() {
-                let s = solidcore_convert::surface(face.parameters())
-                    .unwrap_or_else(|e| panic!("{file} face {fi}: {e}"));
+                let s = solidcore_convert::surface(face.parameters()).unwrap_or_else(|e| panic!("{file} face {fi}: {e}"));
                 let on = SurfaceEval::new(&s).unwrap_or_else(|e| panic!("{file} face {fi}: {e}"));
                 for l in &face.loops {
                     let Loop::Edges { edges } = l else { continue };
                     for u in edges {
                         let edge = &record.edges[u.edge as usize];
-                        let c = solidcore_convert::curve(edge.parameters())
-                            .unwrap_or_else(|e| panic!("{file}: {e}"));
+                        let c = solidcore_convert::curve(edge.parameters()).unwrap_or_else(|e| panic!("{file}: {e}"));
                         let curve = CurveEval::new(&c).unwrap_or_else(|e| panic!("{file}: {e}"));
                         let [t0, t1] = edge.interval;
                         for i in 0..DENSE {
-                            let t = if i + 1 == DENSE {
-                                t1
-                            } else {
-                                t0 + (t1 - t0) * (i as f64 / (DENSE - 1) as f64)
-                            };
-                            let q =
-                                solidcore_ops::pcurve::eval(&u.pcurve, t).unwrap_or_else(|| {
-                                    panic!(
-                                        "{file} face {fi} edge {}: no pcurve point at {t}",
-                                        u.edge
-                                    )
-                                });
-                            let lifted = on.point(q).unwrap_or_else(|| {
-                                panic!("{file} face {fi}: no surface point at {q:?}")
-                            });
-                            let p = curve.point(t).unwrap_or_else(|| {
-                                panic!("{file} edge {}: no point at {t}", u.edge)
-                            });
+                            let t = if i + 1 == DENSE { t1 } else { t0 + (t1 - t0) * (i as f64 / (DENSE - 1) as f64) };
+                            let q = solidcore_ops::pcurve::eval(&u.pcurve, t)
+                                .unwrap_or_else(|| panic!("{file} face {fi} edge {}: no pcurve point at {t}", u.edge));
+                            let lifted = on.point(q).unwrap_or_else(|| panic!("{file} face {fi}: no surface point at {q:?}"));
+                            let p = curve.point(t).unwrap_or_else(|| panic!("{file} edge {}: no point at {t}", u.edge));
                             let gap = lifted.distance(p);
                             assert!(
                                 gap <= edge.tolerance + 1e-9,
@@ -112,10 +87,7 @@ fn moved(pc: &Curve2, d: [f64; 2]) -> Curve2 {
         },
         Curve2::RationalSpline { knots, homogeneous } => Curve2::RationalSpline {
             knots: knots.clone(),
-            homogeneous: homogeneous
-                .iter()
-                .map(|p| [p[0] + d[0] * p[2], p[1] + d[1] * p[2], p[2]])
-                .collect(),
+            homogeneous: homogeneous.iter().map(|p| [p[0] + d[0] * p[2], p[1] + d[1] * p[2], p[2]]).collect(),
         },
     }
 }
@@ -124,10 +96,7 @@ fn moved(pc: &Curve2, d: [f64; 2]) -> Curve2 {
 fn span(pc: &Curve2) -> [[f64; 2]; 2] {
     let pts: Vec<[f64; 2]> = match pc {
         Curve2::Spline { points, .. } => points.clone(),
-        Curve2::RationalSpline { homogeneous, .. } => homogeneous
-            .iter()
-            .map(|p| [p[0] / p[2], p[1] / p[2]])
-            .collect(),
+        Curve2::RationalSpline { homogeneous, .. } => homogeneous.iter().map(|p| [p[0] / p[2], p[1] / p[2]]).collect(),
     };
     [0, 1].map(|k| {
         let lo = pts.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min);
@@ -142,15 +111,10 @@ fn a_pcurve_moved_to_another_sheet_is_refused_by_the_record_check() {
     for file in ["twisted_flank.step", "spline_revolved.step"] {
         for record in records(file) {
             for (fi, face) in record.faces.iter().enumerate() {
-                if matches!(
-                    face.surface,
-                    Surface::Plane { .. } | Surface::PlaneThrough { .. }
-                ) {
+                if matches!(face.surface, Surface::Plane { .. } | Surface::PlaneThrough { .. }) {
                     continue;
                 }
-                let Some(Loop::Edges { edges }) = face.loops.first() else {
-                    continue;
-                };
+                let Some(Loop::Edges { edges }) = face.loops.first() else { continue };
                 let Some(first) = edges.first() else { continue };
                 // Along the axis the pcurve spans least, a quarter of the
                 // face's box toward the box's middle: still inside the box,
@@ -170,38 +134,23 @@ fn a_pcurve_moved_to_another_sheet_is_refused_by_the_record_check() {
                     face.domain
                 );
                 let mut bad = record.clone();
-                let Loop::Edges { edges } = &mut bad.faces[fi].loops[0] else {
-                    unreachable!()
-                };
+                let Loop::Edges { edges } = &mut bad.faces[fi].loops[0] else { unreachable!() };
                 edges[0].pcurve = shifted;
-                let err = agreement(&bad)
-                    .expect_err("a pcurve on another part of its surface must be refused");
+                let err = agreement(&bad).expect_err("a pcurve on another part of its surface must be refused");
                 assert!(
                     matches!(err.record, Record::Use { face, r#loop: 0, position: 0 } if face as usize == fi),
                     "{file} face {fi}: the moved use is named: {err}"
                 );
                 match &err.problem {
-                    Problem::Off {
-                        what,
-                        gap,
-                        tolerance,
-                    } => {
-                        assert!(
-                            what.ends_with("lifts off its edge's curve"),
-                            "{file} face {fi}: {err}"
-                        );
+                    Problem::Off { what, gap, tolerance } => {
+                        assert!(what.ends_with("lifts off its edge's curve"), "{file} face {fi}: {err}");
                         assert!(gap > tolerance, "{file} face {fi}: {err}");
                     }
-                    other => {
-                        panic!("{file} face {fi}: the lift-off check refuses it, not {other:?}")
-                    }
+                    other => panic!("{file} face {fi}: the lift-off check refuses it, not {other:?}"),
                 }
                 edited += 1;
             }
         }
     }
-    assert!(
-        edited >= 2,
-        "a flank and a revolved wall were edited: {edited}"
-    );
+    assert!(edited >= 2, "a flank and a revolved wall were edited: {edited}");
 }

@@ -31,18 +31,9 @@ pub(super) const ON_CIRCLE: f64 = 1e-6;
 /// Any other walk comes back unchanged: an open keep, a walk with no
 /// chord at the seam, a walk with no arc, and chords that no circle
 /// within `tol` holds (a real corner or a facet's flat stays lines).
-pub(super) fn wrap_seam(
-    poly: &[Point2],
-    walk: Vec<Seg>,
-    tol: f64,
-    air_left: Option<bool>,
-) -> Vec<Seg> {
+pub(super) fn wrap_seam(poly: &[Point2], walk: Vec<Seg>, tol: f64, air_left: Option<bool>) -> Vec<Seg> {
     let n = poly.len();
-    if n < 4
-        || walk.len() < 2
-        || dist(poly[0], poly[n - 1]) > CLOSED
-        || !(tol.is_finite() && tol > 0.0)
-    {
+    if n < 4 || walk.len() < 2 || dist(poly[0], poly[n - 1]) > CLOSED || !(tol.is_finite() && tol > 0.0) {
         return walk;
     }
     // The fit's single chords at the head (chord k ends on poly[k]) and at
@@ -55,25 +46,13 @@ pub(super) fn wrap_seam(
     }
     // The arc piece next to the chords, when one side has none: its
     // vertices anchor the circle, and it stays as it is.
-    let tail_arc = if trail == 0 {
-        last_arc_start(poly, &walk)
-    } else {
-        None
-    };
-    let head_arc = if lead == 0 {
-        first_arc_end(poly, &walk)
-    } else {
-        None
-    };
+    let tail_arc = if trail == 0 { last_arc_start(poly, &walk) } else { None };
+    let head_arc = if lead == 0 { first_arc_end(poly, &walk) } else { None };
     if (trail == 0 && tail_arc.is_none()) || (lead == 0 && head_arc.is_none()) {
         return walk;
     }
     let window = |i: usize, j: usize| -> Vec<Point2> {
-        let t = if i > 0 {
-            n - 1 - i
-        } else {
-            tail_arc.unwrap_or(n - 1)
-        };
+        let t = if i > 0 { n - 1 - i } else { tail_arc.unwrap_or(n - 1) };
         let h = if j > 0 { j } else { head_arc.unwrap_or(0) };
         poly[t..n].iter().chain(&poly[1..=h]).copied().collect()
     };
@@ -100,16 +79,8 @@ pub(super) fn wrap_seam(
     let Over::Fit(c, ccw, _) = arc_over(&window(i, j), tol, air_left) else {
         return walk;
     };
-    let head = if j > 0 {
-        piece(&poly[0..=j], c, ccw, tol, air_left)
-    } else {
-        None
-    };
-    let tail = if i > 0 {
-        piece(&poly[n - 1 - i..n], c, ccw, tol, air_left)
-    } else {
-        None
-    };
+    let head = if j > 0 { piece(&poly[0..=j], c, ccw, tol, air_left) } else { None };
+    let tail = if i > 0 { piece(&poly[n - 1 - i..n], c, ccw, tol, air_left) } else { None };
     if head.is_none() && tail.is_none() {
         return walk;
     }
@@ -118,17 +89,9 @@ pub(super) fn wrap_seam(
     let i = if tail.is_some() { i } else { 0 };
     let keep = walk.len() - j - i;
     let mut out = Vec::with_capacity(keep + 2);
-    out.extend(head.map(|center| Seg::Arc {
-        center,
-        ccw,
-        to: poly[j],
-    }));
+    out.extend(head.map(|center| Seg::Arc { center, ccw, to: poly[j] }));
     out.extend(walk.into_iter().skip(j).take(keep));
-    out.extend(tail.map(|center| Seg::Arc {
-        center,
-        ccw,
-        to: poly[n - 1],
-    }));
+    out.extend(tail.map(|center| Seg::Arc { center, ccw, to: poly[n - 1] }));
     out
 }
 

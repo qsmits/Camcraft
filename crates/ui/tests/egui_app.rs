@@ -9,6 +9,7 @@
 //! A headless run that draws makes a wgpu device. Such a test takes
 //! `gpu_guard` first (#3379); the lib test `gpu_test_lock` pins it.
 
+
 #[test]
 fn egui_headless_cli_exit_code_is_zero() {
     let _gpu = camcraft_ui::headless_gpu::gpu_guard();
@@ -122,18 +123,13 @@ fn a_headless_start_with_a_broken_model_fails_by_name() {
     let dir = temp_dir("broken");
     let part = dir.join("broken.stl");
     std::fs::write(&part, "solid nothing\nendsolid nothing\n").expect("write part");
-    assert_eq!(
-        headless_with(&part),
-        1,
-        "a file that does not import is a failed run"
-    );
+    assert_eq!(headless_with(&part), 1, "a file that does not import is a failed run");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_headless_start_with_a_project_file_opens_and_draws_it() {
     let _gpu = camcraft_ui::headless_gpu::gpu_guard();
-    let project =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/first-part.camproj");
+    let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/first-part.camproj");
     assert_eq!(headless_with(&project), 0);
 }

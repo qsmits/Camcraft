@@ -50,15 +50,8 @@ fn a_typed_fraction_commits_its_value_in_the_display_unit() {
         (Unit::Inches, "3/4", 19.05),
     ] {
         let h = typed(unit, text);
-        assert!(
-            (spacing(h.state()) - mm).abs() < 1e-9,
-            "{text:?} in {unit:?} commits {mm} mm, got {}",
-            spacing(h.state())
-        );
-        assert!(
-            h.query_by_label(REFUSAL).is_none(),
-            "{text:?} is a value, not a refusal"
-        );
+        assert!((spacing(h.state()) - mm).abs() < 1e-9, "{text:?} in {unit:?} commits {mm} mm, got {}", spacing(h.state()));
+        assert!(h.query_by_label(REFUSAL).is_none(), "{text:?} is a value, not a refusal");
     }
 }
 
@@ -67,28 +60,21 @@ fn a_fraction_that_is_not_a_finite_number_is_refused_by_name() {
     for text in ["3/0", "1/2/3", "1e308/1e-308"] {
         let h = typed(Unit::Millimeters, text);
         assert_eq!(spacing(h.state()), 3.0, "{text:?} keeps the previous value");
-        assert!(
-            h.query_by_label(REFUSAL).is_some(),
-            "named refusal for {text:?}"
-        );
+        assert!(h.query_by_label(REFUSAL).is_some(), "named refusal for {text:?}");
     }
 }
 
 #[test]
 fn a_typed_fraction_keeps_the_field_range() {
     for (text, expected) in [("3/4", 0.75), ("3/2", 1.0)] {
-        let mut h = Harness::builder()
-            .with_size(Vec2::new(300.0, 100.0))
-            .build_ui_state(
-                |ui, value: &mut f64| {
-                    let label = ui.label("Value").id;
-                    // The shipping ranged field (`numeric::add` with a range).
-                    crate::egui_app::layout::named_by(ui, label, |ui| {
-                        super::super::fields::int_range_row(ui, value, 0.0..=1.0)
-                    })
-                },
-                0.5,
-            );
+        let mut h = Harness::builder().with_size(Vec2::new(300.0, 100.0)).build_ui_state(
+            |ui, value: &mut f64| {
+                let label = ui.label("Value").id;
+                // The shipping ranged field (`numeric::add` with a range).
+                crate::egui_app::layout::named_by(ui, label, |ui| super::super::fields::int_range_row(ui, value, 0.0..=1.0))
+            },
+            0.5,
+        );
         h.run();
         h.get_by_role(Role::SpinButton).click();
         h.run();
@@ -96,10 +82,6 @@ fn a_typed_fraction_keeps_the_field_range() {
         h.run_steps(2);
         h.key_press(Key::Enter);
         h.run_steps(2);
-        assert!(
-            (*h.state() - expected).abs() < 1e-9,
-            "{text:?} in 0..=1 commits {expected}, got {}",
-            h.state()
-        );
+        assert!((*h.state() - expected).abs() < 1e-9, "{text:?} in 0..=1 commits {expected}, got {}", h.state());
     }
 }

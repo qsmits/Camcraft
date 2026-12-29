@@ -17,9 +17,7 @@
 
 use std::sync::OnceLock;
 
-use camcraft_pathkernel::guide::{
-    GuideChoice, GuideSet, PartRunner, RingPlanner, WidthPart, WidthWork,
-};
+use camcraft_pathkernel::guide::{GuideChoice, GuideSet, PartRunner, RingPlanner, WidthPart, WidthWork};
 use camcraft_pathkernel::{KernelRegion, Refusal, Stage, Verdict};
 
 use super::GenError;
@@ -59,11 +57,7 @@ impl ThreadedParts<'static> {
     /// scratch until [`sized`](ThreadedParts::sized).
     #[must_use]
     pub fn new(threads: usize) -> Self {
-        Self {
-            threads,
-            item: 0,
-            budget: &SCRATCH,
-        }
+        Self { threads, item: 0, budget: &SCRATCH }
     }
 }
 
@@ -78,11 +72,7 @@ impl ThreadedParts<'_> {
     /// item, reserved in `budget`.
     #[must_use]
     pub fn sized<'c>(self, budget: &'c ScratchBudget, item: usize) -> ThreadedParts<'c> {
-        ThreadedParts {
-            threads: self.threads,
-            item,
-            budget,
-        }
+        ThreadedParts { threads: self.threads, item, budget }
     }
 }
 
@@ -100,34 +90,20 @@ fn threads_for(limit: usize, wasm: bool, batch: bool) -> usize {
 /// The threads that a limit uses in the current pool (0: the size of the
 /// pool), at least one.
 fn used_threads(threads: usize) -> usize {
-    let pool = if cfg!(target_arch = "wasm32") {
-        1
-    } else {
-        rayon::current_num_threads().max(1)
-    };
-    if threads == 0 {
-        pool
-    } else {
-        threads.min(pool).max(1)
-    }
+    let pool = if cfg!(target_arch = "wasm32") { 1 } else { rayon::current_num_threads().max(1) };
+    if threads == 0 { pool } else { threads.min(pool).max(1) }
 }
 
 /// The number of items of one window for a thread limit in the current
 /// pool (0: the size of the pool), at least one.
 fn window_len(threads: usize) -> usize {
-    used_threads(threads)
-        .saturating_mul(WINDOW_PER_THREAD)
-        .max(1)
+    used_threads(threads).saturating_mul(WINDOW_PER_THREAD).max(1)
 }
 
 impl PartRunner for ThreadedParts<'_> {
     fn run<'c>(&self, n: usize, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         crate::progress::expect(n);
-        let threads = threads_for(
-            self.threads,
-            cfg!(target_arch = "wasm32"),
-            crate::parallel::in_batch(),
-        );
+        let threads = threads_for(self.threads, cfg!(target_arch = "wasm32"), crate::parallel::in_batch());
         let len = window_len(threads);
         let mut out = Vec::with_capacity(n);
         let mut start = 0;
@@ -149,12 +125,7 @@ impl PartRunner for ThreadedParts<'_> {
 
 impl ThreadedParts<'_> {
     /// The items `range` through the shared pool, in input order.
-    fn window<'c>(
-        &self,
-        threads: usize,
-        range: std::ops::Range<usize>,
-        part: &WidthWork<'_, 'c>,
-    ) -> Result<Vec<WidthPart<'c>>, Refusal> {
+    fn window<'c>(&self, threads: usize, range: std::ops::Range<usize>, part: &WidthWork<'_, 'c>) -> Result<Vec<WidthPart<'c>>, Refusal> {
         // (slot in this window, item of the guide)
         let items: Vec<(usize, usize)> = range.enumerate().collect();
         let slots: Vec<OnceLock<Refusal>> = items.iter().map(|_| OnceLock::new()).collect();
@@ -183,10 +154,7 @@ impl ThreadedParts<'_> {
 fn refusal_of(e: &GenError, slots: &[OnceLock<Refusal>]) -> Refusal {
     match e {
         GenError::Cancelled => stop(),
-        GenError::Invalid(m) if m == REFUSED => slots
-            .iter()
-            .find_map(|s| s.get().cloned())
-            .unwrap_or_else(|| Refusal::new(Stage::Guide, PARTS_PANICKED)),
+        GenError::Invalid(m) if m == REFUSED => slots.iter().find_map(|s| s.get().cloned()).unwrap_or_else(|| Refusal::new(Stage::Guide, PARTS_PANICKED)),
         _ => Refusal::new(Stage::Guide, PARTS_PANICKED),
     }
 }
@@ -204,12 +172,7 @@ fn parts_for(r: &KernelRegion, threads: usize) -> ThreadedParts<'static> {
 /// that is set when the guide ends gives [`GenError::Cancelled`] and no
 /// guide, never a part of one (the flag is never cleared, so a cancel seen
 /// by a work item is seen here too).
-pub fn ring_guide(
-    r: &KernelRegion,
-    g: &GuideChoice,
-    tol: f64,
-    threads: usize,
-) -> Result<Result<Verdict<GuideSet>, Refusal>, GenError> {
+pub fn ring_guide(r: &KernelRegion, g: &GuideChoice, tol: f64, threads: usize) -> Result<Result<Verdict<GuideSet>, Refusal>, GenError> {
     let guide = RingPlanner.guide_parts(r, g, tol, &parts_for(r, threads));
     crate::cancel::check_inner()?;
     Ok(guide)

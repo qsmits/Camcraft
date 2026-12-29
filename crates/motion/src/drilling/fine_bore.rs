@@ -41,10 +41,7 @@ impl CycleChoice {
             );
         }
         // In range by the checks above, so the casts are exact.
-        Ok(CycleChoice::FineBore {
-            shift_x_um: ux as i32,
-            shift_y_um: uy as i32,
-        })
+        Ok(CycleChoice::FineBore { shift_x_um: ux as i32, shift_y_um: uy as i32 })
     }
 
     /// The shift of a fine-bore choice, millimetres; `None` for every
@@ -52,13 +49,9 @@ impl CycleChoice {
     #[must_use]
     pub fn fine_bore_shift(&self) -> Option<[f64; 2]> {
         match *self {
-            CycleChoice::FineBore {
-                shift_x_um,
-                shift_y_um,
-            } => Some([
-                f64::from(shift_x_um) / 1000.0,
-                f64::from(shift_y_um) / 1000.0,
-            ]),
+            CycleChoice::FineBore { shift_x_um, shift_y_um } => {
+                Some([f64::from(shift_x_um) / 1000.0, f64::from(shift_y_um) / 1000.0])
+            }
             _ => None,
         }
     }
@@ -70,24 +63,15 @@ impl CycleChoice {
 /// tool just cut. The shift must be smaller than that room,
 /// `(tool dia. - bar dia.) / 2`, or the bar rubs the finished wall on the
 /// rapid out. `at` is the hole's mouth.
-pub(super) fn shift_door(
-    tool: &Tool,
-    choice: CycleChoice,
-    at: Point3,
-) -> Result<[f64; 2], GenError> {
+pub(super) fn shift_door(tool: &Tool, choice: CycleChoice, at: Point3) -> Result<[f64; 2], GenError> {
     let Some([dx, dy]) = choice.fine_bore_shift() else {
-        return Err(GenError::invalid_at(
-            "fine bore cycle with no shift stated".to_string(),
-            at,
-        ));
+        return Err(GenError::invalid_at("fine bore cycle with no shift stated".to_string(), at));
     };
     let s = dx.hypot(dy);
     let limit = f64::from(FINE_BORE_MAX_SHIFT_UM) / 1000.0;
     if !(s.is_finite() && s > 0.0 && dx.abs() <= limit && dy.abs() <= limit) {
         return Err(GenError::invalid_at(
-            format!(
-                "fine bore shift ({dx}, {dy}) is not usable: it must be more than zero and at most {limit} on each axis"
-            ),
+            format!("fine bore shift ({dx}, {dy}) is not usable: it must be more than zero and at most {limit} on each axis"),
             at,
         ));
     }

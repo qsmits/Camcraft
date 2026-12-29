@@ -7,10 +7,10 @@ use camcraft_app::commands::{
 };
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
-use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::geometry::{cube, Point3};
 use camcraft_app::machining2d::{Lead, Side};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
-use camcraft_app::post::{ProgramId, engine};
+use camcraft_app::post::{engine, ProgramId};
 use camcraft_app::posting;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
@@ -33,22 +33,11 @@ fn contour_and_drill_world() -> World {
     let mut h = History::default();
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 100.0,
-                dy: 100.0,
-                dz: 5.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 5.0 }, Default::default())
+            .expect("stock"),
     );
     for name in ["EM-0600-4FL", "DR-0400"] {
-        h.execute(
-            &world,
-            AddTool::new(&world, name, catalog_tool(name)).expect("tool"),
-        );
+        h.execute(&world, AddTool::new(&world, name, catalog_tool(name)).expect("tool"));
     }
     h.execute(
         &world,
@@ -84,19 +73,10 @@ fn contour_and_drill_world() -> World {
     };
     h.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Contour1",
-            "EM-0600-4FL",
-            SrcRef::Entity("part".into()),
-            contour,
-        )
-        .expect("create contour"),
+        CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("part".into()), contour)
+            .expect("create contour"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Contour1").expect("gen contour"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("gen contour"));
 
     let drill = OpParams::Drill {
         break_through: None,
@@ -127,10 +107,7 @@ fn contour_and_drill_world() -> World {
         CreateOperation::new(&world, "Drill1", "DR-0400", SrcRef::Stock, drill)
             .expect("create drill"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Drill1").expect("gen drill"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Drill1").expect("gen drill"));
     world
 }
 
@@ -146,23 +123,10 @@ fn deferred_streams_match_reference_gcode_byte_for_byte_single_and_per_op() {
     let posted = posting::post_setup(&world, &single_path).expect("single post");
     let written_single = std::fs::read(&single_path).expect("read single");
     let ref_records = posting::stream_records(&world).expect("reference records");
-    let ref_single = engine::run_program_with(
-        &cps,
-        &mch,
-        &ref_records,
-        &Value::Null,
-        &ProgramId::default(),
-    )
-    .expect("reference single engine");
-    assert_eq!(
-        posted.program, ref_single.program,
-        "single-program G-code must be byte-identical"
-    );
-    assert_eq!(
-        written_single,
-        ref_single.program.as_bytes(),
-        "written single file bytes must match"
-    );
+    let ref_single = engine::run_program_with(&cps, &mch, &ref_records, &Value::Null, &ProgramId::default())
+        .expect("reference single engine");
+    assert_eq!(posted.program, ref_single.program, "single-program G-code must be byte-identical");
+    assert_eq!(written_single, ref_single.program.as_bytes(), "written single file bytes must match");
 
     // 2. Per-op byte-for-byte parity against `op_streams` + engine.
     let per_op_dir = dir.join("per_op");
@@ -172,23 +136,14 @@ fn deferred_streams_match_reference_gcode_byte_for_byte_single_and_per_op() {
     assert_eq!(files.len(), ref_streams.len(), "one file per operation");
     for (idx, (file, (op_name, recs))) in files.iter().zip(&ref_streams).enumerate() {
         assert_eq!(&file.op, op_name);
-        let ref_op = engine::run_program_with(
-            &cps,
-            &mch,
-            recs,
-            &Value::Null,
-            &ProgramId {
-                number: u32::try_from(idx + 1).expect("op index"),
-                numbered: false,
-                comment: String::new(),
-                notes: Vec::new(),
-            },
-        )
+        let ref_op = engine::run_program_with(&cps, &mch, recs, &Value::Null, &ProgramId {
+            number: u32::try_from(idx + 1).expect("op index"),
+            numbered: false,
+            comment: String::new(),
+            notes: Vec::new(),
+        })
         .expect("reference op engine");
-        assert_eq!(
-            file.posted.program, ref_op.program,
-            "{op_name}: per-op G-code must be byte-identical"
-        );
+        assert_eq!(file.posted.program, ref_op.program, "{op_name}: per-op G-code must be byte-identical");
         assert_eq!(
             std::fs::read(&file.path).expect("read per-op file"),
             ref_op.program.as_bytes(),
@@ -198,11 +153,7 @@ fn deferred_streams_match_reference_gcode_byte_for_byte_single_and_per_op() {
 
     // 3. Program preview context matches the same joined record stream.
     let ctx = posting::program_context(&world, &cps, None).expect("program_context");
-    assert_eq!(
-        ctx.records.len(),
-        ref_records.len(),
-        "preview records length matches stream_records"
-    );
+    assert_eq!(ctx.records.len(), ref_records.len(), "preview records length matches stream_records");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -214,55 +165,29 @@ fn gate_and_pre_gate_refusals_write_no_files_and_preserve_findings() {
     let mut h = History::default();
     h.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default())
+            .expect("stock"),
     );
-    h.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", catalog_tool("EM-0400-2FL")).expect("tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "EM-0400-2FL", catalog_tool("EM-0400-2FL")).expect("tool"));
     h.execute(
         &world,
         ImportModel::from_mesh(
             "part",
-            cube(
-                Point3::new(-30.0, -30.0, 0.0),
-                Point3::new(30.0, 30.0, 20.0),
-            ),
+            cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 20.0)),
         ),
     );
     h.execute(
         &world,
-        CreateOperation::new(
-            &world,
-            "Face1",
-            "EM-0400-2FL",
-            SrcRef::Stock,
-            face_params(19.5),
-        )
-        .expect("create"),
+        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params(19.5))
+            .expect("create"),
     );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("gen"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("gen"));
 
     let dir = folder("8435-refusal");
     let single_path = dir.join("single.nc");
     let (_, cps) = posting::script_source(&world).expect("default post");
     let report = posting::verification_report(&world);
-    assert!(
-        !report.problems.is_empty(),
-        "fixture must fail verification gate"
-    );
+    assert!(!report.problems.is_empty(), "fixture must fail verification gate");
 
     let single_err = posting::post_setup(&world, &single_path).expect_err("single blocked");
     let per_op_err = posting::post_per_op(&world, &dir, "job").expect_err("per-op blocked");
@@ -272,72 +197,31 @@ fn gate_and_pre_gate_refusals_write_no_files_and_preserve_findings() {
     };
 
     let expected_prefix = format!("post blocked - {}", report.problems.join("; "));
-    assert_eq!(
-        single_err, expected_prefix,
-        "single-program refusal matches verification_report"
-    );
-    assert_eq!(
-        per_op_err, expected_prefix,
-        "per-op refusal matches verification_report"
-    );
-    assert_eq!(
-        preview_err, expected_prefix,
-        "preview refusal matches verification_report"
-    );
-    assert!(
-        !single_path.exists(),
-        "single-program refusal writes no file"
-    );
-    assert!(
-        std::fs::read_dir(&dir).expect("read_dir").next().is_none(),
-        "per-op refusal writes no files"
-    );
+    assert_eq!(single_err, expected_prefix, "single-program refusal matches verification_report");
+    assert_eq!(per_op_err, expected_prefix, "per-op refusal matches verification_report");
+    assert_eq!(preview_err, expected_prefix, "preview refusal matches verification_report");
+    assert!(!single_path.exists(), "single-program refusal writes no file");
+    assert!(std::fs::read_dir(&dir).expect("read_dir").next().is_none(), "per-op refusal writes no files");
 
     // Pre-gate stream refusal: an ungenerated operation still refuses before the gate.
     let ungen = new_world();
     let mut uh = History::default();
     uh.execute(
         &ungen,
-        SetStock::new(
-            &ungen,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Default::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&ungen, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default())
+            .expect("stock"),
     );
+    uh.execute(&ungen, AddTool::new(&ungen, "EM-0400-2FL", catalog_tool("EM-0400-2FL")).expect("tool"));
     uh.execute(
         &ungen,
-        AddTool::new(&ungen, "EM-0400-2FL", catalog_tool("EM-0400-2FL")).expect("tool"),
-    );
-    uh.execute(
-        &ungen,
-        CreateOperation::new(
-            &ungen,
-            "Face1",
-            "EM-0400-2FL",
-            SrcRef::Stock,
-            face_params(19.5),
-        )
-        .expect("create"),
+        CreateOperation::new(&ungen, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params(19.5))
+            .expect("create"),
     );
     let err_s = posting::post_setup(&ungen, &single_path).expect_err("ungen single");
     let err_p = posting::post_per_op(&ungen, &dir, "job").expect_err("ungen per-op");
-    assert!(
-        err_s.contains("Face1") && err_s.contains("generate it first"),
-        "{err_s}"
-    );
-    assert_eq!(
-        err_p, err_s,
-        "pre-gate refusal matches between single and per-op"
-    );
-    assert!(
-        std::fs::read_dir(&dir).expect("read_dir").next().is_none(),
-        "no files written on pre-gate refusal"
-    );
+    assert!(err_s.contains("Face1") && err_s.contains("generate it first"), "{err_s}");
+    assert_eq!(err_p, err_s, "pre-gate refusal matches between single and per-op");
+    assert!(std::fs::read_dir(&dir).expect("read_dir").next().is_none(), "no files written on pre-gate refusal");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

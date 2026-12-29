@@ -52,17 +52,12 @@ pub(super) struct Shadow {
 impl Shadow {
     /// None when `local` holds no finite facet.
     pub(super) fn of(local: &[Triangle]) -> Option<Self> {
-        let tris: Vec<Triangle> = local
-            .iter()
-            .filter(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite())
-            .copied()
-            .collect();
+        let tris: Vec<Triangle> =
+            local.iter().filter(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite()).copied().collect();
         let (lo, hi) = tris
             .iter()
             .flat_map(|t| [t.a.x, t.b.x, t.c.x])
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
-                (l.min(x), h.max(x))
-            });
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x)));
         if tris.is_empty() || lo > hi {
             return None;
         }
@@ -76,24 +71,14 @@ impl Shadow {
                 slot.push(i as u32);
             }
         }
-        Some(Shadow {
-            tris,
-            lo,
-            hi,
-            width,
-            bins,
-        })
+        Some(Shadow { tris, lo, hi, width, bins })
     }
 
     /// Whether the radial through the ball center `c` meets a picked
     /// facet. A center on the axis line has no radial: not held.
     fn holds(&self, c: Point3) -> bool {
         let rho = c.y.hypot(c.z);
-        if !(rho.is_finite()
-            && rho > 1e-9
-            && c.x >= self.lo - EDGE_EPS
-            && c.x <= self.hi + EDGE_EPS)
-        {
+        if !(rho.is_finite() && rho > 1e-9 && c.x >= self.lo - EDGE_EPS && c.x <= self.hi + EDGE_EPS) {
             return false;
         }
         let o = Point3::new(c.x, 0.0, 0.0);
@@ -104,11 +89,7 @@ impl Shadow {
         let Some(near) = self.bins.get(k.saturating_sub(1)..=(k + 1).min(last)) else {
             return false;
         };
-        near.iter().flatten().any(|&i| {
-            self.tris
-                .get(i as usize)
-                .is_some_and(|t| ray_meets(o, d, t))
-        })
+        near.iter().flatten().any(|&i| self.tris.get(i as usize).is_some_and(|t| ray_meets(o, d, t)))
     }
 }
 
@@ -142,11 +123,7 @@ fn lerp(a: Point3, b: Point3, t: f64) -> Point3 {
     } else if t >= 1.0 {
         b
     } else {
-        Point3::new(
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t,
-        )
+        Point3::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
     }
 }
 
@@ -218,10 +195,7 @@ pub(super) fn clip(base: &Toolpath, r: f64, sh: &Shadow) -> Toolpath {
 /// chord, on the same pass, already ended outside the kept spans. The
 /// "Do not touch" trim (#7407) rides the same pieces and plunge markers
 /// ([`super::rotary_keepout`]).
-pub(super) fn clip_with(
-    base: &Toolpath,
-    spans_of: &mut dyn FnMut(Point3, Point3, bool) -> Vec<(f64, f64)>,
-) -> Toolpath {
+pub(super) fn clip_with(base: &Toolpath, spans_of: &mut dyn FnMut(Point3, Point3, bool) -> Vec<(f64, f64)>) -> Toolpath {
     let mut out: Vec<Move> = Vec::with_capacity(base.moves.len());
     // Where the last kept cut piece ended; None after a link.
     let mut cut_end: Option<Point3> = None;
@@ -246,18 +220,14 @@ pub(super) fn clip_with(
                 ss
             })
             .collect();
-        let whole = kept
-            .iter()
-            .all(|s| matches!(s.as_slice(), [(s0, s1)] if *s0 <= 0.0 && *s1 >= 1.0));
+        let whole = kept.iter().all(|s| matches!(s.as_slice(), [(s0, s1)] if *s0 <= 0.0 && *s1 >= 1.0));
         let pieces: Vec<(Point3, Point3)> = if whole {
             vec![(m.from, m.to)]
         } else {
             chords
                 .iter()
                 .zip(&kept)
-                .flat_map(|((a, b), ss)| {
-                    ss.iter().map(|(s, e)| (lerp(*a, *b, *s), lerp(*a, *b, *e)))
-                })
+                .flat_map(|((a, b), ss)| ss.iter().map(|(s, e)| (lerp(*a, *b, *s), lerp(*a, *b, *e))))
                 .filter(|(p, q)| p != q)
                 .collect()
         };
@@ -267,16 +237,7 @@ pub(super) fn clip_with(
             {
                 out.push(Move::new(MoveKind::Plunge, e, a, m.feed));
             }
-            out.push(if whole {
-                *m
-            } else {
-                Move {
-                    from: a,
-                    to: b,
-                    arc: None,
-                    ..*m
-                }
-            });
+            out.push(if whole { *m } else { Move { from: a, to: b, arc: None, ..*m } });
             cut_end = Some(b);
         }
     }
@@ -294,18 +255,10 @@ pub(super) fn clip_with(
 pub fn faces_outward(ax: &Axis, facets: &[Triangle]) -> bool {
     facets.iter().any(|t| {
         let n = (t.b - t.a).cross(t.c - t.a);
-        let g = Point3::new(
-            (t.a.x + t.b.x + t.c.x) / 3.0,
-            (t.a.y + t.b.y + t.c.y) / 3.0,
-            (t.a.z + t.b.z + t.c.z) / 3.0,
-        );
+        let g = Point3::new((t.a.x + t.b.x + t.c.x) / 3.0, (t.a.y + t.b.y + t.c.y) / 3.0, (t.a.z + t.b.z + t.c.z) / 3.0);
         let w = g - ax.origin;
         let along = w.dot(ax.dir);
-        let rad = Point3::new(
-            w.x - ax.dir.x * along,
-            w.y - ax.dir.y * along,
-            w.z - ax.dir.z * along,
-        );
+        let rad = Point3::new(w.x - ax.dir.x * along, w.y - ax.dir.y * along, w.z - ax.dir.z * along);
         let (nl, rl) = (n.dot(n).sqrt(), rad.dot(rad).sqrt());
         nl.is_finite() && rl.is_finite() && nl > 0.0 && rl > 1e-9 && n.dot(rad) > EDGE_ON * nl * rl
     })
@@ -324,13 +277,7 @@ pub fn groups(facets: &[Triangle]) -> usize {
         }
         i
     }
-    let key = |p: Point3| {
-        (
-            (p.x / WELD).round() as i64,
-            (p.y / WELD).round() as i64,
-            (p.z / WELD).round() as i64,
-        )
-    };
+    let key = |p: Point3| ((p.x / WELD).round() as i64, (p.y / WELD).round() as i64, (p.z / WELD).round() as i64);
     let mut parent: Vec<usize> = (0..facets.len()).collect();
     let mut seen: HashMap<(i64, i64, i64), usize> = HashMap::new();
     for (i, t) in facets.iter().enumerate() {
@@ -340,9 +287,7 @@ pub fn groups(facets: &[Triangle]) -> usize {
             parent[a] = b;
         }
     }
-    (0..facets.len())
-        .filter(|&i| root(&mut parent, i) == i)
-        .count()
+    (0..facets.len()).filter(|&i| root(&mut parent, i) == i).count()
 }
 
 #[cfg(test)]
@@ -375,35 +320,16 @@ mod tests {
             feed(p(30.0, 0.0, -8.0), p(0.0, 0.0, -8.0)),
         ]);
         let got = clip(&base, 1.0, &sh);
-        let cuts: Vec<&Move> = got
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .collect();
+        let cuts: Vec<&Move> = got.moves.iter().filter(|m| m.kind == MoveKind::Feed).collect();
         assert_eq!(cuts.len(), 1, "{:?}", got.moves);
-        assert!(
-            (cuts[0].from.x - 10.0).abs() < 1e-6 && (cuts[0].to.x - 20.0).abs() < 1e-6,
-            "{:?}",
-            cuts[0]
-        );
-        assert!(
-            sh.holds(p(cuts[0].from.x, 0.0, 5.0)) && sh.holds(p(cuts[0].to.x, 0.0, 5.0)),
-            "a kept end is a held point"
-        );
+        assert!((cuts[0].from.x - 10.0).abs() < 1e-6 && (cuts[0].to.x - 20.0).abs() < 1e-6, "{:?}", cuts[0]);
+        assert!(sh.holds(p(cuts[0].from.x, 0.0, 5.0)) && sh.holds(p(cuts[0].to.x, 0.0, 5.0)), "a kept end is a held point");
         // Two roofs with a gap: two pieces of one pass, a plunge marker between.
         let mut two = roof(2.0, 8.0);
         two.extend(roof(12.0, 18.0));
         let got = clip(&base, 1.0, &Shadow::of(&two).expect("a shadow"));
         let kinds: Vec<MoveKind> = got.moves.iter().map(|m| m.kind).collect();
-        assert_eq!(
-            kinds,
-            [
-                MoveKind::Rapid,
-                MoveKind::Feed,
-                MoveKind::Plunge,
-                MoveKind::Feed
-            ]
-        );
+        assert_eq!(kinds, [MoveKind::Rapid, MoveKind::Feed, MoveKind::Plunge, MoveKind::Feed]);
         // Every cut over the shadow: the path is the planned one, move for move.
         let all = Shadow::of(&roof(-5.0, 35.0)).expect("a shadow");
         let top = Toolpath::new(base.moves[..2].to_vec());
@@ -413,23 +339,13 @@ mod tests {
 
     #[test]
     fn a_face_the_radial_tool_cannot_reach_is_told_from_one_it_can() {
-        let ax = Axis {
-            origin: Point3::ZERO,
-            dir: p(1.0, 0.0, 0.0),
-        };
+        let ax = Axis { origin: Point3::ZERO, dir: p(1.0, 0.0, 0.0) };
         assert!(faces_outward(&ax, &roof(0.0, 10.0)));
         // The same roof wound to look at the axis: a bore's wall.
-        let inward: Vec<Triangle> = roof(0.0, 10.0)
-            .iter()
-            .map(|t| Triangle::new(t.a, t.c, t.b))
-            .collect();
+        let inward: Vec<Triangle> = roof(0.0, 10.0).iter().map(|t| Triangle::new(t.a, t.c, t.b)).collect();
         assert!(!faces_outward(&ax, &inward));
         // An end face: edge-on to every radial.
-        let end = vec![Triangle::new(
-            p(10.0, 0.0, 1.0),
-            p(10.0, 3.0, 1.0),
-            p(10.0, 0.0, 4.0),
-        )];
+        let end = vec![Triangle::new(p(10.0, 0.0, 1.0), p(10.0, 3.0, 1.0), p(10.0, 0.0, 4.0))];
         assert!(!faces_outward(&ax, &end));
     }
 

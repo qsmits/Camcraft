@@ -101,9 +101,7 @@ impl Approach {
             return Err("the arc sweep must be 0 (cover the drop) or up to 90 degrees");
         }
         if !len(self.plunge_height) || !len(self.lead_height) || !len(self.overlap) {
-            return Err(
-                "the plunge height, vertical lead-in height and overlap must be zero or positive",
-            );
+            return Err("the plunge height, vertical lead-in height and overlap must be zero or positive");
         }
         if let Some(why) = self.approach_distance_refusal() {
             return Err(why);
@@ -118,16 +116,11 @@ impl Approach {
         if let Some(why) = crate::fed_retract::retract_feed_refusal(self.retract_feed) {
             return Err(why);
         }
-        if !(self.lead_feed_pct.is_finite()
-            && self.lead_feed_pct > 0.0
-            && self.lead_feed_pct <= 100.0)
-        {
+        if !(self.lead_feed_pct.is_finite() && self.lead_feed_pct > 0.0 && self.lead_feed_pct <= 100.0) {
             return Err("the lead-in feed must be above 0 and at most 100 percent");
         }
         if !(self.max_engagement.is_finite() && (0.0..=1.0).contains(&self.max_engagement)) {
-            return Err(
-                "the entry engagement limit must be 0 (off) up to 100 percent of the tool diameter",
-            );
+            return Err("the entry engagement limit must be 0 (off) up to 100 percent of the tool diameter");
         }
         if !(self.axis_tol.is_finite() && (0.0..=45.0).contains(&self.axis_tol)) {
             return Err("the axis tolerance must be between 0 and 45 degrees");
@@ -135,8 +128,7 @@ impl Approach {
         match self.lead_out {
             None | Some(Lead::None) => {}
             Some(Lead::Linear { length } | Lead::Perpendicular { length }) if len(length) => {}
-            Some(Lead::Arc { radius } | Lead::Tangential { radius })
-                if radius > 0.0 && len(radius) => {}
+            Some(Lead::Arc { radius } | Lead::Tangential { radius }) if radius > 0.0 && len(radius) => {}
             Some(_) => return Err("bad lead-out parameters"),
         }
         Ok(())
@@ -146,21 +138,13 @@ impl Approach {
     /// cut: the limit itself, or `1` when off.
     #[must_use]
     pub fn engagement_scale(&self) -> f64 {
-        if self.max_engagement > 0.0 && self.max_engagement < 1.0 {
-            self.max_engagement
-        } else {
-            1.0
-        }
+        if self.max_engagement > 0.0 && self.max_engagement < 1.0 { self.max_engagement } else { 1.0 }
     }
 
     /// The feed of a ramp, helix or arc descent.
     #[must_use]
     pub fn descent_feed(&self, cut: f64) -> f64 {
-        let f = if self.ramp_feed > 0.0 {
-            self.ramp_feed
-        } else {
-            cut
-        };
+        let f = if self.ramp_feed > 0.0 { self.ramp_feed } else { cut };
         let s = self.engagement_scale();
         if s < 1.0 { f * s } else { f }
     }
@@ -168,11 +152,7 @@ impl Approach {
     /// The feed of an entry plunge.
     #[must_use]
     pub fn plunge(&self, op_plunge: f64) -> f64 {
-        if self.plunge_feed > 0.0 {
-            self.plunge_feed
-        } else {
-            op_plunge
-        }
+        if self.plunge_feed > 0.0 { self.plunge_feed } else { op_plunge }
     }
 
     /// The feed of the lead-in / the cut out of a descent.
@@ -231,11 +211,7 @@ impl Approach {
     /// The arc entry's nominal radius: the user's, else `nominal`.
     #[must_use]
     pub fn arc_nominal(&self, nominal: f64) -> f64 {
-        if self.arc_radius > 0.0 {
-            self.arc_radius
-        } else {
-            nominal
-        }
+        if self.arc_radius > 0.0 { self.arc_radius } else { nominal }
     }
 
     /// The arc's sweep cap in radians (`0` none).
@@ -254,11 +230,7 @@ impl Approach {
     /// `leg` itself, or the point `ramp_max_len` back from `e` along the
     /// chord (a sub-segment of the proved chord - proved with it).
     #[must_use]
-    pub fn ramp_start(
-        &self,
-        leg: crate::geo2d::Point2,
-        e: crate::geo2d::Point2,
-    ) -> crate::geo2d::Point2 {
+    pub fn ramp_start(&self, leg: crate::geo2d::Point2, e: crate::geo2d::Point2) -> crate::geo2d::Point2 {
         let (dx, dy) = (leg.x - e.x, leg.y - e.y);
         let l = dx.hypot(dy);
         if !(self.ramp_max_len > 0.0 && l.is_finite() && l > self.ramp_max_len) {

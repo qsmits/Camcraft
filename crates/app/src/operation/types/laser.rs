@@ -9,9 +9,9 @@
 //! The kerf side, lead and tab types are the waterjet's: the same rules.
 
 use super::height::Height;
-use super::waterjet::{JetLead, JetSide, JetTabsOp, leads_refusal, sheet_rules_refusal};
-use crate::path_picks::PathPicks;
+use super::waterjet::{leads_refusal, sheet_rules_refusal, JetLead, JetSide, JetTabsOp};
 use crate::sheet::rules::PathRules;
+use crate::path_picks::PathPicks;
 use crate::waterjet::LeadPlan;
 use camcraft_motion::sheet::Voice;
 
@@ -70,11 +70,7 @@ impl LaserOp {
         self.tabs
             .as_ref()
             .and_then(|t| t.refusal(Voice::LASER))
-            .or_else(|| {
-                self.finish
-                    .refusal_under(self.control_comp)
-                    .map(|why| format!("Laser Profile: {why}"))
-            })
+            .or_else(|| self.finish.refusal_under(self.control_comp).map(|why| format!("Laser Profile: {why}")))
             .or_else(|| self.leads_refusal_with(None))
             .or_else(|| sheet_rules_refusal(&self.rules, Voice::LASER, self.control_comp))
     }
@@ -83,12 +79,7 @@ impl LaserOp {
     /// laser head's diameter when the op states no kerf (#5107).
     #[must_use]
     pub fn leads_refusal_with(&self, head_diameter: Option<f64>) -> Option<String> {
-        leads_refusal(
-            &self.leads,
-            self.control_comp,
-            self.kerf.or(head_diameter),
-            Voice::LASER,
-        )
+        leads_refusal(&self.leads, self.control_comp, self.kerf.or(head_diameter), Voice::LASER)
     }
 
     /// Structural sanity (no world): every number finite and in range.

@@ -26,16 +26,10 @@ impl SyncDocumentComponent {
     /// does not hold, a copy the library does not hold, a row that is
     /// already the linked copy, and each refusal of the edit law (a tool
     /// that the new copy cannot build).
-    pub fn new(
-        world: &World,
-        id: &str,
-        library: &[LibraryComponent],
-    ) -> Result<Self, CommandError> {
+    pub fn new(world: &World, id: &str, library: &[LibraryComponent]) -> Result<Self, CommandError> {
         let id = id.trim();
         let Some(row) = ta::component(world, id) else {
-            return Err(CommandError::Invalid(format!(
-                "the document holds no tool component '{id}'"
-            )));
+            return Err(CommandError::Invalid(format!("the document holds no tool component '{id}'")));
         };
         let lib_id = row.library_ref.as_ref().map_or(id, |r| r.id.as_str());
         let Some(entry) = library.iter().find(|e| e.component.id() == lib_id) else {
@@ -44,32 +38,22 @@ impl SyncDocumentComponent {
             )));
         };
         let content_hash = entry.content_hash();
-        let component =
-            ToolComponent::new(id, entry.component.name(), entry.component.kind().clone())
-                .map_err(|e| CommandError::Invalid(e.to_string()))?;
+        let component = ToolComponent::new(id, entry.component.name(), entry.component.kind().clone())
+            .map_err(|e| CommandError::Invalid(e.to_string()))?;
         let next = DocumentComponent {
             component,
             geometry: entry.geometry.clone(),
-            library_ref: Some(LibraryRef {
-                id: lib_id.to_owned(),
-                content_hash,
-            }),
+            library_ref: Some(LibraryRef { id: lib_id.to_owned(), content_hash }),
             milling: entry.milling.or(row.milling),
             running: entry.running.as_ref().or(row.running.as_ref()).cloned(),
             // #3643: the lathe body belongs to the document.
             lathe_body: row.lathe_body.clone(),
             // #3643: the mesh record holds only while the body it names
             // is the row's body.
-            mesh: crate::commands::component_mesh::kept(
-                &row,
-                &entry.geometry,
-                row.lathe_body.as_ref(),
-            ),
+            mesh: crate::commands::component_mesh::kept(&row, &entry.geometry, row.lathe_body.as_ref()),
         };
         if next == row {
-            return Err(CommandError::Invalid(format!(
-                "the tool component '{id}' is already up to date with the library"
-            )));
+            return Err(CommandError::Invalid(format!("the tool component '{id}' is already up to date with the library")));
         }
         EditDocumentComponent::with_row(world, next).map(Self)
     }

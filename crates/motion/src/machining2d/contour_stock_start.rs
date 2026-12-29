@@ -39,17 +39,10 @@ impl StockSolid {
     /// or a vertex that is not finite: such a stock proves nothing.
     #[must_use]
     pub fn new(facets: Vec<Triangle>, mesh_error: f64) -> Option<Self> {
-        let finite = facets
-            .iter()
-            .flat_map(|t| [t.a, t.b, t.c])
-            .all(|q| q.x.is_finite() && q.y.is_finite() && q.z.is_finite());
+        let finite = facets.iter().flat_map(|t| [t.a, t.b, t.c]).all(|q| q.x.is_finite() && q.y.is_finite() && q.z.is_finite());
         let pad = mesh_error + PAD;
-        (!facets.is_empty() && finite && mesh_error.is_finite() && mesh_error >= 0.0).then(|| {
-            StockSolid {
-                facets: facets.into(),
-                pad,
-            }
-        })
+        (!facets.is_empty() && finite && mesh_error.is_finite() && mesh_error >= 0.0)
+            .then(|| StockSolid { facets: facets.into(), pad })
     }
 
     /// The XY area of the stock that stands above `z`, grown by the pad.
@@ -65,17 +58,13 @@ impl StockSolid {
 
 impl PartialEq for StockSolid {
     fn eq(&self, other: &Self) -> bool {
-        self.pad.to_bits() == other.pad.to_bits()
-            && (Arc::ptr_eq(&self.facets, &other.facets) || self.facets == other.facets)
+        self.pad.to_bits() == other.pad.to_bits() && (Arc::ptr_eq(&self.facets, &other.facets) || self.facets == other.facets)
     }
 }
 
 impl std::fmt::Debug for StockSolid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("StockSolid")
-            .field("facets", &self.facets.len())
-            .field("pad", &self.pad)
-            .finish()
+        f.debug_struct("StockSolid").field("facets", &self.facets.len()).field("pad", &self.pad).finish()
     }
 }
 
@@ -96,12 +85,7 @@ fn pass_reach(p: &ContourParams) -> f64 {
         Entry3D::Arc => 2.0 * a.arc_radius.max(p.tool_diameter),
         Entry3D::Plunge | Entry3D::Ramp => 0.0,
     };
-    lead(p.lead).max(0.0)
-        + lead(p.lead_out_shape()).max(0.0)
-        + a.ext_in.max(0.0)
-        + a.ext_out.max(0.0)
-        + entry.max(0.0)
-        + p.tool_diameter
+    lead(p.lead).max(0.0) + lead(p.lead_out_shape()).max(0.0) + a.ext_in.max(0.0) + a.ext_out.max(0.0) + entry.max(0.0) + p.tool_diameter
 }
 
 /// The stock read at each level once per band ([`StockSolid::above`]).
@@ -112,10 +96,7 @@ pub(super) struct StockLevels<'a> {
 
 impl<'a> StockLevels<'a> {
     pub(super) fn new(solid: &'a StockSolid) -> Self {
-        StockLevels {
-            solid,
-            seen: Vec::new(),
-        }
+        StockLevels { solid, seen: Vec::new() }
     }
 
     fn above(&mut self, z: f64) -> Option<Region> {
@@ -151,16 +132,11 @@ impl<'a> StockLevels<'a> {
         // A plane geometry failure reads as stock everywhere: #2597's law.
         let area = || -> Result<Region, GeoError> {
             let disk = Region::new(vec![l.clone()])?;
-            disk.offset(reach)?
-                .difference(&disk.offset(-reach)?)?
-                .difference(&center.offset(-r)?)?
-                .difference(cover)
+            disk.offset(reach)?.difference(&disk.offset(-reach)?)?.difference(&center.offset(-r)?)?.difference(cover)
         };
         let Ok(touch) = area() else { return upper };
         for (k, &z) in upper.iter().enumerate() {
-            let meets = self
-                .above(z)
-                .map(|stock| touch.intersect(&stock).map(|m| !m.is_empty()));
+            let meets = self.above(z).map(|stock| touch.intersect(&stock).map(|m| !m.is_empty()));
             if !matches!(meets, Some(Ok(false))) {
                 return upper[k..].to_vec();
             }
@@ -175,23 +151,15 @@ mod tests {
     use crate::geometry::{Point3, cube};
 
     fn block() -> Vec<Triangle> {
-        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0))
-            .facets
-            .to_vec()
+        cube(Point3::new(0.0, 0.0, 0.0), Point3::new(10.0, 10.0, 5.0)).facets.to_vec()
     }
 
     #[test]
     fn a_stock_that_proves_nothing_gives_no_solid() {
         assert!(StockSolid::new(block(), 0.0).is_some());
         assert!(StockSolid::new(Vec::new(), 0.0).is_none(), "no facet");
-        assert!(
-            StockSolid::new(block(), -0.1).is_none(),
-            "negative mesh error"
-        );
-        assert!(
-            StockSolid::new(block(), f64::NAN).is_none(),
-            "unknown mesh error"
-        );
+        assert!(StockSolid::new(block(), -0.1).is_none(), "negative mesh error");
+        assert!(StockSolid::new(block(), f64::NAN).is_none(), "unknown mesh error");
         let mut bad = block();
         bad[0].a.x = f64::INFINITY;
         assert!(StockSolid::new(bad, 0.0).is_none(), "a vertex not finite");
@@ -201,14 +169,8 @@ mod tests {
     fn the_stock_above_a_level_is_padded_by_its_mesh_error() {
         let s = StockSolid::new(block(), 0.5).expect("solid");
         let r = s.above(2.0).expect("read");
-        assert!(
-            r.contains(crate::geo2d::Point2::new(-0.4, 5.0)),
-            "grown by 0.5 + {PAD}"
-        );
+        assert!(r.contains(crate::geo2d::Point2::new(-0.4, 5.0)), "grown by 0.5 + {PAD}");
         assert!(!r.contains(crate::geo2d::Point2::new(-0.6, 5.0)));
-        assert!(
-            s.above(5.0).expect("read").is_empty(),
-            "nothing over the top"
-        );
+        assert!(s.above(5.0).expect("read").is_empty(), "nothing over the top");
     }
 }

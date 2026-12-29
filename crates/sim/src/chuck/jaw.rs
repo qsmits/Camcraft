@@ -86,15 +86,10 @@ pub(super) fn check(c: &JawChuck, what: &str, jaws: u32) -> Result<(), String> {
             return Err(format!("{what} {label} must be a finite length (got {v})"));
         }
         if v < 0.0 {
-            return Err(format!(
-                "{what} {label} must be zero (plain jaws) or more (got {v} mm)"
-            ));
+            return Err(format!("{what} {label} must be zero (plain jaws) or more (got {v} mm)"));
         }
         if v > super::MAX_DIM {
-            return Err(format!(
-                "{what} {label} {v:.3} mm is over {} mm",
-                super::MAX_DIM
-            ));
+            return Err(format!("{what} {label} {v:.3} mm is over {} mm", super::MAX_DIM));
         }
     }
     if (sh > 0.0) != (sd > 0.0) {
@@ -108,11 +103,7 @@ pub(super) fn check(c: &JawChuck, what: &str, jaws: u32) -> Result<(), String> {
             c.jaw_height
         ));
     }
-    let (r0, hw, body) = (
-        0.5 * c.grip_diameter,
-        0.5 * c.jaw_width,
-        0.5 * c.body_diameter,
-    );
+    let (r0, hw, body) = (0.5 * c.grip_diameter, 0.5 * c.jaw_width, 0.5 * c.body_diameter);
     let between = std::f64::consts::PI / f64::from(jaws);
     match c.grip {
         Grip::Outside => {
@@ -222,31 +213,14 @@ pub(super) fn shells(c: &JawChuck, a: f64) -> Vec<Triangle> {
 fn boxed(a: f64, u: (f64, f64), v: (f64, f64), z: (f64, f64)) -> Vec<Triangle> {
     let (s, c) = a.sin_cos();
     let corner = |i: usize| {
-        let (uu, vv) = (
-            if i & 1 == 0 { u.0 } else { u.1 },
-            if i & 2 == 0 { v.0 } else { v.1 },
-        );
-        Point3::new(
-            uu * c - vv * s,
-            uu * s + vv * c,
-            if i & 4 == 0 { z.0 } else { z.1 },
-        )
+        let (uu, vv) = (if i & 1 == 0 { u.0 } else { u.1 }, if i & 2 == 0 { v.0 } else { v.1 });
+        Point3::new(uu * c - vv * s, uu * s + vv * c, if i & 4 == 0 { z.0 } else { z.1 })
     };
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     quads
         .iter()
         .flat_map(|q| {
-            [
-                Triangle::new(corner(q[0]), corner(q[1]), corner(q[2])),
-                Triangle::new(corner(q[0]), corner(q[2]), corner(q[3])),
-            ]
+            [Triangle::new(corner(q[0]), corner(q[1]), corner(q[2])), Triangle::new(corner(q[0]), corner(q[2]), corner(q[3]))]
         })
         .collect()
 }

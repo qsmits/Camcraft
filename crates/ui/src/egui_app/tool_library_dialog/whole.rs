@@ -38,12 +38,7 @@ pub(crate) const COPY_HOLDER: &str = "Makes a holder of your own that you can ed
 #[must_use]
 pub(crate) fn columns(room: f32, table: bool) -> Option<(f32, f32)> {
     let most = (room - GAP - DRAWING_MIN).clamp(*FIELDS.start(), *FIELDS.end());
-    let fields = if table {
-        most
-    } else {
-        (room * SHARE).clamp(*FIELDS.start(), most)
-    }
-    .round();
+    let fields = if table { most } else { (room * SHARE).clamp(*FIELDS.start(), most) }.round();
     (room >= BESIDE).then_some((fields, room - fields - GAP))
 }
 
@@ -54,21 +49,17 @@ pub(super) fn head(ui: &mut Ui, name: &str, about: &str, more: impl FnOnce(&mut 
     let _s = crate::frame_cost::span(super::frame::HEADER_SPAN);
     let size = vec2(ui.available_width(), Tokens::get().control_height);
     let back = ui
-        .allocate_ui_with_layout(
-            size,
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                let back = button(ui, BACK).on_hover_text("Back to the list").clicked();
-                scope(ui, |ui| {
-                    ui.spacing_mut().item_spacing.x = Tokens::get().space_12;
-                    text(ui, name, Text::Heading("whole-name"));
-                    // The kit's note takes the whole row: nothing could follow it.
-                    ui.weak(about);
-                    more(ui);
-                });
-                back
-            },
-        )
+        .allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let back = button(ui, BACK).on_hover_text("Back to the list").clicked();
+            scope(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = Tokens::get().space_12;
+                text(ui, name, Text::Heading("whole-name"));
+                // The kit's note takes the whole row: nothing could follow it.
+                ui.weak(about);
+                more(ui);
+            });
+            back
+        })
         .inner;
     ui.add_space(Tokens::get().space_4);
     back
@@ -79,22 +70,14 @@ const SCROLL: &str = "whole-page";
 
 /// The fields and the drawing in the room that `ui` has left, for the item
 /// `of`. `drawing` gets the size that it fills. `table`: see [`columns`].
-pub(super) fn sides<S>(
-    ui: &mut Ui,
-    (of, table): (&str, bool),
-    s: &mut S,
-    fields: impl FnOnce(&mut Ui, &mut S),
-    drawing: impl FnOnce(&mut Ui, &mut S, Vec2),
-) {
+pub(super) fn sides<S>(ui: &mut Ui, (of, table): (&str, bool), s: &mut S, fields: impl FnOnce(&mut Ui, &mut S), drawing: impl FnOnce(&mut Ui, &mut S, Vec2)) {
     let room = ui.available_rect_before_wrap();
     if let Some((left, right)) = columns(room.width(), table) {
         let at = |x: f32, w: f32| Rect::from_min_size(pos2(x, room.top()), vec2(w, room.height()));
         library_view::place(ui, "whole-fields", at(room.left(), left), |ui| {
             library_view::card::page_of(ui, SCROLL, of, |ui| fields(ui, s));
         });
-        library_view::place(ui, "whole-drawing", at(room.right() - right, right), |ui| {
-            drawing(ui, s, vec2(right, room.height()))
-        });
+        library_view::place(ui, "whole-drawing", at(room.right() - right, right), |ui| drawing(ui, s, vec2(right, room.height())));
     } else {
         library_view::card::page_of(ui, SCROLL, of, |ui| {
             fields(ui, s);
@@ -114,12 +97,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, page: LibraryPage) -> bool {
 }
 
 fn holder(ui: &mut Ui, state: &mut State) -> bool {
-    let Some(holder_shelf::Picked::Shipped(name)) = holder_shelf::picked(state) else {
-        return true;
-    };
-    let Some(e) = holder_view::entry(&name) else {
-        return true;
-    };
+    let Some(holder_shelf::Picked::Shipped(name)) = holder_shelf::picked(state) else { return true };
+    let Some(e) = holder_view::entry(&name) else { return true };
     let back = head(ui, &name, &holder_view::about(&e, state.units()), |_| {});
     let mut open = None;
     scope(ui, |ui| {
@@ -141,20 +120,9 @@ fn holder(ui: &mut Ui, state: &mut State) -> bool {
 }
 
 fn tool(ui: &mut Ui, state: &mut State) -> bool {
-    let Some(r) = list::selected(state) else {
-        return true;
-    };
-    let back = head(
-        ui,
-        &r.name,
-        &tool_card::about(ToolSource::Catalog, &r, state.units()),
-        |_| {},
-    );
-    let mut face: EditorFace = state
-        .tool_library
-        .as_ref()
-        .and_then(|v| v.shelf.whole)
-        .unwrap_or_default();
+    let Some(r) = list::selected(state) else { return true };
+    let back = head(ui, &r.name, &tool_card::about(ToolSource::Catalog, &r, state.units()), |_| {});
+    let mut face: EditorFace = state.tool_library.as_ref().and_then(|v| v.shelf.whole).unwrap_or_default();
     scope(ui, |ui| {
         sides(
             ui,
@@ -167,20 +135,12 @@ fn tool(ui: &mut Ui, state: &mut State) -> bool {
                     preview::draw_model(ui, &m, state.units(), &mut face, size);
                 }
                 None => {
-                    text(
-                        ui,
-                        tool_card::NO_DRAWING,
-                        Text::Note("tool-drawing-missing"),
-                    );
+                    text(ui, tool_card::NO_DRAWING, Text::Note("tool-drawing-missing"));
                 }
             },
         );
     });
-    if let Some(v) = state
-        .tool_library
-        .as_mut()
-        .filter(|v| v.shelf.whole.is_some())
-    {
+    if let Some(v) = state.tool_library.as_mut().filter(|v| v.shelf.whole.is_some()) {
         v.shelf.whole = Some(face);
     }
     back

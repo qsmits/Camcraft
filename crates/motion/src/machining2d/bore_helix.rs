@@ -25,14 +25,14 @@
 
 use std::f64::consts::PI;
 
-use crate::cl::{MoveKind, PathBuilder, Toolpath, lattice};
+use crate::cl::{lattice, MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Point3;
 
 use crate::entry::Entry3D;
 use crate::plunge_law::CORE;
 
 use super::bore::{BoreHole, BoreParams};
-use super::bore_core::{CORE_TOL, bore_floor_reach};
+use super::bore_core::{bore_floor_reach, CORE_TOL};
 use super::face::GenError;
 use super::pass_start::PassStart;
 
@@ -59,26 +59,13 @@ pub const MAX_HELIX_ANGLE_DEG: f64 = 15.0;
 /// flat bottom of a blind hole, the corner's reach at the floor plane of
 /// a through hole).
 #[must_use]
-pub fn max_helix_bore_diameter(
-    tool_diameter: f64,
-    corner_radius: f64,
-    leave: f64,
-    through_allowance: Option<f64>,
-) -> f64 {
-    tool_diameter
-        + 2.0 * leave
-        + 2.0 * bore_floor_reach(tool_diameter, corner_radius, through_allowance)
+pub fn max_helix_bore_diameter(tool_diameter: f64, corner_radius: f64, leave: f64, through_allowance: Option<f64>) -> f64 {
+    tool_diameter + 2.0 * leave + 2.0 * bore_floor_reach(tool_diameter, corner_radius, through_allowance)
 }
 
 /// Does one helix leave a core at the floor of this hole?
 #[must_use]
-pub fn helix_leaves_core(
-    hole_radius: f64,
-    tool_diameter: f64,
-    corner_radius: f64,
-    leave: f64,
-    through_allowance: Option<f64>,
-) -> bool {
+pub fn helix_leaves_core(hole_radius: f64, tool_diameter: f64, corner_radius: f64, leave: f64, through_allowance: Option<f64>) -> bool {
     let rc = hole_radius - (tool_diameter * 0.5 + leave);
     rc > bore_floor_reach(tool_diameter, corner_radius, through_allowance) + CORE_TOL
 }
@@ -122,13 +109,7 @@ pub fn helical_entry_refusal(strategy: BoreStrategy, entry: Entry3D) -> Option<S
 pub(super) fn check(p: &BoreParams, h: &BoreHole, mouth: Point3) -> Result<(), GenError> {
     let through = h.through.then_some(p.through_allowance);
     let rc = h.radius - (p.tool_diameter * 0.5 + p.stock_to_leave);
-    if helix_leaves_core(
-        h.radius,
-        p.tool_diameter,
-        p.corner_radius,
-        p.stock_to_leave,
-        through,
-    ) {
+    if helix_leaves_core(h.radius, p.tool_diameter, p.corner_radius, p.stock_to_leave, through) {
         let reach = bore_floor_reach(p.tool_diameter, p.corner_radius, through);
         return Err(GenError::invalid_at(
             format!(
@@ -140,12 +121,7 @@ pub(super) fn check(p: &BoreParams, h: &BoreHole, mouth: Point3) -> Result<(), G
                 tidy(h.xy.y),
                 p.tool_diameter,
                 2.0 * (rc - reach),
-                max_helix_bore_diameter(
-                    p.tool_diameter,
-                    p.corner_radius,
-                    p.stock_to_leave,
-                    through
-                ),
+                max_helix_bore_diameter(p.tool_diameter, p.corner_radius, p.stock_to_leave, through),
             ),
             mouth,
         ));
@@ -179,8 +155,7 @@ pub(super) fn check(p: &BoreParams, h: &BoreHole, mouth: Point3) -> Result<(), G
     if angle > MAX_HELIX_ANGLE_DEG + 1e-9 {
         // The pitch the refusal recommends, rounded DOWN to the printed
         // precision: a rounded-up value would itself be refused.
-        let fit =
-            (circumference * MAX_HELIX_ANGLE_DEG.to_radians().tan() * 1000.0).floor() / 1000.0;
+        let fit = (circumference * MAX_HELIX_ANGLE_DEG.to_radians().tan() * 1000.0).floor() / 1000.0;
         return Err(GenError::invalid_at(
             format!(
                 "the helix in the {:.3} mm hole at ({:.3}, {:.3}) descends at {angle:.1} deg, steeper than \
@@ -225,34 +200,16 @@ pub(super) fn ride(p: &BoreParams, spring_pass: bool) -> Result<Toolpath, GenErr
 
     for h in &p.holes {
         let rc = h.radius - (r + p.stock_to_leave);
-        let bottom = if h.through {
-            h.floor_z - p.through_allowance
-        } else {
-            h.floor_z
-        };
+        let bottom = if h.through { h.floor_z - p.through_allowance } else { h.floor_z };
         // The material top over this hole: its entry, or the stock over
         // it when the application knows the stock stands higher (#2004).
         let top = a.stock_top.map_or(h.top_z, |s| s.max(h.top_z));
         // The helix starts in the air: the plunge height over the
         // material, never over the hop plane (0 starts it at the hop).
-        let z0 = if a.plunge_height > 0.0 {
-            (top + a.plunge_height).min(hop)
-        } else {
-            hop
-        };
-        let at = |theta: f64, z: f64| {
-            pt(
-                h.xy.x + rc * (sense * theta).cos(),
-                h.xy.y + rc * (sense * theta).sin(),
-                z,
-            )
-        };
+        let z0 = if a.plunge_height > 0.0 { (top + a.plunge_height).min(hop) } else { hop };
+        let at = |theta: f64, z: f64| pt(h.xy.x + rc * (sense * theta).cos(), h.xy.y + rc * (sense * theta).sin(), z);
         let start = at(0.0, z0);
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(start.x, start.y, p.clearance_z),
-            None,
-        );
+        b.push(MoveKind::Rapid, Point3::new(start.x, start.y, p.clearance_z), None);
         b.push(MoveKind::Rapid, start, None);
 
         // The helix: a continuous descent of `stepdown` per turn, in arcs
@@ -261,22 +218,14 @@ pub(super) fn ride(p: &BoreParams, spring_pass: bool) -> Result<Toolpath, GenErr
         let sweep = 2.0 * PI * drop / p.stepdown;
         let n = (sweep / PI).ceil().max(1.0);
         if !n.is_finite() || n > 1.0e6 {
-            return Err(GenError::Invalid(
-                "the helix needs too many turns: raise the stepdown".into(),
-            ));
+            return Err(GenError::Invalid("the helix needs too many turns: raise the stepdown".into()));
         }
         let n = n as usize;
         let ccw = p.climb;
         for k in 1..=n {
             let f = k as f64 / n as f64;
             let z = if k == n { bottom } else { z0 - drop * f };
-            b.push_arc(
-                MoveKind::Feed,
-                at(sweep * f, z),
-                Some(helix_feed),
-                h.xy,
-                ccw,
-            );
+            b.push_arc(MoveKind::Feed, at(sweep * f, z), Some(helix_feed), h.xy, ccw);
         }
         // The floor circle removes the ramp step; the spring pass rides
         // it again with no extra depth (no material, the cutting feed).
@@ -292,11 +241,7 @@ pub(super) fn ride(p: &BoreParams, spring_pass: bool) -> Result<Toolpath, GenErr
         }
         // Off the wall to the centre (cleared: rc <= floor reach), then up.
         b.push(MoveKind::Feed, pt(h.xy.x, h.xy.y, bottom), Some(p.feed));
-        b.push(
-            MoveKind::Rapid,
-            Point3::new(lattice(h.xy.x), lattice(h.xy.y), p.clearance_z),
-            None,
-        );
+        b.push(MoveKind::Rapid, Point3::new(lattice(h.xy.x), lattice(h.xy.y), p.clearance_z), None);
     }
     if let Some(n) = a.engagement_note()
         && !p.holes.is_empty()

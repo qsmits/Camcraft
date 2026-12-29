@@ -243,8 +243,8 @@ pub fn collect(world: &World) -> ProjectFile {
             }
         })
         .collect();
-    let doc_work_offset =
-        crate::setup::document_work_offset(world).map(crate::project::work_offset_text);
+    let doc_work_offset = crate::setup::document_work_offset(world)
+        .map(crate::project::work_offset_text);
     let base_version = super::part_in_spindle_wire::written_version(&entities);
     let version = if doc_work_offset.is_some() {
         base_version.max(super::file::DOC_WORK_OFFSET_PROJECT_VERSION)
@@ -329,10 +329,8 @@ pub fn collect(world: &World) -> ProjectFile {
         // Nothing stated writes no key (#258).
         program: {
             let p = crate::posting::program_info(world);
-            (p != crate::schema::ProgramInfo::default()).then_some(ProgramDto {
-                number: p.number,
-                comment: p.comment,
-            })
+            (p != crate::schema::ProgramInfo::default())
+                .then_some(ProgramDto { number: p.number, comment: p.comment })
         },
         // Off writes no key (#616).
         smoothing: crate::setup_post_options::document(world).smoothing,
@@ -356,10 +354,9 @@ pub fn load(world: &World, path: &Path) -> Result<(), ProjectError> {
 
 /// [`load`], returning the load notes ([`open_noted`]).
 pub fn load_noted(world: &World, path: &Path) -> Result<Vec<String>, ProjectError> {
-    let text = crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_PROJECT_BYTES)
-        .inspect_err(|e| {
-            tracing::warn!(file = %crate::logging::file_name(path), "project not opened: {e}");
-        })?;
+    let text = crate::data_dir::read_bounded_text(path, crate::data_dir::MAX_PROJECT_BYTES).inspect_err(|e| {
+        tracing::warn!(file = %crate::logging::file_name(path), "project not opened: {e}");
+    })?;
     match open_noted(world, &text) {
         Ok(notes) => {
             tracing::info!(file = %crate::logging::file_name(path), bytes = text.len(), "project opened");
@@ -389,9 +386,7 @@ pub fn apply_noted(world: &World, file: ProjectFile) -> Result<Vec<String>, Proj
     let notes = check_and_apply(world, file)?;
     // #321: the carried-body cache is freed with the document it served.
     // A refused load did not replace that document (#7822), so the cache stays.
-    crate::rest::clear_carried_cache();
-    crate::held_stock::clear();
-    crate::seat_check::forget();
+    crate::rest::clear_carried_cache(); crate::held_stock::clear(); crate::seat_check::forget();
     for n in &notes {
         tracing::warn!("project load note: {n}");
     }

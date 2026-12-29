@@ -9,18 +9,15 @@ mod trace;
 mod written;
 
 use crate::project::{self, ParamsDto};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use trace::{Node, trace};
+use trace::{trace, Node};
 
 /// Nested objects are spelled this deep in a field's `shape`.
 const SHAPE_DEPTH: usize = 3;
 
 /// A traced flattened type and the variant's own optional keys (name, type).
-type Flattened = (
-    BTreeMap<String, Node>,
-    &'static [(&'static str, &'static str)],
-);
+type Flattened = (BTreeMap<String, Node>, &'static [(&'static str, &'static str)]);
 
 /// The kinds whose params flatten a struct in (`#[serde(flatten)]`). Serde
 /// names no keys for such a struct, so the flattened type is traced by
@@ -63,11 +60,7 @@ fn shape(nodes: &BTreeMap<String, Node>, path: &str, depth: usize) -> String {
                 .iter()
                 .map(|f| {
                     let p = child(path, f);
-                    let opt = if nodes.get(&p).is_some_and(|c| c.optional) {
-                        "?"
-                    } else {
-                        ""
-                    };
+                    let opt = if nodes.get(&p).is_some_and(|c| c.optional) { "?" } else { "" };
                     format!("{f}{opt}: {}", shape(nodes, &p, depth + 1))
                 })
                 .collect();
@@ -88,9 +81,7 @@ pub(super) fn complete(key: &str, defaults: &Value, fields: &mut Vec<Value>) -> 
     let mut nodes = trace::<ParamsDto>("", Some(key));
     let mut names: Vec<&'static str> = nodes.get(key).map(|n| n.fields.clone()).unwrap_or_default();
     let mut stated: &[(&str, &str)] = &[];
-    let opaque = nodes
-        .get(key)
-        .is_none_or(|n| n.opaque || n.fields.is_empty());
+    let opaque = nodes.get(key).is_none_or(|n| n.opaque || n.fields.is_empty());
     let mut known = !opaque;
     if opaque && let Some((inner, outer)) = flattened(key) {
         names.extend(inner.get(key).map(|n| n.fields.clone()).unwrap_or_default());
@@ -122,17 +113,14 @@ pub(super) fn complete(key: &str, defaults: &Value, fields: &mut Vec<Value>) -> 
                 "" | "null" => "any",
                 t => t,
             };
-            let mut row =
-                json!({ "name": name, "type": ty, "default": Value::Null, "optional": true });
+            let mut row = json!({ "name": name, "type": ty, "default": Value::Null, "optional": true });
             decorate(&nodes, &path, &mut row);
             fields.push(row);
         }
     }
     for (name, ty) in stated {
         if missing(fields, name) {
-            fields.push(
-                json!({ "name": name, "type": ty, "default": Value::Null, "optional": true }),
-            );
+            fields.push(json!({ "name": name, "type": ty, "default": Value::Null, "optional": true }));
         }
     }
     fields.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));

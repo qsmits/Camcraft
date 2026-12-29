@@ -13,9 +13,9 @@
 //! leaves `Precalc::Incomplete` by name, and the moves past the last
 //! keyframe are cut live, within the same byte budget.
 
-use super::{PlayWorker, Shared, lock, publish};
-use crate::play::{Clock, FieldPlay, MAX_KEYFRAMES, MIN_STRIDE, PlayInputs, Precalc};
-use crate::play_precalc::{Calc, PrecalcEnd, drive};
+use super::{lock, publish, PlayWorker, Shared};
+use crate::play::{Clock, FieldPlay, PlayInputs, Precalc, MAX_KEYFRAMES, MIN_STRIDE};
+use crate::play_precalc::{drive, Calc, PrecalcEnd};
 use crate::play_precalc_mailbox::MailboxOwner;
 use crate::stock_sim::LayerCutter;
 use std::sync::Arc;
@@ -45,11 +45,7 @@ impl PlayWorker {
     /// stock sim S3c): the calculation before playback cuts the field's
     /// own ops, and `cutter` cuts the layer ops for each picture. For an
     /// eye that reads the packed frame alone.
-    pub fn spawn_layered_precalc(
-        seed: impl Into<PlayInputs>,
-        budget: usize,
-        cutter: Arc<LayerCutter>,
-    ) -> Result<Self, String> {
+    pub fn spawn_layered_precalc(seed: impl Into<PlayInputs>, budget: usize, cutter: Arc<LayerCutter>) -> Result<Self, String> {
         Self::start(seed, Some(budget), Some(cutter))
     }
 }
@@ -58,11 +54,7 @@ impl PlayWorker {
 /// an incomplete calculation by name; then the refusal is published.
 pub(super) fn refuse(shared: &Shared, budget: Option<usize>, e: String) {
     if budget.is_some() {
-        shared.precalc.set(Precalc::Incomplete {
-            done: 0,
-            total: 0,
-            why: e.clone(),
-        });
+        shared.precalc.set(Precalc::Incomplete { done: 0, total: 0, why: e.clone() });
     }
     publish(shared, Err(e));
 }
@@ -76,15 +68,7 @@ pub(super) fn precalc(shared: &Shared, play: &mut FieldPlay, budget: usize, now:
         stopped: || lock(&shared.req).is_none_or(|g| g.stop),
         elapsed: || now().saturating_sub(t0).as_secs_f64(),
     };
-    let end = drive(
-        &mut Calc {
-            play: &mut *play,
-            keys: MAX_KEYFRAMES,
-            min_stride: MIN_STRIDE,
-            budget,
-        },
-        &owner,
-    );
+    let end = drive(&mut Calc { play: &mut *play, keys: MAX_KEYFRAMES, min_stride: MIN_STRIDE, budget }, &owner);
     match end {
         PrecalcEnd::Play => {
             let p = shared.precalc.read(play.total());

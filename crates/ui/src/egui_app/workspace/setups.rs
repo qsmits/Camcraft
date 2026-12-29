@@ -20,7 +20,7 @@ use crate::egui_app::shell::Tab;
 use crate::state::{PanelSetupAsk, State};
 
 use super::engine::{self, Engine};
-use super::{Workspace, convert, fold, places};
+use super::{convert, fold, places, Workspace};
 
 /// The key that marks a setup in this build's form, with its version.
 pub(super) const LAYOUT_MARK: &str = "camcraft_layout";
@@ -32,14 +32,8 @@ pub(super) fn encode_setup(ws: &Workspace) -> Result<Value, String> {
     let layout = ws.layout().ok_or("no panel engine")?;
     let layout = fold::saved_copy(layout, &ws.folds)?;
     let registry = engine::registry().map_err(|e| engine::err(&e))?;
-    let bytes = encode(&LayoutEnvelope::new(layout), &registry).map_err(|e| {
-        format!(
-            "the panel arrangement is not writable ({})",
-            engine::err(&e)
-        )
-    })?;
-    let envelope: Value = serde_json::from_slice(&bytes)
-        .map_err(|e| format!("the panel arrangement is not writable ({e})"))?;
+    let bytes = encode(&LayoutEnvelope::new(layout), &registry).map_err(|e| format!("the panel arrangement is not writable ({})", engine::err(&e)))?;
+    let envelope: Value = serde_json::from_slice(&bytes).map_err(|e| format!("the panel arrangement is not writable ({e})"))?;
     let mut map = serde_json::Map::new();
     map.insert(LAYOUT_MARK.to_owned(), Value::from(LAYOUT_VERSION));
     map.insert(ENVELOPE.to_owned(), envelope);
@@ -55,10 +49,7 @@ pub(super) fn decode_setup(value: &Value) -> Result<Layout, String> {
 /// #6570: the Machines tab is retired. A setup that still holds it loads
 /// without it; the card that held only it goes with it.
 fn drop_retired(layout: Layout) -> Result<Layout, String> {
-    let Some(instance) = engine::instance_of(&Tab::Machines).filter(|i| layout.instance(i).is_ok())
-    else {
-        return Ok(layout);
-    };
+    let Some(instance) = engine::instance_of(&Tab::Machines).filter(|i| layout.instance(i).is_ok()) else { return Ok(layout) };
     let mut engine = Engine::new(layout)?;
     engine.apply(vec![Mutation::Close { instance }])?;
     Ok(engine.layout().clone())
@@ -67,20 +58,13 @@ fn drop_retired(layout: Layout) -> Result<Layout, String> {
 fn decode_arrangement(value: &Value) -> Result<Layout, String> {
     match value.get(LAYOUT_MARK) {
         Some(v) if v.as_u64() == Some(LAYOUT_VERSION) => {
-            let envelope = value
-                .get(ENVELOPE)
-                .ok_or("a panel arrangement without its layout")?;
-            let bytes = serde_json::to_vec(envelope)
-                .map_err(|e| format!("not a panel arrangement ({e})"))?;
+            let envelope = value.get(ENVELOPE).ok_or("a panel arrangement without its layout")?;
+            let bytes = serde_json::to_vec(envelope).map_err(|e| format!("not a panel arrangement ({e})"))?;
             let registry = engine::registry().map_err(|e| engine::err(&e))?;
             let fallback = places::default_layout()?;
-            let outcome = decode(&bytes, &registry, &fallback)
-                .map_err(|e| format!("not a panel arrangement ({})", engine::err(&e)))?;
+            let outcome = decode(&bytes, &registry, &fallback).map_err(|e| format!("not a panel arrangement ({})", engine::err(&e)))?;
             if let Some(notice) = outcome.notice {
-                return Err(format!(
-                    "not a panel arrangement ({})",
-                    engine::err(&notice)
-                ));
+                return Err(format!("not a panel arrangement ({})", engine::err(&notice)));
             }
             known_panels(&outcome.envelope)?;
             let layout = outcome.envelope.layout;
@@ -88,9 +72,7 @@ fn decode_arrangement(value: &Value) -> Result<Layout, String> {
             Engine::new(layout.clone())?;
             Ok(layout)
         }
-        Some(v) => Err(format!(
-            "a panel arrangement of another build (version {v})"
-        )),
+        Some(v) => Err(format!("a panel arrangement of another build (version {v})")),
         None if value.get("surfaces").is_some() => convert::convert(value),
         None => Err(String::from("not a panel arrangement")),
     }
@@ -102,21 +84,10 @@ fn decode_arrangement(value: &Value) -> Result<Layout, String> {
 /// page). Pre-review of #5484, should-fix 1.
 fn known_panels(envelope: &LayoutEnvelope) -> Result<(), String> {
     if let Some(q) = envelope.quarantine.first() {
-        return Err(format!(
-            "unknown panel '{}' (instance '{}')",
-            q.kind.0, q.instance.0
-        ));
+        return Err(format!("unknown panel '{}' (instance '{}')", q.kind.0, q.instance.0));
     }
-    match envelope
-        .layout
-        .instances
-        .iter()
-        .find(|p| !engine::is_known(&p.id.0, &p.kind.0))
-    {
-        Some(p) => Err(format!(
-            "unknown panel instance '{}' of '{}'",
-            p.id.0, p.kind.0
-        )),
+    match envelope.layout.instances.iter().find(|p| !engine::is_known(&p.id.0, &p.kind.0)) {
+        Some(p) => Err(format!("unknown panel instance '{}' of '{}'", p.id.0, p.kind.0)),
         None => Ok(()),
     }
 }
@@ -141,28 +112,14 @@ pub(super) fn start_layout(state: &mut State) -> Option<Layout> {
             }
         }
     }
-    let named = state
-        .panel_setups
-        .last
-        .clone()
-        .and_then(|n| state.panel_setups.find(&n).map(|s| (n, s.dock.clone())));
+    let named = state.panel_setups.last.clone().and_then(|n| state.panel_setups.find(&n).map(|s| (n, s.dock.clone())));
     let (line, layout) = match named.map(|(name, saved)| (decode_setup(&saved), name)) {
-        Some((Ok(layout), name)) => (
-            lost.map(|l| format!("{l} - panel setup '{name}' is in use")),
-            Some(layout),
-        ),
+        Some((Ok(layout), name)) => (lost.map(|l| format!("{l} - panel setup '{name}' is in use")), Some(layout)),
         Some((Err(why), name)) => {
-            let line =
-                format!("panel setup '{name}' not restored: {why} - the default layout is in use");
-            (
-                Some(lost.map_or(line.clone(), |l| format!("{l}; {line}"))),
-                None,
-            )
+            let line = format!("panel setup '{name}' not restored: {why} - the default layout is in use");
+            (Some(lost.map_or(line.clone(), |l| format!("{l}; {line}"))), None)
         }
-        None => (
-            lost.map(|l| format!("{l} - the default layout is in use")),
-            None,
-        ),
+        None => (lost.map(|l| format!("{l} - the default layout is in use")), None),
     };
     if let Some(line) = line {
         diag_warn!("{line}");
@@ -209,9 +166,7 @@ pub(super) fn apply_ask(state: &mut State, ws: &mut Workspace, ask: PanelSetupAs
                     }
                     Err(why) => {
                         ws.reset();
-                        format!(
-                            "panel setup '{name}' not loaded: {why} - the default layout is in use"
-                        )
+                        format!("panel setup '{name}' not loaded: {why} - the default layout is in use")
                     }
                 },
                 None => {

@@ -55,21 +55,11 @@ type Feeds = (f64, f64);
 /// tool states no usable pair.
 #[must_use]
 pub fn stated(tool: &Tool, material: Option<WorkMaterial>) -> Option<f64> {
-    let per =
-        |feed: f64, rpm: f64| Some(feed / rpm).filter(|f| rpm > 0.0 && f.is_finite() && *f > 0.0);
+    let per = |feed: f64, rpm: f64| Some(feed / rpm).filter(|f| rpm > 0.0 && f.is_finite() && *f > 0.0);
     let row = row_in(tool, material);
-    let pair = row
-        .as_ref()
-        .and_then(|r| per(r.feed, r.rpm))
-        .or_else(|| per(tool.feed, tool.rpm));
-    match tool
-        .turning
-        .filter(camcraft_tools::turning_data::TurningData::is_sane)
-        .map(|t| t.feed_per_rev)
-    {
-        Some(own) if row.is_some_and(|r| r.material.is_some()) => {
-            Some(pair.map_or(own, |p| p.min(own)))
-        }
+    let pair = row.as_ref().and_then(|r| per(r.feed, r.rpm)).or_else(|| per(tool.feed, tool.rpm));
+    match tool.turning.filter(camcraft_tools::turning_data::TurningData::is_sane).map(|t| t.feed_per_rev) {
+        Some(own) if row.is_some_and(|r| r.material.is_some()) => Some(pair.map_or(own, |p| p.min(own))),
         Some(own) => Some(own),
         None => pair,
     }
@@ -86,38 +76,27 @@ struct Run<'a> {
 impl Run<'_> {
     /// The speed that the program commands, which its F divides by.
     fn rpm(&self) -> f64 {
-        self.own
-            .unwrap_or_else(|| crate::cutting_rows::rpm_for(self.tool, self.material))
+        self.own.unwrap_or_else(|| crate::cutting_rows::rpm_for(self.tool, self.material))
     }
 
     /// The feeds of a new operation: those of the insert, each at most the start
     /// value `kind`; `kind` itself where the insert states none.
     fn start(&self, kind: Feeds) -> Feeds {
-        let its = stated(self.tool, self.material)
-            .map(|f| f * self.rpm())
-            .filter(|f| f.is_finite() && PLUNGE_SHARE * f >= LEAST_FEED);
+        let its = stated(self.tool, self.material).map(|f| f * self.rpm()).filter(|f| f.is_finite() && PLUNGE_SHARE * f >= LEAST_FEED);
         its.map_or(kind, |f| (kind.0.min(f), kind.1.min(PLUNGE_SHARE * f)))
     }
 
     /// [`Self::start`] in each material that the insert has a row for, and in none.
     fn starts(self, kind: Feeds) -> impl Iterator<Item = Feeds> {
-        let rows = self
-            .tool
-            .cutting
-            .iter()
-            .filter(|r| !r.is_recipe())
-            .map(|r| r.material);
-        rows.chain([None, self.material])
-            .map(move |material| Run { material, ..self }.start(kind))
+        let rows = self.tool.cutting.iter().filter(|r| !r.is_recipe()).map(|r| r.material);
+        rows.chain([None, self.material]).map(move |material| Run { material, ..self }.start(kind))
     }
 }
 
 /// The cutting and the plunge feed of a turning kind, Threading too.
 fn feeds_mut(params: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
     match params {
-        OpParams::Threading {
-            feed, plunge_feed, ..
-        } => Some((feed, plunge_feed)),
+        OpParams::Threading { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
         other => crate::cutting_turn::turn_feeds_mut(other),
     }
 }
@@ -126,11 +105,7 @@ fn feeds_mut(params: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
 fn plunges_only(params: &OpParams) -> bool {
     matches!(
         params,
-        OpParams::GrooveRough { .. }
-            | OpParams::GrooveFinish { .. }
-            | OpParams::Part { .. }
-            | OpParams::FormTurning { .. }
-            | OpParams::Threading { .. }
+        OpParams::GrooveRough { .. } | OpParams::GrooveFinish { .. } | OpParams::Part { .. } | OpParams::FormTurning { .. } | OpParams::Threading { .. }
     )
 }
 
@@ -153,17 +128,12 @@ fn same(a: f64, b: f64) -> bool {
 /// number stays. `None` when nothing moves.
 fn follow(params: &OpParams, was: Option<Run<'_>>, now: Run<'_>) -> Option<OpParams> {
     let kind = kind_start(params)?;
-    let starts: Vec<Feeds> = std::iter::once(kind)
-        .chain(was.into_iter().flat_map(|w| w.starts(kind)))
-        .collect();
+    let starts: Vec<Feeds> = std::iter::once(kind).chain(was.into_iter().flat_map(|w| w.starts(kind))).collect();
     let to = now.start(kind);
     let mut next = params.clone();
     let (feed, plunge) = feeds_mut(&mut next)?;
     let mut moved = false;
-    for (field, start_of, to) in [
-        (feed, (|s| s.0) as fn(&Feeds) -> f64, to.0),
-        (plunge, |s| s.1, to.1),
-    ] {
+    for (field, start_of, to) in [(feed, (|s| s.0) as fn(&Feeds) -> f64, to.0), (plunge, |s| s.1, to.1)] {
         let is_start = starts.iter().any(|s| same(start_of(s), *field));
         if is_start && to < *field && !same(*field, to) {
             *field = to;
@@ -175,19 +145,9 @@ fn follow(params: &OpParams, was: Option<Run<'_>>, now: Run<'_>) -> Option<OpPar
 
 /// The feeds of a NEW operation, whose `params` have the start values of its kind,
 /// from its insert `tool` for `material`, at the speed `own` when it has one.
-pub(crate) fn seed_into(
-    params: &mut OpParams,
-    tool: &Tool,
-    material: Option<WorkMaterial>,
-    own: Option<f64>,
-) {
+pub(crate) fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>, own: Option<f64>) {
     if let (Some(kind), Some((feed, plunge))) = (kind_start(params), feeds_mut(params)) {
-        (*feed, *plunge) = Run {
-            tool,
-            material,
-            own,
-        }
-        .start(kind);
+        (*feed, *plunge) = Run { tool, material, own }.start(kind);
     }
 }
 
@@ -196,12 +156,7 @@ pub(crate) fn seed_into(
 #[must_use]
 pub(crate) fn at_own_speed(world: &World, mut params: OpParams, tool: &str, own: f64) -> OpParams {
     if let Some(tool) = tool_named(world, tool) {
-        seed_into(
-            &mut params,
-            &tool,
-            crate::stock_material::in_force(world, crate::setup::active(world).as_deref()),
-            Some(own),
-        );
+        seed_into(&mut params, &tool, crate::stock_material::in_force(world, crate::setup::active(world).as_deref()), Some(own));
     }
     params
 }
@@ -209,45 +164,17 @@ pub(crate) fn at_own_speed(world: &World, mut params: OpParams, tool: &str, own:
 /// `params` of an operation on `setup` with its own speed `own`, when its tool
 /// `old` is replaced by `new`. `None` when nothing moves.
 #[must_use]
-pub fn on_tool_change(
-    world: &World,
-    setup: Option<&str>,
-    params: &OpParams,
-    own: Option<f64>,
-    old: &str,
-    new: &Tool,
-) -> Option<OpParams> {
+pub fn on_tool_change(world: &World, setup: Option<&str>, params: &OpParams, own: Option<f64>, old: &str, new: &Tool) -> Option<OpParams> {
     let material = crate::stock_material::in_force(world, setup);
     let old = tool_named(world, old);
-    follow(
-        params,
-        old.as_ref().map(|tool| Run {
-            tool,
-            material,
-            own,
-        }),
-        Run {
-            tool: new,
-            material,
-            own,
-        },
-    )
+    follow(params, old.as_ref().map(|tool| Run { tool, material, own }), Run { tool: new, material, own })
 }
 
 /// The parameters of `op` on `tool` when the material goes from `prev` to
 /// `next`. `None` when nothing moves.
 #[must_use]
-pub(crate) fn on_material_change(
-    op: &Operation,
-    tool: &Tool,
-    prev: Option<WorkMaterial>,
-    next: Option<WorkMaterial>,
-) -> Option<OpParams> {
-    let at = |material| Run {
-        tool,
-        material,
-        own: op.spindle_rpm,
-    };
+pub(crate) fn on_material_change(op: &Operation, tool: &Tool, prev: Option<WorkMaterial>, next: Option<WorkMaterial>) -> Option<OpParams> {
+    let at = |material| Run { tool, material, own: op.spindle_rpm };
     follow(&op.params, Some(at(prev)), at(next))
 }
 
@@ -258,8 +185,7 @@ fn tool_named(world: &World, name: &str) -> Option<Tool> {
 /// Does `op` post its thread as a cycle?
 fn is_cycle(world: &World, op: &Operation) -> bool {
     matches!(op.params, OpParams::Threading { .. })
-        && crate::setup_post_options::of(world, op.setup.as_deref()).threading
-            == crate::schema::ThreadingOutput::G76Cycle
+        && crate::setup_post_options::of(world, op.setup.as_deref()).threading == crate::schema::ThreadingOutput::G76Cycle
 }
 
 /// A feed per turn in the document's unit.
@@ -274,34 +200,21 @@ fn per_turn(mm: f64, unit: Unit) -> String {
 /// it feeds above what its insert states, or its insert states no feed and it
 /// still has the start value. A note only: its factor never blocks a post.
 #[must_use]
-pub(crate) fn finding(
-    world: &World,
-    name: &str,
-    op: &Operation,
-    tool: &Tool,
-    rpm: f64,
-) -> Option<Finding> {
+pub(crate) fn finding(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<Finding> {
     let (feed, plunge) = feeds_of(&op.params)?;
     // The cycle of a thread (G76) has no plunge feed in its program.
     if !(rpm.is_finite() && rpm > 0.0) || is_cycle(world, op) {
         return None;
     }
     let unit = units::of(world);
-    let Some(most) = stated(
-        tool,
-        crate::stock_material::in_force(world, op.setup.as_deref()),
-    ) else {
+    let Some(most) = stated(tool, crate::stock_material::in_force(world, op.setup.as_deref())) else {
         return kind_start(&op.params).is_some_and(|s| same(s.0, feed) || same(s.1, plunge)).then(|| Finding {
             factor: 1.0,
             message: format!("{name}: tool {} states no feed per turn, so the feed of this operation is a start value - state the feed of the insert", op.tool),
             phrase: format!("the feed is a start value: {} states no feed per turn", op.tool),
         });
     };
-    let (what, feed) = if plunge > feed || plunges_only(&op.params) {
-        ("plunge feed", plunge)
-    } else {
-        ("feed", feed)
-    };
+    let (what, feed) = if plunge > feed || plunges_only(&op.params) { ("plunge feed", plunge) } else { ("feed", feed) };
     let runs = feed / rpm;
     let (runs_at, states) = (per_turn(runs, unit), per_turn(most, unit));
     // Two feeds that read the same are the same in the program.

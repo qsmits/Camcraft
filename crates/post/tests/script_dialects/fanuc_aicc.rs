@@ -9,13 +9,11 @@
 //! Gate map: covers assets/posts/fanuc.cps, camcraft_post::post::engine.
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 fn read(rel: &str) -> String {
-    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel);
+    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
     std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
@@ -64,17 +62,12 @@ ENDSECTION
 "#;
 
 fn post(options: Value) -> (String, Vec<String>) {
-    let out =
-        engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), STREAM, &options).expect("posts");
+    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), STREAM, &options).expect("posts");
     (out.program, out.warnings)
 }
 
 fn idx(lines: &[&str], from: usize, pat: &str) -> usize {
-    lines[from..]
-        .iter()
-        .position(|l| l.contains(pat))
-        .map(|i| i + from)
-        .unwrap_or(usize::MAX)
+    lines[from..].iter().position(|l| l.contains(pat)).map(|i| i + from).unwrap_or(usize::MAX)
 }
 
 #[test]
@@ -90,11 +83,7 @@ fn fanuc_aicc_on_brackets_each_operation() {
     assert!(w.is_empty(), "{w:?}\n{p}");
     let lines: Vec<&str> = p.lines().collect();
     // Two milling ops: one on and one off each, the default level R5.
-    assert_eq!(
-        lines.iter().filter(|l| l.trim() == "G05.1 Q1 R5").count(),
-        3,
-        "{p}"
-    );
+    assert_eq!(lines.iter().filter(|l| l.trim() == "G05.1 Q1 R5").count(), 3, "{p}");
     for tool in ["T12 M6", "T13 M6"] {
         let t = idx(&lines, 0, tool);
         let on = idx(&lines, t, "G05.1 Q1");
@@ -106,25 +95,15 @@ fn fanuc_aicc_on_brackets_each_operation() {
             .map_or(usize::MAX, |i| i + t);
         let off = idx(&lines, on, "G05.1 Q0");
         let stop = idx(&lines, on, "M5");
-        assert!(
-            t < on && on < first_move,
-            "{tool}: on after the preamble, before the first move:\n{p}"
-        );
-        assert!(
-            off < stop,
-            "{tool}: off before the spindle stop and the next tool:\n{p}"
-        );
+        assert!(t < on && on < first_move, "{tool}: on after the preamble, before the first move:\n{p}");
+        assert!(off < stop, "{tool}: off before the spindle stop and the next tool:\n{p}");
     }
     // The drill op: AICC is off before the canned cycle.
     let t = idx(&lines, 0, "T14 M6");
     let cycle = idx(&lines, t, "G81");
     let off = idx(&lines, t, "G05.1 Q0");
     assert!(off < cycle, "G05.1 Q0 before the canned cycle:\n{p}");
-    assert_eq!(
-        lines.iter().filter(|l| l.contains("G05.1 Q0")).count(),
-        3,
-        "one off per on:\n{p}"
-    );
+    assert_eq!(lines.iter().filter(|l| l.contains("G05.1 Q0")).count(), 3, "one off per on:\n{p}");
 }
 
 #[test]
@@ -156,18 +135,9 @@ ENDSECTION
 #[test]
 fn fanuc_aicc_skips_a_probe_section() {
     let opts = json!({ "aiContourControl": true });
-    let out =
-        engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), PROBE, &opts).expect("posts");
-    assert!(
-        out.program.contains("G31"),
-        "the probe posts:\n{}",
-        out.program
-    );
-    assert!(
-        !out.program.contains("G05.1"),
-        "no AICC around G31:\n{}",
-        out.program
-    );
+    let out = engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), PROBE, &opts).expect("posts");
+    assert!(out.program.contains("G31"), "the probe posts:\n{}", out.program);
+    assert!(!out.program.contains("G05.1"), "no AICC around G31:\n{}", out.program);
 }
 
 #[test]
@@ -180,43 +150,22 @@ fn fanuc_aicc_level_out_of_range_is_refused_by_name() {
 
 #[test]
 fn fanuc_aicc_on_replaces_the_smoothing_not_written_note() {
-    let smoothed = STREAM.replace(
-        "PARAM OperationName Edge",
-        "PARAM OperationName Edge\nPARAM Smoothing 0.01",
-    );
-    let run = |o: Value| {
-        engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), &smoothed, &o)
-            .expect("posts")
-            .program
-    };
-    assert!(
-        run(json!({})).contains("SMOOTHING NOT WRITTEN"),
-        "off: the ask is named"
-    );
+    let smoothed = STREAM.replace("PARAM OperationName Edge", "PARAM OperationName Edge\nPARAM Smoothing 0.01");
+    let run = |o: Value| engine::run_with(&read("assets/posts/fanuc.cps"), &vmc(), &smoothed, &o).expect("posts").program;
+    assert!(run(json!({})).contains("SMOOTHING NOT WRITTEN"), "off: the ask is named");
     let on = run(json!({ "aiContourControl": true }));
-    assert!(
-        !on.contains("SMOOTHING NOT WRITTEN") && on.contains("G05.1 Q1 R5"),
-        "{on}"
-    );
+    assert!(!on.contains("SMOOTHING NOT WRITTEN") && on.contains("G05.1 Q1 R5"), "{on}");
 }
 
 #[test]
 fn fanuc_aicc_options_are_declared_off_and_bounded() {
-    use camcraft_post::post::options::{OptionValue, declared_options, validate_overrides};
+    use camcraft_post::post::options::{declared_options, validate_overrides, OptionValue};
     use std::collections::BTreeMap;
     let schema = declared_options(&read("assets/posts/fanuc.cps")).expect("schema");
-    let get = |k: &str| {
-        schema
-            .iter()
-            .find(|o| o.key == k)
-            .unwrap_or_else(|| panic!("{k} declared"))
-    };
+    let get = |k: &str| schema.iter().find(|o| o.key == k).unwrap_or_else(|| panic!("{k} declared"));
     assert_eq!(get("aiContourControl").default, OptionValue::Bool(false));
     assert_eq!(get("aiContourLevel").default, OptionValue::Int(5));
     let mut ov = BTreeMap::new();
     ov.insert("aiContourLevel".to_string(), OptionValue::Int(11));
-    assert!(
-        validate_overrides(&schema, &ov).is_err(),
-        "the host refuses R11 too"
-    );
+    assert!(validate_overrides(&schema, &ov).is_err(), "the host refuses R11 too");
 }

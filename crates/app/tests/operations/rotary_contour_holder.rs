@@ -10,10 +10,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::Toolpath;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-    SetToolBody,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock, SetToolBody};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
@@ -72,66 +69,22 @@ fn contour() -> OpParams {
 fn generated(shank_len: f64, nose: f64) -> Result<Toolpath, String> {
     let world: World = camcraft_app::world::new_world();
     let mut h = History::default();
-    let mut tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0300")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
-    assert_eq!(
-        (tool.flute_len, tool.shank_len),
-        (9.0, 40.0),
-        "the report's tool"
-    );
+    let mut tool = catalog().into_iter().find(|(n, _)| *n == "BN-0300").map(|(_, t)| t).expect("catalog ball");
+    assert_eq!((tool.flute_len, tool.shank_len), (9.0, 40.0), "the report's tool");
     tool.shank_len = shank_len;
-    h.execute(
-        &world,
-        LoadMachine::builtin(&world, MICROARC).expect("machine"),
-    );
+    h.execute(&world, LoadMachine::builtin(&world, MICROARC).expect("machine"));
     h.execute(&world, AddTool::new(&world, "ball", tool).expect("tool"));
-    h.execute(
-        &world,
-        SetToolBody::library(&world, "ball", "BT30 ER20", None, Some(nose)).expect("holder"),
-    );
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(hexagon_bar())),
-    );
-    let along_x = Location {
-        rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Cylinder {
-                diameter: 20.0,
-                height: 30.0,
-            },
-            along_x,
-        )
-        .expect("stock"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Rings",
-            "ball",
-            SrcRef::Entity("part".into()),
-            contour(),
-        )
-        .expect("create"),
-    );
+    h.execute(&world, SetToolBody::library(&world, "ball", "BT30 ER20", None, Some(nose)).expect("holder"));
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(hexagon_bar())));
+    let along_x = Location { rot: camcraft_app::geometry::quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 20.0, height: 30.0 }, along_x).expect("stock"));
+    h.execute(&world, CreateOperation::new(&world, "Rings", "ball", SrcRef::Entity("part".into()), contour()).expect("create"));
     let cmd = GenerateOperation::new(&world, "Rings").map_err(|e| e.to_string())?;
     h.execute(&world, cmd);
     let op = model::find_by_name(&world, "Rings").expect("op");
     let cached = model::toolpath_of(&world, &op).expect("a cached path");
     let blocking: Vec<_> = cached.warnings.iter().filter(|w| w.blocks_post()).collect();
-    assert!(
-        blocking.is_empty(),
-        "shank {shank_len}, nose {nose}: {blocking:?}"
-    );
+    assert!(blocking.is_empty(), "shank {shank_len}, nose {nose}: {blocking:?}");
     Ok(cached.path)
 }
 
@@ -140,25 +93,12 @@ fn a_shank_that_goes_into_a_clear_holder_keeps_each_ring() {
     // The report's four rows; before #9098 the second and the third were
     // refused. The holder is clear in each, so the cut is the same.
     let rows = [(40.0, 49.0), (40.0, 48.0), (40.0, 35.0), (26.0, 35.0)];
-    let paths = rows.map(|(shank, nose)| {
-        generated(shank, nose).unwrap_or_else(|e| panic!("shank {shank}, nose {nose}: {e}"))
-    });
+    let paths = rows.map(|(shank, nose)| generated(shank, nose).unwrap_or_else(|e| panic!("shank {shank}, nose {nose}: {e}")));
     let first = format!("{:?}", paths[0].moves);
     for (row, path) in rows.iter().zip(&paths) {
-        assert!(
-            path.moves.len() > 100,
-            "{row:?}: the rings are cut, {} moves",
-            path.moves.len()
-        );
-        assert!(
-            !path.notes.iter().any(|n| n.contains("shank or holder")),
-            "{row:?}: no ring stops for the holder: {:?}",
-            path.notes
-        );
-        assert!(
-            format!("{:?}", path.moves) == first,
-            "{row:?}: a clear holder does not change the cut"
-        );
+        assert!(path.moves.len() > 100, "{row:?}: the rings are cut, {} moves", path.moves.len());
+        assert!(!path.notes.iter().any(|n| n.contains("shank or holder")), "{row:?}: no ring stops for the holder: {:?}", path.notes);
+        assert!(format!("{:?}", path.moves) == first, "{row:?}: a clear holder does not change the cut");
     }
 }
 
@@ -166,17 +106,8 @@ fn a_shank_that_goes_into_a_clear_holder_keeps_each_ring() {
 fn a_holder_at_the_part_is_refused_by_the_holder_not_by_the_part() {
     // The nose 9.5 mm above the tip stands on the bar at each station.
     let err = generated(40.0, 9.5).expect_err("the nose is at the part");
-    assert!(
-        err.contains("Rotary Contour found no station the radial ball can finish on the part"),
-        "{err}"
-    );
-    assert!(
-        err.contains("would bring the stated shank or holder within 0.5 mm of the part"),
-        "{err}"
-    );
-    assert!(
-        err.contains("check the shank, the holder and its projection"),
-        "{err}"
-    );
+    assert!(err.contains("Rotary Contour found no station the radial ball can finish on the part"), "{err}");
+    assert!(err.contains("would bring the stated shank or holder within 0.5 mm of the part"), "{err}");
+    assert!(err.contains("check the shank, the holder and its projection"), "{err}");
     assert!(!err.contains("every ring met air"), "{err}");
 }

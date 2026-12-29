@@ -36,18 +36,11 @@ pub(super) fn pilots(drills: &[DrillAhead], sm: &SignedMeridian) -> Vec<Pilot> {
         .iter()
         .filter(|d| d.radius.is_finite() && d.radius > 0.0)
         .flat_map(|d| {
-            d.moves
-                .iter()
-                .filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none())
-                .filter_map(move |m| {
-                    let (a, b) = (sm.sr(m.from), sm.sr(m.to));
-                    (a.1.abs() <= ON_AXIS && b.1.abs() <= ON_AXIS).then(|| Pilot {
-                        lo: a.0.min(b.0),
-                        hi: a.0.max(b.0),
-                        r: d.radius,
-                        cot: d.cone,
-                    })
-                })
+            d.moves.iter().filter(|m| m.kind != MoveKind::Rapid && m.arc.is_none()).filter_map(move |m| {
+                let (a, b) = (sm.sr(m.from), sm.sr(m.to));
+                (a.1.abs() <= ON_AXIS && b.1.abs() <= ON_AXIS)
+                    .then(|| Pilot { lo: a.0.min(b.0), hi: a.0.max(b.0), r: d.radius, cot: d.cone })
+            })
         })
         .collect()
 }

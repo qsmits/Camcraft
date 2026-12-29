@@ -32,10 +32,7 @@ pub fn is_holder(c: &ToolComponent) -> bool {
     matches!(
         c.kind(),
         ComponentKind::AdaptiveItem {
-            mcs: ConnectionCode::SteepTaper { .. }
-                | ConnectionCode::Hsk { .. }
-                | ConnectionCode::Psc { .. }
-                | ConnectionCode::Km { .. },
+            mcs: ConnectionCode::SteepTaper { .. } | ConnectionCode::Hsk { .. } | ConnectionCode::Psc { .. } | ConnectionCode::Km { .. },
             ..
         }
     )
@@ -45,10 +42,7 @@ pub fn is_holder(c: &ToolComponent) -> bool {
 /// whose id is not in the built-in id space.
 #[must_use]
 pub fn user_holders(world: &World) -> Vec<DocumentComponent> {
-    components(world)
-        .into_iter()
-        .filter(|r| is_holder(&r.component) && !is_builtin_id(r.component.id()))
-        .collect()
+    components(world).into_iter().filter(|r| is_holder(&r.component) && !is_builtin_id(r.component.id())).collect()
 }
 
 /// The holder file text of the document's user holders. Refused by name:
@@ -59,10 +53,7 @@ pub fn export_holders(world: &World) -> Result<String, String> {
     if rows.is_empty() {
         return Err("the document holds no user holder to export".to_owned());
     }
-    let entries = rows
-        .into_iter()
-        .map(LibraryComponent::from_row)
-        .collect::<Result<Vec<_>, _>>()?;
+    let entries = rows.into_iter().map(LibraryComponent::from_row).collect::<Result<Vec<_>, _>>()?;
     component_library::to_text(&entries)
 }
 
@@ -88,12 +79,9 @@ impl ImportHolders {
     /// refusal, a file with no component, a component that is not a
     /// holder, and every component table row law.
     pub fn from_text(world: &World, text: &str, reserved: &[String]) -> Result<Self, CommandError> {
-        let entries = component_library::parse(text)
-            .map_err(|e| CommandError::Invalid(format!("not a holder file: {e}")))?;
+        let entries = component_library::parse(text).map_err(|e| CommandError::Invalid(format!("not a holder file: {e}")))?;
         if entries.is_empty() {
-            return Err(CommandError::Invalid(
-                "the holder file holds no holder".to_owned(),
-            ));
+            return Err(CommandError::Invalid("the holder file holds no holder".to_owned()));
         }
         let prev = components(world);
         let mut next = prev.clone();
@@ -105,19 +93,10 @@ impl ImportHolders {
                     "tool component '{file_id}' in the holder file is not a holder (a spindle taper on its machine side)"
                 )));
             }
-            let taken = |id: &str| {
-                next.iter().any(|r| r.component.id() == id) || reserved.iter().any(|r| r == id)
-            };
-            let id = if taken(&file_id) {
-                free_id(entry.component.name(), taken)
-            } else {
-                file_id.clone()
-            };
-            let component =
-                ToolComponent::new(&id, entry.component.name(), entry.component.kind().clone())
-                    .map_err(|e| {
-                        CommandError::Invalid(format!("tool component '{file_id}': {e}"))
-                    })?;
+            let taken = |id: &str| next.iter().any(|r| r.component.id() == id) || reserved.iter().any(|r| r == id);
+            let id = if taken(&file_id) { free_id(entry.component.name(), taken) } else { file_id.clone() };
+            let component = ToolComponent::new(&id, entry.component.name(), entry.component.kind().clone())
+                .map_err(|e| CommandError::Invalid(format!("tool component '{file_id}': {e}")))?;
             let row = DocumentComponent::new(component, entry.geometry);
             if let Some(why) = row_refusal(&row) {
                 return Err(CommandError::Invalid(why));
@@ -125,11 +104,7 @@ impl ImportHolders {
             next.push(row);
             imported.push(ImportedHolder { file_id, id });
         }
-        Ok(Self {
-            prev,
-            next,
-            imported,
-        })
+        Ok(Self { prev, next, imported })
     }
 
     /// The holders that the import adds, in file order.
@@ -142,16 +117,9 @@ impl ImportHolders {
     #[must_use]
     pub fn summary(&self) -> String {
         let n = self.imported.len();
-        let mut s = format!(
-            "{n} holder{} imported as user holders",
-            if n == 1 { "" } else { "s" }
-        );
-        let renamed: Vec<String> = self
-            .imported
-            .iter()
-            .filter(|i| i.file_id != i.id)
-            .map(|i| format!("'{}' as '{}'", i.file_id, i.id))
-            .collect();
+        let mut s = format!("{n} holder{} imported as user holders", if n == 1 { "" } else { "s" });
+        let renamed: Vec<String> =
+            self.imported.iter().filter(|i| i.file_id != i.id).map(|i| format!("'{}' as '{}'", i.file_id, i.id)).collect();
         if !renamed.is_empty() {
             s.push_str(&format!("; new ids: {}", renamed.join(", ")));
         }

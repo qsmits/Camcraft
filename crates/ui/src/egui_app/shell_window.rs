@@ -21,8 +21,8 @@ use crate::state::State;
 use crate::viewport::View3D;
 
 use super::frame_watch::FrameWatch;
-use super::shell::*;
 use super::workspace::Workspace;
+use super::shell::*;
 use super::{gpu, gpu_init, icons, theme, world};
 
 mod capture;
@@ -207,39 +207,24 @@ impl Shell {
         // The View3D pipelines are built per candidate: an adapter that
         // cannot build them fails like one that cannot configure, and the
         // next adapter is tried (the "Intel never renders" path).
-        let scale =
-            super::view_pass::shell_scale(window.scale_factor(), self.state.ui_scale.factor());
+        let scale = super::view_pass::shell_scale(window.scale_factor(), self.state.ui_scale.factor());
         let (vw, vh) = super::view_pass::target_extent(self.viewport_points, scale);
         // View3D renders into its OWN texture (Rgba8Unorm, the format
         // egui's native-texture registration demands), decoupled from the
         // surface format - that is the registered-texture plan.
         let build = |device: &wgpu::Device, _: &wgpu::Queue, _: &wgpu::SurfaceConfiguration| {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                View3D::new(device, VIEW3D_FORMAT, vw, vh)
-            }))
-            .map_err(|_| "viewport3d pipeline creation aborted".to_string())
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| View3D::new(device, VIEW3D_FORMAT, vw, vh)))
+                .map_err(|_| "viewport3d pipeline creation aborted".to_string())
         };
-        let gpu_init::Bring {
-            surface,
-            adapter,
-            device,
-            queue,
-            config,
-            built: mut view,
-        } = match gpu_init::bring_up(
-            &window,
-            el.owned_display_handle(),
-            &self.gpu_pick,
-            self.gpu_want.as_deref(),
-            build,
-        ) {
-            Ok(b) => b,
-            Err(err) => {
-                refuse_dialog(&err);
-                self.fail(el, "GPU", err);
-                return;
-            }
-        };
+        let gpu_init::Bring { surface, adapter, device, queue, config, built: mut view } =
+            match gpu_init::bring_up(&window, el.owned_display_handle(), &self.gpu_pick, self.gpu_want.as_deref(), build) {
+                Ok(b) => b,
+                Err(err) => {
+                    refuse_dialog(&err);
+                    self.fail(el, "GPU", err);
+                    return;
+                }
+            };
         let gpu = gpu::describe(&adapter);
         native_frame::fallback_for_gl(&window, native_hook, gpu.tier1);
         // The hook can be live without a drawn caption. The state flag stays
@@ -248,12 +233,8 @@ impl Shell {
         diag_info!("{gpu_line}");
         self.state.gpu_line = Some(gpu_line);
         // #2958: the anti-aliasing the Display menu offers on this device.
-        self.state.samples_offered =
-            crate::viewport::offered_samples(&adapter, device.features(), VIEW3D_FORMAT);
-        diag_info!(
-            "viewport: sample counts offered {:?}",
-            self.state.samples_offered
-        );
+        self.state.samples_offered = crate::viewport::offered_samples(&adapter, device.features(), VIEW3D_FORMAT);
+        diag_info!("viewport: sample counts offered {:?}", self.state.samples_offered);
         // #3336: the playback's GPU cut runs on this render device, or not at all.
         self.state.layer_play.cutter = crate::play_layer::shell_cutter(&adapter, &device, &queue);
 
@@ -302,11 +283,9 @@ impl Shell {
 
     fn on_resize(&mut self, size: PhysicalSize<u32>) {
         let (w, h) = (size.width.max(1), size.height.max(1));
-        let (Some(surface), Some(device), Some(config)) = (
-            self.surface.as_ref(),
-            self.device.as_ref(),
-            self.config.as_mut(),
-        ) else {
+        let (Some(surface), Some(device), Some(config)) =
+            (self.surface.as_ref(), self.device.as_ref(), self.config.as_mut())
+        else {
             return;
         };
         if config.width == w && config.height == h {
@@ -321,6 +300,7 @@ impl Shell {
             diag_warn!("gpu: slow resize configure {} ms", elapsed.as_millis());
         }
     }
+
 }
 
 /// The GPU refusal, also as a native dialog: a console-less launch must

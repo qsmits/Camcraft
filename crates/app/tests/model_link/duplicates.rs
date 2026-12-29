@@ -1,9 +1,10 @@
 //! #5127: several models linked to one path update as one history entry.
 //! Provenance: CamCraft's own linked-model fixtures.
 
+use super::{Dir, imported, source_of};
 use super::area_support;
 use super::source_names::{FRONT, block, plain, reversed};
-use super::{Dir, imported, source_of};
+use std::path::Path;
 use camcraft_app::commands::{
     DuplicateModel, ImportModel, LinkedModelUpdate, MoveModel, SetModelSource, SetStock,
 };
@@ -12,7 +13,6 @@ use camcraft_app::model;
 use camcraft_app::operation::{AreaControls, FeatureSel, GeoSel, SrcRef};
 use camcraft_app::schema::{Location, ModelSource};
 use camcraft_app::stock::StockShape;
-use std::path::Path;
 
 fn revision(world: &flecs_ecs::prelude::World, name: &str) -> u64 {
     model::find_by_name(world, name).map_or(0, |entity| model::rev_of(world, &entity))
@@ -269,9 +269,7 @@ fn fileless_imports_do_not_resolve_linked_file_identity() {
     let dir = Dir::new("duplicate-fileless-import");
     let (world, _history) = imported(&dir);
     let before = camcraft_app::project::save_text(&world).expect("save before planning");
-    let parsed = ImportModel::new(&dir.part())
-        .expect("parse")
-        .with_source(None);
+    let parsed = ImportModel::new(&dir.part()).expect("parse").with_source(None);
     let missing = dir.0.join("missing.step");
 
     let plan = LinkedModelUpdate::new(&world, &parsed, &missing, None)
@@ -357,8 +355,7 @@ fn a_refused_target_rejects_the_complete_linked_batch_before_any_write() {
         &world,
         DuplicateModel::new(&world, "part", None).expect("duplicate"),
     );
-    let parsed = ImportModel::from_mesh("part", Mesh::from_facets(Vec::new()))
-        .with_source(source_of(&world, "part"));
+    let parsed = ImportModel::from_mesh("part", Mesh::from_facets(Vec::new())).with_source(source_of(&world, "part"));
     let error = LinkedModelUpdate::new(&world, &parsed, &dir.part(), None)
         .err()
         .expect("empty mesh is refused");

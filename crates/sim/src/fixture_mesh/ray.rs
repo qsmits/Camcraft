@@ -19,9 +19,9 @@
 //! even parity; when every direction is ambiguous the point reads as
 //! inside - a hit, never a silent pass.
 
-use super::FixtureMesh;
 use super::bvh::ray_meets;
-use super::gjk::{V, cross, dot, sub};
+use super::gjk::{cross, dot, sub, V};
+use super::FixtureMesh;
 
 /// Fixed, deliberately non-axis-aligned directions (unit-ish - only the
 /// direction matters): axis-aligned vises then never present a face
@@ -48,9 +48,7 @@ fn cast(mesh: &FixtureMesh, o: V, d: V) -> Option<(i64, u64)> {
     mesh.bvh.walk(
         |n| ray_meets(o, d, n.lo, n.hi, mesh.pad),
         |t| {
-            let Some(tri) = mesh.tris.get(t) else {
-                return false;
-            };
+            let Some(tri) = mesh.tris.get(t) else { return false };
             if mesh.flat.get(t).copied().unwrap_or(false) {
                 return false; // no interior to cross; its neighbours' edges decide
             }

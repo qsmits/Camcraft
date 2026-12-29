@@ -35,55 +35,28 @@ const SLACK: f64 = 1e-6;
 /// turret's and is not read here.
 #[must_use]
 pub fn undersize_holes<'a>(tool: &Tool, params: &'a OpParams) -> Vec<&'a Hole> {
-    let OpParams::Drill {
-        holes,
-        cross,
-        cycle,
-        ..
-    } = params
-    else {
+    let OpParams::Drill { holes, cross, cycle, .. } = params else {
         return Vec::new();
     };
-    let sizes = matches!(
-        cycle,
-        CycleChoice::Auto
-            | CycleChoice::Drill
-            | CycleChoice::Peck
-            | CycleChoice::Deep
-            | CycleChoice::Ream
-    );
+    let sizes = matches!(cycle, CycleChoice::Auto | CycleChoice::Drill | CycleChoice::Peck | CycleChoice::Deep | CycleChoice::Ream);
     let d = tool.diameter;
     if tool.kind != ToolKind::Drill || !sizes || !cross.is_empty() || !(d.is_finite() && d > 0.0) {
         return Vec::new();
     }
-    holes
-        .iter()
-        .filter(|h| h.radius.is_finite() && h.radius * 2.0 - d > DRILL_SIZE_TOL + SLACK)
-        .collect()
+    holes.iter().filter(|h| h.radius.is_finite() && h.radius * 2.0 - d > DRILL_SIZE_TOL + SLACK).collect()
 }
 
 /// Push one [`Warning::DrillUndersize`] for each undersize hole, at the
 /// first cutting move over its centre (move 0 when none is found).
-pub(super) fn undersize_into(
-    warns: &mut Vec<Warning>,
-    path: &Toolpath,
-    tool: &Tool,
-    params: &OpParams,
-) {
+pub(super) fn undersize_into(warns: &mut Vec<Warning>, path: &Toolpath, tool: &Tool, params: &OpParams) {
     for h in undersize_holes(tool, params) {
         let over = |x: f64, y: f64| (x - h.xy.x).abs() < 1e-6 && (y - h.xy.y).abs() < 1e-6;
         let at = path
             .moves
             .iter()
-            .position(|m| {
-                m.kind != MoveKind::Rapid && over(m.from.x, m.from.y) && over(m.to.x, m.to.y)
-            })
+            .position(|m| m.kind != MoveKind::Rapid && over(m.from.x, m.from.y) && over(m.to.x, m.to.y))
             .unwrap_or(0);
-        let w = Warning::DrillUndersize {
-            at,
-            hole_mm: h.radius * 2.0,
-            drill_mm: tool.diameter,
-        };
+        let w = Warning::DrillUndersize { at, hole_mm: h.radius * 2.0, drill_mm: tool.diameter };
         if !warns.contains(&w) {
             warns.push(w);
         }

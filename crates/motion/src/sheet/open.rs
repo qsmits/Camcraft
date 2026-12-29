@@ -12,8 +12,8 @@ use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 
-use super::Voice;
 use super::ring::{dist, unit};
+use super::Voice;
 
 /// The refusal at a point of the run, by name and place.
 fn at(v: Voice, why: String, q: Point2, z: f64) -> GenError {
@@ -42,31 +42,19 @@ pub fn offset(run: &[Point2], s: f64, z: f64, v: Voice) -> Result<Vec<Point2>, G
         if !(c.is_finite() && c > 1e-3) {
             return Err(at(
                 v,
-                format!(
-                    "the open run doubles back on itself at X{:.3} Y{:.3} - the {} cannot turn back along its own kerf",
-                    q.x, q.y, v.tool
-                ),
+                format!("the open run doubles back on itself at X{:.3} Y{:.3} - the {} cannot turn back along its own kerf", q.x, q.y, v.tool),
                 q,
                 z,
             ));
         }
-        out.push(Point2::new(
-            q.x + s * (a.x + b.x) / c,
-            q.y + s * (a.y + b.y) / c,
-        ));
+        out.push(Point2::new(q.x + s * (a.x + b.x) / c, q.y + s * (a.y + b.y) / c));
     }
     let nl = normal(n - 2);
-    out.push(Point2::new(
-        run[n - 1].x + s * nl.x,
-        run[n - 1].y + s * nl.y,
-    ));
+    out.push(Point2::new(run[n - 1].x + s * nl.x, run[n - 1].y + s * nl.y));
     // The cut's side of a turn folds over itself when the turn is
     // tighter than the offset: the parallel then runs backwards.
     for i in 0..n - 1 {
-        let (u, w) = (
-            unit(run[i], run[i + 1]),
-            (out[i + 1].x - out[i].x, out[i + 1].y - out[i].y),
-        );
+        let (u, w) = (unit(run[i], run[i + 1]), (out[i + 1].x - out[i].x, out[i + 1].y - out[i].y));
         if u.x * w.0 + u.y * w.1 <= 0.0 {
             let q = run[i + 1];
             return Err(at(

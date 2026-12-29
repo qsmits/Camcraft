@@ -53,22 +53,13 @@ impl Counts {
     /// issue. "failed" counts the failed actions that do not hold the post.
     pub(crate) fn text(self) -> String {
         let note = if self.notes == 1 { "note" } else { "notes" };
-        let stops = if self.stops == 1 {
-            "stops the post"
-        } else {
-            "stop the post"
-        };
+        let stops = if self.stops == 1 { "stops the post" } else { "stop the post" };
         let other = (self.failed + self.refused + self.stale).saturating_sub(self.stops);
-        [
-            (self.stops, stops),
-            (other, "failed"),
-            (self.review, "to review"),
-            (self.notes, note),
-        ]
-        .iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, word)| format!("{n} {word}"))
-        .collect::<Vec<_>>()
-        .join(" \u{b7} ")
+        [(self.stops, stops), (other, "failed"), (self.review, "to review"), (self.notes, note)]
+            .iter()
+            .filter(|(n, _)| *n > 0)
+            .map(|(n, word)| format!("{n} {word}"))
+            .collect::<Vec<_>>()
+            .join(" \u{b7} ")
     }
 }

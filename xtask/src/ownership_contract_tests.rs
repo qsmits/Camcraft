@@ -312,14 +312,8 @@ fn loosened_rules_check_is_pinned_across_reviewer_and_merger_skills() {
         .and_then(|s| s.split("\n\n").next())
         .unwrap_or_default();
     let review_para = words(review_para);
-    assert!(
-        review_para.contains("from the diff"),
-        "review-prs must require own list from the diff"
-    );
-    assert!(
-        review_para.contains("Loosened rules:"),
-        "review-prs must require Loosened rules: in PR body"
-    );
+    assert!(review_para.contains("from the diff"), "review-prs must require own list from the diff");
+    assert!(review_para.contains("Loosened rules:"), "review-prs must require Loosened rules: in PR body");
     assert!(
         words(REVIEW).contains("is a requested change (`needs-rework`)"),
         "review-prs must treat a missing item as a requested change"

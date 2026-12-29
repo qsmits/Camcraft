@@ -26,8 +26,7 @@ impl Emitter<'_> {
     /// The cylinder the exit feeds out to: the stock radius plus a tool
     /// diameter, never past clearance; clearance with no stock stated.
     pub(in crate::multiaxis) fn exit_out(&self) -> f64 {
-        self.stock
-            .map_or(self.clear, |s| (s + 2.0 * self.r).min(self.clear))
+        self.stock.map_or(self.clear, |s| (s + 2.0 * self.r).min(self.clear))
     }
 
     /// The program's exit off a band (#6323): the last centre stands on

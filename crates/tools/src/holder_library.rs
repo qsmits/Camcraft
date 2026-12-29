@@ -79,40 +79,15 @@ impl Taper {
 /// a Ø18 drawbar stub to about Z−54 (overall 55.8). Those features are
 /// above the gauge line and never add to stick-out or collision bands.
 /// The exposed flange and bodies use the SK30 envelope.
-pub const SF32: Taper = Taper {
-    name: "SF32",
-    gauge_d: 30.800,
-    ..SK30
-};
+pub const SF32: Taper = Taper { name: "SF32", gauge_d: 30.800, ..SK30 };
 
 /// JIS B 6339 / MAS 403 BT30.
-pub const BT30: Taper = Taper {
-    name: "BT30",
-    ring: "flange",
-    gauge_d: 31.75,
-    flange_d: 46.0,
-    standoff: 2.0,
-    flange_t: 20.0,
-};
+pub const BT30: Taper = Taper { name: "BT30", ring: "flange", gauge_d: 31.75, flange_d: 46.0, standoff: 2.0, flange_t: 20.0 };
 /// JIS B 6339 / MAS 403 BT40.
-pub const BT40: Taper = Taper {
-    name: "BT40",
-    ring: "flange",
-    gauge_d: 44.45,
-    flange_d: 63.0,
-    standoff: 2.0,
-    flange_t: 25.0,
-};
+pub const BT40: Taper = Taper { name: "BT40", ring: "flange", gauge_d: 44.45, flange_d: 63.0, standoff: 2.0, flange_t: 25.0 };
 /// ASME B5.50 size 40 (CAT40, V-flange): 1.750 in gauge, 2.500 in
 /// flange, 0.125 in standoff, 0.625 in flange.
-pub const CAT40: Taper = Taper {
-    name: "CAT40",
-    ring: "flange",
-    gauge_d: 44.45,
-    flange_d: 63.5,
-    standoff: 3.175,
-    flange_t: 15.875,
-};
+pub const CAT40: Taper = Taper { name: "CAT40", ring: "flange", gauge_d: 44.45, flange_d: 63.5, standoff: 3.175, flange_t: 15.875 };
 
 /// One ER collet size (ISO 15488) with its clamping nut (DIN 6499,
 /// the standard round nut, not a slim "mini" nut).
@@ -131,66 +106,17 @@ pub struct ErSize {
 
 /// ER11: Ø0.5-7 collets, M14×0.75 nut; the round nut is drawn at the
 /// top of its makers' Ø19-22 range.
-pub const ER11: ErSize = ErSize {
-    name: "ER11",
-    min_bore: 0.5,
-    max_bore: 7.0,
-    collapse: 0.5,
-    nut_d: 22.0,
-    nut_len: 11.5,
-};
-pub const ER16: ErSize = ErSize {
-    name: "ER16",
-    min_bore: 0.5,
-    max_bore: 10.0,
-    collapse: 1.0,
-    nut_d: 32.0,
-    nut_len: 17.5,
-};
-pub const ER20: ErSize = ErSize {
-    name: "ER20",
-    min_bore: 1.0,
-    max_bore: 13.0,
-    collapse: 1.0,
-    nut_d: 35.0,
-    nut_len: 19.5,
-};
-pub const ER25: ErSize = ErSize {
-    name: "ER25",
-    min_bore: 1.0,
-    max_bore: 16.0,
-    collapse: 1.0,
-    nut_d: 42.0,
-    nut_len: 20.0,
-};
-pub const ER32: ErSize = ErSize {
-    name: "ER32",
-    min_bore: 2.0,
-    max_bore: 20.0,
-    collapse: 1.0,
-    nut_d: 50.0,
-    nut_len: 22.5,
-};
+pub const ER11: ErSize = ErSize { name: "ER11", min_bore: 0.5, max_bore: 7.0, collapse: 0.5, nut_d: 22.0, nut_len: 11.5 };
+pub const ER16: ErSize = ErSize { name: "ER16", min_bore: 0.5, max_bore: 10.0, collapse: 1.0, nut_d: 32.0, nut_len: 17.5 };
+pub const ER20: ErSize = ErSize { name: "ER20", min_bore: 1.0, max_bore: 13.0, collapse: 1.0, nut_d: 35.0, nut_len: 19.5 };
+pub const ER25: ErSize = ErSize { name: "ER25", min_bore: 1.0, max_bore: 16.0, collapse: 1.0, nut_d: 42.0, nut_len: 20.0 };
+pub const ER32: ErSize = ErSize { name: "ER32", min_bore: 2.0, max_bore: 20.0, collapse: 1.0, nut_d: 50.0, nut_len: 22.5 };
 /// ER40: Ø3-26 collets, M50×1.5 nut; Ø63 round nut at its longest
 /// common length.
-pub const ER40: ErSize = ErSize {
-    name: "ER40",
-    min_bore: 3.0,
-    max_bore: 26.0,
-    collapse: 1.0,
-    nut_d: 63.0,
-    nut_len: 29.0,
-};
+pub const ER40: ErSize = ErSize { name: "ER40", min_bore: 3.0, max_bore: 26.0, collapse: 1.0, nut_d: 63.0, nut_len: 29.0 };
 /// ER50 (#3919): Ø5-34 collets, M64×2 nut; the Ø78 round nut drawn 40
 /// long (its makers list 35-39).
-pub const ER50: ErSize = ErSize {
-    name: "ER50",
-    min_bore: 5.0,
-    max_bore: 34.0,
-    collapse: 1.0,
-    nut_d: 78.0,
-    nut_len: 40.0,
-};
+pub const ER50: ErSize = ErSize { name: "ER50", min_bore: 5.0, max_bore: 34.0, collapse: 1.0, nut_d: 78.0, nut_len: 40.0 };
 
 /// The one ER table every chuck in the library draws from - the
 /// taper-mounted ones and the standalone ones alike.
@@ -212,12 +138,7 @@ pub enum Clamp {
     /// nut up to the flange.
     Er(ErSize),
     /// Integral keyless jaws with a continuous round-shank range (mm).
-    DrillChuck {
-        min_shank: f64,
-        max_shank: f64,
-        nose_d: f64,
-        body_d: f64,
-    },
+    DrillChuck { min_shank: f64, max_shank: f64, nose_d: f64, body_d: f64 },
     /// A Weldon side-lock holder: a plain body of `body_d` around a
     /// `bore` for the tool's shank.
     Weldon { bore: f64, body_d: f64 },
@@ -261,14 +182,7 @@ impl HolderEntry {
     #[must_use]
     pub fn name(&self) -> String {
         match (self.taper, self.clamp) {
-            (
-                t,
-                Clamp::DrillChuck {
-                    min_shank,
-                    max_shank,
-                    ..
-                },
-            ) => {
+            (t, Clamp::DrillChuck { min_shank, max_shank, .. }) => {
                 let mount = t.map_or(String::new(), |t| format!("{} ", t.name));
                 format!("{mount}{DRILL_CHUCK} {min_shank}-{max_shank} mm")
             }
@@ -302,8 +216,7 @@ impl HolderEntry {
     /// the [`FLARE`] slope (0 without a flange, or a body as wide).
     #[must_use]
     pub fn flare_len(&self) -> f64 {
-        self.taper
-            .map_or(0.0, |t| (t.flange_d * 0.5 - self.body_r()).max(0.0) / FLARE)
+        self.taper.map_or(0.0, |t| (t.flange_d * 0.5 - self.body_r()).max(0.0) / FLARE)
     }
 
     /// The shortest gauge length that still holds the flange, the nose
@@ -315,9 +228,7 @@ impl HolderEntry {
     pub fn min_gauge(&self) -> f64 {
         let front = self.taper.map_or(0.0, |t| t.front_face());
         match self.clamp {
-            Clamp::DrillChuck { .. } => {
-                front + chuck::NOSE + MIN_BODY + chuck::BACK.max(self.flare_len())
-            }
+            Clamp::DrillChuck { .. } => front + chuck::NOSE + MIN_BODY + chuck::BACK.max(self.flare_len()),
             Clamp::Er(er) => front + er.nut_len + MIN_BODY.max(self.flare_len()),
             Clamp::Weldon { .. } => front + MIN_BODY.max(self.flare_len()),
             Clamp::Shrink { .. } | Clamp::Hydraulic { .. } => front + MIN_BODY,
@@ -328,11 +239,7 @@ impl HolderEntry {
     /// collet range, a Weldon bore its own size.
     pub fn fits_shank(&self, shank_d: f64) -> Result<(), LibraryError> {
         let (ok, takes) = match self.clamp {
-            Clamp::DrillChuck {
-                min_shank,
-                max_shank,
-                ..
-            } => (
+            Clamp::DrillChuck { min_shank, max_shank, .. } => (
                 crate::connection_code::ConnectionCode::jaw_fit(min_shank, max_shank, shank_d),
                 format!("a round shank Ø{min_shank}-{max_shank} mm"),
             ),
@@ -340,18 +247,11 @@ impl HolderEntry {
                 shank_d >= er.min_bore - 1e-9 && shank_d <= er.max_bore + 1e-9,
                 format!("{} collets, Ø{}-{} mm", er.name, er.min_bore, er.max_bore),
             ),
-            Clamp::Weldon { bore, .. }
-            | Clamp::Shrink { bore, .. }
-            | Clamp::Hydraulic { bore, .. } => (
-                (shank_d - bore).abs() <= BORE_SLACK,
-                format!("a Ø{bore:.3} mm shank"),
-            ),
+            Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => {
+                ((shank_d - bore).abs() <= BORE_SLACK, format!("a Ø{bore:.3} mm shank"))
+            }
         };
-        if ok && shank_d.is_finite() {
-            Ok(())
-        } else {
-            Err(LibraryError::Shank { shank_d, takes })
-        }
+        if ok && shank_d.is_finite() { Ok(()) } else { Err(LibraryError::Shank { shank_d, takes }) }
     }
 
     /// The holder's half-outline (tip-up, as the spun profile reads it)
@@ -380,16 +280,10 @@ impl HolderEntry {
         let r = self.body_r();
         // The flange's front face and radius; a standalone chuck runs
         // its body up to the gauge line.
-        let (front, fr) = self
-            .taper
-            .map_or((gauge, 0.0), |t| (gauge - t.front_face(), t.flange_d * 0.5));
+        let (front, fr) = self.taper.map_or((gauge, 0.0), |t| (gauge - t.front_face(), t.flange_d * 0.5));
         let mut pts = match self.clamp {
-            Clamp::DrillChuck {
-                nose_d, max_shank, ..
-            } => chuck::envelope(nose, nose_d * 0.5, r, front, fr, max_shank),
-            Clamp::Shrink { nose_d, .. } => {
-                shrink::envelope(nose, nose_d * 0.5 + SHRINK_MARGIN, r, front, fr)
-            }
+            Clamp::DrillChuck { nose_d, max_shank, .. } => chuck::envelope(nose, nose_d * 0.5, r, front, fr, max_shank),
+            Clamp::Shrink { nose_d, .. } => shrink::envelope(nose, nose_d * 0.5 + SHRINK_MARGIN, r, front, fr),
             // One straight body from the nose face: the shrink envelope
             // with its nose already as wide as its body.
             Clamp::Hydraulic { .. } => shrink::envelope(nose, r, r, front, fr),
@@ -402,11 +296,7 @@ impl HolderEntry {
                 }
                 match self.taper {
                     None => v.extend([p(gauge, r), p(gauge, 0.0)]),
-                    Some(_) => v.extend([
-                        p(front - self.flare_len(), r),
-                        p(front, fr.max(r)),
-                        p(front, fr),
-                    ]),
+                    Some(_) => v.extend([p(front - self.flare_len(), r), p(front, fr.max(r)), p(front, fr)]),
                 }
                 v
             }
@@ -436,48 +326,21 @@ pub use chuck::{DRILL_CHUCK, DRILL_CHUCK_SIZES, DrillChuckSize};
 
 /// One taper's entries (#3919): each ER size at its default gauge
 /// length, then each Weldon bore at `weldon_gauge`.
-fn family<'a>(
-    taper: Taper,
-    ers: &[(ErSize, f64)],
-    bores: impl Iterator<Item = &'a Bore>,
-    weldon_gauge: f64,
-) -> Vec<HolderEntry> {
-    let er = ers.iter().map(|&(e, gauge_len)| HolderEntry {
-        taper: Some(taper),
-        clamp: Clamp::Er(e),
-        gauge_len,
-        label: "",
-    });
-    let weldon = bores.map(|b| HolderEntry {
-        taper: Some(taper),
-        clamp: Clamp::Weldon {
-            bore: b.1,
-            body_d: b.2,
-        },
-        gauge_len: weldon_gauge,
-        label: b.0,
-    });
+fn family<'a>(taper: Taper, ers: &[(ErSize, f64)], bores: impl Iterator<Item = &'a Bore>, weldon_gauge: f64) -> Vec<HolderEntry> {
+    let er = ers.iter().map(|&(e, gauge_len)| HolderEntry { taper: Some(taper), clamp: Clamp::Er(e), gauge_len, label: "" });
+    let weldon = bores.map(|b| HolderEntry { taper: Some(taper), clamp: Clamp::Weldon { bore: b.1, body_d: b.2 }, gauge_len: weldon_gauge, label: b.0 });
     er.chain(weldon).collect()
 }
 
 /// The library entry called `name` (as [`HolderEntry::name`] states it,
 /// case and spacing ignored).
 pub fn find(name: &str) -> Result<HolderEntry, LibraryError> {
-    let key = |s: &str| {
-        s.split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_ascii_lowercase()
-    };
+    let key = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
     // Every fit and live review re-resolves the reference. The shipped
     // table is immutable, including its canonical entry names.
-    static INDEX: std::sync::OnceLock<std::collections::HashMap<String, HolderEntry>> =
-        std::sync::OnceLock::new();
-    INDEX
-        .get_or_init(|| library().into_iter().map(|e| (key(&e.name()), e)).collect())
-        .get(&key(name))
-        .copied()
-        .ok_or_else(|| LibraryError::Unknown(name.to_owned()))
+    static INDEX: std::sync::OnceLock<std::collections::HashMap<String, HolderEntry>> = std::sync::OnceLock::new();
+    INDEX.get_or_init(|| library().into_iter().map(|e| (key(&e.name()), e)).collect())
+        .get(&key(name)).copied().ok_or_else(|| LibraryError::Unknown(name.to_owned()))
 }
 
 #[path = "holder_library_tts.rs"]
@@ -490,9 +353,7 @@ pub use din::{ISO30, SK30, SK40, SK50};
 
 #[path = "holder_library_hsk.rs"]
 mod hsk;
-pub use hsk::{
-    HSK_A40, HSK_A50, HSK_A63, HSK_A80, HSK_A100, HSK_A125, HSK_E25, HSK_E32, HSK_E40, HSK_F63,
-};
+pub use hsk::{HSK_A100, HSK_A125, HSK_A40, HSK_A50, HSK_A63, HSK_A80, HSK_E25, HSK_E32, HSK_E40, HSK_F63};
 
 #[path = "holder_library_fifty.rs"]
 mod fifty;
@@ -516,11 +377,8 @@ pub use hydraulic::HYDRAULIC_MARGIN;
 
 #[path = "holder_library_weldon.rs"]
 mod weldon;
+pub use weldon::{hydraulic_for, hydraulic_name, picker_rows, resolve, shrink_for, shrink_name, weldon_for, weldon_name, PickerRow};
 use weldon::{Bore, INCH_BORES, METRIC_BORES};
-pub use weldon::{
-    PickerRow, hydraulic_for, hydraulic_name, picker_rows, resolve, shrink_for, shrink_name,
-    weldon_for, weldon_name,
-};
 
 #[path = "holder_library_ref.rs"]
 mod reference;
@@ -528,7 +386,7 @@ pub use reference::HolderRef;
 
 #[path = "holder_library_shape.rs"]
 mod shape;
-pub use shape::{HolderShape, ShapeClamp, ShapeError, tapers};
+pub use shape::{tapers, HolderShape, ShapeClamp, ShapeError};
 
 #[cfg(test)]
 #[path = "holder_library_tests.rs"]

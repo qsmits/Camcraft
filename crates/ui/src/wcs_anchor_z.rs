@@ -52,27 +52,11 @@ pub(crate) fn place_cell(state: &mut State, k: usize, pos: [f64; 3]) {
     let on_stock = interact::anchor_reference(state).is_some_and(|(_, what)| what == STOCK_BOX)
         && camcraft_app::wcs_stock_anchor::reads_own_stock(&state.world, None);
     let source = state.wcs_ui.anchor_source.min(1);
-    state.wcs_ui.cell_place = Some(CellPlace {
-        cell: k,
-        source,
-        setup: setup::active(&state.world),
-        pos,
-        on_stock,
-    });
+    state.wcs_ui.cell_place = Some(CellPlace { cell: k, source, setup: setup::active(&state.world), pos, on_stock });
     state.pending.push_back(if on_stock {
-        CommandKind::SetWcsStockCell {
-            cell: [k % 3, 2 - (k / 3).min(2), state.wcs_ui.anchor_z.min(2)],
-            roll_deg,
-            pitch_deg,
-            yaw_deg,
-        }
+        CommandKind::SetWcsStockCell { cell: [k % 3, 2 - (k / 3).min(2), state.wcs_ui.anchor_z.min(2)], roll_deg, pitch_deg, yaw_deg }
     } else {
-        CommandKind::SetWcs {
-            pos,
-            roll_deg,
-            pitch_deg,
-            yaw_deg,
-        }
+        CommandKind::SetWcs { pos, roll_deg, pitch_deg, yaw_deg }
     });
 }
 
@@ -84,8 +68,7 @@ pub(crate) fn live_cell(state: &State) -> Option<usize> {
     if rec.source != state.wcs_ui.anchor_source.min(1) || rec.setup != active {
         return None;
     }
-    let loc = setup::wcs_entity(&state.world, active.as_deref())
-        .and_then(|e| model::transform_of(&state.world, &e))?;
+    let loc = setup::wcs_entity(&state.world, active.as_deref()).and_then(|e| model::transform_of(&state.world, &e))?;
     let at = [loc.pos.x, loc.pos.y, loc.pos.z];
     // #8281: a cell on the stock box is stored with the origin, which then
     // follows the stock: the stored anchor, with the origin on its point
@@ -101,11 +84,7 @@ pub(crate) fn live_cell(state: &State) -> Option<usize> {
             Some(a) => {
                 let k = usize::from(a.cell[0]) + 3 * (2 - usize::from(a.cell[1]).min(2));
                 let wcs = setup::wcs_entity_name(&state.world, active.as_deref());
-                let on = if own {
-                    camcraft_app::wcs_stock_anchor::holds(&state.world, &wcs, &a, at)
-                } else {
-                    on_reference(state, k, same)
-                };
+                let on = if own { camcraft_app::wcs_stock_anchor::holds(&state.world, &wcs, &a, at) } else { on_reference(state, k, same) };
                 return (k == rec.cell && on).then_some(k);
             }
             None if own => return None,
@@ -120,9 +99,8 @@ pub(crate) fn live_cell(state: &State) -> Option<usize> {
 /// is, on one of its three Z levels. When the sim cannot say what material
 /// is left there is no box, and the remembered point stands.
 fn on_reference(state: &State, k: usize, same: impl Fn([f64; 3]) -> bool) -> bool {
-    interact::anchor_reference(state).is_none_or(|(b, _)| {
-        (0..3).any(|z| same(model::anchor_point(&b, [k % 3, 2 - (k / 3).min(2), z])))
-    })
+    interact::anchor_reference(state)
+        .is_none_or(|(b, _)| (0..3).any(|z| same(model::anchor_point(&b, [k % 3, 2 - (k / 3).min(2), z]))))
 }
 
 /// #8281 done means 4: the compass cell the page brackets - the live
@@ -135,12 +113,8 @@ pub(crate) fn bracket_cell(state: &State) -> Option<usize> {
 /// Call after the Z level changed: places the live cell again at the new
 /// level. `false` when no live cell placed the origin, which then stays.
 pub(crate) fn follow_z(state: &mut State) -> bool {
-    let Some(k) = live_cell(state) else {
-        return false;
-    };
-    let Some((pos, _)) = interact::anchor_points(state).get(k).copied() else {
-        return false;
-    };
+    let Some(k) = live_cell(state) else { return false };
+    let Some((pos, _)) = interact::anchor_points(state).get(k).copied() else { return false };
     place_cell(state, k, pos);
     true
 }
@@ -149,7 +123,5 @@ pub(crate) fn follow_z(state: &mut State) -> bool {
 /// shown is the one in use. `changed` says the level changed this frame.
 pub(crate) fn z_level_note(state: &mut State, changed: bool) -> Option<&'static str> {
     let linked = (changed && follow_z(state)) || live_cell(state).is_some();
-    (state.wcs_ui.placed && !linked).then_some(
-        "The origin was not placed from a cell: click a cell to place it at this Z level.",
-    )
+    (state.wcs_ui.placed && !linked).then_some("The origin was not placed from a cell: click a cell to place it at this Z level.")
 }

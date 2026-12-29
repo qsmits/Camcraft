@@ -8,11 +8,7 @@ use crate::tool_assembly::AssemblyError;
 #[derive(Clone, Debug, PartialEq)]
 pub enum MillingError {
     /// A stated number is NaN or infinite.
-    NonFinite {
-        name: String,
-        what: &'static str,
-        value: f64,
-    },
+    NonFinite { name: String, what: &'static str, value: f64 },
     /// The cutting diameter `DC` is not over 0, or past the tool cap.
     BadDiameter { name: String, dc: f64 },
     /// The cutting edge angle is not over 0 and at most 90 degrees.
@@ -26,11 +22,7 @@ pub enum MillingError {
     /// More seats than a tool record counts flutes.
     TooManySeats { name: String, count: usize },
     /// A stated seat count that the body's seat ports contradict.
-    SeatCount {
-        name: String,
-        stated: u32,
-        ports: usize,
-    },
+    SeatCount { name: String, stated: u32, ports: usize },
     /// A seat that does not take the shared insert (#3642's check).
     Fit(FitError),
     /// The insert's corner does not fit the cutter.
@@ -42,30 +34,17 @@ pub enum MillingError {
     SeatDiameter { name: String, seat_d: f64, dc: f64 },
     /// A judged body stands outside the cutter inside the cutting depth:
     /// `cut_r` is how far the tool reaches at the band's lowest point.
-    BodyOutside {
-        name: String,
-        above: f64,
-        r: f64,
-        cut_r: f64,
-    },
+    BodyOutside { name: String, above: f64, r: f64, cut_r: f64 },
     /// The spindle assembly is refused by the resolver (#3643); boxed,
     /// so that every result of this module stays small.
-    Assembly {
-        name: String,
-        err: Box<AssemblyError>,
-    },
+    Assembly { name: String, err: Box<AssemblyError> },
     /// The assembly mounts a cutter body or an insert other than the
     /// ones the cutter was derived from.
     Mismatch { name: String, why: String },
     /// A seat of the assembly is not the mounted seat turned about the
     /// spindle axis: `what` is "frame", "radius", "height" or
     /// "orientation".
-    SeatOff {
-        name: String,
-        port: String,
-        what: &'static str,
-        why: String,
-    },
+    SeatOff { name: String, port: String, what: &'static str, why: String },
     /// A seat has no insert assigned (incomplete) or names an unknown seat port.
     IncompleteSeat { name: String, port: String },
     /// The maximum ramp angle is outside [0, 90] degrees.
@@ -73,123 +52,61 @@ pub enum MillingError {
     /// The engaged edges per insert is 0 or exceeds the flute limit.
     BadEngagedEdges { name: String, count: u32 },
     /// The cutting edge angle is one that the insert shape cannot give (#6543).
-    LeadAngleUnsupported {
-        name: String,
-        deg: f64,
-        insert: String,
-        why: String,
-    },
+    LeadAngleUnsupported { name: String, deg: f64, insert: String, why: String },
 }
 
 impl core::fmt::Display for MillingError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NonFinite { name, what, value } => {
-                write!(f, "the cutter '{name}' has a non-finite {what} ({value})")
-            }
+            Self::NonFinite { name, what, value } => write!(f, "the cutter '{name}' has a non-finite {what} ({value})"),
             Self::BadDiameter { name, dc } => {
-                write!(
-                    f,
-                    "the cutter '{name}' has a cutting diameter of {dc} mm - it must be over 0 and at most 500 mm"
-                )
+                write!(f, "the cutter '{name}' has a cutting diameter of {dc} mm - it must be over 0 and at most 500 mm")
             }
             Self::BadLeadAngle { name, deg } => write!(
                 f,
                 "the cutter '{name}' has a cutting edge angle of {deg} degrees - it must be over 0 and at most 90"
             ),
-            Self::LeadAngleUnsupported {
-                name,
-                deg,
-                insert,
-                why,
-            } => {
-                write!(
-                    f,
-                    "the cutter '{name}' cannot take a {deg} degree lead angle with the insert '{insert}': {why}"
-                )
+            Self::LeadAngleUnsupported { name, deg, insert, why } => {
+                write!(f, "the cutter '{name}' cannot take a {deg} degree lead angle with the insert '{insert}': {why}")
             }
             Self::BadDepth { name, apmx } => {
-                write!(
-                    f,
-                    "the cutter '{name}' has a largest cutting depth of {apmx} mm - it must be over 0"
-                )
+                write!(f, "the cutter '{name}' has a largest cutting depth of {apmx} mm - it must be over 0")
             }
             Self::NotABody { name } => {
-                write!(
-                    f,
-                    "'{name}' is not a cutter body - a multi-seat cutter needs a tool item with insert seats"
-                )
+                write!(f, "'{name}' is not a cutter body - a multi-seat cutter needs a tool item with insert seats")
             }
-            Self::NoSeats { name } => write!(
-                f,
-                "the cutter '{name}' states 0 seats - it needs one at least"
-            ),
+            Self::NoSeats { name } => write!(f, "the cutter '{name}' states 0 seats - it needs one at least"),
             Self::TooManySeats { name, count } => {
-                write!(
-                    f,
-                    "the cutter '{name}' has {count} seats - a tool counts 32 cutting edges at most"
-                )
+                write!(f, "the cutter '{name}' has {count} seats - a tool counts 32 cutting edges at most")
             }
-            Self::SeatCount {
-                name,
-                stated,
-                ports,
-            } => write!(
+            Self::SeatCount { name, stated, ports } => write!(
                 f,
                 "the cutter '{name}' states {stated} seats, but its body has {ports} seat ports - state one seat port for a seat count, or a port for each seat"
             ),
             Self::Fit(e) => write!(f, "{e}"),
-            Self::Corner { name, why } => write!(
-                f,
-                "the insert corner of the cutter '{name}' is refused: {why}"
-            ),
-            Self::Tool { name, why } => {
-                write!(f, "the cutter '{name}' gives a tool that is refused: {why}")
-            }
+            Self::Corner { name, why } => write!(f, "the insert corner of the cutter '{name}' is refused: {why}"),
+            Self::Tool { name, why } => write!(f, "the cutter '{name}' gives a tool that is refused: {why}"),
             Self::SeatDiameter { name, seat_d, dc } => write!(
                 f,
                 "the seats of the cutter '{name}' put the cutting point on Ø{seat_d:.3} mm, but the cutter states DC {dc} mm"
             ),
-            Self::BodyOutside {
-                name,
-                above,
-                r,
-                cut_r,
-            } => write!(
+            Self::BodyOutside { name, above, r, cut_r } => write!(
                 f,
                 "a body of the cutter '{name}' reaches {r:.3} mm from the axis at {above:.3} mm above the tip - outside the {cut_r:.3} mm that the tool reaches there, inside the cutting depth"
             ),
-            Self::Assembly { name, err } => {
-                write!(f, "the assembly of the cutter '{name}' is refused: {err}")
-            }
-            Self::Mismatch { name, why } => {
-                write!(f, "the assembly does not match the cutter '{name}': {why}")
-            }
-            Self::SeatOff {
-                name, port, why, ..
-            } => {
-                write!(
-                    f,
-                    "the seat {port} of the cutter '{name}' is refused: {why}"
-                )
+            Self::Assembly { name, err } => write!(f, "the assembly of the cutter '{name}' is refused: {err}"),
+            Self::Mismatch { name, why } => write!(f, "the assembly does not match the cutter '{name}': {why}"),
+            Self::SeatOff { name, port, why, .. } => {
+                write!(f, "the seat {port} of the cutter '{name}' is refused: {why}")
             }
             Self::IncompleteSeat { name, port } => {
-                write!(
-                    f,
-                    "the seat '{port}' of the cutter '{name}' is incomplete - assign a compatible insert"
-                )
+                write!(f, "the seat '{port}' of the cutter '{name}' is incomplete - assign a compatible insert")
             }
             Self::BadRampAngle { name, deg } => {
-                write!(
-                    f,
-                    "the cutter '{name}' has a maximum ramp angle of {deg} degrees - it must be in 0 to 90"
-                )
+                write!(f, "the cutter '{name}' has a maximum ramp angle of {deg} degrees - it must be in 0 to 90")
             }
             Self::BadEngagedEdges { name, count } => {
-                write!(
-                    f,
-                    "the cutter '{name}' states {count} engaged edges per insert - it must be at least 1"
-                )
+                write!(f, "the cutter '{name}' states {count} engaged edges per insert - it must be at least 1")
             }
         }
     }

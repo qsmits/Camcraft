@@ -57,42 +57,12 @@ fn grid(n: usize) -> Vec<Triangle> {
             let (x1, y1) = (x0 + side, y0 + side);
             let p = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
             // The floor, facing up.
-            quad(
-                &mut t,
-                p(x0, y0, 0.0),
-                p(x1, y0, 0.0),
-                p(x1, y1, 0.0),
-                p(x0, y1, 0.0),
-            );
+            quad(&mut t, p(x0, y0, 0.0), p(x1, y0, 0.0), p(x1, y1, 0.0), p(x0, y1, 0.0));
             // Four walls, each facing into the pocket.
-            quad(
-                &mut t,
-                p(x0, y0, 0.0),
-                p(x0, y0, TOP),
-                p(x1, y0, TOP),
-                p(x1, y0, 0.0),
-            );
-            quad(
-                &mut t,
-                p(x1, y0, 0.0),
-                p(x1, y0, TOP),
-                p(x1, y1, TOP),
-                p(x1, y1, 0.0),
-            );
-            quad(
-                &mut t,
-                p(x1, y1, 0.0),
-                p(x1, y1, TOP),
-                p(x0, y1, TOP),
-                p(x0, y1, 0.0),
-            );
-            quad(
-                &mut t,
-                p(x0, y1, 0.0),
-                p(x0, y1, TOP),
-                p(x0, y0, TOP),
-                p(x0, y0, 0.0),
-            );
+            quad(&mut t, p(x0, y0, 0.0), p(x0, y0, TOP), p(x1, y0, TOP), p(x1, y0, 0.0));
+            quad(&mut t, p(x1, y0, 0.0), p(x1, y0, TOP), p(x1, y1, TOP), p(x1, y1, 0.0));
+            quad(&mut t, p(x1, y1, 0.0), p(x1, y1, TOP), p(x0, y1, TOP), p(x0, y1, 0.0));
+            quad(&mut t, p(x0, y1, 0.0), p(x0, y1, TOP), p(x0, y0, TOP), p(x0, y0, 0.0));
         }
     }
     t
@@ -114,10 +84,7 @@ fn params_of(kind: OpType) -> OpParams {
         retract: Height::fixed(30.0),
         tilt: None,
     };
-    let row = KindInfo::ALL
-        .iter()
-        .find(|r| r.ty == kind)
-        .expect("a catalog row");
+    let row = KindInfo::ALL.iter().find(|r| r.ty == kind).expect("a catalog row");
     (row.seed)(&carried)
 }
 
@@ -126,48 +93,17 @@ fn params_of(kind: OpType) -> OpParams {
 fn grid_doc(n: usize, kind: OpType) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("grid", Mesh::from_facets(grid(n))));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let at = Location { pos: Point3::new(0.0, 0.0, -5.0), ..Default::default() };
     h.execute(
         &world,
-        ImportModel::from_mesh("grid", Mesh::from_facets(grid(n))),
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 30.0 }, at).expect("stock"),
     );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -5.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 30.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    let floor = floors(&world)
-        .into_iter()
-        .next()
-        .expect("a floor to open the operation on");
-    let op = CreateOperation::new(
-        &world,
-        "Grid1",
-        TOOL,
-        SrcRef::Selection(vec![floor]),
-        params_of(kind),
-    );
+    let floor = floors(&world).into_iter().next().expect("a floor to open the operation on");
+    let op = CreateOperation::new(&world, "Grid1", TOOL, SrcRef::Selection(vec![floor]), params_of(kind));
     h.execute(&world, op.expect("create the grid operation"));
     (world, h)
 }
@@ -186,12 +122,7 @@ fn model_normal(world: &World, g: &GeoSel) -> [f64; 3] {
         FeatureSel::Face(id) => *id,
         _ => panic!("{} is not a face pick", g.feature),
     };
-    features
-        .faces
-        .iter()
-        .find(|f| f.id == id)
-        .expect("the picked face")
-        .normal
+    features.faces.iter().find(|f| f.id == id).expect("the picked face").normal
 }
 
 /// The grid's floors: level in the model frame, facing up.
@@ -206,14 +137,9 @@ fn floors(world: &World) -> Vec<GeoSel> {
 /// `SetOperationGeometry` build of that single pick - the very build the
 /// freeze fix replaced. Returns the pairs so a test can say more about them.
 fn verdicts(world: &World, name: &str) -> Vec<(GeoSel, bool)> {
-    let filter =
-        SetOperationGeometry::pick_filter(world, name).expect("a filter for a pick operation");
+    let filter = SetOperationGeometry::pick_filter(world, name).expect("a filter for a pick operation");
     let all = candidates(world);
-    assert!(
-        all.len() >= 20,
-        "the grid offers every face: {} candidates",
-        all.len()
-    );
+    assert!(all.len() >= 20, "the grid offers every face: {} candidates", all.len());
     let mut out = Vec::with_capacity(all.len());
     for g in all {
         let refused = match SetOperationGeometry::new(world, name, vec![g.clone()]) {
@@ -231,16 +157,8 @@ fn verdicts(world: &World, name: &str) -> Vec<(GeoSel, bool)> {
         );
         out.push((g, accepted));
     }
-    assert!(
-        out.iter().any(|(_, kept)| *kept),
-        "the pin keeps something of {} picks",
-        out.len()
-    );
-    assert!(
-        out.iter().any(|(_, kept)| !*kept),
-        "the pin drops something of {} picks",
-        out.len()
-    );
+    assert!(out.iter().any(|(_, kept)| *kept), "the pin keeps something of {} picks", out.len());
+    assert!(out.iter().any(|(_, kept)| !*kept), "the pin drops something of {} picks", out.len());
     out
 }
 
@@ -255,8 +173,7 @@ fn a_turned_body_keeps_the_verdict_a_build_gives_each_pick() {
         // The plain part: a face level as modelled is level as set up, which
         // is the case the filter always got right.
         verdicts(&world, "Grid1");
-        let turn =
-            AlignPartToSetup::turn(&world, "Setup1", [-90.0, 0.0, 0.0], TurnPivot::PartCentre);
+        let turn = AlignPartToSetup::turn(&world, "Setup1", [-90.0, 0.0, 0.0], TurnPivot::PartCentre);
         h.execute(&world, turn.expect("turn the part a quarter turn about X"));
         let kept: Vec<GeoSel> = verdicts(&world, "Grid1")
             .into_iter()
@@ -272,8 +189,7 @@ fn a_turned_body_keeps_the_verdict_a_build_gives_each_pick() {
             "{kind}: no face level as modelled survives a quarter turn about X"
         );
         assert!(
-            kept.iter()
-                .any(|g| model_normal(&world, g)[1].abs() > 1.0 - 1e-6),
+            kept.iter().any(|g| model_normal(&world, g)[1].abs() > 1.0 - 1e-6),
             "{kind}: the faces level in the setup are the model's Y walls"
         );
     }
@@ -286,20 +202,10 @@ fn a_turned_body_keeps_the_verdict_a_build_gives_each_pick() {
 fn a_do_not_touch_pick_is_dropped_by_the_filter_as_a_build_drops_it() {
     let (world, mut h) = grid_doc(2, OpType::Pocket);
     let floors = floors(&world);
-    assert!(
-        floors.len() >= 4,
-        "the grid is two by two: {} floors",
-        floors.len()
-    );
+    assert!(floors.len() >= 4, "the grid is two by two: {} floors", floors.len());
     let protected = floors.get(1).cloned().expect("a second floor to protect");
-    let dnt = DoNotTouch {
-        clearance: 0.0,
-        picks: vec![protected.clone()],
-    };
-    h.execute(
-        &world,
-        SetOperationDoNotTouch::new(&world, "Grid1", dnt).expect("protect a floor"),
-    );
+    let dnt = DoNotTouch { clearance: 0.0, picks: vec![protected.clone()] };
+    h.execute(&world, SetOperationDoNotTouch::new(&world, "Grid1", dnt).expect("protect a floor"));
 
     let pairs = verdicts(&world, "Grid1");
     let kept = pairs
@@ -307,18 +213,12 @@ fn a_do_not_touch_pick_is_dropped_by_the_filter_as_a_build_drops_it() {
         .find(|(g, _)| *g == protected)
         .map(|(_, accepted)| *accepted)
         .expect("the protected pick is one of the candidates");
-    assert!(
-        !kept,
-        "a pick on a 'Do not touch' item is dropped by the filter"
-    );
+    assert!(!kept, "a pick on a 'Do not touch' item is dropped by the filter");
     let why = match SetOperationGeometry::new(&world, "Grid1", vec![protected.clone()]) {
         Ok(_) => panic!("a protected pick must be refused by the build"),
         Err(e) => e.to_string(),
     };
-    assert!(
-        why.contains("Do not touch"),
-        "and the build says so by name: {why}"
-    );
+    assert!(why.contains("Do not touch"), "and the build says so by name: {why}");
     // The floors the operation does not protect are untouched by it.
     for floor in floors.iter().filter(|f| **f != protected) {
         assert!(
@@ -337,56 +237,21 @@ fn drilled(cross: bool) -> Vec<Triangle> {
     let at = |k: usize, far: bool, rim: bool| -> Point3 {
         let a = (k % n) as f64 * std::f64::consts::TAU / n as f64;
         let (c, s) = (a.cos(), a.sin());
-        let r = if rim {
-            5.0
-        } else {
-            10.0 / c.abs().max(s.abs())
-        };
+        let r = if rim { 5.0 } else { 10.0 / c.abs().max(s.abs()) };
         let w = if far { 20.0 } else { -20.0 };
-        if cross {
-            Point3::new(r * c, w, r * s)
-        } else {
-            Point3::new(r * s, r * c, w * 0.5)
-        }
+        if cross { Point3::new(r * c, w, r * s) } else { Point3::new(r * s, r * c, w * 0.5) }
     };
     let mut t = Vec::new();
     for k in 0..n {
         let j = k + 1;
-        quad(
-            &mut t,
-            at(k, false, false),
-            at(j, false, false),
-            at(j, true, false),
-            at(k, true, false),
-        );
-        quad(
-            &mut t,
-            at(k, false, true),
-            at(k, true, true),
-            at(j, true, true),
-            at(j, false, true),
-        );
-        quad(
-            &mut t,
-            at(k, false, false),
-            at(k, false, true),
-            at(j, false, true),
-            at(j, false, false),
-        );
-        quad(
-            &mut t,
-            at(k, true, false),
-            at(j, true, false),
-            at(j, true, true),
-            at(k, true, true),
-        );
+        quad(&mut t, at(k, false, false), at(j, false, false), at(j, true, false), at(k, true, false));
+        quad(&mut t, at(k, false, true), at(k, true, true), at(j, true, true), at(j, false, true));
+        quad(&mut t, at(k, false, false), at(k, false, true), at(j, false, true), at(j, false, false));
+        quad(&mut t, at(k, true, false), at(j, true, false), at(j, true, true), at(k, true, true));
     }
     if cross {
         // The axes of the cross hole are left handed: turn each facet round.
-        t = t
-            .into_iter()
-            .map(|x| Triangle::new(x.a, x.c, x.b))
-            .collect();
+        t = t.into_iter().map(|x| Triangle::new(x.a, x.c, x.b)).collect();
     }
     t
 }
@@ -404,29 +269,12 @@ fn tool_for(kind: OpType) -> &'static str {
 fn drilled_doc(cross: bool, kind: OpType) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("block", Mesh::from_facets(drilled(cross))),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    let stock = StockShape::Box {
-        dx: 60.0,
-        dy: 60.0,
-        dz: 30.0,
-    };
-    h.execute(
-        &world,
-        SetStock::new(&world, stock, Location::default()).expect("stock"),
-    );
+    h.execute(&world, ImportModel::from_mesh("block", Mesh::from_facets(drilled(cross))));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: 30.0 };
+    h.execute(&world, SetStock::new(&world, stock, Location::default()).expect("stock"));
     let name = tool_for(kind);
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, name, tool).expect("add tool"));
     let op = CreateOperation::new(&world, "Op1", name, SrcRef::Stock, params_of(kind));
     h.execute(&world, op.expect("create the operation"));
@@ -440,16 +288,9 @@ fn agreed(world: &World, kinds: PickKinds, what: &str) -> (Vec<GeoSel>, Vec<GeoS
     let all = pick::all_pickable(world, kinds, |_| false);
     assert!(!all.is_empty(), "{what}: the block offers picks");
     all.into_iter().partition(|g| {
-        let build = SetOperationGeometry::new(world, "Op1", vec![g.clone()])
-            .map(|_| ())
-            .map_err(|e| e.to_string());
+        let build = SetOperationGeometry::new(world, "Op1", vec![g.clone()]).map(|_| ()).map_err(|e| e.to_string());
         let accepted = filter.accepts(world, g);
-        assert_eq!(
-            accepted,
-            build.is_ok(),
-            "{what}: the filter and a build disagree about {}: {build:?}",
-            g.feature
-        );
+        assert_eq!(accepted, build.is_ok(), "{what}: the filter and a build disagree about {}: {build:?}", g.feature);
         accepted
     })
 }
@@ -460,40 +301,21 @@ fn agreed(world: &World, kinds: PickKinds, what: &str) -> (Vec<GeoSel>, Vec<GeoS
 /// that kept them lost the whole set to the one queued command.
 #[test]
 fn a_bore_wall_and_its_rims_get_the_verdict_a_build_gives_them() {
-    for kind in [
-        OpType::Pocket,
-        OpType::Adaptive2D,
-        OpType::Offset2D,
-        OpType::Face,
-        OpType::Contour,
-    ] {
+    for kind in [OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Face, OpType::Contour] {
         let pocket_family = !matches!(kind, OpType::Face | OpType::Contour);
         for cross in [true, false] {
             let (world, _h) = drilled_doc(cross, kind);
             let what = format!("{kind}, cross hole: {cross}");
             let (kept, dropped) = agreed(&world, PickKinds::FACES, &what);
             let wall = |v: &[GeoSel]| v.iter().any(|g| matches!(g.feature, FeatureSel::Patch(_)));
-            assert_eq!(
-                wall(&dropped),
-                pocket_family && cross,
-                "{what}: only a horizontal bore wall bounds no area"
-            );
-            assert!(
-                wall(&kept) || wall(&dropped),
-                "{what}: the hole wall is one of the picks"
-            );
+            assert_eq!(wall(&dropped), pocket_family && cross, "{what}: only a horizontal bore wall bounds no area");
+            assert!(wall(&kept) || wall(&dropped), "{what}: the hole wall is one of the picks");
             assert!(!kept.is_empty(), "{what}: the level faces stay");
-            let set = SetOperationGeometry::new(&world, "Op1", kept)
-                .map(|_| ())
-                .map_err(|e| e.to_string());
+            let set = SetOperationGeometry::new(&world, "Op1", kept).map(|_| ()).map_err(|e| e.to_string());
             assert_eq!(set, Ok(()), "{what}: the set that the filter keeps lands");
 
             let (_, dropped) = agreed(&world, PickKinds::EDGES, &what);
-            assert_eq!(
-                !dropped.is_empty(),
-                pocket_family && cross,
-                "{what}: only upright closed rims are refused"
-            );
+            assert_eq!(!dropped.is_empty(), pocket_family && cross, "{what}: only upright closed rims are refused");
         }
     }
 }
@@ -508,31 +330,14 @@ fn a_hole_kind_keeps_the_walls_and_drops_the_flat_faces_and_points() {
         let (world, _h) = drilled_doc(false, kind);
         let what = format!("{kind}");
         let (kept, dropped) = agreed(&world, PickKinds::FACES, &what);
-        assert!(
-            kept.iter()
-                .all(|g| matches!(g.feature, FeatureSel::Patch(_))),
-            "{what}: only hole walls stay"
-        );
-        assert!(
-            dropped
-                .iter()
-                .all(|g| matches!(g.feature, FeatureSel::Face(_))),
-            "{what}: only flat faces go"
-        );
-        assert!(
-            !kept.is_empty() && !dropped.is_empty(),
-            "{what}: the block has both"
-        );
-        let set = SetOperationGeometry::new(&world, "Op1", kept)
-            .map(|_| ())
-            .map_err(|e| e.to_string());
+        assert!(kept.iter().all(|g| matches!(g.feature, FeatureSel::Patch(_))), "{what}: only hole walls stay");
+        assert!(dropped.iter().all(|g| matches!(g.feature, FeatureSel::Face(_))), "{what}: only flat faces go");
+        assert!(!kept.is_empty() && !dropped.is_empty(), "{what}: the block has both");
+        let set = SetOperationGeometry::new(&world, "Op1", kept).map(|_| ()).map_err(|e| e.to_string());
         assert_eq!(set, Ok(()), "{what}: the set that the filter keeps lands");
 
         let (kept, _) = agreed(&world, PickKinds::EDGES, &what);
-        assert!(
-            SetOperationGeometry::new(&world, "Op1", kept).is_ok(),
-            "{what}: the edges that stay land"
-        );
+        assert!(SetOperationGeometry::new(&world, "Op1", kept).is_ok(), "{what}: the edges that stay land");
         let (kept, _) = agreed(&world, PickKinds::POINTS, &what);
         assert!(kept.is_empty(), "{what}: a point is never a hole");
 
@@ -542,10 +347,7 @@ fn a_hole_kind_keeps_the_walls_and_drops_the_flat_faces_and_points() {
             let _ = filter.accepts(&world, g);
         }
         let scans = model::name_scans() - scans;
-        assert!(
-            scans <= 4,
-            "{what}: a lookup per body and refused type, never per pick: {scans}"
-        );
+        assert!(scans <= 4, "{what}: a lookup per body and refused type, never per pick: {scans}");
     }
 }
 
@@ -557,16 +359,8 @@ fn a_turned_upright_hole_is_judged_as_a_horizontal_one() {
     let turn = AlignPartToSetup::turn(&world, "Setup1", [-90.0, 0.0, 0.0], TurnPivot::PartCentre);
     h.execute(&world, turn.expect("turn the part a quarter turn about X"));
     let (kept, dropped) = agreed(&world, PickKinds::FACES, "turned");
-    assert!(
-        dropped
-            .iter()
-            .any(|g| matches!(g.feature, FeatureSel::Patch(_))),
-        "the hole wall is dropped"
-    );
-    assert!(
-        SetOperationGeometry::new(&world, "Op1", kept).is_ok(),
-        "the set that the filter keeps lands"
-    );
+    assert!(dropped.iter().any(|g| matches!(g.feature, FeatureSel::Patch(_))), "the hole wall is dropped");
+    assert!(SetOperationGeometry::new(&world, "Op1", kept).is_ok(), "the set that the filter keeps lands");
 }
 
 /// A protected bore wall: the filter drops the wall and each strip of it, as
@@ -576,19 +370,9 @@ fn a_turned_upright_hole_is_judged_as_a_horizontal_one() {
 fn a_protected_bore_wall_is_resolved_once_for_the_whole_press() {
     let (world, mut h) = drilled_doc(false, OpType::Pocket);
     let all = candidates(&world);
-    let wall = all
-        .iter()
-        .find(|g| matches!(g.feature, FeatureSel::Patch(_)))
-        .cloned()
-        .expect("the hole wall");
-    let dnt = DoNotTouch {
-        clearance: 0.0,
-        picks: vec![wall.clone()],
-    };
-    h.execute(
-        &world,
-        SetOperationDoNotTouch::new(&world, "Op1", dnt).expect("protect the wall"),
-    );
+    let wall = all.iter().find(|g| matches!(g.feature, FeatureSel::Patch(_))).cloned().expect("the hole wall");
+    let dnt = DoNotTouch { clearance: 0.0, picks: vec![wall.clone()] };
+    h.execute(&world, SetOperationDoNotTouch::new(&world, "Op1", dnt).expect("protect the wall"));
     let (_, dropped) = agreed(&world, PickKinds::FACES, "protected wall");
     assert!(dropped.contains(&wall), "the protected wall is dropped");
 
@@ -601,32 +385,15 @@ fn a_protected_bore_wall_is_resolved_once_for_the_whole_press() {
         .find(|p| wall.feature == FeatureSel::Patch(p.id))
         .and_then(|p| p.faces.first().copied())
         .expect("a strip of the wall");
-    let strip = GeoSel {
-        entity: "block".into(),
-        feature: FeatureSel::Face(strip),
-    };
+    let strip = GeoSel { entity: "block".into(), feature: FeatureSel::Face(strip) };
     // 2D Contour has no pick door, so only the protection can refuse it.
     let (contour, mut h) = drilled_doc(false, OpType::Contour);
-    let dnt = DoNotTouch {
-        clearance: 0.0,
-        picks: vec![wall],
-    };
-    h.execute(
-        &contour,
-        SetOperationDoNotTouch::new(&contour, "Op1", dnt).expect("protect the wall"),
-    );
+    let dnt = DoNotTouch { clearance: 0.0, picks: vec![wall] };
+    h.execute(&contour, SetOperationDoNotTouch::new(&contour, "Op1", dnt).expect("protect the wall"));
     let filter = SetOperationGeometry::pick_filter(&contour, "Op1").expect("a filter");
-    assert!(
-        !filter.accepts(&contour, &strip),
-        "a strip of the protected wall is dropped"
-    );
-    let refused = SetOperationGeometry::new(&contour, "Op1", vec![strip])
-        .map(|_| ())
-        .map_err(|e| e.to_string());
-    assert!(
-        refused.is_err_and(|why| why.contains("Do not touch")),
-        "and a build refuses it for the same reason"
-    );
+    assert!(!filter.accepts(&contour, &strip), "a strip of the protected wall is dropped");
+    let refused = SetOperationGeometry::new(&contour, "Op1", vec![strip]).map(|_| ()).map_err(|e| e.to_string());
+    assert!(refused.is_err_and(|why| why.contains("Do not touch")), "and a build refuses it for the same reason");
 
     let (scans, groupings) = (model::name_scans(), model::patch_builds());
     let filter = SetOperationGeometry::pick_filter(&world, "Op1").expect("a filter");
@@ -635,17 +402,7 @@ fn a_protected_bore_wall_is_resolved_once_for_the_whole_press() {
             let _ = filter.accepts(&world, g);
         }
     }
-    let (scans, groupings) = (
-        model::name_scans() - scans,
-        model::patch_builds() - groupings,
-    );
-    assert!(
-        scans <= 4,
-        "a lookup per body, never per pick: {scans} for {} asks",
-        50 * all.len()
-    );
-    assert_eq!(
-        groupings, 0,
-        "the answers of the first press are read, not grouped again"
-    );
+    let (scans, groupings) = (model::name_scans() - scans, model::patch_builds() - groupings);
+    assert!(scans <= 4, "a lookup per body, never per pick: {scans} for {} asks", 50 * all.len());
+    assert_eq!(groupings, 0, "the answers of the first press are read, not grouped again");
 }

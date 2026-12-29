@@ -54,23 +54,13 @@ impl Bvh {
     /// count.
     pub(super) fn build(tris: &[[V; 3]]) -> Self {
         let boxes: Vec<(V, V)> = tris.iter().map(tri_box).collect();
-        let cent: Vec<V> = boxes
-            .iter()
-            .map(|(l, h)| [0, 1, 2].map(|k| 0.5 * (l[k] + h[k])))
-            .collect();
-        let mut order: Vec<u32> = (0..tris.len())
-            .filter_map(|i| u32::try_from(i).ok())
-            .collect();
+        let cent: Vec<V> = boxes.iter().map(|(l, h)| [0, 1, 2].map(|k| 0.5 * (l[k] + h[k]))).collect();
+        let mut order: Vec<u32> = (0..tris.len()).filter_map(|i| u32::try_from(i).ok()).collect();
         let mut nodes: Vec<Node> = Vec::with_capacity(2 * tris.len() / LEAF + 1);
         if order.is_empty() {
             return Self { nodes, order };
         }
-        nodes.push(Node {
-            lo: [0.0; 3],
-            hi: [0.0; 3],
-            first: 0,
-            count: 0,
-        });
+        nodes.push(Node { lo: [0.0; 3], hi: [0.0; 3], first: 0, count: 0 });
         // (node index, range start, range end) still to split.
         let mut work: Vec<(usize, usize, usize)> = vec![(0, 0, order.len())];
         while let Some((ni, s, e)) = work.pop() {
@@ -91,9 +81,7 @@ impl Bvh {
                 .unwrap_or(0);
             let leaf = e - s <= LEAF || chi[axis] - clo[axis] <= 0.0;
             let left = nodes.len();
-            let Some(node) = nodes.get_mut(ni) else {
-                continue;
-            };
+            let Some(node) = nodes.get_mut(ni) else { continue };
             node.lo = lo;
             node.hi = hi;
             if leaf {
@@ -107,12 +95,7 @@ impl Bvh {
             order[s..e].select_nth_unstable_by(mid - s, |&a, &b| {
                 cent[a as usize][axis].total_cmp(&cent[b as usize][axis])
             });
-            let blank = Node {
-                lo: [0.0; 3],
-                hi: [0.0; 3],
-                first: 0,
-                count: 0,
-            };
+            let blank = Node { lo: [0.0; 3], hi: [0.0; 3], first: 0, count: 0 };
             nodes.push(blank);
             nodes.push(blank);
             work.push((left, s, mid));
@@ -124,19 +107,13 @@ impl Bvh {
     /// Visit every triangle in a leaf whose box `keep` admits, depth
     /// first; `visit` returns true to stop the walk. Returns whether
     /// the walk was stopped.
-    pub(super) fn walk(
-        &self,
-        keep: impl Fn(&Node) -> bool,
-        mut visit: impl FnMut(usize) -> bool,
-    ) -> bool {
+    pub(super) fn walk(&self, keep: impl Fn(&Node) -> bool, mut visit: impl FnMut(usize) -> bool) -> bool {
         let mut stack: Vec<usize> = Vec::with_capacity(64);
         if !self.nodes.is_empty() {
             stack.push(0);
         }
         while let Some(ni) = stack.pop() {
-            let Some(n) = self.nodes.get(ni) else {
-                continue;
-            };
+            let Some(n) = self.nodes.get(ni) else { continue };
             if !keep(n) {
                 continue;
             }

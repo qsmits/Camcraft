@@ -12,36 +12,24 @@ use camcraft_kernel::machining_mesh::{MeshRefusal, machining_mesh};
 use camcraft_kernel::solidcore_impl::SolidcoreKernel;
 use camcraft_kernel::solidcore_step::{StepSolid, import_step};
 use solidcore::kernel::CancelToken;
-use solidcore_record::brep::{
-    Curve, Curve2, Edge, EdgeUseRef, Face, Loop, OrientedEdge, Surface, Vertex,
-};
+use solidcore_record::brep::{Curve, Curve2, Edge, EdgeUseRef, Face, Loop, OrientedEdge, Surface, Vertex};
 
 const TOL: f64 = 0.005;
 
 fn solid(file: &str) -> StepSolid {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models")
-        .join(file);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(file);
     let bytes = std::fs::read(&path).unwrap_or_default();
     let mut k = SolidcoreKernel::default();
-    let mut import =
-        import_step(&mut k, &bytes, &CancelToken::new()).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let mut import = import_step(&mut k, &bytes, &CancelToken::new())
+        .unwrap_or_else(|e| panic!("{file}: {e}"));
     assert_eq!(import.solids.len(), 1, "{file}: one solid expected");
     import.solids.remove(0)
 }
 
 fn plane_frame(surface: &Surface) -> ([f64; 3], [f64; 3], [f64; 3]) {
     match surface {
-        Surface::Plane {
-            origin,
-            u_axis,
-            v_axis,
-        } => (*origin, *u_axis, *v_axis),
-        Surface::PlaneThrough {
-            origin,
-            u_point,
-            v_point,
-        } => (
+        Surface::Plane { origin, u_axis, v_axis } => (*origin, *u_axis, *v_axis),
+        Surface::PlaneThrough { origin, u_point, v_point } => (
             *origin,
             [0, 1, 2].map(|i| u_point[i] - origin[i]),
             [0, 1, 2].map(|i| v_point[i] - origin[i]),
@@ -55,11 +43,7 @@ fn plane_eval(origin: [f64; 3], du: [f64; 3], dv: [f64; 3], u: f64, v: f64) -> [
 }
 
 fn plane_normal(du: [f64; 3], dv: [f64; 3]) -> [f64; 3] {
-    let n = [
-        du[1] * dv[2] - du[2] * dv[1],
-        du[2] * dv[0] - du[0] * dv[2],
-        du[0] * dv[1] - du[1] * dv[0],
-    ];
+    let n = [du[1] * dv[2] - du[2] * dv[1], du[2] * dv[0] - du[0] * dv[2], du[0] * dv[1] - du[1] * dv[0]];
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     [n[0] / len, n[1] / len, n[2] / len]
 }
@@ -86,19 +70,13 @@ fn clamped_knots(degree: usize, n_ctrl: usize, t0: f64, t1: f64) -> Vec<f64> {
     k
 }
 
-fn build_spline_surface(
-    face: &Face,
-    grid_n: usize,
-    degree: usize,
-    mut offset_at: impl FnMut(usize, usize, f64, f64) -> f64,
-) -> Surface {
+fn build_spline_surface(face: &Face, grid_n: usize, degree: usize, mut offset_at: impl FnMut(usize, usize, f64, f64) -> f64) -> Surface {
     let (origin, du, dv) = plane_frame(&face.surface);
     let nrm = plane_normal(du, dv);
     let [[u0, u1], [v0, v1]] = face.domain;
     let u_knots = clamped_knots(degree, grid_n, u0, u1);
     let v_knots = clamped_knots(degree, grid_n, v0, v1);
-    let greville =
-        |knots: &[f64], i: usize| knots[i + 1..=i + degree].iter().sum::<f64>() / degree as f64;
+    let greville = |knots: &[f64], i: usize| knots[i + 1..=i + degree].iter().sum::<f64>() / degree as f64;
     let points = (0..grid_n)
         .map(|i| {
             let u = greville(&u_knots, i);
@@ -121,11 +99,7 @@ fn build_spline_surface(
                 .collect()
         })
         .collect();
-    Surface::Spline {
-        u_knots,
-        v_knots,
-        points,
-    }
+    Surface::Spline { u_knots, v_knots, points }
 }
 
 /// Degree-1 B-spline with knots clustered at `2^-k` (`k = 1..=26`), alternating
@@ -146,11 +120,7 @@ fn depth_capped_spline_curve(a: [f64; 3], b: [f64; 3], amp: f64, offset_dir: [f6
         .iter()
         .enumerate()
         .map(|(idx, &t)| {
-            let off = if idx > 0 && idx + 1 < ts.len() && (levels + 1 - idx) % 2 == 1 {
-                amp
-            } else {
-                0.0
-            };
+            let off = if idx > 0 && idx + 1 < ts.len() && (levels + 1 - idx) % 2 == 1 { amp } else { 0.0 };
             [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * t + off * offset_dir[c])
         })
         .collect();
@@ -165,21 +135,14 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
     {
         let mut s = solid("box.step");
         let f0 = &mut s.record.faces[0];
-        let Loop::Edges { edges } = &mut f0.loops[0] else {
-            panic!("expected edge loop")
-        };
+        let Loop::Edges { edges } = &mut f0.loops[0] else { panic!("expected edge loop") };
         match &mut edges[0].pcurve {
             Curve2::Spline { points, .. } => points.iter_mut().for_each(|p| p[0] += 0.5),
-            Curve2::RationalSpline { homogeneous, .. } => {
-                homogeneous.iter_mut().for_each(|p| p[0] += 0.5 * p[2])
-            }
+            Curve2::RationalSpline { homogeneous, .. } => homogeneous.iter_mut().for_each(|p| p[0] += 0.5 * p[2]),
         }
         f0.domain[0][1] += 0.5;
         let res = machining_mesh(&s, TOL, &CancelToken::new());
-        assert!(
-            matches!(res, Err(MeshRefusal::FaceLeftOut { face: 0, .. })),
-            "got {res:?}"
-        );
+        assert!(matches!(res, Err(MeshRefusal::FaceLeftOut { face: 0, .. })), "got {res:?}");
     }
     // 2. EdgeNotSampled: free edge with inverted interval [1.0, 0.0].
     {
@@ -190,10 +153,7 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
         let ei = s.record.edges.len();
         s.record.edges.push(bad_edge);
         let res = machining_mesh(&s, TOL, &CancelToken::new());
-        assert!(
-            matches!(res, Err(MeshRefusal::EdgeNotSampled { edge, .. }) if edge == ei),
-            "got {res:?}"
-        );
+        assert!(matches!(res, Err(MeshRefusal::EdgeNotSampled { edge, .. }) if edge == ei), "got {res:?}");
     }
     // 3. Lenient: self-crossing inner loop on face 0 whose spline crossing
     // cannot be untangled within MAX_UNTANGLE (16) rounds -> lenient CDT fill.
@@ -202,22 +162,11 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
         let (origin, du, dv) = plane_frame(&s.record.faces[0].surface);
         let [[u0, u1], [v0, v1]] = s.record.faces[0].domain;
         let uv_at = |su: f64, sv: f64| [u0 + (u1 - u0) * su, v0 + (v1 - v0) * sv];
-        let pts_uv = [
-            uv_at(0.2, 0.5),
-            uv_at(0.8, 0.5),
-            uv_at(0.8, 0.964),
-            uv_at(0.2, 0.356),
-        ];
-        let pts_3d: Vec<[f64; 3]> = pts_uv
-            .iter()
-            .map(|&[u, v]| plane_eval(origin, du, dv, u, v))
-            .collect();
+        let pts_uv = [uv_at(0.2, 0.5), uv_at(0.8, 0.5), uv_at(0.8, 0.964), uv_at(0.2, 0.356)];
+        let pts_3d: Vec<[f64; 3]> = pts_uv.iter().map(|&[u, v]| plane_eval(origin, du, dv, u, v)).collect();
         let base_v = s.record.vertices.len() as u32;
         for &point in &pts_3d {
-            s.record.vertices.push(Vertex {
-                point,
-                tolerance: 1e-6,
-            });
+            s.record.vertices.push(Vertex { point, tolerance: 1e-6 });
         }
         let loop_idx = s.record.faces[0].loops.len() as u32;
         let mut hole = Vec::new();
@@ -231,35 +180,16 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
                 let ts = [0.0, 0.25, 0.5, 0.75, 0.999999, 1.0];
                 let svs = [0.964, 0.812, 0.660, 0.508, 0.506, 0.356];
                 let knots = vec![0.0, 0.0, 0.25, 0.5, 0.75, 0.999999, 1.0, 1.0];
-                let p_uv: Vec<[f64; 2]> = ts
-                    .iter()
-                    .zip(svs)
-                    .map(|(&t, sv)| uv_at(0.8 - 0.6 * t, sv))
-                    .collect();
-                let p_3d: Vec<[f64; 3]> = p_uv
-                    .iter()
-                    .map(|&[u, v]| plane_eval(origin, du, dv, u, v))
-                    .collect();
+                let p_uv: Vec<[f64; 2]> = ts.iter().zip(svs).map(|(&t, sv)| uv_at(0.8 - 0.6 * t, sv)).collect();
+                let p_3d: Vec<[f64; 3]> = p_uv.iter().map(|&[u, v]| plane_eval(origin, du, dv, u, v)).collect();
                 (
-                    Curve::Spline {
-                        knots: knots.clone(),
-                        points: p_3d,
-                    },
-                    Curve2::Spline {
-                        knots,
-                        points: p_uv,
-                    },
+                    Curve::Spline { knots: knots.clone(), points: p_3d },
+                    Curve2::Spline { knots, points: p_uv },
                 )
             } else {
                 (
-                    Curve::Line {
-                        start: pts_3d[k],
-                        end: pts_3d[next],
-                    },
-                    Curve2::Spline {
-                        knots: vec![0.0, 0.0, 1.0, 1.0],
-                        points: vec![pts_uv[k], pts_uv[next]],
-                    },
+                    Curve::Line { start: pts_3d[k], end: pts_3d[next] },
+                    Curve2::Spline { knots: vec![0.0, 0.0, 1.0, 1.0], points: vec![pts_uv[k], pts_uv[next]] },
                 )
             };
             s.record.edges.push(Edge {
@@ -268,12 +198,7 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
                 interval: [0.0, 1.0],
                 vertices: [base_v + k as u32, base_v + next as u32],
                 tolerance: 1e-6,
-                uses: vec![EdgeUseRef {
-                    face: 0,
-                    r#loop: loop_idx,
-                    position: k as u32,
-                    upper: false,
-                }],
+                uses: vec![EdgeUseRef { face: 0, r#loop: loop_idx, position: k as u32, upper: false }],
             });
             hole.push(OrientedEdge {
                 edge: edge_idx,
@@ -283,10 +208,7 @@ fn provoke_face_left_out_edge_not_sampled_and_lenient() {
         }
         s.record.faces[0].loops.push(Loop::Edges { edges: hole });
         let res = machining_mesh(&s, TOL, &CancelToken::new());
-        assert!(
-            matches!(res, Err(MeshRefusal::Lenient { face: 0, .. })),
-            "got {res:?}"
-        );
+        assert!(matches!(res, Err(MeshRefusal::Lenient { face: 0, .. })), "got {res:?}");
     }
 }
 
@@ -298,10 +220,7 @@ fn provoke_face_capped_refusal() {
         if (i + j) % 2 == 0 { 0.5 } else { -0.5 }
     });
     let res = machining_mesh(&s, 0.001, &CancelToken::new());
-    assert!(
-        matches!(res, Err(MeshRefusal::FaceCapped { face: 0, sag, tol }) if sag > tol),
-        "got {res:?}"
-    );
+    assert!(matches!(res, Err(MeshRefusal::FaceCapped { face: 0, sag, tol }) if sag > tol), "got {res:?}");
 }
 
 #[test]
@@ -320,14 +239,7 @@ fn provoke_face_capped_note() {
     });
     let m = machining_mesh(&s, 0.000055, &CancelToken::new())
         .expect("capped GridThinned face within tolerance should succeed with note");
-    assert!(
-        m.report
-            .notes
-            .iter()
-            .any(|n| n.contains("a planner bound limited it")),
-        "got {:?}",
-        m.report.notes
-    );
+    assert!(m.report.notes.iter().any(|n| n.contains("a planner bound limited it")), "got {:?}", m.report.notes);
 }
 
 #[test]
@@ -336,9 +248,7 @@ fn provoke_edge_capped_refusal_and_note() {
     {
         let mut s = solid("box.step");
         let e0 = &mut s.record.edges[0];
-        let Curve::Line { start, end } = e0.curve else {
-            panic!("expected line edge 0")
-        };
+        let Curve::Line { start, end } = e0.curve else { panic!("expected line edge 0") };
         let dir = [0, 1, 2].map(|c| end[c] - start[c]);
         let amp = 0.2;
         e0.curve = depth_capped_spline_curve(start, end, amp, ortho_unit(dir));
@@ -346,10 +256,7 @@ fn provoke_edge_capped_refusal_and_note() {
         e0.interval = [0.0, 1.0];
         e0.tolerance = amp * 2.0 + 0.05;
         let res = machining_mesh(&s, TOL, &CancelToken::new());
-        assert!(
-            matches!(res, Err(MeshRefusal::EdgeCapped { edge: 0, sag, tol }) if sag > tol),
-            "got {res:?}"
-        );
+        assert!(matches!(res, Err(MeshRefusal::EdgeCapped { edge: 0, sag, tol }) if sag > tol), "got {res:?}");
     }
     // 5b. EdgeCapped (within == true): dyadic quarter-turn spline hits MAX_DEPTH with sag <= tol -> note.
     {
@@ -357,9 +264,7 @@ fn provoke_edge_capped_refusal_and_note() {
         let amp = 0.28;
         let (_, face0_du, face0_dv) = plane_frame(&s.record.faces[0].surface);
         let e0 = &mut s.record.edges[0];
-        let Curve::Line { start, end } = e0.curve else {
-            panic!("expected line edge 0")
-        };
+        let Curve::Line { start, end } = e0.curve else { panic!("expected line edge 0") };
         let dir = [0, 1, 2].map(|c| end[c] - start[c]);
         let mut off = plane_normal(plane_normal(face0_du, face0_dv), dir);
         let mid_to_center = [0, 1, 2].map(|c| 0.5 - 0.5 * (start[c] + end[c]));
@@ -372,14 +277,7 @@ fn provoke_edge_capped_refusal_and_note() {
         e0.tolerance = amp * 2.0 + 0.05;
         let m = machining_mesh(&s, 0.30, &CancelToken::new())
             .expect("capped EdgeCap within tolerance should succeed with note");
-        assert!(
-            m.report
-                .notes
-                .iter()
-                .any(|n| n.contains("sampling stopped at")),
-            "got {:?}",
-            m.report.notes
-        );
+        assert!(m.report.notes.iter().any(|n| n.contains("sampling stopped at")), "got {:?}", m.report.notes);
     }
 }
 
@@ -388,23 +286,11 @@ fn basis(knots: &[f64], d: usize, i: usize, t: f64) -> f64 {
     if d == 0 {
         let end = knots[knots.len() - 1];
         let closed = knots[i + 1] == end && knots[i] < end && t == end;
-        return if (knots[i] <= t && t < knots[i + 1]) || closed {
-            1.0
-        } else {
-            0.0
-        };
+        return if (knots[i] <= t && t < knots[i + 1]) || closed { 1.0 } else { 0.0 };
     }
     let (a, b) = (knots[i + d] - knots[i], knots[i + d + 1] - knots[i + 1]);
-    let left = if a > 0.0 {
-        (t - knots[i]) / a * basis(knots, d - 1, i, t)
-    } else {
-        0.0
-    };
-    let right = if b > 0.0 {
-        (knots[i + d + 1] - t) / b * basis(knots, d - 1, i + 1, t)
-    } else {
-        0.0
-    };
+    let left = if a > 0.0 { (t - knots[i]) / a * basis(knots, d - 1, i, t) } else { 0.0 };
+    let right = if b > 0.0 { (knots[i + d + 1] - t) / b * basis(knots, d - 1, i + 1, t) } else { 0.0 };
     left + right
 }
 
@@ -412,9 +298,7 @@ fn basis(knots: &[f64], d: usize, i: usize, t: f64) -> f64 {
 fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Vec<f64> {
     let n = b.len();
     for c in 0..n {
-        let p = (c..n)
-            .max_by(|x, y| a[*x][c].abs().total_cmp(&a[*y][c].abs()))
-            .unwrap_or(c);
+        let p = (c..n).max_by(|x, y| a[*x][c].abs().total_cmp(&a[*y][c].abs())).unwrap_or(c);
         a.swap(c, p);
         b.swap(c, p);
         for r in c + 1..n {
@@ -446,63 +330,29 @@ fn wave_fit(face: &Face, n: usize, deg: [usize; 2], amp: f64) -> Surface {
     let sites = [0, 1].map(|d| {
         let [lo, hi] = face.domain[d];
         (0..n)
-            .map(|i| {
-                if i + 1 == n {
-                    hi
-                } else {
-                    (knots[d][i + 1..=i + deg[d]].iter().sum::<f64>() / deg[d] as f64).clamp(lo, hi)
-                }
-            })
+            .map(|i| if i + 1 == n { hi } else { (knots[d][i + 1..=i + deg[d]].iter().sum::<f64>() / deg[d] as f64).clamp(lo, hi) })
             .collect::<Vec<f64>>()
     });
-    let colloc = [0, 1].map(|d| {
-        sites[d]
-            .iter()
-            .map(|&t| (0..n).map(|i| basis(&knots[d], deg[d], i, t)).collect())
-            .collect::<Vec<Vec<f64>>>()
-    });
+    let colloc = [0, 1].map(|d| sites[d].iter().map(|&t| (0..n).map(|i| basis(&knots[d], deg[d], i, t)).collect()).collect::<Vec<Vec<f64>>>());
     let unit = |d: usize, x: f64| (x - face.domain[d][0]) / (face.domain[d][1] - face.domain[d][0]);
     let tau = std::f64::consts::TAU;
     let height = |u: f64, v: f64| amp * (2.0 * tau * unit(0, u)).sin() * (tau * unit(1, v)).sin();
     // Along u for each v site, then along v.
-    let along_u: Vec<Vec<f64>> = sites[1]
-        .iter()
-        .map(|&v| {
-            solve(
-                colloc[0].clone(),
-                sites[0].iter().map(|&u| height(u, v)).collect(),
-            )
-        })
-        .collect();
-    let heights: Vec<Vec<f64>> = (0..n)
-        .map(|i| {
-            solve(
-                colloc[1].clone(),
-                along_u.iter().map(|col| col[i]).collect(),
-            )
-        })
-        .collect();
+    let along_u: Vec<Vec<f64>> = sites[1].iter().map(|&v| solve(colloc[0].clone(), sites[0].iter().map(|&u| height(u, v)).collect())).collect();
+    let heights: Vec<Vec<f64>> = (0..n).map(|i| solve(colloc[1].clone(), along_u.iter().map(|col| col[i]).collect())).collect();
     let points = (0..n)
         .map(|i| {
             (0..n)
                 .map(|j| {
                     let p = plane_eval(origin, du, dv, sites[0][i], sites[1][j]);
-                    let off = if i > 0 && i + 1 < n && j > 0 && j + 1 < n {
-                        heights[i][j]
-                    } else {
-                        0.0
-                    };
+                    let off = if i > 0 && i + 1 < n && j > 0 && j + 1 < n { heights[i][j] } else { 0.0 };
                     [0, 1, 2].map(|c| p[c] + off * nrm[c])
                 })
                 .collect()
         })
         .collect();
     let [u_knots, v_knots] = knots;
-    Surface::Spline {
-        u_knots,
-        v_knots,
-        points,
-    }
+    Surface::Spline { u_knots, v_knots, points }
 }
 
 /// #5792: the degree of a face is not what the planner's bounds stop at. A wave of the issue's
@@ -514,18 +364,9 @@ fn a_degree_8_by_7_wave_face_meshes_within_tolerance() {
     for (n, deg) in [(12, [8, 7]), (21, [3, 3])] {
         let mut s = solid("box.step");
         s.record.faces[0].surface = wave_fit(&s.record.faces[0], n, deg, 0.06);
-        let m = machining_mesh(&s, 5e-5, &CancelToken::new())
-            .unwrap_or_else(|e| panic!("degree {deg:?}: {e}"));
-        assert!(
-            m.report.deviation.largest() <= 5e-5,
-            "degree {deg:?}: {:e}",
-            m.report.deviation.largest()
-        );
-        assert!(
-            m.triangles.len() > 50_000,
-            "degree {deg:?}: a wave face, not a flat one ({} triangles)",
-            m.triangles.len()
-        );
+        let m = machining_mesh(&s, 5e-5, &CancelToken::new()).unwrap_or_else(|e| panic!("degree {deg:?}: {e}"));
+        assert!(m.report.deviation.largest() <= 5e-5, "degree {deg:?}: {:e}", m.report.deviation.largest());
+        assert!(m.triangles.len() > 50_000, "degree {deg:?}: a wave face, not a flat one ({} triangles)", m.triangles.len());
     }
 }
 
@@ -539,27 +380,14 @@ fn a_failed_fallback_keeps_the_capped_face_in_its_refusal() {
         if (i + j) % 2 == 0 { 0.5 } else { -0.5 }
     });
     let f1 = &mut s.record.faces[1];
-    let Loop::Edges { edges } = &mut f1.loops[0] else {
-        panic!("expected edge loop")
-    };
+    let Loop::Edges { edges } = &mut f1.loops[0] else { panic!("expected edge loop") };
     match &mut edges[0].pcurve {
         Curve2::Spline { points, .. } => points.iter_mut().for_each(|p| p[0] += 0.5),
-        Curve2::RationalSpline { homogeneous, .. } => {
-            homogeneous.iter_mut().for_each(|p| p[0] += 0.5 * p[2])
-        }
+        Curve2::RationalSpline { homogeneous, .. } => homogeneous.iter_mut().for_each(|p| p[0] += 0.5 * p[2]),
     }
     f1.domain[0][1] += 0.5;
     let res = machining_mesh(&s, 0.001, &CancelToken::new());
-    let said = res
-        .as_ref()
-        .map(|_| String::new())
-        .unwrap_or_else(|e| e.to_string());
-    assert!(
-        said.starts_with("machining mesh: face 0 capped at "),
-        "the refusal must keep the capped face, got {res:?}"
-    );
-    assert!(
-        said.contains("constrained mesher"),
-        "and say the fallback failed: {said}"
-    );
+    let said = res.as_ref().map(|_| String::new()).unwrap_or_else(|e| e.to_string());
+    assert!(said.starts_with("machining mesh: face 0 capped at "), "the refusal must keep the capped face, got {res:?}");
+    assert!(said.contains("constrained mesher"), "and say the fallback failed: {said}");
 }

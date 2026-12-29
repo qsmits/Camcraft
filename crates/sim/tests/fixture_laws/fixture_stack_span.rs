@@ -15,9 +15,9 @@ use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::verify::{
-    FixturePart, RotaryAxis, ToolGeom, Warning, Workholding, bands_vs_fixtures,
-    bands_vs_workholding, rapids_vs_fixtures, rapids_vs_fixtures_held, rapids_vs_fixtures_spindle,
+    bands_vs_fixtures, bands_vs_workholding, rapids_vs_fixtures, rapids_vs_fixtures_held, rapids_vs_fixtures_spindle,
     rapids_vs_workholding,
+    FixturePart, RotaryAxis, ToolGeom, Warning, Workholding,
 };
 
 /// Flute 0..20 r3, shank 20..50 r5, holder 50..90 r20 above the tip:
@@ -36,10 +36,7 @@ fn tool() -> ToolGeom {
 
 /// [`tool`] with a fat shank (r8), for the traverse that names it.
 fn fat_shank() -> ToolGeom {
-    ToolGeom {
-        shank_radius: 8.0,
-        ..tool()
-    }
+    ToolGeom { shank_radius: 8.0, ..tool() }
 }
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
@@ -59,10 +56,7 @@ fn feed(a: Point3, b: Point3) -> Toolpath {
 }
 
 fn hit(part: FixturePart) -> Vec<Warning> {
-    vec![Warning::FixtureHit {
-        at: 0,
-        fixture_part: part,
-    }]
+    vec![Warning::FixtureHit { at: 0, fixture_part: part }]
 }
 
 /// The #424 repro's bolt: 15 off the spindle axis, standing to z 60.
@@ -76,10 +70,7 @@ fn an_upright_retract_beside_a_tall_bolt_names_the_holder() {
     // (r5) stay clear of a bolt 15 off the axis; the holder (r20) stands
     // over it from z 50 up - and the bolt reaches z 60.
     let path = rapid(p(0.0, 0.0, 0.0), p(0.0, 0.0, 50.0));
-    assert_eq!(
-        rapids_vs_fixtures(&path, &tool(), &[bolt()]),
-        hit(FixturePart::Holder)
-    );
+    assert_eq!(rapids_vs_fixtures(&path, &tool(), &[bolt()]), hit(FixturePart::Holder));
     assert_eq!(
         rapids_vs_fixtures_spindle(&path, &tool(), &[bolt()], Some((30.0, 40.0))),
         hit(FixturePart::Holder),
@@ -88,47 +79,20 @@ fn an_upright_retract_beside_a_tall_bolt_names_the_holder() {
     // Through the workholding split: turning, fixed with no frame, and
     // fixed under a rotary (an upright move is the part frame's).
     let b = [bolt()];
-    let axis = RotaryAxis {
-        origin: p(0.0, 0.0, 0.0),
-        dir: [1.0, 0.0, 0.0],
-    };
+    let axis = RotaryAxis { origin: p(0.0, 0.0, 0.0), dir: [1.0, 0.0, 0.0] };
     for wh in [
-        Workholding {
-            a_turn_short: false,
-            turning: &b,
-            fixed: &[],
-            axis: None,
-            chain: None,
-        },
-        Workholding {
-            a_turn_short: false,
-            turning: &[],
-            fixed: &b,
-            axis: None,
-            chain: None,
-        },
-        Workholding {
-            a_turn_short: false,
-            turning: &[],
-            fixed: &b,
-            axis: Some(axis),
-            chain: None,
-        },
+        Workholding { a_turn_short: false, turning: &b, fixed: &[], axis: None , chain: None},
+        Workholding { a_turn_short: false, turning: &[], fixed: &b, axis: None , chain: None},
+        Workholding { a_turn_short: false, turning: &[], fixed: &b, axis: Some(axis) , chain: None},
     ] {
-        assert_eq!(
-            rapids_vs_workholding(&path, &tool(), &wh, None),
-            hit(FixturePart::Holder)
-        );
+        assert_eq!(rapids_vs_workholding(&path, &tool(), &wh, None), hit(FixturePart::Holder));
     }
     // The bolt cut down to the holder's floor at the retract's foot is
     // flush contact: silent. A thousandth more is a crash.
     let flush = bx(p(14.0, -1.0, -20.0), p(16.0, 1.0, 50.0));
     assert_eq!(rapids_vs_fixtures(&path, &tool(), &[flush]), Vec::new());
     let proud = bx(p(14.0, -1.0, -20.0), p(16.0, 1.0, 50.001));
-    assert_eq!(
-        rapids_vs_fixtures(&path, &tool(), &[proud]),
-        hit(FixturePart::Holder)
-    );
+    assert_eq!(rapids_vs_fixtures(&path, &tool(), &[proud]), hit(FixturePart::Holder));
 }
 
 #[test]
@@ -137,10 +101,7 @@ fn a_low_traverse_past_a_tall_bolt_names_the_shank() {
     // (r3) and flute column miss it, the r8 shank (z 22..52) does not.
     let path = rapid(p(-50.0, 0.0, 2.0), p(50.0, 0.0, 2.0));
     let b = bx(p(-1.0, 7.0, -20.0), p(1.0, 9.0, 60.0));
-    assert_eq!(
-        rapids_vs_fixtures(&path, &fat_shank(), &[b]),
-        hit(FixturePart::Shank)
-    );
+    assert_eq!(rapids_vs_fixtures(&path, &fat_shank(), &[b]), hit(FixturePart::Shank));
     // A column 26 off the line: only the spindle housing (r30, from
     // z 92) reaches it - named when the machine states it, silent
     // when it does not (the unstated-limit law).
@@ -158,10 +119,7 @@ fn a_rapid_under_an_overhanging_clamp_arm_hits_with_its_flute() {
     // the flute column (z 5..25) is not - the tool body on a rapid.
     let path = rapid(p(-50.0, 0.0, 5.0), p(50.0, 0.0, 5.0));
     let arm = bx(p(-5.0, -5.0, 15.0), p(5.0, 5.0, 25.0));
-    assert_eq!(
-        rapids_vs_fixtures(&path, &tool(), &[arm]),
-        hit(FixturePart::Rapid)
-    );
+    assert_eq!(rapids_vs_fixtures(&path, &tool(), &[arm]), hit(FixturePart::Rapid));
 }
 
 #[test]
@@ -172,33 +130,18 @@ fn the_strict_dip_silences_hold_for_the_whole_stack() {
     let spindle = Some((30.0, 40.0));
     // A retract off exactly the mounting face: silent.
     let off = rapid(p(0.0, 0.0, 0.0), p(0.0, 0.0, 50.0));
-    assert_eq!(
-        rapids_vs_fixtures_spindle(&off, &tool(), &[plate], spindle),
-        Vec::new()
-    );
+    assert_eq!(rapids_vs_fixtures_spindle(&off, &tool(), &[plate], spindle), Vec::new());
     // A plunge landing exactly on it, a traverse riding it: silent.
     let on = rapid(p(0.0, 0.0, 50.0), p(0.0, 0.0, 0.0));
-    assert_eq!(
-        rapids_vs_fixtures_spindle(&on, &tool(), &[plate], spindle),
-        Vec::new()
-    );
+    assert_eq!(rapids_vs_fixtures_spindle(&on, &tool(), &[plate], spindle), Vec::new());
     let ride = rapid(p(-50.0, 0.0, 0.0), p(50.0, 0.0, 0.0));
-    assert_eq!(
-        rapids_vs_fixtures_spindle(&ride, &tool(), &[plate], spindle),
-        Vec::new()
-    );
+    assert_eq!(rapids_vs_fixtures_spindle(&ride, &tool(), &[plate], spindle), Vec::new());
     // Dipping into the steel by a hundredth: the disc's verdict, as ever.
     let dip = rapid(p(0.0, 0.0, -0.01), p(0.0, 0.0, 50.0));
-    assert_eq!(
-        rapids_vs_fixtures_spindle(&dip, &tool(), &[plate], spindle),
-        hit(FixturePart::Rapid)
-    );
+    assert_eq!(rapids_vs_fixtures_spindle(&dip, &tool(), &[plate], spindle), hit(FixturePart::Rapid));
     // A feed riding the face and a ramp leaving it: silent too (c2).
     let ramp = feed(p(0.0, 0.0, 0.0), p(40.0, 0.0, 40.0));
-    assert_eq!(
-        bands_vs_fixtures(&ramp, &tool(), &[plate], spindle, 0.01),
-        Vec::new()
-    );
+    assert_eq!(bands_vs_fixtures(&ramp, &tool(), &[plate], spindle, 0.01), Vec::new());
 }
 
 #[test]
@@ -209,34 +152,16 @@ fn a_ramp_judges_the_holder_top_at_its_high_end() {
     // the move) and the flute stay under it.
     let path = feed(p(0.0, 0.0, 0.0), p(40.0, 0.0, 40.0));
     let arm = bx(p(35.0, -5.0, 100.0), p(45.0, 5.0, 120.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[arm], None, 0.01),
-        hit(FixturePart::Holder)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[arm], None, 0.01), hit(FixturePart::Holder));
     let a = [arm];
-    let wh = Workholding {
-        a_turn_short: false,
-        turning: &a,
-        fixed: &[],
-        axis: None,
-        chain: None,
-    };
-    assert_eq!(
-        bands_vs_workholding(&path, &tool(), &wh, None, 0.01),
-        hit(FixturePart::Holder)
-    );
+    let wh = Workholding { a_turn_short: false, turning: &a, fixed: &[], axis: None , chain: None};
+    assert_eq!(bands_vs_workholding(&path, &tool(), &wh, None, 0.01), hit(FixturePart::Holder));
     // Run it the other way (descending): the same move, the same span.
     let down = feed(p(40.0, 0.0, 40.0), p(0.0, 0.0, 0.0));
-    assert_eq!(
-        bands_vs_fixtures(&down, &tool(), &[arm], None, 0.01),
-        hit(FixturePart::Holder)
-    );
+    assert_eq!(bands_vs_fixtures(&down, &tool(), &[arm], None, 0.01), hit(FixturePart::Holder));
     // The arm above the holder's highest top (130) is clear.
     let high = bx(p(35.0, -5.0, 130.0), p(45.0, 5.0, 150.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[high], None, 0.01),
-        Vec::new()
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[high], None, 0.01), Vec::new());
 }
 
 #[test]
@@ -244,23 +169,11 @@ fn a_helical_ramp_reads_each_chord_at_its_own_height() {
     // Half a turn ccw about the origin, r10, climbing z 0 -> 20; an arm
     // over the end at z 95..105: the holder's top there is 110, its top
     // at the deepest end 90 - the old pinned window missed it.
-    let mut m = Move::new(
-        MoveKind::Feed,
-        p(10.0, 0.0, 0.0),
-        p(-10.0, 0.0, 20.0),
-        Some(500.0),
-    );
-    m.arc = Some(ArcMove {
-        center: Point2::new(0.0, 0.0),
-        ccw: true,
-        plane: ArcPlane::Xy,
-    });
+    let mut m = Move::new(MoveKind::Feed, p(10.0, 0.0, 0.0), p(-10.0, 0.0, 20.0), Some(500.0));
+    m.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
     let path = Toolpath::new(vec![m]);
     let arm = bx(p(-12.0, -2.0, 95.0), p(-8.0, 2.0, 105.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[arm], None, 0.01),
-        hit(FixturePart::Holder)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[arm], None, 0.01), hit(FixturePart::Holder));
 }
 
 #[test]
@@ -271,29 +184,13 @@ fn level_moves_keep_their_verdicts() {
     let flush = bx(p(10.0, -1.0, 50.0), p(12.0, 1.0, 60.0));
     let dip = bx(p(10.0, -1.0, 49.999), p(12.0, 1.0, 60.0));
     // The flush box is the holder's (50..90, r20) - named as such.
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[flush], None, 0.01),
-        hit(FixturePart::Holder)
-    );
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[dip], None, 0.01),
-        hit(FixturePart::Shank)
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[flush], None, 0.01), hit(FixturePart::Holder));
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[dip], None, 0.01), hit(FixturePart::Shank));
     // A box over the holder's top (90) is clear on a level move.
     let over = bx(p(10.0, -1.0, 90.0), p(12.0, 1.0, 100.0));
-    assert_eq!(
-        bands_vs_fixtures(&path, &tool(), &[over], None, 0.01),
-        Vec::new()
-    );
+    assert_eq!(bands_vs_fixtures(&path, &tool(), &[over], None, 0.01), Vec::new());
     // A level rapid at z 0 past the same box: clear above the stack.
-    assert_eq!(
-        rapids_vs_fixtures(
-            &rapid(p(0.0, 0.0, 0.0), p(40.0, 0.0, 0.0)),
-            &tool(),
-            &[over]
-        ),
-        Vec::new()
-    );
+    assert_eq!(rapids_vs_fixtures(&rapid(p(0.0, 0.0, 0.0), p(40.0, 0.0, 0.0)), &tool(), &[over]), Vec::new());
 }
 
 /// The #424 x #368 seam: an upright rapid judges a modelled holder
@@ -303,28 +200,14 @@ fn level_moves_keep_their_verdicts() {
 #[test]
 fn an_upright_rapid_reads_a_modelled_holder_bodys_bands() {
     use camcraft_tools::holder_profile::{HolderBand, HolderStack};
-    let slim = ToolGeom {
-        holder_radius: 5.0,
-        ..tool()
-    };
+    let slim = ToolGeom { holder_radius: 5.0, ..tool() };
     let path = rapid(p(0.0, 0.0, 0.0), p(0.0, 0.0, 50.0));
-    assert_eq!(
-        rapids_vs_fixtures(&path, &slim, &[bolt()]),
-        Vec::new(),
-        "the r5 cylinder clears the bolt"
-    );
-    let body = HolderStack {
-        bands: vec![HolderBand {
-            above: 50.0,
-            len: 40.0,
-            r: 20.0,
-        }],
-        top: 90.0,
-        neck: Vec::new(),
-    };
+    assert_eq!(rapids_vs_fixtures(&path, &slim, &[bolt()]), Vec::new(), "the r5 cylinder clears the bolt");
+    let body = HolderStack { bands: vec![HolderBand { above: 50.0, len: 40.0, r: 20.0 }], top: 90.0, neck: Vec::new() };
     assert_eq!(
         rapids_vs_fixtures_held(&path, &slim, &body, &[bolt()], None),
         hit(FixturePart::Holder),
         "the body's r20 collar reaches the bolt"
     );
 }
+

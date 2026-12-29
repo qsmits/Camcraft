@@ -24,10 +24,10 @@
 //!   (`-inf`) says the same, so both arms abstain alike.
 
 use super::backend::Stock;
-use super::dexel::{Dexel, strip_loop};
-use super::field::{SdfField, center_of};
+use super::dexel::{strip_loop, Dexel};
+use super::field::{center_of, SdfField};
 use super::kernel::StockError;
-use super::march::{Read, lattice_of, march, world};
+use super::march::{lattice_of, march, world, Read};
 
 use crate::geo2d::{Loop, Point2, Region};
 
@@ -133,10 +133,7 @@ impl Columns<'_> {
     /// The centre of column `(ix, iy)`, on the reader's own lattice.
     #[must_use]
     pub fn center(&self, ix: usize, iy: usize) -> Point2 {
-        Point2::new(
-            self.x0 + (ix as f64 + 0.5) * self.cell,
-            self.y0 + (iy as f64 + 0.5) * self.cell,
-        )
+        Point2::new(self.x0 + (ix as f64 + 0.5) * self.cell, self.y0 + (iy as f64 + 0.5) * self.cell)
     }
 
     /// The lattice origin (the min corner of column (0, 0)).
@@ -183,15 +180,7 @@ impl Columns<'_> {
                     center_of(self.i0.saturating_add(ix as i32), self.cell),
                     center_of(self.j0.saturating_add(iy as i32), self.cell),
                 );
-                match march(
-                    f,
-                    &f.shell_crossings(x, y),
-                    x,
-                    y,
-                    self.z_hi,
-                    self.z_lo,
-                    true,
-                ) {
+                match march(f, &f.shell_crossings(x, y), x, y, self.z_hi, self.z_lo, true) {
                     Read::Top(z) => z,
                     _ => f64::NAN,
                 }
@@ -219,15 +208,7 @@ impl Columns<'_> {
                         tops.push(self.top_at(ix, iy));
                     }
                 }
-                above_strips(
-                    self.x0,
-                    self.y0,
-                    self.cell,
-                    self.nx,
-                    self.ny,
-                    |k| tops[k],
-                    z,
-                )
+                above_strips(self.x0, self.y0, self.cell, self.nx, self.ny, |k| tops[k], z)
             }
         }
     }

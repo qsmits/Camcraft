@@ -21,8 +21,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 
 fn fanuc_post() -> String {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/posts/fanuc.cps");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/posts/fanuc.cps");
     std::fs::read_to_string(path).expect("fanuc post script")
 }
 
@@ -50,10 +50,7 @@ fn contour_params(comp: Compensation) -> OpParams {
         blend_turns: false,
         blend_radius: None,
         links: Links {
-            approach: Approach {
-                compensation: comp,
-                ..Approach::DEFAULT
-            },
+            approach: Approach { compensation: comp, ..Approach::DEFAULT },
             ..Links::PLANAR
         },
         chain_overrides: Vec::new(),
@@ -67,24 +64,14 @@ fn contour_params(comp: Compensation) -> OpParams {
 fn four_ring_contour_world(comp: Compensation) -> World {
     let world = new_world();
     let mut history = History::default();
-    let stock = StockShape::Box {
-        dx: 100.0,
-        dy: 100.0,
-        dz: 5.0,
-    };
-    history.execute(
-        &world,
-        SetStock::new(&world, stock, Default::default()).expect("stock"),
-    );
+    let stock = StockShape::Box { dx: 100.0, dy: 100.0, dz: 5.0 };
+    history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
     let tool = catalog()
         .into_iter()
         .find(|(n, _)| *n == "EM-0600-4FL")
         .map(|(_, t)| t)
         .expect("catalog tool");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
-    );
+    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
     let mesh = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0));
     history.execute(&world, ImportModel::from_mesh("part", mesh));
     let cmd = CreateOperation::new(
@@ -95,20 +82,11 @@ fn four_ring_contour_world(comp: Compensation) -> World {
         contour_params(comp),
     );
     history.execute(&world, cmd.expect("create contour"));
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Contour1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate"));
     let op = model::find_by_name(&world, "Contour1").expect("op");
     let cache = model::toolpath_of(&world, &op).expect("cache");
     assert_eq!(cache.path.comps.len(), 4, "four levels = 4 comp spans");
-    assert!(
-        cache
-            .path
-            .comps
-            .iter()
-            .all(|c| c.is_sane(&cache.path.moves))
-    );
+    assert!(cache.path.comps.iter().all(|c| c.is_sane(&cache.path.moves)));
     world
 }
 
@@ -122,11 +100,7 @@ fn corrupt_three_comp_spans(world: &World) {
         span.last += 1;
     }
     assert!(cache.path.comps[0].is_sane(&cache.path.moves));
-    assert!(
-        cache.path.comps[1..]
-            .iter()
-            .all(|c| !c.is_sane(&cache.path.moves))
-    );
+    assert!(cache.path.comps[1..].iter().all(|c| !c.is_sane(&cache.path.moves)));
     op.entity_view(world).set(cache);
 }
 
@@ -148,9 +122,7 @@ fn unsane_comp_spans_mark_operation_stale_and_refuse_post_after_load() {
         let reloaded = new_world();
         let notes = project::open_noted(&reloaded, &saved).expect("project still opens");
         assert!(
-            notes
-                .iter()
-                .any(|n| n.contains("Contour1") && n.contains("compensation spans")),
+            notes.iter().any(|n| n.contains("Contour1") && n.contains("compensation spans")),
             "{comp:?}: expected load note naming dropped compensation spans, got {notes:?}"
         );
 
@@ -190,10 +162,7 @@ fn unsane_comp_spans_mark_operation_stale_and_refuse_post_after_load() {
 
         // Regenerating after load restores all 4 sane spans and posts cleanly with 4 G41s.
         let mut history = History::default();
-        history.execute(
-            &reloaded,
-            GenerateOperation::new(&reloaded, "Contour1").expect("regen"),
-        );
+        history.execute(&reloaded, GenerateOperation::new(&reloaded, "Contour1").expect("regen"));
         assert_eq!(operation::status_of(&reloaded, &op), OpStatus::Ok);
         let cache = model::toolpath_of(&reloaded, &op).expect("cache");
         assert_eq!(cache.path.comps.len(), 4);
@@ -201,12 +170,7 @@ fn unsane_comp_spans_mark_operation_stale_and_refuse_post_after_load() {
         let out = engine::run(&fanuc_post(), &posting::machine_value(&reloaded), &text)
             .expect("fanuc post");
         assert!(out.warnings.is_empty(), "{comp:?}: {:?}", out.warnings);
-        assert_eq!(
-            out.program.matches("G41 ").count(),
-            4,
-            "{comp:?}: {}",
-            out.program
-        );
+        assert_eq!(out.program.matches("G41 ").count(), 4, "{comp:?}: {}", out.program);
     }
 }
 
@@ -217,51 +181,26 @@ fn valid_comp_spans_roundtrip_cleanly_and_post_all_four_rings() {
         let before_text = cnc::serialize(&posting::stream_records(&world).expect("streams before"));
         let before = engine::run(&fanuc_post(), &posting::machine_value(&world), &before_text)
             .expect("fanuc post before");
-        assert!(
-            before.warnings.is_empty(),
-            "{comp:?}: {:?}",
-            before.warnings
-        );
-        assert_eq!(
-            before.program.matches("G41 ").count(),
-            4,
-            "{comp:?}: {}",
-            before.program
-        );
+        assert!(before.warnings.is_empty(), "{comp:?}: {:?}", before.warnings);
+        assert_eq!(before.program.matches("G41 ").count(), 4, "{comp:?}: {}", before.program);
 
         let saved = project::save_text(&world).expect("save project");
 
         let reloaded = new_world();
         let notes = project::open_noted(&reloaded, &saved).expect("open project");
-        assert!(
-            notes.is_empty(),
-            "{comp:?}: valid comp spans produce no load notes: {notes:?}"
-        );
+        assert!(notes.is_empty(), "{comp:?}: valid comp spans produce no load notes: {notes:?}");
 
         let op = model::find_by_name(&reloaded, "Contour1").expect("op");
         assert_eq!(operation::status_of(&reloaded, &op), OpStatus::Ok);
         let cache = model::toolpath_of(&reloaded, &op).expect("cache");
         assert_eq!(cache.path.comps.len(), 4);
 
-        let after_text =
-            cnc::serialize(&posting::stream_records(&reloaded).expect("streams after"));
-        let after = engine::run(
-            &fanuc_post(),
-            &posting::machine_value(&reloaded),
-            &after_text,
-        )
-        .expect("fanuc post after");
+        let after_text = cnc::serialize(&posting::stream_records(&reloaded).expect("streams after"));
+        let after = engine::run(&fanuc_post(), &posting::machine_value(&reloaded), &after_text)
+            .expect("fanuc post after");
         assert!(after.warnings.is_empty(), "{comp:?}: {:?}", after.warnings);
-        assert_eq!(
-            after.program, before.program,
-            "{comp:?}: program must match byte for byte"
-        );
-        assert_eq!(
-            after.program.matches("G41 ").count(),
-            4,
-            "{comp:?}: {}",
-            after.program
-        );
+        assert_eq!(after.program, before.program, "{comp:?}: program must match byte for byte");
+        assert_eq!(after.program.matches("G41 ").count(), 4, "{comp:?}: {}", after.program);
     }
 }
 
@@ -274,22 +213,14 @@ fn duplicate_comp_span_marks_operation_stale_and_refuses_post_after_load() {
         let dup = cache.path.comps[0].clone();
         cache.path.comps.push(dup);
         assert_eq!(cache.path.comps.len(), 5);
-        assert!(
-            cache
-                .path
-                .comps
-                .iter()
-                .all(|c| c.is_sane(&cache.path.moves))
-        );
+        assert!(cache.path.comps.iter().all(|c| c.is_sane(&cache.path.moves)));
         op.entity_view(&world).set(cache);
 
         let saved = project::save_text(&world).expect("save project");
         let reloaded = new_world();
         let notes = project::open_noted(&reloaded, &saved).expect("project still opens");
         assert!(
-            notes
-                .iter()
-                .any(|n| n.contains("Contour1") && n.contains("compensation spans")),
+            notes.iter().any(|n| n.contains("Contour1") && n.contains("compensation spans")),
             "{comp:?}: expected load note naming dropped compensation spans, got {notes:?}"
         );
 
@@ -300,11 +231,7 @@ fn duplicate_comp_span_marks_operation_stale_and_refuses_post_after_load() {
             "{comp:?}: operation with duplicate comp span must read Stale"
         );
         let reloaded_cache = model::toolpath_of(&reloaded, &op).expect("reloaded cache");
-        assert_eq!(
-            reloaded_cache.path.comps.len(),
-            4,
-            "{comp:?}: duplicate span must be dropped"
-        );
+        assert_eq!(reloaded_cache.path.comps.len(), 4, "{comp:?}: duplicate span must be dropped");
 
         let after_err = posting::post_hold(&reloaded, false)
             .expect_err("reloaded operation with duplicate comp span must not post");

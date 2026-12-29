@@ -50,8 +50,5 @@ pub fn parallel5d_seamed(
     seam: &finishing3d::RasterSeam,
 ) -> Result<(Toolpath, Option<finishing3d::RasterEnds>), GenError> {
     let (base, ends) = finishing3d::parallel_seamed(facets, p, seam)?;
-    Ok((
-        stamp_axes(&base, facets, p.tool_diameter * 0.5, c, shank)?,
-        ends,
-    ))
+    Ok((stamp_axes(&base, facets, p.tool_diameter * 0.5, c, shank)?, ends))
 }

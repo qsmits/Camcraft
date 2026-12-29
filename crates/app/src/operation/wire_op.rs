@@ -17,13 +17,12 @@ use crate::machine::{ConditionField, Kind};
 use crate::machining2d::GenError;
 use crate::verify::Warning;
 use crate::wire_edm::{
-    TabParams, WireCorner, WireParams, WirePass, WireTaper, check_passes, clearance_door,
-    wire_burnout, wire_passes,
+    check_passes, clearance_door, wire_burnout, wire_passes, TabParams, WireCorner, WireParams, WirePass, WireTaper,
 };
 
-use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::types::{OpParams, WireContourOp, WireSide};
+use super::ResolvedHeights;
 
 /// The wire draft: the carried workpiece planes, the die side, and
 /// neither a condition nor a start hole - both are the user's to state
@@ -81,18 +80,13 @@ pub fn wire_diameter_of(world: &World, tool_name: &str) -> Result<f64, String> {
         return Err("a Wire Contour needs a wire tool mounted from the library".into());
     }
     let Some(entity) = crate::model::find_by_name(world, tool_name) else {
-        return Err(format!(
-            "a Wire Contour's tool '{tool_name}' is not in the library"
-        ));
+        return Err(format!("a Wire Contour's tool '{tool_name}' is not in the library"));
     };
     let Some(tool) = crate::model::tool_of(world, &entity) else {
         return Err(format!("'{tool_name}' is not a tool"));
     };
     if tool.kind != crate::tools::ToolKind::Wire {
-        return Err(format!(
-            "tool '{tool_name}' is a {}; a Wire Contour cuts with a wire",
-            tool.kind
-        ));
+        return Err(format!("tool '{tool_name}' is a {}; a Wire Contour cuts with a wire", tool.kind));
     }
     if let Some(why) = camcraft_tools::wire::refusal(&tool) {
         return Err(format!("tool '{tool_name}': {why}"));
@@ -108,12 +102,7 @@ pub fn wire_diameter_of(world: &World, tool_name: &str) -> Result<f64, String> {
 /// # Errors
 /// Missing/invalid wire tool, no wire EDM mounted, wire diameter mismatch,
 /// missing condition/gap, or gap >= wire radius.
-pub fn condition_of(
-    world: &World,
-    setup: Option<&str>,
-    tool_name: &str,
-    op: &WireContourOp,
-) -> Result<WireCondition, String> {
+pub fn condition_of(world: &World, setup: Option<&str>, tool_name: &str, op: &WireContourOp) -> Result<WireCondition, String> {
     let wire_diameter = wire_diameter_of(world, tool_name)?;
     let (_, mounted) = crate::machine::of_setup(world, setup);
     let Some(machine) = mounted.filter(|m| crate::machine::kind(Some(m)) == Kind::WireEdm) else {
@@ -123,10 +112,7 @@ pub fn condition_of(
     };
     if let Some(edm) = machine.edm.as_ref()
         && !edm.wire_diameters.is_empty()
-        && !edm
-            .wire_diameters
-            .iter()
-            .any(|w| (*w - wire_diameter).abs() <= crate::machine::WIRE_MATCH_MM)
+        && !edm.wire_diameters.iter().any(|w| (*w - wire_diameter).abs() <= crate::machine::WIRE_MATCH_MM)
     {
         let list: Vec<String> = edm.wire_diameters.iter().map(|w| format!("{w}")).collect();
         return Err(format!(
@@ -135,42 +121,17 @@ pub fn condition_of(
             list.join(", ")
         ));
     }
-    let (id, gap) = one_condition(
-        &machine,
-        &op.condition,
-        tool_name,
-        wire_diameter,
-        "a Wire Contour",
-    )?;
+    let (id, gap) = one_condition(&machine, &op.condition, tool_name, wire_diameter, "a Wire Contour")?;
     let mut skims = Vec::with_capacity(op.skims.len());
     for (i, s) in op.skims.iter().enumerate() {
         let who = format!("skim {} of the Wire Contour", i + 1);
         let (condition, gap) =
-            one_condition(&machine, &s.condition, tool_name, wire_diameter, &who).map_err(|e| {
-                if e.starts_with(&who) {
-                    e
-                } else {
-                    format!("{who}: {e}")
-                }
-            })?;
-        skims.push(WirePass {
-            condition,
-            wire_diameter,
-            gap,
-            reverse: s.reverse,
-        });
+            one_condition(&machine, &s.condition, tool_name, wire_diameter, &who).map_err(|e| if e.starts_with(&who) { e } else { format!("{who}: {e}") })?;
+        skims.push(WirePass { condition, wire_diameter, gap, reverse: s.reverse });
     }
     let max_taper_deg = machine.edm.as_ref().and_then(|e| e.max_taper_deg);
     let taper_angle = machine.edm.as_ref().and_then(|e| e.taper_angle);
-    let c = WireCondition {
-        id,
-        wire_diameter,
-        gap,
-        skims,
-        machine: machine.model.clone(),
-        max_taper_deg,
-        taper_angle,
-    };
+    let c = WireCondition { id, wire_diameter, gap, skims, machine: machine.model.clone(), max_taper_deg, taper_angle };
     // The burnout's clearance against the condition's kerf (#540).
     if let Some(clear) = op.burnout {
         clearance_door(clear, c.wire_diameter * 0.5 + c.gap)?;
@@ -221,43 +182,20 @@ fn one_condition(
 ) -> Result<(String, f64), String> {
     let stated = || match machine.edm.as_ref().map(|e| e.conditions.as_slice()) {
         None | Some([]) => "it states none - add edm.conditions to the machine file".to_owned(),
-        Some(cs) => format!(
-            "it states {}",
-            cs.iter()
-                .map(|c| c.id.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
+        Some(cs) => format!("it states {}", cs.iter().map(|c| c.id.as_str()).collect::<Vec<_>>().join(", ")),
     };
     if id.trim().is_empty() {
-        return Err(format!(
-            "{who} names no EDM condition - choose one of machine {}'s conditions ({})",
-            machine.model,
-            stated()
-        ));
+        return Err(format!("{who} names no EDM condition - choose one of machine {}'s conditions ({})", machine.model, stated()));
     }
     let Some(edm) = machine.edm.as_ref() else {
-        return Err(format!(
-            "machine {} states no EDM condition {id:?} ({})",
-            machine.model,
-            stated()
-        ));
+        return Err(format!("machine {} states no EDM condition {id:?} ({})", machine.model, stated()));
     };
     let known = edm.conditions.iter().any(|c| c.id == id);
     let c = edm
         .condition(&machine.model, id, &[ConditionField::Gap])
-        .map_err(|e| {
-            if known {
-                e
-            } else {
-                format!("{e} ({})", stated())
-            }
-        })?;
+        .map_err(|e| if known { e } else { format!("{e} ({})", stated()) })?;
     let Some(gap) = c.gap else {
-        return Err(format!(
-            "machine {}: EDM condition {:?} states no gap",
-            machine.model, c.id
-        ));
+        return Err(format!("machine {}: EDM condition {:?} states no gap", machine.model, c.id));
     };
     if let Some(d) = c.wire_diameter
         && (d - wire_diameter).abs() > crate::machine::WIRE_MATCH_MM
@@ -283,10 +221,7 @@ fn one_condition(
 ///
 /// # Errors
 /// [`condition_of`]'s refusals, as a generation refusal.
-pub(super) fn job_wire(
-    world: &World,
-    op: &crate::schema::Operation,
-) -> Result<Option<(WireCondition, Option<WireCondition>)>, GenError> {
+pub(super) fn job_wire(world: &World, op: &crate::schema::Operation) -> Result<Option<(WireCondition, Option<WireCondition>)>, GenError> {
     match &op.params {
         OpParams::WireContour(w) => {
             let setup = op.setup.as_deref();
@@ -305,26 +240,13 @@ pub(super) fn job_wire(
 ///
 /// # Errors
 /// The condition lookup's refusal, by name.
-pub fn cutoff_of(
-    world: &World,
-    setup: Option<&str>,
-    tool_name: &str,
-    op: &WireContourOp,
-) -> Result<Option<WireCondition>, String> {
-    let Some(t) = op
-        .tabs
-        .as_ref()
-        .filter(|t| !t.cutoff_condition.trim().is_empty())
-    else {
+pub fn cutoff_of(world: &World, setup: Option<&str>, tool_name: &str, op: &WireContourOp) -> Result<Option<WireCondition>, String> {
+    let Some(t) = op.tabs.as_ref().filter(|t| !t.cutoff_condition.trim().is_empty()) else {
         return Ok(None);
     };
     // The probe is the cut-off's condition alone: the skims' laws read
     // the rough pass, not the cut-off.
-    let probe = WireContourOp {
-        condition: t.cutoff_condition.clone(),
-        skims: Vec::new(),
-        ..op.clone()
-    };
+    let probe = WireContourOp { condition: t.cutoff_condition.clone(), skims: Vec::new(), ..op.clone() };
     condition_of(world, setup, tool_name, &probe)
         .map(Some)
         .map_err(|e| format!("the tab cut-off's condition: {e}"))
@@ -333,13 +255,7 @@ pub fn cutoff_of(
 /// The condition's share of the operation's stamp (#532, #2011): its id,
 /// wire diameter and gap as the machine and mounted wire tool state them
 /// now - or one byte for "not stated", which no generated path's stamp carries.
-pub(super) fn stamp_condition(
-    world: &World,
-    setup: Option<&str>,
-    tool_name: &str,
-    op: &WireContourOp,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(super) fn stamp_condition(world: &World, setup: Option<&str>, tool_name: &str, op: &WireContourOp, h: &mut std::hash::DefaultHasher) {
     use std::hash::Hasher;
     h.write(b"wire-condition");
     match condition_of(world, setup, tool_name, op) {
@@ -417,9 +333,7 @@ pub fn wire_params(
     stock: Option<Region>,
 ) -> Result<WireParams, GenError> {
     let (Some(top), Some(bottom)) = (hs.top, hs.bottom) else {
-        return Err(GenError::Invalid(
-            "wire contour: the workpiece's top and bottom must both resolve".into(),
-        ));
+        return Err(GenError::Invalid("wire contour: the workpiece's top and bottom must both resolve".into()));
     };
     if !(top.is_finite() && bottom.is_finite()) || bottom >= top {
         return Err(GenError::Invalid(format!(
@@ -431,10 +345,7 @@ pub fn wire_params(
         gap: cond.gap,
         condition: cond.id.clone(),
         side: op.side,
-        start: op
-            .picks
-            .first(crate::path_picks::PickRole::Start)
-            .map(|p| p.xy),
+        start: op.picks.first(crate::path_picks::PickRole::Start).map(|p| p.xy),
         plane_z: bottom,
         tabs: op.tabs.as_ref().map(|t| TabParams {
             count: t.count,
@@ -583,8 +494,7 @@ pub(super) fn generate_wire(
         }
         let p = wire_params(op, &cond, cutoff.as_ref(), hs, None)?;
         let picks = ruled.ok_or_else(|| super::job::unreached("wire profiles"))??;
-        return super::wire_ruled::generate(op, four, &cond, &p, hs, &picks)
-            .map(|path| (path, Vec::new()));
+        return super::wire_ruled::generate(op, four, &cond, &p, hs, &picks).map(|path| (path, Vec::new()));
     }
 
     let (loops, chains) = match picks {
@@ -613,7 +523,7 @@ pub(super) fn generate_wire(
             return Err(GenError::Invalid(format!(
                 "wire contour: a {:.3} degree taper is asked with a no-core burnout - the burnout is cut vertical only; set the taper to 0 or turn the burnout off",
                 op.taper_deg
-            )));
+            )))
         }
         Some(clearance) => wire_burnout(&loops, &chains, &p, clearance)?,
         // #539 x #536: the tapered builder reads one closed ring; a
@@ -640,14 +550,8 @@ pub(super) fn generate_wire(
 ///
 /// # Errors
 /// A 4-axis cut on an angle-word machine, or its rules incomplete.
-pub(super) fn corner_rule(
-    op: &WireContourOp,
-    cond: &WireCondition,
-) -> Result<WireCorner, GenError> {
-    let Some(angle) = cond
-        .taper_angle
-        .filter(|_| op.taper_deg != 0.0 || op.four_axis.is_some())
-    else {
+pub(super) fn corner_rule(op: &WireContourOp, cond: &WireCondition) -> Result<WireCorner, GenError> {
+    let Some(angle) = cond.taper_angle.filter(|_| op.taper_deg != 0.0 || op.four_axis.is_some()) else {
         return Ok(WireCorner::Mitre);
     };
     if op.four_axis.is_some() {
@@ -656,9 +560,7 @@ pub(super) fn corner_rule(
             cond.machine
         )));
     }
-    let (_, corner) = angle
-        .complete(&cond.machine)
-        .map_err(|e| GenError::Invalid(format!("wire contour: {e}")))?;
+    let (_, corner) = angle.complete(&cond.machine).map_err(|e| GenError::Invalid(format!("wire contour: {e}")))?;
     Ok(match corner {
         crate::machine::TaperCorner::Mitre => WireCorner::Mitre,
         crate::machine::TaperCorner::Cone => WireCorner::Cone,

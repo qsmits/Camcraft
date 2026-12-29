@@ -21,10 +21,7 @@ const ON_CIRCLE: f64 = 1e-7;
 const SAMPLES: usize = 64;
 
 fn axis_x() -> Axis {
-    Axis {
-        origin: Point3::new(0.0, 0.0, 0.0),
-        dir: Point3::new(1.0, 0.0, 0.0),
-    }
+    Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) }
 }
 
 fn params(climb: bool, tolerance: f64) -> Finish3DParams {
@@ -52,37 +49,12 @@ fn params(climb: bool, tolerance: f64) -> Finish3DParams {
     }
 }
 
-const OPEN: ShapedOptions = ShapedOptions {
-    wrap: false,
-    leave: 0.0,
-    avoid: false,
-    stepdown: false,
-    pass_lead: false,
-};
+const OPEN: ShapedOptions = ShapedOptions { wrap: false, leave: 0.0, avoid: false, stepdown: false, pass_lead: false };
 
 fn run(bar: &[Triangle], climb: bool, tolerance: f64, corner: f64) -> Toolpath {
-    let level = AxisControl {
-        lead_deg: 0.0,
-        lag_deg: 0.0,
-        max_tilt_deg: Some(60.0),
-    };
-    let cut = ShapedCutter {
-        radius: R,
-        corner,
-        shank_radius: R,
-        flute_len: 20.0,
-    };
-    rotary_parallel_shaped(
-        bar,
-        None,
-        None,
-        axis_x(),
-        &params(climb, tolerance),
-        &level,
-        RadialHeights::NONE,
-        (&cut, OPEN),
-    )
-    .expect("the bar is cut")
+    let level = AxisControl { lead_deg: 0.0, lag_deg: 0.0, max_tilt_deg: Some(60.0) };
+    let cut = ShapedCutter { radius: R, corner, shank_radius: R, flute_len: 20.0 };
+    rotary_parallel_shaped(bar, None, None, axis_x(), &params(climb, tolerance), &level, RadialHeights::NONE, (&cut, OPEN)).expect("the bar is cut")
 }
 
 fn angle(a: Point3, b: Point3) -> f64 {
@@ -92,18 +64,11 @@ fn angle(a: Point3, b: Point3) -> f64 {
 /// The farthest the letters' walk from `a` to `b` stands off the great
 /// circle at the same share, rad.
 fn stray(a: Point3, b: Point3) -> f64 {
-    let (la, lb) = (
-        axis_to_angles([a.x, a.y, a.z]),
-        axis_to_angles([b.x, b.y, b.z]),
-    );
+    let (la, lb) = (axis_to_angles([a.x, a.y, a.z]), axis_to_angles([b.x, b.y, b.z]));
     (1..SAMPLES)
         .map(|k| {
             let u = k as f64 / SAMPLES as f64;
-            let l = [
-                la[0] + (lb[0] - la[0]) * u,
-                la[1] + (lb[1] - la[1]) * u,
-                0.0,
-            ];
+            let l = [la[0] + (lb[0] - la[0]) * u, la[1] + (lb[1] - la[1]) * u, 0.0];
             angles_to_axis(l).map_or(f64::INFINITY, |w| angle(p3(w), slerp(a, b, u)))
         })
         .fold(0.0, f64::max)
@@ -112,10 +77,7 @@ fn stray(a: Point3, b: Point3) -> f64 {
 /// Does the turn `a..b` pass the pole `+Y` or `-Y`?
 fn through_pole(a: Point3, b: Point3) -> bool {
     let t = angle(a, b);
-    t > 1e-9
-        && [Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, -1.0, 0.0)]
-            .iter()
-            .any(|&g| (angle(a, g) + angle(g, b) - t).abs() <= 1e-9)
+    t > 1e-9 && [Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, -1.0, 0.0)].iter().any(|&g| (angle(a, g) + angle(g, b) - t).abs() <= 1e-9)
 }
 
 /// Every move of the flat and bull-nose programs, rapids included, walks
@@ -126,12 +88,7 @@ fn no_move_walks_its_letters_off_the_circle_the_seat_proved() {
     let bar = turned_bar(64);
     let mut through = 0usize;
     let mut off = Vec::new();
-    for (corner, climb, tolerance) in [
-        (0.0, true, 0.1),
-        (0.0, false, 0.1),
-        (1.0, true, 0.1),
-        (1.0, false, 0.05),
-    ] {
+    for (corner, climb, tolerance) in [(0.0, true, 0.1), (0.0, false, 0.1), (1.0, true, 0.1), (1.0, false, 0.05)] {
         let path = run(&bar, climb, tolerance, corner);
         let mut held = path.moves.first().and_then(|m| m.axis).map(p3);
         for (i, m) in path.moves.iter().enumerate() {
@@ -146,14 +103,6 @@ fn no_move_walks_its_letters_off_the_circle_the_seat_proved() {
             held = to;
         }
     }
-    assert!(
-        through > 0,
-        "no move of the programs turns through the A pole"
-    );
-    assert!(
-        off.is_empty(),
-        "{} move(s) walk their letters off the proved circle: {:?}",
-        off.len(),
-        &off[..off.len().min(8)]
-    );
+    assert!(through > 0, "no move of the programs turns through the A pole");
+    assert!(off.is_empty(), "{} move(s) walk their letters off the proved circle: {:?}", off.len(), &off[..off.len().min(8)]);
 }

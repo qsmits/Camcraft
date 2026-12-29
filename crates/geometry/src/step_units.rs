@@ -70,8 +70,7 @@ fn unstated_length_unit(ex: &Exchange) -> Option<u64> {
     ex.entities.iter().find_map(|(&id, e)| {
         let length = e.has("LENGTH_UNIT")
             || e.record("SI_UNIT").is_some_and(metre)
-            || e.record("CONVERSION_BASED_UNIT")
-                .is_some_and(length_measure);
+            || e.record("CONVERSION_BASED_UNIT").is_some_and(length_measure);
         length.then_some(id)
     })
 }
@@ -145,10 +144,7 @@ fn length_mm(ex: &Exchange, id: u64, depth: usize) -> Result<f64, String> {
 
 /// `SI_UNIT(prefix, name)` for a length: the metre, with its prefix.
 fn si_mm(id: u64, a: &[Param]) -> Result<f64, String> {
-    let word = |p: Option<&Param>| {
-        p.and_then(Param::as_enum)
-            .map(|e| e.trim_matches('.').to_ascii_uppercase())
-    };
+    let word = |p: Option<&Param>| p.and_then(Param::as_enum).map(|e| e.trim_matches('.').to_ascii_uppercase());
     if word(a.get(1)).as_deref() != Some("METRE") {
         return Err(format!("length unit #{id} is an SI unit but not the metre"));
     }

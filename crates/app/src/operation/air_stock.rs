@@ -6,27 +6,18 @@
 //! material), on our own `slice::shadow_above`; no vendor source.
 
 use crate::geo2d::{Loop, Point2, Region};
-use crate::geometry::Triangle;
 use crate::geometry::slice;
+use crate::geometry::Triangle;
 
 /// The stock's silhouette: the shadow of every down-facing face of
 /// `facets`, united with the sliced `footprint` (which it holds already
 /// on a closed solid). Where the shadow cannot be made, the facets'
 /// bounding rectangle stands in: it is never smaller than the stock, so
 /// an air proof against it fails safe. `None` for no stock.
-pub(super) fn silhouette(
-    facets: Option<&[Triangle]>,
-    footprint: Option<&Region>,
-) -> Option<Region> {
+pub(super) fn silhouette(facets: Option<&[Triangle]>, footprint: Option<&Region>) -> Option<Region> {
     let f = facets.filter(|f| !f.is_empty())?;
-    let zmin = f
-        .iter()
-        .map(|t| t.a.z.min(t.b.z).min(t.c.z))
-        .fold(f64::INFINITY, f64::min);
-    let shadow = slice::shadow_above(f, zmin - 1.0)
-        .ok()
-        .filter(|r| !r.is_empty())
-        .or_else(|| bounding_rect(f));
+    let zmin = f.iter().map(|t| t.a.z.min(t.b.z).min(t.c.z)).fold(f64::INFINITY, f64::min);
+    let shadow = slice::shadow_above(f, zmin - 1.0).ok().filter(|r| !r.is_empty()).or_else(|| bounding_rect(f));
     let whole = match (shadow, footprint) {
         (Some(s), Some(fp)) => s.union(fp).ok().or_else(|| bounding_rect(f)),
         (s, fp) => s.or_else(|| fp.cloned()),
@@ -93,10 +84,7 @@ pub(super) fn footprint_only() -> bool {
 /// The XY bounding rectangle of `f`; `None` for non-finite facets.
 fn bounding_rect(f: &[Triangle]) -> Option<Region> {
     let pts = f.iter().flat_map(|t| [t.a, t.b, t.c]);
-    let (mut lo, mut hi) = (
-        Point2::new(f64::INFINITY, f64::INFINITY),
-        Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
-    );
+    let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
     for p in pts {
         (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(p.x), lo.y.min(p.y), hi.x.max(p.x), hi.y.max(p.y));
     }

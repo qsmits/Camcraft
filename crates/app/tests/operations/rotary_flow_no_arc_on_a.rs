@@ -15,7 +15,6 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::common::rotary_bar::{self, Kind};
 use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
     CreateOperation, CreateSetup, GenerateOperation, History, SelectPost, SetSetupWcsFromPivot,
@@ -26,6 +25,7 @@ use camcraft_app::multiaxis::RotaryLinkStyle;
 use camcraft_app::operation::{self, FeatureSel, GeoSel, OpParams, OpStatus, SrcRef};
 use camcraft_app::posting;
 use camcraft_app::schema::PostRef;
+use crate::common::rotary_bar::{self, Kind};
 
 /// Every link style the band can ride.
 const STYLES: [(&str, RotaryLinkStyle); 3] = [
@@ -57,15 +57,7 @@ fn end_rings(world: &World) -> SrcRef {
             let pts = feature::chain_points(&f, &c);
             let ring = |s: f64| pts.iter().all(|p| (p[0] - s).abs() < 1e-4);
             let on = pts.len() >= 10 && (ring(-rotary_bar::HALF_L) || ring(rotary_bar::HALF_L));
-            on.then(|| {
-                (
-                    pts[0][0],
-                    GeoSel {
-                        entity: "bar".into(),
-                        feature: FeatureSel::Chain(c.id),
-                    },
-                )
-            })
+            on.then(|| (pts[0][0], GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) }))
         })
         .collect();
     items.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -83,10 +75,7 @@ fn world() -> World {
         let picks = end_rings(&world);
         let op = CreateOperation::new(&world, tag, "BN-0600", picks, flow(style)).expect("create");
         h.execute(&world, op);
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, tag).expect("generate"),
-        );
+        h.execute(&world, GenerateOperation::new(&world, tag).expect("generate"));
         let e = model::find_by_name(&world, tag).expect("op");
         assert_eq!(
             operation::status_of(&world, &e),
@@ -99,10 +88,7 @@ fn world() -> World {
 
 fn moves(world: &World, tag: &str) -> Vec<Move> {
     let e = model::find_by_name(world, tag).expect("op");
-    model::toolpath_of(world, &e)
-        .expect("a cached path")
-        .path
-        .moves
+    model::toolpath_of(world, &e).expect("a cached path").path.moves
 }
 
 /// Whether the move turns the tool pose (and so the A the post reads
@@ -121,10 +107,7 @@ fn no_rotary_flow_move_both_carries_an_arc_and_turns_a() {
     for (tag, _) in STYLES {
         let ms = moves(&world, tag);
         let cuts = ms.iter().filter(|m| m.kind != MoveKind::Rapid).count();
-        assert!(
-            cuts > 50,
-            "{tag}: a whole band of contact moves, got {cuts}"
-        );
+        assert!(cuts > 50, "{tag}: a whole band of contact moves, got {cuts}");
         let mut held = None;
         let mut bad = Vec::new();
         for (i, m) in ms.iter().enumerate() {
@@ -158,29 +141,16 @@ fn every_link_style_posts_on_the_tormach_4th_axis() {
     if camcraft_app::setup::names(&world).is_empty() {
         History::default().execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
     }
-    let setup = camcraft_app::setup::names(&world)
-        .into_iter()
-        .next()
-        .expect("a setup");
-    History::default().execute(
-        &world,
-        SetSetupWcsFromPivot::new(&world, &setup, Some([0.0; 3])).expect("pivot"),
-    );
+    let setup = camcraft_app::setup::names(&world).into_iter().next().expect("a setup");
+    History::default().execute(&world, SetSetupWcsFromPivot::new(&world, &setup, Some([0.0; 3])).expect("pivot"));
     let out = std::env::temp_dir().join(format!("camcraft_6324_{}.nc", std::process::id()));
     let posted = posting::post_setup(&world, &out);
     let _ = std::fs::remove_file(&out);
-    let posted =
-        posted.unwrap_or_else(|e| panic!("the Rotary Flow band must post on the 4th axis: {e}"));
-    assert!(
-        posted.ops >= STYLES.len(),
-        "every link style's op posts, got {}",
-        posted.ops
-    );
+    let posted = posted.unwrap_or_else(|e| panic!("the Rotary Flow band must post on the 4th axis: {e}"));
+    assert!(posted.ops >= STYLES.len(), "every link style's op posts, got {}", posted.ops);
     for line in posted.program.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
-        let arc = words
-            .iter()
-            .any(|w| *w == "G2" || *w == "G3" || *w == "G02" || *w == "G03");
+        let arc = words.iter().any(|w| *w == "G2" || *w == "G3" || *w == "G02" || *w == "G03");
         assert!(
             !(arc && words.iter().any(|w| w.starts_with('A'))),
             "an arc line carries an A word: {line}"

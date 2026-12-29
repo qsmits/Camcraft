@@ -34,17 +34,9 @@ pub type P2 = [f64; 2];
 /// The curve of a [`LevelEdge`] in plan view.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FlatCurve {
-    Line {
-        a: P2,
-        b: P2,
-    },
+    Line { a: P2, b: P2 },
     /// `c + r (cos t, sin t)` for t from `lo` over `span > 0`, anticlockwise.
-    Arc {
-        c: P2,
-        r: f64,
-        lo: f64,
-        span: f64,
-    },
+    Arc { c: P2, r: f64, lo: f64, span: f64 },
 }
 
 /// A level exact edge in the frame it was moved to.
@@ -89,19 +81,10 @@ impl LevelEdge {
                 }
                 (FlatCurve::Line { a: p, b: q }, [a.z, b.z])
             }
-            EdgeCurve::Circle {
-                center,
-                axis,
-                x,
-                radius,
-                start,
-                sweep,
-            } => {
+            EdgeCurve::Circle { center, axis, x, radius, start, sweep } => {
                 let (c, n, x) = (at(*center), dir(*axis), dir(*x));
                 let (nl, xl) = ((n.x * n.x + n.y * n.y + n.z * n.z).sqrt(), x.x.hypot(x.y));
-                let ok = [nl, xl, *radius].iter().all(|v| v.is_finite() && *v > 1e-9)
-                    && start.is_finite()
-                    && sweep.is_finite();
+                let ok = [nl, xl, *radius].iter().all(|v| v.is_finite() && *v > 1e-9) && start.is_finite() && sweep.is_finite();
                 if !ok || *radius <= VERTEX_SLACK_MM || *sweep == 0.0 || sweep.abs() > TAU + 1e-9 {
                     return Err("the circle of the edge is not a circle");
                 }
@@ -111,15 +94,7 @@ impl LevelEdge {
                 let up = n.z.signum();
                 let (t0, dt) = (x.y.atan2(x.x) + up * start, up * sweep);
                 let (lo, span) = if dt < 0.0 { (t0 + dt, -dt) } else { (t0, dt) };
-                (
-                    FlatCurve::Arc {
-                        c: [c.x, c.y],
-                        r: *radius,
-                        lo,
-                        span: span.min(TAU),
-                    },
-                    [c.z, c.z],
-                )
+                (FlatCurve::Arc { c: [c.x, c.y], r: *radius, lo, span: span.min(TAU) }, [c.z, c.z])
             }
             EdgeCurve::Other | EdgeCurve::Unread => return Err("the edge is no line or circle"),
         };
@@ -134,24 +109,13 @@ impl LevelEdge {
             _ => 0.0,
         };
         let off_level = all.iter().map(|v| (v - z).abs()).fold(lean, f64::max);
-        let out = Self {
-            curve,
-            z,
-            off_level,
-            gap,
-            ends,
-        };
+        let out = Self { curve, z, off_level, gap, ends };
         let size = match curve {
             FlatCurve::Line { a, b } => [a[0], a[1], b[0], b[1], 0.0],
             FlatCurve::Arc { c, r, .. } => [c[0], c[1], r, 0.0, 0.0],
         };
         // Not a number fails this too.
-        if !all
-            .iter()
-            .chain(ends.iter().flatten())
-            .chain(&size)
-            .all(|v| v.abs() <= HORIZON_MM)
-        {
+        if !all.iter().chain(ends.iter().flatten()).chain(&size).all(|v| v.abs() <= HORIZON_MM) {
             return Err("the edge has a number that is not finite, or is too far out");
         }
         if 2.0 * off_level > LEVEL_MM {
@@ -222,11 +186,7 @@ impl LevelEdge {
         let mut pts = self.samples(sag);
         let (p, _) = self.curve_ends();
         let [v0, v1] = self.ends;
-        let (first, last) = if d2(p, v0) <= d2(p, v1) {
-            (v0, v1)
-        } else {
-            (v1, v0)
-        };
+        let (first, last) = if d2(p, v0) <= d2(p, v1) { (v0, v1) } else { (v1, v0) };
         if let Some(f) = pts.first_mut() {
             *f = first;
         }
@@ -248,9 +208,7 @@ impl LevelEdge {
                 let step = 2.0 * (1.0 - (sag / r).clamp(1e-12, 1.0)).acos();
                 // `as` saturates, and the count is bounded.
                 let n = ((span / step).ceil().clamp(4.0, 100_000.0)) as usize;
-                (0..=n)
-                    .map(|i| on(c, r, lo + span * i as f64 / n as f64))
-                    .collect()
+                (0..=n).map(|i| on(c, r, lo + span * i as f64 / n as f64)).collect()
             }
         }
     }
@@ -265,10 +223,9 @@ impl LevelEdge {
         let wide = ends.max(self.dist(mid)) + m.length() * 0.25 + m.ramp();
         let tight = match (self.curve, m) {
             (FlatCurve::Line { .. }, Piece::Line { .. }) => Some(ends),
-            (FlatCurve::Arc { c, r, lo, span }, _) => m
-                .radii(c)
-                .filter(|_| within_span(c, lo, span, p, q))
-                .map(|(near, far)| (near - r).abs().max((far - r).abs())),
+            (FlatCurve::Arc { c, r, lo, span }, _) => {
+                m.radii(c).filter(|_| within_span(c, lo, span, p, q)).map(|(near, far)| (near - r).abs().max((far - r).abs()))
+            }
             _ => None,
         };
         tight.map_or(wide, |t| t.min(wide))
@@ -282,11 +239,7 @@ fn on(c: P2, r: f64, t: f64) -> P2 {
 fn to_segment(p: P2, a: P2, b: P2) -> f64 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     d2(p, [a[0] + t * dx, a[1] + t * dy])
 }
 
@@ -305,19 +258,10 @@ fn within_span(c: P2, lo: f64, span: f64, p: P2, q: P2) -> bool {
 /// A straight or circular stretch of a tool move in plan view.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Piece {
-    Line {
-        a: P2,
-        b: P2,
-    },
+    Line { a: P2, b: P2 },
     /// About `c` from angle `t0` over `turn` (signed); the two ends of the
     /// posted arc stand `r` and up to `ramp` more or less from `c`.
-    Arc {
-        c: P2,
-        r: f64,
-        ramp: f64,
-        t0: f64,
-        turn: f64,
-    },
+    Arc { c: P2, r: f64, ramp: f64, t0: f64, turn: f64 },
 }
 
 impl Piece {
@@ -326,28 +270,10 @@ impl Piece {
     #[must_use]
     pub fn arc(a: P2, b: P2, c: P2, ccw: bool) -> Option<Self> {
         let (ra, rb) = (d2(a, c), d2(b, c));
-        let (t0, t1) = (
-            (a[1] - c[1]).atan2(a[0] - c[0]),
-            (b[1] - c[1]).atan2(b[0] - c[0]),
-        );
-        let turn = if ccw {
-            (t1 - t0).rem_euclid(TAU)
-        } else {
-            -(t0 - t1).rem_euclid(TAU)
-        };
-        let ok = [ra, rb, c[0].abs(), c[1].abs()]
-            .iter()
-            .all(|v| *v <= HORIZON_MM)
-            && ra > 1e-9
-            && turn.is_finite()
-            && turn != 0.0;
-        ok.then_some(Self::Arc {
-            c,
-            r: ra,
-            ramp: (ra - rb).abs(),
-            t0,
-            turn,
-        })
+        let (t0, t1) = ((a[1] - c[1]).atan2(a[0] - c[0]), (b[1] - c[1]).atan2(b[0] - c[0]));
+        let turn = if ccw { (t1 - t0).rem_euclid(TAU) } else { -(t0 - t1).rem_euclid(TAU) };
+        let ok = [ra, rb, c[0].abs(), c[1].abs()].iter().all(|v| *v <= HORIZON_MM) && ra > 1e-9 && turn.is_finite() && turn != 0.0;
+        ok.then_some(Self::Arc { c, r: ra, ramp: (ra - rb).abs(), t0, turn })
     }
 
     /// The signed turn of the piece about its own centre; a line has none.
@@ -386,30 +312,9 @@ impl Piece {
                 let m = self.at(0.5);
                 [Self::Line { a, b: m }, Self::Line { a: m, b }]
             }
-            Self::Arc {
-                c,
-                r,
-                ramp,
-                t0,
-                turn,
-            } => {
+            Self::Arc { c, r, ramp, t0, turn } => {
                 let h = turn * 0.5;
-                [
-                    Self::Arc {
-                        c,
-                        r,
-                        ramp,
-                        t0,
-                        turn: h,
-                    },
-                    Self::Arc {
-                        c,
-                        r,
-                        ramp,
-                        t0: t0 + h,
-                        turn: h,
-                    },
-                ]
+                [Self::Arc { c, r, ramp, t0, turn: h }, Self::Arc { c, r, ramp, t0: t0 + h, turn: h }]
             }
         }
     }
@@ -423,13 +328,7 @@ impl Piece {
                 let near = to_segment(o, a, b);
                 (near > 0.5 * p.max(q)).then_some((near, p.max(q)))
             }
-            Self::Arc {
-                c,
-                r,
-                ramp,
-                t0,
-                turn,
-            } => {
+            Self::Arc { c, r, ramp, t0, turn } => {
                 let off = d2(c, o);
                 if !(off <= 0.25 * r && turn.abs() <= FRAC_PI_2 + 1e-9) {
                     return None;
@@ -459,12 +358,7 @@ pub struct Allowed {
 /// at the worst place, mm. `work` is paid one for each edge test; when it is
 /// spent nothing more is proved. `on` hears each part of the piece with the
 /// number of every edge that the whole part stands on.
-pub fn prove(
-    m: &Piece,
-    edges: &[Allowed],
-    work: &mut usize,
-    on: &mut dyn FnMut(usize, &Piece),
-) -> Option<f64> {
+pub fn prove(m: &Piece, edges: &[Allowed], work: &mut usize, on: &mut dyn FnMut(usize, &Piece)) -> Option<f64> {
     *work = work.checked_sub(edges.len().max(1))?;
     let whole = match m {
         Piece::Arc { turn, .. } => turn.abs() <= FRAC_PI_2 + 1e-9,

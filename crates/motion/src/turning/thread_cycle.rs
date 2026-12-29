@@ -14,7 +14,7 @@ use crate::cl::{MoveKind, ThreadCycle, Toolpath};
 use crate::geometry::Triangle;
 
 use super::infeed::{DepthSchedule, InfeedMethod, Pass, ThreadInfeed};
-use super::profile::{Frame, silhouette};
+use super::profile::{silhouette, Frame};
 use super::revolve;
 use super::stock::StockEnv;
 use super::thread::ThreadParams;
@@ -25,11 +25,7 @@ use super::thread::ThreadParams;
 /// the tip. Returns `None` if any input is non-finite or non-positive.
 #[must_use]
 pub fn cycle_infeed_band(f: &Frame, rec: &ThreadCycle, insert_width: f64) -> Option<(f64, f64)> {
-    if !(insert_width.is_finite()
-        && insert_width > 0.0
-        && rec.height.is_finite()
-        && rec.height > 0.0)
-    {
+    if !(insert_width.is_finite() && insert_width > 0.0 && rec.height.is_finite() && rec.height > 0.0) {
         return None;
     }
     let start_s = f.sr(rec.start).0;
@@ -53,14 +49,7 @@ pub fn cycle_infeed_band(f: &Frame, rec: &ThreadCycle, insert_width: f64) -> Opt
 /// floor does not stand above `root`; false whenever solid part material
 /// stands inside the band above `root`.
 #[must_use]
-pub fn part_band_clear(
-    facets: &[Triangle],
-    f: &Frame,
-    tol: f64,
-    band_lo: f64,
-    band_hi: f64,
-    root: f64,
-) -> bool {
+pub fn part_band_clear(facets: &[Triangle], f: &Frame, tol: f64, band_lo: f64, band_hi: f64, root: f64) -> bool {
     if facets.is_empty() || !(tol.is_finite() && tol > 0.0 && root.is_finite()) {
         return false;
     }
@@ -113,10 +102,8 @@ pub(super) fn attach_cycle(
         InfeedMethod::Radial => 0.0,
         InfeedMethod::Flank | InfeedMethod::Alternating => 2.0 * plan.flank_angle,
     };
-    let (Some(m0), Some(end)) = (
-        path.moves.get(first),
-        last.checked_sub(1).and_then(|i| path.moves.get(i)),
-    ) else {
+    let (Some(m0), Some(end)) = (path.moves.get(first), last.checked_sub(1).and_then(|i| path.moves.get(i)))
+    else {
         path.notes.push(NONE.into());
         return;
     };
@@ -125,9 +112,7 @@ pub(super) fn attach_cycle(
     // The finishing pass is the first one standing at the root; its
     // depth is measured from the pass before it (the whole height when
     // it is the first pass).
-    let at_root = passes
-        .iter()
-        .position(|q| q.tip <= root + super::revolve::HAIR);
+    let at_root = passes.iter().position(|q| q.tip <= root + super::revolve::HAIR);
     let finish_allowance = match at_root {
         Some(0) | None => height,
         Some(i) => passes.get(i - 1).map_or(height, |q| q.tip - root),
@@ -172,9 +157,7 @@ pub(super) fn attach_cycle(
         let part_clear = revolve::span_max(sg, band_lo, band_hi) <= band_root + revolve::HAIR;
         let stock_clear = match stock {
             None => true,
-            Some(s) => {
-                s.s_top.is_finite() && rec.toward_minus_z() && s.s_top <= band_lo + revolve::HAIR
-            }
+            Some(s) => s.s_top.is_finite() && rec.toward_minus_z() && s.s_top <= band_lo + revolve::HAIR,
         };
         rec.start_in_air = part_clear && stock_clear;
     }

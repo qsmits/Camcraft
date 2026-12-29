@@ -18,10 +18,7 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine,
-    SetStock,
-};
+use camcraft_app::commands::{AddTool, ChangeTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{Coolant, Machine};
@@ -30,7 +27,7 @@ use camcraft_app::operation::{self, Height, OpParams, OpStatus, SrcRef};
 use camcraft_app::path_picks::PathPick;
 use camcraft_app::posting;
 use camcraft_app::schema::Location;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -38,29 +35,12 @@ const TN: &str = "TN-1600-0R8";
 const BR: &str = "BR-1000";
 const EPS: f64 = 1e-6;
 /// The issue's part: Ø40 over Z -40 .. -20, Ø30 over Z -20 .. 0.
-const PART: [(f64, f64); 6] = [
-    (0.0, -40.0),
-    (20.0, -40.0),
-    (20.0, -20.0),
-    (15.0, -20.0),
-    (15.0, 0.0),
-    (0.0, 0.0),
-];
+const PART: [(f64, f64); 6] = [(0.0, -40.0), (20.0, -40.0), (20.0, -20.0), (15.0, -20.0), (15.0, 0.0), (0.0, 0.0)];
 /// A sleeve with a Ø20 bore through it, Z -30 .. 0.
-const SLEEVE: [(f64, f64); 5] = [
-    (10.0, -30.0),
-    (20.0, -30.0),
-    (20.0, 0.0),
-    (10.0, 0.0),
-    (10.0, -30.0),
-];
+const SLEEVE: [(f64, f64); 5] = [(10.0, -30.0), (20.0, -30.0), (20.0, 0.0), (10.0, 0.0), (10.0, -30.0)];
 
 fn tool(name: &str) -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("catalog entry")
+    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog entry")
 }
 
 fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
@@ -72,12 +52,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -95,41 +70,19 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
 fn lathe_world(tool_name: &str, meridian: &[(f64, f64)]) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -42.0),
-        ..Location::default()
-    };
-    let cmd = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 44.0,
-            height: 44.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -42.0), ..Location::default() };
+    let cmd = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 44.0, height: 44.0 }, at);
     history.execute(&world, cmd.expect("bar stock"));
     let lathe = Machine {
         model: "TestBench lathe".into(),
         kind: Some("lathe".into()),
         spindle_max: Some(4000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         ..Default::default()
     };
-    history.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
-    );
-    history.execute(
-        &world,
-        AddTool::new(&world, tool_name, tool(tool_name)).expect("tool"),
-    );
-    history.execute(
-        &world,
-        ImportModel::from_mesh("part", revolve(meridian, 48)),
-    );
+    history.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
+    history.execute(&world, AddTool::new(&world, tool_name, tool(tool_name)).expect("tool"));
+    history.execute(&world, ImportModel::from_mesh("part", revolve(meridian, 48)));
     (world, history)
 }
 
@@ -169,8 +122,7 @@ fn generate(world: &World, history: &mut History, op: &str) {
 }
 
 fn create(world: &World, history: &mut History, op: &str, tool_name: &str, params: OpParams) {
-    let cmd = CreateOperation::new(world, op, tool_name, SrcRef::Entity("part".into()), params)
-        .expect("create");
+    let cmd = CreateOperation::new(world, op, tool_name, SrcRef::Entity("part".into()), params).expect("create");
     history.execute(world, cmd);
     generate(world, history, op);
 }
@@ -179,10 +131,7 @@ fn set_orientation(world: &World, history: &mut History, tool_name: &str, q: u8)
     let e = model::find_by_name(world, tool_name).expect("tool");
     let mut t = model::tool_of(world, &e).expect("a tool");
     t.orientation = Some(q);
-    history.execute(
-        world,
-        ChangeTool::new(world, tool_name, t).expect("a sane orientation"),
-    );
+    history.execute(world, ChangeTool::new(world, tool_name, t).expect("a sane orientation"));
 }
 
 fn cached(world: &World, op: &str) -> Toolpath {
@@ -192,13 +141,10 @@ fn cached(world: &World, op: &str) -> Toolpath {
 
 /// The feed travel of `path` toward the free end (+Z) and toward the chuck.
 fn travel(path: &Toolpath) -> (f64, f64) {
-    path.moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .fold((0.0, 0.0), |(up, down), m| {
-            let dz = m.to.z - m.from.z;
-            (up + dz.max(0.0), down + (-dz).max(0.0))
-        })
+    path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).fold((0.0, 0.0), |(up, down), m| {
+        let dz = m.to.z - m.from.z;
+        (up + dz.max(0.0), down + (-dz).max(0.0))
+    })
 }
 
 #[test]
@@ -207,21 +153,11 @@ fn the_default_insert_roughs_toward_the_chuck_from_in_front_of_the_free_end() {
     create(&world, &mut history, "R1", TN, rough());
     let path = cached(&world, "R1");
     let (up, down) = travel(&path);
-    assert!(
-        up <= EPS,
-        "orientation 2 feeds {up:.3} mm toward the free end"
-    );
-    assert!(
-        down > 100.0,
-        "the passes ride toward the chuck: {down:.3} mm"
-    );
+    assert!(up <= EPS, "orientation 2 feeds {up:.3} mm toward the free end");
+    assert!(down > 100.0, "the passes ride toward the chuck: {down:.3} mm");
     let first = path.moves.first().expect("moves");
     assert_eq!(first.kind, MoveKind::Rapid);
-    assert!(
-        first.to.z > 2.0,
-        "the first rapid ends at Z {:.3}, not in front of the bar's free end",
-        first.to.z
-    );
+    assert!(first.to.z > 2.0, "the first rapid ends at Z {:.3}, not in front of the bar's free end", first.to.z);
     posting::stream_records(&world).expect("orientation 2 posts a ride toward the chuck");
 }
 
@@ -231,27 +167,13 @@ fn orientation_1_roughs_away_from_the_chuck_and_the_flip_marks_the_ride_stale() 
     create(&world, &mut history, "R1", TN, rough());
     // 6 presents both Z sides: the way stays, the path stays.
     set_orientation(&world, &mut history, TN, 6);
-    assert_eq!(
-        status(&world, "R1"),
-        OpStatus::Ok,
-        "an edit that keeps the way never stales the ride"
-    );
+    assert_eq!(status(&world, "R1"), OpStatus::Ok, "an edit that keeps the way never stales the ride");
     set_orientation(&world, &mut history, TN, 1);
-    assert_ne!(
-        status(&world, "R1"),
-        OpStatus::Ok,
-        "an edit that flips the way stales the ride"
-    );
+    assert_ne!(status(&world, "R1"), OpStatus::Ok, "an edit that flips the way stales the ride");
     generate(&world, &mut history, "R1");
     let (up, down) = travel(&cached(&world, "R1"));
-    assert!(
-        down <= EPS,
-        "orientation 1 feeds {down:.3} mm toward the chuck"
-    );
-    assert!(
-        up > 100.0,
-        "the passes ride away from the chuck: {up:.3} mm"
-    );
+    assert!(down <= EPS, "orientation 1 feeds {down:.3} mm toward the chuck");
+    assert!(up > 100.0, "the passes ride away from the chuck: {up:.3} mm");
     posting::stream_records(&world).expect("orientation 1 posts a ride away from the chuck");
 }
 
@@ -263,16 +185,9 @@ fn a_ride_toward_the_free_end_with_orientation_2_is_refused_by_name() {
     let away = cached(&world, "R1");
     let mut q2 = tool(TN);
     q2.orientation = Some(2);
-    let e = posting::nose::posted_path(&rough(), TN, &q2, &away, [0.0; 3])
-        .expect_err("a +Z ride with a -Z insert");
-    assert!(
-        e.contains("away from the chuck") && e.contains("+Z") && e.contains("is orientation 2"),
-        "{e}"
-    );
-    assert!(
-        e.contains("orientation [1, 4, 5, 6, 8]"),
-        "the refusal lists the orientations that fit: {e}"
-    );
+    let e = posting::nose::posted_path(&rough(), TN, &q2, &away, [0.0; 3]).expect_err("a +Z ride with a -Z insert");
+    assert!(e.contains("away from the chuck") && e.contains("+Z") && e.contains("is orientation 2"), "{e}");
+    assert!(e.contains("orientation [1, 4, 5, 6, 8]"), "the refusal lists the orientations that fit: {e}");
     // The ride toward the chuck posts with 2 and is refused with 1.
     let (world, mut history) = lathe_world(TN, &PART);
     create(&world, &mut history, "R1", TN, rough());
@@ -280,22 +195,13 @@ fn a_ride_toward_the_free_end_with_orientation_2_is_refused_by_name() {
     posting::nose::posted_path(&rough(), TN, &q2, &toward, [0.0; 3]).expect("2 leads with -Z");
     let mut q1 = tool(TN);
     q1.orientation = Some(1);
-    let e = posting::nose::posted_path(&rough(), TN, &q1, &toward, [0.0; 3])
-        .expect_err("a -Z ride with a +Z insert");
-    assert!(
-        e.contains("toward the chuck") && e.contains("-Z") && e.contains("is orientation 1"),
-        "{e}"
-    );
+    let e = posting::nose::posted_path(&rough(), TN, &q1, &toward, [0.0; 3]).expect_err("a -Z ride with a +Z insert");
+    assert!(e.contains("toward the chuck") && e.contains("-Z") && e.contains("is orientation 1"), "{e}");
     // A feed that lifts off the material toward +Z leads with no Z side,
     // nor does one along +Z in the air the rapids ride in (a pick's air
     // feed); one along its radius toward +Z on the material does.
     let end = toward.moves.last().copied().expect("moves");
-    let air = toward
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .map(|m| m.to.x.hypot(m.to.y))
-        .fold(0.0, f64::max);
+    let air = toward.moves.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| m.to.x.hypot(m.to.y)).fold(0.0, f64::max);
     let with = |from: Point3, dr: f64| {
         let mut t = toward.clone();
         t.moves.push(camcraft_app::cl::Move {
@@ -310,33 +216,16 @@ fn a_ride_toward_the_free_end_with_orientation_2_is_refused_by_name() {
         });
         t
     };
-    let on = toward
-        .moves
-        .iter()
-        .rev()
-        .find(|m| m.kind == MoveKind::Feed && m.to.x.hypot(m.to.y) < air - 0.01)
-        .expect("a cut")
-        .to;
+    let on = toward.moves.iter().rev().find(|m| m.kind == MoveKind::Feed && m.to.x.hypot(m.to.y) < air - 0.01).expect("a cut").to;
     let k = air / on.x.hypot(on.y);
     let aloft = Point3::new(on.x * k, on.y * k, on.z);
-    posting::nose::posted_path(&rough(), TN, &q2, &with(on, 1.0), [0.0; 3])
-        .expect("a lift-off leads with no Z side");
-    posting::nose::posted_path(&rough(), TN, &q2, &with(aloft, 0.0), [0.0; 3])
-        .expect("an air feed leads with no Z side");
-    posting::nose::posted_path(&rough(), TN, &q2, &with(on, 0.0), [0.0; 3])
-        .expect_err("a cut along its radius toward +Z leads with +Z");
+    posting::nose::posted_path(&rough(), TN, &q2, &with(on, 1.0), [0.0; 3]).expect("a lift-off leads with no Z side");
+    posting::nose::posted_path(&rough(), TN, &q2, &with(aloft, 0.0), [0.0; 3]).expect("an air feed leads with no Z side");
+    posting::nose::posted_path(&rough(), TN, &q2, &with(on, 0.0), [0.0; 3]).expect_err("a cut along its radius toward +Z leads with +Z");
     // With the Ø44 bar's radius stated, air starts at r 22 plus the nose (0.8): a +Z feed whose nose
     // still reaches the bar leads with +Z, one wholly past it leads with no Z side.
-    let at = |r: f64| {
-        Point3::new(
-            on.x * r / on.x.hypot(on.y),
-            on.y * r / on.x.hypot(on.y),
-            on.z,
-        )
-    };
-    let posted = |t: &Toolpath| {
-        posting::nose::posted_path_in(&rough(), TN, &q2, t, [0.0; 3], Some(22.0)).map(|_| ())
-    };
+    let at = |r: f64| Point3::new(on.x * r / on.x.hypot(on.y), on.y * r / on.x.hypot(on.y), on.z);
+    let posted = |t: &Toolpath| posting::nose::posted_path_in(&rough(), TN, &q2, t, [0.0; 3], Some(22.0)).map(|_| ());
     posted(&with(on, 0.0)).expect_err("a cut toward +Z with the stock stated");
     posted(&with(at(22.5), 0.0)).expect_err("a +Z feed whose nose reaches the bar leads with +Z");
     posted(&with(at(22.85), 0.0)).expect("a +Z feed past the bar by the nose is air");
@@ -355,35 +244,15 @@ fn an_exit_pick_above_the_bar_but_under_the_rapids_posts_both_ways() {
         }
         let mut params = rough();
         if let OpParams::ProfileRough { picks, .. } = &mut params {
-            picks.exit.push(PathPick {
-                xy: Point2::new(r, 0.0),
-                z: Some(z),
-            });
+            picks.exit.push(PathPick { xy: Point2::new(r, 0.0), z: Some(z) });
         }
         create(&world, &mut history, "R1", TN, params);
         let path = cached(&world, "R1");
-        let rapids = path
-            .moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Rapid)
-            .map(|m| m.to.x.hypot(m.to.y))
-            .fold(0.0, f64::max);
-        assert!(
-            rapids > r + 1.0,
-            "orientation {q:?}: the probe stands under the rapids' radius {rapids:.3}"
-        );
-        let pick = path
-            .moves
-            .iter()
-            .rev()
-            .find(|m| m.kind == MoveKind::Feed)
-            .expect("a feed");
-        assert!(
-            (pick.to.z - z).abs() < EPS && (pick.to.x.hypot(pick.to.y) - r).abs() < EPS,
-            "orientation {q:?}: the last feed ends at the pick: {pick:?}"
-        );
-        posting::stream_records(&world)
-            .unwrap_or_else(|e| panic!("orientation {q:?}: an exit pick in air is refused: {e}"));
+        let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| m.to.x.hypot(m.to.y)).fold(0.0, f64::max);
+        assert!(rapids > r + 1.0, "orientation {q:?}: the probe stands under the rapids' radius {rapids:.3}");
+        let pick = path.moves.iter().rev().find(|m| m.kind == MoveKind::Feed).expect("a feed");
+        assert!((pick.to.z - z).abs() < EPS && (pick.to.x.hypot(pick.to.y) - r).abs() < EPS, "orientation {q:?}: the last feed ends at the pick: {pick:?}");
+        posting::stream_records(&world).unwrap_or_else(|e| panic!("orientation {q:?}: an exit pick in air is refused: {e}"));
     }
 }
 
@@ -393,62 +262,32 @@ fn a_boring_bar_bores_the_way_its_orientation_leads() {
     create(&world, &mut history, "B1", BR, boring());
     let toward = cached(&world, "B1");
     let (up, down) = travel(&toward);
-    assert!(
-        up <= EPS && down > 25.0,
-        "orientation 3 bores toward the chuck: up {up:.3}, down {down:.3}"
-    );
+    assert!(up <= EPS && down > 25.0, "orientation 3 bores toward the chuck: up {up:.3}, down {down:.3}");
     posting::stream_records(&world).expect("orientation 3 posts a bore toward the chuck");
     set_orientation(&world, &mut history, BR, 4);
-    assert_ne!(
-        status(&world, "B1"),
-        OpStatus::Ok,
-        "an edit that flips the way stales the bore"
-    );
+    assert_ne!(status(&world, "B1"), OpStatus::Ok, "an edit that flips the way stales the bore");
     generate(&world, &mut history, "B1");
     let away = cached(&world, "B1");
     let (up, down) = travel(&away);
-    assert!(
-        down <= EPS && up > 25.0,
-        "orientation 4 bores away from the chuck: up {up:.3}, down {down:.3}"
-    );
+    assert!(down <= EPS && up > 25.0, "orientation 4 bores away from the chuck: up {up:.3}, down {down:.3}");
     posting::stream_records(&world).expect("orientation 4 posts a bore away from the chuck");
     let mut q3 = tool(BR);
     q3.orientation = Some(3);
-    let e = posting::nose::posted_path(&boring(), BR, &q3, &away, [0.0; 3])
-        .expect_err("a +Z bore with a -Z bar");
-    assert!(
-        e.contains("away from the chuck") && e.contains("is orientation 3"),
-        "{e}"
-    );
+    let e = posting::nose::posted_path(&boring(), BR, &q3, &away, [0.0; 3]).expect_err("a +Z bore with a -Z bar");
+    assert!(e.contains("away from the chuck") && e.contains("is orientation 3"), "{e}");
 }
 
 /// A part with a flange as wide as the Ø44 bar: the rapids' radius is the part's (the outer rung's
 /// reach), inside the bar.
-const FLANGE: [(f64, f64); 6] = [
-    (0.0, -40.0),
-    (22.0, -40.0),
-    (22.0, -20.0),
-    (15.0, -20.0),
-    (15.0, 0.0),
-    (0.0, 0.0),
-];
+const FLANGE: [(f64, f64); 6] = [(0.0, -40.0), (22.0, -40.0), (22.0, -20.0), (15.0, -20.0), (15.0, 0.0), (0.0, 0.0)];
 
 /// Profile Rough over the neck (Z -10 .. 0), from the opening rapid at Z 25.
 fn neck_rough(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> OpParams {
     let mut params = rough();
-    if let OpParams::ProfileRough {
-        bottom_z, picks, ..
-    } = &mut params
-    {
+    if let OpParams::ProfileRough { bottom_z, picks, .. } = &mut params {
         *bottom_z = Height::fixed(-10.0);
-        picks.start.extend(start.map(|(z, r)| PathPick {
-            xy: Point2::new(r, 0.0),
-            z: Some(z),
-        }));
-        picks.exit.extend(exit.map(|(z, r)| PathPick {
-            xy: Point2::new(r, 0.0),
-            z: Some(z),
-        }));
+        picks.start.extend(start.map(|(z, r)| PathPick { xy: Point2::new(r, 0.0), z: Some(z) }));
+        picks.exit.extend(exit.map(|(z, r)| PathPick { xy: Point2::new(r, 0.0), z: Some(z) }));
     }
     params
 }
@@ -456,23 +295,10 @@ fn neck_rough(start: Option<(f64, f64)>, exit: Option<(f64, f64)>) -> OpParams {
 /// [`lathe_world`] on `meridian`, the bar ending at Z `top`, posted by Fanuc Lathe.
 fn bar_to(meridian: &[(f64, f64)], top: f64) -> (World, History) {
     let (world, mut history) = lathe_world(TN, meridian);
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -42.0),
-        ..Location::default()
-    };
-    let cmd = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 44.0,
-            height: 42.0 + top,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -42.0), ..Location::default() };
+    let cmd = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 44.0, height: 42.0 + top }, at);
     history.execute(&world, cmd.expect("bar stock"));
-    let post = camcraft_app::commands::SelectPost::new(
-        &world,
-        camcraft_app::schema::PostRef::Named("Fanuc Lathe".into()),
-    );
+    let post = camcraft_app::commands::SelectPost::new(&world, camcraft_app::schema::PostRef::Named("Fanuc Lathe".into()));
     history.execute(&world, post.expect("lathe post"));
     (world, history)
 }
@@ -491,26 +317,13 @@ fn finish(top: f64, picks: camcraft_app::path_picks::PathPicks) -> OpParams {
 }
 
 /// The cached warnings of `op` made with `params`, and the post's verdict.
-fn verdict(
-    world: &World,
-    history: &mut History,
-    op: &str,
-    params: OpParams,
-) -> (Vec<camcraft_app::verify::Warning>, Result<(), String>) {
-    let cmd =
-        CreateOperation::new(world, op, TN, SrcRef::Entity("part".into()), params).expect("create");
+fn verdict(world: &World, history: &mut History, op: &str, params: OpParams) -> (Vec<camcraft_app::verify::Warning>, Result<(), String>) {
+    let cmd = CreateOperation::new(world, op, TN, SrcRef::Entity("part".into()), params).expect("create");
     history.execute(world, cmd);
     history.execute(world, GenerateOperation::new(world, op).expect("generate"));
     let e = model::find_by_name(world, op).expect("op");
-    let warns = model::toolpath_of(world, &e)
-        .expect("cache")
-        .warnings
-        .clone();
-    let out = std::env::temp_dir().join(format!(
-        "camcraft-8351-{op}-{}-{:?}.nc",
-        std::process::id(),
-        std::thread::current().id()
-    ));
+    let warns = model::toolpath_of(world, &e).expect("cache").warnings.clone();
+    let out = std::env::temp_dir().join(format!("camcraft-8351-{op}-{}-{:?}.nc", std::process::id(), std::thread::current().id()));
     let posted = posting::post_setup(world, &out).map(|_| ());
     let _ = std::fs::remove_file(&out);
     (warns, posted)
@@ -528,10 +341,7 @@ fn the_first_approach_through_a_bar_the_parts_size_is_refused_both_ways() {
             set_orientation(&world, &mut history, TN, q);
         }
         let (warns, posted) = verdict(&world, &mut history, "R1", neck_rough(None, None));
-        assert!(
-            warns.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }),
-            "orientation {q:?}: {warns:?}"
-        );
+        assert!(warns.contains(&camcraft_app::verify::Warning::RapidInStock { at: 0 }), "orientation {q:?}: {warns:?}");
         let e = posted.expect_err("a rapid through the bar posted");
         assert!(e.contains("post blocked") && e.contains(if q.is_some() { "R1: rapid move 0" } else { "R1: Held for safety: rapid move 0 holds the post, because the same ride cut away from the chuck rapids through stock: its opening rapid, move 0 (Z 25.000 r 21.600 -> Z -10.000 r 21.600, mm) travels through stock. Move 0 is this path's rapid nearest it; none of this path's own rapids is in stock. Set a start or exit pick in air, or clear that stock with an earlier operation" }), "orientation {q:?}: {e}");
     }
@@ -545,15 +355,8 @@ fn a_start_pick_replaces_the_first_approach_both_ways() {
         if let Some(q) = q {
             set_orientation(&world, &mut history, TN, q);
         }
-        let (warns, _) = verdict(
-            &world,
-            &mut history,
-            "R1",
-            neck_rough(Some((5.0, 30.0)), None),
-        );
-        let named = warns
-            .iter()
-            .any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. }));
+        let (warns, _) = verdict(&world, &mut history, "R1", neck_rough(Some((5.0, 30.0)), None));
+        let named = warns.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. }));
         assert!(!named, "orientation {q:?}: {warns:?}");
     }
 }
@@ -569,18 +372,10 @@ fn an_exit_pick_replaces_the_exit_over_the_raw_bar_both_ways() {
         if let Some(q) = q {
             set_orientation(&world, &mut history, TN, q);
         }
-        let exit = PathPick {
-            xy: Point2::new(30.0, 0.0),
-            z: Some(10.0),
-        };
-        let picks = camcraft_app::path_picks::PathPicks {
-            exit: vec![exit],
-            ..Default::default()
-        };
+        let exit = PathPick { xy: Point2::new(30.0, 0.0), z: Some(10.0) };
+        let picks = camcraft_app::path_picks::PathPicks { exit: vec![exit], ..Default::default() };
         let (warns, _) = verdict(&world, &mut history, "F1", finish(0.0, picks));
-        let named = warns
-            .iter()
-            .any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. }));
+        let named = warns.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. }));
         assert!(!named, "orientation {q:?}: {warns:?}");
     }
 }
@@ -596,26 +391,10 @@ fn the_exit_where_the_part_runs_past_the_bar_end_is_refused_both_ways() {
         if let Some(q) = q {
             set_orientation(&world, &mut history, TN, q);
         }
-        let (warns, posted) = verdict(
-            &world,
-            &mut history,
-            "F1",
-            finish(-20.0, Default::default()),
-        );
-        let named = warns
-            .iter()
-            .any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. }));
+        let (warns, posted) = verdict(&world, &mut history, "F1", finish(-20.0, Default::default()));
+        let named = warns.iter().any(|w| matches!(w, camcraft_app::verify::Warning::RapidInStock { .. }));
         assert!(named, "orientation {q:?}: {warns:?}");
         let e = posted.expect_err("a rapid through the bar's end posted");
-        assert!(
-            e.contains("post blocked")
-                && e.contains(if q.is_some() {
-                    "F1: rapid move"
-                } else {
-                    "F1: Held for safety: rapid move 0 holds"
-                })
-                && (q.is_some() || e.contains("8 (Z -20.000 r 20.800 -> Z -20.000 r 23.800, mm)")),
-            "orientation {q:?}: {e}"
-        );
+        assert!(e.contains("post blocked") && e.contains(if q.is_some() { "F1: rapid move" } else { "F1: Held for safety: rapid move 0 holds" }) && (q.is_some() || e.contains("8 (Z -20.000 r 20.800 -> Z -20.000 r 23.800, mm)")), "orientation {q:?}: {e}");
     }
 }

@@ -1,6 +1,6 @@
 //! Orientation: both closed-form branches for each layout class, against hand values.
 
-use camcraft_post::kinematics::{KinematicsError, Side, orient_candidates};
+use camcraft_post::kinematics::{orient_candidates, KinematicsError, Side};
 
 use super::{bc_table, chain, deg_close, rot, spec, unit_from_polar};
 
@@ -17,8 +17,7 @@ fn same_set(got: &[[f64; 2]], want: &[[f64; 2]]) {
     assert_eq!(got.len(), want.len(), "got {got:?}, want {want:?}");
     for w in want {
         assert!(
-            got.iter()
-                .any(|g| deg_close(g[0], w[0]) && deg_close(g[1], w[1])),
+            got.iter().any(|g| deg_close(g[0], w[0]) && deg_close(g[1], w[1])),
             "missing {w:?} in {got:?}"
         );
     }
@@ -30,22 +29,10 @@ fn same_set(got: &[[f64; 2]], want: &[[f64; 2]]) {
 #[test]
 fn bc_table_both_branches_match_hand_values() {
     let c = chain(&bc_table());
-    same_set(
-        &cands(&c, [1.0, 0.0, 0.0], 0.0),
-        &[[-90.0, 0.0], [90.0, 180.0]],
-    );
-    same_set(
-        &cands(&c, [0.0, 1.0, 0.0], 0.0),
-        &[[-90.0, -90.0], [90.0, 90.0]],
-    );
-    same_set(
-        &cands(&c, unit_from_polar(30.0, 45.0), 0.0),
-        &[[-30.0, -45.0], [30.0, 135.0]],
-    );
-    same_set(
-        &cands(&c, unit_from_polar(60.0, -120.0), 0.0),
-        &[[-60.0, 120.0], [60.0, 300.0]],
-    );
+    same_set(&cands(&c, [1.0, 0.0, 0.0], 0.0), &[[-90.0, 0.0], [90.0, 180.0]]);
+    same_set(&cands(&c, [0.0, 1.0, 0.0], 0.0), &[[-90.0, -90.0], [90.0, 90.0]]);
+    same_set(&cands(&c, unit_from_polar(30.0, 45.0), 0.0), &[[-30.0, -45.0], [30.0, 135.0]]);
+    same_set(&cands(&c, unit_from_polar(60.0, -120.0), 0.0), &[[-60.0, 120.0], [60.0, 300.0]]);
 }
 
 /// At the pole (u ∥ C) C is free: it keeps the hold angle and B = 0. One candidate.
@@ -68,23 +55,11 @@ fn bc_table_pole_holds_c() {
 #[test]
 fn ab_table_matches_hand_values() {
     let c = chain(&spec(vec![
-        rot(
-            "A",
-            Side::Table,
-            [1.0, 0.0, 0.0],
-            [0.0; 3],
-            Some((-180.0, 180.0)),
-        ),
+        rot("A", Side::Table, [1.0, 0.0, 0.0], [0.0; 3], Some((-180.0, 180.0))),
         rot("B", Side::Table, [0.0, 1.0, 0.0], [0.0; 3], None),
     ]));
-    same_set(
-        &cands(&c, unit_from_polar(30.0, 0.0), 0.0),
-        &[[0.0, -30.0], [180.0, 150.0]],
-    );
-    same_set(
-        &cands(&c, unit_from_polar(40.0, 90.0), 0.0),
-        &[[40.0, 0.0], [140.0, 180.0]],
-    );
+    same_set(&cands(&c, unit_from_polar(30.0, 0.0), 0.0), &[[0.0, -30.0], [180.0, 150.0]]);
+    same_set(&cands(&c, unit_from_polar(40.0, 90.0), 0.0), &[[40.0, 0.0], [140.0, 180.0]]);
     same_set(&cands(&c, [0.0, 1.0, 0.0], 10.0), &[[90.0, 10.0]]);
 }
 
@@ -98,22 +73,10 @@ fn ab_table_matches_hand_values() {
 fn head_head_a_carries_b_matches_hand_values() {
     let c = chain(&spec(vec![
         rot("A", Side::Head, [1.0, 0.0, 0.0], [0.0; 3], None),
-        rot(
-            "B",
-            Side::Head,
-            [0.0, 1.0, 0.0],
-            [0.0; 3],
-            Some((-180.0, 180.0)),
-        ),
+        rot("B", Side::Head, [0.0, 1.0, 0.0], [0.0; 3], Some((-180.0, 180.0))),
     ]));
-    same_set(
-        &cands(&c, unit_from_polar(30.0, 0.0), 0.0),
-        &[[0.0, 30.0], [180.0, 150.0]],
-    );
-    same_set(
-        &cands(&c, unit_from_polar(40.0, -90.0), 0.0),
-        &[[40.0, 0.0], [-140.0, 180.0]],
-    );
+    same_set(&cands(&c, unit_from_polar(30.0, 0.0), 0.0), &[[0.0, 30.0], [180.0, 150.0]]);
+    same_set(&cands(&c, unit_from_polar(40.0, -90.0), 0.0), &[[40.0, 0.0], [-140.0, 180.0]]);
     same_set(&cands(&c, [1.0, 0.0, 0.0], 15.0), &[[15.0, 90.0]]);
 }
 
@@ -122,29 +85,14 @@ fn head_head_a_carries_b_matches_hand_values() {
 /// order of the spec, whichever rotary is listed first.
 #[test]
 fn head_table_matches_hand_values_in_either_order() {
-    let b = rot(
-        "B",
-        Side::Head,
-        [0.0, 1.0, 0.0],
-        [0.0; 3],
-        Some((-120.0, 120.0)),
-    );
+    let b = rot("B", Side::Head, [0.0, 1.0, 0.0], [0.0; 3], Some((-120.0, 120.0)));
     let cc = rot("C", Side::Table, [0.0, 0.0, 1.0], [0.0; 3], None);
     let bc = chain(&spec(vec![b.clone(), cc.clone()]));
-    same_set(
-        &cands(&bc, [0.0, 1.0, 0.0], 0.0),
-        &[[90.0, -90.0], [-90.0, 90.0]],
-    );
-    same_set(
-        &cands(&bc, unit_from_polar(45.0, 30.0), 0.0),
-        &[[45.0, -30.0], [-45.0, 150.0]],
-    );
+    same_set(&cands(&bc, [0.0, 1.0, 0.0], 0.0), &[[90.0, -90.0], [-90.0, 90.0]]);
+    same_set(&cands(&bc, unit_from_polar(45.0, 30.0), 0.0), &[[45.0, -30.0], [-45.0, 150.0]]);
     same_set(&cands(&bc, [0.0, 0.0, 1.0], 33.0), &[[0.0, 33.0]]);
     let cb = chain(&spec(vec![cc, b]));
-    same_set(
-        &cands(&cb, unit_from_polar(45.0, 30.0), 0.0),
-        &[[-30.0, 45.0], [150.0, -45.0]],
-    );
+    same_set(&cands(&cb, unit_from_polar(45.0, 30.0), 0.0), &[[-30.0, 45.0], [150.0, -45.0]]);
 }
 
 /// A 45° nutating table: outer axis n = (0, −s, s), s = 1/√2, carries C about Z; spindle z.
@@ -158,25 +106,13 @@ fn head_table_matches_hand_values_in_either_order() {
 fn nutating_table_matches_hand_values_and_refuses_the_far_cone() {
     let s = std::f64::consts::FRAC_1_SQRT_2;
     let c = chain(&spec(vec![
-        rot(
-            "B",
-            Side::Table,
-            [0.0, -s, s],
-            [0.0; 3],
-            Some((-180.0, 180.0)),
-        ),
+        rot("B", Side::Table, [0.0, -s, s], [0.0; 3], Some((-180.0, 180.0))),
         rot("C", Side::Table, [0.0, 0.0, 1.0], [0.0; 3], None),
     ]));
     let c1 = (-0.5f64).atan2(-s).to_degrees();
     let c2 = (-0.5f64).atan2(s).to_degrees();
-    same_set(
-        &cands(&c, unit_from_polar(60.0, 0.0), 0.0),
-        &[[-90.0, c1], [90.0, c2]],
-    );
+    same_set(&cands(&c, unit_from_polar(60.0, 0.0), 0.0), &[[-90.0, c1], [90.0, c2]]);
     same_set(&cands(&c, [1.0, 0.0, 0.0], 0.0), &[[180.0, -90.0]]);
     let far = orient_candidates(&c, unit_from_polar(120.0, 0.0), 0.0);
-    assert!(
-        matches!(far, Err(KinematicsError::UnreachableOrientation { .. })),
-        "{far:?}"
-    );
+    assert!(matches!(far, Err(KinematicsError::UnreachableOrientation { .. })), "{far:?}");
 }

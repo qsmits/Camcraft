@@ -159,13 +159,11 @@ impl Kernel for TruckKernel {
         let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for face in mesh.face_iter() {
             for v in face {
-                let q = positions
-                    .get(v.pos)
-                    .ok_or_else(|| KernelError::InvalidResult {
-                        kernel: NAME,
-                        op: "measure",
-                        detail: "mesh index out of range".into(),
-                    })?;
+                let q = positions.get(v.pos).ok_or_else(|| KernelError::InvalidResult {
+                    kernel: NAME,
+                    op: "measure",
+                    detail: "mesh index out of range".into(),
+                })?;
                 for i in 0..3 {
                     min[i] = min[i].min(q[i]);
                     max[i] = max[i].max(q[i]);
@@ -179,12 +177,13 @@ impl Kernel for TruckKernel {
                 }
             }
         }
-        let volume =
-            mesh_signed_volume(&positions, &tris).ok_or_else(|| KernelError::InvalidResult {
+        let volume = mesh_signed_volume(&positions, &tris).ok_or_else(|| {
+            KernelError::InvalidResult {
                 kernel: NAME,
                 op: "measure",
                 detail: "non-finite or corrupt tessellation".into(),
-            })?;
+            }
+        })?;
         if tris.is_empty() || !min.iter().chain(&max).all(|c| c.is_finite()) {
             return Err(KernelError::InvalidResult {
                 kernel: NAME,

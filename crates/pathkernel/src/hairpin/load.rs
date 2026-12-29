@@ -6,9 +6,7 @@ use std::f64::consts::TAU;
 
 /// The refusal for the point `q` that [`over`] found.
 pub(super) fn refusal(q: Point2) -> Refusal {
-    Refusal::new(Stage::Hairpin, HAIRPIN_LOAD).at(q).fix(
-        "take a smaller step or another first front, or plan this pocket with another strategy",
-    )
+    Refusal::new(Stage::Hairpin, HAIRPIN_LOAD).at(q).fix("take a smaller step or another first front, or plan this pocket with another strategy")
 }
 
 /// The least room below the depth limit, as a share of the step (0.001 mm at the step 1.6): a point with less room is over the limit. It is also the least advance of the reading along a move.
@@ -20,18 +18,12 @@ const NEAR_SHARE: f64 = 1.0;
 fn distance(a: &Arc2, q: Point2) -> f64 {
     let c = a.centre();
     let ang = (q.y - c.y).atan2(q.x - c.x);
-    let delta = if a.sweep() >= 0.0 {
-        (ang - a.start()).rem_euclid(TAU)
-    } else {
-        (a.start() - ang).rem_euclid(TAU)
-    };
+    let delta = if a.sweep() >= 0.0 { (ang - a.start()).rem_euclid(TAU) } else { (a.start() - ang).rem_euclid(TAU) };
     if delta <= a.sweep().abs() {
         return ((q.x - c.x).hypot(q.y - c.y) - a.radius()).abs();
     }
     let (p0, p1) = (a.point(0.0), a.point(1.0));
-    (q.x - p0.x)
-        .hypot(q.y - p0.y)
-        .min((q.x - p1.x).hypot(q.y - p1.y))
+    (q.x - p0.x).hypot(q.y - p0.y).min((q.x - p1.x).hypot(q.y - p1.y))
 }
 
 /// The first point of the arc `a` with less than `least` of room, the limit less the distance `nearest` of the point to a path. The distance to a path changes at most as fast as the length along the arc. Thus no point is over the limit from a point up to its room farther along, and the reading advances by that room (#8005: points at a fixed distance miss a load above the limit between two of them).
@@ -54,12 +46,7 @@ fn first_over(a: &Arc2, limit: f64, least: f64, nearest: impl Fn(Point2) -> f64)
 }
 
 /// The first point of the moves of a stroke of the front `front` that is farther than the depth limit of its kind of move (less [`LEAST_ROOM`]) from each path cut before it: the moves of the strokes of the earlier fronts, and the earlier moves of this stroke. None for the first front (the entry cuts what is before it). The strokes of the same front are not counted: the stroke order inside a front is not fixed.
-pub(super) fn over(
-    before: &[Stroke],
-    front: usize,
-    moves: &[Move],
-    input: &HairpinInput,
-) -> Option<Point2> {
+pub(super) fn over(before: &[Stroke], front: usize, moves: &[Move], input: &HairpinInput) -> Option<Point2> {
     if front == 0 {
         return None;
     }
@@ -113,15 +100,7 @@ mod tests {
     }
 
     fn stroke(moves: Vec<Move>) -> Stroke {
-        Stroke {
-            front: 0,
-            branch: 0,
-            rank: 0,
-            rho: 12.0,
-            diameter: 5.0,
-            moves,
-            join: Some((1, 0)),
-        }
+        Stroke { front: 0, branch: 0, rank: 0, rho: 12.0, diameter: 5.0, moves, join: Some((1, 0)) }
     }
 
     /// The reading of an almost straight move of 10 mm along Y, where the distance has one peak `top` at `at` and falls on its two sides as fast as a distance can (limit 1, least room 0.001): the Y of the point it finds.
@@ -136,10 +115,7 @@ mod tests {
         for i in 0..200 {
             let at = 3.0 + 0.001 * f64::from(i);
             let found = peak(1.002, at).unwrap();
-            assert!(
-                (found - at).abs() < 0.01,
-                "the peak at {at} was read at {found}"
-            );
+            assert!((found - at).abs() < 0.01, "the peak at {at} was read at {found}");
             assert_eq!(peak(0.998, at), None, "the peak at {at} is below the limit");
         }
     }
@@ -158,48 +134,23 @@ mod tests {
     /// The retry reads new material against the strokes it is given. The stroke at `prev` ends with a biarc that the retry drops when it succeeds, so a point that lies only on that biarc is new material.
     #[test]
     fn the_retry_reads_a_point_only_the_dropped_biarc_covers_as_new_material() {
-        let kept = stroke(vec![
-            Move::new(MoveKind::Cut, arc(0.0, 40.0, 0.0, 0.5)),
-            Move::new(MoveKind::Biarc, arc(0.0, 40.0, 0.0, 0.5)),
-        ]);
-        let dropped = stroke(vec![
-            Move::new(MoveKind::Cut, arc(0.0, 80.0, 0.0, 0.5)),
-            Move::new(MoveKind::Biarc, arc(10.0, 0.0, 0.0, 0.5)),
-        ]);
+        let kept = stroke(vec![Move::new(MoveKind::Cut, arc(0.0, 40.0, 0.0, 0.5)), Move::new(MoveKind::Biarc, arc(0.0, 40.0, 0.0, 0.5))]);
+        let dropped = stroke(vec![Move::new(MoveKind::Cut, arc(0.0, 80.0, 0.0, 0.5)), Move::new(MoveKind::Biarc, arc(10.0, 0.0, 0.0, 0.5))]);
         let strokes = vec![kept, dropped];
         let moves = vec![Move::new(MoveKind::Cut, arc(10.0, 0.0, 0.1, 0.2))];
         let input = HairpinInput::new(1.6, 0.001).unwrap();
         let covered = over(&strokes, 1, &moves, &input);
-        assert!(
-            covered.is_none(),
-            "the biarc still in the stored list covers the point, read {covered:?}"
-        );
+        assert!(covered.is_none(), "the biarc still in the stored list covers the point, read {covered:?}");
         let stored = strokes.clone();
         let view = strokes_for_retry(&strokes, 1);
-        assert_eq!(
-            strokes, stored,
-            "the reading must not drop the stored biarc before the retry succeeds"
-        );
+        assert_eq!(strokes, stored, "the reading must not drop the stored biarc before the retry succeeds");
         let read = over(&view, 1, &moves, &input);
-        assert!(
-            read.is_some(),
-            "a point only the dropped biarc covers is new material; the retry read {read:?}"
-        );
+        assert!(read.is_some(), "a point only the dropped biarc covers is new material; the retry read {read:?}");
         let q = read.unwrap();
         let on_biarc = (q.x - 10.0).hypot(q.y);
-        assert!(
-            (on_biarc - 1.0).abs() < 1.0e-6,
-            "the new-material point lies on the dropped biarc, got {q:?}"
-        );
-        assert_eq!(
-            view[0].moves().last().map(Move::kind),
-            Some(MoveKind::Biarc),
-            "only the stroke the retry follows loses its biarc"
-        );
-        assert_ne!(
-            view[1].moves().last().map(Move::kind),
-            Some(MoveKind::Biarc)
-        );
+        assert!((on_biarc - 1.0).abs() < 1.0e-6, "the new-material point lies on the dropped biarc, got {q:?}");
+        assert_eq!(view[0].moves().last().map(Move::kind), Some(MoveKind::Biarc), "only the stroke the retry follows loses its biarc");
+        assert_ne!(view[1].moves().last().map(Move::kind), Some(MoveKind::Biarc));
     }
 
     /// The newest stroke is beyond one step and beyond the limit. An older stroke lies on the point. A scan that stops at the first path refuses a point the plan still covers.
@@ -209,13 +160,7 @@ mod tests {
         let newest = stroke(vec![Move::new(MoveKind::Cut, arc(0.0, 80.0, 0.0, 0.5))]);
         let moves = vec![Move::new(MoveKind::Cut, arc(10.0, 0.0, 0.1, 0.2))];
         let input = HairpinInput::new(1.6, 0.001).unwrap();
-        assert!(
-            over(&[older, newest.clone()], 1, &moves, &input).is_none(),
-            "the older path is within the limit"
-        );
-        assert!(
-            over(&[newest], 1, &moves, &input).is_some(),
-            "a path beyond the limit does not cover the point"
-        );
+        assert!(over(&[older, newest.clone()], 1, &moves, &input).is_none(), "the older path is within the limit");
+        assert!(over(&[newest], 1, &moves, &input).is_some(), "a path beyond the limit does not cover the point");
     }
 }

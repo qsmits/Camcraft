@@ -9,8 +9,8 @@
 //! code.
 
 use crate::machining2d::GenError;
-use crate::sheet::Voice;
 use crate::sheet::rules::PathRules;
+use crate::sheet::Voice;
 
 /// The door of the rules on a cut that has no THC and no signal record:
 /// the numbers by name (the shared door), then every THC lock, every

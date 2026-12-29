@@ -10,9 +10,7 @@
 //! Provenance: our own tests over our own fixtures. The conditions and the
 //! strokes are SYNTHETIC - invented numbers of a plausible size.
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine};
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{self, MachineCheck, check_document, parse_mch};
 use camcraft_app::operation::{self, Height, OpParams, SrcRef, WireContourOp, WireSide};
@@ -23,8 +21,7 @@ use flecs_ecs::prelude::World;
 const WIRE: &str = include_str!("../edm/wire-edm.mch");
 
 /// Synthetic: one complete rough condition (wire radius 0.125 + gap 0.04).
-const TABLE: &str =
-    r#"[{ "id": "C110", "name": "rough", "gap": 0.04, "wire_diameter": 0.25, "role": "rough" }]"#;
+const TABLE: &str = r#"[{ "id": "C110", "name": "rough", "gap": 0.04, "wire_diameter": 0.25, "role": "rough" }]"#;
 
 /// The template wire EDM with the synthetic table and, when `strokes` is
 /// given, an X and a Y slide stroke.
@@ -33,18 +30,14 @@ fn machine_text(strokes: Option<(f64, f64)>) -> String {
     v["edm"]["conditions"] = serde_json::from_str(TABLE).expect("conditions json");
     if let Some((x, y)) = strokes {
         v["kinematics"]["default"]["parts"][0]["parts"][0]["stroke"] = serde_json::json!(x);
-        v["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["stroke"] =
-            serde_json::json!(y);
+        v["kinematics"]["default"]["parts"][0]["parts"][0]["parts"][0]["stroke"] = serde_json::json!(y);
     }
     v.to_string()
 }
 
 fn mount(world: &World, h: &mut History, text: &str) {
     let m = parse_mch(text).expect("parses");
-    h.execute(
-        world,
-        LoadMachine::new(world, "wire.mch".into(), Some(m)).expect("mount"),
-    );
+    h.execute(world, LoadMachine::new(world, "wire.mch".into(), Some(m)).expect("mount"));
 }
 
 /// A 20 x 10 slug with 2 mm corners centred on (`cx`, 0), extruded from
@@ -52,12 +45,7 @@ fn mount(world: &World, h: &mut History, text: &str) {
 fn slug_at(cx: f64) -> Mesh {
     let (hx, hy, r) = (8.0, 3.0, 2.0);
     let mut pts = Vec::new();
-    for (x, y, a0) in [
-        (hx, hy, 0.0_f64),
-        (-hx, hy, 90.0),
-        (-hx, -hy, 180.0),
-        (hx, -hy, 270.0),
-    ] {
+    for (x, y, a0) in [(hx, hy, 0.0_f64), (-hx, hy, 90.0), (-hx, -hy, 180.0), (hx, -hy, 270.0)] {
         for s in 0..=30 {
             let t = (a0 + 3.0 * f64::from(s)).to_radians();
             pts.push((cx + x + r * t.cos(), y + r * t.sin()));
@@ -67,16 +55,8 @@ fn slug_at(cx: f64) -> Mesh {
     let mut f = Vec::new();
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-        f.push(Triangle::new(
-            Point3::new(cx, 0.0, 12.0),
-            p(a, 12.0),
-            p(b, 12.0),
-        ));
-        f.push(Triangle::new(
-            Point3::new(cx, 0.0, 0.0),
-            p(b, 0.0),
-            p(a, 0.0),
-        ));
+        f.push(Triangle::new(Point3::new(cx, 0.0, 12.0), p(a, 12.0), p(b, 12.0)));
+        f.push(Triangle::new(Point3::new(cx, 0.0, 0.0), p(b, 0.0), p(a, 0.0)));
         f.push(Triangle::new(p(a, 0.0), p(b, 0.0), p(b, 12.0)));
         f.push(Triangle::new(p(a, 0.0), p(b, 12.0), p(a, 12.0)));
     }
@@ -94,11 +74,8 @@ fn die(cx: f64) -> OpParams {
         condition: "C110".into(),
         side: WireSide::Die,
         picks: camcraft_app::path_picks::PathPicks {
-            start: vec![camcraft_app::path_picks::PathPick::xy(
-                camcraft_app::geo2d::Point2::new(cx, 0.0),
-            )],
-            exit: Vec::new(),
-            tabs: Vec::new(),
+            start: vec![camcraft_app::path_picks::PathPick::xy(camcraft_app::geo2d::Point2::new(cx, 0.0))],
+            exit: Vec::new(), tabs: Vec::new(),
         },
         tabs: None,
         capture: false,
@@ -115,21 +92,8 @@ fn die(cx: f64) -> OpParams {
 
 fn add_die(world: &World, h: &mut History, name: &str, model: &str) {
     let cx = if model == "left" { -15.0 } else { 15.0 };
-    h.execute(
-        world,
-        CreateOperation::new(
-            world,
-            name,
-            "EDM-W025",
-            SrcRef::Entity(model.into()),
-            die(cx),
-        )
-        .expect("die"),
-    );
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).expect("generates"),
-    );
+    h.execute(world, CreateOperation::new(world, name, "EDM-W025", SrcRef::Entity(model.into()), die(cx)).expect("die"));
+    h.execute(world, GenerateOperation::new(world, name).expect("generates"));
 }
 
 /// A wire EDM with the 45 mm X and 100 mm Y slides mounted, and two
@@ -139,23 +103,12 @@ fn two_dies(setup_between: bool) -> World {
     let world = new_world();
     let mut h = History::default();
     mount(&world, &mut h, &machine_text(Some((45.0, 100.0))));
-    h.execute(
-        &world,
-        AddTool::new(
-            &world,
-            "EDM-W025",
-            camcraft_app::wire_tools::wire_tool(0.25),
-        )
-        .expect("wire tool"),
-    );
+    h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire tool"));
     h.execute(&world, ImportModel::from_mesh("left", slug_at(-15.0)));
     h.execute(&world, ImportModel::from_mesh("right", slug_at(15.0)));
     add_die(&world, &mut h, "Die1", "left");
     if setup_between {
-        h.execute(
-            &world,
-            CreateSetup::new(&world, None, None).expect("Setup1"),
-        );
+        h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     }
     add_die(&world, &mut h, "Die2", "right");
     world
@@ -168,51 +121,19 @@ fn checked(world: &World) -> MachineCheck {
 
 fn declared_setup(world: &World, name: &str) -> Option<String> {
     let e = camcraft_app::model::find_by_name(world, name).expect("op");
-    camcraft_app::model::operation_of(world, &e)
-        .expect("an operation")
-        .setup
+    camcraft_app::model::operation_of(world, &e).expect("an operation").setup
 }
 
 /// The span is refused by name, Y is in its slide, and the post is blocked.
 fn assert_refused_and_never_posts(world: &World, tag: &str) {
     let c = checked(world);
-    assert!(
-        c.problems
-            .iter()
-            .any(|p| p.contains(" in X") && p.contains("the slide is 45.000 mm long")),
-        "{:?}",
-        c.problems
-    );
-    assert!(
-        !c.problems.iter().any(|p| p.contains(" in Y")),
-        "{:?}",
-        c.problems
-    );
-    assert!(
-        !c.problems.iter().any(|p| p.contains("the stroke is")),
-        "no position is outside a band: {:?}",
-        c.problems
-    );
-    assert!(
-        c.notes
-            .iter()
-            .any(|n| n.contains("Y spans") && n.contains("of the 100.000 mm slide")),
-        "{:?}",
-        c.notes
-    );
+    assert!(c.problems.iter().any(|p| p.contains(" in X") && p.contains("the slide is 45.000 mm long")), "{:?}", c.problems);
+    assert!(!c.problems.iter().any(|p| p.contains(" in Y")), "{:?}", c.problems);
+    assert!(!c.problems.iter().any(|p| p.contains("the stroke is")), "no position is outside a band: {:?}", c.problems);
+    assert!(c.notes.iter().any(|n| n.contains("Y spans") && n.contains("of the 100.000 mm slide")), "{:?}", c.notes);
     let report = posting::verification_report(world);
-    assert!(
-        report
-            .problems
-            .iter()
-            .any(|p| p.contains("the slide is 45.000 mm long")),
-        "the span blocks the post: {:?}",
-        report.problems
-    );
-    let path = std::env::temp_dir().join(format!(
-        "camcraft_wire_span_{tag}_{}.nc",
-        std::process::id()
-    ));
+    assert!(report.problems.iter().any(|p| p.contains("the slide is 45.000 mm long")), "the span blocks the post: {:?}", report.problems);
+    let path = std::env::temp_dir().join(format!("camcraft_wire_span_{tag}_{}.nc", std::process::id()));
     let posted = posting::post_setup(world, &path);
     let _ = std::fs::remove_file(&path);
     assert!(posted.is_err(), "a span past the slide never posts");
@@ -224,42 +145,19 @@ fn each_die_alone_fits_the_x_slide() {
         let world = new_world();
         let mut h = History::default();
         mount(&world, &mut h, &machine_text(Some((45.0, 100.0))));
-        h.execute(
-            &world,
-            AddTool::new(
-                &world,
-                "EDM-W025",
-                camcraft_app::wire_tools::wire_tool(0.25),
-            )
-            .expect("wire tool"),
-        );
-        h.execute(
-            &world,
-            ImportModel::from_mesh(model, slug_at(if model == "left" { -15.0 } else { 15.0 })),
-        );
+        h.execute(&world, AddTool::new(&world, "EDM-W025", camcraft_app::wire_tools::wire_tool(0.25)).expect("wire tool"));
+        h.execute(&world, ImportModel::from_mesh(model, slug_at(if model == "left" { -15.0 } else { 15.0 })));
         add_die(&world, &mut h, "Die1", model);
         let c = checked(&world);
         assert!(c.problems.is_empty(), "{model}: {:?}", c.problems);
-        assert!(
-            c.notes
-                .iter()
-                .any(|n| n.contains("X spans") && n.contains("of the 45.000 mm slide")),
-            "{model}: {:?}",
-            c.notes
-        );
+        assert!(c.notes.iter().any(|n| n.contains("X spans") && n.contains("of the 45.000 mm slide")), "{model}: {:?}", c.notes);
     }
 }
 
 #[test]
 fn two_dies_of_one_program_past_the_x_slide_are_refused_and_never_post() {
     let world = two_dies(false);
-    assert_eq!(
-        (
-            declared_setup(&world, "Die1"),
-            declared_setup(&world, "Die2")
-        ),
-        (None, None)
-    );
+    assert_eq!((declared_setup(&world, "Die1"), declared_setup(&world, "Die2")), (None, None));
     assert_refused_and_never_posts(&world, "program");
 }
 
@@ -267,10 +165,7 @@ fn two_dies_of_one_program_past_the_x_slide_are_refused_and_never_post() {
 fn an_implicit_setup_op_and_a_setup1_op_are_one_clamping_for_the_span() {
     let world = two_dies(true);
     assert_eq!(
-        (
-            declared_setup(&world, "Die1"),
-            declared_setup(&world, "Die2")
-        ),
+        (declared_setup(&world, "Die1"), declared_setup(&world, "Die2")),
         (None, Some("Setup1".to_owned())),
         "Die1 keeps no setup, Die2 joins the materialized Setup1"
     );
@@ -283,10 +178,5 @@ fn a_wire_edm_that_states_no_stroke_judges_no_span() {
     let mut h = History::default();
     mount(&world, &mut h, &machine_text(None));
     let c = checked(&world);
-    assert!(
-        c.problems.is_empty() && !c.notes.iter().any(|n| n.contains(" spans ")),
-        "{:?} {:?}",
-        c.problems,
-        c.notes
-    );
+    assert!(c.problems.is_empty() && !c.notes.iter().any(|n| n.contains(" spans ")), "{:?} {:?}", c.problems, c.notes);
 }

@@ -19,8 +19,7 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::{GenError, PocketStrategy};
 use camcraft_motion::machining3d::{
-    Entry3D, Pocket3DParams, pocket3d, pocket3d_offset, pocket3d_offset_with_rest,
-    pocket3d_with_rest,
+    Entry3D, Pocket3DParams, pocket3d, pocket3d_offset, pocket3d_offset_with_rest, pocket3d_with_rest,
 };
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, verify};
 
@@ -31,15 +30,13 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![
-        Loop::new(vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ])
-        .unwrap(),
+    Region::new(vec![Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
     ])
+    .unwrap()])
     .unwrap()
 }
 
@@ -155,11 +152,7 @@ fn tool() -> ToolGeom {
     }
 }
 
-fn verify_against(
-    facets: &[Triangle],
-    region: &Region,
-    path: &Toolpath,
-) -> Vec<camcraft_motion::verify::Warning> {
+fn verify_against(facets: &[Triangle], region: &Region, path: &Toolpath) -> Vec<camcraft_motion::verify::Warning> {
     let tool = tool();
     let cx = VerifyContext {
         region,
@@ -298,11 +291,7 @@ fn the_shell_entrants_land_on_the_shell() {
     // carry the tip law; the verifier reads the tilted moves honestly.
     let f = dome();
     let region = rect(-18.0, -18.0, 18.0, 18.0);
-    for (entry, hr) in [
-        (Entry3D::Ramp, 1.0),
-        (Entry3D::Helix, 3.0),
-        (Entry3D::Plunge, 1.0),
-    ] {
+    for (entry, hr) in [(Entry3D::Ramp, 1.0), (Entry3D::Helix, 3.0), (Entry3D::Plunge, 1.0)] {
         let t = pocket3d_offset(&f, &region, &params(entry, hr))
             .unwrap_or_else(|e| panic!("{entry:?} entry refused on the dome: {e}"));
         if entry == Entry3D::Helix {
@@ -322,15 +311,9 @@ fn the_shell_entrants_land_on_the_shell() {
                 t.notes
             );
         }
-        assert_eq!(
-            verify_against(&f, &region, &t),
-            Vec::new(),
-            "{entry:?} entry"
-        );
+        assert_eq!(verify_against(&f, &region, &t), Vec::new(), "{entry:?} entry");
         assert!(
-            t.moves
-                .iter()
-                .all(|m| m.kind != MoveKind::Plunge || m.from.x == m.to.x),
+            t.moves.iter().all(|m| m.kind != MoveKind::Plunge || m.from.x == m.to.x),
             "{entry:?}: a plunge that is not axial"
         );
     }
@@ -353,18 +336,11 @@ fn a_corrupt_model_is_said_by_name() {
     // The shell's one new input check: the Field boxes every facet
     // and refuses a non-finite vertex before any path exists.
     let mut f = dome();
-    f.push(Triangle::new(
-        p(0.0, 0.0, f64::NAN),
-        p(1.0, 0.0, -9.0),
-        p(0.0, 1.0, -9.0),
-    ));
+    f.push(Triangle::new(p(0.0, 0.0, f64::NAN), p(1.0, 0.0, -9.0), p(0.0, 1.0, -9.0)));
     let region = rect(-18.0, -18.0, 18.0, 18.0);
     let e = match pocket3d_offset(&f, &region, &params(Entry3D::Plunge, 1.0)) {
         Err(e) => e,
-        Ok(t) => panic!(
-            "a non-finite facet must refuse the shell, got {} moves",
-            t.moves.len()
-        ),
+        Ok(t) => panic!("a non-finite facet must refuse the shell, got {} moves", t.moves.len()),
     };
     assert!(format!("{e}").contains("non-finite"), "{e}");
 }
@@ -378,8 +354,7 @@ fn the_shell_costs_the_rest_ladder_less_to_finish() {
     let f = dome();
     let region = rect(-18.0, -18.0, 18.0, 18.0);
     let (_tp, plain) = pocket3d_with_rest(&f, &region, &params(Entry3D::Plunge, 1.0)).unwrap();
-    let (_ts, shell) =
-        pocket3d_offset_with_rest(&f, &region, &params(Entry3D::Plunge, 1.0)).unwrap();
+    let (_ts, shell) = pocket3d_offset_with_rest(&f, &region, &params(Entry3D::Plunge, 1.0)).unwrap();
     assert!(shell.max_gouge_depth < 0.01, "the shell gouged: {shell:?}");
     assert!(
         shell.max_rest_height <= plain.max_rest_height + 1e-9,

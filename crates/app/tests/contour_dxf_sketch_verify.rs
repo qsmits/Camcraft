@@ -62,52 +62,18 @@ fn write_dxf(dir: &Path, name: &str, text: &str) -> PathBuf {
     path
 }
 
-fn run(
-    world: &World,
-    history: &mut History,
-    cmd: Result<impl Command + 'static, CommandError>,
-    what: &str,
-) {
+fn run(world: &World, history: &mut History, cmd: Result<impl Command + 'static, CommandError>, what: &str) {
     history.execute(world, cmd.unwrap_or_else(|e| panic!("{what}: {e}")));
 }
 
 fn sheet_world() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let shape = StockShape::Box {
-        dx: 300.0,
-        dy: 240.0,
-        dz: 10.0,
-    };
-    run(
-        &world,
-        &mut history,
-        SetStock::new(&world, shape, Location::default()),
-        "sheet stock",
-    );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
-    run(
-        &world,
-        &mut history,
-        AddTool::new(&world, TOOL, tool),
-        "tool",
-    );
-    run(
-        &world,
-        &mut history,
-        ImportDxf::from_bytes(
-            &world,
-            None,
-            "plate.dxf",
-            plate_dxf().as_bytes(),
-            &DxfOptions::default(),
-        ),
-        "import dxf",
-    );
+    let shape = StockShape::Box { dx: 300.0, dy: 240.0, dz: 10.0 };
+    run(&world, &mut history, SetStock::new(&world, shape, Location::default()), "sheet stock");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
+    run(&world, &mut history, AddTool::new(&world, TOOL, tool), "tool");
+    run(&world, &mut history, ImportDxf::from_bytes(&world, None, "plate.dxf", plate_dxf().as_bytes(), &DxfOptions::default()), "import dxf");
     (world, history)
 }
 
@@ -181,23 +147,13 @@ fn ray_pick_hits_sketch_line_arc_circle_and_respects_solid_occlusion() {
     let skip_none = |_: &str| false;
 
     let q_line = PickQuery {
-        ray: PickRay {
-            origin: [60.0, 10.2, 50.0],
-            dir: [0.0, 0.0, -1.0],
-            projection: Projection::Ortho,
-        },
+        ray: PickRay { origin: [60.0, 10.2, 50.0], dir: [0.0, 0.0, -1.0], projection: Projection::Ortho },
         radius: 1.0,
         radius_per_depth: 0.0,
         kinds: PickKinds::EDGES,
         through: false,
     };
-    let (p, sel) = pick_selection(
-        &world,
-        &q_line,
-        camcraft_app::pick::EdgeUnit::Run,
-        skip_none,
-    )
-    .expect("line pick");
+    let (p, sel) = pick_selection(&world, &q_line, camcraft_app::pick::EdgeUnit::Run, skip_none).expect("line pick");
     assert_eq!(p.entity, "plate");
     assert_eq!(p.target, PickTarget::SketchChain { id: ids.open_line });
     assert_eq!(sel, Some(FeatureSel::SketchChain(ids.open_line)));
@@ -215,77 +171,35 @@ fn ray_pick_hits_sketch_line_arc_circle_and_respects_solid_occlusion() {
         kinds: PickKinds::EDGES,
         through: false,
     };
-    let (p, _) = pick_selection(
-        &world,
-        &q_circle,
-        camcraft_app::pick::EdgeUnit::Run,
-        skip_none,
-    )
-    .expect("circle pick");
+    let (p, _) = pick_selection(&world, &q_circle, camcraft_app::pick::EdgeUnit::Run, skip_none).expect("circle pick");
     assert_eq!(p.target, PickTarget::SketchChain { id: ids.big_circle });
 
     let q_arc = PickQuery {
-        ray: PickRay {
-            origin: [79.8, 25.0, 40.0],
-            dir: [0.0, 0.0, -1.0],
-            projection: Projection::Ortho,
-        },
+        ray: PickRay { origin: [79.8, 25.0, 40.0], dir: [0.0, 0.0, -1.0], projection: Projection::Ortho },
         radius: 1.0,
         radius_per_depth: 0.0,
         kinds: PickKinds::EDGES,
         through: false,
     };
-    let (p, _) = pick_selection(&world, &q_arc, camcraft_app::pick::EdgeUnit::Run, skip_none)
-        .expect("slot arc pick");
+    let (p, _) = pick_selection(&world, &q_arc, camcraft_app::pick::EdgeUnit::Run, skip_none).expect("slot arc pick");
     assert_eq!(p.target, PickTarget::SketchChain { id: ids.slot });
 
     let q_miss = PickQuery {
-        ray: PickRay {
-            origin: [-50.0, -50.0, 40.0],
-            dir: [0.0, 0.0, -1.0],
-            projection: Projection::Ortho,
-        },
+        ray: PickRay { origin: [-50.0, -50.0, 40.0], dir: [0.0, 0.0, -1.0], projection: Projection::Ortho },
         radius: 1.0,
         radius_per_depth: 0.0,
         kinds: PickKinds::EDGES,
         through: false,
     };
-    assert!(
-        pick_selection(
-            &world,
-            &q_miss,
-            camcraft_app::pick::EdgeUnit::Run,
-            skip_none
-        )
-        .is_none()
-    );
+    assert!(pick_selection(&world, &q_miss, camcraft_app::pick::EdgeUnit::Run, skip_none).is_none());
 
     let cover = cube(Point3::new(50.0, 0.0, 12.0), Point3::new(70.0, 20.0, 18.0));
-    run(
-        &world,
-        &mut history,
-        Ok::<_, CommandError>(ImportModel::from_mesh("cover", cover)),
-        "cover",
-    );
-    let blocked = pick_selection(
-        &world,
-        &q_line,
-        camcraft_app::pick::EdgeUnit::Run,
-        skip_none,
-    );
-    assert!(
-        blocked.is_none_or(|(pk, _)| pk.target != PickTarget::SketchChain { id: ids.open_line }),
-        "solid must occlude sketch curve"
-    );
+    run(&world, &mut history, Ok::<_, CommandError>(ImportModel::from_mesh("cover", cover)), "cover");
+    let blocked = pick_selection(&world, &q_line, camcraft_app::pick::EdgeUnit::Run, skip_none);
+    assert!(blocked.is_none_or(|(pk, _)| pk.target != PickTarget::SketchChain { id: ids.open_line }), "solid must occlude sketch curve");
     let mut q_through = q_line;
     q_through.through = true;
-    let (pk, _) = pick_selection(
-        &world,
-        &q_through,
-        camcraft_app::pick::EdgeUnit::Run,
-        skip_none,
-    )
-    .expect("through picks curve");
+    let (pk, _) = pick_selection(&world, &q_through, camcraft_app::pick::EdgeUnit::Run, skip_none).expect("through picks curve");
     assert_eq!(pk.target, PickTarget::SketchChain { id: ids.open_line });
 }
 
@@ -298,31 +212,12 @@ fn move_sketch_stock_shift_unresolved_model_height_and_verify_checks() {
     if let OpParams::Contour { top_z, .. } = &mut p_model {
         *top_z = Height::of(HeightReference::TopOfModel, 0.0);
     }
-    run(
-        &world,
-        &mut history,
-        CreateOperation::new(
-            &world,
-            "ModelH",
-            TOOL,
-            SrcRef::Entity("plate".into()),
-            p_model,
-        ),
-        "create model height op",
-    );
-    let err = GenerateOperation::new(&world, "ModelH")
-        .err()
-        .expect("TopOfModel must refuse on sketch");
-    assert!(
-        err.to_string().contains(sketch_model::NO_SOLID_HEIGHT),
-        "{err}"
-    );
+    run(&world, &mut history, CreateOperation::new(&world, "ModelH", TOOL, SrcRef::Entity("plate".into()), p_model), "create model height op");
+    let err = GenerateOperation::new(&world, "ModelH").err().expect("TopOfModel must refuse on sketch");
+    assert!(err.to_string().contains(sketch_model::NO_SOLID_HEIGHT), "{err}");
 
     let mut p_sel = stock_contour_params();
-    if let OpParams::Contour {
-        top_z, bottom_z, ..
-    } = &mut p_sel
-    {
+    if let OpParams::Contour { top_z, bottom_z, .. } = &mut p_sel {
         *top_z = Height::of(HeightReference::TopOfSelection, 0.0);
         *bottom_z = Height::of(HeightReference::TopOfSelection, -2.0);
     }
@@ -333,79 +228,32 @@ fn move_sketch_stock_shift_unresolved_model_height_and_verify_checks() {
             &world,
             "CircleCut",
             TOOL,
-            SrcRef::Selection(vec![GeoSel {
-                entity: "plate".into(),
-                feature: FeatureSel::SketchChain(ids.big_circle),
-            }]),
+            SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(ids.big_circle) }]),
             p_sel.clone(),
         ),
         "create TopOfSelection contour",
     );
-    run(
-        &world,
-        &mut history,
-        GenerateOperation::new(&world, "CircleCut"),
-        "gen circle",
-    );
+    run(&world, &mut history, GenerateOperation::new(&world, "CircleCut"), "gen circle");
     let op_e = model::find_by_name(&world, "CircleCut").unwrap();
     assert_eq!(operation::status_of(&world, &op_e), OpStatus::Ok);
 
-    run(
-        &world,
-        &mut history,
-        MoveSketch::new(&world, "plate", 15.0, -5.0, 0.0),
-        "move sketch",
-    );
-    assert_eq!(
-        operation::status_of(&world, &op_e),
-        OpStatus::Stale,
-        "MoveSketch must invalidate digest"
-    );
+    run(&world, &mut history, MoveSketch::new(&world, "plate", 15.0, -5.0, 0.0), "move sketch");
+    assert_eq!(operation::status_of(&world, &op_e), OpStatus::Stale, "MoveSketch must invalidate digest");
     assert!(history.undo(&world));
-    assert_eq!(
-        operation::status_of(&world, &op_e),
-        OpStatus::Ok,
-        "undo MoveSketch restores fresh"
-    );
+    assert_eq!(operation::status_of(&world, &op_e), OpStatus::Ok, "undo MoveSketch restores fresh");
     assert!(history.redo(&world));
-    run(
-        &world,
-        &mut history,
-        GenerateOperation::new(&world, "CircleCut"),
-        "regen moved circle",
-    );
+    run(&world, &mut history, GenerateOperation::new(&world, "CircleCut"), "regen moved circle");
     let c_moved = model::toolpath_of(&world, &op_e).unwrap();
-    assert!(
-        c_moved.path.moves.iter().filter_map(|m| m.arc).any(|a| {
-            (a.center.x - (25.0 + 15.0)).abs() < 0.02 && (a.center.y - (55.0 - 5.0)).abs() < 0.02
-        }),
-        "circle center should shift by MoveSketch delta"
-    );
+    assert!(c_moved.path.moves.iter().filter_map(|m| m.arc).any(|a| {
+        (a.center.x - (25.0 + 15.0)).abs() < 0.02 && (a.center.y - (55.0 - 5.0)).abs() < 0.02
+    }), "circle center should shift by MoveSketch delta");
 
     let clamp = cube(Point3::new(34.0, 44.0, 8.0), Point3::new(46.0, 56.0, 15.0));
-    run(
-        &world,
-        &mut history,
-        Ok::<_, CommandError>(ImportModel::from_mesh("clamp", clamp)),
-        "import clamp",
-    );
-    run(
-        &world,
-        &mut history,
-        TagFixture::new(&world, "clamp", None),
-        "tag fixture",
-    );
-    run(
-        &world,
-        &mut history,
-        GenerateOperation::new(&world, "CircleCut"),
-        "regen against fixture",
-    );
+    run(&world, &mut history, Ok::<_, CommandError>(ImportModel::from_mesh("clamp", clamp)), "import clamp");
+    run(&world, &mut history, TagFixture::new(&world, "clamp", None), "tag fixture");
+    run(&world, &mut history, GenerateOperation::new(&world, "CircleCut"), "regen against fixture");
     let with_fixture = model::toolpath_of(&world, &op_e).unwrap();
-    assert!(
-        !with_fixture.warnings.is_empty(),
-        "fixture in cut path must trigger verify warning"
-    );
+    assert!(!with_fixture.warnings.is_empty(), "fixture in cut path must trigger verify warning");
     assert!(history.undo(&world));
 
     let mut p_low_rapid = p_sel;
@@ -422,23 +270,10 @@ fn move_sketch_stock_shift_unresolved_model_height_and_verify_checks() {
         *top_z = Height::of(HeightReference::TopOfStock, -4.0);
         *bottom_z = Height::of(HeightReference::TopOfStock, -6.0);
     }
-    run(
-        &world,
-        &mut history,
-        EditOperationParams::new(&world, "CircleCut", p_low_rapid),
-        "low rapid edit",
-    );
-    run(
-        &world,
-        &mut history,
-        GenerateOperation::new(&world, "CircleCut"),
-        "gen low rapid",
-    );
+    run(&world, &mut history, EditOperationParams::new(&world, "CircleCut", p_low_rapid), "low rapid edit");
+    run(&world, &mut history, GenerateOperation::new(&world, "CircleCut"), "gen low rapid");
     let low_cache = model::toolpath_of(&world, &op_e).unwrap();
-    assert!(
-        !low_cache.warnings.is_empty(),
-        "low rapid below stock top must trigger stock-rapid warning"
-    );
+    assert!(!low_cache.warnings.is_empty(), "low rapid below stock top must trigger stock-rapid warning");
 }
 
 #[test]
@@ -450,21 +285,11 @@ fn mcp_sketch_workflow_picks_chains_layers_sets_overrides_and_generates() {
     let init = json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } });
     s.handle(&init).expect("init");
 
-    let (err, r) = mcp_call(
-        &mut s,
-        1,
-        "set_stock",
-        json!({ "box": { "dx": 300.0, "dy": 240.0, "dz": 10.0 } }),
-    );
+    let (err, r) = mcp_call(&mut s, 1, "set_stock", json!({ "box": { "dx": 300.0, "dy": 240.0, "dz": 10.0 } }));
     assert!(!err, "set_stock failed: {r}");
     let (err, r) = mcp_call(&mut s, 2, "add_tool", json!({ "catalog": "EM-0400-2FL" }));
     assert!(!err, "add_tool failed: {r}");
-    let (err, r) = mcp_call(
-        &mut s,
-        3,
-        "import_dxf",
-        json!({ "path": dxf_path.to_string_lossy() }),
-    );
+    let (err, r) = mcp_call(&mut s, 3, "import_dxf", json!({ "path": dxf_path.to_string_lossy() }));
     assert!(!err, "import_dxf failed: {r}");
 
     let (err, feat) = mcp_call(&mut s, 4, "list_features", json!({ "model": "plate" }));
@@ -472,11 +297,7 @@ fn mcp_sketch_workflow_picks_chains_layers_sets_overrides_and_generates() {
     assert_eq!(feat["kind"], json!("sketch"));
     let chains = feat["chains"].as_array().expect("chains array");
     let layers = feat["layers"].as_array().expect("layers array");
-    assert_eq!(
-        chains.len(),
-        5,
-        "outer + 2 circles + slot + open line: {feat}"
-    );
+    assert_eq!(chains.len(), 5, "outer + 2 circles + slot + open line: {feat}");
     assert_eq!(layers.len(), 3, "cut, holes, open: {feat}");
 
     let circle_id = chains
@@ -495,47 +316,29 @@ fn mcp_sketch_workflow_picks_chains_layers_sets_overrides_and_generates() {
         .to_owned();
     assert_eq!(holes_layer_id, "sketch_layer:holes");
 
-    let (err, r) = mcp_call(
-        &mut s,
-        5,
-        "add_operation",
-        json!({
-            "kind": "2D Contour",
-            "tool": "EM-0400-2FL",
-            "source": "plate",
-            "name": "Cut",
-            "params": &project::params_to_json(&stock_contour_params())["contour"]
-        }),
-    );
+    let (err, r) = mcp_call(&mut s, 5, "add_operation", json!({
+        "kind": "2D Contour",
+        "tool": "EM-0400-2FL",
+        "source": "plate",
+        "name": "Cut",
+        "params": &project::params_to_json(&stock_contour_params())["contour"]
+    }));
     assert!(!err, "add_operation failed: {r}");
 
-    let (err, geom_res) = mcp_call(
-        &mut s,
-        6,
-        "set_operation_geometry",
-        json!({
-            "operation": "Cut",
-            "picks": [
-                { "model": "plate", "id": holes_layer_id },
-                { "model": "plate", "id": circle_id, "side": "outside", "reverse": true }
-            ]
-        }),
-    );
+    let (err, geom_res) = mcp_call(&mut s, 6, "set_operation_geometry", json!({
+        "operation": "Cut",
+        "picks": [
+            { "model": "plate", "id": holes_layer_id },
+            { "model": "plate", "id": circle_id, "side": "outside", "reverse": true }
+        ]
+    }));
     assert!(!err, "set_operation_geometry failed: {geom_res}");
-    assert_eq!(
-        geom_res["chain_overrides"].as_array().map(Vec::len),
-        Some(1)
-    );
+    assert_eq!(geom_res["chain_overrides"].as_array().map(Vec::len), Some(1));
 
     let (err, gen_res) = mcp_call(&mut s, 7, "generate", json!({ "name": "Cut" }));
     assert!(!err, "MCP generate failed: {gen_res}");
 
-    let (err, view) = mcp_call(
-        &mut s,
-        8,
-        "get_operation_geometry",
-        json!({ "operation": "Cut" }),
-    );
+    let (err, view) = mcp_call(&mut s, 8, "get_operation_geometry", json!({ "operation": "Cut" }));
     assert!(!err, "get_operation_geometry failed: {view}");
     assert_eq!(view["chain_overrides"][0]["side"], json!("outside"));
     assert_eq!(view["chain_overrides"][0]["reverse"], json!(true));

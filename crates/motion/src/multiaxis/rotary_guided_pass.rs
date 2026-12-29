@@ -106,12 +106,8 @@ fn touch_cos(f: &Field<'_>, c: Point3) -> f64 {
     let reach = touch_reach(f.r, f.margin);
     let mut worst = 1.0f64;
     for (t, b) in facets.iter().zip(boxes) {
-        if c.x + reach < b[0]
-            || c.x - reach > b[3]
-            || c.y + reach < b[1]
-            || c.y - reach > b[4]
-            || c.z + reach < b[2]
-            || c.z - reach > b[5]
+        if c.x + reach < b[0] || c.x - reach > b[3] || c.y + reach < b[1] || c.y - reach > b[4]
+            || c.z + reach < b[2] || c.z - reach > b[5]
         {
             continue;
         }
@@ -191,12 +187,7 @@ pub(super) fn walk_pass(
 ) -> Result<Walked, GenError> {
     // The row is already stopped short of its steep steps (`Field::row`).
     let stops = f.row_stops(off, k)?.1;
-    let mut out = Walked {
-        runs: Vec::new(),
-        capped: false,
-        lone: 0,
-        stops,
-    };
+    let mut out = Walked { runs: Vec::new(), capped: false, lone: 0, stops };
     let head = row.iter().position(Option::is_some);
     let tail = row.iter().rposition(Option::is_some);
     let mut j = 0;
@@ -233,9 +224,7 @@ pub(super) fn walk_pass(
             }
             // The highest radius over the stations `a..b` of the row.
             let top = |a: usize, b: usize| {
-                (a..b)
-                    .filter_map(|i| row[i].map(|c| f.rho(c)))
-                    .fold(f64::NEG_INFINITY, f64::max)
+                (a..b).filter_map(|i| row[i].map(|c| f.rho(c))).fold(f64::NEG_INFINITY, f64::max)
             };
             // The wall's own top: the failing span and the touch band on
             // its high side (before it for a fall, `down`) - never a
@@ -243,57 +232,25 @@ pub(super) fn walk_pass(
             let reach = touch_reach(f.r, f.margin);
             let wall = |down: bool| {
                 if down {
-                    let a = (j0..=span.0)
-                        .find(|&i| f.grid[span.0] - f.grid[i] <= reach)
-                        .unwrap_or(span.0);
+                    let a = (j0..=span.0).find(|&i| f.grid[span.0] - f.grid[i] <= reach).unwrap_or(span.0);
                     top(a, span.1 + 1)
                 } else {
-                    let b = (span.1..=j1)
-                        .rev()
-                        .find(|&i| f.grid[i] - f.grid[span.1] <= reach)
-                        .unwrap_or(span.1);
+                    let b = (span.1..=j1).rev().find(|&i| f.grid[i] - f.grid[span.1] <= reach).unwrap_or(span.1);
                     top(span.0, b + 1)
                 }
             };
             // Past the end there is a station (air or cut off): the
             // part falls away there, it is not the area's own end.
-            if Some(j1) == tail
-                && j1 + 1 < row.len()
-                && (span.1 == j1 || top(span.0 + 1, j1 + 1) < wall(true) - f.r)
-            {
+            if Some(j1) == tail && j1 + 1 < row.len() && (span.1 == j1 || top(span.0 + 1, j1 + 1) < wall(true) - f.r) {
                 // The end span, or a descent past which the pass never
                 // comes back within `r` of the wall's top: an end.
-                j1 = if span.1 == j1 {
-                    j1 - 1
-                } else {
-                    span.0.max(j0 + 1)
-                };
+                j1 = if span.1 == j1 { j1 - 1 } else { span.0.max(j0 + 1) };
                 out.stops.retain(|t| t.v < f.grid[j1]);
-                out.stops.push(Stop {
-                    k,
-                    v: f.grid[j1],
-                    h: 0.0,
-                    why: Why::Flank,
-                });
-            } else if Some(j0) == head
-                && j0 > 0
-                && (span.0 == j0 || top(j0, span.1) < wall(false) - f.r)
-            {
-                j0 = if span.0 == j0 {
-                    j0 + 1
-                } else {
-                    span.1.min(j1 - 1)
-                };
+                out.stops.push(Stop { k, v: f.grid[j1], h: 0.0, why: Why::Flank });
+            } else if Some(j0) == head && j0 > 0 && (span.0 == j0 || top(j0, span.1) < wall(false) - f.r) {
+                j0 = if span.0 == j0 { j0 + 1 } else { span.1.min(j1 - 1) };
                 out.stops.retain(|t| t.v > f.grid[j0]);
-                out.stops.insert(
-                    0,
-                    Stop {
-                        k,
-                        v: f.grid[j0],
-                        h: 0.0,
-                        why: Why::Flank,
-                    },
-                );
+                out.stops.insert(0, Stop { k, v: f.grid[j0], h: 0.0, why: Why::Flank });
             } else if top(span.0 + 1, row.len()) < wall(true) - f.r {
                 // A shoulder inside the row (#7340): past the span the
                 // row stays more than `r` under the wall's own top (the
@@ -303,26 +260,13 @@ pub(super) fn walk_pass(
                 j1 = span.0.max(j0 + 1);
                 rest = false;
                 out.stops.retain(|t| t.v < f.grid[j1]);
-                out.stops.push(Stop {
-                    k,
-                    v: f.grid[j1],
-                    h: 0.0,
-                    why: Why::Flank,
-                });
+                out.stops.push(Stop { k, v: f.grid[j1], h: 0.0, why: Why::Flank });
             } else if top(0, span.1) < wall(false) - f.r {
                 // The same shoulder met rising: nothing before it is cut.
                 j0 = span.1.min(j1 - 1);
                 out.runs.clear();
                 out.stops.retain(|t| t.v > f.grid[j0]);
-                out.stops.insert(
-                    0,
-                    Stop {
-                        k,
-                        v: f.grid[j0],
-                        h: 0.0,
-                        why: Why::Flank,
-                    },
-                );
+                out.stops.insert(0, Stop { k, v: f.grid[j0], h: 0.0, why: Why::Flank });
             } else {
                 return Err(e);
             }
@@ -367,30 +311,15 @@ fn walk_run(
         Ok(c)
     };
     let what = format!("{KIND}: pass {k}");
-    let walk = Walk {
-        at: &at,
-        facets: model.0,
-        boxes: model.1,
-        r: f.r,
-        tol,
-        what: &what,
-        kind: KIND,
-    };
-    let mut po = PassOut {
-        centers: vec![run[0]],
-        depth_capped: false,
-    };
+    let walk = Walk { at: &at, facets: model.0, boxes: model.1, r: f.r, tol, what: &what, kind: KIND };
+    let mut po = PassOut { centers: vec![run[0]], depth_capped: false };
     // The grid station each walked centre stands at or after, and
     // whether it is that station.
     let (mut from, mut on) = (vec![j0], vec![true]);
     for (i, w) in run.windows(2).enumerate() {
         flank.set(false);
         if let Err(e) = walk.flatten(f.grid[j0 + i], w[0], f.grid[j0 + i + 1], w[1], 0, &mut po) {
-            return Err(if flank.get() {
-                RunFail::End(e, (j0 + i, j0 + i + 1))
-            } else {
-                RunFail::Other(e)
-            });
+            return Err(if flank.get() { RunFail::End(e, (j0 + i, j0 + i + 1)) } else { RunFail::Other(e) });
         }
         let n = po.centers.len();
         from.resize(n - 1, j0 + i);
@@ -415,11 +344,7 @@ fn walk_run(
 /// ball radius of axial travel make a [`steep`] step over their travel
 /// along the cylinder. A refusal names the two centres (indices) it
 /// read.
-fn refuse_window_jump(
-    f: &Field<'_>,
-    k: usize,
-    cs: &[Point3],
-) -> Result<(), (GenError, usize, usize)> {
+fn refuse_window_jump(f: &Field<'_>, k: usize, cs: &[Point3]) -> Result<(), (GenError, usize, usize)> {
     let read: Vec<(f64, f64, f64)> = cs
         .iter()
         .map(|&c| {
@@ -447,12 +372,7 @@ fn refuse_window_jump(
 /// generated and reversed when its sense is not the one `climb` asks
 /// for; the run order follows the walk. A run with no sense is
 /// refused by name.
-pub(super) fn orient(
-    ctx: &SenseCtx<'_>,
-    runs: &mut [Vec<Point3>],
-    climb: bool,
-    k: usize,
-) -> Result<(), GenError> {
+pub(super) fn orient(ctx: &SenseCtx<'_>, runs: &mut [Vec<Point3>], climb: bool, k: usize) -> Result<(), GenError> {
     let mut turned = false;
     for (i, run) in runs.iter_mut().enumerate() {
         let at = run.first().copied().unwrap_or(ctx.ax.origin);

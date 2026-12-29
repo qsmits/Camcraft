@@ -13,9 +13,7 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::{Link, Links};
-use camcraft_motion::machining2d::{
-    ContourFinish, ContourParams, Lead, Side, contour_finish_bands,
-};
+use camcraft_motion::machining2d::{ContourFinish, ContourParams, Lead, Side, contour_finish_bands};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, crossed_pairs, verify};
 
 /// A hexagon `af` across the flats with corner radius `rc`, centred on
@@ -69,21 +67,14 @@ fn params(level: Link) -> ContourParams {
         helix_radius: 1.27,
         blend_turns: false,
         blend_radius: None,
-        links: Links {
-            level,
-            ..Links::PLANAR
-        },
+        links: Links { level, ..Links::PLANAR },
         picks: Default::default(),
         stock_footprint: None,
         stock_solid: None,
     }
 }
 
-const FINISH: ContourFinish = ContourFinish {
-    allowance: 0.127,
-    passes: 1,
-    spring_passes: 1,
-};
+const FINISH: ContourFinish = ContourFinish { allowance: 0.127, passes: 1, spring_passes: 1 };
 
 fn dump(t: &Toolpath) -> String {
     let mut s = String::new();
@@ -97,9 +88,7 @@ fn dump(t: &Toolpath) -> String {
             m.to.x,
             m.to.y,
             m.to.z,
-            m.arc
-                .map(|a| format!(" arc c=({:.3}, {:.3})", a.center.x, a.center.y))
-                .unwrap_or_default()
+            m.arc.map(|a| format!(" arc c=({:.3}, {:.3})", a.center.x, a.center.y)).unwrap_or_default()
         );
     }
     s
@@ -129,10 +118,7 @@ fn findings(region: &Region, p: &ContourParams) -> (Toolpath, Vec<[usize; 2]>, V
         z_tol: 0.05,
         ..VerifyContext::default()
     };
-    let bad = verify(&t, &cx)
-        .into_iter()
-        .filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. }))
-        .collect();
+    let bad = verify(&t, &cx).into_iter().filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. })).collect();
     (t, pairs, bad)
 }
 
@@ -140,10 +126,7 @@ fn findings(region: &Region, p: &ContourParams) -> (Toolpath, Vec<[usize; 2]>, V
 /// is not one.
 fn helix_starts(t: &Toolpath) -> usize {
     let helix = |m: &Move| m.kind == MoveKind::Feed && m.arc.is_some() && m.to.z < m.from.z;
-    t.moves
-        .windows(2)
-        .filter(|w| helix(&w[1]) && !helix(&w[0]))
-        .count()
+    t.moves.windows(2).filter(|w| helix(&w[1]) && !helix(&w[0])).count()
 }
 
 /// #7158: on the issue's hexagon the conventional cut put the finishing
@@ -164,32 +147,13 @@ fn a_finished_hexagon_bore_with_a_helix_entry_has_no_crossing() {
                     let mut p = params(level);
                     (p.top_z, p.stepdown, p.climb) = (top, stepdown, climb);
                     p.links.approach.plunge_height = plunge_height;
-                    let what = format!(
-                        "{level:?}, top {top}, stepdown {stepdown}, plunge height {plunge_height}, climb {climb}"
-                    );
+                    let what = format!("{level:?}, top {top}, stepdown {stepdown}, plunge height {plunge_height}, climb {climb}");
                     let (t, pairs, bad) = findings(&hexagon(12.7, 3.81), &p);
-                    assert!(
-                        pairs.is_empty() && bad.is_empty(),
-                        "{what}: crossings {pairs:?}, {bad:?}\nnotes {:?}{}",
-                        t.notes,
-                        dump(&t)
-                    );
+                    assert!(pairs.is_empty() && bad.is_empty(), "{what}: crossings {pairs:?}, {bad:?}\nnotes {:?}{}", t.notes, dump(&t));
                     let starts = helix_starts(&t);
-                    assert_eq!(
-                        starts,
-                        levels,
-                        "{what}: the rough band enters each level by its helix: {:?}{}",
-                        t.notes,
-                        dump(&t)
-                    );
+                    assert_eq!(starts, levels, "{what}: the rough band enters each level by its helix: {:?}{}", t.notes, dump(&t));
                     let opened = opened_plunges(&t);
-                    assert_eq!(
-                        opened,
-                        2 * levels,
-                        "{what}: each later band goes down in an opened column: {:?}{}",
-                        t.notes,
-                        dump(&t)
-                    );
+                    assert_eq!(opened, 2 * levels, "{what}: each later band goes down in an opened column: {:?}{}", t.notes, dump(&t));
                 }
             }
         }
@@ -200,12 +164,7 @@ fn a_finished_hexagon_bore_with_a_helix_entry_has_no_crossing() {
 #[test]
 fn a_finished_round_bore_with_a_helix_entry_has_no_crossing() {
     let (t, pairs, bad) = findings(&round(7.62), &params(Link::Retract));
-    assert!(
-        pairs.is_empty() && bad.is_empty(),
-        "crossings {pairs:?}, {bad:?}\nnotes {:?}{}",
-        t.notes,
-        dump(&t)
-    );
+    assert!(pairs.is_empty() && bad.is_empty(), "crossings {pairs:?}, {bad:?}\nnotes {:?}{}", t.notes, dump(&t));
 }
 
 /// A convex polygon of `corners` (counter-clockwise arc centres), each
@@ -233,10 +192,7 @@ fn rounded(corners: &[(f64, f64)], rc: f64) -> Region {
 fn slot(len: f64, w: f64) -> Region {
     let (r, hx) = (w / 2.0, (len - w) / 2.0);
     let mut pts = Vec::new();
-    for (cx, a0) in [
-        (hx, -std::f64::consts::FRAC_PI_2),
-        (-hx, std::f64::consts::FRAC_PI_2),
-    ] {
+    for (cx, a0) in [(hx, -std::f64::consts::FRAC_PI_2), (-hx, std::f64::consts::FRAC_PI_2)] {
         for k in 0..=24 {
             let a = a0 + std::f64::consts::PI * f64::from(k) / 24.0;
             pts.push(Point2::new(cx + r * a.cos(), r * a.sin()));
@@ -251,17 +207,11 @@ fn off_level_cut(done: &[Move], q: Point2, z: f64) -> f64 {
     let seg = |a: Point2, b: Point2| {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let l2 = dx * dx + dy * dy;
-        let t = if l2 > 0.0 {
-            (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
         (a.x + dx * t - q.x).hypot(a.y + dy * t - q.y)
     };
     done.iter()
-        .filter(|m| {
-            m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-9 && (m.to.z - z).abs() < 1e-9
-        })
+        .filter(|m| m.kind == MoveKind::Feed && (m.from.z - z).abs() < 1e-9 && (m.to.z - z).abs() < 1e-9)
         .flat_map(|m| m.chords(0.001))
         .map(|(a, b)| seg(a, b))
         .fold(f64::INFINITY, f64::min)
@@ -271,27 +221,14 @@ fn off_level_cut(done: &[Move], q: Point2, z: f64) -> f64 {
 /// on its own floor (its column is open), and a cut on that floor follows.
 fn opened_plunges(t: &Toolpath) -> usize {
     let what = || format!("notes {:?}{}", t.notes, dump(t));
-    let plunges: Vec<usize> = (0..t.moves.len())
-        .filter(|&i| t.moves[i].kind == MoveKind::Plunge)
-        .collect();
+    let plunges: Vec<usize> = (0..t.moves.len()).filter(|&i| t.moves[i].kind == MoveKind::Plunge).collect();
     for &i in &plunges {
         let z = t.moves[i].to.z;
         let at = Point2::new(t.moves[i].to.x, t.moves[i].to.y);
         let off = off_level_cut(&t.moves[..i], at, z);
-        assert!(
-            off <= 1e-5,
-            "plunge #{i} at {at:?} is {off} mm off every earlier cut on Z{z}: {}",
-            what()
-        );
-        let next = t
-            .moves
-            .get(i + 1)
-            .filter(|n| n.kind == MoveKind::Feed && n.from.z == z && n.to.z == z);
-        assert!(
-            next.is_some(),
-            "plunge #{i} is not followed by a cut on its floor: {}",
-            what()
-        );
+        assert!(off <= 1e-5, "plunge #{i} at {at:?} is {off} mm off every earlier cut on Z{z}: {}", what());
+        let next = t.moves.get(i + 1).filter(|n| n.kind == MoveKind::Feed && n.from.z == z && n.to.z == z);
+        assert!(next.is_some(), "plunge #{i} is not followed by a cut on its floor: {}", what());
     }
     plunges.len()
 }
@@ -308,27 +245,13 @@ fn opened_plunges(t: &Toolpath) -> usize {
 fn a_later_finish_band_enters_in_an_opened_column_not_an_air_helix_or_a_second_dive() {
     let mut p = params(Link::Retract);
     (p.top_z, p.bottom_z, p.stepdown) = (0.0, -4.318, 3.81);
-    for (name, region) in [
-        ("slot", slot(22.0, 9.525)),
-        ("hexagon", hexagon(12.7, 3.81)),
-    ] {
+    for (name, region) in [("slot", slot(22.0, 9.525)), ("hexagon", hexagon(12.7, 3.81))] {
         let (t, pairs, bad) = findings(&region, &p);
         let what = format!("{name}: notes {:?}{}", t.notes, dump(&t));
-        assert!(
-            pairs.is_empty() && bad.is_empty(),
-            "{name}: crossings {pairs:?}, {bad:?}\n{what}"
-        );
+        assert!(pairs.is_empty() && bad.is_empty(), "{name}: crossings {pairs:?}, {bad:?}\n{what}");
         assert!(!t.notes.iter().any(|n| n.contains("second dive")), "{what}");
-        assert_eq!(
-            helices(&t).len(),
-            2,
-            "only the rough band helixes, once on each level: {what}"
-        );
-        assert_eq!(
-            opened_plunges(&t),
-            4,
-            "the two later bands go down once on each level: {what}"
-        );
+        assert_eq!(helices(&t).len(), 2, "only the rough band helixes, once on each level: {what}");
+        assert_eq!(opened_plunges(&t), 4, "the two later bands go down once on each level: {what}");
     }
 }
 
@@ -337,10 +260,7 @@ fn helices(t: &Toolpath) -> Vec<(Point2, f64, f64)> {
     let mut out: Vec<(Point2, f64, f64)> = Vec::new();
     let mut on = false;
     for m in &t.moves {
-        let Some(a) = m
-            .arc
-            .filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z)
-        else {
+        let Some(a) = m.arc.filter(|_| m.kind == MoveKind::Feed && m.to.z < m.from.z) else {
             on = false;
             continue;
         };
@@ -373,76 +293,33 @@ fn each_level_of_a_band_takes_the_same_helix_site_and_crosses_no_earlier_band() 
     ];
     let (w, h) = (10.999179112046278, 6.83721914134022);
     let mut one = params(Link::Retract);
-    (one.stock_to_leave, one.top_z, one.bottom_z, one.stepdown) =
-        (0.1, 0.0, -7.016828367307963, 1.7678526922999982);
-    (one.helix_radius, one.lead) = (
-        2.01091107718116,
-        Lead::Linear {
-            length: 4.771284766662255,
-        },
-    );
+    (one.stock_to_leave, one.top_z, one.bottom_z, one.stepdown) = (0.1, 0.0, -7.016828367307963, 1.7678526922999982);
+    (one.helix_radius, one.lead) = (2.01091107718116, Lead::Linear { length: 4.771284766662255 });
     one.links.approach.plunge_height = 0.3;
     let mut two = params(Link::Retract);
-    (two.tool_diameter, two.top_z, two.bottom_z, two.stepdown) =
-        (6.0, 0.0, -8.988722614026658, 2.5966693328973935);
+    (two.tool_diameter, two.top_z, two.bottom_z, two.stepdown) = (6.0, 0.0, -8.988722614026658, 2.5966693328973935);
     (two.helix_radius, two.lead) = (2.224942891342805, Lead::None);
     two.links.approach.plunge_height = 0.5;
     let cases = [
-        (
-            rounded(&sheared, 5.878004319479541),
-            one,
-            ContourFinish {
-                allowance: 1.0,
-                passes: 1,
-                spring_passes: 2,
-            },
-            4,
-        ),
-        (
-            rounded(&[(-w, -h), (w, -h), (w, h), (-w, h)], 4.15222598998269),
-            two,
-            ContourFinish {
-                allowance: 1.0,
-                passes: 2,
-                spring_passes: 1,
-            },
-            4,
-        ),
+        (rounded(&sheared, 5.878004319479541), one, ContourFinish { allowance: 1.0, passes: 1, spring_passes: 2 }, 4),
+        (rounded(&[(-w, -h), (w, -h), (w, h), (-w, h)], 4.15222598998269), two, ContourFinish { allowance: 1.0, passes: 2, spring_passes: 1 }, 4),
     ];
     for (k, (region, p, finish, levels)) in cases.iter().enumerate() {
         let t = contour_finish_bands(region, None, p, finish, None).expect("bands");
         let hs = helices(&t);
         // #7587: the rough band helixes on each level; each later band goes
         // down in a column an earlier band cut on that level.
-        assert_eq!(
-            hs.len(),
-            *levels,
-            "shape {}: the rough band enters each level by its helix: {hs:?} {:?}",
-            k + 1,
-            t.notes
-        );
-        assert_eq!(
-            opened_plunges(&t),
-            3 * levels,
-            "shape {}: each later band goes down in an opened column: {:?}",
-            k + 1,
-            t.notes
-        );
+        assert_eq!(hs.len(), *levels, "shape {}: the rough band enters each level by its helix: {hs:?} {:?}", k + 1, t.notes);
+        assert_eq!(opened_plunges(&t), 3 * levels, "shape {}: each later band goes down in an opened column: {:?}", k + 1, t.notes);
         for (i, (c, top, _)) in hs.iter().enumerate().filter(|(_, h)| h.1 < p.top_z) {
             let floor = top - p.links.approach.plunge_height;
             assert!(
-                hs[..i]
-                    .iter()
-                    .any(|(g, _, bottom)| g == c && *bottom <= floor + 1e-6),
+                hs[..i].iter().any(|(g, _, bottom)| g == c && *bottom <= floor + 1e-6),
                 "shape {}: helix {i} at {c:?} starts at Z{top:.3} in a column that no earlier helix opened to Z{floor:.3}: {hs:?}",
                 k + 1
             );
         }
         let pairs = crossed_pairs(&t, 0.01);
-        assert!(
-            pairs.is_empty(),
-            "shape {}: crossings {pairs:?}: {hs:?}",
-            k + 1
-        );
+        assert!(pairs.is_empty(), "shape {}: crossings {pairs:?}: {hs:?}", k + 1);
     }
 }

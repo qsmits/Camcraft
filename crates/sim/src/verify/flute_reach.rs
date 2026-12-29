@@ -47,11 +47,7 @@ pub fn flute_reach(path: &Toolpath, tool: &ToolGeom, stock_top_z: f64) -> Option
         low = low.min(z);
     }
     let at = first?;
-    Some(Warning::FluteShort {
-        at,
-        flute_mm: flute,
-        depth_mm: stock_top_z - low,
-    })
+    Some(Warning::FluteShort { at, flute_mm: flute, depth_mm: stock_top_z - low })
 }
 
 /// The finding as the note that names the tool (the warning itself is
@@ -59,10 +55,7 @@ pub fn flute_reach(path: &Toolpath, tool: &ToolGeom, stock_top_z: f64) -> Option
 /// the facts and what MAY follow; it claims no contact.
 #[must_use]
 pub fn flute_note(tool_name: &str, w: &Warning) -> Option<String> {
-    let Warning::FluteShort {
-        flute_mm, depth_mm, ..
-    } = w
-    else {
+    let Warning::FluteShort { flute_mm, depth_mm, .. } = w else {
         return None;
     };
     Some(format!(

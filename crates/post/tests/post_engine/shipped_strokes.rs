@@ -59,10 +59,7 @@ const STATED: &[&str] = &[
 /// The files that state a stroke with no travel, and the strokes by axis:
 /// the Agie post refuses a stated X/Y travel, and the AGIE technical data
 /// that its description names gives the X/Y stroke lengths.
-const STROKE_ONLY: &[(&str, &[(&str, f64)])] = &[(
-    "agiecut-classic-2s.mch",
-    &[("X", 350.0), ("Y", 250.0), ("Z", 256.0)],
-)];
+const STROKE_ONLY: &[(&str, &[(&str, f64)])] = &[("agiecut-classic-2s.mch", &[("X", 350.0), ("Y", 250.0), ("Z", 256.0)])];
 
 /// The sourced files that state no stroke because no span check reads one
 /// on their kind (#7250): a lathe's slides are judged for each operation
@@ -126,11 +123,7 @@ fn shipped() -> Vec<(String, String)> {
         })
         .collect();
     out.sort();
-    assert!(
-        out.len() > STATED.len(),
-        "no shipped machine files read from {}",
-        dir.display()
-    );
+    assert!(out.len() > STATED.len(), "no shipped machine files read from {}", dir.display());
     out
 }
 
@@ -138,32 +131,15 @@ fn shipped() -> Vec<(String, String)> {
 fn each_stated_stroke_is_the_travel_of_its_linear_axis() {
     for (name, text) in shipped() {
         let machine = parse_mch(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let stroke_only = STROKE_ONLY
-            .iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, s)| *s);
+        let stroke_only = STROKE_ONLY.iter().find(|(n, _)| *n == name).map(|(_, s)| *s);
         for axis in &machine.axes {
             let Some(stroke) = axis.stroke else { continue };
-            assert!(
-                !axis.rotary,
-                "{name}: rotary axis {} states a stroke",
-                axis.name
-            );
+            assert!(!axis.rotary, "{name}: rotary axis {} states a stroke", axis.name);
             let Some((min, max)) = axis.travel else {
                 let want = stroke_only
                     .and_then(|s| s.iter().find(|(a, _)| a.eq_ignore_ascii_case(&axis.name)))
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "{name}: axis {} states stroke {stroke} but no travel",
-                            axis.name
-                        )
-                    });
-                assert!(
-                    (want.1 - stroke).abs() < 1e-9,
-                    "{name}: axis {} stroke {stroke}, the source gives {}",
-                    axis.name,
-                    want.1
-                );
+                    .unwrap_or_else(|| panic!("{name}: axis {} states stroke {stroke} but no travel", axis.name));
+                assert!((want.1 - stroke).abs() < 1e-9, "{name}: axis {} stroke {stroke}, the source gives {}", axis.name, want.1);
                 continue;
             };
             // #7293: no file is exempt; a centred X/Y band refuses a legal span.
@@ -175,15 +151,8 @@ fn each_stated_stroke_is_the_travel_of_its_linear_axis() {
         }
         if let Some(strokes) = stroke_only {
             for (letter, want) in strokes {
-                let axis = machine
-                    .axes
-                    .iter()
-                    .find(|a| a.name.eq_ignore_ascii_case(letter));
-                assert_eq!(
-                    axis.and_then(|a| a.stroke),
-                    Some(*want),
-                    "{name}: axis {letter} must state its stroke"
-                );
+                let axis = machine.axes.iter().find(|a| a.name.eq_ignore_ascii_case(letter));
+                assert_eq!(axis.and_then(|a| a.stroke), Some(*want), "{name}: axis {letter} must state its stroke");
             }
         }
     }
@@ -203,23 +172,15 @@ fn the_sourced_machine_files_state_a_stroke_on_each_linear_axis() {
         if listed {
             assert!(!linear.is_empty(), "{name}: no linear axis with a travel");
             for axis in &linear {
-                assert!(
-                    axis.stroke.is_some(),
-                    "{name}: axis {} states no stroke",
-                    axis.name
-                );
+                assert!(axis.stroke.is_some(), "{name}: axis {} states no stroke", axis.name);
             }
         }
         if machine.axes.iter().any(|a| a.stroke.is_some()) {
             stating.insert(name);
         }
     }
-    let expected: BTreeSet<String> = STATED
-        .iter()
-        .copied()
-        .chain(STROKE_ONLY.iter().map(|(n, _)| *n))
-        .map(str::to_owned)
-        .collect();
+    let expected: BTreeSet<String> =
+        STATED.iter().copied().chain(STROKE_ONLY.iter().map(|(n, _)| *n)).map(str::to_owned).collect();
     assert_eq!(
         stating, expected,
         "the files that state a stroke differ from STATED / STROKE_ONLY; update the list and \
@@ -233,43 +194,27 @@ fn each_tormach_file_states_its_stroke_or_says_why_it_has_none() {
     for (name, text) in shipped.iter().filter(|(n, _)| n.starts_with("tormach-")) {
         let stated = STATED.contains(&name.as_str());
         let unjudged = NO_SPAN_CHECK.contains(&name.as_str());
-        assert!(
-            stated != unjudged,
-            "{name}: list it in STATED or in NO_SPAN_CHECK, not in both or neither"
-        );
+        assert!(stated != unjudged, "{name}: list it in STATED or in NO_SPAN_CHECK, not in both or neither");
         let machine = parse_mch(text).unwrap_or_else(|e| panic!("{name}: {e}"));
         // `parse_mch` keeps no description; these phrases are only in it.
         assert!(
-            text.contains("\"description\": ")
-                && (text.contains("from Tormach") || text.contains("from the Tormach")),
+            text.contains("\"description\": ") && (text.contains("from Tormach") || text.contains("from the Tormach")),
             "{name}: the description names no Tormach source for the travel"
         );
         if unjudged {
-            assert!(
-                machine.axes.iter().all(|a| a.stroke.is_none()),
-                "{name}: states a stroke that no check reads"
-            );
-            assert!(
-                text.contains("No stroke is stated"),
-                "{name}: the description does not say why no stroke is stated"
-            );
+            assert!(machine.axes.iter().all(|a| a.stroke.is_none()), "{name}: states a stroke that no check reads");
+            assert!(text.contains("No stroke is stated"), "{name}: the description does not say why no stroke is stated");
         }
     }
     for name in NO_SPAN_CHECK {
-        assert!(
-            shipped.iter().any(|(n, _)| n == name),
-            "{name}: listed in NO_SPAN_CHECK but not shipped"
-        );
+        assert!(shipped.iter().any(|(n, _)| n == name), "{name}: listed in NO_SPAN_CHECK but not shipped");
     }
 }
 
 #[test]
 fn each_tormach_stroke_is_its_published_length() {
     let shipped = shipped();
-    for (name, text) in shipped
-        .iter()
-        .filter(|(n, _)| STATED.contains(&n.as_str()) && n.starts_with("tormach-"))
-    {
+    for (name, text) in shipped.iter().filter(|(n, _)| STATED.contains(&n.as_str()) && n.starts_with("tormach-")) {
         let inches = TORMACH_INCHES
             .iter()
             .find(|(n, _)| n == name)
@@ -277,13 +222,8 @@ fn each_tormach_stroke_is_its_published_length() {
             .unwrap_or_else(|| panic!("{name}: no published length in TORMACH_INCHES"));
         let machine = parse_mch(text).unwrap_or_else(|e| panic!("{name}: {e}"));
         for (letter, want_in) in ["X", "Y", "Z"].iter().zip(inches) {
-            let axis = machine
-                .axes
-                .iter()
-                .find(|a| a.name.eq_ignore_ascii_case(letter));
-            let stroke = axis
-                .and_then(|a| a.stroke)
-                .unwrap_or_else(|| panic!("{name}: axis {letter} states no stroke"));
+            let axis = machine.axes.iter().find(|a| a.name.eq_ignore_ascii_case(letter));
+            let stroke = axis.and_then(|a| a.stroke).unwrap_or_else(|| panic!("{name}: axis {letter} states no stroke"));
             assert!(
                 (stroke - want_in * 25.4).abs() < 1e-6,
                 "{name}: axis {letter} stroke {stroke} mm, the published length is {want_in} in"
@@ -291,9 +231,6 @@ fn each_tormach_stroke_is_its_published_length() {
         }
     }
     for (name, _) in TORMACH_INCHES {
-        assert!(
-            STATED.contains(name),
-            "{name}: in TORMACH_INCHES but not in STATED"
-        );
+        assert!(STATED.contains(name), "{name}: in TORMACH_INCHES but not in STATED");
     }
 }

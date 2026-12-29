@@ -50,12 +50,8 @@ fn rev(world: &World, name: &str) -> u64 {
 }
 
 fn from_p(world: &World) -> SetStock {
-    SetStock::new(
-        world,
-        StockShape::FromModel { source: "P".into() },
-        Default::default(),
-    )
-    .expect("stock from P")
+    SetStock::new(world, StockShape::FromModel { source: "P".into() }, Default::default())
+        .expect("stock from P")
 }
 
 #[test]
@@ -64,14 +60,8 @@ fn update_undo_gives_each_setup_its_own_stock_back() {
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("P", block()));
     h.execute(&world, from_p(&world));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("clone into Setup2"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("clone into Setup2"));
     let a = camcraft_app::setup::stock_entity_name(&world, Some("Setup1"));
     let b = camcraft_app::setup::stock_entity_name(&world, Some("Setup2"));
     assert_ne!(a, b, "each setup has its own stock entity");
@@ -79,28 +69,18 @@ fn update_undo_gives_each_setup_its_own_stock_back() {
     // A new model with the same name gives Setup2 a different stock.
     h.execute(&world, DeleteEntity::new(&world, "P").expect("delete P"));
     h.execute(&world, ImportModel::from_mesh("P", plate()));
-    h.execute(
-        &world,
-        ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"),
-    );
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"));
     h.execute(&world, from_p(&world));
     assert_eq!(max_x(&world, &a), 26.0, "Setup1 holds the block");
     assert_eq!(max_x(&world, &b), 15.0, "Setup2 holds the plate");
     let (rev_a, rev_b) = (rev(&world, &a), rev(&world, &b));
 
-    h.execute(
-        &world,
-        UpdateModel::new(&world, "P", update()).expect("update P"),
-    );
+    h.execute(&world, UpdateModel::new(&world, "P", update()).expect("update P"));
     assert_eq!(max_x(&world, &a), 40.0, "the update reaches each copy");
     assert_eq!(max_x(&world, &b), 40.0, "the update reaches each copy");
 
     assert!(h.undo(&world), "undo the update");
-    assert_eq!(
-        max_x(&world, &a),
-        26.0,
-        "Setup1 gets its block back, not the plate"
-    );
+    assert_eq!(max_x(&world, &a), 26.0, "Setup1 gets its block back, not the plate");
     assert_eq!(max_x(&world, &b), 15.0, "Setup2 gets its plate back");
     assert_eq!(rev(&world, &a), rev_a, "Setup1's stock revision is back");
     assert_eq!(rev(&world, &b), rev_b, "Setup2's stock revision is back");

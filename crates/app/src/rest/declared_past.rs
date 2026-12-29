@@ -21,9 +21,9 @@
 
 use flecs_ecs::prelude::World;
 
+use super::copies::{V, shifts};
 use super::across::{self, Chain};
 use super::ahead::Ahead;
-use super::copies::{V, shifts};
 use super::declared_over::cut_by;
 use crate::geometry::{Point3, Triangle, transform_point};
 use crate::pick::winding::closed_bodies;
@@ -68,26 +68,14 @@ impl DeclaredPast {
     ///
     /// # Errors
     /// A stock with no geometry.
-    pub(super) fn of(
-        world: &World,
-        chain: &Chain,
-        setup: Option<&str>,
-        copies: &[V],
-    ) -> Result<Option<Self>, String> {
-        if !can_leave_gaps(world, chain, setup)
-            && (copies.is_empty() || !is_wider(world, chain, setup))
-        {
+    pub(super) fn of(world: &World, chain: &Chain, setup: Option<&str>, copies: &[V]) -> Result<Option<Self>, String> {
+        if !can_leave_gaps(world, chain, setup) && (copies.is_empty() || !is_wider(world, chain, setup)) {
             return Ok(None);
         }
         let origin = crate::setup::effective(world, chain.origin());
         let carried = turned_facets(world, chain, origin.as_deref())?;
         let declared = stock_facets(world, setup)?;
-        Ok(Some(Self {
-            bodies: closed_bodies(&declared, CLOSE_TOL),
-            declared,
-            carried,
-            copies: copies.to_vec(),
-        }))
+        Ok(Some(Self { bodies: closed_bodies(&declared, CLOSE_TOL), declared, carried, copies: copies.to_vec() }))
     }
 
     /// Is there declared material that the carried stock does not have, on the lattice of `dex`?
@@ -104,21 +92,9 @@ impl DeclaredPast {
         for c in &self.copies {
             camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
             let to = |p: Point3| Point3::new(p.x - c[0], p.y - c[1], p.z - c[2]);
-            let seen = |f: &[Triangle]| {
-                f.iter()
-                    .map(|f| Triangle::new(to(f.a), to(f.b), to(f.c)))
-                    .collect::<Vec<_>>()
-            };
-            let bodies = self
-                .bodies
-                .as_ref()
-                .map(|b| b.iter().map(|b| seen(b)).collect::<Vec<_>>());
-            let here = DeclaredGaps::of(
-                dex,
-                &seen(&self.declared),
-                bodies.as_deref(),
-                &seen(&self.carried),
-            )?;
+            let seen = |f: &[Triangle]| f.iter().map(|f| Triangle::new(to(f.a), to(f.b), to(f.c))).collect::<Vec<_>>();
+            let bodies = self.bodies.as_ref().map(|b| b.iter().map(|b| seen(b)).collect::<Vec<_>>());
+            let here = DeclaredGaps::of(dex, &seen(&self.declared), bodies.as_deref(), &seen(&self.carried))?;
             all = match (all, here) {
                 (Some(all), Some(here)) => Some(all.and(&here)?),
                 (all, here) => all.or(here),
@@ -147,31 +123,20 @@ pub(super) fn can_leave_gaps(world: &World, chain: &Chain, setup: Option<&str>) 
     chain.crosses()
         && crate::setup_stock::has_declared_stock(world, setup)
         && (goes_under(world, chain, setup)
-            || !(chain
-                .segments
-                .iter()
-                .all(|s| !matches!(s.turn, Some(CarryTurn::Tilted(_))))
-                && is_square_box(world, chain.origin())))
+            || !(chain.segments.iter().all(|s| !matches!(s.turn, Some(CarryTurn::Tilted(_)))) && is_square_box(world, chain.origin())))
         && !is_bar_in_bar(world, chain, setup)
 }
 
 /// Does the declared block of `setup` go under the uncut carried block? A
 /// bottom that cannot be read is a yes: the grid law then reads the two stocks.
 fn goes_under(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
-    let bounds = (
-        crate::model::stock_world_aabb_for(world, setup),
-        across::carried_block(world, chain),
-    );
+    let bounds = (crate::model::stock_world_aabb_for(world, setup), across::carried_block(world, chain));
     !matches!(bounds, (Some(declared), Ok(Some((lo, _)))) if declared.min.z >= lo.z - BOTTOM_TOL)
 }
 
 /// `p` of the origin setup of `chain`, in the consumer's frame.
 fn turned(chain: &Chain, p: Point3) -> Point3 {
-    chain
-        .segments
-        .iter()
-        .filter_map(|s| s.turn.as_ref())
-        .fold(p, |p, t| t.apply(p))
+    chain.segments.iter().filter_map(|s| s.turn.as_ref()).fold(p, |p, t| t.apply(p))
 }
 
 /// Is the declared stock of `setup` a bar inside the carried bar, on one axis?
@@ -181,8 +146,7 @@ fn is_bar_in_bar(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
     // The two ends of the axis, and the radius.
     let bar = |setup: Option<&str>| {
         let e = crate::setup::stock_entity(world, setup)?;
-        let Some(StockShape::Cylinder { diameter, height }) = crate::model::stock_def_of(world, &e)
-        else {
+        let Some(StockShape::Cylinder { diameter, height }) = crate::model::stock_def_of(world, &e) else {
             return None;
         };
         let at = crate::model::transform_of(world, &e).unwrap_or_default();
@@ -190,8 +154,7 @@ fn is_bar_in_bar(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
         Some((end(0.0), end(height), diameter * 0.5))
     };
     let origin = crate::setup::effective(world, chain.origin());
-    let (Some((a, b, carried_r)), Some((p, q, declared_r))) = (bar(origin.as_deref()), bar(setup))
-    else {
+    let (Some((a, b, carried_r)), Some((p, q, declared_r))) = (bar(origin.as_deref()), bar(setup)) else {
         return false;
     };
     let (a, b) = (turned(chain, a), turned(chain, b));
@@ -211,12 +174,8 @@ fn is_bar_in_bar(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
 /// then the volume of its bounds.
 fn is_square_box(world: &World, setup: Option<&str>) -> bool {
     let origin = crate::setup::effective(world, setup);
-    let shape = crate::setup::stock_entity(world, origin.as_deref())
-        .and_then(|e| crate::model::stock_def_of(world, &e));
-    let (Some(StockShape::Box { dx, dy, dz }), Some(b)) = (
-        shape,
-        crate::model::stock_world_aabb_for(world, origin.as_deref()),
-    ) else {
+    let shape = crate::setup::stock_entity(world, origin.as_deref()).and_then(|e| crate::model::stock_def_of(world, &e));
+    let (Some(StockShape::Box { dx, dy, dz }), Some(b)) = (shape, crate::model::stock_world_aabb_for(world, origin.as_deref())) else {
         return false;
     };
     let bounds = (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
@@ -228,10 +187,7 @@ fn is_wider(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
     if !chain.crosses() || !crate::setup_stock::has_declared_stock(world, setup) {
         return false;
     }
-    let bounds = (
-        crate::model::stock_world_aabb_for(world, setup),
-        across::carried_block(world, chain),
-    );
+    let bounds = (crate::model::stock_world_aabb_for(world, setup), across::carried_block(world, chain));
     !matches!(bounds, (Some(d), Ok(Some((lo, hi)))) if d.min.x >= lo.x - BAR_TOL && d.min.y >= lo.y - BAR_TOL && d.max.x <= hi.x + BAR_TOL && d.max.y <= hi.y + BAR_TOL)
 }
 
@@ -242,20 +198,13 @@ fn is_wider(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
 ///
 /// # Errors
 /// A refused carry, or a stock with no geometry.
-pub(crate) fn carried_solids(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-) -> Result<Option<CarriedSolids>, String> {
+pub(crate) fn carried_solids(world: &World, name: &str, setup: Option<&str>) -> Result<Option<CarriedSolids>, String> {
     let chain = across::chain_of(world, name, setup, false)?;
     if !chain.crosses() {
         return Ok(None);
     }
     let origin = crate::setup::effective(world, chain.origin());
-    let mut out = vec![(
-        origin.clone(),
-        turned_facets(world, &chain, origin.as_deref())?,
-    )];
+    let mut out = vec![(origin.clone(), turned_facets(world, &chain, origin.as_deref())?)];
     if crate::setup_stock::has_declared_stock(world, setup) {
         out.push((setup.map(str::to_owned), stock_facets(world, setup)?));
     }
@@ -266,11 +215,7 @@ pub(crate) fn carried_solids(
 pub(crate) type CarriedSolids = Vec<(Option<String>, Vec<Triangle>)>;
 
 /// The uncut stock of `origin`, the first setup of `chain`, in the consumer's frame.
-pub(super) fn turned_facets(
-    world: &World,
-    chain: &Chain,
-    origin: Option<&str>,
-) -> Result<Vec<Triangle>, String> {
+pub(super) fn turned_facets(world: &World, chain: &Chain, origin: Option<&str>) -> Result<Vec<Triangle>, String> {
     Ok(stock_facets(world, origin)?
         .iter()
         .map(|f| Triangle::new(turned(chain, f.a), turned(chain, f.b), turned(chain, f.c)))
@@ -280,12 +225,7 @@ pub(super) fn turned_facets(
 fn stock_facets(world: &World, setup: Option<&str>) -> Result<Vec<Triangle>, String> {
     crate::setup::stock_entity(world, setup)
         .and_then(|e| crate::model::world_facets(world, &e))
-        .ok_or_else(|| {
-            format!(
-                "the stock of setup '{}' has no geometry",
-                setup.unwrap_or_default()
-            )
-        })
+        .ok_or_else(|| format!("the stock of setup '{}' has no geometry", setup.unwrap_or_default()))
 }
 
 /// For the note on the path of `name`: does its setup declare material in an
@@ -293,11 +233,7 @@ fn stock_facets(world: &World, setup: Option<&str>) -> Result<Vec<Triangle>, Str
 ///
 /// # Errors
 /// A refused carry, or a stock that cannot be read.
-pub(crate) fn declared_gaps(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-) -> Result<Past, String> {
+pub(crate) fn declared_gaps(world: &World, name: &str, setup: Option<&str>) -> Result<Past, String> {
     let chain = across::chain_of(world, name, setup, false)?;
     match DeclaredPast::of(world, &chain, setup, &shifts(world, name))? {
         Some(past) => read_past(&past.declared, past.bodies.as_deref(), &past.carried),
@@ -310,17 +246,8 @@ pub(crate) fn declared_gaps(
 ///
 /// # Errors
 /// A stock that cannot be read.
-pub(crate) fn gaps_between(
-    dex: &Dexel,
-    solid: &[Triangle],
-    other: &[Triangle],
-) -> Result<Option<DeclaredGaps>, String> {
-    DeclaredGaps::of(
-        dex,
-        solid,
-        closed_bodies(solid, CLOSE_TOL).as_deref(),
-        other,
-    )
+pub(crate) fn gaps_between(dex: &Dexel, solid: &[Triangle], other: &[Triangle]) -> Result<Option<DeclaredGaps>, String> {
+    DeclaredGaps::of(dex, solid, closed_bodies(solid, CLOSE_TOL).as_deref(), other)
 }
 
 /// [`gaps_between`], and each column that any part of `solid` past `shell` touches (#9331). The two readings take one shape: the
@@ -328,23 +255,13 @@ pub(crate) fn gaps_between(
 ///
 /// # Errors
 /// A stock that cannot be read, or the error of `go`.
-pub(crate) fn gaps_touched(
-    dex: &Dexel,
-    solid: &[Triangle],
-    (other, shell): (&[Triangle], &[Triangle]),
-    go: impl Fn() -> Result<(), String>,
-) -> Result<Option<DeclaredGaps>, String> {
+pub(crate) fn gaps_touched(dex: &Dexel, solid: &[Triangle], (other, shell): (&[Triangle], &[Triangle]), go: impl Fn() -> Result<(), String>) -> Result<Option<DeclaredGaps>, String> {
     let bodies = closed_bodies(solid, CLOSE_TOL);
     let middle = DeclaredGaps::of(dex, solid, bodies.as_deref(), other)?;
-    Ok(
-        match (
-            middle,
-            DeclaredGaps::touched(dex, solid, bodies.is_some(), shell, go)?,
-        ) {
-            (Some(middle), Some(touched)) => Some(middle.and(&touched)?),
-            (middle, touched) => middle.or(touched),
-        },
-    )
+    Ok(match (middle, DeclaredGaps::touched(dex, solid, bodies.is_some(), shell, go)?) {
+        (Some(middle), Some(touched)) => Some(middle.and(&touched)?),
+        (middle, touched) => middle.or(touched),
+    })
 }
 
 /// Does `declared` stand over the empty part or over the top of `carried`, go
@@ -353,23 +270,14 @@ pub(crate) fn gaps_touched(
 /// # Errors
 /// A stock that cannot be read.
 pub(crate) fn stands_past(declared: &[Triangle], carried: &[Triangle]) -> Result<Past, String> {
-    read_past(
-        declared,
-        closed_bodies(declared, CLOSE_TOL).as_deref(),
-        carried,
-    )
+    read_past(declared, closed_bodies(declared, CLOSE_TOL).as_deref(), carried)
 }
 
-fn read_past(
-    declared: &[Triangle],
-    bodies: Option<&[Vec<Triangle>]>,
-    carried: &[Triangle],
-) -> Result<Past, String> {
+fn read_past(declared: &[Triangle], bodies: Option<&[Vec<Triangle>]>, carried: &[Triangle]) -> Result<Past, String> {
     let points = declared.iter().flat_map(|f| [f.a, f.b, f.c]);
     let b = crate::setup_align::bounds(points).ok_or("the declared stock has no geometry")?;
     let cell = (b.max.x - b.min.x).max(b.max.y - b.min.y) / READ_COLUMNS;
-    let grid = Dexel::block(b.min.x, b.min.y, b.max.x, b.max.y, b.max.z, cell)
-        .map_err(|e| e.to_string())?;
+    let grid = Dexel::block(b.min.x, b.min.y, b.max.x, b.max.y, b.max.z, cell).map_err(|e| e.to_string())?;
     Ok(match DeclaredGaps::of(&grid, declared, bodies, carried)? {
         None => Past::Nothing,
         Some(_) if bodies.is_none() => Past::OuterBox,

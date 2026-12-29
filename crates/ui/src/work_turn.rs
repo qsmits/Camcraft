@@ -38,12 +38,7 @@ impl TurnView {
             bits[i + 1] = v.to_bits();
         }
         bits[7] = angle.to_bits();
-        TurnView {
-            origin,
-            dir,
-            angle,
-            bits,
-        }
+        TurnView { origin, dir, angle, bits }
     }
 }
 
@@ -64,9 +59,7 @@ pub(crate) fn play_view(state: &State) -> Option<TurnView> {
         return None;
     }
     match camcraft_app::sim_machine_view::play_turn(sc, sim.t)? {
-        camcraft_app::sim_machine_view::PlayTurn::Turned { work: w, angle } => {
-            Some(TurnView::key(w.origin, w.dir, angle))
-        }
+        camcraft_app::sim_machine_view::PlayTurn::Turned { work: w, angle } => Some(TurnView::key(w.origin, w.dir, angle)),
         camcraft_app::sim_machine_view::PlayTurn::Unreachable => None,
     }
 }
@@ -101,17 +94,9 @@ pub(crate) fn turn_pick_outline(
     polylines: &mut [crate::pick_highlight::WorldPolyline],
     points: &mut [[f64; 3]],
 ) {
-    let Some(v) = view.filter(|_| pick_turns(state, name)) else {
-        return;
-    };
-    let turn = |p: &mut [f64; 3]| {
-        *p = camcraft_app::sim_machine_view::turn_point(v.origin, v.dir, *p, v.angle)
-    };
-    polylines
-        .iter_mut()
-        .flat_map(|l| l.pts.iter_mut())
-        .chain(points.iter_mut())
-        .for_each(turn);
+    let Some(v) = view.filter(|_| pick_turns(state, name)) else { return };
+    let turn = |p: &mut [f64; 3]| *p = camcraft_app::sim_machine_view::turn_point(v.origin, v.dir, *p, v.angle);
+    polylines.iter_mut().flat_map(|l| l.pts.iter_mut()).chain(points.iter_mut()).for_each(turn);
 }
 
 /// The work-side vertices turned in place. `view: None` (no playhead

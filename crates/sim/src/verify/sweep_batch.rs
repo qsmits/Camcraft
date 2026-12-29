@@ -14,9 +14,7 @@ pub(super) struct ReachMemo {
 
 impl ReachMemo {
     pub(super) fn new() -> Self {
-        Self {
-            map: std::collections::HashMap::new(),
-        }
+        Self { map: std::collections::HashMap::new() }
     }
 }
 
@@ -67,15 +65,7 @@ pub(super) fn fold_sweep_samples(
             continue;
         }
         if let Some(part) = cells_hit(
-            cells,
-            i + 1,
-            r,
-            gouge_tol,
-            samples,
-            &mut reach.map,
-            in_stock,
-            surface,
-            part_at,
+            cells, i + 1, r, gouge_tol, samples, &mut reach.map, in_stock, surface, part_at,
         ) && let Some(slot) = hit.get_mut(i)
         {
             *slot = Some(slot.unwrap_or(false) || part);

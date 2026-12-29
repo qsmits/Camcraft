@@ -16,7 +16,7 @@
 //! Gate map (M4.4): covers camcraft_sim::stock_sim::field_cut and the
 //! half-plane kernels of camcraft_sim::stock_sim::field_solid.
 
-use camcraft_sim::cl::{ArcMove, Move, MoveKind, arc_chords};
+use camcraft_sim::cl::{arc_chords, ArcMove, Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
 use camcraft_sim::geometry::{Point3, Triangle};
 use camcraft_sim::stock_sim::{SdfField, SdfTool, StockError};
@@ -46,10 +46,7 @@ fn seg3(q: Point3, a: Point3, b: Point3) -> f64 {
     } else {
         0.0
     };
-    (subv(q, addv(a, scale(d, t))))
-        .iter()
-        .fold(0.0, |s, &x| s + x * x)
-        .sqrt()
+    (subv(q, addv(a, scale(d, t)))).iter().fold(0.0, |s, &x| s + x * x).sqrt()
 }
 fn seg2(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
     let (dx, dy) = (bx - ax, by - ay);
@@ -64,18 +61,9 @@ fn seg2(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
 
 /// The closed box `[lo, hi]^3`: 12 facets (the stock_sdf fixture).
 fn box_mesh(lo: f64, hi: f64) -> Vec<Triangle> {
-    let v = |i: usize| {
-        p(
-            [lo, hi][i & 1],
-            [lo, hi][(i >> 1) & 1],
-            [lo, hi][(i >> 2) & 1],
-        )
-    };
+    let v = |i: usize| p([lo, hi][i & 1], [lo, hi][(i >> 1) & 1], [lo, hi][(i >> 2) & 1]);
     let quad = |a: usize, b: usize, c: usize, d: usize| {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
+        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
     };
     let mut t = Vec::with_capacity(12);
     for q in [
@@ -101,11 +89,7 @@ fn mv(kind: MoveKind, from: Point3, to: Point3, axis: Option<V3>) -> Move {
         kind,
         from,
         to,
-        feed: if kind == MoveKind::Rapid {
-            None
-        } else {
-            Some(500.0)
-        },
+        feed: if kind == MoveKind::Rapid { None } else { Some(500.0) },
         arc: None,
         axis,
     }
@@ -153,10 +137,7 @@ fn check(
         }
         let want = (*b).max((-d).min(cap));
         let got = f.distance(*q);
-        assert!(
-            (got - want).abs() <= tol,
-            "{label}: at {q:?} field {got}, law {want} (before {b}, phi {d})"
-        );
+        assert!((got - want).abs() <= tol, "{label}: at {q:?} field {got}, law {want} (before {b}, phi {d})");
         if got != *b {
             moved += 1;
         }
@@ -242,10 +223,7 @@ fn the_flat_sweep_says_cylinder_not_column() {
     // (8.5) but below the box lid is untouched material for the
     // field, and would read air in the dexel's column.
     let high = p(0.5, 5.5, 8.8);
-    assert!(
-        f.distance(high) < 0.0,
-        "over the flank the field keeps its material"
-    );
+    assert!(f.distance(high) < 0.0, "over the flank the field keeps its material");
 }
 
 #[test]
@@ -272,12 +250,7 @@ fn tilted_poses_ride_their_stated_axis() {
     let ax = [s, 0.0, s];
     let mut f = field();
     let m1 = mv(MoveKind::Feed, p(5.0, 5.0, 6.0), p(5.0, 5.0, 6.5), Some(ax));
-    let m2 = mv(
-        MoveKind::Plunge,
-        p(5.0, 5.0, 9.0),
-        p(5.0, 5.0, 9.0),
-        Some(ax),
-    );
+    let m2 = mv(MoveKind::Plunge, p(5.0, 5.0, 9.0), p(5.0, 5.0, 9.0), Some(ax));
     let t1 = SdfTool::Taper { r: 2.0, cot: 1.0 };
     let t2 = SdfTool::Ball { r: 1.0 };
     let bc = addv(m2.from, scale(ax, 1.0)); // the lifted center
@@ -304,15 +277,7 @@ fn rapids_touch_nothing() {
     let pts = centers();
     let before: Vec<f64> = pts.iter().map(|q| f.distance(*q)).collect();
     let m = mv(MoveKind::Rapid, p(5.0, 5.0, 12.0), p(5.0, 5.0, 2.0), None);
-    f.subtract(
-        &m,
-        &SdfTool::Flat {
-            r: 3.0,
-            flank: 10.0,
-        },
-        0.01,
-    )
-    .unwrap();
+    f.subtract(&m, &SdfTool::Flat { r: 3.0, flank: 10.0 }, 0.01).unwrap();
     for (q, b) in pts.iter().zip(&before) {
         assert_eq!(f.distance(*q), *b, "a rapid moved material at {q:?}");
     }
@@ -333,11 +298,7 @@ fn the_order_of_moves_changes_nothing() {
     f2.subtract(&b, &tb, 0.01).unwrap();
     f2.subtract(&a, &ta, 0.01).unwrap();
     for q in centers() {
-        assert_eq!(
-            f1.distance(q),
-            f2.distance(q),
-            "order changed the answer at {q:?}"
-        );
+        assert_eq!(f1.distance(q), f2.distance(q), "order changed the answer at {q:?}");
     }
 }
 
@@ -360,15 +321,7 @@ fn a_huge_claim_clamps_at_the_cap() {
     // know a depth past the band.
     let mut f = field();
     let m = feed_mv(p(-5.0, -5.0, -25.0), p(-5.0, -5.0, -25.0));
-    f.subtract(
-        &m,
-        &SdfTool::Flat {
-            r: 20.0,
-            flank: 40.0,
-        },
-        0.01,
-    )
-    .unwrap();
+    f.subtract(&m, &SdfTool::Flat { r: 20.0, flank: 40.0 }, 0.01).unwrap();
     let cap = f.cap();
     assert_eq!(f.distance(p(5.5, 5.5, 5.5)), cap);
     assert_eq!(f.distance(p(9.5, 0.5, 9.5)), cap);
@@ -383,10 +336,7 @@ fn an_arcs_sweep_rides_its_chords_within_tolerance() {
     let mut m = feed_mv(p(5.0, 3.0, 5.0), p(7.0, 5.0, 5.0));
     m.arc = Some(arc);
     let t = SdfTool::Ball { r: 1.0 };
-    let (chords, pts) = (
-        arc_chords(Point2::new(5.0, 3.0), Point2::new(7.0, 5.0), arc, 0.01),
-        centers(),
-    );
+    let (chords, pts) = (arc_chords(Point2::new(5.0, 3.0), Point2::new(7.0, 5.0), arc, 0.01), centers());
     assert!(chords.len() > 3, "a 0.01-tolerance quarter must chord up");
     let before: Vec<f64> = pts.iter().map(|q| f.distance(*q)).collect();
     f.subtract(&m, &t, 0.01).unwrap();
@@ -403,11 +353,7 @@ fn an_arcs_sweep_rides_its_chords_within_tolerance() {
             continue; // the chords' window vs the arc's, near the cap
         }
         let want = (*b).max((-phi).min(f.cap()));
-        assert!(
-            (f.distance(*q) - want).abs() <= 0.05,
-            "arc at {q:?}: field {} vs arc-law {want}",
-            f.distance(*q)
-        );
+        assert!((f.distance(*q) - want).abs() <= 0.05, "arc at {q:?}: field {} vs arc-law {want}", f.distance(*q));
     }
 }
 
@@ -434,42 +380,15 @@ fn nonsense_inputs_refuse_by_name() {
     let m = feed_mv(p(5.0, 5.0, 6.0), p(5.0, 5.0, 9.0));
     assert!(s(&refuse(&m, &SdfTool::Ball { r: 0.0 })).contains("radius"));
     assert!(s(&refuse(&m, &SdfTool::Ball { r: f64::NAN })).contains("radius"));
-    assert!(
-        s(&refuse(
-            &m,
-            &SdfTool::Flat {
-                r: -1.0,
-                flank: 5.0
-            }
-        ))
-        .contains("radius")
-    );
-    assert!(
-        s(&refuse(
-            &m,
-            &SdfTool::Flat {
-                r: 1.0,
-                flank: f64::INFINITY
-            }
-        ))
-        .contains("flank")
-    );
+    assert!(s(&refuse(&m, &SdfTool::Flat { r: -1.0, flank: 5.0 })).contains("radius"));
+    assert!(s(&refuse(&m, &SdfTool::Flat { r: 1.0, flank: f64::INFINITY })).contains("flank"));
     assert!(s(&refuse(&m, &SdfTool::Taper { r: 1.0, cot: 0.0 })).contains("slope"));
     let mut f = field();
     assert!(s(&f.subtract(&m, &SdfTool::Ball { r: 1.0 }, -1.0).unwrap_err()).contains("tolerance"));
-    assert!(
-        s(&f.subtract(&m, &SdfTool::Ball { r: 1.0 }, f64::NAN)
-            .unwrap_err())
-        .contains("tolerance")
-    );
+    assert!(s(&f.subtract(&m, &SdfTool::Ball { r: 1.0 }, f64::NAN).unwrap_err()).contains("tolerance"));
     let bad = feed_mv(p(f64::NAN, 5.0, 6.0), p(5.0, 5.0, 9.0));
     assert!(s(&refuse(&bad, &SdfTool::Ball { r: 1.0 })).contains("non-finite"));
-    let bad_rapid = mv(
-        MoveKind::Rapid,
-        p(f64::INFINITY, 0.0, 0.0),
-        p(1.0, 1.0, 1.0),
-        None,
-    );
+    let bad_rapid = mv(MoveKind::Rapid, p(f64::INFINITY, 0.0, 0.0), p(1.0, 1.0, 1.0), None);
     assert!(s(&refuse(&bad_rapid, &SdfTool::Ball { r: 1.0 })).contains("non-finite"));
     let zero_ax = mv(MoveKind::Feed, m.from, m.to, Some([0.0, 0.0, 0.0]));
     assert!(s(&refuse(&zero_ax, &SdfTool::Ball { r: 1.0 })).contains("axis"));
@@ -487,14 +406,7 @@ fn an_unpayable_window_refuses_and_writes_nothing() {
     let pts: Vec<Point3> = vec![p(5.0, 5.0, 5.0), p(0.5, 5.5, 9.5), p(9.5, 0.5, 0.5)];
     let before: Vec<f64> = pts.iter().map(|q| f.distance(*q)).collect();
     let m = feed_mv(p(0.0, 0.0, 5.0), p(10.0, 10.0, 5.0));
-    let e = match f.subtract(
-        &m,
-        &SdfTool::Flat {
-            r: 5.0,
-            flank: 10.0,
-        },
-        0.01,
-    ) {
+    let e = match f.subtract(&m, &SdfTool::Flat { r: 5.0, flank: 10.0 }, 0.01) {
         Ok(()) => panic!("a ~10M-cell window at cell 0.05 must refuse, not chew"),
         Err(e) => e,
     };

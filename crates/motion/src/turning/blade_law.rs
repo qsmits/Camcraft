@@ -5,20 +5,14 @@ use crate::geometry::Triangle;
 use crate::verify::Warning;
 
 use super::profile;
-use super::revolve::{BandMove, Floor, judge};
+use super::revolve::{judge, BandMove, Floor};
 
 /// The full blade judgment over a generated path: the warnings this
 /// path deserves, in the vocabulary the verifier already speaks.
 /// A model this cannot even frame reports as a gouge at the first
 /// cut - a judge that cannot measure never reports silence (the
 /// law (b) precedent the envelope scan keeps too).
-pub fn blade_warnings(
-    facets: &[Triangle],
-    path: &Toolpath,
-    width: f64,
-    tol: f64,
-    leave: f64,
-) -> Vec<Warning> {
+pub fn blade_warnings(facets: &[Triangle], path: &Toolpath, width: f64, tol: f64, leave: f64) -> Vec<Warning> {
     blade_warnings_excess(facets, path, width, tol, leave, 0.0)
 }
 
@@ -97,11 +91,7 @@ pub struct BladeLeg<'a> {
 /// the verdict says who left the steel. A model this cannot frame,
 /// or a blade without a width, reports as a gouge at move 0 - a
 /// judge that cannot measure never reports silence.
-pub fn blade_program_warnings(
-    facets: &[Triangle],
-    legs: &[BladeLeg<'_>],
-    tol: f64,
-) -> Vec<Warning> {
+pub fn blade_program_warnings(facets: &[Triangle], legs: &[BladeLeg<'_>], tol: f64) -> Vec<Warning> {
     blade_program_warnings_excess(facets, legs, tol, 0.0)
 }
 

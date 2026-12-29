@@ -29,13 +29,9 @@ impl Listener {
     /// `WouldBlock` when no client waits, else the OS error.
     pub fn accept(&self) -> std::io::Result<(Stream, String)> {
         match self {
-            Listener::Tcp(l) => l
-                .accept()
-                .map(|(s, peer)| (Stream::Tcp(s), peer.to_string())),
+            Listener::Tcp(l) => l.accept().map(|(s, peer)| (Stream::Tcp(s), peer.to_string())),
             #[cfg(unix)]
-            Listener::Unix(l) => l
-                .accept()
-                .map(|(s, _)| (Stream::Unix(s), "local socket".to_owned())),
+            Listener::Unix(l) => l.accept().map(|(s, _)| (Stream::Unix(s), "local socket".to_owned())),
         }
     }
 

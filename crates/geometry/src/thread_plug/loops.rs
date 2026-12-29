@@ -7,11 +7,8 @@ use std::collections::{BTreeMap, HashSet};
 
 use super::fill::{self, FaceLoop};
 use super::topo::Topo;
-use super::{
-    PLUG_END_SQUARE_DEG, PLUG_MAX_CHORD_MM, PLUG_MAX_PITCH_MM, PLUG_PLANE_TOL_MM,
-    PLUG_RADIUS_TOL_MM,
-};
-use super::{PlugCause, PlugError, PlugOptions, PlugThread, Plugged, bore_segments};
+use super::{bore_segments, PlugCause, PlugError, PlugOptions, PlugThread, Plugged};
+use super::{PLUG_END_SQUARE_DEG, PLUG_MAX_CHORD_MM, PLUG_MAX_PITCH_MM, PLUG_PLANE_TOL_MM, PLUG_RADIUS_TOL_MM};
 use crate::geometry::{Point3, Triangle};
 
 pub(crate) fn add(p: Point3, q: Point3) -> Point3 {
@@ -50,19 +47,11 @@ impl Thr<'_> {
 }
 
 fn finite(x: f64, what: &'static str, id: u32) -> Result<f64, PlugError> {
-    if x.is_finite() {
-        Ok(x)
-    } else {
-        Err(PlugError::of(id, PlugCause::BadNumber(what)))
-    }
+    if x.is_finite() { Ok(x) } else { Err(PlugError::of(id, PlugCause::BadNumber(what))) }
 }
 
 /// Check each thread of the sorted set; refuse the first bad one.
-pub(crate) fn validate<'a>(
-    original: &[Triangle],
-    set: &[&'a PlugThread],
-    opts: PlugOptions,
-) -> Result<Vec<Thr<'a>>, PlugError> {
+pub(crate) fn validate<'a>(original: &[Triangle], set: &[&'a PlugThread], opts: PlugOptions) -> Result<Vec<Thr<'a>>, PlugError> {
     if !(opts.chord_mm.is_finite() && opts.chord_mm > 0.0 && opts.chord_mm <= PLUG_MAX_CHORD_MM) {
         return Err(PlugError::all(PlugCause::BadNumber("chord tolerance")));
     }
@@ -76,18 +65,11 @@ pub(crate) fn validate<'a>(
         if !(t.axis_origin.is_finite() && t.axis_dir.is_finite()) {
             return Err(PlugError::of(id, PlugCause::BadNumber("axis")));
         }
-        let d =
-            unit(t.axis_dir).ok_or(PlugError::of(id, PlugCause::BadNumber("axis direction")))?;
+        let d = unit(t.axis_dir).ok_or(PlugError::of(id, PlugCause::BadNumber("axis direction")))?;
         let (bottom, top) = (finite(t.bottom, "bottom", id)?, finite(t.top, "top", id)?);
-        let (rc, rr) = (
-            finite(t.crest_radius, "crest radius", id)?,
-            finite(t.root_radius, "root radius", id)?,
-        );
+        let (rc, rr) = (finite(t.crest_radius, "crest radius", id)?, finite(t.root_radius, "root radius", id)?);
         let p = finite(t.pitch, "pitch", id)?;
-        let (wr, wc) = (
-            finite(t.root_width, "root width", id)?,
-            finite(t.crest_width, "crest width", id)?,
-        );
+        let (wr, wc) = (finite(t.root_width, "root width", id)?, finite(t.crest_width, "crest width", id)?);
         let rb = finite(t.bore_radius, "bore radius", id)?;
         if top <= bottom {
             return Err(PlugError::of(id, PlugCause::BadNumber("extent")));
@@ -130,42 +112,22 @@ pub(crate) fn validate<'a>(
         } else {
             Point3::new(0.0, 0.0, 1.0)
         };
-        let u =
-            unit(d.cross(seed)).ok_or(PlugError::of(id, PlugCause::BadNumber("axis direction")))?;
+        let u = unit(d.cross(seed)).ok_or(PlugError::of(id, PlugCause::BadNumber("axis direction")))?;
         let v = d.cross(u);
-        let segs = bore_segments(rb, opts.chord_mm)
-            .ok_or(PlugError::of(id, PlugCause::BadNumber("bore radius")))?;
+        let segs = bore_segments(rb, opts.chord_mm).ok_or(PlugError::of(id, PlugCause::BadNumber("bore radius")))?;
         let facets = t.thread_facets.iter().copied().collect();
-        out.push(Thr {
-            t,
-            d,
-            u,
-            v,
-            segs,
-            facets,
-        });
+        out.push(Thr { t, d, u, v, segs, facets });
     }
     Ok(out)
 }
 
 /// Build the plugged facets (post-conditions not yet run).
-pub(crate) fn build(
-    original: &[Triangle],
-    topo: &Topo,
-    set: &[Thr<'_>],
-    opts: PlugOptions,
-) -> Result<Plugged, PlugError> {
+pub(crate) fn build(original: &[Triangle], topo: &Topo, set: &[Thr<'_>], opts: PlugOptions) -> Result<Plugged, PlugError> {
     let thread_of = |f: usize| set.iter().position(|t| t.facets.contains(&f));
-    let ends: HashSet<usize> = set
-        .iter()
-        .flat_map(|t| t.t.end_facets.iter().copied())
-        .collect();
+    let ends: HashSet<usize> = set.iter().flat_map(|t| t.t.end_facets.iter().copied()).collect();
     let nb = |f: usize, k: usize| -> Result<usize, PlugError> {
         let t = topo.tris[f];
-        topo.edge
-            .get(&(t[(k + 1) % 3], t[k]))
-            .copied()
-            .ok_or(PlugError::all(PlugCause::InputNotClosed))
+        topo.edge.get(&(t[(k + 1) % 3], t[k])).copied().ok_or(PlugError::all(PlugCause::InputNotClosed))
     };
     // Each thread facet borders only its own thread and its end faces.
     for (i, th) in set.iter().enumerate() {
@@ -205,11 +167,7 @@ pub(crate) fn build(
         members.sort_unstable();
         groups.push(members);
     }
-    let first_user = |f: usize| {
-        set.iter()
-            .find(|t| t.t.end_facets.contains(&f))
-            .map_or(0, |t| t.t.id)
-    };
+    let first_user = |f: usize| set.iter().find(|t| t.t.end_facets.contains(&f)).map_or(0, |t| t.t.id);
     let mut slots: Vec<[Option<(usize, usize)>; 2]> = vec![[None, None]; set.len()];
     let mut faces: Vec<EndFace> = Vec::new();
     for (gi, members) in groups.iter().enumerate() {
@@ -220,11 +178,7 @@ pub(crate) fn build(
             let mut hit: Option<usize> = None;
             let mut other = false;
             for k in 0..lp.len() {
-                let g = topo
-                    .edge
-                    .get(&(lp[(k + 1) % lp.len()], lp[k]))
-                    .copied()
-                    .ok_or(PlugError::of(id, PlugCause::InputNotClosed))?;
+                let g = topo.edge.get(&(lp[(k + 1) % lp.len()], lp[k])).copied().ok_or(PlugError::of(id, PlugCause::InputNotClosed))?;
                 match thread_of(g) {
                     Some(i) if hit.is_none_or(|h| h == i) => hit = Some(i),
                     // Guard, not reachable: two threads on one loop meet at a
@@ -248,8 +202,7 @@ pub(crate) fn build(
                 for &v in &lp {
                     let (s, r) = th.sr(topo.pos[v]);
                     s_sum += s;
-                    ok &= r >= th.t.crest_radius - PLUG_RADIUS_TOL_MM
-                        && r <= th.t.root_radius + PLUG_RADIUS_TOL_MM;
+                    ok &= r >= th.t.crest_radius - PLUG_RADIUS_TOL_MM && r <= th.t.root_radius + PLUG_RADIUS_TOL_MM;
                 }
                 if !ok {
                     return Err(PlugError::of(th.t.id, PlugCause::EndLoopMissing));
@@ -277,13 +230,7 @@ pub(crate) fn build(
             let c = add(th.t.axis_origin, scale(th.d, s));
             for k in 0..th.segs {
                 let a = std::f64::consts::TAU * k as f64 / th.segs as f64;
-                let q = add(
-                    c,
-                    add(
-                        scale(th.u, th.t.bore_radius * a.cos()),
-                        scale(th.v, th.t.bore_radius * a.sin()),
-                    ),
-                );
+                let q = add(c, add(scale(th.u, th.t.bore_radius * a.cos()), scale(th.v, th.t.bore_radius * a.sin())));
                 let q = add(q, scale(th.d, (d0 - n.dot(q)) / n.dot(th.d)));
                 both[end].push(pos.len());
                 pos.push(q);
@@ -306,15 +253,9 @@ pub(crate) fn build(
                 Some(i) => {
                     let end = usize::from(slots[*i][1] == Some((fi, li)));
                     id = set[*i].t.id;
-                    face_loops.push(FaceLoop {
-                        ids: rings[*i][end].clone(),
-                        circle: Some(*i),
-                    });
+                    face_loops.push(FaceLoop { ids: rings[*i][end].clone(), circle: Some(*i) });
                 }
-                None => face_loops.push(FaceLoop {
-                    ids: lp.clone(),
-                    circle: None,
-                }),
+                None => face_loops.push(FaceLoop { ids: lp.clone(), circle: None }),
             }
         }
         for [a, b, c] in fill::fill(&pos, *n, face_loops, set, id, opts.max_face_vertices)? {
@@ -352,11 +293,7 @@ pub(crate) fn build(
         }
     }
     facets.extend(new_facets);
-    Ok(Plugged {
-        facets,
-        map,
-        bores: set.iter().map(|t| (t.t.id, t.segs)).collect(),
-    })
+    Ok(Plugged { facets, map, bores: set.iter().map(|t| (t.t.id, t.segs)).collect() })
 }
 
 /// The unit normal (area weighted, along the facet winding) and offset of
@@ -375,10 +312,7 @@ fn plane(topo: &Topo, members: &[usize]) -> Option<(Point3, f64)> {
         if unit((b - a).cross(c - a)).is_none_or(|m| m.dot(n) < cos) {
             return None;
         }
-        if [a, b, c]
-            .iter()
-            .any(|p| (n.dot(*p) - d0).abs() > PLUG_PLANE_TOL_MM)
-        {
+        if [a, b, c].iter().any(|p| (n.dot(*p) - d0).abs() > PLUG_PLANE_TOL_MM) {
             return None;
         }
     }
@@ -386,23 +320,13 @@ fn plane(topo: &Topo, members: &[usize]) -> Option<(Point3, f64)> {
 }
 
 /// The boundary loops of one end face, each along the facet winding.
-fn boundary_loops(
-    topo: &Topo,
-    members: &[usize],
-    group: &BTreeMap<usize, usize>,
-    gi: usize,
-    id: u32,
-) -> Result<Vec<Vec<usize>>, PlugError> {
+fn boundary_loops(topo: &Topo, members: &[usize], group: &BTreeMap<usize, usize>, gi: usize, id: u32) -> Result<Vec<Vec<usize>>, PlugError> {
     let mut next: BTreeMap<usize, usize> = BTreeMap::new();
     for &f in members {
         let t = topo.tris[f];
         for k in 0..3 {
             let (a, b) = (t[k], t[(k + 1) % 3]);
-            let g = topo
-                .edge
-                .get(&(b, a))
-                .copied()
-                .ok_or(PlugError::of(id, PlugCause::InputNotClosed))?;
+            let g = topo.edge.get(&(b, a)).copied().ok_or(PlugError::of(id, PlugCause::InputNotClosed))?;
             if group.get(&g) != Some(&gi) && next.insert(a, b).is_some() {
                 return Err(PlugError::of(id, PlugCause::PinchVertex));
             }
@@ -424,9 +348,7 @@ fn boundary_loops(
                 return Err(PlugError::of(id, PlugCause::PinchVertex));
             }
             lp.push(v);
-            v = *next
-                .get(&v)
-                .ok_or(PlugError::of(id, PlugCause::FillFailed))?;
+            v = *next.get(&v).ok_or(PlugError::of(id, PlugCause::FillFailed))?;
             if v == start {
                 break;
             }

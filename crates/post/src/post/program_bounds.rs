@@ -8,22 +8,17 @@
 //! sagitta law of the code base. A sheet-cutting control (a waterjet
 //! table) checks the program extent against its travel before it runs.
 
-use super::PostError;
 use super::cnc::{MoveRec, Record};
 use super::js::Script;
+use super::PostError;
 use crate::cl::{Move, MoveKind};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 /// The `cl::Move` that a stream record traverses from `from`.
 fn as_move(from: (f64, f64, f64), m: &MoveRec) -> Move {
-    let mv = Move::new(
-        m.kind,
-        Point3::new(from.0, from.1, from.2),
-        Point3::new(m.x, m.y, m.z),
-        m.feed,
-    );
+    let mv = Move::new(m.kind, Point3::new(from.0, from.1, from.2), Point3::new(m.x, m.y, m.z), m.feed);
     match m.center {
         Some((u, v)) => mv.with_arc_in(Point2::new(u, v), m.ccw, m.plane),
         None => mv,
@@ -48,8 +43,7 @@ pub fn turns_in_cut(records: &[Record]) -> bool {
             Record::Section { begin: false } => turning = false,
             Record::Move(m) if turning => {
                 let abc = m.abc.or(held).unwrap_or_default();
-                let turns =
-                    held.is_some_and(|h| h.iter().zip(abc).any(|(h, a)| (h - a).abs() > STEP));
+                let turns = held.is_some_and(|h| h.iter().zip(abc).any(|(h, a)| (h - a).abs() > STEP));
                 if turns && m.kind != MoveKind::Rapid {
                     return true;
                 }
@@ -105,10 +99,7 @@ pub fn bounds(records: &[Record]) -> Result<Value, PostError> {
             _ => {}
         }
     }
-    Ok(b.map_or(
-        Value::Null,
-        |[x0, x1, y0, y1]| json!({ "minX": x0, "maxX": x1, "minY": y0, "maxY": y1 }),
-    ))
+    Ok(b.map_or(Value::Null, |[x0, x1, y0, y1]| json!({ "minX": x0, "maxX": x1, "minY": y0, "maxY": y1 })))
 }
 
 /// The chord tolerance (mm) when the script asks for linear arcs
@@ -117,9 +108,7 @@ pub fn bounds(records: &[Record]) -> Result<Value, PostError> {
 /// defaults to 0.01 mm; a stated value that is not a positive finite
 /// number is refused by name.
 pub fn linearize_tolerance(s: &mut Script) -> Result<Option<f64>, PostError> {
-    if !super::js::is_true(
-        &s.eval_src("typeof linearizeArcs !== \"undefined\" && linearizeArcs === true")?,
-    ) {
+    if !super::js::is_true(&s.eval_src("typeof linearizeArcs !== \"undefined\" && linearizeArcs === true")?) {
         return Ok(None);
     }
     let stated = !super::js::is_true(&s.eval_src("typeof chordTolerance === \"undefined\"")?);
@@ -138,11 +127,7 @@ pub const DEFAULT_CHORD_TOL: f64 = 0.01;
 
 /// What one move record posts as: under `linearizeArcs` (`tol` stated)
 /// an arc posts as its chords (#1882); any other record posts as itself.
-pub fn pieces(
-    from: (f64, f64, f64),
-    m: &MoveRec,
-    tol: Option<f64>,
-) -> Result<Vec<MoveRec>, PostError> {
+pub fn pieces(from: (f64, f64, f64), m: &MoveRec, tol: Option<f64>) -> Result<Vec<MoveRec>, PostError> {
     match (tol, m.center) {
         (Some(t), Some(_)) => arc_pieces(from, m, t),
         _ => Ok(vec![m.clone()]),
@@ -232,21 +217,11 @@ mod tests {
     #[test]
     fn only_a_feed_that_turns_in_a_simultaneous_section_is_a_turning_cut() {
         let go = |kind, a: f64| match sample_feed() {
-            Record::Move(m) => Record::Move(MoveRec {
-                kind,
-                abc: Some([a, 0.0, 0.0]),
-                ..m
-            }),
+            Record::Move(m) => Record::Move(MoveRec { kind, abc: Some([a, 0.0, 0.0]), ..m }),
             r => r,
         };
         let run = |mode: &str, moves: &[(MoveKind, f64)]| {
-            let mut r = vec![
-                Record::Param {
-                    name: "SectionMode".into(),
-                    value: json!(mode),
-                },
-                Record::Section { begin: true },
-            ];
+            let mut r = vec![Record::Param { name: "SectionMode".into(), value: json!(mode) }, Record::Section { begin: true }];
             r.extend(moves.iter().map(|(k, a)| go(*k, *a)));
             r.push(Record::Section { begin: false });
             turns_in_cut(&r)
@@ -254,43 +229,20 @@ mod tests {
         use MoveKind::{Feed, Rapid};
         let sim = super::super::SectionMode::SIMULTANEOUS_5_AXIS_STR;
         assert!(run(sim, &[(Rapid, 0.0), (Feed, 0.0), (Feed, 1.0)]));
-        assert!(
-            !run(sim, &[(Rapid, 0.0), (Feed, 0.0), (Rapid, 9.0), (Feed, 9.0)]),
-            "it turns between the cuts only"
-        );
+        assert!(!run(sim, &[(Rapid, 0.0), (Feed, 0.0), (Rapid, 9.0), (Feed, 9.0)]), "it turns between the cuts only");
         assert!(!run("3+2 indexed", &[(Rapid, 0.0), (Feed, 1.0)]));
         // A move with no angles holds the pose that stands; it is upright when it is the first.
         let silent = |kind| match sample_feed() {
-            Record::Move(m) => Record::Move(MoveRec {
-                kind,
-                abc: None,
-                ..m
-            }),
+            Record::Move(m) => Record::Move(MoveRec { kind, abc: None, ..m }),
             r => r,
         };
-        let mode = || Record::Param {
-            name: "SectionMode".into(),
-            value: json!(sim),
-        };
-        assert!(!turns_in_cut(&[
-            mode(),
-            go(Rapid, 4.0),
-            silent(Feed),
-            go(Feed, 4.0)
-        ]));
-        assert!(turns_in_cut(&[
-            mode(),
-            go(Rapid, 4.0),
-            silent(Feed),
-            go(Feed, 0.0)
-        ]));
+        let mode = || Record::Param { name: "SectionMode".into(), value: json!(sim) };
+        assert!(!turns_in_cut(&[mode(), go(Rapid, 4.0), silent(Feed), go(Feed, 4.0)]));
+        assert!(turns_in_cut(&[mode(), go(Rapid, 4.0), silent(Feed), go(Feed, 0.0)]));
         assert!(!turns_in_cut(&[mode(), silent(Rapid), go(Feed, 0.0)]));
         assert!(turns_in_cut(&[mode(), silent(Rapid), go(Feed, 4.0)]));
         // Steps under the threshold add up.
-        assert!(run(
-            sim,
-            &[(Rapid, 0.0), (Feed, 0.000_08), (Feed, 0.000_16)]
-        ));
+        assert!(run(sim, &[(Rapid, 0.0), (Feed, 0.000_08), (Feed, 0.000_16)]));
         assert!(!turns_in_cut(&[]));
     }
 
@@ -310,10 +262,7 @@ mod tests {
             let want = format!("stream parameter {param} must be a finite number");
             for value in &bad_values {
                 let recs = vec![
-                    Record::Param {
-                        name: param.into(),
-                        value: value.clone(),
-                    },
+                    Record::Param { name: param.into(), value: value.clone() },
                     sample_feed(),
                 ];
                 let err = bounds(&recs).expect_err("malformed start param must be refused");
@@ -328,30 +277,15 @@ mod tests {
     #[test]
     fn bounds_allows_missing_and_valid_start_params() {
         let missing = bounds(&[sample_feed()]).expect("missing start params default to nominal 0");
-        assert_eq!(
-            missing,
-            json!({ "minX": 0.0, "maxX": 10.0, "minY": 0.0, "maxY": 5.0 })
-        );
+        assert_eq!(missing, json!({ "minX": 0.0, "maxX": 10.0, "minY": 0.0, "maxY": 5.0 }));
 
         let valid = bounds(&[
-            Record::Param {
-                name: "StartX".into(),
-                value: json!(2.0),
-            },
-            Record::Param {
-                name: "StartY".into(),
-                value: json!(1.0),
-            },
-            Record::Param {
-                name: "StartZ".into(),
-                value: json!(30.0),
-            },
+            Record::Param { name: "StartX".into(), value: json!(2.0) },
+            Record::Param { name: "StartY".into(), value: json!(1.0) },
+            Record::Param { name: "StartZ".into(), value: json!(30.0) },
             sample_feed(),
         ])
         .expect("finite start params succeed");
-        assert_eq!(
-            valid,
-            json!({ "minX": 2.0, "maxX": 10.0, "minY": 1.0, "maxY": 5.0 })
-        );
+        assert_eq!(valid, json!({ "minX": 2.0, "maxX": 10.0, "minY": 1.0, "maxY": 5.0 }));
     }
 }

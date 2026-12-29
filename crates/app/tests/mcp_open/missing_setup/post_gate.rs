@@ -32,16 +32,12 @@ fn world(tag: &str) -> (World, PathBuf) {
 fn point(world: &World, setup: &str) {
     let e = model::find_by_name(world, "Finish").expect("the operation");
     let op = model::operation_of(world, &e).expect("an operation");
-    let op = Operation {
-        setup: Some(setup.into()),
-        ..op
-    };
+    let op = Operation { setup: Some(setup.into()), ..op };
     let stamp = operation::op_stamp(world, &op, "Finish");
     e.entity_view(world).set(Operation { stamp, ..op });
 }
 
-const WHY: &str =
-    "Finish: its setup \"Gone\" is not in this document - move the operation to a setup that is";
+const WHY: &str = "Finish: its setup \"Gone\" is not in this document - move the operation to a setup that is";
 
 #[test]
 fn the_post_refuses_an_operation_whose_setup_is_not_in_the_document() {
@@ -58,11 +54,7 @@ fn the_post_refuses_an_operation_whose_setup_is_not_in_the_document() {
     assert_eq!(why, WHY);
     assert!(!nc.exists(), "nothing is written");
     let report = posting::verification_report(&world);
-    let found = report
-        .problems
-        .iter()
-        .position(|p| p == WHY)
-        .unwrap_or_else(|| panic!("{:#?}", report.problems));
+    let found = report.problems.iter().position(|p| p == WHY).unwrap_or_else(|| panic!("{:#?}", report.problems));
     assert_eq!(report.kind_names()[found], Some("missing_setup"));
 }
 
@@ -75,26 +67,15 @@ fn the_refusal_of_a_reference_with_records_is_one_line() {
     wcs.entity_view(&world).add(Wcs);
     point(&world, RECORDS);
     let names = |why: String| {
-        assert!(
-            why.contains("Finish: its setup name \"Gone\\nPARAM SpindleSpeed 12000\\n")
-                && why.contains("has a control character"),
-            "{why}"
-        );
+        assert!(why.contains("Finish: its setup name \"Gone\\nPARAM SpindleSpeed 12000\\n") && why.contains("has a control character"), "{why}");
         assert!(!why.contains('\n'), "one line: {why}");
     };
     names(posting::post_setup(&world, &dir.join("out.nc")).expect_err("the post"));
     names(posting::op_streams(&world).expect_err("the records"));
     let report = posting::verification_report(&world);
-    assert_eq!(
-        report.kind_names()[0],
-        Some("missing_setup"),
-        "{:#?}",
-        report.problems
-    );
+    assert_eq!(report.kind_names()[0], Some("missing_setup"), "{:#?}", report.problems);
     names(report.problems[0].clone());
-    let Err(why) = StagedGeneration::new(&world, "Finish") else {
-        panic!("it staged")
-    };
+    let Err(why) = StagedGeneration::new(&world, "Finish") else { panic!("it staged") };
     names(why.to_string());
 }
 
@@ -106,15 +87,8 @@ fn a_suppressed_operation_with_a_missing_setup_holds_nothing() {
     let op = model::operation_of(&world, &e).expect("an operation");
     let path = model::toolpath_of(&world, &e).expect("its path");
     let copy = model::spawn(&world, "Other");
-    copy.entity_view(&world)
-        .set(Operation {
-            setup: Some("Gone".into()),
-            suppressed: true,
-            ..op
-        })
-        .set(path);
-    posting::post_setup(&world, &dir.join("out.nc"))
-        .expect("the program holds only the whole operation");
+    copy.entity_view(&world).set(Operation { setup: Some("Gone".into()), suppressed: true, ..op }).set(path);
+    posting::post_setup(&world, &dir.join("out.nc")).expect("the program holds only the whole operation");
 }
 
 #[test]
@@ -122,8 +96,6 @@ fn generation_refuses_an_operation_whose_setup_is_not_in_the_document() {
     let (world, _dir) = world("missing-setup-generate");
     GenerateOperation::new(&world, "Finish").expect("the whole document generates");
     point(&world, "Gone");
-    let Err(why) = StagedGeneration::new(&world, "Finish") else {
-        panic!("it staged in the frame of no setup")
-    };
+    let Err(why) = StagedGeneration::new(&world, "Finish") else { panic!("it staged in the frame of no setup") };
     assert!(why.to_string().contains(WHY), "{why}");
 }

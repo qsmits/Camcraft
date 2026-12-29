@@ -14,8 +14,8 @@
 //! only counts: it never changes the output.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
 thread_local! {
     static SINK: RefCell<Option<Arc<Progress>>> = const { RefCell::new(None) };
@@ -96,24 +96,14 @@ impl Progress {
             Some(100)
         } else if announced > 0 {
             // Integer math, clamped: 99 is the most an unfinished job shows.
-            let raw = steps
-                .saturating_mul(100)
-                .checked_div(total)
-                .unwrap_or(0)
-                .min(99);
+            let raw = steps.saturating_mul(100).checked_div(total).unwrap_or(0).min(99);
             let raw = u8::try_from(raw).unwrap_or(99);
             let before = self.shown.fetch_max(raw, Ordering::Relaxed);
             Some(before.max(raw))
         } else {
             None
         };
-        Reading {
-            steps,
-            total,
-            job,
-            percent,
-            complete,
-        }
+        Reading { steps, total, job, percent, complete }
     }
 }
 
@@ -208,11 +198,7 @@ mod tests {
         for _ in 0..10 {
             step();
         }
-        assert_eq!(
-            p.reading().percent,
-            Some(99),
-            "more steps than announced stay below 100"
-        );
+        assert_eq!(p.reading().percent, Some(99), "more steps than announced stay below 100");
         p.complete();
         assert_eq!(p.reading().percent, Some(100));
     }
@@ -236,11 +222,7 @@ mod tests {
         step();
         step();
         let r = p.reading();
-        assert_eq!(
-            (r.steps, r.total, r.job, r.percent),
-            (2, 2, 2, None),
-            "a 2D job never reads nearly done"
-        );
+        assert_eq!((r.steps, r.total, r.job, r.percent), (2, 2, 2, None), "a 2D job never reads nearly done");
         expect(8);
         step();
         let r = p.reading();

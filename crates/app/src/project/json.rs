@@ -34,11 +34,9 @@ pub fn params_from_json(v: &Value) -> Result<OpParams, String> {
     let mut slots = Vec::new();
     super::wcs_migrate::height_slots(v, &mut slots);
     if !slots.is_empty() {
-        return Err(
-            "a work_offset height names no slot - the setup's work offset is the \
+        return Err("a work_offset height names no slot - the setup's work offset is the \
                     one every height reads; pick it on the setup"
-                .into(),
-        );
+            .into());
     }
     // This door creates or edits live parameters, rather than loading a file.
     // A newly supplied tilt uses the current basis; a persisted version in

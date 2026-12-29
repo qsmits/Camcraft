@@ -78,9 +78,7 @@ fn passes(path: &Toolpath, r: f64, hop: f64) -> Vec<Pass> {
 
 fn centroid(c: &[Point3]) -> Point3 {
     let n = c.len().max(1) as f64;
-    let s = c
-        .iter()
-        .fold(Point3::ZERO, |s, q| p3(s.x + q.x, s.y + q.y, s.z + q.z));
+    let s = c.iter().fold(Point3::ZERO, |s, q| p3(s.x + q.x, s.y + q.y, s.z + q.z));
     p3(s.x / n, s.y / n, s.z / n)
 }
 
@@ -118,11 +116,7 @@ fn senses(path: &Toolpath, r: f64, hop: f64) -> Vec<f64> {
 
 fn assert_sense(path: &Toolpath, r: f64, hop: f64, climb: bool, what: &str) {
     let got = senses(path, r, hop);
-    assert!(
-        !got.is_empty(),
-        "{what}: the program cut no pass: {:?}",
-        path.notes
-    );
+    assert!(!got.is_empty(), "{what}: the program cut no pass: {:?}", path.notes);
     for (k, s) in got.iter().enumerate() {
         let ok = if climb { *s > 0.5 } else { *s < -0.5 };
         assert!(
@@ -153,11 +147,7 @@ fn picks(chains: &[Vec<Point3>]) -> Vec<(&'static str, Vec<Vec<Point3>>)> {
         .iter()
         .map(|c| c.iter().rev().copied().collect())
         .collect();
-    vec![
-        ("as picked", fwd),
-        ("order reversed", order),
-        ("chains walked back", walked),
-    ]
+    vec![("as picked", fwd), ("order reversed", order), ("chains walked back", walked)]
 }
 
 #[test]
@@ -169,8 +159,8 @@ fn lift_passes_cut_the_sense_climb_states_for_every_pick_order() {
             let mut q = params(&tool, Some(2.0));
             q.clearance = 20.0;
             q.climb = climb;
-            let path =
-                rotary_flow(&ch, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+            let path = rotary_flow(&ch, &facets, &stated_axis(), &q, &AxisControl::default())
+                .unwrap();
             assert_sense(&path, 3.0, 20.0, climb, &format!("Lift ring band, {how}"));
         }
     }
@@ -187,8 +177,8 @@ fn lift_passes_on_the_helical_groove_cut_the_sense_climb_states() {
         for (how, ch) in picks(&chains) {
             let mut q = params(&tool, Some(0.9));
             q.climb = climb;
-            let path =
-                rotary_flow(&ch, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+            let path = rotary_flow(&ch, &facets, &stated_axis(), &q, &AxisControl::default())
+                .unwrap();
             assert_sense(&path, 1.0, 14.0, climb, &format!("Lift groove, {how}"));
         }
     }
@@ -204,12 +194,10 @@ fn the_continuous_spiral_cuts_the_sense_climb_states_for_every_pick_order() {
             q.clearance = 20.0;
             q.climb = climb;
             q.link_style = RotaryLinkStyle::Spiral;
-            let path =
-                rotary_flow(&ch, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+            let path = rotary_flow(&ch, &facets, &stated_axis(), &q, &AxisControl::default())
+                .unwrap();
             assert!(
-                path.notes
-                    .iter()
-                    .any(|n| n.contains("one continuous spiral")),
+                path.notes.iter().any(|n| n.contains("one continuous spiral")),
                 "Spiral ring band, {how}: not one spiral: {:?}",
                 path.notes
             );
@@ -232,15 +220,11 @@ fn spiral_lap_passes_cut_the_sense_climb_states() {
             q.clearance = 20.0;
             q.climb = climb;
             q.link_style = RotaryLinkStyle::SpiralLap;
-            let path =
-                rotary_flow(&ch, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
+            let path = rotary_flow(&ch, &facets, &stated_axis(), &q, &AxisControl::default())
+                .unwrap();
             no_gouge(&path, &facets, 3.0);
             // One plunge: the ramps carry every pass into the next.
-            let plunges = path
-                .moves
-                .iter()
-                .filter(|m| m.kind == MoveKind::Plunge)
-                .count();
+            let plunges = path.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
             assert_eq!(plunges, 1, "SpiralLap, {how}: {:?}", path.notes);
             let r = 3.0;
             let centers: Vec<Point3> = path

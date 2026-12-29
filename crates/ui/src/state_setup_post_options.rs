@@ -21,8 +21,7 @@ use std::path::{Path, PathBuf};
 
 use camcraft_app::commands::{
     Command, CommandError, PostSettingsEdit, SetPostOptions, SetPostScriptOptions, SetPostSettings,
-    SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions, SetSetupTrunnion,
-    SetSetupWcsFromPivot,
+    SetSetupNoseToAxis, SetSetupPostOptions, SetSetupPostScriptOptions, SetSetupTrunnion, SetSetupWcsFromPivot,
 };
 use camcraft_app::post::options::OptionValue;
 use camcraft_app::posting::job::PostRequest;
@@ -48,26 +47,16 @@ impl State {
     /// `None` - the document's options (no setups, or the only one).
     #[must_use]
     pub fn post_options_target(&self) -> Option<String> {
-        self.post_options_owner()
-            .or_else(|| self.shared_mount_target())
+        self.post_options_owner().or_else(|| self.shared_mount_target())
     }
 
     /// Set the post options in force on the setup [`Self::post_options_target`]
     /// names, else the document's. `done` is the status on success.
-    pub(super) fn route_post_options(
-        &mut self,
-        next: PostOptions,
-        done: &str,
-        refused: &str,
-        scope: ErrorScope,
-    ) {
+    pub(super) fn route_post_options(&mut self, next: PostOptions, done: &str, refused: &str, scope: ErrorScope) {
         let owner = self.post_options_target();
         let executed: Result<(), CommandError> = match &owner {
-            Some(s) => SetSetupPostOptions::new(&self.world, s, Some(next))
-                .map(|c| self.history.execute(&self.world, c)),
-            None => {
-                SetPostOptions::new(&self.world, next).map(|c| self.history.execute(&self.world, c))
-            }
+            Some(s) => SetSetupPostOptions::new(&self.world, s, Some(next)).map(|c| self.history.execute(&self.world, c)),
+            None => SetPostOptions::new(&self.world, next).map(|c| self.history.execute(&self.world, c)),
         };
         match executed {
             Ok(()) => {
@@ -88,9 +77,7 @@ impl State {
         post: &PostRef,
         overrides: BTreeMap<String, OptionValue>,
     ) {
-        let owner = setup
-            .map(str::to_owned)
-            .or_else(|| self.post_options_target());
+        let owner = setup.map(str::to_owned).or_else(|| self.post_options_target());
         let executed: Result<(), CommandError> = match &owner {
             Some(s) => SetSetupPostScriptOptions::for_setup_post(&self.world, s, post, overrides)
                 .map(|c| self.history.execute(&self.world, c)),
@@ -100,11 +87,7 @@ impl State {
         match executed {
             Ok(()) => {
                 self.doc_version += 1;
-                if self
-                    .feedback
-                    .as_ref()
-                    .is_some_and(|(s, _)| *s == ErrorScope::Setup)
-                {
+                if self.feedback.as_ref().is_some_and(|(s, _)| *s == ErrorScope::Setup) {
                     self.feedback = None;
                 }
                 *self.status = match owner {
@@ -145,11 +128,7 @@ impl State {
                 }
                 // Valid settings (also an empty edit): the area worked.
                 self.clear_reason("Post settings");
-                if self
-                    .feedback
-                    .as_ref()
-                    .is_some_and(|(s, _)| *s == ErrorScope::Setup)
-                {
+                if self.feedback.as_ref().is_some_and(|(s, _)| *s == ErrorScope::Setup) {
                     self.feedback = None;
                 }
                 if let Some(dir) = per_op_dir {
@@ -181,15 +160,9 @@ impl State {
             }
             Err(err) => {
                 if let Some(d) = self.post_dialog.as_mut() {
-                    d.error = Some(crate::status_reasons::word_line(
-                        "post settings not applied",
-                    ));
+                    d.error = Some(crate::status_reasons::word_line("post settings not applied"));
                 }
-                self.fail(
-                    "Post settings",
-                    "post settings not applied",
-                    err.to_string(),
-                );
+                self.fail("Post settings", "post settings not applied", err.to_string());
             }
         }
     }
@@ -219,10 +192,7 @@ impl State {
                     } else {
                         format!("setup '{setup}' already follows the document's post options")
                     };
-                    self.refuse(
-                        ErrorScope::Setup,
-                        format!("post options not changed: {msg}"),
-                    );
+                    self.refuse(ErrorScope::Setup, format!("post options not changed: {msg}"));
                     return;
                 }
                 self.history.execute(&self.world, c);
@@ -233,10 +203,7 @@ impl State {
                     format!("{setup} follows the document's post options")
                 };
             }
-            Err(err) => self.refuse(
-                ErrorScope::Setup,
-                format!("post options not changed: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("post options not changed: {err}")),
         }
     }
 
@@ -244,24 +211,16 @@ impl State {
     pub(super) fn set_setup_nose(&mut self, setup: &str, value: Option<f64>) {
         let done = match value {
             Some(v) => format!("{setup} states nose_to_axis {v:.3} mm"),
-            None => {
-                format!("{setup} judges its rotary from the machine's nose_to_axis less its stack")
-            }
+            None => format!("{setup} judges its rotary from the machine's nose_to_axis less its stack"),
         };
-        self.setup_figure(
-            SetSetupNoseToAxis::new(&self.world, setup, value),
-            done,
-            "nose_to_axis",
-        );
+        self.setup_figure(SetSetupNoseToAxis::new(&self.world, setup, value), done, "nose_to_axis");
     }
 
     /// #5465: `setup` states its WCS origin less its rotary pivot (mm,
     /// document axes), or clears it.
     pub(super) fn set_setup_wcs_from_pivot(&mut self, setup: &str, value: Option<[f64; 3]>) {
         let done = match value {
-            Some([x, y, z]) => format!(
-                "{setup} states its WCS origin from the rotary pivot: [{x:.3}, {y:.3}, {z:.3}] mm"
-            ),
+            Some([x, y, z]) => format!("{setup} states its WCS origin from the rotary pivot: [{x:.3}, {y:.3}, {z:.3}] mm"),
             None => format!("{setup} states no WCS origin from the rotary pivot"),
         };
         let c = SetSetupWcsFromPivot::new(&self.world, setup, value);
@@ -271,12 +230,7 @@ impl State {
     /// One setup figure's command: run it as one undo step and say `done`,
     /// or refuse it by the figure's `name` (#5465: the nose and the pivot
     /// share this one history call).
-    fn setup_figure<C: Command + 'static>(
-        &mut self,
-        c: Result<C, CommandError>,
-        done: String,
-        name: &str,
-    ) {
+    fn setup_figure<C: Command + 'static>(&mut self, c: Result<C, CommandError>, done: String, name: &str) {
         match c {
             Ok(c) => {
                 self.history.execute(&self.world, c);
@@ -304,20 +258,14 @@ impl State {
                     format!("{setup} states its trunnion mount")
                 };
             }
-            Err(err) => self.refuse(
-                ErrorScope::Setup,
-                format!("trunnion mount not changed: {err}"),
-            ),
+            Err(err) => self.refuse(ErrorScope::Setup, format!("trunnion mount not changed: {err}")),
         }
     }
 
     /// Ask where to write `setup`'s tool list, then write it; in the
     /// browser, download it as CSV.
     pub(super) fn tool_list_export_dialog(&mut self, setup: Option<String>) {
-        let stem = setup
-            .clone()
-            .or_else(|| setup::effective(&self.world, None))
-            .unwrap_or_else(|| "setup".to_owned());
+        let stem = setup.clone().or_else(|| setup::effective(&self.world, None)).unwrap_or_else(|| "setup".to_owned());
         if self.browser_build {
             // #1437: the CSV the desktop writes for the same `.csv` name.
             let name = crate::browser_files::file_name(&format!("{stem}-tools.csv"), "csv");
@@ -325,10 +273,9 @@ impl State {
             let count = tool_list_export::rows(&self.world, setup.as_deref()).len();
             match crate::browser_files::offer(&name, text.as_bytes(), "text/csv") {
                 Ok(()) => {
-                    self.clear_reason("Export");
-                    *self.status =
-                        format!("tool list ({count} tool(s)) saved as {name} (downloaded)");
-                }
+                self.clear_reason("Export");
+                *self.status = format!("tool list ({count} tool(s)) saved as {name} (downloaded)");
+            }
                 Err(err) => self.fail("Export", "tool list download failed", err.to_string()),
             }
             return;
@@ -368,10 +315,7 @@ impl State {
 
     /// #4590: ask where to write `setup`'s sheet job report.
     fn sheet_report_export_dialog(&mut self, setup: Option<String>) {
-        let stem = setup
-            .clone()
-            .or_else(|| setup::effective(&self.world, None))
-            .unwrap_or_else(|| "setup".to_owned());
+        let stem = setup.clone().or_else(|| setup::effective(&self.world, None)).unwrap_or_else(|| "setup".to_owned());
         let picked: Option<PathBuf> = crate::file_dialog::FileDialog::new()
             .add_filter("CSV", &["csv"])
             .add_filter("HTML", &["html"])

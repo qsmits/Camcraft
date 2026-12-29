@@ -8,21 +8,15 @@
 //! exactly its outline. #3919 groups the shrink-fit bores the same way
 //! ("BT40 Shrink"). Our own lookup over the library's tables.
 
-use super::{Clamp, HolderEntry, LibraryError, Taper, find, library};
+use super::{find, library, Clamp, HolderEntry, LibraryError, Taper};
 
 /// A Weldon bore: its label, bore and typical body diameter (mm).
 pub(super) type Bore = (&'static str, f64, f64);
 
 /// Metric Weldon bores (DIN 1835 form B shanks) with the body
 /// diameters typical of DIN 6359 side-lock holders.
-pub(super) const METRIC_BORES: [Bore; 6] = [
-    ("6 mm", 6.0, 25.0),
-    ("8 mm", 8.0, 28.0),
-    ("10 mm", 10.0, 35.0),
-    ("12 mm", 12.0, 42.0),
-    ("16 mm", 16.0, 48.0),
-    ("20 mm", 20.0, 52.0),
-];
+pub(super) const METRIC_BORES: [Bore; 6] =
+    [("6 mm", 6.0, 25.0), ("8 mm", 8.0, 28.0), ("10 mm", 10.0, 35.0), ("12 mm", 12.0, 42.0), ("16 mm", 16.0, 48.0), ("20 mm", 20.0, 52.0)];
 /// Inch Weldon bores with the body diameters typical of inch end-mill
 /// holders (1.00, 1.25, 1.375, 1.75, 1.75 in).
 pub(super) const INCH_BORES: [Bore; 5] = [
@@ -113,9 +107,7 @@ impl Kind {
 pub fn picker_rows() -> Vec<PickerRow> {
     let mut rows: Vec<PickerRow> = Vec::new();
     for e in library() {
-        let grouped = [Kind::Weldon, Kind::Shrink, Kind::Hydraulic]
-            .into_iter()
-            .find_map(|k| k.bore(e.clamp).map(|b| (k, b)));
+        let grouped = [Kind::Weldon, Kind::Shrink, Kind::Hydraulic].into_iter().find_map(|k| k.bore(e.clamp).map(|b| (k, b)));
         let (Some(t), Some((kind, bore))) = (e.taper, grouped) else {
             rows.push(PickerRow::Entry(e));
             continue;
@@ -127,30 +119,14 @@ pub fn picker_rows() -> Vec<PickerRow> {
             _ => false,
         });
         match (at.and_then(|i| rows.get_mut(i)), kind) {
-            (
-                Some(
-                    PickerRow::Weldon { bores, .. }
-                    | PickerRow::Shrink { bores, .. }
-                    | PickerRow::Hydraulic { bores, .. },
-                ),
-                _,
-            ) => {
+            (Some(PickerRow::Weldon { bores, .. } | PickerRow::Shrink { bores, .. } | PickerRow::Hydraulic { bores, .. }), _) => {
                 bores.push(bore);
             }
             // `position` only finds a grouped row.
             (Some(PickerRow::Entry(_)), _) => {}
-            (None, Kind::Weldon) => rows.push(PickerRow::Weldon {
-                taper: t,
-                bores: vec![bore],
-            }),
-            (None, Kind::Shrink) => rows.push(PickerRow::Shrink {
-                taper: t,
-                bores: vec![bore],
-            }),
-            (None, Kind::Hydraulic) => rows.push(PickerRow::Hydraulic {
-                taper: t,
-                bores: vec![bore],
-            }),
+            (None, Kind::Weldon) => rows.push(PickerRow::Weldon { taper: t, bores: vec![bore] }),
+            (None, Kind::Shrink) => rows.push(PickerRow::Shrink { taper: t, bores: vec![bore] }),
+            (None, Kind::Hydraulic) => rows.push(PickerRow::Hydraulic { taper: t, bores: vec![bore] }),
         }
     }
     rows
@@ -178,10 +154,7 @@ pub fn hydraulic_for(taper: &str, shank_d: f64) -> Result<HolderEntry, LibraryEr
 fn bore_for(taper: &str, shank_d: f64, kind: Kind) -> Result<HolderEntry, LibraryError> {
     let all: Vec<HolderEntry> = library()
         .into_iter()
-        .filter(|e| {
-            kind.bore(e.clamp).is_some()
-                && e.taper.is_some_and(|t| t.name.eq_ignore_ascii_case(taper))
-        })
+        .filter(|e| kind.bore(e.clamp).is_some() && e.taper.is_some_and(|t| t.name.eq_ignore_ascii_case(taper)))
         .collect();
     if all.is_empty() {
         return Err(LibraryError::Unknown(format!("{taper} {}", kind.word())));
@@ -189,19 +162,9 @@ fn bore_for(taper: &str, shank_d: f64, kind: Kind) -> Result<HolderEntry, Librar
     if let Some(e) = all.iter().find(|e| e.fits_shank(shank_d).is_ok()) {
         return Ok(*e);
     }
-    let bores: Vec<String> = all
-        .iter()
-        .filter_map(|e| kind.bore(e.clamp))
-        .map(|b| format!("Ø{b:.3}"))
-        .collect();
-    let name = all
-        .first()
-        .and_then(|e| e.taper)
-        .map_or_else(|| taper.to_owned(), |t| t.name.to_owned());
-    Err(LibraryError::Shank {
-        shank_d,
-        takes: format!("a {name} {} bore: {} mm", kind.word(), bores.join(", ")),
-    })
+    let bores: Vec<String> = all.iter().filter_map(|e| kind.bore(e.clamp)).map(|b| format!("Ø{b:.3}")).collect();
+    let name = all.first().and_then(|e| e.taper).map_or_else(|| taper.to_owned(), |t| t.name.to_owned());
+    Err(LibraryError::Shank { shank_d, takes: format!("a {name} {} bore: {} mm", kind.word(), bores.join(", ")) })
 }
 
 /// The library entry a pick names, for a tool whose shank is `shank_d`:

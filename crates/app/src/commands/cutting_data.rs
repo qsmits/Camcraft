@@ -44,9 +44,7 @@ impl SetWorkMaterial {
     pub fn new(world: &World, next: Option<WorkMaterial>) -> Result<Self, CommandError> {
         let prev = cutting::material_of(world);
         if prev == next {
-            return Err(CommandError::Invalid(
-                "that workpiece material is already stated".to_owned(),
-            ));
+            return Err(CommandError::Invalid("that workpiece material is already stated".to_owned()));
         }
         let mut tools = Vec::new();
         let mut ops = Vec::new();
@@ -59,33 +57,19 @@ impl SetWorkMaterial {
             }
         }
         for (name, e) in &named {
-            let Some(op) = model::stored_operation_of(world, e) else {
-                continue;
-            };
-            let Some(tool) =
-                model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))
-            else {
+            let Some(op) = model::stored_operation_of(world, e) else { continue };
+            let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                 continue;
             };
             // #2015: a setup whose stock states its own material keeps
             // that material's row; the rest take the new document one.
             let material = crate::stock_material::of_setup(world, op.setup.as_deref()).or(next);
             let prev_in_force = crate::stock_material::in_force(world, op.setup.as_deref());
-            if let Some(params) =
-                cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, next)
-                    .or_else(|| {
-                        crate::turn_feed::on_material_change(&op, &tool, prev_in_force, material)
-                    })
-            {
+            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, next).or_else(|| crate::turn_feed::on_material_change(&op, &tool, prev_in_force, material)) {
                 ops.push(EditOperationParams::by_rule(world, name, params)?);
             }
         }
-        Ok(Self {
-            prev,
-            next,
-            tools,
-            ops,
-        })
+        Ok(Self { prev, next, tools, ops })
     }
 
     /// How many tools and operations the material's rows re-seeded.
@@ -134,70 +118,47 @@ impl ApplyCuttingData {
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
-        let open = model::find_by_name(world, name)
-            .map(|e| crate::open_feeds::of(world, &e))
-            .unwrap_or_default();
+        let open = model::find_by_name(world, name).map(|e| crate::open_feeds::of(world, &e)).unwrap_or_default();
         let mut params = op.params.clone();
         let mut next = tool.clone();
         let override_rpm = op.spindle_rpm.is_some();
         // #8143: the speed the operation runs is its tool's row for the
         // material in force on its setup; the suggestion lands in that row
         // (the tool's own speed is the `Unknown` row's).
-        let rpm_now = op
-            .spindle_rpm
-            .unwrap_or_else(|| cutting_rows::rpm_in(world, op.setup.as_deref(), &tool));
+        let rpm_now = op.spindle_rpm.unwrap_or_else(|| cutting_rows::rpm_in(world, op.setup.as_deref(), &tool));
         if !override_rpm {
             // S and F together, in the row that `rpm_in` reads for this setup.
-            next = cutting_rows::with_row_speed(
-                &tool,
-                crate::stock_material::in_force(world, op.setup.as_deref()),
-                s.rpm,
-                Some(s.feed),
-            );
+            next = cutting_rows::with_row_speed(&tool, crate::stock_material::in_force(world, op.setup.as_deref()), s.rpm, Some(s.feed));
         }
         let edit_params = if let Some(plan) = s.turning {
             // #891: a turning op takes the feed AND the plunge at the
             // suggested rpm, and the tool keeps the Vc and feed per rev
             // it now runs (its own max-rpm clamp stays as stated).
-            let (feed, plunge) =
-                crate::cutting_turn::turn_feeds_mut(&mut params).ok_or_else(|| {
-                    CommandError::Invalid(format!(
-                        "a {} operation has no turning feed to suggest",
-                        op.params.kind()
-                    ))
-                })?;
+            let (feed, plunge) = crate::cutting_turn::turn_feeds_mut(&mut params).ok_or_else(|| {
+                CommandError::Invalid(format!("a {} operation has no turning feed to suggest", op.params.kind()))
+            })?;
             *feed = s.feed;
             *plunge = plan.plunge_feed;
             // #5172: an operation with its own spindle speed writes
             // nothing to the shared tool - its Vc and feed per rev are
             // the G96 words of every other operation on that tool.
             if !override_rpm {
-                next.turning = Some(TurningData {
-                    vc: s.vc,
-                    feed_per_rev: s.fz,
-                    max_rpm: plan.max_rpm,
-                });
+                next.turning =
+                    Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
             }
             (params != op.params).then_some(params)
         } else if s.hole.is_some() {
             // #897: a drill op takes the feed AND the plunge feed its
             // cycles send, at the suggested rpm (the same number).
-            let (feed, plunge) =
-                crate::cutting_hole::hole_feeds_mut(&mut params).ok_or_else(|| {
-                    CommandError::Invalid(format!(
-                        "a {} operation has no drill feed to suggest",
-                        op.params.kind()
-                    ))
-                })?;
+            let (feed, plunge) = crate::cutting_hole::hole_feeds_mut(&mut params).ok_or_else(|| {
+                CommandError::Invalid(format!("a {} operation has no drill feed to suggest", op.params.kind()))
+            })?;
             let moved = *feed != s.feed || *plunge != s.feed;
             (*feed, *plunge) = (s.feed, s.feed);
             moved.then_some(params)
         } else {
             let feed = cutting::feed_mut(&mut params).ok_or_else(|| {
-                CommandError::Invalid(format!(
-                    "a {} operation has no milling feed to suggest",
-                    op.params.kind()
-                ))
+                CommandError::Invalid(format!("a {} operation has no milling feed to suggest", op.params.kind()))
             })?;
             // #9636: the user takes the suggestion, so its feed is given.
             let moved = *feed != s.feed || open.feed;
@@ -209,15 +170,9 @@ impl ApplyCuttingData {
         } else {
             None
         };
-        let given = crate::open_feeds::OpenFeeds {
-            feed: true,
-            plunge_feed: s.turning.is_some() || s.hole.is_some(),
-        };
+        let given = crate::open_feeds::OpenFeeds { feed: true, plunge_feed: s.turning.is_some() || s.hole.is_some() };
         let edit = match (edit_params, next_override) {
-            (Some(p), Some(r)) => Some(
-                EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?
-                    .giving(given),
-            ),
+            (Some(p), Some(r)) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?.giving(given)),
             (Some(p), None) => Some(EditOperationParams::new(world, name, p)?.giving(given)),
             (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
             (None, None) => None,
@@ -225,11 +180,7 @@ impl ApplyCuttingData {
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.
-        let change = if next == tool {
-            None
-        } else {
-            Some(ChangeTool::judged(world, &op.tool, next, true)?)
-        };
+        let change = if next == tool { None } else { Some(ChangeTool::judged(world, &op.tool, next, true)?) };
         if edit.is_none() && change.is_none() {
             let u = crate::units::of(world);
             return Err(CommandError::Invalid(format!(
@@ -239,11 +190,7 @@ impl ApplyCuttingData {
                 u.feed_suffix()
             )));
         }
-        Ok(Self {
-            edit,
-            tool: change,
-            suggestion: s,
-        })
+        Ok(Self { edit, tool: change, suggestion: s })
     }
 
     /// What was applied, for the status line.

@@ -21,7 +21,7 @@
 use std::collections::HashSet;
 
 use crate::cl::Move;
-use crate::sim::{Script, leg_frac, point_along};
+use crate::sim::{leg_frac, point_along, Script};
 
 use super::backend::Stock;
 use super::cut::SimOp;
@@ -34,11 +34,7 @@ const MIN_FRAC: f64 = 1e-9;
 /// A playhead fraction made safe: `[0, 1]`, anything not finite is 0.
 #[must_use]
 pub fn clamp_frac(f: f64) -> f64 {
-    if f.is_finite() {
-        f.clamp(0.0, 1.0)
-    } else {
-        0.0
-    }
+    if f.is_finite() { f.clamp(0.0, 1.0) } else { 0.0 }
 }
 
 /// The part of `m` the tool has travelled at fraction `f` of its
@@ -88,18 +84,10 @@ impl Stock {
     /// copy: `Ok(None)` when nothing has been travelled. The bricks the
     /// partial cut changed come back with it - what a playback picture
     /// must re-send beyond the completed-move stock's own ledger.
-    pub fn with_partial(
-        &self,
-        op: &SimOp,
-        m: &Move,
-        f: f64,
-    ) -> Result<Option<PartialCut>, StockError> {
+    pub fn with_partial(&self, op: &SimOp, m: &Move, f: f64) -> Result<Option<PartialCut>, StockError> {
         self.partial_cut_with(m, f, |shown, sub| {
             let moves = [sub];
-            shown.simulate_display(&[SimOp {
-                moves: &moves,
-                ..*op
-            }])
+            shown.simulate_display(&[SimOp { moves: &moves, ..*op }])
         })
     }
 
@@ -112,9 +100,7 @@ impl Stock {
         m: &Move,
         f: f64,
     ) -> Result<Option<PartialCut>, StockError> {
-        self.partial_cut_with(m, f, |shown, sub| {
-            shown.simulate_undercut(&[sub], cutter, neck_len)
-        })
+        self.partial_cut_with(m, f, |shown, sub| shown.simulate_undercut(&[sub], cutter, neck_len))
     }
 }
 
@@ -135,11 +121,7 @@ impl Script {
         let Some(s) = self.segs.get(i) else {
             return 0.0;
         };
-        let start = if i == 0 {
-            0.0
-        } else {
-            self.cum.get(i - 1).copied().unwrap_or(0.0)
-        };
+        let start = if i == 0 { 0.0 } else { self.cum.get(i - 1).copied().unwrap_or(0.0) };
         let local = t - start;
         if s.secs.is_nan() || s.secs <= 0.0 || local >= s.secs {
             return 1.0;

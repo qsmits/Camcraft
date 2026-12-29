@@ -23,17 +23,13 @@ fn beside_an_edge(sh: &ShellUi) -> egui::Pos2 {
         ([30.0, 60.0, 15.0], [0.0, 1.0, 0.0]),
         ([30.0, 0.0, 15.0], [0.0, -1.0, 0.0]),
     ];
-    let px = |p: [f64; 3]| {
-        interact::project_uv(&mvp, p).map(|uv| egui::pos2(x0 + uv[0] * w, y0 + uv[1] * hgt))
-    };
+    let px = |p: [f64; 3]| interact::project_uv(&mvp, p).map(|uv| egui::pos2(x0 + uv[0] * w, y0 + uv[1] * hgt));
     let mut best: Option<(f32, egui::Pos2)> = None;
     for (c, n) in sides {
         let facing = ((f64::from(eye[0]) - c[0]) * n[0]
             + (f64::from(eye[1]) - c[1]) * n[1]
             + (f64::from(eye[2]) - c[2]) * n[2]) as f32;
-        let (Some(pc), Some(pm)) = (px(c), px([c[0], c[1], 30.0])) else {
-            continue;
-        };
+        let (Some(pc), Some(pm)) = (px(c), px([c[0], c[1], 30.0])) else { continue };
         let d = pc - pm;
         if facing <= 0.0 || d.length() < 20.0 {
             continue;
@@ -43,24 +39,19 @@ fn beside_an_edge(sh: &ShellUi) -> egui::Pos2 {
             best = Some((facing, p));
         }
     }
-    best.expect("the block shows a side face to the default camera")
-        .1
+    best.expect("the block shows a side face to the default camera").1
 }
 
 #[test]
 fn a_click_beside_an_edge_picks_the_face_for_the_plane_and_the_edge_for_an_axis() {
     let mut harness = shell_harness();
     // #664: a pick collects only while its setup page is shown.
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+    harness.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     harness.run();
-    crate::actions::target(&mut harness.state_mut().state, UiTarget::Wcs);
+    crate::actions::target(
+        &mut harness.state_mut().state,
+        UiTarget::Wcs,
+    );
     harness.run();
     let p = beside_an_edge(harness.state());
     assert!(
@@ -77,64 +68,23 @@ fn a_click_beside_an_edge_picks_the_face_for_the_plane_and_the_edge_for_an_axis(
     );
     menu_acts::choose(&mut harness, "Axes", "Face");
     crate::plane_pick::arm(&mut harness.state_mut().state, "Setup1");
-    assert_eq!(
-        harness.state().state.geo_pick,
-        GeoPick::Face,
-        "the plane row arms faces only"
-    );
+    assert_eq!(harness.state().state.geo_pick, GeoPick::Face, "the plane row arms faces only");
     click_viewport(&mut harness, p);
-    let picks = harness
-        .state()
-        .state
-        .plane_pick
-        .as_ref()
-        .map(|d| d.picks.clone())
-        .unwrap_or_default();
-    assert_eq!(
-        picks.len(),
-        1,
-        "one pick drafted: {picks:?} ({})",
-        harness.state().state.status
-    );
-    assert!(
-        matches!(picks[0].feature, FeatureSel::Face(_)),
-        "the face, not the edge: {picks:?}"
-    );
-    assert!(
-        harness.state().state.op_ui.geo.len() <= 1,
-        "nothing joins an operation"
-    );
+    let picks = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
+    assert_eq!(picks.len(), 1, "one pick drafted: {picks:?} ({})", harness.state().state.status);
+    assert!(matches!(picks[0].feature, FeatureSel::Face(_)), "the face, not the edge: {picks:?}");
+    assert!(harness.state().state.op_ui.geo.len() <= 1, "nothing joins an operation");
 
     // The axis row takes the edge at the same pixel.
     menu_acts::choose(&mut harness, "Face", "Axes");
     crate::axis_pick::arm(&mut harness.state_mut().state, "Setup1", InPlaneAxis::Y);
-    assert!(
-        harness.state().state.plane_pick.is_none(),
-        "one draft collects at a time"
-    );
-    assert_eq!(
-        harness.state().state.geo_pick,
-        GeoPick::Edge,
-        "an axis by edge picks edges"
-    );
+    assert!(harness.state().state.plane_pick.is_none(), "one draft collects at a time");
+    assert_eq!(harness.state().state.geo_pick, GeoPick::Edge, "an axis by edge picks edges");
     click_viewport(&mut harness, p);
-    let d = harness
-        .state()
-        .state
-        .axis_pick
-        .clone()
-        .expect("the axis draft");
+    let d = harness.state().state.axis_pick.clone().expect("the axis draft");
     let y = d.wanted().y.map(|a| a.picks).unwrap_or_default();
-    assert_eq!(
-        y.len(),
-        1,
-        "one edge for +Y: {y:?} ({})",
-        harness.state().state.status
-    );
-    assert!(
-        matches!(y[0].feature, FeatureSel::Chain(_)),
-        "the edge: {y:?}"
-    );
+    assert_eq!(y.len(), 1, "one edge for +Y: {y:?} ({})", harness.state().state.status);
+    assert!(matches!(y[0].feature, FeatureSel::Chain(_)), "the edge: {y:?}");
 }
 
 /// #573 hand check: on a setup page with the axes rows open and no axis
@@ -144,46 +94,29 @@ fn a_click_beside_an_edge_picks_the_face_for_the_plane_and_the_edge_for_an_axis(
 #[test]
 fn a_stray_click_on_the_setup_page_names_the_axis_pick_and_a_mode_choice_arms() {
     let mut harness = shell_harness();
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+    harness.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     harness.run();
-    crate::actions::target(&mut harness.state_mut().state, UiTarget::Wcs);
-    harness.run();
-    assert!(
-        harness.state().state.axis_rows_shown,
-        "the setup page draws the axes rows"
+    crate::actions::target(
+        &mut harness.state_mut().state,
+        UiTarget::Wcs,
     );
+    harness.run();
+    assert!(harness.state().state.axis_rows_shown, "the setup page draws the axes rows");
     harness.state_mut().state.geo_pick = GeoPick::Edge;
     let geo_before = harness.state().state.op_ui.geo.clone();
     let p = beside_an_edge(harness.state());
     click_viewport(&mut harness, p);
     let status = harness.state().state.status.clone();
-    assert!(
-        status.contains("click Pick +Y edge or Pick +X edge first"),
-        "{status}"
-    );
+    assert!(status.contains("click Pick +Y edge or Pick +X edge first"), "{status}");
     assert!(!status.contains("open an operation"), "{status}");
-    assert_eq!(
-        harness.state().state.op_ui.geo,
-        geo_before,
-        "nothing joins an operation"
-    );
+    assert_eq!(harness.state().state.op_ui.geo, geo_before, "nothing joins an operation");
     assert!(!crate::axis_pick::collecting(&harness.state().state));
 
     harness.get_by_label("+Y by Two points").scroll_to_me();
     harness.run_steps(4);
     harness.get_by_label("+Y by Two points").click();
     harness.run();
-    assert!(
-        crate::axis_pick::collecting(&harness.state().state),
-        "choosing the mode arms it"
-    );
+    assert!(crate::axis_pick::collecting(&harness.state().state), "choosing the mode arms it");
     assert_eq!(harness.state().state.geo_pick, GeoPick::Vertex);
     assert!(harness.query_by_label("Stop picking +Y").is_some());
 }
@@ -211,42 +144,25 @@ fn shapes(h: &Harness<'static, ShellUi>) -> Vec<egui::Shape> {
 fn picked_faces_fill_points_are_discs_and_edges_are_bold() {
     use crate::align_pick_viz::{EDGE_PX, FACE_ALPHA, PICK_RGB8, POINT_ALPHA, POINT_RADIUS_PX};
     let mut harness = shell_harness();
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+    harness.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     harness.run();
-    crate::actions::target(&mut harness.state_mut().state, UiTarget::Wcs);
+    crate::actions::target(
+        &mut harness.state_mut().state,
+        UiTarget::Wcs,
+    );
     harness.run();
     let f = {
         let w = &harness.state().state.world;
         let e = model::find_by_name(w, "Block").expect("the seed's Block");
         model::features_of(w, &e).expect("features")
     };
-    let top = f
-        .faces
-        .iter()
-        .find(|x| x.normal[2] > 0.99)
-        .expect("the top face");
-    let sel = |feature| camcraft_app::operation::GeoSel {
-        entity: "Block".into(),
-        feature,
-    };
+    let top = f.faces.iter().find(|x| x.normal[2] > 0.99).expect("the top face");
+    let sel = |feature| camcraft_app::operation::GeoSel { entity: "Block".into(), feature };
     // #771: each method's row waits behind the plane dropdown.
     let method = |h: &mut Harness<'static, ShellUi>, from: &str, to: &str| {
-        h.get_by(|n| {
-            n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(from)
-        })
-        .scroll_to_me();
+        h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(from)).scroll_to_me();
         h.run_steps(4);
-        h.get_by(|n| {
-            n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(from)
-        })
-        .click();
+        h.get_by(|n| n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(from)).click();
         h.run();
         super::menu_acts::click_off_ribbon(h, to);
         h.run();
@@ -255,38 +171,23 @@ fn picked_faces_fill_points_are_discs_and_edges_are_bold() {
 
     method(&mut harness, "Axes", "Face");
     crate::plane_pick::arm(&mut harness.state_mut().state, "Setup1");
-    crate::plane_pick::take(
-        &mut harness.state_mut().state,
-        sel(FeatureSel::Face(top.id)),
-    );
+    crate::plane_pick::take(&mut harness.state_mut().state, sel(FeatureSel::Face(top.id)));
     harness.run();
     let fill = egui::Color32::from_rgba_unmultiplied(r, g, b, FACE_ALPHA);
     let filled: usize = shapes(&harness)
         .iter()
         .filter_map(|s| match s {
-            egui::Shape::Mesh(m) if m.vertices.iter().all(|v| v.color == fill) => {
-                Some(m.indices.len() / 3)
-            }
+            egui::Shape::Mesh(m) if m.vertices.iter().all(|v| v.color == fill) => Some(m.indices.len() / 3),
             _ => None,
         })
         .sum();
-    assert_eq!(
-        filled,
-        top.facets.len(),
-        "every facet of the face is filled with the pick violet"
-    );
+    assert_eq!(filled, top.facets.len(), "every facet of the face is filled with the pick violet");
     assert!(fill.a() > 0 && fill.a() < 255, "semi-transparent");
-    assert!(
-        harness.query_by_label_contains("1 face selected").is_some(),
-        "the row counts the face"
-    );
+    assert!(harness.query_by_label_contains("1 face selected").is_some(), "the row counts the face");
 
     method(&mut harness, "Face", "Points");
     crate::points_pick::arm(&mut harness.state_mut().state, "Setup1");
-    for vi in camcraft_app::geometry::feature::corner_verts(&f)
-        .into_iter()
-        .take(2)
-    {
+    for vi in camcraft_app::geometry::feature::corner_verts(&f).into_iter().take(2) {
         let id = camcraft_app::geometry::feature::vertex_id(&f, vi).expect("a corner id");
         crate::points_pick::take(&mut harness.state_mut().state, sel(FeatureSel::Vertex(id)));
     }
@@ -297,27 +198,12 @@ fn picked_faces_fill_points_are_discs_and_edges_are_bold() {
         .filter(|s| matches!(s, egui::Shape::Circle(c) if c.fill == disc && c.radius >= POINT_RADIUS_PX))
         .count();
     assert_eq!(discs, 2, "two picked points, two filled discs");
-    assert!(
-        harness
-            .query_by_label_contains("2 points selected")
-            .is_some(),
-        "the row counts the points"
-    );
+    assert!(harness.query_by_label_contains("2 points selected").is_some(), "the row counts the points");
 
     method(&mut harness, "Points", "Axes");
-    crate::axis_pick::arm(
-        &mut harness.state_mut().state,
-        "Setup1",
-        camcraft_app::pick::InPlaneAxis::Y,
-    );
-    let edge = camcraft_app::geometry::feature::chains(&f)
-        .into_iter()
-        .find(|c| !c.closed)
-        .expect("a straight edge");
-    crate::axis_pick::take(
-        &mut harness.state_mut().state,
-        sel(FeatureSel::Chain(edge.id)),
-    );
+    crate::axis_pick::arm(&mut harness.state_mut().state, "Setup1", camcraft_app::pick::InPlaneAxis::Y);
+    let edge = camcraft_app::geometry::feature::chains(&f).into_iter().find(|c| !c.closed).expect("a straight edge");
+    crate::axis_pick::take(&mut harness.state_mut().state, sel(FeatureSel::Chain(edge.id)));
     harness.run();
     let ink = egui::Color32::from_rgb(r, g, b);
     let bold = shapes(&harness)
@@ -326,12 +212,6 @@ fn picked_faces_fill_points_are_discs_and_edges_are_bold() {
         .count();
     assert!(bold >= 1, "the picked edge is drawn bold");
     const { assert!(EDGE_PX >= 3.0, "bold is well over the 1 px hover outline") };
-    assert!(
-        harness.query_by_label_contains("edge on ").is_some(),
-        "the row names the edge"
-    );
-    assert!(
-        harness.query_all_by_label_contains("0x").next().is_none(),
-        "no internal id on the page"
-    );
+    assert!(harness.query_by_label_contains("edge on ").is_some(), "the row names the edge");
+    assert!(harness.query_all_by_label_contains("0x").next().is_none(), "no internal id on the page");
 }

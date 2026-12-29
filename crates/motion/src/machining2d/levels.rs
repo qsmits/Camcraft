@@ -12,8 +12,8 @@ use crate::links::Links;
 
 use super::GenError;
 use super::arcs::{Seg, fit_arcs, push_segs};
-use super::chord_clear::chord_clears_on_lattice;
 use super::ladder_links::{LevelWalk, LinkState, descend, level_link, pass_link};
+use super::chord_clear::chord_clears_on_lattice;
 
 /// The certified legal-center area a descent is proved against (M8.2
 /// C). Usually a real [`Region`]; for the slot the closed-form
@@ -31,24 +31,11 @@ use super::ladder_links::{LevelWalk, LinkState, descend, level_link, pass_link};
 pub(super) enum Cert<'a> {
     Region(&'a Region),
     /// Cutter-center disk of a Circular vault band or the authored rim.
-    RingDisk {
-        center: Point2,
-        radius: f64,
-        stepdown: f64,
-        tess: &'a Region,
-    },
-    Stadium {
-        a: Point2,
-        b: Point2,
-        h: f64,
-        tess: &'a Region,
-    },
+    RingDisk { center: Point2, radius: f64, stepdown: f64, tess: &'a Region },
+    Stadium { a: Point2, b: Point2, h: f64, tess: &'a Region },
     /// Centreline of a slot the tool fills (#7114). A chord is legal
     /// only on `a -> b`. There is no area, so an orbit cannot stand.
-    Axis {
-        a: Point2,
-        b: Point2,
-    },
+    Axis { a: Point2, b: Point2 },
 }
 
 impl Cert<'_> {
@@ -69,9 +56,9 @@ impl Cert<'_> {
     pub(super) fn chord_ok(&self, p: Point2, q: Point2) -> bool {
         match self {
             Cert::Region(r) => chord_clears_on_lattice(r, p, q),
-            Cert::RingDisk { center, radius, .. } => [p, q]
-                .iter()
-                .all(|v| (v.x - center.x).hypot(v.y - center.y) <= radius + 1e-7),
+            Cert::RingDisk { center, radius, .. } => {
+                [p, q].iter().all(|v| (v.x - center.x).hypot(v.y - center.y) <= radius + 1e-7)
+            }
             Cert::Stadium { a, b, h, .. } => {
                 dist_to_seg(p, *a, *b) <= h + 1e-7 && dist_to_seg(q, *a, *b) <= h + 1e-7
             }
@@ -122,12 +109,7 @@ pub fn cut_levels(top: f64, bottom: f64, stepdown: f64) -> Result<Vec<f64>, GenE
 /// ladder byte for byte). `None`, or a material top at or under `top`,
 /// is [`cut_levels`]'s law: Top Z is the material top and never a level
 /// (`top 13, material 12, step 5` gives `[8, 3, 0]`).
-pub fn cut_levels_under(
-    top: f64,
-    stock_top: Option<f64>,
-    bottom: f64,
-    stepdown: f64,
-) -> Result<Vec<f64>, GenError> {
+pub fn cut_levels_under(top: f64, stock_top: Option<f64>, bottom: f64, stepdown: f64) -> Result<Vec<f64>, GenError> {
     let span = top - bottom;
     if span <= 0.0 {
         return Ok(vec![bottom]);
@@ -225,12 +207,7 @@ impl Motion {
     /// (M8.2 A) and the slot (M8.2 C) opt into [`with_entry`]; trace
     /// never does - its zero-width kerf admits no arm (the verdict
     /// comment in `slots.rs`).
-    pub(super) fn new(
-        clearance_z: f64,
-        retract_z: Option<f64>,
-        feed: f64,
-        plunge_feed: f64,
-    ) -> Self {
+    pub(super) fn new(clearance_z: f64, retract_z: Option<f64>, feed: f64, plunge_feed: f64) -> Self {
         Self {
             clearance_z,
             hop_z: retract_z.unwrap_or(clearance_z).min(clearance_z),
@@ -399,12 +376,7 @@ pub(super) struct WalkState {
 
 impl WalkState {
     pub(super) fn new(top_z: f64) -> Self {
-        Self {
-            first: true,
-            last_cut_z: None,
-            above: top_z,
-            st: LinkState::default(),
-        }
+        Self { first: true, last_cut_z: None, above: top_z, st: LinkState::default() }
     }
 
     pub(super) fn finish(&self, b: &mut PathBuilder, m: &Motion) {
@@ -465,16 +437,7 @@ pub(super) fn walk_one_level(
             ws.above = ws.last_cut_z.unwrap_or(m.top_z);
         }
         let mat_top = ws.above;
-        let lv = LevelWalk {
-            passes,
-            pass,
-            walk,
-            z,
-            prev_z,
-            mat_top,
-            lift_mat_top,
-            prev_center,
-        };
+        let lv = LevelWalk { passes, pass, walk, z, prev_z, mat_top, lift_mat_top, prev_center };
         if ws.first {
             let dove = descend(b, m.entry, false, center, &lv, m.clearance_z, m);
             ws.st.begin_level(dove);
@@ -493,12 +456,7 @@ pub(super) fn walk_one_level(
         }
         let entered = ws.last_cut_z != Some(z);
         let scale = m.links.approach.engagement_scale();
-        let pass_scale = m
-            .feed_scales
-            .get(pi)
-            .copied()
-            .unwrap_or(1.0)
-            .clamp(0.1, 1.0);
+        let pass_scale = m.feed_scales.get(pi).copied().unwrap_or(1.0).clamp(0.1, 1.0);
         let pass_feed = m.feed * pass_scale;
         ws.first = false;
         if entered && scale < 1.0 && m.arc_radius > 0.0 {
@@ -536,10 +494,7 @@ fn push_settling(b: &mut PathBuilder, segs: &[Seg], z: f64, feed: f64, slow: f64
                     let d = (q.x - cur.x).hypot(q.y - cur.y);
                     if run < stretch && run + d > stretch && d.is_finite() && d > 0.0 {
                         let f = (stretch - run) / d;
-                        let s = Point2::new(
-                            lattice(cur.x + (q.x - cur.x) * f),
-                            lattice(cur.y + (q.y - cur.y) * f),
-                        );
+                        let s = Point2::new(lattice(cur.x + (q.x - cur.x) * f), lattice(cur.y + (q.y - cur.y) * f));
                         b.push(MoveKind::Feed, Point3::new(s.x, s.y, z), Some(slow));
                         b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(feed));
                     } else {
@@ -552,13 +507,7 @@ fn push_settling(b: &mut PathBuilder, segs: &[Seg], z: f64, feed: f64, slow: f64
             }
             Seg::Arc { center, ccw, to } => {
                 let f = if run < stretch { slow } else { feed };
-                b.push_arc(
-                    MoveKind::Feed,
-                    Point3::new(to.x, to.y, z),
-                    Some(f),
-                    *center,
-                    *ccw,
-                );
+                b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z), Some(f), *center, *ccw);
                 run += (to.x - at.x).hypot(to.y - at.y);
             }
         }

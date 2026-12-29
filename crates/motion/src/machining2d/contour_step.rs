@@ -88,10 +88,7 @@ fn plunge_room_open(
             && mv.arc.is_none()
             && mv.from.z.max(mv.to.z) <= prev_z + EPS
             && ((mv.from.x == room.x && mv.from.y == room.y && mv.to.x == e2.x && mv.to.y == e2.y)
-                || (mv.from.x == e2.x
-                    && mv.from.y == e2.y
-                    && mv.to.x == room.x
-                    && mv.to.y == room.y))
+                || (mv.from.x == e2.x && mv.from.y == e2.y && mv.to.x == room.x && mv.to.y == room.y))
     })
 }
 
@@ -110,25 +107,13 @@ pub(super) fn bore_plunge(
     mat_top: f64,
     pf: f64,
 ) -> Result<Option<Point2>, &'static str> {
-    let Engage {
-        p,
-        center,
-        cert,
-        plan,
-        m,
-        ..
-    } = *eng;
-    let BoreStep {
-        e2, z, prev_z, tz, ..
-    } = *s;
+    let Engage { p, center, cert, plan, m, .. } = *eng;
+    let BoreStep { e2, z, prev_z, tz, .. } = *s;
     let at_e = crate::entry::disc_clears(center, e2, (p.tool_diameter * 0.05).max(0.01));
     let target = if at_e {
         Some(e2)
     } else if let Some(room) = crate::entry::dive_room(center, 0.0) {
-        if s.first
-            || prev_z >= p.clearance_z
-            || plunge_room_open(b.moves(), cert, plan, room, e2, prev_z, m.tool_r())
-        {
+        if s.first || prev_z >= p.clearance_z || plunge_room_open(b.moves(), cert, plan, room, e2, prev_z, m.tool_r()) {
             Some(room)
         } else {
             Some(e2)
@@ -145,8 +130,7 @@ pub(super) fn bore_plunge(
     if s.first || prev_z >= p.clearance_z {
         super::descent::feed_down(b, d, z, mat_top, m, pf);
     } else {
-        let floor = super::contour_peck::disc_floor(b.moves(), d, m.tool_r(), f64::INFINITY)
-            .min(p.entry_top());
+        let floor = super::contour_peck::disc_floor(b.moves(), d, m.tool_r(), f64::INFINITY).min(p.entry_top());
         contour_peck::dive(b, p, d, z, s.uncut, m.hop_z, pf, |b, first_z| {
             super::descent::feed_down(b, d, first_z, floor, m, pf);
         });
@@ -174,15 +158,7 @@ pub(super) fn column_opened(rzi: usize, arm: Entry3D, entry: Entry3D) -> bool {
 /// rapid met the ridge. Above such a level the height stands down, by name:
 /// the dive goes to the plane and the lead-in is flat. A tabbed level below
 /// is always entered by a dive, so the height rides above it.
-pub(super) fn lead_top(
-    p: &ContourParams,
-    lead: &[Seg],
-    z: f64,
-    below: Option<&f64>,
-    tabbed: impl Fn(f64) -> bool,
-    inside: bool,
-    notes: &mut Vec<String>,
-) -> f64 {
+pub(super) fn lead_top(p: &ContourParams, lead: &[Seg], z: f64, below: Option<&f64>, tabbed: impl Fn(f64) -> bool, inside: bool, notes: &mut Vec<String>) -> f64 {
     let height = p.links.approach.lead_height;
     if height <= 0.0 || lead.is_empty() {
         return z;
@@ -193,10 +169,7 @@ pub(super) fn lead_top(
     }
     super::contour_entry::say(
         notes,
-        format!(
-            "lead: the vertical lead-in height stands down above a level entered by the {} - it would leave a ridge under that level's lead-in",
-            word(next)
-        ),
+        format!("lead: the vertical lead-in height stands down above a level entered by the {} - it would leave a ridge under that level's lead-in", word(next)),
     );
     z
 }
@@ -336,15 +309,7 @@ pub(super) fn engage_level(
 /// beside the wall is not proved cleared): the operation is refused by
 /// name. Below a ring's first level the dive pecks where it would go more
 /// than one stepdown below the floor under the disc (#3678).
-fn graze(
-    b: &mut PathBuilder,
-    eng: &Engage,
-    e2: Point2,
-    z: f64,
-    arm: Entry3D,
-    uncut: Option<f64>,
-    ridged: bool,
-) {
+fn graze(b: &mut PathBuilder, eng: &Engage, e2: Point2, z: f64, arm: Entry3D, uncut: Option<f64>, ridged: bool) {
     let p = eng.p;
     let a = &p.links.approach;
     let over = p.over_stock(e2);
@@ -376,9 +341,7 @@ fn graze_hint(arm: Entry3D, no_lead_in: bool, ridged: bool) -> &'static str {
         (Entry3D::Arc, true) => {
             "the Arc entry does not run when the lead-in is None; set a Linear or Arc lead-in, or use a centre-cutting tool"
         }
-        (Entry3D::Arc, false) => {
-            "the Arc entry found no room here (see the entry note); use a centre-cutting tool"
-        }
+        (Entry3D::Arc, false) => "the Arc entry found no room here (see the entry note); use a centre-cutting tool",
         _ => "pick the Arc entry or a centre-cutting tool",
     }
 }

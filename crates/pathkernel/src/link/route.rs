@@ -32,11 +32,7 @@ pub(super) fn project(pts: &[Point2], q: Point2) -> Option<(usize, f64, Point2, 
         };
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let len2 = dx * dx + dy * dy;
-        let t = if len2 > 0.0 {
-            (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if len2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
         let d = seg_dist(q, a, b);
         if d.is_finite() && best.is_none_or(|(_, _, _, bd)| d < bd) {
             best = Some((i, t, Point2::new(a.x + t * dx, a.y + t * dy), d));
@@ -80,12 +76,7 @@ fn length(w: &[Point2]) -> f64 {
 pub(super) fn edge_route(proof: &Proof<'_>, a: Point2, b: Point2) -> Option<Vec<Point2>> {
     let r = proof.radius();
     let centre = proof.region().center().loops().iter().map(|l| (l, r));
-    let air = proof
-        .region()
-        .air()
-        .loops()
-        .iter()
-        .map(|l| (l, r + ROOM_TOL));
+    let air = proof.region().air().loops().iter().map(|l| (l, r + ROOM_TOL));
     let loops: Vec<(&Loop, f64)> = centre.chain(air).collect();
     let mut ways: Vec<Vec<Point2>> = Vec::new();
     for (l, gap) in loops {
@@ -93,18 +84,14 @@ pub(super) fn edge_route(proof: &Proof<'_>, a: Point2, b: Point2) -> Option<Vec<
         if pts.len() < 3 {
             continue;
         }
-        let (Some((ia, ta, pa, da)), Some((ib, tb, pb, db))) = (project(pts, a), project(pts, b))
-        else {
+        let (Some((ia, ta, pa, da)), Some((ib, tb, pb, db))) = (project(pts, a), project(pts, b)) else {
             continue;
         };
         if da > gap || db > gap {
             continue;
         }
         for forward in [true, false] {
-            let mid: Vec<Point2> = between(pts.len(), (ia, ta), (ib, tb), forward)
-                .into_iter()
-                .filter_map(|i| pts.get(i).copied())
-                .collect();
+            let mid: Vec<Point2> = between(pts.len(), (ia, ta), (ib, tb), forward).into_iter().filter_map(|i| pts.get(i).copied()).collect();
             // Joined at the nearest places of the loop (the walk runs on
             // the edge), or at its vertices only (the walk runs exactly on
             // a ring that lies on the loop).

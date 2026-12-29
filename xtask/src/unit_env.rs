@@ -24,19 +24,10 @@ pub fn is_removed(name: &str) -> bool {
 }
 
 /// Caller variables that the gate keeps but reports: they also enter the unit hash.
-pub const NOTED: [&str; 4] = [
-    "RUSTFLAGS",
-    "CARGO_ENCODED_RUSTFLAGS",
-    "CARGO_BUILD_RUSTFLAGS",
-    "CARGO_BUILD_TARGET",
-];
+pub const NOTED: [&str; 4] = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET"];
 
 fn is_noted(name: &str) -> bool {
-    NOTED.contains(&name)
-        || name
-            .strip_prefix("CARGO_TARGET_")
-            .and_then(|s| s.strip_suffix("_RUSTFLAGS"))
-            .is_some_and(|s| !s.is_empty())
+    NOTED.contains(&name) || name.strip_prefix("CARGO_TARGET_").and_then(|s| s.strip_suffix("_RUSTFLAGS")).is_some_and(|s| !s.is_empty())
 }
 
 /// The variables of `vars` that the gate removes from its cargo calls, sorted.
@@ -58,23 +49,14 @@ pub fn apply(cmd: &mut Command) {
 pub fn notes(vars: &[(String, String)]) -> Vec<String> {
     let mut out = vec![format!(
         "unit env: {} for every cargo step (#3150: fixed profile environment; target, rustflags and configuration are preserved)",
-        PINNED
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join(" ")
+        PINNED.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")
     )];
     let gone = removed(vars.iter().map(|(k, _)| k.clone()));
     if !gone.is_empty() {
-        out.push(format!(
-            "unit env: removed {} (it changes the profile and gives each unit a new directory)",
-            gone.join(", ")
-        ));
+        out.push(format!("unit env: removed {} (it changes the profile and gives each unit a new directory)", gone.join(", ")));
     }
     for (k, _) in vars.iter().filter(|(k, v)| is_noted(k) && !v.is_empty()) {
-        out.push(format!(
-            "unit env: note: {k} is set; each other value gives each unit a new directory"
-        ));
+        out.push(format!("unit env: note: {k} is set; each other value gives each unit a new directory"));
     }
     out
 }
@@ -86,14 +68,8 @@ pub fn plan_notes(vars: &[(String, String)], root: &Path, plan: &crate::plan::Pl
         // Two components: a "/" inside one join stays in the noted path on Windows (#4454).
         dirs.push(root.join("crates").join("ui"));
     }
-    let home = std::env::var_os("CARGO_HOME")
-        .filter(|s| !s.is_empty())
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .or_else(|| std::env::var_os("USERPROFILE"))
-                .map(|p| std::path::PathBuf::from(p).join(".cargo"))
-        });
+    let home = std::env::var_os("CARGO_HOME").filter(|s| !s.is_empty()).map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|p| std::path::PathBuf::from(p).join(".cargo")));
     let mut out = notes(vars);
     out.extend(config::notes(&dirs, home.as_deref()));
     out
@@ -119,9 +95,7 @@ pub fn added_line(before: usize, after: usize) -> String {
     if added == 0 {
         format!("  unit directories: {after}, none added (the run reused every unit)")
     } else {
-        format!(
-            "  unit directories: {after}, {added} added (a second run on the same tree must add none, #3150)"
-        )
+        format!("  unit directories: {after}, {added} added (a second run on the same tree must add none, #3150)")
     }
 }
 
@@ -131,26 +105,12 @@ mod tests {
 
     #[test]
     fn profile_variables_are_removed_and_others_kept() {
-        let vars = [
-            "CARGO_PROFILE_DEV_DEBUG",
-            "PATH",
-            "CARGO_BUILD_INCREMENTAL",
-            "CARGO_PROFILE_TEST_OPT_LEVEL",
-            "RUSTFLAGS",
-            "CARGO_BUILD_JOBS",
-        ];
+        let vars = ["CARGO_PROFILE_DEV_DEBUG", "PATH", "CARGO_BUILD_INCREMENTAL", "CARGO_PROFILE_TEST_OPT_LEVEL", "RUSTFLAGS", "CARGO_BUILD_JOBS"];
         assert_eq!(
             removed(vars.iter().map(|s| s.to_string())),
-            [
-                "CARGO_BUILD_INCREMENTAL",
-                "CARGO_PROFILE_DEV_DEBUG",
-                "CARGO_PROFILE_TEST_OPT_LEVEL"
-            ]
+            ["CARGO_BUILD_INCREMENTAL", "CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_OPT_LEVEL"]
         );
-        assert!(
-            !is_removed("CARGO_INCREMENTAL"),
-            "the gate sets CARGO_INCREMENTAL itself"
-        );
+        assert!(!is_removed("CARGO_INCREMENTAL"), "the gate sets CARGO_INCREMENTAL itself");
     }
 
     #[test]
@@ -159,12 +119,7 @@ mod tests {
         let env_of = |cmd: &Command| {
             let mut e: Vec<(String, Option<String>)> = cmd
                 .get_envs()
-                .map(|(k, v)| {
-                    (
-                        k.to_string_lossy().into_owned(),
-                        v.map(|v| v.to_string_lossy().into_owned()),
-                    )
-                })
+                .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned())))
                 .filter(|(k, _)| k == "CARGO_INCREMENTAL" || is_removed(k))
                 .collect();
             e.sort();
@@ -185,10 +140,7 @@ mod tests {
         let src = include_str!("direct.rs");
         let body = src.split("pub fn cargo(").nth(1).unwrap_or_default();
         let body = body.split("\n}\n").next().unwrap_or_default();
-        assert!(
-            body.contains("crate::unit_env::apply(&mut cmd)"),
-            "direct::cargo must apply the unit env"
-        );
+        assert!(body.contains("crate::unit_env::apply(&mut cmd)"), "direct::cargo must apply the unit env");
     }
 
     #[test]
@@ -197,30 +149,10 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let plan = crate::plan::batch(&root);
         assert!(plan.steps.len() > 10, "the batch plan has its steps");
-        let hashed = [
-            "--config",
-            "--features",
-            "--all-features",
-            "--no-default-features",
-            "--profile",
-            "--release",
-            "-Z",
-        ];
+        let hashed = ["--config", "--features", "--all-features", "--no-default-features", "--profile", "--release", "-Z"];
         for s in &plan.steps {
-            let bad: Vec<&String> = s
-                .args
-                .iter()
-                .filter(|a| {
-                    hashed
-                        .iter()
-                        .any(|h| a == h || a.starts_with(&format!("{h}=")))
-                })
-                .collect();
-            assert!(
-                bad.is_empty(),
-                "step {} sets {bad:?}: it changes the unit hash",
-                s.name
-            );
+            let bad: Vec<&String> = s.args.iter().filter(|a| hashed.iter().any(|h| a == h || a.starts_with(&format!("{h}=")))).collect();
+            assert!(bad.is_empty(), "step {} sets {bad:?}: it changes the unit hash", s.name);
         }
     }
 
@@ -233,33 +165,18 @@ mod tests {
         ];
         let n = notes(&vars);
         assert!(n[0].contains("CARGO_INCREMENTAL=0"));
-        assert!(
-            n.iter()
-                .any(|l| l.contains("removed CARGO_PROFILE_DEV_DEBUG"))
-        );
+        assert!(n.iter().any(|l| l.contains("removed CARGO_PROFILE_DEV_DEBUG")));
         assert!(n.iter().any(|l| l.contains("note: RUSTFLAGS")));
-        assert!(
-            !n.iter().any(|l| l.contains("CARGO_ENCODED_RUSTFLAGS")),
-            "an empty value is no flag"
-        );
+        assert!(!n.iter().any(|l| l.contains("CARGO_ENCODED_RUSTFLAGS")), "an empty value is no flag");
         assert_eq!(notes(&[]).len(), 1);
     }
 
     #[test]
     fn target_inputs_are_noted_without_changing_or_printing_values() {
         let vars = vec![
-            (
-                "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS".into(),
-                "private flags".into(),
-            ),
-            (
-                "CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS".into(),
-                "".into(),
-            ),
-            (
-                "CARGO_BUILD_TARGET".into(),
-                "aarch64-unknown-linux-gnu".into(),
-            ),
+            ("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS".into(), "private flags".into()),
+            ("CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS".into(), "".into()),
+            ("CARGO_BUILD_TARGET".into(), "aarch64-unknown-linux-gnu".into()),
             ("CARGO_TARGET_DIR".into(), "target".into()),
             ("CARGO_TARGET_X_LINKER".into(), "cc".into()),
         ];
@@ -271,10 +188,7 @@ mod tests {
         assert!(!text.contains("LINKER"));
         assert!(!text.contains("private flags"));
         assert!(vars.iter().all(|(name, _)| !is_removed(name)));
-        assert_eq!(
-            notes(&[("CARGO_BUILD_TARGET".into(), String::new())]).len(),
-            1
-        );
+        assert_eq!(notes(&[("CARGO_BUILD_TARGET".into(), String::new())]).len(), 1);
         assert!(!is_noted("CARGO_TARGET__RUSTFLAGS"));
     }
 
@@ -287,36 +201,19 @@ mod tests {
             assert!(std::env::var_os(PROFILE).is_none());
             assert!(std::env::var_os("CARGO_BUILD_INCREMENTAL").is_none());
             assert_eq!(std::env::var("CARGO_INCREMENTAL").unwrap(), "0");
-            assert_eq!(
-                std::env::var("CARGO_BUILD_TARGET").unwrap(),
-                "aarch64-unknown-linux-gnu"
-            );
-            assert_eq!(
-                std::env::var("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS").unwrap(),
-                "-Ctarget-cpu=generic"
-            );
+            assert_eq!(std::env::var("CARGO_BUILD_TARGET").unwrap(), "aarch64-unknown-linux-gnu");
+            assert_eq!(std::env::var("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS").unwrap(), "-Ctarget-cpu=generic");
             return;
         }
         let mut cmd = Command::new(std::env::current_exe().unwrap());
-        cmd.args([
-            "--exact",
-            "unit_env::tests::inherited_profile_values_are_removed_from_the_child",
-            "--nocapture",
-        ]);
+        cmd.args(["--exact", "unit_env::tests::inherited_profile_values_are_removed_from_the_child", "--nocapture"]);
         if phase == "caller" {
             assert_eq!(std::env::var(PROFILE).unwrap(), "true");
             apply(&mut cmd);
             cmd.env(PHASE, "clean");
         } else {
-            cmd.env(PROFILE, "true")
-                .env("CARGO_BUILD_INCREMENTAL", "true")
-                .env("CARGO_INCREMENTAL", "1")
-                .env(PHASE, "caller");
-            cmd.env("CARGO_BUILD_TARGET", "aarch64-unknown-linux-gnu")
-                .env(
-                    "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS",
-                    "-Ctarget-cpu=generic",
-                );
+            cmd.env(PROFILE, "true").env("CARGO_BUILD_INCREMENTAL", "true").env("CARGO_INCREMENTAL", "1").env(PHASE, "caller");
+            cmd.env("CARGO_BUILD_TARGET", "aarch64-unknown-linux-gnu").env("CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS", "-Ctarget-cpu=generic");
         }
         let output = cmd.output().unwrap();
         assert!(output.status.success(), "{output:?}");
@@ -332,22 +229,10 @@ mod tests {
         fs::write(ui.join("config.toml"), "[profile.test]\ndebug = true\n").unwrap();
         let mut plan = crate::plan::Plan::default();
         let ui_path = ui.join("config.toml").display().to_string();
-        assert!(
-            !plan_notes(&[], &root, &plan)
-                .iter()
-                .any(|s| s.contains(&ui_path))
-        );
-        plan.steps
-            .push(crate::plan::Step::new("UI test", &["test"], "ui"));
-        assert!(
-            plan_notes(&[], &root, &plan)
-                .iter()
-                .any(|s| s.contains(&ui_path))
-        );
-        assert_eq!(
-            fs::read_to_string(ui.join("config.toml")).unwrap(),
-            "[profile.test]\ndebug = true\n"
-        );
+        assert!(!plan_notes(&[], &root, &plan).iter().any(|s| s.contains(&ui_path)));
+        plan.steps.push(crate::plan::Step::new("UI test", &["test"], "ui"));
+        assert!(plan_notes(&[], &root, &plan).iter().any(|s| s.contains(&ui_path)));
+        assert_eq!(fs::read_to_string(ui.join("config.toml")).unwrap(), "[profile.test]\ndebug = true\n");
         let _ = fs::remove_dir_all(root);
     }
 
@@ -358,31 +243,16 @@ mod tests {
         let src = include_str!("unit_env.rs");
         let body = src.split("pub fn plan_notes(").nth(1).unwrap_or_default();
         let body = body.split("\n}\n").next().unwrap_or_default();
-        assert!(
-            body.contains("join(\"crates\").join(\"ui\")"),
-            "plan_notes must join crates and ui as two components"
-        );
-        assert!(
-            !body.contains("join(\"crates/"),
-            "plan_notes must not join a path that contains a separator"
-        );
+        assert!(body.contains("join(\"crates\").join(\"ui\")"), "plan_notes must join crates and ui as two components");
+        assert!(!body.contains("join(\"crates/"), "plan_notes must not join a path that contains a separator");
     }
 
     #[test]
     fn units_count_nested_unit_directories_only() {
         let root = std::env::temp_dir().join(format!("xtask-unit-env-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        for (profile, unit) in [
-            ("debug", "camcraft-app/aaaa"),
-            ("debug", "camcraft-app/bbbb"),
-            ("release", "camcraft-cl/cccc"),
-        ] {
-            let d = root
-                .join("target")
-                .join(profile)
-                .join("build")
-                .join(unit)
-                .join("fingerprint");
+        for (profile, unit) in [("debug", "camcraft-app/aaaa"), ("debug", "camcraft-app/bbbb"), ("release", "camcraft-cl/cccc")] {
+            let d = root.join("target").join(profile).join("build").join(unit).join("fingerprint");
             assert!(fs::create_dir_all(&d).is_ok());
         }
         // An old-layout build-script directory has no fingerprint/ under its children: not a unit.

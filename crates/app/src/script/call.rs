@@ -3,7 +3,7 @@
 //!
 //! Provenance: our own bridge over `crate::mcp::call` and `crate::script::Env`.
 
-use super::{Env, arg_str};
+use super::{arg_str, Env};
 use serde_json::Value;
 
 /// `cam.call(tool, args?)` - run an undoable MCP tool on the run's

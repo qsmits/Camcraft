@@ -13,9 +13,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetStock, SetWcsOrigin,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, CreateSetup, GenerateOperation, History, SetStock, SetWcsOrigin};
 use camcraft_app::geometry::{Point3, quat_from_euler};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
@@ -29,8 +27,7 @@ fn face() -> OpParams {
     OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -49,88 +46,38 @@ fn face() -> OpParams {
 fn two_setups(rpy_deg: [f64; 3]) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("box stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face()).expect("Face1"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("Setup1's face generates"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup2"),
-    );
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    h.execute(&world, CreateOperation::new(&world, "Face1", TOOL, SrcRef::Stock, face()).expect("Face1"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("Setup1's face generates"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     h.execute(&world, stock.expect("Setup2 stock"));
     let [r, p, y] = rpy_deg.map(f64::to_radians);
-    let loc = Location {
-        pos: Point3::new(0.0, 0.0, 20.0),
-        rot: quat_from_euler(r, p, y),
-    };
-    h.execute(
-        &world,
-        SetWcsOrigin::new(&world, loc).expect("turn Setup2's WCS"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, face()).expect("Face2"),
-    );
+    let loc = Location { pos: Point3::new(0.0, 0.0, 20.0), rot: quat_from_euler(r, p, y) };
+    h.execute(&world, SetWcsOrigin::new(&world, loc).expect("turn Setup2's WCS"));
+    h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, face()).expect("Face2"));
     (world, h)
 }
 
 #[test]
 fn a_tilted_setup_wcs_refuses_generation_by_name() {
     let (world, _h) = two_setups([90.0, 0.0, 0.0]);
-    let err = GenerateOperation::new(&world, "Face2")
-        .err()
-        .expect("a tilted WCS must not generate");
+    let err = GenerateOperation::new(&world, "Face2").err().expect("a tilted WCS must not generate");
     let msg = err.to_string();
     assert!(
-        msg.contains(
-            "setup 'Setup2': its WCS (G54) has its Z axis tilted 90.000 deg off the machine's Z"
-        ) && msg.contains("Part alignment"),
+        msg.contains("setup 'Setup2': its WCS (G54) has its Z axis tilted 90.000 deg off the machine's Z")
+            && msg.contains("Part alignment"),
         "named refusal, got: {msg}"
     );
-    assert!(
-        GenerateOperation::new(&world, "Face1").is_ok(),
-        "Setup1's square WCS still generates"
-    );
+    assert!(GenerateOperation::new(&world, "Face1").is_ok(), "Setup1's square WCS still generates");
 }
 
 #[test]
 fn a_wcs_turned_only_about_z_still_generates() {
     let (world, _h) = two_setups([0.0, 0.0, 30.0]);
-    assert!(
-        GenerateOperation::new(&world, "Face2").is_ok(),
-        "a yaw-only WCS keeps the machine's Z"
-    );
+    assert!(GenerateOperation::new(&world, "Face2").is_ok(), "a yaw-only WCS keeps the machine's Z");
 }

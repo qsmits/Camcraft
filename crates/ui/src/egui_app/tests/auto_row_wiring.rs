@@ -63,19 +63,8 @@ fn every_auto_row_asks_the_law_for_its_own_kind_and_field_and_is_live() {
         harness.state_mut().state.op_ui.params = retyped;
         if crate::op_groups::plan_b(kind) {
             // The sections of the page's groups (the group table of the page, #5502).
-            for sec in [
-                op_tabs::SEC_FEEDS,
-                op_tabs::SEC_GEO,
-                op_tabs::SEC_HEIGHTS,
-                op_tabs::SEC_PASSES,
-                op_tabs::SEC_LEADS,
-                op_tabs::SEC_ACCURACY,
-            ] {
-                harness
-                    .state_mut()
-                    .state
-                    .op_groups
-                    .set_open(kind, sec, true);
+            for sec in [op_tabs::SEC_FEEDS, op_tabs::SEC_GEO, op_tabs::SEC_HEIGHTS, op_tabs::SEC_PASSES, op_tabs::SEC_LEADS, op_tabs::SEC_ACCURACY] {
+                harness.state_mut().state.op_groups.set_open(kind, sec, true);
             }
         }
         for (si, sname) in secs.iter().enumerate() {
@@ -96,10 +85,7 @@ fn every_auto_row_asks_the_law_for_its_own_kind_and_field_and_is_live() {
                 }
                 match field_of_label(&label, kind) {
                     Some(want) if want == seed.field() => {}
-                    Some(want) => bad.push(format!(
-                        "{at}: asks for {:?}, the row is {want:?}",
-                        seed.field()
-                    )),
+                    Some(want) => bad.push(format!("{at}: asks for {:?}, the row is {want:?}", seed.field())),
                     None => bad.push(format!("{at}: a row label this pin does not know")),
                 }
                 if !seen.contains(&(kind, seed.field())) {
@@ -110,12 +96,7 @@ fn every_auto_row_asks_the_law_for_its_own_kind_and_field_and_is_live() {
     }
     bad.sort();
     bad.dedup();
-    assert!(
-        bad.is_empty(),
-        "{} Auto rows are miswired or locked:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    assert!(bad.is_empty(), "{} Auto rows are miswired or locked:\n{}", bad.len(), bad.join("\n"));
     // The walk reaches the rows of the review's findings, and every field
     // the law has, except the lead overrides (the drafts state none).
     for must in [
@@ -127,14 +108,7 @@ fn every_auto_row_asks_the_law_for_its_own_kind_and_field_and_is_live() {
         (OpType::LaserProfile, AutoField::Kerf),
         (OpType::WaterjetProfile, AutoField::Kerf),
     ] {
-        assert!(
-            seen.contains(&must),
-            "the walk never drew {must:?}; it drew {seen:?}"
-        );
+        assert!(seen.contains(&must), "the walk never drew {must:?}; it drew {seen:?}");
     }
-    assert!(
-        seen.len() >= 30,
-        "the walk reached only {} Auto rows: {seen:?}",
-        seen.len()
-    );
+    assert!(seen.len() >= 30, "the walk reached only {} Auto rows: {seen:?}", seen.len());
 }

@@ -11,10 +11,10 @@
 //! `.cl` comment form. It shares no state with the plasma records
 //! (`cnc_torch`): a waterjet has no torch height control.
 
-use super::PostError;
 use super::js::Script;
+use super::PostError;
 use crate::cl::{ContourRole, JetSpan, WaterjetCut};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 /// The section's waterjet header. Dwells are seconds, `None` when the
@@ -37,22 +37,13 @@ pub struct JetRec {
 impl WaterjetRec {
     #[must_use]
     pub fn from_cut(w: &WaterjetCut) -> Self {
-        WaterjetRec {
-            abrasive: w.abrasive,
-            pierce_dwell: w.pierce_dwell,
-            valve_lag: w.valve_lag,
-        }
+        WaterjetRec { abrasive: w.abrasive, pierce_dwell: w.pierce_dwell, valve_lag: w.valve_lag }
     }
 
     /// The canonical line: the `.cl` header without its `; `.
     #[must_use]
     pub fn line(&self) -> String {
-        let cut = WaterjetCut {
-            abrasive: self.abrasive,
-            pierce_dwell: self.pierce_dwell,
-            valve_lag: self.valve_lag,
-            jets: Vec::new(),
-        };
+        let cut = WaterjetCut { abrasive: self.abrasive, pierce_dwell: self.pierce_dwell, valve_lag: self.valve_lag, jets: Vec::new() };
         format!("{}\n", cut.header_line().trim_start_matches("; "))
     }
 
@@ -73,14 +64,7 @@ impl WaterjetRec {
 
     #[must_use]
     pub fn label(&self) -> String {
-        format!(
-            "waterjet · {}",
-            if self.abrasive {
-                "abrasive"
-            } else {
-                "pure water"
-            }
-        )
+        format!("waterjet · {}", if self.abrasive { "abrasive" } else { "pure water" })
     }
 }
 
@@ -90,10 +74,7 @@ pub const KEYS: [&str; 3] = ["WaterjetAbrasive", "PierceDwell", "ValveLagDwell"]
 impl JetRec {
     #[must_use]
     pub fn on(j: &JetSpan) -> Self {
-        JetRec {
-            contour: j.contour,
-            on: Some(j.role),
-        }
+        JetRec { contour: j.contour, on: Some(j.role) }
     }
 
     #[must_use]
@@ -104,17 +85,8 @@ impl JetRec {
     /// The canonical line: the `.cl` record without its `; `.
     #[must_use]
     pub fn line(&self) -> String {
-        let span = JetSpan {
-            contour: self.contour,
-            role: self.on.unwrap_or(ContourRole::Open),
-            on: 0,
-            off: 0,
-        };
-        let l = if self.on.is_some() {
-            span.on_line()
-        } else {
-            span.off_line()
-        };
+        let span = JetSpan { contour: self.contour, role: self.on.unwrap_or(ContourRole::Open), on: 0, off: 0 };
+        let l = if self.on.is_some() { span.on_line() } else { span.off_line() };
         format!("{}\n", l.trim_start_matches("; "))
     }
 
@@ -125,10 +97,7 @@ impl JetRec {
         match self.on {
             Some(role) => {
                 m.insert("command".into(), json!("JetOn"));
-                m.insert(
-                    "ContourRole".into(),
-                    json!(role.word().to_ascii_lowercase()),
-                );
+                m.insert("ContourRole".into(), json!(role.word().to_ascii_lowercase()));
             }
             None => {
                 m.insert("command".into(), json!("JetOff"));
@@ -140,11 +109,7 @@ impl JetRec {
     #[must_use]
     pub fn label(&self) -> String {
         match self.on {
-            Some(role) => format!(
-                "jet on · C{} {}",
-                self.contour,
-                role.word().to_ascii_lowercase()
-            ),
+            Some(role) => format!("jet on · C{} {}", self.contour, role.word().to_ascii_lowercase()),
             None => format!("jet off · C{}", self.contour),
         }
     }
@@ -180,11 +145,7 @@ pub struct JetLaw {
 }
 
 fn who(base: &BTreeMap<String, Value>) -> String {
-    match base
-        .get("OperationName")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-    {
+    match base.get("OperationName").and_then(Value::as_str).filter(|s| !s.is_empty()) {
         Some(op) => format!("operation {op}: "),
         None => String::new(),
     }
@@ -193,17 +154,9 @@ fn who(base: &BTreeMap<String, Value>) -> String {
 impl JetLaw {
     /// A `WATERJET` header: the caller merges `props`. A script that
     /// cannot open and close a jet is refused by name.
-    pub fn header(
-        &mut self,
-        s: &Script,
-        base: &BTreeMap<String, Value>,
-        warnings: &mut Vec<String>,
-    ) {
+    pub fn header(&mut self, s: &Script, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) {
         if self.header {
-            warnings.push(format!(
-                "{}waterjet: a second WATERJET header in one section - refused",
-                who(base)
-            ));
+            warnings.push(format!("{}waterjet: a second WATERJET header in one section - refused", who(base)));
         }
         self.header = true;
         if !(s.hook_exists("onJetOn") && s.hook_exists("onJetOff")) {
@@ -215,26 +168,15 @@ impl JetLaw {
     }
 
     /// A `JET` record: true when the hook may fire.
-    pub fn jet(
-        &mut self,
-        j: &JetRec,
-        base: &BTreeMap<String, Value>,
-        warnings: &mut Vec<String>,
-    ) -> bool {
+    pub fn jet(&mut self, j: &JetRec, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) -> bool {
         let w = who(base);
         if !self.header {
-            warnings.push(format!(
-                "{w}waterjet: JET C{} with no WATERJET header in force - refused",
-                j.contour
-            ));
+            warnings.push(format!("{w}waterjet: JET C{} with no WATERJET header in force - refused", j.contour));
             return false;
         }
         match (j.on.is_some(), self.open) {
             (true, Some(c)) => {
-                warnings.push(format!(
-                    "{w}waterjet: C{} is opened while the jet on C{c} is still on - refused",
-                    j.contour
-                ));
+                warnings.push(format!("{w}waterjet: C{} is opened while the jet on C{c} is still on - refused", j.contour));
                 false
             }
             (true, None) => {
@@ -249,10 +191,7 @@ impl JetLaw {
                 warnings.push(format!(
                     "{w}waterjet: JET OFF C{} but {} - refused",
                     j.contour,
-                    open.map_or_else(
-                        || "no jet is on".to_owned(),
-                        |c| format!("C{c} is the open contour")
-                    )
+                    open.map_or_else(|| "no jet is on".to_owned(), |c| format!("C{c} is the open contour"))
                 ));
                 false
             }
@@ -262,20 +201,14 @@ impl JetLaw {
     /// A rapid: never while the jet is on.
     pub fn rapid(&self, base: &BTreeMap<String, Value>, warnings: &mut Vec<String>) {
         if let Some(c) = self.open {
-            warnings.push(format!(
-                "{}waterjet: a rapid move while the jet on C{c} is on - refused",
-                who(base)
-            ));
+            warnings.push(format!("{}waterjet: a rapid move while the jet on C{c} is on - refused", who(base)));
         }
     }
 
     /// The section ends: no jet may stay on, and the header retires.
     pub fn section_end(&mut self, base: &mut BTreeMap<String, Value>, warnings: &mut Vec<String>) {
         if let Some(c) = self.open.take() {
-            warnings.push(format!(
-                "{}waterjet: the jet on C{c} is never turned off - refused",
-                who(base)
-            ));
+            warnings.push(format!("{}waterjet: the jet on C{c} is never turned off - refused", who(base)));
         }
         self.header = false;
         for k in KEYS {
@@ -293,13 +226,6 @@ impl JetLaw {
 
 /// Fire the jet hook for a record the law admitted.
 pub fn fire(s: &mut Script, j: &JetRec) -> Result<(), PostError> {
-    s.call(
-        if j.on.is_some() {
-            "onJetOn"
-        } else {
-            "onJetOff"
-        },
-        "",
-    )?;
+    s.call(if j.on.is_some() { "onJetOn" } else { "onJetOff" }, "")?;
     Ok(())
 }

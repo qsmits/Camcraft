@@ -18,25 +18,15 @@ const MAX_STEPS: usize = 100_000;
 const MAX_DEPTH: usize = 10;
 
 fn syntax(line: usize, message: impl Into<String>) -> GcodeError {
-    GcodeError::Syntax {
-        line,
-        message: message.into(),
-    }
+    GcodeError::Syntax { line, message: message.into() }
 }
 
 fn limit(line: usize) -> GcodeError {
-    GcodeError::OutOfRange {
-        line,
-        message: format!("program exceeds the {MAX_STEPS}-step budget"),
-    }
+    GcodeError::OutOfRange { line, message: format!("program exceeds the {MAX_STEPS}-step budget") }
 }
 
 fn code(word: &Word, letter: char, number: u32) -> bool {
-    word.letter == letter
-        && word
-            .code
-            .as_ref()
-            .is_some_and(|c| c.major == number && c.minor.is_none())
+    word.letter == letter && word.code.as_ref().is_some_and(|c| c.major == number && c.minor.is_none())
 }
 
 fn call_kind(parsed: &ParsedLine) -> Option<&'static str> {
@@ -79,12 +69,7 @@ fn positive(line: usize, word: &Word, kind: &str) -> Result<u32, GcodeError> {
         .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
         .and_then(|s| s.parse::<u32>().ok())
         .filter(|&n| n > 0)
-        .ok_or_else(|| {
-            syntax(
-                line,
-                format!("{kind} requires a positive integer for {}", word.letter),
-            )
-        })
+        .ok_or_else(|| syntax(line, format!("{kind} requires a positive integer for {}", word.letter)))
 }
 
 fn call(parsed: &ParsedLine, kind: &'static str) -> Result<Call, GcodeError> {
@@ -129,26 +114,15 @@ fn call(parsed: &ParsedLine, kind: &'static str) -> Result<Call, GcodeError> {
     }
     let target = target.ok_or_else(|| syntax(line, format!("{kind} needs a P program number")))?;
     if target > 9999 {
-        return Err(syntax(
-            line,
-            format!("{kind} packed repeats and extended program numbers are unsupported"),
-        ));
+        return Err(syntax(line, format!("{kind} packed repeats and extended program numbers are unsupported")));
     }
-    Ok(Call {
-        kind,
-        target,
-        repeats: repeats.unwrap_or(1),
-        args,
-    })
+    Ok(Call { kind, target, repeats: repeats.unwrap_or(1), args })
 }
 
 fn action(parsed: &ParsedLine, options: &ParseOptions) -> Result<Action, GcodeError> {
     if parsed.words.iter().any(|w| code(w, 'M', 99)) {
         if parsed.words.len() != 1 {
-            return Err(syntax(
-                parsed.line,
-                "only a standalone M99 return is supported",
-            ));
+            return Err(syntax(parsed.line, "only a standalone M99 return is supported"));
         }
         return Ok(Action::Return);
     }
@@ -188,10 +162,7 @@ impl Program {
                         continue;
                     }
                     if main.is_some() || !blocks.is_empty() {
-                        return Err(syntax(
-                            line,
-                            "expected M2/M30 or M99 before the next O program",
-                        ));
+                        return Err(syntax(line, "expected M2/M30 or M99 before the next O program"));
                     }
                     main = Some(number);
                 } else if parsed.words.is_empty() && label.is_none() {
@@ -211,11 +182,7 @@ impl Program {
             let op = match statement {
                 Statement::Plain(parsed) => action(&parsed, options)?,
                 Statement::Dynamic(t) => {
-                    if t.parsed
-                        .words
-                        .iter()
-                        .any(|w| code(w, 'M', 2) || code(w, 'M', 30) || code(w, 'M', 99))
-                    {
+                    if t.parsed.words.iter().any(|w| code(w, 'M', 2) || code(w, 'M', 30) || code(w, 'M', 99)) {
                         return Err(syntax(line, "separate M2/M30/M99 from computed addresses"));
                     }
                     Action::Dynamic(t)
@@ -229,9 +196,7 @@ impl Program {
                     }
                     closed = true;
                 }
-                Action::Block(b)
-                    if matches!(b.stop_or_end, Some(StopOrEnd::EndM2 | StopOrEnd::EndM30)) =>
-                {
+                Action::Block(b) if matches!(b.stop_or_end, Some(StopOrEnd::EndM2 | StopOrEnd::EndM30)) => {
                     if sub.is_some() {
                         return Err(syntax(line, "expected M99 in subprogram, found M2/M30"));
                     }
@@ -250,10 +215,7 @@ impl Program {
             return Err(syntax(line, format!("O{number} is missing M99")));
         }
         control.close(&mut blocks)?;
-        Ok(Self {
-            code: blocks,
-            starts,
-        })
+        Ok(Self { code: blocks, starts })
     }
 }
 
@@ -273,10 +235,7 @@ fn enabled(test: &Option<Condition>, line: usize, vars: &Vars) -> Result<bool, G
 pub(crate) fn execute(interp: &mut Interpreter<'_>, text: &str) -> Result<usize, GcodeError> {
     let program = Program::read(text, interp.options)?;
     let mut stack: Vec<Frame> = Vec::new();
-    let mut vars = Vars {
-        locals: [None; 34],
-        common: HashMap::new(),
-    };
+    let mut vars = Vars { locals: [None; 34], common: HashMap::new() };
     let mut pc = 0;
     let mut steps = 0;
     let moves = interp.max_moves.unwrap_or(MAX_STEPS).min(MAX_STEPS);
@@ -316,37 +275,20 @@ pub(crate) fn execute(interp: &mut Interpreter<'_>, text: &str) -> Result<usize,
                     return Err(GcodeError::UnsupportedCode {
                         line,
                         code: c.kind.to_string(),
-                        reason: format!(
-                            "cannot find local O{}; external programs are unsupported",
-                            c.target
-                        ),
+                        reason: format!("cannot find local O{}; external programs are unsupported", c.target),
                     });
                 };
                 if stack.len() >= MAX_DEPTH {
-                    return Err(syntax(
-                        line,
-                        format!("{} exceeds {MAX_DEPTH} call levels", c.kind),
-                    ));
+                    return Err(syntax(line, format!("{} exceeds {MAX_DEPTH} call levels", c.kind)));
                 }
                 if stack.iter().any(|f| f.start == start) {
-                    return Err(syntax(
-                        line,
-                        format!("recursive {} call to O{}", c.kind, c.target),
-                    ));
+                    return Err(syntax(line, format!("recursive {} call to O{}", c.kind, c.target)));
                 }
                 if c.args.is_some() && stack.iter().filter(|f| f.caller.is_some()).count() >= 4 {
                     return Err(syntax(line, "G65 exceeds four local levels"));
                 }
-                let caller = c
-                    .args
-                    .as_ref()
-                    .map(|args| Box::new(std::mem::replace(&mut vars.locals, **args)));
-                stack.push(Frame {
-                    start,
-                    resume: pc,
-                    remaining: c.repeats,
-                    caller,
-                });
+                let caller = c.args.as_ref().map(|args| Box::new(std::mem::replace(&mut vars.locals, **args)));
+                stack.push(Frame { start, resume: pc, remaining: c.repeats, caller });
                 pc = start;
             }
             Action::Return => {
@@ -367,10 +309,7 @@ pub(crate) fn execute(interp: &mut Interpreter<'_>, text: &str) -> Result<usize,
             Action::Block(block) => {
                 interp.step_block(block)?;
                 check_move_budget(line, interp.move_work(), moves)?;
-                if matches!(
-                    block.stop_or_end,
-                    Some(StopOrEnd::EndM2 | StopOrEnd::EndM30)
-                ) {
+                if matches!(block.stop_or_end, Some(StopOrEnd::EndM2 | StopOrEnd::EndM30)) {
                     return Ok(line);
                 }
             }

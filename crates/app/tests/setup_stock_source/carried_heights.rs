@@ -21,73 +21,31 @@ fn from_previous_setup_with_unused_saved_stock_reads_the_carried_origin_box() {
 
     let (world, mut h) = document(17.5);
     // Setup2 carries from Setup1 (Z -2..18) but keeps an unused saved block Z -1..18.
-    h.execute(
-        &world,
-        ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"),
-    );
-    let unused = Location {
-        pos: Point3::new(0.0, 0.0, -1.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 19.0,
-            },
-            unused,
-        )
-        .expect("Setup2 stock"),
-    );
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"));
+    let unused = Location { pos: Point3::new(0.0, 0.0, -1.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 19.0 }, unused).expect("Setup2 stock"));
     pick(&world, &mut h, StockSource::FromPrevious);
     assert!(camcraft_app::model::stock_world_aabb_for(&world, Some("Setup2")).is_some());
 
     // The effective box is the carried origin box (bottom -2.0), not the
     // unused own block (bottom -1.0).
     let eff = setup_stock::effective_stock_aabb(&world, Some("Setup2")).expect("carried bounds");
-    assert!(
-        near(eff.min.z, -2.0, 1e-6),
-        "must read Setup1 bottom -2.0, not Setup2 unused -1.0: {eff:?}"
-    );
+    assert!(near(eff.min.z, -2.0, 1e-6), "must read Setup1 bottom -2.0, not Setup2 unused -1.0: {eff:?}");
 
     // A BottomOfStock height stands on the carried bottom: -2 + 18.5 = 16.5.
     let mut op2 = face(0.0);
     if let OpParams::Face { cut_z, .. } = &mut op2 {
-        *cut_z = Height {
-            reference: HeightReference::BottomOfStock,
-            offset: 18.5,
-        };
+        *cut_z = Height { reference: HeightReference::BottomOfStock, offset: 18.5 };
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, op2).expect("create Face2"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face2").expect("generate Face2"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, op2).expect("create Face2"));
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
     let op_e = camcraft_app::model::find_by_name(&world, "Face2").expect("Face2 entity");
     let tp = camcraft_app::model::toolpath_of(&world, &op_e).expect("Face2 toolpath");
-    let cut_z = tp
-        .path
-        .moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| m.to.z)
-        .fold(f64::INFINITY, f64::min);
-    assert!(
-        near(cut_z, 16.5, 1e-6),
-        "expected cut at Z 16.5 (-2 + 18.5), got {cut_z}"
-    );
+    let cut_z = tp.path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).fold(f64::INFINITY, f64::min);
+    assert!(near(cut_z, 16.5, 1e-6), "expected cut at Z 16.5 (-2 + 18.5), got {cut_z}");
     let body = incoming_body(&world, "Setup2").expect("incoming body");
     let (lo, _) = body.bounds().expect("material");
-    assert!(
-        near(lo.z, -2.0, 1e-6),
-        "simulator incoming bottom is -2.0: {lo:?}"
-    );
+    assert!(near(lo.z, -2.0, 1e-6), "simulator incoming bottom is -2.0: {lo:?}");
 }
 
 /// #9091 (updating #7859): a `FromPrevious` setup whose own `Stock` was
@@ -100,101 +58,33 @@ fn from_previous_setup_with_unused_saved_stock_reads_the_carried_origin_box() {
 fn a_declared_own_block_edit_moves_a_carried_stock_op() {
     let (world, mut h) = document(17.5);
     // Setup2 carries from Setup1 (Z -2..18) and declares an own block Z -1..18.
-    h.execute(
-        &world,
-        ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"),
-    );
-    let declared = Location {
-        pos: Point3::new(0.0, 0.0, -1.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 19.0,
-            },
-            declared,
-        )
-        .expect("Setup2 stock"),
-    );
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup2")).expect("activate Setup2"));
+    let declared = Location { pos: Point3::new(0.0, 0.0, -1.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 19.0 }, declared).expect("Setup2 stock"));
     pick(&world, &mut h, StockSource::FromPrevious);
 
     let mut op2 = face(0.0);
     if let OpParams::Face { cut_z, .. } = &mut op2 {
-        *cut_z = Height {
-            reference: camcraft_app::operation::HeightReference::BottomOfStock,
-            offset: 18.5,
-        };
+        *cut_z = Height { reference: camcraft_app::operation::HeightReference::BottomOfStock, offset: 18.5 };
     }
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, op2).expect("create Face2"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face2").expect("generate Face2"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face2", TOOL, SrcRef::Stock, op2).expect("create Face2"));
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("generate Face2"));
     assert!(fresh(&world, "Face2"), "the generated op reads fresh");
 
     // #9091: any edit to Setup2's declared block (not only taller #9073 or
     // deeper #9199) moves the stamp.
-    let moved = Location {
-        pos: Point3::new(0.0, 0.0, -1.5),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 19.0,
-            },
-            moved,
-        )
-        .expect("move the declared block"),
-    );
-    assert!(
-        !fresh(&world, "Face2"),
-        "a declared own block edit moves a carried stock op (#9091)"
-    );
+    let moved = Location { pos: Point3::new(0.0, 0.0, -1.5), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 19.0 }, moved).expect("move the declared block"));
+    assert!(!fresh(&world, "Face2"),
+        "a declared own block edit moves a carried stock op (#9091)");
 
     // Regenerate on the edited declared block, then move Setup1's carried stock.
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face2").expect("re-generate Face2"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("re-generate Face2"));
     assert!(fresh(&world, "Face2"), "the regenerated op reads fresh");
 
     // The carried stock is an input: moving Setup1's stock reads Stale.
-    h.execute(
-        &world,
-        ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"),
-    );
-    let at1 = Location {
-        pos: Point3::new(0.0, 0.0, -4.0),
-        ..Default::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 22.0,
-            },
-            at1,
-        )
-        .expect("Setup1 stock"),
-    );
-    assert!(
-        !fresh(&world, "Face2"),
-        "the carried stock moves the stamp: the op stands on the carried box"
-    );
+    h.execute(&world, ActivateSetup::new(&world, Some("Setup1")).expect("activate Setup1"));
+    let at1 = Location { pos: Point3::new(0.0, 0.0, -4.0), ..Default::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 22.0 }, at1).expect("Setup1 stock"));
+    assert!(!fresh(&world, "Face2"), "the carried stock moves the stamp: the op stands on the carried box");
 }

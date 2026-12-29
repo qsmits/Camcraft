@@ -15,8 +15,8 @@
 
 use camcraft_sim::cl::{ArcMove, Move, MoveKind};
 use camcraft_sim::geo2d::Point2;
-use camcraft_sim::geometry::{Point3, Triangle, cube};
-use camcraft_sim::stock_sim::{DEV_TOL, Dexel, deviate};
+use camcraft_sim::geometry::{cube, Point3, Triangle};
+use camcraft_sim::stock_sim::{deviate, Dexel, DEV_TOL};
 use std::f64::consts::PI;
 
 #[derive(Clone, Copy, Debug)]
@@ -74,11 +74,7 @@ fn dist_to_arc(qx: f64, qy: f64, ox: f64, oy: f64, rad: f64, a0: f64, sweep: f64
     let off = if sweep > 0.0 { b - a0 } else { a0 - b }.rem_euclid(2.0 * PI);
     let ends = [a0, a0 + sweep].map(|a| (qx - ox - rad * a.cos()).hypot(qy - oy - rad * a.sin()));
     let e = ends[0].min(ends[1]);
-    if off <= sweep.abs() {
-        (wx.hypot(wy) - rad).abs().min(e)
-    } else {
-        e
-    }
+    if off <= sweep.abs() { (wx.hypot(wy) - rad).abs().min(e) } else { e }
 }
 
 #[test]
@@ -86,13 +82,7 @@ fn a_level_disc_arc_cuts_exactly_the_columns_within_reach() {
     // CCW and CW, short and long sweeps, one straddling the +-pi seam:
     // a column drops iff its centre is within r of the TRUE arc, with
     // no sagitta band on either side.
-    let cases = [
-        (0.3, 1.2),
-        (2.9, 0.8),
-        (-2.0, -1.5),
-        (1.0, 5.5),
-        (-0.4, -4.0),
-    ];
+    let cases = [(0.3, 1.2), (2.9, 0.8), (-2.0, -1.5), (1.0, 5.5), (-0.4, -4.0)];
     for (a0, sweep) in cases {
         for (rad, r) in [(6.0, 1.5), (3.0, 3.0), (1.2, 2.0)] {
             let mut d = Dexel::block(-10.0, -10.0, 10.0, 10.0, 5.0, 0.13).unwrap();
@@ -106,10 +96,7 @@ fn a_level_disc_arc_cuts_exactly_the_columns_within_reach() {
                     }
                     let got = d.top_at(ix + iy * d.nx);
                     let want = if dist < r { 1.0 } else { 5.0 };
-                    assert_eq!(
-                        got, want,
-                        "a0 {a0} sweep {sweep} R {rad} r {r} at {q:?}: dist {dist}"
-                    );
+                    assert_eq!(got, want, "a0 {a0} sweep {sweep} R {rad} r {r} at {q:?}: dist {dist}");
                 }
             }
         }
@@ -122,12 +109,7 @@ fn every_atom_matches_a_dense_scan_of_the_true_arc() {
     // and one narrower (the ball's C > B bend): every column's cut is
     // the minimum over the true arc a brute-force scan finds - never
     // above it (no rest invented), never measurably below (no gouge).
-    let atoms = [
-        Kind::Flat,
-        Kind::Ball,
-        Kind::Cone(1.0 / 0.6),
-        Kind::Bull(1.0),
-    ];
+    let atoms = [Kind::Flat, Kind::Ball, Kind::Cone(1.0 / 0.6), Kind::Bull(1.0)];
     let arcs = [
         (5.0, 0.4, 2.3, 2.0, 2.0),
         (5.0, 0.4, 2.3, 4.0, 1.0),
@@ -146,11 +128,7 @@ fn every_atom_matches_a_dense_scan_of_the_true_arc() {
                     let g = |t: f64| {
                         let a = a0 + sweep * t;
                         let dd = (q.x - rad * a.cos()).hypot(q.y - rad * a.sin());
-                        if dd <= r {
-                            z0 + (z1 - z0) * t + lift(k, dd, r)
-                        } else {
-                            f64::INFINITY
-                        }
+                        if dd <= r { z0 + (z1 - z0) * t + lift(k, dd, r) } else { f64::INFINITY }
                     };
                     let (mut want, mut ts) = (f64::INFINITY, 0.0);
                     for s in 0..=6000 {
@@ -178,18 +156,12 @@ fn every_atom_matches_a_dense_scan_of_the_true_arc() {
                     } else if got != 50.0 {
                         // Only a window-edge graze the scan stepped over.
                         let dist = dist_to_arc(q.x, q.y, 0.0, 0.0, rad, a0, sweep);
-                        assert!(
-                            dist <= r + 1e-9,
-                            "{k:?}: phantom cut at {q:?} ({dist} from the arc): {got}"
-                        );
+                        assert!(dist <= r + 1e-9, "{k:?}: phantom cut at {q:?} ({dist} from the arc): {got}");
                     }
                 }
             }
             assert!(n > 200, "{k:?}: {n} columns compared");
-            assert!(
-                tight * 10 >= n * 9,
-                "{k:?} arc {rad}/{sweep}: {tight} of {n} within 1e-5 of the scan"
-            );
+            assert!(tight * 10 >= n * 9, "{k:?} arc {rad}/{sweep}: {tight} of {n} within 1e-5 of the scan");
         }
     }
 }
@@ -198,12 +170,7 @@ fn every_atom_matches_a_dense_scan_of_the_true_arc() {
 /// 0.375, top 28; the riser x < 10, y > -30, 25 high. The contour's
 /// corner arc about the riser's corner (10,-30), R = r = 3, at `z`.
 fn riser() -> Vec<Triangle> {
-    cube(
-        Point3::new(-45.0, -30.0, 0.0),
-        Point3::new(10.0, 35.0, 25.0),
-    )
-    .facets
-    .to_vec()
+    cube(Point3::new(-45.0, -30.0, 0.0), Point3::new(10.0, 35.0, 25.0)).facets.to_vec()
 }
 
 fn corner_arc(rad: f64, z: f64) -> Move {
@@ -222,17 +189,9 @@ fn the_issue_402_convex_corner_column_stands() {
     // corner, 3.06 mm from the nearest true tool centre.
     let q = d.center(146, 13);
     assert!((q.x - 9.9375).abs() < 1e-12 && (q.y + 29.9375).abs() < 1e-12);
-    assert_eq!(
-        d.top_at(146 + 13 * d.nx),
-        28.0,
-        "the real arc never reaches this column"
-    );
+    assert_eq!(d.top_at(146 + 13 * d.nx), 28.0, "the real arc never reaches this column");
     let dev = deviate(&d, &riser(), DEV_TOL).unwrap();
-    assert_eq!(
-        dev.gouge_cells, 0,
-        "a clean corner arc reads a gouge: {:?}",
-        dev.max_gouge_at
-    );
+    assert_eq!(dev.gouge_cells, 0, "a clean corner arc reads a gouge: {:?}", dev.max_gouge_at);
 }
 
 #[test]
@@ -243,16 +202,10 @@ fn a_convex_corner_arc_cut_too_tight_is_still_a_gouge() {
     let mut d = Dexel::block(-45.0, -35.0, 45.0, 35.0, 28.0, 0.375).unwrap();
     d.subtract(&corner_arc(2.5, 15.0), 3.0, d.cell * 0.25);
     let dev = deviate(&d, &riser(), DEV_TOL).unwrap();
-    assert!(
-        dev.gouge_cells > 0,
-        "a corner cut into the part must convict"
-    );
+    assert!(dev.gouge_cells > 0, "a corner cut into the part must convict");
     assert!((dev.max_gouge - 10.0).abs() < 1e-9, "{}", dev.max_gouge);
     let at = dev.max_gouge_at.unwrap();
-    assert!(
-        (at.x - 10.0).hypot(at.y + 30.0) < 3.0,
-        "located at the corner: {at:?}"
-    );
+    assert!((at.x - 10.0).hypot(at.y + 30.0) < 3.0, "located at the corner: {at:?}");
 }
 
 /// A pocket corner's wall: material outside the radius `rw` about the
@@ -283,25 +236,13 @@ fn a_concave_corner_arc_is_exact_on_the_wall_side() {
     let (rw, r, cell) = (6.0, 4.0, 0.375);
     let clean = {
         let mut d = Dexel::block(-8.0, -8.0, 10.0, 10.0, 20.0, cell).unwrap();
-        d.subtract(
-            &arc(0.0, 0.0, rw - r, 0.0, PI / 2.0, 5.0, 5.0),
-            r,
-            cell * 0.25,
-        );
+        d.subtract(&arc(0.0, 0.0, rw - r, 0.0, PI / 2.0, 5.0, 5.0), r, cell * 0.25);
         d
     };
-    assert_eq!(
-        wall_hits(&clean, rw, 20.0),
-        0,
-        "the clean fillet path crosses the wall"
-    );
+    assert_eq!(wall_hits(&clean, rw, 20.0), 0, "the clean fillet path crosses the wall");
     let over = 0.06;
     let mut d = Dexel::block(-8.0, -8.0, 10.0, 10.0, 20.0, cell).unwrap();
-    d.subtract(
-        &arc(0.0, 0.0, rw - r + over, 0.0, PI / 2.0, 5.0, 5.0),
-        r,
-        cell * 0.25,
-    );
+    d.subtract(&arc(0.0, 0.0, rw - r + over, 0.0, PI / 2.0, 5.0, 5.0), r, cell * 0.25);
     let mut want = 0;
     for iy in 0..d.ny {
         for ix in 0..d.nx {
@@ -313,13 +254,6 @@ fn a_concave_corner_arc_is_exact_on_the_wall_side() {
             }
         }
     }
-    assert!(
-        want > 0,
-        "the lattice must put a column in the over-cut band"
-    );
-    assert_eq!(
-        wall_hits(&d, rw, 20.0),
-        want,
-        "every wall column the true arc reaches, and no other"
-    );
+    assert!(want > 0, "the lattice must put a column in the over-cut band");
+    assert_eq!(wall_hits(&d, rw, 20.0), want, "every wall column the true arc reaches, and no other");
 }

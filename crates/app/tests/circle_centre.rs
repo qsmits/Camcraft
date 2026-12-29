@@ -17,8 +17,7 @@ use camcraft_app::mcp::Server;
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::pick::{
-    self, CircleRefusal, EdgeUnit, PickKinds, PickQuery, PickRay, Projection, circle_centre,
-    circle_of_edge,
+    self, CircleRefusal, EdgeUnit, PickKinds, PickQuery, PickRay, Projection, circle_centre, circle_of_edge,
 };
 use camcraft_app::schema::Location;
 use camcraft_app::world::new_world;
@@ -92,22 +91,14 @@ fn rim_pick(world: &World, r: f64) -> GeoSel {
     let eye = [CX + r + 30.0, CY + 1.0, TOP + 40.0];
     let dir = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]];
     let q = PickQuery {
-        ray: PickRay {
-            origin: eye,
-            dir,
-            projection: Projection::Perspective,
-        },
+        ray: PickRay { origin: eye, dir, projection: Projection::Perspective },
         radius: 1.0,
         radius_per_depth: 0.0,
         kinds: PickKinds::EDGES,
         through: false,
     };
-    let (found, sel) = pick::pick_selection(world, &q, EdgeUnit::Run, |_| false)
-        .expect("the rim is under the ray");
-    GeoSel {
-        entity: found.entity,
-        feature: sel.expect("an edge pick names its run"),
-    }
+    let (found, sel) = pick::pick_selection(world, &q, EdgeUnit::Run, |_| false).expect("the rim is under the ray");
+    GeoSel { entity: found.entity, feature: sel.expect("an edge pick names its run") }
 }
 
 #[test]
@@ -116,14 +107,8 @@ fn a_drilled_hole_rim_gives_its_true_centre_axis_and_radius() {
     let g = pick::graph_of(&world, "plate").expect("graph");
     let c = circle_of_edge(&g, edge_where(&world, on_rim(4.0))).expect("the rim is a circle");
     assert!(near(c.centre, [CX, CY, TOP], 1e-6), "{c:?}");
-    assert!(
-        (c.radius - 4.0).abs() < 1e-6 && (c.diameter() - 8.0).abs() < 1e-6,
-        "{c:?}"
-    );
-    assert!(
-        near(c.axis, [0.0, 0.0, 1.0], 1e-9),
-        "a hole in a top face reads +Z: {c:?}"
-    );
+    assert!((c.radius - 4.0).abs() < 1e-6 && (c.diameter() - 8.0).abs() < 1e-6, "{c:?}");
+    assert!(near(c.axis, [0.0, 0.0, 1.0], 1e-9), "a hole in a top face reads +Z: {c:?}");
     assert!(c.closed, "a full rim");
 
     // The world pick, through a click and its stored run, in the frame the
@@ -132,19 +117,9 @@ fn a_drilled_hole_rim_gives_its_true_centre_axis_and_radius() {
     let w = circle_centre(&world, &pick).expect("the picked rim");
     assert!(near(w.centre, [CX, CY, TOP], 1e-6), "{w:?}");
     let e = model::find_by_name(&world, "plate").expect("plate");
-    model::set_transform(
-        &world,
-        &e,
-        Location {
-            pos: Point3::new(100.0, 0.0, -5.0),
-            rot: IDENTITY_Q,
-        },
-    );
+    model::set_transform(&world, &e, Location { pos: Point3::new(100.0, 0.0, -5.0), rot: IDENTITY_Q });
     let moved = circle_centre(&world, &pick).expect("still the rim");
-    assert!(
-        near(moved.centre, [CX + 100.0, CY, TOP - 5.0], 1e-6),
-        "{moved:?}"
-    );
+    assert!(near(moved.centre, [CX + 100.0, CY, TOP - 5.0], 1e-6), "{moved:?}");
 }
 
 #[test]
@@ -152,9 +127,7 @@ fn a_straight_edge_is_refused_by_name() {
     let (world, _h) = world_with(holed_plate(4.0, 4.0));
     let g = pick::graph_of(&world, "plate").expect("graph");
     // The top face's front edge, y = CY - HALF.
-    let edge = edge_where(&world, |p| {
-        (p[2] - TOP).abs() < 1e-9 && (p[1] - (CY - HALF)).abs() < 1e-9
-    });
+    let edge = edge_where(&world, |p| (p[2] - TOP).abs() < 1e-9 && (p[1] - (CY - HALF)).abs() < 1e-9);
     let why = circle_of_edge(&g, edge).expect_err("a straight edge has no centre");
     assert_eq!(why, CircleRefusal::Straight);
     assert!(why.to_string().contains("straight"), "{why}");
@@ -171,28 +144,12 @@ fn an_elliptical_rim_and_a_face_are_refused_never_guessed() {
     let why = circle_of_edge(&g, edge).expect_err("an ellipse is not a circle");
     assert_eq!(why, CircleRefusal::NotCircular, "{why}");
 
-    let face = g
-        .faces
-        .iter()
-        .find_map(|f| f.sel.clone())
-        .expect("a face key");
-    let pick = GeoSel {
-        entity: "plate".into(),
-        feature: face,
-    };
+    let face = g.faces.iter().find_map(|f| f.sel.clone()).expect("a face key");
+    let pick = GeoSel { entity: "plate".into(), feature: face };
     let why = circle_centre(&world, &pick).expect_err("a face is no edge");
-    assert!(
-        matches!(why, CircleRefusal::NotAnEdge(_)) && why.to_string().contains("not an edge"),
-        "{why}"
-    );
-    let stale = GeoSel {
-        entity: "plate".into(),
-        feature: FeatureSel::Chain(0xdead_beef),
-    };
-    assert!(matches!(
-        circle_centre(&world, &stale),
-        Err(CircleRefusal::Gone(_))
-    ));
+    assert!(matches!(why, CircleRefusal::NotAnEdge(_)) && why.to_string().contains("not an edge"), "{why}");
+    let stale = GeoSel { entity: "plate".into(), feature: FeatureSel::Chain(0xdead_beef) };
+    assert!(matches!(circle_centre(&world, &stale), Err(CircleRefusal::Gone(_))));
 }
 
 fn g54(world: &World) -> [f64; 3] {
@@ -204,42 +161,22 @@ fn g54(world: &World) -> [f64; 3] {
 #[test]
 fn the_anchor_command_places_the_origin_and_undo_restores_the_previous_one() {
     let (world, mut history) = world_with(holed_plate(4.0, 4.0));
-    let before = Location {
-        pos: Point3::new(1.0, 2.0, 3.0),
-        rot: IDENTITY_Q,
-    };
-    history.execute(
-        &world,
-        SetWcsOrigin::new(&world, before).expect("a plain origin"),
-    );
+    let before = Location { pos: Point3::new(1.0, 2.0, 3.0), rot: IDENTITY_Q };
+    history.execute(&world, SetWcsOrigin::new(&world, before).expect("a plain origin"));
     let pick = rim_pick(&world, 4.0);
     let cmd = SetWcsAtCircleCentre::new(&world, &pick, IDENTITY_Q).expect("the rim anchors");
     assert!((cmd.circle().radius - 4.0).abs() < 1e-6);
     history.execute(&world, cmd);
     assert!(near(g54(&world), [CX, CY, TOP], 1e-6), "{:?}", g54(&world));
     assert!(history.undo(&world), "one undo step");
-    assert!(
-        near(g54(&world), [1.0, 2.0, 3.0], 1e-12),
-        "undo restores the previous origin"
-    );
+    assert!(near(g54(&world), [1.0, 2.0, 3.0], 1e-12), "undo restores the previous origin");
     assert!(history.redo(&world));
     assert!(near(g54(&world), [CX, CY, TOP], 1e-6));
 
     // A refusal never builds a command, so nothing lands in the history.
     let g = pick::graph_of(&world, "plate").expect("graph");
-    let face = g
-        .faces
-        .iter()
-        .find_map(|f| f.sel.clone())
-        .expect("a face key");
-    let refused = SetWcsAtCircleCentre::new(
-        &world,
-        &GeoSel {
-            entity: "plate".into(),
-            feature: face,
-        },
-        IDENTITY_Q,
-    );
+    let face = g.faces.iter().find_map(|f| f.sel.clone()).expect("a face key");
+    let refused = SetWcsAtCircleCentre::new(&world, &GeoSel { entity: "plate".into(), feature: face }, IDENTITY_Q);
     assert!(refused.is_err_and(|e| e.to_string().contains("not an edge")));
 }
 
@@ -271,14 +208,7 @@ fn call(server: &mut Server, name: &str, args: Value) -> (bool, Value) {
     let reply = server.handle(&msg).expect("a response");
     let r = &reply["result"];
     let err = r["isError"] == json!(true);
-    (
-        err,
-        if err {
-            r["content"][0]["text"].clone()
-        } else {
-            r["structuredContent"].clone()
-        },
-    )
+    (err, if err { r["content"][0]["text"].clone() } else { r["structuredContent"].clone() })
 }
 
 fn f3(v: &Value) -> [f64; 3] {
@@ -293,71 +223,35 @@ fn mcp_set_wcs_circle_centre_anchors_on_a_rim_and_refuses_a_straight_edge() {
     write_stl(&path, &holed_plate(4.0, 4.0));
     let mut s = Server::new();
     s.handle(&json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }));
-    let (err, _) = call(
-        &mut s,
-        "import_model",
-        json!({ "path": path.display().to_string() }),
-    );
+    let (err, _) = call(&mut s, "import_model", json!({ "path": path.display().to_string() }));
     assert!(!err, "import");
-    let (err, f) = call(
-        &mut s,
-        "list_features",
-        json!({ "model": "plate", "kinds": ["chains"] }),
-    );
+    let (err, f) = call(&mut s, "list_features", json!({ "model": "plate", "kinds": ["chains"] }));
     assert!(!err, "{f}");
     let chains = f["chains"].as_array().cloned().unwrap_or_default();
     let flat = |c: &Value| c["bounds"]["max"][2].as_f64() == c["bounds"]["min"][2].as_f64();
-    let span = |c: &Value| {
-        c["bounds"]["max"][0].as_f64().unwrap_or(0.0)
-            - c["bounds"]["min"][0].as_f64().unwrap_or(0.0)
-    };
+    let span = |c: &Value| c["bounds"]["max"][0].as_f64().unwrap_or(0.0) - c["bounds"]["min"][0].as_f64().unwrap_or(0.0);
     let top = |c: &Value| c["bounds"]["max"][2].as_f64().unwrap_or(f64::NAN);
     let ztop = chains.iter().map(top).fold(f64::NEG_INFINITY, f64::max);
     let rim = chains
         .iter()
-        .find(|c| {
-            c["closed"] == json!(true) && flat(c) && top(c) == ztop && (span(c) - 8.0).abs() < 1e-6
-        })
+        .find(|c| c["closed"] == json!(true) && flat(c) && top(c) == ztop && (span(c) - 8.0).abs() < 1e-6)
         .expect("the top rim chain");
     let edge = |c: &Value| json!({ "model": "plate", "id": c["id"] });
-    let (err, out) = call(
-        &mut s,
-        "set_wcs_circle_centre",
-        json!({ "edge": edge(rim) }),
-    );
+    let (err, out) = call(&mut s, "set_wcs_circle_centre", json!({ "edge": edge(rim) }));
     assert!(!err, "{out}");
     let lo = f3(&rim["bounds"]["min"]);
     let hi = f3(&rim["bounds"]["max"]);
     let want = [0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]), hi[2]];
     assert!(near(f3(&out["origin"]), want, 1e-6), "{out} vs {want:?}");
-    assert!(
-        (out["circle"]["diameter"].as_f64().unwrap_or(0.0) - 8.0).abs() < 1e-6,
-        "{out}"
-    );
-    assert!(
-        near(f3(&out["circle"]["axis"]), [0.0, 0.0, 1.0], 1e-9),
-        "{out}"
-    );
+    assert!((out["circle"]["diameter"].as_f64().unwrap_or(0.0) - 8.0).abs() < 1e-6, "{out}");
+    assert!(near(f3(&out["circle"]["axis"]), [0.0, 0.0, 1.0], 1e-9), "{out}");
     let (err, _) = call(&mut s, "undo", json!({}));
     assert!(!err);
 
-    let straight = chains
-        .iter()
-        .find(|c| c["closed"] == json!(false) && flat(c) && span(c) > 39.0)
-        .expect("a side");
-    let (err, msg) = call(
-        &mut s,
-        "set_wcs_circle_centre",
-        json!({ "edge": edge(straight) }),
-    );
-    assert!(
-        err && msg.as_str().is_some_and(|m| m.contains("straight")),
-        "{msg}"
-    );
+    let straight = chains.iter().find(|c| c["closed"] == json!(false) && flat(c) && span(c) > 39.0).expect("a side");
+    let (err, msg) = call(&mut s, "set_wcs_circle_centre", json!({ "edge": edge(straight) }));
+    assert!(err && msg.as_str().is_some_and(|m| m.contains("straight")), "{msg}");
     let (err, msg) = call(&mut s, "set_wcs_circle_centre", json!({}));
-    assert!(
-        err && msg.as_str().is_some_and(|m| m.contains("\"edge\"")),
-        "{msg}"
-    );
+    assert!(err && msg.as_str().is_some_and(|m| m.contains("\"edge\"")), "{msg}");
     let _ = std::fs::remove_dir_all(&dir);
 }

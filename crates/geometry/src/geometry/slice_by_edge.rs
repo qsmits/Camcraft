@@ -85,9 +85,7 @@ pub(super) fn section_by_edge(body: &[Triangle], z: f64) -> Option<Region> {
     let mut loops = Vec::new();
     let (mut area, mut length) = (0.0_f64, 0.0_f64);
     for start in starts {
-        let Some((mut at, chord)) = next.remove(&start) else {
-            continue;
-        }; // walked
+        let Some((mut at, chord)) = next.remove(&start) else { continue }; // walked
         let mut ring = chord.to_vec();
         while at != start {
             let (to, chord) = next.remove(&at)?;
@@ -96,12 +94,7 @@ pub(super) fn section_by_edge(body: &[Triangle], z: f64) -> Option<Region> {
         }
         // An end and the start that follows it are one edge read by its two
         // facets: one point, or copies of a corner that drifted apart.
-        for (end, start) in ring
-            .iter()
-            .skip(1)
-            .step_by(2)
-            .zip(ring.iter().skip(2).step_by(2).chain(ring.first()))
-        {
+        for (end, start) in ring.iter().skip(1).step_by(2).zip(ring.iter().skip(2).step_by(2).chain(ring.first())) {
             if (start.x - end.x).hypot(start.y - end.y) > WELD_TOL_MM {
                 return None;
             }
@@ -146,13 +139,9 @@ mod tests {
                 let (y, z) = (c * p.y - s * p.z, s * p.y + c * p.z);
                 Point3::new(c * p.x + s * z, y, c * z - s * p.x)
             };
-            f.iter()
-                .map(|t| Triangle::new(r(t.a), r(t.b), r(t.c)))
-                .collect()
+            f.iter().map(|t| Triangle::new(r(t.a), r(t.b), r(t.c))).collect()
         };
-        let block = cube(Point3::new(-3.0, 1.0, 0.0), Point3::new(7.0, 6.0, 5.0))
-            .facets
-            .to_vec();
+        let block = cube(Point3::new(-3.0, 1.0, 0.0), Point3::new(7.0, 6.0, 5.0)).facets.to_vec();
         let round = cylinder(8.0, 9.0, 48).facets.to_vec();
         let mut read = 0;
         for f in [turned(&block), turned(&round), block, round] {
@@ -163,15 +152,9 @@ mod tests {
             zs.extend([hi - 5e-11, hi + 5e-11, lo + 5e-11, hi + 1.0]);
             for z in zs {
                 let Ok(plain) = slice(&f, z) else { continue };
-                let edge =
-                    section_by_edge(&f, z).unwrap_or_else(|| panic!("no section by edge at {z}"));
-                let odd = plain
-                    .difference(&edge)
-                    .and_then(|a| Ok(a.area() + edge.difference(&plain)?.area()));
-                assert!(
-                    odd.as_ref().is_ok_and(|a| *a < 1e-4),
-                    "z = {z}: they differ by {odd:?} mm2"
-                );
+                let edge = section_by_edge(&f, z).unwrap_or_else(|| panic!("no section by edge at {z}"));
+                let odd = plain.difference(&edge).and_then(|a| Ok(a.area() + edge.difference(&plain)?.area()));
+                assert!(odd.as_ref().is_ok_and(|a| *a < 1e-4), "z = {z}: they differ by {odd:?} mm2");
                 read += usize::from(!plain.is_empty());
             }
         }
@@ -183,9 +166,7 @@ mod tests {
     /// would stand 0.5 mm inside it.
     #[test]
     fn a_corner_that_the_snap_puts_on_the_plane_is_the_point() {
-        let mut f = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))
-            .facets
-            .to_vec();
+        let mut f = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0)).facets.to_vec();
         for p in f.iter_mut().flat_map(|t| [&mut t.a, &mut t.b, &mut t.c]) {
             if p.z == 5.0 && p.x == 0.0 {
                 p.z = 5.0 - 1e-9;
@@ -201,9 +182,7 @@ mod tests {
     #[test]
     fn copies_of_a_corner_that_part_the_outline_are_refused() {
         for (rise, holds) in [(5.0, true), (2e-4, false)] {
-            let mut f = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))
-                .facets
-                .to_vec();
+            let mut f = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0)).facets.to_vec();
             for p in f.iter_mut().flat_map(|t| [&mut t.a, &mut t.b, &mut t.c]) {
                 if p.z == 5.0 && p.x == 10.0 {
                     p.z += rise;
@@ -224,9 +203,7 @@ mod tests {
     /// The proof is its own, too: it does not lean on the caller's.
     #[test]
     fn a_mesh_that_is_not_closed_and_consistent_has_no_section_by_edge() {
-        let block = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))
-            .facets
-            .to_vec();
+        let block = cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0)).facets.to_vec();
         assert!(section_by_edge(&block, 2.5).is_some_and(|r| (r.area() - 100.0).abs() < 1e-9));
         for k in 0..block.len() {
             if block[k].normal().z.abs() > 0.5 {
@@ -234,21 +211,12 @@ mod tests {
             }
             let mut twice = block.clone();
             twice.push(block[k]);
-            assert!(
-                section_by_edge(&twice, 2.5).is_none(),
-                "facet {k} is there twice"
-            );
+            assert!(section_by_edge(&twice, 2.5).is_none(), "facet {k} is there twice");
             let mut open = block.clone();
             let t = open.remove(k);
-            assert!(
-                section_by_edge(&open, 2.5).is_none(),
-                "facet {k} is missing"
-            );
+            assert!(section_by_edge(&open, 2.5).is_none(), "facet {k} is missing");
             open.push(Triangle::new(t.a, t.c, t.b));
-            assert!(
-                section_by_edge(&open, 2.5).is_none(),
-                "facet {k} is turned over"
-            );
+            assert!(section_by_edge(&open, 2.5).is_none(), "facet {k} is turned over");
         }
     }
 }

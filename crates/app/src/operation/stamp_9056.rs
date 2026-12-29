@@ -17,23 +17,12 @@ use crate::verify::Mode;
 /// Whether this op can lean its tool in its own frame: each multi-axis kind, and
 /// a 3D Finish whose holder tilt is on (`multiaxis::upright_tilt`).
 fn leans(params: &OpParams) -> bool {
-    super::first_traverse_posed::multi_axis(params)
-        || matches!(
-            params,
-            OpParams::Finish3D {
-                holder_tilt: Some(_),
-                ..
-            }
-        )
+    super::first_traverse_posed::multi_axis(params) || matches!(params, OpParams::Finish3D { holder_tilt: Some(_), .. })
 }
 
 /// Whether this op can hold a rapid that #9056 judges.
 fn applies(params: &OpParams) -> bool {
-    leans(params)
-        && !matches!(
-            params.kind().info().mode,
-            Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve
-        )
+    leans(params) && !matches!(params.kind().info().mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve)
 }
 
 /// Write the salt into `h` where [`applies`] holds.
@@ -71,66 +60,33 @@ mod tests {
     fn only_a_kind_that_leans_its_tool_reads_stale() {
         let world = crate::world::new_world();
         let mut h = History::default();
-        let ball = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == "BN-0600")
-            .map(|(_, t)| t)
-            .expect("ball");
+        let ball = crate::tools::catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("ball");
         h.execute(&world, AddTool::new(&world, "BN6", ball).expect("tool"));
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 80.0,
-                    dy: 50.0,
-                    dz: 30.0,
-                },
-                Location::default(),
-            )
-            .expect("stock"),
-        );
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 50.0, dz: 30.0 }, Location::default()).expect("stock"));
         let salted_with = |params: &OpParams| {
             let stamp = |before: bool| {
                 SKIP_LEANING_STACK_SALT.with(|c| c.set(before));
-                let s = current_stamp(&world, "BN6", &SrcRef::Stock, params, "Op", None)
-                    .expect("digest");
+                let s = current_stamp(&world, "BN6", &SrcRef::Stock, params, "Op", None).expect("digest");
                 SKIP_LEANING_STACK_SALT.with(|c| c.set(false));
                 s
             };
             stamp(true) != stamp(false)
         };
         let salted = |kind: OpType| salted_with(&seed_params(kind.ordinal()));
-        for kind in [
-            OpType::MultiAxisContour,
-            OpType::Contour5D,
-            OpType::Parallel5D,
-            OpType::Swarf,
-            OpType::Flow5D,
-        ] {
+        for kind in [OpType::MultiAxisContour, OpType::Contour5D, OpType::Parallel5D, OpType::Swarf, OpType::Flow5D] {
             assert!(salted(kind), "{kind:?} leans: stale");
         }
-        for kind in [
-            OpType::RotaryContour,
-            OpType::Finish3D,
-            OpType::Pocket,
-            OpType::Drill,
-        ] {
+        for kind in [OpType::RotaryContour, OpType::Finish3D, OpType::Pocket, OpType::Drill] {
             assert!(!salted(kind), "{kind:?}: kept");
         }
         // A 3D Finish leans only with its holder tilt.
         let finish = |tilt: Option<f64>| {
             let mut p = seed_params(OpType::Finish3D.ordinal());
-            let OpParams::Finish3D { holder_tilt, .. } = &mut p else {
-                panic!("the 3D Finish seed")
-            };
+            let OpParams::Finish3D { holder_tilt, .. } = &mut p else { panic!("the 3D Finish seed") };
             *holder_tilt = tilt;
             p
         };
-        assert!(
-            salted_with(&finish(Some(70.0))),
-            "3D Finish with a holder tilt leans: stale"
-        );
+        assert!(salted_with(&finish(Some(70.0))), "3D Finish with a holder tilt leans: stale");
         assert!(!salted_with(&finish(None)), "3D Finish without one: kept");
     }
 }

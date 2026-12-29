@@ -17,12 +17,8 @@ fn passes(ty: OpType) -> Harness<'static, ShellUi> {
     h.get_by_label("Passes").click();
     h.run_steps(2);
     // Ops proposal 3.1: a Pocket's corner relief waits behind Advanced.
-    if h.query_all_by_label(crate::egui_app::op_page::advanced::ADVANCED)
-        .count()
-        > 0
-    {
-        h.get_all_by_label(crate::egui_app::op_page::advanced::ADVANCED)
-            .for_each(|n| n.click());
+    if h.query_all_by_label(crate::egui_app::op_page::advanced::ADVANCED).count() > 0 {
+        h.get_all_by_label(crate::egui_app::op_page::advanced::ADVANCED).for_each(|n| n.click());
         h.run_steps(2);
     }
     h
@@ -40,12 +36,7 @@ fn relief(params: &OpParams) -> &CornerRelief {
 fn live(h: &Harness<'static, ShellUi>) -> CornerRelief {
     let st = &h.state().state;
     let e = model::find_by_name(&st.world, &st.op_ui.name).expect("operation");
-    relief(
-        &model::operation_of(&st.world, &e)
-            .expect("parameters")
-            .params,
-    )
-    .clone()
+    relief(&model::operation_of(&st.world, &e).expect("parameters").params).clone()
 }
 
 fn choose(h: &mut Harness<'static, ShellUi>, row: &str, current: &str, next: &str) {
@@ -69,21 +60,12 @@ fn relief_modes_and_direction_controls_edit_each_supported_passes_page() {
         let mut h = passes(ty);
         assert_eq!(h.query_all_by_label("Corner relief").count(), 1);
         assert!(h.query_by_label("T-bone direction").is_none());
-        assert_eq!(
-            relief(&h.state().state.op_ui.params).kind,
-            CornerReliefKind::None
-        );
+        assert_eq!(relief(&h.state().state.op_ui.params).kind, CornerReliefKind::None);
         choose(&mut h, "Corner relief", "None", "Dogbone");
-        assert_eq!(
-            relief(&h.state().state.op_ui.params).kind,
-            CornerReliefKind::Dogbone
-        );
+        assert_eq!(relief(&h.state().state.op_ui.params).kind, CornerReliefKind::Dogbone);
         assert!(h.query_by_label("T-bone direction").is_none());
         choose(&mut h, "Corner relief", "Dogbone", "T-bone");
-        assert_eq!(
-            relief(&h.state().state.op_ui.params).kind,
-            CornerReliefKind::TBone
-        );
+        assert_eq!(relief(&h.state().state.op_ui.params).kind, CornerReliefKind::TBone);
         assert_eq!(h.query_all_by_label("T-bone direction").count(), 1);
         let mut before = "Long edge";
         for (label, direction) in [
@@ -93,10 +75,7 @@ fn relief_modes_and_direction_controls_edit_each_supported_passes_page() {
             ("Long edge", TBoneDirection::LongEdge),
         ] {
             choose(&mut h, "T-bone direction", before, label);
-            assert_eq!(
-                relief(&h.state().state.op_ui.params).tbone_direction,
-                direction
-            );
+            assert_eq!(relief(&h.state().state.op_ui.params).tbone_direction, direction);
             before = label;
         }
         assert!(live(&h).is_off(), "draft edits do not change the document");
@@ -113,31 +92,19 @@ fn relief_row_shows_on_a_router_and_not_on_a_mill() {
     let _guard = snapshot_guard();
     let mount = |h: &mut Harness<'static, ShellUi>, name: &str| {
         let st = &mut h.state_mut().state;
-        let cmd = camcraft_app::commands::LoadMachine::builtin(&st.world, name)
-            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        let cmd = camcraft_app::commands::LoadMachine::builtin(&st.world, name).unwrap_or_else(|e| panic!("{name}: {e}"));
         st.history.execute(&st.world, cmd);
         h.run_steps(2);
     };
     for ty in [OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D] {
         let mut h = passes(ty);
         mount(&mut h, "VMC 3-axis");
-        assert!(
-            h.query_by_label("Corner relief").is_none(),
-            "{ty:?}: a mill offers no corner relief"
-        );
+        assert!(h.query_by_label("Corner relief").is_none(), "{ty:?}: a mill offers no corner relief");
         mount(&mut h, "Tormach 24R");
-        assert_eq!(
-            h.query_all_by_label("Corner relief").count(),
-            1,
-            "{ty:?}: a router offers it"
-        );
+        assert_eq!(h.query_all_by_label("Corner relief").count(), 1, "{ty:?}: a router offers it");
         choose(&mut h, "Corner relief", "None", "Dogbone");
         mount(&mut h, "VMC 3-axis");
-        assert_eq!(
-            h.query_all_by_label("Corner relief").count(),
-            1,
-            "{ty:?}: a stated relief stays shown"
-        );
+        assert_eq!(h.query_all_by_label("Corner relief").count(), 1, "{ty:?}: a stated relief stays shown");
     }
 }
 

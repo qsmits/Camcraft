@@ -26,10 +26,10 @@ use crate::{Point2, finite, in_area};
 /// Refusal reason: a piece of the clearing region has no path from S.
 pub const FRONTS_NOT_REACHED: &str = "a piece of the clearing region has no path from the entry point inside the region: the fronts cannot reach it";
 /// Refusal reason: the fronts need more work or more pieces than the stage takes.
-pub const DIST_TOO_MANY: &str =
-    "the distance field needs more fronts or front pieces than the stage takes";
+pub const DIST_TOO_MANY: &str = "the distance field needs more fronts or front pieces than the stage takes";
 /// Refusal reason: an input of the stage that is not valid.
-pub const BAD_DIST_INPUT: &str = "the distance field needs a step, a first front and a tolerance that are positive finite numbers below 1e12 mm, with the tolerance below the step";
+pub const BAD_DIST_INPUT: &str =
+    "the distance field needs a step, a first front and a tolerance that are positive finite numbers below 1e12 mm, with the tolerance below the step";
 /// Refusal reason: a region that is not a planar area.
 pub const DIST_NOT_PLANAR: &str = "the distance field needs a planar clearing region";
 /// Refusal reason: the pieces of a front did not close into branches.
@@ -58,11 +58,7 @@ impl DistInput {
     /// finite number below [`MAX_DIST_COORD`], or a tolerance that is not
     /// below the step (two fronts must be told apart).
     pub fn new(step: f64, first: f64, tol: f64) -> Result<Self, Refusal> {
-        let ok = finite(&[step, first, tol])
-            && [step, first, tol]
-                .iter()
-                .all(|v| *v > 0.0 && *v < MAX_DIST_COORD)
-            && tol < step;
+        let ok = finite(&[step, first, tol]) && [step, first, tol].iter().all(|v| *v > 0.0 && *v < MAX_DIST_COORD) && tol < step;
         if !ok {
             return Err(Refusal::new(Stage::Distance, BAD_DIST_INPUT));
         }
@@ -116,17 +112,10 @@ impl Piece {
     #[must_use]
     pub fn point(&self, t: f64) -> Point2 {
         let a = self.start + t * self.sweep;
-        Point2::new(
-            self.centre.x + self.radius * a.cos(),
-            self.centre.y + self.radius * a.sin(),
-        )
+        Point2::new(self.centre.x + self.radius * a.cos(), self.centre.y + self.radius * a.sin())
     }
     pub(crate) fn reversed(self) -> Self {
-        Self {
-            start: self.start + self.sweep,
-            sweep: -self.sweep,
-            ..self
-        }
+        Self { start: self.start + self.sweep, sweep: -self.sweep, ..self }
     }
 }
 
@@ -209,17 +198,9 @@ impl DistanceField {
         let mut out = Vec::new();
         for f in &self.fronts {
             for b in &f.branches {
-                let (Some(ends), Some(first), Some(last)) =
-                    (b.ends, b.pieces.first(), b.pieces.last())
-                else {
-                    continue;
-                };
+                let (Some(ends), Some(first), Some(last)) = (b.ends, b.pieces.first(), b.pieces.last()) else { continue };
                 for (end, p) in [(ends[0], first.point(0.0)), (ends[1], last.point(1.0))] {
-                    if end == End::CutLocus
-                        && !out
-                            .iter()
-                            .any(|q: &Point2| (q.x - p.x).hypot(q.y - p.y) <= branches::JOIN_TOL)
-                    {
+                    if end == End::CutLocus && !out.iter().any(|q: &Point2| (q.x - p.x).hypot(q.y - p.y) <= branches::JOIN_TOL) {
                         out.push(p);
                     }
                 }
@@ -230,19 +211,11 @@ impl DistanceField {
 }
 
 /// The distance field stage (1b): pure in its inputs.
-pub fn distance_field(
-    r: &KernelRegion,
-    seed: &Seed,
-    input: &DistInput,
-) -> Result<Verdict<DistanceField>, Refusal> {
-    let p = r
-        .planar()
-        .ok_or_else(|| Refusal::new(Stage::Distance, DIST_NOT_PLANAR))?;
+pub fn distance_field(r: &KernelRegion, seed: &Seed, input: &DistInput) -> Result<Verdict<DistanceField>, Refusal> {
+    let p = r.planar().ok_or_else(|| Refusal::new(Stage::Distance, DIST_NOT_PLANAR))?;
     let (region, at) = (p.center(), seed.at());
     if !in_area(region, at) {
-        return Err(Refusal::new(Stage::Distance, SEED_OUTSIDE)
-            .at(at)
-            .fix("pick the entry point inside the clearing region"));
+        return Err(Refusal::new(Stage::Distance, SEED_OUTSIDE).at(at).fix("pick the entry point inside the clearing region"));
     }
     let walls = walls::Walls::new(region, at)?;
     let fronts = fronts::all(&walls, input)?;
@@ -251,20 +224,8 @@ pub fn distance_field(
 
 #[cfg(test)]
 impl Piece {
-    pub(crate) fn new_for_test(
-        centre: Point2,
-        radius: f64,
-        start: f64,
-        sweep: f64,
-        about: About,
-    ) -> Self {
-        Self {
-            centre,
-            radius,
-            start,
-            sweep,
-            about,
-        }
+    pub(crate) fn new_for_test(centre: Point2, radius: f64, start: f64, sweep: f64, about: About) -> Self {
+        Self { centre, radius, start, sweep, about }
     }
 }
 

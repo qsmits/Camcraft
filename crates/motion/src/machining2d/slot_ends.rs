@@ -13,21 +13,12 @@ use super::face::GenError;
 /// both ends gives `(a, b)` back exactly (the shape of every earlier
 /// slot). A negative or non-finite extension, or coincident endpoints,
 /// is refused by name - never a guessed direction.
-pub fn extended_ends(
-    a: Point2,
-    b: Point2,
-    start: f64,
-    end: f64,
-) -> Result<(Point2, Point2), GenError> {
+pub fn extended_ends(a: Point2, b: Point2, start: f64, end: f64) -> Result<(Point2, Point2), GenError> {
     if !start.is_finite() || !end.is_finite() {
-        return Err(GenError::Invalid(
-            "slot end extensions must be finite".into(),
-        ));
+        return Err(GenError::Invalid("slot end extensions must be finite".into()));
     }
     if start < 0.0 || end < 0.0 {
-        return Err(GenError::Invalid(
-            "slot end extensions must not be negative".into(),
-        ));
+        return Err(GenError::Invalid("slot end extensions must not be negative".into()));
     }
     if start == 0.0 && end == 0.0 {
         return Ok((a, b));
@@ -60,14 +51,8 @@ mod tests {
         let Ok((sa, sb)) = extended_ends(a, b, 5.0, 10.0) else {
             panic!("a valid extension")
         };
-        assert!(
-            (sa.x + 3.0).abs() < 1e-12 && (sa.y + 4.0).abs() < 1e-12,
-            "{sa:?}"
-        );
-        assert!(
-            (sb.x - 9.0).abs() < 1e-12 && (sb.y - 12.0).abs() < 1e-12,
-            "{sb:?}"
-        );
+        assert!((sa.x + 3.0).abs() < 1e-12 && (sa.y + 4.0).abs() < 1e-12, "{sa:?}");
+        assert!((sb.x - 9.0).abs() < 1e-12 && (sb.y - 12.0).abs() < 1e-12, "{sb:?}");
     }
 
     #[test]

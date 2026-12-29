@@ -18,7 +18,7 @@
 use serde::{Deserialize, Serialize};
 
 use camcraft_tools::lathe_assembly::without_bar_overhangs;
-use camcraft_tools::tool_assembly::{AssemblyBody, AssemblyNode, Mount, resolve};
+use camcraft_tools::tool_assembly::{resolve, AssemblyBody, AssemblyNode, Mount};
 
 use crate::schema::{AssemblyLink, DocumentComponent, ToolAssembly, ToolBody};
 use crate::tool_body::{BodyFrame, LATHE_HELD};
@@ -97,12 +97,7 @@ pub fn stack_from_dto(
     Ok((a, body.map(|b| as_derived(b, resolved.as_ref()))))
 }
 
-fn read_stack(
-    tool: &str,
-    kind: ToolKind,
-    links: &[LinkDto],
-    table: &[DocumentComponent],
-) -> Result<ReadStack, String> {
+fn read_stack(tool: &str, kind: ToolKind, links: &[LinkDto], table: &[DocumentComponent]) -> Result<ReadStack, String> {
     let mut out = Vec::with_capacity(links.len());
     let mut nodes = Vec::with_capacity(links.len());
     for l in links {
@@ -118,21 +113,10 @@ fn read_stack(
             z_rot_deg: m.z_rot_deg,
             projection_mm: m.projection_mm,
         });
-        nodes.push(AssemblyNode {
-            component: row.component.clone(),
-            geometry: row.geometry.clone(),
-            mount: mount.clone(),
-        });
-        out.push(AssemblyLink {
-            component: id.to_owned(),
-            mount,
-        });
+        nodes.push(AssemblyNode { component: row.component.clone(), geometry: row.geometry.clone(), mount: mount.clone() });
+        out.push(AssemblyLink { component: id.to_owned(), mount });
     }
-    let (judged, overhung) = if LATHE_HELD.contains(&kind) {
-        without_bar_overhangs(&nodes)
-    } else {
-        (nodes, false)
-    };
+    let (judged, overhung) = if LATHE_HELD.contains(&kind) { without_bar_overhangs(&nodes) } else { (nodes, false) };
     let r = resolve(&judged).map_err(|e| format!("tool '{tool}': its assembly is refused: {e}"))?;
     let stack = ToolAssembly(out);
     if overhung {
@@ -164,23 +148,14 @@ pub(super) fn as_derived(mut body: ToolBody, resolved: Option<&AssemblyBody>) ->
 /// before any world write: the first refusal refuses the file.
 pub(super) fn read_all(
     file: &super::ProjectFile,
-) -> Result<
-    (
-        Vec<DocumentComponent>,
-        std::collections::HashMap<String, ReadStack>,
-    ),
-    String,
-> {
+) -> Result<(Vec<DocumentComponent>, std::collections::HashMap<String, ReadStack>), String> {
     let table = super::component_wire::components_from_dtos(&file.components)?;
     let mut stacks = std::collections::HashMap::new();
     for dto in &file.entities {
         if let Some(t) = dto.tool.as_ref()
             && let Some(links) = t.assembly.as_ref()
         {
-            stacks.insert(
-                dto.name.clone(),
-                read_stack(&dto.name, t.to_tool().kind, links, &table)?,
-            );
+            stacks.insert(dto.name.clone(), read_stack(&dto.name, t.to_tool().kind, links, &table)?);
         }
     }
     Ok((table, stacks))

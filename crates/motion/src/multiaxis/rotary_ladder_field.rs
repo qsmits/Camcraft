@@ -107,11 +107,7 @@ fn unit(p: Point3) -> Option<Point3> {
 }
 
 fn cross(a: Point3, b: Point3) -> Point3 {
-    Point3::new(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
+    Point3::new(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 }
 
 /// Whether every edge of `stock` is shared by exactly two triangles,
@@ -126,9 +122,7 @@ pub(super) fn closed(stock: &[Triangle]) -> bool {
             if kp == kq {
                 return false; // a degenerate edge closes nothing
             }
-            *edges
-                .entry(if kp < kq { (kp, kq) } else { (kq, kp) })
-                .or_insert(0) += 1;
+            *edges.entry(if kp < kq { (kp, kq) } else { (kq, kp) }).or_insert(0) += 1;
         }
     }
     !edges.is_empty() && edges.values().all(|&n| n == 2)
@@ -139,31 +133,13 @@ impl StockField {
     /// anything else (the ladder then reads the enclosing cylinder).
     pub(super) fn build(ax: &Axis, stock: &[Triangle]) -> Option<Self> {
         let dir = unit(ax.dir)?;
-        let seed = if dir.x.abs() < 0.9 {
-            Point3::new(1.0, 0.0, 0.0)
-        } else {
-            Point3::new(0.0, 1.0, 0.0)
-        };
+        let seed = if dir.x.abs() < 0.9 { Point3::new(1.0, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.0) };
         let e1 = unit(cross(dir, seed))?;
         let e2 = cross(dir, e1);
-        if !(stock
-            .iter()
-            .all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite())
-            && closed(stock))
-        {
+        if !(stock.iter().all(|t| t.a.is_finite() && t.b.is_finite() && t.c.is_finite()) && closed(stock)) {
             return None;
         }
-        let mut f = StockField {
-            o: ax.origin,
-            dir,
-            e1,
-            e2,
-            v0: 0.0,
-            dv: 1.0,
-            nv: 1,
-            m: Vec::new(),
-            top: f64::NEG_INFINITY,
-        };
+        let mut f = StockField { o: ax.origin, dir, e1, e2, v0: 0.0, dv: 1.0, nv: 1, m: Vec::new(), top: f64::NEG_INFINITY };
         let (mut lo, mut hi, mut top) = (f64::INFINITY, f64::NEG_INFINITY, 0.0f64);
         for t in stock {
             for p in [t.a, t.b, t.c] {
@@ -177,8 +153,7 @@ impl StockField {
         if !(len.is_finite() && top.is_finite() && top > 0.0) {
             return None;
         }
-        let cell = (std::f64::consts::TAU * top / TURN_CELLS as f64)
-            .max(len / (MAX_CELLS / TURN_CELLS) as f64);
+        let cell = (std::f64::consts::TAU * top / TURN_CELLS as f64).max(len / (MAX_CELLS / TURN_CELLS) as f64);
         f.nv = ((len / cell).ceil() as usize).clamp(1, MAX_CELLS / TURN_CELLS);
         f.v0 = lo;
         f.dv = (len / f.nv as f64).max(1e-9);
@@ -204,48 +179,29 @@ impl StockField {
         let last = self.nv.saturating_sub(1) as isize;
         let r0 = index((vl - self.v0) / self.dv, -1, last + 1)?;
         let r1 = index((vh - self.v0) / self.dv, -1, last + 1)?;
-        Some((
-            (r0 - 1).clamp(0, last) as usize,
-            (r1 + 1).clamp(0, last) as usize,
-        ))
+        Some(((r0 - 1).clamp(0, last) as usize, (r1 + 1).clamp(0, last) as usize))
     }
 
     /// The columns `[c0, c1]` (unwrapped; `None`: the whole turn) of the
     /// azimuths `ref + lo ..= ref + hi`, padded by one cell.
     fn cols(a0: f64, lo: f64, hi: f64) -> Option<(isize, isize)> {
         let dt = std::f64::consts::TAU / TURN_CELLS as f64;
-        if !(a0.is_finite() && lo.is_finite() && hi.is_finite())
-            || hi - lo >= std::f64::consts::TAU - 4.0 * dt
-        {
+        if !(a0.is_finite() && lo.is_finite() && hi.is_finite()) || hi - lo >= std::f64::consts::TAU - 4.0 * dt {
             return None;
         }
         // Any azimuth past two turns either way is already the whole
         // turn: clamp there before the padding.
         let n = 2 * TURN_CELLS as isize;
-        Some((
-            index((a0 + lo) / dt, -n, n)? - 1,
-            index((a0 + hi) / dt, -n, n)? + 1,
-        ))
+        Some((index((a0 + lo) / dt, -n, n)? - 1, index((a0 + hi) / dt, -n, n)? + 1))
     }
 
     /// Stamps the triangle's farthest vertex over its footprint.
     fn stamp(&mut self, t: &Triangle) {
         let pts = [t.a, t.b, t.c].map(|p| self.develop(p));
-        let r = pts
-            .iter()
-            .map(|((x, y), _)| x.hypot(*y))
-            .fold(0.0, f64::max);
-        let (vl, vh) = pts
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| {
-                (l.min(*v), h.max(*v))
-            });
+        let r = pts.iter().map(|((x, y), _)| x.hypot(*y)).fold(0.0, f64::max);
+        let (vl, vh) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| (l.min(*v), h.max(*v)));
         let q = pts.map(|(q, _)| q);
-        let cols = if hull_dist(&q) <= 1e-9 * (1.0 + r) {
-            None
-        } else {
-            arc(&q, 0.0)
-        };
+        let cols = if hull_dist(&q) <= 1e-9 * (1.0 + r) { None } else { arc(&q, 0.0) };
         // Every row where a station is not a number (`build` admits only
         // finite vertices, so never): the safe side.
         let rows = self.rows(vl, vh).unwrap_or((0, self.nv.saturating_sub(1)));
@@ -257,11 +213,7 @@ impl StockField {
 
     /// The cells `(row, column)` of the rows `rows` (from [`Self::rows`])
     /// and the columns `cols` (wrapped; `None`: every column).
-    fn cells(
-        &self,
-        rows: (usize, usize),
-        cols: Option<(isize, isize)>,
-    ) -> impl Iterator<Item = (usize, usize)> + use<> {
+    fn cells(&self, rows: (usize, usize), cols: Option<(isize, isize)>) -> impl Iterator<Item = (usize, usize)> + use<> {
         let (r0, r1) = rows;
         let n = TURN_CELLS as isize;
         let (c0, c1) = cols.map_or((0, n - 1), |(a, b)| (a, b.min(a + n - 1)));
@@ -270,9 +222,7 @@ impl StockField {
 
     /// The highest cell over the rows and columns given.
     fn peak(&self, rows: (usize, usize), cols: Option<(isize, isize)>) -> f64 {
-        self.cells(rows, cols)
-            .map(|(row, col)| self.m[row * TURN_CELLS + col])
-            .fold(f64::NEG_INFINITY, f64::max)
+        self.cells(rows, cols).map(|(row, col)| self.m[row * TURN_CELLS + col]).fold(f64::NEG_INFINITY, f64::max)
     }
 
     /// The highest envelope radius the convex hull of `pts` grown by
@@ -289,15 +239,9 @@ impl StockField {
         if low > self.top + MARGIN {
             return true;
         }
-        let (vl, vh) = dev
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| {
-                (l.min(*v), h.max(*v))
-            });
+        let (vl, vh) = dev.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (_, v)| (l.min(*v), h.max(*v)));
         // A station that is not a number is never air.
-        let Some(rows) = self.rows(vl - e, vh + e) else {
-            return false;
-        };
+        let Some(rows) = self.rows(vl - e, vh + e) else { return false };
         let cols = arc(&q, (e / d).min(1.0).asin());
         low > self.peak(rows, cols) + MARGIN
     }
@@ -307,22 +251,10 @@ impl StockField {
     /// `lean` off the frame at either end, ball radius `r`) stands
     /// outside the envelope everywhere.
     #[allow(clippy::too_many_arguments)] // one move's whole read
-    pub(super) fn swept_clear(
-        &self,
-        col: &Column,
-        a: Point3,
-        b: Point3,
-        na: [f64; 3],
-        nb: [f64; 3],
-        turn: f64,
-        lean: f64,
-        r: f64,
-    ) -> bool {
+    pub(super) fn swept_clear(&self, col: &Column, a: Point3, b: Point3, na: [f64; 3], nb: [f64; 3], turn: f64, lean: f64, r: f64) -> bool {
         let blend = 1.0 - crate::det_trig::sin_cos(0.5 * turn).1;
         let tilt = 2.0 * crate::det_trig::sin_cos(0.5 * lean).0.abs();
-        let at = |p: Point3, n: [f64; 3], t: f64| {
-            Point3::new(p.x + n[0] * t, p.y + n[1] * t, p.z + n[2] * t)
-        };
+        let at = |p: Point3, n: [f64; 3], t: f64| Point3::new(p.x + n[0] * t, p.y + n[1] * t, p.z + n[2] * t);
         if !self.piece_clear(&[a, b], r + r * blend) {
             return false;
         }
@@ -330,10 +262,7 @@ impl StockField {
             // A piece below the ball centre (a short flute's shank)
             // swings by its lowest point's height.
             let e = rad + (r + t1) * blend + t0.abs().max(t1.abs()) * tilt;
-            self.piece_clear(
-                &[at(a, na, t0), at(b, nb, t0), at(a, na, t1), at(b, nb, t1)],
-                e,
-            )
+            self.piece_clear(&[at(a, na, t0), at(b, nb, t0), at(a, na, t1), at(b, nb, t1)], e)
         })
     }
 }
@@ -363,11 +292,7 @@ impl Column {
         for (len, rad) in parts {
             let n = (len / step).ceil().max(1.0) as usize;
             for k in 0..n {
-                let t1 = if k + 1 == n {
-                    t + len
-                } else {
-                    t + len * (k + 1) as f64 / n as f64
-                };
+                let t1 = if k + 1 == n { t + len } else { t + len * (k + 1) as f64 / n as f64 };
                 out.push((t + len * k as f64 / n as f64, t1, rad));
             }
             t += len;
@@ -403,17 +328,10 @@ fn hull_dist(q: &[(f64, f64)]) -> f64 {
     let seg = |a: (f64, f64), b: (f64, f64)| {
         let d = (b.0 - a.0, b.1 - a.1);
         let dd = d.0 * d.0 + d.1 * d.1;
-        let t = if dd > 0.0 {
-            (-(a.0 * d.0 + a.1 * d.1) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if dd > 0.0 { (-(a.0 * d.0 + a.1 * d.1) / dd).clamp(0.0, 1.0) } else { 0.0 };
         (a.0 + d.0 * t).hypot(a.1 + d.1 * t)
     };
-    let mut best = q
-        .iter()
-        .map(|p| p.0.hypot(p.1))
-        .fold(f64::INFINITY, f64::min);
+    let mut best = q.iter().map(|p| p.0.hypot(p.1)).fold(f64::INFINITY, f64::min);
     for i in 0..n {
         for j in i + 1..n {
             best = best.min(seg(q[i], q[j]));

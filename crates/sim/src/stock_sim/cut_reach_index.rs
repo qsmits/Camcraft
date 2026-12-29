@@ -74,12 +74,7 @@ impl Grid {
         while cell.is_finite() {
             let [nx, ny] = span.map(|s| (s / cell).ceil().max(1.0));
             if nx * ny <= MAX_CELLS as f64 {
-                return Some(Self {
-                    bounds,
-                    cell,
-                    nx: nx as usize,
-                    ny: ny as usize,
-                });
+                return Some(Self { bounds, cell, nx: nx as usize, ny: ny as usize });
             }
             cell *= 2.0;
         }
@@ -113,18 +108,10 @@ struct CutIndex {
 impl CutIndex {
     fn build(cuts: &[Cut]) -> Self {
         let mut reaches: Vec<[f64; 4]> = cuts.iter().map(Cut::reach).collect();
-        let boxes: Vec<Option<Box2>> = cuts
-            .iter()
-            .zip(&mut reaches)
-            .map(|(cut, reach)| insertion_box(cut, reach))
-            .collect();
+        let boxes: Vec<Option<Box2>> = cuts.iter().zip(&mut reaches).map(|(cut, reach)| insertion_box(cut, reach)).collect();
         let joint = boxes.iter().flatten().copied().reduce(join);
         let Some(grid) = joint.and_then(Grid::fit) else {
-            return Self {
-                grid: None,
-                always: (0..cuts.len()).collect(),
-                reaches,
-            };
+            return Self { grid: None, always: (0..cuts.len()).collect(), reaches };
         };
         let mut buckets = vec![Vec::new(); grid.nx * grid.ny];
         let mut always = Vec::new();
@@ -144,11 +131,7 @@ impl CutIndex {
                 }
             }
         }
-        Self {
-            grid: Some((grid, buckets)),
-            always,
-            reaches,
-        }
+        Self { grid: Some((grid, buckets)), always, reaches }
     }
 
     /// Cut indices whose bounds can meet the box, in their order.
@@ -177,25 +160,11 @@ impl CutIndex {
 impl History {
     fn index(&self) -> Arc<CutIndex> {
         let len = self.cuts.len();
-        let fresh = |slot: &Option<(usize, Arc<CutIndex>)>| {
-            slot.as_ref()
-                .filter(|(n, _)| *n == len)
-                .map(|(_, idx)| Arc::clone(idx))
-        };
-        if let Some(idx) = fresh(
-            &self
-                .reach_cache
-                .0
-                .read()
-                .unwrap_or_else(PoisonError::into_inner),
-        ) {
+        let fresh = |slot: &Option<(usize, Arc<CutIndex>)>| slot.as_ref().filter(|(n, _)| *n == len).map(|(_, idx)| Arc::clone(idx));
+        if let Some(idx) = fresh(&self.reach_cache.0.read().unwrap_or_else(PoisonError::into_inner)) {
             return idx;
         }
-        let mut slot = self
-            .reach_cache
-            .0
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut slot = self.reach_cache.0.write().unwrap_or_else(PoisonError::into_inner);
         // Another reader can have built it between the two locks.
         if let Some(idx) = fresh(&slot) {
             return idx;
@@ -217,13 +186,7 @@ impl History {
 }
 
 /// [`History::spans`] over the cuts that can reach `(x, y)`, down to intervals of `eps`.
-pub(super) fn spans_reaching(
-    h: &History,
-    x: f64,
-    y: f64,
-    eps: f64,
-    purse: &mut Purse,
-) -> Result<Vec<Span>, String> {
+pub(super) fn spans_reaching(h: &History, x: f64, y: f64, eps: f64, purse: &mut Purse) -> Result<Vec<Span>, String> {
     if h.cuts.is_empty() {
         return h.spans_to(x, y, None, eps, purse);
     }
@@ -249,21 +212,12 @@ fn insertion_box(cut: &Cut, reach: &mut [f64; 4]) -> Option<Box2> {
 }
 
 fn join(a: Box2, b: Box2) -> Box2 {
-    [
-        a[0].min(b[0]),
-        a[1].max(b[1]),
-        a[2].min(b[2]),
-        a[3].max(b[3]),
-    ]
+    [a[0].min(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].max(b[3])]
 }
 
 /// The cell of `v`, held to `0..n`. It never falls as `v` grows, so two
 /// boxes that overlap always share a cell.
 fn cell_index(v: f64, origin: f64, cell: f64, n: usize) -> usize {
     let i = ((v - origin) / cell).floor();
-    if i >= n as f64 {
-        n - 1
-    } else {
-        i.max(0.0) as usize
-    }
+    if i >= n as f64 { n - 1 } else { i.max(0.0) as usize }
 }

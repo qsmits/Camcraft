@@ -18,11 +18,7 @@ pub(crate) const fn klartext_cycle_code(n: u16) -> u16 {
 
 /// The cycle number of a Klartext motion code, or `None` for an RS-274 code.
 pub(crate) const fn klartext_cycle_of(code: u16) -> Option<u16> {
-    if code > KLARTEXT_CYCLE_BASE {
-        Some(code - KLARTEXT_CYCLE_BASE)
-    } else {
-        None
-    }
+    if code > KLARTEXT_CYCLE_BASE { Some(code - KLARTEXT_CYCLE_BASE) } else { None }
 }
 
 /// The trace of a Klartext program `prog`, whose source text is split into `lines` (index 0 is line 1).
@@ -48,32 +44,19 @@ pub(crate) fn trace_klartext(prog: &ParsedProgram, lines: &[&str]) -> Trace {
                 }
                 scanned = scanned.saturating_add(1);
             }
-            let src = line
-                .checked_sub(1)
-                .and_then(|i| lines.get(i))
-                .copied()
-                .unwrap_or("");
+            let src = line.checked_sub(1).and_then(|i| lines.get(i)).copied().unwrap_or("");
             let machine_frame = m.kind == MoveKind::Rapid && klartext_machine_frame(src);
             let motion = match cycle {
                 Some(n) if calls_cycle(src) => klartext_cycle_code(n),
                 _ => 0,
             };
-            moves.push(ReadMove {
-                sec,
-                idx,
-                line,
-                machine_frame,
-                start_unknown: after_machine,
-                motion,
-            });
+            moves.push(ReadMove { sec, idx, line, machine_frame, start_unknown: after_machine, motion });
             after_machine = machine_frame;
         }
     }
     let unit = lines.iter().enumerate().find_map(|(i, l)| {
         let t = tokens(l);
-        let begin = t
-            .windows(2)
-            .any(|w| w.first() == Some(&"BEGIN") && w.get(1) == Some(&"PGM"));
+        let begin = t.windows(2).any(|w| w.first() == Some(&"BEGIN") && w.get(1) == Some(&"PGM"));
         if !begin {
             return None;
         }
@@ -83,20 +66,14 @@ pub(crate) fn trace_klartext(prog: &ParsedProgram, lines: &[&str]) -> Trace {
             _ => None,
         }
     });
-    Trace {
-        moves,
-        unit,
-        klartext: true,
-    }
+    Trace { moves, unit, klartext: true }
 }
 
 /// The words of a Klartext source line: the block number and the `;` comment left out.
 pub(crate) fn tokens(src: &str) -> Vec<&str> {
     let code = src.split(';').next().unwrap_or("");
     let mut t: Vec<&str> = code.split_whitespace().collect();
-    if t.first()
-        .is_some_and(|w| w.bytes().all(|c| c.is_ascii_digit()))
-    {
+    if t.first().is_some_and(|w| w.bytes().all(|c| c.is_ascii_digit())) {
         t.remove(0);
     }
     t
@@ -110,9 +87,7 @@ const CALLED_CYCLES: [u16; 5] = [200, 203, 205, 206, 207];
 /// The number of a `CYCL DEF n` block of a machining cycle in [`CALLED_CYCLES`].
 fn cycle_def(src: &str) -> Option<u16> {
     let t = tokens(src);
-    let at = t
-        .windows(2)
-        .position(|w| w.first() == Some(&"CYCL") && w.get(1) == Some(&"DEF"))?;
+    let at = t.windows(2).position(|w| w.first() == Some(&"CYCL") && w.get(1) == Some(&"DEF"))?;
     let n = t.get(at.saturating_add(2))?.parse::<u16>().ok()?;
     CALLED_CYCLES.contains(&n).then_some(n)
 }
@@ -120,9 +95,7 @@ fn cycle_def(src: &str) -> Option<u16> {
 /// The line calls the active cycle: `CYCL CALL` or an `M99` word.
 fn calls_cycle(src: &str) -> bool {
     let t = tokens(src);
-    t.windows(2)
-        .any(|w| w.first() == Some(&"CYCL") && w.get(1) == Some(&"CALL"))
-        || t.contains(&"M99")
+    t.windows(2).any(|w| w.first() == Some(&"CYCL") && w.get(1) == Some(&"CALL")) || t.contains(&"M99")
 }
 
 /// The line has `M140 MB MAX`: a retract to the end of the tool-axis traverse range. `M140 MB <d>`
@@ -144,9 +117,7 @@ pub(crate) fn klartext_written_axes(src: &str) -> [bool; 3] {
     }
     for w in t.iter().skip(1) {
         let mut c = w.chars();
-        let (Some(letter), Some(next)) = (c.next(), c.next()) else {
-            continue;
-        };
+        let (Some(letter), Some(next)) = (c.next(), c.next()) else { continue };
         let value = next.is_ascii_digit() || matches!(next, '+' | '-' | '.' | 'Q');
         if let (true, Some(a)) = (value, ['X', 'Y', 'Z'].iter().position(|&l| l == letter))
             && let Some(slot) = out.get_mut(a)
@@ -163,34 +134,13 @@ mod tests {
 
     #[test]
     fn klartext_words_name_axes_cycles_and_retracts() {
-        assert_eq!(
-            klartext_written_axes("12 L X+10 Y-2.5 R0 FMAX"),
-            [true, true, false]
-        );
-        assert_eq!(
-            klartext_written_axes("13 L Z+5 R0 FMAX M99"),
-            [false, false, true]
-        );
-        assert_eq!(
-            klartext_written_axes("14 L M140 MB MAX"),
-            [false, false, false]
-        );
-        assert_eq!(
-            klartext_written_axes("15 TOOL CALL 1 Z S3000"),
-            [false, false, false]
-        );
-        assert_eq!(
-            klartext_written_axes("16 CC X+1 Y+2"),
-            [false, false, false]
-        );
-        assert_eq!(
-            klartext_written_axes("17 L IX+1 Z-1 F100 ; X+9"),
-            [false, false, true]
-        );
-        assert_eq!(
-            klartext_written_axes("18 CP IPA+360 IZ-1 DR+"),
-            [false, false, false]
-        );
+        assert_eq!(klartext_written_axes("12 L X+10 Y-2.5 R0 FMAX"), [true, true, false]);
+        assert_eq!(klartext_written_axes("13 L Z+5 R0 FMAX M99"), [false, false, true]);
+        assert_eq!(klartext_written_axes("14 L M140 MB MAX"), [false, false, false]);
+        assert_eq!(klartext_written_axes("15 TOOL CALL 1 Z S3000"), [false, false, false]);
+        assert_eq!(klartext_written_axes("16 CC X+1 Y+2"), [false, false, false]);
+        assert_eq!(klartext_written_axes("17 L IX+1 Z-1 F100 ; X+9"), [false, false, true]);
+        assert_eq!(klartext_written_axes("18 CP IPA+360 IZ-1 DR+"), [false, false, false]);
         assert_eq!(cycle_def("20 CYCL DEF 200 DRILLING ~"), Some(200));
         assert_eq!(cycle_def("21 CYCL DEF 9.0 DWELL TIME"), None);
         assert_eq!(cycle_def("22 CYCL DEF 32.1 T0.01"), None);

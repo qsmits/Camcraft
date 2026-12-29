@@ -50,13 +50,7 @@ impl<'a> LinkCeiling<'a> {
     }
 
     fn of_grid(prior: Option<&'a Dexel>, r: f64, raw_top_z: f64) -> Self {
-        Self {
-            cols: prior.map(Columns::of_grid),
-            r,
-            raw_top_z,
-            bands: Vec::new(),
-            excess: 0.0,
-        }
+        Self { cols: prior.map(Columns::of_grid), r, raw_top_z, bands: Vec::new(), excess: 0.0 }
     }
 
     /// The same ceiling under a tool stack with these wide `bands`, acquitting
@@ -64,11 +58,7 @@ impl<'a> LinkCeiling<'a> {
     /// beside the cutter too (#8959), and over a part feature the prior grid
     /// never saw (#9080).
     pub(super) fn under(self, bands: Vec<WideBand>, excess: f64) -> Self {
-        Self {
-            bands,
-            excess,
-            ..self
-        }
+        Self { bands, excess, ..self }
     }
 
     /// The rapid ceiling reads the same capsule as the verify's prior-grid
@@ -86,15 +76,9 @@ impl<'a> LinkCeiling<'a> {
     /// grid reads the raw stock top, a capsule over no column (off the
     /// grid) too; an unreadable capsule is no proof (`None`).
     fn swept(&self, a: Point2, b: Point2) -> Option<f64> {
-        let Some(c) = self.cols.as_ref() else {
-            return Some(self.raw_top_z);
-        };
+        let Some(c) = self.cols.as_ref() else { return Some(self.raw_top_z) };
         let tip = crate::verify::prior_capsule_top(c, (a, b), self.r)?;
-        let tip = if tip == f64::NEG_INFINITY {
-            self.raw_top_z
-        } else {
-            tip
-        };
+        let tip = if tip == f64::NEG_INFINITY { self.raw_top_z } else { tip };
         crate::verify::prior_band_ceiling(c, (a, b), &self.bands).map(|z| tip.max(z))
     }
 
@@ -107,8 +91,7 @@ impl<'a> LinkCeiling<'a> {
     /// leaves the hop at its grid ceiling.
     fn swept_over_drive(&self, a: Point2, b: Point2, drive: &[Triangle]) -> Option<f64> {
         let base = self.swept(a, b)?;
-        let lift = crate::verify::part_band_ceiling(drive, (a, b), &self.bands)
-            .map(|z| z + self.excess.max(0.0));
+        let lift = crate::verify::part_band_ceiling(drive, (a, b), &self.bands).map(|z| z + self.excess.max(0.0));
         Some(lift.map_or(base, |z| base.max(z)))
     }
 
@@ -117,32 +100,10 @@ impl<'a> LinkCeiling<'a> {
     }
 
     /// `path` with its links certified against this ceiling.
-    pub(super) fn certify(
-        &self,
-        path: Toolpath,
-        drive: &[Triangle],
-        fp: &Finish3DParams,
-        clip: Option<&Region>,
-    ) -> Toolpath {
-        let (cyl, ball, swept) = (
-            |q| self.cylinder(q),
-            |q| self.ball(q),
-            |a, b| self.swept_over_drive(a, b, drive),
-        );
-        let stock = finishing3d::StockCeiling {
-            cylinder_at: &cyl,
-            swept_at: &swept,
-            ball_at: &ball,
-            raw_top_z: self.raw_top_z,
-        };
-        finishing3d::certify_links(
-            path,
-            drive,
-            fp,
-            &stock,
-            clip,
-            camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT,
-        )
+    pub(super) fn certify(&self, path: Toolpath, drive: &[Triangle], fp: &Finish3DParams, clip: Option<&Region>) -> Toolpath {
+        let (cyl, ball, swept) = (|q| self.cylinder(q), |q| self.ball(q), |a, b| self.swept_over_drive(a, b, drive));
+        let stock = finishing3d::StockCeiling { cylinder_at: &cyl, swept_at: &swept, ball_at: &ball, raw_top_z: self.raw_top_z };
+        finishing3d::certify_links(path, drive, fp, &stock, clip, camcraft_motion::approach::DEFAULT_PLUNGE_HEIGHT)
     }
 }
 
@@ -157,10 +118,7 @@ mod tests {
             write(&super::super::seed_params(kind.ordinal()), &mut h);
             h.finish()
         };
-        let (mut salted, empty) = (
-            std::hash::DefaultHasher::new(),
-            std::hash::DefaultHasher::new().finish(),
-        );
+        let (mut salted, empty) = (std::hash::DefaultHasher::new(), std::hash::DefaultHasher::new().finish());
         salted.write(SALT);
         assert_eq!(digest(super::super::OpType::Finish3D), salted.finish());
         assert_eq!(digest(super::super::OpType::Contour), empty);
@@ -171,14 +129,8 @@ mod tests {
     /// with the salt of #5837 alone must read Stale.
     #[test]
     fn a_finish_cache_from_before_the_link_descent_feed_reads_stale() {
-        let (mut now, mut before) = (
-            std::hash::DefaultHasher::new(),
-            std::hash::DefaultHasher::new(),
-        );
-        write(
-            &super::super::seed_params(super::super::OpType::Finish3D.ordinal()),
-            &mut now,
-        );
+        let (mut now, mut before) = (std::hash::DefaultHasher::new(), std::hash::DefaultHasher::new());
+        write(&super::super::seed_params(super::super::OpType::Finish3D.ordinal()), &mut now);
         before.write(b"finish3d-links-retract-5837");
         assert_ne!(now.finish(), before.finish());
     }
@@ -197,11 +149,7 @@ mod tests {
     fn step_at(edge: f64) -> Dexel {
         let mut d = Dexel::block(-10.0, -10.0, 10.0, 10.0, 10.0, 0.25).expect("block");
         let x = edge - 20.0;
-        d.cut_chord(
-            crate::geometry::Point3::new(x, -100.0, 2.0),
-            crate::geometry::Point3::new(x, 100.0, 2.0),
-            20.0,
-        );
+        d.cut_chord(crate::geometry::Point3::new(x, -100.0, 2.0), crate::geometry::Point3::new(x, 100.0, 2.0), 20.0);
         d
     }
 
@@ -215,15 +163,9 @@ mod tests {
         let ceil = LinkCeiling::of_grid(Some(&dex), 3.0, 10.0);
         let q = Point2::new(0.1, 0.125);
         let cols = Columns::of_grid(&dex);
-        assert!(
-            crate::verify::prior_surface(&cols, q, 3.0).is_some_and(|z| z < 2.5),
-            "the bare disc misses the step"
-        );
+        assert!(crate::verify::prior_surface(&cols, q, 3.0).is_some_and(|z| z < 2.5), "the bare disc misses the step");
         let top = ceil.cylinder(q);
-        assert!(
-            top.is_some_and(|z| z > 9.5),
-            "the padded disc reads the step: {top:?}"
-        );
+        assert!(top.is_some_and(|z| z > 9.5), "the padded disc reads the step: {top:?}");
     }
 
     /// #6224: the ceiling reads the sure grid that the verify law judges
@@ -233,10 +175,7 @@ mod tests {
         let (air, stock) = (step_at(20.0), step_at(-20.0));
         let mut prior = PriorCell::of_grids(Some(air), Some(stock));
         let top = LinkCeiling::of(&mut prior, 3.0, 10.0).cylinder(Point2::new(0.0, 0.0));
-        assert!(
-            top.is_some_and(|z| z > 9.5),
-            "the sure grid's stock stands under the link: {top:?}"
-        );
+        assert!(top.is_some_and(|z| z > 9.5), "the sure grid's stock stands under the link: {top:?}");
     }
 
     /// Review 6289838464: a 0.25 grid faced to 8.5 over a flat part at 8,
@@ -245,16 +184,8 @@ mod tests {
         let mut d = Dexel::block(-205.0, -5.0, 205.0, 5.0, 16.0, 0.25).expect("block");
         let (left, right) = (rib - 0.26, rib + 0.26);
         use crate::geometry::Point3;
-        d.cut_chord(
-            Point3::new(left - 300.0, -100.0, 8.5),
-            Point3::new(left - 300.0, 100.0, 8.5),
-            300.0,
-        );
-        d.cut_chord(
-            Point3::new(right + 300.0, -100.0, 8.5),
-            Point3::new(right + 300.0, 100.0, 8.5),
-            300.0,
-        );
+        d.cut_chord(Point3::new(left - 300.0, -100.0, 8.5), Point3::new(left - 300.0, 100.0, 8.5), 300.0);
+        d.cut_chord(Point3::new(right + 300.0, -100.0, 8.5), Point3::new(right + 300.0, 100.0, 8.5), 300.0);
         d
     }
 
@@ -311,51 +242,23 @@ mod tests {
             gap_link: GapLink::Jump,
             waterlines: true,
         };
-        let (a, b, c, d) = (
-            P::new(-210.0, -6.0, 8.0),
-            P::new(210.0, -6.0, 8.0),
-            P::new(210.0, 6.0, 8.0),
-            P::new(-210.0, 6.0, 8.0),
-        );
+        let (a, b, c, d) = (P::new(-210.0, -6.0, 8.0), P::new(210.0, -6.0, 8.0), P::new(210.0, 6.0, 8.0), P::new(-210.0, 6.0, 8.0));
         let part = vec![Triangle::new(a, b, c), Triangle::new(a, c, d)];
         // X0 is a sample of the old 64-interval ceiling (6.25 mm apart);
         // every other rib position lies between two samples.
         for rib in [0.0, 0.75, 1.5, 2.25, 3.0, 3.75, 4.5, 5.25] {
             let dex = rib_at(rib);
-            let out =
-                LinkCeiling::of_grid(Some(&dex), 1.0, 16.0).certify(raw.clone(), &part, &fp, None);
+            let out = LinkCeiling::of_grid(Some(&dex), 1.0, 16.0).certify(raw.clone(), &part, &fp, None);
             let lateral = |m: &Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 1.0;
             let mut warns: Vec<crate::verify::Warning> = (0..out.moves.len())
                 .filter(|&at| lateral(&out.moves[at]))
                 .map(|at| crate::verify::Warning::RapidInStock { at })
                 .collect();
-            let tr = crate::verify::Traverse {
-                part: &part,
-                tool_r: 1.0,
-                clearance_z: 47.0,
-                z_tol: 1e-3,
-                excess: 0.0,
-                under_plane: true,
-                bands: &[],
-            };
-            crate::verify::acquit_traverses_by_prior(
-                &out,
-                crate::verify::Mode::Area,
-                &Columns::of_grid(&dex),
-                &tr,
-                &mut warns,
-            );
-            assert!(
-                warns.is_empty(),
-                "rib at X{rib}: verify convicts the hop: {warns:?} in {:?}",
-                out.moves
-            );
+            let tr = crate::verify::Traverse { part: &part, tool_r: 1.0, clearance_z: 47.0, z_tol: 1e-3, excess: 0.0, under_plane: true, bands: &[] };
+            crate::verify::acquit_traverses_by_prior(&out, crate::verify::Mode::Area, &Columns::of_grid(&dex), &tr, &mut warns);
+            assert!(warns.is_empty(), "rib at X{rib}: verify convicts the hop: {warns:?} in {:?}", out.moves);
             for m in out.moves.iter().filter(|m| lateral(m)) {
-                assert!(
-                    m.to.z > 16.0 || m.to.z >= 47.0,
-                    "rib at X{rib}: the hop at Z{} runs through the rib",
-                    m.to.z
-                );
+                assert!(m.to.z > 16.0 || m.to.z >= 47.0, "rib at X{rib}: the hop at Z{} runs through the rib", m.to.z);
             }
         }
     }
@@ -367,28 +270,12 @@ mod tests {
     fn a_hop_keeps_the_holder_over_the_walls_beside_the_cutter() {
         use crate::geometry::Point3;
         let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 30.0, 0.25).expect("block");
-        dex.cut_chord(
-            Point3::new(-30.0, 0.0, 10.0),
-            Point3::new(30.0, 0.0, 10.0),
-            4.0,
-        );
+        dex.cut_chord(Point3::new(-30.0, 0.0, 10.0), Point3::new(30.0, 0.0, 10.0), 4.0);
         let (a, b) = (Point2::new(-15.0, 0.0), Point2::new(15.0, 0.0));
-        let hop = |bands: Vec<WideBand>| {
-            LinkCeiling::of_grid(Some(&dex), 3.0, 30.0)
-                .under(bands, 0.0)
-                .swept(a, b)
-        };
+        let hop = |bands: Vec<WideBand>| LinkCeiling::of_grid(Some(&dex), 3.0, 30.0).under(bands, 0.0).swept(a, b);
         assert_eq!(hop(vec![]), Some(10.0));
-        assert_eq!(
-            hop(vec![(12.0, 10.0)]),
-            Some(18.0),
-            "the walls' top less the holder's height"
-        );
-        assert_eq!(
-            hop(vec![(25.0, 10.0)]),
-            Some(10.0),
-            "a holder over the walls changes nothing"
-        );
+        assert_eq!(hop(vec![(12.0, 10.0)]), Some(18.0), "the walls' top less the holder's height");
+        assert_eq!(hop(vec![(25.0, 10.0)]), Some(10.0), "a holder over the walls changes nothing");
         assert_eq!(hop(vec![(f64::NAN, 10.0)]), None, "no proof");
     }
 
@@ -397,31 +284,15 @@ mod tests {
         use crate::geometry::Point3 as P;
         let (x0, y0, z0) = lo;
         let (x1, y1, z1) = hi;
-        let (a, b, c, d) = (
-            P::new(x0, y0, z0),
-            P::new(x1, y0, z0),
-            P::new(x1, y1, z0),
-            P::new(x0, y1, z0),
-        );
-        let (e, f, g, h) = (
-            P::new(x0, y0, z1),
-            P::new(x1, y0, z1),
-            P::new(x1, y1, z1),
-            P::new(x0, y1, z1),
-        );
+        let (a, b, c, d) = (P::new(x0, y0, z0), P::new(x1, y0, z0), P::new(x1, y1, z0), P::new(x0, y1, z0));
+        let (e, f, g, h) = (P::new(x0, y0, z1), P::new(x1, y0, z1), P::new(x1, y1, z1), P::new(x0, y1, z1));
         vec![
-            Triangle::new(a, c, b),
-            Triangle::new(a, d, c),
-            Triangle::new(e, f, g),
-            Triangle::new(e, g, h),
-            Triangle::new(a, b, f),
-            Triangle::new(a, f, e),
-            Triangle::new(c, d, h),
-            Triangle::new(c, h, g),
-            Triangle::new(b, c, g),
-            Triangle::new(b, g, f),
-            Triangle::new(d, a, e),
-            Triangle::new(d, e, h),
+            Triangle::new(a, c, b), Triangle::new(a, d, c),
+            Triangle::new(e, f, g), Triangle::new(e, g, h),
+            Triangle::new(a, b, f), Triangle::new(a, f, e),
+            Triangle::new(c, d, h), Triangle::new(c, h, g),
+            Triangle::new(b, c, g), Triangle::new(b, g, f),
+            Triangle::new(d, a, e), Triangle::new(d, e, h),
         ]
     }
 
@@ -480,56 +351,23 @@ mod tests {
             gap_link: GapLink::Jump,
             waterlines: true,
         };
-        let (a, b, c, d) = (
-            P::new(-20.0, -5.0, 8.0),
-            P::new(20.0, -5.0, 8.0),
-            P::new(20.0, 5.0, 8.0),
-            P::new(-20.0, 5.0, 8.0),
-        );
+        let (a, b, c, d) = (P::new(-20.0, -5.0, 8.0), P::new(20.0, -5.0, 8.0), P::new(20.0, 5.0, 8.0), P::new(-20.0, 5.0, 8.0));
         let mut part = vec![Triangle::new(a, b, c), Triangle::new(a, c, d)];
         part.extend(cube((-2.0, 6.0, 0.0), (2.0, 8.0, 25.0)));
         let dex = Dexel::block(-20.0, -5.0, 20.0, 5.0, 10.0, 0.25).expect("block");
         let bands = vec![(12.0, 10.0)];
-        let out = LinkCeiling::of_grid(Some(&dex), 3.0, 10.0)
-            .under(bands.clone(), 0.0)
-            .certify(raw, &part, &fp, None);
+        let out = LinkCeiling::of_grid(Some(&dex), 3.0, 10.0).under(bands.clone(), 0.0).certify(raw, &part, &fp, None);
         let lateral = |m: &Move| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).abs() > 1.0;
         let mut warns: Vec<crate::verify::Warning> = (0..out.moves.len())
             .filter(|&at| lateral(&out.moves[at]))
             .map(|at| crate::verify::Warning::RapidInStock { at })
             .collect();
-        let tr = crate::verify::Traverse {
-            part: &part,
-            tool_r: 3.0,
-            clearance_z: 55.0,
-            z_tol: 1e-3,
-            excess: 0.0,
-            under_plane: true,
-            bands: &bands,
-        };
-        crate::verify::acquit_traverses_by_prior(
-            &out,
-            crate::verify::Mode::Area,
-            &Columns::of_grid(&dex),
-            &tr,
-            &mut warns,
-        );
-        assert!(
-            warns.is_empty(),
-            "verify convicts the hop: {warns:?} in {:?}",
-            out.moves
-        );
+        let tr = crate::verify::Traverse { part: &part, tool_r: 3.0, clearance_z: 55.0, z_tol: 1e-3, excess: 0.0, under_plane: true, bands: &bands };
+        crate::verify::acquit_traverses_by_prior(&out, crate::verify::Mode::Area, &Columns::of_grid(&dex), &tr, &mut warns);
+        assert!(warns.is_empty(), "verify convicts the hop: {warns:?} in {:?}", out.moves);
         for m in out.moves.iter().filter(|m| lateral(m)) {
-            assert!(
-                m.to.z >= 13.0,
-                "the hop at Z{} runs into the lug at Z25",
-                m.to.z
-            );
-            assert!(
-                m.to.z + 12.0 >= 25.0,
-                "the holder bottom at Z{} meets the lug",
-                m.to.z + 12.0
-            );
+            assert!(m.to.z >= 13.0, "the hop at Z{} runs into the lug at Z25", m.to.z);
+            assert!(m.to.z + 12.0 >= 25.0, "the holder bottom at Z{} meets the lug", m.to.z + 12.0);
         }
     }
 }

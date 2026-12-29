@@ -9,14 +9,8 @@ use serde_json::json;
 #[test]
 fn a_pallet_asked_of_a_script_without_pallet_change_is_refused_by_name() {
     let stream = cnc::serialize(&[
-        Record::Param {
-            name: "OperationName".into(),
-            value: json!("Face1"),
-        },
-        Record::Param {
-            name: "Pallet".into(),
-            value: json!("P2"),
-        },
+        Record::Param { name: "OperationName".into(), value: json!("Face1") },
+        Record::Param { name: "Pallet".into(), value: json!("P2") },
         Record::Section { begin: true },
         Record::Section { begin: false },
     ]);
@@ -30,32 +24,18 @@ fn a_pallet_asked_of_a_script_without_pallet_change_is_refused_by_name() {
     assert!(!deaf.program.contains("M60"), "{}", deaf.program);
 
     // An empty string does not survive serialize (the text form needs a value), so the stream is written out.
-    let blank =
-        "; HSMW-CNC v1\nPARAM OperationName Face1\nPARAM Pallet \"\"\nSECTION\nENDSECTION\n";
+    let blank = "; HSMW-CNC v1\nPARAM OperationName Face1\nPARAM Pallet \"\"\nSECTION\nENDSECTION\n";
     let quiet = engine::run(body, &serde_json::Value::Null, blank).expect("a blank pallet runs");
     assert!(quiet.warnings.is_empty(), "{:?}", quiet.warnings);
 
     let zero = cnc::serialize(&[
-        Record::Param {
-            name: "OperationName".into(),
-            value: json!("Face1"),
-        },
-        Record::Param {
-            name: "Pallet".into(),
-            value: json!(0),
-        },
+        Record::Param { name: "OperationName".into(), value: json!("Face1") },
+        Record::Param { name: "Pallet".into(), value: json!(0) },
         Record::Section { begin: true },
         Record::Section { begin: false },
     ]);
     let numbered = engine::run(body, &serde_json::Value::Null, &zero).expect("pallet 0 runs");
-    assert!(
-        numbered
-            .warnings
-            .iter()
-            .any(|w| w.contains('0') && w.contains("palletChange")),
-        "{:?}",
-        numbered.warnings
-    );
+    assert!(numbered.warnings.iter().any(|w| w.contains('0') && w.contains("palletChange")), "{:?}", numbered.warnings);
 
     let hearing = format!("palletChange = true;\n{body}");
     let out = engine::run(&hearing, &serde_json::Value::Null, &stream).expect("the script runs");

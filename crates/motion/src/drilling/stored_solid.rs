@@ -61,11 +61,7 @@ enum Reading {
 /// [`PROBE_CLEAR`]) at three odd angles.
 #[must_use]
 pub fn stored_probe_points(h: &Hole) -> [(f64, f64); 3] {
-    let off = if h.radius.is_finite() && h.radius > 0.0 {
-        PROBE_OFFSET.min(0.1 * h.radius)
-    } else {
-        PROBE_OFFSET
-    };
+    let off = if h.radius.is_finite() && h.radius > 0.0 { PROBE_OFFSET.min(0.1 * h.radius) } else { PROBE_OFFSET };
     let off = off.max(10.0 * PROBE_CLEAR);
     PROBE_ANGLES.map(|a| (h.xy.x + off * a.cos(), h.xy.y + off * a.sin()))
 }
@@ -79,17 +75,9 @@ pub fn stored_probe_points(h: &Hole) -> [(f64, f64); 3] {
 /// never refuses a good hole. `bodies` are the facet ranges of a
 /// selection of several models: each is its own solid, so its crossings
 /// are counted apart; empty is one body.
-pub fn stored_holes_in_air(
-    holes: &[Hole],
-    solid: &[Triangle],
-    bodies: &[std::ops::Range<usize>],
-) -> Result<(), GenError> {
+pub fn stored_holes_in_air(holes: &[Hole], solid: &[Triangle], bodies: &[std::ops::Range<usize>]) -> Result<(), GenError> {
     let whole = 0..solid.len();
-    let ranges = if bodies.is_empty() {
-        std::slice::from_ref(&whole)
-    } else {
-        bodies
-    };
+    let ranges = if bodies.is_empty() { std::slice::from_ref(&whole) } else { bodies };
     for (i, h) in holes.iter().enumerate() {
         if !(h.xy.x.is_finite() && h.xy.y.is_finite() && h.entry_z.is_finite()) {
             // Left to the cycle's own gate, which refuses it by name.
@@ -158,19 +146,12 @@ fn column_above(solid: &[Triangle], x: f64, y: f64, floor: f64) -> Reading {
     let mut zs: Vec<f64> = Vec::new();
     for t in solid {
         let ps = [t.a, t.b, t.c];
-        if ps
-            .iter()
-            .any(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()))
-        {
+        if ps.iter().any(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite())) {
             return Reading::Unsure;
         }
         let (lo_x, hi_x) = (t.a.x.min(t.b.x).min(t.c.x), t.a.x.max(t.b.x).max(t.c.x));
         let (lo_y, hi_y) = (t.a.y.min(t.b.y).min(t.c.y), t.a.y.max(t.b.y).max(t.c.y));
-        if x < lo_x - PROBE_CLEAR
-            || x > hi_x + PROBE_CLEAR
-            || y < lo_y - PROBE_CLEAR
-            || y > hi_y + PROBE_CLEAR
-        {
+        if x < lo_x - PROBE_CLEAR || x > hi_x + PROBE_CLEAR || y < lo_y - PROBE_CLEAR || y > hi_y + PROBE_CLEAR {
             continue;
         }
         if near_edge(t, x, y) {
@@ -200,11 +181,7 @@ fn near_edge(t: &Triangle, x: f64, y: f64) -> bool {
     [(t.a, t.b), (t.b, t.c), (t.c, t.a)].iter().any(|(p, q)| {
         let (dx, dy) = (q.x - p.x, q.y - p.y);
         let len2 = dx * dx + dy * dy;
-        let s = if len2 > 0.0 {
-            (((x - p.x) * dx + (y - p.y) * dy) / len2).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let s = if len2 > 0.0 { (((x - p.x) * dx + (y - p.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
         let (ex, ey) = (x - (p.x + s * dx), y - (p.y + s * dy));
         let d2 = ex * ex + ey * ey;
         // An undefined distance (NaN) is near.

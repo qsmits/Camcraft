@@ -35,7 +35,8 @@ use crate::sketch;
 
 /// Why a Top of Model or Bottom of Model height has no value in a setup
 /// whose model is virtual (`operation::missing_source`).
-pub const NO_SOLID_HEIGHT: &str = "the model is a DXF profile, a virtual model reference with no solid - measure this height from the stock, or fix it";
+pub const NO_SOLID_HEIGHT: &str =
+    "the model is a DXF profile, a virtual model reference with no solid - measure this height from the stock, or fix it";
 
 /// The virtual model reference of a setup: the profiles that stand in
 /// for its model.
@@ -50,9 +51,7 @@ pub struct VirtualModel {
 /// Does the document hold a part: a model that is not a fixture?
 #[must_use]
 pub fn has_part(world: &World) -> bool {
-    crate::model::model_entities(world)
-        .iter()
-        .any(|(_, e)| !crate::model::is_fixture(world, e))
+    crate::model::model_entities(world).iter().any(|(_, e)| !crate::model::is_fixture(world, e))
 }
 
 /// The setup's virtual model reference: `Some` when the setup has one or
@@ -60,10 +59,8 @@ pub fn has_part(world: &World) -> bool {
 #[must_use]
 pub fn of(world: &World, declared: Option<&str>) -> Option<VirtualModel> {
     let profiles = sketch::placed_in(world, declared);
-    (!profiles.is_empty() && !has_part(world)).then(|| VirtualModel {
-        setup: crate::setup::effective(world, declared),
-        profiles,
-    })
+    (!profiles.is_empty() && !has_part(world))
+        .then(|| VirtualModel { setup: crate::setup::effective(world, declared), profiles })
 }
 
 /// Does a setup have a model for the operation pages: a part, or the
@@ -76,18 +73,12 @@ pub fn model_loaded(world: &World, declared: Option<&str>) -> bool {
 /// Can this kind take a profile as its source? The 2D cut kinds only.
 #[must_use]
 pub fn admits(params: &OpParams) -> bool {
-    matches!(
-        params.kind().info().section,
-        Section::Mill2D | Section::Plasma | Section::WireEdm | Section::Waterjet | Section::Laser
-    )
+    matches!(params.kind().info().section, Section::Mill2D | Section::Plasma | Section::WireEdm | Section::Waterjet | Section::Laser)
 }
 
 /// Does this kind cut to a solid model's surface in 3D?
 fn cuts_a_solid(params: &OpParams) -> bool {
-    matches!(
-        params.kind().info().section,
-        Section::Mill3D | Section::MultiAxis
-    )
+    matches!(params.kind().info().section, Section::Mill3D | Section::MultiAxis)
 }
 
 /// Does `name` wear a DXF profile, asked once per name per walk (#7693).
@@ -135,12 +126,7 @@ pub fn source_profiles(world: &World, src: &SrcRef) -> Vec<String> {
 /// the profile law has nothing against it. The command doors and the
 /// generation door read this one function.
 #[must_use]
-pub fn source_problem(
-    world: &World,
-    declared: Option<&str>,
-    src: &SrcRef,
-    params: &OpParams,
-) -> Option<String> {
+pub fn source_problem(world: &World, declared: Option<&str>, src: &SrcRef, params: &OpParams) -> Option<String> {
     let kind = params.kind();
     let profiles = source_profiles(world, src);
     if !profiles.is_empty() {
@@ -158,18 +144,10 @@ pub fn source_problem(
                 }
             }
             if matches!(params, OpParams::Trace { .. } | OpParams::Engrave { .. })
-                && let Some(g) = items.iter().find(|g| {
-                    !matches!(
-                        g.feature,
-                        crate::operation::FeatureSel::SketchChain(_)
-                            | crate::operation::FeatureSel::SketchLayer(_)
-                    )
-                })
+                && let Some(g) = items.iter().find(|g| !matches!(g.feature,
+                    crate::operation::FeatureSel::SketchChain(_) | crate::operation::FeatureSel::SketchLayer(_)))
             {
-                return Some(format!(
-                    "'{}' is a DXF profile - pick a sketch chain or layer to mark",
-                    g.entity
-                ));
+                return Some(format!("'{}' is a DXF profile - pick a sketch chain or layer to mark", g.entity));
             }
             if matches!(params, OpParams::WireContour(_)) {
                 if let Err(why) = crate::operation::wire_sketch::pick(world, src) {
@@ -177,22 +155,11 @@ pub fn source_problem(
                 }
             } else if !matches!(
                 params,
-                OpParams::Contour { .. }
-                    | OpParams::Chamfer2D { .. }
-                    | OpParams::Slot { .. }
-                    | OpParams::TrochoidalSlot { .. }
-                    | OpParams::Engrave { .. }
-                    | OpParams::Trace { .. }
-                    | OpParams::PlasmaProfile(_)
-                    | OpParams::LaserProfile(_)
+                OpParams::Contour { .. } | OpParams::Chamfer2D { .. } | OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. }
+                    | OpParams::Engrave { .. } | OpParams::Trace { .. } | OpParams::PlasmaProfile(_) | OpParams::LaserProfile(_)
             ) && !(crate::operation::area_sketch::is_area_kind(params)
-                && items.iter().all(|g| {
-                    matches!(
-                        g.feature,
-                        crate::operation::FeatureSel::SketchChain(_)
-                            | crate::operation::FeatureSel::SketchLayer(_)
-                    )
-                }))
+                && items.iter().all(|g| matches!(g.feature,
+                    crate::operation::FeatureSel::SketchChain(_) | crate::operation::FeatureSel::SketchLayer(_))))
             {
                 return Some(format!(
                     "'{}' is a DXF profile - an operation takes the whole profile as its source; picked chains of a profile are not supported yet",
@@ -214,8 +181,7 @@ pub fn source_problem(
             ));
         }
         for name in profiles {
-            let home = sketch::find(world, &name)
-                .and_then(|(_, s)| crate::setup::effective(world, s.setup.as_deref()));
+            let home = sketch::find(world, &name).and_then(|(_, s)| crate::setup::effective(world, s.setup.as_deref()));
             if home != crate::setup::effective(world, declared) {
                 return Some(format!(
                     "'{name}' is a DXF profile on the stock of {} - an operation cuts the profiles of its own setup only",
@@ -241,10 +207,7 @@ pub fn source_problem(
 pub fn checked_against(world: &World, op: &Operation) -> Option<String> {
     if crate::operation::wire_sketch::selected(&op.src, &op.params) {
         let (name, chain) = crate::operation::wire_sketch::pick(world, &op.src).ok()?;
-        return Some(format!(
-            "checked against the stock and selected DXF chain {} in '{name}' through the stock height",
-            chain.id
-        ));
+        return Some(format!("checked against the stock and selected DXF chain {} in '{name}' through the stock height", chain.id));
     }
     let profiles = source_profiles(world, &op.src);
     let name = profiles.first()?;
@@ -283,9 +246,7 @@ pub fn generation_problem(world: &World, op: &Operation) -> Option<String> {
         return None;
     }
     // #1867: a sketch area reads its picked chains through area_sketch.
-    if crate::operation::area_sketch::is_area_kind(&op.params)
-        && matches!(op.src, SrcRef::Selection(_))
-    {
+    if crate::operation::area_sketch::is_area_kind(&op.params) && matches!(op.src, SrcRef::Selection(_)) {
         return None;
     }
     // #7134: a V-Carve carves the closed chains of a whole profile.
@@ -294,10 +255,7 @@ pub fn generation_problem(world: &World, op: &Operation) -> Option<String> {
     }
     // #1868: a slot kind reads one picked chain of a profile; the whole
     // profile names no slot.
-    if matches!(
-        op.params,
-        OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. }
-    ) {
+    if matches!(op.params, OpParams::Slot { .. } | OpParams::TrochoidalSlot { .. }) {
         if matches!(op.src, SrcRef::Selection(_)) {
             return None;
         }

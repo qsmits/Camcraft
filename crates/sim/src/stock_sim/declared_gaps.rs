@@ -60,15 +60,8 @@ impl DeclaredGaps {
     ///
     /// # Errors
     /// A point that is not a finite number, or a lattice with no columns.
-    pub fn of(
-        dex: &Dexel,
-        declared: &[Triangle],
-        bodies: Option<&[Vec<Triangle>]>,
-        carried: &[Triangle],
-    ) -> Result<Option<Self>, String> {
-        let Some((lo, hi)) = bounds(declared)? else {
-            return Ok(None);
-        };
+    pub fn of(dex: &Dexel, declared: &[Triangle], bodies: Option<&[Vec<Triangle>]>, carried: &[Triangle]) -> Result<Option<Self>, String> {
+        let Some((lo, hi)) = bounds(declared)? else { return Ok(None) };
         bounds(carried)?;
         let outer = [cube(lo, hi).facets.to_vec()];
         let (declared, bodies) = match bodies {
@@ -80,22 +73,15 @@ impl DeclaredGaps {
         if dex.nx == 0 || dex.ny == 0 || !(half.is_finite() && half > 0.0) {
             return Err("the stock grid has no columns".into());
         }
-        let xs: Vec<f64> = (0..dex.nx)
-            .map(|i| dex.center(i, 0).x.clamp(lo.x, hi.x))
-            .collect();
-        let ys: Vec<f64> = (0..dex.ny)
-            .map(|j| dex.center(0, j).y.clamp(lo.y, hi.y))
-            .collect();
+        let xs: Vec<f64> = (0..dex.nx).map(|i| dex.center(i, 0).x.clamp(lo.x, hi.x)).collect();
+        let ys: Vec<f64> = (0..dex.ny).map(|j| dex.center(0, j).y.clamp(lo.y, hi.y)).collect();
         // The square of the column meets the bounds of the block.
         let meets = |i: usize, j: usize| {
             let c = dex.center(i, j);
             (c.x - xs[i]).abs() < half - LEVEL && (c.y - ys[j]).abs() < half - LEVEL
         };
         let (want, have) = (tops_at(declared, &xs, &ys), tops_at(carried, &xs, &ys));
-        let (deep, under) = (
-            bottoms_at(declared, &xs, &ys),
-            bottoms_at(carried, &xs, &ys),
-        );
+        let (deep, under) = (bottoms_at(declared, &xs, &ys), bottoms_at(carried, &xs, &ys));
         let between = uncovered_tops(declared, bodies, carried, &xs, &ys);
         // The top of the declared material that the carried stock does not have.
         let gap = |k: usize| {
@@ -112,9 +98,7 @@ impl DeclaredGaps {
         let mut any = false;
         for j in 0..dex.ny {
             for i in 0..dex.nx {
-                let Some(top) = gap(i + j * dex.nx).filter(|_| meets(i, j)) else {
-                    continue;
-                };
+                let Some(top) = gap(i + j * dex.nx).filter(|_| meets(i, j)) else { continue };
                 any = true;
                 for b in j.saturating_sub(1)..(j + 2).min(dex.ny) {
                     for a in i.saturating_sub(1)..(i + 2).min(dex.nx) {
@@ -143,10 +127,7 @@ impl DeclaredGaps {
         if self.tops.len() != other.tops.len() {
             return Err("the gaps are on different grids".into());
         }
-        self.tops
-            .iter_mut()
-            .zip(&other.tops)
-            .for_each(|(t, o)| *t = t.max(*o));
+        self.tops.iter_mut().zip(&other.tops).for_each(|(t, o)| *t = t.max(*o));
         Ok(self)
     }
 
@@ -156,11 +137,7 @@ impl DeclaredGaps {
     ///
     /// # Errors
     /// The refusal of `cut`, or a grid that is not the one of [`Self::of`].
-    pub fn fill(
-        &self,
-        left: &Dexel,
-        cut: impl FnOnce(Dexel) -> Result<Dexel, String>,
-    ) -> Result<Dexel, String> {
+    pub fn fill(&self, left: &Dexel, cut: impl FnOnce(Dexel) -> Result<Dexel, String>) -> Result<Dexel, String> {
         let off = || "the declared stock and the carried stock are on different grids".to_owned();
         if self.tops.len() != left.nx * left.ny {
             return Err(off());
@@ -173,13 +150,7 @@ impl DeclaredGaps {
             .map(|k| {
                 let (t, o) = (left.top_at(k), own.top_at(k));
                 // A top that is not a number stays one: the reader refuses it.
-                if self.tops[k] == f64::NEG_INFINITY || t.is_nan() {
-                    t
-                } else if o.is_nan() {
-                    o
-                } else {
-                    t.max(o)
-                }
+                if self.tops[k] == f64::NEG_INFINITY || t.is_nan() { t } else if o.is_nan() { o } else { t.max(o) }
             })
             .collect();
         Ok(left.with_tops(&tops))
@@ -197,11 +168,7 @@ impl Dexel {
         out.laid = None;
         // A tile without cells stands at `stock_z`: raise it first, then write
         // each column.
-        out.stock_z = tops
-            .iter()
-            .copied()
-            .filter(|t| t.is_finite())
-            .fold(self.stock_z, f64::max);
+        out.stock_z = tops.iter().copied().filter(|t| t.is_finite()).fold(self.stock_z, f64::max);
         for (k, t) in tops.iter().enumerate() {
             out.set(k, *t);
         }
@@ -237,15 +204,8 @@ fn tops_at(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<f64> {
 /// Each crossing of `facets` with the vertical line at each point (`xs[i]`,
 /// `ys[j]`): the column `i + j * xs.len()`, the Z, and if the winding of the
 /// facet is counterclockwise seen from +Z.
-pub(super) fn crossings(
-    facets: &[Triangle],
-    xs: &[f64],
-    ys: &[f64],
-    mut met: impl FnMut(usize, f64, bool),
-) {
-    let span = |v: &[f64], lo: f64, hi: f64| {
-        v.partition_point(|x| *x < lo - RIM)..v.partition_point(|x| *x <= hi + RIM)
-    };
+pub(super) fn crossings(facets: &[Triangle], xs: &[f64], ys: &[f64], mut met: impl FnMut(usize, f64, bool)) {
+    let span = |v: &[f64], lo: f64, hi: f64| v.partition_point(|x| *x < lo - RIM)..v.partition_point(|x| *x <= hi + RIM);
     for f in facets {
         let (a, b, c) = (f.a, f.b, f.c);
         let det = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -276,10 +236,7 @@ pub(super) fn crossings(
 /// The lowest Z of `facets` over each point, as [`tops_at`]; `+inf` over none.
 fn bottoms_at(facets: &[Triangle], xs: &[f64], ys: &[f64]) -> Vec<f64> {
     let down = |p: Point3| Point3::new(p.x, p.y, -p.z);
-    let mirrored: Vec<Triangle> = facets
-        .iter()
-        .map(|f| Triangle::new(down(f.a), down(f.b), down(f.c)))
-        .collect();
+    let mirrored: Vec<Triangle> = facets.iter().map(|f| Triangle::new(down(f.a), down(f.b), down(f.c))).collect();
     tops_at(&mirrored, xs, ys).into_iter().map(|z| -z).collect()
 }
 

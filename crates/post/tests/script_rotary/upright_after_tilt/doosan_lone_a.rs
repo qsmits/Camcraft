@@ -10,10 +10,10 @@
 //! Gate map: covers assets/posts/doosan-dnm.cps (`uprightAfterTilt`,
 //! `rotariesToZero`, `reversedLoneXRotary`), assets/machines/doosan-dnm.mch.
 
-use super::{Toolpath, dump_of, is_motion, read, upright_path, word};
+use super::{dump_of, is_motion, read, upright_path, word, Toolpath};
 use camcraft_post::machine::parse_mch;
 use camcraft_post::post::{self, cnc, engine};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const POST: &str = "assets/posts/doosan-dnm.cps";
 const MCH: &str = "assets/machines/doosan-dnm.mch";
@@ -33,8 +33,7 @@ fn rotary_part(v: &mut Value) -> Option<&mut Value> {
 /// configures 4-axis indexing mode with the stated A direction and sign convention.
 fn doosan_lone_a_machine(rtcp: Option<bool>, direction: f64, conv: Option<&str>) -> Value {
     let mut raw: Value = serde_json::from_str(&read(MCH)).expect("doosan-dnm.mch parses as json");
-    let rot = rotary_part(&mut raw["kinematics"]["default"]["parts"])
-        .expect("A rotary in doosan-dnm.mch");
+    let rot = rotary_part(&mut raw["kinematics"]["default"]["parts"]).expect("A rotary in doosan-dnm.mch");
     assert_eq!(rot["name"], json!("A"));
     rot["axis"] = json!([direction, 0.0, 0.0]);
     if let Some(c) = conv {
@@ -51,13 +50,7 @@ fn doosan_lone_a_machine(rtcp: Option<bool>, direction: f64, conv: Option<&str>)
 fn tilted_a_path() -> Toolpath {
     let (s, c) = (30f64.to_radians().sin(), 30f64.to_radians().cos());
     let lean = [0.0, -s, c];
-    Toolpath::new(
-        upright_path()
-            .moves
-            .iter()
-            .map(|m| m.with_axis(lean))
-            .collect(),
-    )
+    Toolpath::new(upright_path().moves.iter().map(|m| m.with_axis(lean)).collect())
 }
 
 fn post_tilted_then_upright(mch: &Value, second_tool: u32, retract: &str) -> engine::PostOutput {
@@ -79,11 +72,7 @@ fn assert_lone_a_return_order(
     case: &str,
 ) {
     let prog = &out.program;
-    assert!(
-        out.warnings.is_empty(),
-        "{case}: no warnings: {:?}\n{prog}",
-        out.warnings
-    );
+    assert!(out.warnings.is_empty(), "{case}: no warnings: {:?}\n{prog}", out.warnings);
     let lines: Vec<&str> = prog.lines().collect();
     let start = lines
         .iter()
@@ -107,20 +96,9 @@ fn assert_lone_a_return_order(
         .iter()
         .position(|l| l.trim() == "G00 A0.")
         .unwrap_or_else(|| panic!("{case}: Flat2 commands `G00 A0.` before cut:\n{prog}"));
-    assert!(
-        zero >= 1 && zero + 1 < cut,
-        "{case}: `G00 A0.` has room for M11/M10:\n{prog}"
-    );
-    assert_eq!(
-        rest[zero - 1].trim(),
-        "M11",
-        "{case}: `M11` immediately precedes `G00 A0.`:\n{prog}"
-    );
-    assert_eq!(
-        rest[zero + 1].trim(),
-        "M10",
-        "{case}: `M10` immediately follows `G00 A0.`:\n{prog}"
-    );
+    assert!(zero >= 1 && zero + 1 < cut, "{case}: `G00 A0.` has room for M11/M10:\n{prog}");
+    assert_eq!(rest[zero - 1].trim(), "M11", "{case}: `M11` immediately precedes `G00 A0.`:\n{prog}");
+    assert_eq!(rest[zero + 1].trim(), "M10", "{case}: `M10` immediately follows `G00 A0.`:\n{prog}");
 
     let unclamp = zero - 1;
     let clamp = zero + 1;
@@ -141,10 +119,7 @@ fn assert_lone_a_return_order(
         .iter()
         .position(|l| is_motion(l) && (word(l, 'X').is_some() || word(l, 'Y').is_some()))
         .unwrap_or_else(|| panic!("{case}: Flat2 traverses X/Y:\n{prog}"));
-    assert!(
-        clamp < traverse,
-        "{case}: `M10` precedes first X/Y traverse:\n{prog}"
-    );
+    assert!(clamp < traverse, "{case}: `M10` precedes first X/Y traverse:\n{prog}");
 }
 
 #[test]
@@ -153,13 +128,7 @@ fn doosan_lone_a_unclamps_returns_and_clamps_after_tilted_section() {
     for tool in [1, 2] {
         for retract in ["G28", "G53"] {
             let out = post_tilted_then_upright(&mch, tool, retract);
-            assert_lone_a_return_order(
-                &out,
-                30.0,
-                tool,
-                retract,
-                &format!("default tool={tool} {retract}"),
-            );
+            assert_lone_a_return_order(&out, 30.0, tool, retract, &format!("default tool={tool} {retract}"));
         }
     }
 }

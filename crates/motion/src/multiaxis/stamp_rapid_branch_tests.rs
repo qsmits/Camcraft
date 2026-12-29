@@ -10,20 +10,14 @@
 
 use super::*;
 use crate::cl::tilt_chain::Chain;
-use crate::cl::{Move, MoveKind, Toolpath, axis_to_angles};
+use crate::cl::{axis_to_angles, Move, MoveKind, Toolpath};
 use crate::geometry::Triangle;
 use crate::multiaxis::stamp_between::guard_between;
 
 const R: f64 = 1.0;
 const TOL: f64 = 0.05;
 /// 10 mm from the tip to the top of the shank: its reach is 11.
-const STACK: Shank = Shank {
-    flute_len: 4.0,
-    shank_r: 1.0,
-    shank_len: 6.0,
-    holder_r: 0.0,
-    holder_len: 0.0,
-};
+const STACK: Shank = Shank { flute_len: 4.0, shank_r: 1.0, shank_len: 6.0, holder_r: 0.0, holder_len: 0.0 };
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -47,9 +41,7 @@ fn tilt_head() -> Chain {
 
 /// The joints [A, B] a rapid to `axis` takes from the `held` joints.
 fn joints(chain: &Chain, axis: [f64; 3], held: [f64; 2]) -> [f64; 2] {
-    let step = chain
-        .solve(axis_to_angles(axis), Some(held), false)
-        .expect("solved");
+    let step = chain.solve(axis_to_angles(axis), Some(held), false).expect("solved");
     [step.joints[0], step.joints[1]]
 }
 
@@ -78,11 +70,7 @@ fn branch_pair() -> ([f64; 3], [f64; 2], [f64; 3], [f64; 2]) {
 /// (on the shank) under `axis`, and its box.
 fn facet_on(axis: [f64; 3]) -> [Triangle; 1] {
     let c = [8.0 * axis[0], 8.0 * axis[1], 8.0 * axis[2]];
-    [Triangle::new(
-        p(c[0], c[1] - 0.5, c[2] - 0.5),
-        p(c[0], c[1] + 0.5, c[2] - 0.5),
-        p(c[0], c[1], c[2] + 0.5),
-    )]
+    [Triangle::new(p(c[0], c[1] - 0.5, c[2] - 0.5), p(c[0], c[1] + 0.5, c[2] - 0.5), p(c[0], c[1], c[2] + 0.5))]
 }
 
 #[test]
@@ -101,51 +89,30 @@ fn a_rapid_across_a_rotary_branch_is_a_turn_however_small() {
     let f = facet_on(mid);
     let tip = p(0.0, 0.0, 0.0);
     for a in [a0, a1] {
-        assert!(
-            rapid_in_air(tip, a, tip, a, &f, R, TOL, &STACK),
-            "the end column clears the facet"
-        );
+        assert!(rapid_in_air(tip, a, tip, a, &f, R, TOL, &STACK), "the end column clears the facet");
     }
     // The rapid between them is not a held pose: it is not proved within
     // the tool's reach of the facet. (Head 30fc74b51 read it as held.)
     assert!(!same_pose(a0, a1));
-    assert!(
-        !rapid_in_air(tip, a0, tip, a1, &f, R, TOL, &STACK),
-        "a branch change is never proved as a held pose"
-    );
+    assert!(!rapid_in_air(tip, a0, tip, a1, &f, R, TOL, &STACK), "a branch change is never proved as a held pose");
     // On a path: turned to the first pose high over the part, brought
     // down under it, then restated on the second pose in place.
-    let mut high = Move::new(
-        MoveKind::Rapid,
-        p(0.0, 0.0, 100.0),
-        p(0.0, 0.0, 100.0),
-        None,
-    );
+    let mut high = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), p(0.0, 0.0, 100.0), None);
     high.axis = Some(a0);
     let hold = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), tip, None);
     let mut swing = Move::new(MoveKind::Rapid, tip, tip, None);
     swing.axis = Some(a1);
     let path = Toolpath::new(vec![high, hold, swing]);
     // The guard refuses it by name where it stands...
-    let e = guard_between(&path, &f, R, TOL, &STACK)
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
-    assert!(
-        e.contains("swarf rapid between its move ends at move 2")
-            && e.contains("two rotary joint branches"),
-        "{e}"
-    );
+    let e = guard_between(&path, &f, R, TOL, &STACK).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(e.contains("swarf rapid between its move ends at move 2") && e.contains("two rotary joint branches"), "{e}");
     // ...and the lift takes the swing the tool's reach over the part,
     // where the guard proves it for any joint path.
     let (lifted, n) = lift_turns(&path, &f, R, &STACK);
     assert_eq!((n, lifted.moves.len()), (1, 5));
     let top = f[0].c.z + 11.0 + LIFT;
     let turn = &lifted.moves[3];
-    assert!(
-        (turn.from.z - top).abs() < 1e-9 && (turn.to.z - top).abs() < 1e-9 && turn.axis == Some(a1),
-        "{turn:?}"
-    );
+    assert!((turn.from.z - top).abs() < 1e-9 && (turn.to.z - top).abs() < 1e-9 && turn.axis == Some(a1), "{turn:?}");
     assert!(guard_between(&lifted, &f, R, TOL, &STACK).is_ok());
 }
 
@@ -159,12 +126,7 @@ fn a_restated_bit_identical_pose_is_held_and_keeps_its_joints() {
     let f = facet_on(head_axis((j0[0] + j1[0]) / 2.0, (j0[1] + j1[1]) / 2.0));
     let (from, to) = (p(0.0, 0.0, 3.0), p(0.0, 0.0, 0.0));
     assert!(same_pose(a0, a0) && rapid_in_air(from, a0, to, a0, &f, R, TOL, &STACK));
-    let mut high = Move::new(
-        MoveKind::Rapid,
-        p(0.0, 0.0, 100.0),
-        p(0.0, 0.0, 100.0),
-        None,
-    );
+    let mut high = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), p(0.0, 0.0, 100.0), None);
     high.axis = Some(a0);
     let mut down = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), to, None);
     down.axis = Some(a0);
@@ -176,17 +138,8 @@ fn a_restated_bit_identical_pose_is_held_and_keeps_its_joints() {
     assert!(!same_pose([0.0, 1.0, 0.0], [-0.0, 1.0, 0.0]));
     // Neither is the float dust of a pose computed twice (the five-axis
     // catalog example has one such rapid): it lifts like each turn.
-    let near = [Triangle::new(
-        p(0.0, 5.0, -3.0),
-        p(1.0, 5.0, -3.0),
-        p(0.0, 6.0, -3.0),
-    )];
-    let mut a = Move::new(
-        MoveKind::Rapid,
-        p(0.0, 0.0, 100.0),
-        p(0.0, 0.0, 100.0),
-        None,
-    );
+    let near = [Triangle::new(p(0.0, 5.0, -3.0), p(1.0, 5.0, -3.0), p(0.0, 6.0, -3.0))];
+    let mut a = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), p(0.0, 0.0, 100.0), None);
     a.axis = Some([1.0, -1e-17, 0.0]);
     let mut b = Move::new(MoveKind::Rapid, p(0.0, 0.0, 100.0), to, None);
     b.axis = Some([1.0, 0.0, 0.0]);

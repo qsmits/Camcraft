@@ -1,6 +1,6 @@
 //! Split from `finishing3d.rs` by M5.0.1; structure only.
 
-use crate::cl::{MoveKind, PathBuilder, lattice};
+use crate::cl::{lattice, MoveKind, PathBuilder};
 use crate::det_trig::{det_asin, det_sin_cos};
 use crate::geo2d::{Loop, Point2, Region};
 use crate::geometry::{Point3, Triangle};
@@ -40,10 +40,7 @@ fn push_support_dir(
             let qz = q0.z + ez * t;
             if (cz - qz).abs() <= r {
                 let rho = (r2 - (cz - qz) * (cz - qz)).max(0.0).sqrt();
-                cand[nc] = (
-                    Point3::new(q0.x + (q1.x - q0.x) * t, q0.y + (q1.y - q0.y) * t, qz),
-                    rho,
-                );
+                cand[nc] = (Point3::new(q0.x + (q1.x - q0.x) * t, q0.y + (q1.y - q0.y) * t, qz), rho);
                 nc += 1;
             }
         }
@@ -146,14 +143,8 @@ fn push_shallow_edge_supports(
             let uy1 = ey * u_e + py * u_p;
             let ux2 = ex * u_e - px * u_p;
             let uy2 = ey * u_e - py * u_p;
-            pts.push(Point2::new(
-                lattice(qx + rho * ux1),
-                lattice(qy + rho * uy1),
-            ));
-            pts.push(Point2::new(
-                lattice(qx + rho * ux2),
-                lattice(qy + rho * uy2),
-            ));
+            pts.push(Point2::new(lattice(qx + rho * ux1), lattice(qy + rho * uy1)));
+            pts.push(Point2::new(lattice(qx + rho * ux2), lattice(qy + rho * uy2)));
         };
         for k in 0..=steps {
             emit_theta(theta_lo + span * (k as f64 / steps as f64));
@@ -199,11 +190,7 @@ pub(super) fn facet_polygon(f: &Triangle, r: f64, cz: f64, ds: &[(f64, f64)]) ->
             return Vec::new();
         }
     }
-    let dtheta_ds = if ds.is_empty() {
-        0.05
-    } else {
-        std::f64::consts::TAU / ds.len() as f64
-    };
+    let dtheta_ds = if ds.is_empty() { 0.05 } else { std::f64::consts::TAU / ds.len() as f64 };
     let dtheta_max = dtheta_ds.min(2.0 * (2.0 * 0.004 / r).sqrt());
     push_shallow_edge_supports(&v, cz, r, dtheta_ds, dtheta_max, &mut pts);
     convex_hull(&pts)
@@ -234,14 +221,16 @@ pub(super) fn convex_hull(pts: &[Point2]) -> Vec<Point2> {
     };
     let mut lower: Vec<(i64, i64)> = Vec::with_capacity(p.len());
     for q in &p {
-        while lower.len() >= 2 && cross(&lower[lower.len() - 2], &lower[lower.len() - 1], q) <= 0 {
+        while lower.len() >= 2 && cross(&lower[lower.len() - 2], &lower[lower.len() - 1], q) <= 0
+        {
             lower.pop();
         }
         lower.push(*q);
     }
     let mut upper: Vec<(i64, i64)> = Vec::with_capacity(p.len());
     for q in p.iter().rev() {
-        while upper.len() >= 2 && cross(&upper[upper.len() - 2], &upper[upper.len() - 1], q) <= 0 {
+        while upper.len() >= 2 && cross(&upper[upper.len() - 2], &upper[upper.len() - 1], q) <= 0
+        {
             upper.pop();
         }
         upper.push(*q);
@@ -285,9 +274,7 @@ pub(super) fn level_region(
         // A band-skimming facet can collapse to a segment or a point
         // (a disk tangent from the side); it forbids no area, so it
         // is no loop. That is a geometry fact, not a failure.
-        if let Ok(l) = Loop::new(hull)
-            && l.area().abs() > 1e-12
-        {
+        if let Ok(l) = Loop::new(hull) && l.area().abs() > 1e-12 {
             loops.push(l);
         }
     }
@@ -308,13 +295,7 @@ pub(super) fn push_walk(b: &mut PathBuilder, segs: &[Seg], z: f64, feed: f64) {
                 }
             }
             Seg::Arc { center, ccw, to } => {
-                b.push_arc(
-                    MoveKind::Feed,
-                    Point3::new(to.x, to.y, z),
-                    Some(feed),
-                    *center,
-                    *ccw,
-                );
+                b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z), Some(feed), *center, *ccw);
             }
         }
     }

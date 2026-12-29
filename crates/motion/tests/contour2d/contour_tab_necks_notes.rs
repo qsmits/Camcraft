@@ -7,8 +7,7 @@
 //! Gate map (M4.4): covers camcraft_motion::machining2d (contour, tab_bridge, tab_clear, tab_kerf).
 
 use super::contour_tab_necks::{
-    BOTTOM, D, TOL, W, boxf, cuts_nothing_at_the_tabs, held, held_or_whole, lp, necks, notch_from,
-    notched_to, pair, params,
+    BOTTOM, D, TOL, W, boxf, cuts_nothing_at_the_tabs, held, held_or_whole, lp, necks, notch_from, notched_to, pair, params,
 };
 
 use camcraft_motion::cl::Toolpath;
@@ -25,20 +24,9 @@ fn a_tab_that_ends_on_the_far_corner_of_the_notch_floor_holds_the_loop() {
     for count in [1, 2] {
         let (part, t) = notch_from((28.0, 18.0), count, Lead::None);
         let what = format!("far floor corner, {count} tabs");
-        assert!(
-            held_or_whole(&part, &t, count as usize, &what),
-            "{what}: {:?} necks {:?}",
-            t.notes,
-            necks(&part, &t)
-        );
+        assert!(held_or_whole(&part, &t, count as usize, &what), "{what}: {:?} necks {:?}", t.notes, necks(&part, &t));
         assert_eq!(held(&t), 1, "{what}: {:?}", t.notes);
-        assert!(
-            t.notes
-                .iter()
-                .any(|s| s.contains("passes 4.000 mm from the tab")),
-            "{what}: {:?}",
-            t.notes
-        );
+        assert!(t.notes.iter().any(|s| s.contains("passes 4.000 mm from the tab")), "{what}: {:?}", t.notes);
     }
 }
 
@@ -48,10 +36,7 @@ fn a_tab_that_ends_on_the_far_corner_of_the_notch_floor_holds_the_loop() {
 /// level did not: stock that joins nothing to the part, not a tab.
 fn whole_or_held_near(part: &Region, t: &Toolpath, what: &str) {
     if held(t) > 0 {
-        assert!(
-            cuts_nothing_at_the_tabs(t),
-            "{what}: a held loop cuts nothing under the tab top"
-        );
+        assert!(cuts_nothing_at_the_tabs(t), "{what}: a held loop cuts nothing under the tab top");
         return;
     }
     let (lo, hi) = part.bounds().unwrap();
@@ -59,14 +44,7 @@ fn whole_or_held_near(part: &Region, t: &Toolpath, what: &str) {
     let n: Vec<_> = necks(part, t).into_iter().filter(|k| near(k.at)).collect();
     assert!(!n.is_empty(), "{what}: no tab read: {:?}", t.notes);
     for k in &n {
-        assert!(
-            k.width >= W - TOL,
-            "{what}: the tab at ({:.2}, {:.2}) has a neck of {:.3} mm: {:?}",
-            k.at.x,
-            k.at.y,
-            k.width,
-            t.notes
-        );
+        assert!(k.width >= W - TOL, "{what}: the tab at ({:.2}, {:.2}) has a neck of {:.3} mm: {:?}", k.at.x, k.at.y, k.width, t.notes);
     }
 }
 
@@ -108,37 +86,17 @@ fn tabbed_levels_off_the_depth_grid_hold_like_the_grid() {
         let mut p = params(4);
         (p.stepdown, p.tab_height) = (sd, th);
         let top = BOTTOM + th;
-        let cut_under = |t: &Toolpath| {
-            t.moves.iter().any(|m| {
-                m.kind != camcraft_motion::cl::MoveKind::Rapid && m.from.z.min(m.to.z) < top - 1e-9
-            })
-        };
+        let cut_under = |t: &Toolpath| t.moves.iter().any(|m| m.kind != camcraft_motion::cl::MoveKind::Rapid && m.from.z.min(m.to.z) < top - 1e-9);
         let both = pair(10.0);
         let t = contour(&both, &p).unwrap();
-        assert_eq!(
-            held(&t),
-            2,
-            "stepdown {sd}, tab {th}, pair 10: {:?}",
-            t.notes
-        );
-        assert!(
-            !cut_under(&t),
-            "stepdown {sd}, tab {th}: a held loop cuts nothing under the tab top"
-        );
+        assert_eq!(held(&t), 2, "stepdown {sd}, tab {th}, pair 10: {:?}", t.notes);
+        assert!(!cut_under(&t), "stepdown {sd}, tab {th}: a held loop cuts nothing under the tab top");
         let both = pair(20.0);
         let t = contour(&both, &p).unwrap();
-        assert_eq!(
-            held(&t),
-            0,
-            "stepdown {sd}, tab {th}, pair 20: {:?}",
-            t.notes
-        );
+        assert_eq!(held(&t), 0, "stepdown {sd}, tab {th}, pair 20: {:?}", t.notes);
         let n = super::common::tab_neck::tab_necks(&both, &t, D, top, 0.1).unwrap();
         assert_eq!(n.len(), 8, "{n:?}");
-        assert!(
-            n.iter().all(|k| k.width >= W - TOL),
-            "stepdown {sd}, tab {th}: {n:?}"
-        );
+        assert!(n.iter().all(|k| k.width >= W - TOL), "stepdown {sd}, tab {th}: {n:?}");
     }
 }
 
@@ -159,17 +117,8 @@ fn a_ring_cut_at_an_off_grid_tabbed_level_holds_the_tab_it_reaches() {
         let mut p = params(4);
         p.stepdown = 1.0;
         let t = contour_on_part(&part, &mesh, &p).unwrap();
-        assert_eq!(
-            held(&t),
-            2,
-            "shelf {shelf}: {:?} necks {:?}",
-            t.notes,
-            necks(&part, &t)
-        );
-        assert!(
-            cuts_nothing_at_the_tabs(&t),
-            "shelf {shelf}: held loops cut nothing under the tab top"
-        );
+        assert_eq!(held(&t), 2, "shelf {shelf}: {:?} necks {:?}", t.notes, necks(&part, &t));
+        assert!(cuts_nothing_at_the_tabs(&t), "shelf {shelf}: held loops cut nothing under the tab top");
     }
 }
 
@@ -182,12 +131,7 @@ fn an_acute_inside_corner_beside_a_tab_holds_the_loop_by_name() {
     // angle is not held (contour_tab_necks: a tab near a corner).
     for deg in [30.0f64, 60.0, 75.0] {
         let a = deg.to_radians();
-        let tri = Region::new(vec![lp(&[
-            (0.0, 0.0),
-            (60.0, 0.0),
-            (60.0 * a.cos(), 60.0 * a.sin()),
-        ])])
-        .unwrap();
+        let tri = Region::new(vec![lp(&[(0.0, 0.0), (60.0, 0.0), (60.0 * a.cos(), 60.0 * a.sin())])]).unwrap();
         // The ring's corner at the origin, D / 2 in from both legs.
         let cx = 0.5 * D / (0.5 * a).tan();
         let mut p = params(1);
@@ -195,9 +139,6 @@ fn an_acute_inside_corner_beside_a_tab_holds_the_loop_by_name() {
         p.picks.start = vec![PathPick::xy(Point2::new(cx, 0.5 * D))];
         let t = contour(&tri, &p).unwrap();
         assert_eq!(held(&t), 1, "{deg} degrees: {:?}", t.notes);
-        assert!(
-            cuts_nothing_at_the_tabs(&t),
-            "{deg} degrees: a held loop cuts nothing under the tab top"
-        );
+        assert!(cuts_nothing_at_the_tabs(&t), "{deg} degrees: a held loop cuts nothing under the tab top");
     }
 }

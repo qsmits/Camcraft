@@ -11,20 +11,15 @@ use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::entry::Entry3D;
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::links::Links;
-use camcraft_motion::machining2d::{ContourParams, Lead, Side, contour};
-use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, crossed_pairs, verify};
+use camcraft_motion::machining2d::{contour, ContourParams, Lead, Side};
+use camcraft_motion::verify::{crossed_pairs, verify, Mode, ToolGeom, VerifyContext, Warning};
 
 /// The 120 x 80 plate of the issue, with four outside R6 corners, each
 /// corner a 16-chord polyline.
 fn plate() -> Region {
     let (w, h, r) = (120.0, 80.0, 6.0);
     let mut pts = Vec::new();
-    let corners = [
-        (w - r, r, -90.0),
-        (w - r, h - r, 0.0),
-        (r, h - r, 90.0),
-        (r, r, 180.0),
-    ];
+    let corners = [(w - r, r, -90.0), (w - r, h - r, 0.0), (r, h - r, 90.0), (r, r, 180.0)];
     for (cx, cy, a0) in corners {
         for k in 0..=16 {
             let a = f64::to_radians(a0 + 90.0 * f64::from(k) / 16.0);
@@ -84,51 +79,18 @@ fn assert_clean(p: &ContourParams, what: &str) -> Toolpath {
     let region = plate();
     let t = contour(&region, p).unwrap();
     let pairs = crossed_pairs(&t, 0.01);
-    assert!(
-        pairs.is_empty(),
-        "{what}: feed crossings {pairs:?}:{}\nnotes {:?}",
-        dump(&t, &pairs),
-        t.notes
-    );
-    let tool = ToolGeom {
-        radius: 5.0,
-        nose_radius: 0.0,
-        flute_len: 30.0,
-        shank_radius: 5.0,
-        shank_len: 10.0,
-        holder_radius: 20.0,
-        holder_len: 30.0,
-    };
-    let cx = VerifyContext {
-        region: &region,
-        tool: &tool,
-        mode: Mode::Boundary,
-        stock_top_z: p.top_z,
-        clearance_z: p.clearance_z,
-        gouge_tol: 0.01,
-        z_tol: 0.05,
-        ..VerifyContext::default()
-    };
-    let bad: Vec<Warning> = verify(&t, &cx)
-        .into_iter()
-        .filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. }))
-        .collect();
-    assert!(
-        bad.is_empty(),
-        "{what}: expected no Crossing/Gouge warnings, got {bad:?}"
-    );
+    assert!(pairs.is_empty(), "{what}: feed crossings {pairs:?}:{}\nnotes {:?}", dump(&t, &pairs), t.notes);
+    let tool = ToolGeom { radius: 5.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 5.0, shank_len: 10.0, holder_radius: 20.0, holder_len: 30.0 };
+    let cx = VerifyContext { region: &region, tool: &tool, mode: Mode::Boundary, stock_top_z: p.top_z, clearance_z: p.clearance_z, gouge_tol: 0.01, z_tol: 0.05, ..VerifyContext::default() };
+    let bad: Vec<Warning> = verify(&t, &cx).into_iter().filter(|w| matches!(w, Warning::Crossing { .. } | Warning::Gouge { .. })).collect();
+    assert!(bad.is_empty(), "{what}: expected no Crossing/Gouge warnings, got {bad:?}");
     t
 }
 
 /// The linear lead stays a lead: one 8 mm straight feed onto the ring and
 /// one off it on the first level.
 fn assert_full_leads(t: &Toolpath, what: &str) {
-    let z = t
-        .moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Feed)
-        .map(|m| m.to.z)
-        .unwrap();
+    let z = t.moves.iter().find(|m| m.kind == MoveKind::Feed).map(|m| m.to.z).unwrap();
     let long: Vec<_> = t
         .moves
         .iter()
@@ -136,12 +98,7 @@ fn assert_full_leads(t: &Toolpath, what: &str) {
         .map(|m| (m.to.x - m.from.x).hypot(m.to.y - m.from.y))
         .filter(|l| (l - 8.0).abs() < 1e-6)
         .collect();
-    assert_eq!(
-        long.len(),
-        2,
-        "{what}: an 8 mm lead-in and lead-out on the first level: {:?}",
-        t.notes
-    );
+    assert_eq!(long.len(), 2, "{what}: an 8 mm lead-in and lead-out on the first level: {:?}", t.notes);
 }
 
 #[test]

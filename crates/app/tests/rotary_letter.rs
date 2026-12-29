@@ -28,14 +28,7 @@ use camcraft_app::tools::catalog;
 const TAU: f64 = std::f64::consts::TAU;
 
 /// The turned bar's meridian (rho, s): wall r6, shoulder, neck r5.
-const MERIDIAN: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, -2.0),
-    (5.0, 2.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
 
 /// The bar along `axis` (0 = world X, laid; 2 = world Z, standing).
 fn bar(axis: usize) -> Vec<Triangle> {
@@ -66,54 +59,26 @@ fn bar(axis: usize) -> Vec<Triangle> {
 }
 
 fn rotary(name: &str, axis: [f64; 3]) -> AxisLimits {
-    AxisLimits {
-        name: name.into(),
-        rotary: true,
-        axis: Some(axis),
-        ..Default::default()
-    }
+    AxisLimits { name: name.into(), rotary: true, axis: Some(axis), ..Default::default() }
 }
 
 fn machine(word: &str, axes: Vec<AxisLimits>) -> Machine {
-    Machine {
-        model: format!("TestBench {word}"),
-        kind: Some(word.into()),
-        axes,
-        ..Default::default()
-    }
+    Machine { model: format!("TestBench {word}"), kind: Some(word.into()), axes, ..Default::default() }
 }
 
 fn world(axis: usize, machine: Option<Machine>) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     // A tight box about either stance of the bar: the rotary verdict's
     // field rides the stock's skin, so a loose block is pure time.
-    let (dx, dz) = if axis == 0 {
-        (34.0, 14.0)
-    } else {
-        (14.0, 34.0)
-    };
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box { dx, dy: 14.0, dz },
-        Location::default(),
-    );
+    let (dx, dz) = if axis == 0 { (34.0, 14.0) } else { (14.0, 34.0) };
+    let stock = SetStock::new(&world, StockShape::Box { dx, dy: 14.0, dz }, Location::default());
     h.execute(&world, stock.expect("stock"));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(bar(axis))),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar(axis))));
     if let Some(m) = machine {
-        h.execute(
-            &world,
-            LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"),
-        );
+        h.execute(&world, LoadMachine::new(&world, "bench.mch".into(), Some(m)).expect("machine"));
     }
     world
 }
@@ -171,63 +136,17 @@ fn a_machine_without_the_bars_line_refuses_by_name() {
     let w = world(0, Some(machine("mill", vec![rotary("B", [0.0, 1.0, 0.0])])));
     let e = operation::generate(&w, &op(), "").expect_err("no rotary about X");
     let msg = format!("{e}");
-    assert!(
-        msg.contains("states no rotary on that line") && msg.contains("B"),
-        "{msg}"
-    );
+    assert!(msg.contains("states no rotary on that line") && msg.contains("B"), "{msg}");
 }
 
 #[test]
 fn the_mill_turn_spindle_as_c_axis_answers_c_and_stamps_it() {
     // A standing bar is the contour's stance (the parallel lays it down).
-    let w = world(
-        2,
-        Some(machine("mill-turn", vec![rotary("C", [0.0, 0.0, 1.0])])),
-    );
+    let w = world(2, Some(machine("mill-turn", vec![rotary("C", [0.0, 0.0, 1.0])])));
     let mut o = op();
-    if let OpParams::RotaryParallel {
-        tolerance,
-        chord_tolerance: None,
-        clearance_z,
-        retract_z,
-        top_z,
-        bottom_z,
-        feed,
-        plunge_feed,
-        climb,
-        lead_deg,
-        lag_deg,
-        max_tilt_deg,
-        stated_axis,
-        ..
-    } = o.params.clone()
-    {
-        o.params = OpParams::RotaryContour {
-            pass_lead: Default::default(),
-            tolerance,
-            chord_tolerance: None,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            clearance_r: None,
-            retract_r: None,
-            top_r: None,
-            bottom_r: None,
-            feed,
-            plunge_feed,
-            climb,
-            lead_deg,
-            lag_deg,
-            max_tilt_deg,
-            stated_axis,
-            picks: Default::default(),
-        };
+    if let OpParams::RotaryParallel { tolerance, chord_tolerance: None, clearance_z, retract_z, top_z, bottom_z, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis, .. } = o.params.clone() {
+        o.params = OpParams::RotaryContour { pass_lead: Default::default(), tolerance, chord_tolerance: None, clearance_z, retract_z, top_z, bottom_z, clearance_r: None, retract_r: None, top_r: None, bottom_r: None, feed, plunge_feed, climb, lead_deg, lag_deg, max_tilt_deg, stated_axis, picks: Default::default() };
     }
-    let (path, _) =
-        operation::generate(&w, &o, "").expect("the spindle's C holds the standing bar");
-    assert!(
-        path.moves.iter().all(|m| m.rotary.is_some()),
-        "every move states its C"
-    );
+    let (path, _) = operation::generate(&w, &o, "").expect("the spindle's C holds the standing bar");
+    assert!(path.moves.iter().all(|m| m.rotary.is_some()), "every move states its C");
 }

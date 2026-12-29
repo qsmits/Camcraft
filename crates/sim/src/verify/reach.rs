@@ -126,11 +126,7 @@ pub(super) fn cycle_reach(path: &Toolpath, cx: &VerifyContext, warns: &mut Vec<W
         .into_iter()
         .all(|dimension| dimension.is_finite() && dimension >= 0.0);
     if dimensions_valid {
-        for (above, radius, length) in cutter
-            .shank_bands()
-            .into_iter()
-            .chain(cutter.holder_bands())
-        {
+        for (above, radius, length) in cutter.shank_bands().into_iter().chain(cutter.holder_bands()) {
             if length > 0.0 && radius > cutter.radius {
                 reach = reach.min(above);
             }
@@ -138,11 +134,7 @@ pub(super) fn cycle_reach(path: &Toolpath, cx: &VerifyContext, warns: &mut Vec<W
     }
     for c in &path.cycles {
         let depth = c.entry_z - c.bottom_z;
-        let limit = if cuts_its_own_bore(c.kind) {
-            reach
-        } else {
-            full
-        };
+        let limit = if cuts_its_own_bore(c.kind) { reach } else { full };
         if !dimensions_valid || !depth.is_finite() || depth > limit {
             let hit = Warning::ShankHit {
                 at: c.first_move,

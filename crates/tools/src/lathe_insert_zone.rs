@@ -35,20 +35,14 @@ pub enum InsertZoneError {
     NonFinite,
     MissesTip,
     /// The box reaches `reach` mm along `axis`, past the `cap` allowed.
-    TooFar {
-        axis: char,
-        reach: f64,
-        cap: f64,
-    },
+    TooFar { axis: char, reach: f64, cap: f64 },
 }
 
 impl core::fmt::Display for InsertZoneError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::NonFinite => f.write_str("the insert zone's corners must be finite numbers"),
-            Self::MissesTip => f.write_str(
-                "the insert zone must hold the tip - the insert plate carries the cutting edge",
-            ),
+            Self::MissesTip => f.write_str("the insert zone must hold the tip - the insert plate carries the cutting edge"),
             Self::TooFar { axis, reach, cap } => write!(
                 f,
                 "the insert zone reaches {reach:.3} mm from the tip along {axis}, past the {cap:.3} mm one insert can - a zone that size would hide the holder"
@@ -72,11 +66,7 @@ impl InsertZone {
         }
         for (k, axis) in ['x', 'y', 'z'].into_iter().enumerate() {
             let reach = self.lo[k].abs().max(self.hi[k]);
-            let cap = if cap[k].is_finite() {
-                cap[k].clamp(0.0, MAX_INSERT_REACH)
-            } else {
-                MAX_INSERT_REACH
-            };
+            let cap = if cap[k].is_finite() { cap[k].clamp(0.0, MAX_INSERT_REACH) } else { MAX_INSERT_REACH };
             if reach > cap {
                 return Err(InsertZoneError::TooFar { axis, reach, cap });
             }
@@ -117,16 +107,8 @@ pub(crate) fn clip_axis(poly: &[[f64; 3]], k: usize, c: f64, keep_above: bool) -
         }
         if pi != qi {
             let d = q[k] - p[k];
-            let s = if d == 0.0 {
-                0.0
-            } else {
-                ((c - p[k]) / d).clamp(0.0, 1.0)
-            };
-            let mut x = [
-                p[0] + (q[0] - p[0]) * s,
-                p[1] + (q[1] - p[1]) * s,
-                p[2] + (q[2] - p[2]) * s,
-            ];
+            let s = if d == 0.0 { 0.0 } else { ((c - p[k]) / d).clamp(0.0, 1.0) };
+            let mut x = [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s, p[2] + (q[2] - p[2]) * s];
             x[k] = c;
             out.push(x);
         }
@@ -138,55 +120,19 @@ pub(crate) fn clip_axis(poly: &[[f64; 3]], k: usize, c: f64, keep_above: bool) -
 mod tests {
     use super::*;
 
-    const Z: InsertZone = InsertZone {
-        lo: [-1.0, -5.0, -1.0],
-        hi: [6.0, 1.0, 6.0],
-    };
+    const Z: InsertZone = InsertZone { lo: [-1.0, -5.0, -1.0], hi: [6.0, 1.0, 6.0] };
 
     #[test]
     fn a_box_about_the_tip_within_one_insert_passes_and_others_refuse_by_name() {
         assert_eq!(Z.check([16.0; 3]), Ok(()));
-        let far = InsertZone {
-            hi: [6.0, 1.0, 20.0],
-            ..Z
-        };
-        assert!(matches!(
-            far.check([16.0; 3]),
-            Err(InsertZoneError::TooFar { axis: 'z', .. })
-        ));
+        let far = InsertZone { hi: [6.0, 1.0, 20.0], ..Z };
+        assert!(matches!(far.check([16.0; 3]), Err(InsertZoneError::TooFar { axis: 'z', .. })));
         // The absolute cap holds whatever the tool states.
-        let huge = InsertZone {
-            lo: [-30.0, -1.0, -1.0],
-            ..Z
-        };
-        assert!(
-            matches!(huge.check([100.0; 3]), Err(InsertZoneError::TooFar { axis: 'x', cap, .. }) if cap == MAX_INSERT_REACH)
-        );
-        assert_eq!(
-            InsertZone {
-                lo: [1.0, -1.0, -1.0],
-                ..Z
-            }
-            .check([16.0; 3]),
-            Err(InsertZoneError::MissesTip)
-        );
-        assert_eq!(
-            InsertZone {
-                hi: [f64::NAN, 1.0, 1.0],
-                ..Z
-            }
-            .check([16.0; 3]),
-            Err(InsertZoneError::NonFinite)
-        );
-        assert!(
-            InsertZoneError::TooFar {
-                axis: 'z',
-                reach: 20.0,
-                cap: 16.0
-            }
-            .to_string()
-            .contains("hide the holder")
-        );
+        let huge = InsertZone { lo: [-30.0, -1.0, -1.0], ..Z };
+        assert!(matches!(huge.check([100.0; 3]), Err(InsertZoneError::TooFar { axis: 'x', cap, .. }) if cap == MAX_INSERT_REACH));
+        assert_eq!(InsertZone { lo: [1.0, -1.0, -1.0], ..Z }.check([16.0; 3]), Err(InsertZoneError::MissesTip));
+        assert_eq!(InsertZone { hi: [f64::NAN, 1.0, 1.0], ..Z }.check([16.0; 3]), Err(InsertZoneError::NonFinite));
+        assert!(InsertZoneError::TooFar { axis: 'z', reach: 20.0, cap: 16.0 }.to_string().contains("hide the holder"));
     }
 
     #[test]
@@ -199,10 +145,7 @@ mod tests {
         assert!(pieces[0].iter().all(|p| p[0] >= 6.0 - 1e-12), "{pieces:?}");
         assert!(pieces[0].iter().any(|p| (p[0] - 10.0).abs() < 1e-12));
         // A triangle wholly inside leaves nothing; one wholly outside is whole.
-        assert!(
-            Z.outside(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
-                .is_empty()
-        );
+        assert!(Z.outside(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]).is_empty());
         let away = [[20.0, 0.0, 0.0], [30.0, 0.0, 0.0], [20.0, 0.0, 4.0]];
         assert_eq!(Z.outside(&away), vec![away.to_vec()]);
     }

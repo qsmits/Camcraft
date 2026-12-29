@@ -30,12 +30,7 @@ fn old_test_tripped(pairs: &[(Point2, Point2, Point2, Point2)]) -> bool {
 
 #[test]
 fn a_figure_eight_crosses_and_a_spiral_does_not() {
-    let eight = vec![
-        Point2::new(0.0, 0.0),
-        Point2::new(2.0, 2.0),
-        Point2::new(2.0, 0.0),
-        Point2::new(0.0, 2.0),
-    ];
+    let eight = vec![Point2::new(0.0, 0.0), Point2::new(2.0, 2.0), Point2::new(2.0, 0.0), Point2::new(0.0, 2.0)];
     assert!(first_crossing(&[eight]).is_some());
     let spiral: Vec<Point2> = (0..2000)
         .map(|k| {
@@ -70,45 +65,27 @@ fn a_spiral_returning_to_its_seed_within_rounding_does_not_cross() {
         tripped.push((walk[0], walk[1], walk[48], walk[49]));
         assert!(first_crossing(&[walk]).is_none(), "jitter {j:?}");
     }
-    assert!(
-        old_test_tripped(&tripped),
-        "no jitter reached the exact-sign knife edge"
-    );
+    assert!(old_test_tripped(&tripped), "no jitter reached the exact-sign knife edge");
 }
 
 /// A microlift's return lands on a chord end of the laps already cut,
 /// a rounding off it, and leaves at an angle.
 #[test]
 fn a_return_landing_on_a_chord_end_does_not_cross() {
-    let lap = vec![
-        Point2::new(0.0, 0.0),
-        Point2::new(5.0, 0.3),
-        Point2::new(9.0, 2.1),
-        Point2::new(12.0, 5.0),
-    ];
+    let lap = vec![Point2::new(0.0, 0.0), Point2::new(5.0, 0.3), Point2::new(9.0, 2.1), Point2::new(12.0, 5.0)];
     let mut tripped = Vec::new();
     for j in jitters() {
-        for back in [
-            Point2::new(4.0, 6.0),
-            Point2::new(6.0, -4.0),
-            Point2::new(1.0, 0.1),
-        ] {
+        for back in [Point2::new(4.0, 6.0), Point2::new(6.0, -4.0), Point2::new(1.0, 0.1)] {
             let ret = vec![back, off(lap[1], j), Point2::new(7.0, 3.0)];
             tripped.push((lap[0], lap[1], ret[0], ret[1]));
             tripped.push((lap[1], lap[2], ret[0], ret[1]));
             tripped.push((lap[1], lap[2], ret[1], ret[2]));
             let walks = [lap.clone(), ret];
-            assert!(
-                first_crossing(&walks).is_none(),
-                "jitter {j:?}, from {back:?}"
-            );
+            assert!(first_crossing(&walks).is_none(), "jitter {j:?}, from {back:?}");
             assert!(crossing_pairs(&walks).is_empty());
         }
     }
-    assert!(
-        old_test_tripped(&tripped),
-        "no jitter reached the exact-sign knife edge"
-    );
+    assert!(old_test_tripped(&tripped), "no jitter reached the exact-sign knife edge");
 }
 
 /// The next ring starts a rounding off a vertex of the ring before.
@@ -130,15 +107,9 @@ fn a_ring_starting_on_the_previous_rings_vertex_does_not_cross() {
         next.extend(outer.iter().skip(1).copied());
         tripped.push((inner[0], inner[1], next[0], next[1]));
         tripped.push((inner[23], inner[24], next[0], next[1]));
-        assert!(
-            first_crossing(&[inner.clone(), next]).is_none(),
-            "jitter {j:?}"
-        );
+        assert!(first_crossing(&[inner.clone(), next]).is_none(), "jitter {j:?}");
     }
-    assert!(
-        old_test_tripped(&tripped),
-        "no jitter reached the exact-sign knife edge"
-    );
+    assert!(old_test_tripped(&tripped), "no jitter reached the exact-sign knife edge");
 }
 
 /// A shared end does not excuse a real crossing beside it: a chord
@@ -146,29 +117,14 @@ fn a_ring_starting_on_the_previous_rings_vertex_does_not_cross() {
 /// on; and a turn a micron past the vertex's line.
 #[test]
 fn a_real_crossing_near_a_shared_point_still_crosses() {
-    let (v, a, b) = (
-        Point2::new(0.0, 0.0),
-        Point2::new(-3.0, 0.0),
-        Point2::new(3.0, 0.5),
-    );
+    let (v, a, b) = (Point2::new(0.0, 0.0), Point2::new(-3.0, 0.0), Point2::new(3.0, 0.5));
     for j in jitters() {
         let w = off(v, j);
         let cut = vec![w, Point2::new(0.3, 1.0), Point2::new(0.000_001, -1.0)];
-        assert!(
-            first_crossing(&[vec![a, v, b], cut]).is_some(),
-            "crossing near the vertex, {j:?}"
-        );
+        assert!(first_crossing(&[vec![a, v, b], cut]).is_some(), "crossing near the vertex, {j:?}");
         // Through the lap a micron below its line, then back.
-        let dip = vec![
-            w,
-            Point2::new(1.0, 2.0),
-            Point2::new(2.0, 1.0 / 3.0 - 1e-6),
-            Point2::new(2.5, 2.0),
-        ];
-        assert!(
-            first_crossing(&[vec![a, v, b], dip]).is_some(),
-            "a micron through, {j:?}"
-        );
+        let dip = vec![w, Point2::new(1.0, 2.0), Point2::new(2.0, 1.0 / 3.0 - 1e-6), Point2::new(2.5, 2.0)];
+        assert!(first_crossing(&[vec![a, v, b], dip]).is_some(), "a micron through, {j:?}");
     }
 }
 
@@ -183,40 +139,19 @@ fn a_real_crossing_near_a_shared_point_still_crosses() {
 #[test]
 fn a_contact_is_no_crossing_and_a_micron_past_is() {
     let lap = vec![Point2::new(0.0, 0.0), Point2::new(4.0, 0.0)];
-    let t = |dy: f64| {
-        vec![
-            Point2::new(1.0, 2.0),
-            Point2::new(2.0, dy),
-            Point2::new(3.0, 2.0),
-        ]
-    };
+    let t = |dy: f64| vec![Point2::new(1.0, 2.0), Point2::new(2.0, dy), Point2::new(3.0, 2.0)];
     for dy in [0.0, 1e-12, 5e-10] {
-        assert!(
-            first_crossing(&[lap.clone(), t(dy)]).is_none(),
-            "T-touch at {dy}"
-        );
+        assert!(first_crossing(&[lap.clone(), t(dy)]).is_none(), "T-touch at {dy}");
     }
     for dy in [-1e-12, -5e-10, -1e-6] {
-        assert!(
-            first_crossing(&[lap.clone(), t(dy)]).is_some(),
-            "past the interior by {dy}"
-        );
+        assert!(first_crossing(&[lap.clone(), t(dy)]).is_some(), "past the interior by {dy}");
     }
-    assert!(
-        first_crossing(&[lap.clone(), t(1e-6)]).is_none(),
-        "a micron short"
-    );
+    assert!(first_crossing(&[lap.clone(), t(1e-6)]).is_none(), "a micron short");
     let (p, q) = (Point2::new(0.0, 0.0), Point2::new(4.0, 0.0));
-    assert!(
-        !crosses(p, q, Point2::new(1.0, 0.0), Point2::new(6.0, 0.0)),
-        "collinear overlap"
-    );
+    assert!(!crosses(p, q, Point2::new(1.0, 0.0), Point2::new(6.0, 0.0)), "collinear overlap");
     for j in jitters() {
         assert!(!crosses(p, q, off(q, j), off(p, j)), "retraced, {j:?}");
-        assert!(
-            !crosses(p, q, off(p, j), Point2::new(2.0, 1e-13)),
-            "along from the shared end, {j:?}"
-        );
+        assert!(!crosses(p, q, off(p, j), Point2::new(2.0, 1e-13)), "along from the shared end, {j:?}");
     }
 }
 
@@ -228,69 +163,28 @@ fn a_contact_is_no_crossing_and_a_micron_past_is() {
 /// excused now.
 #[test]
 fn a_walk_through_a_chord_at_a_vertex_a_picometre_off_its_line_still_crosses() {
-    for (ox, oy) in [
-        (0.0, 0.0),
-        (37.25, -12.5),
-        (1000.0, 1000.0),
-        (-998.5, 1001.0),
-    ] {
+    for (ox, oy) in [(0.0, 0.0), (37.25, -12.5), (1000.0, 1000.0), (-998.5, 1001.0)] {
         let lap = vec![Point2::new(ox, oy), Point2::new(ox + 4.0, oy)];
         for dy in [-0.5e-9, 0.5e-9] {
-            let walk = vec![
-                Point2::new(ox + 2.0, oy + 1.0),
-                Point2::new(ox + 2.0, oy + dy),
-                Point2::new(ox + 2.0, oy - 1.0),
-            ];
-            assert!(
-                first_crossing(&[lap.clone(), walk.clone()]).is_some(),
-                "origin ({ox}, {oy}), vertex {dy} off"
-            );
-            assert_eq!(
-                crossing_pairs(&[lap.clone(), walk]),
-                vec![(0, 1)],
-                "origin ({ox}, {oy}), vertex {dy} off"
-            );
+            let walk = vec![Point2::new(ox + 2.0, oy + 1.0), Point2::new(ox + 2.0, oy + dy), Point2::new(ox + 2.0, oy - 1.0)];
+            assert!(first_crossing(&[lap.clone(), walk.clone()]).is_some(), "origin ({ox}, {oy}), vertex {dy} off");
+            assert_eq!(crossing_pairs(&[lap.clone(), walk]), vec![(0, 1)], "origin ({ox}, {oy}), vertex {dy} off");
         }
     }
     // The review's exact reproduction.
-    let probe = [
-        vec![Point2::new(0.0, 0.0), Point2::new(4.0, 0.0)],
-        vec![
-            Point2::new(2.0, 1.0),
-            Point2::new(2.0, -0.5e-9),
-            Point2::new(2.0, -1.0),
-        ],
-    ];
+    let probe = [vec![Point2::new(0.0, 0.0), Point2::new(4.0, 0.0)], vec![Point2::new(2.0, 1.0), Point2::new(2.0, -0.5e-9), Point2::new(2.0, -1.0)]];
     assert!(first_crossing(&probe).is_some());
 }
 
 /// A NaN or infinite point is reported, never skipped.
 #[test]
 fn a_non_finite_point_reads_as_a_crossing() {
-    for bad in [
-        Point2::new(f64::NAN, 0.0),
-        Point2::new(0.0, f64::NAN),
-        Point2::new(f64::INFINITY, 1.0),
-        Point2::new(1.0, f64::NEG_INFINITY),
-    ] {
-        let walk = vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(1.0, 0.0),
-            bad,
-            Point2::new(2.0, 2.0),
-        ];
-        assert!(
-            first_crossing(std::slice::from_ref(&walk)).is_some(),
-            "{bad:?}"
-        );
+    for bad in [Point2::new(f64::NAN, 0.0), Point2::new(0.0, f64::NAN), Point2::new(f64::INFINITY, 1.0), Point2::new(1.0, f64::NEG_INFINITY)] {
+        let walk = vec![Point2::new(0.0, 0.0), Point2::new(1.0, 0.0), bad, Point2::new(2.0, 2.0)];
+        assert!(first_crossing(std::slice::from_ref(&walk)).is_some(), "{bad:?}");
         let clean = vec![Point2::new(5.0, 5.0), Point2::new(6.0, 5.0)];
         assert_eq!(crossing_pairs(&[clean, walk]), vec![(1, 1)], "{bad:?}");
-        assert!(crosses(
-            Point2::new(0.0, 0.0),
-            bad,
-            Point2::new(3.0, 3.0),
-            Point2::new(4.0, 4.0)
-        ));
+        assert!(crosses(Point2::new(0.0, 0.0), bad, Point2::new(3.0, 3.0), Point2::new(4.0, 4.0)));
     }
 }
 
@@ -323,15 +217,8 @@ fn the_bucketed_scan_agrees_with_all_pairs() {
             walks.push(pts);
         }
         let mut want = Vec::new();
-        let segs: Vec<(usize, usize, Point2, Point2)> = walks
-            .iter()
-            .enumerate()
-            .flat_map(|(w, p)| {
-                p.windows(2)
-                    .enumerate()
-                    .map(move |(i, s)| (w, i, s[0], s[1]))
-            })
-            .collect();
+        let segs: Vec<(usize, usize, Point2, Point2)> =
+            walks.iter().enumerate().flat_map(|(w, p)| p.windows(2).enumerate().map(move |(i, s)| (w, i, s[0], s[1]))).collect();
         for (u, s) in segs.iter().enumerate() {
             for t in &segs[u + 1..] {
                 if s.0 == t.0 && s.1.abs_diff(t.1) <= 1 {

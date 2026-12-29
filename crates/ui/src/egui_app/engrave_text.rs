@@ -39,19 +39,12 @@ pub(super) fn text_group(ui: &mut Ui, state: &mut State, target: &str, live: Opt
     }
     let src = (state.op_ui.src_kind == 1).then(|| state.op_ui.src_name.clone());
     let typed = src.and_then(|n| state.typed_text_of(&n).map(|t| (n, t)));
-    let open = state
-        .sketch_ui
-        .text
-        .as_ref()
-        .is_some_and(|d| d.op.as_deref() == Some(target));
+    let open = state.sketch_ui.text.as_ref().is_some_and(|d| d.op.as_deref() == Some(target));
     if !open {
         if let Some((name, _)) = typed {
             ui.horizontal(|ui| {
                 list_row(ui, format!("Source is the typed text {name}"));
-                if button(ui, "Edit text")
-                    .on_hover_text("Change the text, its size or its place")
-                    .clicked()
-                {
+                if button(ui, "Edit text").on_hover_text("Change the text, its size or its place").clicked() {
                     state.edit_engrave_text(target, &name);
                 }
             });
@@ -73,11 +66,7 @@ pub(super) fn text_group(ui: &mut Ui, state: &mut State, target: &str, live: Opt
     let Some(draft) = state.sketch_ui.text.as_ref() else {
         return;
     };
-    let (options, setup_of, edits) = (
-        draft.options.clone(),
-        draft.setup.clone(),
-        draft.edits.clone(),
-    );
+    let (options, setup_of, edits) = (draft.options.clone(), draft.setup.clone(), draft.edits.clone());
     ui.horizontal(|ui| {
         let kind = match edits {
             None => {
@@ -114,9 +103,7 @@ fn follow_source(state: &mut State, typed: Option<(String, TypedText)>) {
     };
     let same = match (&draft.edits, &typed) {
         (None, None) => true,
-        (Some((a, x)), Some((b, y))) => {
-            a == b && std::sync::Arc::ptr_eq(&x.data, &y.data) && x.options == y.options
-        }
+        (Some((a, x)), Some((b, y))) => a == b && std::sync::Arc::ptr_eq(&x.data, &y.data) && x.options == y.options,
         _ => false,
     };
     if same {

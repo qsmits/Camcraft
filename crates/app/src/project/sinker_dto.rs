@@ -7,8 +7,7 @@
 use super::*;
 
 use crate::operation::{
-    SinkerBurnOp, SinkerDatum, SinkerOrbit, SinkerOrbitKind, SinkerPass, SinkerSideBurnOp,
-    SinkerSideDirection,
+    SinkerBurnOp, SinkerDatum, SinkerOrbit, SinkerOrbitKind, SinkerPass, SinkerSideBurnOp, SinkerSideDirection,
 };
 
 /// The orbit pattern's file word (#544) - the same words a machine's

@@ -37,26 +37,15 @@ fn own_law(params: &OpParams) -> bool {
 
 /// Whether this op can hold a rapid that #9318 judges anew.
 fn applies(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams) -> bool {
-    if matches!(
-        params.kind().info().mode,
-        Mode::Radial | Mode::Rotary | Mode::Revolve
-    ) || own_law(params)
-    {
+    if matches!(params.kind().info().mode, Mode::Radial | Mode::Rotary | Mode::Revolve) || own_law(params) {
         return false;
     }
     let excess = super::material::judged_excess(world, setup, src).max(0.0);
-    !super::stamp_9001::lowest_and_top(world, setup, src, params)
-        .is_some_and(|(low, top)| low - excess >= top)
+    !super::stamp_9001::lowest_and_top(world, setup, src, params).is_some_and(|(low, top)| low - excess >= top)
 }
 
 /// Write the salt into `h` where [`applies`] holds.
-pub(in crate::operation) fn write(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-    params: &OpParams,
-    h: &mut std::hash::DefaultHasher,
-) {
+pub(in crate::operation) fn write(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut std::hash::DefaultHasher) {
     if !skip_salt() && applies(world, setup, src, params) {
         h.write(b"rapid-thin-core-9318");
     }
@@ -90,25 +79,9 @@ mod tests {
 
     fn world(h: &mut History) -> World {
         let world = crate::world::new_world();
-        let mill = crate::tools::catalog()
-            .into_iter()
-            .find(|(n, _)| *n == MILL)
-            .map(|(_, t)| t)
-            .expect("end mill");
+        let mill = crate::tools::catalog().into_iter().find(|(n, _)| *n == MILL).map(|(_, t)| t).expect("end mill");
         h.execute(&world, AddTool::new(&world, MILL, mill).expect("tool"));
-        h.execute(
-            &world,
-            SetStock::new(
-                &world,
-                StockShape::Box {
-                    dx: 70.0,
-                    dy: 56.0,
-                    dz: 13.0,
-                },
-                Location::default(),
-            )
-            .expect("stock"),
-        );
+        h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 70.0, dy: 56.0, dz: 13.0 }, Location::default()).expect("stock"));
         world
     }
 
@@ -126,34 +99,15 @@ mod tests {
 
     fn drill(hop: f64) -> OpParams {
         let mut p = seed_params(OpType::Drill.ordinal());
-        if let OpParams::Drill {
-            clearance_z,
-            retract_z,
-            top_z,
-            ..
-        } = &mut p
-        {
-            (*clearance_z, *retract_z, *top_z) = (
-                Height::fixed(50.0),
-                Some(Height::fixed(hop)),
-                Height::fixed(5.0),
-            );
+        if let OpParams::Drill { clearance_z, retract_z, top_z, .. } = &mut p {
+            (*clearance_z, *retract_z, *top_z) = (Height::fixed(50.0), Some(Height::fixed(hop)), Height::fixed(5.0));
         }
         p
     }
 
     fn circular() -> OpParams {
         let mut p = seed_params(OpType::Circular.ordinal());
-        if let OpParams::Circular {
-            radius,
-            clearance_z,
-            retract_z,
-            top_z,
-            bottom_z,
-            stepdown,
-            ..
-        } = &mut p
-        {
+        if let OpParams::Circular { radius, clearance_z, retract_z, top_z, bottom_z, stepdown, .. } = &mut p {
             (*radius, *stepdown) = (7.0, 2.0);
             (*clearance_z, *retract_z) = (Height::fixed(22.0), Some(Height::fixed(15.0)));
             (*top_z, *bottom_z) = (Height::fixed(13.0), Height::fixed(9.0));
@@ -182,10 +136,7 @@ mod tests {
             OpType::SinkerBurn,
             OpType::SinkerSideBurn,
         ] {
-            assert!(
-                !applies(&w, None, &SrcRef::Stock, &seed_params(kind.ordinal())),
-                "{kind:?}"
-            );
+            assert!(!applies(&w, None, &SrcRef::Stock, &seed_params(kind.ordinal())), "{kind:?}");
         }
     }
 
@@ -195,21 +146,12 @@ mod tests {
     fn an_old_cache_is_refused_by_the_post_until_a_regenerate() {
         let mut h = History::default();
         let w = world(&mut h);
-        h.execute(
-            &w,
-            CreateOperation::new(&w, "C1", MILL, SrcRef::Stock, circular()).expect("create"),
-        );
+        h.execute(&w, CreateOperation::new(&w, "C1", MILL, SrcRef::Stock, circular()).expect("create"));
         as_before(|| h.execute(&w, GenerateOperation::new(&w, "C1").expect("generate")));
         let op = crate::model::find_by_name(&w, "C1").expect("op");
         assert_eq!(status_of(&w, &op), OpStatus::Stale);
-        assert!(
-            crate::posting::post_setup_unwritten(&w).is_err(),
-            "a stale path does not post"
-        );
-        h.execute(
-            &w,
-            GenerateOperation::new(&w, "C1").expect("generate again"),
-        );
+        assert!(crate::posting::post_setup_unwritten(&w).is_err(), "a stale path does not post");
+        h.execute(&w, GenerateOperation::new(&w, "C1").expect("generate again"));
         assert_eq!(status_of(&w, &op), OpStatus::Ok);
         crate::posting::post_setup_unwritten(&w).expect("the new path posts");
     }

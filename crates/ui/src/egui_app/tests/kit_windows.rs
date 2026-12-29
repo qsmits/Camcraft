@@ -60,9 +60,7 @@ fn opened(win: Win) -> H {
 
 /// The window's rect, from its AccessKit node.
 fn window_rect(h: &H, title: &str) -> Option<egui::Rect> {
-    h.query_all_by_role(Role::Window)
-        .find(|n| n.accesskit_node().label().as_deref() == Some(title))
-        .map(|n| n.rect())
+    h.query_all_by_role(Role::Window).find(|n| n.accesskit_node().label().as_deref() == Some(title)).map(|n| n.rect())
 }
 
 /// One key press as the shell receives it, then one frame.
@@ -86,30 +84,13 @@ fn each_window_has_the_kit_title_row_and_its_close_button_closes_it() {
             .get_all_by_role_and_label(Role::Button, crate::egui_app::layout::KIT_CLOSE)
             .find(|b| rect.expand(1.0).contains_rect(b.rect()))
             .unwrap_or_else(|| panic!("{win:?}: no close button in the window {rect:?}"));
-        assert!(
-            !close.accesskit_node().is_disabled(),
-            "{win:?}: the close button is enabled"
-        );
+        assert!(!close.accesskit_node().is_disabled(), "{win:?}: the close button is enabled");
         close.click();
         h.run_steps(3);
-        assert!(
-            !win.is_open(&h),
-            "{win:?}: the close button closes the window"
-        );
-        assert!(
-            window_rect(&h, win.title()).is_none(),
-            "{win:?}: the window is gone"
-        );
-        assert_eq!(
-            h.state().state.doc_version,
-            version,
-            "{win:?}: closing changes no document"
-        );
-        assert_eq!(
-            h.state().state.history.done_len(),
-            history,
-            "{win:?}: closing is no command"
-        );
+        assert!(!win.is_open(&h), "{win:?}: the close button closes the window");
+        assert!(window_rect(&h, win.title()).is_none(), "{win:?}: the window is gone");
+        assert_eq!(h.state().state.doc_version, version, "{win:?}: closing changes no document");
+        assert_eq!(h.state().state.history.done_len(), history, "{win:?}: closing is no command");
     }
 }
 
@@ -120,11 +101,7 @@ fn escape_closes_each_window() {
         let history = h.state().state.history.done_len();
         press(&mut h, egui::Key::Escape);
         assert!(!win.is_open(&h), "{win:?}: Escape closes the window");
-        assert_eq!(
-            h.state().state.history.done_len(),
-            history,
-            "{win:?}: Escape is no command"
-        );
+        assert_eq!(h.state().state.history.done_len(), history, "{win:?}: Escape is no command");
     }
 }
 
@@ -134,10 +111,7 @@ fn enter_never_closes_a_window() {
         let mut h = opened(win);
         press(&mut h, egui::Key::Enter);
         assert!(win.is_open(&h), "{win:?}: Enter leaves the window open");
-        assert!(
-            window_rect(&h, win.title()).is_some(),
-            "{win:?}: the window still shows"
-        );
+        assert!(window_rect(&h, win.title()).is_some(), "{win:?}: the window still shows");
     }
 }
 
@@ -147,16 +121,10 @@ fn escape_closes_the_top_window_and_leaves_the_one_under_it() {
     Win::Shortcuts.set(&mut h, true);
     h.run_steps(3);
     press(&mut h, egui::Key::Escape);
-    assert!(
-        !Win::Shortcuts.is_open(&h),
-        "the newer window is on top: Escape closes it"
-    );
+    assert!(!Win::Shortcuts.is_open(&h), "the newer window is on top: Escape closes it");
     assert!(Win::Tips.is_open(&h), "the window under it stays open");
     press(&mut h, egui::Key::Escape);
-    assert!(
-        !Win::Tips.is_open(&h),
-        "the next Escape closes the next window"
-    );
+    assert!(!Win::Tips.is_open(&h), "the next Escape closes the next window");
 }
 
 #[test]
@@ -168,29 +136,17 @@ fn a_closed_window_opens_again_from_its_door() {
     h.run_steps(2);
     h.get_by_role_and_label(Role::Button, "Tips").click();
     h.run_steps(3);
-    assert!(
-        window_rect(&h, "Tips").is_some(),
-        "Help > Tips opens the window again"
-    );
+    assert!(window_rect(&h, "Tips").is_some(), "Help > Tips opens the window again");
 }
 
 #[test]
 fn a_long_tip_wraps_inside_the_window_and_is_not_cut() {
     let h = opened(Win::Tips);
-    let Some(win) = window_rect(&h, "Tips") else {
-        panic!("the Tips window is not open")
-    };
-    let os = if h.ctx.os().is_mac() {
-        "macos"
-    } else {
-        "linux"
-    };
+    let Some(win) = window_rect(&h, "Tips") else { panic!("the Tips window is not open") };
+    let os = if h.ctx.os().is_mac() { "macos" } else { "linux" };
     let tip = camcraft_app::mcp::tips::all().expect("the shared tips")[0].for_os(os);
     let text = h.get_by_label(&tip.text).rect();
-    assert!(
-        win.expand(1.0).contains_rect(text),
-        "the tip {text:?} stays in the window {win:?}"
-    );
+    assert!(win.expand(1.0).contains_rect(text), "the tip {text:?} stays in the window {win:?}");
     // Two lines or more: the text wraps to the window's width.
     assert!(text.height() > 24.0, "the long tip wraps: {text:?}");
 }

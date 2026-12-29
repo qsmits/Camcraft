@@ -60,9 +60,7 @@ impl std::error::Error for RegaugeError {}
 
 fn same(a: &[SpunPoint], b: &[SpunPoint]) -> bool {
     a.len() == b.len()
-        && a.iter().zip(b).all(|(p, q)| {
-            (p.z - q.z).abs() <= TOL && (p.r - q.r).abs() <= TOL && (p.arc - q.arc).abs() <= TOL
-        })
+        && a.iter().zip(b).all(|(p, q)| (p.z - q.z).abs() <= TOL && (p.r - q.r).abs() <= TOL && (p.arc - q.arc).abs() <= TOL)
 }
 
 /// `pts` without the points inside one cylinder: an ER nut and the body
@@ -97,11 +95,7 @@ fn stretched(pts: &[SpunPoint], i: usize, d: f64) -> Option<Vec<SpunPoint>> {
         return None;
     }
     let mut out: Vec<SpunPoint> = pts.iter().take(i + 1).copied().collect();
-    out.extend(
-        pts.iter()
-            .skip(i + 1)
-            .map(|p| SpunPoint { z: p.z + d, ..*p }),
-    );
+    out.extend(pts.iter().skip(i + 1).map(|p| SpunPoint { z: p.z + d, ..*p }));
     // A section that is gone leaves two points on one another.
     out.dedup_by(|q, p| (p.z - q.z).hypot(p.r - q.r) <= TOL);
     Some(out)
@@ -113,39 +107,22 @@ impl ComponentGeometry {
     /// length, when this holder's outline is `entry`'s at its own gauge
     /// length and the new outline is that outline with one cylindrical
     /// section made longer or shorter. Else the refusal by name.
-    pub fn regauged_holder(
-        &self,
-        entry: &HolderEntry,
-        port: &str,
-        gauge_len: f64,
-    ) -> Result<Self, RegaugeError> {
-        let old_g = self
-            .port(port)
-            .map(|f| -f.origin()[2])
-            .filter(|g| g.is_finite() && *g > 0.0)
-            .ok_or(RegaugeError::NoGauge)?;
+    pub fn regauged_holder(&self, entry: &HolderEntry, port: &str, gauge_len: f64) -> Result<Self, RegaugeError> {
+        let old_g = self.port(port).map(|f| -f.origin()[2]).filter(|g| g.is_finite() && *g > 0.0).ok_or(RegaugeError::NoGauge)?;
         let body = self.body().ok_or(RegaugeError::NoBody)?;
         let name = entry.name();
         let was = Self::holder(entry, port, old_g).map_err(RegaugeError::Library)?;
         let was_body = was.body().ok_or(RegaugeError::NoBody)?;
         let old = body.profile().points();
         if (body.base() - was_body.base()).abs() > TOL || !same(old, was_body.profile().points()) {
-            return Err(RegaugeError::NotLibrary {
-                name,
-                gauge_len: old_g,
-            });
+            return Err(RegaugeError::NotLibrary { name, gauge_len: old_g });
         }
         let new = Self::holder(entry, port, gauge_len).map_err(RegaugeError::Library)?;
         let new_pts = merged(new.body().ok_or(RegaugeError::NoBody)?.profile().points());
         let old = merged(old);
         let d = gauge_len - old_g;
-        let kept =
-            (0..old.len()).any(|i| stretched(&old, i, d).is_some_and(|s| same(&s, &new_pts)));
-        if kept {
-            Ok(new)
-        } else {
-            Err(RegaugeError::NoSection { name })
-        }
+        let kept = (0..old.len()).any(|i| stretched(&old, i, d).is_some_and(|s| same(&s, &new_pts)));
+        if kept { Ok(new) } else { Err(RegaugeError::NoSection { name }) }
     }
 }
 

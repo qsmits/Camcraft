@@ -5,13 +5,12 @@
 //! A failed ring link lifts to the plane of the user's pass link.
 
 use super::ring_links::{assert_no_crossing, band, disc_part, dog_bone, lifts, named_lifts, side};
-use super::{Z, box_facets, mask, params};
+use super::{box_facets, mask, params, Z};
 use camcraft_motion::cl::{MoveKind, Toolpath};
 use camcraft_motion::geo2d::Region;
 use camcraft_motion::links::Link;
 use camcraft_motion::machining2d::{
-    CornerRelief, PassStart, PocketParams, PocketStrategy, StartSide, pocket_avoid_started_on,
-    pocket_started_on,
+    CornerRelief, PassStart, PocketParams, PocketStrategy, StartSide, pocket_avoid_started_on, pocket_started_on,
 };
 use camcraft_motion::tools::ToolGeom;
 use camcraft_motion::verify::{AVOID_VERIFY_TOL, AvoidItem, AvoidSpec, Cutter, avoid_hits};
@@ -41,22 +40,9 @@ fn outside_pocket_rings_round_a_disc_do_not_lift() {
             let path = plan(&disc_part(), &pocket(strategy), start);
             let name = format!("pocket disc {strategy:?} {start:?}");
             let (up, back) = lifts(&path);
-            eprintln!(
-                "{name}: {up} lift(s), {back} re-entry(ies), notes {:?}",
-                path.notes
-            );
-            assert_eq!(
-                named_lifts(&path),
-                up,
-                "{name}: a lift with no named reason: {:?}",
-                path.notes
-            );
-            assert_eq!(
-                (up, back),
-                (0, 0),
-                "{name}: the rings lift: {:?}",
-                path.notes
-            );
+            eprintln!("{name}: {up} lift(s), {back} re-entry(ies), notes {:?}", path.notes);
+            assert_eq!(named_lifts(&path), up, "{name}: a lift with no named reason: {:?}", path.notes);
+            assert_eq!((up, back), (0, 0), "{name}: the rings lift: {:?}", path.notes);
             let floor_feeds = path
                 .moves
                 .iter()
@@ -66,10 +52,7 @@ fn outside_pocket_rings_round_a_disc_do_not_lift() {
                         && (m.to.z - Z).abs() < 1e-9
                 })
                 .count();
-            assert!(
-                floor_feeds > 0,
-                "{name}: expected planar feed moves on the floor"
-            );
+            assert!(floor_feeds > 0, "{name}: expected planar feed moves on the floor");
             mask("pocket_outside_disc", &band(&disc_part()), &path).assert_no_overcut();
             assert_no_crossing(&name, &path);
         }
@@ -86,16 +69,8 @@ fn outside_pocket_dog_bone_names_each_lift() {
             let path = plan(&part, &pocket(strategy), start);
             let name = format!("pocket dog bone {strategy:?} {start:?}");
             let (up, back) = lifts(&path);
-            eprintln!(
-                "{name}: {up} lift(s), {back} re-entry(ies), notes {:?}",
-                path.notes
-            );
-            assert_eq!(
-                named_lifts(&path),
-                up,
-                "{name}: a lift with no named reason: {:?}",
-                path.notes
-            );
+            eprintln!("{name}: {up} lift(s), {back} re-entry(ies), notes {:?}", path.notes);
+            assert_eq!(named_lifts(&path), up, "{name}: a lift with no named reason: {:?}", path.notes);
             mask("pocket_outside_dog_bone", &band(&part), &path).assert_no_overcut();
             assert_no_crossing(&name, &path);
         }
@@ -107,31 +82,15 @@ fn outside_pocket_dog_bone_names_each_lift() {
 /// on every platform (a recorded path hash is not: the float results of a
 /// long plan differ in the last bits across targets).
 fn without_ring_law(region: &Region, p: &PocketParams, side: &StartSide) -> Toolpath {
-    let off = StartSide {
-        around_part: false,
-        ..side.clone()
-    };
+    let off = StartSide { around_part: false, ..side.clone() };
     pocket_started_on(region, p, &[], &CornerRelief::default(), &off).expect("plan")
 }
 
 /// The two paths post the same moves (kind and both ends) and notes.
 fn assert_same_moves(name: &str, got: &Toolpath, want: &Toolpath) {
-    assert_eq!(
-        got.moves.len(),
-        want.moves.len(),
-        "{name}: the move count changed"
-    );
-    let first = got
-        .moves
-        .iter()
-        .zip(&want.moves)
-        .position(|(a, b)| a.kind != b.kind || a.from != b.from || a.to != b.to);
-    assert!(
-        first.is_none(),
-        "{name}: move {first:?} differs: {:?} vs {:?}",
-        first.map(|i| &got.moves[i].to),
-        first.map(|i| &want.moves[i].to)
-    );
+    assert_eq!(got.moves.len(), want.moves.len(), "{name}: the move count changed");
+    let first = got.moves.iter().zip(&want.moves).position(|(a, b)| a.kind != b.kind || a.from != b.from || a.to != b.to);
+    assert!(first.is_none(), "{name}: move {first:?} differs: {:?} vs {:?}", first.map(|i| &got.moves[i].to), first.map(|i| &want.moves[i].to));
     assert_eq!(got.notes, want.notes, "{name}: the notes changed");
 }
 
@@ -159,23 +118,13 @@ fn adaptive_fallback_rings_link_by_the_ring_law() {
         let path = plan(&part, &pocket(PocketStrategy::Adaptive), start);
         let name = format!("adaptive fallback {start:?}");
         assert!(
-            path.notes
-                .iter()
-                .any(|n| n.contains("Offset rings cut this pocket")),
+            path.notes.iter().any(|n| n.contains("Offset rings cut this pocket")),
             "{name}: the fallback is named: {:?}",
             path.notes
         );
         let (up, back) = lifts(&path);
-        eprintln!(
-            "{name}: {up} lift(s), {back} re-entry(ies), notes {:?}",
-            path.notes
-        );
-        assert_eq!(
-            named_lifts(&path),
-            up,
-            "{name}: a lift with no named reason: {:?}",
-            path.notes
-        );
+        eprintln!("{name}: {up} lift(s), {back} re-entry(ies), notes {:?}", path.notes);
+        assert_eq!(named_lifts(&path), up, "{name}: a lift with no named reason: {:?}", path.notes);
         mask("pocket_adaptive_fallback", &band(&part), &path).assert_no_overcut();
         assert_no_crossing(&name, &path);
     }
@@ -214,28 +163,13 @@ fn hsm_square() -> PocketParams {
 #[test]
 fn adaptive_spiral_round_a_part_outside_equals_main_before_3818() {
     use camcraft_motion::geo2d::Point2;
-    let sq = |s: f64| {
-        vec![
-            Point2::new(-s, -s),
-            Point2::new(s, -s),
-            Point2::new(s, s),
-            Point2::new(-s, s),
-        ]
-    };
+    let sq = |s: f64| vec![Point2::new(-s, -s), Point2::new(s, -s), Point2::new(s, s), Point2::new(-s, s)];
     let band = super::region(vec![sq(48.0), sq(15.0)]);
     let stock = super::region(vec![sq(35.0)]);
-    let side = StartSide {
-        start: PassStart::Outside,
-        stock: Some(stock),
-        around_part: true,
-    };
-    let path = pocket_started_on(&band, &hsm_square(), &[], &CornerRelief::default(), &side)
-        .expect("plan");
+    let side = StartSide { start: PassStart::Outside, stock: Some(stock), around_part: true };
+    let path = pocket_started_on(&band, &hsm_square(), &[], &CornerRelief::default(), &side).expect("plan");
     assert!(
-        !path
-            .notes
-            .iter()
-            .any(|n| n.contains("Offset rings cut this pocket")),
+        !path.notes.iter().any(|n| n.contains("Offset rings cut this pocket")),
         "the spiral falls back to rings: {:?}",
         path.notes
     );
@@ -289,48 +223,23 @@ fn failed_ring_link_lifts_to_the_users_pass_plane() {
             let mut p = pocket(strategy);
             p.links.pass = pass;
             let retract = p.retract_z.expect("a retract plane");
-            let path = pocket_avoid_started_on(
-                &band(&part),
-                &p,
-                &spec,
-                &CornerRelief::default(),
-                &side(PassStart::Outside),
-            )
-            .expect("plan");
+            let path = pocket_avoid_started_on(&band(&part), &p, &spec, &CornerRelief::default(), &side(PassStart::Outside))
+                .expect("plan");
             let name = format!("{strategy:?} {pass:?}");
             let hits = avoid_hits(&path, &spec, AVOID_VERIFY_TOL).expect("verify");
             assert!(hits.is_empty(), "{name}: the clamp is touched: {hits:?}");
             let planes = lift_planes(&path);
             eprintln!("{name}: lifts to {planes:?}, notes {:?}", path.notes);
-            assert!(
-                !planes.is_empty(),
-                "{name}: the clamp splits the rings, so a link lifts"
-            );
-            assert_eq!(
-                named_lifts(&path),
-                planes.len(),
-                "{name}: a lift with no named reason: {:?}",
-                path.notes
-            );
-            let want = if pass == Link::Clearance {
-                p.clearance_z
-            } else {
-                retract
-            };
+            assert!(!planes.is_empty(), "{name}: the clamp splits the rings, so a link lifts");
+            assert_eq!(named_lifts(&path), planes.len(), "{name}: a lift with no named reason: {:?}", path.notes);
+            let want = if pass == Link::Clearance { p.clearance_z } else { retract };
             assert!(
                 planes.iter().all(|&z| (z - want).abs() < 1e-9),
                 "{name}: a failed link lifts to {planes:?}, not to {want}"
             );
-            let said = if pass == Link::Clearance {
-                "lifted to the clearance height"
-            } else {
-                "lifted to the retract plane"
-            };
+            let said = if pass == Link::Clearance { "lifted to the clearance height" } else { "lifted to the retract plane" };
             assert!(
-                path.notes
-                    .iter()
-                    .filter(|n| n.starts_with("link: "))
-                    .all(|n| n.contains(said)),
+                path.notes.iter().filter(|n| n.starts_with("link: ")).all(|n| n.contains(said)),
                 "{name}: a note names another plane than {said:?}: {:?}",
                 path.notes
             );

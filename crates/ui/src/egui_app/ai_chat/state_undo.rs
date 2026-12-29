@@ -3,8 +3,8 @@
 
 use camcraft_app::commands::History;
 
-use super::state::AiChatState;
 use crate::state::World;
+use super::state::AiChatState;
 
 impl AiChatState {
     /// Revert all contiguous commands executed during `turn_id` when no

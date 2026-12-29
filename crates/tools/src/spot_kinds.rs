@@ -27,8 +27,7 @@ pub fn pilot(t: &Tool) -> Option<(f64, f64)> {
         return None;
     }
     let (pr, len, r) = (t.tip_diameter * 0.5, t.width, t.diameter * 0.5);
-    (pr.is_finite() && pr > 0.0 && r.is_finite() && pr < r && len.is_finite() && len > 0.0)
-        .then_some((pr, len))
+    (pr.is_finite() && pr > 0.0 && r.is_finite() && pr < r && len.is_finite() && len > 0.0).then_some((pr, len))
 }
 
 /// The first rule the spot drill or center drill breaks, in plain
@@ -39,9 +38,7 @@ pub fn refusal(t: &Tool) -> Option<String> {
     match t.kind {
         ToolKind::SpotDrill => {
             if tan_half(a).is_none() {
-                return Some(format!(
-                    "a spot drill's point angle {a} degrees must be over 0 and under 180"
-                ));
+                return Some(format!("a spot drill's point angle {a} degrees must be over 0 and under 180"));
             }
             // The one flat-drill rule (#3902, `Tool::is_flat_drill`): an angle
             // in the 180 band is a flat bottom. A spot drill has a point, so
@@ -56,19 +53,13 @@ pub fn refusal(t: &Tool) -> Option<String> {
         ToolKind::CenterDrill => {
             let (td, len) = (t.tip_diameter, t.width);
             if tan_half(a).is_none() {
-                return Some(format!(
-                    "a center drill's cone angle {a} degrees must be over 0 and under 180"
-                ));
+                return Some(format!("a center drill's cone angle {a} degrees must be over 0 and under 180"));
             }
             if !(td > 0.0 && td < d) {
-                return Some(format!(
-                    "a center drill's pilot diameter {td} mm must be over 0 and under the {d} mm diameter"
-                ));
+                return Some(format!("a center drill's pilot diameter {td} mm must be over 0 and under the {d} mm diameter"));
             }
             if !(len > 0.0 && len < fl) {
-                return Some(format!(
-                    "a center drill's pilot length {len} mm must be over 0 and under the {fl} mm flute length"
-                ));
+                return Some(format!("a center drill's pilot length {len} mm must be over 0 and under the {fl} mm flute length"));
             }
             None
         }
@@ -93,10 +84,7 @@ pub fn spot_depth(t: &Tool, mouth: f64) -> Result<f64, String> {
     }
     let name = t.kind;
     if !t.diameter.is_finite() || mouth > t.diameter + 1e-9 {
-        return Err(format!(
-            "the spot diameter {mouth} mm is wider than the {} mm of the {name}",
-            t.diameter
-        ));
+        return Err(format!("the spot diameter {mouth} mm is wider than the {} mm of the {name}", t.diameter));
     }
     let depth = match t.kind {
         // A drill's point is the same cone: spotting to a diameter with a
@@ -105,37 +93,23 @@ pub fn spot_depth(t: &Tool, mouth: f64) -> Result<f64, String> {
             // A flat-bottom drill (#3902, the 180 band) has no point to reach a
             // mouth; a spot drill in the band is refused as a tool already.
             if is_flat_drill_angle(t.tip_angle) {
-                return Err(format!(
-                    "a flat-bottom {name} has no point: it does not spot to a diameter"
-                ));
+                return Err(format!("a flat-bottom {name} has no point: it does not spot to a diameter"));
             }
-            let th =
-                tan_half(t.tip_angle).ok_or_else(|| format!("the {name} has no point angle"))?;
+            let th = tan_half(t.tip_angle).ok_or_else(|| format!("the {name} has no point angle"))?;
             0.5 * mouth / th
         }
         ToolKind::CenterDrill => {
             let (pr, len) = pilot(t).ok_or_else(|| format!("the {name} states no pilot"))?;
-            let th =
-                tan_half(t.tip_angle).ok_or_else(|| format!("the {name} has no cone angle"))?;
+            let th = tan_half(t.tip_angle).ok_or_else(|| format!("the {name} has no cone angle"))?;
             if mouth < 2.0 * pr - 1e-9 {
-                return Err(format!(
-                    "the spot diameter {mouth} mm is under the {} mm pilot of the {name}",
-                    2.0 * pr
-                ));
+                return Err(format!("the spot diameter {mouth} mm is under the {} mm pilot of the {name}", 2.0 * pr));
             }
             len + (0.5 * mouth - pr) / th
         }
-        _ => {
-            return Err(format!(
-                "a {name} does not spot to a diameter - use a spot drill or a drill"
-            ));
-        }
+        _ => return Err(format!("a {name} does not spot to a diameter - use a spot drill or a drill")),
     };
     if !depth.is_finite() || !t.flute_len.is_finite() || depth > t.flute_len + 1e-9 {
-        return Err(format!(
-            "the spot diameter {mouth} mm needs {depth:.3} mm of depth, more than the {} mm flute length",
-            t.flute_len
-        ));
+        return Err(format!("the spot diameter {mouth} mm needs {depth:.3} mm of depth, more than the {} mm flute length", t.flute_len));
     }
     Ok(depth)
 }

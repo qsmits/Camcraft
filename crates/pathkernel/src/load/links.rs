@@ -30,8 +30,7 @@ use crate::verdict::{Refusal, Stage, Verdict};
 /// Over-limit reason: a link place above the limit that is not full width.
 pub const LINK_OVER: &str = "a stay-down link cuts above the load limit here: the load stage changes the cuts only, and the link stays as proved";
 /// Over-limit reason: a link place where the whole front of the tool cuts.
-pub const LINK_FULL_WIDTH: &str =
-    "a full-width stretch of a stay-down link: the tool comes in with no earlier pass beside it";
+pub const LINK_FULL_WIDTH: &str = "a full-width stretch of a stay-down link: the tool comes in with no earlier pass beside it";
 
 /// The load of the stay-down links of a plan: each reading, and each link
 /// place above the limit with its reason.
@@ -49,11 +48,7 @@ impl LinkLoad {
     /// names such a reading.
     pub fn new(readings: Vec<Reading>, over: Vec<OverLimit>, limit: f64) -> Result<Self, Refusal> {
         let limit = each_named(&readings, &over, limit)?;
-        Ok(Self {
-            readings,
-            over,
-            limit,
-        })
+        Ok(Self { readings, over, limit })
     }
     #[must_use]
     pub fn readings(&self) -> &[Reading] {
@@ -88,10 +83,7 @@ fn lines(plan: &Plan) -> Vec<Walk> {
                 }
                 out.push(Walk { line, link: false });
             }
-            Step::Link(Hop::Stay(path)) => out.push(Walk {
-                line: path.points(),
-                link: true,
-            }),
+            Step::Link(Hop::Stay(path)) => out.push(Walk { line: path.points(), link: true }),
             // A lift, an entry, an exit and a finish lap: not walked (module
             // doc; the finish lap is exempt from the load limit, design 5).
             Step::Link(Hop::Lift(_)) | Step::Entry(_) | Step::Exit(_) | Step::Finish(_) => {}
@@ -106,33 +98,18 @@ impl LoadStage {
     /// above the limit is named, a full-width place with
     /// [`LINK_FULL_WIDTH`], and each reason has one status line note. The
     /// plan is not changed.
-    pub fn read_links(
-        &self,
-        plan: &Plan,
-        r: &KernelRegion,
-        stock: &dyn StockRead,
-        tool_r: f64,
-    ) -> Result<Verdict<LinkLoad>, Refusal> {
-        let p = r
-            .planar()
-            .ok_or(Refusal::new(Stage::Load, LOAD_NOT_PLANAR))?;
+    pub fn read_links(&self, plan: &Plan, r: &KernelRegion, stock: &dyn StockRead, tool_r: f64) -> Result<Verdict<LinkLoad>, Refusal> {
+        let p = r.planar().ok_or(Refusal::new(Stage::Load, LOAD_NOT_PLANAR))?;
         let tool_r = Positive::new(Stage::Load, tool_r)?.get();
         let lines = lines(plan);
         let limit = self.limit();
         if !lines.iter().any(|w| w.link) {
-            return Ok(Verdict::Done {
-                out: LinkLoad::new(Vec::new(), Vec::new(), limit)?,
-                fallbacks: Vec::new(),
-                notes: Vec::new(),
-            });
+            return Ok(Verdict::Done { out: LinkLoad::new(Vec::new(), Vec::new(), limit)?, fallbacks: Vec::new(), notes: Vec::new() });
         }
         // The raster covers the cutter-centre area and each walked point: a
         // link runs in the air and the edge band too, and a place off the
         // raster would read as no material.
-        let (mut lo, mut hi) = p
-            .center()
-            .bounds()
-            .ok_or(Refusal::new(Stage::Load, super::NO_RASTER))?;
+        let (mut lo, mut hi) = p.center().bounds().ok_or(Refusal::new(Stage::Load, super::NO_RASTER))?;
         for q in lines.iter().flat_map(|w| &w.line) {
             lo = Point2::new(lo.x.min(q.x), lo.y.min(q.y));
             hi = Point2::new(hi.x.max(q.x), hi.y.max(q.y));
@@ -140,19 +117,8 @@ impl LoadStage {
         let base = Stock::over(lo, hi, stock, tool_r)?;
         let full = base.full_width(tool_r);
         let reads = read_walk(base, &lines, tool_r);
-        let why = |rd: &Read| {
-            if rd.load >= full {
-                LINK_FULL_WIDTH
-            } else {
-                LINK_OVER
-            }
-        };
-        let (readings, over, notes) =
-            name_over(&reads, limit, "load of the stay-down links", "link", why)?;
-        Ok(Verdict::Done {
-            out: LinkLoad::new(readings, over, limit)?,
-            fallbacks: Vec::new(),
-            notes,
-        })
+        let why = |rd: &Read| if rd.load >= full { LINK_FULL_WIDTH } else { LINK_OVER };
+        let (readings, over, notes) = name_over(&reads, limit, "load of the stay-down links", "link", why)?;
+        Ok(Verdict::Done { out: LinkLoad::new(readings, over, limit)?, fallbacks: Vec::new(), notes })
     }
 }

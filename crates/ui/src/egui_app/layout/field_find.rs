@@ -66,34 +66,14 @@ pub fn pending(ctx: &Context) -> Option<&'static str> {
 /// Ask the property page to focus the row labelled `label`.
 pub fn request(ctx: &Context, label: &'static str) {
     let frame = ctx.cumulative_frame_nr();
-    store(
-        ctx,
-        Find {
-            label,
-            frame,
-            page: None,
-            seen: frame,
-            claimed: None,
-            single_draw: false,
-        },
-    );
+    store(ctx, Find { label, frame, page: None, seen: frame, claimed: None, single_draw: false });
 }
 
 /// Show a refusal's row once, even when its control does not claim focus.
 pub fn request_row(ctx: &Context, label: &'static str, target: &str) {
     let frame = ctx.cumulative_frame_nr();
     let page = Some(Id::unique(target));
-    store(
-        ctx,
-        Find {
-            label,
-            frame,
-            page,
-            seen: frame,
-            claimed: None,
-            single_draw: true,
-        },
-    );
+    store(ctx, Find { label, frame, page, seen: frame, claimed: None, single_draw: true });
 }
 
 /// #7414: ask page `target` (not the operation page) to focus the row
@@ -103,17 +83,7 @@ pub fn request_on(ctx: &Context, label: &'static str, target: &str) {
     let frame = ctx.cumulative_frame_nr();
     // Not seen yet: a row answers only after its page announced itself.
     let seen = frame.saturating_sub(1);
-    store(
-        ctx,
-        Find {
-            label,
-            frame,
-            page: Some(Id::unique(target)),
-            seen,
-            claimed: None,
-            single_draw: false,
-        },
-    );
+    store(ctx, Find { label, frame, page: Some(Id::unique(target)), seen, claimed: None, single_draw: false });
 }
 
 /// #7414: [`on_page`] for a page that answers only its own requests
@@ -140,11 +110,7 @@ pub fn on_page(ctx: &Context, target: &str) -> Option<&'static str> {
         return None;
     }
     if now.saturating_sub(f.frame) > FRAME_LIMIT {
-        tracing::warn!(
-            field = f.label,
-            frames = FRAME_LIMIT,
-            "field search: the field did not take the focus"
-        );
+        tracing::warn!(field = f.label, frames = FRAME_LIMIT, "field search: the field did not take the focus");
         end(ctx, f, "the frame limit");
         return Some(f.label);
     }
@@ -226,9 +192,7 @@ mod refusal_tests {
 
     /// One egui pass; the texture deltas are cleared as egui asks.
     fn pass(ctx: &Context) {
-        ctx.run_ui(Default::default(), |_| {})
-            .textures_delta
-            .clear();
+        ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
     }
 
     /// `passes` frames after the request, is it still taken?

@@ -55,19 +55,12 @@ impl Lazy {
         self.cut = true;
         match ahead.map(cut) {
             Some(Ok(d)) => self.dex = Some(d),
-            Some(Err(e)) => {
-                tracing::warn!("the program ahead could not be cut, the raw stock stands: {e}")
-            }
+            Some(Err(e)) => tracing::warn!("the program ahead could not be cut, the raw stock stands: {e}"),
             None => {}
         }
     }
 
-    fn read<P>(
-        &mut self,
-        ahead: Option<&P>,
-        yaw: Option<(Point2, f64)>,
-        cut: fn(&P) -> Result<Dexel, String>,
-    ) -> Option<&Dexel> {
+    fn read<P>(&mut self, ahead: Option<&P>, yaw: Option<(Point2, f64)>, cut: fn(&P) -> Result<Dexel, String>) -> Option<&Dexel> {
         self.ensure(ahead, cut);
         if let Some((origin, angle_rad)) = yaw {
             if self.rot.is_none()
@@ -75,9 +68,7 @@ impl Lazy {
             {
                 match d.rotated_z_conservative(origin, angle_rad) {
                     Ok(r) => self.rot = Some(r),
-                    Err(e) => tracing::warn!(
-                        "the rotated prior stock could not be built, the raw stock stands: {e}"
-                    ),
+                    Err(e) => tracing::warn!("the rotated prior stock could not be built, the raw stock stands: {e}"),
                 }
             }
             return self.rot.as_ref();
@@ -87,11 +78,7 @@ impl Lazy {
 
     /// The unturned grid, also when a yaw is set. #8954: the thread laws
     /// read the stock the program ahead cut in Setup S.
-    fn read_setup<P>(
-        &mut self,
-        ahead: Option<&P>,
-        cut: fn(&P) -> Result<Dexel, String>,
-    ) -> Option<&Dexel> {
+    fn read_setup<P>(&mut self, ahead: Option<&P>, cut: fn(&P) -> Result<Dexel, String>) -> Option<&Dexel> {
         self.ensure(ahead, cut);
         self.dex.as_ref()
     }
@@ -100,30 +87,14 @@ impl Lazy {
 impl<P: ProgramAhead> StockAtStart<P> {
     /// The stock before `ahead`; `None` when no cutting operation is ahead.
     pub fn new(ahead: Option<P>) -> Self {
-        Self {
-            ahead,
-            yaw: None,
-            left: Lazy::default(),
-            sure: Lazy::default(),
-            setup_sure: Lazy::default(),
-        }
+        Self { ahead, yaw: None, left: Lazy::default(), sure: Lazy::default(), setup_sure: Lazy::default() }
     }
 
     /// Two grids that are already cut (a test's fixture, or a caller
     /// that holds them). No program is cut on a read.
     pub fn of_grids(left: Option<Dexel>, sure: Option<Dexel>) -> Self {
-        let grid = |dex| Lazy {
-            cut: true,
-            dex,
-            rot: None,
-        };
-        Self {
-            ahead: None,
-            yaw: None,
-            left: grid(left),
-            sure: grid(sure),
-            setup_sure: grid(None),
-        }
+        let grid = |dex| Lazy { cut: true, dex, rot: None };
+        Self { ahead: None, yaw: None, left: grid(left), sure: grid(sure), setup_sure: grid(None) }
     }
 
     /// Whether a program ahead is held (its cut may still be refused),
@@ -180,8 +151,7 @@ impl<P: ProgramAhead> StockAtStart<P> {
     /// stock that entered it uncut ([`ProgramAhead::setup_sure`]), or
     /// `None` when nothing ahead has cut, or no such grid can be read.
     pub fn setup_sure(&mut self) -> Option<&Dexel> {
-        self.setup_sure
-            .read(self.ahead.as_ref(), self.yaw, P::setup_sure)
+        self.setup_sure.read(self.ahead.as_ref(), self.yaw, P::setup_sure)
     }
 
     /// `raw` (the declared stock's top over `region`) lowered to the
@@ -232,8 +202,12 @@ pub fn region_top(region: &Region, dex: &Columns<'_>) -> Option<f64> {
     let (lo, hi) = padded.bounds()?;
     let ix0 = ((lo.x - o.x) / cell).floor().max(0.0) as usize;
     let iy0 = ((lo.y - o.y) / cell).floor().max(0.0) as usize;
-    let ix1 = ((hi.x - o.x) / cell).ceil().clamp(0.0, dex.nx() as f64) as usize;
-    let iy1 = ((hi.y - o.y) / cell).ceil().clamp(0.0, dex.ny() as f64) as usize;
+    let ix1 = ((hi.x - o.x) / cell)
+        .ceil()
+        .clamp(0.0, dex.nx() as f64) as usize;
+    let iy1 = ((hi.y - o.y) / cell)
+        .ceil()
+        .clamp(0.0, dex.ny() as f64) as usize;
     let mut top: Option<f64> = None;
     for iy in iy0..iy1 {
         for ix in ix0..ix1 {

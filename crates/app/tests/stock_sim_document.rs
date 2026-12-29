@@ -62,12 +62,7 @@ fn catalog_tool(name: &str) -> camcraft_app::tools::Tool {
 }
 
 fn face_params(cut_z: f64) -> OpParams {
-    OpParams::Face {
-        floor_stock: 0.0,
-        holes: Default::default(),
-        tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+    OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(cut_z),
@@ -87,19 +82,8 @@ fn face_params(cut_z: f64) -> OpParams {
 fn faced_doc(at: Point3, model_top: f64) -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let loc = Location {
-        pos: at,
-        rot: IDENTITY_Q,
-    };
-    let cmd = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        loc,
-    );
+    let loc = Location { pos: at, rot: IDENTITY_Q };
+    let cmd = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, loc);
     history.execute(&world, cmd.expect("box stock"));
     let cmd = AddTool::new(&world, "EM-0400-2FL", catalog_tool("EM-0400-2FL"));
     history.execute(&world, cmd.expect("catalog tool"));
@@ -114,26 +98,15 @@ fn faced_doc(at: Point3, model_top: f64) -> (World, History) {
         face_params(18.0),
     );
     history.execute(&world, cmd.expect("create face"));
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate face"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate face"));
     let e = model::find_by_name(&world, "Face1").expect("op");
     let cache = model::toolpath_of(&world, &e).expect("cache");
     if model_top <= 18.0 {
-        assert!(
-            cache.warnings.is_empty(),
-            "fixture must generate silent: {:?}",
-            cache.warnings
-        );
+        assert!(cache.warnings.is_empty(), "fixture must generate silent: {:?}", cache.warnings);
     } else {
         // #1607: a stock-source face below the part's top is the op's own
         // gouge too; the sim's verdict is what these tests read.
-        assert!(
-            cache.warnings.iter().any(|w| w.blocks_post()),
-            "the undercut is convicted on the op: {:?}",
-            cache.warnings
-        );
+        assert!(cache.warnings.iter().any(|w| w.blocks_post()), "the undercut is convicted on the op: {:?}", cache.warnings);
     }
     (world, history)
 }
@@ -150,22 +123,12 @@ fn a_faced_program_is_judged_clean() {
     // mean exactly that, at the display tolerance, on a real world.
     let (world, _h) = faced_doc(origin(), 18.0);
     let sim = simulate_document(&world).expect("a fresh program simulates");
-    assert!(
-        sim.dev.is_clean(),
-        "faced to the model top must be clean: {:?}",
-        &sim.dev.dev[..8]
-    );
+    assert!(sim.dev.is_clean(), "faced to the model top must be clean: {:?}", &sim.dev.dev[..8]);
     assert_eq!(sim.dev.rest_cells, 0);
     assert_eq!(sim.dev.gouge_cells, 0);
     assert_eq!(sim.dev.tol, DEV_TOL);
-    assert!(
-        sim.surface.verts.len() >= 6,
-        "the sheet carries the grid's top"
-    );
-    assert!(
-        sim.surface.vcls.iter().all(|c| *c == 0.0),
-        "clean paints as stock, not as a warning"
-    );
+    assert!(sim.surface.verts.len() >= 6, "the sheet carries the grid's top");
+    assert!(sim.surface.vcls.iter().all(|c| *c == 0.0), "clean paints as stock, not as a warning");
 }
 
 #[test]
@@ -176,20 +139,11 @@ fn an_undercut_program_locates_its_gouge() {
     let sim = simulate_document(&world).expect("simulates");
     assert!(!sim.dev.is_clean());
     assert!(sim.dev.gouge_cells > 0 && sim.dev.rest_cells == 0);
-    assert!(
-        (sim.dev.max_gouge - 2.0).abs() < 1e-6,
-        "the gouge is the whole 2 mm layer"
-    );
+    assert!((sim.dev.max_gouge - 2.0).abs() < 1e-6, "the gouge is the whole 2 mm layer");
     assert!(sim.dev.gouge_volume > 0.0);
     let at = sim.dev.max_gouge_at.expect("a located verdict");
-    assert!(
-        (at.z - 18.0).abs() < 1e-6,
-        "the sim's surface at the worst gouge is the cut floor"
-    );
-    assert!(
-        at.x.abs() <= 30.1 && at.y.abs() <= 30.1,
-        "inside the centered footprint: {at:?}"
-    );
+    assert!((at.z - 18.0).abs() < 1e-6, "the sim's surface at the worst gouge is the cut floor");
+    assert!(at.x.abs() <= 30.1 && at.y.abs() <= 30.1, "inside the centered footprint: {at:?}");
     // The class channel agrees with the numbers: the sheet carries red.
     assert!(sim.surface.vcls.contains(&2.0));
 }
@@ -205,10 +159,7 @@ fn an_overcut_program_locates_its_rest() {
     assert!(sim.dev.rest_cells > 0 && sim.dev.gouge_cells == 0);
     assert!((sim.dev.max_rest - 2.0).abs() < 1e-6);
     let at = sim.dev.max_rest_at.expect("a located verdict");
-    assert!(
-        (at.z - 18.0).abs() < 1e-6,
-        "rest is reported at the sim surface, not the model"
-    );
+    assert!((at.z - 18.0).abs() < 1e-6, "rest is reported at the sim surface, not the model");
     assert!(sim.surface.vcls.contains(&1.0));
 }
 
@@ -222,16 +173,10 @@ fn the_lattice_moves_with_the_stock() {
     let (wb, _hb) = faced_doc(Point3::new(100.0, 50.0, 0.0), 16.0);
     let a = simulate_document(&wa).expect("origin twin");
     let b = simulate_document(&wb).expect("shifted twin");
-    assert_eq!(
-        a.dev.rest_cells, b.dev.rest_cells,
-        "translation cannot change the count"
-    );
+    assert_eq!(a.dev.rest_cells, b.dev.rest_cells, "translation cannot change the count");
     assert!((a.dev.max_rest - b.dev.max_rest).abs() < 1e-12);
     let (pa, pb) = (a.dev.max_rest_at.expect("a"), b.dev.max_rest_at.expect("b"));
-    assert!(
-        (pb.x - pa.x - 100.0).abs() < 1e-6,
-        "the verdict follows the stock: {pa:?} -> {pb:?}"
-    );
+    assert!((pb.x - pa.x - 100.0).abs() < 1e-6, "the verdict follows the stock: {pa:?} -> {pb:?}");
     assert!((pb.y - pa.y - 50.0).abs() < 1e-6);
 }
 
@@ -242,22 +187,12 @@ fn a_rotated_stock_is_refused_not_resampled() {
     // silent wrong answer. The refusal names the law.
     let (world, mut history) = faced_doc(origin(), 18.0);
     let stock = model::find_by_name(&world, STOCK_NAME).expect("stock");
-    model::set_transform(
-        &world,
-        &stock,
-        Location {
-            pos: Point3::ZERO,
-            rot: quat_from_yaw(0.7),
-        },
-    );
+    model::set_transform(&world, &stock, Location { pos: Point3::ZERO, rot: quat_from_yaw(0.7) });
     // Rotate, then regenerate: the digest makes the op stale exactly as
     // it must (a rotated stock is a real setup change), and ONLY once
     // the program validates fresh does the sim get to apply its own
     // axis-aligned law - the refusal the user sees, not the gate's.
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("regenerate rotated"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate rotated"));
     let err = simulate_document(&world).expect_err("a rotated stock cannot be judged");
     assert!(err.contains("turned off the machine axes"), "{err}");
 }
@@ -280,16 +215,11 @@ fn missing_pieces_refuse_by_name() {
     let mut history = History::default();
     history.execute(
         &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 5.0)),
-        ),
+        ImportModel::from_mesh("part", cube(Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 5.0))),
     );
     let cmd = AddTool::new(&world, "EM-0600-4FL", catalog_tool("EM-0600-4FL"));
     history.execute(&world, cmd.expect("tool"));
-    let params = OpParams::Contour {
-        floor_stock: 0.0,
-        tilt: None,
+    let params = OpParams::Contour { floor_stock: 0.0, tilt: None,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(10.0),
         retract_z: Height::fixed(8.0),
@@ -307,34 +237,21 @@ fn missing_pieces_refuse_by_name() {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
         finish_feed: None,
         picks: Default::default(),
     };
-    let cmd = CreateOperation::new(
-        &world,
-        "Contour1",
-        "EM-0600-4FL",
-        SrcRef::Entity("part".into()),
-        params,
-    );
+    let cmd = CreateOperation::new(&world, "Contour1", "EM-0600-4FL", SrcRef::Entity("part".into()), params);
     history.execute(&world, cmd.expect("create"));
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Contour1").expect("generate without stock"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Contour1").expect("generate without stock"));
     let err = simulate_document(&world).expect_err("air is not stock");
     // The M3.2 A wording: the refusal names WHICH setup stock is
     // missing ("no stock 'Stock'") - the law phrase, not the old
     // literal, so per-setup naming and this gate stay the same text.
-    assert!(
-        err.contains("no stock") && err.contains("judges material"),
-        "{err}"
-    );
+    assert!(err.contains("no stock") && err.contains("judges material"), "{err}");
 }
 
 #[test]
@@ -343,55 +260,25 @@ fn an_unborn_or_stale_op_refuses_the_sim_exactly_like_the_post() {
     // posting::program_ops, so the sim's gate IS the post's gate.
     let world = new_world();
     let mut history = History::default();
-    let cmd = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Default::default(),
-    );
+    let cmd = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default());
     history.execute(&world, cmd.expect("stock"));
     let cmd = AddTool::new(&world, "EM-0400-2FL", catalog_tool("EM-0400-2FL"));
     history.execute(&world, cmd.expect("tool"));
-    let cmd = CreateOperation::new(
-        &world,
-        "Face1",
-        "EM-0400-2FL",
-        SrcRef::Stock,
-        face_params(18.0),
-    );
+    let cmd = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params(18.0));
     history.execute(&world, cmd.expect("create"));
     // Never generated.
     let err = simulate_document(&world).expect_err("no toolpath yet");
-    assert!(
-        err.contains("Face1") && err.contains("generate it first"),
-        "{err}"
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    assert!(err.contains("Face1") && err.contains("generate it first"), "{err}");
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     // Stale it through the stock's placement - a millimeter up is a
     // setup change the digest reads (the same staleness the rotated
     // stock test feels), and the sim refuses on precisely what the
     // post refuses on.
     let stock = model::find_by_name(&world, STOCK_NAME).expect("stock");
-    model::set_transform(
-        &world,
-        &stock,
-        Location {
-            pos: Point3::new(0.0, 0.0, 1.0),
-            rot: IDENTITY_Q,
-        },
-    );
+    model::set_transform(&world, &stock, Location { pos: Point3::new(0.0, 0.0, 1.0), rot: IDENTITY_Q });
     let err = simulate_document(&world).expect_err("stale blocks the sim");
     assert!(err.contains("Face1") && err.contains("regenerate"), "{err}");
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("regenerate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
     simulate_document(&world).expect("fresh again simulates");
 }
 
@@ -402,37 +289,20 @@ fn from_model_stock_judges_like_the_analytic_twin() {
     // is an undercut the same size as the analytic twin's.
     let world = new_world();
     let mut history = History::default();
-    history.execute(
-        &world,
-        ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(60.0, 60.0, 20.0))),
-    );
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(60.0, 60.0, 20.0))));
     let cmd = SetStock::new(
         &world,
-        StockShape::FromModel {
-            source: "part".into(),
-        },
+        StockShape::FromModel { source: "part".into() },
         Default::default(),
     );
     history.execute(&world, cmd.expect("stock from model"));
     let cmd = AddTool::new(&world, "EM-0400-2FL", catalog_tool("EM-0400-2FL"));
     history.execute(&world, cmd.expect("tool"));
-    let cmd = CreateOperation::new(
-        &world,
-        "Face1",
-        "EM-0400-2FL",
-        SrcRef::Stock,
-        face_params(18.0),
-    );
+    let cmd = CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face_params(18.0));
     history.execute(&world, cmd.expect("create"));
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     let sim = simulate_document(&world).expect("facet stock simulates");
-    assert!(
-        sim.dev.gouge_cells > 0,
-        "faced 2 under the model top: an undercut"
-    );
+    assert!(sim.dev.gouge_cells > 0, "faced 2 under the model top: an undercut");
     assert!((sim.dev.max_gouge - 2.0).abs() < 1e-6);
 }
 
@@ -448,24 +318,10 @@ fn a_bull_nose_face_leaves_its_corner_scallops() {
     let judged = |tool: &str| {
         let world = new_world();
         let mut history = History::default();
-        let cmd = SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        );
+        let cmd = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
         history.execute(&world, cmd.expect("box stock"));
-        history.execute(
-            &world,
-            AddTool::new(&world, tool, catalog_tool(tool)).expect("catalog tool"),
-        );
-        let (lo, hi) = (
-            Point3::new(-30.0, -30.0, 0.0),
-            Point3::new(30.0, 30.0, 18.0),
-        );
+        history.execute(&world, AddTool::new(&world, tool, catalog_tool(tool)).expect("catalog tool"));
+        let (lo, hi) = (Point3::new(-30.0, -30.0, 0.0), Point3::new(30.0, 30.0, 18.0));
         history.execute(&world, ImportModel::from_mesh("part", cube(lo, hi)));
         let mut params = face_params(18.0);
         if let OpParams::Face { stepover, .. } = &mut params {
@@ -475,33 +331,17 @@ fn a_bull_nose_face_leaves_its_corner_scallops() {
         let mesh = cube(Point3::new(-20.0, 30.4, 0.0), Point3::new(20.0, 36.0, 19.0));
         model::set_facets(&world, &jaw, mesh.facets.to_vec().into());
         model::set_rev(&world, &jaw, 1);
-        history.execute(
-            &world,
-            TagFixture::new(&world, "Jaw", None).expect("tagged"),
-        );
+        history.execute(&world, TagFixture::new(&world, "Jaw", None).expect("tagged"));
         let cmd = CreateOperation::new(&world, "Face1", tool, SrcRef::Stock, params);
         history.execute(&world, cmd.expect("create face"));
-        history.execute(
-            &world,
-            GenerateOperation::new(&world, "Face1").expect("generate face"),
-        );
+        history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate face"));
         simulate_document(&world).expect("the program simulates")
     };
     let flat = judged("EM-1000-4FL");
     let bull = judged("BB-1000-R1");
     assert_eq!(flat.dev.rest_cells, 0, "the square disc overlaps: clean");
-    assert!(
-        bull.dev.rest_cells > 0,
-        "the bull's corners leave a ridge along the held edge"
-    );
+    assert!(bull.dev.rest_cells > 0, "the bull's corners leave a ridge along the held edge");
     // The ridge is the corner's own arc: never higher than the corner.
-    assert!(
-        bull.dev.max_rest > DEV_TOL && bull.dev.max_rest <= 1.0 + 1e-9,
-        "ridge {}",
-        bull.dev.max_rest
-    );
-    assert_eq!(
-        bull.dev.gouge_cells, 0,
-        "a corner never cuts deeper than the floor"
-    );
+    assert!(bull.dev.max_rest > DEV_TOL && bull.dev.max_rest <= 1.0 + 1e-9, "ridge {}", bull.dev.max_rest);
+    assert_eq!(bull.dev.gouge_cells, 0, "a corner never cuts deeper than the floor");
 }

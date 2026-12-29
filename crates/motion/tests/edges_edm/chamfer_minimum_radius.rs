@@ -198,25 +198,16 @@ fn a_partial_branch_collapse_skips_the_branch_and_names_it() {
 /// A partial ride declares no break where `skipped` holds and names each
 /// skipped stretch in a note; the break keeps its authored depth.
 fn assert_skipped(path: &camcraft_motion::cl::Toolpath, skipped: impl Fn(Point2) -> bool) {
-    assert!(
-        !path.breaks.is_empty(),
-        "the kept stretches carry the break"
-    );
+    assert!(!path.breaks.is_empty(), "the kept stretches carry the break");
     for b in &path.breaks {
         assert!((b.depth - 1.0).abs() < 1e-9);
         for q in &b.edge {
-            assert!(
-                !skipped(Point2::new(q.x, q.y)),
-                "no break on a skipped span: {q:?}"
-            );
+            assert!(!skipped(Point2::new(q.x, q.y)), "no break on a skipped span: {q:?}");
         }
     }
     assert!(
         !path.notes.is_empty()
-            && path
-                .notes
-                .iter()
-                .all(|n| n.contains("tip offset of 3 mm skips")),
+            && path.notes.iter().all(|n| n.contains("tip offset of 3 mm skips")),
         "{:?}",
         path.notes
     );
@@ -241,9 +232,7 @@ fn a_partial_inlet_collapse_skips_the_inlet_and_names_it() {
     assert_eq!(boundary.offset(3.0).expect("offset").loops().len(), 1);
     // #5621: the ride bridges the inlet, the break skips its walls.
     let path = chamfer(&boundary, &params(3.0, Side::Outside)).expect("partial ride");
-    assert_skipped(&path, |q| {
-        q.x > 7.99 && q.x < 12.01 && q.y > 9.99 && q.y < 19.9
-    });
+    assert_skipped(&path, |q| q.x > 7.99 && q.x < 12.01 && q.y > 9.99 && q.y < 19.9);
 }
 
 // Captured by running the generator at 2fbe6f2fbb33d3be8181ae6097766f2b1415c94e

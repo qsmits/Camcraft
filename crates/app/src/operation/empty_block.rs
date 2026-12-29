@@ -27,17 +27,10 @@ pub const EMPTY_SETUP_BLOCK: &str = "empty_setup_block";
 pub fn warnings(world: &World) -> Vec<GateWarning> {
     let mut out = Vec::new();
     by_setup(world, |before, ops, setup| {
-        let Some(((first, _), into)) = ops.first().zip(setup) else {
-            return;
-        };
+        let Some(((first, _), into)) = ops.first().zip(setup) else { return };
         let names = crate::setup::names(world);
         for block in blocks(world, first, into).iter().filter(|b| b.clipped) {
-            let Some(name) = names
-                .get(block.rank)
-                .filter(|name| is_empty(world, before, name))
-            else {
-                continue;
-            };
+            let Some(name) = names.get(block.rank).filter(|name| is_empty(world, before, name)) else { continue };
             of_block(world, (name, block), before, ops, into, &mut out);
         }
     });
@@ -48,11 +41,7 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
 #[must_use]
 pub fn texts(world: &World, ops: Option<&[String]>) -> Vec<String> {
     let of = |w: &GateWarning| ops.is_none_or(|o| o.contains(&w.op));
-    warnings(world)
-        .into_iter()
-        .filter(of)
-        .map(|w| format!("{}: {}", w.op, w.message))
-        .collect()
+    warnings(world).into_iter().filter(of).map(|w| format!("{}: {}", w.op, w.message)).collect()
 }
 
 /// Whether no operation before stands on the block of `name`: none in that setup,
@@ -60,19 +49,11 @@ pub fn texts(world: &World, ops: Option<&[String]>) -> Vec<String> {
 fn is_empty(world: &World, before: &[(String, Entity)], name: &str) -> bool {
     !before.iter().any(|(_, e)| {
         let setup = crate::program_entry::effective_setup(world, e);
-        setup.as_deref() == Some(name)
-            || effective_stock_setup(world, setup.as_deref()).as_deref() == Some(name)
+        setup.as_deref() == Some(name) || effective_stock_setup(world, setup.as_deref()).as_deref() == Some(name)
     })
 }
 
-fn of_block(
-    world: &World,
-    (name, block): (&str, &Block),
-    before: &[(String, Entity)],
-    ops: &[(String, Entity)],
-    into: &str,
-    out: &mut Vec<GateWarning>,
-) {
+fn of_block(world: &World, (name, block): (&str, &Block), before: &[(String, Entity)], ops: &[(String, Entity)], into: &str, out: &mut Vec<GateWarning>) {
     let mut note = |op: &str, top: f64, what: &str| {
         let message = format!(
             "setup '{name}' has a stock block and no operation, so the program is not judged against that block: it \
@@ -80,46 +61,23 @@ fn of_block(
              delete setup '{name}' or its stock",
             mm(top)
         );
-        out.push(GateWarning {
-            op: op.to_owned(),
-            kind: EMPTY_SETUP_BLOCK,
-            message,
-        });
+        out.push(GateWarning { op: op.to_owned(), kind: EMPTY_SETUP_BLOCK, message });
     };
     let mut told: Vec<&str> = Vec::new();
     // The law of the first traverse holds the post for a block that it reads.
     for (op_name, e) in ops.iter().filter(|_| !block.read) {
-        let (Some(op), Some(cache)) = (model::operation_of(world, e), model::toolpath_of(world, e))
-        else {
-            continue;
-        };
-        if let Some((height, top)) =
-            super::first_traverse_live::low_over(world, op_name, &op, &cache.path, &block.corners)
-        {
-            note(
-                op_name,
-                top,
-                &format!("the first rapid comes in at Z {}, not above it", mm(height)),
-            );
+        let (Some(op), Some(cache)) = (model::operation_of(world, e), model::toolpath_of(world, e)) else { continue };
+        if let Some((height, top)) = super::first_traverse_live::low_over(world, op_name, &op, &cache.path, &block.corners) {
+            note(op_name, top, &format!("the first rapid comes in at Z {}, not above it", mm(height)));
             told.push(op_name);
         }
     }
     // What cannot be walked or judged gives no note: this holds nothing.
-    let Ok(Some(stock)) = walk(world, before, Some(into), block.rank) else {
-        return;
-    };
-    let top = block
-        .corners
-        .iter()
-        .map(|p| p.z)
-        .fold(f64::NEG_INFINITY, f64::max);
+    let Ok(Some(stock)) = walk(world, before, Some(into), block.rank) else { return };
+    let top = block.corners.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
     for Met { op, label, why } in into_block(world, before, ops, into, &stock) {
         if !told.contains(&op.as_str()) {
-            let copy = if label == op {
-                String::new()
-            } else {
-                format!("{label}: ")
-            };
+            let copy = if label == op { String::new() } else { format!("{label}: ") };
             note(&op, top, &format!("{copy}{why}"));
         }
     }

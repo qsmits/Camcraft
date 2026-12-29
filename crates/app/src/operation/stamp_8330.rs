@@ -15,10 +15,7 @@ use crate::links::Link;
 /// turns on, and a level link that stays down (Auto where it can, or Keep
 /// down). The parameters do not say if the ring has an inside corner.
 pub(super) fn applies(params: &OpParams) -> bool {
-    let OpParams::Contour {
-        links, blend_turns, ..
-    } = params
-    else {
+    let OpParams::Contour { links, blend_turns, .. } = params else {
         return false;
     };
     *blend_turns && (links.level == Link::KeepDown || super::stamp_6548::applies(params))
@@ -38,10 +35,7 @@ mod tests {
 
     fn contour(level: Link, blend: bool) -> OpParams {
         let mut p = seed_params(OpType::Contour.ordinal());
-        if let OpParams::Contour {
-            links, blend_turns, ..
-        } = &mut p
-        {
+        if let OpParams::Contour { links, blend_turns, .. } = &mut p {
             (links.level, *blend_turns) = (level, blend);
         }
         p
@@ -56,40 +50,18 @@ mod tests {
         };
         let empty = std::hash::DefaultHasher::new().finish();
         for level in [Link::Auto, Link::KeepDown] {
-            assert_ne!(
-                digest(&contour(level, true)),
-                empty,
-                "{level:?}: an old path with the deep ramp reads stale"
-            );
-            assert_eq!(
-                digest(&contour(level, false)),
-                empty,
-                "{level:?}: no Blend turns keeps its stamp"
-            );
+            assert_ne!(digest(&contour(level, true)), empty, "{level:?}: an old path with the deep ramp reads stale");
+            assert_eq!(digest(&contour(level, false)), empty, "{level:?}: no Blend turns keeps its stamp");
         }
         for level in [Link::Clearance, Link::Retract] {
-            assert_eq!(
-                digest(&contour(level, true)),
-                empty,
-                "{level:?} lifts between the levels"
-            );
+            assert_eq!(digest(&contour(level, true)), empty, "{level:?} lifts between the levels");
         }
-        assert_eq!(
-            digest(&seed_params(OpType::Pocket.ordinal())),
-            empty,
-            "another kind keeps its stamp"
-        );
+        assert_eq!(digest(&seed_params(OpType::Pocket.ordinal())), empty, "another kind keeps its stamp");
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_8330::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_8330::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

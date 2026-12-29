@@ -19,9 +19,7 @@ use std::sync::Arc;
 use flecs_ecs::prelude::{Entity, World};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use camcraft_geometry::brep_faces::{
-    BodyKind, BodySpan, BrepEdge, BrepFace, BrepFaces, EdgeCurve, FaceSurface,
-};
+use camcraft_geometry::brep_faces::{BodyKind, BodySpan, BrepEdge, BrepFace, BrepFaces, EdgeCurve, FaceSurface};
 use camcraft_geometry::face_ranges::FacetRange;
 use camcraft_geometry::geometry::Triangle;
 
@@ -32,21 +30,9 @@ type V3 = [f64; 3];
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum SurfaceDto {
-    Plane {
-        origin: V3,
-        normal: V3,
-    },
-    Cylinder {
-        origin: V3,
-        axis: V3,
-        radius: f64,
-    },
-    Cone {
-        origin: V3,
-        axis: V3,
-        radius_at_origin: f64,
-        half_angle: f64,
-    },
+    Plane { origin: V3, normal: V3 },
+    Cylinder { origin: V3, axis: V3, radius: f64 },
+    Cone { origin: V3, axis: V3, radius_at_origin: f64, half_angle: f64 },
     Spline,
     Other,
 }
@@ -62,18 +48,8 @@ struct FaceDto {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum CurveDto {
-    Line {
-        a: V3,
-        b: V3,
-    },
-    Circle {
-        center: V3,
-        axis: V3,
-        x: V3,
-        radius: f64,
-        start: f64,
-        sweep: f64,
-    },
+    Line { a: V3, b: V3 },
+    Circle { center: V3, axis: V3, x: V3, radius: f64, start: f64, sweep: f64 },
     Other,
     Unread,
 }
@@ -144,29 +120,11 @@ impl BrepFacesDto {
                 .iter()
                 .map(|f| FaceDto {
                     surface: match f.surface {
-                        FaceSurface::Plane { origin, normal } => {
-                            SurfaceDto::Plane { origin, normal }
+                        FaceSurface::Plane { origin, normal } => SurfaceDto::Plane { origin, normal },
+                        FaceSurface::Cylinder { origin, axis, radius } => SurfaceDto::Cylinder { origin, axis, radius },
+                        FaceSurface::Cone { origin, axis, radius_at_origin, half_angle } => {
+                            SurfaceDto::Cone { origin, axis, radius_at_origin, half_angle }
                         }
-                        FaceSurface::Cylinder {
-                            origin,
-                            axis,
-                            radius,
-                        } => SurfaceDto::Cylinder {
-                            origin,
-                            axis,
-                            radius,
-                        },
-                        FaceSurface::Cone {
-                            origin,
-                            axis,
-                            radius_at_origin,
-                            half_angle,
-                        } => SurfaceDto::Cone {
-                            origin,
-                            axis,
-                            radius_at_origin,
-                            half_angle,
-                        },
                         FaceSurface::Spline => SurfaceDto::Spline,
                         FaceSurface::Other => SurfaceDto::Other,
                     },
@@ -181,21 +139,9 @@ impl BrepFacesDto {
                 .map(|e| EdgeDto {
                     curve: match e.curve {
                         EdgeCurve::Line { a, b } => CurveDto::Line { a, b },
-                        EdgeCurve::Circle {
-                            center,
-                            axis,
-                            x,
-                            radius,
-                            start,
-                            sweep,
-                        } => CurveDto::Circle {
-                            center,
-                            axis,
-                            x,
-                            radius,
-                            start,
-                            sweep,
-                        },
+                        EdgeCurve::Circle { center, axis, x, radius, start, sweep } => {
+                            CurveDto::Circle { center, axis, x, radius, start, sweep }
+                        }
                         EdgeCurve::Other => CurveDto::Other,
                         EdgeCurve::Unread => CurveDto::Unread,
                     },
@@ -240,66 +186,33 @@ impl BrepFacesDto {
         }
         let within = |r: &Range<usize>, n: usize| r.start <= r.end && r.end <= n;
         let (nt, nf, ne) = (facets.len(), table.faces.len(), table.edges.len());
-        if !table
-            .bodies
-            .iter()
-            .all(|b| within(&b.facets, nt) && within(&b.faces, nf) && within(&b.edges, ne))
-        {
+        if !table.bodies.iter().all(|b| within(&b.facets, nt) && within(&b.faces, nf) && within(&b.edges, ne)) {
             return Err("has a body span outside the table".to_string());
         }
-        table
-            .list_check()
-            .map_err(|why| format!("does not hold together ({why})"))?;
+        table.list_check().map_err(|why| format!("does not hold together ({why})"))?;
         // The vertex check allows the table's chord: a file must not widen it
         // past the chord its model was meshed at.
         if table.chord_mm.is_nan() || table.chord_mm > model_chord_mm + CHORD_SLACK_MM {
-            return Err(format!(
-                "states a chord of {} mm, coarser than the {model_chord_mm} mm its model was meshed at",
-                table.chord_mm
-            ));
+            return Err(format!("states a chord of {} mm, coarser than the {model_chord_mm} mm its model was meshed at", table.chord_mm));
         }
-        table
-            .vertex_check(facets)
-            .map_err(|why| format!("does not fit its facets ({why})"))?;
+        table.vertex_check(facets).map_err(|why| format!("does not fit its facets ({why})"))?;
         Ok(table)
     }
 
     /// The table the key holds, with no check.
     fn build(&self) -> BrepFaces {
         BrepFaces {
-            ranges: self
-                .ranges
-                .iter()
-                .map(|&(start, end, face)| FacetRange { start, end, face })
-                .collect(),
+            ranges: self.ranges.iter().map(|&(start, end, face)| FacetRange { start, end, face }).collect(),
             faces: self
                 .faces
                 .iter()
                 .map(|f| BrepFace {
                     surface: match f.surface {
-                        SurfaceDto::Plane { origin, normal } => {
-                            FaceSurface::Plane { origin, normal }
+                        SurfaceDto::Plane { origin, normal } => FaceSurface::Plane { origin, normal },
+                        SurfaceDto::Cylinder { origin, axis, radius } => FaceSurface::Cylinder { origin, axis, radius },
+                        SurfaceDto::Cone { origin, axis, radius_at_origin, half_angle } => {
+                            FaceSurface::Cone { origin, axis, radius_at_origin, half_angle }
                         }
-                        SurfaceDto::Cylinder {
-                            origin,
-                            axis,
-                            radius,
-                        } => FaceSurface::Cylinder {
-                            origin,
-                            axis,
-                            radius,
-                        },
-                        SurfaceDto::Cone {
-                            origin,
-                            axis,
-                            radius_at_origin,
-                            half_angle,
-                        } => FaceSurface::Cone {
-                            origin,
-                            axis,
-                            radius_at_origin,
-                            half_angle,
-                        },
                         SurfaceDto::Spline => FaceSurface::Spline,
                         SurfaceDto::Other => FaceSurface::Other,
                     },
@@ -314,21 +227,9 @@ impl BrepFacesDto {
                 .map(|e| BrepEdge {
                     curve: match e.curve {
                         CurveDto::Line { a, b } => EdgeCurve::Line { a, b },
-                        CurveDto::Circle {
-                            center,
-                            axis,
-                            x,
-                            radius,
-                            start,
-                            sweep,
-                        } => EdgeCurve::Circle {
-                            center,
-                            axis,
-                            x,
-                            radius,
-                            start,
-                            sweep,
-                        },
+                        CurveDto::Circle { center, axis, x, radius, start, sweep } => {
+                            EdgeCurve::Circle { center, axis, x, radius, start, sweep }
+                        }
                         CurveDto::Other => EdgeCurve::Other,
                         CurveDto::Unread => EdgeCurve::Unread,
                     },
@@ -372,12 +273,10 @@ pub(super) fn lenient<'de, D: Deserializer<'de>>(d: D) -> Result<Option<BrepFace
     if value.is_null() {
         return Ok(None);
     }
-    Ok(Some(
-        serde_json::from_value::<BrepFacesDto>(value).unwrap_or_else(|e| BrepFacesDto {
-            unread: Some(e.to_string()),
-            ..BrepFacesDto::default()
-        }),
-    ))
+    Ok(Some(serde_json::from_value::<BrepFacesDto>(value).unwrap_or_else(|e| BrepFacesDto {
+        unread: Some(e.to_string()),
+        ..BrepFacesDto::default()
+    })))
 }
 
 /// The saved form of `entity`'s table: only one that stands for the facets
@@ -392,35 +291,21 @@ pub(super) fn collect(world: &World, entity: &Entity) -> Option<BrepFacesDto> {
 /// table that fails is not landed, and the load note that says so is
 /// returned; the model opens without it.
 #[must_use]
-pub(super) fn land(
-    world: &World,
-    entity: &Entity,
-    dto: Option<&BrepFacesDto>,
-    owner: &str,
-) -> Option<String> {
+pub(super) fn land(world: &World, entity: &Entity, dto: Option<&BrepFacesDto>, owner: &str) -> Option<String> {
     let facets = model::facets_of(world, entity);
     // The chord the model's facets were made at: its recorded coarse chord,
     // else the importer's chord cap. A model of unknown fidelity has none
     // the table can be held to.
-    let chord = crate::model_fidelity::chord_of(world, entity)
-        .unwrap_or(crate::geometry::import::step::CHORD_CAP);
+    let chord = crate::model_fidelity::chord_of(world, entity).unwrap_or(crate::geometry::import::step::CHORD_CAP);
     let unknown = crate::model_fidelity::is_unknown(chord);
-    match dto.map(|d| {
-        if unknown {
-            Err("belongs to a model of unknown fidelity".to_string())
-        } else {
-            d.to_table(facets.as_deref().unwrap_or(&[]), chord)
-        }
-    }) {
+    match dto.map(|d| if unknown { Err("belongs to a model of unknown fidelity".to_string()) } else { d.to_table(facets.as_deref().unwrap_or(&[]), chord) }) {
         Some(Ok(table)) => {
             crate::brep_faces::set(world, entity, Some(&Arc::new(table)));
             None
         }
         Some(Err(why)) => {
             crate::brep_faces::set(world, entity, None);
-            Some(format!(
-                "model '{owner}': its B-rep face table {why}; it is dropped, and the model opens without it"
-            ))
+            Some(format!("model '{owner}': its B-rep face table {why}; it is dropped, and the model opens without it"))
         }
         None => {
             crate::brep_faces::set(world, entity, None);

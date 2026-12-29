@@ -31,10 +31,7 @@ pub fn place_datum(p: Location, d: Location) -> Location {
     let back = quat_rotate_point(inv_rot, d.pos);
     let inv_pos = Point3::new(-back.x, -back.y, -back.z);
     let r = quat_rotate_point(p.rot, inv_pos);
-    Location {
-        pos: Point3::new(r.x + p.pos.x, r.y + p.pos.y, r.z + p.pos.z),
-        rot: quat_mul(p.rot, inv_rot),
-    }
+    Location { pos: Point3::new(r.x + p.pos.x, r.y + p.pos.y, r.z + p.pos.z), rot: quat_mul(p.rot, inv_rot) }
 }
 
 /// The first free model name for `base`: `base`, then `base (2)`, ...
@@ -155,10 +152,7 @@ impl InsertFixture {
     /// subplate (#821) stands still under the rotary: it lands fixed.
     #[must_use]
     pub fn with_accessory(mut self, accessory: crate::accessory::Accessory) -> Self {
-        self.def.fixed |= matches!(
-            accessory,
-            crate::accessory::Accessory::RotarySubplate { .. }
-        );
+        self.def.fixed |= matches!(accessory, crate::accessory::Accessory::RotarySubplate { .. });
         self.def.accessory = Some(accessory);
         self
     }

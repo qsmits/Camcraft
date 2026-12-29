@@ -1,7 +1,7 @@
 //! Which axes of the read position are program values: at the program start and after a machine-frame move the reader's value is an assumed reference position, not a program coordinate. Also whether an unknown Z is the machine's reference height.
 //! Provenance: clean-room, from RS-274/NGC (NISTIR 6556) G28/G30 reference return and G53 machine coordinates, and ISO 6983 word syntax; CamCraft's own read-back contract (plan of #5761).
 
-use super::trace::{ReadMove, machine_frame_words, reference_return_words};
+use super::trace::{machine_frame_words, reference_return_words, ReadMove};
 use super::trace_klartext::{klartext_machine_frame, klartext_written_axes};
 
 const AXES: [char; 3] = ['X', 'Y', 'Z'];
@@ -30,13 +30,7 @@ impl Known {
     /// The known axes at the program start, for a program read by the RS-274 reader or (`klartext`)
     /// by the Klartext reader.
     pub fn new(klartext: bool) -> Self {
-        Known {
-            axes: [false; 3],
-            z_reference: true,
-            z_stated: false,
-            done: 0,
-            klartext,
-        }
+        Known { axes: [false; 3], z_reference: true, z_stated: false, done: 0, klartext }
     }
 }
 
@@ -61,11 +55,7 @@ impl Known {
         let mut z_lost = None;
         for line in self.done.saturating_add(1)..r.line {
             let src = src_line(lines, line);
-            let machine = if self.klartext {
-                klartext_machine_frame(src)
-            } else {
-                machine_frame_words(src)
-            };
+            let machine = if self.klartext { klartext_machine_frame(src) } else { machine_frame_words(src) };
             if self.apply(src, machine) {
                 z_lost = Some(line);
             }
@@ -77,14 +67,7 @@ impl Known {
             z_lost = Some(r.line);
         }
         let written = self.written(src);
-        Step {
-            before,
-            after: self.axes,
-            written,
-            z_reference: self.z_reference,
-            z_stated: self.z_stated,
-            z_lost,
-        }
+        Step { before, after: self.axes, written, z_reference: self.z_reference, z_stated: self.z_stated, z_lost }
     }
 
     /// Apply one line; true when a machine-frame move leaves a Z read-back cannot know.
@@ -108,8 +91,7 @@ impl Known {
             }
             if written[2] || !any {
                 self.z_stated = true;
-                self.z_reference =
-                    reference_return_words(src) || z_word(src).is_some_and(|z| z >= 0.0);
+                self.z_reference = reference_return_words(src) || z_word(src).is_some_and(|z| z >= 0.0);
                 return !self.z_reference;
             }
         } else {
@@ -125,20 +107,13 @@ impl Known {
 impl Known {
     /// The axes the source line states, read by the reader of the program.
     fn written(&self, src: &str) -> [bool; 3] {
-        if self.klartext {
-            klartext_written_axes(src)
-        } else {
-            written_axes(src)
-        }
+        if self.klartext { klartext_written_axes(src) } else { written_axes(src) }
     }
 }
 
 /// The source line of 1-based `line`, or an empty text.
 pub(crate) fn src_line<'a>(lines: &[&'a str], line: usize) -> &'a str {
-    line.checked_sub(1)
-        .and_then(|i| lines.get(i))
-        .copied()
-        .unwrap_or("")
+    line.checked_sub(1).and_then(|i| lines.get(i)).copied().unwrap_or("")
 }
 
 /// The code of a source line without comments (`( ... )` and the rest after `;`), as characters.
@@ -171,11 +146,7 @@ fn code_chars(src: &str) -> impl Iterator<Item = char> + '_ {
 fn written_axes(src: &str) -> [bool; 3] {
     let mut out = [false; 3];
     for c in code_chars(src) {
-        if let Some(slot) = AXES
-            .iter()
-            .position(|l| l.eq_ignore_ascii_case(&c))
-            .and_then(|a| out.get_mut(a))
-        {
+        if let Some(slot) = AXES.iter().position(|l| l.eq_ignore_ascii_case(&c)).and_then(|a| out.get_mut(a)) {
             *slot = true;
         }
     }
@@ -193,13 +164,8 @@ pub(crate) fn axis_word(src: &str, a: usize) -> Option<f64> {
     let code: String = code_chars(src).filter(|c| !c.is_whitespace()).collect();
     let at = code.find(|c: char| c.eq_ignore_ascii_case(&letter))?;
     let rest = code.get(at.saturating_add(1)..)?;
-    let end = rest
-        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+'))
-        .unwrap_or(rest.len());
-    rest.get(..end)?
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite())
+    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+')).unwrap_or(rest.len());
+    rest.get(..end)?.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 #[cfg(test)]
@@ -208,10 +174,7 @@ mod tests {
 
     #[test]
     fn words_skip_comments() {
-        assert_eq!(
-            written_axes("G00 X1. (Z COMMENT) ; Y2"),
-            [true, false, false]
-        );
+        assert_eq!(written_axes("G00 X1. (Z COMMENT) ; Y2"), [true, false, false]);
         assert_eq!(z_word("G53 G00 Z-1.5 (Z9)"), Some(-1.5));
         assert_eq!(z_word("G53 G00 Z0."), Some(0.0));
         assert_eq!(z_word("G53 G00 X0. (Z5)"), None);

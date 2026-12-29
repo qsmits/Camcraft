@@ -8,34 +8,18 @@
 
 use camcraft_cl::cl::{Move, MoveKind, Toolpath};
 use camcraft_sim::geometry::Point3;
-use camcraft_sim::sim_bundle::{
-    BUNDLE_SCHEMA, PlanOpSource, SimBundle, SimBundleError, load_bundle, write_plan,
-};
-use serde_json::{Value, json};
+use camcraft_sim::sim_bundle::{load_bundle, write_plan, SimBundle, PlanOpSource, SimBundleError, BUNDLE_SCHEMA};
+use serde_json::{json, Value};
 
-use super::urdf_fixture::{TempDir, binary_stl, box_tris};
+use super::urdf_fixture::{binary_stl, box_tris, TempDir};
 
 fn path(z: f64) -> Toolpath {
-    let (a, b, c) = (
-        Point3::new(0.0, 0.0, 25.0),
-        Point3::new(0.0, 0.0, z),
-        Point3::new(12.345, -6.789, z),
-    );
-    Toolpath::new(vec![
-        Move::new(MoveKind::Plunge, a, b, Some(300.0)),
-        Move::new(MoveKind::Feed, b, c, Some(1200.0)),
-    ])
+    let (a, b, c) = (Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, z), Point3::new(12.345, -6.789, z));
+    Toolpath::new(vec![Move::new(MoveKind::Plunge, a, b, Some(300.0)), Move::new(MoveKind::Feed, b, c, Some(1200.0))])
 }
 
 fn source<'a>(name: &'a str, tool_number: u32, path: &'a Toolpath) -> PlanOpSource<'a> {
-    PlanOpSource {
-        name,
-        tool_number,
-        work_offset: 2,
-        clearance_z_mm: 25.0,
-        retract_z_mm: 22.0,
-        path,
-    }
+    PlanOpSource { name, tool_number, work_offset: 2, clearance_z_mm: 25.0, retract_z_mm: 22.0, path }
 }
 
 /// A bundle whose manifest holds `plan`; `None` leaves the key out and gives
@@ -89,16 +73,10 @@ fn a_plan_loads_as_written() {
     let bundle = load(&dir).expect("a plan alone is a toolpath");
     let ops = bundle.plan.as_ref().expect("the plan is exposed");
     assert_eq!(ops.len(), 2);
-    assert_eq!(
-        (ops[0].name.as_str(), ops[0].tool_number, ops[0].work_offset),
-        ("Face", 3, 2)
-    );
+    assert_eq!((ops[0].name.as_str(), ops[0].tool_number, ops[0].work_offset), ("Face", 3, 2));
     assert_eq!((ops[1].name.as_str(), ops[1].tool_number), ("Contour", 5));
     assert_eq!((ops[0].clearance_z_mm, ops[0].retract_z_mm), (25.0, 22.0));
-    assert_eq!(
-        (ops[0].file.as_str(), ops[1].file.as_str()),
-        ("plan/01.cl", "plan/02.cl")
-    );
+    assert_eq!((ops[0].file.as_str(), ops[1].file.as_str()), ("plan/01.cl", "plan/02.cl"));
     assert_eq!(ops[0].toolpath, path(19.0));
     assert_eq!(ops[1].toolpath, path(18.5));
     assert_eq!(bundle.tools[0].shank_dia_mm, Some(8.0));
@@ -167,27 +145,13 @@ fn the_writer_refuses_what_it_cannot_state() {
     let good = path(19.0);
     let empty = Toolpath::new(Vec::new());
     let cases = [
-        (
-            PlanOpSource {
-                clearance_z_mm: f64::NAN,
-                ..source("A", 1, &good)
-            },
-            "non-finite",
-        ),
-        (
-            PlanOpSource {
-                work_offset: 0,
-                ..source("A", 1, &good)
-            },
-            "work_offset",
-        ),
+        (PlanOpSource { clearance_z_mm: f64::NAN, ..source("A", 1, &good) }, "non-finite"),
+        (PlanOpSource { work_offset: 0, ..source("A", 1, &good) }, "work_offset"),
         (source("A", 0, &good), "tool_number"),
         (source("A", 1, &empty), "empty toolpath"),
     ];
     for (op, word) in cases {
-        let why = write_plan(dir.path(), &[op])
-            .expect_err("refused")
-            .to_string();
+        let why = write_plan(dir.path(), &[op]).expect_err("refused").to_string();
         assert!(why.contains(word), "{why}");
     }
     assert!(write_plan(dir.path(), &[]).is_err());
@@ -206,10 +170,7 @@ fn a_plan_needs_the_setup_frame() {
             }
         });
         let why = load(&dir).expect_err("refused").to_string();
-        assert!(
-            why.contains("plan: needs the manifest frame \"setup\""),
-            "{why}"
-        );
+        assert!(why.contains("plan: needs the manifest frame \"setup\""), "{why}");
     }
     // A bundle with no plan keeps any frame.
     write_setup(&dir, None);
@@ -227,16 +188,12 @@ fn a_plan_tool_listed_two_times_is_refused() {
     let tools = json!({ "units": "mm", "source_units": "mm", "tools": [tool, other, tool] });
     dir.write("tools.json", tools.to_string().as_bytes());
     let why = load(&dir).expect_err("refused").to_string();
-    assert!(
-        why.contains("tools.json does not list tool 3 exactly once"),
-        "{why}"
-    );
+    assert!(why.contains("tools.json does not list tool 3 exactly once"), "{why}");
 }
 
 fn edit_manifest(dir: &TempDir, change: impl FnOnce(&mut Value)) {
     let file = dir.path().join("setup.json");
-    let mut setup: Value =
-        serde_json::from_slice(&std::fs::read(file).expect("setup")).expect("json");
+    let mut setup: Value = serde_json::from_slice(&std::fs::read(file).expect("setup")).expect("json");
     change(&mut setup["sim_bundle"]);
     dir.write("setup.json", setup.to_string().as_bytes());
 }

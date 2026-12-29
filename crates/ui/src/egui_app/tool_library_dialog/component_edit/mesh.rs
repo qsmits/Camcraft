@@ -14,9 +14,7 @@ use camcraft_app::commands::MeshJudge;
 use camcraft_app::frame::Frame;
 use camcraft_app::schema::DocumentComponent;
 
-use super::super::super::layout::{
-    Look, Seg, drag_row, kit_segments, prop_row, readout, small_button, text_row,
-};
+use super::super::super::layout::{Look, Seg, drag_row, kit_segments, prop_row, readout, small_button, text_row};
 use crate::egui_app::fields::numeric::{Field, UNBOUNDED};
 use crate::state::{MeshFrameDraft, State};
 
@@ -45,12 +43,7 @@ fn v3(v: [f64; 3]) -> String {
 }
 
 fn stored_line(name: &str, f: &Frame) -> String {
-    format!(
-        "{name}: origin {} · Z {} · X {}",
-        v3(f.origin()),
-        v3(f.z()),
-        v3(f.x())
-    )
+    format!("{name}: origin {} · Z {} · X {}", v3(f.origin()), v3(f.z()), v3(f.x()))
 }
 
 /// Three numbers of one vector in a row named `label`; each number has
@@ -59,15 +52,11 @@ fn vector_row(ui: &mut Ui, n: usize, what: &str, unit: &str, v: &mut [f64; 3]) {
     prop_row(ui, &format!("Frame {n} {what}{unit}"), |ui| {
         // Left to right (#5962): X, Y, Z, each axis letter before its number.
         for (k, axis) in [(0, "X"), (1, "Y"), (2, "Z")] {
-            let field = Field {
-                max_decimals: Some(4),
-                ..Field::new(0.1)
-            };
+            let field = Field { max_decimals: Some(4), ..Field::new(0.1) };
             ui.label(axis);
             let r = drag_row(ui, &mut v[k], UNBOUNDED, field);
             let name = field_name(n, what, axis);
-            r.ctx
-                .accesskit_node_builder(r.id, |node| node.set_label(name));
+            r.ctx.accesskit_node_builder(r.id, |node| node.set_label(name));
         }
     });
 }
@@ -91,23 +80,14 @@ pub(crate) fn draw(ui: &mut Ui, state: &mut State, row: &DocumentComponent) {
         }
     }
     prop_row(ui, JUDGE, |ui| {
-        let opts = [
-            Seg::new(MeshJudge::Spindle, SPINDLE),
-            Seg::new(MeshJudge::Lathe, LATHE),
-        ];
+        let opts = [Seg::new(MeshJudge::Spindle, SPINDLE), Seg::new(MeshJudge::Lathe, LATHE)];
         kit_segments(ui, JUDGE, &mut d.judge, &opts, Look::Fill)
     });
     ui.weak("Frames of an STL or OBJ file (mm, in the file's coordinates): the mounting frame MCS, each port CSW…, and CIP if any. A STEP file uses its own frames.");
     let mut remove = None;
     for (i, f) in d.frames.iter_mut().enumerate() {
         let n = i + 1;
-        text_row(
-            ui,
-            &name_label(n),
-            &mut f.name,
-            &format!("component_mesh_frame_{n}"),
-            120.0,
-        );
+        text_row(ui, &name_label(n), &mut f.name, &format!("component_mesh_frame_{n}"), 120.0);
         vector_row(ui, n, "origin", " (mm)", &mut f.origin);
         vector_row(ui, n, "Z axis", "", &mut f.z);
         vector_row(ui, n, "X axis", "", &mut f.x);

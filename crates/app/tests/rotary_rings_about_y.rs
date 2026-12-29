@@ -17,8 +17,8 @@
 //! Lane shape (M4.4): both tests run in seconds.
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SelectPost, SetSetupWcsFromPivot, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
+    SetSetupWcsFromPivot, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{check_document, parse_mch};
@@ -32,14 +32,7 @@ use flecs_ecs::prelude::World;
 const TAU: f64 = std::f64::consts::TAU;
 const ARC4: &str = "Tormach 770MX + microARC 4";
 /// The turned bar's meridian (rho, s): wall r6, shoulder, neck r5.
-const MERIDIAN: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, -2.0),
-    (5.0, 2.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const MERIDIAN: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, -2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
 
 /// The bar revolved about world Y (laid along Y), 16 facets around,
 /// centred on the origin.
@@ -96,36 +89,15 @@ fn contour(stated_axis: Option<[f64; 3]>) -> OpParams {
 fn world(mounted: bool, stated_axis: Option<[f64; 3]>) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "BN-0600")
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+    let tool = catalog().into_iter().find(|(n, _)| *n == "BN-0600").map(|(_, t)| t).expect("catalog ball");
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
     if mounted {
         mount_machine(&world);
     }
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 14.0,
-            dy: 34.0,
-            dz: 14.0,
-        },
-        Location::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 14.0, dy: 34.0, dz: 14.0 }, Location::default());
     h.execute(&world, stock.expect("stock"));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(bar_along_y())),
-    );
-    let op = CreateOperation::new(
-        &world,
-        "OP",
-        "BN-0600",
-        SrcRef::Entity("bar".into()),
-        contour(stated_axis),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar_along_y())));
+    let op = CreateOperation::new(&world, "OP", "BN-0600", SrcRef::Entity("bar".into()), contour(stated_axis));
     h.execute(&world, op.expect("create"));
     world
 }
@@ -138,15 +110,9 @@ fn mount_machine(world: &World) {
 /// The PathPilot post and a setup on the A pivot.
 fn mount_setup(world: &World) {
     let mut h = History::default();
-    h.execute(
-        world,
-        SelectPost::new(world, PostRef::Named("Tormach PathPilot".into())).expect("post"),
-    );
+    h.execute(world, SelectPost::new(world, PostRef::Named("Tormach PathPilot".into())).expect("post"));
     h.execute(world, CreateSetup::new(world, None, None).expect("setup"));
-    h.execute(
-        world,
-        SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0; 3])).expect("pivot"),
-    );
+    h.execute(world, SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0; 3])).expect("pivot"));
 }
 
 #[test]
@@ -154,20 +120,11 @@ fn rings_about_y_are_refused_by_name_at_generation_on_an_a_about_x_table() {
     // The machine's stated A line is judged against the part first: the
     // bar turns about Y, the table's line is X.
     let world = world(true, None);
-    let why = GenerateOperation::new(&world, "OP")
-        .err()
-        .expect("an A about X cannot hold rings about Y")
-        .to_string();
-    assert!(
-        why.contains("disagree with the stated rotary line (A)"),
-        "{why}"
-    );
+    let why = GenerateOperation::new(&world, "OP").err().expect("an A about X cannot hold rings about Y").to_string();
+    assert!(why.contains("disagree with the stated rotary line (A)"), "{why}");
     assert!(why.contains("along (0.000, 1.000, 0.000)"), "{why}");
     let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(
-        model::toolpath_of(&world, &e).is_none(),
-        "no path is cached for a refused op"
-    );
+    assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused op");
 }
 
 #[test]
@@ -175,21 +132,12 @@ fn rings_about_y_stated_on_the_op_meet_the_letter_door_on_an_a_about_x_table() {
     // The op states Y itself, so the part agrees with the line it names
     // and the machine's letter door is what refuses.
     let world = world(true, Some([0.0, 1.0, 0.0]));
-    let why = GenerateOperation::new(&world, "OP")
-        .err()
-        .expect("no rotary about Y on this machine")
-        .to_string();
-    assert!(
-        why.contains("Rotary Contour turns the part about (0.000, 1.000, 0.000)"),
-        "{why}"
-    );
+    let why = GenerateOperation::new(&world, "OP").err().expect("no rotary about Y on this machine").to_string();
+    assert!(why.contains("Rotary Contour turns the part about (0.000, 1.000, 0.000)"), "{why}");
     assert!(why.contains("states no rotary on that line"), "{why}");
     assert!(why.contains(ARC4), "{why}");
     let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(
-        model::toolpath_of(&world, &e).is_none(),
-        "no path is cached for a refused op"
-    );
+    assert!(model::toolpath_of(&world, &e).is_none(), "no path is cached for a refused op");
 }
 
 /// The rings about Y, generated with no machine mounted: nothing states
@@ -198,14 +146,10 @@ fn rings_about_y_stated_on_the_op_meet_the_letter_door_on_an_a_about_x_table() {
 fn path_made_with_no_machine() -> World {
     let world = world(false, None);
     mount_setup(&world);
-    let cmd =
-        GenerateOperation::new(&world, "OP").expect("with no machine the rings about Y generate");
+    let cmd = GenerateOperation::new(&world, "OP").expect("with no machine the rings about Y generate");
     History::default().execute(&world, cmd);
     let e = model::find_by_name(&world, "OP").expect("op");
-    assert!(
-        model::toolpath_of(&world, &e).is_some_and(|t| !t.path.moves.is_empty()),
-        "a path exists"
-    );
+    assert!(model::toolpath_of(&world, &e).is_some_and(|t| !t.path.moves.is_empty()), "a path exists");
     world
 }
 
@@ -213,18 +157,11 @@ fn path_made_with_no_machine() -> World {
 fn a_path_made_before_the_machine_is_refused_by_the_check_by_name() {
     // The machine check, given the A about X table, refuses the path.
     let world = path_made_with_no_machine();
-    let machine = parse_mch(camcraft_app::posting::builtin_machine_text(ARC4).expect("shipped"))
-        .expect("parses");
+    let machine = parse_mch(camcraft_app::posting::builtin_machine_text(ARC4).expect("shipped")).expect("parses");
     let check = check_document(&world, &machine).expect("checks");
+    assert!(!check.is_ok(), "rings about Y are out of an A about X table's reach");
     assert!(
-        !check.is_ok(),
-        "rings about Y are out of an A about X table's reach"
-    );
-    assert!(
-        check
-            .problems
-            .iter()
-            .any(|p| p.contains("cannot reach that pose") || p.contains("states no B axis")),
+        check.problems.iter().any(|p| p.contains("cannot reach that pose") || p.contains("states no B axis")),
         "{:?}",
         check.problems
     );
@@ -242,8 +179,5 @@ fn a_path_made_before_the_machine_does_not_post_and_writes_no_file() {
     let written = out.exists();
     let _ = std::fs::remove_file(&out);
     assert!(!written, "a refused post writes nothing");
-    assert!(
-        err.contains("inputs moved since generation") || err.contains("cannot reach that pose"),
-        "{err}"
-    );
+    assert!(err.contains("inputs moved since generation") || err.contains("cannot reach that pose"), "{err}");
 }

@@ -24,39 +24,18 @@ const MAX_SIDE: usize = 1024;
 impl<'a> SegIndex<'a> {
     /// Bucket the chords of `pts` on cells of about `cell` mm.
     pub(super) fn new(pts: &'a [Point2], cell: f64) -> Self {
-        let (mut lo, mut hi) = (
-            Point2::new(f64::INFINITY, f64::INFINITY),
-            Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY),
-        );
+        let (mut lo, mut hi) = (Point2::new(f64::INFINITY, f64::INFINITY), Point2::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
         for p in pts {
             lo = Point2::new(lo.x.min(p.x), lo.y.min(p.y));
             hi = Point2::new(hi.x.max(p.x), hi.y.max(p.y));
         }
         if !(lo.x.is_finite() && hi.x.is_finite() && cell > 0.0) {
-            return SegIndex {
-                pts,
-                x0: 0.0,
-                y0: 0.0,
-                c: 1.0,
-                nx: 1,
-                ny: 1,
-                cells: vec![Vec::new()],
-            };
+            return SegIndex { pts, x0: 0.0, y0: 0.0, c: 1.0, nx: 1, ny: 1, cells: vec![Vec::new()] };
         }
-        let c = cell
-            .max((hi.x - lo.x).max(hi.y - lo.y) / MAX_SIDE as f64)
-            .max(1e-6);
+        let c = cell.max((hi.x - lo.x).max(hi.y - lo.y) / MAX_SIDE as f64).max(1e-6);
         let nx = (((hi.x - lo.x) / c).floor() as usize + 1).min(MAX_SIDE + 1);
         let ny = (((hi.y - lo.y) / c).floor() as usize + 1).min(MAX_SIDE + 1);
-        let mut ix = SegIndex {
-            pts,
-            x0: lo.x,
-            y0: lo.y,
-            c,
-            nx,
-            ny,
-            cells: vec![Vec::new(); nx * ny],
-        };
+        let mut ix = SegIndex { pts, x0: lo.x, y0: lo.y, c, nx, ny, cells: vec![Vec::new(); nx * ny] };
         for k in 0..pts.len().saturating_sub(1) {
             let (a, b) = (pts[k], pts[k + 1]);
             let (i0, j0) = ix.cell(Point2::new(a.x.min(b.x), a.y.min(b.y)));
@@ -71,12 +50,8 @@ impl<'a> SegIndex<'a> {
     }
 
     fn cell(&self, p: Point2) -> (usize, usize) {
-        let i = ((p.x - self.x0) / self.c)
-            .floor()
-            .clamp(0.0, (self.nx - 1) as f64) as usize;
-        let j = ((p.y - self.y0) / self.c)
-            .floor()
-            .clamp(0.0, (self.ny - 1) as f64) as usize;
+        let i = ((p.x - self.x0) / self.c).floor().clamp(0.0, (self.nx - 1) as f64) as usize;
+        let j = ((p.y - self.y0) / self.c).floor().clamp(0.0, (self.ny - 1) as f64) as usize;
         (i, j)
     }
 
@@ -116,11 +91,7 @@ impl<'a> SegIndex<'a> {
 pub(super) fn foot(a: Point2, b: Point2, p: Point2) -> Point2 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     Point2::new(a.x + dx * t, a.y + dy * t)
 }
 
@@ -142,17 +113,10 @@ mod tests {
             let brute = ring
                 .windows(2)
                 .map(|w| foot(w[0], w[1], p))
-                .min_by(|a, b| {
-                    (a.x - p.x)
-                        .hypot(a.y - p.y)
-                        .total_cmp(&(b.x - p.x).hypot(b.y - p.y))
-                })
+                .min_by(|a, b| (a.x - p.x).hypot(a.y - p.y).total_cmp(&(b.x - p.x).hypot(b.y - p.y)))
                 .unwrap_or(p);
             let q = ix.nearest(p);
-            let (dq, db) = (
-                (q.x - p.x).hypot(q.y - p.y),
-                (brute.x - p.x).hypot(brute.y - p.y),
-            );
+            let (dq, db) = ((q.x - p.x).hypot(q.y - p.y), (brute.x - p.x).hypot(brute.y - p.y));
             assert!((dq - db).abs() < 1e-12, "at {p:?}: {dq} vs {db}");
         }
     }

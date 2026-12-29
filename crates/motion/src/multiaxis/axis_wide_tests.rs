@@ -14,11 +14,7 @@ fn ball(r: f64, nlon: usize, nlat: usize) -> Vec<Triangle> {
     let pt = |i: usize, j: usize| {
         let ph = std::f64::consts::PI * (i as f64 / nlat as f64 - 0.5);
         let th = std::f64::consts::TAU * j as f64 / nlon as f64;
-        Point3::new(
-            r * ph.cos() * th.cos(),
-            r * ph.cos() * th.sin(),
-            r * ph.sin(),
-        )
+        Point3::new(r * ph.cos() * th.cos(), r * ph.cos() * th.sin(), r * ph.sin())
     };
     let mut s = Vec::new();
     for i in 0..nlat {
@@ -36,29 +32,13 @@ fn ball(r: f64, nlon: usize, nlat: usize) -> Vec<Triangle> {
 
 /// A box centred on the origin, `w` x `d` x `h`, two triangles a face.
 fn rod(w: f64, d: f64, h: f64) -> Vec<Triangle> {
-    let (lo, hi) = (
-        Point3::new(-w / 2.0, -d / 2.0, -h / 2.0),
-        Point3::new(w / 2.0, d / 2.0, h / 2.0),
-    );
+    let (lo, hi) = (Point3::new(-w / 2.0, -d / 2.0, -h / 2.0), Point3::new(w / 2.0, d / 2.0, h / 2.0));
     let q = Point3::new;
     let v = [
-        q(lo.x, lo.y, lo.z),
-        q(hi.x, lo.y, lo.z),
-        q(hi.x, hi.y, lo.z),
-        q(lo.x, hi.y, lo.z),
-        q(lo.x, lo.y, hi.z),
-        q(hi.x, lo.y, hi.z),
-        q(hi.x, hi.y, hi.z),
-        q(lo.x, hi.y, hi.z),
+        q(lo.x, lo.y, lo.z), q(hi.x, lo.y, lo.z), q(hi.x, hi.y, lo.z), q(lo.x, hi.y, lo.z),
+        q(lo.x, lo.y, hi.z), q(hi.x, lo.y, hi.z), q(hi.x, hi.y, hi.z), q(lo.x, hi.y, hi.z),
     ];
-    let quads = [
-        [0, 3, 2, 1],
-        [4, 5, 6, 7],
-        [0, 1, 5, 4],
-        [1, 2, 6, 5],
-        [2, 3, 7, 6],
-        [3, 0, 4, 7],
-    ];
+    let quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
     let mut f = Vec::new();
     for [i, j, k, l] in quads {
         f.push(Triangle::new(v[i], v[j], v[k]));
@@ -89,11 +69,7 @@ fn a_fine_ball_with_a_flat_rod_through_it_never_reads_a_cross_axis() {
         for (w, d, h) in [(10.0, 10.0, 100.0), (6.0, 6.0, 80.0), (40.0, 4.0, 100.0)] {
             let mut f = ball(30.0, nlon, nlat);
             f.extend(rod(w, d, h));
-            never_across(
-                &f,
-                Point3::new(0.0, 0.0, 1.0),
-                &format!("ball {nlon}x{nlat} + rod {w}x{d}x{h}"),
-            );
+            never_across(&f, Point3::new(0.0, 0.0, 1.0), &format!("ball {nlon}x{nlat} + rod {w}x{d}x{h}"));
         }
     }
 }
@@ -110,8 +86,5 @@ fn the_same_ball_and_rod_rotated_never_reads_the_rotated_cross_axis() {
 
 #[test]
 fn a_fine_ball_alone_is_still_refused() {
-    assert!(
-        fit_report(&ball(30.0, 120, 60)).is_err(),
-        "a sphere has no one axis"
-    );
+    assert!(fit_report(&ball(30.0, 120, 60)).is_err(), "a sphere has no one axis");
 }

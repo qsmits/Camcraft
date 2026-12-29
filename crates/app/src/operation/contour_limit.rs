@@ -19,8 +19,7 @@ pub(super) fn arm_refusal(
     sketch: bool,
     open: bool,
 ) -> Option<GenError> {
-    if !matches!(params, OpParams::Contour { .. }) || !area.is_some_and(|c| c.controls.has_limit())
-    {
+    if !matches!(params, OpParams::Contour { .. }) || !area.is_some_and(|c| c.controls.has_limit()) {
         return None;
     }
     let why = if open {
@@ -47,18 +46,9 @@ pub(super) fn limit_of(ctx: Option<&AreaCtx>) -> Result<Option<Region>, GenError
 /// The selection arm's rings and runs inside `limit` (unchanged with
 /// none): the rings it crosses become open runs that the arm's run pass
 /// cuts on their air side.
-pub(super) fn confine(
-    region: Region,
-    runs: Vec<Vec<Point2>>,
-    limit: Option<&Region>,
-) -> Result<Confined, GenError> {
+pub(super) fn confine(region: Region, runs: Vec<Vec<Point2>>, limit: Option<&Region>) -> Result<Confined, GenError> {
     match limit {
-        None => Ok(Confined {
-            rings: region,
-            runs,
-            opened: 0,
-            note: None,
-        }),
+        None => Ok(Confined { rings: region, runs, opened: 0, note: None }),
         Some(l) => confine_to_limit(&region, &runs, l),
     }
 }
@@ -91,11 +81,7 @@ pub(super) fn selection(
         super::area::apply_area_controls(Region::new(loops)?, ctx.as_ref())?
     };
     let confined = confine(region, runs, limit.as_ref())?;
-    Ok(SelectionCut {
-        region: confined.rings,
-        runs: confined.runs,
-        note: confined.note,
-    })
+    Ok(SelectionCut { region: confined.rings, runs: confined.runs, note: confined.note })
 }
 
 #[cfg(test)]
@@ -132,13 +118,7 @@ mod tests {
     #[test]
     fn a_selection_with_no_limit_keeps_the_ring_and_the_run() {
         let run = vec![Point2::new(0.0, 0.0), Point2::new(8.0, 0.0)];
-        let cut = selection(
-            vec![ring(0.0, 0.0, 40.0, 40.0)],
-            vec![run.clone()],
-            &mut None,
-            false,
-        )
-        .expect("selection");
+        let cut = selection(vec![ring(0.0, 0.0, 40.0, 40.0)], vec![run.clone()], &mut None, false).expect("selection");
         assert!(cut.note.is_none());
         assert_eq!(cut.runs, vec![run]);
         assert!(!cut.region.is_empty());
@@ -148,17 +128,8 @@ mod tests {
     fn a_limit_that_crosses_a_ring_opens_it_into_a_run() {
         let limit = Region::new(vec![ring(-10.0, -10.0, 20.0, 50.0)]).expect("limit");
         let mut area = Some(limit_ctx(limit));
-        let cut = selection(
-            vec![ring(0.0, 0.0, 40.0, 40.0)],
-            Vec::new(),
-            &mut area,
-            false,
-        )
-        .expect("selection");
-        assert!(
-            cut.region.is_empty(),
-            "a ring the Limit crosses is not left closed"
-        );
+        let cut = selection(vec![ring(0.0, 0.0, 40.0, 40.0)], Vec::new(), &mut area, false).expect("selection");
+        assert!(cut.region.is_empty(), "a ring the Limit crosses is not left closed");
         assert!(!cut.runs.is_empty(), "the kept stretch is an open run");
         let note = cut.note.expect("the Limit names what it cut");
         assert!(note.contains("Limit boundary"), "{note}");

@@ -14,8 +14,8 @@
 
 use crate::cl::Toolpath;
 use crate::machining2d::{
-    AdaptiveMethod, GenError, PASS_START_REST_NOTE, PassStart, REST_ADAPTIVE_ENTERED, RestParams,
-    RestSource, rest_held_back_move, rest_strategy,
+    AdaptiveMethod, GenError, PASS_START_REST_NOTE, PassStart, REST_ADAPTIVE_ENTERED, RestParams, RestSource,
+    rest_held_back_move, rest_strategy,
 };
 use crate::machining3d::Entry3D;
 use crate::model;
@@ -46,8 +46,7 @@ pub const REST_ADAPTIVE_ARC_TURNS: &str = "arc turns at corners are not availabl
 /// Rest machining beside corner relief (#1446, #2400): the rest
 /// Adaptive planner cuts the material left by the previous operations
 /// and does not cut inside-corner reliefs.
-pub const REST_ADAPTIVE_CORNER_RELIEF: &str =
-    "corner relief is not available with rest machining on a 2D Adaptive - turn off one of the two";
+pub const REST_ADAPTIVE_CORNER_RELIEF: &str = "corner relief is not available with rest machining on a 2D Adaptive - turn off one of the two";
 
 /// Rest machining beside "Do not touch" items (#3702): the rest planner
 /// takes no keep-out, so the combination is refused by name at
@@ -57,11 +56,7 @@ pub const REST_ADAPTIVE_DO_NOT_TOUCH: &str = "\"Do not touch\" items are not ava
 /// The tilt refusal of previous-operations rest mode, in the words of
 /// the kind of `p`.
 pub(super) fn tilted_refusal(p: &OpParams) -> &'static str {
-    if matches!(p, OpParams::Adaptive2D { .. }) {
-        REST_ADAPTIVE_TILTED
-    } else {
-        REST_PREVIOUS_TILTED
-    }
+    if matches!(p, OpParams::Adaptive2D { .. }) { REST_ADAPTIVE_TILTED } else { REST_PREVIOUS_TILTED }
 }
 
 /// Is `p` a 2D Pocket or a 2D Adaptive whose rest area is read from the
@@ -76,20 +71,14 @@ pub fn reads_previous_ops(p: &OpParams) -> bool {
 /// while this stays true.
 #[must_use]
 pub fn ahead_not_ready(world: &World, name: &str, op: &crate::schema::Operation) -> bool {
-    reads_previous_ops(&op.params)
-        && previous_ops_refusal(world, name, op.setup.as_deref(), &op.params).is_some()
+    reads_previous_ops(&op.params) && previous_ops_refusal(world, name, op.setup.as_deref(), &op.params).is_some()
 }
 
 /// Why the stock ahead of `name` cannot be established for
 /// previous-operations rest mode (#2033): an earlier operation of its
 /// setup has no current toolpath, or is suppressed with a cut on record.
 /// The stock is then not guessed: generation refuses by this name.
-pub(super) fn previous_ops_refusal(
-    world: &World,
-    name: &str,
-    setup: Option<&str>,
-    p: &OpParams,
-) -> Option<String> {
+pub(super) fn previous_ops_refusal(world: &World, name: &str, setup: Option<&str>, p: &OpParams) -> Option<String> {
     let consumer = crate::setup::effective(world, setup);
     let head = "rest machining from the previous operations";
     for (n, e) in crate::setup::operation_order(world) {
@@ -110,18 +99,14 @@ pub(super) fn previous_ops_refusal(
                 } else {
                     "unsuppress it, or use the entered previous tool"
                 };
-                return Some(format!(
-                    "{head}: operation '{n}' ahead is suppressed, so its cut is not made - {fix}"
-                ));
+                return Some(format!("{head}: operation '{n}' ahead is suppressed, so its cut is not made - {fix}"));
             }
             continue;
         }
         match super::status_of(world, &e) {
             OpStatus::Ok => {}
             OpStatus::Never => {
-                return Some(format!(
-                    "{head}: operation '{n}' ahead has no toolpath - generate the program in order"
-                ));
+                return Some(format!("{head}: operation '{n}' ahead has no toolpath - generate the program in order"));
             }
             OpStatus::Stale => {
                 return Some(format!(
@@ -157,9 +142,7 @@ fn said(e: GenError) -> String {
 /// rest machining on.
 pub fn rest_of(p: &OpParams) -> Option<&RestParams> {
     match p {
-        OpParams::Pocket { rest: Some(r), .. } | OpParams::Adaptive2D { rest: Some(r), .. } => {
-            Some(r)
-        }
+        OpParams::Pocket { rest: Some(r), .. } | OpParams::Adaptive2D { rest: Some(r), .. } => Some(r),
         _ => None,
     }
 }
@@ -168,23 +151,10 @@ pub fn rest_of(p: &OpParams) -> Option<&RestParams> {
 /// (it proves nothing), values the generator refuses, and each option
 /// the rest planner does not read - refused, never silently dropped.
 fn adaptive_rest_refusal(p: &OpParams) -> Option<String> {
-    let OpParams::Adaptive2D {
-        rest: Some(r),
-        method,
-        blend_turns,
-        corner_relief,
-        ..
-    } = p
-    else {
+    let OpParams::Adaptive2D { rest: Some(r), method, blend_turns, corner_relief, .. } = p else {
         return None;
     };
-    adaptive_rest_refusal_fields(
-        r,
-        *method,
-        *blend_turns,
-        !corner_relief.is_off(),
-        p.tilt().is_some(),
-    )
+    adaptive_rest_refusal_fields(r, *method, *blend_turns, !corner_relief.is_off(), p.tilt().is_some())
 }
 
 /// The same reading of that law from the values a page holds (#2884):
@@ -222,13 +192,7 @@ pub fn adaptive_rest_refusal_fields(
 /// The refusal of a Pocket's rest group that needs no tool: values the
 /// generator refuses, a strategy it does not run, pre-drilled entry.
 pub fn rest_refusal(p: &OpParams) -> Option<String> {
-    let OpParams::Pocket {
-        rest: Some(r),
-        strategy,
-        links,
-        ..
-    } = p
-    else {
+    let OpParams::Pocket { rest: Some(r), strategy, links, .. } = p else {
         return adaptive_rest_refusal(p);
     };
     if let Err(e) = r.validate_alone() {
@@ -240,31 +204,29 @@ pub fn rest_refusal(p: &OpParams) -> Option<String> {
     if r.source == RestSource::PreviousOperations && p.tilt().is_some() {
         return Some(REST_PREVIOUS_TILTED.to_string());
     }
-    links
-        .approach
-        .predrilled
-        .then(|| REST_PREDRILLED.to_string())
+    links.approach.predrilled.then(|| REST_PREDRILLED.to_string())
 }
 
 /// The refusal of a Pocket's rest group against the tool it mounts: the
 /// previous tool must be larger than `tool_diameter`.
 pub fn rest_tool_refusal(p: &OpParams, tool_diameter: f64) -> Option<String> {
-    rest_of(p)
-        .and_then(|r| r.validate(tool_diameter).err())
-        .map(said)
+    rest_of(p).and_then(|r| r.validate(tool_diameter).err()).map(said)
 }
 
 /// #3696: 2D Adaptive rest machining plunges only into space the prior
 /// stock proves clear, so a selected Helix entry is ignored.
-pub const REST_ADAPTIVE_HELIX_ENTRY_NOTE: &str = "entry: Helix entry is ignored by 2D Adaptive rest machining - the rest pass plunges only where the previous operations proved the cutter clear";
+pub const REST_ADAPTIVE_HELIX_ENTRY_NOTE: &str =
+    "entry: Helix entry is ignored by 2D Adaptive rest machining - the rest pass plunges only where the previous operations proved the cutter clear";
 
 /// #3696: 2D Adaptive rest machining plunges only into space the prior
 /// stock proves clear, so a selected Ramp entry is ignored.
-pub const REST_ADAPTIVE_RAMP_ENTRY_NOTE: &str = "entry: Ramp entry is ignored by 2D Adaptive rest machining - the rest pass plunges only where the previous operations proved the cutter clear";
+pub const REST_ADAPTIVE_RAMP_ENTRY_NOTE: &str =
+    "entry: Ramp entry is ignored by 2D Adaptive rest machining - the rest pass plunges only where the previous operations proved the cutter clear";
 
 /// #3696: 2D Adaptive rest machining plunges only into space the prior
 /// stock proves clear, so a selected Arc entry is ignored.
-pub const REST_ADAPTIVE_ARC_ENTRY_NOTE: &str = "entry: Arc entry is ignored by 2D Adaptive rest machining - the rest pass plunges only where the previous operations proved the cutter clear";
+pub const REST_ADAPTIVE_ARC_ENTRY_NOTE: &str =
+    "entry: Arc entry is ignored by 2D Adaptive rest machining - the rest pass plunges only where the previous operations proved the cutter clear";
 
 /// The path note when 2D Adaptive rest machining ignores the selected
 /// entry (`Helix`, `Ramp` or `Arc`). `None` for `Plunge`.
@@ -281,11 +243,7 @@ pub fn adaptive_rest_entry_note(entry: Entry3D) -> Option<&'static str> {
 /// #1446 / #3355 / #3696: the 2D Adaptive rest pass keeps its own order
 /// and plunges only into proved-clear space; name ignored options rather
 /// than dropping them silently.
-pub(super) fn say_adaptive_rest_ignored(
-    path: &mut Toolpath,
-    pass_start: PassStart,
-    entry: Entry3D,
-) {
+pub(super) fn say_adaptive_rest_ignored(path: &mut Toolpath, pass_start: PassStart, entry: Entry3D) {
     let mut notes = Vec::new();
     if pass_start != PassStart::Auto {
         notes.push(PASS_START_REST_NOTE.to_owned());

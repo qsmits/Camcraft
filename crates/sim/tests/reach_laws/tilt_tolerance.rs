@@ -14,8 +14,8 @@
 //! Gate map (#938): covers camcraft_sim::verify (upright, reach).
 
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
-use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geo2d::{Loop, Point2, Region};
+use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::geometry::Point3;
 use camcraft_sim::verify::{Mode, ToolGeom, VerifyContext, Warning, bands_vs_fixtures, verify};
 
@@ -43,11 +43,7 @@ fn mv(kind: MoveKind, from: Point3, to: Point3, axis: Option<[f64; 3]>) -> Move 
         kind,
         from,
         to,
-        feed: if kind == MoveKind::Rapid {
-            None
-        } else {
-            Some(500.0)
-        },
+        feed: if kind == MoveKind::Rapid { None } else { Some(500.0) },
         arc: None,
         axis,
     }
@@ -57,31 +53,10 @@ fn mv(kind: MoveKind, from: Point3, to: Point3, axis: Option<[f64; 3]>) -> Move 
 /// every move held at `axis`.
 fn program(axis: Option<[f64; 3]>) -> Toolpath {
     let moves = vec![
-        mv(
-            MoveKind::Plunge,
-            Point3::new(0.0, 0.0, 5.0),
-            Point3::new(0.0, 0.0, -25.0),
-            axis,
-        ),
-        mv(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, -25.0),
-            Point3::new(2.0, 0.0, -25.0),
-            axis,
-        ),
+        mv(MoveKind::Plunge, Point3::new(0.0, 0.0, 5.0), Point3::new(0.0, 0.0, -25.0), axis),
+        mv(MoveKind::Feed, Point3::new(0.0, 0.0, -25.0), Point3::new(2.0, 0.0, -25.0), axis),
     ];
-    Toolpath {
-        moves,
-        cycles: Vec::new(),
-        notes: Vec::new(),
-        comps: Vec::new(),
-        threads: Vec::new(),
-        probes: Vec::new(),
-        breaks: Vec::new(),
-        plasma: None,
-        skipped: 0,
-        lost: Vec::new(),
-    }
+    Toolpath { moves, cycles: Vec::new(), notes: Vec::new(), comps: Vec::new(), threads: Vec::new(), probes: Vec::new(), breaks: Vec::new(), plasma: None, skipped: 0, lost: Vec::new() }
 }
 
 /// Upright, the holder's bottom stands 5 mm above the stock top (Z 0):
@@ -138,20 +113,7 @@ fn just_tilted() -> Option<[f64; 3]> {
 }
 
 fn hits_at_both_moves() -> Vec<Warning> {
-    vec![
-        Warning::ShankHit {
-            at: 0,
-            part: false,
-            point: None,
-            short_mm: 0.0,
-        },
-        Warning::ShankHit {
-            at: 1,
-            part: false,
-            point: None,
-            short_mm: 0.0,
-        },
-    ]
+    vec![Warning::ShankHit { at: 0, part: false, point: None, short_mm: 0.0 }, Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }]
 }
 
 /// The feed's 2 mm step: the r 3 shank, no wider than the cutter,
@@ -159,29 +121,16 @@ fn hits_at_both_moves() -> Vec<Warning> {
 /// never cut - law (c4)'s word (#5448), stock only. The wide holder
 /// stands clear above the stock: no word of law (c).
 fn shank_in_stock_on_the_step() -> Vec<Warning> {
-    vec![Warning::ShankHit {
-        at: 1,
-        part: false,
-        point: None,
-        short_mm: 0.0,
-    }]
+    vec![Warning::ShankHit { at: 1, part: false, point: None, short_mm: 0.0 }]
 }
 
 #[test]
 fn a_wide_holder_reads_the_same_upright_and_at_a_rounding_error_of_tilt() {
     let tool = wide_holder();
     let none = judge(&program(None), &tool);
-    assert_eq!(
-        none,
-        shank_in_stock_on_the_step(),
-        "upright, the holder stands above the stock: {none:?}"
-    );
+    assert_eq!(none, shank_in_stock_on_the_step(), "upright, the holder stands above the stock: {none:?}");
     assert_eq!(judge(&program(Some([0.0, 0.0, 1.0])), &tool), none);
-    assert_eq!(
-        judge(&program(noise()), &tool),
-        none,
-        "1e-10 degrees is upright steel"
-    );
+    assert_eq!(judge(&program(noise()), &tool), none, "1e-10 degrees is upright steel");
 }
 
 /// Just above the tolerance the tilted reading is taken - and since
@@ -195,19 +144,9 @@ fn a_wide_holder_reads_the_same_upright_and_at_a_rounding_error_of_tilt() {
 #[test]
 fn a_tilt_just_above_the_tolerance_reads_like_upright_and_a_real_dip_convicts() {
     let tool = wide_holder();
-    assert_eq!(
-        judge(&program(just_tilted()), &tool),
-        shank_in_stock_on_the_step(),
-        "no cliff at the tolerance"
-    );
-    assert_eq!(
-        judge(&program(Some(tilt(0.001f64.to_radians()))), &tool),
-        shank_in_stock_on_the_step()
-    );
-    assert_eq!(
-        judge(&program(Some(tilt(20f64.to_radians()))), &tool),
-        hits_at_both_moves()
-    );
+    assert_eq!(judge(&program(just_tilted()), &tool), shank_in_stock_on_the_step(), "no cliff at the tolerance");
+    assert_eq!(judge(&program(Some(tilt(0.001f64.to_radians()))), &tool), shank_in_stock_on_the_step());
+    assert_eq!(judge(&program(Some(tilt(20f64.to_radians()))), &tool), hits_at_both_moves());
 }
 
 /// A shank wider than the cutter in a tight pocket convicts upright;
@@ -235,10 +174,7 @@ fn a_leaning_shank_and_holder_report_one_shank_hit_per_move() {
     assert_eq!(w, hits_at_both_moves());
     // Just above the tolerance the shank group alone convicts, exactly
     // as upright: the same single report.
-    assert_eq!(
-        judge_in(&program(just_tilted()), &tool, &tight),
-        hits_at_both_moves()
-    );
+    assert_eq!(judge_in(&program(just_tilted()), &tool, &tight), hits_at_both_moves());
 }
 
 /// The fixture band law (c2) branches on the same tolerance: a clamp
@@ -247,35 +183,15 @@ fn a_leaning_shank_and_holder_report_one_shank_hit_per_move() {
 /// (3 deg; the clamp is struck from about 2.1 deg on).
 #[test]
 fn the_fixture_band_law_reads_noise_as_upright_and_a_real_tilt_as_tilted() {
-    let clamp = [FixtureBox {
-        min: Point3::new(6.0, -8.0, -10.0),
-        max: Point3::new(14.0, 8.0, 29.5),
-    }];
+    let clamp = [FixtureBox { min: Point3::new(6.0, -8.0, -10.0), max: Point3::new(14.0, 8.0, 29.5) }];
     let feed = |axis| {
-        let m = mv(
-            MoveKind::Feed,
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(2.0, 0.0, 0.0),
-            axis,
-        );
+        let m = mv(MoveKind::Feed, Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0), axis);
         Toolpath::new(vec![m])
     };
     let tool = wide_holder();
     let up = bands_vs_fixtures(&feed(None), &tool, &clamp, None, 0.01);
-    assert!(
-        up.is_empty(),
-        "upright, the holder clears the clamp: {up:?}"
-    );
-    assert_eq!(
-        bands_vs_fixtures(&feed(noise()), &tool, &clamp, None, 0.01),
-        up
-    );
-    let lean = bands_vs_fixtures(
-        &feed(Some(tilt(3f64.to_radians()))),
-        &tool,
-        &clamp,
-        None,
-        0.01,
-    );
+    assert!(up.is_empty(), "upright, the holder clears the clamp: {up:?}");
+    assert_eq!(bands_vs_fixtures(&feed(noise()), &tool, &clamp, None, 0.01), up);
+    let lean = bands_vs_fixtures(&feed(Some(tilt(3f64.to_radians()))), &tool, &clamp, None, 0.01);
     assert!(!lean.is_empty(), "a real tilt keeps the enclosing reading");
 }

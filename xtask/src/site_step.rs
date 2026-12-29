@@ -67,13 +67,7 @@ pub fn step(missing: Missing) -> Step {
 /// True when `path` (`/`-separated, relative to the root) is an input of the site tests.
 pub fn is_input(path: &str) -> bool {
     let p = path.replace('\\', "/");
-    INPUTS.iter().any(|i| {
-        if i.ends_with('/') {
-            p.starts_with(i)
-        } else {
-            p == *i
-        }
-    })
+    INPUTS.iter().any(|i| if i.ends_with('/') { p.starts_with(i) } else { p == *i })
 }
 
 /// The first changed file that is a site test input.
@@ -84,8 +78,7 @@ pub fn touched(changed: &[String]) -> Option<&String> {
 #[cfg(test)]
 /// The repository paths that a site test names as string literals (`"crates/..."`, `"assets/..."`, ...).
 pub fn literal_paths(text: &str) -> Result<Vec<String>, String> {
-    let lit =
-        crate::scan::re(r#""((?:site|assets|examples|crates|docs|scripts|xtask)/[^"\s{}]*)""#)?;
+    let lit = crate::scan::re(r#""((?:site|assets|examples|crates|docs|scripts|xtask)/[^"\s{}]*)""#)?;
     Ok(lit.captures_iter(text).map(|c| c[1].to_string()).collect())
 }
 
@@ -98,28 +91,17 @@ pub struct Tools {
 }
 
 fn version(cmd: &str) -> Option<String> {
-    let out = Command::new(cmd)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()
-        .ok()?;
+    let out = Command::new(cmd).arg("--version").stdin(Stdio::null()).output().ok()?;
     out.status.success().then(|| {
-        let t = String::from_utf8_lossy(&out.stdout).to_string()
-            + &String::from_utf8_lossy(&out.stderr);
+        let t = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
         t.trim().to_string()
     })
 }
 
 pub fn find_tools() -> Tools {
-    let zola = std::env::var("ZOLA")
-        .ok()
-        .filter(|z| !z.is_empty())
-        .unwrap_or_else(|| "zola".into());
+    let zola = std::env::var("ZOLA").ok().filter(|z| !z.is_empty()).unwrap_or_else(|| "zola".into());
     Tools {
-        python: ["python3", "python"]
-            .into_iter()
-            .find(|p| version(p).is_some_and(|v| v.contains("Python 3")))
-            .map(String::from),
+        python: ["python3", "python"].into_iter().find(|p| version(p).is_some_and(|v| v.contains("Python 3"))).map(String::from),
         zola: version(&zola).map(|v| (zola, v)),
         node: version("node").map(|_| "node".to_string()),
     }
@@ -144,91 +126,38 @@ pub fn missing(t: &Tools) -> Vec<String> {
 
 /// The note and the verdict of a step whose tools are `gone` (not empty): `(ok, note)`.
 pub fn verdict(gone: &[String], mode: Missing) -> (bool, String) {
-    let names: Vec<&str> = gone
-        .iter()
-        .map(|g| g.split(' ').next().unwrap_or(g))
-        .collect();
+    let names: Vec<&str> = gone.iter().map(|g| g.split(' ').next().unwrap_or(g)).collect();
     match mode {
-        Missing::Skip => (
-            true,
-            format!(
-                "{SKIPPED}{}) - not a pass; install: {}",
-                names.join(", "),
-                gone.join("; ")
-            ),
-        ),
-        Missing::Fail => (
-            false,
-            format!(
-                "tool missing: {} - the release tier needs it; install: {}",
-                names.join(", "),
-                gone.join("; ")
-            ),
-        ),
+        Missing::Skip => (true, format!("{SKIPPED}{}) - not a pass; install: {}", names.join(", "), gone.join("; "))),
+        Missing::Fail => (false, format!("tool missing: {} - the release tier needs it; install: {}", names.join(", "), gone.join("; "))),
     }
 }
 
 /// A note when the found zola is not the pinned one.
 pub fn zola_note(v: &str) -> Option<String> {
-    (!v.contains(ZOLA_VERSION))
-        .then(|| format!("note: {v}, build-site.yml pins zola {ZOLA_VERSION}"))
+    (!v.contains(ZOLA_VERSION)).then(|| format!("note: {v}, build-site.yml pins zola {ZOLA_VERSION}"))
 }
 
 /// The lines that the gate prints under the step's number: the command, and the missing-tool rule of
 /// the tier with the tools that are missing on this host now.
-pub fn describe(
-    cwd: &str,
-    python: &str,
-    zola: &str,
-    mode: Missing,
-    gone: &[String],
-) -> Vec<String> {
-    let rule = match mode {
-        Missing::Skip => "SKIP row",
-        Missing::Fail => "FAIL row",
-    };
-    let found = if gone.is_empty() {
-        "all tools found".to_string()
-    } else {
-        format!("missing now: {}", gone.join("; "))
-    };
+pub fn describe(cwd: &str, python: &str, zola: &str, mode: Missing, gone: &[String]) -> Vec<String> {
+    let rule = match mode { Missing::Skip => "SKIP row", Missing::Fail => "FAIL row" };
+    let found = if gone.is_empty() { "all tools found".to_string() } else { format!("missing now: {}", gone.join("; ")) };
     vec![
-        format!(
-            "     (cwd {cwd}) {python} -m unittest discover -s site/tests (ZOLA={zola}, PYTHONUTF8=1; node on PATH)"
-        ),
+        format!("     (cwd {cwd}) {python} -m unittest discover -s site/tests (ZOLA={zola}, PYTHONUTF8=1; node on PATH)"),
         format!("     (not cargo; a missing tool gives a {rule}; {found})"),
     ]
 }
 
 /// Runs the site step `s` (number `n`) with its output in its own log under `log_dir`.
-pub(crate) fn execute(
-    root: &Path,
-    log_dir: &Path,
-    dry: bool,
-    n: usize,
-    s: &Step,
-    mode: Missing,
-) -> Result<Done, String> {
-    let done = |ok: bool, secs: u64, note: String| Done {
-        name: s.name.clone(),
-        ok,
-        stall: false,
-        secs,
-        note,
-        built: None,
-    };
+pub(crate) fn execute(root: &Path, log_dir: &Path, dry: bool, n: usize, s: &Step, mode: Missing) -> Result<Done, String> {
+    let done = |ok: bool, secs: u64, note: String| Done { name: s.name.clone(), ok, stall: false, secs, note, built: None };
     let tools = find_tools();
     let python = tools.python.clone().unwrap_or_else(|| "python3".into());
-    let zola = tools
-        .zola
-        .clone()
-        .map(|z| z.0)
-        .unwrap_or_else(|| "zola".into());
+    let zola = tools.zola.clone().map(|z| z.0).unwrap_or_else(|| "zola".into());
     let gone = missing(&tools);
     println!("[{n:02}] {}", s.name);
-    describe(&leaf(root), &python, &zola, mode, &gone)
-        .iter()
-        .for_each(|l| println!("{l}"));
+    describe(&leaf(root), &python, &zola, mode, &gone).iter().for_each(|l| println!("{l}"));
     if dry {
         return Ok(done(true, 0, "dry run".into()));
     }
@@ -253,15 +182,14 @@ pub(crate) fn execute(
         .stderr(file.try_clone().map_err(io)?)
         .spawn();
     let limit = crate::watchdog::limit_for(&[], crate::watchdog::from_env().0);
-    let (code, stall) =
-        match child.and_then(|mut c| crate::watchdog::wait(&mut c, &file, &|| 0, limit)) {
-            Ok(crate::watchdog::End::Stalled) => (-1, true),
-            Ok(crate::watchdog::End::Exited(st)) => (crate::exit_status::read(st).0, false),
-            Err(e) => {
-                writeln!(file, "error: could not start {python}: {e}").map_err(io)?;
-                (-1, false)
-            }
-        };
+    let (code, stall) = match child.and_then(|mut c| crate::watchdog::wait(&mut c, &file, &|| 0, limit)) {
+        Ok(crate::watchdog::End::Stalled) => (-1, true),
+        Ok(crate::watchdog::End::Exited(st)) => (crate::exit_status::read(st).0, false),
+        Err(e) => {
+            writeln!(file, "error: could not start {python}: {e}").map_err(io)?;
+            (-1, false)
+        }
+    };
     let secs = t0.elapsed().as_secs();
     let text = std::fs::read_to_string(&log).unwrap_or_default();
     let mut note = result_line(&text);
@@ -270,50 +198,28 @@ pub(crate) fn execute(
     }
     let ok = code == 0 && !stall;
     println!("     {} in {secs}s {note}", crate::exec::row(ok, stall));
-    Ok(Done {
-        name: s.name.clone(),
-        ok,
-        stall,
-        secs,
-        note,
-        built: None,
-    })
+    Ok(Done { name: s.name.clone(), ok, stall, secs, note, built: None })
 }
 
 /// The unittest count and verdict lines (`Ran 112 tests ...`, `OK` / `FAILED (failures=..)`), and the
 /// first failing test ids.
 pub fn result_line(text: &str) -> String {
-    let ran = text
-        .lines()
-        .find(|l| l.starts_with("Ran "))
-        .unwrap_or("no unittest summary");
-    let end = text
-        .lines()
-        .rev()
-        .find(|l| l.starts_with("OK") || l.starts_with("FAILED"))
-        .unwrap_or("");
+    let ran = text.lines().find(|l| l.starts_with("Ran ")).unwrap_or("no unittest summary");
+    let end = text.lines().rev().find(|l| l.starts_with("OK") || l.starts_with("FAILED")).unwrap_or("");
     let bad: Vec<&str> = text
         .lines()
-        .filter_map(|l| {
-            l.strip_prefix("FAIL: ")
-                .or_else(|| l.strip_prefix("ERROR: "))
-        })
+        .filter_map(|l| l.strip_prefix("FAIL: ").or_else(|| l.strip_prefix("ERROR: ")))
         .filter_map(|l| l.split(' ').next())
         .collect();
     let mut note = format!("{ran}, {end}").trim_end_matches(", ").to_string();
     if !bad.is_empty() {
         let mut uniq = bad.clone();
         uniq.dedup();
-        note.push_str(&format!(
-            " [tests: {}]",
-            uniq.into_iter().take(8).collect::<Vec<_>>().join(", ")
-        ));
+        note.push_str(&format!(" [tests: {}]", uniq.into_iter().take(8).collect::<Vec<_>>().join(", ")));
     }
     note
 }
 
 fn leaf(d: &Path) -> String {
-    d.file_name()
-        .map(|x| x.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    d.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default()
 }

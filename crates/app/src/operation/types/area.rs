@@ -171,8 +171,7 @@ impl AreaControls {
     /// area ignores `outer_offset`.
     #[must_use]
     pub fn grows_selection(&self) -> Option<(f64, CornerStyle)> {
-        (self.offset_alone() && self.offset.is_finite() && self.offset > 0.0)
-            .then_some((self.offset, self.corner))
+        (self.offset_alone() && self.offset.is_finite() && self.offset > 0.0).then_some((self.offset, self.corner))
     }
 
     /// #5998: the distance (mm, positive) and corner style by which a
@@ -180,16 +179,12 @@ impl AreaControls {
     /// same rule as `grows_selection`; None otherwise.
     #[must_use]
     pub fn shrinks_selection(&self) -> Option<(f64, CornerStyle)> {
-        (self.offset_alone() && self.offset.is_finite() && self.offset < 0.0)
-            .then_some((-self.offset, self.corner))
+        (self.offset_alone() && self.offset.is_finite() && self.offset < 0.0).then_some((-self.offset, self.corner))
     }
 
     /// No region control but the offset (and its corner style) is set.
     fn offset_alone(&self) -> bool {
-        self.containment.is_none()
-            && self.extension == 0.0
-            && self.extra.is_empty()
-            && self.open.is_none()
+        self.containment.is_none() && self.extension == 0.0 && self.extra.is_empty() && self.open.is_none()
     }
 
     /// Any extra boundary is a Limit (2D Contour only).
@@ -231,10 +226,7 @@ impl AreaControls {
                 BoundaryShape::Picks(p) => !p.is_empty(),
                 BoundaryShape::Stock | BoundaryShape::Silhouette => true,
             })
-            && self
-                .open
-                .as_ref()
-                .is_none_or(|o| !o.picks.is_empty() && o.side.is_material_side())
+            && self.open.as_ref().is_none_or(|o| !o.picks.is_empty() && o.side.is_material_side())
     }
 
     /// Every pick the controls reference (boundaries, open chain, and Do not touch),

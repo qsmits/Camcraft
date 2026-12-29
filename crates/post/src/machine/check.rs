@@ -29,14 +29,8 @@ fn outside_spindle_range(machine: &Machine, rpm: f64) -> Vec<(&'static str, f64)
     if rpm.is_nan() || rpm <= 0.0 {
         return Vec::new();
     }
-    let above = machine
-        .spindle_max
-        .filter(|hi| rpm > *hi)
-        .map(|hi| ("above", hi));
-    let below = machine
-        .spindle_min
-        .filter(|lo| rpm < *lo)
-        .map(|lo| ("below", lo));
+    let above = machine.spindle_max.filter(|hi| rpm > *hi).map(|hi| ("above", hi));
+    let below = machine.spindle_min.filter(|lo| rpm < *lo).map(|lo| ("below", lo));
     above.into_iter().chain(below).collect()
 }
 
@@ -128,9 +122,7 @@ impl MachineCheck {
         for (side, limit) in outside_spindle_range(machine, rpm) {
             say(
                 self,
-                format!(
-                    "{name}: tool {tool_name} runs {rpm:.0} rpm, {side} the machine's {limit:.0}{fix}"
-                ),
+                format!("{name}: tool {tool_name} runs {rpm:.0} rpm, {side} the machine's {limit:.0}{fix}"),
             );
         }
     }

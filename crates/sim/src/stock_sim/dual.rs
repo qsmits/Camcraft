@@ -33,8 +33,8 @@ use std::collections::HashMap;
 
 use crate::geometry::{Point3, Triangle};
 
-use super::hermite::{self, EdgeKey, Hermite, inside};
-use super::iso::{CORNER, Grid};
+use super::hermite::{self, inside, EdgeKey, Hermite};
+use super::iso::{Grid, CORNER};
 use super::qef;
 
 type V3 = [f64; 3];
@@ -71,17 +71,13 @@ fn block_planes(data: &HashMap<EdgeKey, Hermite>, c: [usize; 3], facing: V3) -> 
         for dj in 0..4usize {
             for di in 0..4usize {
                 let d = [di, dj, dk];
-                let (Some(x), Some(y), Some(z)) = (
-                    (c[0] + di).checked_sub(1),
-                    (c[1] + dj).checked_sub(1),
-                    (c[2] + dk).checked_sub(1),
-                ) else {
+                let (Some(x), Some(y), Some(z)) =
+                    ((c[0] + di).checked_sub(1), (c[1] + dj).checked_sub(1), (c[2] + dk).checked_sub(1))
+                else {
                     continue;
                 };
                 for k in (0..3).filter(|&k| d[k] < 3) {
-                    let Some(h) = data.get(&([x, y, z], k)).filter(|h| h.tight) else {
-                        continue;
-                    };
+                    let Some(h) = data.get(&([x, y, z], k)).filter(|h| h.tight) else { continue };
                     let Some(n) = h.n else { continue };
                     if n.iter().zip(facing).map(|(a, b)| a * b).sum::<f64>() > 0.0 {
                         planes.push((h.p, n));
@@ -107,18 +103,18 @@ fn cell_vertex(g: &Grid, data: &HashMap<EdgeKey, Hermite>, c: [usize; 3]) -> Opt
         return None;
     }
     let m = own.len() as f64;
-    let mass = own.iter().fold([0.0; 3], |s, h| {
-        [s[0] + h.p[0] / m, s[1] + h.p[1] / m, s[2] + h.p[2] / m]
-    });
+    let mass = own.iter().fold([0.0; 3], |s, h| [s[0] + h.p[0] / m, s[1] + h.p[1] / m, s[2] + h.p[2] / m]);
     let all: Vec<(V3, V3)> = own.iter().filter_map(|h| h.n.map(|n| (h.p, n))).collect();
     let planes = if own.iter().all(|h| h.tight) {
         all
     } else {
-        let facing = all.iter().fold([0.0; 3], |s, (_, n)| {
-            [s[0] + n[0], s[1] + n[1], s[2] + n[2]]
-        });
+        let facing = all.iter().fold([0.0; 3], |s, (_, n)| [s[0] + n[0], s[1] + n[1], s[2] + n[2]]);
         let borrowed = block_planes(data, c, facing);
-        if borrowed.is_empty() { all } else { borrowed }
+        if borrowed.is_empty() {
+            all
+        } else {
+            borrowed
+        }
     };
     let (lo, hi) = (v3(g.at(c)), v3(g.at(offset(c, [1, 1, 1]))));
     let x = qef::solve(&planes, mass, lo, hi);
@@ -134,10 +130,7 @@ pub(crate) fn contour(g: &Grid) -> Vec<Triangle> {
         for j in 0..g.n[1] {
             for i in 0..g.n[0] {
                 let c = [i, j, k];
-                let ins = CORNER
-                    .iter()
-                    .filter(|o| inside(g.val(offset(c, **o))))
-                    .count();
+                let ins = CORNER.iter().filter(|o| inside(g.val(offset(c, **o)))).count();
                 if ins == 0 || ins == 8 {
                     continue;
                 }
@@ -162,13 +155,7 @@ pub(crate) fn contour(g: &Grid) -> Vec<Triangle> {
 
 /// The quad of the lattice edge from sample `s` along axis `a`, if it
 /// changes sign and all four cells around it carry a vertex.
-fn quad(
-    g: &Grid,
-    verts: &HashMap<[usize; 3], Point3>,
-    s: [usize; 3],
-    a: usize,
-    out: &mut Vec<Triangle>,
-) {
+fn quad(g: &Grid, verts: &HashMap<[usize; 3], Point3>, s: [usize; 3], a: usize, out: &mut Vec<Triangle>) {
     if s[a] >= g.n[a] {
         return;
     }
@@ -213,12 +200,7 @@ mod tests {
     use super::*;
 
     fn grid(n: usize, f: impl Fn(Point3) -> f64) -> Grid {
-        let mut g = Grid {
-            lo: Point3::ZERO,
-            step: 1.0,
-            n: [n; 3],
-            d: Vec::new(),
-        };
+        let mut g = Grid { lo: Point3::ZERO, step: 1.0, n: [n; 3], d: Vec::new() };
         for k in 0..=n {
             for j in 0..=n {
                 for i in 0..=n {
@@ -234,28 +216,14 @@ mod tests {
     fn an_all_air_or_all_material_lattice_is_empty() {
         assert!(contour(&grid(3, |_| 1.0)).is_empty());
         assert!(contour(&grid(3, |_| -1.0)).is_empty());
-        assert!(
-            contour(&Grid {
-                lo: Point3::ZERO,
-                step: 1.0,
-                n: [0; 3],
-                d: vec![-1.0]
-            })
-            .is_empty()
-        );
+        assert!(contour(&Grid { lo: Point3::ZERO, step: 1.0, n: [0; 3], d: vec![-1.0] }).is_empty());
     }
 
     #[test]
     fn a_single_material_sample_closes_around_itself() {
         // One inside sample in a 2-cell lattice: its six lattice edges
         // give six quads around it - a closed shell, wound outward.
-        let g = grid(2, |p| {
-            if p == Point3::new(1.0, 1.0, 1.0) {
-                -0.5
-            } else {
-                0.5
-            }
-        });
+        let g = grid(2, |p| if p == Point3::new(1.0, 1.0, 1.0) { -0.5 } else { 0.5 });
         let tris = contour(&g);
         assert!(!tris.is_empty());
         assert_eq!(super::super::iso::open_edges(&tris), 0);

@@ -274,11 +274,7 @@ pub(super) fn plane_basis(n: Point3) -> (Point3, Point3) {
 /// span the operator's six unknowns (a line of facets, a flat
 /// patch's rank-deficient dust).
 fn solve6(m: &mut [[f64; 6]; 6], rhs: &mut [f64; 6]) -> Option<[f64; 6]> {
-    let scale = m
-        .iter()
-        .enumerate()
-        .map(|(i, r)| r[i].abs())
-        .fold(0.0f64, f64::max);
+    let scale = m.iter().enumerate().map(|(i, r)| r[i].abs()).fold(0.0f64, f64::max);
     if !scale.is_finite() || scale <= 0.0 {
         return None;
     }

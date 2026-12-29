@@ -11,51 +11,21 @@ fn workflow() -> String {
 
 /// The text of one job: from its key up to the next job key.
 fn job(wf: &str, name: &str) -> String {
-    let body = wf
-        .split_once(&format!("\n  {name}:\n"))
-        .unwrap_or_else(|| panic!("the workflow has a {name} job"))
-        .1;
-    body.lines()
-        .take_while(|l| l.is_empty() || l.starts_with("    "))
-        .collect::<Vec<_>>()
-        .join("\n")
+    let body = wf.split_once(&format!("\n  {name}:\n")).unwrap_or_else(|| panic!("the workflow has a {name} job")).1;
+    body.lines().take_while(|l| l.is_empty() || l.starts_with("    ")).collect::<Vec<_>>().join("\n")
 }
 
 #[test]
 fn each_lane_runs_its_share_of_the_batch_tier_on_the_same_commit() {
     let gate = job(&workflow(), "gate");
-    assert!(
-        gate.contains("      fail-fast: false"),
-        "a red lane does not cancel the others:\n{gate}"
-    );
-    assert!(
-        gate.contains("        lane: ["),
-        "the gate job is a lane matrix:\n{gate}"
-    );
-    assert!(
-        gate.contains("lane=\"${{ matrix.lane }}/${{ strategy.job-total }}\""),
-        "the lane count is the matrix size:\n{gate}"
-    );
-    assert!(
-        gate.contains("cargo xtask gate batch --lane \"$lane\""),
-        "each lane runs the batch tier with --lane:\n{gate}"
-    );
-    assert!(
-        gate.contains("ref: ${{ inputs.ref || github.sha }}"),
-        "each lane checks out the commit of the run:\n{gate}"
-    );
-    assert!(
-        gate.contains("git rev-parse HEAD > lane-head.txt"),
-        "each lane records its head:\n{gate}"
-    );
-    assert!(
-        gate.contains("lanes: ${{ strategy.job-total }}"),
-        "the verdict learns the lane count:\n{gate}"
-    );
-    assert!(
-        gate.contains("name: gate-logs-post-merge-${{ github.run_id }}-lane-${{ matrix.lane }}"),
-        "one artifact per lane:\n{gate}"
-    );
+    assert!(gate.contains("      fail-fast: false"), "a red lane does not cancel the others:\n{gate}");
+    assert!(gate.contains("        lane: ["), "the gate job is a lane matrix:\n{gate}");
+    assert!(gate.contains("lane=\"${{ matrix.lane }}/${{ strategy.job-total }}\""), "the lane count is the matrix size:\n{gate}");
+    assert!(gate.contains("cargo xtask gate batch --lane \"$lane\""), "each lane runs the batch tier with --lane:\n{gate}");
+    assert!(gate.contains("ref: ${{ inputs.ref || github.sha }}"), "each lane checks out the commit of the run:\n{gate}");
+    assert!(gate.contains("git rev-parse HEAD > lane-head.txt"), "each lane records its head:\n{gate}");
+    assert!(gate.contains("lanes: ${{ strategy.job-total }}"), "the verdict learns the lane count:\n{gate}");
+    assert!(gate.contains("name: gate-logs-post-merge-${{ github.run_id }}-lane-${{ matrix.lane }}"), "one artifact per lane:\n{gate}");
 }
 
 #[test]
@@ -63,33 +33,14 @@ fn the_run_is_green_only_when_the_verdict_of_all_lanes_is_green() {
     let wf = workflow();
     let verdict = job(&wf, "verdict");
     assert!(verdict.contains("    needs: gate"), "{verdict}");
-    assert!(
-        verdict.contains("pattern: gate-logs-post-merge-${{ github.run_id }}-lane-*"),
-        "{verdict}"
-    );
-    assert!(
-        verdict.contains("cargo xtask gate-verdict lanes"),
-        "{verdict}"
-    );
-    assert!(
-        verdict.contains("bash .github/scripts/post-merge-lanes.sh"),
-        "{verdict}"
-    );
-    assert!(
-        verdict.contains("[ \"$v\" -eq 0 ] && [ \"$j\" -eq 0 ]"),
-        "a red verdict or a join fault fails the job:\n{verdict}"
-    );
+    assert!(verdict.contains("pattern: gate-logs-post-merge-${{ github.run_id }}-lane-*"), "{verdict}");
+    assert!(verdict.contains("cargo xtask gate-verdict lanes"), "{verdict}");
+    assert!(verdict.contains("bash .github/scripts/post-merge-lanes.sh"), "{verdict}");
+    assert!(verdict.contains("[ \"$v\" -eq 0 ] && [ \"$j\" -eq 0 ]"), "a red verdict or a join fault fails the job:\n{verdict}");
     // The report reads the joined output under the name the one-job gate used.
-    assert!(
-        verdict
-            .contains("name: gate-logs-post-merge-${{ github.run_id }}-${{ github.run_attempt }}"),
-        "{verdict}"
-    );
+    assert!(verdict.contains("name: gate-logs-post-merge-${{ github.run_id }}-${{ github.run_attempt }}"), "{verdict}");
     let report = job(&wf, "report");
-    assert!(
-        report.contains("    needs: [gate, verdict, wasm]"),
-        "{report}"
-    );
+    assert!(report.contains("    needs: [gate, verdict, wasm]"), "{report}");
     assert!(
         report.contains("STATUS: ${{ needs.gate.result == 'success' && needs.verdict.result == 'success' && needs.wasm.result == 'success' && 'success' || 'failure' }}"),
         "green only when each lane, the verdict and the wasm job succeed; a skipped wasm job is not green:\n{report}"
@@ -105,8 +56,7 @@ fn the_run_is_green_only_when_the_verdict_of_all_lanes_is_green() {
 mod script {
     use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
 
-    const FAKE_GH: &str =
-        "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$FAKE_DIR/log\"\nexit 0\n";
+    const FAKE_GH: &str = "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$FAKE_DIR/log\"\nexit 0\n";
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
     fn scripts() -> PathBuf {
@@ -115,9 +65,7 @@ mod script {
 
     /// A lane artifact directory `<dir>/lanes/gate-logs-post-merge-1-lane-<k>`.
     fn lane(dir: &std::path::Path, k: usize, runner: &str, head: &str, output: &str) {
-        let d = dir
-            .join("lanes")
-            .join(format!("gate-logs-post-merge-1-lane-{k}"));
+        let d = dir.join("lanes").join(format!("gate-logs-post-merge-1-lane-{k}"));
         fs::create_dir_all(&d).expect("lane dir");
         fs::write(d.join("gate-output.txt"), output).expect("output");
         fs::write(d.join("lane-runner.txt"), format!("{runner}\n")).expect("runner");
@@ -153,11 +101,7 @@ mod script {
             .env("OUTPUT", &joined)
             .output()
             .expect("run the report");
-        assert!(
-            out.status.success(),
-            "report exit 0: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        assert!(out.status.success(), "report exit 0: {}", String::from_utf8_lossy(&out.stderr));
         (
             join.status.code().unwrap_or(-1),
             fs::read_to_string(&joined).unwrap_or_default(),
@@ -167,10 +111,7 @@ mod script {
     }
 
     fn fresh(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "camcraft-post-merge-lanes-{name}-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("camcraft-post-merge-lanes-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("dir");
         dir
@@ -182,28 +123,16 @@ mod script {
     fn a_red_lane_names_its_lane_runner_and_step_in_the_issue() {
         let dir = fresh("red");
         lane(&dir, 1, "r1", SHA, GREEN);
-        lane(
-            &dir,
-            2,
-            "r2",
-            SHA,
-            "[05] app suites: red\n     FAIL in 3s failed: tests/red.rs\n== gate summary (batch) - logs in gate-logs/y\n  FAIL     3s  app suites: red  failed: tests/red.rs\n",
-        );
+        lane(&dir, 2, "r2", SHA, "[05] app suites: red\n     FAIL in 3s failed: tests/red.rs\n== gate summary (batch) - logs in gate-logs/y\n  FAIL     3s  app suites: red  failed: tests/red.rs\n");
         lane(&dir, 3, "r3", SHA, GREEN);
         let (code, joined, out, log) = join_and_report(&dir);
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(code, 0, "same head: the join is clean:\n{joined}");
         // One summary header: the progress lines of later lanes are not summary rows.
         assert_eq!(joined.matches("== gate summary").count(), 1, "{joined}");
-        assert!(
-            joined.contains("  FAIL     3s  lane 2/3 (r2): app suites: red  failed: tests/red.rs"),
-            "{joined}"
-        );
+        assert!(joined.contains("  FAIL     3s  lane 2/3 (r2): app suites: red  failed: tests/red.rs"), "{joined}");
         assert!(!out.contains("runner stall"), "{out}");
-        assert!(
-            log.contains("issue create") && log.contains("lane 2/3 (r2): app suites: red"),
-            "the issue names the lane: {log}"
-        );
+        assert!(log.contains("issue create") && log.contains("lane 2/3 (r2): app suites: red"), "the issue names the lane: {log}");
     }
 
     #[test]
@@ -211,23 +140,11 @@ mod script {
         let dir = fresh("stall");
         lane(&dir, 1, "r1", SHA, GREEN);
         lane(&dir, 2, "r2", SHA, GREEN);
-        lane(
-            &dir,
-            3,
-            "r3",
-            SHA,
-            "== gate summary (batch) - logs in gate-logs/z\n  STALL   901s  ui suites: lib  stall: no output for 15min\n",
-        );
+        lane(&dir, 3, "r3", SHA, "== gate summary (batch) - logs in gate-logs/z\n  STALL   901s  ui suites: lib  stall: no output for 15min\n");
         let (_, _, out, log) = join_and_report(&dir);
         let _ = fs::remove_dir_all(&dir);
-        assert!(
-            out.contains("runner stall: lane 3/3 (r3): ui suites: lib"),
-            "{out}"
-        );
-        assert!(
-            !log.contains("issue create") && !log.contains("issue comment"),
-            "no issue write: {log}"
-        );
+        assert!(out.contains("runner stall: lane 3/3 (r3): ui suites: lib"), "{out}");
+        assert!(!log.contains("issue create") && !log.contains("issue comment"), "no issue write: {log}");
     }
 
     #[test]
@@ -238,31 +155,19 @@ mod script {
         let (_, joined, _, log) = join_and_report(&dir);
         let _ = fs::remove_dir_all(&dir);
         assert!(joined.contains("lane 2/3: no gate output"), "{joined}");
-        assert!(
-            log.contains("issue create") && log.contains("lane 2/3: no gate output"),
-            "{log}"
-        );
+        assert!(log.contains("issue create") && log.contains("lane 2/3: no gate output"), "{log}");
     }
 
     #[test]
     fn lanes_on_different_heads_fail_the_join() {
         let dir = fresh("heads");
         lane(&dir, 1, "r1", SHA, GREEN);
-        lane(
-            &dir,
-            2,
-            "r2",
-            "fedcba9876543210fedcba9876543210fedcba98",
-            GREEN,
-        );
+        lane(&dir, 2, "r2", "fedcba9876543210fedcba9876543210fedcba98", GREEN);
         lane(&dir, 3, "r3", SHA, GREEN);
         let (code, joined, _, log) = join_and_report(&dir);
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(code, 1, "two heads are no gate of one commit:\n{joined}");
         assert!(joined.contains("lane 2/3 ran fedcba"), "{joined}");
-        assert!(
-            log.contains("lane 2/3 ran fedcba"),
-            "the issue names the lane: {log}"
-        );
+        assert!(log.contains("lane 2/3 ran fedcba"), "the issue names the lane: {log}");
     }
 }

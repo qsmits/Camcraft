@@ -47,17 +47,11 @@ impl AlignModelToZPlane {
         picks: &[GeoSel],
         lay: ModelLay,
     ) -> Result<Self, CommandError> {
-        let solved =
-            align_model_to_z(world, model, setup, picks, lay).map_err(CommandError::Invalid)?;
+        let solved = align_model_to_z(world, model, setup, picks, lay).map_err(CommandError::Invalid)?;
         // `MoveModel` validates the pose again, snapshots the previous
         // one, decides which stock follows, and runs the clash check.
         let inner = MoveModel::new(world, model, solved.pose)?;
-        Ok(Self {
-            pose: inner.target(),
-            inner,
-            setup: solved.setup,
-            target: solved.target,
-        })
+        Ok(Self { pose: inner.target(), inner, setup: solved.setup, target: solved.target })
     }
 
     /// The model's solved pose in the document frame, as it is stored.

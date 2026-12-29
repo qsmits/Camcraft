@@ -107,10 +107,7 @@ fn same_side(a: Point3, b: Point3) -> bool {
 
 fn read(tris: &[Triangle], tol: f64) -> Option<Point3> {
     // The weld leaves such a facet out, and nothing says what it closed.
-    if let Some(bad) = tris
-        .iter()
-        .find(|t| ![t.a, t.b, t.c].iter().all(|p| p.is_finite()))
-    {
+    if let Some(bad) = tris.iter().find(|t| ![t.a, t.b, t.c].iter().all(|p| p.is_finite())) {
         return Some(bad.a);
     }
     let mut facets = healed(tris, tol).facets;
@@ -125,19 +122,9 @@ fn read(tris: &[Triangle], tol: f64) -> Option<Point3> {
         corners.sort_unstable();
         let new = seen.insert(corners);
         let needle = is_needle(t, tol);
-        for (p, q, ends) in [
-            (a, b, (t.a, t.b, t.c)),
-            (b, c, (t.b, t.c, t.a)),
-            (c, a, (t.c, t.a, t.b)),
-        ] {
+        for (p, q, ends) in [(a, b, (t.a, t.b, t.c)), (b, c, (t.b, t.c, t.a)), (c, a, (t.c, t.a, t.b))] {
             let side = side_of(ends.0, ends.1, ends.2);
-            let e = edges.entry((p.min(q), p.max(q))).or_insert(Uses {
-                facets: 0,
-                all_odd: false,
-                once_odd: false,
-                side,
-                solid: false,
-            });
+            let e = edges.entry((p.min(q), p.max(q))).or_insert(Uses { facets: 0, all_odd: false, once_odd: false, side, solid: false });
             e.facets += 1;
             e.all_odd = !e.all_odd;
             e.once_odd ^= new;
@@ -150,16 +137,8 @@ fn read(tris: &[Triangle], tol: f64) -> Option<Point3> {
         let half = |i: usize| (f64::from_bits(p[i]) + f64::from_bits(q[i])) * 0.5;
         Point3::new(half(0), half(1), half(2))
     };
-    let order = |a: &Point3, b: &Point3| {
-        a.x.total_cmp(&b.x)
-            .then(a.y.total_cmp(&b.y))
-            .then(a.z.total_cmp(&b.z))
-    };
-    let gap = edges
-        .iter()
-        .filter(|(_, e)| !e.solid || (!each_counts && e.once_odd))
-        .map(|(k, _)| mid(k))
-        .min_by(order);
+    let order = |a: &Point3, b: &Point3| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)).then(a.z.total_cmp(&b.z));
+    let gap = edges.iter().filter(|(_, e)| !e.solid || (!each_counts && e.once_odd)).map(|(k, _)| mid(k)).min_by(order);
     if gap.is_some() || edges.values().all(|e| e.facets <= 2) {
         return gap;
     }

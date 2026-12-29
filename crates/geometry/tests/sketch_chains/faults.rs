@@ -37,22 +37,9 @@ fn a_whole_drawing_has_no_fault() {
 
 #[test]
 fn a_gap_is_an_open_chain_with_its_two_ends() {
-    let input = path(&[
-        (0.0, 0.0),
-        (100.0, 0.0),
-        (100.0, 80.0),
-        (0.0, 80.0),
-        (0.0, 0.05),
-    ]);
+    let input = path(&[(0.0, 0.0), (100.0, 0.0), (100.0, 80.0), (0.0, 80.0), (0.0, 0.05)]);
     let (chains, faults) = read(&input);
-    let [
-        OutlineFault::Open {
-            chain,
-            layer,
-            left_out: None,
-        },
-    ] = faults.as_slice()
-    else {
+    let [OutlineFault::Open { chain, layer, left_out: None }] = faults.as_slice() else {
         panic!("{faults:?}")
     };
     assert_eq!((*chain, layer.as_str()), (chains.open[0].id, "cut"));
@@ -62,14 +49,7 @@ fn a_gap_is_an_open_chain_with_its_two_ends() {
 #[test]
 fn a_side_within_the_tolerance_is_no_fault_when_its_loop_is_kept() {
     // #5610: the loop closes over the side of 0.002.
-    let input = path(&[
-        (0.0, 0.0),
-        (100.0, 0.0),
-        (100.0, 0.002),
-        (100.0, 80.0),
-        (0.0, 80.0),
-        (0.0, 0.0),
-    ]);
+    let input = path(&[(0.0, 0.0), (100.0, 0.0), (100.0, 0.002), (100.0, 80.0), (0.0, 80.0), (0.0, 0.0)]);
     let (chains, faults) = read(&input);
     assert_eq!((chains.closed.len(), chains.rejected.len()), (1, 1));
     assert_eq!(faults, []);
@@ -82,20 +62,11 @@ fn a_side_within_the_tolerance_is_no_fault_when_its_loop_is_kept() {
 #[test]
 fn short_pieces_that_hold_an_outline_open_are_counted_at_its_ends() {
     let input = path(&[
-        (0.0, 0.0),
-        (99.99, 0.0),
-        (99.9975, 0.0025),
-        (100.0, 0.01),
-        (100.0, 80.0),
-        (0.0, 80.0),
-        (0.0, 0.0),
+        (0.0, 0.0), (99.99, 0.0), (99.9975, 0.0025), (100.0, 0.01), (100.0, 80.0), (0.0, 80.0), (0.0, 0.0),
     ]);
     let (chains, faults) = read(&input);
     assert_eq!((chains.open.len(), chains.rejected.len()), (1, 2));
-    assert_eq!(
-        left_out(&faults),
-        [Some(between((99.99, 0.0), (100.0, 0.01), 2))]
-    );
+    assert_eq!(left_out(&faults), [Some(between((99.99, 0.0), (100.0, 0.01), 2))]);
 }
 
 /// What each open chain lost at its ends.
@@ -108,12 +79,7 @@ fn left_out(faults: &[OutlineFault]) -> Vec<Option<LeftOut>> {
 }
 
 fn between(from: (f64, f64), to: (f64, f64), pieces: usize) -> LeftOut {
-    LeftOut {
-        from: p(from.0, from.1),
-        to: p(to.0, to.1),
-        pieces,
-        between: true,
-    }
+    LeftOut { from: p(from.0, from.1), to: p(to.0, to.1), pieces, between: true }
 }
 
 #[test]
@@ -136,12 +102,7 @@ fn an_outline_with_two_gaps_names_a_gap_and_not_its_own_far_ends() {
 #[test]
 fn short_pieces_at_two_corners_are_counted_for_their_own_corner() {
     let first = [(99.99, 0.0), (99.9975, 0.0025), (100.0, 0.01)];
-    let second = [
-        (100.0, 79.985),
-        (99.9985, 79.993),
-        (99.993, 79.9985),
-        (99.985, 80.0),
-    ];
+    let second = [(100.0, 79.985), (99.9985, 79.993), (99.993, 79.9985), (99.985, 80.0)];
     let mut pts = vec![(0.0, 0.0)];
     pts.extend(first);
     pts.extend(second);
@@ -169,12 +130,7 @@ fn a_run_at_one_end_is_a_lost_part_only_when_it_goes_far() {
     assert_eq!(left_out(&read(&input).1), [None]);
     // Three go 0.024.
     input.push(line("cut", -0.024, 0.0, -0.016, 0.0));
-    let tail = LeftOut {
-        from: p(0.0, 0.0),
-        to: p(-0.024, 0.0),
-        pieces: 3,
-        between: false,
-    };
+    let tail = LeftOut { from: p(0.0, 0.0), to: p(-0.024, 0.0), pieces: 3, between: false };
     assert_eq!(left_out(&read(&input).1), [Some(tail)]);
 }
 
@@ -184,20 +140,10 @@ fn a_run_at_one_end_is_a_lost_part_only_when_it_goes_far() {
 fn a_run_between_two_ends_says_more_than_a_lost_tail() {
     let tail = path(&[(0.0, 0.0), (-0.009, 0.0), (-0.018, 0.0), (-0.027, 0.0)]);
     let bridge = path(&[(50.0, 0.0), (50.0075, 0.0025), (50.01, 0.01)]);
-    let long = vec![
-        line("cut", 0.0, 0.0, 50.0, 0.0),
-        line("cut", 50.01, 0.01, 50.01, 40.0),
-    ];
-    for shorts in [
-        [tail.clone(), bridge.clone()].concat(),
-        [bridge, tail].concat(),
-    ] {
+    let long = vec![line("cut", 0.0, 0.0, 50.0, 0.0), line("cut", 50.01, 0.01, 50.01, 40.0)];
+    for shorts in [[tail.clone(), bridge.clone()].concat(), [bridge, tail].concat()] {
         let (chains, faults) = read(&[shorts, long.clone()].concat());
-        let first = chains
-            .open
-            .iter()
-            .position(|c| c.start.x.min(c.end.x) == 0.0)
-            .unwrap();
+        let first = chains.open.iter().position(|c| c.start.x.min(c.end.x) == 0.0).unwrap();
         let of_first = left_out(&faults)[first];
         assert_eq!(of_first, Some(between((50.0, 0.0), (50.01, 0.01), 2)));
     }
@@ -206,39 +152,17 @@ fn a_run_between_two_ends_says_more_than_a_lost_tail() {
 #[test]
 fn a_small_run_at_a_joint_of_a_kept_loop_is_no_fault() {
     // A bump of three pieces at the corner (100, 0): the loop closes over it.
-    let mut pts = vec![
-        (0.0, 0.0),
-        (100.0, 0.0),
-        (100.0095, 0.0),
-        (100.0095, 0.0085),
-        (100.0, 0.0085),
-    ];
+    let mut pts = vec![(0.0, 0.0), (100.0, 0.0), (100.0095, 0.0), (100.0095, 0.0085), (100.0, 0.0085)];
     pts.extend([(100.0, 80.0), (0.0, 80.0), (0.0, 0.0)]);
     let (chains, faults) = read(&path(&pts));
     assert_eq!((chains.closed.len(), chains.rejected.len()), (1, 3));
     assert_eq!(faults, []);
     // A line of short pieces that goes 0.04 from the corner is lost.
     let mut input = rect("cut", 0.0, 0.0, 100.0, 80.0);
-    input.extend(path(&[
-        (100.0, 0.0),
-        (100.008, 0.0),
-        (100.016, 0.0),
-        (100.024, 0.0),
-        (100.032, 0.0),
-        (100.04, 0.0),
-    ]));
+    input.extend(path(&[(100.0, 0.0), (100.008, 0.0), (100.016, 0.0), (100.024, 0.0), (100.032, 0.0), (100.04, 0.0)]));
     let (chains, faults) = read(&input);
     assert_eq!(chains.closed.len(), 1);
-    assert!(
-        matches!(
-            faults.as_slice(),
-            [OutlineFault::Lost {
-                error: ChainError::DegenerateSegment { .. },
-                ..
-            }]
-        ),
-        "{faults:?}"
-    );
+    assert!(matches!(faults.as_slice(), [OutlineFault::Lost { error: ChainError::DegenerateSegment { .. }, .. }]), "{faults:?}");
 }
 
 #[test]
@@ -252,14 +176,7 @@ fn a_shape_of_short_pieces_only_is_lost() {
     input.extend(path(&ring));
     let (chains, faults) = read(&input);
     assert_eq!((chains.closed.len(), chains.open.len()), (1, 0));
-    let [
-        OutlineFault::Lost {
-            at,
-            error: ChainError::DegenerateSegment { .. },
-            ..
-        },
-    ] = faults.as_slice()
-    else {
+    let [OutlineFault::Lost { at, error: ChainError::DegenerateSegment { .. }, .. }] = faults.as_slice() else {
         panic!("{faults:?}")
     };
     assert_eq!(*at, p(50.5, 40.0));
@@ -268,13 +185,7 @@ fn a_shape_of_short_pieces_only_is_lost() {
 #[test]
 fn lost_geometry_comes_first_with_its_place() {
     // A plate with a line that leaves its corner, and a bow tie on a different layer.
-    let mut input = path(&[
-        (0.0, 0.0),
-        (100.0, 0.0),
-        (100.0, 80.0),
-        (0.0, 80.0),
-        (0.0, 0.0),
-    ]);
+    let mut input = path(&[(0.0, 0.0), (100.0, 0.0), (100.0, 80.0), (0.0, 80.0), (0.0, 0.0)]);
     input.push(line("cut", 100.0, 80.0, 120.0, 80.0));
     input.extend([
         line("tie", 200.0, 0.0, 210.0, 10.0),
@@ -285,21 +196,9 @@ fn lost_geometry_comes_first_with_its_place() {
     ]);
     let (_, faults) = read(&input);
     let [
-        OutlineFault::Lost {
-            layer: a,
-            at: corner,
-            error: ChainError::Branch { degree: 3, .. },
-        },
-        OutlineFault::Lost {
-            layer: b,
-            at: cross,
-            error: ChainError::SelfCrossing { .. },
-        },
-        OutlineFault::Open {
-            layer: c,
-            left_out: None,
-            ..
-        },
+        OutlineFault::Lost { layer: a, at: corner, error: ChainError::Branch { degree: 3, .. } },
+        OutlineFault::Lost { layer: b, at: cross, error: ChainError::SelfCrossing { .. } },
+        OutlineFault::Open { layer: c, left_out: None, .. },
     ] = faults.as_slice()
     else {
         panic!("{faults:?}")

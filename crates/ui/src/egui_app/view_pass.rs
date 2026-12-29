@@ -49,11 +49,7 @@ pub(crate) fn sync_scene(
 /// the browser reports, held to 0.1..=8 (1 when it is not a number), so a
 /// zero or absurd ratio can neither collapse nor explode the target.
 pub(crate) fn target_scale(reported: f64) -> f64 {
-    if reported.is_nan() {
-        1.0
-    } else {
-        reported.clamp(0.1, 8.0)
-    }
+    if reported.is_nan() { 1.0 } else { reported.clamp(0.1, 8.0) }
 }
 
 /// #4563: the pixels per point that the native shell draws with: the
@@ -94,16 +90,8 @@ pub(crate) fn limit_extent(want: (u32, u32), max_side: u32) -> (u32, u32) {
 /// The viewport size to keep after a frame's layout. A window with no area
 /// (minimized) gets egui's default 10000 x 10000 point screen, so that
 /// layout is not the viewport's size: keep the last real one (#3582).
-pub(crate) fn viewport_after_layout(
-    before: [f32; 2],
-    laid_out: [f32; 2],
-    window_px: (u32, u32),
-) -> [f32; 2] {
-    if window_px.0 == 0 || window_px.1 == 0 {
-        before
-    } else {
-        laid_out
-    }
+pub(crate) fn viewport_after_layout(before: [f32; 2], laid_out: [f32; 2], window_px: (u32, u32)) -> [f32; 2] {
+    if window_px.0 == 0 || window_px.1 == 0 { before } else { laid_out }
 }
 
 /// Size the 3D target from last frame's layout. True when the target was
@@ -129,10 +117,7 @@ pub(crate) fn apply_quality(
     device: &wgpu::Device,
     scale: f64,
 ) {
-    view.set_line_px(crate::viewport::line_px(
-        state.line_width.points(),
-        target_scale(scale),
-    ));
+    view.set_line_px(crate::viewport::line_px(state.line_width.points(), target_scale(scale)));
     let want = state.antialias.samples();
     let samples = crate::viewport::effective_samples(want, &state.samples_offered);
     if samples != want {
@@ -170,10 +155,7 @@ pub(crate) fn encode(
     // The traced stock (M7.2 B3b) takes the sheet's slot when the eye
     // has a frame; the field view is walked once per Deviate arming.
     let mut traced = false;
-    if let Some(se) = stock_eye
-        .as_mut()
-        .filter(|_| !crate::play_setup::seen(state, || state.active_stock_hidden()))
-    {
+    if let Some(se) = stock_eye.as_mut().filter(|_| !crate::play_setup::seen(state, || state.active_stock_hidden())) {
         // #3336: a playback that starts now may cut on the GPU layer only
         // for an eye that draws the packed frame (`play_layer`).
         state.layer_play.eye = se.traces_on_gpu();
@@ -204,22 +186,13 @@ pub(crate) fn encode(
         ) {
             Ok(t) => traced = t,
             Err(err) => {
-                state.say_once(&format!(
-                    "the cut stock cannot be drawn, the uncut stock shows: {err}"
-                ));
+                state.say_once(&format!("the cut stock cannot be drawn, the uncut stock shows: {err}"));
             }
         }
         // #3336: the eye took the layer frame but marches it on the CPU,
         // from a stock that lacks the layer's cut: the CPU playback runs.
-        let held = state
-            .field_view
-            .as_ref()
-            .and_then(|r| r.as_ref().ok())
-            .and_then(|fv| se.holds_on_gpu(fv));
-        if state
-            .layer_play
-            .must_end(held.is_some(), held == Some(true))
-        {
+        let held = state.field_view.as_ref().and_then(|r| r.as_ref().ok()).and_then(|fv| se.holds_on_gpu(fv));
+        if state.layer_play.must_end(held.is_some(), held == Some(true)) {
             crate::play_layer::end(state);
             traced = false;
         }
@@ -269,10 +242,7 @@ pub(crate) fn redraw_delay(
 /// stock eye's CPU march is pending (#5867), so the march finishes without
 /// waiting for input.
 #[cfg(any(test, target_arch = "wasm32"))]
-pub(crate) fn browser_redraw_delay(
-    state: &State,
-    cpu_pending: bool,
-) -> Option<std::time::Duration> {
+pub(crate) fn browser_redraw_delay(state: &State, cpu_pending: bool) -> Option<std::time::Duration> {
     let doc = state_redraw_delay(state, std::time::Duration::MAX, false);
     if cpu_pending {
         Some(std::time::Duration::ZERO)
@@ -297,15 +267,9 @@ pub(crate) fn state_redraw_delay(
     redraw_delay(
         egui_delay,
         followup || !state.pending.is_empty() || state.layout_request.is_some(),
-        state.import_in_progress()
-            || state.gen_jobs.busy()
-            || state.post_jobs.needs_poll()
-            || state.post_jobs.hold.busy(),
+        state.import_in_progress() || state.gen_jobs.busy() || state.post_jobs.needs_poll() || state.post_jobs.hold.busy(),
         state.sim.is_some_and(|sim| sim.playing),
-        state
-            .field_play
-            .as_ref()
-            .is_some_and(|play| play.needs_poll()),
+        state.field_play.as_ref().is_some_and(|play| play.needs_poll()),
     )
 }
 
@@ -325,10 +289,7 @@ mod tests {
         assert!((shell_scale(1.0, 1.5) - 1.5).abs() < 1e-9);
         assert!((shell_scale(2.0, 1.25) - 2.5).abs() < 1e-9);
         assert!((shell_scale(1.0, 1.0) - 1.0).abs() < 1e-9);
-        assert!(
-            (shell_scale(f64::NAN, 2.0) - 2.0).abs() < 1e-9,
-            "not a number is 1 before the zoom"
-        );
+        assert!((shell_scale(f64::NAN, 2.0) - 2.0).abs() < 1e-9, "not a number is 1 before the zoom");
         assert!((shell_scale(8.0, 2.5) - 8.0).abs() < 1e-9, "held to 8");
         assert!((shell_scale(1.0, 0.0) - 0.1).abs() < 1e-9, "never zero");
     }
@@ -376,19 +337,14 @@ mod tests {
         assert_eq!(viewport_after_layout(real, degenerate, (0, 800)), real);
         assert_eq!(viewport_after_layout(real, degenerate, (1200, 0)), real);
         // A window with an area takes its own layout.
-        assert_eq!(
-            viewport_after_layout(real, [900.0, 600.0], (1280, 800)),
-            [900.0, 600.0]
-        );
+        assert_eq!(viewport_after_layout(real, [900.0, 600.0], (1280, 800)), [900.0, 600.0]);
     }
 
     #[test]
     fn fit_target_never_asks_the_device_for_a_texture_past_its_limit() {
         // Without the clamp, wgpu's fatal validation error ends the process
         // ("Dimension X value ... exceeds the limit") - #3582.
-        let Some(gpu) = crate::headless_gpu::test_gpu("view_pass").expect("adapter") else {
-            return;
-        }; // #3605
+        let Some(gpu) = crate::headless_gpu::test_gpu("view_pass").expect("adapter") else { return }; // #3605
         let limit = gpu.device.limits().max_texture_dimension_2d;
         let mut view = crate::viewport::View3D::new(&gpu.device, super::VIEW3D_FORMAT, 64, 48);
         assert!(super::fit_target(&mut view, &gpu.device, (limit + 1, 16)));
@@ -400,37 +356,20 @@ mod tests {
         // #5867: the browser shell must schedule a frame for pending stock
         // work, and may sleep when nothing else asks for one.
         let mut state = crate::state::State::default();
-        assert_eq!(
-            super::browser_redraw_delay(&state, true),
-            Some(Duration::ZERO)
-        );
+        assert_eq!(super::browser_redraw_delay(&state, true), Some(Duration::ZERO));
         assert_eq!(super::browser_redraw_delay(&state, false), None);
         // Nothing pending on the stock eye, but the document has a queued
         // command: the browser still follows `state_redraw_delay`.
-        state
-            .pending
-            .push_back(crate::state::CommandKind::NewDocument);
-        assert_eq!(
-            super::browser_redraw_delay(&state, false),
-            Some(Duration::ZERO)
-        );
+        state.pending.push_back(crate::state::CommandKind::NewDocument);
+        assert_eq!(super::browser_redraw_delay(&state, false), Some(Duration::ZERO));
     }
 
     #[test]
     fn a_browser_frame_with_no_egui_timer_still_follows_the_document() {
         // eframe owns egui's own repaint timer on the web, so the browser
         // shell passes Duration::MAX and only the document's needs remain.
-        assert_eq!(
-            redraw_delay(Duration::MAX, false, false, false, false),
-            None
-        );
-        assert_eq!(
-            redraw_delay(Duration::MAX, false, false, false, true),
-            Some(Duration::from_millis(50))
-        );
-        assert_eq!(
-            redraw_delay(Duration::MAX, true, true, true, true),
-            Some(Duration::ZERO)
-        );
+        assert_eq!(redraw_delay(Duration::MAX, false, false, false, false), None);
+        assert_eq!(redraw_delay(Duration::MAX, false, false, false, true), Some(Duration::from_millis(50)));
+        assert_eq!(redraw_delay(Duration::MAX, true, true, true, true), Some(Duration::ZERO));
     }
 }

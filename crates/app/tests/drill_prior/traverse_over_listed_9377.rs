@@ -23,36 +23,20 @@ enum Bar {
 /// A bar of 60 x 30 in a mill-turn whose head tilts. Setup2 has its own stock in the same hold, and a slot with a copy `apart` beside it. Then
 /// a disc with the tool along Y-.
 fn bar(cut: Bar, apart: f64, clearance: f64) -> Doc {
-    let round = StockShape::Cylinder {
-        diameter: 60.0,
-        height: 30.0,
-    };
+    let round = StockShape::Cylinder { diameter: 60.0, height: 30.0 };
     let mut d = Doc::carrying(None, round.clone(), Default::default());
     let w = &d.world;
-    let text = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../assets/machines/tilthead.mch"
-    ))
-    .expect("machine");
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/machines/tilthead.mch")).expect("machine");
     let mut machine = camcraft_app::machine::parse_mch(&text).expect("machine");
     machine.kind = Some("mill-turn".into());
-    d.history.execute(
-        w,
-        LoadMachine::new(w, "millturn.mch".into(), Some(machine)).expect("machine"),
-    );
+    d.history.execute(w, LoadMachine::new(w, "millturn.mch".into(), Some(machine)).expect("machine"));
     d.activate("Setup1");
     match cut {
         Bar::Whole => {}
         Bar::Turned => {
             let w = &d.world;
-            d.history.execute(
-                w,
-                ImportModel::from_mesh("thin", camcraft_app::geometry::cylinder(40.0, 30.0, 64)),
-            );
-            d.history.execute(
-                w,
-                AddTool::new(w, "Insert", catalog_tool("TN-1600-0R8")).expect("tool"),
-            );
+            d.history.execute(w, ImportModel::from_mesh("thin", camcraft_app::geometry::cylinder(40.0, 30.0, 64)));
+            d.history.execute(w, AddTool::new(w, "Insert", catalog_tool("TN-1600-0R8")).expect("tool"));
             let rough = OpParams::ProfileRough {
                 tolerance: 0.05,
                 clearance_z: Height::fixed(40.0),
@@ -64,20 +48,13 @@ fn bar(cut: Bar, apart: f64, clearance: f64) -> Doc {
                 plunge_feed: 80.0,
                 picks: Default::default(),
             };
-            d.history.execute(
-                w,
-                SetSetupPost::new(w, "Setup1", Some(PostRef::Named("Fanuc Lathe".into())))
-                    .expect("post"),
-            );
+            d.history.execute(w, SetSetupPost::new(w, "Setup1", Some(PostRef::Named("Fanuc Lathe".into()))).expect("post"));
             d.add("Turn", "Insert", SrcRef::Entity("thin".into()), rough);
         }
         Bar::Milled => {
             for (name, y) in [("Flat", -27.5), ("Flat2", 27.5)] {
                 let mut slot = slot_across(y, 45.0);
-                if let OpParams::Slot {
-                    width, bottom_z, ..
-                } = &mut slot
-                {
+                if let OpParams::Slot { width, bottom_z, .. } = &mut slot {
                     (*width, *bottom_z) = (15.0, Height::fixed(0.0));
                 }
                 d.add(name, "Mill", SrcRef::Stock, slot);
@@ -89,16 +66,8 @@ fn bar(cut: Bar, apart: f64, clearance: f64) -> Doc {
     d.declare(round);
     d.add("Slot", "Mill", SrcRef::Stock, slot_across(0.0, 15.0));
     let w = &d.world;
-    let kind = PatternKind::Linear {
-        dir: [0.0, -1.0, 0.0],
-        count: 2,
-        spacing: apart,
-    };
-    d.history.execute(
-        w,
-        CreatePatternFolder::new(w, &kind, Default::default(), &["Slot".to_owned()])
-            .expect("folder"),
-    );
+    let kind = PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 2, spacing: apart };
+    d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Slot".to_owned()]).expect("folder"));
     d.generate("Slot");
     tilted_disc(&mut d, clearance);
     // The first cuts are beside a block more than before.
@@ -107,10 +76,7 @@ fn bar(cut: Bar, apart: f64, clearance: f64) -> Doc {
         Bar::Turned => &["Turn"],
         Bar::Milled => &["Flat", "Flat2"],
     };
-    first
-        .iter()
-        .chain(&["Slot", "Disc"])
-        .for_each(|op| d.generate(op));
+    first.iter().chain(&["Slot", "Disc"]).for_each(|op| d.generate(op));
     d
 }
 
@@ -125,30 +91,17 @@ fn a_bar_that_was_turned_thin_is_no_proof() {
         (Bar::Turned, 90.0, None),
     ] {
         let d = bar(cut, 45.0, clearance);
-        assert_eq!(
-            (verdict(&d, "Disc").0, live(&d, "Disc")),
-            (want, want),
-            "{cut:?}, clearance {clearance}"
-        );
+        assert_eq!((verdict(&d, "Disc").0, live(&d, "Disc")), (want, want), "{cut:?}, clearance {clearance}");
     }
     // The text says "one part" only where the uncut bar goes over the two places.
     for (apart, named) in [(45.0, true), (80.0, false)] {
         let d = bar(Bar::Turned, apart, 65.0);
         // The two setups have a post each, so each one has a file. A refusal writes none.
-        let out =
-            std::env::temp_dir().join(format!("turned-9377-{}-{apart}.nc", std::process::id()));
+        let out = std::env::temp_dir().join(format!("turned-9377-{}-{apart}.nc", std::process::id()));
         let why = posting::post_mounts(&d.world, &out).expect_err("held");
         assert!(why.contains("under the stock top"), "{apart}: {why}");
-        assert_eq!(
-            why.contains("the cut of 'Turn' in an earlier setup cannot be followed"),
-            named,
-            "{apart}: {why}"
-        );
-        assert_eq!(
-            why.contains("raise the clearance height"),
-            !named,
-            "{apart}: {why}"
-        );
+        assert_eq!(why.contains("the cut of 'Turn' in an earlier setup cannot be followed"), named, "{apart}: {why}");
+        assert_eq!(why.contains("raise the clearance height"), !named, "{apart}: {why}");
     }
 }
 
@@ -157,57 +110,33 @@ fn a_bar_that_was_turned_thin_is_no_proof() {
 #[test]
 fn a_cut_that_no_column_follows_counts_at_each_copy() {
     for (both, top) in [(true, Some(40.001)), (false, None)] {
-        let block = StockShape::Box {
-            dx: 100.0,
-            dy: 40.0,
-            dz: 15.0,
-        };
+        let block = StockShape::Box { dx: 100.0, dy: 40.0, dz: 15.0 };
         let mut d = Doc::carrying(None, block, Default::default());
         let w = &d.world;
-        let machine = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/machines/tilthead.mch"
-        );
-        d.history.execute(
-            w,
-            LoadMachine::from_file(w, std::path::Path::new(machine)).expect("machine"),
-        );
+        let machine = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/machines/tilthead.mch");
+        d.history.execute(w, LoadMachine::from_file(w, std::path::Path::new(machine)).expect("machine"));
         // Nothing is cut out of a model here, so no copy asks for one.
-        d.history
-            .execute(w, DeleteEntity::new(w, "part").expect("the model"));
+        d.history.execute(w, DeleteEntity::new(w, "part").expect("the model"));
         d.activate("Setup1");
         undercut(&mut d, 19.0, (15.0, 0.0), 18.0, 14.0);
         if both {
             for op in ["Neck", "Under"] {
                 let w = &d.world;
-                let kind = PatternKind::Linear {
-                    dir: [0.0, -1.0, 0.0],
-                    count: 2,
-                    spacing: 38.0,
-                };
-                d.history.execute(
-                    w,
-                    CreatePatternFolder::new(w, &kind, Default::default(), &[op.to_owned()])
-                        .expect("folder"),
-                );
+                let kind = PatternKind::Linear { dir: [0.0, -1.0, 0.0], count: 2, spacing: 38.0 };
+                d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &[op.to_owned()]).expect("folder"));
             }
             ["Neck", "Under"].into_iter().for_each(|op| d.generate(op));
         }
         d.activate("Setup2");
         two_slots(&mut d, "Slot");
         tilted_disc(&mut d, 30.0);
-        ["Neck", "Under", "Slot", "Disc"]
-            .into_iter()
-            .for_each(|op| d.generate(op));
+        ["Neck", "Under", "Slot", "Disc"].into_iter().for_each(|op| d.generate(op));
         let what = format!("the cut at each side: {both}");
         match top {
             Some(top) => {
                 held(&what, &d, "Disc", top);
                 let why = verdict(&d, "Disc").1.expect_err("held");
-                assert!(
-                    why.contains("'Under' in an earlier setup cannot be followed"),
-                    "{why}"
-                );
+                assert!(why.contains("'Under' in an earlier setup cannot be followed"), "{why}");
             }
             None => posts(&what, &d, "Disc"),
         }
@@ -240,49 +169,32 @@ fn a_cut_that_the_columns_take_too_small_is_no_proof() {
         for from in [Own, FromPrevious] {
             let mut d = with_setup3();
             let w = &d.world;
-            d.history.execute(
-                w,
-                AddTool::new(w, "Cutter", catalog_tool("EM-0600-4FL")).expect("tool"),
-            );
+            d.history.execute(w, AddTool::new(w, "Cutter", catalog_tool("EM-0600-4FL")).expect("tool"));
             d.activate("Setup1");
             trims(&mut d, cut, "Cutter");
             for setup in ["Setup2", "Setup3"] {
                 stock_from(&mut d, setup, from);
                 if from == Own {
                     d.activate(setup);
-                    d.declare(StockShape::Box {
-                        dx: 100.0,
-                        dy: 40.0,
-                        dz: 30.0,
-                    });
+                    d.declare(StockShape::Box { dx: 100.0, dy: 40.0, dz: 30.0 });
                 }
             }
             let find = |name: &str| model::find_by_name(&d.world, name).expect("entity");
             match becomes {
                 Becomes::Same => {}
-                Becomes::Tool(kind) => {
-                    find("Cutter")
-                        .entity_view(&d.world)
-                        .get::<&mut ToolDef>(|t| {
-                            t.tool.kind = kind;
-                            if kind == ToolKind::Reamer {
-                                (t.tool.tip_diameter, t.tool.tip_angle) = (4.0, 3.0);
-                            }
-                        })
-                }
-                Becomes::Turned => find("Trim")
-                    .entity_view(&d.world)
-                    .get::<&mut Toolpath>(|t| {
-                        let mut path = t.path.clone();
-                        path.moves.iter_mut().for_each(|m| m.rotary = Some(90.0));
-                        *t = Toolpath::new(path, t.warnings.clone());
-                    }),
+                Becomes::Tool(kind) => find("Cutter").entity_view(&d.world).get::<&mut ToolDef>(|t| {
+                    t.tool.kind = kind;
+                    if kind == ToolKind::Reamer {
+                        (t.tool.tip_diameter, t.tool.tip_angle) = (4.0, 3.0);
+                    }
+                }),
+                Becomes::Turned => find("Trim").entity_view(&d.world).get::<&mut Toolpath>(|t| {
+                    let mut path = t.path.clone();
+                    path.moves.iter_mut().for_each(|m| m.rotary = Some(90.0));
+                    *t = Toolpath::new(path, t.warnings.clone());
+                }),
             }
-            assert_eq!(
-                disc_in_setup3(&mut d),
-                (want, want),
-                "{cut:?}, {becomes:?}, the stock of the later setups {from:?}"
-            );
+            assert_eq!(disc_in_setup3(&mut d), (want, want), "{cut:?}, {becomes:?}, the stock of the later setups {from:?}");
         }
     }
 }

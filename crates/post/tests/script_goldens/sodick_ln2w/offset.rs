@@ -14,22 +14,12 @@
 use camcraft_post::cl::{ArcPlane, CompSide, MoveKind};
 use camcraft_post::post::cnc::{self, MoveRec, Record};
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const SCRIPT: &str = include_str!("../../../../../assets/posts/sodick-ln2w.cps");
 
 fn mv(kind: MoveKind, x: f64, y: f64) -> Record {
-    Record::Move(MoveRec {
-        kind,
-        x,
-        y,
-        z: 0.0,
-        feed: (kind == MoveKind::Feed).then_some(2.0),
-        center: None,
-        ccw: false,
-        plane: ArcPlane::Xy,
-        abc: None,
-    })
+    Record::Move(MoveRec { kind, x, y, z: 0.0, feed: (kind == MoveKind::Feed).then_some(2.0), center: None, ccw: false, plane: ArcPlane::Xy, abc: None })
 }
 
 fn feed(x: f64, y: f64) -> Record {
@@ -38,32 +28,15 @@ fn feed(x: f64, y: f64) -> Record {
 
 /// A clockwise arc to `(x, y)` about `(cx, cy)`.
 fn arc(x: f64, y: f64, cx: f64, cy: f64) -> Record {
-    Record::Move(MoveRec {
-        kind: MoveKind::Feed,
-        x,
-        y,
-        z: 0.0,
-        feed: Some(2.0),
-        center: Some((cx, cy)),
-        ccw: false,
-        plane: ArcPlane::Xy,
-        abc: None,
-    })
+    Record::Move(MoveRec { kind: MoveKind::Feed, x, y, z: 0.0, feed: Some(2.0), center: Some((cx, cy)), ccw: false, plane: ArcPlane::Xy, abc: None })
 }
 
 fn param(name: &str, value: Value) -> Record {
-    Record::Param {
-        name: name.into(),
-        value,
-    }
+    Record::Param { name: name.into(), value }
 }
 
 fn comp(side: Option<CompSide>, radius_mm: f64, wear: bool) -> Record {
-    Record::Comp {
-        side,
-        radius_mm,
-        wear,
-    }
+    Record::Comp { side, radius_mm, wear }
 }
 
 fn head(condition: &str) -> Vec<Record> {
@@ -79,13 +52,7 @@ fn head(condition: &str) -> Vec<Record> {
 /// One pass on the control's offset: a 3 mm straight lead-in, one side
 /// of the contour, and a straight lead-out with the offset off.
 fn pass(side: CompSide, radius: f64, wear: bool) -> Vec<Record> {
-    vec![
-        comp(Some(side), radius, wear),
-        feed(-25.0, 10.0),
-        feed(-25.0, -10.0),
-        comp(None, 0.0, wear),
-        feed(-22.0, 10.0),
-    ]
+    vec![comp(Some(side), radius, wear), feed(-25.0, 10.0), feed(-25.0, -10.0), comp(None, 0.0, wear), feed(-22.0, 10.0)]
 }
 
 fn machine(extra: Value) -> Value {
@@ -101,16 +68,12 @@ fn run(records: &[Record]) -> engine::PostOutput {
 }
 
 fn run_on(extra: Value, records: &[Record]) -> engine::PostOutput {
-    engine::run(SCRIPT, &machine(extra), &cnc::serialize(records))
-        .expect("the synthetic stream runs")
+    engine::run(SCRIPT, &machine(extra), &cnc::serialize(records)).expect("the synthetic stream runs")
 }
 
 /// A section named `name` on `C001` that states `WireSide left`.
 fn sided(name: &str, body: Vec<Record>) -> Vec<Record> {
-    let mut r = vec![
-        param("OperationName", json!(name)),
-        param("WireSide", json!("left")),
-    ];
+    let mut r = vec![param("OperationName", json!(name)), param("WireSide", json!("left"))];
     r.extend(head("C001").into_iter().skip(1));
     r.extend(body);
     r.push(Record::Section { begin: false });
@@ -118,24 +81,16 @@ fn sided(name: &str, body: Vec<Record>) -> Vec<Record> {
 }
 
 fn words(out: &engine::PostOutput) -> Vec<&str> {
-    out.program
-        .lines()
-        .filter(|l| !l.starts_with('('))
-        .collect()
+    out.program.lines().filter(|l| !l.starts_with('(')).collect()
 }
 
 fn offset_word(out: &engine::PostOutput) -> bool {
-    words(out).iter().any(|l| {
-        l.split(' ')
-            .any(|w| w == "G41" || w == "G42" || w == "G40" || w.starts_with('H'))
-    })
+    words(out).iter().any(|l| l.split(' ').any(|w| w == "G41" || w == "G42" || w == "G40" || w.starts_with('H')))
 }
 
 fn refused(out: &engine::PostOutput, needles: &[&str]) {
     assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("Punch1") && needles.iter().all(|n| w.contains(n))),
+        out.warnings.iter().any(|w| w.contains("Punch1") && needles.iter().all(|n| w.contains(n))),
         "{needles:?} not in {:?}\n{}",
         out.warnings,
         out.program
@@ -160,36 +115,16 @@ fn a_control_side_wire_offset_posts_in_the_owners_form() {
         assert_eq!(
             words(&out),
             [
-                "G90",
-                "G54",
-                "G00 X-22. Y10. U0. V0.",
-                "Z0.",
-                "T91",
-                "T84",
-                "T94",
-                "C001",
-                "G42 H001",
-                "G01 X-25. Y10.",
-                "G01 X-25. Y-10.",
-                "G40 G01 X-22. Y10.",
-                "T85",
-                "C007",
-                "G42 H002",
-                "G01 X-25. Y10.",
-                "G01 X-25. Y-10.",
-                "G40 G01 X-22. Y10.",
-                "T90",
-                "M02",
+                "G90", "G54", "G00 X-22. Y10. U0. V0.", "Z0.", "T91", "T84", "T94",
+                "C001", "G42 H001", "G01 X-25. Y10.", "G01 X-25. Y-10.", "G40 G01 X-22. Y10.",
+                "T85", "C007", "G42 H002", "G01 X-25. Y10.", "G01 X-25. Y-10.", "G40 G01 X-22. Y10.",
+                "T90", "M02",
             ],
             "wear {wear}:\n{}",
             out.program
         );
         // The operator's note names the register, its condition and the stated value.
-        assert!(
-            out.program.contains("H001") && out.program.contains("0.165 MM"),
-            "{}",
-            out.program
-        );
+        assert!(out.program.contains("H001") && out.program.contains("0.165 MM"), "{}", out.program);
     }
     // The left side is G41.
     let mut r = head("C001");
@@ -206,30 +141,14 @@ fn a_control_side_wire_offset_posts_in_the_owners_form() {
 #[test]
 fn a_lead_in_shorter_than_the_wire_radius_is_refused_by_name() {
     let mut r = head("C001");
-    r.extend([
-        comp(Some(CompSide::Right), 0.165, false),
-        feed(-22.1, 10.0),
-        feed(-22.1, -10.0),
-        comp(None, 0.0, false),
-        feed(-22.0, 10.0),
-    ]);
+    r.extend([comp(Some(CompSide::Right), 0.165, false), feed(-22.1, 10.0), feed(-22.1, -10.0), comp(None, 0.0, false), feed(-22.0, 10.0)]);
     r.push(Record::Section { begin: false });
     let out = run(&r);
     refused(&out, &["lead-in", "0.1 mm", "0.165 mm"]);
-    assert!(
-        !offset_word(&out) && !words(&out).iter().any(|l| l.starts_with("G01")),
-        "{}",
-        out.program
-    );
+    assert!(!offset_word(&out) && !words(&out).iter().any(|l| l.starts_with("G01")), "{}", out.program);
     // Exactly the radius is long enough.
     let mut r = head("C001");
-    r.extend([
-        comp(Some(CompSide::Right), 0.165, false),
-        feed(-22.165, 10.0),
-        feed(-22.165, -10.0),
-        comp(None, 0.0, false),
-        feed(-22.0, 10.0),
-    ]);
+    r.extend([comp(Some(CompSide::Right), 0.165, false), feed(-22.165, 10.0), feed(-22.165, -10.0), comp(None, 0.0, false), feed(-22.0, 10.0)]);
     r.push(Record::Section { begin: false });
     let out = run(&r);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
@@ -240,35 +159,15 @@ fn a_lead_in_shorter_than_the_wire_radius_is_refused_by_name() {
 #[test]
 fn an_arc_lead_in_or_lead_out_is_refused_by_name() {
     let mut r = head("C001");
-    r.extend([
-        comp(Some(CompSide::Right), 0.165, false),
-        feed(-25.0, 10.0),
-        arc(-25.0, -10.0, -25.0, 0.0),
-    ]);
-    r.extend([
-        comp(None, 0.0, false),
-        arc(-22.0, 10.0, -22.0, 0.0),
-        Record::Section { begin: false },
-    ]);
+    r.extend([comp(Some(CompSide::Right), 0.165, false), feed(-25.0, 10.0), arc(-25.0, -10.0, -25.0, 0.0)]);
+    r.extend([comp(None, 0.0, false), arc(-22.0, 10.0, -22.0, 0.0), Record::Section { begin: false }]);
     let out = run(&r);
     refused(&out, &["lead-out", "straight"]);
-    assert!(
-        !words(&out).iter().any(|l| l.contains("G40")),
-        "{}",
-        out.program
-    );
+    assert!(!words(&out).iter().any(|l| l.contains("G40")), "{}", out.program);
 
     let mut r = head("C001");
-    r.extend([
-        feed(-23.0, 10.0),
-        comp(Some(CompSide::Right), 0.165, false),
-        arc(-25.0, 10.0, -24.0, 10.0),
-    ]);
-    r.extend([
-        comp(None, 0.0, false),
-        feed(-22.0, 10.0),
-        Record::Section { begin: false },
-    ]);
+    r.extend([feed(-23.0, 10.0), comp(Some(CompSide::Right), 0.165, false), arc(-25.0, 10.0, -24.0, 10.0)]);
+    r.extend([comp(None, 0.0, false), feed(-22.0, 10.0), Record::Section { begin: false }]);
     let out = run(&r);
     refused(&out, &["lead-in", "straight"]);
     assert!(!offset_word(&out), "{}", out.program);
@@ -292,12 +191,7 @@ fn a_first_offset_pass_on_a_condition_other_than_c001_is_refused_by_name() {
 #[test]
 fn a_section_that_ends_with_the_offset_on_is_refused_by_name() {
     let mut r = head("C001");
-    r.extend([
-        comp(Some(CompSide::Right), 0.165, false),
-        feed(-25.0, 10.0),
-        feed(-25.0, -10.0),
-        Record::Section { begin: false },
-    ]);
+    r.extend([comp(Some(CompSide::Right), 0.165, false), feed(-25.0, 10.0), feed(-25.0, -10.0), Record::Section { begin: false }]);
     let out = run(&r);
     refused(&out, &["ends with the wire offset on", "G40"]);
 }
@@ -309,12 +203,7 @@ fn the_approach_condition_with_a_wire_offset_is_refused_by_name() {
     let mut r = head("C001");
     r.extend(pass(CompSide::Right, 0.165, false));
     r.push(Record::Section { begin: false });
-    let out = engine::run_with(
-        SCRIPT,
-        &machine(json!({})),
-        &cnc::serialize(&r),
-        &json!({"approachCondition": true}),
-    );
+    let out = engine::run_with(SCRIPT, &machine(json!({})), &cnc::serialize(&r), &json!({"approachCondition": true}));
     let out = out.expect("the synthetic stream runs");
     refused(&out, &["C000", "wire offset"]);
     assert!(!offset_word(&out), "{}", out.program);
@@ -327,49 +216,21 @@ fn the_approach_condition_with_a_wire_offset_is_refused_by_name() {
 /// of exactly the radius posts.
 #[test]
 fn a_lead_out_shorter_than_the_wire_radius_is_refused_by_name() {
-    for (end, needles) in [
-        ((-25.0, -10.0), ["lead-out", "no length", ""]),
-        ((-25.0, -10.01), ["lead-out", "0.01 mm", "0.165 mm"]),
-    ] {
+    for (end, needles) in [((-25.0, -10.0), ["lead-out", "no length", ""]), ((-25.0, -10.01), ["lead-out", "0.01 mm", "0.165 mm"])] {
         let mut r = head("C001");
-        r.extend([
-            comp(Some(CompSide::Right), 0.165, false),
-            feed(-25.0, 10.0),
-            feed(-25.0, -10.0),
-            comp(None, 0.0, false),
-            feed(end.0, end.1),
-        ]);
+        r.extend([comp(Some(CompSide::Right), 0.165, false), feed(-25.0, 10.0), feed(-25.0, -10.0), comp(None, 0.0, false), feed(end.0, end.1)]);
         r.push(Record::Section { begin: false });
         let out = run(&r);
         refused(&out, &needles);
-        assert!(
-            !words(&out).iter().any(|l| l.contains("G40")),
-            "{}",
-            out.program
-        );
-        assert_eq!(
-            words(&out).iter().filter(|l| l.starts_with("G01")).count(),
-            2,
-            "{}",
-            out.program
-        );
+        assert!(!words(&out).iter().any(|l| l.contains("G40")), "{}", out.program);
+        assert_eq!(words(&out).iter().filter(|l| l.starts_with("G01")).count(), 2, "{}", out.program);
     }
     let mut r = head("C001");
-    r.extend([
-        comp(Some(CompSide::Right), 0.165, false),
-        feed(-25.0, 10.0),
-        feed(-25.0, -10.0),
-        comp(None, 0.0, false),
-        feed(-25.0, -10.165),
-    ]);
+    r.extend([comp(Some(CompSide::Right), 0.165, false), feed(-25.0, 10.0), feed(-25.0, -10.0), comp(None, 0.0, false), feed(-25.0, -10.165)]);
     r.push(Record::Section { begin: false });
     let out = run(&r);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        words(&out).contains(&"G40 G01 X-25. Y-10.165"),
-        "{}",
-        out.program
-    );
+    assert!(words(&out).contains(&"G40 G01 X-25. Y-10.165"), "{}", out.program);
 }
 
 /// The notes are true for an offset program (finding 2). The header does
@@ -389,11 +250,7 @@ fn the_notes_of_an_offset_program_state_the_offset() {
     // No COMP record: the three old lines, and no word of an H register.
     let out = run_on(table.clone(), &sided("Punch1", centre.clone()));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        OLD.iter().all(|l| out.program.lines().any(|p| p == *l)),
-        "{}",
-        out.program
-    );
+    assert!(OLD.iter().all(|l| out.program.lines().any(|p| p == *l)), "{}", out.program);
     assert!(!out.program.contains("H REGISTER"), "{}", out.program);
 
     // A wire-centre section, then a section on the control's offset.
@@ -401,48 +258,19 @@ fn the_notes_of_an_offset_program_state_the_offset() {
     r.extend(sided("Punch2", pass(CompSide::Right, 0.165, false)));
     let out = run_on(table.clone(), &r);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    let (first, second) = out
-        .program
-        .split_once("(Punch2")
-        .expect("the second section's note");
-    assert!(
-        !first.contains("NO WIRE OFFSET")
-            && first
-                .contains("(WIRE OFFSET G41 G42 IS USED IN EACH SECTION THAT NAMES AN H REGISTER"),
-        "{first}"
-    );
+    let (first, second) = out.program.split_once("(Punch2").expect("the second section's note");
+    assert!(!first.contains("NO WIRE OFFSET") && first.contains("(WIRE OFFSET G41 G42 IS USED IN EACH SECTION THAT NAMES AN H REGISTER"), "{first}");
     assert!(OLD[1..].iter().all(|l| first.contains(l)), "{first}");
-    assert!(
-        !second.contains("KERF IN THE PATH") && !second.contains("COMPARE WITH THE CONTROL ROW"),
-        "{second}"
-    );
-    assert!(
-        second.contains(
-            "(WIRE OFFSET G41 G42 IN THIS SECTION - THE PATH IS THE PART CONTOUR WITHOUT THE KERF)"
-        ),
-        "{second}"
-    );
-    assert!(
-        second.contains("(SIDE LEFT - THE CONTROL WIRE OFFSET SETS THE KERF)"),
-        "{second}"
-    );
+    assert!(!second.contains("KERF IN THE PATH") && !second.contains("COMPARE WITH THE CONTROL ROW"), "{second}");
+    assert!(second.contains("(WIRE OFFSET G41 G42 IN THIS SECTION - THE PATH IS THE PART CONTOUR WITHOUT THE KERF)"), "{second}");
+    assert!(second.contains("(SIDE LEFT - THE CONTROL WIRE OFFSET SETS THE KERF)"), "{second}");
     assert!(second.contains("(CONDITION C001 - THE MACHINE FILE GAP 0.040 MM IS NOT IN THE PATH - THE H REGISTER AT THE CONTROL SETS THE KERF)"), "{second}");
 
     // Wear: the path is the wire-centre path, so the kerf notes stay.
     let out = run_on(table, &sided("Punch1", pass(CompSide::Right, 0.01, true)));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    assert!(
-        !out.program.contains("NO WIRE OFFSET") && OLD[1..].iter().all(|l| out.program.contains(l)),
-        "{}",
-        out.program
-    );
-    assert!(
-        out.program.contains(
-            "(WIRE OFFSET G41 G42 IN THIS SECTION - THE H REGISTER HOLDS THE WEAR DELTA ONLY)"
-        ),
-        "{}",
-        out.program
-    );
+    assert!(!out.program.contains("NO WIRE OFFSET") && OLD[1..].iter().all(|l| out.program.contains(l)), "{}", out.program);
+    assert!(out.program.contains("(WIRE OFFSET G41 G42 IN THIS SECTION - THE H REGISTER HOLDS THE WEAR DELTA ONLY)"), "{}", out.program);
 }
 
 /// A `COMP` record that changes the side while the offset is on is refused
@@ -450,31 +278,13 @@ fn the_notes_of_an_offset_program_state_the_offset() {
 #[test]
 fn a_change_of_side_while_the_offset_is_on_is_refused_by_name() {
     let mut r = head("C001");
-    r.extend([
-        comp(Some(CompSide::Right), 0.165, false),
-        feed(-25.0, 10.0),
-        comp(Some(CompSide::Left), 0.165, false),
-    ]);
-    r.extend([
-        feed(-25.0, -10.0),
-        comp(None, 0.0, false),
-        feed(-22.0, 10.0),
-        Record::Section { begin: false },
-    ]);
+    r.extend([comp(Some(CompSide::Right), 0.165, false), feed(-25.0, 10.0), comp(Some(CompSide::Left), 0.165, false)]);
+    r.extend([feed(-25.0, -10.0), comp(None, 0.0, false), feed(-22.0, 10.0), Record::Section { begin: false }]);
     let out = run(&r);
     refused(&out, &["changes to left while it is on", "G40"]);
     let w = words(&out);
-    assert_eq!(
-        w.iter().filter(|l| l.starts_with("G01")).count(),
-        1,
-        "{}",
-        out.program
-    );
-    assert!(
-        !w.iter().any(|l| l.contains("G41") || l.contains("G40")),
-        "{}",
-        out.program
-    );
+    assert_eq!(w.iter().filter(|l| l.starts_with("G01")).count(), 1, "{}", out.program);
+    assert!(!w.iter().any(|l| l.contains("G41") || l.contains("G40")), "{}", out.program);
 }
 
 /// The H register is H001 to H999 (finding 4): pass 999 posts `H999`, and

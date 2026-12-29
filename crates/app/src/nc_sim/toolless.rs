@@ -13,7 +13,7 @@
 use camcraft_gcode::{ParsedProgram, ParsedSection};
 use flecs_ecs::prelude::World;
 
-use super::{NcFinding, NcFindingKind, NcSimError, NcSimOptions, frame};
+use super::{frame, NcFinding, NcFindingKind, NcSimError, NcSimOptions};
 use crate::cl::{MoveKind, Toolpath};
 use crate::machine::{Machine, MachineCheck, SourceLocation};
 
@@ -24,20 +24,13 @@ fn rapids_only(s: &ParsedSection) -> bool {
 
 /// The sections the simulator cuts: each with moves, except toolless rapids.
 pub(super) fn simulated(program: &ParsedProgram) -> impl Iterator<Item = &ParsedSection> {
-    program
-        .sections
-        .iter()
-        .filter(|s| !s.toolpath.moves.is_empty() && !rapids_only(s))
+    program.sections.iter().filter(|s| !s.toolpath.moves.is_empty() && !rapids_only(s))
 }
 
 /// One finding for each NC line of a toolless rapid, in line order.
 pub(super) fn findings(program: &ParsedProgram) -> Vec<NcFinding> {
     let mut out: Vec<NcFinding> = Vec::new();
-    for s in program
-        .sections
-        .iter()
-        .filter(|s| !s.toolpath.moves.is_empty() && rapids_only(s))
-    {
+    for s in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty() && rapids_only(s)) {
         for &line in &s.move_lines {
             if out.last().is_some_and(|f| f.line == line) {
                 continue;
@@ -73,33 +66,15 @@ pub(super) fn machine_findings(
     machine: &Machine,
 ) -> Result<Vec<NcFinding>, NcSimError> {
     let mut out = Vec::new();
-    for s in program
-        .sections
-        .iter()
-        .filter(|s| !s.toolpath.moves.is_empty() && rapids_only(s))
-    {
+    for s in program.sections.iter().filter(|s| !s.toolpath.moves.is_empty() && rapids_only(s)) {
         let first = s.move_lines.first().copied().unwrap_or(0);
         let frame = frame::section_frame(world, opts, Some(machine), program, s)
             .map_err(|e| NcSimError::Refused(format!("line {first}: {e}")))?;
         for (m, &line) in s.toolpath.moves.iter().zip(&s.move_lines) {
-            let mv = frame
-                .move_to_world(m)
-                .map_err(|e| NcSimError::Refused(format!("line {line}: {e}")))?;
+            let mv = frame.move_to_world(m).map_err(|e| NcSimError::Refused(format!("line {line}: {e}")))?;
             let mut c = MachineCheck::default();
-            c.check_path(
-                machine,
-                Some(SourceLocation::NcLine(line)),
-                &Toolpath::new(vec![mv]),
-                frame.origin,
-                frame.flip,
-                true,
-            );
-            out.extend(c.problems.into_iter().map(|message| NcFinding {
-                line,
-                section: s.index,
-                kind: NcFindingKind::Machine,
-                message,
-            }));
+            c.check_path(machine, Some(SourceLocation::NcLine(line)), &Toolpath::new(vec![mv]), frame.origin, frame.flip, true);
+            out.extend(c.problems.into_iter().map(|message| NcFinding { line, section: s.index, kind: NcFindingKind::Machine, message }));
         }
     }
     Ok(out)

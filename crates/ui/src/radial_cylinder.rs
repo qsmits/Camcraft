@@ -50,20 +50,12 @@ fn off_axis(d: [f64; 3]) -> [f64; 3] {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn unit(v: [f64; 3]) -> [f64; 3] {
     let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if len.is_finite() && len > 1e-12 {
-        v.map(|c| c / len)
-    } else {
-        [0.0; 3]
-    }
+    if len.is_finite() && len > 1e-12 { v.map(|c| c / len) } else { [0.0; 3] }
 }
 
 /// The circle's orthonormal basis in the plane square to `dir`: `u` a unit
@@ -136,11 +128,7 @@ fn build(all: &[Cylinder]) -> Drawn {
             classes.extend([class; 12]);
         }
     }
-    Drawn {
-        lines: Arc::new(lines),
-        fill: Arc::new(fill),
-        classes,
-    }
+    Drawn { lines: Arc::new(lines), fill: Arc::new(fill), classes }
 }
 
 thread_local! {

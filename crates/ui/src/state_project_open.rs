@@ -6,15 +6,11 @@ use super::*;
 impl State {
     pub(crate) fn open_project_path(&mut self, path: PathBuf) -> bool {
         if let Some(id) = self.document_for_path(&path) {
-            let cancelled =
-                id != self.document_id() && self.post_jobs.busy() && self.post_jobs.stop();
+            let cancelled = id != self.document_id() && self.post_jobs.busy() && self.post_jobs.stop();
             if self.activate_document(id) {
                 self.clear_reason("Open");
                 *self.status = if cancelled {
-                    format!(
-                        "project is already open: {} (post cancelled)",
-                        path.display()
-                    )
+                    format!("project is already open: {} (post cancelled)", path.display())
                 } else {
                     format!("project is already open: {}", path.display())
                 };
@@ -62,8 +58,7 @@ impl State {
         self.hidden_offsets.clear();
         self.shown_setups.clear();
         self.post_view = None; // the old document's program is not this one's
-        self.post_refusal = None;
-        self.clear_reasons(); // nor its refused post
+        self.post_refusal = None; self.clear_reasons(); // nor its refused post
         self.program_sim = None; // and neither is its stock verdict
         self.field_view = None; // nor its traced stock
         self.field_play = None; // nor its playback
@@ -71,8 +66,7 @@ impl State {
         self.machine_editor = None; // nor a draft over its machine's numbers
         self.post_dialog = None;
         self.post_window = None; // nor a window for a setup of the old document
-        self.post_last_dir = None;
-        self.post_last_name = None;
+        self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
         self.operation_clipboard = None; // #8880: nor the places of its operation
         self.setup_groups.restart();
@@ -111,11 +105,7 @@ impl State {
         // A leading '*' while the document has unsaved changes (#107).
         let mark = if self.history.is_dirty() { "*" } else { "" };
         // #3609: a project open read-only says so.
-        let read_only = if self.project_read_only {
-            " (read-only)"
-        } else {
-            ""
-        };
+        let read_only = if self.project_read_only { " (read-only)" } else { "" };
         match filename {
             Some(name) => format!("{mark}CamCraft - {}{read_only}", name.to_string_lossy()),
             None => format!("{mark}CamCraft - Untitled"),

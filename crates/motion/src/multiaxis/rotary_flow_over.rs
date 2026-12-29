@@ -10,7 +10,7 @@ use crate::machining2d::GenError;
 
 use super::super::axis::Axis;
 use super::super::tilt::AxisControl;
-use super::{RotaryFlowParams, flow_core};
+use super::{flow_core, RotaryFlowParams};
 
 /// [`rotary_flow`](super::rotary_flow) over the setup's raw `stock` (#6323): the exit
 /// feeds out past the stock's largest radius about `ax` (never less
@@ -25,7 +25,6 @@ pub fn rotary_flow_over(
     p: &RotaryFlowParams<'_>,
     c: &AxisControl,
 ) -> Result<Toolpath, GenError> {
-    flow_core(chains, facets, stock, ax, p, c, None, (None, 0.0))?.ok_or_else(|| {
-        GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into())
-    })
+    flow_core(chains, facets, stock, ax, p, c, None, (None, 0.0))?
+        .ok_or_else(|| GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into()))
 }

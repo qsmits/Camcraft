@@ -39,42 +39,22 @@ pub fn swept_top(capsules: &[Capsule], dex: &Columns<'_>) -> SweptTop {
     swept_top_within(capsules, dex, MAX_ROWS)
 }
 
-pub(super) fn swept_top_within(
-    capsules: &[Capsule],
-    dex: &Columns<'_>,
-    max_rows: usize,
-) -> SweptTop {
+pub(super) fn swept_top_within(capsules: &[Capsule], dex: &Columns<'_>, max_rows: usize) -> SweptTop {
     let (cell, o, nx, ny) = (dex.cell(), dex.origin(), dex.nx(), dex.ny());
     let pad = cell * std::f64::consts::SQRT_2;
-    let good = |c: &Capsule| {
-        [c.a.x, c.a.y, c.b.x, c.b.y, c.r + pad]
-            .into_iter()
-            .all(f64::is_finite)
-            && c.r >= 0.0
-    };
+    let good = |c: &Capsule| [c.a.x, c.a.y, c.b.x, c.b.y, c.r + pad].into_iter().all(f64::is_finite) && c.r >= 0.0;
     if !(cell > 0.0 && capsules.iter().all(good)) {
         return SweptTop::NoReading;
     }
     // The cells whose centres lie in `lo..=hi`; the rounding keeps a cell.
     let span = |lo: f64, hi: f64, origin: f64, n: usize| {
-        let first = ((lo - origin) / cell - 0.5 - 1e-6)
-            .ceil()
-            .clamp(0.0, n as f64) as usize;
+        let first = ((lo - origin) / cell - 0.5 - 1e-6).ceil().clamp(0.0, n as f64) as usize;
         let last = ((hi - origin) / cell - 0.5 + 1e-6).floor() + 1.0;
         first..last.clamp(0.0, n as f64) as usize
     };
-    let rows = |c: &Capsule| {
-        span(
-            c.a.y.min(c.b.y) - c.r - pad,
-            c.a.y.max(c.b.y) + c.r + pad,
-            o.y,
-            ny,
-        )
-    };
+    let rows = |c: &Capsule| span(c.a.y.min(c.b.y) - c.r - pad, c.a.y.max(c.b.y) + c.r + pad, o.y, ny);
     // The cost first: a read that is too long reads no cell.
-    let count = capsules.iter().try_fold(0_usize, |sum, c| {
-        sum.checked_add(rows(c).len()).filter(|n| *n <= max_rows)
-    });
+    let count = capsules.iter().try_fold(0_usize, |sum, c| sum.checked_add(rows(c).len()).filter(|n| *n <= max_rows));
     if count.is_none() {
         return SweptTop::TooLong;
     }
@@ -107,8 +87,7 @@ pub(super) fn swept_top_within(
             }
         }
     }
-    top.filter(|z| z.is_finite())
-        .map_or(SweptTop::NoReading, SweptTop::Top)
+    top.filter(|z| z.is_finite()).map_or(SweptTop::NoReading, SweptTop::Top)
 }
 
 /// The X interval of the row `y` within `reach` of the segment of `c`:
@@ -116,8 +95,7 @@ pub(super) fn swept_top_within(
 /// sides of the rectangle between them (the capsule is convex).
 fn interval(c: &Capsule, reach: f64, y: f64) -> Option<(f64, f64)> {
     let mut hull: Option<(f64, f64)> = None;
-    let mut add =
-        |lo: f64, hi: f64| hull = Some(hull.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
+    let mut add = |lo: f64, hi: f64| hull = Some(hull.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
     for end in [c.a, c.b] {
         let half2 = reach * reach - (y - end.y) * (y - end.y);
         // A row that the rounding puts a hair past the disc touches it.
@@ -130,22 +108,13 @@ fn interval(c: &Capsule, reach: f64, y: f64) -> Option<(f64, f64)> {
     let len = dx.hypot(dy);
     if len > 0.0 {
         let (nx, ny) = (-dy / len * reach, dx / len * reach);
-        let quad = [
-            (c.a.x + nx, c.a.y + ny),
-            (c.b.x + nx, c.b.y + ny),
-            (c.b.x - nx, c.b.y - ny),
-            (c.a.x - nx, c.a.y - ny),
-        ];
+        let quad = [(c.a.x + nx, c.a.y + ny), (c.b.x + nx, c.b.y + ny), (c.b.x - nx, c.b.y - ny), (c.a.x - nx, c.a.y - ny)];
         for k in 0..4 {
             let (p, q) = (quad[k], quad[(k + 1) % 4]);
             let (lo, hi) = (p.1.min(q.1), p.1.max(q.1));
             if y >= lo && y <= hi {
                 // A side along the row gives its two ends.
-                let t = if hi > lo {
-                    (y - p.1) / (q.1 - p.1)
-                } else {
-                    0.0
-                };
+                let t = if hi > lo { (y - p.1) / (q.1 - p.1) } else { 0.0 };
                 let x = p.0 + (q.0 - p.0) * t;
                 add(x, x);
                 if hi <= lo {
@@ -161,9 +130,7 @@ impl<P: ProgramAhead> StockAtStart<P> {
     /// [`swept_top`] on the grid that the program ahead leaves standing.
     /// [`SweptTop::NoReading`] when no grid can be read.
     pub fn swept_top(&mut self, capsules: &[Capsule]) -> SweptTop {
-        self.left().map_or(SweptTop::NoReading, |d| {
-            swept_top(capsules, &Columns::of_grid(d))
-        })
+        self.left().map_or(SweptTop::NoReading, |d| swept_top(capsules, &Columns::of_grid(d)))
     }
 }
 

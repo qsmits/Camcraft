@@ -20,20 +20,13 @@ fn machine_with_tip(tip: Option<&str>) -> String {
 
 fn post_tail(machine: &str, after: AfterOperation) -> String {
     let world = punch_doc_with(machine, Vec::new(), 3.0, after);
-    post_text(&world)
-        .lines()
-        .skip_while(|line| *line != TAPER_OFF)
-        .collect::<Vec<_>>()
-        .join("\n")
+    post_text(&world).lines().skip_while(|line| *line != TAPER_OFF).collect::<Vec<_>>().join("\n")
 }
 
 #[test]
 fn awt_posts_without_tip_disposal() {
     let machine = machine_with_tip(None);
-    assert_eq!(
-        post_tail(&machine, AfterOperation::None),
-        format!("{TAPER_OFF}\n{CUT}\nM30\n%")
-    );
+    assert_eq!(post_tail(&machine, AfterOperation::None), format!("{TAPER_OFF}\n{CUT}\nM30\n%"));
 }
 
 #[test]
@@ -45,11 +38,7 @@ fn awt_end_sequence_preserves_tip_disposal_and_stop_codes() {
         (AfterOperation::ProgramStop, "M00\nM30"),
         (AfterOperation::OptionalStop, "M01\nM30"),
     ] {
-        assert_eq!(
-            post_tail(&machine, after),
-            format!("{TAPER_OFF}\n{CUT}\n{tip}\nG90\n{end}\n%"),
-            "{after:?}"
-        );
+        assert_eq!(post_tail(&machine, after), format!("{TAPER_OFF}\n{CUT}\n{tip}\nG90\n{end}\n%"), "{after:?}");
     }
 
     let comment = "/9N103 ; M103 G91";
@@ -61,8 +50,5 @@ fn awt_end_sequence_preserves_tip_disposal_and_stop_codes() {
 
     let tip = "G[90]M#140";
     let machine = machine_with_tip(Some(tip));
-    assert_eq!(
-        post_tail(&machine, AfterOperation::OptionalStop),
-        format!("{TAPER_OFF}\n{CUT}\n{tip}\nM01\nM30\n%")
-    );
+    assert_eq!(post_tail(&machine, AfterOperation::OptionalStop), format!("{TAPER_OFF}\n{CUT}\n{tip}\nM01\nM30\n%"));
 }

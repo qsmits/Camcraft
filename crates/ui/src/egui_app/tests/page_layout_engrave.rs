@@ -31,9 +31,5 @@ fn layout_page_engrave_text() {
         "Generate",
     ];
     assert_page_layout(&h, "Engrave text", &rows);
-    assert_page_reachable(
-        &mut h,
-        "Engrave text",
-        &["Engrave this text", "Close text", "Generate"],
-    );
+    assert_page_reachable(&mut h, "Engrave text", &["Engrave this text", "Close text", "Generate"]);
 }

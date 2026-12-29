@@ -5,7 +5,7 @@
 //! the union of their bands, the larger radius wins in each span.
 //! Elementary interval algebra; our own design.
 
-use super::{AXIS_TOL, AssemblyBody, AssemblyError, AssemblyNode, CuttingParams};
+use super::{AssemblyBody, AssemblyError, AssemblyNode, CuttingParams, AXIS_TOL};
 use crate::component::{ComponentKind, CuttingItem};
 use crate::frame::Frame;
 use crate::holder_profile::{HolderBand, HolderProfile};
@@ -28,20 +28,13 @@ pub(super) fn cutting(
             if !frame.on_axis(AXIS_TOL) || !cip.on_axis(AXIS_TOL) {
                 return Err(AssemblyError::OffAxis { name });
             }
-            Ok((
-                CuttingParams {
-                    diameter: tool.diameter,
-                    corner_r: tool.corner_r,
-                },
-                Some((**tool).clone()),
-            ))
+            Ok((CuttingParams { diameter: tool.diameter, corner_r: tool.corner_r }, Some((**tool).clone())))
         }
         ComponentKind::CuttingItem(CuttingItem::Insert(spec)) => {
             let o = cip.origin();
             let r = o[0].hypot(o[1]);
             if !r.is_finite() || r <= AXIS_TOL {
-                let why =
-                    "its cutting point is on the spindle axis, so it cuts no diameter".to_owned();
+                let why = "its cutting point is on the spindle axis, so it cuts no diameter".to_owned();
                 return Err(AssemblyError::BadCutter { name, why });
             }
             let corner_r = match spec.corner {
@@ -50,18 +43,10 @@ pub(super) fn cutting(
                 c => c.nose_radius_mm().unwrap_or(0.0),
             };
             if corner_r > r {
-                let why = format!(
-                    "its corner radius {corner_r} mm is larger than its cutting radius {r:.3} mm"
-                );
+                let why = format!("its corner radius {corner_r} mm is larger than its cutting radius {r:.3} mm");
                 return Err(AssemblyError::BadCutter { name, why });
             }
-            Ok((
-                CuttingParams {
-                    diameter: 2.0 * r,
-                    corner_r,
-                },
-                None,
-            ))
+            Ok((CuttingParams { diameter: 2.0 * r, corner_r }, None))
         }
         _ => Err(AssemblyError::NoCutter),
     }
@@ -80,52 +65,31 @@ pub(super) fn judged(
 ) -> Result<Option<AssemblyBody>, AssemblyError> {
     let mut placed: Vec<SpunProfile> = Vec::new();
     for (i, (n, f)) in nodes.iter().zip(frames).enumerate() {
-        let Some(b) = n
-            .geometry
-            .body()
-            .filter(|_| i != cut && n.component.insert().is_none())
-        else {
-            continue;
-        };
+        let Some(b) = n.geometry.body().filter(|_| i != cut && n.component.insert().is_none()) else { continue };
         if !f.on_axis(AXIS_TOL) {
-            return Err(AssemblyError::OffAxis {
-                name: n.component.name().to_owned(),
-            });
+            return Err(AssemblyError::OffAxis { name: n.component.name().to_owned() });
         }
         let at = f.origin()[2] + b.base();
-        let points: Vec<SpunPoint> = b
-            .profile()
-            .points()
-            .iter()
-            .map(|p| SpunPoint { z: p.z + at, ..*p })
-            .collect();
+        let points: Vec<SpunPoint> =
+            b.profile().points().iter().map(|p| SpunPoint { z: p.z + at, ..*p }).collect();
         placed.push(SpunProfile::new(points).map_err(|e| AssemblyError::body(n, e))?);
     }
     let body = match placed.as_slice() {
         [] => return Ok(None),
-        [one] => AssemblyBody {
-            profile: one.holder_profile(),
-            spun: Some(one.clone()),
-        },
+        [one] => AssemblyBody { profile: one.holder_profile(), spun: Some(one.clone()) },
         many => {
             let bands = union(many.iter().flat_map(SpunProfile::bands).collect());
             let profile = HolderProfile::from_bands(bands);
             // `spun` is only the drawn outline for display. If the united
             // bands cannot be drawn, the outline is left out (`None`); the
             // judged `profile` that the laws read is kept either way.
-            AssemblyBody {
-                spun: SpunProfile::from_bands(profile.bands()),
-                profile,
-            }
+            AssemblyBody { spun: SpunProfile::from_bands(profile.bands()), profile }
         }
     };
     if let Some(t) = tool
         && body.profile.enclose(t).is_none()
     {
-        return Err(AssemblyError::BodyInFlutes {
-            bottom: body.profile.bottom(),
-            flute_len: t.flute_len,
-        });
+        return Err(AssemblyError::BodyInFlutes { bottom: body.profile.bottom(), flute_len: t.flute_len });
     }
     Ok(Some(body))
 }
@@ -136,29 +100,15 @@ pub(super) fn judged(
 /// child's shank or spigot runs through it - so the bands stay
 /// contiguous, as the laws read them.
 fn union(bands: Vec<HolderBand>) -> Vec<HolderBand> {
-    let mut edges: Vec<f64> = bands
-        .iter()
-        .flat_map(|b| [b.above, b.above + b.len])
-        .collect();
+    let mut edges: Vec<f64> = bands.iter().flat_map(|b| [b.above, b.above + b.len]).collect();
     edges.sort_by(f64::total_cmp);
     edges.dedup_by(|b, a| (*b - *a).abs() <= 1e-9);
     let mut out: Vec<(HolderBand, bool)> = Vec::new();
     for w in edges.windows(2) {
         let (lo, hi) = (w[0], w[1]);
         let mid = 0.5 * (lo + hi);
-        let r = bands
-            .iter()
-            .filter(|b| b.above < mid && mid < b.above + b.len)
-            .map(|b| b.r)
-            .reduce(f64::max);
-        out.push((
-            HolderBand {
-                above: lo,
-                len: hi - lo,
-                r: r.unwrap_or(0.0),
-            },
-            r.is_some(),
-        ));
+        let r = bands.iter().filter(|b| b.above < mid && mid < b.above + b.len).map(|b| b.r).reduce(f64::max);
+        out.push((HolderBand { above: lo, len: hi - lo, r: r.unwrap_or(0.0) }, r.is_some()));
     }
     for i in 0..out.len() {
         if out[i].1 {

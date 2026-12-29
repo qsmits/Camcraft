@@ -53,63 +53,28 @@ fn an_angular_band_keeps_one_flank_of_a_two_lobe_rotor_and_no_pass_leaves_it() {
     let guide = curve(13.0, |v| TAU * v / LEAD, 0.0, 30.0, 120);
     let path = plan(&[guide], &facets, &p).expect("the banded rotor plans and is proved");
     no_swept_gouge(&path, &facets, 1.5);
-    assert!(
-        says(
-            &path,
-            "the angular band keeps the pass offsets 10.000 to 80.000 degrees"
-        ),
-        "{:?}",
-        path.notes
-    );
-    assert!(
-        says(
-            &path,
-            "the other 290.000 degrees of the turn are left uncut"
-        ),
-        "{:?}",
-        path.notes
-    );
+    assert!(says(&path, "the angular band keeps the pass offsets 10.000 to 80.000 degrees"), "{:?}", path.notes);
+    assert!(says(&path, "the other 290.000 degrees of the turn are left uncut"), "{:?}", path.notes);
     let rs = runs(&path, 1.5);
     assert!(rs.len() >= 3, "{} passes", rs.len());
     // No centre of any pass leaves the band, at any station.
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for q in rs.iter().flatten() {
         let o = offset(*q);
-        assert!(
-            (10.0 - 0.05..=80.0 + 0.05).contains(&o),
-            "a centre stands {o} degrees off the guide at {q:?}"
-        );
+        assert!((10.0 - 0.05..=80.0 + 0.05).contains(&o), "a centre stands {o} degrees off the guide at {q:?}");
         (lo, hi) = (lo.min(o), hi.max(o));
     }
     // Both ends of the band are cut, and each pass runs end to end.
-    assert!(
-        (lo - 10.0).abs() < 0.05 && (hi - 80.0).abs() < 0.05,
-        "the passes span {lo}..{hi} degrees"
-    );
+    assert!((lo - 10.0).abs() < 0.05 && (hi - 80.0).abs() < 0.05, "the passes span {lo}..{hi} degrees");
     for run in &rs {
-        let (a, b) = run
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| {
-                (a.min(q.z), b.max(q.z))
-            });
-        assert!(
-            a.abs() < 1e-6 && (b - 30.0).abs() < 1e-6,
-            "a pass spans {a}..{b}"
-        );
+        let (a, b) = run.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q.z), b.max(q.z)));
+        assert!(a.abs() < 1e-6 && (b - 30.0).abs() < 1e-6, "a pass spans {a}..{b}");
     }
     // The stepover holds between neighbours across the band (it does
     // not wrap: the last pass has no neighbour after it).
     for k in 0..rs.len() - 1 {
-        let w = rs[k]
-            .iter()
-            .filter(|c| (1.5..=28.5).contains(&c.z))
-            .map(|&c| nearest(c, &rs[k + 1]))
-            .fold(0.0, f64::max);
-        assert!(
-            w <= step + 0.025,
-            "passes {k} and {} stand {w} apart",
-            k + 1
-        );
+        let w = rs[k].iter().filter(|c| (1.5..=28.5).contains(&c.z)).map(|&c| nearest(c, &rs[k + 1])).fold(0.0, f64::max);
+        assert!(w <= step + 0.025, "passes {k} and {} stand {w} apart", k + 1);
     }
 }
 
@@ -119,14 +84,7 @@ fn an_angular_band_keeps_one_flank_of_a_two_lobe_rotor_and_no_pass_leaves_it() {
 pub(super) const PITCH: f64 = 24.0;
 
 pub(super) fn screw_section() -> Vec<Triangle> {
-    let knots = [
-        (0.0, 10.0),
-        (8.0, 10.0),
-        (10.0, 8.0),
-        (20.0, 8.0),
-        (22.0, 10.0),
-        (24.0, 10.0),
-    ];
+    let knots = [(0.0, 10.0), (8.0, 10.0), (10.0, 8.0), (20.0, 8.0), (22.0, 10.0), (24.0, 10.0)];
     screw(&knots, PITCH, 3, 120)
 }
 
@@ -152,25 +110,11 @@ fn a_radial_band_keeps_only_the_root_of_a_screw_and_says_the_lands_and_flanks_ar
     assert!(!rs.is_empty());
     // Every cut centre rides the root: none stands over a flank or a land.
     for q in rs.iter().flatten() {
-        assert!(
-            in_root(*q),
-            "a cut centre at radius {} over {q:?}",
-            cyl(*q).1
-        );
+        assert!(in_root(*q), "a cut centre at radius {} over {q:?}", cyl(*q).1);
     }
-    let left = path
-        .notes
-        .iter()
-        .find(|n| n.contains("the radial band keeps"))
-        .expect("the notes state the band");
-    assert!(
-        left.contains("ball-centre radii 8.900 to 9.100 mm"),
-        "{left}"
-    );
-    assert!(
-        left.contains("above it") && left.contains("are left uncut"),
-        "{left}"
-    );
+    let left = path.notes.iter().find(|n| n.contains("the radial band keeps")).expect("the notes state the band");
+    assert!(left.contains("ball-centre radii 8.900 to 9.100 mm"), "{left}");
+    assert!(left.contains("above it") && left.contains("are left uncut"), "{left}");
     // The passes over the lands and the flanks are dropped whole: the
     // matched guide keeps each pass at one radius.
     assert!(!says(&path, "re-enter the radial band"), "{:?}", path.notes);
@@ -189,28 +133,13 @@ fn a_pass_that_leaves_the_radial_band_ends_and_re_enters_after_a_lift_link() {
     let path = plan(&[guide], &facets, &p).expect("the crossing passes plan");
     no_swept_gouge(&path, &facets, 1.0);
     assert!(says(&path, "re-enter the radial band"), "{:?}", path.notes);
-    assert!(
-        says(&path, "each re-entry takes a Lift link"),
-        "{:?}",
-        path.notes
-    );
-    let n = path.notes.iter().find_map(|l| {
-        l.split("steer ")
-            .nth(1)?
-            .split(' ')
-            .next()?
-            .parse::<usize>()
-            .ok()
-    });
+    assert!(says(&path, "each re-entry takes a Lift link"), "{:?}", path.notes);
+    let n = path.notes.iter().find_map(|l| l.split("steer ").nth(1)?.split(' ').next()?.parse::<usize>().ok());
     let n = n.expect("the notes state the pass count");
     let rs = runs(&path, 1.0);
     assert!(rs.len() > n, "{} stretches for {n} passes", rs.len());
     for q in rs.iter().flatten() {
-        assert!(
-            in_root(*q),
-            "a cut centre at radius {} over {q:?}",
-            cyl(*q).1
-        );
+        assert!(in_root(*q), "a cut centre at radius {} over {q:?}", cyl(*q).1);
     }
     // The band holds along every chord too, not only at its ends: the
     // centre radius sags between two ends, never below the band.
@@ -218,11 +147,7 @@ fn a_pass_that_leaves_the_radial_band_ends_and_re_enters_after_a_lift_link() {
         for w in run.windows(2) {
             for k in 1..8 {
                 let s = k as f64 / 8.0;
-                let q = Point3::new(
-                    w[0].x + (w[1].x - w[0].x) * s,
-                    w[0].y + (w[1].y - w[0].y) * s,
-                    w[0].z + (w[1].z - w[0].z) * s,
-                );
+                let q = Point3::new(w[0].x + (w[1].x - w[0].x) * s, w[0].y + (w[1].y - w[0].y) * s, w[0].z + (w[1].z - w[0].z) * s);
                 assert!(in_root(q), "a chord sags to radius {} at {q:?}", cyl(q).1);
             }
         }
@@ -235,23 +160,15 @@ fn a_pass_that_leaves_the_radial_band_ends_and_re_enters_after_a_lift_link() {
         let c = center_of(m, 1.0);
         if m.kind == MoveKind::Plunge {
             let before = prev.map(|(k, _)| k);
-            assert!(
-                matches!(before, None | Some(MoveKind::Rapid)),
-                "a plunge after {before:?} at {:?}",
-                m.to
-            );
+            assert!(matches!(before, None | Some(MoveKind::Rapid)), "a plunge after {before:?} at {:?}", m.to);
         }
-        if let (Some((MoveKind::Feed | MoveKind::Plunge, Some(a))), MoveKind::Feed, Some(b)) =
-            (prev, m.kind, c)
+        if let (Some((MoveKind::Feed | MoveKind::Plunge, Some(a))), MoveKind::Feed, Some(b)) = (prev, m.kind, c)
             && in_root(a)
             && !in_root(b)
         {
             // Leaving the band at feed is only the retract on the radial.
             let (ta, tb) = (cyl(a).0, cyl(b).0);
-            assert!(
-                (ta - tb).abs() < 1e-6 && (a.z - b.z).abs() < 1e-6 && cyl(b).1 > cyl(a).1,
-                "a feed leaves the band from {a:?} to {b:?}"
-            );
+            assert!((ta - tb).abs() < 1e-6 && (a.z - b.z).abs() < 1e-6 && cyl(b).1 > cyl(a).1, "a feed leaves the band from {a:?} to {b:?}");
         }
         prev = Some((m.kind, c));
     }
@@ -262,24 +179,12 @@ fn a_radial_band_that_holds_every_pass_changes_no_move() {
     let facets = body(|v, _| 8.0 + 0.05 * v, 0.0, 40.0, 10, 64);
     let tool = ball(4.0);
     let guide = helix(12.0, 50.0, 0.0, 40.0);
-    let plain = plan(
-        std::slice::from_ref(&guide),
-        &facets,
-        &params(&tool, Some(1.2)),
-    )
-    .expect("plain");
+    let plain = plan(std::slice::from_ref(&guide), &facets, &params(&tool, Some(1.2))).expect("plain");
     let mut p = params(&tool, Some(1.2));
     p.radial_band = Some((0.5, 50.0));
     let banded = plan(&[guide], &facets, &p).expect("banded");
     assert_eq!(format!("{:?}", plain.moves), format!("{:?}", banded.moves));
-    assert!(
-        says(
-            &banded,
-            "the radial band 0.500 to 50.000 mm holds every pass whole"
-        ),
-        "{:?}",
-        banded.notes
-    );
+    assert!(says(&banded, "the radial band 0.500 to 50.000 mm holds every pass whole"), "{:?}", banded.notes);
 }
 
 #[test]
@@ -290,32 +195,17 @@ fn an_empty_band_is_refused_by_name() {
         let mut p = params(&tool, None);
         p.angular_band = Some((a, b));
         let e = refusal(&g, &cylinder(), &p);
-        assert!(
-            e.contains("Rotary Guided: the angular band from") && e.contains("degrees is empty"),
-            "{e}"
-        );
+        assert!(e.contains("Rotary Guided: the angular band from") && e.contains("degrees is empty"), "{e}");
     }
     let mut p = params(&tool, None);
     p.angular_band = Some((-10.0, 350.0));
     let e = refusal(&g, &cylinder(), &p);
-    assert!(
-        e.contains("covers a whole turn or more - leave the band unset"),
-        "{e}"
-    );
-    for (lo, hi) in [
-        (12.0, 12.0),
-        (14.0, 11.0),
-        (-3.0, 0.0),
-        (-3.0, 5.0),
-        (1.0, f64::INFINITY),
-    ] {
+    assert!(e.contains("covers a whole turn or more - leave the band unset"), "{e}");
+    for (lo, hi) in [(12.0, 12.0), (14.0, 11.0), (-3.0, 0.0), (-3.0, 5.0), (1.0, f64::INFINITY)] {
         let mut p = params(&tool, None);
         p.radial_band = Some((lo, hi));
         let e = refusal(&g, &cylinder(), &p);
-        assert!(
-            e.contains("Rotary Guided: the radial band from") && e.contains("mm is empty"),
-            "{e}"
-        );
+        assert!(e.contains("Rotary Guided: the radial band from") && e.contains("mm is empty"), "{e}");
     }
 }
 
@@ -342,16 +232,8 @@ fn a_band_that_leaves_no_pass_is_refused_by_name() {
     let n = 24;
     let quarter: Vec<_> = (0..n)
         .flat_map(|k| {
-            let (a, b) = (
-                TAU / 4.0 * k as f64 / n as f64,
-                TAU / 4.0 * (k + 1) as f64 / n as f64,
-            );
-            let (p, q, r, s) = (
-                gp(10.0, a, 0.0),
-                gp(10.0, b, 0.0),
-                gp(10.0, b, 40.0),
-                gp(10.0, a, 40.0),
-            );
+            let (a, b) = (TAU / 4.0 * k as f64 / n as f64, TAU / 4.0 * (k + 1) as f64 / n as f64);
+            let (p, q, r, s) = (gp(10.0, a, 0.0), gp(10.0, b, 0.0), gp(10.0, b, 40.0), gp(10.0, a, 40.0));
             [Triangle::new(p, q, r), Triangle::new(p, r, s)]
         })
         .collect();
@@ -372,11 +254,7 @@ fn pocketed(depth: f64) -> Vec<Triangle> {
         move |v, th| {
             let a = (th - TAU / 2.0).abs().to_degrees();
             let u = ((30.0 - a) / 10.0).clamp(0.0, 1.0);
-            10.0 - depth
-                * u
-                * ((v - 20.0) / 0.25)
-                    .clamp(0.0, 1.0)
-                    .min(((30.0 - v) / 0.25).clamp(0.0, 1.0))
+            10.0 - depth * u * ((v - 20.0) / 0.25).clamp(0.0, 1.0).min(((30.0 - v) / 0.25).clamp(0.0, 1.0))
         },
         0.0,
         40.0,
@@ -397,25 +275,14 @@ fn every_pass_a_band_takes_is_guarded_as_it_is_taken() {
     let g = vec![gp(12.0, 0.0, 2.0), gp(12.0, 0.0, 38.0)];
     let err = plan(&[g], &pocketed(6.0), &p).expect_err("the pocket's wall is refused");
     let e = err.to_string();
-    assert!(
-        e.contains("Rotary Guided: pass 5 jumps") && e.contains("at axial station 23.000 mm"),
-        "{e}"
-    );
+    assert!(e.contains("Rotary Guided: pass 5 jumps") && e.contains("at axial station 23.000 mm"), "{e}");
     let at = err.location().expect("the refusal names its station");
-    assert!(
-        (at.z - 23.0).abs() < 1e-9,
-        "the refusal stands at {at:?}, off the grid"
-    );
+    assert!((at.z - 23.0).abs() < 1e-9, "the refusal stands at {at:?}, off the grid");
 }
 
 /// The ball-centre radius at `s` along the chord from `a` to `b`.
 fn sag(a: Point3, b: Point3, s: f64) -> f64 {
-    cyl(Point3::new(
-        a.x + (b.x - a.x) * s,
-        a.y + (b.y - a.y) * s,
-        a.z + (b.z - a.z) * s,
-    ))
-    .1
+    cyl(Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s)).1
 }
 
 #[test]
@@ -427,21 +294,12 @@ fn a_chord_that_sags_below_the_radial_band_is_cut_where_it_leaves() {
     let g = [helix(12.0, 30.0, 0.0, 40.0)];
     let plain = plan(&g, &facets, &params(&tool, Some(1.5))).expect("plain");
     let rs = runs(&plain, 2.0);
-    let ends = rs
-        .iter()
-        .flatten()
-        .map(|&q| cyl(q).1)
-        .fold(f64::INFINITY, f64::min);
-    let deep = rs
-        .iter()
-        .flat_map(|r| r.windows(2).map(|w| ends - sag(w[0], w[1], 0.5)))
-        .fold(0.0, f64::max);
+    let ends = rs.iter().flatten().map(|&q| cyl(q).1).fold(f64::INFINITY, f64::min);
+    let deep = rs.iter().flat_map(|r| r.windows(2).map(|w| ends - sag(w[0], w[1], 0.5))).fold(0.0, f64::max);
     // The band's inner edge a third of the deepest sag under the ends:
     // the deeper chords dip below it, their ends do not.
     let lo = ends - deep / 3.0;
-    let dips = rs
-        .iter()
-        .any(|r| r.windows(2).any(|w| sag(w[0], w[1], 0.5) < lo - 1e-6));
+    let dips = rs.iter().any(|r| r.windows(2).any(|w| sag(w[0], w[1], 0.5) < lo - 1e-6));
     assert!(dips, "no chord of the plain program sags below {lo}");
     let mut p = params(&tool, Some(1.5));
     p.radial_band = Some((lo, 20.0));
@@ -451,10 +309,7 @@ fn a_chord_that_sags_below_the_radial_band_is_cut_where_it_leaves() {
         for w in run.windows(2) {
             for k in 0..=8 {
                 let r = sag(w[0], w[1], k as f64 / 8.0);
-                assert!(
-                    r >= lo - 1e-9,
-                    "a kept chord sags to {r}, below the band's {lo}"
-                );
+                assert!(r >= lo - 1e-9, "a kept chord sags to {r}, below the band's {lo}");
             }
         }
     }
@@ -476,12 +331,7 @@ fn an_angular_band_on_the_steep_screw_keeps_the_cusp_on_its_saddle() {
     let (lo, hi) = (-1.5, 1.5);
     let near: Vec<Vec<Point3>> = runs(&path, r)
         .iter()
-        .map(|run| {
-            run.iter()
-                .copied()
-                .filter(|c| c.z > lo - 2.0 * r && c.z < hi + 2.0 * r)
-                .collect()
-        })
+        .map(|run| run.iter().copied().filter(|c| c.z > lo - 2.0 * r && c.z < hi + 2.0 * r).collect())
         .collect();
     // The flat's points away from its corners (the band's end passes
     // ride the corners): azimuth 5 to 55 degrees past the guide.
@@ -493,12 +343,7 @@ fn an_angular_band_on_the_steep_screw_keeps_the_cusp_on_its_saddle() {
     assert!(pts.len() > 400, "the pin read only {} points", pts.len());
     let (mut worst, mut at) = (0.0f64, Point3::ZERO);
     for &q in &pts {
-        let d = near
-            .iter()
-            .filter(|run| run.len() > 1)
-            .map(|run| nearest(q, run))
-            .fold(f64::INFINITY, f64::min)
-            - r;
+        let d = near.iter().filter(|run| run.len() > 1).map(|run| nearest(q, run)).fold(f64::INFINITY, f64::min) - r;
         if d > worst {
             (worst, at) = (d, q);
         }
@@ -507,9 +352,5 @@ fn an_angular_band_on_the_steep_screw_keeps_the_cusp_on_its_saddle() {
     // takes 7 evenly spaced passes and leaves 0.091 (the cut end pass
     // keeps it nearer the cusp than the whole turn's 0.250).
     assert!(says(&path, "steer 8 passes"), "{:?}", path.notes);
-    assert!(
-        worst <= 1.5 * tol,
-        "the saddle stands {worst:.3} mm outside every ball at {at:?} ({} passes)",
-        near.len()
-    );
+    assert!(worst <= 1.5 * tol, "the saddle stands {worst:.3} mm outside every ball at {at:?} ({} passes)", near.len());
 }

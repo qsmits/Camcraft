@@ -20,28 +20,13 @@ use camcraft_app::geometry::import::native::{self, Route};
 /// never by a failed read.
 #[test]
 fn unqualified_native_extensions_are_refused_by_name() {
-    assert!(
-        native::QUALIFIED.is_empty(),
-        "no format is qualified before #1875"
-    );
-    for (file, word) in [
-        ("a.iges", "IGES"),
-        ("a.IGS", "IGS"),
-        ("a.prt", "PRT"),
-        ("a.sldprt", "SLDPRT"),
-        ("a.f3d", "F3D"),
-    ] {
+    assert!(native::QUALIFIED.is_empty(), "no format is qualified before #1875");
+    for (file, word) in [("a.iges", "IGES"), ("a.IGS", "IGS"), ("a.prt", "PRT"), ("a.sldprt", "SLDPRT"), ("a.f3d", "F3D")] {
         assert_eq!(native::route(Path::new(file)), Route::Unqualified, "{file}");
         let err = ImportModel::new(Path::new(file)).err();
-        assert!(
-            matches!(err, Some(CommandError::UnsupportedType(ref t)) if t == word),
-            "{file}: {err:?}"
-        );
+        assert!(matches!(err, Some(CommandError::UnsupportedType(ref t)) if t == word), "{file}: {err:?}");
         let bytes = ImportModel::from_bytes(file, b"anything", None).err();
-        assert!(
-            matches!(bytes, Some(CommandError::UnsupportedType(ref t)) if t == word),
-            "{file}: {bytes:?}"
-        );
+        assert!(matches!(bytes, Some(CommandError::UnsupportedType(ref t)) if t == word), "{file}: {bytes:?}");
     }
     for file in ["a.step", "a.stl", "a.obj", "a.sc", "a.txt", "a"] {
         assert_eq!(native::route(Path::new(file)), Route::Direct, "{file}");
@@ -53,18 +38,9 @@ fn unqualified_native_extensions_are_refused_by_name() {
 #[test]
 fn a_qualified_extension_routes_to_the_converter() {
     let table = ["sldprt"];
-    assert_eq!(
-        native::route_in(&table, Path::new("Bracket.SLDPRT")),
-        Route::Converted
-    );
-    assert_eq!(
-        native::route_in(&table, Path::new("bracket.prt")),
-        Route::Unqualified
-    );
-    assert_eq!(
-        native::route_in(&table, Path::new("bracket.step")),
-        Route::Direct
-    );
+    assert_eq!(native::route_in(&table, Path::new("Bracket.SLDPRT")), Route::Converted);
+    assert_eq!(native::route_in(&table, Path::new("bracket.prt")), Route::Unqualified);
+    assert_eq!(native::route_in(&table, Path::new("bracket.step")), Route::Direct);
 }
 
 /// #1876: the browser's refusal names the extension and the way out, and
@@ -75,22 +51,12 @@ fn the_browser_refusal_covers_only_qualified_formats() {
     let table = ["sldprt"];
     assert_eq!(
         native::browser_refusal_in(&table, Path::new("Bracket.SLDPRT")).as_deref(),
-        Some(
-            "Not available in the browser: importing .sldprt requires the desktop app with cadmpeg. Export to STEP first."
-        )
+        Some("Not available in the browser: importing .sldprt requires the desktop app with cadmpeg. Export to STEP first.")
     );
     for file in ["a.iges", "a.stl", "a.step"] {
-        assert_eq!(
-            native::browser_refusal_in(&table, Path::new(file)),
-            None,
-            "{file}"
-        );
+        assert_eq!(native::browser_refusal_in(&table, Path::new(file)), None, "{file}");
     }
-    assert_eq!(
-        native::browser_refusal(Path::new("a.sldprt")),
-        None,
-        "no format is qualified before #1875"
-    );
+    assert_eq!(native::browser_refusal(Path::new("a.sldprt")), None, "no format is qualified before #1875");
 }
 
 #[cfg(unix)]
@@ -110,24 +76,16 @@ mod stub {
 
     impl Bench {
         fn new(tag: &str) -> Self {
-            let root = std::env::temp_dir().join(format!(
-                "camcraft_cadmpeg_test_{tag}_{}",
-                std::process::id()
-            ));
+            let root = std::env::temp_dir().join(format!("camcraft_cadmpeg_test_{tag}_{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(root.join("bin")).expect("bin folder");
             std::fs::create_dir_all(root.join("tmp")).expect("tmp folder");
-            let stub =
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/stubs/cadmpeg_stub.sh");
+            let stub = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/stubs/cadmpeg_stub.sh");
             std::os::unix::fs::symlink(stub, root.join("bin/cadmpeg")).expect("link the stand-in");
             let bench = Bench { root };
             bench.put("version", "cadmpeg 0.6.12\n");
-            bench.put(
-                "check.json",
-                r#"{"check_report":{"findings":[{"severity":"warning","message":"ring order"}]}}"#,
-            );
-            std::fs::copy(model("box.step"), bench.root.join("bin/convert.step"))
-                .expect("the STEP the stand-in writes");
+            bench.put("check.json", r#"{"check_report":{"findings":[{"severity":"warning","message":"ring order"}]}}"#);
+            std::fs::copy(model("box.step"), bench.root.join("bin/convert.step")).expect("the STEP the stand-in writes");
             std::fs::write(bench.input(), b"not a real part").expect("the input file");
             bench
         }
@@ -157,9 +115,7 @@ mod stub {
 
         /// The private folders the runner left behind: always zero.
         fn left_behind(&self) -> usize {
-            std::fs::read_dir(self.root.join("tmp"))
-                .expect("tmp folder")
-                .count()
+            std::fs::read_dir(self.root.join("tmp")).expect("tmp folder").count()
         }
     }
 
@@ -170,15 +126,12 @@ mod stub {
     }
 
     fn model(name: &str) -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testdata/models")
-            .join(name)
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models").join(name)
     }
 
     /// The refusal text of a run that must not import.
     fn refusal(bench: &Bench, settings: &Settings) -> String {
-        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, settings, None)
-            .expect_err("must refuse");
+        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, settings, None).expect_err("must refuse");
         assert_eq!(bench.left_behind(), 0, "a refusal leaves no folder: {err}");
         err.to_string()
     }
@@ -186,40 +139,18 @@ mod stub {
     #[test]
     fn a_converted_part_imports_through_the_step_importer() {
         let bench = Bench::new("ok");
-        let direct =
-            camcraft_app::geometry::import::load_model(&model("box.step")).expect("box.step");
-        let graded = cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None)
-            .expect("imports");
-        assert_eq!(
-            graded.mesh.len(),
-            direct.len(),
-            "the same mesh as the STEP file itself"
-        );
-        assert!(
-            graded.step_source.is_some(),
-            "the converted STEP text is kept"
-        );
-        assert_eq!(
-            bench.left_behind(),
-            0,
-            "the private folder is removed after success"
-        );
+        let direct = camcraft_app::geometry::import::load_model(&model("box.step")).expect("box.step");
+        let graded = cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None).expect("imports");
+        assert_eq!(graded.mesh.len(), direct.len(), "the same mesh as the STEP file itself");
+        assert!(graded.step_source.is_some(), "the converted STEP text is kept");
+        assert_eq!(bench.left_behind(), 0, "the private folder is removed after success");
         // The exact commands, and the path with a space as ONE argument.
         let calls = bench.calls();
         let input = bench.input().display().to_string();
         assert!(calls.starts_with("--version\n\n"), "{calls}");
-        assert!(
-            calls.contains(&format!("check\n--json\n{input}\n\n")),
-            "{calls}"
-        );
-        assert!(
-            calls.contains(&format!("convert\n{input}\n-o\n")),
-            "{calls}"
-        );
-        assert!(
-            calls.contains("\n--to\nstep\n--reject-lossy=export\n\n"),
-            "{calls}"
-        );
+        assert!(calls.contains(&format!("check\n--json\n{input}\n\n")), "{calls}");
+        assert!(calls.contains(&format!("convert\n{input}\n-o\n")), "{calls}");
+        assert!(calls.contains("\n--to\nstep\n--reject-lossy=export\n\n"), "{calls}");
         assert!(!calls.contains("--allow-errors"), "{calls}");
     }
 
@@ -228,12 +159,8 @@ mod stub {
         let bench = Bench::new("path");
         let mut settings = bench.settings();
         settings.path = None;
-        settings.search_path = Some(
-            std::env::join_paths([bench.root.join("nowhere"), bench.root.join("bin")])
-                .expect("join"),
-        );
-        cadmpeg::load_open_within(&bench.input(), 1_000_000, &settings, None)
-            .expect("found on the search path");
+        settings.search_path = Some(std::env::join_paths([bench.root.join("nowhere"), bench.root.join("bin")]).expect("join"));
+        cadmpeg::load_open_within(&bench.input(), 1_000_000, &settings, None).expect("found on the search path");
     }
 
     #[test]
@@ -242,21 +169,14 @@ mod stub {
         let mut settings = bench.settings();
         settings.path = None;
         settings.search_path = Some(bench.root.join("nowhere").into_os_string());
-        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, &settings, None)
-            .expect_err("no program");
+        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, &settings, None).expect_err("no program");
         assert!(matches!(err, CommandError::Needs(_)), "{err:?}");
         let text = err.to_string();
-        assert!(
-            text.contains("cadmpeg") && text.contains(".sldprt"),
-            "{text}"
-        );
+        assert!(text.contains("cadmpeg") && text.contains(".sldprt"), "{text}");
         // A stated path that is not a file is refused by that path.
         settings.path = Some(bench.root.join("bin/absent"));
         let text = refusal(&bench, &settings);
-        assert!(
-            text.contains("bin/absent") && text.contains("preferences"),
-            "{text}"
-        );
+        assert!(text.contains("bin/absent") && text.contains("preferences"), "{text}");
         assert_eq!(bench.calls(), "", "nothing ran");
     }
 
@@ -264,26 +184,19 @@ mod stub {
     fn an_old_version_is_refused_by_number() {
         let bench = Bench::new("old");
         bench.put("version", "cadmpeg 0.6.11\n");
-        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None)
-            .expect_err("too old");
+        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None).expect_err("too old");
         assert!(matches!(err, CommandError::Needs(_)), "{err:?}");
         let text = err.to_string();
         assert!(text.contains("0.6.11") && text.contains("0.6.12"), "{text}");
-        assert_eq!(
-            bench.calls(),
-            "--version\n\n",
-            "an old program converts nothing"
-        );
+        assert_eq!(bench.calls(), "--version\n\n", "an old program converts nothing");
         // A newer one passes; a pre-release of the minimum does not.
         bench.put("version", "cadmpeg 0.10.0\n");
-        cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None)
-            .expect("0.10.0 is newer than 0.6.12");
+        cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None).expect("0.10.0 is newer than 0.6.12");
         bench.put("version", "cadmpeg 0.6.12-rc.1\n");
         assert!(refusal(&bench, &bench.settings()).contains("0.6.12-rc.1"));
         // Text that states no version is an unusable program.
         bench.put("version", "hello\n");
-        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None)
-            .expect_err("no version");
+        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None).expect_err("no version");
         assert!(matches!(err, CommandError::Invalid(_)), "{err:?}");
     }
 
@@ -293,16 +206,8 @@ mod stub {
         bench.put("check.exit", "1");
         bench.put("check.err", "error: 2 errors found\n");
         let text = refusal(&bench, &bench.settings());
-        assert!(
-            text.contains("cadmpeg check")
-                && text.contains("my part.sldprt")
-                && text.contains("2 errors found"),
-            "{text}"
-        );
-        assert!(
-            !bench.calls().contains("convert"),
-            "a failed check converts nothing"
-        );
+        assert!(text.contains("cadmpeg check") && text.contains("my part.sldprt") && text.contains("2 errors found"), "{text}");
+        assert!(!bench.calls().contains("convert"), "a failed check converts nothing");
     }
 
     #[test]
@@ -311,10 +216,7 @@ mod stub {
         bench.put("check.json", r#"{"check_report":{"findings":[{"severity":"warning"},{"severity":"blocking","message":"open shell"}]}}"#);
         let text = refusal(&bench, &bench.settings());
         assert!(text.contains("1 blocking finding"), "{text}");
-        assert!(
-            !bench.calls().contains("convert"),
-            "a blocking finding converts nothing"
-        );
+        assert!(!bench.calls().contains("convert"), "a blocking finding converts nothing");
         // A report that is not JSON cannot clear the part.
         bench.put("check.json", "all good");
         let text = refusal(&bench, &bench.settings());
@@ -331,17 +233,10 @@ mod stub {
         settings.timeout = Duration::from_secs(3);
         let started = Instant::now();
         let text = refusal(&bench, &settings);
-        assert!(
-            started.elapsed() < Duration::from_secs(15),
-            "stopped at the limit, not after the sleep"
-        );
-        assert!(
-            text.contains("did not finish") && text.contains("check"),
-            "{text}"
-        );
+        assert!(started.elapsed() < Duration::from_secs(15), "stopped at the limit, not after the sleep");
+        assert!(text.contains("did not finish") && text.contains("check"), "{text}");
         // The child itself is gone, not only abandoned.
-        let pid = std::fs::read_to_string(bench.root.join("bin/check.pid"))
-            .expect("the stand-in wrote its pid");
+        let pid = std::fs::read_to_string(bench.root.join("bin/check.pid")).expect("the stand-in wrote its pid");
         let pid: u32 = pid.trim().parse().expect("a numeric process id");
         assert!(pid > 0, "a positive process id");
         let status = std::process::Command::new("kill")
@@ -357,10 +252,7 @@ mod stub {
         let bench = Bench::new("convert");
         bench.put("convert.exit", "1");
         let text = refusal(&bench, &bench.settings());
-        assert!(
-            text.contains("cadmpeg convert") && text.contains("exit status 1"),
-            "{text}"
-        );
+        assert!(text.contains("cadmpeg convert") && text.contains("exit status 1"), "{text}");
         // Exit status 0 with no file, then with an empty file.
         bench.put("convert.exit", "0");
         std::fs::remove_file(bench.root.join("bin/convert.step")).expect("remove");
@@ -375,10 +267,7 @@ mod stub {
         let mut settings = bench.settings();
         settings.max_step_bytes = 1000; // box.step is about 7 kB
         let text = refusal(&bench, &settings);
-        assert!(
-            text.contains("larger than") && text.contains("1000"),
-            "{text}"
-        );
+        assert!(text.contains("larger than") && text.contains("1000"), "{text}");
     }
 
     #[test]
@@ -389,10 +278,7 @@ mod stub {
         settings.timeout = Duration::from_secs(5);
         let started = Instant::now();
         let text = refusal(&bench, &settings);
-        assert!(
-            started.elapsed() < Duration::from_secs(15),
-            "stopped at the capture limit"
-        );
+        assert!(started.elapsed() < Duration::from_secs(15), "stopped at the capture limit");
         assert!(text.contains("printed more than"), "{text}");
     }
 
@@ -400,12 +286,8 @@ mod stub {
     fn garbage_output_is_refused_by_the_step_importer() {
         let bench = Bench::new("garbage");
         bench.put("convert.step", "this is not STEP\n");
-        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None)
-            .expect_err("garbage");
-        assert!(
-            matches!(err, CommandError::Import(ImportError::Step(_))),
-            "{err:?}"
-        );
+        let err = cadmpeg::load_open_within(&bench.input(), 1_000_000, &bench.settings(), None).expect_err("garbage");
+        assert!(matches!(err, CommandError::Import(ImportError::Step(_))), "{err:?}");
         assert_eq!(bench.left_behind(), 0);
     }
 }

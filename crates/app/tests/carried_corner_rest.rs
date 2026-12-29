@@ -17,8 +17,7 @@
 //! Lane shape (M4.4): all tests here run in seconds.
 
 use camcraft_app::commands::{
-    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History,
-    ImportModel, SetStock,
+    AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machining2d::{Lead, Side};
@@ -55,8 +54,7 @@ fn contour() -> OpParams {
         tab_height: 0.0,
         entry: camcraft_app::machining3d::Entry3D::Plunge,
         helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
         chain_overrides: Vec::new(),
         finish: None,
@@ -70,8 +68,7 @@ fn face() -> OpParams {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 4.0,
         clearance_z: Height::fixed(30.0),
         cut_z: Height::fixed(10.0),
@@ -89,76 +86,20 @@ fn face() -> OpParams {
 fn carried_after(tool: &str) -> (Body, f64) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-PART, -PART, 0.0),
-                Point3::new(PART, PART, 10.0),
-            ),
-        ),
-    );
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 0.0),
-        ..Default::default()
-    };
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-PART, -PART, 0.0), Point3::new(PART, PART, 10.0))));
+    let at = Location { pos: Point3::new(0.0, 0.0, 0.0), ..Default::default() };
     let side = 2.0 * STOCK;
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: side,
-                dy: side,
-                dz: 10.0,
-            },
-            at,
-        )
-        .expect("stock"),
-    );
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == tool)
-        .map(|(_, t)| t)
-        .expect("tool");
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: side, dy: side, dz: 10.0 }, at).expect("stock"));
+    let t = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("tool");
     let dia = t.diameter;
     h.execute(&world, AddTool::new(&world, tool, t).expect("add tool"));
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "Sides",
-            tool,
-            SrcRef::Entity("part".into()),
-            contour(),
-        )
-        .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Sides").expect("generate"),
-    );
-    h.execute(
-        &world,
-        CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"),
-    );
-    h.execute(
-        &world,
-        AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"),
-    );
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Brim", tool, SrcRef::Stock, face()).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Brim").expect("generate"),
-    );
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
+    h.execute(&world, CreateOperation::new(&world, "Sides", tool, SrcRef::Entity("part".into()), contour()).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Sides").expect("generate"));
+    h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup2"));
+    h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+    h.execute(&world, CreateOperation::new(&world, "Brim", tool, SrcRef::Stock, face()).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Brim").expect("generate"));
     (incoming_body(&world, "Setup2").expect("carried"), dia)
 }
 
@@ -183,8 +124,7 @@ fn brim_columns(body: &Body) -> Vec<Col> {
             let k = ix + iy * d.nx;
             let (f, t) = (body.floor_at(k), d.top_at(k));
             let full = f.is_finite() && t.is_finite() && f < 5.0;
-            let r =
-                ((c.x.abs() - PART).max(0.0).powi(2) + (c.y.abs() - PART).max(0.0).powi(2)).sqrt();
+            let r = ((c.x.abs() - PART).max(0.0).powi(2) + (c.y.abs() - PART).max(0.0).powi(2)).sqrt();
             out.push(Col { r, full });
         }
     }
@@ -194,55 +134,28 @@ fn brim_columns(body: &Body) -> Vec<Col> {
 #[test]
 fn a_6mm_contour_leaves_the_true_corner_sliver_and_nothing_else() {
     let (body, dia) = carried_after("EM-0600-4FL");
-    assert!(
-        (dia - 6.0).abs() < 1e-9,
-        "EM-0600-4FL is a 6 mm end mill: {dia}"
-    );
+    assert!((dia - 6.0).abs() < 1e-9, "EM-0600-4FL is a 6 mm end mill: {dia}");
     let cell = body.dex.cell;
     let reach = dia; // 2 r: the swept disc about each part corner.
     let cols = brim_columns(&body);
     // No false rest: nothing full height inside the swept disc.
-    let false_rest: Vec<f64> = cols
-        .iter()
-        .filter(|c| c.full && c.r < reach - cell)
-        .map(|c| c.r)
-        .collect();
-    assert!(
-        false_rest.is_empty(),
-        "full-height columns the tool swept: {false_rest:?}"
-    );
+    let false_rest: Vec<f64> = cols.iter().filter(|c| c.full && c.r < reach - cell).map(|c| c.r).collect();
+    assert!(false_rest.is_empty(), "full-height columns the tool swept: {false_rest:?}");
     // No lost material: every column clearly outside the disc stands.
-    let lost: Vec<f64> = cols
-        .iter()
-        .filter(|c| !c.full && c.r > reach + cell)
-        .map(|c| c.r)
-        .collect();
+    let lost: Vec<f64> = cols.iter().filter(|c| !c.full && c.r > reach + cell).map(|c| c.r).collect();
     assert!(lost.is_empty(), "true rest cut away: {lost:?}");
     // The sliver is there, at all four corners: area of the 5 x 5 corner
     // square outside the 6 mm quarter disc, 1.227 mm^2 each.
     let area = cols.iter().filter(|c| c.full).count() as f64 * cell * cell;
     let exact = 4.0 * 1.227;
-    assert!(
-        (area - exact).abs() < 4.0 * 2.0 * 1.7 * cell,
-        "sliver area {area} vs {exact}"
-    );
+    assert!((area - exact).abs() < 4.0 * 2.0 * 1.7 * cell, "sliver area {area} vs {exact}");
 }
 
 #[test]
 fn an_8mm_contour_cuts_the_stock_corners_through() {
     // Reach 8 > 7.07: the stock corner is inside the swept disc.
     let (body, dia) = carried_after("EM-0800-4FL");
-    assert!(
-        (dia - 8.0).abs() < 1e-9,
-        "EM-0800-4FL is an 8 mm end mill: {dia}"
-    );
-    let full: Vec<f64> = brim_columns(&body)
-        .into_iter()
-        .filter(|c| c.full)
-        .map(|c| c.r)
-        .collect();
-    assert!(
-        full.is_empty(),
-        "full-height brim columns after an 8 mm contour: {full:?}"
-    );
+    assert!((dia - 8.0).abs() < 1e-9, "EM-0800-4FL is an 8 mm end mill: {dia}");
+    let full: Vec<f64> = brim_columns(&body).into_iter().filter(|c| c.full).map(|c| c.r).collect();
+    assert!(full.is_empty(), "full-height brim columns after an 8 mm contour: {full:?}");
 }

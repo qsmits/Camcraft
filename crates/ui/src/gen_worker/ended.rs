@@ -108,11 +108,7 @@ impl Ended {
             return;
         }
         self.log.retain(|j| j.name != name);
-        self.log.push_back(EndedJob {
-            name: name.to_owned(),
-            end,
-            at: Instant::now(),
-        });
+        self.log.push_back(EndedJob { name: name.to_owned(), end, at: Instant::now() });
         self.rev = self.rev.wrapping_add(1);
         while self.log.len() > KEEP {
             self.log.pop_front();
@@ -124,10 +120,7 @@ impl Ended {
     pub(crate) fn fail(&mut self, name: &str, why: &str) {
         self.log.retain(|j| j.name != name);
         self.lost.retain(|j| j.name != name);
-        self.lost.push(LostJob {
-            name: name.to_owned(),
-            why: why.to_owned(),
-        });
+        self.lost.push(LostJob { name: name.to_owned(), why: why.to_owned() });
         self.rev = self.rev.wrapping_add(1);
     }
 
@@ -159,12 +152,7 @@ impl Ended {
     /// The log items the Jobs tab shows now, the newest first.
     #[must_use]
     pub fn shown(&self) -> Vec<EndedJob> {
-        self.log
-            .iter()
-            .rev()
-            .filter(|j| j.shown())
-            .cloned()
-            .collect()
+        self.log.iter().rev().filter(|j| j.shown()).cloned().collect()
     }
 
     /// The unrecorded failures, the oldest first.
@@ -269,18 +257,10 @@ mod tests {
             e.push(&format!("Op{i}"), JobEnd::Generated);
             e.push(&format!("Gone{i}"), JobEnd::Cancelled);
         }
-        assert_eq!(
-            e.lost().len(),
-            KEEP + 1,
-            "every failure stays: {:?}",
-            e.lost()
-        );
+        assert_eq!(e.lost().len(), KEEP + 1, "every failure stays: {:?}", e.lost());
         assert!(e.shown().len() <= KEEP, "only the short log is capped");
         e.forget("Bad0");
-        assert!(
-            !e.lost().iter().any(|j| j.name == "Bad0"),
-            "a new run of the operation clears it"
-        );
+        assert!(!e.lost().iter().any(|j| j.name == "Bad0"), "a new run of the operation clears it");
         assert_eq!(e.lost().len(), KEEP);
     }
 
@@ -291,13 +271,7 @@ mod tests {
         e.push("Gone", JobEnd::Cancelled);
         e.fail("Kept", "the worker could not start");
         e.retain(|n| n == "Kept");
-        assert_eq!(
-            e.lost(),
-            [LostJob {
-                name: "Kept".into(),
-                why: "the worker could not start".into()
-            }]
-        );
+        assert_eq!(e.lost(), [LostJob { name: "Kept".into(), why: "the worker could not start".into() }]);
         assert!(e.shown().is_empty());
         e.retain(|_| false);
         assert!(e.is_empty(), "nothing is kept for operations that are gone");
@@ -308,13 +282,7 @@ mod tests {
         let mut e = Ended::default();
         e.push("Bad", JobEnd::Failed);
         assert!(e.shown().is_empty(), "never a log item");
-        assert_eq!(
-            e.lost(),
-            [LostJob {
-                name: "Bad".into(),
-                why: "failed".into()
-            }]
-        );
+        assert_eq!(e.lost(), [LostJob { name: "Bad".into(), why: "failed".into() }]);
     }
 
     #[test]
@@ -325,50 +293,19 @@ mod tests {
         e.fail("Bad", "the operation changed while it generated");
         assert_eq!(e.shown().len(), 2);
         e.age(SHOW_SECS + 1.0);
-        assert!(
-            e.shown().is_empty(),
-            "generated and cancelled leave after {SHOW_SECS} s"
-        );
+        assert!(e.shown().is_empty(), "generated and cancelled leave after {SHOW_SECS} s");
         assert_eq!(e.lost().len(), 1, "the failure has no timer");
     }
 
     #[test]
     fn a_landed_job_is_a_log_item_only_when_its_state_stands_clean() {
         assert_eq!(job_end(None), Some(JobEnd::Generated));
-        let state = |word| OperationState {
-            word,
-            path: word,
-            blocked: None,
-            misfit: false,
-            failure: None,
-            failure_field: None,
-            failure_ahead: false,
-            moves: 1,
-            warnings: 0,
-            refusing: 0,
-            review: 0,
-            notes: 0,
-            skipped: 0,
-            lost: Vec::new(),
-        };
-        for word in [
-            Word::UpToDate,
-            Word::Review,
-            Word::Incomplete,
-            Word::Suppressed,
-        ] {
-            assert_eq!(
-                job_end(Some(&state(word))),
-                Some(JobEnd::Generated),
-                "{word:?}"
-            );
+        let state = |word| OperationState { word, path: word, blocked: None, misfit: false, failure: None, failure_field: None, failure_ahead: false, moves: 1, warnings: 0, refusing: 0, review: 0, notes: 0, skipped: 0, lost: Vec::new() };
+        for word in [Word::UpToDate, Word::Review, Word::Incomplete, Word::Suppressed] {
+            assert_eq!(job_end(Some(&state(word))), Some(JobEnd::Generated), "{word:?}");
         }
         for word in [Word::PostRefused, Word::Blocked, Word::Failed] {
-            assert_eq!(
-                job_end(Some(&state(word))),
-                None,
-                "{word:?} stands from the state"
-            );
+            assert_eq!(job_end(Some(&state(word))), None, "{word:?} stands from the state");
         }
     }
 }

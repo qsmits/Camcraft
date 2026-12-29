@@ -12,12 +12,7 @@ fn root() -> std::path::PathBuf {
 #[test]
 fn committed_logo_sizes_match_the_source() -> Result<(), String> {
     for (p, b) in logo::generate(&root())? {
-        assert_eq!(
-            std::fs::read(&p).ok().as_deref(),
-            Some(b.as_slice()),
-            "{} is stale: cargo xtask logo",
-            p.display()
-        );
+        assert_eq!(std::fs::read(&p).ok().as_deref(), Some(b.as_slice()), "{} is stale: cargo xtask logo", p.display());
     }
     Ok(())
 }
@@ -41,12 +36,6 @@ fn a_wide_source_is_padded_to_a_square() -> Result<(), String> {
     }
     let out = logo::resize_square(&src, 2)?;
     assert_eq!((out.width(), out.height()), (2, 2));
-    assert!(
-        out.data()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|p| *p == [10, 20, 30, 255])
-    );
+    assert!(out.data().as_chunks::<4>().0.iter().all(|p| *p == [10, 20, 30, 255]));
     Ok(())
 }

@@ -23,8 +23,7 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::cl::MoveKind;
 use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost,
-    SetStock,
+    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SelectPost, SetStock,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle};
 use camcraft_app::machine::{Coolant, Machine};
@@ -63,12 +62,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -91,42 +85,16 @@ fn saved_world() -> World {
         model: "TestBench lathe".into(),
         kind: Some("lathe".into()),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         ..Default::default()
     };
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
-    );
-    h.execute(
-        &world,
-        SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("post"),
-    );
-    let blade = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "GT-0300")
-        .map(|(_, t)| t)
-        .expect("blade");
-    h.execute(
-        &world,
-        AddTool::new(&world, "GT-0300", blade).expect("tool"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
+    h.execute(&world, SelectPost::new(&world, PostRef::Named("Fanuc Lathe".into())).expect("post"));
+    let blade = catalog().into_iter().find(|(n, _)| *n == "GT-0300").map(|(_, t)| t).expect("blade");
+    h.execute(&world, AddTool::new(&world, "GT-0300", blade).expect("tool"));
     h.execute(&world, ImportModel::from_mesh("pin", revolve(&PIN, 16)));
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -84.0),
-        ..Location::default()
-    };
-    let stock = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Cylinder {
-            diameter: 34.0,
-            height: 84.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -84.0), ..Location::default() };
+    let stock = SetStock::new(&world, camcraft_app::stock::StockShape::Cylinder { diameter: 34.0, height: 84.0 }, at);
     h.execute(&world, stock.expect("stock"));
     let groove = OpParams::GrooveFinish {
         tolerance: 0.05,
@@ -154,21 +122,8 @@ fn saved_world() -> World {
         picks: Default::default(),
     };
     for (name, params) in [("G1", groove), ("P1", part)] {
-        h.execute(
-            &world,
-            CreateOperation::new(
-                &world,
-                name,
-                "GT-0300",
-                SrcRef::Entity("pin".into()),
-                params,
-            )
-            .expect("op"),
-        );
-        h.execute(
-            &world,
-            GenerateOperation::new(&world, name).expect("generate"),
-        );
+        h.execute(&world, CreateOperation::new(&world, name, "GT-0300", SrcRef::Entity("pin".into()), params).expect("op"));
+        h.execute(&world, GenerateOperation::new(&world, name).expect("generate"));
     }
     world
 }
@@ -181,11 +136,7 @@ fn status(world: &World, name: &str) -> OpStatus {
 fn cached_feed_z(world: &World, name: &str) -> Vec<f64> {
     let e = model::find_by_name(world, name).expect("op");
     let path = model::toolpath_of(world, &e).expect("cached").path;
-    path.moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| m.to.z)
-        .collect()
+    path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to.z).collect()
 }
 
 #[test]
@@ -205,51 +156,29 @@ fn a_part_off_saved_before_3452_loads_stale_and_does_not_post() {
     project::load_noted(&world, &fixture()).expect("the fixture opens");
     // The fixture holds the old law: the CL on the end face Z-70.
     let old = cached_feed_z(&world, "P1");
-    assert!(
-        !old.is_empty() && old.iter().all(|z| (z + 70.0).abs() < 1e-6),
-        "the old centred kerf: {old:?}"
-    );
+    assert!(!old.is_empty() && old.iter().all(|z| (z + 70.0).abs() < 1e-6), "the old centred kerf: {old:?}");
     let old_groove = cached_feed_z(&world, "G1");
     assert!(!old_groove.is_empty(), "the saved groove cache holds moves");
-    assert_eq!(
-        status(&world, "P1"),
-        OpStatus::Stale,
-        "a part-off cached before #3452 must be generated again"
-    );
+    assert_eq!(status(&world, "P1"), OpStatus::Stale, "a part-off cached before #3452 must be generated again");
     // Since #3704, a bump of GENERATOR_OUTPUT_VERSION makes every cache
     // saved before the bump Stale, even one whose path did not move: the
     // groove beside the part-off reads Stale for the global version too.
-    assert_eq!(
-        status(&world, "G1"),
-        OpStatus::Stale,
-        "a cache saved before the global version bump is stale too"
-    );
-    let err = posting::post_setup_unwritten(&world)
-        .map(|_| ())
-        .expect_err("a stale cache never posts");
+    assert_eq!(status(&world, "G1"), OpStatus::Stale, "a cache saved before the global version bump is stale too");
+    let err = posting::post_setup_unwritten(&world).map(|_| ()).expect_err("a stale cache never posts");
     // The refusal names the first stale operation it reaches and stops
     // there (G1, the first op of the setup): no NC file is written from
     // a stale cache.
     assert!(err.contains("G1: inputs moved since generation"), "{err}");
     // Generated again, it follows the new law and posts.
     let mut h = History::default();
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "G1").expect("generate"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "P1").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "G1").expect("generate"));
+    h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate"));
     assert_eq!(status(&world, "P1"), OpStatus::Ok);
     assert_eq!(status(&world, "G1"), OpStatus::Ok);
     // The global version moved the stamp, not the groove's path: the
     // regenerated groove holds the same feed stations as the saved cache.
     assert_eq!(cached_feed_z(&world, "G1"), old_groove);
     let new = cached_feed_z(&world, "P1");
-    assert!(
-        new.iter().all(|z| (z + 71.5).abs() < 1e-6),
-        "the CL half a blade behind the face: {new:?}"
-    );
+    assert!(new.iter().all(|z| (z + 71.5).abs() < 1e-6), "the CL half a blade behind the face: {new:?}");
     posting::post_setup_unwritten(&world).expect("it posts once generated again");
 }

@@ -22,20 +22,14 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
         typed_group(ui, u, &s, &mut picks.start);
         return;
     }
-    let OpParams::Offset2D { picks, .. } = params else {
-        return;
-    };
+    let OpParams::Offset2D { picks, .. } = params else { return };
     let help = Some("click the part or the stock in the viewport, on or beside the ring");
     let s = start(
         "each level's first ring starts where the planner seats it",
         "each level's first ring starts and descends nearest this point; the first ring is the one that Pass starts at gives, and a point far from it is refused by name",
         help,
     );
-    let e = exit(
-        "each level's last ring ends where its lap ends",
-        "each level's last ring runs on to its point nearest this one; a point far from the last ring is refused by name",
-        help,
-    );
+    let e = exit("each level's last ring ends where its lap ends", "each level's last ring runs on to its point nearest this one; a point far from the last ring is refused by name", help);
     typed_group(ui, u, &s, &mut picks.start);
     typed_group(ui, u, &e, &mut picks.exit);
 }
@@ -43,11 +37,8 @@ pub(super) fn offset_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
 /// Both groups for a Circular draft (#3325); nothing for another kind. A
 /// pick is a ray from the circle's centre: only its X and Y are read.
 pub(super) fn circular_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
-    let OpParams::Circular { picks, .. } = params else {
-        return;
-    };
-    let help =
-        Some("click inside the circle; the ray from the circle's centre through the click is read");
+    let OpParams::Circular { picks, .. } = params else { return };
+    let help = Some("click inside the circle; the ray from the circle's centre through the click is read");
     let s = start(
         "the planner places the entry",
         "the first ring starts on the ray from the circle's centre through this point; a point at the centre or outside the circle is refused by name",

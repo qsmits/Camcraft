@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::field::{SdfField, center_of};
+use super::field::{center_of, SdfField};
 use super::field_prism::AnalyticPrism;
 use super::kernel::StockError;
 use crate::geometry::{Point3, Triangle};
@@ -39,12 +39,7 @@ impl Analytic {
 
 /// A field over shell `mesh` that stores no brick: every magnitude is
 /// `analytic`'s, clamped to the band (the #633 law, for any closed form).
-pub(crate) fn closed_form(
-    mesh: Vec<Triangle>,
-    cell: f64,
-    band: u32,
-    analytic: Analytic,
-) -> SdfField {
+pub(crate) fn closed_form(mesh: Vec<Triangle>, cell: f64, band: u32, analytic: Analytic) -> SdfField {
     let mut field = SdfField {
         cell,
         cap: band as f64 * cell,
@@ -74,10 +69,7 @@ impl AnalyticBox {
     /// distance to the nearest face.
     #[must_use]
     pub fn distance(&self, p: Point3) -> f64 {
-        let (lo, hi) = (
-            [self.lo.x, self.lo.y, self.lo.z],
-            [self.hi.x, self.hi.y, self.hi.z],
-        );
+        let (lo, hi) = ([self.lo.x, self.lo.y, self.lo.z], [self.hi.x, self.hi.y, self.hi.z]);
         let q = [p.x, p.y, p.z];
         let mut out2 = 0.0f64;
         let mut inner = f64::INFINITY;
@@ -90,21 +82,13 @@ impl AnalyticBox {
             }
             inner = inner.min(-d); // depth inside along this axis
         }
-        if out2 > 0.0 {
-            out2.sqrt()
-        } else {
-            inner.max(0.0)
-        }
+        if out2 > 0.0 { out2.sqrt() } else { inner.max(0.0) }
     }
 
     /// The distance at lattice cell `key`'s centre.
     #[must_use]
     pub fn at_cell(&self, key: [i32; 3], cell: f64) -> f64 {
-        self.distance(Point3::new(
-            center_of(key[0], cell),
-            center_of(key[1], cell),
-            center_of(key[2], cell),
-        ))
+        self.distance(Point3::new(center_of(key[0], cell), center_of(key[1], cell), center_of(key[2], cell)))
     }
 }
 
@@ -115,11 +99,6 @@ impl SdfField {
     pub fn from_box(lo: Point3, hi: Point3, cell: f64, band: u32) -> Result<SdfField, StockError> {
         let m = super::field_gen::box_shell(lo, hi, cell);
         super::field::validate_shell(&m, cell, band)?;
-        Ok(closed_form(
-            m,
-            cell,
-            band,
-            Analytic::Box(AnalyticBox { lo, hi }),
-        ))
+        Ok(closed_form(m, cell, band, Analytic::Box(AnalyticBox { lo, hi })))
     }
 }

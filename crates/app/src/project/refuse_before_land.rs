@@ -29,10 +29,7 @@ fn refuse_stock_mesh(dto: &EntityDto) -> Result<(), ProjectError> {
     if matches!(shape, StockShape::FromModel { .. }) {
         return Ok(());
     }
-    if stock::stock_mesh(&shape)
-        .filter(|f| !f.is_empty())
-        .is_none()
-    {
+    if stock::stock_mesh(&shape).filter(|f| !f.is_empty()).is_none() {
         return Err(corrupt("stock mesh regeneration failed"));
     }
     Ok(())
@@ -58,8 +55,9 @@ fn refuse_setup_record(dto: &EntityDto) -> Result<(), ProjectError> {
     };
     let name = dto.name.as_str();
     if let Some(w) = sdto.work_offset.as_deref() {
-        super::work_offset_pick(w)
-            .ok_or_else(|| corrupt(format!("setup '{name}' picks unknown work offset {w:?}")))?;
+        super::work_offset_pick(w).ok_or_else(|| {
+            corrupt(format!("setup '{name}' picks unknown work offset {w:?}"))
+        })?;
     }
     if let Some(a) = &sdto.part_alignment {
         a.to_location().ok_or_else(|| {
@@ -82,27 +80,18 @@ fn refuse_setup_record(dto: &EntityDto) -> Result<(), ProjectError> {
         o.to_options(name).map_err(corrupt)?;
     }
     if let Some(by_post) = &sdto.post_properties {
-        let mut script = crate::schema::PostScriptOptions {
-            by_post: by_post.clone(),
-        };
+        let mut script = crate::schema::PostScriptOptions { by_post: by_post.clone() };
         script.normalize();
         crate::commands::post_script_options::validate_post_map(&script)
             .map_err(|e| corrupt(format!("setup '{name}': {e}")))?;
     }
-    if let Some(why) = sdto
-        .workholding_max_rpm
-        .and_then(crate::setup_workholding::invalid)
-    {
+    if let Some(why) = sdto.workholding_max_rpm.and_then(crate::setup_workholding::invalid) {
         return Err(corrupt(format!("setup '{name}': {why}")));
     }
     if let Some(why) = sdto.sheet_job.as_ref().and_then(crate::sheet_job::invalid) {
         return Err(corrupt(format!("setup '{name}': {why}")));
     }
-    if let Some(why) = sdto
-        .part_in_spindle
-        .as_ref()
-        .and_then(crate::part_in_spindle::invalid)
-    {
+    if let Some(why) = sdto.part_in_spindle.as_ref().and_then(crate::part_in_spindle::invalid) {
         return Err(corrupt(format!("setup '{name}': {why}")));
     }
     if let Some(why) = crate::setup_trunnion::invalid(sdto.trunnion_pivot, sdto.work_datum) {
@@ -112,9 +101,7 @@ fn refuse_setup_record(dto: &EntityDto) -> Result<(), ProjectError> {
         return Err(corrupt(format!("setup '{name}': {why}")));
     }
     if matches!(sdto.wcs, WcsDto::Slots(_)) {
-        return Err(corrupt(format!(
-            "setup '{name}' still lists work offset slots"
-        )));
+        return Err(corrupt(format!("setup '{name}' still lists work offset slots")));
     }
     Ok(())
 }

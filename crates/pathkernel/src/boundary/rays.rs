@@ -29,11 +29,7 @@ fn edges(r: &Region) -> Vec<Edge> {
     for l in r.loops() {
         let kind = if l.is_ccw() { Hit::Wall } else { Hit::Island };
         let pts = l.points();
-        out.extend(
-            pts.iter()
-                .zip(pts.iter().cycle().skip(1))
-                .map(|(a, b)| (*a, *b, kind)),
-        );
+        out.extend(pts.iter().zip(pts.iter().cycle().skip(1)).map(|(a, b)| (*a, *b, kind)));
     }
     out
 }
@@ -48,10 +44,7 @@ fn first_hit(edges: &[Edge], at: Point2, u: Point2) -> Option<(f64, Hit)> {
         }
         let q = Point2::new(a.x - at.x, a.y - at.y);
         let (t, w) = (cross(q, d) / den, cross(q, u) / den);
-        if t >= 0.0
-            && (-END_SLACK..=1.0 + END_SLACK).contains(&w)
-            && best.is_none_or(|(bt, _)| t < bt)
-        {
+        if t >= 0.0 && (-END_SLACK..=1.0 + END_SLACK).contains(&w) && best.is_none_or(|(bt, _)| t < bt) {
             best = Some((t, kind));
         }
     }
@@ -72,8 +65,7 @@ fn far_root(at: Point2, u: Point2, c: Point2, rho: f64) -> Option<f64> {
 pub(super) fn cast(w: &Walls<'_>, at: Point2, input: &FieldInput) -> Result<Vec<Ray>, Refusal> {
     let (pe, oe) = (edges(w.piece), edges(w.open));
     if pe.len().saturating_add(oe.len()) > MAX_FIELD_EDGES {
-        return Err(Refusal::new(Stage::Boundary, FIELD_TOO_LARGE)
-            .fix("split the selection or coarsen its curves"));
+        return Err(Refusal::new(Stage::Boundary, FIELD_TOO_LARGE).fix("split the selection or coarsen its curves"));
     }
     let lost = || Refusal::new(Stage::Boundary, FIELD_GEOMETRY).at(at);
     let n = input.rays;
@@ -84,11 +76,7 @@ pub(super) fn cast(w: &Walls<'_>, at: Point2, input: &FieldInput) -> Result<Vec<
         let u = Point2::new(phi.cos(), phi.sin());
         let (mut t, mut kind) = first_hit(&pe, at, u).ok_or_else(lost)?;
         let h = Point2::new(at.x + t * u.x, at.y + t * u.y);
-        let corner = w.places.iter().find(|c| {
-            c.tangents()
-                .iter()
-                .any(|tp| seg_dist(h, c.vertex(), *tp) <= KERNEL_TOL)
-        });
+        let corner = w.places.iter().find(|c| c.tangents().iter().any(|tp| seg_dist(h, c.vertex(), *tp) <= KERNEL_TOL));
         if let Some(c) = corner {
             t = far_root(at, u, c.centre(), input.corner_round).unwrap_or(t);
         } else {
@@ -98,16 +86,8 @@ pub(super) fn cast(w: &Walls<'_>, at: Point2, input: &FieldInput) -> Result<Vec<
             }
         }
         let ray = match input.cap {
-            Some(cap) if cap < t => Ray {
-                phi,
-                r: cap,
-                hit: Hit::Cap,
-            },
-            _ => Ray {
-                phi,
-                r: t,
-                hit: kind,
-            },
+            Some(cap) if cap < t => Ray { phi, r: cap, hit: Hit::Cap },
+            _ => Ray { phi, r: t, hit: kind },
         };
         rays.push(ray);
     }

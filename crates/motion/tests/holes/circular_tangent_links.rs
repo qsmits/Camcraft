@@ -20,10 +20,7 @@ use camcraft_motion::verify::crossed_pairs;
 
 fn dummy_region(c: Point2, r: f64) -> Region {
     let sq = |x: f64, y: f64| Point2::new(c.x + x, c.y + y);
-    Region::new(vec![
-        Loop::new(vec![sq(-r, -r), sq(r, -r), sq(r, r), sq(-r, r)]).unwrap(),
-    ])
-    .unwrap()
+    Region::new(vec![Loop::new(vec![sq(-r, -r), sq(r, -r), sq(r, r), sq(-r, r)]).unwrap()]).unwrap()
 }
 
 fn xy_tangent(m: &Move, at_start: bool) -> Option<Point2> {
@@ -46,14 +43,8 @@ fn xy_tangent(m: &Move, at_start: bool) -> Option<Point2> {
 }
 
 fn assert_level_tangent_and_crossing_free(path: &Toolpath, center: Point2, z: f64, label: &str) {
-    assert!(
-        crossed_pairs(path, 0.01).is_empty(),
-        "{label}: crossings at 0.01"
-    );
-    assert!(
-        crossed_pairs(path, 0.001).is_empty(),
-        "{label}: crossings at 0.001"
-    );
+    assert!(crossed_pairs(path, 0.01).is_empty(), "{label}: crossings at 0.01");
+    assert!(crossed_pairs(path, 0.001).is_empty(), "{label}: crossings at 0.001");
     let level_feeds: Vec<usize> = path
         .moves
         .iter()
@@ -63,10 +54,7 @@ fn assert_level_tangent_and_crossing_free(path: &Toolpath, center: Point2, z: f6
         })
         .map(|(i, _)| i)
         .collect();
-    assert!(
-        !level_feeds.is_empty(),
-        "{label}: expected planar feeds at Z{z}"
-    );
+    assert!(!level_feeds.is_empty(), "{label}: expected planar feeds at Z{z}");
     let last_ring_idx = level_feeds
         .iter()
         .copied()
@@ -87,10 +75,7 @@ fn assert_level_tangent_and_crossing_free(path: &Toolpath, center: Point2, z: f6
         }
     }
     let first_planar = level_feeds[0];
-    assert!(
-        first_planar > 0,
-        "{label}: expected helix move before first planar move"
-    );
+    assert!(first_planar > 0, "{label}: expected helix move before first planar move");
     for i in (first_planar - 1)..last_ring_idx {
         let (m0, m1) = (&path.moves[i], &path.moves[i + 1]);
         if m0.kind != MoveKind::Feed || m1.kind != MoveKind::Feed {
@@ -117,25 +102,11 @@ fn circular_flat_tight_stepover_and_opposite_sense_helix_stay_tangent_and_crossi
         // Tight stepovers on small and large radii (chord-secant crossing edge case).
         ("tight-R15-0.5-out", 15.0, 6.0, 0.5, 1.5, PassStart::Outside),
         ("tight-R15-0.25-in", 15.0, 6.0, 0.25, 1.0, PassStart::Inside),
-        (
-            "tight-R50-0.5-out",
-            50.0,
-            10.0,
-            0.5,
-            2.0,
-            PassStart::Outside,
-        ),
+        ("tight-R50-0.5-out", 50.0, 10.0, 0.5, 2.0, PassStart::Outside),
         // Exact integer rc/stepover with PassStart::Inside (rc = 6.0, stepover = 2.0).
         ("exact-int-in", 9.0, 6.0, 2.0, 1.5, PassStart::Inside),
         // Concentric wide-helix fallback on Inside (rc = 4.0, r0 = 1.0, r1 = 4.0, rh = 3.0 -> 2*rh - r0 = 5 > 4).
-        (
-            "wide-helix-concentric-in",
-            7.0,
-            6.0,
-            3.0,
-            3.0,
-            PassStart::Inside,
-        ),
+        ("wide-helix-concentric-in", 7.0, 6.0, 3.0, 3.0, PassStart::Inside),
     ];
     let centers = [
         Point2::new(14.0, -3.5),
@@ -168,23 +139,13 @@ fn circular_flat_tight_stepover_and_opposite_sense_helix_stay_tangent_and_crossi
                         entry: Entry3D::Helix,
                         helix_radius: helix_r,
                     };
-                    let label = format!(
-                        "{name}/c=({:.7},{:.7})/climb={climb}/helix_cw={helix_cw}",
-                        center.x, center.y
-                    );
+                    let label = format!("{name}/c=({:.7},{:.7})/climb={climb}/helix_cw={helix_cw}", center.x, center.y);
                     let path = circular(&dummy_region(center, radius + 5.0), &p)
                         .unwrap_or_else(|e| panic!("{label}: {e}"));
                     // Skip strict helix-to-ring tangency only if the wide-helix opposite-sense case
                     // legitimately stood down to a ramp (2*rh - r0 > rc leaves no opposite-sense room).
-                    if path
-                        .notes
-                        .iter()
-                        .any(|n| n.contains("stands down to a ramp"))
-                    {
-                        assert!(
-                            crossed_pairs(&path, 0.01).is_empty(),
-                            "{label}: crossings after stand-down"
-                        );
+                    if path.notes.iter().any(|n| n.contains("stands down to a ramp")) {
+                        assert!(crossed_pairs(&path, 0.01).is_empty(), "{label}: crossings after stand-down");
                         continue;
                     }
                     assert_level_tangent_and_crossing_free(&path, center, 17.0, &label);
@@ -229,8 +190,7 @@ fn circular_flat_inside_tangent_link_avoids_full_width_stepover_spike() {
         .find(|m| {
             m.kind == MoveKind::Feed
                 && (m.from.z - 17.0).abs() < 1e-9
-                && m.arc
-                    .is_some_and(|a| (a.center.x - center.x).hypot(a.center.y - center.y) >= 1e-6)
+                && m.arc.is_some_and(|a| (a.center.x - center.x).hypot(a.center.y - center.y) >= 1e-6)
                 && ((m.from.x - center.x).hypot(m.from.y - center.y) - 5.0).abs() < 1e-5
                 && ((m.to.x - center.x).hypot(m.to.y - center.y) - 9.0).abs() < 1e-5
         })
@@ -264,10 +224,7 @@ fn circular_flat_inside_tangent_link_avoids_full_width_stepover_spike() {
         }
         peak_deg = peak_deg.max(deg);
     }
-    assert!(
-        start_deg <= 2.0,
-        "engagement must start smoothly near 0 deg, got {start_deg:.1} deg"
-    );
+    assert!(start_deg <= 2.0, "engagement must start smoothly near 0 deg, got {start_deg:.1} deg");
     assert!(
         peak_deg < 105.0,
         "tangent arc peak engagement must stay well under the old 176 deg full-stepover spike, got {peak_deg:.1} deg"
@@ -306,8 +263,7 @@ fn circular_flat_outside_inner_ring_restart_bounds_concentric_helix() {
         entry: Entry3D::Helix,
         helix_radius: 5.0,
     };
-    let path = circular(&dummy_region(center, 25.0), &p)
-        .expect("legal outside circular with retract links");
+    let path = circular(&dummy_region(center, 25.0), &p).expect("legal outside circular with retract links");
     assert!(crossed_pairs(&path, 0.01).is_empty(), "crossings at 0.01");
     assert!(crossed_pairs(&path, 0.001).is_empty(), "crossings at 0.001");
     // Every ring (6, 4, 2) must be entered cleanly without a crossing stand-down note.

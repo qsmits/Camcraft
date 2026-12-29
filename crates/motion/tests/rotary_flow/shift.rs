@@ -12,7 +12,7 @@
 
 use camcraft_motion::cl::MoveKind;
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::multiaxis::{AxisControl, RotaryLinkStyle, rotary_flow};
+use camcraft_motion::multiaxis::{rotary_flow, AxisControl, RotaryLinkStyle};
 
 use crate::fixture::*;
 use crate::lobes::{oval_arcs, oval_strip, rim_pair, touches};
@@ -52,21 +52,10 @@ fn a_shifted_ball_touches_the_prism_on_its_side_off_the_tip() {
     let mut q = params(&tool, Some(2.0));
     q.clearance = 30.0;
     q.lateral_shift = d;
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
     no_gouge(&path, &facets, r);
     no_swept_gouge(&path, &facets, r);
-    assert!(
-        path.notes.iter().any(|n| n.contains("lateral shift")),
-        "{:?}",
-        path.notes
-    );
+    assert!(path.notes.iter().any(|n| n.contains("lateral shift")), "{:?}", path.notes);
     let want = r * d / (rr + r);
     // A facet's normal stands up to PI / SIDES off the true radial: the
     // contact moves up to r·sin(PI / SIDES) on the flat, plus the chord
@@ -74,38 +63,24 @@ fn a_shifted_ball_touches_the_prism_on_its_side_off_the_tip() {
     let slack = r * (std::f64::consts::PI / SIDES as f64).sin() + 0.01;
     let mut cuts = 0;
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
-        let (Some(c), Some(a)) = (center_of(m, r), m.axis) else {
-            continue;
-        };
+        let (Some(c), Some(a)) = (center_of(m, r), m.axis) else { continue };
         if cyl(c).1 > q.clearance - 2.0 {
             continue; // a retract onto the link cylinder
         }
         // The tool axis stands parallel to the station radial (square
         // to the part axis), and the centre stands `d` beside it along
         // axis x radial: +d is +Y at azimuth 0 about +Z.
-        assert!(
-            a[2].abs() < 1e-9,
-            "the pose leans off the radial plane: {a:?}"
-        );
+        assert!(a[2].abs() < 1e-9, "the pose leans off the radial plane: {a:?}");
         let lateral = c.x * -a[1] + c.y * a[0];
-        assert!(
-            (lateral - d).abs() < 1e-6,
-            "the centre stands {lateral} beside the axis, not {d}"
-        );
+        assert!((lateral - d).abs() < 1e-6, "the centre stands {lateral} beside the axis, not {d}");
         // The ball rests on the facet plane, and the contact lands on
         // the ball's side: r·d/(R+r) off the tool axis line through the
         // tip (the facet sag and the chord allowance in the slack).
         let k = prism_contact(c, SIDES, rr);
         let dc = ((c.x - k.x).powi(2) + (c.y - k.y).powi(2)).sqrt();
-        assert!(
-            (dc - r).abs() < 0.02,
-            "the ball stands {dc} off the facet, not {r}"
-        );
+        assert!((dc - r).abs() < 0.02, "the ball stands {dc} off the facet, not {r}");
         let off = ((k.x - m.to.x) * -a[1] + (k.y - m.to.y) * a[0]).abs();
-        assert!(
-            (off - want).abs() < slack,
-            "the contact stands {off} off the tip line, not {want}"
-        );
+        assert!((off - want).abs() < slack, "the contact stands {off} off the tip line, not {want}");
         cuts += 1;
     }
     // Straight passes along the prism: one chord or so each.
@@ -121,29 +96,12 @@ fn the_shift_does_not_move_an_unshifted_program() {
     let tool = ball(6.0);
     let mut q = params(&tool, Some(2.0));
     q.clearance = 30.0;
-    let a = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let a = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
     q.lateral_shift = -0.0;
-    let b = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let b = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
     assert_eq!(a.moves.len(), b.moves.len());
     for (x, y) in a.moves.iter().zip(&b.moves) {
-        assert_eq!(
-            (x.to.x.to_bits(), x.to.y.to_bits(), x.to.z.to_bits()),
-            (y.to.x.to_bits(), y.to.y.to_bits(), y.to.z.to_bits())
-        );
+        assert_eq!((x.to.x.to_bits(), x.to.y.to_bits(), x.to.z.to_bits()), (y.to.x.to_bits(), y.to.y.to_bits(), y.to.z.to_bits()));
     }
 }
 
@@ -154,19 +112,9 @@ fn a_shift_past_the_work_is_refused_by_name() {
     let mut q = params(&tool, Some(2.0));
     q.clearance = 30.0;
     q.lateral_shift = -24.0; // past the work's 20 mm radius plus the 3 mm ball
-    let e = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap_err();
+    let e = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap_err();
     let msg = format!("{e}");
-    assert!(
-        msg.contains("lateral shift") && msg.contains("out of reach"),
-        "{msg}"
-    );
+    assert!(msg.contains("lateral shift") && msg.contains("out of reach"), "{msg}");
 }
 
 #[test]
@@ -179,19 +127,9 @@ fn a_shift_past_the_band_at_its_stations_is_refused_by_name() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.lateral_shift = 9.5;
-    let e = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap_err();
+    let e = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap_err();
     let msg = format!("{e}");
-    assert!(
-        msg.contains("lateral shift") && msg.contains("beside the band at the flow station"),
-        "{msg}"
-    );
+    assert!(msg.contains("lateral shift") && msg.contains("beside the band at the flow station"), "{msg}");
     assert!(e.location().is_some(), "the refusal names no station");
 }
 
@@ -202,11 +140,7 @@ fn the_guard_still_refuses_a_plunge_through_an_overhang_with_a_shift() {
     // (#6600, the drop's touch floors it), and the chord down from it
     // under the facet's edge is still refused by name at that spot.
     let mut facets = groove(N_CIRC, TURNS, 0.0);
-    facets.push(Triangle::new(
-        p3(13.5, -0.5, -0.5),
-        p3(13.5, 0.5, -0.5),
-        p3(13.5, 0.0, 0.5),
-    ));
+    facets.push(Triangle::new(p3(13.5, -0.5, -0.5), p3(13.5, 0.5, -0.5), p3(13.5, 0.0, 0.5)));
     let chains = root_pair(N_CIRC, TURNS, 0.0);
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
@@ -215,32 +149,17 @@ fn the_guard_still_refuses_a_plunge_through_an_overhang_with_a_shift() {
     // The overhang stands over the as-picked entry: the conventional
     // walk of this band (#6288), so the program opens under it.
     q.climb = false;
-    let e = match rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    ) {
-        Ok(path) => panic!(
-            "the kernel posted a path through the overhang: {} moves",
-            path.moves.len()
-        ),
+    let e = match rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()) {
+        Ok(path) => panic!("the kernel posted a path through the overhang: {} moves", path.moves.len()),
         Err(e) => e,
     };
     let msg = format!("{e}");
-    assert!(
-        msg.contains("sweeps the ball") && msg.contains("material stands over the flow line"),
-        "{msg}"
-    );
+    assert!(msg.contains("sweeps the ball") && msg.contains("material stands over the flow line"), "{msg}");
     assert!(!msg.contains("smaller ball"), "{msg}");
     let at = e.location().expect("the refusal names its spot");
     // Under the facet, within one ball radius of its half-width (the
     // sweep suite's own bound).
-    assert!(
-        at.x > 8.0 && at.x < 13.5 && at.y.abs() < 0.5 + 1.0,
-        "the refusal stands at {at:?}"
-    );
+    assert!(at.x > 8.0 && at.x < 13.5 && at.y.abs() < 0.5 + 1.0, "the refusal stands at {at:?}");
 }
 
 #[test]
@@ -252,14 +171,7 @@ fn the_ovals_valley_is_reached_with_a_shift_on_both_links() {
         let mut q = params(&tool, Some(1.0));
         q.link_style = style;
         q.lateral_shift = 0.5;
-        let path = rotary_flow(
-            &chains,
-            &facets,
-            &stated_axis(),
-            &q,
-            &AxisControl::default(),
-        )
-        .unwrap();
+        let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
         no_gouge(&path, &facets, 0.75);
         no_swept_gouge(&path, &facets, 0.75);
         touches(&path, &facets, 0.75, 14.0);
@@ -273,14 +185,7 @@ fn the_grooves_floor_is_reached_with_a_shift_to_the_back() {
     let tool = ball(2.0);
     let mut q = params(&tool, Some(0.9));
     q.lateral_shift = -0.4;
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &stated_axis(),
-        &q,
-        &AxisControl::default(),
-    )
-    .unwrap();
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &AxisControl::default()).unwrap();
     no_gouge(&path, &facets, 1.0);
     no_swept_gouge(&path, &facets, 1.0);
     touches(&path, &facets, 1.0, 14.0);

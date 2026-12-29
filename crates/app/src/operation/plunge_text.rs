@@ -33,32 +33,19 @@ pub fn plunge_named(w: &Warning, op: &Operation, path: &Toolpath) -> String {
     let at = match *w {
         Warning::CenterCutPlunge { at } => at,
         // #9342: the note has the copy where the stock stands.
-        Warning::ShankHit { at, .. }
-            if path
-                .moves
-                .get(at)
-                .is_some_and(|m| m.kind != crate::cl::MoveKind::Rapid) =>
-        {
-            return super::feed_copies::copy_said(&path.notes)
-                .map_or_else(String::new, |n| format!(" - {n}"));
+        Warning::ShankHit { at, .. } if path.moves.get(at).is_some_and(|m| m.kind != crate::cl::MoveKind::Rapid) => {
+            return super::feed_copies::copy_said(&path.notes).map_or_else(String::new, |n| format!(" - {n}"));
         }
         _ if on_a_two_way_turn(w, path) => return format!(" - {TWO_WAY_TURN}"),
         _ => return String::new(),
     };
     let named = match path.moves.get(at) {
-        Some(m) => format!(
-            " - tool {}, plunge at X{:.3} Y{:.3} Z{:.3}",
-            op.tool, m.to.x, m.to.y, m.to.z
-        ),
+        Some(m) => format!(" - tool {}, plunge at X{:.3} Y{:.3} Z{:.3}", op.tool, m.to.x, m.to.y, m.to.z),
         None => format!(" - tool {}", op.tool),
     };
     // #9347: the place above is the one of the first copy; the note has the copy where the stock stands.
     if let Some(copy) = super::plunge_copies::copy_said(&path.notes) {
-        let place = if copy.starts_with(super::rapid_copies::SHOWN) {
-            ""
-        } else {
-            " at the first place"
-        };
+        let place = if copy.starts_with(super::rapid_copies::SHOWN) { "" } else { " at the first place" };
         return format!("{named}{place}; {copy}");
     }
     // #7469 review: the law convicts only a straight axial feed descent.
@@ -69,14 +56,10 @@ pub fn plunge_named(w: &Warning, op: &Operation, path: &Toolpath) -> String {
     // a tool that cuts at its centre, or a hole drilled ahead (#7469).
     match op_entry(&op.params) {
         Some(crate::machining3d::Entry3D::Helix) => {
-            format!(
-                "{named} - the Helix entry does not remove this plunge: a centre-cutting tool permits it"
-            )
+            format!("{named} - the Helix entry does not remove this plunge: a centre-cutting tool permits it")
         }
         Some(crate::machining3d::Entry3D::Ramp) => {
-            format!(
-                "{named} - the Ramp entry does not remove this plunge: a centre-cutting tool permits it"
-            )
+            format!("{named} - the Ramp entry does not remove this plunge: a centre-cutting tool permits it")
         }
         _ => named,
     }

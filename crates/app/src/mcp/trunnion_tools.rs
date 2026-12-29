@@ -15,18 +15,8 @@ use crate::script::{Env, fnum};
 use crate::setup_trunnion::{self, WorkDatum};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool {
-        name: "get_setup_trunnion",
-        description: "Read a setup's AC trunnion mount (#3592): the A pivot the setup states (machine coordinates, mm) and the point its work offset is set on, the machine file's A.pivot, and the `effective` mount the post stream carries (PARAM TrunnionAPivot / TrunnionWcsOffset / TrunnionWorkDatum: the setup's pivot wins over the machine file's; the work datum is resolved to machine coordinates). `effective` is null when the setup states neither. `refused` names why a stated mount cannot post (no machine, no AC trunnion, no finite pivot in the setup or the machine file).",
-        schema: s_get,
-        run: get_setup_trunnion,
-    },
-    Tool {
-        name: "set_setup_trunnion",
-        description: "State where a setup's AC trunnion A pivot stands on the table (`pivot`, machine coordinates, mm - it wins over the machine file's A.pivot) and the point its work offset (G54) is set on (`work_datum`: \"c_platter\" - the C platter centre at A0 C0; \"a_pivot\"; \"part_wcs\" - the part WCS origin at A0 C0; or {\"machine\": [x, y, z]} - a stated point in machine coordinates). null clears either one. The pair is written together: give both. One undoable step; a coordinate that is not finite (or past 100000 mm) and a call that changes nothing are refused. Only a post that declares trunnionDatum = true (mach4) posts a setup that states a mount; any other post refuses it by name.",
-        schema: s_set,
-        run: set_setup_trunnion,
-    },
+    Tool { name: "get_setup_trunnion", description: "Read a setup's AC trunnion mount (#3592): the A pivot the setup states (machine coordinates, mm) and the point its work offset is set on, the machine file's A.pivot, and the `effective` mount the post stream carries (PARAM TrunnionAPivot / TrunnionWcsOffset / TrunnionWorkDatum: the setup's pivot wins over the machine file's; the work datum is resolved to machine coordinates). `effective` is null when the setup states neither. `refused` names why a stated mount cannot post (no machine, no AC trunnion, no finite pivot in the setup or the machine file).", schema: s_get, run: get_setup_trunnion },
+    Tool { name: "set_setup_trunnion", description: "State where a setup's AC trunnion A pivot stands on the table (`pivot`, machine coordinates, mm - it wins over the machine file's A.pivot) and the point its work offset (G54) is set on (`work_datum`: \"c_platter\" - the C platter centre at A0 C0; \"a_pivot\"; \"part_wcs\" - the part WCS origin at A0 C0; or {\"machine\": [x, y, z]} - a stated point in machine coordinates). null clears either one. The pair is written together: give both. One undoable step; a coordinate that is not finite (or past 100000 mm) and a call that changes nothing are refused. Only a post that declares trunnionDatum = true (mach4) posts a setup that states a mount; any other post refuses it by name.", schema: s_set, run: set_setup_trunnion },
 ];
 
 fn vec3(v: [f64; 3]) -> Value {
@@ -44,12 +34,7 @@ fn view(env: &Env, setup: Option<&str>) -> Value {
     let (pivot, datum) = setup_trunnion::stated(env.session.world(), setup);
     let machine_pivot = crate::machine::of_setup(env.session.world(), setup)
         .1
-        .and_then(|m| {
-            m.axes
-                .iter()
-                .find(|a| a.rotary && a.name == "A")
-                .and_then(|a| a.pivot)
-        });
+        .and_then(|m| m.axes.iter().find(|a| a.rotary && a.name == "A").and_then(|a| a.pivot));
     let mut out = json!({
         "setup": setup,
         "pivot": pivot.map(vec3),
@@ -79,9 +64,7 @@ fn pivot_arg(a: &Map<String, Value>) -> Result<Option<[f64; 3]>, String> {
     match a.get("pivot") {
         None => Err(format!("\"pivot\" is required: {WHAT}")),
         Some(Value::Null) => Ok(None),
-        Some(v) => serde_json::from_value::<[f64; 3]>(v.clone())
-            .map(Some)
-            .map_err(|_| WHAT.to_owned()),
+        Some(v) => serde_json::from_value::<[f64; 3]>(v.clone()).map(Some).map_err(|_| WHAT.to_owned()),
     }
 }
 
@@ -90,9 +73,7 @@ fn datum_arg(a: &Map<String, Value>) -> Result<Option<WorkDatum>, String> {
     match a.get("work_datum") {
         None => Err(format!("\"work_datum\" is required: {WHAT}")),
         Some(Value::Null) => Ok(None),
-        Some(v) => serde_json::from_value::<WorkDatum>(v.clone())
-            .map(Some)
-            .map_err(|_| WHAT.to_owned()),
+        Some(v) => serde_json::from_value::<WorkDatum>(v.clone()).map(Some).map_err(|_| WHAT.to_owned()),
     }
 }
 
@@ -105,15 +86,11 @@ fn set_setup_trunnion(env: &mut Env, a: &Map<String, Value>) -> Result<Value, St
 }
 
 fn s_get() -> Value {
-    obj(
-        json!({ "setup": { "type": "string", "description": "The setup; defaults to the active one." } }),
-        &[],
-    )
+    obj(json!({ "setup": { "type": "string", "description": "The setup; defaults to the active one." } }), &[])
 }
 
 fn s_set() -> Value {
-    let xyz =
-        json!({ "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 });
+    let xyz = json!({ "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 });
     obj(
         json!({
             "setup": { "type": "string", "description": "The setup's name." },

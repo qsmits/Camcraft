@@ -13,14 +13,9 @@ use egui::Ui;
 /// (`Table::reveal_row`), which reaches the enclosing area. egui consumes
 /// the request when the widget is made, so it is read first, by the
 /// widget's id.
-pub(crate) fn revealed(
-    ui: &mut Ui,
-    reveal: &mut bool,
-    draw: impl FnOnce(&mut Ui) -> egui::Response,
-) -> egui::Response {
+pub(crate) fn revealed(ui: &mut Ui, reveal: &mut bool, draw: impl FnOnce(&mut Ui) -> egui::Response) -> egui::Response {
     let id = ui.next_auto_id();
-    let asked =
-        ui.input(|i| i.has_accesskit_action_request(id, egui::accesskit::Action::ScrollIntoView));
+    let asked = ui.input(|i| i.has_accesskit_action_request(id, egui::accesskit::Action::ScrollIntoView));
     let response = draw(ui);
     *reveal |= asked || response.gained_focus();
     response
@@ -43,12 +38,7 @@ pub(crate) fn cell_width<'a>(ui: &Ui, texts: impl IntoIterator<Item = &'a str>, 
     };
     let widest = texts
         .into_iter()
-        .map(|s| {
-            ui.painter()
-                .layout_no_wrap(s.to_owned(), font.clone(), t.form_ink)
-                .size()
-                .x
-        })
+        .map(|s| ui.painter().layout_no_wrap(s.to_owned(), font.clone(), t.form_ink).size().x)
         .fold(0.0_f32, f32::max);
     (widest + t.space_4).ceil()
 }
@@ -57,11 +47,7 @@ pub(crate) fn cell_width<'a>(ui: &Ui, texts: impl IntoIterator<Item = &'a str>, 
 pub(crate) fn button_width(ui: &Ui, label: &str) -> f32 {
     let t = solidcraft_theme::Tokens::get();
     let font = egui::TextStyle::Small.resolve(ui.style());
-    let text = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), font, t.form_ink)
-        .size()
-        .x;
+    let text = ui.painter().layout_no_wrap(label.to_owned(), font, t.form_ink).size().x;
     (text + ui.spacing().button_padding.x * 2.0 + t.space_4).ceil()
 }
 
@@ -81,13 +67,7 @@ mod tests {
         });
         h.run();
         let (cell, mono, widest) = got.get();
-        assert!(
-            mono > cell,
-            "the mono face gives 'iiii' more room: {mono} vs {cell}"
-        );
-        assert!(
-            (widest - cell).abs() < 0.01,
-            "the widest text sets the room: {widest} vs {cell}"
-        );
+        assert!(mono > cell, "the mono face gives 'iiii' more room: {mono} vs {cell}");
+        assert!((widest - cell).abs() < 0.01, "the widest text sets the room: {widest} vs {cell}");
     }
 }

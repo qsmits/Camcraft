@@ -111,17 +111,10 @@ impl CoolantMode {
             .filter(|c| !c.m_code.trim().is_empty())
             .map(|c| CoolantMode::of_machine_name(&c.name))
             .collect();
-        if coded
-            .iter()
-            .any(|m| matches!(m, None | Some(CoolantMode::Flood)))
-        {
+        if coded.iter().any(|m| matches!(m, None | Some(CoolantMode::Flood))) {
             return CoolantMode::Flood;
         }
-        coded
-            .into_iter()
-            .flatten()
-            .next()
-            .unwrap_or(CoolantMode::Flood)
+        coded.into_iter().flatten().next().unwrap_or(CoolantMode::Flood)
     }
 
     /// The coolant a new operation on `machine` starts on (#3124): the
@@ -164,10 +157,7 @@ impl CoolantMode {
     #[must_use]
     pub fn uncoded_rule(self, coolants: &[crate::machine::Coolant]) -> Option<String> {
         (!self.coded_in(coolants)).then(|| {
-            format!(
-                "{}: the coolant list states no coded entry that posts it",
-                self.machine_word()
-            )
+            format!("{}: the coolant list states no coded entry that posts it", self.machine_word())
         })
     }
 

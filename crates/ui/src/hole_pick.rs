@@ -45,19 +45,10 @@ pub struct Picked {
 
 /// Store one landed pick as one undoable edit (the `PickedHole` command).
 pub(crate) fn apply(state: &mut State, picked: Picked) {
-    let Picked {
-        name,
-        mut params,
-        mut said,
-        what,
-        new_source,
-        page,
-    } = picked;
+    let Picked { name, mut params, mut said, what, new_source, page } = picked;
     match state.picked_here(*page) {
         Ok(None) => {}
-        Ok(Some(here)) => {
-            (params, said) = (here, format!("{what} updated where the part lies now"))
-        }
+        Ok(Some(here)) => (params, said) = (here, format!("{what} updated where the part lies now")),
         Err(()) => return,
     }
     let built = match new_source {
@@ -66,9 +57,7 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
     };
     match built {
         Ok(command) => {
-            state
-                .history
-                .execute(&state.world, command.beside_the_feeds());
+            state.history.execute(&state.world, command.beside_the_feeds());
             state.doc_version += 1;
             *state.status = said;
         }
@@ -79,10 +68,7 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
 /// Does this draft keep a hole list that a pick can edit?
 #[must_use]
 pub fn takes(params: &OpParams) -> bool {
-    matches!(
-        params,
-        OpParams::Drill { .. } | OpParams::Bore { .. } | OpParams::Thread { .. }
-    )
+    matches!(params, OpParams::Drill { .. } | OpParams::Bore { .. } | OpParams::Thread { .. })
 }
 
 /// Arm the hole pick; every other viewport collector stands down.
@@ -130,9 +116,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         return;
     }
     let name = state.op_ui.name.clone();
-    let Some(op) = model::find_by_name(&state.world, &name)
-        .and_then(|e| model::operation_of(&state.world, &e))
-    else {
+    let Some(op) = model::find_by_name(&state.world, &name).and_then(|e| model::operation_of(&state.world, &e)) else {
         state.refuse_drop(format!("no operation named '{name}'"));
         return;
     };
@@ -145,19 +129,8 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick holes"));
         return;
     }
-    let pick = HolePick {
-        picked: Some(&found.entity),
-        at: found.at,
-        action: HolePickAction::Toggle,
-    };
-    let done = match operation::pick_hole(
-        &state.world,
-        &name,
-        &op.params,
-        op.setup.as_deref(),
-        &op.src,
-        pick,
-    ) {
+    let pick = HolePick { picked: Some(&found.entity), at: found.at, action: HolePickAction::Toggle };
+    let done = match operation::pick_hole(&state.world, &name, &op.params, op.setup.as_deref(), &op.src, pick) {
         Ok(done) => done,
         Err(why) => {
             state.refuse_drop(why);
@@ -167,9 +140,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
     let u = state.units();
     let h = done.hole;
     let count = match &done.params {
-        OpParams::Drill { holes, .. }
-        | OpParams::Bore { holes, .. }
-        | OpParams::Thread { holes, .. } => holes.len(),
+        OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes.len(),
         _ => 0,
     };
     let mut said = format!(
@@ -211,9 +182,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
 pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
     let remove_from = |params: &mut OpParams| -> Option<(camcraft_app::drilling::Hole, usize)> {
         let holes = match params {
-            OpParams::Drill { holes, .. }
-            | OpParams::Bore { holes, .. }
-            | OpParams::Thread { holes, .. } => holes,
+            OpParams::Drill { holes, .. } | OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => holes,
             _ => return None,
         };
         if index >= holes.len() {
@@ -222,14 +191,11 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
         let removed = holes.remove(index);
         Some((removed, holes.len()))
     };
-    let stored =
-        model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
+    let stored = model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e));
     let clean = stored.is_some() && state.page_is_stored();
     if clean && let Some(op) = stored {
         let mut next = op.params.clone();
-        let Some((h, count)) = remove_from(&mut next) else {
-            return;
-        };
+        let Some((h, count)) = remove_from(&mut next) else { return };
         let u = state.units();
         let label = op.params.kind().info().label;
         let said = format!(

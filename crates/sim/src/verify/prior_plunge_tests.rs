@@ -29,19 +29,12 @@ fn dive_at(x: f64) -> Toolpath {
         kind,
         from: Point3::new(x, 0.0, a),
         to: Point3::new(x, 0.0, b),
-        feed: if kind == MoveKind::Rapid {
-            None
-        } else {
-            Some(80.0)
-        },
+        feed: if kind == MoveKind::Rapid { None } else { Some(80.0) },
         arc: None,
         axis: None,
     };
     Toolpath {
-        moves: vec![
-            mv(MoveKind::Rapid, 30.0, 22.0),
-            mv(MoveKind::Plunge, 22.0, 10.5),
-        ],
+        moves: vec![mv(MoveKind::Rapid, 30.0, 22.0), mv(MoveKind::Plunge, 22.0, 10.5)],
         cycles: Vec::new(),
         notes: Vec::new(),
         comps: Vec::new(),
@@ -85,11 +78,7 @@ fn walled(cleared: bool) -> Dexel {
 }
 
 fn named() -> Vec<Warning> {
-    vec![Warning::PlungeTooDeep {
-        at: 1,
-        mm: 9.5,
-        limit_mm: STEP,
-    }]
+    vec![Warning::PlungeTooDeep { at: 1, mm: 9.5, limit_mm: STEP }]
 }
 
 #[test]
@@ -99,13 +88,7 @@ fn a_feed_plunge_tangent_to_a_wall_it_does_not_cut_is_acquitted() {
     // to Z 10.127; only the column the grid holds at wall height past the
     // face (x 30 .. 30.75) stands at Z 20, and it is at the rim.
     let mut w = named();
-    acquit_plunge_by_prior(
-        &dive_at(FACE + R + 0.01),
-        &Columns::of_grid(&walled(true)),
-        R,
-        1e-3,
-        &mut w,
-    );
+    acquit_plunge_by_prior(&dive_at(FACE + R + 0.01), &Columns::of_grid(&walled(true)), R, 1e-3, &mut w);
     assert!(w.is_empty(), "a tangent plunge over a cleared floor: {w:?}");
 }
 
@@ -118,13 +101,7 @@ fn a_feed_plunge_that_bites_a_millimetre_into_the_standing_columns_stays_named()
     // y offset of 0.125 mm: the 0.9 mm bite is acquitted). A 1.0 mm bite
     // stays named.
     let mut w = named();
-    acquit_plunge_by_prior(
-        &dive_at(STANDING + R - 1.0),
-        &Columns::of_grid(&walled(true)),
-        R,
-        1e-3,
-        &mut w,
-    );
+    acquit_plunge_by_prior(&dive_at(STANDING + R - 1.0), &Columns::of_grid(&walled(true)), R, 1e-3, &mut w);
     assert_eq!(w, named(), "the disc cuts 1.0 mm of the standing columns");
 }
 
@@ -132,13 +109,7 @@ fn a_feed_plunge_that_bites_a_millimetre_into_the_standing_columns_stays_named()
 fn a_feed_plunge_beside_the_wall_into_uncut_stock_stays_named() {
     // The same tangent station, but no earlier operation cut the floor.
     let mut w = named();
-    acquit_plunge_by_prior(
-        &dive_at(FACE + R + 0.01),
-        &Columns::of_grid(&walled(false)),
-        R,
-        1e-3,
-        &mut w,
-    );
+    acquit_plunge_by_prior(&dive_at(FACE + R + 0.01), &Columns::of_grid(&walled(false)), R, 1e-3, &mut w);
     assert_eq!(w, named(), "the floor under the disc is uncut");
 }
 
@@ -155,16 +126,6 @@ fn on_a_coarse_sheet_grid_a_plunge_that_bites_the_wall_stays_named() {
     let standing = 500.0 * cell;
     let sheet = block(0.0, -610.0, 2440.0, 610.0, cell, standing, true);
     let mut w = named();
-    acquit_plunge_by_prior(
-        &dive_at(standing + r - 2.0),
-        &Columns::of_grid(&sheet),
-        r,
-        1e-3,
-        &mut w,
-    );
-    assert_eq!(
-        w,
-        named(),
-        "the disc cuts 2.0 mm of the wall on a coarse grid"
-    );
+    acquit_plunge_by_prior(&dive_at(standing + r - 2.0), &Columns::of_grid(&sheet), r, 1e-3, &mut w);
+    assert_eq!(w, named(), "the disc cuts 2.0 mm of the wall on a coarse grid");
 }

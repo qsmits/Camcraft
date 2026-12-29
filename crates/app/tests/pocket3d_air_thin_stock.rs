@@ -10,17 +10,15 @@
 //! air_stock), motion::machining3d (hsm, ladder, descent).
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
-use camcraft_app::geometry::{Mesh, Point3, cube};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
+use camcraft_app::geometry::{cube, Mesh, Point3};
 use camcraft_app::links::Links;
 use camcraft_app::machining2d::{AdaptiveMethod, PassStart, PocketStrategy};
-use camcraft_app::machining3d::{AIR_ENTRY, Entry3D};
+use camcraft_app::machining3d::{Entry3D, AIR_ENTRY};
 use camcraft_app::model;
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::stock::StockShape;
-use camcraft_app::tools::{Tool, catalog};
+use camcraft_app::tools::{catalog, Tool};
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
@@ -57,39 +55,15 @@ struct Case {
 /// the probe's levels Z 50 and Z 40 stand over the flange and prove
 /// nothing about it.
 fn flange(on: bool) -> Case {
-    let thin = Thin {
-        x: (-20.0, 20.0),
-        y: (-35.0, 20.0),
-        z: (30.0, 31.0),
-    };
-    Case {
-        half: 20.0,
-        part_top: 20.0,
-        stock_top: 60.0,
-        op_top: 40.0,
-        thin: on.then_some(thin),
-        stepdown: 10.0,
-        leave: 0.0,
-    }
+    let thin = Thin { x: (-20.0, 20.0), y: (-35.0, 20.0), z: (30.0, 31.0) };
+    Case { half: 20.0, part_top: 20.0, stock_top: 60.0, op_top: 40.0, thin: on.then_some(thin), stepdown: 10.0, leave: 0.0 }
 }
 
 /// LiamJDL's probe on #5681: a 30 x 30 column to Z 26 with a 1 mm skirt
 /// 60 x 60 at Z 20.6..21.6 all round it.
 fn skirt(on: bool) -> Case {
-    let thin = Thin {
-        x: (-30.0, 30.0),
-        y: (-30.0, 30.0),
-        z: (20.6, 21.6),
-    };
-    Case {
-        half: 15.0,
-        part_top: 20.0,
-        stock_top: 26.0,
-        op_top: 26.0,
-        thin: on.then_some(thin),
-        stepdown: 3.0,
-        leave: 0.3,
-    }
+    let thin = Thin { x: (-30.0, 30.0), y: (-30.0, 30.0), z: (20.6, 21.6) };
+    Case { half: 15.0, part_top: 20.0, stock_top: 26.0, op_top: 26.0, thin: on.then_some(thin), stepdown: 3.0, leave: 0.3 }
 }
 
 /// The part under a stock copied from one body (the column plus the thin
@@ -98,59 +72,15 @@ fn world(c: Case) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     let hf = c.half;
-    h.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(-hf, -hf, 0.0), Point3::new(hf, hf, c.part_top)),
-        ),
-    );
-    let mut f = cube(Point3::new(-hf, -hf, 0.0), Point3::new(hf, hf, c.stock_top))
-        .facets
-        .to_vec();
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-hf, -hf, 0.0), Point3::new(hf, hf, c.part_top))));
+    let mut f = cube(Point3::new(-hf, -hf, 0.0), Point3::new(hf, hf, c.stock_top)).facets.to_vec();
     if let Some(t) = c.thin {
-        f.extend(
-            cube(
-                Point3::new(t.x.0, t.y.0, t.z.0),
-                Point3::new(t.x.1, t.y.1, t.z.1),
-            )
-            .facets
-            .iter()
-            .cloned(),
-        );
+        f.extend(cube(Point3::new(t.x.0, t.y.0, t.z.0), Point3::new(t.x.1, t.y.1, t.z.1)).facets.iter().cloned());
     }
-    h.execute(
-        &world,
-        ImportModel::from_mesh("blank", Mesh::from_facets(f)),
-    );
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::FromModel {
-                source: "blank".into(),
-            },
-            Default::default(),
-        )
-        .expect("stock"),
-    );
-    let t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog");
-    h.execute(
-        &world,
-        AddTool::new(
-            &world,
-            FM,
-            Tool {
-                center_cutting: false,
-                ..t
-            },
-        )
-        .expect("tool"),
-    );
+    h.execute(&world, ImportModel::from_mesh("blank", Mesh::from_facets(f)));
+    h.execute(&world, SetStock::new(&world, StockShape::FromModel { source: "blank".into() }, Default::default()).expect("stock"));
+    let t = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, FM, Tool { center_cutting: false, ..t }).expect("tool"));
     (world, h)
 }
 
@@ -181,24 +111,13 @@ fn adaptive(c: Case, entry: Entry3D) -> OpParams {
 }
 
 /// The op's path and its verify findings, or its refusal.
-fn generated(
-    world: &World,
-    h: &mut History,
-    params: OpParams,
-) -> Result<(Toolpath, Vec<String>), String> {
-    h.execute(
-        world,
-        CreateOperation::new(world, "Rough", FM, SrcRef::Entity("part".into()), params)
-            .expect("op"),
-    );
+fn generated(world: &World, h: &mut History, params: OpParams) -> Result<(Toolpath, Vec<String>), String> {
+    h.execute(world, CreateOperation::new(world, "Rough", FM, SrcRef::Entity("part".into()), params).expect("op"));
     let g = GenerateOperation::new(world, "Rough").map_err(|e| e.to_string())?;
     h.execute(world, g);
     let e = model::find_by_name(world, "Rough").expect("op");
     let tp = model::toolpath_of(world, &e).expect("cached path");
-    Ok((
-        tp.path.clone(),
-        tp.warnings.iter().map(|w| format!("{w:?}")).collect(),
-    ))
+    Ok((tp.path.clone(), tp.warnings.iter().map(|w| format!("{w:?}")).collect()))
 }
 
 /// The distance from `(x, y)` to the box `t` in XY (0 inside).
@@ -216,8 +135,7 @@ fn descents_onto_uncut(path: &Toolpath, t: &Thin) -> Vec<(f64, f64, f64)> {
     let mut hits = Vec::new();
     for m in &path.moves {
         let under = m.to.z < top - 1e-6;
-        let axial_down =
-            m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z - 1e-6;
+        let axial_down = m.arc.is_none() && m.from.x == m.to.x && m.from.y == m.to.y && m.to.z < m.from.z - 1e-6;
         if under && axial_down && m.kind != MoveKind::Feed {
             if dist(t, m.to.x, m.to.y) < R - 1e-6 {
                 hits.push((m.to.x, m.to.y, m.to.z));
@@ -235,11 +153,7 @@ fn descents_onto_uncut(path: &Toolpath, t: &Thin) -> Vec<(f64, f64, f64)> {
 /// and the post gate's thin-stock law finds nothing to hold.
 #[test]
 fn an_adaptive_air_entry_never_goes_down_through_a_thin_stock_feature() {
-    let cases = [
-        ("flange", flange(true), Entry3D::Plunge),
-        ("skirt", skirt(true), Entry3D::Plunge),
-        ("skirt", skirt(true), Entry3D::Helix),
-    ];
+    let cases = [("flange", flange(true), Entry3D::Plunge), ("skirt", skirt(true), Entry3D::Plunge), ("skirt", skirt(true), Entry3D::Helix)];
     let mut bad = Vec::new();
     for (what, c, entry) in cases {
         let (w, mut h) = world(c);
@@ -249,19 +163,11 @@ fn an_adaptive_air_entry_never_goes_down_through_a_thin_stock_feature() {
             Ok((path, warns)) => {
                 let hits = descents_onto_uncut(&path, &t);
                 if !hits.is_empty() {
-                    bad.push(format!(
-                        "{what} {entry:?}: axial descents onto the uncut {what}: {hits:?}"
-                    ));
+                    bad.push(format!("{what} {entry:?}: axial descents onto the uncut {what}: {hits:?}"));
                 }
-                assert!(
-                    path.moves.iter().any(|m| m.to.z < t.z.1 - 1e-6),
-                    "{what} {entry:?}: the op cuts under the {what}"
-                );
+                assert!(path.moves.iter().any(|m| m.to.z < t.z.1 - 1e-6), "{what} {entry:?}: the op cuts under the {what}");
                 // The post gate's thin-stock law (d4) finds nothing.
-                let held: Vec<_> = warns
-                    .iter()
-                    .filter(|w| w.contains("CenterCutPlunge") || w.contains("RapidInStock"))
-                    .collect();
+                let held: Vec<_> = warns.iter().filter(|w| w.contains("CenterCutPlunge") || w.contains("RapidInStock")).collect();
                 assert!(held.is_empty(), "{what} {entry:?}: {held:?}");
             }
         }
@@ -276,12 +182,7 @@ fn an_adaptive_air_entry_never_goes_down_through_a_thin_stock_feature() {
 fn without_the_thin_feature_the_air_entry_stays() {
     for (what, c) in [("flange", flange(false)), ("skirt", skirt(false))] {
         let (w, mut h) = world(c);
-        let (path, _) = generated(&w, &mut h, adaptive(c, Entry3D::Plunge))
-            .unwrap_or_else(|e| panic!("{what}: {e}"));
-        assert!(
-            path.notes.iter().any(|n| n == AIR_ENTRY),
-            "{what}: the level is entered from the air: {:?}",
-            path.notes
-        );
+        let (path, _) = generated(&w, &mut h, adaptive(c, Entry3D::Plunge)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(path.notes.iter().any(|n| n == AIR_ENTRY), "{what}: the level is entered from the air: {:?}", path.notes);
     }
 }

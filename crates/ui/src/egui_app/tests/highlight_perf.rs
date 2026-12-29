@@ -28,9 +28,7 @@ fn chamfered_multi_run_solid() -> Mesh {
         }
     }
     let n = ring.len();
-    let z_levels = [
-        0.0_f64, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 19.0, 20.0,
-    ];
+    let z_levels = [0.0_f64, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 19.0, 20.0];
     let mut tris = Vec::new();
     for w in z_levels.windows(2) {
         let (z0, z1) = (w[0], w[1]);
@@ -65,20 +63,10 @@ fn chamfered_multi_run_solid() -> Mesh {
         let bb = Point3::new(ring[j][0], ring[j][1], 0.0);
         tris.push(Triangle::new(bot_c, bb, ba));
 
-        let scale_i = ((ring[i][0] * ring[i][0] + ring[i][1] * ring[i][1])
-            .sqrt()
-            .max(1.0)
-            - top_inset)
-            / (ring[i][0] * ring[i][0] + ring[i][1] * ring[i][1])
-                .sqrt()
-                .max(1.0);
-        let scale_j = ((ring[j][0] * ring[j][0] + ring[j][1] * ring[j][1])
-            .sqrt()
-            .max(1.0)
-            - top_inset)
-            / (ring[j][0] * ring[j][0] + ring[j][1] * ring[j][1])
-                .sqrt()
-                .max(1.0);
+        let scale_i = ((ring[i][0] * ring[i][0] + ring[i][1] * ring[i][1]).sqrt().max(1.0) - top_inset)
+            / (ring[i][0] * ring[i][0] + ring[i][1] * ring[i][1]).sqrt().max(1.0);
+        let scale_j = ((ring[j][0] * ring[j][0] + ring[j][1] * ring[j][1]).sqrt().max(1.0) - top_inset)
+            / (ring[j][0] * ring[j][0] + ring[j][1] * ring[j][1]).sqrt().max(1.0);
         let ta = Point3::new(ring[i][0] * scale_i, ring[i][1] * scale_i, 20.0);
         let tb = Point3::new(ring[j][0] * scale_j, ring[j][1] * scale_j, 20.0);
         tris.push(Triangle::new(top_c, ta, tb));
@@ -100,28 +88,21 @@ fn count_pick_highlight_shapes(h: &Harness<'static, ShellUi>) -> usize {
     fn walk(shape: &egui::Shape, pick_color: egui::Color32, halo_color: egui::Color32) -> usize {
         match shape {
             egui::Shape::LineSegment { stroke, .. } => usize::from(
-                (stroke.color == pick_color
-                    && (stroke.width - crate::pick_ink::SELECTED_PX).abs() < 0.01)
+                (stroke.color == pick_color && (stroke.width - crate::pick_ink::SELECTED_PX).abs() < 0.01)
                     || (stroke.color == halo_color
-                        && (stroke.width
-                            - (crate::pick_ink::SELECTED_PX + crate::pick_ink::HALO_EXTRA_PX))
-                            .abs()
+                        && (stroke.width - (crate::pick_ink::SELECTED_PX + crate::pick_ink::HALO_EXTRA_PX)).abs()
                             < 0.01),
             ),
             egui::Shape::Path(p) => usize::from(
                 (p.stroke.color == egui::epaint::ColorMode::Solid(pick_color)
                     && (p.stroke.width - crate::pick_ink::SELECTED_PX).abs() < 0.01)
                     || (p.stroke.color == egui::epaint::ColorMode::Solid(halo_color)
-                        && (p.stroke.width
-                            - (crate::pick_ink::SELECTED_PX + crate::pick_ink::HALO_EXTRA_PX))
-                            .abs()
+                        && (p.stroke.width - (crate::pick_ink::SELECTED_PX + crate::pick_ink::HALO_EXTRA_PX)).abs()
                             < 0.01),
             ),
-            egui::Shape::Mesh(m) => usize::from(
-                m.vertices
-                    .iter()
-                    .any(|v| v.color == pick_color || v.color == halo_color),
-            ),
+            egui::Shape::Mesh(m) => {
+                usize::from(m.vertices.iter().any(|v| v.color == pick_color || v.color == halo_color))
+            }
             egui::Shape::Vec(v) => v.iter().map(|s| walk(s, pick_color, halo_color)).sum(),
             _ => 0,
         }
@@ -138,22 +119,11 @@ fn count_pick_highlight_shapes(h: &Harness<'static, ShellUi>) -> usize {
 fn setup_adaptive_with_part(mesh: Mesh) -> (ShellUi, Vec<feature::Chain>) {
     let mut sh = ShellUi::blank();
     let st = &mut sh.state;
-    st.history
-        .execute(&st.world, ImportModel::from_mesh("Part", mesh));
+    st.history.execute(&st.world, ImportModel::from_mesh("Part", mesh));
     st.doc_version += 1;
-    let tool = camcraft_app::tools::catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0800-4FL")
-        .expect("tool")
-        .1;
-    st.pending.push_back(CommandKind::StockFit {
-        margin: 2.0,
-        shape: 0,
-    });
-    st.pending.push_back(CommandKind::AddTool {
-        name: "EM-0800-4FL".into(),
-        tool,
-    });
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").expect("tool").1;
+    st.pending.push_back(CommandKind::StockFit { margin: 2.0, shape: 0 });
+    st.pending.push_back(CommandKind::AddTool { name: "EM-0800-4FL".into(), tool });
     let adaptive_params = crate::operations::quick_params(OpType::Adaptive2D.ordinal());
     st.pending.push_back(CommandKind::CreateOperation {
         name: "2D Adaptive1".into(),
@@ -161,8 +131,7 @@ fn setup_adaptive_with_part(mesh: Mesh) -> (ShellUi, Vec<feature::Chain>) {
         src: SrcRef::Stock,
         params: adaptive_params,
     });
-    st.pending
-        .push_back(CommandKind::Select(Some("2D Adaptive1".into())));
+    st.pending.push_back(CommandKind::Select(Some("2D Adaptive1".into())));
     st.pending.push_back(CommandKind::FrameAll);
     st.settle();
     st.ui_target = UiTarget::Operation("2D Adaptive1".into());
@@ -177,98 +146,47 @@ fn setup_adaptive_with_part(mesh: Mesh) -> (ShellUi, Vec<feature::Chain>) {
 #[test]
 fn three_selected_edge_pieces_draw_as_a_single_batched_highlight() {
     let (mut sh, runs) = setup_adaptive_with_part(chamfered_multi_run_solid());
-    assert!(
-        runs.len() >= 9,
-        "expected >=9 edge runs, got {}",
-        runs.len()
-    );
-    let picks3: Vec<GeoSel> = runs
-        .iter()
-        .take(3)
-        .map(|r| GeoSel {
-            entity: "Part".into(),
-            feature: FeatureSel::Chain(r.id),
-        })
-        .collect();
-    sh.state
-        .pending
-        .push_back(CommandKind::SetOperationGeometry {
-            name: "2D Adaptive1".into(),
-            items: picks3,
-        });
+    assert!(runs.len() >= 9, "expected >=9 edge runs, got {}", runs.len());
+    let picks3: Vec<GeoSel> =
+        runs.iter().take(3).map(|r| GeoSel { entity: "Part".into(), feature: FeatureSel::Chain(r.id) }).collect();
+    sh.state.pending.push_back(CommandKind::SetOperationGeometry { name: "2D Adaptive1".into(), items: picks3 });
     sh.state.settle();
     sh.state.sync_ops_ui();
 
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1280.0, 720.0))
-        .build_ui_state(frame, sh);
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, sh);
     h.run();
     let draws3 = count_pick_highlight_shapes(&h);
-    assert!(
-        (1..=2).contains(&draws3),
-        "3 pieces must draw as 1-2 batched shapes, got {draws3}"
-    );
+    assert!((1..=2).contains(&draws3), "3 pieces must draw as 1-2 batched shapes, got {draws3}");
 
-    let picks9: Vec<GeoSel> = runs
-        .into_iter()
-        .take(9)
-        .map(|r| GeoSel {
-            entity: "Part".into(),
-            feature: FeatureSel::Chain(r.id),
-        })
-        .collect();
+    let picks9: Vec<GeoSel> =
+        runs.into_iter().take(9).map(|r| GeoSel { entity: "Part".into(), feature: FeatureSel::Chain(r.id) }).collect();
     {
         let st = &mut h.state_mut().state;
-        st.pending.push_back(CommandKind::SetOperationGeometry {
-            name: "2D Adaptive1".into(),
-            items: picks9,
-        });
+        st.pending.push_back(CommandKind::SetOperationGeometry { name: "2D Adaptive1".into(), items: picks9 });
         st.settle();
         st.sync_ops_ui();
     }
     h.step();
     let draws9 = count_pick_highlight_shapes(&h);
-    assert!(
-        (1..=2).contains(&draws9),
-        "9 pieces must draw as 1-2 batched shapes, got {draws9}"
-    );
+    assert!((1..=2).contains(&draws9), "9 pieces must draw as 1-2 batched shapes, got {draws9}");
 }
 
 #[test]
 fn selected_highlight_builds_once_at_selection_and_zero_times_across_orbit_idle_and_hover() {
     let (sh, runs) = setup_adaptive_with_part(chamfered_multi_run_solid());
-    let mut h = Harness::builder()
-        .with_size(Vec2::new(1280.0, 720.0))
-        .build_ui_state(frame, sh);
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, sh);
     h.run();
-    assert_eq!(
-        crate::pick_highlight::selection_builds(&h.state().state),
-        0,
-        "0 picks -> 0 builds"
-    );
-    let picks: Vec<GeoSel> = runs
-        .into_iter()
-        .take(3)
-        .map(|r| GeoSel {
-            entity: "Part".into(),
-            feature: FeatureSel::Chain(r.id),
-        })
-        .collect();
+    assert_eq!(crate::pick_highlight::selection_builds(&h.state().state), 0, "0 picks -> 0 builds");
+    let picks: Vec<GeoSel> =
+        runs.into_iter().take(3).map(|r| GeoSel { entity: "Part".into(), feature: FeatureSel::Chain(r.id) }).collect();
     {
         let st = &mut h.state_mut().state;
-        st.pending.push_back(CommandKind::SetOperationGeometry {
-            name: "2D Adaptive1".into(),
-            items: picks,
-        });
+        st.pending.push_back(CommandKind::SetOperationGeometry { name: "2D Adaptive1".into(), items: picks });
         st.settle();
         st.sync_ops_ui();
     }
     h.step();
-    assert_eq!(
-        crate::pick_highlight::selection_builds(&h.state().state),
-        1,
-        "1 build on select"
-    );
+    assert_eq!(crate::pick_highlight::selection_builds(&h.state().state), 1, "1 build on select");
     assert!((1..=2).contains(&count_pick_highlight_shapes(&h)));
     let ([x0, y0], [x1, y1]) = h.state().state.viewport_rect;
     let center = egui::pos2(0.5 * (x0 + x1), 0.5 * (y0 + y1));
@@ -276,16 +194,10 @@ fn selected_highlight_builds_once_at_selection_and_zero_times_across_orbit_idle_
         if i % 2 == 0 {
             h.state_mut().state.cam.orbit(12.0, -4.0);
         } else {
-            h.input_mut().events.push(Event::PointerMoved(
-                center + egui::vec2(i as f32 * 5.0, 0.0),
-            ));
+            h.input_mut().events.push(Event::PointerMoved(center + egui::vec2(i as f32 * 5.0, 0.0)));
         }
         h.step();
-        assert_eq!(
-            crate::pick_highlight::selection_builds(&h.state().state),
-            1,
-            "0 extra builds on frame {i}"
-        );
+        assert_eq!(crate::pick_highlight::selection_builds(&h.state().state), 1, "0 extra builds on frame {i}");
         assert!((1..=2).contains(&count_pick_highlight_shapes(&h)));
     }
 }
@@ -295,24 +207,15 @@ fn selected_welded_patch_draws_as_batched_highlight_with_single_build() {
     let mut sh = ShellUi::blank();
     let patch_id = {
         let st = &mut sh.state;
-        st.history.execute(
-            &st.world,
-            ImportModel::from_mesh("Cyl", cylinder(60.0, 20.0, 48)),
-        );
+        st.history.execute(&st.world, ImportModel::from_mesh("Cyl", cylinder(60.0, 20.0, 48)));
         st.doc_version += 1;
         let tool = camcraft_app::tools::catalog()
             .into_iter()
             .find(|(n, _)| *n == "EM-0800-4FL")
             .expect("EM-0800-4FL")
             .1;
-        st.pending.push_back(CommandKind::StockFit {
-            margin: 2.0,
-            shape: 0,
-        });
-        st.pending.push_back(CommandKind::AddTool {
-            name: "EM-0800-4FL".into(),
-            tool,
-        });
+        st.pending.push_back(CommandKind::StockFit { margin: 2.0, shape: 0 });
+        st.pending.push_back(CommandKind::AddTool { name: "EM-0800-4FL".into(), tool });
         let params = crate::operations::quick_params(OpType::Contour.ordinal());
         st.pending.push_back(CommandKind::CreateOperation {
             name: "Contour1".into(),
@@ -320,8 +223,7 @@ fn selected_welded_patch_draws_as_batched_highlight_with_single_build() {
             src: SrcRef::Stock,
             params,
         });
-        st.pending
-            .push_back(CommandKind::Select(Some("Contour1".into())));
+        st.pending.push_back(CommandKind::Select(Some("Contour1".into())));
         st.pending.push_back(CommandKind::FrameAll);
         st.settle();
         let cyl = model::find_by_name(&st.world, "Cyl").expect("Cyl");
@@ -329,15 +231,10 @@ fn selected_welded_patch_draws_as_batched_highlight_with_single_build() {
         model::patches(&features).first().expect("welded patch").id
     };
     sh.state.ui_target = UiTarget::Operation("Contour1".into());
-    sh.state
-        .pending
-        .push_back(CommandKind::SetOperationGeometry {
-            name: "Contour1".into(),
-            items: vec![GeoSel {
-                entity: "Cyl".into(),
-                feature: FeatureSel::Patch(patch_id),
-            }],
-        });
+    sh.state.pending.push_back(CommandKind::SetOperationGeometry {
+        name: "Contour1".into(),
+        items: vec![GeoSel { entity: "Cyl".into(), feature: FeatureSel::Patch(patch_id) }],
+    });
     sh.state.settle();
     sh.state.sync_ops_ui();
 
@@ -347,10 +244,7 @@ fn selected_welded_patch_draws_as_batched_highlight_with_single_build() {
     h.run();
     assert_eq!(crate::pick_highlight::selection_builds(&h.state().state), 1);
     let draws = count_pick_highlight_shapes(&h);
-    assert!(
-        (1..=2).contains(&draws),
-        "welded patch must draw as 1-2 batched shapes, got {draws}"
-    );
+    assert!((1..=2).contains(&draws), "welded patch must draw as 1-2 batched shapes, got {draws}");
 
     for _ in 0..3 {
         h.state_mut().state.cam.orbit(8.0, 3.0);
@@ -401,62 +295,35 @@ fn dense_stacked_cylinder() -> Mesh {
 #[test]
 fn dense_45k_model_with_multiple_ops_and_many_limit_findings_stays_stable_across_frames() {
     let mesh = dense_stacked_cylinder();
-    assert!(
-        mesh.facets.len() >= 45_000,
-        "expected >=45k tris, got {}",
-        mesh.facets.len()
-    );
+    assert!(mesh.facets.len() >= 45_000, "expected >=45k tris, got {}", mesh.facets.len());
     let mut sh = ShellUi::blank();
     {
         let st = &mut sh.state;
-        st.history
-            .execute(&st.world, ImportModel::from_mesh("Dense", mesh));
+        st.history.execute(&st.world, ImportModel::from_mesh("Dense", mesh));
         st.doc_version += 1;
         let tool = camcraft_app::tools::catalog()
             .into_iter()
             .find(|(n, _)| *n == "EM-0600-4FL")
             .expect("EM-0600-4FL")
             .1;
-        st.pending.push_back(CommandKind::StockFit {
-            margin: 2.0,
-            shape: 0,
-        });
-        st.pending.push_back(CommandKind::AddTool {
-            name: "EM-0600-4FL".into(),
-            tool,
-        });
+        st.pending.push_back(CommandKind::StockFit { margin: 2.0, shape: 0 });
+        st.pending.push_back(CommandKind::AddTool { name: "EM-0600-4FL".into(), tool });
         let tight = camcraft_app::machine::Machine {
             model: "TightTravel".into(),
             axes: vec![
-                camcraft_app::machine::AxisLimits {
-                    name: "X".into(),
-                    travel: Some((0.0, 5.0)),
-                    ..Default::default()
-                },
-                camcraft_app::machine::AxisLimits {
-                    name: "Y".into(),
-                    travel: Some((0.0, 5.0)),
-                    ..Default::default()
-                },
-                camcraft_app::machine::AxisLimits {
-                    name: "Z".into(),
-                    travel: Some((-100.0, 100.0)),
-                    ..Default::default()
-                },
+                camcraft_app::machine::AxisLimits { name: "X".into(), travel: Some((0.0, 5.0)), ..Default::default() },
+                camcraft_app::machine::AxisLimits { name: "Y".into(), travel: Some((0.0, 5.0)), ..Default::default() },
+                camcraft_app::machine::AxisLimits { name: "Z".into(), travel: Some((-100.0, 100.0)), ..Default::default() },
             ],
             ..Default::default()
         };
-        let cmd =
-            LoadMachine::new(&st.world, "tight.mch".into(), Some(tight)).expect("load machine");
+        let cmd = LoadMachine::new(&st.world, "tight.mch".into(), Some(tight)).expect("load machine");
         st.history.execute(&st.world, cmd);
         st.doc_version += 1;
 
         let face_params = crate::operations::quick_params(OpType::Face.ordinal());
         let mut contour_params = crate::operations::quick_params(OpType::Contour.ordinal());
-        if let camcraft_app::operation::OpParams::Contour {
-            stepdown, links, ..
-        } = &mut contour_params
-        {
+        if let camcraft_app::operation::OpParams::Contour { stepdown, links, .. } = &mut contour_params {
             *stepdown = 1.0;
             // #6548: the many limit findings are the clearance retracts between levels; Auto stays down.
             links.level = camcraft_app::links::Link::Clearance;
@@ -477,18 +344,12 @@ fn dense_45k_model_with_multiple_ops_and_many_limit_findings_stays_stable_across
         st.pending.push_back(CommandKind::CreateOperation {
             name: "2D Contour1".into(),
             tool: "EM-0600-4FL".into(),
-            src: SrcRef::Selection(vec![GeoSel {
-                entity: "Dense".into(),
-                feature: FeatureSel::Chain(rim.id),
-            }]),
+            src: SrcRef::Selection(vec![GeoSel { entity: "Dense".into(), feature: FeatureSel::Chain(rim.id) }]),
             params: contour_params,
         });
-        st.pending
-            .push_back(CommandKind::GenerateOperation("Face1".into()));
-        st.pending
-            .push_back(CommandKind::GenerateOperation("2D Contour1".into()));
-        st.pending
-            .push_back(CommandKind::Select(Some("2D Contour1".into())));
+        st.pending.push_back(CommandKind::GenerateOperation("Face1".into()));
+        st.pending.push_back(CommandKind::GenerateOperation("2D Contour1".into()));
+        st.pending.push_back(CommandKind::Select(Some("2D Contour1".into())));
         st.pending.push_back(CommandKind::FrameAll);
         st.settle();
         st.ui_target = UiTarget::Operation("2D Contour1".into());
@@ -496,25 +357,13 @@ fn dense_45k_model_with_multiple_ops_and_many_limit_findings_stays_stable_across
 
         let face_ent = model::find_by_name(&st.world, "Face1").expect("Face1");
         let op_ent = model::find_by_name(&st.world, "2D Contour1").expect("Contour1");
-        assert!(
-            model::toolpath_nonempty(&st.world, &face_ent),
-            "Face1 path: {}",
-            st.status
-        );
-        assert!(
-            model::toolpath_nonempty(&st.world, &op_ent),
-            "2D Contour1 path: {}",
-            st.status
-        );
+        assert!(model::toolpath_nonempty(&st.world, &face_ent), "Face1 path: {}", st.status);
+        assert!(model::toolpath_nonempty(&st.world, &op_ent), "2D Contour1 path: {}", st.status);
         let (_, mounted) = camcraft_app::machine::of(&st.world);
-        let check =
-            camcraft_app::machine::check_document(&st.world, mounted.as_ref().expect("machine"))
-                .expect("machine check");
+        let check = camcraft_app::machine::check_document(&st.world, mounted.as_ref().expect("machine"))
+            .expect("machine check");
         let total = check.problems.len() + check.more;
-        assert!(
-            total > 600,
-            "expected >600 machine limit findings, got {total}"
-        );
+        assert!(total > 600, "expected >600 machine limit findings, got {total}");
     }
 
     let mut h = Harness::builder()

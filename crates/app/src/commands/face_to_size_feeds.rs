@@ -12,18 +12,12 @@ use crate::open_feeds::{MOST, OpenFeeds, cap, capped, plunge_of};
 
 /// The feeds of `spec` that nobody gave.
 pub(super) fn open_of(spec: &FaceToSizeSpec) -> OpenFeeds {
-    OpenFeeds {
-        feed: spec.feed().is_none(),
-        plunge_feed: spec.plunge_feed().is_none(),
-    }
+    OpenFeeds { feed: spec.feed().is_none(), plunge_feed: spec.plunge_feed().is_none() }
 }
 
 /// The feeds to store.
 fn stored(spec: &FaceToSizeSpec) -> (f64, f64) {
-    (
-        spec.feed().unwrap_or(MOST),
-        spec.plunge_feed().unwrap_or_else(|| plunge_of(MOST)),
-    )
+    (spec.feed().unwrap_or(MOST), spec.plunge_feed().unwrap_or_else(|| plunge_of(MOST)))
 }
 
 /// The cutting and the plunge feed (mm/min) that `spec` runs on the active setup.
@@ -34,8 +28,7 @@ pub fn face_to_size_feeds(world: &World, spec: &FaceToSizeSpec) -> Option<(f64, 
     if !open.any() {
         return Some(stored(spec));
     }
-    let tool = crate::model::find_by_name(world, spec.tool())
-        .and_then(|e| crate::model::tool_of(world, &e))?;
+    let tool = crate::model::find_by_name(world, spec.tool()).and_then(|e| crate::model::tool_of(world, &e))?;
     let material = crate::stock_material::in_force(world, crate::setup::active(world).as_deref());
     Some(capped(stored(spec), open, Some(cap(&tool, material)?)))
 }
@@ -44,10 +37,5 @@ pub fn face_to_size_feeds(world: &World, spec: &FaceToSizeSpec) -> Option<(f64, 
 pub(super) fn or_refuse(world: &World, spec: &FaceToSizeSpec) -> Result<(f64, f64), CommandError> {
     face_to_size_feeds(world, spec)
         .map(|_| stored(spec))
-        .ok_or_else(|| {
-            CommandError::Needs(format!(
-                "face to size needs a feed and a plunge feed: the tool '{}' states no feed",
-                spec.tool()
-            ))
-        })
+        .ok_or_else(|| CommandError::Needs(format!("face to size needs a feed and a plunge feed: the tool '{}' states no feed", spec.tool())))
 }

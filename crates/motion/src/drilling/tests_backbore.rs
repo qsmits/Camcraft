@@ -8,11 +8,7 @@ use super::*;
 use crate::cl::{CycleKind, MoveKind};
 use crate::geo2d::Point2;
 
-fn back_bore_params<'a>(
-    tool: &'a crate::tools::Tool,
-    holes: &'a [Hole],
-    dwell: f64,
-) -> CycleParams<'a> {
+fn back_bore_params<'a>(tool: &'a crate::tools::Tool, holes: &'a [Hole], dwell: f64) -> CycleParams<'a> {
     CycleParams {
         material_top: &[],
         through_clear: crate::drilling::THROUGH_CLEAR,
@@ -27,8 +23,7 @@ fn back_bore_params<'a>(
         feed: 500.0,
         plunge_feed: 100.0,
         tool,
-        holes,
-        deep: None,
+        holes, deep: None,
     }
 }
 
@@ -72,11 +67,7 @@ fn back_bore_feeds_in_and_out_at_the_plunge_feed() {
         assert_eq!(g[0].kind, MoveKind::Plunge, "feed in");
         assert_eq!(g[0].feed, Some(100.0));
         assert!((g[0].to.z - 4.0).abs() < 1e-9, "bores to the floor");
-        assert_eq!(
-            g[1].kind,
-            MoveKind::Feed,
-            "feed out, never a rapid over the bored wall"
-        );
+        assert_eq!(g[1].kind, MoveKind::Feed, "feed out, never a rapid over the bored wall");
         assert_eq!(
             g[1].feed,
             Some(100.0),

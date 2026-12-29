@@ -14,8 +14,8 @@
 //! Gate map (#1595): covers camcraft_sim::verify::solid (stack_hits).
 
 use camcraft_sim::cl::{Move, MoveKind, Toolpath};
-use camcraft_sim::geometry::{Point3, Triangle, cube};
-use camcraft_sim::verify::{Cutter, SolidLaw, Warning, stack_hits};
+use camcraft_sim::geometry::{cube, Point3, Triangle};
+use camcraft_sim::verify::{stack_hits, Cutter, SolidLaw, Warning};
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -36,8 +36,7 @@ fn cutter() -> Cutter {
         body: None,
         neck: None,
         undercut: None,
-        pilot: None,
-        outline: None,
+        pilot: None, outline: None,
     }
 }
 
@@ -54,32 +53,13 @@ fn part(more: &[(Point3, Point3)]) -> Vec<Triangle> {
 /// straight retract from its end (15, 30) up to `lift_to`.
 fn line_then_lift(z: f64, lift_to: f64) -> Toolpath {
     Toolpath::new(vec![
-        Move::new(
-            MoveKind::Feed,
-            p(15.0, 10.0, z),
-            p(15.0, 30.0, z),
-            Some(500.0),
-        ),
-        Move::new(
-            MoveKind::Rapid,
-            p(15.0, 30.0, z),
-            p(15.0, 30.0, lift_to),
-            None,
-        ),
+        Move::new(MoveKind::Feed, p(15.0, 10.0, z), p(15.0, 30.0, z), Some(500.0)),
+        Move::new(MoveKind::Rapid, p(15.0, 30.0, z), p(15.0, 30.0, lift_to), None),
     ])
 }
 
 fn hits(path: &Toolpath, facets: &[Triangle], c: &Cutter) -> Vec<Warning> {
-    stack_hits(
-        path,
-        facets,
-        c,
-        &SolidLaw {
-            step: 0.25,
-            allow: 0.01,
-            hole_walls: false,
-        },
-    )
+    stack_hits(path, facets, c, &SolidLaw { step: 0.25, allow: 0.01, hole_walls: false })
 }
 
 #[test]
@@ -89,92 +69,45 @@ fn a_holder_lifting_into_an_overhang_above_the_lines_end_is_a_rapid_in_the_part(
     // no cutting move reaches it. The retract to Z 130 carries the
     // holder through it.
     let over_end = part(&[(p(5.0, 22.0, 105.0), p(25.0, 38.0, 110.0))]);
-    assert_eq!(
-        hits(&line_then_lift(9.7, 130.0), &over_end, &cutter()),
-        vec![Warning::RapidInPart { at: 1 }]
-    );
+    assert_eq!(hits(&line_then_lift(9.7, 130.0), &over_end, &cutter()), vec![Warning::RapidInPart { at: 1 }]);
     // A lift that stops under the slab touches nothing.
-    assert_eq!(
-        hits(&line_then_lift(9.7, 14.0), &over_end, &cutter()),
-        Vec::new()
-    );
+    assert_eq!(hits(&line_then_lift(9.7, 14.0), &over_end, &cutter()), Vec::new());
     // The same slab over the line's START (18 mm from the end, past the
     // holder's 15 mm radius) is not in the retract's way.
     let over_start = part(&[(p(5.0, 2.0, 105.0), p(25.0, 12.0, 110.0))]);
-    assert_eq!(
-        hits(&line_then_lift(9.7, 130.0), &over_start, &cutter()),
-        Vec::new()
-    );
+    assert_eq!(hits(&line_then_lift(9.7, 130.0), &over_start, &cutter()), Vec::new());
 }
 
 #[test]
 fn the_edge_is_excused_only_where_it_already_stands() {
     // A cutter that is all flute: no shank or holder band to speak for
     // the lift. The edge rises out of its kerf into a slab at Z 40..45.
-    let bare = Cutter {
-        shank_len: 0.0,
-        holder_len: 0.0,
-        ..cutter()
-    };
+    let bare = Cutter { shank_len: 0.0, holder_len: 0.0, ..cutter() };
     let roofed = part(&[(p(5.0, 22.0, 40.0), p(25.0, 38.0, 45.0))]);
-    assert_eq!(
-        hits(&line_then_lift(9.7, 60.0), &roofed, &bare),
-        vec![Warning::RapidInPart { at: 1 }]
-    );
-    assert_eq!(
-        hits(&line_then_lift(9.7, 15.0), &roofed, &bare),
-        Vec::new(),
-        "stopped under the slab"
-    );
+    assert_eq!(hits(&line_then_lift(9.7, 60.0), &roofed, &bare), vec![Warning::RapidInPart { at: 1 }]);
+    assert_eq!(hits(&line_then_lift(9.7, 15.0), &roofed, &bare), Vec::new(), "stopped under the slab");
     // A shank narrower than the cutter: a lip 2.5 mm from the axis just
     // above the edge's top (Z 29.7) clears the 2 mm shank on the cut
     // and on the lift, and is struck by the 3 mm edge as it rises.
-    let necked = Cutter {
-        shank_radius: 2.0,
-        ..cutter()
-    };
+    let necked = Cutter { shank_radius: 2.0, ..cutter() };
     let lipped = part(&[(p(17.5, 25.0, 31.0), p(25.0, 35.0, 33.0))]);
-    assert_eq!(
-        hits(&line_then_lift(9.7, 130.0), &lipped, &necked),
-        vec![Warning::RapidInPart { at: 1 }]
-    );
+    assert_eq!(hits(&line_then_lift(9.7, 130.0), &lipped, &necked), vec![Warning::RapidInPart { at: 1 }]);
     // The same lip clear of the edge by its radius: nothing.
     let clear = part(&[(p(18.2, 25.0, 31.0), p(25.0, 35.0, 33.0))]);
-    assert_eq!(
-        hits(&line_then_lift(9.7, 130.0), &clear, &necked),
-        Vec::new()
-    );
+    assert_eq!(hits(&line_then_lift(9.7, 130.0), &clear, &necked), Vec::new());
 }
 
 #[test]
 fn the_retract_out_of_the_kerf_itself_stays_clean() {
     let block = part(&[]);
-    for c in [
-        cutter(),
-        Cutter {
-            shank_len: 0.0,
-            holder_len: 0.0,
-            ..cutter()
-        },
-        Cutter {
-            shank_radius: 2.0,
-            ..cutter()
-        },
-    ] {
+    for c in [cutter(), Cutter { shank_len: 0.0, holder_len: 0.0, ..cutter() }, Cutter { shank_radius: 2.0, ..cutter() }] {
         // 0.3 mm and 3 mm deep (the edge stands in the part, in its own
         // kerf), lifted clear, and lifted by less than the kerf is deep.
         for (z, to) in [(9.7, 130.0), (7.0, 130.0), (7.0, 8.0), (7.0, 7.0)] {
-            assert_eq!(
-                hits(&line_then_lift(z, to), &block, &c),
-                Vec::new(),
-                "tip {z} lifted to {to}: {c:?}"
-            );
+            assert_eq!(hits(&line_then_lift(z, to), &block, &c), Vec::new(), "tip {z} lifted to {to}: {c:?}");
         }
     }
     // A ball's flank widens as it rises, but never past where it stood.
-    let ball = Cutter {
-        corner_r: 3.0,
-        ..cutter()
-    };
+    let ball = Cutter { corner_r: 3.0, ..cutter() };
     assert_eq!(hits(&line_then_lift(7.0, 130.0), &block, &ball), Vec::new());
 }

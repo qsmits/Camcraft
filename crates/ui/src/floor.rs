@@ -51,11 +51,7 @@ pub(crate) fn floor_z(state: &State) -> f64 {
     {
         lower(state, &entity, &mut low);
     }
-    if low.is_finite() && low.abs() <= FLOOR_MAX_ABS {
-        low
-    } else {
-        0.0
-    }
+    if low.is_finite() && low.abs() <= FLOOR_MAX_ABS { low } else { 0.0 }
 }
 
 /// Lower `low` to the lowest finite Z of `entity` where the viewport draws

@@ -9,16 +9,16 @@
 
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
-use crate::laser::{LaserParams, LeadShape, OpenSide, laser_profile_on_plate_ruled};
+use crate::laser::{laser_profile_on_plate_ruled, LaserParams, LeadShape, OpenSide};
 use crate::machining2d::GenError;
 use crate::sheet::rules::PathRules;
 use crate::tools::{Tool, ToolKind};
 use crate::verify::Warning;
 
-use super::ResolvedHeights;
 use super::kinds::Carried;
 use super::sheet_profile::{SheetProfile, SheetSource};
 use super::types::{JetLead, JetSide, LaserOp, OpParams};
+use super::ResolvedHeights;
 
 /// The laser draft: the carried heights (sheet top and bottom), the
 /// head's own kerf, computer compensation, arc leads of 2 mm in and
@@ -52,12 +52,7 @@ pub(super) fn seed_laser_profile(c: &Carried) -> OpParams {
 ///
 /// `model_excess` is how much coarser than promised the model the part
 /// silhouette is read from is (#1053): the kerf law gives it back.
-pub fn laser_params(
-    op: &LaserOp,
-    tool: &Tool,
-    hs: &ResolvedHeights,
-    model_excess: f64,
-) -> Result<LaserParams, GenError> {
+pub fn laser_params(op: &LaserOp, tool: &Tool, hs: &ResolvedHeights, model_excess: f64) -> Result<LaserParams, GenError> {
     if tool.kind != ToolKind::Laser {
         return Err(GenError::Invalid(format!(
             "a laser profile mounts a laser head, not a {} - its diameter is the kerf width",
@@ -68,9 +63,7 @@ pub fn laser_params(
         return Err(GenError::Invalid(format!("laser profile: {why}")));
     }
     let (Some(top), Some(bottom)) = (hs.top, hs.bottom) else {
-        return Err(GenError::Invalid(
-            "laser profile: the sheet's top and bottom must both resolve".into(),
-        ));
+        return Err(GenError::Invalid("laser profile: the sheet's top and bottom must both resolve".into()));
     };
     if !(top.is_finite() && bottom.is_finite()) || bottom > top {
         return Err(GenError::Invalid(format!(
@@ -125,26 +118,12 @@ where
 
 /// The cut over a prepared profile (#5858): the kerf may never reach
 /// `profile.part`, judged with the model's excess `p` carries.
-pub fn cut_laser(
-    p: &LaserParams,
-    profile: &SheetProfile,
-) -> Result<(Toolpath, Vec<Warning>), GenError> {
+pub fn cut_laser(p: &LaserParams, profile: &SheetProfile) -> Result<(Toolpath, Vec<Warning>), GenError> {
     cut_laser_ruled(p, profile, &PathRules::default())
 }
 
 /// [`cut_laser`] under the op's path rules and action points (#5052).
-pub fn cut_laser_ruled(
-    p: &LaserParams,
-    profile: &SheetProfile,
-    rules: &PathRules,
-) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let path = laser_profile_on_plate_ruled(
-        &profile.loops,
-        &profile.chains,
-        &profile.part,
-        p,
-        profile.plate.as_ref(),
-        rules,
-    )?;
+pub fn cut_laser_ruled(p: &LaserParams, profile: &SheetProfile, rules: &PathRules) -> Result<(Toolpath, Vec<Warning>), GenError> {
+    let path = laser_profile_on_plate_ruled(&profile.loops, &profile.chains, &profile.part, p, profile.plate.as_ref(), rules)?;
     Ok((path, Vec::new()))
 }

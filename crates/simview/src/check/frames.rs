@@ -42,11 +42,7 @@ pub fn shifted(mv: &Move, d: [f64; 3]) -> Move {
 /// The first and last NC line of the moves that are not skipped.
 #[must_use]
 pub fn span(lines: &[usize], skip: &[bool]) -> Option<(usize, usize)> {
-    let mut it = lines
-        .iter()
-        .zip(skip)
-        .filter(|(_, k)| !**k)
-        .map(|(l, _)| *l);
+    let mut it = lines.iter().zip(skip).filter(|(_, k)| !**k).map(|(l, _)| *l);
     let first = it.next()?;
     Some((first, it.next_back().unwrap_or(first)))
 }

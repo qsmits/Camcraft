@@ -33,12 +33,12 @@ const DISTINCTIVE_METRIC_TAP_DRILLS: [f64; 5] = [3.3, 4.2, 6.8, 8.5, 10.2];
 /// ISO 724 basic minor diameters (`D - 1.082532 * P`, mm) for metric coarse
 /// threads M3 through M16: CAD models tapped holes at this minor cylinder.
 const ISO724_COARSE_MINOR_DIAMETERS: [f64; 9] = [
-    2.459,  // M3 x 0.5
-    3.242,  // M4 x 0.7
-    4.134,  // M5 x 0.8
-    4.917,  // M6 x 1.0
-    6.647,  // M8 x 1.25
-    8.376,  // M10 x 1.5
+    2.459, // M3 x 0.5
+    3.242, // M4 x 0.7
+    4.134, // M5 x 0.8
+    4.917, // M6 x 1.0
+    6.647, // M8 x 1.25
+    8.376, // M10 x 1.5
     10.106, // M12 x 1.75
     11.835, // M14 x 2.0
     13.835, // M16 x 2.0

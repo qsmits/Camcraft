@@ -1,7 +1,7 @@
 //! Offscreen viewport pass and draw-list encoding.
 //! Provenance: our existing z-buffered indexed rendering, from public graphics literature.
 
-use super::{UNIFORM_SIZE, View3D};
+use super::{View3D, UNIFORM_SIZE};
 use egui_wgpu::wgpu;
 
 impl View3D {
@@ -53,14 +53,7 @@ impl View3D {
         data[76..80].copy_from_slice(&(f32::from(u8::from(wireframe))).to_le_bytes());
         let p = &self.palette;
         o = 80;
-        for c in [
-            p.clean,
-            p.rest,
-            p.gouge,
-            p.unjudged,
-            p.select_hot,
-            p.select_warm,
-        ] {
+        for c in [p.clean, p.rest, p.gouge, p.unjudged, p.select_hot, p.select_warm] {
             for v in [c[0], c[1], c[2], 1.0] {
                 data[o..o + 4].copy_from_slice(&v.to_le_bytes());
                 o += 4;
@@ -121,12 +114,7 @@ impl View3D {
         // display mode, read from the cached index partition.
         pass.set_bind_group(0, &self.bind_group, &[]);
         use crate::draw_list::Pipe;
-        let plan = crate::draw_list::plan_with(
-            display,
-            &self.counts(),
-            stock.is_some(),
-            self.shade.effects,
-        );
+        let plan = crate::draw_list::plan_with(display, &self.counts(), stock.is_some(), self.shade.effects);
         if self.index_count > 0 {
             pass.set_vertex_buffer(0, self.vertex_buf.slice(..));
         }
@@ -134,10 +122,7 @@ impl View3D {
             let pipeline = match step.pipe {
                 Pipe::Faces => &self.pipes.pipeline,
                 // No occlusion buffer: the plain faces (the list never asks).
-                Pipe::FacesOccluded => self
-                    .shade
-                    .bind_occluded(&mut pass)
-                    .unwrap_or(&self.pipes.pipeline),
+                Pipe::FacesOccluded => self.shade.bind_occluded(&mut pass).unwrap_or(&self.pipes.pipeline),
                 Pipe::GroundShadow => {
                     self.shade.draw_shadow(&mut pass, step.range.clone());
                     pass.set_vertex_buffer(0, self.vertex_buf.slice(..));
@@ -156,11 +141,7 @@ impl View3D {
                     continue;
                 }
             };
-            let indices = if step.pipe.uses_edge_buffer() {
-                &self.edge_buf
-            } else {
-                &self.index_buf
-            };
+            let indices = if step.pipe.uses_edge_buffer() { &self.edge_buf } else { &self.index_buf };
             pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.set_pipeline(pipeline);
             pass.draw_indexed(step.range.clone(), 0, 0..1);

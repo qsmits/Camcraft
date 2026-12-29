@@ -108,27 +108,13 @@ mod tests {
     use super::*;
 
     fn hole() -> TypedHole {
-        TypedHole {
-            x: 1.0,
-            y: -2.0,
-            diameter: 6.0,
-            bottom_z: 10.0,
-            exists: true,
-        }
+        TypedHole { x: 1.0, y: -2.0, diameter: 6.0, bottom_z: 10.0, exists: true }
     }
 
     #[test]
     fn a_typed_hole_without_the_choice_is_refused_by_name() {
-        let why = TypedHole {
-            exists: false,
-            ..hole()
-        }
-        .refusal()
-        .unwrap_or_default();
-        assert!(
-            why.contains("(1.000, -2.000) has no drilling operation behind it"),
-            "{why}"
-        );
+        let why = TypedHole { exists: false, ..hole() }.refusal().unwrap_or_default();
+        assert!(why.contains("(1.000, -2.000) has no drilling operation behind it"), "{why}");
         assert!(why.contains(HOLE_EXISTS), "{why}");
         assert_eq!(hole().refusal(), None);
     }
@@ -136,66 +122,31 @@ mod tests {
     #[test]
     fn a_number_that_is_not_usable_is_refused_before_the_choice_is_read() {
         for bad in [
-            TypedHole {
-                x: f64::NAN,
-                ..hole()
-            },
-            TypedHole {
-                y: f64::INFINITY,
-                ..hole()
-            },
-            TypedHole {
-                bottom_z: 2.0e6,
-                ..hole()
-            },
+            TypedHole { x: f64::NAN, ..hole() },
+            TypedHole { y: f64::INFINITY, ..hole() },
+            TypedHole { bottom_z: 2.0e6, ..hole() },
         ] {
             let why = bad.refusal().unwrap_or_default();
             assert!(why.contains("finite X, Y and bottom Z"), "{why}");
         }
         for d in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            let why = TypedHole {
-                diameter: d,
-                ..hole()
-            }
-            .refusal()
-            .unwrap_or_default();
-            assert!(
-                why.contains("must have a diameter above 0 mm"),
-                "{d}: {why}"
-            );
+            let why = TypedHole { diameter: d, ..hole() }.refusal().unwrap_or_default();
+            assert!(why.contains("must have a diameter above 0 mm"), "{d}: {why}");
         }
     }
 
     #[test]
     fn a_hole_too_narrow_is_refused_with_the_numbers() {
-        let why = TypedHole {
-            diameter: 4.1,
-            ..hole()
-        }
-        .fit_refusal(4.0, 0.1)
-        .unwrap_or_default();
+        let why = TypedHole { diameter: 4.1, ..hole() }.fit_refusal(4.0, 0.1).unwrap_or_default();
         assert!(why.contains("is 4.100 mm across - under the 4.200 mm the 4.000 mm tool needs with 0.100 mm clearance a side"), "{why}");
-        assert_eq!(
-            TypedHole {
-                diameter: 4.2,
-                ..hole()
-            }
-            .fit_refusal(4.0, 0.1),
-            None
-        );
-        assert!(
-            hole().fit_refusal(f64::NAN, 0.1).is_some(),
-            "a tool that is not a number fits no hole"
-        );
+        assert_eq!(TypedHole { diameter: 4.2, ..hole() }.fit_refusal(4.0, 0.1), None);
+        assert!(hole().fit_refusal(f64::NAN, 0.1).is_some(), "a tool that is not a number fits no hole");
     }
 
     #[test]
     fn a_hole_too_shallow_is_refused_with_the_numbers() {
         let why = hole().depth_refusal(8.0).unwrap_or_default();
-        assert!(
-            why.contains("is open only to Z 10.000 - above the deepest cut at Z 8.000"),
-            "{why}"
-        );
+        assert!(why.contains("is open only to Z 10.000 - above the deepest cut at Z 8.000"), "{why}");
         assert_eq!(hole().depth_refusal(10.0), None);
         assert_eq!(hole().depth_refusal(12.0), None);
         assert!(hole().depth_refusal(f64::NAN).is_some());

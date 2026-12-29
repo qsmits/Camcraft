@@ -11,8 +11,8 @@
 //! Gate map: covers app::posting (pivot_line, swing_pivot), app::mcp::rotary_tools
 //! (set_setup_wcs_from_pivot), post::dialect (script_voice).
 
-use super::{Client, tmp_dir};
-use serde_json::{Value, json};
+use super::{tmp_dir, Client};
+use serde_json::{json, Value};
 use std::path::Path;
 
 const OFF_LINE: &str = "WCS origin off the rotary line";
@@ -31,12 +31,8 @@ const A_POSTS: [(&str, &str); 6] = [
 /// The shipped machine file `stem`, changed by `edit`, as the argument of
 /// `load_machine`.
 fn machine(dir: &Path, stem: &str, edit: impl Fn(&mut Value)) -> Value {
-    let from = format!(
-        "{}/../../assets/machines/{stem}.mch",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let mut m: Value =
-        serde_json::from_str(&std::fs::read_to_string(from).expect("machine")).expect("json");
+    let from = format!("{}/../../assets/machines/{stem}.mch", env!("CARGO_MANIFEST_DIR"));
+    let mut m: Value = serde_json::from_str(&std::fs::read_to_string(from).expect("machine")).expect("json");
     edit(&mut m);
     let to = dir.join(format!("{stem}.mch"));
     std::fs::write(&to, m.to_string()).expect("write machine");
@@ -63,22 +59,13 @@ fn job(machine: Value, a_deg: f64) -> Client {
         "cylinder": { "diameter": 22.0, "height": 30.0 }, "angles_deg": { "pitch": 90.0 }, "origin": [0.0, 0.0, 0.0]
     }));
     c.ok("add_setup", json!({ "name": "Setup1" }));
-    c.ok(
-        "add_tool",
-        json!({ "name": "T1", "catalog": "EM-0600-4FL" }),
-    );
-    c.ok(
-        "add_operation",
-        json!({ "kind": "face", "tool": "T1", "name": "Flat", "source": "stock" }),
-    );
+    c.ok("add_tool", json!({ "name": "T1", "catalog": "EM-0600-4FL" }));
+    c.ok("add_operation", json!({ "kind": "face", "tool": "T1", "name": "Flat", "source": "stock" }));
     let mut params = json!({ "clearance_z": { "reference": "top_of_stock", "offset": 60.0 } });
     if a_deg != 0.0 {
         params["tilt"] = json!({ "a_deg": a_deg, "b_deg": 0.0, "origin": [15.0, 0.0, 0.0] });
     }
-    c.ok(
-        "edit_operation",
-        json!({ "name": "Flat", "params": params }),
-    );
+    c.ok("edit_operation", json!({ "name": "Flat", "params": params }));
     c.ok("generate", json!({}));
     c
 }
@@ -86,18 +73,9 @@ fn job(machine: Value, a_deg: f64) -> Client {
 /// State `pivot`, then post: the program, or the refusal (and no file).
 fn posted(c: &mut Client, nc: &Path, post: &str, pivot: [f64; 3]) -> Result<String, String> {
     let _ = std::fs::remove_file(nc);
-    let (err, why) = c.call(
-        "set_setup_wcs_from_pivot",
-        json!({ "setup": "Setup1", "wcs_from_pivot": pivot }),
-    );
-    assert!(
-        !err || why.to_string().contains("already states"),
-        "{pivot:?}: {why}"
-    );
-    let (err, body) = c.call(
-        "post",
-        json!({ "output": nc.display().to_string(), "post": post }),
-    );
+    let (err, why) = c.call("set_setup_wcs_from_pivot", json!({ "setup": "Setup1", "wcs_from_pivot": pivot }));
+    assert!(!err || why.to_string().contains("already states"), "{pivot:?}: {why}");
+    let (err, body) = c.call("post", json!({ "output": nc.display().to_string(), "post": post }));
     if err {
         assert!(!nc.exists(), "a refused post writes nothing");
         return Err(body.to_string());
@@ -124,10 +102,7 @@ fn a_tilt_about_a_line_that_the_wcs_origin_is_not_on_is_refused_by_name() {
         assert!(why.contains(OFF_LINE), "{pivot:?}: {why}");
     }
     // Along the line only: the same program, word for word.
-    assert_eq!(
-        posted(&mut c, &nc, "LinuxCNC", [5.0, 0.0, 0.0]).as_ref(),
-        Ok(&on)
-    );
+    assert_eq!(posted(&mut c, &nc, "LinuxCNC", [5.0, 0.0, 0.0]).as_ref(), Ok(&on));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -137,19 +112,14 @@ fn each_shipped_post_that_turns_a_about_y0_z0_is_refused() {
     let nc = dir.join("out.nc");
     let mut wrong = Vec::new();
     for (stem, post) in A_POSTS {
-        let mut c = job(
-            machine(&dir, stem, |m| calibrate(&mut m["kinematics"]["default"])),
-            90.0,
-        );
+        let mut c = job(machine(&dir, stem, |m| calibrate(&mut m["kinematics"]["default"])), 90.0);
         match posted(&mut c, &nc, post, [0.0; 3]) {
             Ok(on) if on.contains("A90") || on.contains("A-90") => {}
             got => wrong.push(format!("{post}, on the line, posts no A90: {got:?}")),
         }
         match posted(&mut c, &nc, post, [0.0, 0.0, 10.0]) {
             Err(why) if why.contains(OFF_LINE) => {}
-            Err(why) => wrong.push(format!(
-                "{post}, off the line, is refused for something else: {why}"
-            )),
+            Err(why) => wrong.push(format!("{post}, off the line, is refused for something else: {why}")),
             Ok(_) => wrong.push(format!("{post}, off the line, posts")),
         }
     }
@@ -164,22 +134,12 @@ fn a_rotary_that_does_not_state_what_it_turns_is_read_as_a_table() {
     let dir = tmp_dir("pivot_off_line_unstated");
     let nc = dir.join("out.nc");
     let mut wrong = Vec::new();
-    for (stem, post) in A_POSTS
-        .into_iter()
-        .filter(|(_, p)| ["LinuxCNC", "Haas", "Tormach PathPilot"].contains(p))
-    {
+    for (stem, post) in A_POSTS.into_iter().filter(|(_, p)| ["LinuxCNC", "Haas", "Tormach PathPilot"].contains(p)) {
         let mut c = job(machine(&dir, stem, |_| {}), 90.0);
         let file = dir.join(format!("{stem}.cc"));
-        c.ok(
-            "save_project",
-            json!({ "path": file.display().to_string() }),
-        );
-        let mut saved: Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).expect("saved")).expect("json");
-        assert!(
-            forget_turns_part(&mut saved) > 0,
-            "{stem}: a fresh save states it"
-        );
+        c.ok("save_project", json!({ "path": file.display().to_string() }));
+        let mut saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).expect("saved")).expect("json");
+        assert!(forget_turns_part(&mut saved) > 0, "{stem}: a fresh save states it");
         let old = dir.join(format!("{stem}-old.cc"));
         std::fs::write(&old, saved.to_string()).expect("write old");
         c.ok("open_project", json!({ "path": old.display().to_string() }));
@@ -188,33 +148,16 @@ fn a_rotary_that_does_not_state_what_it_turns_is_read_as_a_table() {
         // No figure: the machine table stands still, and nothing says about which line the part turns
         // (#9833). Refused by name, and no file.
         let _ = std::fs::remove_file(&nc);
-        let (err, body) = c.call(
-            "post",
-            json!({ "output": nc.display().to_string(), "post": post }),
-        );
+        let (err, body) = c.call("post", json!({ "output": nc.display().to_string(), "post": post }));
         let why = body.to_string();
-        if !err
-            || nc.exists()
-            || ![
-                "is not judged",
-                "does not state its WCS origin",
-                "load the machine again",
-            ]
-            .iter()
-            .all(|t| why.contains(t))
-        {
+        if !err || nc.exists() || !["is not judged", "does not state its WCS origin", "load the machine again"].iter().all(|t| why.contains(t)) {
             wrong.push(format!("{post}, no figure: {why}"));
         }
         // On the line, and along it: the same program.
         let on = posted(&mut c, &nc, post, [0.0; 3]).expect("on the line: posts");
-        assert!(
-            on.contains("A90") || on.contains("A-90"),
-            "{post}: the flat is cut at A90:\n{on}"
-        );
+        assert!(on.contains("A90") || on.contains("A-90"), "{post}: the flat is cut at A90:\n{on}");
         if posted(&mut c, &nc, post, [5.0, 0.0, 0.0]).as_ref() != Ok(&on) {
-            wrong.push(format!(
-                "{post}: a figure along the line changes the answer"
-            ));
+            wrong.push(format!("{post}: a figure along the line changes the answer"));
         }
         match posted(&mut c, &nc, post, [5.0, 0.0, 10.0]) {
             Err(why) if why.contains(OFF_LINE) && why.contains("load the machine again") => {}
@@ -228,10 +171,7 @@ fn a_rotary_that_does_not_state_what_it_turns_is_read_as_a_table() {
 /// Remove each `turns_part` from a saved project, and count them.
 fn forget_turns_part(v: &mut Value) -> usize {
     match v {
-        Value::Object(o) => {
-            usize::from(o.remove("turns_part").is_some())
-                + o.values_mut().map(forget_turns_part).sum::<usize>()
-        }
+        Value::Object(o) => usize::from(o.remove("turns_part").is_some()) + o.values_mut().map(forget_turns_part).sum::<usize>(),
         Value::Array(a) => a.iter_mut().map(forget_turns_part).sum(),
         _ => 0,
     }
@@ -257,19 +197,13 @@ fn a_post_with_tool_tip_control_posts_only_while_the_control_has_it() {
     let dir = tmp_dir("pivot_off_line_tcp");
     let nc = dir.join("out.nc");
     for rtcp in [true, false] {
-        let mut c = job(
-            machine(&dir, "linuxcnc-4axis", |m| {
-                m["controller"]["rtcp"] = json!(rtcp)
-            }),
-            90.0,
-        );
+        let mut c = job(machine(&dir, "linuxcnc-4axis", |m| m["controller"]["rtcp"] = json!(rtcp)), 90.0);
         let got = posted(&mut c, &nc, "Fanuc", [0.0, 0.0, 10.0]);
         if rtcp {
             let g = got.expect("G43.4 posts off the line");
             assert!(g.contains("G43.4"), "{g}");
             // The same machine through a post with no G43.4: refused.
-            let why = posted(&mut c, &nc, "Tormach PathPilot", [0.0, 0.0, 10.0])
-                .expect_err("no tool tip control");
+            let why = posted(&mut c, &nc, "Tormach PathPilot", [0.0, 0.0, 10.0]).expect_err("no tool tip control");
             assert!(why.contains(OFF_LINE), "{why}");
         } else {
             assert!(got.expect_err("no RTCP").contains(OFF_LINE));

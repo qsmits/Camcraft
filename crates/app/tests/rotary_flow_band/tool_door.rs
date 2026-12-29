@@ -14,32 +14,13 @@ fn a_drill_is_refused_by_name_on_the_band_and_a_flat_tool_is_let_in() {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     for name in ["EM-0600-4FL", "DR-0600"] {
-        let t = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, t)| t)
-            .expect("catalog tool");
+        let t = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
         h.execute(&world, AddTool::new(&world, name, t).expect("tool"));
     }
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(bar(2))),
-    );
-    let flat = CreateOperation::new(
-        &world,
-        "EM",
-        "EM-0600-4FL",
-        band_picks(&world, 2, &[2.0, 8.0]),
-        flow(None, 25.0),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar(2))));
+    let flat = CreateOperation::new(&world, "EM", "EM-0600-4FL", band_picks(&world, 2, &[2.0, 8.0]), flow(None, 25.0));
     assert!(flat.is_ok(), "a flat end mill is let in");
-    let ask = CreateOperation::new(
-        &world,
-        "OP",
-        "DR-0600",
-        band_picks(&world, 2, &[2.0, 8.0]),
-        flow(None, 25.0),
-    );
+    let ask = CreateOperation::new(&world, "OP", "DR-0600", band_picks(&world, 2, &[2.0, 8.0]), flow(None, 25.0));
     let Err(CommandError::Invalid(msg)) = ask else {
         panic!("expected an invalid refusal");
     };

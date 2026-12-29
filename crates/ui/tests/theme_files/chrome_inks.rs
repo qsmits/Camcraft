@@ -25,16 +25,9 @@ fn each_close_button_ink_is_a_theme_key() {
         "colors":{"close_hover":"#102030","close_ink":"#405060"}}"##;
     let theme = tf::parse_text(text, "c.json").unwrap_or_else(|e| panic!("the theme reads: {e}"));
     assert!(theme.notes.is_empty(), "notes: {:?}", theme.notes);
-    assert_eq!(
-        theme.tokens.close_hover,
-        Color32::from_rgb(0x10, 0x20, 0x30)
-    );
+    assert_eq!(theme.tokens.close_hover, Color32::from_rgb(0x10, 0x20, 0x30));
     assert_eq!(theme.tokens.close_ink, Color32::from_rgb(0x40, 0x50, 0x60));
-    assert_eq!(
-        theme.tokens.field_hover,
-        Tokens::DARK.field_hover,
-        "the arrow's hover is unchanged"
-    );
+    assert_eq!(theme.tokens.field_hover, Tokens::DARK.field_hover, "the arrow's hover is unchanged");
 }
 
 #[test]

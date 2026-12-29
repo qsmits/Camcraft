@@ -17,9 +17,7 @@ use camcraft_motion::geo2d::Region;
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::links::{Link, Links};
 use camcraft_motion::machining2d::PocketStrategy;
-use camcraft_motion::machining3d::{
-    Entry3D, Pocket3DParams, material_above, pocket3d, pocket3d_air_split, pocket3d_offset,
-};
+use camcraft_motion::machining3d::{Entry3D, Pocket3DParams, material_above, pocket3d, pocket3d_air_split, pocket3d_offset};
 use camcraft_motion::verify::{Mode, ToolGeom, VerifyContext, Warning, verify};
 
 /// Block half-width, hole half-width, block underside.
@@ -37,10 +35,7 @@ fn box_facets(min: [f64; 3], max: [f64; 3]) -> Vec<Triangle> {
         )
     };
     let quad = |a: usize, b: usize, c: usize, d: usize| -> [Triangle; 2] {
-        [
-            Triangle::new(v(a), v(b), v(c)),
-            Triangle::new(v(a), v(c), v(d)),
-        ]
+        [Triangle::new(v(a), v(b), v(c)), Triangle::new(v(a), v(c), v(d))]
     };
     let mut t = Vec::with_capacity(12);
     t.extend(quad(4, 5, 7, 6)); // +z top
@@ -65,12 +60,7 @@ pub(super) fn block(d: f64) -> Vec<Triangle> {
     f
 }
 
-pub(super) fn params(
-    entry: Entry3D,
-    strategy: PocketStrategy,
-    stepdown: f64,
-    bottom_z: f64,
-) -> Pocket3DParams {
+pub(super) fn params(entry: Entry3D, strategy: PocketStrategy, stepdown: f64, bottom_z: f64) -> Pocket3DParams {
     Pocket3DParams {
         pass_start: Default::default(),
         links: Links::ROUGH3D,
@@ -113,16 +103,10 @@ fn first_gouge(t: &camcraft_motion::cl::Toolpath, d: f64) -> Option<(usize, Poin
     const TOL: f64 = 1e-3;
     for (i, m) in t.moves.iter().enumerate() {
         for (a, b) in m.segments3(0.005) {
-            let n = ((b.x - a.x).hypot(b.y - a.y).max((b.z - a.z).abs()) / 0.1)
-                .ceil()
-                .clamp(1.0, 10_000.0) as usize;
+            let n = ((b.x - a.x).hypot(b.y - a.y).max((b.z - a.z).abs()) / 0.1).ceil().clamp(1.0, 10_000.0) as usize;
             for k in 0..=n {
                 let s = k as f64 / n as f64;
-                let q = Point3::new(
-                    a.x + (b.x - a.x) * s,
-                    a.y + (b.y - a.y) * s,
-                    a.z + (b.z - a.z) * s,
-                );
+                let q = Point3::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s);
                 if roof(q.x, q.y, d, TOL).is_some_and(|h| q.z < h - TOL) {
                     return Some((i, q));
                 }
@@ -180,10 +164,7 @@ fn the_islands_law_shadows_a_blind_floor_all_the_way_down() {
             assert_eq!(m.contains(q), expect, "z {z}: {q:?}");
         }
     }
-    assert!(
-        material_above(&f, 0.5).expect("islands").is_empty(),
-        "nothing above the top"
-    );
+    assert!(material_above(&f, 0.5).expect("islands").is_empty(), "nothing above the top");
 }
 
 /// The motions between levels: the entry repeated at every level (the
@@ -208,9 +189,7 @@ fn a_blind_hole_shallower_than_one_stepdown_is_cut_at_its_floor() {
     let p = params(Entry3D::Plunge, PocketStrategy::Waterline, 4.0, ZB);
     for ladder in [pocket3d, pocket3d_offset] {
         let t = ladder(&f, &region, &p).expect("the shallow hole has one floor level");
-        let mut levels: Vec<_> = t
-            .moves
-            .iter()
+        let mut levels: Vec<_> = t.moves.iter()
             .filter(|m| m.from.z == m.to.z && m.from.z < 0.0)
             .map(|m| m.to.z)
             .collect();
@@ -253,10 +232,7 @@ fn a_bottom_z_a_hair_under_a_flat_floor_clears_that_floor() {
     let d = 3.5;
     for tilt in [0.0, 1e-12, 1e-9] {
         let mut f = block(d);
-        for t in f
-            .iter_mut()
-            .filter(|t| t.a.z == -d && t.b.z == -d && t.c.z == -d && t.normal().z > 0.0)
-        {
+        for t in f.iter_mut().filter(|t| t.a.z == -d && t.b.z == -d && t.c.z == -d && t.normal().z > 0.0) {
             t.b.z -= tilt;
             t.c.z += tilt;
         }
@@ -265,23 +241,13 @@ fn a_bottom_z_a_hair_under_a_flat_floor_clears_that_floor() {
             let p = params(Entry3D::Plunge, PocketStrategy::Waterline, 1.0, -d - 1.6e-5);
             let t = ladder(&f, &region, &p).expect("the hole is there to cut");
             let in_hole = |q: Point3| q.x.abs() < A && q.y.abs() < A;
-            let deepest = t
-                .moves
-                .iter()
+            let deepest = t.moves.iter()
                 .filter(|m| m.from.z == m.to.z && in_hole(m.to))
                 .map(|m| m.to.z)
                 .fold(f64::INFINITY, f64::min);
-            assert!(
-                (deepest + d).abs() <= 1e-6,
-                "tilt {tilt}: deepest level in the hole {deepest}, floor {}",
-                -d
-            );
+            assert!((deepest + d).abs() <= 1e-6, "tilt {tilt}: deepest level in the hole {deepest}, floor {}", -d);
             assert_eq!(first_gouge(&t, d), None, "tilt {tilt}");
-            assert_eq!(
-                silent(&f, &region, &t),
-                Vec::<Warning>::new(),
-                "tilt {tilt}"
-            );
+            assert_eq!(silent(&f, &region, &t), Vec::<Warning>::new(), "tilt {tilt}");
         }
     }
 }
@@ -294,10 +260,7 @@ fn the_rotary_air_split_ladder_keeps_the_plain_level_law() {
     let f = block(3.0);
     let region = camcraft_motion::geometry::slice::project(&f, 64).expect("silhouette");
     let p = params(Entry3D::Plunge, PocketStrategy::Waterline, 4.0, ZB);
-    assert!(
-        pocket3d(&f, &region, &p).is_ok(),
-        "pocket3d cuts the shallow floor"
-    );
+    assert!(pocket3d(&f, &region, &p).is_ok(), "pocket3d cuts the shallow floor");
     match pocket3d_air_split(&f, &region, &region, 100.0, None, &p) {
         Err(camcraft_motion::machining2d::GenError::Empty(_)) => {}
         other => panic!("the air-split ladder found a shallow floor level: {other:?}"),
@@ -319,11 +282,7 @@ fn excessive_shallow_floor_levels_are_refused_by_name() {
         ));
     }
     let err = pocket3d(&f, &region, &p).expect_err("floor discovery must keep the pass budget");
-    assert!(
-        err.to_string()
-            .contains("shallow floor levels need more than"),
-        "{err}"
-    );
+    assert!(err.to_string().contains("shallow floor levels need more than"), "{err}");
 }
 
 #[test]
@@ -343,25 +302,17 @@ fn a_blind_pocket_never_enters_solid_under_any_ladder() {
                                 let tag = format!(
                                     "d {d} bottom {bottom_z} step {stepdown} {entry:?} {strategy:?} links#{k} shell {shell}"
                                 );
-                                let p = Pocket3DParams {
-                                    links,
-                                    ..params(entry, strategy, stepdown, bottom_z)
-                                };
+                                let p = Pocket3DParams { links, ..params(entry, strategy, stepdown, bottom_z) };
                                 let ladder = if shell { pocket3d_offset } else { pocket3d };
                                 // #2088: a shallow floor supplies the missing
                                 // plane without moving any level below the floor.
-                                let t = ladder(&f, &region, &p).unwrap_or_else(|e| {
-                                    panic!("{tag}: the hole is always there to cut: {e}")
-                                });
+                                let t = ladder(&f, &region, &p)
+                                    .unwrap_or_else(|e| panic!("{tag}: the hole is always there to cut: {e}"));
                                 assert!(t.all_finite() && t.is_chained(), "{tag}");
                                 if let Some((i, q)) = first_gouge(&t, d) {
-                                    panic!(
-                                        "{tag}: move {i} enters solid at {q:?} ({:?})",
-                                        t.moves[i]
-                                    );
+                                    panic!("{tag}: move {i} enters solid at {q:?} ({:?})", t.moves[i]);
                                 }
-                                let below =
-                                    t.moves.iter().any(|m| m.from.z.min(m.to.z) < -d - 1e-6);
+                                let below = t.moves.iter().any(|m| m.from.z.min(m.to.z) < -d - 1e-6);
                                 assert!(!below, "{tag}: a move below the floor at {}", -d);
                                 // Verify silent, every arm: the shell Ramp's planar
                                 // tail once crossed the zig-zag rows beside the pass

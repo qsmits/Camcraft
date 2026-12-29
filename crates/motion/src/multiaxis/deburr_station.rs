@@ -20,12 +20,12 @@
 
 use std::collections::HashMap;
 
-use crate::finishing3d::{DeburrParams, crease};
+use crate::finishing3d::{crease, DeburrParams};
 use crate::geometry::Point3;
 
 use super::deburr_clear;
 use super::deburr_params::Steel;
-use super::deburr_pose::{Cross, Lean, Pose, add, dot, scale, sub, unit};
+use super::deburr_pose::{add, dot, scale, sub, unit, Cross, Lean, Pose};
 
 /// The most posed stretches one edge segment is cut into.
 const MAX_STRETCHES: usize = 256;
@@ -41,7 +41,11 @@ const MEET: f64 = 1e-9;
 pub(super) type Book = HashMap<((i64, i64, i64), (i64, i64, i64)), (Cross, f64, Point3, Point3)>;
 
 pub(super) fn pair<K: Ord>(a: K, b: K) -> (K, K) {
-    if a <= b { (a, b) } else { (b, a) }
+    if a <= b {
+        (a, b)
+    } else {
+        (b, a)
+    }
 }
 
 pub(super) fn dist2(a: Point3, b: Point3) -> f64 {
@@ -89,11 +93,7 @@ pub(super) struct Station {
 
 impl Station {
     fn side(&self) -> Side {
-        Side {
-            cr: self.cr,
-            g: self.pose.g,
-            t: self.t,
-        }
+        Side { cr: self.cr, g: self.pose.g, t: self.t }
     }
 
     /// The tips at the two ends of the stretch for the pass at setback
@@ -185,27 +185,14 @@ pub(super) struct Seg {
 /// The run's segments and their stretches in travel order (the pose
 /// left natural). A stretch is one tool diameter or less, so the axis
 /// can turn near a local obstacle and back on one long edge segment.
-pub(super) fn layout(
-    run: &[Point3],
-    book: &Book,
-    w: f64,
-    step: f64,
-    lean: &Lean,
-) -> (Vec<Seg>, Vec<Station>) {
+pub(super) fn layout(run: &[Point3], book: &Book, w: f64, step: f64, lean: &Lean) -> (Vec<Seg>, Vec<Station>) {
     let (mut segs, mut out) = (Vec::new(), Vec::new());
     for (win, wnd) in run.windows(2).enumerate() {
         let (a0, b1) = (wnd[0], wnd[1]);
-        let (Some(&(cr, s, e0, e1)), Some(t)) = (
-            book.get(&pair(crease::vkey(a0, w), crease::vkey(b1, w))),
-            unit(sub(b1, a0)),
-        ) else {
+        let (Some(&(cr, s, e0, e1)), Some(t)) = (book.get(&pair(crease::vkey(a0, w), crease::vkey(b1, w))), unit(sub(b1, a0))) else {
             continue;
         };
-        let edge = if dot(sub(e1, e0), t) >= 0.0 {
-            (e0, e1)
-        } else {
-            (e1, e0)
-        };
+        let edge = if dot(sub(e1, e0), t) >= 0.0 { (e0, e1) } else { (e1, e0) };
         let len = dist2(b1, a0).sqrt();
         let k = ((len / step).ceil() as usize).clamp(1, MAX_STRETCHES);
         let at = |i: usize| {
@@ -217,30 +204,9 @@ pub(super) fn layout(
         };
         let first = out.len();
         for i in 0..k {
-            out.push(Station {
-                p: at(i),
-                q: at(i + 1),
-                cr,
-                s,
-                pose: lean.natural(&cr, t),
-                edge,
-                t,
-                seg: segs.len(),
-                from: None,
-                to: None,
-            });
+            out.push(Station { p: at(i), q: at(i + 1), cr, s, pose: lean.natural(&cr, t), edge, t, seg: segs.len(), from: None, to: None });
         }
-        segs.push(Seg {
-            cr,
-            s,
-            t,
-            edge,
-            ends: (a0, b1),
-            len,
-            win,
-            first,
-            last: out.len() - 1,
-        });
+        segs.push(Seg { cr, s, t, edge, ends: (a0, b1), len, win, first, last: out.len() - 1 });
     }
     (segs, out)
 }
@@ -248,19 +214,9 @@ pub(super) fn layout(
 /// Trim the edge itself along its line until the lowest tool point
 /// (cone, shank and holder) stays above the bottom on every pass.
 /// No endpoint is lowered.
-pub(super) fn clipped(
-    st: &Station,
-    lean: &Lean,
-    pose: &Pose,
-    base: &DeburrParams,
-    steel: Option<&Steel>,
-) -> Option<Station> {
+pub(super) fn clipped(st: &Station, lean: &Lean, pose: &Pose, base: &DeburrParams, steel: Option<&Steel>) -> Option<Station> {
     let floor = deburr_clear::tool_floor(lean, pose, steel)?;
-    let offset = base
-        .sizing
-        .pass_setbacks(st.s)
-        .map(|sk| lean.tip(&st.cr, pose, Point3::ZERO, sk).z + floor)
-        .fold(f64::INFINITY, f64::min);
+    let offset = base.sizing.pass_setbacks(st.s).map(|sk| lean.tip(&st.cr, pose, Point3::ZERO, sk).z + floor).fold(f64::INFINITY, f64::min);
     if !offset.is_finite() {
         return None;
     }

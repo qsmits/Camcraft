@@ -21,15 +21,13 @@ use crate::machining2d::PocketStrategy;
 use crate::model;
 use crate::operation::OpParams;
 use crate::schema::WorkMaterialDef;
-use crate::tools::{Tool, ToolKind, ToolMaterial, WorkMaterial};
 use camcraft_tools::cutting::{self, MaterialRow};
+use crate::tools::{Tool, ToolKind, ToolMaterial, WorkMaterial};
 
 /// The document's stated workpiece material; `None` when unstated.
 #[must_use]
 pub fn material_of(world: &World) -> Option<WorkMaterial> {
-    world
-        .try_get::<&WorkMaterialDef>(|m| m.0)
-        .unwrap_or_default()
+    world.try_get::<&WorkMaterialDef>(|m| m.0).unwrap_or_default()
 }
 
 /// Write the singleton. For `SetWorkMaterial` and the project reader.
@@ -41,10 +39,7 @@ pub fn material_set(world: &World, m: Option<WorkMaterial>) {
 /// [`crate::cutting_hole::tabulated`]) and turning steels (#891, [`crate::cutting_turn::tabulated`]) have their own.
 #[must_use]
 pub fn tabulated(kind: ToolKind) -> bool {
-    matches!(
-        kind,
-        ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper
-    )
+    matches!(kind, ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper)
 }
 
 /// The operation's adaptive load (ae/D) where it rides one: the
@@ -53,21 +48,11 @@ pub fn tabulated(kind: ToolKind) -> bool {
 pub fn adaptive_load(p: &OpParams) -> Option<f64> {
     match p {
         OpParams::Adaptive2D { optimal_load, .. } => Some(*optimal_load),
-        OpParams::Pocket {
-            strategy: PocketStrategy::Adaptive,
-            optimal_load,
-            ..
+        OpParams::Pocket { strategy: PocketStrategy::Adaptive, optimal_load, .. }
+        | OpParams::Pocket3D { strategy: PocketStrategy::Adaptive, optimal_load, .. }
+        | OpParams::MultiAxisRough { strategy: PocketStrategy::Adaptive, optimal_load, .. } => {
+            Some(*optimal_load)
         }
-        | OpParams::Pocket3D {
-            strategy: PocketStrategy::Adaptive,
-            optimal_load,
-            ..
-        }
-        | OpParams::MultiAxisRough {
-            strategy: PocketStrategy::Adaptive,
-            optimal_load,
-            ..
-        } => Some(*optimal_load),
         _ => None,
     }
 }
@@ -99,11 +84,9 @@ pub fn engagement(p: &OpParams, d: f64) -> Option<(f64, f64)> {
         | OpParams::TrochoidalSlot { stepdown, .. }
         | OpParams::Pocket3D { stepdown, .. }
         | OpParams::MultiAxisRough { stepdown, .. } => Some((*stepdown, d)),
-        OpParams::Face {
-            stepdown: Some(ap),
-            stepover,
-            ..
-        } => Some((*ap, stepover.min(d))),
+        OpParams::Face { stepdown: Some(ap), stepover, .. } => {
+            Some((*ap, stepover.min(d)))
+        }
         _ => None,
     }
 }
@@ -139,11 +122,7 @@ pub fn power_of_rpm(p: &OpParams, tool: &Tool, m: WorkMaterial, rpm: f64) -> Opt
 /// checks the setup's mounted machine range, the tool's turning maximum,
 /// and the setup's workholding rpm limit when `op.spindle_rpm` is set.
 #[must_use]
-pub fn spindle_override_notes(
-    world: &World,
-    op: &crate::schema::Operation,
-    tool: &Tool,
-) -> Vec<String> {
+pub fn spindle_override_notes(world: &World, op: &crate::schema::Operation, tool: &Tool) -> Vec<String> {
     let Some(rpm) = op.spindle_rpm else {
         return Vec::new();
     };
@@ -226,10 +205,8 @@ pub struct TurnPlan {
 /// Compute the suggestion for operation `name`, or say by name why the
 /// table cannot speak for it.
 pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
-    let e =
-        model::find_by_name(world, name).ok_or_else(|| format!("no operation named '{name}'"))?;
-    let op =
-        model::operation_of(world, &e).ok_or_else(|| format!("'{name}' is not an operation"))?;
+    let e = model::find_by_name(world, name).ok_or_else(|| format!("no operation named '{name}'"))?;
+    let op = model::operation_of(world, &e).ok_or_else(|| format!("'{name}' is not an operation"))?;
     // #1110: a kind that mounts no library tool (a wire cut) has no tool
     // for the table to read - said so, not "tool  is not in the library".
     if !op.params.kind().info().mounts_tool() {
@@ -253,31 +230,16 @@ pub fn suggest(world: &World, name: &str) -> Result<Suggestion, String> {
     if crate::cutting_turn::css_op(&op.params) {
         return crate::cutting_turn::suggest(world, &op, &tool, material);
     }
-    if crate::cutting_hole::tabulated(tool.kind) {
-        return crate::cutting_hole::suggest(world, &op, &tool, material);
-    }
+    if crate::cutting_hole::tabulated(tool.kind) { return crate::cutting_hole::suggest(world, &op, &tool, material); }
     if !tabulated(tool.kind) {
-        return Err(format!(
-            "the cutting-data table does not speak for a {}",
-            tool.kind
-        ));
+        return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
     }
     let tm = tool
         .tool_material
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;
-    let z = tool
-        .flutes
-        .ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
+    let z = tool.flutes.ok_or_else(|| format!("tool {} states no flute count", op.tool))?;
     let (machine, default) = crate::cutting_limits::judged_machine(world, op.setup.as_deref());
-    let mut s = compute(
-        &op.tool,
-        &tool,
-        z,
-        tm,
-        material,
-        adaptive_load(&op.params),
-        machine.as_ref(),
-    )?;
+    let mut s = compute(&op.tool, &tool, z, tm, material, adaptive_load(&op.params), machine.as_ref())?;
     crate::cutting_limits::hold_to_driven_axes(&mut s, &op.params, machine.as_ref());
     if default {
         for n in &mut s.notes {
@@ -315,11 +277,7 @@ pub fn compute(
     // #3068: a V-bit cuts mostly near its tip, so on a router material
     // its chip load is the one of a cutter half its diameter. The metal
     // rows keep their reading at the full diameter.
-    let d_chip = if material.router() && tool.kind == ToolKind::Taper {
-        0.5 * tool.diameter
-    } else {
-        tool.diameter
-    };
+    let d_chip = if material.router() && tool.kind == ToolKind::Taper { 0.5 * tool.diameter } else { tool.diameter };
     let fz = 0.5 * (win.fz10.0 + win.fz10.1) * material.chip_scale(d_chip);
     let thinning = load.map(cutting::thinning_factor).filter(|f| *f < 1.0);
     let fz_prog = fz / thinning.unwrap_or(1.0);
@@ -342,9 +300,7 @@ pub fn compute(
     if let Some(lo) = machine.and_then(|m| m.spindle_min)
         && rpm < lo
     {
-        notes.push(format!(
-            "{rpm:.0} rpm raised to the machine's minimum {lo:.0}"
-        ));
+        notes.push(format!("{rpm:.0} rpm raised to the machine's minimum {lo:.0}"));
         rpm = lo.ceil();
     }
     let mut feed = cutting::feed_for(fz_prog, z, rpm).round();
@@ -360,19 +316,7 @@ pub fn compute(
         notes.push(format!("{feed:.0} mm/min held to the machine's {ceil:.0}"));
         feed = ceil.floor();
     }
-    Ok(Suggestion {
-        tool: tool_name.to_owned(),
-        material,
-        tool_material: tm,
-        vc,
-        fz,
-        thinning,
-        rpm,
-        feed,
-        notes,
-        turning: None,
-        hole: None,
-    })
+    Ok(Suggestion { tool: tool_name.to_owned(), material, tool_material: tm, vc, fz, thinning, rpm, feed, notes, turning: None, hole: None })
 }
 
 /// The row a material reads (re-exported for the pages' readouts).

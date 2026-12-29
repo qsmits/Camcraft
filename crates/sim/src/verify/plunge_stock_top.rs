@@ -53,12 +53,8 @@ pub fn acquit_plunge_by_stock_top(
     }
     let e = excess.max(0.0);
     warns.retain(|w| {
-        let Warning::PlungeTooDeep { at, limit_mm, .. } = *w else {
-            return true;
-        };
-        let Some(m) = path.moves.get(at) else {
-            return true;
-        };
+        let Warning::PlungeTooDeep { at, limit_mm, .. } = *w else { return true };
+        let Some(m) = path.moves.get(at) else { return true };
         let (dx, dy) = (m.to.x - m.from.x, m.to.y - m.from.y);
         if m.kind == MoveKind::Rapid
             || !m.axis.is_none_or(|a| is_upright(&a))
@@ -69,13 +65,10 @@ pub fn acquit_plunge_by_stock_top(
             return true;
         }
         let c = Point2::new(m.to.x, m.to.y);
-        let Some(top) = top_within(solids, (c, c), tool_r + e) else {
-            return true;
-        };
+        let Some(top) = top_within(solids, (c, c), tool_r + e) else { return true };
         let bite = m.from.z.min(top + e) - m.to.z;
         // Kept unless the bite is proven within the limit (a NaN keeps it).
-        bite.partial_cmp(&(limit_mm + z_tol))
-            .is_none_or(|o| o.is_gt())
+        bite.partial_cmp(&(limit_mm + z_tol)).is_none_or(|o| o.is_gt())
     });
 }
 

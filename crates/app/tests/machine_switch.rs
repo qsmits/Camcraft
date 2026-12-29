@@ -21,8 +21,8 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine,
-    SetSetupMachine, SetStock,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, LoadMachine, SetSetupMachine,
+    SetStock,
 };
 use camcraft_app::geometry::{Point3, cube};
 use camcraft_app::machine::{AxisLimits, Machine};
@@ -78,36 +78,20 @@ fn tight() -> Machine {
 
 fn mount(world: &World, h: &mut History, via: Via, path: &str, m: Machine) {
     match via {
-        Via::Setup => h.execute(
-            world,
-            SetSetupMachine::new(world, SETUP, Some((path.into(), Some(m)))).expect("own"),
-        ),
-        Via::Document => h.execute(
-            world,
-            LoadMachine::new(world, path.into(), Some(m)).expect("document"),
-        ),
+        Via::Setup => h.execute(world, SetSetupMachine::new(world, SETUP, Some((path.into(), Some(m)))).expect("own")),
+        Via::Document => h.execute(world, LoadMachine::new(world, path.into(), Some(m)).expect("document")),
     }
 }
 
 fn mount_builtin(world: &World, h: &mut History, via: Via, name: &str) {
     match via {
-        Via::Setup => h.execute(
-            world,
-            SetSetupMachine::builtin(world, SETUP, name).expect("own builtin"),
-        ),
-        Via::Document => h.execute(
-            world,
-            LoadMachine::builtin(world, name).expect("document builtin"),
-        ),
+        Via::Setup => h.execute(world, SetSetupMachine::builtin(world, SETUP, name).expect("own builtin")),
+        Via::Document => h.execute(world, LoadMachine::builtin(world, name).expect("document builtin")),
     }
 }
 
 fn add_tool(world: &World, h: &mut History, name: &str) {
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
     h.execute(world, AddTool::new(world, name, tool).expect("add tool"));
 }
 
@@ -117,23 +101,14 @@ fn faced_on(via: Via, a: Machine) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, CreateSetup::new(&world, None, None).expect("setup"));
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Location::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
     h.execute(&world, stock.expect("stock"));
     add_tool(&world, &mut h, "EM-0400-2FL");
     mount(&world, &mut h, via, "a.mch", a);
     let face = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -145,14 +120,8 @@ fn faced_on(via: Via, a: Machine) -> (World, History) {
         climb: true,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate on A"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, face).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate on A"));
     (world, h)
 }
 
@@ -168,41 +137,15 @@ fn tilted_on(via: Via) -> (World, History) {
         // #1603: the part is what the stock-source pocket leaves - the
         // stock's last 10 mm along the tool, so the cut stops on it (a
         // part filling the stock would be cut, and convicted for it).
-        ImportModel::from_mesh(
-            "part",
-            cube(Point3::new(0.0, 0.0, -20.0), Point3::new(10.0, 30.0, -10.0)),
-        ),
+        ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, -20.0), Point3::new(10.0, 30.0, -10.0))),
     );
-    let loc = Location {
-        pos: Point3::new(20.0, 15.0, -20.0),
-        ..Location::default()
-    };
-    h.execute(
-        &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 40.0,
-                dy: 30.0,
-                dz: 10.0,
-            },
-            loc,
-        )
-        .expect("stock"),
-    );
+    let loc = Location { pos: Point3::new(20.0, 15.0, -20.0), ..Location::default() };
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: 30.0, dz: 10.0 }, loc).expect("stock"));
     mount_builtin(&world, &mut h, via, "Tilt-head 5-axis");
-    let params = OpParams::Pocket {
-        floor_stock: 0.0,
-        pass_start: Default::default(),
-        rest: None,
+    let params = OpParams::Pocket { floor_stock: 0.0, pass_start: Default::default(), rest: None,
         blend_radius: None,
         links: camcraft_app::links::Links::PLANAR,
-        tilt: Some(Tilt {
-            basis_version: 1,
-            a_deg: 0.0,
-            b_deg: 90.0,
-            origin: [-25.0, 0.0, -15.0],
-        }),
+        tilt: Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 90.0, origin: [-25.0, 0.0, -15.0] }),
         stepover: 3.0,
         stock_to_leave: 0.0,
         clearance_z: Height::fixed(80.0),
@@ -221,14 +164,8 @@ fn tilted_on(via: Via) -> (World, History) {
         corner_relief: Default::default(),
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "P", "EM-0600-4FL", SrcRef::Stock, params).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "P").expect("generate on the tilt-head"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "P", "EM-0600-4FL", SrcRef::Stock, params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "P").expect("generate on the tilt-head"));
     (world, h)
 }
 
@@ -254,8 +191,7 @@ fn post(world: &World, tag: &str) -> Result<(), String> {
 }
 
 fn reopened(world: &World, tag: &str) -> World {
-    let path =
-        std::env::temp_dir().join(format!("camcraft-1241-{tag}-{}.ccam", std::process::id()));
+    let path = std::env::temp_dir().join(format!("camcraft-1241-{tag}-{}.ccam", std::process::id()));
     project::save(world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
     let _ = std::fs::remove_file(&path);
@@ -266,18 +202,9 @@ fn reopened(world: &World, tag: &str) -> World {
 
 /// The refusal names machine B and every law the path breaks there.
 fn refused_on_tight(err: &str, tag: &str) {
-    assert!(
-        err.contains("machine TightMill:"),
-        "{tag}: the refusal names B: {err}"
-    );
-    assert!(
-        err.contains("Face1: tool EM-0400-2FL runs") && err.contains("above the machine's 1000"),
-        "{tag}: rpm: {err}"
-    );
-    assert!(
-        err.contains("Face1: move ") && err.contains("the stroke is -10.000..10.000"),
-        "{tag}: stroke: {err}"
-    );
+    assert!(err.contains("machine TightMill:"), "{tag}: the refusal names B: {err}");
+    assert!(err.contains("Face1: tool EM-0400-2FL runs") && err.contains("above the machine's 1000"), "{tag}: rpm: {err}");
+    assert!(err.contains("Face1: move ") && err.contains("the stroke is -10.000..10.000"), "{tag}: stroke: {err}");
 }
 
 fn stroke_and_spindle(via: Via) {
@@ -287,18 +214,9 @@ fn stroke_and_spindle(via: Via) {
     post(&world, &format!("{tag}-a")).unwrap_or_else(|e| panic!("{tag}: A takes the program: {e}"));
 
     mount(&world, &mut h, via, "b.mch", tight());
-    assert_eq!(
-        camcraft_app::machine::of_setup(&world, Some(SETUP))
-            .1
-            .map(|m| m.model),
-        Some("TightMill".into())
-    );
+    assert_eq!(camcraft_app::machine::of_setup(&world, Some(SETUP)).1.map(|m| m.model), Some("TightMill".into()));
     // (1) Not stale: the roomy-one law - the machine is a live gate input.
-    assert_eq!(
-        status(&world, "Face1"),
-        OpStatus::Ok,
-        "{tag}: a machine switch never stales the path"
-    );
+    assert_eq!(status(&world, "Face1"), OpStatus::Ok, "{tag}: a machine switch never stales the path");
     // (2) The gate judges the cached path against B now.
     let gate = posting::verification_gate(&world).join("; ");
     refused_on_tight(&gate, &format!("{tag} gate"));
@@ -309,10 +227,7 @@ fn stroke_and_spindle(via: Via) {
     // Undo puts A back, staleness unmoved, and the program posts again.
     h.undo(&world);
     assert_eq!(status(&world, "Face1"), OpStatus::Ok, "{tag}: undo");
-    assert!(
-        posting::verification_gate(&world).is_empty(),
-        "{tag}: A's gate is clean again"
-    );
+    assert!(posting::verification_gate(&world).is_empty(), "{tag}: A's gate is clean again");
     post(&world, &format!("{tag}-undo")).unwrap_or_else(|e| panic!("{tag}: posts after undo: {e}"));
     // Redo: B again, refused again.
     h.redo(&world);
@@ -338,38 +253,19 @@ fn the_documents_new_machine_judges_stroke_and_spindle_at_the_post() {
 fn rotary(via: Via) {
     let tag = format!("{via:?}-rotary");
     let (world, mut h) = tilted_on(via);
-    assert_eq!(
-        status(&world, "P"),
-        OpStatus::Ok,
-        "{tag}: fresh on the tilt-head"
-    );
-    assert!(
-        posting::verification_gate(&world).is_empty(),
-        "{tag}: the tilt-head holds the pose"
-    );
-    post(&world, &format!("{tag}-a"))
-        .unwrap_or_else(|e| panic!("{tag}: the tilt-head posts it: {e}"));
+    assert_eq!(status(&world, "P"), OpStatus::Ok, "{tag}: fresh on the tilt-head");
+    assert!(posting::verification_gate(&world).is_empty(), "{tag}: the tilt-head holds the pose");
+    post(&world, &format!("{tag}-a")).unwrap_or_else(|e| panic!("{tag}: the tilt-head posts it: {e}"));
 
     mount_builtin(&world, &mut h, via, "VMC 3-axis");
-    assert_eq!(
-        status(&world, "P"),
-        OpStatus::Ok,
-        "{tag}: not stale (roomy-one law)"
-    );
-    let err = post(&world, &format!("{tag}-b"))
-        .expect_err("a leaning path must not post on a 3-axis machine");
-    assert!(
-        err.contains("P: move ")
-            && err.contains("tilts the tool")
-            && err.contains("states no tilting rotary"),
-        "{tag}: {err}"
-    );
+    assert_eq!(status(&world, "P"), OpStatus::Ok, "{tag}: not stale (roomy-one law)");
+    let err = post(&world, &format!("{tag}-b")).expect_err("a leaning path must not post on a 3-axis machine");
+    assert!(err.contains("P: move ") && err.contains("tilts the tool") && err.contains("states no tilting rotary"), "{tag}: {err}");
 
     h.undo(&world);
     post(&world, &format!("{tag}-undo")).unwrap_or_else(|e| panic!("{tag}: posts after undo: {e}"));
     h.redo(&world);
-    let err =
-        post(&reopened(&world, &tag), &format!("{tag}-reopen")).expect_err("reopened on the VMC");
+    let err = post(&reopened(&world, &tag), &format!("{tag}-reopen")).expect_err("reopened on the VMC");
     assert!(err.contains("states no tilting rotary"), "{tag}: {err}");
 }
 
@@ -388,10 +284,7 @@ fn family(via: Via) {
     let (world, mut h) = faced_on(via, roomy());
     mount_builtin(&world, &mut h, via, "Lathe");
     let err = post(&world, &format!("{tag}-b")).expect_err("a milling op must not post on a lathe");
-    assert!(
-        err.contains("Face1: a ") && err.contains("cannot run on its setup's"),
-        "{tag}: {err}"
-    );
+    assert!(err.contains("Face1: a ") && err.contains("cannot run on its setup's"), "{tag}: {err}");
     h.undo(&world);
     post(&world, &format!("{tag}-undo")).unwrap_or_else(|e| panic!("{tag}: posts after undo: {e}"));
 }

@@ -16,9 +16,7 @@ fn inward(text: &str) -> String {
     text.lines()
         .map(|l| {
             if l.contains("FACE_SURFACE(") || l.contains("FACE_BOUND(") {
-                l.replace(".T.)", ".X.)")
-                    .replace(".F.)", ".T.)")
-                    .replace(".X.)", ".F.)")
+                l.replace(".T.)", ".X.)").replace(".F.)", ".T.)").replace(".X.)", ".F.)")
             } else {
                 l.to_string()
             }
@@ -30,8 +28,7 @@ fn inward(text: &str) -> String {
 #[test]
 fn an_inward_solid_is_turned_and_said_on_the_status_line() {
     let text = std::fs::read_to_string(box_step()).expect("fixture");
-    let dir =
-        std::env::temp_dir().join(format!("camcraft-ui-import-outward-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("camcraft-ui-import-outward-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let (bad_path, good_path) = (dir.join("inward.step"), dir.join("plain.step"));
     std::fs::write(&bad_path, inward(&text)).expect("write");
@@ -42,19 +39,10 @@ fn an_inward_solid_is_turned_and_said_on_the_status_line() {
     st.pending.push_back(CommandKind::ImportFile(bad_path));
     st.settle();
     assert!(st.status.starts_with("imported inward"), "{}", st.status);
-    assert!(
-        st.status
-            .contains("1 closed solid(s) wound inward (negative volume) were turned outward"),
-        "{}",
-        st.status
-    );
+    assert!(st.status.contains("1 closed solid(s) wound inward (negative volume) were turned outward"), "{}", st.status);
     st.pending.push_back(CommandKind::ImportFile(good_path));
     st.settle();
     assert!(st.status.starts_with("imported plain"), "{}", st.status);
-    assert!(
-        !st.status.contains("turned outward"),
-        "nothing changed, nothing said: {}",
-        st.status
-    );
+    assert!(!st.status.contains("turned outward"), "nothing changed, nothing said: {}", st.status);
     let _ = std::fs::remove_dir_all(&dir);
 }

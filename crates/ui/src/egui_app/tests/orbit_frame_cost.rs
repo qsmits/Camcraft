@@ -58,10 +58,7 @@ pub(super) fn op_name(i: usize) -> String {
 /// The large plate beside fig8.
 pub(super) fn add_plate(h: &mut Harness<'static, ShellUi>) {
     run(h, |st| {
-        st.history.execute(
-            &st.world,
-            ImportModel::from_mesh("plate", Mesh::from_facets(plate())),
-        );
+        st.history.execute(&st.world, ImportModel::from_mesh("plate", Mesh::from_facets(plate())));
     });
 }
 
@@ -71,14 +68,10 @@ pub(super) fn add_ops(h: &mut Harness<'static, ShellUi>) {
     for i in 0..OPS {
         let name = op_name(i);
         create(h, &name, OpType::Face, Vec::new());
-        run(h, |st| {
-            st.pending
-                .push_back(CommandKind::GenerateOperation(name.clone()))
-        });
+        run(h, |st| st.pending.push_back(CommandKind::GenerateOperation(name.clone())));
         let st = &h.state().state;
         let e = model::find_by_name(&st.world, &name).expect("op");
-        let tp = model::toolpath_of(&st.world, &e)
-            .unwrap_or_else(|| panic!("{name} generates: {}", st.status));
+        let tp = model::toolpath_of(&st.world, &e).unwrap_or_else(|| panic!("{name} generates: {}", st.status));
         assert!(!tp.path.moves.is_empty(), "{name} has moves");
         let mut path = tp.path.clone();
         let layer = path.moves.clone();
@@ -86,8 +79,7 @@ pub(super) fn add_ops(h: &mut Harness<'static, ShellUi>) {
             path.moves.extend_from_slice(&layer);
         }
         path.moves.truncate(MOVES);
-        e.entity_view(&st.world)
-            .set(Toolpath::new(path, tp.warnings.clone()));
+        e.entity_view(&st.world).set(Toolpath::new(path, tp.warnings.clone()));
     }
     run(h, |st| {
         st.show_all_paths = true;
@@ -122,10 +114,7 @@ pub(super) struct Motion {
 
 /// Warm up, then measure N frames that each call `each` with the frame's
 /// index first.
-pub(super) fn motion(
-    h: &mut Harness<'static, ShellUi>,
-    mut each: impl FnMut(&mut State, u32),
-) -> Motion {
+pub(super) fn motion(h: &mut Harness<'static, ShellUi>, mut each: impl FnMut(&mut State, u32)) -> Motion {
     h.run_steps(3);
     let mut gate = crate::egui_app::scene_gate::SceneGate::default();
     let warm = world::collect(&h.state().state);
@@ -135,10 +124,7 @@ pub(super) fn motion(
     // so the walks these frames are judged by are the delta from here.
     let (doc_walks0, ovl_walks0) = (gate.document_walks(), gate.overlay_walks());
     let before = h.state().state.frame_cache.paths.line_builds();
-    let (digests0, bounds0) = (
-        model::feature_digests(),
-        h.state().state.frame_cache.extents.walks(),
-    );
+    let (digests0, bounds0) = (model::feature_digests(), h.state().state.frame_cache.extents.walks());
     let mut phases = [Duration::ZERO; 3];
     let (mut doc_uploads, mut ovl_uploads) = (0, 0);
     let ((), costs) = frame_cost::record(|| {
@@ -152,9 +138,7 @@ pub(super) fn motion(
             doc_uploads += u32::from(changed.document);
             ovl_uploads += u32::from(changed.overlay);
             // The gate before #5933: the content digest on every frame.
-            frame_cost::time("old gate: scene/digest", || {
-                std::hint::black_box(scene.digest())
-            });
+            frame_cost::time("old gate: scene/digest", || std::hint::black_box(scene.digest()));
             frame_cost::time("scene/drop", || drop(scene));
             let t2 = Instant::now();
             h.step();
@@ -206,12 +190,7 @@ pub(super) fn report(what: &str, o: &Motion) {
     let mut costs = o.costs.clone();
     costs.sort_by_key(|c| std::cmp::Reverse(c.total));
     for c in costs.iter().take(24) {
-        println!(
-            "   {:<40} {:>9.3} ms  {:>5.1}x",
-            c.name,
-            ms(c.total),
-            f64::from(c.count) / f64::from(N)
-        );
+        println!("   {:<40} {:>9.3} ms  {:>5.1}x", c.name, ms(c.total), f64::from(c.count) / f64::from(N));
     }
 }
 
@@ -233,29 +212,12 @@ fn orbit_frames_with_many_paths_name_their_costs() {
     run(&mut h, |st| st.show_all_paths = false);
     let hidden = orbit(&mut h);
     report("paths hidden, orbit", &hidden);
-    for (what, o) in [
-        ("bare", &bare),
-        ("plate", &plate),
-        ("shown", &shown),
-        ("hidden", &hidden),
-    ] {
-        assert_eq!(
-            o.line_builds, 0,
-            "{what}: an orbit frame builds no path line"
-        );
-        assert_eq!(
-            o.doc_uploads, 0,
-            "{what}: an orbit frame uploads no document buffer"
-        );
-        assert_eq!(
-            o.ovl_uploads, 0,
-            "{what}: an orbit frame uploads no overlay line"
-        );
+    for (what, o) in [("bare", &bare), ("plate", &plate), ("shown", &shown), ("hidden", &hidden)] {
+        assert_eq!(o.line_builds, 0, "{what}: an orbit frame builds no path line");
+        assert_eq!(o.doc_uploads, 0, "{what}: an orbit frame uploads no document buffer");
+        assert_eq!(o.ovl_uploads, 0, "{what}: an orbit frame uploads no overlay line");
         assert_eq!(o.doc_walks, 0, "{what}: an orbit frame walks no document");
-        assert_eq!(
-            o.bound_walks, 0,
-            "{what}: an orbit frame walks no body's triangles"
-        );
+        assert_eq!(o.bound_walks, 0, "{what}: an orbit frame walks no body's triangles");
     }
 }
 
@@ -285,10 +247,7 @@ fn pan_and_zoom_frames_upload_no_document() {
     report("the large plate, zoom", &zoom);
     for (what, o) in [("pan", &pan), ("zoom", &zoom)] {
         assert_eq!(o.doc_uploads, 0, "{what}: no document buffer is uploaded");
-        assert_eq!(
-            o.doc_walks, 0,
-            "{what}: the document's identity is not walked at all"
-        );
+        assert_eq!(o.doc_walks, 0, "{what}: the document's identity is not walked at all");
         assert_eq!(o.line_builds, 0, "{what}: no path line is built");
         assert!(
             o.ovl_uploads > 0 && o.ovl_uploads <= N,
@@ -296,18 +255,11 @@ fn pan_and_zoom_frames_upload_no_document() {
              once, and never more than once a frame; got {}",
             o.ovl_uploads
         );
-        assert_eq!(
-            o.ovl_walks,
-            u64::from(o.ovl_uploads),
-            "{what}: one overlay walk per upload, and no more"
-        );
+        assert_eq!(o.ovl_walks, u64::from(o.ovl_uploads), "{what}: one overlay walk per upload, and no more");
     }
     // A pan moves the target the grid is centred on, so the grid's vertices
     // move on every frame: that count is a law, and it is pinned as one.
-    assert_eq!(
-        pan.ovl_uploads, N,
-        "pan: the grid is centred on the target, so it moves every frame"
-    );
+    assert_eq!(pan.ovl_uploads, N, "pan: the grid is centred on the target, so it moves every frame");
 }
 
 /// The other half of #7688, on real frames: a still frame uploads nothing
@@ -319,35 +271,24 @@ fn a_still_frame_keeps_the_grid_and_a_part_change_still_uploads() {
     run(&mut h, |st| st.pending.push_back(CommandKind::Select(None)));
     let still = motion(&mut h, |_, _| {});
     report("the seed, still", &still);
-    assert_eq!(
-        (still.doc_uploads, still.ovl_uploads),
-        (0, 0),
-        "a still frame uploads nothing"
-    );
+    assert_eq!((still.doc_uploads, still.ovl_uploads), (0, 0), "a still frame uploads nothing");
     // The grid is still drawn: the overlay the gate passed over holds it,
     // first, exactly as `interact::ground_grid_lines` builds it.
     let grid = crate::interact::ground_grid_lines(&h.state().state);
     assert!(!grid.is_empty(), "the Display menu's Grid switch is on");
     assert!(
-        world::collect(&h.state().state)
-            .overlay
-            .flat()
-            .starts_with(&grid),
+        world::collect(&h.state().state).overlay.flat().starts_with(&grid),
         "a still frame still draws the grid, at the front of the overlay"
     );
     // The fig8 body is a document part: selecting it flips the part's
     // selection flag, so the document's buffers are uploaded again.
     let part = motion(&mut h, |st, i| {
         if i == 0 {
-            st.pending
-                .push_back(CommandKind::Select(Some("fig8".to_owned())));
+            st.pending.push_back(CommandKind::Select(Some("fig8".to_owned())));
         }
     });
     report("fig8 selected", &part);
-    assert_eq!(
-        part.doc_uploads, 1,
-        "a changed document part still uploads the document"
-    );
+    assert_eq!(part.doc_uploads, 1, "a changed document part still uploads the document");
 }
 
 /// Single calls the UI pass makes per operation, timed beside the plate.

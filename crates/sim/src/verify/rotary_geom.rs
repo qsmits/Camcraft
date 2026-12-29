@@ -19,11 +19,7 @@ pub(super) fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 pub(super) fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 pub(super) fn add_s(a: V3, d: V3, s: f64) -> V3 {
     [a[0] + d[0] * s, a[1] + d[1] * s, a[2] + d[2] * s]
@@ -110,36 +106,18 @@ fn clip(lo: f64, hi: f64) -> Option<(f64, f64)> {
 /// The assembly's solids at a pose: (shape, is_flute, for_carving).
 /// The atoms of the pilot band up to `pilot` (#3370 review) are steel
 /// that does not cut: never flute, never carved.
-pub(super) fn shapes(
-    atoms: &[Atom],
-    tip: Point3,
-    a: V3,
-    fl: f64,
-    pilot: f64,
-) -> Vec<(Shape, bool, bool)> {
+pub(super) fn shapes(atoms: &[Atom], tip: Point3, a: V3, fl: f64, pilot: f64) -> Vec<(Shape, bool, bool)> {
     let t = p3(tip);
     let mut v = Vec::with_capacity(atoms.len() + 1);
     for at in atoms {
         let flute = at.z0 < fl - 1e-12 && !(pilot > 0.0 && at.z1 <= pilot + 1e-9);
-        let cyl = |r: f64, z0: f64, z1: f64| Shape::Cyl {
-            p0: add_s(t, a, z0),
-            ax: a,
-            len: (z1 - z0).max(0.0),
-            r,
-        };
+        let cyl = |r: f64, z0: f64, z1: f64| Shape::Cyl { p0: add_s(t, a, z0), ax: a, len: (z1 - z0).max(0.0), r };
         match at.prof {
             Prof::Flat(r) => v.push((cyl(r, at.z0, at.z1), flute, flute)),
             Prof::Bull { flat, cr } if flat <= 1e-12 => {
                 // A ball: the sphere about its center is the corner
                 // exactly below the center, inside the flute above it.
-                v.push((
-                    Shape::Sph {
-                        c: add_s(t, a, at.z0 + cr),
-                        r: cr,
-                    },
-                    flute,
-                    flute,
-                ));
+                v.push((Shape::Sph { c: add_s(t, a, at.z0 + cr), r: cr }, flute, flute));
             }
             Prof::Bull { flat, .. } => {
                 v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false));
@@ -150,23 +128,10 @@ pub(super) fn shapes(
             // its flat: never more than it cut, so it can only over-report.
             Prof::Frus { r0, k } => {
                 v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false));
-                v.push((
-                    cyl(r0.min(r0 + k * (at.z1 - at.z0)).max(0.0), at.z0, at.z1),
-                    flute,
-                    flute,
-                ));
+                v.push((cyl(r0.min(r0 + k * (at.z1 - at.z0)).max(0.0), at.z0, at.z1), flute, flute));
             }
-            Prof::Cone { .. } | Prof::Dove { .. } | Prof::Zone { .. } => {
-                v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false))
-            }
-            Prof::Ball(r) => v.push((
-                Shape::Sph {
-                    c: add_s(t, a, at.z0 + r),
-                    r,
-                },
-                flute,
-                flute,
-            )),
+            Prof::Cone { .. } | Prof::Dove { .. } | Prof::Zone { .. } => v.push((cyl(at.rho_max(), at.z0, at.z1), flute, false)),
+            Prof::Ball(r) => v.push((Shape::Sph { c: add_s(t, a, at.z0 + r), r }, flute, flute)),
         }
     }
     v.retain(|(s, _, carve)| match *s {

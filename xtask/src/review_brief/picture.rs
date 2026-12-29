@@ -42,11 +42,7 @@ impl Issue {
 }
 
 /// What the brief did not read of the PR and its issues, in words.
-pub fn not_read(
-    issues: &Result<Vec<Issue>, String>,
-    rest: &[u32],
-    unread: &[String],
-) -> Vec<String> {
+pub fn not_read(issues: &Result<Vec<Issue>, String>, rest: &[u32], unread: &[String]) -> Vec<String> {
     let mut out = unread.to_vec();
     if !rest.is_empty() {
         out.push(format!("{} linked issues", rest.len()));
@@ -57,14 +53,7 @@ pub fn not_read(
     out
 }
 
-const ASKS: &[&str] = &[
-    "expected",
-    "done means",
-    "what should happen",
-    "what the user expects",
-    "acceptance",
-    "wanted",
-];
+const ASKS: &[&str] = &["expected", "done means", "what should happen", "what the user expects", "acceptance", "wanted"];
 
 fn asks(heading: &str) -> bool {
     let h = heading.to_lowercase();
@@ -109,26 +98,15 @@ pub fn promise(body: &str) -> Vec<String> {
 
 /// The lines for the promise of the issues; `rest` are the linked issues that the brief did not read, `unread` is
 /// what GitHub did not give of the PR.
-pub fn promises(
-    issues: &Result<Vec<Issue>, String>,
-    rest: &[u32],
-    unread: &[String],
-) -> Vec<String> {
+pub fn promises(issues: &Result<Vec<Issue>, String>, rest: &[u32], unread: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     // These lines stand first: a cut of the lines below cannot take them.
     if !unread.is_empty() {
-        out.push(format!(
-            "Not read of this PR, so an issue can be missing here: {}",
-            unread.join(", ")
-        ));
+        out.push(format!("Not read of this PR, so an issue can be missing here: {}", unread.join(", ")));
     }
     if !rest.is_empty() {
         let names: Vec<String> = rest.iter().map(|n| format!("#{n}")).collect();
-        out.push(format!(
-            "Not read: {} more linked issues, read them yourself: {}",
-            rest.len(),
-            list(&names, NAMED)
-        ));
+        out.push(format!("Not read: {} more linked issues, read them yourself: {}", rest.len(), list(&names, NAMED)));
     }
     let issues = match issues {
         Ok(i) if i.is_empty() => {
@@ -165,10 +143,7 @@ pub fn promises(
 pub fn purpose(text: &str) -> Option<String> {
     let doc: Vec<&str> = text
         .lines()
-        .skip_while(|l| {
-            !l.starts_with("//!")
-                && (l.trim().is_empty() || l.starts_with("//") || l.starts_with("#!"))
-        })
+        .skip_while(|l| !l.starts_with("//!") && (l.trim().is_empty() || l.starts_with("//") || l.starts_with("#!")))
         .map_while(|l| l.strip_prefix("//!"))
         .map(str::trim)
         .take_while(|l| !l.is_empty())
@@ -178,9 +153,7 @@ pub fn purpose(text: &str) -> Option<String> {
 
 /// One line for each changed source file that is no test.
 pub fn purposes(files: &[FileDiff], text: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
-    let source = |f: &&FileDiff| {
-        f.path.ends_with(".rs") && !test_file(&f.path) && !f.deleted && !f.only_moved()
-    };
+    let source = |f: &&FileDiff| f.path.ends_with(".rs") && !test_file(&f.path) && !f.deleted && !f.only_moved();
     let mut out = Vec::new();
     let (mut without, mut failed) = (0, 0);
     for f in files.iter().filter(source) {
@@ -191,64 +164,31 @@ pub fn purposes(files: &[FileDiff], text: &dyn Fn(&str) -> Option<String>) -> Ve
         }
     }
     if failed > 0 {
-        out.push(format!(
-            "Purpose not known: git could not show {failed} source files."
-        ));
+        out.push(format!("Purpose not known: git could not show {failed} source files."));
     }
     if without > 0 {
-        out.push(format!(
-            "Purpose not known: {without} source files have no `//!` comment."
-        ));
+        out.push(format!("Purpose not known: {without} source files have no `//!` comment."));
     }
     out
 }
 
 /// The decisions that the diff changes or that `texts` (the PR and its issues) name, with their titles at the head.
-pub fn decisions(
-    files: &[FileDiff],
-    texts: &[&str],
-    text: &dyn Fn(&str) -> Option<String>,
-) -> Vec<String> {
-    let mut paths: BTreeSet<String> = files
-        .iter()
-        .map(|f| &f.path)
-        .filter(|p| p.starts_with("docs/decisions/") && p.ends_with(".md"))
-        .cloned()
-        .collect();
+pub fn decisions(files: &[FileDiff], texts: &[&str], text: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut paths: BTreeSet<String> = files.iter().map(|f| &f.path).filter(|p| p.starts_with("docs/decisions/") && p.ends_with(".md")).cloned().collect();
     if let Ok(re) = Regex::new(r"docs/decisions/[A-Za-z0-9._-]+\.md") {
-        paths.extend(
-            texts
-                .iter()
-                .flat_map(|t| re.find_iter(t))
-                .map(|m| m.as_str().to_string()),
-        );
+        paths.extend(texts.iter().flat_map(|t| re.find_iter(t)).map(|m| m.as_str().to_string()));
     }
     paths
         .iter()
         .map(|p| {
-            let title = text(p).and_then(|t| {
-                t.lines()
-                    .find(|l| l.starts_with('#'))
-                    .map(|l| l.trim_start_matches('#').trim().to_string())
-            });
-            quote(&format!(
-                "{} - {}",
-                code(p),
-                title.unwrap_or_else(|| "title not known".into())
-            ))
+            let title = text(p).and_then(|t| t.lines().find(|l| l.starts_with('#')).map(|l| l.trim_start_matches('#').trim().to_string()));
+            quote(&format!("{} - {}", code(p), title.unwrap_or_else(|| "title not known".into())))
         })
         .collect()
 }
 
 /// The part "The whole picture". `missing` is what nobody read of the PR and its issues.
-pub fn section(
-    promise: &[String],
-    purpose: &[String],
-    decisions: &[String],
-    missing: &[String],
-    files: &[FileDiff],
-    cards: &Result<Vec<Card>, String>,
-) -> Section {
+pub fn section(promise: &[String], purpose: &[String], decisions: &[String], missing: &[String], files: &[FileDiff], cards: &Result<Vec<Card>, String>) -> Section {
     let mut s = Section::new("The whole picture", LINES, 0);
     let titled = |title: &str, lines: &[String], room: usize| -> Vec<String> {
         if lines.is_empty() {
@@ -258,19 +198,8 @@ pub fn section(
         v.extend(cut(lines, room));
         v
     };
-    let more = if missing.is_empty() {
-        String::new()
-    } else {
-        format!(
-            " (there can be more, NOT READ: {})",
-            plain(&list(missing, 6))
-        )
-    };
-    let mut rest = titled(
-        &format!("Decisions that the diff, the PR or the issue names{more}:"),
-        decisions,
-        DECISIONS - 1,
-    );
+    let more = if missing.is_empty() { String::new() } else { format!(" (there can be more, NOT READ: {})", plain(&list(missing, 6))) };
+    let mut rest = titled(&format!("Decisions that the diff, the PR or the issue names{more}:"), decisions, DECISIONS - 1);
     if rest.is_empty() {
         rest.push(none("Decisions", "the diff, the text of the PR and the text of its issues name no file of `docs/decisions/`.", missing));
     }
@@ -282,11 +211,7 @@ pub fn section(
         Err(e) => vec![format!("Area cards: not known ({}).", plain(e))],
     };
     // The lines that the cards leave free go to the purposes.
-    let purpose = titled(
-        "Purpose of the changed `.rs` files that are no tests and are not only moved:",
-        purpose,
-        (LINES - used - card.len()).saturating_sub(1),
-    );
+    let purpose = titled("Purpose of the changed `.rs` files that are no tests and are not only moved:", purpose, (LINES - used - card.len()).saturating_sub(1));
     for v in [promise, purpose, rest, card] {
         s.lines.extend(v);
     }

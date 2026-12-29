@@ -91,10 +91,7 @@ fn corner_sector_left(q: Point2, run: &[Point2], i: usize, t: f64) -> Option<boo
         let turn = cross(a, b, c);
         let (l0, l1, dq) = (dist(a, b), dist(b, c), dist(b, q));
         if turn.abs() > 1e-9 * l0 * l1
-            && dot(
-                Point2::new(c.x - b.x, c.y - b.y),
-                Point2::new(q.x - b.x, q.y - b.y),
-            ) <= 1e-3 * l1 * dq
+            && dot(Point2::new(c.x - b.x, c.y - b.y), Point2::new(q.x - b.x, q.y - b.y)) <= 1e-3 * l1 * dq
         {
             return Some(turn < 0.0);
         }
@@ -104,10 +101,7 @@ fn corner_sector_left(q: Point2, run: &[Point2], i: usize, t: f64) -> Option<boo
         let turn = cross(a, b, c);
         let (l0, l1, dq) = (dist(a, b), dist(b, c), dist(b, q));
         if turn.abs() > 1e-9 * l0 * l1
-            && dot(
-                Point2::new(b.x - a.x, b.y - a.y),
-                Point2::new(q.x - b.x, q.y - b.y),
-            ) >= -1e-3 * l0 * dq
+            && dot(Point2::new(b.x - a.x, b.y - a.y), Point2::new(q.x - b.x, q.y - b.y)) >= -1e-3 * l0 * dq
         {
             return Some(turn < 0.0);
         }
@@ -147,8 +141,7 @@ fn side_of(q: Point2, run: &[Point2]) -> Option<bool> {
         t = interior.2;
         cap = false;
     }
-    let on_left =
-        corner_sector_left(q, run, i, t).unwrap_or_else(|| cross(run[i], run[i + 1], q) > 0.0);
+    let on_left = corner_sector_left(q, run, i, t).unwrap_or_else(|| cross(run[i], run[i + 1], q) > 0.0);
     (!cap).then_some(on_left)
 }
 
@@ -156,11 +149,7 @@ fn side_of(q: Point2, run: &[Point2]) -> Option<bool> {
 /// swept along it (`Region::sweep`), minus its round end caps, travelled
 /// with the run on its left. Returns `Ok(None)` when the offset folds so
 /// the chosen side breaks or vanishes.
-pub fn offset_run_side(
-    run: &[Point2],
-    d: f64,
-    left: bool,
-) -> Result<Option<Vec<Point2>>, GenError> {
+pub fn offset_run_side(run: &[Point2], d: f64, left: bool) -> Result<Option<Vec<Point2>>, GenError> {
     Ok(offset_run_side_bridging(run, d, left)?.map(|s| s.ride))
 }
 
@@ -168,11 +157,7 @@ pub fn offset_run_side(
 /// the swept tube holds a hole (a CW loop) whose boundary stands mostly
 /// on the chosen side, so the walls around that hole are never reached.
 /// A hole on the far side is the far side's business and is not told.
-pub fn offset_run_side_bridging(
-    run: &[Point2],
-    d: f64,
-    left: bool,
-) -> Result<Option<SideOffset>, GenError> {
+pub fn offset_run_side_bridging(run: &[Point2], d: f64, left: bool) -> Result<Option<SideOffset>, GenError> {
     let n = run.len();
     if n < 2 {
         return Ok(None);
@@ -183,30 +168,17 @@ pub fn offset_run_side_bridging(
         return Ok(None);
     };
     let bridges = tube.loops().iter().filter(|l| !l.is_ccw()).any(|hole| {
-        let sides: Vec<bool> = hole
-            .points()
-            .iter()
-            .filter_map(|&q| side_of(q, run))
-            .collect();
+        let sides: Vec<bool> = hole.points().iter().filter_map(|&q| side_of(q, run)).collect();
         2 * sides.iter().filter(|&&s| s == left).count() > sides.len()
     });
-    let keep: Vec<bool> = ring
-        .points()
-        .iter()
-        .map(|&q| side_of(q, run) == Some(left))
-        .collect();
+    let keep: Vec<bool> = ring.points().iter().map(|&q| side_of(q, run) == Some(left)).collect();
     let m = keep.len();
-    let starts: Vec<usize> = (0..m)
-        .filter(|&k| keep[k] && !keep[(k + m - 1) % m])
-        .collect();
+    let starts: Vec<usize> = (0..m).filter(|&k| keep[k] && !keep[(k + m - 1) % m]).collect();
     let [s0] = starts[..] else {
         return Ok(None);
     };
-    let mut ride: Vec<Point2> = (0..m)
-        .map(|k| (s0 + k) % m)
-        .take_while(|&k| keep[k])
-        .map(|k| ring.points()[k])
-        .collect();
+    let mut ride: Vec<Point2> =
+        (0..m).map(|k| (s0 + k) % m).take_while(|&k| keep[k]).map(|k| ring.points()[k]).collect();
     // Exact ends where they stand clear of the rest of the run (in CCW
     // order: right runs with the run, left against it). At an inside
     // corner with a short end leg the perpendicular end is swallowed inside

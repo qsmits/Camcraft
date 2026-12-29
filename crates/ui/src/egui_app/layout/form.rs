@@ -56,12 +56,7 @@ pub fn prop_row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> 
 /// [`prop_row`] for a row of several controls `ctrl_w` wide in all (#5502:
 /// a height row's reference and offset): the label takes the rest of the
 /// row. Every control `add` draws is named by the label, as in `prop_row`.
-pub fn prop_row_wide<R>(
-    ui: &mut Ui,
-    label: &str,
-    ctrl_w: f32,
-    add: impl FnOnce(&mut Ui) -> R,
-) -> R {
+pub fn prop_row_wide<R>(ui: &mut Ui, label: &str, ctrl_w: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     let w = (solidcraft_ui_kit::dimension(ui.available_width()) - label_gap() - ctrl_w).max(0.0);
     kit_row::row(ui, label, w, None, |ui| super::card::several(ui, add)).0
 }
@@ -85,12 +80,7 @@ pub fn prop_row_hint<R>(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&
 /// One seam row on the kit row, with the command search's hooks (#6443):
 /// a row that the search asked for scrolls into view, and its first
 /// control takes the focus.
-fn searched_row<R>(
-    ui: &mut Ui,
-    label: &str,
-    tip: Option<&str>,
-    add: impl FnOnce(&mut Ui) -> R,
-) -> R {
+fn searched_row<R>(ui: &mut Ui, label: &str, tip: Option<&str>, add: impl FnOnce(&mut Ui) -> R) -> R {
     let w = super::card::label_width(ui, label, column(ui, CTRL_W));
     let found = super::field_find::take(ui.ctx(), label);
     super::field_ring::want_focus(ui, found);
@@ -107,26 +97,10 @@ fn searched_row<R>(
 /// (#5962 slice 2), named by the row's label (#1119). The field fills the
 /// row's control column, as the kit's fields do; `width` is its width only
 /// where no kit row gives a column. `id_salt` keeps its identity.
-pub fn text_row(
-    ui: &mut Ui,
-    label: &str,
-    text: &mut String,
-    id_salt: &str,
-    width: f32,
-) -> Response {
+pub fn text_row(ui: &mut Ui, label: &str, text: &mut String, id_salt: &str, width: f32) -> Response {
     prop_row(ui, label, |ui| {
-        let size = Vec2::new(
-            super::field_width(ui, width),
-            solidcraft_ui_kit::row_height(),
-        );
-        let r = ui
-            .push_id(id_salt, |ui| {
-                ui.allocate_ui(size, |ui| {
-                    solidcraft_ui_kit::text_field_reserving(ui, text, "", 0.0).1
-                })
-                .inner
-            })
-            .inner;
+        let size = Vec2::new(super::field_width(ui, width), solidcraft_ui_kit::row_height());
+        let r = ui.push_id(id_salt, |ui| ui.allocate_ui(size, |ui| solidcraft_ui_kit::text_field_reserving(ui, text, "", 0.0).1).inner).inner;
         name_by_row(ui, r)
     })
 }
@@ -150,10 +124,7 @@ pub(super) fn check_row_with(
     let (mut r, control) = kit_row::row(ui, label, w, None, |ui| draw_box(ui, v));
     // The caption toggles the box, as a check box's caption does. The kit
     // row names the box by the caption.
-    let caption_rect = egui::Rect::from_min_max(
-        egui::pos2(left.min(control.left()), control.top()),
-        egui::pos2(control.left(), control.bottom()),
-    );
+    let caption_rect = egui::Rect::from_min_max(egui::pos2(left.min(control.left()), control.top()), egui::pos2(control.left(), control.bottom()));
     let hit = ui.interact(caption_rect, caption, egui::Sense::click());
     if hit.enabled() && hit.clicked() {
         *v = !*v;
@@ -287,12 +258,7 @@ fn group_inner<R>(
     // is not bound (a context without the theme's fonts), the heading below
     // draws instead: egui paints no glyphs for a family with no faces.
     let semibold = egui::FontFamily::Name(solidcraft_ui_kit::type_face::SEMIBOLD_FAMILY.into());
-    let kit_faces = ui.ctx().fonts(|f| {
-        f.definitions()
-            .families
-            .get(&semibold)
-            .is_some_and(|v| !v.is_empty())
-    });
+    let kit_faces = ui.ctx().fonts(|f| f.definitions().families.get(&semibold).is_some_and(|v| !v.is_empty()));
     if enabled.is_none() && kit_faces {
         // The kit keeps the fold as a bool under the same key; the fold the
         // old heading stored carries over once.
@@ -301,20 +267,11 @@ fn group_inner<R>(
             let open = fold_open(&ctx, id, default_open);
             ctx.data_mut(|d| d.insert_persisted(id, open));
         }
-        let inner = solidcraft_ui_kit::section_with_key(ui, id, title, default_open, |ui| {
-            super::field_ring::in_group(ui, id, add)
-        });
+        let inner = solidcraft_ui_kit::section_with_key(ui, id, title, default_open, |ui| super::field_ring::in_group(ui, id, add));
         ui.add_space(GROUP_GAP);
-        return GroupOut {
-            toggled: false,
-            inner,
-        };
+        return GroupOut { toggled: false, inner };
     }
-    let state = egui::collapsing_header::CollapsingState::load_with_default_open(
-        ui.ctx(),
-        id,
-        default_open,
-    );
+    let state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, default_open);
     let mut toggled = false;
     let mut on = true;
     let mut title_clicked = false;
@@ -325,8 +282,7 @@ fn group_inner<R>(
             // #1122: the switch has no visible caption (the title beside
             // it is the group's), so it takes its name here: a screen
             // reader read only "check box".
-            r.ctx
-                .accesskit_node_builder(r.id, |node| node.set_label(format!("Use {title}")));
+            r.ctx.accesskit_node_builder(r.id, |node| node.set_label(format!("Use {title}")));
             toggled = r.changed();
             on = *e;
         }
@@ -342,43 +298,22 @@ fn group_inner<R>(
     }
     let body = header.body(|ui| {
         if on {
-            Some(
-                egui::Frame::NONE
-                    .inner_margin(egui::Margin {
-                        left: 2,
-                        right: 0,
-                        top: 0,
-                        bottom: 2,
-                    })
-                    .show(ui, |ui| super::field_ring::in_group(ui, id, add))
-                    .inner,
-            )
+            Some(egui::Frame::NONE.inner_margin(egui::Margin { left: 2, right: 0, top: 0, bottom: 2 }).show(ui, |ui| super::field_ring::in_group(ui, id, add)).inner)
         } else {
             None
         }
     });
     ui.add_space(GROUP_GAP);
-    GroupOut {
-        toggled,
-        inner: body.2.and_then(|b| b.inner),
-    }
+    GroupOut { toggled, inner: body.2.and_then(|b| b.inner) }
 }
 
 /// A number with its unit as a suffix inside the field; returns the
 /// response (`changed()` on an edit).
 pub fn value_with_unit(ui: &mut Ui, v: &mut f64, unit: &str, speed: f64) -> Response {
     use super::super::fields::numeric;
-    let suffix = if unit.is_empty() {
-        String::new()
-    } else {
-        format!(" {unit}")
-    };
+    let suffix = if unit.is_empty() { String::new() } else { format!(" {unit}") };
     let size = Vec2::new(super::field_width(ui, CTRL_W), ui.spacing().interact_size.y);
-    let field = numeric::Field {
-        suffix: &suffix,
-        size: Some(size),
-        ..numeric::Field::new(speed)
-    };
+    let field = numeric::Field { suffix: &suffix, size: Some(size), ..numeric::Field::new(speed) };
     let r = numeric::add(ui, v, numeric::UNBOUNDED, field);
     name_by_row(ui, r)
 }
@@ -418,9 +353,7 @@ pub fn auto_value(
             ui.add_enabled(false, Label::new(RichText::new(derived).weak()));
         } else {
             edit(ui, v);
-            let editing = ui
-                .memory(|m| m.focused())
-                .is_some_and(|f| f != toggle_resp.id);
+            let editing = ui.memory(|m| m.focused()).is_some_and(|f| f != toggle_resp.id);
             if editing {
                 ui.data_mut(|d| d.insert_temp(hold, true));
             } else {

@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use camcraft_kernel::p21::{self, Exchange, Param};
 
-use crate::step_csys::{CsysRefusal, CsysRole, NamedCsys, ToolCsysReport, Vec3, dot};
-use crate::step_diag::{Failure, locate};
+use crate::step_csys::{dot, CsysRefusal, CsysRole, NamedCsys, ToolCsysReport, Vec3};
+use crate::step_diag::{locate, Failure};
 use crate::step_units::{mm_per_unit, real};
 
 /// Two same-named placements closer than this (mm, and unit-vector
@@ -129,11 +129,7 @@ fn exchange(text: &str) -> Result<Exchange, String> {
             .map(|i| format!("#{i}"))
             .collect();
         let more = ids.len().saturating_sub(NAMED_DUPLICATES);
-        let tail = if more > 0 {
-            format!(" and {more} more")
-        } else {
-            String::new()
-        };
+        let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
         return Err(format!(
             "entity #{first} is defined more than once (ids defined twice: {}{tail}); \
              the file is malformed, so no coordinate system is read from it",

@@ -11,24 +11,12 @@ use egui::Ui;
 use crate::state::State;
 
 /// After the groups are drawn, with the span of each open one.
-pub(super) fn fold_to_fit(
-    ui: &Ui,
-    state: &mut State,
-    kind: OpType,
-    spans: &[(usize, std::ops::Range<f32>)],
-) {
+pub(super) fn fold_to_fit(ui: &Ui, state: &mut State, kind: OpType, spans: &[(usize, std::ops::Range<f32>)]) {
     let fits = ui.min_rect().bottom() <= ui.clip_rect().bottom() + 0.5;
-    if spans.len() < 2
-        || fits
-        || state.has_page_edits()
-        || crate::pick_collectors::current(state).is_some()
-    {
+    if spans.len() < 2 || fits || state.has_page_edits() || crate::pick_collectors::current(state).is_some() {
         return;
     }
-    let focus = ui
-        .memory(|m| m.focused())
-        .and_then(|id| ui.ctx().read_response(id))
-        .map(|r| r.rect.center().y);
+    let focus = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id)).map(|r| r.rect.center().y);
     let keep = focus.and_then(|y| spans.iter().find(|(_, s)| s.contains(&y)).map(|(g, _)| *g));
     if state.op_groups.fold_to_last(kind, keep) {
         ui.ctx().request_repaint();

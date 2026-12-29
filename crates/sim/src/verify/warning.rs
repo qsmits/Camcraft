@@ -28,8 +28,7 @@ pub enum EnvelopeUnjudgedWhy {
 /// never clean.
 #[must_use]
 pub(super) fn unjudged(at: Option<usize>, why: EnvelopeUnjudgedWhy) -> Vec<Warning> {
-    at.map(|at| vec![Warning::EnvelopeUnjudged { at, why }])
-        .unwrap_or_default()
+    at.map(|at| vec![Warning::EnvelopeUnjudged { at, why }]).unwrap_or_default()
 }
 
 /// The half of an envelope verdict that is over its gate (#7088).
@@ -122,20 +121,12 @@ pub enum Warning {
     /// axis stands LOWER in the world, so the repair is a plane at
     /// `limit_mm` or under it - never a raise. The operation layer gives
     /// the two heights in the frame the user sets them in (#3148).
-    FirstTraverseUnderTable {
-        at: usize,
-        height_mm: f64,
-        limit_mm: f64,
-    },
+    FirstTraverseUnderTable { at: usize, height_mm: f64, limit_mm: f64 },
     /// Move `move` carries a modelled lathe holder body (#369) through
     /// material standing about the spindle: `part` as ShankHit reads
     /// it, `short_mm` the clearance shortfall - the radial depth the
     /// body reaches into that material at its worst instant.
-    HolderHit {
-        at: usize,
-        part: bool,
-        short_mm: f64,
-    },
+    HolderHit { at: usize, part: bool, short_mm: f64 },
     /// Move `move` runs the named `fixture_part` of the machine through
     /// a fixture (M3.2 stage B): a band collision on a cutting move, or
     /// the tool body itself on a rapid. At most one per move - the
@@ -165,11 +156,7 @@ pub enum Warning {
     /// claims binned), so the reported rest covers only the ridge law.
     /// Zero cells and claims mark the bull-nose sweep, which measures no
     /// rest. Reported at the first cutting move; holds the post.
-    RestUnjudged {
-        at: usize,
-        cells: usize,
-        claims: usize,
-    },
+    RestUnjudged { at: usize, cells: usize, claims: usize },
     /// The envelope law could not judge the path at all (#7036): `why`
     /// names the missing input or the scan's refusal. No gouge was
     /// measured, so it never reads as one; reported at the first cutting
@@ -217,23 +204,14 @@ pub enum Warning {
     /// control alarms and the centre is never found. Blocking like
     /// `Gouge`: the measurement cannot happen. `touch` is the touch's
     /// ordinal in the cycle's order (+X, -X, +Y, -Y).
-    ProbeReach {
-        at: usize,
-        touch: u32,
-        wall_mm: Option<f64>,
-        limit_mm: f64,
-    },
+    ProbeReach { at: usize, touch: u32, wall_mm: Option<f64>, limit_mm: f64 },
     /// A sinker finish out of order (#543): the finish burn at move `at`
     /// is undersized `finish_mm` per side, not less than the `rough_mm`
     /// of the rough burn it follows - the finish electrode is no larger
     /// than the rough, so it takes nothing off the walls the rough left.
     /// Advisory: the finish's own size law already holds the cavity to
     /// size, so the post is not held.
-    SinkerFinishOrder {
-        at: usize,
-        finish_mm: f64,
-        rough_mm: f64,
-    },
+    SinkerFinishOrder { at: usize, finish_mm: f64, rough_mm: f64 },
     /// A stock-source 2D Chamfer whose solid-law check breaks into a
     /// part (#1637): choosing the part as source instead of the stock
     /// avoids cutting into the part edge. Blocking like `Gouge`.
@@ -256,11 +234,7 @@ pub enum Warning {
     /// its own `drill_mm`, so the finished hole is undersize. Advisory: a
     /// pilot drill is a valid plan, so the post is not held, but each such
     /// hole is named.
-    DrillUndersize {
-        at: usize,
-        hole_mm: f64,
-        drill_mm: f64,
-    },
+    DrillUndersize { at: usize, hole_mm: f64, drill_mm: f64 },
     /// An undercut cutter moves in Z at move `at` while material stands
     /// in or over its head's footprint (#1444): a lift there drives the
     /// head into the roof of its own undercut, a dive drives it into
@@ -283,11 +257,7 @@ pub enum Warning {
     /// `at` on ([`super::flute_reach`]). Always advisory (#3525
     /// decision): it names the cause of the shank and holder findings that
     /// follow it, and those findings hold the post.
-    FluteShort {
-        at: usize,
-        flute_mm: f64,
-        depth_mm: f64,
-    },
+    FluteShort { at: usize, flute_mm: f64, depth_mm: f64 },
     /// #3679: the feed plunge at move `at` reaches `mm` below the floor
     /// that the cuts before it left under the full tool disc, deeper
     /// than the stated stepdown `limit_mm` - the rim stands on stock
@@ -304,22 +274,13 @@ pub enum Warning {
     /// advisory (the #3525 pattern): nothing gouges and nothing
     /// collides, the risk is the tool, so the finding is shown and
     /// named everywhere a warning is and the post is not held.
-    RampTooSteep {
-        at: usize,
-        deg: f64,
-        limit_deg: f64,
-        mm: f64,
-    },
+    RampTooSteep { at: usize, deg: f64, limit_deg: f64, mm: f64 },
     /// #3748: a start-side pass ("Pass starts at" Inside, or Outside when
     /// `inside` is false) round a part that the user set to the `entry`
     /// lead-in, where Arc from the air is the recommended one. The entry
     /// is used as selected, from the first cut at `at`. Advisory: the
     /// path is verified like any other, so the post is not held.
-    EntryNotRecommended {
-        at: usize,
-        entry: super::AdvisedEntry,
-        inside: bool,
-    },
+    EntryNotRecommended { at: usize, entry: super::AdvisedEntry, inside: bool },
     /// #3884: a start-side pass where the selected entry did not fit at
     /// `entries` pass starts, from the first cut at `at`: a named stand-in
     /// entry (a ramp, a helix, an axial dive or a plunge) was used there.
@@ -352,11 +313,7 @@ pub enum Warning {
     /// reducing the clean-up peel step. Advisory (tool load risk, not a
     /// gouge): shown on the operation and status line; does not hold the
     /// post.
-    EngagementExceeded {
-        at: usize,
-        measured_deg: f64,
-        limit_deg: f64,
-    },
+    EngagementExceeded { at: usize, measured_deg: f64, limit_deg: f64 },
     /// #5566: a Lathe Threading operation uses a Groove tool (e.g. for
     /// helical oil grooves) instead of a V-form threading insert. Advisory:
     /// gouge and collision checks stay in force using the real groove tool
@@ -382,9 +339,7 @@ impl Warning {
     /// the collision laws alone decide.
     #[must_use]
     pub fn blocks_post(&self) -> bool {
-        !matches!(
-            self,
-            Warning::Scallop { .. }
+        !matches!(self, Warning::Scallop { .. }
                 | Warning::BeyondReach { .. }
                 | Warning::ProbeSearch { .. }
                 | Warning::SinkerFinishOrder { .. }
@@ -400,8 +355,7 @@ impl Warning {
                 | Warning::EngagementExceeded { .. }
                 | Warning::GrooveThreadPattern { .. }
                 | Warning::RestMaterialLeft { .. }
-                | Warning::CarvesRoundRecess { .. }
-        )
+                | Warning::CarvesRoundRecess { .. })
     }
 
     /// The envelope report's unjudged hidden half, as the warning that
@@ -417,3 +371,4 @@ impl Warning {
         }
     }
 }
+

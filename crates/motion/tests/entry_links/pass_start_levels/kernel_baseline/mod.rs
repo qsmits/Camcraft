@@ -36,20 +36,13 @@ use camcraft_motion::geo2d::{Loop, Point2, Region};
 /// Compares `text` with `tests/golden/<name>`, or writes it under
 /// `WRITE_GOLDEN`.
 pub(super) fn golden(name: &str, text: &str) {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden")
-        .join(name);
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name);
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::write(&file, text).expect("cannot write the golden file");
         return;
     }
-    let want = std::fs::read_to_string(&file)
-        .unwrap_or_else(|e| panic!("cannot read golden {}: {e}", file.display()));
-    assert!(
-        want.replace("\r\n", "\n") == text,
-        "golden {} moved: the old planner's output changed",
-        file.display()
-    );
+    let want = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("cannot read golden {}: {e}", file.display()));
+    assert!(want.replace("\r\n", "\n") == text, "golden {} moved: the old planner's output changed", file.display());
 }
 
 /// The CL text of `path` with its notes, one `; note:` line each.

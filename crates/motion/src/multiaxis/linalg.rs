@@ -151,10 +151,7 @@ mod tests {
             [s * c * (1.0 - 5.0), 0.0, s * s + 5.0 * c * c],
         ];
         let (v, vecs) = sym_eigen(m).unwrap();
-        assert!(
-            (v[0] - 1.0).abs() < 1e-9 && (v[1] - 2.0).abs() < 1e-9 && (v[2] - 5.0).abs() < 1e-9,
-            "{v:?}"
-        );
+        assert!((v[0] - 1.0).abs() < 1e-9 && (v[1] - 2.0).abs() < 1e-9 && (v[2] - 5.0).abs() < 1e-9, "{v:?}");
         let e = Point3::new(vecs[0][2], vecs[1][2], vecs[2][2]);
         let want = Point3::new(-s, 0.0, c);
         let dot = e.x * want.x + e.y * want.y + e.z * want.z;
@@ -165,10 +162,7 @@ mod tests {
     fn garbage_in_refuses() {
         let m = [[f64::NAN, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
         assert!(sym_eigen(m).is_none());
-        let s = solve3(
-            [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
-            [1.0, 0.0, 0.0],
-        );
+        let s = solve3([[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], [1.0, 0.0, 0.0]);
         assert!(s.is_none(), "an unconstrained direction must not solve");
     }
 }

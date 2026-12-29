@@ -3,20 +3,15 @@
 
 use crate::fixtures;
 
-use camcraft_motion::geo2d::Region;
-use camcraft_motion::machining2d::PocketParams;
 use fixtures::*;
+use camcraft_motion::machining2d::PocketParams;
+use camcraft_motion::geo2d::Region;
 
 #[test]
 #[ignore = "heavy lane: motion heavy: adaptive2d (168 s alone in debug, #3514)"]
 fn triangle_and_wide_to_narrow_neck_are_cleared() {
-    let p = PocketParams {
-        bottom_z: -3.0,
-        ..params()
-    };
-    let Ok(tri) = Region::new(vec![poly(&[(0.0, 0.0), (60.0, 0.0), (0.0, 60.0)])]) else {
-        panic!("triangle")
-    };
+    let p = PocketParams { bottom_z: -3.0, ..params() };
+    let Ok(tri) = Region::new(vec![poly(&[(0.0, 0.0), (60.0, 0.0), (0.0, 60.0)])]) else { panic!("triangle") };
     check_cleared("triangle 60x60 D6", &tri, &p);
     let Ok(neck) = Region::new(vec![poly(&[
         (0.0, 0.0),
@@ -39,10 +34,7 @@ fn triangle_and_wide_to_narrow_neck_are_cleared() {
 #[test]
 #[ignore = "light lane: the wide-to-narrow neck case of the full test only (release); the full test is triangle_and_wide_to_narrow_neck_are_cleared"]
 fn triangle_and_wide_to_narrow_neck_are_cleared_light() {
-    let p = PocketParams {
-        bottom_z: -3.0,
-        ..params()
-    };
+    let p = PocketParams { bottom_z: -3.0, ..params() };
     let Ok(neck) = Region::new(vec![poly(&[
         (0.0, 0.0),
         (30.0, 0.0),
@@ -59,19 +51,8 @@ fn triangle_and_wide_to_narrow_neck_are_cleared_light() {
 }
 
 fn check_l_shaped_pocket(label: &str, tool_diameter: f64) {
-    let p = PocketParams {
-        tool_diameter,
-        bottom_z: -3.0,
-        ..params()
-    };
-    let Ok(l) = Region::new(vec![poly(&[
-        (0.0, 0.0),
-        (60.0, 0.0),
-        (60.0, 30.0),
-        (30.0, 30.0),
-        (30.0, 60.0),
-        (0.0, 60.0),
-    ])]) else {
+    let p = PocketParams { tool_diameter, bottom_z: -3.0, ..params() };
+    let Ok(l) = Region::new(vec![poly(&[(0.0, 0.0), (60.0, 0.0), (60.0, 30.0), (30.0, 30.0), (30.0, 60.0), (0.0, 60.0)])]) else {
         panic!("l shape");
     };
     check_cleared(label, &l, &p);

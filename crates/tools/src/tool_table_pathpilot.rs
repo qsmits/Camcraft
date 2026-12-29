@@ -88,14 +88,10 @@ fn locate_columns(header: &[String]) -> Result<Columns, String> {
         .ok_or("not a PathPilot mill tool table: missing 'Tool number' column")?;
     let description = find("Description")
         .ok_or("not a PathPilot mill tool table: missing 'Description' column")?;
-    let diameter =
-        find("Diameter").ok_or("not a PathPilot mill tool table: missing 'Diameter' column")?;
+    let diameter = find("Diameter")
+        .ok_or("not a PathPilot mill tool table: missing 'Diameter' column")?;
     Ok(Columns {
-        count: header
-            .len()
-            .max(number + 1)
-            .max(description + 1)
-            .max(diameter + 1),
+        count: header.len().max(number + 1).max(description + 1).max(diameter + 1),
         number,
         description,
         diameter,
@@ -123,23 +119,15 @@ fn parse_data_row(
         ));
     }
     if !seen_numbers.insert(number) {
-        return Err(format!(
-            "PathPilot row {line_no}: tool number T{number} appears twice"
-        ));
+        return Err(format!("PathPilot row {line_no}: tool number T{number} appears twice"));
     }
 
     let desc = fields[cols.description].trim();
-    let label = if desc.is_empty() {
-        format!("T{number}")
-    } else {
-        format!("T{number} ('{desc}')")
-    };
+    let label = if desc.is_empty() { format!("T{number}") } else { format!("T{number} ('{desc}')") };
     let dia_raw = fields[cols.diameter].trim();
     let dia_val = parse_finite_f64(dia_raw, "Diameter", &label, line_no)?;
     if dia_val < 0.0 {
-        return Err(format!(
-            "PathPilot row {line_no} tool {label}: negative diameter {dia_val}"
-        ));
+        return Err(format!("PathPilot row {line_no} tool {label}: negative diameter {dia_val}"));
     }
     for (name, idx) in [
         ("Z offset", cols.z_offset),
@@ -158,9 +146,7 @@ fn parse_data_row(
         return Ok(None);
     }
     if dia_val == 0.0 {
-        return Err(format!(
-            "PathPilot row {line_no} tool {label}: diameter must be over 0"
-        ));
+        return Err(format!("PathPilot row {line_no} tool {label}: diameter must be over 0"));
     }
     let dia_mm = to_mm(dia_val, unit);
     let max_rpm = cols
@@ -168,11 +154,7 @@ fn parse_data_row(
         .and_then(|i| fields[i].trim().parse::<f64>().ok())
         .unwrap_or(0.0);
 
-    let name = if desc.is_empty() {
-        format!("Tool T{number}")
-    } else {
-        desc.to_owned()
-    };
+    let name = if desc.is_empty() { format!("Tool T{number}") } else { desc.to_owned() };
     let tool = tool_from_description(&name, dia_mm, max_rpm, unit, line_no)?;
     // #7153: the PathPilot format has no pitch column, so a thread-mill
     // row imports with its pitch not set; the operation that uses the
@@ -188,9 +170,7 @@ fn parse_finite_f64(raw: &str, col: &str, label: &str, line_no: usize) -> Result
         .parse()
         .map_err(|_| format!("PathPilot row {line_no} tool {label}: invalid {col} '{raw}'"))?;
     if !val.is_finite() {
-        return Err(format!(
-            "PathPilot row {line_no} tool {label}: non-finite {col} '{raw}'"
-        ));
+        return Err(format!("PathPilot row {line_no} tool {label}: non-finite {col} '{raw}'"));
     }
     Ok(val)
 }
@@ -269,9 +249,7 @@ fn same_geometry(a: &crate::tools::Tool, b: &crate::tools::Tool) -> bool {
         && a.orientation == b.orientation
         && a.outline == b.outline
         && a.turning == b.turning
-        && lengths
-            .iter()
-            .all(|(a, b)| a.is_finite() && b.is_finite() && (a - b).abs() <= 1e-6)
+        && lengths.iter().all(|(a, b)| a.is_finite() && b.is_finite() && (a - b).abs() <= 1e-6)
 }
 
 fn is_mill_table_kind(kind: ToolKind) -> bool {

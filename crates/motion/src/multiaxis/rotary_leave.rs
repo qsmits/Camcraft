@@ -28,7 +28,7 @@
 //! composition. No vendor material consulted.
 
 use crate::cl::{MoveKind, Toolpath};
-use crate::finishing3d::{Finish3DParams, scallop_stepover};
+use crate::finishing3d::{scallop_stepover, Finish3DParams};
 use crate::geo2d::Point2;
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
@@ -37,7 +37,7 @@ use crate::verify::AvoidSpec;
 
 use super::axis::Axis;
 use super::radial::RadialHeights;
-use super::retip::{UP, along};
+use super::retip::{along, UP};
 use super::rotary_flow_checks::validate_numbers_as;
 use super::tilt::AxisControl;
 use super::{RotaryFlowParams, RotaryGuidedParams};
@@ -80,11 +80,7 @@ pub fn leave_note(kind: &str, s: f64) -> String {
 pub(super) fn grown(tool: &Tool, s: f64) -> Tool {
     let mut t = tool.clone();
     t.diameter += 2.0 * s;
-    for (v, by) in [
-        (&mut t.flute_len, s),
-        (&mut t.shank_d, 2.0 * s),
-        (&mut t.holder_d, 2.0 * s),
-    ] {
+    for (v, by) in [(&mut t.flute_len, s), (&mut t.shank_d, 2.0 * s), (&mut t.holder_d, 2.0 * s)] {
         if *v > 0.0 {
             *v += by;
         }
@@ -119,15 +115,8 @@ pub(super) fn named(kind: &str, s: f64, e: GenError) -> GenError {
     let tail = format!(" ({kind} planned the ball grown by the {s:.3} mm stock to leave)");
     match e {
         GenError::Invalid(m) => GenError::Invalid(m + &tail),
-        GenError::At { msg, at } => GenError::At {
-            msg: msg + &tail,
-            at,
-        },
-        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted {
-            msg: msg + &tail,
-            at,
-            ghost,
-        },
+        GenError::At { msg, at } => GenError::At { msg: msg + &tail, at },
+        GenError::Ghosted { msg, at, ghost } => GenError::Ghosted { msg: msg + &tail, at, ghost },
         other => other,
     }
 }
@@ -147,7 +136,7 @@ pub fn lay_down(kind: &str, path: &mut Toolpath, s: f64) -> Result<(), GenError>
                     "{kind}: move {i} does not start where move {} ends - the stock to leave \
                      cannot move its tips; set the stock to leave to 0",
                     i - 1
-                )));
+                )))
             }
             None => along(m.from, m.axis.unwrap_or(UP), s),
         };
@@ -171,11 +160,7 @@ pub fn lay_down(kind: &str, path: &mut Toolpath, s: f64) -> Result<(), GenError>
 }
 
 /// Plans with the grown ball, lays the tips down and states the note.
-pub(super) fn with_leave(
-    kind: &str,
-    s: f64,
-    run: impl FnOnce() -> Result<Toolpath, GenError>,
-) -> Result<Toolpath, GenError> {
+pub(super) fn with_leave(kind: &str, s: f64, run: impl FnOnce() -> Result<Toolpath, GenError>) -> Result<Toolpath, GenError> {
     let mut path = run().map_err(|e| named(kind, s, e))?;
     lay_down(kind, &mut path, s)?;
     path.notes.push(leave_note(kind, s));
@@ -202,19 +187,12 @@ pub fn rotary_flow_leave(
     let tool = grown(p.tool, s);
     let q = RotaryFlowParams {
         tool: &tool,
-        stepover: Some(
-            p.stepover
-                .unwrap_or_else(|| scallop_stepover(r, p.tolerance)),
-        ),
+        stepover: Some(p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance))),
         ..*p
     };
     // The leads read the grown tool's flat feet `s` lower (#8018).
-    let none =
-        || GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into());
-    with_leave(KIND, s, || {
-        super::rotary_flow::flow_core(chains, facets, None, ax, &q, c, None, (None, s))?
-            .ok_or_else(none)
-    })
+    let none = || GenError::Empty("Rotary Flow planned no moves - no band survived the picks".into());
+    with_leave(KIND, s, || super::rotary_flow::flow_core(chains, facets, None, ax, &q, c, None, (None, s))?.ok_or_else(none))
 }
 
 /// [`super::rotary_guided`] leaving `s` mm on the part (#7409).
@@ -247,16 +225,11 @@ pub fn rotary_guided_leave_avoiding(
     let tool = grown(p.tool, s);
     let q = RotaryGuidedParams {
         tool: &tool,
-        stepover: Some(
-            p.stepover
-                .unwrap_or_else(|| scallop_stepover(r, p.tolerance)),
-        ),
+        stepover: Some(p.stepover.unwrap_or_else(|| scallop_stepover(r, p.tolerance))),
         ..*p
     };
     let keep = avoid.map(|a| grown_keepout(a, s));
-    with_leave(KIND, s, || {
-        super::rotary_avoid::guided_avoiding(guides, (facets, ax), &q, (c, keep.as_ref()), s)
-    })
+    with_leave(KIND, s, || super::rotary_avoid::guided_avoiding(guides, (facets, ax), &q, (c, keep.as_ref()), s))
 }
 
 /// Rotary Parallel's params for the ball grown by `s` (above 0).
@@ -276,11 +249,7 @@ pub(super) fn grown_finish(p: &Finish3DParams, s: f64) -> Result<Finish3DParams,
         None if r > 0.0 => p.tolerance * r / (r + s),
         _ => p.tolerance,
     };
-    Ok(Finish3DParams {
-        tool_diameter: p.tool_diameter + 2.0 * s,
-        tolerance,
-        ..*p
-    })
+    Ok(Finish3DParams { tool_diameter: p.tool_diameter + 2.0 * s, tolerance, ..*p })
 }
 
 /// [`super::rotary_parallel_over_stated`] leaving `s` mm on the part
@@ -315,9 +284,7 @@ pub fn rotary_parallel_leave_avoiding(
     const KIND: &str = "Rotary Parallel";
     check_leave(KIND, s)?;
     if s == 0.0 {
-        return super::rotary_parallel_over_stated_avoiding(
-            facets, stock, picked, ax, p, c, radial, avoid,
-        );
+        return super::rotary_parallel_over_stated_avoiding(facets, stock, picked, ax, p, c, radial, avoid);
     }
     let q = grown_finish(p, s)?;
     // The stated band, read as at 0 (its own refusals by name).
@@ -327,23 +294,10 @@ pub fn rotary_parallel_leave_avoiding(
     // band it is handed stands `s` lower, so the real tips keep to the
     // stated band. The emitted cut is then judged against that band.
     let lower = |v: f64| (v - s).max(0.0);
-    let trimmed = RadialHeights {
-        top: radial.top.map(lower),
-        bottom: radial.bottom.map(lower),
-        ..radial
-    };
+    let trimmed = RadialHeights { top: radial.top.map(lower), bottom: radial.bottom.map(lower), ..radial };
     let keep = avoid.map(|a| grown_keepout(a, s));
     let path = with_leave(KIND, s, || {
-        super::rotary_parallel_over_stated_avoiding(
-            facets,
-            stock,
-            picked,
-            ax,
-            &q,
-            c,
-            trimmed,
-            keep.as_ref(),
-        )
+        super::rotary_parallel_over_stated_avoiding(facets, stock, picked, ax, &q, c, trimmed, keep.as_ref())
     })?;
     match band {
         Some(b) => held_in_band(KIND, &path, (&ax, r, p.tolerance), b).map(|()| path),
@@ -358,12 +312,7 @@ pub fn rotary_parallel_leave_avoiding(
 /// the program is refused by name, never posted past it. The cut is
 /// every Feed with no Rapid beside it: the relink's lifts lead to a
 /// Rapid and its ramped infeeds come from one (`rotary_links`).
-fn held_in_band(
-    kind: &str,
-    path: &Toolpath,
-    (ax, r, tol): (&Axis, f64, f64),
-    (lo, hi): (f64, f64),
-) -> Result<(), GenError> {
+fn held_in_band(kind: &str, path: &Toolpath, (ax, r, tol): (&Axis, f64, f64), (lo, hi): (f64, f64)) -> Result<(), GenError> {
     let l = ax.dir.dot(ax.dir).sqrt();
     let d = Point3::new(ax.dir.x / l, ax.dir.y / l, ax.dir.z / l);
     let rho = |p: Point3| {
@@ -374,13 +323,8 @@ fn held_in_band(
     };
     let slack = 0.25 * tol;
     let ms = &path.moves;
-    let rapid = |i: Option<usize>| {
-        i.and_then(|i| ms.get(i))
-            .is_some_and(|m| m.kind == MoveKind::Rapid)
-    };
-    let cut = |(i, m): &(usize, &crate::cl::Move)| {
-        m.kind == MoveKind::Feed && !rapid(i.checked_sub(1)) && !rapid(Some(i + 1))
-    };
+    let rapid = |i: Option<usize>| i.and_then(|i| ms.get(i)).is_some_and(|m| m.kind == MoveKind::Rapid);
+    let cut = |(i, m): &(usize, &crate::cl::Move)| m.kind == MoveKind::Feed && !rapid(i.checked_sub(1)) && !rapid(Some(i + 1));
     for (i, m) in ms.iter().enumerate().filter(cut) {
         for tip in [m.from, m.to] {
             let at = rho(along(tip, m.axis.unwrap_or(UP), r)) - r;
@@ -408,17 +352,8 @@ mod tests {
             m.axis = Some(UP);
             m
         };
-        let (a, b, c) = (
-            Point3::new(0.0, 0.0, 20.0),
-            Point3::new(0.0, 0.0, t),
-            Point3::new(5.0, 0.0, t),
-        );
-        Toolpath::new(vec![
-            m(MoveKind::Plunge, a, b),
-            m(MoveKind::Feed, b, c),
-            m(MoveKind::Feed, c, c),
-            m(MoveKind::Plunge, c, a),
-        ])
+        let (a, b, c) = (Point3::new(0.0, 0.0, 20.0), Point3::new(0.0, 0.0, t), Point3::new(5.0, 0.0, t));
+        Toolpath::new(vec![m(MoveKind::Plunge, a, b), m(MoveKind::Feed, b, c), m(MoveKind::Feed, c, c), m(MoveKind::Plunge, c, a)])
     }
 
     /// #7407 with #7409: the grown ball at the clearance less the
@@ -429,88 +364,30 @@ mod tests {
     fn the_grown_tool_keeps_what_the_real_tool_keeps() {
         use crate::tools::ToolGeom;
         use crate::verify::{AvoidItem, Cutter};
-        let g = ToolGeom {
-            radius: 3.0,
-            nose_radius: 0.0,
-            flute_len: 30.0,
-            shank_radius: 4.0,
-            shank_len: 25.0,
-            holder_radius: 10.0,
-            holder_len: 20.0,
-        };
-        let tri = Triangle::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(0.0, 1.0, 0.0),
-        );
-        let item = AvoidItem {
-            label: "a".into(),
-            tris: vec![tri],
-            edges: Vec::new(),
-        };
-        let spec = |clearance: f64| AvoidSpec {
-            items: vec![item.clone()],
-            cutter: Cutter::flat(&g),
-            clearance,
-        };
-        let law = |a: &AvoidSpec, r: f64| {
-            super::super::rotary_keepout::Keepout::of(a, r, &|t| t.to_vec()).map(|k| k.law())
-        };
+        let g = ToolGeom { radius: 3.0, nose_radius: 0.0, flute_len: 30.0, shank_radius: 4.0, shank_len: 25.0, holder_radius: 10.0, holder_len: 20.0 };
+        let tri = Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
+        let item = AvoidItem { label: "a".into(), tris: vec![tri], edges: Vec::new() };
+        let spec = |clearance: f64| AvoidSpec { items: vec![item.clone()], cutter: Cutter::flat(&g), clearance };
+        let law = |a: &AvoidSpec, r: f64| super::super::rotary_keepout::Keepout::of(a, r, &|t| t.to_vec()).map(|k| k.law());
         let (r, s) = (3.0, 1.0);
-        let (Some(real), Some(grown)) = (
-            law(&spec(1.5), r),
-            law(&grown_keepout(&spec(1.5), s), r + s),
-        ) else {
-            panic!("an item is protected")
-        };
+        let (Some(real), Some(grown)) = (law(&spec(1.5), r), law(&grown_keepout(&spec(1.5), s), r + s)) else { panic!("an item is protected") };
         let same = |a: &[f64; 4], b: &[f64; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12);
-        assert!(
-            same(&real, &[4.5 + crate::verify::AVOID_PAD, 27.0, 5.5, 25.0]),
-            "{real:?}"
-        );
-        assert!(
-            same(&grown, &real),
-            "the ball reach, the flute top, the shank gap and the shank length: {grown:?} vs {real:?}"
-        );
-        let (thin, wide) = (
-            law(&spec(0.4), r),
-            law(&grown_keepout(&spec(0.4), s), r + s),
-        );
-        let (Some(thin), Some(wide)) = (thin, wide) else {
-            panic!("an item is protected")
-        };
-        assert!(
-            thin.iter().zip(wide).all(|(a, b)| b >= *a),
-            "a clearance under the allowance keeps no less: {thin:?} vs {wide:?}"
-        );
-        assert!(
-            (wide[0] - (r + s + crate::verify::AVOID_PAD)).abs() < 1e-12,
-            "{wide:?}"
-        );
-        assert!(
-            grown_keepout(&spec(0.4), s).clearance == 0.0,
-            "the copy's clearance stops at 0, never negative"
-        );
+        assert!(same(&real, &[4.5 + crate::verify::AVOID_PAD, 27.0, 5.5, 25.0]), "{real:?}");
+        assert!(same(&grown, &real), "the ball reach, the flute top, the shank gap and the shank length: {grown:?} vs {real:?}");
+        let (thin, wide) = (law(&spec(0.4), r), law(&grown_keepout(&spec(0.4), s), r + s));
+        let (Some(thin), Some(wide)) = (thin, wide) else { panic!("an item is protected") };
+        assert!(thin.iter().zip(wide).all(|(a, b)| b >= *a), "a clearance under the allowance keeps no less: {thin:?} vs {wide:?}");
+        assert!((wide[0] - (r + s + crate::verify::AVOID_PAD)).abs() < 1e-12, "{wide:?}");
+        assert!(grown_keepout(&spec(0.4), s).clearance == 0.0, "the copy's clearance stops at 0, never negative");
     }
 
     #[test]
     fn a_cut_past_the_stated_band_is_refused_by_name() {
-        let ax = Axis {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            dir: Point3::new(1.0, 0.0, 0.0),
-        };
-        let held =
-            |t: f64| held_in_band("Rotary Parallel", &cut_at(t), (&ax, 3.0, 0.1), (6.5, 9.8));
-        assert!(
-            held(9.8).is_ok() && held(6.5).is_ok() && held(9.82).is_ok(),
-            "the edges and the chord budget hold"
-        );
+        let ax = Axis { origin: Point3::new(0.0, 0.0, 0.0), dir: Point3::new(1.0, 0.0, 0.0) };
+        let held = |t: f64| held_in_band("Rotary Parallel", &cut_at(t), (&ax, 3.0, 0.1), (6.5, 9.8));
+        assert!(held(9.8).is_ok() && held(6.5).is_ok() && held(9.82).is_ok(), "the edges and the chord budget hold");
         let e = held(10.3).expect_err("half a millimetre past the band");
-        assert!(
-            e.to_string()
-                .contains("cuts at a radius of 10.300 mm, outside the stated band 6.500..9.800 mm"),
-            "{e}"
-        );
+        assert!(e.to_string().contains("cuts at a radius of 10.300 mm, outside the stated band 6.500..9.800 mm"), "{e}");
         assert!(held(6.4).is_err(), "under the band too");
     }
 }

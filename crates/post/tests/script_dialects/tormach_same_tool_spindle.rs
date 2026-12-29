@@ -54,10 +54,7 @@ fn same_tool_speed_and_direction_keep_the_spindle_coolant_and_height() {
     let program = post(&(section(4, 9500, "") + &section(4, 9500, "")));
     let between = boundary(&program);
     for word in ["M5", "M9", "M8", "S9500 M3", "G53 G0 Z0", "G30", "T4 M6"] {
-        assert!(
-            !between.contains(&word),
-            "{word} between the sections:\n{program}"
-        );
+        assert!(!between.contains(&word), "{word} between the sections:\n{program}");
     }
     assert_eq!(count(&program, "S9500 M3"), 1, "{program}");
     assert_eq!(count(&program, "M8"), 1, "{program}");
@@ -137,7 +134,8 @@ fn a_new_setup_or_work_offset_still_stops_and_lifts() {
 /// and starts the new one; the spindle keeps running.
 #[test]
 fn a_new_coolant_ask_swaps_the_coolant_but_keeps_the_spindle() {
-    let program = post(&(section(4, 9500, "") + &section(4, 9500, "PARAM Coolant mist\n")));
+    let program =
+        post(&(section(4, 9500, "") + &section(4, 9500, "PARAM Coolant mist\n")));
     let between = boundary(&program);
     assert!(!between.contains(&"M5"), "{program}");
     assert!(!between.contains(&"G53 G0 Z0"), "{program}");
@@ -153,9 +151,6 @@ fn a_new_coolant_ask_swaps_the_coolant_but_keeps_the_spindle() {
 fn coolant_off_in_both_sections_runs_on_with_no_coolant_word() {
     let off = "PARAM Coolant off\n";
     let program = post(&(section(4, 9500, off) + &section(4, 9500, off)));
-    assert!(
-        !program.lines().any(|l| matches!(l, "M7" | "M8" | "M9")),
-        "{program}"
-    );
+    assert!(!program.lines().any(|l| matches!(l, "M7" | "M8" | "M9")), "{program}");
     assert_eq!(count(&program, "M5"), 1, "{program}");
 }

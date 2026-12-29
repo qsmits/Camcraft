@@ -10,9 +10,7 @@ use crate::drawing::Entity2D as Primitive;
 use crate::geo2d::Point2;
 
 use super::curve::{Piece, dist};
-use super::types::{
-    ChainError, ChainId, ChainSegment, ClosedChain, Nesting, OpenChain, SketchChains,
-};
+use super::types::{ChainError, ChainId, ChainSegment, ClosedChain, Nesting, OpenChain, SketchChains};
 
 /// Borrowed view of either a closed loop or an open chain in [`SketchChains`].
 #[derive(Clone, Copy, Debug)]
@@ -58,12 +56,9 @@ impl<'a> SketchChainRef<'a> {
     /// Canonical samples and identity deliberately do not use this direction.
     #[must_use]
     pub fn authored_reversed(self) -> bool {
-        !self.is_closed()
-            && self
-                .segments()
-                .iter()
-                .min_by_key(|segment| segment.primitive)
-                .is_some_and(|segment| segment.reversed)
+        !self.is_closed() && self.segments().iter()
+            .min_by_key(|segment| segment.primitive)
+            .is_some_and(|segment| segment.reversed)
     }
 
     #[must_use]
@@ -98,23 +93,16 @@ impl<'a> SketchChainRef<'a> {
     #[must_use]
     pub fn chord_error(self, tol: f64) -> f64 {
         let sag = requested_sagitta(tol);
-        self.segments()
-            .iter()
-            .map(|seg| {
-                let (radius, sweep, minimum) = match seg.curve {
-                    Primitive::Line { .. } => return 0.0,
-                    Primitive::Arc {
-                        radius,
-                        sweep_angle,
-                        ..
-                    } => (radius, sweep_angle.abs(), 4),
-                    Primitive::Circle { radius, .. } => (radius, TAU, 24),
-                };
-                let steps = arc_steps(radius, sweep, sag, minimum);
-                // r(1-cos(theta/(2n))), without cancellation for small angles.
-                2.0 * radius * (sweep / (4.0 * steps as f64)).sin().powi(2)
-            })
-            .fold(0.0, f64::max)
+        self.segments().iter().map(|seg| {
+            let (radius, sweep, minimum) = match seg.curve {
+                Primitive::Line { .. } => return 0.0,
+                Primitive::Arc { radius, sweep_angle, .. } => (radius, sweep_angle.abs(), 4),
+                Primitive::Circle { radius, .. } => (radius, TAU, 24),
+            };
+            let steps = arc_steps(radius, sweep, sag, minimum);
+            // r(1-cos(theta/(2n))), without cancellation for small angles.
+            2.0 * radius * (sweep / (4.0 * steps as f64)).sin().powi(2)
+        }).fold(0.0, f64::max)
     }
 }
 
@@ -126,12 +114,7 @@ impl SketchChains {
             .iter()
             .find(|c| c.id == id)
             .map(SketchChainRef::Closed)
-            .or_else(|| {
-                self.open
-                    .iter()
-                    .find(|c| c.id == id)
-                    .map(SketchChainRef::Open)
-            })
+            .or_else(|| self.open.iter().find(|c| c.id == id).map(SketchChainRef::Open))
     }
 
     /// Every cuttable chain in canonical order: closed chains first, then open chains.
@@ -160,11 +143,7 @@ impl SketchChains {
 pub fn primitive_length(p: &Primitive) -> f64 {
     match *p {
         Primitive::Line { start, end } => dist(start, end),
-        Primitive::Arc {
-            radius,
-            sweep_angle,
-            ..
-        } => radius * sweep_angle.abs(),
+        Primitive::Arc { radius, sweep_angle, .. } => radius * sweep_angle.abs(),
         Primitive::Circle { radius, .. } => TAU * radius,
     }
 }
@@ -214,11 +193,7 @@ fn arc_steps(radius: f64, sweep_abs: f64, sag: f64, min_steps: usize) -> usize {
 }
 
 fn requested_sagitta(tol: f64) -> f64 {
-    let base_tol = if tol.is_finite() && tol > 0.0 {
-        tol
-    } else {
-        0.01
-    };
+    let base_tol = if tol.is_finite() && tol > 0.0 { tol } else { 0.01 };
     (base_tol * 0.05).clamp(1e-4, 5e-4)
 }
 
@@ -242,20 +217,12 @@ pub fn sample_segments(segments: &[ChainSegment], closed: bool, tol: f64) -> Vec
                 push_pt(&mut pts, start);
                 push_pt(&mut pts, end);
             }
-            Primitive::Arc {
-                center,
-                radius,
-                start_angle,
-                sweep_angle,
-            } => {
+            Primitive::Arc { center, radius, start_angle, sweep_angle } => {
                 push_pt(&mut pts, seg.start);
                 let steps = arc_steps(radius, sweep_angle.abs(), sag, 4);
                 for k in 1..steps {
                     let a = start_angle + sweep_angle * (k as f64 / steps as f64);
-                    push_pt(
-                        &mut pts,
-                        Point2::new(center.x + radius * a.cos(), center.y + radius * a.sin()),
-                    );
+                    push_pt(&mut pts, Point2::new(center.x + radius * a.cos(), center.y + radius * a.sin()));
                 }
                 push_pt(&mut pts, seg.end);
             }
@@ -263,10 +230,7 @@ pub fn sample_segments(segments: &[ChainSegment], closed: bool, tol: f64) -> Vec
                 let steps = arc_steps(radius, TAU, sag, 24);
                 for k in 0..steps {
                     let a = TAU * (k as f64 / steps as f64);
-                    push_pt(
-                        &mut pts,
-                        Point2::new(center.x + radius * a.cos(), center.y + radius * a.sin()),
-                    );
+                    push_pt(&mut pts, Point2::new(center.x + radius * a.cos(), center.y + radius * a.sin()));
                 }
             }
         }
@@ -300,12 +264,7 @@ pub fn nearest_point_on_primitive(p: Point2, curve: &Primitive) -> Point2 {
                 Point2::new(center.x + radius * dx / m, center.y + radius * dy / m)
             }
         }
-        Primitive::Arc {
-            center,
-            radius,
-            start_angle,
-            sweep_angle,
-        } => {
+        Primitive::Arc { center, radius, start_angle, sweep_angle } => {
             let angle = (p.y - center.y).atan2(p.x - center.x);
             let along = if sweep_angle < 0.0 {
                 (start_angle - angle).rem_euclid(TAU)
@@ -314,10 +273,7 @@ pub fn nearest_point_on_primitive(p: Point2, curve: &Primitive) -> Point2 {
             };
             let span = sweep_angle.abs();
             if along <= span {
-                Point2::new(
-                    center.x + radius * angle.cos(),
-                    center.y + radius * angle.sin(),
-                )
+                Point2::new(center.x + radius * angle.cos(), center.y + radius * angle.sin())
             } else {
                 let a0 = Point2::new(
                     center.x + radius * start_angle.cos(),

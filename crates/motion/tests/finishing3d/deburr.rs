@@ -18,10 +18,10 @@
 //! verdict lives in this file.
 
 use camcraft_motion::cl::MoveKind;
-use camcraft_motion::finishing3d::{DeburrEdges, DeburrParams, deburr, deburr_edges};
+use camcraft_motion::finishing3d::{deburr, deburr_edges, DeburrEdges, DeburrParams};
 use camcraft_motion::geo2d::{Loop, Point2, Region};
 use camcraft_motion::geometry::{Point3, Triangle};
-use camcraft_motion::machining2d::{ChamferParams, GenError, chamfer};
+use camcraft_motion::machining2d::{chamfer, ChamferParams, GenError};
 
 fn p3(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -86,16 +86,8 @@ fn box_mesh(x0: f64, y0: f64, x1: f64, y1: f64, z0: f64, z1: f64) -> Vec<Triangl
 fn split_patch() -> Vec<Triangle> {
     let mut v = Vec::new();
     for x0 in [0.0, 4.0] {
-        v.push(Triangle::new(
-            p3(x0, 0.0, 0.0),
-            p3(x0 + 4.0, 0.0, 0.0),
-            p3(x0 + 4.0, 4.0, 0.0),
-        ));
-        v.push(Triangle::new(
-            p3(x0, 0.0, 0.0),
-            p3(x0 + 4.0, 4.0, 0.0),
-            p3(x0, 4.0, 0.0),
-        ));
+        v.push(Triangle::new(p3(x0, 0.0, 0.0), p3(x0 + 4.0, 0.0, 0.0), p3(x0 + 4.0, 4.0, 0.0)));
+        v.push(Triangle::new(p3(x0, 0.0, 0.0), p3(x0 + 4.0, 4.0, 0.0), p3(x0, 4.0, 0.0)));
     }
     v
 }
@@ -136,26 +128,20 @@ fn prism(poly: &[(f64, f64)], x_len: f64) -> Vec<Triangle> {
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    Region::new(vec![
-        Loop::new(vec![
-            Point2::new(x0, y0),
-            Point2::new(x1, y0),
-            Point2::new(x1, y1),
-            Point2::new(x0, y1),
-        ])
-        .unwrap(),
+    Region::new(vec![Loop::new(vec![
+        Point2::new(x0, y0),
+        Point2::new(x1, y0),
+        Point2::new(x1, y1),
+        Point2::new(x0, y1),
     ])
+    .unwrap()])
     .unwrap()
 }
 
 /// The cut points of a path: where the tip actually stood (rapids
 /// carry no cut; the plunge lands the tip, the feeds walk it).
 fn cut_points(t: &camcraft_motion::cl::Toolpath) -> Vec<Point3> {
-    t.moves
-        .iter()
-        .filter(|m| m.kind != MoveKind::Rapid)
-        .map(|m| m.to)
-        .collect()
+    t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).map(|m| m.to).collect()
 }
 
 /// Quantize to microns so two kernels' last-bit differences (a
@@ -189,37 +175,16 @@ fn rim_of_an_open_mesh_rides_the_whole_loop() {
     // meetings, not edges - the 6 boundary chords are the mesh's own
     // rim. One closed circuit, every tip standing DROP below.
     let t = deburr(&split_patch(), &params(0.0, -4.0)).expect("a rim is an edge");
-    assert!(
-        t.notes.is_empty(),
-        "nothing was skipped in silence: {:?}",
-        t.notes
-    );
+    assert!(t.notes.is_empty(), "nothing was skipped in silence: {:?}", t.notes);
     assert!(t.is_chained());
     let cut = cut_points(&t);
     assert_eq!(cut.len(), 7, "6 chords, start repeated to close: {cut:?}");
-    assert_eq!(
-        cut.first().unwrap().x,
-        cut.last().unwrap().x,
-        "the run closed on its start"
-    );
+    assert_eq!(cut.first().unwrap().x, cut.last().unwrap().x, "the run closed on its start");
     for c in &cut {
-        assert!(
-            (c.z + DROP).abs() < 1e-9,
-            "a rim tip off the drop plane: {c:?}"
-        );
+        assert!((c.z + DROP).abs() < 1e-9, "a rim tip off the drop plane: {c:?}");
     }
-    assert_eq!(
-        t.moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Plunge)
-            .count(),
-        1
-    );
-    assert_eq!(
-        t.moves.last().unwrap().kind,
-        MoveKind::Rapid,
-        "the ride lifts to clearance"
-    );
+    assert_eq!(t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count(), 1);
+    assert_eq!(t.moves.last().unwrap().kind, MoveKind::Rapid, "the ride lifts to clearance");
     assert_eq!(t.moves.last().unwrap().to.z, 20.0);
 }
 
@@ -229,51 +194,24 @@ fn convex_top_creases_ride_each_corner_and_skip_vertical_edges() {
     // outside this window; a separate pin requires its named refusal.
     let f = box_mesh(0.0, 0.0, 40.0, 20.0, -10.0, 0.0);
     let t = deburr(&f, &params(0.0, -4.0)).expect("the top creases ride");
-    assert_eq!(
-        t.notes.len(),
-        1,
-        "only the steep skip speaks: {:?}",
-        t.notes
-    );
-    assert!(
-        t.notes[0].contains("4 edges climb steeper"),
-        "{:?}",
-        t.notes
-    );
+    assert_eq!(t.notes.len(), 1, "only the steep skip speaks: {:?}", t.notes);
+    assert!(t.notes[0].contains("4 edges climb steeper"), "{:?}", t.notes);
     let corners = [(0.0, 0.0), (40.0, 0.0), (40.0, 20.0), (0.0, 20.0)];
     let cut = cut_points(&t);
     for c in &cut {
-        assert!(
-            corners
-                .iter()
-                .any(|(x, y)| (c.x - x).abs() < 1e-9 && (c.y - y).abs() < 1e-9),
-            "off corner: {c:?}"
-        );
+        assert!(corners.iter().any(|(x, y)| (c.x - x).abs() < 1e-9 && (c.y - y).abs() < 1e-9), "off corner: {c:?}");
         assert!((c.z + DROP).abs() < 1e-9, "off top break: {c:?}");
     }
     for (x, y) in corners {
-        assert!(
-            cut.iter()
-                .any(|c| (c.x - x).abs() < 1e-9 && (c.y - y).abs() < 1e-9),
-            "missing corner ({x},{y})"
-        );
+        assert!(cut.iter().any(|c| (c.x - x).abs() < 1e-9 && (c.y - y).abs() < 1e-9), "missing corner ({x},{y})");
     }
     for m in t.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
-        assert!(
-            (m.from.z - m.to.z).abs() < 1e-9,
-            "a feed climbed a vertical corner: {m:?}"
-        );
+        assert!((m.from.z - m.to.z).abs() < 1e-9, "a feed climbed a vertical corner: {m:?}");
     }
     assert_eq!(t.breaks.len(), 1, "{:?}", t.breaks);
     let b = &t.breaks[0];
-    assert!(
-        (b.depth - DROP).abs() < 1e-9 && (b.slope - 1.0).abs() < 1e-9,
-        "{b:?}"
-    );
-    assert!(
-        b.edge.iter().all(|p| p.z == 0.0),
-        "the break follows the top: {b:?}"
-    );
+    assert!((b.depth - DROP).abs() < 1e-9 && (b.slope - 1.0).abs() < 1e-9, "{b:?}");
+    assert!(b.edge.iter().all(|p| p.z == 0.0), "the break follows the top: {b:?}");
 }
 
 #[test]
@@ -281,30 +219,14 @@ fn concave_creases_are_pencil_s_corner_not_a_burr() {
     // The C-channel: two reflex edges (inner wall meets floor and
     // ceiling at y = 1). Nothing cut INTERIOR to x stands on either
     // reflex line; the selected convex top crease does cut.
-    let poly = [
-        (0.0, 0.0),
-        (4.0, 0.0),
-        (4.0, 1.0),
-        (1.0, 1.0),
-        (1.0, 3.0),
-        (4.0, 3.0),
-        (4.0, 4.0),
-        (0.0, 4.0),
-    ];
+    let poly = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (1.0, 1.0), (1.0, 3.0), (4.0, 3.0), (4.0, 4.0), (0.0, 4.0)];
     let picks = [
         vec![p3(0.0, 1.0, 1.0), p3(6.0, 1.0, 1.0)],
         vec![p3(0.0, 1.0, 3.0), p3(6.0, 1.0, 3.0)],
         vec![p3(0.0, 0.0, 4.0), p3(6.0, 0.0, 4.0)],
     ];
-    let t = deburr_edges(
-        &prism(&poly, 6.0),
-        &params(10.0, -4.0),
-        &DeburrEdges {
-            include: &picks,
-            exclude: &[],
-        },
-    )
-    .expect("the selected convex top crease exists");
+    let t = deburr_edges(&prism(&poly, 6.0), &params(10.0, -4.0), &DeburrEdges { include: &picks, exclude: &[] })
+        .expect("the selected convex top crease exists");
     for c in cut_points(&t) {
         if c.x > 1e-9 && c.x < 6.0 - 1e-9 {
             let on_reflex = (c.y - 1.0).abs() < 1e-9
@@ -313,9 +235,7 @@ fn concave_creases_are_pencil_s_corner_not_a_burr() {
         }
     }
     assert!(
-        cut_points(&t)
-            .iter()
-            .any(|c| c.y.abs() < 1e-9 && (c.z - (4.0 - DROP)).abs() < 1e-9),
+        cut_points(&t).iter().any(|c| c.y.abs() < 1e-9 && (c.z - (4.0 - DROP)).abs() < 1e-9),
         "the channel's selected convex top crease never stood in the path"
     );
 }
@@ -328,11 +248,7 @@ fn the_window_clips_along_the_edges_own_line() {
     // d*sqrt(32/15), so width 2*sqrt(2) requires d=sqrt(15)/2.
     // Intersect the edge z=x/2 with each tip-window endpoint directly.
     let f = vec![
-        Triangle::new(
-            p3(-20.0, 0.0, -10.0),
-            p3(30.0, 0.0, -10.0),
-            p3(10.0, 0.0, 0.0),
-        ),
+        Triangle::new(p3(-20.0, 0.0, -10.0), p3(30.0, 0.0, -10.0), p3(10.0, 0.0, 0.0)),
         Triangle::new(p3(-20.0, 0.0, -10.0), p3(10.0, 0.0, 0.0), p3(0.0, 0.0, 0.0)),
     ];
     let t = deburr(&f, &params(-2.0, -4.0)).expect("top rim is in reach");
@@ -341,33 +257,16 @@ fn the_window_clips_along_the_edges_own_line() {
     let d = 15f64.sqrt() / 2.0;
     let left_top = 2.0 * (-2.0 + d);
     let left_floor = 2.0 * (-4.0 + d);
-    let want = keys(&[
-        p3(left_floor, 0.0, -4.0),
-        p3(left_top, 0.0, -2.0),
-        p3(0.0, 0.0, -2.0),
-        p3(10.0, 0.0, -2.0),
-        p3(10.0 - left_top, 0.0, -2.0),
-        p3(10.0 - left_floor, 0.0, -4.0),
-    ]);
+    let want = keys(&[p3(left_floor, 0.0, -4.0), p3(left_top, 0.0, -2.0),
+        p3(0.0, 0.0, -2.0), p3(10.0, 0.0, -2.0),
+        p3(10.0 - left_top, 0.0, -2.0), p3(10.0 - left_floor, 0.0, -4.0)]);
     let mut got = keys(&cut);
     got.sort_unstable();
     got.dedup();
-    assert_eq!(
-        got, want,
-        "the level rim and both independently sized clipped sides"
-    );
-    assert_eq!(
-        t.moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Plunge)
-            .count(),
-        3
-    );
+    assert_eq!(got, want, "the level rim and both independently sized clipped sides");
+    assert_eq!(t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count(), 3);
     for c in &cut {
-        assert!(
-            c.z >= -4.0 - 1e-9 && c.z <= -2.0 + 1e-9,
-            "a tip outside the programmed window: {c:?}"
-        );
+        assert!(c.z >= -4.0 - 1e-9 && c.z <= -2.0 + 1e-9, "a tip outside the programmed window: {c:?}");
     }
 }
 
@@ -377,20 +276,11 @@ fn a_vertical_edge_is_skipped_out_loud_never_countersunk() {
     // riding one, apex DROP under each point, would cut the top of the
     // rim down to the window floor - so only the top rim rides, the
     // sides are skipped, and the note names them.
-    let t =
-        deburr(&curtain(0.0, 10.0, -10.0, 0.0), &params(-2.0, -4.0)).expect("top rim is in reach");
-    assert!(
-        t.notes.iter().any(|n| n.contains("2 edges climb steeper")),
-        "{:?}",
-        t.notes
-    );
+    let t = deburr(&curtain(0.0, 10.0, -10.0, 0.0), &params(-2.0, -4.0)).expect("top rim is in reach");
+    assert!(t.notes.iter().any(|n| n.contains("2 edges climb steeper")), "{:?}", t.notes);
     let mut got = keys(&cut_points(&t));
     got.dedup();
-    assert_eq!(
-        got,
-        keys(&[p3(0.0, 0.0, -2.0), p3(10.0, 0.0, -2.0)]),
-        "only the level rim rides"
-    );
+    assert_eq!(got, keys(&[p3(0.0, 0.0, -2.0), p3(10.0, 0.0, -2.0)]), "only the level rim rides");
 }
 
 #[test]
@@ -406,9 +296,7 @@ fn a_weld_gone_wrong_is_skipped_out_loud() {
     assert_eq!(t.notes.len(), 1, "the flip is a spoken skip: {:?}", t.notes);
     assert!(t.notes[0].contains("inconsistent winding"));
     assert!(
-        !cut_points(&t)
-            .iter()
-            .any(|c| (c.x - 0.5).abs() < 1e-9 && c.y.abs() < 1e-9 && (c.z + DROP).abs() < 1e-9),
+        !cut_points(&t).iter().any(|c| (c.x - 0.5).abs() < 1e-9 && c.y.abs() < 1e-9 && (c.z + DROP).abs() < 1e-9),
         "the flipped edge rode anyway"
     );
 
@@ -425,30 +313,10 @@ fn a_weld_gone_wrong_is_skipped_out_loud() {
         Triangle::new(p3(0.0, 10.0, 0.0), p3(2.0, 10.0, 0.0), p3(2.0, 12.0, 0.0)),
         Triangle::new(p3(0.0, 10.0, 0.0), p3(2.0, 12.0, 0.0), p3(0.0, 12.0, 0.0)),
     ]);
-    let picks = [
-        vec![p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 1.0)],
-        vec![
-            p3(0.0, 10.0, 0.0),
-            p3(2.0, 10.0, 0.0),
-            p3(2.0, 12.0, 0.0),
-            p3(0.0, 12.0, 0.0),
-            p3(0.0, 10.0, 0.0),
-        ],
-    ];
-    let t = deburr_edges(
-        &pages,
-        &params(1.0, -3.0),
-        &DeburrEdges {
-            include: &picks,
-            exclude: &[],
-        },
-    )
-    .expect("the selected patch rides");
-    assert!(
-        t.notes.iter().any(|n| n.contains("more than two facets")),
-        "{:?}",
-        t.notes
-    );
+    let picks = [vec![p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 1.0)],
+        vec![p3(0.0, 10.0, 0.0), p3(2.0, 10.0, 0.0), p3(2.0, 12.0, 0.0), p3(0.0, 12.0, 0.0), p3(0.0, 10.0, 0.0)]];
+    let t = deburr_edges(&pages, &params(1.0, -3.0), &DeburrEdges { include: &picks, exclude: &[] }).expect("the selected patch rides");
+    assert!(t.notes.iter().any(|n| n.contains("more than two facets")), "{:?}", t.notes);
 }
 
 #[test]
@@ -458,39 +326,18 @@ fn an_edge_nothing_exposes_refuses_by_name() {
     // no tip can stand in it, and the answer names that, never a path.
     let f = box_mesh(0.0, 0.0, 4.0, 4.0, -10.0, 0.0);
     let e = err(deburr(&f, &params(15.0, 10.0)));
-    assert!(
-        e.contains("no exposed edge inside the programmed window"),
-        "{e}"
-    );
+    assert!(e.contains("no exposed edge inside the programmed window"), "{e}");
     // And the input doors refuse first: no facets at all.
     let e = err(deburr(&[], &params(1.0, 0.0)));
     assert!(e.contains("model has no facets"), "{e}");
     // A clearance plane under the window top would start a plunge
     // inside the cut.
-    let e = err(deburr(
-        &split_patch(),
-        &DeburrParams {
-            clearance_z: -1.0,
-            ..params(0.0, -4.0)
-        },
-    ));
+    let e = err(deburr(&split_patch(), &DeburrParams { clearance_z: -1.0, ..params(0.0, -4.0) }));
     assert!(e.contains("plunge would start inside the cut"), "{e}");
     // 0 or 180 degrees of cone rules no chamfer; no width breaks no edge.
-    let e = err(deburr(
-        &split_patch(),
-        &DeburrParams {
-            tip_angle_deg: 180.0,
-            ..params(0.0, -4.0)
-        },
-    ));
+    let e = err(deburr(&split_patch(), &DeburrParams { tip_angle_deg: 180.0, ..params(0.0, -4.0) }));
     assert!(e.contains("cone tool"), "{e}");
-    let e = err(deburr(
-        &split_patch(),
-        &DeburrParams {
-            width: 0.0,
-            ..params(0.0, -4.0)
-        },
-    ));
+    let e = err(deburr(&split_patch(), &DeburrParams { width: 0.0, ..params(0.0, -4.0) }));
     assert!(e.contains("width must be positive"), "{e}");
 }
 
@@ -511,10 +358,7 @@ fn deburr_at_the_wall_corner_is_chamfer_byte_for_byte() {
     // segment), the bottom rims stand far below. The level comes from
     // drop(), not the DROP constant - tan(45 deg) is one ulp shy of
     // 1, and an exact-boundary window must be exact.
-    let mut w3 = DeburrParams {
-        width: w * std::f64::consts::SQRT_2,
-        ..params(0.0, 0.0)
-    };
+    let mut w3 = DeburrParams { width: w * std::f64::consts::SQRT_2, ..params(0.0, 0.0) };
     let level = -w3.drop();
     w3.top_z = level;
     w3.bottom_z = level;
@@ -535,10 +379,7 @@ fn deburr_at_the_wall_corner_is_chamfer_byte_for_byte() {
     let (mut ka, mut kb) = (keys(&cut_points(&t)), keys(&cut_points(&c)));
     ka.dedup();
     kb.dedup();
-    assert_eq!(
-        ka, kb,
-        "the cone over the crease and the ride on the wall disagree"
-    );
+    assert_eq!(ka, kb, "the cone over the crease and the ride on the wall disagree");
     // Both are one closed circuit of the same four chords; which
     // corner carries the repeated start is entry law, not geometry.
     let pa = cut_points(&t);
@@ -547,27 +388,11 @@ fn deburr_at_the_wall_corner_is_chamfer_byte_for_byte() {
     let same = |a: &Point3, b: &Point3| {
         (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6 && (a.z - b.z).abs() < 1e-6
     };
-    assert!(
-        same(&pa[0], &pa[pa.len() - 1]),
-        "deburr's circuit closes on its start"
-    );
-    assert!(
-        same(&pb[0], &pb[pb.len() - 1]),
-        "the chamfer circuit closes too"
-    );
+    assert!(same(&pa[0], &pa[pa.len() - 1]), "deburr's circuit closes on its start");
+    assert!(same(&pb[0], &pb[pb.len() - 1]), "the chamfer circuit closes too");
     // And the depth laws state the same number within a micron.
-    let za = t
-        .moves
-        .iter()
-        .find(|m| m.kind == MoveKind::Plunge)
-        .unwrap()
-        .to
-        .z;
-    assert!(
-        (za - cp.corner_z()).abs() < 1e-6,
-        "corner_z {} vs deburr tip {za}",
-        cp.corner_z()
-    );
+    let za = t.moves.iter().find(|m| m.kind == MoveKind::Plunge).unwrap().to.z;
+    assert!((za - cp.corner_z()).abs() < 1e-6, "corner_z {} vs deburr tip {za}", cp.corner_z());
 }
 
 #[test]
@@ -578,15 +403,8 @@ fn every_run_leaves_its_cut_straight_up_before_the_next_traverse() {
     f.extend(box_mesh(60.0, 0.0, 100.0, 20.0, -10.0, 0.0));
     let p = params(0.0, -4.0);
     let t = deburr(&f, &p).expect("both top circuits ride");
-    let plunges = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Plunge)
-        .count();
-    assert!(
-        plunges >= 2,
-        "the two boxes must give separate runs to test the links: {plunges}"
-    );
+    let plunges = t.moves.iter().filter(|m| m.kind == MoveKind::Plunge).count();
+    assert!(plunges >= 2, "the two boxes must give separate runs to test the links: {plunges}");
     for (i, m) in t.moves.iter().enumerate() {
         if m.kind != MoveKind::Rapid || m.from.z >= p.clearance_z - 1e-9 {
             continue;
@@ -597,11 +415,7 @@ fn every_run_leaves_its_cut_straight_up_before_the_next_traverse() {
             m.from,
             m.to
         );
-        assert!(
-            (m.to.z - p.clearance_z).abs() < 1e-9,
-            "rapid {i} stops short of clearance: {:?}",
-            m.to
-        );
+        assert!((m.to.z - p.clearance_z).abs() < 1e-9, "rapid {i} stops short of clearance: {:?}", m.to);
     }
 }
 

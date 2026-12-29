@@ -54,32 +54,16 @@ impl SelectedWireChain {
             let (a, b) = (place(seg.start), place(seg.end));
             let arc = match seg.curve {
                 Primitive::Line { .. } => None,
-                Primitive::Arc {
-                    center,
-                    sweep_angle,
-                    ..
-                } => Some((place(center), sweep_angle)),
+                Primitive::Arc { center, sweep_angle, .. } => Some((place(center), sweep_angle)),
                 Primitive::Circle { center, radius } => {
                     let mid = place(Point2::new(center.x - radius, center.y));
                     let half = Some((place(center), std::f64::consts::PI));
-                    spans.push(InspectionSegment {
-                        start: a,
-                        end: mid,
-                        arc: half,
-                    });
-                    spans.push(InspectionSegment {
-                        start: mid,
-                        end: a,
-                        arc: half,
-                    });
+                    spans.push(InspectionSegment { start: a, end: mid, arc: half });
+                    spans.push(InspectionSegment { start: mid, end: a, arc: half });
                     continue;
                 }
             };
-            spans.push(InspectionSegment {
-                start: a,
-                end: b,
-                arc,
-            });
+            spans.push(InspectionSegment { start: a, end: b, arc });
         }
         Ok(spans)
     }
@@ -107,10 +91,7 @@ impl SelectedWireChain {
             }
         }
         for (i, item) in data.iter().enumerate().filter(|(i, _)| !used.contains(i)) {
-            if clearance
-                .obstructs(i, &item.primitive, 1e-8)
-                .map_err(|e| e.to_string())?
-            {
+            if clearance.obstructs(i, &item.primitive, 1e-8).map_err(|e| e.to_string())? {
                 return Err(format!(
                     "unselected DXF primitive {} touches or enters the source opening",
                     i + 1

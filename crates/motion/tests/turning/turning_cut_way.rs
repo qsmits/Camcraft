@@ -15,8 +15,8 @@ use camcraft_motion::cl::{Move, MoveKind, Toolpath};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::turning::profile::Frame;
 use camcraft_motion::turning::{
-    BoreParams, CutWay, MultiPassParams, ProfileFinishParams, ProfileRoughParams, StockEnv, bore,
-    bore_way, multi_pass_way, profile_finish_way, profile_rough_in, profile_rough_way,
+    bore, bore_way, multi_pass_way, profile_finish_way, profile_rough_in, profile_rough_way, BoreParams, CutWay,
+    MultiPassParams, ProfileFinishParams, ProfileRoughParams, StockEnv,
 };
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -34,12 +34,7 @@ fn revolve(meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..24 {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -55,25 +50,13 @@ fn revolve(meridian: &[(f64, f64)]) -> Vec<Triangle> {
 
 /// The part of the issue: Ø40 over Z -40 .. -20, Ø30 over Z -20 .. 0.
 fn part() -> Vec<Triangle> {
-    revolve(&[
-        (0.0, -40.0),
-        (20.0, -40.0),
-        (20.0, -20.0),
-        (15.0, -20.0),
-        (15.0, 0.0),
-        (0.0, 0.0),
-    ])
+    revolve(&[(0.0, -40.0), (20.0, -40.0), (20.0, -20.0), (15.0, -20.0), (15.0, 0.0), (0.0, 0.0)])
 }
 
 /// The issue's bar: Ø44 over Z -42 .. +2.
 fn bar() -> Option<StockEnv> {
     let f = Frame::about(&part()).expect("the part revolves");
-    Some(StockEnv {
-        r_out: 22.0,
-        clearance: 1.0,
-        s_top: f.station_of(2.0),
-        s_bot: f.station_of(-42.0),
-    })
+    Some(StockEnv { r_out: 22.0, clearance: 1.0, s_top: f.station_of(2.0), s_bot: f.station_of(-42.0) })
 }
 
 fn rough(top_z: f64) -> ProfileRoughParams {
@@ -123,63 +106,32 @@ fn ride_points(path: &Toolpath, clear: f64) -> Vec<(i64, i64)> {
 fn a_rough_toward_the_chuck_feeds_only_toward_the_chuck_and_starts_in_front_of_the_bar() {
     let path = profile_rough_way(&part(), &rough(0.0), bar(), CutWay::TowardChuck).expect("rough");
     let (up, down) = travel(&path);
-    assert!(
-        up <= EPS,
-        "a feed toward the free end: {up:.3} mm (toward the chuck {down:.3} mm)"
-    );
-    assert!(
-        down > 100.0,
-        "the rungs ride toward the chuck: {down:.3} mm"
-    );
+    assert!(up <= EPS, "a feed toward the free end: {up:.3} mm (toward the chuck {down:.3} mm)");
+    assert!(down > 100.0, "the rungs ride toward the chuck: {down:.3} mm");
     // The first move rapids in front of the bar's free end (Z +2), the
     // nose clear of it.
     let first = path.moves[0];
     assert_eq!(first.kind, MoveKind::Rapid);
-    assert!(
-        first.to.z >= 2.0 + NOSE - EPS,
-        "the first rapid ends at Z {:.3}, behind the bar's end",
-        first.to.z
-    );
+    assert!(first.to.z >= 2.0 + NOSE - EPS, "the first rapid ends at Z {:.3}, behind the bar's end", first.to.z);
     // Each rung comes down in free air there and feeds along its radius.
     for w in path.moves.windows(2) {
         if w[0].kind == MoveKind::Rapid && w[1].kind != MoveKind::Rapid {
-            assert!(
-                w[0].to.z >= 2.0 + NOSE - EPS || (w[0].to.z - w[1].to.z).abs() <= EPS,
-                "a lead that is not in free air: {w:?}"
-            );
+            assert!(w[0].to.z >= 2.0 + NOSE - EPS || (w[0].to.z - w[1].to.z).abs() <= EPS, "a lead that is not in free air: {w:?}");
         }
     }
 }
 
 #[test]
 fn a_rough_away_from_the_chuck_is_the_m5_2_walk_and_cuts_the_same_rungs() {
-    let away =
-        profile_rough_way(&part(), &rough(0.0), bar(), CutWay::AwayFromChuck).expect("rough");
+    let away = profile_rough_way(&part(), &rough(0.0), bar(), CutWay::AwayFromChuck).expect("rough");
     let old = profile_rough_in(&part(), &rough(0.0), bar()).expect("rough");
     assert_eq!(away.moves.len(), old.moves.len());
-    assert!(
-        away.moves
-            .iter()
-            .zip(&old.moves)
-            .all(|(a, b)| a.kind == b.kind && (a.to - b.to).dot(a.to - b.to) < 1e-18)
-    );
+    assert!(away.moves.iter().zip(&old.moves).all(|(a, b)| a.kind == b.kind && (a.to - b.to).dot(a.to - b.to) < 1e-18));
     let (up, down) = travel(&away);
-    assert!(
-        down <= EPS && up > 100.0,
-        "away from the chuck: up {up:.3}, down {down:.3}"
-    );
-    let toward =
-        profile_rough_way(&part(), &rough(0.0), bar(), CutWay::TowardChuck).expect("rough");
-    let clear = toward
-        .moves
-        .iter()
-        .map(|m| rho(m.to))
-        .fold(0.0f64, f64::max);
-    assert_eq!(
-        ride_points(&toward, clear),
-        ride_points(&away, clear),
-        "the two ways cut different rungs"
-    );
+    assert!(down <= EPS && up > 100.0, "away from the chuck: up {up:.3}, down {down:.3}");
+    let toward = profile_rough_way(&part(), &rough(0.0), bar(), CutWay::TowardChuck).expect("rough");
+    let clear = toward.moves.iter().map(|m| rho(m.to)).fold(0.0f64, f64::max);
+    assert_eq!(ride_points(&toward, clear), ride_points(&away, clear), "the two ways cut different rungs");
 }
 
 #[test]
@@ -197,20 +149,10 @@ fn a_window_below_the_part_end_leads_in_radially() {
     let path = profile_finish_way(&part(), &p, bar(), CutWay::TowardChuck).expect("finish");
     let (up, _) = travel(&path);
     assert!(up <= EPS, "a feed toward the free end: {up:.3}");
-    let lead = path
-        .moves
-        .iter()
-        .find(|m| m.kind != MoveKind::Rapid)
-        .expect("a feed");
-    assert!(
-        (lead.from.z - lead.to.z).abs() <= EPS && (lead.to.z + 5.0).abs() < 1e-3,
-        "not a radial lead at Z -5: {lead:?}"
-    );
-    assert!(
-        path.moves.iter().all(|m| m.to.z <= 25.0 + EPS
-            && (m.kind != MoveKind::Rapid || m.to.z <= -5.0 + EPS || rho(m.to) >= 22.0)),
-        "a rapid past the window inside the bar"
-    );
+    let lead = path.moves.iter().find(|m| m.kind != MoveKind::Rapid).expect("a feed");
+    assert!((lead.from.z - lead.to.z).abs() <= EPS && (lead.to.z + 5.0).abs() < 1e-3, "not a radial lead at Z -5: {lead:?}");
+    assert!(path.moves.iter().all(|m| m.to.z <= 25.0 + EPS && (m.kind != MoveKind::Rapid || m.to.z <= -5.0 + EPS || rho(m.to) >= 22.0)),
+        "a rapid past the window inside the bar");
 }
 
 #[test]
@@ -229,21 +171,12 @@ fn a_multi_pass_toward_the_chuck_feeds_only_toward_the_chuck() {
     };
     let path = multi_pass_way(&part(), &p, bar(), CutWay::TowardChuck).expect("multi-pass");
     let (up, down) = travel(&path);
-    assert!(
-        up <= EPS && down > 100.0,
-        "multi-pass toward the chuck: up {up:.3}, down {down:.3}"
-    );
+    assert!(up <= EPS && down > 100.0, "multi-pass toward the chuck: up {up:.3}, down {down:.3}");
 }
 
 /// A tube: Ø20 outside, Ø12 bore, Z -50 .. 50.
 fn tube() -> Vec<Triangle> {
-    revolve(&[
-        (10.0, -50.0),
-        (10.0, 50.0),
-        (6.0, 50.0),
-        (6.0, -50.0),
-        (10.0, -50.0),
-    ])
+    revolve(&[(10.0, -50.0), (10.0, 50.0), (6.0, 50.0), (6.0, -50.0), (10.0, -50.0)])
 }
 
 fn bore_params() -> BoreParams {
@@ -264,32 +197,17 @@ fn bore_params() -> BoreParams {
 fn a_bore_toward_the_chuck_descends_and_away_from_it_is_the_old_ride() {
     let toward = bore_way(&tube(), &bore_params(), CutWay::TowardChuck).expect("bores");
     let (up, down) = travel(&toward);
-    assert!(
-        up <= EPS && down > 49.0,
-        "the bar rides toward the chuck: up {up:.3}, down {down:.3}"
-    );
+    assert!(up <= EPS && down > 49.0, "the bar rides toward the chuck: up {up:.3}, down {down:.3}");
     // In along the axis to the window's top only, off the wall at its
     // bottom by a radial rapid, out along the axis.
     let n = toward.moves.len();
-    assert!(
-        (toward.moves[0].to.z - 40.0).abs() < 1e-6,
-        "the bar rapids past the window's top: {:?}",
-        toward.moves[0]
-    );
+    assert!((toward.moves[0].to.z - 40.0).abs() < 1e-6, "the bar rapids past the window's top: {:?}", toward.moves[0]);
     assert_eq!(toward.moves[n - 2].kind, MoveKind::Rapid);
     assert!((toward.moves[n - 2].to.z + 10.0).abs() < 1e-6 && rho(toward.moves[n - 2].to) < 1e-6);
     let away = bore_way(&tube(), &bore_params(), CutWay::AwayFromChuck).expect("bores");
     let old = bore(&tube(), &bore_params()).expect("bores");
-    assert!(
-        away.moves
-            .iter()
-            .zip(&old.moves)
-            .all(|(a, b)| a.kind == b.kind && (a.to - b.to).dot(a.to - b.to) < 1e-18)
-    );
+    assert!(away.moves.iter().zip(&old.moves).all(|(a, b)| a.kind == b.kind && (a.to - b.to).dot(a.to - b.to) < 1e-18));
     assert_eq!(away.moves.len(), old.moves.len());
     let (up, down) = travel(&away);
-    assert!(
-        down <= EPS && up > 49.0,
-        "away from the chuck: up {up:.3}, down {down:.3}"
-    );
+    assert!(down <= EPS && up > 49.0, "away from the chuck: up {up:.3}, down {down:.3}");
 }

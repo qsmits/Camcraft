@@ -15,26 +15,21 @@
 //! camcraft_post::post::engine.
 
 use camcraft_post::post::engine;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::Path;
 
 mod reader;
 use reader::{arcs, worst_gap};
 
 fn read(rel: &str) -> String {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../")
-        .join(rel);
-    std::fs::read_to_string(&p)
-        .unwrap_or_else(|e| panic!("{rel}: {e}"))
-        .replace("\r\n", "\n")
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../").join(rel);
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{rel}: {e}")).replace("\r\n", "\n")
 }
 
 /// The program and its warnings.
 fn post(stem: &str, machine: &Value, stream: &str, unit: &str) -> (String, Vec<String>) {
     let cps = read(&format!("assets/posts/{stem}.cps"));
-    let out = engine::run_with(&cps, machine, stream, &json!({ "Units": unit }))
-        .unwrap_or_else(|e| panic!("{stem}: {e}"));
+    let out = engine::run_with(&cps, machine, stream, &json!({ "Units": unit })).unwrap_or_else(|e| panic!("{stem}: {e}"));
     (out.program, out.warnings)
 }
 
@@ -43,10 +38,7 @@ fn post(stem: &str, machine: &Value, stream: &str, unit: &str) -> (String, Vec<S
 struct Lcg(u64);
 impl Lcg {
     fn unit(&mut self) -> f64 {
-        self.0 = self
-            .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
     }
     fn range(&mut self, lo: f64, hi: f64) -> f64 {
@@ -99,10 +91,7 @@ fn mill_stream(arcs: &[Arc]) -> String {
          TOOL 1 EM-0400-2FL\nSECTION Small arcs\nRapid X 10000 Y 5000 Z 18000\nPlunge X 10000 Y 5000 Z 5500 F 45000\n",
     );
     for a in arcs {
-        s.push_str(&format!(
-            "Feed X {} Y {} Z 5500 F 180000\n",
-            a.start.0, a.start.1
-        ));
+        s.push_str(&format!("Feed X {} Y {} Z 5500 F 180000\n", a.start.0, a.start.1));
         s.push_str(&format!(
             "Arc {} X {} Y {} Z 5500 F 180000 I {} J {}\n",
             dir(a),
@@ -125,10 +114,7 @@ fn lathe_stream(arcs: &[Arc]) -> String {
          TOOL 1 TURN\nSECTION\nRapid X 28000 Y 0 Z 2000\n",
     );
     for a in arcs {
-        s.push_str(&format!(
-            "Feed X {} Y 0 Z {} F 300000\n",
-            a.start.1, a.start.0
-        ));
+        s.push_str(&format!("Feed X {} Y 0 Z {} F 300000\n", a.start.1, a.start.0));
         // The lathe's view-from-+Y law: the witness's CCW in (Z, X) is the stream's CW.
         s.push_str(&format!(
             "Arc {} X {} Y 0 Z {} F 300000 I {} K {}\n",
@@ -146,18 +132,10 @@ fn lathe_stream(arcs: &[Arc]) -> String {
 /// A wire section over the synthetic fixture: a rapid to the first start,
 /// then a feed to each arc's start and the arc.
 fn wire_stream(arcs: &[Arc]) -> String {
-    let mut s = String::from(
-        "; HSMW-CNC v1\nPARAM OperationName Punch1\nPARAM EdmCondition C110\nPARAM WireSide punch\nSECTION\n",
-    );
-    s.push_str(&format!(
-        "Rapid X {} Y {} Z 0\n",
-        arcs[0].start.0, arcs[0].start.1
-    ));
+    let mut s = String::from("; HSMW-CNC v1\nPARAM OperationName Punch1\nPARAM EdmCondition C110\nPARAM WireSide punch\nSECTION\n");
+    s.push_str(&format!("Rapid X {} Y {} Z 0\n", arcs[0].start.0, arcs[0].start.1));
     for a in arcs {
-        s.push_str(&format!(
-            "Feed X {} Y {} Z 0 F 2000\n",
-            a.start.0, a.start.1
-        ));
+        s.push_str(&format!("Feed X {} Y {} Z 0 F 2000\n", a.start.0, a.start.1));
         s.push_str(&format!(
             "Arc {} X {} Y {} Z 0 F 2000 I {} J {}\n",
             dir(a),
@@ -176,31 +154,18 @@ const N: usize = 1500;
 /// Posts the witnesses and gives a failure text when a written arc's two
 /// radii differ by more than `tol` (program units), when the post warns,
 /// or when most witnesses did not post as arc blocks.
-fn check(
-    stem: &str,
-    machine: &Value,
-    stream: &str,
-    unit: &str,
-    lathe: bool,
-    tol: f64,
-) -> Option<String> {
+fn check(stem: &str, machine: &Value, stream: &str, unit: &str, lathe: bool, tol: f64) -> Option<String> {
     let (program, warnings) = post(stem, machine, stream, unit);
     let found = arcs(&program, lathe);
     if !warnings.is_empty() {
         return Some(format!("{stem} {unit}: the post warns: {warnings:?}"));
     }
     if found.len() < N * 9 / 10 {
-        return Some(format!(
-            "{stem} {unit}: only {} of {N} witnesses are arc blocks",
-            found.len()
-        ));
+        return Some(format!("{stem} {unit}: only {} of {N} witnesses are arc blocks", found.len()));
     }
     // A zero written radius is no arc, whatever the gap (PR #4850 review).
     if let Some(a) = found.iter().find(|a| a.r_start <= 1e-7 || a.r_end <= 1e-7) {
-        return Some(format!(
-            "{stem} {unit}: a zero written radius in `{}`",
-            a.line
-        ));
+        return Some(format!("{stem} {unit}: a zero written radius in `{}`", a.line));
     }
     let (gap, line) = worst_gap(&found);
     (gap > tol + 1e-9).then(|| {
@@ -239,8 +204,7 @@ fn tormach_lathe_arc_radii_agree_within_the_control_tolerance() {
 /// #4353: the wire ISO control stops above 0.002 mm, in each unit.
 #[test]
 fn wire_iso_arc_radii_agree_within_2_um_in_mm_and_inch() {
-    let wire: Value = serde_json::from_str(&read("crates/app/tests/edm/wire-iso-fixture.mch"))
-        .expect("fixture json");
+    let wire: Value = serde_json::from_str(&read("crates/app/tests/edm/wire-iso-fixture.mch")).expect("fixture json");
     let stream = wire_stream(&witnesses(4353, N, 10.0, 5.0));
     let mut failures = Vec::new();
     for (unit, tol) in [("mm", 0.002), ("inch", 0.002 / 25.4)] {
@@ -252,23 +216,12 @@ fn wire_iso_arc_radii_agree_within_2_um_in_mm_and_inch() {
 /// #4353: inch output has 5 decimals, as the control's inch input permits.
 #[test]
 fn wire_iso_writes_inch_words_at_five_decimals() {
-    let wire: Value = serde_json::from_str(&read("crates/app/tests/edm/wire-iso-fixture.mch"))
-        .expect("fixture json");
-    let arc = Arc {
-        start: (10333, 5000),
-        end: (10000, 5333),
-        centre: (10000, 5000),
-        ccw: true,
-    };
+    let wire: Value = serde_json::from_str(&read("crates/app/tests/edm/wire-iso-fixture.mch")).expect("fixture json");
+    let arc = Arc { start: (10333, 5000), end: (10000, 5333), centre: (10000, 5000), ccw: true };
     let (program, warnings) = post("wire-iso", &wire, &wire_stream(&[arc]), "inch");
     assert!(warnings.is_empty(), "{warnings:?}");
     // 10.333 mm is 0.406811 in, 5.333 mm is 0.209961 in, 0.333 mm is 0.013110 in.
-    assert!(
-        program
-            .lines()
-            .any(|l| l.contains("G3 X0.3937 Y0.20996 I-0.01311 J0.")),
-        "{program}"
-    );
+    assert!(program.lines().any(|l| l.contains("G3 X0.3937 Y0.20996 I-0.01311 J0.")), "{program}");
 }
 
 /// The rule itself (`arcCentreFit`, the prelude): the increments are
@@ -315,28 +268,15 @@ fn arc_centre_fit_reads_the_written_start_and_closes_the_radii() {
 #[test]
 fn a_sub_step_inch_arc_never_writes_a_zero_radius() {
     let mill = json!({"name": "ARC MILL", "spindleMax": 12000, "safeRetractZ": 0});
-    let tiny = [Arc {
-        start: (10000, 5000),
-        end: (10002, 5005),
-        centre: (10001, 5002),
-        ccw: true,
-    }];
+    let tiny = [Arc { start: (10000, 5000), end: (10002, 5005), centre: (10001, 5002), ccw: true }];
     for stem in ["tormach", "linuxcnc"] {
         let (program, warnings) = post(stem, &mill, &mill_stream(&tiny), "inch");
         assert!(warnings.is_empty(), "{stem}: {warnings:?}\n{program}");
         let found = arcs(&program, false);
         assert_eq!(found.len(), 1, "{stem}: one arc block:\n{program}");
         let a = &found[0];
-        assert!(
-            a.r_start > 1e-7 && a.r_end > 1e-7,
-            "{stem}: a zero radius in `{}`",
-            a.line
-        );
-        assert!(
-            (a.r_start - a.r_end).abs() <= 0.0002 + 1e-9,
-            "{stem}: radii apart in `{}`",
-            a.line
-        );
+        assert!(a.r_start > 1e-7 && a.r_end > 1e-7, "{stem}: a zero radius in `{}`", a.line);
+        assert!((a.r_start - a.r_end).abs() <= 0.0002 + 1e-9, "{stem}: radii apart in `{}`", a.line);
     }
 }
 
@@ -346,20 +286,9 @@ fn a_sub_step_inch_arc_never_writes_a_zero_radius() {
 fn an_arc_whose_written_radii_stay_apart_is_refused_by_name() {
     let mill = json!({"name": "ARC MILL", "spindleMax": 12000, "safeRetractZ": 0});
     let lathe = json!({"name": "ARC LATHE", "spindleMax": 4000});
-    let wire: Value = serde_json::from_str(&read("crates/app/tests/edm/wire-iso-fixture.mch"))
-        .expect("fixture json");
-    let flat = [Arc {
-        start: (11000, 5000),
-        end: (10000, 5950),
-        centre: (10000, 5000),
-        ccw: true,
-    }];
-    let turned = [Arc {
-        start: (-7000, 14000),
-        end: (-8000, 14950),
-        centre: (-8000, 14000),
-        ccw: true,
-    }];
+    let wire: Value = serde_json::from_str(&read("crates/app/tests/edm/wire-iso-fixture.mch")).expect("fixture json");
+    let flat = [Arc { start: (11000, 5000), end: (10000, 5950), centre: (10000, 5000), ccw: true }];
+    let turned = [Arc { start: (-7000, 14000), end: (-8000, 14950), centre: (-8000, 14000), ccw: true }];
     for (stem, machine, stream, is_lathe) in [
         ("tormach", &mill, mill_stream(&flat), false),
         ("linuxcnc", &mill, mill_stream(&flat), false),
@@ -368,14 +297,9 @@ fn an_arc_whose_written_radii_stay_apart_is_refused_by_name() {
     ] {
         for unit in ["mm", "inch"] {
             let (program, warnings) = post(stem, machine, &stream, unit);
+            assert!(arcs(&program, is_lathe).is_empty(), "{stem} {unit}: an arc block:\n{program}");
             assert!(
-                arcs(&program, is_lathe).is_empty(),
-                "{stem} {unit}: an arc block:\n{program}"
-            );
-            assert!(
-                warnings
-                    .iter()
-                    .any(|w| w.contains("start radius and end radius differ by more than")),
+                warnings.iter().any(|w| w.contains("start radius and end radius differ by more than")),
                 "{stem} {unit}: no refusal by name: {warnings:?}\n{program}"
             );
         }

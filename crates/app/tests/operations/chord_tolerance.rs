@@ -49,30 +49,14 @@ fn ridge_facets() -> Vec<Triangle> {
             let (x0, z0) = poly[0];
             let (xa, za) = poly[i];
             let (xb, zb) = poly[i + 1];
-            tris.push(Triangle::new(
-                p3(x0, y0, z0),
-                p3(xa, y0, za),
-                p3(xb, y0, zb),
-            ));
-            tris.push(Triangle::new(
-                p3(x0, y1, z0),
-                p3(xb, y1, zb),
-                p3(xa, y1, za),
-            ));
+            tris.push(Triangle::new(p3(x0, y0, z0), p3(xa, y0, za), p3(xb, y0, zb)));
+            tris.push(Triangle::new(p3(x0, y1, z0), p3(xb, y1, zb), p3(xa, y1, za)));
         }
         for i in 0..m {
             let (ax, az) = poly[i];
             let (bx, bz) = poly[(i + 1) % m];
-            tris.push(Triangle::new(
-                p3(ax, y0, az),
-                p3(ax, y1, az),
-                p3(bx, y1, bz),
-            ));
-            tris.push(Triangle::new(
-                p3(ax, y0, az),
-                p3(bx, y1, bz),
-                p3(bx, y0, bz),
-            ));
+            tris.push(Triangle::new(p3(ax, y0, az), p3(ax, y1, az), p3(bx, y1, bz)));
+            tris.push(Triangle::new(p3(ax, y0, az), p3(bx, y1, bz), p3(bx, y0, bz)));
         }
     }
     tris
@@ -85,8 +69,7 @@ fn finish(chord_tolerance: Option<f64>, top: f64, bottom: f64, stepover: Option<
         pass_start: Default::default(),
         stepover,
         tolerance: TOL,
-        chord_tolerance,
-        stock_to_leave: 0.0,
+        chord_tolerance, stock_to_leave: 0.0,
         clearance_z: Height::fixed(20.0),
         retract_z: None,
         top_z: Height::fixed(top),
@@ -120,10 +103,7 @@ fn generate_with(
 ) -> camcraft_app::schema::Toolpath {
     let world: World = new_world();
     let mut h = History::default();
-    h.execute(
-        &world,
-        ImportModel::from_mesh("part", Mesh::from_facets(facets)),
-    );
+    h.execute(&world, ImportModel::from_mesh("part", Mesh::from_facets(facets)));
     let at = Location {
         pos,
         ..Default::default()
@@ -135,25 +115,12 @@ fn generate_with(
         .expect("catalog ball")
         .1;
     h.execute(&world, AddTool::new(&world, "BN-0600", tool).expect("tool"));
+    h.execute(&world, CreateSetup::new(&world, None, None).expect("Setup1"));
     h.execute(
         &world,
-        CreateSetup::new(&world, None, None).expect("Setup1"),
+        CreateOperation::new(&world, "FIN", "BN-0600", SrcRef::Entity("part".into()), params).expect("create"),
     );
-    h.execute(
-        &world,
-        CreateOperation::new(
-            &world,
-            "FIN",
-            "BN-0600",
-            SrcRef::Entity("part".into()),
-            params,
-        )
-        .expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "FIN").expect("generate"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "FIN").expect("generate"));
     let e = model::find_by_name(&world, "FIN").expect("op");
     model::toolpath_of(&world, &e).expect("cached path")
 }
@@ -175,7 +142,12 @@ fn generate(chord_tolerance: Option<f64>) -> camcraft_app::schema::Toolpath {
 /// tilted-wedge probe's shape, used here because its clean verdict
 /// shows a coarse chord alone cannot add a post refusal.
 fn wedge_facets() -> Vec<Triangle> {
-    let corners = [(13.0, -12.0), (37.0, -12.0), (37.0, 2.0), (13.0, 2.0)];
+    let corners = [
+        (13.0, -12.0),
+        (37.0, -12.0),
+        (37.0, 2.0),
+        (13.0, 2.0),
+    ];
     let roof = |x: f64, y: f64| 4.0 + 0.125 * (x - 13.0) + 0.0625 * (y + 12.0);
     let bottom = corners.map(|(x, y)| p3(x, y, 0.0));
     let top = corners.map(|(x, y)| p3(x, y, roof(x, y)));
@@ -217,18 +189,11 @@ fn auto_and_a_stated_quarter_emit_the_same_program() {
     // quarter, stated, is the same moves and the same verdicts.
     let auto = generate(None);
     let stated = generate(Some(TOL * 0.25));
-    assert_eq!(
-        auto.path, stated.path,
-        "a stated quarter must not move a single emitted move"
-    );
+    assert_eq!(auto.path, stated.path, "a stated quarter must not move a single emitted move");
     // The ridge fixture carries a pre-existing envelope note (the
     // constant-Z band grazes the ball by ~0.002 mm). What this pins is
     // that stating the derived quarter does not change that verdict.
-    assert_eq!(
-        blocking(&auto),
-        blocking(&stated),
-        "auto: {auto:?} / stated: {stated:?}"
-    );
+    assert_eq!(blocking(&auto), blocking(&stated), "auto: {auto:?} / stated: {stated:?}");
 }
 
 #[test]
@@ -238,21 +203,14 @@ fn a_stated_finer_chord_refits_the_lines_and_the_verdict_holds() {
     // fixture's pre-existing note stays, and no new blocker appears.
     let auto = generate(None);
     let fine = generate(Some(0.002));
-    assert_ne!(
-        auto.path, fine.path,
-        "a stated finer chord must change the moves"
-    );
+    assert_ne!(auto.path, fine.path, "a stated finer chord must change the moves");
     assert!(
         fine.path.moves.len() > auto.path.moves.len(),
         "a finer fit adds points: auto {}, fine {}",
         auto.path.moves.len(),
         fine.path.moves.len()
     );
-    assert_eq!(
-        blocking(&fine),
-        blocking(&auto),
-        "finer chord changed the verdict: fine: {fine:?}"
-    );
+    assert_eq!(blocking(&fine), blocking(&auto), "finer chord changed the verdict: fine: {fine:?}");
 }
 
 #[test]
@@ -262,18 +220,10 @@ fn a_coarse_stated_chord_cannot_bypass_the_envelope_on_the_command_path() {
     // This walks the same create, generate and cached-toolpath path the
     // operation editor uses, so a post refusal from the chord is pinned.
     let auto = generate_wedge(None);
-    assert_eq!(
-        blocking(&auto),
-        0,
-        "the fixture must verify clean: {auto:?}"
-    );
+    assert_eq!(blocking(&auto), 0, "the fixture must verify clean: {auto:?}");
     for coarse in [0.4, 1.0, 10.0] {
         let c = generate_wedge(Some(coarse));
-        assert_eq!(
-            blocking(&c),
-            0,
-            "chord {coarse} added a blocking verdict: {c:?}"
-        );
+        assert_eq!(blocking(&c), 0, "chord {coarse} added a blocking verdict: {c:?}");
         assert_eq!(
             c.path, auto.path,
             "chord {coarse} bypassed the quarter-cusp envelope and moved the program"

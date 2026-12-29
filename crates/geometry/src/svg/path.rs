@@ -15,14 +15,7 @@ pub(super) enum Cmd {
     Cubic(Point2, Point2, Point2),
     Quad(Point2, Point2),
     /// The endpoint form of an elliptical arc; `phi` in degrees.
-    Arc {
-        rx: f64,
-        ry: f64,
-        phi: f64,
-        large: bool,
-        sweep: bool,
-        to: Point2,
-    },
+    Arc { rx: f64, ry: f64, phi: f64, large: bool, sweep: bool, to: Point2 },
     Close,
 }
 
@@ -43,9 +36,7 @@ fn bad(at: usize, why: &str) -> SvgError {
 fn num(n: &mut Nums<'_>, op: u8, what: &str) -> Result<f64, SvgError> {
     n.sep();
     let at = n.at;
-    let v = n
-        .number()
-        .ok_or_else(|| bad(at, &format!("{what} is missing after '{}'", op as char)))?;
+    let v = n.number().ok_or_else(|| bad(at, &format!("{what} is missing after '{}'", op as char)))?;
     finite(v, "a path value")
 }
 
@@ -86,9 +77,7 @@ pub(super) fn parse(d: &str, max_cmds: usize) -> Result<Vec<Cmd>, SvgError> {
             return Err(bad(nums.at, "path data must start with a moveto (M or m)"));
         }
         if out.len() >= max_cmds {
-            return Err(invalid(format!(
-                "path has more than {max_cmds} commands: larger than the import budget"
-            )));
+            return Err(invalid(format!("path has more than {max_cmds} commands: larger than the import budget")));
         }
         let rel = op.is_ascii_lowercase();
         let base = if rel { cur } else { Point2::default() };
@@ -102,19 +91,11 @@ pub(super) fn parse(d: &str, max_cmds: usize) -> Result<Vec<Cmd>, SvgError> {
             b'L' => (Cmd::Line(pt(n, op, base)?), None, None),
             b'H' => {
                 let x = num(n, op, "x")?;
-                (
-                    Cmd::Line(Point2::new(if rel { cur.x + x } else { x }, cur.y)),
-                    None,
-                    None,
-                )
+                (Cmd::Line(Point2::new(if rel { cur.x + x } else { x }, cur.y)), None, None)
             }
             b'V' => {
                 let y = num(n, op, "y")?;
-                (
-                    Cmd::Line(Point2::new(cur.x, if rel { cur.y + y } else { y })),
-                    None,
-                    None,
-                )
+                (Cmd::Line(Point2::new(cur.x, if rel { cur.y + y } else { y })), None, None)
             }
             b'C' => {
                 let (c1, c2, p) = (pt(n, op, base)?, pt(n, op, base)?, pt(n, op, base)?);
@@ -140,42 +121,18 @@ pub(super) fn parse(d: &str, max_cmds: usize) -> Result<Vec<Cmd>, SvgError> {
                 let phi = num(n, op, "the x-axis rotation")?;
                 n.sep();
                 let at = n.at;
-                let large = n
-                    .flag()
-                    .ok_or_else(|| bad(at, "the large-arc flag must be 0 or 1"))?;
+                let large = n.flag().ok_or_else(|| bad(at, "the large-arc flag must be 0 or 1"))?;
                 n.sep();
                 let at = n.at;
-                let sweep = n
-                    .flag()
-                    .ok_or_else(|| bad(at, "the sweep flag must be 0 or 1"))?;
+                let sweep = n.flag().ok_or_else(|| bad(at, "the sweep flag must be 0 or 1"))?;
                 let to = pt(n, op, base)?;
-                (
-                    Cmd::Arc {
-                        rx,
-                        ry,
-                        phi,
-                        large,
-                        sweep,
-                        to,
-                    },
-                    None,
-                    None,
-                )
+                (Cmd::Arc { rx, ry, phi, large, sweep, to }, None, None)
             }
             b'Z' => (Cmd::Close, None, None),
-            _ => {
-                return Err(bad(
-                    n.at.saturating_sub(1),
-                    &format!("'{}' is not a path command", op as char),
-                ));
-            }
+            _ => return Err(bad(n.at.saturating_sub(1), &format!("'{}' is not a path command", op as char))),
         };
         cur = match next {
-            Cmd::Move(p)
-            | Cmd::Line(p)
-            | Cmd::Cubic(_, _, p)
-            | Cmd::Quad(_, p)
-            | Cmd::Arc { to: p, .. } => p,
+            Cmd::Move(p) | Cmd::Line(p) | Cmd::Cubic(_, _, p) | Cmd::Quad(_, p) | Cmd::Arc { to: p, .. } => p,
             Cmd::Close => start,
         };
         last_cubic = keep_cubic;

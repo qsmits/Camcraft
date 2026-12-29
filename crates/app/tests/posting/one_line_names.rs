@@ -18,11 +18,9 @@ const BAD: &str = "EM-0400-2FL\nFeed X 9000 Y 8000 Z -50000";
 /// each post reaches the name.
 fn document_with_a_line_break_name() -> World {
     let (world, mut history) = two_faces(["Face1", "Face2"]);
-    let tool = model::find_by_name(&world, "EM-0400-2FL")
-        .expect("the tool EM-0400-2FL is in the document");
+    let tool = model::find_by_name(&world, "EM-0400-2FL").expect("the tool EM-0400-2FL is in the document");
     tool.entity_view(&world).set(Name(BAD.to_string()));
-    let face =
-        model::find_by_name(&world, "Face1").expect("the operation Face1 is in the document");
+    let face = model::find_by_name(&world, "Face1").expect("the operation Face1 is in the document");
     let mut op = model::operation_of(&world, &face).expect("Face1 is an operation");
     op.tool = BAD.to_string();
     face.entity_view(&world).set(op);
@@ -40,39 +38,21 @@ fn tmp_nc(tag: &str) -> std::path::PathBuf {
 
 /// The refusal names the control character and the TOOL record.
 fn assert_refusal(why: &str) {
-    assert!(
-        why.contains("control character"),
-        "the refusal names a control character: {why}"
-    );
-    assert!(
-        why.contains("the TOOL"),
-        "the refusal names the TOOL record: {why}"
-    );
+    assert!(why.contains("control character"), "the refusal names a control character: {why}");
+    assert!(why.contains("the TOOL"), "the refusal names the TOOL record: {why}");
 }
 
 #[test]
 fn the_document_preview_refuses_a_stored_tool_name_with_a_line_break() {
     let world = document_with_a_line_break_name();
     let (_, cps) = posting::script_source(&world).expect("the built-in always resolves");
-    let req = PreviewRequest {
-        cps: &cps,
-        path: None,
-        sample: None,
-        machine: None,
-        options: None,
-    };
+    let req = PreviewRequest { cps: &cps, path: None, sample: None, machine: None, options: None };
     // The refusal is an `Err` or the first error of a preview with no program.
     let why = match camcraft_app::post_preview::preview(&world, req) {
         Err(why) => why,
         Ok(p) => {
-            assert!(
-                p.program.is_none(),
-                "a refused preview gives no program: {p:?}"
-            );
-            p.errors
-                .first()
-                .map(|e| e.message.clone())
-                .unwrap_or_default()
+            assert!(p.program.is_none(), "a refused preview gives no program: {p:?}");
+            p.errors.first().map(|e| e.message.clone()).unwrap_or_default()
         }
     };
     assert_refusal(&why);
@@ -84,15 +64,8 @@ fn the_document_preview_refuses_a_stored_tool_name_with_a_line_break() {
 fn a_stored_line_break_is_a_refusal_of_the_document_and_not_a_script_error() {
     let world = document_with_a_line_break_name();
     let (_, cps) = posting::script_source(&world).expect("the built-in always resolves");
-    let req = PreviewRequest {
-        cps: &cps,
-        path: None,
-        sample: None,
-        machine: None,
-        options: None,
-    };
-    let why = camcraft_app::post_preview::preview(&world, req)
-        .expect_err("the document is refused before the script runs");
+    let req = PreviewRequest { cps: &cps, path: None, sample: None, machine: None, options: None };
+    let why = camcraft_app::post_preview::preview(&world, req).expect_err("the document is refused before the script runs");
     assert_refusal(&why);
 }
 
@@ -101,8 +74,7 @@ fn the_single_file_post_refuses_a_stored_tool_name_with_a_line_break() {
     let world = document_with_a_line_break_name();
     let (_, cps) = posting::script_source(&world).expect("the built-in always resolves");
     let out = tmp_nc("single");
-    let why = posting::post_script(&world, &out, &cps)
-        .expect_err("a stored tool name with a line break never posts");
+    let why = posting::post_script(&world, &out, &cps).expect_err("a stored tool name with a line break never posts");
     assert_refusal(&why);
     assert!(!out.exists(), "no file is written at {}", out.display());
 }
@@ -128,9 +100,5 @@ fn the_per_operation_post_refuses_a_stored_tool_name_with_a_line_break() {
     assert_refusal(&why);
     let written = listing(&dir);
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(
-        written.is_empty(),
-        "no file is written in {}: {written:?}",
-        dir.display()
-    );
+    assert!(written.is_empty(), "no file is written in {}: {written:?}", dir.display());
 }

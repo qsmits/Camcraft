@@ -1,9 +1,7 @@
 //! Review pins for saved spindle mode, cached generation and edits (#3406).
 //! Gate map (M4.4): covers app::project, app::operation::stamp, app::commands.
 use super::*;
-use camcraft_app::commands::{
-    DeleteEntity, DeleteTool, RenameTool, SetOperationSetup, SetSetupMachine,
-};
+use camcraft_app::commands::{DeleteEntity, DeleteTool, RenameTool, SetOperationSetup, SetSetupMachine};
 
 fn saved_mode(tag: &str, axial_drill: bool) -> serde_json::Value {
     let (world, mut h) = mill_bar();
@@ -167,15 +165,8 @@ fn spindle_setup_and_mill_face() -> (World, History) {
         CreateSetup::new(&world, Some("Setup2"), None).expect("ordinary mill setup"),
     );
     let tool_name = "EM-0400-2FL";
-    let tool = catalog()
-        .into_iter()
-        .find(|(name, _)| *name == tool_name)
-        .expect("end mill")
-        .1;
-    h.execute(
-        &world,
-        AddTool::new(&world, tool_name, tool).expect("add end mill"),
-    );
+    let tool = catalog().into_iter().find(|(name, _)| *name == tool_name).expect("end mill").1;
+    h.execute(&world, AddTool::new(&world, tool_name, tool).expect("add end mill"));
     let params = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
@@ -192,10 +183,7 @@ fn spindle_setup_and_mill_face() -> (World, History) {
         climb: true,
         picks: Default::default(),
     };
-    h.execute(
-        &world,
-        create(&world, "P1", tool_name, params).expect("mill face"),
-    );
+    h.execute(&world, create(&world, "P1", tool_name, params).expect("mill face"));
     (world, h)
 }
 
@@ -207,20 +195,14 @@ fn moving_milling_into_a_spindle_setup_is_refused_by_name() {
             .err()
             .expect("milling cannot move into the spindle setup")
             .to_string();
-        assert!(
-            why.contains("milling work") && why.contains("setup 'Setup1'"),
-            "{why}"
-        );
+        assert!(why.contains("milling work") && why.contains("setup 'Setup1'"), "{why}");
     }
 }
 
 #[test]
 fn posting_family_refuses_milling_in_a_spindle_setup_by_name() {
     let (world, mut h) = spindle_setup_and_mill_face();
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "P1").expect("generate mill face"),
-    );
+    h.execute(&world, GenerateOperation::new(&world, "P1").expect("generate mill face"));
     let entity = model::find_by_name(&world, "P1").expect("face operation");
     let mut op = model::operation_of(&world, &entity).expect("face definition");
     // Seed a fresh cache under an invalid setup so the stream gate reaches the family check.
@@ -230,9 +212,7 @@ fn posting_family_refuses_milling_in_a_spindle_setup_by_name() {
 
     let why = posting::op_streams(&world).expect_err("the stream must refuse the milling family");
     assert!(
-        why.starts_with("P1:")
-            && why.contains("milling work")
-            && why.contains("setup 'Setup1'")
+        why.starts_with("P1:") && why.contains("milling work") && why.contains("setup 'Setup1'")
             && why.contains("part-in-spindle mode"),
         "{why}"
     );
@@ -316,8 +296,8 @@ fn assert_lathe_mount_refused(why: camcraft_app::commands::CommandError) {
 fn spindle_setup_refuses_a_lathe_override() {
     let (world, _h) = spindle_setup();
     let next = Some(("lathe.mch".into(), Some(lathe())));
-    let why =
-        SetSetupMachine::new(&world, "Setup1", next).expect_err("lathe override must be refused");
+    let why = SetSetupMachine::new(&world, "Setup1", next)
+        .expect_err("lathe override must be refused");
     assert_lathe_mount_refused(why);
     reopen(&world);
 }
@@ -348,10 +328,7 @@ fn document_refuses_a_lathe_if_an_inactive_spindle_setup_follows_it() {
         &world,
         CreateSetup::new(&world, Some("OtherSetup"), None).expect("second setup"),
     );
-    assert_eq!(
-        camcraft_app::setup::active(&world).as_deref(),
-        Some("OtherSetup")
-    );
+    assert_eq!(camcraft_app::setup::active(&world).as_deref(), Some("OtherSetup"));
     let why = LoadMachine::new(&world, "lathe.mch".into(), Some(lathe()))
         .expect_err("all document followers must be checked");
     assert_lathe_mount_refused(why);
@@ -366,25 +343,16 @@ fn renaming_a_station_tool_moves_the_station_and_the_file_reopens() {
         mode.stations.into_iter().map(|s| s.tool).collect()
     };
     let (world, mut h) = with_drill_station();
-    h.execute(
-        &world,
-        RenameTool::new(&world, DRILL, NEW).expect("rename the station's tool"),
-    );
+    h.execute(&world, RenameTool::new(&world, DRILL, NEW).expect("rename the station's tool"));
     assert_eq!(station_tools(&world), [NEW], "the station follows its tool");
 
     // Save and load: the loader refuses a station that names no tool.
     let back = reopen(&world);
     assert_eq!(station_tools(&back), [NEW]);
-    assert!(
-        model::find_by_name(&back, NEW).is_some() && model::find_by_name(&back, DRILL).is_none()
-    );
+    assert!(model::find_by_name(&back, NEW).is_some() && model::find_by_name(&back, DRILL).is_none());
 
     assert!(h.undo(&world), "one undo step");
-    assert_eq!(
-        station_tools(&world),
-        [DRILL],
-        "undo restores the station's tool name"
-    );
+    assert_eq!(station_tools(&world), [DRILL], "undo restores the station's tool name");
     assert_eq!(station_tools(&reopen(&world)), [DRILL]);
     assert!(h.redo(&world), "one redo step");
     assert_eq!(station_tools(&reopen(&world)), [NEW]);

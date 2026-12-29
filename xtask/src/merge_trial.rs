@@ -16,17 +16,12 @@ mod tests;
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 fn output(command: &mut Command) -> Result<Output, String> {
-    command
-        .output()
-        .map_err(|e| format!("merge trial: {command:?}: {e}"))
+    command.output().map_err(|e| format!("merge trial: {command:?}: {e}"))
 }
 fn successful(command: &mut Command) -> Result<String, String> {
     let out = output(command)?;
     if !out.status.success() {
-        return Err(format!(
-            "merge trial: {command:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
+        return Err(format!("merge trial: {command:?}: {}", String::from_utf8_lossy(&out.stderr)));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -48,11 +43,7 @@ impl Worktree {
         ));
         // Reserve the name atomically. Never reuse or remove an existing worktree.
         fs::create_dir(&path).map_err(|e| format!("reserve {}: {e}", path.display()))?;
-        let mut tree = Self {
-            root,
-            path,
-            active: true,
-        };
+        let mut tree = Self { root, path, active: true };
         if let Err(e) = successful(
             Command::new("git")
                 .arg("-C")
@@ -107,19 +98,12 @@ fn packages(root: &Path, metadata: &str, paths: &[String]) -> Result<Vec<String>
         .ok_or("trial metadata has no workspace_members")?
         .items();
     let mut packages = Vec::new();
-    for p in meta
-        .get("packages")
-        .ok_or("trial metadata has no packages")?
-        .items()
-    {
+    for p in meta.get("packages").ok_or("trial metadata has no packages")?.items() {
         if !members.iter().any(|m| m.str() == p.text("id")) {
             continue;
         }
         let name = p.text("name").ok_or("trial package has no name")?;
-        let manifest = Path::new(
-            p.text("manifest_path")
-                .ok_or("trial package has no manifest")?,
-        );
+        let manifest = Path::new(p.text("manifest_path").ok_or("trial package has no manifest")?);
         let dir = manifest
             .parent()
             .ok_or("trial manifest has no parent")?
@@ -136,10 +120,7 @@ fn packages(root: &Path, metadata: &str, paths: &[String]) -> Result<Vec<String>
             .max_by_key(|(_, dir)| dir.components().count())
         {
             selected.insert(name.clone());
-        } else if !path.extension().is_some_and(|e| e == "md")
-            && !path.starts_with("docs")
-            && !path.starts_with(".claude")
-        {
+        } else if !path.extension().is_some_and(|e| e == "md") && !path.starts_with("docs") && !path.starts_with(".claude") {
             // Workspace manifests, lock/toolchain/config files and shared assets can affect every member.
             selected.extend(packages.iter().map(|(name, _)| name.clone()));
         }
@@ -151,11 +132,7 @@ fn spans(message: &Json, root: &Path, paths: &mut BTreeSet<String>) {
     for span in message.get("spans").map(Json::items).unwrap_or(&[]) {
         if let Some(file) = span.text("file_name") {
             let file = Path::new(file);
-            let rel = file
-                .strip_prefix(root)
-                .unwrap_or(file)
-                .to_string_lossy()
-                .replace('\\', "/");
+            let rel = file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/");
             paths.insert(rel);
         }
     }
@@ -168,10 +145,7 @@ fn diagnostics(root: &Path, stdout: &str, prs: &[Pr]) -> Errors {
     let mut errors = Errors::new();
     for line in stdout.lines() {
         let Some(m) = json::parse(line) else { continue };
-        let Some(message) = m
-            .get("message")
-            .filter(|_| m.text("reason") == Some("compiler-message"))
-        else {
+        let Some(message) = m.get("message").filter(|_| m.text("reason") == Some("compiler-message")) else {
             continue;
         };
         if message.text("level") != Some("error") {
@@ -182,16 +156,9 @@ fn diagnostics(root: &Path, stdout: &str, prs: &[Pr]) -> Errors {
         }
         let mut paths = BTreeSet::new();
         spans(message, root, &mut paths);
-        let owners: Vec<_> = prs
-            .iter()
-            .filter(|p| p.paths.iter().any(|f| paths.contains(f)))
-            .collect();
+        let owners: Vec<_> = prs.iter().filter(|p| p.paths.iter().any(|f| paths.contains(f))).collect();
         // Do not guess a single culprit for errors in dependencies, macros or generated files.
-        let owners = if owners.is_empty() {
-            prs.iter().collect()
-        } else {
-            owners
-        };
+        let owners = if owners.is_empty() { prs.iter().collect() } else { owners };
         let files = paths.into_iter().collect::<Vec<_>>().join(", ");
         eprintln!(
             "trial error: {} [{files}]\n{}",
@@ -208,16 +175,12 @@ fn diagnostics(root: &Path, stdout: &str, prs: &[Pr]) -> Errors {
 fn check(root: &Path, commit: &str, prs: &[Pr]) -> Result<Errors, String> {
     let mut tree = Worktree::new(root, commit)?;
     let result = (|| {
-        let metadata = successful(Command::new("cargo").current_dir(&tree.path).args([
-            "metadata",
-            "--no-deps",
-            "--format-version",
-            "1",
-        ]))?;
-        let paths = prs
-            .iter()
-            .flat_map(|p| p.paths.iter().cloned())
-            .collect::<Vec<_>>();
+        let metadata = successful(
+            Command::new("cargo")
+                .current_dir(&tree.path)
+                .args(["metadata", "--no-deps", "--format-version", "1"]),
+        )?;
+        let paths = prs.iter().flat_map(|p| p.paths.iter().cloned()).collect::<Vec<_>>();
         let selected = packages(&tree.path, metadata.trim(), &paths)?;
         let mut errors = Errors::new();
         // Check packages separately: do not unify unrelated features in a combined workspace build.
@@ -226,14 +189,7 @@ fn check(root: &Path, commit: &str, prs: &[Pr]) -> Result<Errors, String> {
             let out = output(
                 Command::new("cargo")
                     .current_dir(&tree.path)
-                    .args([
-                        "check",
-                        "--tests",
-                        "-p",
-                        &package,
-                        "--message-format=json",
-                        "--target-dir",
-                    ])
+                    .args(["check", "--tests", "-p", &package, "--message-format=json", "--target-dir"])
                     .arg(root.join("target"))
                     .env("CARGO_INCREMENTAL", "0"),
             )?;
@@ -241,9 +197,7 @@ fn check(root: &Path, commit: &str, prs: &[Pr]) -> Result<Errors, String> {
             let found = diagnostics(&tree.path, &String::from_utf8_lossy(&out.stdout), prs);
             if !out.status.success() {
                 if found.is_empty() {
-                    eprintln!(
-                        "trial: check failed without an owned compiler diagnostic; exclude the whole wave"
-                    );
+                    eprintln!("trial: check failed without an owned compiler diagnostic; exclude the whole wave");
                     for p in prs {
                         errors
                             .entry(p.number)
@@ -264,11 +218,7 @@ fn check(root: &Path, commit: &str, prs: &[Pr]) -> Result<Errors, String> {
 }
 
 /// Replan and recheck the survivors. A failed check never becomes a proposed merge, including stacked children.
-pub fn validate(
-    root: &Path,
-    facts: &Facts,
-    mut plan_tree: impl FnMut(&Facts) -> Result<(Plan, String), String>,
-) -> Result<Plan, String> {
+pub fn validate(root: &Path, facts: &Facts, mut plan_tree: impl FnMut(&Facts) -> Result<(Plan, String), String>) -> Result<Plan, String> {
     let mut remaining = facts.clone();
     let mut excluded = Errors::new();
     loop {
@@ -279,11 +229,7 @@ pub fn validate(
             .filter(|p| plan.wave1.contains(&p.number))
             .cloned()
             .collect::<Vec<_>>();
-        let errors = if prs.is_empty() {
-            Errors::new()
-        } else {
-            check(root, &tree, &prs)?
-        };
+        let errors = if prs.is_empty() { Errors::new() } else { check(root, &tree, &prs)? };
         if errors.is_empty() {
             plan.checked = true;
             for files in excluded.values_mut() {

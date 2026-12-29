@@ -105,10 +105,7 @@ mod tests {
         let one = s.serial();
         assert!(one > at, "an assignment is a write");
         *s = String::from("saved");
-        assert!(
-            s.serial() > one,
-            "the same words written again are a new write"
-        );
+        assert!(s.serial() > one, "the same words written again are a new write");
         let two = s.serial();
         s.push_str(" twice");
         assert!(s.serial() > two, "an edit in place is a write");

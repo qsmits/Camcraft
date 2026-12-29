@@ -115,11 +115,7 @@ pub(crate) fn rings_px(state: &State) -> Vec<(usize, Vec<[f32; 2]>)> {
             let pts: Vec<[f32; 2]> = (0..=RING_SEGS)
                 .filter_map(|k| {
                     let phi = std::f64::consts::TAU * k as f64 / RING_SEGS as f64;
-                    let p = add(
-                        add(r.center, e1, r.radius * phi.cos()),
-                        e2,
-                        r.radius * phi.sin(),
-                    );
+                    let p = add(add(r.center, e1, r.radius * phi.cos()), e2, r.radius * phi.sin());
                     project_uv(&mvp, p).map(|uv| to_px(state, uv))
                 })
                 .collect();
@@ -132,11 +128,7 @@ pub(crate) fn rings_px(state: &State) -> Vec<(usize, Vec<[f32; 2]>)> {
 fn seg_dist(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 1e-12 {
-        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 1e-12 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     (p[0] - a[0] - t * dx).hypot(p[1] - a[1] - t * dy)
 }
 
@@ -151,13 +143,7 @@ fn ring_hit(rings: &[(usize, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<(usize, f64
                 .enumerate()
                 .map(|(k, w)| (k, seg_dist(p, w[0], w[1])))
                 .min_by(|a, b| a.1.total_cmp(&b.1))?;
-            (d <= RING_HIT_PX).then(|| {
-                (
-                    *axis,
-                    std::f64::consts::TAU * (k as f64 + 0.5) / RING_SEGS as f64,
-                    d,
-                )
-            })
+            (d <= RING_HIT_PX).then(|| (*axis, std::f64::consts::TAU * (k as f64 + 0.5) / RING_SEGS as f64, d))
         })
         .min_by(|a, b| a.2.total_cmp(&b.2))
         .map(|(axis, phi, _)| (axis, phi))
@@ -179,13 +165,7 @@ pub(crate) fn ring_in(rings: &[(usize, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<u
 /// drag then holds its last value) when the ray runs within 3 degrees of
 /// the plane, or when the hit lies within `min_r` mm of the pivot, where a
 /// px of cursor swings the angle far.
-pub(crate) fn plane_angle(
-    state: &State,
-    p: [f32; 2],
-    center: [f64; 3],
-    axis: usize,
-    min_r: f64,
-) -> Option<f64> {
+pub(crate) fn plane_angle(state: &State, p: [f32; 2], center: [f64; 3], axis: usize, min_r: f64) -> Option<f64> {
     let u = *AXES.get(axis)?;
     let (e1, e2) = plane(axis)?;
     let (o, d) = ray_at(state, p)?;
@@ -216,27 +196,16 @@ pub(crate) fn hold_radius(state: &State, center: [f64; 3]) -> Option<f64> {
 
 /// A ring seen within three degrees of its plane cannot give a stable turn.
 pub(crate) fn ring_enabled(state: &State, center: [f64; 3], axis: usize) -> bool {
-    let Some(normal) = AXES.get(axis) else {
-        return false;
-    };
-    let Some(aspect) = aspect(state) else {
-        return false;
-    };
-    let Some(uv) = project_uv(&state.cam.mvp(aspect), center) else {
-        return false;
-    };
-    let Some((_, direction)) = ray_at(state, to_px(state, uv)) else {
-        return false;
-    };
+    let Some(normal) = AXES.get(axis) else { return false };
+    let Some(aspect) = aspect(state) else { return false };
+    let Some(uv) = project_uv(&state.cam.mvp(aspect), center) else { return false };
+    let Some((_, direction)) = ray_at(state, to_px(state, uv)) else { return false };
     let (dn, dd) = (dot(direction, *normal), dot(direction, direction));
     dd > 1e-24 && dn * dn >= move_drag::END_ON_SIN2 * dd
 }
 
 pub(crate) fn edge_on_hint(axis: usize) -> String {
-    format!(
-        "Orbit the view to turn about {}",
-        ["X", "Y", "Z"].get(axis).copied().unwrap_or("the axis")
-    )
+    format!("Orbit the view to turn about {}", ["X", "Y", "Z"].get(axis).copied().unwrap_or("the axis"))
 }
 
 /// Snap `raw_rad` to the nearest multiple of `step_deg` degrees.
@@ -245,17 +214,14 @@ pub(crate) fn snap_angle_rad(raw_rad: f64, step_deg: f64) -> f64 {
     if !raw_rad.is_finite() || !step_deg.is_finite() || step_deg <= 0.0 {
         return raw_rad;
     }
-    let out = crate::egui_app::viewport_bar::controls::snap_step(raw_rad.to_degrees(), step_deg)
-        .to_radians();
+    let out = crate::egui_app::viewport_bar::controls::snap_step(raw_rad.to_degrees(), step_deg).to_radians();
     if out.is_finite() { out } else { raw_rad }
 }
 
 /// A left press at `p`: a ring under it starts a turn and the press is
 /// taken (true) - the ring wins over orbit and pick. Elsewhere: false.
 pub(crate) fn press(state: &mut State, p: [f32; 2]) -> bool {
-    let Some((axis, ring_phi)) = ring_hit(&rings_px(state), p) else {
-        return false;
-    };
+    let Some((axis, ring_phi)) = ring_hit(&rings_px(state), p) else { return false };
     let Some(r) = rings(state) else { return false };
     if !ring_enabled(state, r.center, axis) {
         *state.status = edge_on_hint(axis);
@@ -288,22 +254,13 @@ pub(crate) fn motion(state: &mut State, p: [f32; 2]) {
 /// so a drag round past half a turn keeps counting, snapped to
 /// `state.handle_bar.rotate_snap_deg` when `snap` is true.
 pub(crate) fn motion_snapped(state: &mut State, p: [f32; 2], snap: bool) {
-    let Some(d) = state.body_turn.clone() else {
-        return;
-    };
-    let Some(min_r) = hold_radius(state, d.center) else {
-        return;
-    };
+    let Some(d) = state.body_turn.clone() else { return };
+    let Some(min_r) = hold_radius(state, d.center) else { return };
     if let Some(a) = plane_angle(state, p, d.center, d.axis, min_r) {
-        let step = (a - d.last + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU)
-            - std::f64::consts::PI;
+        let step = (a - d.last + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
         let raw = d.raw_angle + step;
         if step.is_finite() && raw.is_finite() {
-            let angle = if snap {
-                snap_angle_rad(raw, state.handle_bar.rotate_snap_deg)
-            } else {
-                raw
-            };
+            let angle = if snap { snap_angle_rad(raw, state.handle_bar.rotate_snap_deg) } else { raw };
             if angle.is_finite()
                 && let Some(live) = state.body_turn.as_mut()
             {
@@ -318,14 +275,8 @@ pub(crate) fn motion_snapped(state: &mut State, p: [f32; 2], snap: bool) {
 
 /// Re-evaluate snapping on a held turn when Shift changes without motion.
 pub(crate) fn resnap(state: &mut State, snap: bool) {
-    let Some(d) = state.body_turn.clone() else {
-        return;
-    };
-    let next = if snap {
-        snap_angle_rad(d.raw_angle, state.handle_bar.rotate_snap_deg)
-    } else {
-        d.raw_angle
-    };
+    let Some(d) = state.body_turn.clone() else { return };
+    let next = if snap { snap_angle_rad(d.raw_angle, state.handle_bar.rotate_snap_deg) } else { d.raw_angle };
     if next != d.angle
         && next.is_finite()
         && let Some(live) = state.body_turn.as_mut()
@@ -337,21 +288,17 @@ pub(crate) fn resnap(state: &mut State, snap: bool) {
 
 /// The release: one `TurnModelBy` for a real turn, nothing for none.
 pub(crate) fn release(state: &mut State) {
-    let Some(d) = state.body_turn.take() else {
-        return;
-    };
+    let Some(d) = state.body_turn.take() else { return };
     if d.angle.is_finite() && d.angle.abs() > MIN_TURN_RAD {
         crate::egui_app::viewport_bar::controls::sync_turn_drag(state, d.axis, d.angle);
         match d.group {
-            Some(group) => {
-                state
-                    .pending
-                    .push_back(CommandKind::ModelGroup(ModelGroupAction::TurnBy {
-                        group,
-                        axis: d.axis,
-                        angle_rad: d.angle,
-                    }))
-            }
+            Some(group) => state.pending.push_back(CommandKind::ModelGroup(
+                ModelGroupAction::TurnBy {
+                    group,
+                    axis: d.axis,
+                    angle_rad: d.angle,
+                },
+            )),
             None => state.pending.push_back(CommandKind::TurnModelBy {
                 name: d.name,
                 axis: d.axis,
@@ -376,10 +323,7 @@ pub(crate) fn cancel(state: &mut State) -> bool {
 fn turn_about(center: [f64; 3], rot: [f64; 4]) -> Location {
     let c = Point3::new(center[0], center[1], center[2]);
     let rc = quat_rotate_point(rot, c);
-    Location {
-        pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z),
-        rot,
-    }
+    Location { pos: Point3::new(c.x - rc.x, c.y - rc.y, c.z - rc.z), rot }
 }
 
 /// The preview turn for `name` while it is being turned (shown frame):
@@ -390,9 +334,9 @@ pub(crate) fn preview_turn(state: &State, name: &str) -> Option<Location> {
         .body_turn
         .as_ref()
         .filter(|drag| {
-            drag.group.as_ref().map_or(drag.name == name, |group| {
-                group.members().iter().any(|member| member == name)
-            })
+            drag.group
+                .as_ref()
+                .map_or(drag.name == name, |group| group.members().iter().any(|member| member == name))
         })
         .map(|drag| turn_about(drag.center, quat_from_axis_angle(drag.axis, drag.angle)))
 }
@@ -401,11 +345,7 @@ pub(crate) fn preview_turn(state: &State, name: &str) -> Option<Location> {
 #[must_use]
 pub(crate) fn readout(state: &State) -> Option<String> {
     let d = state.body_turn.as_ref()?;
-    Some(format!(
-        "Turn about {}: {}",
-        ["X", "Y", "Z"].get(d.axis)?,
-        shown_angle(d.angle)
-    ))
+    Some(format!("Turn about {}: {}", ["X", "Y", "Z"].get(d.axis)?, shown_angle(d.angle)))
 }
 
 /// A signed angle in degrees, one decimal: "+30.0°".
@@ -429,20 +369,12 @@ pub(crate) fn document_target(
     angle: f64,
 ) -> Result<Location, camcraft_app::commands::CommandError> {
     let rot = camcraft_app::commands::about_axis(axis, angle)?;
-    let centre_why =
-        || camcraft_app::commands::CommandError::Needs("select one shown part to turn".into());
+    let centre_why = || camcraft_app::commands::CommandError::Needs("select one shown part to turn".into());
     let center = move_drag::shown_center(state, entity).ok_or_else(centre_why)?;
     let shown = setup_align::view_pose(&state.world, entity).ok_or_else(centre_why)?;
     let next = setup_align::compose(turn_about(center, rot), shown);
-    Ok(
-        match setup_align::alignment(
-            &state.world,
-            camcraft_app::setup::active(&state.world).as_deref(),
-        ) {
-            Some(a) if setup_align::is_part(&state.world, entity) => {
-                setup_align::compose(setup_align::inverse(a), next)
-            }
-            _ => next,
-        },
-    )
+    Ok(match setup_align::alignment(&state.world, camcraft_app::setup::active(&state.world).as_deref()) {
+        Some(a) if setup_align::is_part(&state.world, entity) => setup_align::compose(setup_align::inverse(a), next),
+        _ => next,
+    })
 }

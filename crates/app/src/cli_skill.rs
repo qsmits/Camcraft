@@ -70,16 +70,10 @@ impl Target {
     pub fn file(self) -> PathBuf {
         match self {
             Self::Folder => PathBuf::from("SKILL.md"),
-            Self::Claude => [".claude", "skills", SKILL_NAME, "SKILL.md"]
-                .iter()
-                .collect(),
-            Self::Copilot => [
-                ".github",
-                "instructions",
-                &format!("{SKILL_NAME}.instructions.md"),
-            ]
-            .iter()
-            .collect(),
+            Self::Claude => [".claude", "skills", SKILL_NAME, "SKILL.md"].iter().collect(),
+            Self::Copilot => {
+                [".github", "instructions", &format!("{SKILL_NAME}.instructions.md")].iter().collect()
+            }
         }
     }
 
@@ -105,9 +99,7 @@ pub fn skill_text() -> String {
     s.push_str(crate::cli::TOP_USAGE);
     s.push_str("```\n");
     for (name, usage) in crate::cli::HELP_LANES {
-        s.push_str(&format!(
-            "\n### camcraft-cli {name} --help\n\n```text\n{usage}```\n"
-        ));
+        s.push_str(&format!("\n### camcraft-cli {name} --help\n\n```text\n{usage}```\n"));
     }
     s
 }
@@ -125,11 +117,7 @@ pub fn run(args: &[String]) -> i32 {
     let (target, rest) = match args {
         [t, verb, rest @ ..] if verb == "install" => match Target::parse(t) {
             Some(target) => (target, rest),
-            None => {
-                return usage(&format!(
-                    "unknown target {t:?}; use folder, claude or copilot"
-                ));
-            }
+            None => return usage(&format!("unknown target {t:?}; use folder, claude or copilot")),
         },
         _ => return usage("use --skill <folder|claude|copilot> install"),
     };
@@ -166,10 +154,7 @@ pub fn run(args: &[String]) -> i32 {
     };
     match install(target, &base, force) {
         Ok(path) => {
-            println!(
-                "camcraft-cli: wrote the {SKILL_NAME} skill to {}",
-                path.display()
-            );
+            println!("camcraft-cli: wrote the {SKILL_NAME} skill to {}", path.display());
             0
         }
         Err(e) => {
@@ -201,10 +186,7 @@ pub fn install(target: Target, base: &Path, force: bool) -> Result<PathBuf, Stri
     for entry in entries.into_iter().rev() {
         match std::fs::symlink_metadata(entry) {
             Ok(metadata) if metadata.is_symlink() => {
-                return Err(format!(
-                    "{} is a symbolic link; nothing was written",
-                    entry.display()
-                ));
+                return Err(format!("{} is a symbolic link; nothing was written", entry.display()));
             }
             Ok(_) if entry == path && !force => {
                 return Err(format!(
@@ -224,11 +206,9 @@ pub fn install(target: Target, base: &Path, force: bool) -> Result<PathBuf, Stri
         }
     }
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("cannot make {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent).map_err(|e| format!("cannot make {}: {e}", parent.display()))?;
     }
-    std::fs::write(&path, target.content())
-        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    std::fs::write(&path, target.content()).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok(path)
 }
 

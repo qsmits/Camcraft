@@ -24,11 +24,7 @@ pub(super) fn render_cut_time(world: &World, ctx: Option<&str>, out: &mut String
         "#", "NAME", "TOOL", "FEED mm", "CUT min", "RAPID min", "SHARE%"
     ));
     for (i, op) in p.ops.iter().enumerate() {
-        let tool = if op.tool.is_empty() {
-            "-"
-        } else {
-            op.tool.as_str()
-        };
+        let tool = if op.tool.is_empty() { "-" } else { op.tool.as_str() };
         match (op.time.as_ref(), p.share(op)) {
             (Some(t), Some(share)) => out.push_str(&format!(
                 "  {:>2}  {:<12} {:<14} {:>10} {:>8} {:>9} {:>6.1}\n",
@@ -67,10 +63,7 @@ pub(super) fn render_cut_time(world: &World, ctx: Option<&str>, out: &mut String
     ));
     let missing = p.not_current();
     if !missing.is_empty() {
-        out.push_str(&format!(
-            "  Not current, no time and not in the totals: {}\n",
-            missing.join(", ")
-        ));
+        out.push_str(&format!("  Not current, no time and not in the totals: {}\n", missing.join(", ")));
     }
     out.push_str(&format!("  {}\n", program_time::counted()));
     out.push_str(&format!("  {}\n\n", p.not_counted_text()));

@@ -14,15 +14,15 @@ mod checks;
 mod checks_tests;
 mod comp;
 mod entry;
-mod fidelity;
 mod frame;
+mod fidelity;
 mod spindle;
 mod toolless;
 mod tools;
 
 pub use comp::NO_READING;
-pub use frame::{NcFrame, frame_for};
-pub use tools::{Installed, NcTool, NcToolMap, NcToolSource, map_tools};
+pub use frame::{frame_for, NcFrame};
+pub use tools::{map_tools, Installed, NcTool, NcToolMap, NcToolSource};
 
 use flecs_ecs::prelude::World;
 
@@ -73,10 +73,7 @@ pub enum NcSimError {
     /// A section cuts before any tool call, at this NC line.
     NoTool { line: usize },
     /// These `T` numbers have no cutter geometry, with one reason each.
-    UnmappedTools {
-        numbers: Vec<u32>,
-        reasons: Vec<String>,
-    },
+    UnmappedTools { numbers: Vec<u32>, reasons: Vec<String> },
     /// Any other refusal, by name.
     Refused(String),
 }
@@ -85,18 +82,10 @@ impl core::fmt::Display for NcSimError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             NcSimError::Parse(e) => write!(f, "the NC program does not parse: {e}"),
-            NcSimError::NoTool { line } => write!(
-                f,
-                "line {line}: the program moves before any tool call (T word)"
-            ),
+            NcSimError::NoTool { line } => write!(f, "line {line}: the program moves before any tool call (T word)"),
             NcSimError::UnmappedTools { numbers, reasons } => {
                 let list: Vec<String> = numbers.iter().map(|n| format!("T{n}")).collect();
-                write!(
-                    f,
-                    "unmapped tools {} - {}",
-                    list.join(", "),
-                    reasons.join("; ")
-                )
+                write!(f, "unmapped tools {} - {}", list.join(", "), reasons.join("; "))
             }
             NcSimError::Refused(why) => f.write_str(why),
         }
@@ -158,10 +147,7 @@ impl NcSimReport {
     pub fn is_clean(&self) -> bool {
         self.findings.is_empty()
             && self.program_problems.is_empty()
-            && self
-                .deviation
-                .as_ref()
-                .is_none_or(|d| d.max_gouge <= self.tol)
+            && self.deviation.as_ref().is_none_or(|d| d.max_gouge <= self.tol)
     }
 }
 
@@ -178,16 +164,10 @@ fn first_line(s: &ParsedSection) -> usize {
 }
 
 fn machine_of(world: &World, opts: &NcSimOptions) -> Result<Option<Machine>, NcSimError> {
-    let m = opts
-        .machine
-        .clone()
-        .or_else(|| crate::machine::of_setup(world, opts.setup.as_deref()).1);
+    let m = opts.machine.clone().or_else(|| crate::machine::of_setup(world, opts.setup.as_deref()).1);
     if let Some(m) = &m {
         let kind = crate::machine::kind(Some(m));
-        if !matches!(
-            kind,
-            crate::machine::Kind::Mill | crate::machine::Kind::MillTurn
-        ) {
+        if !matches!(kind, crate::machine::Kind::Mill | crate::machine::Kind::MillTurn) {
             return Err(NcSimError::Refused(format!(
                 "the machine '{}' is a {kind:?} - the NC simulation judges milling programs only",
                 m.model
@@ -203,16 +183,10 @@ fn machine_of(world: &World, opts: &NcSimOptions) -> Result<Option<Machine>, NcS
 /// # Errors
 /// Returns a section that moves before any tool call, or the document's
 /// tool-number refusal.
-pub fn unmapped_tools(
-    world: &World,
-    program: &ParsedProgram,
-    opts: &NcSimOptions,
-) -> Result<NcToolMap, NcSimError> {
+pub fn unmapped_tools(world: &World, program: &ParsedProgram, opts: &NcSimOptions) -> Result<NcToolMap, NcSimError> {
     let mut numbers = Vec::new();
     for s in toolless::simulated(program) {
-        let n = s.tool_number.ok_or(NcSimError::NoTool {
-            line: first_line(s),
-        })?;
+        let n = s.tool_number.ok_or(NcSimError::NoTool { line: first_line(s) })?;
         numbers.push(n);
     }
     map_tools(world, &numbers, opts).map_err(NcSimError::Refused)
@@ -229,15 +203,10 @@ fn sections<'a>(
     for src in toolless::simulated(program) {
         let line = first_line(src);
         if src.move_lines.len() != src.toolpath.moves.len() {
-            return Err(NcSimError::Refused(format!(
-                "line {line}: the section's line map does not match its moves"
-            )));
+            return Err(NcSimError::Refused(format!("line {line}: the section's line map does not match its moves")));
         }
         let n = src.tool_number.ok_or(NcSimError::NoTool { line })?;
-        let tool = map.get(n).ok_or_else(|| NcSimError::UnmappedTools {
-            numbers: vec![n],
-            reasons: Vec::new(),
-        })?;
+        let tool = map.get(n).ok_or_else(|| NcSimError::UnmappedTools { numbers: vec![n], reasons: Vec::new() })?;
         let frame = frame::section_frame(world, opts, machine, program, src)
             .map_err(|e| NcSimError::Refused(format!("line {line}: {e}")))?;
         let moves = src
@@ -245,23 +214,12 @@ fn sections<'a>(
             .moves
             .iter()
             .zip(&src.move_lines)
-            .map(|(m, l)| {
-                frame
-                    .move_to_world(m)
-                    .map_err(|e| NcSimError::Refused(format!("line {l}: {e}")))
-            })
+            .map(|(m, l)| frame.move_to_world(m).map_err(|e| NcSimError::Refused(format!("line {l}: {e}"))))
             .collect::<Result<Vec<_>, _>>()?;
-        out.push(Section {
-            src,
-            tool,
-            frame,
-            moves,
-        });
+        out.push(Section { src, tool, frame, moves });
     }
     if out.is_empty() {
-        return Err(NcSimError::Refused(
-            "the NC program has no moves to simulate".into(),
-        ));
+        return Err(NcSimError::Refused("the NC program has no moves to simulate".into()));
     }
     Ok(out)
 }
@@ -270,13 +228,7 @@ fn planned(sections: &[Section<'_>], setup: Option<&str>) -> Result<Vec<Planned>
     sections
         .iter()
         .map(|s| {
-            let tools::Atom {
-                radius,
-                ball,
-                cone,
-                corner,
-                drill,
-            } = tools::atom(s.tool).map_err(NcSimError::Refused)?;
+            let tools::Atom { radius, ball, cone, corner, drill } = tools::atom(s.tool).map_err(NcSimError::Refused)?;
             Ok(Planned {
                 name: format!("T{} (line {})", s.tool.number, first_line(s.src)),
                 moves: s.moves.clone(),
@@ -308,52 +260,31 @@ struct Prepared<'a> {
     tol: f64,
 }
 
-fn prepare<'a>(
-    world: &World,
-    program: &'a ParsedProgram,
-    opts: &NcSimOptions,
-    map: &'a NcToolMap,
-) -> Result<Prepared<'a>, NcSimError> {
+fn prepare<'a>(world: &World, program: &'a ParsedProgram, opts: &NcSimOptions, map: &'a NcToolMap) -> Result<Prepared<'a>, NcSimError> {
     if !map.unmapped.is_empty() {
-        return Err(NcSimError::UnmappedTools {
-            numbers: map.unmapped.clone(),
-            reasons: map.reasons.clone(),
-        });
+        return Err(NcSimError::UnmappedTools { numbers: map.unmapped.clone(), reasons: map.reasons.clone() });
     }
     if !opts.initial_position_known {
         return Err(NcSimError::Refused(
             "the initial tool position is unknown - supply the actual parser start and confirm initial_position_known before judging the approach".into(),
         ));
     }
-    let tol =
-        fidelity::prepare(world, opts, fidelity::tol_of(opts)?).map_err(NcSimError::Refused)?;
+    let tol = fidelity::prepare(world, opts, fidelity::tol_of(opts)?).map_err(NcSimError::Refused)?;
     let machine = machine_of(world, opts)?;
     let sections = sections(world, program, opts, map, machine.as_ref())?;
     let planned = planned(&sections, opts.setup.as_deref())?;
-    Ok(Prepared {
-        sections,
-        planned,
-        machine,
-        tol,
-    })
+    Ok(Prepared { sections, planned, machine, tol })
 }
 
 fn target_of(world: &World, opts: &NcSimOptions) -> Vec<Triangle> {
-    opts.target
-        .clone()
-        .unwrap_or_else(|| crate::setup_align::parts_facets_in(world, opts.setup.as_deref()))
+    opts.target.clone().unwrap_or_else(|| crate::setup_align::parts_facets_in(world, opts.setup.as_deref()))
 }
 
 /// Parse `text`, with the cutter radii of the stated D reading, and simulate it ([`simulate_nc`]).
 ///
 /// # Errors
 /// Returns the parser's line-numbered error, a compensation refusal, or a refusal of [`simulate_nc`].
-pub fn simulate_nc_text(
-    world: &World,
-    text: &str,
-    parse: &ParseOptions,
-    opts: &NcSimOptions,
-) -> Result<NcSimReport, NcSimError> {
+pub fn simulate_nc_text(world: &World, text: &str, parse: &ParseOptions, opts: &NcSimOptions) -> Result<NcSimReport, NcSimError> {
     simulate_nc(world, &comp::parse(world, text, parse, opts)?, opts)
 }
 
@@ -365,11 +296,7 @@ pub fn simulate_nc_text(
 /// Refuses an unknown initial position, unsupported tools, missing stock,
 /// unknown or excessive mesh error, and frame refusals ([`frame_for`]),
 /// each by name. A refusal changes nothing.
-pub fn simulate_nc(
-    world: &World,
-    program: &ParsedProgram,
-    opts: &NcSimOptions,
-) -> Result<NcSimReport, NcSimError> {
+pub fn simulate_nc(world: &World, program: &ParsedProgram, opts: &NcSimOptions) -> Result<NcSimReport, NcSimError> {
     let map = unmapped_tools(world, program, opts)?;
     let prep = prepare(world, program, opts, &map)?;
     let tol = prep.tol;
@@ -377,20 +304,10 @@ pub fn simulate_nc(
     let refused = |e: String| NcSimError::Refused(e);
 
     // #4990: a counterbore's pilot is the narrowest atom it sweeps.
-    let pilots = prep
-        .sections
-        .iter()
-        .filter_map(|s| camcraft_tools::hole_kinds::pilot(&s.tool.tool))
-        .map(|(pr, _)| pr);
-    let min_r = prep
-        .planned
-        .iter()
-        .map(|p| p.radius)
-        .chain(pilots)
-        .fold(f64::INFINITY, f64::min);
+    let pilots = prep.sections.iter().filter_map(|s| camcraft_tools::hole_kinds::pilot(&s.tool.tool)).map(|(pr, _)| pr);
+    let min_r = prep.planned.iter().map(|p| p.radius).chain(pilots).fold(f64::INFINITY, f64::min);
     let mut dex = crate::stock_sim::stock_grid(world, setup, min_r).map_err(refused)?;
-    let (stock_warns, spindle_findings, mut notes) =
-        spindle::judge(&mut dex, &prep, tol).map_err(refused)?;
+    let (stock_warns, spindle_findings, mut notes) = spindle::judge(&mut dex, &prep, tol).map_err(refused)?;
     let target = target_of(world, opts);
     let deviation = if target.is_empty() {
         notes.push("no target model - the deviation and the solid law are not judged".to_string());
@@ -398,17 +315,11 @@ pub fn simulate_nc(
     } else {
         Some(crate::stock_sim::deviate(&dex, &target, tol).map_err(|e| refused(e.to_string()))?)
     };
-    let fixtures = opts
-        .fixtures
-        .clone()
-        .unwrap_or_else(|| crate::fixture::boxes_for(world, setup));
+    let fixtures = opts.fixtures.clone().unwrap_or_else(|| crate::fixture::boxes_for(world, setup));
     let spindle = crate::fixture_struck::housing_of(prep.machine.as_ref());
     // #5775/#7251: steel to judge, but no housing (or no head above the
     // stated nose) to judge it with - said.
-    notes.extend(crate::fixture_housing::sim_note(
-        prep.machine.as_ref(),
-        !fixtures.is_empty(),
-    ));
+    notes.extend(crate::fixture_housing::sim_note(prep.machine.as_ref(), !fixtures.is_empty()));
 
     let resolved: Vec<checks::Resolved<'_>> = prep
         .sections
@@ -424,17 +335,10 @@ pub fn simulate_nc(
         })
         .collect();
     // #7191: the caller's own boxes have no mesh, so they stay boxes.
-    let meshes = if opts.fixtures.is_some() {
-        Vec::new()
-    } else {
-        crate::fixture::meshes_for(world, setup)
-    };
-    let mut findings =
-        checks::verify_sections(&resolved, &target, (&fixtures, &meshes), spindle, tol);
+    let meshes = if opts.fixtures.is_some() { Vec::new() } else { crate::fixture::meshes_for(world, setup) };
+    let mut findings = checks::verify_sections(&resolved, &target, (&fixtures, &meshes), spindle, tol);
     for (sec_idx, warns) in stock_warns {
-        if let Some(sec) = resolved.get(sec_idx) {
-            checks::push_warnings(sec, warns, &mut findings);
-        }
+        if let Some(sec) = resolved.get(sec_idx) { checks::push_warnings(sec, warns, &mut findings); }
     }
     let mut program_problems = Vec::new();
     match &prep.machine {
@@ -444,9 +348,7 @@ pub fn simulate_nc(
             findings.extend(toolless::machine_findings(world, program, opts, m)?);
             program_problems = problems;
         }
-        None => notes.push(
-            "no machine mounted - travel, feed and spindle limits are not judged".to_string(),
-        ),
+        None => notes.push("no machine mounted - travel, feed and spindle limits are not judged".to_string()),
     }
     findings.extend(toolless::findings(program));
     findings.extend(spindle_findings);
@@ -470,15 +372,7 @@ pub fn simulate_nc(
         cell_mm: dex.cell,
         max_top_z_mm: max_top.is_finite().then_some(max_top),
     };
-    Ok(NcSimReport {
-        sections,
-        stock,
-        deviation,
-        tol,
-        findings,
-        program_problems,
-        notes,
-    })
+    Ok(NcSimReport { sections, stock, deviation, tol, findings, program_problems, notes })
 }
 
 /// The playback seed of the program's sections at a display budget of
@@ -488,12 +382,7 @@ pub fn simulate_nc(
 ///
 /// # Errors
 /// The refusals of [`simulate_nc`], and the field view's own refusals.
-pub fn play_seed(
-    world: &World,
-    program: &ParsedProgram,
-    opts: &NcSimOptions,
-    texels: f64,
-) -> Result<crate::stock_play::PlaySeed, NcSimError> {
+pub fn play_seed(world: &World, program: &ParsedProgram, opts: &NcSimOptions, texels: f64) -> Result<crate::stock_play::PlaySeed, NcSimError> {
     let map = unmapped_tools(world, program, opts)?;
     let prep = prepare(world, program, opts, &map)?;
     let tol = prep.tol;
@@ -502,11 +391,9 @@ pub fn play_seed(
     // #4990: a piloted counterbore plays as its face and its pilot.
     let mut planned = Vec::with_capacity(prep.planned.len());
     for (mut p, s) in prep.planned.into_iter().zip(&prep.sections) {
-        let pilot = camcraft_tools::hole_kinds::pilot(&s.tool.tool)
-            .map(|(pr, len)| crate::stock_sim::pilot_pass(&mut p, pr, len));
+        let pilot = camcraft_tools::hole_kinds::pilot(&s.tool.tool).map(|(pr, len)| crate::stock_sim::pilot_pass(&mut p, pr, len));
         planned.push(p);
         planned.extend(pilot);
     }
-    crate::stock_play::PlaySeed::of_planned(world, planned, opts.setup.clone(), part, tol, texels)
-        .map_err(NcSimError::Refused)
+    crate::stock_play::PlaySeed::of_planned(world, planned, opts.setup.clone(), part, tol, texels).map_err(NcSimError::Refused)
 }

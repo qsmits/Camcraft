@@ -20,9 +20,7 @@ use camcraft_motion::finishing3d::{Finish3DParams, FinishPattern};
 use camcraft_motion::geometry::{Point3, Triangle};
 use camcraft_motion::machining2d::PocketStrategy;
 use camcraft_motion::machining3d::{Entry3D, Pocket3DParams};
-use camcraft_motion::multiaxis::{
-    AxisControl, rotary_contour, rotary_offset, rotary_offset_in, rotary_parallel,
-};
+use camcraft_motion::multiaxis::{rotary_contour, rotary_offset, rotary_offset_in, rotary_parallel, AxisControl};
 
 const TAU: f64 = std::f64::consts::TAU;
 const R: f64 = 1.0; // both param sets below carry a 2 mm ball
@@ -94,12 +92,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..n_circ {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 t.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -115,19 +108,7 @@ fn revolve(n_circ: usize, meridian: &[(f64, f64)]) -> Vec<Triangle> {
 
 /// The stepped shaft: skin max r2.5 at stations 21..28.
 fn lathe_bar() -> Vec<Triangle> {
-    revolve(
-        16,
-        &[
-            (0.0, 0.0),
-            (2.0, 0.0),
-            (2.0, 6.0),
-            (1.2, 8.5),
-            (1.2, 18.0),
-            (2.5, 21.0),
-            (2.5, 28.0),
-            (0.0, 28.0),
-        ],
-    )
+    revolve(16, &[(0.0, 0.0), (2.0, 0.0), (2.0, 6.0), (1.2, 8.5), (1.2, 18.0), (2.5, 21.0), (2.5, 28.0), (0.0, 28.0)])
 }
 
 fn laid(q: Point3) -> Point3 {
@@ -135,20 +116,13 @@ fn laid(q: Point3) -> Point3 {
 }
 
 fn laid_bar() -> Vec<Triangle> {
-    lathe_bar()
-        .into_iter()
-        .map(|f| Triangle::new(laid(f.a), laid(f.b), laid(f.c)))
-        .collect()
+    lathe_bar().into_iter().map(|f| Triangle::new(laid(f.a), laid(f.b), laid(f.c))).collect()
 }
 
 /// (station, radius, azimuth) of a world point about the fixture's
 /// axis: world z standing, world x laid.
 fn cyl(p: Point3, lying: bool) -> (f64, f64, f64) {
-    let (v, a, b) = if lying {
-        (p.x, p.y, p.z)
-    } else {
-        (p.z, p.x, p.y)
-    };
+    let (v, a, b) = if lying { (p.x, p.y, p.z) } else { (p.z, p.x, p.y) };
     (v, (a * a + b * b).sqrt(), b.atan2(a))
 }
 
@@ -180,43 +154,16 @@ fn radial_pose(p: Point3, axis: Option<[f64; 3]>, lying: bool) -> bool {
 /// says the start is on the kind's clearance.
 fn starts_on_the_first_cut(t: &Toolpath, lying: bool, same_station: bool) -> (f64, f64, f64) {
     let m0 = &t.moves[0];
-    assert_eq!(
-        m0.kind,
-        MoveKind::Rapid,
-        "the first record positions at rapid"
-    );
-    let fc: &Move = t
-        .moves
-        .iter()
-        .find(|m| m.kind != MoveKind::Rapid)
-        .expect("a cutting move");
+    assert_eq!(m0.kind, MoveKind::Rapid, "the first record positions at rapid");
+    let fc: &Move = t.moves.iter().find(|m| m.kind != MoveKind::Rapid).expect("a cutting move");
     let s = cyl(m0.from, lying);
     let f = cyl(fc.from, lying);
-    assert!(
-        s.1 > 0.5,
-        "the first move starts ON the axis: {:?}",
-        m0.from
-    );
-    assert!(
-        dang(s.2, f.2).abs() < 1e-6,
-        "start azimuth {:.4} off the first cut's {:.4}: {:?}",
-        s.2,
-        f.2,
-        m0.from
-    );
+    assert!(s.1 > 0.5, "the first move starts ON the axis: {:?}", m0.from);
+    assert!(dang(s.2, f.2).abs() < 1e-6, "start azimuth {:.4} off the first cut's {:.4}: {:?}", s.2, f.2, m0.from);
     if same_station {
-        assert!(
-            (s.0 - f.0).abs() < 1e-6,
-            "start station {} off the first cut's {}",
-            s.0,
-            f.0
-        );
+        assert!((s.0 - f.0).abs() < 1e-6, "start station {} off the first cut's {}", s.0, f.0);
     }
-    assert!(
-        radial_pose(m0.from, m0.axis, lying),
-        "the start does not hold the radial: {:?}",
-        m0.axis
-    );
+    assert!(radial_pose(m0.from, m0.axis, lying), "the start does not hold the radial: {:?}", m0.axis);
     s
 }
 
@@ -224,20 +171,14 @@ fn starts_on_the_first_cut(t: &Toolpath, lying: bool, same_station: bool) -> (f6
 fn the_rotary_contour_starts_above_its_first_ring() {
     let t = rotary_contour(&lathe_bar(), &finish(28.0, 0.0, 33.0), &STILL).expect("rings");
     let (v, _, _) = starts_on_the_first_cut(&t, false, false);
-    assert!(
-        v >= 33.0 - 1e-9,
-        "the start sits below the clearance station: {v}"
-    );
+    assert!(v >= 33.0 - 1e-9, "the start sits below the clearance station: {v}");
 }
 
 #[test]
 fn the_rotary_parallel_starts_on_its_clearance_radius() {
     let t = rotary_parallel(&laid_bar(), &finish(3.0, -3.0, 10.0), &STILL).expect("passes");
     let (_, rho, _) = starts_on_the_first_cut(&t, true, true);
-    assert!(
-        rho >= 10.0 - 1e-6,
-        "the start sits inside the clearance radius: {rho}"
-    );
+    assert!(rho >= 10.0 - 1e-6, "the start sits inside the clearance radius: {rho}");
 }
 
 #[test]
@@ -247,10 +188,7 @@ fn the_rotary_offset_starts_on_its_clearance_radius() {
         let t = rotary_offset(&bar, &rough(28.0, 0.0), &STILL).expect("the wrap ladder");
         let (_, rho, _) = starts_on_the_first_cut(&t, lying, true);
         // rho_max 2.5 + one infeed + one tool radius.
-        assert!(
-            rho >= 4.5 - 1e-6,
-            "the start sits inside the wrap's clearance: {rho}"
-        );
+        assert!(rho >= 4.5 - 1e-6, "the start sits inside the wrap's clearance: {rho}");
     }
 }
 
@@ -268,40 +206,18 @@ fn links_are_radial(t: &Toolpath, lying: bool, rc: f64) -> usize {
         let (from, to) = (cyl(m.from, lying), cyl(m.to, lying));
         match m.kind {
             MoveKind::Rapid => {
-                assert!(
-                    to.1 >= rc - 1e-6,
-                    "rapid {i} ends inside the clearance radius: {:.4}",
-                    to.1
-                );
+                assert!(to.1 >= rc - 1e-6, "rapid {i} ends inside the clearance radius: {:.4}", to.1);
                 if from.1 < rc - 1e-6 {
-                    assert!(
-                        radial(m),
-                        "rapid {i} climbs off the radius: {:?} -> {:?}",
-                        m.from,
-                        m.to
-                    );
+                    assert!(radial(m), "rapid {i} climbs off the radius: {:?} -> {:?}", m.from, m.to);
                     retracts += 1;
                 }
             }
             MoveKind::Plunge => {
-                assert!(
-                    radial(m),
-                    "plunge {i} comes in off the radius: {:?} -> {:?}",
-                    m.from,
-                    m.to
-                );
+                assert!(radial(m), "plunge {i} comes in off the radius: {:?} -> {:?}", m.from, m.to);
             }
             MoveKind::Feed if to.1 >= rc - 1e-6 && from.1 < rc - 1e-6 => {
-                assert!(
-                    radial(m),
-                    "retract {i} is not radial: {:?} -> {:?}",
-                    m.from,
-                    m.to
-                );
-                assert!(
-                    radial_pose(m.to, m.axis, lying),
-                    "retract {i} ends off the pure radial"
-                );
+                assert!(radial(m), "retract {i} is not radial: {:?} -> {:?}", m.from, m.to);
+                assert!(radial_pose(m.to, m.axis, lying), "retract {i} ends off the pure radial");
                 retracts += 1;
             }
             MoveKind::Feed => {}
@@ -319,28 +235,17 @@ fn the_rotary_parallel_retracts_along_the_radius() {
 
 #[test]
 fn the_rotary_parallel_hops_on_its_retract_radius() {
-    let p = Finish3DParams {
-        retract_z: Some(5.0),
-        ..finish(3.0, -3.0, 10.0)
-    };
+    let p = Finish3DParams { retract_z: Some(5.0), ..finish(3.0, -3.0, 10.0) };
     let t = rotary_parallel(&laid_bar(), &p, &STILL).expect("passes");
     let n = links_are_radial(&t, true, 5.0);
     assert!(n > 5, "a raster of passes retracts many times, got {n}");
-    let hops = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid && cyl(m.to, true).1 < 10.0 - 1e-6)
-        .count();
-    assert!(
-        hops > 5,
-        "the hops ride the retract cylinder, not the clearance one: {hops}"
-    );
+    let hops = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid && cyl(m.to, true).1 < 10.0 - 1e-6).count();
+    assert!(hops > 5, "the hops ride the retract cylinder, not the clearance one: {hops}");
 }
 
 #[test]
 fn the_rotary_parallel_refuses_a_clearance_inside_the_work() {
-    let e = rotary_parallel(&laid_bar(), &finish(3.0, -3.0, 2.0), &STILL)
-        .expect_err("a clearance radius inside the bar");
+    let e = rotary_parallel(&laid_bar(), &finish(3.0, -3.0, 2.0), &STILL).expect_err("a clearance radius inside the bar");
     assert!(e.to_string().contains("radius"), "{e}");
 }
 
@@ -353,58 +258,26 @@ fn round_stock(rho: f64) -> Vec<Triangle> {
 fn the_wrap_ladder_peels_from_the_stock_radius() {
     let bar = lathe_bar();
     let stock = round_stock(4.0);
-    let t =
-        rotary_offset_in(&bar, Some(&stock), &rough(28.0, 0.0), &STILL).expect("the wrap ladder");
+    let t = rotary_offset_in(&bar, Some(&stock), &rough(28.0, 0.0), &STILL).expect("the wrap ladder");
     let cut = |m: &&Move| m.kind != MoveKind::Rapid;
-    let top_cut = t
-        .moves
-        .iter()
-        .filter(cut)
-        .map(|m| cyl(m.to, false).1)
-        .fold(0.0f64, f64::max);
-    let low_rapid = t
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .map(|m| cyl(m.to, false).1)
-        .fold(f64::INFINITY, f64::min);
+    let top_cut = t.moves.iter().filter(cut).map(|m| cyl(m.to, false).1).fold(0.0f64, f64::max);
+    let low_rapid = t.moves.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| cyl(m.to, false).1).fold(f64::INFINITY, f64::min);
     // Levels from the stock's r4 inward by the 1 mm infeed: the first
     // level peels skin the part's r2.5 never names.
-    assert!(
-        (3.0 - 1e-6..=4.0 + 1e-6).contains(&top_cut),
-        "the top level is not the stock's: {top_cut}"
-    );
+    assert!((3.0 - 1e-6..=4.0 + 1e-6).contains(&top_cut),"the top level is not the stock's: {top_cut}");
     // Every rapid tip stands outside the uncut bar (the ladder's own
     // hops ride a level's infeed above it, the opening one infeed and a
     // radius out).
-    assert!(
-        low_rapid > 4.0 + 1e-6,
-        "a rapid inside the stock: {low_rapid}"
-    );
+    assert!(low_rapid > 4.0 + 1e-6, "a rapid inside the stock: {low_rapid}");
     let (_, rho, _) = starts_on_the_first_cut(&t, false, true);
-    assert!(
-        rho >= 6.0 - 1e-6,
-        "the start sits inside the stock's clearance: {rho}"
-    );
+    assert!(rho >= 6.0 - 1e-6, "the start sits inside the stock's clearance: {rho}");
     // No stock, or one inside the part's own radius: the part's skin
     // stands, exactly as before.
     let plain = rotary_offset(&bar, &rough(28.0, 0.0), &STILL).expect("plain");
-    let tight =
-        rotary_offset_in(&bar, Some(&round_stock(2.0)), &rough(28.0, 0.0), &STILL).expect("tight");
-    assert_eq!(
-        plain.moves, tight.moves,
-        "a stock inside the part changes nothing"
-    );
-    let plain_top = plain
-        .moves
-        .iter()
-        .filter(cut)
-        .map(|m| cyl(m.to, false).1)
-        .fold(0.0f64, f64::max);
-    assert!(
-        plain_top <= 2.5 + 1e-6,
-        "the plain ladder tops at the part's skin: {plain_top}"
-    );
+    let tight = rotary_offset_in(&bar, Some(&round_stock(2.0)), &rough(28.0, 0.0), &STILL).expect("tight");
+    assert_eq!(plain.moves, tight.moves, "a stock inside the part changes nothing");
+    let plain_top = plain.moves.iter().filter(cut).map(|m| cyl(m.to, false).1).fold(0.0f64, f64::max);
+    assert!(plain_top <= 2.5 + 1e-6, "the plain ladder tops at the part's skin: {plain_top}");
 }
 
 /// #9382: on the wrap, the rapid in to a Ramp level transition stops at the
@@ -412,18 +285,10 @@ fn the_wrap_ladder_peels_from_the_stock_radius() {
 /// for that height under the clearance radius.
 #[test]
 fn a_ramp_transition_keeps_the_plunge_height_over_the_radius_above() {
-    for strategy in [
-        PocketStrategy::Zigzag,
-        PocketStrategy::OffsetRings,
-        PocketStrategy::Waterline,
-    ] {
-        let mut p = Pocket3DParams {
-            strategy,
-            ..rough(28.0, 0.0)
-        };
+    for strategy in [PocketStrategy::Zigzag, PocketStrategy::OffsetRings, PocketStrategy::Waterline] {
+        let mut p = Pocket3DParams { strategy, ..rough(28.0, 0.0) };
         (p.links.transition, p.links.ramp_angle) = (Some(Entry3D::Ramp), 5.0);
-        let t = rotary_offset_in(&lathe_bar(), Some(&round_stock(6.0)), &p, &STILL)
-            .expect("the wrap ladder");
+        let t = rotary_offset_in(&lathe_bar(), Some(&round_stock(6.0)), &p, &STILL).expect("the wrap ladder");
         let rho = |q: Point3| cyl(q, false).1;
         let (mut floor, mut low) = (f64::INFINITY, 0);
         for m in &t.moves {
@@ -432,17 +297,10 @@ fn a_ramp_transition_keeps_the_plunge_height_over_the_radius_above() {
                 floor = floor.min(to);
             } else if to < rho(m.from) - 1e-6 && floor.is_finite() {
                 let margin = p.links.approach.plunge_height;
-                assert!(
-                    to >= floor + margin - 1e-6,
-                    "{strategy:?}: a rapid stops on radius {to:.3} over the floor {floor:.3}"
-                );
+                assert!(to >= floor + margin - 1e-6, "{strategy:?}: a rapid stops on radius {to:.3} over the floor {floor:.3}");
                 low += 1;
             }
         }
-        assert!(
-            low >= 2,
-            "{strategy:?}: {low} rapids in to a lower level: {:?}",
-            t.notes
-        );
+        assert!(low >= 2, "{strategy:?}: {low} rapids in to a lower level: {:?}", t.notes);
     }
 }

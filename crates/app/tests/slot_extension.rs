@@ -16,10 +16,7 @@
 //! (slot_extended_ends), sim::verify, app::posting.
 
 use camcraft_app::cl::{MoveKind, Toolpath};
-use camcraft_app::commands::{
-    AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel,
-    SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, EditOperationParams, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::machining3d::Entry3D;
@@ -55,9 +52,7 @@ fn slot(start: f64, end: f64) -> OpParams {
         plunge_feed: 200.0,
         climb: true,
         entry: Entry3D::Plunge,
-        helix_radius: 1.0,
-        blend_turns: false,
-        blend_radius: None,
+        helix_radius: 1.0, blend_turns: false, blend_radius: None,
         tilt: None,
         extend_start: start,
         extend_end: end,
@@ -81,71 +76,17 @@ fn channelled_block() -> Mesh {
         f.push(Triangle::new(a, c, d));
     };
     // The top, around the channel opening, up.
-    quad(
-        &mut f,
-        p(-ex, -ey, 20.0),
-        p(ex, -ey, 20.0),
-        p(ex, -cy, 20.0),
-        p(-ex, -cy, 20.0),
-    );
-    quad(
-        &mut f,
-        p(-ex, cy, 20.0),
-        p(ex, cy, 20.0),
-        p(ex, ey, 20.0),
-        p(-ex, ey, 20.0),
-    );
-    quad(
-        &mut f,
-        p(-ex, -cy, 20.0),
-        p(-cx, -cy, 20.0),
-        p(-cx, cy, 20.0),
-        p(-ex, cy, 20.0),
-    );
-    quad(
-        &mut f,
-        p(cx, -cy, 20.0),
-        p(ex, -cy, 20.0),
-        p(ex, cy, 20.0),
-        p(cx, cy, 20.0),
-    );
+    quad(&mut f, p(-ex, -ey, 20.0), p(ex, -ey, 20.0), p(ex, -cy, 20.0), p(-ex, -cy, 20.0));
+    quad(&mut f, p(-ex, cy, 20.0), p(ex, cy, 20.0), p(ex, ey, 20.0), p(-ex, ey, 20.0));
+    quad(&mut f, p(-ex, -cy, 20.0), p(-cx, -cy, 20.0), p(-cx, cy, 20.0), p(-ex, cy, 20.0));
+    quad(&mut f, p(cx, -cy, 20.0), p(ex, -cy, 20.0), p(ex, cy, 20.0), p(cx, cy, 20.0));
     // The channel floor, up.
-    quad(
-        &mut f,
-        p(-cx, -cy, 10.0),
-        p(cx, -cy, 10.0),
-        p(cx, cy, 10.0),
-        p(-cx, cy, 10.0),
-    );
+    quad(&mut f, p(-cx, -cy, 10.0), p(cx, -cy, 10.0), p(cx, cy, 10.0), p(-cx, cy, 10.0));
     // The channel walls, facing the void.
-    quad(
-        &mut f,
-        p(-cx, -cy, 10.0),
-        p(-cx, -cy, 20.0),
-        p(cx, -cy, 20.0),
-        p(cx, -cy, 10.0),
-    ); // +y
-    quad(
-        &mut f,
-        p(cx, cy, 10.0),
-        p(cx, cy, 20.0),
-        p(-cx, cy, 20.0),
-        p(-cx, cy, 10.0),
-    ); // -y
-    quad(
-        &mut f,
-        p(cx, -cy, 10.0),
-        p(cx, -cy, 20.0),
-        p(cx, cy, 20.0),
-        p(cx, cy, 10.0),
-    ); // -x
-    quad(
-        &mut f,
-        p(-cx, cy, 10.0),
-        p(-cx, cy, 20.0),
-        p(-cx, -cy, 20.0),
-        p(-cx, -cy, 10.0),
-    ); // +x
+    quad(&mut f, p(-cx, -cy, 10.0), p(-cx, -cy, 20.0), p(cx, -cy, 20.0), p(cx, -cy, 10.0)); // +y
+    quad(&mut f, p(cx, cy, 10.0), p(cx, cy, 20.0), p(-cx, cy, 20.0), p(-cx, cy, 10.0)); // -y
+    quad(&mut f, p(cx, -cy, 10.0), p(cx, -cy, 20.0), p(cx, cy, 20.0), p(cx, cy, 10.0)); // -x
+    quad(&mut f, p(-cx, cy, 10.0), p(-cx, cy, 20.0), p(-cx, -cy, 20.0), p(-cx, -cy, 10.0)); // +x
     Mesh::from_facets(f)
 }
 
@@ -165,35 +106,13 @@ fn job_on(import: bool, part_src: bool, params: OpParams) -> (World, History) {
     if part {
         h.execute(&world, ImportModel::from_mesh("part", channelled_block()));
     }
-    let stock = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 80.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Location::default(),
-    );
+    let stock = SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default());
     h.execute(&world, stock.expect("stock"));
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == TOOL)
-        .map(|(_, t)| t)
-        .expect("catalog tool");
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("catalog tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
-    let src = if part_src {
-        SrcRef::Entity("part".into())
-    } else {
-        SrcRef::Stock
-    };
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "Slot1", TOOL, src, params).expect("create"),
-    );
-    h.execute(
-        &world,
-        GenerateOperation::new(&world, "Slot1").expect("generate"),
-    );
+    let src = if part_src { SrcRef::Entity("part".into()) } else { SrcRef::Stock };
+    h.execute(&world, CreateOperation::new(&world, "Slot1", TOOL, src, params).expect("create"));
+    h.execute(&world, GenerateOperation::new(&world, "Slot1").expect("generate"));
     (world, h)
 }
 
@@ -214,15 +133,11 @@ fn feed_span(path: &Toolpath) -> (f64, f64) {
         .iter()
         .filter(|m| m.kind == MoveKind::Feed)
         .flat_map(|m| [m.from.x, m.to.x])
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
-            (lo.min(x), hi.max(x))
-        })
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)))
 }
 
 fn gouges(w: &[Warning]) -> usize {
-    w.iter()
-        .filter(|w| matches!(w, Warning::Gouge { .. }))
-        .count()
+    w.iter().filter(|w| matches!(w, Warning::Gouge { .. })).count()
 }
 
 fn nc_path(tag: &str) -> std::path::PathBuf {
@@ -236,10 +151,7 @@ fn the_pass_extends_by_the_given_distance_at_each_end() {
     let (world, _h) = job(false, slot(0.0, 0.0));
     let (path, warns) = cached(&world);
     let (lo, hi) = feed_span(&path);
-    assert!(
-        (lo + 15.0).abs() < 1e-9 && (hi - 15.0).abs() < 1e-9,
-        "authored ends: {lo} .. {hi}"
-    );
+    assert!((lo + 15.0).abs() < 1e-9 && (hi - 15.0).abs() < 1e-9, "authored ends: {lo} .. {hi}");
     assert!(!warns.iter().any(Warning::blocks_post), "{warns:?}");
 
     // 5 mm past A and 8 mm past B, over the stock (no part to keep).
@@ -249,12 +161,7 @@ fn the_pass_extends_by_the_given_distance_at_each_end() {
     assert!((lo + 20.0).abs() < 1e-9, "5 mm past A: {lo}");
     assert!((hi - 23.0).abs() < 1e-9, "8 mm past B: {hi}");
     // The pass stays on the slot's line: every feed holds y = 0.
-    assert!(
-        path.moves
-            .iter()
-            .filter(|m| m.kind == MoveKind::Feed)
-            .all(|m| m.to.y.abs() < 1e-9)
-    );
+    assert!(path.moves.iter().filter(|m| m.kind == MoveKind::Feed).all(|m| m.to.y.abs() < 1e-9));
     assert_eq!(gouges(&warns), 0, "{warns:?}");
     assert!(!warns.iter().any(Warning::blocks_post), "{warns:?}");
     let nc = nc_path("air");
@@ -268,11 +175,7 @@ fn an_extension_into_the_part_is_a_gouge_and_never_posts() {
     // is clean on the part source.
     let (world, _h) = job(true, slot(0.0, 0.0));
     let (_, warns) = cached(&world);
-    assert_eq!(
-        gouges(&warns),
-        0,
-        "the authored slot keeps the part: {warns:?}"
-    );
+    assert_eq!(gouges(&warns), 0, "the authored slot keeps the part: {warns:?}");
     assert!(!warns.iter().any(Warning::blocks_post), "{warns:?}");
     let nc = nc_path("clean");
     posting::post_setup(&world, &nc).expect("the authored slot posts");
@@ -282,16 +185,10 @@ fn an_extension_into_the_part_is_a_gouge_and_never_posts() {
     for (start, end) in [(0.0, 5.0), (5.0, 0.0)] {
         let (world, _h) = job(true, slot(start, end));
         let (_, warns) = cached(&world);
-        assert!(
-            gouges(&warns) > 0,
-            "extension {start}/{end} into the wall convicts: {warns:?}"
-        );
+        assert!(gouges(&warns) > 0, "extension {start}/{end} into the wall convicts: {warns:?}");
         assert!(warns.iter().any(Warning::blocks_post), "{warns:?}");
         let nc = nc_path(&format!("wall-{start}-{end}"));
-        assert!(
-            posting::post_setup(&world, &nc).is_err(),
-            "a gouging extension is refused at the post"
-        );
+        assert!(posting::post_setup(&world, &nc).is_err(), "a gouging extension is refused at the post");
         assert!(!nc.exists(), "no program is written");
     }
 }
@@ -303,22 +200,12 @@ fn off_the_stock_an_extension_into_a_kept_part_is_a_gouge() {
     // answers to it the same way.
     let (world, _h) = job_on(true, false, slot(0.0, 0.0));
     let (_, warns) = cached(&world);
-    assert_eq!(
-        gouges(&warns),
-        0,
-        "the authored slot keeps the part: {warns:?}"
-    );
+    assert_eq!(gouges(&warns), 0, "the authored slot keeps the part: {warns:?}");
     let (world, _h) = job_on(true, false, slot(0.0, 5.0));
     let (_, warns) = cached(&world);
-    assert!(
-        gouges(&warns) > 0,
-        "the extension into the wall convicts: {warns:?}"
-    );
+    assert!(gouges(&warns) > 0, "the extension into the wall convicts: {warns:?}");
     let nc = nc_path("stock-wall");
-    assert!(
-        posting::post_setup(&world, &nc).is_err(),
-        "a gouging extension is refused at the post"
-    );
+    assert!(posting::post_setup(&world, &nc).is_err(), "a gouging extension is refused at the post");
     assert!(!nc.exists(), "no program is written");
 }
 
@@ -334,26 +221,15 @@ fn the_extensions_ride_the_command_undo_the_file_and_the_stamp() {
     assert_ne!(stamp(slot(0.0, 2.0)), stamp(slot(0.0, 0.0)));
     assert_ne!(stamp(slot(2.0, 0.0)), stamp(slot(0.0, 2.0)));
     let text = project::save_text(&world).expect("save");
-    assert!(
-        !text.contains("extend_start") && !text.contains("extend_end"),
-        "no keys at zero"
-    );
+    assert!(!text.contains("extend_start") && !text.contains("extend_end"), "no keys at zero");
 
-    h.execute(
-        &world,
-        EditOperationParams::new(&world, "Slot1", slot(4.0, 6.0)).expect("edit"),
-    );
+    h.execute(&world, EditOperationParams::new(&world, "Slot1", slot(4.0, 6.0)).expect("edit"));
     let ends = |p: &OpParams| match p {
-        OpParams::Slot {
-            extend_start,
-            extend_end,
-            ..
-        } => (*extend_start, *extend_end),
+        OpParams::Slot { extend_start, extend_end, .. } => (*extend_start, *extend_end),
         _ => (f64::NAN, f64::NAN),
     };
     assert_eq!(ends(&params_of(&world)), (4.0, 6.0));
-    let path =
-        std::env::temp_dir().join(format!("camcraft-slot-ext-{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!("camcraft-slot-ext-{}.camproj", std::process::id()));
     project::save(&world, &path).expect("save");
     let back = new_world();
     project::load(&back, &path).expect("load");
@@ -373,29 +249,15 @@ fn mcp(s: &mut Server, name: &str, args: Value) -> (bool, Value) {
 #[test]
 fn mcp_edit_operation_reaches_the_slot_extensions() {
     let mut s = Server::new();
-    assert!(
-        !mcp(
-            &mut s,
-            "set_stock",
-            json!({ "box": { "dx": 80.0, "dy": 60.0, "dz": 20.0 } })
-        )
-        .0
-    );
+    assert!(!mcp(&mut s, "set_stock", json!({ "box": { "dx": 80.0, "dy": 60.0, "dz": 20.0 } })).0);
     assert!(!mcp(&mut s, "add_tool", json!({ "catalog": TOOL })).0);
-    let (err, r) = mcp(
-        &mut s,
-        "add_operation",
-        json!({ "kind": "Slot", "tool": TOOL, "name": "S" }),
-    );
+    let (err, r) = mcp(&mut s, "add_operation", json!({ "kind": "Slot", "tool": TOOL, "name": "S" }));
     assert!(!err, "{r}");
     let patch = json!({ "name": "S", "params": { "extend_start": 3.0, "extend_end": 7.5 } });
     let (err, r) = mcp(&mut s, "edit_operation", patch);
     assert!(!err, "the patch is taken: {r}");
     let text = r.to_string();
-    assert!(
-        text.contains("extend_start") && text.contains("extend_end"),
-        "the edited params carry them: {r}"
-    );
+    assert!(text.contains("extend_start") && text.contains("extend_end"), "the edited params carry them: {r}");
     let bad = json!({ "name": "S", "params": { "extend_end": -2.0 } });
     let (err, r) = mcp(&mut s, "edit_operation", bad);
     assert!(err, "a negative extension is refused: {r}");

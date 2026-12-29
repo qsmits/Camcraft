@@ -2,17 +2,13 @@
 //! (`assets/posts/AGENTS.md`, "The machine is truth": Off asks for no coolant and needs no machine code).
 //! Gate map: covers assets/posts/sinumerik-810m.cps (`coolantFor`), camcraft_post::post::engine.
 
-use camcraft_post::post::{PostOutput, engine};
+use camcraft_post::post::{engine, PostOutput};
 use serde_json::Value;
 use std::path::Path;
 
 fn read(path: &str) -> String {
-    std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../..")
-            .join(path),
-    )
-    .expect("fixture")
+    std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path))
+        .expect("fixture")
 }
 
 fn section(op: &str, coolant: &str) -> String {
@@ -31,10 +27,7 @@ fn vmc() -> Value {
 }
 
 fn coolant_words(program: &str) -> Vec<&str> {
-    program
-        .split_whitespace()
-        .filter(|w| matches!(*w, "M7" | "M8" | "M9"))
-        .collect()
+    program.split_whitespace().filter(|w| matches!(*w, "M7" | "M8" | "M9")).collect()
 }
 
 /// #7648: Off on `VMC 3-axis` posts clean with no coolant word at all.
@@ -56,9 +49,7 @@ fn off_section_with_no_machine_posts_with_no_coolant_word() {
 /// #7648: Off, Flood, Off: M8 only in the Flood section and M9 right after it.
 #[test]
 fn off_flood_off_programs_m8_and_m9_only_around_the_flood_section() {
-    let stream = section("A", "PARAM Coolant off\n")
-        + &section("B", "PARAM Coolant flood\n")
-        + &section("C", "PARAM Coolant off\n");
+    let stream = section("A", "PARAM Coolant off\n") + &section("B", "PARAM Coolant flood\n") + &section("C", "PARAM Coolant off\n");
     let out = post(&vmc(), &stream);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     assert_eq!(coolant_words(&out.program), ["M8", "M9"], "{}", out.program);
@@ -73,19 +64,7 @@ fn off_flood_off_programs_m8_and_m9_only_around_the_flood_section() {
 #[test]
 fn a_coolant_the_machine_does_not_state_is_still_refused_by_name() {
     let out = post(&vmc(), &section("A", "PARAM Coolant air\n"));
-    assert!(
-        out.warnings
-            .iter()
-            .any(|w| w.contains("does not state coolant \"air\"")),
-        "{:?}",
-        out.warnings
-    );
+    assert!(out.warnings.iter().any(|w| w.contains("does not state coolant \"air\"")), "{:?}", out.warnings);
     let none = post(&Value::Null, &section("A", "PARAM Coolant mist\n"));
-    assert!(
-        none.warnings
-            .iter()
-            .any(|w| w.contains("does not state coolant \"mist\"")),
-        "{:?}",
-        none.warnings
-    );
+    assert!(none.warnings.iter().any(|w| w.contains("does not state coolant \"mist\"")), "{:?}", none.warnings);
 }

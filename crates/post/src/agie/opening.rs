@@ -47,26 +47,14 @@ fn span(s: &InspectionSegment) -> Result<Span, String> {
     };
     let (from, to) = (point(s.start)?, point(s.end)?);
     if from == to {
-        return Err(format!(
-            "The native grid collapses a wall of the die opening at {}",
-            at(from)
-        ));
+        return Err(format!("The native grid collapses a wall of the die opening at {}", at(from)));
     }
-    let Some((center, sweep)) = s.arc else {
-        return Ok(Span::line(from, to));
-    };
+    let Some((center, sweep)) = s.arc else { return Ok(Span::line(from, to)) };
     let c = point(center)?;
-    let wall = Span {
-        from,
-        to,
-        arc: Some((c, sweep > 0.0)),
-    };
+    let wall = Span { from, to, arc: Some((c, sweep > 0.0)) };
     let (r0, r1) = (Span::radius2_at(c, from), Span::radius2_at(c, to));
     if r0 == 0 {
-        return Err(format!(
-            "The arc from {} has its centre on its end point",
-            at(from)
-        ));
+        return Err(format!("The arc from {} has its centre on its end point", at(from)));
     }
     if r0 != r1 {
         return Err(format!(
@@ -78,16 +66,8 @@ fn span(s: &InspectionSegment) -> Result<Span, String> {
             mm((r1 as f64).sqrt())
         ));
     }
-    if !sweep.is_finite()
-        || sweep == 0.0
-        || sweep.abs() >= TAU
-        || (wall.sweep() - sweep.abs()).abs() * wall.radius() > 4.0
-    {
-        return Err(format!(
-            "The arc from {} about {} cannot keep its sweep on the native grid",
-            at(from),
-            at(c)
-        ));
+    if !sweep.is_finite() || sweep == 0.0 || sweep.abs() >= TAU || (wall.sweep() - sweep.abs()).abs() * wall.radius() > 4.0 {
+        return Err(format!("The arc from {} about {} cannot keep its sweep on the native grid", at(from), at(c)));
     }
     Ok(wall)
 }
@@ -128,16 +108,12 @@ pub(super) fn prepare<'a>(
         .ok_or("The QN2 recipe has no measured offset for this stock thickness")?;
     let k = f64::from(rough_um) * 100.0;
     if !(2..=MAX_SPANS).contains(&sources.len()) {
-        return Err(format!(
-            "The die opening needs 2 to {MAX_SPANS} connected walls"
-        ));
+        return Err(format!("The die opening needs 2 to {MAX_SPANS} connected walls"));
     }
     let mut walls = sources.iter().map(span).collect::<Result<Vec<_>, _>>()?;
     let n = walls.len();
     if (0..n).any(|i| walls[i].to != walls[(i + 1) % n].from) {
-        return Err(
-            "The die opening has a joint gap on the native grid; no bridge was added".into(),
-        );
+        return Err("The die opening has a joint gap on the native grid; no bridge was added".into());
     }
     let signed = area(&walls);
     if !signed.is_finite() || signed == 0.0 {
@@ -160,32 +136,20 @@ pub(super) fn prepare<'a>(
             ));
         }
         if !RADIUS.contains(&r) {
-            return Err(format!(
-                "The native DXF radius must be from 0.5 to 20 mm; the arc about {} has radius {:.5} mm",
-                at(c),
-                mm(r)
-            ));
+            return Err(format!("The native DXF radius must be from 0.5 to 20 mm; the arc about {} has radius {:.5} mm", at(c), mm(r)));
         }
     }
     let reach = corners(&walls, k)?;
     spacing(&walls, (2.0 * (reach + k)).ceil())?;
     let margin = contour::stock_margin(rough_um);
     stock(&walls, job, margin)?;
-    let start = job
-        .start
-        .ok_or("The closed contour requires a predrilled 2 mm start hole")?;
+    let start = job.start.ok_or("The closed contour requires a predrilled 2 mm start hole")?;
     let hole = [exact(start[0])?, exact(start[1])?];
     inside(&walls, hole)?;
     let (seam, foot) = entry(&walls, hole, margin as f64)?;
-    let mut out = vec![Span {
-        from: foot,
-        ..walls[seam]
-    }];
+    let mut out = vec![Span { from: foot, ..walls[seam] }];
     out.extend(walls[seam + 1..].iter().chain(&walls[..seam]).copied());
-    out.push(Span {
-        to: foot,
-        ..walls[seam]
-    });
+    out.push(Span { to: foot, ..walls[seam] });
     Ok((out, setup))
 }
 
@@ -211,10 +175,7 @@ fn corners(walls: &[Span], k: f64) -> Result<f64, String> {
         let (lu, lv) = ((dot(u, u) as f64).sqrt(), (dot(v, v) as f64).sqrt());
         let cos = (along as f64) / (lu * lv);
         if 1.0 + cos <= 1e-12 {
-            return Err(format!(
-                "The rough pass cannot be bounded at the nearly reversed corner at {}",
-                at(a.to)
-            ));
+            return Err(format!("The rough pass cannot be bounded at the nearly reversed corner at {}", at(a.to)));
         }
         let corner = k * (2.0 / (1.0 + cos)).sqrt();
         // A left turn of the counter-clockwise opening is an inside corner of
@@ -285,21 +246,12 @@ fn spacing(walls: &[Span], clearance: f64) -> Result<(), String> {
 
 /// Each wall, with the swept rough pass and wire, stays `margin` inside the stock.
 fn stock(walls: &[Span], job: &AgieJob, margin: i64) -> Result<(), String> {
-    let lo = [
-        contour::quantize(job.stock_min[0])?,
-        contour::quantize(job.stock_min[1])?,
-    ];
-    let hi = [
-        contour::quantize(job.stock_max[0])?,
-        contour::quantize(job.stock_max[1])?,
-    ];
+    let lo = [contour::quantize(job.stock_min[0])?, contour::quantize(job.stock_min[1])?];
+    let hi = [contour::quantize(job.stock_max[0])?, contour::quantize(job.stock_max[1])?];
     let m = margin as f64;
     for q in walls.iter().flat_map(Span::extrema) {
         if (0..2).any(|i| q[i] - m < lo[i] as f64 || q[i] + m > hi[i] as f64) {
-            return Err(
-                "The die opening needs at least 0.4 mm of stock beyond its walls and arc extrema"
-                    .into(),
-            );
+            return Err("The die opening needs at least 0.4 mm of stock beyond its walls and arc extrema".into());
         }
     }
     Ok(())
@@ -314,9 +266,7 @@ fn inside(walls: &[Span], hole: Point) -> Result<(), String> {
     let ring: Vec<_> = walls.iter().flat_map(|w| w.chords(1.0)).collect();
     let mut inside = false;
     for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
-        if (a[1] > p[1]) != (b[1] > p[1])
-            && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
-        {
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) {
             inside = !inside;
         }
     }
@@ -338,26 +288,14 @@ fn entry(walls: &[Span], hole: Point, margin: f64) -> Result<(usize, Point), Str
         if w.arc.is_some() || (d[0] != 0 && d[1] != 0) {
             continue;
         }
-        let foot = if d[1] == 0 {
-            [hole[0], w.from[1]]
-        } else {
-            [w.from[0], hole[1]]
-        };
-        let along =
-            |p: Point, q: Point| (q[0] - p[0]) * d[0].signum() + (q[1] - p[1]) * d[1].signum();
+        let foot = if d[1] == 0 { [hole[0], w.from[1]] } else { [w.from[0], hole[1]] };
+        let along = |p: Point, q: Point| (q[0] - p[0]) * d[0].signum() + (q[1] - p[1]) * d[1].signum();
         let depth = (hole[0] - foot[0]).abs() + (hole[1] - foot[1]).abs();
-        if along(w.from, foot) < LEAD
-            || along(foot, w.to) < LEAD
-            || depth < LEAD
-            || cross(d, [hole[0] - w.from[0], hole[1] - w.from[1]]) <= 0
-        {
+        if along(w.from, foot) < LEAD || along(foot, w.to) < LEAD || depth < LEAD || cross(d, [hole[0] - w.from[0], hole[1] - w.from[1]]) <= 0 {
             continue;
         }
         let lead = Span::line(hole, foot);
-        let clear = walls
-            .iter()
-            .enumerate()
-            .all(|(j, other)| j == i || other.distance(&lead) > margin);
+        let clear = walls.iter().enumerate().all(|(j, other)| j == i || other.distance(&lead) > margin);
         if clear && best.is_none_or(|(near, _, _)| depth < near) {
             best = Some((depth, i, foot));
         }
@@ -372,12 +310,7 @@ pub(super) fn iso(iso_name: &str, walls: &[Span]) -> String {
     let v = |u: i64| u as f64 / UNITS;
     let mut iso = format!("( {iso_name} )\r\n");
     let first = walls.first().map_or([0, 0], |w| w.from);
-    let _ = write!(
-        iso,
-        "N0001 G00 X{:.5} Y{:.5} ;\r\n",
-        v(first[0]),
-        v(first[1])
-    );
+    let _ = write!(iso, "N0001 G00 X{:.5} Y{:.5} ;\r\n", v(first[0]), v(first[1]));
     for (i, w) in walls.iter().enumerate() {
         let n = i + 2;
         let [x, y] = w.to;
@@ -415,11 +348,7 @@ pub fn export_opening_with_review(
 }
 
 /// The files of one die opening of lines and arcs.
-pub(super) fn files(
-    job: &AgieJob,
-    spans: &[InspectionSegment],
-    program: &str,
-) -> Result<JobFiles, String> {
+pub(super) fn files(job: &AgieJob, spans: &[InspectionSegment], program: &str) -> Result<JobFiles, String> {
     let (walls, setup) = prepare(job, spans, program)?;
     let setup = setup.encode_die().map_err(|error| error.to_string())?;
     let iso_name = format!("{program}.ISO");
@@ -428,8 +357,5 @@ pub(super) fn files(
         (format!("{program}.SBR"), setup.sbr),
         (format!("{program}.SBL"), setup.sbl),
     ];
-    Ok(JobFiles {
-        files,
-        controller_review: setup.controller_review,
-    })
+    Ok(JobFiles { files, controller_review: setup.controller_review })
 }

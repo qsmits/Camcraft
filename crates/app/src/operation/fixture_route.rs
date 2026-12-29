@@ -44,8 +44,8 @@
 //!   C, an arc rapid, a canned cycle, a thread or probe record keeps
 //!   today's report-only verdict. A run inside a compensated span too.
 
-use crate::cl::{Move, MoveKind, Toolpath, is_vertical, lattice};
-use crate::fixture::{FixtureBox, band_hits_box};
+use crate::cl::{is_vertical, lattice, Move, MoveKind, Toolpath};
+use crate::fixture::{band_hits_box, FixtureBox};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::verify::SteelBand;
@@ -94,12 +94,8 @@ pub fn plan_links(
         if path.comps.iter().any(|c| c.first <= j && i <= c.last) {
             continue;
         }
-        let Some(run) = path.moves.get(i..=j) else {
-            continue;
-        };
-        let (Some(head), Some(tail)) = (run.first(), run.last()) else {
-            continue;
-        };
+        let Some(run) = path.moves.get(i..=j) else { continue };
+        let (Some(head), Some(tail)) = (run.first(), run.last()) else { continue };
         if !struck(run, &laws) {
             continue;
         }
@@ -192,9 +188,7 @@ fn plan(run: &[Move], steel: &LinkSteel<'_>) -> Plan {
         return Plan::Raised(Vec::new(), f64::NAN, 0);
     };
     let (a, b) = (like.from, last.to);
-    let own_top = run
-        .iter()
-        .fold(f64::MIN, |t, m| t.max(m.from.z).max(m.to.z));
+    let own_top = run.iter().fold(f64::MIN, |t, m| t.max(m.from.z).max(m.to.z));
     let reach = steel.stack.iter().fold(0.0f64, |r, s| r.max(s.r));
     let (mut top, mut k_top) = (f64::MIN, 0usize);
     for (k, (_, bx)) in steel.boxes.iter().enumerate() {

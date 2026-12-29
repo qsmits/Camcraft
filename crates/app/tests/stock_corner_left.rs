@@ -73,6 +73,7 @@ impl Client {
         assert!(!err, "{name} refused: {body}");
         body
     }
+
 }
 
 fn near(got: &Value, want: [f64; 3]) -> bool {
@@ -313,15 +314,9 @@ fn skim_cuts_of_half_millimetre_or_less_move_the_carried_corner() {
             json!({ "kind": "Face", "tool": "EM-0800-4FL", "params": { "cut_z": skim_z } }),
         );
         c.ok("add_setup", json!({ "name": "S2", "datum_from": "S1" }));
-        c.ok(
-            "set_setup_stock_source",
-            json!({ "setup": "S2", "source": "from_previous" }),
-        );
+        c.ok("set_setup_stock_source", json!({ "setup": "S2", "source": "from_previous" }));
         c.ok("generate", json!({}));
-        let wcs = c.ok(
-            "set_wcs",
-            json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }),
-        );
+        let wcs = c.ok("set_wcs", json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }));
         assert!(
             near(&wcs["origin"], [0.0, 0.0, skim_z]),
             "skim cut to Z{skim_z} moves the top, not raw Z20: {wcs}"
@@ -334,10 +329,7 @@ fn skim_cuts_of_half_millimetre_or_less_move_the_carried_corner() {
         c.ok("set_work_offset", json!({ "setup": "S2", "word": "G55" }));
         let posted = c.ok("preview_post", json!({ "path": fanuc() }));
         let program = posted["program"].as_str().unwrap_or("");
-        assert!(
-            program.contains("Z-1."),
-            "posts 1 mm below Z{skim_z}:\n{program}"
-        );
+        assert!(program.contains("Z-1."), "posts 1 mm below Z{skim_z}:\n{program}");
     }
 }
 
@@ -367,19 +359,10 @@ fn a_hole_at_the_corner_notes_that_no_material_stands_there() {
         }),
     );
     c.ok("add_setup", json!({ "name": "S2", "datum_from": "S1" }));
-    c.ok(
-        "set_setup_stock_source",
-        json!({ "setup": "S2", "source": "from_previous" }),
-    );
+    c.ok("set_setup_stock_source", json!({ "setup": "S2", "source": "from_previous" }));
     c.ok("generate", json!({}));
-    let wcs = c.ok(
-        "set_wcs",
-        json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }),
-    );
-    assert!(
-        near(&wcs["origin"], [0.0, 0.0, 20.0]),
-        "corner of remaining box: {wcs}"
-    );
+    let wcs = c.ok("set_wcs", json!({ "stock_point": { "x": "min", "y": "min", "z": "max" } }));
+    assert!(near(&wcs["origin"], [0.0, 0.0, 20.0]), "corner of remaining box: {wcs}");
     let note = wcs["note"].as_str().unwrap_or("");
     assert!(
         note.contains("no material") && note.contains("3.00"),

@@ -18,7 +18,7 @@ use crate::geometry::Point3;
 
 use super::super::path::Toolpath;
 use super::super::pose::is_vertical;
-use super::{Rigid, TransformError, climb, map_path, refuse_records};
+use super::{climb, map_path, refuse_records, Rigid, TransformError};
 
 /// A plane through `point` with the normal `normal` (any length). Only
 /// a vertical plane (`normal` with no Z part) mirrors.
@@ -79,23 +79,15 @@ impl PassFamily {
         match self {
             PassFamily::Contour | PassFamily::Profile | PassFamily::Chamfer => None,
             PassFamily::HelicalRamp => Some("a helical ramp entry cannot run backwards"),
-            PassFamily::Adaptive => {
-                Some("adaptive clearing engagement changes when it runs backwards")
-            }
-            PassFamily::MultiPassRoughing => {
-                Some("multi-pass roughing changes its engagement when it runs backwards")
-            }
+            PassFamily::Adaptive => Some("adaptive clearing engagement changes when it runs backwards"),
+            PassFamily::MultiPassRoughing => Some("multi-pass roughing changes its engagement when it runs backwards"),
             PassFamily::Other => Some("only a 2D contour, profile or chamfer path reverses"),
         }
     }
 }
 
 /// Mirror the path across `plane` in `mode`.
-pub fn mirror_plane(
-    tp: &Toolpath,
-    plane: MirrorPlane,
-    mode: MirrorMode,
-) -> Result<Toolpath, TransformError> {
+pub fn mirror_plane(tp: &Toolpath, plane: MirrorPlane, mode: MirrorMode) -> Result<Toolpath, TransformError> {
     let n = vertical_normal(plane)?;
     if let MirrorMode::PreserveClimb(family, ends) = mode {
         let unstated = (ends == PassEnds::Unstated).then_some(
@@ -106,28 +98,17 @@ pub fn mirror_plane(
         }
     }
     refuse_records(tp)?;
-    if tp
-        .moves
-        .iter()
-        .any(|m| m.axis.is_some_and(|a| !is_vertical(&a)))
-    {
+    if tp.moves.iter().any(|m| m.axis.is_some_and(|a| !is_vertical(&a))) {
         return Err(TransformError::TiltedMove);
     }
     if tp.plasma.is_some() {
         return Err(TransformError::PlasmaCut);
     }
     // m = I - 2 n n^T, t = 2 (P . n) n: exact for an axis-aligned plane.
-    let m: [[f64; 3]; 3] = std::array::from_fn(|i| {
-        std::array::from_fn(|j| f64::from(u8::from(i == j)) - 2.0 * n[i] * n[j])
-    });
+    let m: [[f64; 3]; 3] =
+        std::array::from_fn(|i| std::array::from_fn(|j| f64::from(u8::from(i == j)) - 2.0 * n[i] * n[j]));
     let k = 2.0 * (plane.point.x * n[0] + plane.point.y * n[1]);
-    let mirrored = map_path(
-        tp,
-        &Rigid {
-            m,
-            t: [k * n[0], k * n[1], 0.0],
-        },
-    )?;
+    let mirrored = map_path(tp, &Rigid { m, t: [k * n[0], k * n[1], 0.0] })?;
     match mode {
         MirrorMode::GeometricMirror => Ok(mirrored),
         MirrorMode::PreserveClimb(..) => climb::reverse_passes(mirrored),

@@ -105,11 +105,7 @@ fn supported(p: &PocketParams, corner_relief: &CornerRelief) -> Result<(), GenEr
 /// True when no setting of `p` alone is refused: the checks of [`supported`]
 /// and the method with no recipe. The heights and the tool do not count.
 #[must_use]
-pub fn adaptive_v2_settings(
-    p: &PocketParams,
-    method: AdaptiveMethod,
-    corner_relief: &CornerRelief,
-) -> bool {
+pub fn adaptive_v2_settings(p: &PocketParams, method: AdaptiveMethod, corner_relief: &CornerRelief) -> bool {
     matches!(method, AdaptiveMethod::Spiral) && supported(p, corner_relief).is_ok()
 }
 
@@ -262,11 +258,7 @@ pub fn adaptive_v2(
         let mut notes: Vec<String> = Vec::new();
         // #7800: each outline whole, all its levels, then the next one; the
         // tool goes to the clearance plane between them as between levels.
-        for (k, (selection, z)) in selections
-            .iter()
-            .flat_map(|s| levels_z.iter().map(move |z| (s, *z)))
-            .enumerate()
-        {
+        for (k, (selection, z)) in selections.iter().flat_map(|s| levels_z.iter().map(move |z| (s, *z))).enumerate() {
             crate::cancel::check_inner()?;
             let of = outline_of(k / levels_z.len().max(1), selections.len());
             let heights = geometry(Heights::new(p.top_z - z, air, p.clearance_z - z))?;
@@ -298,21 +290,10 @@ pub fn adaptive_v2(
             };
             let (plan, said) = match spiral_recipe(&recipe) {
                 // An incomplete plan and each refusal of its steps name the level.
-                Ok(v) => done(v)
-                    .and_then(|(plan, said)| Ok((steps(&plan, heights, &choice, tool)?, said)))
-                    .map_err(|e| placed(e, z, &of))?,
-                Err(e) => {
-                    return Err(refuse(&format!(
-                        "is refused: at Z{z:.3}{of}, {}",
-                        told(&e, p.stock_to_leave)
-                    )));
-                }
+                Ok(v) => done(v).and_then(|(plan, said)| Ok((steps(&plan, heights, &choice, tool)?, said))).map_err(|e| placed(e, z, &of))?,
+                Err(e) => return Err(refuse(&format!("is refused: at Z{z:.3}{of}, {}", told(&e, p.stock_to_leave)))),
             };
-            notes.extend(
-                said.into_iter()
-                    .filter(|n| !notes.contains(n))
-                    .collect::<Vec<_>>(),
-            );
+            notes.extend(said.into_iter().filter(|n| !notes.contains(n)).collect::<Vec<_>>());
             levels.push((plan, plane));
         }
         if levels.is_empty() {
@@ -327,16 +308,13 @@ pub fn adaptive_v2(
             .collect();
         let emit_h = geometry(EmitHeights::new(p.clearance_z, p.top_z))?;
         let feeds = geometry(EmitFeeds::new(p.feed, p.plunge_feed, p.plunge_feed))?;
-        let path = emit_levels(&plans, emit_h, feeds)
-            .map_err(|e| emitted(e, &levels_z, &selections))?
-            .path;
+        let path = emit_levels(&plans, emit_h, feeds).map_err(|e| emitted(e, &levels_z, &selections))?.path;
         Ok((path, notes))
     };
     // The closed-form step holds the load on a round first turn; the
     // measured moves are the judge.
     let first = spiral_step(p.tool_diameter, p.optimal_load, p.helix_radius);
-    let ((mut path, mut notes), step) =
-        hold_load(first, plan_at, |(path, _)| check_load(p, walls, path))?;
+    let ((mut path, mut notes), step) = hold_load(first, plan_at, |(path, _)| check_load(p, walls, path))?;
     if step < first {
         notes.push(format!(
             "{V2_ADAPTIVE}: the spiral step is {step:.3} mm, below the first estimate {first:.3} mm, to hold the optimal load"
@@ -351,15 +329,10 @@ pub fn adaptive_v2(
 /// recipe's refusals do (#8778 review). One outline keeps its text.
 fn placed(e: GenError, z: f64, of: &str) -> GenError {
     match e {
-        GenError::Invalid(s) if !of.is_empty() => {
-            match s.strip_prefix(&format!("{V2_ADAPTIVE} ")) {
-                Some(rest) => GenError::Invalid(format!(
-                    "{V2_ADAPTIVE} is refused: at Z{z:.3}{of}, {}",
-                    rest.strip_prefix("is refused: ").unwrap_or(rest)
-                )),
-                None => GenError::Invalid(s),
-            }
-        }
+        GenError::Invalid(s) if !of.is_empty() => match s.strip_prefix(&format!("{V2_ADAPTIVE} ")) {
+            Some(rest) => GenError::Invalid(format!("{V2_ADAPTIVE} is refused: at Z{z:.3}{of}, {}", rest.strip_prefix("is refused: ").unwrap_or(rest))),
+            None => GenError::Invalid(s),
+        },
         e => e,
     }
 }
@@ -368,11 +341,7 @@ fn placed(e: GenError, z: f64, of: &str) -> GenError {
 /// counted within its outline, of `per` levels each (#8778 review).
 fn emitted<S>(e: EmitRefusal, per: &[f64], of: &[S]) -> GenError {
     match e.level() {
-        Some(l) if of.len() > 1 => refuse(&format!(
-            "is refused: kernel plan to toolpath: {}{}",
-            e.reason(),
-            emit_place(l, e.step(), per.len(), of.len())
-        )),
+        Some(l) if of.len() > 1 => refuse(&format!("is refused: kernel plan to toolpath: {}{}", e.reason(), emit_place(l, e.step(), per.len(), of.len()))),
         _ => refuse(&format!("is refused: {e}")),
     }
 }
@@ -380,11 +349,7 @@ fn emitted<S>(e: EmitRefusal, per: &[f64], of: &[S]) -> GenError {
 fn emit_place(level: usize, step: Option<usize>, per: usize, of: usize) -> String {
     let per = per.max(1);
     let step = step.map_or(String::new(), |s| format!(", step {}", s.saturating_add(1)));
-    format!(
-        " (outline {} of {of}, level {}{step})",
-        level / per + 1,
-        level % per + 1
-    )
+    format!(" (outline {} of {of}, level {}{step})", level / per + 1, level % per + 1)
 }
 
 /// The plan of the first step that `judge` accepts, and that step. Above
@@ -413,8 +378,8 @@ mod outlines;
 use outlines::{outline_of, outlines, told};
 
 #[cfg(test)]
-#[path = "adaptive_v2_stock_tests.rs"]
-mod stock_tests;
-#[cfg(test)]
 #[path = "adaptive_v2_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "adaptive_v2_stock_tests.rs"]
+mod stock_tests;

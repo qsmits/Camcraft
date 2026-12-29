@@ -34,7 +34,7 @@
 
 use crate::geometry::Point3;
 
-use super::curv::{Op, plane_basis, s_mul};
+use super::curv::{plane_basis, s_mul, Op};
 
 /// A facet is a saddle for this law when its smaller principal
 /// curvature is at least this fraction of its larger one and of the
@@ -75,11 +75,7 @@ pub(super) fn saddle(o: &Op, k_flat: f64) -> Option<Saddle> {
     // better conditioned of the two rows of (S - k1 I) v = 0.
     let (ax, ay) = (s12, k1 - s11);
     let (bx, by) = (k1 - s22, s12);
-    let (px, py) = if ax * ax + ay * ay >= bx * bx + by * by {
-        (ax, ay)
-    } else {
-        (bx, by)
-    };
+    let (px, py) = if ax * ax + ay * ay >= bx * bx + by * by { (ax, ay) } else { (bx, by) };
     let pl = (px * px + py * py).sqrt();
     if !(pl.is_finite() && pl > 0.0) {
         return None;
@@ -93,20 +89,13 @@ pub(super) fn saddle(o: &Op, k_flat: f64) -> Option<Saddle> {
     let world = |sign: f64| -> Point3 {
         // c * p1 + sign * s * p2, with p2 = (-py, px).
         let (u, v) = (c * px - sign * s * py, c * py + sign * s * px);
-        Point3::new(
-            e1.x * u + e2.x * v,
-            e1.y * u + e2.y * v,
-            e1.z * u + e2.z * v,
-        )
+        Point3::new(e1.x * u + e2.x * v, e1.y * u + e2.y * v, e1.z * u + e2.z * v)
     };
     let dirs = [world(1.0), world(-1.0)];
     if !dirs.iter().all(|d| d.is_finite()) {
         return None;
     }
-    Some(Saddle {
-        dirs,
-        rate: (-k1 * k2).sqrt(),
-    })
+    Some(Saddle { dirs, rate: (-k1 * k2).sqrt() })
 }
 
 /// The asymptotic direction a swarf tool lies on: of the two, the one
@@ -117,11 +106,7 @@ pub(super) fn saddle(o: &Op, k_flat: f64) -> Option<Saddle> {
 /// both lines equally steep) the first is taken; the pose is proved by
 /// the flank law either way ([`super::stamp_twist`]).
 pub(super) fn standing(s: &Saddle) -> [f64; 3] {
-    let d = if s.dirs[1].z.abs() > s.dirs[0].z.abs() {
-        s.dirs[1]
-    } else {
-        s.dirs[0]
-    };
+    let d = if s.dirs[1].z.abs() > s.dirs[0].z.abs() { s.dirs[1] } else { s.dirs[0] };
     if d.z < 0.0 {
         [-d.x, -d.y, -d.z]
     } else {
@@ -147,12 +132,7 @@ mod tests {
     use super::*;
 
     fn op(s: [f64; 6]) -> Op {
-        Op {
-            s,
-            n: Point3::new(0.0, 0.0, 1.0),
-            kmax2: 0.0,
-            kmin2: 0.0,
-        }
+        Op { s, n: Point3::new(0.0, 0.0, 1.0), kmax2: 0.0, kmin2: 0.0 }
     }
 
     // z = x*y/c at the origin: S = [[0, 1/c], [1/c, 0]] in (x, y). The
@@ -165,51 +145,27 @@ mod tests {
         assert!((sd.rate - 1.0 / c).abs() < 1e-12, "rate {}", sd.rate);
         for d in sd.dirs {
             let on_axis = d.x.abs().max(d.y.abs());
-            assert!(
-                (on_axis - 1.0).abs() < 1e-12 && d.z.abs() < 1e-12,
-                "{d:?} is no ruling"
-            );
+            assert!((on_axis - 1.0).abs() < 1e-12 && d.z.abs() < 1e-12, "{d:?} is no ruling");
             let sd3 = s_mul(&[0.0, 0.0, 0.0, 1.0 / c, 0.0, 0.0], d);
-            assert!(
-                sd3.dot(d).abs() < 1e-15,
-                "the normal curvature along {d:?} is not zero"
-            );
+            assert!(sd3.dot(d).abs() < 1e-15, "the normal curvature along {d:?} is not zero");
         }
-        assert!(
-            sd.dirs[0].dot(sd.dirs[1]).abs() < 1e-12,
-            "the two rulings are one"
-        );
+        assert!(sd.dirs[0].dot(sd.dirs[1]).abs() < 1e-12, "the two rulings are one");
     }
 
     #[test]
     fn a_dome_a_tube_and_a_plane_hold_no_asymptote() {
         // S entries: [a, b, c, d, e, f] = diag(a, b, c) + off-diagonals.
-        assert!(
-            saddle(&op([0.05, 0.05, 0.0, 0.0, 0.0, 0.0]), 1e-4).is_none(),
-            "a dome"
-        );
-        assert!(
-            saddle(&op([0.05, 0.0, 0.0, 0.0, 0.0, 0.0]), 1e-4).is_none(),
-            "a tube"
-        );
-        assert!(
-            saddle(&op([0.05, -0.001, 0.0, 0.0, 0.0, 0.0]), 1e-4).is_none(),
-            "a near-tube"
-        );
+        assert!(saddle(&op([0.05, 0.05, 0.0, 0.0, 0.0, 0.0]), 1e-4).is_none(), "a dome");
+        assert!(saddle(&op([0.05, 0.0, 0.0, 0.0, 0.0, 0.0]), 1e-4).is_none(), "a tube");
+        assert!(saddle(&op([0.05, -0.001, 0.0, 0.0, 0.0, 0.0]), 1e-4).is_none(), "a near-tube");
         assert!(saddle(&op([0.0; 6]), 1e-4).is_none(), "a plane");
-        assert!(
-            saddle(&op([f64::NAN; 6]), 1e-4).is_none(),
-            "a fit that is not finite"
-        );
+        assert!(saddle(&op([f64::NAN; 6]), 1e-4).is_none(), "a fit that is not finite");
     }
 
     #[test]
     fn the_standing_line_points_up_and_the_error_is_the_published_one() {
         let lean = Point3::new(0.6, 0.0, -0.8);
-        let s = Saddle {
-            dirs: [Point3::new(0.0, 1.0, 0.0), lean],
-            rate: 0.01,
-        };
+        let s = Saddle { dirs: [Point3::new(0.0, 1.0, 0.0), lean], rate: 0.01 };
         assert_eq!(standing(&s), [-0.6, 0.0, 0.8]);
         let e = flank_error(3.0, 0.01, 20.0);
         assert!((e - 3.0 * (1.0 - 0.2f64.cos())).abs() < 1e-15);

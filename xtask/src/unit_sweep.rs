@@ -71,9 +71,7 @@ fn harness_json(fingerprint: &Path) -> Option<(String, SystemTime)> {
 /// True when `path` is a plain directory: not a symlink, not a junction, no reparse point of any kind.
 /// The sweep never reads through, or deletes, a link: it could lead out of `target/`.
 pub fn plain_dir(path: &Path) -> bool {
-    let Ok(m) = fs::symlink_metadata(path) else {
-        return false;
-    };
+    let Ok(m) = fs::symlink_metadata(path) else { return false };
     let plain = m.is_dir() && !m.file_type().is_symlink();
     // One expression on each OS: an early `return false` before a `#[cfg(windows)]` block reads as a
     // needless bool to clippy on Linux and macOS (Rust 1.100, #4133).
@@ -88,13 +86,7 @@ pub fn plain_dir(path: &Path) -> bool {
 
 /// The plain subdirectories of `dir` (see `plain_dir`); a link is skipped.
 fn plain_children(dir: &Path) -> Vec<PathBuf> {
-    fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| plain_dir(p))
-        .collect()
+    fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|e| e.path()).filter(|p| plain_dir(p)).collect()
 }
 
 fn unit_kind(dir: &Path) -> Option<UnitKind> {
@@ -112,11 +104,7 @@ fn unit_kind(dir: &Path) -> Option<UnitKind> {
             has_rmeta = true;
         }
     }
-    saw_entry.then_some(if has_rmeta {
-        UnitKind::Check
-    } else {
-        UnitKind::Test
-    })
+    saw_entry.then_some(if has_rmeta { UnitKind::Check } else { UnitKind::Test })
 }
 
 /// The test-harness units under `target/<profile>/build/<package>/<hash>/` of `target`. Each level
@@ -132,10 +120,7 @@ pub fn scan(target: &Path) -> Vec<Unit> {
             continue;
         }
         for package in plain_children(&build) {
-            let pkg = package
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let pkg = package.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             for dir in plain_children(&package) {
                 if !plain_dir(&dir.join("fingerprint")) {
                     continue;
@@ -143,11 +128,7 @@ pub fn scan(target: &Path) -> Vec<Unit> {
                 if let (Some((json, written)), Some(kind)) =
                     (harness_json(&dir.join("fingerprint")), unit_kind(&dir))
                 {
-                    out.push(Unit {
-                        dir,
-                        key: (profile.into(), pkg.clone(), json, kind),
-                        written,
-                    });
+                    out.push(Unit { dir, key: (profile.into(), pkg.clone(), json, kind), written });
                 }
             }
         }
@@ -173,18 +154,11 @@ pub fn superseded(units: &[Unit], start: SystemTime) -> Vec<&Unit> {
 }
 
 fn size(path: &Path) -> u64 {
-    let Ok(m) = fs::symlink_metadata(path) else {
-        return 0;
-    };
+    let Ok(m) = fs::symlink_metadata(path) else { return 0 };
     if !m.is_dir() {
         return m.len();
     }
-    fs::read_dir(path)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| size(&e.path()))
-        .sum()
+    fs::read_dir(path).into_iter().flatten().filter_map(Result::ok).map(|e| size(&e.path())).sum()
 }
 
 /// True when the variable turns the sweep off.
@@ -193,11 +167,7 @@ pub fn opted_out(value: Option<&str>) -> bool {
 }
 
 /// The variables that move the gate's target directory away from `root/target`.
-pub const FOREIGN: [&str; 3] = [
-    "CARGO_TARGET_DIR",
-    "CARGO_BUILD_TARGET_DIR",
-    "CARGO_BUILD_BUILD_DIR",
-];
+pub const FOREIGN: [&str; 3] = ["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_BUILD_BUILD_DIR"];
 
 /// The reason not to sweep when `env` sets a variable of `FOREIGN`: then the gate cannot know which
 /// directory it built into.
@@ -229,11 +199,7 @@ pub fn sweep(root: &Path, start: SystemTime, live: impl Fn() -> Option<String>) 
         match crate::seed::lock(&dir, false) {
             Ok(Some(held)) => locks.push(held),
             Ok(None) => return skipped(format!("a cargo lock in target/{p} is held")),
-            Err(e) => {
-                return skipped(format!(
-                    "the cargo lock in target/{p} cannot be probed ({e})"
-                ));
-            }
+            Err(e) => return skipped(format!("the cargo lock in target/{p} cannot be probed ({e})")),
         }
     }
     if let Some(who) = live() {
@@ -259,38 +225,26 @@ pub fn sweep(root: &Path, start: SystemTime, live: impl Fn() -> Option<String>) 
 }
 
 fn skipped(why: String) -> Report {
-    Report {
-        skipped: Some(why),
-        ..Report::default()
-    }
+    Report { skipped: Some(why), ..Report::default() }
 }
 
 /// The sweep of a finished gate run that started `elapsed` ago, with the env and the process check of
 /// this machine (`after_run_with`).
 pub fn after_run(root: &Path, elapsed: Duration) -> Report {
-    after_run_with(root, elapsed, &|k| std::env::var(k).ok(), &|| {
-        live_process(root)
-    })
+    after_run_with(root, elapsed, &|k| std::env::var(k).ok(), &|| live_process(root))
 }
 
 /// `sweep`, unless `env` turns it off (`OPT_OUT`) or moves the target directory (`FOREIGN`). A start
 /// time that cannot be computed counts as the epoch: every unit is then "written in this run", and
 /// nothing is removed.
-pub fn after_run_with(
-    root: &Path,
-    elapsed: Duration,
-    env: &dyn Fn(&str) -> Option<String>,
-    live: &dyn Fn() -> Option<String>,
-) -> Report {
+pub fn after_run_with(root: &Path, elapsed: Duration, env: &dyn Fn(&str) -> Option<String>, live: &dyn Fn() -> Option<String>) -> Report {
     if opted_out(env(OPT_OUT).as_deref()) {
         return skipped(format!("{OPT_OUT} is off"));
     }
     if let Some(why) = foreign_target(env) {
         return skipped(why);
     }
-    let start = SystemTime::now()
-        .checked_sub(elapsed)
-        .unwrap_or(SystemTime::UNIX_EPOCH);
+    let start = SystemTime::now().checked_sub(elapsed).unwrap_or(SystemTime::UNIX_EPOCH);
     sweep(root, start, live)
 }
 
@@ -304,11 +258,7 @@ pub fn lines(r: &Report) -> Vec<String> {
         "  unit sweep: removed {} superseded test unit dir(s), {gb:.1} GB (#3169; {OPT_OUT}=off turns it off)",
         r.removed
     )];
-    out.extend(
-        r.failed
-            .iter()
-            .map(|f| format!("  unit sweep: warning: could not remove {f}")),
-    );
+    out.extend(r.failed.iter().map(|f| format!("  unit sweep: warning: could not remove {f}")));
     out
 }
 
@@ -323,11 +273,7 @@ pub fn norm(s: &str) -> String {
         None => s.strip_prefix("//?/").unwrap_or(&s).to_string(),
     };
     let s = s.trim_end_matches('/').to_string();
-    if cfg!(windows) || cfg!(target_os = "macos") {
-        s.to_lowercase()
-    } else {
-        s
-    }
+    if cfg!(windows) || cfg!(target_os = "macos") { s.to_lowercase() } else { s }
 }
 
 /// `p` with `.` and `..` removed by text, as a command line shows a clean path.
@@ -349,10 +295,8 @@ fn lexical(p: &Path) -> PathBuf {
 /// its absolute and its clean form, and the canonical form (which resolves a subst drive, a junction
 /// or a symlink, and `/var` to `/private/var` on macOS). `Err` when a form cannot be resolved.
 pub fn target_forms(root: &Path) -> Result<Vec<String>, String> {
-    let abs = std::path::absolute(root)
-        .map_err(|e| format!("absolute path of {}: {e}", root.display()))?;
-    let canon =
-        fs::canonicalize(root).map_err(|e| format!("canonical path of {}: {e}", root.display()))?;
+    let abs = std::path::absolute(root).map_err(|e| format!("absolute path of {}: {e}", root.display()))?;
+    let canon = fs::canonicalize(root).map_err(|e| format!("canonical path of {}: {e}", root.display()))?;
     let mut out: Vec<String> = [root.to_path_buf(), abs.clone(), lexical(&abs), canon]
         .iter()
         .map(|p| norm(&p.join("target").to_string_lossy()))
@@ -369,8 +313,7 @@ pub fn first_live(listing: &str, needles: &[String], me: u32) -> Option<String> 
         let (pid, cmd) = l.split_once(char::is_whitespace)?;
         let pid: u32 = pid.trim().parse().ok()?;
         let cmd = norm(cmd);
-        (pid != me && needles.iter().any(|n| cmd.contains(n.as_str())))
-            .then(|| format!("pid {pid}"))
+        (pid != me && needles.iter().any(|n| cmd.contains(n.as_str()))).then(|| format!("pid {pid}"))
     })
 }
 
@@ -404,3 +347,4 @@ fn live_process(root: &Path) -> Option<String> {
     };
     judge(listing.as_deref(), target_forms(root), std::process::id())
 }
+

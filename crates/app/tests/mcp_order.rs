@@ -10,7 +10,7 @@
 
 use camcraft_app::mcp::Server;
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn tmp_dir(tag: &str) -> PathBuf {
@@ -28,10 +28,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        let mut c = Self {
-            server: Server::new(),
-            next: 1,
-        };
+        let mut c = Self { server: Server::new(), next: 1 };
         c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
         c
     }
@@ -46,16 +43,9 @@ impl Client {
     fn call(&mut self, name: &str, args: Value) -> (bool, Value) {
         let reply = self.request("tools/call", json!({ "name": name, "arguments": args }));
         let result = &reply["result"];
-        assert!(
-            result.is_object(),
-            "tools/call answers with a result: {reply}"
-        );
+        assert!(result.is_object(), "tools/call answers with a result: {reply}");
         let is_err = result["isError"] == json!(true);
-        let body = if is_err {
-            result["content"][0]["text"].clone()
-        } else {
-            result["structuredContent"].clone()
-        };
+        let body = if is_err { result["content"][0]["text"].clone() } else { result["structuredContent"].clone() };
         (is_err, body)
     }
 
@@ -97,24 +87,12 @@ fn two_setup_job() -> Client {
     let mut c = Client::new();
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
     c.ok("add_setup", json!({ "name": "Setup1" }));
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
     for _ in 0..3 {
-        c.ok(
-            "add_operation",
-            json!({ "kind": "Face", "tool": "EM-0400-2FL" }),
-        );
+        c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
     }
-    c.ok(
-        "add_setup",
-        json!({ "name": "Setup2", "datum_from": "Setup1" }),
-    );
-    c.ok(
-        "add_operation",
-        json!({ "kind": "Face", "tool": "EM-0400-2FL" }),
-    );
+    c.ok("add_setup", json!({ "name": "Setup2", "datum_from": "Setup1" }));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL" }));
     c
 }
 
@@ -122,27 +100,13 @@ fn two_setup_job() -> Client {
 fn rename_and_reorder_are_listed_with_their_schemas() {
     let mut c = Client::new();
     let list = c.request("tools/list", json!({}));
-    let tools = list["result"]["tools"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
+    let tools = list["result"]["tools"].as_array().cloned().unwrap_or_default();
     let find = |n: &str| tools.iter().find(|t| t["name"] == json!(n)).cloned();
     let rename = find("rename_operation").expect("rename_operation listed");
-    assert_eq!(
-        rename["inputSchema"]["required"],
-        json!(["name", "new_name"]),
-        "{rename}"
-    );
+    assert_eq!(rename["inputSchema"]["required"], json!(["name", "new_name"]), "{rename}");
     let reorder = find("reorder_operation").expect("reorder_operation listed");
-    assert_eq!(
-        reorder["inputSchema"]["required"],
-        json!(["name", "target"]),
-        "{reorder}"
-    );
-    assert_eq!(
-        reorder["inputSchema"]["properties"]["place"]["enum"],
-        json!(["before", "after"])
-    );
+    assert_eq!(reorder["inputSchema"]["required"], json!(["name", "target"]), "{reorder}");
+    assert_eq!(reorder["inputSchema"]["properties"]["place"]["enum"], json!(["before", "after"]));
 }
 
 #[test]
@@ -150,27 +114,14 @@ fn reorder_moves_within_its_setup_one_undo_step_and_refuses_another_setup() {
     let mut c = two_setup_job();
     assert_eq!(c.keys(), ["Face1", "Face2", "Face3", "Face4"]);
 
-    let moved = c.ok(
-        "reorder_operation",
-        json!({ "name": "Face3", "target": "Face1" }),
-    );
+    let moved = c.ok("reorder_operation", json!({ "name": "Face3", "target": "Face1" }));
     assert_eq!(moved["setup"], json!("Setup1"), "{moved}");
-    let order: Vec<&str> = moved["order"]
-        .as_array()
-        .map(|o| o.iter().filter_map(|e| e["key"].as_str()).collect())
-        .unwrap_or_default();
-    assert_eq!(
-        order,
-        ["Face3", "Face1", "Face2"],
-        "the answer is the setup's new order: {moved}"
-    );
+    let order: Vec<&str> = moved["order"].as_array().map(|o| o.iter().filter_map(|e| e["key"].as_str()).collect()).unwrap_or_default();
+    assert_eq!(order, ["Face3", "Face1", "Face2"], "the answer is the setup's new order: {moved}");
     // Setup ranks still lead: Setup2's operation stays after all of Setup1's.
     assert_eq!(c.keys(), ["Face3", "Face1", "Face2", "Face4"]);
 
-    c.ok(
-        "reorder_operation",
-        json!({ "name": "Face1", "target": "Face2", "place": "after" }),
-    );
+    c.ok("reorder_operation", json!({ "name": "Face1", "target": "Face2", "place": "after" }));
     assert_eq!(c.keys(), ["Face3", "Face2", "Face1", "Face4"]);
 
     // One undo step each.
@@ -182,25 +133,13 @@ fn reorder_moves_within_its_setup_one_undo_step_and_refuses_another_setup() {
     assert_eq!(c.keys(), ["Face3", "Face1", "Face2", "Face4"]);
 
     // Refusals, each by name and with the order untouched.
-    let cross = c.refused(
-        "reorder_operation",
-        json!({ "name": "Face4", "target": "Face1" }),
-    );
+    let cross = c.refused("reorder_operation", json!({ "name": "Face4", "target": "Face1" }));
     assert!(cross.contains("within one setup"), "{cross}");
-    let same = c.refused(
-        "reorder_operation",
-        json!({ "name": "Face3", "target": "Face1" }),
-    );
+    let same = c.refused("reorder_operation", json!({ "name": "Face3", "target": "Face1" }));
     assert!(same.contains("already in that position"), "{same}");
-    let place = c.refused(
-        "reorder_operation",
-        json!({ "name": "Face3", "target": "Face1", "place": "middle" }),
-    );
+    let place = c.refused("reorder_operation", json!({ "name": "Face3", "target": "Face1", "place": "middle" }));
     assert!(place.contains("\"place\""), "{place}");
-    let missing = c.refused(
-        "reorder_operation",
-        json!({ "name": "Nope", "target": "Face1" }),
-    );
+    let missing = c.refused("reorder_operation", json!({ "name": "Nope", "target": "Face1" }));
     assert!(missing.contains("Nope"), "{missing}");
     assert_eq!(c.keys(), ["Face3", "Face1", "Face2", "Face4"]);
 }
@@ -208,66 +147,30 @@ fn reorder_moves_within_its_setup_one_undo_step_and_refuses_another_setup() {
 #[test]
 fn rename_keeps_the_key_and_the_order_and_round_trips() {
     let mut c = two_setup_job();
-    let renamed = c.ok(
-        "rename_operation",
-        json!({ "name": "Face2", "new_name": "Finish top" }),
-    );
-    assert_eq!(
-        renamed,
-        json!({ "operation": "Face2", "name": "Finish top" })
-    );
+    let renamed = c.ok("rename_operation", json!({ "name": "Face2", "new_name": "Finish top" }));
+    assert_eq!(renamed, json!({ "operation": "Face2", "name": "Finish top" }));
     let ops = c.ops();
-    assert_eq!(
-        ops[1],
-        (
-            "Face2".to_owned(),
-            "Finish top".to_owned(),
-            "Setup1".to_owned()
-        ),
-        "{ops:?}"
-    );
-    assert_eq!(
-        c.keys(),
-        ["Face1", "Face2", "Face3", "Face4"],
-        "a rename never moves an operation"
-    );
+    assert_eq!(ops[1], ("Face2".to_owned(), "Finish top".to_owned(), "Setup1".to_owned()), "{ops:?}");
+    assert_eq!(c.keys(), ["Face1", "Face2", "Face3", "Face4"], "a rename never moves an operation");
 
     // Other tools find it by its display name as well as by its key.
-    c.ok(
-        "reorder_operation",
-        json!({ "name": "Finish top", "target": "Face1" }),
-    );
+    c.ok("reorder_operation", json!({ "name": "Finish top", "target": "Face1" }));
     assert_eq!(c.keys(), ["Face2", "Face1", "Face3", "Face4"]);
 
     // A taken name - another's label or another's key - is refused.
-    let dup = c.refused(
-        "rename_operation",
-        json!({ "name": "Face3", "new_name": "Finish top" }),
-    );
+    let dup = c.refused("rename_operation", json!({ "name": "Face3", "new_name": "Finish top" }));
     assert!(dup.contains("Finish top"), "{dup}");
-    let key = c.refused(
-        "rename_operation",
-        json!({ "name": "Face3", "new_name": "Face4" }),
-    );
+    let key = c.refused("rename_operation", json!({ "name": "Face3", "new_name": "Face4" }));
     assert!(key.contains("Face4"), "{key}");
-    let blank = c.refused(
-        "rename_operation",
-        json!({ "name": "Face3", "new_name": "   " }),
-    );
+    let blank = c.refused("rename_operation", json!({ "name": "Face3", "new_name": "   " }));
     assert!(blank.contains("printable"), "{blank}");
 
     // Save and reopen: the display name and the saved order come back.
     let dir = tmp_dir("roundtrip");
     let camproj = dir.join("order.camproj");
-    c.ok(
-        "save_project",
-        json!({ "path": camproj.display().to_string() }),
-    );
+    c.ok("save_project", json!({ "path": camproj.display().to_string() }));
     let mut fresh = Client::new();
-    fresh.ok(
-        "open_project",
-        json!({ "path": camproj.display().to_string() }),
-    );
+    fresh.ok("open_project", json!({ "path": camproj.display().to_string() }));
     let ops = fresh.ops();
     let keys: Vec<&str> = ops.iter().map(|(k, _, _)| k.as_str()).collect();
     assert_eq!(keys, ["Face2", "Face1", "Face3", "Face4"], "{ops:?}");
@@ -276,11 +179,7 @@ fn rename_keeps_the_key_and_the_order_and_round_trips() {
     // Undo walks back the reorder, then the rename.
     c.ok("undo", json!({}));
     c.ok("undo", json!({}));
-    assert_eq!(
-        c.ops()[1].1,
-        "Face2",
-        "undoing the rename shows the key again"
-    );
+    assert_eq!(c.ops()[1].1, "Face2", "undoing the rename shows the key again");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -290,22 +189,13 @@ fn rename_keeps_the_key_and_the_order_and_round_trips() {
 fn a_new_operation_skips_a_shown_name_and_the_project_opens_again() {
     let mut c = Client::new();
     c.ok("add_tool", json!({ "catalog": "EM-0400-2FL" }));
-    c.ok(
-        "set_stock",
-        json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }),
-    );
+    c.ok("set_stock", json!({ "box": { "dx": 60.0, "dy": 60.0, "dz": 20.0 } }));
     let face = json!({ "kind": "Face", "tool": "EM-0400-2FL" });
     c.ok("add_operation", face.clone());
-    c.ok(
-        "rename_operation",
-        json!({ "name": "Face1", "new_name": "Face2" }),
-    );
+    c.ok("rename_operation", json!({ "name": "Face1", "new_name": "Face2" }));
     c.ok("add_operation", face);
     assert_eq!(c.keys(), ["Face1", "Face3"]);
-    let taken = c.refused(
-        "add_operation",
-        json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "Face2" }),
-    );
+    let taken = c.refused("add_operation", json!({ "kind": "Face", "tool": "EM-0400-2FL", "name": "Face2" }));
     assert!(taken.contains("'Face2' already exists"), "{taken}");
 
     let dir = tmp_dir("shown-names");
@@ -317,10 +207,6 @@ fn a_new_operation_skips_a_shown_name_and_the_project_opens_again() {
     let names: Vec<String> = fresh.ops().into_iter().map(|(_, name, _)| name).collect();
     assert_eq!(names, ["Face2", "Face3"]);
     fresh.ok("delete_operation", json!({ "name": "Face2" }));
-    assert_eq!(
-        fresh.keys(),
-        ["Face3"],
-        "the call reached the operation that shows the name"
-    );
+    assert_eq!(fresh.keys(), ["Face3"], "the call reached the operation that shows the name");
     let _ = std::fs::remove_dir_all(&dir);
 }

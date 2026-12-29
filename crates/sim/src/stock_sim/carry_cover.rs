@@ -76,9 +76,7 @@ impl CarriedStock {
             (CarryTurn::Tilted(t), CarriedStock::Column(b)) if read == TiltRead::Covering => {
                 let (seen, exact) = b.tilted_and_exact(t)?;
                 let over = seen.covering(cells_under(t, exact && b.level_faced()))?;
-                Ok(CarriedStock::Column(
-                    over.remember(b.memory_through(Frame::tilted(t), true)),
-                ))
+                Ok(CarriedStock::Column(over.remember(b.memory_through(Frame::tilted(t), true))))
             }
             (_, stock) => stock.carry_through(turn),
         }
@@ -114,15 +112,11 @@ fn cuts_level(cut: &Cut) -> bool {
 /// upright. A record that was dropped (#8212) proves nothing.
 fn records_level(h: &History) -> bool {
     let flat = |grid: &Dexel| {
-        let mut tops = (0..grid.nx * grid.ny)
-            .map(|k| grid.top_at(k))
-            .filter(|z| z.is_finite());
+        let mut tops = (0..grid.nx * grid.ny).map(|k| grid.top_at(k)).filter(|z| z.is_finite());
         tops.next().is_none_or(|first| tops.all(|z| z == first))
     };
     h.record
-        && h.mesh
-            .as_ref()
-            .is_none_or(|m| upright(h.frame) && m.level_faced())
+        && h.mesh.as_ref().is_none_or(|m| upright(h.frame) && m.level_faced())
         && h.laid.is_none()
         && (h.cylinder.is_none() || upright(h.frame))
         && h.cuts.iter().all(cuts_level)
@@ -139,34 +133,14 @@ impl Body {
     fn covering(&self, cells: f64) -> Result<Body, String> {
         let d = &self.dex;
         let (n, margin) = ([d.nx, d.ny], cells * d.cell);
-        let column = |k: usize| {
-            if self.empty_at(k) {
-                (f64::NEG_INFINITY, f64::INFINITY)
-            } else {
-                (d.top_at(k), self.floor_at(k))
-            }
-        };
+        let column = |k: usize| if self.empty_at(k) { (f64::NEG_INFINITY, f64::INFINITY) } else { (d.top_at(k), self.floor_at(k)) };
         let (tops, floors): (Vec<f64>, Vec<f64>) = (0..d.nx * d.ny).map(column).unzip();
         // An infinite height (no material in the block) stays infinite.
-        let top: Vec<f64> = spread(tops, n, f64::max)
-            .into_iter()
-            .map(|z| z + margin)
-            .collect();
-        let floor = spread(floors, n, f64::min)
-            .into_iter()
-            .map(|z| z - margin)
-            .collect();
-        let stock_z = top
-            .iter()
-            .copied()
-            .filter(|z| z.is_finite())
-            .fold(f64::NEG_INFINITY, f64::max);
+        let top: Vec<f64> = spread(tops, n, f64::max).into_iter().map(|z| z + margin).collect();
+        let floor = spread(floors, n, f64::min).into_iter().map(|z| z - margin).collect();
+        let stock_z = top.iter().copied().filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
         let stock_z = if stock_z.is_finite() { stock_z } else { 0.0 };
-        Body::from_parts(
-            Dexel::from_grid(d.x0, d.y0, d.cell, d.nx, d.ny, stock_z, top),
-            floor,
-            self.floor_judged(),
-        )
+        Body::from_parts(Dexel::from_grid(d.x0, d.y0, d.cell, d.nx, d.ny, stock_z, top), floor, self.floor_judged())
     }
 }
 
@@ -178,9 +152,7 @@ fn spread(v: Vec<f64>, [nx, ny]: [usize; 2], pick: fn(f64, f64) -> f64) -> Vec<f
         (0..count).map(|i| v[first + i * step]).fold(v[k], pick)
     };
     let rows: Vec<f64> = (0..v.len()).map(|k| along(&v, k % nx, 1, nx, k)).collect();
-    (0..rows.len())
-        .map(|k| along(&rows, k / nx, nx, ny, k))
-        .collect()
+    (0..rows.len()).map(|k| along(&rows, k / nx, nx, ny, k)).collect()
 }
 
 #[cfg(test)]

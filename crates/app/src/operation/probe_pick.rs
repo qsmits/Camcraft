@@ -70,11 +70,7 @@ impl ProbeSeed {
             ),
             ProbeMode::Bore | ProbeMode::Boss => format!(
                 "{} centre, radius {:.3} mm, rim centre {at}",
-                if self.mode == ProbeMode::Bore {
-                    "Bore"
-                } else {
-                    "Boss"
-                },
+                if self.mode == ProbeMode::Bore { "Bore" } else { "Boss" },
                 self.radius.unwrap_or(0.0)
             ),
             ProbeMode::RectBoss | ProbeMode::RectPocket => {
@@ -104,11 +100,7 @@ impl PickCtx {
         let features = model::features_of(world, &e).ok_or_else(none)?;
         let tris = model::facets_of(world, &e).ok_or_else(none)?;
         let loc = crate::setup_align::pose_in(world, &e, setup).unwrap_or_default();
-        Ok(PickCtx {
-            features,
-            tris,
-            loc,
-        })
+        Ok(PickCtx { features, tris, loc })
     }
 
     pub(super) fn point(&self, v: u32) -> Option<Point3> {
@@ -128,9 +120,7 @@ impl PickCtx {
         let f = self.features.faces.get(face)?;
         let mut n = Point3::new(0.0, 0.0, 0.0);
         for &i in &f.facets {
-            let Some(t) = self.tris.get(i as usize) else {
-                continue;
-            };
+            let Some(t) = self.tris.get(i as usize) else { continue };
             let c = (t.b - t.a).cross(t.c - t.a);
             if c.is_finite() {
                 n = Point3::new(n.x + c.x, n.y + c.y, n.z + c.z);
@@ -153,9 +143,7 @@ impl PickCtx {
     pub(super) fn faces_of_edges(&self, edges: impl IntoIterator<Item = u32>) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
         for ei in edges {
-            let Some(e) = self.features.edges.get(ei as usize) else {
-                continue;
-            };
+            let Some(e) = self.features.edges.get(ei as usize) else { continue };
             for &t in e.facets.iter().take(e.n_facets.min(3) as usize) {
                 if let Some(&fi) = self.features.facet_face.get(t as usize)
                     && !out.contains(&(fi as usize))
@@ -183,16 +171,8 @@ pub(super) fn axis_of(n: Point3) -> Option<(usize, f64)> {
 /// looking down (the stylus only descends) or off every axis.
 fn against(n: Point3) -> Option<ProbeDir> {
     match axis_of(n)? {
-        (0, s) => Some(if s > 0.0 {
-            ProbeDir::XNeg
-        } else {
-            ProbeDir::XPos
-        }),
-        (1, s) => Some(if s > 0.0 {
-            ProbeDir::YNeg
-        } else {
-            ProbeDir::YPos
-        }),
+        (0, s) => Some(if s > 0.0 { ProbeDir::XNeg } else { ProbeDir::XPos }),
+        (1, s) => Some(if s > 0.0 { ProbeDir::YNeg } else { ProbeDir::YPos }),
         (2, s) if s > 0.0 => Some(ProbeDir::ZNeg),
         _ => None,
     }
@@ -230,26 +210,16 @@ pub fn probe_seed(world: &World, setup: Option<&str>, sel: &GeoSel) -> Result<Pr
 
 fn face_seed(cx: &PickCtx, id: u64) -> Result<ProbeSeed, String> {
     let gone = "the picked face is no longer in the model - re-pick it";
-    let fi = cx
-        .features
-        .faces
-        .iter()
-        .position(|f| f.id == id)
-        .ok_or(gone)?;
+    let fi = cx.features.faces.iter().position(|f| f.id == id).ok_or(gone)?;
     let f = cx.features.faces.get(fi).ok_or(gone)?;
     if f.kind != FaceKind::Planar {
         return Err("the picked face is not planar - a face touch needs a flat face".into());
     }
-    let n = cx
-        .outward(fi)
-        .ok_or("the picked face has no area to touch")?;
+    let n = cx.outward(fi).ok_or("the picked face has no area to touch")?;
     let dir = match against(n) {
         Some(d) => d,
         None if axis_of(n) == Some((2, -1.0)) => {
-            return Err(
-                "the picked face looks down - the stylus only descends in Z; probe it from a side"
-                    .into(),
-            );
+            return Err("the picked face looks down - the stylus only descends in Z; probe it from a side".into());
         }
         None => {
             return Err(format!(
@@ -259,13 +229,7 @@ fn face_seed(cx: &PickCtx, id: u64) -> Result<ProbeSeed, String> {
         }
     };
     let target = on_face(cx, fi).ok_or("the picked face has no area to touch")?;
-    Ok(ProbeSeed {
-        mode: ProbeMode::Face,
-        dir,
-        dir_y: ProbeDir::YPos,
-        target: [target.x, target.y, target.z],
-        radius: None,
-    })
+    Ok(ProbeSeed { mode: ProbeMode::Face, dir, dir_y: ProbeDir::YPos, target: [target.x, target.y, target.z], radius: None })
 }
 
 /// A point ON the face to touch: its area centroid when that lands on
@@ -277,22 +241,12 @@ fn on_face(cx: &PickCtx, fi: usize) -> Option<Point3> {
     let c = cx.centroid(fi)?;
     let mut best: Option<(f64, Point3)> = None;
     for &i in &f.facets {
-        let Some(t) = cx.tris.get(i as usize) else {
-            continue;
-        };
-        let (a, b, d) = (
-            cx.world([t.a.x, t.a.y, t.a.z]),
-            cx.world([t.b.x, t.b.y, t.b.z]),
-            cx.world([t.c.x, t.c.y, t.c.z]),
-        );
+        let Some(t) = cx.tris.get(i as usize) else { continue };
+        let (a, b, d) = (cx.world([t.a.x, t.a.y, t.a.z]), cx.world([t.b.x, t.b.y, t.b.z]), cx.world([t.c.x, t.c.y, t.c.z]));
         if inside(c, a, b, d) {
             return Some(c);
         }
-        let m = Point3::new(
-            (a.x + b.x + d.x) / 3.0,
-            (a.y + b.y + d.y) / 3.0,
-            (a.z + b.z + d.z) / 3.0,
-        );
+        let m = Point3::new((a.x + b.x + d.x) / 3.0, (a.y + b.y + d.y) / 3.0, (a.z + b.z + d.z) / 3.0);
         let dist = (m - c).dot(m - c);
         if m.is_finite() && best.is_none_or(|(bd, _)| dist < bd) {
             best = Some((dist, m));
@@ -324,10 +278,7 @@ fn walls_below(cx: &PickCtx, faces: &[usize], z: f64) -> Vec<(usize, ProbeDir, P
 }
 
 fn edge_seed(cx: &PickCtx, chain: &feature::Chain) -> Result<ProbeSeed, String> {
-    let pts: Vec<Point3> = feature::chain_points(&cx.features, chain)
-        .iter()
-        .map(|p| cx.world(*p))
-        .collect();
+    let pts: Vec<Point3> = feature::chain_points(&cx.features, chain).iter().map(|p| cx.world(*p)).collect();
     let (Some(&a), Some(&b)) = (pts.first(), pts.last()) else {
         return Err("the picked edge has no length".into());
     };
@@ -337,20 +288,14 @@ fn edge_seed(cx: &PickCtx, chain: &feature::Chain) -> Result<ProbeSeed, String> 
         return Err("the picked edge has no length".into());
     }
     let u = Point3::new(d.x / len, d.y / len, d.z / len);
-    let bend = pts
-        .iter()
-        .map(|p| (*p - a).cross(u))
-        .map(|v| v.dot(v).sqrt())
-        .fold(0.0, f64::max);
+    let bend = pts.iter().map(|p| (*p - a).cross(u)).map(|v| v.dot(v).sqrt()).fold(0.0, f64::max);
     if bend.is_nan() || bend > PICK_TOL {
         return Err(format!(
             "the picked edge is not straight (it bends {bend:.3} mm off its chord) - an edge touch needs a straight edge; pick a vertex or a round rim instead"
         ));
     }
     if (b.z - a.z).abs() > PICK_TOL {
-        return Err(
-            "the picked edge is not level - an edge touch runs under a horizontal top edge".into(),
-        );
+        return Err("the picked edge is not level - an edge touch runs under a horizontal top edge".into());
     }
     let walls = walls_below(cx, &cx.faces_of_edges(chain.edges.iter().copied()), a.z);
     let [(_, dir, _)] = walls.as_slice() else {
@@ -360,32 +305,19 @@ fn edge_seed(cx: &PickCtx, chain: &feature::Chain) -> Result<ProbeSeed, String> 
         ));
     };
     let m = Point3::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
-    Ok(ProbeSeed {
-        mode: ProbeMode::Edge,
-        dir: *dir,
-        dir_y: ProbeDir::YPos,
-        target: [m.x, m.y, m.z],
-        radius: None,
-    })
+    Ok(ProbeSeed { mode: ProbeMode::Edge, dir: *dir, dir_y: ProbeDir::YPos, target: [m.x, m.y, m.z], radius: None })
 }
 
 fn corner_seed(cx: &PickCtx, id: u64) -> Result<ProbeSeed, String> {
     let vi = feature::resolve_vertex(&cx.features, id)
         .ok_or("the picked vertex is no longer in the model - re-pick it")?;
     let v = cx.point(vi).ok_or("the picked vertex is not finite")?;
-    let edges = cx
-        .features
-        .edges
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| e.a == vi || e.b == vi);
+    let edges = cx.features.edges.iter().enumerate().filter(|(_, e)| e.a == vi || e.b == vi);
     let faces = cx.faces_of_edges(edges.map(|(i, _)| i as u32));
     // Every face meeting the corner is a wall facing X or Y, or level
     // (the top): a chamfer or a draft there is no outside corner.
     for &fi in &faces {
-        let n = cx
-            .outward(fi)
-            .ok_or("a face at the picked vertex has no area")?;
+        let n = cx.outward(fi).ok_or("a face at the picked vertex has no area")?;
         if axis_of(n).is_none() {
             return Err(format!(
                 "a face at the picked vertex stands {} off the axes - an outside corner takes two vertical walls facing X and Y",
@@ -409,17 +341,9 @@ fn corner_seed(cx: &PickCtx, id: u64) -> Result<ProbeSeed, String> {
     let along_y = (cxw.y - v.y) * dy.unit().y;
     let along_x = (cyw.x - v.x) * dx.unit().x;
     if !(along_y > PICK_TOL && along_x > PICK_TOL) {
-        return Err(
-            "the picked vertex is an inside corner - the corner probe finds an outside one".into(),
-        );
+        return Err("the picked vertex is an inside corner - the corner probe finds an outside one".into());
     }
-    Ok(ProbeSeed {
-        mode: ProbeMode::Corner,
-        dir: *dx,
-        dir_y: *dy,
-        target: [v.x, v.y, v.z],
-        radius: None,
-    })
+    Ok(ProbeSeed { mode: ProbeMode::Corner, dir: *dx, dir_y: *dy, target: [v.x, v.y, v.z], radius: None })
 }
 
 /// Write a seed into a Probe op's params; `None` for any other kind.
@@ -428,15 +352,7 @@ fn corner_seed(cx: &PickCtx, id: u64) -> Result<ProbeSeed, String> {
 #[must_use]
 pub fn seeded_params(params: &OpParams, seed: &ProbeSeed) -> Option<OpParams> {
     let mut out = params.clone();
-    let OpParams::Probe {
-        mode,
-        dir,
-        dir_y,
-        target,
-        radius,
-        ..
-    } = &mut out
-    else {
+    let OpParams::Probe { mode, dir, dir_y, target, radius, .. } = &mut out else {
         return None;
     };
     *mode = seed.mode;
@@ -454,12 +370,7 @@ pub fn seeded_params(params: &OpParams, seed: &ProbeSeed) -> Option<OpParams> {
 /// when `params` is not a probe (every other kind's picks bound a
 /// region instead). One pick only.
 #[must_use]
-pub fn probe_from_picks(
-    world: &World,
-    setup: Option<&str>,
-    params: &OpParams,
-    items: &[GeoSel],
-) -> Option<Result<OpParams, String>> {
+pub fn probe_from_picks(world: &World, setup: Option<&str>, params: &OpParams, items: &[GeoSel]) -> Option<Result<OpParams, String>> {
     if !matches!(params, OpParams::Probe { .. }) {
         return None;
     }
@@ -469,21 +380,13 @@ pub fn probe_from_picks(
             items.len()
         )));
     };
-    Some(
-        probe_seed(world, setup, sel)
-            .and_then(|s| seeded_params(params, &s).ok_or_else(|| "not a probe".to_owned())),
-    )
+    Some(probe_seed(world, setup, sel).and_then(|s| seeded_params(params, &s).ok_or_else(|| "not a probe".to_owned())))
 }
 
 /// The op page's account of a probe's pick: the seed it made, or why
 /// it makes none. `None` for other kinds.
 #[must_use]
-pub fn probe_account(
-    world: &World,
-    setup: Option<&str>,
-    items: &[GeoSel],
-    params: &OpParams,
-) -> Option<(Vec<String>, Option<String>)> {
+pub fn probe_account(world: &World, setup: Option<&str>, items: &[GeoSel], params: &OpParams) -> Option<(Vec<String>, Option<String>)> {
     if !matches!(params, OpParams::Probe { .. }) || items.is_empty() {
         return None;
     }
@@ -492,9 +395,6 @@ pub fn probe_account(
             Ok(s) => (vec![format!("Probe from the pick: {}", s.describe())], None),
             Err(e) => (Vec::new(), Some(e)),
         },
-        _ => (
-            Vec::new(),
-            Some("a probe is seeded from one pick - remove the others".into()),
-        ),
+        _ => (Vec::new(), Some("a probe is seeded from one pick - remove the others".into())),
     })
 }

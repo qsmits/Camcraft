@@ -35,14 +35,7 @@ mod tests {
 
     fn contour(s: Side, l: Lead, leave: f64) -> OpParams {
         let mut p = seed_params(OpType::Contour.ordinal());
-        if let OpParams::Contour {
-            side,
-            lead,
-            stock_to_leave,
-            finish,
-            ..
-        } = &mut p
-        {
+        if let OpParams::Contour { side, lead, stock_to_leave, finish, .. } = &mut p {
             (*side, *lead, *stock_to_leave, *finish) = (s, l, leave, None);
         }
         p
@@ -57,42 +50,16 @@ mod tests {
         };
         let empty = std::hash::DefaultHasher::new().finish();
         let lead = Lead::Linear { length: 5.0 };
-        assert_ne!(
-            digest(&contour(Side::Outside, lead, 0.0)),
-            empty,
-            "an old Outside contour with a lead reads stale"
-        );
-        assert_ne!(
-            digest(&contour(Side::Auto, Lead::None, 0.5)),
-            empty,
-            "an old Auto contour with stock to leave reads stale"
-        );
-        assert_eq!(
-            digest(&contour(Side::Outside, Lead::None, 0.0)),
-            empty,
-            "a contour on the band keeps its stamp"
-        );
-        assert_eq!(
-            digest(&contour(Side::Inside, lead, 0.5)),
-            empty,
-            "an Inside contour keeps its stamp"
-        );
-        assert_eq!(
-            digest(&seed_params(OpType::Pocket.ordinal())),
-            empty,
-            "another kind keeps its stamp"
-        );
+        assert_ne!(digest(&contour(Side::Outside, lead, 0.0)), empty, "an old Outside contour with a lead reads stale");
+        assert_ne!(digest(&contour(Side::Auto, Lead::None, 0.5)), empty, "an old Auto contour with stock to leave reads stale");
+        assert_eq!(digest(&contour(Side::Outside, Lead::None, 0.0)), empty, "a contour on the band keeps its stamp");
+        assert_eq!(digest(&contour(Side::Inside, lead, 0.5)), empty, "an Inside contour keeps its stamp");
+        assert_eq!(digest(&seed_params(OpType::Pocket.ordinal())), empty, "another kind keeps its stamp");
     }
 
     #[test]
     fn the_stamp_writes_the_salt() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs"),
-        )
-        .expect("stamp.rs");
-        assert!(
-            src.contains("stamp_7346::write(params, &mut h)"),
-            "stamp_full must call the scoped salt"
-        );
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/operation/stamp.rs")).expect("stamp.rs");
+        assert!(src.contains("stamp_7346::write(params, &mut h)"), "stamp_full must call the scoped salt");
     }
 }

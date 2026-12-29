@@ -15,8 +15,7 @@
 
 use camcraft_app::cl::{Move, MoveKind};
 use camcraft_app::commands::{
-    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation,
-    History, ImportModel, SetSetupStockSource, SetStock, SetStockSourceOnly,
+    ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, GenerateOperation, History, ImportModel, SetSetupStockSource, SetStock, SetStockSourceOnly,
 };
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube, quat_from_axis_angle, quat_mul};
@@ -51,28 +50,15 @@ struct Job {
 
 impl Job {
     fn new(stock: StockShape) -> Self {
-        Job {
-            stock,
-            at: Location::default(),
-            turn: [0.0; 3],
-            cutter: 6.0,
-            holder: None,
-            parts: 1,
-        }
+        Job { stock, at: Location::default(), turn: [0.0; 3], cutter: 6.0, holder: None, parts: 1 }
     }
 
     fn round(diameter: f64) -> Self {
-        Job::new(StockShape::Cylinder {
-            diameter,
-            height: 30.0,
-        })
+        Job::new(StockShape::Cylinder { diameter, height: 30.0 })
     }
 
     fn turned(self, deg: f64) -> Self {
-        Job {
-            turn: [0.0, 0.0, deg],
-            ..self
-        }
+        Job { turn: [0.0, 0.0, deg], ..self }
     }
 
     /// Is the rapid in question named as a rapid in stock (or, for a dive, refused
@@ -83,151 +69,66 @@ impl Job {
         let mut h = History::default();
         let from_model = matches!(self.stock, StockShape::FromModel { .. });
         if from_model {
-            h.execute(
-                &w,
-                ImportModel::from_mesh(
-                    "blank",
-                    cube(
-                        Point3::new(-40.0, -40.0, 0.0),
-                        Point3::new(40.0, 40.0, 30.0),
-                    ),
-                ),
-            );
+            h.execute(&w, ImportModel::from_mesh("blank", cube(Point3::new(-40.0, -40.0, 0.0), Point3::new(40.0, 40.0, 30.0))));
         }
-        h.execute(
-            &w,
-            CreateSetup::new(&w, Some("Setup1"), None).expect("Setup1"),
-        );
-        h.execute(
-            &w,
-            SetStock::new(&w, self.stock.clone(), self.at).expect("stock"),
-        );
+        h.execute(&w, CreateSetup::new(&w, Some("Setup1"), None).expect("Setup1"));
+        h.execute(&w, SetStock::new(&w, self.stock.clone(), self.at).expect("stock"));
         if from_model {
-            h.execute(
-                &w,
-                SetStockSourceOnly::new(&w, true).expect("raw stock only"),
-            );
+            h.execute(&w, SetStockSourceOnly::new(&w, true).expect("raw stock only"));
         }
         let d = self.cutter;
         let wide = self.holder.unwrap_or(d);
         // A wide holder starts 13 mm over the tip, under the top of the stock.
-        let (flute_len, shank_len) = if self.holder.is_some() {
-            (10.0, 3.0)
-        } else {
-            (30.0, 30.0)
-        };
-        let thin = Tool {
-            diameter: d,
-            flute_len,
-            shank_d: d,
-            shank_len,
-            holder_d: wide,
-            holder_len: 25.0,
-            ..catalog_tool("DR-0600")
-        };
-        for (name, tool) in [
-            ("Drill", thin),
-            (
-                "Mill",
-                Tool {
-                    diameter: d,
-                    shank_d: d,
-                    ..long_mill()
-                },
-            ),
-        ] {
+        let (flute_len, shank_len) = if self.holder.is_some() { (10.0, 3.0) } else { (30.0, 30.0) };
+        let thin = Tool { diameter: d, flute_len, shank_d: d, shank_len, holder_d: wide, holder_len: 25.0, ..catalog_tool("DR-0600") };
+        for (name, tool) in [("Drill", thin), ("Mill", Tool { diameter: d, shank_d: d, ..long_mill() })] {
             h.execute(&w, AddTool::new(&w, name, tool).expect("tool"));
         }
         for i in 0..self.parts {
             let name = if i == 0 { "part" } else { "other" };
-            h.execute(
-                &w,
-                ImportModel::from_mesh(
-                    name,
-                    cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0)),
-                ),
-            );
+            h.execute(&w, ImportModel::from_mesh(name, cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 6.0))));
         }
-        h.execute(
-            &w,
-            CreateOperation::new(&w, "Slot1", "Mill", SrcRef::Stock, slot(0.0, d)).expect("slot"),
-        );
+        h.execute(&w, CreateOperation::new(&w, "Slot1", "Mill", SrcRef::Stock, slot(0.0, d)).expect("slot"));
         h.execute(&w, GenerateOperation::new(&w, "Slot1").expect("slot path"));
-        h.execute(
-            &w,
-            CreateSetup::new(&w, Some("Setup2"), Some("Setup1")).expect("Setup2"),
-        );
+        h.execute(&w, CreateSetup::new(&w, Some("Setup2"), Some("Setup1")).expect("Setup2"));
         if self.turn == [0.0; 3] {
-            h.execute(
-                &w,
-                SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"),
-            );
+            h.execute(&w, SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"));
         } else {
-            h.execute(
-                &w,
-                AlignPartToSetup::angles(&w, "Setup2", self.turn).expect("turn"),
-            );
+            h.execute(&w, AlignPartToSetup::angles(&w, "Setup2", self.turn).expect("turn"));
         }
-        h.execute(
-            &w,
-            ActivateSetup::new(&w, Some("Setup2")).expect("activate"),
-        );
+        h.execute(&w, ActivateSetup::new(&w, Some("Setup2")).expect("activate"));
 
         let mut params = drill(0.0, HOP, 3.0);
         let (s, c) = f64::to_radians(deg).sin_cos();
         let (at, half) = (reach + wide / 2.0 - deep, (reach * 1.2).max(70.0));
-        let OpParams::Drill { holes, .. } = &mut params else {
-            panic!("a drill")
-        };
+        let OpParams::Drill { holes, .. } = &mut params else { panic!("a drill") };
         for (hole, t) in holes.iter_mut().zip([if dive { 0.0 } else { -half }, half]) {
             hole.xy = Point2::new(c * at + s * t, s * at - c * t);
         }
         if dive {
             holes.truncate(1);
         }
-        h.execute(
-            &w,
-            CreateOperation::new(&w, "Drill1", "Drill", SrcRef::Entity("part".into()), params)
-                .expect("drill"),
-        );
+        h.execute(&w, CreateOperation::new(&w, "Drill1", "Drill", SrcRef::Entity("part".into()), params).expect("drill"));
         let refused = |w: &_| posting::post_setup_unwritten(w).is_err();
         match GenerateOperation::new(&w, "Drill1") {
             Ok(path) => h.execute(&w, path),
             // The R plane law reads the same box: this drill gets no path at all.
             Err(e) => {
                 let e = format!("{e:?}");
-                assert!(
-                    dive && e.contains("the rapid down to R would cross uncut stock"),
-                    "{e}"
-                );
+                assert!(dive && e.contains("the rapid down to R would cross uncut stock"), "{e}");
                 return (true, refused(&w));
             }
         }
 
-        let tp =
-            model::toolpath_of(&w, &model::find_by_name(&w, "Drill1").expect("op")).expect("path");
+        let tp = model::toolpath_of(&w, &model::find_by_name(&w, "Drill1").expect("op")).expect("path");
         let in_question = |m: &Move| {
             let far = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
-            let way = if dive {
-                far < 1e-9 && m.to.z < m.from.z
-            } else {
-                far > 20.0
-            };
+            let way = if dive { far < 1e-9 && m.to.z < m.from.z } else { far > 20.0 };
             m.kind == MoveKind::Rapid && way && (m.from.z.min(m.to.z) - HOP).abs() < 1e-9
         };
-        let at = tp
-            .path
-            .moves
-            .iter()
-            .position(in_question)
-            .expect("the rapid in question");
+        let at = tp.path.moves.iter().position(in_question).expect("the rapid in question");
         let hit = match self.holder {
-            Some(_) => Warning::ShankHit {
-                at,
-                part: false,
-                point: None,
-                short_mm: 0.0,
-            },
+            Some(_) => Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 },
             None => Warning::RapidInStock { at },
         };
         (tp.warnings.contains(&hit), refused(&w))
@@ -239,27 +140,15 @@ impl Job {
         for (deg, reach) in sides {
             for dive in [false, true] {
                 for deep in depths {
-                    assert_eq!(
-                        self.held(*reach, *deg, *deep, dive),
-                        (true, true),
-                        "{what} at {deg}, {deep} mm in it, down: {dive}"
-                    );
+                    assert_eq!(self.held(*reach, *deg, *deep, dive), (true, true), "{what} at {deg}, {deep} mm in it, down: {dive}");
                 }
-                assert_eq!(
-                    self.held(*reach, *deg, -0.05, dive),
-                    (false, false),
-                    "{what} at {deg}, clear, down: {dive}"
-                );
+                assert_eq!(self.held(*reach, *deg, -0.05, dive), (false, false), "{what} at {deg}, clear, down: {dive}");
             }
         }
     }
 
     fn each_side(&self, reach: f64, depths: &[f64], what: &str) {
-        self.on_sides(
-            &[0.0, 90.0, 180.0, 270.0].map(|deg| (deg, reach)),
-            depths,
-            what,
-        );
+        self.on_sides(&[0.0, 90.0, 180.0, 270.0].map(|deg| (deg, reach)), depths, what);
     }
 }
 
@@ -275,20 +164,10 @@ fn a_rapid_into_a_carried_round_is_held_on_each_side() {
 /// 0.25 mm in the metal.
 #[test]
 fn a_rapid_into_a_round_turned_about_z_is_held_on_each_side() {
-    Job::round(100.0)
-        .turned(45.0)
-        .each_side(50.0, &DEPTHS[..1], "100 mm");
-    Job {
-        cutter: 12.0,
-        ..Job::round(80.0).turned(30.0)
-    }
-    .each_side(40.0, &DEPTHS[..1], "80 mm");
+    Job::round(100.0).turned(45.0).each_side(50.0, &DEPTHS[..1], "100 mm");
+    Job { cutter: 12.0, ..Job::round(80.0).turned(30.0) }.each_side(40.0, &DEPTHS[..1], "80 mm");
     for (deg, cutter) in [(30.0, 6.0), (45.0, 12.0)] {
-        Job {
-            cutter,
-            ..Job::round(110.0).turned(deg)
-        }
-        .on_sides(&[(0.0, 55.0)], &DEPTHS[..1], "110 mm");
+        Job { cutter, ..Job::round(110.0).turned(deg) }.on_sides(&[(0.0, 55.0)], &DEPTHS[..1], "110 mm");
     }
 }
 
@@ -296,40 +175,21 @@ fn a_rapid_into_a_round_turned_about_z_is_held_on_each_side() {
 /// corners of a box.
 #[test]
 fn a_rapid_into_a_carried_model_or_a_turned_box_is_held_on_each_side() {
-    let model = || {
-        Job::new(StockShape::FromModel {
-            source: "blank".into(),
-        })
-    };
+    let model = || Job::new(StockShape::FromModel { source: "blank".into() });
     let corners = [(0.0, 40.0 * f64::sqrt(2.0)), (270.0, 40.0 * f64::sqrt(2.0))];
     model().each_side(40.0, &DEPTHS, "a model");
-    model()
-        .turned(45.0)
-        .on_sides(&corners, &DEPTHS[..1], "a model");
-    Job::new(StockShape::Box {
-        dx: 80.0,
-        dy: 80.0,
-        dz: 30.0,
-    })
-    .turned(45.0)
-    .on_sides(&corners, &DEPTHS[..1], "a box");
+    model().turned(45.0).on_sides(&corners, &DEPTHS[..1], "a model");
+    Job::new(StockShape::Box { dx: 80.0, dy: 80.0, dz: 30.0 }).turned(45.0).on_sides(&corners, &DEPTHS[..1], "a box");
 }
 
 /// The drill and its shank are in air, and a holder of 20 mm goes in the round.
 #[test]
 fn a_holder_in_a_carried_round_is_held_on_each_side() {
     for (dia, turn) in [(100.3, 0.0), (99.8, 0.0), (100.0, 5.625), (100.0, 45.0)] {
-        let job = Job {
-            holder: Some(20.0),
-            ..Job::round(dia).turned(turn)
-        };
+        let job = Job { holder: Some(20.0), ..Job::round(dia).turned(turn) };
         for deg in [0.0, 90.0] {
             for (deep, want) in [(0.04, true), (-0.05, false)] {
-                assert_eq!(
-                    job.held(dia / 2.0, deg, deep, false),
-                    (want, want),
-                    "{dia} mm, turned {turn}, at {deg}, {deep} mm in it"
-                );
+                assert_eq!(job.held(dia / 2.0, deg, deep, false), (want, want), "{dia} mm, turned {turn}, at {deg}, {deep} mm in it");
             }
         }
     }
@@ -342,22 +202,9 @@ fn a_rapid_into_a_carried_bar_is_held_at_its_widest_line() {
     let lying = quat_from_axis_angle(0, std::f64::consts::FRAC_PI_2);
     for spin in [0.0, 5.625] {
         let rot = quat_mul(lying, quat_from_axis_angle(2, f64::to_radians(spin)));
-        let at = Location {
-            pos: Point3::new(0.0, 60.0, -10.0),
-            rot,
-        };
-        let bar = Job {
-            at,
-            ..Job::new(StockShape::Cylinder {
-                diameter: 80.0,
-                height: 120.0,
-            })
-        };
-        bar.on_sides(
-            &[(0.0, 40.0), (180.0, 40.0)],
-            &DEPTHS,
-            &format!("a bar, {spin} degrees about its axis"),
-        );
+        let at = Location { pos: Point3::new(0.0, 60.0, -10.0), rot };
+        let bar = Job { at, ..Job::new(StockShape::Cylinder { diameter: 80.0, height: 120.0 }) };
+        bar.on_sides(&[(0.0, 40.0), (180.0, 40.0)], &DEPTHS, &format!("a bar, {spin} degrees about its axis"));
     }
 }
 
@@ -365,39 +212,18 @@ fn a_rapid_into_a_carried_bar_is_held_at_its_widest_line() {
 /// With one part the round would have to lean too, and that is refused by name.
 #[test]
 fn a_rapid_into_a_round_that_leans_is_held_on_each_side() {
-    let stock = StockShape::Cylinder {
-        diameter: 100.0,
-        height: 20.0,
-    };
-    let job = Job {
-        turn: [30.0, 0.0, 0.0],
-        parts: 2,
-        ..Job::new(stock)
-    };
+    let stock = StockShape::Cylinder { diameter: 100.0, height: 20.0 };
+    let job = Job { turn: [30.0, 0.0, 0.0], parts: 2, ..Job::new(stock) };
     let (s, c) = f64::to_radians(30.0).sin_cos();
-    let sides = [
-        (0.0, 50.0),
-        (90.0, 50.0 * c + 3.0 * s),
-        (180.0, 50.0),
-        (270.0, 50.0 * c + 17.0 * s),
-    ];
+    let sides = [(0.0, 50.0), (90.0, 50.0 * c + 3.0 * s), (180.0, 50.0), (270.0, 50.0 * c + 17.0 * s)];
     job.on_sides(&sides, &DEPTHS[..1], "a round");
 }
 
 /// A round that already leans in Setup1 does not post, in contact or clear.
 #[test]
 fn a_round_that_leans_in_the_first_setup_does_not_post() {
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, 20.0),
-        rot: quat_from_axis_angle(0, std::f64::consts::FRAC_PI_4),
-    };
-    let job = Job {
-        at,
-        ..Job::new(StockShape::Cylinder {
-            diameter: 80.0,
-            height: 60.0,
-        })
-    };
+    let at = Location { pos: Point3::new(0.0, 0.0, 20.0), rot: quat_from_axis_angle(0, std::f64::consts::FRAC_PI_4) };
+    let job = Job { at, ..Job::new(StockShape::Cylinder { diameter: 80.0, height: 60.0 }) };
     for deep in [0.05, -0.05] {
         assert!(job.held(40.0, 0.0, deep, true).1, "{deep} mm in it");
     }
@@ -407,10 +233,5 @@ fn a_round_that_leans_in_the_first_setup_does_not_post() {
 #[test]
 fn a_whole_round_and_a_box_read_as_before() {
     Job::round(100.0).each_side(50.0, &DEPTHS, "100 mm");
-    Job::new(StockShape::Box {
-        dx: 80.0,
-        dy: 80.0,
-        dz: 30.0,
-    })
-    .each_side(40.0, &DEPTHS, "a box");
+    Job::new(StockShape::Box { dx: 80.0, dy: 80.0, dz: 30.0 }).each_side(40.0, &DEPTHS, "a box");
 }

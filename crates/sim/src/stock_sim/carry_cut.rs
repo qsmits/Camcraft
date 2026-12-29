@@ -28,9 +28,7 @@ pub(super) struct Cut {
 
 impl std::fmt::Debug for Cut {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Cut")
-            .field("frame", &self.frame)
-            .finish_non_exhaustive()
+        f.debug_struct("Cut").field("frame", &self.frame).finish_non_exhaustive()
     }
 }
 
@@ -46,12 +44,7 @@ impl Frame {
 
 impl Cut {
     /// The reach of a cut whose bounds cannot be read: every column.
-    pub(super) const OPEN: [f64; 4] = [
-        f64::NEG_INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::INFINITY,
-    ];
+    pub(super) const OPEN: [f64; 4] = [f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY];
 
     /// The reader's columns this cut can reach, as `[x0, x1, y0, y1]`,
     /// never smaller than the cut: its move's box (an arc's whole circle
@@ -69,10 +62,7 @@ impl Cut {
             let (cu, cv) = arc.plane.center_uv(arc.center);
             let ((au, av, aw), (bu, bv, bw)) = (arc.plane.uvw(a), arc.plane.uvw(b));
             let rad = (au - cu).hypot(av - cv).max((bu - cu).hypot(bv - cv));
-            let (p, q) = (
-                arc.plane.point(cu - rad, cv - rad, aw.min(bw)),
-                arc.plane.point(cu + rad, cv + rad, aw.max(bw)),
-            );
+            let (p, q) = (arc.plane.point(cu - rad, cv - rad, aw.min(bw)), arc.plane.point(cu + rad, cv + rad, aw.max(bw)));
             for (i, (l, h)) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)].into_iter().enumerate() {
                 lo[i] = lo[i].min(l);
                 hi[i] = hi[i].max(h);
@@ -88,16 +78,8 @@ impl Cut {
             let (Some(j), None) = (axes.next(), axes.next()) else {
                 return Self::OPEN;
             };
-            let t = if i == 0 {
-                self.frame.t.x
-            } else {
-                self.frame.t.y
-            };
-            let (l, h) = if row[j] > 0.0 {
-                (row[j] * lo[j], row[j] * hi[j])
-            } else {
-                (row[j] * hi[j], row[j] * lo[j])
-            };
+            let t = if i == 0 { self.frame.t.x } else { self.frame.t.y };
+            let (l, h) = if row[j] > 0.0 { (row[j] * lo[j], row[j] * hi[j]) } else { (row[j] * hi[j], row[j] * lo[j]) };
             out[2 * i] = l + t;
             out[2 * i + 1] = h + t;
         }
@@ -136,12 +118,7 @@ impl Cut {
     pub(super) fn floor_rect(&self, i: usize, sign: f64) -> Option<(Point3, Point3)> {
         let (m, core) = (&self.profile.motion, self.profile.core());
         let (a, b) = (m.from, m.to);
-        if !self.open_to(i, sign)
-            || m.arc.is_some()
-            || a.z != b.z
-            || core <= 0.0
-            || self.reach() == Self::OPEN
-        {
+        if !self.open_to(i, sign) || m.arc.is_some() || a.z != b.z || core <= 0.0 || self.reach() == Self::OPEN {
             return None;
         }
         let (dx, dy) = match (a.x == b.x, a.y == b.y) {
@@ -149,16 +126,8 @@ impl Cut {
             (false, true) => (0.0, core),
             _ => return None,
         };
-        let (x0, x1, y0, y1) = (
-            a.x.min(b.x) - dx,
-            a.x.max(b.x) + dx,
-            a.y.min(b.y) - dy,
-            a.y.max(b.y) + dy,
-        );
-        Some((
-            self.frame.apply(Point3::new(x0, y0, a.z)),
-            self.frame.apply(Point3::new(x1, y1, a.z)),
-        ))
+        let (x0, x1, y0, y1) = (a.x.min(b.x) - dx, a.x.max(b.x) + dx, a.y.min(b.y) - dy, a.y.max(b.y) + dy);
+        Some((self.frame.apply(Point3::new(x0, y0, a.z)), self.frame.apply(Point3::new(x1, y1, a.z))))
     }
 
     /// Does the tool come in against the reader's axis `i` (0 or 1), from the side
@@ -174,26 +143,14 @@ impl Cut {
         let reach = self.reach();
         let mut out = vec![reach[2 * i], reach[2 * i + 1]];
         let row = self.frame.q[i];
-        let Some(j) = (0..3)
-            .find(|&j| row[j] != 0.0)
-            .filter(|_| reach != Self::OPEN)
-        else {
+        let Some(j) = (0..3).find(|&j| row[j] != 0.0).filter(|_| reach != Self::OPEN) else {
             return out;
         };
         let (m, r) = (&self.profile.motion, self.profile.radius.max(0.0));
         let slanted = m.arc.is_some() || m.from.x != m.to.x && m.from.y != m.to.y;
         let own = |p: Point3| [p.x, p.y, p.z][j];
         let r_here = if j == 2 { 0.0 } else { r };
-        let mut add = |v: f64| {
-            out.push(
-                row[j] * v
-                    + if i == 0 {
-                        self.frame.t.x
-                    } else {
-                        self.frame.t.y
-                    },
-            )
-        };
+        let mut add = |v: f64| out.push(row[j] * v + if i == 0 { self.frame.t.x } else { self.frame.t.y });
         if slanted {
             for end in [m.from, m.to] {
                 add(own(end) - r_here);
@@ -243,15 +200,7 @@ impl Cut {
     /// Ambiguous surface intervals remain material, including sub-cell skins.
     /// `eps`: the shortest interval that is read. A read coarser than
     /// [`RAY_EPS`] also ends early beside a convex solid (#9392).
-    pub(super) fn keep(
-        &self,
-        x: f64,
-        y: f64,
-        span: Span,
-        eps: f64,
-        budget: &mut usize,
-        out: &mut Vec<Span>,
-    ) -> Result<(), String> {
+    pub(super) fn keep(&self, x: f64, y: f64, span: Span, eps: f64, budget: &mut usize, out: &mut Vec<Span>) -> Result<(), String> {
         let (p, direction) = self.frame.ray(x, y);
         // Along the cutter's own axis: its floor. A slanted ray (#5435)
         // takes the subdivision below, a level one the flat span.
@@ -265,11 +214,7 @@ impl Cut {
                 return Err("exact side-on carry read a non-finite tool floor".into());
             }
             let z = self.frame.apply(Point3::new(p.x, p.y, floor)).z;
-            let kept = if direction[2] > 0.0 {
-                (span.0, span.1.min(z))
-            } else {
-                (span.0.max(z), span.1)
-            };
+            let kept = if direction[2] > 0.0 { (span.0, span.1.min(z)) } else { (span.0.max(z), span.1) };
             if kept.0 <= kept.1 {
                 out.push(kept);
             }

@@ -26,12 +26,9 @@ pub const NAME: &str = "STEP facet budget";
 /// outside [`MIN`]..=[`CEILING`].
 pub fn check(budget: u64) -> Result<usize, String> {
     if !(MIN..=CEILING).contains(&budget) {
-        return Err(format!(
-            "{NAME} {budget} is outside {MIN}..={CEILING} facets"
-        ));
+        return Err(format!("{NAME} {budget} is outside {MIN}..={CEILING} facets"));
     }
-    usize::try_from(budget)
-        .map_err(|_| format!("{NAME} {budget} does not fit this machine's address size"))
+    usize::try_from(budget).map_err(|_| format!("{NAME} {budget} does not fit this machine's address size"))
 }
 
 /// An optional budget argument from the script verb or MCP: absent or null
@@ -42,13 +39,9 @@ pub fn from_json(v: Option<&serde_json::Value>) -> Result<Option<u64>, String> {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::Number(n)) => match n.as_u64() {
             Some(b) => check(b).map(|_| Some(b)),
-            None => Err(format!(
-                "{NAME} must be a whole number of facets in {MIN}..={CEILING}, got {n}"
-            )),
+            None => Err(format!("{NAME} must be a whole number of facets in {MIN}..={CEILING}, got {n}")),
         },
-        Some(other) => Err(format!(
-            "{NAME} must be a whole number of facets, got {other}"
-        )),
+        Some(other) => Err(format!("{NAME} must be a whole number of facets, got {other}")),
     }
 }
 
@@ -79,17 +72,8 @@ mod tests {
         assert_eq!(from_json(None), Ok(None));
         assert_eq!(from_json(Some(&json!(null))), Ok(None));
         assert_eq!(from_json(Some(&json!(5000))), Ok(Some(5000)));
-        for bad in [
-            json!(5000.5),
-            json!(-1),
-            json!("5000"),
-            json!(1e12),
-            json!(10),
-        ] {
-            assert!(
-                from_json(Some(&bad)).expect_err("refused").contains(NAME),
-                "{bad}"
-            );
+        for bad in [json!(5000.5), json!(-1), json!("5000"), json!(1e12), json!(10)] {
+            assert!(from_json(Some(&bad)).expect_err("refused").contains(NAME), "{bad}");
         }
     }
 

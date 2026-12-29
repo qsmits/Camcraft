@@ -8,51 +8,32 @@
 //! Provenance: our own fixtures over the shipped catalog; no vendor material.
 
 use camcraft_app::operation::thread_insert_too_wide;
-use camcraft_app::tools::{Tool, ToolKind, catalog};
+use camcraft_app::tools::{catalog, Tool, ToolKind};
 
 fn insert(width: f64) -> Tool {
-    let mut t = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "TD-1732-60")
-        .map(|(_, t)| t)
-        .expect("catalog insert");
+    let mut t = catalog().into_iter().find(|(n, _)| *n == "TD-1732-60").map(|(_, t)| t).expect("catalog insert");
     t.width = width;
     t
 }
 
 #[test]
 fn an_insert_wider_than_the_pitch_is_too_wide_and_a_narrow_one_is_not() {
-    assert!(
-        thread_insert_too_wide(&insert(1.2), 1.0, 0.05),
-        "1.2 insert on a 1.0 pitch"
-    );
-    assert!(
-        !thread_insert_too_wide(&insert(0.4), 1.0, 0.05),
-        "a narrow insert shows nothing"
-    );
+    assert!(thread_insert_too_wide(&insert(1.2), 1.0, 0.05), "1.2 insert on a 1.0 pitch");
+    assert!(!thread_insert_too_wide(&insert(0.4), 1.0, 0.05), "a narrow insert shows nothing");
 }
 
 #[test]
 fn the_edge_follows_the_tolerance_like_generate() {
-    assert!(
-        thread_insert_too_wide(&insert(0.91), 1.0, 0.05),
-        "a width past pitch - 2 tol does not fit"
-    );
+    assert!(thread_insert_too_wide(&insert(0.91), 1.0, 0.05), "a width past pitch - 2 tol does not fit");
     assert!(!thread_insert_too_wide(&insert(0.89), 1.0, 0.05));
-    assert!(
-        !thread_insert_too_wide(&insert(0.91), 1.0, 0.0),
-        "a zero tolerance leaves room"
-    );
+    assert!(!thread_insert_too_wide(&insert(0.91), 1.0, 0.0), "a zero tolerance leaves room");
 }
 
 #[test]
 fn only_a_threading_insert_is_judged() {
     let mut other = insert(1.2);
     other.kind = ToolKind::Groove;
-    assert!(
-        !thread_insert_too_wide(&other, 1.0, 0.05),
-        "the tool law owns a wrong kind"
-    );
+    assert!(!thread_insert_too_wide(&other, 1.0, 0.05), "the tool law owns a wrong kind");
 }
 
 #[test]
@@ -61,25 +42,10 @@ fn a_value_that_another_door_refuses_is_not_this_doors_word() {
     assert!(!thread_insert_too_wide(&insert(f64::NAN), 1.0, 0.05));
     assert!(!thread_insert_too_wide(&insert(1.2), 1.0, f64::INFINITY));
     // A pitch under twice the tolerance fits no width; a zero width is still "no width".
-    assert!(
-        thread_insert_too_wide(&insert(0.1), 0.05, 0.05),
-        "the predicate says too wide"
-    );
-    assert!(
-        !thread_insert_too_wide(&insert(0.0), 0.05, 0.05),
-        "no width"
-    );
-    assert!(
-        !thread_insert_too_wide(&insert(-0.1), 0.05, 0.05),
-        "a negative width"
-    );
+    assert!(thread_insert_too_wide(&insert(0.1), 0.05, 0.05), "the predicate says too wide");
+    assert!(!thread_insert_too_wide(&insert(0.0), 0.05, 0.05), "no width");
+    assert!(!thread_insert_too_wide(&insert(-0.1), 0.05, 0.05), "a negative width");
     assert!(!thread_insert_too_wide(&insert(1.2), 0.0, 0.05), "no pitch");
-    assert!(
-        !thread_insert_too_wide(&insert(1.2), -1.0, 0.05),
-        "a negative pitch"
-    );
-    assert!(
-        !thread_insert_too_wide(&insert(1.2), 1.0, -0.1),
-        "a negative tolerance"
-    );
+    assert!(!thread_insert_too_wide(&insert(1.2), -1.0, 0.05), "a negative pitch");
+    assert!(!thread_insert_too_wide(&insert(1.2), 1.0, -0.1), "a negative tolerance");
 }

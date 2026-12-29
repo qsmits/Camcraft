@@ -41,66 +41,22 @@ fn unjudged(why: &str) -> GenError {
 /// Refuse by name a cross drill whose first rapid, from the turret's
 /// index position about the spindle line through `origin` (the work
 /// offset), can pass the stock, a part or the steel.
-pub(super) fn judge(
-    path: &Toolpath,
-    origin: [f64; 3],
-    tool: &Tool,
-    work: &LiveWork<'_>,
-) -> Result<(), GenError> {
+pub(super) fn judge(path: &Toolpath, origin: [f64; 3], tool: &Tool, work: &LiveWork<'_>) -> Result<(), GenError> {
     let Some(first) = path.moves.first() else {
         return Err(unjudged("the path has no first move"));
     };
     let facets: Vec<&[Triangle]> = work.solids.iter().map(|(_, f)| *f).collect();
-    let boxes: Vec<FixtureBox> = work
-        .stock_box
-        .map(|(min, max)| FixtureBox { min, max })
-        .into_iter()
-        .collect();
-    let solids = LiveSolids {
-        work: &facets,
-        work_boxes: &boxes,
-        turning: work.turning,
-        fixed: work.fixed,
-    };
+    let boxes: Vec<FixtureBox> = work.stock_box.map(|(min, max)| FixtureBox { min, max }).into_iter().collect();
+    let solids = LiveSolids { work: &facets, work_boxes: &boxes, turning: work.turning, fixed: work.fixed };
     for at in [first.to, first.from] {
-        let s = LiveStart {
-            start: at,
-            spindle: [origin[0], origin[1]],
-            tool: tool.geom(),
-        };
+        let s = LiveStart { start: at, spindle: [origin[0], origin[1]], tool: tool.geom() };
         let hit = verify::live_first_traverse(&s, &solids, Z_TOL, work.excess)
             .map_err(|_| unjudged("its first point, the spindle line, the tool stack or the model excess is not finite"))?;
         let Some(hit) = hit else { continue };
         let (what, along, z) = match hit {
-            LiveHit::Work {
-                index,
-                along_mm,
-                z_mm,
-            } => (
-                work.solids.get(index).map_or("the stock", |(n, _)| *n),
-                along_mm,
-                z_mm,
-            ),
-            LiveHit::Steel {
-                turning: true,
-                along_mm,
-                z_mm,
-                ..
-            } => (
-                "a fixture that turns with the part (a chuck)",
-                along_mm,
-                z_mm,
-            ),
-            LiveHit::Steel {
-                turning: false,
-                along_mm,
-                z_mm,
-                ..
-            } => (
-                "a fixed fixture (a tailstock or the machine table)",
-                along_mm,
-                z_mm,
-            ),
+            LiveHit::Work { index, along_mm, z_mm } => (work.solids.get(index).map_or("the stock", |(n, _)| *n), along_mm, z_mm),
+            LiveHit::Steel { turning: true, along_mm, z_mm, .. } => ("a fixture that turns with the part (a chuck)", along_mm, z_mm),
+            LiveHit::Steel { turning: false, along_mm, z_mm, .. } => ("a fixed fixture (a tailstock or the machine table)", along_mm, z_mm),
         };
         let r = (at.x - origin[0]).hypot(at.y - origin[1]);
         let reach = if along.is_finite() && z.is_finite() {

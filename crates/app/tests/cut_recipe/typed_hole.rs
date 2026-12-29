@@ -19,42 +19,28 @@ fn pocket_recipe(typed: Option<TypedHole>) -> CutRecipe {
         tool: TOOL.into(),
         material: None,
         params,
-        spindle_rpm: None,
-        open_feeds: Default::default(),
+        spindle_rpm: None, open_feeds: Default::default(),
     }
 }
 
 #[test]
 fn cut_recipe_refuses_a_saved_typed_pre_drilled_point() {
     let (world, _) = job();
-    let hole = TypedHole {
-        x: 0.0,
-        y: 0.0,
-        diameter: 8.0,
-        bottom_z: 0.0,
-        exists: true,
-    };
+    let hole = TypedHole { x: 0.0, y: 0.0, diameter: 8.0, bottom_z: 0.0, exists: true };
     let recipe = pocket_recipe(Some(hole));
     let err = ApplyCutRecipe::new(&world, &recipe, "New", SrcRef::Stock)
         .err()
         .expect("a typed hole is refused")
         .to_string();
-    assert!(
-        err.contains("Typed hole recipe") && err.contains("saved geometry"),
-        "{err}"
-    );
-    assert!(
-        model::find_by_name(&world, "New").is_none(),
-        "a refused recipe makes no operation"
-    );
+    assert!(err.contains("Typed hole recipe") && err.contains("saved geometry"), "{err}");
+    assert!(model::find_by_name(&world, "New").is_none(), "a refused recipe makes no operation");
 }
 
 #[test]
 fn cut_recipe_applies_pre_drilled_entry_without_a_typed_point() {
     let (world, mut history) = job();
     let recipe = pocket_recipe(None);
-    let cmd = ApplyCutRecipe::new(&world, &recipe, "New", SrcRef::Stock)
-        .expect("no typed point: applies");
+    let cmd = ApplyCutRecipe::new(&world, &recipe, "New", SrcRef::Stock).expect("no typed point: applies");
     history.execute(&world, cmd);
     assert!(model::find_by_name(&world, "New").is_some());
 }

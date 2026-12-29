@@ -100,8 +100,7 @@ impl Machine<'_> {
             entry_z: lattice(d.surface_z),
             peck: 0.0,
             dwell: d.dwell,
-            first_move,
-            deep: None,
+            first_move, deep: None,
         });
         Ok(())
     }

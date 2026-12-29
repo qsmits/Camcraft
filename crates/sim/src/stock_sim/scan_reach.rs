@@ -22,10 +22,10 @@
 //! an undercut cutter can, and keep the old law (every hidden top is rest).
 
 use super::kernel::StockError;
-use super::scan::{EnvelopeReport, envelope_scan_lift};
+use super::scan::{envelope_scan_lift, EnvelopeReport};
 use super::scan_hidden::ScanBudget;
 
-use crate::cl::{Move, is_vertical};
+use crate::cl::{is_vertical, Move};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
 
@@ -58,18 +58,7 @@ pub fn envelope_scan_upright_scope(
     reach: f64,
 ) -> Result<EnvelopeReport, StockError> {
     let reach = (upright(moves) && reach > 0.0).then_some(reach);
-    envelope_scan_lift(
-        facets,
-        moves,
-        r,
-        tol,
-        r,
-        ScanBudget::SHIPPED,
-        (None, 0.0, 0.0),
-        stock,
-        reach,
-        scope,
-    )
+    envelope_scan_lift(facets, moves, r, tol, r, ScanBudget::SHIPPED, (None, 0.0, 0.0), stock, reach, scope)
 }
 
 /// The hidden half's two readings, each the worst depth and its XY:
@@ -106,9 +95,7 @@ pub(super) fn beyond(hi: f64, roof: f64, len: f64, r: f64) -> bool {
 /// test is the scan's own (`is_vertical`, exact): a move the scan lifts
 /// along a lean is a lean here too.
 pub(super) fn upright(moves: &[Move]) -> bool {
-    moves
-        .iter()
-        .all(|m| m.rotary.is_none() && m.axis.is_none_or(|a| is_vertical(&a)))
+    moves.iter().all(|m| m.rotary.is_none() && m.axis.is_none_or(|a| is_vertical(&a)))
 }
 
 #[cfg(test)]

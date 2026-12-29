@@ -31,7 +31,7 @@ use crate::cl::{MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Triangle;
 use crate::machining2d::GenError;
 
-use super::cut_way::{CutWay, Ends, ride};
+use super::cut_way::{ride, CutWay, Ends};
 use super::offset;
 use super::profile;
 use super::stock::StockEnv;
@@ -75,12 +75,7 @@ pub(crate) const MAX_RUNGS: f64 = 100_000.0;
 /// What a profile kernel walks on: the frame, the silhouette's
 /// sampled (station, radius) points, the whole profile polyline,
 /// and the window's station pair.
-type Ride = (
-    profile::Frame,
-    Vec<(f64, f64)>,
-    profile::Profile,
-    (f64, f64),
-);
+type Ride = (profile::Frame, Vec<(f64, f64)>, profile::Profile, (f64, f64));
 
 /// What the two kernels refuse in common before either walks: the
 /// numbers are numbers, the nose is an arc, the model revolves
@@ -201,13 +196,7 @@ pub fn profile_finish_way(
     let rho_clear = cl.iter().map(|q| q.1).fold(0.0f64, f64::max) + p.tolerance;
     let rho_clear = StockEnv::rapid_radius(stock, prof.r_max, rho_clear, p.nose_radius);
     let mut b = PathBuilder::new(f.point(rho_clear, f.station_of(p.clearance_z)));
-    let ends = Ends::of(
-        way,
-        stock,
-        s_hi,
-        part_end(&pts),
-        p.nose_radius + p.tolerance,
-    );
+    let ends = Ends::of(way, stock, s_hi, part_end(&pts), p.nose_radius + p.tolerance);
     ride(&mut b, &f, &cl, rho_clear, p.feed, p.plunge_feed, ends);
     b.push(
         MoveKind::Rapid,
@@ -279,8 +268,7 @@ pub fn profile_rough_way(
     }
     // The deepest material point of the bar below its tallest
     // skin bounds what any rung must eat.
-    let e_max = StockEnv::top(stock, prof.r_max, prof.r_max)
-        - pts.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
+    let e_max = StockEnv::top(stock, prof.r_max, prof.r_max) - pts.iter().map(|q| q.1).fold(f64::INFINITY, f64::min);
     let reach = 2.0 * p.nose_radius + p.stock_to_leave;
     let rungs = if e_max <= reach {
         0.0
@@ -312,8 +300,7 @@ pub fn profile_rough_way(
         let last = cl_by_rung.len().saturating_sub(1);
         let mut k = 0usize;
         cl_by_rung.retain(|cl| {
-            let keep = k == last
-                || cl.iter().map(|q| q.1).fold(f64::INFINITY, f64::min) - p.nose_radius < e.r_out;
+            let keep = k == last || cl.iter().map(|q| q.1).fold(f64::INFINITY, f64::min) - p.nose_radius < e.r_out;
             k += 1;
             keep
         });
@@ -323,13 +310,7 @@ pub fn profile_rough_way(
     };
     let rho_clear = outer.iter().map(|q| q.1).fold(0.0f64, f64::max) + p.tolerance;
     let rho_clear = StockEnv::rapid_radius(stock, prof.r_max, rho_clear, p.nose_radius);
-    let ends = Ends::of(
-        way,
-        stock,
-        s_hi,
-        part_end(&pts),
-        p.nose_radius + p.tolerance,
-    );
+    let ends = Ends::of(way, stock, s_hi, part_end(&pts), p.nose_radius + p.tolerance);
     let mut b = PathBuilder::new(f.point(rho_clear, f.station_of(p.clearance_z)));
     for cl in &cl_by_rung {
         ride(&mut b, &f, cl, rho_clear, p.feed, p.plunge_feed, ends);

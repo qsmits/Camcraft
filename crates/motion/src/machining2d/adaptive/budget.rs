@@ -91,12 +91,7 @@ pub(super) struct Work {
 
 impl Default for Work {
     fn default() -> Self {
-        Self {
-            len: Cell::new(0.0),
-            verts: Cell::new(0),
-            geom_max: GEOM_MAX,
-            geom_len: GEOM_LEN,
-        }
+        Self { len: Cell::new(0.0), verts: Cell::new(0), geom_max: GEOM_MAX, geom_len: GEOM_LEN }
     }
 }
 
@@ -105,11 +100,7 @@ impl Work {
     /// tool radii (tests: a refusal reached in a few revolutions).
     #[cfg(test)]
     pub(super) fn with_limits(geom_max: u64, geom_len: f64) -> Self {
-        Self {
-            geom_max,
-            geom_len,
-            ..Self::default()
-        }
+        Self { geom_max, geom_len, ..Self::default() }
     }
 
     /// A margin attempt begins: its work is counted from nothing (issue
@@ -133,9 +124,7 @@ impl Work {
 
     /// The step ran through `regions`' vertices.
     pub(super) fn add_geometry(&self, regions: &[&Region]) {
-        let n = regions.iter().flat_map(|r| r.loops()).fold(0u64, |a, l| {
-            a.saturating_add(u64::try_from(l.points().len()).unwrap_or(u64::MAX))
-        });
+        let n = regions.iter().flat_map(|r| r.loops()).fold(0u64, |a, l| a.saturating_add(u64::try_from(l.points().len()).unwrap_or(u64::MAX)));
         self.verts.set(self.verts.get().saturating_add(n));
         #[cfg(test)]
         PEAK.with(|p| p.set(p.get().max(self.verts.get())));
@@ -155,11 +144,7 @@ impl Work {
         if len > WORK_MAX * r {
             Some(over_work(revs))
         } else if self.verts.get() > self.geom_max && len > self.geom_len * r {
-            Some(over_geometry(
-                revs,
-                (self.verts.get(), self.geom_max),
-                (len / r.max(1e-9), self.geom_len),
-            ))
+            Some(over_geometry(revs, (self.verts.get(), self.geom_max), (len / r.max(1e-9), self.geom_len)))
         } else {
             None
         }
@@ -192,21 +177,13 @@ pub(super) fn channel_half_width(r: &Region) -> f64 {
                 .sum::<f64>()
         })
         .sum();
-    if perim > 1e-9 {
-        r.area().max(0.0) / perim
-    } else {
-        0.0
-    }
+    if perim > 1e-9 { r.area().max(0.0) / perim } else { 0.0 }
 }
 
 /// The channel an area reads as: its length (mm) from its center
 /// `area` and the clearance `clear` at the entry.
 pub(super) fn channel_len(area: f64, clear: f64) -> f64 {
-    if clear > 1e-9 {
-        area / (2.0 * clear)
-    } else {
-        f64::INFINITY
-    }
+    if clear > 1e-9 { area / (2.0 * clear) } else { f64::INFINITY }
 }
 
 /// The least growth work (tool radii) for a channel `len` long, fronts
@@ -221,26 +198,19 @@ pub(super) fn least_work(len: f64, cap: f64, r: f64) -> (f64, f64) {
 /// and `len` long that would need `revs` revolutions at least.
 pub(super) fn too_long(width: f64, len: f64, revs: f64) -> String {
     format!(
-        "is refused: the area is a channel {width:.1} mm wide and ~{len:.0} mm long (the band round a part?) - one adaptive spiral would need at least {revs:.0} revolutions along it, each round a ring up to ~{:.0} mm long: too narrow and long to plan",
-        2.0 * len
+        "is refused: the area is a channel {width:.1} mm wide and ~{len:.0} mm long (the band round a part?) - one adaptive spiral would need at least {revs:.0} revolutions along it, each round a ring up to ~{:.0} mm long: too narrow and long to plan", 2.0 * len
     )
 }
 
 /// The refusal once the growth work ran past [`WORK_MAX`].
 pub(super) fn over_work(revs: usize) -> String {
-    format!(
-        "is refused: growing the cleared area ran past its planning budget after {revs} revolutions"
-    )
+    format!("is refused: growing the cleared area ran past its planning budget after {revs} revolutions")
 }
 
 /// The refusal once the growth geometry ran past both law-3 limits:
 /// `verts` outline vertices over its limit and `len` tool radii of
 /// revolutions over its limit.
-pub(super) fn over_geometry(
-    revs: usize,
-    (verts, verts_max): (u64, u64),
-    (len, len_max): (f64, f64),
-) -> String {
+pub(super) fn over_geometry(revs: usize, (verts, verts_max): (u64, u64), (len, len_max): (f64, f64)) -> String {
     format!(
         "is refused: growing the cleared area ran past its planning budget after {revs} revolutions - its outline is too detailed and its path too long to plan in seconds (an island?): both limits passed, ~{:.1} k outline vertices processed (limit {} k) and ~{:.1} k tool radii of path (limit {:.1} k)",
         verts as f64 / 1000.0,
@@ -269,10 +239,7 @@ mod tests {
         let cap = 1.5 * 2.0 * 5.0 * crate::load::DEFAULT_OPTIMAL_LOAD;
         let (slot, _) = least_work(channel_len(200.0, 2.0), cap, 5.0);
         let (band, revs) = least_work(channel_len(1100.0, 2.0), cap, 5.0);
-        assert!(
-            slot < 0.1 * LEAST_WORK_MAX && band > 1.5 * LEAST_WORK_MAX,
-            "slot {slot}, band {band}"
-        );
+        assert!(slot < 0.1 * LEAST_WORK_MAX && band > 1.5 * LEAST_WORK_MAX, "slot {slot}, band {band}");
         assert!(too_long(14.0, 275.0, revs).contains("14.0 mm wide"));
         assert_eq!(channel_len(10.0, 0.0), f64::INFINITY);
     }
@@ -299,16 +266,10 @@ mod tests {
         let cap = 1.5 * 2.0 * 4.0 * crate::load::DEFAULT_OPTIMAL_LOAD;
         let (old_work, _) = least_work(channel_len(reg.area(), 4.0), cap, 4.0);
         let (new_work, _) = least_work(channel_len(reg.area(), hw), cap, 4.0);
-        assert!(
-            old_work > 5.0 * new_work,
-            "average half-width drastically reduces the false channel estimate: old={old_work}, new={new_work}"
-        );
+        assert!(old_work > 5.0 * new_work, "average half-width drastically reduces the false channel estimate: old={old_work}, new={new_work}");
         // At default load (cap ~ 1.8 mm) the inset T still needs ~2.4k tool radii
         // (> LEAST_WORK_MAX = 2000), recorded in docs/decisions/8298-adaptive-t-pocket-channel.md.
-        assert!(
-            new_work > LEAST_WORK_MAX && new_work < 3_000.0,
-            "unexpected new_work {new_work}"
-        );
+        assert!(new_work > LEAST_WORK_MAX && new_work < 3_000.0, "unexpected new_work {new_work}");
     }
 
     #[test]
@@ -321,19 +282,14 @@ mod tests {
         ]) else {
             panic!("square")
         };
-        let Ok(reg) = Region::new(vec![sq]) else {
-            panic!("region")
-        };
+        let Ok(reg) = Region::new(vec![sq]) else { panic!("region") };
         let w = Work::default();
         w.add_len(f64::NAN);
         w.add_geometry(&[&reg, &reg]);
         assert_eq!(w.verts(), 8);
         assert!(w.over(5.0, 3).is_none());
         w.add_len(WORK_MAX * 5.0 + 1.0);
-        assert!(
-            w.over(5.0, 3)
-                .is_some_and(|m| m.contains("planning budget after 3 revolutions"))
-        );
+        assert!(w.over(5.0, 3).is_some_and(|m| m.contains("planning budget after 3 revolutions")));
         // Heavy geometry over a short walk (a finely tessellated outline
         // nearly done) is law 2's alone; past `GEOM_LEN` it is refused.
         let w = Work::default();
@@ -343,19 +299,9 @@ mod tests {
         w.add_geometry(&[&reg]);
         assert!(w.over(5.0, 9).is_none(), "the bore's kind: heavy, short");
         w.add_len(2.0);
-        let Some(m) = w.over(5.0, 9) else {
-            panic!("over the geometry budget")
-        };
-        assert!(
-            m.contains("planning budget after 9 revolutions")
-                && m.contains("too detailed and its path too long")
-                && m.contains("both limits passed"),
-            "{m}"
-        );
-        assert!(
-            m.contains("(limit 600 k)") && m.contains("(limit 5.0 k)"),
-            "{m}"
-        );
+        let Some(m) = w.over(5.0, 9) else { panic!("over the geometry budget") };
+        assert!(m.contains("planning budget after 9 revolutions") && m.contains("too detailed and its path too long") && m.contains("both limits passed"), "{m}");
+        assert!(m.contains("(limit 600 k)") && m.contains("(limit 5.0 k)"), "{m}");
         w.verts.set(u64::MAX);
         w.add_geometry(&[&reg]);
         assert_eq!(w.verts(), u64::MAX);
@@ -370,35 +316,19 @@ mod tests {
         let (r, w) = (3.0, Work::default());
         w.add_len(22_455.0 * r);
         w.verts.set(380_448);
-        assert!(
-            w.over(r, 144).is_none(),
-            "the first attempt is within both laws"
-        );
+        assert!(w.over(r, 144).is_none(), "the first attempt is within both laws");
         w.attempt();
-        assert_eq!(
-            (w.verts(), w.len.get()),
-            (0, 0.0),
-            "the next attempt counts from nothing"
-        );
+        assert_eq!((w.verts(), w.len.get()), (0, 0.0), "the next attempt counts from nothing");
         w.add_len(24_639.0 * r);
         w.verts.set(398_169);
-        assert!(
-            w.over(r, 150).is_none(),
-            "the second attempt is not refused for what the first spent"
-        );
+        assert!(w.over(r, 150).is_none(), "the second attempt is not refused for what the first spent");
         // ... and each attempt is still refused past its own limits.
         w.add_len((WORK_MAX - 24_639.0) * r + 1.0);
-        assert!(
-            w.over(r, 151)
-                .is_some_and(|m| m.contains("planning budget after 151 revolutions"))
-        );
+        assert!(w.over(r, 151).is_some_and(|m| m.contains("planning budget after 151 revolutions")));
         w.attempt();
         w.verts.set(GEOM_MAX + 1);
         w.add_len(GEOM_LEN * r + 1.0);
-        assert!(
-            w.over(r, 9)
-                .is_some_and(|m| m.contains("both limits passed"))
-        );
+        assert!(w.over(r, 9).is_some_and(|m| m.contains("both limits passed")));
     }
 
     /// A NaN (or non-positive) revolution length is degenerate input: it
@@ -415,10 +345,6 @@ mod tests {
         assert!(w.over(5.0, 2).is_none());
         w.add_len(f64::NAN);
         w.add_len(2.0);
-        assert!(
-            w.over(5.0, 3)
-                .is_some_and(|m| m.contains("planning budget after 3 revolutions")),
-            "law 2 still refuses"
-        );
+        assert!(w.over(5.0, 3).is_some_and(|m| m.contains("planning budget after 3 revolutions")), "law 2 still refuses");
     }
 }

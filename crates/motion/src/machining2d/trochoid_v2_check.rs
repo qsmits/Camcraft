@@ -40,25 +40,14 @@ impl Slot {
         let (dx, dy) = (b.x - a.x, b.y - a.y);
         let len = dx.hypot(dy);
         if !(len.is_finite() && len > 1e-6 && a.x.is_finite() && a.y.is_finite()) {
-            return Err(refuse(
-                "is refused: the centre line needs two distinct, finite points",
-            ));
+            return Err(refuse("is refused: the centre line needs two distinct, finite points"));
         }
-        Ok(Self {
-            a,
-            u: Point2::new(dx / len, dy / len),
-            len,
-            r,
-            h,
-        })
+        Ok(Self { a, u: Point2::new(dx / len, dy / len), len, r, h })
     }
 
     /// The point `along` the slot from `a` and `side` to its left.
     pub fn place(&self, along: f64, side: f64) -> Point2 {
-        Point2::new(
-            self.a.x + along * self.u.x - side * self.u.y,
-            self.a.y + along * self.u.y + side * self.u.x,
-        )
+        Point2::new(self.a.x + along * self.u.x - side * self.u.y, self.a.y + along * self.u.y + side * self.u.x)
     }
 
     /// The walls, with `n` chords inside each round end.
@@ -85,39 +74,22 @@ impl Slot {
 pub(super) fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l = dx * dx + dy * dy;
-    let t = if l > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / l).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
 }
 
 /// The solid slot from `top` to `floor`.
 pub(super) fn stock(s: &Slot, wall: &Region, top: f64, floor: f64) -> Result<Stock, GenError> {
-    geometry(stock_for(
-        wall,
-        top,
-        floor,
-        2.0 * s.r,
-        &QualitySpec::new(2.0 * s.r),
-    ))
+    geometry(stock_for(wall, top, floor, 2.0 * s.r, &QualitySpec::new(2.0 * s.r)))
 }
 
 /// The largest contact angle (deg) of the cuts of `path` after its entries,
 /// and its place, read by geometry (#8837): the meter on a grid read a stroke
 /// up to 13 degrees low. The reading ends where it gets to `enough`.
-pub(super) fn angle(
-    s: &Slot,
-    wall: &Region,
-    path: &Toolpath,
-    enough: f64,
-) -> Result<(f64, Point2), GenError> {
+pub(super) fn angle(s: &Slot, wall: &Region, path: &Toolpath, enough: f64) -> Result<(f64, Point2), GenError> {
     let (deg, at) = largest_until(wall, path, s.r, enough)?;
     if !deg.is_finite() {
-        return Err(refuse(
-            "is refused: the contact angle of its moves cannot be read",
-        ));
+        return Err(refuse("is refused: the contact angle of its moves cannot be read"));
     }
     Ok((deg, at))
 }
@@ -126,10 +98,7 @@ pub(super) fn angle(
 pub(super) fn load(s: &Slot, wall: &Region, path: &Toolpath, limit: f64) -> Result<f64, GenError> {
     let (deg, at) = angle(s, wall, path, f64::INFINITY)?;
     if deg > limit {
-        return Err(refuse(&format!(
-            "is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3}, above the limit {limit:.1} deg",
-            at.x, at.y
-        )));
+        return Err(refuse(&format!("is refused: the tool is engaged {deg:.1} deg near X{:.3} Y{:.3}, above the limit {limit:.1} deg", at.x, at.y)));
     }
     Ok(deg)
 }
@@ -150,19 +119,13 @@ pub(super) fn covers(s: &Slot, path: &Toolpath, z: f64) -> Result<(), GenError> 
             let at = Point2::new(m.to.x, m.to.y);
             let disc = geometry(Region::sweep(&[vec![at]], s.r - 2.0 * CUT_TOLERANCE))?;
             if rest.area() - geometry(rest.difference(&disc))?.area() > PLUNGE_AREA {
-                return Err(refuse(&format!(
-                    "is refused: a plunge at X{:.3} Y{:.3} would go into material",
-                    at.x, at.y
-                )));
+                return Err(refuse(&format!("is refused: a plunge at X{:.3} Y{:.3} would go into material", at.x, at.y)));
             }
         }
         for (a, b) in m.segments3(CHORD) {
             let (pa, pb) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
             if s.off(pa).max(s.off(pb)) > s.h + CUT_TOLERANCE {
-                return Err(refuse(&format!(
-                    "is refused: a move at X{:.3} Y{:.3} would cut into a wall",
-                    pb.x, pb.y
-                )));
+                return Err(refuse(&format!("is refused: a move at X{:.3} Y{:.3} would cut into a wall", pb.x, pb.y)));
             }
             if !(feed && on(a.z) && on(b.z)) {
                 cut(&mut rest, &mut walk, s.r)?;
@@ -179,14 +142,8 @@ pub(super) fn covers(s: &Slot, path: &Toolpath, z: f64) -> Result<(), GenError> 
         }
     }
     cut(&mut rest, &mut walk, s.r)?;
-    let largest = rest
-        .loops()
-        .iter()
-        .max_by(|a, b| a.area().total_cmp(&b.area()));
-    if let Some(q) = largest
-        .filter(|_| rest.area() > REST_AREA)
-        .and_then(|l| l.points().first())
-    {
+    let largest = rest.loops().iter().max_by(|a, b| a.area().total_cmp(&b.area()));
+    if let Some(q) = largest.filter(|_| rest.area() > REST_AREA).and_then(|l| l.points().first()) {
         return Err(refuse(&format!(
             "is refused: the moves leave {:.4} mm2 of material at Z{z:.3}, near X{:.3} Y{:.3}",
             rest.area(),

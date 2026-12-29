@@ -10,11 +10,7 @@ fn failing(file: &mut fs::File) -> io::Result<()> {
 
 fn leftovers(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
-        .map(|rd| {
-            rd.filter_map(|e| e.ok())
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
-        })
+        .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default();
     names.sort();
     names
@@ -36,10 +32,7 @@ fn a_failure_mid_write_keeps_the_old_file_and_leaves_no_temp() {
     let p = dir.path().join("prog.nc");
     fs::write(&p, "OLD PROGRAM\n").expect("old");
     let err = write_atomic_with(&p, failing).expect_err("must fail");
-    assert!(
-        err.contains("disk full") && err.contains("prog.nc"),
-        "{err}"
-    );
+    assert!(err.contains("disk full") && err.contains("prog.nc"), "{err}");
     assert_eq!(fs::read_to_string(&p).expect("read"), "OLD PROGRAM\n");
     assert_eq!(leftovers(dir.path()), vec!["prog.nc"]);
 }
@@ -61,10 +54,7 @@ fn a_read_only_destination_is_refused_by_name_and_kept() {
     perms.set_readonly(true);
     fs::set_permissions(&p, perms).expect("ro");
     let err = write_atomic(&p, b"NEW\n").expect_err("refused");
-    assert!(
-        err.contains("locked.nc") && err.contains("read-only"),
-        "{err}"
-    );
+    assert!(err.contains("locked.nc") && err.contains("read-only"), "{err}");
     assert_eq!(fs::read_to_string(&p).expect("read"), "LOCKED\n");
     assert_eq!(leftovers(dir.path()), vec!["locked.nc"]);
     let mut perms = fs::metadata(&p).expect("meta").permissions();
@@ -94,10 +84,7 @@ fn a_stale_temp_name_is_left_alone_and_the_next_name_is_used() {
     // Pre-create the next several temp names, as a reused pid on a shared folder would.
     let next = COUNTER.load(Ordering::Relaxed);
     let stale: Vec<PathBuf> = (next..next + 12)
-        .map(|n| {
-            dir.path()
-                .join(format!(".post-write-{}-{n}.tmp", std::process::id()))
-        })
+        .map(|n| dir.path().join(format!(".post-write-{}-{n}.tmp", std::process::id())))
         .collect();
     for s in &stale {
         fs::write(s, "FOREIGN").expect("stale");
@@ -116,10 +103,7 @@ fn a_failure_never_deletes_a_stale_temp_it_did_not_create() {
     fs::write(&p, "OLD\n").expect("old");
     let next = COUNTER.load(Ordering::Relaxed);
     let stale: Vec<PathBuf> = (next..next + 12)
-        .map(|n| {
-            dir.path()
-                .join(format!(".post-write-{}-{n}.tmp", std::process::id()))
-        })
+        .map(|n| dir.path().join(format!(".post-write-{}-{n}.tmp", std::process::id())))
         .collect();
     for s in &stale {
         fs::write(s, "FOREIGN").expect("stale");
@@ -136,16 +120,10 @@ fn a_failure_never_deletes_a_stale_temp_it_did_not_create() {
 fn a_fifo_destination_is_refused_by_name() {
     let dir = tempfile::tempdir().expect("dir");
     let fifo = dir.path().join("drip.nc");
-    let ok = std::process::Command::new("mkfifo")
-        .arg(&fifo)
-        .status()
-        .map(|s| s.success());
+    let ok = std::process::Command::new("mkfifo").arg(&fifo).status().map(|s| s.success());
     assert_eq!(ok.ok(), Some(true), "mkfifo");
     let err = write_atomic(&fifo, b"NEW\n").expect_err("refused");
-    assert!(
-        err.contains("drip.nc") && err.contains("is not a regular file"),
-        "{err}"
-    );
+    assert!(err.contains("drip.nc") && err.contains("is not a regular file"), "{err}");
     let kind = fs::symlink_metadata(&fifo).expect("meta").file_type();
     assert!(!kind.is_file(), "the FIFO must stay a FIFO");
 }
@@ -158,14 +136,8 @@ fn a_hard_linked_destination_is_refused_by_name() {
     fs::write(&p, "OLD\n").expect("old");
     fs::hard_link(&p, dir.path().join("dnc_copy.nc")).expect("link");
     let err = write_atomic(&p, b"NEW\n").expect_err("refused");
-    assert!(
-        err.contains("prog.nc") && err.contains("hard links"),
-        "{err}"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("dnc_copy.nc")).expect("read"),
-        "OLD\n"
-    );
+    assert!(err.contains("prog.nc") && err.contains("hard links"), "{err}");
+    assert_eq!(fs::read_to_string(dir.path().join("dnc_copy.nc")).expect("read"), "OLD\n");
 }
 
 #[cfg(unix)]
@@ -175,9 +147,7 @@ fn a_foreign_owned_unwritable_file_is_refused_by_name() {
     // but its folder is not ours; so test the guard directly on a root-owned file.
     use std::os::unix::fs::MetadataExt;
     let root_file = Path::new("/etc/passwd");
-    let Ok(old) = fs::metadata(root_file) else {
-        return;
-    };
+    let Ok(old) = fs::metadata(root_file) else { return };
     let dir = tempfile::tempdir().expect("dir");
     let temp = dir.path().join("t");
     let file = fs::File::create(&temp).expect("temp");
@@ -194,10 +164,7 @@ fn a_foreign_owned_unwritable_file_is_refused_by_name() {
     let result = match rx.recv_timeout(std::time::Duration::from_secs(10)) {
         Ok(result) => result,
         Err(_) => {
-            eprintln!(
-                "skipped: a write-open of {} does not return on this host (#6659)",
-                root_file.display()
-            );
+            eprintln!("skipped: a write-open of {} does not return on this host (#6659)", root_file.display());
             return;
         }
     };
@@ -214,12 +181,7 @@ fn a_symlink_keeps_its_link_and_its_target_gets_the_new_program() {
     fs::write(&target, "OLD\n").expect("old");
     std::os::unix::fs::symlink(&target, &link).expect("link");
     write_atomic(&link, b"NEW\n").expect("write");
-    assert!(
-        fs::symlink_metadata(&link)
-            .expect("meta")
-            .file_type()
-            .is_symlink()
-    );
+    assert!(fs::symlink_metadata(&link).expect("meta").file_type().is_symlink());
     assert_eq!(fs::read_to_string(&target).expect("read"), "NEW\n");
 }
 

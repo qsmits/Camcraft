@@ -22,9 +22,7 @@ use super::l5_entry::check_l5;
 use super::l6_load::check_l6;
 use super::link_rule::check_link;
 use super::registry::{ExpectedRefusal, check_all, law_failures, stand_in_kind};
-use super::standins::{
-    ProvedEntry, RingGuide, SideOrder, good, rings_choice, square_case, square_region,
-};
+use super::standins::{ProvedEntry, RingGuide, SideOrder, good, rings_choice, square_case, square_region};
 
 /// The reason of each always-refusing stand-in: one for each stage, so that
 /// a verdict names the stage that refused.
@@ -41,22 +39,13 @@ fn no_region(_m: MaterialSide) -> Result<KernelRegion, Refusal> {
 
 /// Refuses the Outside material side only (an L2 breaker).
 fn no_outside(m: MaterialSide) -> Result<KernelRegion, Refusal> {
-    if m == MaterialSide::Outside {
-        no_region(m)
-    } else {
-        square_region(m)
-    }
+    if m == MaterialSide::Outside { no_region(m) } else { square_region(m) }
 }
 
 struct NoGuide;
 
 impl GuidePlanner for NoGuide {
-    fn guide(
-        &self,
-        _r: &KernelRegion,
-        _g: &GuideChoice,
-        _tol: f64,
-    ) -> Result<Verdict<GuideSet>, Refusal> {
+    fn guide(&self, _r: &KernelRegion, _g: &GuideChoice, _tol: f64) -> Result<Verdict<GuideSet>, Refusal> {
         Ok(Verdict::Refused(Refusal::new(Stage::Guide, NO_GUIDE)))
     }
 }
@@ -64,13 +53,7 @@ impl GuidePlanner for NoGuide {
 struct NoOrder;
 
 impl OrderPlanner for NoOrder {
-    fn order(
-        &self,
-        _g: GuideSet,
-        _r: &KernelRegion,
-        _o: &OrderChoice,
-        _s: Option<&Region>,
-    ) -> Result<Verdict<OrderedSet>, Refusal> {
+    fn order(&self, _g: GuideSet, _r: &KernelRegion, _o: &OrderChoice, _s: Option<&Region>) -> Result<Verdict<OrderedSet>, Refusal> {
         Err(Refusal::new(Stage::Order, NO_ORDER))
     }
 }
@@ -78,14 +61,7 @@ impl OrderPlanner for NoOrder {
 struct NoLoad;
 
 impl LoadPlanner for NoLoad {
-    fn control(
-        &self,
-        _s: OrderedSet,
-        _r: &KernelRegion,
-        _st: &dyn StockRead,
-        _l: &LoadControl,
-        _t: f64,
-    ) -> Result<Verdict<Controlled>, Refusal> {
+    fn control(&self, _s: OrderedSet, _r: &KernelRegion, _st: &dyn StockRead, _l: &LoadControl, _t: f64) -> Result<Verdict<Controlled>, Refusal> {
         Ok(Verdict::Refused(Refusal::new(Stage::Load, NO_LOAD)))
     }
 }
@@ -96,47 +72,22 @@ struct NoEntry {
 }
 
 impl EntryPlanner for NoEntry {
-    fn entry(
-        &self,
-        first: &Cut,
-        r: &KernelRegion,
-        cleared: &Region,
-        e: &EntryChoice,
-    ) -> Result<Verdict<Entry>, Refusal> {
-        if self.exit {
-            ProvedEntry.entry(first, r, cleared, e)
-        } else {
-            Err(Refusal::new(Stage::Entry, NO_ENTRY))
-        }
+    fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
+        if self.exit { ProvedEntry.entry(first, r, cleared, e) } else { Err(Refusal::new(Stage::Entry, NO_ENTRY)) }
     }
     fn exit(&self, last: &Cut, r: &KernelRegion, cleared: &Region) -> Result<Exit, Refusal> {
-        if self.exit {
-            Err(Refusal::new(Stage::Entry, NO_EXIT))
-        } else {
-            ProvedEntry.exit(last, r, cleared)
-        }
+        if self.exit { Err(Refusal::new(Stage::Entry, NO_EXIT)) } else { ProvedEntry.exit(last, r, cleared) }
     }
 }
 
 /// Each stage planner refuses (the link proof has no refusal: it lifts).
 fn refusing() -> Planners {
-    Planners {
-        guide: Box::new(NoGuide),
-        order: Box::new(NoOrder),
-        load: Box::new(NoLoad),
-        entry: Box::new(NoEntry { exit: false }),
-        ..good()
-    }
+    Planners { guide: Box::new(NoGuide), order: Box::new(NoOrder), load: Box::new(NoLoad), entry: Box::new(NoEntry { exit: false }), ..good() }
 }
 
 fn guide() -> GuideSet {
     let r = square_region(MaterialSide::Inside).unwrap();
-    RingGuide { extra: 0.0 }
-        .guide(&r, &rings_choice().unwrap(), 1e-3)
-        .unwrap()
-        .out()
-        .unwrap()
-        .clone()
+    RingGuide { extra: 0.0 }.guide(&r, &rings_choice().unwrap(), 1e-3).unwrap().out().unwrap().clone()
 }
 
 fn case() -> Case {
@@ -147,36 +98,15 @@ fn case() -> Case {
 fn l1_is_refused_for_a_guide_that_always_refuses() {
     let r = square_region(MaterialSide::Inside).unwrap();
     // Two refusals with the same reason do not match: the law is not measured.
-    assert_refused(
-        &check_l1(&NoGuide, &r, &rings_choice().unwrap(), &[&NoGuide]),
-        Law::L1,
-        NO_GUIDE,
-    );
+    assert_refused(&check_l1(&NoGuide, &r, &rings_choice().unwrap(), &[&NoGuide]), Law::L1, NO_GUIDE);
     // Curves against a refusal of a shared guide break the law.
-    assert_broken(
-        &check_l1(
-            &RingGuide { extra: 0.0 },
-            &r,
-            &rings_choice().unwrap(),
-            &[&NoGuide],
-        ),
-        Law::L1,
-        "a refusal against curves",
-    );
+    assert_broken(&check_l1(&RingGuide { extra: 0.0 }, &r, &rings_choice().unwrap(), &[&NoGuide]), Law::L1, "a refusal against curves");
 }
 
 #[test]
 fn l2_is_refused_for_a_region_or_an_order_that_always_refuses() {
-    assert_refused(
-        &check_l2(no_region, &SideOrder, &guide(), OrderChoice::default()),
-        Law::L2,
-        NO_REGION,
-    );
-    assert_refused(
-        &check_l2(square_region, &NoOrder, &guide(), OrderChoice::default()),
-        Law::L2,
-        "refused both times",
-    );
+    assert_refused(&check_l2(no_region, &SideOrder, &guide(), OrderChoice::default()), Law::L2, NO_REGION);
+    assert_refused(&check_l2(square_region, &NoOrder, &guide(), OrderChoice::default()), Law::L2, "refused both times");
 }
 
 #[test]
@@ -190,41 +120,11 @@ fn l2_breaks_for_a_region_that_refuses_one_material_side() {
 fn l3_l5_l6_and_the_link_rule_are_refused_for_a_refused_run() {
     let c = case();
     for (p, why) in [
-        (
-            Planners {
-                guide: Box::new(NoGuide),
-                ..good()
-            },
-            NO_GUIDE,
-        ),
-        (
-            Planners {
-                order: Box::new(NoOrder),
-                ..good()
-            },
-            NO_ORDER,
-        ),
-        (
-            Planners {
-                load: Box::new(NoLoad),
-                ..good()
-            },
-            NO_LOAD,
-        ),
-        (
-            Planners {
-                entry: Box::new(NoEntry { exit: false }),
-                ..good()
-            },
-            NO_ENTRY,
-        ),
-        (
-            Planners {
-                entry: Box::new(NoEntry { exit: true }),
-                ..good()
-            },
-            NO_EXIT,
-        ),
+        (Planners { guide: Box::new(NoGuide), ..good() }, NO_GUIDE),
+        (Planners { order: Box::new(NoOrder), ..good() }, NO_ORDER),
+        (Planners { load: Box::new(NoLoad), ..good() }, NO_LOAD),
+        (Planners { entry: Box::new(NoEntry { exit: false }), ..good() }, NO_ENTRY),
+        (Planners { entry: Box::new(NoEntry { exit: true }), ..good() }, NO_EXIT),
     ] {
         assert_refused(&check_l3(&p, &c), Law::L3, why);
         let r = run(&p, &c, Default::default());
@@ -238,20 +138,9 @@ fn l3_l5_l6_and_the_link_rule_are_refused_for_a_refused_run() {
 fn no_law_is_held_on_an_always_refusing_planner_set() {
     let kr = stand_in_kind();
     let recorded = kr.cases.into_iter().next().and_then(|c| c.recorded);
-    let with_region = Case {
-        recorded: recorded.clone(),
-        ..case()
-    };
-    let no_region_case = Case {
-        region: no_region,
-        recorded,
-        ..case()
-    };
-    for (c, p) in [
-        (&with_region, refusing()),
-        (&no_region_case, refusing()),
-        (&no_region_case, good()),
-    ] {
+    let with_region = Case { recorded: recorded.clone(), ..case() };
+    let no_region_case = Case { region: no_region, recorded, ..case() };
+    for (c, p) in [(&with_region, refusing()), (&no_region_case, refusing()), (&no_region_case, good())] {
         let v = check_all(&p, c);
         assert_eq!(v.len(), 8, "each law and the link rule");
         for x in &v {
@@ -259,11 +148,7 @@ fn no_law_is_held_on_an_always_refusing_planner_set() {
             assert!(!x.held(), "{}: a law held on a refused run: {x}", c.name);
             // L7 compares with the old output: a refusal where the old
             // planner cut is a breach, not a refusal.
-            let want = if x.law == Law::L7 {
-                Outcome::Broken
-            } else {
-                x.outcome.clone()
-            };
+            let want = if x.law == Law::L7 { Outcome::Broken } else { x.outcome.clone() };
             assert_eq!(x.outcome, want, "{x}");
             if x.law != Law::L7 {
                 assert!(x.refused().is_some(), "{x}");
@@ -276,48 +161,23 @@ fn no_law_is_held_on_an_always_refusing_planner_set() {
 fn the_law_runner_fails_a_kind_whose_stage_refuses_a_case() {
     let refusing_kind = || {
         let mut kr = stand_in_kind();
-        kr.planners = Planners {
-            entry: Box::new(NoEntry { exit: false }),
-            ..good()
-        };
+        kr.planners = Planners { entry: Box::new(NoEntry { exit: false }), ..good() };
         kr
     };
     let f = law_failures("refusing", &refusing_kind());
     assert!(!f.is_empty(), "a refused case must fail the runner");
-    assert!(
-        f.iter()
-            .all(|x| x.contains("an unexpected refusal") || x.contains("BROKEN")),
-        "{f:#?}"
-    );
+    assert!(f.iter().all(|x| x.contains("an unexpected refusal") || x.contains("BROKEN")), "{f:#?}");
     // The kind registers the refusal by name for one case: that case
     // passes, and the other case still fails.
     let mut kr = refusing_kind();
-    kr.refusals = vec![ExpectedRefusal {
-        case: "square pocket",
-        reason: NO_ENTRY,
-    }];
+    kr.refusals = vec![ExpectedRefusal { case: "square pocket", reason: NO_ENTRY }];
     let f = law_failures("refusing", &kr);
-    assert!(
-        f.iter()
-            .all(|x| !x.contains("/ square pocket: an unexpected")),
-        "{f:#?}"
-    );
-    assert!(
-        f.iter()
-            .any(|x| x.contains("/ pocket with an island: an unexpected refusal")),
-        "{f:#?}"
-    );
+    assert!(f.iter().all(|x| !x.contains("/ square pocket: an unexpected")), "{f:#?}");
+    assert!(f.iter().any(|x| x.contains("/ pocket with an island: an unexpected refusal")), "{f:#?}");
     // A registered reason that is not the reason given does not pass.
     let mut kr = refusing_kind();
-    kr.refusals = vec![ExpectedRefusal {
-        case: "square pocket",
-        reason: NO_GUIDE,
-    }];
-    assert!(
-        law_failures("refusing", &kr)
-            .iter()
-            .any(|x| x.contains("/ square pocket: an unexpected refusal"))
-    );
+    kr.refusals = vec![ExpectedRefusal { case: "square pocket", reason: NO_GUIDE }];
+    assert!(law_failures("refusing", &kr).iter().any(|x| x.contains("/ square pocket: an unexpected refusal")));
 }
 
 /// The record of the square pocket is the stand-in kind's, so the L7 of a
@@ -326,23 +186,8 @@ fn the_law_runner_fails_a_kind_whose_stage_refuses_a_case() {
 #[test]
 fn an_expected_refusal_does_not_hide_a_broken_law() {
     let mut kr = stand_in_kind();
-    kr.planners = Planners {
-        entry: Box::new(NoEntry { exit: false }),
-        ..good()
-    };
-    kr.refusals = vec![
-        ExpectedRefusal {
-            case: "square pocket",
-            reason: NO_ENTRY,
-        },
-        ExpectedRefusal {
-            case: "pocket with an island",
-            reason: NO_ENTRY,
-        },
-    ];
+    kr.planners = Planners { entry: Box::new(NoEntry { exit: false }), ..good() };
+    kr.refusals = vec![ExpectedRefusal { case: "square pocket", reason: NO_ENTRY }, ExpectedRefusal { case: "pocket with an island", reason: NO_ENTRY }];
     let f = law_failures("refusing", &kr);
-    assert!(
-        !f.is_empty() && f.iter().all(|x| x.contains("L7 BROKEN")),
-        "{f:#?}"
-    );
+    assert!(!f.is_empty() && f.iter().all(|x| x.contains("L7 BROKEN")), "{f:#?}");
 }

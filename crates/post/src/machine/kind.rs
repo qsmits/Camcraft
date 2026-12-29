@@ -121,11 +121,7 @@ impl Kind {
 /// spellings that `Kind::from_word` reads as [`Kind::Mill`].
 #[must_use]
 pub fn is_router_word(w: &str) -> bool {
-    let n: String = w
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect();
+    let n: String = w.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
     matches!(n.as_str(), "router" | "cncrouter" | "routing")
 }
 
@@ -134,9 +130,7 @@ pub fn is_router_word(w: &str) -> bool {
 /// word makes one. The unstated machine is not a router.
 #[must_use]
 pub fn is_router(machine: Option<&Machine>) -> bool {
-    machine
-        .and_then(|m| m.kind.as_deref())
-        .is_some_and(is_router_word)
+    machine.and_then(|m| m.kind.as_deref()).is_some_and(is_router_word)
 }
 
 /// The geometric tilt question (M5.1 stage A): can this machine lean
@@ -164,13 +158,7 @@ fn is_tilt_axis(a: &AxisLimits) -> bool {
 fn rides_on_tilt(m: &Machine, a: &AxisLimits) -> bool {
     let mut parent = a.parent.as_deref();
     for _ in 0..m.axes.len() {
-        let Some(p) = m
-            .axes
-            .iter()
-            .find(|x| x.rotary && Some(x.name.as_str()) == parent)
-        else {
-            return false;
-        };
+        let Some(p) = m.axes.iter().find(|x| x.rotary && Some(x.name.as_str()) == parent) else { return false };
         if is_tilt_axis(p) {
             return true;
         }
@@ -208,15 +196,9 @@ pub fn kind(machine: Option<&Machine>) -> Kind {
     }
     let has = |n: &str| m.axes.iter().any(|a| a.name.eq_ignore_ascii_case(n));
     let stated = |a: &AxisLimits| {
-        a.rotary
-            || ["A", "B", "C"]
-                .iter()
-                .any(|r| a.name.eq_ignore_ascii_case(r))
+        a.rotary || ["A", "B", "C"].iter().any(|r| a.name.eq_ignore_ascii_case(r))
     };
-    let turning = m
-        .axes
-        .iter()
-        .any(|a| stated(a) && !is_tilt_axis(a) && !rides_on_tilt(m, a));
+    let turning = m.axes.iter().any(|a| stated(a) && !is_tilt_axis(a) && !rides_on_tilt(m, a));
     match (has("Y"), has("X"), has("Z"), turning) {
         (true, _, _, true) => Kind::MillTurn,
         (true, _, _, false) => Kind::Mill,
@@ -224,6 +206,7 @@ pub fn kind(machine: Option<&Machine>) -> Kind {
         _ => Kind::Mill,
     }
 }
+
 
 /// The declared kind (M3.3 C) as `(kind, the file's word)`, `None`
 /// when the file states none. A stated word must be a known one: a file

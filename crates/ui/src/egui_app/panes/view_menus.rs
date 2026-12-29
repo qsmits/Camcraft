@@ -36,28 +36,15 @@ pub(in crate::egui_app) const COLOUR_VISION: &str = "Colour vision";
 /// its groups), then Panel setups… and Reset layout.
 pub(super) fn panels(rows: &mut Rows, state: &State) -> Vec<Item> {
     let mut out = Vec::new();
-    for row in layout::ROWS
-        .into_iter()
-        .filter(|r| layout::listed(*r, state.debug_op_graph))
-    {
+    for row in layout::ROWS.into_iter().filter(|r| layout::listed(*r, state.debug_op_graph)) {
         let label = dots(layout::row_label(row));
         match row {
             ViewRow::Viewport => {
-                out.push(
-                    rows.item(&label, Act::Nothing)
-                        .checked(true)
-                        .off_because(Some("The 3D viewport is always open".to_owned())),
-                );
+                out.push(rows.item(&label, Act::Nothing).checked(true).off_because(Some("The 3D viewport is always open".to_owned())));
             }
-            ViewRow::Panel(p) => out.push(
-                rows.item(&label, Act::Layout(LayoutRequest::Toggle(p)))
-                    .checked(state.panels_open.get(p)),
-            ),
+            ViewRow::Panel(p) => out.push(rows.item(&label, Act::Layout(LayoutRequest::Toggle(p))).checked(state.panels_open.get(p))),
             ViewRow::Setups => {
-                out.push(
-                    rows.item(RIBBON, Act::FoldRibbon)
-                        .checked(!state.ribbon_view.folded),
-                );
+                out.push(rows.item(RIBBON, Act::FoldRibbon).checked(!state.ribbon_view.folded));
                 out.push(Item::sep());
                 out.push(rows.item(&label, Act::PanelSetups));
             }
@@ -79,19 +66,11 @@ pub(super) fn theme(rows: &mut Rows, state: &State) -> Vec<Item> {
             // #5964: the kit's themes are in the Settings window's list.
             out.push(rows.item(&dots(MORE_THEMES), Act::MoreThemes));
         }
-        let why = if state.browser_build {
-            crate::browser_files::refusal(&cmd, false)
-        } else {
-            None
-        };
+        let why = if state.browser_build { crate::browser_files::refusal(&cmd, false) } else { None };
         let text = dots(&label);
         let item = match cmd {
-            CommandKind::SelectTheme(r) if r == current => {
-                rows.item(&text, Act::Nothing).checked(true)
-            }
-            CommandKind::SelectTheme(r) => rows
-                .item(&text, Act::Queue(Box::new(CommandKind::SelectTheme(r))))
-                .checked(false),
+            CommandKind::SelectTheme(r) if r == current => rows.item(&text, Act::Nothing).checked(true),
+            CommandKind::SelectTheme(r) => rows.item(&text, Act::Queue(Box::new(CommandKind::SelectTheme(r)))).checked(false),
             other => rows.item(&text, Act::Queue(Box::new(other))),
         };
         out.push(match why {
@@ -102,11 +81,7 @@ pub(super) fn theme(rows: &mut Rows, state: &State) -> Vec<Item> {
     out.push(Item::sep());
     out.push(Item::heading(COLOUR_VISION));
     for mode in ColorVision::ALL {
-        let act = if mode == vision {
-            Act::Nothing
-        } else {
-            Act::Queue(Box::new(CommandKind::SelectColorVision(mode)))
-        };
+        let act = if mode == vision { Act::Nothing } else { Act::Queue(Box::new(CommandKind::SelectColorVision(mode))) };
         out.push(rows.item(mode.label(), act).checked(mode == vision));
     }
     out
@@ -124,17 +99,11 @@ mod tests {
             let mut state = State::new();
             state.browser_build = browser;
             let items = theme(&mut Rows::default(), &state);
-            let browse = items
-                .iter()
-                .find(|i| i.label == "Browse\u{2026}")
-                .expect("the Browse row");
+            let browse = items.iter().find(|i| i.label == "Browse\u{2026}").expect("the Browse row");
             assert_eq!(browse.enabled, !browser);
             let tip = browser.then(|| crate::browser_files::NEEDS_PICKER.to_owned());
             assert_eq!(browse.tip, tip);
-            let light = items
-                .iter()
-                .find(|i| i.label == "Light")
-                .expect("the Light row");
+            let light = items.iter().find(|i| i.label == "Light").expect("the Light row");
             assert!(light.enabled, "a theme row stays on");
         }
     }

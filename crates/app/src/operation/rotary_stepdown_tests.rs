@@ -10,17 +10,7 @@ const KINDS: [OpType; 2] = [OpType::RotaryFlow, OpType::RotaryParallel];
 
 fn with(kind: OpType, stepdown: Option<f64>, max: Option<u32>) -> OpParams {
     let mut p = seed_params(kind.ordinal());
-    let (OpParams::RotaryFlow {
-        stepdown: s,
-        max_passes: m,
-        ..
-    }
-    | OpParams::RotaryParallel {
-        stepdown: s,
-        max_passes: m,
-        ..
-    }) = &mut p
-    else {
+    let (OpParams::RotaryFlow { stepdown: s, max_passes: m, .. } | OpParams::RotaryParallel { stepdown: s, max_passes: m, .. }) = &mut p else {
         unreachable!("a rotary kind with a stepdown")
     };
     (*s, *m) = (stepdown, max);
@@ -29,16 +19,7 @@ fn with(kind: OpType, stepdown: Option<f64>, max: Option<u32>) -> OpParams {
 
 fn ladder(p: &OpParams) -> (Option<f64>, Option<u32>) {
     match p {
-        OpParams::RotaryFlow {
-            stepdown,
-            max_passes,
-            ..
-        }
-        | OpParams::RotaryParallel {
-            stepdown,
-            max_passes,
-            ..
-        } => (*stepdown, *max_passes),
+        OpParams::RotaryFlow { stepdown, max_passes, .. } | OpParams::RotaryParallel { stepdown, max_passes, .. } => (*stepdown, *max_passes),
         other => unreachable!("a rotary kind with a stepdown, got {other:?}"),
     }
 }
@@ -46,19 +27,9 @@ fn ladder(p: &OpParams) -> (Option<f64>, Option<u32>) {
 #[test]
 fn rotary_flow_seeds_no_stepdown_and_its_door_takes_only_a_depth() {
     for kind in KINDS {
-        assert_eq!(
-            ladder(&seed_params(kind.ordinal())),
-            (None, None),
-            "{kind:?}"
-        );
+        assert_eq!(ladder(&seed_params(kind.ordinal())), (None, None), "{kind:?}");
         assert!(with(kind, Some(0.5), Some(1)).is_sane(), "{kind:?}");
-        for bad in [
-            with(kind, Some(0.0), None),
-            with(kind, Some(-1.0), None),
-            with(kind, Some(f64::NAN), None),
-            with(kind, Some(1.0), Some(0)),
-            with(kind, None, Some(3)),
-        ] {
+        for bad in [with(kind, Some(0.0), None), with(kind, Some(-1.0), None), with(kind, Some(f64::NAN), None), with(kind, Some(1.0), Some(0)), with(kind, None, Some(3))] {
             assert!(!bad.is_sane(), "{bad:?}");
         }
     }
@@ -74,13 +45,7 @@ fn a_stepdown_or_cap_edit_regenerates() {
         h.finish()
     };
     for kind in KINDS {
-        let all = [
-            with(kind, None, None),
-            with(kind, Some(1.0), None),
-            with(kind, Some(1.5), None),
-            with(kind, Some(1.0), Some(3)),
-            with(kind, Some(1.0), Some(4)),
-        ];
+        let all = [with(kind, None, None), with(kind, Some(1.0), None), with(kind, Some(1.5), None), with(kind, Some(1.0), Some(3)), with(kind, Some(1.0), Some(4))];
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
                 assert_ne!(digest(a), digest(b), "{a:?} / {b:?}");
@@ -152,15 +117,7 @@ fn rotary_twins_stamp_apart_and_with_their_stepover() {
         p.stamp_with(&world, None, None, &mut h);
         h.finish()
     };
-    assert_ne!(
-        digest(&contour),
-        digest(&parallel(None)),
-        "the twins are different rows"
-    );
-    assert_ne!(
-        digest(&parallel(None)),
-        digest(&parallel(Some(1.5))),
-        "a derived spacing is not the number 0"
-    );
+    assert_ne!(digest(&contour), digest(&parallel(None)), "the twins are different rows");
+    assert_ne!(digest(&parallel(None)), digest(&parallel(Some(1.5))), "a derived spacing is not the number 0");
     assert_eq!(digest(&parallel(Some(1.5))), digest(&parallel(Some(1.5))));
 }

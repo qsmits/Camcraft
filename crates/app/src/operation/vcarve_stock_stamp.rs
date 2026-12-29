@@ -15,13 +15,7 @@ use crate::{model, setup_align};
 /// other operation writes nothing.
 /// The parts are digested in the order of their hashes: neither the order of
 /// the rows nor a new name makes the path stale.
-pub(in crate::operation) fn stamp(
-    world: &World,
-    setup: Option<&str>,
-    src: &SrcRef,
-    params: &OpParams,
-    h: &mut impl Hasher,
-) {
+pub(in crate::operation) fn stamp(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpParams, h: &mut impl Hasher) {
     let reads = match src {
         SrcRef::Stock => true,
         SrcRef::Selection(items) => on_stock(world, setup, items),
@@ -37,9 +31,7 @@ pub(in crate::operation) fn stamp(
             let at = setup_align::pose_in(world, e, setup).unwrap_or_default();
             let mut one = std::hash::DefaultHasher::new();
             shape.hash(&mut one);
-            for v in [
-                at.pos.x, at.pos.y, at.pos.z, at.rot[0], at.rot[1], at.rot[2], at.rot[3],
-            ] {
+            for v in [at.pos.x, at.pos.y, at.pos.z, at.rot[0], at.rot[1], at.rot[2], at.rot[3]] {
                 one.write(&v.to_bits().to_le_bytes());
             }
             Some(one.finish())

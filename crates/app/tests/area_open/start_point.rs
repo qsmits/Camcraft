@@ -15,10 +15,7 @@ fn an_open_boundary_refuses_a_pick_at_its_offset_cutter_start() {
             let north = rim_edge(&world, |q| (q[1] - 20.0).abs() < 1e-9);
             let area = AreaControls {
                 extension,
-                open: Some(OpenBoundary {
-                    picks: pick("part", north),
-                    side: ChainSide::Outside,
-                }),
+                open: Some(OpenBoundary { picks: pick("part", north), side: ChainSide::Outside }),
                 ..Default::default()
             };
             let mut params = contour(10.0, 5.0, Side::Auto);
@@ -27,21 +24,12 @@ fn an_open_boundary_refuses_a_pick_at_its_offset_cutter_start() {
             }
             let mut operation = op(sel("part", top), params, area);
             let (automatic, _) = run(&world, &operation).expect("automatic boundary");
-            let cutter = automatic
-                .moves
-                .iter()
-                .find(|m| m.kind == MoveKind::Plunge)
-                .expect("plunge")
-                .to;
+            let cutter = automatic.moves.iter().find(|m| m.kind == MoveKind::Plunge).expect("plunge").to;
             if let OpParams::Contour { picks, .. } = &mut operation.params {
                 picks.start = vec![PathPick::xy(Point2::new(cutter.x, cutter.y))];
             }
-            let e = run(&world, &operation)
-                .expect_err("a cutter endpoint does not prove a source pick");
-            assert!(
-                e.contains("start point") && e.contains("source endpoint mapping"),
-                "{e}"
-            );
+            let e = run(&world, &operation).expect_err("a cutter endpoint does not prove a source pick");
+            assert!(e.contains("start point") && e.contains("source endpoint mapping"), "{e}");
         }
     }
 }

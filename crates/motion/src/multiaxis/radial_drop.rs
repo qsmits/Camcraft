@@ -34,7 +34,7 @@
 //! vendor code, output or text consulted.
 
 use super::axis::Axis;
-use super::rotary_flow_unwrap::{Basis, basis};
+use super::rotary_flow_unwrap::{basis, Basis};
 use crate::geometry::{Point3, Triangle};
 use crate::machining2d::GenError;
 
@@ -95,20 +95,14 @@ impl RadialDrop {
             )));
         }
         if facets.is_empty() {
-            return Err(GenError::Invalid(
-                "the radial drop has no facets to rest the ball on".into(),
-            ));
+            return Err(GenError::Invalid("the radial drop has no facets to rest the ball on".into()));
         }
         let (Some(dir), true) = (unit(ax.dir), ax.origin.is_finite()) else {
             return Err(GenError::Invalid(
-                "the radial drop's rotation axis is not a finite direction through a finite point"
-                    .into(),
+                "the radial drop's rotation axis is not a finite direction through a finite point".into(),
             ));
         };
-        let frame = basis(&Axis {
-            origin: ax.origin,
-            dir,
-        })?;
+        let frame = basis(&Axis { origin: ax.origin, dir })?;
         let mut prepared = Vec::with_capacity(facets.len());
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for (i, t) in facets.iter().enumerate() {
@@ -119,21 +113,13 @@ impl RadialDrop {
             }
             let v = [t.a, t.b, t.c];
             let centre = scale(add(add(t.a, t.b), t.c), 1.0 / 3.0);
-            let reach = v
-                .iter()
-                .map(|&q| (q - centre).dot(q - centre).sqrt())
-                .fold(0.0, f64::max);
+            let reach = v.iter().map(|&q| (q - centre).dot(q - centre).sqrt()).fold(0.0, f64::max);
             for q in v {
                 let s = (q - ax.origin).dot(dir);
                 lo = lo.min(s);
                 hi = hi.max(s);
             }
-            prepared.push(Facet {
-                v,
-                n: unit((t.b - t.a).cross(t.c - t.a)),
-                centre,
-                reach,
-            });
+            prepared.push(Facet { v, n: unit((t.b - t.a).cross(t.c - t.a)), centre, reach });
         }
         let (s0, span) = (lo - r, (hi - lo) + 2.0 * r);
         let n_bins = ((span / r).ceil().max(1.0) as usize).min(MAX_BINS);
@@ -141,26 +127,13 @@ impl RadialDrop {
         let mut bins = vec![Vec::new(); n_bins];
         for (i, f) in prepared.iter().enumerate() {
             let ss = f.v.map(|q| (q - ax.origin).dot(dir));
-            let (a, b) = (
-                ss[0].min(ss[1]).min(ss[2]) - r,
-                ss[0].max(ss[1]).max(ss[2]) + r,
-            );
+            let (a, b) = (ss[0].min(ss[1]).min(ss[2]) - r, ss[0].max(ss[1]).max(ss[2]) + r);
             let (ia, ib) = (bin_of(a, s0, w, n_bins), bin_of(b, s0, w, n_bins));
             for bin in &mut bins[ia..=ib] {
                 bin.push(i);
             }
         }
-        Ok(Self {
-            facets: prepared,
-            origin: ax.origin,
-            dir,
-            frame,
-            r,
-            shift: 0.0,
-            bins,
-            s0,
-            w,
-        })
+        Ok(Self { facets: prepared, origin: ax.origin, dir, frame, r, shift: 0.0, bins, s0, w })
     }
 
     /// The same kernel on rays shifted `d` mm sideways (#6037): the
@@ -195,10 +168,7 @@ impl RadialDrop {
     /// off the axis.
     #[must_use]
     pub fn centre_radius(&self, s: f64, a: f64) -> Option<f64> {
-        if !(s.is_finite() && a.is_finite())
-            || s < self.s0
-            || s > self.s0 + self.w * self.bins.len() as f64
-        {
+        if !(s.is_finite() && a.is_finite()) || s < self.s0 || s > self.s0 + self.w * self.bins.len() as f64 {
             return None;
         }
         let mut o = add(self.origin, scale(self.dir, s));
@@ -230,11 +200,7 @@ impl RadialDrop {
 /// The bin of station `s`, clamped into `0..n`.
 fn bin_of(s: f64, s0: f64, w: f64, n: usize) -> usize {
     let k = ((s - s0) / w).floor();
-    if k.is_finite() && k > 0.0 {
-        (k as usize).min(n - 1)
-    } else {
-        0
-    }
+    if k.is_finite() && k > 0.0 { (k as usize).min(n - 1) } else { 0 }
 }
 
 /// The top of the interval where a ball of radius `r` on `o + t·u`
@@ -243,17 +209,7 @@ fn bin_of(s: f64, s0: f64, w: f64, n: usize) -> usize {
 /// its own (the side drop, #7566).
 pub(super) fn ball_top(v: [Point3; 3], o: Point3, u: Point3, r: f64) -> Option<f64> {
     let centre = scale(add(add(v[0], v[1]), v[2]), 1.0 / 3.0);
-    facet_top(
-        &Facet {
-            v,
-            n: unit((v[1] - v[0]).cross(v[2] - v[0])),
-            centre,
-            reach: 0.0,
-        },
-        o,
-        u,
-        r,
-    )
+    facet_top(&Facet { v, n: unit((v[1] - v[0]).cross(v[2] - v[0])), centre, reach: 0.0 }, o, u, r)
 }
 
 /// The top of the interval where the ball on `o + t·u` touches facet

@@ -7,9 +7,9 @@ use std::path::Path;
 use flecs_ecs::prelude::World;
 
 use super::{Posted, Refusal, missing_setup_problem, mounts};
-use crate::model;
-use crate::post::{PostWarning, cnc, options::OptionValue};
+use crate::post::{cnc, options::OptionValue, PostWarning};
 use crate::schema::{PostOptions, PostRef};
+use crate::model;
 
 #[path = "posting_agie_group.rs"]
 mod group;
@@ -18,13 +18,11 @@ mod separation;
 #[path = "posting_agie_solid.rs"]
 mod solid;
 
-pub use separation::{
-    SeparationGap, SeparationInputs, separation_gap, separation_gap_of, separation_inputs,
-};
+pub use separation::{SeparationGap, SeparationInputs, separation_gap, separation_gap_of, separation_inputs};
 
+pub(crate) use camcraft_post::agie::{AgieJob, AgieSide, MAX_PUNCH_WORKS, Quality};
 use camcraft_post::agie::AgieWork;
 pub use camcraft_post::agie::valid_name;
-pub(crate) use camcraft_post::agie::{AgieJob, AgieSide, MAX_PUNCH_WORKS, Quality};
 
 /// The registry name of the Agie Wire EDM post, the one place it is spelled (#3537, #4000).
 /// Its old names are hidden aliases in [`super::aliases`].
@@ -86,21 +84,11 @@ struct Checked {
 }
 
 /// The job for the writer. The checks and the post read it here, so the two judge one job.
-fn work<'a>(
-    round: &'a Option<(AgieJob, crate::operation::AgieSketch)>,
-    jobs: &'a [AgieJob],
-    quality: Quality,
-) -> AgieWork<'a> {
+fn work<'a>(round: &'a Option<(AgieJob, crate::operation::AgieSketch)>, jobs: &'a [AgieJob], quality: Quality) -> AgieWork<'a> {
     match (round, quality, jobs) {
-        (Some((job, crate::operation::AgieSketch::Punch(shape))), ..) => {
-            AgieWork::Round(job, shape)
-        }
-        (Some((job, crate::operation::AgieSketch::Die(walls))), ..) => {
-            AgieWork::Opening(job, walls)
-        }
-        (None, Quality::Ccb035 | Quality::Ccd030 | Quality::Ccd070, [job]) => {
-            AgieWork::Punch(job, quality)
-        }
+        (Some((job, crate::operation::AgieSketch::Punch(shape))), ..) => AgieWork::Round(job, shape),
+        (Some((job, crate::operation::AgieSketch::Die(walls))), ..) => AgieWork::Opening(job, walls),
+        (None, Quality::Ccb035 | Quality::Ccd030 | Quality::Ccd070, [job]) => AgieWork::Punch(job, quality),
         _ => AgieWork::Works(jobs),
     }
 }
@@ -175,9 +163,7 @@ fn checked(
         return Err("The works of a group must use the same setup and wire tool".into());
     }
     if crate::setup_post_options::of(world, setup) != PostOptions::default() {
-        return Err(
-            "Agie Wire EDM jobs require default post options and One program output".into(),
-        );
+        return Err("Agie Wire EDM jobs require default post options and One program output".into());
     }
     if crate::units::of(world) != crate::units::Unit::Millimeters {
         return Err("Agie Wire EDM jobs require a millimetre document".into());
@@ -188,29 +174,26 @@ fn checked(
             "The Agie Wire EDM job uses the job directory name; clear the NC program number and comment".into(),
         );
     }
-    if operations.len() > 1 && operations.len() != 2 && operations.iter().all(|(_, o)| {
-        matches!(
-            &o.params,
-            crate::operation::OpParams::WireContour(w) if w.side == crate::operation::WireSide::Die
-        )
-    }) {
+    if operations.len() > 1
+        && operations.len() != 2
+        && operations.iter().all(|(_, o)| {
+            matches!(
+                &o.params,
+                crate::operation::OpParams::WireContour(w) if w.side == crate::operation::WireSide::Die
+            )
+        })
+    {
         return Err(group::DIE_GROUP_TWO_ONLY.into());
     }
 
     // Use the ordinary post's current operation order, freshness, warning
     // records, setup laws and verification. The wire centres in the stream
     // are only verification evidence; the writer receives the nominal ring.
-    for (op_name, records) in
-        super::op_streams_by(world, false).map_err(|why| Refusal::of_walk(world, why))?
-    {
+    for (op_name, records) in super::op_streams_by(world, false).map_err(|why| Refusal::of_walk(world, why))? {
         for record in records {
             if let cnc::Record::Warn { text, info } = record {
                 let reason = format!("Agie Wire EDM post blocked - {op_name}: {text}");
-                return Err(Refusal {
-                    reason,
-                    beside: vec![PostWarning { text, info }],
-                    ..Refusal::default()
-                });
+                return Err(Refusal { reason, beside: vec![PostWarning { text, info }], ..Refusal::default() });
             }
         }
     }
@@ -227,11 +210,7 @@ fn checked(
         }
         _ => None,
     };
-    let jobs = if round.is_some() {
-        Vec::new()
-    } else {
-        group::jobs(world, &operations)?
-    };
+    let jobs = if round.is_some() { Vec::new() } else { group::jobs(world, &operations)? };
     // #9435: the arcs of an opening in a solid are written as arcs, as those of a drawing.
     let (solid, straight) = solid::opening(world, &operations, &jobs);
     let round = round.or(solid);
@@ -250,8 +229,7 @@ fn checked(
         return Err(format!(
             "The works of a group must use the same wire condition. This group mixes {}",
             conditions.join(" and ")
-        )
-        .into());
+        ).into());
     }
     let quality = match qualities.as_slice() {
         [quality] if round.is_none() => *quality,
@@ -267,12 +245,10 @@ fn checked(
     };
     // #9685: build the files as the post does and write nothing, so the hold and `verify` give
     // each refusal of the writer. The job name and the destination are left to the post.
-    work(&round, &jobs, quality)
-        .check()
-        .map_err(|why| match straight {
-            Some(arcs) => format!("{why}. {arcs}"),
-            None => why,
-        })?;
+    work(&round, &jobs, quality).check().map_err(|why| match straight {
+        Some(arcs) => format!("{why}. {arcs}"),
+        None => why,
+    })?;
     let options = super::program_options_for_script(
         world,
         super::builtin_post_text(POST)?,
@@ -284,13 +260,7 @@ fn checked(
         .get("separationLengthMm")
         .and_then(|v| v.as_f64())
         .ok_or("The Agie Wire EDM post must declare its separation cut length in millimetres")?;
-    Ok(Checked {
-        report,
-        round,
-        jobs,
-        quality,
-        separation,
-    })
+    Ok(Checked { report, round, jobs, quality, separation })
 }
 
 /// The job name of `dest`: 1 to 8 uppercase letters or digits, starting with a letter.
@@ -304,13 +274,7 @@ pub(super) fn post(
     dest: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Posted, Refusal> {
-    let Checked {
-        report,
-        round,
-        jobs,
-        quality,
-        separation,
-    } = checked(world, Some(dest), extra, super::verification_report)?;
+    let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra, super::verification_report)?;
     let name = job_name(dest)?;
     let work = work(&round, &jobs, quality);
     let bundle = work.export(dest, name, separation)?;

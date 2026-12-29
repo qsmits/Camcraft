@@ -16,10 +16,7 @@ use crate::state::{CommandKind, State};
 use camcraft_app::project::extension;
 
 fn label(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    )
+    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 /// The command for the file arguments: `None` when there is no file, or the
@@ -35,10 +32,7 @@ pub fn command(files: &[String]) -> Result<Option<CommandKind>, String> {
             ));
         }
     };
-    let ext = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let project = extension::is_project_extension(&ext);
     if !project && !model_files::accepts(&ext) {
         return Err(format!(
@@ -49,16 +43,9 @@ pub fn command(files: &[String]) -> Result<Option<CommandKind>, String> {
         ));
     }
     if !path.is_file() {
-        return Err(format!(
-            "open refused: {} is not a readable file",
-            label(&path)
-        ));
+        return Err(format!("open refused: {} is not a readable file", label(&path)));
     }
-    Ok(Some(if project {
-        CommandKind::OpenProjectFile(path)
-    } else {
-        CommandKind::ImportFile(path)
-    }))
+    Ok(Some(if project { CommandKind::OpenProjectFile(path) } else { CommandKind::ImportFile(path) }))
 }
 
 /// Queue the command for the file arguments on a new `state`, or put the
@@ -68,16 +55,10 @@ pub fn command(files: &[String]) -> Result<Option<CommandKind>, String> {
 pub fn queue(state: &mut State, files: &[String], read_only: bool) {
     match command(files) {
         Ok(Some(CommandKind::OpenProjectFile(path))) if read_only => {
-            state
-                .pending
-                .push_back(CommandKind::OpenProjectReadOnly(path));
+            state.pending.push_back(CommandKind::OpenProjectReadOnly(path));
         }
         Ok(Some(cmd)) => state.pending.push_back(cmd),
         Ok(None) => {}
-        Err(msg) => state.fail(
-            "Open",
-            "open refused",
-            msg.trim_start_matches("open refused: "),
-        ),
+        Err(msg) => state.fail("Open", "open refused", msg.trim_start_matches("open refused: ")),
     }
 }

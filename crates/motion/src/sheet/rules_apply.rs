@@ -86,10 +86,7 @@ fn point_at(from: Point2, q: Piece, t: f64) -> Point2 {
         Piece::Arc { to, center, ccw } => {
             let a = sweep(from, to, center, ccw) * t * if ccw { 1.0 } else { -1.0 };
             let (dx, dy) = (from.x - center.x, from.y - center.y);
-            Point2::new(
-                center.x + dx * a.cos() - dy * a.sin(),
-                center.y + dx * a.sin() + dy * a.cos(),
-            )
+            Point2::new(center.x + dx * a.cos() - dy * a.sin(), center.y + dx * a.sin() + dy * a.cos())
         }
     }
 }
@@ -100,11 +97,7 @@ fn foot(from: Point2, q: Piece, p: Point2) -> (f64, f64) {
         Piece::Line(to) => {
             let (dx, dy) = (to.x - from.x, to.y - from.y);
             let dd = dx * dx + dy * dy;
-            let t = if dd > 0.0 {
-                (((p.x - from.x) * dx + (p.y - from.y) * dy) / dd).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let t = if dd > 0.0 { (((p.x - from.x) * dx + (p.y - from.y) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
             (t, dist(point_at(from, q, t), p))
         }
         Piece::Arc { to, center, ccw } => {
@@ -169,10 +162,7 @@ pub(super) fn corners(nominal: &[Point2], closed: bool) -> Vec<(Point2, f64)> {
     let mut out = Vec::new();
     for i in range {
         let (p, v, q) = (nominal[(i + n - 1) % n], nominal[i], nominal[(i + 1) % n]);
-        let (a, b) = (
-            Point2::new(p.x - v.x, p.y - v.y),
-            Point2::new(q.x - v.x, q.y - v.y),
-        );
+        let (a, b) = (Point2::new(p.x - v.x, p.y - v.y), Point2::new(q.x - v.x, q.y - v.y));
         let (la, lb) = (a.x.hypot(a.y), b.x.hypot(b.y));
         if la <= 1e-9 || lb <= 1e-9 {
             continue;
@@ -194,13 +184,7 @@ pub fn rule_intervals(r: &PathRules, st: &Stretch) -> (Vec<Interval>, usize) {
     let mut iv = |from: f64, to: f64, feed: f64, thc: bool| {
         let (from, to) = (from.clamp(0.0, total), to.clamp(0.0, total));
         if to > from {
-            out.push(Interval {
-                from,
-                to,
-                feed,
-                thc,
-                signal: None,
-            });
+            out.push(Interval { from, to, feed, thc, signal: None });
         }
     };
     if st.small && r.small_hole_thc_lock {
@@ -219,9 +203,7 @@ pub fn rule_intervals(r: &PathRules, st: &Stretch) -> (Vec<Interval>, usize) {
                 continue;
             }
             if st.closed && !st.detours.is_empty() {
-                let Some(hit) = looped_corner(st, v) else {
-                    continue;
-                };
+                let Some(hit) = looped_corner(st, v) else { continue };
                 hits += 1;
                 for (from, to) in hit {
                     if to + c.after > r0 && from - c.before < r1 {
@@ -230,9 +212,7 @@ pub fn rule_intervals(r: &PathRules, st: &Stretch) -> (Vec<Interval>, usize) {
                 }
                 continue;
             }
-            let Some((s, _)) = st.project(v, (r0, r1)) else {
-                continue;
-            };
+            let Some((s, _)) = st.project(v, (r0, r1)) else { continue };
             hits += 1;
             iv(s - c.before, s + c.after, c.feed, c.thc_lock);
             // A closed contour's ride laps its ring: a corner near the
@@ -265,26 +245,14 @@ fn looped_corner(st: &Stretch, v: Point2) -> Option<Vec<(f64, f64)>> {
     // The ride of one lap only: the run-on passes the plain ring, nearer
     // the corner than a loop's straight legs, and is placed from this.
     let (s, _) = st.project(v, (r0, end))?;
-    let at = st
-        .detours
-        .iter()
-        .find(|d| d.from - SPLIT_EPS <= s && s <= d.to + SPLIT_EPS);
+    let at = st.detours.iter().find(|d| d.from - SPLIT_EPS <= s && s <= d.to + SPLIT_EPS);
     let (from, to) = at.map_or((s, s), |d| (d.from, d.to));
     // The run-on rides the plain ring: the join is `extra` shorter, and
     // each loop before it is laid there no more.
-    let before: f64 = st
-        .detours
-        .iter()
-        .filter(|d| d.to <= from + SPLIT_EPS)
-        .map(|d| d.extra)
-        .sum();
+    let before: f64 = st.detours.iter().filter(|d| d.to <= from + SPLIT_EPS).map(|d| d.extra).sum();
     let own = at.map_or(0.0, |d| d.extra);
     let (on_from, on_to) = (from + looped - before, to + looped - before - own);
-    Some(vec![
-        (from, to),
-        (from - looped, to - looped),
-        (on_from, on_to),
-    ])
+    Some(vec![(from, to), (from - looped, to - looped), (on_from, on_to)])
 }
 
 /// Split the stretch at every interval end and mark each piece with
@@ -300,46 +268,28 @@ pub fn split(st: &Stretch, ivs: &[Interval]) -> Vec<Marked> {
 /// (the stretch's start) is left out; the caller counts them.
 #[must_use]
 pub fn split_dwelling(st: &Stretch, ivs: &[Interval], dwells: &[(f64, f64)]) -> Vec<Marked> {
-    let mut cuts: Vec<f64> = ivs
-        .iter()
-        .flat_map(|i| [i.from, i.to])
-        .chain(dwells.iter().map(|d| d.0))
-        .collect();
+    let mut cuts: Vec<f64> = ivs.iter().flat_map(|i| [i.from, i.to]).chain(dwells.iter().map(|d| d.0)).collect();
     cuts.sort_by(f64::total_cmp);
     let mut placed = vec![false; dwells.len()];
     let mut out = Vec::new();
     for ((from, a, b), q) in st.spans().into_iter().zip(st.pieces) {
-        let mut ts: Vec<f64> = cuts
-            .iter()
-            .filter(|&&c| c > a + SPLIT_EPS && c < b - SPLIT_EPS)
-            .map(|c| (c - a) / (b - a))
-            .collect();
+        let mut ts: Vec<f64> =
+            cuts.iter().filter(|&&c| c > a + SPLIT_EPS && c < b - SPLIT_EPS).map(|c| (c - a) / (b - a)).collect();
         ts.push(1.0);
         let mut t0 = 0.0;
         for t in ts {
-            let to = if t >= 1.0 {
-                q.to()
-            } else {
-                point_at(from, *q, t)
-            };
+            let to = if t >= 1.0 { q.to() } else { point_at(from, *q, t) };
             let piece = match *q {
                 Piece::Line(_) => Piece::Line(to),
                 Piece::Arc { center, ccw, .. } => Piece::Arc { to, center, ccw },
             };
             let mid = a + (t0 + t) * 0.5 * (b - a);
             let end = a + t * (b - a);
-            let dwell = dwells
-                .iter()
-                .zip(placed.iter_mut())
-                .find(|(d, p)| !**p && (d.0 - end).abs() <= SPLIT_EPS)
-                .map(|(d, p)| {
-                    *p = true;
-                    d.1
-                });
-            let on: Vec<&Interval> = ivs
-                .iter()
-                .filter(|i| i.from <= mid && mid <= i.to)
-                .collect();
+            let dwell = dwells.iter().zip(placed.iter_mut()).find(|(d, p)| !**p && (d.0 - end).abs() <= SPLIT_EPS).map(|(d, p)| {
+                *p = true;
+                d.1
+            });
+            let on: Vec<&Interval> = ivs.iter().filter(|i| i.from <= mid && mid <= i.to).collect();
             let mut signals: Vec<String> = on.iter().filter_map(|i| i.signal.clone()).collect();
             signals.sort();
             signals.dedup();
@@ -385,19 +335,11 @@ pub fn signal_spans(laid: &[(usize, usize, &Marked)]) -> Vec<SignalSpan> {
             } else if !has(m)
                 && let Some((f, l)) = run.take()
             {
-                out.push(SignalSpan {
-                    first: f,
-                    last: l,
-                    signal: k.clone(),
-                });
+                out.push(SignalSpan { first: f, last: l, signal: k.clone() });
             }
         }
         if let Some((f, l)) = run {
-            out.push(SignalSpan {
-                first: f,
-                last: l,
-                signal: k.clone(),
-            });
+            out.push(SignalSpan { first: f, last: l, signal: k.clone() });
         }
     }
     out

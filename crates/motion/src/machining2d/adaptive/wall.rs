@@ -18,24 +18,13 @@ use super::front::{densify, dist, unit};
 /// room permitting). Rings come back closed (first point repeated).
 /// Also returns, per rounded corner, (corner, how far the center was
 /// pulled off it).
-pub(super) fn laps(
-    center: &Region,
-    climb: bool,
-    rho: f64,
-    seg: f64,
-) -> (Vec<Vec<Point2>>, Vec<(Point2, f64)>) {
+pub(super) fn laps(center: &Region, climb: bool, rho: f64, seg: f64) -> (Vec<Vec<Point2>>, Vec<(Point2, f64)>) {
     laps_at(center, climb, rho, seg, 5.0)
 }
 
 /// [`laps`] with the corner arcs tessellated at `deg` degrees a joint
 /// (the trochoid's laps: under the 5-degree break law with a margin).
-pub(super) fn laps_at(
-    center: &Region,
-    climb: bool,
-    rho: f64,
-    seg: f64,
-    deg: f64,
-) -> (Vec<Vec<Point2>>, Vec<(Point2, f64)>) {
+pub(super) fn laps_at(center: &Region, climb: bool, rho: f64, seg: f64, deg: f64) -> (Vec<Vec<Point2>>, Vec<(Point2, f64)>) {
     let mut out = Vec::new();
     let mut pulled = Vec::new();
     for l in center.loops() {
@@ -68,11 +57,7 @@ pub(super) fn laps_at(
             let t1 = Point2::new(v.x - u.x * t, v.y - u.y * t);
             let t2 = Point2::new(v.x + w.x * t, v.y + w.y * t);
             // Center on the inside of the turn.
-            let nrm = if cross > 0.0 {
-                Point2::new(-u.y, u.x)
-            } else {
-                Point2::new(u.y, -u.x)
-            };
+            let nrm = if cross > 0.0 { Point2::new(-u.y, u.x) } else { Point2::new(u.y, -u.x) };
             let c = Point2::new(t1.x + nrm.x * rr, t1.y + nrm.y * rr);
             let a0 = (t1.y - c.y).atan2(t1.x - c.x);
             let a1 = (t2.y - c.y).atan2(t2.x - c.x);
@@ -111,12 +96,7 @@ pub(super) fn blend(a: Point2, ta: Point2, b: Point2, tb: Point2) -> Vec<Point2>
         .map(|k| {
             let t = k as f64 / n as f64;
             let (t2, t3) = (t * t, t * t * t);
-            let (h00, h10, h01, h11) = (
-                2.0 * t3 - 3.0 * t2 + 1.0,
-                t3 - 2.0 * t2 + t,
-                -2.0 * t3 + 3.0 * t2,
-                t3 - t2,
-            );
+            let (h00, h10, h01, h11) = (2.0 * t3 - 3.0 * t2 + 1.0, t3 - 2.0 * t2 + t, -2.0 * t3 + 3.0 * t2, t3 - t2);
             Point2::new(
                 h00 * a.x + h10 * l * ta.x + h01 * b.x + h11 * l * tb.x,
                 h00 * a.y + h10 * l * ta.y + h01 * b.y + h11 * l * tb.y,
@@ -133,10 +113,7 @@ pub(super) fn along(ring: &[Point2], run: f64) -> Option<(Point2, Point2)> {
         let l = dist(w[0], w[1]);
         if l > 1e-9 && acc + l >= run {
             let t = (run - acc) / l;
-            let p = Point2::new(
-                w[0].x + (w[1].x - w[0].x) * t,
-                w[0].y + (w[1].y - w[0].y) * t,
-            );
+            let p = Point2::new(w[0].x + (w[1].x - w[0].x) * t, w[0].y + (w[1].y - w[0].y) * t);
             return Some((p, Point2::new((w[1].x - w[0].x) / l, (w[1].y - w[0].y) / l)));
         }
         acc += l;

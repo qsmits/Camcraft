@@ -49,18 +49,10 @@ pub(super) struct FacetGrid<'a> {
 /// not finite or lies beyond [`FAR`].
 fn plan_box(t: &Triangle) -> Option<[f64; 4]> {
     let near = |v: f64| v.is_finite() && v.abs() <= FAR;
-    if ![t.a, t.b, t.c]
-        .iter()
-        .all(|p| near(p.x) && near(p.y) && near(p.z))
-    {
+    if ![t.a, t.b, t.c].iter().all(|p| near(p.x) && near(p.y) && near(p.z)) {
         return None;
     }
-    Some([
-        t.a.x.min(t.b.x).min(t.c.x),
-        t.a.x.max(t.b.x).max(t.c.x),
-        t.a.y.min(t.b.y).min(t.c.y),
-        t.a.y.max(t.b.y).max(t.c.y),
-    ])
+    Some([t.a.x.min(t.b.x).min(t.c.x), t.a.x.max(t.b.x).max(t.c.x), t.a.y.min(t.b.y).min(t.c.y), t.a.y.max(t.b.y).max(t.c.y)])
 }
 
 impl<'a> FacetGrid<'a> {
@@ -71,26 +63,11 @@ impl<'a> FacetGrid<'a> {
             starts.push(n);
             n += s.len();
         }
-        let mut g = Self {
-            solids,
-            starts,
-            lo: [0.0; 2],
-            cell: 1.0,
-            nx: 0,
-            ny: 0,
-            offsets: Vec::new(),
-            entries: Vec::new(),
-            always: Vec::new(),
-        };
+        let mut g = Self { solids, starts, lo: [0.0; 2], cell: 1.0, nx: 0, ny: 0, offsets: Vec::new(), entries: Vec::new(), always: Vec::new() };
         let flat = || solids.iter().flat_map(|s| s.iter()).map(plan_box);
         let (mut lo, mut hi, mut near) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2], 0usize);
         for b in flat().flatten() {
-            (lo[0], hi[0], lo[1], hi[1]) = (
-                lo[0].min(b[0]),
-                hi[0].max(b[1]),
-                lo[1].min(b[2]),
-                hi[1].max(b[3]),
-            );
+            (lo[0], hi[0], lo[1], hi[1]) = (lo[0].min(b[0]), hi[0].max(b[1]), lo[1].min(b[2]), hi[1].max(b[3]));
             near += 1;
         }
         if near == 0 || u32::try_from(n).is_err() {
@@ -98,19 +75,14 @@ impl<'a> FacetGrid<'a> {
         }
         let (w, h) = (hi[0] - lo[0], hi[1] - lo[1]);
         // About one facet a cell, a 2048-cell side at most.
-        let cell = (2.0 * (w * h / near as f64).sqrt())
-            .max(w.max(h) / MAX_SIDE as f64)
-            .max(1e-3);
+        let cell = (2.0 * (w * h / near as f64).sqrt()).max(w.max(h) / MAX_SIDE as f64).max(1e-3);
         (g.lo, g.cell) = (lo, cell);
         g.nx = ((w / cell).floor() as usize + 1).min(MAX_SIDE + 1);
         g.ny = ((h / cell).floor() as usize + 1).min(MAX_SIDE + 1);
         // Two passes: count each cell's facets, then place them.
         let mut counts = vec![0usize; g.nx * g.ny + 1];
         for b in flat() {
-            if let Some((i0, i1, j0, j1)) = b
-                .map(|b| g.span(b))
-                .filter(|&(i0, i1, j0, j1)| (i1 - i0 + 1) * (j1 - j0 + 1) <= BIG_CELLS)
-            {
+            if let Some((i0, i1, j0, j1)) = b.map(|b| g.span(b)).filter(|&(i0, i1, j0, j1)| (i1 - i0 + 1) * (j1 - j0 + 1) <= BIG_CELLS) {
                 (j0..=j1).for_each(|j| (i0..=i1).for_each(|i| counts[j * g.nx + i + 1] += 1));
             }
         }
@@ -122,10 +94,7 @@ impl<'a> FacetGrid<'a> {
         for (k, b) in flat().enumerate() {
             // `n` fits in u32 (checked above).
             let k = k as u32;
-            match b
-                .map(|b| g.span(b))
-                .filter(|&(i0, i1, j0, j1)| (i1 - i0 + 1) * (j1 - j0 + 1) <= BIG_CELLS)
-            {
+            match b.map(|b| g.span(b)).filter(|&(i0, i1, j0, j1)| (i1 - i0 + 1) * (j1 - j0 + 1) <= BIG_CELLS) {
                 Some((i0, i1, j0, j1)) => {
                     for c in (j0..=j1).flat_map(|j| (i0..=i1).map(move |i| j * g.nx + i)) {
                         g.entries[fill[c]] = k;
@@ -143,18 +112,9 @@ impl<'a> FacetGrid<'a> {
     fn span(&self, [x0, x1, y0, y1]: [f64; 4]) -> (usize, usize, usize, usize) {
         let c = |v: f64, o: f64, n: usize| {
             let f = ((v - o) / self.cell).floor();
-            if f.is_nan() || f < 0.0 {
-                0
-            } else {
-                (f as usize).min(n - 1)
-            }
+            if f.is_nan() || f < 0.0 { 0 } else { (f as usize).min(n - 1) }
         };
-        (
-            c(x0, self.lo[0], self.nx),
-            c(x1, self.lo[0], self.nx),
-            c(y0, self.lo[1], self.ny),
-            c(y1, self.lo[1], self.ny),
-        )
+        (c(x0, self.lo[0], self.nx), c(x1, self.lo[0], self.nx), c(y0, self.lo[1], self.ny), c(y1, self.lo[1], self.ny))
     }
 
     fn facet(&self, k: u32) -> Option<&'a Triangle> {
@@ -170,25 +130,14 @@ impl<'a> FacetGrid<'a> {
         if self.nx == 0 || !(near(a.x) && near(a.y) && (0.0..=FAR).contains(&r)) {
             return None;
         }
-        let q = [
-            a.x - r - MARGIN,
-            a.x + r + MARGIN,
-            a.y - r - MARGIN,
-            a.y + r + MARGIN,
-        ];
+        let q = [a.x - r - MARGIN, a.x + r + MARGIN, a.y - r - MARGIN, a.y + r + MARGIN];
         let (i0, i1, j0, j1) = self.span(q);
         let mut out = self.always.clone();
         for j in j0..=j1 {
             let row = j * self.nx;
-            let (Some(&s), Some(&e)) = (self.offsets.get(row + i0), self.offsets.get(row + i1 + 1))
-            else {
-                continue;
-            };
+            let (Some(&s), Some(&e)) = (self.offsets.get(row + i0), self.offsets.get(row + i1 + 1)) else { continue };
             for &k in self.entries.get(s..e).unwrap_or_default() {
-                let meets = self
-                    .facet(k)
-                    .and_then(plan_box)
-                    .is_some_and(|b| b[0] <= q[1] && q[0] <= b[1] && b[2] <= q[3] && q[2] <= b[3]);
+                let meets = self.facet(k).and_then(plan_box).is_some_and(|b| b[0] <= q[1] && q[0] <= b[1] && b[2] <= q[3] && q[2] <= b[3]);
                 if meets {
                     out.push(k);
                 }
@@ -211,9 +160,7 @@ impl<'a> FacetGrid<'a> {
     /// The grid's own memory, in bytes (the tests bound it).
     #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
-        self.starts.len() * std::mem::size_of::<usize>()
-            + self.offsets.len() * std::mem::size_of::<usize>()
-            + (self.entries.len() + self.always.len()) * std::mem::size_of::<u32>()
+        self.starts.len() * std::mem::size_of::<usize>() + self.offsets.len() * std::mem::size_of::<usize>() + (self.entries.len() + self.always.len()) * std::mem::size_of::<u32>()
     }
 }
 

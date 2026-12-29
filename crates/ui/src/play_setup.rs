@@ -33,8 +33,7 @@ pub(crate) fn playing(state: &State) -> Option<(String, String)> {
 }
 
 fn setup_of(state: &State, op: &str) -> Option<String> {
-    model::find_by_name(&state.world, op)
-        .and_then(|e| program_entry::effective_setup(&state.world, &e))
+    model::find_by_name(&state.world, op).and_then(|e| program_entry::effective_setup(&state.world, &e))
 }
 
 /// Whether the operation `op` belongs to another setup than the one that plays:
@@ -54,10 +53,7 @@ pub(crate) fn verdict(state: &State) -> Option<&ProgramSim> {
         let (_, sc) = state.sim_script_cache.as_ref()?;
         setup_of(state, sc.ops.last()?)
     };
-    state
-        .program_sim
-        .as_ref()
-        .filter(|_| playing(state).is_none_or(|(_, of)| ends() == Some(of)))
+    state.program_sim.as_ref().filter(|_| playing(state).is_none_or(|(_, of)| ends() == Some(of)))
 }
 
 /// A click in the view. While the view shows another setup than the active one
@@ -69,17 +65,13 @@ pub(crate) fn pick_at(state: &mut State, p: [f32; 2], mods: crate::interact::Mod
         crate::interact::pick_at(state, p, mods);
         state.hold_picks_from(from);
     } else if let Some((_, of)) = playing(state) {
-        *state.status = format!(
-            "nothing picked: the simulation shows {of}, which is not the active setup - stop it, or make {of} active"
-        );
+        *state.status = format!("nothing picked: the simulation shows {of}, which is not the active setup - stop it, or make {of} active");
     }
 }
 
 /// Draw with the playing setup as the active one.
 pub(crate) fn seen<R>(state: &State, draw: impl FnOnce() -> R) -> R {
-    let Some((_, of)) = playing(state) else {
-        return draw();
-    };
+    let Some((_, of)) = playing(state) else { return draw() };
     let user = setup::stored_active(&state.world);
     setup::set_active(&state.world, Some(of));
     let out = draw();

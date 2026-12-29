@@ -39,16 +39,14 @@ pub const JOINT_BREAK: f64 = std::f64::consts::PI / 180.0;
 pub const MAX_FIT_COORD: f64 = 1e12;
 
 /// Refusal reason: a curve does not fit within the tolerance with the arc count bound (4.6).
-pub const FIT_NOT_REACHED: &str =
-    "a curve does not fit within 0.005 mm as at most 1024 tangent arcs of at most a half turn";
+pub const FIT_NOT_REACHED: &str = "a curve does not fit within 0.005 mm as at most 1024 tangent arcs of at most a half turn";
 /// Refusal reason: a round wall would get line moves (4.6).
-pub const FIT_CHORD: &str =
-    "a round wall would get line moves: a chord of the round run lies on no arc";
+pub const FIT_CHORD: &str = "a round wall would get line moves: a chord of the round run lies on no arc";
 /// Refusal reason: an input of the fit that is not valid.
-pub const BAD_FIT_INPUT: &str = "the fit reads at least two points with finite coordinates and depths of at most 1e12 in size, and no two neighbour points the same";
+pub const BAD_FIT_INPUT: &str =
+    "the fit reads at least two points with finite coordinates and depths of at most 1e12 in size, and no two neighbour points the same";
 
-const FIX_TOL: &str =
-    "sample the round curve finer, so that each chord is within 0.005 mm of its arc";
+const FIX_TOL: &str = "sample the round curve finer, so that each chord is within 0.005 mm of its arc";
 const FIX_COUNT: &str = "the curve needs more arcs than the bound: split the curve, or ask for a larger arc count bound";
 const FIX_JOINT: &str = "the arcs of a smooth curve would meet at a corner: sample the curve finer";
 const FIX_CHORD: &str = "a straight part is not a round run: give it to the fit as lines";
@@ -106,18 +104,11 @@ fn check_input(pts: &[(Point2, f64)]) -> Result<(), Refusal> {
         return Err(bad());
     }
     for (p, z) in pts {
-        if !finite(&[p.x, p.y, *z])
-            || p.x.abs() > MAX_FIT_COORD
-            || p.y.abs() > MAX_FIT_COORD
-            || z.abs() > MAX_FIT_COORD
-        {
+        if !finite(&[p.x, p.y, *z]) || p.x.abs() > MAX_FIT_COORD || p.y.abs() > MAX_FIT_COORD || z.abs() > MAX_FIT_COORD {
             return Err(bad());
         }
     }
-    match pts
-        .windows(2)
-        .find(|w| (w[1].0.x - w[0].0.x).hypot(w[1].0.y - w[0].0.y) <= KERNEL_TOL)
-    {
+    match pts.windows(2).find(|w| (w[1].0.x - w[0].0.x).hypot(w[1].0.y - w[0].0.y) <= KERNEL_TOL) {
         Some(w) => Err(bad().at(w[0].0)),
         None => Ok(()),
     }
@@ -242,12 +233,8 @@ pub fn fit_round(pts: &[(Point2, f64)]) -> Result<Verdict<Vec<FitArc>>, Refusal>
         {
             let mut found = None;
             for k in (s + 2..i).rev() {
-                let Try::Fits(p) = arc::try_run(&pts[s..=k]) else {
-                    continue;
-                };
-                let Ok((j2, a2)) = longest(pts, k) else {
-                    continue;
-                };
+                let Try::Fits(p) = arc::try_run(&pts[s..=k]) else { continue };
+                let Ok((j2, a2)) = longest(pts, k) else { continue };
                 // The shorter arc `p` has another tangent at `s` than the arc that was pushed there:
                 // its joint with the arc before it is checked again (review of #7582).
                 let before_ok = arcs.len() < 2 || joint_ok(pts, s, &arcs[arcs.len() - 2], &p);
@@ -256,9 +243,7 @@ pub fn fit_round(pts: &[(Point2, f64)]) -> Result<Verdict<Vec<FitArc>>, Refusal>
                     break;
                 }
             }
-            let Some((k, p, j2, a2)) = found else {
-                return Err(refuse(FIT_NOT_REACHED, pts[i].0, FIX_JOINT));
-            };
+            let Some((k, p, j2, a2)) = found else { return Err(refuse(FIT_NOT_REACHED, pts[i].0, FIX_JOINT)) };
             if let Some(last) = arcs.last_mut() {
                 *last = p;
             }
@@ -304,12 +289,8 @@ pub fn fit_lap(pts: &[(Point2, f64)]) -> Result<Verdict<Vec<FitPart>>, Refusal> 
             {
                 let mut found = None;
                 for k in (s + 2..i).rev() {
-                    let Try::Fits(p) = arc::try_run(&pts[s..=k]) else {
-                        continue;
-                    };
-                    let Ok((j2, a2)) = longest(pts, k) else {
-                        continue;
-                    };
+                    let Try::Fits(p) = arc::try_run(&pts[s..=k]) else { continue };
+                    let Ok((j2, a2)) = longest(pts, k) else { continue };
                     // The shorter arc `p` has another tangent at `s` than the
                     // arc that was pushed there: its joint with the part
                     // before it is checked again when that part is an arc
@@ -327,9 +308,7 @@ pub fn fit_lap(pts: &[(Point2, f64)]) -> Result<Verdict<Vec<FitPart>>, Refusal> 
                         break;
                     }
                 }
-                let Some((k, p, j2, a2)) = found else {
-                    return Err(refuse(FIT_NOT_REACHED, pts[i].0, FIX_JOINT));
-                };
+                let Some((k, p, j2, a2)) = found else { return Err(refuse(FIT_NOT_REACHED, pts[i].0, FIX_JOINT)) };
                 // The step-back replaces the last arc in the output too, so
                 // the parts and the start indices stay joined.
                 if let Some(FitPart::Arc(last)) = parts.last_mut() {

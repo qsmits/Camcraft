@@ -84,8 +84,7 @@ pub(super) fn inner_wall(
             return Err(GenError::Invalid(format!(
                 "no material crosses the station interval [{:.3}, {:.3}] - the model is \
                  not one continuous turned body, and boring machines one hole in one bar",
-                stations[i],
-                stations[i + 1]
+                stations[i], stations[i + 1]
             )));
         }
     }
@@ -113,10 +112,7 @@ pub(super) fn inner_wall(
         let s = stations[i];
         let l = if i > 0 { Some(env(i - 1, s)) } else { None };
         let r = if i + 1 < n { Some(env(i, s)) } else { None };
-        let here = l
-            .unwrap_or(f64::INFINITY)
-            .min(r.unwrap_or(f64::INFINITY))
-            .min(v_at(s));
+        let here = l.unwrap_or(f64::INFINITY).min(r.unwrap_or(f64::INFINITY)).min(v_at(s));
         if let Some(v) = l.filter(|&v| v > here) {
             pts.push((s, v));
         }

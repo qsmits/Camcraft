@@ -8,16 +8,13 @@ use camcraft_post::watch::Scope;
 use flecs_ecs::prelude::World;
 
 pub fn repo(rel: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .join(rel)
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(rel)
 }
 
 /// A project file opened into its own world, with no load notes.
 pub fn open(path: &Path) -> World {
     let w = world::new_world();
-    let notes =
-        project::load_noted(&w, path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
+    let notes = project::load_noted(&w, path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
     assert!(notes.is_empty(), "{}: load notes {notes:?}", path.display());
     w
 }
@@ -25,9 +22,7 @@ pub fn open(path: &Path) -> World {
 /// The copy of `live`, built on this thread.
 pub fn copy_of(live: &World) -> DocumentCopy {
     let staged = Staged::of(live).unwrap_or_else(|e| panic!("not copyable: {e}"));
-    staged
-        .into_world()
-        .unwrap_or_else(|e| panic!("copy failed: {e}"))
+    staged.into_world().unwrap_or_else(|e| panic!("copy failed: {e}"))
 }
 
 /// A temporary folder of its own, removed on drop.
@@ -66,15 +61,10 @@ pub enum Outcome {
 }
 
 pub fn written(path: &Path, posted: &posting::Posted) -> Written {
-    let text =
-        std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
     assert_eq!(text, posted.program, "the file holds the reported program");
     Written {
-        name: path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default()
-            .to_owned(),
+        name: path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned(),
         text,
         not_judged: posted.not_judged.clone(),
         warnings: posted.warnings.clone(),
@@ -128,10 +118,7 @@ fn summary(o: &Outcome) -> String {
 /// Post `live` on this thread and `copy` through its own engine, each
 /// into its own folder, by mounts; both must agree.
 pub fn assert_same_mounts(label: &str, live: &World, copy: &DocumentCopy) -> Outcome {
-    let (a, b) = (
-        Folder::new(&format!("{label}-live")),
-        Folder::new(&format!("{label}-copy")),
-    );
+    let (a, b) = (Folder::new(&format!("{label}-live")), Folder::new(&format!("{label}-copy")));
     let live_mounts = mounts(live, &a.0);
     // #7054 S5: the copy's side counts its progress, as the job does; the
     // live side has no watch.
@@ -148,10 +135,7 @@ pub fn assert_same_mounts(label: &str, live: &World, copy: &DocumentCopy) -> Out
 /// [`assert_same_mounts`], and by operation (`post_per_op`) as well.
 pub fn assert_same_post(label: &str, live: &World, copy: &DocumentCopy) -> Outcome {
     let posted = assert_same_mounts(label, live, copy);
-    let (c, d) = (
-        Folder::new(&format!("{label}-live-op")),
-        Folder::new(&format!("{label}-copy-op")),
-    );
+    let (c, d) = (Folder::new(&format!("{label}-live-op")), Folder::new(&format!("{label}-copy-op")));
     let live_ops = per_op(live, &c.0);
     let copy_ops = copy.run(|w| per_op(w, &d.0));
     if let Some(diff) = difference(&live_ops, &copy_ops) {

@@ -67,24 +67,13 @@ pub(crate) fn scan(facets: &[Triangle], s: f64) -> EdgeScan {
     let mut keys: Vec<(usize, usize)> = book.keys().copied().collect();
     keys.sort_unstable();
 
-    let mut out = EdgeScan {
-        edges: Vec::new(),
-        flips: 0,
-        manifold: 0,
-    };
+    let mut out = EdgeScan { edges: Vec::new(), flips: 0, manifold: 0 };
     for &(lo, hi) in &keys {
         let list = &book[&(lo, hi)];
         let (e0, e1) = (verts[lo], verts[hi]);
         if list.len() == 1 {
             let facet = list[0].0;
-            out.edges.push((
-                e0,
-                e1,
-                Exposed::Rim {
-                    inside: third(facets[facet], e0, e1),
-                    facet,
-                },
-            ));
+            out.edges.push((e0, e1, Exposed::Rim { inside: third(facets[facet], e0, e1), facet }));
             continue;
         }
         if list.len() > 2 {
@@ -126,12 +115,7 @@ pub(crate) fn scan(facets: &[Triangle], s: f64) -> EdgeScan {
     out
 }
 
-fn vid(
-    pt: Point3,
-    s: f64,
-    verts: &mut Vec<Point3>,
-    ids: &mut HashMap<(i64, i64, i64), usize>,
-) -> usize {
+fn vid(pt: Point3, s: f64, verts: &mut Vec<Point3>, ids: &mut HashMap<(i64, i64, i64), usize>) -> usize {
     let k = vkey(pt, s);
     if let Some(&i) = ids.get(&k) {
         return i;

@@ -10,18 +10,8 @@ use super::*;
 /// each arm a leg 1.5 mm wide and 2 mm long in the air past the box.
 fn band_dxf() -> String {
     let pts = [
-        (-10.0, -5.0),
-        (-10.0, 10.0),
-        (10.0, 10.0),
-        (10.0, -5.0),
-        (11.5, -5.0),
-        (11.5, -3.0),
-        (15.0, -3.0),
-        (15.0, 15.0),
-        (-15.0, 15.0),
-        (-15.0, -3.0),
-        (-11.5, -3.0),
-        (-11.5, -5.0),
+        (-10.0, -5.0), (-10.0, 10.0), (10.0, 10.0), (10.0, -5.0), (11.5, -5.0), (11.5, -3.0),
+        (15.0, -3.0), (15.0, 15.0), (-15.0, 15.0), (-15.0, -3.0), (-11.5, -3.0), (-11.5, -5.0),
     ];
     let mut out = String::from(
         "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n\
@@ -47,12 +37,7 @@ fn legless_dxf() -> String {
 
 fn band_params() -> OpParams {
     let mut params = chamfer_params();
-    if let OpParams::Chamfer2D {
-        side,
-        minimum_cone_radius,
-        ..
-    } = &mut params
-    {
+    if let OpParams::Chamfer2D { side, minimum_cone_radius, .. } = &mut params {
         *side = Side::Inside;
         *minimum_cone_radius = 1.5;
     }
@@ -60,13 +45,9 @@ fn band_params() -> OpParams {
 }
 
 fn add_box(world: &World, history: &mut History) {
-    history.execute(
-        world,
-        ImportModel::from_mesh(
-            "body",
-            cube(Point3::new(-10.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0)),
-        ),
-    );
+    history.execute(world, ImportModel::from_mesh("body", cube(
+        Point3::new(-10.0, 0.0, 0.0), Point3::new(10.0, 10.0, 10.0),
+    )));
 }
 
 fn skip_notes(path: &camcraft_app::cl::Toolpath) -> Vec<&String> {
@@ -84,31 +65,20 @@ fn a_band_with_short_legs_generates_verifies_and_posts_naming_the_legs() {
     // The skipped legs are named, one note each, and carry no break.
     let skipped = skip_notes(&path);
     assert_eq!(skipped.len(), 2, "{:?}", path.notes);
-    assert!(
-        skipped.iter().all(|n| n.contains("tip offset of 1.5 mm")),
-        "{skipped:?}"
-    );
+    assert!(skipped.iter().all(|n| n.contains("tip offset of 1.5 mm")), "{skipped:?}");
     assert!(!path.breaks.is_empty());
     for b in &path.breaks {
-        assert!(
-            b.edge.iter().all(|q| q.y > -3.05),
-            "no break on a leg: {:?}",
-            b.edge
-        );
+        assert!(b.edge.iter().all(|q| q.y > -3.05), "no break on a leg: {:?}", b.edge);
     }
     // The three box edges carry the break.
     for (x, y) in [(-10.0, 5.0), (0.0, 10.0), (10.0, 5.0)] {
         let on = |b: &camcraft_app::cl::EdgeBreak| {
             b.edge.windows(2).any(|w| {
                 let (a, c) = (w[0], w[1]);
-                let along_x = (a.y - y).abs() < 1e-6
-                    && (c.y - y).abs() < 1e-6
-                    && a.x.min(c.x) <= x
-                    && x <= a.x.max(c.x);
-                let along_y = (a.x - x).abs() < 1e-6
-                    && (c.x - x).abs() < 1e-6
-                    && a.y.min(c.y) <= y
-                    && y <= a.y.max(c.y);
+                let along_x = (a.y - y).abs() < 1e-6 && (c.y - y).abs() < 1e-6
+                    && a.x.min(c.x) <= x && x <= a.x.max(c.x);
+                let along_y = (a.x - x).abs() < 1e-6 && (c.x - x).abs() < 1e-6
+                    && a.y.min(c.y) <= y && y <= a.y.max(c.y);
                 along_x || along_y
             })
         };
@@ -125,26 +95,13 @@ fn a_kept_body_judges_the_partial_band_as_it_judges_the_whole_band() {
     // The partial ride must give the same findings, never fewer.
     let mut found = Vec::new();
     for (tag, dxf, notes) in [("legs", band_dxf(), 2), ("legless", legless_dxf(), 0)] {
-        let (dir, world, mut history) = fixture(
-            &format!("closed-chamfer-band-kept-{tag}"),
-            &dxf,
-            band_params(),
-        );
+        let (dir, world, mut history) =
+            fixture(&format!("closed-chamfer-band-kept-{tag}"), &dxf, band_params());
         add_box(&world, &mut history);
-        run(
-            &world,
-            &mut history,
-            GenerateOperation::new(&world, "Break"),
-            "band chamfer",
-        );
+        run(&world, &mut history, GenerateOperation::new(&world, "Break"), "band chamfer");
         let entity = model::find_by_name(&world, "Break").expect("operation");
         let cache = model::toolpath_of(&world, &entity).expect("toolpath");
-        assert_eq!(
-            skip_notes(&cache.path).len(),
-            notes,
-            "{:?}",
-            cache.path.notes
-        );
+        assert_eq!(skip_notes(&cache.path).len(), notes, "{:?}", cache.path.notes);
         assert!(
             !cache.warnings.is_empty() && cache.warnings.iter().all(|w| w.blocks_post()),
             "{:?}",
@@ -153,8 +110,5 @@ fn a_kept_body_judges_the_partial_band_as_it_judges_the_whole_band() {
         found.push(format!("{:?}", cache.warnings));
         std::fs::remove_dir_all(dir).expect("remove fixture");
     }
-    assert_eq!(
-        found[0], found[1],
-        "the partial band is judged as the whole band"
-    );
+    assert_eq!(found[0], found[1], "the partial band is judged as the whole band");
 }

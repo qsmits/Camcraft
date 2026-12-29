@@ -43,10 +43,7 @@ pub struct Hole {
 
 impl Hole {
     pub fn new(center: Point2, radius: f64) -> Result<Self, Refusal> {
-        Ok(Self {
-            center: Spot::new(Stage::Entry, center)?,
-            radius: Positive::new(Stage::Entry, radius)?,
-        })
+        Ok(Self { center: Spot::new(Stage::Entry, center)?, radius: Positive::new(Stage::Entry, radius)? })
     }
     #[must_use]
     pub fn center(&self) -> Point2 {
@@ -74,10 +71,7 @@ pub enum Proof {
     /// The descent goes into material in this area, at this descent angle
     /// (degrees) of a ramp or a helix (#4895 a1: the helix carries its typed
     /// angle), or 90 for a plunge.
-    IntoMaterial {
-        area: Area,
-        angle_or_pitch: Positive,
-    },
+    IntoMaterial { area: Area, angle_or_pitch: Positive },
 }
 
 /// The place that a proof binds the descent to.
@@ -152,10 +146,7 @@ impl Lead {
         if pts.len() < 2 {
             return Err(refuse(LEAD_SHORT));
         }
-        if pts
-            .iter()
-            .any(|p| (p.depth() - first.depth()).abs() > KERNEL_TOL)
-        {
+        if pts.iter().any(|p| (p.depth() - first.depth()).abs() > KERNEL_TOL) {
             return Err(refuse(LEAD_NOT_FLAT).at(first.at()));
         }
         let xy: Vec<Point2> = pts.iter().map(PlanePoint::at).collect();
@@ -185,8 +176,7 @@ pub struct Entry {
 
 /// Refusal reason: the exact arcs of an entry do not join, or do not end
 /// where its moves end (#4895 a1).
-pub const ARCS_BROKEN: &str =
-    "the exact arcs of an entry must join end to start and end where the entry ends";
+pub const ARCS_BROKEN: &str = "the exact arcs of an entry must join end to start and end where the entry ends";
 
 /// Refusal reason: the proof does not fit the entry kind.
 pub const WRONG_PROOF: &str = "the proof does not fit the entry kind";
@@ -195,8 +185,7 @@ pub const NO_HOLE: &str = "a pre-drilled entry must be at one of the pre-drilled
 /// Refusal reason: a descent move outside the place that the proof names.
 pub const OFF_PROOF: &str = "each descent move must stay in the place that the proof names";
 /// Refusal reason: a plunge that the user did not ask for, or a tool that cannot plunge.
-pub const PLUNGE_NOT_ALLOWED: &str =
-    "a plunge into material needs the user's choice and a tool that can plunge";
+pub const PLUNGE_NOT_ALLOWED: &str = "a plunge into material needs the user's choice and a tool that can plunge";
 /// Refusal reason: an entry with no descent move.
 pub const NO_DESCENT: &str = "an entry needs one or more descent moves";
 /// Refusal reason: a lead that does not start where the descent ends.
@@ -242,10 +231,7 @@ impl Entry {
         let place = match (kind, &proof) {
             (EntryKind::Air | EntryKind::ArcLead, Proof::InAir(a))
             | (EntryKind::ClearedColumn, Proof::InColumn(a))
-            | (
-                EntryKind::Helix | EntryKind::Ramp | EntryKind::Plunge,
-                Proof::IntoMaterial { area: a, .. },
-            ) => Place::Area(a.region()),
+            | (EntryKind::Helix | EntryKind::Ramp | EntryKind::Plunge, Proof::IntoMaterial { area: a, .. }) => Place::Area(a.region()),
             (EntryKind::Predrilled, Proof::InHole(h)) => {
                 if !choice.holes().iter().any(|c| c.near(h)) {
                     return refuse(NO_HOLE);
@@ -253,29 +239,18 @@ impl Entry {
                 if h.radius() < tool.radius() && !tool.can_plunge() {
                     return Err(Refusal::new(Stage::Entry, HOLE_NEEDS_PLUNGE).at(h.center()));
                 }
-                Place::Disk(
-                    h.center(),
-                    (h.radius() - tool.radius()).max(0.0) + KERNEL_TOL,
-                )
+                Place::Disk(h.center(), (h.radius() - tool.radius()).max(0.0) + KERNEL_TOL)
             }
             _ => return refuse(WRONG_PROOF),
         };
         if let Some(p) = descent.iter().find(|p| !place.holds(p.at())) {
             return Err(Refusal::new(Stage::Entry, OFF_PROOF).at(p.at()));
         }
-        let path: Vec<Point2> = approach
-            .last()
-            .into_iter()
-            .chain(&descent)
-            .map(PlanePoint::at)
-            .collect();
+        let path: Vec<Point2> = approach.last().into_iter().chain(&descent).map(PlanePoint::at).collect();
         if !place.holds_path(&path)? {
-            return Err(
-                Refusal::new(Stage::Entry, OFF_PROOF).at(path.first().copied().unwrap_or(end.at()))
-            );
+            return Err(Refusal::new(Stage::Entry, OFF_PROOF).at(path.first().copied().unwrap_or(end.at())));
         }
-        if kind == EntryKind::Plunge && (choice.asked() != EntryKind::Plunge || !tool.can_plunge())
-        {
+        if kind == EntryKind::Plunge && (choice.asked() != EntryKind::Plunge || !tool.can_plunge()) {
             return refuse(PLUNGE_NOT_ALLOWED);
         }
         if let Some(l) = &lead
@@ -283,32 +258,16 @@ impl Entry {
         {
             return Err(Refusal::new(Stage::Entry, LEAD_GAP).at(end.at()));
         }
-        Ok(Self {
-            kind,
-            approach,
-            descent,
-            lead,
-            proof,
-            arcs: Vec::new(),
-        })
+        Ok(Self { kind, approach, descent, lead, proof, arcs: Vec::new() })
     }
 
     /// The same entry with its exact form (#4895 a1): the arcs join end to
     /// start, and the last arc ends where the entry ends (the lead, or the
     /// descent when there is no lead), in place and depth.
     pub(crate) fn with_arcs(mut self, arcs: Vec<super::EntryArc>) -> Result<Self, Refusal> {
-        let near = |a: (Point2, f64), b: (Point2, f64)| {
-            crate::near(a.0, b.0) && (a.1 - b.1).abs() <= KERNEL_TOL
-        };
-        let joined = arcs
-            .windows(2)
-            .all(|w| near(w[0].point(1.0), w[1].point(0.0)));
-        let end = self
-            .lead
-            .as_ref()
-            .and_then(|l| l.pts.last())
-            .or(self.descent.last())
-            .map(|p| (p.at(), p.depth()));
+        let near = |a: (Point2, f64), b: (Point2, f64)| crate::near(a.0, b.0) && (a.1 - b.1).abs() <= KERNEL_TOL;
+        let joined = arcs.windows(2).all(|w| near(w[0].point(1.0), w[1].point(0.0)));
+        let end = self.lead.as_ref().and_then(|l| l.pts.last()).or(self.descent.last()).map(|p| (p.at(), p.depth()));
         let ends = match (arcs.last(), end) {
             (Some(a), Some(e)) => near(a.point(1.0), e),
             (None, _) => true,

@@ -66,52 +66,27 @@ mod tests {
         // Half a turn in XZ and in YZ, radius 10, through the bottom.
         for plane in [ArcPlane::Xz, ArcPlane::Yz] {
             let (from, to, ccw) = match plane {
-                ArcPlane::Yz => (
-                    Point3::new(0.0, -10.0, 10.0),
-                    Point3::new(0.0, 10.0, 10.0),
-                    true,
-                ),
-                _ => (
-                    Point3::new(-10.0, 0.0, 10.0),
-                    Point3::new(10.0, 0.0, 10.0),
-                    false,
-                ),
+                ArcPlane::Yz => (Point3::new(0.0, -10.0, 10.0), Point3::new(0.0, 10.0, 10.0), true),
+                _ => (Point3::new(-10.0, 0.0, 10.0), Point3::new(10.0, 0.0, 10.0), false),
             };
-            let m = Move::new(MoveKind::Feed, from, to, Some(100.0)).with_arc_in(
-                Point2::new(0.0, 10.0),
-                ccw,
-                plane,
-            );
+            let m = Move::new(MoveKind::Feed, from, to, Some(100.0)).with_arc_in(Point2::new(0.0, 10.0), ccw, plane);
             let cs = arc_chords3(&m, 0.25);
             assert!(cs.len() > 100, "{} chords", cs.len());
-            assert_eq!(
-                (cs[0].0, cs[cs.len() - 1].1),
-                (from, to),
-                "the ends are exact"
-            );
+            assert_eq!((cs[0].0, cs[cs.len() - 1].1), (from, to), "the ends are exact");
             let mut low = f64::INFINITY;
             for (a, b) in cs {
                 let mid = Point3::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z));
                 let rad = mid.x.hypot(mid.y).hypot(mid.z - 10.0);
-                assert!(
-                    (10.0 - ARC_SAG - 1e-9..=10.0 + 1e-9).contains(&rad),
-                    "a chord midpoint at radius {rad}"
-                );
+                assert!((10.0 - ARC_SAG - 1e-9..=10.0 + 1e-9).contains(&rad), "a chord midpoint at radius {rad}");
                 low = low.min(a.z).min(b.z);
             }
-            assert!(
-                low < ARC_SAG,
-                "the lowest chord end is at Z{low}, the arc reaches Z0"
-            );
+            assert!(low < ARC_SAG, "the lowest chord end is at Z{low}, the arc reaches Z0");
         }
     }
 
     #[test]
     fn a_straight_move_is_itself() {
         let (a, b) = (Point3::new(0.0, 0.0, 0.0), Point3::new(3.0, 4.0, 5.0));
-        assert_eq!(
-            arc_chords3(&Move::new(MoveKind::Feed, a, b, Some(100.0)), 0.25),
-            vec![(a, b)]
-        );
+        assert_eq!(arc_chords3(&Move::new(MoveKind::Feed, a, b, Some(100.0)), 0.25), vec![(a, b)]);
     }
 }

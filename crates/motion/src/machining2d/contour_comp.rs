@@ -23,9 +23,9 @@ use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
 use crate::links::{Compensation, Link};
 
-use super::arcs::{Seg, fit_arcs_sided};
-use super::contour::{ContourParams, Lead, Side};
+use super::arcs::{fit_arcs_sided, Seg};
 use super::contour_comp_room as room;
+use super::contour::{ContourParams, Lead, Side};
 use super::face::GenError;
 use super::ring::dist;
 
@@ -36,10 +36,7 @@ pub(super) fn refused(why: impl std::fmt::Display) -> GenError {
 /// A refusal named for the mode `p` asks: "control compensation ..."
 /// or "wear compensation ...".
 pub(super) fn refused_as(p: &ContourParams, why: impl std::fmt::Display) -> GenError {
-    GenError::Invalid(format!(
-        "{} compensation {why}",
-        p.links.approach.compensation.label()
-    ))
+    GenError::Invalid(format!("{} compensation {why}", p.links.approach.compensation.label()))
 }
 
 fn straight(lead: Lead) -> Option<f64> {
@@ -68,21 +65,15 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     for (end, lead) in [("in", p.lead), ("out", p.lead_out_shape())] {
         match straight(lead) {
             None => {
-                return Err(refused_as(
-                    p,
-                    format!(
-                        "needs a straight lead-{end} of at least the tool radius - \
+                return Err(refused_as(p, format!(
+                    "needs a straight lead-{end} of at least the tool radius - \
                      the control builds the offset over that move, and an arc or no lead cannot carry G41/G42"
-                    ),
-                ));
+                )))
             }
             Some(len) if len + 1e-9 < r => {
-                return Err(refused_as(
-                    p,
-                    format!(
-                        "needs a straight lead-{end} of at least the tool radius ({r:.3} mm) - the lead-{end} is {len:.3} mm"
-                    ),
-                ));
+                return Err(refused_as(p, format!(
+                    "needs a straight lead-{end} of at least the tool radius ({r:.3} mm) - the lead-{end} is {len:.3} mm"
+                )))
             }
             Some(_) => {}
         }
@@ -101,39 +92,24 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
             } else {
                 "the cancel's withdrawal at its end lands"
             };
-            return Err(refused_as(
-                p,
-                format!(
-                    "does not ride a Linear lead-{end} - {runs} on the ring's own offset before G41/G42 engages, \
+            return Err(refused_as(p, format!(
+                "does not ride a Linear lead-{end} - {runs} on the ring's own offset before G41/G42 engages, \
                  so a register over the nominal radius, or a positive wear value, cuts the finished wall there; \
                  pick the Perpendicular lead-{end}, or Computer compensation"
-                ),
-            ));
+            )));
         }
     }
     if p.tab_count > 0 {
-        return Err(refused_as(
-            p,
-            "does not ride tabs - a tab window has no lead to engage on",
-        ));
+        return Err(refused_as(p, "does not ride tabs - a tab window has no lead to engage on"));
     }
     if p.blend_turns {
-        return Err(refused_as(
-            p,
-            "does not ride corner blends - the control rounds the offset corners itself",
-        ));
+        return Err(refused_as(p, "does not ride corner blends - the control rounds the offset corners itself"));
     }
     if p.links.approach.overlap > 0.0 {
-        return Err(refused_as(
-            p,
-            "does not ride an overlap past the start - the cancel block must leave from the ring's seam",
-        ));
+        return Err(refused_as(p, "does not ride an overlap past the start - the cancel block must leave from the ring's seam"));
     }
     if p.links.level == Link::KeepDown || p.links.pass == Link::KeepDown {
-        return Err(refused_as(
-            p,
-            "needs Clearance or Retract links - a keep-down link engages the next cut without a lead",
-        ));
+        return Err(refused_as(p, "needs Clearance or Retract links - a keep-down link engages the next cut without a lead"));
     }
     // #3888: a Ramp or Helix descends along the lead-in and the ring (the
     // wall side's zig-zag, the bore side's zig-zag, orbit and links) before
@@ -142,23 +118,13 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
     // cuts the wall there. The dive at the lead-in's start stays off it
     // only where the lead holds it clear (#3891): the door above refuses
     // the Linear shape, whose start rides the ring line.
-    for (what, arm) in [
-        ("entry", Some(p.entry)),
-        ("level transition", p.links.transition),
-    ] {
+    for (what, arm) in [("entry", Some(p.entry)), ("level transition", p.links.transition)] {
         if let Some(arm @ (Entry3D::Ramp | Entry3D::Helix)) = arm {
-            let name = if arm == Entry3D::Ramp {
-                "Ramp"
-            } else {
-                "Helix"
-            };
-            return Err(refused_as(
-                p,
-                format!(
-                    "does not ride a {name} {what} - its descent runs on the lead-in and the ring before G41/G42 engages, \
+            let name = if arm == Entry3D::Ramp { "Ramp" } else { "Helix" };
+            return Err(refused_as(p, format!(
+                "does not ride a {name} {what} - its descent runs on the lead-in and the ring before G41/G42 engages, \
                  so the register does not apply to it; pick the Plunge or Arc {what}, or Computer compensation"
-                ),
-            ));
+            )));
         }
     }
     Ok(())
@@ -167,10 +133,7 @@ pub(super) fn door(p: &ContourParams) -> Result<(), GenError> {
 /// The contour the post programs: the region at the stock to leave
 /// (the control adds the radius). `None` when the parameters do not
 /// ask the control.
-pub(super) fn programmed_region(
-    region: &Region,
-    p: &ContourParams,
-) -> Result<Option<Region>, GenError> {
+pub(super) fn programmed_region(region: &Region, p: &ContourParams) -> Result<Option<Region>, GenError> {
     if !wanted(p) {
         return Ok(None);
     }
@@ -180,24 +143,14 @@ pub(super) fn programmed_region(
     if wear(p) || p.stock_to_leave == 0.0 {
         return Ok(Some(region.clone()));
     }
-    let d = if p.side == Side::Inside {
-        -p.stock_to_leave
-    } else {
-        p.stock_to_leave
-    };
+    let d = if p.side == Side::Inside { -p.stock_to_leave } else { p.stock_to_leave };
     // #7434: an undersize wall keeps the chain's sharp corners, as at 0 mm;
     // the control rounds them itself and walks the same centre path. The
     // mitre runs to 1000 x the leave (every corner over 0.115 deg): one
     // that sharp needs edges over 1000 tool radii at 0 mm already.
-    let prog = if p.stock_to_leave < 0.0 {
-        region.offset_mitre(d, 1000.0)?
-    } else {
-        region.offset(d)?
-    };
+    let prog = if p.stock_to_leave < 0.0 { region.offset_mitre(d, 1000.0)? } else { region.offset(d)? };
     if prog.is_empty() {
-        return Err(refused(
-            "found no part contour once the stock to leave was taken off",
-        ));
+        return Err(refused("found no part contour once the stock to leave was taken off"));
     }
     Ok(Some(prog))
 }
@@ -240,11 +193,7 @@ pub(super) fn closest(prog: &Region, q: Point2) -> Option<(usize, usize, Point2,
             let (a, b) = (pts[i], pts[(i + 1) % n]);
             let (dx, dy) = (b.x - a.x, b.y - a.y);
             let len2 = dx * dx + dy * dy;
-            let t = if len2 > 0.0 {
-                (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+            let t = if len2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
             let c = Point2::new(a.x + dx * t, a.y + dy * t);
             let d = dist(c, q);
             if best.is_none_or(|(_, _, _, bd)| d < bd) {
@@ -269,26 +218,15 @@ pub(super) struct SpanCtx<'a> {
 /// programmed geometry: the same lead-in ending on the part contour,
 /// the part contour around (arcs fitted at the op's tolerance), the
 /// same lead-out leaving from it. Every refusal names its place.
-pub(super) fn push_span(
-    b: &mut PathBuilder,
-    ctx: &SpanCtx,
-    first: usize,
-    last: usize,
-) -> Result<(), GenError> {
+pub(super) fn push_span(b: &mut PathBuilder, ctx: &SpanCtx, first: usize, last: usize) -> Result<(), GenError> {
     let p = ctx.p;
     let r = p.tool_diameter * 0.5;
     let moves = b.moves();
     let (Some(m_in), Some(m_out)) = (moves.get(first), moves.get(last)) else {
-        return Err(refused_as(
-            p,
-            "found no lead-in or lead-out move to engage on",
-        ));
+        return Err(refused_as(p, "found no lead-in or lead-out move to engage on"));
     };
     if first >= last || m_in.arc.is_some() || m_out.arc.is_some() {
-        return Err(refused_as(
-            p,
-            "needs straight lead moves to engage and cancel on",
-        ));
+        return Err(refused_as(p, "needs straight lead moves to engage and cancel on"));
     }
     let (m_in, m_out) = (*m_in, *m_out);
     let xy = |q: Point3| Point2::new(q.x, q.y);
@@ -298,32 +236,17 @@ pub(super) fn push_span(
     for (end, m) in [("in", m_in), ("out", m_out)] {
         let len = dist(xy(m.from), xy(m.to));
         if len + 1e-9 < r {
-            return Err(refused_as(
-                p,
-                format!(
-                    "needs a straight lead-{end} of at least the tool radius ({r:.3} mm) at ({:.3}, {:.3}) - the room law left {len:.3} mm",
-                    s_c.x, s_c.y
-                ),
-            ));
+            return Err(refused_as(p, format!(
+                "needs a straight lead-{end} of at least the tool radius ({r:.3} mm) at ({:.3}, {:.3}) - the room law left {len:.3} mm",
+                s_c.x, s_c.y
+            )));
         }
     }
     if dist(s_c, e_c) > 1e-6 {
-        return Err(refused_as(
-            p,
-            format!(
-                "needs a closed ring - the walk from ({:.3}, {:.3}) does not return to its seam",
-                s_c.x, s_c.y
-            ),
-        ));
+        return Err(refused_as(p, format!("needs a closed ring - the walk from ({:.3}, {:.3}) does not return to its seam", s_c.x, s_c.y)));
     }
-    if moves[first + 1..last]
-        .iter()
-        .any(|m| m.from.z != z || m.to.z != z || m.kind != MoveKind::Feed)
-    {
-        return Err(refused_as(
-            p,
-            "needs one planar feed walk between its leads",
-        ));
+    if moves[first + 1..last].iter().any(|m| m.from.z != z || m.to.z != z || m.kind != MoveKind::Feed) {
+        return Err(refused_as(p, "needs one planar feed walk between its leads"));
     }
     // #1473: a picked seam was not placed mid-run - prove it, by its name.
     if let (Some(q), Some(f), Some(l)) = (ctx.picked, moves.get(first + 1), moves.get(last - 1)) {
@@ -376,16 +299,10 @@ pub(super) fn push_span(
     }
     // Forward: s_p -> pts[ei+1] -> ... -> pts[ei] -> s_p. Reversed when
     // the centre walk leaves its seam the other way.
-    let t_c = moves
-        .get(first + 1)
-        .map(|m| Point2::new(m.to.x - m.from.x, m.to.y - m.from.y));
+    let t_c = moves.get(first + 1).map(|m| Point2::new(m.to.x - m.from.x, m.to.y - m.from.y));
     let fwd: Vec<Point2> = (1..=n).map(|k| pts[(ei + k) % n]).collect();
     let rev: Vec<Point2> = (0..n).map(|k| pts[(ei + n - k) % n]).collect();
-    let first_dir = |v: &[Point2]| {
-        v.iter()
-            .find(|q| dist(**q, s_p) > 1e-9)
-            .map(|q| Point2::new(q.x - s_p.x, q.y - s_p.y))
-    };
+    let first_dir = |v: &[Point2]| v.iter().find(|q| dist(**q, s_p) > 1e-9).map(|q| Point2::new(q.x - s_p.x, q.y - s_p.y));
     let along = match (t_c, first_dir(&fwd)) {
         (Some(t), Some(f)) => t.x * f.x + t.y * f.y,
         _ => 1.0,
@@ -426,9 +343,7 @@ pub(super) fn push_span(
             Seg::Arc { center, ccw, to } => {
                 let to = Point3::new(to.x, to.y, z);
                 if to != at {
-                    programmed.push(
-                        Move::new(MoveKind::Feed, at, to, Some(feed)).with_arc(*center, *ccw),
-                    );
+                    programmed.push(Move::new(MoveKind::Feed, at, to, Some(feed)).with_arc(*center, *ccw));
                     at = to;
                 }
             }
@@ -438,19 +353,9 @@ pub(super) fn push_span(
         programmed.push(Move::new(MoveKind::Feed, at, s3, Some(feed)));
     }
     programmed.push(Move::new(MoveKind::Feed, s3, m_out.to, m_out.feed));
-    let span = CompSpan {
-        side: side_of(p),
-        radius: r,
-        wear: false,
-        first,
-        last,
-        programmed,
-    };
+    let span = CompSpan { side: side_of(p), radius: r, wear: false, first, last, programmed };
     if !span.is_sane(b.moves()) {
-        return Err(refused(format!(
-            "could not chain its programmed contour at ({:.3}, {:.3})",
-            s_c.x, s_c.y
-        )));
+        return Err(refused(format!("could not chain its programmed contour at ({:.3}, {:.3})", s_c.x, s_c.y)));
     }
     b.push_comp(span);
     Ok(())
@@ -471,34 +376,11 @@ pub(super) fn side_of(p: &ContourParams) -> CompSide {
 /// `first..=last` - the engage lead, the centre ring, the cancel lead -
 /// so the control, its register holding the wear delta, runs the
 /// proved path shifted by that delta and nothing more.
-fn push_wear(
-    b: &mut PathBuilder,
-    p: &ContourParams,
-    first: usize,
-    last: usize,
-    s_c: Point2,
-) -> Result<(), GenError> {
-    let programmed: Vec<Move> = b
-        .moves()
-        .get(first..=last)
-        .map(<[Move]>::to_vec)
-        .unwrap_or_default();
-    let span = CompSpan {
-        side: side_of(p),
-        radius: p.tool_diameter * 0.5,
-        wear: true,
-        first,
-        last,
-        programmed,
-    };
+fn push_wear(b: &mut PathBuilder, p: &ContourParams, first: usize, last: usize, s_c: Point2) -> Result<(), GenError> {
+    let programmed: Vec<Move> = b.moves().get(first..=last).map(<[Move]>::to_vec).unwrap_or_default();
+    let span = CompSpan { side: side_of(p), radius: p.tool_diameter * 0.5, wear: true, first, last, programmed };
     if !span.is_sane(b.moves()) {
-        return Err(refused_as(
-            p,
-            format!(
-                "could not chain its centre walk at ({:.3}, {:.3})",
-                s_c.x, s_c.y
-            ),
-        ));
+        return Err(refused_as(p, format!("could not chain its centre walk at ({:.3}, {:.3})", s_c.x, s_c.y)));
     }
     b.push_comp(span);
     Ok(())

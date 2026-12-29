@@ -9,26 +9,23 @@
 #[path = "../do_not_touch_support/mod.rs"]
 mod support;
 
+use support::{Client, setup_plate_and_tower};
 use camcraft_app::verify::Warning;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, project};
 use serde_json::{Value, json};
-use support::{Client, setup_plate_and_tower};
 
 /// A generated Face "F1" on the plate, protecting the tower's top face, optionally with a
 /// gouge finding (`Some(true)`) or a review note (`Some(false)`) on its current path.
 /// Returns the client and the arguments of the protection that the path was made with.
 fn face_job(tag: &str, held: Option<bool>) -> (Client, Value) {
     let (dir, mut c, _top, tower_face, _edge, _vert) = setup_plate_and_tower(tag);
-    c.ok(
-        "add_operation",
-        json!({
-            "kind": "Face", "tool": "SteppedMill", "source": "plate", "name": "F1",
-            "params": { "stepover": 4.0,
-                "cut_z": { "reference": "fixed", "offset": 20.0 },
-                "clearance_z": { "reference": "fixed", "offset": 35.0 } }
-        }),
-    );
+    c.ok("add_operation", json!({
+        "kind": "Face", "tool": "SteppedMill", "source": "plate", "name": "F1",
+        "params": { "stepover": 4.0,
+            "cut_z": { "reference": "fixed", "offset": 20.0 },
+            "clearance_z": { "reference": "fixed", "offset": 35.0 } }
+    }));
     let protect = json!({ "operation": "F1", "clearance": 1.5, "picks": [{ "model": "tower", "id": tower_face }] });
     c.ok("set_operation_do_not_touch", protect.clone());
     c.ok("generate", json!({ "name": "F1" }));
@@ -55,19 +52,12 @@ fn face_job(tag: &str, held: Option<bool>) -> (Client, Value) {
 }
 
 fn row(job: &Value) -> &Value {
-    job["operations"]
-        .as_array()
-        .and_then(|o| o.iter().find(|r| r["key"] == "F1" || r["name"] == "F1"))
-        .expect("F1 row")
+    job["operations"].as_array().and_then(|o| o.iter().find(|r| r["key"] == "F1" || r["name"] == "F1")).expect("F1 row")
 }
 
 #[test]
 fn an_unchanged_call_answers_the_live_word_and_never_ok_for_a_held_path() {
-    for (tag, held, word) in [
-        ("dnt-word-gouge", Some(true), "unsafe"),
-        ("dnt-word-review", Some(false), "needs_review"),
-        ("dnt-word-clean", None, "ok"),
-    ] {
+    for (tag, held, word) in [("dnt-word-gouge", Some(true), "unsafe"), ("dnt-word-review", Some(false), "needs_review"), ("dnt-word-clean", None, "ok")] {
         let (mut c, protect) = face_job(tag, held);
         let job = c.ok("get_job", json!({}));
         assert_eq!(row(&job)["status"], word, "get_job: {job}");

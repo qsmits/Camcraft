@@ -98,9 +98,7 @@ impl ViseDto {
             jaw_width: self.jaw_width,
             jaw_height: self.jaw_height,
             jaw_thickness: self.jaw_thickness,
-            jaw_body_depth: self
-                .jaw_body_depth
-                .unwrap_or(crate::vise::table::BODY_PER_PLATE * self.jaw_thickness),
+            jaw_body_depth: self.jaw_body_depth.unwrap_or(crate::vise::table::BODY_PER_PLATE * self.jaw_thickness),
             max_opening: self.max_opening,
             length: self.length,
             width: self.width,

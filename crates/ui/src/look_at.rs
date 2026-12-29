@@ -30,8 +30,7 @@ pub(crate) fn arm(state: &mut State, on: bool) {
 #[must_use]
 pub(crate) fn face_direction(state: &State, p: [f32; 2]) -> Option<[f64; 3]> {
     let (origin, dir) = crate::interact::ray_at(state, p)?;
-    let (name, facet, _) =
-        pick::first_hit_f(&state.world, origin, dir, |n| state.hidden_in_view(n))?;
+    let (name, facet, _) = pick::first_hit_f(&state.world, origin, dir, |n| state.hidden_in_view(n))?;
     let entity = model::find_by_name(&state.world, &name)?;
     let tri = *model::facets_of(&state.world, &entity)?.get(facet)?;
     // One triangle through the shown pose, as picking and drawing do:
@@ -39,15 +38,8 @@ pub(crate) fn face_direction(state: &State, p: [f32; 2]) -> Option<[f64; 3]> {
     let loc = setup_align::view_pose(&state.world, &entity).unwrap_or_default();
     let at = |q| camcraft_app::geometry::transform_point(q, loc.pos, loc.rot);
     let (a, b, c) = (at(tri.a), at(tri.b), at(tri.c));
-    let (u, v) = (
-        [b.x - a.x, b.y - a.y, b.z - a.z],
-        [c.x - a.x, c.y - a.y, c.z - a.z],
-    );
-    let n = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
+    let (u, v) = ([b.x - a.x, b.y - a.y, b.z - a.z], [c.x - a.x, c.y - a.y, c.z - a.z]);
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     if !len.is_finite() || len <= f64::EPSILON {
         return None;

@@ -30,8 +30,8 @@
 //! (the "swallowtail" of the offset-curve literature). Our own code; no
 //! vendor post, control manual or CAM product behaviour was consulted.
 
-use super::super::{COVER_TOL, PATH_TOL, WireSide};
-use super::planes::{Cut, meet, seg_dist};
+use super::super::{WireSide, COVER_TOL, PATH_TOL};
+use super::planes::{meet, seg_dist, Cut};
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
@@ -66,8 +66,7 @@ pub(super) fn judge(cut: &Cut, ring: &[Point2], tops: &[Point2], z: f64) -> Resu
                 continue;
             }
             // The vertices between the two sides, either way round.
-            let pivot =
-                one_top(tops, i + 1, j - i).or_else(|| one_top(tops, (j + 1) % n, n - (j - i)));
+            let pivot = one_top(tops, i + 1, j - i).or_else(|| one_top(tops, (j + 1) % n, n - (j - i)));
             let Some(q) = pivot else {
                 return Err(GenError::invalid_at(
                     format!(
@@ -114,9 +113,7 @@ fn near(p: Point2, q: Point2) -> bool {
 fn one_top(tops: &[Point2], first: usize, len: usize) -> Option<Point2> {
     let n = tops.len();
     let q = *tops.get(first % n)?;
-    (0..len)
-        .all(|k| near(tops[(first + k) % n], q))
-        .then_some(q)
+    (0..len).all(|k| near(tops[(first + k) % n], q)).then_some(q)
 }
 
 /// Whether the boxes of the segments `a0 a1` and `b0 b1` stand further
@@ -131,12 +128,7 @@ fn apart(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> bool {
 /// Whether the two segments cross or stand within [`PATH_TOL`] of each
 /// other. Two segments that do not cross are nearest at an end of one.
 fn touch(a0: Point2, a1: Point2, b0: Point2, b1: Point2) -> bool {
-    meet(a0, a1, b0, b1)
-        || seg_dist(a0, b0, b1)
-            .min(seg_dist(a1, b0, b1))
-            .min(seg_dist(b0, a0, a1))
-            .min(seg_dist(b1, a0, a1))
-            <= PATH_TOL
+    meet(a0, a1, b0, b1) || seg_dist(a0, b0, b1).min(seg_dist(a1, b0, b1)).min(seg_dist(b0, a0, a1)).min(seg_dist(b1, a0, a1)) <= PATH_TOL
 }
 
 /// How far `q` stands from the line through `a` and `b` (from `a`

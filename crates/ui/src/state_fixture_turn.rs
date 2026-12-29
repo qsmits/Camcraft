@@ -4,8 +4,8 @@
 //! status line; a clash or held-body warning follows the done line.
 //! Provenance: our own routing over our own commands; no vendor material.
 
-use camcraft_app::commands::fixture_turn::settle_rot;
 use camcraft_app::commands::{Command, MoveFixture, TurnFixture, from_euler_degrees};
+use camcraft_app::commands::fixture_turn::settle_rot;
 use camcraft_app::geometry::{Point3, quat_to_euler};
 use camcraft_app::model;
 use camcraft_app::schema::Location;
@@ -35,10 +35,7 @@ impl State {
         let prev = model::find_by_name(&self.world, name)
             .and_then(|e| model::transform_of(&self.world, &e))
             .unwrap_or_default();
-        let location = Location {
-            pos: Point3::new(pos[0], pos[1], pos[2]),
-            rot: settle_rot(prev.rot, next),
-        };
+        let location = Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot: settle_rot(prev.rot, next) };
         match MoveFixture::new(&self.world, name, location) {
             Ok(command) => {
                 let warning = command.warning().map(str::to_owned);
@@ -57,13 +54,9 @@ impl State {
                 let warning = command.warning().map(str::to_owned);
                 self.land_fixture_edit(command);
                 let about = ["X", "Y", "Z"].get(axis).copied().unwrap_or("?");
-                *self.status = with_warning(
-                    format!("turned fixture {name} {degrees} degrees about {about}"),
-                    warning,
-                );
+                *self.status = with_warning(format!("turned fixture {name} {degrees} degrees about {about}"), warning);
                 if self.fixture_ui.name == name
-                    && let Some(loc) = model::find_by_name(&self.world, name)
-                        .and_then(|e| model::transform_of(&self.world, &e))
+                    && let Some(loc) = model::find_by_name(&self.world, name).and_then(|e| model::transform_of(&self.world, &e))
                 {
                     let [r, p, y] = euler_deg(loc.rot);
                     self.fixture_ui.roll_deg = r;

@@ -12,9 +12,7 @@
 //! Lane shape: all tests here run in seconds.
 
 use camcraft_app::cl::MoveKind;
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, cube};
@@ -34,33 +32,14 @@ const FLOOR: f64 = FACED - 10.0;
 fn bench() -> (World, History) {
     let world = camcraft_app::world::new_world();
     let mut history = History::default();
-    let stock = StockShape::Box {
-        dx: 60.0,
-        dy: 60.0,
-        dz: STOCK_TOP,
-    };
-    history.execute(
-        &world,
-        SetStock::new(&world, stock, Default::default()).expect("stock"),
-    );
+    let stock = StockShape::Box { dx: 60.0, dy: 60.0, dz: STOCK_TOP };
+    history.execute(&world, SetStock::new(&world, stock, Default::default()).expect("stock"));
     for name in ["EM-0600-4FL", "DR-0600"] {
-        let (_, tool) = catalog()
-            .into_iter()
-            .find(|(n, _)| *n == name)
-            .expect("catalog");
+        let (_, tool) = catalog().into_iter().find(|(n, _)| *n == name).expect("catalog");
         history.execute(&world, AddTool::new(&world, name, tool).expect("tool"));
     }
     // The part ends at the hole floors: the drills cut stock above it.
-    history.execute(
-        &world,
-        ImportModel::from_mesh(
-            "part",
-            cube(
-                Point3::new(-25.0, -25.0, 0.0),
-                Point3::new(25.0, 25.0, FLOOR),
-            ),
-        ),
-    );
+    history.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-25.0, -25.0, 0.0), Point3::new(25.0, 25.0, FLOOR))));
     (world, history)
 }
 
@@ -84,14 +63,7 @@ fn face(cut: f64) -> OpParams {
 }
 
 fn hole(x: f64) -> Hole {
-    Hole {
-        xy: Point2::new(x, 0.0),
-        radius: 3.0,
-        entry_z: FACED,
-        floor_z: FLOOR,
-        through: false,
-        stepped: false,
-    }
+    Hole { xy: Point2::new(x, 0.0), radius: 3.0, entry_z: FACED, floor_z: FLOOR, through: false, stepped: false }
 }
 
 fn drill(r_plane: f64) -> OpParams {
@@ -111,29 +83,15 @@ fn drill(r_plane: f64) -> OpParams {
         cross: vec![],
         break_through: None,
         break_through_from: Default::default(),
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
-fn create(
-    world: &World,
-    history: &mut History,
-    name: &str,
-    tool: &str,
-    params: OpParams,
-) -> Result<(), String> {
-    let src = if name.starts_with("Face") {
-        SrcRef::Stock
-    } else {
-        SrcRef::Entity("part".into())
-    };
+fn create(world: &World, history: &mut History, name: &str, tool: &str, params: OpParams) -> Result<(), String> {
+    let src = if name.starts_with("Face") { SrcRef::Stock } else { SrcRef::Entity("part".into()) };
     let op = CreateOperation::new(world, name, tool, src, params).map_err(|e| format!("{e:?}"))?;
     history.execute(world, op);
-    history.execute(
-        world,
-        GenerateOperation::new(world, name).map_err(|e| format!("{e:?}"))?,
-    );
+    history.execute(world, GenerateOperation::new(world, name).map_err(|e| format!("{e:?}"))?);
     Ok(())
 }
 
@@ -150,23 +108,11 @@ fn held_links(world: &World) -> Vec<usize> {
         .moves
         .iter()
         .enumerate()
-        .filter(|(_, m)| {
-            m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6
-        })
+        .filter(|(_, m)| m.kind == MoveKind::Rapid && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > 1e-6)
         .map(|(i, _)| i)
         .collect();
-    assert!(
-        !links.is_empty(),
-        "the drill must link its holes by a lateral rapid: {:?}",
-        tp.path.moves
-    );
-    tp.warnings
-        .iter()
-        .filter_map(|w| match *w {
-            Warning::RapidInStock { at } if links.contains(&at) => Some(at),
-            _ => None,
-        })
-        .collect()
+    assert!(!links.is_empty(), "the drill must link its holes by a lateral rapid: {:?}", tp.path.moves);
+    tp.warnings.iter().filter_map(|w| match *w { Warning::RapidInStock { at } if links.contains(&at) => Some(at), _ => None }).collect()
 }
 
 #[test]
@@ -177,23 +123,13 @@ fn a_hole_to_hole_rapid_at_the_r_plane_over_a_faced_top_is_air() {
     let e = model::find_by_name(&world, "Drill1").expect("op");
     let tp = model::toolpath_of(&world, &e).expect("path");
     assert!(
-        tp.path.moves.iter().any(|m| m.kind == MoveKind::Rapid
-            && m.from.z == R_PLANE
-            && m.to.z == R_PLANE
-            && m.from.x != m.to.x),
+        tp.path.moves.iter().any(|m| m.kind == MoveKind::Rapid && m.from.z == R_PLANE && m.to.z == R_PLANE && m.from.x != m.to.x),
         "the link rides at R: {:?}",
         tp.path.moves
     );
-    assert!(
-        held_links(&world).is_empty(),
-        "the faced top is Z{FACED}, R is Z{R_PLANE}: {:?}",
-        tp.warnings
-    );
+    assert!(held_links(&world).is_empty(), "the faced top is Z{FACED}, R is Z{R_PLANE}: {:?}", tp.warnings);
     let posted = posting::post_setup_unwritten(&world).map(|_| ());
-    assert!(
-        posted.is_ok(),
-        "the program posts once the rapid is air: {posted:?}"
-    );
+    assert!(posted.is_ok(), "the program posts once the rapid is air: {posted:?}");
 }
 
 /// The door of the drill refuses an R plane that the stock the program
@@ -202,31 +138,16 @@ fn a_hole_to_hole_rapid_at_the_r_plane_over_a_faced_top_is_air() {
 #[test]
 fn an_r_plane_that_stock_still_stands_over_is_refused() {
     let (world, mut history) = bench();
-    let err = create(&world, &mut history, "Drill1", "DR-0600", drill(R_PLANE))
-        .expect_err("no face ahead");
+    let err = create(&world, &mut history, "Drill1", "DR-0600", drill(R_PLANE)).expect_err("no face ahead");
     assert!(err.contains("R plane"), "{err}");
 
     let (world, mut history) = bench();
-    add(
-        &world,
-        &mut history,
-        "Face1",
-        "EM-0600-4FL",
-        face(R_PLANE + 0.5),
-    );
-    let err = create(&world, &mut history, "Drill1", "DR-0600", drill(R_PLANE))
-        .expect_err("a face above R");
+    add(&world, &mut history, "Face1", "EM-0600-4FL", face(R_PLANE + 0.5));
+    let err = create(&world, &mut history, "Drill1", "DR-0600", drill(R_PLANE)).expect_err("a face above R");
     assert!(err.contains("R plane"), "{err}");
 
     let (world, mut history) = bench();
     add(&world, &mut history, "Face1", "EM-0600-4FL", face(FACED));
-    let err = create(
-        &world,
-        &mut history,
-        "Drill1",
-        "DR-0600",
-        drill(FACED - 1.0),
-    )
-    .expect_err("R under the faced top");
+    let err = create(&world, &mut history, "Drill1", "DR-0600", drill(FACED - 1.0)).expect_err("R under the faced top");
     assert!(err.contains("R plane"), "{err}");
 }

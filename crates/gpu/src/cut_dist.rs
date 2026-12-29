@@ -8,9 +8,7 @@
 //! "Sequential minimax search for a maximum", Proc. AMS 4, 1953). Our own
 //! design notes; nothing from vendor binaries.
 
-use super::cut::{
-    CUT_HULL_MAX, CUT_UP, CutItem, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT, KIND_TAPER,
-};
+use super::cut::{CutItem, CUT_HULL_MAX, CUT_UP, KIND_BULL, KIND_DOVE, KIND_DRILL, KIND_FLAT, KIND_TAPER};
 
 /// Golden-section iterations (the twin's and the f64 law's count).
 const GS_ITERS: u32 = 32;
@@ -22,11 +20,7 @@ pub(crate) fn ball_dist(it: &CutItem, q: [f32; 3]) -> f32 {
     let d = sub(it.b, it.a);
     let v = sub(q, it.a);
     let dd = dot(d, d);
-    let t = if dd > 0.0 {
-        (dot(v, d) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 { (dot(v, d) / dd).clamp(0.0, 1.0) } else { 0.0 };
     let w = [v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]];
     dot(w, w).sqrt() - it.r
 }
@@ -51,32 +45,17 @@ pub(crate) fn shanked_dist(it: &CutItem, q: [f32; 3]) -> f32 {
     let seg = |a: [f32; 3], d: [f32; 3]| {
         let dd = dot(d, d);
         let v = sub(q, a);
-        let t = if dd > 0.0 {
-            (dot(v, d) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if dd > 0.0 { (dot(v, d) / dd).clamp(0.0, 1.0) } else { 0.0 };
         let r = [v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]];
         dot(r, r).sqrt()
     };
     let (o1, o2) = (add(it.a, e1), add(it.a, e2));
-    seg(it.a, e1)
-        .min(seg(it.a, e2))
-        .min(seg(o1, e2))
-        .min(seg(o2, e1))
-        - it.r
+    seg(it.a, e1).min(seg(it.a, e2)).min(seg(o1, e2)).min(seg(o2, e1)) - it.r
 }
 
 pub(crate) fn swept_dist(it: &CutItem, q: [f32; 3]) -> f32 {
     let d = sub(it.b, it.a);
-    let at = |t: f32, h: f32| {
-        pose(
-            it,
-            [it.a[0] + t * d[0], it.a[1] + t * d[1], it.a[2] + t * d[2]],
-            q,
-            h,
-        )
-    };
+    let at = |t: f32, h: f32| pose(it, [it.a[0] + t * d[0], it.a[1] + t * d[1], it.a[2] + t * d[2]], q, h);
     if d == [0.0, 0.0, 0.0] {
         return at(0.0, it.flank);
     }
@@ -87,25 +66,11 @@ pub(crate) fn swept_dist(it: &CutItem, q: [f32; 3]) -> f32 {
             if d[2] == 0.0 {
                 let dd = d[0] * d[0] + d[1] * d[1];
                 let t = ((q[0] - it.a[0]) * d[0] + (q[1] - it.a[1]) * d[1]) / dd;
-                return at(
-                    if t.is_finite() {
-                        t.clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    },
-                    it.flank,
-                );
+                return at(if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 }, it.flank);
             }
             if d[0] == 0.0 && d[1] == 0.0 {
                 let t = (q[2] - it.a[2] - 0.5 * it.flank) / d[2];
-                return at(
-                    if t.is_finite() {
-                        t.clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    },
-                    it.flank,
-                );
+                return at(if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 }, it.flank);
             }
         }
         KIND_BULL => {
@@ -182,9 +147,7 @@ fn taper_dist(rho: f32, zl: f32, r: f32, cot: f32) -> f32 {
     if g1 <= 0.0 && zl <= h {
         -g1.abs().min(h - zl)
     } else {
-        seg2(rho, zl, 0.0, 0.0, r, h)
-            .min(seg2(rho, zl, 0.0, h, r, h))
-            .min(hyp(rho, zl - zl.clamp(0.0, h)))
+        seg2(rho, zl, 0.0, 0.0, r, h).min(seg2(rho, zl, 0.0, h, r, h)).min(hyp(rho, zl - zl.clamp(0.0, h)))
     }
 }
 
@@ -197,11 +160,7 @@ fn drill_dist(rho: f32, zl: f32, r: f32, cot: f32, flank: f32) -> f32 {
         return d_cone.max(rho - r).max(zl - f);
     }
     let l2 = r * r + h * h;
-    let tc = if l2 > 0.0 {
-        ((rho * r + zl * h) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let tc = if l2 > 0.0 { ((rho * r + zl * h) / l2).clamp(0.0, 1.0) } else { 0.0 };
     let dist_cone = hyp(rho - tc * r, zl - tc * h);
     let dist_cyl = hyp((rho - r).max(0.0), zl - zl.clamp(h, f));
     dist_cone.min(dist_cyl)
@@ -220,17 +179,9 @@ fn bull_dist(rho: f32, zl: f32, r: f32, c: f32, h: f32) -> f32 {
         return (p1 * p1 + p2 * p2 + p3 * p3).sqrt();
     }
     let top = h - zl;
-    let flank = if zl >= c {
-        r - rho
-    } else {
-        hyp(r - rho, c - zl)
-    };
+    let flank = if zl >= c { r - rho } else { hyp(r - rho, c - zl) };
     let floor = if rho <= k { zl } else { hyp(rho - k, zl) };
-    let curve = if rho >= k && zl <= c {
-        c - arc
-    } else {
-        f32::INFINITY
-    };
+    let curve = if rho >= k && zl <= c { c - arc } else { f32::INFINITY };
     -top.min(flank).min(floor).min(curve)
 }
 
@@ -260,42 +211,27 @@ fn dove_dist(rho: f32, zl: f32, r: f32, cot: f32, c: f32, flank: f32) -> f32 {
     };
     let inside = zl >= 0.0
         && zl <= flank
-        && if zl <= s_tan {
-            rho <= k || hyp(rho - k, zl - c) <= c
-        } else {
-            rho - k - c * (h + cot) + zl * cot <= 0.0
-        };
-    let d_bottom = if k > 0.0 {
-        seg2(rho, zl, 0.0, 0.0, k, 0.0)
-    } else {
-        hyp(rho, zl)
-    };
+        && if zl <= s_tan { rho <= k || hyp(rho - k, zl - c) <= c } else { rho - k - c * (h + cot) + zl * cot <= 0.0 };
+    let d_bottom = if k > 0.0 { seg2(rho, zl, 0.0, 0.0, k, 0.0) } else { hyp(rho, zl) };
     let (vx, vy) = (rho - k, zl - c);
     let d_arc = if vx >= 0.0 && vx * ny - vy * nx >= 0.0 {
         (hyp(vx, vy) - c).abs()
     } else {
         hyp(vx, zl).min(hyp(rho - r_tan, zl - s_tan))
     };
-    let d_flank = if flank > s_tan {
-        seg2(rho, zl, r_tan, s_tan, top, flank)
+    let d_flank = if flank > s_tan { seg2(rho, zl, r_tan, s_tan, top, flank) } else { f32::INFINITY };
+    let d = d_bottom.min(d_arc).min(d_flank).min(seg2(rho, zl, 0.0, flank, top, flank));
+    if inside {
+        -d
     } else {
-        f32::INFINITY
-    };
-    let d = d_bottom
-        .min(d_arc)
-        .min(d_flank)
-        .min(seg2(rho, zl, 0.0, flank, top, flank));
-    if inside { -d } else { d }
+        d
+    }
 }
 
 fn seg2(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
     let (dx, dy) = (bx - ax, by - ay);
     let dd = dx * dx + dy * dy;
-    let t = if dd > 0.0 {
-        (((px - ax) * dx + (py - ay) * dy) / dd).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if dd > 0.0 { (((px - ax) * dx + (py - ay) * dy) / dd).clamp(0.0, 1.0) } else { 0.0 };
     hyp(px - (ax + dx * t), py - (ay + dy * t))
 }
 
@@ -331,11 +267,7 @@ fn para_dist(o: [f32; 3], e1: [f32; 3], e2: [f32; 3], q: [f32; 3]) -> f32 {
     let seg = |a: [f32; 3], d: [f32; 3]| {
         let dd = dot(d, d);
         let v = sub(q, a);
-        let t = if dd > 0.0 {
-            (dot(v, d) / dd).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let t = if dd > 0.0 { (dot(v, d) / dd).clamp(0.0, 1.0) } else { 0.0 };
         let r = [v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]];
         dot(r, r).sqrt()
     };
@@ -344,11 +276,7 @@ fn para_dist(o: [f32; 3], e1: [f32; 3], e2: [f32; 3], q: [f32; 3]) -> f32 {
 }
 
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn scale3(a: [f32; 3], k: f32) -> [f32; 3] {
@@ -387,5 +315,9 @@ fn sd_convex(h: &[[f32; 2]], x: f32, y: f32) -> f32 {
             inside = false;
         }
     }
-    if inside { -d } else { d }
+    if inside {
+        -d
+    } else {
+        d
+    }
 }

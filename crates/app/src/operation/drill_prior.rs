@@ -25,10 +25,7 @@ mod stock_chain_tests;
 /// pilot and facing credits are read exactly when no 3+2 frame stands
 /// (`job::collect_job`'s `verify_prior`). A posed op reads none of it.
 pub(crate) fn reads_prior(params: &super::OpParams) -> bool {
-    matches!(
-        params.kind(),
-        super::OpType::Pocket3D | super::OpType::Drill
-    ) || params.tilt().is_none()
+    matches!(params.kind(), super::OpType::Pocket3D | super::OpType::Drill) || params.tilt().is_none()
 }
 
 /// The plan, simulated on first [`PriorCell::get`] (and, for the
@@ -131,10 +128,7 @@ impl PriorCell {
     }
 
     /// #7370: the stock under a set of capsules ([`StockAtStart::swept_top`]).
-    pub(super) fn swept_top(
-        &mut self,
-        capsules: &[crate::stock_sim::Capsule],
-    ) -> crate::stock_sim::SweptTop {
+    pub(super) fn swept_top(&mut self, capsules: &[crate::stock_sim::Capsule]) -> crate::stock_sim::SweptTop {
         self.0.swept_top(capsules)
     }
 
@@ -163,11 +157,7 @@ pub(super) fn stage(
     if wire {
         return (None, None);
     }
-    let not_staged = if unposed {
-        Unproven::CarriedDistrusted
-    } else {
-        Unproven::TiltedFrame
-    };
+    let not_staged = if unposed { Unproven::CarriedDistrusted } else { Unproven::TiltedFrame };
     match crate::rest::prior_plan(world, op_name, setup, tool_r) {
         Ok(None) => (None, None),
         Ok(Some(p)) if upright => (Some(p), None),
@@ -196,11 +186,7 @@ impl PriorRead<'_> {
     pub(super) fn surface(&self, q: Point2, r: f64) -> Option<f64> {
         let r = r + self.dex.cell.abs() * std::f64::consts::FRAC_1_SQRT_2;
         let cols = Columns::of_grid(self.dex);
-        if self.revolved {
-            revolved_surface(&cols, q, r)
-        } else {
-            crate::verify::prior_surface(&cols, q, r)
-        }
+        if self.revolved { revolved_surface(&cols, q, r) } else { crate::verify::prior_surface(&cols, q, r) }
     }
 
     /// Like [`Self::surface`], but reads carried continuous spans when
@@ -209,11 +195,7 @@ impl PriorRead<'_> {
     pub(super) fn material_top(&self, q: Point2, r: f64, z_slack: f64) -> Option<f64> {
         let r = r + self.dex.cell.abs() * std::f64::consts::FRAC_1_SQRT_2;
         let cols = Columns::of_grid(self.dex);
-        if self.revolved {
-            revolved_surface(&cols, q, r)
-        } else {
-            crate::verify::prior_material_top(&cols, q, r, z_slack)
-        }
+        if self.revolved { revolved_surface(&cols, q, r) } else { crate::verify::prior_material_top(&cols, q, r, z_slack) }
     }
 }
 

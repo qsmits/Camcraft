@@ -87,16 +87,8 @@ impl GapWord {
             (None, None) => true,
             _ => false,
         };
-        let also = self.also.len() == now.also.len()
-            && self
-                .also
-                .iter()
-                .zip(&now.also)
-                .all(|(a, b)| a.0 == b.0 && near(a.1, b.1));
-        same && also
-            && self.setup == now.setup
-            && self.over == now.over
-            && self.unread == now.unread
+        let also = self.also.len() == now.also.len() && self.also.iter().zip(&now.also).all(|(a, b)| a.0 == b.0 && near(a.1, b.1));
+        same && also && self.setup == now.setup && self.over == now.over && self.unread == now.unread
     }
 }
 
@@ -116,11 +108,7 @@ impl Gap {
     #[must_use]
     pub fn text(&self) -> String {
         let low = &self.word.over;
-        let setup = if self.word.setup.is_empty() {
-            String::new()
-        } else {
-            format!("setup '{}': ", self.word.setup)
-        };
+        let setup = if self.word.setup.is_empty() { String::new() } else { format!("setup '{}': ", self.word.setup) };
         let not_read = match self.word.unread.as_slice() {
             [] => None,
             [one] => Some(format!("the gap between fixture '{}' and fixture '{one}'", self.fixture)),
@@ -135,10 +123,7 @@ impl Gap {
         let nothing = match self.rests.as_slice() {
             [] => "stands on nothing".to_owned(),
             [on] => format!("rests only on '{on}', which is not shown to stand"),
-            on => format!(
-                "rests only on '{}', and the heights under these do not agree or are not shown",
-                on.join("', '")
-            ),
+            on => format!("rests only on '{}', and the heights under these do not agree or are not shown", on.join("', '")),
         };
         let measured = self.word.gap.map(|gap| {
             if gap == 0.0 {
@@ -161,20 +146,8 @@ impl Gap {
                 format!("it is {gap:.3} mm over fixture '{low}'")
             }
         });
-        let measured = measured.map(|first| {
-            std::iter::once(first)
-                .chain(also)
-                .collect::<Vec<_>>()
-                .join("; also ")
-        });
-        format!(
-            "{setup}{}",
-            [measured, not_read]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join("; also ")
-        )
+        let measured = measured.map(|first| std::iter::once(first).chain(also).collect::<Vec<_>>().join("; also "));
+        format!("{setup}{}", [measured, not_read].into_iter().flatten().collect::<Vec<_>>().join("; also "))
     }
 }
 
@@ -188,18 +161,12 @@ pub struct Unjudged {
 impl Unjudged {
     #[must_use]
     pub fn text(&self) -> String {
-        let setup = if self.setup.is_empty() {
-            String::new()
-        } else {
-            format!("setup '{}': ", self.setup)
-        };
+        let setup = if self.setup.is_empty() { String::new() } else { format!("setup '{}': ", self.setup) };
         let what = match self.fixtures.as_slice() {
             [one] => format!("fixture '{one}'"),
             many => format!("fixtures '{}'", many.join("', '")),
         };
-        format!(
-            "{setup}{what} could not be judged for gaps: the setup has no stock and no part - define stock or import a part"
-        )
+        format!("{setup}{what} could not be judged for gaps: the setup has no stock and no part - define stock or import a part")
     }
 }
 
@@ -226,12 +193,7 @@ fn stands(d: &FixtureDef) -> bool {
                 | Accessory::FourJawChuck(_)
                 | Accessory::ColletChuck(_),
             ) => false,
-            Some(
-                Accessory::Parallels { .. }
-                | Accessory::Block { .. }
-                | Accessory::StepBlock { .. }
-                | Accessory::RotarySubplate { .. },
-            )
+            Some(Accessory::Parallels { .. } | Accessory::Block { .. } | Accessory::StepBlock { .. } | Accessory::RotarySubplate { .. })
             | None => true,
         }
 }
@@ -244,31 +206,14 @@ impl Steel {
         all.retain(|t| [t.a, t.b, t.c].iter().all(|p| p.is_finite()));
         let out = if volume6(&all) < 0.0 { -1.0 } else { 1.0 };
         let floor = solid.min.z + CONTACT_TOL;
-        let flat = |t: &&Triangle| {
-            [t.a, t.b, t.c].iter().all(|p| p.z <= floor) && plan2(t).abs() > MIN_AREA
-        };
+        let flat = |t: &&Triangle| [t.a, t.b, t.c].iter().all(|p| p.z <= floor) && plan2(t).abs() > MIN_AREA;
         let mut under: Vec<[P2; 3]> = all.iter().filter(flat).map(ccw).collect();
         if under.is_empty() {
             under = rect(&solid); // a bar on its side, or a tilted one
         }
-        let up = all
-            .iter()
-            .filter(|t| out * plan2(t) > MIN_AREA)
-            .copied()
-            .collect();
-        let down = all
-            .iter()
-            .filter(|t| out * plan2(t) < -MIN_AREA)
-            .copied()
-            .collect();
-        Some(Self {
-            name,
-            def,
-            solid,
-            under,
-            up,
-            down,
-        })
+        let up = all.iter().filter(|t| out * plan2(t) > MIN_AREA).copied().collect();
+        let down = all.iter().filter(|t| out * plan2(t) < -MIN_AREA).copied().collect();
+        Some(Self { name, def, solid, under, up, down })
     }
 
     /// Is a face that points down under the work (the stock, or the parts
@@ -280,31 +225,23 @@ impl Steel {
     fn under_work(&self, work: &Aabb) -> bool {
         let plan = rect(work);
         let covers = |u: &[P2; 3]| plan.iter().any(|s| area(&clip(u, s)) > MIN_AREA);
-        let low = |t: &&Triangle| {
-            [t.a, t.b, t.c]
-                .iter()
-                .all(|p| p.z <= work.min.z + CONTACT_TOL)
-        };
+        let low = |t: &&Triangle| [t.a, t.b, t.c].iter().all(|p| p.z <= work.min.z + CONTACT_TOL);
         self.solid.min.z < work.max.z
-            && (self.under.iter().any(covers)
-                || self.down.iter().filter(low).any(|t| covers(&ccw(t))))
+            && (self.under.iter().any(covers) || self.down.iter().filter(low).any(|t| covers(&ccw(t))))
     }
 }
 
 /// The box over the fixtures of one setup: its effective stock (carried or
 /// own), or its parts when it has no stock (#8944).
 fn work_box(world: &World, declared: Option<&str>) -> Option<Aabb> {
-    setup_stock::effective_stock_aabb(world, declared)
-        .or_else(|| setup_align::part_aabb_in(world, declared))
+    setup_stock::effective_stock_aabb(world, declared).or_else(|| setup_align::part_aabb_in(world, declared))
 }
 
 /// Run `visit` once for each distinct setup that the program cuts in.
 fn for_each_setup(world: &World, mut visit: impl FnMut(&str, Option<&str>)) {
     let mut seen = Vec::new();
     for (_, e) in setup::operation_order(world) {
-        let Some(op) = model::operation_of(world, &e) else {
-            continue;
-        };
+        let Some(op) = model::operation_of(world, &e) else { continue };
         let here = setup::effective(world, op.setup.as_deref());
         if !seen.contains(&here) {
             visit(here.as_deref().unwrap_or_default(), op.setup.as_deref());
@@ -315,53 +252,20 @@ fn for_each_setup(world: &World, mut visit: impl FnMut(&str, Option<&str>)) {
 
 /// Each gap of one setup, from the part down.
 fn of_setup(world: &World, name: &str, declared: Option<&str>, pairs: &mut usize) -> Vec<Gap> {
-    let Some(work) = work_box(world, declared) else {
-        return Vec::new();
-    };
-    let all: Vec<Steel> = fixture::tagged(world, declared)
-        .into_iter()
-        .filter_map(|(n, e)| Steel::read(world, n, &e))
-        .collect();
-    let first = (0..all.len())
-        .filter(|&i| all[i].under_work(&work))
-        .collect();
+    let Some(work) = work_box(world, declared) else { return Vec::new() };
+    let all: Vec<Steel> = fixture::tagged(world, declared).into_iter().filter_map(|(n, e)| Steel::read(world, n, &e)).collect();
+    let first = (0..all.len()).filter(|&i| all[i].under_work(&work)).collect();
     let names = |of: &[usize]| of.iter().map(|&k| all[k].name.clone()).collect::<Vec<_>>();
     let word = |h: &Held| {
         let first = h.gaps.first();
-        let over = first
-            .map(|g| g.0)
-            .or(h.unread.first().copied())
-            .map(|k| all[k].name.clone())
-            .unwrap_or_default();
-        let also = h
-            .gaps
-            .iter()
-            .skip(1)
-            .map(|&(k, g)| (all[k].name.clone(), g))
-            .collect();
-        GapWord {
-            setup: name.to_owned(),
-            over,
-            gap: first.map(|g| g.1),
-            also,
-            unread: names(&h.unread),
-        }
+        let over = first.map(|g| g.0).or(h.unread.first().copied()).map(|k| all[k].name.clone()).unwrap_or_default();
+        let also = h.gaps.iter().skip(1).map(|&(k, g)| (all[k].name.clone(), g)).collect();
+        GapWord { setup: name.to_owned(), over, gap: first.map(|g| g.1), also, unread: names(&h.unread) }
     };
-    let said = |h: &Held| {
-        all[h.i]
-            .def
-            .gap_word
-            .as_ref()
-            .is_some_and(|w| w.stands_for(&word(h)))
-    };
+    let said = |h: &Held| all[h.i].def.gap_word.as_ref().is_some_and(|w| w.stands_for(&word(h)));
     let held = chain::held(&all, first, pairs, said);
     held.iter()
-        .map(|h| Gap {
-            fixture: all[h.i].name.clone(),
-            word: word(h),
-            rests: names(&h.rests),
-            confirmed: said(h),
-        })
+        .map(|h| Gap { fixture: all[h.i].name.clone(), word: word(h), rests: names(&h.rests), confirmed: said(h) })
         .collect()
 }
 
@@ -384,15 +288,10 @@ pub fn unjudged(world: &World) -> Vec<Unjudged> {
         if work_box(world, declared).is_some() {
             return;
         }
-        let fixtures: Vec<String> = fixture::tagged(world, declared)
-            .into_iter()
-            .filter_map(|(n, e)| Steel::read(world, n, &e).map(|s| s.name))
-            .collect();
+        let fixtures: Vec<String> =
+            fixture::tagged(world, declared).into_iter().filter_map(|(n, e)| Steel::read(world, n, &e).map(|s| s.name)).collect();
         if !fixtures.is_empty() {
-            out.push(Unjudged {
-                setup: name.to_owned(),
-                fixtures,
-            });
+            out.push(Unjudged { setup: name.to_owned(), fixtures });
         }
     });
     out
@@ -402,11 +301,7 @@ pub fn unjudged(world: &World) -> Vec<Unjudged> {
 /// each setup whose fixtures could not be judged.
 #[must_use]
 pub fn stack_problems(world: &World) -> Vec<String> {
-    let mut out: Vec<String> = gaps(world)
-        .iter()
-        .filter(|g| !g.confirmed)
-        .map(Gap::text)
-        .collect();
+    let mut out: Vec<String> = gaps(world).iter().filter(|g| !g.confirmed).map(Gap::text).collect();
     out.extend(unjudged(world).iter().map(Unjudged::text));
     out
 }

@@ -35,15 +35,8 @@ mod mach3_grblhal;
 /// The posts that write canned-cycle words (Heidenhain and Carvera post
 /// the expanded chain, which is the stream's own path).
 const CYCLE_POSTS: [&str; 9] = [
-    "fanuc.cps",
-    "haas.cps",
-    "mazak.cps",
-    "sinumerik.cps",
-    "tormach.cps",
-    "doosan-dnm.cps",
-    "linuxcnc.cps",
-    "mach3.cps",
-    "grblhal.cps",
+    "fanuc.cps", "haas.cps", "mazak.cps", "sinumerik.cps", "tormach.cps", "doosan-dnm.cps",
+    "linuxcnc.cps", "mach3.cps", "grblhal.cps",
 ];
 
 const EPS: f64 = 1e-6;
@@ -100,11 +93,7 @@ fn check_from(program: &str, hop: f64, exit: f64, from_start: bool) -> Read {
             }
         }
         let words: Vec<(char, f64)> = text.split_whitespace().filter_map(word).collect();
-        let gs: Vec<u32> = words
-            .iter()
-            .filter(|(l, _)| *l == 'G')
-            .map(|(_, v)| (v * 10.0).round() as u32)
-            .collect();
+        let gs: Vec<u32> = words.iter().filter(|(l, _)| *l == 'G').map(|(_, v)| (v * 10.0).round() as u32).collect();
         let get = |l: char| words.iter().find(|(w, _)| *w == l).map(|(_, v)| *v);
         let mut new_cycle = false;
         for g in &gs {
@@ -159,18 +148,10 @@ fn check_from(program: &str, hop: f64, exit: f64, from_start: bool) -> Read {
             }
             // The control positions over the hole at the level it stands at.
             if traverse && watching && z < hop - EPS {
-                r.faults.push(format!(
-                    "line {}: `{}` moves to the next hole at Z{z}, below the hop Z{hop}",
-                    n + 1,
-                    raw.trim()
-                ));
+                r.faults.push(format!("line {}: `{}` moves to the next hole at Z{z}, below the hop Z{hop}", n + 1, raw.trim()));
             }
             if !(cyc_r.is_finite() && cyc_z.is_finite()) {
-                r.faults.push(format!(
-                    "line {}: `{}` is a cycle with no R or Z",
-                    n + 1,
-                    raw.trim()
-                ));
+                r.faults.push(format!("line {}: `{}` is a cycle with no R or Z", n + 1, raw.trim()));
                 continue;
             }
             z = match ret {
@@ -206,9 +187,7 @@ fn check_from(program: &str, hop: f64, exit: f64, from_start: bool) -> Read {
     }
     let final_z = left_at.unwrap_or(z);
     if r.holes > 0 && final_z < exit - EPS {
-        r.faults.push(format!(
-            "the program leaves its last hole at Z{final_z}, below the retract Z{exit}"
-        ));
+        r.faults.push(format!("the program leaves its last hole at Z{final_z}, below the retract Z{exit}"));
     }
     r
 }
@@ -221,11 +200,7 @@ fn post(script: &str, stream: &str, tag: &str) -> Result<String, String> {
 
 fn post_in_units(script: &str, stream: &str, tag: &str, units: &str) -> Result<String, String> {
     let dir = std::env::temp_dir();
-    let stem = format!(
-        "camcraft_cycle_hop_{tag}_{}_{}",
-        script.trim_end_matches(".cps"),
-        std::process::id()
-    );
+    let stem = format!("camcraft_cycle_hop_{tag}_{}_{}", script.trim_end_matches(".cps"), std::process::id());
     let input = dir.join(format!("{stem}.cnc"));
     let out = dir.join(format!("{stem}.nc"));
     let log = dir.join(format!("{stem}.log"));
@@ -282,18 +257,10 @@ fn assert_hop_law_from(stream: &str, tag: &str, from_start: bool) {
         if from_start && matches!(script, "mach3.cps" | "grblhal.cps") {
             continue;
         }
-        let program =
-            post(script, stream, tag).unwrap_or_else(|e| panic!("{script} {tag}: must post: {e}"));
+        let program = post(script, stream, tag).unwrap_or_else(|e| panic!("{script} {tag}: must post: {e}"));
         let r = check_from(&program, hop, exit, from_start);
-        assert_eq!(
-            r.holes, 2,
-            "{script} {tag}: two holes drilled by cycle words:\n{program}"
-        );
-        assert!(
-            r.faults.is_empty(),
-            "{script} {tag}: {:#?}\n{program}",
-            r.faults
-        );
+        assert_eq!(r.holes, 2, "{script} {tag}: two holes drilled by cycle words:\n{program}");
+        assert!(r.faults.is_empty(), "{script} {tag}: {:#?}\n{program}", r.faults);
     }
 }
 
@@ -316,13 +283,8 @@ fn a_cycle_anchored_on_the_rapid_to_r_is_seated_first() {
     // AT 1 / AT 16 are the first plunges; one move earlier is the rapid
     // down to R, which then follows the cycle record instead of leading it.
     let s = drill_retract();
-    assert!(
-        s.contains(" AT 1\n") && s.contains(" AT 16\n"),
-        "the recorded anchors moved: update this variant"
-    );
-    let moved = s
-        .replace(" AT 1\n", " AT 0\n")
-        .replace(" AT 16\n", " AT 15\n");
+    assert!(s.contains(" AT 1\n") && s.contains(" AT 16\n"), "the recorded anchors moved: update this variant");
+    let moved = s.replace(" AT 1\n", " AT 0\n").replace(" AT 16\n", " AT 15\n");
     assert_hop_law(&moved, "anchored");
 }
 
@@ -335,11 +297,7 @@ fn the_checker_catches_the_r_plane_traverse() {
     assert_eq!(r.holes, 2);
     assert_eq!(r.faults.len(), 2, "{:#?}", r.faults);
     assert!(r.faults[0].contains("below the hop Z3"), "{:#?}", r.faults);
-    assert!(
-        r.faults[1].contains("leaves its last hole at Z1"),
-        "{:#?}",
-        r.faults
-    );
+    assert!(r.faults[1].contains("leaves its last hole at Z1"), "{:#?}", r.faults);
     // A program with no return mode and a modal continuation hole: the
     // lower level counts, so a cycle entered at R traverses at R.
     let unstated = "G0 X10 Y10 Z1\nG73 X10 Y10 Z-20 R1 Q4 F60\nX30 Y10\nG80\nG0 Z10\n";
@@ -358,10 +316,7 @@ fn the_checker_catches_the_r_plane_traverse() {
 fn back_to_back() -> String {
     let s = drill_retract();
     let leave = "Rapid X 10000 Y 10000 Z 3000\nRapid X 30000 Y 10000 Z 3000\nRapid X 30000 Y 10000 Z 1000\n";
-    assert!(
-        s.contains(leave) && s.contains(" AT 16\n"),
-        "the recorded hop moved: update this variant"
-    );
+    assert!(s.contains(leave) && s.contains(" AT 16\n"), "the recorded hop moved: update this variant");
     // Three moves fewer before hole 2's first plunge.
     s.replace(leave, "").replace(" AT 16\n", " AT 13\n")
 }
@@ -375,19 +330,11 @@ fn back_to_back_cycle_records_traverse_at_the_hop() {
 fn back_to_back_cycle_records_without_a_hop_are_refused_by_name() {
     let full = back_to_back();
     let s = full.replace("PARAM RetractPlane 3.000000\n", "");
-    assert_ne!(
-        s, full,
-        "the recorded stream states no RetractPlane: update this variant"
-    );
+    assert_ne!(s, full, "the recorded stream states no RetractPlane: update this variant");
     for script in CYCLE_POSTS {
         match post(script, &s, "no_hop") {
-            Ok(program) => panic!(
-                "{script}: a cycle away from its hole with no hop must be refused:\n{program}"
-            ),
-            Err(e) => assert!(
-                e.contains("no RetractPlane to traverse at"),
-                "{script}: refused, but not by name: {e}"
-            ),
+            Ok(program) => panic!("{script}: a cycle away from its hole with no hop must be refused:\n{program}"),
+            Err(e) => assert!(e.contains("no RetractPlane to traverse at"), "{script}: refused, but not by name: {e}"),
         }
     }
 }
@@ -450,11 +397,7 @@ fn the_checker_reads_probe_moves_and_incremental_back_offs() {
     let bad = "G00 X10 Y10 Z10\nG31 X10 Y10 Z0 F30\nG91 G01 X0 Y0 Z1 F300\nG90\nG99 G73 X30 Y10 Z-8 R1 Q4 F60\nG80\nG00 Z10\n";
     let r = check_from(bad, 3.0, 10.0, true);
     assert_eq!((r.holes, r.faults.len()), (1, 1), "{:#?}", r.faults);
-    assert!(
-        r.faults[0].contains("at Z1, below the hop Z3"),
-        "{:#?}",
-        r.faults
-    );
+    assert!(r.faults[0].contains("at Z1, below the hop Z3"), "{:#?}", r.faults);
     // Without `from_start` the first hole's approach is not watched.
     assert!(check(bad, 3.0, 10.0).faults.is_empty());
     // The seated shape passes.

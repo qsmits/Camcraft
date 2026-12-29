@@ -9,50 +9,25 @@
 //! and verifier; fixtures as imported solids is plain shop practice.
 
 use super::setup_tools::{cmd_err, loc_view, obj, opt_nums, point, setup_or_active};
-use super::tools::{Tool, req_str};
+use super::tools::{req_str, Tool};
 use crate::commands::{Locate, MoveFixture, TagFixture, UntagFixture};
-use crate::fixture;
 use crate::fixture_locate::{self, LocateBody, LocateOffset, LocateSpec, Mate, Mover};
-use crate::model;
 use crate::operation::GeoSel;
+use crate::fixture;
+use crate::model;
 use crate::schema::Location;
-use crate::script::{Env, fnum};
+use crate::script::{fnum, Env};
 use crate::setup;
 use crate::verify::Warning;
 
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 pub(super) const TOOLS: &[Tool] = &[
-    Tool {
-        name: "add_fixture",
-        description: "Mark an imported model as a fixture (workholding steel the verifier checks every toolpath against) of a setup - the active one by default. Import the model with import_model first.",
-        schema: s_add_fixture,
-        run: add_fixture,
-    },
-    Tool {
-        name: "remove_fixture",
-        description: "Unmark a fixture: the model stays, the verifier stops checking against it.",
-        schema: s_fixture_name,
-        run: remove_fixture,
-    },
-    Tool {
-        name: "move_fixture",
-        description: "Place a fixture: position [x, y, z] in mm and an optional unit quaternion rotation [x, y, z, w] (omitted keeps the current one).",
-        schema: s_move_fixture,
-        run: move_fixture,
-    },
-    Tool {
-        name: "locate_part",
-        description: "Locate the part in a fixture (or, with move \"fixture\", the fixture on the part) by mates: each mate pairs a part face or vertex id (or, with body \"stock\", a face or vertex id of the setup's stock) with the fixture face or vertex it sits on (list_features prints the ids). One to three mates - floor, fixed jaw, stop (3-2-1) - then an optional offset [dx, dy, dz] mm and turn (degrees about the first face mate's normal). One undoable step; refusals and an interpenetration warning are said by name.",
-        schema: s_locate_part,
-        run: locate_part,
-    },
-    Tool {
-        name: "get_fixture_findings",
-        description: "The verifier's fixture check, live: every setup's fixtures and machine table with their boxes, and each collision of a toolpath with them (op, move index, struck part, message). ok covers only the checks that ran (no hit, no unjudged operation). not_checked names each check that did not run, with its operations: the spindle housing beside workholding when the machine states no spindle body diameter or length, or no machine is mounted; the spindle head above the nose (check \"spindle head above the nose\") when the machine states only the spindle nose (body_nose_only, #7251). complete is true only when judged and not_checked is empty: read complete for the whole scope. Needs every operation generated.",
-        schema: s_empty,
-        run: get_fixture_findings,
-    },
+    Tool { name: "add_fixture", description: "Mark an imported model as a fixture (workholding steel the verifier checks every toolpath against) of a setup - the active one by default. Import the model with import_model first.", schema: s_add_fixture, run: add_fixture },
+    Tool { name: "remove_fixture", description: "Unmark a fixture: the model stays, the verifier stops checking against it.", schema: s_fixture_name, run: remove_fixture },
+    Tool { name: "move_fixture", description: "Place a fixture: position [x, y, z] in mm and an optional unit quaternion rotation [x, y, z, w] (omitted keeps the current one).", schema: s_move_fixture, run: move_fixture },
+    Tool { name: "locate_part", description: "Locate the part in a fixture (or, with move \"fixture\", the fixture on the part) by mates: each mate pairs a part face or vertex id (or, with body \"stock\", a face or vertex id of the setup's stock) with the fixture face or vertex it sits on (list_features prints the ids). One to three mates - floor, fixed jaw, stop (3-2-1) - then an optional offset [dx, dy, dz] mm and turn (degrees about the first face mate's normal). One undoable step; refusals and an interpenetration warning are said by name.", schema: s_locate_part, run: locate_part },
+    Tool { name: "get_fixture_findings", description: "The verifier's fixture check, live: every setup's fixtures and machine table with their boxes, and each collision of a toolpath with them (op, move index, struck part, message). ok covers only the checks that ran (no hit, no unjudged operation). not_checked names each check that did not run, with its operations: the spindle housing beside workholding when the machine states no spindle body diameter or length, or no machine is mounted; the spindle head above the nose (check \"spindle head above the nose\") when the machine states only the spindle nose (body_nose_only, #7251). complete is true only when judged and not_checked is empty: read complete for the whole scope. Needs every operation generated.", schema: s_empty, run: get_fixture_findings },
 ];
 
 fn add_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
@@ -73,25 +48,15 @@ fn remove_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String
 fn move_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let name = req_str(a, "name")?;
     let pos = opt_nums::<3>(a, "position")?.ok_or("\"position\" is required")?;
-    let current = model::find_by_name(env.session.world(), name)
-        .and_then(|e| model::transform_of(env.session.world(), &e));
+    let current = model::find_by_name(env.session.world(), name).and_then(|e| model::transform_of(env.session.world(), &e));
     let rot = match opt_nums::<4>(a, "rotation")? {
         Some(q) => q,
         None => current.unwrap_or_default().rot,
     };
-    let cmd = MoveFixture::new(
-        env.session.world(),
-        name,
-        Location {
-            pos: point(pos),
-            rot,
-        },
-    )
-    .map_err(cmd_err)?;
+    let cmd = MoveFixture::new(env.session.world(), name, Location { pos: point(pos), rot }).map_err(cmd_err)?;
     let warning = cmd.warning().map(str::to_owned);
     env.session.execute(cmd);
-    let placed = model::find_by_name(env.session.world(), name)
-        .and_then(|e| model::transform_of(env.session.world(), &e));
+    let placed = model::find_by_name(env.session.world(), name).and_then(|e| model::transform_of(env.session.world(), &e));
     let mut out = loc_view(&placed.unwrap_or_default());
     out["fixture"] = json!(name);
     out["warning"] = json!(warning);
@@ -105,36 +70,24 @@ fn locate_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let mover = match super::tools::opt_str(a, "move")? {
         None | Some("part") => Mover::Part,
         Some("fixture") => Mover::Fixture,
-        Some(other) => {
-            return Err(format!(
-                "\"move\" is \"part\" or \"fixture\", not \"{other}\""
-            ));
-        }
+        Some(other) => return Err(format!("\"move\" is \"part\" or \"fixture\", not \"{other}\"")),
     };
     // #2173: the mates' first ids are on the part, or on its setup's stock.
     let (body, held) = match super::tools::opt_str(a, "body")? {
         None | Some("part") => (LocateBody::Part, part.to_owned()),
         Some("stock") => (
             LocateBody::Stock,
-            fixture_locate::stock_of(env.session.world(), steel).ok_or_else(|| {
-                format!("the setup of '{steel}' has no stock to locate - set the stock first")
-            })?,
+            fixture_locate::stock_of(env.session.world(), steel)
+                .ok_or_else(|| format!("the setup of '{steel}' has no stock to locate - set the stock first"))?,
         ),
-        Some(other) => {
-            return Err(format!(
-                "\"body\" is \"part\" or \"stock\", not \"{other}\""
-            ));
-        }
+        Some(other) => return Err(format!("\"body\" is \"part\" or \"stock\", not \"{other}\"")),
     };
     let Some(Value::Array(items)) = a.get("mates") else {
         return Err("\"mates\" is required: an array of {\"part\": id, \"fixture\": id}".into());
     };
     let side = |m: &Map<String, Value>, key: &str, entity: &str| -> Result<GeoSel, String> {
         let feature = super::pick::parse_feature_id(req_str(m, key)?)?;
-        let g = GeoSel {
-            entity: entity.to_owned(),
-            feature,
-        };
+        let g = GeoSel { entity: entity.to_owned(), feature };
         // #692: the one pick rule - a mate id is taken only if a click could land on it.
         crate::pick::check_pickable(env.session.world(), &g)?;
         Ok(g)
@@ -142,13 +95,8 @@ fn locate_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let mates = items
         .iter()
         .map(|v| match v {
-            Value::Object(m) => Ok(Mate {
-                part: side(m, "part", &held)?,
-                fixture: side(m, "fixture", steel)?,
-            }),
-            other => Err(format!(
-                "a mate is an object {{\"part\", \"fixture\"}}, got {other}"
-            )),
+            Value::Object(m) => Ok(Mate { part: side(m, "part", &held)?, fixture: side(m, "fixture", steel)? }),
+            other => Err(format!("a mate is an object {{\"part\", \"fixture\"}}, got {other}")),
         })
         .collect::<Result<Vec<_>, String>>()?;
     let [dx, dy, dz] = opt_nums::<3>(a, "offset")?.unwrap_or([0.0; 3]);
@@ -156,24 +104,12 @@ fn locate_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         None | Some(Value::Null) => 0.0,
         Some(v) => v.as_f64().ok_or("\"turn\" must be a number of degrees")?,
     };
-    let spec = LocateSpec {
-        part: part.to_owned(),
-        fixture: steel.to_owned(),
-        body,
-        mates,
-        offset: LocateOffset {
-            dx,
-            dy,
-            dz,
-            turn_deg,
-        },
-    };
+    let spec = LocateSpec { part: part.to_owned(), fixture: steel.to_owned(), body, mates, offset: LocateOffset { dx, dy, dz, turn_deg } };
     let cmd = Locate::new(env.session.world(), &spec, mover).map_err(cmd_err)?;
     let warning = cmd.warning().map(str::to_owned);
     env.session.execute(cmd);
     let moved = if mover == Mover::Part { part } else { steel };
-    let placed = model::find_by_name(env.session.world(), moved)
-        .and_then(|e| model::transform_of(env.session.world(), &e));
+    let placed = model::find_by_name(env.session.world(), moved).and_then(|e| model::transform_of(env.session.world(), &e));
     let mut out = loc_view(&placed.unwrap_or_default());
     out["moved"] = json!(moved);
     out["warning"] = json!(warning);
@@ -239,8 +175,7 @@ fn get_fixture_findings(env: &mut Env, _a: &Map<String, Value>) -> Result<Value,
                 .hits
                 .iter()
                 .map(|(key, hit)| {
-                    let label = model::find_by_name(w, key)
-                        .map_or_else(|| key.clone(), |e| model::operation_label(w, key, &e));
+                    let label = model::find_by_name(w, key).map_or_else(|| key.clone(), |e| model::operation_label(w, key, &e));
                     let mut f = super::job::finding(&label, hit);
                     f["key"] = json!(key);
                     if let Warning::FixtureHit { at, fixture_part } = hit {
@@ -299,10 +234,7 @@ fn s_add_fixture() -> Value {
 }
 
 fn s_fixture_name() -> Value {
-    obj(
-        json!({ "name": { "type": "string", "description": "A fixture's name." } }),
-        &["name"],
-    )
+    obj(json!({ "name": { "type": "string", "description": "A fixture's name." } }), &["name"])
 }
 
 fn s_locate_part() -> Value {

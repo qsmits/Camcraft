@@ -72,13 +72,8 @@ fn bounded_microarc() -> serde_json::Value {
 }
 
 fn run_bounded(sign: f64, end: f64) -> engine::PostOutput {
-    engine::run_with(
-        POST,
-        &bounded_microarc(),
-        &stream(sign, end),
-        &json!({"Units": "mm"}),
-    )
-    .expect("post runs")
+    engine::run_with(POST, &bounded_microarc(), &stream(sign, end), &json!({"Units": "mm"}))
+        .expect("post runs")
 }
 
 /// Multi-turn Rotary Offset stream stepping 90 degrees at a time up to `end`
@@ -207,10 +202,7 @@ fn rotary_offset_at_either_a_travel_boundary_still_posts() {
 fn microarc_states_no_a_soft_limit_and_cites_sources() {
     let parsed = parse_mch(MICROARC).expect("shipped microARC parses");
     let a = parsed.axes.iter().find(|a| a.name == "A").expect("A axis");
-    assert_eq!(
-        a.travel, None,
-        "PathPilot has no A soft limit (continuous rotary)"
-    );
+    assert_eq!(a.travel, None, "PathPilot has no A soft limit (continuous rotary)");
     let raw: serde_json::Value = serde_json::from_str(MICROARC).expect("shipped microARC JSON");
     let desc = raw["general"]["description"].as_str().unwrap_or("");
     assert!(
@@ -223,13 +215,8 @@ fn microarc_states_no_a_soft_limit_and_cites_sources() {
 fn microarc_posts_multi_turn_rotary_offset_past_four_turns() {
     let mch = machine::mirror(&parse_mch(MICROARC).expect("shipped microARC parses"));
     for sign in [-1.0, 1.0] {
-        let out = engine::run_with(
-            POST,
-            &mch,
-            &multi_turn_stream(sign, 1500.0),
-            &json!({"Units": "mm"}),
-        )
-        .expect("post runs");
+        let out = engine::run_with(POST, &mch, &multi_turn_stream(sign, 1500.0), &json!({"Units": "mm"}))
+            .expect("post runs");
         assert!(out.warnings.is_empty(), "sign {sign}: {:?}", out.warnings);
         assert_eq!(angles(&out.program).last(), Some(&(sign * 1500.0)));
     }

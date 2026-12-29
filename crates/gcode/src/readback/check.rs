@@ -2,19 +2,19 @@
 //! Provenance: clean-room, CamCraft's own read-back contract (plan of #5761); RS-274/NGC (NISTIR 6556) and ISO 6983 program semantics; fail-closed per the Prime Directive.
 
 use super::compared::{Compared, Quantity};
-use super::coverage::{CoverOut, coverage};
-use super::flatten::{Unit, match_tol, unit_word};
-use super::matcher::{MatchOut, plan_match};
+use super::coverage::{coverage, CoverOut};
+use super::flatten::{match_tol, unit_word, Unit};
+use super::matcher::{plan_match, MatchOut};
 use super::plan::ExpectedPlan;
 use super::report::{Check, Finding, Report, RuleId, Status};
-use super::rules_motion::{MotionOut, rules_motion};
+use super::rules_motion::{rules_motion, MotionOut};
 use super::rules_tolerance::rules_tolerance;
 use super::rules_travel::{half_step, rules_travel, travel_unjudged};
 use super::space::quote;
 use super::space::{Ctx, Space};
 use super::trace::trace;
 use super::trace_klartext::trace_klartext;
-use crate::klartext::{KlartextOptions, parse_klartext_with};
+use crate::klartext::{parse_klartext_with, KlartextOptions};
 use crate::types::{GcodeError, ParseOptions};
 
 /// The stock of one operation, work frame, mm.
@@ -44,10 +44,7 @@ pub struct Limits {
 }
 
 impl Limits {
-    pub const DEFAULT: Self = Self {
-        max_lines: 2_000_000,
-        max_work: 500_000_000,
-    };
+    pub const DEFAULT: Self = Self { max_lines: 2_000_000, max_work: 500_000_000 };
 }
 
 pub struct CheckInput<'a> {
@@ -92,16 +89,11 @@ const ROTARY: &str = "the program turns an indexed rotary axis; read-back covers
 
 fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report, Cancelled> {
     if input.plan.ops.len() != input.ops.len() {
-        return Ok(Report::not_checked(
-            "the plan and its operation data do not agree",
-        ));
+        return Ok(Report::not_checked("the plan and its operation data do not agree"));
     }
     let lines = count_lines(input.text);
     if lines > input.limits.max_lines {
-        let why = format!(
-            "the program has {lines} lines; read-back reads at most {}",
-            input.limits.max_lines
-        );
+        let why = format!("the program has {lines} lines; read-back reads at most {}", input.limits.max_lines);
         return Ok(Report::not_checked(&why));
     }
     let read = match input.klartext {
@@ -120,28 +112,15 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
         Err(e) => return Ok(unread(&e, input.text)),
     };
     let src: Vec<&str> = input.text.lines().collect();
-    let tr = if input.klartext.is_some() {
-        trace_klartext(&prog, &src)
-    } else {
-        trace(&prog, &src)
-    };
+    let tr = if input.klartext.is_some() { trace_klartext(&prog, &src) } else { trace(&prog, &src) };
     let mut mo = MatchOut::default();
     let tol = match tr.unit {
         Some((read, line)) => {
             if read != input.unit {
-                let what = format!(
-                    "the program is in {}; the post was asked for {}",
-                    unit_word(read),
-                    unit_word(input.unit)
-                );
+                let what = format!("the program is in {}; the post was asked for {}", unit_word(read), unit_word(input.unit));
                 let word = |u| Some(unit_word(u).to_string());
                 let compared = Compared::words(Quantity::ProgramUnit, word(input.unit), word(read));
-                mo.findings.push(Finding {
-                    rule: RuleId::PlanMatch,
-                    line: line.max(1),
-                    message: quote(&src, line, &what),
-                    compared,
-                });
+                mo.findings.push(Finding { rule: RuleId::PlanMatch, line: line.max(1), message: quote(&src, line, &what), compared });
             }
             match_tol(read).min(match_tol(input.unit))
         }
@@ -151,27 +130,14 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
         }
     };
     let space = Space::new(input.plan, input.ops);
-    let mut ctx = Ctx {
-        prog: &prog,
-        trace: &tr,
-        lines: &src,
-        tol,
-        work: 0,
-        max_work: input.limits.max_work,
-        cancel,
-    };
+    let mut ctx = Ctx { prog: &prog, trace: &tr, lines: &src, tol, work: 0, max_work: input.limits.max_work, cancel };
     plan_match(&mut ctx, &space, &mut mo)?;
     let mut co = CoverOut::default();
     match mo.stopped {
         Some(line) => co.stopped = Some(line),
         None => coverage(&mut ctx, &space, &mo.holes, &mo.hole_moves, &mut co)?,
     }
-    let turned = |s: &crate::types::ParsedSection| {
-        s.index_a.is_some()
-            || s.a_angles
-                .iter()
-                .any(|a| (a.from_deg, a.to_deg) != (0.0, 0.0))
-    };
+    let turned = |s: &crate::types::ParsedSection| s.index_a.is_some() || s.a_angles.iter().any(|a| (a.from_deg, a.to_deg) != (0.0, 0.0));
     let rotary = !prog.index_turns.is_empty() || prog.sections.iter().any(turned);
     let slack = half_step(tr.unit.map_or(input.unit, |u| u.0));
     let mut mot = MotionOut::default();
@@ -184,10 +150,8 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
     } else {
         rules_motion(&mut ctx, &space, input.ops, &mo, slack, &mut mot)?;
         if let Some(line) = mot.stopped {
-            mot.rapid_unjudged
-                .get_or_insert_with(|| ctx.stop_reason(line));
-            mot.clearance_unjudged
-                .get_or_insert_with(|| ctx.stop_reason(line));
+            mot.rapid_unjudged.get_or_insert_with(|| ctx.stop_reason(line));
+            mot.clearance_unjudged.get_or_insert_with(|| ctx.stop_reason(line));
         }
     }
     let mut travel = Vec::new();
@@ -205,9 +169,7 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
         Some(r) if !(r.is_finite() && r > 0.0) => {
             Status::NotChecked("the machine's path tolerance is not a length above 0".to_string())
         }
-        Some(_) if !input.blends => {
-            Status::NotChecked("the tolerance words of this control are not read".to_string())
-        }
+        Some(_) if !input.blends => Status::NotChecked("the tolerance words of this control are not read".to_string()),
         Some(r) => {
             rules_tolerance(&ctx, r, &mut tolerance)?;
             status(tolerance.is_empty(), None)
@@ -215,23 +177,10 @@ fn check_all(input: &CheckInput<'_>, cancel: &dyn Fn() -> bool) -> Result<Report
     };
     let rule_clean = |rule| !mot.findings.iter().any(|f: &Finding| f.rule == rule);
     let ris = status(rule_clean(RuleId::RapidInStock), mot.rapid_unjudged.clone());
-    let cl = status(
-        rule_clean(RuleId::Clearance),
-        mot.clearance_unjudged.clone(),
-    );
-    let pm = status(
-        mo.findings.is_empty(),
-        mo.stopped.map(|l| ctx.stop_reason(l)).or(mo.unjudged),
-    );
-    let cv = status(
-        co.findings.is_empty(),
-        co.stopped.map(|l| ctx.stop_reason(l)),
-    );
-    let mut report = Report {
-        checks: Vec::with_capacity(RuleId::ALL.len()),
-        findings: Vec::new(),
-        more: 0,
-    };
+    let cl = status(rule_clean(RuleId::Clearance), mot.clearance_unjudged.clone());
+    let pm = status(mo.findings.is_empty(), mo.stopped.map(|l| ctx.stop_reason(l)).or(mo.unjudged));
+    let cv = status(co.findings.is_empty(), co.stopped.map(|l| ctx.stop_reason(l)));
+    let mut report = Report { checks: Vec::with_capacity(RuleId::ALL.len()), findings: Vec::new(), more: 0 };
     for rule in RuleId::ALL {
         let st = match rule {
             RuleId::Readable => Status::Pass,
@@ -293,17 +242,9 @@ fn unread(e: &GcodeError, text: &str) -> Report {
         if let Some(c) = r.checks.iter_mut().find(|c| c.rule == RuleId::Readable) {
             c.status = Status::Fail;
         }
-        let src = text
-            .lines()
-            .nth(line.saturating_sub(1))
-            .map_or_else(Vec::new, |l| vec![l]);
+        let src = text.lines().nth(line.saturating_sub(1)).map_or_else(Vec::new, |l| vec![l]);
         let what = e.to_string();
-        r.findings.push(Finding {
-            rule: RuleId::Readable,
-            line: line.max(1),
-            message: quote(&src, 1, &what),
-            compared: None,
-        });
+        r.findings.push(Finding { rule: RuleId::Readable, line: line.max(1), message: quote(&src, 1, &what), compared: None });
         r
     };
     match e {

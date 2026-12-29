@@ -57,10 +57,7 @@ fn params(entry: Entry3D, top: f64) -> ContourParams {
         links: camcraft_motion::links::Links::PLANAR,
         // The start in the middle of the front edge: the entry stands over
         // the blank, not beside its corner.
-        picks: PathPicks {
-            start: vec![PathPick::xy(Point2::new(0.0, -33.0))],
-            ..Default::default()
-        },
+        picks: PathPicks { start: vec![PathPick::xy(Point2::new(0.0, -33.0))], ..Default::default() },
         stock_footprint: None,
         stock_solid: None,
     }
@@ -103,45 +100,22 @@ fn the_arc_entry_rapid_stops_at_the_plunge_height_over_the_stock() {
     // took the stock down, so nothing is carried over the Top.
     for top in [0.0, -2.0] {
         let t = path(&params(Entry3D::Arc, top));
-        assert_eq!(
-            lowest_rapid_over_blank(&t),
-            top + PLUNGE_HEIGHT,
-            "Top Z {top}"
-        );
+        assert_eq!(lowest_rapid_over_blank(&t), top + PLUNGE_HEIGHT, "Top Z {top}");
         // The arcs are the arcs of before, at the cutting feed.
         assert_eq!(
             arcs(&t),
-            [
-                (top, top - 5.0, Some(1200.0)),
-                (top - 5.0, top - 10.0, Some(1200.0))
-            ],
+            [(top, top - 5.0, Some(1200.0)), (top - 5.0, top - 10.0, Some(1200.0))],
             "Top Z {top}"
         );
         // Each arc is reached by a vertical move at the plunge feed.
-        for (i, m) in t
-            .moves
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.arc.is_some_and(|a| !a.plane.is_xy()))
-        {
+        for (i, m) in t.moves.iter().enumerate().filter(|(_, m)| m.arc.is_some_and(|a| !a.plane.is_xy())) {
             let d = &t.moves[i - 1];
-            assert_eq!(
-                (d.kind, d.feed),
-                (MoveKind::Plunge, Some(PLUNGE_FEED)),
-                "before {m:?}"
-            );
-            assert_eq!(
-                (d.from.x, d.from.y, d.from.z),
-                (m.from.x, m.from.y, top + PLUNGE_HEIGHT)
-            );
+            assert_eq!((d.kind, d.feed), (MoveKind::Plunge, Some(PLUNGE_FEED)), "before {m:?}");
+            assert_eq!((d.from.x, d.from.y, d.from.z), (m.from.x, m.from.y, top + PLUNGE_HEIGHT));
         }
         // The Plunge entry keeps the same distance.
         let plunge = path(&params(Entry3D::Plunge, top));
-        assert_eq!(
-            lowest_rapid_over_blank(&plunge),
-            top + PLUNGE_HEIGHT,
-            "Plunge, Top Z {top}"
-        );
+        assert_eq!(lowest_rapid_over_blank(&plunge), top + PLUNGE_HEIGHT, "Plunge, Top Z {top}");
     }
 }
 

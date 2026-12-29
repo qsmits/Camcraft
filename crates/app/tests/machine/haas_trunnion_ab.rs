@@ -49,8 +49,7 @@ const TRUNNION: &str = r#"{
 }"#;
 
 pub(crate) fn mch(sign: &str) -> Value {
-    let m = parse_mch(&TRUNNION.replace("{SIGN}", sign))
-        .unwrap_or_else(|e| panic!("the example trunnion parses: {e}"));
+    let m = parse_mch(&TRUNNION.replace("{SIGN}", sign)).unwrap_or_else(|e| panic!("the example trunnion parses: {e}"));
     machine::mirror(&m)
 }
 
@@ -103,16 +102,10 @@ struct Setup {
     shift: [f64; 3],
 }
 
-const UPRIGHT: Setup = Setup {
-    turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-    shift: [0.0; 3],
-};
+const UPRIGHT: Setup = Setup { turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], shift: [0.0; 3] };
 
 fn turned(turn: M3) -> Setup {
-    Setup {
-        turn,
-        shift: [5.0, -7.0, 2.0],
-    }
+    Setup { turn, shift: [5.0, -7.0, 2.0] }
 }
 
 /// Where the setup frame has the pivot: its work offset's origin.
@@ -149,27 +142,15 @@ fn mv(kind: MoveKind, p: [f64; 3], feed: Option<f64>, abc: Option<[f64; 3]>) -> 
 }
 
 fn words(v: &[f64]) -> String {
-    v.iter()
-        .map(|x| format!("{x:.9}"))
-        .collect::<Vec<_>>()
-        .join(" ")
+    v.iter().map(|x| format!("{x:.9}")).collect::<Vec<_>>().join(" ")
 }
 
 /// One operation as `post::dump` writes it: its parameters (the part turn
 /// only for a turned setup), its tool, the section, its moves in the setup
 /// frame. `nudge` moves its work offset off the pivot's image.
-fn section(
-    recs: &mut Vec<cnc::Record>,
-    name: &str,
-    s: Setup,
-    nudge: [f64; 3],
-    abc: Option<[f64; 3]>,
-) {
+fn section(recs: &mut Vec<cnc::Record>, name: &str, s: Setup, nudge: [f64; 3], abc: Option<[f64; 3]>) {
     let o = add(origin(s), nudge);
-    let p = |n: &str, v: Value| cnc::Record::Param {
-        name: n.into(),
-        value: v,
-    };
+    let p = |n: &str, v: Value| cnc::Record::Param { name: n.into(), value: v };
     recs.push(p("OperationName", json!(name)));
     recs.push(p("SpindleSpeed", json!(6000)));
     recs.push(p("ClearancePlane", json!(60.0)));
@@ -182,10 +163,7 @@ fn section(
         recs.push(p("PartTurn", json!(words(&[r[0], r[1], r[2]].concat()))));
         recs.push(p("PartShift", json!(words(&s.shift))));
     }
-    recs.push(cnc::Record::Tool {
-        number: 3,
-        name: "10MM END MILL".into(),
-    });
+    recs.push(cnc::Record::Tool { number: 3, name: "10MM END MILL".into() });
     recs.push(cnc::Record::Section { begin: true });
     for (k, q, f) in square_doc() {
         recs.push(mv(k, add(apply(s.turn, q), s.shift), f, abc));
@@ -206,12 +184,7 @@ pub(crate) fn index_opts(mode: &str) -> Value {
 }
 
 fn refused(out: &engine::PostOutput, why: &str) {
-    assert!(
-        out.warnings.iter().any(|w| w.contains(why)),
-        "must refuse by name ({why}), got {:?}\n{}",
-        out.warnings,
-        out.program
-    );
+    assert!(out.warnings.iter().any(|w| w.contains(why)), "must refuse by name ({why}), got {:?}\n{}", out.warnings, out.program);
 }
 
 fn word(t: &str) -> Option<(char, f64)> {
@@ -225,11 +198,7 @@ fn word(t: &str) -> Option<(char, f64)> {
 pub(crate) fn ab_lines(nc: &str) -> Vec<(usize, String)> {
     nc.lines()
         .enumerate()
-        .filter(|(_, l)| {
-            !l.contains('(')
-                && l.split(' ')
-                    .any(|t| matches!(word(t), Some(('A' | 'B', _))))
-        })
+        .filter(|(_, l)| !l.contains('(') && l.split(' ').any(|t| matches!(word(t), Some(('A' | 'B', _)))))
         .map(|(i, l)| (i, l.to_owned()))
         .collect()
 }
@@ -240,17 +209,8 @@ pub(crate) fn ab_lines(nc: &str) -> Vec<(usize, String)> {
 #[test]
 fn each_setup_indexes_a_and_b_from_its_part_turn() {
     let side = turned(mul(rx(30.0), rz(90.0)));
-    let out = post(
-        &mch("table_rh"),
-        &stream(&[UPRIGHT, side]),
-        index_opts("index"),
-    );
-    assert!(
-        out.warnings.is_empty(),
-        "{:?}\n{}",
-        out.warnings,
-        out.program
-    );
+    let out = post(&mch("table_rh"), &stream(&[UPRIGHT, side]), index_opts("index"));
+    assert!(out.warnings.is_empty(), "{:?}\n{}", out.warnings, out.program);
     let nc = out.program;
     let lines: Vec<&str> = nc.lines().collect();
     let ab = ab_lines(&nc);
@@ -258,29 +218,14 @@ fn each_setup_indexes_a_and_b_from_its_part_turn() {
     assert_eq!(got, ["G0 A0. B0.", "G0 A30. B90.", "G0 A0. B0."], "{nc}");
     for (i, _) in &ab[..2] {
         let i = *i;
-        assert_eq!(
-            &lines[i - 3..=i + 2],
-            ["G53 G0 Z0.", "M11", "M13", lines[i], "M10", "M12"],
-            "{nc}"
-        );
-        assert!(
-            lines[i + 3].starts_with("G0 X") && !lines[i + 3].contains('Z'),
-            "X Y first after the turn\n{nc}"
-        );
+        assert_eq!(&lines[i - 3..=i + 2], ["G53 G0 Z0.", "M11", "M13", lines[i], "M10", "M12"], "{nc}");
+        assert!(lines[i + 3].starts_with("G0 X") && !lines[i + 3].contains('Z'), "X Y first after the turn\n{nc}");
     }
-    assert_eq!(
-        nc.matches("(A B TRUNNION - G54 ON THE A B PIVOT, SET AT A0 B0)")
-            .count(),
-        1,
-        "{nc}"
-    );
+    assert_eq!(nc.matches("(A B TRUNNION - G54 ON THE A B PIVOT, SET AT A0 B0)").count(), 1, "{nc}");
     // X Y Z post unchanged: each feed reaches, relative to the pivot, the
     // part's own point turned by the table's turn.
     let r = mul(rx(30.0), rz(90.0));
-    let want: Vec<[f64; 3]> = [[0.0, -10.0, 40.0], [30.0, -10.0, 40.0], [30.0, 10.0, 40.0]]
-        .iter()
-        .map(|q| apply(r, *q))
-        .collect();
+    let want: Vec<[f64; 3]> = [[0.0, -10.0, 40.0], [30.0, -10.0, 40.0], [30.0, 10.0, 40.0]].iter().map(|q| apply(r, *q)).collect();
     let mut got = Vec::new();
     let mut last = [f64::NAN; 3];
     for l in &lines[ab[1].0..ab[2].0] {
@@ -318,11 +263,7 @@ fn the_words_follow_the_sign_convention() {
 #[test]
 fn clamped_setups_hold_the_table_at_a0_b0() {
     let side = turned(mul(rx(30.0), rz(90.0)));
-    let out = post(
-        &mch("table_rh"),
-        &stream(&[UPRIGHT, side]),
-        index_opts("clamp"),
-    );
+    let out = post(&mch("table_rh"), &stream(&[UPRIGHT, side]), index_opts("clamp"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let got: Vec<String> = ab_lines(&out.program).into_iter().map(|(_, l)| l).collect();
     assert_eq!(got, ["G0 A0. B0.", "G0 A0. B0."], "{}", out.program);
@@ -334,21 +275,13 @@ fn a_turned_setup_is_refused_until_the_option_says_what_it_is() {
     let out = post(&mch("table_rh"), &stream(&[side]), json!({ "Units": "mm" }));
     refused(&out, "set the post option trunnionSetups");
     // An upright job needs no option.
-    let out = post(
-        &mch("table_rh"),
-        &stream(&[UPRIGHT]),
-        json!({ "Units": "mm" }),
-    );
+    let out = post(&mch("table_rh"), &stream(&[UPRIGHT]), json!({ "Units": "mm" }));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
 }
 
 #[test]
 fn a_turn_the_trunnion_cannot_make_is_refused() {
-    let out = post(
-        &mch("table_rh"),
-        &stream(&[turned(ry(30.0))]),
-        index_opts("index"),
-    );
+    let out = post(&mch("table_rh"), &stream(&[turned(ry(30.0))]), index_opts("index"));
     refused(&out, "the A tilt and the B platter cannot make this turn");
 }
 
@@ -366,12 +299,7 @@ fn every_turn_the_trunnion_makes_posts_from_its_rounded_words() {
         }
     }
     let out = post(&mch("table_rh"), &stream(&setups), index_opts("index"));
-    assert!(
-        out.warnings.is_empty(),
-        "{} refused, the first: {:?}",
-        out.warnings.len(),
-        out.warnings.first()
-    );
+    assert!(out.warnings.is_empty(), "{} refused, the first: {:?}", out.warnings.len(), out.warnings.first());
 }
 
 /// The allowance still bites: a turn tipped about Y, which the A tilt and
@@ -379,34 +307,18 @@ fn every_turn_the_trunnion_makes_posts_from_its_rounded_words() {
 #[test]
 fn a_turn_a_little_off_the_trunnion_is_refused_past_the_allowance() {
     let off = |deg: f64| turned(mul(ry(deg), mul(rx(30.0), rz(90.0))));
-    let out = post(
-        &mch("table_rh"),
-        &stream(&[off(0.003)]),
-        index_opts("index"),
-    );
+    let out = post(&mch("table_rh"), &stream(&[off(0.003)]), index_opts("index"));
     refused(&out, "the A tilt and the B platter cannot make this turn");
-    let out = post(
-        &mch("table_rh"),
-        &stream(&[off(0.0005)]),
-        index_opts("index"),
-    );
+    let out = post(&mch("table_rh"), &stream(&[off(0.0005)]), index_opts("index"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
 }
 
 #[test]
 fn an_a_past_travel_is_refused() {
-    let out = post(
-        &mch("table_rh"),
-        &stream(&[turned(rx(150.0))]),
-        index_opts("index"),
-    );
+    let out = post(&mch("table_rh"), &stream(&[turned(rx(150.0))]), index_opts("index"));
     refused(&out, "past the A travel -120 to 120 degrees");
     // The same tilt the other way round is inside it.
-    let out = post(
-        &mch("table_rh"),
-        &stream(&[turned(rx(-110.0))]),
-        index_opts("index"),
-    );
+    let out = post(&mch("table_rh"), &stream(&[turned(rx(-110.0))]), index_opts("index"));
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
 }
 
@@ -415,15 +327,8 @@ fn a_work_offset_off_the_pivot_is_refused() {
     let mut recs = Vec::new();
     section(&mut recs, "OP1", UPRIGHT, [0.0; 3], None);
     section(&mut recs, "OP2", turned(rx(30.0)), [0.5, 0.0, 0.0], None);
-    let out = post(
-        &mch("table_rh"),
-        &cnc::serialize(&recs),
-        index_opts("index"),
-    );
-    refused(
-        &out,
-        "work offset G54 in operation OP2 stands 0.5 from where it stood in operation OP1",
-    );
+    let out = post(&mch("table_rh"), &cnc::serialize(&recs), index_opts("index"));
+    refused(&out, "work offset G54 in operation OP2 stands 0.5 from where it stood in operation OP1");
 }
 
 #[test]
@@ -432,16 +337,6 @@ fn a_tilted_move_is_refused_on_the_trunnion() {
     section(&mut recs, "OP1", UPRIGHT, [0.0; 3], Some([30.0, 0.0, 0.0]));
     // Thrown, not dropped with a warning: every move of the section is
     // tilted, so a warning would leave a program with no motion.
-    let err = engine::run_with(
-        &haas(),
-        &mch("table_rh"),
-        &cnc::serialize(&recs),
-        &index_opts("index"),
-    )
-    .expect_err("refused");
-    assert!(
-        err.to_string()
-            .contains("turns the part by its setup's part turn on the A B trunnion"),
-        "{err}"
-    );
+    let err = engine::run_with(&haas(), &mch("table_rh"), &cnc::serialize(&recs), &index_opts("index")).expect_err("refused");
+    assert!(err.to_string().contains("turns the part by its setup's part turn on the A B trunnion"), "{err}");
 }

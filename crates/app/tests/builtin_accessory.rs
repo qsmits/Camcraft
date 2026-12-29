@@ -52,11 +52,7 @@ fn assert_watertight(tris: &[Triangle], what: &str) {
         }
     }
     for ((a, b), n) in &edges {
-        assert_eq!(
-            edges.get(&(*b, *a)),
-            Some(n),
-            "{what}: an edge with no matching reverse (open shell)"
-        );
+        assert_eq!(edges.get(&(*b, *a)), Some(n), "{what}: an edge with no matching reverse (open shell)");
     }
 }
 
@@ -64,8 +60,7 @@ fn volume(tris: &[Triangle]) -> f64 {
     tris.iter()
         .map(|t| {
             let (a, b, c) = (t.a, t.b, t.c);
-            a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x)
-                + a.z * (b.x * c.y - b.y * c.x)
+            a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x)
         })
         .sum::<f64>()
         / 6.0
@@ -81,62 +76,22 @@ fn stud_area(d: f64) -> f64 {
 /// The solid's volume by its parts, and its bounds `(lo, hi)`.
 fn expected(a: &Accessory) -> (f64, [f64; 3], [f64; 3]) {
     match *a {
-        Accessory::Parallels {
-            height,
-            thickness,
-            length,
-            spacing,
-        } => {
+        Accessory::Parallels { height, thickness, length, spacing } => {
             let y = 0.5 * spacing + thickness;
-            (
-                2.0 * height * thickness * length,
-                [-0.5 * length, -y, 0.0],
-                [0.5 * length, y, height],
-            )
+            (2.0 * height * thickness * length, [-0.5 * length, -y, 0.0], [0.5 * length, y, height])
         }
-        Accessory::Block {
-            length,
-            width,
-            height,
-        } => (
-            length * width * height,
-            [-0.5 * length, -0.5 * width, 0.0],
-            [0.5 * length, 0.5 * width, height],
-        ),
-        Accessory::SoftJaw {
-            width,
-            height,
-            thickness,
-            ..
-        } => (
-            width * height * thickness,
-            [-0.5 * width, 0.0, 0.0],
-            [0.5 * width, thickness, height],
-        ),
-        Accessory::RotarySubplate {
-            length,
-            width,
-            thickness,
-            bore_x,
-            bore_y,
-            ..
-        } => (
-            length * width * thickness,
-            [-bore_x, -bore_y, 0.0],
-            [length - bore_x, width - bore_y, thickness],
-        ),
-        Accessory::StepBlock {
-            steps,
-            rise,
-            run,
-            width,
-        } => {
+        Accessory::Block { length, width, height } => {
+            (length * width * height, [-0.5 * length, -0.5 * width, 0.0], [0.5 * length, 0.5 * width, height])
+        }
+        Accessory::SoftJaw { width, height, thickness, .. } => {
+            (width * height * thickness, [-0.5 * width, 0.0, 0.0], [0.5 * width, thickness, height])
+        }
+        Accessory::RotarySubplate { length, width, thickness, bore_x, bore_y, .. } => {
+            (length * width * thickness, [-bore_x, -bore_y, 0.0], [length - bore_x, width - bore_y, thickness])
+        }
+        Accessory::StepBlock { steps, rise, run, width } => {
             let n = f64::from(steps);
-            (
-                width * run * rise * n * (n + 1.0) / 2.0,
-                [-0.5 * width, 0.0, 0.0],
-                [0.5 * width, n * run, n * rise],
-            )
+            (width * run * rise * n * (n + 1.0) / 2.0, [-0.5 * width, 0.0, 0.0], [0.5 * width, n * run, n * rise])
         }
         Accessory::StrapClamp {
             strap_length: l,
@@ -155,11 +110,7 @@ fn expected(a: &Accessory) -> (f64, [f64; 3], [f64; 3]) {
         // #1442: outer faces drawn with flats on their circles, bores
         // with vertices on theirs (#1470); jaws boxes.
         Accessory::ThreeJawChuck(c) | Accessory::FourJawChuck(c) => {
-            let n = if matches!(a, Accessory::ThreeJawChuck(_)) {
-                3.0
-            } else {
-                4.0
-            };
+            let n = if matches!(a, Accessory::ThreeJawChuck(_)) { 3.0 } else { 4.0 };
             let v = ring_area(0.5 * c.body_diameter, 0.5 * c.bore_diameter) * c.body_length
                 + n * c.jaw_length * c.jaw_width * c.jaw_height;
             let r = flats_on(0.5 * c.body_diameter);
@@ -192,21 +143,12 @@ fn check_solid(a: &Accessory, what: &str) {
     assert_watertight(&tris, what);
     let (want, lo_w, hi_w) = expected(a);
     let v = volume(&tris);
-    assert!(
-        (v - want).abs() < 1e-9 * want.max(1.0),
-        "{what}: outward volume {v} vs {want}"
-    );
+    assert!((v - want).abs() < 1e-9 * want.max(1.0), "{what}: outward volume {v} vs {want}");
     let (lo, hi) = bounds(&tris);
     for k in 0..3 {
-        assert!(
-            (lo[k] - lo_w[k]).abs() < 1e-9 && (hi[k] - hi_w[k]).abs() < 1e-9,
-            "{what}: bounds {lo:?}..{hi:?}"
-        );
+        assert!((lo[k] - lo_w[k]).abs() < 1e-9 && (hi[k] - hi_w[k]).abs() < 1e-9, "{what}: bounds {lo:?}..{hi:?}");
     }
-    assert!(
-        FixtureMesh::build(&tris).is_ok(),
-        "{what}: the mesh law takes it"
-    );
+    assert!(FixtureMesh::build(&tris).is_ok(), "{what}: the mesh law takes it");
 }
 
 #[test]
@@ -245,14 +187,8 @@ fn every_kind_builds_closed_shells_of_its_dimensions() {
     }
     // #812: a stud wider than the strap is refused, never drawn narrower
     // than typed (fixture_keys_lenient pins the refusal by name).
-    let wide = Accessory::default_of("strap_clamp")
-        .expect("clamp")
-        .with_dim("stud_diameter", 40.0)
-        .expect("dim");
-    assert!(
-        wide.mesh()
-            .is_err_and(|e| e.contains("must be less than the strap width"))
-    );
+    let wide = Accessory::default_of("strap_clamp").expect("clamp").with_dim("stud_diameter", 40.0).expect("dim");
+    assert!(wide.mesh().is_err_and(|e| e.contains("must be less than the strap width")));
 }
 
 #[test]
@@ -262,18 +198,9 @@ fn nonsense_parameters_are_refused_by_name() {
         assert!(e.contains(word), "'{e}' names {word}");
     };
     let par = Accessory::default_of("parallels").expect("parallels");
-    refused(
-        par.clone().with_dim("height", 0.0).expect("dim"),
-        "Parallels height must be more than zero",
-    );
-    refused(
-        par.clone().with_dim("spacing", -1.0).expect("dim"),
-        "spacing",
-    );
-    refused(
-        par.clone().with_dim("thickness", f64::NAN).expect("dim"),
-        "thickness must be a finite length",
-    );
+    refused(par.clone().with_dim("height", 0.0).expect("dim"), "Parallels height must be more than zero");
+    refused(par.clone().with_dim("spacing", -1.0).expect("dim"), "spacing");
+    refused(par.clone().with_dim("thickness", f64::NAN).expect("dim"), "thickness must be a finite length");
     refused(par.clone().with_dim("length", 1e9).expect("dim"), "is over");
     let e = par.with_dim("stud_height", 3.0).err().unwrap_or_default();
     assert!(e.contains("no dimension \"stud_height\""), "{e}");
@@ -283,56 +210,24 @@ fn nonsense_parameters_are_refused_by_name() {
     *steps.steps_mut().expect("steps") = 500;
     refused(steps, "step count");
     let clamp = Accessory::default_of("strap_clamp").expect("clamp");
-    refused(
-        clamp.clone().with_dim("stud_offset", 2.0).expect("dim"),
-        "past the toe",
-    );
-    refused(
-        clamp.clone().with_dim("stud_offset", 140.0).expect("dim"),
-        "into the heel block",
-    );
-    refused(
-        clamp.clone().with_dim("heel_length", 200.0).expect("dim"),
-        "heel block length",
-    );
-    refused(
-        Accessory::default_of("soft_jaw")
-            .expect("jaw")
-            .with_dim("width", f64::INFINITY)
-            .expect("dim"),
-        "Soft jaw width",
-    );
+    refused(clamp.clone().with_dim("stud_offset", 2.0).expect("dim"), "past the toe");
+    refused(clamp.clone().with_dim("stud_offset", 140.0).expect("dim"), "into the heel block");
+    refused(clamp.clone().with_dim("heel_length", 200.0).expect("dim"), "heel block length");
+    refused(Accessory::default_of("soft_jaw").expect("jaw").with_dim("width", f64::INFINITY).expect("dim"), "Soft jaw width");
     let world = new_world();
     let bad = clamp.with_dim("clamp_height", -5.0).expect("dim");
     let at = AccessoryPlacement::At(Location::default());
-    assert!(
-        InsertAccessory::new(&world, &bad, None, at.clone()).is_err(),
-        "the command refuses too"
-    );
-    let nan = AccessoryPlacement::At(Location {
-        pos: Point3::new(f64::NAN, 0.0, 0.0),
-        rot: IDENTITY_Q,
-    });
+    assert!(InsertAccessory::new(&world, &bad, None, at.clone()).is_err(), "the command refuses too");
+    let nan = AccessoryPlacement::At(Location { pos: Point3::new(f64::NAN, 0.0, 0.0), rot: IDENTITY_Q });
     let good = Accessory::default_of("block").expect("block");
-    assert!(
-        InsertAccessory::new(&world, &good, None, nan).is_err(),
-        "a NaN pose is refused"
-    );
-    let fit = AccessoryPlacement::UnderStockInVise {
-        vise: "Vise 6 in".into(),
-        above: 5.0,
-    };
-    let e = InsertAccessory::new(&world, &good, None, fit)
-        .err()
-        .map(|e| e.to_string())
-        .unwrap_or_default();
+    assert!(InsertAccessory::new(&world, &good, None, nan).is_err(), "a NaN pose is refused");
+    let fit = AccessoryPlacement::UnderStockInVise { vise: "Vise 6 in".into(), above: 5.0 };
+    let e = InsertAccessory::new(&world, &good, None, fit).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("only parallels"), "{e}");
 }
 
 fn params_of(world: &flecs_ecs::prelude::World, name: &str) -> Option<Accessory> {
-    model::find_by_name(world, name)
-        .and_then(|e| fixture::def_of(world, &e))
-        .and_then(|d| d.accessory)
+    model::find_by_name(world, name).and_then(|e| fixture::def_of(world, &e)).and_then(|d| d.accessory)
 }
 
 #[test]
@@ -342,74 +237,36 @@ fn placing_and_resizing_are_one_undo_each_and_survive_a_save() {
     let mut names = Vec::new();
     for (k, kind) in accessory::KINDS.iter().enumerate() {
         let a = Accessory::default_of(kind).expect(kind);
-        let at = Location {
-            pos: Point3::new(200.0 * k as f64, 0.0, 0.0),
-            rot: IDENTITY_Q,
-        };
+        let at = Location { pos: Point3::new(200.0 * k as f64, 0.0, 0.0), rot: IDENTITY_Q };
         let cmd = InsertAccessory::new(&world, &a, None, AccessoryPlacement::At(at)).expect(kind);
         names.push(cmd.name().to_owned());
         history.execute(&world, cmd);
     }
     assert_eq!(
         names,
-        [
-            "Parallels",
-            "1-2-3 block",
-            "Step block",
-            "Strap clamp",
-            "Soft jaw",
-            "Rotary subplate",
-            "3-jaw chuck",
-            "4-jaw chuck",
-            "Collet chuck"
-        ]
+        ["Parallels", "1-2-3 block", "Step block", "Strap clamp", "Soft jaw", "Rotary subplate", "3-jaw chuck", "4-jaw chuck", "Collet chuck"]
     );
     let clamp = "Strap clamp";
     let e = model::find_by_name(&world, clamp).expect("placed");
     let rev = model::rev_of(&world, &e);
     let before = model::facets_of(&world, &e).expect("facets").to_vec();
-    let taller = params_of(&world, clamp)
-        .expect("clamp")
-        .with_dim("clamp_height", 50.0)
-        .expect("dim");
-    history.execute(
-        &world,
-        SetAccessory::new(&world, clamp, taller.clone()).expect("resize"),
-    );
+    let taller = params_of(&world, clamp).expect("clamp").with_dim("clamp_height", 50.0).expect("dim");
+    history.execute(&world, SetAccessory::new(&world, clamp, taller.clone()).expect("resize"));
     assert_eq!(params_of(&world, clamp), Some(taller.clone()));
-    assert!(
-        model::rev_of(&world, &e) > rev,
-        "the geometry revision moves"
-    );
+    assert!(model::rev_of(&world, &e) > rev, "the geometry revision moves");
     let b = model::entity_world_aabb(&world, &e).expect("box");
-    assert!(
-        (b.max.z - (50.0 + 0.625 * IN + 1.5 * IN)).abs() < 1e-9,
-        "the stud top rose with the clamp: {}",
-        b.max.z
-    );
+    assert!((b.max.z - (50.0 + 0.625 * IN + 1.5 * IN)).abs() < 1e-9, "the stud top rose with the clamp: {}", b.max.z);
 
-    let path =
-        std::env::temp_dir().join(format!("camcraft-accessory-{}.camproj", std::process::id()));
+    let path = std::env::temp_dir().join(format!("camcraft-accessory-{}.camproj", std::process::id()));
     project::save(&world, &path).expect("save");
     let text = std::fs::read_to_string(&path).expect("read");
-    assert!(
-        text.contains("\"accessory\"") && text.contains("\"strap_clamp\""),
-        "the marker carries the parameters"
-    );
+    assert!(text.contains("\"accessory\"") && text.contains("\"strap_clamp\""), "the marker carries the parameters");
     let back = new_world();
     project::load(&back, &path).expect("load");
     for n in &names {
         assert_eq!(params_of(&back, n), params_of(&world, n), "{n} reloads");
     }
-    assert!(
-        SetAccessory::new(
-            &back,
-            clamp,
-            taller.clone().with_dim("clamp_height", 30.0).expect("dim")
-        )
-        .is_ok(),
-        "and stays editable"
-    );
+    assert!(SetAccessory::new(&back, clamp, taller.clone().with_dim("clamp_height", 30.0).expect("dim")).is_ok(), "and stays editable");
 
     // A hand-edited nonsense key reads as plain steel, not a crash.
     let broken = text.replace("\"clamp_height\": 50.0", "\"clamp_height\": -1.0");
@@ -419,62 +276,25 @@ fn placing_and_resizing_are_one_undo_each_and_survive_a_save() {
     project::load(&plain, &path).expect("loads");
     let _ = std::fs::remove_file(&path);
     let pe = model::find_by_name(&plain, clamp).expect("the clamp's steel stays");
-    assert!(
-        fixture::def_of(&plain, &pe).is_some_and(|d| d.accessory.is_none()),
-        "kept as plain steel"
-    );
+    assert!(fixture::def_of(&plain, &pe).is_some_and(|d| d.accessory.is_none()), "kept as plain steel");
 
     // One undo takes the resize back, facets and all; one more the clamp.
     assert!(history.undo(&world));
-    assert_eq!(
-        params_of(&world, clamp).map(|a| a.dims()),
-        Accessory::default_of("strap_clamp").map(|a| a.dims())
-    );
+    assert_eq!(params_of(&world, clamp).map(|a| a.dims()), Accessory::default_of("strap_clamp").map(|a| a.dims()));
     assert_eq!(model::rev_of(&world, &e), rev);
-    assert_eq!(
-        model::facets_of(&world, &e).expect("facets").to_vec(),
-        before,
-        "the steel comes back"
-    );
+    assert_eq!(model::facets_of(&world, &e).expect("facets").to_vec(), before, "the steel comes back");
     assert!(history.undo(&world));
-    assert!(
-        model::find_by_name(&world, "Collet chuck").is_none(),
-        "one undo removes the last placement"
-    );
+    assert!(model::find_by_name(&world, "Collet chuck").is_none(), "one undo removes the last placement");
     assert!(model::find_by_name(&world, clamp).is_some());
     assert!(history.redo(&world));
     assert!(history.redo(&world));
-    assert_eq!(
-        params_of(&world, clamp),
-        Some(taller),
-        "redo lands both again"
-    );
+    assert_eq!(params_of(&world, clamp), Some(taller), "redo lands both again");
 
     // A resize keeps its kind; an imported fixture has no parameters.
-    let e = SetAccessory::new(
-        &world,
-        clamp,
-        Accessory::default_of("block").expect("block"),
-    )
-    .err()
-    .map(|e| e.to_string())
-    .unwrap_or_default();
+    let e = SetAccessory::new(&world, clamp, Accessory::default_of("block").expect("block")).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("cannot become a 1-2-3 block"), "{e}");
-    history.execute(
-        &world,
-        ImportModel::from_mesh(
-            "Plate",
-            Mesh::from_facets(mesh::cuboid(Point3::ZERO, Point3::new(1.0, 1.0, 1.0))),
-        ),
-    );
+    history.execute(&world, ImportModel::from_mesh("Plate", Mesh::from_facets(mesh::cuboid(Point3::ZERO, Point3::new(1.0, 1.0, 1.0)))));
     history.execute(&world, TagFixture::new(&world, "Plate", None).expect("tag"));
-    let e = SetAccessory::new(
-        &world,
-        "Plate",
-        Accessory::default_of("block").expect("block"),
-    )
-    .err()
-    .map(|e| e.to_string())
-    .unwrap_or_default();
+    let e = SetAccessory::new(&world, "Plate", Accessory::default_of("block").expect("block")).err().map(|e| e.to_string()).unwrap_or_default();
     assert!(e.contains("not a built-in accessory"), "{e}");
 }

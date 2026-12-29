@@ -25,10 +25,7 @@ struct Lcg(u64);
 impl Lcg {
     /// A number in `[0, 1)`.
     fn next(&mut self) -> f64 {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }
 }
@@ -83,9 +80,7 @@ fn to_seg(p: Point2, a: Point2, b: Point2) -> f64 {
 
 /// Distance from `p` (outside it) to the convex model `m`.
 fn to_model(p: Point2, m: &[Point2]) -> f64 {
-    (0..m.len())
-        .map(|i| to_seg(p, m[i], m[(i + 1) % m.len()]))
-        .fold(f64::INFINITY, f64::min)
+    (0..m.len()).map(|i| to_seg(p, m[i], m[(i + 1) % m.len()])).fold(f64::INFINITY, f64::min)
 }
 
 /// Points along `walk` from `start`: each line and arc sampled, its
@@ -152,20 +147,13 @@ fn no_seam_brings_the_cutter_inside_its_radius_at_any_corner() {
             }
         }
     }
-    assert!(
-        wrapped > 0,
-        "no seam was wrapped: the property read nothing"
-    );
+    assert!(wrapped > 0, "no seam was wrapped: the property read nothing");
 }
 
 /// Each sample of the cut walk of `pts` from every seam, walked with the
 /// air on `air_left`; `check` reads each sample. Returns how many seams
 /// the wrap changed.
-fn every_seam(
-    pts: &[Point2],
-    air_left: Option<bool>,
-    mut check: impl FnMut(usize, Point2),
-) -> usize {
+fn every_seam(pts: &[Point2], air_left: Option<bool>, mut check: impl FnMut(usize, Point2)) -> usize {
     let n = pts.len();
     let mut wrapped = 0;
     for s in 0..n {
@@ -225,10 +213,7 @@ fn no_seam_of_a_filleted_pocket_brings_the_cutter_past_its_radius() {
             });
         }
     }
-    assert!(
-        wrapped > 0,
-        "no pocket seam was wrapped: the property read nothing"
-    );
+    assert!(wrapped > 0, "no pocket seam was wrapped: the property read nothing");
 }
 
 /// Points on the circle about `c` of radius `rad` from angle `a0` to `a1`
@@ -272,10 +257,7 @@ fn to_l(q: Point2, big: f64) -> f64 {
         (p(40.0, 20.0), p(40.0, 0.0)),
         (p(40.0, 0.0), p(0.0, 0.0)),
     ];
-    let mut d = edges
-        .iter()
-        .map(|&(a, b)| to_seg(q, a, b))
-        .fold(f64::INFINITY, f64::min);
+    let mut d = edges.iter().map(|&(a, b)| to_seg(q, a, b)).fold(f64::INFINITY, f64::min);
     // The fillet: the quarter circle about f from (20, 20 + big) to (20 + big, 20).
     let f = p(20.0 + big, 20.0 + big);
     if q.x <= f.x && q.y <= f.y {
@@ -309,8 +291,5 @@ fn no_seam_of_an_l_part_brings_the_cutter_inside_its_radius_at_the_inner_fillet(
             });
         }
     }
-    assert!(
-        wrapped > 0,
-        "no L seam was wrapped: the property read nothing"
-    );
+    assert!(wrapped > 0, "no L seam was wrapped: the property read nothing");
 }

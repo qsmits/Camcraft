@@ -35,14 +35,7 @@ use camcraft_app::world::new_world;
 const TAU: f64 = std::f64::consts::TAU;
 const LATHE_CPS: &str = include_str!("../../../assets/posts/fanuc-lathe.cps");
 /// The lathe_post suite's facing bar: wall r6 to z 2, neck r5 above.
-const BAR: [(f64, f64); 6] = [
-    (0.0, -16.0),
-    (6.0, -16.0),
-    (6.0, 2.0),
-    (5.0, 2.0),
-    (5.0, 16.0),
-    (0.0, 16.0),
-];
+const BAR: [(f64, f64); 6] = [(0.0, -16.0), (6.0, -16.0), (6.0, 2.0), (5.0, 2.0), (5.0, 16.0), (0.0, 16.0)];
 
 /// The closed revolve about world Z, each vertex then mapped by `at`.
 fn revolve(meridian: &[(f64, f64)], segs: usize, at: impl Fn(Point3) -> Point3) -> Mesh {
@@ -54,12 +47,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize, at: impl Fn(Point3) -> Point3) 
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -84,11 +72,7 @@ fn lathe_world(bar: Mesh, tools: &[&str]) -> (World, History) {
     let mut history = History::default();
     let cmd = SetStock::new(
         &world,
-        camcraft_app::stock::StockShape::Box {
-            dx: 40.0,
-            dy: 40.0,
-            dz: 40.0,
-        },
+        camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 40.0 },
         Location::default(),
     );
     history.execute(&world, cmd.expect("box stock"));
@@ -98,20 +82,13 @@ fn lathe_world(bar: Mesh, tools: &[&str]) -> (World, History) {
         kind: Some("lathe".into()),
         spindle_min: Some(25.0),
         spindle_max: Some(12000.0),
-        coolants: vec![Coolant {
-            name: "Flood".into(),
-            m_code: "M8".into(),
-        }],
+        coolants: vec![Coolant { name: "Flood".into(), m_code: "M8".into() }],
         ..Default::default()
     };
     let cmd = LoadMachine::new(&world, "lathe.mch".into(), Some(lathe));
     history.execute(&world, cmd.expect("lathe"));
     for t in tools {
-        let tool = catalog()
-            .into_iter()
-            .find(|(n, _)| n == t)
-            .map(|(_, t)| t)
-            .expect("catalog entry");
+        let tool = catalog().into_iter().find(|(n, _)| n == t).map(|(_, t)| t).expect("catalog entry");
         history.execute(&world, AddTool::new(&world, t, tool).expect("catalog tool"));
     }
     history.execute(&world, ImportModel::from_mesh("bar", bar));
@@ -149,12 +126,8 @@ fn finish() -> OpParams {
 /// echoed by the engine and taken out here).
 fn post(world: &World) -> (String, Vec<String>) {
     let records = posting::stream_records(world).expect("every op generated");
-    let out = engine::run(
-        LATHE_CPS,
-        &posting::machine_value(world),
-        &cnc::serialize(&records),
-    )
-    .expect("the lathe script runs");
+    let out = engine::run(LATHE_CPS, &posting::machine_value(world), &cnc::serialize(&records))
+        .expect("the lathe script runs");
     let notes: Vec<&String> = records
         .iter()
         .filter_map(|r| match r {
@@ -162,26 +135,15 @@ fn post(world: &World) -> (String, Vec<String>) {
             _ => None,
         })
         .collect();
-    let own = out
-        .warnings
-        .into_iter()
-        .filter(|w| !notes.contains(&w))
-        .collect();
+    let own = out.warnings.into_iter().filter(|w| !notes.contains(&w)).collect();
     (out.program, own)
 }
 
 /// Generate `name`; Err is the refusal text. A generation that goes
 /// through is posted, so a failing refusal test shows what the lathe
 /// post would have written in its place.
-fn generate(
-    world: &World,
-    history: &mut History,
-    name: &str,
-    tool: &str,
-    p: OpParams,
-) -> Result<(), String> {
-    let cmd =
-        CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), p).expect("create");
+fn generate(world: &World, history: &mut History, name: &str, tool: &str, p: OpParams) -> Result<(), String> {
+    let cmd = CreateOperation::new(world, name, tool, SrcRef::Entity("bar".into()), p).expect("create");
     history.execute(world, cmd);
     match GenerateOperation::new(world, name) {
         Ok(cmd) => {
@@ -192,14 +154,7 @@ fn generate(
     }
 }
 
-fn assert_refused(
-    world: &World,
-    history: &mut History,
-    name: &str,
-    tool: &str,
-    p: OpParams,
-    says: &[&str],
-) {
+fn assert_refused(world: &World, history: &mut History, name: &str, tool: &str, p: OpParams, says: &[&str]) {
     match generate(world, history, name, tool, p) {
         Ok(()) => {
             let (program, warnings) = post(world);
@@ -239,26 +194,12 @@ fn a_plumb_bar_off_the_work_origin_is_refused_by_name_at_generation() {
 #[test]
 fn an_axial_drill_on_a_bar_off_the_work_origin_is_refused_by_name() {
     let bar = revolve(
-        &[
-            (0.0, -20.0),
-            (10.0, -20.0),
-            (10.0, 20.0),
-            (2.05, 20.0),
-            (2.05, 10.0),
-            (0.0, 10.0),
-        ],
+        &[(0.0, -20.0), (10.0, -20.0), (10.0, 20.0), (2.05, 20.0), (2.05, 10.0), (0.0, 10.0)],
         64,
         |p| Point3::new(p.x, p.y + 5.0, p.z),
     );
     let (world, mut history) = lathe_world(bar, &["DR-0400"]);
-    let hole = Hole {
-        xy: Point2::new(0.0, 5.0),
-        radius: 2.05,
-        entry_z: 20.0,
-        floor_z: 10.0,
-        through: false,
-        stepped: false,
-    };
+    let hole = Hole { xy: Point2::new(0.0, 5.0), radius: 2.05, entry_z: 20.0, floor_z: 10.0, through: false, stepped: false };
     let params = OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -273,25 +214,16 @@ fn an_axial_drill_on_a_bar_off_the_work_origin_is_refused_by_name() {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     };
-    assert_refused(
-        &world,
-        &mut history,
-        "AX1",
-        "DR-0400",
-        params,
-        &["spindle", "5.000 mm"],
-    );
+    assert_refused(&world, &mut history, "AX1", "DR-0400", params, &["spindle", "5.000 mm"]);
 }
 
 #[test]
 fn a_plumb_bar_on_the_origin_or_under_a_moved_work_offset_posts_the_same_program() {
     // The baseline: the lathe_post golden's own bar and op.
     let (world, mut history) = lathe_world(revolve(&BAR, 16, |p| p), &["TN-1600-0R8"]);
-    generate(&world, &mut history, "F1", "TN-1600-0R8", facing())
-        .expect("a plumb bar on the origin generates");
+    generate(&world, &mut history, "F1", "TN-1600-0R8", facing()).expect("a plumb bar on the origin generates");
     let (plain, warnings) = post(&world);
     assert!(warnings.is_empty(), "{warnings:?}");
 
@@ -301,29 +233,14 @@ fn a_plumb_bar_on_the_origin_or_under_a_moved_work_offset_posts_the_same_program
     // program measures from it.
     let bar = revolve(&BAR, 16, |p| Point3::new(p.x + 10.0, p.y, p.z));
     let (world, mut history) = lathe_world(bar, &["TN-1600-0R8"]);
-    let at = Location {
-        pos: Point3::new(10.0, 0.0, 0.0),
-        rot: IDENTITY_Q,
-    };
-    let stock = SetStock::new(
-        &world,
-        camcraft_app::stock::StockShape::Box {
-            dx: 40.0,
-            dy: 40.0,
-            dz: 40.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(10.0, 0.0, 0.0), rot: IDENTITY_Q };
+    let stock = SetStock::new(&world, camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 40.0 }, at);
     history.execute(&world, stock.expect("the box moves with the bar"));
     history.execute(&world, SetWcsOrigin::new(&world, at).expect("set G54"));
-    generate(&world, &mut history, "F1", "TN-1600-0R8", facing())
-        .expect("a bar on its work offset generates");
+    generate(&world, &mut history, "F1", "TN-1600-0R8", facing()).expect("a bar on its work offset generates");
     let (moved, warnings) = post(&world);
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(
-        moved, plain,
-        "the work offset on the axis posts the on-origin program"
-    );
+    assert_eq!(moved, plain, "the work offset on the axis posts the on-origin program");
 }
 
 fn moved(x: f64, y: f64) -> impl Fn(Point3) -> Point3 {
@@ -331,14 +248,8 @@ fn moved(x: f64, y: f64) -> impl Fn(Point3) -> Point3 {
 }
 
 fn place(world: &World, history: &mut History, x: f64, y: f64) {
-    let at = Location {
-        pos: Point3::new(x, y, 0.0),
-        rot: IDENTITY_Q,
-    };
-    history.execute(
-        world,
-        SetWcsOrigin::new(world, at).expect("set the work offset"),
-    );
+    let at = Location { pos: Point3::new(x, y, 0.0), rot: IDENTITY_Q };
+    history.execute(world, SetWcsOrigin::new(world, at).expect("set the work offset"));
 }
 
 #[test]
@@ -355,13 +266,9 @@ fn a_plumb_bar_off_the_work_origin_in_y_is_refused_by_name_at_generation() {
 #[test]
 fn a_work_offset_moved_after_generation_stales_the_op_and_is_refused_by_name_at_posting() {
     let (world, mut history) = lathe_world(revolve(&BAR, 16, |p| p), &["TN-1600-0R8"]);
-    generate(&world, &mut history, "F1", "TN-1600-0R8", facing())
-        .expect("a plumb bar on the origin generates");
+    generate(&world, &mut history, "F1", "TN-1600-0R8", facing()).expect("a plumb bar on the origin generates");
     let op = camcraft_app::model::find_by_name(&world, "F1").expect("F1");
-    assert_eq!(
-        camcraft_app::operation::status_of(&world, &op),
-        OpStatus::Ok
-    );
+    assert_eq!(camcraft_app::operation::status_of(&world, &op), OpStatus::Ok);
 
     // G54 moved 1 mm in Y under the generated op: the post would now
     // measure every diameter from y = 1.
@@ -380,10 +287,7 @@ fn a_work_offset_moved_after_generation_stales_the_op_and_is_refused_by_name_at_
 
     // Moved back, the cached path is fresh again and posts.
     place(&world, &mut history, 0.0, 0.0);
-    assert_eq!(
-        camcraft_app::operation::status_of(&world, &op),
-        OpStatus::Ok
-    );
+    assert_eq!(camcraft_app::operation::status_of(&world, &op), OpStatus::Ok);
     let (_, warnings) = post(&world);
     assert!(warnings.is_empty(), "{warnings:?}");
 }
@@ -393,60 +297,26 @@ fn a_setup_on_g55_measures_the_spindle_from_g55() {
     // The WCS is the setup's (#196, #329, #342): labelled G55 and placed
     // at y = 1 under a bar on the world origin, it is 1 mm off.
     let on_g55 = || match facing() {
-        OpParams::Facing {
-            tolerance,
-            top_z,
-            bottom_z,
-            stepdown,
-            feed,
-            plunge_feed,
-            ..
-        } => {
-            let clearance_z = Height {
-                reference: HeightReference::WorkOffset,
-                offset: 25.0,
-            };
-            OpParams::Facing {
-                tolerance,
-                clearance_z,
-                top_z,
-                bottom_z,
-                stepdown,
-                feed,
-                plunge_feed,
-                picks: Default::default(),
-            }
+        OpParams::Facing { tolerance, top_z, bottom_z, stepdown, feed, plunge_feed, .. } => {
+            let clearance_z = Height { reference: HeightReference::WorkOffset, offset: 25.0 };
+            OpParams::Facing { tolerance, clearance_z, top_z, bottom_z, stepdown, feed, plunge_feed, picks: Default::default() }
         }
         other => other,
     };
     let on_g55_setup = |world: &World, history: &mut History| {
-        history.execute(
-            world,
-            CreateSetup::new(world, None, None).expect("materialize Setup1"),
-        );
-        history.execute(
-            world,
-            SetSetupWorkOffset::new(world, "Setup1", Some(1)).expect("pick G55"),
-        );
+        history.execute(world, CreateSetup::new(world, None, None).expect("materialize Setup1"));
+        history.execute(world, SetSetupWorkOffset::new(world, "Setup1", Some(1)).expect("pick G55"));
     };
     let (world, mut history) = lathe_world(revolve(&BAR, 16, |p| p), &["TN-1600-0R8"]);
     on_g55_setup(&world, &mut history);
     place(&world, &mut history, 0.0, 1.0);
-    assert_refused(
-        &world,
-        &mut history,
-        "F1",
-        "TN-1600-0R8",
-        on_g55(),
-        &["spindle", "1.000 mm", "G55"],
-    );
+    assert_refused(&world, &mut history, "F1", "TN-1600-0R8", on_g55(), &["spindle", "1.000 mm", "G55"]);
 
     // And the G55-labelled WCS on the bar's axis passes.
     let (world, mut history) = lathe_world(revolve(&BAR, 16, moved(10.0, 0.0)), &["TN-1600-0R8"]);
     on_g55_setup(&world, &mut history);
     place(&world, &mut history, 10.0, 0.0);
-    generate(&world, &mut history, "F1", "TN-1600-0R8", on_g55())
-        .expect("G55 on the axis generates");
+    generate(&world, &mut history, "F1", "TN-1600-0R8", on_g55()).expect("G55 on the axis generates");
 }
 
 #[test]
@@ -454,35 +324,15 @@ fn a_second_setups_own_work_offset_is_the_spindle_it_is_judged_against() {
     // Setup2's own WCS sits 1 mm off the bar; the legacy G54 (never
     // placed, the world origin) is on it - the op must read its own.
     let (world, mut history) = lathe_world(revolve(&BAR, 16, |p| p), &["TN-1600-0R8"]);
-    history.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("materialize Setup1"),
-    );
-    history.execute(
-        &world,
-        CreateSetup::new(&world, None, None).expect("Setup2"),
-    );
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("materialize Setup1"));
+    history.execute(&world, CreateSetup::new(&world, None, None).expect("Setup2"));
     let stock = SetStock::new(
         &world,
-        camcraft_app::stock::StockShape::Box {
-            dx: 40.0,
-            dy: 40.0,
-            dz: 40.0,
-        },
+        camcraft_app::stock::StockShape::Box { dx: 40.0, dy: 40.0, dz: 40.0 },
         Location::default(),
     );
     history.execute(&world, stock.expect("Setup2 stock"));
     place(&world, &mut history, 0.0, 1.0);
-    assert!(
-        camcraft_app::model::find_by_name(&world, "Setup2/WCS").is_some(),
-        "Setup2's own WCS"
-    );
-    assert_refused(
-        &world,
-        &mut history,
-        "F1",
-        "TN-1600-0R8",
-        facing(),
-        &["spindle", "1.000 mm", "G54"],
-    );
+    assert!(camcraft_app::model::find_by_name(&world, "Setup2/WCS").is_some(), "Setup2's own WCS");
+    assert_refused(&world, &mut history, "F1", "TN-1600-0R8", facing(), &["spindle", "1.000 mm", "G54"]);
 }

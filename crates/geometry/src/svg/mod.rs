@@ -76,13 +76,9 @@ pub fn parse_with_limits(
     if data.starts_with(&[0x1f, 0x8b]) {
         return Err(invalid("file is compressed (.svgz): save it as plain SVG"));
     }
-    let text =
-        std::str::from_utf8(data).map_err(|e| invalid(format!("file is not UTF-8 text: {e}")))?;
+    let text = std::str::from_utf8(data).map_err(|e| invalid(format!("file is not UTF-8 text: {e}")))?;
     let tree = xml::parse(text.trim_start_matches('\u{feff}'), limits.max_entities)?;
-    let root = tree
-        .nodes
-        .first()
-        .ok_or_else(|| invalid("the file has no <svg> root element"))?;
+    let root = tree.nodes.first().ok_or_else(|| invalid("the file has no <svg> root element"))?;
     let view = viewport::read(root)?;
     if view.physical && unit.is_some() {
         return Err(SvgError::SizeStated);
@@ -105,11 +101,7 @@ pub fn parse_with_limits(
     walk.root(view.map)?;
     walk.summary.vertices = walk.sink.out.len();
     Ok(Drawing {
-        units: if view.physical {
-            Units::Known(Unit::Millimeters)
-        } else {
-            Units::MissingOrUnitless
-        },
+        units: if view.physical { Units::Known(Unit::Millimeters) } else { Units::MissingOrUnitless },
         layers: Vec::new(),
         primitives: walk.sink.out,
         annotations: Vec::new(),

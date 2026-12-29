@@ -86,15 +86,11 @@ impl GeomKey {
                     facets: entity
                         .and_then(|e| model::facets_of(&state.world, &e))
                         .map(|t| Tris(Arc::downgrade(&t))),
-                    pose: entity
-                        .and_then(|e| camcraft_app::setup_align::view_pose(&state.world, &e)),
+                    pose: entity.and_then(|e| camcraft_app::setup_align::view_pose(&state.world, &e)),
                 }
             })
             .collect();
-        Self {
-            items: items.to_vec(),
-            bodies,
-        }
+        Self { items: items.to_vec(), bodies }
     }
 }
 
@@ -191,12 +187,7 @@ fn build_world_geom(state: &State, items: &[GeoSel]) -> WorldGeom {
                             .iter()
                             .filter_map(|&vi| features.verts.get(vi as usize).copied())
                             .collect();
-                        push_world_poly(
-                            &loc,
-                            &pts,
-                            !matches!(l.kind, feature::LoopKind::Open),
-                            &mut out.edges,
-                        );
+                        push_world_poly(&loc, &pts, !matches!(l.kind, feature::LoopKind::Open), &mut out.edges);
                     }
                 }
             }
@@ -223,9 +214,7 @@ fn build_world_geom(state: &State, items: &[GeoSel]) -> WorldGeom {
                 }
             }
             FeatureSel::Chain(cid) => {
-                if let Some(chain) =
-                    camcraft_app::pick::resolve_chain_of(&state.world, &e, &features, cid)
-                {
+                if let Some(chain) = camcraft_app::pick::resolve_chain_of(&state.world, &e, &features, cid) {
                     let pts = feature::chain_points(&features, &chain);
                     push_world_poly(&loc, &pts, chain.closed, &mut out.edges);
                 }
@@ -279,10 +268,7 @@ fn world_geom(state: &State, key: &GeomKey) -> Arc<WorldGeom> {
         if m.len() >= CACHE_CAP {
             m.remove(0);
         }
-        m.push(GeomEntry {
-            key: key.clone(),
-            geom: Arc::clone(&geom),
-        });
+        m.push(GeomEntry { key: key.clone(), geom: Arc::clone(&geom) });
     });
     geom
 }
@@ -315,11 +301,7 @@ pub(crate) fn cached_marks(state: &State, aspect: f64) -> Arc<AvoidMarks> {
         if m.len() >= CACHE_CAP {
             m.remove(0);
         }
-        m.push(MarkEntry {
-            key,
-            mvp: mvp_key,
-            marks: Arc::clone(&marks),
-        });
+        m.push(MarkEntry { key, mvp: mvp_key, marks: Arc::clone(&marks) });
     });
     marks
 }
@@ -347,12 +329,7 @@ pub fn paint(painter: &egui::Painter, rect: egui::Rect, state: &State, aspect: f
     if m.faces.is_empty() && m.edges.is_empty() {
         return;
     }
-    let to_px = |uv: [f32; 2]| {
-        egui::pos2(
-            rect.min.x + uv[0] * rect.width(),
-            rect.min.y + uv[1] * rect.height(),
-        )
-    };
+    let to_px = |uv: [f32; 2]| egui::pos2(rect.min.x + uv[0] * rect.width(), rect.min.y + uv[1] * rect.height());
     let rgb = super::egui_app::ground_ink::overlay(super::egui_app::ground_ink::Overlay::Cut);
     let r = (rgb[0] * 255.0).clamp(0.0, 255.0) as u8;
     let g = (rgb[1] * 255.0).clamp(0.0, 255.0) as u8;
@@ -371,9 +348,6 @@ pub fn paint(painter: &egui::Painter, rect: egui::Rect, state: &State, aspect: f
     }
     let ink = egui::Color32::from_rgb(r, g, b);
     for (a, bb) in &m.edges {
-        painter.line_segment(
-            [to_px(*a), to_px(*bb)],
-            egui::Stroke::new(AVOID_EDGE_PX, ink),
-        );
+        painter.line_segment([to_px(*a), to_px(*bb)], egui::Stroke::new(AVOID_EDGE_PX, ink));
     }
 }

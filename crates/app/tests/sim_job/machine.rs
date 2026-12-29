@@ -17,17 +17,13 @@ use super::{Tmp, corners, document, export, files, generate};
 
 /// The shipped mill that states its parts and their travel.
 pub(super) fn vmc_text() -> String {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/vmc.mch");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/machines/vmc.mch");
     std::fs::read_to_string(path).expect("vmc.mch")
 }
 
 pub(super) fn mount(world: &World, h: &mut History, text: &str) {
     let parsed = machine::parse_mch(text).expect("the machine parses");
-    h.execute(
-        world,
-        LoadMachine::new(world, "vmc.mch".into(), Some(parsed)).expect("mount"),
-    );
+    h.execute(world, LoadMachine::new(world, "vmc.mch".into(), Some(parsed)).expect("mount"));
 }
 
 fn regenerate(world: &World, h: &mut History) {
@@ -72,20 +68,8 @@ fn assert_is_table(job: &SimBundle, world: &World, at: usize) {
     let loaded = &job.workholding[at];
     let f = |p: Point3| [p.x as f32, p.y as f32, p.z as f32];
     assert_eq!(loaded.provenance, "machine_table");
-    assert_eq!(
-        (f(loaded.aabb.min), f(loaded.aabb.max)),
-        (f(table.min), f(table.max))
-    );
-    assert_eq!(
-        [
-            table.min.x,
-            table.max.x,
-            table.min.y,
-            table.max.y,
-            table.max.z
-        ],
-        [-600.0, 600.0, -500.0, 500.0, -500.0]
-    );
+    assert_eq!((f(loaded.aabb.min), f(loaded.aabb.max)), (f(table.min), f(table.max)));
+    assert_eq!([table.min.x, table.max.x, table.min.y, table.max.y, table.max.z], [-600.0, 600.0, -500.0, 500.0, -500.0]);
     assert!(loaded.is_closed_mesh());
 }
 
@@ -96,29 +80,17 @@ fn the_machine_table_is_listed_alone_as_partial_and_beside_a_fixture_as_complete
     regenerate(&world, &mut h);
     let tmp = Tmp::new("table");
     let job = export(&world, &tmp.join("both"));
-    let listed: Vec<&str> = job
-        .workholding
-        .iter()
-        .map(|f| f.provenance.as_str())
-        .collect();
+    let listed: Vec<&str> = job.workholding.iter().map(|f| f.provenance.as_str()).collect();
     assert_eq!(listed, ["job_setup_fixture", "machine_table"]);
     assert_eq!(job.provenance.fixture_status, FixtureStatus::Complete);
     assert_is_table(&job, &world, 1);
 
-    h.execute(
-        &world,
-        DeleteFixture::new(&world, "jaw").expect("delete the jaw"),
-    );
+    h.execute(&world, DeleteFixture::new(&world, "jaw").expect("delete the jaw"));
     regenerate(&world, &mut h);
     let job = export(&world, &tmp.join("table"));
     assert_eq!(job.workholding.len(), 1);
     assert_eq!(job.provenance.fixture_status, FixtureStatus::Partial);
     assert!(!job.provenance.fixtures_ready_for_mesh_collision);
-    assert!(
-        job.provenance
-            .gaps
-            .iter()
-            .any(|g| g.contains("only the machine table"))
-    );
+    assert!(job.provenance.gaps.iter().any(|g| g.contains("only the machine table")));
     assert_is_table(&job, &world, 0);
 }

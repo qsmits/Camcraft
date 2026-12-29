@@ -12,13 +12,13 @@
 //! form mill), motion::drilling (#5776: a chamfer mill spots).
 
 use camcraft_app::commands::{AddTool, History};
-use camcraft_app::operation::{KindInfo, OpType, Section, tool_gate, tool_law};
-use camcraft_app::tools::{TaperTip, Tool, ToolKind, catalog};
+use camcraft_app::operation::{tool_gate, tool_law, KindInfo, OpType, Section};
+use camcraft_app::tools::{catalog, TaperTip, Tool, ToolKind};
 
-#[path = "tool_law/spot_cone.rs"]
-mod spot_cone;
 #[path = "tool_law/tip_comp.rs"]
-mod tip_comp; // #3372: control compensation with a tip-formed tool // #5776: one chamfer mill spots and chamfers under one number
+mod tip_comp; // #3372: control compensation with a tip-formed tool
+#[path = "tool_law/spot_cone.rs"]
+mod spot_cone; // #5776: one chamfer mill spots and chamfers under one number
 
 /// Every `ToolKind`, kept honest by the exhaustive match below: a new
 /// variant fails to compile here until it joins the list (and so the
@@ -93,22 +93,14 @@ fn every_tool_kind() -> Vec<ToolKind> {
 fn every_kind_names_a_tool_set() {
     for row in KindInfo::ALL {
         assert!(row.mounts_tool(), "{:?} names no tool kind", row.ty);
-        assert!(
-            !row.tool_kinds.is_empty(),
-            "{:?} names no tool kind",
-            row.ty
-        );
+        assert!(!row.tool_kinds.is_empty(), "{:?} names no tool kind", row.ty);
         for (i, k) in row.tool_kinds.iter().enumerate() {
             assert!(
                 !row.tool_kinds[..i].contains(k),
                 "{:?} lists {k:?} twice",
                 row.ty
             );
-            assert!(
-                row.accepts(*k),
-                "{:?}: accepts disagrees with its own set",
-                row.ty
-            );
+            assert!(row.accepts(*k), "{:?}: accepts disagrees with its own set", row.ty);
         }
     }
 }
@@ -155,12 +147,7 @@ fn lathe_blades_stay_on_the_lathe_and_mills_off_it() {
     // kind takes only lathe tooling, a mill kind never a lathe blade.
     // Bore is the one shared kind (the drilling cycle's bar and the
     // turned bore's bar are the same tool).
-    let lathe_only = [
-        ToolKind::Turning,
-        ToolKind::Groove,
-        ToolKind::Thread,
-        ToolKind::Form,
-    ];
+    let lathe_only = [ToolKind::Turning, ToolKind::Groove, ToolKind::Thread, ToolKind::Form];
     for row in KindInfo::ALL {
         for k in row.tool_kinds {
             if row.section == Section::Turning {
@@ -170,11 +157,7 @@ fn lathe_blades_stay_on_the_lathe_and_mills_off_it() {
                     row.ty
                 );
             } else {
-                assert!(
-                    !lathe_only.contains(k),
-                    "{:?} (mill) accepts lathe blade {k:?}",
-                    row.ty
-                );
+                assert!(!lathe_only.contains(k), "{:?} (mill) accepts lathe blade {k:?}", row.ty);
             }
         }
     }
@@ -213,19 +196,9 @@ fn family_edges_spot_checks() {
 #[test]
 fn undercut_cutters_mount_only_the_slot_undercut() {
     // #1444: a head wider than its neck cuts sideways only.
-    for k in [
-        ToolKind::TSlot,
-        ToolKind::Keyseat,
-        ToolKind::Dovetail,
-        ToolKind::Lollipop,
-    ] {
+    for k in [ToolKind::TSlot, ToolKind::Keyseat, ToolKind::Dovetail, ToolKind::Lollipop] {
         for row in KindInfo::ALL {
-            assert_eq!(
-                row.accepts(k),
-                row.ty == OpType::SlotUndercut,
-                "{:?} with a {k}",
-                row.ty
-            );
+            assert_eq!(row.accepts(k), row.ty == OpType::SlotUndercut, "{:?} with a {k}", row.ty);
         }
     }
     assert_eq!(OpType::SlotUndercut.info().tool_kinds, tool_law::UNDERCUT);
@@ -243,55 +216,23 @@ fn every_operation_refuses_a_non_sharp_taper_by_name() {
     let Some((_, sharp)) = catalog().into_iter().find(|(n, _)| *n == "CM-0600-90") else {
         panic!("the catalog has CM-0600-90");
     };
-    let flat = Tool {
-        tip_form: TaperTip::Flat,
-        tip_diameter: 1.0,
-        ..sharp.clone()
-    };
-    let ball = Tool {
-        tip_form: TaperTip::Ball,
-        corner_r: 0.5,
-        ..sharp.clone()
-    };
+    let flat = Tool { tip_form: TaperTip::Flat, tip_diameter: 1.0, ..sharp.clone() };
+    let ball = Tool { tip_form: TaperTip::Ball, corner_r: 0.5, ..sharp.clone() };
     for (name, t) in [("SHARP", sharp), ("FLAT", flat), ("BALL", ball)] {
         let cmd = AddTool::new(&world, name, t).unwrap_or_else(|e| panic!("{name}: {e}"));
         h.execute(&world, cmd);
     }
-    let rows: Vec<&KindInfo> = KindInfo::ALL
-        .iter()
-        .filter(|r| r.accepts(ToolKind::Taper))
-        .collect();
-    assert!(
-        rows.len() >= 4,
-        "the chamfer mill's operations: {:?}",
-        rows.iter().map(|r| r.ty).collect::<Vec<_>>()
-    );
+    let rows: Vec<&KindInfo> = KindInfo::ALL.iter().filter(|r| r.accepts(ToolKind::Taper)).collect();
+    assert!(rows.len() >= 4, "the chamfer mill's operations: {:?}", rows.iter().map(|r| r.ty).collect::<Vec<_>>());
     for row in rows {
-        assert_eq!(
-            tool_gate::tool_refusal(&world, row, "SHARP", false),
-            None,
-            "{:?} takes a sharp tip",
-            row.ty
-        );
+        assert_eq!(tool_gate::tool_refusal(&world, row, "SHARP", false), None, "{:?} takes a sharp tip", row.ty);
         for (name, form) in [("FLAT", "flat"), ("BALL", "ball")] {
-            let why = tool_gate::tool_refusal(&world, row, name, false)
-                .unwrap_or_else(|| panic!("{:?} took {name}", row.ty));
-            assert!(
-                why.contains(&format!("'{name}' has a {form} tip")),
-                "{:?}: {why}",
-                row.ty
-            );
+            let why = tool_gate::tool_refusal(&world, row, name, false).unwrap_or_else(|| panic!("{:?} took {name}", row.ty));
+            assert!(why.contains(&format!("'{name}' has a {form} tip")), "{:?}: {why}", row.ty);
             assert!(why.contains(row.label), "{:?} names itself: {why}", row.ty);
         }
-        assert!(
-            !tool_gate::fitting_tools(&world, row)
-                .iter()
-                .any(|n| n != "SHARP"),
-            "{:?} offers only the sharp tip",
-            row.ty
-        );
-        let hint =
-            tool_gate::catalog_suggestion(&catalog(), &[ToolKind::Taper]).unwrap_or_default();
+        assert!(!tool_gate::fitting_tools(&world, row).iter().any(|n| n != "SHARP"), "{:?} offers only the sharp tip", row.ty);
+        let hint = tool_gate::catalog_suggestion(&catalog(), &[ToolKind::Taper]).unwrap_or_default();
         assert!(!hint.contains("-F10") && !hint.contains("-R05"), "{hint}");
     }
 }
@@ -312,47 +253,18 @@ fn form_mill_is_refused_by_every_door() {
         let cmd = AddTool::new(&world, name, t).unwrap_or_else(|e| panic!("{name}: {e}"));
         h.execute(&world, cmd);
     }
-    let rows: Vec<&KindInfo> = KindInfo::ALL
-        .iter()
-        .filter(|r| r.accepts(ToolKind::FormMill))
-        .collect();
-    assert!(
-        rows.iter().any(|r| r.ty == OpType::Chamfer2D),
-        "the form mill is in the 2D Chamfer family"
-    );
+    let rows: Vec<&KindInfo> = KindInfo::ALL.iter().filter(|r| r.accepts(ToolKind::FormMill)).collect();
+    assert!(rows.iter().any(|r| r.ty == OpType::Chamfer2D), "the form mill is in the 2D Chamfer family");
     for row in KindInfo::ALL {
-        assert!(
-            tool_gate::tool_refusal(&world, row, "FM-RO-R6", false).is_some(),
-            "{:?} took a form mill",
-            row.ty
-        );
-        assert!(
-            !tool_gate::fitting_tools(&world, row)
-                .iter()
-                .any(|n| n == "FM-RO-R6"),
-            "{:?} offers a form mill",
-            row.ty
-        );
+        assert!(tool_gate::tool_refusal(&world, row, "FM-RO-R6", false).is_some(), "{:?} took a form mill", row.ty);
+        assert!(!tool_gate::fitting_tools(&world, row).iter().any(|n| n == "FM-RO-R6"), "{:?} offers a form mill", row.ty);
     }
     for row in rows {
         let why = tool_gate::tool_refusal(&world, row, "FM-RO-R6", false).unwrap_or_default();
-        assert!(
-            why.contains("'FM-RO-R6' is a form mill"),
-            "{:?}: {why}",
-            row.ty
-        );
+        assert!(why.contains("'FM-RO-R6' is a form mill"), "{:?}: {why}", row.ty);
         assert!(why.contains(row.label), "{:?} names itself: {why}", row.ty);
-        assert_eq!(
-            why.contains("edge form work (#896)"),
-            row.ty == OpType::Chamfer2D,
-            "{:?}: {why}",
-            row.ty
-        );
-        assert!(
-            !tool_gate::kinds_phrase(row.tool_kinds).contains("form mill"),
-            "{:?} suggests a form mill",
-            row.ty
-        );
+        assert_eq!(why.contains("edge form work (#896)"), row.ty == OpType::Chamfer2D, "{:?}: {why}", row.ty);
+        assert!(!tool_gate::kinds_phrase(row.tool_kinds).contains("form mill"), "{:?} suggests a form mill", row.ty);
         let hint = tool_gate::catalog_suggestion(&catalog(), row.tool_kinds).unwrap_or_default();
         assert!(!hint.contains("FM-"), "{hint}");
     }

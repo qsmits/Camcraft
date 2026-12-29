@@ -2,9 +2,7 @@
 //! public `region` stage and the measures that the pins read.
 
 use camcraft_pathkernel::guide::{Curve, GuideSet, Mark, MarkKind, Span};
-use camcraft_pathkernel::{
-    Bounds, KernelRegion, MaterialSide, Point2, Region, Selection, ToolShape, WorkPlane, region,
-};
+use camcraft_pathkernel::{Bounds, KernelRegion, MaterialSide, Point2, Region, Selection, ToolShape, WorkPlane, region};
 
 pub fn p(x: f64, y: f64) -> Point2 {
     Point2::new(x, y)
@@ -43,9 +41,7 @@ pub fn pocket(outer: Vec<Point2>, holes: Vec<Vec<Point2>>, r: f64) -> KernelRegi
 pub fn outline(parts: &[Vec<Point2>]) -> Vec<Point2> {
     let mut u = Region::empty();
     for q in parts {
-        u = u
-            .union(&Region::new(vec![camcraft_pathkernel::Loop::new(q.clone()).unwrap()]).unwrap())
-            .unwrap();
+        u = u.union(&Region::new(vec![camcraft_pathkernel::Loop::new(q.clone()).unwrap()]).unwrap()).unwrap();
     }
     assert_eq!(u.loops().len(), 1, "one outline");
     u.loops()[0].points().to_vec()
@@ -67,11 +63,7 @@ pub fn center(r: &KernelRegion) -> &Region {
 pub fn seg(q: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if l2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
 }
 
@@ -103,20 +95,13 @@ pub fn to_edge(r: &Region, q: Point2) -> f64 {
 
 /// The distance from `q` to the nearest curve of `set`.
 pub fn to_set(set: &GuideSet, q: Point2) -> f64 {
-    set.curves()
-        .iter()
-        .flat_map(segs)
-        .map(|(a, b)| seg(q, a, b))
-        .fold(f64::INFINITY, f64::min)
+    set.curves().iter().flat_map(segs).map(|(a, b)| seg(q, a, b)).fold(f64::INFINITY, f64::min)
 }
 
 /// True when every point of every curve of `set` is in `area` or within
 /// `tol` of its boundary.
 pub fn all_inside(set: &GuideSet, area: &Region, tol: f64) -> bool {
-    set.curves()
-        .iter()
-        .flat_map(xy_of)
-        .all(|q| area.contains(q) || to_edge(area, q) <= tol)
+    set.curves().iter().flat_map(xy_of).all(|q| area.contains(q) || to_edge(area, q) <= tol)
 }
 
 /// The two sets have the same count and each curve of one is within `tol`
@@ -126,12 +111,8 @@ pub fn same_set(a: &GuideSet, b: &GuideSet, tol: f64) -> bool {
         && a.curves().iter().zip(b.curves()).all(|(x, y)| {
             x.k() == y.k()
                 && x.closed() == y.closed()
-                && xy_of(x)
-                    .iter()
-                    .all(|q| segs(y).iter().any(|(s, e)| seg(*q, *s, *e) <= tol))
-                && xy_of(y)
-                    .iter()
-                    .all(|q| segs(x).iter().any(|(s, e)| seg(*q, *s, *e) <= tol))
+                && xy_of(x).iter().all(|q| segs(y).iter().any(|(s, e)| seg(*q, *s, *e) <= tol))
+                && xy_of(y).iter().all(|q| segs(x).iter().any(|(s, e)| seg(*q, *s, *e) <= tol))
         })
 }
 

@@ -6,9 +6,9 @@
 //! specification (modelcontextprotocol.io, revision 2025-06-18). Our own
 //! code over serde_json; no MCP SDK. Clean-room, public sources only.
 
-use super::{PROTOCOL_VERSIONS, render};
+use super::{render, PROTOCOL_VERSIONS};
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 // JSON-RPC 2.0's reserved error codes.
 pub(super) const PARSE_ERROR: i64 = -32700;
@@ -27,8 +27,8 @@ pub(super) fn initialize(params: &Value) -> Value {
         "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": { "name": "camcraft", "version": env!("CARGO_PKG_VERSION") },
         "instructions": "CamCraft headless CAM document. Typical flow: import_model, set_stock, \
-    add_tool, add_operation, generate, verify, post. Every change is undoable (undo / redo); \
-    get_job shows the whole document; list_operation_types shows each kind's parameters.",
+add_tool, add_operation, generate, verify, post. Every change is undoable (undo / redo); \
+get_job shows the whole document; list_operation_types shows each kind's parameters.",
     })
 }
 
@@ -42,9 +42,7 @@ pub(super) fn tool_ok(value: Value) -> Value {
         Value::Object(_) => value,
         other => json!({ "result": other }),
     };
-    let png = structured
-        .as_object_mut()
-        .and_then(|m| m.remove(render::PNG_KEY));
+    let png = structured.as_object_mut().and_then(|m| m.remove(render::PNG_KEY));
     let text = serde_json::to_string_pretty(&structured).unwrap_or_default();
     let mut content = vec![json!({ "type": "text", "text": text })];
     if let Some(Value::String(data)) = png {

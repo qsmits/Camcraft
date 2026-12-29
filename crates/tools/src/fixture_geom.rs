@@ -21,23 +21,13 @@ pub fn fixture_geom(tool: &Tool) -> ToolGeom {
     let g = tool.geom();
     // #4773: an electrode does not spin; its stack reaches its corners.
     if let Some(r) = crate::electrode::swept_radius(tool) {
-        return ToolGeom {
-            radius: g.radius.max(r),
-            shank_radius: g.shank_radius.max(r),
-            ..g
-        };
+        return ToolGeom { radius: g.radius.max(r), shank_radius: g.shank_radius.max(r), ..g };
     }
-    let Some(u) = Undercut::of(tool) else {
-        return g;
-    };
+    let Some(u) = Undercut::of(tool) else { return g };
     let top = u.head_top();
     if top.partial_cmp(&g.flute_len) != Some(std::cmp::Ordering::Greater) {
         return g;
     }
     let neck_top = g.flute_len + g.shank_len;
-    ToolGeom {
-        flute_len: top,
-        shank_len: (neck_top - top).max(0.0),
-        ..g
-    }
+    ToolGeom { flute_len: top, shank_len: (neck_top - top).max(0.0), ..g }
 }

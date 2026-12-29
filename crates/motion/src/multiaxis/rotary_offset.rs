@@ -144,21 +144,13 @@ pub fn rotary_offset_radial(
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
     // #7479: an asked entry or lead-out is proved in the posed program.
-    super::rotary_offset_tool::rotary_offset_fitted_tool(
-        facets,
-        stock,
-        p,
-        c,
-        radial,
-        &super::ToolColumn::ball(0.5 * p.tool_diameter),
-    )
+    super::rotary_offset_tool::rotary_offset_fitted_tool(facets, stock, p, c, radial, &super::ToolColumn::ball(0.5 * p.tool_diameter))
 }
 
 /// Adaptive's in-cut kink law holds on the posted chords too (issue #9);
 /// the other strategies keep the sagitta-only chords they always had.
 pub(super) fn kink_cap(p: &Pocket3DParams) -> Option<f64> {
-    (p.strategy == crate::machining2d::PocketStrategy::Adaptive)
-        .then(|| wrap_exit::ADAPTIVE_TURN_DEG.to_radians())
+    (p.strategy == crate::machining2d::PocketStrategy::Adaptive).then(|| wrap_exit::ADAPTIVE_TURN_DEG.to_radians())
 }
 
 /// [`rotary_offset_in`] about an axis the caller STATES and has judged
@@ -176,15 +168,7 @@ pub fn rotary_offset_stated(
     c: &AxisControl,
     radial: RadialHeights,
 ) -> Result<Toolpath, GenError> {
-    super::rotary_offset_tool::rotary_offset_stated_tool(
-        facets,
-        stock,
-        ax,
-        p,
-        c,
-        radial,
-        &super::ToolColumn::ball(0.5 * p.tool_diameter),
-    )
+    super::rotary_offset_tool::rotary_offset_stated_tool(facets, stock, ax, p, c, radial, &super::ToolColumn::ball(0.5 * p.tool_diameter))
 }
 
 /// The DEVELOPED program [`rotary_offset_in`] wraps (issue #9): the
@@ -240,7 +224,7 @@ pub(super) fn develop_about(
         None => {
             return Err(GenError::Invalid(
                 "the fitted axis is not a direction - the mesh is corrupt".into(),
-            ));
+            ))
         }
     };
     let e2 = u.cross(e1);
@@ -324,15 +308,8 @@ pub(super) fn develop_about(
     let r = p.tool_diameter * 0.5;
     let period = TAU * rho_ref;
     let rho_eps = 1e-12 * rho_max;
-    let (sheet, basis) =
-        rotary_seam_cut::sheet(facets, &ax, Basis { e1, e2 }, rho_ref, rho_eps, rho_max)?;
-    let Sheet {
-        mut wrap,
-        edges,
-        s_lo,
-        s_hi,
-        ..
-    } = sheet;
+    let (sheet, basis) = rotary_seam_cut::sheet(facets, &ax, Basis { e1, e2 }, rho_ref, rho_eps, rho_max)?;
+    let Sheet { mut wrap, edges, s_lo, s_hi, .. } = sheet;
     let Basis { e1, e2 } = basis;
 
     // The cover's two ends are the chain's loose ends: a curtain hangs
@@ -396,31 +373,17 @@ pub(super) fn develop_about(
     // azimuth once (the eroded centres reach both pads, the tool edge one radius
     // past them), so those planes sweep one lap; every plane that can meet the
     // part keeps both, the seam copy closing its rings.
-    let one_lap = wrap_rect(
-        s_lo - pad,
-        (s_lo + period + pad).min(s_hi + pad),
-        v_lo,
-        v_hi,
-    );
+    let one_lap = wrap_rect(s_lo - pad, (s_lo + period + pad).min(s_hi + pad), v_lo, v_hi);
     let air_above = rho_max + q.stock_to_leave.max(0.0);
     // The seam (issue #9): a level whose area a cover end cuts short of
     // a whole lap is refused Adaptive by name (`machining3d::hsm::Seam`).
     // #261 part 3: a ghost built in the development is not where the
     // part is - the refusal keeps its words and drops the moves.
-    let mut base = machining3d::pocket3d_air_split(
-        &wrap,
-        &one_lap,
-        &rect,
-        air_above,
-        Some((period, 2.0 * pad)),
-        &q,
-    )
-    .map_err(GenError::without_ghost)?;
+    let mut base = machining3d::pocket3d_air_split(&wrap, &one_lap, &rect, air_above, Some((period, 2.0 * pad)), &q)
+        .map_err(GenError::without_ghost)?;
     machining3d::name_skips(&mut base.notes, "Rotary Offset", 'R'); // #4967, #6183
     base.notes.extend(laid_clip);
-    super::rotary_uncut::pack(
-        base, ax, e1, e2, rho_ref, r, rho_stock, rho_max, facets, v_lo, v_hi,
-    )
+    super::rotary_uncut::pack(base, ax, e1, e2, rho_ref, r, rho_stock, rho_max, facets, v_lo, v_hi)
 }
 
 /// The ladder's lift over the stock skin (#4975): the radial leave less

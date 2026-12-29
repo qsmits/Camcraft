@@ -8,13 +8,13 @@
 //! the largest unit a caller can state: the bound in drawing units is then the tightest. The
 //! tolerance used is kept on the document, and `SketchData` refuses a drawing whose applied
 //! unit makes it looser than the stated bound.
+use crate::drawing::Units;
 use super::curve_fit::{Budget, Curve, Fit};
 use super::entities::{circle_range, common, coordinate, layer, point};
 use super::insert_curve::{CurveDef, defer};
 use super::nurbs::{MAX_DEGREE, Nurbs};
 use super::pairs::{Record, integer, number};
 use super::types::{DxfError, Primitive, State, error};
-use crate::drawing::Units;
 use crate::geo2d::Point2;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
@@ -122,19 +122,7 @@ pub(super) fn ellipse(record: Record<'_>, state: &mut State) -> Result<(), DxfEr
     let start = t0.rem_euclid(TAU);
     let (major, minor) = ((m.x, m.y), (-m.y * ratio, m.x * ratio));
     if state.defer_curves && ratio != 1.0 {
-        return defer(
-            state,
-            layer,
-            CurveDef::Ellipse {
-                c,
-                major,
-                minor,
-                start,
-                sweep,
-                full,
-            },
-            KIND,
-        );
+        return defer(state, layer, CurveDef::Ellipse { c, major, minor, start, sweep, full }, KIND);
     }
     let axis = m.y.atan2(m.x);
     // The circle of radius a is at most a (1 - ratio) from the ellipse, at the minor ends.

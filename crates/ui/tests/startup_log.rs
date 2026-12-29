@@ -9,8 +9,7 @@ struct ConfigDir(PathBuf);
 
 impl ConfigDir {
     fn new(tag: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("camcraft-startup-log-{tag}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("camcraft-startup-log-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).expect("isolated config directory");
         Self(path)
@@ -21,8 +20,7 @@ impl ConfigDir {
     }
 
     fn text(&self) -> String {
-        std::fs::read_to_string(self.log())
-            .expect("desktop launch must leave camcraft.log without a terminal")
+        std::fs::read_to_string(self.log()).expect("desktop launch must leave camcraft.log without a terminal")
     }
 }
 
@@ -46,36 +44,16 @@ fn desktop(config: &Path, args: &[&str], filter: &str) -> Output {
 #[test]
 fn desktop_startup_error_survives_without_a_terminal() {
     let config = ConfigDir::new("startup-error");
-    let result = desktop(
-        &config.0,
-        &["--gpu-backend", "invalid-test-backend"],
-        "info",
-    );
+    let result = desktop(&config.0, &["--gpu-backend", "invalid-test-backend"], "info");
     assert_eq!(result.status.code(), Some(2), "{result:?}");
     let text = config.text();
-    assert!(
-        text.contains("invalid-test-backend"),
-        "the refusal names the bad backend: {text}"
-    );
-    assert!(
-        !text.contains('\u{1b}'),
-        "the file must contain plain text: {text:?}"
-    );
-    assert!(
-        text.contains(&config.log().display().to_string()),
-        "the failure names its log location: {text}"
-    );
-    for retry in [
-        "--gpu-backend dx12",
-        "--gpu-backend vulkan",
-        "--gpu-backend gl",
-    ] {
+    assert!(text.contains("invalid-test-backend"), "the refusal names the bad backend: {text}");
+    assert!(!text.contains('\u{1b}'), "the file must contain plain text: {text:?}");
+    assert!(text.contains(&config.log().display().to_string()), "the failure names its log location: {text}");
+    for retry in ["--gpu-backend dx12", "--gpu-backend vulkan", "--gpu-backend gl"] {
         assert!(text.contains(retry), "missing retry hint {retry}: {text}");
     }
-    assert!(
-        text.contains("backtrace"),
-        "the failure keeps a backtrace: {text}"
-    );
+    assert!(text.contains("backtrace"), "the failure keeps a backtrace: {text}");
 }
 
 #[test]
@@ -84,10 +62,7 @@ fn desktop_startup_error_is_persisted_when_terminal_logging_is_off() {
     let result = desktop(&config.0, &["--gpu-backend", "off-test-backend"], "off");
     assert_eq!(result.status.code(), Some(2), "{result:?}");
     let text = config.text();
-    assert!(
-        text.contains("off-test-backend"),
-        "terminal verbosity must not hide crash diagnostics: {text}"
-    );
+    assert!(text.contains("off-test-backend"), "terminal verbosity must not hide crash diagnostics: {text}");
 }
 
 #[test]
@@ -97,14 +72,8 @@ fn desktop_startup_log_preserves_the_previous_run() {
     let result = desktop(&config.0, &["--gpu-backend", "append-test-backend"], "info");
     assert_eq!(result.status.code(), Some(2), "{result:?}");
     let text = config.text();
-    assert!(
-        text.starts_with("previous run diagnostic\n"),
-        "do not truncate evidence from a hard lock: {text}"
-    );
-    assert!(
-        text.contains("append-test-backend"),
-        "the current run is appended before exit: {text}"
-    );
+    assert!(text.starts_with("previous run diagnostic\n"), "do not truncate evidence from a hard lock: {text}");
+    assert!(text.contains("append-test-backend"), "the current run is appended before exit: {text}");
 }
 
 #[test]
@@ -112,29 +81,12 @@ fn desktop_log_open_failure_keeps_a_named_terminal_diagnostic() {
     let config = ConfigDir::new("unavailable");
     let occupied = config.0.join("occupied");
     std::fs::write(&occupied, "a file cannot contain a log").expect("occupied config path");
-    let result = desktop(
-        &occupied,
-        &["--gpu-backend", "unavailable-test-backend"],
-        "info",
-    );
-    assert_eq!(
-        result.status.code(),
-        Some(2),
-        "a log setup failure must not panic: {result:?}"
-    );
+    let result = desktop(&occupied, &["--gpu-backend", "unavailable-test-backend"], "info");
+    assert_eq!(result.status.code(), Some(2), "a log setup failure must not panic: {result:?}");
     let text = String::from_utf8_lossy(&result.stderr);
-    assert!(
-        text.contains("cannot open desktop log"),
-        "the fallback names the failure: {text}"
-    );
-    assert!(
-        text.contains(&occupied.display().to_string()),
-        "the fallback names the path: {text}"
-    );
-    assert!(
-        text.contains("unavailable-test-backend"),
-        "the original startup refusal remains visible: {text}"
-    );
+    assert!(text.contains("cannot open desktop log"), "the fallback names the failure: {text}");
+    assert!(text.contains(&occupied.display().to_string()), "the fallback names the path: {text}");
+    assert!(text.contains("unavailable-test-backend"), "the original startup refusal remains visible: {text}");
 }
 
 #[test]
@@ -147,28 +99,12 @@ fn desktop_panic_keeps_its_message_and_backtrace() {
         .env("CAMCRAFT_LOG", "off")
         .output()
         .expect("panic child starts");
-    assert!(
-        result.status.success(),
-        "the child catches its thread panic: {result:?}"
-    );
+    assert!(result.status.success(), "the child catches its thread panic: {result:?}");
     let text = config.text();
-    assert!(
-        text.contains("2421 forced startup panic"),
-        "panic message persisted: {text}"
-    );
-    assert!(
-        text.contains("backtrace"),
-        "panic backtrace persisted: {text}"
-    );
-    assert!(
-        text.contains("gpu: seen synthetic adapter via vulkan"),
-        "GPU startup info survives the terminal filter: {text}"
-    );
-    assert_eq!(
-        std::fs::read_to_string(config.0.join("previous-hook.txt"))
-            .expect("previous panic hook runs"),
-        "called"
-    );
+    assert!(text.contains("2421 forced startup panic"), "panic message persisted: {text}");
+    assert!(text.contains("backtrace"), "panic backtrace persisted: {text}");
+    assert!(text.contains("gpu: seen synthetic adapter via vulkan"), "GPU startup info survives the terminal filter: {text}");
+    assert_eq!(std::fs::read_to_string(config.0.join("previous-hook.txt")).expect("previous panic hook runs"), "called");
 }
 
 #[test]
@@ -184,9 +120,5 @@ fn desktop_panic_child() {
     camcraft_app::logging::init_desktop();
     camcraft_app::logging::init_desktop();
     tracing::info!(target: "camcraft_ui", "gpu: seen synthetic adapter via vulkan");
-    assert!(
-        std::thread::spawn(|| panic!("2421 forced startup panic"))
-            .join()
-            .is_err()
-    );
+    assert!(std::thread::spawn(|| panic!("2421 forced startup panic")).join().is_err());
 }

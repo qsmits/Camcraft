@@ -43,14 +43,9 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, name: &str) {
     layout::note(ui, TARGET);
     let armed = model_align_pick::collecting(state);
     let pick_text = if armed { "Stop picking" } else { "Pick a face" };
-    if super::pick_button::collect_button(
-        ui,
-        crate::pick_collectors::Collector::ModelAlign,
-        armed,
-        pick_text,
-    )
-    .on_hover_text("Click one flat face of this model in the viewport. Only this model moves.")
-    .clicked()
+    if super::pick_button::collect_button(ui, crate::pick_collectors::Collector::ModelAlign, armed, pick_text)
+        .on_hover_text("Click one flat face of this model in the viewport. Only this model moves.")
+        .clicked()
     {
         if armed {
             model_align_pick::stop(state);
@@ -78,10 +73,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, name: &str) {
         layout::note(ui, NOT_TAKEN);
     }
     layout::prop_row_hint(ui, "Face direction", FACE_DIR_HINT, |ui| {
-        let opts = [
-            layout::Seg::new(FaceDir::Down, "Down"),
-            layout::Seg::new(FaceDir::Up, "Up"),
-        ];
+        let opts = [layout::Seg::new(FaceDir::Down, "Down"), layout::Seg::new(FaceDir::Up, "Up")];
         layout::kit_segments(ui, "Face direction", &mut dir, &opts, layout::Look::Fill);
     });
     layout::check_row(ui, "Place face at Z = 0", &mut place).on_hover_text(
@@ -125,11 +117,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, name: &str) {
         layout::note(ui, CANNOT_APPLY);
     }
     ui.horizontal(|ui| {
-        let tip = if why.is_some() {
-            CANNOT_APPLY
-        } else {
-            "Move this model to the previewed pose (one undo step)."
-        };
+        let tip = if why.is_some() { CANNOT_APPLY } else { "Move this model to the previewed pose (one undo step)." };
         if layout::button_enabled(ui, why.is_none(), "Apply alignment")
             .on_hover_text(tip)
             .on_disabled_hover_text(tip)

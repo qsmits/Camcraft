@@ -24,13 +24,7 @@ pub(crate) fn window(ctx: &Context, state: &mut State) {
         return;
     }
     // #5958: the kit's window; its title row and Escape close it.
-    let closed = super::kit_window::closable(
-        ctx,
-        Id::unique("panel-setups"),
-        ("settings", "Panel setups"),
-        420.0,
-        |ui| body(ui, state),
-    );
+    let closed = super::kit_window::closable(ctx, Id::unique("panel-setups"), ("settings", "Panel setups"), 420.0, |ui| body(ui, state));
     if closed {
         state.panel_setups_open = false;
     }
@@ -51,11 +45,7 @@ fn panels(ui: &mut egui::Ui, state: &mut State) {
         }
     }
     let mut ribbon = !state.ribbon_view.folded;
-    if ui
-        .checkbox(&mut ribbon, RIBBON)
-        .on_hover_text("Off: the ribbon is folded to the names of its groups")
-        .changed()
-    {
+    if ui.checkbox(&mut ribbon, RIBBON).on_hover_text("Off: the ribbon is folded to the names of its groups").changed() {
         state.set_ribbon_folded(!ribbon);
     }
 }
@@ -122,10 +112,7 @@ fn body(ui: &mut egui::Ui, state: &mut State) {
     ui.separator();
     let mut auto = state.panel_setups.auto_load;
     if ui
-        .checkbox(
-            &mut auto,
-            "Open with the panels as they were at the last close",
-        )
+        .checkbox(&mut auto, "Open with the panels as they were at the last close")
         .changed()
     {
         state.set_setup_auto_load(auto);

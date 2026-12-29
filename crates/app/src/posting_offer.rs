@@ -6,10 +6,7 @@
 //!
 //! Provenance: our own rule (#669, #2374); no vendor material.
 
-use super::{
-    BUILTINS, LASER_POSTS, LATHE_POSTS, PLASMA_POSTS, SINKER_POSTS, WIRE_POSTS, default_post_for,
-    post_name, post_serves,
-};
+use super::{default_post_for, post_name, post_serves, LASER_POSTS, LATHE_POSTS, PLASMA_POSTS, SINKER_POSTS, WIRE_POSTS, BUILTINS};
 use crate::schema::PostRef;
 use flecs_ecs::prelude::*;
 
@@ -46,18 +43,11 @@ pub fn post_offer_for(world: &World, declared: Option<&str>) -> Option<PostOffer
     let kind = crate::machine::kind_of_setup(world, declared);
     let current = crate::setup_mount::post_of(world, declared);
     let name = post_name(&current)?;
-    let named = crate::machine::of_setup(world, declared)
-        .1
-        .and_then(|m| m.post)
+    let named = crate::machine::of_setup(world, declared).1.and_then(|m| m.post)
         .map(|n| super::aliases::current_name(&n).to_owned());
-    if let Some(named) =
-        named.filter(|n| BUILTINS.iter().any(|(b, _)| b == n) && post_serves(n, kind))
-    {
+    if let Some(named) = named.filter(|n| BUILTINS.iter().any(|(b, _)| b == n) && post_serves(n, kind)) {
         let why = OfferWhy::Machine;
-        return (named != name).then_some(PostOffer {
-            post: PostRef::Named(named),
-            why,
-        });
+        return (named != name).then_some(PostOffer { post: PostRef::Named(named), why });
     }
     if post_serves(name, kind) {
         return None;
@@ -79,10 +69,7 @@ pub fn post_offer_for(world: &World, declared: Option<&str>) -> Option<PostOffer
     // table before any plasma post ships) is no offer.
     let offer = default_post_for(kind);
     let serves_mount = post_name(&offer).is_some_and(|n| post_serves(n, kind));
-    serves_mount.then_some(PostOffer {
-        post: offer,
-        why: OfferWhy::Kind(serves),
-    })
+    serves_mount.then_some(PostOffer { post: offer, why: OfferWhy::Kind(serves) })
 }
 
 /// Explain a missing rotary letter from the default post of a setup-free document (#4422).
@@ -95,16 +82,12 @@ pub(super) fn document_rotary_hint(
     let post = post?;
     if post != &PostRef::Builtin
         || setup.is_some_and(|name| !name.is_empty())
-        || !warnings
-            .iter()
-            .any(|warning| warning.starts_with("tilted move commands "))
+        || !warnings.iter().any(|warning| warning.starts_with("tilted move commands "))
     {
         return None;
     }
-    let PostOffer {
-        post: PostRef::Named(offered),
-        why: OfferWhy::Machine,
-    } = post_offer_for(world, None)?
+    let PostOffer { post: PostRef::Named(offered), why: OfferWhy::Machine } =
+        post_offer_for(world, None)?
     else {
         return None;
     };

@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::super::super::ai_chat::{ChatTransport, ToolCardStatus, TransportOutput};
 use super::super::CommandKind;
 use super::{
-    ScriptedTransport, blank_harness, has_op_row, pump_until_confirm, pump_until_idle,
-    seed_postable_face_job, select_provider, submit_prompt, toggle_ai_chat_via_view_door,
+    blank_harness, has_op_row, pump_until_confirm, pump_until_idle, seed_postable_face_job,
+    select_provider, submit_prompt, toggle_ai_chat_via_view_door, ScriptedTransport,
 };
 
 #[test]
@@ -21,8 +21,7 @@ fn post_confirmation_allow_and_deny_gate_mcp_dispatch() {
     seed_postable_face_job(&mut h);
     toggle_ai_chat_via_view_door(&mut h);
 
-    let tmp_dir =
-        std::env::temp_dir().join(format!("camcraft-ai-chat-post-{}", std::process::id()));
+    let tmp_dir = std::env::temp_dir().join(format!("camcraft-ai-chat-post-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp_dir);
     std::fs::create_dir_all(&tmp_dir).expect("temp dir");
     let nc_denied = tmp_dir.join("denied.nc");
@@ -75,27 +74,17 @@ fn post_confirmation_allow_and_deny_gate_mcp_dispatch() {
     h.get_by_role_and_label(Role::Button, "Deny").click();
     pump_until_idle(&mut h);
 
-    assert!(
-        !nc_denied.exists(),
-        "denied post must never write output file"
-    );
+    assert!(!nc_denied.exists(), "denied post must never write output file");
     assert!(h.query_all_by_label_contains("Denied").next().is_some());
     {
         let reqs = transport.requests.lock().expect("lock");
         let tool_res_msg = reqs[1]
             .messages
             .iter()
-            .find(|m| {
-                m.raw
-                    .as_ref()
-                    .is_some_and(|v| v.get("is_error") == Some(&json!(true)))
-            })
+            .find(|m| m.raw.as_ref().is_some_and(|v| v.get("is_error") == Some(&json!(true))))
             .expect("denied call feeds is_error refusal back to model");
         let text = tool_res_msg.raw.as_ref().expect("raw").to_string();
-        assert!(
-            text.to_lowercase().contains("denied"),
-            "refusal mentions denial: {text}"
-        );
+        assert!(text.to_lowercase().contains("denied"), "refusal mentions denial: {text}");
     }
 
     // Turn 2: Allow
@@ -206,11 +195,7 @@ fn undo_turn_is_disabled_and_refused_after_later_manual_edit() {
     submit_prompt(&mut h, "Add a 4 mm end mill");
     pump_until_idle(&mut h);
 
-    assert!(
-        !h.get_by_role_and_label(Role::Button, "Undo Turn")
-            .accesskit_node()
-            .is_disabled()
-    );
+    assert!(!h.get_by_role_and_label(Role::Button, "Undo Turn").accesskit_node().is_disabled());
 
     let turn_id = h.state().state.ai_chat.turns().last().expect("turn").id;
 
@@ -264,7 +249,7 @@ fn prompt_json_fallback_gates_mutating_proposals_behind_allow_deny() {
             text: r#"```json
 {"tool":"set_stock","arguments":{"box":{"dx":50.0,"dy":50.0,"dz":10.0}}}
 ```"#
-                .to_owned(),
+            .to_owned(),
             envelope: Value::Null,
             fallback_override: None,
         }),
@@ -342,9 +327,7 @@ fn one_ctrl_z_reverts_multi_call_ai_chat_turn() {
 
     h.input_mut()
         .events
-        .push(super::super::Event::ModifiersChanged(
-            super::super::Modifiers::COMMAND,
-        ));
+        .push(super::super::Event::ModifiersChanged(super::super::Modifiers::COMMAND));
     h.input_mut().events.push(super::super::Event::Key {
         key: super::super::Key::Z,
         physical_key: None,
@@ -374,9 +357,7 @@ fn one_ctrl_z_reverts_multi_call_ai_chat_turn() {
     // One Ctrl+Y brings the whole batch turn back.
     h.input_mut()
         .events
-        .push(super::super::Event::ModifiersChanged(
-            super::super::Modifiers::COMMAND,
-        ));
+        .push(super::super::Event::ModifiersChanged(super::super::Modifiers::COMMAND));
     h.input_mut().events.push(super::super::Event::Key {
         key: super::super::Key::Y,
         physical_key: None,
@@ -411,11 +392,14 @@ fn get_selection_mcp_tool_reads_ui_geo_picks_pick_mode_and_selected_entities() {
     })
     .to_string();
     let (req, rx) = camcraft_app::mcp::Request::pair(req_line);
-    h.state_mut().state.mcp.get_or_insert_with(|| {
-        let (tx, inbox) = camcraft_app::mcp::Inbox::channel();
-        tx.send(req).expect("send");
-        inbox
-    });
+    h.state_mut()
+        .state
+        .mcp
+        .get_or_insert_with(|| {
+            let (tx, inbox) = camcraft_app::mcp::Inbox::channel();
+            tx.send(req).expect("send");
+            inbox
+        });
     crate::mcp_host::pump(&mut h.state_mut().state);
 
     let reply_line = rx.try_recv().expect("reply").expect("jsonrpc line");
@@ -472,34 +456,21 @@ fn machine_and_limit_edits_require_confirmation_and_unapproved_live_dispatch_blo
     submit_prompt(&mut h, "Load VMC 3-axis");
     pump_until_confirm(&mut h);
     assert!(h.query_by_label("Tool: load_machine").is_some());
-    assert!(
-        camcraft_app::machine::document_of(&h.state().state.world)
-            .1
-            .is_none()
-    );
+    assert!(camcraft_app::machine::document_of(&h.state().state.world).1.is_none());
 
     h.get_by_role_and_label(Role::Button, "Deny").click();
     pump_until_idle(&mut h);
-    assert!(
-        camcraft_app::machine::document_of(&h.state().state.world)
-            .1
-            .is_none()
-    );
+    assert!(camcraft_app::machine::document_of(&h.state().state.world).1.is_none());
 
     submit_prompt(&mut h, "Load VMC 3-axis again");
     pump_until_confirm(&mut h);
     h.get_by_role_and_label(Role::Button, "Allow").click();
     pump_until_idle(&mut h);
-    assert!(
-        camcraft_app::machine::document_of(&h.state().state.world)
-            .1
-            .is_some()
-    );
+    assert!(camcraft_app::machine::document_of(&h.state().state.world).1.is_some());
 
     // Even if a request arrives directly on ai_mcp_inbox while a turn is active without
     // user confirmation in the UI, the live permission gate at answer_live must block it.
-    let tmp_dir =
-        std::env::temp_dir().join(format!("camcraft-ai-live-bypass-{}", std::process::id()));
+    let tmp_dir = std::env::temp_dir().join(format!("camcraft-ai-live-bypass-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp_dir);
     std::fs::create_dir_all(&tmp_dir).expect("temp dir");
     let nc_path = tmp_dir.join("bypass.nc");
@@ -526,14 +497,11 @@ fn machine_and_limit_edits_require_confirmation_and_unapproved_live_dispatch_blo
 
     let reply_line = rx.try_recv().expect("reply").expect("jsonrpc");
     let reply: Value = serde_json::from_str(&reply_line).expect("json");
-    assert_eq!(
-        reply["result"]["isError"],
-        json!(true),
-        "unapproved live post must be blocked: {reply}"
-    );
+    assert_eq!(reply["result"]["isError"], json!(true), "unapproved live post must be blocked: {reply}");
     assert!(!nc_path.exists(), "blocked bypass must not write NC file");
 
     h.state_mut().state.ai_chat.cancel();
     pump_until_idle(&mut h);
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+

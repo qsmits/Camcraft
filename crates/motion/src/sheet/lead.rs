@@ -12,9 +12,9 @@
 use crate::cl::{Move, MoveKind, PathBuilder};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Point3;
-use crate::machining2d::{Seg, fit_arcs};
+use crate::machining2d::{fit_arcs, Seg};
 
-use super::corner_room::{MAX_SAMPLES, run_clear};
+use super::corner_room::{run_clear, MAX_SAMPLES};
 use super::laws::FIT_TOL;
 use super::ring::dist;
 
@@ -25,11 +25,7 @@ pub const LEAD_TRIES: u32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Piece {
     Line(Point2),
-    Arc {
-        to: Point2,
-        center: Point2,
-        ccw: bool,
-    },
+    Arc { to: Point2, center: Point2, ccw: bool },
 }
 
 impl Piece {
@@ -85,11 +81,7 @@ fn arc_samples(c: Point2, a: Point2, b: Point2, ccw: bool) -> Option<Vec<Point2>
         sweep -= std::f64::consts::TAU;
     }
     let r = dist(c, a);
-    let need = if r > FIT_TOL {
-        (sweep.abs() / (2.0 * (1.0 - FIT_TOL / r).acos())).ceil()
-    } else {
-        0.0
-    };
+    let need = if r > FIT_TOL { (sweep.abs() / (2.0 * (1.0 - FIT_TOL / r).acos())).ceil() } else { 0.0 };
     if !(r.is_finite() && need <= MAX_SAMPLES) {
         return None;
     }
@@ -122,11 +114,7 @@ impl LeadStyle {
     /// rule): an arc becomes the perpendicular line, a line stays.
     #[must_use]
     pub fn straightened(self) -> LeadStyle {
-        if self == LeadStyle::Arc {
-            LeadStyle::Perpendicular
-        } else {
-            self
-        }
+        if self == LeadStyle::Arc { LeadStyle::Perpendicular } else { self }
     }
 
     /// The style of a lead beside a tab (#4585, #4586; the jet too in
@@ -166,10 +154,7 @@ impl LeadStyle {
             LeadStyle::Tangent => Some(Point2::new(along * t.x, along * t.y)),
             LeadStyle::Angled(deg) => {
                 let (sin, cos) = deg.to_radians().sin_cos();
-                Some(Point2::new(
-                    along * t.x * cos + n.x * sin,
-                    along * t.y * cos + n.y * sin,
-                ))
+                Some(Point2::new(along * t.x * cos + n.x * sin, along * t.y * cos + n.y * sin))
             }
         }
     }
@@ -193,21 +178,8 @@ pub struct LeadAsk {
 /// compensation is tried once - its length is the entry rule's); `None`
 /// when even the shortest try reaches the part. `note` is the voice of
 /// the shortening note (`plasma`, `waterjet`).
-pub fn lead(
-    ask: LeadAsk,
-    forbidden: Option<&Region>,
-    tries: u32,
-    notes: &mut Vec<String>,
-    (note, label): (&str, &str),
-) -> Option<(Point2, Vec<Piece>)> {
-    let LeadAsk {
-        s,
-        t,
-        n,
-        len,
-        style,
-        entry,
-    } = ask;
+pub fn lead(ask: LeadAsk, forbidden: Option<&Region>, tries: u32, notes: &mut Vec<String>, (note, label): (&str, &str)) -> Option<(Point2, Vec<Piece>)> {
+    let LeadAsk { s, t, n, len, style, entry } = ask;
     if len <= 0.0 {
         return Some((s, Vec::new()));
     }
@@ -215,15 +187,7 @@ pub fn lead(
     for k in 0..tries.max(1) {
         let (far, piece, samples) = if let Some(d) = style.dir(t, n, entry) {
             let far = Point2::new(s.x + d.x * l, s.y + d.y * l);
-            (
-                far,
-                if entry {
-                    Piece::Line(s)
-                } else {
-                    Piece::Line(far)
-                },
-                Some(vec![s, far]),
-            )
+            (far, if entry { Piece::Line(s) } else { Piece::Line(far) }, Some(vec![s, far]))
         } else {
             let r = 2.0 * l / std::f64::consts::PI;
             let c = Point2::new(s.x + n.x * r, s.y + n.y * r);
@@ -231,15 +195,7 @@ pub fn lead(
             let far = Point2::new(c.x + sign * t.x * r, c.y + sign * t.y * r);
             let ccw = cross(t, n) > 0.0;
             let (a, b) = if entry { (far, s) } else { (s, far) };
-            (
-                far,
-                Piece::Arc {
-                    to: b,
-                    center: c,
-                    ccw,
-                },
-                arc_samples(c, a, b, ccw),
-            )
+            (far, Piece::Arc { to: b, center: c, ccw }, arc_samples(c, a, b, ccw))
         };
         if samples.is_some_and(|run| clear(forbidden, &run)) {
             if k > 0 {
@@ -258,25 +214,12 @@ pub fn lead(
 /// Push one piece at height `z`. With `linearize`, an arc is pushed as
 /// its chords at that tolerance (`Move::chords`), for a control that
 /// reads no G2/G3.
-pub fn push_piece(
-    b: &mut PathBuilder,
-    q: Piece,
-    z: f64,
-    feed: Option<f64>,
-    linearize: Option<f64>,
-) {
+pub fn push_piece(b: &mut PathBuilder, q: Piece, z: f64, feed: Option<f64>, linearize: Option<f64>) {
     match (q, linearize) {
         (Piece::Line(to), _) => b.push(MoveKind::Feed, Point3::new(to.x, to.y, z), feed),
-        (Piece::Arc { to, center, ccw }, None) => b.push_arc(
-            MoveKind::Feed,
-            Point3::new(to.x, to.y, z),
-            feed,
-            center,
-            ccw,
-        ),
+        (Piece::Arc { to, center, ccw }, None) => b.push_arc(MoveKind::Feed, Point3::new(to.x, to.y, z), feed, center, ccw),
         (Piece::Arc { to, center, ccw }, Some(tol)) => {
-            let m = Move::new(MoveKind::Feed, b.at(), Point3::new(to.x, to.y, z), feed)
-                .with_arc(center, ccw);
+            let m = Move::new(MoveKind::Feed, b.at(), Point3::new(to.x, to.y, z), feed).with_arc(center, ccw);
             for (_, q) in m.chords(tol) {
                 b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), feed);
             }

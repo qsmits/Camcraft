@@ -40,11 +40,7 @@ impl<'de> Deserialize<'de> for ChainIdDto {
         let s = String::deserialize(d)?;
         crate::geometry::sketch_chains::parse_chain_id_hex(&s)
             .map(ChainIdDto)
-            .ok_or_else(|| {
-                serde::de::Error::custom(format!(
-                    "invalid sketch chain id '{s}' - expected 32 lowercase hex digits"
-                ))
-            })
+            .ok_or_else(|| serde::de::Error::custom(format!("invalid sketch chain id '{s}' - expected 32 lowercase hex digits")))
     }
 }
 
@@ -52,26 +48,14 @@ impl<'de> Deserialize<'de> for ChainIdDto {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum FeatureSelDto {
-    Face {
-        id: u64,
-    },
-    Chain {
-        id: u64,
-    },
-    Patch {
-        id: u64,
-    },
+    Face { id: u64 },
+    Chain { id: u64 },
+    Patch { id: u64 },
     /// M13.4: additive - files written before it never carry the tag,
     /// so they load unchanged.
-    Vertex {
-        id: u64,
-    },
+    Vertex { id: u64 },
     /// #1864: canonical 32-digit hex `ChainId` on a DXF sketch entity.
-    SketchChain {
-        id: ChainIdDto,
-    },
+    SketchChain { id: ChainIdDto },
     /// #1864: named layer on a DXF sketch entity.
-    SketchLayer {
-        layer: String,
-    },
+    SketchLayer { layer: String },
 }

@@ -35,11 +35,7 @@ fn the_strictest_proof_of_a_place_counts_in_each_order() {
         for order in orders(&sources) {
             // A place on each side is not mixed in.
             let near = order.iter().map(|p| ([0.0, -20.0, 0.0], *p));
-            let places = [([0.0, -40.0, 0.0], Uncut)]
-                .into_iter()
-                .chain(near)
-                .chain([([0.0, 20.0, 0.0], Uncut)])
-                .collect();
+            let places = [([0.0, -40.0, 0.0], Uncut)].into_iter().chain(near).chain([([0.0, 20.0, 0.0], Uncut)]).collect();
             let got: Vec<Proof> = one_each(places).into_iter().map(|(_, p)| p).collect();
             assert_eq!(got, [Uncut, want, Uncut], "{order:?}");
         }

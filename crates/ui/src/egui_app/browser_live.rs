@@ -65,20 +65,13 @@ pub(super) struct RowActions {
 
 impl RowActions {
     pub(super) fn new(rows: &[Row], keys: &[String]) -> Self {
-        let pairs = |has: &dyn Fn(&Row) -> bool,
-                     prefix: &str,
-                     text: &dyn Fn(&str) -> String|
-         -> Vec<Option<(String, String)>> {
+        let pairs = |has: &dyn Fn(&Row) -> bool, prefix: &str, text: &dyn Fn(&str) -> String| -> Vec<Option<(String, String)>> {
             rows.iter()
                 .zip(keys)
                 .map(|(row, key)| has(row).then(|| (format!("{prefix}{key}"), text(&row.label))))
                 .collect()
         };
-        let refused = |row: &Row| {
-            row.state
-                .as_ref()
-                .is_some_and(|st| st.tone == Tone::Refused)
-        };
+        let refused = |row: &Row| row.state.as_ref().is_some_and(|st| st.tone == Tone::Refused);
         let live = |row: &Row| {
             #[cfg(test)]
             if row.live.is_some() {
@@ -86,37 +79,18 @@ impl RowActions {
             }
             row.live.is_some()
         };
-        Self {
-            show: pairs(&refused, SHOW_ISSUES, &show_issues_label),
-            cancel: pairs(&live, CANCEL_GEN, &cancel_label),
-        }
+        Self { show: pairs(&refused, SHOW_ISSUES, &show_issues_label), cancel: pairs(&live, CANCEL_GEN, &cancel_label) }
     }
 
     /// Each row's trailing actions: a refused row's "Show in Issues", then
     /// the Cancel of a row in work.
     pub(super) fn of<'a>(&'a self, rows: &[Row]) -> Vec<Vec<TreeAction<'a>>> {
-        let action = |icon, hover_only, (target, label): &'a (String, String)| TreeAction {
-            icon,
-            hover_only,
-            label,
-            reason: None,
-            target,
-        };
+        let action = |icon, hover_only, (target, label): &'a (String, String)| TreeAction { icon, hover_only, label, reason: None, target };
         (0..rows.len())
             .map(|ix| {
                 let mut acts = Vec::new();
-                acts.extend(
-                    self.show
-                        .get(ix)
-                        .and_then(Option::as_ref)
-                        .map(|p| action("row_warning", false, p)),
-                );
-                acts.extend(
-                    self.cancel
-                        .get(ix)
-                        .and_then(Option::as_ref)
-                        .map(|p| action("close", true, p)),
-                );
+                acts.extend(self.show.get(ix).and_then(Option::as_ref).map(|p| action("row_warning", false, p)));
+                acts.extend(self.cancel.get(ix).and_then(Option::as_ref).map(|p| action("close", true, p)));
                 acts
             })
             .collect()

@@ -10,10 +10,9 @@
 use flecs_ecs::prelude::World;
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, History, ImportModel, LoadMachine, SetSetupWcsFromPivot,
-    SetStock,
+    AddTool, CreateOperation, CreateSetup, History, ImportModel, LoadMachine, SetSetupWcsFromPivot, SetStock,
 };
-use camcraft_app::geometry::{IDENTITY_Q, Mesh, Point3, Triangle, feature, quat_from_axis_angle};
+use camcraft_app::geometry::{feature, quat_from_axis_angle, Mesh, Point3, Triangle, IDENTITY_Q};
 use camcraft_app::model;
 use camcraft_app::operation::{FeatureSel, GeoSel, Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
@@ -50,11 +49,7 @@ fn at(axis: usize, s: f64, th: f64, r: f64) -> Point3 {
     let (a, b) = (r * th.cos(), r * th.sin());
     // The standing frame (a, b, s); laid on X it is the cyclic turn
     // (s, a, b), which keeps the facets' winding outward.
-    if axis == 0 {
-        Point3::new(s, a, b)
-    } else {
-        Point3::new(a, b, s)
-    }
+    if axis == 0 { Point3::new(s, a, b) } else { Point3::new(a, b, s) }
 }
 
 /// The twisted hexagonal bar's facets, wound outward: each flat is
@@ -65,21 +60,10 @@ pub fn bar(axis: usize, phi: fn(f64) -> f64) -> Vec<Triangle> {
     let n = (2.0 * HALF_L / STEP).round() as usize;
     let s_of = |i: usize| -HALF_L + 2.0 * HALF_L * i as f64 / n as f64;
     let p = |i: usize, j: usize| {
-        let (k, u, s) = (
-            (j / STRIPS) % 6,
-            (j % STRIPS) as f64 / STRIPS as f64,
-            s_of(i),
-        );
+        let (k, u, s) = ((j / STRIPS) % 6, (j % STRIPS) as f64 / STRIPS as f64, s_of(i));
         let th = phi(s) + TAU * k as f64 / 6.0;
-        let (a, b) = (
-            at(axis, s, th, CORNER_R),
-            at(axis, s, th + TAU / 6.0, CORNER_R),
-        );
-        Point3::new(
-            a.x + (b.x - a.x) * u,
-            a.y + (b.y - a.y) * u,
-            a.z + (b.z - a.z) * u,
-        )
+        let (a, b) = (at(axis, s, th, CORNER_R), at(axis, s, th + TAU / 6.0, CORNER_R));
+        Point3::new(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u)
     };
     let around = 6 * STRIPS;
     let mut f = Vec::new();
@@ -100,11 +84,7 @@ pub fn bar(axis: usize, phi: fn(f64) -> f64) -> Vec<Triangle> {
 
 /// The azimuth of `q` about the bar's axis and its station.
 fn station_azimuth(axis: usize, q: [f64; 3]) -> (f64, f64) {
-    if axis == 0 {
-        (q[0], q[2].atan2(q[1]))
-    } else {
-        (q[2], q[1].atan2(q[0]))
-    }
+    if axis == 0 { (q[0], q[2].atan2(q[1])) } else { (q[2], q[1].atan2(q[0])) }
 }
 
 /// The picks of the bar's corner `k` (0..6): every feature chain whose
@@ -117,11 +97,7 @@ pub fn corner_picks(world: &World, axis: usize, phi: fn(f64) -> f64, k: usize) -
     let on = |q: &[f64; 3]| {
         let (s, az) = station_azimuth(axis, *q);
         let d = (az - phi(s) - want).rem_euclid(TAU);
-        let r = if axis == 0 {
-            q[1].hypot(q[2])
-        } else {
-            q[0].hypot(q[1])
-        };
+        let r = if axis == 0 { q[1].hypot(q[2]) } else { q[0].hypot(q[1]) };
         (d.min(TAU - d) < 1e-6) && (r - CORNER_R).abs() < 1e-6
     };
     let picks: Vec<GeoSel> = feature::chains(&f)
@@ -130,10 +106,7 @@ pub fn corner_picks(world: &World, axis: usize, phi: fn(f64) -> f64, k: usize) -
             let pts = feature::chain_points(&f, c);
             pts.len() >= 2 && pts.iter().all(on)
         })
-        .map(|c| GeoSel {
-            entity: "bar".into(),
-            feature: FeatureSel::Chain(c.id),
-        })
+        .map(|c| GeoSel { entity: "bar".into(), feature: FeatureSel::Chain(c.id) })
         .collect();
     assert!(!picks.is_empty(), "corner {k} must stand as feature chains");
     picks
@@ -166,81 +139,38 @@ pub fn guided(lead_deg: f64, window: Option<[f64; 2]>) -> OpParams {
 /// A world with the BN-0600 ball, a d12.4 round stock over the bar,
 /// the bar itself (`phi` about `axis`) and the op "OP" over corner 0's
 /// picks; `load` mounts the machine. Nothing is generated.
-pub fn world(
-    axis: usize,
-    phi: fn(f64) -> f64,
-    params: OpParams,
-    load: impl FnOnce(&World, &mut History),
-) -> World {
+pub fn world(axis: usize, phi: fn(f64) -> f64, params: OpParams, load: impl FnOnce(&World, &mut History)) -> World {
     world_with("BN-0600", axis, phi, params, load)
 }
 
 /// [`world`] with the catalog ball `ball` in place of the BN-0600.
-pub fn world_with(
-    ball: &str,
-    axis: usize,
-    phi: fn(f64) -> f64,
-    params: OpParams,
-    load: impl FnOnce(&World, &mut History),
-) -> World {
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == ball)
-        .map(|(_, t)| t)
-        .expect("catalog ball");
+pub fn world_with(ball: &str, axis: usize, phi: fn(f64) -> f64, params: OpParams, load: impl FnOnce(&World, &mut History)) -> World {
+    let tool = catalog().into_iter().find(|(n, _)| *n == ball).map(|(_, t)| t).expect("catalog ball");
     world_with_tool(ball, tool, axis, phi, params, load)
 }
 
 /// [`world_with`] with the tool `tool` under the name `ball`.
-pub fn world_with_tool(
-    ball: &str,
-    tool: camcraft_app::tools::Tool,
-    axis: usize,
-    phi: fn(f64) -> f64,
-    params: OpParams,
-    load: impl FnOnce(&World, &mut History),
-) -> World {
+pub fn world_with_tool(ball: &str, tool: camcraft_app::tools::Tool, axis: usize, phi: fn(f64) -> f64, params: OpParams, load: impl FnOnce(&World, &mut History)) -> World {
     let world = camcraft_app::world::new_world();
     let mut h = History::default();
     h.execute(&world, AddTool::new(&world, ball, tool).expect("tool"));
     load(&world, &mut h);
     let loc = if axis == 0 {
-        Location {
-            pos: Point3::new(-HALF_L, 0.0, 0.0),
-            rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2),
-        }
+        Location { pos: Point3::new(-HALF_L, 0.0, 0.0), rot: quat_from_axis_angle(1, std::f64::consts::FRAC_PI_2) }
     } else {
-        Location {
-            pos: Point3::new(0.0, 0.0, -HALF_L),
-            rot: IDENTITY_Q,
-        }
+        Location { pos: Point3::new(0.0, 0.0, -HALF_L), rot: IDENTITY_Q }
     };
-    let stock = SetStock::new(
-        &world,
-        StockShape::Cylinder {
-            diameter: 12.4,
-            height: 2.0 * HALF_L,
-        },
-        loc,
-    );
+    let stock = SetStock::new(&world, StockShape::Cylinder { diameter: 12.4, height: 2.0 * HALF_L }, loc);
     h.execute(&world, stock.expect("stock"));
-    h.execute(
-        &world,
-        ImportModel::from_mesh("bar", Mesh::from_facets(bar(axis, phi))),
-    );
+    h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(bar(axis, phi))));
     let src = SrcRef::Selection(corner_picks(&world, axis, phi, 0));
-    h.execute(
-        &world,
-        CreateOperation::new(&world, "OP", ball, src, params).expect("create"),
-    );
+    h.execute(&world, CreateOperation::new(&world, "OP", ball, src, params).expect("create"));
     world
 }
 
 /// [`world`] on a registry machine.
 pub fn world_on(axis: usize, phi: fn(f64) -> f64, params: OpParams, machine: &str) -> World {
-    world(axis, phi, params, |w, h| {
-        h.execute(w, LoadMachine::builtin(w, machine).expect("machine"))
-    })
+    world(axis, phi, params, |w, h| h.execute(w, LoadMachine::builtin(w, machine).expect("machine")))
 }
 
 /// States where the WCS origin stands from the rotary pivot (#5455)
@@ -253,8 +183,5 @@ pub fn state_pivot(world: &World) {
     let mut h = History::default();
     h.execute(world, CreateSetup::new(world, None, None).expect("setup"));
     let (_, wcs) = camcraft_app::posting::wcs_context(world, Some("Setup1"));
-    h.execute(
-        world,
-        SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0, wcs[1], wcs[2]])).expect("pivot"),
-    );
+    h.execute(world, SetSetupWcsFromPivot::new(world, "Setup1", Some([0.0, wcs[1], wcs[2]])).expect("pivot"));
 }

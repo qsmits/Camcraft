@@ -3,9 +3,7 @@
 
 use std::path::{Component, Path};
 
-use camcraft_gcode::{
-    Dialect, GcodeError, MAX_ABS_MM, ParseOptions, ReferencePositions, WorkOffset,
-};
+use camcraft_gcode::{Dialect, GcodeError, MAX_ABS_MM, ParseOptions, ReferencePositions, WorkOffset};
 use camcraft_post::data_dir::{RegularFileReadError, read_bounded_regular_file};
 use serde_json::{Map, Value, json};
 
@@ -90,9 +88,8 @@ fn opt_position(args: &Map<String, Value>, key: &str) -> Result<Option<Point3>, 
 }
 
 fn initial_position(args: &Map<String, Value>) -> Result<Point3, String> {
-    opt_position(args, "initial_position_mm")?.ok_or_else(|| {
-        "initial_position_mm is required: give the actual initial tool position".into()
-    })
+    opt_position(args, "initial_position_mm")?
+        .ok_or_else(|| "initial_position_mm is required: give the actual initial tool position".into())
 }
 
 /// Machine positions that `G53`, `G28`, `G30` and frame changes need (#7190).
@@ -104,10 +101,7 @@ fn initial_position(args: &Map<String, Value>) -> Result<Point3, String> {
 /// (`g53_origin`): a shared default would give each other offset the same
 /// zero, so a program that changes offset would move by nothing and could
 /// hide a collision. Each other offset stays unknown and is refused by name.
-fn references(
-    args: &Map<String, Value>,
-    wcs: Option<WorkOffset>,
-) -> Result<ReferencePositions, String> {
+fn references(args: &Map<String, Value>, wcs: Option<WorkOffset>) -> Result<ReferencePositions, String> {
     let mut refs = ReferencePositions {
         g28: opt_position(args, G28_PARAM)?,
         g30: opt_position(args, G30_PARAM)?,
@@ -115,9 +109,7 @@ fn references(
     };
     if let Some(origin) = opt_position(args, ORIGIN_PARAM)? {
         let wcs = wcs.ok_or_else(|| {
-            format!(
-                "{ORIGIN_PARAM} cannot be placed: the setup posts at a work offset outside G54..G59"
-            )
+            format!("{ORIGIN_PARAM} cannot be placed: the setup posts at a work offset outside G54..G59")
         })?;
         refs.wcs_origins[wcs.index()] = Some(origin);
     }
@@ -126,9 +118,7 @@ fn references(
 
 /// The setup's work offset (`G54`..`G59`), or `None` for an offset outside them.
 fn setup_offset(env: &Env, setup: Option<&str>) -> Option<WorkOffset> {
-    WorkOffset::ALL
-        .get(crate::setup::wcs_slot(env.session.world(), setup))
-        .copied()
+    WorkOffset::ALL.get(crate::setup::wcs_slot(env.session.world(), setup)).copied()
 }
 
 /// The work offsets (`G54`..`G59`) that a refusal's code names.
@@ -151,10 +141,7 @@ fn parse_refusal(err: &GcodeError, wcs: Option<WorkOffset>) -> String {
         "G30" => (G30_PARAM, "the machine position of the G30 reference"),
         _ => {
             if let Some(other) = offsets_named(code).find(|o| Some(*o) != wcs) {
-                let ours = wcs.map_or_else(
-                    || "an offset outside G54..G59".to_owned(),
-                    |w| format!("G{}", w.g_code()),
-                );
+                let ours = wcs.map_or_else(|| "an offset outside G54..G59".to_owned(), |w| format!("G{}", w.g_code()));
                 return format!(
                     "{refused}; the machine zero of G{} is unknown: {ORIGIN_PARAM} gives only the zero of the setup's work offset ({ours}); \
                      state the zero of G{} in the program (G10 L2 P{}) or simulate under the setup that posts at it",
@@ -163,10 +150,7 @@ fn parse_refusal(err: &GcodeError, wcs: Option<WorkOffset>) -> String {
                     other.number()
                 );
             }
-            (
-                ORIGIN_PARAM,
-                "the machine position of the zero of the setup's work offset",
-            )
+            (ORIGIN_PARAM, "the machine position of the zero of the setup's work offset")
         }
     };
     format!("{refused}; give {param}: {what}, as set on the control")

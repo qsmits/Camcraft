@@ -38,17 +38,10 @@ fn a_body_of_revolution_spaces_its_passes_uniformly() {
     // Every neighbouring pair stands the same turn apart: 2 pi / n,
     // read at three stations (within the chord tolerance at R 10).
     for v in [2.0, 20.0, 38.0] {
-        let th: Vec<f64> = rs
-            .iter()
-            .map(|r| theta_at(r, v).expect("every pass reads the station"))
-            .collect();
+        let th: Vec<f64> = rs.iter().map(|r| theta_at(r, v).expect("every pass reads the station")).collect();
         for k in 0..n {
             let d = (th[(k + 1) % n] - th[k]).rem_euclid(TAU);
-            assert!(
-                (d - TAU / n as f64).abs() * 10.0 < 0.02,
-                "gap {k} at station {v}: {d} vs {}",
-                TAU / n as f64
-            );
+            assert!((d - TAU / n as f64).abs() * 10.0 < 0.02, "gap {k} at station {v}: {d} vs {}", TAU / n as f64);
         }
     }
     // Read on the interior stations: at a pass's end the nearest point
@@ -63,8 +56,7 @@ fn a_lobed_rotor_is_proved_and_holds_the_stepover_on_its_flanks() {
     let step = 1.5;
     // The matched guide rides a lobe tip, off the model.
     let guide = curve(13.0, |v| TAU * v / LEAD, 0.0, 30.0, 120);
-    let path =
-        plan(&[guide], &facets, &params(&tool, Some(step))).expect("the rotor plans and is proved");
+    let path = plan(&[guide], &facets, &params(&tool, Some(step))).expect("the rotor plans and is proved");
     no_gouge(&path, &facets, 1.5);
     no_swept_gouge(&path, &facets, 1.5);
     assert!(says(&path, "unevenly"), "{:?}", path.notes);
@@ -80,10 +72,7 @@ fn a_lobed_rotor_is_proved_and_holds_the_stepover_on_its_flanks() {
     // would spread on the flanks: there the kernel's offsets are
     // tighter than it, yet the passes stand nearly a stepover apart.
     let developed = step / 12.5;
-    let th: Vec<f64> = rs
-        .iter()
-        .map(|r| theta_at(r, 15.0).expect("station 15"))
-        .collect();
+    let th: Vec<f64> = rs.iter().map(|r| theta_at(r, 15.0).expect("station 15")).collect();
     let mut flank = false;
     for k in 0..n {
         let d = (th[(k + 1) % n] - th[k]).rem_euclid(TAU);
@@ -93,10 +82,7 @@ fn a_lobed_rotor_is_proved_and_holds_the_stepover_on_its_flanks() {
             flank = true;
         }
     }
-    assert!(
-        flank,
-        "no flank closed the offsets below the developed step"
-    );
+    assert!(flank, "no flank closed the offsets below the developed step");
 }
 
 #[test]
@@ -112,36 +98,18 @@ fn a_lateral_shift_is_carried_as_rotary_flow_carries_it_and_zero_is_bit_for_bit(
     p.lateral_shift = d;
     let path = plan(std::slice::from_ref(&guide), &facets, &p).expect("the shifted program plans");
     no_swept_gouge(&path, &facets, 2.0);
-    assert!(
-        says(
-            &path,
-            "Rotary Guided: the ball stands 1.500 mm beside the axis"
-        ),
-        "{:?}",
-        path.notes
-    );
+    assert!(says(&path, "Rotary Guided: the ball stands 1.500 mm beside the axis"), "{:?}", path.notes);
     let mut cuts = 0;
     for m in path.moves.iter().filter(|m| m.kind == MoveKind::Feed) {
-        let (Some(c), Some(a)) = (center_of(m, 2.0), m.axis) else {
-            continue;
-        };
+        let (Some(c), Some(a)) = (center_of(m, 2.0), m.axis) else { continue };
         if cyl(c).1 > 14.5 {
             continue; // a retract toward the link cylinder
         }
-        assert!(
-            a[2].abs() < 1e-9,
-            "the pose leans off the radial plane: {a:?}"
-        );
+        assert!(a[2].abs() < 1e-9, "the pose leans off the radial plane: {a:?}");
         let lateral = c.x * -a[1] + c.y * a[0];
-        assert!(
-            (lateral - d).abs() < 1e-6,
-            "the centre stands {lateral} beside the axis, not {d}"
-        );
+        assert!((lateral - d).abs() < 1e-6, "the centre stands {lateral} beside the axis, not {d}");
         let gap = seg_dist(c, c, &facets);
-        assert!(
-            (2.0 - 1e-6..=2.0 + 0.02).contains(&gap),
-            "the ball stands {gap} off the part at {c:?}"
-        );
+        assert!((2.0 - 1e-6..=2.0 + 0.02).contains(&gap), "the ball stands {gap} off the part at {c:?}");
         cuts += 1;
     }
     assert!(cuts > 100, "the pin judged only {cuts} cut stations");
@@ -152,10 +120,7 @@ fn a_lateral_shift_is_carried_as_rotary_flow_carries_it_and_zero_is_bit_for_bit(
     let b = plan(std::slice::from_ref(&guide), &facets, &q).expect("plans");
     assert_eq!(a.moves.len(), b.moves.len());
     for (x, y) in a.moves.iter().zip(&b.moves) {
-        assert_eq!(
-            [x.to.x, x.to.y, x.to.z].map(f64::to_bits),
-            [y.to.x, y.to.y, y.to.z].map(f64::to_bits)
-        );
+        assert_eq!([x.to.x, x.to.y, x.to.z].map(f64::to_bits), [y.to.x, y.to.y, y.to.z].map(f64::to_bits));
     }
     assert_eq!(a.notes, b.notes);
 }
@@ -219,21 +184,13 @@ fn a_groove_between_two_passes_is_visited_not_stepped_over() {
     let facets = grooved(3.0, 1.0, 3.0);
     let tool = ball(4.0);
     let step = 3.0;
-    let across: Vec<Point3> = (-30..=30)
-        .map(|k| dropped(&facets, 0.01 * k as f64, 15.0, 2.0))
-        .collect();
+    let across: Vec<Point3> = (-30..=30).map(|k| dropped(&facets, 0.01 * k as f64, 15.0, 2.0)).collect();
     let guide = vec![gp(12.0, -0.1, 2.0), gp(12.0, -0.1, 28.0)];
     let path = plan(&[guide], &facets, &params(&tool, Some(step))).expect("the grooved bar plans");
     no_swept_gouge(&path, &facets, 2.0);
     let rs = runs(&path, 2.0);
     for &c in &across {
-        let d = rs
-            .iter()
-            .map(|r| nearest(c, r))
-            .fold(f64::INFINITY, f64::min);
-        assert!(
-            d <= step + 0.02,
-            "the centre {c:?} stands {d} from every pass"
-        );
+        let d = rs.iter().map(|r| nearest(c, r)).fold(f64::INFINITY, f64::min);
+        assert!(d <= step + 0.02, "the centre {c:?} stands {d} from every pass");
     }
 }

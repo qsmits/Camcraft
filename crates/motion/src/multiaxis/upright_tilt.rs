@@ -42,21 +42,21 @@
 
 use std::ops::Range;
 
-use crate::cl::{MoveKind, Toolpath, is_vertical};
+use crate::cl::{is_vertical, MoveKind, Toolpath};
 use crate::geometry::{Point3, Triangle};
-use crate::machining2d::{ARC_FIT_TOL, GenError};
+use crate::machining2d::{GenError, ARC_FIT_TOL};
 
-use super::avoid::{Shank, flute_hits_at, shank_hits_at};
-use super::retip::{UP, along};
-use super::stamp::{ESCAPE_CAP, Station};
+use super::avoid::{flute_hits_at, shank_hits_at, Shank};
+use super::retip::{along, UP};
+use super::stamp::{Station, ESCAPE_CAP};
 use super::stamp_emit::Swing;
 
-#[path = "upright_reach.rs"]
-mod reach;
 #[path = "upright_search.rs"]
 mod search;
+#[path = "upright_reach.rs"]
+mod reach;
 pub use reach::upright_touch;
-use search::{Refusal, ease, fill_gaps, least_on, least_over_spokes, too_fast};
+use search::{ease, fill_gaps, least_on, least_over_spokes, too_fast, Refusal};
 
 /// Longest station spacing along a cut, mm.
 const STEP: f64 = 1.0;
@@ -85,13 +85,9 @@ const TOUCH: f64 = 1e-6;
 /// the project load ask it at the door; [`upright_tilt`] repeats it.
 #[must_use]
 pub fn holder_tilt_refusal(max_tilt_deg: Option<f64>) -> Option<String> {
-    max_tilt_deg
-        .filter(|&a| !(a.is_finite() && a > 0.0 && a <= ESCAPE_CAP))
-        .map(|a| {
-            format!(
-                "the holder tilt leans more than 0 and at most {ESCAPE_CAP:.0} degrees, got {a}"
-            )
-        })
+    max_tilt_deg.filter(|&a| !(a.is_finite() && a > 0.0 && a <= ESCAPE_CAP)).map(|a| {
+        format!("the holder tilt leans more than 0 and at most {ESCAPE_CAP:.0} degrees, got {a}")
+    })
 }
 
 /// Lean the upright ball path `path` (tips, a 3-axis finish's) only
@@ -109,9 +105,7 @@ pub fn upright_tilt(
     inset: f64,
 ) -> Result<Toolpath, GenError> {
     if !path.cycles.is_empty() {
-        return Err(GenError::Invalid(
-            "a holder tilt cannot re-pose drill cycles".into(),
-        ));
+        return Err(GenError::Invalid("a holder tilt cannot re-pose drill cycles".into()));
     }
     if !(r.is_finite() && r > 0.0) {
         return Err(GenError::Invalid(format!(
@@ -121,11 +115,7 @@ pub fn upright_tilt(
     if let Some(why) = holder_tilt_refusal(Some(max_tilt_deg)) {
         return Err(GenError::Invalid(why));
     }
-    let inset = if inset.is_finite() {
-        inset.max(0.0)
-    } else {
-        0.0
-    };
+    let inset = if inset.is_finite() { inset.max(0.0) } else { 0.0 };
     let boxes = boxes_of(facets);
     let fat = judged(shank, r, inset);
     let clear = |c: Point3, a: [f64; 3]| {
@@ -163,8 +153,7 @@ pub fn upright_tilt(
     let (mut held, mut leaned, mut leans) = (UP, false, 0usize);
     let mut widest = 0.0f64;
     for (k, s) in st.iter().enumerate() {
-        let lean =
-            (s.kind != MoveKind::Rapid && theta[k] > 0.0).then(|| pose_of(theta[k], bearing[k]));
+        let lean = (s.kind != MoveKind::Rapid && theta[k] > 0.0).then(|| pose_of(theta[k], bearing[k]));
         if lean.is_some_and(|a| !is_vertical(&a)) {
             leaned = true;
             leans += 1;
@@ -186,8 +175,7 @@ pub fn upright_tilt(
     }
     let kinds: Vec<MoveKind> = st.iter().map(|s| s.kind).collect();
     let swing = Swing::AboutBall(&clear);
-    let mut out =
-        super::stamp_emit::emit(path, &st, &poses, &kinds, &vec![None; st.len()], r, &swing)?;
+    let mut out = super::stamp_emit::emit(path, &st, &poses, &kinds, &vec![None; st.len()], r, &swing)?;
     path.copy_notes_to(&mut out);
     out.notes.push(format!(
         "the holder tilt leans the tool up to {widest:.1} deg at {leans} of {} stations so the holder clears the part",
@@ -204,16 +192,8 @@ pub fn upright_tilt(
 /// never falls under half the ball's radius (#5634 review): a tolerance
 /// as wide as a small tool must not erase its shank.
 fn judged(shank: &Shank, r: f64, inset: f64) -> Shank {
-    let shank_r = if shank.shank_r <= r + inset + 1e-9 {
-        (r - inset).max(0.5 * r)
-    } else {
-        shank.shank_r
-    };
-    Shank {
-        shank_r,
-        holder_r: shank.holder_r + CLEAR,
-        ..*shank
-    }
+    let shank_r = if shank.shank_r <= r + inset + 1e-9 { (r - inset).max(0.5 * r) } else { shank.shank_r };
+    Shank { shank_r, holder_r: shank.holder_r + CLEAR, ..*shank }
 }
 
 /// The unit axis leaning `theta` degrees from upright toward `bearing`
@@ -249,20 +229,11 @@ fn stations(path: &Toolpath, r: f64) -> Vec<Station> {
 /// [`stations`] with the longest spacing of a cutting piece given by
 /// `step` (from the piece's tip-to-tip vector), or `None` once more than
 /// `cap` stations would be made.
-fn stations_by(
-    path: &Toolpath,
-    r: f64,
-    step: &dyn Fn([f64; 3]) -> f64,
-    cap: usize,
-) -> Option<Vec<Station>> {
+fn stations_by(path: &Toolpath, r: f64, step: &dyn Fn([f64; 3]) -> f64, cap: usize) -> Option<Vec<Station>> {
     let mut st = Vec::with_capacity(path.moves.len());
     for (i, mv) in path.moves.iter().enumerate() {
         let mut ends: Vec<Point3> = match mv.arc {
-            Some(_) => mv
-                .segments3(ARC_FIT_TOL)
-                .into_iter()
-                .map(|(_, e)| e)
-                .collect(),
+            Some(_) => mv.segments3(ARC_FIT_TOL).into_iter().map(|(_, e)| e).collect(),
             None => Vec::new(),
         };
         if ends.is_empty() {
@@ -284,19 +255,9 @@ fn stations_by(
                 return None;
             }
             for k in 1..=n {
-                let q = if k == n {
-                    e
-                } else {
-                    along(tip, d, k as f64 / n as f64)
-                };
+                let q = if k == n { e } else { along(tip, d, k as f64 / n as f64) };
                 let to = along(q, UP, r);
-                st.push(Station {
-                    kind: mv.kind,
-                    feed: mv.feed,
-                    from,
-                    to,
-                    mv: i,
-                });
+                st.push(Station { kind: mv.kind, feed: mv.feed, from, to, mv: i });
                 from = to;
             }
             tip = e;
@@ -397,8 +358,7 @@ fn pose_run(
             if theta[k] <= 0.0 || fits(k, pose_of(theta[k], bearing[k])) {
                 continue;
             }
-            theta[k] =
-                least_on(bearing[k], theta[k], cap, &|a| fits(k, a)).ok_or(Refusal::Touch(k))?;
+            theta[k] = least_on(bearing[k], theta[k], cap, &|a| fits(k, a)).ok_or(Refusal::Touch(k))?;
             raised = true;
         }
         if !raised {

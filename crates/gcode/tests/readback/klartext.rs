@@ -6,7 +6,7 @@
 use camcraft_gcode::readback::{RuleId, Status, Unit};
 use camcraft_gcode::{Dialect, KlartextOptions};
 
-use super::{Case, GOLDEN_DRILL_CL, assert_clean, golden_plan, has, mutate, status};
+use super::{assert_clean, golden_plan, has, mutate, status, Case, GOLDEN_DRILL_CL};
 
 const GOLDEN_TAP_CL: &str = include_str!("../../../app/tests/golden/tap_plate.cl");
 
@@ -97,13 +97,8 @@ fn tap_h(def: &str, spindle: &str) -> String {
 
 /// A Klartext case; the caller states no traverse end of the tool axis.
 pub(super) fn klartext(text: &str, plan_cl: &str, name: &str, tool: u32) -> Case {
-    Case::new(
-        text,
-        Dialect::fanuc(),
-        Unit::Millimeters,
-        vec![golden_plan(plan_cl, name, tool)],
-    )
-    .as_klartext(KlartextOptions::default())
+    Case::new(text, Dialect::fanuc(), Unit::Millimeters, vec![golden_plan(plan_cl, name, tool)])
+        .as_klartext(KlartextOptions::default())
 }
 
 pub(super) fn drill() -> Case {
@@ -131,74 +126,32 @@ fn the_same_klartext_text_read_as_rs274_is_refused_not_passed() {
 #[test]
 fn a_klartext_hole_deeper_than_planned_fails_plan_match_at_its_cycle_call() {
     let case = drill();
-    let r = case
-        .with_text(mutate(&case.text, 15, "Q201=-5", "Q201=-6"))
-        .run();
+    let r = case.with_text(mutate(&case.text, 15, "Q201=-5", "Q201=-6")).run();
     assert!(has(&r, RuleId::PlanMatch, 22), "{:#?}", r.findings);
-    assert!(
-        r.findings
-            .iter()
-            .any(|f| f.message.contains("Z-6.000") && f.message.contains("Z-5.000")),
-        "{:#?}",
-        r.findings
-    );
+    assert!(r.findings.iter().any(|f| f.message.contains("Z-6.000") && f.message.contains("Z-5.000")), "{:#?}", r.findings);
 }
 
 #[test]
 fn a_klartext_program_with_the_wrong_tool_fails_plan_match() {
     let case = drill();
-    let r = case
-        .with_text(mutate(&case.text, 6, "TOOL CALL 4", "TOOL CALL 5"))
-        .run();
-    assert_eq!(
-        status(&r, RuleId::PlanMatch),
-        Status::Fail,
-        "{:#?}",
-        r.findings
-    );
-    assert!(
-        r.findings
-            .iter()
-            .any(|f| f.message.contains("T5") && f.message.contains("T4")),
-        "{:#?}",
-        r.findings
-    );
-    assert!(
-        r.findings
-            .iter()
-            .any(|f| f.message.contains("H5") && f.message.contains("H4")),
-        "{:#?}",
-        r.findings
-    );
+    let r = case.with_text(mutate(&case.text, 6, "TOOL CALL 4", "TOOL CALL 5")).run();
+    assert_eq!(status(&r, RuleId::PlanMatch), Status::Fail, "{:#?}", r.findings);
+    assert!(r.findings.iter().any(|f| f.message.contains("T5") && f.message.contains("T4")), "{:#?}", r.findings);
+    assert!(r.findings.iter().any(|f| f.message.contains("H5") && f.message.contains("H4")), "{:#?}", r.findings);
 }
 
 #[test]
 fn a_planned_drill_written_as_a_tapping_cycle_fails_plan_match() {
     let case = drill();
     let mut text = case.text.clone();
-    let drill_def: String = case
-        .text
-        .lines()
-        .skip(12)
-        .take(9)
-        .map(|l| format!("{l}\n"))
-        .collect();
+    let drill_def: String = case.text.lines().skip(12).take(9).map(|l| format!("{l}\n")).collect();
     let tap_def = "11 CYCL DEF 206 TAPPING NEW ~\n  Q200=+0 ~\n  Q201=-5 ~\n  Q206=+60 ~\n  Q211=+0 ~\n  Q203=+0 ~\n  Q204=+0\n";
-    assert!(
-        drill_def.starts_with("11 CYCL DEF 200") && text.matches(&drill_def).count() == 1,
-        "{drill_def}"
-    );
+    assert!(drill_def.starts_with("11 CYCL DEF 200") && text.matches(&drill_def).count() == 1, "{drill_def}");
     text = text.replacen(&drill_def, tap_def, 1);
     let r = case.with_text(text).run();
-    assert_eq!(
-        status(&r, RuleId::PlanMatch),
-        Status::Fail,
-        "{:#?}",
-        r.findings
-    );
+    assert_eq!(status(&r, RuleId::PlanMatch), Status::Fail, "{:#?}", r.findings);
     assert!(
-        r.findings.iter().any(|f| f.message.contains("CYCL DEF 206")
-            && f.message.contains("CYCL DEF 200 or CYCL DEF 203")),
+        r.findings.iter().any(|f| f.message.contains("CYCL DEF 206") && f.message.contains("CYCL DEF 200 or CYCL DEF 203")),
         "{:#?}",
         r.findings
     );
@@ -213,37 +166,20 @@ fn a_klartext_tap_reads_back_with_206_and_with_207() {
 #[test]
 fn cycle_206_with_the_spindle_reversed_is_a_left_hand_tap_and_fails_plan_match() {
     let r = tap(TAP_206, "M4").run();
-    assert_eq!(
-        status(&r, RuleId::PlanMatch),
-        Status::Fail,
-        "{:#?}",
-        r.findings
-    );
-    assert!(
-        r.findings
-            .iter()
-            .any(|f| f.message.contains("left-hand") && f.message.contains("CYCL DEF 206")),
-        "{:#?}",
-        r.findings
-    );
+    assert_eq!(status(&r, RuleId::PlanMatch), Status::Fail, "{:#?}", r.findings);
+    assert!(r.findings.iter().any(|f| f.message.contains("left-hand") && f.message.contains("CYCL DEF 206")), "{:#?}", r.findings);
 }
 
 #[test]
 fn cycle_207_turns_the_spindle_itself_so_m4_is_no_finding() {
     let r = tap(TAP_207, "M4").run();
-    assert!(
-        r.findings.iter().all(|f| !f.message.contains("left-hand")),
-        "{:#?}",
-        r.findings
-    );
+    assert!(r.findings.iter().all(|f| !f.message.contains("left-hand")), "{:#?}", r.findings);
 }
 
 #[test]
 fn an_fn_block_the_reader_does_not_read_makes_the_program_not_judged() {
     let case = drill();
-    let text = case
-        .text
-        .replacen("6 M3\n", "6 M3\nFN 1: Q1 = +1 + +2\n", 1);
+    let text = case.text.replacen("6 M3\n", "6 M3\nFN 1: Q1 = +1 + +2\n", 1);
     let r = case.with_text(text).run();
     assert!(r.unjudged().is_some() && r.findings.is_empty(), "{r:#?}");
     match status(&r, RuleId::Readable) {
@@ -258,32 +194,19 @@ fn a_formula_q_parameter_makes_the_program_not_judged() {
     let text = case.text.replacen("6 M3\n", "6 M3\nQ1 = Q2 + 1\n", 1);
     let r = case.with_text(text).run();
     assert!(r.unjudged().is_some(), "{r:#?}");
-    assert!(
-        matches!(status(&r, RuleId::Readable), Status::NotChecked(_)),
-        "{r:#?}"
-    );
+    assert!(matches!(status(&r, RuleId::Readable), Status::NotChecked(_)), "{r:#?}");
 }
 
 #[test]
 fn a_malformed_klartext_block_fails_readable_on_its_line() {
     let case = drill();
-    let r = case
-        .with_text(mutate(
-            &case.text,
-            10,
-            "L X+10 Y+10 R0 FMAX",
-            "L X+10 Y+10 R0 FMAX DR+",
-        ))
-        .run();
+    let r = case.with_text(mutate(&case.text, 10, "L X+10 Y+10 R0 FMAX", "L X+10 Y+10 R0 FMAX DR+")).run();
     assert!(!r.passed(), "{r:#?}");
 }
 
 #[test]
 fn the_caller_traverse_end_is_used_when_stated() {
-    let case = drill().as_klartext(KlartextOptions {
-        tool_axis_max_z: Some(200.0),
-        ..KlartextOptions::default()
-    });
+    let case = drill().as_klartext(KlartextOptions { tool_axis_max_z: Some(200.0), ..KlartextOptions::default() });
     assert_clean(&case.run());
 }
 
@@ -291,18 +214,14 @@ fn the_caller_traverse_end_is_used_when_stated() {
 /// definitions written as Klartext cycle `cycle` on one line each.
 pub(super) fn drill_as(kind: &str, cycle: u16) -> Case {
     let def = |d: u32| match cycle {
-        200 => format!(
-            "CYCL DEF 200 DRILLING Q200=+0 Q201=-{d} Q206=+60 Q202=+{d} Q210=+0 Q203=+0 Q204=+0 Q211=+0"
-        ),
+        200 => format!("CYCL DEF 200 DRILLING Q200=+0 Q201=-{d} Q206=+60 Q202=+{d} Q210=+0 Q203=+0 Q204=+0 Q211=+0"),
         203 => format!(
             "CYCL DEF 203 UNIVERSAL DRILLING Q200=+0 Q201=-{d} Q206=+60 Q202=+{d} Q210=+0 Q203=+0 Q204=+0 Q212=+0 Q213=+0 Q205=+0 Q211=+0 Q208=+99999 Q256=+0.2"
         ),
         205 => format!(
             "CYCL DEF 205 UNIVERSAL PECKING Q200=+0 Q201=-{d} Q206=+60 Q202=+{d} Q203=+0 Q204=+0 Q212=+0 Q205=+0 Q258=+0.2 Q259=+0.2 Q257=+0 Q256=+0.2 Q211=+0 Q379=+0 Q253=+750 Q208=+99999"
         ),
-        206 => {
-            format!("CYCL DEF 206 TAPPING NEW Q200=+0 Q201=-{d} Q206=+60 Q211=+0 Q203=+0 Q204=+0")
-        }
+        206 => format!("CYCL DEF 206 TAPPING NEW Q200=+0 Q201=-{d} Q206=+60 Q211=+0 Q203=+0 Q204=+0"),
         _ => format!("CYCL DEF 207 RIGID TAPPING NEW Q200=+0 Q201=-{d} Q239=+0.04 Q203=+0 Q204=+0"),
     };
     let lines: Vec<&str> = DRILL_H.lines().collect();
@@ -316,69 +235,41 @@ pub(super) fn drill_as(kind: &str, cycle: u16) -> Case {
         }
     }
     let cl = GOLDEN_DRILL_CL.replace("CYCLE Drill", &format!("CYCLE {kind}"));
-    assert!(
-        kind == "Drill" || cl != GOLDEN_DRILL_CL,
-        "the plan kind changed"
-    );
+    assert!(kind == "Drill" || cl != GOLDEN_DRILL_CL, "the plan kind changed");
     klartext(&text, &cl, "Drill1", 4)
 }
 
 /// The findings of a case that name a cycle kind mismatch.
 fn kind_findings(case: &Case) -> Vec<String> {
-    case.run()
-        .findings
-        .into_iter()
-        .filter(|f| f.message.contains("the plan's cycle is"))
-        .map(|f| f.message)
-        .collect()
+    case.run().findings.into_iter().filter(|f| f.message.contains("the plan's cycle is")).map(|f| f.message).collect()
 }
 
 #[test]
 fn a_planned_drill_or_spot_reads_as_200_or_203() {
     for kind in ["Drill", "Spot"] {
         for cycle in [200, 203] {
-            assert!(
-                kind_findings(&drill_as(kind, cycle)).is_empty(),
-                "{kind} as {cycle}"
-            );
+            assert!(kind_findings(&drill_as(kind, cycle)).is_empty(), "{kind} as {cycle}");
         }
-        assert!(
-            !kind_findings(&drill_as(kind, 205)).is_empty(),
-            "{kind} as 205"
-        );
+        assert!(!kind_findings(&drill_as(kind, 205)).is_empty(), "{kind} as 205");
     }
 }
 
 #[test]
 fn a_planned_peck_reads_as_203_or_205_and_not_as_200() {
     for cycle in [203, 205] {
-        assert!(
-            kind_findings(&drill_as("Peck", cycle)).is_empty(),
-            "Peck as {cycle}"
-        );
+        assert!(kind_findings(&drill_as("Peck", cycle)).is_empty(), "Peck as {cycle}");
     }
     let f = kind_findings(&drill_as("Peck", 200));
-    assert!(
-        f.iter()
-            .any(|m| m.contains("CYCL DEF 200") && m.contains("CYCL DEF 203 or CYCL DEF 205")),
-        "{f:#?}"
-    );
+    assert!(f.iter().any(|m| m.contains("CYCL DEF 200") && m.contains("CYCL DEF 203 or CYCL DEF 205")), "{f:#?}");
 }
 
 #[test]
 fn a_planned_deep_hole_reads_as_200_203_or_205_and_not_as_a_tap() {
     for cycle in [200, 203, 205] {
-        assert!(
-            kind_findings(&drill_as("Deep", cycle)).is_empty(),
-            "Deep as {cycle}"
-        );
+        assert!(kind_findings(&drill_as("Deep", cycle)).is_empty(), "Deep as {cycle}");
     }
     let f = kind_findings(&drill_as("Deep", 206));
-    assert!(
-        f.iter().any(|m| m.contains("CYCL DEF 206")
-            && m.contains("CYCL DEF 200 or CYCL DEF 203 or CYCL DEF 205")),
-        "{f:#?}"
-    );
+    assert!(f.iter().any(|m| m.contains("CYCL DEF 206") && m.contains("CYCL DEF 200 or CYCL DEF 203 or CYCL DEF 205")), "{f:#?}");
 }
 
 #[test]
@@ -390,22 +281,14 @@ fn a_planned_floating_tap_is_206_only_never_207() {
     };
     assert!(kind_findings(&floating(TAP_206)).is_empty());
     let f = kind_findings(&floating(TAP_207));
-    assert!(
-        f.iter()
-            .any(|m| m.contains("CYCL DEF 207") && m.contains("FloatingTap (CYCL DEF 206)")),
-        "{f:#?}"
-    );
+    assert!(f.iter().any(|m| m.contains("CYCL DEF 207") && m.contains("FloatingTap (CYCL DEF 206)")), "{f:#?}");
 }
 
 #[test]
 fn a_planned_bore_or_ream_has_no_klartext_cycle() {
     for kind in ["Bore", "BackBore", "Ream", "FineBore"] {
         let f = kind_findings(&drill_as(kind, 200));
-        assert!(
-            f.iter()
-                .any(|m| m.contains("CYCL DEF 200") && m.contains("no Klartext cycle")),
-            "{kind}: {f:#?}"
-        );
+        assert!(f.iter().any(|m| m.contains("CYCL DEF 200") && m.contains("no Klartext cycle")), "{kind}: {f:#?}");
     }
 }
 
@@ -422,18 +305,9 @@ fn after_m140_mb_max_z_is_unknown_so_no_rule_judges_the_assumed_height() {
 fn a_cut_after_m140_mb_max_that_states_no_z_does_not_pass() {
     // The feed states X and Y only: the tool is at the unknown traverse end, not on the plan.
     let case = drill();
-    let text = case.text.replacen(
-        "8 L X+10 Y+10 R0 FMAX\n",
-        "8 L X+10 Y+10 R0 FMAX\nL X+12 Y+10 R0 F100\n",
-        1,
-    );
+    let text = case.text.replacen("8 L X+10 Y+10 R0 FMAX\n", "8 L X+10 Y+10 R0 FMAX\nL X+12 Y+10 R0 F100\n", 1);
     assert_ne!(text, case.text);
     let r = case.with_text(text).run();
     assert!(!r.passed() || r.unjudged().is_some(), "{r:#?}");
-    assert_ne!(
-        status(&r, RuleId::PlanMatch),
-        Status::Pass,
-        "{:#?}",
-        r.findings
-    );
+    assert_ne!(status(&r, RuleId::PlanMatch), Status::Pass, "{:#?}", r.findings);
 }

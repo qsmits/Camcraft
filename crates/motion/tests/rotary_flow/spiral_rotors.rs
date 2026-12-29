@@ -28,7 +28,13 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 /// with stations `v0..v1` along X. An open channel by design - the
 /// kernel reads facets as the gouge oracle, never as a wrap.
 fn cylinder_x(origin: Point3, n: usize, r: f64, v0: f64, v1: f64) -> Vec<Triangle> {
-    let pt = |th: f64, x: f64| p(x, origin.y + r * th.cos(), origin.z + r * th.sin());
+    let pt = |th: f64, x: f64| {
+        p(
+            x,
+            origin.y + r * th.cos(),
+            origin.z + r * th.sin(),
+        )
+    };
     let mut t = Vec::with_capacity(2 * n);
     for j in 0..n {
         let (t0, t1) = (TAU * j as f64 / n as f64, TAU * (j + 1) as f64 / n as f64);
@@ -53,7 +59,13 @@ fn ring_x(origin: Point3, n: usize, r: f64, v: f64) -> Vec<Point3> {
 
 /// A cylinder's wall about the Y axis through `origin`.
 fn cylinder_y(origin: Point3, n: usize, r: f64, v0: f64, v1: f64) -> Vec<Triangle> {
-    let pt = |th: f64, y: f64| p(origin.x + r * th.cos(), y, origin.z + r * th.sin());
+    let pt = |th: f64, y: f64| {
+        p(
+            origin.x + r * th.cos(),
+            y,
+            origin.z + r * th.sin(),
+        )
+    };
     let mut t = Vec::with_capacity(2 * n);
     for j in 0..n {
         let (t0, t1) = (TAU * j as f64 / n as f64, TAU * (j + 1) as f64 / n as f64);
@@ -91,17 +103,11 @@ fn cylinder_z(n: usize, r: f64, z0: f64, z1: f64) -> Vec<Triangle> {
 }
 
 fn axis_x(origin: Point3) -> Axis {
-    Axis {
-        origin,
-        dir: p(1.0, 0.0, 0.0),
-    }
+    Axis { origin, dir: p(1.0, 0.0, 0.0) }
 }
 
 fn axis_y(origin: Point3) -> Axis {
-    Axis {
-        origin,
-        dir: p(0.0, 1.0, 0.0),
-    }
+    Axis { origin, dir: p(0.0, 1.0, 0.0) }
 }
 
 /// The retraction-count minimum of a one-band spiral: one plunge in,
@@ -112,11 +118,7 @@ fn retraction_counts(path: &Toolpath) -> (usize, usize) {
         .iter()
         .filter(|m| m.kind == MoveKind::Plunge)
         .count();
-    let rapids = path
-        .moves
-        .iter()
-        .filter(|m| m.kind == MoveKind::Rapid)
-        .count();
+    let rapids = path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).count();
     (plunges, rapids)
 }
 
@@ -145,11 +147,7 @@ fn feeds_ride_radius(path: &Toolpath, ax: &Axis, r: f64, exit_r: f64) {
     let Some((&(at, exit), cuts)) = feeds.split_last() else {
         panic!("the wind posted no feed chord: {:?}", path.notes);
     };
-    assert!(
-        !cuts.is_empty(),
-        "the wind posted no cutting chord: {:?}",
-        path.notes
-    );
+    assert!(!cuts.is_empty(), "the wind posted no cutting chord: {:?}", path.notes);
     for (_, m) in cuts {
         for q in [m.from, m.to] {
             let w = cyl(ax, q).1;
@@ -167,9 +165,7 @@ fn feeds_ride_radius(path: &Toolpath, ax: &Axis, r: f64, exit_r: f64) {
         path.notes
     );
     assert!(
-        path.moves[at + 1..]
-            .iter()
-            .all(|m| m.kind == MoveKind::Rapid),
+        path.moves[at + 1..].iter().all(|m| m.kind == MoveKind::Rapid),
         "the exit feed is not the last move before the rapid out: {:?}",
         path.notes
     );
@@ -203,22 +199,12 @@ fn the_y_axis_rotor_s_wind_rides_chords_about_its_own_center() {
     let mut q = params(&tool, Some(2.0));
     q.clearance = 20.0;
     q.link_style = RotaryLinkStyle::Spiral;
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &axis_y(origin),
-        &q,
-        &AxisControl::default(),
-    )
-    .expect("the Y-axis rotor's full band spirals");
+    let path = rotary_flow(&chains, &facets, &axis_y(origin), &q, &AxisControl::default())
+        .expect("the Y-axis rotor's full band spirals");
     no_gouge(&path, &facets, 3.0);
     no_swept_gouge(&path, &facets, 3.0);
     let (plunges, rapids) = retraction_counts(&path);
-    assert_eq!(
-        plunges, 1,
-        "the spiral re-entered the band: {:?}",
-        path.notes
-    );
+    assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
     assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
     // #6324: every fitted run turns the radial pose - the rotary the
     // post reads it as - so the wind rides straight chords, never an
@@ -255,24 +241,14 @@ fn the_x_axis_rotor_s_wind_rides_chords_over_its_z_extremum() {
     let mut q = params(&tool, Some(2.0));
     q.clearance = 20.0;
     q.link_style = RotaryLinkStyle::Spiral;
-    let path = rotary_flow(
-        &chains,
-        &facets,
-        &axis_x(origin),
-        &q,
-        &AxisControl::default(),
-    )
-    .expect("the X-axis rotor's full band spirals");
+    let path = rotary_flow(&chains, &facets, &axis_x(origin), &q, &AxisControl::default())
+        .expect("the X-axis rotor's full band spirals");
     no_gouge(&path, &facets, 3.0);
     // The swept pin reads every chord's own interpolated poses - the
     // split vertex's own pose included.
     no_swept_gouge(&path, &facets, 3.0);
     let (plunges, rapids) = retraction_counts(&path);
-    assert_eq!(
-        plunges, 1,
-        "the spiral re-entered the band: {:?}",
-        path.notes
-    );
+    assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
     assert_eq!(rapids, 1, "the spiral indexed mid-pass: {:?}", path.notes);
     // #6324: no posed arc turns the rotary - the wind rides chords,
     // so no G2/G3 spans a Z extremum at all.
@@ -302,7 +278,10 @@ fn a_tilted_control_keeps_the_spiral_s_stations_chords() {
     // first station (one more rapid, no turn), and plunges under it; the
     // pin's law - no arcs under tilt - holds at any lead.
     let facets = cylinder_z(180, 10.0, 0.0, 20.0);
-    let chains = vec![ring(180, 10.0, 0.0), ring(180, 10.0, 20.0)];
+    let chains = vec![
+        ring(180, 10.0, 0.0),
+        ring(180, 10.0, 20.0),
+    ];
     let tool = ball(6.0);
     let mut q = params(&tool, Some(2.0));
     q.clearance = 20.0;
@@ -311,25 +290,21 @@ fn a_tilted_control_keeps_the_spiral_s_stations_chords() {
         lead_deg: 2.0,
         ..AxisControl::default()
     };
-    let path =
-        rotary_flow(&chains, &facets, &stated_axis(), &q, &c).expect("the tilted spiral plans");
+    let path = rotary_flow(&chains, &facets, &stated_axis(), &q, &c)
+        .expect("the tilted spiral plans");
     no_gouge(&path, &facets, 3.0);
     no_swept_gouge(&path, &facets, 3.0);
-    let arcs = path.moves.iter().filter(|m| m.arc.is_some()).count();
+    let arcs = path
+        .moves
+        .iter()
+        .filter(|m| m.arc.is_some())
+        .count();
     assert_eq!(
         arcs, 0,
         "a tilted control posted {} fitted arcs - the fitted circle is a pure-radial law: {:?}",
         arcs, path.notes
     );
     let (plunges, rapids) = retraction_counts(&path);
-    assert_eq!(
-        plunges, 1,
-        "the spiral re-entered the band: {:?}",
-        path.notes
-    );
-    assert_eq!(
-        rapids, 2,
-        "the opening and its in-air turn, no index mid-pass: {:?}",
-        path.notes
-    );
+    assert_eq!(plunges, 1, "the spiral re-entered the band: {:?}", path.notes);
+    assert_eq!(rapids, 2, "the opening and its in-air turn, no index mid-pass: {:?}", path.notes);
 }

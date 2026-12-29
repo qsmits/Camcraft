@@ -13,7 +13,7 @@
 use super::axis::Axis;
 use super::retip::radial_at;
 use super::rotary_flow_unwrap::{
-    Basis, TAU, Unwrapped, basis, opposite_sense, unwrap, unwrap_near,
+    basis, opposite_sense, unwrap, unwrap_near, Basis, TAU, Unwrapped,
 };
 use crate::geometry::Point3;
 
@@ -49,7 +49,12 @@ pub(super) fn closed_ring(pts: &[Point3], eps2: f64) -> bool {
 /// on the world points, never track indices: `normalize_set` may have
 /// walked the track the other way, and the chain's own winding is the
 /// mesh's read. Ties go to the first vertex: deterministic.
-pub(super) fn pair_rotation(a_start_th: f64, ax: &Axis, b: &Basis, pts: &[Point3]) -> usize {
+pub(super) fn pair_rotation(
+    a_start_th: f64,
+    ax: &Axis,
+    b: &Basis,
+    pts: &[Point3],
+) -> usize {
     let n = pts.len().saturating_sub(1);
     if n < 2 {
         return 0;
@@ -105,17 +110,7 @@ pub(super) fn second_boundary(
 ) -> Unwrapped {
     let mut b = tracks[k + 1].clone();
     if !lap {
-        reanchor_pair(
-            k,
-            &tracks[k],
-            &mut b,
-            &clean[k],
-            &clean[k + 1],
-            ax,
-            basis,
-            eps2,
-            notes,
-        );
+        reanchor_pair(k, &tracks[k], &mut b, &clean[k], &clean[k + 1], ax, basis, eps2, notes);
     }
     b
 }

@@ -20,11 +20,13 @@ use super::pass_start::PassStart;
 
 /// The ladder's marker note: a start-side pass took at least one stand-in
 /// entry. The notes before it name each one ([`is_entry_stand_in`]).
-pub const ENTRY_STAND_IN_NOTE: &str = "entry: Pass starts at - the selected entry did not fit at one or more pass starts; each stand-in entry is named";
+pub const ENTRY_STAND_IN_NOTE: &str =
+    "entry: Pass starts at - the selected entry did not fit at one or more pass starts; each stand-in entry is named";
 
 /// The ladder's note of a start-side pass whose selected Plunge enters a
 /// pass start that no earlier cut cleared: it plunges into uncut stock.
-pub const PLUNGE_INTO_STOCK_NOTE: &str = "entry: Pass starts at - the selected Plunge entry plunges into uncut stock at a pass start that no earlier cut cleared";
+pub const PLUNGE_INTO_STOCK_NOTE: &str =
+    "entry: Pass starts at - the selected Plunge entry plunges into uncut stock at a pass start that no earlier cut cleared";
 
 /// #3884: the one Outside-air check of every Outside entry path - the
 /// plan (no air room at all), the first entry of a level (no air lead
@@ -35,12 +37,7 @@ pub const PLUNGE_INTO_STOCK_NOTE: &str = "entry: Pass starts at - the selected P
 /// depth (#3855) - or it is refused by name with `why`: never an automatic
 /// helix, ramp or dive into uncut stock. A selected Helix, Ramp or Plunge
 /// runs, with its one warning.
-pub(super) fn outside_air_check(
-    outside: bool,
-    entry: Entry3D,
-    clear: bool,
-    why: &str,
-) -> Result<(), String> {
+pub(super) fn outside_air_check(outside: bool, entry: Entry3D, clear: bool, why: &str) -> Result<(), String> {
     if outside && entry == Entry3D::Arc && !clear {
         return Err(format!("{OUTSIDE_AIR_REFUSAL} ({why})"));
     }
@@ -53,43 +50,18 @@ pub(super) fn outside_air_check(
 /// link at depth through cut floor to the start), or the op is refused by
 /// name - never a ramp, a helix or a plunge into uncut stock. `leg`: where
 /// the tool lifted. `None`: not that case.
-pub(super) fn outside_arc_restart(
-    b: &PathBuilder,
-    l: &Lvl,
-    leg: Point2,
-    e: Point2,
-    z: f64,
-    plane: f64,
-    m: &Motion,
-) -> Option<Descent> {
-    let air = m
-        .air
-        .as_ref()
-        .filter(|a| a.outside() && m.entry == Entry3D::Arc)?;
-    let site = format!(
-        "the pass start ({:.3}, {:.3}) at Z {z:.3} is in material",
-        e.x, e.y
-    );
+pub(super) fn outside_arc_restart(b: &PathBuilder, l: &Lvl, leg: Point2, e: Point2, z: f64, plane: f64, m: &Motion) -> Option<Descent> {
+    let air = m.air.as_ref().filter(|a| a.outside() && m.entry == Entry3D::Arc)?;
+    let site = format!("the pass start ({:.3}, {:.3}) at Z {z:.3} is in material", e.x, e.y);
     let clear = |d: &Descent| super::descent_dive::moves_clear(b, d, l, z, plane, m);
     if let Some(a) = super::air_entry::restart(l, m).filter(|d| clear(d)) {
-        return Some(Descent::Named(
-            Box::new(a),
-            format!("entry: {site} - entered from the air outside the stock box instead"),
-        ));
+        return Some(Descent::Named(Box::new(a), format!("entry: {site} - entered from the air outside the stock box instead")));
     }
-    let floor = cut_floor_point(b, l, leg, e, z, m.tool_r())
-        .map(Descent::Plunge)
-        .filter(|d| clear(d));
+    let floor = cut_floor_point(b, l, leg, e, z, m.tool_r()).map(Descent::Plunge).filter(|d| clear(d));
     let why = format!("{site}, and no air lead and no cut floor reach it");
-    match (
-        floor,
-        outside_air_check(air.outside(), m.entry, false, &why),
-    ) {
+    match (floor, outside_air_check(air.outside(), m.entry, false, &why)) {
         (Some(d @ Descent::Plunge(p)), _) => {
-            let note = format!(
-                "entry: {site} - no air lead reaches it; entered on the floor already cut at ({:.3}, {:.3})",
-                p.x, p.y
-            );
+            let note = format!("entry: {site} - no air lead reaches it; entered on the floor already cut at ({:.3}, {:.3})", p.x, p.y);
             Some(Descent::Named(Box::new(d), note))
         }
         (_, Err(r)) => Some(Descent::Refused(r)),
@@ -120,21 +92,14 @@ fn disc_on_cut_floor(moves: &[crate::cl::Move], p: Point2, z: f64, r: f64) -> bo
             Point2::new(p.x + k * r * a.cos(), p.y + k * r * a.sin())
         })
     };
-    std::iter::once(p)
-        .chain(ring(0.5, 12))
-        .chain(ring(1.0, 24))
-        .all(swept)
+    std::iter::once(p).chain(ring(0.5, 12)).chain(ring(1.0, 24)).all(swept)
 }
 
 /// The distance from `q` to the segment `a`-`b`.
 fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;
-    let t = if len2 > 0.0 {
-        (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let t = if len2 > 0.0 { (((q.x - a.x) * dx + (q.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
     (q.x - a.x - t * dx).hypot(q.y - a.y - t * dy)
 }
 
@@ -142,14 +107,7 @@ fn seg_dist(q: Point2, a: Point2, b: Point2) -> f64 {
 /// already cut - the lift point `leg` first, then rings round `e` from one
 /// tool radius out - whose disc is on cut floor and whose link to `e` runs
 /// through cut floor up to one radius short of `e`, inside the area.
-fn cut_floor_point(
-    b: &PathBuilder,
-    l: &Lvl,
-    leg: Point2,
-    e: Point2,
-    z: f64,
-    r: f64,
-) -> Option<Point2> {
+fn cut_floor_point(b: &PathBuilder, l: &Lvl, leg: Point2, e: Point2, z: f64, r: f64) -> Option<Point2> {
     if !(r.is_finite() && r > 0.0 && z.is_finite()) {
         return None;
     }
@@ -160,23 +118,16 @@ fn cut_floor_point(
         let n = (run / (0.25 * r)).ceil().clamp(1.0, 1e4) as usize;
         (0..=n).all(|k| {
             let t = run * k as f64 / n as f64 / len.max(1e-12);
-            crate::plunge_law::column_cleared(
-                moves,
-                Point2::new(p.x + t * (e.x - p.x), p.y + t * (e.y - p.y)),
-                z,
-                r,
-            )
+            crate::plunge_law::column_cleared(moves, Point2::new(p.x + t * (e.x - p.x), p.y + t * (e.y - p.y)), z, r)
         })
     };
     let ok = |p: Point2| l.cen.chord_ok(p, e) && disc_on_cut_floor(moves, p, z, r) && linked(p);
-    let rings = [1.0, 1.5, 2.0, 3.0, 4.0, 6.0]
-        .into_iter()
-        .flat_map(move |k| {
-            (0..24).map(move |i| {
-                let a = std::f64::consts::TAU * f64::from(i) / 24.0;
-                Point2::new(e.x + k * r * a.cos(), e.y + k * r * a.sin())
-            })
-        });
+    let rings = [1.0, 1.5, 2.0, 3.0, 4.0, 6.0].into_iter().flat_map(move |k| {
+        (0..24).map(move |i| {
+            let a = std::f64::consts::TAU * f64::from(i) / 24.0;
+            Point2::new(e.x + k * r * a.cos(), e.y + k * r * a.sin())
+        })
+    });
     std::iter::once(leg).chain(rings).find(|&p| ok(p))
 }
 
@@ -184,19 +135,8 @@ fn cut_floor_point(
 /// (`rings`: the resolved strategy walks rings, an Adaptive op's ring
 /// fallback too) with no air room - no stock known, not round a part, or
 /// the fixtures fill it.
-pub(super) fn refuse_outside_arc(
-    start: PassStart,
-    entry: Entry3D,
-    rings: bool,
-    air: bool,
-) -> Result<(), GenError> {
-    outside_air_check(
-        start == PassStart::Outside && rings,
-        entry,
-        air,
-        "the pass has no air room outside the stock",
-    )
-    .map_err(GenError::Invalid)
+pub(super) fn refuse_outside_arc(start: PassStart, entry: Entry3D, rings: bool, air: bool) -> Result<(), GenError> {
+    outside_air_check(start == PassStart::Outside && rings, entry, air, "the pass has no air room outside the stock").map_err(GenError::Invalid)
 }
 
 /// The tails of the notes that name a stand-in entry: the entry that the
@@ -215,8 +155,7 @@ const STAND_IN_TAILS: [&str; 9] = [
 
 /// #5784: the tail of the note of an axial dive that no certified area let
 /// the selected entry plan (`ladder_links`, `cert == None`).
-const NO_ROOM_DIVE: &str =
-    "no certified room for the selected entry; dived axially at the pass start";
+const NO_ROOM_DIVE: &str = "no certified room for the selected entry; dived axially at the pass start";
 
 /// #5784: a centre-cutting tool's axial dive at `e` into the stock at `z`
 /// (material top `mat_top`) where no certified area let the selected entry
@@ -224,14 +163,7 @@ const NO_ROOM_DIVE: &str =
 /// warning ([`mark_dive`]) - never a note only. A selected Plunge, a dive
 /// into a column already cut, and a tool that is not centre-cutting (the
 /// caller refuses it by name) are not marked here.
-pub(super) fn no_room_dive(
-    b: &mut PathBuilder,
-    m: &Motion,
-    arm: Entry3D,
-    e: Point2,
-    z: f64,
-    mat_top: f64,
-) {
+pub(super) fn no_room_dive(b: &mut PathBuilder, m: &Motion, arm: Entry3D, e: Point2, z: f64, mat_top: f64) {
     if arm == Entry3D::Plunge
         || !m.links.approach.center_cutting
         || !m.over_stock(e)
@@ -239,10 +171,7 @@ pub(super) fn no_room_dive(
     {
         return;
     }
-    b.note_once(&format!(
-        "entry: {arm:?} at ({:.3}, {:.3}), Z {z:.3}: {NO_ROOM_DIVE}",
-        e.x, e.y
-    ));
+    b.note_once(&format!("entry: {arm:?} at ({:.3}, {:.3}), Z {z:.3}: {NO_ROOM_DIVE}", e.x, e.y));
     mark_dive(b, m, NO_ROOM_DIVE);
 }
 
@@ -250,7 +179,8 @@ pub(super) fn no_room_dive(
 /// asked entry did not fit at one or more levels, and an axial dive into
 /// the stock at the plunge feed stood in for it. The notes before it name
 /// each dive ([`is_stand_in_dive`]).
-pub const STAND_IN_DIVE_NOTE: &str = "entry: the selected entry did not fit at one or more levels; each axial dive into the stock that stands in for it is named";
+pub const STAND_IN_DIVE_NOTE: &str =
+    "entry: the selected entry did not fit at one or more levels; each axial dive into the stock that stands in for it is named";
 
 /// The `why` of a selected Plunge whose disc has no room off the wall: the
 /// dive at the pass start is the asked entry, not a stand-in for it.
@@ -341,27 +271,17 @@ pub(super) fn plunge_into_stock(b: &mut PathBuilder, m: &Motion, e: Point2, z: f
 /// substituted axial dives (#5730).
 #[must_use]
 pub fn entry_warnings(path: &Toolpath, advised: bool) -> Vec<Warning> {
-    let at = path
-        .moves
-        .iter()
-        .position(|m| m.kind != MoveKind::Rapid)
-        .unwrap_or(0);
+    let at = path.moves.iter().position(|m| m.kind != MoveKind::Rapid).unwrap_or(0);
     let mut out = Vec::new();
     if path.notes.iter().any(|n| n == ENTRY_STAND_IN_NOTE) {
-        out.push(Warning::EntryStandIn {
-            at,
-            entries: entry_stand_ins(&path.notes).max(1),
-        });
+        out.push(Warning::EntryStandIn { at, entries: entry_stand_ins(&path.notes).max(1) });
     }
     if !advised && path.notes.iter().any(|n| n == PLUNGE_INTO_STOCK_NOTE) {
         out.push(Warning::PlungeIntoStock { at });
     }
     if path.notes.iter().any(|n| n == STAND_IN_DIVE_NOTE) {
         let dives = path.notes.iter().filter(|n| is_stand_in_dive(n)).count();
-        out.push(Warning::StandInDive {
-            at,
-            dives: dives.max(1),
-        });
+        out.push(Warning::StandInDive { at, dives: dives.max(1) });
     }
     out
 }

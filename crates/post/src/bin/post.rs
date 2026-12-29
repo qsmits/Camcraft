@@ -176,9 +176,7 @@ fn report_warnings(warnings: &[String], log: Option<&str>) -> Result<(), ExitCod
     let text: String = warnings.iter().map(|w| format!("warning: {w}\n")).collect();
     match log {
         Some(path) => {
-            if let Err(e) =
-                camcraft_post::atomic_write::write_atomic(Path::new(path), text.as_bytes())
-            {
+            if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), text.as_bytes()) {
                 return Err(die(format!("cannot write {path}: {e}")));
             }
             eprintln!("post: {} warning(s) logged to {path}", warnings.len());
@@ -296,18 +294,11 @@ fn run(args: RunArgs<'_>) -> ExitCode {
                 return code;
             }
             if let Some(path) = trace
-                && let Err(e) = camcraft_post::atomic_write::write_atomic(
-                    Path::new(path),
-                    trace_text(&out).as_bytes(),
-                )
+                && let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(path), trace_text(&out).as_bytes())
             {
                 return die(format!("cannot write {path}: {e}"));
             }
-            if let Some(warning) = out
-                .warnings
-                .iter()
-                .find(|text| post::cnc::is_unknown_arc_start_warning(text))
-            {
+            if let Some(warning) = out.warnings.iter().find(|text| post::cnc::is_unknown_arc_start_warning(text)) {
                 return die(format!("output not written: {warning}"));
             }
             // #7820: a swallowed move is a hole. Do not write it unless
@@ -319,9 +310,7 @@ fn run(args: RunArgs<'_>) -> ExitCode {
                     out.swallowed
                 ));
             }
-            if let Err(e) =
-                camcraft_post::atomic_write::write_atomic(Path::new(output), out.program.as_bytes())
-            {
+            if let Err(e) = camcraft_post::atomic_write::write_atomic(Path::new(output), out.program.as_bytes()) {
                 return die(format!("cannot write {output}: {e}"));
             }
             let lines = out.program.matches('\n').count();

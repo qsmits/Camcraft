@@ -30,10 +30,10 @@ use crate::fixture::FixtureBox;
 use crate::tools::ToolGeom;
 use camcraft_tools::holder_profile::HolderStack;
 
-use super::c_steel::{fixed_hits, merge, station_poses};
 use super::chain_steel::chain_sweep;
+use super::c_steel::{fixed_hits, merge, station_poses};
 use super::laws::{bands_vs_fixtures_held, rapids_vs_fixtures_held};
-use super::posed_steel::{Verdict, sweep_on};
+use super::posed_steel::{sweep_on, Verdict};
 use super::rotary::RotaryAxis;
 use super::turning_chain::TurningChain;
 use super::types::{FixturePart, Warning};
@@ -70,8 +70,7 @@ impl Workholding<'_> {
     /// a one-link chain's line ([`TurningChain::single`]).
     #[must_use]
     pub fn rotary(&self) -> Option<RotaryAxis> {
-        self.axis
-            .or_else(|| self.chain.and_then(TurningChain::single))
+        self.axis.or_else(|| self.chain.and_then(TurningChain::single))
     }
 }
 
@@ -84,14 +83,7 @@ pub fn bands_vs_workholding(
     spindle: Option<(f64, f64)>,
     chord_tol: f64,
 ) -> Vec<Warning> {
-    bands_vs_workholding_held(
-        path,
-        tool,
-        &HolderStack::cylinder(tool),
-        wh,
-        spindle,
-        chord_tol,
-    )
+    bands_vs_workholding_held(path, tool, &HolderStack::cylinder(tool), wh, spindle, chord_tol)
 }
 
 /// [`bands_vs_workholding`] with what stands above the shank stated
@@ -114,33 +106,11 @@ pub fn bands_vs_workholding_held(
         false,
         |boxes| bands_vs_fixtures_held(path, tool, holder, boxes, spindle, chord_tol),
         |boxes, frame| match frame {
-            Frame::Line(ax) => sweep_on(
-                path,
-                tool,
-                holder,
-                boxes,
-                spindle,
-                chord_tol,
-                false,
-                Some(ax),
-                wh.a_turn_short,
-            ),
+            Frame::Line(ax) => sweep_on(path, tool, holder, boxes, spindle, chord_tol, false, Some(ax), wh.a_turn_short),
             Frame::Chain(c) => chain_sweep(path, tool, holder, boxes, c, spindle, chord_tol, false),
         },
     );
-    merge(
-        warns,
-        &fixed_hits(
-            path,
-            tool,
-            holder,
-            wh.fixed,
-            wh.rotary().as_ref(),
-            spindle,
-            chord_tol,
-            false,
-        ),
-    )
+    merge(warns, &fixed_hits(path, tool, holder, wh.fixed, wh.rotary().as_ref(), spindle, chord_tol, false))
 }
 
 /// Law (d2) over split workholding: every rapid, the spindle housing
@@ -172,33 +142,11 @@ pub fn rapids_vs_workholding_held(
         true,
         |boxes| rapids_vs_fixtures_held(path, tool, holder, boxes, spindle),
         |boxes, frame| match frame {
-            Frame::Line(ax) => sweep_on(
-                path,
-                tool,
-                holder,
-                boxes,
-                spindle,
-                0.01,
-                true,
-                Some(ax),
-                wh.a_turn_short,
-            ),
+            Frame::Line(ax) => sweep_on(path, tool, holder, boxes, spindle, 0.01, true, Some(ax), wh.a_turn_short),
             Frame::Chain(c) => chain_sweep(path, tool, holder, boxes, c, spindle, 0.01, true),
         },
     );
-    merge(
-        warns,
-        &fixed_hits(
-            path,
-            tool,
-            holder,
-            wh.fixed,
-            wh.rotary().as_ref(),
-            spindle,
-            0.01,
-            true,
-        ),
-    )
+    merge(warns, &fixed_hits(path, tool, holder, wh.fixed, wh.rotary().as_ref(), spindle, 0.01, true))
 }
 
 /// The first move of `path` that the sweep about `line` cannot read, as a
@@ -220,29 +168,11 @@ pub fn unstated_on_line(
     const FAR: f64 = 1e9;
     let path = &*station_poses(path);
     let far = |d: f64| crate::geometry::Point3::new(FAR + d, FAR + d, FAR + d);
-    let nowhere = [FixtureBox {
-        min: far(0.0),
-        max: far(1.0),
-    }];
+    let nowhere = [FixtureBox { min: far(0.0), max: far(1.0) }];
     let unread = |rapids: bool, tol: f64| {
-        sweep_on(
-            path,
-            tool,
-            holder,
-            &nowhere,
-            spindle,
-            tol,
-            rapids,
-            Some(line),
-            a_turn_short,
-        )
-        .iter()
-        .position(|v| *v == Verdict::Unjudged)
+        sweep_on(path, tool, holder, &nowhere, spindle, tol, rapids, Some(line), a_turn_short).iter().position(|v| *v == Verdict::Unjudged)
     };
-    [unread(false, chord_tol), unread(true, 0.01)]
-        .into_iter()
-        .flatten()
-        .min()
+    [unread(false, chord_tol), unread(true, 0.01)].into_iter().flatten().min()
 }
 
 /// The machine frame the fixed boxes are judged in.

@@ -46,19 +46,9 @@ fn a_non_finite_angle_refuses_the_wcs_and_lands_nothing() {
                 yaw_deg: rpy[2],
             });
             state.drain_actions();
-            assert!(
-                state.status.contains(VERB) && state.status.contains(LAW),
-                "axis {at} {bad}: {}",
-                state.status
-            );
-            assert!(
-                !wcs_state_is_placed(&state),
-                "axis {at} {bad}: no frame landed"
-            );
-            assert!(
-                clean(&state),
-                "axis {at} {bad}: nothing reached the history"
-            );
+            assert!(state.status.contains(VERB) && state.status.contains(LAW), "axis {at} {bad}: {}", state.status);
+            assert!(!wcs_state_is_placed(&state), "axis {at} {bad}: no frame landed");
+            assert!(clean(&state), "axis {at} {bad}: nothing reached the history");
         }
     }
 }
@@ -70,20 +60,10 @@ fn a_non_finite_angle_refuses_the_wcs_and_lands_nothing() {
 fn a_non_finite_angle_refuses_the_circle_wcs_and_lands_nothing() {
     for bad in NOT_FINITE {
         let mut state = State::new();
-        state.history.execute(
-            &state.world,
-            ImportModel::from_mesh("boss", cylinder(20.0, 10.0, 48)),
-        );
+        state.history.execute(&state.world, ImportModel::from_mesh("boss", cylinder(20.0, 10.0, 48)));
         let graph = graph_of(&state.world, "boss").expect("the boss's graph");
-        let rim = graph
-            .chains()
-            .iter()
-            .find(|c| c.closed)
-            .expect("the top rim is a closed chain");
-        let pick = GeoSel {
-            entity: "boss".into(),
-            feature: FeatureSel::Chain(rim.id),
-        };
+        let rim = graph.chains().iter().find(|c| c.closed).expect("the top rim is a closed chain");
+        let pick = GeoSel { entity: "boss".into(), feature: FeatureSel::Chain(rim.id) };
         let steps_before = state.history.can_undo();
         state.pending.push_back(CommandKind::SetWcsCircle {
             pick,
@@ -92,18 +72,10 @@ fn a_non_finite_angle_refuses_the_circle_wcs_and_lands_nothing() {
             yaw_deg: bad,
         });
         state.drain_actions();
-        assert!(
-            state.status.contains(VERB) && state.status.contains(LAW),
-            "{bad}: {}",
-            state.status
-        );
+        assert!(state.status.contains(VERB) && state.status.contains(LAW), "{bad}: {}", state.status);
         assert!(!wcs_state_is_placed(&state), "{bad}: no frame landed");
         // The import is the only step: the refusal added none.
-        assert_eq!(
-            state.history.can_undo(),
-            steps_before,
-            "{bad}: the refusal landed no step"
-        );
+        assert_eq!(state.history.can_undo(), steps_before, "{bad}: the refusal landed no step");
         assert!(!state.history.can_redo(), "{bad}: and nothing to redo");
     }
 }

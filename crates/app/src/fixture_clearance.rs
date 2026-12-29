@@ -26,8 +26,8 @@ use flecs_ecs::prelude::*;
 use crate::fixture::{self, FixtureBox, MeshedFixture};
 use crate::fixture_struck::housing_of;
 use crate::operation::{self, OpStatus};
-use crate::verify::FixturePart;
 use crate::verify::clearance::FixtureClearance;
+use crate::verify::FixturePart;
 use crate::{active_program, model, setup};
 
 #[path = "fixture_clearance_gate.rs"]
@@ -40,9 +40,8 @@ mod threshold;
 mod view;
 
 pub use threshold::{
-    DEFAULT_THRESHOLD_MM, FixtureClearanceThreshold, MAX_THRESHOLD_MM,
-    SetFixtureClearanceThreshold, set_stored_thresholds, set_threshold, stored_thresholds,
-    threshold_of, validate_threshold,
+    set_stored_thresholds, set_threshold, stored_thresholds, threshold_of, validate_threshold,
+    FixtureClearanceThreshold, SetFixtureClearanceThreshold, DEFAULT_THRESHOLD_MM, MAX_THRESHOLD_MM,
 };
 pub use view::part_word;
 
@@ -201,11 +200,7 @@ pub fn for_setup_with_threshold(
 
     let patterns = pattern::for_setup(world, ctx, &ops);
     for reason in &patterns.refusals {
-        not_checked.push(ClearanceNotChecked {
-            setup: target.clone(),
-            op_key: None,
-            reason: reason.clone(),
-        });
+        not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: None, reason: reason.clone() });
     }
 
     let spindle = housing_of(crate::machine::of_setup(world, ctx).1.as_ref());
@@ -223,19 +218,8 @@ pub fn for_setup_with_threshold(
         let name = model::operation_label(world, &key, &e);
         let Some(op) = model::operation_of(world, &e) else {
             let reason = format!("{name}: operation record is missing");
-            not_checked.push(ClearanceNotChecked {
-                setup: target.clone(),
-                op_key: Some(key.clone()),
-                reason: reason.clone(),
-            });
-            operations.push(OpClearanceReport {
-                key,
-                name,
-                tool: String::new(),
-                checked: false,
-                not_checked_reason: Some(reason),
-                entries: Vec::new(),
-            });
+            not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
+            operations.push(OpClearanceReport { key, name, tool: String::new(), checked: false, not_checked_reason: Some(reason), entries: Vec::new() });
             continue;
         };
         let tool_name = op.tool.clone();
@@ -243,67 +227,27 @@ pub fn for_setup_with_threshold(
         let cache = model::toolpath_of(world, &e);
         if status != OpStatus::Ok || cache.is_none() {
             let reason = format!("{name}: toolpath is not current ({status:?})");
-            not_checked.push(ClearanceNotChecked {
-                setup: target.clone(),
-                op_key: Some(key.clone()),
-                reason: reason.clone(),
-            });
-            operations.push(OpClearanceReport {
-                key,
-                name,
-                tool: tool_name,
-                checked: false,
-                not_checked_reason: Some(reason),
-                entries: Vec::new(),
-            });
+            not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
+            operations.push(OpClearanceReport { key, name, tool: tool_name, checked: false, not_checked_reason: Some(reason), entries: Vec::new() });
             continue;
         }
         let Some(cache) = cache else { continue };
         if fixtures.is_empty() {
-            operations.push(OpClearanceReport {
-                key,
-                name,
-                tool: tool_name,
-                checked: false,
-                not_checked_reason: Some("no fixtures in setup".to_owned()),
-                entries: Vec::new(),
-            });
+            operations.push(OpClearanceReport { key, name, tool: tool_name, checked: false, not_checked_reason: Some("no fixtures in setup".to_owned()), entries: Vec::new() });
             continue;
         }
         let Some((tool_entity, tool)) = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t).map(|d| (t, d)))
         else {
             let reason = format!("{name}: tool '{}' not found", op.tool);
-            not_checked.push(ClearanceNotChecked {
-                setup: target.clone(),
-                op_key: Some(key.clone()),
-                reason: reason.clone(),
-            });
-            operations.push(OpClearanceReport {
-                key,
-                name,
-                tool: tool_name,
-                checked: false,
-                not_checked_reason: Some(reason),
-                entries: Vec::new(),
-            });
+            not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
+            operations.push(OpClearanceReport { key, name, tool: tool_name, checked: false, not_checked_reason: Some(reason), entries: Vec::new() });
             continue;
         };
         // #1973: the gate judges this op along its turning chain, which the distances here do not read.
         if let Some(reason) = gate::chain_not_checked(world, &e, &op, &cache.path, &name) {
-            not_checked.push(ClearanceNotChecked {
-                setup: target.clone(),
-                op_key: Some(key.clone()),
-                reason: reason.clone(),
-            });
-            operations.push(OpClearanceReport {
-                key,
-                name,
-                tool: tool_name,
-                checked: false,
-                not_checked_reason: Some(reason),
-                entries: Vec::new(),
-            });
+            not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
+            operations.push(OpClearanceReport { key, name, tool: tool_name, checked: false, not_checked_reason: Some(reason), entries: Vec::new() });
             continue;
         }
         let stored = tool.geom();
@@ -312,19 +256,8 @@ pub fn for_setup_with_threshold(
             Ok(v) => v,
             Err(why) => {
                 let reason = format!("{name}: tool {}: {why}", op.tool);
-                not_checked.push(ClearanceNotChecked {
-                    setup: target.clone(),
-                    op_key: Some(key.clone()),
-                    reason: reason.clone(),
-                });
-                operations.push(OpClearanceReport {
-                    key,
-                    name,
-                    tool: tool_name,
-                    checked: false,
-                    not_checked_reason: Some(reason),
-                    entries: Vec::new(),
-                });
+                not_checked.push(ClearanceNotChecked { setup: target.clone(), op_key: Some(key.clone()), reason: reason.clone() });
+                operations.push(OpClearanceReport { key, name, tool: tool_name, checked: false, not_checked_reason: Some(reason), entries: Vec::new() });
                 continue;
             }
         };
@@ -395,15 +328,7 @@ pub fn for_setup_with_threshold(
         ClearanceStatus::Pass
     };
 
-    SetupClearanceReport {
-        setup: target,
-        threshold_mm,
-        fixtures,
-        operations,
-        warnings,
-        not_checked,
-        status,
-    }
+    SetupClearanceReport { setup: target, threshold_mm, fixtures, operations, warnings, not_checked, status }
 }
 
 /// Compute the clearance report across all setups in program order.
@@ -429,18 +354,9 @@ pub fn program_with_threshold(world: &World, override_mm: Option<f64>) -> Progra
             None => for_setup(world, s.as_deref()),
         })
         .collect();
-    let warnings: Vec<ClearanceWarning> = setups
-        .iter()
-        .flat_map(|s| s.warnings.iter().cloned())
-        .collect();
-    let not_checked: Vec<ClearanceNotChecked> = setups
-        .iter()
-        .flat_map(|s| s.not_checked.iter().cloned())
-        .collect();
-    let status = if setups
-        .iter()
-        .any(|s| s.status == ClearanceStatus::Collision)
-    {
+    let warnings: Vec<ClearanceWarning> = setups.iter().flat_map(|s| s.warnings.iter().cloned()).collect();
+    let not_checked: Vec<ClearanceNotChecked> = setups.iter().flat_map(|s| s.not_checked.iter().cloned()).collect();
+    let status = if setups.iter().any(|s| s.status == ClearanceStatus::Collision) {
         ClearanceStatus::Collision
     } else if !not_checked.is_empty() || setups.is_empty() {
         ClearanceStatus::NotChecked
@@ -449,12 +365,7 @@ pub fn program_with_threshold(world: &World, override_mm: Option<f64>) -> Progra
     } else {
         ClearanceStatus::Pass
     };
-    ProgramClearanceReport {
-        setups,
-        warnings,
-        not_checked,
-        status,
-    }
+    ProgramClearanceReport { setups, warnings, not_checked, status }
 }
 
 /// Non-blocking clearance warning messages for a posted mount's setups.

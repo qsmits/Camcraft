@@ -6,20 +6,13 @@
 //! Held (1991).
 
 use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, EntryPlanner, Exit, Proof};
-use camcraft_pathkernel::guide::{
-    Curve, Family, GuideChoice, GuidePlanner, GuideSet, RingRef, RingsChoice,
-};
+use camcraft_pathkernel::guide::{Curve, Family, GuideChoice, GuidePlanner, GuideSet, RingRef, RingsChoice};
 use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkTally, USER_RETRACT};
-use camcraft_pathkernel::load::{
-    Controlled, LoadControl, LoadPlanner, OverLimit, PLAN_TOL, Reach, Reading, StockRead,
-};
+use camcraft_pathkernel::load::{Controlled, LoadControl, LoadPlanner, OverLimit, PLAN_TOL, Reach, Reading, StockRead};
 use camcraft_pathkernel::order::{Direction, OrderChoice, OrderPlanner, OrderedSet, StartSide};
 use camcraft_pathkernel::plan::Cut;
 use camcraft_pathkernel::region::{KernelRegion, MaterialSide, PlanarRegion};
-use camcraft_pathkernel::{
-    AxisControl, Loop, PlanePoint, Point2, Positive, Recipe, Refusal, Region, Stage, ToolShape,
-    Verdict, WorkPlane,
-};
+use camcraft_pathkernel::{AxisControl, Loop, PlanePoint, Point2, Positive, Recipe, Refusal, Region, Stage, ToolShape, Verdict, WorkPlane};
 
 use super::grid::samples;
 use super::kit::{Case, Planners, dist, outside, planar, poly, poly_dist};
@@ -44,13 +37,7 @@ fn geo<E>(_: E) -> Refusal {
 
 pub fn sq(x0: f64, y0: f64, s: f64) -> Result<Loop, Refusal> {
     let p = Point2::new;
-    Loop::new(vec![
-        p(x0, y0),
-        p(x0 + s, y0),
-        p(x0 + s, y0 + s),
-        p(x0, y0 + s),
-    ])
-    .map_err(geo)
+    Loop::new(vec![p(x0, y0), p(x0 + s, y0), p(x0 + s, y0 + s), p(x0, y0 + s)]).map_err(geo)
 }
 
 pub fn square_area(c: Point2, s: f64) -> Result<Region, Refusal> {
@@ -64,26 +51,13 @@ fn pocket_region(part: Region, m: MaterialSide) -> Result<KernelRegion, Refusal>
     let tool = ToolShape::disc(R, 0.0, false, 20.0)?;
     let center = match m {
         MaterialSide::Inside => part.offset_sharp(-R).map_err(geo)?,
-        MaterialSide::Outside => part
-            .offset_sharp(R + 6.0)
-            .map_err(geo)?
-            .difference(&part.offset_sharp(R).map_err(geo)?)
-            .map_err(geo)?,
+        MaterialSide::Outside => part.offset_sharp(R + 6.0).map_err(geo)?.difference(&part.offset_sharp(R).map_err(geo)?).map_err(geo)?,
     };
     // The part walls are the boundary loops of the cutter-centre area (the
     // partition check of #4025), not the outline of `part`.
     let walls = center.loops().to_vec();
-    PlanarRegion::new(
-        WorkPlane::setup_xy(0.0)?,
-        center,
-        m,
-        walls,
-        vec![],
-        Region::empty(),
-        Region::empty(),
-        tool,
-    )
-    .map(KernelRegion::Planar)
+    PlanarRegion::new(WorkPlane::setup_xy(0.0)?, center, m, walls, vec![], Region::empty(), Region::empty(), tool)
+        .map(KernelRegion::Planar)
 }
 
 /// A 20 mm square pocket: concentric rings, no split ring.
@@ -93,34 +67,17 @@ pub fn square_region(m: MaterialSide) -> Result<KernelRegion, Refusal> {
 
 /// A 30 mm square pocket with a 10 mm square island in its middle.
 pub fn island_region(m: MaterialSide) -> Result<KernelRegion, Refusal> {
-    pocket_region(
-        Region::new(vec![sq(0.0, 0.0, 30.0)?, sq(10.0, 10.0, 10.0)?]).map_err(geo)?,
-        m,
-    )
+    pocket_region(Region::new(vec![sq(0.0, 0.0, 30.0)?, sq(10.0, 10.0, 10.0)?]).map_err(geo)?, m)
 }
 
 pub fn rings_choice() -> Result<GuideChoice, Refusal> {
-    Ok(GuideChoice::Rings(RingsChoice::new(
-        RingRef::Boundary,
-        0.0,
-        STEP,
-        None,
-        None,
-    )?))
+    Ok(GuideChoice::Rings(RingsChoice::new(RingRef::Boundary, 0.0, STEP, None, None)?))
 }
 
 pub fn recipe(guide: GuideChoice, entry: EntryKind, link: LinkPolicy) -> Result<Recipe, Refusal> {
     let load = LoadControl::constant(LIMIT, Reach::Stock)?;
     let entry = EntryChoice::new(entry, 2.0, vec![])?;
-    Recipe::new(
-        WorkPlane::setup_xy(0.0)?,
-        AxisControl::Normal,
-        guide,
-        load,
-        OrderChoice::default(),
-        link,
-        entry,
-    )
+    Recipe::new(WorkPlane::setup_xy(0.0)?, AxisControl::Normal, guide, load, OrderChoice::default(), link, entry)
 }
 
 /// The planner's own stock reader: the stock area, read point by point.
@@ -135,29 +92,11 @@ impl StockRead for ShapeReader {
     }
 }
 
-fn case(
-    name: &'static str,
-    region: fn(MaterialSide) -> Result<KernelRegion, Refusal>,
-    side: f64,
-    no_split: bool,
-) -> Result<Case, Refusal> {
+fn case(name: &'static str, region: fn(MaterialSide) -> Result<KernelRegion, Refusal>, side: f64, no_split: bool) -> Result<Case, Refusal> {
     let stock = Region::new(vec![sq(0.0, 0.0, side)?]).map_err(geo)?;
-    let recipe = recipe(
-        rings_choice()?,
-        EntryKind::Helix,
-        LinkPolicy::StayWhereProved,
-    )?;
+    let recipe = recipe(rings_choice()?, EntryKind::Helix, LinkPolicy::StayWhereProved)?;
     let reader = Box::new(ShapeReader(stock.clone()));
-    Ok(Case {
-        name,
-        region,
-        material: MaterialSide::Inside,
-        recipe,
-        stock,
-        reader,
-        no_split,
-        recorded: None,
-    })
+    Ok(Case { name, region, material: MaterialSide::Inside, recipe, stock, reader, no_split, recorded: None })
 }
 
 pub fn square_case() -> Result<Case, Refusal> {
@@ -180,26 +119,15 @@ pub fn good() -> Planners {
 }
 
 pub fn loop_curve(l: &Loop, k: u32) -> Result<Curve, Refusal> {
-    let pts = l
-        .points()
-        .iter()
-        .map(|p| PlanePoint::flat(*p))
-        .collect::<Result<Vec<_>, _>>()?;
+    let pts = l.points().iter().map(|p| PlanePoint::flat(*p)).collect::<Result<Vec<_>, _>>()?;
     Curve::new(pts, None, true, k, Family::Ring)
 }
 
 /// The sharp offset rings of `center`, from `first` inward each `step`.
-pub fn rings(
-    center: &Region,
-    first: f64,
-    step: f64,
-    count: Option<u32>,
-) -> Result<Vec<Curve>, Refusal> {
+pub fn rings(center: &Region, first: f64, step: f64, count: Option<u32>) -> Result<Vec<Curve>, Refusal> {
     let mut out = Vec::new();
     for k in 0..count.unwrap_or(MAX_RINGS) {
-        let ring = center
-            .offset_sharp(-(first + f64::from(k) * step))
-            .map_err(geo)?;
+        let ring = center.offset_sharp(-(first + f64::from(k) * step)).map_err(geo)?;
         if ring.is_empty() {
             break;
         }
@@ -216,21 +144,11 @@ pub struct RingGuide {
 }
 
 impl GuidePlanner for RingGuide {
-    fn guide(
-        &self,
-        r: &KernelRegion,
-        g: &GuideChoice,
-        _tol: f64,
-    ) -> Result<Verdict<GuideSet>, Refusal> {
+    fn guide(&self, r: &KernelRegion, g: &GuideChoice, _tol: f64) -> Result<Verdict<GuideSet>, Refusal> {
         let GuideChoice::Rings(rc) = g else {
             return Err(Refusal::new(Stage::Guide, RINGS_ONLY));
         };
-        let curves = rings(
-            planar(r)?.center(),
-            rc.first_offset(),
-            rc.stepover() + self.extra,
-            rc.count(),
-        )?;
+        let curves = rings(planar(r)?.center(), rc.first_offset(), rc.stepover() + self.extra, rc.count())?;
         Ok(Verdict::done(GuideSet::new(curves)))
     }
 }
@@ -248,12 +166,7 @@ pub fn reversed(c: &Curve) -> Result<Curve, Refusal> {
 
 /// Inside: the highest ring index first; Outside: the lowest first. Auto
 /// resolves to Inside. Conventional reverses each curve.
-pub fn order_curves(
-    input: &GuideSet,
-    mut curves: Vec<Curve>,
-    side: StartSide,
-    dir: Direction,
-) -> Result<OrderedSet, Refusal> {
+pub fn order_curves(input: &GuideSet, mut curves: Vec<Curve>, side: StartSide, dir: Direction) -> Result<OrderedSet, Refusal> {
     curves.sort_by_key(Curve::k);
     if side == StartSide::Inside {
         curves.reverse();
@@ -261,37 +174,19 @@ pub fn order_curves(
     if dir == Direction::Conventional {
         curves = curves.iter().map(reversed).collect::<Result<_, _>>()?;
     }
-    let start = curves
-        .first()
-        .and_then(|c| c.pts().first())
-        .map_or(Point2::new(0.0, 0.0), |p| p.at());
+    let start = curves.first().and_then(|c| c.pts().first()).map_or(Point2::new(0.0, 0.0), |p| p.at());
     OrderedSet::new(input, curves, start, side)
 }
 
 pub fn resolve(s: StartSide) -> StartSide {
-    if s == StartSide::Outside {
-        StartSide::Outside
-    } else {
-        StartSide::Inside
-    }
+    if s == StartSide::Outside { StartSide::Outside } else { StartSide::Inside }
 }
 
 pub struct SideOrder;
 
 impl OrderPlanner for SideOrder {
-    fn order(
-        &self,
-        g: GuideSet,
-        _r: &KernelRegion,
-        o: &OrderChoice,
-        _stock: Option<&Region>,
-    ) -> Result<Verdict<OrderedSet>, Refusal> {
-        Ok(Verdict::done(order_curves(
-            &g,
-            g.curves().to_vec(),
-            resolve(o.start),
-            o.direction,
-        )?))
+    fn order(&self, g: GuideSet, _r: &KernelRegion, o: &OrderChoice, _stock: Option<&Region>) -> Result<Verdict<OrderedSet>, Refusal> {
+        Ok(Verdict::done(order_curves(&g, g.curves().to_vec(), resolve(o.start), o.direction)?))
     }
 }
 
@@ -326,10 +221,7 @@ impl LoadPlanner for ReadLoad {
                 pts.pop();
             }
             for (p, _) in pts {
-                let near = lines[..i]
-                    .iter()
-                    .map(|e| poly_dist(p, e))
-                    .fold(f64::INFINITY, f64::min);
+                let near = lines[..i].iter().map(|e| poly_dist(p, e)).fold(f64::INFINITY, f64::min);
                 // The engagement climbs at a ring corner: read it as a slot there.
                 let corner = line.iter().any(|v| dist(*v, p) <= 2.0 * tool_r);
                 let load = match (self.blind, stock.material_at(p)) {
@@ -349,47 +241,26 @@ impl LoadPlanner for ReadLoad {
 }
 
 pub fn start_of(c: &Cut) -> Point2 {
-    c.curve()
-        .pts()
-        .first()
-        .map_or(Point2::new(0.0, 0.0), |p| p.at())
+    c.curve().pts().first().map_or(Point2::new(0.0, 0.0), |p| p.at())
 }
 
 pub fn end_of(c: &Cut) -> Point2 {
-    poly(c.curve())
-        .last()
-        .copied()
-        .unwrap_or(Point2::new(0.0, 0.0))
+    poly(c.curve()).last().copied().unwrap_or(Point2::new(0.0, 0.0))
 }
 
 /// Stays on the straight hop where it stays in the centre area, else lifts.
 pub struct StraightLink;
 
 impl LinkProof for StraightLink {
-    fn link(
-        &self,
-        from: &Cut,
-        to: &Cut,
-        r: &KernelRegion,
-        _level: Level<'_>,
-        policy: LinkPolicy,
-        tally: &mut LinkTally,
-    ) -> Hop {
+    fn link(&self, from: &Cut, to: &Cut, r: &KernelRegion, _level: Level<'_>, policy: LinkPolicy, tally: &mut LinkTally) -> Hop {
         let (a, b) = (end_of(from), start_of(to));
-        let inside = |p: &PlanarRegion| {
-            samples(&[a, b], 0.05)
-                .iter()
-                .all(|(q, _)| outside(p.center(), *q) <= 1e-3)
-        };
+        let inside = |p: &PlanarRegion| samples(&[a, b], 0.05).iter().all(|(q, _)| outside(p.center(), *q) <= 1e-3);
         let hop = match (policy, planar(r)) {
             (LinkPolicy::StayWhereProved, Ok(p)) if inside(p) => Hop::stay(vec![a, b]),
             (LinkPolicy::StayWhereProved, _) => Hop::lift(LEAVES_AREA),
             _ => Hop::lift(USER_RETRACT),
         };
-        tally.record(
-            hop.or_else(|_| Hop::lift(LEAVES_AREA))
-                .expect("a named lift"),
-        )
+        tally.record(hop.or_else(|_| Hop::lift(LEAVES_AREA)).expect("a named lift"))
     }
 }
 
@@ -402,50 +273,25 @@ pub struct ProvedEntry;
 /// into material moves in the plane; one point is a plunge).
 const HELIX_POINTS: u32 = 16;
 
-pub fn helix(
-    at: Point2,
-    r: &KernelRegion,
-    e: &EntryChoice,
-    kind: EntryKind,
-) -> Result<Entry, Refusal> {
+pub fn helix(at: Point2, r: &KernelRegion, e: &EntryChoice, kind: EntryKind) -> Result<Entry, Refusal> {
     let tool = planar(r)?.tool();
     let area = Area::new(square_area(at, 4.0 * tool.radius())?)?;
-    let proof = Proof::IntoMaterial {
-        area,
-        angle_or_pitch: Positive::new(Stage::Entry, 1.0)?,
-    };
+    let proof = Proof::IntoMaterial { area, angle_or_pitch: Positive::new(Stage::Entry, 1.0)? };
     let rh = tool.radius() / 2.0;
     let descent = (0..=HELIX_POINTS)
         .map(|i| {
             let t = f64::from(i) / f64::from(HELIX_POINTS);
             let a = std::f64::consts::TAU * t + std::f64::consts::PI;
-            let q = if i == HELIX_POINTS {
-                at
-            } else {
-                Point2::new(at.x + rh + rh * a.cos(), at.y + rh * a.sin())
-            };
+            let q = if i == HELIX_POINTS { at } else { Point2::new(at.x + rh + rh * a.cos(), at.y + rh * a.sin()) };
             PlanePoint::new(q, 5.0 * (1.0 - t))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let top = descent.first().map(|p| p.at()).unwrap_or(at);
-    Entry::new(
-        kind,
-        vec![PlanePoint::new(top, 5.0)?],
-        descent,
-        proof,
-        e,
-        tool,
-    )
+    Entry::new(kind, vec![PlanePoint::new(top, 5.0)?], descent, proof, e, tool)
 }
 
 impl EntryPlanner for ProvedEntry {
-    fn entry(
-        &self,
-        first: &Cut,
-        r: &KernelRegion,
-        cleared: &Region,
-        e: &EntryChoice,
-    ) -> Result<Verdict<Entry>, Refusal> {
+    fn entry(&self, first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Verdict<Entry>, Refusal> {
         proved_entry(first, r, cleared, e).map(Verdict::done)
     }
     fn exit(&self, _last: &Cut, _r: &KernelRegion, _cleared: &Region) -> Result<Exit, Refusal> {
@@ -453,25 +299,13 @@ impl EntryPlanner for ProvedEntry {
     }
 }
 
-fn proved_entry(
-    first: &Cut,
-    r: &KernelRegion,
-    cleared: &Region,
-    e: &EntryChoice,
-) -> Result<Entry, Refusal> {
+fn proved_entry(first: &Cut, r: &KernelRegion, cleared: &Region, e: &EntryChoice) -> Result<Entry, Refusal> {
     let at = start_of(first);
     let tool = planar(r)?.tool();
     let free = planar(r)?.air().union(cleared).map_err(geo)?;
     if free.contains(at) {
         let area = Area::new(square_area(at, tool.radius())?)?;
-        return Entry::new(
-            EntryKind::Air,
-            vec![],
-            vec![PlanePoint::flat(at)?],
-            Proof::InAir(area),
-            e,
-            tool,
-        );
+        return Entry::new(EntryKind::Air, vec![], vec![PlanePoint::flat(at)?], Proof::InAir(area), e, tool);
     }
     helix(at, r, e, EntryKind::Helix)
 }

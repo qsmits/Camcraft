@@ -25,15 +25,7 @@ pub(crate) use store::reset;
 
 /// The exact cuts of `ops`: tools, moves and poses, for the key of a grid that they alone make (#9212).
 pub(super) fn key_of(ops: &[super::ahead::Ahead]) -> u64 {
-    ops.iter().filter(|a| a.cut).fold(0, |key, a| {
-        key::next(
-            key,
-            a,
-            a.nose
-                .map_or(a.path, |n| a.path ^ n.to_bits().rotate_left(1)),
-            &a.moves,
-        )
-    })
+    ops.iter().filter(|a| a.cut).fold(0, |key, a| key::next(key, a, a.nose.map_or(a.path, |n| a.path ^ n.to_bits().rotate_left(1)), &a.moves))
 }
 
 /// Number of operations swept by this world's column prefix cache.
@@ -111,19 +103,13 @@ pub(super) struct Keyed {
 }
 
 pub(super) fn keyed(world: &World, key: u64) -> Keyed {
-    Keyed {
-        store: store::of(world),
-        key,
-    }
+    Keyed { store: store::of(world), key }
 }
 
 impl Keyed {
     /// The grid under the key, or `compute`'s, kept for the next read.
     /// A failed or cancelled `compute` keeps nothing.
-    pub(super) fn get_or(
-        &self,
-        compute: impl FnOnce() -> Result<Dexel, String>,
-    ) -> Result<Dexel, String> {
+    pub(super) fn get_or(&self, compute: impl FnOnce() -> Result<Dexel, String>) -> Result<Dexel, String> {
         if let Some((_, Ok(hit))) = self.store.deepest(Kind::Left, self.key, &[self.key], false) {
             return Ok((*hit).clone());
         }
@@ -152,23 +138,11 @@ struct Cutter {
 
 impl Cutter {
     fn of(op: &super::ahead::Ahead) -> Self {
-        Self {
-            radius: op.radius,
-            ball: op.ball,
-            cone: op.cone,
-            corner: op.corner,
-            drill: op.drill,
-        }
+        Self { radius: op.radius, ball: op.ball, cone: op.cone, corner: op.corner, drill: op.drill }
     }
 
     fn atom(self, moves: &[Move]) -> SimOp<'_> {
-        SimOp {
-            moves,
-            radius: self.radius,
-            ball: self.ball,
-            cone: self.cone,
-            corner: self.corner,
-        }
+        SimOp { moves, radius: self.radius, ball: self.ball, cone: self.cone, corner: self.corner }
     }
 }
 
@@ -208,18 +182,11 @@ impl Plan {
         check_inner().map_err(|e| e.to_string())?;
         let (start, base) = match kind {
             Kind::Left => &self.left,
-            Kind::Sure => self
-                .sure
-                .as_ref()
-                .ok_or("only a same-setup column stock has a sure grid")?,
+            Kind::Sure => self.sure.as_ref().ok_or("only a same-setup column stock has a sure grid")?,
         };
-        let fresh = self
-            .store
-            .deepest(kind, self.root, &self.keys, self.batch)
+        let fresh = self.store.deepest(kind, self.root, &self.keys, self.batch)
             .filter(|(i, _)| i >= start);
-        let (start, base) = fresh
-            .as_ref()
-            .map_or((*start, base), |(i, state)| (*i, state));
+        let (start, base) = fresh.as_ref().map_or((*start, base), |(i, state)| (*i, state));
         let dex = base.as_deref().map_err(|e| e.to_string())?.clone();
         if start < self.keys.len() {
             return self.extend(kind, start, dex, cap_box);
@@ -268,10 +235,7 @@ impl Plan {
                 });
             }
         }
-        let tail = *self
-            .keys
-            .last()
-            .ok_or("the stock chain has no cutting predecessor")?;
+        let tail = *self.keys.last().ok_or("the stock chain has no cutting predecessor")?;
         if let Some(error) = &refusal {
             pending.push(kind, tail, Err(Arc::clone(error)));
         }
@@ -279,9 +243,7 @@ impl Plan {
             Some(error) => Err(error.to_string()),
             None => held.into_tops().map(|d| self.finish(d, cap_box)),
         };
-        self.store
-            .publish(kind, self.root, tail, pending)
-            .map_err(|e| e.to_string())?;
+        self.store.publish(kind, self.root, tail, pending).map_err(|e| e.to_string())?;
         result
     }
 }

@@ -14,24 +14,12 @@ use super::app_bar_doc::{QUICK, divider, doc_tab, quick_actions};
 use super::menu_bar::{MENU_GAP, MENU_PAD};
 
 /// Draw the row from `from` to `right` on the bar `bar`.
-pub(super) fn start_row(
-    ui: &mut Ui,
-    state: &mut State,
-    pal: &Tokens,
-    icons: Option<&IconSet>,
-    bar: Rect,
-    from: f32,
-    right: f32,
-) {
+pub(super) fn start_row(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>, bar: Rect, from: f32, right: f32) {
     let skin = theme::app_bar(pal);
     let step = ITEM_HEIGHT + 4.0;
     let lead = (MENU_GAP - MENU_PAD).max(0.0) / 2.0;
     let row = |ui: &mut Ui, r: Rect| {
-        let mut child = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(r)
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)));
         child.set_clip_rect(r.intersect(ui.clip_rect()));
         child
     };

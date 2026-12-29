@@ -31,50 +31,27 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 /// A closed, outward box.
 fn cube(lo: Point3, hi: Point3) -> Vec<Triangle> {
     let c = |i: usize| {
-        p(
-            if i & 1 == 0 { lo.x } else { hi.x },
-            if i & 2 == 0 { lo.y } else { hi.y },
-            if i & 4 == 0 { lo.z } else { hi.z },
-        )
+        p(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })
     };
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     quads
         .iter()
-        .flat_map(|q| {
-            [
-                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
-                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
-            ]
-        })
+        .flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))])
         .collect()
 }
 
 fn import(state: &mut State, name: &str, tris: Vec<Triangle>) {
-    state.history.execute(
-        &state.world,
-        ImportModel::from_mesh(name, Mesh::from_facets(tris)),
-    );
+    state.history.execute(&state.world, ImportModel::from_mesh(name, Mesh::from_facets(tris)));
     state.doc_version += 1;
 }
 
 fn mark(state: &mut State, name: &str) {
-    state.history.execute(
-        &state.world,
-        TagFixture::new(&state.world, name, None).expect("mark"),
-    );
+    state.history.execute(&state.world, TagFixture::new(&state.world, name, None).expect("mark"));
     state.doc_version += 1;
 }
 
 fn is_fixture(state: &State, name: &str) -> bool {
-    model::find_by_name(&state.world, name)
-        .is_some_and(|e| fixture::def_of(&state.world, &e).is_some())
+    model::find_by_name(&state.world, name).is_some_and(|e| fixture::def_of(&state.world, &e).is_some())
 }
 
 fn labels(rows: &[(String, Option<CommandKind>)]) -> Vec<&str> {
@@ -85,10 +62,7 @@ fn labels(rows: &[(String, Option<CommandKind>)]) -> Vec<&str> {
 fn a_model_row_menu_marks_and_unmarks_through_undoable_commands() {
     let mut state = State::new();
     import(&mut state, "Vise", cube(p(0.0, 0.0, 0.0), p(5.0, 5.0, 5.0)));
-    let target = TreeMenuTarget::Model {
-        name: "Vise".into(),
-        row: 0,
-    };
+    let target = TreeMenuTarget::Model { name: "Vise".into(), row: 0 };
     let rows = menu_rows(&state, &target);
     assert_eq!(
         labels(&rows),
@@ -103,29 +77,16 @@ fn a_model_row_menu_marks_and_unmarks_through_undoable_commands() {
         ]
     );
     assert!(rows[0].1.is_none(), "the header is no verb");
-    let Some((_, Some(cmd))) = rows.into_iter().nth(3) else {
-        panic!("a verb")
-    };
-    assert!(
-        matches!(&cmd, CommandKind::TagFixture { name, setup: None } if name == "Vise"),
-        "{cmd:?}"
-    );
+    let Some((_, Some(cmd))) = rows.into_iter().nth(3) else { panic!("a verb") };
+    assert!(matches!(&cmd, CommandKind::TagFixture { name, setup: None } if name == "Vise"), "{cmd:?}");
     state.pending.push_back(cmd);
     state.drain_actions();
     assert!(is_fixture(&state, "Vise"));
 
     let rows = menu_rows(&state, &target);
-    assert_eq!(
-        labels(&rows),
-        ["Fixture", "Stop using as fixture", "Delete"]
-    );
-    let Some((_, Some(cmd))) = rows.into_iter().nth(1) else {
-        panic!("a verb")
-    };
-    assert!(
-        matches!(&cmd, CommandKind::UntagFixture(n) if n == "Vise"),
-        "{cmd:?}"
-    );
+    assert_eq!(labels(&rows), ["Fixture", "Stop using as fixture", "Delete"]);
+    let Some((_, Some(cmd))) = rows.into_iter().nth(1) else { panic!("a verb") };
+    assert!(matches!(&cmd, CommandKind::UntagFixture(n) if n == "Vise"), "{cmd:?}");
     state.pending.push_back(cmd);
     state.drain_actions();
     assert!(!is_fixture(&state, "Vise"));
@@ -135,28 +96,16 @@ fn a_model_row_menu_marks_and_unmarks_through_undoable_commands() {
     state.pending.push_back(CommandKind::Undo);
     state.drain_actions();
     assert!(!is_fixture(&state, "Vise"), "undo walks the mark back too");
-    assert!(
-        model::find_by_name(&state.world, "Vise").is_some(),
-        "the solid stays"
-    );
+    assert!(model::find_by_name(&state.world, "Vise").is_some(), "the solid stays");
 }
 
 #[test]
 fn use_as_fixture_binds_to_the_active_setup_and_fixtures_offers_import() {
     let mut state = State::new();
-    state.pending.push_back(CommandKind::CreateSetup {
-        name: None,
-        datum_from: None,
-    });
+    state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     state.drain_actions();
     import(&mut state, "Vise", cube(p(0.0, 0.0, 0.0), p(5.0, 5.0, 5.0)));
-    let rows = menu_rows(
-        &state,
-        &TreeMenuTarget::Model {
-            name: "Vise".into(),
-            row: 0,
-        },
-    );
+    let rows = menu_rows(&state, &TreeMenuTarget::Model { name: "Vise".into(), row: 0 });
     assert_eq!(
         labels(&rows),
         [
@@ -169,48 +118,37 @@ fn use_as_fixture_binds_to_the_active_setup_and_fixtures_offers_import() {
             "Add to group…"
         ]
     );
-    assert!(
-        matches!(&rows[3].1, Some(CommandKind::TagFixture { setup: Some(s), .. }) if s == "Setup1")
-    );
+    assert!(matches!(&rows[3].1, Some(CommandKind::TagFixture { setup: Some(s), .. }) if s == "Setup1"));
 
     let rows = menu_rows(&state, &TreeMenuTarget::Fixtures("Setup1".into()));
     assert_eq!(
         labels(&rows),
-        [
-            "Fixtures",
-            "Import fixture…",
-            "Save fixture to library…",
-            "Insert from library…",
-            "Add built-in vise…",
-            "Add accessory…",
-            "Add fixture plate…"
-        ]
+        ["Fixtures", "Import fixture…", "Save fixture to library…", "Insert from library…", "Add built-in vise…", "Add accessory…", "Add fixture plate…"]
     );
     assert!(matches!(rows[1].1, Some(CommandKind::ImportFixtureDialog)));
     // They are a submenu of the setup's node.
     let (_, leaves) = browser_rows(&state);
     assert!(leaves.contains(&Leaf::Setup("Setup1".into())));
     // A row whose model is gone offers nothing (the menu closes).
-    assert!(
-        menu_rows(
-            &state,
-            &TreeMenuTarget::Model {
-                name: "Gone".into(),
-                row: 0
-            }
-        )
-        .is_empty()
-    );
+    assert!(menu_rows(&state, &TreeMenuTarget::Model { name: "Gone".into(), row: 0 }).is_empty());
 }
 
 #[test]
 fn duplicate_model_menu_selects_a_visible_ungrouped_copy_and_undo_removes_it() {
     let mut state = State::new();
-    import(&mut state, "Part", cube(p(0.0, 0.0, 0.0), p(4.0, 4.0, 4.0)));
+    import(
+        &mut state,
+        "Part",
+        cube(p(0.0, 0.0, 0.0), p(4.0, 4.0, 4.0)),
+    );
     state.history.execute(
         &state.world,
-        CreateModelGroup::new(&state.world, Some("Assembly"), &["Part".to_string()])
-            .expect("group"),
+        CreateModelGroup::new(
+            &state.world,
+            Some("Assembly"),
+            &["Part".to_string()],
+        )
+        .expect("group"),
     );
     state.hidden_models.push("Part".to_string());
     state.hidden_models.push("Part (2)".to_string());
@@ -266,11 +204,7 @@ fn duplicate_model_menu_selects_a_visible_ungrouped_copy_and_undo_removes_it() {
 #[test]
 fn each_fixture_row_says_mesh_or_box_only_and_why() {
     let mut state = State::new();
-    import(
-        &mut state,
-        "Closed",
-        cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)),
-    );
+    import(&mut state, "Closed", cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)));
     let mut open = cube(p(20.0, 0.0, 0.0), p(30.0, 5.0, 20.0));
     open.truncate(open.len() - 1);
     import(&mut state, "Open", open);
@@ -287,14 +221,8 @@ fn each_fixture_row_says_mesh_or_box_only_and_why() {
     assert_eq!(suffix("Open").as_deref(), Some("(fixture) box only"));
     state.hidden_models.push("Open".into());
     let (rows, leaves) = browser_rows(&state);
-    let hidden = rows
-        .iter()
-        .zip(&leaves)
-        .find(|(_, l)| **l == Leaf::Model("Open".into()));
-    assert_eq!(
-        hidden.map(|(r, _)| r.suffix.as_str()),
-        Some("(fixture) box only (hidden)")
-    );
+    let hidden = rows.iter().zip(&leaves).find(|(_, l)| **l == Leaf::Model("Open".into()));
+    assert_eq!(hidden.map(|(r, _)| r.suffix.as_str()), Some("(fixture) box only (hidden)"));
 }
 
 /// #6185: the row says only "box only"; the reason is a row of the Issues
@@ -304,43 +232,24 @@ fn each_fixture_row_says_mesh_or_box_only_and_why() {
 fn a_box_only_fixture_has_its_reason_in_the_issues_card() {
     use super::issues_card::rows::{self, Fix, Level};
     let mut state = State::new();
-    import(
-        &mut state,
-        "Closed",
-        cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)),
-    );
+    import(&mut state, "Closed", cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)));
     let mut open = cube(p(20.0, 0.0, 0.0), p(30.0, 5.0, 20.0));
     open.truncate(open.len() - 1);
     import(&mut state, "Open", open);
     mark(&mut state, "Closed");
     mark(&mut state, "Open");
-    let detail = state
-        .fixture_mesh_state("Open")
-        .map(|m| m.detail())
-        .expect("a mesh state");
+    let detail = state.fixture_mesh_state("Open").map(|m| m.detail()).expect("a mesh state");
     let found: Vec<_> = rows::collect(&state)
         .into_iter()
         .filter(|r| matches!(&r.fix, Fix::ShowFixture(_)))
         .collect();
-    assert_eq!(
-        found.len(),
-        1,
-        "only the box-only fixture has a row: {found:?}"
-    );
+    assert_eq!(found.len(), 1, "only the box-only fixture has a row: {found:?}");
     assert_eq!(found[0].fix, Fix::ShowFixture("Open".into()));
     assert_eq!(found[0].level, Level::Note);
-    assert!(
-        found[0].cause.starts_with("Open is ") && found[0].cause.contains(&detail),
-        "{}",
-        found[0].cause
-    );
+    assert!(found[0].cause.starts_with("Open is ") && found[0].cause.contains(&detail), "{}", found[0].cause);
     // The row has none of it.
     let (rows, leaves) = browser_rows(&state);
-    let row = rows
-        .iter()
-        .zip(&leaves)
-        .find(|(_, l)| **l == Leaf::Model("Open".into()))
-        .map(|(r, _)| r.suffix.clone());
+    let row = rows.iter().zip(&leaves).find(|(_, l)| **l == Leaf::Model("Open".into())).map(|(r, _)| r.suffix.clone());
     assert_eq!(row.as_deref(), Some("(fixture) box only"));
 }
 
@@ -350,31 +259,15 @@ fn struck_world() -> State {
     let w = &state.world;
     state.history.execute(
         w,
-        SetStock::new(
-            w,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
+        SetStock::new(w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
     );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    state
-        .history
-        .execute(w, AddTool::new(w, "EM-0400-2FL", tool).expect("tool"));
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    state.history.execute(w, AddTool::new(w, "EM-0400-2FL", tool).expect("tool"));
     let params = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
@@ -385,32 +278,17 @@ fn struck_world() -> State {
         climb: true,
         picks: Default::default(),
     };
-    state.history.execute(
-        w,
-        CreateOperation::new(w, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("op"),
-    );
-    state
-        .history
-        .execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
+    state.history.execute(w, CreateOperation::new(w, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("op"));
+    state.history.execute(w, GenerateOperation::new(w, "Face1").expect("generate"));
     let op = model::find_by_name(w, "Face1").expect("Face1");
     let path = model::toolpath_of(w, &op).expect("path").path;
-    let (x0, y0, x1) = path
-        .moves
-        .iter()
-        .flat_map(|m| [m.from, m.to])
-        .fold((f64::MAX, f64::MAX, f64::MIN), |(a, b, c), q| {
-            (a.min(q.x), b.min(q.y), c.max(q.x))
-        });
-    import(
-        &mut state,
-        "JawLo",
-        cube(p(x0 - 10.0, y0 - 25.0, -5.0), p(x1 + 10.0, y0 - 1.0, 21.0)),
+    let (x0, y0, x1) = path.moves.iter().flat_map(|m| [m.from, m.to]).fold(
+        (f64::MAX, f64::MAX, f64::MIN),
+        |(a, b, c), q| (a.min(q.x), b.min(q.y), c.max(q.x)),
     );
+    import(&mut state, "JawLo", cube(p(x0 - 10.0, y0 - 25.0, -5.0), p(x1 + 10.0, y0 - 1.0, 21.0)));
     mark(&mut state, "JawLo");
-    state.history.execute(
-        &state.world,
-        GenerateOperation::new(&state.world, "Face1").expect("regenerate"),
-    );
+    state.history.execute(&state.world, GenerateOperation::new(&state.world, "Face1").expect("regenerate"));
     state.doc_version += 1;
     state
 }
@@ -418,33 +296,19 @@ fn struck_world() -> State {
 #[test]
 fn a_selected_op_tints_the_fixture_it_strikes_and_names_it() {
     let mut state = struck_world();
-    assert!(
-        state.fixture_highlight().is_empty(),
-        "nothing selected, nothing tinted"
-    );
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("Face1".into())));
+    assert!(state.fixture_highlight().is_empty(), "nothing selected, nothing tinted");
+    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     assert_eq!(state.fixture_highlight(), vec!["JawLo".to_owned()]);
     let tinted = super::world::collect(&state)
         .parts
         .iter()
         .filter(|g| !g.stock && !g.fill && !g.classes.is_empty())
-        .filter(|g| {
-            g.classes
-                .iter()
-                .all(|c| *c == crate::viewport::STRUCK_CLASS)
-        })
+        .filter(|g| g.classes.iter().all(|c| *c == crate::viewport::STRUCK_CLASS))
         .count();
     assert_eq!(tinted, 1, "exactly the struck jaw wears the tint");
     let (_, _, details) = super::op_page::status_text(&state, "Face1");
-    assert!(
-        details
-            .iter()
-            .any(|d| d.starts_with("Strikes fixture: JawLo")),
-        "{details:?}"
-    );
+    assert!(details.iter().any(|d| d.starts_with("Strikes fixture: JawLo")), "{details:?}");
     // Display only: the tint queued nothing and changed no document.
     assert!(state.pending.is_empty());
 }
@@ -454,27 +318,14 @@ fn an_unresolvable_hit_is_said_in_the_banner_not_guessed() {
     let mut state = struck_world();
     // The jaw moves away without a regeneration: the cached warning
     // stands, but no fixture reproduces it now.
-    let away = Location {
-        pos: p(0.0, -500.0, 0.0),
-        ..Location::default()
-    };
-    state.history.execute(
-        &state.world,
-        MoveFixture::new(&state.world, "JawLo", away).expect("move"),
-    );
+    let away = Location { pos: p(0.0, -500.0, 0.0), ..Location::default() };
+    state.history.execute(&state.world, MoveFixture::new(&state.world, "JawLo", away).expect("move"));
     state.doc_version += 1;
-    state
-        .pending
-        .push_back(CommandKind::Select(Some("Face1".into())));
+    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     assert!(state.fixture_highlight().is_empty(), "no tint on a guess");
     let (_, _, details) = super::op_page::status_text(&state, "Face1");
-    assert!(
-        details
-            .iter()
-            .any(|d| d.starts_with("Fixture not resolved for move")),
-        "{details:?}"
-    );
+    assert!(details.iter().any(|d| d.starts_with("Fixture not resolved for move")), "{details:?}");
 }
 
 #[test]
@@ -487,23 +338,14 @@ fn the_fixtures_page_shows_the_state_word_and_the_card_the_reason() {
     mark(&mut state, "OpenVise");
     let mut harness = crate::egui_app::test_harness::Harness::builder()
         .with_size(egui::Vec2::new(700.0, 400.0))
-        .build_ui_state(
-            |ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None),
-            state,
-        );
+        .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), state);
     harness.run();
     let reason = "the fixture mesh is not closed";
     harness.get_by_label(super::fixture_rows::CHECK).click();
     harness.run_steps(3);
     harness.get_by_label("Collision: box only");
-    assert!(
-        harness.query_by_label_contains(reason).is_none(),
-        "no reason on the page"
-    );
+    assert!(harness.query_by_label_contains(reason).is_none(), "no reason on the page");
     // #6185: no reason is lost: the Issues card has it.
     let rows = super::issues_card::rows::collect(harness.state());
-    assert!(
-        rows.iter().any(|r| r.cause.contains(reason)),
-        "the card keeps the reason: {rows:?}"
-    );
+    assert!(rows.iter().any(|r| r.cause.contains(reason)), "the card keeps the reason: {rows:?}");
 }

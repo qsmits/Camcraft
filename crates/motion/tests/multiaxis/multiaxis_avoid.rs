@@ -141,11 +141,7 @@ fn balls(moves: &[&camcraft_motion::cl::Move]) -> Vec<(MoveKind, Point3, [f64; 3
             if let Some(a) = m.axis {
                 held = a;
             }
-            let c = p(
-                m.to.x + BALL_R * held[0],
-                m.to.y + BALL_R * held[1],
-                m.to.z + BALL_R * held[2],
-            );
+            let c = p(m.to.x + BALL_R * held[0], m.to.y + BALL_R * held[1], m.to.z + BALL_R * held[2]);
             (m.kind, c, held)
         })
         .collect()
@@ -165,11 +161,8 @@ fn sans_swings(path: &camcraft_motion::cl::Toolpath) -> Vec<&camcraft_motion::cl
     path.moves
         .iter()
         .filter(|m| {
-            let swing = m.kind == MoveKind::Rapid
-                && m.from == m.to
-                && m.axis != held
-                && !(held.is_none()
-                    && m.axis.is_some_and(|a| camcraft_motion::cl::is_vertical(&a)));
+            let swing = m.kind == MoveKind::Rapid && m.from == m.to && m.axis != held
+                && !(held.is_none() && m.axis.is_some_and(|a| camcraft_motion::cl::is_vertical(&a)));
             if !swing {
                 held = m.axis.or(held);
             }
@@ -189,64 +182,30 @@ fn dodging_never_moves_the_ball() {
     let region = silhouette(&f);
     let pocket = params();
     let off = multiaxis_rough(&f, &region, &pocket, &control(0.0, 0.0, Some(60.0)), None).unwrap();
-    let on = multiaxis_rough(
-        &f,
-        &region,
-        &pocket,
-        &control(0.0, 0.0, Some(60.0)),
-        Some(&shank()),
-    )
-    .unwrap();
+    let on =
+        multiaxis_rough(&f, &region, &pocket, &control(0.0, 0.0, Some(60.0)), Some(&shank()))
+            .unwrap();
     // #3414: the count that must agree is the cutting ladder's - the
     // posed paths each carry standstill rotary indices, and the dodge's
     // re-entries may carry more.
-    let cuts = |t: &camcraft_motion::cl::Toolpath| {
-        t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count()
-    };
+    let cuts = |t: &camcraft_motion::cl::Toolpath| t.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count();
     assert_eq!(cuts(&off), cuts(&on), "the dodge added a move");
     let (bo, bn) = (balls(&sans_swings(&off)), balls(&sans_swings(&on)));
     for (i, (a, b)) in bo.iter().zip(&bn).enumerate() {
         assert_eq!(a.0, b.0, "kind changed at move {i}");
         let d = a.1 - b.1;
-        assert!(
-            d.dot(d).sqrt() < 1e-9,
-            "the ball moved at {i}: {:?} vs {:?}",
-            a.1,
-            b.1
-        );
+        assert!(d.dot(d).sqrt() < 1e-9, "the ball moved at {i}: {:?} vs {:?}", a.1, b.1);
     }
     // #3300: a path that leans inherits the upright home and states
     // it before its first lean; a rapid never states a NEW pose.
     // The exception is the zero-travel rotary index (#3414) - the
     // standstill swing, which the sweep below skips.
-    assert!(
-        on.moves.iter().any(|m| m
-            .axis
-            .is_some_and(|a| !camcraft_motion::cl::is_vertical(&a))),
-        "the rough must lean"
-    );
-    let opening = on
-        .moves
-        .first()
-        .expect("the leaning path must have an opening move");
-    assert_eq!(
-        opening.kind,
-        MoveKind::Rapid,
-        "the opening pose must be a rapid"
-    );
-    assert_eq!(
-        opening.from.z, pocket.clearance_z,
-        "the opening rapid must start at clearance"
-    );
-    assert_eq!(
-        opening.to.z, pocket.clearance_z,
-        "the opening rapid must end at clearance"
-    );
-    assert_eq!(
-        opening.axis,
-        Some([0.0, 0.0, 1.0]),
-        "the opening states the upright pose"
-    );
+    assert!(on.moves.iter().any(|m| m.axis.is_some_and(|a| !camcraft_motion::cl::is_vertical(&a))), "the rough must lean");
+    let opening = on.moves.first().expect("the leaning path must have an opening move");
+    assert_eq!(opening.kind, MoveKind::Rapid, "the opening pose must be a rapid");
+    assert_eq!(opening.from.z, pocket.clearance_z, "the opening rapid must start at clearance");
+    assert_eq!(opening.to.z, pocket.clearance_z, "the opening rapid must end at clearance");
+    assert_eq!(opening.axis, Some([0.0, 0.0, 1.0]), "the opening states the upright pose");
     let mut held: Option<[f64; 3]> = Some([0.0, 0.0, 1.0]);
     for m in sans_swings(&on) {
         if m.kind == MoveKind::Rapid {
@@ -267,10 +226,7 @@ fn dodging_never_moves_the_ball() {
             // normal, or upright on a floor).
             let x = b.axis.unwrap_or([0.0, 0.0, 1.0]);
             let n = a.axis.unwrap_or([0.0, 0.0, 1.0]);
-            assert!(
-                angle_deg(x, n) <= 60.0 + 1e-6,
-                "an escape left the cone: {x:?} about {n:?}"
-            );
+            assert!(angle_deg(x, n) <= 60.0 + 1e-6, "an escape left the cone: {x:?} about {n:?}");
         }
     }
     // And the dodge actually spoke somewhere, or this test proves
@@ -293,23 +249,13 @@ fn floors_are_posed_only_where_the_shank_speaks() {
     // by a mile stay None exactly as E3 had them.
     let f = slab_with_boss();
     let region = silhouette(&f);
-    let off =
-        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
-    let on = multiaxis_rough(
-        &f,
-        &region,
-        &params(),
-        &control(0.0, 0.0, Some(60.0)),
-        Some(&shank()),
-    )
-    .unwrap();
+    let off = multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let on =
+        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), Some(&shank()))
+            .unwrap();
     let mut grazed = 0;
     let upright = |a: Option<[f64; 3]>| a.is_none_or(|a| !leaning(a));
-    for (i, (a, b)) in sans_swings(&off)
-        .into_iter()
-        .zip(sans_swings(&on))
-        .enumerate()
-    {
+    for (i, (a, b)) in sans_swings(&off).into_iter().zip(sans_swings(&on)).enumerate() {
         // The flag-off ladder's floors stand upright, so their tips
         // are the plan's: the floor rows are read off them.
         if a.kind == MoveKind::Rapid || a.to.z != -10.0 {
@@ -317,11 +263,7 @@ fn floors_are_posed_only_where_the_shank_speaks() {
         }
         let near_wall = 8.0 < a.to.x.abs() && a.to.x.abs() < 10.0;
         if a.to.x.abs() >= 12.0 {
-            assert!(
-                upright(b.axis),
-                "move {i} posed a floor the shank clears: {:?}",
-                a.to
-            );
+            assert!(upright(b.axis), "move {i} posed a floor the shank clears: {:?}", a.to);
         }
         if near_wall {
             assert!(upright(a.axis), "E3's law posed a floor: {i}");
@@ -337,10 +279,7 @@ fn floors_are_posed_only_where_the_shank_speaks() {
             grazed += 1;
         }
     }
-    assert!(
-        grazed >= 4,
-        "the boss-adjacent floors never appeared: {grazed}"
-    );
+    assert!(grazed >= 4, "the boss-adjacent floors never appeared: {grazed}");
 }
 
 #[test]
@@ -351,22 +290,15 @@ fn the_escape_is_inside_the_cone_and_calm_down_the_wall() {
     // from row to row when nothing about the wall changed.
     let f = slab_with_boss();
     let region = silhouette(&f);
-    let on = multiaxis_rough(
-        &f,
-        &region,
-        &params(),
-        &control(0.0, 0.0, Some(60.0)),
-        Some(&shank()),
-    )
-    .unwrap();
+    let on =
+        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), Some(&shank()))
+            .unwrap();
     let mut plus: Vec<[f64; 3]> = Vec::new();
     let mut minus: Vec<[f64; 3]> = Vec::new();
     for (m, (_, c, _)) in sans_swings(&on).into_iter().zip(balls(&sans_swings(&on))) {
         // Read at the BALL CENTRE: a floor row's centre stands r over
         // the floor whatever the pose (the tip follows the lean).
-        let Some(a) = m.axis.filter(|a| leaning(*a)) else {
-            continue;
-        };
+        let Some(a) = m.axis.filter(|a| leaning(*a)) else { continue };
         if m.kind == MoveKind::Rapid || (c.z - (-10.0 + BALL_R)).abs() > 1e-9 {
             continue;
         }
@@ -387,11 +319,7 @@ fn the_escape_is_inside_the_cone_and_calm_down_the_wall() {
         );
     }
     for (name, set, outward) in [("+x wall", &plus, 1.0), ("-x wall", &minus, -1.0)] {
-        assert!(
-            set.len() >= 2,
-            "no repeat escapes on the {name}: {}",
-            set.len()
-        );
+        assert!(set.len() >= 2, "no repeat escapes on the {name}: {}", set.len());
         for a in set.iter().skip(1) {
             assert!(
                 angle_deg(*a, set[0]) < 1e-6,
@@ -421,24 +349,12 @@ fn a_slot_no_angle_clears_refuses_by_name() {
     // the refusal and not a new inability to cut.
     let f = narrow_slot();
     let region = silhouette(&f);
-    let e = multiaxis_rough(
-        &f,
-        &region,
-        &params(),
-        &control(0.0, 0.0, Some(60.0)),
-        Some(&shank()),
-    );
+    let e = multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), Some(&shank()));
     match e {
         Err(e) => {
             let msg = format!("{e:?}");
-            assert!(
-                msg.contains("shank"),
-                "the refusal does not name the shank: {msg}"
-            );
-            assert!(
-                msg.contains("cone"),
-                "the refusal does not name the cone: {msg}"
-            );
+            assert!(msg.contains("shank"), "the refusal does not name the shank: {msg}");
+            assert!(msg.contains("cone"), "the refusal does not name the cone: {msg}");
         }
         Ok(path) => panic!(
             "a 10-wide shank slipped into a 9-wide slot: {:?}",
@@ -461,28 +377,12 @@ fn the_shank_refusal_hands_back_the_world_plan_before_its_move() {
     // ladder over the same part), never a frame of its own.
     let f = narrow_slot();
     let region = silhouette(&f);
-    let e = multiaxis_rough(
-        &f,
-        &region,
-        &params(),
-        &control(0.0, 0.0, Some(60.0)),
-        Some(&shank()),
-    )
-    .expect_err("no cone angle clears the slot");
-    let plan =
-        camcraft_motion::machining3d::pocket3d(&f, &region, &params()).expect("the unposed ladder");
-    let g = e
-        .ghost()
-        .expect("moves were planned before the refused one");
-    assert!(
-        g.len() < plan.moves.len(),
-        "only the plan before the refusal"
-    );
-    assert_eq!(
-        g.moves(),
-        &plan.moves[..g.len()],
-        "the ghost is the world plan itself"
-    );
+    let e = multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), Some(&shank()))
+        .expect_err("no cone angle clears the slot");
+    let plan = camcraft_motion::machining3d::pocket3d(&f, &region, &params()).expect("the unposed ladder");
+    let g = e.ghost().expect("moves were planned before the refused one");
+    assert!(g.len() < plan.moves.len(), "only the plan before the refusal");
+    assert_eq!(g.moves(), &plan.moves[..g.len()], "the ghost is the world plan itself");
 }
 
 #[test]
@@ -497,21 +397,12 @@ fn a_shank_that_never_speaks_leaves_the_path_alone() {
         flute_len: 50.0,
         ..shank()
     };
-    let off =
-        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
-    let on = multiaxis_rough(
-        &f,
-        &region,
-        &params(),
-        &control(0.0, 0.0, Some(60.0)),
-        Some(&tall),
-    )
-    .unwrap();
+    let off = multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), None).unwrap();
+    let on =
+        multiaxis_rough(&f, &region, &params(), &control(0.0, 0.0, Some(60.0)), Some(&tall))
+            .unwrap();
     for (i, (a, b)) in off.moves.iter().zip(&on.moves).enumerate() {
-        assert_eq!(
-            a.axis, b.axis,
-            "a shank that reaches nothing moved a pose at {i}"
-        );
+        assert_eq!(a.axis, b.axis, "a shank that reaches nothing moved a pose at {i}");
     }
     let _ = tilt_from_up(p(0.0, 0.0, 1.0));
 }

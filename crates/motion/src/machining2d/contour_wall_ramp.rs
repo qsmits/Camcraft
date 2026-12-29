@@ -31,18 +31,8 @@ use super::start_plane::{lifted_from, lifted_or_fed, lifted_ramp_top};
 
 #[derive(Clone, Copy)]
 enum ZigPiece {
-    Line {
-        from: Point2,
-        to: Point2,
-        len: f64,
-    },
-    Arc {
-        from: Point2,
-        center: Point2,
-        ccw: bool,
-        to: Point2,
-        len: f64,
-    },
+    Line { from: Point2, to: Point2, len: f64 },
+    Arc { from: Point2, center: Point2, ccw: bool, to: Point2, len: f64 },
 }
 
 impl ZigPiece {
@@ -59,15 +49,8 @@ fn arc_emit_len(from: Point2, center: Point2, ccw: bool, to: Point2, tol: f64) -
     if dist(from, to) < MIN_ARC_CHORD {
         return dist(from, to);
     }
-    let arc = ArcMove {
-        center,
-        ccw,
-        plane: ArcPlane::Xy,
-    };
-    arc_chords(from, to, arc, tol)
-        .into_iter()
-        .map(|(a, b)| dist(a, b))
-        .sum()
+    let arc = ArcMove { center, ccw, plane: ArcPlane::Xy };
+    arc_chords(from, to, arc, tol).into_iter().map(|(a, b)| dist(a, b)).sum()
 }
 
 /// Prefix of `segs` starting at `e0` up to arc length `len`, preserving
@@ -90,11 +73,7 @@ fn seg_prefix(e0: Point2, segs: &[Seg], len: f64, tol: f64) -> Vec<ZigPiece> {
                         continue;
                     }
                     if d <= rem + 1e-9 {
-                        out.push(ZigPiece::Line {
-                            from: at,
-                            to: q,
-                            len: d,
-                        });
+                        out.push(ZigPiece::Line { from: at, to: q, len: d });
                         rem = (rem - d).max(0.0);
                         at = q;
                     } else {
@@ -102,11 +81,7 @@ fn seg_prefix(e0: Point2, segs: &[Seg], len: f64, tol: f64) -> Vec<ZigPiece> {
                         let end = Point2::new(at.x + (q.x - at.x) * t, at.y + (q.y - at.y) * t);
                         let ed = dist(at, end);
                         if ed > 1e-9 {
-                            out.push(ZigPiece::Line {
-                                from: at,
-                                to: end,
-                                len: ed,
-                            });
+                            out.push(ZigPiece::Line { from: at, to: end, len: ed });
                         }
                         rem = 0.0;
                         break;
@@ -117,12 +92,7 @@ fn seg_prefix(e0: Point2, segs: &[Seg], len: f64, tol: f64) -> Vec<ZigPiece> {
                 let r0 = dist(at, *center);
                 let r1 = dist(*to, *center);
                 let sweep = arc_sweep(at, *center, *ccw, *to);
-                if !(r0.is_finite()
-                    && r0 > 1e-9
-                    && r1.is_finite()
-                    && sweep > 1e-9
-                    && sweep.is_finite())
-                {
+                if !(r0.is_finite() && r0 > 1e-9 && r1.is_finite() && sweep > 1e-9 && sweep.is_finite()) {
                     at = *to;
                     continue;
                 }
@@ -146,13 +116,7 @@ fn seg_prefix(e0: Point2, segs: &[Seg], len: f64, tol: f64) -> Vec<ZigPiece> {
                     if dist(prev, next) > 1e-9 {
                         let elen = arc_emit_len(prev, *center, *ccw, next, tol);
                         if elen > 1e-9 {
-                            out.push(ZigPiece::Arc {
-                                from: prev,
-                                center: *center,
-                                ccw: *ccw,
-                                to: next,
-                                len: elen,
-                            });
+                            out.push(ZigPiece::Arc { from: prev, center: *center, ccw: *ccw, to: next, len: elen });
                             prev = next;
                         }
                     }
@@ -179,26 +143,12 @@ fn plan_zig_segs(
 ) -> Option<(Vec<ZigPiece>, f64, usize)> {
     let tan = angle_deg.to_radians().tan();
     let avail = length(e0, segs);
-    if !(dz.is_finite()
-        && dz > 0.0
-        && tan.is_finite()
-        && tan > 0.0
-        && avail.is_finite()
-        && avail > 1e-6)
-    {
+    if !(dz.is_finite() && dz > 0.0 && tan.is_finite() && tan > 0.0 && avail.is_finite() && avail > 1e-6) {
         return None;
     }
-    let chord_tol = if tol.is_finite() && tol > 0.0 {
-        tol
-    } else {
-        ARC_FIT_TOL
-    };
+    let chord_tol = if tol.is_finite() && tol > 0.0 { tol } else { ARC_FIT_TOL };
     let run = dz / tan;
-    let reach = if max_leg > 0.0 && max_leg.is_finite() {
-        avail.min(max_leg)
-    } else {
-        avail
-    };
+    let reach = if max_leg > 0.0 && max_leg.is_finite() { avail.min(max_leg) } else { avail };
     let mut n = (run / (2.0 * reach)).ceil().max(1.0);
     while n <= MAX_ZIG_LEGS as f64 {
         let target = run / (2.0 * n);
@@ -225,26 +175,10 @@ fn emit_zig_piece(b: &mut PathBuilder, piece: &ZigPiece, forward: bool, z: f64, 
             let q = if forward { to } else { from };
             b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(feed));
         }
-        ZigPiece::Arc {
-            from,
-            center,
-            ccw,
-            to,
-            ..
-        } => {
-            let (a, q, dir) = if forward {
-                (from, to, ccw)
-            } else {
-                (to, from, !ccw)
-            };
+        ZigPiece::Arc { from, center, ccw, to, .. } => {
+            let (a, q, dir) = if forward { (from, to, ccw) } else { (to, from, !ccw) };
             if dist(a, q) >= MIN_ARC_CHORD {
-                b.push_arc(
-                    MoveKind::Feed,
-                    Point3::new(q.x, q.y, z),
-                    Some(feed),
-                    center,
-                    dir,
-                );
+                b.push_arc(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(feed), center, dir);
             } else {
                 b.push(MoveKind::Feed, Point3::new(q.x, q.y, z), Some(feed));
             }
@@ -252,15 +186,7 @@ fn emit_zig_piece(b: &mut PathBuilder, piece: &ZigPiece, forward: bool, z: f64, 
     }
 }
 
-fn push_zig_segs(
-    b: &mut PathBuilder,
-    pieces: &[ZigPiece],
-    lap: f64,
-    n: usize,
-    z_from: f64,
-    z_to: f64,
-    feed: f64,
-) {
+fn push_zig_segs(b: &mut PathBuilder, pieces: &[ZigPiece], lap: f64, n: usize, z_from: f64, z_to: f64, feed: f64) {
     let total = 2.0 * lap * n as f64;
     if !(total.is_finite() && total > 0.0) || pieces.is_empty() {
         return;
@@ -275,11 +201,7 @@ fn push_zig_segs(
         for (j, piece) in pieces.iter().rev().enumerate() {
             s += piece.len();
             let last = k + 1 == n && j + 1 == pieces.len();
-            let z = if last {
-                z_to
-            } else {
-                z_from - (z_from - z_to) * (s / total)
-            };
+            let z = if last { z_to } else { z_from - (z_from - z_to) * (s / total) };
             emit_zig_piece(b, piece, false, z, feed);
         }
     }
@@ -307,17 +229,14 @@ pub(super) fn zig_segs_onto(
     fd: f64,
 ) -> bool {
     let dz = zf - z;
-    let plan = (!lead.is_empty())
-        .then(|| plan_zig_segs(e0, lead, dz, deg, max_len, tol))
-        .flatten()
-        .or_else(|| {
-            if lead.is_empty() {
-                plan_zig_segs(e0, walk, dz, deg, max_len, tol)
-            } else {
-                let both = [lead, walk].concat();
-                plan_zig_segs(e0, &both, dz, deg, max_len, tol)
-            }
-        });
+    let plan = (!lead.is_empty()).then(|| plan_zig_segs(e0, lead, dz, deg, max_len, tol)).flatten().or_else(|| {
+        if lead.is_empty() {
+            plan_zig_segs(e0, walk, dz, deg, max_len, tol)
+        } else {
+            let both = [lead, walk].concat();
+            plan_zig_segs(e0, &both, dz, deg, max_len, tol)
+        }
+    });
     let Some((pieces, lap, n)) = plan else {
         return false;
     };
@@ -333,14 +252,7 @@ pub(super) fn zig_segs_onto(
 /// stands (the tool ends on the lead-in's start at the cut plane), `false`
 /// with nothing posted when the lead-in and ring are too short for the
 /// angle, so the caller grazes by name.
-pub(super) fn wall_ramp(
-    b: &mut PathBuilder,
-    eng: &Engage,
-    s: &Step,
-    tz: f64,
-    lead: &[Seg],
-    walk: &[Seg],
-) -> bool {
+pub(super) fn wall_ramp(b: &mut PathBuilder, eng: &Engage, s: &Step, tz: f64, lead: &[Seg], walk: &[Seg]) -> bool {
     let p = eng.p;
     let a = &p.links.approach;
     // The bore side's heights, read the same way: the plane above, or the
@@ -351,24 +263,10 @@ pub(super) fn wall_ramp(
     let (from, zf) = if fresh_top {
         let top = p.entry_top().min(s.prev_z);
         let from = (top + a.plunge_height).min(s.prev_z);
-        (
-            from,
-            if a.ramp_to_depth {
-                (p.entry_top() + a.plunge_height).min(s.prev_z)
-            } else {
-                from
-            },
-        )
+        (from, if a.ramp_to_depth { (p.entry_top() + a.plunge_height).min(s.prev_z) } else { from })
     } else {
         let from = lifted_from(s.prev_z, tz, a.plunge_height);
-        (
-            from,
-            if a.ramp_to_depth {
-                lifted_ramp_top(p.entry_top(), a.plunge_height, s.prev_z, tz)
-            } else {
-                from
-            },
-        )
+        (from, if a.ramp_to_depth { lifted_ramp_top(p.entry_top(), a.plunge_height, s.prev_z, tz) } else { from })
     };
     let angle = if a.ramp_zigs() {
         a.ramp_angle
@@ -381,21 +279,7 @@ pub(super) fn wall_ramp(
     let leg = Point2::new(cur.x, cur.y);
     let fd = a.descent_feed(p.feed);
     let go = |b: &mut PathBuilder, leg: Point2, zf: f64| {
-        zig_segs_onto(
-            b,
-            s.e2,
-            lead,
-            walk,
-            leg,
-            tz,
-            zf,
-            s.z,
-            angle,
-            a.ramp_max_len,
-            p.tolerance,
-            fd,
-        )
-        .then_some((s.e2, ()))
+        zig_segs_onto(b, s.e2, lead, walk, leg, tz, zf, s.z, angle, a.ramp_max_len, p.tolerance, fd).then_some((s.e2, ()))
     };
     if fresh_top {
         return go(b, leg, zf).is_some();

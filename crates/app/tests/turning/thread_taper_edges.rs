@@ -22,32 +22,19 @@ const TORMACH: &str = include_str!("../../../../assets/posts/tormach-lathe.cps")
 
 /// (program, every warning) of a stream through `script`, gate-free,
 /// in inch (G20) when `inch`.
-fn post_in(
-    world: &World,
-    script: &str,
-    records: &[Record],
-    options: PostOptions,
-    inch: bool,
-) -> (String, Vec<String>) {
+fn post_in(world: &World, script: &str, records: &[Record], options: PostOptions, inch: bool) -> (String, Vec<String>) {
     let mut opts = posting::options_value(options);
     if inch {
         opts["Units"] = "inch".into();
     }
-    let out = engine::run_with(
-        script,
-        &posting::machine_value(world),
-        &cnc::serialize(records),
-        &opts,
-    )
-    .expect("the script runs");
+    let out = engine::run_with(script, &posting::machine_value(world), &cnc::serialize(records), &opts)
+        .expect("the script runs");
     (out.program, out.warnings)
 }
 
 /// The line of `prog` that starts with `head` (empty when none does).
 fn line_of<'a>(prog: &'a str, head: &str) -> &'a str {
-    prog.lines()
-        .find(|l| l.starts_with(head))
-        .unwrap_or_default()
+    prog.lines().find(|l| l.starts_with(head)).unwrap_or_default()
 }
 
 /// BLOCKER 1: the THREAD record is the canonical one - a stream that
@@ -64,26 +51,17 @@ fn a_taper_record_without_its_param_is_refused_by_a_post_with_no_taper_word() {
         .cloned()
         .collect();
     assert_eq!(bare.len() + 1, full.len(), "the PARAM was there to strip");
-    assert!(
-        bare.iter()
-            .any(|r| matches!(r, Record::Thread(Some(t)) if t.taper == PIPE_TAPER))
-    );
+    assert!(bare.iter().any(|r| matches!(r, Record::Thread(Some(t)) if t.taper == PIPE_TAPER)));
     for (name, script) in [("haas", HAAS), ("tormach", TORMACH)] {
         for records in [&full, &bare] {
             for options in [PostOptions::default(), g76()] {
                 let (prog, warns) = post(&world, script, records, options);
                 let said = warns
                     .iter()
-                    .filter(|w| {
-                        w.contains("operation TH1") && w.contains("does not declare taperThreading")
-                    })
+                    .filter(|w| w.contains("operation TH1") && w.contains("does not declare taperThreading"))
                     .count();
                 assert_eq!(said, 1, "{name}, {} records: {warns:?}", records.len());
-                assert_eq!(
-                    line_of(&prog, "G76"),
-                    "",
-                    "{name}: no straight cycle: {prog}"
-                );
+                assert_eq!(line_of(&prog, "G76"), "", "{name}: no straight cycle: {prog}");
             }
         }
     }
@@ -95,15 +73,9 @@ fn a_taper_record_without_its_param_is_refused_by_a_post_with_no_taper_word() {
 /// Z16 minus at Z8 = -taper/2 x 8: -0.25 (G20: -0.0098) for +1/16.
 #[test]
 fn the_fanuc_g76_cycle_takes_an_end_root_between_microns_at_either_sign() {
-    for (major, taper, r_mm, r_in) in [
-        (5.8125, PIPE_TAPER, "R-0.25", "R-0.0098"),
-        (5.7625, -PIPE_TAPER, "R0.25", "R0.0098"),
-    ] {
+    for (major, taper, r_mm, r_in) in [(5.8125, PIPE_TAPER, "R-0.25", "R-0.0098"), (5.7625, -PIPE_TAPER, "R0.25", "R0.0098")] {
         let (world, mut history) = thread_world_at(taper, major);
-        history.execute(
-            &world,
-            SetPostOptions::new(&world, g76()).expect("G76 chosen"),
-        );
+        history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76 chosen"));
         let records = posting::stream_records(&world).expect("generated");
         let text = cnc::serialize(&records);
         assert!(text.contains(&format!(" TAPER {taper:.6}\n")), "{text}");
@@ -111,10 +83,7 @@ fn the_fanuc_g76_cycle_takes_an_end_root_between_microns_at_either_sign() {
             let (prog, warns) = post_in(&world, FANUC, &records, g76(), inch);
             assert!(warns.is_empty(), "{taper}, inch {inch}: {warns:?}");
             assert!(prog.contains(if inch { "G20" } else { "G21" }), "{prog}");
-            assert!(
-                line_of(&prog, "G76 X").contains(&format!(" {r} P")),
-                "{taper}, inch {inch}: {prog}"
-            );
+            assert!(line_of(&prog, "G76 X").contains(&format!(" {r} P")), "{taper}, inch {inch}: {prog}");
         }
     }
 }
@@ -130,10 +99,7 @@ fn lift(p: &mut [f64; 3], d: f64) {
 #[test]
 fn the_fanuc_g76_cycle_takes_the_end_root_of_a_half_inch_npt() {
     let (world, mut history) = thread_world(PIPE_TAPER);
-    history.execute(
-        &world,
-        SetPostOptions::new(&world, g76()).expect("G76 chosen"),
-    );
+    history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76 chosen"));
     let mut records = posting::stream_records(&world).expect("generated");
     let d = 9.21657 - (MAJOR - DEPTH);
     for r in &mut records {
@@ -145,17 +111,11 @@ fn the_fanuc_g76_cycle_takes_the_end_root_of_a_half_inch_npt() {
         }
     }
     let text = cnc::serialize(&records);
-    assert!(
-        text.contains("EY 9217 ") || text.contains("EX 9217 "),
-        "{text}"
-    );
+    assert!(text.contains("EY 9217 ") || text.contains("EX 9217 "), "{text}");
     assert!(text.contains(" MINOR 18433 "), "{text}");
     let (prog, warns) = post_in(&world, FANUC, &records, g76(), false);
     assert!(warns.is_empty(), "{warns:?}");
-    assert!(
-        line_of(&prog, "G76 X").starts_with("G76 X18.434 Z8. R-0.25 P"),
-        "{prog}"
-    );
+    assert!(line_of(&prog, "G76 X").starts_with("G76 X18.434 Z8. R-0.25 P"), "{prog}");
 }
 
 /// fanuc-lathe.cps g76Why: a taper whose R word rounds to no least
@@ -164,10 +124,7 @@ fn the_fanuc_g76_cycle_takes_the_end_root_of_a_half_inch_npt() {
 #[test]
 fn the_fanuc_g76_cycle_refuses_a_taper_under_one_least_increment() {
     let (world, mut history) = thread_world(0.0);
-    history.execute(
-        &world,
-        SetPostOptions::new(&world, g76()).expect("G76 chosen"),
-    );
+    history.execute(&world, SetPostOptions::new(&world, g76()).expect("G76 chosen"));
     let mut records = posting::stream_records(&world).expect("generated");
     for r in &mut records {
         if let Record::Thread(Some(t)) = r {
@@ -176,12 +133,7 @@ fn the_fanuc_g76_cycle_refuses_a_taper_under_one_least_increment() {
     }
     for inch in [false, true] {
         let (prog, warns) = post_in(&world, FANUC, &records, g76(), inch);
-        assert!(
-            warns
-                .iter()
-                .any(|w| w.contains("less than the program's least increment")),
-            "inch {inch}: {warns:?}"
-        );
+        assert!(warns.iter().any(|w| w.contains("less than the program's least increment")), "inch {inch}: {warns:?}");
         assert_eq!(line_of(&prog, "G76 X"), "", "{prog}");
     }
 }

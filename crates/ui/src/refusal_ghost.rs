@@ -59,21 +59,11 @@ pub(crate) fn ghost_ink(pal: &Semantic, kind: MoveKind, ground: Color32) -> [f32
 /// Append `ghost`'s moves to `out` as dashed lines (see the module law),
 /// `used` vertices of the overlay's budget being drawn before `out`.
 /// False once the overlay's vertex budget is spent - logged, never silent.
-pub(crate) fn ghost_lines(
-    out: &mut Vec<[f32; 6]>,
-    used: usize,
-    ghost: &Ghost,
-    pal: &Semantic,
-    arm: f64,
-) -> bool {
+pub(crate) fn ghost_lines(out: &mut Vec<[f32; 6]>, used: usize, ghost: &Ghost, pal: &Semantic, arm: f64) -> bool {
     let period = (arm * DASH_ARMS).max(f64::EPSILON);
     for m in ghost.moves() {
         let c = ghost_colour(pal, m.kind);
-        let segs = if m.arc.is_some() {
-            arc_segments(m)
-        } else {
-            vec![(m.from, m.to)]
-        };
+        let segs = if m.arc.is_some() { arc_segments(m) } else { vec![(m.from, m.to)] };
         for (a, b) in segs {
             if !dashed(out, used, a, b, period, c) {
                 diag_warn!(
@@ -91,14 +81,7 @@ pub(crate) fn ghost_lines(
 /// `a -> b` as dashes: the first half of every `period` drawn, the
 /// second left open. A segment shorter than one period is one dash over
 /// its first half. False when the budget cannot take its dashes.
-fn dashed(
-    out: &mut Vec<[f32; 6]>,
-    used: usize,
-    a: Point3,
-    b: Point3,
-    period: f64,
-    c: [f32; 3],
-) -> bool {
+fn dashed(out: &mut Vec<[f32; 6]>, used: usize, a: Point3, b: Point3, period: f64, c: [f32; 3]) -> bool {
     let d = b - a;
     let len = d.dot(d).sqrt();
     if !len.is_finite() {
@@ -129,18 +112,9 @@ mod tests {
     fn ghost() -> Ghost {
         let moves = vec![
             Move::new(MoveKind::Rapid, p(0.0, 0.0, 10.0), p(0.0, 0.0, 2.0), None),
-            Move::new(
-                MoveKind::Feed,
-                p(0.0, 0.0, -1.0),
-                p(12.0, 0.0, -1.0),
-                Some(500.0),
-            ),
+            Move::new(MoveKind::Feed, p(0.0, 0.0, -1.0), p(12.0, 0.0, -1.0), Some(500.0)),
         ];
-        Ghost::of(&Toolpath {
-            moves,
-            ..Toolpath::default()
-        })
-        .expect("a finite ghost")
+        Ghost::of(&Toolpath { moves, ..Toolpath::default() }).expect("a finite ghost")
     }
 
     #[test]
@@ -150,30 +124,15 @@ mod tests {
         assert!(ghost_lines(&mut out, 0, &ghost(), pal, 0.6));
         let feed = ghost_colour(pal, MoveKind::Feed);
         let rapid = ghost_colour(pal, MoveKind::Rapid);
-        assert_eq!(
-            feed,
-            [
-                pal.gouge[0] * GHOST_DIM,
-                pal.gouge[1] * GHOST_DIM,
-                pal.gouge[2] * GHOST_DIM
-            ]
-        );
+        assert_eq!(feed, [pal.gouge[0] * GHOST_DIM, pal.gouge[1] * GHOST_DIM, pal.gouge[2] * GHOST_DIM]);
         for v in &out {
             let c = [v[3], v[4], v[5]];
             assert!(c == feed || c == rapid, "only the ghost's two tones: {c:?}");
-            assert!(
-                c != pal.feed && c != pal.rapid && c != pal.plunge && c != pal.gouge,
-                "never a toolpath's own colour"
-            );
+            assert!(c != pal.feed && c != pal.rapid && c != pal.plunge && c != pal.gouge, "never a toolpath's own colour");
         }
         // The 12 mm feed at a 1.2 mm period: ten dashes, each 0.6 mm,
         // the gaps left open - dashed, so it never reads as a solid path.
-        let feed_dashes: Vec<_> = out
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .filter(|l| [l[0][3], l[0][4], l[0][5]] == feed)
-            .collect();
+        let feed_dashes: Vec<_> = out.as_chunks::<2>().0.iter().filter(|l| [l[0][3], l[0][4], l[0][5]] == feed).collect();
         assert_eq!(feed_dashes.len(), 10);
         let first = feed_dashes[0];
         assert_eq!([first[0][0], first[1][0]], [0.0, 0.6]);
@@ -184,25 +143,13 @@ mod tests {
 
     #[test]
     fn a_long_move_is_capped_in_dashes_not_in_length() {
-        let moves = vec![Move::new(
-            MoveKind::Feed,
-            p(0.0, 0.0, 0.0),
-            p(10_000.0, 0.0, 0.0),
-            Some(500.0),
-        )];
-        let g = Ghost::of(&Toolpath {
-            moves,
-            ..Toolpath::default()
-        })
-        .expect("ghost");
+        let moves = vec![Move::new(MoveKind::Feed, p(0.0, 0.0, 0.0), p(10_000.0, 0.0, 0.0), Some(500.0))];
+        let g = Ghost::of(&Toolpath { moves, ..Toolpath::default() }).expect("ghost");
         let mut out = Vec::new();
         assert!(ghost_lines(&mut out, 0, &g, &Semantic::OFF, 0.6));
         assert_eq!(out.len(), 2 * MAX_DASHES);
         let last = out[out.len() - 2..].to_vec();
-        assert!(
-            last[0][0] > 9_800.0,
-            "the dashes still span the whole move: {last:?}"
-        );
+        assert!(last[0][0] > 9_800.0, "the dashes still span the whole move: {last:?}");
     }
 
     #[test]
@@ -218,21 +165,9 @@ mod tests {
             // The dark ground: the gouge colour scaled, as #861 drew it.
             let pal = palette_for(mode, false);
             let k = |d: f32| [pal.gouge[0] * d, pal.gouge[1] * d, pal.gouge[2] * d];
-            assert_eq!(
-                ghost_ink(pal, MoveKind::Feed, dark),
-                k(GHOST_DIM),
-                "{mode:?}"
-            );
-            assert_eq!(
-                ghost_ink(pal, MoveKind::Plunge, dark),
-                k(GHOST_DIM),
-                "{mode:?}"
-            );
-            assert_eq!(
-                ghost_ink(pal, MoveKind::Rapid, dark),
-                k(GHOST_RAPID_DIM),
-                "{mode:?}"
-            );
+            assert_eq!(ghost_ink(pal, MoveKind::Feed, dark), k(GHOST_DIM), "{mode:?}");
+            assert_eq!(ghost_ink(pal, MoveKind::Plunge, dark), k(GHOST_DIM), "{mode:?}");
+            assert_eq!(ghost_ink(pal, MoveKind::Rapid, dark), k(GHOST_RAPID_DIM), "{mode:?}");
             // The light ground: faded toward the ground, never toward
             // black - every channel between the gouge ink and the ground.
             let pal = palette_for(mode, true);
@@ -241,30 +176,18 @@ mod tests {
             for (what, c) in [("cut", cut), ("rapid", rapid)] {
                 for i in 0..3 {
                     let (lo, hi) = (pal.gouge[i].min(lg[i]), pal.gouge[i].max(lg[i]));
-                    assert!(
-                        c[i] >= lo && c[i] <= hi,
-                        "{mode:?} {what} channel {i} toward the ground: {c:?}"
-                    );
+                    assert!(c[i] >= lo && c[i] <= hi, "{mode:?} {what} channel {i} toward the ground: {c:?}");
                 }
             }
             // WCAG 1.4.11: the cutting tone, a graphical object, clears
             // 3:1 on the light viewport; the rapid is fainter still.
             let r = contrast::ratio(ink(cut), light);
-            assert!(
-                r >= 3.0,
-                "{mode:?} ghost cut reads {r:.2}:1 on the light viewport"
-            );
+            assert!(r >= 3.0, "{mode:?} ghost cut reads {r:.2}:1 on the light viewport");
             let rr = contrast::ratio(ink(rapid), light);
-            assert!(
-                rr < r,
-                "{mode:?} the ghost rapid ({rr:.2}:1) is fainter than its cut ({r:.2}:1)"
-            );
+            assert!(rr < r, "{mode:?} the ghost rapid ({rr:.2}:1) is fainter than its cut ({r:.2}:1)");
             // Never a toolpath's own colour on that ground either.
             for c in [cut, rapid] {
-                assert!(
-                    c != pal.feed && c != pal.rapid && c != pal.plunge && c != pal.gouge,
-                    "{mode:?}: {c:?}"
-                );
+                assert!(c != pal.feed && c != pal.rapid && c != pal.plunge && c != pal.gouge, "{mode:?}: {c:?}");
             }
         }
     }

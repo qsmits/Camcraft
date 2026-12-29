@@ -28,8 +28,7 @@ impl State {
         // #6721: the link check's own import, and the ops Stale before it.
         let link = self.link_import_landing(file.as_deref());
         let secs = self
-            .import
-            .started
+            .import.started
             .take()
             .map_or(0.0, |time| time.elapsed().as_secs_f64());
         match result {
@@ -45,9 +44,11 @@ impl State {
                 };
                 if let Some(binding) = self.import_as_fixture.take() {
                     let target = match file.as_deref() {
-                        Some(path) => {
-                            fixture_link_target(&self.world, path, self.project_path.as_deref())
-                        }
+                        Some(path) => fixture_link_target(
+                            &self.world,
+                            path,
+                            self.project_path.as_deref(),
+                        ),
                         None => Ok(None),
                     };
                     match target {
@@ -88,6 +89,7 @@ impl State {
                             return;
                         }
                     }
+
                 }
                 self.finish_single_import(command, file.as_deref(), secs, &changed);
             }
@@ -105,14 +107,12 @@ impl State {
                 self.import_failed(file.as_deref(), error.to_string());
             }
         }
+
     }
 
     /// #5955: the file's name as the user picked it, its extension kept.
     pub(super) fn file_name(path: &std::path::Path) -> String {
-        path.file_name().map_or_else(
-            || path.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        )
+        path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
     }
 
     /// #5955: a failed import says so on the status, in the Issues card
@@ -121,9 +121,7 @@ impl State {
         // The reason is the row of the Issues card (#5955); the bar says the word.
         *self.status = crate::status_reasons::word_line("import refused");
         let file = file.map_or_else(|| "The model".to_owned(), Self::file_name);
-        self.import.failure = Some(crate::egui_app::import_failure::ImportFailure::new(
-            file, reason,
-        ));
+        self.import.failure = Some(crate::egui_app::import_failure::ImportFailure::new(file, reason));
     }
 
     /// #5955: the last failed import, `Some` until an import lands or the
@@ -135,9 +133,7 @@ impl State {
 
     /// The write path of the last failed import (#6166: it lives in the
     /// import state now).
-    pub fn import_failure_mut(
-        &mut self,
-    ) -> &mut Option<crate::egui_app::import_failure::ImportFailure> {
+    pub fn import_failure_mut(&mut self) -> &mut Option<crate::egui_app::import_failure::ImportFailure> {
         &mut self.import.failure
     }
 
@@ -161,9 +157,7 @@ impl State {
         if !running && queued == 0 {
             return;
         }
-        let name = file
-            .as_deref()
-            .map_or_else(|| "the model".to_owned(), Self::file_name);
+        let name = file.as_deref().map_or_else(|| "the model".to_owned(), Self::file_name);
         *self.status = format!("import of {name} cancelled - the document is unchanged");
         diag_info!("import: cancelled ({name}, {queued} queued dropped)");
         // The questions that waited behind this import are not lost.
@@ -180,41 +174,19 @@ impl State {
 
     /// #5955: a cancelled worker has not stopped yet.
     pub(super) fn import_draining(&self) -> bool {
-        self.import
-            .draining
-            .as_ref()
-            .is_some_and(|ended| !ended.load(Ordering::Acquire))
+        self.import.draining.as_ref().is_some_and(|ended| !ended.load(Ordering::Acquire))
     }
 
     /// The import row of the progress card: the running import, or the
     /// next queued one while a cancelled worker stops. `None` otherwise.
     pub(crate) fn import_progress(&self) -> Option<ImportRow> {
         if self.import.rx.is_some() {
-            let file = self
-                .import
-                .file
-                .as_deref()
-                .map_or_else(|| "model".to_owned(), Self::file_name);
-            let secs = self
-                .import
-                .started
-                .map_or(0.0, |t| t.elapsed().as_secs_f64());
-            return Some(ImportRow {
-                file,
-                secs,
-                waiting: false,
-            });
+            let file = self.import.file.as_deref().map_or_else(|| "model".to_owned(), Self::file_name);
+            let secs = self.import.started.map_or(0.0, |t| t.elapsed().as_secs_f64());
+            return Some(ImportRow { file, secs, waiting: false });
         }
-        let next = self
-            .import
-            .queue
-            .front()
-            .filter(|_| self.import_draining())?;
-        Some(ImportRow {
-            file: Self::file_name(next),
-            secs: 0.0,
-            waiting: true,
-        })
+        let next = self.import.queue.front().filter(|_| self.import_draining())?;
+        Some(ImportRow { file: Self::file_name(next), secs: 0.0, waiting: true })
     }
 
     /// Tests: an import whose result comes through `rx`, which the test
@@ -279,11 +251,8 @@ impl State {
     ) {
         let name = command.name().to_string();
         if model::find_by_name(&self.world, &name).is_some() {
-            let (coarse, budget, hole) = (
-                command.coarse_mm(),
-                command.facet_budget(),
-                command.hole().map(str::to_string),
-            );
+            let (coarse, budget, hole) =
+                (command.coarse_mm(), command.facet_budget(), command.hole().map(str::to_string));
             match UpdateModel::new(&self.world, &name, command.mesh().clone()).map(|update| {
                 update
                     .with_fidelity(coarse)
@@ -325,9 +294,7 @@ impl State {
             let first = model::model_entities(&self.world).is_empty();
             // A fixture is no part: the first part of a job gets the proposal
             // also after a fixture was imported before it.
-            let first_part = model::model_entities(&self.world)
-                .iter()
-                .all(|(_, e)| model::is_fixture(&self.world, e));
+            let first_part = model::model_entities(&self.world).iter().all(|(_, e)| model::is_fixture(&self.world, e));
             let proposed = self.import_with_stock(command, first_part);
             self.note_recent_model(file);
             if first {
@@ -358,7 +325,8 @@ fn fixture_link_target(
     let fixtures: Vec<_> = links
         .iter()
         .filter(|(name, _)| {
-            model::find_by_name(world, name).is_some_and(|entity| model::is_fixture(world, &entity))
+            model::find_by_name(world, name)
+                .is_some_and(|entity| model::is_fixture(world, &entity))
         })
         .cloned()
         .collect();
@@ -389,10 +357,7 @@ pub(super) struct ImportWorker {
 
 impl ImportWorker {
     pub(super) fn new() -> Self {
-        Self {
-            stop: Arc::new(AtomicBool::new(false)),
-            ended: Arc::new(AtomicBool::new(false)),
-        }
+        Self { stop: Arc::new(AtomicBool::new(false)), ended: Arc::new(AtomicBool::new(false)) }
     }
 
     /// Sets `ended` when the returned guard drops: at the worker's end.

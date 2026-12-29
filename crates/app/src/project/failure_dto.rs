@@ -9,8 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::ProjectError;
 use super::wire::corrupt;
+use super::ProjectError;
 use crate::operation::{GenFailure, GenStamp};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -42,26 +42,16 @@ pub fn field_ok(field: &str) -> bool {
 impl FailureDto {
     #[must_use]
     pub fn from_failure(f: &GenFailure) -> Self {
-        Self {
-            stamp: f.stamp.0,
-            message: f.message.clone(),
-            at: f.at,
-            ahead: f.ahead,
-            field: f.field.as_deref().map(str::to_owned),
-        }
+        Self { stamp: f.stamp.0, message: f.message.clone(), at: f.at, ahead: f.ahead, field: f.field.as_deref().map(str::to_owned) }
     }
 
     /// The record, or a refusal of a spot that is not a finite point.
     pub fn to_failure(&self, op: &str) -> Result<GenFailure, ProjectError> {
         if self.at.is_some_and(|p| p.iter().any(|c| !c.is_finite())) {
-            return Err(corrupt(format!(
-                "operation '{op}': the failure spot is not a finite point"
-            )));
+            return Err(corrupt(format!("operation '{op}': the failure spot is not a finite point")));
         }
         if self.field.as_deref().is_some_and(|f| !field_ok(f)) {
-            return Err(corrupt(format!(
-                "operation '{op}': the failure field is empty or too long"
-            )));
+            return Err(corrupt(format!("operation '{op}': the failure field is empty or too long")));
         }
         Ok(GenFailure {
             stamp: GenStamp(self.stamp),

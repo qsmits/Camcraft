@@ -42,23 +42,8 @@ const TABLE_A: &str = r#"{
 /// A tilted Face of the plate at `plate` with the tower's top protected
 /// at `dnt` mm. Generation succeeds; returns the live 'Do not touch'
 /// problems of the saved project.
-fn tilted_face_problems(
-    c: &mut Client,
-    dir: &Path,
-    tower_top: &str,
-    clearance_z: f64,
-    dnt: f64,
-    tilt: serde_json::Value,
-) -> Vec<String> {
-    tilted_face_read(
-        c,
-        dir,
-        tower_top,
-        clearance_z,
-        dnt,
-        tilt,
-        operation::avoid::live_avoid_problems,
-    )
+fn tilted_face_problems(c: &mut Client, dir: &Path, tower_top: &str, clearance_z: f64, dnt: f64, tilt: serde_json::Value) -> Vec<String> {
+    tilted_face_read(c, dir, tower_top, clearance_z, dnt, tilt, operation::avoid::live_avoid_problems)
 }
 
 /// [`tilted_face_problems`] read by `read` on the loaded project.
@@ -71,20 +56,17 @@ fn tilted_face_read(
     tilt: serde_json::Value,
     read: impl Fn(&flecs_ecs::prelude::World) -> Vec<String>,
 ) -> Vec<String> {
-    let added = c.ok(
-        "add_operation",
-        json!({
-            "kind": "Face",
-            "tool": "SteppedMill",
-            "source": "plate",
-            "params": {
-                "stepover": 4.0,
-                "cut_z": { "reference": "fixed", "offset": 20.0 },
-                "clearance_z": { "reference": "fixed", "offset": clearance_z },
-                "tilt": tilt
-            }
-        }),
-    );
+    let added = c.ok("add_operation", json!({
+        "kind": "Face",
+        "tool": "SteppedMill",
+        "source": "plate",
+        "params": {
+            "stepover": 4.0,
+            "cut_z": { "reference": "fixed", "offset": 20.0 },
+            "clearance_z": { "reference": "fixed", "offset": clearance_z },
+            "tilt": tilt
+        }
+    }));
     let op = added["operation"].as_str().expect("op name").to_owned();
     c.ok("set_operation_do_not_touch", json!({ "operation": op, "clearance": dnt, "picks": [{ "model": "tower", "id": tower_top }] }));
     let generated = c.ok("generate", json!({ "name": op }));
@@ -107,29 +89,20 @@ fn a_work_turning_table_reads_the_protected_item_through_every_pose() {
     // work law (#3084) lets the path generate. The tower moved to Y 50
     // reaches sqrt(56^2 + 24^2) = 60.93 there; with its 5 mm standoff it
     // needs 65.93. Along the A 5 axis alone it stands only about 28.8.
-    let (dir, mut c, _plate, tower_top, _edge, _vert) =
-        setup_plate_and_tower_on("approach_posed", [30.0, 20.0, 70.0, 60.0]);
-    c.ok(
-        "move_model",
-        json!({ "name": "tower", "position": [0.0, 50.0, 0.0] }),
-    );
+    let (dir, mut c, _plate, tower_top, _edge, _vert) = setup_plate_and_tower_on("approach_posed", [30.0, 20.0, 70.0, 60.0]);
+    c.ok("move_model", json!({ "name": "tower", "position": [0.0, 50.0, 0.0] }));
     let mch = dir.join("table-a.mch");
     std::fs::write(&mch, TABLE_A).expect("write machine");
     c.ok("load_machine", json!({ "path": mch.display().to_string() }));
     let tilt = json!({ "a_deg": 5.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] });
     let problems = tilted_face_problems(&mut c, &dir, &tower_top, 65.0, 5.0, tilt.clone());
     assert!(
-        problems.iter().any(|p| p.contains("opening traverse")
-            && p.contains("tower")
-            && p.contains("every pose")),
+        problems.iter().any(|p| p.contains("opening traverse") && p.contains("tower") && p.contains("every pose")),
         "the turned tower top must refuse the post by name: {problems:?}"
     );
     // A plane over the turned top and its standoff posts.
     let problems = tilted_face_problems(&mut c, &dir, &tower_top, 66.5, 5.0, tilt);
-    assert!(
-        !problems.iter().any(|p| p.contains("opening traverse")),
-        "{problems:?}"
-    );
+    assert!(!problems.iter().any(|p| p.contains("opening traverse")), "{problems:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -139,50 +112,26 @@ fn an_explicit_script_that_does_not_turn_the_rotaries_first_reads_every_pose() {
     // declares rotariesBeforeTraverse: the live read judges the A 5 axis
     // alone. Posted through an explicit Fanuc script, which does not
     // declare it, the work can stand at any pose again (#760, #1174).
-    let (dir, mut c, _plate, tower_top, _edge, _vert) =
-        setup_plate_and_tower_on("approach_explicit", [30.0, 20.0, 70.0, 60.0]);
-    c.ok(
-        "move_model",
-        json!({ "name": "tower", "position": [0.0, 50.0, 0.0] }),
-    );
+    let (dir, mut c, _plate, tower_top, _edge, _vert) = setup_plate_and_tower_on("approach_explicit", [30.0, 20.0, 70.0, 60.0]);
+    c.ok("move_model", json!({ "name": "tower", "position": [0.0, 50.0, 0.0] }));
     let mch = dir.join("table-a.mch");
     std::fs::write(&mch, TABLE_A).expect("write machine");
     c.ok("load_machine", json!({ "path": mch.display().to_string() }));
     c.ok("select_post", json!({ "post": "Haas" }));
     let tilt = json!({ "a_deg": 5.0, "b_deg": 0.0, "origin": [0.0, 0.0, 0.0] });
     let mounted = tilted_face_problems(&mut c, &dir, &tower_top, 65.0, 5.0, tilt.clone());
-    assert!(
-        !mounted.iter().any(|p| p.contains("opening traverse")),
-        "the Haas order reads the own pose: {mounted:?}"
-    );
+    assert!(!mounted.iter().any(|p| p.contains("opening traverse")), "the Haas order reads the own pose: {mounted:?}");
     let by = |post: &'static str| {
-        let text = posting::builtin_post_text(post)
-            .expect("shipped post")
-            .to_owned();
-        move |w: &flecs_ecs::prelude::World| {
-            operation::avoid::script_avoid_problems(w, &|_| Some(text.clone()))
-        }
+        let text = posting::builtin_post_text(post).expect("shipped post").to_owned();
+        move |w: &flecs_ecs::prelude::World| operation::avoid::script_avoid_problems(w, &|_| Some(text.clone()))
     };
-    let fanuc = tilted_face_read(
-        &mut c,
-        &dir,
-        &tower_top,
-        65.0,
-        5.0,
-        tilt.clone(),
-        by("Fanuc"),
-    );
+    let fanuc = tilted_face_read(&mut c, &dir, &tower_top, 65.0, 5.0, tilt.clone(), by("Fanuc"));
     assert!(
-        fanuc.iter().any(|p| p.contains("opening traverse")
-            && p.contains("tower")
-            && p.contains("every pose")),
+        fanuc.iter().any(|p| p.contains("opening traverse") && p.contains("tower") && p.contains("every pose")),
         "an explicit script that turns the rotaries after the traverse must refuse by name: {fanuc:?}"
     );
     let haas = tilted_face_read(&mut c, &dir, &tower_top, 65.0, 5.0, tilt, by("Haas"));
-    assert!(
-        haas.is_empty(),
-        "the mounted script's own order adds nothing: {haas:?}"
-    );
+    assert!(haas.is_empty(), "the mounted script's own order adds nothing: {haas:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -198,36 +147,18 @@ fn a_tilt_origin_off_the_wcs_names_the_shortfall_not_a_shifted_z() {
     // A 10 about origin (0, 40, 20): the raw height along the axis is the
     // user's clearance - 20 + (0, 40, 20) . axis = clearance - 7.25, so a
     // Z printed from it is 7.25 under the user's own value.
-    let (dir, mut c, _plate, tower_top, _edge, _vert) =
-        setup_plate_and_tower_on("approach_origin", [50.0, 20.0, 90.0, 60.0]);
+    let (dir, mut c, _plate, tower_top, _edge, _vert) = setup_plate_and_tower_on("approach_origin", [50.0, 20.0, 90.0, 60.0]);
     let tilt = json!({ "a_deg": 10.0, "b_deg": 0.0, "origin": [0.0, 40.0, 20.0] });
     let problems = tilted_face_problems(&mut c, &dir, &tower_top, 48.0, 20.0, tilt.clone());
-    assert!(
-        problems.iter().all(|p| !p.contains("at least Z")),
-        "a tilted refusal names no shifted Z: {problems:?}"
-    );
-    let short = shortfall(&problems)
-        .unwrap_or_else(|| panic!("the refusal must name the shortfall: {problems:?}"));
+    assert!(problems.iter().all(|p| !p.contains("at least Z")), "a tilted refusal names no shifted Z: {problems:?}");
+    let short = shortfall(&problems).unwrap_or_else(|| panic!("the refusal must name the shortfall: {problems:?}"));
     // Tower corner (-6, 24) along (0, -sin 10, cos 10) is 24.68; + 20 = 44.68
     // against 48 - 7.25 = 40.75: 3.93 short.
     assert!((short - 3.93).abs() < 0.01, "{short} {problems:?}");
     // The named shortfall is the user's own fix: just over it posts, just under refuses.
-    let over = tilted_face_problems(
-        &mut c,
-        &dir,
-        &tower_top,
-        48.0 + short + 0.01,
-        20.0,
-        tilt.clone(),
-    );
-    assert!(
-        !over.iter().any(|p| p.contains("opening traverse")),
-        "{over:?}"
-    );
+    let over = tilted_face_problems(&mut c, &dir, &tower_top, 48.0 + short + 0.01, 20.0, tilt.clone());
+    assert!(!over.iter().any(|p| p.contains("opening traverse")), "{over:?}");
     let under = tilted_face_problems(&mut c, &dir, &tower_top, 48.0 + short - 0.1, 20.0, tilt);
-    assert!(
-        under.iter().any(|p| p.contains("opening traverse")),
-        "{under:?}"
-    );
+    assert!(under.iter().any(|p| p.contains("opening traverse")), "{under:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -45,11 +45,7 @@ pub struct Frame {
 
 impl Frame {
     /// The frame of the axes themselves.
-    pub const IDENTITY: Self = Self {
-        origin: [0.0; 3],
-        z: [0.0, 0.0, 1.0],
-        x: [1.0, 0.0, 0.0],
-    };
+    pub const IDENTITY: Self = Self { origin: [0.0; 3], z: [0.0, 0.0, 1.0], x: [1.0, 0.0, 0.0] };
 
     /// A checked frame. Z is made unit; X is made normal to Z and unit,
     /// so a small rounding error in a stored frame is taken back.
@@ -59,13 +55,8 @@ impl Frame {
         }
         let uz = unit(z).ok_or(FrameError::ZeroAxis)?;
         let zx = dot(uz, x);
-        let ux = unit([x[0] - zx * uz[0], x[1] - zx * uz[1], x[2] - zx * uz[2]])
-            .ok_or(FrameError::CollinearX)?;
-        Ok(Self {
-            origin,
-            z: uz,
-            x: ux,
-        })
+        let ux = unit([x[0] - zx * uz[0], x[1] - zx * uz[1], x[2] - zx * uz[2]]).ok_or(FrameError::CollinearX)?;
+        Ok(Self { origin, z: uz, x: ux })
     }
 
     /// The identity frame moved `dz` along Z: a port on the axis.
@@ -97,11 +88,7 @@ impl Frame {
     #[must_use]
     pub fn map_point(&self, p: [f64; 3]) -> [f64; 3] {
         let d = self.map_dir(p);
-        [
-            self.origin[0] + d[0],
-            self.origin[1] + d[1],
-            self.origin[2] + d[2],
-        ]
+        [self.origin[0] + d[0], self.origin[1] + d[1], self.origin[2] + d[2]]
     }
 
     /// A direction given in this frame, in the parent's coordinates.
@@ -121,11 +108,7 @@ impl Frame {
     /// inverse rotation is the transpose).
     #[must_use]
     pub fn unmap_point(&self, p: [f64; 3]) -> [f64; 3] {
-        let d = [
-            p[0] - self.origin[0],
-            p[1] - self.origin[1],
-            p[2] - self.origin[2],
-        ];
+        let d = [p[0] - self.origin[0], p[1] - self.origin[1], p[2] - self.origin[2]];
         self.unmap_dir(d)
     }
 
@@ -139,22 +122,14 @@ impl Frame {
     /// frame: how a file's port sits in its mounting frame (#3643).
     #[must_use]
     pub fn relative(&self, other: &Self) -> Self {
-        Self {
-            origin: self.unmap_point(other.origin),
-            z: self.unmap_dir(other.z),
-            x: self.unmap_dir(other.x),
-        }
+        Self { origin: self.unmap_point(other.origin), z: self.unmap_dir(other.z), x: self.unmap_dir(other.x) }
     }
 
     /// `local`, given in this frame, in the parent's coordinates: the
     /// one step of a kinematic chain.
     #[must_use]
     pub fn then(&self, local: &Self) -> Self {
-        Self {
-            origin: self.map_point(local.origin),
-            z: self.map_dir(local.z),
-            x: self.map_dir(local.x),
-        }
+        Self { origin: self.map_point(local.origin), z: self.map_dir(local.z), x: self.map_dir(local.x) }
     }
 
     /// This frame turned `deg` degrees about its own Z (right hand).
@@ -165,11 +140,7 @@ impl Frame {
         }
         let (s, c) = deg.to_radians().sin_cos();
         let y = self.y();
-        let x = [
-            c * self.x[0] + s * y[0],
-            c * self.x[1] + s * y[1],
-            c * self.x[2] + s * y[2],
-        ];
+        let x = [c * self.x[0] + s * y[0], c * self.x[1] + s * y[1], c * self.x[2] + s * y[2]];
         Self::new(self.origin, self.z, x)
     }
 
@@ -180,24 +151,14 @@ impl Frame {
             return Err(FrameError::NonFinite);
         }
         let o = self.origin;
-        Self::new(
-            [
-                o[0] + d * self.z[0],
-                o[1] + d * self.z[1],
-                o[2] + d * self.z[2],
-            ],
-            self.z,
-            self.x,
-        )
+        Self::new([o[0] + d * self.z[0], o[1] + d * self.z[1], o[2] + d * self.z[2]], self.z, self.x)
     }
 
     /// Is this frame's Z the +Z of its parent, and its origin on that
     /// axis, within `tol` (mm and unit length)?
     #[must_use]
     pub fn on_axis(&self, tol: f64) -> bool {
-        self.origin[0].hypot(self.origin[1]) <= tol
-            && self.z[0].hypot(self.z[1]) <= tol
-            && self.z[2] > 0.0
+        self.origin[0].hypot(self.origin[1]) <= tol && self.z[0].hypot(self.z[1]) <= tol && self.z[2] > 0.0
     }
 }
 
@@ -206,11 +167,7 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn unit(v: [f64; 3]) -> Option<[f64; 3]> {

@@ -31,11 +31,7 @@ pub fn post_name_rule(x: &Value) -> String {
 /// The registry is the caller's (the app's): `known(name)` is `None`
 /// for a name it does not hold, else whether that post serves the
 /// machine's kind - the holder lookup's shape (#828), no crate edge.
-pub fn post_name_refusal(
-    v: &Value,
-    kind_word: &str,
-    known: impl Fn(&str) -> Option<bool>,
-) -> Option<String> {
+pub fn post_name_refusal(v: &Value, kind_word: &str, known: impl Fn(&str) -> Option<bool>) -> Option<String> {
     let name = match parse_post_name(v) {
         Ok(Some(name)) => name,
         Ok(None) => return None,
@@ -63,10 +59,7 @@ mod tests {
     fn an_unstated_post_reads_none() {
         assert_eq!(parse_post_name(&json!({})), Ok(None));
         assert_eq!(parse_post_name(&json!({ "controller": {} })), Ok(None));
-        assert_eq!(
-            parse_post_name(&json!({ "controller": { "post": null } })),
-            Ok(None)
-        );
+        assert_eq!(parse_post_name(&json!({ "controller": { "post": null } })), Ok(None));
     }
 
     #[test]
@@ -74,18 +67,8 @@ mod tests {
         let base = include_str!("../../../../assets/machines/vmc.mch");
         let plain = crate::machine::parse_mch(base).expect("the shipped file parses");
         assert_eq!(plain.post, None, "a file without the key states no post");
-        let named = base.replacen(
-            "\"controller\": {",
-            "\"controller\": { \"post\": \"grblHAL\",",
-            1,
-        );
-        assert_eq!(
-            crate::machine::parse_mch(&named)
-                .expect("parses")
-                .post
-                .as_deref(),
-            Some("grblHAL")
-        );
+        let named = base.replacen("\"controller\": {", "\"controller\": { \"post\": \"grblHAL\",", 1);
+        assert_eq!(crate::machine::parse_mch(&named).expect("parses").post.as_deref(), Some("grblHAL"));
         let bad = base.replacen("\"controller\": {", "\"controller\": { \"post\": 7,", 1);
         let err = crate::machine::parse_mch(&bad).expect_err("a number is not a post name");
         assert!(err.contains("controller.post"), "{err}");
@@ -102,27 +85,15 @@ mod tests {
         assert_eq!(post_name_refusal(&v("Mill post"), "mill", registry), None);
         assert_eq!(post_name_refusal(&json!({}), "mill", registry), None);
         let lathe = post_name_refusal(&v("Lathe post"), "mill", registry);
-        assert_eq!(
-            lathe.as_deref(),
-            Some("Lathe post does not serve a mill machine")
-        );
+        assert_eq!(lathe.as_deref(), Some("Lathe post does not serve a mill machine"));
         let stranger = post_name_refusal(&v("Other"), "mill", registry);
         assert_eq!(stranger.as_deref(), Some("Other is not a built-in post"));
-        assert!(
-            post_name_refusal(&v(""), "mill", registry)
-                .is_some_and(|r| r.contains("name of a post"))
-        );
+        assert!(post_name_refusal(&v(""), "mill", registry).is_some_and(|r| r.contains("name of a post")));
     }
 
     #[test]
     fn a_post_that_is_not_a_name_is_refused() {
-        for bad in [
-            json!(""),
-            json!("  "),
-            json!(3),
-            json!(true),
-            json!(["grblHAL"]),
-        ] {
+        for bad in [json!(""), json!("  "), json!(3), json!(true), json!(["grblHAL"])] {
             let v = json!({ "controller": { "post": bad } });
             let err = parse_post_name(&v).expect_err("not a name");
             assert!(err.contains("must be the name of a post"), "{err}");

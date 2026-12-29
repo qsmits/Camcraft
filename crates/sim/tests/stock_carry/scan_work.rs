@@ -16,8 +16,8 @@ use camcraft_sim::fixture::FixtureBox;
 use camcraft_sim::fixture_mesh::FixtureMesh;
 use camcraft_sim::geometry::{Point3, Triangle, cube};
 use camcraft_sim::stock_sim::{
-    Body, Dexel, SCAN_WORK_BUDGET, ScanWork, SimOp, boundary_box_penetration_within,
-    boundary_mesh_penetration_within, simulate,
+    Body, Dexel, SCAN_WORK_BUDGET, ScanWork, SimOp, boundary_box_penetration_within, boundary_mesh_penetration_within,
+    simulate,
 };
 
 /// Longer than any scan here takes in a debug build, far shorter than a hang.
@@ -28,22 +28,14 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn boxes(list: &[(Point3, Point3)]) -> Vec<Triangle> {
-    list.iter()
-        .flat_map(|&(a, b)| cube(a, b).facets.iter().copied().collect::<Vec<_>>())
-        .collect()
+    list.iter().flat_map(|&(a, b)| cube(a, b).facets.iter().copied().collect::<Vec<_>>()).collect()
 }
 
 /// The L-shaped model stock of #1580 and a fixture in its notch that
 /// clears it: the scan must prove the notch clear.
 fn notch() -> (Body, FixtureMesh, FixtureBox) {
-    let l = boxes(&[
-        (p(0.0, 0.0, 0.0), p(2.4, 5.0, 10.0)),
-        (p(2.4, 0.0, 0.0), p(5.0, 2.4, 10.0)),
-    ]);
-    let body = Body::on_mesh(
-        Dexel::block(0.0, 0.0, 5.0, 5.0, 10.0, 1.0).expect("grid"),
-        &l,
-    );
+    let l = boxes(&[(p(0.0, 0.0, 0.0), p(2.4, 5.0, 10.0)), (p(2.4, 0.0, 0.0), p(5.0, 2.4, 10.0))]);
+    let body = Body::on_mesh(Dexel::block(0.0, 0.0, 5.0, 5.0, 10.0, 1.0).expect("grid"), &l);
     let (lo, hi) = (p(2.45, 2.45, 2.0), p(4.8, 4.8, 8.0));
     let mesh = FixtureMesh::build(&boxes(&[(lo, hi)])).expect("closed mesh");
     (body, mesh, FixtureBox { min: lo, max: hi })
@@ -65,20 +57,11 @@ fn scan(path: Path, total: u64) -> (Option<f64>, ScanWork) {
         let mut visits = u64::MAX;
         let found = match path {
             Path::Box => boundary_box_penetration_within(&body, &b, None, &mut work),
-            Path::Mesh => boundary_mesh_penetration_within(
-                &body,
-                &b,
-                &mesh,
-                0.01,
-                &mut visits,
-                None,
-                &mut work,
-            ),
+            Path::Mesh => boundary_mesh_penetration_within(&body, &b, &mesh, 0.01, &mut visits, None, &mut work),
         };
         let _ = tx.send((found, work));
     });
-    rx.recv_timeout(SCAN_TIMEOUT)
-        .expect("the boundary scan ends within its timeout")
+    rx.recv_timeout(SCAN_TIMEOUT).expect("the boundary scan ends within its timeout")
 }
 
 #[test]
@@ -87,10 +70,7 @@ fn a_finished_scan_is_a_verdict_and_reports_its_work() {
         let (found, work) = scan(path, SCAN_WORK_BUDGET);
         assert_eq!(found, None, "the notch fixture clears the L");
         assert!(!work.spent(), "the full budget finishes this scan");
-        assert!(
-            work.regions() >= 1 && work.used() > 0 && work.used() <= work.total(),
-            "{work:?}"
-        );
+        assert!(work.regions() >= 1 && work.used() > 0 && work.used() <= work.total(), "{work:?}");
     }
 }
 
@@ -100,23 +80,11 @@ fn a_scan_short_of_work_stops_and_is_spent_never_clear() {
         let (_, full) = scan(path, SCAN_WORK_BUDGET);
         let half = full.used() / 2;
         let (_, short) = scan(path, half);
-        assert!(
-            short.spent(),
-            "half the work cannot finish the scan: {short:?}"
-        );
-        assert!(
-            short.used() <= half,
-            "a spent scan never pays past its budget: {short:?}"
-        );
-        assert!(
-            short.regions() <= full.regions(),
-            "it stops, it does not go on: {short:?} vs {full:?}"
-        );
+        assert!(short.spent(), "half the work cannot finish the scan: {short:?}");
+        assert!(short.used() <= half, "a spent scan never pays past its budget: {short:?}");
+        assert!(short.regions() <= full.regions(), "it stops, it does not go on: {short:?} vs {full:?}");
         let (_, none) = scan(path, 0);
-        assert!(
-            none.spent() && none.used() == 0,
-            "no work is spent at once: {none:?}"
-        );
+        assert!(none.spent() && none.used() == 0, "no work is spent at once: {none:?}");
     }
 }
 
@@ -129,26 +97,12 @@ fn the_work_is_shared_by_every_scan_it_pays_for() {
         let mut work = ScanWork::new(SCAN_WORK_BUDGET);
         let mut visits = u64::MAX;
         for _ in 0..3 {
-            let _ = boundary_mesh_penetration_within(
-                &body,
-                &b,
-                &mesh,
-                0.01,
-                &mut visits,
-                None,
-                &mut work,
-            );
+            let _ = boundary_mesh_penetration_within(&body, &b, &mesh, 0.01, &mut visits, None, &mut work);
         }
         let _ = tx.send(work);
     });
-    let three = rx
-        .recv_timeout(SCAN_TIMEOUT)
-        .expect("three scans end within the timeout");
-    assert_eq!(
-        three.used(),
-        one.used() * 3,
-        "one budget pays for all three"
-    );
+    let three = rx.recv_timeout(SCAN_TIMEOUT).expect("three scans end within the timeout");
+    assert_eq!(three.used(), one.used() * 3, "one budget pays for all three");
     assert_eq!(three.regions(), one.regions() * 3);
 }
 
@@ -182,42 +136,20 @@ fn far_feeds(n: usize) -> Vec<Move> {
     (0..n)
         .map(|i| {
             let y = 40.0 + f64::from(i as u32) * 0.25;
-            Move::new(
-                MoveKind::Feed,
-                Point3::new(0.0, y, 1.0),
-                Point3::new(0.2, y, 1.0),
-                Some(200.0),
-            )
+            Move::new(MoveKind::Feed, Point3::new(0.0, y, 1.0), Point3::new(0.2, y, 1.0), Some(200.0))
         })
         .collect()
 }
 
 fn jaw_body(feeds: usize) -> Body {
-    let mut body = Body::on_mesh(
-        Dexel::block(0.0, 0.0, 2.0, 2.0, 10.0, 0.5).expect("grid"),
-        &wedge(),
-    );
+    let mut body = Body::on_mesh(Dexel::block(0.0, 0.0, 2.0, 2.0, 10.0, 0.5).expect("grid"), &wedge());
     let moves = far_feeds(feeds);
-    simulate(
-        &mut body.dex,
-        &[SimOp {
-            moves: &moves,
-            radius: 0.15,
-            ball: false,
-            cone: None,
-            corner: None,
-        }],
-    )
-    .expect("far cuts");
+    simulate(&mut body.dex, &[SimOp { moves: &moves, radius: 0.15, ball: false, cone: None, corner: None }])
+        .expect("far cuts");
     body
 }
 
-fn scan_jaw(
-    body: &Body,
-    mesh: &FixtureMesh,
-    b: &FixtureBox,
-    total: u64,
-) -> (Option<f64>, ScanWork) {
+fn scan_jaw(body: &Body, mesh: &FixtureMesh, b: &FixtureBox, total: u64) -> (Option<f64>, ScanWork) {
     let (tx, rx) = mpsc::channel();
     let mesh = mesh.clone();
     let b = *b;
@@ -225,12 +157,10 @@ fn scan_jaw(
     std::thread::spawn(move || {
         let mut work = ScanWork::new(total);
         let mut visits = u64::MAX;
-        let found =
-            boundary_mesh_penetration_within(&body, &b, &mesh, 0.01, &mut visits, None, &mut work);
+        let found = boundary_mesh_penetration_within(&body, &b, &mesh, 0.01, &mut visits, None, &mut work);
         let _ = tx.send((found, work));
     });
-    rx.recv_timeout(SCAN_TIMEOUT)
-        .expect("the jaw scan ends within its timeout")
+    rx.recv_timeout(SCAN_TIMEOUT).expect("the jaw scan ends within its timeout")
 }
 
 /// #7307. The jaw crosses the wedge, so the hold scan splits. The feeds
@@ -268,8 +198,5 @@ fn a_region_that_meets_no_cut_still_costs_work() {
     assert!(work.spent() && work.used() == 0, "box path: {work:?}");
     let mut work = ScanWork::new(SCAN_WORK_BUDGET);
     let _ = boundary_box_penetration_within(&body, &b, None, &mut work);
-    assert!(
-        !work.spent() && work.used() >= work.regions(),
-        "each region pays one or more: {work:?}"
-    );
+    assert!(!work.spent() && work.used() >= work.regions(), "each region pays one or more: {work:?}");
 }

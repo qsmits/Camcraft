@@ -1,18 +1,13 @@
 //! Viewport construction and target lifecycle.
 //! Provenance: our existing wgpu resource setup, from the wgpu documentation.
 
-use super::{UNIFORM_SIZE, View3D, arrow, line_px, pipes, shader::SHADER, wide};
+use super::{View3D, UNIFORM_SIZE, arrow, line_px, pipes, shader::SHADER, wide};
 use egui_wgpu::wgpu;
 
 /// The WGSL of the 3D pass: each pipeline of the pass takes its stages from
 /// this one module.
 pub(super) fn source() -> String {
-    format!(
-        "{SHADER}{}{}{}",
-        wide::WIDE_SHADER,
-        arrow::arrow_shader(),
-        crate::shade_pass::WGSL
-    )
+    format!("{SHADER}{}{}{}", wide::WIDE_SHADER, arrow::arrow_shader(), crate::shade_pass::WGSL)
 }
 
 impl View3D {
@@ -134,13 +129,7 @@ impl View3D {
         (self.width, self.height)
     }
 
-    pub fn resize(
-        &mut self,
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-        width: u32,
-        height: u32,
-    ) {
+    pub fn resize(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat, width: u32, height: u32) {
         let (width, height) = (width.max(1), height.max(1));
         if width == self.width && height == self.height {
             return;
@@ -167,13 +156,9 @@ impl View3D {
         }
         self.pipes = pipes::build(device, &self.shader, &self.layout, self.format, samples);
         // #2834: the shadow and the occluded faces draw in the same pass.
-        self.shade
-            .rebuild(device, &self.shader, &self.layout, self.format, samples);
-        let (msaa, depth) =
-            pipes::make_sample_targets(device, self.format, self.width, self.height, samples);
-        self.msaa_view = msaa
-            .as_ref()
-            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+        self.shade.rebuild(device, &self.shader, &self.layout, self.format, samples);
+        let (msaa, depth) = pipes::make_sample_targets(device, self.format, self.width, self.height, samples);
+        self.msaa_view = msaa.as_ref().map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
         self._msaa_tex = msaa;
         self.depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
         self._depth_tex = depth;

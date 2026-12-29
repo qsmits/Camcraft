@@ -151,11 +151,14 @@ pub(super) fn extend_run_to_footprint(
     }
     // Highest score wins; ties break to the shorter walk, then to the
     // first side tried, so the answer is a pure function of the pick.
-    match candidates.into_iter().max_by(|a, b| {
-        a.0.total_cmp(&b.0)
-            .then(a.1.total_cmp(&b.1))
-            .then(a.2.cmp(&b.2))
-    }) {
+    match candidates
+        .into_iter()
+        .max_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then(a.1.total_cmp(&b.1))
+                .then(a.2.cmp(&b.2))
+        })
+    {
         Some((_, _, _, loop_)) => Ok(loop_),
         None => Err(ambiguous()),
     }

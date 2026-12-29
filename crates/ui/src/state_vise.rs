@@ -5,17 +5,11 @@
 //! are view state, never history.
 //! Provenance: our own dialog state over our own vise commands.
 
+use camcraft_app::commands::{Command, CommandError, ConfirmHang, InsertVise, SeatFixture, SetStock, SetVise, VisePlacement, vise_follow::StockInVise, vise_raise::RaiseInVise, vise_refit::{Closed, TurnInVise}, vise_turn_place::{TurnAdvice, TurnAndPlace}};
+use camcraft_app::setup_turn::TurnPivot;
 use camcraft_app::commands::from_euler_degrees;
-use camcraft_app::commands::{
-    Command, CommandError, ConfirmHang, InsertVise, SeatFixture, SetStock, SetVise, VisePlacement,
-    vise_follow::StockInVise,
-    vise_raise::RaiseInVise,
-    vise_refit::{Closed, TurnInVise},
-    vise_turn_place::{TurnAdvice, TurnAndPlace},
-};
 use camcraft_app::geometry::Point3;
 use camcraft_app::schema::Location;
-use camcraft_app::setup_turn::TurnPivot;
 use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::vise_fit;
 
@@ -23,8 +17,8 @@ use super::{ErrorScope, FixtureLibDialog, State};
 
 #[path = "state_vise_fit.rs"]
 mod fit_read;
-use crate::egui_app::vise_card;
 pub use fit_read::HoldRead;
+use crate::egui_app::vise_card;
 
 /// What a fit was read from: the document and its revision, the setup, the
 /// figures, the turn.
@@ -70,21 +64,7 @@ impl ViseDraft {
     pub fn new(setup: String, size: usize) -> Self {
         let size = size.min(vise::presets().count().saturating_sub(1));
         let params = vise::preset(size).map_or_else(empty_params, vise::ViseSize::half_open);
-        Self {
-            setup,
-            size,
-            params,
-            fit_stock: true,
-            pos: [0.0; 3],
-            yaw_deg: 0.0,
-            error: None,
-            fit: None,
-            fit_of: None,
-            advice: None,
-            holds: false,
-            no_word: None,
-            hold: HoldRead::Waits,
-        }
+        Self { setup, size, params, fit_stock: true, pos: [0.0; 3], yaw_deg: 0.0, error: None, fit: None, fit_of: None, advice: None, holds: false, no_word: None, hold: HoldRead::Waits }
     }
 
     /// Pick size row `size`: its figures replace the draft's.
@@ -133,26 +113,14 @@ pub enum HoldingCmd {
     /// The part turns from where it lies, about its middle; the vises close on it.
     Turn { setup: String, angles: [f64; 3] },
     /// The top of the stock goes `above` mm over the jaws, on parallels.
-    Raise {
-        setup: Option<String>,
-        vise: String,
-        above: f64,
-    },
+    Raise { setup: Option<String>, vise: String, above: f64 },
     /// The part turns a quarter, and a new vise is fitted to it.
-    TurnAndPlace {
-        setup: String,
-        params: ViseParams,
-        yaw_deg: f64,
-    },
+    TurnAndPlace { setup: String, params: ViseParams, yaw_deg: f64 },
 }
 
 /// "; moved: Parallels, Vise 125 mm": each fixture that a step moves is in its line.
 fn moved_words(names: &[String]) -> String {
-    if names.is_empty() {
-        String::new()
-    } else {
-        format!("; moved: {}", names.join(", "))
-    }
+    if names.is_empty() { String::new() } else { format!("; moved: {}", names.join(", ")) }
 }
 
 /// "; Vise 125 mm ends below the table by 15.000 mm. Raise the stock first if it must stay
@@ -160,22 +128,9 @@ fn moved_words(names: &[String]) -> String {
 fn table_words(state: &State, setup: Option<&str>, moved: &[String]) -> String {
     let u = state.units();
     let below = camcraft_app::fixture::below_the_table(&state.world, setup);
-    let words = below
-        .iter()
-        .filter(|(n, _)| moved.contains(n))
-        .map(|(n, by)| {
-            format!(
-                "; {n} ends below the table by {} {}",
-                camcraft_app::units::len(*by, u, 3),
-                u.suffix()
-            )
-        });
+    let words = below.iter().filter(|(n, _)| moved.contains(n)).map(|(n, by)| format!("; {n} ends below the table by {} {}", camcraft_app::units::len(*by, u, 3), u.suffix()));
     let words: String = words.collect();
-    if words.is_empty() {
-        words
-    } else {
-        format!("{words}. Raise the stock first if it must stay on the table")
-    }
+    if words.is_empty() { words } else { format!("{words}. Raise the stock first if it must stay on the table") }
 }
 
 /// "jaws 60.000 to 100.000 mm, parallels of 16.000 mm 54.000 to 94.000 mm apart, the
@@ -185,33 +140,17 @@ fn closed_words(c: &Closed, u: camcraft_app::units::Unit) -> String {
     let mm = u.suffix();
     let mut words = format!("jaws {} to {} {mm}", len(c.opening.0), len(c.opening.1));
     match &c.parallels {
-        Some(p) => words.push_str(&format!(
-            ", parallels of {} {mm} from {} to {} {mm} apart",
-            len(p.height),
-            len(p.gap.0),
-            len(p.gap.1)
-        )),
+        Some(p) => words.push_str(&format!(", parallels of {} {mm} from {} to {} {mm} apart", len(p.height), len(p.gap.0), len(p.gap.1))),
         None => words.push_str(", no parallels"),
     }
     let moved = |(a, b): (f64, f64)| (a - b).abs() > camcraft_app::held_stock::TOL;
     if moved(c.above) {
-        words.push_str(&format!(
-            ", the stock {} to {} {mm} over the jaws",
-            len(c.above.0),
-            len(c.above.1)
-        ));
+        words.push_str(&format!(", the stock {} to {} {mm} over the jaws", len(c.above.0), len(c.above.1)));
     } else {
-        words.push_str(&format!(
-            ", the stock stays {} {mm} over the jaws",
-            len(c.above.1)
-        ));
+        words.push_str(&format!(", the stock stays {} {mm} over the jaws", len(c.above.1)));
     }
     if moved(c.low) {
-        words.push_str(&format!(
-            ", its lowest face from Z {} to {} {mm}",
-            len(c.low.0),
-            len(c.low.1)
-        ));
+        words.push_str(&format!(", its lowest face from Z {} to {} {mm}", len(c.low.0), len(c.low.1)));
     }
     words
 }
@@ -252,11 +191,7 @@ impl State {
                 let left = command.left().map(|l| format!("; {l}")).unwrap_or_default();
                 let setup = Some(command.finding().setup.clone()).filter(|s| !s.is_empty());
                 self.edit_fixture(command);
-                let moved = format!(
-                    "{}{}",
-                    moved_words(&all),
-                    table_words(self, setup.as_deref(), &all)
-                );
+                let moved = format!("{}{}", moved_words(&all), table_words(self, setup.as_deref(), &all));
                 let done = vise_card::seated_words(self, name, setup.as_deref());
                 *self.status = format!("{name} {done}: {change}{moved}{left}");
             }
@@ -271,13 +206,7 @@ impl State {
             Ok(command) => {
                 let held = command.held_unseen();
                 self.edit_fixture(command);
-                let what = if held {
-                    "something that is not in the model holds the part; the post says it"
-                } else if by_eye {
-                    "you checked its seat; a change of the stock, a part or a fixture asks again"
-                } else {
-                    "the part hangs in the jaws at this height"
-                };
+                let what = if held { "something that is not in the model holds the part; the post says it" } else if by_eye { "you checked its seat; a change of the stock, a part or a fixture asks again" } else { "the part hangs in the jaws at this height" };
                 *self.status = format!("{name}: {what}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("height not confirmed: {err}")),
@@ -287,21 +216,9 @@ impl State {
     /// Run one move of the workholding, or say why not.
     pub(super) fn run_holding(&mut self, cmd: HoldingCmd) {
         let (done, refused) = match cmd {
-            HoldingCmd::Turn { setup, angles } => {
-                (self.turn_in_vise(&setup, angles), "part not turned")
-            }
-            HoldingCmd::Raise { setup, vise, above } => (
-                self.raise_in_vise(setup.as_deref(), &vise, above),
-                "stock not raised",
-            ),
-            HoldingCmd::TurnAndPlace {
-                setup,
-                params,
-                yaw_deg,
-            } => (
-                self.turn_and_place(&setup, &params, yaw_deg),
-                "vise not placed",
-            ),
+            HoldingCmd::Turn { setup, angles } => (self.turn_in_vise(&setup, angles), "part not turned"),
+            HoldingCmd::Raise { setup, vise, above } => (self.raise_in_vise(setup.as_deref(), &vise, above), "stock not raised"),
+            HoldingCmd::TurnAndPlace { setup, params, yaw_deg } => (self.turn_and_place(&setup, &params, yaw_deg), "vise not placed"),
         };
         match done {
             Ok(words) => *self.status = words,
@@ -318,17 +235,10 @@ impl State {
     fn turn_in_vise(&mut self, setup: &str, angles: [f64; 3]) -> Result<String, CommandError> {
         let turn = TurnInVise::new(&self.world, setup, angles, TurnPivot::PartCentre)?;
         let u = self.units();
-        let lines: Vec<(String, String)> = turn
-            .refitted()
-            .iter()
-            .map(|c| (c.vise.clone(), closed_words(c, u)))
-            .collect();
+        let lines: Vec<(String, String)> = turn.refitted().iter().map(|c| (c.vise.clone(), closed_words(c, u))).collect();
         let (left, all) = (turn.left().join(", "), turn.moved().to_vec());
         self.edit_fixture(turn);
-        let mut words = format!(
-            "{setup}: part turned, {}",
-            crate::egui_app::align_text(camcraft_app::setup_align::stored(&self.world, setup))
-        );
+        let mut words = format!("{setup}: part turned, {}", crate::egui_app::align_text(camcraft_app::setup_align::stored(&self.world, setup)));
         for (vise, line) in &lines {
             words.push_str(&format!("; {vise}: {line}"));
         }
@@ -349,14 +259,8 @@ impl State {
         let u = self.units();
         let (stayed, moved) = (step.stayed().to_vec(), step.moved().to_vec());
         // A stock that is set again as it was moves nothing, and says nothing.
-        let went = step.closed().iter().filter(|c| {
-            moved.contains(&c.vise)
-                || c.parallels
-                    .as_ref()
-                    .is_some_and(|p| moved.contains(&p.name))
-        });
-        let lines: Vec<(String, String)> =
-            went.map(|c| (c.vise.clone(), closed_words(c, u))).collect();
+        let went = step.closed().iter().filter(|c| moved.contains(&c.vise) || c.parallels.as_ref().is_some_and(|p| moved.contains(&p.name)));
+        let lines: Vec<(String, String)> = went.map(|c| (c.vise.clone(), closed_words(c, u))).collect();
         self.edit_fixture(step);
         let mut words = done.to_owned();
         for (vise, line) in &lines {
@@ -372,20 +276,11 @@ impl State {
         *self.status = words;
     }
 
-    fn raise_in_vise(
-        &mut self,
-        setup: Option<&str>,
-        vise: &str,
-        above: f64,
-    ) -> Result<String, CommandError> {
+    fn raise_in_vise(&mut self, setup: Option<&str>, vise: &str, above: f64) -> Result<String, CommandError> {
         let raise = RaiseInVise::new(&self.world, setup, vise, above)?;
         let u = self.units();
         let len = |v: f64| format!("{} {}", camcraft_app::units::len(v, u, 3), u.suffix());
-        let line = format!(
-            "the stock stands {} over the jaws, {}",
-            len(above),
-            vise_card::raised_words(self, &raise)
-        );
+        let line = format!("the stock stands {} over the jaws, {}", len(above), vise_card::raised_words(self, &raise));
         let all = raise.moved().to_vec();
         self.edit_fixture(raise);
         let moved = format!("{}{}", moved_words(&all), table_words(self, setup, &all));
@@ -397,10 +292,7 @@ impl State {
     /// step of the document: an undo or another edit takes the line away.
     pub(crate) fn holding_said(&self, vise: &str) -> Option<&str> {
         let (step, lines) = self.holding.said.as_ref()?;
-        let line = lines
-            .iter()
-            .find(|(n, _)| n == vise)
-            .filter(|_| *step == self.step())?;
+        let line = lines.iter().find(|(n, _)| n == vise).filter(|_| *step == self.step())?;
         Some(line.1.as_str())
     }
 
@@ -409,19 +301,10 @@ impl State {
         (self.history.identity(), self.history.top_id())
     }
 
-    fn turn_and_place(
-        &mut self,
-        setup: &str,
-        params: &ViseParams,
-        yaw_deg: f64,
-    ) -> Result<String, CommandError> {
+    fn turn_and_place(&mut self, setup: &str, params: &ViseParams, yaw_deg: f64) -> Result<String, CommandError> {
         let step = TurnAndPlace::new(&self.world, setup, params, yaw_deg)?;
         let u = self.units();
-        let lines: Vec<(String, String)> = step
-            .turned()
-            .iter()
-            .map(|c| (c.vise.clone(), closed_words(c, u)))
-            .collect();
+        let lines: Vec<(String, String)> = step.turned().iter().map(|c| (c.vise.clone(), closed_words(c, u))).collect();
         let mut words = format!("{setup}: part turned 90\u{b0}, and {} placed", step.vise());
         for (vise, line) in &lines {
             words.push_str(&format!("; {vise}: {line}"));
@@ -438,11 +321,7 @@ impl State {
     /// Open the built-in vise dialog over `setup`'s Fixtures node, on the
     /// 6 in size for an inch document and 150 mm otherwise.
     pub fn open_vise_dialog(&mut self, setup: String) {
-        let want = if self.units() == camcraft_app::units::Unit::Inches {
-            "6 in"
-        } else {
-            "150 mm"
-        };
+        let want = if self.units() == camcraft_app::units::Unit::Inches { "6 in" } else { "150 mm" };
         let size = vise::presets().position(|s| s.label == want).unwrap_or(0);
         self.fixture_lib = Some(FixtureLibDialog::Vise(ViseDraft::new(setup, size)));
     }
@@ -469,10 +348,7 @@ impl State {
                     return;
                 }
             };
-            VisePlacement::At(Location {
-                pos: Point3::new(pos[0], pos[1], pos[2]),
-                rot,
-            })
+            VisePlacement::At(Location { pos: Point3::new(pos[0], pos[1], pos[2]), rot })
         };
         match InsertVise::new(&self.world, params, setup.as_deref(), placement) {
             Ok(command) => {
@@ -505,10 +381,7 @@ impl State {
                 let opening = command.params().map_or(0.0, |p| p.opening);
                 self.edit_fixture(command);
                 let u = self.units();
-                *self.status = format!(
-                    "{name}: jaws open {}",
-                    camcraft_app::units::len(opening, u, 3)
-                );
+                *self.status = format!("{name}: jaws open {}", camcraft_app::units::len(opening, u, 3));
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("vise not changed: {err}")),
         }

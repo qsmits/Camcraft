@@ -10,8 +10,8 @@
 //! (fixture_findings: each op judged on its own setup's spindle, #388).
 
 use camcraft_app::commands::{
-    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportFixture, ImportModel,
-    MoveFixture, SetSetupMachine, SetStock, TagFixture, UntagFixture,
+    AddTool, CreateOperation, CreateSetup, GenerateOperation, History, ImportFixture, ImportModel, MoveFixture,
+    SetSetupMachine, SetStock, TagFixture, UntagFixture,
 };
 use camcraft_app::fixture;
 use camcraft_app::fixture_struck;
@@ -34,28 +34,12 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 /// A closed, outward box: 12 facets on 8 exact corners.
 fn cube(lo: Point3, hi: Point3) -> Vec<Triangle> {
     let c = |i: usize| {
-        p(
-            if i & 1 == 0 { lo.x } else { hi.x },
-            if i & 2 == 0 { lo.y } else { hi.y },
-            if i & 4 == 0 { lo.z } else { hi.z },
-        )
+        p(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })
     };
-    let quads = [
-        [0, 2, 3, 1],
-        [4, 5, 7, 6],
-        [0, 1, 5, 4],
-        [2, 6, 7, 3],
-        [0, 4, 6, 2],
-        [1, 3, 7, 5],
-    ];
+    let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
     quads
         .iter()
-        .flat_map(|q| {
-            [
-                Triangle::new(c(q[0]), c(q[1]), c(q[2])),
-                Triangle::new(c(q[0]), c(q[2]), c(q[3])),
-            ]
-        })
+        .flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))])
         .collect()
 }
 
@@ -67,22 +51,14 @@ fn plant(world: &World, history: &mut History, name: &str, tris: Vec<Triangle>) 
 }
 
 fn state_of(world: &World, name: &str) -> Option<MeshState> {
-    fixture_view::mesh_states(world, None)
-        .into_iter()
-        .find(|(n, _)| n == name)
-        .map(|(_, s)| s)
+    fixture_view::mesh_states(world, None).into_iter().find(|(n, _)| n == name).map(|(_, s)| s)
 }
 
 #[test]
 fn a_closed_jaw_is_judged_by_mesh_and_an_open_or_nan_one_by_box() {
     let world = new_world();
     let mut history = History::default();
-    plant(
-        &world,
-        &mut history,
-        "Closed",
-        cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)),
-    );
+    plant(&world, &mut history, "Closed", cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)));
     let mut open = cube(p(20.0, 0.0, 0.0), p(30.0, 5.0, 20.0));
     open.truncate(open.len() - 1); // one facet missing: no inside
     plant(&world, &mut history, "Open", open);
@@ -91,29 +67,13 @@ fn a_closed_jaw_is_judged_by_mesh_and_an_open_or_nan_one_by_box() {
     plant(&world, &mut history, "NaN", nan);
 
     assert_eq!(state_of(&world, "Closed"), Some(MeshState::Mesh));
-    assert_eq!(
-        state_of(&world, "Open"),
-        Some(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)))
-    );
-    assert_eq!(
-        state_of(&world, "NaN"),
-        Some(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite)))
-    );
+    assert_eq!(state_of(&world, "Open"), Some(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open))));
+    assert_eq!(state_of(&world, "NaN"), Some(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite))));
     // The row and page wording.
     assert_eq!(MeshState::Mesh.label(), "mesh");
-    assert_eq!(
-        MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).label(),
-        "box only"
-    );
-    assert_eq!(
-        MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite)).label(),
-        "box only"
-    );
-    assert!(
-        MeshState::BoxOnly(BoxReason::Refused(MeshError::Open))
-            .detail()
-            .contains("not closed")
-    );
+    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).label(), "box only");
+    assert_eq!(MeshState::BoxOnly(BoxReason::Refused(MeshError::NonFinite)).label(), "box only");
+    assert!(MeshState::BoxOnly(BoxReason::Refused(MeshError::Open)).detail().contains("not closed"));
     // A plain model is no fixture: no row.
     let e = model::spawn(&world, "Part");
     model::set_facets(&world, &e, cube(p(0.0, 0.0, 0.0), p(1.0, 1.0, 1.0)).into());
@@ -124,38 +84,17 @@ fn a_closed_jaw_is_judged_by_mesh_and_an_open_or_nan_one_by_box() {
 fn two_fixtures_on_one_box_are_both_box_only() {
     let world = new_world();
     let mut history = History::default();
-    plant(
-        &world,
-        &mut history,
-        "A",
-        cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0)),
-    );
-    plant(
-        &world,
-        &mut history,
-        "B",
-        cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0)),
-    );
-    assert_eq!(
-        state_of(&world, "A"),
-        Some(MeshState::BoxOnly(BoxReason::SharedBox))
-    );
-    assert_eq!(
-        state_of(&world, "B").map(|s| s.label()),
-        Some("box only".to_owned())
-    );
+    plant(&world, &mut history, "A", cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0)));
+    plant(&world, &mut history, "B", cube(p(0.0, 0.0, 0.0), p(10.0, 10.0, 10.0)));
+    assert_eq!(state_of(&world, "A"), Some(MeshState::BoxOnly(BoxReason::SharedBox)));
+    assert_eq!(state_of(&world, "B").map(|s| s.label()), Some("box only".to_owned()));
 }
 
 #[test]
 fn the_mesh_state_cache_recomputes_only_when_the_version_moves() {
     let world = new_world();
     let mut history = History::default();
-    plant(
-        &world,
-        &mut history,
-        "Jaw",
-        cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)),
-    );
+    plant(&world, &mut history, "Jaw", cube(p(0.0, 0.0, 0.0), p(10.0, 5.0, 20.0)));
     let cache = MeshStateCache::default();
     let v1 = fixture_view::mesh_states_cached(&cache, &world, 1);
     assert_eq!(v1.get("Jaw"), Some(&MeshState::Mesh));
@@ -174,13 +113,7 @@ fn is_fixture(world: &World, name: &str) -> bool {
 fn mark_and_unmark_are_undoable_commands() {
     let world = new_world();
     let mut history = History::default();
-    history.execute(
-        &world,
-        ImportModel::from_mesh(
-            "Vise",
-            Mesh::from_facets(cube(p(0.0, 0.0, 0.0), p(5.0, 5.0, 5.0))),
-        ),
-    );
+    history.execute(&world, ImportModel::from_mesh("Vise", Mesh::from_facets(cube(p(0.0, 0.0, 0.0), p(5.0, 5.0, 5.0)))));
     history.execute(&world, TagFixture::new(&world, "Vise", None).expect("mark"));
     assert!(is_fixture(&world, "Vise"));
     history.undo(&world);
@@ -189,10 +122,7 @@ fn mark_and_unmark_are_undoable_commands() {
     assert!(is_fixture(&world, "Vise"), "redo marks again");
     history.execute(&world, UntagFixture::new(&world, "Vise").expect("unmark"));
     assert!(!is_fixture(&world, "Vise"));
-    assert!(
-        model::find_by_name(&world, "Vise").is_some(),
-        "the solid stays"
-    );
+    assert!(model::find_by_name(&world, "Vise").is_some(), "the solid stays");
     history.undo(&world);
     assert!(is_fixture(&world, "Vise"), "undo re-marks");
 }
@@ -202,24 +132,19 @@ fn import_fixture_is_one_undo_unit_fresh_or_update() {
     let world = new_world();
     let mut history = History::default();
     let mesh = || Mesh::from_facets(cube(p(0.0, 0.0, 0.0), p(5.0, 5.0, 5.0)));
-    let cmd =
-        ImportFixture::new(&world, ImportModel::from_mesh("Vise", mesh()), None).expect("import");
+    let cmd = ImportFixture::new(&world, ImportModel::from_mesh("Vise", mesh()), None).expect("import");
     assert_eq!(cmd.update_summary(), None, "a fresh name spawns");
     history.execute(&world, cmd);
     assert!(is_fixture(&world, "Vise"));
     history.undo(&world);
-    assert!(
-        model::find_by_name(&world, "Vise").is_none(),
-        "one undo takes model and marker"
-    );
+    assert!(model::find_by_name(&world, "Vise").is_none(), "one undo takes model and marker");
     history.redo(&world);
     assert!(is_fixture(&world, "Vise"), "one redo brings both back");
 
     // A name already carrying a plain model: update + mark, one unit.
     history.execute(&world, ImportModel::from_mesh("Plate", mesh()));
     let bigger = Mesh::from_facets(cube(p(0.0, 0.0, 0.0), p(9.0, 9.0, 2.0)));
-    let cmd =
-        ImportFixture::new(&world, ImportModel::from_mesh("Plate", bigger), None).expect("update");
+    let cmd = ImportFixture::new(&world, ImportModel::from_mesh("Plate", bigger), None).expect("update");
     assert!(cmd.update_summary().is_some(), "an existing name updates");
     history.execute(&world, cmd);
     assert!(is_fixture(&world, "Plate"));
@@ -230,14 +155,7 @@ fn import_fixture_is_one_undo_unit_fresh_or_update() {
     assert!((b.max.x - 5.0).abs() < 1e-9, "and its old geometry is back");
 
     // Refusals at construction: the table's name, an unknown setup.
-    assert!(
-        ImportFixture::new(
-            &world,
-            ImportModel::from_mesh("Machine/Table", mesh()),
-            None
-        )
-        .is_err()
-    );
+    assert!(ImportFixture::new(&world, ImportModel::from_mesh("Machine/Table", mesh()), None).is_err());
     assert!(ImportFixture::new(&world, ImportModel::from_mesh("X", mesh()), Some("Nope")).is_err());
 }
 
@@ -248,32 +166,15 @@ fn face_world() -> (World, History) {
     let mut history = History::default();
     history.execute(
         &world,
-        SetStock::new(
-            &world,
-            StockShape::Box {
-                dx: 60.0,
-                dy: 60.0,
-                dz: 20.0,
-            },
-            Location::default(),
-        )
-        .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"),
     );
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     let params = OpParams::Face {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
@@ -284,14 +185,8 @@ fn face_world() -> (World, History) {
         climb: true,
         picks: Default::default(),
     };
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("op"),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("generate"),
-    );
+    history.execute(&world, CreateOperation::new(&world, "Face1", "EM-0400-2FL", SrcRef::Stock, params).expect("op"));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("generate"));
     (world, history)
 }
 
@@ -310,59 +205,28 @@ fn a_warned_move_names_the_jaw_it_strikes_and_not_the_clear_one() {
     let (x0, y0, x1, y1) = path_y(&world);
     // JawLo reaches 1 mm into the pass's low-y edge; JawHi stands 3 mm
     // clear of the high edge. Two separate closed fixtures.
-    plant(
-        &world,
-        &mut history,
-        "JawLo",
-        cube(p(x0 - 10.0, y0 - 25.0, -5.0), p(x1 + 10.0, y0 - 1.0, 21.0)),
-    );
-    plant(
-        &world,
-        &mut history,
-        "JawHi",
-        cube(p(x0 - 10.0, y1 + 5.0, -5.0), p(x1 + 10.0, y1 + 25.0, 21.0)),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("regenerate"),
-    );
+    plant(&world, &mut history, "JawLo", cube(p(x0 - 10.0, y0 - 25.0, -5.0), p(x1 + 10.0, y0 - 1.0, 21.0)));
+    plant(&world, &mut history, "JawHi", cube(p(x0 - 10.0, y1 + 5.0, -5.0), p(x1 + 10.0, y1 + 25.0, 21.0)));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
     let s = fixture_struck::struck_by(&world, "Face1").expect("the pass warns");
     assert_eq!(s.fixtures, vec!["JawLo".to_owned()], "{s:?}");
     assert!(s.unresolved.is_empty(), "every warned move resolves: {s:?}");
     assert!(!s.warned.is_empty());
     assert!(s.names("JawLo") && !s.names("JawHi"));
     // The gate (refactored onto the same per-op law) still blocks.
-    assert!(
-        posting::verification_gate(&world)
-            .iter()
-            .any(|pr| pr.contains("strikes a fixture"))
-    );
+    assert!(posting::verification_gate(&world).iter().any(|pr| pr.contains("strikes a fixture")));
 }
 
 #[test]
 fn a_hit_the_steel_no_longer_reproduces_is_unresolved_not_guessed() {
     let (world, mut history) = face_world();
     let (x0, y0, x1, _) = path_y(&world);
-    plant(
-        &world,
-        &mut history,
-        "JawLo",
-        cube(p(x0 - 10.0, y0 - 25.0, -5.0), p(x1 + 10.0, y0 - 1.0, 21.0)),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("regenerate"),
-    );
+    plant(&world, &mut history, "JawLo", cube(p(x0 - 10.0, y0 - 25.0, -5.0), p(x1 + 10.0, y0 - 1.0, 21.0)));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
     // Move the jaw far away WITHOUT regenerating: the cached warnings
     // stand (workholding never stales a path), but no fixture strikes.
-    let away = Location {
-        pos: p(0.0, -500.0, 0.0),
-        ..Location::default()
-    };
-    history.execute(
-        &world,
-        MoveFixture::new(&world, "JawLo", away).expect("move"),
-    );
+    let away = Location { pos: p(0.0, -500.0, 0.0), ..Location::default() };
+    history.execute(&world, MoveFixture::new(&world, "JawLo", away).expect("move"));
     let s = fixture_struck::struck_by(&world, "Face1").expect("the cached path still warns");
     assert!(s.fixtures.is_empty(), "nothing is guessed: {s:?}");
     assert_eq!(s.unresolved, s.warned, "every warned move is unresolved");
@@ -392,8 +256,7 @@ fn face_params() -> OpParams {
         floor_stock: 0.0,
         holes: Default::default(),
         tilt: None,
-        blend_turns: false,
-        blend_radius: None,
+        blend_turns: false, blend_radius: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
         cut_z: Height::fixed(19.5),
@@ -414,72 +277,31 @@ fn housing_setup(world: &World, history: &mut History, setup: &str, op: &str, d:
 }
 
 /// [`housing_setup`] on any machine.
-fn mounted_setup(
-    world: &World,
-    history: &mut History,
-    (setup, op): (&str, &str),
-    machine: Machine,
-    gap: f64,
-) {
+fn mounted_setup(world: &World, history: &mut History, (setup, op): (&str, &str), machine: Machine, gap: f64) {
     history.execute(world, CreateSetup::new(world, None, None).expect("setup"));
     let mch = Some((format!("{}.mch", machine.model), Some(machine)));
-    history.execute(
-        world,
-        SetSetupMachine::new(world, setup, mch).expect("machine"),
-    );
-    let stock = SetStock::new(
-        world,
-        StockShape::Box {
-            dx: 60.0,
-            dy: 60.0,
-            dz: 20.0,
-        },
-        Location::default(),
-    );
+    history.execute(world, SetSetupMachine::new(world, setup, mch).expect("machine"));
+    let stock = SetStock::new(world, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Location::default());
     history.execute(world, stock.expect("stock"));
-    history.execute(
-        world,
-        CreateOperation::new(world, op, "EM-0400-2FL", SrcRef::Stock, face_params()).expect("op"),
-    );
+    history.execute(world, CreateOperation::new(world, op, "EM-0400-2FL", SrcRef::Stock, face_params()).expect("op"));
     history.execute(world, GenerateOperation::new(world, op).expect("generate"));
     let e = model::find_by_name(world, op).expect("op");
     let path = model::toolpath_of(world, &e).expect("generated").path;
-    let x1 = path
-        .moves
-        .iter()
-        .flat_map(|m| [m.from.x, m.to.x])
-        .fold(f64::MIN, f64::max);
+    let x1 = path.moves.iter().flat_map(|m| [m.from.x, m.to.x]).fold(f64::MIN, f64::max);
     let clamp = format!("Clamp{op}");
     let c = model::spawn(world, &clamp);
-    model::set_facets(
-        world,
-        &c,
-        cube(p(x1 + gap, -200.0, -5.0), p(x1 + gap + 20.0, 200.0, 400.0)).into(),
-    );
+    model::set_facets(world, &c, cube(p(x1 + gap, -200.0, -5.0), p(x1 + gap + 20.0, 200.0, 400.0)).into());
     model::set_rev(world, &c, 1);
-    history.execute(
-        world,
-        TagFixture::new(world, &clamp, Some(setup)).expect("tagged"),
-    );
-    history.execute(
-        world,
-        GenerateOperation::new(world, op).expect("regenerate"),
-    );
+    history.execute(world, TagFixture::new(world, &clamp, Some(setup)).expect("tagged"));
+    history.execute(world, GenerateOperation::new(world, op).expect("regenerate"));
 }
 
 #[test]
 fn the_struck_check_judges_each_op_on_its_own_setups_spindle() {
     let world = new_world();
     let mut history = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     // The same pass beside the same clamp, 60 mm off: only a 300 mm
     // housing (150 mm radius) reaches it, never a 20 mm one. Setup2 (the
     // small housing) is active last, so a global-machine read would
@@ -490,14 +312,8 @@ fn the_struck_check_judges_each_op_on_its_own_setups_spindle() {
     let findings = posting::fixture_findings(&world).expect("fresh program");
     assert!(findings.unjudged.is_empty(), "{:?}", findings.unjudged);
     let convicted: Vec<&str> = findings.hits.iter().map(|(n, _)| n.as_str()).collect();
-    assert!(
-        convicted.contains(&"FaceBig"),
-        "the big housing strikes the clamp: {convicted:?}"
-    );
-    assert!(
-        !convicted.contains(&"FaceSmall"),
-        "the small housing clears it: {convicted:?}"
-    );
+    assert!(convicted.contains(&"FaceBig"), "the big housing strikes the clamp: {convicted:?}");
+    assert!(!convicted.contains(&"FaceSmall"), "the small housing clears it: {convicted:?}");
 
     // op_hits itself, the law the viewport tint shares: same verdicts.
     let hits_of = |name: &str| {
@@ -520,15 +336,8 @@ fn the_struck_check_judges_each_op_on_its_own_setups_spindle() {
 fn tooled_world() -> (World, History) {
     let world = new_world();
     let mut history = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0400-2FL")
-        .map(|(_, t)| t)
-        .expect("catalog");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog");
+    history.execute(&world, AddTool::new(&world, "EM-0400-2FL", tool).expect("tool"));
     (world, history)
 }
 
@@ -538,21 +347,10 @@ fn tooled_world() -> (World, History) {
 #[test]
 fn the_dry_post_hold_lets_an_unchecked_housing_through_with_its_line() {
     let (world, mut history) = face_world();
-    plant(
-        &world,
-        &mut history,
-        "Far",
-        cube(p(200.0, 200.0, -5.0), p(220.0, 220.0, 5.0)),
-    );
-    history.execute(
-        &world,
-        GenerateOperation::new(&world, "Face1").expect("regenerate"),
-    );
+    plant(&world, &mut history, "Far", cube(p(200.0, 200.0, -5.0), p(220.0, 220.0, 5.0)));
+    history.execute(&world, GenerateOperation::new(&world, "Face1").expect("regenerate"));
     let hold = posting::post_hold(&world, false).expect("the post lets it through");
-    assert!(
-        hold.is_some_and(|l| l.contains("spindle housing") && l.contains("Face1")),
-        "not every check ran"
-    );
+    assert!(hold.is_some_and(|l| l.contains("spindle housing") && l.contains("Face1")), "not every check ran");
 }
 
 #[test]
@@ -560,30 +358,15 @@ fn the_report_says_the_spindle_housing_was_not_checked_when_a_dimension_is_unkno
     // #5775: the machine states the housing diameter but not its length,
     // and a tall clamp stands beside the pass.
     let (world, mut history) = tooled_world();
-    let bare = Machine {
-        spindle_len: None,
-        ..housing(300.0)
-    };
+    let bare = Machine { spindle_len: None, ..housing(300.0) };
     mounted_setup(&world, &mut history, ("Setup1", "FaceBare"), bare, 60.0);
     let report = posting::verification_report(&world);
     let line = report.not_judged.unwrap_or_default();
-    assert!(
-        line.contains("spindle housing") && line.contains("FaceBare"),
-        "the gap in coverage is named: {line}"
-    );
-    assert!(
-        !report.problems.iter().any(|p| p.contains("FaceBare")),
-        "nothing is guessed: {:?}",
-        report.problems
-    );
+    assert!(line.contains("spindle housing") && line.contains("FaceBare"), "the gap in coverage is named: {line}");
+    assert!(!report.problems.iter().any(|p| p.contains("FaceBare")), "nothing is guessed: {:?}", report.problems);
     // No workholding beside the pass: nothing to say about the housing.
     let (world, _history) = face_world();
-    assert!(
-        !posting::verification_report(&world)
-            .not_judged
-            .unwrap_or_default()
-            .contains("spindle housing")
-    );
+    assert!(!posting::verification_report(&world).not_judged.unwrap_or_default().contains("spindle housing"));
 }
 
 #[test]
@@ -592,17 +375,9 @@ fn a_supplied_spindle_housing_still_strikes_and_needs_no_coverage_line() {
     housing_setup(&world, &mut history, "Setup1", "FaceBig", 300.0, 60.0);
     let report = posting::verification_report(&world);
     assert!(
-        report
-            .problems
-            .iter()
-            .any(|p| p.starts_with("FaceBig:") && p.contains("strikes a fixture")),
+        report.problems.iter().any(|p| p.starts_with("FaceBig:") && p.contains("strikes a fixture")),
         "the housing strike still blocks: {:?}",
         report.problems
     );
-    assert!(
-        !report
-            .not_judged
-            .unwrap_or_default()
-            .contains("spindle housing")
-    );
+    assert!(!report.not_judged.unwrap_or_default().contains("spindle housing"));
 }

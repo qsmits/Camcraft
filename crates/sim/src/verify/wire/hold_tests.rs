@@ -12,13 +12,7 @@ use crate::geometry::Point3;
 pub(super) const K: f64 = 0.2;
 
 pub(super) fn square(h: f64) -> Region {
-    let l = Loop::new(vec![
-        Point2::new(-h, -h),
-        Point2::new(h, -h),
-        Point2::new(h, h),
-        Point2::new(-h, h),
-    ])
-    .expect("loop");
+    let l = Loop::new(vec![Point2::new(-h, -h), Point2::new(h, -h), Point2::new(h, h), Point2::new(-h, h)]).expect("loop");
     Region::new(vec![l]).expect("region")
 }
 
@@ -32,16 +26,7 @@ pub(super) fn walk(start: Point2, pts: &[(f64, f64)]) -> Toolpath {
 }
 
 fn job(tp: &Toolpath, cutoff_from: Option<usize>, capture: bool) -> WireVerdict {
-    let sections = [0.001, 6.0]
-        .iter()
-        .map(|&z| WireSection {
-            z,
-            part: square(5.0),
-            stock: Some(square(15.0)),
-            material: None,
-            removed: None,
-        })
-        .collect();
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: square(5.0), stock: Some(square(15.0)), material: None, removed: None }).collect();
     judge(&WireJob {
         path: tp,
         kerf_offset: K,
@@ -62,48 +47,20 @@ const H: f64 = 5.0 - K;
 
 /// The closed die cut, untabbed.
 fn closed() -> Vec<(f64, f64)> {
-    vec![
-        (-H, 0.0),
-        (-H, -H),
-        (H, -H),
-        (H, H),
-        (-H, H),
-        (-H, 0.0),
-        (0.0, 0.0),
-    ]
+    vec![(-H, 0.0), (-H, -H), (H, -H), (H, H), (-H, H), (-H, 0.0), (0.0, 0.0)]
 }
 
 /// The main cut leaving one tab on the top side between X-1 and X1
 /// (a 2 mm gap: a 1.6 mm bridge), then the cut-off across it.
 pub(super) fn tabbed() -> (Vec<(f64, f64)>, usize) {
     let main = vec![
-        (-H, 0.0),
-        (-H, -H),
-        (H, -H),
-        (H, H),
-        (1.0, H),
-        (H, H),
-        (H, -H),
-        (-H, -H),
-        (-H, 0.0),
-        (-H, H),
-        (-1.0, H),
-        (-H, H),
-        (-H, 0.0),
-        (0.0, 0.0),
+        (-H, 0.0), (-H, -H), (H, -H), (H, H), (1.0, H),
+        (H, H), (H, -H), (-H, -H), (-H, 0.0), (-H, H), (-1.0, H),
+        (-H, H), (-H, 0.0), (0.0, 0.0),
     ];
     let m = main.len();
     let mut all = main;
-    all.extend([
-        (-H, 0.0),
-        (-H, H),
-        (-1.0, H),
-        (1.0, H),
-        (-1.0, H),
-        (-H, H),
-        (-H, 0.0),
-        (0.0, 0.0),
-    ]);
+    all.extend([(-H, 0.0), (-H, H), (-1.0, H), (1.0, H), (-1.0, H), (-H, H), (-H, 0.0), (0.0, 0.0)]);
     (all, m)
 }
 
@@ -112,16 +69,8 @@ fn an_unheld_slug_is_refused_unless_captured() {
     let o = Point2::new(0.0, 0.0);
     let tp = walk(o, &closed());
     let v = job(&tp, None, false);
-    let f = v
-        .findings
-        .iter()
-        .find(|f| matches!(f, WireFinding::Unsupported { .. }))
-        .expect("unsupported");
-    assert!(
-        f.describe().contains("drops unsupported") && f.describe().contains("state tabs"),
-        "{}",
-        f.describe()
-    );
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::Unsupported { .. })).expect("unsupported");
+    assert!(f.describe().contains("drops unsupported") && f.describe().contains("state tabs"), "{}", f.describe());
     let v = job(&tp, None, true);
     assert!(v.findings.is_empty() && v.captured && !v.held, "{v:?}");
 }
@@ -134,28 +83,15 @@ fn tabs_hold_the_slug_until_the_cut_off_frees_it() {
     let v = job(&tp, Some(m), false);
     assert!(v.findings.is_empty(), "{:?}", v.findings);
     assert!(v.held && !v.captured, "{v:?}");
-    assert_eq!(
-        v.slugs.len(),
-        1,
-        "the cut-off frees the slug: {:?}",
-        v.slugs
-    );
+    assert_eq!(v.slugs.len(), 1, "the cut-off frees the slug: {:?}", v.slugs);
     assert!(v.slugs[0].product_area < SLUG_AREA_TOL, "{:?}", v.slugs);
     // A "tabbed" path whose main cut already closes: the tabs hold nothing.
     let mut shut = closed();
     let n = shut.len();
     shut.extend(closed());
     let v = job(&walk(o, &shut), Some(n), false);
-    let f = v
-        .findings
-        .iter()
-        .find(|f| matches!(f, WireFinding::TabsDoNotHold { .. }))
-        .expect("not held");
-    assert!(
-        f.describe().contains("the tabs do not hold it"),
-        "{}",
-        f.describe()
-    );
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { .. })).expect("not held");
+    assert!(f.describe().contains("the tabs do not hold it"), "{}", f.describe());
 }
 
 /// The main cut's boundary is exact (M3 on PR #1158): its last move is
@@ -172,61 +108,30 @@ fn the_main_cut_ends_on_its_own_last_move() {
     let mut pts = main.to_vec();
     pts.push((0.0, 0.0));
     let v = job(&walk(o, &pts), Some(main.len()), false);
-    let f = v
-        .findings
-        .iter()
-        .find(|f| matches!(f, WireFinding::TabsDoNotHold { .. }));
-    assert!(
-        f.is_some() && !v.held,
-        "the last main move closes the cut: {v:?}"
-    );
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { .. }));
+    assert!(f.is_some() && !v.held, "the last main move closes the cut: {v:?}");
     // B: the main cut leaves the left side's upper half; the cut-off shuts it.
     let main = [(-H, 0.0), (-H, -H), (H, -H), (H, H), (-H, H)];
     let mut pts = main.to_vec();
     pts.extend([(-H, 0.0), (0.0, 0.0)]);
     let v = job(&walk(o, &pts), Some(main.len()), false);
-    assert!(
-        v.findings.is_empty(),
-        "the cut-off's first move is not the main cut's: {:?}",
-        v.findings
-    );
+    assert!(v.findings.is_empty(), "the cut-off's first move is not the main cut's: {:?}", v.findings);
     assert!(v.held && v.slugs.len() == 1, "{v:?}");
 }
 
 pub(super) fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-    let l = Loop::new(vec![
-        Point2::new(x0, y0),
-        Point2::new(x1, y0),
-        Point2::new(x1, y1),
-        Point2::new(x0, y1),
-    ])
-    .expect("loop");
+    let l = Loop::new(vec![Point2::new(x0, y0), Point2::new(x1, y0), Point2::new(x1, y1), Point2::new(x0, y1)]).expect("loop");
     Region::new(vec![l]).expect("region")
 }
 
 /// A tabbed punch cut on `stock`: lead in from `start`, the main cut
 /// `main`, then the tab cut-off `cutoff`.
-pub(super) fn tabbed_punch(
-    start: (f64, f64),
-    main: &[(f64, f64)],
-    cutoff: &[(f64, f64)],
-    part: &Region,
-    stock: &Region,
-) -> WireVerdict {
+pub(super) fn tabbed_punch(start: (f64, f64), main: &[(f64, f64)], cutoff: &[(f64, f64)], part: &Region, stock: &Region) -> WireVerdict {
     let mut pts = main.to_vec();
     pts.extend_from_slice(cutoff);
     let start = Point2::new(start.0, start.1);
     let tp = walk(start, &pts);
-    let sections = [0.001, 6.0]
-        .iter()
-        .map(|&z| WireSection {
-            z,
-            part: part.clone(),
-            stock: Some(stock.clone()),
-            material: None,
-            removed: None,
-        })
-        .collect();
+    let sections = [0.001, 6.0].iter().map(|&z| WireSection { z, part: part.clone(), stock: Some(stock.clone()), material: None, removed: None }).collect();
     judge(&WireJob {
         path: &tp,
         kerf_offset: K,
@@ -250,39 +155,18 @@ pub(super) const P: f64 = 5.0 + K;
 /// edge, on a plate whose top edge is at `edge`; the main cut, then the
 /// cut-off across the tab.
 pub(super) fn punch_by_edge(edge: f64) -> WireVerdict {
-    let main = [
-        (-P, 0.0),
-        (-P, P),
-        (-1.0, P),
-        (-P, P),
-        (-P, -P),
-        (P, -P),
-        (P, P),
-        (1.0, P),
-    ];
-    tabbed_punch(
-        (-8.0, 0.0),
-        &main,
-        &[(-1.0, P)],
-        &square(5.0),
-        &rect(-15.0, -15.0, 15.0, edge),
-    )
+    let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
+    tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &rect(-15.0, -15.0, 15.0, edge))
 }
 
 fn assert_loose(v: &WireVerdict, case: &str) {
-    let f = v
-        .findings
-        .iter()
-        .find(|f| matches!(f, WireFinding::TabsDoNotHold { .. }));
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { .. }));
     assert!(f.is_some() && !v.held, "{case}: {v:?}");
 }
 
 pub(super) fn assert_held(v: &WireVerdict, case: &str) {
     assert!(v.findings.is_empty(), "{case}: {:?}", v.findings);
-    assert!(
-        v.held && v.slugs.len() == 1 && v.slugs[0].product_area > SLUG_AREA_TOL,
-        "{case}: {v:?}"
-    );
+    assert!(v.held && v.slugs.len() == 1 && v.slugs[0].product_area > SLUG_AREA_TOL, "{case}: {v:?}");
 }
 
 /// #8347: the main cut's kerf runs off the plate's edge on both sides
@@ -303,46 +187,16 @@ fn a_tab_on_a_sliver_cut_off_from_the_plate_holds_nothing() {
 /// `edge`; the cut-off crosses the tab in two moves.
 fn dented_punch_by_edge(edge: f64) -> WireVerdict {
     let l = Loop::new(
-        [
-            (-5.0, -5.0),
-            (5.0, -5.0),
-            (5.0, 5.0),
-            (3.0, 5.0),
-            (3.0, 4.0),
-            (-3.0, 4.0),
-            (-3.0, 5.0),
-            (-5.0, 5.0),
-        ]
-        .iter()
-        .map(|&(x, y)| Point2::new(x, y))
-        .collect(),
+        [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (3.0, 5.0), (3.0, 4.0), (-3.0, 4.0), (-3.0, 5.0), (-5.0, 5.0)]
+            .iter()
+            .map(|&(x, y)| Point2::new(x, y))
+            .collect(),
     )
     .expect("loop");
     let part = Region::new(vec![l]).expect("region");
     let (d, f) = (3.0 - K, 4.0 + K);
-    let main = [
-        (-P, 0.0),
-        (-P, P),
-        (-d, P),
-        (-d, f),
-        (-1.0, f),
-        (-d, f),
-        (-d, P),
-        (-P, P),
-        (-P, -P),
-        (P, -P),
-        (P, P),
-        (d, P),
-        (d, f),
-        (1.0, f),
-    ];
-    tabbed_punch(
-        (-8.0, 0.0),
-        &main,
-        &[(0.0, f), (-1.0, f)],
-        &part,
-        &rect(-15.0, -15.0, 15.0, edge),
-    )
+    let main = [(-P, 0.0), (-P, P), (-d, P), (-d, f), (-1.0, f), (-d, f), (-d, P), (-P, P), (-P, -P), (P, -P), (P, P), (d, P), (d, f), (1.0, f)];
+    tabbed_punch((-8.0, 0.0), &main, &[(0.0, f), (-1.0, f)], &part, &rect(-15.0, -15.0, 15.0, edge))
 }
 
 /// #8347 (pre-review B1): the tab at the floor of a dent facing the
@@ -355,10 +209,7 @@ fn dented_punch_by_edge(edge: f64) -> WireVerdict {
 #[test]
 fn a_tab_on_a_plug_left_in_a_dent_holds_nothing() {
     for edge in [5.1, 5.3] {
-        assert_loose(
-            &dented_punch_by_edge(edge),
-            &format!("plate edge at Y{edge}"),
-        );
+        assert_loose(&dented_punch_by_edge(edge), &format!("plate edge at Y{edge}"));
     }
     assert_held(&dented_punch_by_edge(15.0), "plate edge at Y15");
 }
@@ -368,20 +219,8 @@ fn a_tab_on_a_plug_left_in_a_dent_holds_nothing() {
 #[test]
 fn a_tab_on_the_sliver_beside_a_strip_holds_nothing() {
     let strip = rect(-15.0, -5.1, 15.0, 5.1);
-    let main = [
-        (-P, 0.0),
-        (-P, P),
-        (-1.0, P),
-        (-P, P),
-        (-P, -P),
-        (P, -P),
-        (P, P),
-        (1.0, P),
-    ];
-    assert_loose(
-        &tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &strip),
-        "tab on the top sliver",
-    );
+    let main = [(-P, 0.0), (-P, P), (-1.0, P), (-P, P), (-P, -P), (P, -P), (P, P), (1.0, P)];
+    assert_loose(&tabbed_punch((-8.0, 0.0), &main, &[(-1.0, P)], &square(5.0), &strip), "tab on the top sliver");
 }
 
 /// #8347 (pre-review N1): a tab on the left of a plate whose left edge is
@@ -393,48 +232,16 @@ fn a_tab_on_the_sliver_beside_a_strip_holds_nothing() {
 /// hold it.
 #[test]
 fn a_loose_scrap_piece_is_named_as_scrap() {
-    let main = [
-        (-P, 3.0),
-        (-P, 1.0),
-        (-P, 3.0),
-        (-P, P),
-        (P, P),
-        (P, -P),
-        (-P, -P),
-        (-P, -1.0),
-    ];
-    let run = |half: f64| {
-        tabbed_punch(
-            (-8.0, 3.0),
-            &main,
-            &[(-P, 1.0)],
-            &square(5.0),
-            &rect(-5.45, -half, 20.0, half),
-        )
-    };
+    let main = [(-P, 3.0), (-P, 1.0), (-P, 3.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, -1.0)];
+    let run = |half: f64| tabbed_punch((-8.0, 3.0), &main, &[(-P, 1.0)], &square(5.0), &rect(-5.45, -half, 20.0, half));
     let v = run(5.2);
-    let f = v
-        .findings
-        .iter()
-        .find(|f| matches!(f, WireFinding::TabsDoNotHold { scrap: true, .. }))
-        .expect("scrap finding");
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { scrap: true, .. })).expect("scrap finding");
     assert!(!v.held, "{v:?}");
     let t = f.describe();
-    assert!(
-        t.contains("loose scrap piece") && !t.contains("the tabs do not hold it"),
-        "{t}"
-    );
+    assert!(t.contains("loose scrap piece") && !t.contains("the tabs do not hold it"), "{t}");
     let v = run(5.1);
-    let f = v
-        .findings
-        .iter()
-        .find(|f| matches!(f, WireFinding::TabsDoNotHold { scrap: false, .. }))
-        .expect("punch finding");
-    assert!(
-        f.describe().contains("the tabs do not hold it"),
-        "{}",
-        f.describe()
-    );
+    let f = v.findings.iter().find(|f| matches!(f, WireFinding::TabsDoNotHold { scrap: false, .. })).expect("punch finding");
+    assert!(f.describe().contains("the tabs do not hold it"), "{}", f.describe());
 }
 
 /// #8360: `cut_stock` removes an earlier closed punch's kerf and freed
@@ -449,110 +256,35 @@ fn a_loose_scrap_piece_is_named_as_scrap() {
 fn cut_stock_removes_earlier_wire_cuts_and_refuses_split_plates() {
     let plate = rect(-30.0, -30.0, 30.0, 40.0);
     // First punch centred at (0, 0), 10 x 10 (Y -5..5, kerf Y -5.4..5.4 at K = 0.2).
-    let p1_path = walk(
-        Point2::new(-8.0, 0.0),
-        &[
-            (-P, 0.0),
-            (-P, P),
-            (P, P),
-            (P, -P),
-            (-P, -P),
-            (-P, 0.0),
-            (-8.0, 0.0),
-        ],
-    );
-    let prior = PriorCut {
-        name: "Punch1",
-        path: &p1_path,
-        kerf_offset: K,
-        skim_offsets: &[],
-        side: CutSide::Punch,
-        taper: false,
-        z_span: (0.0, 12.0),
-    };
+    let p1_path = walk(Point2::new(-8.0, 0.0), &[(-P, 0.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, 0.0), (-8.0, 0.0)]);
+    let prior = PriorCut { name: "Punch1", path: &p1_path, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
     let after_p1 = cut_stock(&plate, 6.0, &prior, true).expect("subtracts Punch1");
-    assert!(
-        after_p1.contains(Point2::new(-20.0, 0.0)),
-        "outer plate remains"
-    );
-    assert!(
-        !after_p1.contains(Point2::new(0.0, 0.0)),
-        "Punch1 slug dropped"
-    );
-    assert!(
-        !after_p1.contains(Point2::new(0.0, 5.3)),
-        "Punch1 kerf removed"
-    );
-    assert!(
-        cut_stock(&plate, 15.0, &prior, true)
-            .expect("outside z span")
-            .contains(Point2::new(0.0, 0.0))
-    );
+    assert!(after_p1.contains(Point2::new(-20.0, 0.0)), "outer plate remains");
+    assert!(!after_p1.contains(Point2::new(0.0, 0.0)), "Punch1 slug dropped");
+    assert!(!after_p1.contains(Point2::new(0.0, 5.3)), "Punch1 kerf removed");
+    assert!(cut_stock(&plate, 15.0, &prior, true).expect("outside z span").contains(Point2::new(0.0, 0.0)));
 
     // Second punch 10 x 10 at Y 5.6..15.6 (bottom Y 5.6, kerf Y 5.2..5.6):
     // overlaps Punch1's top kerf (5.4), leaving no continuous plate bridge at tab (X -1..1).
     let p2_part = rect(-5.0, 5.6, 5.0, 15.6);
-    let main = [
-        (-P, 10.6),
-        (-P, 15.6 + K),
-        (P, 15.6 + K),
-        (P, 5.6 - K),
-        (1.0, 5.6 - K),
-        (P, 5.6 - K),
-        (P, 15.6 + K),
-        (-P, 15.6 + K),
-        (-P, 10.6),
-        (-P, 5.6 - K),
-        (-1.0, 5.6 - K),
-    ];
-    assert_loose(
-        &tabbed_punch((-8.0, 10.6), &main, &[(1.0, 5.6 - K)], &p2_part, &after_p1),
-        "gap 0.6 below 2*2*K",
-    );
+    let main = [(-P, 10.6), (-P, 15.6 + K), (P, 15.6 + K), (P, 5.6 - K), (1.0, 5.6 - K), (P, 5.6 - K), (P, 15.6 + K), (-P, 15.6 + K), (-P, 10.6), (-P, 5.6 - K), (-1.0, 5.6 - K)];
+    assert_loose(&tabbed_punch((-8.0, 10.6), &main, &[(1.0, 5.6 - K)], &p2_part, &after_p1), "gap 0.6 below 2*2*K");
 
     // Open cut across the full plate height splits it into two separate pieces:
     // a later closed cut refuses by name instead of guessing which side is clamped;
     // a later open cut keeps both remaining pieces.
     let split = walk(Point2::new(-32.0, 0.0), &[(32.0, 0.0)]);
-    let open_prior = PriorCut {
-        name: "Split1",
-        path: &split,
-        kerf_offset: K,
-        skim_offsets: &[],
-        side: CutSide::Open,
-        taper: false,
-        z_span: (0.0, 12.0),
-    };
-    let err = cut_stock(&plate, 6.0, &open_prior, true)
-        .expect_err("split plate before closed cut must refuse");
-    assert!(
-        err.contains("Split1") && err.contains("split the plate into 2 separate pieces"),
-        "{err}"
-    );
-    let kept_open =
-        cut_stock(&plate, 6.0, &open_prior, false).expect("open follower keeps both halves");
-    assert!(
-        kept_open.contains(Point2::new(0.0, -10.0)) && kept_open.contains(Point2::new(0.0, 10.0))
-    );
-    let centre_prior = PriorCut {
-        side: CutSide::Centre,
-        ..open_prior
-    };
-    let err_centre =
-        cut_stock(&plate, 6.0, &centre_prior, true).expect_err("centre split must refuse");
-    assert!(
-        err_centre.contains("Split1")
-            && err_centre.contains("split the plate into 2 separate pieces"),
-        "{err_centre}"
-    );
+    let open_prior = PriorCut { name: "Split1", path: &split, kerf_offset: K, skim_offsets: &[], side: CutSide::Open, taper: false, z_span: (0.0, 12.0) };
+    let err = cut_stock(&plate, 6.0, &open_prior, true).expect_err("split plate before closed cut must refuse");
+    assert!(err.contains("Split1") && err.contains("split the plate into 2 separate pieces"), "{err}");
+    let kept_open = cut_stock(&plate, 6.0, &open_prior, false).expect("open follower keeps both halves");
+    assert!(kept_open.contains(Point2::new(0.0, -10.0)) && kept_open.contains(Point2::new(0.0, 10.0)));
+    let centre_prior = PriorCut { side: CutSide::Centre, ..open_prior };
+    let err_centre = cut_stock(&plate, 6.0, &centre_prior, true).expect_err("centre split must refuse");
+    assert!(err_centre.contains("Split1") && err_centre.contains("split the plate into 2 separate pieces"), "{err_centre}");
 
     // Closed punch cutting a strip in two also refuses by name for a later closed cut.
     let strip = rect(-30.0, -5.1, 30.0, 5.1);
-    let err_punch = cut_stock(&strip, 6.0, &prior, true)
-        .expect_err("split strip from closed punch must refuse");
-    assert!(
-        err_punch.contains("Punch1")
-            && err_punch.contains("split the plate into 2 separate pieces"),
-        "{err_punch}"
-    );
+    let err_punch = cut_stock(&strip, 6.0, &prior, true).expect_err("split strip from closed punch must refuse");
+    assert!(err_punch.contains("Punch1") && err_punch.contains("split the plate into 2 separate pieces"), "{err_punch}");
 }

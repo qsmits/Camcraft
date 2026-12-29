@@ -195,9 +195,9 @@ impl GuidedSetup {
             .checked_sub(1)
             .and_then(|i| self.machine_sources.get(i))
         {
-            Some(source) => camcraft_app::machine::library::read_for_assign(source)
-                .ok()
-                .map(|(_, m)| m),
+            Some(source) => {
+                camcraft_app::machine::library::read_for_assign(source).ok().map(|(_, m)| m)
+            }
             None => setup_mount::document_machine(&state.world).1,
         };
         let kind = camcraft_app::machine::kind(machine.as_ref());

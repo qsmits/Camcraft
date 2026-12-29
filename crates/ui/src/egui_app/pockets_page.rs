@@ -43,42 +43,29 @@ pub(crate) fn row_text(i: usize, p: &Pocket, u: Unit) -> String {
         Some(r) => format!(", corner R{}", len(r)),
         None => String::new(),
     };
-    let islands = if p.islands > 0 {
-        format!(", {} island(s)", p.islands)
-    } else {
-        String::new()
-    };
-    format!(
-        "{}  {what}  floor Z{}  depth {}{corner}{islands}",
-        i + 1,
-        len(p.floor_z),
-        len(p.depth)
-    )
+    let islands = if p.islands > 0 { format!(", {} island(s)", p.islands) } else { String::new() };
+    format!("{}  {what}  floor Z{}  depth {}{corner}{islands}", i + 1, len(p.floor_z), len(p.depth))
 }
 
 pub(super) fn section(ui: &mut Ui, state: &mut State, model: &str) {
     let u = state.units();
     ui.add_space(6.0);
     list_row(ui, "Pockets and slots");
-    let rows: Option<Vec<(String, String, Option<String>)>> =
-        state.pocket_scan_for(model).map(|found| {
-            found
-                .iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    let kind = recognize::op_kind_of(p);
-                    let label = camcraft_app::operation::KindInfo::ALL
-                        .get(kind as usize)
-                        .map_or("Operation", |k| k.label);
-                    (row_text(i, p, u), label.to_owned(), state.pocket_tool(p))
-                })
-                .collect()
-        });
+    let rows: Option<Vec<(String, String, Option<String>)>> = state.pocket_scan_for(model).map(|found| {
+        found
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let kind = recognize::op_kind_of(p);
+                let label = camcraft_app::operation::KindInfo::ALL
+                    .get(kind as usize)
+                    .map_or("Operation", |k| k.label);
+                (row_text(i, p, u), label.to_owned(), state.pocket_tool(p))
+            })
+            .collect()
+    });
     match &rows {
-        None => hint(
-            ui,
-            "Reads the model's flat floors held by walls: closed and open pockets, and straight slots.",
-        ),
+        None => hint(ui, "Reads the model's flat floors held by walls: closed and open pockets, and straight slots."),
         Some(r) if r.is_empty() => hint(ui, "No pockets or slots on this model."),
         Some(_) => {}
     }
@@ -90,10 +77,7 @@ pub(super) fn section(ui: &mut Ui, state: &mut State, model: &str) {
                 Some(t) => format!("Adds a {label} with {t} over this feature (one undo step)"),
                 None => String::from("Add a tool to the document first"),
             };
-            if button_enabled(ui, tool.is_some(), format!("Create {label}"))
-                .on_hover_text(tip)
-                .clicked()
-            {
+            if button_enabled(ui, tool.is_some(), format!("Create {label}")).on_hover_text(tip).clicked() {
                 create = Some(i);
             }
         });

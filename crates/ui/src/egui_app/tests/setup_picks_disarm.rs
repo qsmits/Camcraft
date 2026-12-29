@@ -25,17 +25,13 @@ fn beside_an_edge(sh: &ShellUi) -> egui::Pos2 {
         ([30.0, 60.0, 15.0], [0.0, 1.0, 0.0]),
         ([30.0, 0.0, 15.0], [0.0, -1.0, 0.0]),
     ];
-    let px = |p: [f64; 3]| {
-        interact::project_uv(&mvp, p).map(|uv| egui::pos2(x0 + uv[0] * w, y0 + uv[1] * hgt))
-    };
+    let px = |p: [f64; 3]| interact::project_uv(&mvp, p).map(|uv| egui::pos2(x0 + uv[0] * w, y0 + uv[1] * hgt));
     let mut best: Option<(f32, egui::Pos2)> = None;
     for (c, n) in sides {
         let facing = ((f64::from(eye[0]) - c[0]) * n[0]
             + (f64::from(eye[1]) - c[1]) * n[1]
             + (f64::from(eye[2]) - c[2]) * n[2]) as f32;
-        let (Some(pc), Some(pm)) = (px(c), px([c[0], c[1], 30.0])) else {
-            continue;
-        };
+        let (Some(pc), Some(pm)) = (px(c), px([c[0], c[1], 30.0])) else { continue };
         let d = pc - pm;
         if facing <= 0.0 || d.length() < 20.0 {
             continue;
@@ -45,8 +41,7 @@ fn beside_an_edge(sh: &ShellUi) -> egui::Pos2 {
             best = Some((facing, p));
         }
     }
-    best.expect("the block shows a side face to the default camera")
-        .1
+    best.expect("the block shows a side face to the default camera").1
 }
 
 /// The block's corner nearest the eye, inside the pane.
@@ -60,9 +55,7 @@ fn a_corner(sh: &ShellUi) -> egui::Pos2 {
         for y in [0.0, 60.0] {
             for z in [0.0, 30.0] {
                 let c = [x, y, z];
-                let Some(uv) = interact::project_uv(&mvp, c) else {
-                    continue;
-                };
+                let Some(uv) = interact::project_uv(&mvp, c) else { continue };
                 if !(uv[0] > 0.05 && uv[0] < 0.95 && uv[1] > 0.05 && uv[1] < 0.95) {
                     continue;
                 }
@@ -73,33 +66,25 @@ fn a_corner(sh: &ShellUi) -> egui::Pos2 {
             }
         }
     }
-    best.expect("the block shows a corner to the default camera")
-        .1
+    best.expect("the block shows a corner to the default camera").1
 }
 
 /// The seeded shell with Setup1 made and its setup page shown.
 fn on_setup_page() -> Harness<'static, ShellUi> {
     let mut harness = shell_harness();
-    harness
-        .state_mut()
-        .state
-        .pending
-        .push_back(CommandKind::CreateSetup {
-            name: None,
-            datum_from: None,
-        });
+    harness.state_mut().state.pending.push_back(CommandKind::CreateSetup { name: None, datum_from: None });
     harness.run();
     show_setup_page(&mut harness);
     harness
 }
 
 fn show_setup_page(harness: &mut Harness<'static, ShellUi>) {
-    crate::actions::target(&mut harness.state_mut().state, UiTarget::Wcs);
-    harness.run();
-    assert!(
-        harness.state().state.axis_rows_shown,
-        "the setup page draws the pick rows"
+    crate::actions::target(
+        &mut harness.state_mut().state,
+        UiTarget::Wcs,
     );
+    harness.run();
+    assert!(harness.state().state.axis_rows_shown, "the setup page draws the pick rows");
 }
 
 /// #771: the plane row and the points row live behind the orientation
@@ -111,29 +96,14 @@ fn switch_plane_method(harness: &mut Harness<'static, ShellUi>, method: &str) {
 
 /// Leave for Contour1's page, click `p` there: the operation's geometry
 /// takes the pick. Returns the operation's picks.
-fn click_on_operation_page(
-    harness: &mut Harness<'static, ShellUi>,
-    p: egui::Pos2,
-) -> Vec<camcraft_app::operation::GeoSel> {
-    crate::actions::target(
-        &mut harness.state_mut().state,
-        UiTarget::Operation("Contour1".into()),
-    );
+fn click_on_operation_page(harness: &mut Harness<'static, ShellUi>, p: egui::Pos2) -> Vec<camcraft_app::operation::GeoSel> {
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Contour1".into()));
     harness.run();
-    assert!(
-        !crate::axis_pick::collecting(&harness.state().state),
-        "leaving the page disarms the axis pick"
-    );
-    assert!(
-        !crate::plane_pick::collecting(&harness.state().state),
-        "leaving the page disarms the plane pick"
-    );
+    assert!(!crate::axis_pick::collecting(&harness.state().state), "leaving the page disarms the axis pick");
+    assert!(!crate::plane_pick::collecting(&harness.state().state), "leaving the page disarms the plane pick");
     click_viewport(harness, p);
     let st = &harness.state().state;
-    assert_eq!(
-        st.status, "geometry selection updated for Contour1",
-        "the open operation takes the click"
-    );
+    assert_eq!(st.status, "geometry selection updated for Contour1", "the open operation takes the click");
     let op = model::find_by_name(&st.world, "Contour1").expect("seed has Contour1");
     match model::operation_of(&st.world, &op).map(|o| o.src) {
         Some(SrcRef::Selection(items)) => items,
@@ -142,12 +112,7 @@ fn click_on_operation_page(
 }
 
 fn axis_y_picks(sh: &ShellUi) -> Vec<camcraft_app::operation::GeoSel> {
-    sh.state
-        .axis_pick
-        .as_ref()
-        .and_then(|d| d.axes.y.clone())
-        .map(|a| a.picks)
-        .unwrap_or_default()
+    sh.state.axis_pick.as_ref().and_then(|d| d.axes.y.clone()).map(|a| a.picks).unwrap_or_default()
 }
 
 /// Contour1's source, for the refused-click law of #7644.
@@ -161,47 +126,22 @@ fn an_axis_edge_pick_disarms_when_its_page_is_left() {
     let mut harness = on_setup_page();
     super::menu_acts::scrolled(&mut harness, "+Y by Edge").click();
     harness.run();
-    assert!(
-        crate::axis_pick::collecting(&harness.state().state),
-        "choosing the mode arms it"
-    );
+    assert!(crate::axis_pick::collecting(&harness.state().state), "choosing the mode arms it");
     let p = beside_an_edge(harness.state());
     click_viewport(&mut harness, p);
     let drafted = axis_y_picks(harness.state());
-    assert_eq!(
-        drafted.len(),
-        1,
-        "the setup draft takes the edge: {}",
-        harness.state().state.status
-    );
+    assert_eq!(drafted.len(), 1, "the setup draft takes the edge: {}", harness.state().state.status);
 
     let items = click_on_operation_page(&mut harness, p);
     assert_eq!(items.len(), 1);
-    assert!(
-        matches!(items[0].feature, FeatureSel::Chain(_)),
-        "an edge joins Contour1: {items:?}"
-    );
-    assert_eq!(
-        axis_y_picks(harness.state()),
-        drafted,
-        "the hidden draft is untouched"
-    );
+    assert!(matches!(items[0].feature, FeatureSel::Chain(_)), "an edge joins Contour1: {items:?}");
+    assert_eq!(axis_y_picks(harness.state()), drafted, "the hidden draft is untouched");
 
     show_setup_page(&mut harness);
-    assert!(
-        !crate::axis_pick::collecting(&harness.state().state),
-        "back on the page, disarmed"
-    );
-    assert!(
-        harness.query_by_label("Pick +Y edge").is_some(),
-        "the row offers to pick again"
-    );
+    assert!(!crate::axis_pick::collecting(&harness.state().state), "back on the page, disarmed");
+    assert!(harness.query_by_label("Pick +Y edge").is_some(), "the row offers to pick again");
     assert!(harness.query_by_label("Stop picking +Y").is_none());
-    assert_eq!(
-        axis_y_picks(harness.state()),
-        drafted,
-        "the picked edge is kept"
-    );
+    assert_eq!(axis_y_picks(harness.state()), drafted, "the picked edge is kept");
 }
 
 #[test]
@@ -213,25 +153,14 @@ fn an_axis_two_points_pick_disarms_when_its_page_is_left() {
     let p = a_corner(harness.state());
     click_viewport(&mut harness, p);
     let drafted = axis_y_picks(harness.state());
-    assert_eq!(
-        drafted.len(),
-        1,
-        "the setup draft takes the point: {}",
-        harness.state().state.status
-    );
+    assert_eq!(drafted.len(), 1, "the setup draft takes the point: {}", harness.state().state.status);
 
     // #7644: Contour1 is a region kind and a point bounds no region:
     // the click on its page is refused by name, and the source stands.
     // The click still never reaches the hidden setup draft.
-    crate::actions::target(
-        &mut harness.state_mut().state,
-        UiTarget::Operation("Contour1".into()),
-    );
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Contour1".into()));
     harness.run();
-    assert!(
-        !crate::axis_pick::collecting(&harness.state().state),
-        "leaving the page disarms the axis pick"
-    );
+    assert!(!crate::axis_pick::collecting(&harness.state().state), "leaving the page disarms the axis pick");
     let src_before = op_source(harness.state());
     click_refused(&mut harness, p);
     let st = &harness.state().state;
@@ -240,31 +169,13 @@ fn an_axis_two_points_pick_disarms_when_its_page_is_left() {
         "#7644: the region kind refuses the corner: {}",
         st.status
     );
-    assert_eq!(
-        op_source(harness.state()),
-        src_before,
-        "the refused click leaves Contour1's source"
-    );
-    assert_eq!(
-        axis_y_picks(harness.state()),
-        drafted,
-        "the hidden draft keeps one point, not two"
-    );
+    assert_eq!(op_source(harness.state()), src_before, "the refused click leaves Contour1's source");
+    assert_eq!(axis_y_picks(harness.state()), drafted, "the hidden draft keeps one point, not two");
 
     show_setup_page(&mut harness);
-    assert!(
-        !crate::axis_pick::collecting(&harness.state().state),
-        "back on the page, disarmed"
-    );
-    assert!(
-        harness.query_by_label("Pick +Y points").is_some(),
-        "the row offers to pick again"
-    );
-    assert_eq!(
-        axis_y_picks(harness.state()),
-        drafted,
-        "the picked point is kept"
-    );
+    assert!(!crate::axis_pick::collecting(&harness.state().state), "back on the page, disarmed");
+    assert!(harness.query_by_label("Pick +Y points").is_some(), "the row offers to pick again");
+    assert_eq!(axis_y_picks(harness.state()), drafted, "the picked point is kept");
 }
 
 #[test]
@@ -273,76 +184,33 @@ fn a_plane_face_pick_disarms_when_its_page_is_left() {
     switch_plane_method(&mut harness, "Face");
     super::menu_acts::scrolled(&mut harness, "Pick a face").click();
     harness.run();
-    assert!(
-        crate::plane_pick::collecting(&harness.state().state),
-        "the plane row arms"
-    );
+    assert!(crate::plane_pick::collecting(&harness.state().state), "the plane row arms");
     let p = beside_an_edge(harness.state());
     click_viewport(&mut harness, p);
-    let drafted = harness
-        .state()
-        .state
-        .plane_pick
-        .as_ref()
-        .map(|d| d.picks.clone())
-        .unwrap_or_default();
-    assert_eq!(
-        drafted.len(),
-        1,
-        "the setup draft takes the face: {}",
-        harness.state().state.status
-    );
+    let drafted = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
+    assert_eq!(drafted.len(), 1, "the setup draft takes the face: {}", harness.state().state.status);
     let face = drafted[0].clone();
 
     // The same pixel on the operation page: the face goes to Contour1.
     let items = click_on_operation_page(&mut harness, p);
     assert_eq!(items.len(), 1);
-    assert_eq!(
-        items[0], face,
-        "the face joins Contour1, not the hidden plane draft"
-    );
-    let kept = harness
-        .state()
-        .state
-        .plane_pick
-        .clone()
-        .expect("the paused draft is kept");
+    assert_eq!(items[0], face, "the face joins Contour1, not the hidden plane draft");
+    let kept = harness.state().state.plane_pick.clone().expect("the paused draft is kept");
     assert!(!kept.picking);
     assert_eq!(kept.picks, drafted, "the hidden draft is untouched");
 
     show_setup_page(&mut harness);
-    assert!(
-        !crate::plane_pick::collecting(&harness.state().state),
-        "back on the page, disarmed"
-    );
-    assert!(
-        harness.query_by_label("Stop picking").is_none(),
-        "the row is not collecting"
-    );
-    assert!(
-        harness.query_by_label("Pick a face").is_some(),
-        "the row offers to pick again"
-    );
-    let kept = harness
-        .state()
-        .state
-        .plane_pick
-        .as_ref()
-        .map(|d| d.picks.clone())
-        .unwrap_or_default();
+    assert!(!crate::plane_pick::collecting(&harness.state().state), "back on the page, disarmed");
+    assert!(harness.query_by_label("Stop picking").is_none(), "the row is not collecting");
+    assert!(harness.query_by_label("Pick a face").is_some(), "the row offers to pick again");
+    let kept = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
     assert_eq!(kept, drafted, "the picked face is kept");
 
     // Re-arming resumes the same draft with its face.
     super::menu_acts::scrolled(&mut harness, "Pick a face").click();
     harness.run();
     assert!(crate::plane_pick::collecting(&harness.state().state));
-    let resumed = harness
-        .state()
-        .state
-        .plane_pick
-        .as_ref()
-        .map(|d| d.picks.clone())
-        .unwrap_or_default();
+    let resumed = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
     assert_eq!(resumed, drafted, "re-arming keeps the pick");
 }
 
@@ -375,58 +243,23 @@ fn an_axis_pick_disarms_when_the_properties_tab_is_closed() {
     let p = beside_an_edge(harness.state());
     click_viewport(&mut harness, p);
     let drafted = axis_y_picks(harness.state());
-    assert_eq!(
-        drafted.len(),
-        1,
-        "the setup draft takes the edge: {}",
-        harness.state().state.status
-    );
-    assert!(
-        crate::axis_pick::collecting(&harness.state().state),
-        "still armed for another pick"
-    );
+    assert_eq!(drafted.len(), 1, "the setup draft takes the edge: {}", harness.state().state.status);
+    assert!(crate::axis_pick::collecting(&harness.state().state), "still armed for another pick");
 
     view_door_toggle(&mut harness, crate::state::Panel::Properties);
-    assert!(
-        !harness.state().dock.is_open(&Tab::Properties),
-        "the pane closed"
-    );
-    assert!(
-        !crate::axis_pick::collecting(&harness.state().state),
-        "a closed pane disarms its pick"
-    );
-    assert!(
-        !harness.state().state.axis_rows_shown,
-        "the rows are off screen"
-    );
+    assert!(!harness.state().dock.is_open(&Tab::Properties), "the pane closed");
+    assert!(!crate::axis_pick::collecting(&harness.state().state), "a closed pane disarms its pick");
+    assert!(!harness.state().state.axis_rows_shown, "the rows are off screen");
     click_viewport(&mut harness, p);
-    assert_eq!(
-        axis_y_picks(harness.state()),
-        drafted,
-        "the click never reaches the hidden draft"
-    );
-    assert!(
-        !harness.state().state.status.contains("+Y"),
-        "{}",
-        harness.state().state.status
-    );
+    assert_eq!(axis_y_picks(harness.state()), drafted, "the click never reaches the hidden draft");
+    assert!(!harness.state().state.status.contains("+Y"), "{}", harness.state().state.status);
 
     view_door_toggle(&mut harness, crate::state::Panel::Properties);
     assert!(properties_shown(&harness), "the pane reopened");
-    assert!(
-        !crate::axis_pick::collecting(&harness.state().state),
-        "reopened, disarmed"
-    );
-    assert!(
-        harness.query_by_label("Pick +Y edge").is_some(),
-        "the row offers to pick again"
-    );
+    assert!(!crate::axis_pick::collecting(&harness.state().state), "reopened, disarmed");
+    assert!(harness.query_by_label("Pick +Y edge").is_some(), "the row offers to pick again");
     assert!(harness.query_by_label("Stop picking +Y").is_none());
-    assert_eq!(
-        axis_y_picks(harness.state()),
-        drafted,
-        "the picked edge is kept"
-    );
+    assert_eq!(axis_y_picks(harness.state()), drafted, "the picked edge is kept");
 }
 
 #[test]
@@ -439,67 +272,27 @@ fn a_plane_pick_disarms_when_another_tab_hides_the_properties_pane() {
     harness.run();
     let p = beside_an_edge(harness.state());
     click_viewport(&mut harness, p);
-    let drafted = harness
-        .state()
-        .state
-        .plane_pick
-        .as_ref()
-        .map(|d| d.picks.clone())
-        .unwrap_or_default();
-    assert_eq!(
-        drafted.len(),
-        1,
-        "the setup draft takes the face: {}",
-        harness.state().state.status
-    );
+    let drafted = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
+    assert_eq!(drafted.len(), 1, "the setup draft takes the face: {}", harness.state().state.status);
     assert!(crate::plane_pick::collecting(&harness.state().state));
 
     // The AI Chat pane opens as the front tab of the properties leaf.
     view_door_toggle(&mut harness, crate::state::Panel::AiChat);
-    assert!(
-        harness.state().dock.is_open(&Tab::Properties),
-        "still in the dock"
-    );
+    assert!(harness.state().dock.is_open(&Tab::Properties), "still in the dock");
     assert!(!properties_shown(&harness), "behind the AI Chat tab");
-    assert!(
-        !crate::plane_pick::collecting(&harness.state().state),
-        "a hidden pane disarms its pick"
-    );
+    assert!(!crate::plane_pick::collecting(&harness.state().state), "a hidden pane disarms its pick");
     click_viewport(&mut harness, p);
-    let now = harness
-        .state()
-        .state
-        .plane_pick
-        .clone()
-        .expect("the paused draft is kept");
+    let now = harness.state().state.plane_pick.clone().expect("the paused draft is kept");
     assert!(!now.picking);
-    assert_eq!(
-        now.picks, drafted,
-        "the click never reaches the hidden draft"
-    );
+    assert_eq!(now.picks, drafted, "the click never reaches the hidden draft");
 
     // Closing the AI Chat tab brings the properties pane to the front.
     view_door_toggle(&mut harness, crate::state::Panel::AiChat);
     assert!(properties_shown(&harness), "the pane is in front again");
-    assert!(
-        !crate::plane_pick::collecting(&harness.state().state),
-        "in front again, disarmed"
-    );
-    assert!(
-        harness.query_by_label("Stop picking").is_none(),
-        "the row is not collecting"
-    );
-    assert!(
-        harness.query_by_label("Pick a face").is_some(),
-        "the row offers to pick again"
-    );
-    let kept = harness
-        .state()
-        .state
-        .plane_pick
-        .as_ref()
-        .map(|d| d.picks.clone())
-        .unwrap_or_default();
+    assert!(!crate::plane_pick::collecting(&harness.state().state), "in front again, disarmed");
+    assert!(harness.query_by_label("Stop picking").is_none(), "the row is not collecting");
+    assert!(harness.query_by_label("Pick a face").is_some(), "the row offers to pick again");
+    let kept = harness.state().state.plane_pick.as_ref().map(|d| d.picks.clone()).unwrap_or_default();
     assert_eq!(kept, drafted, "the picked face is kept");
 }
 
@@ -520,33 +313,18 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_draft() {
     let p = a_corner(harness.state());
     click_viewport(&mut harness, p);
     let drafted = axis_y_picks(harness.state());
-    assert_eq!(
-        drafted.len(),
-        1,
-        "the setup draft takes the point: {}",
-        harness.state().state.status
-    );
-    assert!(
-        crate::axis_pick::collecting(&harness.state().state),
-        "still armed for another pick"
-    );
+    assert_eq!(drafted.len(), 1, "the setup draft takes the point: {}", harness.state().state.status);
+    assert!(crate::axis_pick::collecting(&harness.state().state), "still armed for another pick");
 
     set_pos(&mut harness, p);
     button_at(&mut harness, egui::PointerButton::Primary, p, true);
-    assert!(
-        properties_shown(&harness),
-        "the pane still shows at the press"
-    );
-    assert!(
-        crate::axis_pick::collecting(&harness.state().state),
-        "armed at the press"
-    );
+    assert!(properties_shown(&harness), "the pane still shows at the press");
+    assert!(crate::axis_pick::collecting(&harness.state().state), "armed at the press");
 
     // One frame: the View door's ask (the AI Chat tab to the front of
     // the properties leaf) and the release that completes the click.
-    harness.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Toggle(
-        crate::state::Panel::AiChat,
-    ));
+    harness.state_mut().state.layout_request =
+        Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
     harness.state_mut().state.status.clear();
     harness.input_mut().events.push(Event::PointerButton {
         pos: p,
@@ -556,26 +334,11 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_draft() {
     });
     harness.step();
     assert!(!properties_shown(&harness), "the pane hid this frame");
-    assert!(
-        !crate::axis_pick::collecting(&harness.state().state),
-        "hidden, disarmed"
-    );
-    assert_eq!(
-        axis_y_picks(harness.state()),
-        drafted,
-        "the click never reaches the hidden draft: one point, not two"
-    );
-    assert!(
-        !harness.state().state.status.contains("+Y"),
-        "{}",
-        harness.state().state.status
-    );
+    assert!(!crate::axis_pick::collecting(&harness.state().state), "hidden, disarmed");
+    assert_eq!(axis_y_picks(harness.state()), drafted, "the click never reaches the hidden draft: one point, not two");
+    assert!(!harness.state().state.status.contains("+Y"), "{}", harness.state().state.status);
     harness.run();
-    assert_eq!(
-        axis_y_picks(harness.state()),
-        drafted,
-        "nor in the frames after"
-    );
+    assert_eq!(axis_y_picks(harness.state()), drafted, "nor in the frames after");
 }
 
 /// #673: the same pre-dock law for the locate draft (#566). The draft is
@@ -593,12 +356,8 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_locate_draft() {
             camcraft_app::geometry::Point3::new(200.0, 200.0, -10.0),
             camcraft_app::geometry::Point3::new(260.0, 240.0, 0.0),
         );
-        st.history.execute(
-            &st.world,
-            camcraft_app::commands::ImportModel::from_mesh("vise", vise),
-        );
-        let tag = camcraft_app::commands::TagFixture::new(&st.world, "vise", Some("Setup1"))
-            .expect("the vise is a fixture");
+        st.history.execute(&st.world, camcraft_app::commands::ImportModel::from_mesh("vise", vise));
+        let tag = camcraft_app::commands::TagFixture::new(&st.world, "vise", Some("Setup1")).expect("the vise is a fixture");
         st.history.execute(&st.world, tag);
         st.machines_pane.user_dir = Some(None);
     }
@@ -609,10 +368,7 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_locate_draft() {
     harness.run();
     crate::egui_app::fixture_menu_util::item_menu(&mut harness, "vise", "Locate part…");
     harness.run();
-    assert!(
-        harness.state().state.locate_pick.is_some(),
-        "the locate draft is armed"
-    );
+    assert!(harness.state().state.locate_pick.is_some(), "the locate draft is armed");
     let p = a_corner(harness.state());
     click_viewport(&mut harness, p);
     assert!(
@@ -623,18 +379,11 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_locate_draft() {
 
     set_pos(&mut harness, p);
     button_at(&mut harness, egui::PointerButton::Primary, p, true);
-    assert!(
-        properties_shown(&harness),
-        "the pane still shows at the press"
-    );
-    assert!(
-        harness.state().state.locate_pick.is_some(),
-        "armed at the press"
-    );
+    assert!(properties_shown(&harness), "the pane still shows at the press");
+    assert!(harness.state().state.locate_pick.is_some(), "armed at the press");
 
-    harness.state_mut().state.layout_request = Some(crate::state::LayoutRequest::Toggle(
-        crate::state::Panel::AiChat,
-    ));
+    harness.state_mut().state.layout_request =
+        Some(crate::state::LayoutRequest::Toggle(crate::state::Panel::AiChat));
     harness.state_mut().state.status.clear();
     harness.input_mut().events.push(Event::PointerButton {
         pos: p,
@@ -644,10 +393,7 @@ fn a_click_in_the_frame_the_pane_hides_misses_the_hidden_locate_draft() {
     });
     harness.step();
     assert!(!properties_shown(&harness), "the pane hid this frame");
-    assert!(
-        harness.state().state.locate_pick.is_none(),
-        "hidden, dropped"
-    );
+    assert!(harness.state().state.locate_pick.is_none(), "hidden, dropped");
     assert!(
         !harness.state().state.status.contains("vise"),
         "the click never reaches the hidden locate draft: {}",
@@ -663,22 +409,10 @@ fn a_three_points_pick_disarms_when_its_page_is_left() {
     switch_plane_method(&mut harness, "Points");
     super::menu_acts::scrolled(&mut harness, "Pick three points").click();
     harness.run();
-    assert!(
-        harness.state().state.points_pick.is_some(),
-        "the points row arms"
-    );
-    crate::actions::target(
-        &mut harness.state_mut().state,
-        UiTarget::Operation("Contour1".into()),
-    );
+    assert!(harness.state().state.points_pick.is_some(), "the points row arms");
+    crate::actions::target(&mut harness.state_mut().state, UiTarget::Operation("Contour1".into()));
     harness.run();
-    assert!(
-        harness.state().state.points_pick.is_none(),
-        "the page was left: the points draft is dropped"
-    );
+    assert!(harness.state().state.points_pick.is_none(), "the page was left: the points draft is dropped");
     show_setup_page(&mut harness);
-    assert!(
-        harness.query_by_label("Pick three points").is_some(),
-        "the row offers to pick again"
-    );
+    assert!(harness.query_by_label("Pick three points").is_some(), "the row offers to pick again");
 }

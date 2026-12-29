@@ -110,19 +110,11 @@ pub fn simulate_stock_and_spindle(
 
 fn first_non_upright(moves: &[Move]) -> Option<usize> {
     moves.iter().position(|m| {
-        m.axis
-            .is_some_and(|a| !(a[0] == 0.0 && a[1] == 0.0 && a[2].is_finite() && a[2] > 0.0))
+        m.axis.is_some_and(|a| !(a[0] == 0.0 && a[1] == 0.0 && a[2].is_finite() && a[2] > 0.0))
     })
 }
 
-fn rapid_probe(
-    dex: &Dexel,
-    m: &Move,
-    cutter: &Cutter,
-    tol: f64,
-    z_tol: f64,
-    budget: &mut StationBudget,
-) -> RapidProbe {
+fn rapid_probe(dex: &Dexel, m: &Move, cutter: &Cutter, tol: f64, z_tol: f64, budget: &mut StationBudget) -> RapidProbe {
     if !(m.from.is_finite()
         && m.to.is_finite()
         && cutter.radius.is_finite()
@@ -144,16 +136,7 @@ fn rapid_probe(
         if m.to.z >= m.from.z - z_tol || m.to.z >= dex.stock_z - z_tol {
             return RapidProbe::Clear;
         }
-        return probe_disc(
-            dex,
-            Point2::new(m.to.x, m.to.y),
-            m.to.z,
-            d,
-            rr,
-            cutter,
-            z_tol,
-            budget,
-        );
+        return probe_disc(dex, Point2::new(m.to.x, m.to.y), m.to.z, d, rr, cutter, z_tol, budget);
     }
 
     let seg_tol = tol.min(dex.cell * 0.25).max(1e-4);
@@ -163,16 +146,7 @@ fn rapid_probe(
         if z_lo >= dex.stock_z - z_tol {
             continue;
         }
-        if window_clear(
-            dex,
-            p0.x.min(p1.x),
-            p0.y.min(p1.y),
-            p0.x.max(p1.x),
-            p0.y.max(p1.y),
-            rr,
-            z_lo,
-            z_tol,
-        ) {
+        if window_clear(dex, p0.x.min(p1.x), p0.y.min(p1.y), p0.x.max(p1.x), p0.y.max(p1.y), rr, z_lo, z_tol) {
             continue;
         }
         let sdx = p1.x - p0.x;
@@ -207,25 +181,11 @@ fn rapid_probe(
 /// window whose columns all stand at or below `z` is clear, with no
 /// per-column scan.
 #[allow(clippy::too_many_arguments)] // the disc window, the rapid height and the tolerance
-fn window_clear(
-    dex: &Dexel,
-    x0: f64,
-    y0: f64,
-    x1: f64,
-    y1: f64,
-    rr: f64,
-    z: f64,
-    z_tol: f64,
-) -> bool {
+fn window_clear(dex: &Dexel, x0: f64, y0: f64, x1: f64, y1: f64, rr: f64, z: f64, z_tol: f64) -> bool {
     let cell = dex.cell;
     let lo = |v: f64, o: f64| ((v - rr - o) / cell).floor().max(0.0) as usize;
     let hi = |v: f64, o: f64, n: usize| ((v + rr - o) / cell).ceil().min(n as f64) as usize;
-    let (max, non_finite) = dex.rect_top(
-        lo(x0, dex.x0),
-        hi(x1, dex.x0, dex.nx),
-        lo(y0, dex.y0),
-        hi(y1, dex.y0, dex.ny),
-    );
+    let (max, non_finite) = dex.rect_top(lo(x0, dex.x0), hi(x1, dex.x0, dex.nx), lo(y0, dex.y0), hi(y1, dex.y0, dex.ny));
     !non_finite && z + z_tol >= max
 }
 
@@ -247,11 +207,7 @@ fn probe_disc(
         return RapidProbe::NotJudged;
     }
     budget.left -= 1;
-    if disc_hits_dex(dex, q, z, d, cutter, z_tol) {
-        RapidProbe::Hit
-    } else {
-        RapidProbe::Clear
-    }
+    if disc_hits_dex(dex, q, z, d, cutter, z_tol) { RapidProbe::Hit } else { RapidProbe::Clear }
 }
 
 fn disc_hits_dex(dex: &Dexel, q: Point2, z: f64, d: f64, cutter: &Cutter, z_tol: f64) -> bool {
@@ -322,90 +278,31 @@ mod tests {
         Cutter::flat(&geom(radius))
     }
 
-    fn run_one(
-        dex: &mut Dexel,
-        op: SimOp<'_>,
-        cutter: Cutter,
-    ) -> Result<Vec<(usize, Vec<Warning>)>, StockError> {
-        simulate_and_check_rapids(
-            dex,
-            &[StockRapidSection {
-                op,
-                cutter,
-                plunge: None,
-                watch_spindle: false,
-                continue_plunge: false,
-            }],
-            0.02,
-            1e-6,
-        )
+    fn run_one(dex: &mut Dexel, op: SimOp<'_>, cutter: Cutter) -> Result<Vec<(usize, Vec<Warning>)>, StockError> {
+        simulate_and_check_rapids(dex, &[StockRapidSection { op, cutter, plunge: None, watch_spindle: false, continue_plunge: false }], 0.02, 1e-6)
     }
 
     #[test]
     fn vertical_down_into_uncut_stock_convicts_and_upward_retract_clears() {
         let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
         let moves = vec![
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, 0.0, 25.0),
-                Point3::new(0.0, 0.0, 12.0),
-                None,
-            ),
-            Move::new(
-                MoveKind::Feed,
-                Point3::new(0.0, 0.0, 12.0),
-                Point3::new(0.0, 0.0, 8.0),
-                Some(300.0),
-            ),
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, 0.0, 8.0),
-                Point3::new(0.0, 0.0, 25.0),
-                None,
-            ),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 12.0), None),
+            Move::new(MoveKind::Feed, Point3::new(0.0, 0.0, 12.0), Point3::new(0.0, 0.0, 8.0), Some(300.0)),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 8.0), Point3::new(0.0, 0.0, 25.0), None),
         ];
-        let op = SimOp {
-            moves: &moves,
-            radius: 2.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        };
+        let op = SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None };
         let res = run_one(&mut dex, op, flat_cutter(2.0)).expect("sim");
         assert_eq!(res, vec![(0, vec![Warning::RapidInStock { at: 0 }])]);
     }
 
     #[test]
     fn outside_cylinder_stock_is_air_and_inside_uncut_cylinder_convicts() {
-        let mut dex = Dexel::from_shape(
-            &crate::stock::StockShape::Cylinder {
-                diameter: 20.0,
-                height: 20.0,
-            },
-            0.25,
-        )
-        .expect("cyl");
+        let mut dex = Dexel::from_shape(&crate::stock::StockShape::Cylinder { diameter: 20.0, height: 20.0 }, 0.25).expect("cyl");
         let moves = vec![
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(-15.0, 0.0, 25.0),
-                Point3::new(-15.0, 0.0, 10.0),
-                None,
-            ),
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(-15.0, 0.0, 10.0),
-                Point3::new(15.0, 0.0, 10.0),
-                None,
-            ),
+            Move::new(MoveKind::Rapid, Point3::new(-15.0, 0.0, 25.0), Point3::new(-15.0, 0.0, 10.0), None),
+            Move::new(MoveKind::Rapid, Point3::new(-15.0, 0.0, 10.0), Point3::new(15.0, 0.0, 10.0), None),
         ];
-        let op = SimOp {
-            moves: &moves,
-            radius: 2.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        };
+        let op = SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None };
         let res = run_one(&mut dex, op, flat_cutter(2.0)).expect("sim");
         assert_eq!(res, vec![(0, vec![Warning::RapidInStock { at: 1 }])]);
     }
@@ -415,217 +312,64 @@ mod tests {
         let mut dex_flat = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
         let mut dex_ball = dex_flat.clone();
         let moves = vec![
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, -25.0, 25.0),
-                Point3::new(0.0, -25.0, 10.0),
-                None,
-            ),
-            Move::new(
-                MoveKind::Feed,
-                Point3::new(0.0, -25.0, 10.0),
-                Point3::new(0.0, 25.0, 10.0),
-                Some(300.0),
-            ),
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, 25.0, 10.0),
-                Point3::new(0.0, 25.0, 25.0),
-                None,
-            ),
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, 0.0, 25.0),
-                Point3::new(0.0, 0.0, 19.6),
-                None,
-            ),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, -25.0, 25.0), Point3::new(0.0, -25.0, 10.0), None),
+            Move::new(MoveKind::Feed, Point3::new(0.0, -25.0, 10.0), Point3::new(0.0, 25.0, 10.0), Some(300.0)),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 25.0, 10.0), Point3::new(0.0, 25.0, 25.0), None),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(0.0, 0.0, 19.6), None),
         ];
-        let ball = Cutter {
-            corner_r: 4.0,
-            ..flat_cutter(4.0)
-        };
-        let op = SimOp {
-            moves: &moves,
-            radius: 2.0,
-            ball: false,
-            cone: None,
-            corner: None,
-        };
-        assert_eq!(
-            run_one(&mut dex_flat, op, flat_cutter(4.0)).expect("flat"),
-            vec![(0, vec![Warning::RapidInStock { at: 3 }])]
-        );
+        let ball = Cutter { corner_r: 4.0, ..flat_cutter(4.0) };
+        let op = SimOp { moves: &moves, radius: 2.0, ball: false, cone: None, corner: None };
+        assert_eq!(run_one(&mut dex_flat, op, flat_cutter(4.0)).expect("flat"), vec![(0, vec![Warning::RapidInStock { at: 3 }])]);
         let res_ball = run_one(&mut dex_ball, op, ball).expect("ball");
-        assert!(
-            res_ball.is_empty(),
-            "ball lift clears the Z=20 rim at rho >= 2: {res_ball:?}"
-        );
+        assert!(res_ball.is_empty(), "ball lift clears the Z=20 rim at rho >= 2: {res_ball:?}");
     }
 
     #[test]
     fn self_cleared_ball_and_drill_passages_stay_clean_while_deeper_rapid_convicts() {
-        let ball = Cutter {
-            corner_r: 4.0,
-            ..flat_cutter(4.0)
-        };
+        let ball = Cutter { corner_r: 4.0, ..flat_cutter(4.0) };
         let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.25).expect("block");
         let ball_clear = vec![
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, -25.0, 25.0),
-                Point3::new(0.0, -25.0, 10.0),
-                None,
-            ),
-            Move::new(
-                MoveKind::Feed,
-                Point3::new(0.0, -25.0, 10.0),
-                Point3::new(0.0, 25.0, 10.0),
-                Some(300.0),
-            ),
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, 25.0, 10.0),
-                Point3::new(0.0, 25.0, 10.1),
-                None,
-            ),
-            Move::new(
-                MoveKind::Rapid,
-                Point3::new(0.0, 25.0, 10.1),
-                Point3::new(0.0, -25.0, 10.1),
-                None,
-            ),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, -25.0, 25.0), Point3::new(0.0, -25.0, 10.0), None),
+            Move::new(MoveKind::Feed, Point3::new(0.0, -25.0, 10.0), Point3::new(0.0, 25.0, 10.0), Some(300.0)),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 25.0, 10.0), Point3::new(0.0, 25.0, 10.1), None),
+            Move::new(MoveKind::Rapid, Point3::new(0.0, 25.0, 10.1), Point3::new(0.0, -25.0, 10.1), None),
         ];
-        let res = run_one(
-            &mut dex,
-            SimOp {
-                moves: &ball_clear,
-                radius: 4.0,
-                ball: true,
-                cone: None,
-                corner: None,
-            },
-            ball,
-        )
-        .expect("ball");
-        assert!(
-            res.is_empty(),
-            "ball rapid 0.1 mm above its own slot must stay clean: {res:?}"
-        );
+        let res = run_one(&mut dex, SimOp { moves: &ball_clear, radius: 4.0, ball: true, cone: None, corner: None }, ball).expect("ball");
+        assert!(res.is_empty(), "ball rapid 0.1 mm above its own slot must stay clean: {res:?}");
 
-        let drill = Cutter {
-            tip_angle: 90.0,
-            ..flat_cutter(5.0)
-        };
+        let drill = Cutter { tip_angle: 90.0, ..flat_cutter(5.0) };
         let drill_moves = |z_reenter: f64| {
             vec![
-                Move::new(
-                    MoveKind::Rapid,
-                    Point3::new(0.2, 0.2, 25.0),
-                    Point3::new(0.2, 0.2, 20.5),
-                    None,
-                ),
-                Move::new(
-                    MoveKind::Feed,
-                    Point3::new(0.2, 0.2, 20.5),
-                    Point3::new(0.2, 0.2, 10.0),
-                    Some(200.0),
-                ),
-                Move::new(
-                    MoveKind::Rapid,
-                    Point3::new(0.2, 0.2, 10.0),
-                    Point3::new(0.2, 0.2, 25.0),
-                    None,
-                ),
-                Move::new(
-                    MoveKind::Rapid,
-                    Point3::new(0.2, 0.2, 25.0),
-                    Point3::new(0.2, 0.2, z_reenter),
-                    None,
-                ),
+                Move::new(MoveKind::Rapid, Point3::new(0.2, 0.2, 25.0), Point3::new(0.2, 0.2, 20.5), None),
+                Move::new(MoveKind::Feed, Point3::new(0.2, 0.2, 20.5), Point3::new(0.2, 0.2, 10.0), Some(200.0)),
+                Move::new(MoveKind::Rapid, Point3::new(0.2, 0.2, 10.0), Point3::new(0.2, 0.2, 25.0), None),
+                Move::new(MoveKind::Rapid, Point3::new(0.2, 0.2, 25.0), Point3::new(0.2, 0.2, z_reenter), None),
             ]
         };
         let mut dex_clear = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.625).expect("block");
         let clear = drill_moves(10.2);
-        let res_clear = run_one(
-            &mut dex_clear,
-            SimOp {
-                moves: &clear,
-                radius: 5.0,
-                ball: false,
-                cone: Some(1.0),
-                corner: None,
-            },
-            drill,
-        )
-        .expect("clear");
-        assert!(
-            res_clear.is_empty(),
-            "90-deg drill rapid 0.2 mm above its own bore must stay clean: {res_clear:?}"
-        );
+        let res_clear = run_one(&mut dex_clear, SimOp { moves: &clear, radius: 5.0, ball: false, cone: Some(1.0), corner: None }, drill).expect("clear");
+        assert!(res_clear.is_empty(), "90-deg drill rapid 0.2 mm above its own bore must stay clean: {res_clear:?}");
 
         let mut dex_hit = Dexel::block(-20.0, -20.0, 20.0, 20.0, 20.0, 0.625).expect("block");
         let hit = drill_moves(9.8);
-        let res_hit = run_one(
-            &mut dex_hit,
-            SimOp {
-                moves: &hit,
-                radius: 5.0,
-                ball: false,
-                cone: Some(1.0),
-                corner: None,
-            },
-            drill,
-        )
-        .expect("hit");
+        let res_hit = run_one(&mut dex_hit, SimOp { moves: &hit, radius: 5.0, ball: false, cone: Some(1.0), corner: None }, drill).expect("hit");
         assert_eq!(res_hit, vec![(0, vec![Warning::RapidInStock { at: 3 }])]);
     }
 
     #[test]
     fn posed_rapid_is_refused_and_nan_cutter_fails_closed() {
         let mut dex = Dexel::block(-10.0, -10.0, 10.0, 10.0, 20.0, 0.5).expect("block");
-        let mut posed = Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, 0.0, 25.0),
-            Point3::new(5.0, 0.0, 25.0),
-            None,
-        );
+        let mut posed = Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 25.0), Point3::new(5.0, 0.0, 25.0), None);
         posed.axis = Some([1.0, 0.0, 0.0]);
-        let err = run_one(
-            &mut dex,
-            SimOp {
-                moves: &[posed],
-                radius: 2.0,
-                ball: false,
-                cone: None,
-                corner: None,
-            },
-            flat_cutter(2.0),
-        )
-        .expect_err("posed rapid must be refused");
+        let err = run_one(&mut dex, SimOp { moves: &[posed], radius: 2.0, ball: false, cone: None, corner: None }, flat_cutter(2.0))
+            .expect_err("posed rapid must be refused");
         assert!(err.to_string().contains(POSED_REFUSAL), "{err}");
 
-        let bad_cutter = Cutter {
-            radius: f64::NAN,
-            ..flat_cutter(2.0)
-        };
-        let air_rapid = [Move::new(
-            MoveKind::Rapid,
-            Point3::new(0.0, 0.0, 30.0),
-            Point3::new(5.0, 0.0, 30.0),
-            None,
-        )];
-        let res = run_one(
-            &mut dex,
-            SimOp {
-                moves: &air_rapid,
-                radius: 2.0,
-                ball: false,
-                cone: None,
-                corner: None,
-            },
-            bad_cutter,
-        )
-        .expect("nan cutter fails closed");
+        let bad_cutter = Cutter { radius: f64::NAN, ..flat_cutter(2.0) };
+        let air_rapid = [Move::new(MoveKind::Rapid, Point3::new(0.0, 0.0, 30.0), Point3::new(5.0, 0.0, 30.0), None)];
+        let res = run_one(&mut dex, SimOp { moves: &air_rapid, radius: 2.0, ball: false, cone: None, corner: None }, bad_cutter)
+            .expect("nan cutter fails closed");
         assert_eq!(res, vec![(0, vec![Warning::RapidInStock { at: 0 }])]);
     }
 }

@@ -18,10 +18,7 @@ fn arc_with_radius_difference_above_machine_tolerance_is_refused_with_radii_and_
         "Arc CCW X 100000 Y 35020 Z 9000 F 350000 I 100000 J 25000",
     );
     let err = post(MCH, &stream, &Value::Null).expect_err("arc above tolerance must be refused");
-    assert!(
-        err.contains("inconsistent XY arc centre or radius"),
-        "{err}"
-    );
+    assert!(err.contains("inconsistent XY arc centre or radius"), "{err}");
     assert!(err.contains("start radius 10.0000 mm"), "{err}");
     assert!(err.contains("end radius 10.0200 mm"), "{err}");
     assert!(err.contains("limit 0.016 mm"), "{err}");
@@ -48,8 +45,6 @@ fn arc_tolerance_above_controller_maximum_is_refused() {
     machine["arcTolerance"] = serde_json::json!(0.1);
     let err = post(&machine.to_string(), STREAM, &Value::Null)
         .expect_err("arc tolerance above 0.016 mm must be refused");
-    assert!(
-        err.contains("exceeds the 0.016 mm controller maximum (MP 7431)"),
-        "{err}"
-    );
+    assert!(err.contains("exceeds the 0.016 mm controller maximum (MP 7431)"), "{err}");
 }
+

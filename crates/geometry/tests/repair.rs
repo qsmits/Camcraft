@@ -7,7 +7,7 @@
 
 use camcraft_geometry::geo2d::GeoError;
 use camcraft_geometry::geometry::repair::{self, open_edge_count, weld_at_f32};
-use camcraft_geometry::geometry::{Mesh, Point3, Triangle, cube};
+use camcraft_geometry::geometry::{cube, Mesh, Point3, Triangle};
 
 fn unit_cube() -> Mesh {
     cube(Point3::ZERO, Point3::new(1.0, 1.0, 1.0))
@@ -55,11 +55,7 @@ fn message(e: GeoError) -> String {
 #[test]
 fn split_seam_welds_to_eight_vertices_and_twelve_triangles() {
     let m = split_seam_cube();
-    assert_eq!(
-        open_edge_count(&m),
-        4,
-        "the lifted corner opens its two top edges on both sides"
-    );
+    assert_eq!(open_edge_count(&m), 4, "the lifted corner opens its two top edges on both sides");
     let r = repair::weld(&m, 1e-3).expect("welds");
     assert_eq!((r.vertices_before, r.vertices_after), (9, 8));
     assert_eq!((r.triangles_before, r.triangles_after), (12, 12));
@@ -91,10 +87,7 @@ fn weld_drops_collapsed_zero_area_and_duplicate_triangles() {
     let r = repair::weld(&Mesh::from_facets(facets), 0.0).expect("welds");
     assert_eq!(r.dropped, 4);
     assert_eq!(r.triangles_after, 12);
-    assert_eq!(
-        r.vertices_after, 8,
-        "vertices only the dropped facets used are gone"
-    );
+    assert_eq!(r.vertices_after, 8, "vertices only the dropped facets used are gone");
 }
 
 #[test]
@@ -105,11 +98,7 @@ fn missing_face_comes_back_outward() {
     assert_eq!((r.holes_filled, r.triangles_added), (1, 2));
     assert_eq!(r.triangles_after, 12);
     assert_eq!(open_edge_count(&r.mesh), 0);
-    assert!(
-        (signed_volume(&r.mesh) - 1.0).abs() < 1e-9,
-        "outward winding, {}",
-        signed_volume(&r.mesh)
-    );
+    assert!((signed_volume(&r.mesh) - 1.0).abs() < 1e-9, "outward winding, {}", signed_volume(&r.mesh));
     // A closed mesh has nothing to fill, and says so without changing.
     let closed = repair::fill_holes(&r.mesh, 64).expect("no holes");
     assert!(!closed.changed());
@@ -120,9 +109,7 @@ fn missing_face_comes_back_outward() {
 fn weld_then_fill_reads_as_one_report() {
     let m = Mesh::from_facets(split_seam_cube().facets[2..].to_vec());
     let r = repair::weld(&m, 1e-3).expect("welds");
-    let r = r
-        .clone()
-        .then(repair::fill_holes(&r.mesh, 64).expect("fills"));
+    let r = r.clone().then(repair::fill_holes(&r.mesh, 64).expect("fills"));
     assert_eq!((r.welded, r.holes_filled, r.triangles_added), (1, 1, 2));
     assert_eq!((r.triangles_before, r.triangles_after), (10, 12));
     assert!(r.describe().contains("filled 1 hole"), "{}", r.describe());
@@ -138,10 +125,7 @@ fn non_manifold_edge_refuses_by_name() {
         Point3::new(0.5, 0.5, 2.0),
     ));
     let err = message(repair::fill_holes(&Mesh::from_facets(facets), 64).expect_err("refuses"));
-    assert!(
-        err.contains("non-manifold edge") && err.contains("3 facets"),
-        "{err}"
-    );
+    assert!(err.contains("non-manifold edge") && err.contains("3 facets"), "{err}");
 }
 
 #[test]
@@ -160,11 +144,7 @@ fn open_cone(edges: usize) -> Mesh {
         let a = std::f64::consts::TAU * (i % edges) as f64 / edges as f64;
         Point3::new(a.cos(), a.sin(), 0.0)
     };
-    Mesh::from_facets(
-        (0..edges)
-            .map(|i| Triangle::new(apex, ring(i), ring(i + 1)))
-            .collect(),
-    )
+    Mesh::from_facets((0..edges).map(|i| Triangle::new(apex, ring(i), ring(i + 1))).collect())
 }
 
 #[test]
@@ -172,18 +152,12 @@ fn hole_over_the_budget_refuses_by_name_and_under_it_fills() {
     let m = open_cone(1000);
     assert_eq!(open_edge_count(&m), 1000);
     let err = message(repair::fill_holes(&m, 256).expect_err("over budget"));
-    assert!(
-        err.contains("1000 edges") && err.contains("256 edge budget"),
-        "{err}"
-    );
+    assert!(err.contains("1000 edges") && err.contains("256 edge budget"), "{err}");
     let r = repair::fill_holes(&m, 1000).expect("within budget");
     assert_eq!((r.holes_filled, r.triangles_added), (1, 998));
     assert_eq!(open_edge_count(&r.mesh), 0);
     let v = signed_volume(&r.mesh);
-    assert!(
-        (v - std::f64::consts::PI / 3.0).abs() < 1e-3,
-        "outward cone volume {v}"
-    );
+    assert!((v - std::f64::consts::PI / 3.0).abs() < 1e-3, "outward cone volume {v}");
 }
 
 #[test]
@@ -204,8 +178,7 @@ fn non_planar_and_self_crossing_loops_refuse_by_name() {
             Triangle::new(lift(t.a), lift(t.b), lift(t.c))
         })
         .collect();
-    let err =
-        message(repair::fill_holes(&Mesh::from_facets(crumpled), 64).expect_err("non-planar"));
+    let err = message(repair::fill_holes(&Mesh::from_facets(crumpled), 64).expect_err("non-planar"));
     assert!(err.contains("non-planar"), "{err}");
 
     // A bow-tie boundary: the ring crosses itself in its plane (unequal
@@ -218,11 +191,7 @@ fn non_planar_and_self_crossing_loops_refuse_by_name() {
         Point3::new(2.0, 0.0, 0.0),
         Point3::new(0.0, 1.0, 0.0),
     ];
-    let bowtie = Mesh::from_facets(
-        (0..4)
-            .map(|i| Triangle::new(apex, q[i], q[(i + 1) % 4]))
-            .collect(),
-    );
+    let bowtie = Mesh::from_facets((0..4).map(|i| Triangle::new(apex, q[i], q[(i + 1) % 4])).collect());
     let err = message(repair::fill_holes(&bowtie, 64).expect_err("self-crossing"));
     assert!(err.contains("self-intersecting"), "{err}");
     // Equal lobes cancel to no plane at all: still a named refusal.
@@ -232,11 +201,7 @@ fn non_planar_and_self_crossing_loops_refuse_by_name() {
         Point3::new(1.0, 0.0, 0.0),
         Point3::new(0.0, 1.0, 0.0),
     ];
-    let flat = Mesh::from_facets(
-        (0..4)
-            .map(|i| Triangle::new(apex, q[i], q[(i + 1) % 4]))
-            .collect(),
-    );
+    let flat = Mesh::from_facets((0..4).map(|i| Triangle::new(apex, q[i], q[(i + 1) % 4])).collect());
     let err = message(repair::fill_holes(&flat, 64).expect_err("no plane"));
     assert!(err.contains("degenerate hole boundary"), "{err}");
 }
@@ -270,16 +235,8 @@ fn garbage_meshes_error_cleanly_never_panic() {
         vec![Triangle::new(nan, p, p)],
         vec![Triangle::new(inf, inf, inf)],
         vec![Triangle::new(p, p, p); 7],
-        vec![Triangle::new(
-            p,
-            Point3::new(2.0, 4.0, 6.0),
-            Point3::new(3.0, 6.0, 9.0),
-        )],
-        vec![Triangle::new(
-            Point3::new(-0.0, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(0.0, 1.0, 0.0),
-        )],
+        vec![Triangle::new(p, Point3::new(2.0, 4.0, 6.0), Point3::new(3.0, 6.0, 9.0))],
+        vec![Triangle::new(Point3::new(-0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0))],
     ];
     for facets in soups {
         let m = Mesh::from_facets(facets.clone());
@@ -298,20 +255,9 @@ fn garbage_meshes_error_cleanly_never_panic() {
 /// #4182: a closed thin tetrahedron near 150 mm (one f32 step there is
 /// 15.3 nm) whose last two corners stand 3 nm apart.
 fn thin_tetra() -> Vec<Triangle> {
-    let (p0, p1) = (
-        Point3::new(150.0, 150.0, 150.0),
-        Point3::new(160.0, 150.0, 150.0),
-    );
-    let (x, y) = (
-        Point3::new(155.0, 155.0, 150.0),
-        Point3::new(155.0, 155.0, 150.0 + 3e-6),
-    );
-    vec![
-        Triangle::new(p0, p1, x),
-        Triangle::new(p0, y, p1),
-        Triangle::new(p0, x, y),
-        Triangle::new(p1, y, x),
-    ]
+    let (p0, p1) = (Point3::new(150.0, 150.0, 150.0), Point3::new(160.0, 150.0, 150.0));
+    let (x, y) = (Point3::new(155.0, 155.0, 150.0), Point3::new(155.0, 155.0, 150.0 + 3e-6));
+    vec![Triangle::new(p0, p1, x), Triangle::new(p0, y, p1), Triangle::new(p0, x, y), Triangle::new(p1, y, x)]
 }
 
 #[test]
@@ -321,9 +267,7 @@ fn a_back_to_back_pair_left_at_the_written_corners_goes_and_the_mesh_stays_close
     // open edges; the closed answer is no facet at all.
     let tris = thin_tetra();
     assert_eq!(open_edge_count(&Mesh::from_facets(tris.clone())), 0);
-    let r = weld_at_f32(&tris)
-        .expect("welds")
-        .expect("the last two corners meet at f32");
+    let r = weld_at_f32(&tris).expect("welds").expect("the last two corners meet at f32");
     assert_eq!((r.triangles_after, r.dropped), (0, 4));
     assert_eq!(open_edge_count(&r.mesh), 0);
 }
@@ -349,14 +293,8 @@ fn corners_closer_than_an_f32_step_weld_at_their_written_values() {
         Triangle::new(p[1], p[2], p[3]),
         Triangle::new(p[0], p[3], p[2]),
     ];
-    let r = weld_at_f32(&split)
-        .expect("welds")
-        .expect("two facets collapse at f32");
+    let r = weld_at_f32(&split).expect("welds").expect("two facets collapse at f32");
     assert_eq!((r.triangles_after, r.dropped), (4, 2));
     assert_eq!(open_edge_count(&r.mesh), 0);
-    assert!(
-        weld_at_f32(&unit_cube().facets)
-            .expect("nothing to weld")
-            .is_none()
-    );
+    assert!(weld_at_f32(&unit_cube().facets).expect("nothing to weld").is_none());
 }

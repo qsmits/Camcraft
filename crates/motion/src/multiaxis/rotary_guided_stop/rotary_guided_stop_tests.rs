@@ -22,14 +22,7 @@ fn grid(n: usize) -> Vec<f64> {
 }
 
 fn read(rho: &[Option<f64>]) -> (Range<usize>, Vec<Stop>) {
-    stop_at_steps(
-        R,
-        &grid(rho.len()),
-        &vec![0.0; rho.len()],
-        rho,
-        &vec![false; rho.len()],
-        1,
-    )
+    stop_at_steps(R, &grid(rho.len()), &vec![0.0; rho.len()], rho, &vec![false; rho.len()], 1)
 }
 
 fn solid(rho: &[f64]) -> Vec<Option<f64>> {
@@ -38,20 +31,14 @@ fn solid(rho: &[f64]) -> Vec<Option<f64>> {
 
 /// Every jump over `R` inside `keep` is one the pass comes back from.
 fn only_crossings_kept(rho: &[Option<f64>], keep: &Range<usize>) -> bool {
-    keep.clone()
-        .zip(keep.clone().skip(1))
-        .all(|(i, j)| match (rho[i], rho[j]) {
-            (Some(a), Some(b)) if (b - a).abs() > R => {
-                let top = a.max(b);
-                let low: Vec<usize> = if b < a {
-                    (j..rho.len()).collect()
-                } else {
-                    (0..=i).collect()
-                };
-                low.iter().any(|&l| rho[l].is_some_and(|q| q >= top - R))
-            }
-            _ => true,
-        })
+    keep.clone().zip(keep.clone().skip(1)).all(|(i, j)| match (rho[i], rho[j]) {
+        (Some(a), Some(b)) if (b - a).abs() > R => {
+            let top = a.max(b);
+            let low: Vec<usize> = if b < a { (j..rho.len()).collect() } else { (0..=i).collect() };
+            low.iter().any(|&l| rho[l].is_some_and(|q| q >= top - R))
+        }
+        _ => true,
+    })
 }
 
 #[test]
@@ -66,15 +53,7 @@ fn a_drop_the_pass_never_comes_back_from_stops_it_before_the_drop() {
     let rho = solid(&[12.0, 12.0, 12.0, 12.0, 8.0, 5.0, 3.0]);
     let (keep, stops) = read(&rho);
     assert_eq!(keep, 0..4);
-    assert_eq!(
-        stops,
-        vec![Stop {
-            k: 1,
-            v: 3.0,
-            h: 4.0,
-            why: Why::Step
-        }]
-    );
+    assert_eq!(stops, vec![Stop { k: 1, v: 3.0, h: 4.0, why: Why::Step }]);
 }
 
 #[test]
@@ -83,15 +62,7 @@ fn a_rise_from_a_low_start_stops_the_pass_at_the_first_station_past_it() {
     let rho = solid(&[6.0, 6.0, 6.0, 12.0, 12.0, 12.0]);
     let (keep, stops) = read(&rho);
     assert_eq!(keep, 3..6);
-    assert_eq!(
-        stops,
-        vec![Stop {
-            k: 1,
-            v: 3.0,
-            h: 6.0,
-            why: Why::Step
-        }]
-    );
+    assert_eq!(stops, vec![Stop { k: 1, v: 3.0, h: 6.0, why: Why::Step }]);
 }
 
 #[test]
@@ -102,10 +73,7 @@ fn a_flute_the_pass_comes_back_from_is_kept_for_the_guard() {
     // A flight: the land rises out of the root and drops back to it.
     let rho = solid(&[7.0, 7.0, 10.0, 10.0, 7.0, 7.0, 10.0, 10.0, 7.0]);
     let (keep, _) = read(&rho);
-    assert!(
-        keep.contains(&4) && keep.contains(&5),
-        "the root between two flights is kept: {keep:?}"
-    );
+    assert!(keep.contains(&4) && keep.contains(&5), "the root between two flights is kept: {keep:?}");
     assert!(only_crossings_kept(&rho, &keep));
 }
 
@@ -150,29 +118,13 @@ fn an_axis_crossing_at_a_bare_end_stops_the_pass_at_the_last_kept_station() {
     let over = [false, false, false, false, true, true, false];
     let (keep, stops) = stop_at_steps(R, &grid(7), &[0.0; 7], &rho, &over, 3);
     assert_eq!(keep, 0..4);
-    assert_eq!(
-        stops,
-        vec![Stop {
-            k: 3,
-            v: 2.0,
-            h: 0.0,
-            why: Why::Axis
-        }]
-    );
+    assert_eq!(stops, vec![Stop { k: 3, v: 2.0, h: 0.0, why: Why::Axis }]);
     // The same at the start of the row.
     let rho: Vec<Option<f64>> = rho.into_iter().rev().collect();
     let over: Vec<bool> = over.into_iter().rev().collect();
     let (keep, stops) = stop_at_steps(R, &grid(7), &[0.0; 7], &rho, &over, 3);
     assert_eq!(keep, 3..7);
-    assert_eq!(
-        stops,
-        vec![Stop {
-            k: 3,
-            v: 4.0,
-            h: 0.0,
-            why: Why::Axis
-        }]
-    );
+    assert_eq!(stops, vec![Stop { k: 3, v: 4.0, h: 0.0, why: Why::Axis }]);
 }
 
 #[test]
@@ -180,17 +132,11 @@ fn an_axis_crossing_with_the_part_past_it_or_alone_is_kept_to_be_refused() {
     // The part goes on past the crossing: a neck thinner than the ball.
     let rho = vec![Some(12.0), Some(12.0), None, Some(12.0), Some(12.0)];
     let over = [false, false, true, false, false];
-    assert_eq!(
-        stop_at_steps(R, &grid(5), &[0.0; 5], &rho, &over, 1).0,
-        0..5
-    );
+    assert_eq!(stop_at_steps(R, &grid(5), &[0.0; 5], &rho, &over, 1).0, 0..5);
     // A row of crossings and air: nothing kept before them.
     let rho = vec![None; 4];
     let over = [true, true, false, true];
-    assert_eq!(
-        stop_at_steps(R, &grid(4), &[0.0; 4], &rho, &over, 1).0,
-        0..4
-    );
+    assert_eq!(stop_at_steps(R, &grid(4), &[0.0; 4], &rho, &over, 1).0, 0..4);
 }
 
 /// The flank read over `rho` after the step read, with the stations in
@@ -203,41 +149,17 @@ fn flanked(rho: &[Option<f64>], on: &[usize]) -> (Range<usize>, Vec<Stop>) {
 #[test]
 fn an_end_station_on_the_flank_stops_the_pass_before_it() {
     // The last solid station touches an end face beside the ball; air past it.
-    let rho = vec![
-        Some(12.0),
-        Some(12.0),
-        Some(12.0),
-        Some(11.0),
-        Some(10.0),
-        None,
-        None,
-    ];
+    let rho = vec![Some(12.0), Some(12.0), Some(12.0), Some(11.0), Some(10.0), None, None];
     let (keep, stops) = flanked(&rho, &[4]);
     assert_eq!(keep, 0..4);
-    assert_eq!(
-        stops,
-        vec![Stop {
-            k: 2,
-            v: 3.0,
-            h: 0.0,
-            why: Why::Flank
-        }]
-    );
+    assert_eq!(stops, vec![Stop { k: 2, v: 3.0, h: 0.0, why: Why::Flank }]);
     // Two flank stations at the end: the pass stops before both.
     assert_eq!(flanked(&rho, &[3, 4]).0, 0..3);
     // The same at the start of the row.
     let rho: Vec<Option<f64>> = rho.into_iter().rev().collect();
     let (keep, stops) = flanked(&rho, &[2]);
     assert_eq!(keep, 3..7);
-    assert_eq!(
-        stops,
-        vec![Stop {
-            k: 2,
-            v: 3.0,
-            h: 0.0,
-            why: Why::Flank
-        }]
-    );
+    assert_eq!(stops, vec![Stop { k: 2, v: 3.0, h: 0.0, why: Why::Flank }]);
 }
 
 #[test]
@@ -261,15 +183,7 @@ fn a_flank_stop_replaces_the_step_stop_it_moves_back_from() {
     let rho = solid(&[12.0, 12.0, 12.0, 12.0, 8.0, 5.0]);
     let (keep, stops) = flanked(&rho, &[3]);
     assert_eq!(keep, 0..3);
-    assert_eq!(
-        stops,
-        vec![Stop {
-            k: 2,
-            v: 2.0,
-            h: 0.0,
-            why: Why::Flank
-        }]
-    );
+    assert_eq!(stops, vec![Stop { k: 2, v: 2.0, h: 0.0, why: Why::Flank }]);
 }
 
 #[test]
@@ -277,10 +191,7 @@ fn a_step_is_steep_past_the_ball_radius_and_twice_its_travel() {
     // #7340: within half a ball radius of travel the ball radius rules;
     // past it, twice the travel (a climb above 63.4 degrees).
     assert!(!steep(R, R, 0.0));
-    assert!(
-        !steep(R, 0.9 * R, 0.1),
-        "a step lower than the ball radius is no flight"
-    );
+    assert!(!steep(R, 0.9 * R, 0.1), "a step lower than the ball radius is no flight");
     assert!(steep(R, 1.1 * R, 0.1));
     assert!(!steep(R, 3.0, 1.6) && steep(R, 3.3, 1.6));
     // A NaN height fails closed; a NaN travel reads as no travel.
@@ -305,25 +216,13 @@ fn a_twisting_pass_that_falls_less_than_twice_its_travel_is_no_step() {
     let (keep, stops) = stop_at_steps(R, &grid(6), &[0.0; 6], &rho, &over, 1);
     assert_eq!((keep, stops.len()), (0..3, 1));
     let twist: Vec<f64> = (0..6).map(|j| 0.2 * j as f64).collect();
-    assert_eq!(
-        stop_at_steps(R, &grid(6), &twist, &rho, &over, 1),
-        (0..6, vec![])
-    );
+    assert_eq!(stop_at_steps(R, &grid(6), &twist, &rho, &over, 1), (0..6, vec![]));
 }
 
 /// The read of [`stop_at_shoulders`] over `rho` (all kept), the stations
 /// in `side` on the flank, the touch band 2.5 stations wide.
 fn shoulders(rho: &[Option<f64>], side: &[usize]) -> (Range<usize>, Vec<Stop>) {
-    stop_at_shoulders(
-        &grid(rho.len()),
-        rho,
-        0..rho.len(),
-        vec![],
-        1,
-        R,
-        2.5,
-        |i| side.contains(&i),
-    )
+    stop_at_shoulders(&grid(rho.len()), rho, 0..rho.len(), vec![], 1, R, 2.5, |i| side.contains(&i))
 }
 
 #[test]
@@ -331,32 +230,10 @@ fn a_flank_station_below_a_shoulder_wall_ends_the_pass_at_the_wall() {
     // #7340: a 4 mm fall no grid pair reads as steep; the low-side
     // station beside the wall touches it on the flank.
     let rho = solid(&[14.0, 14.0, 14.0, 13.7, 10.0, 10.0, 10.0]);
-    assert_eq!(
-        shoulders(&rho, &[4]),
-        (
-            0..4,
-            vec![Stop {
-                k: 1,
-                v: 3.0,
-                h: 0.0,
-                why: Why::Flank
-            }]
-        )
-    );
+    assert_eq!(shoulders(&rho, &[4]), (0..4, vec![Stop { k: 1, v: 3.0, h: 0.0, why: Why::Flank }]));
     // The same shoulder met rising: only the high side is kept.
     let rise: Vec<Option<f64>> = rho.iter().rev().copied().collect();
-    assert_eq!(
-        shoulders(&rise, &[2]),
-        (
-            3..7,
-            vec![Stop {
-                k: 1,
-                v: 3.0,
-                h: 0.0,
-                why: Why::Flank
-            }]
-        )
-    );
+    assert_eq!(shoulders(&rise, &[2]), (3..7, vec![Stop { k: 1, v: 3.0, h: 0.0, why: Why::Flank }]));
 }
 
 #[test]

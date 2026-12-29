@@ -53,9 +53,6 @@ mod tests {
         assert!(!state.ribbon_view.mode_open, "no list without its button");
         state.session_prefs.library.show_machine_type = true;
         assert_eq!(caption(&mut state), Some("Milling"));
-        assert!(
-            !camcraft_app::prefs::LibraryPrefs::default().show_machine_type,
-            "off by default"
-        );
+        assert!(!camcraft_app::prefs::LibraryPrefs::default().show_machine_type, "off by default");
     }
 }

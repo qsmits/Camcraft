@@ -26,12 +26,9 @@
 
 use super::cross_travel::{along, detour, plunge_axis, rapid, start_d, traverse_s};
 use super::cylinder::coord;
-use super::hole::{
-    BreakThroughFrom, CHIP_BREAK, CrossHole, CycleChoice, SPOT_DEPTH, auto_kind, peck_step,
-    through_tip_run,
-};
+use super::hole::{auto_kind, peck_step, through_tip_run, BreakThroughFrom, CrossHole, CycleChoice, CHIP_BREAK, SPOT_DEPTH};
 
-use crate::cl::{CycleKind, MoveKind, PathBuilder, Toolpath, lattice};
+use crate::cl::{lattice, CycleKind, MoveKind, PathBuilder, Toolpath};
 use crate::geometry::Point3;
 use crate::machining2d::GenError;
 use crate::tools::Tool;
@@ -139,9 +136,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
         || !p.stock_r.is_finite()
         || p.stock_r <= 0.0
     {
-        return Err(GenError::Invalid(
-            "cross-drill tool or heights not usable".into(),
-        ));
+        return Err(GenError::Invalid("cross-drill tool or heights not usable".into()));
     }
     if p.holes.is_empty() {
         return Err(GenError::Empty("no cross holes to drill".into()));
@@ -167,12 +162,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
             _ => {}
         }
     }
-    if !(p.peck.is_finite()
-        && p.feed.is_finite()
-        && p.plunge_feed.is_finite()
-        && p.dwell.is_finite()
-        && p.dwell >= 0.0)
-    {
+    if !(p.peck.is_finite() && p.feed.is_finite() && p.plunge_feed.is_finite() && p.dwell.is_finite() && p.dwell >= 0.0) {
         return Err(GenError::Invalid("cycle parameters not usable".into()));
     }
     if p.dwell > 0.0 {
@@ -182,26 +172,12 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
         )));
     }
     if !(p.through_clear.is_finite() && p.through_clear >= 0.0) {
-        return Err(GenError::Invalid(
-            "the through-hole break-through must be zero or positive".into(),
-        ));
+        return Err(GenError::Invalid("the through-hole break-through must be zero or positive".into()));
     }
     if p.stock_z_max.is_some_and(|z| !z.is_finite()) {
-        return Err(GenError::Invalid(
-            "cross-drill stock Z top not usable".into(),
-        ));
+        return Err(GenError::Invalid("cross-drill stock Z top not usable".into()));
     }
-    if matches!(
-        p.cycle,
-        CycleChoice::Tap
-            | CycleChoice::FloatingTap
-            | CycleChoice::ChipBreakTap
-            | CycleChoice::Bore
-            | CycleChoice::BackBore
-            | CycleChoice::Ream
-            | CycleChoice::FineBore { .. }
-            | CycleChoice::SpotTo { .. }
-    ) {
+    if matches!(p.cycle, CycleChoice::Tap | CycleChoice::FloatingTap | CycleChoice::ChipBreakTap | CycleChoice::Bore | CycleChoice::BackBore | CycleChoice::Ream | CycleChoice::FineBore { .. } | CycleChoice::SpotTo { .. }) {
         return Err(GenError::Invalid(
             "radial tapping, boring, reaming and spotting to a diameter are not this cycle's word (M5.2 v1)".into(),
         ));
@@ -212,11 +188,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
         .holes
         .iter()
         .map(|h| CrossHole {
-            origin: Point3::new(
-                lattice(h.origin.x),
-                lattice(h.origin.y),
-                lattice(h.origin.z),
-            ),
+            origin: Point3::new(lattice(h.origin.x), lattice(h.origin.y), lattice(h.origin.z)),
             dir: h.dir,
             radius: lattice(h.radius),
             entry_d: 0.0,
@@ -288,10 +260,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
         };
         if !bottom.is_finite() || bottom >= 0.0 {
             return Err(GenError::invalid_at(
-                format!(
-                    "cross hole at ({}, {}, {}) bottoms at {bottom}, above its entry",
-                    h.origin.x, h.origin.y, h.origin.z
-                ),
+                format!("cross hole at ({}, {}, {}) bottoms at {bottom}, above its entry", h.origin.x, h.origin.y, h.origin.z),
                 h.origin,
             ));
         }
@@ -307,15 +276,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
             CycleChoice::Deep => CycleKind::Deep,
             _ => unreachable!("rejected by the v1 cycle door above"),
         };
-        if matches!(
-            kind,
-            CycleKind::Tap
-                | CycleKind::FloatingTap
-                | CycleKind::Bore
-                | CycleKind::BackBore
-                | CycleKind::Ream
-                | CycleKind::FineBore
-        ) {
+        if matches!(kind, CycleKind::Tap | CycleKind::FloatingTap | CycleKind::Bore | CycleKind::BackBore | CycleKind::Ream | CycleKind::FineBore) {
             return Err(GenError::Invalid(format!(
                 "a {:?} cycle is not radial-capable (M5.2 v1)",
                 kind
@@ -333,8 +294,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
                 let step = peck_step(p.peck, kind, d);
                 // The pecks run from the R standoff: the budget reads the full travel.
                 let travel = p.r_d - bottom;
-                if !(step.is_finite() && step > 0.0 && travel.is_finite()) || travel / step > 4096.0
-                {
+                if !(step.is_finite() && step > 0.0 && travel.is_finite()) || travel / step > 4096.0 {
                     return Err(GenError::Invalid("peck plan unusable".into()));
                 }
                 let mut t = (p.r_d - step).max(bottom);
@@ -351,9 +311,7 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
                     rapid(&mut b, along(h, up));
                     let next = (t - step).max(bottom);
                     if next >= t {
-                        return Err(GenError::Invalid(
-                            "peck plan unusable: a peck makes no progress".into(),
-                        ));
+                        return Err(GenError::Invalid("peck plan unusable: a peck makes no progress".into()));
                     }
                     t = next;
                 }
@@ -375,9 +333,8 @@ fn cross_drill_inner(p: &CrossParams, check_entry_clear: bool) -> Result<Toolpat
     rapid(&mut b, along(&last, start_d(&last, end_s)));
     let t = b.finish();
     if !t.is_chained() || !t.all_finite() {
-        return Err(GenError::Invalid(
-            "cross-drill chain self-check failed".into(),
-        ));
+        return Err(GenError::Invalid("cross-drill chain self-check failed".into()));
     }
     Ok(t)
 }
+

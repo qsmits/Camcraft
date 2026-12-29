@@ -7,7 +7,7 @@
 use std::io::{BufRead, BufReader, Read};
 
 use super::stl::accepted;
-use super::{MAX_FACETS, MeshReadError};
+use super::{MeshReadError, MAX_FACETS};
 use crate::geometry::{Mesh, Point3, Triangle};
 
 /// ASCII streamed line by line. `endsolid` stops the PARSE but the read
@@ -38,8 +38,8 @@ pub(super) fn parse_ascii_stream<R: Read>(src: &mut BufReader<R>) -> Result<Mesh
 }
 
 pub(super) fn parse_ascii(data: &[u8]) -> Result<Mesh, MeshReadError> {
-    let text =
-        std::str::from_utf8(data).map_err(|_| MeshReadError::Stl("not valid UTF-8".into()))?;
+    let text = std::str::from_utf8(data)
+        .map_err(|_| MeshReadError::Stl("not valid UTF-8".into()))?;
     let mut fsm = AsciiFsm::default();
     for (ln, raw) in text.lines().enumerate() {
         if fsm.line(raw, ln + 1)? {
@@ -157,9 +157,7 @@ fn expect_next<'a>(
 ) -> Result<(), MeshReadError> {
     match tok.next() {
         Some(w) if w == want => Ok(()),
-        _ => Err(MeshReadError::Stl(format!(
-            "line {line}: expected '{want}'"
-        ))),
+        _ => Err(MeshReadError::Stl(format!("line {line}: expected '{want}'"))),
     }
 }
 
@@ -185,9 +183,7 @@ fn read_f64_triple<'a>(
     let t = read_float_triple::<f64>(tok, line, what)?;
     let p = Point3::new(t[0], t[1], t[2]);
     if !p.is_finite() {
-        return Err(MeshReadError::Stl(format!(
-            "line {line}: non-finite {what}"
-        )));
+        return Err(MeshReadError::Stl(format!("line {line}: non-finite {what}")));
     }
     Ok(p)
 }

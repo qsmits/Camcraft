@@ -17,10 +17,10 @@
 //! about a stale path.
 
 use crate::egui_app::heights_row::{named_z, note_z};
+use flecs_ecs::prelude::World;
 use camcraft_app::operation::{self, Height, HeightReference, OpParams, SrcRef};
 use camcraft_app::units;
 use camcraft_app::verify::Warning;
-use flecs_ecs::prelude::World;
 
 /// The Strategy combo's labels, in index order - one source for the
 /// labels, the combo, and any test checking what the pane offers (#1517:
@@ -93,10 +93,7 @@ pub(crate) fn height_echo(
     };
     match crate::height_memo::height(world, setup, src, tilt, *h) {
         Ok(z) => match frame.filter(|f| !f.is_upright()) {
-            Some(f) => format!(
-                "(= {} along tool axis)",
-                units::len(z - f.origin.z, units::of(world), 3)
-            ),
+            Some(f) => format!("(= {} along tool axis)", units::len(z - f.origin.z, units::of(world), 3)),
             None => format!("(= {})", named_z(world, setup, z)),
         },
         Err(reason) => format!("(unresolved: {reason})"),
@@ -163,12 +160,9 @@ pub(crate) fn retract_note(
     retract: &Height,
     clearance: &Height,
 ) -> Option<String> {
-    let read = resolve_all(world, setup, src, tilt, [retract, clearance])
-        .and_then(|[rz, cz]| Ok((rz > cz, note_z(world, setup, tilt, cz)?)));
+    let read = resolve_all(world, setup, src, tilt, [retract, clearance]).and_then(|[rz, cz]| Ok((rz > cz, note_z(world, setup, tilt, cz)?)));
     match read {
-        Ok((above, at)) => {
-            above.then(|| format!("above clearance - the hop travels at {at} (min of the two)"))
-        }
+        Ok((above, at)) => above.then(|| format!("above clearance - the hop travels at {at} (min of the two)")),
         Err(why) => Some(format!("retract vs clearance unresolved: {why}")),
     }
 }
@@ -183,17 +177,12 @@ pub(crate) fn corner_note(
     top: &Height,
     drop: f64,
 ) -> String {
-    let read = resolve_all(world, setup, src, tilt, [top])
-        .and_then(|[tz]| Ok((tz - drop, note_z(world, setup, tilt, tz - drop)?)));
+    let read = resolve_all(world, setup, src, tilt, [top]).and_then(|[tz]| Ok((tz - drop, note_z(world, setup, tilt, tz - drop)?)));
     match read {
         Ok((z, at)) if z.is_finite() => {
-            format!(
-                "the virtual cone tip stands at {at} - derived: (tip offset + width) x tan(angle) below the top plane"
-            )
+            format!("the virtual cone tip stands at {at} - derived: (tip offset + width) x tan(angle) below the top plane")
         }
-        Ok(_) => {
-            "the cone tip is unresolved: (tip offset + width) x tan(angle) is not finite".to_owned()
-        }
+        Ok(_) => "the cone tip is unresolved: (tip offset + width) x tan(angle) is not finite".to_owned(),
         Err(why) => format!("the cone tip is unresolved: {why}"),
     }
 }
@@ -250,10 +239,7 @@ pub(crate) fn quick_params(kind: usize) -> OpParams {
 /// vs part/island) group apart because they read differently and mean
 /// different fixes.
 pub fn fold_warnings(warnings: &[Warning]) -> Vec<String> {
-    fold_warnings_located(warnings)
-        .into_iter()
-        .map(|(line, _)| line)
-        .collect()
+    fold_warnings_located(warnings).into_iter().map(|(line, _)| line).collect()
 }
 
 pub use crate::warning_fold::fold_warnings_located;
@@ -271,14 +257,8 @@ mod height_row_tests {
     #[test]
     fn a_resolved_height_echoes_the_plane_it_lands_on() {
         let world = new_world();
-        assert_eq!(
-            height_echo(&world, None, None, None, &Height::fixed(-7.0)),
-            "(= Z -7.000 in G54)"
-        );
-        assert_eq!(
-            height_echo(&world, None, None, None, &Height::fixed(25.0)),
-            "(= Z +25.000 in G54)"
-        );
+        assert_eq!(height_echo(&world, None, None, None, &Height::fixed(-7.0)), "(= Z -7.000 in G54)");
+        assert_eq!(height_echo(&world, None, None, None, &Height::fixed(25.0)), "(= Z +25.000 in G54)");
     }
 
     #[test]
@@ -301,45 +281,21 @@ mod height_row_tests {
     fn a_missing_source_names_itself_and_where_to_fix_it() {
         let world = new_world();
         assert_eq!(
-            height_echo(
-                &world,
-                None,
-                None,
-                None,
-                &Height::of(HeightReference::TopOfStock, 25.0)
-            ),
+            height_echo(&world, None, None, None, &Height::of(HeightReference::TopOfStock, 25.0)),
             "(unresolved: no stock yet - set it up in Setup > Stock)"
         );
         assert_eq!(
-            height_echo(
-                &world,
-                None,
-                None,
-                None,
-                &Height::of(HeightReference::BottomOfModel, 0.0)
-            ),
+            height_echo(&world, None, None, None, &Height::of(HeightReference::BottomOfModel, 0.0)),
             "(unresolved: no model loaded)"
         );
         assert_eq!(
-            height_echo(
-                &world,
-                None,
-                None,
-                None,
-                &Height::of(HeightReference::WorkOffset, 0.0)
-            ),
+            height_echo(&world, None, None, None, &Height::of(HeightReference::WorkOffset, 0.0)),
             "(unresolved: the setup's WCS has no origin yet - place it in Setup)"
         );
         // From: Selection with an empty pick list names the fix (M11.3 A).
         let empty = SrcRef::Selection(Vec::new());
         assert_eq!(
-            height_echo(
-                &world,
-                None,
-                Some(&empty),
-                None,
-                &Height::of(HeightReference::TopOfSelection, 0.0)
-            ),
+            height_echo(&world, None, Some(&empty), None, &Height::of(HeightReference::TopOfSelection, 0.0)),
             format!("(unresolved: {})", operation::SELECTION_EMPTY)
         );
     }
@@ -347,12 +303,7 @@ mod height_row_tests {
     #[test]
     fn the_pane_note_appears_only_while_something_is_unresolved() {
         let world = new_world();
-        let ok = OpParams::Face {
-            floor_stock: 0.0,
-            holes: Default::default(),
-            tilt: None,
-            blend_turns: false,
-            blend_radius: None,
+        let ok = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
             cut_z: Height::fixed(19.5),
@@ -363,17 +314,8 @@ mod height_row_tests {
             climb: true,
             picks: Default::default(),
         };
-        assert_eq!(
-            unresolved_note(&world, None, None, &ok),
-            None,
-            "all fixed - no alarm"
-        );
-        let broken = OpParams::Face {
-            floor_stock: 0.0,
-            holes: Default::default(),
-            tilt: None,
-            blend_turns: false,
-            blend_radius: None,
+        assert_eq!(unresolved_note(&world, None, None, &ok), None, "all fixed - no alarm");
+        let broken = OpParams::Face { floor_stock: 0.0, holes: Default::default(), tilt: None, blend_turns: false, blend_radius: None,
             stepover: 3.0,
             clearance_z: Height::fixed(25.0),
             cut_z: Height::of(HeightReference::BottomOfStock, 0.0),
@@ -416,13 +358,7 @@ mod height_row_tests {
             );
         }
         // #7910: a Face ends where they start, and stages from the stock top.
-        let OpParams::Face {
-            cut_z,
-            top_z,
-            stepdown,
-            ..
-        } = quick_params(0)
-        else {
+        let OpParams::Face { cut_z, top_z, stepdown, .. } = quick_params(0) else {
             panic!("kind 0 is a Face");
         };
         assert_eq!(
@@ -430,15 +366,8 @@ mod height_row_tests {
             Height::of(HeightReference::TopOfModel, 0.0),
             "a fresh face ends on the part top - a Bottom default would cut through everything",
         );
-        assert!(
-            top_z.is_none(),
-            "no Top Z: the first level stands one stepdown under the stock top"
-        );
-        assert_eq!(
-            stepdown,
-            Some(0.5),
-            "a thick layer never comes off in one pass"
-        );
+        assert!(top_z.is_none(), "no Top Z: the first level stands one stepdown under the stock top");
+        assert_eq!(stepdown, Some(0.5), "a thick layer never comes off in one pass");
     }
 
     #[test]
@@ -449,47 +378,23 @@ mod height_row_tests {
         // hole's own, recorded by recognition, not a work-offset plane.
         // Creation with no holes is legal (the generator refuses to run one,
         // by name), and the cycle rides Auto.
-        let OpParams::Drill {
-            top_z,
-            bottom_z,
-            clearance_z,
-            cycle,
-            holes,
-            peck,
-            dwell,
-            retract_z,
-            ..
-        } = quick_params(camcraft_app::operation::OpType::Drill.ordinal())
+        let OpParams::Drill { top_z, bottom_z, clearance_z, cycle, holes, peck, dwell, retract_z, .. } =
+            quick_params(camcraft_app::operation::OpType::Drill.ordinal())
         else {
             panic!("the Drill row is a Drill");
         };
-        assert_eq!(
-            top_z,
-            Height::of(
-                HeightReference::TopOfModel,
-                camcraft_app::drilling::DEFAULT_R_CLEARANCE
-            )
-        );
+        assert_eq!(top_z, Height::of(HeightReference::TopOfModel, camcraft_app::drilling::DEFAULT_R_CLEARANCE));
         assert!(bottom_z.is_none(), "hole floors ride the holes, not G54");
         assert_eq!(clearance_z.reference, HeightReference::TopOfStock);
-        assert!(
-            retract_z.is_none(),
-            "None hops to clearance, like the pocket family"
-        );
+        assert!(retract_z.is_none(), "None hops to clearance, like the pocket family");
         assert_eq!(cycle, camcraft_app::drilling::CycleChoice::Auto);
         assert!(holes.is_empty());
-        assert_eq!(
-            (peck, dwell),
-            (0.0, 0.0),
-            "0 peck lets the Auto law size it; no dwell"
-        );
+        assert_eq!((peck, dwell), (0.0, 0.0), "0 peck lets the Auto law size it; no dwell");
     }
 
     /// A fixed-height contour with the numbers the retype law carries.
     fn cont_seed() -> OpParams {
-        OpParams::Contour {
-            floor_stock: 0.0,
-            tilt: None,
+        OpParams::Contour { floor_stock: 0.0, tilt: None,
             side: Side::Auto,
             stock_to_leave: 0.0,
             clearance_z: Height::fixed(20.0),
@@ -507,8 +412,7 @@ mod height_row_tests {
             tab_height: 1.0,
             entry: camcraft_app::machining3d::Entry3D::Plunge,
             helix_radius: 1.0,
-            blend_turns: false,
-            blend_radius: None,
+            blend_turns: false, blend_radius: None,
             links: camcraft_app::links::Links::PLANAR,
             chain_overrides: Vec::new(),
             finish: None,
@@ -524,47 +428,24 @@ mod height_row_tests {
         // arrive through a command, never through a type change; and a
         // drill's climb-less nature retypes to the milling default.
         let drill = camcraft_app::operation::OpType::Drill.ordinal();
-        let OpParams::Drill {
-            top_z,
-            feed,
-            plunge_feed,
-            holes,
-            cycle,
-            retract_z,
-            ..
-        } = retype(&cont_seed(), drill)
+        let OpParams::Drill { top_z, feed, plunge_feed, holes, cycle, retract_z, .. } =
+            retype(&cont_seed(), drill)
         else {
             panic!("the Drill row is a Drill");
         };
-        assert_eq!(
-            top_z,
-            Height::fixed(-1.0),
-            "the contour's top becomes the R plane"
-        );
+        assert_eq!(top_z, Height::fixed(-1.0), "the contour's top becomes the R plane");
         assert_eq!((feed, plunge_feed), (700.0, 90.0));
         assert!(holes.is_empty(), "a type change never invents a hole list");
         assert_eq!(cycle, camcraft_app::drilling::CycleChoice::Auto);
-        assert!(
-            retract_z.is_none(),
-            "like the pocket family, a fresh hop plane is None"
-        );
-        let OpParams::Pocket {
-            top_z,
-            feed,
-            climb,
-            stepdown,
-            ..
-        } = retype(&retype(&cont_seed(), drill), 2)
+        assert!(retract_z.is_none(), "like the pocket family, a fresh hop plane is None");
+        let OpParams::Pocket { top_z, feed, climb, stepdown, .. } =
+            retype(&retype(&cont_seed(), drill), 2)
         else {
             panic!("kind 2 is a Pocket");
         };
         assert_eq!(feed, 700.0);
         assert!(climb, "a drill has no climb - the milling default wins");
-        assert_eq!(
-            top_z,
-            Height::fixed(-1.0),
-            "and its R plane rides on as the pocket top"
-        );
+        assert_eq!(top_z, Height::fixed(-1.0), "and its R plane rides on as the pocket top");
         assert_eq!(stepdown, 5.0, "a drill has no stepdown - the fresh default");
     }
 }
@@ -581,12 +462,7 @@ mod warning_fold_tests {
 
     fn shank_run(from: usize, to: usize, part: bool) -> Vec<Warning> {
         (from..=to)
-            .map(|at| Warning::ShankHit {
-                at,
-                part,
-                point: None,
-                short_mm: 0.0,
-            })
+            .map(|at| Warning::ShankHit { at, part, point: None, short_mm: 0.0 })
             .collect()
     }
 
@@ -604,24 +480,12 @@ mod warning_fold_tests {
         // M13.1: the pane says "not judged" in words, apart from the
         // measured envelope line, and never as a 0.0000 mm rest.
         let w = [
-            Warning::Envelope {
-                at: 4,
-                gouge_mm: 0.0,
-                rest_mm: 0.0,
-                over: None,
-            },
-            Warning::RestUnjudged {
-                at: 2,
-                cells: 1_300_000,
-                claims: 0,
-            },
+            Warning::Envelope { at: 4, gouge_mm: 0.0, rest_mm: 0.0, over: None },
+            Warning::RestUnjudged { at: 2, cells: 1_300_000, claims: 0 },
         ];
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 2, "{folded:?}");
-        assert!(
-            folded[1].contains("NOT JUDGED") && !folded[1].contains("0.0000"),
-            "{folded:?}"
-        );
+        assert!(folded[1].contains("NOT JUDGED") && !folded[1].contains("0.0000"), "{folded:?}");
     }
 
     #[test]
@@ -641,15 +505,8 @@ mod warning_fold_tests {
         // the unjudged note locates nothing.
         let mut w = shank_run(84, 90, false);
         w.push(Warning::Crossing { moves: [12, 40] });
-        w.push(Warning::RestUnjudged {
-            at: 0,
-            cells: 1,
-            claims: 1,
-        });
-        let at: Vec<Option<usize>> = super::fold_warnings_located(&w)
-            .into_iter()
-            .map(|(_, a)| a)
-            .collect();
+        w.push(Warning::RestUnjudged { at: 0, cells: 1, claims: 1 });
+        let at: Vec<Option<usize>> = super::fold_warnings_located(&w).into_iter().map(|(_, a)| a).collect();
         assert_eq!(at, [Some(84), Some(12), None]);
     }
 
@@ -669,37 +526,14 @@ mod warning_fold_tests {
     #[test]
     fn a_drill_undersize_never_hides_an_avoid_hit() {
         use camcraft_app::verify::FixturePart;
-        let parts = [
-            FixturePart::Shank,
-            FixturePart::Holder,
-            FixturePart::Spindle,
-            FixturePart::Rapid,
-            FixturePart::Flute,
-        ];
-        let mut w = vec![Warning::DrillUndersize {
-            at: 3,
-            hole_mm: 6.0,
-            drill_mm: 5.0,
-        }];
-        w.extend(
-            parts
-                .iter()
-                .enumerate()
-                .map(|(i, &part)| Warning::AvoidHit {
-                    at: 10 + i,
-                    item: 1,
-                    part,
-                    short_mm: 0.5,
-                }),
-        );
+        let parts = [FixturePart::Shank, FixturePart::Holder, FixturePart::Spindle, FixturePart::Rapid, FixturePart::Flute];
+        let mut w = vec![Warning::DrillUndersize { at: 3, hole_mm: 6.0, drill_mm: 5.0 }];
+        w.extend(parts.iter().enumerate().map(|(i, &part)| Warning::AvoidHit { at: 10 + i, item: 1, part, short_mm: 0.5 }));
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 1 + parts.len(), "{folded:?}");
         assert!(folded[0].contains("move 3"), "{folded:?}");
         for (i, line) in folded[1..].iter().enumerate() {
-            assert!(
-                line.contains(&format!("move {}", 10 + i)) && !line.contains("repeated"),
-                "{folded:?}"
-            );
+            assert!(line.contains(&format!("move {}", 10 + i)) && !line.contains("repeated"), "{folded:?}");
         }
     }
 
@@ -709,61 +543,22 @@ mod warning_fold_tests {
     #[test]
     fn undercut_lift_and_strategy_fallback_keep_separate_display_groups() {
         use camcraft_app::verify::FixturePart;
-        let parts = [
-            FixturePart::Shank,
-            FixturePart::Holder,
-            FixturePart::Spindle,
-            FixturePart::Rapid,
-            FixturePart::Flute,
-        ];
+        let parts = [FixturePart::Shank, FixturePart::Holder, FixturePart::Spindle, FixturePart::Rapid, FixturePart::Flute];
         let mut w = vec![
             Warning::UndercutLift { at: 2 },
-            Warning::DrillUndersize {
-                at: 3,
-                hole_mm: 6.0,
-                drill_mm: 5.0,
-            },
-            Warning::StrategyFallback {
-                at: 4,
-                areas: 1,
-                cause: camcraft_app::verify::FallbackCause::PassStart,
-            },
+            Warning::DrillUndersize { at: 3, hole_mm: 6.0, drill_mm: 5.0 },
+            Warning::StrategyFallback { at: 4, areas: 1, cause: camcraft_app::verify::FallbackCause::PassStart },
         ];
-        w.extend(
-            parts
-                .iter()
-                .enumerate()
-                .map(|(i, &part)| Warning::AvoidHit {
-                    at: 10 + i,
-                    item: 1,
-                    part,
-                    short_mm: 0.5,
-                }),
-        );
-        assert!(
-            w[0].blocks_post(),
-            "an undercut lift must still block posting"
-        );
+        w.extend(parts.iter().enumerate().map(|(i, &part)| Warning::AvoidHit { at: 10 + i, item: 1, part, short_mm: 0.5 }));
+        assert!(w[0].blocks_post(), "an undercut lift must still block posting");
         assert!(!w[2].blocks_post(), "a fallback must remain advisory");
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 3 + parts.len(), "{folded:?}");
-        assert!(
-            folded[0].contains("move 2") && !folded[0].contains("repeated"),
-            "{folded:?}"
-        );
-        assert!(
-            folded[1].contains("move 3") && !folded[1].contains("repeated"),
-            "{folded:?}"
-        );
-        assert!(
-            folded[2].contains("move 4") && !folded[2].contains("repeated"),
-            "{folded:?}"
-        );
+        assert!(folded[0].contains("move 2") && !folded[0].contains("repeated"), "{folded:?}");
+        assert!(folded[1].contains("move 3") && !folded[1].contains("repeated"), "{folded:?}");
+        assert!(folded[2].contains("move 4") && !folded[2].contains("repeated"), "{folded:?}");
         for (i, line) in folded[3..].iter().enumerate() {
-            assert!(
-                line.contains(&format!("move {}", 10 + i)) && !line.contains("repeated"),
-                "{folded:?}"
-            );
+            assert!(line.contains(&format!("move {}", 10 + i)) && !line.contains("repeated"), "{folded:?}");
         }
     }
 
@@ -773,63 +568,24 @@ mod warning_fold_tests {
     #[test]
     fn an_undercut_lift_never_hides_an_avoid_hit() {
         use camcraft_app::verify::FixturePart;
-        let parts = [
-            FixturePart::Shank,
-            FixturePart::Holder,
-            FixturePart::Spindle,
-            FixturePart::Rapid,
-            FixturePart::Flute,
-        ];
-        let mut w = vec![
-            Warning::UndercutLift { at: 3 },
-            Warning::DrillUndersize {
-                at: 4,
-                hole_mm: 6.0,
-                drill_mm: 5.0,
-            },
-        ];
-        w.extend(
-            parts
-                .iter()
-                .enumerate()
-                .map(|(i, &part)| Warning::AvoidHit {
-                    at: 10 + i,
-                    item: 1,
-                    part,
-                    short_mm: 0.5,
-                }),
-        );
+        let parts = [FixturePart::Shank, FixturePart::Holder, FixturePart::Spindle, FixturePart::Rapid, FixturePart::Flute];
+        let mut w = vec![Warning::UndercutLift { at: 3 }, Warning::DrillUndersize { at: 4, hole_mm: 6.0, drill_mm: 5.0 }];
+        w.extend(parts.iter().enumerate().map(|(i, &part)| Warning::AvoidHit { at: 10 + i, item: 1, part, short_mm: 0.5 }));
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 2 + parts.len(), "{folded:?}");
-        assert!(
-            folded[0].contains("move 3") && folded[1].contains("move 4"),
-            "{folded:?}"
-        );
+        assert!(folded[0].contains("move 3") && folded[1].contains("move 4"), "{folded:?}");
         for (i, line) in folded[2..].iter().enumerate() {
-            assert!(
-                line.contains(&format!("move {}", 10 + i)) && !line.contains("repeated"),
-                "{folded:?}"
-            );
+            assert!(line.contains(&format!("move {}", 10 + i)) && !line.contains("repeated"), "{folded:?}");
         }
     }
 
     #[test]
     fn flavors_group_apart_and_order_is_first_appearance() {
         let mut w = shank_run(10, 12, false);
-        w.push(Warning::ShankHit {
-            at: 500,
-            part: true,
-            point: None,
-            short_mm: 0.0,
-        });
+        w.push(Warning::ShankHit { at: 500, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInStock { at: 3 });
         w.push(Warning::RapidInPart { at: 4 });
-        w.push(Warning::ShankHit {
-            at: 540,
-            part: true,
-            point: None,
-            short_mm: 0.0,
-        });
+        w.push(Warning::ShankHit { at: 540, part: true, point: None, short_mm: 0.0 });
         w.push(Warning::RapidInPart { at: 6 });
         let folded = fold_warnings(&w);
         assert_eq!(folded.len(), 4);
@@ -848,19 +604,10 @@ mod warning_fold_tests {
             folded[2],
             "warning: rapid move 3 travels through stock (below the clearance plane, or at it below the stock top)"
         );
-        assert_eq!(
-            folded[3],
-            "warning: tool meets the part on rapid move 4 - repeated on 1 more move (to 6)"
-        );
-        let at: Vec<_> = super::fold_warnings_located(&w)
-            .into_iter()
-            .map(|(_, at)| at)
-            .collect();
+        assert_eq!(folded[3], "warning: tool meets the part on rapid move 4 - repeated on 1 more move (to 6)");
+        let at: Vec<_> = super::fold_warnings_located(&w).into_iter().map(|(_, at)| at).collect();
         assert_eq!(at, [Some(10), Some(500), Some(3), Some(4)]);
-        assert!(
-            w[5].blocks_post(),
-            "a part rapid remains a blocking warning"
-        );
+        assert!(w[5].blocks_post(), "a part rapid remains a blocking warning");
     }
 
     /// #5681: a face mill's plunge into stock (law d4) folds into its own
@@ -876,12 +623,7 @@ mod warning_fold_tests {
         let located = super::fold_warnings_located(&w);
         assert_eq!(located.len(), 2, "{located:?}");
         assert_eq!(located[0].1, Some(5));
-        assert!(
-            located[0].0.contains("not centre-cutting")
-                && located[0].0.contains("repeated on 1 more move (to 8)"),
-            "{:?}",
-            located[0]
-        );
+        assert!(located[0].0.contains("not centre-cutting") && located[0].0.contains("repeated on 1 more move (to 8)"), "{:?}", located[0]);
         assert_eq!(located[1].1, Some(6));
     }
 
@@ -889,20 +631,12 @@ mod warning_fold_tests {
     fn engagement_exceeded_surfaces_as_advisory_status_line_and_keeps_own_group() {
         let w = [
             Warning::PlungeIntoStock { at: 2 },
-            Warning::EngagementExceeded {
-                at: 9,
-                measured_deg: 102.5,
-                limit_deg: 90.0,
-            },
+            Warning::EngagementExceeded { at: 9, measured_deg: 102.5, limit_deg: 90.0 },
         ];
         assert!(!w[1].blocks_post());
         let located = super::fold_warnings_located(&w);
         assert_eq!(located.len(), 2, "{located:?}");
         assert_eq!(located[1].1, Some(9));
-        assert!(
-            located[1].0.contains("102.5 deg") && located[1].0.contains("90.0 deg"),
-            "{:?}",
-            located[1]
-        );
+        assert!(located[1].0.contains("102.5 deg") && located[1].0.contains("90.0 deg"), "{:?}", located[1]);
     }
 }

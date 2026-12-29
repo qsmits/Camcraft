@@ -14,8 +14,8 @@ use camcraft_app::model;
 use camcraft_app::operation::FeatureSel;
 use camcraft_app::pick::feature_arc::{circumcircle, fit_arc};
 use camcraft_app::pick::{
-    FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, PointKind, Projection,
-    feature_graph, pick_bodies, pick_feature,
+    FeaturePick, PickBody, PickKinds, PickQuery, PickRay, PickTarget, PointKind, Projection, feature_graph,
+    pick_bodies, pick_feature,
 };
 use camcraft_app::schema::Location;
 use camcraft_app::world::new_world;
@@ -25,9 +25,7 @@ fn body(name: &str, tris: Vec<Triangle>) -> PickBody {
 }
 
 fn block() -> Vec<Triangle> {
-    cube(Point3::ZERO, Point3::new(20.0, 20.0, 10.0))
-        .facets
-        .to_vec()
+    cube(Point3::ZERO, Point3::new(20.0, 20.0, 10.0)).facets.to_vec()
 }
 
 fn mesh_tris(m: Mesh) -> Vec<Triangle> {
@@ -35,27 +33,12 @@ fn mesh_tris(m: Mesh) -> Vec<Triangle> {
 }
 
 fn query(origin: [f64; 3], dir: [f64; 3], projection: Projection, kinds: PickKinds) -> PickQuery {
-    PickQuery {
-        ray: PickRay {
-            origin,
-            dir,
-            projection,
-        },
-        radius: 1.0,
-        radius_per_depth: 0.0,
-        kinds,
-        through: false,
-    }
+    PickQuery { ray: PickRay { origin, dir, projection }, radius: 1.0, radius_per_depth: 0.0, kinds, through: false }
 }
 
 /// A ray from `eye` aimed at `at`.
 fn aim(eye: [f64; 3], at: [f64; 3], projection: Projection, kinds: PickKinds) -> PickQuery {
-    query(
-        eye,
-        [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]],
-        projection,
-        kinds,
-    )
+    query(eye, [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]], projection, kinds)
 }
 
 fn near(a: [f64; 3], b: [f64; 3], tol: f64) -> bool {
@@ -63,9 +46,7 @@ fn near(a: [f64; 3], b: [f64; 3], tol: f64) -> bool {
 }
 
 fn edge_ends(b: &PickBody, pick: &FeaturePick) -> ([f64; 3], [f64; 3]) {
-    let PickTarget::Edge { edge } = pick.target else {
-        panic!("not an edge: {pick:?}")
-    };
+    let PickTarget::Edge { edge } = pick.target else { panic!("not an edge: {pick:?}") };
     b.graph.edge_ends(edge).expect("edge resolves")
 }
 
@@ -73,43 +54,22 @@ fn edge_ends(b: &PickBody, pick: &FeaturePick) -> ([f64; 3], [f64; 3]) {
 fn flat_face_triangulation_edges_are_not_pickable() {
     let b = body("block", block());
     // A box: 12 real edges and 8 corners, whatever its triangulation.
-    assert_eq!(
-        b.graph.edges.len(),
-        12,
-        "only the box's own edges are feature edges"
-    );
+    assert_eq!(b.graph.edges.len(), 12, "only the box's own edges are feature edges");
     assert_eq!(b.graph.points.len(), 8);
     assert!(b.graph.points.iter().all(|p| p.kind == PointKind::Corner));
     // Straight down onto the top face's diagonal (0,0)-(20,20).
     for proj in [Projection::Ortho, Projection::Perspective] {
         let mut q = query([10.0, 10.0, 50.0], [0.0, 0.0, -1.0], proj, PickKinds::EDGES);
         q.radius = 2.0;
-        assert_eq!(
-            pick_bodies(std::slice::from_ref(&b), &q),
-            None,
-            "the diagonal is no edge ({proj:?})"
-        );
+        assert_eq!(pick_bodies(std::slice::from_ref(&b), &q), None, "the diagonal is no edge ({proj:?})");
         q.through = true;
-        assert_eq!(
-            pick_bodies(std::slice::from_ref(&b), &q),
-            None,
-            "not even picking through"
-        );
+        assert_eq!(pick_bodies(std::slice::from_ref(&b), &q), None, "not even picking through");
         q.through = false;
         q.kinds = PickKinds::ALL;
         let pick = pick_bodies(std::slice::from_ref(&b), &q).expect("the face");
-        let PickTarget::Face { face, sel, .. } = pick.target else {
-            panic!("not a face: {pick:?}")
-        };
-        assert_eq!(
-            b.graph.faces[face as usize].facets.len(),
-            2,
-            "the whole top face, both triangles"
-        );
-        assert!(
-            matches!(sel, Some(FeatureSel::Face(_))),
-            "a flat face keys as a Face"
-        );
+        let PickTarget::Face { face, sel, .. } = pick.target else { panic!("not a face: {pick:?}") };
+        assert_eq!(b.graph.faces[face as usize].facets.len(), 2, "the whole top face, both triangles");
+        assert!(matches!(sel, Some(FeatureSel::Face(_))), "a flat face keys as a Face");
         assert!(near(pick.at, [10.0, 10.0, 10.0], 1e-9));
     }
 }
@@ -119,20 +79,12 @@ fn cylinder_facet_edges_are_not_pickable_but_its_rim_is() {
     let b = body("rod", mesh_tris(cylinder(20.0, 10.0, 48)));
     let raw = b.graph.features.edges.len();
     assert_eq!(b.graph.edges.len(), 96, "two 48-segment rims, nothing else");
-    assert!(
-        raw > 96,
-        "the topology also carries the strip seams ({raw}); the graph filters them"
-    );
+    assert!(raw > 96, "the topology also carries the strip seams ({raw}); the graph filters them");
     assert!(b.graph.points.is_empty(), "a round rim has no corners");
     // Its two circles, with centres.
     assert_eq!(b.graph.arcs.len(), 2);
     for z in [0.0, 10.0] {
-        let a = b
-            .graph
-            .arcs
-            .iter()
-            .find(|a| (a.centre[2] - z).abs() < 1e-6)
-            .expect("rim circle");
+        let a = b.graph.arcs.iter().find(|a| (a.centre[2] - z).abs() < 1e-6).expect("rim circle");
         assert!(a.closed && (a.radius - 10.0).abs() < 1e-6, "{a:?}");
         assert!(near(a.centre, [0.0, 0.0, z], 1e-6), "{a:?}");
         assert_eq!(a.edges.len(), 48);
@@ -141,51 +93,25 @@ fn cylinder_facet_edges_are_not_pickable_but_its_rim_is() {
     // Straight at the wall's facet seam (x = 10, y = 0): no edge there.
     for proj in [Projection::Ortho, Projection::Perspective] {
         let q = query([100.0, 0.0, 5.0], [-1.0, 0.0, 0.0], proj, PickKinds::EDGES);
-        assert_eq!(
-            pick_bodies(one, &q),
-            None,
-            "a facet seam is no edge ({proj:?})"
-        );
+        assert_eq!(pick_bodies(one, &q), None, "a facet seam is no edge ({proj:?})");
         let q = query([100.0, 0.0, 5.0], [-1.0, 0.0, 0.0], proj, PickKinds::ALL);
         let pick = pick_bodies(one, &q).expect("the wall");
-        let PickTarget::Face { face, sel, .. } = pick.target else {
-            panic!("not a face: {pick:?}")
-        };
-        assert_eq!(
-            b.graph.faces[face as usize].facets.len(),
-            96,
-            "the whole wall"
-        );
-        assert!(
-            matches!(sel, Some(FeatureSel::Patch(_))),
-            "a smooth wall keys as a Patch"
-        );
+        let PickTarget::Face { face, sel, .. } = pick.target else { panic!("not a face: {pick:?}") };
+        assert_eq!(b.graph.faces[face as usize].facets.len(), 96, "the whole wall");
+        assert!(matches!(sel, Some(FeatureSel::Patch(_))), "a smooth wall keys as a Patch");
     }
     // At the top rim from above and outside: the rim edge.
     for proj in [Projection::Ortho, Projection::Perspective] {
         let q = aim([60.0, 3.0, 40.0], [10.0, 0.0, 10.0], proj, PickKinds::ALL);
         let pick = pick_bodies(one, &q).expect("the rim");
         let (p, r) = edge_ends(&b, &pick);
-        assert!(
-            (p[2] - 10.0).abs() < 1e-9 && (r[2] - 10.0).abs() < 1e-9,
-            "top rim edge, got {p:?} {r:?}"
-        );
+        assert!((p[2] - 10.0).abs() < 1e-9 && (r[2] - 10.0).abs() < 1e-9, "top rim edge, got {p:?} {r:?}");
     }
     // The cap's fan centre is an interior vertex - but the rim's centre
     // is there when centres are asked for.
-    let q = query(
-        [0.3, 0.0, 50.0],
-        [0.0, 0.0, -1.0],
-        Projection::Ortho,
-        PickKinds::POINTS,
-    );
+    let q = query([0.3, 0.0, 50.0], [0.0, 0.0, -1.0], Projection::Ortho, PickKinds::POINTS);
     assert_eq!(pick_bodies(one, &q), None, "an interior vertex is no point");
-    let q = query(
-        [0.3, 0.0, 50.0],
-        [0.0, 0.0, -1.0],
-        Projection::Ortho,
-        PickKinds::CENTRES,
-    );
+    let q = query([0.3, 0.0, 50.0], [0.0, 0.0, -1.0], Projection::Ortho, PickKinds::CENTRES);
     let pick = pick_bodies(one, &q).expect("the rim centre");
     assert!(matches!(pick.target, PickTarget::Centre { .. }));
     assert!(near(pick.at, [0.0, 0.0, 10.0], 1e-6), "{pick:?}");
@@ -194,19 +120,12 @@ fn cylinder_facet_edges_are_not_pickable_but_its_rim_is() {
 /// The block with its top face fanned from (10, 10, 10): an interior
 /// vertex inside a flat face.
 fn fanned_block() -> Vec<Triangle> {
-    let mut tris: Vec<Triangle> = block()
-        .into_iter()
-        .filter(|t| !(t.a.z == 10.0 && t.b.z == 10.0 && t.c.z == 10.0))
-        .collect();
+    let mut tris: Vec<Triangle> = block().into_iter().filter(|t| !(t.a.z == 10.0 && t.b.z == 10.0 && t.c.z == 10.0)).collect();
     let c = Point3::new(10.0, 10.0, 10.0);
     let ring = [[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0]];
     for k in 0..4 {
         let (p, q) = (ring[k], ring[(k + 1) % 4]);
-        tris.push(Triangle::new(
-            c,
-            Point3::new(p[0], p[1], 10.0),
-            Point3::new(q[0], q[1], 10.0),
-        ));
+        tris.push(Triangle::new(c, Point3::new(p[0], p[1], 10.0), Point3::new(q[0], q[1], 10.0)));
     }
     tris
 }
@@ -217,43 +136,20 @@ fn a_box_corner_is_a_point_but_a_vertex_inside_a_face_is_not() {
     for proj in [Projection::Ortho, Projection::Perspective] {
         let q = aim([60.0, -40.0, 40.0], [20.2, 0.1, 9.9], proj, PickKinds::ALL);
         let pick = pick_bodies(std::slice::from_ref(&b), &q).expect("the corner");
-        let PickTarget::Point(p) = pick.target else {
-            panic!("not a point: {pick:?}")
-        };
+        let PickTarget::Point(p) = pick.target else { panic!("not a point: {pick:?}") };
         assert_eq!(p.kind, PointKind::Corner);
         assert!(near(pick.at, [20.0, 0.0, 10.0], 1e-9), "{pick:?}");
     }
     let f = body("fanned", fanned_block());
     assert_eq!(f.graph.edges.len(), 12, "the fan's spokes are no edges");
-    assert!(
-        !f.graph
-            .points
-            .iter()
-            .any(|p| near(p.at, [10.0, 10.0, 10.0], 1e-9)),
-        "the fan centre is no point"
-    );
+    assert!(!f.graph.points.iter().any(|p| near(p.at, [10.0, 10.0, 10.0], 1e-9)), "the fan centre is no point");
     for proj in [Projection::Ortho, Projection::Perspective] {
-        let q = query(
-            [10.0, 10.0, 50.0],
-            [0.0, 0.0, -1.0],
-            proj,
-            PickKinds::POINTS,
-        );
-        assert_eq!(
-            pick_bodies(std::slice::from_ref(&f), &q),
-            None,
-            "the fan centre is not pickable"
-        );
+        let q = query([10.0, 10.0, 50.0], [0.0, 0.0, -1.0], proj, PickKinds::POINTS);
+        assert_eq!(pick_bodies(std::slice::from_ref(&f), &q), None, "the fan centre is not pickable");
         let q = query([10.0, 10.0, 50.0], [0.0, 0.0, -1.0], proj, PickKinds::ALL);
         let pick = pick_bodies(std::slice::from_ref(&f), &q).expect("the face");
-        let PickTarget::Face { face, .. } = pick.target else {
-            panic!("not a face: {pick:?}")
-        };
-        assert_eq!(
-            f.graph.faces[face as usize].facets.len(),
-            4,
-            "all four fan triangles are one face"
-        );
+        let PickTarget::Face { face, .. } = pick.target else { panic!("not a face: {pick:?}") };
+        assert_eq!(f.graph.faces[face as usize].facets.len(), 4, "all four fan triangles are one face");
     }
 }
 
@@ -277,12 +173,7 @@ fn a_far_side_edge_is_not_picked_through_the_near_face() {
     let b = body("block", block());
     let one = std::slice::from_ref(&b);
     for q in far_edge_queries() {
-        assert_eq!(
-            pick_bodies(one, &q),
-            None,
-            "hidden edge picked ({:?})",
-            q.ray.projection
-        );
+        assert_eq!(pick_bodies(one, &q), None, "hidden edge picked ({:?})", q.ray.projection);
         let mut all = q;
         all.kinds = PickKinds::ALL;
         let pick = pick_bodies(one, &all).expect("the front face");
@@ -298,10 +189,7 @@ fn pick_through_does_pick_the_far_side_edge() {
         q.through = true;
         let pick = pick_bodies(std::slice::from_ref(&b), &q).expect("the far edge, through");
         let (p, r) = edge_ends(&b, &pick);
-        assert!(
-            p[1] == 20.0 && r[1] == 20.0 && p[2] == 0.0 && r[2] == 0.0,
-            "back-bottom edge, got {p:?} {r:?}"
-        );
+        assert!(p[1] == 20.0 && r[1] == 20.0 && p[2] == 0.0 && r[2] == 0.0, "back-bottom edge, got {p:?} {r:?}");
         assert!(near(pick.at, [10.0, 20.0, 0.0], 1e-6), "{pick:?}");
     }
 }
@@ -316,44 +204,23 @@ fn see_through_takes_the_edge_nearest_the_cursor_then_nearest_the_eye() {
     let one = std::slice::from_ref(&b);
     let ys = |pick: &FeaturePick| {
         let (p, r) = edge_ends(&b, pick);
-        assert!(
-            p[2] == 10.0 && r[2] == 10.0,
-            "a top edge along X, got {p:?} {r:?}"
-        );
+        assert!(p[2] == 10.0 && r[2] == 10.0, "a top edge along X, got {p:?} {r:?}");
         (p[1], r[1])
     };
     // A level ray along +Y, 1 mm below the top: the front and the back top
     // edges are at the same distance from it. The front edge is nearer.
-    let mut level = query(
-        [10.0, -100.0, 9.0],
-        [0.0, 1.0, 0.0],
-        Projection::Ortho,
-        PickKinds::EDGES,
-    );
+    let mut level = query([10.0, -100.0, 9.0], [0.0, 1.0, 0.0], Projection::Ortho, PickKinds::EDGES);
     level.radius = 2.0;
     level.through = true;
     let pick = pick_bodies(one, &level).expect("an edge");
-    assert_eq!(
-        ys(&pick),
-        (0.0, 0.0),
-        "the same distance: the edge nearest to the eye"
-    );
+    assert_eq!(ys(&pick), (0.0, 0.0), "the same distance: the edge nearest to the eye");
     // The same ray climbing: 1 mm from the front top edge, about 0.2 mm
     // from the back one. The back edge wins, behind the front face.
-    let mut climb = query(
-        [10.0, -100.0, 5.0],
-        [0.0, 1.0, 0.04],
-        Projection::Ortho,
-        PickKinds::EDGES,
-    );
+    let mut climb = query([10.0, -100.0, 5.0], [0.0, 1.0, 0.04], Projection::Ortho, PickKinds::EDGES);
     climb.radius = 2.0;
     climb.through = true;
     let pick = pick_bodies(one, &climb).expect("an edge");
-    assert_eq!(
-        ys(&pick),
-        (20.0, 20.0),
-        "nearer to the cursor wins over nearer to the eye"
-    );
+    assert_eq!(ys(&pick), (20.0, 20.0), "nearer to the cursor wins over nearer to the eye");
     // With `through` off the back edge is hidden, and the front edge is taken.
     climb.through = false;
     let pick = pick_bodies(one, &climb).expect("the visible edge");
@@ -363,81 +230,34 @@ fn see_through_takes_the_edge_nearest_the_cursor_then_nearest_the_eye() {
 #[test]
 fn the_world_pick_honours_placements() {
     let world = new_world();
-    ImportModel::from_mesh("block", cube(Point3::ZERO, Point3::new(20.0, 20.0, 10.0)))
-        .apply(&world);
+    ImportModel::from_mesh("block", cube(Point3::ZERO, Point3::new(20.0, 20.0, 10.0))).apply(&world);
     let e = model::find_by_name(&world, "block").expect("entity");
-    model::set_transform(
-        &world,
-        &e,
-        Location {
-            pos: Point3::new(100.0, 0.0, 0.0),
-            rot: IDENTITY_Q,
-        },
-    );
-    let q = aim(
-        [160.0, -40.0, 40.0],
-        [120.0, 0.0, 10.0],
-        Projection::Perspective,
-        PickKinds::ALL,
-    );
+    model::set_transform(&world, &e, Location { pos: Point3::new(100.0, 0.0, 0.0), rot: IDENTITY_Q });
+    let q = aim([160.0, -40.0, 40.0], [120.0, 0.0, 10.0], Projection::Perspective, PickKinds::ALL);
     let pick = pick_feature(&world, &q, |_| false).expect("the placed corner");
     assert_eq!(pick.entity, "block");
     assert!(matches!(pick.target, PickTarget::Point(_)), "{pick:?}");
     assert!(near(pick.at, [120.0, 0.0, 10.0], 1e-9), "{pick:?}");
     // The unplaced spot is empty now.
-    let q = aim(
-        [60.0, -40.0, 40.0],
-        [20.0, 0.0, 10.0],
-        Projection::Perspective,
-        PickKinds::ALL,
-    );
+    let q = aim([60.0, -40.0, 40.0], [20.0, 0.0, 10.0], Projection::Perspective, PickKinds::ALL);
     assert_eq!(pick_feature(&world, &q, |_| false), None);
-    assert_eq!(
-        pick_feature(&world, &q, |n| n == "block"),
-        None,
-        "a skipped entity is not there"
-    );
+    assert_eq!(pick_feature(&world, &q, |n| n == "block"), None, "a skipped entity is not there");
 }
 
 #[test]
 fn degenerate_input_picks_nothing_and_never_panics() {
-    let down = query(
-        [0.5, 0.5, 10.0],
-        [0.0, 0.0, -1.0],
-        Projection::Ortho,
-        PickKinds::ALL,
-    );
+    let down = query([0.5, 0.5, 10.0], [0.0, 0.0, -1.0], Projection::Ortho, PickKinds::ALL);
     assert_eq!(pick_bodies(&[], &down), None, "no bodies");
     let empty = body("empty", Vec::new());
-    assert!(
-        empty.graph.edges.is_empty()
-            && empty.graph.points.is_empty()
-            && empty.graph.faces.is_empty()
-    );
-    assert_eq!(
-        pick_bodies(std::slice::from_ref(&empty), &down),
-        None,
-        "an empty mesh"
-    );
+    assert!(empty.graph.edges.is_empty() && empty.graph.points.is_empty() && empty.graph.faces.is_empty());
+    assert_eq!(pick_bodies(std::slice::from_ref(&empty), &down), None, "an empty mesh");
 
     let nan = f64::NAN;
     let junk = vec![
-        Triangle::new(
-            Point3::new(nan, 0.0, 0.0),
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(0.0, 1.0, 0.0),
-        ),
-        Triangle::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(1.0, 1.0, 0.0),
-            Point3::new(2.0, 2.0, 0.0),
-        ),
+        Triangle::new(Point3::new(nan, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)),
+        Triangle::new(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(2.0, 2.0, 0.0)),
         Triangle::new(Point3::ZERO, Point3::ZERO, Point3::ZERO),
-        Triangle::new(
-            Point3::new(f64::INFINITY, 0.0, 0.0),
-            Point3::ZERO,
-            Point3::new(0.0, 0.0, 1.0),
-        ),
+        Triangle::new(Point3::new(f64::INFINITY, 0.0, 0.0), Point3::ZERO, Point3::new(0.0, 0.0, 1.0)),
     ];
     let g = feature_graph(&junk);
     assert!(g.points.iter().all(|p| p.at.iter().all(|v| v.is_finite())));
@@ -447,11 +267,7 @@ fn degenerate_input_picks_nothing_and_never_panics() {
             let mut q = down;
             q.ray.projection = proj;
             q.through = through;
-            assert_eq!(
-                pick_bodies(std::slice::from_ref(&j), &q),
-                None,
-                "junk mesh ({proj:?}, through {through})"
-            );
+            assert_eq!(pick_bodies(std::slice::from_ref(&j), &q), None, "junk mesh ({proj:?}, through {through})");
         }
     }
 
@@ -464,27 +280,16 @@ fn degenerate_input_picks_nothing_and_never_panics() {
         ([10.0, 10.0, 50.0], [0.0, nan, -1.0]),
         ([10.0, 10.0, 50.0], [0.0, 0.0, f64::INFINITY]),
     ] {
-        assert_eq!(
-            pick_bodies(one, &query(o, d, Projection::Perspective, PickKinds::ALL)),
-            None
-        );
+        assert_eq!(pick_bodies(one, &query(o, d, Projection::Perspective, PickKinds::ALL)), None);
     }
     for r in [nan, -5.0, f64::INFINITY] {
-        let mut q = aim(
-            [60.0, -40.0, 40.0],
-            [20.2, 0.1, 9.9],
-            Projection::Perspective,
-            PickKinds::POINTS,
-        );
+        let mut q = aim([60.0, -40.0, 40.0], [20.2, 0.1, 9.9], Projection::Perspective, PickKinds::POINTS);
         q.radius = r;
         assert_eq!(pick_bodies(one, &q), None, "radius {r} snaps to nothing");
     }
 
     // The arc fit refuses straight and too-short runs.
-    assert_eq!(
-        circumcircle([0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]),
-        None
-    );
+    assert_eq!(circumcircle([0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]), None);
     assert_eq!(circumcircle([0.0; 3], [0.0; 3], [nan, 0.0, 0.0]), None);
     let line: Vec<[f64; 3]> = (0..5).map(|i| [f64::from(i), 0.0, 0.0]).collect();
     assert_eq!(fit_arc(&line, false, vec![0, 1, 2, 3]), None);
@@ -494,34 +299,23 @@ fn degenerate_input_picks_nothing_and_never_panics() {
 /// #6366: the walkthrough plate (a public 44 x 179 x 15 interface plate,
 /// 117k facets, top at z 15).
 fn plate_y_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../testdata/models/plate/interface_plate_y.step")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step")
 }
 
 #[test]
 fn a_click_on_the_plate_top_picks_the_planar_face() {
-    let (mesh, _) = camcraft_app::geometry::import::step::parse_with_chord(
-        &std::fs::read(plate_y_path()).expect("fixture"),
-    )
-    .expect("imports");
+    let (mesh, _) = camcraft_app::geometry::import::step::parse_with_chord(&std::fs::read(plate_y_path()).expect("fixture")).expect("imports");
     let b = body("plate", mesh.facets.to_vec());
     let mut on_top = 0;
     for i in 1..6 {
         for j in 1..6 {
             let o = [44.0 * f64::from(i) / 6.0, 179.0 * f64::from(j) / 6.0, 65.0];
             let q = query(o, [0.0, 0.0, -1.0], Projection::Ortho, PickKinds::ALL);
-            let Some(pick) = pick_bodies(std::slice::from_ref(&b), &q) else {
-                continue;
-            };
-            let PickTarget::Face { sel, .. } = pick.target else {
-                continue;
-            };
+            let Some(pick) = pick_bodies(std::slice::from_ref(&b), &q) else { continue };
+            let PickTarget::Face { sel, .. } = pick.target else { continue };
             if pick.surface.is_some_and(|s| (s[2] - 15.0).abs() < 1e-6) {
                 on_top += 1;
-                assert!(
-                    matches!(sel, Some(FeatureSel::Face(_))),
-                    "a planar top is a Face pick, never a curved patch: {sel:?}"
-                );
+                assert!(matches!(sel, Some(FeatureSel::Face(_))), "a planar top is a Face pick, never a curved patch: {sel:?}");
             }
         }
     }
@@ -530,63 +324,27 @@ fn a_click_on_the_plate_top_picks_the_planar_face() {
 
 /// The Face operation over the plate: the plain pick faces the top; the
 /// tangent band a double-click takes is refused, and the refusal names why.
-fn plate_face_op(
-    pick: impl Fn(&camcraft_app::geometry::feature::Features, u64) -> FeatureSel,
-) -> Result<(), String> {
+fn plate_face_op(pick: impl Fn(&camcraft_app::geometry::feature::Features, u64) -> FeatureSel) -> Result<(), String> {
     use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History};
     use camcraft_app::operation::{GeoSel, Height, OpParams, SrcRef};
     use camcraft_app::tools::catalog;
     let world = new_world();
     let mut history = History::default();
-    let tool = catalog()
-        .into_iter()
-        .find(|(n, _)| *n == "EM-0600-4FL")
-        .map(|(_, t)| t)
-        .expect("tool");
-    history.execute(
-        &world,
-        AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"),
-    );
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("tool");
+    history.execute(&world, AddTool::new(&world, "EM-0600-4FL", tool).expect("tool"));
     history.execute(&world, ImportModel::new(&plate_y_path()).expect("imports"));
-    let name = model::model_entities(&world)
-        .first()
-        .map(|(n, _)| n.clone())
-        .expect("a model");
+    let name = model::model_entities(&world).first().map(|(n, _)| n.clone()).expect("a model");
     let e = model::find_by_name(&world, &name).expect("entity");
     let f = model::features_of(&world, &e).expect("features");
-    let top = f
-        .faces
-        .iter()
-        .filter(|fa| fa.normal[2] > 0.99 && (fa.offset - 15.0).abs() < 1e-3)
-        .max_by(|a, b| a.area.total_cmp(&b.area))
-        .expect("the top");
+    let top = f.faces.iter().filter(|fa| fa.normal[2] > 0.99 && (fa.offset - 15.0).abs() < 1e-3).max_by(|a, b| a.area.total_cmp(&b.area)).expect("the top");
     let params = OpParams::Face {
-        floor_stock: 0.0,
-        holes: camcraft_app::machining2d::FaceHoles::Lift,
-        blend_turns: false,
-        blend_radius: None,
-        tilt: None,
-        stepover: 3.0,
-        clearance_z: Height::fixed(25.0),
-        cut_z: Height::fixed(14.5),
-        top_z: None,
-        stepdown: None,
-        feed: 1200.0,
-        plunge_feed: 300.0,
-        climb: true,
-        picks: Default::default(),
+        floor_stock: 0.0, holes: camcraft_app::machining2d::FaceHoles::Lift, blend_turns: false, blend_radius: None, tilt: None, stepover: 3.0,
+        clearance_z: Height::fixed(25.0), cut_z: Height::fixed(14.5), top_z: None, stepdown: None,
+        feed: 1200.0, plunge_feed: 300.0, climb: true, picks: Default::default(),
     };
-    let src = SrcRef::Selection(vec![GeoSel {
-        entity: name,
-        feature: pick(&f, top.id),
-    }]);
-    history.execute(
-        &world,
-        CreateOperation::new(&world, "Face", "EM-0600-4FL", src, params).expect("create"),
-    );
-    GenerateOperation::new(&world, "Face")
-        .map(|_| ())
-        .map_err(|e| format!("{e:?}"))
+    let src = SrcRef::Selection(vec![GeoSel { entity: name, feature: pick(&f, top.id) }]);
+    history.execute(&world, CreateOperation::new(&world, "Face", "EM-0600-4FL", src, params).expect("create"));
+    GenerateOperation::new(&world, "Face").map(|_| ()).map_err(|e| format!("{e:?}"))
 }
 
 #[test]
@@ -598,16 +356,10 @@ fn the_plain_face_pick_of_the_plate_top_generates() {
 fn the_tangent_band_of_the_plate_top_is_refused_by_its_cause() {
     use camcraft_app::geometry::feature;
     let why = plate_face_op(|f, top| {
-        let band = feature::tangent_patches(f)
-            .into_iter()
-            .find(|p| p.faces.contains(&top))
-            .expect("the band round the top");
+        let band = feature::tangent_patches(f).into_iter().find(|p| p.faces.contains(&top)).expect("the band round the top");
         FeatureSel::Patch(band.id)
     })
     .expect_err("the band's outline crosses itself");
-    assert!(
-        why.contains("click once on the flat face"),
-        "the refusal names the cause and the fix: {why}"
-    );
+    assert!(why.contains("click once on the flat face"), "the refusal names the cause and the fix: {why}");
     assert!(why.contains("crosses itself"), "{why}");
 }

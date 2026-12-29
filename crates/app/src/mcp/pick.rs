@@ -16,7 +16,7 @@ use crate::operation::{self, ChainOverride, ChainSide, FeatureSel, GeoSel, OpPar
 use crate::script::Env;
 
 use flecs_ecs::prelude::{Entity, World};
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 
 /// The string form of a feature id: `face:0x…`, `chain:0x…`,
 /// `patch:0x…`, `vertex:0x…`, `sketch_chain:<32-hex>`, `sketch_layer:<layer>`.
@@ -33,11 +33,7 @@ pub(super) fn feature_id(f: &FeatureSel) -> String {
 
 /// [`feature_id`]'s inverse; anything else is refused by its text.
 pub(super) fn parse_feature_id(s: &str) -> Result<FeatureSel, String> {
-    let bad = || {
-        format!(
-            "bad feature id '{s}' - use an id list_features prints, like \"face:0x00ab…\" or \"sketch_chain:…\""
-        )
-    };
+    let bad = || format!("bad feature id '{s}' - use an id list_features prints, like \"face:0x00ab…\" or \"sketch_chain:…\"");
     let (kind, rest) = s.trim().split_once(':').ok_or_else(bad)?;
     if kind == "sketch_layer" {
         if rest.is_empty() {
@@ -45,10 +41,7 @@ pub(super) fn parse_feature_id(s: &str) -> Result<FeatureSel, String> {
         }
         return Ok(FeatureSel::SketchLayer(rest.to_owned()));
     }
-    let hex = rest
-        .strip_prefix("0x")
-        .or_else(|| rest.strip_prefix("0X"))
-        .unwrap_or(rest);
+    let hex = rest.strip_prefix("0x").or_else(|| rest.strip_prefix("0X")).unwrap_or(rest);
     if kind == "sketch_chain" {
         if hex.is_empty() || hex.len() > 32 {
             return Err(bad());
@@ -78,9 +71,7 @@ pub(super) fn req_model(env: &Env, name: &str) -> Result<Entity, String> {
         return Err(format!("'{name}' is not a model"));
     }
     if model::is_fixture(w, &e) {
-        return Err(format!(
-            "'{name}' is a fixture - workholding is checked for collisions, not machined"
-        ));
+        return Err(format!("'{name}' is a fixture - workholding is checked for collisions, not machined"));
     }
     Ok(e)
 }
@@ -102,15 +93,9 @@ pub(super) fn pick_of(env: &Env, v: &Value) -> Result<GeoSel, String> {
 }
 
 /// One `{model, id}` pick whose entity passes `target`.
-pub(super) fn pick_on(
-    env: &Env,
-    v: &Value,
-    target: fn(&Env, &str) -> Result<Entity, String>,
-) -> Result<GeoSel, String> {
+pub(super) fn pick_on(env: &Env, v: &Value, target: fn(&Env, &str) -> Result<Entity, String>) -> Result<GeoSel, String> {
     let Value::Object(m) = v else {
-        return Err(format!(
-            "a pick is an object {{\"model\", \"id\"}}, got {v}"
-        ));
+        return Err(format!("a pick is an object {{\"model\", \"id\"}}, got {v}"));
     };
     if let Some(k) = m.keys().find(|k| *k != "model" && *k != "id") {
         return Err(format!("a pick has \"model\" and \"id\" only, not \"{k}\""));
@@ -118,10 +103,7 @@ pub(super) fn pick_on(
     let entity = req_str(m, "model")?;
     target(env, entity)?;
     let feature = parse_feature_id(req_str(m, "id")?)?;
-    let pick = GeoSel {
-        entity: entity.to_owned(),
-        feature,
-    };
+    let pick = GeoSel { entity: entity.to_owned(), feature };
     // #692: the one pick rule - an id is taken only if a click could land on it.
     crate::pick::check_pickable(env.session.world(), &pick)?;
     Ok(pick)
@@ -134,9 +116,7 @@ fn parse_chain_side(v: &Value) -> Result<Option<ChainSide>, String> {
         Value::String(s) if s == "outside" => Ok(Some(ChainSide::Outside)),
         Value::String(s) if s == "left" => Ok(Some(ChainSide::Left)),
         Value::String(s) if s == "right" => Ok(Some(ChainSide::Right)),
-        other => Err(format!(
-            "\"side\" must be \"inside\", \"outside\", \"left\", \"right\", or null, got {other}"
-        )),
+        other => Err(format!("\"side\" must be \"inside\", \"outside\", \"left\", \"right\", or null, got {other}")),
     }
 }
 
@@ -147,25 +127,15 @@ struct ContourPick {
 
 fn contour_pick_of(env: &Env, v: &Value) -> Result<ContourPick, String> {
     let Value::Object(m) = v else {
-        return Err(format!(
-            "a pick is an object {{\"model\", \"id\"}}, got {v}"
-        ));
+        return Err(format!("a pick is an object {{\"model\", \"id\"}}, got {v}"));
     };
-    if let Some(k) = m
-        .keys()
-        .find(|k| !matches!(k.as_str(), "model" | "id" | "side" | "reverse"))
-    {
-        return Err(format!(
-            "unexpected pick key \"{k}\" - allowed: model, id, side, reverse"
-        ));
+    if let Some(k) = m.keys().find(|k| !matches!(k.as_str(), "model" | "id" | "side" | "reverse")) {
+        return Err(format!("unexpected pick key \"{k}\" - allowed: model, id, side, reverse"));
     }
     let entity = req_str(m, "model")?;
     req_pick_target(env, entity)?;
     let feature = parse_feature_id(req_str(m, "id")?)?;
-    let pick = GeoSel {
-        entity: entity.to_owned(),
-        feature,
-    };
+    let pick = GeoSel { entity: entity.to_owned(), feature };
     crate::pick::check_pickable(env.session.world(), &pick)?;
     let side = match m.get("side") {
         None => None,
@@ -183,10 +153,7 @@ fn contour_pick_of(env: &Env, v: &Value) -> Result<ContourPick, String> {
             feature_id(&pick.feature)
         ));
     }
-    Ok(ContourPick {
-        sel: pick,
-        override_spec: has_override.then_some((side, reverse)),
-    })
+    Ok(ContourPick { sel: pick, override_spec: has_override.then_some((side, reverse)) })
 }
 
 /// A pick list: a non-empty array of `{model, id}`.
@@ -196,11 +163,7 @@ pub(super) fn picks_of(env: &Env, v: Option<&Value>, key: &str) -> Result<Vec<Ge
 
 /// An include / exclude boundary's pick list (#5605): model features, or
 /// the sketch chains and layers of a placed DXF profile.
-pub(super) fn boundary_picks_of(
-    env: &Env,
-    v: Option<&Value>,
-    key: &str,
-) -> Result<Vec<GeoSel>, String> {
+pub(super) fn boundary_picks_of(env: &Env, v: Option<&Value>, key: &str) -> Result<Vec<GeoSel>, String> {
     picks_on(env, v, key, req_pick_target)
 }
 
@@ -211,9 +174,7 @@ fn picks_on(
     target: fn(&Env, &str) -> Result<Entity, String>,
 ) -> Result<Vec<GeoSel>, String> {
     match v {
-        Some(Value::Array(items)) if !items.is_empty() => {
-            items.iter().map(|p| pick_on(env, p, target)).collect()
-        }
+        Some(Value::Array(items)) if !items.is_empty() => items.iter().map(|p| pick_on(env, p, target)).collect(),
         Some(Value::Array(_)) => Err(format!("\"{key}\" needs at least one pick")),
         None | Some(Value::Null) => Err(format!("\"{key}\" is required")),
         Some(other) => Err(format!("\"{key}\" must be an array of picks, got {other}")),
@@ -251,10 +212,7 @@ pub(super) fn kind_door(w: &World, params: &OpParams, items: &[GeoSel]) -> Resul
 
 /// `set_operation_geometry`: the op's source becomes the picked
 /// features (`SrcRef::Selection`), one undo step.
-pub(super) fn set_operation_geometry(
-    env: &mut Env,
-    a: &Map<String, Value>,
-) -> Result<Value, String> {
+pub(super) fn set_operation_geometry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "operation")?)?;
     let raw = match a.get("picks") {
         Some(Value::Array(items)) if !items.is_empty() => items,
@@ -278,15 +236,10 @@ pub(super) fn set_operation_geometry(
         }
         items.push(parsed.sel);
     }
-    let e = model::find_by_name(env.session.world(), &key)
-        .ok_or_else(|| format!("no operation named '{key}'"))?;
-    let op = model::operation_of(env.session.world(), &e)
-        .ok_or_else(|| format!("'{key}' is not an operation"))?;
+    let e = model::find_by_name(env.session.world(), &key).ok_or_else(|| format!("no operation named '{key}'"))?;
+    let op = model::operation_of(env.session.world(), &e).ok_or_else(|| format!("'{key}' is not an operation"))?;
     kind_door(env.session.world(), &op.params, &items)?;
-    let cmd = if matches!(
-        op.params,
-        OpParams::Contour { .. } | OpParams::PlasmaProfile(_)
-    ) {
+    let cmd = if matches!(op.params, OpParams::Contour { .. } | OpParams::PlasmaProfile(_)) {
         SetOperationGeometry::with_chain_overrides(env.session.world(), &key, items, overrides)
     } else if !overrides.is_empty() {
         return Err(format!(
@@ -303,10 +256,7 @@ pub(super) fn set_operation_geometry(
 
 /// `get_operation_geometry`: what an op machines - its source, the
 /// picks, the area controls, and what the picks resolve to.
-pub(super) fn get_operation_geometry(
-    env: &mut Env,
-    a: &Map<String, Value>,
-) -> Result<Value, String> {
+pub(super) fn get_operation_geometry(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
     let key = find_op(env, req_str(a, "operation")?)?;
     geometry_view(env, &key)
 }
@@ -324,10 +274,7 @@ pub(super) fn geometry_view(env: &Env, key: &str) -> Result<Value, String> {
         ),
     };
     let tool = model::find_by_name(w, &op.tool).and_then(|t| model::tool_of(w, &t));
-    notes.extend(
-        tool.and_then(|t| operation::finish_include_note(&op.params, &op.area, t.kind))
-            .map(str::to_owned),
-    );
+    notes.extend(tool.and_then(|t| operation::finish_include_note(&op.params, &op.area, t.kind)).map(str::to_owned));
     let chain_overrides: Vec<Value> = op
         .params
         .chain_overrides()
@@ -389,10 +336,7 @@ pub(super) fn s_list_features() -> Value {
 }
 
 pub(super) fn s_op() -> Value {
-    obj(
-        json!({ "operation": { "type": "string", "description": "Operation name (key or label)." } }),
-        &["operation"],
-    )
+    obj(json!({ "operation": { "type": "string", "description": "Operation name (key or label)." } }), &["operation"])
 }
 
 pub(super) fn s_set_geometry() -> Value {

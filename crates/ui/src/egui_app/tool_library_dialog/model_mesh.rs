@@ -16,12 +16,8 @@ use crate::egui_app::tool_model_view::Part;
 /// is the cutting part, the rest of the steel the shank.
 pub(super) fn parts_of(steel: &[Triangle], holder: usize, flute_len: f64) -> Arc<[Part]> {
     let cut = |t: &Triangle| (t.a.z + t.b.z + t.c.z) / 3.0 < flute_len;
-    let steel = steel
-        .iter()
-        .map(|t| if cut(t) { Part::Flute } else { Part::Shank });
-    steel
-        .chain(std::iter::repeat_n(Part::Holder, holder))
-        .collect()
+    let steel = steel.iter().map(|t| if cut(t) { Part::Flute } else { Part::Shank });
+    steel.chain(std::iter::repeat_n(Part::Holder, holder)).collect()
 }
 
 /// A `(z, r)` meridian spun about +Z into triangles; rings at r = 0 close
@@ -39,12 +35,7 @@ pub(super) fn revolve(prof: &[(f64, f64)]) -> Vec<Triangle> {
             continue;
         }
         for k in 0..RING {
-            let (a, b, c, d) = (
-                at(z0, r0, k),
-                at(z0, r0, k + 1),
-                at(z1, r1, k + 1),
-                at(z1, r1, k),
-            );
+            let (a, b, c, d) = (at(z0, r0, k), at(z0, r0, k + 1), at(z1, r1, k + 1), at(z1, r1, k));
             if r0 > 1e-12 {
                 out.push(Triangle::new(a, b, c));
             }

@@ -13,9 +13,7 @@
 
 use flecs_ecs::prelude::World;
 
-use camcraft_app::commands::{
-    AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock,
-};
+use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, LoadMachine, SetStock};
 use camcraft_app::drilling::{CycleChoice, Hole};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -28,11 +26,7 @@ use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::world::new_world;
 
 fn tool(name: &str) -> Tool {
-    catalog()
-        .into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, t)| t)
-        .expect("catalog")
+    catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog")
 }
 
 fn add(world: &World, h: &mut History, name: &str, t: Tool) {
@@ -41,23 +35,11 @@ fn add(world: &World, h: &mut History, name: &str, t: Tool) {
 
 /// A twist drill of diameter `d` (DR-0600's 118 deg point, long flute).
 fn drill_tool(d: f64) -> Tool {
-    Tool {
-        diameter: d,
-        shank_d: d,
-        flute_len: 30.0,
-        ..tool("DR-0600")
-    }
+    Tool { diameter: d, shank_d: d, flute_len: 30.0, ..tool("DR-0600") }
 }
 
 fn drill(radius: f64, entry: f64, floor: f64, r: f64) -> OpParams {
-    let hole = Hole {
-        xy: Point2::new(0.0, 0.0),
-        radius,
-        entry_z: entry,
-        floor_z: floor,
-        through: false,
-        stepped: false,
-    };
+    let hole = Hole { xy: Point2::new(0.0, 0.0), radius, entry_z: entry, floor_z: floor, through: false, stepped: false };
     OpParams::Drill {
         break_through: None,
         break_through_from: Default::default(),
@@ -72,8 +54,7 @@ fn drill(radius: f64, entry: f64, floor: f64, r: f64) -> OpParams {
         plunge_feed: 80.0,
         holes: vec![hole],
         cross: vec![],
-        picks: Default::default(),
-        deep_peck: None,
+        picks: Default::default(), deep_peck: None,
     }
 }
 
@@ -83,18 +64,13 @@ fn create(world: &World, h: &mut History, name: &str, tool: &str, src: &str, p: 
 }
 
 fn generate(world: &World, h: &mut History, name: &str) -> Result<(), String> {
-    h.execute(
-        world,
-        GenerateOperation::new(world, name).map_err(|e| format!("{e:?}"))?,
-    );
+    h.execute(world, GenerateOperation::new(world, name).map_err(|e| format!("{e:?}"))?);
     let e = model::find_by_name(world, name).ok_or("no op")?;
     match operation::status_of(world, &e) {
         OpStatus::Ok => Ok(()),
         _ => {
             let op = model::operation_of(world, &e).ok_or("no op")?;
-            Err(operation::generate(world, &op, name)
-                .err()
-                .map_or_else(|| "not Ok".into(), |e| e.to_string()))
+            Err(operation::generate(world, &op, name).err().map_or_else(|| "not Ok".into(), |e| e.to_string()))
         }
     }
 }
@@ -104,19 +80,8 @@ fn status(world: &World, name: &str) -> OpStatus {
 }
 
 fn box_stock(world: &World, h: &mut History, top: f64) {
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -10.0),
-        ..Default::default()
-    };
-    let s = SetStock::new(
-        world,
-        StockShape::Box {
-            dx: 40.0,
-            dy: 40.0,
-            dz: top + 10.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -10.0), ..Default::default() };
+    let s = SetStock::new(world, StockShape::Box { dx: 40.0, dy: 40.0, dz: top + 10.0 }, at);
     h.execute(world, s.expect("stock"));
 }
 
@@ -124,10 +89,7 @@ fn box_stock(world: &World, h: &mut History, top: f64) {
 fn plate_world(stock_top: f64) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    let plate = cube(
-        Point3::new(-20.0, -20.0, -10.0),
-        Point3::new(20.0, 20.0, 0.0),
-    );
+    let plate = cube(Point3::new(-20.0, -20.0, -10.0), Point3::new(20.0, 20.0, 0.0));
     h.execute(&world, ImportModel::from_mesh("plate", plate));
     box_stock(&world, &mut h, stock_top);
     (world, h)
@@ -141,26 +103,10 @@ fn a_pilot_drills_point_cone_still_stands_over_a_smaller_drills_r_plane() {
     let (world, mut h) = plate_world(20.0);
     add(&world, &mut h, "D10", drill_tool(10.0));
     add(&world, &mut h, "D8", drill_tool(8.0));
-    create(
-        &world,
-        &mut h,
-        "Op1",
-        "D10",
-        "plate",
-        drill(5.0, 20.0, 5.0, 21.0),
-    );
+    create(&world, &mut h, "Op1", "D10", "plate", drill(5.0, 20.0, 5.0, 21.0));
     generate(&world, &mut h, "Op1").expect("the pilot generates");
-    create(
-        &world,
-        &mut h,
-        "Op2",
-        "D8",
-        "plate",
-        drill(4.0, 20.0, 1.0, 6.0),
-    );
-    let e = generate(&world, &mut h, "Op2")
-        .err()
-        .unwrap_or_else(|| panic!("R 6 under the pilot's cone generated"));
+    create(&world, &mut h, "Op2", "D8", "plate", drill(4.0, 20.0, 1.0, 6.0));
+    let e = generate(&world, &mut h, "Op2").err().unwrap_or_else(|| panic!("R 6 under the pilot's cone generated"));
     assert!(e.contains("R plane Z 6.000"), "{e}");
 }
 
@@ -170,22 +116,11 @@ fn a_pilot_drills_point_cone_still_stands_over_a_smaller_drills_r_plane() {
 fn an_axial_drill_goes_stale_when_the_stock_changes() {
     let (world, mut h) = plate_world(20.0);
     add(&world, &mut h, "D4", tool("DR-0400"));
-    create(
-        &world,
-        &mut h,
-        "Op1",
-        "D4",
-        "plate",
-        drill(2.0, 20.0, 12.0, 21.0),
-    );
+    create(&world, &mut h, "Op1", "D4", "plate", drill(2.0, 20.0, 12.0, 21.0));
     generate(&world, &mut h, "Op1").expect("the drill generates");
     assert_eq!(status(&world, "Op1"), OpStatus::Ok);
     box_stock(&world, &mut h, 20.5);
-    assert_eq!(
-        status(&world, "Op1"),
-        OpStatus::Stale,
-        "the drill was judged against the old stock"
-    );
+    assert_eq!(status(&world, "Op1"), OpStatus::Stale, "the drill was judged against the old stock");
 }
 
 fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
@@ -197,12 +132,7 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
     for seg in meridian.windows(2) {
         let ((ra, za), (rb, zb)) = (seg[0], seg[1]);
         for j in 0..segs {
-            let (a1, a2, b1, b2) = (
-                v(j, ra, za),
-                v(j + 1, ra, za),
-                v(j, rb, zb),
-                v(j + 1, rb, zb),
-            );
+            let (a1, a2, b1, b2) = (v(j, ra, za), v(j + 1, ra, za), v(j, rb, zb), v(j + 1, rb, zb));
             if ra <= 1e-12 {
                 facets.push(Triangle::new(a1, b2, b1));
             } else if rb <= 1e-12 {
@@ -225,19 +155,8 @@ fn revolve(meridian: &[(f64, f64)], segs: usize) -> Mesh {
 fn a_turned_boring_op_ahead_of_a_lathe_axial_drill_is_not_credited() {
     let world = new_world();
     let mut h = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -20.0),
-        ..Location::default()
-    };
-    let s = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 24.0,
-            dy: 24.0,
-            dz: 42.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -20.0), ..Location::default() };
+    let s = SetStock::new(&world, StockShape::Box { dx: 24.0, dy: 24.0, dz: 42.0 }, at);
     h.execute(&world, s.expect("stock"));
     let lathe = Machine {
         model: "TestBench lathe".into(),
@@ -247,32 +166,10 @@ fn a_turned_boring_op_ahead_of_a_lathe_axial_drill_is_not_credited() {
         spindle_max: Some(12000.0),
         ..Default::default()
     };
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "lathe.mch".into(), Some(lathe)).expect("lathe"));
     add(&world, &mut h, "D4", tool("DR-0400"));
-    add(
-        &world,
-        &mut h,
-        "BAR",
-        Tool {
-            diameter: 13.6,
-            shank_d: 13.6,
-            ..tool("BR-1000")
-        },
-    );
-    let bar = revolve(
-        &[
-            (0.0, -20.0),
-            (10.0, -20.0),
-            (10.0, 22.0),
-            (7.0, 22.0),
-            (7.0, 10.0),
-            (0.0, 10.0),
-        ],
-        64,
-    );
+    add(&world, &mut h, "BAR", Tool { diameter: 13.6, shank_d: 13.6, ..tool("BR-1000") });
+    let bar = revolve(&[(0.0, -20.0), (10.0, -20.0), (10.0, 22.0), (7.0, 22.0), (7.0, 10.0), (0.0, 10.0)], 64);
     h.execute(&world, ImportModel::from_mesh("bar", bar));
     let bore = OpParams::BoringTurning {
         tolerance: 0.05,
@@ -285,17 +182,8 @@ fn a_turned_boring_op_ahead_of_a_lathe_axial_drill_is_not_credited() {
     };
     create(&world, &mut h, "Op1", "BAR", "bar", bore);
     generate(&world, &mut h, "Op1").expect("the boring generates");
-    create(
-        &world,
-        &mut h,
-        "Op2",
-        "D4",
-        "bar",
-        drill(2.0, 10.0, 2.0, 12.0),
-    );
-    let e = generate(&world, &mut h, "Op2")
-        .err()
-        .unwrap_or_else(|| panic!("the boring bar credited the core"));
+    create(&world, &mut h, "Op2", "D4", "bar", drill(2.0, 10.0, 2.0, 12.0));
+    let e = generate(&world, &mut h, "Op2").err().unwrap_or_else(|| panic!("the boring bar credited the core"));
     assert!(e.contains("stock"), "{e}");
 }
 
@@ -305,19 +193,8 @@ fn a_turned_boring_op_ahead_of_a_lathe_axial_drill_is_not_credited() {
 fn a_turned_boring_op_ahead_of_a_mill_turn_axial_drill_is_not_credited() {
     let world = new_world();
     let mut h = History::default();
-    let at = Location {
-        pos: Point3::new(0.0, 0.0, -20.0),
-        ..Location::default()
-    };
-    let s = SetStock::new(
-        &world,
-        StockShape::Box {
-            dx: 24.0,
-            dy: 24.0,
-            dz: 42.0,
-        },
-        at,
-    );
+    let at = Location { pos: Point3::new(0.0, 0.0, -20.0), ..Location::default() };
+    let s = SetStock::new(&world, StockShape::Box { dx: 24.0, dy: 24.0, dz: 42.0 }, at);
     h.execute(&world, s.expect("stock"));
     let lathe = Machine {
         model: "TestBench mill-turn".into(),
@@ -327,32 +204,10 @@ fn a_turned_boring_op_ahead_of_a_mill_turn_axial_drill_is_not_credited() {
         spindle_max: Some(12000.0),
         ..Default::default()
     };
-    h.execute(
-        &world,
-        LoadMachine::new(&world, "millturn.mch".into(), Some(lathe)).expect("mill-turn"),
-    );
+    h.execute(&world, LoadMachine::new(&world, "millturn.mch".into(), Some(lathe)).expect("mill-turn"));
     add(&world, &mut h, "D4", tool("DR-0400"));
-    add(
-        &world,
-        &mut h,
-        "BAR",
-        Tool {
-            diameter: 13.6,
-            shank_d: 13.6,
-            ..tool("BR-1000")
-        },
-    );
-    let bar = revolve(
-        &[
-            (0.0, -20.0),
-            (10.0, -20.0),
-            (10.0, 22.0),
-            (7.0, 22.0),
-            (7.0, 10.0),
-            (0.0, 10.0),
-        ],
-        64,
-    );
+    add(&world, &mut h, "BAR", Tool { diameter: 13.6, shank_d: 13.6, ..tool("BR-1000") });
+    let bar = revolve(&[(0.0, -20.0), (10.0, -20.0), (10.0, 22.0), (7.0, 22.0), (7.0, 10.0), (0.0, 10.0)], 64);
     h.execute(&world, ImportModel::from_mesh("bar", bar));
     let bore = OpParams::BoringTurning {
         tolerance: 0.05,
@@ -365,16 +220,7 @@ fn a_turned_boring_op_ahead_of_a_mill_turn_axial_drill_is_not_credited() {
     };
     create(&world, &mut h, "Op1", "BAR", "bar", bore);
     generate(&world, &mut h, "Op1").expect("the boring generates");
-    create(
-        &world,
-        &mut h,
-        "Op2",
-        "D4",
-        "bar",
-        drill(2.0, 10.0, 2.0, 12.0),
-    );
-    let e = generate(&world, &mut h, "Op2")
-        .err()
-        .unwrap_or_else(|| panic!("on a mill-turn the boring bar credited the core"));
+    create(&world, &mut h, "Op2", "D4", "bar", drill(2.0, 10.0, 2.0, 12.0));
+    let e = generate(&world, &mut h, "Op2").err().unwrap_or_else(|| panic!("on a mill-turn the boring bar credited the core"));
     assert!(e.contains("stock"), "{e}");
 }

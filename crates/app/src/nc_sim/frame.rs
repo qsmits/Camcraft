@@ -40,19 +40,10 @@ fn offset_word(index: usize) -> String {
 /// (`post::table_station`). A translation and a sign cannot invert that.
 /// Any other word is a mismatch, named with the station words; a caller
 /// origin (`has_origin`) maps it as before.
-fn station_refusal(
-    world: &World,
-    setup: Option<&str>,
-    index: usize,
-    has_origin: bool,
-) -> Option<String> {
+fn station_refusal(world: &World, setup: Option<&str>, index: usize, has_origin: bool) -> Option<String> {
     let (name, stations) = crate::part_in_spindle::stations_in_use(world, setup)?;
-    let word =
-        |n: usize| crate::setup::offset_name(world, setup, u32::try_from(n).unwrap_or(u32::MAX));
-    if let Some(s) = stations
-        .iter()
-        .find(|s| s.work_offset.checked_sub(1) == Some(index))
-    {
+    let word = |n: usize| crate::setup::offset_name(world, setup, u32::try_from(n).unwrap_or(u32::MAX));
+    if let Some(s) = stations.iter().find(|s| s.work_offset.checked_sub(1) == Some(index)) {
         return Some(format!(
             "the program uses {}, the work offset of table tool {} in setup '{name}', which holds the part in the mill spindle (part-in-spindle mode) - the spindle moves the part and the tool stands on the table; the NC simulation maps a program that moves the tool only",
             word(s.work_offset),
@@ -66,10 +57,7 @@ fn station_refusal(
         "no table station in use".to_owned()
     } else {
         let words: Vec<String> = stations.iter().map(|s| word(s.work_offset)).collect();
-        format!(
-            "the work offsets of its table stations ({})",
-            words.join(", ")
-        )
+        format!("the work offsets of its table stations ({})", words.join(", "))
     };
     Some(format!(
         "the program uses {0}, setup '{name}' holds the part in the mill spindle (part-in-spindle mode) and posts at {stated}, never at its own work offset - give an origin for {0} to simulate it",
@@ -88,12 +76,7 @@ fn station_refusal(
 ///
 /// # Errors
 /// Returns the refusal text.
-pub fn frame_for(
-    world: &World,
-    opts: &NcSimOptions,
-    machine: Option<&Machine>,
-    index: usize,
-) -> Result<NcFrame, String> {
+pub fn frame_for(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, index: usize) -> Result<NcFrame, String> {
     let setup = opts.setup.as_deref();
     let caller = opts.wcs_origins.get(index).copied().flatten();
     if let Some(why) = station_refusal(world, setup, index, caller.is_some()) {
@@ -111,8 +94,7 @@ pub fn frame_for(
                     offset_word(index)
                 ));
             }
-            if let Some(loc) = crate::setup::wcs_entity(world, setup)
-                .and_then(|e| crate::model::transform_of(world, &e))
+            if let Some(loc) = crate::setup::wcs_entity(world, setup).and_then(|e| crate::model::transform_of(world, &e))
                 && !crate::setup_align::is_identity_rot(loc.rot)
             {
                 return Err(format!(
@@ -124,17 +106,12 @@ pub fn frame_for(
         }
     };
     if !origin.iter().all(|v| v.is_finite()) {
-        return Err(format!(
-            "the origin of {} is not finite: {origin:?}",
-            offset_word(index)
-        ));
+        return Err(format!("the origin of {} is not finite: {origin:?}", offset_word(index)));
     }
     let flip = crate::setup_wcs_flip::of_setup(world, setup);
     let mut sign = [1.0; 3];
     for (k, s) in sign.iter_mut().enumerate() {
-        let dir = machine
-            .and_then(|m| m.axis(k))
-            .map_or(1.0, |a| a.direction.sign());
+        let dir = machine.and_then(|m| m.axis(k)).map_or(1.0, |a| a.direction.sign());
         *s = dir * if flip[k] { -1.0 } else { 1.0 };
     }
     Ok(NcFrame { origin, flip, sign })
@@ -151,18 +128,9 @@ pub fn frame_for(
 ///
 /// # Errors
 /// The refusals of [`frame_for`], and the refusal of an unknown origin change.
-pub(super) fn section_frame(
-    world: &World,
-    opts: &NcSimOptions,
-    machine: Option<&Machine>,
-    program: &ParsedProgram,
-    src: &ParsedSection,
-) -> Result<NcFrame, String> {
+pub(super) fn section_frame(world: &World, opts: &NcSimOptions, machine: Option<&Machine>, program: &ParsedProgram, src: &ParsedSection) -> Result<NcFrame, String> {
     let mut frame = frame_for(world, opts, machine, src.work_offset.index())?;
-    let first = program
-        .sections
-        .iter()
-        .find(|s| s.work_offset == src.work_offset && !s.toolpath.moves.is_empty());
+    let first = program.sections.iter().find(|s| s.work_offset == src.work_offset && !s.toolpath.moves.is_empty());
     match (first.and_then(|s| s.work_origin), src.work_origin) {
         (Some(a), Some(b)) => {
             let d = [b.x - a.x, b.y - a.y, b.z - a.z];
@@ -170,11 +138,7 @@ pub(super) fn section_frame(
                 *o += frame.sign[k] * d[k];
             }
             if !frame.origin.iter().all(|v| v.is_finite()) {
-                return Err(format!(
-                    "the origin of {} after G10 L2 is not finite: {:?}",
-                    offset_word(src.work_offset.index()),
-                    frame.origin
-                ));
+                return Err(format!("the origin of {} after G10 L2 is not finite: {:?}", offset_word(src.work_offset.index()), frame.origin));
             }
             Ok(frame)
         }

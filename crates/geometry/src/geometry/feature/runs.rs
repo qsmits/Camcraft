@@ -25,11 +25,7 @@ pub const RUN_LENGTH_RATIO: f64 = 2.0;
 const SENTINEL: Pos = (i64::MIN, i64::MIN, i64::MIN);
 
 fn lattice_of(features: &Features) -> Vec<Pos> {
-    features
-        .verts
-        .iter()
-        .map(|p| weld_pos(p).unwrap_or(SENTINEL))
-        .collect()
+    features.verts.iter().map(|p| weld_pos(p).unwrap_or(SENTINEL)).collect()
 }
 
 /// Walk-ordered vertices of `edges` (one more than edges; a closed walk
@@ -43,11 +39,7 @@ fn walk(features: &Features, edges: &[u32]) -> Option<Vec<u32>> {
     let v0 = match edges.get(1) {
         Some(&i) => {
             let e1 = features.edges.get(i as usize)?;
-            if e0.a == e1.a || e0.a == e1.b {
-                e0.b
-            } else {
-                e0.a
-            }
+            if e0.a == e1.a || e0.a == e1.b { e0.b } else { e0.a }
         }
         None => e0.b,
     };
@@ -75,11 +67,7 @@ fn run_with(features: &Features, lattice: &[Pos], edges: &[u32]) -> Option<Chain
     let ring = if closed { &vs[..vs.len() - 1] } else { &vs[..] };
     let mut segs = Vec::new();
     ring_segments(ring, lattice, closed, &mut segs);
-    Some(Chain {
-        edges: edges.to_vec(),
-        closed,
-        id: chain_id(segs, closed),
-    })
+    Some(Chain { edges: edges.to_vec(), closed, id: chain_id(segs, closed) })
 }
 
 /// The chain the given feature edges spell, walked in the order given:
@@ -93,13 +81,8 @@ pub fn run_of_edges(features: &Features, edges: &[u32]) -> Option<Chain> {
 }
 
 fn dist(features: &Features, a: u32, b: u32) -> f64 {
-    match (
-        features.verts.get(a as usize),
-        features.verts.get(b as usize),
-    ) {
-        (Some(p), Some(q)) => {
-            ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
-        }
+    match (features.verts.get(a as usize), features.verts.get(b as usize)) {
+        (Some(p), Some(q)) => ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt(),
         _ => 0.0,
     }
 }
@@ -150,15 +133,9 @@ fn split_into(features: &Features, lattice: &[Pos], c: &Chain, out: &mut Vec<Cha
         .collect();
     // Split vertices: a corner whose two stretches part by length.
     let splits: Vec<usize> = if c.closed {
-        (0..m)
-            .filter(|&j| parts(len[(j + m - 1) % m], len[j]))
-            .map(|j| ks[j])
-            .collect()
+        (0..m).filter(|&j| parts(len[(j + m - 1) % m], len[j])).map(|j| ks[j]).collect()
     } else {
-        (1..m - 1)
-            .filter(|&j| parts(len[j - 1], len[j]))
-            .map(|j| ks[j])
-            .collect()
+        (1..m - 1).filter(|&j| parts(len[j - 1], len[j])).map(|j| ks[j]).collect()
     };
     if splits.is_empty() {
         return whole(out);
@@ -204,9 +181,7 @@ pub fn edge_runs_in(features: &Features, sides: Option<&[SourceSides]>) -> Vec<C
 /// takes.
 #[must_use]
 pub fn run_containing(features: &Features, edge: u32) -> Option<Chain> {
-    edge_runs(features)
-        .into_iter()
-        .find(|r| r.edges.contains(&edge))
+    edge_runs(features).into_iter().find(|r| r.edges.contains(&edge))
 }
 
 /// Each feature edge as its own run: the last tier of [`resolve_chain`],
@@ -233,10 +208,7 @@ pub fn chain_index(features: &Features) -> HashMap<ChainId, Chain> {
 /// Built in one walk so resolving many picks against the same model
 /// does not re-walk all chains per pick (#8522).
 #[must_use]
-pub fn chain_index_in(
-    features: &Features,
-    sides: Option<&[SourceSides]>,
-) -> HashMap<ChainId, Chain> {
+pub fn chain_index_in(features: &Features, sides: Option<&[SourceSides]>) -> HashMap<ChainId, Chain> {
     let cs = chains_in(features, sides);
     let lattice = lattice_of(features);
     let mut index = HashMap::with_capacity(cs.len() + features.edges.len());
@@ -274,11 +246,7 @@ pub fn resolve_chain(features: &Features, id: ChainId) -> Option<Chain> {
 /// source sides (#6930) resolves only with the same sides. A one-edge pick
 /// resolves either way.
 #[must_use]
-pub fn resolve_chain_in(
-    features: &Features,
-    sides: Option<&[SourceSides]>,
-    id: ChainId,
-) -> Option<Chain> {
+pub fn resolve_chain_in(features: &Features, sides: Option<&[SourceSides]>, id: ChainId) -> Option<Chain> {
     let cs = chains_in(features, sides);
     if let Some(c) = cs.iter().find(|c| c.id == id) {
         return Some(c.clone());
@@ -309,14 +277,7 @@ mod law {
         let edges = (0..count)
             .map(|i| {
                 let (a, b) = (i, (i + 1) % n);
-                TopEdge {
-                    a: a.min(b),
-                    b: a.max(b),
-                    kind: EdgeKind::Boundary,
-                    facets: [0, 0, 0],
-                    n_facets: 1,
-                    sharp: false,
-                }
+                TopEdge { a: a.min(b), b: a.max(b), kind: EdgeKind::Boundary, facets: [0, 0, 0], n_facets: 1, sharp: false }
             })
             .collect();
         Features {
@@ -346,23 +307,13 @@ mod law {
         let cs = chains(&f);
         assert_eq!(cs.len(), 1, "one tangent chain");
         let runs = edge_runs(&f);
-        assert_eq!(
-            runs.iter().map(|r| r.edges.len()).collect::<Vec<_>>(),
-            vec![1, 6, 1]
-        );
+        assert_eq!(runs.iter().map(|r| r.edges.len()).collect::<Vec<_>>(), vec![1, 6, 1]);
         assert!(runs.iter().all(|r| !r.closed));
         for r in &runs {
-            assert_eq!(
-                resolve_chain(&f, r.id).map(|c| c.edges),
-                Some(r.edges.clone())
-            );
+            assert_eq!(resolve_chain(&f, r.id).map(|c| c.edges), Some(r.edges.clone()));
         }
         assert_eq!(run_containing(&f, 3).map(|r| r.edges.len()), Some(6));
-        assert_eq!(
-            resolve_chain(&f, cs[0].id).map(|c| c.edges.len()),
-            Some(8),
-            "the old pick still resolves"
-        );
+        assert_eq!(resolve_chain(&f, cs[0].id).map(|c| c.edges.len()), Some(8), "the old pick still resolves");
     }
 
     #[test]
@@ -377,32 +328,17 @@ mod law {
         let cs = chains(&f);
         let runs = edge_runs(&f);
         assert_eq!(runs.len(), 1);
-        assert_eq!(
-            (runs[0].id, runs[0].closed),
-            (cs[0].id, true),
-            "a circle is one closed edge"
-        );
-        let f = polyline(
-            &[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]],
-            false,
-        );
+        assert_eq!((runs[0].id, runs[0].closed), (cs[0].id, true), "a circle is one closed edge");
+        let f = polyline(&[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]], false);
         let cs = chains(&f);
-        assert_eq!(
-            edge_runs(&f).iter().map(|r| r.id).collect::<Vec<_>>(),
-            cs.iter().map(|c| c.id).collect::<Vec<_>>()
-        );
+        assert_eq!(edge_runs(&f).iter().map(|r| r.id).collect::<Vec<_>>(), cs.iter().map(|c| c.id).collect::<Vec<_>>());
     }
 
     #[test]
     fn a_rounded_ring_splits_into_open_runs_that_spell_it() {
         // A 40 x 40 rounded square, r = 5, six chords per corner.
         let mut p = Vec::new();
-        for (cx, cy, a0) in [
-            (15.0, -15.0, -90.0),
-            (15.0, 15.0, 0.0),
-            (-15.0, 15.0, 90.0),
-            (-15.0, -15.0, 180.0),
-        ] {
+        for (cx, cy, a0) in [(15.0, -15.0, -90.0), (15.0, 15.0, 0.0), (-15.0, 15.0, 90.0), (-15.0, -15.0, 180.0)] {
             for k in 0..=6 {
                 let a = (a0 + 15.0 * f64::from(k)).to_radians();
                 p.push([cx + 5.0 * a.cos(), cy + 5.0 * a.sin(), 0.0]);
@@ -411,10 +347,7 @@ mod law {
         let f = polyline(&p, true);
         let cs = chains(&f);
         assert_eq!(cs.len(), 1);
-        assert!(
-            cs[0].closed,
-            "the tangent chain closes - the old auto-closed pick"
-        );
+        assert!(cs[0].closed, "the tangent chain closes - the old auto-closed pick");
         let runs = edge_runs(&f);
         assert_eq!(runs.len(), 8, "four lines, four arcs");
         assert!(runs.iter().all(|r| !r.closed));
@@ -424,15 +357,7 @@ mod law {
 
     #[test]
     fn a_dangling_or_broken_walk_is_none_never_a_panic() {
-        let f = polyline(
-            &[
-                [0.0, 0.0, 0.0],
-                [10.0, 0.0, 0.0],
-                [10.0, 10.0, 0.0],
-                [0.0, 10.0, 0.0],
-            ],
-            false,
-        );
+        let f = polyline(&[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]], false);
         assert!(run_of_edges(&f, &[]).is_none());
         assert!(run_of_edges(&f, &[99]).is_none());
         assert!(run_of_edges(&f, &[0, 2]).is_none(), "not end to end");
@@ -446,22 +371,13 @@ mod law {
         let idx = chain_index(&f);
         let key = |c: &Chain| (c.id, c.closed, c.edges.clone());
         for c in chains(&f) {
-            assert_eq!(
-                idx.get(&c.id).map(key),
-                resolve_chain(&f, c.id).as_ref().map(key)
-            );
+            assert_eq!(idx.get(&c.id).map(key), resolve_chain(&f, c.id).as_ref().map(key));
         }
         for r in edge_runs(&f) {
-            assert_eq!(
-                idx.get(&r.id).map(key),
-                resolve_chain(&f, r.id).as_ref().map(key)
-            );
+            assert_eq!(idx.get(&r.id).map(key), resolve_chain(&f, r.id).as_ref().map(key));
         }
         for l in lone_edge_runs(&f) {
-            assert_eq!(
-                idx.get(&l.id).map(key),
-                resolve_chain(&f, l.id).as_ref().map(key)
-            );
+            assert_eq!(idx.get(&l.id).map(key), resolve_chain(&f, l.id).as_ref().map(key));
         }
         assert!(!idx.contains_key(&12345));
     }

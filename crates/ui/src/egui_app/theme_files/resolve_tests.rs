@@ -13,11 +13,7 @@ fn builtin_references_land_their_compiled_columns() {
     let dark = resolve(&mut cache, &ThemeRef::Dark).expect("dark is built in");
     assert_eq!(dark, (Tokens::DARK, Vec::new()));
     let named_dark = resolve(&mut cache, &ThemeRef::Named("dark".into())).expect("dark by name");
-    assert_eq!(
-        named_dark,
-        (Tokens::DARK, Vec::new()),
-        "Dark and Named(dark) are one table"
-    );
+    assert_eq!(named_dark, (Tokens::DARK, Vec::new()), "Dark and Named(dark) are one table");
     let light = resolve(&mut cache, &ThemeRef::Named("light".into())).expect("light by name");
     assert_eq!(light, (Tokens::LIGHT, Vec::new()));
 }
@@ -25,16 +21,14 @@ fn builtin_references_land_their_compiled_columns() {
 #[test]
 fn a_stranger_name_refuses_by_name() {
     let mut cache = Cache::new();
-    let err =
-        resolve(&mut cache, &ThemeRef::Named("solarpunk".into())).expect_err("not a built-in");
+    let err = resolve(&mut cache, &ThemeRef::Named("solarpunk".into())).expect_err("not a built-in");
     assert!(err.contains("solarpunk"), "{err}");
     assert!(err.contains("dark, light"), "{err}");
 }
 
 #[test]
 fn a_file_reference_reads_through_the_kit_cache() {
-    let dir =
-        std::env::temp_dir().join(format!("camcraft_ui_theme_resolve_{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("camcraft_ui_theme_resolve_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("make the fixture dir");
     let path = dir.join("teal.json");
@@ -46,22 +40,11 @@ fn a_file_reference_reads_through_the_kit_cache() {
     let mut cache = Cache::new();
     let reference = ThemeRef::File(path.display().to_string());
     let (tokens, notes) = resolve(&mut cache, &reference).expect("a legal file lands");
-    assert_eq!(
-        tokens.text,
-        Tokens::LIGHT.text,
-        "the light base carries through the map"
-    );
+    assert_eq!(tokens.text, Tokens::LIGHT.text, "the light base carries through the map");
     assert!(!notes.is_empty(), "the derived accent states say so");
-    assert_eq!(
-        cache.peek_label(&path).as_deref(),
-        Some("Teal"),
-        "the parse went into the cache"
-    );
+    assert_eq!(cache.peek_label(&path).as_deref(), Some("Teal"), "the parse went into the cache");
     let gone = ThemeRef::File(dir.join("vanished.json").display().to_string());
-    assert!(
-        resolve(&mut cache, &gone).is_err(),
-        "a vanished file refuses"
-    );
+    assert!(resolve(&mut cache, &gone).is_err(), "a vanished file refuses");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -74,9 +57,6 @@ fn the_old_paths_name_the_kit_items() {
     assert_eq!(kit, camcraft_ui_kit::theme::Tokens::LIGHT);
     let light = crate::egui_app::ground_ink::light_ground;
     assert!(light(Tokens::LIGHT.ink) && !light(Tokens::DARK.ink));
-    assert_eq!(
-        crate::egui_app::contrast::BODY,
-        camcraft_ui_kit::contrast::BODY
-    );
+    assert_eq!(crate::egui_app::contrast::BODY, camcraft_ui_kit::contrast::BODY);
     assert_eq!(super::FORMAT, camcraft_ui_kit::theme_files::FORMAT);
 }

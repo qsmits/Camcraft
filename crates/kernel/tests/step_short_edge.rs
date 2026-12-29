@@ -112,26 +112,12 @@ fn a_heal_that_widens_the_vertex_gap_is_not_kept() {
     let [solid] = imported.solids.as_slice() else {
         panic!("expected one solid");
     };
-    assert_eq!(
-        solid.brep.edge_list().len(),
-        13,
-        "keep the file's own edges: {:?}",
-        solid.notes
-    );
+    assert_eq!(solid.brep.edge_list().len(), 13, "keep the file's own edges: {:?}", solid.notes);
+    assert!((solid.vertex_gap - 0.0006).abs() < 1e-9, "the source gap is kept: {}", solid.vertex_gap);
     assert!(
-        (solid.vertex_gap - 0.0006).abs() < 1e-9,
-        "the source gap is kept: {}",
-        solid.vertex_gap
-    );
-    assert!(
-        solid
-            .notes
-            .iter()
-            .any(|note| note.starts_with("Kept the original STEP edges")
-                && note.contains(
-                    "before healing: 13 edges, maximum vertex-to-endpoint gap 6.000e-4 mm"
-                )
-                && note.contains("after healing: 12 edges, maximum gap 9.220e-4 mm")),
+        solid.notes.iter().any(|note| note.starts_with("Kept the original STEP edges")
+            && note.contains("before healing: 13 edges, maximum vertex-to-endpoint gap 6.000e-4 mm")
+            && note.contains("after healing: 12 edges, maximum gap 9.220e-4 mm")),
         "name both readings: {:?}",
         solid.notes
     );
@@ -145,10 +131,7 @@ fn a_heal_that_widens_the_vertex_gap_is_not_kept() {
 /// 2.5e-4 mm, so a source gap of 5.5e-4 mm is refused as well.
 #[test]
 fn a_widening_heal_over_an_invalid_source_is_refused_by_name() {
-    for (offset, source, healed) in [
-        (0.0003, "3.000e-4", "7.616e-4"),
-        (0.00055, "5.500e-4", "8.902e-4"),
-    ] {
+    for (offset, source, healed) in [(0.0003, "3.000e-4", "7.616e-4"), (0.00055, "5.500e-4", "8.902e-4")] {
         let bytes = split_box(offset, SPLIT_X);
         let reason = import_step(
             &mut SolidcoreKernel::default(),
@@ -158,9 +141,7 @@ fn a_widening_heal_over_an_invalid_source_is_refused_by_name() {
         .expect_err("neither the widened heal nor the invalid source is kept")
         .to_string();
         for part in [
-            format!(
-                "The healing removed 1 edge(s) and widened the maximum vertex gap from {source} mm to {healed} mm"
-            ),
+            format!("The healing removed 1 edge(s) and widened the maximum vertex gap from {source} mm to {healed} mm"),
             format!("before healing: 13 edges, maximum vertex-to-endpoint gap {source} mm"),
             format!("after healing: 12 edges, maximum gap {healed} mm"),
             "source validation failed".to_string(),
@@ -224,28 +205,16 @@ const INCH: f64 = 25.4;
 fn inch_box(gap_mm: f64, stated: Option<&str>) -> String {
     let y = -gap_mm / INCH;
     let t = BOX
-        .replace(
-            "1.0E-6, #12",
-            &format!("{}, #12", stated.unwrap_or("1.0E-6")),
-        )
-        .replace(
-            "#158 = CARTESIAN_POINT('', (0.0, 0.0, 0.0));",
-            &format!("#158 = CARTESIAN_POINT('', (0.0, {y}, 0.0));"),
-        );
-    assert!(
-        t.contains(&format!("(0.0, {y}, 0.0)")),
-        "the vertex edit applies"
-    );
+        .replace("1.0E-6, #12", &format!("{}, #12", stated.unwrap_or("1.0E-6")))
+        .replace("#158 = CARTESIAN_POINT('', (0.0, 0.0, 0.0));", &format!("#158 = CARTESIAN_POINT('', (0.0, {y}, 0.0));"));
+    assert!(t.contains(&format!("(0.0, {y}, 0.0)")), "the vertex edit applies");
     let t = t.replace(
         "#12 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );",
         "#12 = ( CONVERSION_BASED_UNIT('INCH', #900) LENGTH_UNIT() NAMED_UNIT(*) );\n\
          #900 = LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4), #901);\n\
          #901 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );",
     );
-    assert!(
-        t.contains("CONVERSION_BASED_UNIT('INCH'"),
-        "the inch edit applies"
-    );
+    assert!(t.contains("CONVERSION_BASED_UNIT('INCH'"), "the inch edit applies");
     match stated {
         Some(_) => t,
         None => {
@@ -258,12 +227,8 @@ fn inch_box(gap_mm: f64, stated: Option<&str>) -> String {
 
 fn import_inch(gap_mm: f64, stated: Option<&str>) -> Result<f64, String> {
     let bytes = inch_box(gap_mm, stated);
-    let imported = import_step(
-        &mut SolidcoreKernel::default(),
-        bytes.as_bytes(),
-        &CancelToken::new(),
-    )
-    .map_err(|e| e.to_string())?;
+    let imported = import_step(&mut SolidcoreKernel::default(), bytes.as_bytes(), &CancelToken::new())
+        .map_err(|e| e.to_string())?;
     let [solid] = imported.solids.as_slice() else {
         return Err(format!("expected one solid, got {}", imported.solids.len()));
     };
@@ -274,14 +239,10 @@ fn import_inch(gap_mm: f64, stated: Option<&str>) -> Result<f64, String> {
 /// check of `build_record` (the healed body or its source topology).
 fn names_limit(reason: &str, limit: &str, source: &str) {
     assert!(
-        reason.contains(&format!("limit {limit} mm;"))
-            || reason.contains(&format!("above the {limit} mm limit.")),
+        reason.contains(&format!("limit {limit} mm;")) || reason.contains(&format!("above the {limit} mm limit.")),
         "name the {limit} mm limit: {reason}"
     );
-    assert!(
-        reason.contains(source),
-        "say where the limit came from ({source}): {reason}"
-    );
+    assert!(reason.contains(source), "say where the limit came from ({source}): {reason}");
 }
 
 /// 0.01 mm in inches, as Fusion writes it (#5119).
@@ -290,28 +251,21 @@ const STATED_0_01_MM: &str = "0.000393700787401575";
 #[test]
 fn an_inch_file_imports_a_vertex_gap_inside_its_stated_tolerance() {
     // 0.005 mm: five times the default limit, half the stated 0.01 mm.
-    let gap =
-        import_inch(0.005, Some(STATED_0_01_MM)).expect("the gap is inside the stated tolerance");
+    let gap = import_inch(0.005, Some(STATED_0_01_MM)).expect("the gap is inside the stated tolerance");
     assert!((gap - 0.005).abs() < 1e-9, "the gap reads in mm: {gap}");
 }
 
 #[test]
 fn an_inch_file_that_states_no_tolerance_keeps_the_default_limit() {
-    let reason =
-        import_inch(0.005, None).expect_err("no stated tolerance: the 0.001 mm limit applies");
+    let reason = import_inch(0.005, None).expect_err("no stated tolerance: the 0.001 mm limit applies");
     names_limit(&reason, "0.001", "the file states no tolerance");
 }
 
 #[test]
 fn a_gap_over_the_stated_tolerance_is_refused_by_name() {
     // 0.0001 in is 0.00254 mm: the tolerance is converted from inches.
-    let reason =
-        import_inch(0.005, Some("0.0001")).expect_err("the gap is over the stated tolerance");
-    names_limit(
-        &reason,
-        "0.00254",
-        "the file states a tolerance of 0.00254 mm",
-    );
+    let reason = import_inch(0.005, Some("0.0001")).expect_err("the gap is over the stated tolerance");
+    names_limit(&reason, "0.00254", "the file states a tolerance of 0.00254 mm");
 }
 
 #[test]
@@ -321,11 +275,7 @@ fn a_loose_stated_tolerance_cannot_raise_the_limit_over_its_cap() {
     let gap = import_inch(0.008, Some(&stated)).expect("a gap under the cap imports");
     assert!((gap - 0.008).abs() < 1e-9, "{gap}");
     let reason = import_inch(0.015, Some(&stated)).expect_err("a gap over the cap is refused");
-    names_limit(
-        &reason,
-        "0.01",
-        "the file states a tolerance of 0.05 mm, over the cap of 0.01 mm",
-    );
+    names_limit(&reason, "0.01", "the file states a tolerance of 0.05 mm, over the cap of 0.01 mm");
 }
 
 /// #3252: the source of the refusal test above, in a file that states
@@ -336,18 +286,11 @@ fn a_loose_stated_tolerance_cannot_raise_the_limit_over_its_cap() {
 #[test]
 fn a_source_gap_inside_the_stated_tolerance_still_meets_the_validity_check() {
     let bytes = split_box_stating(0.0005, SPLIT_X + 0.0012, "0.005");
-    let reason = match import_step(
-        &mut SolidcoreKernel::default(),
-        bytes.as_bytes(),
-        &CancelToken::new(),
-    ) {
+    let reason = match import_step(&mut SolidcoreKernel::default(), bytes.as_bytes(), &CancelToken::new()) {
         Ok(_) => panic!("the source edges fail the validity check"),
         Err(e) => e.to_string(),
     };
-    assert!(
-        reason.contains("maximum vertex-to-endpoint gap 1.300e-3 mm"),
-        "{reason}"
-    );
+    assert!(reason.contains("maximum vertex-to-endpoint gap 1.300e-3 mm"), "{reason}");
     assert!(reason.contains("after healing: 12 edges"), "{reason}");
     assert!(reason.contains("source validation failed"), "{reason}");
 }
@@ -356,16 +299,11 @@ fn a_source_gap_inside_the_stated_tolerance_still_meets_the_validity_check() {
 /// corner sits `d * sqrt(2)` mm off each of its three edges. The file
 /// states the distance uncertainty `stated` (mm).
 fn moved_corner(stated: &str, d: f64) -> String {
-    let t = BOX
-        .replace("1.0E-6, #12", &format!("{stated}, #12"))
-        .replace(
-            "#158 = CARTESIAN_POINT('', (0.0, 0.0, 0.0));",
-            &format!("#158 = CARTESIAN_POINT('', ({d}, {d}, {d}));"),
-        );
-    assert!(
-        t.contains(&format!("({d}, {d}, {d})")),
-        "the corner edit applies"
+    let t = BOX.replace("1.0E-6, #12", &format!("{stated}, #12")).replace(
+        "#158 = CARTESIAN_POINT('', (0.0, 0.0, 0.0));",
+        &format!("#158 = CARTESIAN_POINT('', ({d}, {d}, {d}));"),
     );
+    assert!(t.contains(&format!("({d}, {d}, {d})")), "the corner edit applies");
     t
 }
 
@@ -385,28 +323,15 @@ fn a_vertex_gap_inside_the_stated_tolerance_reads_with_a_note() {
     let [solid] = imported.solids.as_slice() else {
         panic!("expected one solid");
     };
+    assert!((solid.vertex_gap - gap).abs() < 1e-9, "vertex gap {}", solid.vertex_gap);
     assert!(
-        (solid.vertex_gap - gap).abs() < 1e-9,
-        "vertex gap {}",
-        solid.vertex_gap
-    );
-    assert!(
-        solid.notes.iter().any(|n| n
-            .starts_with("a vertex sits 2.828e-3 mm off its edges, over the 0.001 mm default")
+        solid.notes.iter().any(|n| n.starts_with("a vertex sits 2.828e-3 mm off its edges, over the 0.001 mm default")
             && n.contains("limit 0.01 mm; the file states a tolerance of 0.01 mm")),
         "{:?}",
         solid.notes
     );
     // The vertex gap is kept apart from the edge gap (each note names its
     // own measurement): the box's edges lie on their surfaces.
-    assert!(
-        (imported.edge_gap.vertex_mm - solid.vertex_gap).abs() < 1e-12,
-        "{:?}",
-        imported.edge_gap
-    );
-    assert!(
-        imported.edge_gap.widest_mm < 1e-3,
-        "{:?}",
-        imported.edge_gap
-    );
+    assert!((imported.edge_gap.vertex_mm - solid.vertex_gap).abs() < 1e-12, "{:?}", imported.edge_gap);
+    assert!(imported.edge_gap.widest_mm < 1e-3, "{:?}", imported.edge_gap);
 }

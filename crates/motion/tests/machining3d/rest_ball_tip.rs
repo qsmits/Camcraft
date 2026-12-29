@@ -28,12 +28,7 @@ fn footprint() -> Region {
 /// The pocket's floor: one square at [`FLOOR`], facing up.
 fn floor() -> Vec<Triangle> {
     let v = |x: f64, y: f64| Point3::new(x, y, FLOOR);
-    let (a, b, c, d) = (
-        v(-25.0, -25.0),
-        v(25.0, -25.0),
-        v(25.0, 25.0),
-        v(-25.0, 25.0),
-    );
+    let (a, b, c, d) = (v(-25.0, -25.0), v(25.0, -25.0), v(25.0, 25.0), v(-25.0, 25.0));
     vec![Triangle::new(a, b, c), Triangle::new(a, c, d)]
 }
 
@@ -65,28 +60,14 @@ fn params(corner: f64) -> Pocket3DParams {
 /// real tip and with a flat end, on the rest leg's own lattice.
 fn read(corner: f64) -> (StockReport, StockReport, StockReport) {
     let (facets, region) = (floor(), footprint());
-    let (path, rep) =
-        pocket3d_with_rest(&facets, &region, &params(corner)).expect("the pocket cuts");
+    let (path, rep) = pocket3d_with_rest(&facets, &region, &params(corner)).expect("the pocket cuts");
     let (lo, hi) = region.bounds().expect("bounds");
     let sweep = |ball: bool, bull: Option<f64>| {
         // The rest leg's own lattice: offset rings step by load.
         let cell = R.min(load_step(2.0 * R, DEFAULT_OPTIMAL_LOAD) * 0.5);
-        let mut stock =
-            Stock::block(Backend::Column, lo.x, lo.y, hi.x, hi.y, 0.0, cell).expect("stock");
-        let Stock::Column(d) = &mut stock else {
-            panic!("a column stock")
-        };
-        simulate(
-            d,
-            &[SimOp {
-                moves: &path.moves,
-                radius: R,
-                ball,
-                cone: None,
-                corner: bull,
-            }],
-        )
-        .expect("sweep");
+        let mut stock = Stock::block(Backend::Column, lo.x, lo.y, hi.x, hi.y, 0.0, cell).expect("stock");
+        let Stock::Column(d) = &mut stock else { panic!("a column stock") };
+        simulate(d, &[SimOp { moves: &path.moves, radius: R, ball, cone: None, corner: bull }]).expect("sweep");
         stock.measure(&facets, &region, 1e-6)
     };
     let ball = corner >= R;
@@ -97,34 +78,19 @@ fn read(corner: f64) -> (StockReport, StockReport, StockReport) {
 #[test]
 fn a_ball_rest_pocket_does_not_count_the_cusps_as_cut() {
     let (rep, real, flat) = read(R);
-    assert!(
-        real.rest_volume > flat.rest_volume + 50.0,
-        "the fixture must tell the tips apart: {real:?} {flat:?}"
-    );
-    assert!(
-        (rep.rest_volume - real.rest_volume).abs() < 1.0,
-        "rest read {rep:?}, the ball leaves {real:?}"
-    );
+    assert!(real.rest_volume > flat.rest_volume + 50.0, "the fixture must tell the tips apart: {real:?} {flat:?}");
+    assert!((rep.rest_volume - real.rest_volume).abs() < 1.0, "rest read {rep:?}, the ball leaves {real:?}");
 }
 
 #[test]
 fn a_bull_nose_rest_pocket_reads_its_corner() {
     let (rep, real, flat) = read(2.0);
-    assert!(
-        real.rest_volume > flat.rest_volume + 10.0,
-        "the fixture must tell the tips apart: {real:?} {flat:?}"
-    );
-    assert!(
-        (rep.rest_volume - real.rest_volume).abs() < 1.0,
-        "rest read {rep:?}, the bull leaves {real:?}"
-    );
+    assert!(real.rest_volume > flat.rest_volume + 10.0, "the fixture must tell the tips apart: {real:?} {flat:?}");
+    assert!((rep.rest_volume - real.rest_volume).abs() < 1.0, "rest read {rep:?}, the bull leaves {real:?}");
 }
 
 #[test]
 fn a_flat_end_rest_pocket_reads_as_before() {
     let (rep, real, _) = read(0.0);
-    assert!(
-        (rep.rest_volume - real.rest_volume).abs() < 1.0,
-        "rest read {rep:?}, the flat end leaves {real:?}"
-    );
+    assert!((rep.rest_volume - real.rest_volume).abs() < 1.0, "rest read {rep:?}, the flat end leaves {real:?}");
 }

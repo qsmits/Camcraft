@@ -6,7 +6,7 @@
 //! runs a breakthrough toward a later feature on the axis.
 
 use super::tests::{circle, circle_cw, drill_tool, params, ring_walls};
-use super::{FloorState, drill, floor_state, recognize};
+use super::{drill, floor_state, recognize, FloorState};
 use crate::geometry::{Point3, Triangle};
 
 const N: usize = 32;
@@ -39,11 +39,7 @@ fn floor_cap(z_rim: f64, z_tip: f64) -> Vec<Triangle> {
     (0..N)
         .map(|i| {
             let (p, q) = (rim[i], rim[(i + 1) % N]);
-            Triangle::new(
-                tip,
-                Point3::new(p.0, p.1, z_rim),
-                Point3::new(q.0, q.1, z_rim),
-            )
+            Triangle::new(tip, Point3::new(p.0, p.1, z_rim), Point3::new(q.0, q.1, z_rim))
         })
         .collect()
 }
@@ -103,14 +99,8 @@ fn coaxial_eyes_over_an_open_gap_stay_separate_and_unresolved() {
     let holes = by_entry(&mesh);
     assert_eq!(holes.len(), 2, "two eyes, two holes: {holes:?}");
     for (h, (top, low)) in holes.iter().zip([(51.25, 38.75), (-31.75, -47.262)]) {
-        assert!(
-            (h.entry_z - top).abs() < 1e-3 && (h.floor_z - low).abs() < 1e-3,
-            "{h:?}"
-        );
-        assert!(
-            !h.through,
-            "a local exit above the part bottom is not through: {h:?}"
-        );
+        assert!((h.entry_z - top).abs() < 1e-3 && (h.floor_z - low).abs() < 1e-3, "{h:?}");
+        assert!(!h.through, "a local exit above the part bottom is not through: {h:?}");
         assert_eq!(floor_state(&mesh, h), FloorState::Unresolved, "{h:?}");
         assert!((h.radius - BORE_R).abs() < 0.05);
     }
@@ -129,11 +119,7 @@ fn blind_bore_reads_a_confirmed_floor() {
         let holes = recognize(&mesh);
         assert_eq!(holes.len(), 1, "tip {tip}: {holes:?}");
         assert!(!holes[0].through);
-        assert_eq!(
-            floor_state(&mesh, &holes[0]),
-            FloorState::Confirmed,
-            "tip {tip}"
-        );
+        assert_eq!(floor_state(&mesh, &holes[0]), FloorState::Confirmed, "tip {tip}");
     }
     let mesh = eye(0.0, 20.0);
     let holes = recognize(&mesh);
@@ -167,13 +153,6 @@ fn downstream_obstruction_is_not_drilled_into() {
         panic!("drill of a blind record must generate");
     };
     let deepest = t.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min);
-    assert!(
-        deepest >= h.floor_z - 1e-9,
-        "deepest {deepest} past the wall end {}",
-        h.floor_z
-    );
-    assert!(
-        deepest > 36.75,
-        "the plate top at 36.75 is never reached: {deepest}"
-    );
+    assert!(deepest >= h.floor_z - 1e-9, "deepest {deepest} past the wall end {}", h.floor_z);
+    assert!(deepest > 36.75, "the plate top at 36.75 is never reached: {deepest}");
 }

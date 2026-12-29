@@ -64,11 +64,9 @@ fn node(all: &[Steel], i: usize, pairs: &mut usize) -> Node {
             n.seats.push(k);
         }
         n.gaps.extend(here.gap.map(|g| (k, g)));
-        n.gaps
-            .extend(here.also.iter().map(|&mm| (k, Dist::Level(mm))));
+        n.gaps.extend(here.also.iter().map(|&mm| (k, Dist::Level(mm))));
     }
-    n.gaps
-        .sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    n.gaps.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
     n
 }
 
@@ -92,12 +90,7 @@ fn reach(nodes: &[Option<Node>], i: usize, next: fn(&Node) -> &[usize]) -> Vec<u
 
 /// Each fixture that is held, from `first` down. `said` tells if the user
 /// confirmed one.
-pub(super) fn held(
-    all: &[Steel],
-    first: Vec<usize>,
-    pairs: &mut usize,
-    said: impl Fn(&Held) -> bool,
-) -> Vec<Held> {
+pub(super) fn held(all: &[Steel], first: Vec<usize>, pairs: &mut usize, said: impl Fn(&Held) -> bool) -> Vec<Held> {
     let mut nodes: Vec<Option<Node>> = all.iter().map(|_| None).collect();
     let mut todo = first;
     let mut next = 0;
@@ -116,23 +109,11 @@ pub(super) fn held(
     }
 
     let hangs = |i: usize| nodes.iter().flatten().any(|n| n.through.contains(&i));
-    let on_table = |i: usize| {
-        !hangs(i)
-            && nodes[i]
-                .as_ref()
-                .is_some_and(|n| n.under.is_empty() && n.unread.is_empty())
-    };
+    let on_table = |i: usize| !hangs(i) && nodes[i].as_ref().is_some_and(|n| n.under.is_empty() && n.unread.is_empty());
     let grounded = |i: usize| {
-        let ends: Vec<usize> = reach(&nodes, i, |n| &n.under)
-            .into_iter()
-            .filter(|&k| on_table(k))
-            .collect();
-        let beside = |a: &Steel, b: &Steel| {
-            (a.solid.min.z - b.solid.min.z).abs() <= CONTACT_TOL && !over(&a.solid, &b.solid)
-        };
-        reach(&nodes, i, |n| &n.seats)
-            .iter()
-            .any(|k| ends.contains(k) && ends.iter().all(|e| e == k || beside(&all[*k], &all[*e])))
+        let ends: Vec<usize> = reach(&nodes, i, |n| &n.under).into_iter().filter(|&k| on_table(k)).collect();
+        let beside = |a: &Steel, b: &Steel| (a.solid.min.z - b.solid.min.z).abs() <= CONTACT_TOL && !over(&a.solid, &b.solid);
+        reach(&nodes, i, |n| &n.seats).iter().any(|k| ends.contains(k) && ends.iter().all(|e| e == k || beside(&all[*k], &all[*e])))
     };
     let mut out: Vec<Held> = Vec::new();
     for &i in &todo {
@@ -141,35 +122,16 @@ pub(super) fn held(
         // so nothing compares it with the end: a gap over it stays.
         let clear = |k: usize| on_table(k) || grounded(k);
         let rests = !n.gaps.is_empty() && grounded(i);
-        let gaps: Vec<(usize, f64)> = n
-            .gaps
-            .iter()
-            .filter(|(k, _)| !(rests && clear(*k)))
-            .map(|&(k, g)| (k, g.mm()))
-            .collect();
+        let gaps: Vec<(usize, f64)> = n.gaps.iter().filter(|(k, _)| !(rests && clear(*k))).map(|&(k, g)| (k, g.mm())).collect();
         if !gaps.is_empty() || !n.unread.is_empty() {
-            out.push(Held {
-                i,
-                gaps,
-                unread: n.unread.clone(),
-                rests: n.seats.clone(),
-            });
+            out.push(Held { i, gaps, unread: n.unread.clone(), rests: n.seats.clone() });
         }
     }
     // One wrong height makes one hold: a fixture that rests on a held one
     // waits for its answer. When the user confirms the lower one, the upper
     // one is asked with its own distance, so one word never covers two.
-    let open: Vec<usize> = out
-        .iter()
-        .filter(|h| !h.gaps.is_empty() && !said(h))
-        .map(|h| h.i)
-        .collect();
+    let open: Vec<usize> = out.iter().filter(|h| !h.gaps.is_empty() && !said(h)).map(|h| h.i).collect();
     let below = |i: usize| reach(&nodes, i, |n| &n.seats);
-    out.retain(|h| {
-        !h.unread.is_empty()
-            || !below(h.i)
-                .iter()
-                .any(|k| *k != h.i && open.contains(k) && !below(*k).contains(&h.i))
-    });
+    out.retain(|h| !h.unread.is_empty() || !below(h.i).iter().any(|k| *k != h.i && open.contains(k) && !below(*k).contains(&h.i)));
     out
 }

@@ -49,10 +49,7 @@ pub const CASES: [&str; 12] = [
 pub const KNOWN_BUGS: [(&str, &str, u32); 0] = [];
 
 pub fn known_bug(script: &str, case: &str) -> Option<u32> {
-    KNOWN_BUGS
-        .iter()
-        .find(|(s, c, _)| *s == script && *c == case)
-        .map(|(_, _, n)| *n)
+    KNOWN_BUGS.iter().find(|(s, c, _)| *s == script && *c == case).map(|(_, _, n)| *n)
 }
 
 /// The machine file a case posts on: the rotary case needs one stating
@@ -113,17 +110,9 @@ pub fn app_golden(rel: &str, text: &str) {
         return;
     }
     let want = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!(
-            "cannot read golden {}: {e}; create it with WRITE_GOLDEN=1",
-            path.display()
-        )
+        panic!("cannot read golden {}: {e}; create it with WRITE_GOLDEN=1", path.display())
     });
-    assert_eq!(
-        want.replace("\r\n", "\n"),
-        text,
-        "golden {} is stale; regenerate with WRITE_GOLDEN=1",
-        path.display()
-    );
+    assert_eq!(want.replace("\r\n", "\n"), text, "golden {} is stale; regenerate with WRITE_GOLDEN=1", path.display());
 }
 
 pub fn stream_path(case: &str) -> PathBuf {
@@ -134,10 +123,7 @@ fn tmp(tag: &str) -> PathBuf {
     // One suite process runs many modules (#3188); two calls with one tag must not share a file.
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!(
-        "camcraft_recorded_{tag}_{}_{n}",
-        std::process::id()
-    ))
+    std::env::temp_dir().join(format!("camcraft_recorded_{tag}_{}_{n}", std::process::id()))
 }
 
 /// The vendor machine file at `path`, parsed and mirrored
@@ -146,8 +132,7 @@ fn tmp(tag: &str) -> PathBuf {
 fn mirrored(path: &Path, tag: &str) -> PathBuf {
     let mch = tmp(&format!("{tag}.mch"));
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let parsed = camcraft_post::machine::parse_mch(&text)
-        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let parsed = camcraft_post::machine::parse_mch(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mirrored = camcraft_post::post::machine::mirror(&parsed);
     std::fs::write(&mch, mirrored.to_string()).expect("write the mirrored machine");
     mch
@@ -171,22 +156,12 @@ pub fn verdict(script: &str, case: &str) -> (&'static str, String) {
 /// `post::machine::mirror` (#996), while a mirrored EDM machine is no
 /// longer a file the reader takes back (its kind rides the mirror's top
 /// level, not `general.kind`, so its `edm` section is refused).
-pub fn verdict_on(
-    script: &str,
-    case: &str,
-    input: &Path,
-    machine: Option<&Path>,
-) -> (&'static str, String) {
+pub fn verdict_on(script: &str, case: &str, input: &Path, machine: Option<&Path>) -> (&'static str, String) {
     run_binary(script, case, input, machine)
 }
 
 /// The post binary on `input`, with `machine` handed to `--machine`.
-fn run_binary(
-    script: &str,
-    case: &str,
-    input: &Path,
-    machine: Option<&Path>,
-) -> (&'static str, String) {
+fn run_binary(script: &str, case: &str, input: &Path, machine: Option<&Path>) -> (&'static str, String) {
     let cps = repo().join("assets/posts").join(script);
     assert!(cps.is_file(), "no post script {}", cps.display());
     assert!(input.is_file(), "no recorded stream {}", input.display());
@@ -199,40 +174,22 @@ fn run_binary(
     if let Some(path) = machine {
         cmd.arg("--machine").arg(path);
     }
-    let r = cmd
-        .arg("--log")
-        .arg(&log)
-        .arg(&cps)
-        .arg(input)
-        .arg(&out)
-        .output()
-        .expect("run the post binary");
+    let r = cmd.arg("--log").arg(&log).arg(&cps).arg(input).arg(&out).output().expect("run the post binary");
     let program = std::fs::read_to_string(&out).ok();
     let warnings = std::fs::read_to_string(&log).ok();
     for f in [&out, &log] {
         let _ = std::fs::remove_file(f);
     }
     if !r.status.success() {
-        assert!(
-            program.is_none(),
-            "{script} {case}: a failed post wrote a program"
-        );
+        assert!(program.is_none(), "{script} {case}: a failed post wrote a program");
         let err = String::from_utf8_lossy(&r.stderr).replace("\r\n", "\n");
-        return (
-            "refusal",
-            format!("; {script} refused {case}: the post stopped, nothing written\n{err}"),
-        );
+        return ("refusal", format!("; {script} refused {case}: the post stopped, nothing written\n{err}"));
     }
     let program = program.expect("a successful post writes its program");
     match warnings {
         Some(w) if !w.trim().is_empty() => {
             let n = w.lines().count();
-            (
-                "refusal",
-                format!(
-                    "; {script} refused {case}: {n} warning(s), the program is never released\n{w}"
-                ),
-            )
+            ("refusal", format!("; {script} refused {case}: {n} warning(s), the program is never released\n{w}"))
         }
         _ => ("nc", program),
     }
@@ -291,10 +248,7 @@ pub fn compare(script: &str, case: &str, ext: &str, text: &str) {
     }
     let dir = here().join("golden").join(script.trim_end_matches(".cps"));
     let path = dir.join(format!("{case}.{ext}"));
-    let other = dir.join(format!(
-        "{case}.{}",
-        if ext == "nc" { "refusal" } else { "nc" }
-    ));
+    let other = dir.join(format!("{case}.{}", if ext == "nc" { "refusal" } else { "nc" }));
     if std::env::var_os("WRITE_GOLDEN").is_some() {
         std::fs::create_dir_all(&dir).expect("create the golden dir");
         std::fs::write(&path, text).expect("write the golden");
@@ -380,9 +334,7 @@ pub const SYNTHETIC_MARKER: &str = "synthetic program, posted for syntax conform
 /// Prefix `out` with [`SYNTHETIC_MARKER`] in the dialect's comment form.
 pub fn with_synthetic_marker(stem: &str, out: &str) -> String {
     match stem {
-        "sinumerik" | "sinumerik-lathe" | "heidenhain" | "centroid-mill" | "centroid-lathe" => {
-            format!("; {SYNTHETIC_MARKER}\n{out}")
-        }
+        "sinumerik" | "sinumerik-lathe" | "heidenhain" | "centroid-mill" | "centroid-lathe" => format!("; {SYNTHETIC_MARKER}\n{out}"),
         _ => format!("({SYNTHETIC_MARKER})\n{out}"),
     }
 }
